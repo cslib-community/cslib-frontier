@@ -24,8 +24,8 @@ committed-AND protocol `comAndProtocol` and ideal functionality `fHComAnd` of
 
 ## Model boundary
 
-All encodings, length bounds, and polynomial-time eliminators and projections operate in this
-library's two-party, pull-based, static-corruption word-port model
+All encodings and the polynomial-time reply eliminator operate in this library's two-party,
+pull-based, static-corruption word-port model
 (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean` and
 `CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence to the interactive Turing machine UC
 framework of [Canetti2020] is claimed.
@@ -45,22 +45,11 @@ framework of [Canetti2020] is claimed.
   `(RoutedNetQ 2 HComAndInput ComAndFullNetQ, RoutedNetR HComAndOutput ComAndFullNetR)`.
 * `Cslib.Crypto.Protocols.UC.comAndIdealNetPort`: word port for the routed ideal network
   `(RoutedNetQ 2 HComAndInput HComAndBackdoor, RoutedNetR HComAndOutput (Option HComAndOutput))`.
-* `Cslib.Crypto.Protocols.UC.ComAndNetQ.sender`: prover-index projection from `ComAndNetQ`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.computable_comAndNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computable_comAndNetPort_reply_elim`,
-  `Cslib.Crypto.Protocols.UC.computable_comAndFullNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computable_comAndRealNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computable_comAndIdealNetPort_reply_elim`: polynomial-time case
-  eliminators with captured context over `comAndNetPort`, `comAndFullNetPort`, `comAndRealNetPort`,
-  and `comAndIdealNetPort`.
-* `Cslib.Crypto.Protocols.UC.computable_comAndNetQ_sender`: polynomial-time sender extraction from
-  `ComAndNetQ`.
-* `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_deliverChallenge_comAndNetPort`,
-  `Cslib.Crypto.Protocols.UC.length_es_le_of_decode_deliverChallenge_comAndRealNetPort`: decoded
-  challenge bit-length bounds on arbitrary raw words.
+* `Cslib.Crypto.Protocols.UC.computable_comAndIdealNetPort_reply_elim`: polynomial-time case
+  eliminator with captured context over `comAndIdealNetPort.reply`.
 
 ## References
 
@@ -114,120 +103,7 @@ to `Computational.outerNetPort hcomAndPartyPort comAndNetPort hcomPartyPort hcom
       (RoutedNetR HComAndOutput (Option HComAndOutput)) :=
   WordPort.sum hcomAndPartyPort hcomAndBackPort
 
-/-! ### Polynomial-time port eliminators and projections -/
-
-/-- Eliminate a `ComAndNetQ` query alongside captured context `γ` in polynomial time over
-`comAndNetPort.query`. -/
-theorem computable_comAndNetPort_query_elim {γ δ : Type}
-    {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {fRead : γ → Fin 2 → ℕ → δ}
-    {fSend : γ → Fin 2 → ℕ → ℕ → ℕ → δ}
-    {fDel : γ → Fin 2 → ℕ → List Bool → δ}
-    {fFin : γ → Fin 2 → ℕ → δ}
-    (hRead : ComputableInPolyTime (fun p : γ × Fin 2 × ℕ => fRead p.1 p.2.1 p.2.2)
-      (encProd eg (encProd (encFinEnum (Fin 2)) encNat)) ed)
-    (hSend : ComputableInPolyTime
-      (fun p : γ × Fin 2 × ℕ × ℕ × ℕ => fSend p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd eg (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat)))) ed)
-    (hDel : ComputableInPolyTime
-      (fun p : γ × Fin 2 × ℕ × List Bool => fDel p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd eg (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))) ed)
-    (hFin : ComputableInPolyTime (fun p : γ × Fin 2 × ℕ => fFin p.1 p.2.1 p.2.2)
-      (encProd eg (encProd (encFinEnum (Fin 2)) encNat)) ed) :
-    ComputableInPolyTime
-      (fun p : γ × ComAndNetQ => match p.2 with
-        | .readProof s idD => fRead p.1 s idD
-        | .sendChallenge s idA idB idD => fSend p.1 s idA idB idD
-        | .deliverChallenge s idD es => fDel p.1 s idD es
-        | .finishVerify s idD => fFin p.1 s idD)
-      (encProd eg comAndNetPort.query) ed := by
-  refine (encComAndNetQ_elim_polyTime hRead hSend hDel hFin).of_enc_eq fun p => ?_
-  rcases p with ⟨c, q⟩
-  cases q <;> rfl
-
-/-- Eliminate a `ComAndNetR` reply alongside captured context `γ` in polynomial time over
-`comAndNetPort.reply`. -/
-theorem computable_comAndNetPort_reply_elim {γ δ : Type}
-    {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {fAnn : γ → Option (ℕ × ℕ) → δ}
-    {fChal : γ → Option (List Bool) → δ}
-    {fAck : γ → δ}
-    (hAnn : ComputableInPolyTime (fun p : γ × Option (ℕ × ℕ) => fAnn p.1 p.2)
-      (encProd eg (encOption (encProd encNat encNat))) ed)
-    (hChal : ComputableInPolyTime (fun p : γ × Option (List Bool) => fChal p.1 p.2)
-      (encProd eg (encOption encBits)) ed)
-    (hAck : ComputableInPolyTime (fun p : γ × Unit => fAck p.1)
-      (encProd eg encUnit) ed) :
-    ComputableInPolyTime
-      (fun p : γ × ComAndNetR => match p.2 with
-        | .proofAnn ann => fAnn p.1 ann
-        | .challenge es => fChal p.1 es
-        | .ack => fAck p.1)
-      (encProd eg comAndNetPort.reply) ed := by
-  refine (encComAndNetR_elim_polyTime hAnn hChal hAck).of_enc_eq fun p => ?_
-  rcases p with ⟨c, r⟩
-  cases r <;> rfl
-
-/-- Eliminate a `ComAndFullNetQ` query alongside captured context `γ` in polynomial time over
-`comAndFullNetPort.query`, dispatching across `ComAndNetQ`, child party `fHCom2` inputs, and
-`HCom2Backdoor`. -/
-theorem computable_comAndFullNetPort_query_elim {γ δ : Type}
-    {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {fNet : γ → ComAndNetQ → δ}
-    {fSubParty : γ → Fin 2 × HComInput → δ}
-    {fSubBack : γ → HCom2Backdoor → δ}
-    (hNet : ComputableInPolyTime (fun p : γ × ComAndNetQ => fNet p.1 p.2)
-      (encProd eg comAndNetPort.query) ed)
-    (hSubParty : ComputableInPolyTime (fun p : γ × (Fin 2 × HComInput) => fSubParty p.1 p.2)
-      (encProd eg hcomPartyPort.query) ed)
-    (hSubBack : ComputableInPolyTime (fun p : γ × HCom2Backdoor => fSubBack p.1 p.2)
-      (encProd eg hcom2BackPort.query) ed) :
-    ComputableInPolyTime
-      (fun p : γ × ComAndFullNetQ => match p.2 with
-        | .inl q => fNet p.1 q
-        | .inr (.inl x) => fSubParty p.1 x
-        | .inr (.inr bq) => fSubBack p.1 bq)
-      (encProd eg comAndFullNetPort.query) ed := by
-  have hSub := ComputableInPolyTime.sumElimSnd
-    (left := fSubParty) (right := fSubBack) hSubParty hSubBack
-  have hAll := ComputableInPolyTime.sumElimSnd
-    (left := fNet) (right := fun c s => Sum.elim (fSubParty c) (fSubBack c) s) hNet hSub
-  refine hAll.of_enc_eq fun p => ?_
-  rcases p with ⟨_, _ | _ | _⟩ <;> rfl
-
-/-- Eliminate a routed `ComAnd` real-network query alongside captured context `γ` in polynomial time
-over `comAndRealNetPort.query`. -/
-theorem computable_comAndRealNetPort_query_elim {γ δ : Type}
-    {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {fParty : γ → Fin 2 × HComAndInput → δ}
-    {fNet : γ → ComAndNetQ → δ}
-    {fSubParty : γ → Fin 2 × HComInput → δ}
-    {fSubBack : γ → HCom2Backdoor → δ}
-    (hParty : ComputableInPolyTime (fun p : γ × (Fin 2 × HComAndInput) => fParty p.1 p.2)
-      (encProd eg hcomAndPartyPort.query) ed)
-    (hNet : ComputableInPolyTime (fun p : γ × ComAndNetQ => fNet p.1 p.2)
-      (encProd eg comAndNetPort.query) ed)
-    (hSubParty : ComputableInPolyTime (fun p : γ × (Fin 2 × HComInput) => fSubParty p.1 p.2)
-      (encProd eg hcomPartyPort.query) ed)
-    (hSubBack : ComputableInPolyTime (fun p : γ × HCom2Backdoor => fSubBack p.1 p.2)
-      (encProd eg hcom2BackPort.query) ed) :
-    ComputableInPolyTime
-      (fun p : γ × RoutedNetQ 2 HComAndInput ComAndFullNetQ => match p.2 with
-        | .inl x => fParty p.1 x
-        | .inr (.inl q) => fNet p.1 q
-        | .inr (.inr (.inl sx)) => fSubParty p.1 sx
-        | .inr (.inr (.inr bq)) => fSubBack p.1 bq)
-      (encProd eg comAndRealNetPort.query) ed := by
-  have hFull := computable_comAndFullNetPort_query_elim hNet hSubParty hSubBack
-  have hAll := ComputableInPolyTime.sumElimSnd
-    (left := fParty)
-    (right := fun c (q : ComAndFullNetQ) => match q with
-      | .inl x => fNet c x
-      | .inr (.inl sx) => fSubParty c sx
-      | .inr (.inr bq) => fSubBack c bq)
-    hParty hFull
-  refine hAll.of_enc_eq fun p => ?_
-  rcases p with ⟨_, _ | _ | _ | _⟩ <;> rfl
+/-! ### Polynomial-time reply eliminator -/
 
 /-- Eliminate a routed ideal-network reply alongside captured context `γ` in polynomial time over
 `comAndIdealNetPort.reply`. -/
@@ -247,77 +123,6 @@ theorem computable_comAndIdealNetPort_reply_elim {γ δ : Type}
   have hAll := ComputableInPolyTime.sumElimSnd (left := fParty) (right := fBack) hParty hBack
   refine hAll.of_enc_eq fun p => ?_
   rcases p with ⟨_, _ | _⟩ <;> rfl
-
-/-- Prover identity `sender : Fin 2` carried by every `ComAndNetQ` message. -/
-@[expose] def ComAndNetQ.sender : ComAndNetQ → Fin 2
-  | .readProof s _ | .sendChallenge s _ _ _
-  | .deliverChallenge s _ _ | .finishVerify s _ => s
-
-/-- Extracting `ComAndNetQ.sender` from a `ComAndNetQ` message is computable in polynomial time
-over `comAndNetPort.query`. -/
-@[fun_prop]
-theorem computable_comAndNetQ_sender :
-    ComputableInPolyTime ComAndNetQ.sender comAndNetPort.query (encFinEnum (Fin 2)) := by
-  have h := computable_comAndNetPort_query_elim (γ := Unit) (eg := encUnit)
-    (ed := encFinEnum (Fin 2))
-    (fRead := fun _ s _ => s) (fSend := fun _ s _ _ _ => s)
-    (fDel := fun _ s _ _ => s) (fFin := fun _ s _ => s)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  exact (h.comp ((ComputableInPolyTime.const (encIn := comAndNetPort.query) ()).prod
-    ComputableInPolyTime.id')).of_enc_eq fun q => by cases q <;> rfl
-
-/-! ### Decoded challenge-length bounds on arbitrary words -/
-
-private theorem length_add_three_le_of_decode_sum_inr_inl {α β γ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool}
-    {da : Decoder ea} {db : Decoder eb} {dc : Decoder ec}
-    {w : List Bool} {b : β} {k : ℕ}
-    (h : (da.sum (db.sum dc)).decode w = .inr (.inl b))
-    (hk : ∀ u : List Bool, db.decode u = b → k + 1 ≤ u.length) :
-    k + 3 ≤ w.length := by
-  obtain ⟨w1, rfl, h1⟩ := Decoder.decode_sum_eq_inr h
-  have hle := hk w1.tail (Decoder.decode_sum_eq_inl h1)
-  cases w1 with
-  | nil =>
-    simp only [List.tail_nil, List.length_nil] at hle
-    omega
-  | cons _ _ =>
-    simp only [List.tail_cons] at hle
-    simp only [List.length_cons]
-    omega
-
-/-- Whenever an arbitrary word `w` decodes under `comAndNetPort.queryDecoder` to
-`.deliverChallenge sender idD es`, the decoded challenge vector satisfies `es.length + 2 ≤ w.length`
-(tight on `[true, true]`, where `es = []`). -/
-theorem length_es_le_of_decode_deliverChallenge_comAndNetPort {w : List Bool} {sender : Fin 2}
-    {idD : ℕ} {es : List Bool}
-    (h : comAndNetPort.queryDecoder.decode w = .deliverChallenge sender idD es) :
-    es.length + 2 ≤ w.length := by
-  have h1 := congrArg comAndNetQEquiv h
-  dsimp only [comAndNetPort, comAndNetQDecoder, Decoder.mapEquiv, Decoder.map] at h1
-  rw [comAndNetQEquiv.apply_symm_apply] at h1
-  dsimp only [comAndNetQEquiv, encComAndNetQ_toSum] at h1
-  obtain ⟨w1, rfl, h2⟩ := Decoder.decode_sum_eq_inr h1
-  obtain ⟨w2, rfl, h3⟩ := Decoder.decode_sum_eq_inr h2
-  have h4 := Decoder.decode_sum_eq_inl h3
-  have he : es = dropDelimited (dropDelimited w2.tail) := by
-    simpa [Decoder.pair, Decoder.bits] using (congrArg (fun p => p.2.2) h4).symm
-  rw [he]
-  have hle1 := length_dropDelimited_le (dropDelimited w2.tail)
-  have hle2 := length_dropDelimited_le w2.tail
-  have hle3 : w2.tail.length ≤ w2.length := by cases w2 <;> simp
-  simp only [List.length_cons]
-  omega
-
-/-- Whenever an arbitrary word `w` decodes under `comAndRealNetPort.queryDecoder` to
-`.inr (.inl (.deliverChallenge sender idD es))`, `es.length + 4 ≤ w.length` (tight on
-`[true, false, true, true]`). -/
-theorem length_es_le_of_decode_deliverChallenge_comAndRealNetPort {w : List Bool}
-    {sender : Fin 2} {idD : ℕ} {es : List Bool}
-    (h : comAndRealNetPort.queryDecoder.decode w = .inr (.inl (.deliverChallenge sender idD es))) :
-    es.length + 4 ≤ w.length :=
-  length_add_three_le_of_decode_sum_inr_inl (k := es.length + 1) h fun _ hu =>
-    length_es_le_of_decode_deliverChallenge_comAndNetPort hu
 
 end Cslib.Crypto.Protocols.UC
 
