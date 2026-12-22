@@ -40,14 +40,6 @@ open Circuits Circuits.Boolean Jobs Probe
     (Fin.addCases (fun i => Fin.castAdd n (Fin.natAdd o (probePins c u (w + 1) i)))
       (Fin.natAdd _))
 
-/-- Concatenate two independent circuit outputs with the proposed final reads. -/
-@[expose] def clockOutputs {x y o v n : ℕ} (original : Circuit signature x o)
-    (writer : Circuit signature y v) : Circuit signature ((x + y) + n) ((o + v) + n) :=
-  (((original.comp (Circuit.wiring signature (Fin.castAdd y))).append
-    (writer.comp (Circuit.wiring signature (Fin.natAdd x)))).comp
-    (Circuit.wiring signature (Fin.castAdd n))).append
-    (Circuit.wiring signature (Fin.natAdd (x + y)))
-
 /-- Glue the original clock directly to the writer's command source. The output bus keeps
 both clocks' checks and physical events, all late read bits in reserved positions, and
 the single memory verdict for the writer. -/
@@ -60,18 +52,7 @@ the single memory verdict for the writer. -/
   ((Circuit.id signature _).append
     ((augmentedWriterCheck ((w + 1) + 1) w d u n advice src dst).comp
       (Circuit.wiring signature (writerInputs d o c u w n source)))).comp
-    (clockOutputs original writer)
-
-private theorem eval_clockOutputs {x y o v n : ℕ} (original : Circuit signature x o)
-    (writer : Circuit signature y v) (xs : BitString x) (ys : BitString y) (bs : BitString n) :
-    (clockOutputs original writer).eval interpretation (Fin.append (Fin.append xs ys) bs) =
-      Fin.append (Fin.append (original.eval interpretation xs) (writer.eval interpretation ys))
-        bs := by
-  simp only [clockOutputs, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring]
-  congr 1
-  · congr 1 <;> funext i <;> simp
-  · funext i
-    simp
+    ((original.parallel writer).parallel (Circuit.id signature n))
 
 /-- All outputs except the last are precisely the two original buses and proposed reads. -/
 theorem eval_attachWriter_outputs {x y o c u w n d : ℕ} (original : Circuit signature x o)
@@ -88,7 +69,8 @@ theorem eval_attachWriter_outputs {x y o c u w n d : ℕ} (original : Circuit si
   simp only [attachWriter, Circuit.eval_comp, Circuit.eval_append, Function.comp_apply,
     show i.castSucc = Fin.castAdd 1 i from rfl, Fin.append_left, Circuit.id, Circuit.eval_wiring,
     Function.comp_apply, id_eq]
-  rw [eval_clockOutputs]
+  simp only [Circuit.eval_parallel, Fin.append_comp_castAdd, Fin.append_comp_natAdd,
+    Circuit.eval_wiring, Function.comp_id]
 
 private theorem eval_writerInputs {d o c u w n : ℕ} (source : Fin d → Fin o)
     (x : BitString o) (y : BitString (c + u * outputWidth (w + 1))) (bs : BitString n) :
@@ -115,7 +97,9 @@ theorem eval_attachWriter_verdict {x y o c u w n d : ℕ} (original : Circuit si
           some mem ∧ ∀ i : Fin n, mem (dst i) = (bs i).toNat := by
   rw [attachWriter, Circuit.eval_comp, Circuit.eval_append,
     show Fin.last ((o + (c + u * outputWidth (w + 1))) + n) = Fin.natAdd _ 0 from rfl,
-    Fin.append_right, Circuit.eval_comp, Circuit.eval_wiring, eval_clockOutputs, eval_writerInputs]
+    Fin.append_right, Circuit.eval_comp, Circuit.eval_wiring]
+  simp only [Circuit.eval_parallel, Fin.append_comp_castAdd, Fin.append_comp_natAdd,
+    Circuit.id, Circuit.eval_wiring, Function.comp_id, eval_writerInputs]
   have h := eval_augmentedWriterCheck advice dst src (original.eval interpretation xs ∘ source)
     (writer.eval interpretation ys ∘ probePins c u (w + 1)) bs
   rw [h]
@@ -139,8 +123,8 @@ theorem size_attachWriter {x y o c u w n d : ℕ} (original : Circuit signature 
     (dst : Fin n → Fin (2 ^ ((w + 1) + 1))) :
     (attachWriter original writer advice source src dst).size = original.size + writer.size +
       (traceCheck (Nat.clog 2 (advice.length + ((d + u) + n))) ((w + 1) + 1) (w + 1)).size + 6 := by
-  simp only [attachWriter, clockOutputs, Circuit.size_comp, Circuit.size_append, Circuit.id,
-    Circuit.size_wiring, size_augmentedWriterCheck]
+  simp only [attachWriter, Circuit.size_parallel, Circuit.size_comp, Circuit.size_append,
+    Circuit.id, Circuit.size_wiring, size_augmentedWriterCheck]
   omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.EventOutput
