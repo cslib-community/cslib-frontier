@@ -28,6 +28,7 @@ initialization pad the trace to the least power of two accommodating it.
 
 ## Main results
 
+* `adviceMemory_fits` bounds all cells and `adviceMemory_zero` describes untouched ones.
 * `eval_adviceTraceCheck` and `size_adviceTraceCheck` give semantics and gate count.
 * `adviceTraceCheck_uniform` generates the circuit code in polynomial time.
 
@@ -57,19 +58,53 @@ theorem readProbe_probeBits {a w : ℕ} (b : Bool) (addr : Fin (2 ^ a)) (v : Fin
 @[expose] def adviceMemory {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : ℕ → ℕ :=
   advice.foldl (fun m e => Function.update m e.1.val e.2.val) fun _ => 0
 
+/-- Every cell left by the advice writes fits, including repeated writes. -/
+theorem adviceMemory_fits {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (i : ℕ) :
+    Fits w (adviceMemory advice i) := by
+  induction advice using List.reverseRecOn with
+  | nil => exact fits_zero w
+  | append_singleton xs e ih =>
+    rw [adviceMemory, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Function.update_apply]
+    split
+    · exact e.2.isLt
+    · exact ih
+
+/-- A location that is absent from the advice retains its initial value. -/
+theorem adviceMemory_zero {a w i : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (free : ∀ e ∈ advice, e.1.val ≠ i) : adviceMemory advice i = 0 := by
+  induction advice using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton xs e ih =>
+    rw [adviceMemory, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Function.update_of_ne (free e (by simp)).symm]
+    exact ih fun z h => free z (by simp [h])
+
 private def depth (s n : ℕ) := Nat.clog 2 (s + n)
 
-private def adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
-    List (BitString ((a + w) + 1)) :=
-  List.replicate (2 ^ depth advice.length n - (advice.length + n))
-    (probeBits (a := a) (w := w) false 0 0) ++
-    advice.map (fun e => probeBits true e.1 e.2)
+/-- Pad the advice to a given capacity before the live ticks. The embedding chooses
+whether to keep each probe alone or include it in a larger event word. -/
+@[expose] def paddedAdviceRows {a w : ℕ} {α : Type} (capacity n : ℕ)
+    (embed : BitString ((a + w) + 1) → α) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
+    List α :=
+  List.replicate (capacity - (advice.length + n))
+    (embed (probeBits (a := a) (w := w) false 0 0)) ++
+    advice.map (fun e => embed (probeBits true e.1 e.2))
+
+/-- When the advice and ticks fit, the padded prefix fills the remaining capacity. -/
+theorem length_paddedAdviceRows {a w capacity n : ℕ} {α : Type}
+    (embed : BitString ((a + w) + 1) → α) (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (cap : advice.length + n ≤ capacity) :
+    (paddedAdviceRows capacity n embed advice).length + n = capacity := by
+  simp only [paddedAdviceRows, List.length_append, List.length_replicate, List.length_map]
+  omega
+
+private def adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :=
+  paddedAdviceRows (2 ^ depth advice.length n) n id advice
 
 private theorem prefix_length {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
-    (adviceRows advice n).length + n = 2 ^ depth advice.length n := by
-  have := Nat.le_pow_clog (by decide : 1 < 2) (advice.length + n)
-  simp only [adviceRows, List.length_append, List.length_replicate, List.length_map, depth]
-  omega
+    (adviceRows advice n).length + n = 2 ^ depth advice.length n :=
+  length_paddedAdviceRows id advice (Nat.le_pow_clog (by decide : 1 < 2) (advice.length + n))
 
 private theorem replay_prefix {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
     replayMemory ((adviceRows advice n).map (readProbe a w)) (fun _ => 0) =
@@ -79,8 +114,8 @@ private theorem replay_prefix {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 
     induction k with
     | zero => rfl
     | succ k ih => simp [List.replicate_succ, replayMemory, ih]
-  simp only [adviceRows, List.map_append, List.map_replicate, readProbe_probeBits,
-    Bool.false_eq_true,
+  simp only [adviceRows, paddedAdviceRows, id_eq, List.map_append, List.map_replicate,
+    readProbe_probeBits, Bool.false_eq_true,
     ↓reduceIte, Fin.val_zero, List.map_map, Function.comp_def, replayMemory_append, hpad,
     Option.bind_some, adviceMemory]
   exact replay_writes advice (fun e => e.1.val) (fun e => e.2.val) _
@@ -209,7 +244,8 @@ private theorem prefixBits_adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) ×
   rw [BitString.ofFn_blocksEquiv_symm]
   change (List.ofFn ((fun b => List.ofFn b) ∘ (adviceRows advice n).get)).flatten = _
   rw [← List.map_ofFn, List.ofFn_get, List.flatten_eq_flatMap]
-  simp only [List.flatMap_map, adviceRows, List.flatMap_append, List.flatMap_replicate, id_eq, row,
+  simp only [List.flatMap_map, adviceRows, paddedAdviceRows, List.flatMap_append,
+    List.flatMap_replicate, id_eq, row,
     Fin.val_zero, zeroDigits, List.replicate_append_replicate, ← List.replicate_succ,
     List.flatten_replicate_replicate]
 
