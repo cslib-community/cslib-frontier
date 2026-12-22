@@ -68,6 +68,9 @@ k)`.
   `degree_leftGraph_le`.
 * Only the definition of the operator is used, so the bound holds for every `s`, `K` and admissible
   order, without the hypotheses of Lemma 5.3.
+* The rank bounds are for the partition case of `ClusteredAxioms`, in which each variable lies in
+  exactly one right cluster, `clusters i = {cl i}` (`hcluster`); they are not claimed for
+  overlapping clusters.
 
 ## References
 
@@ -180,17 +183,16 @@ variable [Field 𝕜] [Fintype V] [DecidableEq V] (o : AdmissibleOrder V)
 
 /-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose clusters lie in a
 boundary-avoiding set is fixed by the operator. -/
-theorem expansionOperator_monomial_eq_self_of_isBoundaryAvoiding {s : ℝ} {K : ℕ} {cl : V → R}
-    (hcluster : ∀ i, C.clusters i = {cl i})
-    {A : Finset R} (hA : C.IsBoundaryAvoiding s A) {S : Finset V} (hSA : S.image cl ⊆ A)
+theorem expansionOperator_monomial_eq_self_of_isBoundaryAvoiding {s : ℝ} {K : ℕ}
+    {A : Finset R} (hA : C.IsBoundaryAvoiding s A) {S : Finset V} (hSA : C.touched S ⊆ A)
     (hS : #S ≤ K) (hstd : IsStandard o (Ideal.span C.background) S) :
     C.expansionOperator o s K ⟨monomial 𝕜 S, monomial_mem_lowDegree hS⟩ = monomial 𝕜 S :=
   expansionOperator_monomial_eq_self hS hstd
-    (subset_empty.1 ((C.support_eq_empty_iff (s := s)).2 hA ▸ support_mono
-      ((touched_eq_of_clusters_eq hcluster S ▸ inter_subset_left).trans hSA)))
+    (subset_empty.1 ((C.support_eq_empty_iff (s := s)).2 hA ▸ support_mono hSA))
 
-/-- **Fixed monomials** (proof of Theorem 5.4). Suppose every right cluster has at least `D`
-variables and every monomial with at most one variable in each cluster is standard. Choosing one
+/-- **Fixed monomials** (proof of Theorem 5.4). Suppose each variable lies in exactly one right
+cluster, `clusters i = {cl i}`, every right cluster has at least `D` variables and every monomial
+with at most one variable in each cluster is standard. Choosing one
 variable in each cluster of a boundary-avoiding `k`-set gives `D ^ k` monomials fixed by the
 operator, and all of these are linearly independent. So a family `𝒜` of boundary-avoiding `k`-sets
 gives rank at least `|𝒜| D ^ k` on the functions of degree at most `k`. -/
@@ -221,8 +223,8 @@ theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} {cl : V → R}
         obtain ⟨-, hS𝒜, hSinj⟩ := mem_filter.1 hS
         have hSk : #S = k := (card_image_of_injOn hSinj).symm.trans (h𝒜 _ hS𝒜).1
         exact ⟨⟨monomial 𝕜 S, monomial_mem_lowDegree hSk.le⟩,
-          C.expansionOperator_monomial_eq_self_of_isBoundaryAvoiding o hcluster (h𝒜 _ hS𝒜).2
-            subset_rfl
+          C.expansionOperator_monomial_eq_self_of_isBoundaryAvoiding o (h𝒜 _ hS𝒜).2
+            ((touched_eq_of_clusters_eq hcluster S).subset.trans inter_subset_left)
             (hSk.trans_le hkK) (hstd S hSinj)⟩
 
 end Avoiding
@@ -362,7 +364,8 @@ Let every right cluster have at least `D` variables, and let every monomial with
 variable from each cluster be standard modulo the background. Let `κ` bound the degrees of the
 left graph, let `1 ≤ k ≤ min(K, n)` and `p = k / n`, and suppose `4 κ p ^ c < 1`. Then the
 expansion operator, defined up to degree `K`, has rank at least
-`(1 - m p ^ c / (1 - 4 κ p ^ c)) C(n, k) D ^ k` on the functions of degree at most `k`. -/
+`(1 - m p ^ c / (1 - 4 κ p ^ c)) C(n, k) D ^ k` on the functions of degree at most `k`. As in the
+report, each variable lies in exactly one right cluster (`hcluster : ∀ i, clusters i = {cl i}`). -/
 theorem le_finrank_range_expansionOperator {s c : ℝ} (hexp : C.IsBoundaryExpander s c)
     {K k D κ : ℕ} {cl : V → R} (hcluster : ∀ i, C.clusters i = {cl i})
     (hD : ∀ v, D ≤ #(C.vars v))

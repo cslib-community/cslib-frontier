@@ -52,7 +52,7 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
 * `Cslib.Logic.PL.PC.ClusteredAxioms.reduction`: the underlying linear map sending each monomial
   to its normal form modulo the support of its touched clusters.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.IsCompatible`: each axiom of a left cluster depends only on
-  variables in the right clusters adjacent to it.
+  variables all of whose right clusters are adjacent to it.
 
 ## Main results
 
@@ -79,39 +79,39 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   every variable lies in at most `ℓ` of them, so the hypothesis of the partition case,
   `K + 1 ≤ c s / 2`, becomes `ℓ (K + 1) ≤ c s / 2`; nothing else changes. An axiom is compatible
   when it depends only on variables all of whose clusters are neighbours of `u`.
-* **One degree weaker than the source (a stated deviation).** [MiksaNordstrom2024,
-  Corollary 4.14] excludes every refutation of degree `D ≤ c s / (2 ℓ)`, that is, it has degree
-  `> c s / (2 ℓ)`. `one_notMem_cubeDerivableModulo` excludes degree `K` only when
-  `ℓ (K + 1) ≤ c s / 2`, that is, `K + 1 ≤ c s / (2 ℓ)`, so it has degree `≥ ⌊c s / (2 ℓ)⌋`. For an
-  integer degree the source's `> c s / (2 ℓ)` means `≥ ⌊c s / (2 ℓ)⌋ + 1`, so this is not a
-  rounding of the same statement: it is one degree weaker, with the same asymptotics. For
-  `ℓ = 1` the hypothesis is the report's `K + 1 ≤ c s / 2` and the merged statement before overlap
-  was added, so the gap is inherited from the pseudo-reduction framework, not introduced by
-  overlap. Its cause: derivability on the cube (`cubeDerivableModulo`) multiplies a derivable
-  function of degree at most `K` by a variable whenever the product has degree at most `K`,
-  without recording that in a formal derivation of degree `K` the factor has formal degree at most
-  `K - 1`; so the operator has to be defined on, and the support bound has to hold for, degree
-  `K + 1`. The source's operator only needs degree `K`. Closing the gap would mean changing
-  `cubeDerivableModulo` and `IsPseudoReduction`, which the Σ Π Σ Π results also use.
+* **One degree weaker than the source (a stated deviation).** [MiksaNordstrom2024, Corollary 4.14]
+  excludes every refutation of degree `D ≤ c s / (2 ℓ)`, that is, it has degree `> c s / (2 ℓ)`.
+  `one_notMem_cubeDerivableModulo` excludes degree `K` only when `ℓ (K + 1) ≤ c s / 2`, that is,
+  `K + 1 ≤ c s / (2 ℓ)`, so it has degree `≥ ⌊c s / (2 ℓ)⌋`. For an integer degree the source's `>
+  c s / (2 ℓ)` means `≥ ⌊c s / (2 ℓ)⌋ + 1`, so this is not a rounding of the same statement: it is
+  one degree weaker, with the same asymptotics. For `ℓ = 1` the hypothesis is the report's `K + 1
+  ≤ c s / 2`, so the gap comes from the pseudo-reduction framework, not from overlap. Its cause:
+  derivability on the cube (`cubeDerivableModulo`) multiplies a derivable function of degree at
+  most `K` by a variable whenever the product has degree at most `K`, without recording that in a
+  formal derivation of degree `K` the factor has formal degree at most `K - 1`; so the operator
+  has to be defined on, and the support bound has to hold for, degree `K + 1`. The source's
+  operator only needs degree `K`. Closing the gap through `cubeDerivableModulo` would mean
+  changing it and `IsPseudoReduction`, which the Σ Π Σ Π results also use.
 * The coefficients lie in any field, as in [MiksaNordstrom2024]; the report works over `𝔽₂`. The
   admissible order is arbitrary (`Cslib.BitString.AdmissibleOrder`).
-* The graph is given, and each axiom of `F_u` depends only on variables in clusters adjacent to `u`
-  (`IsCompatible`). The report also asks that every axiom have degree at most `K`; this is not
-  needed. If an axiom is congruent modulo the background to a function `q` of degree at most `K`,
-  the leading monomial of its normal form has at most `K` variables, and it touches every
-  neighbour of `u`, since otherwise restricting that neighbour with a respectful assignment would
-  keep the leading monomial of a function in the ideal. So `u` has at most `K` neighbours, which is
-  all the proof uses.
+* The graph is given, and each axiom of `F_u` depends only on variables all of whose clusters are
+  adjacent to `u` (`IsCompatible`; a variable in no cluster imposes no condition). The report also
+  asks that every axiom have degree at most `K`; this is not needed. If an axiom is congruent
+  modulo the background to a function `q` of degree at most `K`, the leading monomial of its
+  normal form has at most `K` variables, and it touches every neighbour of `u`, since otherwise
+  restricting that neighbour with a respectful assignment would keep the leading monomial of a
+  function in the ideal. So `u` has at most `ℓ K` neighbours, which is all the proof uses.
 * Respectfulness is required for every edge `(u, v)`; the report's condition for a boundary vertex
   `v` of `J` with unique neighbour `u`, applied to `J = {u}`, is the same.
 * Right clusters without neighbours lie in no boundary, so supports ignore them
   (`ClusteredAxioms.touched` keeps only clusters with a neighbour), and no respectful assignment
   is needed for them.
-* The report takes `K ≤ c s / 2 - 1`; the proof also uses `1 ≤ s` (which together with
-  `ℓ (K + 1) ≤ c s / 2` and `1 ≤ ℓ` implies `0 < c`), so that a support of at most `s / 2`
-  vertices plus one more vertex still has at most `s` vertices. Without it the lemma fails: for
-  `s < 1` boundary expansion says nothing, every support is empty, and the operator sends an axiom
-  of `F_u` to its normal form modulo the background, which need not be `0`.
+* The report takes `K ≤ c s / 2 - 1`; the proof also uses `1 ≤ s` (which together with `ℓ (K + 1)
+  ≤ c s / 2` and `1 ≤ ℓ` implies `0 < c`; for `ℓ = 0` no variable lies in a cluster and no
+  positivity is needed), so that a support of at most `s / 2` vertices plus one more vertex still
+  has at most `s` vertices. Without it the lemma fails: for `s < 1` boundary expansion says
+  nothing, every support is empty, and the operator sends an axiom of `F_u` to its normal form
+  modulo the background, which need not be `0`.
 
 ## References
 
@@ -133,7 +133,7 @@ open Finset Cslib.BitString Cslib.Bipartite
 [Alekseev et al., Section 5.1][AlekseevGryaznovItsyksonPitassiRobereTzameret2026]: left clusters
 of axioms indexed by `L`, background axioms, right clusters of variables indexed by `R`, and a
 bipartite graph between `L` and `R`. The right clusters need not partition the variables: a
-variable may lie in several of them
+variable may lie in several of them, or in none
 [Mikša and Nordström, Definition 4.9][MiksaNordstrom2024]. In the report each variable lies in
 exactly one (`clusters i = {c i}`). -/
 structure ClusteredAxioms (𝕜 V L R : Type*) where
@@ -184,7 +184,8 @@ theorem one_notMem_span_background [Nontrivial 𝕜] {x : V → Bool}
 end Ideals
 
 /-- Each axiom of a left cluster `u` depends only on variables all of whose right clusters are
-adjacent to `u`. For a partition, these are the variables in right clusters adjacent to `u`. -/
+adjacent to `u`. For a partition, these are the variables in right clusters adjacent to `u`; a
+variable in no cluster imposes no condition. -/
 @[expose] def IsCompatible : Prop :=
   ∀ u, ∀ f ∈ C.axioms u, ∀ x y : V → Bool, (∀ i, C.clusters i ⊆ C.nbrs u → x i = y i) →
     f x = f y
@@ -257,7 +258,9 @@ private theorem disjoint_vars_of_touched_subset [Fintype V] {S : Finset V} {A : 
 are the clusters of its variables that have a neighbour. -/
 theorem touched_eq_of_clusters_eq {cl : V → R} (hcl : ∀ i, C.clusters i = {cl i}) (S : Finset V) :
     C.touched S = S.image cl ∩ neighbors C.Adj univ := by
-  have : S.biUnion C.clusters = S.image cl := by ext v; simp [hcl, eq_comm]
+  have : S.biUnion C.clusters = S.image cl := by
+    ext v
+    simp [hcl, eq_comm]
   rw [touched, this]
 
 /-- **Overlap**: if every variable lies in at most `ℓ` right clusters
@@ -299,11 +302,11 @@ private theorem neighbors_mono {J J' : Finset L} (h : J ⊆ J') :
     neighbors C.Adj J ⊆ neighbors C.Adj J' := fun _ hv =>
   mem_neighbors.2 <| (mem_neighbors.1 hv).imp fun _ hw => ⟨h hw.1, hw.2⟩
 
-/-- The support of the clusters of a monomial, as in the report, is that of its touched clusters,
-when each variable lies in exactly one right cluster `cl i`. -/
-theorem support_image_cluster {cl : V → R} (hcl : ∀ i, C.clusters i = {cl i}) (s : ℝ)
-    (S : Finset V) : C.support s (S.image cl) = C.support s (C.touched S) := by
-  rw [touched_eq_of_clusters_eq hcl S]
+/-- The support of all the clusters of the variables of a monomial, as in the report, is that of
+its touched clusters: clusters without a neighbour lie in no boundary, so they do not change it. -/
+theorem support_biUnion_clusters (s : ℝ) (S : Finset V) :
+    C.support s (S.biUnion C.clusters) = C.support s (C.touched S) := by
+  rw [touched]
   exact congrArg (Finset.sup · id) <| Finset.ext fun J => by
     simp only [mem_filter, mem_univ, true_and, subset_inter_iff]
     simp [boundary, (uniqueNeighbors_subset_neighbors J).trans (neighbors_mono (subset_univ J))]
@@ -648,14 +651,77 @@ theorem expansionOperator_apply (K : ℕ) (p : lowDegree 𝕜 V K) :
     C.expansionOperator o s K p =
       C.reduction o s (normalForm o (Ideal.span C.background) (p : (V → Bool) → 𝕜)) := by rfl
 
-/-- **Lemma 5.3** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], after
-[Mikša, Nordström, Theorem 3.8][MiksaNordstrom2024]: on an `(s, c)`-boundary expander with
-`s ≥ 1` and `ℓ (K + 1) ≤ c s / 2`, for a compatible and respectful representation in which every
-variable lies in at most `ℓ ≥ 1` right clusters, the expansion operator is a degree-`K`
-pseudo-reduction operator for all the axioms, background and clusters, modulo the background. The
-report has `ℓ = 1`, one cluster for each variable; larger `ℓ` is the overlap of
-[Mikša and Nordström, Definition 4.9][MiksaNordstrom2024]. -/
-theorem isPseudoReduction_expansionOperator {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
+/-- **With no variable in any cluster, the operator is a normal form**: every monomial touches no
+cluster, so the operator reduces modulo the ideal of `Sup_s(∅)`. -/
+private theorem expansionOperator_eq_normalForm_of_clusters_empty
+    (hempty : ∀ i, C.clusters i = ∅) (p : lowDegree 𝕜 V K) :
+    C.expansionOperator o s K p =
+      normalForm o (C.ideal (C.support s ∅)) (p : (V → Bool) → 𝕜) := by
+  have ht : ∀ S : Finset V, C.touched S = ∅ := fun S => subset_empty.1 <|
+    inter_subset_left.trans fun v hv => by
+      obtain ⟨i, -, hi⟩ := mem_biUnion.1 hv
+      simp [hempty] at hi
+  have hred : ∀ g, C.reduction o s g = normalForm o (C.ideal (C.support s ∅)) g := fun g => by
+    nth_rw 1 2 [eq_sum_repr_smul_monomial g]
+    simp only [map_sum, map_smul, reduction_monomial, ht]
+  rw [expansionOperator_apply, hred, normalForm_normalForm_of_le (span_background_le _)]
+
+/-- **With no variable in any cluster, every axiom lies in the ideal of `Sup_s(∅)`**: an axiom of
+`F_u` with a neighbour `v` is set to zero by a respectful assignment to the empty cluster `V_v`, so
+it is `0`; one without neighbours has empty boundary, so `u` lies in `Sup_s(∅)`. -/
+private theorem axiom_mem_ideal_support_empty (hempty : ∀ i, C.clusters i = ∅) (hs : 1 ≤ s)
+    (hresp : C.IsRespectful) {u : L} {f : (V → Bool) → 𝕜} (hf : f ∈ C.axioms u) :
+    f ∈ C.ideal (C.support s ∅) := by
+  by_cases hn : C.nbrs u = ∅
+  · refine axiom_mem_ideal (subset_support (J := {u}) (by simpa using hs) ?_
+      (mem_singleton_self u)) hf
+    intro v hv
+    have hv' : v ∈ uniqueNeighbors C.Adj {u} := hv
+    obtain ⟨w, hw, hadj⟩ := mem_neighbors.1 (uniqueNeighbors_subset_neighbors _ hv')
+    obtain rfl := mem_singleton.1 hw
+    simp [hn] at hadj
+  · obtain ⟨v, hv⟩ := ne_empty_iff_nonempty.1 hn
+    obtain ⟨b, hbf, -⟩ := hresp u v hv
+    have hvars : C.vars v = ∅ := eq_empty_of_forall_notMem fun i hi => by
+      simp [mem_vars, hempty] at hi
+    have hf0 := hbf f hf
+    rw [hvars] at hf0
+    have : f = 0 := funext fun x => by simpa [restrictOn_apply] using congr_fun hf0 x
+    exact this ▸ zero_mem _
+
+/-- **Lemma 5.3 when no variable lies in a cluster** (`ℓ = 0`): the operator is a normal form
+modulo the ideal of `Sup_s(∅)`, which contains every axiom, so it is a pseudo-reduction operator
+with no hypothesis on `c`. -/
+private theorem isPseudoReduction_expansionOperator_of_clusters_empty
+    (hempty : ∀ i, C.clusters i = ∅) (hs : 1 ≤ s) (hresp : C.IsRespectful) :
+    IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
+      (C.expansionOperator o s K) := by
+  have hker : ∀ q : lowDegree 𝕜 V K, (q : (V → Bool) → 𝕜) ∈ C.ideal (C.support s ∅) →
+      C.expansionOperator o s K q = 0 := fun q hq => by
+    rw [expansionOperator_eq_normalForm_of_clusters_empty hempty]
+    exact normalForm_eq_zero_of_mem hq
+  constructor
+  · intro f hf q hq
+    refine hker q ?_
+    have hf' : f ∈ C.ideal (C.support s ∅) := by
+      rcases hf with rfl | hf | hf
+      · exact zero_mem _
+      · exact span_background_le _ (Ideal.subset_span hf)
+      · obtain ⟨u, hu⟩ := Set.mem_iUnion.1 hf
+        exact axiom_mem_ideal_support_empty hempty hs hresp hu
+    simpa using add_mem (span_background_le _ hq) hf'
+  · intro p q i hq hp
+    refine hker q ?_
+    rw [expansionOperator_eq_normalForm_of_clusters_empty hempty] at hp
+    have hp' : (p : (V → Bool) → 𝕜) ∈ C.ideal (C.support s ∅) := by
+      simpa [hp] using sub_normalForm_mem (o := o) (I := C.ideal (C.support s ∅))
+        (p : (V → Bool) → 𝕜)
+    simpa using
+      add_mem (span_background_le _ hq) (Ideal.mul_mem_left _ (fun x => bitVal 𝕜 (x i)) hp')
+
+/-- **Lemma 5.3 when some variable may lie in a cluster** (`ℓ ≥ 1`), where `ℓ (K + 1) ≤ c s / 2`
+gives `0 < c`. -/
+private theorem isPseudoReduction_expansionOperator_of_one_le {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
     (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsBoundaryExpander s c)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
@@ -680,6 +746,25 @@ theorem isPseudoReduction_expansionOperator {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
       (g := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}))
       (fun _ => reduction_mul_reduction_monomial hℓ hexp hc hcomp hresp hK i)
       (normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) p.property)).symm
+
+/-- **Lemma 5.3** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], after
+[Mikša, Nordström, Theorem 3.8][MiksaNordstrom2024]: on an `(s, c)`-boundary expander with
+`s ≥ 1` and `ℓ (K + 1) ≤ c s / 2`, for a compatible and respectful representation in which every
+variable lies in at most `ℓ` right clusters, the expansion operator is a degree-`K`
+pseudo-reduction operator for all the axioms, background and clusters, modulo the background. The
+report has `ℓ = 1`, one cluster for each variable; larger `ℓ` is the overlap of
+[Mikša and Nordström, Definition 4.9][MiksaNordstrom2024]. For `ℓ = 0`, no variable lies in a
+cluster, and `c` is not constrained. -/
+theorem isPseudoReduction_expansionOperator {ℓ : ℕ}
+    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsBoundaryExpander s c)
+    (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
+    (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
+    IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
+      (C.expansionOperator o s K) := by
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
+  · exact isPseudoReduction_expansionOperator_of_clusters_empty
+      (fun i => card_eq_zero.1 (Nat.le_zero.1 (hℓ i))) hs hresp
+  · exact isPseudoReduction_expansionOperator_of_one_le hℓ1 hℓ hexp hs hcomp hresp hK
 
 /-- **The operator does not increase degree** modulo the background (Lemma 5.3): if `p` is
 congruent modulo the background to a function of degree at most `D`, its image has degree at most
@@ -733,7 +818,7 @@ theorem one_notMem_cubeDerivableModulo [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
       cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
   letI := Fintype.ofFinite L
   letI := Classical.decEq L
-  (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hℓ1 hℓ hexp hs hcomp
+  (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
     hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
       (expansionOperator_one hexp (pos_of_card_le hℓ1 hs hK) K h1).symm.trans
         (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
@@ -786,7 +871,7 @@ example : ∀ g : (Fin 2 → Bool) → ℚ, normalForm (AdmissibleOrder.graded (
 example : IsPseudoReduction (Ideal.span clause.background)
     (clause.background ∪ ⋃ u, clause.axioms u)
     (clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2) :=
-  clause.isPseudoReduction_expansionOperator le_rfl clause_clusters_card clause_expander
+  clause.isPseudoReduction_expansionOperator clause_clusters_card clause_expander
     (by norm_num) clause_isCompatible clause_isRespectful (by norm_num)
 
 example : (1 : (Fin 2 → Bool) → ℚ) ∉
@@ -816,7 +901,7 @@ example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
 
 example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
     ⟨monomial ℚ univ, monomial_mem_lowDegree (by simp)⟩ = 0 :=
-  (clause.isPseudoReduction_expansionOperator le_rfl clause_clusters_card clause_expander
+  (clause.isPseudoReduction_expansionOperator clause_clusters_card clause_expander
     (by norm_num) clause_isCompatible clause_isRespectful (by norm_num)).map_axiom _
     (Set.mem_insert_of_mem _ (Or.inr (Set.mem_iUnion.2 ⟨0, Set.mem_singleton _⟩))) _ (by simp)
 

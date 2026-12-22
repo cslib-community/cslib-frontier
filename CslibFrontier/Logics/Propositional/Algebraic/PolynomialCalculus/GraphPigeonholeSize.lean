@@ -585,7 +585,7 @@ theorem exp_le_ncard_topProductTerms_graphPigeonhole {n Δ w t : ℕ}
   have hR_pr : IsPseudoReduction (nDivisionIdeal (Fin n) (Fin (4 * Δ)))
       (C.background ∪ ⋃ u, C.axioms u) (C.expansionOperator o ((n : ℝ) / (4 * Δ)) B) :=
     C.isPseudoReduction_expansionOperator (o := o) (s := (n : ℝ) / (4 * Δ)) (c := (Δ : ℝ) / 4)
-      (K := B) (ℓ := 1) le_rfl (fun _ => by simp [C]) (graphPHPCluster_isBoundaryExpander hG)
+      (K := B) (ℓ := 1) (fun _ => by simp [C]) (graphPHPCluster_isBoundaryExpander hG)
       (by rw [le_div_iff₀ (by positivity), one_mul]; cast_linarith [hΔn])
       (graphPHPCluster_isCompatible hG.2.2) (graphPHPCluster_isRespectful hG.2.2)
       (by rwa [Nat.cast_one, one_mul])
