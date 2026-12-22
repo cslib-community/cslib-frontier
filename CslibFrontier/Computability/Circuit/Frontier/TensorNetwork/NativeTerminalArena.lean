@@ -121,10 +121,8 @@ theorem final_layout (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
   have start : base ≤ p.base n suffix base := by unfold Plan.base; omega
   have ranked := base_before_rankBase (n * p.nodes) p.degree (port + suffix) (2 ^ port)
     (p.base n suffix base)
-  refine ⟨?_, rfl, start.trans (ranked.trans ?_)⟩
-  · dsimp only [arena]
-    rw [plan_nodes]
-  · exact (NativeChildDartTable.base_le_dart_end _ _ _).trans
-      (NativeChildDartTable.base_le_dart_end _ _ _)
+  refine ⟨?_, rfl, start.trans (ranked.trans (rankBase_before_widths ..))⟩
+  dsimp only [arena]
+  rw [plan_nodes]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena
