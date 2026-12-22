@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -116,25 +117,12 @@ private theorem agreeCount_le {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
   have h := Finset.card_le_univ (univ.filter fun x : BitString n => f x = x i)
   simpa [agreeCount] using h
 
-private theorem agreeCount_add_hammingDist {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
-    agreeCount f i + hammingDist f (parityOn {i}) = 2 ^ n := by
-  have h := Finset.card_filter_add_card_filter_not
-    (s := (univ : Finset (BitString n))) (p := fun x : BitString n => f x = x i)
-  have hham : hammingDist f (parityOn {i}) = #{x : BitString n | ¬f x = x i} := by
-    simp [hammingDist, parityOn_singleton]
-  simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
-  rw [agreeCount, hham]
-  exact h
-
 private theorem sub_agreeCount_eq_hammingDist {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
     2 ^ n - agreeCount f i = hammingDist f (parityOn {i}) := by
-  have := agreeCount_add_hammingDist f i
+  have h := card_filter_eq_add_hammingDist f (parityOn {i})
+  simp only [parityOn_singleton, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
+  rw [agreeCount]
   omega
-
-private theorem fourierCoeff_signVal_singleton_eq {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
-    fourierCoeff (fun x => signVal (f x)) {i} =
-      1 - 2 * (hammingDist f (parityOn {i}) : ℝ) / (2 : ℝ) ^ n := by
-  simpa [Fintype.card_fin] using fourierCoeff_signVal f {i}
 
 public section
 
@@ -247,7 +235,7 @@ private theorem sortedRows_getElem_one (I : Instance) (hdist : DistinctDeg1 I.f)
       omega
     have hfc : fourierCoeff (fun x => signVal (I.f x)) {i₁} =
         fourierCoeff (fun x => signVal (I.f x)) {i₂} := by
-      rw [fourierCoeff_signVal_singleton_eq, fourierCoeff_signVal_singleton_eq, hkey]
+      rw [fourierCoeff_signVal, fourierCoeff_signVal, hkey]
     rw [hdist hfc]
   have hget : sorted[j.val]'(by rw [sortedRows_length]; exact j.isLt) =
       target[j.val]'(by simp [target]) := by
