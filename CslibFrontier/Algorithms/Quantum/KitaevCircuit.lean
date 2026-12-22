@@ -19,6 +19,9 @@ import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Quantum.PhaseWalsh
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Kitaev's phase-estimation circuit for order finding
@@ -54,8 +57,11 @@ for factoring, are separate steps.
 ## Main results
 
 * `Cslib.Quantum.measureProb_kitaevCodes`: the distribution of the control outcomes.
+* `Cslib.Quantum.wellFormed_kitaevCodes`: Kitaev's circuit is well formed on the register.
 * `Cslib.Quantum.exists_kitaevOrderFindingFamily`: the instance for order finding, with uniform
   circuits.
+* `Cslib.Quantum.computableInPolyTime_kitaevCodes`: Kitaev's circuit is computed in polynomial
+  time.
 
 ## References
 
@@ -123,6 +129,20 @@ on the controls again. -/
 @[expose] def kitaevCodes (t : ℕ) (mask : List Bool) (C : List GateCode) : List PhaseGateCode :=
   (hadamardCodes 0 t ++ C).map (fun g => ⟨false, g⟩) ++ sCodes t mask ++
     (hadamardCodes 0 t).map fun g => ⟨false, g⟩
+
+/-- Kitaev's circuit around well-formed codes on `W` qubits, with `t ≤ W` controls, is well
+formed on `W` qubits. -/
+theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List Bool)
+    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
+    ∀ c ∈ kitaevCodes t mask C, c.WellFormed W := by
+  intro c hc
+  simp only [kitaevCodes, sCodes, List.mem_append, List.mem_map, List.mem_filter,
+    List.mem_range] at hc
+  rcases hc with ((⟨g, hg | hg, rfl⟩ | ⟨j, ⟨hj, -⟩, rfl⟩) | ⟨g, hg, rfl⟩)
+  · exact wellFormed_hadamardCodes (by omega) g hg
+  · exact hC g hg
+  · exact ⟨by simp, by simp, by simp; omega⟩
+  · exact wellFormed_hadamardCodes (by omega) g hg
 
 private theorem prod_map_filter_range {M : Type*} [CommMonoid M] (t : ℕ) (p : ℕ → Bool)
     (g : ℕ → M) :
@@ -243,30 +263,6 @@ theorem measureProb_kitaevCodes {t n : ℕ} (mask : List Bool) {C : List GateCod
     · exact congrArg _ (prod_congr rfl fun j _ => by split_ifs <;> simp)
     · rfl
 
-/-- The exponent selected from `e₀, …, e_{t-1}` by the control bits `b`. -/
-private theorem selectedSum_ofFn {t : ℕ} (e : Fin t → ℕ) (b : Fin t → Bool) :
-    selectedSum (List.ofFn b) (List.ofFn e) = ∑ j, if b j then e j else 0 := by
-  induction t with
-  | zero => simp [selectedSum]
-  | succ t ih =>
-    have := ih (fun j => e j.succ) (fun j => b j.succ)
-    simp only [selectedSum] at this ⊢
-    rw [List.ofFn_succ, List.ofFn_succ, List.zip_cons_cons, List.map_cons, List.sum_cons, this,
-      Fin.sum_univ_succ]
-
-/-- For a unit `x` modulo `N > 1` of order `r`, the residues `x ^ k mod N` enumerate an orbit of
-period `r`. -/
-private theorem powMod_eq_powMod_iff {N x r : ℕ} (hN : 1 < N) (hx : Nat.Coprime x N)
-    (hr : orderOf (x : ZMod N) = r) (k k' : ℕ) :
-    powMod N x k = powMod N x k' ↔ k ≡ k' [MOD r] := by
-  have : NeZero N := ⟨by omega⟩
-  have hfin : IsOfFinOrder (x : ZMod N) := by
-    simpa using Units.isOfFinOrder_val.mpr (isOfFinOrder_of_finite (ZMod.unitOfCoprime x hx))
-  rw [← hr, ← hfin.pow_eq_pow_iff_modEq, ← natCast_powMod (by omega),
-    ← natCast_powMod (by omega), ZMod.natCast_eq_natCast_iff',
-    powMod_of_ne_zero (by omega), powMod_of_ne_zero (by omega),
-    Nat.mod_mod, Nat.mod_mod]
-
 /-- **Kitaev's circuit for order finding.** For `N > 1` and `x` of positive order `r`
 modulo `N`, uniform classical circuits for the controlled multiplications by `x ^ eⱼ mod N`
 (`Cslib.Quantum.exists_powModFamily`) make the control outcomes of Kitaev's circuit, started in
@@ -311,8 +307,20 @@ theorem exists_kitaevOrderFindingFamily :
     rw [hf0, hket N x (List.ofFn e) W hW (List.ofFn b) (by simp) 1 hsize, selectedSum_ofFn]
     have hcop := coprime_powMod hx (∑ j, if b j then e j else 0)
     simp [mulModValue, hN, Nat.Coprime.gcd_eq_one hcop, Nat.mod_eq_of_lt (hlt _)]
-  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hN hx hr)
+  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hx hr)
     (fun k => (hlt k).trans (Nat.lt_size_self N)) e hCb c
   rwa [hf0] at key
+
+open Turing.MultiTapeTM in
+/-- Kitaev's circuit is computed in polynomial time. -/
+theorem computableInPolyTime_kitaevCodes {γ : Type} {enc : γ ↪ List Bool}
+    {t : γ → ℕ} {mask : γ → List Bool}
+    {C : γ → List GateCode} (ht : ComputableInPolyTime t enc encUnary)
+    (hmask : ComputableInPolyTime mask enc (encList encBool))
+    (hC : ComputableInPolyTime C enc (encList encGateCode)) :
+    ComputableInPolyTime (fun a => kitaevCodes (t a) (mask a) (C a)) enc
+      (encList encPhaseGateCode) := by
+  have := computableInPolyTime_hadamardCodes (ComputableInPolyTime.const (encIn := enc) 0) ht
+  polytime [kitaevCodes, sCodes, sCode]
 
 end Cslib.Quantum

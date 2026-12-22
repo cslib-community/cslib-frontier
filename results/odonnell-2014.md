@@ -2,7 +2,7 @@
 
 This is a primary-source-verified, item-level coverage audit of Ryan O'Donnell, *Analysis of Boolean Functions* (Cambridge University Press, 2014; revised arXiv edition [arXiv:2105.10386v1](https://arxiv.org/pdf/2105.10386v1.pdf), May 2021, 419 PDF pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, bibliography key `ODonnell2014`), audited against `origin/main` (`a0f48dba2e`) under [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 
-Printed page numbers in the arXiv edition coincide identically with PDF page numbers throughout Chapters 1–11 (pp. 19–388). Every numbered body item across all 11 chapters (523/523, zero gaps), every unnumbered named theorem/test/algorithm/conjecture (78 items), and every end-of-chapter exercise (440/440, zero gaps) is accounted for below, totaling **1041 audited items**. All 96 registered `ODonnell2014` entries in `CslibFrontierResults/` are linked via their exact Lean declarations.
+Printed page numbers in the arXiv edition coincide identically with PDF page numbers throughout Chapters 1–11 (pp. 19–388). Every numbered body item across all 11 chapters (523/523, zero gaps), every unnumbered named theorem/test/algorithm/conjecture (78 items), and every end-of-chapter exercise (440/440, zero gaps) is accounted for below, totaling **1041 audited items**. The tables identify registered `ODonnell2014` results by their Lean declarations.
 
 ## Coverage summary
 
@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 63 | 0 | 39 | 0 | 223 | **19.4%** | 14.3% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **308** | **4** | **158** | **0** | **357** | **37.7%** | **30.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 66 | 0 | 39 | 0 | 220 | **20.3%** | 15.0% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **311** | **4** | **158** | **0** | **354** | **38.1%** | **30.3%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 64 | 0 | 17 | 25 | **60.4%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 67 | 0 | 17 | 22 | **63.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **64 covered** (60.4% of formalizable; 64 direct, 0 source corrected), 17 partial, 25 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **67 covered** (63.2% of formalizable; 67 direct, 0 source corrected), 17 partial, 22 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -191,9 +191,9 @@ Audited 122 items (106 formalizable, 16 not reusable): **64 covered** (60.4% of 
 | Ex. 2.5, Unate functions and characterization of abs(f̂(i)) = Inf_i[f] | Exercise | 61 | **Partial.** Part (a) is covered and registered via `Cslib.BitString.IsUnateIn`, `Cslib.BitString.IsUnate`, `Cslib.BitString.abs_fourierCoeff_singleton_le_influence`, and `Cslib.BitString.abs_fourierCoeff_singleton_eq_influence_iff` in [Monotone.lean](../CslibFrontier/Foundations/BooleanAnalysis/Monotone.lean) (`odonnell-unate-influence-degree-one-coefficient`); part (b) on `Inf_i` monotonicity characterization is not formalized. |
 | Ex. 2.6, Linear threshold functions are unate | Exercise | 61 | **Covered.** `Cslib.BitString.IsPTF.isUnate` in [Unate.lean](../CslibFrontier/Foundations/BooleanAnalysis/Unate.lean) (registered `odonnell-ltfs-are-unate`). |
 | Ex. 2.7, Compute Inf_1[f] for Exercise 1.1 functions | Exercise | 61 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
-| Ex. 2.8, Fourier-free proof that Inf_i[f] ≤ Var[f] | Exercise | 61 | **Not located.** The bound `Inf_i[f] ≤ 2 min(Pr[f=-1], Pr[f=1])` and `Inf_i[f] ≤ Var[f]` are not stated directly in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
+| Ex. 2.8, Fourier-free proof that Inf_i[f] ≤ Var[f] | Exercise | 61 | **Covered.** `Cslib.BitString.influence_signVal_le_two_mul_min` and `Cslib.BitString.influence_signVal_le_expect_sub_expect_sq` in [Pivotal.lean](../CslibFrontier/Foundations/BooleanAnalysis/Pivotal.lean) (registered `odonnell-coordinate-influence-variance`). |
 | Ex. 2.9, Influences of a concrete 6-voter weighted majority | Exercise | 61 | **Not reusable.** Concrete numerical drill on one fixed 6-variable weighted majority (EEC voting weights) with no reusable theorem. |
-| Ex. 2.10, b-pivotal coordinates and half-influence identity | Exercise | 61 | **Not located.** Directed `b`-pivotality probability `(1/2) Inf_i[f]` is not located. |
+| Ex. 2.10, b-pivotal coordinates and half-influence identity | Exercise | 61 | **Covered.** `Cslib.BitString.influence_signVal_eq_two_mul_expect_pivotal` and `Cslib.BitString.totalInfluence_signVal_eq_two_mul_expect_pivotal` in [Pivotal.lean](../CslibFrontier/Foundations/BooleanAnalysis/Pivotal.lean) (registered `odonnell-directed-pivotality`). |
 | Ex. 2.11, Nonzero f̂(S) implies every i in S is relevant | Exercise | 62 | **Not located.** Direct consequence of Theorem 2.20 (`influence_eq_sum_fourierCoeff_sq`), not stated as a standalone lemma. |
 | Ex. 2.12, Expected influence and total influence of a random function | Exercise | 62 | **Not located.** Expectation of influences for uniformly random Boolean functions is not located. |
 | Ex. 2.13, Asymptotics and influences of Tribes_{w, 2^w} | Exercise | 62 | **Partial.** Exact expectation, influence, and total influence for general `tribes w s` are in [Tribes.lean](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) (`Cslib.BitString.expect_bitVal_tribes`) and [TribesInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesInfluence.lean) (`Cslib.BitString.influence_tribes`, `Cslib.BitString.totalInfluence_tribes`), without the specific `s = 2^w` asymptotic specialization. |
@@ -219,7 +219,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **64 covered** (60.4% of 
 | Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Partial.** The `p = 2` case follows from `Cslib.BitString.noiseOp_eq_sum` and Parseval, and general `1 ≤ p ≤ 2 ≤ q` hypercontractivity is in [Hypercontractivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Hypercontractivity.lean), but general `L^p` contraction for all `p ≥ 1` and `ρ ∈ [-1, 1]` is not stated as a standalone lemma. |
 | Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Not located.** Pointwise triangle inequality for `T_ρ` and its sign-constancy equality case are not located. |
 | Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63 | **Not located.** Coordinatewise factorization `T_ρ = T_ρ^1 ∘ ... ∘ T_ρ^n` is not packaged separately. |
-| Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Not located.** Sign symmetry of `Stab_{-ρ}[f]` under odd/even parity is not stated separately. |
+| Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
 | Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
 | Ex. 2.39, Noise sensitivity bound NS_δ[f] ≤ 2α for nearly constant functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_two_mul_min` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) (registered `odonnell-nearly-constant-noise-sensitivity`). |
