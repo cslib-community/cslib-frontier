@@ -79,21 +79,23 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
     neighbours; every set of at most s pigeons has at least c |J| unique-neighbour holes (the \
     source's (s, δ)-boundary expander, c = δ) with real s ≥ 1 and c. Degree: for every K with d \
     (K + 1) ≤ c s / 2 there is no refutation of degree at most K, so every refutation has degree \
-    at least ⌊c s / (2 d)⌋ (see the deviation above). Size: if d D ≤ c s / 2, max d 2 + 2 ≤ D, 0 \
-    < m and N bounds the number of edges, every PC refutation (of CNF.toDualBoolPolys with the \
-    Boolean axioms) has at least exp((D - max d 2 - 2)² / (4 N)) monomials and every PCR \
-    refutation at least exp((D - max d 2 - 2)² / (8 N)) (PC.size, monomials counted per line), \
-    by the size-degree tradeoff polynomial-calculus-size-degree. For d, c constant, s = γ n, N ≤ \
-    d m and m = O(n) this is exp(Ω(n)), the source's second claim; with N = d m the bound is \
-    exp(Θ(s²/m)) in general; the comparison m = n² (exp(O(1))) only illustrates this arithmetic \
-    and lies outside the family of expanders with fixed c, d and s/n, as the source check notes. \
-    The source's Theorem 5.8 does not bound the number m of pigeons separately: it divides by \
-    the number of variables through Theorem 2.3 and applies the claim to graphs with n + 1 \
-    pigeons and n holes, so it uses m = O(n) implicitly; this is an accepted reading here, with \
-    m kept explicit in the theorems. The asymptotic form is not stated as a separate \
-    declaration. The source assumes constant left degree and boundary expansion with n the \
-    number of holes; here s, c, d and m are free parameters. The existence of such expanders is \
-    not part of Theorem 5.8. A checked example in FunctionalPigeonholeSize.lean (the module of \
-    the size bounds for the complete formula) applies the PC size bound in the encoding of the \
-    source to the left-degree-3 boundary expander on 2^53 + 1 pigeons and 2^53 holes over ℚ, \
-    with a refutation and a positive exponent."
+    at least ⌊c s / (2 d)⌋ (see the deviation above). Size: if d D ≤ c s / 2, max d 2 + 2 ≤ D \
+    and N bounds the number of edges, every PC refutation (of CNF.toDualBoolPolys with the \
+    Boolean axioms) has at least exp((D - max d 2 - 2)² / (4 N)) monomials (no hypothesis 0 < m: \
+    for m = 0 the inputs are empty and there is no refutation), and, if also 0 < m (a hypothesis \
+    of the PCR theorem only), every PCR refutation has at least exp((D - max d 2 - 2)² / (8 N)) \
+    (PC.size, monomials counted per line), by the size-degree tradeoff \
+    polynomial-calculus-size-degree. For d, c constant, s = γ n, N ≤ d m and m = O(n) this is \
+    exp(Ω(n)), the source's second claim; with N = d m the bound is exp(Θ(s²/m)) in general; the \
+    comparison m = n² (exp(O(1))) only illustrates this arithmetic and lies outside the family \
+    of expanders with fixed c, d and s/n, as the source check notes. The source's Theorem 5.8 \
+    does not bound the number m of pigeons separately: it divides by the number of variables \
+    through Theorem 2.3 and applies the claim to graphs with n + 1 pigeons and n holes, so it \
+    uses m = O(n) implicitly; this is an accepted reading here, with m kept explicit in the \
+    theorems. The asymptotic form is not stated as a separate declaration. The source assumes \
+    constant left degree and boundary expansion with n the number of holes; here s, c, d and m \
+    are free parameters. The existence of such expanders is not part of Theorem 5.8. A checked \
+    example in FunctionalPigeonholeSize.lean (the module of the size bounds for the complete \
+    formula) applies the PC size bound in the encoding of the source to the left-degree-3 \
+    boundary expander on 2^53 + 1 pigeons and 2^53 holes over ℚ, with a refutation and a \
+    positive exponent."
