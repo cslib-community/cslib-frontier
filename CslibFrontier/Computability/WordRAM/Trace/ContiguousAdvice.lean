@@ -17,6 +17,16 @@ When the addresses enumerate the initial interval in order, replaying the advice
 writes gives the value list with zero outside it. The full address interval is
 usable, including its last cell. The version for a public trace with one extra
 address bit keeps all writes in the lower half.
+
+## Main results
+
+* `adviceMemory_of_range` reads back consecutive advice writes.
+* `exists_range_advice_iff` characterizes inputs admitting a lower-half encoding.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 14][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
