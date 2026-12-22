@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SingularValueWeyl
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Foundations.Probability.Gaussian.PeikertCoupling
 import CslibFrontier.Foundations.Probability.Gaussian.Periodization
@@ -41,7 +42,7 @@ used by the stacked `CslibFrontier.Crypto.Computational.LWE.ExtendedLWE` reducti
 
 Adapted from `anthropics/formal-math` (`QL.Cited.BLPRS13.Extended`, commit
 `6bb031d7ecd6f25331359cd20e5d4333f389da9b`) to `cslib-frontier`'s `ZLattice.discreteGaussian`,
-`ProbabilityTheory.gaussianVec`, and Mathlib's full-`L¹` `MeasureTheory.tvDist`.
+`Cslib.ForMathlib.ProbabilityTheory.gaussianVec`, and Mathlib's full-`L¹` `MeasureTheory.tvDist`.
 
 ## References
 
@@ -137,7 +138,7 @@ private theorem pi_gaussianReal_eq_gaussianVec (k : ℕ) (α : ℝ) :
   have hscale : Measure.map (fun x : Fin k → ℝ => (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x)
       (gaussianVec (1 : Matrix (Fin k) (Fin k) ℝ)) =
       gaussianVec ((α ^ 2 / (2 * Real.pi)) • (1 : Matrix (Fin k) (Fin k) ℝ)) := by
-    rw [ProbabilityTheory.gaussianVec_map Matrix.PosSemidef.one]
+    rw [gaussianVec_map Matrix.PosSemidef.one]
     congr 1
     rw [Matrix.smul_mul, Matrix.transpose_smul, Matrix.transpose_one, Matrix.mul_smul,
       Matrix.mul_one, Matrix.one_mul, smul_smul]
@@ -147,7 +148,7 @@ private theorem pi_gaussianReal_eq_gaussianVec (k : ℕ) (α : ℝ) :
   have hpi : Measure.map (fun x : Fin k → ℝ => (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x)
       (gaussianVec (1 : Matrix (Fin k) (Fin k) ℝ)) =
       Measure.pi fun _ : Fin k => gaussianReal 0 (α ^ 2 / (2 * Real.pi)).toNNReal := by
-    rw [ProbabilityTheory.gaussianVec_one, show (fun x : Fin k → ℝ =>
+    rw [gaussianVec_one, show (fun x : Fin k → ℝ =>
         (σ • (1 : Matrix (Fin k) (Fin k) ℝ)) *ᵥ x) = fun x i => σ * x i from funext fun x => by
         ext i; simp [Matrix.smul_mulVec, Matrix.one_mulVec, smul_eq_mul],
       Measure.pi_map_pi fun _ => (measurable_const_mul σ).aemeasurable]
@@ -198,8 +199,8 @@ theorem gaussianVec_ellipsoid_add_eq_gaussianWeight {m d : ℕ}
       ← Measure.map_prod_map (μa := gaussianVec _) (μc := gaussianVec _)
         (f := fun x : Fin d → ℝ => U' *ᵥ x) (g := id) (hf := by fun_prop)
         (hg := measurable_id),
-      ProbabilityTheory.gaussianVec_map hS1 U', Measure.map_id,
-      ProbabilityTheory.gaussianVec_add hpsd_u hS2]
+      gaussianVec_map hS1 U', Measure.map_id,
+      gaussianVec_add hpsd_u hS2]
     congr 1
     rw [Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul, ← smul_add, add_sub_cancel, smul_smul]
     congr 1
@@ -226,16 +227,6 @@ private lemma norm_sq_mulVec_eq_dotProduct_transpose {m d : ℕ} (A : Matrix (Fi
   rw [EuclideanSpace.norm_sq_eq, hdot]
   symm
   rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
-
-private lemma eigenvectorUnitary_transpose_mul_self {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ) :
-    let Q : Matrix (Fin d) (Fin d) ℝ :=
-      (Matrix.isHermitian_conjTranspose_mul_self A).eigenvectorUnitary
-    Qᵀ * Q = 1 := by
-  intro Q
-  have hu := Unitary.coe_star_mul_self
-    (Matrix.isHermitian_conjTranspose_mul_self A).eigenvectorUnitary
-  rw [Matrix.star_eq_conjTranspose] at hu
-  exact (Matrix.conjTranspose_eq_transpose_of_trivial Q) ▸ hu
 
 private lemma gaussianWeight_mulVec_prod {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
     (hpos : ∀ k : Fin d, 0 < (Matrix.isHermitian_conjTranspose_mul_self A).eigenvalues k)
@@ -273,7 +264,9 @@ private lemma map_eigenvectorUnitary_volume {m d : ℕ} (A : Matrix (Fin m) (Fin
     Measure.map Q.mulVecLin volume = (volume : Measure (Fin d → ℝ)) := by
   intro Q
   have hdet_sq : Q.det ^ 2 = 1 := by
-    have := congrArg Matrix.det (eigenvectorUnitary_transpose_mul_self A)
+    have := congrArg Matrix.det
+      (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self
+        (Matrix.isHermitian_conjTranspose_mul_self A))
     rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one, ← sq] at this
     exact this
   have hdet_ne : Q.det ≠ 0 := fun h0 => by simp [h0] at hdet_sq
@@ -374,7 +367,8 @@ theorem gaussianWeight_mulVec_conv {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
             ENNReal.ofReal (gaussianWeight α (WithLp.toLp 2 (w' - δ)) / α ^ d) ∂μ_Q := by
   intro hG I₀
   let Q : Matrix (Fin d) (Fin d) ℝ := hG.eigenvectorUnitary
-  have hQ_mul : Q * Qᵀ = 1 := mul_eq_one_comm.mpr (eigenvectorUnitary_transpose_mul_self A)
+  have hQ_mul : Q * Qᵀ = 1 :=
+    Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hG
   have ht : 0 < t := lt_trans (mul_pos hξ hα) ht_gt
   let t_k : Fin d → ℝ := fun k => t / √(hG.eigenvalues k)
   let s_k : Fin d → ℝ := fun k => √(t_k k ^ 2 - α ^ 2)
@@ -409,9 +403,8 @@ theorem gaussianWeight_mulVec_conv {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
         ∏ k : Fin d, ENNReal.ofReal (gaussianWeight α (z k - δ k) / α) := by
     have hnorm : ‖WithLp.toLp 2 (w' - Q.mulVecLin δ)‖ ^ 2 = ∑ k : Fin d, (z k - δ k) ^ 2 := by
       rw [show w' - Q.mulVecLin δ = Q *ᵥ (z - δ) by simp [Matrix.mulVec_sub, hz],
-        norm_sq_mulVec_eq_dotProduct_transpose, eigenvectorUnitary_transpose_mul_self A,
-        Matrix.one_mulVec]
-      simp [dotProduct, sq]
+        norm_sq_mulVec_eq_dotProduct_transpose]
+      simp [Q, dotProduct, sq]
     rw [← ENNReal.ofReal_prod_of_nonneg fun k _ =>
         div_nonneg (ProbabilityTheory.gaussianWeight_pos α _).le hα.le,
       Finset.prod_div_distrib, Finset.prod_const, Finset.card_fin]
