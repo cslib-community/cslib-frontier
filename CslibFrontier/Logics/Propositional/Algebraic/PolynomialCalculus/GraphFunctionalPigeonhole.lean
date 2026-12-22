@@ -49,8 +49,9 @@ modulo the background; a polynomial calculus refutation of `FPHP(G)` is one of t
 * `Cslib.Logic.PL.PC.exp_le_of_pc_refutableInSize_graphFunctionalPigeonhole`,
   `Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_graphFunctionalPigeonhole`: the size bound
   `exp ((D - max d 2 - 2) ^ 2 / (4 N))` for `PC` (`8 N` for `PCR`), by the size–degree tradeoff
-  of [ImpagliazzoPudlakSgall1999] (Theorem 5.8, size). With `d`, `c`, `s / n` constants and
-  `N ≤ d m`, it is `exp (Ω (s))`.
+  of [ImpagliazzoPudlakSgall1999] (Theorem 5.8, size). With `d`, `c` and `s / n` constants,
+  `N ≤ d m` and `m = O (n)`, it is `exp (Ω (n))`; with `N = d m` the bound is `exp (Θ (s ^ 2 / m))`
+  in general, and only `exp (O (1))` for `m = n ^ 2`.
 
 ## Implementation notes
 
