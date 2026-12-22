@@ -20,7 +20,7 @@ emission succeeds at every register state, which excludes appendBit instructions
 ## Main results
 
 * `clockHaltMemory_eq` recovers the native result for each accepted witness.
-* `sum_clockHaltMemory` counts the final states with arbitrary additive weights.
+* `sum_clockHaltMemory` sums weights on halt words and final memories.
 -/
 
 public section
@@ -29,12 +29,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
 open Circuits Circuits.Boolean Jobs BinaryChoice PublicControl RowAdjacency
 open OutputBuses PublicBuses PublicWiring PublicClock EventOutput Probe
-
-/-- Pinned public state bits and the witnessed row and slot bits of the checked circuit. -/
-@[expose] def graphInput {r w t : ℕ} (s : Registers r) (xs : Fin t → Slot w)
-    (y : BitString (t * rowWidth r (busWidth r w s.pc t))) :
-    BitString (clockWidth (rowWidth r (busWidth r w s.pc t)) (w + 1) t) :=
-  Fin.append (Fin.append (packedRow (initialRow (busWidth r w s.pc t) s)) y) (slotBits xs)
 
 open Classical in
 /-- The observed auxiliary clock keeps checked halts with their chronological final
@@ -48,7 +42,8 @@ memory. The probe wires are those of the physical circuit, including idle reads.
     Option (ℕ × (ℕ → ℕ)) :=
   let k := busWidth r w s.pc t
   let bits := (EventOutput.circuitry emit addr sel cmp family alu w k t
-    (word_le_busWidth _ _ _ _) p).eval interpretation (graphInput s xs y)
+    (word_le_busWidth _ _ _ _) p).eval interpretation
+      (Fin.append (Fin.append (packedRow (initialRow k s)) y) (slotBits xs))
   let events := BitString.block (bits ∘ Fin.natAdd (t * ((r + 2) * 1)))
   if PublicClock.Accepts addr sel cmp family alu w p t s xs y then
     match readRow (terminalRow (initialRow k s) (rowBits r k t y)) with
@@ -57,8 +52,8 @@ memory. The probe wires are those of the physical circuit, including idle reads.
     | _ => none
   else none
 
-/-- The writer's physical checked register and memory wires reconstruct the complete
-native halted state, including its final memory. -/
+/-- For an accepted register witness, replaying the decoded probes gives the native
+halt word and final memory. The comparison discards the final registers. -/
 theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
@@ -74,7 +69,8 @@ theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
   let ys := rowBits r k t y
   let events := BitString.block
     ((EventOutput.circuitry emit addr sel cmp family alu w k t (word_le_busWidth _ _ _ _) p).eval
-      interpretation (graphInput s xs y) ∘ Fin.natAdd (t * ((r + 2) * 1)))
+      interpretation (Fin.append (Fin.append (packedRow start) y) (slotBits xs)) ∘
+        Fin.natAdd (t * ((r + 2) * 1)))
   classical
   unfold clockHaltMemory
   refine if_ctx_congr Iff.rfl (fun hc => ?_) fun _ => rfl
