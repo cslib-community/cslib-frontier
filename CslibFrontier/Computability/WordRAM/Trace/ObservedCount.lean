@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ObservedPath
 import CslibFrontier.Computability.WordRAM.Trace.CheckedEvents
+import CslibFrontier.Computability.WordRAM.Trace.EventAdvice
 
 /-!
 # Counting the results and commands of the physical clock
@@ -69,9 +70,9 @@ theorem observed_eq (emit : EventOutput.Family) (addr : AddressFamily) (sel : Se
     change accesses events = z.log at hlog
     change commands events = z.commands at hcmd
     have hm : output (Fin.last _) = true ↔
-        (Probe.replayMemory (List.ofFn fun j => EventOutput.readProbe w (events j))
-          (Probe.adviceMemory advice)).isSome = true := eval_checkMemory_verdict advice run x
-    rw [← replay_accesses events _ hblank hpad, hlog] at hm
+        (Probe.replayMemory (accesses events) (Probe.adviceMemory advice)).isSome = true :=
+      eval_checkMemory_accesses advice run x hblank hpad
+    rw [hlog] at hm
     change (if output (Fin.last _) then _ else none) = _
     by_cases hv : output (Fin.last _) = true
     · dsimp only [events] at hcmd
