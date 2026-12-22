@@ -40,8 +40,8 @@ applies the outcome law of the Hadamard tests (`Cslib.Quantum.sum_norm_sq_hadama
 
 For order finding, `C` multiplies by `x ^ k mod N` (`Cslib.Quantum.exists_powModFamily`) and `f k`
 is `x ^ k mod N`, an orbit whose period is the order `r` of `x` modulo `N`
-(`Cslib.Quantum.exists_kitaevOrderFindingFamily`). The circuits are uniformly generated in
-polynomial time from `N`, `x` and the exponents `eⱼ` in binary.
+(`Cslib.Quantum.exists_kitaevOrderFindingFamily`). The classical circuits `C` are uniformly
+generated in polynomial time from `N`, `x` and the exponents `eⱼ` in binary.
 
 **Scope.** The classical reconstruction of `s / r` from the outcomes, and the use of the result
 for factoring, are separate steps.
@@ -124,7 +124,8 @@ on the controls again. -/
   (hadamardCodes 0 t ++ C).map (fun g => ⟨false, g⟩) ++ sCodes t mask ++
     (hadamardCodes 0 t).map fun g => ⟨false, g⟩
 
-private theorem prod_map_filter_range (t : ℕ) (p : ℕ → Bool) (g : ℕ → ℂ) :
+private theorem prod_map_filter_range {M : Type*} [CommMonoid M] (t : ℕ) (p : ℕ → Bool)
+    (g : ℕ → M) :
     (((List.range t).filter p).map g).prod = ∏ j : Fin t, if p j then g j else 1 := by
   rw [Fin.prod_univ_eq_prod_range (fun j => if p j then g j else 1), ← Finset.prod_filter,
     ← List.prod_toFinset g (List.nodup_range.filter _)]
@@ -266,7 +267,7 @@ private theorem powMod_eq_powMod_iff {N x r : ℕ} (hN : 1 < N) (hx : Nat.Coprim
     powMod_of_ne_zero (by omega), powMod_of_ne_zero (by omega),
     Nat.mod_mod, Nat.mod_mod]
 
-/-- **Kitaev's circuit for order finding.** For `N > 1` and `x` coprime to `N` of order `r`
+/-- **Kitaev's circuit for order finding.** For `N > 1` and `x` of positive order `r`
 modulo `N`, uniform classical circuits for the controlled multiplications by `x ^ eⱼ mod N`
 (`Cslib.Quantum.exists_powModFamily`) make the control outcomes of Kitaev's circuit, started in
 `|0…0⟩|1⟩|0…0⟩`, distributed as the mixture over `s : ZMod r` of independent tests with
@@ -283,7 +284,7 @@ theorem exists_kitaevOrderFindingFamily :
           5 * (es.length + N.size)) ∧
       (∀ a, GateCode.IsClassical (w a) (C a)) ∧
       ∀ (N x : ℕ) {t : ℕ} (e : Fin t → ℕ) (mask : List Bool) (W : ℕ), w ((N, x), List.ofFn e) ≤ W →
-        1 < N → Nat.Coprime x N → ∀ (r : ℕ) [NeZero r], orderOf (x : ZMod N) = r →
+        1 < N → ∀ (r : ℕ) [NeZero r], orderOf (x : ZMod N) = r →
         ∀ c : Fin t → Bool,
         measureProb
           (Circuit.run (Circuit.ofPhaseCodes W (kitaevCodes t mask (C ((N, x), List.ofFn e))))
@@ -293,7 +294,9 @@ theorem exists_kitaevOrderFindingFamily :
             (if mask.getD j false then Complex.I else 1)) *
               ZMod.stdAddChar (s * (e j : ZMod r))).re) / 2 := by
   obtain ⟨w, C, p, hw, hC, hle, hlen, hcls, hket⟩ := exists_powModFamily
-  refine ⟨w, C, p, hw, hC, hle, hlen, hcls, fun N x t e mask W hW hN hx r _ hr c => ?_⟩
+  refine ⟨w, C, p, hw, hC, hle, hlen, hcls, fun N x t e mask W hW hN r _ hr c => ?_⟩
+  have hx : Nat.Coprime x N :=
+    (ZMod.isUnit_iff_coprime x N).mp (orderOf_pos_iff.mp (by rw [hr]; exact NeZero.pos r)).isUnit
   have hWt : t + N.size ≤ W := by have := hle N x (List.ofFn e); simp at this; omega
   have hsize : 1 < 2 ^ N.size := (Nat.one_lt_two_pow_iff.mpr (by
     have := Nat.size_pos.mpr (by omega : 0 < N); omega))
