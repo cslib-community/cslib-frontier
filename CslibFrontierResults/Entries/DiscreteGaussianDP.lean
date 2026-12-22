@@ -53,7 +53,15 @@ register_result "cks20-discrete-gaussian-zcdp-tails" where
     Cslib.Privacy.discreteGaussian_toOuterMeasure_abs_ge_le,
     Cslib.Privacy.addNoise_discreteGaussian_toOuterMeasure_abs_sub_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-20467 on PR #20467 (https://github.com/cslib-community/cslib-frontier/pull/20467) \
+    at commit 2117763c63b1 (see PR comment; not human review): SOURCE PASS against \
+    CanonneKamathSteinke2020 arXiv:2004.00010v5 (SHA-256 c399f914) and arXiv:2004.00010v6 \
+    (SHA-256 cee36ece), §§1, 2.1, 2.4, 3, 3.1, 3.3 (Def. 1 eq. (1), Thm. 4, Prop. 5 eq. (2), \
+    Lemma 6 eq. (3), Thm. 14, Lemma 16, Cor. 17, eqs. (46)-(47), pp. 3, 6-7, 15, 19-20, 26); \
+    NeurIPS 2020 proceedings copy and MicciancioRegev2007 PDF (cited via \
+    ZLattice.gaussianMass_le_gaussianMass_zero) not on disk / not inspected in this pass."
   scope := "Ideal discrete distributions (PMF L, PMF ℤ, PMF (ι → ℤ), PMF ℝ) over arbitrary \
     (D, Adj) generalizing X^n / single-entry adjacency; exact finite-bit sampling algorithms \
     (CKS20 §5) are not modelled here. discreteGaussian (Definition 1, eq. (1)) is defined for \

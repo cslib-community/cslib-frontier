@@ -892,7 +892,7 @@ example :
   exact ⟨hlat, hwt, hiso, hgrid⟩
 
 /- Sub-Gaussian MGF, zero mean, variance `≤ σ²`, and non-vacuous `< 1` tail bounds for
-`discreteGaussian` and `ZLattice.discreteGaussianInt`. -/
+`discreteGaussian`. -/
 example :
     (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * Real.exp (z : ℝ)) ≤ Real.exp (1 / 2) ∧
     (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * (z : ℝ)) = 0 ∧
@@ -928,6 +928,7 @@ example :
       (fun b : Bool => if b then 1 else 0) (σ := 1) (r := 2) one_pos (by norm_num) true
     simp only [↓reduceIte, show -(2 : ℝ) ^ 2 / (2 * 1 ^ 2) = -2 by norm_num] at h
     exact h.trans_lt hlt1
+  have _heq_int := discreteGaussian_eq_discreteGaussianInt 1 one_pos 0
   have _hici := discreteGaussian_toOuterMeasure_Ici_le (σ := 1) (r := 2) one_pos (by norm_num)
   exact ⟨hmgf, hmean, hvar, htail, hacc⟩
 

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.Renyi.TrapdoorLoss
 import CslibFrontier.Probability.SubGaussian
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.FieldSimp
@@ -34,21 +35,22 @@ finite-dimensional real inner product space `E` expresses `renyiMoment α` betwe
 lattice-centered discrete Gaussians `D_{L, s, μ}` and `D_{L, s, ν}` (`μ, ν ∈ L`) as
 `exp (π α (α - 1) ‖μ - ν‖² / s²) · gaussianMass L s (α • (μ - ν)) / gaussianMass L s 0`. By
 `ZLattice.gaussianMass_le_gaussianMass_zero` ([MicciancioRegev2007, Lemma 2.9]; 1-D case
-[CanonneKamathSteinke2020, Lemma 6]), the normalizer ratio is at most `1` and equals `1` whenever
-`α • (μ - ν) ∈ L`, giving the lattice Rényi divergence bound (`renyiDiv_discreteGaussian_le`,
-`renyiDiv_discreteGaussian_eq`) and lattice zCDP mechanism (`zeroConcentratedDP_discreteGaussian`)
-without requiring full rank or a `MeasurableSpace`, generalizing [CanonneKamathSteinke2020,
-Proposition 5 and Theorem 4] to arbitrary discrete lattices `L` for finite orders `1 < α`.
+[CanonneKamathSteinke2020, Lemma 6]), the normalizer ratio is at most `1`, and by
+`ZLattice.gaussianMass_add` it equals `1` whenever `α • (μ - ν) ∈ L`, giving the lattice Rényi
+divergence bound (`renyiDiv_discreteGaussian_le`, `renyiDiv_discreteGaussian_eq`) and lattice
+zCDP mechanism (`zeroConcentratedDP_discreteGaussian`) without requiring full rank or a
+`MeasurableSpace`, generalizing [CanonneKamathSteinke2020, Proposition 5 and Theorem 4] to
+arbitrary discrete lattices `L` for finite orders `1 < α`.
 
 Specializing to `ℤ ⊂ ℝ` (`ZLattice.intLatticeReal`) gives [CanonneKamathSteinke2020,
 Proposition 5] (`renyiDiv_discreteGaussian_int_le`, `renyiDiv_discreteGaussian_int_eq`, for finite
 orders `1 < α`; no `α → 1` KL limit) and the 1-D discrete Gaussian zCDP mechanism
 [CanonneKamathSteinke2020, Theorem 4] (`zeroConcentratedDP_addNoise_discreteGaussian`,
-`zeroConcentratedDP_addNoise_discreteGaussian_div`, over arbitrary `(D, Adj)`). Multiplying Rényi
-moments across independent finite-indexed coordinates (`PMF.piFintype`, via
-`PMF.tsum_prod_fintype`) gives the multivariate discrete Gaussian zCDP mechanism with weighted or
-isotropic `ℓ₂` sensitivity [CanonneKamathSteinke2020, Theorem 14]
-(`zeroConcentratedDP_piFintype_discreteGaussian`,
+`zeroConcentratedDP_addNoise_discreteGaussian_div`, over arbitrary `(D, Adj)`). Summing Rényi
+divergences across independent finite-indexed coordinates (`PMF.piFintype`, via
+`PMF.piFintype_eq_map_piFin`, `PMF.renyiDiv_map_of_injective`, and `renyiDiv_piFin_le_sum`) gives
+the multivariate discrete Gaussian zCDP mechanism with weighted or isotropic `ℓ₂` sensitivity
+[CanonneKamathSteinke2020, Theorem 14] (`zeroConcentratedDP_piFintype_discreteGaussian`,
 `zeroConcentratedDP_piFintype_discreteGaussian_isotropic`, over arbitrary `[Fintype ι]` and
 `(D, Adj)`). Scaling `ℤ` by `γ > 0` gives the grid-supported discrete Gaussian `N_{γℤ}(μ, σ²)`
 (`discreteGaussianGrid`, [CanonneKamathSteinke2020, §3.3, eqs. (46)–(47)]) and its zCDP guarantee
@@ -269,6 +271,12 @@ section IntDiscreteGaussian
 noncomputable def discreteGaussian (σ : ℝ) (hσ : 0 < σ) (μ : ℝ) : PMF ℤ :=
   ZLattice.discreteGaussianInt (σ * Real.sqrt (2 * Real.pi)) (by positivity) μ
 
+/-- Defining width-parameterization equation for `discreteGaussian`. -/
+theorem discreteGaussian_eq_discreteGaussianInt (σ : ℝ) (hσ : 0 < σ) (μ : ℝ) :
+    discreteGaussian σ hσ μ =
+      ZLattice.discreteGaussianInt (σ * Real.sqrt (2 * Real.pi)) (by positivity) μ := by
+  rfl
+
 private theorem width_sq_eq (σ : ℝ) :
     (σ * Real.sqrt (2 * Real.pi)) ^ 2 = 2 * Real.pi * σ ^ 2 := by
   rw [mul_pow, Real.sq_sqrt (by positivity)]
@@ -399,70 +407,6 @@ end IntDiscreteGaussian
 
 section MultivariateDiscreteGaussian
 
-private theorem renyiMoment_piFintype {ι X : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
-    (p q : ι → PMF X) :
-    Probability.renyiMoment α (Probability.PMF.piFintype p) (Probability.PMF.piFintype q) =
-      ∏ i : ι, Probability.renyiMoment α (p i) (q i) := by
-  classical
-  have ht : 0 < α - 1 := sub_pos.mpr hα
-  rw [Probability.renyiMoment]
-  have hpt (w : ι → X) :
-      Probability.PMF.piFintype p w *
-          (Probability.PMF.piFintype p w / Probability.PMF.piFintype q w) ^ (α - 1) =
-        ∏ i : ι, p i (w i) * (p i (w i) / q i (w i)) ^ (α - 1) := by
-    simp only [Probability.PMF.piFintype_apply]
-    by_cases hp : ∃ i, p i (w i) = 0
-    · obtain ⟨i, hi⟩ := hp
-      rw [Finset.prod_eq_zero (Finset.mem_univ i) hi, zero_mul,
-        Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])]
-    · push Not at hp
-      have hprod_p : ∏ i : ι, p i (w i) ≠ 0 :=
-        Finset.prod_ne_zero_iff.mpr fun i _ => hp i
-      by_cases hq : ∃ i, q i (w i) = 0
-      · obtain ⟨i, hi⟩ := hq
-        have hprod_q : ∏ j : ι, q j (w j) = 0 := Finset.prod_eq_zero (Finset.mem_univ i) hi
-        rw [hprod_q, ENNReal.div_zero hprod_p, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hprod_p]
-        symm
-        rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i), hi, ENNReal.div_zero (hp i),
-          ENNReal.top_rpow_of_pos ht, ENNReal.mul_top (hp i), ENNReal.top_mul]
-        exact Finset.prod_ne_zero_iff.mpr fun j _ => mul_ne_zero (hp j)
-          (ENNReal.rpow_pos_of_nonneg (pos_iff_ne_zero.mpr (ENNReal.div_ne_zero.mpr
-            ⟨hp j, (q j).apply_ne_top _⟩)) ht.le).ne'
-      · push Not at hq
-        have hprod_p_top : ∏ i : ι, p i (w i) ≠ ⊤ :=
-          ENNReal.prod_ne_top fun i _ => (p i).apply_ne_top _
-        have hprod_q : ∏ i : ι, q i (w i) ≠ 0 :=
-          Finset.prod_ne_zero_iff.mpr fun i _ => hq i
-        have hdiv : (∏ i : ι, p i (w i)) / (∏ i : ι, q i (w i)) =
-            ∏ i : ι, p i (w i) / q i (w i) := by
-          rw [← ENNReal.ofReal_toReal (ENNReal.div_ne_top hprod_p_top hprod_q),
-            ENNReal.toReal_div, ENNReal.toReal_prod, ENNReal.toReal_prod,
-            ← Finset.prod_div_distrib,
-            ENNReal.ofReal_prod_of_nonneg fun i _ => div_nonneg ENNReal.toReal_nonneg
-              ENNReal.toReal_nonneg]
-          refine Finset.prod_congr rfl fun i _ => ?_
-          rw [← ENNReal.toReal_div,
-            ENNReal.ofReal_toReal (ENNReal.div_ne_top ((p i).apply_ne_top _) (hq i))]
-        rw [hdiv, ← ENNReal.prod_rpow_of_nonneg ht.le, ← Finset.prod_mul_distrib]
-  rw [tsum_congr hpt]
-  exact Probability.PMF.tsum_prod_fintype (fun i a => p i a * (p i a / q i a) ^ (α - 1))
-
-private theorem renyiDiv_piFintype_le {ι X : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
-    {p q : ι → PMF X} {τ : ι → ℝ} (hτ : ∀ i, 0 ≤ τ i)
-    (h : ∀ i, Probability.PMF.renyiDiv α (p i) (q i) ≤ ENNReal.ofReal (τ i)) :
-    Probability.PMF.renyiDiv α (Probability.PMF.piFintype p) (Probability.PMF.piFintype q) ≤
-      ENNReal.ofReal (∑ i : ι, τ i) := by
-  rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ (Finset.sum_nonneg fun i _ => hτ i),
-    renyiMoment_piFintype hα p q]
-  calc ∏ i : ι, Probability.renyiMoment α (p i) (q i)
-      ≤ ∏ i : ι, ENNReal.ofReal (Real.exp ((α - 1) * τ i)) :=
-        Finset.prod_le_prod fun i _ =>
-          (Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ (hτ i)).mp (h i)
-    _ = ENNReal.ofReal (∏ i : ι, Real.exp ((α - 1) * τ i)) :=
-        (ENNReal.ofReal_prod_of_nonneg fun i _ => (Real.exp_pos _).le).symm
-    _ = ENNReal.ofReal (Real.exp ((α - 1) * ∑ i : ι, τ i)) := by
-        rw [← Real.exp_sum, Finset.mul_sum]
-
 private theorem piFintype_discreteGaussian_map_add {ι : Type*} [Fintype ι]
     {σ : ι → ℝ} (hσ : ∀ j, 0 < σ j) (a : ι → ℤ) :
     (Probability.PMF.piFintype fun j => discreteGaussian (σ j) (hσ j) 0).map
@@ -492,12 +436,31 @@ theorem zeroConcentratedDP_piFintype_discreteGaussian {D ι : Type*} [Fintype ι
         fun y j => q x j + y j)
       (ε ^ 2 / 2) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  rw [piFintype_discreteGaussian_map_add hσ (q x), piFintype_discreteGaussian_map_add hσ (q y)]
+  let σe : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
+  have hinj : Function.Injective (fun (v : Fin (Fintype.card ι) → ℤ) (j : ι) => v (σe.symm j)) :=
+    fun v₁ v₂ h => funext fun k => by simpa using congrFun h (σe k)
+  rw [piFintype_discreteGaussian_map_add hσ (q x), piFintype_discreteGaussian_map_add hσ (q y),
+    Probability.PMF.piFintype_eq_map_piFin _ σe, Probability.PMF.piFintype_eq_map_piFin _ σe,
+    Probability.PMF.renyiDiv_map_of_injective α _ _ hinj]
   have hα0 : 0 ≤ α := (zero_lt_one.trans hα).le
-  have hdiv := renyiDiv_piFintype_le hα
-    (τ := fun j => ((q x j : ℝ) - q y j) ^ 2 / (2 * σ j ^ 2) * α)
-    (fun j => by positivity)
-    (fun j => renyiDiv_discreteGaussian_int_le (hσ j) hα (q x j) (q y j))
+  have hdiv :
+      Probability.PMF.renyiDiv α
+          (Probability.PMF.piFin fun k => discreteGaussian (σ (σe k)) (hσ (σe k)) (q x (σe k)))
+          (Probability.PMF.piFin fun k => discreteGaussian (σ (σe k)) (hσ (σe k)) (q y (σe k))) ≤
+        ENNReal.ofReal (∑ j : ι, ((q x j : ℝ) - q y j) ^ 2 / (2 * σ j ^ 2) * α) := by
+    refine (Probability.renyiDiv_piFin_le_sum hα _ _).trans ?_
+    calc ∑ k : Fin (Fintype.card ι),
+            Probability.PMF.renyiDiv α
+              (discreteGaussian (σ (σe k)) (hσ (σe k)) (q x (σe k)))
+              (discreteGaussian (σ (σe k)) (hσ (σe k)) (q y (σe k)))
+        ≤ ∑ k : Fin (Fintype.card ι),
+            ENNReal.ofReal (((q x (σe k) : ℝ) - q y (σe k)) ^ 2 / (2 * σ (σe k) ^ 2) * α) :=
+          Finset.sum_le_sum fun k _ =>
+            renyiDiv_discreteGaussian_int_le (hσ (σe k)) hα (q x (σe k)) (q y (σe k))
+      _ = ∑ j : ι, ENNReal.ofReal (((q x j : ℝ) - q y j) ^ 2 / (2 * σ j ^ 2) * α) :=
+          Fintype.sum_equiv σe _ _ fun _ => rfl
+      _ = ENNReal.ofReal (∑ j : ι, ((q x j : ℝ) - q y j) ^ 2 / (2 * σ j ^ 2) * α) :=
+          (ENNReal.ofReal_sum_of_nonneg fun j _ => by positivity).symm
   refine hdiv.trans (ENNReal.ofReal_le_ofReal ?_)
   have hsum : ∑ j : ι, ((q x j : ℝ) - q y j) ^ 2 / (2 * σ j ^ 2) * α =
       (∑ j : ι, (((q x j : ℝ) - q y j) / σ j) ^ 2) / 2 * α := by
