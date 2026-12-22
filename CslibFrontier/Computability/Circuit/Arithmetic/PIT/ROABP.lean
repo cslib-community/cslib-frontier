@@ -14,7 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
+import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -58,7 +61,6 @@ by `Cslib.Algorithms.WordRAM.ROABP.sparseRatROABPPIT_mem_P`:
 
 * `Cslib.Circuits.Arithmetic.params_add_le_length_encUnknownOrderROABP`: unary parameter sum
   `n + d + w` is at most the encoding length.
-* `Cslib.Circuits.Arithmetic.mem_unknownOrderROABPPIT`: membership characterization.
 * `Cslib.Circuits.Arithmetic.unknownOrderROABPPIT_mem_P`:
   `UnknownOrderROABPPIT ∈ Complexity.P encUnknownOrderROABP`.
 
@@ -155,13 +157,10 @@ noncomputable def encUnknownOrderROABP :
 theorem params_add_le_length_encUnknownOrderROABP {n d w : ℕ} (P : UnknownOrderROABP ℚ n d w) :
     n + d + w ≤ (encUnknownOrderROABP ⟨n, d, w, P⟩).length := by
   set R := toROABPData ⟨n, d, w, P⟩
-  have h1 := encROABPData_numVars_length_le R
-  have h2 := encROABPData_degree_length_le R
-  have h3 := encROABPData_width_length_le R
   change n + d + w ≤ (encROABPData R).length
   rw [encROABPData_apply]
   simp only [encROABPDataFields, length_encProd, encUnary_apply, List.length_replicate, R,
-    toROABPData] at h1 h2 h3 ⊢
+    toROABPData]
   omega
 
 /-- The polynomial identity testing problem for white-box rational ROABPs:
@@ -297,47 +296,6 @@ private noncomputable def ratLayerMat (n w v : ℕ) (terms : List SparseIntCellT
     Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) ℚ) :=
   (MvPolynomial.map (Int.castRingHom ℚ)).mapMatrix (sparseIntLayerMvMatrix n w v terms)
 
-private theorem rat_den_prod_pos (qs : List ℚ) : 0 < (qs.map Rat.den).prod := by
-  induction qs with
-  | nil => simp
-  | cons q rest ih => exact Nat.mul_pos q.den_pos ih
-
-private theorem scaleRat_cast_eq {D : ℕ} {q : ℚ} (hdvd : q.den ∣ D) :
-    ((scaleRat D q : ℤ) : ℚ) = (D : ℚ) * q := by
-  have hmul : ((D / q.den : ℕ) : ℚ) * (q.den : ℚ) = (D : ℚ) := by
-    exact_mod_cast Nat.div_mul_cancel hdvd
-  have hqn : q * (q.den : ℚ) = (q.num : ℚ) :=
-    (eq_div_iff (Nat.cast_ne_zero.mpr q.den_nz)).mp (Rat.num_div_den q).symm
-  rw [scaleRat, Int.cast_mul, Int.cast_natCast, ← hmul, ← hqn]
-  ring
-
-private theorem list_sum_range_ite {R : Type*} [AddCommMonoid R] (n k : ℕ) (f : ℕ → R) :
-    ((List.range n).map fun i => if i = k then f i else 0).sum =
-      if k < n then f k else 0 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
-      ih]
-    by_cases hkn : k < n
-    · simp [hkn, show n ≠ k by omega, Nat.lt_succ_of_lt hkn]
-    · by_cases heq : n = k
-      · subst heq
-        simp
-      · simp [hkn, heq, show ¬ k < n + 1 by omega]
-
-private theorem list_sum_flatMap {α R : Type*} [AddCommMonoid R] (l : List α) (f : α → List R) :
-    (l.flatMap f).sum = (l.map fun x => (f x).sum).sum := by
-  induction l with
-  | nil => simp
-  | cons a rest ih => simp [List.flatMap_cons, List.sum_append, ih]
-
-private theorem list_sum_map_mul_left {α R : Type*} [Semiring R] (c : R) (l : List α) (f : α → R) :
-    (l.map fun x => c * f x).sum = c * (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a rest ih => simp [ih, mul_add]
-
 private theorem sum_fin_add_two_of_hi {R : Type*} [AddCommMonoid R] {w : ℕ}
     (f : Fin (w + 2) → R) (hhi : ∀ x : Fin 2, f (Fin.natAdd w x) = 0) :
     ∑ x : Fin (w + 2), f x = ∑ x : Fin w, f (x.castAdd 2) := by
@@ -367,11 +325,10 @@ private theorem boundaryVec_sum_eq {n w : ℕ} (v : Fin w → ℚ) (k : ℕ) (P 
       if h : P ∧ k < w then C ((D : ℚ) * v ⟨k, h.2⟩) else 0 := by
   intro xs D
   by_cases hP : P
-  · simp only [hP, true_and]
-    rw [list_sum_range_ite]
+  · simp only [hP, true_and, List.sum_map_ite_eq_of_nodup List.nodup_range, List.mem_range]
     by_cases hk : k < w
-    · rw [ite_eq_left hk, dite_eq_left hk, getD_map_finRange v 0 ⟨k, hk⟩,
-        scaleRat_cast_eq (List.dvd_prod (List.mem_map_of_mem (by simp [xs])))]
+    · rw [ite_eq_left hk, dite_eq_left hk, getD_map_finRange v 0 ⟨k, hk⟩, scaleRat,
+        ← Rat.clearDenom_entry (List.dvd_prod (List.mem_map_of_mem (by simp [xs])))]
     · rw [ite_eq_right hk, dite_eq_right hk]
   · simp [hP]
 
@@ -407,15 +364,8 @@ private theorem poly_sum_range_aeval {n : ℕ} (v : Fin n) (p : ℚ[X]) {d : ℕ
       Polynomial.aeval (X v : MvPolynomial (Fin n) ℚ) p := by
   have hsum : p = ∑ e ∈ Finset.range (d + 1), Polynomial.C (p.coeff e) * Polynomial.X ^ e :=
     Polynomial.as_sum_range_C_mul_X_pow' p (Nat.lt_succ_of_le hdeg)
-  have hlr : ∀ (k : ℕ) (f : ℕ → MvPolynomial (Fin n) ℚ),
-      ((List.range k).map f).sum = ∑ e ∈ Finset.range k, f e := fun k f => by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
-        List.sum_singleton, ih, Finset.sum_range_succ]
   conv_rhs => rw [hsum]
-  rw [hlr, map_sum]
+  rw [List.sum_map_range_eq_sum_range, map_sum]
   exact Finset.sum_congr rfl fun e _ => by simp
 
 private theorem middleLayer_ratMat_entry {n d w : ℕ} (P : UnknownOrderROABP ℚ n d w)
@@ -432,8 +382,7 @@ private theorem middleLayer_ratMat_entry {n d w : ℕ} (P : UnknownOrderROABP �
     C ((scaleRat (layerDenProd mat) (((mat.getD i []).getD j []).getD e 0) : ℤ) : ℚ) *
       (X ⟨(P.order t).val, hord⟩ : MvPolynomial (Fin (n + 2)) ℚ) ^ e
   rw [ratLayerMat_entry hord]
-  simp only [denseLayerToSparse, List.map_flatMap, list_sum_flatMap, List.map_map,
-    Function.comp_def]
+  simp only [denseLayerToSparse, List.sum_map_flatMap, List.map_map, Function.comp_def]
   have hred : ∀ i : ℕ,
       ((List.range w).map fun j =>
         ((List.range (d + 1)).map fun e => if i = r.val ∧ j = c.val then term i j e else 0).sum).sum
@@ -441,11 +390,13 @@ private theorem middleLayer_ratMat_entry {n d w : ℕ} (P : UnknownOrderROABP �
           else 0 := fun i => by
     by_cases hi : i = r.val
     · simp only [hi, true_and, ↓reduceIte]
-      rw [← list_sum_range_ite w c.val fun j => ((List.range (d + 1)).map (term r.val j)).sum]
-      exact congrArg List.sum (List.map_congr_left fun j _ => by
-        by_cases hj : j = c.val <;> simp [hj])
+      rw [List.map_congr_left (g := fun j =>
+          if j = c.val then ((List.range (d + 1)).map (term r.val j)).sum else 0)
+        fun j _ => by by_cases hj : j = c.val <;> simp [hj]]
+      simp only [List.sum_map_ite_eq_of_nodup List.nodup_range, List.mem_range]
     · simp [hi]
-  rw [List.map_congr_left fun i _ => hred i, list_sum_range_ite]
+  rw [List.map_congr_left fun i _ => hred i]
+  simp only [List.sum_map_ite_eq_of_nodup List.nodup_range, List.mem_range]
   by_cases hrc : r.val < w ∧ c.val < w
   · rw [ite_eq_left hrc.1, ite_eq_left hrc.2, dite_eq_left hrc]
     have hmat_eq : mat = (List.finRange w).map fun i =>
@@ -468,9 +419,10 @@ private theorem middleLayer_ratMat_entry {n d w : ℕ} (P : UnknownOrderROABP �
           List.mem_map_of_mem (List.mem_finRange ⟨c.val, hrc.2⟩)⟩),
           List.mem_map_of_mem (List.mem_range.mpr hel)⟩
       dsimp only [term]
-      rw [hq, scaleRat_cast_eq (D := layerDenProd mat) (List.dvd_prod (List.mem_map_of_mem hmem)),
+      rw [hq, scaleRat,
+        ← Rat.clearDenom_entry (d := layerDenProd mat) (List.dvd_prod (List.mem_map_of_mem hmem)),
         map_mul, mul_assoc]
-    rw [List.map_congr_left hterm, list_sum_map_mul_left,
+    rw [List.map_congr_left hterm, List.sum_map_mul_left,
       poly_sum_range_aeval _ _ (P.layer_natDegree_le t ⟨r.val, hrc.1⟩ ⟨c.val, hrc.2⟩),
       P.intervalProd_singleton t, Matrix.map_apply]
     congr 1
@@ -595,8 +547,8 @@ private theorem roabpDataToIntSparse_toRatMvPolynomial {n d w : ℕ}
   set D_L := (R.leftVec.map Rat.den).prod
   set D_mid := (R.layers.map layerDenProd).prod
   set D_R := (R.rightVec.map Rat.den).prod
-  refine ⟨D_L * D_mid * D_R, Nat.mul_pos (Nat.mul_pos (rat_den_prod_pos _)
-    (by simp [D_mid, layerDenProd, Rat.den_pos])) (rat_den_prod_pos _), ?_⟩
+  refine ⟨D_L * D_mid * D_R,
+    by simp [D_L, D_mid, D_R, layerDenProd, Rat.den_pos], ?_⟩
   have hsrc : w < w + 2 ∧ w + 1 < w + 2 := by omega
   set Lmat := ratLayerMat (n + 2) (w + 2) n (leftBoundaryLayer w R.leftVec)
   set Mmat := ((R.order.zip (R.layers.map (denseLayerToSparse w d))).map fun pair =>
