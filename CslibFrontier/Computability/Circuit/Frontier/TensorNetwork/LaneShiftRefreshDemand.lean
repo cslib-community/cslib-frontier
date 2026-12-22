@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshDemand
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftNumbering
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefresh
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshWidths
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftReceivedWidths
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshRecords
 
@@ -55,17 +55,8 @@ theorem refreshFields_demand_shift {count tc : ℕ}
         refreshFields L N ports hn nl slots v term order ∧
       ∀ i, demandPieces L N' ports hn nl slots (shiftNum t v) term' order ties i =
         demandPieces L N ports hn nl slots v term order ties i := by
-  have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 := by
-    funext ⟨s, j, k⟩
-    simp only [BundlePlan.blockWidth]
-    split
-    · exact (region k j).1
-    · have perm : (plan L N').arrival ((plan L N').base.symm ((here').1, k)) =
-          (plan L N).arrival ((plan L N).base.symm ((here).1, k)) :=
-        (congrArg (arrival L) (base_symm_shiftNum L t ((here).1, k))).trans
-          (arrival_shiftNum L t ((base L).symm ((here).1, k)))
-      rw [perm]
-      exact (region k _).2
+  have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 :=
+    blockWidth_shift_of_region L t (here).1 region
   refine ⟨refreshFields_shift L ports hn nl slots v t hw
     (levelRecWidth_shift_of_region L ports hn nl slots v t term.width term'.width region internal)
     order, ?_⟩
