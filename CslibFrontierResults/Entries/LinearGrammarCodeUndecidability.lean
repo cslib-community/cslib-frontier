@@ -27,7 +27,13 @@ register_result "linear-grammar-code-undecidability" where
   corollaries := [
     Cslib.Language.PCPCode.language_pcpCodeGrammar
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20855 at commit \
+    e815a91f2e against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 528–529, 550–551, 555, 575–576 and 581–582 from rendered page images; scan \
+    SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583; \
+    agent review, not human review."
   scope := "Grammars are input as `ListGrammar (α ⊕ Mark)` (nonterminals `ℕ`, initial \
     nonterminal and a list of rules, with a `Primcodable` instance), interpreted as Mathlib \
     `ContextFreeGrammar`s; linearity (`IsLinear`: every right-hand side is `w` or `u B v` with \
@@ -36,7 +42,9 @@ register_result "linear-grammar-code-undecidability" where
     for every linear `G`. The alphabet is `α ⊕ Mark` for any `Primcodable` `α` with two distinct \
     letters, matching the source's `Y = X ∪ {0, 1, #, $, ¢}` built from the PCP alphabet `X`; \
     undecidability over a fixed alphabet not of this form is not shown. The proof follows S. Yu's \
-    construction on p. 529 with the index `i` in unary (`0^i ¢`) instead of binary `β(i)`, and \
+    construction on p. 529 with the index `i` in unary (`0^i ¢`) instead of binary `β(i)` (the \
+    source defines `β(i)` only for `i ≥ 1` but also uses `i = 0`; the source's letter `1` is \
+    then unused), and \
     with start rules `S → T_U $ | T_V $# | #` instead of the source's start rules that inline \
     the first step of `T_U` and `T_V`; the generated language `{#} ∪ K_U ∪ K_V` is the same up to \
     the index encoding (`language_pcpCodeGrammar`)."
@@ -64,7 +72,13 @@ register_result "linear-grammar-prefix-suffix-solid-code-undecidability" where
     Cslib.Language.PCPCode.language_pcpInfixGrammar,
     Cslib.Language.PCPCode.language_pcpSolidGrammar
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20855 at commit \
+    e815a91f2e against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 528–529, 550–551, 555, 575–576 and 581–582 from rendered page images; scan \
+    SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583; \
+    agent review, not human review."
   scope := "All six classes of Theorem 9.5, as subsets of `X⁺`: prefix codes \
     (`[] ∉ L ∧ IsPrefixFree L`), suffix codes (`[] ∉ L ∧ IsSuffixFree L`), bifix codes \
     (`[] ∉ L ∧ IsBiprefix L`), `4`-ps-codes (`[] ∉ L ∧ (IsPrefixFree L ∨ IsSuffixFree L)`, \
