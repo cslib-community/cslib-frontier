@@ -51,6 +51,19 @@ def recordsTo (h : v = v') : step.Records v ≃ step.Records v' :=
   Equiv.sumCongr (Equiv.refl _) (Equiv.sumCongr ((step.fiberTo h).prodCongr (Equiv.refl _))
     (Equiv.subtypeEquivRight fun a => by rw [h]))
 
+/-- Transport along reflexivity fixes the private supply indices. -/
+theorem privTo_rfl : step.privTo (v := v) rfl = Equiv.refl _ := by
+  exact Equiv.ext fun _ => rfl
+
+/-- Transport along reflexivity fixes the local maps. -/
+theorem mapTo_rfl : step.mapTo (v := v) rfl = Equiv.refl _ := by
+  exact Equiv.ext fun _ => rfl
+
+/-- Transport along reflexivity fixes all three kinds of record. -/
+theorem recordsTo_rfl : step.recordsTo (v := v) rfl = Equiv.refl _ := by
+  apply Equiv.ext
+  rintro (s | h | a) <;> rfl
+
 variable {w : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r} (a t : BitString r)
   (hv : shiftNum a w = v) (hv' : shiftNum (a + t) w = shiftNum t v)
 
