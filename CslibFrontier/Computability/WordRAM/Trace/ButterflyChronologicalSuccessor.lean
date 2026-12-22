@@ -131,10 +131,9 @@ private theorem low_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
 
 private theorem high_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
     (H : Ready r v x) (hle : 6 ≤ v 0) (hp : Fits m (v 5 + 1))
-    (room : Fits m (r + 1)) (wide : Fits m 3) :
+    (hAdd : v 1 < r → Fits m (v 1 + 2)) (wide : Fits m 3) :
     ∃ y, ExecWithin m high x y 19 ∧ y.mem = x.mem ∧ y.regs verdict = expected r v := by
   have hf (n : ℕ) (h : n ≤ 3) : Fits m n := wide.of_le h
-  have hAdd (ha : v 1 < r) : Fits m (v 1 + 2) := room.of_le (by omega)
   have below (n : ℕ) (h : n < 6) : v 0 ≠ n := by omega
   wram_exec (disch := first | decide | fits | omega) [high, setReg, advance, select, H.regs,
     Matrix.cons_val, hp, hf, hAdd, mode, first, second, third, lane, pc, old, arity,
@@ -147,7 +146,7 @@ private theorem high_exec {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22)
 
 /-- The native verdict is exactly the scalar successor comparison. -/
 theorem exec_from {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22) (H : Ready r v x)
-    (hp : Fits m (v 5 + 1)) (room : Fits m (r + 1)) (wide : Fits m 3) :
+    (hp : Fits m (v 5 + 1)) (hAdd : v 1 < r → Fits m (v 1 + 2)) (wide : Fits m 3) :
     ∃ y, ExecWithin m code x y 24 ∧ y.mem = x.mem ∧ y.regs verdict ≤ 1 ∧
       (y.regs verdict = 1 ↔ expected r v = v 9) := by
   have hm : x.regs mode = v 0 := H mode (by decide)
@@ -158,7 +157,7 @@ theorem exec_from {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22) (H : Ready r v 
     · obtain ⟨y, hy, hmem, hw⟩ := low_exec v x H h hp wide
       exact ⟨y, (ExecWithin.branch_pos (by simpa only [Cond.Holds, hm, h6] using h) hy).mono
         (by decide), hmem, hw⟩
-    · obtain ⟨y, hy, hmem, hw⟩ := high_exec v x H (Nat.le_of_not_gt h) hp room wide
+    · obtain ⟨y, hy, hmem, hw⟩ := high_exec v x H (Nat.le_of_not_gt h) hp hAdd wide
       exact ⟨y, ExecWithin.branch_neg (by simpa only [Cond.Holds, hm, h6] using h) hy, hmem, hw⟩
   have hg : a.regs guess = v 9 := (ha.regs_eq (by decide)).trans (H guess (by decide))
   refine WP.exists_execWithin (WP.seq (WP.of_execWithin ha ?_))
@@ -168,7 +167,7 @@ theorem exec_from {m r : ℕ} (v : Fin 10 → ℕ) (x : Data 22) (H : Ready r v 
 verdict equals the comparator output on any guessed column. -/
 theorem exec_column {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r)
     (c : Column r) (claimed : Fin (2 ^ k)) (mem : ℕ → ℕ)
-    (hk : Fits m (2 ^ k)) (room : Fits m (r + 1)) (wide : Fits m 3) :
+    (hk : Fits m (2 ^ k)) (wide : Fits m 3) :
     let row := input z.action z.current z.arithmetic z.fault c claimed.val
     let v := fun i => row i % 2 ^ k
     ∃ y, ExecWithin m code (initial r v mem) y 24 ∧ y.mem = mem ∧ y.regs verdict ≤ 1 ∧
@@ -176,10 +175,17 @@ theorem exec_column {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r)
         (f.circuitry r k).eval interpretation (encode k row) 0 = true) := by
   intro row v
   have fit (i : Fin 10) : Fits k (v i) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hAdd : Fits m (v 1 + 2) := by
+    have h := fit 1
+    have hpow := Nat.pow_le_pow_right Nat.zero_lt_two
+      (show k + 1 ≤ m from (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hk)
+    rw [pow_succ] at hpow
+    unfold Fits at *
+    omega
   have same : encode k row = encode k v := by
     simp only [encode, word, v, Fin.ofNat, Nat.mod_mod]
   obtain ⟨y, hy, hyMem, hyBit, hyVal⟩ :=
-    exec_from v (initial r v mem) (fun _ _ => rfl) (hk.of_le (fit 5)) room wide
+    exec_from v (initial r v mem) (fun _ _ => rfl) (hk.of_le (fit 5)) (fun _ => hAdd) wide
   refine ⟨y, hy, hyMem, hyBit, hyVal.trans ?_⟩
   rw [same, f.check_iff r k v fit]
   rfl
@@ -200,7 +206,7 @@ def code : Code .exact 30 := .seq (PackedFieldScan.code.rename reader) <|
 @[expose] def initial (r k atWord : ℕ) (v : Fin 10 → ℕ) (mem : ℕ → ℕ) : Data 30 :=
   (PackedFieldScan.initial atWord k mem).banks (Successor.initial r v mem).regs
 
-/-- The resulting comparison finishes in one word-read and a constant number of ticks. -/
+/-- The verdict register in the successor bank. -/
 abbrev verdict : Fin 30 := Fin.natAdd 8 Successor.verdict
 
 private theorem update_guess (r : ℕ) (v : Fin 10 → ℕ) (value : ℕ) (mem : ℕ → ℕ) :
@@ -225,11 +231,10 @@ private theorem update_input {r k : ℕ} (z : Signals r) (column : Column r) (n 
 
 /-- The native word read supplies exactly the last input bus of the column comparator. -/
 theorem exec {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r) (column : Column r)
-    (atWord : ℕ) (mem : ℕ → ℕ) (field : BitString k) (hk : Fits m (2 ^ k))
-    (room : Fits m (r + 1)) (wide : Fits m 3) (address : Fits m (atWord + k))
-    (image : ∀ i : Fin k, mem (atWord + i.val) = (field i).toNat) :
+    (atWord : ℕ) (mem : ℕ → ℕ) (hk : Fits m (2 ^ k))
+    (wide : Fits m 3) (address : Fits m (atWord + k)) :
     let v := fun i => input z.action z.current z.arithmetic z.fault column 0 i % 2 ^ k
-    let claim := BitString.equivFin k field
+    let claim := BitString.equivFin k (PackedFieldScan.bits mem atWord k)
     ∃ y, ExecWithin m code (initial r k atWord v mem) y (11 * k + 27) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔
         (f.circuitry r k).eval interpretation
@@ -237,7 +242,7 @@ theorem exec {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r) (column : C
             true) := by
   intro v claim
   have width : k ≤ m := ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hk).le
-  obtain ⟨a, ha, ham, hVal, _⟩ := PackedFieldScan.exec_encoded atWord mem field address width image
+  obtain ⟨a, ha, ham, hVal, _⟩ := PackedFieldScan.exec atWord k mem address width
   let b := a.banks (Successor.initial r v mem).regs
   have runB := ha.banks_left (Successor.initial r v mem).regs
   let c := b.set (validate guess) (b.regs (reader PackedFieldScan.value))
@@ -253,7 +258,7 @@ theorem exec {m r k : ℕ} (f : RowAdjacency.Family) (z : Signals r) (column : C
         simpa only [b, Data.banks, Fin.addCases_left] using hVal, update_guess]
     simpa only [v, Nat.mod_eq_of_lt claim.isLt] using
       congrArg (Successor.initial r · mem) (update_input (k := k) z column claim.val)
-  have hcol := exec_column f z column claim mem hk room wide
+  have hcol := exec_column f z column claim mem hk wide
   dsimp only at hcol
   obtain ⟨y, runY, ⟨hdm, hdb, hdv⟩, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 22 8)
     (hRead.symm ▸ hcol)
