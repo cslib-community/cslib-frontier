@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding.AlignedBank
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.AlignedBank
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.AffineParity
 
 /-!
 # Reading the value of a constant circuit from its serialized description
@@ -39,83 +42,9 @@ give such a certificate. One fixed false description works for all readers.
   The lower bound is an original argument for `Boolean.encCircuit`.
 -/
 
-namespace Cslib.BitString
-
-variable {w h r d : ℕ}
-
-private theorem sum_monomial_affine_eq_zero
-    {a : (Fin r → BitString h) → BitString w} (ha : IsAffine a)
-    (S : Finset (Fin w)) (hS : S.card < r * h) :
-    ∑ t, monomial Bool S (a t) = 0 := by
-  let read (t : Fin r → BitString h) (i : S) := a t i
-  have small : Fintype.card (S → Bool) < Fintype.card (Fin r → BitString h) := by
-    rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe,
-      BitString.card, Fintype.card_fin, ← pow_mul, Nat.mul_comm h]
-    exact Nat.pow_lt_pow_right (by decide) hS
-  obtain ⟨u, v, ne, eq⟩ := Fintype.exists_ne_map_eq_of_card_lt read small
-  have twice (z : Fin r → BitString h) : z + z = 0 :=
-    funext fun i => BitString.add_self (z i)
-  refine Finset.sum_involution (fun t _ => u + v + t) ?_ ?_
-    (fun _ _ => Finset.mem_univ _) ?_
-  · intro t _
-    have same : monomial Bool S (a (u + v + t)) = monomial Bool S (a t) := by
-      rw [ha]
-      refine Finset.prod_congr rfl fun i hi => ?_
-      have ei : a u i = a v i := congrFun eq ⟨i, hi⟩
-      simp only [Pi.add_apply, ei, BooleanRing.add_self, zero_add]
-    rw [same, BooleanRing.add_self]
-  · intro t _ _ bad
-    have zero : u + v = 0 := add_right_cancel (bad.trans (zero_add t).symm)
-    exact ne (add_right_cancel (zero.trans (twice v).symm))
-  · intro t _
-    rw [← add_assoc, twice, zero_add]
-
-/-- A function in the binary low-degree span has even parity over an
-affine family of blocks whenever the degree is below the number of bits.
-No injectivity hypothesis on the family is needed. -/
-private theorem sum_affine_blocks_eq_zero
-    {a : (Fin r → BitString h) → BitString w} (ha : IsAffine a)
-    {p : BitString w → Bool} (hp : p ∈ lowDegree Bool (Fin w) d) (hd : d < r * h) :
-    ∑ t, p (a t) = 0 := by
-  induction hp using Submodule.span_induction with
-  | mem f hf =>
-    obtain ⟨S, hs, rfl⟩ := hf
-    exact sum_monomial_affine_eq_zero ha S (lt_of_le_of_lt hs hd)
-  | zero => simp
-  | add f g _ _ hf hg => simp only [Pi.add_apply, Finset.sum_add_distrib, hf, hg, add_zero]
-  | smul c f _ hf => simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf, mul_zero]
-
-end Cslib.BitString
-
 namespace Cslib.Circuits.Boolean
 
 open Cslib.BitString
-
-private theorem match_mem {ι : Type*} {w : ℕ} (s : Finset ι)
-    (p : ι → BitString w → Bool) (d : ι → ℕ) (z : BitString w)
-    (hp : ∀ i ∈ s, p i ∈ lowDegree Bool (Fin w) (d i)) :
-    (fun y => if ∀ i ∈ s, p i y = p i z then (1 : Bool) else 0) ∈
-      lowDegree Bool (Fin w) (∑ i ∈ s, d i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using (const_mem_lowDegree (ι := Fin w) 0 (1 : Bool))
-  | @insert i s hi ih =>
-    let f : BitString w → Bool := if p i z then p i else 1 - p i
-    have hf : f ∈ lowDegree Bool (Fin w) (d i) := by
-      unfold f
-      split
-      · exact hp i (Finset.mem_insert_self i s)
-      · exact one_sub_mem_lowDegree (hp i (Finset.mem_insert_self i s))
-    have eq : (fun y => if ∀ j ∈ insert i s, p j y = p j z then (1 : Bool) else 0) =
-        f * (fun y => if ∀ j ∈ s, p j y = p j z then (1 : Bool) else 0) := by
-      funext y
-      simp only [Pi.mul_apply, Finset.forall_mem_insert]
-      by_cases ht : ∀ j ∈ s, p j y = p j z
-      · simp only [ite_eq_left ht, and_iff_left ht, mul_one]
-        cases hz : p i z <;> cases hy : p i y <;> simp [f, hz, hy] <;> rfl
-      · simp [ht]
-    rw [eq, Finset.sum_insert hi]
-    exact mul_mem_lowDegree hf (ih fun j hj => hp j (Finset.mem_insert_of_mem hj))
 
 /-- A single constant-false circuit is hard for every polynomial certificate.
 Any family of binary queries whose answers on this description exclude all
@@ -151,7 +80,11 @@ public theorem exists_false_sum_degree_ge (n s : ℕ) (hs : 8 ≤ s) :
   intro ι I p d hp exclude
   apply (Nat.mul_le_mul_right h room).trans
   by_contra! hd
-  have parity := sum_affine_blocks_eq_zero ha (match_mem I p d (a 0) hp) hd
+  have card : 2 ^ (∑ i ∈ I, d i) < Fintype.card (Fin r → BitString h) := by
+    rw [Fintype.card_fun, BitString.card, Fintype.card_fin, ← pow_mul, Nat.mul_comm h]
+    exact Nat.pow_lt_pow_right (by decide) hd
+  have parity := sum_comp_affine_eq_zero (fun z => funext fun i => BitString.add_self (z i))
+    ha (agreement_mem_lowDegree I p d (fun i => p i (a 0)) hp) card
   have bit (t : Fin r → BitString h) :
       (∀ i ∈ I, p i (a t) = p i (a 0)) ↔ t = 0 := by
     constructor

@@ -22,7 +22,6 @@ coordinatewise affinity through the full circuit encoding.
 
 ## Main results
 
-* `Cslib.Circuits.encNat_aligned` gives the exact digits of an address.
 * `Cslib.Circuits.Boolean.exists_affine_bank_or` constructs De Morgan
   circuits with output equal to the disjunction of all address bits.
 
@@ -39,32 +38,12 @@ open Cslib.Encoding Cslib.BitString
 
 variable {α : Type} [Add α] {h n : ℕ}
 
-private theorem bits_foldr_bit_of_ne_zero (l : List Bool) {k : ℕ} (hk : k ≠ 0) :
-    (l.foldr Nat.bit k).bits = l ++ k.bits := by
-  induction l with
-  | nil => rfl
-  | cons b l ih =>
-    have hn : l.foldr Nat.bit k ≠ 0 := by
-      intro e
-      rw [e, Nat.zero_bits] at ih
-      exact hk (Nat.bits_eq_nil.mp (List.append_eq_nil_iff.mp ih.symm).2)
-    rw [List.foldr_cons, Nat.bits_append_bit _ _ (fun e => absurd e hn), ih, List.cons_append]
-
-private theorem foldr_bit_base (l : List Bool) (k : ℕ) :
-    l.foldr Nat.bit k = 2 ^ l.length * k + l.foldr Nat.bit 0 := by
-  induction l with
-  | nil => simp
-  | cons b l ih =>
-    rw [List.foldr_cons, List.foldr_cons, Nat.bit_val, Nat.bit_val, ih,
-      List.length_cons, pow_succ', Nat.mul_assoc]
-    omega
-
 /-- The binary wire number in a positively aligned bank is precisely the
 fixed-width low address followed by the unchanged high digits. -/
-public theorem encNat_aligned {k : ℕ} (hk : k ≠ 0) (u : BitString h) :
+private theorem encNat_aligned {k : ℕ} (hk : k ≠ 0) (u : BitString h) :
     encNat (2 ^ h * k + (equivFin h u).val) = List.ofFn u ++ encNat k := by
-  have e := bits_foldr_bit_of_ne_zero (List.ofFn u) hk
-  rw [foldr_bit_base, List.length_ofFn, Nat.foldr_bit_ofFn, ← val_equivFin_eq_sum] at e
+  have e := Nat.bits_foldr_bit_of_ne_zero (List.ofFn u) hk
+  rw [Nat.foldr_bit_base, List.length_ofFn, Nat.foldr_bit_ofFn, ← val_equivFin_eq_sum] at e
   exact e
 
 private inductive Word (α : Type) [Add α] : (α → List Bool) → Prop
