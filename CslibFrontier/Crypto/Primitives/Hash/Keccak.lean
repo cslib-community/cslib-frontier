@@ -80,7 +80,7 @@ August 2015 standard and does not claim agreement with a future revision or with
 
 * [National Institute of Standards and Technology, *SHA-3 Standard: Permutation-Based Hash and
   Extendable-Output Functions*, FIPS PUB 202, August 2015][NISTFIPS202], Sections 3.1.2--3.3,
-  Algorithms 1--9, Tables 1--2 and Section 6.2.
+  Algorithms 1--9, Tables 1--2 and Sections 6.1--6.2.
 * NIST, [official SHAKE256 examples for the 0-bit and 1600-bit
   messages](https://csrc.nist.gov/projects/cryptographic-standards-and-guidelines/example-values).
 -/

@@ -9,15 +9,15 @@ module
 
 public import Cslib.Probability.PMF
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
-public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
+public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassSEC1
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Crypto.Primitives.ByteString.Uniform
+import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-import CslibFrontier.Tactic.RealizePPT
-import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # NIST P-384 (`secp384r1`) Elliptic Curve
@@ -39,11 +39,10 @@ Section 6.1, with SEC 1 point serialization and CFRG hybrid-KEM scalar derivatio
   `p384P ≡ 3 (mod 4)` square roots, with two-sided round-trip theorems (`decodeSEC1_eq_some_iff`)
   and the 48-byte big-endian `x`-coordinate serializer `encodeXCoord` (with exact `{P, -P}` fiber
   characterization `encodeXCoord_eq_iff`).
-* `P384Subgroup := AddSubgroup.zmultiples G` of exact prime cardinality `p384N`, together with the
-  elementary cardinality characterization `mem_P384Subgroup_iff`
-  (`P ∈ AddSubgroup.zmultiples G ↔ p384N • P = 0` from `Nat.card P384Point ≤ 2 * p384P + 1 <
-  p384N ^ 2`, without unproven point-counting axioms), packaged as both
-  `p384GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily` and
+* `P384Subgroup := AddSubgroup.zmultiples G` of exact prime cardinality `p384N`, proved equal to
+  the full curve (`natCard_P384Point : Nat.card P384Point = p384N`, `zmultiples_G_eq_top`,
+  cofactor `1`) via Hasse's bound (`Cslib.ForMathlib.WeierstrassCurve.hasse_bound`), packaged as
+  both `p384GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily` and
   `p384DecodableGroupFamily : Cslib.Crypto.DecodablePrimeOrderGroupFamily`.
 * Concrete 48-byte rejection-sampling scalar derivation `randomScalarP384` (matching
   `draft-irtf-cfrg-concrete-hybrid-kems`, Section 3.1.1), with exact output PMF on uniform
@@ -70,8 +69,9 @@ Section 6.1, with SEC 1 point serialization and CFRG hybrid-KEM scalar derivatio
 * `Cslib.Crypto.P384.p384Curve_Δ_ne_zero`: `p384Curve` is an elliptic curve (`IsElliptic`).
 * `Cslib.Crypto.P384.rawAdd_toRaw`, `rawSmul_toRaw`: exact agreement between executable
   arithmetic and Mathlib's `WeierstrassCurve.Affine.Point` group law.
-* `Cslib.Crypto.P384.p384N_smul_G`, `card_P384Subgroup`, `mem_P384Subgroup_iff`: exact prime
-  order `p384N` of `G` and torsion characterization of `P384Subgroup`.
+* `Cslib.Crypto.P384.p384N_smul_G`, `card_P384Subgroup`, `natCard_P384Point`,
+  `zmultiples_G_eq_top`, `mem_P384Subgroup_iff`: exact prime order `p384N` of `G` and cofactor-1
+  curve order via Hasse's bound.
 * `Cslib.Crypto.P384.decodeSEC1_encodeUncompressed`, `decodeSEC1_encodeCompressed`,
   `decodeSEC1_eq_some_iff`, `encodeXCoord_eq_iff`: canonical SEC 1 round-trip, rejection, and
   `x`-coordinate fiber theorems.
@@ -553,44 +553,26 @@ theorem p384N_smul_G : p384N • G = 0 := by
   (Nat.powMod a.val sqrtExp p384P : Fp384)
 
 /-- `sqrtFp384 a` equals `a ^ sqrtExp` in `Fp384`. -/
-theorem sqrtFp384_eq_pow (a : Fp384) : sqrtFp384 a = a ^ sqrtExp := by
-  rw [sqrtFp384, Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val]
+theorem sqrtFp384_eq_pow (a : Fp384) : sqrtFp384 a = a ^ sqrtExp :=
+  ShortWeierstrassSEC1.sqrt3Mod4_eq_pow p384P a
 
 /-- Whenever `a : Fp384` is a square, `(sqrtFp384 a) ^ 2 = a`. -/
-theorem sqrtFp384_sq_of_isSquare {a : Fp384} (ha : IsSquare a) : (sqrtFp384 a) ^ 2 = a := by
-  obtain ⟨r, rfl⟩ := ha
-  rw [sqrtFp384_eq_pow, ← pow_two, ← pow_mul, ← pow_mul]
-  rcases eq_or_ne r 0 with rfl | hr
-  · rw [zero_pow (by decide : 2 * (sqrtExp * 2) ≠ 0), zero_pow (by decide : 2 ≠ 0)]
-  · rw [show 2 * (sqrtExp * 2) = (p384P - 1) + 2 by decide, pow_add,
-      ZMod.pow_card_sub_one_eq_one hr, one_mul]
+theorem sqrtFp384_sq_of_isSquare {a : Fp384} (ha : IsSquare a) : (sqrtFp384 a) ^ 2 = a :=
+  ShortWeierstrassSEC1.sqrt3Mod4_sq_of_isSquare p384P_mod_four ha
 
 /-- An element `a : Fp384` is a square if and only if `(sqrtFp384 a) ^ 2 = a`. -/
 theorem isSquare_iff_sqrtFp384_sq (a : Fp384) : IsSquare a ↔ (sqrtFp384 a) ^ 2 = a :=
-  ⟨sqrtFp384_sq_of_isSquare, fun h => ⟨sqrtFp384 a, by rw [← pow_two, h]⟩⟩
-
-private theorem os2ip_coord (x : Fp384) :
-    os2ip (natToFixedBytesBE 48 x.val).toList = x.val := by
-  rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans (ZMod.val_lt x) p384P_lt_two_pow_384)]
-
-private theorem coord_bytes_of_os2ip {bs : List Byte} (hlen : bs.length = 48)
-    (hlt : os2ip bs < p384P) :
-    (natToFixedBytesBE 48 (os2ip bs : Fp384).val).toList = bs := by
-  rw [ZMod.val_natCast_of_lt hlt]
-  exact os2ip_injective_of_length_eq (by simp [hlen])
-    (by rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hlt p384P_lt_two_pow_384)])
+  ShortWeierstrassSEC1.isSquare_iff_sqrt3Mod4_sq p384P_mod_four a
 
 /-- Canonical SEC 1 uncompressed point encoding: `[0x00]` for infinity, `0x04 || x || y` (97 bytes)
 for finite affine points. -/
 @[expose] def encodeUncompressed (P : P384Point) : List Byte :=
-  P.casesOn [0x00] fun x y _ =>
-    0x04 :: ((natToFixedBytesBE 48 x.val).toList ++ (natToFixedBytesBE 48 y.val).toList)
+  ShortWeierstrassSEC1.encodeUncompressed 48 P
 
 /-- Canonical SEC 1 compressed point encoding: `[0x00]` for infinity, `(0x02 | 0x03) || x`
 (49 bytes) for finite affine points, where `0x02` denotes even `y.val` and `0x03` denotes odd. -/
 @[expose] def encodeCompressed (P : P384Point) : List Byte :=
-  P.casesOn [0x00] fun x y _ =>
-    (if y.val % 2 == 0 then 0x02 else 0x03) :: (natToFixedBytesBE 48 x.val).toList
+  ShortWeierstrassSEC1.encodeCompressed 48 P
 
 /-- `encodeUncompressed 0 = [0x00]`. -/
 @[simp, scoped grind =] theorem encodeUncompressed_zero : encodeUncompressed 0 = [0x00] := rfl
@@ -600,10 +582,8 @@ for finite affine points. -/
 
 /-- Byte length of `encodeUncompressed`: `1` for infinity and `97` for finite points. -/
 theorem encodeUncompressed_length (P : P384Point) :
-    (encodeUncompressed P).length = if P = 0 then 1 else 97 := by
-  cases P with
-  | zero => rfl
-  | some _ _ _ => simp [encodeUncompressed]
+    (encodeUncompressed P).length = if P = 0 then 1 else 97 :=
+  ShortWeierstrassSEC1.encodeUncompressed_length 48 P
 
 /-- Every finite NIST P-384 point has a 97-byte uncompressed SEC 1 encoding. -/
 theorem length_encodeUncompressed {P : P384Point} (hP : P ≠ 0) :
@@ -612,251 +592,65 @@ theorem length_encodeUncompressed {P : P384Point} (hP : P ≠ 0) :
 
 /-- Byte length of `encodeCompressed`: `1` for infinity and `49` for finite points. -/
 theorem encodeCompressed_length (P : P384Point) :
-    (encodeCompressed P).length = if P = 0 then 1 else 49 := by
-  cases P with
-  | zero => rfl
-  | some _ _ _ => simp [encodeCompressed]
-
-/-- Decode a 96-byte uncompressed SEC 1 payload `x || y` (after the `0x04` tag). -/
-@[expose] def decodeUncompressedBody (rest : List Byte) : Option P384Point :=
-  if rest.length == 96 then
-    if os2ip (rest.take 48) < p384P ∧ os2ip (rest.drop 48) < p384P then
-      if hEq :
-          P384Affine.Equation (os2ip (rest.take 48) : Fp384) (os2ip (rest.drop 48) : Fp384) then
-        some (.some (os2ip (rest.take 48) : Fp384) (os2ip (rest.drop 48) : Fp384)
-          ((P384Affine_nonsingular_iff _ _).mpr hEq))
-      else none
-    else none
-  else none
-
-/-- Select `y0` or `-y0` to match the requested SEC 1 `y`-coordinate parity bit `wantOdd`. -/
-@[expose] def pickParityY (wantOdd : Bool) (y0 : Fp384) : Fp384 :=
-  if (y0.val % 2 == 1) == wantOdd then y0 else -y0
-
-/-- Decode a 48-byte compressed SEC 1 `x`-coordinate payload with target `y`-parity `wantOdd`. -/
-@[expose] def decodeCompressedBody (wantOdd : Bool) (rest : List Byte) : Option P384Point :=
-  if rest.length == 48 then
-    if os2ip rest < p384P then
-      if hsq : (sqrtFp384 (p384Cubic (os2ip rest : Fp384))) ^ 2 =
-          p384Cubic (os2ip rest : Fp384) then
-        let y : Fp384 := pickParityY wantOdd (sqrtFp384 (p384Cubic (os2ip rest : Fp384)))
-        if (y.val % 2 == 1) == wantOdd then
-          have hEq : P384Affine.Equation (os2ip rest : Fp384) y := by
-            rw [P384Affine_equation_iff]
-            dsimp only [y, pickParityY]
-            split_ifs <;> simpa [neg_sq] using hsq
-          some (.some (os2ip rest : Fp384) y ((P384Affine_nonsingular_iff _ _).mpr hEq))
-        else none
-      else none
-    else none
-  else none
+    (encodeCompressed P).length = if P = 0 then 1 else 49 :=
+  ShortWeierstrassSEC1.encodeCompressed_length 48 P
 
 /-- Canonical SEC 1 point decoder accepting `[0x00]`, 49-byte compressed encodings (`0x02`/`0x03`),
 and 97-byte uncompressed encodings (`0x04`), rejecting non-canonical coordinates (`≥ p384P`),
 off-curve coordinates, and malformed prefixes or lengths. -/
-@[expose] def decodeSEC1 : List Byte → Option P384Point
-  | [] => none
-  | tag :: rest =>
-    if tag == 0x00 && rest.isEmpty then some 0
-    else if tag == 0x04 then decodeUncompressedBody rest
-    else if tag == 0x02 then decodeCompressedBody false rest
-    else if tag == 0x03 then decodeCompressedBody true rest
-    else none
+@[expose] def decodeSEC1 (bs : List Byte) : Option P384Point :=
+  ShortWeierstrassSEC1.decodeSEC1 48 bs
 
 /-- The empty byte list is rejected by `decodeSEC1`. -/
 @[simp, scoped grind =] theorem decodeSEC1_nil : decodeSEC1 [] = none := rfl
 
 /-- Decoding an uncompressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (P : P384Point) :
-    decodeSEC1 (encodeUncompressed P) = some P := by
-  cases P with
-  | zero => decide
-  | some x y h =>
-    have heq : P384Affine.Equation x y := (P384Affine_nonsingular_iff x y).mp h
-    have h04 : ((0x04 : Byte) == 0x00) = false := by decide
-    simp only [encodeUncompressed, decodeSEC1, h04, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      beq_self_eq_true, decodeUncompressedBody, List.length_append, FixedBytes.length_toList,
-      List.take_left', List.drop_left', os2ip_coord, ZMod.val_lt, and_self, ZMod.natCast_zmod_val,
-      heq, ↓reduceDIte]
-
-private theorem neg_parity_ne {y : Fp384} (hy : y ≠ 0) : (-y).val % 2 ≠ y.val % 2 := by
-  have hpos : 0 < y.val := Nat.pos_of_ne_zero (mt (ZMod.val_eq_zero y).mp hy)
-  have hlt : y.val < p384P := ZMod.val_lt y
-  have hneg : (-y).val = p384P - y.val := by
-    rw [ZMod.neg_val' y, Nat.mod_eq_of_lt (by omega)]
-  have hodd : p384P % 2 = 1 := by decide
-  omega
-
-private theorem pick_parity_root {y y0 : Fp384} (hsq : y0 ^ 2 = y ^ 2) :
-    pickParityY (y.val % 2 == 1) y0 = y := by
-  dsimp only [pickParityY]
-  rcases sq_eq_sq_iff_eq_or_eq_neg.mp hsq with rfl | rfl
-  · simp
-  · rcases eq_or_ne y 0 with rfl | hy
-    · simp
-    · have hne := neg_parity_ne hy
-      have h1 : (-y).val % 2 < 2 := Nat.mod_lt _ (by decide)
-      have h2 : y.val % 2 < 2 := Nat.mod_lt _ (by decide)
-      have hbf : (((-y).val % 2 == 1) == (y.val % 2 == 1)) = false := by
-        rw [beq_eq_false_iff_ne]
-        intro heq
-        have hiff : (-y).val % 2 = 1 ↔ y.val % 2 = 1 :=
-          eq_iff_iff.mp (by simpa only [beq_iff_eq] using congrArg (· = true) heq)
-        omega
-      simp [hbf]
+    decodeSEC1 (encodeUncompressed P) = some P :=
+  ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 48 p384P_lt_two_pow_384 P
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (P : P384Point) :
-    decodeSEC1 (encodeCompressed P) = some P := by
-  cases P with
-  | zero => decide
-  | some x y h =>
-    have heq : y ^ 2 = p384Cubic x :=
-      (P384Affine_equation_iff x y).mp ((P384Affine_nonsingular_iff x y).mp h)
-    have hsq : (sqrtFp384 (p384Cubic x)) ^ 2 = p384Cubic x :=
-      sqrtFp384_sq_of_isSquare ⟨y, by rw [← pow_two, heq]⟩
-    have hpick := pick_parity_root (hsq.trans heq.symm)
-    by_cases hev : y.val % 2 = 0
-    · have hfalse : (y.val % 2 == 1) = false := by
-        rw [beq_eq_false_iff_ne]; omega
-      simp only [encodeCompressed, hev, beq_self_eq_true, ↓reduceIte, decodeSEC1,
-        show ((0x02 : Byte) == 0x00) = false by decide,
-        show ((0x02 : Byte) == 0x04) = false by decide, Bool.false_and, Bool.false_eq_true,
-        decodeCompressedBody, FixedBytes.length_toList, os2ip_coord, ZMod.val_lt,
-        ZMod.natCast_zmod_val, hsq, ↓reduceDIte]
-      simp only [← hfalse, hpick, beq_self_eq_true, ↓reduceIte]
-    · have hodd : y.val % 2 = 1 := by omega
-      have htrue : (y.val % 2 == 1) = true := beq_iff_eq.mpr hodd
-      simp only [encodeCompressed, hodd, show (1 == 0) = false by decide, Bool.false_eq_true,
-        ↓reduceIte, decodeSEC1, show ((0x03 : Byte) == 0x00) = false by decide,
-        show ((0x03 : Byte) == 0x04) = false by decide,
-        show ((0x03 : Byte) == 0x02) = false by decide, Bool.false_and, beq_self_eq_true,
-        decodeCompressedBody, FixedBytes.length_toList, os2ip_coord, ZMod.val_lt,
-        ZMod.natCast_zmod_val, hsq, ↓reduceDIte]
-      simp only [← htrue, hpick, beq_self_eq_true, ↓reduceIte]
-
-private theorem decodeUncompressedBody_eq_some {rest : List Byte} {P : P384Point}
-    (h : decodeUncompressedBody rest = some P) : 0x04 :: rest = encodeUncompressed P := by
-  unfold decodeUncompressedBody at h
-  split_ifs at h with hlen hlt hEq
-  cases h
-  have h96 : rest.length = 96 := beq_iff_eq.mp hlen
-  have hx := coord_bytes_of_os2ip (by simp [h96]) hlt.1
-  have hy := coord_bytes_of_os2ip (by simp [h96]) hlt.2
-  simp only [encodeUncompressed, hx, hy, List.take_append_drop]
-
-private theorem decodeCompressedBody_eq_some {wantOdd : Bool} {rest : List Byte} {P : P384Point}
-    (h : decodeCompressedBody wantOdd rest = some P) :
-    (if wantOdd then (0x03 : Byte) else 0x02) :: rest = encodeCompressed P := by
-  dsimp only [decodeCompressedBody] at h
-  split_ifs at h with hlen hlt hsq hpar
-  cases h
-  have hx := coord_bytes_of_os2ip (beq_iff_eq.mp hlen) hlt
-  set y : Fp384 := pickParityY wantOdd (sqrtFp384 (p384Cubic (os2ip rest : Fp384)))
-  have hy2 : y.val % 2 < 2 := Nat.mod_lt _ (by decide)
-  have htag : (if wantOdd then (0x03 : Byte) else 0x02) =
-      if (y.val % 2 == 0) = true then 0x02 else 0x03 := by
-    cases wantOdd
-    · simp only [Bool.false_eq_true, ↓reduceIte, beq_false, Bool.not_eq_true',
-        beq_eq_false_iff_ne] at hpar ⊢
-      have : y.val % 2 = 0 := by omega
-      simp [this]
-    · simp only [↓reduceIte, beq_true, beq_iff_eq] at hpar ⊢
-      have : y.val % 2 ≠ 0 := by omega
-      simp [this]
-  simp only [encodeCompressed, hx, htag]
-  rfl
+    decodeSEC1 (encodeCompressed P) = some P :=
+  ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 48 p384P_mod_four p384P_lt_two_pow_384
+    p384Curve_Δ_ne_zero P
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
 non-canonical (`≥ p384P`), wrong-length, or off-curve byte string is rejected (`none`). -/
 theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P384Point) :
-    decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P := by
-  constructor
-  · intro h
-    cases bs with
-    | nil => simp [decodeSEC1] at h
-    | cons tag rest =>
-      dsimp only [decodeSEC1] at h
-      split_ifs at h with h00 h04 h02 h03
-      · simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h00
-        rcases h00 with ⟨rfl, rfl⟩
-        cases h
-        exact Or.inl rfl
-      · rw [beq_iff_eq.mp h04]
-        exact Or.inl (decodeUncompressedBody_eq_some h)
-      · rw [beq_iff_eq.mp h02]
-        exact Or.inr (decodeCompressedBody_eq_some (wantOdd := false) h)
-      · rw [beq_iff_eq.mp h03]
-        exact Or.inr (decodeCompressedBody_eq_some (wantOdd := true) h)
-  · rintro (rfl | rfl) <;> grind
+    decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P :=
+  ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 48 p384P_mod_four p384P_lt_two_pow_384
+    p384Curve_Δ_ne_zero bs P
 
 /-- Serialize the `x`-coordinate of a finite NIST P-384 point as 48 big-endian bytes
 (matching `ElementToSharedSecret` in `draft-irtf-cfrg-concrete-hybrid-kems`, Section 3.1.1),
 returning `none` for the point at infinity `0`. -/
 @[expose] def encodeXCoord (P : P384Point) : Option (List Byte) :=
-  P.casesOn none fun x _ _ => some (natToFixedBytesBE 48 x.val).toList
+  ShortWeierstrassSEC1.encodeXCoord 48 P
 
 /-- `encodeXCoord 0 = none`. -/
 @[simp, scoped grind =] theorem encodeXCoord_zero : encodeXCoord 0 = none := rfl
 
 /-- `encodeXCoord P` returns `none` if and only if `P` is the point at infinity `0`. -/
-theorem encodeXCoord_eq_none_iff (P : P384Point) : encodeXCoord P = none ↔ P = 0 := by
-  cases P with
-  | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
-  | some _ _ _ => simp [encodeXCoord]
+theorem encodeXCoord_eq_none_iff (P : P384Point) : encodeXCoord P = none ↔ P = 0 :=
+  ShortWeierstrassSEC1.encodeXCoord_eq_none_iff 48 P
 
 /-- Every output of `encodeXCoord` has exact length 48 bytes. -/
 theorem length_encodeXCoord {P : P384Point} {bs : List Byte} (h : encodeXCoord P = some bs) :
-    bs.length = 48 := by
-  cases P with
-  | zero => simp [encodeXCoord] at h
-  | some x _ _ =>
-    cases h
-    exact FixedBytes.length_toList _
+    bs.length = 48 :=
+  ShortWeierstrassSEC1.length_encodeXCoord 48 h
 
 /-- Negating a point on `p384Curve` preserves its `x`-coordinate encoding. -/
 @[simp, scoped grind =] theorem encodeXCoord_neg (P : P384Point) :
-    encodeXCoord (-P) = encodeXCoord P := by
-  cases P with
-  | zero =>
-    change encodeXCoord (-0) = encodeXCoord 0
-    rw [neg_zero]
-  | some x y h =>
-    rw [WeierstrassCurve.Affine.Point.neg_some]
-    rfl
+    encodeXCoord (-P) = encodeXCoord P :=
+  ShortWeierstrassSEC1.encodeXCoord_neg 48 P
 
 /-- Two NIST P-384 points share the same `x`-coordinate serialization if and only if they are equal
 or additive inverses (`k = 2` preimage characterization for encoded Diffie–Hellman). -/
 theorem encodeXCoord_eq_iff (P Q : P384Point) :
-    encodeXCoord P = encodeXCoord Q ↔ P = Q ∨ P = -Q := by
-  constructor
-  · intro h
-    cases P with
-    | zero =>
-      cases Q with
-      | zero => exact Or.inl rfl
-      | some _ _ _ => simp [encodeXCoord] at h
-    | some x₁ y₁ h₁ =>
-      cases Q with
-      | zero => simp [encodeXCoord] at h
-      | some x₂ y₂ h₂ =>
-        simp only [encodeXCoord, Option.some.injEq] at h
-        have hx : x₁ = x₂ := by
-          have hos := congrArg os2ip h
-          rw [os2ip_coord, os2ip_coord] at hos
-          exact ZMod.val_injective p384P hos
-        subst hx
-        have heq₁ := (P384Affine_equation_iff x₁ y₁).mp ((P384Affine_nonsingular_iff x₁ y₁).mp h₁)
-        have heq₂ := (P384Affine_equation_iff x₁ y₂).mp ((P384Affine_nonsingular_iff x₁ y₂).mp h₂)
-        rcases sq_eq_sq_iff_eq_or_eq_neg.mp (heq₁.trans heq₂.symm) with rfl | rfl
-        · exact Or.inl rfl
-        · right
-          rw [WeierstrassCurve.Affine.Point.neg_some]
-          have hnegY : P384Affine.negY x₁ y₂ = -y₂ := by
-            simp [WeierstrassCurve.Affine.negY, P384Affine, p384Curve]
-          exact WeierstrassCurve.Affine.Point.some.injEq _ _ _ _ _ _ |>.mpr ⟨rfl, hnegY.symm⟩
-  · rintro (rfl | rfl) <;> grind
+    encodeXCoord P = encodeXCoord Q ↔ P = Q ∨ P = -Q :=
+  ShortWeierstrassSEC1.encodeXCoord_eq_iff 48 p384P_lt_two_pow_384 p384Curve_Δ_ne_zero P Q
 
 /-! ### Prime-order subgroup, `PrimeOrderGroupFamily`, and `DecodablePrimeOrderGroupFamily` -/
 
@@ -886,125 +680,64 @@ instance : Module (ZMod p384N) P384Subgroup :=
 theorem subgroupGenerator_ne_zero : subgroupGenerator ≠ 0 := fun h =>
   G_ne_zero (congrArg Subtype.val h)
 
-private theorem natCard_option_zmod_prod_bool (p : ℕ) [NeZero p] :
-    Nat.card (Option (ZMod p × Bool)) = 2 * p + 1 := by
-  rw [Nat.card_eq_fintype_card, Fintype.card_option, Fintype.card_prod, ZMod.card,
-    Fintype.card_bool, Nat.mul_comm]
+/-- Exact group order of `p384Curve` over `Fp384`: `#P384Point = p384N` (cofactor 1), proved via
+Hasse's bound (`Cslib.ForMathlib.WeierstrassCurve.hasse_bound`). -/
+theorem natCard_P384Point : Nat.card P384Point = p384N := by
+  have hdvd : p384N ∣ Nat.card P384Point := by
+    rw [← addOrderOf_G]
+    exact addOrderOf_dvd_natCard G
+  obtain ⟨k, hk⟩ := hdvd
+  have hhasse := Cslib.ForMathlib.WeierstrassCurve.hasse_bound p384Curve
+  rw [ZMod.card, hk] at hhasse
+  have hk_ne_zero : k ≠ 0 := by
+    intro hk0
+    rw [hk0, mul_zero] at hhasse
+    have hbad : ¬ (((0 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤ 4 * (p384P : ℤ) := by decide +kernel
+    exact hbad hhasse
+  have hk_le_one : k ≤ 1 := by
+    by_contra hgt
+    have hk2 : 2 ≤ k := by omega
+    have hdiff : ((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1) ≤
+        ((p384N * k : ℕ) : ℤ) - ((p384P : ℤ) + 1) := by
+      have := Nat.mul_le_mul_left p384N hk2
+      omega
+    have hpos2 : (0 : ℤ) ≤ ((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1) := by decide +kernel
+    have hsq : (((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤
+        (((p384N * k : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 := by
+      rw [sq, sq]
+      exact mul_le_mul hdiff hdiff hpos2 (le_trans hpos2 hdiff)
+    have hbad : ¬ (((p384N * 2 : ℕ) : ℤ) - ((p384P : ℤ) + 1)) ^ 2 ≤ 4 * (p384P : ℤ) := by
+      decide +kernel
+    exact hbad (le_trans hsq hhasse)
+  have hk1 : k = 1 := by omega
+  rw [hk, hk1, mul_one]
 
-private theorem natCard_zmod_prod (n : ℕ) [NeZero n] :
-    Nat.card (ZMod n × ZMod n) = n * n := by
-  rw [Nat.card_eq_fintype_card, Fintype.card_prod, ZMod.card]
+/-- Every point on `p384Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
+theorem mem_zmultiples_G (P : P384Point) : P ∈ AddSubgroup.zmultiples G := by
+  have : Finite P384Point :=
+    Nat.finite_of_card_ne_zero (by rw [natCard_P384Point]; exact p384N_prime.ne_zero)
+  have : Fintype P384Point := Fintype.ofFinite P384Point
+  have : Fintype P384Subgroup := Fintype.ofFinite P384Subgroup
+  have hbij : Function.Bijective (Subtype.val : P384Subgroup → P384Point) :=
+    (Fintype.bijective_iff_injective_and_card _).mpr ⟨Subtype.val_injective, by
+      rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, card_P384Subgroup,
+        natCard_P384Point]⟩
+  obtain ⟨⟨Q, hQ⟩, hQP⟩ := hbij.2 P
+  exact hQP ▸ hQ
 
-private def p384PointEnc (P : P384Point) : Option (Fp384 × Bool) :=
-  P.casesOn none fun x y _ => some (x, decide (y = sqrtFp384 (p384Cubic x)))
+/-- `AddSubgroup.zmultiples G` is the entire NIST P-384 curve group (`cofactor = 1`). -/
+theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ := by
+  ext P
+  exact ⟨fun _ => trivial, fun _ => mem_zmultiples_G P⟩
 
-private theorem p384PointEnc_injective : Function.Injective p384PointEnc := by
-  intro P Q h
-  cases P with
-  | zero =>
-    cases Q with
-    | zero => rfl
-    | some _ _ _ => simp [p384PointEnc] at h
-  | some x₁ y₁ h₁ =>
-    cases Q with
-    | zero => simp [p384PointEnc] at h
-    | some x₂ y₂ h₂ =>
-      simp only [p384PointEnc, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, hb⟩ := h
-      have hy₁ := (P384Affine_equation_iff x₁ y₁).mp ((P384Affine_nonsingular_iff x₁ y₁).mp h₁)
-      have hy₂ := (P384Affine_equation_iff x₁ y₂).mp ((P384Affine_nonsingular_iff x₁ y₂).mp h₂)
-      set y0 := sqrtFp384 (p384Cubic x₁)
-      have hsq : y0 ^ 2 = p384Cubic x₁ :=
-        sqrtFp384_sq_of_isSquare ⟨y₁, by rw [← pow_two, hy₁]⟩
-      have hy : y₁ = y₂ := by
-        rcases sq_eq_sq_iff_eq_or_eq_neg.mp (hy₁.trans hsq.symm) with h1' | h1' <;>
-          rcases sq_eq_sq_iff_eq_or_eq_neg.mp (hy₂.trans hsq.symm) with h2' | h2'
-        · exact h1'.trans h2'.symm
-        · rw [h1', h2'] at hb
-          have : -y0 = y0 := of_decide_eq_true (by simpa only [decide_true] using hb.symm)
-          rw [h1', h2', this]
-        · rw [h1', h2'] at hb
-          have : -y0 = y0 := of_decide_eq_true (by simpa only [decide_true] using hb)
-          rw [h1', h2', this]
-        · exact h1'.trans h2'.symm
-      subst hy
-      rfl
+/-- Every point on `p384Curve` is annihilated by `p384N`. -/
+theorem p384N_smul (P : P384Point) : p384N • P = 0 := by
+  have h0 := congrArg Subtype.val (nsmul_p384N ⟨P, mem_zmultiples_G P⟩)
+  simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero] using h0
 
-private theorem finite_P384Point : Finite P384Point :=
-  Finite.of_injective p384PointEnc p384PointEnc_injective
-
-private theorem card_P384Point_le : Nat.card P384Point ≤ 2 * p384P + 1 := by
-  have _ : Finite P384Point := finite_P384Point
-  exact (Nat.card_le_card_of_injective p384PointEnc p384PointEnc_injective).trans_eq
-    (natCard_option_zmod_prod_bool p384P)
-
-private theorem zmod_val_nsmul_eq {Q : P384Point} (hQ : p384N • Q = 0) (k : ℕ) :
-    ((k : ZMod p384N).val) • Q = k • Q := by
-  rw [ZMod.val_natCast]
-  conv_rhs => rw [← Nat.div_add_mod k p384N]
-  rw [add_nsmul, mul_nsmul, hQ, nsmul_zero, zero_add]
-
-private theorem zmod_val_add_nsmul {Q : P384Point} (hQ : p384N • Q = 0) (a b : ZMod p384N) :
-    (a + b).val • Q = a.val • Q + b.val • Q := by
-  rw [← add_nsmul, ← zmod_val_nsmul_eq hQ (a.val + b.val), Nat.cast_add, ZMod.natCast_zmod_val,
-    ZMod.natCast_zmod_val]
-
-private theorem zmod_val_mul_nsmul {Q : P384Point} (hQ : p384N • Q = 0) (a b : ZMod p384N) :
-    (a * b).val • Q = a.val • (b.val • Q) := by
-  rw [← mul_nsmul', ← zmod_val_nsmul_eq hQ (a.val * b.val), Nat.cast_mul, ZMod.natCast_zmod_val,
-    ZMod.natCast_zmod_val]
-
-/-- Every `p384N`-torsion point of `p384Curve` lies in `AddSubgroup.zmultiples G`:
-`Nat.card P384Point ≤ 2 * p384P + 1 < p384N ^ 2` rules out a second independent cyclic subgroup of
-order `p384N`. -/
-theorem mem_P384Subgroup_iff (P : P384Point) : P ∈ AddSubgroup.zmultiples G ↔ p384N • P = 0 := by
-  constructor
-  · intro hP
-    have h0 := congrArg Subtype.val (nsmul_p384N ⟨P, hP⟩)
-    simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero] using h0
-  · intro hP
-    by_contra hnot
-    let f : ZMod p384N × ZMod p384N → P384Point := fun q => q.1.val • G + q.2.val • P
-    have h1 : (1 : ZMod p384N).val = 1 := ZMod.val_natCast_of_lt p384N_prime.one_lt
-    have hf : Function.Injective f := by
-      intro ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h
-      have hdiff : (b₁ - b₂).val • P = (a₂ - a₁).val • G := by
-        have h1' : (b₁ - b₂).val • P + b₂.val • P = b₁.val • P := by
-          rw [← zmod_val_add_nsmul hP, sub_add_cancel]
-        have h2' : (a₂ - a₁).val • G + a₁.val • G = a₂.val • G := by
-          rw [← zmod_val_add_nsmul p384N_smul_G, sub_add_cancel]
-        dsimp only [f] at h
-        calc
-          (b₁ - b₂).val • P = (b₁ - b₂).val • P + b₂.val • P - b₂.val • P := by abel
-          _ = b₁.val • P - b₂.val • P := by rw [h1']
-          _ = (a₁.val • G + b₁.val • P) - a₁.val • G - b₂.val • P := by abel
-          _ = (a₂.val • G + b₂.val • P) - a₁.val • G - b₂.val • P := by rw [h]
-          _ = (a₂ - a₁).val • G + a₁.val • G - a₁.val • G := by rw [← h2']; abel
-          _ = (a₂ - a₁).val • G := by abel
-      have hb : b₁ = b₂ := by
-        by_contra hne
-        have hsub : b₁ - b₂ ≠ 0 := sub_ne_zero.mpr hne
-        have hmul := congrArg ((b₁ - b₂)⁻¹.val • ·) hdiff
-        rw [← zmod_val_mul_nsmul hP, inv_mul_cancel₀ hsub, h1, one_nsmul,
-          ← zmod_val_mul_nsmul p384N_smul_G] at hmul
-        exact hnot (hmul ▸ AddSubgroup.nsmul_mem (AddSubgroup.zmultiples G)
-          (AddSubgroup.mem_zmultiples G) _)
-      subst hb
-      have ha : a₁ = a₂ := by
-        by_contra hne
-        have hsub : a₂ - a₁ ≠ 0 := sub_ne_zero.mpr (Ne.symm hne)
-        rw [sub_self, ZMod.val_zero, zero_nsmul] at hdiff
-        have hmul := congrArg ((a₂ - a₁)⁻¹.val • ·) hdiff.symm
-        rw [← zmod_val_mul_nsmul p384N_smul_G, inv_mul_cancel₀ hsub, h1, one_nsmul, smul_zero]
-          at hmul
-        exact G_ne_zero hmul
-      subst ha
-      rfl
-    have _ : Finite P384Point := finite_P384Point
-    have hle := Nat.card_le_card_of_injective f hf
-    have hcard : Nat.card (ZMod p384N × ZMod p384N) = p384N * p384N := natCard_zmod_prod p384N
-    have hbound : ¬ p384N * p384N ≤ 2 * p384P + 1 := by decide
-    exact hbound (hcard ▸ hle.trans card_P384Point_le)
+/-- Every `p384N`-torsion point of `p384Curve` lies in `AddSubgroup.zmultiples G`. -/
+theorem mem_P384Subgroup_iff (P : P384Point) : P ∈ AddSubgroup.zmultiples G ↔ p384N • P = 0 :=
+  ⟨fun _ => p384N_smul P, fun _ => mem_zmultiples_G P⟩
 
 /-- Canonical bit-string encoding of `P384Subgroup` elements via `encRawPoint`. -/
 @[expose] def encodeSubgroup (_ : Unit) (P : P384Subgroup) : List Bool :=
@@ -1068,53 +801,31 @@ theorem computableInPolyTime_wordSmul :
   computableInPolyTime_add := computableInPolyTime_wordAdd
   computableInPolyTime_smul := computableInPolyTime_wordSmul
 
-/-- Check whether raw natural-number coordinates lie in `[0, p384P)²` and satisfy the NIST P-384
-short-Weierstrass curve equation modulo `p384P`. -/
-@[expose] def checkOnCurveRaw (P : AffineNat) : Bool :=
-  decide (P.x < p384P ∧ P.y < p384P ∧
-    P.y * P.y % p384P = (P.x * P.x * P.x + p384ANat * P.x + p384BNat) % p384P)
-
 /-- Polynomial-time membership test for canonical `encRawPoint`-encoded elements of
-`P384Subgroup`: verifies canonical encoding, reduced coordinates `< p384P`, the short-Weierstrass
-curve equation, and `p384N • P = 0`. -/
+`P384Subgroup`: because `p384Curve` has cofactor `1` (`zmultiples_G_eq_top`), verifying canonical
+encoding, reduced coordinates `< p384P`, and the short-Weierstrass curve equation suffices. -/
 @[expose] def isElemSubgroup (p : Unit × List Bool) : Bool :=
-  let w := p.2
-  let raw := decRawPoint.decode w
-  (encRawPoint raw == w) &&
-    match raw with
-    | none => true
-    | some P => checkOnCurveRaw P && (wordSmul ((), p384N, w) == encRawPoint none)
+  isOnShortWeierstrassRaw p384P p384ANat p384BNat p
 
 /-- Canonical decoder for `encRawPoint`-encoded `P384Subgroup` elements, rejecting every
-non-canonical, off-curve, or non-torsion word. -/
+non-canonical or off-curve word. -/
 def decodeSubgroup (_ : Unit) (w : List Bool) : Option P384Subgroup :=
   if h : isElemSubgroup ((), w) = true then
     match hraw : decRawPoint.decode w with
     | none => some 0
     | some P =>
-      have hcond : checkOnCurveRaw P = true ∧ wordSmul ((), p384N, w) = encRawPoint none := by
-        simp only [isElemSubgroup, hraw, Bool.and_eq_true, beq_iff_eq] at h
-        exact h.2
       have hcurve : P.x < p384P ∧ P.y < p384P ∧
-          P.y * P.y % p384P = (P.x * P.x * P.x + p384ANat * P.x + p384BNat) % p384P :=
-        of_decide_eq_true hcond.1
+          P.y * P.y % p384P = (P.x * P.x * P.x + p384ANat * P.x + p384BNat) % p384P := by
+        simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true,
+          decide_eq_true_eq] at h
+        exact h.2
       have hEq : P384Affine.Equation (P.x : Fp384) (P.y : Fp384) := by
         rw [P384Affine_equation_iff, p384Cubic, ← natCast_p384ANat, p384B]
         have hcast := (ZMod.natCast_eq_natCast_iff' _ _ p384P).mpr hcurve.2.2
         simpa [pow_two, pow_succ, Nat.cast_add, Nat.cast_mul] using hcast
       let pt : P384Point :=
         .some (P.x : Fp384) (P.y : Fp384) ((P384Affine_nonsingular_iff _ _).mpr hEq)
-      have htoRaw : toRaw pt = some P := by
-        simp [pt, toRaw, ZMod.val_natCast_of_lt hcurve.1, ZMod.val_natCast_of_lt hcurve.2.1]
-      have hmem : pt ∈ AddSubgroup.zmultiples G := by
-        rw [mem_P384Subgroup_iff]
-        apply toRaw_injective
-        have hwsmul := hcond.2
-        simp only [wordSmul, wordSmul_apply, hraw, ← htoRaw] at hwsmul
-        change encRawPoint (rawSmul p384N (toRaw pt)) = encRawPoint none at hwsmul
-        rw [rawSmul_toRaw] at hwsmul
-        exact encRawPoint.injective hwsmul
-      some ⟨pt, hmem⟩
+      some ⟨pt, mem_zmultiples_G pt⟩
   else none
 
 /-- `decodeSubgroup` accepts only canonical encodings of `P384Subgroup` elements. -/
@@ -1125,16 +836,14 @@ theorem encode_eq_of_decodeSubgroup_eq_some {d : Unit} {w : List Bool} {x : P384
     split at h
     · next hraw =>
       cases h
-      simp only [isElemSubgroup, hraw, Bool.and_eq_true, beq_iff_eq] at he
+      simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq] at he
       exact he.1.symm
     · next P hraw =>
       cases h
-      simp only [isElemSubgroup, hraw, Bool.and_eq_true, beq_iff_eq] at he
-      have hcurve : P.x < p384P ∧ P.y < p384P ∧
-          P.y * P.y % p384P = (P.x * P.x * P.x + p384ANat * P.x + p384BNat) % p384P :=
-        of_decide_eq_true he.2.1
+      simp only [isElemSubgroup, isOnShortWeierstrassRaw, hraw, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] at he
       refine he.1.symm.trans (congrArg encRawPoint ?_)
-      simp [toRaw, ZMod.val_natCast_of_lt hcurve.1, ZMod.val_natCast_of_lt hcurve.2.1]
+      simp [toRaw, ZMod.val_natCast_of_lt he.2.1, ZMod.val_natCast_of_lt he.2.2.1]
   · simp [decodeSubgroup, he] at h
 
 /-- Every encoded `P384Subgroup` element passes `isElemSubgroup`. -/
@@ -1143,9 +852,9 @@ theorem isElemSubgroup_encode (d : Unit) (x : P384Subgroup) :
   rcases x with ⟨P, hP⟩
   cases P with
   | zero =>
-    change isElemSubgroup (d, encRawPoint (toRaw 0)) = true
+    change isOnShortWeierstrassRaw p384P p384ANat p384BNat (d, encRawPoint (toRaw 0)) = true
     have h0 : toRaw (0 : P384Point) = none := rfl
-    simp only [isElemSubgroup, h0, decRawPoint.decode_enc, beq_self_eq_true, Bool.true_and]
+    simp only [isOnShortWeierstrassRaw, h0, decRawPoint.decode_enc, beq_self_eq_true, Bool.true_and]
   | some x y hns =>
     have heq := (P384Affine_equation_iff x y).mp ((P384Affine_nonsingular_iff x y).mp hns)
     have hmod : y.val * y.val % p384P =
@@ -1153,16 +862,9 @@ theorem isElemSubgroup_encode (d : Unit) (x : P384Subgroup) :
       rw [← ZMod.natCast_eq_natCast_iff']
       simpa [p384Cubic, pow_two, pow_succ, Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val,
         natCast_p384ANat, p384B] using heq
-    have hsmul :
-        wordSmul ((), p384N, encodeSubgroup d ⟨.some x y hns, hP⟩) = encRawPoint none := by
-      simp only [wordSmul, wordSmul_apply, encodeSubgroup, decRawPoint.decode_enc]
-      change encRawPoint (rawSmul p384N (toRaw (.some x y hns))) = encRawPoint none
-      rw [rawSmul_toRaw, (mem_P384Subgroup_iff _).mp hP]
-      rfl
-    simp only [isElemSubgroup, encodeSubgroup, decRawPoint.decode_enc,
-      ShortWeierstrassRaw.toRaw_some, beq_self_eq_true, Bool.true_and, checkOnCurveRaw,
-      decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
-    exact ⟨⟨ZMod.val_lt x, ZMod.val_lt y, hmod⟩, by simpa [encodeSubgroup] using hsmul⟩
+    simp only [isElemSubgroup, isOnShortWeierstrassRaw, encodeSubgroup, decRawPoint.decode_enc,
+      ShortWeierstrassRaw.toRaw_some, beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
+    exact ⟨ZMod.val_lt x, ZMod.val_lt y, hmod⟩
 
 /-- Decoding an encoded `P384Subgroup` element recovers it. -/
 theorem decodeSubgroup_encode (d : Unit) (x : P384Subgroup) :
@@ -1188,73 +890,10 @@ theorem decodeSubgroup_encode (d : Unit) (x : P384Subgroup) :
       cases u
       simp [decodeSubgroup, h]
 
-private theorem computableInPolyTime_isElemSubgroup_aux
-    (p a b n : ℕ) (wsmul : Unit × ℕ × List Bool → List Bool)
-    (hwsmul : ComputableInPolyTime wsmul (encProd encUnit (encProd encNat encBits)) encBits) :
-    ComputableInPolyTime
-      (fun q : Unit × List Bool =>
-        let w := q.2
-        let raw := decRawPoint.decode w
-        (encRawPoint raw == w) &&
-          match raw with
-          | none => true
-          | some P =>
-            decide (P.x < p ∧ P.y < p ∧
-              P.y * P.y % p = (P.x * P.x * P.x + a * P.x + b) % p) &&
-              (wsmul ((), n, w) == encRawPoint none))
-      (encProd encUnit encBits) encBool := by
-  have hdec : ComputableInPolyTime (fun q : Unit × List Bool => decRawPoint.decode q.2)
-      (encProd encUnit encBits) encRawPoint :=
-    decRawPoint.computableInPolyTime.comp (by realize_ppt)
-  have henc : ComputableInPolyTime
-      (fun q : Unit × List Bool => encRawPoint (decRawPoint.decode q.2))
-      (encProd encUnit encBits) encBits :=
-    hdec.of_enc_eq fun _ => rfl
-  have hcheck : ComputableInPolyTime
-      (fun P : AffineNat =>
-        decide (P.x < p ∧ P.y < p ∧ P.y * P.y % p = (P.x * P.x * P.x + a * P.x + b) % p))
-      (encRawAffine ℕ encNat) encBool := by
-    have _ : ComputableInPolyTime (fun _ : AffineNat => p) (encRawAffine ℕ encNat) encNat :=
-      .const p
-    have _ : ComputableInPolyTime (fun _ : AffineNat => a) (encRawAffine ℕ encNat) encNat :=
-      .const a
-    have _ : ComputableInPolyTime (fun _ : AffineNat => b) (encRawAffine ℕ encNat) encNat :=
-      .const b
-    realize_ppt
-  have hsmul : ComputableInPolyTime
-      (fun q : Unit × List Bool => wsmul ((), n, q.2))
-      (encProd encUnit encBits) encBits := by
-    have harg : ComputableInPolyTime
-        (fun q : Unit × List Bool => ((), n, q.2))
-        (encProd encUnit encBits) (encProd encUnit (encProd encNat encBits)) := by
-      have _ : ComputableInPolyTime (fun _ : Unit × List Bool => n)
-          (encProd encUnit encBits) encNat := .const n
-      realize_ppt
-    exact hwsmul.comp harg
-  have hmatch : ComputableInPolyTime
-      (fun q : Unit × List Bool =>
-        match decRawPoint.decode q.2 with
-        | none => true
-        | some P =>
-          decide (P.x < p ∧ P.y < p ∧
-            P.y * P.y % p = (P.x * P.x * P.x + a * P.x + b) % p) &&
-            (wsmul ((), n, q.2) == encRawPoint none))
-      (encProd encUnit encBits) encBool := by
-    have _ := hdec
-    have _ := hcheck
-    have _ := hsmul
-    have _ : ComputableInPolyTime (fun _ : Unit × List Bool => encRawPoint none)
-        (encProd encUnit encBits) encBits := .const (encRawPoint none)
-    realize_ppt
-  have _ := henc
-  have _ := hmatch
-  realize_ppt
-
 /-- `isElemSubgroup` is computable in polynomial time. -/
 theorem computableInPolyTime_isElemSubgroup :
     ComputableInPolyTime isElemSubgroup (encProd encUnit encBits) encBool :=
-  computableInPolyTime_isElemSubgroup_aux p384P p384ANat p384BNat p384N wordSmul
-    computableInPolyTime_wordSmul
+  computableInPolyTime_isOnShortWeierstrassRaw p384P p384ANat p384BNat
 
 /-- NIST P-384 (`P384Subgroup`) packaged as a `Cslib.Crypto.DecodablePrimeOrderGroupFamily`. -/
 @[expose] def p384DecodableGroupFamily : Cslib.Crypto.DecodablePrimeOrderGroupFamily where
@@ -1310,20 +949,14 @@ theorem randomScalarP384_fixedBytes_eq_some_iff (b : FixedBytes 48) (k : ZMod p3
     split_ifs at h with hrange
     have heq := Option.some.inj h
     subst heq
-    refine ⟨hk, ?_⟩
+    refine ⟨hk, FixedBytes.toList_injective ?_⟩
     have hval : ((os2ip b.toList : ZMod p384N).val) = os2ip b.toList :=
       ZMod.val_natCast_of_lt hrange.2
     have hlt : os2ip b.toList < 256 ^ 48 := by
       simpa [FixedBytes.length_toList] using os2ip_lt_pow b.toList
-    have hlist : b.toList = (natToFixedBytesBE 48 (os2ip b.toList : ZMod p384N).val).toList := by
-      apply os2ip_injective_of_length_eq
-        ((FixedBytes.length_toList _).trans (FixedBytes.length_toList _).symm)
-      rw [hval, os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hlt]
-    funext i
-    have hi := congrArg (fun l => l.getD i.val 0) hlist
-    simp only [FixedBytes.toList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt,
-      ↓reduceDIte, Option.getD_some] at hi
-    exact hi
+    apply os2ip_injective_of_length_eq
+      ((FixedBytes.length_toList _).trans (FixedBytes.length_toList _).symm)
+    rw [hval, os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hlt]
   · rintro ⟨hk, rfl⟩
     have hkpos : 0 < k.val := Nat.pos_of_ne_zero (mt (ZMod.val_eq_zero k).mp hk)
     have hklt : k.val < p384N := ZMod.val_lt k
@@ -1332,97 +965,16 @@ theorem randomScalarP384_fixedBytes_eq_some_iff (b : FixedBytes 48) (k : ZMod p3
     simp only [randomScalarP384, FixedBytes.length_toList, beq_self_eq_true, ↓reduceIte, hos,
       hkpos, hklt, and_self, ZMod.natCast_zmod_val]
 
-/-- The number of rejected 48-byte P-384 seeds is strictly less than `2 ^ 192`. -/
-theorem p384_rejection_count_lt : 2 ^ 384 - (p384N - 1) < 2 ^ 192 := by decide +kernel
-
-private theorem card_fixedBytes (n : ℕ) : Fintype.card (FixedBytes n) = 256 ^ n := by
-  rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
-
-private theorem card_fixedBytes_48 : Fintype.card (FixedBytes 48) = 2 ^ 384 := by
-  rw [card_fixedBytes 48, show (384 : ℕ) = 8 * 48 from rfl, Nat.pow_mul]
-
-private theorem card_filter_eq_sub {α : Type*} [Fintype α] (p : α → Prop) [DecidablePred p]
-    {m : ℕ} (h : (Finset.univ.filter fun a => ¬p a).card = m) :
-    (Finset.univ.filter p).card = Fintype.card α - m := by
-  have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset α)) p
-  rw [h, Finset.card_univ] at hsum
-  exact Nat.eq_sub_of_add_eq hsum
-
-private theorem uniformOfFintype_map_apply_eq_filter_card {α β : Type*} [Fintype α] [Nonempty α]
-    (f : α → β) (y : β) [DecidablePred fun a : α => f a = y] :
-    ((Cslib.Probability.PMF.uniformOfFintype α).map f) y =
-      ((Finset.univ.filter fun a : α => f a = y).card : ℝ≥0∞) / (Fintype.card α : ℝ≥0∞) := by
-  rw [PMF.map_apply, tsum_fintype]
-  have hunif : ∀ a : α, Cslib.Probability.PMF.uniformOfFintype α a = (Fintype.card α : ℝ≥0∞)⁻¹ :=
-    fun a => by simp [Cslib.Probability.PMF.uniformOfFintype_apply]
-  simp only [hunif, eq_comm (a := y)]
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-
-private theorem uniformOfFintype_map_apply_eq_zero {α β : Type*} [Fintype α] [Nonempty α]
-    (f : α → β) (y : β) (h : ∀ a, f a ≠ y) :
-    ((Cslib.Probability.PMF.uniformOfFintype α).map f) y = 0 := by
-  classical
-  rw [PMF.map_apply, tsum_fintype]
-  exact Finset.sum_eq_zero fun a _ =>
-    ite_eq_right_iff.mpr fun hy => False.elim (h a hy.symm)
-
-private theorem uniformOfFintype_map_apply_eq_unique {α β : Type*} [Fintype α] [Nonempty α]
-    (f : α → β) (y : β) (a₀ : α) (h : ∀ a, f a = y ↔ a = a₀) :
-    ((Cslib.Probability.PMF.uniformOfFintype α).map f) y = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  classical
-  rw [PMF.map_apply, tsum_eq_single a₀]
-  · simp [(h a₀).mpr rfl, Cslib.Probability.PMF.uniformOfFintype_apply]
-  · intro a ha
-    exact ite_eq_right_iff.mpr fun hy => False.elim (ha ((h a).mp hy.symm))
-
-private theorem card_filter_fixedBytes_reject {m n : ℕ} (hlt : n < 256 ^ m)
-    (p : FixedBytes m → Prop) [DecidablePred p]
-    (hp : ∀ b : FixedBytes m, p b ↔ os2ip b.toList = 0 ∨ n ≤ os2ip b.toList) :
-    (Finset.univ.filter p).card = 256 ^ m - (n - 1) := by
-  have hgood : (Finset.univ.filter fun b : FixedBytes m => ¬p b).card = n - 1 := by
-    have hbij : (Finset.Ico 1 n).card =
-        (Finset.univ.filter fun b : FixedBytes m => ¬p b).card := by
-      refine Finset.card_bij (fun s _ => natToFixedBytesBE m s) ?_ ?_ ?_
-      · intro s hs
-        rw [Finset.mem_Ico] at hs
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp, not_or, not_le]
-        have hos : os2ip (natToFixedBytesBE m s).toList = s := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs.2 hlt)]
-        rw [hos]
-        exact ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.zero_lt_one hs.1), hs.2⟩
-      · intro s₁ hs₁ s₂ hs₂ heq
-        rw [Finset.mem_Ico] at hs₁ hs₂
-        have h1 : os2ip (natToFixedBytesBE m s₁).toList = s₁ := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs₁.2 hlt)]
-        have h2 : os2ip (natToFixedBytesBE m s₂).toList = s₂ := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs₂.2 hlt)]
-        rw [← h1, ← h2, heq]
-      · intro b hb
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp, not_or, not_le] at hb
-        refine ⟨os2ip b.toList, Finset.mem_Ico.mpr ⟨Nat.succ_le_of_lt (Nat.pos_of_ne_zero hb.1),
-          hb.2⟩, ?_⟩
-        have hblt : os2ip b.toList < 256 ^ m := by
-          simpa [FixedBytes.length_toList] using os2ip_lt_pow b.toList
-        have hlist : (natToFixedBytesBE m (os2ip b.toList)).toList = b.toList := by
-          apply os2ip_injective_of_length_eq
-            ((FixedBytes.length_toList _).trans (FixedBytes.length_toList _).symm)
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hblt]
-        funext i
-        have hi := congrArg (fun l => l.getD i.val 0) hlist
-        simp only [FixedBytes.toList, List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt,
-          ↓reduceDIte, Option.getD_some] at hi
-        exact hi
-    rw [← hbij, Nat.card_Ico]
-  rw [card_filter_eq_sub p hgood, card_fixedBytes]
+private theorem p384_rejection_count_lt : 2 ^ 384 - (p384N - 1) < 2 ^ 192 := by decide +kernel
 
 /-- Exact count of rejected 48-byte seeds for `randomScalarP384`: `2 ^ 384 - (p384N - 1)`. -/
 theorem card_randomScalarP384_none :
     (Finset.univ.filter fun b : FixedBytes 48 => randomScalarP384 b.toList = none).card =
       2 ^ 384 - (p384N - 1) := by
-  have h := card_filter_fixedBytes_reject (m := 48) (n := p384N) p384N_lt_two_pow_384
+  rw [show (384 : ℕ) = 8 * 48 from rfl]
+  exact FixedBytes.card_filter_reject_os2ip (m := 48) (n := p384N) p384N_lt_two_pow_384
     (fun b : FixedBytes 48 => randomScalarP384 b.toList = none)
     (fun b => randomScalarP384_eq_none_iff (FixedBytes.length_toList b))
-  simpa only [show (384 : ℕ) = 8 * 48 from rfl, Nat.pow_mul] using h
 
 /-- Under a uniform 48-byte seed, `randomScalarP384` assigns probability `0` to `some 0` and
 uniform probability `(2 ^ 384)⁻¹` to every nonzero `k : ZMod p384N`. -/
@@ -1430,13 +982,19 @@ theorem randomScalarP384_pmf_some (k : ZMod p384N) :
     (((Cslib.Probability.PMF.uniformOfFintype (FixedBytes 48)).map
         fun b => randomScalarP384 b.toList) (some k)).toNNReal =
       if k = 0 then 0 else ((2 ^ 384 : ℕ) : ℝ≥0)⁻¹ := by
+  rw [Cslib.Probability.PMF.uniformOfFintype_map_apply, FixedBytes.card 48,
+    show 8 * 48 = 384 from rfl]
   split_ifs with hk
   · subst hk
-    rw [uniformOfFintype_map_apply_eq_zero _ _ fun b h => randomScalarP384_ne_zero h rfl,
+    have : IsEmpty {b : FixedBytes 48 // randomScalarP384 b.toList = some 0} :=
+      ⟨fun ⟨_, hb⟩ => randomScalarP384_ne_zero hb rfl⟩
+    simp only [Nat.card_eq_fintype_card, Fintype.card_eq_zero, Nat.cast_zero, ENNReal.zero_div,
       ENNReal.toNNReal_zero]
-  · rw [uniformOfFintype_map_apply_eq_unique _ _ (natToFixedBytesBE 48 k.val)
-      (fun b => by simp only [randomScalarP384_fixedBytes_eq_some_iff, ne_eq, hk,
-        not_false_eq_true, true_and]), card_fixedBytes_48, ENNReal.toNNReal_inv,
+  · have : Unique {b : FixedBytes 48 // randomScalarP384 b.toList = some k} :=
+      { default := ⟨natToFixedBytesBE 48 k.val,
+          (randomScalarP384_fixedBytes_eq_some_iff _ k).mpr ⟨hk, rfl⟩⟩
+        uniq := fun ⟨b, hb⟩ => Subtype.ext ((randomScalarP384_fixedBytes_eq_some_iff b k).mp hb).2 }
+    simp only [Nat.card_unique, Nat.cast_one, one_div, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_natCast]
 
 /-- Exact rejection probability of `randomScalarP384` on a uniform 48-byte seed:
@@ -1445,8 +1003,10 @@ theorem randomScalarP384_pmf_none :
     (((Cslib.Probability.PMF.uniformOfFintype (FixedBytes 48)).map
         fun b => randomScalarP384 b.toList) none).toNNReal =
       ((2 ^ 384 - (p384N - 1) : ℕ) : ℝ≥0) / ((2 ^ 384 : ℕ) : ℝ≥0) := by
-  rw [uniformOfFintype_map_apply_eq_filter_card, card_randomScalarP384_none, card_fixedBytes_48,
-    ENNReal.toNNReal_div, ENNReal.toNNReal_natCast, ENNReal.toNNReal_natCast]
+  rw [Cslib.Probability.PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card,
+    Fintype.card_subtype, card_randomScalarP384_none, FixedBytes.card 48,
+    show 8 * 48 = 384 from rfl, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
+    ENNReal.toNNReal_natCast]
 
 /-- Concrete failure-probability bound for P-384 rejection sampling
 (`draft-irtf-cfrg-concrete-hybrid-kems`, Section 3.1.1):
