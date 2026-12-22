@@ -151,24 +151,32 @@ register_result "syntactic-monoids-of-finite-outfix-infix-codes" where
   corollaries := [
     Cslib.Language.fin_two_core_conditions_not_syntacticMonoid
   ]
-  review := .recorded
-  scope := "Defines subdirect irreducibility (a congruence other than the equality contained in \
-    every congruence other than the equality, p. 574) and nilpotency of `M \\ {1}` (every \
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20840 at commit \
+    09f15ead92 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 553–554, 567–574 and 606 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it confirmed the `c = 1` erratum and the weakened [121] premises: \
+    https://github.com/cslib-community/cslib-frontier/pull/20840#issuecomment-7958163218; \
+    ref. [121] itself was not consulted; agent review, not human review."
+  scope := "Defines subdirect irreducibility (a congruence other than the equality contained \
+    in every congruence other than the equality, p. 574) and nilpotency of `M \\ {1}` (every \
     product of `n` elements other than `1` is the zero). Proves the result of ref. [121] \
     (Schein 1966) as quoted on p. 574: in a monoid with zero `0 ≠ 1` such that `M \\ {1}` is \
-    nilpotent, the zero is disjunctive iff the monoid is subdirectly irreducible; the quote also \
-    asks `M \\ {1}` to be a subsemigroup with at least two elements, which the proof does not \
-    need. The proof is direct (ref. [121] was not consulted). Proves Corollary 8.1 with `c ≠ 1` \
-    added: for an invariant `P` such that every language `L ⊆ X⁺` over a finite alphabet on \
-    which `P` holds is an infix and an outfix code (the source's `L_P ⊆ L_i ∩ L_o`), a finite \
-    monoid is isomorphic to the syntactic monoid of a nonempty regular code `L ⊆ X⁺` over a \
-    finite alphabet with `P` true on `(X*, L)` iff it is subdirectly irreducible, `M \\ {1}` is \
-    a nilpotent subsemigroup, and some annihilator `c ≠ 1, 0` lies in the core with `P` true on \
-    `(M, {c})`. As printed, `c = 1` is allowed, and the monoid `{1, 0}` with `c = 1` then \
-    satisfies the conditions for any admissible `P` true on `({1, 0}, {1})` (such as `I_h`, \
-    checked by hand) without being such a syntactic monoid; the counterexample formalizes the \
-    monoid side and the failure for all classes of infix codes. The alphabet conventions are \
-    those of `syntactic-monoids-of-infix-code-classes`. Example 8.2: the syntactic monoids of \
-    `{a}` over `{a}` and of `b*ab*` over `{a, b}` are isomorphic, `{a}` is an infix code, \
-    `b*ab*` is not, and the syntactic morphism of `b*ab*` erases `b`; the description of the \
-    common monoid as `{1, c, 0}` with `c² = 0` is not formalized."
+    nilpotent, the zero is disjunctive iff the monoid is subdirectly irreducible; the quote \
+    also asks `M \\ {1}` to be a subsemigroup with at least two elements (it is ambiguous \
+    whether the size bound refers to `M` or to `M \\ {1}`); the subsemigroup premise follows \
+    from nilpotency and `0 ≠ 1`, and the size bound is not needed. The proof is direct (ref. \
+    [121] was not consulted). Proves Corollary 8.1 with `c ≠ 1` added: for an invariant `P` \
+    such that every language `L ⊆ X⁺` over a finite alphabet on which `P` holds is an infix \
+    and an outfix code (the source's `L_P ⊆ L_i ∩ L_o`), a finite monoid is isomorphic to the \
+    syntactic monoid of a nonempty regular code `L ⊆ X⁺` over a finite alphabet with `P` true \
+    on `(X*, L)` iff it is subdirectly irreducible, `M \\ {1}` is a nilpotent subsemigroup, \
+    and some annihilator `c ≠ 1, 0` lies in the core with `P` true on `(M, {c})`. As printed, \
+    `c = 1` is allowed, and the monoid `{1, 0}` with `c = 1` then satisfies the conditions for \
+    any admissible `P` true on `({1, 0}, {1})` (such as `I_h`, checked by hand) without being \
+    such a syntactic monoid; the counterexample formalizes the monoid side and the failure for \
+    all classes of infix codes. The alphabet conventions are those of \
+    `syntactic-monoids-of-infix-code-classes`. Example 8.2: the syntactic monoids of `{a}` \
+    over `{a}` and of `b*ab*` over `{a, b}` are isomorphic, `{a}` is an infix code, `b*ab*` is \
+    not, and the syntactic morphism of `b*ab*` erases `b`; the description of the common \
+    monoid as `{1, c, 0}` with `c² = 0` is not formalized."
