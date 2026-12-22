@@ -145,7 +145,8 @@ theorem physicalCommandIndex_val (r w t : ℕ) (i : Fin t) (j : Fin 3) :
     readCommand w (physicalEvents emit addr sel cmp family alu w p t s advice xs y i)
 
 /-- Idle slots are retained so the physical command tape has a fixed size. -/
-theorem physicalSlots_length (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
+@[simp] theorem physicalSlots_length (emit : EventOutput.Family) (addr : AddressFamily)
+    (sel : SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ) (s : Registers r)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (xs : Fin t → Slot w)
@@ -157,6 +158,16 @@ theorem physicalSlots_length (emit : EventOutput.Family) (addr : AddressFamily) 
 @[expose] def commandSource (r w t output : ℕ) : ℕ :=
   output + (t * ((r + 2) * 1) + probeWidth w)
 
+private theorem stride_fit {w : ℕ} (h : Fits w (probeWidth w)) : Fits w (outputWidth w) := by
+  have hw : 4 ≤ w := by
+    by_contra! hsmall
+    interval_cases w <;> simp [Fits, probeWidth] at h
+  clear h
+  unfold Fits outputWidth probeWidth
+  induction w, hw using Nat.le_induction with
+  | base => decide
+  | succ n _ ih => rw [pow_succ]; omega
+
 /-- On the original physical command wires, the fixed native installer supplies the tape
 required by the public writer. This step preserves all addresses outside that tape. -/
 theorem observed_install (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
@@ -164,7 +175,6 @@ theorem observed_install (emit : EventOutput.Family) (addr : AddressFamily) (sel
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ) (s : Registers r)
     (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (xs : Fin t → Slot w)
     (y : BitString (t * rowWidth r (busWidth r w s.pc t))) (output input : ℕ) (m : ℕ → ℕ)
-    (hstep : Fits w (outputWidth w))
     (hsep : commandSource r w t output + t * outputWidth w ≤ input)
     (hfit : Fits w (input + 2 * t))
     (hbits : ∀ (i : Fin t) (j : Fin 3),
@@ -180,6 +190,9 @@ theorem observed_install (emit : EventOutput.Family) (addr : AddressFamily) (sel
   let source := commandSource r w t output
   let result := SlotInstaller.afterSlots t (SlotInstaller.initial source input t (outputWidth w) m)
   have hstride : 3 ≤ outputWidth w := by unfold outputWidth; omega
+  have hstep : Fits w (outputWidth w) := stride_fit (hfit.of_le (by
+    unfold commandSource at hsep
+    omega))
   have hthree := hstep.of_le hstride
   have hsrc (i : Fin t) (j : Fin 3) :
       m (source + i.val * outputWidth w + j.val) =
