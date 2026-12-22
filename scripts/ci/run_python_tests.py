@@ -81,11 +81,34 @@ def parse_unittest_counts(stderr: str) -> tuple[int | None, int]:
     return int(ran.group(1)), (int(skipped.group(1)) if skipped else 0)
 
 
+def _disable_git_background_maintenance(env: dict[str, str]) -> None:
+    """Disable detached `git gc`/`git maintenance` in test subprocesses (#15740).
+
+    Detached Git maintenance can still be writing inside `.git/` while a test's
+    `TemporaryDirectory` teardown runs `shutil.rmtree`, causing spurious `ENOTEMPTY` errors.
+    """
+    try:
+        count = max(0, int(env.get("GIT_CONFIG_COUNT", "0")))
+    except ValueError:
+        count = 0
+    existing_keys = {
+        env.get(f"GIT_CONFIG_KEY_{idx}", "").lower()
+        for idx in range(count)
+    }
+    for key, value in (("gc.auto", "0"), ("maintenance.auto", "false")):
+        if key not in existing_keys:
+            env[f"GIT_CONFIG_KEY_{count}"] = key
+            env[f"GIT_CONFIG_VALUE_{count}"] = value
+            count += 1
+    env["GIT_CONFIG_COUNT"] = str(count)
+
+
 def run_module(module: str, start_dir: Path, root: Path) -> ModuleResult:
     """Run one discovered unittest module in an isolated Python subprocess."""
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = f"{start_dir}{os.pathsep}{existing}" if existing else str(start_dir)
+    _disable_git_background_maintenance(env)
     started = time.monotonic()
     completed = subprocess.run(
         [sys.executable, "-B", "-m", "unittest", module],
