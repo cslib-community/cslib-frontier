@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.CountingLoop
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
 
@@ -26,8 +27,6 @@ hold carry bits and the source is the terminal row of a bucket.
 
 ## Main results
 
-* `ExecWithin.loop_check_all` accumulates a conjunction over a counted loop
-  whose body restores memory after each test.
 * `RepeatedWordCheck.exec` identifies the verdict with equality at all visited
   positions and proves that memory is unchanged.
 
@@ -41,56 +40,22 @@ public section
 
 namespace Cslib.WordRAM
 
-/-- A scan starts with an accepting verdict and clears it on a failed test. Each iteration
-restores memory, so the verdict checks every visited index against the original memory. -/
-theorem ExecWithin.loop_check_all {B : Basis} {r w count ticks : ℕ} {index limit verdict : Fin r}
-    {body : Code B r} (fixed : Data r → Prop)
-    (test : (ℕ → ℕ) → ℕ → Prop) [∀ m i, Decidable (test m i)]
-    (x : Data r) (init : fixed x) (start : x.regs index = 0) (accept : x.regs verdict = 1)
-    (size : ∀ s, fixed s → s.regs limit = count)
-    (keep : ∀ {s t}, fixed s → ExecWithin w body s t ticks → fixed t)
-    (advance : ∀ s, fixed s → s.regs index < count →
-      ∃ t, ExecWithin w body s t ticks ∧ t.mem = s.mem ∧ t.regs index = s.regs index + 1 ∧
-        t.regs verdict = if test s.mem (s.regs index)
-          then s.regs verdict else 0) :
-    ∃ y, ExecWithin w (.loop (.lt index limit) body) x y ((ticks + 2) * count + 2) ∧
-      y.mem = x.mem ∧ y.regs verdict ≤ 1 ∧
-        (y.regs verdict = 1 ↔ ∀ i < count, test x.mem i) := by
-  let P (j : ℕ) (y : Data r) := fixed y ∧ y.mem = x.mem ∧ y.regs verdict ≤ 1 ∧
-    (y.regs verdict = 1 ↔ ∀ k < j, test x.mem k)
-  obtain ⟨y, run, ⟨_, hm, hb, hv⟩, _⟩ := ExecWithin.loop_count
-    (index := index) (limit := limit) (body := body) (x := x) (T := ticks)
-    P (fun s h => size s h.1) (by
-      rintro s ⟨hs, hmem, bound, checked⟩ hi
-      obtain ⟨t, ht, htm, inc, result⟩ := advance s hs hi
-      rw [hmem] at result
-      refine ⟨t, ht, ⟨keep hs ht, htm.trans hmem, ?_, ?_⟩, inc⟩
-      · rw [result]
-        split_ifs
-        · exact bound
-        · exact Nat.zero_le _
-      · rw [result, Nat.forall_lt_succ_right]
-        split_ifs with bit <;> simp [bit, checked])
-    (by simp [start]) ⟨init, rfl, accept.le, by simp [start, accept]⟩
-  rw [start, Nat.sub_zero, Nat.mul_comm count] at run
-  exact ⟨y, run, hm, hb, hv⟩
-
 namespace RepeatedWordCheck
 
-private abbrev cursor : Fin 10 := 0
-private abbrev count : Fin 10 := 1
-private abbrev span : Fin 10 := 2
-private abbrev firstCopy : Fin 10 := 3
+private abbrev cursor : Fin 9 := 0
+private abbrev count : Fin 9 := 1
+private abbrev span : Fin 9 := 2
+private abbrev firstCopy : Fin 9 := 3
 /-- Register holding the comparison source base. -/
-abbrev finalRow : Fin 10 := 4
+abbrev finalRow : Fin 9 := 4
 /-- Register holding the unit increment shared with the caller. -/
-abbrev one : Fin 10 := 5
+abbrev one : Fin 9 := 5
 /-- The carry comparison verdict. -/
-abbrev verdict : Fin 10 := 6
-private abbrev launched : Fin 10 := 7
-private abbrev terminal : Fin 10 := 8
+abbrev verdict : Fin 9 := 6
+private abbrev launched : Fin 9 := 7
+private abbrev terminal : Fin 9 := 8
 
-private def body : Code .exact 10 :=
+private def body : Code .exact 9 :=
   .seq (.op (.exactBin .mod terminal cursor span)) <|
   .seq (.op (.exactBin .add terminal finalRow terminal)) <|
   .seq (.op (.exactBin .add launched firstCopy cursor)) <|
@@ -100,14 +65,14 @@ private def body : Code .exact 10 :=
     (.op (.exactBin .add cursor cursor one))
 
 /-- Compare a contiguous range against repeated copies of a block of words. -/
-def code : Code .exact 10 := .loop (.lt cursor count) body
+def code : Code .exact 9 := .loop (.lt cursor count) body
 
 /-- The caller can use the unit increment after the check. -/
 theorem preserves_one : code.Preserves one := by decide
 
 /-- Native runtime arguments, with an accepting empty prefix. -/
-@[expose] def initial (length width carry last : ℕ) (mem : ℕ → ℕ) : Data 10 :=
-  ⟨![0, length, width, carry, last, 1, 1, 0, 0, 0], mem⟩
+@[expose] def initial (length width carry last : ℕ) (mem : ℕ → ℕ) : Data 9 :=
+  ⟨![0, length, width, carry, last, 1, 1, 0, 0], mem⟩
 
 /-- Installing a new comparison source preserves every other argument register. -/
 theorem initial_set_finalRow (length width carry before after : ℕ) (mem : ℕ → ℕ) :
@@ -115,7 +80,7 @@ theorem initial_set_finalRow (length width carry before after : ℕ) (mem : ℕ 
       initial length width carry after mem :=
   Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
 
-private theorem step_exec {w i width carry last : ℕ} (x : Data 10)
+private theorem step_exec {w i width carry last : ℕ} (x : Data 9)
     (hi : x.regs cursor = i) (hw : x.regs span = width)
     (hcarry : x.regs firstCopy = carry) (hl : x.regs finalRow = last) (hone : x.regs one = 1)
     (hpos : 0 < width) (fi : Fits w (i + 1)) (fa : Fits w (carry + i))
@@ -135,12 +100,12 @@ theorem exec {w length width carry last : ℕ} (mem : ℕ → ℕ)
     ∃ y, ExecWithin w code (initial length width carry last mem) y (11 * length + 2) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧
       (y.regs verdict = 1 ↔ ∀ i < length, mem (carry + i) = mem (last + i % width)) := by
-  let fixed (x : Data 10) := x.regs count = length ∧ x.regs span = width ∧
+  let fixed (x : Data 9) := x.regs count = length ∧ x.regs span = width ∧
     x.regs firstCopy = carry ∧ x.regs finalRow = last ∧ x.regs one = 1
-  refine ExecWithin.loop_check_all (index := cursor) (limit := count) (verdict := verdict)
+  refine (ExecWithin.loop_check_all (index := cursor) (limit := count) (verdict := verdict)
     (body := body) (count := length) (ticks := 9) fixed
     (fun m i => m (carry + i) = m (last + i % width)) (initial length width carry last mem)
-    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ h => h.1) ?_ ?_
+    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ h => h.1) ?_ ?_).imp fun _ h => ⟨h.1, h.2.2⟩
   · rintro z y ⟨zc, zw, zf, zl, zo⟩ he
     exact ⟨(he.regs_eq (by decide)).trans zc, (he.regs_eq (by decide)).trans zw,
       (he.regs_eq (by decide)).trans zf, (he.regs_eq (by decide)).trans zl,

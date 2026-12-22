@@ -23,6 +23,7 @@ prove execution of the actual body, including its word fits and memory semantics
 * `ExecWithin.loop_count`: count from the current index to `N` with a body allowance `T`,
   charging `(N - index) * (T + 2) + 2`, including both loop-control instructions per iteration
   and the final test/exit. No one-past-end word-fit premise is required.
+* `ExecWithin.loop_check_all` checks every visited index and retains the fixed invariant.
 * `prefix_write_step`: advance a written-prefix and outside-prefix memory invariant across a
   single store at `d + j`.
 
@@ -59,6 +60,40 @@ theorem ExecWithin.loop_count {B : Basis} {r w N T : ℕ} {index limit : Fin r}
     simp only [Cond.holds_lt, hlimit y hI.2] at hstop
     omega
   exact ⟨y, hy, hend ▸ hI.2, hend⟩
+
+/-- A scan starts with an accepting verdict and clears it on a failed test. Each iteration
+restores memory, so the verdict checks every visited index against the original memory. -/
+theorem ExecWithin.loop_check_all {B : Basis} {r w count ticks : ℕ} {index limit verdict : Fin r}
+    {body : Code B r} (fixed : Data r → Prop)
+    (test : (ℕ → ℕ) → ℕ → Prop) [∀ m i, Decidable (test m i)]
+    (x : Data r) (init : fixed x) (start : x.regs index = 0) (accept : x.regs verdict = 1)
+    (size : ∀ s, fixed s → s.regs limit = count)
+    (keep : ∀ {s t}, fixed s → ExecWithin w body s t ticks → fixed t)
+    (advance : ∀ s, fixed s → s.regs index < count →
+      ∃ t, ExecWithin w body s t ticks ∧ t.mem = s.mem ∧ t.regs index = s.regs index + 1 ∧
+        t.regs verdict = if test s.mem (s.regs index)
+          then s.regs verdict else 0) :
+    ∃ y, ExecWithin w (.loop (.lt index limit) body) x y ((ticks + 2) * count + 2) ∧
+      fixed y ∧ y.mem = x.mem ∧ y.regs verdict ≤ 1 ∧
+        (y.regs verdict = 1 ↔ ∀ i < count, test x.mem i) := by
+  let P (j : ℕ) (y : Data r) := fixed y ∧ y.mem = x.mem ∧ y.regs verdict ≤ 1 ∧
+    (y.regs verdict = 1 ↔ ∀ k < j, test x.mem k)
+  obtain ⟨y, run, post, _⟩ := ExecWithin.loop_count
+    (index := index) (limit := limit) (body := body) (x := x) (T := ticks)
+    P (fun s h => size s h.1) (by
+      rintro s ⟨hs, hmem, bound, checked⟩ hi
+      obtain ⟨t, ht, htm, inc, result⟩ := advance s hs hi
+      rw [hmem] at result
+      refine ⟨t, ht, ⟨keep hs ht, htm.trans hmem, ?_, ?_⟩, inc⟩
+      · rw [result]
+        split_ifs
+        · exact bound
+        · exact Nat.zero_le _
+      · rw [result, Nat.forall_lt_succ_right]
+        split_ifs with bit <;> simp [bit, checked])
+    (by simp [start]) ⟨init, rfl, accept.le, by simp [start, accept]⟩
+  rw [start, Nat.sub_zero, Nat.mul_comm count] at run
+  exact ⟨y, run, post⟩
 
 /-- Advance a loop's written-prefix and outside-prefix memory invariants across a single store
 at `d + j`. -/
