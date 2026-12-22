@@ -32,9 +32,11 @@ register_result "vadhan2016-smalldb" where
     Cslib.Privacy.smallDB_accuracy_of_size
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point primary-source check on PR \
-    #20469 at f9e1c6de85bc (see PR comment; not human review): SOURCE PASS against Salil Vadhan, \
-    The Complexity of Differential Privacy, August 9, 2016 tutorial manuscript PDF (SHA-256 \
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-20469 on PR #20469 at commit f9e1c6de85bc \
+    (https://github.com/cslib-community/cslib-frontier/pull/20469#issuecomment-7965864045): \
+    SOURCE PASS against Salil Vadhan, The Complexity of Differential Privacy, August 9, 2016 \
+    tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §1.2–§1.4 printed pp. 4–6 \
     / PDF pp. 5–7 and §4.1 Theorem 4.1 printed pp. 26–28 / PDF pp. 27–29), opening queryAvg, \
     smallDBUtility, smallDB, exponentialMechanism, PointwiseSensitivity, optUtility, \
