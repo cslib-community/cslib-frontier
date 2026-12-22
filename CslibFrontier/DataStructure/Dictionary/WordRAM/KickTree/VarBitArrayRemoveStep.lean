@@ -58,8 +58,8 @@ toward `#5186`.
 Auxiliary framing and `AuxRegion` access helpers kept public outside `## Main results` for reuse
 in sibling `KickTree` insertion stage proofs: `vba_hdr_mem_owned`, `vba_aux_subset_owned`,
 `VBAModifiesOnly.of_write_hdr`, `VBAModifiesOnly.of_writePacked_aux`, `vbaEnv_arith`,
-`vba_aux_frontier_le`, `ft_readAux`, `ft_readAux1`, `ft_writeAuxBundle`, and
-`vba_aux1_write_frame`.
+`vbaSlabBits_le_pageBits`, `vba_aux_frontier_le`, `ft_readAux`, `ft_readAux1`, `ft_writeAuxBundle`,
+`ft_writeScDir`, `ft_writeMetaSlice`, `vba_aux1_write_frame`, and `vba_meta_scDir_write_post`.
 
 ## References
 
@@ -624,15 +624,16 @@ private theorem ft_writeAux1 {vp : VBAParams} {s : Memory.State} {N idx val : �
 `vbaScDir` entry. -/
 theorem ft_writeScDir {vp : VBAParams} {s : Memory.State} {idx val : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
-    (h8e : 8 * vp.ell ≤ vp.frp.w) (hidx : idx < vbaNumSc vp) :
+    (hidx : idx < vbaNumSc vp) :
     let m' := writePacked (vp.frp.base + vp.offAux) (8 * vp.ell) vp.frp.w s.mem idx val
     VBAModifiesOnly vp s ⟨m', s.frontier⟩ ∧
       Memory.WellFormed vp.frp.w ⟨m', s.frontier⟩ ∧
       Memory.FramedTriple vp.frp.w s
         (writePackedGenProg ((((vp.frp.base, vp.offAux), (8 * vp.ell, vp.frp.w)), idx), val))
         4 (vbaOwnedWords vp) fun res t => res = () ∧ t = ⟨m', s.frontier⟩ := by
+  have h10e := (vbaEnv_arith hctx.env).1
   simpa only [Nat.zero_mul, Nat.add_zero] using
-    ft_writeAuxBundle hctx hwf (r := 0) (val := val) (by decide) h8e hidx hctx.env.dir_le_reg
+    ft_writeAuxBundle hctx hwf (r := 0) (val := val) (by decide) (by omega) hidx hctx.env.dir_le_reg
 
 /-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a
 `SlotMeta` page slice. -/
@@ -1236,9 +1237,7 @@ private theorem vbaSwapAndClearScGenProg_swap_step {vp : VBAParams} {s : Memory.
   · have hgOff := hgOff_lt hne
     have hbit := hbitEnd hne
     have htail := htailOwn_lt hne
-    obtain ⟨h10e, _, _⟩ := vbaEnv_arith hctx.env
     obtain ⟨_, hsl_w, _⟩ := vbaSlabBits_le_pageBits hctx.env hcM
-    have he8_w : 8 * vp.ell < vp.frp.w := by omega
     have hlocP_lt : locP < vbaPLocal vp.ell := Nat.mod_lt _ (Nat.two_pow_pos _)
     have hfc : fc < vp.numCubbies := Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hsc)
     have hgI : fc * vbaPLocal vp.ell + locP < vp.numCubbies * vbaPLocal vp.ell := by stride_omega
@@ -1250,7 +1249,7 @@ private theorem vbaSwapAndClearScGenProg_swap_step {vp : VBAParams} {s : Memory.
       simp only [show gOff < vp.maxPages from hgOff,
         show sl * slabW + slabW ≤ 2 ^ (3 * vp.ell) from hbit, and_self, ↓reduceIte]
       obtain ⟨hmod₁, hwf₁, hw₁⟩ := ft_writeMetaSlice hctx hwf (val := tailSlab) hgOff hsl_w hbit
-      obtain ⟨hmod₂, hwf₂, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁ he8_w.le
+      obtain ⟨hmod₂, hwf₂, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁
         (vba_tailSc_lt hsc htail) (val := hOld)
       have hp := vbaSwapAndClearScGenProg_swap_post hctx hsc hhOld_lt hgOff hbit htail
       framed_triple
@@ -1340,7 +1339,7 @@ theorem vbaSwapAndClearScGenProg_framedTriple {vp : VBAParams} {s : Memory.State
   dsimp only [vbaScPerCubby, vbaPLocal, vbaPageBits, vbaSlabBits] at hsw
   refine hsw.call subset_rfl (c₂ := 4) fun _ s_mid hmid _ => ?_
   obtain ⟨hmod₁, hwf₁, hsw_post, hother⟩ := hmid
-  obtain ⟨hmod₂, -, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁ he8_w.le hsc (val := 0)
+  obtain ⟨hmod₂, -, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁ hsc (val := 0)
   framed_triple
   dsimp only
   have f₃ := vba_scDir_write_frame hctx.env hctx.disj hsc (mem := s_mid.mem) (v := 0)

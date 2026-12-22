@@ -7,7 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayInsertStep
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRemoveStep
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayInsertBase
+import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayInsertStep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Tactic.StrideOmega
@@ -523,7 +525,7 @@ theorem vbaCommitSlabGenProg_framedTriple {vp : VBAParams} {s : Memory.State}
   set dirVal := c + (targetLocP <<< vp.ell + newSlot <<< (5 * vp.ell))
   obtain ⟨hm₁, hwf₁, hft₁⟩ := ft_writeMetaSlice hctx hwf (val := slabVal) htg hslab_w hbitEnd
   unfold vbaPageBits vbaSlabBits at hft₁
-  obtain ⟨hm₂, hwf₂, hft₂⟩ := ft_writeScDir (hctx.of_mod hm₁) hwf₁ he8_w.le hsc (val := dirVal)
+  obtain ⟨hm₂, hwf₂, hft₂⟩ := ft_writeScDir (hctx.of_mod hm₁) hwf₁ hsc (val := dirVal)
   refine hft₁.call subset_rfl (c₂ := 4) fun _ s₁ ⟨_, ht₁⟩ _ => ?_
   subst s₁
   refine hft₂.mono le_rfl fun _ s₂ ⟨_, ht₂⟩ => ?_
