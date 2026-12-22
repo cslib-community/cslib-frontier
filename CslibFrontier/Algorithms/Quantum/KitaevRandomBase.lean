@@ -188,7 +188,7 @@ theorem measureProb_randomBaseCodes {W n : ℕ} {a b : List Bool}
 `t + n` and Kitaev's circuit with `t` controls around classical codes on `W ≥ t + 2 n` qubits are
 well formed on `W + n` qubits. -/
 theorem wellFormed_randomBase_kitaevCodes {W n t : ℕ} (h : t + 2 * n ≤ W) (mask : List Bool)
-    {C : List GateCode} (hC : GateCode.IsClassical W C) :
+    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
     ∀ c ∈ (randomBaseCodes W (t + n) n).map (fun g => ⟨false, g⟩) ++ kitaevCodes t mask C,
       c.WellFormed (W + n) := by
   intro c hc
@@ -198,8 +198,7 @@ theorem wellFormed_randomBase_kitaevCodes {W n t : ℕ} (h : t + 2 * n ≤ W) (m
     · exact wellFormed_hadamardCodes le_rfl g hg
     · exact (GateCode.isClassical_cnotCopy (fun i => t + n + i) (fun i => W + i)
         (fun _ _ => by omega) (fun _ _ => by omega) (fun _ _ => by omega) g hg).2
-  · exact wellFormed_kitaevCodes (by omega) mask (fun g hg => ⟨(hC g hg).1, (hC g hg).2.mono
-      (by omega)⟩) c hc
+  · exact wellFormed_kitaevCodes (by omega) mask (fun g hg => (hC g hg).mono (by omega)) c hc
 
 /-- **Averaging over a random base.** Let `N > 1` not be a prime power, with `N ≤ 2 ^ n`. If
 every base `x < 2 ^ n` that splits `N` (a proper gcd with `N`, or a unit of even order `r` with
@@ -294,7 +293,7 @@ theorem exists_kitaevRandomBase_factor :
   have hlenA : t + n = a.length := by simp [a]
   have key := measureProb_randomBaseCodes (b := lowBits n 1) hab
     (wellFormed_kitaevCodes (t := t) (by omega) (kitaevMask m K)
-      fun g hg => ⟨(hcl _ g hg).1, (hcl _ g hg).2.mono hW⟩) P
+      fun g hg => (hcl _ g hg).2.mono hW) P
   rw [hev, hlenA]
   refine le_trans ?_ key.ge
   -- each base that splits `N` succeeds with probability at least `ε / n`

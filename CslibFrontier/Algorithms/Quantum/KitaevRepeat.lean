@@ -109,7 +109,7 @@ theorem exists_kitaevRepeat_factor :
   set gs := (randomBaseCodes W (t + n) n).map (fun g => ⟨false, g⟩) ++
     kitaevCodes t (kitaevMask m K) (C (n, kitaevExps m K))
   have hgs : ∀ c ∈ gs, c.WellFormed (W + n) := wellFormed_randomBase_kitaevCodes (by omega) _
-    fun g hg => ⟨(hcl _ g hg).1, (hcl _ g hg).2.mono hW⟩
+    fun g hg => (hcl _ g hg).2.mono hW
   set z := inputState (W + n) (List.replicate t false ++ lowBits n N ++ lowBits n 0 ++ lowBits n 1)
   set S : Finset (Fin (W + n) → Bool) := univ.filter fun Y =>
     Nat.gcd (lsbValue (List.ofFn fun i : Fin n => readBit Y (W + i))) N ∈

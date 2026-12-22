@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Analysis.Normed.Group.AddCircle
 public import Mathlib.Data.Nat.Log
-public import Mathlib.NumberTheory.Divisors
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Algorithms.Lean.DyadicRecovery

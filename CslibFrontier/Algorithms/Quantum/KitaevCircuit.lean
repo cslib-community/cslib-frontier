@@ -128,14 +128,14 @@ on the controls again. -/
 /-- Kitaev's circuit around classical codes on `W` qubits, with `t ≤ W` controls, is well
 formed on `W` qubits. -/
 theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List Bool)
-    {C : List GateCode} (hC : GateCode.IsClassical W C) :
+    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
     ∀ c ∈ kitaevCodes t mask C, c.WellFormed W := by
   intro c hc
   simp only [kitaevCodes, sCodes, List.mem_append, List.mem_map, List.mem_filter,
     List.mem_range] at hc
   rcases hc with ((⟨g, hg | hg, rfl⟩ | ⟨j, ⟨hj, -⟩, rfl⟩) | ⟨g, hg, rfl⟩)
   · exact wellFormed_hadamardCodes (by omega) g hg
-  · exact (hC g hg).2
+  · exact hC g hg
   · exact ⟨by simp, by simp, by simp; omega⟩
   · exact wellFormed_hadamardCodes (by omega) g hg
 
