@@ -26,17 +26,26 @@ open BitString
 
 variable {n d r q : ℕ}
 
-/-- **The native parse of a received list** into `k` blocks: a `q`-bit directory word, then as
-many bits as its value. -/
-@[expose] def parseBlocks (q : ℕ) : ℕ → List Bool → List (List Bool × List Bool)
+/-- A decoded incident word, including the bits used to specify its width. -/
+structure Block where
+  /-- The little-endian width header. -/
+  header : List Bool
+  /-- The bits read after the header. -/
+  payload : List Bool
+
+/-- Read `k` blocks, each with a `q`-bit header followed by as many bits as its value.
+On short input the header or payload is truncated to the available bits. The round trip
+requires well-formed blocks, as in `parseBlocks_flatten`. -/
+@[expose] def parseBlocks (q : ℕ) : ℕ → List Bool → List Block
   | 0, _ => []
-  | k + 1, l => (l.take q, (l.drop q).take (lsbValue (l.take q))) ::
+  | k + 1, l => ⟨l.take q, (l.drop q).take (lsbValue (l.take q))⟩ ::
       parseBlocks q k ((l.drop q).drop (lsbValue (l.take q)))
 
 /-- Parsing a concatenation of well-formed blocks recovers the blocks. -/
-theorem parseBlocks_flatten (bs : List (List Bool × List Bool))
-    (hbs : ∀ b ∈ bs, b.1.length = q ∧ b.2.length = lsbValue b.1) (tail : List Bool) :
-    parseBlocks q bs.length ((bs.map fun b => b.1 ++ b.2).flatten ++ tail) = bs := by
+theorem parseBlocks_flatten (bs : List Block)
+    (hbs : ∀ b ∈ bs, b.header.length = q ∧ b.payload.length = lsbValue b.header)
+    (tail : List Bool) :
+    parseBlocks q bs.length ((bs.map fun b => b.header ++ b.payload).flatten ++ tail) = bs := by
   induction bs with
   | nil => rfl
   | cons b bs ih =>
@@ -60,10 +69,10 @@ theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ} (hq : �
     parseBlocks q (d + d) (cleanList q L w x words) =
       List.ofFn fun i : Fin (d + d) =>
         let a := L.halfArc x (finSumFinEquiv.symm i)
-        (lowBits q (w a), List.ofFn (words a)) := by
+        Block.mk (lowBits q (w a)) (List.ofFn (words a)) := by
   let a := fun i : Fin (d + d) => L.halfArc x (finSumFinEquiv.symm i)
   have h := parseBlocks_flatten (q := q)
-    (List.ofFn fun i => (lowBits q (w (a i)), List.ofFn (words (a i)))) (by
+    (List.ofFn fun i => Block.mk (lowBits q (w (a i))) (List.ofFn (words (a i)))) (by
       intro b hb
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hb
       exact ⟨by simp, List.length_ofFn.trans (lsbValue_lowBits (hq _)).symm⟩) []
@@ -74,7 +83,7 @@ theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ} (hq : �
 theorem flatten_parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
     (hq : ∀ e, w e < 2 ^ q) (x : NumberedPosition n r)
     (words : (e : Arc n d r) → BitString (w e)) :
-    ((parseBlocks q (d + d) (cleanList q L w x words)).map Prod.snd).flatten =
+    ((parseBlocks q (d + d) (cleanList q L w x words)).map Block.payload).flatten =
       levelRec L x words := by
   rw [parseBlocks_cleanList L hq, List.map_ofFn]
   rfl
