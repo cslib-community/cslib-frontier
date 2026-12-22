@@ -55,8 +55,9 @@ and `SubtreeRebuild` under `#5349`):
   relaxed bridge window `[nLow 1 - 2 * delta 1, nHigh 1]`.
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.leafDom_eq_of_wellFormedPadded`,
   `storeLvl_eq_of_waitEntries`, `waitEntriesOf_rawOverwrite`, `waitEntriesOf_normalInsertFresh`,
-  `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`: scheme-independent
-  recovery and update laws for leaf domains and storage levels.
+  `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`,
+  `waitEntriesOf_deletePrefix_eq`: scheme-independent recovery and update laws for leaf domains,
+  storage levels, and waiting lists.
 
 ## References
 
@@ -1054,6 +1055,72 @@ theorem waitEntriesOf_normalDeleteMem {z : Fin P.paddedUniv} (hz : z ∈ Sd) :
     (st.seeds.nodeAt P.depth le_rfl z) z
     (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hz, rfl⟩)
     (hwf.storeLvl_bounds z hz).2
+
+/-- Exact scheme-independent `waitEntriesOf` transition for a prefix deletion at `2 ≤ ℓ₀`
+(removing `z`'s waiting entry if present, or popping the head entry otherwise, after recursing at
+level `ℓ₀ - 1`), holding even when `sl z > ℓ₀`. -/
+theorem waitEntriesOf_deletePrefix_eq {st_post : P.TreeState} {z : Fin P.paddedUniv} (hz : z ∈ Sd)
+    {ℓ₀ : ℕ} (h2₀ : 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ P.depth)
+    (hsome : ∀ zPrev,
+      (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).lookup
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z) = some zPrev →
+      st_post =
+        (st.deleteAndGetQuotient scheme (ℓ₀ - 1) (by omega) (by omega)
+          (st.seeds.nodeAt (ℓ₀ - 1) (by omega) z) zPrev).1.removeWaitAtNode
+          ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z) (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z))
+    (hnone : (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).lookup
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z) = none →
+      ∃ hne : (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).dom.Nonempty,
+        st_post =
+          (st.deleteAndGetQuotient scheme (ℓ₀ - 1) (by omega) (by omega)
+            (st.seeds.nodeAt (ℓ₀ - 1) (by omega) z)
+            ((st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).pop hne).1.2).1.removeWaitAtNode
+            ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)
+            ((st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).pop hne).1.1) :
+    waitEntriesOf P st_post =
+      stepWaitDeleteAt P wSt ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z).val
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z).val := by
+  obtain ⟨m, rfl⟩ : ∃ m, ℓ₀ = m + 2 := ⟨ℓ₀ - 2, by omega⟩
+  have h1p : 1 ≤ m + 1 := Nat.succ_le_succ (Nat.zero_le m)
+  let u := st.seeds.nodeAt (m + 2) hℓ₀ z
+  let zId := st.seeds.idAt (m + 2) (Nat.one_le_of_lt h2₀) hℓ₀ z
+  let wl := st.nodeWait (m + 2) h2₀ hℓ₀ u
+  have hstep {w} (hw_a : w ∈ st.seeds.activeAt Sd (m + 2) hℓ₀ u) (hw_sl : sl w < m + 2)
+      (curId) {prevId} (hprev : st.seeds.idAt (m + 1) h1p (Nat.le_of_succ_le hℓ₀) w = prevId) :
+      waitEntriesOf P ((st.deleteAndGetQuotient scheme (m + 1) h1p (Nat.le_of_succ_le hℓ₀)
+          (st.seeds.nodeAt (m + 1) (Nat.le_of_succ_le hℓ₀) z) prevId).1.removeWaitAtNode
+          (m + 2) h2₀ hℓ₀ u curId) = fun ℓ v =>
+        let we' := stepWaitDeleteAt P wSt (m + 1) (P.parentNode (m + 1) u).val prevId.val ℓ v
+        if ℓ = m + 2 ∧ v = u.val then we'.filter (·.1 != curId.val) else we' := by
+    obtain ⟨hw_S, hwn⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hw_a
+    have hrec := hprev ▸ waitEntriesOf_deleteAndGetQuotient hwf (m + 1) h1p (Nat.le_of_succ_le hℓ₀)
+      (P.parentNode (m + 1) u) w (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr
+        ⟨hw_S, (st.seeds.parentNode_nodeAt hℓ₀ w).symm.trans (congrArg _ hwn)⟩)
+      (Nat.le_of_lt_succ hw_sl)
+    dsimp only at hrec
+    have hpz : st.seeds.nodeAt (m + 1) (Nat.le_of_succ_le hℓ₀) z = P.parentNode (m + 1) u :=
+      (st.seeds.parentNode_nodeAt hℓ₀ z).symm
+    rw [hpz, waitEntriesOf_removeWaitAtNode _ h2₀ hℓ₀ u curId, hrec]
+  dsimp only [stepWaitDeleteAt]
+  rw [dite_eq_left u.isLt,
+    show wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) from
+      dite_eq_left ⟨h2₀, hℓ₀, u.isLt⟩, find?_waitListRaw wl zId]
+  rcases hlk : wl.lookup zId with _ | zPrev
+  · obtain ⟨hne, hst_eq⟩ := hnone hlk
+    rw [Option.map_none]
+    cases hent : wl.entries with
+    | nil => exact absurd (wl.entries_eq_nil_iff_dom_empty.mp hent) hne.ne_empty
+    | cons hd tl =>
+      have hpop : ((st.nodeWait (m + 2) h2₀ hℓ₀ (st.seeds.nodeAt (m + 2) hℓ₀ z)).pop hne).1 = hd :=
+        (congrArg Prod.fst (wl.pop_eq_head_remove hne)).trans (by simp only [hent, List.head_cons])
+      obtain ⟨y, _, hy_a, _, hy_sl, _, hy_prev⟩ := hwf.nodeWait_pop_spec h2₀ hℓ₀ u hne
+      rw [List.map_cons, hst_eq, hpop]
+      exact hstep hy_a hy_sl hd.1 (hy_prev.trans (congrArg Prod.snd hpop))
+  · have hz_a : z ∈ st.seeds.activeAt Sd (m + 2) hℓ₀ u :=
+      TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hz, rfl⟩
+    obtain ⟨hz_sl, hzPrev⟩ := hwf.nodeWait_lookup_some h2₀ hℓ₀ hz_a hlk
+    rw [hsome zPrev hlk, Option.map_some]
+    exact hstep hz_a hz_sl zId hzPrev
 
 end WaitWF
 
