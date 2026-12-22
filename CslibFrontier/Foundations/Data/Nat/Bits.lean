@@ -110,11 +110,8 @@ theorem Nat.bits_foldr_bit_one (w : List Bool) : (w.foldr Nat.bit 1).bits = w ++
 
 /-- Folding `Nat.bit` with base `1` produces a number strictly below `2 ^ (|w| + 1)`. -/
 theorem Nat.foldr_bit_one_lt (w : List Bool) : w.foldr Nat.bit 1 < 2 ^ (w.length + 1) := by
-  induction w with
-  | nil => simp
-  | cons b w ih =>
-    rw [List.foldr_cons, Nat.bit_val, List.length_cons, pow_succ]
-    cases b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
+  rw [Cslib.ForMathlib.Nat.foldr_bit_base, Nat.mul_one, pow_succ, Nat.mul_two]
+  exact Nat.add_lt_add_left (Nat.foldr_bit_lt w) _
 
 /-- Reading enough low-order digits recovers the natural, including its leading zero digits. -/
 theorem Nat.foldr_bit_testBit {n K : ℕ} (h : n.size ≤ K) :
