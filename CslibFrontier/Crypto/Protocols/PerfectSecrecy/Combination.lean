@@ -48,7 +48,7 @@ the bound on the conditional entropy of a mixture.
 
 * Shannon's systems encipher deterministically. Here encryption may use fresh randomness.
 * Theorem 9 also states that its limits are the best possible. That part is not proved here.
-* Shannon sometimes merges keys that give the same transformation (pp. 662, 671–672). Here the
+* Shannon sometimes merges keys that give the same transformation (pp. 671–672). Here the
   key of a weighted sum always records the choice of scheme, as in his definition on p. 670.
 
 ## References
