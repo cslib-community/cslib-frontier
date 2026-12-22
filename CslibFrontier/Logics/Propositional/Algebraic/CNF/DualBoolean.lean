@@ -19,10 +19,11 @@ reads `1` as true: a clause becomes `∏_{v ∈ c} (1 - X v) * ∏_{¬v ∈ c} X
 becomes `∏_{x ∈ L⁺} x * ∏_{y ∈ L⁻} (1 - y)`, the product of the truth polynomials of its literals
 (`Cslib.Logic.PL.Clause.toDualBoolPoly`). The two encodings are exchanged by the substitution
 `X v ↦ 1 - X v` (`Cslib.Logic.PL.Clause.aeval_one_sub_X_toBoolPoly`), which preserves the total
-degree but not the number of monomials: a clause of `n` positive literals on distinct variables,
-such as a pigeon clause, is one monomial here and `2 ^ n` monomials in the other (a repeated
-variable can change the count, for instance in characteristic two). Size bounds for polynomial
-calculus refutations of a CNF formula depend on the encoding; this one is that of the source.
+degree but not the number of monomials: over a nontrivial coefficient ring, a clause of `n`
+positive literals on distinct variables, such as a pigeon clause, is one monomial here and `2 ^ n`
+monomials in the other (over the zero ring every polynomial is `0`, and a repeated variable can
+change the count, for instance in characteristic two). Size bounds for polynomial calculus
+refutations of a CNF formula depend on the encoding; this one is that of the source.
 
 ## Main definitions
 

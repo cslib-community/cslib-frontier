@@ -41,10 +41,11 @@ bound.
 source encodes a clause with `1` read as false (`(2.2)`, `Cslib.Logic.PL.Clause.toDualBoolPoly`),
 so the pigeon clause of a row is the monomial `∏ x`. The `PC` statements here use it. With `1` read
 as true (`Cslib.Logic.PL.CNF.toBoolPolys`) the pigeon clause is `∏ (1 - x)` with `2 ^ n`
-monomials, and every refutation contains one, so a size bound of this form would hold for a trivial
-reason. The degree bounds of `GraphFunctionalPigeonhole.lean` are for `toBoolPolys`; they transfer
-to the other encoding along `X v ↦ 1 - X v`, which preserves degree. The `PCR` encoding with twin
-variables is the same in both readings, up to exchanging each variable with its twin.
+monomials over a field, and every refutation contains one, so a size bound of this form would hold
+for a trivial reason. The degree bounds of `GraphFunctionalPigeonhole.lean` are for `toBoolPolys`;
+they transfer to the other encoding along `X v ↦ 1 - X v`, which preserves degree. The `PCR`
+encoding with twin variables is the same in both readings, up to exchanging each variable with its
+twin.
 
 ## Main results
 
