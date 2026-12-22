@@ -427,7 +427,7 @@ open Finset Polynomial
 variable {F ι : Type*} [Field F] [Fintype ι] [DecidableEq F]
 
 /-- **`noncomputable` mathematical specification of the Guruswami–Sudan list decoder** (after
-[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Algorithm 12.2.3 (p. 256)]) for Reed–Solomon codes
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Algorithm 12.2.3 (p. 257)]) for Reed–Solomon codes
 of dimension `k`, multiplicity `m`, and `(1, k - 1)`-weighted degree bound `D`: the roots `P` in
 `F[X]` (via `Polynomial.roots`) of the `noncomputable` least-`Y`-degree multiplicity-`m` interpolant
 specification `GuruswamiSudan.interpolant α w m (k - 1) D` (defined via `Sudan.minDegPoly`) that
@@ -484,7 +484,7 @@ theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
   mem_guruswamiSudan_iff_of_exists hα hk (GuruswamiSudan.exists_isInterpolant α w hn)
 
 /-- **Algebraic correctness of the Guruswami–Sudan list-decoding specification** (algebraic step of
-[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Lemmas 12.2.10–11 (pp. 256–257)]).
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Lemmas 12.2.10–11 (p. 255)]).
 Under the closed-form condition
 `|ι| * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)`, the `noncomputable` specification
 `guruswamiSudan α w m k D` lists exactly the polynomials of degree less than `k` with
