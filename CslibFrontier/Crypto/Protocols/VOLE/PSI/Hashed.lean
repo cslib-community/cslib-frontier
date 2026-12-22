@@ -78,12 +78,11 @@ the sender hashes and shuffles `X` (with `(u, v)`—and, under `encodeDist`, `P`
 * **Eager-table equivalence (`hashedVolePSIAdaptiveReal_eq_eager`):** on finite `K`, the lazy ROM
   execution `hashedVolePSIAdaptiveReal` coincides with sampling an eager uniform function
   `H₂ : K × R → Digest` up front.
-* **Tight two-stage adaptive sender privacy (`closeTo_hashedVolePSIAdaptiveReal_ideal`,
-  `advantage_hashedVolePSIAdaptiveReal_ideal_le`):** statistical distance and `Game.advantage` at
-  most `(q₁ + q₂) / |F|` for any fixed non-colliding store `P` and `X.Nodup`.
+* **`|X|`-independent two-stage adaptive sender privacy
+  (`advantage_hashedVolePSIAdaptiveReal_ideal_le`):** `Game.advantage` at most `(q₁ + q₂) / |F|`
+  for any fixed non-colliding store `P` and `X.Nodup`.
 * **Slack-OKVS two-stage adaptive sender privacy
-  (`closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist`,
-  `advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`):** sampling `P ← encodeDist` on
+  (`advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`):** sampling `P ← encodeDist` on
   both real and ideal sides and passing `P` to `A₁` discharges non-member non-collision under
   `RowOutsideSpan` at cost `|X \ Y| / |F|`, giving total bound `(|X \ Y| + q₁ + q₂) / |F|`.
 * **Necessity of non-member non-collision (`advantage_nonMemberCollisionAttack_ge`):** if some
@@ -99,14 +98,15 @@ the sender hashes and shuffles `X` (with `(u, v)`—and, under `encodeDist`, `P`
   (`x ∈ X \ Y`) is either assumed via `εColl Y X` (`hashedVolePSI_ideal_sender_nprom_bound`) or
   discharged via `O.HasSlack nY` / `O.RowOutsideSpan` + `OKVS.encodeComp` / `OKVS.encodeDist`
   (`hashedVolePSI_ideal_sender_nprom_bound_of_hasSlack`,
-  `closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist`), which is not satisfied by generic sparse
-  OKVS constructions lacking full `nY`-load span independence.
+  `advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`), which is not satisfied by generic
+  sparse OKVS constructions lacking full `nY`-load span independence.
 * **Fixed oracle-independent inputs:** Both the `MPC.TwoPartyNPROMAdvBound` layer (empty initial
   lazy caches `[]`, post-protocol `qD` queries) and the two-stage adaptive ROM layer
   (`hashedVolePSIAdaptiveReal` / `hashedVolePSIAdaptiveIdeal`, allowing `q₁` pre-message queries
   before `senderHashProg` and `q₂` post-message queries after, comparing receiver views directly
-  without an honest-output error term) fix inputs `(Y, X)` independently of `H₂` (no pre-input
-  adaptive `choose` stage selecting `Y` or `X` from `H₂`).
+  without a receiver-output error term) fix inputs `(Y, X)`—and fix `P` (or sample `P ← encodeDist`)
+  —independently of `H₂` (no pre-input adaptive `choose` stage selecting `P`, `Y`, or `X` from `H₂`;
+  under the non-programmable oracle `RandomOracle.answer`, `A₁` commutes with `senderHashProg`).
 * **Concrete bounds and uncertified simulators:** The explicit simulators `hashedVolePSISenderSim`
   and `hashedVolePSIReceiverSim` carry no `IsOraclePPT` or `IsQueryBounded` certificate;
   distinguishers are query-bounded (`IsQueryBounded qD`) but computationally unbounded, and all
@@ -114,11 +114,12 @@ the sender hashes and shuffles `X` (with `(u, v)`—and, under `encodeDist`, `P`
   #5293).
 * **Corrupt-sender leakage and omitted view fields:** Corrupt-sender leakage is `leak₁ = PUnit`
   beyond the public parameters `O, H, m` (with `nY` fixed in the functionality type, and `nY ≤ m`
-  whenever `Nontrivial F` and `O.rowMatrix Y` has a right inverse). `HashedVolePSIReceiverView`
-  omits both the receiver's `H₂ (Y b, O.decode v (Y b))` digests `rPairs` (recomputing them from
-  `(O, Y, voleSender.2)` and `H₂` consumes up to `nY` queries of `D`'s `qD` budget, so reducing a
-  full-view `qD`-query distinguisher yields `(qD + nY) / |F|` rather than `qD / |F|`, and at
-  `qD = 0` `D` cannot read `rPairs`) and `encode Y`'s internal random coins (recording only
+  whenever `Nontrivial F` and `O.rowMatrix Y` has a right inverse). Both
+  `HashedVolePSIReceiverView` and `hashedVolePSIAdaptiveReal` omit the receiver's
+  `H₂ (Y b, O.decode v (Y b))` digests `rPairs` (recomputing them from `(O, Y, voleSender.2)` and
+  `H₂` consumes up to `nY` queries of the distinguisher's query budget, so reducing a full-view
+  `qD`-query distinguisher yields `(qD + nY) / |F|` rather than `qD / |F|`, and at `qD = 0` `D`
+  cannot read `rPairs`) and `encode Y` / `encodeDist`'s internal random coins (recording only
   `store : Fin m → F`; for `encodeComp`, the sampled vector `u` maps many-to-one onto `P` when
   `nY > 0`, so an unbounded `D` can resample `encode`'s coins conditioned on `P` in 0 oracle
   queries, whereas a PPT extension would need the coins or efficient fiber sampling). Omitting
@@ -171,13 +172,13 @@ the sender hashes and shuffles `X` (with `(u, v)`—and, under `encodeDist`, `P`
   `O.rowMatrix Y * Rinv Y = 1` (discharging the decode-collision premise).
 * `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIAdaptiveReal_eq_eager`: equivalence of the lazy
   two-stage ROM real execution with eager uniform `H₂` sampling on finite `K`.
-* `Cslib.Crypto.Protocols.VOLE.PSI.closeTo_hashedVolePSIAdaptiveReal_ideal`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_le`: tight
-  `(q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy for a fixed non-colliding store `P`.
-* `Cslib.Crypto.Protocols.VOLE.PSI.closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`:
-  unconditional `(|X \ Y| + q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy over `encodeDist`
-  with `P` included in Stage 1's view.
+* `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_le`:
+  `|X|`-independent `(q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy for a fixed
+  non-colliding store `P` and `X.Nodup`.
+* `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`:
+  `(|X \ Y| + q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy over `encodeDist` with `P`
+  included in Stage 1's view, under `O.rowMatrix Y * Rinv = 1`, `X.Nodup`, and `O.RowOutsideSpan`
+  on non-members.
 * `Cslib.Crypto.Protocols.VOLE.PSI.advantage_nonMemberCollisionAttack_ge`: `1 - X.length / |Digest|`
   lower bound showing non-member non-collision cannot be dropped.
 
@@ -1249,8 +1250,8 @@ Stage 2 `A₂ st tags` against the updated `H₂`. -/
 /-- **Two-stage adaptive ROM ideal execution for hashed and shuffled VOLE-PSI**: samples only the
 receiver's VOLE share `sv ← (voleIdealDist R m).map VOLECorrelation.senderView`, runs Stage 1
 `A₁ sv` against `H₂`, queries `H₂` only on `(y, O.decode sv.2 y)` for `y ∈ inter` (enumerated
-from `Y` without duplicates), pads to length `nX` with fresh i.i.d. uniform digests, shuffles
-uniformly via `shuffleList`, and runs Stage 2 `A₂ st tags` against the updated `H₂`. -/
+from `Y` without duplicates), pads with `nX - interList.length` fresh i.i.d. uniform digests,
+shuffles uniformly via `shuffleList`, and runs Stage 2 `A₂ st tags` against the updated `H₂`. -/
 @[expose] noncomputable def hashedVolePSIAdaptiveIdeal (O : LinearOKVS K R m) (Y : Fin nY → K)
     (inter : Finset K) (nX : ℕ)
     (A₁ : (Fin m → R) × (Fin m → R) → ProbOracleComp (fun _ : K × R => Digest) St)
@@ -1326,13 +1327,10 @@ section AdaptiveSenderPrivacy
 variable {K F Digest St α : Type} [DecidableEq K] [Field F] [Fintype F] [DecidableEq F]
   [Fintype Digest] [Nonempty Digest] {m nY : ℕ}
 
-/-- **Two-stage adaptive ROM semi-honest sender privacy (`CloseTo`, fixed `P`)**: for any store
-`P` encoding `H` on `Y` and satisfying non-member non-collision on `X \ image Y`, and any
-duplicate-free sender list `X`, the real execution `hashedVolePSIAdaptiveReal` against any
-two-stage adaptive distinguisher `(A₁, A₂)` with query budgets `(q₁, q₂)` is within statistical
-distance `(q₁ + q₂) / |F|` of `hashedVolePSIAdaptiveIdeal` seeing only `(u, v)`, `Y`, `X ∩ Y`,
-and `X.length`. -/
-theorem closeTo_hashedVolePSIAdaptiveReal_ideal (O : LinearOKVS K F m) (H : K → F)
+/-- **Two-stage adaptive ROM semi-honest sender privacy (`CloseTo`, fixed `P`)**: internal
+`CloseTo` helper backing `advantage_hashedVolePSIAdaptiveReal_ideal_le` and
+`advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`. -/
+private theorem closeTo_hashedVolePSIAdaptiveReal_ideal (O : LinearOKVS K F m) (H : K → F)
     {Y : Fin nY → K} {P : Fin m → F} {X : List K} (hXnd : X.Nodup)
     (hPY : ∀ b, O.decode P (Y b) = H (Y b))
     (hPnon : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.decode P x ≠ H x)
@@ -1434,8 +1432,11 @@ theorem closeTo_hashedVolePSIAdaptiveReal_ideal (O : LinearOKVS K F m) (H : K �
       [fun Δ _ q hq => RandomOracle.updateList_of_notMem cIn _ dummyTags hq,
        uniform_hit_nonMatch_le O H Y X P sv.1 sv.2 hPnon, hq₂ st tags]
 
-/-- **Two-stage adaptive ROM semi-honest sender privacy (`Game.advantage`, fixed `P`)**: `ℝ≥0`
-advantage corollary of `closeTo_hashedVolePSIAdaptiveReal_ideal`. -/
+/-- **Two-stage adaptive ROM semi-honest sender privacy (fixed `P`)**: for any store `P` encoding
+`H` on `Y` and satisfying non-member non-collision on `X \ image Y`, and any duplicate-free sender
+list `X`, any two-stage adaptive distinguisher `(A₁, A₂)` with query budgets `(q₁, q₂)` has
+`Game.advantage` at most `(q₁ + q₂) / |F|` between `hashedVolePSIAdaptiveReal` and
+`hashedVolePSIAdaptiveIdeal` seeing only `(u, v)`, `Y`, `X ∩ Y`, and `X.length`. -/
 theorem advantage_hashedVolePSIAdaptiveReal_ideal_le (O : LinearOKVS K F m) (H : K → F)
     {Y : Fin nY → K} {P : Fin m → F} {X : List K} (hXnd : X.Nodup)
     (hPY : ∀ b, O.decode P (Y b) = H (Y b))
@@ -1454,43 +1455,12 @@ theorem advantage_hashedVolePSIAdaptiveReal_ideal_le (O : LinearOKVS K F m) (H :
     ← ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hclose
   exact Game.closeTo_iff_advantage_le.mp hclose
 
-/-- **Unconditional two-stage adaptive ROM semi-honest sender privacy over `encodeDist`
-(`CloseTo`)**: when `P` is drawn from `encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)` with right inverse
-`Rinv` and given to Stage 1 `A₁ P sv` alongside the receiver's VOLE share `sv = (u, v)` on both
-the real and ideal sides, every non-member `x ∈ X \ image Y` satisfying `O.RowOutsideSpan Y x`
-discharges non-member non-collision at cost `|X.toFinset \ image Y| / |F|`, giving total
-statistical distance at most `(|X.toFinset \ image Y| + q₁ + q₂) / |F|`. -/
-theorem closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist (O : LinearOKVS K F m) (H : K → F)
-    {Y : Fin nY → K} {Rinv : Matrix (Fin m) (Fin nY) F} (hR : O.rowMatrix Y * Rinv = 1)
-    {X : List K} (hXnd : X.Nodup)
-    (hslack : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.RowOutsideSpan Y x)
-    (A₁ : (Fin m → F) → (Fin m → F) × (Fin m → F) → ProbOracleComp (fun _ : K × F => Digest) St)
-    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × F => Digest) α)
-    {q₁ q₂ : ℕ}
-    (hq₁ : ∀ P sv, (A₁ P sv).IsQueryBounded q₁)
-    (hq₂ : ∀ st tags, (A₂ st tags).IsQueryBounded q₂) :
-    CloseTo
-      ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
-        hashedVolePSIAdaptiveReal O H P X (A₁ P) A₂)
-      ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
-        hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length (A₁ P) A₂)
-      ((((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F) := by
-  let μ := encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)
-  let bad : Set (Fin m → F) := {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x}
-  refine (CloseTo.bind_of_bad μ bad (δ := ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F)
-    fun P hP hgood => closeTo_hashedVolePSIAdaptiveReal_ideal O H hXnd
-      (encodeDist_correct O Y hR (H ∘ Y) P hP)
-      (fun x hx hnot heq => hgood ⟨x, hx, hnot, heq⟩) (A₁ P) A₂ (hq₁ P) hq₂).mono ?_
-  calc μ.toOuterMeasure bad + ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F
-      ≤ ((X.toFinset \ Finset.univ.image Y).card : ℝ≥0∞) / Fintype.card F +
-          ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F :=
-        add_le_add (encodeDist_nonMatch_collision_le O Rinv H Y X hslack) le_rfl
-    _ = (((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F := by
-        rw [← ENNReal.add_div, ← Nat.cast_add, add_assoc]
-
-/-- **Unconditional two-stage adaptive ROM semi-honest sender privacy over `encodeDist`
-(`Game.advantage`)**: `ℝ≥0` advantage form of
-`closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist`. -/
+/-- **Two-stage adaptive ROM semi-honest sender privacy over `encodeDist`**: when `P` is drawn
+from `encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)` with right inverse `Rinv` (`O.rowMatrix Y * Rinv =
+1`) and given to Stage 1 `A₁ P sv` alongside the receiver's VOLE share `sv = (u, v)` on both the
+real and ideal sides, for any duplicate-free sender list `X` whose non-members satisfy
+`O.RowOutsideSpan Y x`, non-member non-collision is discharged at cost `|X.toFinset \ image Y| /
+|F|`, giving `Game.advantage` at most `(|X.toFinset \ image Y| + q₁ + q₂) / |F|`. -/
 theorem advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le (O : LinearOKVS K F m)
     (H : K → F) {Y : Fin nY → K} {Rinv : Matrix (Fin m) (Fin nY) F}
     (hR : O.rowMatrix Y * Rinv = 1) {X : List K} (hXnd : X.Nodup)
@@ -1506,11 +1476,23 @@ theorem advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le (O : LinearOK
         ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
           hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length (A₁ P) A₂) ≤
       (((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0) / Fintype.card F := by
-  have hclose := closeTo_hashedVolePSIAdaptiveReal_ideal_of_encodeDist O H hR hXnd hslack A₁ A₂
-    hq₁ hq₂
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_natCast,
-    ← ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hclose
-  exact Game.closeTo_iff_advantage_le.mp hclose
+  let μ := encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)
+  let bad : Set (Fin m → F) := {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x}
+  refine Game.closeTo_iff_advantage_le.mp <|
+    (CloseTo.bind_of_bad μ bad (δ := ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F)
+      fun P hP hgood => closeTo_hashedVolePSIAdaptiveReal_ideal O H hXnd
+        (encodeDist_correct O Y hR (H ∘ Y) P hP)
+        (fun x hx hnot heq => hgood ⟨x, hx, hnot, heq⟩) (A₁ P) A₂ (hq₁ P) hq₂).mono ?_
+  calc μ.toOuterMeasure bad + ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F
+      ≤ ((X.toFinset \ Finset.univ.image Y).card : ℝ≥0∞) / Fintype.card F +
+          ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F :=
+        add_le_add (encodeDist_nonMatch_collision_le O Rinv H Y X hslack) le_rfl
+    _ = (((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F := by
+        rw [← ENNReal.add_div, ← Nat.cast_add, add_assoc]
+    _ = ((((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0) / Fintype.card F :
+          ℝ≥0) := by
+        rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
+          ENNReal.coe_natCast]
 
 end AdaptiveSenderPrivacy
 
@@ -1627,7 +1609,6 @@ end NonMemberCollisionAttack
 
 section Witness
 
-private local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 private local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
 /-- Concrete non-vacuous witness on a randomized slack Vandermonde OKVS (`vandermondeOKVS (ZMod 17)

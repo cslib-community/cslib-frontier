@@ -57,7 +57,7 @@ zero-error semi-honest receiver privacy.
   correlation-robust or random-oracle hash `H₂(x, O.decode B x - Δ * H₁ x)` (and
   `H₂(y, O.decode v y)`). This module omits `H₂` and formalizes only the unhashed linear
   VOLE-OPRF core. Without `H₂`, `senderOPRF` is affine-linear in `Δ` and is not a PRF: knowing
-  even one non-member `x ∉ Y` and its value `senderOPRF x` recovers
+  even one non-member `x ∉ Y` with `O.decode P x ≠ H x` and its value `senderOPRF x` recovers
   `Δ = (senderOPRF x - O.decode v x) / (O.decode P x - H x)` (`delta_eq_of_senderOPRF`) and lets
   the receiver evaluate `senderOPRF` on arbitrary keys.
   `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed` adds the
