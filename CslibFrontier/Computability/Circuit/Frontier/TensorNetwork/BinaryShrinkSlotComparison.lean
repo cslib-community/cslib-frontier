@@ -90,7 +90,8 @@ def paddingSlotWord (n j r out source endpoint subdivision : ℕ) : ℕ :=
   let moved := source - lane + (lane ^^^ (endpoint % 2 ^ r))
   (8 * arcCount n j r) * out + moved * out + subdivision
 
-private theorem compactPosition_val (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
+/-- The base, tag and lane digits of the compact endpoint number. -/
+theorem compactPosition_val (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
     (compactPosition a).val = (equivFin r (laneCoord a)).val + 2 ^ r *
       ((zmodEquivFin k a.2.1).val + 2 ^ k * a.1.val) := by
   change _ + _ + (2 ^ k * 2 ^ r) * a.1.val = _
