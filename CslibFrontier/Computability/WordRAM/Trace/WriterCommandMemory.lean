@@ -17,6 +17,12 @@ Flatten the three command wires of each tick into the writer's source map.
 Writing the selected bits at those addresses gives exactly the installer inputs.
 The native installer then recovers the optional commands and leaves the output
 region blank. No condition on the register or memory verdict is needed.
+
+## Main results
+
+* `writerMemory_command` reads back the selected output bits at the physical addresses.
+* `writerMemory_fits` bounds the value at every address.
+* `install_writerMemory` recovers the command slots and preserves the blank output region.
 -/
 
 public section
@@ -68,7 +74,7 @@ private theorem writerSource_val_injective (r w t : ℕ) (h : writerInput r w t 
     Function.Injective (Fin.val ∘ writerSource r w t h) :=
   fun _ _ hij => writerSourceIndex_injective r w t (Fin.ext hij)
 
-/-- The source tape starts from blank memory and uses the actual public command wires. -/
+/-- Place arbitrary bits at the physical command wires’ addresses in otherwise blank memory. -/
 @[expose] def writerMemory (r w t : ℕ) (h : writerInput r w t ≤ 2 ^ (w + 1))
     (commands : BitString (t * 3)) : ℕ → ℕ :=
   commandMemory (writerSource r w t h) commands (fun _ => 0)
@@ -88,7 +94,7 @@ theorem writerMemory_zero_at {r w t : ℕ} (h : writerInput r w t ≤ 2 ^ (w + 1
   rintro ⟨i, hi⟩
   exact (not_lt_of_ge ha) (hi ▸ writerSourceIndex_lt_input r w t i)
 
-/-- Each source cell is a word-sized Boolean before the first native step. -/
+/-- The initial value at every memory address fits the word width. -/
 theorem writerMemory_fits {r w t : ℕ} (h : writerInput r w t ≤ 2 ^ (w + 1))
     (commands : BitString (t * 3)) (a : ℕ) :
     Fits w (writerMemory r w t h commands a) := by
