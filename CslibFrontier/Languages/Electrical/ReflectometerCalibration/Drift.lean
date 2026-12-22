@@ -51,7 +51,8 @@ and noise, and
 (`measDisk`) the standards' connector repeatability adds to their definition tolerances and
 their reading noise enters through `noiseBound`, as in `measDisk_contains_of_noise`, so the
 radius of the certified disk is `oslRadius c (r + repStd + noiseBound noise) g + u`
-(`DriftInputs.measDisk_contains`).
+(`DriftInputs.measDisk_contains`). A checked witness with nonzero drift and temperature change
+is in `CslibFrontierTests.ReflectometerCalibration`.
 
 ## Main definitions
 
@@ -140,13 +141,12 @@ reading noise, each its `uncNum` term for `|S| ≤ σ`, `|R| ≥ τ`, `|Γ| ≤ 
 /-- The bound `num / (1 - loss)` on the corrected value (`norm_correct_sub_le_bound`). -/
 @[expose] def bound (σ τ ρ : ℚ) : ℚ := d.num σ τ ρ / (1 - d.loss σ τ ρ)
 
-/-- The side conditions: nonnegative temperature coefficients, `uncCheck` for the combined
-inputs, and `uncCheck` for the noise alone (for the standards' readings). -/
+/-- The side conditions for the device bound: nonnegative temperature coefficients and `uncCheck`
+for the combined drift, temperature, repeatability and noise inputs. -/
 @[expose] def check (σ τ ρ : ℚ) : Bool :=
   decide (0 ≤ d.kD) && decide (0 ≤ d.kS) && decide (0 ≤ d.kR) &&
     uncCheck (d.dD + d.kD * d.dT) (d.dS + d.kS * d.dT) (d.dR + d.kR * d.dT) (d.rep + d.noise)
-      σ σ τ ρ &&
-    uncCheck 0 0 0 d.noise σ σ τ ρ
+      σ σ τ ρ
 
 /-- The separated bound is the one-port bound for the combined inputs. -/
 private theorem bound_eq (σ τ ρ : ℚ) :
@@ -170,7 +170,7 @@ theorem norm_correct_sub_le_bound {σ τ ρ : ℚ} (h : d.check σ τ ρ = true)
     (hΓ : ‖Γ‖ ≤ ρ) (hσ₀ : ‖e₀.S‖ ≤ σ) (hσ : ‖(E T).S‖ ≤ σ) (hτ : τ ≤ ‖(E T).R‖) :
     e₀.R + e₀.S * (w - e₀.D) ≠ 0 ∧ ‖e₀.correct w - Γ‖ ≤ d.bound σ τ ρ := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨hkD, hkS⟩, hkR⟩, hu⟩, -⟩ := h
+  obtain ⟨⟨⟨hkD, hkS⟩, hkR⟩, hu⟩ := h
   -- Each term: drift at `T₀`, then the temperature move.
   have term {a b c : 𝕜} {x k : ℚ} (h1 : ‖b - a‖ ≤ x) (h2 : ‖c - b‖ ≤ k * |T - T₀|)
       (hk : 0 ≤ k) : ‖a - c‖ ≤ ((x + k * d.dT : ℚ) : ℝ) := by
@@ -199,11 +199,11 @@ local instance : Fact (¬ IsSquare (-1 : ℚ)) := ⟨not_isSquare_of_neg neg_one
 /-- **Certified OSL measurement under drift, temperature and repeatability.** The standards are
 within `rᵢ` of their definitions `cᵢ`; as connected they are `x' i`, within `repStd` of `x i`,
 and read through the calibration-time box `e₀` within `noise`. The device `Γ` is read later
-through `E T` as in `norm_correct_sub_le_bound`. If the checks accept, `Γ` lies in the
-measurement disk with tolerances `r + repStd`, standard noise radius `noiseBound noise` and load
-radius `bound`. -/
-theorem measDisk_contains {σ τ ρ : ℚ} (h : d.check σ τ ρ = true) {c m : Fin 3 → ℚi} {w : ℚi}
-    {r : Fin 3 → ℚ}
+through `E T` as in `norm_correct_sub_le_bound`. If `check`, the standards' noise check `hs`, and
+`oslDiskCheck` accept, `Γ` lies in the measurement disk with tolerances `r + repStd`, standard
+noise radius `noiseBound noise` and load radius `bound`. -/
+theorem measDisk_contains {σ τ ρ : ℚ} (h : d.check σ τ ρ = true)
+    (hs : uncCheck 0 0 0 d.noise σ σ τ ρ = true) {c m : Fin 3 → ℚi} {w : ℚi} {r : Fin 3 → ℚ}
     (hosl : oslDiskCheck c m w ((r + fun _ => d.repStd) + fun _ => noiseBound d.noise σ τ ρ) =
       true)
     {e₀ : OnePortError ℂ} {x x' : Fin 3 → ℂ} (hx : ∀ i, ‖x i - toComplex (c i)‖ ≤ r i)
@@ -214,9 +214,6 @@ theorem measDisk_contains {σ τ ρ : ℚ} (h : d.check σ τ ρ = true) {c m : 
     (hΓ : ‖Γ‖ ≤ ρ) (hσ : ‖(E T).S‖ ≤ σ) (hτ : τ ≤ ‖(E T).R‖) :
     (measDisk c m w (r + fun _ => d.repStd) (fun _ => noiseBound d.noise σ τ ρ)
       (d.bound σ τ ρ)).Contains Γ := by
-  have hs : uncCheck 0 0 0 d.noise σ σ τ ρ = true := by
-    simp only [check, Bool.and_eq_true] at h
-    exact h.2
   have hτ0 : (0 : ℝ) < τ := by
     simp only [uncCheck, Bool.and_eq_true, decide_eq_true_eq] at hs
     exact_mod_cast hs.1.1
@@ -228,45 +225,6 @@ theorem measDisk_contains {σ τ ρ : ℚ} (h : d.check σ τ ρ = true) {c m : 
   have := norm_sub_le_norm_sub_add_norm_sub (x' i) (x i) (toComplex (c i))
   simp only [Pi.add_apply, Rat.cast_add]
   linarith [hx i, hx' i]
-
-/-! ### Clients
-
-Synthetic values, not taken from a measurement or from any instrument. -/
-
-/-- Drift of `0.001` on each term, temperature coefficients `0.0001` per unit over a difference
-of at most `2`, device repeatability `0.0005`, standards' repeatability `0.002` and noise
-`0.001`. -/
-private def inputs : DriftInputs :=
-  ⟨1 / 1000, 1 / 1000, 1 / 1000, 1 / 10000, 1 / 10000, 1 / 10000, 2, 1 / 2000, 1 / 500, 1 / 1000⟩
-
-/-- A made-up calibration-time error box with `|S| ≤ 0.1` and `|R| ≥ 0.9`. -/
-private def box : OnePortError ℚi := ⟨⟨0.031, -0.012⟩, ⟨0.08, 0.045⟩, ⟨0.92, -0.21⟩⟩
-
-/-- Short `-1`, open `0.985 + 0.17 i`, load `0`. -/
-private def defs : Fin 3 → ℚi := ![⟨-1, 0⟩, ⟨0.985, 0.17⟩, 0]
-
-/-- Readings of the standards perturbed by `0.0007`, and of a device `0.3 - 0.45 i` perturbed
-by `-0.0009 i`. -/
-private def readings : Fin 3 → ℚi := fun i => box.measure (defs i) + ⟨0.0007, 0⟩
-
-private def dutReading : ℚi := box.measure ⟨0.3, -0.45⟩ + ⟨0, -0.0009⟩
-
-/-- With tolerances `0.005`, `0.01`, `0.02` on the standards and `|S| ≤ 0.1`, `|R| ≥ 0.9`,
-`|Γ| ≤ 1`, the checks accept; drift, temperature, repeatability and noise together move the
-corrected device by at most `0.0065`, of which drift contributes at most `0.0036` to the
-numerator, and the certified radius is at most `0.045`. -/
-private example :
-    inputs.check (1 / 10) (9 / 10) 1 = true ∧
-      oslDiskCheck defs readings dutReading
-        ((![0.005, 0.01, 0.02] + fun _ => inputs.repStd) +
-          fun _ => noiseBound inputs.noise (1 / 10) (9 / 10) 1) = true ∧
-      QuadraticAlgebra.norm box.S ≤ (1 / 10) ^ 2 ∧ (9 / 10) ^ 2 ≤ QuadraticAlgebra.norm box.R ∧
-      inputs.bound (1 / 10) (9 / 10) 1 ≤ 13 / 2000 ∧
-      uncNum inputs.dD inputs.dS inputs.dR 0 (1 / 10) (1 / 10) (9 / 10) 1 ≤ 9 / 2500 ∧
-      (measDisk defs readings dutReading (![0.005, 0.01, 0.02] + fun _ => inputs.repStd)
-          (fun _ => noiseBound inputs.noise (1 / 10) (9 / 10) 1)
-          (inputs.bound (1 / 10) (9 / 10) 1)).radius ≤ 9 / 200 := by
-  decide +kernel
 
 end Disk
 
