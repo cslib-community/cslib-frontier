@@ -32,7 +32,13 @@ register_result "finite-maximal-prefix-codes" where
     Cslib.Language.IsMaximalCode.isMaximalPrefixCode_of_isPrefixFree,
     Cslib.Language.isMaximalPrefixCode_iff_kraft_eq_one
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20698 at commit \
+    34fd90e0f9 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 537–539, 549–551, 556–557 and 582–585, pp. 538, 556 and 582–585 from rendered \
+    page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20698#issuecomment-7944876695; \
+    agent review, not human review."
   scope := "Theorem 10.1(c) for finite languages over an arbitrary alphabet (the source states \
     it for thin languages over an alphabet with at least two letters): `IsMaximalPrefixCode S ↔ \
     IsPrefixFree S ∧ IsMaximalCode S` for a finset `S`. `IsMaximalPrefixCode` (maximal among \
@@ -61,7 +67,13 @@ register_result "finite-maximal-bifix-codes" where
   corollaries := [
     Cslib.Language.IsMaximalCode.isMaximalSuffixCode_of_isSuffixFree
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20698 at commit \
+    34fd90e0f9 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 537–539, 549–551, 556–557 and 582–585, pp. 538, 556 and 582–585 from rendered \
+    page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20698#issuecomment-7944876695; \
+    agent review, not human review."
   scope := "Theorem 10.1(d) for finite languages over an arbitrary alphabet (the source states \
     it for thin languages over an alphabet with at least two letters): for a finset `S`, \
     (d1) `IsMaximalBifixCode S`, (d2) `IsBiprefix S ∧ IsMaximalCode S` and (d3) \
@@ -87,7 +99,13 @@ register_result "finite-maximal-circular-decodable-codes" where
   corollaries := [
     Cslib.Language.IsMaximalCode.maximal
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20698 at commit \
+    34fd90e0f9 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 537–539, 549–551, 556–557 and 582–585, pp. 538, 556 and 582–585 from rendered \
+    page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20698#issuecomment-7944876695; \
+    agent review, not human review."
   scope := "Theorem 10.1(e) and (f) for finite languages over an arbitrary alphabet (the \
     source states them for thin languages over an alphabet with at least two letters). \
     𝓛-maximality (p. 582) is Mathlib's `Maximal P S`: `S` is maximal among `{K | [] ∉ K ∧ \
