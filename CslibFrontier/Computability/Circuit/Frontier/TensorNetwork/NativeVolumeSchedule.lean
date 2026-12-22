@@ -26,20 +26,12 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.BitInput
 
-open WordRAM
-
 /-- Generate both banks using only the number of positions and fixed table constants.
 The three input cursors advance in bits, shrinking words and refresh words respectively. -/
 @[expose] def volumeRows (growth block ug ur divisor : ℕ) :
-    (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ
-  | 0, _, _, _, _, _ => Fin.elim0
-  | k + 1, volume, W, src, g, raw =>
-    let m := volume / block * ug
-    let z := volume / block * ur
-    let b := stageBits growth W
-    Fin.cons (PackedFieldStream.splitInitial src g raw m z b 0).regs
-      (volumeRows growth block ug ur divisor k (volume / divisor) (growth * (W + 1))
-        (src + (m + z) * b) (g + m) (raw + z))
+    (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ :=
+  rowsFrom growth fun _ volume =>
+    (volume / block * ug, volume / block * ur, volume / divisor)
 
 /-- The block divisor updates the position count and a separate fixed lane factor
 recovers both private lengths, including for schedules with zero base vertices. -/
@@ -65,9 +57,9 @@ theorem volumeRows_eq {K D : Type} [Fintype D] (T : BlockTables K D)
       dsimp only [copies, volume]
       rw [Nat.mul_assoc (beforeRefresh _ 1), indices]
       ac_rfl
-    rw [volumeRows, rows, BlockTables.inputLanes]
+    rw [volumeRows, rows, rowsFrom, rowsFrom, BlockTables.inputLanes]
     erw [guesses, refresh, smaller]
     dsimp only [s]
-    rw [ih]
+    exact congrArg (Fin.cons _) (ih _ _ _ _ _)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.BitInput
