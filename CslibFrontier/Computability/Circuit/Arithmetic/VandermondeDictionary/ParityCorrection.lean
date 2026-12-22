@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Exterior
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
 public import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -33,7 +33,8 @@ Each exterior sector `Ω_{h,p}(C)` is, site by site, a restriction of the produc
 sign tensor `Σ` (one leg of the parity words at each site) and the sector `[T_C^{⊗h}]_w` with
 `w l = θ l p l`: project each slot onto the words of degree `p l`, match the parity word, and
 multiply by the sign of the site's own word. This is the identity
-`Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it costs nothing with
+`Cslib.ForMathlib.Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it
+costs nothing with
 all legs at `o`, and moving each leg by at most one costs `log 2^h`.
 
 **A step, not Lemma 15.** The prices are those of any `Cslib.PartyTensor.PricedSpace`: a spectral
@@ -53,6 +54,8 @@ only be within distance one of a common point, and the rank of `C` is not used.
 
 ## Main results
 
+* `Cslib.Circuits.legBound_binaryWeights` computes the binary leg cost at positive distance.
+
 * `Cslib.Circuits.exteriorValue_le_weightedPrice_add`: the inequality of Lemma 15 in priced spaces.
 * `Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`: its characteristic-two form, for any
   placement.
@@ -70,6 +73,8 @@ public section
 namespace Cslib.Circuits
 
 open Finset Cslib.PartyTensor Matrix
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod
+  exteriorForm_eq_sites)
 
 variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 
@@ -84,12 +89,21 @@ variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 @[expose] def binaryWeights (θ : Fin n → ℝ) (l : Fin n) (b : Bool) : ℝ :=
   if b then θ l else 0
 
+/-- The binary leg bound at positive distance is the transport cost at the leg's bias. -/
+theorem legBound_binaryWeights (θ : Fin n → ℝ) (i : Fin n) {r : ℝ} (hr : 0 < r) :
+    PricedSpace.legBound r (univ : Finset Bool) univ_nonempty (binaryWeights θ i) =
+      Real.transportCost r (θ i) := by
+  rw [PricedSpace.legBound, ite_eq_left hr]
+  change r * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / r)) = _
+  rw [Fintype.sum_bool]
+  simp [binaryWeights, Real.transportCost, Real.softplus, add_comm]
+
 /-- The exterior sector `Ω_{h,p}(C)`: the exterior form on the words of `h` letters, with `p l`
 letters `1` in the word of the column `l`. -/
 @[expose] noncomputable def exteriorSector (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     (p : Fin n → ℕ) : PartyTensor K (Fin n) where
   Index _ := Fin h → Bool
-  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then C.exteriorForm h x else 0
+  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then exteriorForm C h x else 0
 
 /-- The *exterior value* `λ_ext(C; y, θ)` [OpenAI2026HamiltonianPermanent, Equation (8.1)]: the
 supremum over `h ≥ 1` and the degrees `p` of `(H(Ω_{h,p}(C); y) + ∑ l, θ l p l) / h`, over the
