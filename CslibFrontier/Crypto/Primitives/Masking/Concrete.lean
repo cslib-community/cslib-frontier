@@ -69,9 +69,12 @@ nonzero-error structural transfers, and concrete sharpness separations (`#18294`
 
 ## Main results
 
-* Characterizations and nonzero-error transfers:
-  `Cslib.Crypto.Primitives.Masking.UnaryGadget.isTProbingSecure_iff_exists_indistinguishableWithin`,
-  `BinaryGadget.isTProbingSecure_iff_exists_indistinguishableWithin`,
+* Exact probing-game characterizations:
+  `Cslib.Crypto.Primitives.Masking.UnaryGadget.isTProbingSecure_iff_exists_indistinguishableWithin`
+  (unary) and
+  `Cslib.Crypto.Primitives.Masking.BinaryGadget.isTProbingSecure_iff_exists_indistinguishableWithin`
+  (binary).
+* Nonzero-error transfers:
   `Cslib.Crypto.Primitives.Masking.unaryProbe_indistinguishableWithin_of_sharingSim`,
   `Cslib.Crypto.Primitives.Masking.binaryProbe_indistinguishableWithin_of_sharingSim`,
   `Cslib.Crypto.Primitives.Masking.diag_unarySharing_of_sharingSim`.
@@ -447,16 +450,14 @@ theorem unaryProbe_indistinguishableWithin_of_sharingSim {F Wire : ℕ → Type*
     (mapRes : ℕ → TargetResource → SourceResource)
     (hSel : ∀ n r adv, ProbeWithin n r adv →
       (selI n (adv.intProbes n) (adv.outProbes n)).card ≤ d n)
-    (hWithin : ∀ n r adv (sadv : UnarySharingAdversary F Wire d), ProbeWithin n r adv →
-      sadv.intProbes n = adv.intProbes n → sadv.outProbes n = adv.outProbes n →
-      ShareWithin n (mapRes n r) sadv) :
+    (hWithin : ∀ n r adv, ProbeWithin n r adv →
+      ShareWithin n (mapRes n r) (probeToSharingAdv adv)) :
     Game.IndistinguishableWithin (unaryProbeRealGame G)
       (unaryProbeIdealGame fun n O_int O_out =>
         (PMF.uniformOfFintype ((i : selI n O_int O_out) → F n)).bind (sim n O_int O_out))
       ProbeWithin (fun n r => ε n (mapRes n r)) := by
   simpa only [one_mul, add_zero] using Game.IndistinguishableWithin.of_reduction hShare
-    probeToSharingAdv mapRes (fun _ _ => 1) (fun _ _ => 0)
-    (fun n r adv hadv => hWithin n r adv (probeToSharingAdv adv) hadv rfl rfl)
+    probeToSharingAdv mapRes (fun _ _ => 1) (fun _ _ => 0) hWithin
     fun n r adv hadv => by
       have hreal : unaryProbeRealGame G adv n =
           unarySharingRealGame G (probeToSharingAdv adv) n := by
@@ -494,17 +495,15 @@ theorem binaryProbe_indistinguishableWithin_of_sharingSim {F Wire : ℕ → Type
       (selIa n (adv.intProbes n) (adv.outProbes n)).card ≤ d n)
     (hSelB : ∀ n r adv, ProbeWithin n r adv →
       (selIb n (adv.intProbes n) (adv.outProbes n)).card ≤ d n)
-    (hWithin : ∀ n r adv (sadv : BinarySharingAdversary F Wire d), ProbeWithin n r adv →
-      sadv.intProbes n = adv.intProbes n → sadv.outProbes n = adv.outProbes n →
-      ShareWithin n (mapRes n r) sadv) :
+    (hWithin : ∀ n r adv, ProbeWithin n r adv →
+      ShareWithin n (mapRes n r) (binProbeToSharingAdv adv)) :
     Game.IndistinguishableWithin (binaryProbeRealGame G)
       (binaryProbeIdealGame fun n O_int O_out =>
         (PMF.uniformOfFintype ((i : selIa n O_int O_out) → F n)).bind fun aI =>
           (PMF.uniformOfFintype ((i : selIb n O_int O_out) → F n)).bind (sim n O_int O_out aI))
       ProbeWithin (fun n r => ε n (mapRes n r)) := by
   simpa only [one_mul, add_zero] using Game.IndistinguishableWithin.of_reduction hShare
-    binProbeToSharingAdv mapRes (fun _ _ => 1) (fun _ _ => 0)
-    (fun n r adv hadv => hWithin n r adv (binProbeToSharingAdv adv) hadv rfl rfl)
+    binProbeToSharingAdv mapRes (fun _ _ => 1) (fun _ _ => 0) hWithin
     fun n r adv hadv => by
       have hreal : binaryProbeRealGame G adv n =
           binarySharingRealGame G (binProbeToSharingAdv adv) n := by
@@ -543,15 +542,13 @@ theorem diag_unarySharing_of_sharingSim {F Wire : ℕ → Type*} {d : ℕ → �
     (hG : Game.IndistinguishableWithin (binarySharingRealGame G)
       (binarySharingIdealGame selI selI sim) BinWithin ε)
     (mapRes : ℕ → TargetResource → SourceResource)
-    (hWithin : ∀ n r adv (badv : BinarySharingAdversary F Wire d), UnWithin n r adv →
-      badv.intProbes n = adv.intProbes n → badv.outProbes n = adv.outProbes n →
-      BinWithin n (mapRes n r) badv) :
+    (hWithin : ∀ n r adv, UnWithin n r adv →
+      BinWithin n (mapRes n r) (diagSharingAdv adv)) :
     Game.IndistinguishableWithin (unarySharingRealGame fun n => (G n).diag)
       (unarySharingIdealGame selI fun n O_int O_out aI => sim n O_int O_out aI aI)
       UnWithin (fun n r => ε n (mapRes n r)) := by
   simpa only [one_mul, add_zero] using Game.IndistinguishableWithin.of_reduction hG diagSharingAdv
-    mapRes (fun _ _ => 1) (fun _ _ => 0)
-    (fun n r adv hadv => hWithin n r adv (diagSharingAdv adv) hadv rfl rfl)
+    mapRes (fun _ _ => 1) (fun _ _ => 0) hWithin
     fun n _ adv _ => by
       simp only [unarySharingRealGame, binarySharingRealGame, unarySharingIdealGame,
         binarySharingIdealGame, diagSharingAdv, BinaryGadget.diag, UnaryGadget.observe,
@@ -1005,13 +1002,13 @@ theorem not_indistinguishableWithin_binaryProbe_fullIn {F Wire : ℕ → Type*} 
     (hWithin : ∀ adv, adv.intProbes n₀ = Finset.univ.image inWire → adv.outProbes n₀ = ∅ →
       Within n₀ r₀ adv)
     (hin : ∀ a b, ∀ tr ∈ ((G n₀).eval a b).support, ∀ i, tr.wires (inWire i) = a i)
-    {s₀ s₁ s₂ : F n₀} (hne : s₀ ≠ s₁) (hε : ε n₀ r₀ < (2 : ℝ≥0)⁻¹) :
+    {s₀ s₁ : F n₀} (hne : s₀ ≠ s₁) (hε : ε n₀ r₀ < (2 : ℝ≥0)⁻¹) :
     ¬ ∃ sim : ∀ n (O_int : Finset (Wire n)) (O_out : Finset (Fin (d n + 1))),
         PMF (ProbeView (F n) O_int O_out),
       Game.IndistinguishableWithin (binaryProbeRealGame G) (binaryProbeIdealGame sim) Within ε := by
   classical
   refine not_indistinguishableWithin_binaryProbe_pointAdv G Within ε (Finset.univ.image inWire) ∅
-    s₀ s₁ s₂ _ (hWithin _ (by simp [binaryProbePointAdv]) (by simp [binaryProbePointAdv]))
+    s₀ s₁ 0 _ (hWithin _ (by simp [binaryProbePointAdv]) (by simp [binaryProbePointAdv]))
     (hWithin _ (by simp [binaryProbePointAdv]) (by simp [binaryProbePointAdv]))
     (by rw [advantage_binaryProbe_fullIn_eq_one G n₀ inWire hin hne]
         exact lt_of_lt_of_eq (add_lt_add hε hε) (by norm_num))
@@ -1074,12 +1071,13 @@ theorem not_succWithin_brokenMulGuess (F : ℕ → Type*)
   exact hε
 
 private noncomputable def unarySharingPointAdv {F Wire : ℕ → Type*} {d : ℕ → ℕ}
-    [∀ n, Zero (F n)] (n₀ : ℕ) (O_int : Finset (Wire n₀)) (O_out : Finset (Fin (d n₀ + 1)))
+    [∀ n, Nonempty (F n)] (n₀ : ℕ) (O_int : Finset (Wire n₀)) (O_out : Finset (Fin (d n₀ + 1)))
     (a₀ : Sharing (F n₀) (d n₀)) (D : ProbeView (F n₀) O_int O_out → Bool) :
     UnarySharingAdversary F Wire d where
   intProbes m := if hm : m = n₀ then hm.symm ▸ O_int else ∅
   outProbes m := if hm : m = n₀ then hm.symm ▸ O_out else ∅
-  chooseSharing m := if hm : m = n₀ then hm.symm ▸ PMF.pure a₀ else PMF.pure 0
+  chooseSharing m := if hm : m = n₀
+    then hm.symm ▸ PMF.pure a₀ else PMF.pure fun _ => Classical.arbitrary (F m)
   distinguish m := if hm : m = n₀
     then fun _ v => PMF.pure (D (pointProbeCast hm v))
     else fun _ _ => PMF.pure false
@@ -1087,7 +1085,7 @@ private noncomputable def unarySharingPointAdv {F Wire : ℕ → Type*} {d : ℕ
 /-- Separation between `t`-PINI and `t`-SNI (`idGadget`): although `idGadget` is `t`-PINI, no
 simulator `(selI, sim)` satisfying the `t`-SNI budget `(selI n₀ ∅ {0}).card = 0` achieves concrete
 `ε`-indistinguishability on `unarySharingRealGame` for `ε n₀ r₀ < 2⁻¹`. -/
-theorem not_indistinguishableWithin_idGadget_tSNI (F : ℕ → Type*) [∀ n, Zero (F n)]
+theorem not_indistinguishableWithin_idGadget_tSNI (F : ℕ → Type*) [∀ n, Nonempty (F n)]
     {d : ℕ → ℕ} {Resource : Type*}
     (Within : ℕ → Resource → UnarySharingAdversary F (fun _ => Empty) d → Prop)
     (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (r₀ : Resource)
@@ -1486,7 +1484,7 @@ private example :
   refine ⟨S, fun n O_int O_out aI => simBin n O_int O_out aI aI, fun _ O_int O_out hle => ?_,
     diag_unarySharing_of_sharingSim (fun _ => maskedAdd (ZMod 2) 1)
       (fun n O_int O_out => S n O_int O_out ∪ O_out) simBin hBin (fun _ r => r)
-      fun _ _ _ _ hadv h1 h2 => by simpa [h1, h2] using hadv⟩
+      fun _ _ _ hadv => hadv⟩
   simpa only [S, hle, ↓reduceDIte] using
     (Classical.choose_spec (Classical.choose_spec (h O_int O_out hle))).1
 
@@ -1564,8 +1562,7 @@ private example :
     (fun adv h1 h2 => by simp [WithinBinaryProbeBound, h1, h2]) (by norm_num)
     ⟨_, binaryProbe_indistinguishableWithin_of_sharingSim (fun _ => brokenMul (ZMod 2) 1)
       selIa selIb sim hshare (fun _ r => r) (fun n _ adv hadv => (hcard n _ _ hadv).1)
-      (fun n _ adv hadv => (hcard n _ _ hadv).2)
-      (fun _ _ _ _ hadv h1 h2 => by simpa [WithinBinaryProbeBound, h1, h2] using hadv)⟩
+      (fun n _ adv hadv => (hcard n _ _ hadv).2) (fun _ _ _ hadv => hadv)⟩
 
 -- Positive and negative `unaryProbeGuessGame` & `binaryProbeGuessGame` instances
 private example :
@@ -1644,11 +1641,12 @@ private example :
 
 private example :
     ¬ Game.SuccWithin (unaryProbeGuessGame fun _ => (iswMul (ZMod 2) 1).diag)
-      (fun _ (_ : Unit) adv => adv.intProbes 0 = diagBadProbes 1 ∧ adv.outProbes 0 = ∅)
+      (fun n (_ : Unit) adv => (adv.intProbes n).card + (adv.outProbes n).card ≤ 1)
       (fun _ (_ : Unit) => (8 : ℝ≥0)⁻¹ * 5) :=
   not_succWithin_iswMul_diag_guess_zmod2 (d := fun _ => 1)
-    (fun _ (_ : Unit) adv => adv.intProbes 0 = diagBadProbes 1 ∧ adv.outProbes 0 = ∅)
-    (fun _ (_ : Unit) => (8 : ℝ≥0)⁻¹ * 5) 0 () (by decide) (fun adv h1 h2 => ⟨h1, h2⟩) (by norm_num)
+    (fun n (_ : Unit) adv => (adv.intProbes n).card + (adv.outProbes n).card ≤ 1)
+    (fun _ (_ : Unit) => (8 : ℝ≥0)⁻¹ * 5) 0 () le_rfl
+    (fun _ h1 h2 => by simpa [h1, h2] using card_diagBadProbes_le le_rfl) (by norm_num)
 
 private example :
     ¬ ∃ sim : ℕ → ∀ (O_int : Finset (MulWire 2)) (O_out : Finset (Fin 3)),
@@ -1663,11 +1661,12 @@ private example :
 
 private example :
     ¬ Game.SuccWithin (unaryProbeGuessGame fun _ => (iswMul (ZMod 2) 2).diag)
-      (fun _ (_ : Unit) adv => adv.intProbes 0 = diagBadProbes 2 ∧ adv.outProbes 0 = ∅)
+      (fun n (_ : Unit) adv => (adv.intProbes n).card + (adv.outProbes n).card ≤ 2)
       (fun _ (_ : Unit) => (16 : ℝ≥0)⁻¹ * 9) :=
   not_succWithin_iswMul_diag_guess_zmod2 (d := fun _ => 2)
-    (fun _ (_ : Unit) adv => adv.intProbes 0 = diagBadProbes 2 ∧ adv.outProbes 0 = ∅)
-    (fun _ (_ : Unit) => (16 : ℝ≥0)⁻¹ * 9) 0 () (by decide) (fun adv h1 h2 => ⟨h1, h2⟩)
+    (fun n (_ : Unit) adv => (adv.intProbes n).card + (adv.outProbes n).card ≤ 2)
+    (fun _ (_ : Unit) => (16 : ℝ≥0)⁻¹ * 9) 0 () (by decide)
+    (fun _ h1 h2 => by simpa [h1, h2] using card_diagBadProbes_le (k := 2) (by decide))
     (by norm_num)
 
 private example :
