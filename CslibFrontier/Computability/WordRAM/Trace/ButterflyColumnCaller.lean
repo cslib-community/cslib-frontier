@@ -87,7 +87,7 @@ theorem exec {m base r k w s : ℕ} (z : Signals r) (c : Column r)
   let input := initial r k w base state pc dest result i x.mem
   have loadRun : ExecWithin m (load source)
       (x.banks (initial r k w 0 0 0 0 0 i x.mem).regs) (x.banks input.regs) 6 :=
-    copyBank_exec_banks pcWord (by decide) x _ _
+    copyBank_exec_banks pcWord x _ _
       (fun j => (initial_argument r k w base state pc dest result i x.mem j).trans (hInput j).symm)
       (initial_frame r k w base state pc dest result i x.mem)
   obtain ⟨u, run, hm, hpc, hOld, hNew⟩ :=

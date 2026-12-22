@@ -27,26 +27,36 @@ public section
 
 namespace Cslib.WordRAM
 
-/-- Use the low bank to populate an injective list of destinations in the high bank.
-The same source register may supply several arguments. -/
+/-- Use the low bank to populate the selected destinations in the high bank.
+Sources may repeat and coincident destinations must agree on the value to install. -/
 theorem copyBank_exec_banks {B : Basis} {w s r k : ℕ} {src : Fin k → Fin s} {dst : Fin k → Fin r}
-    (idle : Fin r) (hd : dst.Injective) (x : Data s) (before after : Fin r → ℕ)
+    (idle : Fin r) (x : Data s) (before after : Fin r → ℕ)
     (hz : ∀ i, after (dst i) = x.regs (src i))
     (ht : ∀ j, (∀ i, dst i ≠ j) → after j = before j) :
     ExecWithin w (copyBank (B := B) (Fin.castAdd r ∘ src) (Fin.natAdd s ∘ dst)
       (Fin.natAdd s idle)) (x.banks before) (x.banks after) (k + 1) := by
-  have inj := Fin.natAdd_injective r s
-  obtain ⟨y, hy, hym, hRead, hFrame⟩ := copyBank_exec (B := B) _ _ (Fin.natAdd s idle)
-    (inj.comp hd) (fun i j => Fin.castAdd_ne_natAdd (src i) (dst j)) w (x.banks before)
-  suffices y = x.banks after by rwa [← this]
-  refine Data.ext (funext <| Fin.addCases (fun j => ?_) fun j => ?_) hym
-  · rw [hFrame _ fun i => (Fin.castAdd_ne_natAdd j (dst i)).symm]
-    simp only [Data.banks, Fin.addCases_left]
-  · simp only [Data.banks, Fin.addCases_right]
-    by_cases h : ∃ i, dst i = j
-    · obtain ⟨i, rfl⟩ := h
-      exact (hRead i).trans (by simp only [Data.banks, Fin.addCases_left, hz])
-    · rw [hFrame _ fun i he => h ⟨i, inj he⟩, ht j fun i he => h ⟨i, he⟩]
-      simp only [Data.banks, Fin.addCases_right]
+  induction k generalizing before with
+  | zero =>
+    have eq : after = before := funext fun j => ht j fun i => Fin.elim0 i
+    subst after
+    exact ExecWithin.copy_self
+  | succ k ih =>
+    let next := Function.update before (dst 0) (after (dst 0))
+    have step : (x.banks before).set (Fin.natAdd s (dst 0))
+        ((x.banks before).regs (Fin.castAdd r (src 0))) = x.banks next := by
+      refine Data.ext (funext <| Fin.addCases (fun j => ?_) fun j => ?_) rfl
+      · simp only [Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd j (dst 0)),
+          Data.banks, Fin.addCases_left]
+      · simp only [Data.set_regs, Function.update_apply, (Fin.natAdd_injective r s).eq_iff,
+          Data.banks, Fin.addCases_right, Fin.addCases_left, next, hz]
+    have rest := ih (src := fun i => src i.succ) (dst := fun i => dst i.succ)
+      next (fun i => hz i.succ) (fun j hj => by
+        by_cases he : j = dst 0
+        · simp [next, he]
+        rw [show next j = before j from Function.update_of_ne he _ _]
+        exact ht j (Fin.cases (Ne.symm he) hj))
+    rw [copyBank, show k + 1 + 1 = 1 + (k + 1) by omega]
+    exact (step ▸ (ExecWithin.copy (B := B) (w := w) (x := x.banks before)
+      (d := Fin.natAdd s (dst 0)) (s := Fin.castAdd r (src 0)))).seq rest
 
 end Cslib.WordRAM
