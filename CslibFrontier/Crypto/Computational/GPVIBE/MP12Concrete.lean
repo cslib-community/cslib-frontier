@@ -697,17 +697,6 @@ theorem negligible_gpvSampleZCoordError {m : ℕ → ℕ} {inp : ℕ → SampleZ
     exact mul_le_mul_of_nonneg_left (by linarith only [ht1, ht2, ht3]) (Nat.cast_nonneg _)
   negligible eventually hbound
 
-/-- Asymptotic IND-ID-CPA security step for `gpvMPTrapdoorIdeal` and strict-PPT `gpvSampleZVec`
-under `DecisionLWE`.
-
-Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
-* Only the reduction's simulator preimage sampler `gpvSampleZVec` and the constructed LWE
-  distinguisher carry `IsPPTOn` / `IsPPT` certificates; `gpvMPTrapdoorIdeal` itself remains
-  `noncomputable` (rejection-truncated ideal `SampleD` quantized by a table of size `N`) and
-  `hquant` requires exponential quantization precision `N κ ≥ 2 ^ κ * (2 * bound κ + 1) ^ m`.
-* `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler` (which memoizes keys in
-  `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`;
-  reconciliation and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
 private theorem closeTo_ite_one {α : Type*} {P : Prop} [Decidable P] {μ ν : PMF α} {ε : ℝ≥0}
     (h : P → CloseTo μ ν ε) :
     CloseTo μ ν (↑(if P then ε else (1 : ℝ≥0)) : ℝ≥0∞) := by
@@ -748,6 +737,17 @@ private theorem bound_tail_of_width_tail {n mbar w η_R bound κ : ℕ} {sSq : �
   rw [← Real.sqrt_mul hsSq, mul_comm]
   exact (Real.sqrt_le_sqrt htp).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
 
+/-- Asymptotic IND-ID-CPA security step for `gpvMPTrapdoorIdeal` and strict-PPT `gpvSampleZVec`
+under `DecisionLWE`.
+
+Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
+* Only the reduction's simulator preimage sampler `gpvSampleZVec` and the constructed LWE
+  distinguisher carry `IsPPTOn` / `IsPPT` certificates; `gpvMPTrapdoorIdeal` itself remains
+  `noncomputable` (rejection-truncated ideal `SampleD` quantized by a table of size `N`) and
+  `hquant` requires exponential quantization precision `N κ ≥ 2 ^ κ * (2 * bound κ + 1) ^ m`.
+* `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler` (which memoizes keys in
+  `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`;
+  reconciliation and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
 theorem gpvMPTrapdoorIdeal_negligible_of_decisionLWE {n mbar w η η_R bound N : ℕ → ℕ}
     (hN : ∀ κ, 0 < N κ) {inp : ℕ → SampleZInput} (hn : ComputableInPolyTime n encUnary encUnary)
     (hmbar : ComputableInPolyTime mbar encUnary encUnary)
