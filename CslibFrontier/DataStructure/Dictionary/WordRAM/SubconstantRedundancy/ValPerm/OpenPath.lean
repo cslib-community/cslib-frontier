@@ -9,6 +9,7 @@ module
 
 -- ValPerm.SlotDecode transitively exports CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Common
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -33,53 +34,55 @@ items for Pass 2 (`ValPerm.TwoPass`).
    `freshValLow` sentinel handling (`slotCodeLevel = 0`).
 3. **Pass 1 open-path loop (`openPathStepProg`, `openPathLoopProg`)**: resolves all terminal items
    (`nextFn j = none`) and walks backward along `prev` chains in `2 * len` steps, certified by
-   `realizes_openPathStep`, `realizes_openPathLoop`, and `openPathLoop_spec`.
+   `realizes_openPathStep`, `realizes_openPathLoop`, and `openPathLoop_spec` (marking done
+   precisely the items satisfying `ReachesSink nextFn`, so every conflict-cycle item stays undone
+   with its original value intact).
 
-Note: this module parallels `Cslib.DataStructure.Dictionary.WordRAM.ValPerm` (`Basic.lean`,
-`OpenPath.lean`, `Realize.lean`), which implements two-pass value permutation over separate
-word-aligned `BitPackedArray`s. Here every table (`oldCode`, `newCode`, `next`, `prev`, `done`,
-`LevelDesc`, external slot table, root-pool directory, and value slots) lives at arbitrary sub-word
-bit offsets inside a single shared bitstream `e.streamBase`, so disjointness and framing are stated
-over bit intervals (`BitSliceDisj`, `valPermFramePred`) rather than separate word-aligned regions.
-`OpenPathState` is kept local rather than imported from `WordRAM.ValPerm.Basic` to avoid pulling
-the word-aligned `BitPackedArrayProg`/`ValPermArrays` public import surface into
-`SubconstantRedundancy.ValPerm`.
+Note: this module shares the storage-independent `ValPermGraph`, `OpenPathState`, and
+`card_filter_insert_one` declarations via `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Common`,
+while paralleling the storage-specific routines in `Cslib.DataStructure.Dictionary.WordRAM.ValPerm`
+(`Basic.lean`, `OpenPath.lean`, `Realize.lean`). Unlike word-aligned `ValPermArrays`, every table
+here (`oldCode`, `newCode`, `next`, `prev`, `done`, `LevelDesc`, external slot table, root-pool
+directory, and value slots) lives at arbitrary sub-word bit offsets inside a single shared
+bitstream `e.streamBase`, so separation and framing are stated over bit intervals (`BitSliceDisj`,
+`valPermFramePred`) under `Bitstream`'s `2`-word padded-block contract.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.BitSliceDisj`,
-  `stridedSpan`, `encodeOptFin`, `valPermFramePred`: bit-interval disjointness, strided array
+  `stridedSpan`, `encodeOptFin`, `valPermFramePred`: ordered bit-interval separation, strided array
   span, option-index encoding, and shared Pass 1/Pass 2 preservation predicate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.ValPermEnv`,
   `encValPermEnv`, `readOldCode`, `readNewCode`, `readOldSlotVal`, `readNext`, `readPrev`,
   `readDone`: runtime descriptor (`35` words) and pure bitstream accessors.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.ValPermLayout`,
-  `ValPermMetaDisj`, `ValPermGraph`, `ValPermMetaLoaded`, `ValPermSlotsBounded`, `ValPermMemInv`:
-  bitstream placement, conflict-graph, metadata, and value-routing invariants.
+  `ValPermMetaDisj`, `ValPermGraph`, `ReachesSink`, `ValPermMetaLoaded`, `ValPermSlotsBounded`,
+  `ValPermMemInv`: bitstream placement, conflict-graph, sink-reachability, metadata, and
+  value-routing invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.readOldSlotProg`,
   `writeNewSlotProg`, `writeNewAndDoneProg`, `copySlotDoneProg`, `ValPermWritePost`: atomic
   value-slot operations and shared postcondition bundle.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.OpenPathState`,
-  `openPathStepProg`, `OpenPathStepPre`, `openPathLoopProg`, `OpenPathLoopPost`: Pass 1 loop
-  state, programs, and postcondition bundle.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.openPathStepProg`,
+  `OpenPathStepPre`, `openPathLoopProg`, `OpenPathLoopPost`: Pass 1 loop programs (reusing
+  `WordRAM.ValPerm.OpenPathState`), safety domain, and postcondition bundle.
 
 ## Main results
 
-* `readOldSlotVal_lt`, `valPermMetaDisj_of_ge_cut`, `valPermMetaLoaded_congr`, `nextFn_inj`:
-  payload width bound, cutpoint disjointness, frame congruence across `ValPermMemInv`-preserving
-  updates, and forward-edge injectivity.
-* `realizes_readOldSlot`, `readOldSlot_framedTriple`, `realizes_writeNewSlot`,
-  `writeNewSlot_framedTriple`, `realizes_writeNewAndDone`, `writeNewAndDone_spec`,
-  `realizes_copySlotDone`, `copySlotDone_spec`: atomic safety and `Memory.FramedTriple` specs.
+* `readOldSlotVal_lt`, `valPermMetaDisj_of_ge_cut`, `valPermMetaLoaded_congr`: payload width bound,
+  cutpoint disjointness, and frame congruence across `ValPermMemInv`-preserving updates.
+* `realizes_readOldSlot`, `readOldSlot_framedTriple`, `memoryCost_readOldSlotProg_pos`,
+  `realizes_writeNewSlot`, `writeNewSlot_framedTriple`, `memoryCost_writeNewSlotProg_pos`,
+  `realizes_writeNewAndDone`, `writeNewAndDone_spec`, `realizes_copySlotDone`, `copySlotDone_spec`:
+  atomic safety, positive-cost lower bounds, and `Memory.FramedTriple` specs.
 * `realizes_openPathStep`, `realizes_openPathLoop`, `openPathLoop_spec`: Pass 1 loop safety and
   exact `Memory.FramedTriple` (`cost ≤ 248 * e.len`) postcondition for `ValPerm.TwoPass`.
 
 ## Implementation notes
 
 In addition to Pass 1's loop specification (`openPathLoop_spec`), this module exports the shared
-value-slot operations (`writeNewAndDone_spec`, `copySlotDone_spec`, `readOldSlot_framedTriple`)
-and invariant/cardinality helpers (`ValPermMemInv`, `valPermMetaLoaded_congr`,
-`valPermLayout_frontier_congr`, `nextFn_inj`, `card_filter_insert_one`, `card_filter_lt_of_zero`)
+value-slot operations (`writeNewAndDone_spec`, `copySlotDone_spec`, `readOldSlot_framedTriple`,
+`memoryCost_readOldSlotProg_pos`, `memoryCost_writeNewSlotProg_pos`) and invariant helpers
+(`ValPermMemInv`, `ReachesSink`, `valPermMetaLoaded_congr`, `valPermLayout_frontier_congr`)
 consumed directly by the Pass 2 cycle-following module `ValPerm.TwoPass`.
 
 ## References
@@ -95,13 +98,16 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.Dictionary.WordRAM.ValPerm
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 
-/-! ## Section 1: Common Bit-Slice, Cardinality, and Span Helpers -/
+/-! ## Section 1: Common Bit-Slice and Span Helpers -/
 
-/-- Two half-open bit intervals `[a, a + wa)` and `[b, b + wb)` are disjoint. -/
+/-- Ordered separation of two half-open bit intervals `[a, a + wa)` and `[b, b + wb)`: either
+`a + wa ≤ b` or `b + wb ≤ a`. Strictly stronger than set disjointness when `wa = 0` or `wb = 0`
+(for example `¬ BitSliceDisj 1 0 0 3`), matching `Bitstream.readBitsAt_writeBitsAt_of_disjoint`. -/
 abbrev BitSliceDisj (a wa b wb : ℕ) : Prop :=
   a + wa ≤ b ∨ b + wb ≤ a
 
@@ -119,40 +125,7 @@ private theorem bitSliceDisj_sub_right {a wa b wb b' wb' : ℕ}
   · exact Or.inl (by omega)
   · exact Or.inr (by omega)
 
-/-- Setting one non-`1` entry `p a ≠ 1` to `q a = 1` while keeping all other entries unchanged
-increases the cardinality of the `{i | _ = 1}` filter by `1`. -/
-theorem card_filter_insert_one {len : ℕ} (p q : Fin len → ℕ) (a : Fin len)
-    (hpa : p a ≠ 1) (hqa : q a = 1) (hother : ∀ i ≠ a, q i = p i) :
-    ((Finset.univ : Finset (Fin len)).filter fun i => q i = 1).card =
-      ((Finset.univ : Finset (Fin len)).filter fun i => p i = 1).card + 1 := by
-  have heq : (Finset.univ.filter fun i => q i = 1) =
-      insert a (Finset.univ.filter fun i => p i = 1) := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    by_cases hi : i = a
-    · subst hi
-      exact ⟨fun _ => Or.inl rfl, fun _ => hqa⟩
-    · exact ⟨fun h => Or.inr (by
-        rw [← hother i hi]
-        exact h), fun h => h.elim (fun h' => absurd h' hi) fun h' => by
-        rw [hother i hi, h']⟩
-  rw [heq, Finset.card_insert_of_notMem]
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact hpa
-
-/-- If some entry satisfies `p a ≠ 1`, strictly fewer than `len` entries satisfy `p i = 1`. -/
-theorem card_filter_lt_of_zero {len : ℕ} (p : Fin len → ℕ) {a : Fin len} (hpa : p a ≠ 1) :
-    ((Finset.univ : Finset (Fin len)).filter fun i => p i = 1).card < len := by
-  have hss : (Finset.univ.filter fun i : Fin len => p i = 1) ⊂ Finset.univ := by
-    rw [Finset.ssubset_iff_subset_ne]
-    refine ⟨Finset.filter_subset _ _, fun heq => ?_⟩
-    have hmem : a ∈ Finset.univ.filter fun i : Fin len => p i = 1 := heq.symm ▸ Finset.mem_univ a
-    exact hpa (Finset.mem_filter.mp hmem).2
-  simpa only [Finset.card_fin] using Finset.card_lt_card hss
-
-/-- Containment of a contiguous element `[base + i * width, base + i * width + width)` inside
-`[base, base + len * width)`. -/
-theorem slice_elem_bounds {base i len width : ℕ} (hi : i < len) :
+private theorem slice_elem_bounds {base i len width : ℕ} (hi : i < len) :
     base ≤ base + i * width ∧ base + i * width + width ≤ base + len * width := by
   have hm : (i + 1) * width ≤ len * width := Nat.mul_le_mul_right width hi
   rw [Nat.add_mul, Nat.one_mul] at hm
@@ -281,7 +254,13 @@ theorem readOldSlotVal_lt {e : ValPermEnv} (hfresh : e.freshValLow < 2 ^ e.valLo
 @[expose] def readDone (e : ValPermEnv) (mem : ℕ → ℕ) (i : ℕ) : ℕ :=
   readBitsAt e.streamBase (e.doneBitOff + i) 1 e.w mem
 
-/-- Bitstream layout bounds for `ValPermEnv` within `[e.streamBase, s.frontier)`. -/
+/-- Bitstream layout bounds for `ValPermEnv` within the padded-word block
+`[e.streamBase, e.streamBase + packedWords totalBits 1 w) ⊆ [e.streamBase, s.frontier)`.
+Metadata arrays (`oldCode`, `newCode`, `next`, `prev`, `done`, `desc`, `extTab`, `poolDir`) satisfy
+logical end bounds `≤ totalBits`, whereas decoded payload value slots follow `Bitstream`'s
+padded-word contract: `ValidActiveSlotCode.off_lt` bounds each starting offset `< totalBits` and
+`valLowBits ≤ w` keeps every `e.valLowBits`-bit read/write inside the `2`-word padded block (so a
+payload slice starting near `totalBits` may extend up to `w - 1` bits into the `2`-word padding). -/
 structure ValPermLayout (w totalBits : ℕ) (e : ValPermEnv) (s : Memory.State) : Prop where
   /-- Embedded slot-code decoder layout inside `[0, totalBits)`. -/
   decLayout : SlotDecodeLayout w totalBits e.dec s
@@ -293,8 +272,6 @@ structure ValPermLayout (w totalBits : ℕ) (e : ValPermEnv) (s : Memory.State) 
   slotBits_pos : 1 ≤ e.slotBits
   /-- Slot-code width fits in one machine word. -/
   slotBits_le : e.slotBits ≤ w
-  /-- Slot-code stride fits in a `w`-bit register. -/
-  fit_codeStride : Fits w e.codeStride
   /-- Pointer width is positive (`1 ≤ ptrBits`). -/
   ptrBits_pos : 1 ≤ e.ptrBits
   /-- Pointer width fits in one machine word. -/
@@ -376,14 +353,27 @@ structure ValPermGraph (e : ValPermEnv) (oldCode oldOff newOff : Fin e.len → �
   /-- Target value slots `newOff i` and `newOff j` (`i ≠ j`) are pairwise disjoint. -/
   new_pairwise_disj : ∀ i j : Fin e.len, i ≠ j →
     BitSliceDisj (newOff i) e.valLowBits (newOff j) e.valLowBits
-  /-- Conflict pointers `nextFn` and `prevFn` form mutual partial inverses. -/
-  edge_iff : ∀ i j : Fin e.len, nextFn i = some j ↔ prevFn j = some i
+  /-- Conflict pointers `nextFn` and `prevFn` form a partial bijection (`WordRAM.ValPermGraph`). -/
+  graph : WordRAM.ValPermGraph e.len nextFn prevFn
   /-- `newOff i` is disjoint from active `oldOff j` unless `nextFn i = some j`. -/
   new_old_disj : ∀ i j : Fin e.len, slotCodeLevel e.dec.shiftBits (oldCode j) ≠ 0 →
     nextFn i ≠ some j → BitSliceDisj (newOff i) e.valLowBits (oldOff j) e.valLowBits
 
+/-- `ReachesSink nextFn i` holds iff following `nextFn` from `i` reaches a terminal item
+(`nextFn t = none`) in finitely many steps (equivalently, `i` lies on an open path rather than
+a conflict cycle). -/
+inductive ReachesSink {len : ℕ} (nextFn : Fin len → Option (Fin len)) : Fin len → Prop where
+  /-- A terminal item (`nextFn i = none`) reaches a sink immediately. -/
+  | tail {i : Fin len} (h : nextFn i = none) : ReachesSink nextFn i
+  /-- Any item stepping via `nextFn i = some j` to an item reaching a sink also reaches a sink. -/
+  | step {i j : Fin len} (h : nextFn i = some j) (hr : ReachesSink nextFn j) :
+      ReachesSink nextFn i
+
 /-- Predicate asserting that `mem` holds `oldCode`, `newCode`, `nextFn`, `prevFn`, and decodes
-all active `oldCode`/`newCode` entries to `oldOff`/`newOff`. -/
+all active `oldCode`/`newCode` entries to `oldOff`/`newOff` with `ValidActiveSlotCode`
+(guaranteeing starting bit offsets `< totalBits` under `Bitstream`'s `2`-word padded-block
+contract, where each `e.valLowBits ≤ w`-bit payload slice may extend up to `w - 1` bits into
+padding). -/
 structure ValPermMetaLoaded (w totalBits : ℕ) (e : ValPermEnv)
     (oldCode newCode oldOff newOff : Fin e.len → ℕ)
     (nextFn prevFn : Fin e.len → Option (Fin e.len)) (mem : ℕ → ℕ) : Prop where
@@ -664,13 +654,6 @@ theorem valPermMetaLoaded_congr {w totalBits : ℕ} {e : ValPermEnv}
       hl.decLayout.pool_valid.hslab hl.decLayout.rootU1_lt hv
     exact ⟨hv', heq'.trans hoff⟩
 
-/-- Forward conflict-edge injectivity derived from `ValPermGraph.edge_iff`. -/
-theorem nextFn_inj {e : ValPermEnv} {oldCode oldOff newOff : Fin e.len → ℕ}
-    {nextFn prevFn : Fin e.len → Option (Fin e.len)}
-    (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
-    {i₁ i₂ j : Fin e.len} (h1 : nextFn i₁ = some j) (h2 : nextFn i₂ = some j) : i₁ = i₂ :=
-  Option.some.inj (((hg.edge_iff i₁ j).mp h1).symm.trans ((hg.edge_iff i₂ j).mp h2))
-
 /-! ## Section 3: Atomic Value-Slot Programs -/
 
 /-- Read item `idx`'s `valLowBits`-bit value: returns `e.freshValLow` when `oldCode[idx]` has
@@ -783,7 +766,11 @@ private theorem readCode_framedTriple {w totalBits : ℕ} {e : ValPermEnv}
   dsimp only at hr_code
   simpa only [hew, ValPermEnv.w] using hr_code
 
-/-- `Memory.FramedTriple` specification for `readOldSlotProg` (`cost ≤ 56`, read-only `∅`). -/
+/-- `Memory.FramedTriple` specification for `readOldSlotProg` (`cost ≤ 56`, read-only `∅`).
+Active decoded payload reads follow `Bitstream`'s padded-word contract: `off < totalBits` and
+`e.valLowBits ≤ w` ensure every accessed word lies within
+`[e.streamBase, e.streamBase + packedWords totalBits 1 w)` (possibly using up to `w - 1` bits of
+the `2`-word padding when `off + e.valLowBits > totalBits`). -/
 theorem readOldSlot_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx : ℕ} {s : Memory.State}
     (hl : ValPermLayout w totalBits e s) (hlt : idx < e.len)
     (hv : slotCodeLevel e.dec.shiftBits (readOldCode e s.mem idx) ≠ 0 →
@@ -827,7 +814,8 @@ private theorem readOldSlot_state_and_result {w : ℕ} {e : ValPermEnv} {idx : �
   obtain ⟨_, _, hres, hst, -, -, hr, rfl⟩ := (readOldSlot_framedTriple hl hlt hv).exists_eq
   exact ⟨hst, hres.trans hr⟩
 
-/-- Lower bound `2 ≤ memoryCost (readOldSlotProg (e, idx)) s` for `Realizes.iterate₀`. -/
+/-- Lower bound `2 ≤ memoryCost (readOldSlotProg (e, idx)) s` for `Realizes.iterate₀`
+(used by both Pass 1 `realizes_openPathLoop` and Pass 2 `cycleStepProg` loop realization). -/
 theorem memoryCost_readOldSlotProg_pos (e : ValPermEnv) (idx : ℕ) (s : Memory.State) :
     2 ≤ memoryCost (readOldSlotProg (e, idx)) s := by
   dsimp only [readOldSlotProg]
@@ -881,7 +869,11 @@ theorem realizes_writeNewSlot : Realizes .exact writeNewSlotProg
       | fits [hv.off_lt, hl.valLowBits_le, hbd, hl.newCode_le, hdl.fit_totalBits, hw_lt,
           hnc_w, hcs_w, hsb_w, hvl_w, hidx_w]
 
-/-- `Memory.FramedTriple` specification for `writeNewSlotProg` (`cost ≤ 58`). -/
+/-- `Memory.FramedTriple` specification for `writeNewSlotProg` (`cost ≤ 58`).
+The decoded payload write follows `Bitstream`'s padded-word contract: `off < totalBits` and
+`e.valLowBits ≤ w` keep all modified words inside the `2`-word padded block
+`[e.streamBase, e.streamBase + packedWords totalBits 1 w)` (so a slice starting near `totalBits`
+may extend up to `w - 1` bits into the padding). -/
 theorem writeNewSlot_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx val : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hlt : idx < e.len)
@@ -921,7 +913,9 @@ private theorem writeNewSlot_state {w : ℕ} {e : ValPermEnv} {idx val : ℕ} {s
   obtain ⟨_, _, _, hst, -, -, _, rfl⟩ := (writeNewSlot_framedTriple hwf hl hlt hv).exists_eq
   exact hst
 
-/-- Lower bound `2 ≤ memoryCost (writeNewSlotProg ((e, idx), val)) s` for `Realizes.iterate₀`. -/
+/-- Lower bound `2 ≤ memoryCost (writeNewSlotProg ((e, idx), val)) s` for `Realizes.iterate₀`
+(used by Pass 2 `cycleStepProg` loop realization when closing a cycle with
+`writeNewAndDoneProg`). -/
 theorem memoryCost_writeNewSlotProg_pos (e : ValPermEnv) (idx val : ℕ) (s : Memory.State) :
     2 ≤ memoryCost (writeNewSlotProg ((e, idx), val)) s := by
   dsimp only [writeNewSlotProg]
@@ -958,7 +952,10 @@ theorem realizes_writeNewAndDone : Realizes .exact writeNewAndDoneProg
       | exact ⟨tb, hdl.pool_valid.hw, hw, hw, hdn_pos, hfr_eq.symm ▸ hdl.streamEnd_le_frontier⟩
       | fits [hdn_pos, hdl.fit_totalBits, h1_lt, hw_lt, hdn_w, hidx_w]
 
-/-- `Memory.FramedTriple` contract for `writeNewAndDoneProg` (`cost ≤ 62`). -/
+/-- `Memory.FramedTriple` contract for `writeNewAndDoneProg` (`cost ≤ 62`).
+Follows `Bitstream`'s padded-word contract for the decoded `e.valLowBits ≤ w`-bit payload write
+(`off < totalBits`, extending at most `w - 1` bits into the `2`-word padding) while confining all
+writes to `[e.streamBase, e.streamBase + packedWords totalBits 1 w)`. -/
 theorem writeNewAndDone_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx val : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hlt : idx < e.len)
@@ -1221,22 +1218,6 @@ theorem copySlotDone_spec {w totalBits : ℕ} {e : ValPermEnv}
 
 /-! ## Section 4: Pass 1 Open-Path Loop (`openPathStepProg`, `openPathLoopProg`) -/
 
-/-- Loop state for the `2 * len`-step open-path pass (`openPathLoopProg`). -/
-structure OpenPathState where
-  /-- Current phase (`0` = scanning outer index `k`, `1` = walking backward along `prev`). -/
-  mode : ℕ
-  /-- Current outer scan index `k ≤ e.len`. -/
-  k : ℕ
-  /-- Current backward-walk item index `cur < e.len` when `mode = 1`. -/
-  cur : ℕ
-  deriving DecidableEq
-
-/-- Faithful `3`-word register encoding of `OpenPathState`. -/
-word_enc_structure encOpenPathState : OpenPathState where
-  mode : wordWords, k : wordWords, cur : wordWords
-
-instance : WordEncoding OpenPathState := ⟨3, encOpenPathState⟩
-
 /-- Single flat step of the open-path pass (`openPathLoopProg`). -/
 @[expose] def openPathStepProg : ValPermEnv × OpenPathState → Memory.Prog OpenPathState
   | (e, st) =>
@@ -1371,6 +1352,7 @@ private structure OpenPathInv (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len →
   k_le : st.k ≤ e.len
   mem_inv : ValPermMemInv w e newOff nextFn origVal mem
   tails_done_lt : ∀ j : Fin e.len, j.val < st.k → nextFn j = none → readDone e mem j.val = 1
+  done_reaches : ∀ i : Fin e.len, readDone e mem i.val = 1 → ReachesSink nextFn i
   mode0_edges : st.mode = 0 → ∀ i j : Fin e.len, nextFn i = some j →
     (readDone e mem i.val = 1 ↔ readDone e mem j.val = 1)
   mode1_state : st.mode = 1 → ∃ _hk : st.k < e.len, ∃ hc : st.cur < e.len,
@@ -1389,11 +1371,12 @@ private theorem openPathPot_lt_of_active {w : ℕ} {e : ValPermEnv} {newOff : Fi
     (hact : ¬(st.mode = 0 ∧ st.k = e.len)) : openPathPot e st mem < 2 * e.len := by
   rw [openPathPot, Nat.two_mul]
   rcases hinv.mode_valid with hm0 | hm1
-  · exact Nat.add_lt_add_of_lt_of_le (lt_of_le_of_ne hinv.k_le (fun h => hact ⟨hm0, h⟩))
+  · exact Nat.add_lt_add_of_lt_of_le (lt_of_le_of_ne hinv.k_le fun h => hact ⟨hm0, h⟩)
       ((Finset.card_filter_le (Finset.univ : Finset (Fin e.len)) _).trans_eq (Finset.card_fin _))
   · obtain ⟨_, hc, _, hcur0, _, _⟩ := hinv.mode1_state hm1
-    exact Nat.add_lt_add_of_le_of_lt hinv.k_le (card_filter_lt_of_zero
-      (fun j : Fin e.len => readDone e mem j.val) (a := ⟨st.cur, hc⟩) (hcur0 ▸ Nat.zero_ne_one))
+    exact Nat.add_lt_add_of_le_of_lt hinv.k_le ((Finset.card_lt_card (Finset.filter_ssubset.mpr
+      ⟨⟨st.cur, hc⟩, Finset.mem_univ _, fun h => Nat.zero_ne_one (hcur0.symm.trans h)⟩)).trans_eq
+      (Finset.card_fin e.len))
 
 private theorem openPathInv_copyAndStep_none {w : ℕ} {e : ValPermEnv}
     {oldCode oldOff newOff : Fin e.len → ℕ}
@@ -1404,13 +1387,14 @@ private theorem openPathInv_copyAndStep_none {w : ℕ} {e : ValPermEnv}
     (hmem₁ : ValPermMemInv w e newOff nextFn origVal m₁)
     (hcp_dm : ∀ j : Fin e.len, readDone e m₁ j.val = if j = x then 1 else readDone e m₀ j.val)
     (htails : ∀ j : Fin e.len, j.val < k → nextFn j = none → readDone e m₀ j.val = 1)
+    (hdone_r₁ : ∀ j : Fin e.len, readDone e m₁ j.val = 1 → ReachesSink nextFn j)
     (hdk1' : readDone e m₁ k = 1)
     (hx_out : ∀ z : Fin e.len, nextFn x = some z → readDone e m₀ z.val = 1)
     (hedges_other : ∀ i j : Fin e.len, nextFn i = some j → i ≠ x →
       (readDone e m₀ i.val = 1 ↔ readDone e m₀ j.val = 1))
     (hpf : prevFn x = none) :
     OpenPathInv w e newOff nextFn origVal ⟨0, k + 1, cur₀⟩ m₁ := by
-  refine ⟨Or.inl rfl, hk, hmem₁, fun j hj hnj => ?_, fun _ i j hij => ?_,
+  refine ⟨Or.inl rfl, hk, hmem₁, fun j hj hnj => ?_, hdone_r₁, fun _ i j hij => ?_,
     fun h => absurd h Nat.zero_ne_one⟩
   · by_cases hjk : j.val = k
     · exact hjk ▸ hdk1'
@@ -1419,7 +1403,7 @@ private theorem openPathInv_copyAndStep_none {w : ℕ} {e : ValPermEnv}
       · rfl
       · exact htails j (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) hjk) hnj
   · have hjx : j ≠ x := fun h => by
-      cases hpf.symm.trans ((hg.edge_iff i x).mp (h ▸ hij))
+      cases hpf.symm.trans ((hg.graph.next_iff_prev i x).mp (h ▸ hij))
     rw [hcp_dm i, hcp_dm j, ite_eq_right hjx]
     by_cases hix : i = x
     · subst hix
@@ -1437,6 +1421,7 @@ private theorem openPathInv_copyAndStep_some {w : ℕ} {e : ValPermEnv}
     (hmem₁ : ValPermMemInv w e newOff nextFn origVal m₁)
     (hcp_dm : ∀ j : Fin e.len, readDone e m₁ j.val = if j = x then 1 else readDone e m₀ j.val)
     (htails : ∀ j : Fin e.len, j.val < k → nextFn j = none → readDone e m₀ j.val = 1)
+    (hdone_r₁ : ∀ j : Fin e.len, readDone e m₁ j.val = 1 → ReachesSink nextFn j)
     (hx0 : readDone e m₀ x.val = 0)
     (hdk1' : readDone e m₁ k = 1)
     (hx_out : ∀ z : Fin e.len, nextFn x = some z → readDone e m₀ z.val = 1)
@@ -1444,12 +1429,12 @@ private theorem openPathInv_copyAndStep_some {w : ℕ} {e : ValPermEnv}
       (readDone e m₀ i.val = 1 ↔ readDone e m₀ j.val = 1))
     (hpf : prevFn x = some p) :
     OpenPathInv w e newOff nextFn origVal ⟨1, k, p.val⟩ m₁ := by
-  have hpx_edge : nextFn p = some x := (hg.edge_iff p x).mpr hpf
+  have hpx_edge : nextFn p = some x := (hg.graph.next_iff_prev p x).mpr hpf
   have hpx_ne : p ≠ x := fun heq =>
     absurd ((hx_out x (heq ▸ hpx_edge)).symm.trans hx0) Nat.one_ne_zero
   have hp0_s : readDone e m₀ p.val = 0 := (hmem₀.done_bit p).resolve_right fun h1 =>
     absurd (((hedges_other p x hpx_edge hpx_ne).mp h1).symm.trans hx0) Nat.one_ne_zero
-  refine ⟨Or.inr rfl, hk.le, hmem₁, fun j hj hnj => ?_, fun h => absurd h Nat.one_ne_zero,
+  refine ⟨Or.inr rfl, hk.le, hmem₁, fun j hj hnj => ?_, hdone_r₁, fun h => absurd h Nat.one_ne_zero,
     fun _ => ⟨hk, p.isLt, hdk1', (hcp_dm p).trans ((ite_eq_right hpx_ne).trans hp0_s),
       ⟨x, hpx_edge, (hcp_dm x).trans (ite_eq_left rfl)⟩, fun i j hij => ?_⟩⟩
   · rw [hcp_dm j]
@@ -1459,7 +1444,7 @@ private theorem openPathInv_copyAndStep_some {w : ℕ} {e : ValPermEnv}
   · rw [hcp_dm i, hcp_dm j]
     by_cases hjx : j = x
     · subst hjx
-      have hip := nextFn_inj hg hij hpx_edge
+      have hip := hg.graph.next_inj hij hpx_edge
       subst hip
       rw [ite_eq_right hpx_ne, ite_eq_left rfl]
       exact ⟨fun h => absurd (hp0_s.symm.trans h) Nat.zero_ne_one, fun h => absurd rfl h.2⟩
@@ -1512,6 +1497,8 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
     (hmeta : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s.mem)
     (hmem : ValPermMemInv w e newOff nextFn origVal s.mem)
     (htails : ∀ j : Fin e.len, j.val < k → nextFn j = none → readDone e s.mem j.val = 1)
+    (hdone_r : ∀ j : Fin e.len, readDone e s.mem j.val = 1 → ReachesSink nextFn j)
+    (hx_r : ReachesSink nextFn x)
     (hx0 : readDone e s.mem x.val = 0)
     (hold_x : readOldSlotVal e s.mem x.val = origVal x)
     (hk_done : x.val = k ∨ readDone e s.mem k = 1)
@@ -1542,6 +1529,9 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
     split_ifs with hkx
     · rfl
     · exact hk_done.resolve_left fun h => hkx (Fin.ext h.symm)
+  have hdone_r₁ : ∀ j : Fin e.len, readDone e s₁.mem j.val = 1 → ReachesSink nextFn j := fun j hj =>
+    if hjx : j = x then hjx ▸ hx_r
+    else hdone_r j (by rwa [hcp_dm j, ite_eq_right hjx] at hj)
   have hpot_inc : ∀ m k' c, k ≤ k' → openPathPot e ⟨mode, k, cur₀⟩ s.mem + 1 ≤
       openPathPot e ⟨m, k', c⟩ s₁.mem := fun m k' c hk' => by
     dsimp only [openPathPot]
@@ -1553,15 +1543,15 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
   cases hpf : prevFn x with
   | none =>
     rw [hpf, readPrev, encodeOptFin] at hpr_eq
-    have hinv' := openPathInv_copyAndStep_none (cur₀ := cur₀) x hk hg hmem₁ hcp_dm htails hdk1'
-      hx_out hedges_other hpf
+    have hinv' := openPathInv_copyAndStep_none (cur₀ := cur₀) x hk hg hmem₁ hcp_dm htails hdone_r₁
+      hdk1' hx_out hedges_other hpf
     have hpot' : ¬((⟨mode, k, cur₀⟩ : OpenPathState).mode = 0 ∧ k = e.len) → _ :=
       fun _ => hpot_inc 0 (k + 1) cur₀ (Nat.le_succ k)
     framed_triple [ite_eq_left hpr_eq]
   | some p =>
     rw [hpf, readPrev, encodeOptFin] at hpr_eq
-    have hinv' := openPathInv_copyAndStep_some x p hk hg hmem hmem₁ hcp_dm htails hx0 hdk1'
-      hx_out hedges_other hpf
+    have hinv' := openPathInv_copyAndStep_some x p hk hg hmem hmem₁ hcp_dm htails hdone_r₁ hx0
+      hdk1' hx_out hedges_other hpf
     have hpot' : ¬((⟨mode, k, cur₀⟩ : OpenPathState).mode = 0 ∧ k = e.len) → _ :=
       fun _ => hpot_inc 1 k p.val le_rfl
     framed_triple [ite_eq_right (fun h => Nat.succ_ne_zero p.val (hpr_eq.symm.trans h)), hpr_eq]
@@ -1577,7 +1567,7 @@ private theorem openPathInv_mode0_skip {w : ℕ} {e : ValPermEnv}
     by_cases hjk : j.val = k
     · exact hjk ▸ htk ((show j = ⟨k, hk⟩ from Fin.ext hjk) ▸ hnj)
     · exact hinv.tails_done_lt j (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) hjk) hnj,
-   hinv.mode0_edges, fun h => absurd h Nat.zero_ne_one⟩
+   hinv.done_reaches, hinv.mode0_edges, fun h => absurd h Nat.zero_ne_one⟩
 
 private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
     {oldCode newCode oldOff newOff : Fin e.len → ℕ}
@@ -1594,7 +1584,7 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
   rcases st with ⟨_, k, cur⟩
   cases hm
   have hdl := hl.decLayout
-  have hew := hdl.pool_valid.hw
+  have hew : e.w = w := hdl.pool_valid.hw
   obtain ⟨hw, _, _, htb_pos⟩ := slotDecodeLayout_w_bounds hdl
   refine ⟨⟨totalBits, hl, slotsBounded_of_meta hmeta, fun _ => hinv.k_le,
     fun h => absurd rfl h⟩, ?_⟩
@@ -1619,8 +1609,8 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
           (hinv.mem_inv.done_bit i).resolve_right fun h1 =>
             absurd (((hinv.mode0_edges rfl i ⟨k, hk⟩ hi).mp h1).symm.trans hd0) Nat.one_ne_zero
         have hsub := openPathCopyAndStep_ft (mode := 0) (cur₀ := cur) ⟨k, hk⟩ hk
-          hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hd0 hold_k
-          (Or.inl rfl) (fun z hz => by cases hnf.symm.trans hz)
+          hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hinv.done_reaches (ReachesSink.tail hnf)
+          hd0 hold_k (Or.inl rfl) (fun z hz => by cases hnf.symm.trans hz)
           fun i j hij _ => hinv.mode0_edges rfl i j hij
         framed_triple [ite_eq_right hd_ne, ite_eq_left hnx_eq]
       | some nxt =>
@@ -1660,7 +1650,8 @@ private theorem openPathStep_mode1_ft {w totalBits : ℕ} {e : ValPermEnv}
     hinv.mem_inv.old_ok ⟨cur, hc⟩ fun i hi => (hinv.mem_inv.done_bit i).resolve_right fun h1 =>
       absurd (((hedges i ⟨cur, hc⟩ hi).mp h1).1.symm.trans hdc0) Nat.one_ne_zero
   have hsub := openPathCopyAndStep_ft (mode := 1) (cur₀ := cur) ⟨cur, hc⟩ hk
-    hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hdc0 hold_c (Or.inr hdk1)
+    hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hinv.done_reaches
+    (ReachesSink.step hnz (hinv.done_reaches z hdz1)) hdc0 hold_c (Or.inr hdk1)
     (fun u hu => Option.some.inj (hnz.symm.trans hu) ▸ hdz1)
     (fun i j hij hix => ⟨fun h1 => ((hedges i j hij).mp h1).1,
       fun h1 => (hedges i j hij).mpr ⟨h1, hix⟩⟩)
@@ -1685,6 +1676,9 @@ structure OpenPathLoopPost (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → �
   /-- Synchronizes `done` along every forward conflict edge (`nextFn i = some j`). -/
   edges_iff : ∀ i j : Fin e.len, nextFn i = some j →
     (readDone e s₂.mem i.val = 1 ↔ readDone e s₂.mem j.val = 1)
+  /-- Only items reaching a sink (`ReachesSink nextFn i`) are marked done, so every conflict-cycle
+  item remains strictly undone (`done = 0`) with its original value intact via `mem_inv.old_ok`. -/
+  done_reaches : ∀ i : Fin e.len, readDone e s₂.mem i.val = 1 → ReachesSink nextFn i
   /-- Preserves every bitstream slice satisfying `valPermFramePred e newOff`. -/
   frame : ∀ off width, valPermFramePred e newOff off width →
     readBitsAt e.streamBase off width w s₂.mem =
@@ -1700,9 +1694,10 @@ private abbrev OpenPathLoopInv (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len �
     readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s₁.mem)
 
 /-- Full Pass 1 specification for `openPathLoopProg ((e, ⟨0, 0, 0⟩), 2 * e.len)` assuming
-`done[0 .. e.len - 1]` starts at `0`: marks every open-path item (`done = 1`, value placed at
-`newOff j`), preserves all cycle items (`ValPermMemInv`), maintains every open-chain invariant,
-and preserves every bitstream slice disjoint from `done` and `newOff` in `cost ≤ 248 * e.len`. -/
+`done[0 .. e.len - 1]` starts at `0`: marks done precisely the items satisfying `ReachesSink nextFn`
+(placing their `origVal j` at `newOff j`), leaves every conflict-cycle item strictly undone
+(`done = 0`) with its original value intact (`ValPermMemInv`), and preserves every bitstream slice
+disjoint from `done` and `newOff` in `cost ≤ 248 * e.len`. -/
 theorem openPathLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
     {oldCode newCode oldOff newOff : Fin e.len → ℕ}
     {nextFn prevFn : Fin e.len → Option (Fin e.len)} {origVal : Fin e.len → ℕ}
@@ -1718,9 +1713,9 @@ theorem openPathLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
       OpenPathLoopPost w e newOff nextFn origVal s₁ s₂ := by
   have hinv₀ : OpenPathInv w e newOff nextFn origVal ⟨0, 0, 0⟩ s₁.mem :=
     ⟨Or.inl rfl, Nat.zero_le _, ⟨fun j => Or.inl (hdone₀ j),
-      fun j hj => absurd ((hdone₀ j).symm.trans hj) Nat.zero_ne_one, fun j _ => hold₀ j⟩,
-      fun _ hj => absurd hj (Nat.not_lt_zero _), fun _ i j _ => by rw [hdone₀ i, hdone₀ j],
-      fun h => absurd h Nat.zero_ne_one⟩
+      fun j hj => absurd hj (hdone₀ j ▸ Nat.zero_ne_one), fun j _ => hold₀ j⟩,
+      fun _ hj => (Nat.not_lt_zero _ hj).elim, fun j hj => absurd hj (hdone₀ j ▸ Nat.zero_ne_one),
+      fun _ i j _ => by rw [hdone₀ i, hdone₀ j], fun h => absurd h Nat.zero_ne_one⟩
   unfold openPathLoopProg
   refine And.imp_right (fun h => h.mono (by omega) fun _ _ h' => h')
     (Memory.FramedTriple.iterate (OpenPathLoopInv w e newOff nextFn origVal s₁)
@@ -1736,14 +1731,13 @@ theorem openPathLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
             if hact : st.mode = 0 ∧ st.k = e.len then Or.inl ((hstay hact).1.symm ▸ hact)
             else Or.inr (le_trans (Nat.succ_le_succ (ht_pot.resolve_left hact)) (hinc hact)),
             fun off wd hf => (hfm' off wd hf).trans (ht_frame off wd hf)⟩⟩)
-      fun st t ⟨ht_fr, ht_wf, ht_inv, ht_pot, ht_frame⟩ _ => by
-        have hdone := ht_pot.elim id fun hinc => Classical.byContradiction fun hact =>
-          Nat.not_lt_of_ge hinc (openPathPot_lt_of_active ht_inv hact)
-        exact ⟨ht_fr, ht_wf, ht_inv.mem_inv,
-          fun j => ht_inv.tails_done_lt j (hdone.2.symm ▸ j.isLt),
-          ht_inv.mode0_edges hdone.1, ht_frame⟩)
+      fun st t ⟨hfr, hwf, hinv, hpot, hfm⟩ _ => by
+        have hdone := hpot.elim id fun hinc => Classical.byContradiction fun hact =>
+          Nat.not_lt_of_ge hinc (openPathPot_lt_of_active hinv hact)
+        exact ⟨hfr, hwf, hinv.mem_inv, fun j => hinv.tails_done_lt j (hdone.2.symm ▸ j.isLt),
+          hinv.mode0_edges hdone.1, hinv.done_reaches, hfm⟩)
 
-/-! ## Section 5: Unconditional Non-Vacuity & Execution Witness -/
+/-! ## Section 5: Unconditional Non-Vacuity & Execution Witnesses -/
 
 private example :
     let pool : RootPoolEnv := ⟨16, 0, 0, 42, 1, 1, 2, 1, 2, 2⟩
@@ -1765,7 +1759,7 @@ private example :
     split_ifs <;> decide⟩
   have hl : ValPermLayout 16 300 e s₀ := by
     refine ⟨⟨⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
   let oldCode : Fin 2 → ℕ := ![0, packSlotCode 2 2 1 0]
   let newCode : Fin 2 → ℕ := ![packSlotCode 2 2 1 0, packSlotCode 2 2 1 1]
   let oldOff : Fin 2 → ℕ := ![0, 256]
@@ -1785,7 +1779,7 @@ private example :
       fun i => by fin_cases i <;> decide,
       Fin.forall_fin_two.mpr ⟨hcut _ _ (by decide), hcut _ _ (by decide)⟩,
       fun i j hne => by fin_cases i <;> fin_cases j <;> first | exact absurd rfl hne | decide,
-      fun i j => by fin_cases i <;> fin_cases j <;> decide,
+      ⟨fun i j => by fin_cases i <;> fin_cases j <;> decide⟩,
       fun i j h1 h2 => by
         fin_cases i <;> fin_cases j <;> first | exact absurd (by decide) h1 | exact absurd rfl h2 |
           decide⟩
@@ -1806,6 +1800,58 @@ private example :
   have h1 : readBitsAt 0 259 2 16 t.mem = 1 := hpost.mem_inv.new_ok 1 hd1
   rw [show s' = t from ht]
   exact ⟨hl, hsafe, h0, h1, hd0, hd1, hfm⟩
+
+private example :
+    let pool : RootPoolEnv := ⟨16, 0, 0, 42, 1, 1, 2, 1, 2, 2⟩
+    let dec : SlotDecodeCfg := ⟨2, 2, 0, 1, 2, 1, 46, 2, 190, 2, 238, 238, 2, 3, pool⟩
+    let e : ValPermEnv := ⟨1, 2, 6, 6, 206, 218, 2, 230, 234, 270, 3, dec⟩
+    let s₀ : Memory.State := ⟨fun a =>
+      if a = 13 then 36873 else if a = 14 then 1088 else if a = 16 then 1 else 0, 21⟩
+    let s' := (Memory.spec 0).clientState s₀ (openPathLoopProg ((e, ⟨0, 0, 0⟩), 2 * e.len))
+    ValPermLayout 16 300 e s₀ ∧
+    iterationSafe openPathStepProg OpenPathStepPre 16 e (2 * e.len) ⟨0, 0, 0⟩ s₀ ∧
+    readDone e s'.mem 0 = 0 ∧
+    readOldSlotVal e s'.mem 0 = 1 := by
+  intro pool dec e s₀ s'
+  have hwf : Memory.WellFormed 16 s₀ := ⟨by decide, fun a => by
+    dsimp only [s₀]
+    split_ifs <;> decide⟩
+  have hl : ValPermLayout 16 300 e s₀ := by
+    refine ⟨⟨⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
+  let code0 : Fin 1 → ℕ := ![packSlotCode 2 2 1 0]
+  let off0 : Fin 1 → ℕ := ![256]
+  let loopFn : Fin 1 → Option (Fin 1) := ![some 0]
+  have hleaf : ValidActiveSlotCode 16 300 dec s₀.mem (packSlotCode 2 2 1 0) :=
+    ⟨by decide, fun h1 => absurd h1 (by decide), fun _ hlt => absurd hlt (by decide),
+      fun _ _ => ⟨by decide, by decide⟩, fun _ hgt => absurd hgt (by decide)⟩
+  let hcut : ∀ off width, 238 ≤ off → ValPermMetaDisj e off width := fun off width h =>
+    valPermMetaDisj_of_ge_cut h (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  have hg : ValPermGraph e code0 off0 off0 loopFn loopFn :=
+    ⟨hcut _ _ (by decide), Fin.forall_fin_one.mpr fun _ => by decide,
+      Fin.forall_fin_one.mpr (by decide), Fin.forall_fin_one.mpr (hcut _ _ (by decide)),
+      fun i j hne => absurd (Subsingleton.elim i j) hne,
+      ⟨Fin.forall_fin_one.mpr (Fin.forall_fin_one.mpr Iff.rfl)⟩,
+      Fin.forall_fin_one.mpr (Fin.forall_fin_one.mpr fun _ hne => absurd rfl hne)⟩
+  have hmeta : ValPermMetaLoaded 16 300 e code0 code0 off0 off0 loopFn loopFn s₀.mem :=
+    ⟨Fin.forall_fin_one.mpr (by decide), Fin.forall_fin_one.mpr (by decide),
+      Fin.forall_fin_one.mpr (by decide), Fin.forall_fin_one.mpr (by decide),
+      Fin.forall_fin_one.mpr fun _ => ⟨hleaf, by decide⟩,
+      Fin.forall_fin_one.mpr ⟨hleaf, by decide⟩⟩
+  obtain ⟨hsafe, hft⟩ := openPathLoop_spec (origVal := ![1]) hwf hl hg hmeta
+    (Fin.forall_fin_one.mpr (by decide)) (Fin.forall_fin_one.mpr (by decide))
+  obtain ⟨_, t, -, ht, -, -, hpost⟩ := hft.exists_eq
+  have hnot_sink : ∀ x, ¬ ReachesSink loopFn x := fun x hr => by
+    induction hr with
+    | tail h => exact absurd ((congrArg loopFn (Fin.eq_zero _)).symm.trans h) (by decide)
+    | step _ _ ih => exact ih
+  have hd0 : readDone e t.mem 0 = 0 :=
+    (hpost.mem_inv.done_bit 0).resolve_right fun h1 => hnot_sink 0 (hpost.done_reaches 0 h1)
+  have hold : readOldSlotVal e t.mem 0 = 1 :=
+    hpost.mem_inv.old_ok 0 (Fin.forall_fin_one.mpr fun _ => hd0)
+  rw [show s' = t from ht]
+  exact ⟨hl, hsafe, hd0, hold⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
