@@ -26,7 +26,7 @@ follows never touches the extra qubits, so its runs for different bases have dis
 the measurement sees the uniform mixture over `x < 2 ^ n` of the runs on the basis input `x`
 (`Cslib.Quantum.measureProb_randomBaseCodes`, from `Cslib.Quantum.measureProb_sum_embedState`).
 
-For odd `N > 1` that is not a prime power and `2 N ≤ 2 ^ n`, at least a sixth of the bases split
+For `N > 1` that is not a prime power and `N ≤ 2 ^ n`, at least a sixth of the bases split
 `N` (`Cslib.Quantum.two_pow_le_six_mul_card_splitting`): either `gcd (x, N)` is already a proper
 divisor, or `x` is a unit of even order `r` with `x ^ (r / 2) ≠ -1`. In the second case Kitaev's
 order finding and the classical post-processing succeed with probability at least
@@ -36,8 +36,8 @@ Together (`Cslib.Quantum.exists_kitaevRandomBase_factor`): one run finds a prope
 probability at least `(1 - 4 m exp (-K / 800)) / (24 n)`.
 
 **Scope.** Step 5d of the Shor plan (issue 20506), first part. One run succeeds with probability
-`Ω(1 / n)`; repeating it `O(n)` times, deciding even `N` and prime powers classically, and moving
-the instance to the start of the register are the remaining steps. The constants are not optimized.
+`Ω(1 / n)`; repeating it `O(n)` times, deciding prime powers classically, and moving the instance
+to the start of the register are the remaining steps. The constants are not optimized.
 
 ## Main definitions
 
@@ -192,19 +192,23 @@ private theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List B
   · exact ⟨by simp, by simp, by simp; omega⟩
   · exact wellFormed_hadamardCodes (by omega) g hg
 
-/-- **Averaging over a random base.** Let `N > 1` be odd and not a prime power, with
-`2 N ≤ 2 ^ n`. If every base `x < 2 ^ n` that splits `N` (a proper gcd with `N`, or a unit of even
-order `r` with `x ^ (r / 2) ≠ -1`) has score at least `c ≥ 0`, and every score is nonnegative, then
-the average score over `x < 2 ^ n` is at least `c / 6`. -/
-theorem div_six_le_sum_div_of_splitting {N n : ℕ} (hodd : Odd N) (h1 : 1 < N)
-    (hpp : ¬ IsPrimePow N) (hn : 2 * N ≤ 2 ^ n) {f : ℕ → ℝ} (hf0 : ∀ x, 0 ≤ f x) {c : ℝ}
-    (hc : 0 ≤ c) (hf : ∀ x : ℕ, x < 2 ^ n → (x : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨
+/-- **Averaging over a random base.** Let `N > 1` not be a prime power, with `N ≤ 2 ^ n`. If
+every base `x < 2 ^ n` that splits `N` (a proper gcd with `N`, or a unit of even order `r` with
+`x ^ (r / 2) ≠ -1`) has score at least `c`, and every score is nonnegative, then the average score
+over `x < 2 ^ n` is at least `c / 6`. -/
+private theorem div_six_le_sum_div_of_splitting {N n : ℕ} (h1 : 1 < N) (hpp : ¬ IsPrimePow N)
+    (hn : N ≤ 2 ^ n) {f : ℕ → ℝ} (hf0 : ∀ x, 0 ≤ f x) {c : ℝ}
+    (hf : ∀ x : ℕ, x < 2 ^ n → (x : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨
       Nat.Coprime x N ∧ Even (orderOf (x : ZMod N)) ∧
         (x : ZMod N) ^ (orderOf (x : ZMod N) / 2) ≠ -1 → c ≤ f x) :
     c / 6 ≤ ∑ x ∈ range (2 ^ n), f x / 2 ^ n := by
   set G := (range (2 ^ n)).filter fun x : ℕ => (x : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨
     Nat.Coprime x N ∧ Even (orderOf (x : ZMod N)) ∧ (x : ZMod N) ^ (orderOf (x : ZMod N) / 2) ≠ -1
-  have h6 : 2 ^ n ≤ 6 * #G := two_pow_le_six_mul_card_splitting hodd h1 hpp hn
+  have hsum : 0 ≤ ∑ x ∈ range (2 ^ n), f x / 2 ^ n :=
+    sum_nonneg fun _ _ => div_nonneg (hf0 _) (by positivity)
+  rcases lt_or_ge c 0 with hc | hc
+  · linarith
+  have h6 : 2 ^ n ≤ 6 * #G := two_pow_le_six_mul_card_splitting h1 hpp hn
   have h6' : (2 : ℝ) ^ n ≤ 6 * #G := by exact_mod_cast h6
   calc c / 6 ≤ #G * c / 2 ^ n := by
         rw [le_div_iff₀ (by positivity)]
@@ -217,7 +221,7 @@ theorem div_six_le_sum_div_of_splitting {N n : ℕ} (hodd : Odd N) (h1 : 1 < N)
 
 /-- **A factor from order finding with a random base.** There are uniform classical circuits
 `C (n, es)`, built from a width `n` (in unary) and exponents `es` (in binary) alone, such that the
-following holds for odd `N > 1` that is not a prime power, with `2 N ≤ 2 ^ n`. Start
+following holds for `N > 1` that is not a prime power, with `N < 2 ^ n`. Start
 `|0…0⟩|N⟩|0…0⟩|1⟩` on `W` qubits and `n` more zero qubits, draw a base `x < 2 ^ n` with Hadamard
 gates on the last `n` qubits and copy it into the base register, run Kitaev's circuit around
 `C (n, kitaevExps m K)` with `2 n ≤ m + 2`, and measure. Then `gcd (x, N)` or
@@ -232,7 +236,7 @@ theorem exists_kitaevRandomBase_factor :
         6 * p.eval (encProd encUnary (encList encNat) (n, es)).length + 5 * (es.length + 3 * n)) ∧
       (∀ a, GateCode.IsClassical (w a) (C a)) ∧
       ∀ (n m K W : ℕ), w (n, kitaevExps m K) ≤ W → 2 * n ≤ m + 2 →
-        ∀ N : ℕ, Odd N → 1 < N → ¬ IsPrimePow N → 2 * N ≤ 2 ^ n →
+        ∀ N : ℕ, 1 < N → ¬ IsPrimePow N → N < 2 ^ n →
         1 / (24 * n) * (1 - 4 * m * exp (-(K : ℝ) / 800)) ≤
           measureProb
             (Circuit.run (Circuit.ofPhaseCodes (W + n)
@@ -247,7 +251,7 @@ theorem exists_kitaevRandomBase_factor :
                 (phaseDecodeBits m K (List.ofFn fun j : Fin (m * 2 * K) => readBit X j)) ∈
                 N.properDivisors.erase 1) := by
   obtain ⟨w, C, p, hw, hC, hwle, hlen, hcl, hrun⟩ := exists_kitaevRegOrderFinding_factor
-  refine ⟨w, C, p, hw, hC, hwle, hlen, hcl, fun n m K W hW hmn N hodd hN hpp hNn => ?_⟩
+  refine ⟨w, C, p, hw, hC, hwle, hlen, hcl, fun n m K W hW hmn N hN hpp hNn => ?_⟩
   set t := m * 2 * K
   set ε := 1 - 4 * m * exp (-(K : ℝ) / 800)
   have hn : (1 : ℝ) ≤ n := by
@@ -315,8 +319,7 @@ theorem exists_kitaevRandomBase_factor :
       exact Or.inr hX
   have h24 : 1 / (24 * n : ℝ) * ε = 1 / (4 * n) * ε / 6 := by ring
   rw [h24]
-  exact div_six_le_sum_div_of_splitting hodd hN hpp hNn (fun _ => measureProb_nonneg _ _)
-    (mul_nonneg (by positivity) hε) hgood
+  exact div_six_le_sum_div_of_splitting hN hpp hNn.le (fun _ => measureProb_nonneg _ _) hgood
 
 end Cslib.Quantum
 
