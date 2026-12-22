@@ -24,6 +24,9 @@ of values on an alphabet of size `N` and unit initial norm, squaring yields
 `(32 / 9) * q ^ 3 / N`. [DonFehrMajenzSchaffner2022, Lemma D.1] bounds the same event
 for general oracle algorithms with a different constant. Here the estimate follows from
 summing the transition bounds for the stated sequence of contractions.
+
+For the analogous estimate with a single additive alphabet see
+`Cslib.Crypto.QROM.norm_projDB_compJointRun_le`.
 -/
 
 public section
@@ -84,7 +87,6 @@ theorem norm_collisionProj_le_sum_of_steps (U : ℕ → Matrix I I ℂ) (φ : �
     (hstep : ∀ j < q, φ (j + 1) = (U j).toEuclideanLin (φ j))
     (hU : ∀ j < q, NormBound (U j) 1)
     (hg : ∀ j < q, ∀ i l, U j i l ≠ 0 → dbSize (db i) ≤ dbSize (db l) + 1)
-    (he : ∀ j < q, 0 ≤ ε j)
     (ht : ∀ j < q,
       NormBound (collisionProj db dig * U j * collisionFreeProj db dig j) (ε j)) :
     ‖(collisionProj db dig).toEuclideanLin (φ q)‖ ≤ (∑ j ∈ range q, ε j) * ‖φ 0‖ := by
@@ -99,8 +101,11 @@ theorem norm_collisionProj_le_sum_of_steps (U : ℕ → Matrix I I ℂ) (φ : �
     rw [hstep j hn, sum_range_succ, add_mul]
     refine ⟨hs.toEuclideanLin (hg j hn), ?_, ?_⟩
     · exact (hU j hn _).trans (by simpa using hnorm)
-    · exact (hs.norm_collisionProj_apply_le (hU j hn) (ht j hn)).trans
-        (add_le_add hcol (mul_le_mul_of_nonneg_left hnorm (he j hn)))
+    · refine (hs.norm_collisionProj_apply_le (hU j hn) (ht j hn)).trans (add_le_add hcol ?_)
+      rcases le_or_gt 0 (ε j) with he | he
+      · exact mul_le_mul_of_nonneg_left hnorm he
+      · have := (ht j hn).isEmpty_of_neg he
+        rw [Subsingleton.elim (φ j) (φ 0)]
 
 private theorem sum_range_sqrt_le (q : ℕ) :
     ∑ j ∈ range q, Real.sqrt j ≤ 2 / 3 * q * Real.sqrt q := by
@@ -122,10 +127,10 @@ private theorem sum_range_sqrt_le (q : ℕ) :
     rw [e]
     positivity
 
-variable [∀ x, Nonempty (V x)] {Dev Ctrl : Type*}
+variable {Dev Ctrl : Type*}
   [Fintype Dev] [DecidableEq Dev] [Fintype Ctrl] [DecidableEq Ctrl]
 
-private theorem normBound_query (addr : Ctrl → Option X)
+private theorem normBound_query [∀ x, Nonempty (V x)] (addr : Ctrl → Option X)
     {C : (c : Ctrl) → (x : X) → Option (V x) → Matrix Dev Dev ℂ}
     (hC : ∀ c x o, C c x o ∈ unitaryGroup Dev ℂ) {C₀ : Ctrl → Matrix Dev Dev ℂ}
     (hC₀ : ∀ c, NormBound (C₀ c) 1) :
@@ -140,8 +145,11 @@ private theorem normBound_query (addr : Ctrl → Option X)
       (kronecker_mem_unitary (compressedQuery_mem_unitaryGroup (hC c x)) (one_mem _))
   · exact (hC₀ c).kronecker_one
 
-/-- A sequence of compressed queries starting from an empty database. The contractions
-between queries can depend on the database, but cannot change its entries. -/
+/-- Starting from an empty database, apply the contraction `D j` before the
+`(j + 1)`st call to a fixed compressed query. Each contraction may depend on the database
+but must preserve its entries. The bound is evaluated immediately after the last query.
+A final database-preserving contraction commutes with the collision projection and
+therefore cannot increase this norm. -/
 theorem norm_collisionProj_le_of_interleaved (dig : (x : X) → V x → T) {Γ κ : ℕ}
     (hΓ : ∀ x y, x ≠ y → ∀ w : V y, (univ.filter fun v : V x => dig x v = dig y w).card ≤ Γ)
     (hκ0 : 0 < κ) (hκ : ∀ x, κ ≤ Fintype.card (V x)) (addr : Ctrl → Option X)
@@ -158,9 +166,9 @@ theorem norm_collisionProj_le_of_interleaved (dig : (x : X) → V x → T) {Γ �
   let Q := query addr C C₀
   let ε := fun j : ℕ => 2 * Real.sqrt (2 * j * Γ / κ)
   refine (norm_collisionProj_le_sum_of_steps (fun j => Q * D j) φ ε h0
-    (fun j hj => by rw [toEuclideanLin_mul_apply]; exact hstep j hj) ?_ ?_
-    (fun _ _ => by unfold ε; positivity) ?_).trans ?_
+    (fun j hj => by rw [toEuclideanLin_mul_apply]; exact hstep j hj) ?_ ?_ ?_).trans ?_
   · intro j hj
+    have : ∀ x, Nonempty (V x) := fun x => Fintype.card_pos_iff.mp (hκ0.trans_le (hκ x))
     simpa using (normBound_query addr hC hC₀).mul (hD1 j hj)
   · intro j hj i l h
     rw [Matrix.mul_apply] at h
