@@ -26,6 +26,12 @@ including their constant terms. Expanding the power leaves only tuples on
 which every such polynomial sums to zero. The loss from changing signs is
 exactly twice the total weight of the surviving tuples of odd sign parity.
 
+Odd moments vanish because adding the constant one negates the correlation.
+Below order eight, a tuple annihilating all quadratics has even multiplicity
+at each point, so its sign is unchanged by any twist. At order eight the
+vertices of a three-dimensional affine cube can detect a nonquadratic twist.
+Repeated pairs extend this witness to all higher even orders.
+
 ## Main definitions
 
 * `Cslib.BooleanAnalysis.DicksonBent.quadraticMoment` averages the weighted power.

@@ -29,6 +29,8 @@ Boolean functions of non-balanced weight over a fixed alternating form.
 
 ## Main results
 
+* `Cslib.BooleanAnalysis.DicksonBent.boolAlgDeg_le_two_of_quadPolarForm_add_right`:
+  additivity of the polar form implies algebraic degree at most two.
 * `Cslib.BooleanAnalysis.DicksonBent.card_boolAlgDeg_le_two`: the exact cardinality
   `2 ^ (1 + n + n.choose 2)` of the second-order Reed–Muller code `RM(2, n)`.
 
