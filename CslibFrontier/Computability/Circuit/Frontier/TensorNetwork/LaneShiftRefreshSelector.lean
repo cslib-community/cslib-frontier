@@ -20,6 +20,11 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefre
 The field and demand comparisons fix all physical reads. Matching the
 template at the chosen region then fixes the number of copies and the
 scalar table, including the addresses of its labels.
+
+## Main results
+
+* `refreshFields_selector_shift` compares field lists and selectors given matching templates.
+* `refreshFields_selector_shift_of_indices` derives both comparisons from indexed grid data.
 -/
 
 public section
@@ -96,11 +101,11 @@ theorem refreshFields_selector_shift (number : K → ℕ)
 
 /-- For terms on the same grid the incident widths, local grid direction and numerical
 indices determine both the field list and the selector. -/
-theorem refreshFields_selector_shift_of_indices [Fintype D] {B s C : ℕ} {rate : ℚ}
+theorem refreshFields_selector_shift_of_indices [Fintype D] {d B s C : ℕ} {rate : ℚ}
     {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
       RefreshTable ports (fun a => s * (z a).val) K}
     {dir dir' : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
-    (ip : term.IndexedPayload d₀ B s rate C) (ip' : term'.IndexedPayload d₀ B s rate C)
+    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d B s rate C)
     {anchor : D} (fg : term.FollowsGrid anchor S dir)
     (fg' : term'.FollowsGrid anchor S dir') (number : K → ℕ)
     (region : ∀ k j,
