@@ -128,6 +128,15 @@ theorem checks_iff {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
   · simp [first, c]
   · simp [first, c, funext_iff, forall_and, Butterfly.selected]
 
+-- At the sole cursor the carry is sent on the flip port. Launch ignores the incoming
+-- zero there, but setting the unused outgoing bit still fails the padding check.
+example :
+    let carry : Neighbors.Slot 1 0 1 ((1 + 0) * (1 + 0)) := .inr (0, 0)
+    let flip := direction 1 0 1 1 (cells 1 0) 0 (ordinal carry)
+    flip = true ∧ acceptsBit true flip flip id (fun _ => false) = true ∧
+      acceptsBit true flip flip (fun _ => true) (fun _ => false) = false := by
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- Registers 0–6 hold the bit address, bit width, bucket size, row depth,
 ordinary word count, cursor and low part width respectively. Register 11 returns the side. -/
 def code : Code .exact 12 :=
