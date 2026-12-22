@@ -11,11 +11,18 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryP
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRecordAddresses
 
 /-!
-# Fresh records of a numbered refresh block
+# Refresh port definitions and a freshness interface lemma
 
 Install the selected evaluator alongside the shrinking history. The keys
 reading the original prepared words are exactly those which the block's
 refresh transfer cannot decode as earlier records.
+
+This module provides definitions and one interface lemma. The planned
+coverage proof will combine the shrinking evaluator with the refresh
+evaluator and use the read obligation of each port to prove that the
+combined block still reads its selected prepared words. Keeping the port
+interface separate lets that proof depend on the coverage construction
+without making the port definitions depend on it.
 -/
 
 @[expose] public section
