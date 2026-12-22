@@ -83,7 +83,7 @@ theorem cost_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     cost T growth r k n W + overhead * k ≤ n * 2 ^ T.inputLanes r k *
       (11 * (2 * words * bits) + 16 * (16 * d + Fintype.card D) + (4 + overhead)) := by
   intro words bits
-  have visits := T.depth_lt_volume r factor k hn
+  have visits := T.depth_lt_volume r k hn
   have packed := Nat.mul_le_mul_left 11 (guessBitCharge_le T growth r factor k n W)
   have fields := Nat.mul_le_mul_left 16 (selectionSize_le T r degree factor k n)
   have rows := Nat.mul_le_mul_left (4 + overhead) visits.le

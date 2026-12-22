@@ -76,7 +76,7 @@ theorem inputEnd_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     (factor : 2 ≤ divisor T.degrees) (base rowSize depth : ℕ) {n : ℕ} (hn : 0 < n) :
     inputEnd T r base rowSize depth n ≤
       base + n * 2 ^ T.inputLanes r depth * (rowSize + (16 * d + Fintype.card D)) := by
-  have visits := T.depth_lt_volume r factor depth hn
+  have visits := T.depth_lt_volume r depth hn
   rw [inputEnd, Nat.add_assoc, Nat.add_assoc, Nat.mul_add, Nat.mul_comm rowSize]
   exact Nat.add_le_add_left (Nat.add_le_add (Nat.mul_le_mul_right _ visits.le)
     (selectionSize_le T r degree factor depth n)) _

@@ -58,17 +58,26 @@ theorem inputLanes_eq (r t : ℕ) :
   | zero => simp [inputLanes]
   | succ t ih => rw [inputLanes, laneBits_eq, ih, Nat.succ_mul]; omega
 
-/-- With a nonempty input and at least twofold shrinkage per block, the number
-of visits is strictly smaller than the initial number of positions. -/
-theorem depth_lt_volume (r : ℕ) (factor : 2 ≤ divisor B.degrees) (depth : ℕ) {n : ℕ}
-    (hn : 0 < n) : depth < n * 2 ^ B.inputLanes r depth := by
-  induction depth generalizing n with
-  | zero => exact Nat.mul_pos hn (Nat.two_pow_pos _)
-  | succ k ih =>
-    have smaller := ih (hn.trans_le (B.le_nextBases n))
-    rw [inputLanes, B.positions_eq]
-    exact lt_of_lt_of_le (by omega : k + 1 < B.nextBases n * 2 ^ B.inputLanes r k * 2)
-      (Nat.mul_le_mul_left _ factor)
+/-- Every block consumes at least one lane bit, so on a nonempty input
+the number of visits is strictly smaller than the initial position count. -/
+theorem depth_lt_volume (r depth : ℕ) {n : ℕ} (hn : 0 < n) :
+    depth < n * 2 ^ B.inputLanes r depth := by
+  have bits : 0 < laneBits B.port 0 B.degrees := by
+    cases h : B.degrees with
+    | cons j js => rw [laneBits]; omega
+    | nil =>
+      rw [laneBits, Nat.add_zero]
+      by_contra! zero
+      have size : 2 ^ B.degrees.headD B.port = 1 := by
+        simp [h, Nat.eq_zero_of_le_zero zero]
+      have same : B.slots (.inl ()) = B.slots (.inr (.inl B.slot₀)) := by
+        apply Fin.ext
+        omega
+      cases B.slots.injective same
+  have lanes : depth ≤ B.inputLanes r depth := by
+    rw [B.inputLanes_eq]
+    exact (Nat.le_mul_of_pos_right _ bits).trans (Nat.le_add_right ..)
+  exact (lanes.trans_lt Nat.lt_two_pow_self).trans_le (Nat.le_mul_of_pos_left _ hn)
 
 /-- Base count after a specified number of complete blocks. -/
 def outputBases : ℕ → ℕ → ℕ
