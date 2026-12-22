@@ -27,6 +27,8 @@ This module develops the part of this theory used for codes:
 
 * Remark 6.1: the union of an `n`-dependence system and an `n'`-dependence system is a
   `max n n'`-dependence system (`IsNDependenceSystem.union`).
+* A condition on two (not necessarily distinct) elements defines a `3`-dependence system
+  (`isNDependenceSystem_setOf_exists_rel`).
 * Definition 6.3 and Lemma 6.1(a)–(b): the span of a set, its finite character
   (`DependsOn.exists_finite`) and monotonicity (`subset_depSpan`, `depSpan_mono`), and the
   example after Lemma 6.1 showing that the span need not be idempotent
@@ -52,6 +54,8 @@ This module develops the part of this theory used for codes:
   `0`-dependence system (`isNDependenceSystem_zero_nCodeDependent_zero`). Over one letter the
   `n`-codes for `n ≥ 2` coincide with the `2`-codes, so the alphabet assumption is needed for
   `n ≥ 3`.
+* §6, p. 546: no `n`-dependence system with finite `n` has the codes as its independent sets,
+  over an alphabet with two distinct letters (`setOf_notMem_ne_setOf_isUniquelyDecodable`).
 
 ## References
 
@@ -118,6 +122,22 @@ theorem IsNDependenceSystem.union {n n' : ℕ} (hD : IsNDependenceSystem n D)
       exact Or.inl ⟨M, hM.trans hL', hrest⟩
     · obtain ⟨M, hM, hrest⟩ := (hD' L').mp h
       exact Or.inr ⟨M, hM.trans hL', hrest⟩
+
+/-- The sets containing elements `x`, `y` (not necessarily distinct) with `r x y` form a
+`3`-dependence system. -/
+theorem isNDependenceSystem_setOf_exists_rel (r : S → S → Prop) :
+    IsNDependenceSystem 3 {L : Set S | ∃ x ∈ L, ∃ y ∈ L, r x y} := by
+  intro L
+  constructor
+  · rintro ⟨x, hx, y, hy, h⟩
+    refine ⟨{x, y}, Set.insert_subset hx (Set.singleton_subset_iff.mpr hy), ?_,
+      Set.insert_nonempty _ _, ⟨x, Set.mem_insert _ _, y, by simp, h⟩⟩
+    rcases eq_or_ne x y with rfl | hne
+    · simp
+    · rw [Set.encard_pair hne]
+      decide
+  · rintro ⟨L', hL', -, -, x, hx, y, hy, h⟩
+    exact ⟨x, hL' hx, y, hL' hy, h⟩
 
 /-- The independent sets of a dependence system form a family of finite character. -/
 theorem IsDependenceSystem.isOfFiniteCharacter_compl (hD : IsDependenceSystem D) :
@@ -270,18 +290,18 @@ theorem notMem_prefixDependent_iff {L : Set (List α)} :
 
 /-- Prefix dependence is a `3`-dependence system. -/
 theorem isNDependenceSystem_prefix : IsNDependenceSystem 3 (prefixDependent (α := α)) := by
-  intro L
-  constructor
-  · rintro (h | ⟨x, hx, y, hy, hne, hxy⟩)
-    · exact ⟨{[]}, Set.singleton_subset_iff.mpr h, by simp, Set.singleton_nonempty _,
-        Or.inl rfl⟩
-    · refine ⟨{x, y}, Set.insert_subset hx (Set.singleton_subset_iff.mpr hy), ?_,
-        Set.insert_nonempty _ _, Or.inr ⟨x, Set.mem_insert _ _, y, by simp, hne, hxy⟩⟩
-      rw [Set.encard_pair hne]
-      decide
-  · rintro ⟨L', hL', -, -, h | ⟨x, hx, y, hy, hne, hxy⟩⟩
-    · exact Or.inl (hL' h)
-    · exact Or.inr ⟨x, hL' hx, y, hL' hy, hne, hxy⟩
+  have h : prefixDependent (α := α) =
+      {L | ∃ x ∈ L, ∃ y ∈ L, x = [] ∧ y = [] ∨ x ≠ y ∧ x <+: y} := by
+    ext L
+    constructor
+    · rintro (h | ⟨x, hx, y, hy, h⟩)
+      · exact ⟨[], h, [], h, Or.inl ⟨rfl, rfl⟩⟩
+      · exact ⟨x, hx, y, hy, Or.inr h⟩
+    · rintro ⟨x, hx, y, hy, ⟨rfl, -⟩ | h⟩
+      · exact Or.inl hx
+      · exact Or.inr ⟨x, hx, y, hy, h⟩
+  rw [h]
+  exact isNDependenceSystem_setOf_exists_rel _
 
 /-- Theorem 10.4 for prefix codes: every prefix code of nonempty words is contained in a maximal
 prefix code. -/
@@ -387,6 +407,25 @@ theorem setOf_notMem_ne_setOf_isNCode {n n' : ℕ} (hn : n ≠ 0) (hn' : n' < n 
   rw [hfin.encard_eq_coe_toFinset_card] at hlt
   have hcard' : hfin.toFinset.card < n' := by exact_mod_cast hlt
   refine (hmem G').mp hG'D (IsUniquelyDecodable.isNCode ?_ n)
+  simpa using hpred hfin.toFinset (by simpa using hG') (by omega)
+
+/-- For every natural `n`, over an alphabet with two distinct letters, no `n`-dependence system
+has the codes as its independent sets [JurgensenKonstantinidis1997, §6, p. 546, and the case
+`m = ℵ₀` of Theorem 7.4, p. 563]. The non-codes form a dependence system
+(`isDependenceSystem_notCode`), so this is the claim that this dependence system is not an
+`n`-dependence system for any finite `n`. -/
+theorem setOf_notMem_ne_setOf_isUniquelyDecodable {n : ℕ} {a b : α} (hab : a ≠ b)
+    {D : Set (Set (List α))} (hD : IsNDependenceSystem n D) :
+    {L | L ∉ D} ≠ {L | IsUniquelyDecodable L} := by
+  intro hDL
+  have hmem (L : Set (List α)) : L ∈ D ↔ ¬ IsUniquelyDecodable L := by
+    rw [← not_iff_not, not_not, ← Set.mem_ofPred_eq (p := (· ∉ D)), hDL, Set.mem_ofPred_eq]
+  obtain ⟨G, -, hnot, hpred⟩ := exists_not_isUniquelyDecodable_isNCode_pred n.succ_ne_zero hab
+  obtain ⟨G', hG', hlt, -, hG'D⟩ := (hD _).mp ((hmem _).mpr hnot)
+  have hfin : G'.Finite := G.finite_toSet.subset hG'
+  rw [hfin.encard_eq_coe_toFinset_card] at hlt
+  have hcard : hfin.toFinset.card < n := by exact_mod_cast hlt
+  refine (hmem G').mp hG'D ?_
   simpa using hpred hfin.toFinset (by simpa using hG') (by omega)
 
 end Codes
