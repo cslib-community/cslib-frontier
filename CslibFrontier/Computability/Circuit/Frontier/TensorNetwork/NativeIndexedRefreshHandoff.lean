@@ -133,11 +133,11 @@ theorem handoff_exec {w : ℕ} (indexed : term.IndexedPayload restored B s rate 
     · intro v g
       have small := (regionNumber v g).isLt
       simp only [regionNumber] at small
-      exact (early _ (by have := layout.widths.header; omega)).trans (selected.copies v g)
+      exact (early _ (by omega)).trans (selected.copies v g)
     · intro v g
       have small := (regionNumber v g).isLt
       simp only [regionNumber] at small
-      exact (early _ (by have := layout.widths.header; omega)).trans (selected.headerWidth v g)
+      exact (early _ (by omega)).trans (selected.headerWidth v g)
     · intro v g port edge
       have below := (Nat.add_lt_add_left (index_lt v g port (edgeNumbers edge))
         T.widths.payload).trans_le layout.widths.payload
