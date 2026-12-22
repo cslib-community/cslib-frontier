@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClock
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -20,6 +19,15 @@ words, and the slot's guessed bit and load word. It computes the same four
 action words as the public register-trace datapath. In particular, the read
 packet uses the claimed load value. Replay of the distributed literals and of
 writes can validate the claim in sorted address order.
+
+An unknown status or a terminal row with a nonempty slot gives the all-zero
+rejection packet. For a running row with an empty slot, an opcode outside
+the instruction table gives the fault packet.
+
+## Main results
+
+* `Clocked.exec_tick` computes the four packet words in registers 7 through 10.
+* `Clocked.retained_inputs` preserves the header and destination for writeback.
 
 ## References
 
@@ -110,11 +118,6 @@ private def code : Code .exact 23 :=
   ⟨![f.opcode, f.first, f.third, left, right, bit.toNat, value, 0, 0, 0, 0,
     0, 1, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], mem⟩
 
-/-- The inputs and code constants are live, while the four output words may be dirty. -/
-private def Ready (f : Uniform.Record) (left right : ℕ) (bit : Bool) (value : ℕ)
-    (x : Data 23) : Prop :=
-  ∀ j : Fin 23, j.val < 7 ∨ 11 ≤ j.val → x.regs j = (initial f left right bit value x.mem).regs j
-
 /-- The action packet read from the four native result registers. -/
 private def output (x : Data 23) : Packet :=
   ⟨x.regs mode, x.regs first, x.regs second, x.regs third⟩
@@ -122,18 +125,18 @@ private def output (x : Data 23) : Packet :=
 /-- The native dispatcher agrees with the public packet, including malformed slots,
 both branch directions, memory actions and job commands. It uses no memory. -/
 private theorem exec_from {m : ℕ} (f : Uniform.Record) (left right : ℕ) (bit : Bool) (value : ℕ)
-    (x : Data 23) (H : Ready f left right bit value x) (wide : Fits m 12) :
-    ∃ y, ExecWithin m code x y 35 ∧ y.mem = x.mem ∧
+    (mem : ℕ → ℕ) (wide : Fits m 12) :
+    ∃ y, ExecWithin m code (initial f left right bit value mem) y 35 ∧ y.mem = mem ∧
       output y = PublicControl.packet f left right bit value := by
-  unfold Ready at H
   have hf (j : ℕ) (hj : j ≤ 12) : Fits m j := wide.of_le hj
   wram_exec (disch := first | decide | fits | omega) [code, checkBit, selectAction,
-    selectControl, selectCommand, emit, nullary, H, initial, Matrix.cons_val, hf, tag, dest,
+    selectControl, selectCommand, emit, nullary, initial, Matrix.cons_val, hf, tag, dest,
     target, lhs, rhs, chosen, claim, zero, one, readTag, writeTag, jumpTag, eqTag, ltTag,
     haltTag, randTag, beginTag, bitTag, endTag]
   all_goals
     wram_simp [output]
-    clear H hf
+    clear hf
+    refine ⟨rfl, ?_⟩
     simp_all [PublicControl.packet, PublicControl.dispatch, Bool.toNat_eq_zero]
 
 /-- Prefix truncation of all fetched operands to their physical instruction bus width. -/
@@ -188,7 +191,7 @@ private theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithme
   have hs : RowAdjacency.readRow y = some (.next full) := by
     simp only [RowAdjacency.readRow, RowAdjacency.candidate, y, hRun, full]
   obtain ⟨z, hz, hm, ho⟩ := exec_from f (register s f.first) (register s f.second) x.1 x.2.val
-    (initial f (register s f.first) (register s f.second) x.1 x.2.val mem) (fun _ _ => rfl) wide
+    mem wide
   refine ⟨z, hz, hm, ?_⟩
   rw [hs, RowAdjacency.clockSignals]
   exact ho.trans (signal_action control alu w p full x).symm
@@ -233,7 +236,8 @@ def code : Code .exact 26 :=
   (Action.initial f left right bit value mem).banks ![state, result, 2]
 
 /-- The complete action packet at either a running or terminal tick. -/
-def output (x : Data 26) : Packet := Action.output (x.comap (Fin.castAdd 3))
+@[expose] def output (x : Data 26) : Packet :=
+  ⟨x.regs 7, x.regs 8, x.regs 9, x.regs 10⟩
 
 /-- Dispatch output preserves the predecessor header and decoded destination registers. -/
 theorem retained_inputs {m T state result left right value : ℕ} {f : Uniform.Record} {bit : Bool}
@@ -268,7 +272,7 @@ private theorem terminal_exec {m state result left right value : ℕ} {f : Unifo
   change ∃ y, ExecWithin m terminal x y 15 ∧ y.mem = mem ∧ output y = padding state result bit value
   wram_exec [terminal, idle, paddingCode, rState, rRet, rTwo, rZero, rOne, rBit, rValue, hfits]
   all_goals
-    wram_simp [output, Action.output, Data.comap_regs]
+    wram_simp [output]
     simp_all [padding, Bool.toNat_eq_zero, show x.mem = mem from rfl]
 
 private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
@@ -288,8 +292,8 @@ private theorem padding_eq_clock {r k w : ℕ} (control : Family) (alu : ExactAr
       show ∀ n, n + 3 ≠ 1 by omega, show ∀ n, n + 3 ≠ 2 by omega, ↓reduceIte, ite_self]
 
 /-- Select the action in the complete chronological clock, including canonical
-terminal padding and malformed predecessor flags. The local load claim is the
-only data input from the advice replay. -/
+terminal padding. Unknown statuses and nonempty terminal slots give the
+all-zero rejection packet. -/
 theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Family)
     (p : List (Jobs.Instruction .exact r)) (before now : BitString (Clock.tickWidth r k w))
     (mem : ℕ → ℕ) (wide : Fits m 12) :
@@ -310,16 +314,12 @@ theorem exec_tick {m r k w : ℕ} (control : Family) (alu : ExactArithmetic.Fami
   have hStatus : x.regs status = (row .status).val := rfl
   have hZero : x.regs (route zero) = 0 := rfl
   by_cases h : (row .status).val = 0
-  · have hView : x.comap route =
-        Action.initial f (register s f.first) (register s f.second) slot.1 slot.2.val mem :=
-      Data.ext (funext fun _ => by
-        simp only [x, initial, Data.comap_regs, Data.banks, route, Fin.addCases_left]) rfl
-    have ha := Action.exec_tick control alu p before now h mem wide
-    dsimp only at ha
-    obtain ⟨y, run, ⟨ham, hav⟩, _⟩ := ExecWithin.rename_post (Fin.castAdd_injective 23 3)
-      (hView.symm ▸ ha)
-    exact ⟨y, ExecWithin.branch_pos (by simpa only [Cond.Holds, hStatus, hZero] using h) run,
-      ham, hav⟩
+  · obtain ⟨y, run, ham, hav⟩ := Action.exec_tick control alu p before now h mem wide
+    let regs := ![(row .status).val, (row .value).val, 2]
+    refine ⟨y.banks regs, ExecWithin.branch_pos
+      (by simpa only [Cond.Holds, hStatus, hZero] using h) (run.banks_left regs), ham, ?_⟩
+    change Action.output ((y.banks regs).comap route) = _
+    simpa only [Action.output, Data.comap_regs, Data.banks, route, Fin.addCases_left] using hav
   · obtain ⟨y, hy, hm, hv⟩ := terminal_exec (state := (row .status).val)
       (result := (row .value).val) (f := f) (left := register s f.first)
       (right := register s f.second) (bit := slot.1) (value := slot.2.val) mem wide
