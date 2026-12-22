@@ -19,8 +19,8 @@ A two-port with scattering matrix `S` is **unconditionally stable** at a frequen
 passive load `|Γ_L| ≤ 1` leaves `|Γ_in| ≤ 1` (`Cslib.Electrical.TwoPort.terminate`) and every
 passive source leaves `|Γ_out| ≤ 1` (`terminate` of `S.submatrix Fin.rev Fin.rev`). On a board,
 the device sits between other elements: series and shunt parts, a matching network. This file
-shows that a device stable with a margin, `|Γ_in|, |Γ_out| ≤ q < 1`, stays stable, now strictly,
-when embedded between passive series and shunt elements, whatever their values.
+shows that a strictly stable device, `|Γ_in|, |Γ_out| < 1`, stays strictly stable when embedded
+between passive series and shunt elements, whatever their values.
 
 ## Composing reflection maps
 
@@ -71,13 +71,13 @@ namespace TwoPort
 
 /-- The input reflection of a two-port as a map of the load: it sends the closed unit disk into
 itself and the open unit disk into itself, with a nonzero denominator `1 - S₂₂ Γ`. -/
-def MapsUnitDisk (S : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
+@[expose] def MapsUnitDisk (S : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
   ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → 1 - S 1 1 * Γ ≠ 0 ∧ ‖terminate S Γ‖ ≤ 1 ∧ (‖Γ‖ < 1 → ‖terminate S Γ‖ < 1)
 
 /-- **A disk-preserving two-port**: `MapsUnitDisk` from both ports. A passive series or shunt
 element is one (`diskPreserving_ofABCD_series`, `diskPreserving_ofABCD_shunt`), and so is a
 cascade of such two-ports (`DiskPreserving.star`). -/
-def DiskPreserving (S : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
+@[expose] def DiskPreserving (S : Matrix (Fin 2) (Fin 2) ℂ) : Prop :=
   MapsUnitDisk S ∧ MapsUnitDisk (S.submatrix Fin.rev Fin.rev)
 
 private theorem one_sub_mul_ne_zero {x y : ℂ} (hx : ‖x‖ < 1) (hy : ‖y‖ ≤ 1) : 1 - x * y ≠ 0 := by
@@ -95,15 +95,19 @@ theorem MapsUnitDisk.norm_lt_one {S : Matrix (Fin 2) (Fin 2) ℂ} (h : MapsUnitD
     ‖S 0 0‖ < 1 := by
   simpa [terminate_zero] using (h 0 (by simp)).2.2 (by simp)
 
+section Field
+
+variable {K : Type*} [Field K]
+
 /-- **Exchanging the ports of a cascade** reverses it. -/
-theorem submatrix_rev_star (A B : Matrix (Fin 2) (Fin 2) ℂ) :
+theorem submatrix_rev_star (A B : Matrix (Fin 2) (Fin 2) K) :
     (TwoPort.star A B).submatrix Fin.rev Fin.rev =
       TwoPort.star (B.submatrix Fin.rev Fin.rev) (A.submatrix Fin.rev Fin.rev) := by
   ext i j
   fin_cases i <;> fin_cases j <;> simp [TwoPort.star] <;> ring
 
 /-- The loop-factor identity `(1 - A₂₂ B₁₁)(1 - (A ⋆ B)₂₂ Γ) = (1 - B₂₂ Γ)(1 - A₂₂ Γ_B)`. -/
-private theorem loop_identity (A B : Matrix (Fin 2) (Fin 2) ℂ) {Γ : ℂ}
+private theorem loop_identity (A B : Matrix (Fin 2) (Fin 2) K) {Γ : K}
     (hAB : 1 - A 1 1 * B 0 0 ≠ 0) (hB : 1 - B 1 1 * Γ ≠ 0) :
     (1 - A 1 1 * B 0 0) * (1 - TwoPort.star A B 1 1 * Γ) =
       (1 - B 1 1 * Γ) * (1 - A 1 1 * terminate B Γ) := by
@@ -113,7 +117,7 @@ private theorem loop_identity (A B : Matrix (Fin 2) (Fin 2) ℂ) {Γ : ℂ}
   ring
 
 /-- The algebra of `terminate_star`. -/
-private theorem alg_star (a00 a01 a10 a11 b00 b01 b10 b11 g : ℂ) (h1 : 1 - a11 * b00 ≠ 0)
+private theorem alg_star (a00 a01 a10 a11 b00 b01 b10 b11 g : K) (h1 : 1 - a11 * b00 ≠ 0)
     (h2 : 1 - b11 * g ≠ 0) (h3 : 1 - a11 * (b00 + b01 * b10 * g / (1 - b11 * g)) ≠ 0) :
     a00 + a01 * b00 * a10 / (1 - a11 * b00) +
         a01 * b01 / (1 - a11 * b00) * (b10 * a10 / (1 - a11 * b00)) * g /
@@ -141,7 +145,7 @@ private theorem alg_star (a00 a01 a10 a11 b00 b01 b10 b11 g : ℂ) (h1 : 1 - a11
 
 /-- **Terminating a cascade**: `Γ_in (A ⋆ B, Γ) = Γ_in (A, Γ_in (B, Γ))` when the loop factors
 are nonzero. -/
-theorem terminate_star (A B : Matrix (Fin 2) (Fin 2) ℂ) {Γ : ℂ} (hAB : 1 - A 1 1 * B 0 0 ≠ 0)
+theorem terminate_star (A B : Matrix (Fin 2) (Fin 2) K) {Γ : K} (hAB : 1 - A 1 1 * B 0 0 ≠ 0)
     (hB : 1 - B 1 1 * Γ ≠ 0) (hA : 1 - A 1 1 * terminate B Γ ≠ 0) :
     terminate (TwoPort.star A B) Γ = terminate A (terminate B Γ) := by
   simp only [TwoPort.star, terminate, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one,
@@ -151,7 +155,7 @@ theorem terminate_star (A B : Matrix (Fin 2) (Fin 2) ℂ) {Γ : ℂ} (hAB : 1 - 
 /-- **Composing reflection maps through a cascade**: if `B` maps the loads satisfying `p` to
 reflections satisfying `m`, and `A` maps `m` to `r`, then `A ⋆ B` maps `p` to `r`, with every
 denominator nonzero. -/
-theorem terminate_star_maps {A B : Matrix (Fin 2) (Fin 2) ℂ} {p m r : ℂ → Prop}
+theorem terminate_star_maps {A B : Matrix (Fin 2) (Fin 2) K} {p m r : K → Prop}
     (hAB : 1 - A 1 1 * B 0 0 ≠ 0)
     (hB : ∀ Γ, p Γ → 1 - B 1 1 * Γ ≠ 0 ∧ m (terminate B Γ))
     (hA : ∀ Γ, m Γ → 1 - A 1 1 * Γ ≠ 0 ∧ r (terminate A Γ)) :
@@ -163,6 +167,8 @@ theorem terminate_star_maps {A B : Matrix (Fin 2) (Fin 2) ℂ} {p m r : ℂ → 
   refine ⟨fun h => ?_, by rw [terminate_star A B hAB hB0 hA0]; exact hAr⟩
   rw [h, mul_zero] at hL
   exact mul_ne_zero hB0 hA0 hL.symm
+
+end Field
 
 private theorem MapsUnitDisk.star {A B : Matrix (Fin 2) (Fin 2) ℂ} (hA : MapsUnitDisk A)
     (hB : MapsUnitDisk B) (hAB : 1 - A 1 1 * B 0 0 ≠ 0) : MapsUnitDisk (TwoPort.star A B) := by
@@ -311,55 +317,47 @@ theorem diskPreserving_ofABCD_shunt {z0 Y : ℂ} (hz0 : z0 ≠ 0) (h : 0 ≤ (Y 
 /-! ### The embedded two-port -/
 
 /-- **Embedding a stable two-port between disk-preserving networks keeps it stable**: if every
-passive load gives `|Γ_in| ≤ q` and every passive source gives `|Γ_out| ≤ q` for `S`, with
-`q < 1`, and `A`, `B` are disk-preserving (for example cascades of passive series and shunt
-elements), then the cascade `(A ⋆ S) ⋆ B` has nonzero loop factors, `|Γ_in| < 1` for every
-passive load and `|Γ_out| < 1` for every passive source. -/
-theorem norm_terminate_embed_lt_one {q : ℝ} {S A B : Matrix (Fin 2) (Fin 2) ℂ} (hq : q < 1)
-    (hSin : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → ‖terminate S Γ‖ ≤ q)
-    (hSout : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ ≤ q)
+passive load gives `|Γ_in| < 1` and every passive source gives `|Γ_out| < 1` for `S`, and `A`, `B`
+are disk-preserving (for example cascades of passive series and shunt elements), then the cascade
+`(A ⋆ S) ⋆ B` has nonzero loop factors, `|Γ_in| < 1` for every passive load and `|Γ_out| < 1` for
+every passive source. -/
+theorem norm_terminate_embed_lt_one {S A B : Matrix (Fin 2) (Fin 2) ℂ}
+    (hSin : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → ‖terminate S Γ‖ < 1)
+    (hSout : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ < 1)
     (hA : DiskPreserving A) (hB : DiskPreserving B) :
     (1 - A 1 1 * S 0 0 ≠ 0 ∧ 1 - TwoPort.star A S 1 1 * B 0 0 ≠ 0) ∧
       ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → ‖terminate (TwoPort.star (TwoPort.star A S) B) Γ‖ < 1 ∧
         ‖terminate ((TwoPort.star (TwoPort.star A S) B).submatrix Fin.rev Fin.rev) Γ‖ < 1 := by
-  have hS0 : ‖S 0 0‖ < 1 := by
-    have h := hSin 0 (by simp)
-    rw [terminate_zero] at h
-    exact h.trans_lt hq
-  have hS1 : ‖S 1 1‖ < 1 := by
-    have h := hSout 0 (by simp)
-    rw [terminate_zero] at h
-    exact h.trans_lt hq
+  have hS0 : ‖S 0 0‖ < 1 := by simpa [terminate_zero] using hSin 0 (by simp)
+  have hS1 : ‖S 1 1‖ < 1 := by simpa [terminate_zero] using hSout 0 (by simp)
   have hA1 : ‖A 1 1‖ < 1 := hA.2.norm_lt_one
   have hB0 : ‖B 0 0‖ < 1 := hB.1.norm_lt_one
-  have hin : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → 1 - S 1 1 * Γ ≠ 0 ∧ ‖terminate S Γ‖ ≤ q := fun Γ h =>
+  have hin : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → 1 - S 1 1 * Γ ≠ 0 ∧ ‖terminate S Γ‖ < 1 := fun Γ h =>
     ⟨one_sub_mul_ne_zero hS1 h, hSin Γ h⟩
   have hout : ∀ Γ : ℂ, ‖Γ‖ ≤ 1 → 1 - (S.submatrix Fin.rev Fin.rev) 1 1 * Γ ≠ 0 ∧
-      ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ ≤ q := fun Γ h =>
+      ‖terminate (S.submatrix Fin.rev Fin.rev) Γ‖ < 1 := fun Γ h =>
     ⟨one_sub_mul_ne_zero hS0 h, hSout Γ h⟩
   have l1 : 1 - A 1 1 * S 0 0 ≠ 0 := one_sub_mul_ne_zero hA1 hS0.le
-  -- `A ⋆ S` maps passive loads into the open disk; its reverse maps them into the `q`-disk
-  have hAS := terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ ≤ q)
+  -- `A ⋆ S` and its reverse both map passive terminations into the open unit disk
+  have hAS := terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ < 1)
     (r := fun Γ => ‖Γ‖ < 1) l1 hin fun Γ h =>
-      ⟨(hA.1 Γ (h.trans hq.le)).1, (hA.1 Γ (h.trans hq.le)).2.2 (h.trans_lt hq)⟩
+      ⟨(hA.1 Γ h.le).1, (hA.1 Γ h.le).2.2 h⟩
   have hSA := terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ ≤ 1)
-    (r := fun Γ => ‖Γ‖ ≤ q) (A := S.submatrix Fin.rev Fin.rev) (B := A.submatrix Fin.rev Fin.rev)
+    (r := fun Γ => ‖Γ‖ < 1) (A := S.submatrix Fin.rev Fin.rev) (B := A.submatrix Fin.rev Fin.rev)
     (one_sub_mul_ne_zero hS0 hA1.le) (fun Γ h => ⟨(hA.2 Γ h).1, (hA.2 Γ h).2.1⟩) hout
   have h00 := (hSA 0 (by simp)).2
   rw [terminate_zero] at h00
-  have h11 : ‖TwoPort.star A S 1 1‖ ≤ q := by
+  have h11 : ‖TwoPort.star A S 1 1‖ < 1 := by
     rw [← submatrix_rev_star] at h00
     exact h00
-  have l2 : 1 - TwoPort.star A S 1 1 * B 0 0 ≠ 0 :=
-    one_sub_mul_ne_zero (h11.trans_lt hq) hB0.le
+  have l2 : 1 - TwoPort.star A S 1 1 * B 0 0 ≠ 0 := one_sub_mul_ne_zero h11 hB0.le
   refine ⟨⟨l1, l2⟩, fun Γ hΓ => ⟨?_, ?_⟩⟩
   · exact (terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ ≤ 1)
       (r := fun Γ => ‖Γ‖ < 1) l2 (fun Γ h => ⟨(hB.1 Γ h).1, (hB.1 Γ h).2.1⟩) hAS Γ hΓ).2
   · rw [submatrix_rev_star, submatrix_rev_star]
-    exact (terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ ≤ q)
-      (r := fun Γ => ‖Γ‖ < 1) (one_sub_mul_ne_zero hB0 (h00.trans hq.le)) hSA
-      (fun Γ h => ⟨(hB.2 Γ (h.trans hq.le)).1, (hB.2 Γ (h.trans hq.le)).2.2 (h.trans_lt hq)⟩)
-      Γ hΓ).2
+    exact (terminate_star_maps (p := fun Γ => ‖Γ‖ ≤ 1) (m := fun Γ => ‖Γ‖ < 1)
+      (r := fun Γ => ‖Γ‖ < 1) (one_sub_mul_ne_zero hB0 h00.le) hSA
+      (fun Γ h => ⟨(hB.2 Γ h.le).1, (hB.2 Γ h.le).2.2 h⟩) Γ hΓ).2
 
 /-! ### Example -/
 
@@ -378,10 +376,10 @@ private example {s₁₁ s₂₁ s₂₂ Z₁ Y Z₂ : ℂ} (h₁₁ : ‖s₁�
     diskPreserving_ofABCD_series hz (by rw [Complex.div_ofNat_re]; positivity)
   have hY' : DiskPreserving (ofABCD (50 : ℂ) !![1, 0; Y, 1]) :=
     diskPreserving_ofABCD_shunt hz (by simpa [Complex.mul_re] using hY)
-  refine (norm_terminate_embed_lt_one (q := 1 / 2) (by norm_num) (fun Γ _ => ?_) (fun Γ _ => ?_)
+  refine (norm_terminate_embed_lt_one (fun Γ _ => ?_) (fun Γ _ => ?_)
     (hs Z₁ h₁) (hY'.star (hs Z₂ h₂))).2 Γ hΓ
-  · simpa [terminate] using h₁₁
-  · simpa [terminate, Matrix.submatrix] using h₂₂
+  · simpa [terminate] using h₁₁.trans_lt (by norm_num)
+  · simpa [terminate, Matrix.submatrix] using h₂₂.trans_lt (by norm_num)
 
 end TwoPort
 
