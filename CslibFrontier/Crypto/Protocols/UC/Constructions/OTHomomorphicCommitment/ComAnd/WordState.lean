@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState.Equiv
-public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -32,6 +32,8 @@ proves the polynomial encoded-state growth bound and assembles `comAndSimWord_is
 
 * `Cslib.Crypto.Protocols.UC.comAndSimWord_isPPT`: uniform strict-PPT certificate for
   `comAndSimWord` over `comAndIdealNetPort` and `comAndRealNetPort`.
+* `Cslib.Crypto.Protocols.UC.isPPT_compSim_comAndSimWord`: uniform strict-PPT closure of
+  `compSim (comAndSimWord cap) A` for every `SteadyAdversaryAdmissible` adversary `A`.
 
 ## Scope and guarantees
 
@@ -672,62 +674,471 @@ private theorem growth_handle_all (cap : ℕ → ℕ) (p : PPTParam 2)
       enc_len
     exact (growth_handle_backdoor cap p sender bq s hR hy).trans (by omega)
 
-/-- Uniform strict-PPT certificate for `comAndSimWord cap` over `comAndIdealNetPort` and
-`comAndRealNetPort`, for any capacity function `cap` computable in polynomial time from unary `κ`
-to binary `encNat`. -/
-theorem comAndSimWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (comAndSimWord cap).IsPPT comAndIdealNetPort comAndRealNetPort := by
+private theorem length_enc_of_lookup {α : Type} (enc : α ↪ List Bool) {k : ℕ} {v : α}
+    {l : List (ℕ × α)} (h : l.lookup k = some v) :
+    (enc v).length ≤ (encList (encProd encNat enc) l).length := by
+  induction l with
+  | nil => cases h
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    rw [List.lookup_cons] at h
+    cases hk : (k == k')
+    · rw [hk] at h
+      have := ih h
+      enc_len [encList_cons]
+    · rw [hk] at h
+      cases h
+      enc_len [encList_cons]
+
+private theorem length_encHComOutput_opt_le (o : Option HComOutput) :
+    (encSilentOption encHComOutput o).length ≤ match o with
+      | none | some .aborted => 4
+      | some (.committed id) => (encNat id).length + 4
+      | some (.openedLin ids _) => 2 * (encList encNat ids).length + 6 := by
+  rcases o with _ | (_ | ⟨ids, v⟩ | _)
+  · decide
+  · simp only [encSilentOption_some, List.length_cons]
+    enc_len [encHComOutput_apply, encHComOutput_toSum]
+  · have hv : (encBool v).length = 1 := by cases v <;> rfl
+    simp only [encSilentOption_some, List.length_cons]
+    enc_len [encHComOutput_apply, encHComOutput_toSum, hv]
+  · have hu : (encUnit ()).length = 0 := rfl
+    simp only [encSilentOption_some, List.length_cons]
+    enc_len [encHComOutput_apply, encHComOutput_toSum, hu]
+
+private theorem length_hcomQuery_payload_le (i : Fin 2) (id : ℕ) (ids : List ℕ) :
+    (encNat id).length ≤ (hcomPartyPort.query (i, .queryCommit id)).length ∧
+      (encList encNat ids).length ≤ (hcomPartyPort.query (i, .queryOpen ids)).length ∧
+      (encList encNat ids).length ≤ (hcom2BackPort.query ⟨i, .queryOpen ids⟩).length := by
+  refine ⟨?_, ?_, ?_⟩
+  · change _ ≤ (encProd (encFinEnum (Fin 2)) encHComInput _).length
+    enc_len [encHComInput_apply, encHComInput_toSum]
+  · change _ ≤ (encProd (encFinEnum (Fin 2)) encHComInput _).length
+    enc_len [encHComInput_apply, encHComInput_toSum]
+  · change _ ≤ (encHCom2Backdoor _).length
+    enc_len [encHCom2Backdoor_apply, encHCom2BackdoorFields, encHComBackdoor_apply,
+      encHComBackdoor_toSum]
+
+private theorem length_encHComOutput_query_le {o : Option HComOutput} {k : ℕ}
+    (ho : o = none ∨ o = some .aborted ∨ (∃ id, o = some (.committed id) ∧ (encNat id).length ≤ k) ∨
+      (∃ ids v, o = some (.openedLin ids v) ∧ (encList encNat ids).length ≤ k)) :
+    (encSilentOption encHComOutput o).length ≤ 2 * k + 6 := by
+  have h := length_encHComOutput_opt_le o
+  rcases ho with rfl | rfl | ⟨id, rfl, hk⟩ | ⟨ids, v, rfl, hk⟩ <;> dsimp only at h <;> omega
+
+private theorem length_reply_stepReceiverWord_le (C : Finset (Fin 2)) (c κ : ℕ) (sender i : Fin 2)
+    (cmd : HComInput) (s : ComAndSimWordState) :
+    (comAndRealNetPort.reply (.inr (.inr (.inl (s.stepReceiverWord C c κ sender cmd))))).length ≤
+      2 * (comAndRealNetPort.query (.inr (.inr (.inl (i, cmd))))).length + 16 := by
+  have hr (o : Option HComOutput) : (comAndRealNetPort.reply (.inr (.inr (.inl o)))).length =
+      (encSilentOption encHComOutput o).length + 3 := by
+    change (encSum _ (encSum _ (encSum (encSilentOption encHComOutput) _)) _).length = _
+    enc_len
+  have hq : (hcomPartyPort.query (i, cmd)).length ≤
+      (comAndRealNetPort.query (.inr (.inr (.inl (i, cmd))))).length := by
+    change _ ≤ (encSum _ (encSum _ (encSum hcomPartyPort.query _)) _).length
+    enc_len
+  rw [hr]
+  have hopt : (encSilentOption encHComOutput (s.stepReceiverWord C c κ sender cmd)).length ≤
+      2 * (hcomPartyPort.query (i, cmd)).length + 6 := by
+    refine length_encHComOutput_query_le ?_
+    cases cmd with
+    | queryCommit id =>
+      dsimp only [ComAndSimWordState.stepReceiverWord]
+      split_ifs
+      · exact .inr (.inr (.inl ⟨id, rfl, (length_hcomQuery_payload_le i id []).1⟩))
+      · exact .inr (.inl rfl)
+      · exact .inl rfl
+    | queryOpen ids =>
+      dsimp only [ComAndSimWordState.stepReceiverWord]
+      split_ifs
+      · cases s.virtualOpened C c κ sender ids with
+        | none => exact .inl rfl
+        | some v =>
+          exact .inr (.inr (.inr ⟨ids, v, rfl, (length_hcomQuery_payload_le i 0 ids).2.1⟩))
+      · exact .inr (.inl rfl)
+      · exact .inl rfl
+    | commit _ _ | openLin _ => exact .inl rfl
+  omega
+
+private theorem length_reply_stepBackdoorWord_le (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin 2)
+    (bq : HComBackdoor) (s : ComAndSimWordState) :
+    (comAndRealNetPort.reply (.inr (.inr (.inr (s.stepBackdoorWord C c κ sender bq).1)))).length ≤
+      2 * (comAndRealNetPort.query (.inr (.inr (.inr ⟨sender, bq⟩)))).length + 16 := by
+  have hr (o : Option HComOutput) : (comAndRealNetPort.reply (.inr (.inr (.inr o)))).length =
+      (encSilentOption encHComOutput o).length + 3 := by
+    change (encSum _ (encSum _ (encSum _ (encSilentOption encHComOutput))) _).length = _
+    enc_len
+  have hq : (hcom2BackPort.query ⟨sender, bq⟩).length ≤
+      (comAndRealNetPort.query (.inr (.inr (.inr ⟨sender, bq⟩)))).length := by
+    change _ ≤ (encSum _ (encSum _ (encSum _ hcom2BackPort.query)) _).length
+    enc_len
+  rw [hr]
+  have hopt : (encSilentOption encHComOutput (s.stepBackdoorWord C c κ sender bq).1).length ≤
+      2 * (hcom2BackPort.query ⟨sender, bq⟩).length + 6 := by
+    refine length_encHComOutput_query_le ?_
+    cases bq with
+    | queryCommit id =>
+      dsimp only [ComAndSimWordState.stepBackdoorWord]
+      split_ifs
+      · exact .inr (.inr (.inl ⟨id, rfl, (length_encNat_le_hcom2BackPort_query sender id).1⟩))
+      · exact .inr (.inl rfl)
+      · exact .inl rfl
+    | queryOpen ids =>
+      dsimp only [ComAndSimWordState.stepBackdoorWord]
+      cases s.virtualOpened C c κ sender ids with
+      | none =>
+        dsimp only
+        split_ifs
+        · exact .inr (.inl rfl)
+        · exact .inl rfl
+      | some v =>
+        exact .inr (.inr (.inr ⟨ids, v, rfl, (length_hcomQuery_payload_le sender 0 ids).2.2⟩))
+    | deliverCommit _ | deliverOpen _ =>
+      dsimp only [ComAndSimWordState.stepBackdoorWord]
+      split_ifs <;> exact .inl rfl
+    | abort => exact .inl rfl
+  omega
+
+private theorem length_reply_proofAnn_le (s : ComAndSimWordState) (sender : Fin 2) (idD : ℕ) :
+    (comAndRealNetPort.reply (.inr (.inl (.proofAnn (s.prover sender idD).ann?)))).length ≤
+      slen s + 16 := by
+  have hnone : (comAndRealNetPort.reply (.inr (.inl (.proofAnn none)))).length ≤ 16 := by decide
+  have hsome (a b : ℕ) :
+      (comAndRealNetPort.reply (.inr (.inl (.proofAnn (some (a, b)))))).length =
+        2 * (encNat a).length + (encNat b).length + 5 := by
+    change (encSum _ (encSum encComAndNetR _) _).length = _
+    enc_len [encComAndNetR_apply, encComAndNetR_toSum, encSilentOption_some]
+  dsimp only [ComAndSimWordState.prover]
+  cases hl : (s.proverList sender).lookup idD with
+  | none =>
+    simp only [Option.getD_none, SimProverState.ann?]
+    omega
+  | some v =>
+    have hv := length_enc_of_lookup encSimProverState hl
+    have hlen := length_encComAndSimWordState s
+    have hlp : (encList (encProd encNat encSimProverState) (s.proverList sender)).length ≤ slen s :=
+      by
+        fin_cases sender
+        · change (encList _ s.prover0).length ≤ slen s
+          omega
+        · change (encList _ s.prover1).length ≤ slen s
+          omega
+    have hlv := len_encSimProverState v
+    cases v <;> simp only [Option.getD_some, SimProverState.ann?, hsome] <;>
+      dsimp only at hlv <;> omega
+
+private theorem length_reply_challenge_le (s : ComAndSimWordState) (sender : Fin 2)
+    {idD idA idB : ℕ} {es : List Bool} (hv : s.verifier sender idD = .challenged idA idB es) :
+    (comAndRealNetPort.reply (.inr (.inl (.challenge (some es))))).length ≤ slen s + 16 := by
+  have hrep : (comAndRealNetPort.reply (.inr (.inl (.challenge (some es))))).length =
+      es.length + 5 := by
+    change (encSum _ (encSum encComAndNetR _) _).length = _
+    enc_len [encComAndNetR_apply, encComAndNetR_toSum, encSilentOption_some]
+  dsimp only [ComAndSimWordState.verifier] at hv
+  cases hl : (s.verifierList sender).lookup idD with
+  | none =>
+    rw [hl, Option.getD_none] at hv
+    cases hv
+  | some v =>
+    rw [hl, Option.getD_some] at hv
+    subst hv
+    have hmem := length_enc_of_lookup encVerifierProofState hl
+    have hlen := length_encComAndSimWordState s
+    have hlv := len_encVerifierProofState (.challenged idA idB es)
+    have hll : (encList (encProd encNat encVerifierProofState) (s.verifierList sender)).length ≤
+        slen s := by
+      fin_cases sender
+      · change (encList _ s.verifier0).length ≤ slen s
+        omega
+      · change (encList _ s.verifier1).length ≤ slen s
+        omega
+    dsimp only at hlv
+    omega
+
+private theorem reply_le_of_pure {lim : ℕ} {q : RoutedNetQ 2 HComAndInput ComAndFullNetQ}
+    {r : RoutedNetR HComAndOutput ComAndFullNetR} {s' : ComAndSimWordState}
+    {y : RoutedNetR HComAndOutput ComAndFullNetR × ComAndSimWordState}
+    (h : y ∈ OracleComp.support (low lim (pure (r, s'))))
+    (hr : (comAndRealNetPort.reply r).length ≤ 8) :
+    (comAndRealNetPort.reply y.1).length ≤
+      slen y.2 + 2 * (comAndRealNetPort.query q).length + 16 := by
+  rw [eq_of_mem_low_pure h]
+  dsimp only
+  omega
+
+private theorem reply_handle_sendChallenge (cap : ℕ → ℕ) (p : PPTParam 2)
+    (sender : Fin 2) (idA idB idD : ℕ) (s : ComAndSimWordState)
+    {y : RoutedNetR HComAndOutput ComAndFullNetR × ComAndSimWordState}
+    (hy : y ∈ OracleComp.support (low p.replyBound (comAndSimWordHandle cap p.secParam p.corrupted
+      (.inr (.inl (.sendChallenge sender idA idB idD))) s))) :
+    (comAndRealNetPort.reply y.1).length ≤ slen y.2 + 16 := by
+  have hNoneOf {s' : ComAndSimWordState}
+      (h : y ∈ OracleComp.support (low p.replyBound (pure (.inr (.inl (.challenge none)), s')))) :
+      (comAndRealNetPort.reply y.1).length ≤ slen y.2 + 16 := by
+    have hNone : (comAndRealNetPort.reply (.inr (.inl (.challenge none)))).length ≤ 16 := by decide
+    rw [eq_of_mem_low_pure h]
+    dsimp only
+    omega
+  have hSample {s1 : ComAndSimWordState}
+      (h : y ∈ OracleComp.support (low p.replyBound
+        (ProbOracleComp.sample (sampleBits p.secParam) >>= fun es =>
+          pure (.inr (.inl (.challenge (some es))),
+            s1.setVerifier sender idD (.challenged idA idB es))))) :
+      (comAndRealNetPort.reply y.1).length ≤ slen y.2 + 16 := by
+    obtain ⟨es, -, hret⟩ := mem_low_bind_iff.mp h
+    rw [eq_of_mem_low_pure hret]
+    have hset : (s1.setVerifier sender idD (.challenged idA idB es)).verifier sender idD =
+        .challenged idA idB es := by
+      fin_cases sender <;>
+        simp [ComAndSimWordState.verifier, ComAndSimWordState.setVerifier,
+          ComAndSimWordState.verifierList, ComAndSimWordState.setVerifierList]
+    exact length_reply_challenge_le _ sender hset
+  dsimp only [comAndSimWordHandle] at hy
+  by_cases hV : (1 - sender) ∈ p.corrupted <;> simp only [hV, ↓reduceIte] at hy
+  · exact hNoneOf hy
+  obtain ⟨s1, -, hcont⟩ := mem_low_bind_iff.mp hy
+  cases hvf : s1.verifier sender idD with
+  | idle =>
+    simp only [hvf] at hcont
+    split_ifs at hcont <;> first | exact hSample hcont | exact hNoneOf hcont
+  | challenged idA' idB' es =>
+    simp only [hvf] at hcont
+    split_ifs at hcont
+    · rw [eq_of_mem_low_pure hcont]
+      exact length_reply_challenge_le s1 sender hvf
+    · exact hNoneOf hcont
+  | verified _ _ | aborted =>
+    simp only [hvf] at hcont
+    exact hNoneOf hcont
+
+private theorem reply_handle_net (cap : ℕ → ℕ) (p : PPTParam 2) (nq : ComAndNetQ)
+    (s : ComAndSimWordState)
+    {y : RoutedNetR HComAndOutput ComAndFullNetR × ComAndSimWordState}
+    (hy : y ∈ OracleComp.support (low p.replyBound
+      (comAndSimWordHandle cap p.secParam p.corrupted (.inr (.inl nq)) s))) :
+    (comAndRealNetPort.reply y.1).length ≤
+      slen y.2 + 2 * (comAndRealNetPort.query (.inr (.inl nq))).length + 16 := by
+  have hAck : (comAndRealNetPort.reply (.inr (.inl .ack))).length ≤ 8 := by decide
+  cases nq with
+  | sendChallenge sender idA idB idD =>
+    exact (reply_handle_sendChallenge cap p sender idA idB idD s hy).trans (by omega)
+  | readProof sender idD =>
+    dsimp only [comAndSimWordHandle] at hy
+    by_cases hC : sender ∈ p.corrupted <;> simp only [hC, ↓reduceIte] at hy
+    · exact reply_le_of_pure hy (by decide)
+    obtain ⟨s1, -, hret⟩ := mem_low_bind_iff.mp hy
+    rw [eq_of_mem_low_pure hret]
+    dsimp only
+    exact (length_reply_proofAnn_le s1 sender idD).trans (by omega)
+  | deliverChallenge sender idD es =>
+    dsimp only [comAndSimWordHandle] at hy
+    by_cases hC : sender ∈ p.corrupted <;> simp only [hC, ↓reduceIte] at hy
+    · exact reply_le_of_pure hy hAck
+    obtain ⟨s1, -, hcont⟩ := mem_low_bind_iff.mp hy
+    cases hpr : s1.prover sender idD <;> simp only [hpr] at hcont
+    · exact reply_le_of_pure hcont hAck
+    · split_ifs at hcont
+      · obtain ⟨_, -, hret⟩ := mem_low_bind_iff.mp hcont
+        exact reply_le_of_pure hret hAck
+      · exact reply_le_of_pure hcont hAck
+    · exact reply_le_of_pure hcont hAck
+  | finishVerify sender idD =>
+    dsimp only [comAndSimWordHandle] at hy
+    by_cases hV : (1 - sender) ∈ p.corrupted <;> simp only [hV, ↓reduceIte] at hy
+    · exact reply_le_of_pure hy hAck
+    cases hvf : s.verifier sender idD <;> simp only [hvf] at hy
+    · exact reply_le_of_pure hy hAck
+    · rename_i idA idB es
+      split_ifs at hy
+      · exact reply_le_of_pure hy hAck
+      cases hev : evalVerifyAuxWord p.corrupted (cap p.secParam) p.secParam s sender idD idA idB
+          es p.secParam with
+      | accepted =>
+        simp only [hev] at hy
+        obtain ⟨-, -, h2⟩ := mem_low_bind_iff.mp hy
+        obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp h2
+        exact reply_le_of_pure hret hAck
+      | waiting =>
+        simp only [hev] at hy
+        exact reply_le_of_pure hy hAck
+      | rejected =>
+        simp only [hev] at hy
+        obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+        exact reply_le_of_pure hret hAck
+    · exact reply_le_of_pure hy hAck
+    · exact reply_le_of_pure hy hAck
+
+private theorem reply_handle_all (cap : ℕ → ℕ) (p : PPTParam 2)
+    (q : RoutedNetQ 2 HComAndInput ComAndFullNetQ) (s : ComAndSimWordState)
+    {y : RoutedNetR HComAndOutput ComAndFullNetR × ComAndSimWordState}
+    (hy : y ∈ OracleComp.support (low p.replyBound
+      (comAndSimWordHandle cap p.secParam p.corrupted q s))) :
+    (comAndRealNetPort.reply y.1).length ≤
+      slen y.2 + 2 * (comAndRealNetPort.query q).length + 16 := by
+  have hbd (s1 : ComAndSimWordState) (sender : Fin 2) (bq : HComBackdoor) (fwd : Bool)
+      (h : y ∈ OracleComp.support (low p.replyBound
+        (simBackdoorStepWord p.corrupted (cap p.secParam) p.secParam s1 sender bq fwd))) :
+      (comAndRealNetPort.reply y.1).length ≤
+        slen y.2 + 2 * (comAndRealNetPort.query (.inr (.inr (.inr ⟨sender, bq⟩)))).length + 16 := by
+    dsimp only [simBackdoorStepWord] at h
+    obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp h
+    rw [eq_of_mem_low_pure hret]
+    dsimp only
+    have hb := length_reply_stepBackdoorWord_le p.corrupted (cap p.secParam) p.secParam sender bq s1
+    omega
+  rcases q with _ | nq | ⟨i, cmd⟩ | ⟨sender, bq⟩
+  · exact reply_le_of_pure hy (by decide)
+  · exact reply_handle_net cap p nq s hy
+  · dsimp only [comAndSimWordHandle] at hy
+    by_cases hi : i ∉ p.corrupted <;> simp only [hi, ↓reduceIte] at hy
+    · exact reply_le_of_pure hy (by decide)
+    cases cmd with
+    | commit id b =>
+      obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+      have h1 : (s.simHCom.stepInput i (.commit id b)).1 = none := by
+        dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
+        split_ifs <;> rfl
+      rw [h1] at hret
+      exact reply_le_of_pure hret (by decide)
+    | openLin ids =>
+      obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+      have h1 : (s.simHCom.stepInput i (.openLin ids)).1 = none := by
+        dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
+        split_ifs <;> rfl
+      rw [h1] at hret
+      exact reply_le_of_pure hret (by decide)
+    | queryCommit id =>
+      rw [eq_of_mem_low_pure hy]
+      dsimp only
+      have hr := length_reply_stepReceiverWord_le p.corrupted (cap p.secParam) p.secParam (1 - i) i
+        (.queryCommit id) s
+      omega
+    | queryOpen ids =>
+      rw [eq_of_mem_low_pure hy]
+      dsimp only
+      have hr := length_reply_stepReceiverWord_le p.corrupted (cap p.secParam) p.secParam (1 - i) i
+        (.queryOpen ids) s
+      omega
+  · dsimp only [comAndSimWordHandle] at hy
+    cases bq with
+    | abort => exact hbd s sender .abort true hy
+    | queryCommit _ | queryOpen _ | deliverCommit _ | deliverOpen _ =>
+      obtain ⟨s1, -, h2⟩ := mem_low_bind_iff.mp hy
+      exact hbd s1 sender _ _ h2
+
+private theorem exists_idealReplyBound :
+    ∃ cR dR : ℕ, ∀ (lim : ℕ) (u : List Bool), u.length ≤ lim →
+      (comAndIdealNetPort.reply (comAndIdealNetPort.replyDecoder.decode u)).length ≤
+        cR * (lim + 1) ^ dR := by
   obtain ⟨gR, hgR_poly, hgR⟩ :=
     comAndIdealNetPort.replyDecoder.computableInPolyTime.polyBounded_length
   obtain ⟨cR, dR, hcR⟩ := polynomiallyBounded_iff_le.mp hgR_poly
-  let R (lim : ℕ) : ℕ := cR * (lim + 1) ^ dR
-  have hR : ∀ lim (u : List Bool), u.length ≤ lim →
-      (comAndIdealNetPort.reply (comAndIdealNetPort.replyDecoder.decode u)).length ≤ R lim :=
-    fun lim u hu => (hgR u).trans ((hcR u.length).trans
-      (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR)))
+  exact ⟨cR, dR, fun lim u hu => (hgR u).trans ((hcR u.length).trans
+    (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR)))⟩
+
+private noncomputable def comAndSimWordCertificate {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    PPTCertificate (comAndSimWord cap)
+      (WordInterface.net comAndIdealNetPort) (WordInterface.net comAndRealNetPort) :=
+  let cR := Classical.choose exists_idealReplyBound
+  let dR := Classical.choose (Classical.choose_spec exists_idealReplyBound)
+  let rb (lim : ℕ) : ℕ := cR * (lim + 1) ^ dR
   have hinit : ComputableInPolyTime
       (fun p : PPTParam 2 => ComAndSimWordState.init (extCap cap p.secParam))
       encP encComAndSimWordState := by
     have hκb : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) encP encNat :=
       ComputableInPolyTime.unary_to_binary.comp (by realize_ppt [encP])
     unfold encP
-    realize_ppt [ComAndSimWordState.init, HCom2WordState.init, HComWordState.init,
-      extCap]
+    realize_ppt [ComAndSimWordState.init, HCom2WordState.init, HComWordState.init, extCap]
   let g (p : PPTParam 2) (w : List Bool) : ℕ :=
     48 * (comAndRealNetPort.query (comAndRealNetPort.queryDecoder.decode w)).length +
-      8 * ((encNat (cap p.secParam)).length + 1) + 16 * R p.replyBound + 12 * p.secParam + 128
+      8 * ((encNat (cap p.secParam)).length + 1) + 16 * rb p.replyBound + 12 * p.secParam + 128
   have hg_poly : PolyBounded (fun pair : PPTParam 2 × List Bool =>
       (encProd encP encBits pair).length) (fun pair => g pair.1 pair.2) := by
     have hq := comAndRealNetPort.queryDecoder.computableInPolyTime
     have hc := (hcap.comp (by realize_ppt [encP] : ComputableInPolyTime
       (fun pair : PPTParam 2 × List Bool => pair.1.secParam)
       (encProd encP encBits) encUnary)).polyBounded_length
-    dsimp only [g, R]
+    dsimp only [g, rb]
     growth_poly [encP, hq, hc]
-  refine ⟨⟨fun _ _ => WordCodec.ofDecoder comAndSimWordStateDecoder,
-    (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
+  { codec _ _ := WordCodec.ofDecoder comAndSimWordStateDecoder
+    init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [comAndSimWord]
       simp only [map_pure]
-      rfl,
-    isOraclePPTOn_comAndSimWord_wordHandle hcap,
-    WordCodec.computable_normalize_ofDecoder comAndSimWordStateDecoder,
-    g, hg_poly, fun p req s _ hr => ?_⟩⟩
-  simp only [wordHandle] at hr
-  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-  change ComAndSimWordState at s
-  change y ∈ OracleComp.support (low p.replyBound
-    (comAndSimWordHandle cap p.secParam p.corrupted
-      (comAndRealNetPort.queryDecoder.decode req.2)
-      (comAndSimWordStateDecoder.decode (encComAndSimWordState s)))) at hy
-  rw [comAndSimWordStateDecoder.decode_enc] at hy
-  have hlog : Nat.log2 (cap p.secParam) ≤ (encNat (cap p.secParam)).length := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    rcases Nat.eq_zero_or_pos (cap p.secParam) with h0 | hpos
-    · simp [h0]
-    · exact Nat.le_trans (Nat.log2_le_size _) le_rfl
-  have hg := growth_handle_all cap p (comAndRealNetPort.queryDecoder.decode req.2) s
-    (hR p.replyBound) hy
-  dsimp only [g, slen] at hg ⊢
+      rfl
+    handle := isOraclePPTOn_comAndSimWord_wordHandle hcap
+    normalize := WordCodec.computable_normalize_ofDecoder comAndSimWordStateDecoder
+    growth := g
+    growth_poly := hg_poly
+    preserve p req s _ hr := by
+      simp only [wordHandle] at hr
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      change ComAndSimWordState at s
+      change y ∈ OracleComp.support (low p.replyBound
+        (comAndSimWordHandle cap p.secParam p.corrupted
+          (comAndRealNetPort.queryDecoder.decode req.2)
+          (comAndSimWordStateDecoder.decode (encComAndSimWordState s)))) at hy
+      rw [comAndSimWordStateDecoder.decode_enc] at hy
+      have hlog : Nat.log2 (cap p.secParam) ≤ (encNat (cap p.secParam)).length := by
+        rw [encNat_apply, Nat.size_eq_bits_len]
+        rcases Nat.eq_zero_or_pos (cap p.secParam) with h0 | hpos
+        · simp [h0]
+        · exact Nat.le_trans (Nat.log2_le_size _) le_rfl
+      have hR := Classical.choose_spec (Classical.choose_spec exists_idealReplyBound) p.replyBound
+      have hg := growth_handle_all cap p (comAndRealNetPort.queryDecoder.decode req.2) s hR hy
+      dsimp only [g, rb, cR, dR, slen] at hg ⊢
+      omega }
+
+/-- Uniform strict-PPT certificate for `comAndSimWord cap` over `comAndIdealNetPort` and
+`comAndRealNetPort`, for any capacity function `cap` computable in polynomial time from unary `κ`
+to binary `encNat`. -/
+theorem comAndSimWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (comAndSimWord cap).IsPPT comAndIdealNetPort comAndRealNetPort :=
+  ⟨comAndSimWordCertificate hcap⟩
+
+/-- Composing `comAndSimWord cap` with any `SteadyAdversaryAdmissible` real-world adversary `A`
+yields a uniform strict-PPT ideal-world adversary `compSim (comAndSimWord cap) A` over
+`comAndIdealNetPort` and `control` via `PPTCertificate.isPPT_comp_of_steady`. -/
+theorem isPPT_compSim_comAndSimWord {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) {Q R : Type} {control : WordPort Q R}
+    {A : ExecAdversary 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR Q R}
+    (hA : SteadyAdversaryAdmissible comAndRealNetPort control A) :
+    (compSim (comAndSimWord cap) A).IsPPT comAndIdealNetPort control := by
+  obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
+  obtain ⟨cR, dR, hR⟩ := exists_idealReplyBound
+  obtain ⟨gC, hgC_poly, hgC⟩ := hcap.polyBounded_length
+  obtain ⟨cC, dC, hcC⟩ := polynomiallyBounded_iff_le.mp hgC_poly
+  let K (p : PPTParam 2) : ℕ :=
+    8 * (cC * (p.secParam + 1) ^ dC + 1) + 16 * (cR * (p.replyBound + 1) ^ dR) +
+      12 * p.secParam + 144
+  have hK : ComputableInPolyTime K (encPPTParam 2) encUnary := by
+    unfold K
+    realize_ppt
+  refine a.isPPT_comp_of_steady (comAndSimWordCertificate hcap) hsteady budget hbudget
+    (fun p req s => hsends p req.2 s) K hK fun p q s y hy => ?_
+  have hlog : Nat.log2 (cap p.secParam) ≤ cC * (p.secParam + 1) ^ dC := by
+    have h1 : Nat.log2 (cap p.secParam) ≤ (encNat (cap p.secParam)).length := by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      rcases Nat.eq_zero_or_pos (cap p.secParam) with h0 | _
+      · simp [h0]
+      · exact Nat.log2_le_size _
+    have h2 : (encNat (cap p.secParam)).length ≤ cC * (p.secParam + 1) ^ dC := by
+      simpa only [encUnary_apply, List.length_replicate] using
+        (hgC p.secParam).trans (hcC (encUnary p.secParam).length)
+    omega
+  have hg := growth_handle_all cap p q s (hR p.replyBound) hy
+  have hr := reply_handle_all cap p q s hy
+  have hmul : 50 * (comAndRealNetPort.query q).length ≤
+      K p * (comAndRealNetPort.query q).length := by
+    refine Nat.mul_le_mul_right _ ?_
+    dsimp only [K]
+    omega
+  change (comAndRealNetPort.reply y.1).length ≤
+      slen s + K p * ((comAndRealNetPort.query q).length + 1) ∧
+    slen y.2 ≤ slen s + K p * ((comAndRealNetPort.query q).length + 1)
+  rw [Nat.mul_add, Nat.mul_one]
+  dsimp only [K] at hmul ⊢
   omega
 
 -- Non-vacuity: the identity capacity meets the hypothesis of `comAndSimWord_isPPT`, and `ComAnd`
