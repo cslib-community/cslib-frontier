@@ -443,15 +443,17 @@ theorem exists_powModFamily :
       ComputableInPolyTime w (encProd (encProd encNat encNat) (encList encNat)) encUnary ∧
       ComputableInPolyTime C (encProd (encProd encNat encNat) (encList encNat))
         (encList encGateCode) ∧
-      (∀ a, 2 * (a.2.length + a.1.1.size) ≤ w a) ∧
-      (∀ a, (C a).length ≤ 6 * p.eval (encProd (encProd encNat encNat) (encList encNat) a).length +
-        5 * (a.2.length + a.1.1.size)) ∧
+      (∀ N x es, 2 * (es.length + N.size) ≤ w ((N, x), es)) ∧
+      (∀ N x es, (C ((N, x), es)).length ≤
+        6 * p.eval (encProd (encProd encNat encNat) (encList encNat) ((N, x), es)).length +
+          5 * (es.length + N.size)) ∧
       (∀ a, IsClassical (w a) (C a)) ∧
-      (∀ a W, w a ≤ W → ∀ (b : List Bool), b.length = a.2.length → ∀ y, y < 2 ^ a.1.1.size →
-        (Circuit.ofCodes W (C a)).eval (ket (inputState W (b ++ lowBits a.1.1.size y))) =
-          ket (inputState W (b ++ lowBits a.1.1.size
-            (mulModValue a.1.1 (powMod a.1.1 a.1.2 (selectedSum b a.2))
-              (powMod a.1.1 a.1.2 (selectedSum b a.2)) true y)))) := by
+      (∀ N x es W, w ((N, x), es) ≤ W → ∀ (b : List Bool), b.length = es.length →
+        ∀ y, y < 2 ^ N.size →
+        (Circuit.ofCodes W (C ((N, x), es))).eval (ket (inputState W (b ++ lowBits N.size y))) =
+          ket (inputState W (b ++ lowBits N.size
+            (mulModValue N (powMod N x (selectedSum b es)) (powMod N x (selectedSum b es))
+              true y)))) := by
   obtain ⟨w, C, p, hw, hC, hle, hlen, hcls, hket⟩ :=
     exists_inPlaceFamily_param (enc := encProd (encProd encNat encNat) (encList encNat))
       (n := fun a => a.2.length + a.1.1.size)
@@ -474,9 +476,10 @@ theorem exists_powModFamily :
         have hl := lowBits_lsbValue r
         rw [hr] at hl
         rw [hl, hsplit, ofList_ofFn])
-  refine ⟨w, C, p, hw, hC, hle, hlen, hcls, fun a W hW b hb y hy => ?_⟩
-  have hlen' : (b ++ lowBits a.1.1.size y).length = a.2.length + a.1.1.size := by simp [hb]
-  have := hket a W hW (ofList _ (b ++ lowBits a.1.1.size y))
+  refine ⟨w, C, p, hw, hC, fun N x es => hle ((N, x), es), fun N x es => hlen ((N, x), es),
+    hcls, fun N x es W hW b hb y hy => ?_⟩
+  have hlen' : (b ++ lowBits N.size y).length = es.length + N.size := by simp [hb]
+  have := hket ((N, x), es) W hW (ofList _ (b ++ lowBits N.size y))
   rw [ofFn_ofList hlen', powModBits_append _ _ _ _ hb (by simp), lsbValue_lowBits hy,
     ofFn_ofList (by simp [hb])] at this
   simpa only [Bool.false_eq_true, ↓reduceIte] using this
