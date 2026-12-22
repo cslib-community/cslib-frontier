@@ -55,8 +55,8 @@ correctness of the outputs up to a negligible error.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible`:
   statistical closeness of the real and ideal games at any coalition gives security against the
   empty coalition.
-* `Cslib.Crypto.Protocols.MPC.idealJoint_empty_congr`: any two empty-coalition simulators induce
-  the same `idealJoint` distribution.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.idealJoint_empty_eq_map_outputs`: at `∅`, `idealJoint`
+  is determined solely by the output distribution `ProbComp.eval (f x)`.
 -/
 
 public section
@@ -86,16 +86,21 @@ ignoring the views of the parties in `I`. -/
   choose := Z.choose
   guess n d st r := Z.guess n d st (fun i => isEmptyElim i, r.2)
 
-/-- Any two empty-coalition simulators induce the same `idealJoint` distribution. -/
-theorem idealJoint_empty_congr {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (f : Functionality m In Out)
-    (S₁ S₂ : CoalitionSimulator sc In Coins Out ∅) (x : (i : Fin m) → In i) :
-    (idealJoint f ∅ S₁ x).eval = (idealJoint f ∅ S₂ x).eval := by
-  simp only [idealJoint, pmf_norm]
-  exact congrArg (PMF.bind (f x).eval) (funext fun _ => congrArg (PMF.bind · _)
-    (PMF.eq_of_subsingleton _ _))
-
 namespace ProtocolFamily
+
+/-- At `∅`, `idealJoint f ∅ S x` is determined solely by `ProbComp.eval (f x)`. -/
+theorem idealJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {X In Coins Out : Fin m → Type} (f : Functionality m X Out)
+    (S : SetupSimulator sc X In Coins Out ∅) (x : (i : Fin m) → X i) :
+    ProbComp.eval (idealJoint f ∅ S x) =
+      (ProbComp.eval (f x)).map
+        (fun out =>
+          (fun i : (∅ : Finset (Fin m)) => (isEmptyElim i : PartyView In Coins sc i), out)) := by
+  simp only [eval_idealJoint, ← PMF.bind_pure_comp, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun y => ?_)
+  rw [PMF.eq_of_subsingleton (ProbComp.eval (S _ _))
+    (PMF.pure fun i : (∅ : Finset (Fin m)) => (isEmptyElim i : PartyView In Coins sc i)),
+    PMF.pure_bind]
 
 /-- The real game of a forgetful environment against the coalition `I` is the real game of the
 empty coalition: the protocol runs on the same inputs, and the environment guesses from the same
