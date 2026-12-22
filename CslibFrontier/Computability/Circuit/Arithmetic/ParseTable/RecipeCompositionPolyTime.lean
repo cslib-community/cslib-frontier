@@ -27,6 +27,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
+-- As for eLocalRecipe, the fields projection would collide with the generated tuple rule.
 /-- The tuple of the fields of a route. -/
 abbrev LocalRecipe.Route.tuple (r : LocalRecipe.Route) :
     List (ℕ ⊕ ℕ × ℕ) × List (ℕ × ℕ) :=
@@ -46,7 +47,7 @@ def eRoute : LocalRecipe.Route ↪ List Bool :=
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eRouteFields.injective h); rfl⟩
 
 /-- The route encoding uses the two framed lists in declaration order. -/
-theorem eRoute_apply (r : LocalRecipe.Route) : eRoute r = eRouteFields r.tuple :=
+@[simp] theorem eRoute_apply (r : LocalRecipe.Route) : eRoute r = eRouteFields r.tuple :=
   rfl
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
@@ -58,18 +59,18 @@ variable {r : γ → LocalRecipe.Route}
 private theorem tuple_polyTime : ComputableInPolyTime LocalRecipe.Route.tuple eRoute eRouteFields :=
   of_eq fun _ => rfl
 
-@[fun_prop]
 private theorem fields_polyTime (hr : ComputableInPolyTime r encIn eRoute) :
     ComputableInPolyTime (fun x => (r x).fields) encIn
       (encList (encSum encUnary (encProd encUnary encUnary))) :=
   ((fst _ _).comp tuple_polyTime).comp hr
 
-@[fun_prop]
 private theorem old_polyTime (hr : ComputableInPolyTime r encIn eRoute) :
     ComputableInPolyTime (fun x => (r x).old) encIn (encList (encProd encUnary encUnary)) :=
   ((snd _ _).comp tuple_polyTime).comp hr
 
 end LocalRecipe.Route
+
+attribute [local fun_prop] LocalRecipe.Route.fields_polyTime LocalRecipe.Route.old_polyTime
 
 /-- A substituted computed source. -/
 private theorem Src.subst_polyTime {hidden offset : γ → ℕ} {received : γ → ℕ → Src}
@@ -105,7 +106,7 @@ namespace LocalRecipe
 variable {Rb : γ → LocalRecipe} {Ra : γ → List LocalRecipe}
 
 /-- The lower recipe at a computed owner. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem lowerAt_polyTime {i : γ → ℕ}
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
     (hi : ComputableInPolyTime i encIn encUnary) :
@@ -113,7 +114,7 @@ private theorem lowerAt_polyTime {i : γ → ℕ}
   polytime [lowerAt]
 
 /-- The offset of a computed lower stage. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem lowerOffset_polyTime {i : γ → ℕ} (hRb : ComputableInPolyTime Rb encIn eLocalRecipe)
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
     (hi : ComputableInPolyTime i encIn encUnary) :
@@ -121,14 +122,14 @@ private theorem lowerOffset_polyTime {i : γ → ℕ} (hRb : ComputableInPolyTim
   polytime [lowerOffset]
 
 /-- An upper source of a computed recipe in the composite. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem upperSubst_polyTime {s : γ → Src} (hRb : ComputableInPolyTime Rb encIn eLocalRecipe)
     (hs : ComputableInPolyTime s encIn eSrc) :
     ComputableInPolyTime (fun x => (Rb x).upperSubst (s x)) encIn eSrc :=
   Src.subst_polyTime (received := fun _ => Src.recv) (by fun_prop) (const 0) (by polytime) hs
 
 /-- A source of a computed lower stage in the composite. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem lowerSubst_polyTime {i : γ → ℕ} {s : γ → Src}
     (hRb : ComputableInPolyTime Rb encIn eLocalRecipe)
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
@@ -137,7 +138,7 @@ private theorem lowerSubst_polyTime {i : γ → ℕ} {s : γ → Src}
   Src.subst_polyTime (by polytime) (by polytime) (by polytime) hs
 
 /-- One computed composite field. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem routeField_polyTime {r : γ → ℕ ⊕ ℕ × ℕ}
     (hRb : ComputableInPolyTime Rb encIn eLocalRecipe)
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
@@ -151,7 +152,7 @@ private theorem routeField_polyTime {r : γ → ℕ ⊕ ℕ × ℕ}
       apply congrArg (encList eSrc); rcases r x with p | ⟨i, q⟩ <;> rfl
 
 /-- One computed composite old output. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem routeOld_polyTime {r : γ → ℕ × ℕ}
     (hRb : ComputableInPolyTime Rb encIn eLocalRecipe)
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
