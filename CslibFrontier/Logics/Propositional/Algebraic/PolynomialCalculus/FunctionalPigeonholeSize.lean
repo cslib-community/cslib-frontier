@@ -124,13 +124,6 @@ private noncomputable def edgeSubst (G : Fin m → Fin n → Bool) (𝕜 : Type*
     (e : Fin m × Fin n) : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜 :=
   if h : G e.1 e.2 = true then X ⟨e, h⟩ else 0
 
-private theorem edgeSubst_cases (e : Fin m × Fin n) :
-    (∃ w, edgeSubst G 𝕜 e = X w) ∨ ∃ c, edgeSubst G 𝕜 e = C c := by
-  unfold edgeSubst
-  split_ifs with h
-  · exact .inl ⟨_, rfl⟩
-  · exact .inr ⟨0, by simp⟩
-
 private theorem toBoolPoly_negPair {V : Type*} (a b : V) :
     Clause.toBoolPoly 𝕜 ([(a, false), (b, false)] : Clause V) = X a * X b := by
   simp [Clause.toBoolPoly_cons, Literal.truthPoly]
