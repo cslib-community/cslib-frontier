@@ -1,0 +1,570 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Probability.Conditioning
+public import CslibFrontier.Probability.IID
+public import CslibFrontier.Probability.PMF.Filter
+public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Probability.PMF.Finiteness
+import CslibFrontier.Probability.StatisticalDistance.Product
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Generic GPV Preimage-Sampleable Trapdoors and Rejection-Sampled Salted Signing
+
+This module provides a generic, scheme-independent interface for Gentry–Peikert–Vaikuntanathan
+(GPV) preimage-sampleable trapdoor functions ([GentryPeikertVaikuntanathan2008]) together with
+the exact distributional analysis of rejection-sampled salted signing (`Sign` with salt reuse vs
+`Sign⁺` with salt resampling) used in the QROM security proof of FALCON and FALCON⁺
+([JacksonMiller2026], Figure 2, p. 4; Lemmas 5–6, pp. 13–14; Lemmas 11–12, p. 20).
+
+## Main definitions
+
+* `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor`: abstract GPV preimage-sampleable trapdoor interface
+  comprising key generation, forward map `eval`, shortness predicate `isShort`, ideal domain
+  sampler `sampleDom`, and trapdoor preimage sampler `samplePre`.
+* `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.jointDist`,
+  `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.syndromeDist`,
+  `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.condPre`: induced joint, syndrome, and conditional
+  preimage distributions.
+* `Cslib.Crypto.Falcon.QROM.acceptProb`: real-valued acceptance probability of a boolean predicate
+  under a `PMF`.
+* `Cslib.Crypto.Falcon.QROM.saltReuseSignDist`,
+  `Cslib.Crypto.Falcon.QROM.saltResampleSignDist`: rejection-sampled signing laws for salt-reuse
+  (`Sign`, drawing salt once then rejecting preimages) and salt-resampling (`Sign⁺`, jointly
+  rejecting salt and preimage).
+
+## Main results
+
+* `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.bind_condPre_eq_jointDist`,
+  `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.closeTo_samplePre_joint_of_condPre`,
+  `Cslib.Crypto.Falcon.QROM.PreimageTrapdoor.filter_jointDist_eq_map_filter_sampleDom`:
+  exact disintegration and trapdoor-free simulation hops (cf. [JacksonMiller2026], Lemmas 11–12,
+  p. 20).
+* `Cslib.Crypto.Falcon.QROM.tsum_tsub_saltReuse_saltResample`,
+  `Cslib.Crypto.Falcon.QROM.closeTo_saltReuse_saltResample`: exact statistical distance identity
+  `Δ(Sign, Sign⁺) = (𝔼_r |k_r - k̄|) / (2 * k̄)` on arbitrary (possibly infinite) preimage domains
+  ([JacksonMiller2026], Lemma 6, p. 14).
+* `Cslib.Crypto.Falcon.QROM.abs_acceptProb_sub_le_of_closeTo_tail`,
+  `Cslib.Crypto.Falcon.QROM.closeTo_saltReuse_saltResample_of_closeTo_tail`,
+  `Cslib.Crypto.Falcon.QROM.closeTo_iid_saltReuse_saltResample`: uniform acceptance-rate stability
+  and single- and `Q`-query statistical closeness between `Sign` and `Sign⁺`
+  (sharpening [JacksonMiller2026], Lemmas 5–6, pp. 13–14).
+* `Cslib.Crypto.Falcon.QROM.keyConditioned_expect_le`: key-conditioning and key-switching
+  expectation inequality ([JacksonMiller2026], Lemma 13, p. 21).
+
+## References
+
+* [C. Gentry, C. Peikert, and V. Vaikuntanathan, *Trapdoors for Hard Lattices and New
+  Cryptographic Constructions*][GentryPeikertVaikuntanathan2008] (locator not verified).
+* [K. A. Jackson and C. A. Miller, *Bounding the security of the FALCON signature scheme in the
+  quantum random oracle model*][JacksonMiller2026], IACR ePrint 2026/3034 (`arXiv:2611.33666v2`,
+  revised 2026-12-14), Figure 2 (p. 4), Lemmas 5–6 (pp. 13–14), and Lemmas 11–13 (pp. 20–21).
+-/
+
+public section
+
+namespace Cslib.Crypto.Falcon.QROM
+
+open Finset Cslib.Probability
+open scoped BigOperators NNReal
+
+/-! ### Abstract GPV Preimage-Sampleable Trapdoor Interface -/
+
+/-- A generic GPV preimage-sampleable trapdoor function interface parameterized by public keys `PK`,
+secret trapdoors `SK`, preimage space `Pre`, and syndrome/image space `Img`. -/
+structure PreimageTrapdoor (PK SK Pre Img : Type*) where
+  /-- Key-generation distribution over `(pk, sk)` pairs. -/
+  keyGen : PMF (PK × SK)
+  /-- Forward evaluation map `f_pk : Pre → Img`. -/
+  eval : PK → Pre → Img
+  /-- Shortness / admissibility acceptance predicate on preimages. -/
+  isShort : PK → Pre → Bool
+  /-- Trapdoor-free ideal preimage distribution over `Pre` (independent of `sk`). -/
+  sampleDom : PK → PMF Pre
+  /-- Trapdoor preimage-inversion sampler `SamplePre(sk, c)`. -/
+  samplePre : SK → Img → PMF Pre
+
+namespace PreimageTrapdoor
+
+variable {PK SK Pre Img : Type*}
+
+/-- Joint distribution `(eval pk s, s)` generated by drawing `s ← sampleDom pk` without using the
+trapdoor `sk`. -/
+@[expose] noncomputable def jointDist (T : PreimageTrapdoor PK SK Pre Img) (pk : PK) :
+    PMF (Img × Pre) :=
+  (T.sampleDom pk).map fun s => (T.eval pk s, s)
+
+/-- Induced syndrome distribution `eval pk s` for `s ← sampleDom pk`. -/
+@[expose] noncomputable def syndromeDist (T : PreimageTrapdoor PK SK Pre Img) (pk : PK) : PMF Img :=
+  (T.sampleDom pk).map (T.eval pk)
+
+/-- Ideal conditional preimage distribution of `s ← sampleDom pk` given `eval pk s = c`. -/
+@[expose] noncomputable def condPre (T : PreimageTrapdoor PK SK Pre Img) (pk : PK) (c : Img) :
+    PMF Pre :=
+  PMF.conditionalSnd (T.jointDist pk) c
+
+/-- The first marginal of `T.jointDist pk` is `T.syndromeDist pk`. -/
+@[simp, scoped grind =]
+theorem map_fst_jointDist (T : PreimageTrapdoor PK SK Pre Img) (pk : PK) :
+    (T.jointDist pk).map Prod.fst = T.syndromeDist pk := by
+  simp only [jointDist, syndromeDist, PMF.map_comp, Function.comp_def]
+
+/-- Exact disintegration of `T.jointDist pk`: drawing a syndrome `c ← T.syndromeDist pk` and then
+an ideal conditional preimage `s ← T.condPre pk c` reproduces `T.jointDist pk` identically
+(zero statistical distance, cf. [JacksonMiller2026], Lemma 12, p. 20). -/
+@[simp, scoped grind =]
+theorem bind_condPre_eq_jointDist (T : PreimageTrapdoor PK SK Pre Img) (pk : PK) :
+    (T.syndromeDist pk).bind (fun c => (T.condPre pk c).map (c, ·)) = T.jointDist pk := by
+  rw [← map_fst_jointDist T pk]
+  exact PMF.bind_conditionalSnd (T.jointDist pk)
+
+/-- Every point in the support of `T.condPre pk c` (for an observable syndrome `c`) maps to `c`
+and lies in `(T.sampleDom pk).support`. -/
+theorem mem_support_condPre (T : PreimageTrapdoor PK SK Pre Img) {pk : PK} {c : Img}
+    (hc : c ∈ (T.syndromeDist pk).support) {s : Pre} (hs : s ∈ (T.condPre pk c).support) :
+    T.eval pk s = c ∧ s ∈ (T.sampleDom pk).support := by
+  have hc' : c ∈ ((T.jointDist pk).map Prod.fst).support := by
+    rwa [map_fst_jointDist]
+  have hpair := (PMF.mem_support_conditionalSnd_iff (T.jointDist pk) c hc' s).mp hs
+  rw [jointDist, PMF.mem_support_map_iff] at hpair
+  obtain ⟨s', hs', heq⟩ := hpair
+  obtain ⟨h1, rfl⟩ := Prod.mk.inj heq
+  exact ⟨h1, hs'⟩
+
+/-- **Trapdoor-to-ideal preimage simulation hop** (cf. [JacksonMiller2026], Lemmas 11–12, p. 20):
+if `T.samplePre sk c` is `ε`-close to `T.condPre pk c` for every syndrome
+`c ∈ (T.syndromeDist pk).support`, then sampling `c ← T.syndromeDist pk` followed by
+`s ← T.samplePre sk c` is `ε`-close to the trapdoor-free joint distribution `T.jointDist pk`. -/
+theorem closeTo_samplePre_joint_of_condPre (T : PreimageTrapdoor PK SK Pre Img) (pk : PK)
+    (sk : SK) {ε : ℝ≥0}
+    (hpre : ∀ c ∈ (T.syndromeDist pk).support, CloseTo (T.samplePre sk c) (T.condPre pk c) ε) :
+    CloseTo ((T.syndromeDist pk).bind fun c => (T.samplePre sk c).map (c, ·))
+      (T.jointDist pk) ε := by
+  rw [← bind_condPre_eq_jointDist T pk]
+  exact CloseTo.bind_right (T.syndromeDist pk) fun c hc => (hpre c hc).map (c, ·)
+
+/-- **Exact filtered trapdoor-free simulation** (cf. [JacksonMiller2026], Lemma 12, p. 20):
+filtering `T.jointDist pk` on short preimages `{p | T.isShort pk p.2 = true}` is identically
+equal to filtering `T.sampleDom pk` on `{s | T.isShort pk s = true}` and applying
+`s ↦ (T.eval pk s, s)`. -/
+theorem filter_jointDist_eq_map_filter_sampleDom (T : PreimageTrapdoor PK SK Pre Img) (pk : PK)
+    (hJ : ∃ p ∈ {p : Img × Pre | T.isShort pk p.2 = true}, p ∈ (T.jointDist pk).support)
+    (hD : ∃ s ∈ {s : Pre | T.isShort pk s = true}, s ∈ (T.sampleDom pk).support) :
+    (T.jointDist pk).filter {p : Img × Pre | T.isShort pk p.2 = true} hJ =
+      ((T.sampleDom pk).filter {s : Pre | T.isShort pk s = true} hD).map
+        fun s => (T.eval pk s, s) :=
+  PMF.filter_map (T.sampleDom pk) (fun s => (T.eval pk s, s))
+    {p : Img × Pre | T.isShort pk p.2 = true} hJ hD
+
+end PreimageTrapdoor
+
+/-! ### Acceptance Probability and Rejection-Sampled Salted Signing (`Sign` vs `Sign⁺`) -/
+
+section AcceptanceAndSaltComparison
+
+variable {Salt Pre : Type*}
+
+/-- Real-valued acceptance probability `Pr_{s ~ μ}[acc s = true]`. -/
+@[expose] noncomputable def acceptProb (μ : PMF Pre) (acc : Pre → Bool) : ℝ :=
+  Pr[μ, {s : Pre | acc s = true}]
+
+/-- Acceptance probability is nonnegative. -/
+theorem acceptProb_nonneg (μ : PMF Pre) (acc : Pre → Bool) : 0 ≤ acceptProb μ acc :=
+  ENNReal.toReal_nonneg
+
+/-- Acceptance probability is at most `1`. -/
+theorem acceptProb_le_one (μ : PMF Pre) (acc : Pre → Bool) : acceptProb μ acc ≤ 1 :=
+  PMF.toOuterMeasure_toReal_le_one μ _
+
+/-- An event with a supported witness has strictly positive acceptance probability. -/
+theorem acceptProb_pos_of_exists (μ : PMF Pre) (acc : Pre → Bool)
+    (h : ∃ s ∈ {s : Pre | acc s = true}, s ∈ μ.support) : 0 < acceptProb μ acc :=
+  (PMF.toOuterMeasure_toReal_pos_iff μ _).mpr h
+
+/-- Statistical closeness bounds the difference in acceptance probabilities. -/
+theorem abs_acceptProb_sub_le_of_closeTo {μ ν : PMF Pre} {acc : Pre → Bool} {ε : ℝ≥0}
+    (h : CloseTo μ ν ε) :
+    |acceptProb μ acc - acceptProb ν acc| ≤ ε :=
+  CloseTo.abs_toReal_sub_le ε.coe_nonneg (by rwa [ENNReal.ofReal_coe_nnreal])
+    {s : Pre | acc s = true}
+
+/-- **Acceptance-rate variation bound** (sharpening [JacksonMiller2026], Lemma 5, p. 13):
+if each sampler `K r` is within statistical distance `ε_sd` of an ideal sampler `D r` whose
+rejection probability `1 - acceptProb (D r) acc` is at most `ε_tail`, then every `K r` accepts
+with probability in `[1 - (ε_sd + ε_tail), 1]`, so any two salts differ in acceptance probability
+by at most `ε_sd + ε_tail` (strictly sharpening the triangle-inequality `2 * ε_sd + ε_tail`). -/
+theorem abs_acceptProb_sub_le_of_closeTo_tail (K D : Salt → PMF Pre) (acc : Pre → Bool)
+    {ε_sd ε_tail : ℝ≥0}
+    (hclose : ∀ r, CloseTo (K r) (D r) ε_sd)
+    (htail : ∀ r, 1 - acceptProb (D r) acc ≤ ε_tail) :
+    (∀ r, 1 - ((ε_sd : ℝ) + ε_tail) ≤ acceptProb (K r) acc) ∧
+      (∀ r r', |acceptProb (K r) acc - acceptProb (K r') acc| ≤ (ε_sd : ℝ) + ε_tail) := by
+  have hlow (r : Salt) : 1 - ((ε_sd : ℝ) + ε_tail) ≤ acceptProb (K r) acc := by
+    have hdiff := (abs_sub_le_iff.mp (abs_acceptProb_sub_le_of_closeTo (acc := acc) (hclose r))).2
+    linarith [htail r]
+  refine ⟨hlow, fun r r' => ?_⟩
+  rw [abs_sub_le_iff]
+  constructor <;> linarith [hlow r, hlow r', acceptProb_le_one (K r) acc,
+    acceptProb_le_one (K r') acc]
+
+variable [Fintype Salt] [Nonempty Salt]
+
+/-- Rejection-sampled salted signing law with **salt reuse** (`Sign_H` in [JacksonMiller2026],
+Figure 2, p. 4): draw a single uniform salt `r ← Unif(Salt)`, then draw `s ← K r` conditioned on
+`acc s = true`. -/
+@[expose] noncomputable def saltReuseSignDist (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support) : PMF (Salt × Pre) :=
+  (PMF.uniformOfFintype Salt).bind fun r =>
+    ((K r).filter {s : Pre | acc s = true} (hpos r)).map (r, ·)
+
+/-- Rejection-sampled salted signing law with **salt resampling** (`Sign⁺_H` in
+[JacksonMiller2026], Figure 2, p. 4): jointly draw `(r, s) ← Unif(Salt) × K r` conditioned on
+`acc s = true`. -/
+@[expose] noncomputable def saltResampleSignDist (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) :
+    PMF (Salt × Pre) :=
+  ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).filter
+    {p : Salt × Pre | acc p.2 = true} hpos
+
+/-- Every pair `(r, s)` in the support of `saltReuseSignDist` satisfies `acc s = true`. -/
+theorem saltReuseSignDist_acc_eq_true (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    {p : Salt × Pre} (hp : p ∈ (saltReuseSignDist K acc hpos).support) :
+    acc p.2 = true := by
+  simp only [saltReuseSignDist, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+    PMF.mem_support_filter_iff] at hp
+  obtain ⟨_, _, _, ⟨hs, _⟩, rfl⟩ := hp
+  exact hs
+
+/-- Every pair `(r, s)` in the support of `saltResampleSignDist` satisfies `acc s = true`. -/
+theorem saltResampleSignDist_acc_eq_true (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support)
+    {p : Salt × Pre} (hp : p ∈ (saltResampleSignDist K acc hpos).support) :
+    acc p.2 = true :=
+  ((PMF.mem_support_filter_iff hpos).mp hp).1
+
+/-- If every salt has a supported accepted preimage, then the joint `(r, s)` law does as well. -/
+theorem exists_saltResample_witness (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support) :
+    ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support := by
+  obtain ⟨r₀⟩ := ‹Nonempty Salt›
+  obtain ⟨s₀, hs₀, hsupp⟩ := hpos r₀
+  refine ⟨(r₀, s₀), hs₀, ?_⟩
+  rw [PMF.mem_support_bind_iff]
+  exact ⟨r₀, by simp, (PMF.mem_support_map_iff _ _ _).mpr ⟨s₀, hsupp, rfl⟩⟩
+
+private theorem expect_pos_of_pos (f : Salt → ℝ) (hf : ∀ r, 0 < f r) :
+    0 < 𝔼 r : Salt, f r := by
+  rw [Fintype.expect_eq_sum_div_card]
+  exact div_pos (Finset.sum_pos (fun r _ => hf r) Finset.univ_nonempty)
+    (Nat.cast_pos.mpr Fintype.card_pos)
+
+open scoped ENNReal in
+private theorem toOuterMeasure_saltJoint_accept (K : Salt → PMF Pre) (acc : Pre → Bool) :
+    ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).toOuterMeasure
+        {p : Salt × Pre | acc p.2 = true} =
+      ENNReal.ofReal (𝔼 r : Salt, acceptProb (K r) acc) := by
+  have hcard_pos : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  have hsum :
+      ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).toOuterMeasure
+          {p : Salt × Pre | acc p.2 = true} =
+        ((Fintype.card Salt : ℝ≥0∞)⁻¹) *
+          ∑ r : Salt, (K r).toOuterMeasure {s : Pre | acc s = true} := by
+    rw [PMF.toOuterMeasure_bind_apply, tsum_fintype, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    rw [PMF.uniformOfFintype_apply, PMF.toOuterMeasure_map_apply]
+    rfl
+  rw [hsum, Fintype.expect_eq_sum_div_card, div_eq_inv_mul,
+    ENNReal.ofReal_mul (inv_nonneg.mpr hcard_pos.le), ENNReal.ofReal_inv_of_pos hcard_pos,
+    ENNReal.ofReal_natCast,
+    ENNReal.ofReal_sum_of_nonneg (fun r _ => acceptProb_nonneg (K r) acc)]
+  congr 1
+  refine Finset.sum_congr rfl fun r _ => ?_
+  exact (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top (K r) _)).symm
+
+open scoped ENNReal in
+private theorem saltReuse_apply_eq (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support) (r : Salt) (s : Pre) :
+    saltReuseSignDist K acc hpos (r, s) =
+      (Fintype.card Salt : ℝ≥0∞)⁻¹ *
+        ({s' : Pre | acc s' = true}.indicator (K r) s *
+          ((K r).toOuterMeasure {s' : Pre | acc s' = true})⁻¹) := by
+  rw [saltReuseSignDist, PMF.bind_map_prodMk_apply, PMF.uniformOfFintype_apply, PMF.filter_apply,
+    PMF.toOuterMeasure_apply]
+
+open scoped ENNReal in
+private theorem saltResample_apply_eq (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support)
+    (r : Salt) (s : Pre) :
+    saltResampleSignDist K acc hpos (r, s) =
+      (Fintype.card Salt : ℝ≥0∞)⁻¹ *
+        ({s' : Pre | acc s' = true}.indicator (K r) s *
+          (ENNReal.ofReal (𝔼 r' : Salt, acceptProb (K r') acc))⁻¹) := by
+  rw [saltResampleSignDist, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
+    toOuterMeasure_saltJoint_accept]
+  by_cases hs : acc s = true
+  · simp only [Set.mem_ofPred_eq, hs, Set.indicator_of_mem, PMF.bind_map_prodMk_apply,
+      PMF.uniformOfFintype_apply, mul_assoc]
+  · have hns : s ∉ {s' : Pre | acc s' = true} := hs
+    have hnp : (r, s) ∉ {p : Salt × Pre | acc p.2 = true} := hs
+    rw [Set.indicator_of_notMem hns, Set.indicator_of_notMem hnp, zero_mul, mul_zero]
+
+open scoped ENNReal in
+private theorem tsum_tsub_saltReuse_slice (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support)
+    (r : Salt) :
+    ∑' s : Pre, (saltReuseSignDist K acc hpos (r, s) - saltResampleSignDist K acc hpos' (r, s)) =
+      (Fintype.card Salt : ℝ≥0∞)⁻¹ *
+        ENNReal.ofReal (max ((𝔼 r' : Salt, acceptProb (K r') acc) - acceptProb (K r) acc) 0 /
+          (𝔼 r' : Salt, acceptProb (K r') acc)) := by
+  set kBar : ℝ := 𝔼 r' : Salt, acceptProb (K r') acc
+  have hk_pos : 0 < acceptProb (K r) acc := acceptProb_pos_of_exists (K r) acc (hpos r)
+  have hkBar_pos : 0 < kBar :=
+    expect_pos_of_pos _ (fun r' => acceptProb_pos_of_exists (K r') acc (hpos r'))
+  have hslice (s : Pre) :
+      saltReuseSignDist K acc hpos (r, s) - saltResampleSignDist K acc hpos' (r, s) =
+        (Fintype.card Salt : ℝ≥0∞)⁻¹ *
+          ({s' : Pre | acc s' = true}.indicator (K r) s *
+            (((K r).toOuterMeasure {s' : Pre | acc s' = true})⁻¹ - (ENNReal.ofReal kBar)⁻¹)) := by
+    have hind_ne_top : {s' : Pre | acc s' = true}.indicator (K r) s ≠ ⊤ :=
+      ne_top_of_le_ne_top (PMF.apply_ne_top (K r) s)
+        (Set.indicator_le_self' (fun _ _ => zero_le) s)
+    rw [saltReuse_apply_eq, saltResample_apply_eq, ← ENNReal.mul_sub (fun _ _ => by simp),
+      ← ENNReal.mul_sub (fun _ _ => hind_ne_top)]
+  simp_rw [hslice, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply]
+  congr 1
+  have hmeas : (K r).toOuterMeasure {s' : Pre | acc s' = true} =
+      ENNReal.ofReal (acceptProb (K r) acc) :=
+    (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top (K r) _)).symm
+  rw [hmeas, ← ENNReal.ofReal_inv_of_pos hk_pos, ← ENNReal.ofReal_inv_of_pos hkBar_pos,
+    ← ENNReal.ofReal_sub _ (inv_nonneg.mpr hkBar_pos.le), ← ENNReal.ofReal_mul hk_pos.le]
+  by_cases hle : acceptProb (K r) acc ≤ kBar
+  · have hsub : 0 ≤ kBar - acceptProb (K r) acc := sub_nonneg.mpr hle
+    congr 1
+    rw [max_eq_left hsub]
+    field_simp [hk_pos.ne', hkBar_pos.ne']
+  · have hlt : kBar < acceptProb (K r) acc := not_le.mp hle
+    have hinv_le : (acceptProb (K r) acc)⁻¹ ≤ kBar⁻¹ := inv_anti₀ hkBar_pos hlt.le
+    rw [max_eq_right (by linarith), zero_div, ENNReal.ofReal_zero]
+    exact ENNReal.ofReal_eq_zero.mpr
+      (mul_nonpos_of_nonneg_of_nonpos hk_pos.le (sub_nonpos.mpr hinv_le))
+
+private theorem expect_max_sub_eq_half_expect_abs (f : Salt → ℝ) :
+    (𝔼 r : Salt, max ((𝔼 r' : Salt, f r') - f r) 0) =
+      (𝔼 r : Salt, |f r - (𝔼 r' : Salt, f r')|) / 2 := by
+  set m : ℝ := 𝔼 r' : Salt, f r'
+  have hpt (r : Salt) : max (m - f r) 0 = (2 : ℝ)⁻¹ * ((m - f r) + |f r - m|) := by
+    rw [abs_sub_comm]
+    rcases le_total (m - f r) 0 with h | h
+    · rw [max_eq_right h, abs_of_nonpos h]; ring
+    · rw [max_eq_left h, abs_of_nonneg h]; ring
+  have hzero : (𝔼 r : Salt, (m - f r)) = 0 := by
+    rw [Finset.expect_sub_distrib, Fintype.expect_const]
+    exact sub_self m
+  simp_rw [hpt, ← Finset.mul_expect, Finset.expect_add_distrib, hzero, zero_add]
+  ring
+
+private theorem tsum_tsub_saltReuse_saltResample_ennreal (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) :
+    ∑' p : Salt × Pre, (saltReuseSignDist K acc hpos p - saltResampleSignDist K acc hpos' p) =
+      ENNReal.ofReal
+        ((𝔼 r : Salt, |acceptProb (K r) acc - (𝔼 r' : Salt, acceptProb (K r') acc)|) /
+          (2 * (𝔼 r' : Salt, acceptProb (K r') acc))) := by
+  set kBar : ℝ := 𝔼 r' : Salt, acceptProb (K r') acc
+  have hkBar_pos : 0 < kBar :=
+    expect_pos_of_pos _ (fun r' => acceptProb_pos_of_exists (K r') acc (hpos r'))
+  have hcard_pos : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  rw [tsum_prod', tsum_fintype]
+  simp_rw [tsum_tsub_saltReuse_slice K acc hpos hpos']
+  rw [← Finset.mul_sum,
+    ← ENNReal.ofReal_sum_of_nonneg (fun r _ => div_nonneg (le_max_right _ _) hkBar_pos.le),
+    ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_inv_of_pos hcard_pos,
+    ← ENNReal.ofReal_mul (inv_nonneg.mpr hcard_pos.le)]
+  congr 1
+  rw [← Finset.sum_div, ← div_eq_inv_mul, div_right_comm, ← Fintype.expect_eq_sum_div_card,
+    expect_max_sub_eq_half_expect_abs (fun r => acceptProb (K r) acc)]
+  field_simp [hkBar_pos.ne']
+  rfl
+
+/-- **Exact statistical distance between `Sign` and `Sign⁺`** ([JacksonMiller2026], Lemma 6, p. 14):
+for any finite nonempty salt set `Salt`, arbitrary (possibly infinite) preimage type `Pre`, and
+per-salt sampler `K : Salt → PMF Pre` with positive acceptance probability `k r` on every salt,
+`(∑' p, (saltReuseSignDist p - saltResampleSignDist p)).toReal = (𝔼_r |k r - k̄|) / (2 * k̄)`. -/
+theorem tsum_tsub_saltReuse_saltResample (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) :
+    (∑' p : Salt × Pre,
+        (saltReuseSignDist K acc hpos p - saltResampleSignDist K acc hpos' p)).toReal =
+      (𝔼 r : Salt, |acceptProb (K r) acc - (𝔼 r' : Salt, acceptProb (K r') acc)|) /
+        (2 * (𝔼 r' : Salt, acceptProb (K r') acc)) := by
+  have hkBar_pos : 0 < 𝔼 r' : Salt, acceptProb (K r') acc :=
+    expect_pos_of_pos _ fun r' => acceptProb_pos_of_exists (K r') acc (hpos r')
+  rw [tsum_tsub_saltReuse_saltResample_ennreal,
+    ENNReal.toReal_ofReal (div_nonneg (Finset.expect_nonneg fun _ _ => abs_nonneg _)
+      (by linarith))]
+
+/-- **Exact `CloseTo` characterization of `Sign` vs `Sign⁺`** ([JacksonMiller2026], Lemma 6, p. 14).
+-/
+theorem closeTo_saltReuse_saltResample (K : Salt → PMF Pre) (acc : Pre → Bool)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) :
+    CloseTo (saltReuseSignDist K acc hpos) (saltResampleSignDist K acc hpos')
+      (Real.toNNReal
+        ((𝔼 r : Salt, |acceptProb (K r) acc - (𝔼 r' : Salt, acceptProb (K r') acc)|) /
+          (2 * (𝔼 r' : Salt, acceptProb (K r') acc)))) :=
+  closeTo_iff_tsum_tsub_le.mpr (tsum_tsub_saltReuse_saltResample_ennreal K acc hpos hpos').le
+
+/-- **Single-query `Sign` vs `Sign⁺` statistical closeness from sampler and tail bounds**
+(sharpening [JacksonMiller2026], Lemma 6, p. 14): if every `K r` is `ε_sd`-close to an ideal
+sampler `D r` with rejection probability `≤ ε_tail`, and `χ := ε_sd + ε_tail < 1`, then
+`saltReuseSignDist` and `saltResampleSignDist` are `(χ / (2 * (1 - χ)))`-close (strictly tighter
+than the printed `((χ + ε_sd) / (2 * (1 - χ)))` obtained via triangle inequality). -/
+theorem closeTo_saltReuse_saltResample_of_closeTo_tail (K D : Salt → PMF Pre) (acc : Pre → Bool)
+    {ε_sd ε_tail : ℝ≥0} (hχ : ε_sd + ε_tail < 1)
+    (hclose : ∀ r, CloseTo (K r) (D r) ε_sd)
+    (htail : ∀ r, 1 - acceptProb (D r) acc ≤ ε_tail)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) :
+    CloseTo (saltReuseSignDist K acc hpos) (saltResampleSignDist K acc hpos')
+      (((ε_sd + ε_tail) / (2 * (1 - (ε_sd + ε_tail))) : ℝ≥0)) := by
+  obtain ⟨hlow, hpair⟩ := abs_acceptProb_sub_le_of_closeTo_tail K D acc hclose htail
+  set kBar : ℝ := 𝔼 r' : Salt, acceptProb (K r') acc
+  have hχR : (ε_sd : ℝ) + ε_tail < 1 := by exact_mod_cast hχ
+  have hkBar_ge : 1 - ((ε_sd : ℝ) + ε_tail) ≤ kBar := by
+    calc 1 - ((ε_sd : ℝ) + ε_tail) = 𝔼 _r : Salt, (1 - ((ε_sd : ℝ) + ε_tail)) :=
+          (Fintype.expect_const _).symm
+      _ ≤ 𝔼 r : Salt, acceptProb (K r) acc :=
+          Finset.expect_le_expect fun r _ => hlow r
+  have hdev (r : Salt) : |acceptProb (K r) acc - kBar| ≤ (ε_sd : ℝ) + ε_tail := by
+    have hsub : acceptProb (K r) acc - kBar =
+        𝔼 r' : Salt, (acceptProb (K r) acc - acceptProb (K r') acc) := by
+      rw [Finset.expect_sub_distrib, Fintype.expect_const]
+    rw [hsub]
+    exact (Finset.abs_expect_le _ _).trans
+      ((Finset.expect_le_expect fun r' _ => hpair r r').trans_eq (Fintype.expect_const _))
+  have hexp_le : (𝔼 r : Salt, |acceptProb (K r) acc - kBar|) ≤ (ε_sd : ℝ) + ε_tail :=
+    (Finset.expect_le_expect fun r _ => hdev r).trans_eq (Fintype.expect_const _)
+  refine (closeTo_saltReuse_saltResample K acc hpos hpos').mono ?_
+  rw [ENNReal.coe_le_coe, Real.toNNReal_le_iff_le_coe, NNReal.coe_div, NNReal.coe_mul,
+    NNReal.coe_sub hχ.le, NNReal.coe_add, NNReal.coe_one, NNReal.coe_ofNat]
+  exact div_le_div₀ (by positivity) hexp_le (by linarith) (by linarith)
+
+/-- **`Q`-query `Sign` vs `Sign⁺` statistical closeness** (sharpening [JacksonMiller2026],
+Lemma 6, p. 14): across `Q` independent signing queries, the statistical distance between `Sign`
+and `Sign⁺` is at most `Q * χ / (2 * (1 - χ))` where `χ = ε_sd + ε_tail`. -/
+theorem closeTo_iid_saltReuse_saltResample {Salt Pre : Type} [Fintype Salt] [Nonempty Salt]
+    (K D : Salt → PMF Pre) (acc : Pre → Bool)
+    {ε_sd ε_tail : ℝ≥0} (hχ : ε_sd + ε_tail < 1)
+    (hclose : ∀ r, CloseTo (K r) (D r) ε_sd)
+    (htail : ∀ r, 1 - acceptProb (D r) acc ≤ ε_tail)
+    (hpos : ∀ r, ∃ s ∈ {s : Pre | acc s = true}, s ∈ (K r).support)
+    (hpos' : ∃ p ∈ {p : Salt × Pre | acc p.2 = true},
+      p ∈ ((PMF.uniformOfFintype Salt).bind fun r => (K r).map (r, ·)).support) (Q : ℕ) :
+    CloseTo (Cslib.Probability.PMF.iid (saltReuseSignDist K acc hpos) Q)
+      (Cslib.Probability.PMF.iid (saltResampleSignDist K acc hpos') Q)
+      (((Q : ℝ≥0) * ((ε_sd + ε_tail) / (2 * (1 - (ε_sd + ε_tail)))) : ℝ≥0)) := by
+  simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
+    (closeTo_saltReuse_saltResample_of_closeTo_tail K D acc hχ hclose htail hpos hpos').iid Q
+
+/-- **Key-conditioning and key-switching inequality** ([JacksonMiller2026], Lemma 13, p. 21):
+for any finite key distribution `keyDist`, ideal key distribution `idealKey`, good-key event
+`Good` with positive probability `p_good := Pr[keyDist, Good]`, and nonnegative
+score `score : PK → ℝ`, `p_good * E_{keyDist | Good}[score]` is bounded by
+`E_{idealKey}[score] + |E_{keyDist}[score] - E_{idealKey}[score]|`. -/
+theorem keyConditioned_expect_le {PK : Type*} [Fintype PK] (keyDist idealKey : PMF PK)
+    (Good : Set PK) (hgood : ∃ pk ∈ Good, pk ∈ keyDist.support)
+    (score : PK → ℝ) (hscore0 : ∀ pk, 0 ≤ score pk) :
+    Pr[keyDist, Good] *
+        (∑ pk : PK, ((keyDist.filter Good hgood) pk).toReal * score pk) ≤
+      (∑ pk : PK, (idealKey pk).toReal * score pk) +
+        |(∑ pk : PK, (keyDist pk).toReal * score pk) -
+          (∑ pk : PK, (idealKey pk).toReal * score pk)| := by
+  classical
+  have hpos : 0 < Pr[keyDist, Good] := (PMF.toOuterMeasure_toReal_pos_iff keyDist Good).mpr hgood
+  have hcond :
+      Pr[keyDist, Good] * (∑ pk : PK, ((keyDist.filter Good hgood) pk).toReal * score pk) ≤
+        ∑ pk : PK, (keyDist pk).toReal * score pk := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun pk _ => ?_
+    rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, ENNReal.toReal_mul, ENNReal.toReal_inv]
+    by_cases hpk : pk ∈ Good
+    · rw [Set.indicator_of_mem hpk]
+      exact le_of_eq (by field_simp [hpos.ne'])
+    · rw [Set.indicator_of_notMem hpk, ENNReal.toReal_zero, zero_mul, zero_mul, mul_zero]
+      exact mul_nonneg ENNReal.toReal_nonneg (hscore0 pk)
+  linarith [hcond, le_abs_self ((∑ pk : PK, (keyDist pk).toReal * score pk) -
+    (∑ pk : PK, (idealKey pk).toReal * score pk))]
+
+end AcceptanceAndSaltComparison
+
+/-! ### Non-Vacuity and Sharpness Witness (`Sign` vs `Sign⁺` separation) -/
+
+section Witness
+
+-- Concrete 2-salt witness where `k₀ = 1/2` and `k₁ = 1`: `Sign` and `Sign⁺` have exact statistical
+-- distance `𝔼 |k_r - k̄| / (2 k̄) = (1/4) / (3/2) = 1/6 > 0`, confirming the two laws differ when
+-- acceptance probabilities vary across salts.
+private example :
+    let K : Bool → PMF Bool := fun b =>
+      if b then PMF.pure true else PMF.uniformOfFintype Bool
+    ∃ (hpos : ∀ r : Bool, ∃ s ∈ {s : Bool | s = true}, s ∈ (K r).support)
+      (hpos' : ∃ p ∈ {p : Bool × Bool | p.2 = true},
+        p ∈ ((PMF.uniformOfFintype Bool).bind fun r => (K r).map (r, ·)).support),
+      (∑' p : Bool × Bool,
+        (saltReuseSignDist K id hpos p - saltResampleSignDist K id hpos' p)).toReal =
+        (1 / 6 : ℝ) := by
+  intro K
+  have hpos : ∀ r : Bool, ∃ s ∈ {s : Bool | s = true}, s ∈ (K r).support := by
+    intro r
+    refine ⟨true, rfl, ?_⟩
+    cases r <;> simp [K]
+  have hpos' := exists_saltResample_witness K id hpos
+  refine ⟨hpos, hpos', ?_⟩
+  rw [tsum_tsub_saltReuse_saltResample K id hpos hpos']
+  have hk_true : acceptProb (K true) id = 1 := by
+    simp [acceptProb, K]
+  have hk_false : acceptProb (K false) id = 1 / 2 := by
+    rw [acceptProb, PMF.toOuterMeasure_apply, tsum_fintype]
+    simp only [K, Bool.false_eq_true, ↓reduceIte, id_eq, Fintype.sum_bool, Set.mem_ofPred_eq,
+      Set.indicator_of_mem, Set.indicator_of_notMem, not_false_eq_true, add_zero,
+      PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
+      ENNReal.toReal_ofNat, one_div]
+  have hkBar : (𝔼 r : Bool, acceptProb (K r) id) = 3 / 4 := by
+    rw [Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool, hk_true, hk_false]
+    norm_num
+  have hdev :
+      (𝔼 r : Bool, |acceptProb (K r) id - (𝔼 r' : Bool, acceptProb (K r') id)|) = 1 / 4 := by
+    rw [hkBar, Fintype.expect_eq_sum_div_card, Fintype.sum_bool, Fintype.card_bool,
+      hk_true, hk_false]
+    norm_num
+  rw [hdev, hkBar]
+  norm_num
+
+end Witness
+
+end Cslib.Crypto.Falcon.QROM

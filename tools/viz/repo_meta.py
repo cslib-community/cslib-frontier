@@ -28,6 +28,11 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.append(_TOOLS_DIR)
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2] / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.append(_SCRIPTS_DIR)
+import bib_loader  # noqa: E402
+import results_registry as registry  # noqa: E402
 from _md_links import search_md_link as _search_md_link_base  # noqa: E402
 from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
 
@@ -142,8 +147,6 @@ _PMOD_RE = re.compile(r"\\pmod(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z0-9]))")
 _SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
 _SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
 _CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
-_BIB_ENTRY_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
-_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s,}<>\"')]+")
 _ARXIV_IN_TEXT_RE = re.compile(
     r"\barXiv:(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)\b", re.IGNORECASE
@@ -332,81 +335,20 @@ def _format_authors(raw: str) -> str:
     return f"{cleaned[0][1]}, {cleaned[1][1]}, {cleaned[2][1]} et al."
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    i, n = 0, len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = _BIB_FIELD_HEAD_RE.match(body, i)
-        if not m:
-            nl = body.find("\n", i)
-            if nl < 0:
-                break
-            i = nl + 1
-            continue
-        fname = m.group(1).lower()
-        i = m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start:i - 1] if depth == 0 else body[start:i]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            escaped = False
-            while i < n:
-                ch = body[i]
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    break
-                i += 1
-            val = body[start:i]
-            if i < n:
-                i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i].strip()
-        fields[fname] = val
-    return fields
-
-
 def parse_bib(repo: Path) -> dict[str, dict]:
-    """Parse `references.bib` into formatted citation records keyed by BibTeX key."""
-    bib_path = repo / "references.bib"
-    if not bib_path.is_file():
+    """Parse `references.bib` and optional `bib/*.bib` shards into formatted citation records.
+
+    Loads `references.bib` (if present) followed by `bib/*.bib` in deterministic filename order,
+    rejects duplicate case-folded keys across files, records each entry's `file` and `line`, and
+    returns entries sorted deterministically by case-folded BibTeX key.
+    """
+    raw_entries = bib_loader.iter_raw_entries(repo, reject_duplicates=True, errors="replace")
+    if not raw_entries:
         return {}
-    text = bib_path.read_text(encoding="utf-8", errors="replace")
-    # Precompute line offsets for O(log N) line lookups.
     out: dict[str, dict] = {}
-    matches = list(_BIB_ENTRY_RE.finditer(text))
-    line_no = 1
-    prev_pos = 0
-    for idx, m in enumerate(matches):
-        etype = m.group(1).lower()
-        if etype in ("comment", "preamble", "string"):
-            continue
-        key = m.group(2)
-        line_no += text.count("\n", prev_pos, m.start())
-        prev_pos = m.start()
-        end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-        fields = _parse_bib_fields(text[m.end():end_pos])
+    for raw in raw_entries:
+        key, rel, line_no = raw.key, raw.source_file, raw.line
+        fields = bib_loader.parse_bib_fields(raw.body)
         authors = _format_authors(fields.get("author") or fields.get("editor") or "")
         title = clean_tex(fields.get("title", ""))
         year = clean_tex(fields.get("year", ""))
@@ -446,6 +388,7 @@ def parse_bib(repo: Path) -> dict[str, dict]:
             if um:
                 url = um.group(0).rstrip(".;:")
         rec: dict = {
+            "file": rel,
             "line": line_no,
             "authors": authors,
             "title": title,
@@ -465,304 +408,31 @@ def parse_bib(repo: Path) -> dict[str, dict]:
         if note:
             rec["note"] = note
         out[key] = rec
-    return out
+    return {k: out[k] for k in sorted(out, key=lambda k: (k.casefold(), k))}
 
 
 # --------------------------------------------------------------------------------------------
 # Registry source scanner (`CslibFrontierResults/`)
 
-_LEAN_REVIEW_NORM = {
-    "recorded": "recorded",
-    ".recorded": "recorded",
-    "agentReviewed": "agent_reviewed",
-    ".agentReviewed": "agent_reviewed",
-    "agent_reviewed": "agent_reviewed",
-    "externalAgentReviewed": "external_agent_reviewed",
-    ".externalAgentReviewed": "external_agent_reviewed",
-    "external_agent_reviewed": "external_agent_reviewed",
-    "humanReviewed": "human_reviewed",
-    ".humanReviewed": "human_reviewed",
-    "human_reviewed": "human_reviewed",
-}
-_REG_HEAD_RE = re.compile(r'^register_result\s+"([^"]+)"\s+where\b', re.MULTILINE)
 _LEAN_IMPORT_RE = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([\w.']+)", re.M)
 _LEAN_OPEN_RE = re.compile(r"^open\s+([^\n]+)", re.M)
 
 
-def normalize_review_status(raw: str | None) -> str:
-    if not raw:
-        return "recorded"
-    return _LEAN_REVIEW_NORM.get(raw.strip(), "recorded")
-
-
-def _read_lean_str(text: str, pos: int) -> tuple[str, int]:
-    """Decode a Lean string literal starting at `text[pos] == '"'`, including `\\` line gaps."""
-    assert text[pos] == '"'
-    i = pos + 1
-    n = len(text)
-    buf: list[str] = []
-    while i < n:
-        ch = text[i]
-        if ch == '"':
-            return "".join(buf), i + 1
-        if ch == "\\":
-            i += 1
-            if i >= n:
-                break
-            esc = text[i]
-            if esc == "\n":
-                i += 1
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            if esc == "\r" and i + 1 < n and text[i + 1] == "\n":
-                i += 2
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            # Lean also allows trailing spaces between `\` and newline in line gaps.
-            if esc in " \t":
-                j = i
-                while j < n and text[j] in " \t":
-                    j += 1
-                if j < n and text[j] == "\n":
-                    i = j + 1
-                    while i < n and text[i] in " \t\r":
-                        i += 1
-                    continue
-            mapping = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'"}
-            if esc in mapping:
-                buf.append(mapping[esc])
-                i += 1
-            elif esc == "x" and i + 2 < n:
-                try:
-                    buf.append(chr(int(text[i + 1:i + 3], 16)))
-                    i += 3
-                except ValueError:
-                    buf.append(esc)
-                    i += 1
-            elif esc == "u" and i + 4 < n:
-                try:
-                    buf.append(chr(int(text[i + 1:i + 5], 16)))
-                    i += 5
-                except ValueError:
-                    buf.append(esc)
-                    i += 1
-            else:
-                buf.append(esc)
-                i += 1
-        else:
-            buf.append(ch)
-            i += 1
-    return "".join(buf), i
-
-
-def _skip_ws_and_comments(text: str, i: int) -> int:
-    n = len(text)
-    while i < n:
-        if text[i] in " \t\r\n":
-            i += 1
-        elif text.startswith("--", i):
-            nl = text.find("\n", i)
-            i = n if nl < 0 else nl + 1
-        elif text.startswith("/-", i):
-            depth = 1
-            i += 2
-            while i < n and depth > 0:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        else:
-            break
-    return i
-
-
-def _parse_str_field(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_and_comments(block, m.end())
-    if i < len(block) and block[i] == '"':
-        val, _ = _read_lean_str(block, i)
-        return val
-    return ""
-
-
-def _parse_bracket_body(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_and_comments(block, m.end())
-    if i >= len(block) or block[i] != "[":
-        return ""
-    depth = 1
-    i += 1
-    start = i
-    n = len(block)
-    while i < n and depth > 0:
-        if block[i] == '"':
-            _, i = _read_lean_str(block, i)
-            continue
-        if block.startswith("--", i):
-            nl = block.find("\n", i)
-            i = n if nl < 0 else nl + 1
-            continue
-        if block.startswith("/-", i):
-            i = _skip_ws_and_comments(block, i)
-            continue
-        if block[i] == "[":
-            depth += 1
-        elif block[i] == "]":
-            depth -= 1
-            if depth == 0:
-                return block[start:i]
-        i += 1
-    return block[start:i]
-
-
-def _strip_block_comments(text: str) -> str:
-    """Strip non-nested `/- ... -/` spans in O(n) time without quadratic regex backtracking."""
-    if "/-" not in text:
-        return text
-    out: list[str] = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        start = text.find("/-", pos)
-        if start < 0:
-            out.append(text[pos:])
-            break
-        end = text.find("-/", start + 2)
-        if end < 0:
-            out.append(text[pos:])
-            break
-        out.append(text[pos:start])
-        pos = end + 2
-    return "".join(out)
-
-
-def _parse_ident_list(body: str) -> list[str]:
-    # Strip line/block comments first, then split on commas/whitespace.
-    cleaned = re.sub(r"--[^\n]*", "", body)
-    cleaned = _strip_block_comments(cleaned)
-    out = []
-    for tok in re.split(r"[\s,]+", cleaned.strip()):
-        tok = tok.strip().lstrip("`")
-        if tok:
-            out.append(tok)
-    return out
-
-
-def _parse_sources_list(body: str) -> list[dict]:
-    sources: list[dict] = []
-    i, n = 0, len(body)
-    while i < n:
-        brace = body.find("{", i)
-        if brace < 0:
-            break
-        # Find matching `}` respecting string literals.
-        j = brace + 1
-        depth = 1
-        while j < n and depth > 0:
-            if body[j] == '"':
-                _, j = _read_lean_str(body, j)
-                continue
-            if body[j] == "{":
-                depth += 1
-            elif body[j] == "}":
-                depth -= 1
-            j += 1
-        rec = body[brace + 1:j - 1]
-        pm = re.search(r"\bpaper\s*:=\s*([A-Za-z0-9_.:'-]+)", rec)
-        bib_key = pm.group(1) if pm else ""
-
-        def _opt_info(fname: str) -> str | None:
-            fm = re.search(rf"\b{fname}\s*:=\s*", rec)
-            if not fm:
-                return None
-            k = _skip_ws_and_comments(rec, fm.end())
-            if k < len(rec) and rec[k] == '"':
-                val, _ = _read_lean_str(rec, k)
-                return val.strip() or None
-            return None  # `unverified`
-
-        if bib_key:
-            sources.append({
-                "bib_key": bib_key,
-                "source_theorem": _opt_info("theorem"),
-                "locator": _opt_info("locator"),
-            })
-        i = j
-    return sources
-
-
 def scan_registry_sources(repo: Path) -> dict[str, dict]:
-    """Scan `CslibFrontierResults/` for exact `registry_file`/`registry_line` and source metadata."""
-    res_dir = repo / "CslibFrontierResults"
-    if not res_dir.is_dir():
-        return {}
-    candidates: list[Path] = []
-    main_entries = res_dir / "Entries.lean"
-    if main_entries.is_file():
-        candidates.append(main_entries)
-    entries_sub = res_dir / "Entries"
-    if entries_sub.is_dir():
-        candidates.extend(sorted(entries_sub.rglob("*.lean")))
-
+    """Use the registry reader for metadata, adding file-local name resolution hints."""
     out: dict[str, dict] = {}
-    for fpath in candidates:
-        rel = fpath.relative_to(repo).as_posix()
-        text = fpath.read_text(encoding="utf-8", errors="replace")
-        lib_imports = [m for m in _LEAN_IMPORT_RE.findall(text)
-                       if m.startswith("CslibFrontier.")]
-        opens: list[str] = []
-        for om in _LEAN_OPEN_RE.findall(text):
-            chunk = om.split(" in ")[0].split("(")[0].strip()
-            for ns in chunk.split():
-                if ns and ns[0].isupper() and ns not in ("scoped",):
-                    opens.append(ns)
-        matches = list(_REG_HEAD_RE.finditer(text))
-        line_no = 1
-        prev_pos = 0
-        for idx, m in enumerate(matches):
-            rid = m.group(1)
-            line_no += text.count("\n", prev_pos, m.start())
-            prev_pos = m.start()
-            end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            block = text[m.end():end_pos]
-            title = _parse_str_field(block, "title")
-            topic = _parse_str_field(block, "topic")
-            scope = _parse_str_field(block, "scope")
-            sources = _parse_sources_list(_parse_bracket_body(block, "sources"))
-            theorems = _parse_ident_list(_parse_bracket_body(block, "theorems"))
-            corollaries = _parse_ident_list(_parse_bracket_body(block, "corollaries"))
-            orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", block)
-            original = bool(orig_m and orig_m.group(1) == "true")
-            rev_m = re.search(r"\breview\s*:=\s*(\.?[A-Za-z_]+)", block)
-            review_status = normalize_review_status(rev_m.group(1) if rev_m else None)
-            review_note = _parse_str_field(block, "reviewNote") or _parse_str_field(block, "review_note")
-            out[rid] = {
-                "id": rid,
-                "title": title or rid,
-                "topic": topic,
-                "module": lib_imports[0] if len(lib_imports) == 1 else "",
-                "file_imports": lib_imports,
-                "opens": opens,
-                "theorems": theorems,
-                "corollaries": corollaries,
-                "sources": sources,
-                "original": original,
-                "review_status": review_status,
-                "review_note": review_note,
-                "registry_file": rel,
-                "registry_line": line_no,
-                "scope": scope,
-            }
+    by_file: dict[str, list[str]] = {}
+    for entry in registry.parse_source_registry(repo):
+        rel = entry["registry_file"]
+        if rel not in by_file:
+            opens = []
+            for om in _LEAN_OPEN_RE.findall((repo / rel).read_text(encoding="utf-8")):
+                chunk = om.split(" in ")[0].split("(")[0].strip()
+                opens.extend(ns for ns in chunk.split() if ns[0].isupper())
+            by_file[rel] = opens
+        entry["opens"] = by_file[rel]
+        entry["file_imports"] = entry.pop("candidate_modules")
+        out[entry["id"]] = entry
     return out
 
 
@@ -1484,12 +1154,51 @@ class LibraryIndex:
         return m, fn, self.decl_map[fn][2]
 
 
+def _is_standalone_attr_line(line: str) -> bool:
+    """True when `line` contains only `@[...]` attribute block(s) (and optional `--` comment)."""
+    s = line.lstrip()
+    if not s.startswith("@["):
+        return False
+    k, n = 0, len(s)
+    depth = 0
+    in_str = False
+    while k < n:
+        if in_str:
+            if s[k] == "\\":
+                k += 2
+                continue
+            if s[k] == '"':
+                in_str = False
+            k += 1
+            continue
+        if s[k] == '"':
+            in_str = True
+            k += 1
+            continue
+        if depth == 0:
+            while k < n and s[k] in " \t":
+                k += 1
+            if k >= n or s.startswith("--", k):
+                return True
+            if s.startswith("@[", k):
+                depth = 1
+                k += 2
+                continue
+            return False
+        if s[k] == "[":
+            depth += 1
+        elif s[k] == "]":
+            depth -= 1
+        k += 1
+    return depth == 0
+
+
 def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
-    """Extract `/-- ... -/` docstring immediately above 0-based `decl_idx` (skipping `@[...]` attrs)."""
+    """Extract `/-- ... -/` docstring immediately above 0-based `decl_idx` (skipping standalone `@[...]` attrs)."""
     j = decl_idx - 1
     while j >= 0:
         s = lines[j].strip()
-        if not s or s.startswith("@["):
+        if not s or _is_standalone_attr_line(lines[j]):
             j -= 1
             continue
         break
@@ -1510,23 +1219,212 @@ def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
     return ""
 
 
-_SIG_KW_RE = re.compile(r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b")
-_SIG_NEXT_DECL_RE = re.compile(
-    r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
-    r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)"
+_SIG_KW_RE = re.compile(
+    r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class|instance)\b"
 )
+_DECL_LEAD_RE = re.compile(
+    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|meta|scoped|local)\s+)*"
+    r"(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance)\b"
+)
+_SIG_NEXT_DECL_RE = re.compile(
+    r"(?:/--|/-!|@\[|private\b|protected\b|public\b|noncomputable\b|unsafe\b|partial\b|"
+    r"theorem\b|lemma\b|def\b|abbrev\b|opaque\b|structure\b|inductive\b|class\b|instance\b|"
+    r"axiom\b|end\b|namespace\b|section\b)"
+)
+_EQ_ARM_HEADER_KWS = frozenset({"def", "abbrev", "theorem", "lemma", "instance"})
+
+
+def _advance_to_decl_line(lines: list[str], start_idx: int) -> int:
+    """Advance past leading blank lines, comments, docstrings, and standalone `@[...]` blocks.
+
+    Stops immediately on a line that already carries a declaration keyword (including
+    inline-attributed headers such as `@[simp] theorem ...` or `@[expose] def ...`).
+    """
+    i = start_idx
+    n = len(lines)
+    while i < n:
+        s = lines[i].lstrip()
+        if not s or s.startswith("--"):
+            i += 1
+            continue
+        if s.startswith("/-"):
+            # In Lean 4, `"` inside `/- ... -/` comments is ordinary prose, not a string literal.
+            depth = 0
+            j = i
+            while j < n:
+                ln = lines[j]
+                k = 0
+                while k < len(ln):
+                    if ln.startswith("/-", k):
+                        depth += 1
+                        k += 2
+                        continue
+                    if ln.startswith("-/", k):
+                        depth -= 1
+                        k += 2
+                        if depth <= 0:
+                            rest = ln[k:].lstrip()
+                            if rest and not rest.startswith("--") and _DECL_LEAD_RE.match(rest):
+                                return j
+                            break
+                        continue
+                    k += 1
+                j += 1
+                if depth <= 0:
+                    break
+            i = j
+            continue
+        if s.startswith("@["):
+            j = i
+            pos = lines[i].find("@[")
+            depth = 0
+            in_str = False
+            while j < n:
+                ln = lines[j]
+                k = pos if j == i else 0
+                while k < len(ln):
+                    if in_str:
+                        if ln[k] == "\\":
+                            k += 2
+                            continue
+                        if ln[k] == '"':
+                            in_str = False
+                        k += 1
+                        continue
+                    if ln[k] == '"':
+                        in_str = True
+                        k += 1
+                        continue
+                    if depth == 0:
+                        while k < len(ln) and ln[k] in " \t":
+                            k += 1
+                        if k >= len(ln) or ln.startswith("--", k):
+                            break
+                        if ln.startswith("@[", k):
+                            depth = 1
+                            k += 2
+                            continue
+                        return i
+                    if ln[k] == "[":
+                        depth += 1
+                    elif ln[k] == "]":
+                        depth -= 1
+                    k += 1
+                if depth == 0:
+                    i = j + 1
+                    break
+                j += 1
+            else:
+                return start_idx
+            continue
+        return i
+    return start_idx
+
+
+_NON_PAT_TWO = (":=", "->", "<-", "<=", ">=", "!=", "==", "&&", "||", "|>")
+_NON_PAT_ONE = frozenset("=<>≤≥≠↔→←∧∨∈∉⊆⊂∀∃")
+
+
+def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
+    """True when `|` at `pipe_pos` opens a top-level equation-compiler arm `| pat => rhs`.
+
+    Accepts single-line (`| .zero | .epsilon => 0`) and multi-line (`| .a | .b\\n  | .c => ...`)
+    or-pattern arms while rejecting continuation expressions like `|x| ≤ 1` or spaced `| x | ≤ 1`.
+    """
+    n = len(chunk)
+    if pipe_pos >= n or chunk[pipe_pos] != "|":
+        return False
+    # Equation-compiler arms separate `|` from the pattern with whitespace; `|x|` norm/abs bars do not.
+    if pipe_pos + 1 >= n or chunk[pipe_pos + 1] not in " \t\r\n":
+        return False
+    paren = brack = brace = angle = 0
+    in_str = False
+    block_c = 0
+    k = pipe_pos + 1
+    while k < n:
+        if block_c > 0:
+            if chunk.startswith("/-", k):
+                block_c += 1
+                k += 2
+            elif chunk.startswith("-/", k):
+                block_c -= 1
+                k += 2
+            else:
+                k += 1
+            continue
+        if in_str:
+            if chunk[k] == "\\":
+                k += 2
+                continue
+            if chunk[k] == '"':
+                in_str = False
+            k += 1
+            continue
+        if chunk.startswith("--", k):
+            nl = chunk.find("\n", k)
+            k = n if nl < 0 else nl + 1
+            continue
+        if chunk.startswith("/-", k):
+            block_c = 1
+            k += 2
+            continue
+        ch = chunk[k]
+        if ch == '"':
+            in_str = True
+            k += 1
+            continue
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            brack += 1
+        elif ch == "]":
+            brack = max(0, brack - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "⟨":
+            angle += 1
+        elif ch == "⟩":
+            angle = max(0, angle - 1)
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+            if chunk.startswith("=>", k):
+                return True
+            # Relations, arrows, and boolean/definition operators cannot occur at depth 0
+            # inside a Lean 4 equation-compiler pattern before `=>`.
+            if chunk[k:k + 2] in _NON_PAT_TWO or ch in _NON_PAT_ONE:
+                return False
+            if ch == "|":
+                # In an or-pattern `| pat1 | pat2 =>`, each subsequent `|` is followed by
+                # whitespace and another pattern on the same line, whereas a closing bar in
+                # `| x |` is flush with a following token or sits at EOL.
+                if k + 1 >= n or chunk[k + 1] not in " \t":
+                    return False
+                q = k + 1
+                while q < n and chunk[q] in " \t":
+                    q += 1
+                if q >= n or chunk[q] in "\r\n":
+                    return False
+            if ch == "\n" and k + 1 < n and chunk[k + 1] not in (" ", "\t", "\r", "\n"):
+                if _SIG_NEXT_DECL_RE.match(chunk, k + 1):
+                    return False
+        k += 1
+    return False
 
 
 def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100) -> str:
     """Extract the Lean declaration header starting at 0-based `decl_idx` up to its proof/body."""
     chunk = "\n".join(lines[decl_idx:min(len(lines), decl_idx + 45)])
-    # Scan forward at delimiter depth 0 until top-level `:=` or standalone `where` or next decl.
+    # Scan forward at delimiter depth 0 until top-level `:=`, `where`, equation-compiler arm, or next decl.
     paren = brack = brace = angle = 0
     in_str = False
     block_c = 0
     i, n = 0, len(chunk)
     end = n
-    saw_header_kw = False
+    header_kw = ""
+    saw_top_match = False
     while i < n:
         if block_c > 0:
             if chunk.startswith("/-", i):
@@ -1576,9 +1474,18 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
         elif ch == "⟩":
             angle = max(0, angle - 1)
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
-            if not saw_header_kw and _SIG_KW_RE.match(chunk, i):
-                saw_header_kw = True
-            elif saw_header_kw:
+            if not header_kw:
+                if i == 0 or not (chunk[i - 1].isalnum() or chunk[i - 1] in "_.'"):
+                    m_kw = _SIG_KW_RE.match(chunk, i)
+                    if m_kw:
+                        header_kw = m_kw.group(1)
+            else:
+                if (
+                    chunk.startswith("match", i)
+                    and (i == 0 or not (chunk[i - 1].isalnum() or chunk[i - 1] in "_.'"))
+                    and (i + 5 >= n or not (chunk[i + 5].isalnum() or chunk[i + 5] in "_.'"))
+                ):
+                    saw_top_match = True
                 if chunk.startswith(":=", i) and (i == 0 or chunk[i - 1] in " \t\r\n)]}⟩"):
                     end = i
                     break
@@ -1589,11 +1496,19 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
                 ):
                     end = i
                     break
-                if ch == "\n" and i + 1 < n and chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
-                    # Blank line or unindented next declaration stops a signature without `:=`.
-                    if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
-                        end = i
-                        break
+                if ch == "\n" and i + 1 < n:
+                    if header_kw in _EQ_ARM_HEADER_KWS and not saw_top_match:
+                        p = i + 1
+                        while p < n and chunk[p] in " \t":
+                            p += 1
+                        if p < n and chunk[p] == "|" and _looks_like_eq_arm(chunk, p):
+                            end = i
+                            break
+                    if chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
+                        # Blank line or unindented next declaration stops a signature without `:=`.
+                        if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
+                            end = i
+                            break
         i += 1
 
     sig = chunk[:end].rstrip()
@@ -1608,7 +1523,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
             cleaned_lines.append(r)
     sig = "\n".join(cleaned_lines).strip()
     if len(sig) > max_chars:
-        sig = sig[:max_chars - 1].rstrip() + " …"
+        sig = sig[:max(1, max_chars - 2)].rstrip() + " …"
     return sig
 
 
@@ -1646,7 +1561,7 @@ class TheoremExtractor:
         if lines and (line <= 0 or line > len(lines)):
             tail = full_name.rsplit(".", 1)[-1]
             pat = re.compile(
-                rf"\b(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive)\s+"
+                rf"\b(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance)\s+"
                 rf"(?:[\w.']+\.)?{re.escape(tail)}(?![\w.'₀-₉])"
             )
             for idx, ln in enumerate(lines):
@@ -1654,14 +1569,11 @@ class TheoremExtractor:
                     line = idx + 1
                     break
 
-        # If `api-docs.db` pointed at a docstring or `@[...]` line, advance to the decl keyword.
+        # If `api-docs.db` pointed at a preceding docstring or standalone `@[...]` line,
+        # advance to the declaration header without skipping inline `@[...] theorem ...` headers.
         sig_idx = line - 1 if 1 <= line <= len(lines) else -1
         if sig_idx >= 0:
-            while sig_idx < len(lines) and (
-                lines[sig_idx].lstrip().startswith(("/--", "@[", "--"))
-                or not lines[sig_idx].strip()
-            ):
-                sig_idx += 1
+            sig_idx = _advance_to_decl_line(lines, sig_idx)
             if sig_idx < len(lines):
                 line = sig_idx + 1
             else:
@@ -1775,23 +1687,19 @@ def classify_review(entry: dict, sources: list[list]) -> str:
     """Return the honest source-review key for a registry entry (strictly per AGENTS.md)."""
     if entry.get("original"):
         return "original"
-    status = normalize_review_status(
-        entry.get("review_status") or entry.get("source_review")
-    )
+    status = entry.get("source_review") or entry.get("review_status") or "recorded"
+    status = registry.LEAN_REVIEW_MAP.get(status, status)
     if status == "human_reviewed":
         return "human"
     if status == "external_agent_reviewed":
         return "external_agent"
     if status == "agent_reviewed":
         return "agent"
-    # `recorded`: check whether every cited source carries both an explicit theorem identifier
-    # and a page/section locator (neither `unverified`/empty nor marked "not verified").
-    if sources and all(
-        bool(s[1]) and bool(s[2])
-        and "unverified" not in s[1].lower()
-        and "unverified" not in s[2].lower()
-        and "not verified" not in s[2].lower()
-        for s in sources
-    ):
-        return "recorded_located"
-    return "recorded_unverified"
+    return "recorded_located" if sources and locators_complete(sources) else "recorded_unverified"
+
+
+def locators_complete(sources: list[list]) -> bool:
+    """Check the metadata independently of who reviewed the entry."""
+    return registry.locators_verified({"sources": [
+        {"source_theorem": theorem, "locator": locator} for _, theorem, locator in sources
+    ]})

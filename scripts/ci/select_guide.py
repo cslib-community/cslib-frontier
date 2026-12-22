@@ -58,11 +58,11 @@ SAFE_NON_LIBRARY_PATHS = frozenset({
     "CONTRIBUTING.md",
     "ROADMAP.md",
     "references.bib",
-    "CslibFrontierResults.lean",
 })
 SAFE_NON_LIBRARY_DIRS = (
     "CslibFrontierTests/",
     "CslibFrontierResults/",
+    "bib/",
     "policy/",
     "results/",
     "roadmap/",

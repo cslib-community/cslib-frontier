@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -280,29 +282,40 @@ direct RO queries (`true`) using `FunctionOracleComp Bool` (`false` for signing 
       else
         return (encSilentOption encBits none, accepted)
 
-/-- Word-level target-forgery reduction corresponding to `romTargetForger`: executes `A` on
-`encWordPair (pk, ck)` under `romTargetForgerHandlerWord` and emits either the uncertified spend
-`(wordTag tgtCom refund, sig)` or `(wordTag default 0, default)`. -/
-@[expose] def romTargetForgerWord (sigBound : ℕ → ℕ → ℕ) (digestBound : ℕ → ℕ)
+/-- Word-level target-forgery reduction wrapping `romTargetForger`: instantiates `romTargetForger`
+at the verification-only word scheme built from `verifyQuery`/`verifyCheck` and
+`A.toTyped (Function.Embedding.refl _)`, translates its signing and random-oracle queries to
+bounded word-oracle queries, and encodes the forged `(c, x)` tag via
+`AnonymousToken.Conservation.wordTag`. -/
+@[expose] noncomputable def romTargetForgerWord (sigBound : ℕ → ℕ → ℕ) (digestBound : ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
     (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
     (A : WordROMExtractedAdversary) (n : ℕ) (keys : List Bool × List Bool) :
     FunctionOracleComp Bool (List Bool × List Bool) :=
   let (pk, ck) := keys
-  do
-    let (_, accepted) ← (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (romTargetForgerHandlerWord sigBound digestBound com verifyQuery verifyCheck (n, pk, ck)))
-      (A n (AnonymousToken.encWordPair (pk, ck)))).run []
-    match AnonymousToken.Conservation.findNoteForgery accepted with
-    | some tok =>
-      let msg := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
-        tok.payload.message tok.payload.opening
-      return (msg, tok.signature)
-    | none =>
-      return (AnonymousToken.Conservation.wordTag default 0, default)
+  let verifyScheme :
+      ROMSignature.Scheme (List Bool) Unit (List Bool × ℕ) (List Bool) (List Bool) (List Bool) :=
+    { keyGen := PMF.pure ([], ())
+      SignCoins := Unit
+      signCoins := fun _ _ => PMF.pure ()
+      sign := fun _ _ _ => pure []
+      verify := fun pk p sig => do
+        let y ← OracleComp.query
+          (verifyQuery n pk (AnonymousToken.Conservation.wordTag p.1 p.2) sig)
+        pure (verifyCheck n pk (AnonymousToken.Conservation.wordTag p.1 p.2) sig y) }
+  (fun ((c, x), sig) => (AnonymousToken.Conservation.wordTag c x, sig)) <$>
+    ProbOracleComp.simulate
+      (fun
+        | .inl (c, x) =>
+          let msg := AnonymousToken.Conservation.wordTag c x
+          List.take (sigBound n msg.length) <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, msg)
+        | .inr w =>
+          List.take (digestBound n) <$>
+            ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, w))
+      (romTargetForger (com n ck) verifyScheme
+        (A.toTyped (Function.Embedding.refl (List Bool)) n ck) pk)
 
 /-- Key-sampling EUF-CMA wrapper around `romTargetForgerWord`: samples commitment key `ck` via
 `BitString.sampleList n` and forwards `(pk, ck)` to `romTargetForgerWord`. -/
@@ -346,6 +359,86 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
     AnonymousToken.encWordPair, AnonymousToken.Conservation.SpendRequest.inputNote]
   refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
   refine isOraclePPTOn_requestCases (by realize_ppt) (by realize_ppt) (by realize_ppt)
+
+/-- Push `ProbOracleComp.runWith` through `romTargetForger` instantiated at `A.toTyped`. -/
+private theorem eval_runWith_romTargetForger_toTyped {SK Digest OuterState : Type}
+    (digestEncoding : Digest ↪ List Bool)
+    (scheme : ROMSignature.Scheme (List Bool) SK (List Bool × ℕ) (List Bool) (List Bool) Digest)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (n : ℕ) (ck pk : List Bool) (A : WordROMExtractedAdversary)
+    (outer : (q : (List Bool × ℕ) ⊕ List Bool) →
+      StateT OuterState PMF
+        (ROMSignature.ForgerSpec (List Bool × ℕ) (List Bool) (List Bool) Digest q))
+    (s₀ : OuterState) :
+    ProbOracleComp.runWith outer
+        (romTargetForger (com n ck) scheme (A.toTyped digestEncoding n ck) pk) s₀ =
+      (ProbOracleComp.runWith
+        (fun (q : Bool × List Bool) (st : List WordConservationRequest × OuterState) =>
+          if q.1 then
+            (outer (.inr q.2) st.2).map fun (d, s') => (digestEncoding d, (st.1, s'))
+          else
+            match AnonymousToken.Conservation.wordRequestDecoder.decode q.2 with
+            | .issue ir =>
+              if decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment) then
+                (outer (.inl (ir.commitment, 0)) st.2).map fun (sig, s') =>
+                  (encSilentOption encBits (some sig), (st.1 ++ [.issue ir], s'))
+              else
+                PMF.pure (encSilentOption encBits none, st)
+            | .spend sr =>
+              if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
+                    sr.changeCommitment) &&
+                  decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
+                  !AnonymousToken.Conservation.hasSpentNullifier st.1 sr.ctx sr.nullifier then
+                let tgt := AnonymousToken.Credit.target (com n ck) Prod.mk
+                  sr.inputNote sr.oldOpening
+                (OracleComp.runWith (fun x => outer (.inr x))
+                  (scheme.verify pk tgt sr.signature) st.2).bind fun (ok, s₁) =>
+                  if ok then
+                    (outer (.inl (sr.changeCommitment, sr.refund)) s₁).map fun (sig, s₂) =>
+                      (encSilentOption encBits (some sig), (st.1 ++ [.spend sr], s₂))
+                  else
+                    PMF.pure (encSilentOption encBits none, (st.1, s₁))
+              else
+                PMF.pure (encSilentOption encBits none, st))
+        (A n (AnonymousToken.encWordPair (pk, ck))) ([], s₀)).map fun (_, acc, s') =>
+          let out := match AnonymousToken.Conservation.findNoteForgery acc with
+            | some tok =>
+              (AnonymousToken.Credit.target (com n ck) Prod.mk tok.payload.message
+                tok.payload.opening, tok.signature)
+            | none => ((default, 0), default)
+          (out, s') := by
+  dsimp only [romTargetForger, WordROMExtractedAdversary.toTyped]
+  simp only [runWith_norm, pmf_norm]
+  rw [PMF.map]
+  refine congrArg₂ PMF.bind ?_ (funext fun ⟨_, acc, s'⟩ => ?_)
+  · congr 1
+    funext ⟨isHash, word⟩ ⟨acc, st⟩
+    cases isHash
+    · simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, romTargetForgerHandler]
+      cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode word with
+      | issue ir =>
+        dsimp only [StateT.run]
+        split_ifs <;> simp only [runWith_norm, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+      | spend sr =>
+        dsimp only [StateT.run]
+        split_ifs
+        · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_interpret,
+            show (fun x => ProbOracleComp.runWith outer
+              (ProbOracleComp.query
+                (spec := ROMSignature.ForgerSpec (List Bool × ℕ) (List Bool) (List Bool) Digest)
+                (.inr x))) =
+              (fun x => outer (.inr x)) from funext fun x => funext fun s =>
+                ProbOracleComp.runWith_query outer (.inr x) s]
+          simp only [pmf_norm]
+          refine congrArg (PMF.bind _) (funext fun ⟨ok, s₁⟩ => ?_)
+          cases ok <;>
+            simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
+              ← PMF.bind_pure_comp, Function.comp_def]
+        · simp only [runWith_norm, pmf_norm]
+    · simp only [↓reduceIte, runWith_norm, pmf_norm, StateT.run, romTargetForgerHandler,
+        ← PMF.bind_pure_comp, Function.comp_def]
+  · cases hfind : AnonymousToken.Conservation.findNoteForgery acc <;>
+      simp only [runWith_norm, pmf_norm, Function.comp_def, hfind]
 
 /-- `romTargetForgerWord` is uniform strict oracle PPT on `(n, (pk, ck))` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -402,7 +495,7 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
         (hr : AnonymousToken.Conservation.wordRequestDecoder.decode reqWord = r) :
         (AnonymousToken.Conservation.encRequestLog (st ++ [r])).length ≤
           (AnonymousToken.Conservation.encRequestLog st).length + growth (n, pk, ck) reqWord := by
-      have hlen := AnonymousToken.length_encList_append_singleton
+      have hlen := Turing.MultiTapeTM.length_encList_append_singleton
         AnonymousToken.Conservation.encWordRequest st r
       have hbd : (AnonymousToken.Conservation.encWordRequest r).length ≤
           c * (reqWord.length + 1) ^ d := by
@@ -418,7 +511,51 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
         ProbOracleComp.supportWith_query]
       exact Nat.le_add_right _ _
   have hcom' := computableInPolyTime_com_prod hcom
-  realize_ppt [romTargetForgerWord, AnonymousToken.Credit.target]
+  have hImpl : IsOraclePPTOn AnonymousToken.encPublicInput AnonymousToken.encWordPair
+      (fun p => do
+        let (_, accepted) ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (romTargetForgerHandlerWord sigBound digestBound com verifyQuery verifyCheck p))
+          (A p.1 (AnonymousToken.encWordPair p.2))).run []
+        match AnonymousToken.Conservation.findNoteForgery accepted with
+        | some tok =>
+          let msg := AnonymousToken.Credit.target (com p.1 p.2.2)
+            AnonymousToken.Conservation.wordTag tok.payload.message tok.payload.opening
+          return (msg, tok.signature)
+        | none =>
+          return (AnonymousToken.Conservation.wordTag default 0, default)) := by
+    realize_ppt [AnonymousToken.Credit.target]
+  refine hImpl.congr fun ⟨n, pk, ck⟩ State oracle s => ?_
+  dsimp only [romTargetForgerWord]
+  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate,
+    eval_runWith_romTargetForger_toTyped, PMF.map_comp]
+  simp only [runWith_norm, pmf_norm]
+  rw [PMF.map]
+  refine congrArg₂ PMF.bind ?_ (funext fun ⟨_, acc, s'⟩ => ?_)
+  · congr 1
+    funext ⟨isHash, word⟩ ⟨acc, st⟩
+    cases isHash
+    · simp only [Bool.false_eq_true, ↓reduceIte, StateT.run, romTargetForgerHandlerWord]
+      cases AnonymousToken.Conservation.wordRequestDecoder.decode word with
+      | issue ir =>
+        dsimp only
+        split_ifs <;> simp only [runWith_norm, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+      | spend sr =>
+        dsimp only [AnonymousToken.Credit.target]
+        split_ifs
+        · simp only [runWith_norm, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+          refine congrArg (PMF.bind _) (funext fun ⟨yWord, s₁⟩ => ?_)
+          dsimp only
+          split_ifs with hvc_ok <;>
+            simp only [hvc_ok, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
+              ← PMF.bind_pure_comp, Function.comp_def]
+        · simp only [runWith_norm, pmf_norm]
+    · simp only [↓reduceIte, StateT.run, romTargetForgerHandlerWord,
+        Function.Embedding.refl_apply, runWith_norm, pmf_norm, ← PMF.bind_pure_comp,
+        Function.comp_def]
+  · cases hfind : AnonymousToken.Conservation.findNoteForgery acc <;>
+      simp only [AnonymousToken.Credit.target, runWith_norm, pmf_norm, Function.comp_def, hfind]
 
 /-- `sampledRomTargetForgerWord` is uniform strict oracle PPT in `(n, pk)` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -447,17 +584,6 @@ theorem isOraclePPT_sampledRomTargetForgerWord {sigBound : ℕ → ℕ → ℕ} 
   have := isOraclePPTOn_romTargetForgerWord hsigBound hdigestBound hcom hvq hvc hA
   realize_ppt [sampledRomTargetForgerWord]
 
-private theorem run_interpret_eq_oracleComp_runWith {ι : Type} {spec : OracleSpec ι}
-    {σ α : Type} (oracle : (q : ι) → StateT σ PMF (spec q))
-    (prog : OracleComp spec α) (s : σ) :
-    (interpret oracle prog).run s = OracleComp.runWith oracle prog s := by
-  induction prog generalizing s with
-  | pure a => rfl
-  | liftBind q k ih =>
-    change (do let a ← oracle q s; ((interpret oracle (k a.1)).run a.2)) =
-      (oracle q s).bind fun result => OracleComp.runWith oracle (k result.1) result.2
-    exact congrArg (PMF.bind _) (funext fun p => ih p.1 p.2)
-
 private theorem runWith_liftVerify_eval {PK SK M Sig Query Digest : Type}
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     (scheme : ROMSignature.Scheme PK SK M Sig Query Digest) (sk : SK)
@@ -469,11 +595,10 @@ private theorem runWith_liftVerify_eval {PK SK M Sig Query Digest : Type}
         (ROMSignature.liftVerify prog) cache).map Prod.fst =
       ((interpret (ROMSignature.oracle Digest) prog).run cache).map Prod.fst := by
   rw [ROMSignature.liftVerify, ProbOracleComp.runWith_interpret,
-    run_interpret_eq_oracleComp_runWith]
-  congr 1
-  congr 1
+    ← OracleComp.runWith_eq_run_interpret]
+  congr 2
   funext q cache'
-  rw [ProbOracleComp.runWith_query]
+  exact ProbOracleComp.runWith_query _ _ _
 
 private theorem runWith_liftProver_forgerWorldImpl {PK SK M Sig Query Digest : Type}
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
@@ -486,14 +611,11 @@ private theorem runWith_liftProver_forgerWorldImpl {PK SK M Sig Query Digest : T
         (Interactive.liftProver prog) cache =
       ProbOracleComp.runWith (ROMSignature.forgerWorldImpl scheme sk) prog cache := by
   rw [Interactive.liftProver, ProbOracleComp.runWith_interpret]
-  change OracleComp.runWith _ prog cache = OracleComp.runWith _ prog cache
   congr 1
-  funext q
+  funext q state
   rcases q with m | q
-  · funext state
-    rw [ProbOracleComp.runWith, OracleComp.runWith_query]
-  · funext state
-    rw [ProbOracleComp.runWith_query]
+  · exact OracleComp.runWith_query _ _ _
+  · exact ProbOracleComp.runWith_query _ _ _
 
 private theorem runWith_forgerWorldImpl_runLoggedForger {PK SK M Sig Query Digest : Type}
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
@@ -516,19 +638,11 @@ private theorem runWith_forgerWorldImpl_runLoggedForger {PK SK M Sig Query Diges
               PMF.pure (res.1, (st.1, res.2))))
         prog ([], cache)).map fun (out, prs, c') => ((out, prs), c') := by
   rw [ROMSignature.runLoggedForger, ProbOracleComp.runWith_run_interpret]
-  congr 1
-  congr 1
+  congr 2
   funext q st
-  cases q with
-  | inl m =>
-    simp only [ROMSignature.logSigning, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, ROMSignature.forgerWorldImpl,
-      OracleComp.sumHandler, StateT.run, PMF.map_bind, PMF.pure_map]
-    exact PMF.bind_bind _ _ _
-  | inr x =>
-    simp only [ROMSignature.logSigning, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, ROMSignature.forgerWorldImpl,
-      OracleComp.sumHandler, StateT.run, PMF.map_bind, PMF.pure_map]
+  cases q <;>
+    simp only [ROMSignature.logSigning, ROMSignature.forgerWorldImpl, runWith_norm, pmf_norm,
+      StateT.run]
 
 private noncomputable abbrev romForgerOuter {M SK Digest : Type}
     [Fintype Digest] [Nonempty Digest]
@@ -621,107 +735,34 @@ private theorem eval_lhs_romTargetForger {SK Digest : Type}
             | none => ((default, 0), default)
           (out, (pairs, cache)) := by
   intro lhsOuter lhsStep
-  dsimp only [romTargetForger, WordROMExtractedAdversary.toTyped]
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate, PMF.bind_map]
-  have hstep :
-      ProbOracleComp.runWith
-          (fun q state => PMF.map (fun x => (x.1.1, x.1.2, x.2))
-            (ProbOracleComp.runWith lhsOuter
-              (StateT.run (romTargetForgerHandler (com n ck)
-                (pairROMScheme scheme AnonymousToken.Conservation.wordTag) pk q) state.1)
-              state.2))
-          (ProbOracleComp.simulate
-            (fun (op, word) =>
-              if op then
-                ⇑digestEncoding <$> ProbOracleComp.query
-                  (spec := ((fun _ : WordConservationRequest => Option (List Bool)) ⊕ₒ
-                    (fun _ : List Bool => Digest)))
-                  (Sum.inr word)
-              else
-                ⇑(encSilentOption encBits) <$> ProbOracleComp.query
-                  (spec := ((fun _ : WordConservationRequest => Option (List Bool)) ⊕ₒ
-                    (fun _ : List Bool => Digest)))
-                  (Sum.inl (AnonymousToken.Conservation.wordRequestDecoder.decode word)))
-            (A n (AnonymousToken.encWordPair (pk, ck)))) ([], ([], [])) =
-        ProbOracleComp.runWith lhsStep (A n (AnonymousToken.encWordPair (pk, ck)))
-          ([], ([], [])) := by
-    rw [ProbOracleComp.runWith_simulate]
-    congr 1
-    funext ⟨isHash, word⟩ ⟨acc, pairs, cache⟩
-    cases isHash
-    · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, romTargetForgerHandler]
-      cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode word with
-      | issue ir =>
-        dsimp only [StateT.run, pairROMScheme]
-        split_ifs with hCond
-        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-            Prod.map_apply, id_eq, lhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte,
-            hdec, hCond, lhsOuter, romForgerOuter, OracleComp.sumHandler, pairROMScheme,
-            StateT.run, PMF.bind_bind]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply, id_eq,
-            lhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
-      | spend sr =>
-        dsimp only [StateT.run, pairROMScheme]
-        split_ifs with hCond
-        · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_interpret]
-          have horacle : ∀ x st,
-              ProbOracleComp.runWith lhsOuter (ProbOracleComp.query (Sum.inr x)) st =
-                ((ROMSignature.oracle Digest x).run st.2).map
-                  fun (a, c') => (a, (st.1, c')) := fun x st => by
-            rw [ProbOracleComp.runWith_query]
-            simp only [lhsOuter, romForgerOuter, OracleComp.sumHandler]
-            exact PMF.bind_pure_comp _ _
-          have hrunV : ∀ {α : Type} (p : OracleComp (fun _ : List Bool => Digest) α)
-              (prs : List ((List Bool × ℕ) × List Bool)) (c₀ : List (List Bool × Digest)),
-              OracleComp.runWith (fun x st => ProbOracleComp.runWith lhsOuter
-                (ProbOracleComp.query (Sum.inr x)) st) p (prs, c₀) =
-                ((interpret (ROMSignature.oracle Digest) p).run c₀).map
-                  fun (a, c') => (a, (prs, c')) := by
-            intro α p prs c₀
-            induction p generalizing c₀ with
-            | pure a =>
-              change OracleComp.runWith _ (pure a) _ =
-                ((interpret (ROMSignature.oracle Digest) (pure a)).run c₀).map _
-              rw [OracleComp.runWith_pure, OracleComp.interpret_pure, StateT.run_pure]
-              exact (PMF.pure_map (fun x : α × List (List Bool × Digest) => (x.1, prs, x.2))
-                (a, c₀)).symm
-            | liftBind q k ih =>
-              change OracleComp.runWith (fun x st => ProbOracleComp.runWith lhsOuter
-                (ProbOracleComp.query (Sum.inr x)) st) (OracleComp.query q >>= k) (prs, c₀) =
-                ((interpret (ROMSignature.oracle Digest)
-                  (OracleComp.query q >>= k)).run c₀).map fun (a, c') => (a, (prs, c'))
-              rw [OracleComp.runWith_bind, OracleComp.runWith_query, horacle, PMF.bind_map,
-                OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-              dsimp only [Bind.bind]
-              rw [PMF.map_bind]
-              exact congrArg (PMF.bind _) (funext fun r => ih r.1 r.2)
-          rw [hrunV]
-          simp only [PMF.map_bind, PMF.bind_map, Function.comp_def, lhsStep, romForgerStep,
-            Bool.false_eq_true, ↓reduceIte, hdec, hCond, AnonymousToken.Credit.target]
-          refine congrArg (PMF.bind _) (funext fun ⟨ok, c₁⟩ => ?_)
-          cases ok
-          · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-              PMF.pure_map, Prod.map_apply, id_eq]
-          · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-              ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-              Prod.map_apply, id_eq, lhsOuter, romForgerOuter, OracleComp.sumHandler,
-              pairROMScheme, StateT.run, PMF.bind_bind]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply, id_eq,
-            lhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
-    · simp only [↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, StateT.run,
-        romTargetForgerHandler, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-        Prod.map_apply, id_eq, lhsOuter, romForgerOuter, OracleComp.sumHandler,
-        lhsStep, romForgerStep, PMF.bind_bind]
-  rw [ProbOracleComp.runWith_simulate] at hstep
-  rw [hstep]
-  dsimp only [Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun ⟨_, acc, prs, c'⟩ => ?_)
-  cases hfind : AnonymousToken.Conservation.findNoteForgery acc <;>
-    simp only [ProbOracleComp.runWith_pure, Function.comp_def, hfind]
+  rw [eval_runWith_romTargetForger_toTyped]
+  congr 2
+  funext ⟨isHash, word⟩ ⟨acc, pairs, cache⟩
+  cases isHash
+  · simp only [Bool.false_eq_true, ↓reduceIte, lhsStep, romForgerStep]
+    cases AnonymousToken.Conservation.wordRequestDecoder.decode word with
+    | issue ir =>
+      dsimp only
+      split_ifs <;>
+        simp only [lhsOuter, romForgerOuter, pairROMScheme, OracleComp.sumHandler, pmf_norm,
+          ← PMF.bind_pure_comp]
+    | spend sr =>
+      dsimp only [pairROMScheme, AnonymousToken.Credit.target]
+      split_ifs
+      · rw [OracleComp.runWith_eq_run_interpret,
+          ← OracleComp.run_interpret_map_state (ROMSignature.oracle Digest) _
+            (fun c => (pairs, c))
+            (fun x c => by
+              simp only [lhsOuter, romForgerOuter, OracleComp.sumHandler, pmf_norm]
+              exact (PMF.bind_pure_comp _ _).symm) _ cache,
+          PMF.bind_map]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, c₁⟩ => ?_)
+        cases ok <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, lhsOuter, romForgerOuter, pairROMScheme,
+            OracleComp.sumHandler, pmf_norm, ← PMF.bind_pure_comp]
+      · rfl
+  · simp only [↓reduceIte, lhsOuter, romForgerOuter, lhsStep, romForgerStep, OracleComp.sumHandler,
+      pmf_norm, ← PMF.bind_pure_comp]
 
 private theorem eval_rhs_romTargetForgerWord {SK Digest : Type}
     [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
@@ -752,69 +793,48 @@ private theorem eval_rhs_romTargetForgerWord {SK Digest : Type}
             | none => (AnonymousToken.Conservation.wordTag default 0, default)
           (out, (pairs, cache)) := by
   intro rhsOuter rhsStep
-  dsimp only [ROMSignature.routeWordProgram, romTargetForgerWord]
-  rw [ProbOracleComp.runWith_interpret_sumHandler, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-  have hstep :
-      ProbOracleComp.runWith
-          (fun q state => PMF.map (fun x => (x.1.1, x.1.2, x.2))
-            (ProbOracleComp.runWith
-              (fun q => ProbOracleComp.runWith rhsOuter
-                (ROMSignature.liftOracleForger (ROMSignature.wordQuery digestEncoding q.1 q.2)))
-              (StateT.run (romTargetForgerHandlerWord sigBound digestBound com verifyQuery
-                verifyCheck (n, pk, ck) q) state.1)
-              state.2))
-          (A n (AnonymousToken.encWordPair (pk, ck))) ([], ([], [])) =
-        ProbOracleComp.runWith rhsStep (A n (AnonymousToken.encWordPair (pk, ck)))
-          ([], ([], [])) := by
-    congr 1
-    funext ⟨isHash, word⟩ ⟨acc, pairs, cache⟩
-    cases isHash
-    · simp only [StateT.run, romTargetForgerHandlerWord, Bool.false_eq_true, ↓reduceIte]
-      cases hdec : AnonymousToken.Conservation.wordRequestDecoder.decode word with
+  have hro : ∀ (w : List Bool) (pairs : List (List Bool × List Bool))
+      (cache : List (List Bool × Digest)),
+      interpret rhsOuter (ROMSignature.wordQuery digestEncoding true w) (pairs, cache) =
+        ((ROMSignature.oracle Digest w).run cache).map
+          fun (d, c') => (digestEncoding d, (pairs, c')) := fun w pairs cache => by
+    simp only [ROMSignature.wordQuery, interp_norm]
+    simp only [rhsOuter, romForgerOuter, OracleComp.sumHandler, StateT.run, Functor.map,
+      StateT.map, PMF.map, pmf_norm]
+  rw [ROMSignature.run_interpret_routeWordProgram]
+  dsimp only [romTargetForgerWord]
+  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate,
+    eval_runWith_romTargetForger_toTyped, PMF.map_comp]
+  refine congrArg₂ PMF.map (funext fun ⟨_, acc, pairs, cache⟩ => ?_)
+    (congrArg (fun h => ProbOracleComp.runWith h _ _)
+      (funext fun ⟨isHash, word⟩ => funext fun ⟨acc, pairs, cache⟩ => ?_))
+  · cases hfind : AnonymousToken.Conservation.findNoteForgery acc <;>
+      simp only [AnonymousToken.Credit.target, Function.comp_def, Prod.map, id_eq, hfind]
+  · cases isHash
+    · simp only [Bool.false_eq_true, ↓reduceIte, rhsStep, romForgerStep]
+      cases AnonymousToken.Conservation.wordRequestDecoder.decode word with
       | issue ir =>
         dsimp only
-        split_ifs with hCond
-        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-            ROMSignature.liftOracleForger, ProbOracleComp.runWith_interpret,
-            ROMSignature.wordQuery, OracleComp.runWith_query,
-            PMF.map_bind, PMF.pure_map, PMF.pure_bind, PMF.bind_bind,
-            Prod.map_apply, id_eq, rhsOuter, romForgerOuter, OracleComp.sumHandler, StateT.run,
-            rhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map,
-            rhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
+        split_ifs <;>
+          simp only [runWith_norm, interp_norm, pmf_norm, ROMSignature.wordQuery, rhsOuter,
+            romForgerOuter, OracleComp.sumHandler, StateT.run, ← PMF.bind_pure_comp]
       | spend sr =>
-        dsimp only
-        split_ifs with hCond
-        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ROMSignature.liftOracleForger,
-            ProbOracleComp.runWith_interpret, ROMSignature.wordQuery, OracleComp.runWith_map,
-            OracleComp.runWith_query, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-            PMF.bind_bind, Prod.map_apply, id_eq, rhsOuter, romForgerOuter, OracleComp.sumHandler,
-            StateT.run, rhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
+        dsimp only [AnonymousToken.Credit.target]
+        split_ifs
+        · simp only [runWith_norm, hro, pmf_norm]
           refine congrArg (PMF.bind _) (funext fun ⟨d, c₁⟩ => ?_)
-          split_ifs with hChk
-          · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-              ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-              ProbOracleComp.runWith_interpret, OracleComp.runWith_query,
-              PMF.map_bind, PMF.pure_map, PMF.pure_bind, PMF.bind_bind,
-              Prod.map_apply, id_eq]
-          · simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map,
-            rhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte, hdec, hCond]
-    · simp only [StateT.run, romTargetForgerHandlerWord, ↓reduceIte,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, ROMSignature.liftOracleForger,
-        ProbOracleComp.runWith_interpret, ROMSignature.wordQuery, OracleComp.runWith_map,
-        OracleComp.runWith_query, PMF.map_bind, PMF.pure_map, PMF.pure_bind, PMF.bind_bind,
-        Prod.map_apply, id_eq, rhsOuter, romForgerOuter, OracleComp.sumHandler,
-        rhsStep, romForgerStep]
-  rw [hstep]
-  dsimp only [Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun ⟨_, acc, prs, c'⟩ => ?_)
-  cases hfind : AnonymousToken.Conservation.findNoteForgery acc <;>
-    simp only [ProbOracleComp.runWith_pure, Function.comp_def, hfind]
+          dsimp only
+          cases verifyCheck n pk
+              (AnonymousToken.Conservation.wordTag
+                (com n ck sr.inputNote.nullifier sr.inputNote.context sr.inputNote.credit
+                  sr.oldOpening) sr.inputNote.refund)
+              sr.signature (List.take (digestBound n) (digestEncoding d)) <;>
+            simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, interp_norm, pmf_norm,
+              ROMSignature.wordQuery, rhsOuter, romForgerOuter, OracleComp.sumHandler, StateT.run,
+              ← PMF.bind_pure_comp]
+        · rfl
+    · simp only [↓reduceIte, Function.Embedding.refl_apply, runWith_norm, hro, pmf_norm,
+        rhsStep, romForgerStep, ← PMF.bind_pure_comp]
 
 /-- Exact `PMF` bridge equating the typed `romTargetForger` world game (over `pairROMScheme`) with
 the word-level `wordEufCmaGame` of `romTargetForgerWord`. -/
@@ -850,17 +870,7 @@ theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
   rw [ProbOracleComp.runWith_bind, runWith_liftProver_forgerWorldImpl,
     runWith_forgerWorldImpl_runLoggedForger, ProbOracleComp.runWith_bind,
     runWith_liftProver_forgerWorldImpl, runWith_forgerWorldImpl_runLoggedForger, PMF.map_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  let lhsStep := romForgerStep scheme com n ck sk digestEncoding Prod.mk (fun _ sig => sig)
-    (fun m₁ sig cache => (interpret (ROMSignature.oracle Digest) (scheme.verify pk m₁ sig)).run
-      cache)
-  let rhsStep := romForgerStep scheme com n ck sk
-    (fun d => (digestEncoding d).take (digestBound n))
-    AnonymousToken.Conservation.wordTag
-    (fun msg sig => sig.take (sigBound n msg.length))
-    (fun m₁ sig cache =>
-      ((ROMSignature.oracle Digest (verifyQuery n pk m₁ sig)).run cache).bind fun (d, c₁) =>
-        PMF.pure (verifyCheck n pk m₁ sig ((digestEncoding d).take (digestBound n)), c₁))
+  simp only [pmf_norm, Function.comp_def]
   rw [eval_lhs_romTargetForger digestEncoding scheme com n ck pk sk A,
     eval_rhs_romTargetForgerWord digestEncoding scheme com verifyQuery verifyCheck
       sigBound digestBound n ck pk sk A]
@@ -872,68 +882,59 @@ theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
         List WordConservationRequest ×
           (List (List Bool × List Bool) × List (List Bool × Digest)) :=
     fun (acc, pairs, cache) => (acc, (repPairs pairs, cache))
-  have hMap :
-      (ProbOracleComp.runWith lhsStep (A n (AnonymousToken.encWordPair (pk, ck)))
-          ([], ([], []))).map (fun (a, s') => (a, repState s')) =
-        ProbOracleComp.runWith rhsStep (A n (AnonymousToken.encWordPair (pk, ck)))
-          ([], ([], [])) := by
-    refine ProbOracleComp.runWith_map_state lhsStep rhsStep repState (fun q st => ?_)
-      (A n (AnonymousToken.encWordPair (pk, ck))) ([], ([], []))
-    rcases q with ⟨isHash, word⟩
-    rcases st with ⟨acc, pairs, cache⟩
-    cases isHash
-    · simp only [lhsStep, rhsStep, romForgerStep, Bool.false_eq_true, ↓reduceIte]
-      cases AnonymousToken.Conservation.wordRequestDecoder.decode word with
-      | issue ir =>
-        dsimp only
-        split_ifs
-        · simp only [PMF.map_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-          refine PMF.bind_congr_on_support _ _ _ fun ⟨sig, c'⟩ hsupp => ?_
-          have hlen := hsig pk sk hkeys (AnonymousToken.Conservation.wordTag ir.commitment 0)
-            coins hcoins cache sig c' hsupp
-          simp only [PMF.pure_map, List.take_of_length_le hlen]
-          rfl
-        · simp only [PMF.pure_map]
-      | spend sr =>
-        dsimp only
-        split_ifs
-        · rw [hverify pk _ sr.signature]
-          simp only [OracleComp.interpret_bind, OracleComp.interpret_query,
-            OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
-          simp only [Bind.bind, Pure.pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨d, c₁⟩ => ?_)
-          have hd : (digestEncoding d).take (digestBound n) = digestEncoding d :=
-            List.take_of_length_le (hdigest d)
-          rw [hd]
-          by_cases hChk : verifyCheck n pk
-              (AnonymousToken.Conservation.wordTag
-                (com n ck sr.inputNote.nullifier sr.inputNote.context sr.inputNote.credit
-                  sr.oldOpening)
-                sr.inputNote.refund)
-              sr.signature (digestEncoding d) = true
-          · simp only [hChk, ↓reduceIte, PMF.map_bind]
-            refine PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-            refine PMF.bind_congr_on_support _ _ _ fun ⟨sig, c₂⟩ hsupp => ?_
-            have hlen := hsig pk sk hkeys
-              (AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund)
-              coins hcoins c₁ sig c₂ hsupp
-            simp only [PMF.pure_map, List.take_of_length_le hlen]
+  have hMap := ProbOracleComp.runWith_map_state
+    (romForgerStep scheme com n ck sk digestEncoding Prod.mk (fun _ sig => sig)
+      (fun m₁ sig cache => (interpret (ROMSignature.oracle Digest) (scheme.verify pk m₁ sig)).run
+        cache))
+    (romForgerStep scheme com n ck sk (fun d => (digestEncoding d).take (digestBound n))
+      AnonymousToken.Conservation.wordTag (fun msg sig => sig.take (sigBound n msg.length))
+      (fun m₁ sig cache =>
+        ((ROMSignature.oracle Digest (verifyQuery n pk m₁ sig)).run cache).bind fun (d, c₁) =>
+          PMF.pure (verifyCheck n pk m₁ sig ((digestEncoding d).take (digestBound n)), c₁)))
+    repState (fun ⟨isHash, word⟩ ⟨acc, pairs, cache⟩ => by
+      cases isHash
+      · simp only [romForgerStep, Bool.false_eq_true, ↓reduceIte]
+        cases AnonymousToken.Conservation.wordRequestDecoder.decode word with
+        | issue ir =>
+          dsimp only
+          split_ifs
+          · simp only [pmf_norm]
+            refine PMF.bind_congr_on_support _ _ _ fun coins hcoins =>
+              PMF.bind_congr_on_support _ _ _ fun ⟨sig, c'⟩ hsupp => ?_
+            have hlen := hsig pk sk hkeys (AnonymousToken.Conservation.wordTag ir.commitment 0)
+              coins hcoins cache sig c' hsupp
+            simp only [pmf_norm, List.take_of_length_le hlen]
             rfl
-          · simp only [hChk, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-            rfl
-        · simp only [PMF.pure_map]
-    · simp only [lhsStep, rhsStep, romForgerStep, ↓reduceIte, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨d, c'⟩ => ?_)
-      simp only [PMF.pure_map, List.take_of_length_le (hdigest d)]
-      rfl
+          · simp only [pmf_norm]
+        | spend sr =>
+          dsimp only
+          split_ifs
+          · rw [hverify pk _ sr.signature]
+            simp only [interp_norm]
+            simp only [Bind.bind, Pure.pure, pmf_norm]
+            refine congrArg (PMF.bind _) (funext fun ⟨d, c₁⟩ => ?_)
+            rw [List.take_of_length_le (hdigest d)]
+            split_ifs
+            · simp only [pmf_norm]
+              refine PMF.bind_congr_on_support _ _ _ fun coins hcoins =>
+                PMF.bind_congr_on_support _ _ _ fun ⟨sig, c₂⟩ hsupp => ?_
+              have hlen := hsig pk sk hkeys
+                (AnonymousToken.Conservation.wordTag sr.changeCommitment sr.refund)
+                coins hcoins c₁ sig c₂ hsupp
+              simp only [pmf_norm, List.take_of_length_le hlen]
+              rfl
+            · simp only [pmf_norm]
+              rfl
+          · simp only [pmf_norm]
+      · simp only [romForgerStep, ↓reduceIte, pmf_norm]
+        refine congrArg (PMF.bind _) (funext fun ⟨d, c'⟩ => ?_)
+        simp only [pmf_norm, List.take_of_length_le (hdigest d)]
+        rfl)
+    (A n (AnonymousToken.encWordPair (pk, ck))) ([], ([], []))
+  rw [show repState ([], ([], [])) = ([], ([], [])) from rfl] at hMap
   rw [← hMap]
-  simp only [PMF.map_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun ⟨_, acc, pairs, cache⟩ => ?_)
-  dsimp only [repState]
-  have hfst : ∀ (p : PMF (Bool × List (List Bool × Digest))) (f : Bool → Bool),
-      p.bind (fun a => PMF.pure (f a.1)) = (p.map Prod.fst).bind (fun b => PMF.pure (f b)) :=
-    fun p f => (PMF.bind_map (f := Prod.fst) p (fun b => PMF.pure (f b))).symm
   have hcontains : ∀ tgt : List Bool × ℕ,
       (@List.contains (List Bool × ℕ) instBEqOfDecidableEq (List.map Prod.fst pairs) tgt) =
         (List.map Prod.fst (repPairs pairs)).contains
@@ -941,47 +942,16 @@ theorem eval_wordEufCmaGame_romTargetForgerWord_eq {SK Digest : Type}
     intro tgt
     refine Bool.eq_iff_iff.mpr ?_
     simp only [List.contains_iff_mem, repPairs, List.map_map, Function.comp_def, List.mem_map]
-    refine ⟨fun ⟨x, hx, hEq⟩ => ⟨x, hx, by simp only [hEq]⟩,
+    exact ⟨fun ⟨x, hx, hEq⟩ => ⟨x, hx, by simp only [hEq]⟩,
       fun ⟨x, hx, hEq⟩ => ⟨x, hx, AnonymousToken.Conservation.wordTag_injective hEq⟩⟩
-  let tgt : List Bool × ℕ := match AnonymousToken.Conservation.findNoteForgery acc with
-    | some tok =>
-      AnonymousToken.Credit.target (com n ck) Prod.mk tok.payload.message tok.payload.opening
-    | none => (default, 0)
-  let sig : List Bool := match AnonymousToken.Conservation.findNoteForgery acc with
-    | some tok => tok.signature
-    | none => default
-  have hAccept :
-      PMF.map Prod.fst (ProbOracleComp.runWith
-          (OracleComp.sumHandler
-            (ROMSignature.forgerWorldImpl
-              (pairROMScheme scheme AnonymousToken.Conservation.wordTag) sk)
-            (ROMSignature.oracle Digest))
-          (do
-            let verified ← ROMSignature.liftVerify
-              ((pairROMScheme scheme AnonymousToken.Conservation.wordTag).verify pk tgt sig)
-            pure (eufCmaAccept verified (tgt, sig) pairs)) cache) =
-        PMF.map Prod.fst (ProbOracleComp.runWith
-          (OracleComp.sumHandler (ROMSignature.forgerWorldImpl scheme sk)
-            (ROMSignature.oracle Digest))
-          (do
-            let verified ← ROMSignature.liftVerify
-              (scheme.verify pk (AnonymousToken.Conservation.wordTag tgt.1 tgt.2) sig)
-            pure (verified && !(List.map Prod.fst (repPairs pairs)).contains
-              (AnonymousToken.Conservation.wordTag tgt.1 tgt.2))) cache) := by
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind,
-      PMF.pure_map]
-    rw [hfst _ (fun verified => eufCmaAccept verified (tgt, sig) pairs),
-      hfst _ (fun verified => verified && !(List.map Prod.fst (repPairs pairs)).contains
-        (AnonymousToken.Conservation.wordTag tgt.1 tgt.2)),
-      runWith_liftVerify_eval, runWith_liftVerify_eval]
-    simp only [pairROMScheme, eufCmaAccept]
-    refine congrArg (PMF.bind _) (funext fun verified => ?_)
-    exact congrArg (fun b => PMF.pure (verified && !b)) (hcontains tgt)
-  cases hfind : AnonymousToken.Conservation.findNoteForgery acc with
-  | none =>
-    simpa only [tgt, sig, hfind] using hAccept
-  | some tok =>
-    simpa only [tgt, sig, hfind, AnonymousToken.Credit.target] using hAccept
+  have hfst (p : PMF (Bool × List (List Bool × Digest))) (b : Bool) :
+      p.bind (fun a => PMF.pure (a.1 && !b)) = (p.map Prod.fst).map (· && !b) :=
+    (PMF.bind_pure_comp _ p).trans (PMF.map_comp Prod.fst p (· && !b)).symm
+  dsimp only [repState]
+  cases AnonymousToken.Conservation.findNoteForgery acc <;>
+  · simp only [runWith_norm, pmf_norm, AnonymousToken.Credit.target, eufCmaAccept]
+    rw [hfst, hfst, runWith_liftVerify_eval, runWith_liftVerify_eval]
+    simp only [pairROMScheme, hcontains]
 
 /-- Exact `PMF` equality equating the `wordEufCmaGame` of `sampledRomTargetForgerWord` with
 drawing `ck ← BitString.sampleList n` and running `romTargetForgerWord` at `ck`. -/
@@ -1001,54 +971,10 @@ theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq {SK Digest : Type}
             (spk, ck)) := by
   simp only [ROMSignature.wordEufCmaGame, ROMSignature.worldGame, ROMSignature.world,
     Interactive.World.eval, ROMSignature.worldRealize, ROMSignature.runLoggedForger,
-    ROMSignature.routeWordProgram, sampledRomTargetForgerWord]
-  have hinner : ∀ pk sk,
-      PMF.map Prod.fst (ProbOracleComp.runWith
-          (OracleComp.sumHandler (ROMSignature.forgerWorldImpl scheme sk)
-            (ROMSignature.oracle Digest))
-          (do
-            let out ← Interactive.liftProver ((interpret
-              (OracleComp.sumHandler
-                (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-                ROMSignature.logSigning)
-              (interpret (OracleComp.sumHandler
-                (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-                fun req => ROMSignature.liftOracleForger
-                  (ROMSignature.wordQuery digestEncoding req.1 req.2))
-                (do
-                  let ck ← ProbOracleComp.sample (BitString.sampleList n)
-                  romTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A n
-                    (pk, ck)))).run [])
-            let verified ← ROMSignature.liftVerify (scheme.verify pk out.1.1 out.1.2)
-            pure (verified && !(List.map Prod.fst out.2).contains out.1.1)) []) =
-        (BitString.sampleList n).eval.bind fun ck =>
-          PMF.map Prod.fst (ProbOracleComp.runWith
-            (OracleComp.sumHandler (ROMSignature.forgerWorldImpl scheme sk)
-              (ROMSignature.oracle Digest))
-            (do
-              let out ← Interactive.liftProver ((interpret
-                (OracleComp.sumHandler
-                  (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-                  ROMSignature.logSigning)
-                (interpret (OracleComp.sumHandler
-                  (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-                  fun req => ROMSignature.liftOracleForger
-                    (ROMSignature.wordQuery digestEncoding req.1 req.2))
-                  (romTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A n
-                    (pk, ck)))).run [])
-              let verified ← ROMSignature.liftVerify (scheme.verify pk out.1.1 out.1.2)
-              pure (verified && !(List.map Prod.fst out.2).contains out.1.1)) []) := by
-    intro pk sk
-    rw [ProbOracleComp.runWith_bind, runWith_liftProver_forgerWorldImpl,
-      ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_interpret_sumHandler,
-      ProbOracleComp.runWith_sample_bind]
-    simp only [PMF.map_bind, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun ck => ?_)
-    rw [ProbOracleComp.runWith_bind, runWith_liftProver_forgerWorldImpl,
-      ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_interpret_sumHandler]
-    simp only [PMF.map_bind]
-  simp only [hinner]
-  exact PMF.bind_comm _ _ _
+    ROMSignature.routeWordProgram, sampledRomTargetForgerWord, ProbOracleComp.runWith_bind,
+    runWith_liftProver_forgerWorldImpl, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_interpret_sumHandler, ProbOracleComp.runWith_sample, pmf_norm]
+  pmf_swap
 
 /-- Exact `PMF` bridge equating the sampled `pairROMScheme` world game of `romTargetForger`
 over `ck ← BitString.sampleList n` with `wordEufCmaGame` of `sampledRomTargetForgerWord`. -/

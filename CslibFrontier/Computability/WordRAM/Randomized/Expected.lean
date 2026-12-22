@@ -10,14 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
 public import CslibFrontier.Languages.Probabilistic.Expect
-public import CslibFrontier.Probability.PMF.Bind
-public import CslibFrontier.Probability.PMF.Event
+public import CslibFrontier.Probability.PMF.Bind -- shake: keep
+public import CslibFrontier.Probability.PMF.Event -- shake: keep
 public import CslibFrontier.Probability.PMF.LoopExit
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Computability.Program.DistCodeExec
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.VisitSteps
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -128,17 +128,30 @@ def AlmostSurelyHalts (w : ℕ) (p : Program B r) (s : State r) : Prop :=
   RandFaultFree w p s ∧
     (⨆ T : ℕ, (evalRand w p T s).toOuterMeasure (RandCfg.haltedSet r)) = 1
 
+/-- Pointwise halting probability at `.halted v d` is monotone in the horizon `T`. -/
+theorem evalRand_halted_mono (w : ℕ) (p : Program B r) (s : State r) (v : ℕ) (d : Data r) :
+    Monotone fun T => evalRand w p T s (.halted v d) := by
+  refine monotone_nat_of_le_succ fun T => ?_
+  conv_rhs => rw [evalRand, runRand_add w p T 1, ProbComp.eval_bind, PMF.bind_apply]
+  simp only [runRand_succ, runRand_zero, bind_pure]
+  have hself : (runRand w p T (.running s)).eval (.halted v d) *
+      (stepRand w p (.halted v d)).eval (.halted v d) = evalRand w p T s (.halted v d) := by
+    simp [evalRand, stepRand_halted]
+  exact hself ▸ le_tsum (f := fun cfg => (runRand w p T (.running s)).eval cfg *
+    (stepRand w p cfg).eval (.halted v d)) (.halted v d)
+
 /-- Halting probability is monotone in the horizon `T` because `.halted` is absorbing. -/
 theorem evalRand_haltedSet_mono (w : ℕ) (p : Program B r) (s : State r) :
     Monotone fun T => (evalRand w p T s).toOuterMeasure (RandCfg.haltedSet r) := by
-  refine monotone_nat_of_le_succ fun T => ?_
-  conv_rhs => rw [evalRand, runRand_add w p T 1, ProbComp.eval_bind]
-  simp only [runRand_succ, runRand_zero, bind_pure]
-  refine (le_of_eq (mul_one _).symm).trans ?_
-  refine Cslib.Probability.PMF.toOuterMeasure_bind_ge_mul_ennreal _ _ _ _ le_rfl ?_
-  intro cfg _ hhalt
-  obtain ⟨v, d, rfl⟩ := hhalt
-  simp [stepRand_halted, PMF.toOuterMeasure_pure_apply, RandCfg.haltedSet]
+  intro _ _ hle
+  simp only [PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun cfg => ?_
+  cases cfg with
+  | running _ | faulted => simp [RandCfg.haltedSet]
+  | halted v d =>
+    simp only [Set.indicator_of_mem (show RandCfg.halted v d ∈ RandCfg.haltedSet r from
+      ⟨v, d, rfl⟩)]
+    exact evalRand_halted_mono w p s v d hle
 
 /-- Any worst-case bounded execution halts almost surely. -/
 theorem RandHaltsWithin.almostSurelyHalts {w T : ℕ} {p : Program B r} {s : State r}
@@ -175,18 +188,15 @@ remaining steps from `stepRand w p (.running s)`. -/
 theorem expectedStepsFrom_running (w : ℕ) (p : Program B r) (s : State r) :
     expectedStepsFrom w p (.running s) =
       1 + ProbComp.expect (stepRand w p (.running s)) (expectedStepsFrom w p) := by
-  rw [expectedStepsFrom, tsum_eq_add_tsum_ite 0]
-  have hzero : (runRand w p 0 (.running s)).eval.toOuterMeasure
-      {cfg' | ∃ u, cfg' = .running u} = 1 := by simp [PMF.toOuterMeasure_pure_apply]
-  have hshift := Nat.succ_injective.tsum_eq (f := fun t : ℕ => if t = 0 then 0 else
-      (runRand w p t (.running s)).eval.toOuterMeasure {cfg' | ∃ u, cfg' = .running u})
-    fun t ht => match t with | 0 => absurd rfl ht | k + 1 => ⟨k, rfl⟩
-  simp only [Nat.succ_eq_add_one, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte] at hshift
-  rw [hzero]; congr 1
-  rw [(tsum_congr fun _ => by split_ifs <;> rfl).trans hshift.symm]
-  simp_rw [runRand_succ, ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
-  rw [tsum_comm]
-  simp only [ProbComp.expect, expectedStepsFrom, ENNReal.tsum_mul_left]
+  simpa only [expectedStepsFrom, ProbComp.expect,
+      Set.indicator_of_mem (show RandCfg.running s ∈ {cfg' | ∃ u, cfg' = .running u} from
+        ⟨s, rfl⟩), Pi.one_apply] using
+    Probability.PMF.tsum_toOuterMeasure_eq_indicator_add
+      (step := fun cfg => (stepRand w p cfg).eval)
+      (run := fun t cfg => (runRand w p t cfg).eval)
+      (E := {cfg' | ∃ u, cfg' = .running u}) (a := .running s)
+      (by rw [runRand_zero, ProbComp.eval_pure])
+      (fun t => by simp only [runRand_succ, ProbComp.eval_bind])
 
 /-- Under `RandFaultFree`, every horizon partitions probability `1` between `.running` and
 `.halted`. -/
@@ -231,10 +241,8 @@ theorem RandHaltsWithin.expectedTime_eq_sum {w T : ℕ} {p : Program B r} {s : S
 /-- A worst-case step bound `RandHaltsWithin w p s T` immediately bounds `expectedTime` by `T`. -/
 theorem expectedTime_le_of_randHaltsWithin {w T : ℕ} {p : Program B r} {s : State r}
     (h : RandHaltsWithin w p s T) :
-    expectedTime w p s ≤ T := by
-  rw [h.expectedTime_eq_sum]
-  exact (Finset.sum_le_sum fun _ _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
-    (by simp)
+    expectedTime w p s ≤ T :=
+  h.expectedTime_eq_sum.trans_le (Probability.PMF.sum_toOuterMeasure_range_le _ _ T)
 
 /-- Along any deterministic `Runs` of length `m`, `expectedStepsFrom` adds `m` to the expected
 remaining steps at the destination state. -/
@@ -258,78 +266,20 @@ theorem Executes.expectedTime_eq {w n : ℕ} {p : Program B r} {s : State r} {v 
 
 /-! ## Structured `expectedCodeTime` and compilation bridge -/
 
+private theorem wordRAMControlLayout (w : ℕ) (p : Program B r) :
+    Program.CodeControlLayout (Op := GenericOp B r) (Cond := Cond r) (σ := Data r) Cond.Holds
+      (fun pc (c : Code B r) => p.Contains pc (c.assemble pc))
+      (fun pc₁ pc₂ x => stepRand w p (.running ⟨pc₁, x⟩) = pure (.running ⟨pc₂, x⟩)) :=
+  Program.CodeControlLayout.ofFlatMachine (flatMachine 0 B r) Cond.Holds p _ (fun _ _ => rfl)
+    (fun {pc _ x} h => stepRand_jump (s := ⟨pc, x⟩) h)
+    (fun {pc _ _ x} h hc => by simp [stepRand_branch (s := ⟨pc, x⟩) h, hc])
+    (fun {pc _ _ x} h hc => by simp [stepRand_branch (s := ⟨pc, x⟩) h, hc])
+
 /-- Extract the right half of a `Code.seq` containment witness at offset `pc + c₁.size`. -/
 theorem contains_seq_right {c₁ c₂ : Code B r} {p : Program B r} {pc : ℕ}
     (hp : p.Contains pc ((Code.seq c₁ c₂).assemble pc)) :
-    p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
-  simpa only [Code.length_assemble] using
-    hp.append_right (q₁ := c₁.assemble pc) (q₂ := c₂.assemble (pc + c₁.size))
-
-private theorem contains_branch_pos {cond : Cond r} {pos neg : Code B r} {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.branch cond pos neg).assemble pc)) :
-    p.Contains (pc + neg.size + 2) (pos.assemble (pc + neg.size + 2)) := by
-  have hc' := (hp.cons_tail.append_right (q₁ := neg.assemble (pc + 1))).cons_tail
-  rwa [Code.length_assemble, show pc + 1 + neg.size + 1 = pc + neg.size + 2 by omega] at hc'
-
-private theorem stepRand_branch_pos {w : ℕ} {cond : Cond r} {pos neg : Code B r} {x : Data r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.branch cond pos neg).assemble pc)) (hc : cond.Holds x) :
-    stepRand w p (.running ⟨pc, x⟩) = pure (.running ⟨pc + neg.size + 2, x⟩) := by
-  have hbr : p[pc]? = some (.branch cond (pc + neg.size + 2)) := by
-    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hp.head
-  simp [stepRand_branch (s := ⟨pc, x⟩) hbr, hc]
-
-private theorem stepRand_branch_neg {w : ℕ} {cond : Cond r} {pos neg : Code B r} {x : Data r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.branch cond pos neg).assemble pc)) (hc : ¬cond.Holds x) :
-    stepRand w p (.running ⟨pc, x⟩) = pure (.running ⟨pc + 1, x⟩) := by
-  have hbr : p[pc]? = some (.branch cond (pc + neg.size + 2)) := by
-    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hp.head
-  simp [stepRand_branch (s := ⟨pc, x⟩) hbr, hc]
-
-private theorem stepRand_branch_neg_jump {w : ℕ} {cond : Cond r} {pos neg : Code B r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.branch cond pos neg).assemble pc)) (y : Data r) :
-    stepRand w p (.running ⟨pc + 1 + neg.size, y⟩) =
-      pure (.running ⟨pc + (Code.branch cond pos neg).size, y⟩) := by
-  have hj : p[pc + 1 + neg.size]? = some (.jump (pc + neg.size + pos.size + 2)) := by
-    simpa using (hp.cons_tail.append_right (q₁ := neg.assemble (pc + 1))).head
-  simpa [Code.size, show pc + neg.size + pos.size + 2 = pc + (neg.size + pos.size + 2) by omega]
-    using stepRand_jump (s := ⟨pc + 1 + neg.size, y⟩) hj
-
-private theorem contains_loop_body {cond : Cond r} {body : Code B r} {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc)) :
-    p.Contains (pc + 2) (body.assemble (pc + 2)) := by
-  simpa [Nat.add_assoc, Code.assemble] using hp.cons_tail.cons_tail.append_left
-
-private theorem stepRand_loop_holds {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc)) (hc : cond.Holds x) :
-    stepRand w p (.running ⟨pc, x⟩) = pure (.running ⟨pc + 2, x⟩) := by
-  simp [stepRand_branch (s := ⟨pc, x⟩) hp.head, hc]
-
-private theorem stepRand_loop_not_holds {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc)) (hc : ¬cond.Holds x) :
-    stepRand w p (.running ⟨pc, x⟩) = pure (.running ⟨pc + 1, x⟩) := by
-  simp [stepRand_branch (s := ⟨pc, x⟩) hp.head, hc]
-
-private theorem stepRand_loop_exit_jump {w : ℕ} {cond : Cond r} {body : Code B r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc)) (y : Data r) :
-    stepRand w p (.running ⟨pc + 1, y⟩) =
-      pure (.running ⟨pc + (Code.loop cond body).size, y⟩) := by
-  simpa [Code.size, show pc + body.size + 3 = pc + (body.size + 3) by omega]
-    using stepRand_jump (s := ⟨pc + 1, y⟩) hp.cons_tail.head
-
-private theorem stepRand_loop_back {w : ℕ} {cond : Cond r} {body : Code B r}
-    {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc)) (y : Data r) :
-    stepRand w p (.running ⟨pc + 2 + body.size, y⟩) = pure (.running ⟨pc, y⟩) := by
-  have hj : p[pc + 2 + body.size]? = some (.jump pc) := by
-    simpa only [Code.length_assemble] using
-      (hp.cons_tail.cons_tail.append_right (q₁ := body.assemble (pc + 2))).head
-  exact stepRand_jump (s := ⟨pc + 2 + body.size, y⟩) hj
+    p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) :=
+  (wordRAMControlLayout 0 p).seq_right hp
 
 /-- The branch into a loop body and the jump back after the body each take one instruction.
 The two loop forms place the body at different addresses. -/
@@ -348,20 +298,24 @@ structure RandLoopIteration (w : ℕ) (p : Program B r) (pc : ℕ) (x : Data r)
 @[no_expose] def RandLoopIteration.ofLoop {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
     {p : Program B r} {pc : ℕ} (hc : cond.Holds x)
     (hp : p.Contains pc ((Code.loop cond body).assemble pc)) : RandLoopIteration w p pc x body :=
-  ⟨pc + 2, stepRand_loop_holds hp hc, contains_loop_body hp, stepRand_loop_back hp⟩
+  let L := wordRAMControlLayout w p
+  ⟨pc + 2, L.loop_enter hp hc, L.loop_body hp, fun _ => L.loop_back hp⟩
 
 /-- An until loop enters its body when the guard fails. -/
 @[no_expose]
 def RandLoopIteration.ofLoopUntil {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
     {p : Program B r} {pc : ℕ} (hc : ¬cond.Holds x)
     (hp : p.Contains pc ((Code.loopUntil cond body).assemble pc)) :
-    RandLoopIteration w p pc x body where
-  start := pc + 1
-  enter := by simp [stepRand_branch (s := ⟨pc, x⟩) hp.head, hc]
-  contains := hp.cons_tail.append_left
-  back y := stepRand_jump (s := ⟨_, y⟩) (by
-    simpa only [Code.length_assemble] using
-      (hp.cons_tail.append_right (q₁ := body.assemble (pc + 1))).head)
+    RandLoopIteration w p pc x body :=
+  let L := wordRAMControlLayout w p
+  ⟨pc + 1, L.loopUntil_enter hp hc, L.loopUntil_body hp, fun _ => L.loopUntil_back hp⟩
+
+attribute [local simp] ProbComp.expect_const_add ProbComp.expect_add_const
+
+private theorem pc_branch_pos (pc : ℕ) (cond : Cond r) (pos neg : Code B r) :
+    pc + neg.size + 2 + pos.size = pc + (Code.branch cond pos neg).size := by
+  simp only [Code.size, Cslib.Program.Code.size]
+  omega
 
 private theorem expectedStepsFrom_iteration {w : ℕ} {p : Program B r} {pc exit : ℕ}
     {x : Data r} {body : Code B r} {mb : ProbComp (Data r × ℕ)}
@@ -380,16 +334,14 @@ private theorem expectedStepsFrom_iteration {w : ℕ} {p : Program B r} {pc exit
         pure (z₂.1, z₁.2 + z₂.2 + 2)) fun z =>
           (z.2 : ℝ≥0∞) + expectedStepsFrom w p (.running ⟨exit, z.1⟩) := by
   rw [expectedStepsFrom_running, iter.enter, ProbComp.expect_pure, hb, ProbComp.expect_bind,
-    ← ProbComp.expect_const mb 1, ← ProbComp.expect_add]
+    ← ProbComp.expect_const_add]
   refine ProbComp.expect_congr_on_support fun z₁ hz₁ => ?_
-  rw [expectedStepsFrom_running, iter.back z₁.1, ProbComp.expect_pure,
-    hl z₁ hz₁, ProbComp.expect_bind,
-    ← add_assoc, ← add_assoc, ← add_comm (z₁.2 : ℝ≥0∞), add_assoc (z₁.2 : ℝ≥0∞) 1 1,
-    one_add_one_eq_two, ← ProbComp.expect_const (ml z₁.1) ((z₁.2 : ℝ≥0∞) + 2),
-    ← ProbComp.expect_add]
+  rw [expectedStepsFrom_running, iter.back z₁.1, ProbComp.expect_pure, hl z₁ hz₁,
+    ProbComp.expect_bind, ← add_assoc, ← add_assoc, add_comm 1 (z₁.2 : ℝ≥0∞),
+    add_assoc (z₁.2 : ℝ≥0∞) 1 1, one_add_one_eq_two, ← ProbComp.expect_const_add]
   exact ProbComp.expect_congr_on_support fun z₂ _ => by
     simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]
-    rw [← add_assoc ((z₁.2 : ℝ≥0∞) + 2) (z₂.2 : ℝ≥0∞), add_right_comm (z₁.2 : ℝ≥0∞) 2]
+    ring
 
 /-- Along an assembled structured execution `ExecRand w c x m` inside `p`, the expected remaining
 steps from `⟨pc, x⟩` equal the expected step count of `m` plus the expected continuation steps from
@@ -401,41 +353,41 @@ theorem ExecRand.expectedStepsFrom_assemble {w : ℕ} {c : Code B r} {x : Data r
       ProbComp.expect m (fun z =>
         (z.2 : ℝ≥0∞) + expectedStepsFrom w p (.running ⟨pc + c.size, z.1⟩)) := by
   induction h generalizing pc with
-  | skip => simp [ProbComp.expect_pure, Code.size]
+  | skip => simp [Code.size]
   | op ho =>
-    rw [expectedStepsFrom_running, stepRand_op hp.head ho, ProbComp.expect_pure,
-      ProbComp.expect_pure]
+    rw [expectedStepsFrom_running, stepRand_op hp.head ho]
     simp [Code.size]
   | @rand dst src x hfit =>
     rw [expectedStepsFrom_running, stepRand_rand_of_fits hp.head hfit, ProbComp.expect_bind,
       ProbComp.expect_bind]
-    simp only [ProbComp.expect_pure, Code.size, Cslib.Program.Code.size, Nat.cast_one]
-    rw [ProbComp.expect_add, ProbComp.expect_const]
+    simp [Code.size, Cslib.Program.Code.size]
   | @seq c₁ c₂ x m₁ m₂ _ _ ih₁ ih₂ =>
     rw [ih₁ hp.append_left, ProbComp.expect_bind]
     refine ProbComp.expect_congr_on_support fun z₁ hz₁ => ?_
-    rw [ih₂ z₁ hz₁ (contains_seq_right hp), ProbComp.expect_bind,
-      ← ProbComp.expect_const (m₂ z₁.1) (z₁.2 : ℝ≥0∞), ← ProbComp.expect_add]
+    rw [ih₂ z₁ hz₁ (contains_seq_right hp), ProbComp.expect_bind, ← ProbComp.expect_const_add]
     exact ProbComp.expect_congr_on_support fun z₂ _ => by
-      simp only [ProbComp.expect_pure, Code.size, Cslib.Program.Code.size, Nat.cast_add, add_assoc]
+      simp [Code.size, Cslib.Program.Code.size, add_assoc]
   | @branch_pos cond pos neg x m hc _ ih =>
-    rw [expectedStepsFrom_running, stepRand_branch_pos hp hc, ProbComp.expect_pure,
-      ih (contains_branch_pos hp), ProbComp.expect_map,
-      ← ProbComp.expect_const m 1, ← ProbComp.expect_add]
-    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
+    let L := wordRAMControlLayout w p
+    rw [expectedStepsFrom_running, L.branch_pos_enter hp hc, ProbComp.expect_pure,
+      ih (L.branch_pos_contains hp), ProbComp.expect_map, ← ProbComp.expect_const_add,
+      pc_branch_pos]
     exact ProbComp.expect_congr_on_support fun z _ => by
-      simp only [Code.size, Cslib.Program.Code.size, hpc, Nat.cast_add, Nat.cast_one]; ac_rfl
+      simp only [Nat.cast_add, Nat.cast_one]
+      ac_rfl
   | @branch_neg cond pos neg x m hc _ ih =>
-    rw [expectedStepsFrom_running, stepRand_branch_neg hp hc, ProbComp.expect_pure,
-      ih hp.cons_tail.append_left, ProbComp.expect_map,
-      ← ProbComp.expect_const m 1, ← ProbComp.expect_add]
+    let L := wordRAMControlLayout w p
+    rw [expectedStepsFrom_running, L.branch_neg_enter hp hc, ProbComp.expect_pure,
+      ih (L.branch_neg_contains hp), ProbComp.expect_map, ← ProbComp.expect_const_add]
     refine ProbComp.expect_congr_on_support fun z _ => ?_
-    rw [expectedStepsFrom_running, stepRand_branch_neg_jump hp z.1, ProbComp.expect_pure]
+    rw [expectedStepsFrom_running, L.branch_neg_jump hp, ProbComp.expect_pure]
     simp only [Nat.cast_add, Nat.cast_ofNat]
-    rw [show (2 : ℝ≥0∞) = 1 + 1 from one_add_one_eq_two.symm]; ac_rfl
+    rw [show (2 : ℝ≥0∞) = 1 + 1 from one_add_one_eq_two.symm]
+    ac_rfl
   | @loop_exit cond body x hc =>
-    rw [expectedStepsFrom_running, stepRand_loop_not_holds hp hc, ProbComp.expect_pure,
-      expectedStepsFrom_running, stepRand_loop_exit_jump hp x, ProbComp.expect_pure,
+    let L := wordRAMControlLayout w p
+    rw [expectedStepsFrom_running, L.loop_exit_enter hp hc, ProbComp.expect_pure,
+      expectedStepsFrom_running, L.loop_exit_jump hp, ProbComp.expect_pure,
       ProbComp.expect_pure, Nat.cast_ofNat, ← add_assoc, one_add_one_eq_two]
   | loop_iter hc _ _ ihb ihl =>
     let iter := RandLoopIteration.ofLoop (w := w) hc hp
@@ -456,12 +408,11 @@ theorem ExecRand.expectedTime_program {w : ℕ} {c : Code B r} {x : Data r}
       ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 1 := by
   rw [expectedTime_eq_expectedStepsFrom,
     h.expectedStepsFrom_assemble (Program.Contains.self (c.program out)).append_left,
-    ← ProbComp.expect_const m 1, ← ProbComp.expect_add]
+    ← ProbComp.expect_add_const]
   refine ProbComp.expect_congr_on_support fun z _ => ?_
-  have hhalt : (c.program out)[0 + c.size]? = some (.halt out) := by
-    simp [Code.program]
-  rw [expectedStepsFrom_running, stepRand_halt (s := ⟨0 + c.size, z.1⟩) hhalt,
-    ProbComp.expect_pure, expectedStepsFrom_halted, add_zero]
+  have hhalt : (c.program out)[0 + c.size]? = some (.halt out) := by simp [Code.program]
+  rw [expectedStepsFrom_running, stepRand_halt (s := ⟨0 + c.size, z.1⟩) hhalt]
+  simp
 
 /-- When some `ExecRand w c x m` exists, `codeComp w c x` satisfies `ExecRand`. -/
 theorem codeComp_execRand {w : ℕ} {c : Code B r} {x : Data r}
@@ -510,29 +461,40 @@ theorem expectedCodeTime_rand {w : ℕ} {dst src : Fin r} {x : Data r} (h : Fits
   rw [(ExecRand.rand (B := B) (dst := dst) h).expectedCodeTime_eq, ProbComp.expect_bind]
   simp only [ProbComp.expect_pure, Nat.cast_one, ProbComp.expect_const]
 
+private theorem expectedCodeTime_bind_steps {w d : ℕ} {c₁ c₂ c : Code B r} {x : Data r}
+    {m₁ : ProbComp (Data r × ℕ)} (h₁ : ExecRand w c₁ x m₁)
+    (hbuild : ∀ m₂ : Data r → ProbComp (Data r × ℕ),
+      (∀ z ∈ m₁.support, ExecRand w c₂ z.1 (m₂ z.1)) →
+      ExecRand w c x (do let z₁ ← m₁; let z₂ ← m₂ z₁.1; pure (z₂.1, z₁.2 + z₂.2 + d)))
+    (hinv : ∀ z ∈ m₁.support, (∃ m, ExecRand w c x m) → ∃ m₂, ExecRand w c₂ z.1 m₂) :
+    expectedCodeTime w c x =
+      expectedCodeTime w c₁ x + d + ProbComp.expect m₁ (fun z => expectedCodeTime w c₂ z.1) := by
+  classical
+  by_cases h₂ : ∀ z ∈ m₁.support, ∃ m₂, ExecRand w c₂ z.1 m₂
+  · have h₂_comp := fun z hz => codeComp_execRand (h₂ z hz)
+    rw [(hbuild _ h₂_comp).expectedCodeTime_eq, h₁.expectedCodeTime_eq, ProbComp.expect_bind,
+      ← ProbComp.expect_add_const, ← ProbComp.expect_add]
+    refine ProbComp.expect_congr_on_support fun z hz => ?_
+    rw [ProbComp.expect_bind, (h₂_comp z hz).expectedCodeTime_eq, ← ProbComp.expect_const_add]
+    exact ProbComp.expect_congr_on_support fun _ _ => by
+      simp only [ProbComp.expect_pure, Nat.cast_add]
+      ac_rfl
+  · simp only [not_forall] at h₂
+    obtain ⟨z₀, hz₀, hnot₂⟩ := h₂
+    rw [expectedCodeTime_eq_top (fun hm => hnot₂ (hinv z₀ hz₀ hm)),
+      ProbComp.expect_eq_top_of_mem_support hz₀ (expectedCodeTime_eq_top hnot₂), add_top]
+
 /-- Sequential additivity of `expectedCodeTime`: when `c₁` executes via `m₁`, the expected time of
 `Code.seq c₁ c₂` equals the expected time of `c₁` plus the `m₁`-expected time of `c₂`. -/
 theorem expectedCodeTime_seq {w : ℕ} {c₁ c₂ : Code B r} {x : Data r}
     {m₁ : ProbComp (Data r × ℕ)} (h₁ : ExecRand w c₁ x m₁) :
     expectedCodeTime w (.seq c₁ c₂) x =
       expectedCodeTime w c₁ x + ProbComp.expect m₁ (fun z => expectedCodeTime w c₂ z.1) := by
-  classical
-  by_cases h₂ : ∀ z ∈ m₁.support, ∃ m₂, ExecRand w c₂ z.1 m₂
-  · have h₂_comp := fun z hz => codeComp_execRand (h₂ z hz)
-    rw [(h₁.seq h₂_comp).expectedCodeTime_eq, h₁.expectedCodeTime_eq, ProbComp.expect_bind,
-      ← ProbComp.expect_add]
-    refine ProbComp.expect_congr_on_support fun z hz => ?_
-    rw [ProbComp.expect_bind, (h₂_comp z hz).expectedCodeTime_eq,
-      ← ProbComp.expect_const (codeComp w c₂ z.1) (z.2 : ℝ≥0∞), ← ProbComp.expect_add]
-    exact ProbComp.expect_congr_on_support fun _ _ => by
-      simp only [ProbComp.expect_pure, Nat.cast_add]
-  · simp only [not_forall] at h₂; obtain ⟨z₀, hz₀, hnot₂⟩ := h₂
-    have hnot_seq : ¬∃ m, ExecRand w (.seq c₁ c₂) x m := fun ⟨_, hm⟩ => by
+  simpa only [Nat.cast_zero, add_zero] using
+    expectedCodeTime_bind_steps (d := 0) h₁ (fun _ => h₁.seq) fun z₀ hz₀ ⟨_, hm⟩ => by
       obtain ⟨_, _, h₁', h₂', _⟩ := Cslib.Program.ExecRand.seq_inv hm
       obtain rfl := h₁.unique h₁'
-      exact hnot₂ ⟨_, h₂' z₀ hz₀⟩
-    rw [expectedCodeTime_eq_top hnot_seq,
-      ProbComp.expect_eq_top_of_mem_support hz₀ (expectedCodeTime_eq_top hnot₂), add_top]
+      exact ⟨_, h₂' z₀ hz₀⟩
 
 /-- Sequential additivity after a deterministic prefix `Exec w c₁ x y n₁`. -/
 theorem expectedCodeTime_seq_of_exec {w n₁ : ℕ} {c₁ c₂ : Code B r} {x y : Data r}
@@ -540,31 +502,28 @@ theorem expectedCodeTime_seq_of_exec {w n₁ : ℕ} {c₁ c₂ : Code B r} {x y 
     expectedCodeTime w (.seq c₁ c₂) x = n₁ + expectedCodeTime w c₂ y := by
   rw [expectedCodeTime_seq h₁.execRand, h₁.expectedCodeTime_eq, ProbComp.expect_pure]
 
+private theorem expectedCodeTime_step_map {w d : ℕ} {c₁ c : Code B r} {x : Data r}
+    (hbuild : ∀ m, ExecRand w c₁ x m → ExecRand w c x ((fun z => (z.1, z.2 + d)) <$> m))
+    (hinv : (∃ m, ExecRand w c x m) → ∃ m, ExecRand w c₁ x m) :
+    expectedCodeTime w c x = expectedCodeTime w c₁ x + d := by
+  classical
+  by_cases h₁ : ∃ m, ExecRand w c₁ x m
+  · obtain ⟨m, hm⟩ := h₁
+    rw [(hbuild m hm).expectedCodeTime_eq, hm.expectedCodeTime_eq, ProbComp.expect_map]
+    simp
+  · simp only [expectedCodeTime, mt hinv h₁, h₁, ↓reduceIte, top_add]
+
 theorem expectedCodeTime_branch_pos {w : ℕ} {cond : Cond r} {pos neg : Code B r} {x : Data r}
     (hc : cond.Holds x) :
     expectedCodeTime w (.branch cond pos neg) x = expectedCodeTime w pos x + 1 := by
-  classical
-  by_cases hp : ∃ m, ExecRand w pos x m
-  · obtain ⟨m, hm⟩ := hp
-    rw [(hm.branch_pos hc).expectedCodeTime_eq, hm.expectedCodeTime_eq, ProbComp.expect_map,
-      ← ProbComp.expect_const m 1, ← ProbComp.expect_add]
-    simp [Nat.cast_add]
-  · have hnot : ¬∃ m, ExecRand w (.branch cond pos neg) x m := fun ⟨_, hm⟩ => by
-      exact hp (Cslib.Program.ExecRand.exists_branch_pos hm hc)
-    simp only [expectedCodeTime, hnot, hp, ↓reduceIte, top_add]
+  simpa only [Nat.cast_one] using expectedCodeTime_step_map (d := 1)
+    (fun _ hm => hm.branch_pos hc) (fun ⟨_, hm⟩ => Cslib.Program.ExecRand.exists_branch_pos hm hc)
 
 theorem expectedCodeTime_branch_neg {w : ℕ} {cond : Cond r} {pos neg : Code B r} {x : Data r}
     (hc : ¬cond.Holds x) :
     expectedCodeTime w (.branch cond pos neg) x = expectedCodeTime w neg x + 2 := by
-  classical
-  by_cases hn : ∃ m, ExecRand w neg x m
-  · obtain ⟨m, hm⟩ := hn
-    rw [(hm.branch_neg hc).expectedCodeTime_eq, hm.expectedCodeTime_eq, ProbComp.expect_map,
-      ← ProbComp.expect_const m 2, ← ProbComp.expect_add]
-    simp [Nat.cast_add]
-  · have hnot : ¬∃ m, ExecRand w (.branch cond pos neg) x m := fun ⟨_, hm⟩ => by
-      exact hn (Cslib.Program.ExecRand.exists_branch_neg hm hc)
-    simp only [expectedCodeTime, hnot, hn, ↓reduceIte, top_add]
+  simpa only [Nat.cast_ofNat] using expectedCodeTime_step_map (d := 2)
+    (fun _ hm => hm.branch_neg hc) (fun ⟨_, hm⟩ => Cslib.Program.ExecRand.exists_branch_neg hm hc)
 
 /-- Branch convexity / uniform upper bound on `expectedCodeTime (.branch cond pos neg)`. -/
 theorem expectedCodeTime_branch_le {w : ℕ} {cond : Cond r} {pos neg : Code B r} {x : Data r}
@@ -573,8 +532,10 @@ theorem expectedCodeTime_branch_le {w : ℕ} {cond : Cond r} {pos neg : Code B r
     (hneg : ¬cond.Holds x → expectedCodeTime w neg x + 2 ≤ B_steps) :
     expectedCodeTime w (.branch cond pos neg) x ≤ B_steps := by
   by_cases hc : cond.Holds x
-  · rw [expectedCodeTime_branch_pos hc]; exact hpos hc
-  · rw [expectedCodeTime_branch_neg hc]; exact hneg hc
+  · rw [expectedCodeTime_branch_pos hc]
+    exact hpos hc
+  · rw [expectedCodeTime_branch_neg hc]
+    exact hneg hc
 
 /-- Convex combination of branch expected times under a random input distribution `m`. -/
 theorem expect_expectedCodeTime_branch {w : ℕ} {cond : Cond r} {pos neg : Code B r}
@@ -590,30 +551,17 @@ theorem expect_expectedCodeTime_branch {w : ℕ} {cond : Cond r} {pos neg : Code
 theorem expectedCodeTime_loop_exit {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
     (hc : ¬cond.Holds x) :
     expectedCodeTime w (.loop cond body) x = 2 := by
-  rw [(ExecRand.loop_exit (body := body) hc).expectedCodeTime_eq, ProbComp.expect_pure]; rfl
+  rw [(ExecRand.loop_exit (body := body) hc).expectedCodeTime_eq, ProbComp.expect_pure]
+  rfl
 
 theorem expectedCodeTime_loop_iter {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
     {mb : ProbComp (Data r × ℕ)} (hc : cond.Holds x) (hb : ExecRand w body x mb) :
     expectedCodeTime w (.loop cond body) x =
       expectedCodeTime w body x + 2 +
         ProbComp.expect mb (fun z => expectedCodeTime w (.loop cond body) z.1) := by
-  classical
-  by_cases hl : ∀ z ∈ mb.support, ∃ ml, ExecRand w (.loop cond body) z.1 ml
-  · have hl_comp := fun z hz => codeComp_execRand (hl z hz)
-    rw [(ExecRand.loop_iter hc hb hl_comp).expectedCodeTime_eq, hb.expectedCodeTime_eq,
-      ProbComp.expect_bind, ← ProbComp.expect_const mb 2, ← ProbComp.expect_add,
-      ← ProbComp.expect_add]
-    refine ProbComp.expect_congr_on_support fun z hz => ?_
-    rw [ProbComp.expect_bind, (hl_comp z hz).expectedCodeTime_eq,
-      ← ProbComp.expect_const (codeComp w (.loop cond body) z.1) ((z.2 : ℝ≥0∞) + 2),
-      ← ProbComp.expect_add]
-    exact ProbComp.expect_congr_on_support fun _ _ => by
-      simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]; ac_rfl
-  · simp only [not_forall] at hl; obtain ⟨z₀, hz₀, hnot_l⟩ := hl
-    have hnot_loop : ¬∃ m, ExecRand w (.loop cond body) x m := fun ⟨_, hm⟩ => by
-      exact hnot_l (Cslib.Program.ExecRand.loop_continuation hm hc hb hz₀)
-    rw [expectedCodeTime_eq_top hnot_loop,
-      ProbComp.expect_eq_top_of_mem_support hz₀ (expectedCodeTime_eq_top hnot_l), add_top]
+  simpa only [Nat.cast_ofNat] using expectedCodeTime_bind_steps (d := 2) hb
+    (fun _ => ExecRand.loop_iter hc hb)
+    fun _ hz ⟨_, hm⟩ => Cslib.Program.ExecRand.loop_continuation hm hc hb hz
 
 /-- Potential/drift bound for `Code.loop`: if an invariant `I` holds, every iteration decreases a
 well-founded `ℕ` ranking `Φ`, and the expected single-iteration cost `(z.2 : ℝ≥0∞) + 2` plus next
@@ -647,7 +595,7 @@ theorem expectedCodeTime_loop_le_of_drift {w : ℕ} {cond : Cond r} {body : Code
             ProbComp.expect mb (fun z => (z.2 : ℝ≥0∞) + 2 + Ψ z.1) :=
           ProbComp.expect_congr_on_support fun _ _ => by ac_rfl
         exact heq ▸ add_le_add hdrift le_rfl
-      · exact ⟨⟨_, ExecRand.loop_exit hc⟩, by rw [expectedCodeTime_loop_exit hc]; exact le_add_self⟩
+      · exact ⟨⟨_, ExecRand.loop_exit hc⟩, expectedCodeTime_loop_exit hc ▸ le_add_self⟩
   exact hstrong (Φ x) x rfl hx
 
 /-! ## Distributional structured execution (`ExecCodeDist`) and geometric Las Vegas loops -/
@@ -668,18 +616,6 @@ theorem ExecRand.mapSimulates {B' : Basis} (ψ : B.Simulates B') {w : ℕ} {c : 
   | loopUntil_iter hc _ _ ihb ihl => exact Cslib.Program.ExecRand.loopUntil_iter hc ihb ihl
   | loop_exit hc => exact .loop_exit hc
   | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
-
-/-- Pointwise halting probability at `.halted v d` is monotone in the horizon `T`. -/
-theorem evalRand_halted_mono (w : ℕ) (p : Program B r) (s : State r) (v : ℕ) (d : Data r) :
-    Monotone fun T => evalRand w p T s (.halted v d) := by
-  refine monotone_nat_of_le_succ fun T => ?_
-  conv_rhs => rw [evalRand, runRand_add w p T 1, ProbComp.eval_bind, PMF.bind_apply]
-  simp only [runRand_succ, runRand_zero, bind_pure]
-  have hself : (runRand w p T (.running s)).eval (.halted v d) *
-      (stepRand w p (.halted v d)).eval (.halted v d) = evalRand w p T s (.halted v d) := by
-    simp [evalRand, stepRand_halted]
-  exact hself ▸ le_tsum (f := fun cfg => (runRand w p T (.running s)).eval cfg *
-    (stepRand w p cfg).eval (.halted v d)) (.halted v d)
 
 /-- Finite-horizon approximation of `expectedStepsFrom`: expected number of active (`.running`)
 steps within the first `N` steps starting from configuration `cfg`. -/
@@ -722,13 +658,15 @@ incurs `1` step plus the `N`-step continuation expectation. -/
 theorem expectedStepsWithin_running_succ (w : ℕ) (p : Program B r) (N : ℕ) (s : State r) :
     expectedStepsWithin w p (N + 1) (.running s) =
       1 + ProbComp.expect (stepRand w p (.running s)) (expectedStepsWithin w p N) := by
-  rw [expectedStepsWithin, Finset.sum_range_succ', add_comm]
-  have hzero : (runRand w p 0 (.running s)).eval.toOuterMeasure
-      {cfg' | ∃ u, cfg' = .running u} = 1 := by simp [PMF.toOuterMeasure_pure_apply]
-  rw [hzero]
-  simp_rw [runRand_succ, ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-  simp only [ProbComp.expect, expectedStepsWithin, Finset.mul_sum]
+  simpa only [expectedStepsWithin, ProbComp.expect,
+      Set.indicator_of_mem (show RandCfg.running s ∈ {cfg' | ∃ u, cfg' = .running u} from
+        ⟨s, rfl⟩), Pi.one_apply] using
+    Probability.PMF.sum_toOuterMeasure_range_succ
+      (step := fun cfg => (stepRand w p cfg).eval)
+      (run := fun t cfg => (runRand w p t cfg).eval)
+      (E := {cfg' | ∃ u, cfg' = .running u}) (a := .running s)
+      (by rw [runRand_zero, ProbComp.eval_pure])
+      (fun t => by simp only [runRand_succ, ProbComp.eval_bind]) N
 
 theorem expectedStepsWithin_running_le (w : ℕ) (p : Program B r) (N : ℕ) (s : State r) :
     expectedStepsWithin w p N (.running s) ≤
@@ -740,31 +678,14 @@ theorem expectedStepsWithin_running_le (w : ℕ) (p : Program B r) (N : ℕ) (s 
     gcongr
     exact ProbComp.expect_mono fun cfg => expectedStepsWithin_mono w p cfg (Nat.le_succ N)
 
-private theorem expectedStepsWithin_le_of_step {w : ℕ} {p : Program B r} {s s' : State r}
-    (hstep : stepRand w p (.running s) = pure (.running s')) (N : ℕ) :
-    expectedStepsWithin w p N (.running s) ≤
-      1 + expectedStepsWithin w p N (.running s') := by
-  refine (expectedStepsWithin_running_le w p N s).trans ?_
-  rw [hstep, ProbComp.expect_pure]
-
-private theorem tsum_expectedStepsWithin_le_of_step (w : ℕ) {p : Program B r}
-    {pc_from pc_to : ℕ}
-    (hstep : ∀ y, stepRand w p (.running ⟨pc_from, y⟩) = pure (.running ⟨pc_to, y⟩))
-    (μ : PMF (Data r)) (N : ℕ) :
-    (∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_from, y⟩)) ≤
-      1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) :=
-  (Cslib.Probability.PMF.tsum_mul_mono_support μ
-    fun y _ => expectedStepsWithin_le_of_step (hstep y) N).trans_eq
-      (Cslib.Probability.PMF.tsum_mul_add_of_support μ fun _ _ => rfl)
-
 private theorem evalRand_faulted_eq_zero_of_step {w : ℕ} {p : Program B r} {s s' : State r}
     (hstep : stepRand w p (.running s) = pure (.running s')) {T : ℕ}
-    (hcont : ∀ t ≤ T - 1, evalRand w p t s' .faulted = 0) :
+    (hcont : ∀ k, k + 1 ≤ T → ∀ t ≤ k, evalRand w p t s' .faulted = 0) :
     ∀ t ≤ T, evalRand w p t s .faulted = 0
   | 0, _ => by simp [evalRand]
   | k + 1, hk => by
     rw [evalRand, runRand_succ, hstep, pure_bind]
-    exact hcont k (by omega)
+    exact hcont k hk k le_rfl
 
 private theorem iSup_evalRand_halted_le_of_step {w : ℕ} {p : Program B r} {s s' : State r}
     (hstep : stepRand w p (.running s) = pure (.running s')) (v : ℕ) (d : Data r) :
@@ -778,8 +699,12 @@ private theorem expectedStepsWithin_le_of_runs {w n : ℕ} {p : Program B r} {s 
   induction h using Relation.RelatesInSteps.head_induction_on with
   | hrefl => simp
   | hhead hs _ ih =>
-    exact ((expectedStepsWithin_le_of_step (stepRand_of_step_eq_next hs) N).trans
-      (add_le_add le_rfl ih)).trans_eq (by push_cast; ac_rfl)
+    have h1 : expectedStepsWithin w p N (.running _) ≤ 1 + expectedStepsWithin w p N (.running _) :=
+      (expectedStepsWithin_running_le w p N _).trans_eq <| by
+        rw [stepRand_of_step_eq_next hs, ProbComp.expect_pure]
+    exact (h1.trans (add_le_add le_rfl ih)).trans_eq (by
+      push_cast
+      ac_rfl)
 
 private theorem evalRand_faulted_eq_zero_of_runs {w n T : ℕ} {p : Program B r} {s s' : State r}
     (h : Runs w p s s' n) (hcont : ∀ t ≤ T, evalRand w p t s' .faulted = 0) :
@@ -788,7 +713,7 @@ private theorem evalRand_faulted_eq_zero_of_runs {w n T : ℕ} {p : Program B r}
   | hrefl => exact hcont
   | hhead hs _ ih =>
     exact evalRand_faulted_eq_zero_of_step (stepRand_of_step_eq_next hs)
-      fun t ht => ih t (by omega)
+      fun _ hk t ht => ih t (by omega)
 
 private theorem iSup_evalRand_halted_le_of_runs {w n : ℕ} {p : Program B r} {s s' : State r}
     (h : Runs w p s s' n) (v : ℕ) (d : Data r) :
@@ -880,6 +805,15 @@ theorem mono_leaf (himp : ∀ {c x m}, leaf c x m → leaf' c x m)
   | loop_geometric I Q hp hpt _ hB hinv hpx hx ihb =>
     exact .loop_geometric I Q hp hpt ihb hB hinv hpx hx
 
+/-- Sequencing with a uniform continuation expected-step bound `B₂`. -/
+theorem seq_const {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)}
+    {T₂ : Data r → ℝ≥0∞} {B₂ : ℝ≥0∞}
+    (h₁ : ExecCodeDistBy leaf c₁ x μ₁ T₁)
+    (h₂ : ∀ y ∈ μ₁.support, ExecCodeDistBy leaf c₂ y (μ₂ y) (T₂ y))
+    (hB₂ : ∀ y ∈ μ₁.support, T₂ y ≤ B₂) :
+    ExecCodeDistBy leaf (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + B₂) :=
+  (h₁.seq h₂).mono (add_le_add le_rfl (Cslib.Probability.PMF.tsum_mul_le_of_support μ₁ hB₂))
+
 /-- Sequencing after a deterministic first stage (`PMF.pure y`). -/
 theorem seq_pure (h₁ : ExecCodeDistBy leaf c₁ x (PMF.pure y) T₁)
     (h₂ : ExecCodeDistBy leaf c₂ y μ T₂) :
@@ -890,6 +824,41 @@ theorem seq_pure (h₁ : ExecCodeDistBy leaf c₁ x (PMF.pure y) T₁)
       supp_cases hz
       simpa only [↓reduceIte] using h₂
   exact h.congr_dist (by simp) (by simp)
+
+private theorem toDistCodeExec (h : ExecCodeDistBy leaf c x μ T) :
+    Program.DistCodeExec Cond.Holds (fun _ => True)
+      (fun c x μ T => ∃ m, leaf c x m ∧ μ = (Prod.fst <$> m).eval ∧
+        T = ProbComp.expect m fun z => (z.2 : ℝ≥0∞)) c x μ T := by
+  induction h with
+  | of_execRand hm => exact .of_leaf ⟨_, hm, rfl, rfl⟩
+  | mono _ hle ih => exact ih.mono hle
+  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
+  | loop_geometric I Q hp _ _ hB hinv hpx hx ihb =>
+    exact .loop_geometric I Q hp ihb hB hinv hpx (fun _ => trivial) hx
+
+/-- Propagate a state predicate `S` across the support of an `ExecCodeDistBy` derivation whenever
+every leaf under code predicate `R` preserves `S`. -/
+theorem support_preserves {R : Code B r → Prop} {S : Data r → Prop}
+    (h_leaf : ∀ {c : Code B r} {u : Data r} {m : ProbComp (Data r × ℕ)},
+      leaf c u m → R c → S u → ∀ z ∈ m.support, S z.1)
+    (h_seq : ∀ {c₁ c₂}, R (.seq c₁ c₂) → R c₁ ∧ R c₂)
+    (h_bpos : ∀ {cond pos neg}, R (.branch cond pos neg) → R pos)
+    (h_bneg : ∀ {cond pos neg}, R (.branch cond pos neg) → R neg)
+    (h_loop : ∀ {cond body}, R (.loop cond body) → R body)
+    (h_loopUntil : ∀ {cond body}, R (.loopUntil cond body) → R body)
+    (h : ExecCodeDistBy leaf c x μ T) (hR : R c) (hS : S x) :
+    ∀ y ∈ μ.support, S y :=
+  h.toDistCodeExec.support_preserves
+    (fun ⟨m, hm, hμ, _⟩ hRc hSu _ hy => by
+      subst hμ
+      rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+      obtain ⟨z, hz, rfl⟩ := hy
+      exact h_leaf hm hRc hSu z (ProbComp.support_eval m ▸ hz))
+    h_seq h_bpos h_bneg h_loop h_loopUntil hR hS
 
 private theorem mem_support_eval_fst_iff {m : ProbComp (Data r × ℕ)} {y : Data r} :
     y ∈ (Prod.fst <$> m).eval.support ↔ ∃ z ∈ m.support, z.1 = y := by
@@ -902,8 +871,7 @@ private theorem eval_fst_bindSteps (m₁ : ProbComp (Data r × ℕ))
         let z₂ ← m₂ z₁.1
         pure (z₂.1, step z₁.2 z₂.2))).eval =
       (Prod.fst <$> m₁).eval.bind (fun y => (Prod.fst <$> m₂ y).eval) := by
-  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [pmf_norm, PMF.map]
 
 private theorem expect_snd_bindSteps (m₁ : ProbComp (Data r × ℕ))
     (m₂ : Data r → ProbComp (Data r × ℕ)) (d : ℕ) :
@@ -919,9 +887,9 @@ private theorem expect_snd_bindSteps (m₁ : ProbComp (Data r × ℕ))
         ((z₁.2 : ℝ≥0∞) + d) + ProbComp.expect (m₂ z₁.1) (fun z₂ => (z₂.2 : ℝ≥0∞)) := by
     rw [show (fun z₂ : Data r × ℕ => (z₁.2 : ℝ≥0∞) + (z₂.2 : ℝ≥0∞) + d) =
         fun z₂ => ((z₁.2 : ℝ≥0∞) + d) + (z₂.2 : ℝ≥0∞) from funext fun _ => by ac_rfl,
-      ProbComp.expect_add, ProbComp.expect_const]
+      ProbComp.expect_const_add]
   simp_rw [hinner]
-  rw [ProbComp.expect_add, ProbComp.expect_add, ProbComp.expect_const,
+  rw [ProbComp.expect_add, ProbComp.expect_add_const,
     ← ProbComp.expect_map Prod.fst m₁ (fun y => ProbComp.expect (m₂ y) fun z₂ => (z₂.2 : ℝ≥0∞))]
   rfl
 
@@ -987,9 +955,9 @@ theorem elim_prim {evalDet : GenericOp B r → Data r → Option (Data r)}
           (eval_fst_bindSteps m₁ m₂ (· + ·)).symm
           (by simpa using (expect_snd_bindSteps m₁ m₂ 0).ge))
       (fun hc _ ih => h_congr (h_branch_pos hc ih) (by simp [Functor.map_map])
-        (by simp [ProbComp.expect_map, ProbComp.expect_add, ProbComp.expect_const]))
+        (by simp [ProbComp.expect_map]))
       (fun hc _ ih => h_congr (h_branch_neg hc ih) (by simp [Functor.map_map])
-        (by simp [ProbComp.expect_map, ProbComp.expect_add, ProbComp.expect_const]))
+        (by simp [ProbComp.expect_map]))
       (fun hc => by simpa [ProbComp.expect_pure] using h_loop_exit hc)
       (fun {cond body x mb ml} hc _ _ ihb ihl =>
         h_congr (h_loop_iter (Tl := fun y => ProbComp.expect (ml y) fun z => (z.2 : ℝ≥0∞))
@@ -1068,47 +1036,14 @@ theorem loop_geometric_of_proj {α : Type*} {B' : Basis} {r' : ℕ}
     ∃ μ, ExecCodeDistBy leaf' (.loop cond' body') tgt μ ((B_body' + 2) / p_exit + 2) ∧
       (∀ v ∈ μ.support, Ok v) ∧
       μ.map dec = Probability.PMF.loopExit cond μ_body (dec tgt) := by
-  classical
-  let I' (u : Data r') : Prop := I (dec u) ∧ Ok u
-  let Q' (u : Data r') : Prop := Q (dec u) ∧ Ok u
-  let μ' (u : Data r') : PMF (Data r') :=
-    if hu : I' u ∧ cond'.Holds u then
-      (ih_body u hu.1.2 hu.1.1 ((hcond hu.1.2).mp hu.2)).choose
-    else PMF.pure u
-  have hμ' {u} (hIu : I' u) (hcu : cond'.Holds u) :
-      ExecCodeDistBy leaf' body' u (μ' u) (T_body' (dec u)) ∧
-        (∀ v ∈ (μ' u).support, Ok v) ∧ (μ' u).map dec = μ_body (dec u) := by
-    have heq : μ' u = (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose :=
-      dite_eq_left ⟨hIu, hcu⟩
-    simpa only [heq] using (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose_spec
-  have liftInv {u : Data r'} (hu : Ok u) (h : Probability.PMF.LoopStateInv cond I Q (dec u)) :
-      Probability.PMF.LoopStateInv cond'.Holds I' Q' u :=
-    h.elim (fun ⟨hc, hI⟩ => Or.inl ⟨(hcond hu).mpr hc, hI, hu⟩)
-      (fun ⟨hc, hQ⟩ => Or.inr ⟨mt (hcond hu).mp hc, hQ, hu⟩)
-  have hinv' : ∀ u, I' u → cond'.Holds u →
-      ∀ v ∈ (μ' u).support, Probability.PMF.LoopStateInv cond'.Holds I' Q' v := by
-    intro u hIu hcu v hv
-    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
-    exact liftInv (hokv v hv) (hinv (dec u) hIu.1 ((hcond hIu.2).mp hcu) (dec v)
-      (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨v, hv, rfl⟩))
-  have hp' : ∀ u, I' u → cond'.Holds u → p_exit ≤ (μ' u).toOuterMeasure {v | ¬cond'.Holds v} := by
-    intro u hIu hcu
-    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
-    refine (hp_exit (dec u) hIu.1 ((hcond hIu.2).mp hcu)).trans_eq ?_
-    rw [← hmap, PMF.toOuterMeasure_map_apply]
-    refine (PMF.toOuterMeasure_apply_eq_of_inter_support_eq _ ?_).symm
-    ext v
-    exact ⟨fun ⟨hv, hs⟩ => ⟨(not_congr (hcond (hokv v hs))).mp hv, hs⟩,
-      fun ⟨hv, hs⟩ => ⟨(not_congr (hcond (hokv v hs))).mpr hv, hs⟩⟩
-  have hxt := liftInv hok ha
-  refine ⟨Probability.PMF.loopExit cond'.Holds μ' tgt,
-    ExecCodeDistBy.loop_geometric I' Q' hp_pos hp_top (fun u hIu hcu => (hμ' hIu hcu).1)
-      (fun u hIu hcu => hB' (dec u) hIu.1 ((hcond hIu.2).mp hcu)) hinv' hp' hxt,
-    fun v hv => (Probability.PMF.mem_support_loopExit hp_pos hinv' hp' hxt hv).1.2.2,
-    (Probability.PMF.loopExit_map_inv (g := dec) (cond := cond'.Holds) (cond' := cond)
-      (I := I') (Q := Q') (μ_body := μ') (μ_body' := μ_body) hinv'
-      (fun u hu => (hcond (hu.elim (fun h => h.2.2) (fun h => h.2.2))).symm)
-      (fun u hIu hcu => (hμ' hIu hcu).2.2.symm) hxt).symm⟩
+  obtain ⟨I', Q', μ', hbody', hI', hinv', hp', hxt, hsup, hmap⟩ :=
+    Probability.PMF.loopExit_lift_of_proj (Body := ExecCodeDistBy leaf' body') dec Ok hcond hp_pos
+      ih_body
+      hinv hp_exit hok ha
+  exact ⟨Probability.PMF.loopExit cond'.Holds μ' tgt,
+    ExecCodeDistBy.loop_geometric I' Q' hp_pos hp_top hbody'
+      (fun u hIu hcu => hB' (dec u) (hI' u hIu hcu).1 (hI' u hIu hcu).2) hinv' hp' hxt,
+    hsup, hmap⟩
 
 end ExecCodeDistBy
 
@@ -1201,12 +1136,9 @@ theorem op {o : Op B r} (ho : o.eval w x = some y) :
 /-- Single `rand dst src` instruction. -/
 theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src)) :
     ExecCodeDist (B := B) w (.rand dst src) x
-      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1 := by
-  have h := of_execRand (ExecRand.rand (B := B) (dst := dst) (src := src) hfit)
-  refine h.congr_dist ?_ ?_
-  · ext z
-    simp [ProbComp.eval_map, PMF.map_apply]
-  · simp [ProbComp.expect_map, ProbComp.expect_const]
+      ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1 :=
+  (of_execRand (ExecRand.rand (B := B) (dst := dst) (src := src) hfit)).congr_dist
+    (by simp [pmf_norm]) (by simp [ProbComp.expect_map, ProbComp.expect_const])
 
 /-- Exiting a loop immediately when `¬cond.Holds x` takes `2` steps and leaves `x` unchanged. -/
 theorem loop_exit (hc : ¬cond.Holds x) :
@@ -1243,7 +1175,7 @@ theorem loop_potential (I : Data r → Prop) (rank : Data r → ℕ) (Φ : Data 
                 rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
           _ = ∑' y, μb y * ((Tb + 2 + Φ y) + 2) := by
                 rw [← tsum_add]
-                refine tsum_congr fun y => ?_; ring
+                exact tsum_congr fun y => by ring
           _ ≤ ∑' y, μb y * (Φ z + 2) :=
                 Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
                   add_le_add (hsucc y hy).2.2 le_rfl
@@ -1259,9 +1191,8 @@ theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0�
     (h₁ : ExecCodeDist w c₁ x μ₁ T₁)
     (h₂ : ∀ y ∈ μ₁.support, ExecCodeDist w c₂ y (μ₂ y) (T₂ y))
     (hB₂ : ∀ y ∈ μ₁.support, T₂ y ≤ B₂) :
-    ExecCodeDist w (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + B₂) := by
-  refine (h₁.seq h₂).mono (add_le_add le_rfl ?_)
-  exact Cslib.Probability.PMF.tsum_mul_le_of_support μ₁ hB₂
+    ExecCodeDist w (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + B₂) :=
+  ExecCodeDistBy.seq_const h₁ h₂ hB₂
 
 /-- Sequencing after a deterministic first stage (`PMF.pure y`). -/
 theorem seq_pure (h₁ : ExecCodeDist w c₁ x (PMF.pure y) T₁)
@@ -1269,117 +1200,43 @@ theorem seq_pure (h₁ : ExecCodeDist w c₁ x (PMF.pure y) T₁)
     ExecCodeDist w (.seq c₁ c₂) x μ (T₁ + T₂) :=
   ExecCodeDistBy.seq_pure h₁ h₂
 
-/-- Eliminate `ExecCodeDist` into primitive instruction/loop cases, discharging `of_execRand` once
-via `ExecCodeDistBy.elim_prim`. -/
-private theorem elim_prim {P : Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop}
-    (h_congr : ∀ {c x μ μ' T T'}, P c x μ T → μ = μ' → T ≤ T' → P c x μ' T')
-    (h_exec : ∀ {c : Code B r} {x y : Data r} {n}, Exec w c x y n → P c x (PMF.pure y) n)
-    (h_rand : ∀ {dst src : Fin r} {x : Data r}, Fits w (x.regs src) →
-      P (.rand dst src) x ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) 1)
-    (h_seq : ∀ {c₁ c₂ : Code B r} {x : Data r} {μ₁ : PMF (Data r)}
-      {μ₂ : Data r → PMF (Data r)} {T₁ : ℝ≥0∞} {T₂ : Data r → ℝ≥0∞},
-      P c₁ x μ₁ T₁ → (∀ y ∈ μ₁.support, P c₂ y (μ₂ y) (T₂ y)) →
-      P (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y))
-    (h_branch_pos : ∀ {cond : Cond r} {pos neg : Code B r} {x : Data r}
-      {μ : PMF (Data r)} {T : ℝ≥0∞},
-      cond.Holds x → P pos x μ T → P (.branch cond pos neg) x μ (T + 1))
-    (h_branch_neg : ∀ {cond : Cond r} {pos neg : Code B r} {x : Data r}
-      {μ : PMF (Data r)} {T : ℝ≥0∞},
-      ¬cond.Holds x → P neg x μ T → P (.branch cond pos neg) x μ (T + 2))
-    (h_loop_iter : ∀ {loop body : Code B r} {x : Data r} {μb : PMF (Data r)}
-      {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞},
-      (∀ {p pc}, p.Contains pc (loop.assemble pc) → RandLoopIteration w p pc x body) →
-      P body x μb Tb → (∀ y ∈ μb.support, P loop y (μl y) (Tl y)) →
-      P loop x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y))
-    (h_loop_geom : ∀ {cond : Cond r} {body : Code B r}
-      (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
-      {B_body p_exit : ℝ≥0∞} {x : Data r},
-      0 < p_exit → p_exit ≠ ⊤ →
-      (∀ z, I z → cond.Holds z → P body z (μ_body z) (T_body z)) →
-      (∀ z, I z → cond.Holds z → T_body z ≤ B_body) →
-      (∀ z, I z → cond.Holds z →
-        ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv cond.Holds I Q y) →
-      (∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y}) →
-      Probability.PMF.LoopStateInv cond.Holds I Q x →
-      P (.loop cond body) x (Probability.PMF.loopExit cond.Holds μ_body x)
-        ((B_body + 2) / p_exit + 2))
-    (h : ExecCodeDist w c x μ T) : P c x μ T :=
-  ExecCodeDistBy.elim_prim h_congr
-    (by
-      intro x
-      simpa using h_exec (Cslib.Program.Exec.skip (I := instructionSet w B r) (x := x)))
-    (fun {o x m} ho => by
-      cases o with
-      | inl o =>
-        cases h' : o.eval w x with
-        | none => simp [evalGenericOp, h'] at ho
-        | some y =>
-          simp only [evalGenericOp, h', Option.map_some, Option.some.injEq] at ho
-          subst ho
-          simpa using h_exec (Exec.op h')
-      | inr draw =>
-        cases draw with
-        | mk dst src =>
-          simp only [evalGenericOp] at ho
-          split at ho
-          · rename_i hfit
-            injection ho with hm
-            subst hm
-            exact h_congr (h_rand hfit) (by simp [ProbComp.eval_map]) le_rfl
-          · cases ho)
-    h_seq h_branch_pos h_branch_neg
-    (fun hc => by simpa using h_exec (Exec.loop_exit hc))
-    (fun hc => by
-      simpa using h_exec (Cslib.Program.Exec.loopUntil_exit (I := instructionSet w B r) hc))
-    (fun hc => h_loop_iter (RandLoopIteration.ofLoop hc))
-    (fun hc => h_loop_iter (RandLoopIteration.ofLoopUntil hc))
-    h_loop_geom h
+private def ExecCodeDistLeaf (w : ℕ) (c : Code B r) (x : Data r) (μ : PMF (Data r))
+    (T : ℝ≥0∞) : Prop :=
+  (∃ y n, Exec w c x y n ∧ μ = PMF.pure y ∧ T = n) ∨
+  (∃ dst src, c = .rand dst src ∧ Fits w (x.regs src) ∧
+    μ = ((ProbComp.unifFin (x.regs src)).eval.map fun k => x.set dst k.val) ∧ T = 1)
 
-private theorem support_of_execRand_preserves {R : Code B r → Prop} {S : Data r → Prop}
-    (h_rand : ∀ {c : Code B r} {u : Data r} {m : ProbComp (Data r × ℕ)},
-      ExecRand w c u m → R c → S u → ∀ z ∈ m.support, S z.1)
-    (h_seq : ∀ {c₁ c₂}, R (.seq c₁ c₂) → R c₁ ∧ R c₂)
-    (h_bpos : ∀ {cond pos neg}, R (.branch cond pos neg) → R pos)
-    (h_bneg : ∀ {cond pos neg}, R (.branch cond pos neg) → R neg)
-    (h_loop : ∀ {cond body}, R (.loop cond body) → R body)
-    (h_loopUntil : ∀ {cond body}, R (.loopUntil cond body) → R body)
-    (h : ExecCodeDist w c x μ T) (hR : R c) (hS : S x) :
-    ∀ y ∈ μ.support, S y := by
-  induction h with
-  | of_execRand hm =>
-    intro _ hy
-    obtain ⟨z, hz, rfl⟩ := ExecCodeDistBy.mem_support_eval_fst_iff.mp hy
-    exact h_rand hm hR hS z hz
-  | mono _ _ ih => exact ih hR hS
-  | seq _ _ ih₁ ih₂ =>
-    intro y hy; supp_cases hy with ⟨z, hz, hyz⟩
-    exact ih₂ z hz (h_seq hR).2 (ih₁ (h_seq hR).1 hS z hz) y hyz
-  | branch_pos _ _ ih => exact ih (h_bpos hR) hS
-  | branch_neg _ _ ih => exact ih (h_bneg hR) hS
-  | loop_iter _ _ _ ihb ihl =>
-    intro y hy; supp_cases hy with ⟨z, hz, hyz⟩
-    exact ihl z hz hR (ihb (h_loop hR) hS z hz) y hyz
-  | loopUntil_iter _ _ _ ihb ihl =>
-    intro y hy
-    supp_cases hy with ⟨z, hz, hyz⟩
-    exact ihl z hz hR (ihb (h_loopUntil hR) hS z hz) y hyz
-  | loop_geometric _ _ hp_pos _ _ _ hinv hp_exit hx_inv ih_body =>
-    intro y hy
-    obtain ⟨_, K, hK⟩ := Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx_inv hy
-    exact Probability.PMF.loopIter_support_of_preserves hinv
-      (fun z hIz hcz hz _ hu => ih_body z hIz hcz (h_loop hR) hz _ hu) K hx_inv hS y hK
+private theorem toDistCodeExec (h : ExecCodeDist w c x μ T) :
+    Program.DistCodeExec Cond.Holds (fun _ => True) (ExecCodeDistLeaf w) c x μ T :=
+  ExecCodeDistBy.elim_prim
+    (fun ih hμ hT => hμ ▸ ih.mono hT)
+    (.of_leaf <| Or.inl ⟨_, 0, Cslib.Program.Exec.skip (I := instructionSet w B r), rfl, by simp⟩)
+    (fun {o x m} ho => by
+      rcases o with o | ⟨dst, src⟩
+      · obtain ⟨y, h', rfl⟩ := evalGenericOp_inl_eq_some_iff.mp ho
+        exact .of_leaf <| Or.inl ⟨y, 1, Exec.op h', by simp, by simp⟩
+      · obtain ⟨hfit, rfl⟩ := evalGenericOp_inr_eq_some_iff.mp ho
+        exact .of_leaf <| Or.inr ⟨dst, src, rfl, hfit, by simp [ProbComp.eval_map], rfl⟩)
+    Program.DistCodeExec.seq Program.DistCodeExec.branch_pos Program.DistCodeExec.branch_neg
+    (fun hc => .of_leaf <| Or.inl ⟨_, 2, Exec.loop_exit hc, rfl, by simp⟩)
+    (fun hc => .of_leaf <| Or.inl ⟨_, 1,
+      Cslib.Program.Exec.loopUntil_exit (I := instructionSet w B r) hc, rfl, by simp⟩)
+    Program.DistCodeExec.loop_iter Program.DistCodeExec.loopUntil_iter
+    (by
+      intro _ _ I Q _ _ _ _ _ hp _ ih hB hinv hpx hx
+      exact .loop_geometric I Q hp ih hB hinv hpx (fun _ => trivial) hx) h
 
 /-- Every state in the support of `μ` preserves `Data.Bounded w` when `x.Bounded w`. -/
 theorem bounded (h : ExecCodeDist w c x μ T) (hx : x.Bounded w) :
     ∀ y ∈ μ.support, y.Bounded w :=
-  h.support_of_execRand_preserves (R := fun _ => True)
+  h.support_preserves (R := fun _ => True)
     (fun hm _ hu _ hz => hm.bounded hu hz) (fun _ => ⟨trivial, trivial⟩)
     (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) trivial hx
 
 /-- Any register `i` not written by `c` (`c.Preserves i`) is preserved across the support of `μ`. -/
 theorem regs_eq {i : Fin r} (h : ExecCodeDist w c x μ T) (hi : c.Preserves i) :
     ∀ y ∈ μ.support, y.regs i = x.regs i :=
-  h.support_of_execRand_preserves (R := (·.Preserves i))
+  h.support_preserves (R := (·.Preserves i))
     (fun hm hR hu _ hz => (hm.regs_eq hR hz).trans hu) id And.left And.right id id hi rfl
 
 /-- Distributional executions transfer along any defined-evaluation basis simulation
@@ -1421,172 +1278,107 @@ theorem loop_geometric_map {r' : ℕ}
     (ha : Probability.PMF.LoopStateInv cond.Holds I Q a) :
     ExecCodeDistBy leaf' (.loop cond' body') (g a)
       ((Probability.PMF.loopExit cond.Holds μ_body a).map g) ((B_body' + 2) / p_exit + 2) := by
-  classical
-  have : Nonempty (Data r) := ⟨a⟩
-  let dec := Function.invFun g
-  have hdec (z : Data r) : dec (g z) = z := Function.leftInverse_invFun hg z
-  obtain ⟨μ, hμ, hsup, hmap⟩ := ExecCodeDistBy.loop_geometric_of_proj dec (fun u => ∃ z, u = g z)
-    (fun ⟨z, hz⟩ => by simpa only [hz, hdec] using hcond z) hp_pos hp_top
-    (fun _ ⟨z, hz⟩ hI hc => by
-      subst hz
-      rw [hdec] at hI hc ⊢
-      exact ⟨(μ_body z).map g, ih_body z hI hc, fun v hv => by
-        supp_cases hv with ⟨y, _, rfl⟩
-        exact ⟨y, rfl⟩, by
-          simp only [PMF.map_comp, Function.comp_def, hdec]
-          exact PMF.map_id _⟩)
-    hB' hinv hp_exit ⟨a, rfl⟩ (by rwa [hdec])
-  refine hμ.congr_dist ?_ le_rfl
-  rw [hdec] at hmap
-  rw [← hmap, PMF.map_comp]
-  exact (Cslib.Probability.PMF.map_congr_on_support μ _ id fun v hv => by
-    obtain ⟨z, rfl⟩ := hsup v hv
-    simp [hdec]).trans (PMF.map_id μ) |>.symm
+  obtain ⟨I', Q', μ', T', hbody', hT', hinv', hp', hxt, hmap, _⟩ :=
+    Probability.PMF.loopExit_lift_of_injOn (Body := ExecCodeDistBy leaf' body') g (fun _ => True)
+      I Q hg.injOn
+      (fun z _ => hcond z) hp_pos (fun z hI hc _ => ih_body z hI hc)
+      (fun z hI hc _ => hinv z hI hc) (fun _ _ _ _ _ _ => trivial)
+      (fun z hI hc _ => hp_exit z hI hc) ha trivial
+  exact hmap ▸ ExecCodeDistBy.loop_geometric I' Q' hp_pos hp_top hbody'
+    (fun u hIu hcu => let ⟨z, hI, hc, _, hEq⟩ := hT' u hIu hcu; hEq ▸ hB' z hI hc)
+    hinv' hp' hxt
 
-private theorem rename_loop_geometric {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
-    {cond : Cond r} {body : Code B r} {I Q : Data r → Prop}
-    {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
-    {B_body p_exit : ℝ≥0∞} {x : Data r'}
-    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
-    (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z →
-      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv cond.Holds I Q y)
-    (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (ih_body : ∀ z, I z → cond.Holds z → ∀ {x' : Data r'}, x'.comap f = z →
-      ExecCodeDist w (body.rename f) x' ((μ_body z).map fun y => y.extend f x') (T_body z))
-    (hx_inv : Probability.PMF.LoopStateInv cond.Holds I Q (x.comap f)) :
-    ExecCodeDist w (.loop (cond.rename f) (body.rename f)) x
-      ((Probability.PMF.loopExit cond.Holds μ_body (x.comap f)).map fun y => y.extend f x)
-      ((B_body + 2) / p_exit + 2) := by
-  have h := loop_geometric_map (leaf' := ExecRand w) (cond' := cond.rename f)
-    (body' := body.rename f) (extend_left_injective hf x)
-    (fun u => by rw [Cond.holds_rename, Data.comap_extend hf]) hp_pos hp_top
-    (fun z hzI hc => by
-      simpa only [Data.extend_extend hf] using ih_body z hzI hc (Data.comap_extend hf z x))
-    hB hinv hp_exit hx_inv
-  rwa [Data.extend_comap hf x] at h
+/-- Renaming an `ExecCodeDistBy` derivation along an injective register map `f : Fin r → Fin r'`
+whenever the leaf relation transports along `f`. -/
+theorem _root_.Cslib.WordRAM.ExecCodeDistBy.rename {r' : ℕ}
+    {leaf : Code B r → Data r → ProbComp (Data r × ℕ) → Prop}
+    {leaf' : Code B r' → Data r' → ProbComp (Data r' × ℕ) → Prop}
+    {f : Fin r → Fin r'} (hf : f.Injective)
+    (hleaf : ∀ {c : Code B r} {x : Data r'} {m : ProbComp (Data r × ℕ)},
+      leaf c (x.comap f) m → leaf' (c.rename f) x ((fun z => (z.1.extend f x, z.2)) <$> m))
+    {x : Data r'} (h : ExecCodeDistBy leaf c (x.comap f) μ T) :
+    ExecCodeDistBy leaf' (c.rename f) x (μ.map fun y => y.extend f x) T := by
+  have stepBind {x' : Data r'} {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)} :
+      (μ₁.map fun y => y.extend f x').bind
+        (fun y' => (μ₂ (y'.comap f)).map fun z => z.extend f x') =
+      (μ₁.bind μ₂).map fun z => z.extend f x' := by
+    rw [PMF.map_bind, PMF.bind_map]
+    exact congrArg (μ₁.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
+  generalize hx₀ : x.comap f = x₀ at h
+  induction h generalizing x with
+  | of_execRand hm =>
+    subst hx₀
+    exact (ExecCodeDistBy.of_execRand (hleaf hm)).congr_dist
+      (by simp only [Functor.map_map, pmf_norm]) (le_of_eq (ProbComp.expect_map ..))
+  | mono _ hle ih => exact (ih hx₀).mono hle
+  | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih₁ ih₂ =>
+    subst hx₀
+    refine ((ih₁ rfl).seq (T₂ := fun y' => T₂ (y'.comap f)) fun y' hy' => by
+      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
+      simpa only [Code.rename, Data.comap_extend hf, Data.extend_extend hf] using
+        ih₂ y₁ hy₁ (Data.comap_extend hf y₁ x)).congr_dist stepBind (le_of_eq ?_)
+    rw [Cslib.Probability.PMF.tsum_map_mul]
+    simp [Data.comap_extend hf]
+  | branch_pos hc _ ih =>
+    subst hx₀
+    exact .branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
+  | branch_neg hc _ ih =>
+    subst hx₀
+    exact .branch_neg (mt (Cond.holds_rename _ _).1 hc) (ih rfl)
+  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl
+  | @loopUntil_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
+    subst hx₀
+    first
+      | refine (ExecCodeDistBy.loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
+      | refine (ExecCodeDistBy.loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
+    · intro y' hy'
+      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
+      simpa only [Code.rename, Code.loop, Code.loopUntil, Cslib.Program.Code.map,
+        Data.comap_extend hf, Data.extend_extend hf] using
+        ihl y₁ hy₁ (Data.comap_extend hf y₁ x)
+    · rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp [Data.comap_extend hf]
+  | loop_geometric _ _ hp hpt _ hB hinv hpx hx ihb =>
+    subst hx₀
+    simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.extend_comap hf x] using
+      loop_geometric_map (leaf' := leaf') (extend_left_injective hf x)
+        (fun u => by rw [Cond.holds_rename, Data.comap_extend hf]) hp hpt
+        (fun z hI hc => by
+          simpa only [Code.rename, Data.extend_extend hf] using
+            ihb z hI hc (Data.comap_extend hf z x))
+        hB hinv hpx hx
 
 /-- Renaming a distributional execution along an injective register map `f : Fin r → Fin r'`
 transforms the output distribution via `Data.extend f x` and preserves the expected step bound. -/
 theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'}
     (h : ExecCodeDist w c (x.comap f) μ T) :
-    ExecCodeDist w (c.rename f) x (μ.map fun y => y.extend f x) T := by
-  generalize hx₀ : x.comap f = x₀ at h
-  induction h generalizing x with
-  | @of_execRand c _ m hm =>
-    subst hx₀
-    exact (of_execRand (hm.rename hf)).congr_dist
-      (by rw [Functor.map_map, ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]; rfl)
-      (by rw [ProbComp.expect_map])
-  | mono _ hle ih => exact (ih hx₀).mono hle
-  | @seq c₁ c₂ _ μ₁ μ₂ T₁ T₂ _ _ ih₁ ih₂ =>
-    subst hx₀
-    have hseq := (ih₁ rfl).seq (μ₂ := fun y' => (μ₂ (y'.comap f)).map fun z => z.extend f x)
-      (T₂ := fun y' => T₂ (y'.comap f)) fun y' hy' => by
-        supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-        simpa only [Data.comap_extend hf, Data.extend_extend hf] using
-          ih₂ y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x)
-    refine hseq.congr_dist ?_ ?_
-    · rw [PMF.map_bind, PMF.bind_map]
-      exact congrArg (μ₁.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-    · rw [Cslib.Probability.PMF.tsum_map_mul]
-      simp [Data.comap_extend hf]
-  | branch_pos hc _ ih =>
-    subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
-  | branch_neg hc _ ih =>
-    subst hx₀; exact branch_neg (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
-  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl
-  | @loopUntil_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
-    subst hx₀
-    first
-      | refine (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
-          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist ?_ ?_
-      | refine (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
-          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist ?_ ?_
-    · intro y' hy'
-      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-      simpa only [Code.rename, Code.loop, Code.loopUntil, Cslib.Program.Code.map,
-        Data.comap_extend hf, Data.extend_extend hf] using
-        ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x)
-    · rw [PMF.map_bind, PMF.bind_map]
-      exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-    · rw [Cslib.Probability.PMF.tsum_map_mul]
-      simp [Data.comap_extend hf]
-  | loop_geometric _ _ hp_pos hp_top _ hB hinv hp_exit hx_inv ih_body =>
-    subst hx₀; exact rename_loop_geometric hf hp_pos hp_top hB hinv hp_exit ih_body hx_inv
+    ExecCodeDist w (c.rename f) x (μ.map fun y => y.extend f x) T :=
+  ExecCodeDistBy.rename hf (fun hm => hm.rename hf) h
 
 /-! ### Compilation of `ExecCodeDist` to flat `Program` semantics -/
-
-private theorem expectedStepsWithin_loop_exit {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc))
-    {z : Data r} (hcz : ¬cond.Holds z) (N : ℕ) :
-    expectedStepsWithin w p N (.running ⟨pc, z⟩) ≤
-      2 + expectedStepsWithin w p N (.running ⟨pc + (Code.loop cond body).size, z⟩) :=
-  ((expectedStepsWithin_le_of_step (stepRand_loop_not_holds hp hcz) N).trans
-    (add_le_add le_rfl (expectedStepsWithin_le_of_step (stepRand_loop_exit_jump hp z) N))).trans_eq
-    (by rw [← add_assoc, one_add_one_eq_two])
 
 /-- Finite-horizon Bellman inequality for `ExecCodeDist` inside any containing flat program `p`. -/
 theorem expectedStepsWithin_assemble (h : ExecCodeDist w c x μ T) {p : Program B r} {pc : ℕ}
     (hp : p.Contains pc (c.assemble pc)) (N : ℕ) :
     expectedStepsWithin w p N (.running ⟨pc, x⟩) ≤
-      T + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc + c.size, y⟩) := by
-  revert pc N
-  refine h.elim_prim
-    (P := fun c x μ T => ∀ {pc : ℕ}, p.Contains pc (c.assemble pc) → ∀ N : ℕ,
-      expectedStepsWithin w p N (.running ⟨pc, x⟩) ≤
-        T + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc + c.size, y⟩))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ _ _ _ _ _ ih hμ hT _ hp N; exact hμ ▸ (ih hp N).trans (add_le_add hT le_rfl)
-  · intro _ _ _ _ he _ hp N
-    classical simpa [PMF.pure_apply] using expectedStepsWithin_le_of_runs (he.runs hp) N
-  · intro _ _ _ hfit _ hp N
-    refine (expectedStepsWithin_running_le w p N _).trans_eq ?_
-    rw [stepRand_rand_of_fits hp.head hfit, ProbComp.expect_bind]
-    simp only [ProbComp.expect_pure]
-    simp only [Code.size, Cslib.Program.Code.size, Cslib.Probability.PMF.tsum_map_mul,
-      ProbComp.expect]
-  · intro c₁ c₂ _ μ₁ μ₂ _ _ ih₁ ih₂ pc hp N
-    refine (ih₁ hp.append_left N).trans <| (add_le_add le_rfl ?_).trans_eq (add_assoc _ _ _).symm
-    refine (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy =>
-      ih₂ y hy (contains_seq_right hp) N).trans_eq ?_
-    simp_rw [mul_add, tsum_add]
-    congr 1; simp only [Code.size, Cslib.Program.Code.size, Nat.add_assoc]
-    exact (Cslib.Probability.PMF.tsum_bind_mul μ₁ μ₂ _).symm
-  · intro _ pos neg _ _ _ hc ih pc hp N
-    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
-    refine ((expectedStepsWithin_le_of_step (stepRand_branch_pos hp hc) N).trans
-      (add_le_add le_rfl (ih (contains_branch_pos hp) N))).trans_eq ?_
-    simp only [Code.size, Cslib.Program.Code.size, hpc]; ac_rfl
-  · intro _ _ _ _ μ _ hc ih _ hp N
-    exact ((expectedStepsWithin_le_of_step (stepRand_branch_neg hp hc) N).trans
-      (add_le_add le_rfl ((ih hp.cons_tail.append_left N).trans (add_le_add le_rfl
-        (tsum_expectedStepsWithin_le_of_step w (stepRand_branch_neg_jump hp) μ N))))).trans_eq <|
-      by rw [← one_add_one_eq_two]; ac_rfl
-  · intro _ _ _ μb μl _ _ layout ihb ihl _ hp N
-    let iter := layout hp
-    refine ((expectedStepsWithin_le_of_step iter.enter N).trans
-      (add_le_add le_rfl ((ihb iter.contains N).trans (add_le_add le_rfl <|
-        (tsum_expectedStepsWithin_le_of_step w iter.back μb N).trans
-          (add_le_add le_rfl (Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
-            ihl y hy hp N)))))).trans_eq ?_
-    simp_rw [mul_add, tsum_add, Cslib.Probability.PMF.tsum_bind_mul]
-    rw [← one_add_one_eq_two]; ac_rfl
-  · intro _ _ _ _ _ _ _ _ _ hp_pos _ ih_body hB hinv hp_exit hx_inv pc hp N
-    refine Probability.PMF.loopExit_bellman_le
-      (F := fun n z => expectedStepsWithin w p n (.running ⟨pc, z⟩)) hp_pos hinv hp_exit
-      (fun _ => by simp) (fun n _ z hIz hcz => ?_)
-      (fun n hn z hcz _ => (expectedStepsWithin_loop_exit hp hcz (n + 1)).trans
-        (add_le_add le_rfl (expectedStepsWithin_mono w p _ hn))) hx_inv
-    rw [expectedStepsWithin_running_succ, stepRand_loop_holds hp hcz, ProbComp.expect_pure]
-    have hbody := (ih_body z hIz hcz (contains_loop_body hp) n).trans
-      (add_le_add (hB z hIz hcz) le_rfl)
-    refine (add_le_add le_rfl (hbody.trans (add_le_add le_rfl
-      (tsum_expectedStepsWithin_le_of_step w (stepRand_loop_back hp) _ n)))).trans_eq ?_
-    rw [← one_add_one_eq_two]
-    ac_rfl
+      T + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc + c.size, y⟩) :=
+  h.toDistCodeExec.expectedStepsWithin_assemble (wordRAMControlLayout w p)
+    (F := fun N pc x => expectedStepsWithin w p N (.running ⟨pc, x⟩))
+    (fun _ _ => expectedStepsWithin_zero ..) (fun _ _ => expectedStepsWithin_mono ..)
+    (fun hs n => by rw [expectedStepsWithin_running_succ, hs, ProbComp.expect_pure])
+    (fun hl hp' n => by
+      rcases hl with ⟨y, m, he, rfl, rfl⟩ | ⟨dst, src, rfl, hfit, rfl, rfl⟩
+      · rw [Cslib.Probability.PMF.tsum_pure_mul]
+        exact expectedStepsWithin_le_of_runs (he.runs hp') n
+      · refine (expectedStepsWithin_running_le w p n _).trans_eq ?_
+        rw [stepRand_rand_of_fits hp'.head hfit, ProbComp.expect_bind]
+        simp only [ProbComp.expect_pure]
+        simp only [Cslib.Program.Code.size, Cslib.Probability.PMF.tsum_map_mul, ProbComp.expect])
+    hp N
 
 /-- Full-horizon Bellman inequality for `ExecCodeDist` inside any containing flat program `p`. -/
 theorem expectedStepsFrom_assemble (h : ExecCodeDist w c x μ T) {p : Program B r} {pc : ℕ}
@@ -1606,77 +1398,30 @@ theorem expectedStepsFrom_le (h : ExecCodeDist w c x μ T) {p : Program B r} {pc
   (h.expectedStepsFrom_assemble hp).trans
     (add_le_add le_rfl (Cslib.Probability.PMF.tsum_mul_mono_support μ hk))
 
-private theorem evalRand_faulted_loop_exit {p : Program B r} {pc T_hor : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc))
-    {z : Data r} (hcz : ¬cond.Holds z)
-    (hcont : ∀ t ≤ T_hor, evalRand w p t ⟨pc + (Code.loop cond body).size, z⟩ .faulted = 0) :
-    ∀ t ≤ T_hor, evalRand w p t ⟨pc, z⟩ .faulted = 0 :=
-  evalRand_faulted_eq_zero_of_step (stepRand_loop_not_holds hp hcz)
-    (evalRand_faulted_eq_zero_of_step (stepRand_loop_exit_jump hp z)
-      fun t ht => hcont t (by omega))
-
 /-- Along `ExecCodeDist w c x μ T`, if no continuation from `⟨pc + c.size, y⟩` faults within
 `T_hor` steps for any supported `y ∈ μ.support`, then running `p` from `⟨pc, x⟩` does not fault
 within `T_hor` steps. -/
 theorem evalRand_faulted_eq_zero (h : ExecCodeDist w c x μ T) {p : Program B r} {pc T_hor : ℕ}
     (hp : p.Contains pc (c.assemble pc))
     (hcont : ∀ y ∈ μ.support, ∀ t ≤ T_hor, evalRand w p t ⟨pc + c.size, y⟩ .faulted = 0) :
-    ∀ t ≤ T_hor, evalRand w p t ⟨pc, x⟩ .faulted = 0 := by
-  revert pc T_hor
-  refine h.elim_prim
-    (P := fun c x μ _T => ∀ {pc T_hor : ℕ}, p.Contains pc (c.assemble pc) →
-      (∀ y ∈ μ.support, ∀ t ≤ T_hor, evalRand w p t ⟨pc + c.size, y⟩ .faulted = 0) →
-      ∀ t ≤ T_hor, evalRand w p t ⟨pc, x⟩ .faulted = 0)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ _ _ _ _ _ ih hμ _ _ _ hp hcont; subst hμ; exact ih hp hcont
-  · intro _ _ y _ he _ _ hp hcont
-    exact evalRand_faulted_eq_zero_of_runs (he.runs hp) (hcont y (by simp))
-  · intro dst src x hfit pc _ hp hcont t ht
-    cases t with
-    | zero => simp [evalRand]
-    | succ k =>
-      rw [evalRand, runRand_succ, stepRand_rand_of_fits (s := ⟨pc, x⟩) hp.head hfit, bind_assoc]
-      simp only [pure_bind]
-      rw [ProbComp.eval_bind, PMF.bind_apply, tsum_eq_zero_iff]
-      intro j
-      by_cases hj : j ∈ (ProbComp.unifFin (x.regs src)).eval.support
-      · have hzero : (runRand w p k (.running ⟨pc + 1, x.set dst j.val⟩)).eval .faulted = 0 := by
-          simpa [evalRand, Code.size] using
-            hcont _ ((PMF.mem_support_map_iff _ _ _).mpr ⟨j, hj, rfl⟩) k (by omega)
-        rw [hzero, mul_zero]
-      · rw [(PMF.apply_eq_zero_iff _ _).mpr hj, zero_mul]
-  · intro _ _ _ _ _ _ _ ih₁ ih₂ _ _ hp hcont
-    refine ih₁ hp.append_left fun y₁ hy₁ =>
-      ih₂ y₁ hy₁ (contains_seq_right hp) fun y₂ hy₂ t ht => ?_
-    simpa [Code.size, Nat.add_assoc] using
-      hcont y₂ ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y₁, hy₁, hy₂⟩) t ht
-  · intro _ pos neg _ _ _ hc ih pc _ hp hcont
-    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
-    exact evalRand_faulted_eq_zero_of_step (stepRand_branch_pos hp hc)
-      (ih (contains_branch_pos hp) fun y hy t ht => by
-        simpa [Code.size, hpc] using hcont y hy t (by omega))
-  · intro _ _ _ _ _ _ hc ih _ _ hp hcont
-    exact evalRand_faulted_eq_zero_of_step (stepRand_branch_neg hp hc)
-      (ih hp.cons_tail.append_left fun y hy =>
-        evalRand_faulted_eq_zero_of_step (stepRand_branch_neg_jump hp y)
-          fun t ht => hcont y hy t (by omega))
-  · intro _ _ _ _ _ _ _ layout ihb ihl _ _ hp hcont
-    let iter := layout hp
-    exact evalRand_faulted_eq_zero_of_step iter.enter
-      (ihb iter.contains fun y hy =>
-        evalRand_faulted_eq_zero_of_step (iter.back y)
-          (ihl y hy hp fun z hz t ht =>
-            hcont z ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hz⟩) t (by omega)))
-  · intro _ _ _ _ _ _ _ _ _ hp_pos _ ih_body _ hinv hp_exit hx_inv _ _ hp hcont
-    refine Probability.PMF.loopExit_safe_within hp_pos hinv hp_exit (fun n _ z hIz hcz ih => ?_)
-      (fun n hn z hcz _ hz => evalRand_faulted_loop_exit hp hcz hz n hn) hx_inv hcont
-    cases n with
-    | zero => simp [evalRand]
-    | succ k =>
-      rw [evalRand, runRand_succ, stepRand_loop_holds hp hcz, pure_bind]
-      exact ih_body z hIz hcz (contains_loop_body hp) (fun u hu =>
-        evalRand_faulted_eq_zero_of_step (stepRand_loop_back hp u) fun k' hk' =>
-          ih k' (by omega) u hu) k le_rfl
+    ∀ t ≤ T_hor, evalRand w p t ⟨pc, x⟩ .faulted = 0 :=
+  h.toDistCodeExec.safeWithin_assemble (wordRAMControlLayout w p)
+    (Safe := fun pc x H => ∀ t ≤ H, evalRand w p t ⟨pc, x⟩ .faulted = 0)
+    (fun hle hs t ht => hs t (ht.trans hle)) (fun _ => trivial)
+    (fun _ => ⟨trivial, fun _ _ => trivial⟩)
+    (fun _ hs hnext => evalRand_faulted_eq_zero_of_step hs hnext)
+    (fun {_ x' _ _ pc' _} hl hp' hc => by
+      rcases hl with ⟨y, m, he, rfl, rfl⟩ | ⟨dst, src, rfl, hfit, rfl, rfl⟩
+      · exact evalRand_faulted_eq_zero_of_runs (he.runs hp') (hc y (by simp))
+      · rintro (_ | k) ht
+        · simp [evalRand]
+        · rw [evalRand, runRand_succ, stepRand_rand_of_fits (s := ⟨pc', x'⟩) hp'.head hfit,
+            bind_assoc]
+          simp only [pure_bind, ProbComp.eval_bind, PMF.bind_apply]
+          exact Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ fun j hj => by
+            simpa [evalRand, Code.size] using
+              hc _ ((PMF.mem_support_map_iff ..).mpr ⟨j, hj, rfl⟩) k (by omega))
+    hp hcont
 
 /-- If every continuation from `⟨pc + c.size, y⟩` (`y ∈ μ.support`) is fault-free at all horizons,
 then running `p` from `⟨pc, x⟩` is fault-free at all horizons. -/
@@ -1690,78 +1435,28 @@ theorem randFaultFree_assemble (h : ExecCodeDist w c x μ T) {p : Program B r} {
     (fun y hy t _ => (hcont y hy).evalRand_faulted_eq_zero t)
     T_hor le_rfl
 
-private theorem iSup_evalRand_halted_loop_exit {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc))
-    {z : Data r} (hcz : ¬cond.Holds z) (v : ℕ) (d : Data r) :
-    (⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc + (Code.loop cond body).size, z⟩ (.halted v d)) ≤
-      ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, z⟩ (.halted v d) :=
-  (iSup_evalRand_halted_le_of_step (stepRand_loop_exit_jump hp z) v d).trans
-    (iSup_evalRand_halted_le_of_step (stepRand_loop_not_holds hp hcz) v d)
-
-private theorem iSup_evalRand_halted_loop_step {p : Program B r} {pc : ℕ}
-    (hp : p.Contains pc ((Code.loop cond body).assemble pc))
-    {z : Data r} {μb : PMF (Data r)} (hcz : cond.Holds z) (v : ℕ) (d : Data r)
-    (ihb : (∑' u, μb u * ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc + 2 + body.size, u⟩ (.halted v d)) ≤
-      ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc + 2, z⟩ (.halted v d)) :
-    (∑' u, μb u * ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, u⟩ (.halted v d)) ≤
-      ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, z⟩ (.halted v d) :=
-  (tsum_le_tsum fun u =>
-    mul_le_mul_right (iSup_evalRand_halted_le_of_step (stepRand_loop_back hp u) v d) _).trans
-    (ihb.trans (iSup_evalRand_halted_le_of_step (stepRand_loop_holds hp hcz) v d))
-
 /-- Along `ExecCodeDist w c x μ T`, the `μ`-weighted supremum halting probability from
 `⟨pc + c.size, y⟩` is a lower bound on the supremum halting probability from `⟨pc, x⟩`. -/
 theorem le_iSup_evalRand_halted (h : ExecCodeDist w c x μ T) {p : Program B r} {pc : ℕ}
     (hp : p.Contains pc (c.assemble pc)) (v : ℕ) (d : Data r) :
     (∑' y, μ y * ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc + c.size, y⟩ (.halted v d)) ≤
-      ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, x⟩ (.halted v d) := by
-  revert pc
-  refine h.elim_prim
-    (P := fun c x μ _T => ∀ {pc : ℕ}, p.Contains pc (c.assemble pc) →
-      (∑' y, μ y * ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc + c.size, y⟩ (.halted v d)) ≤
-        ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, x⟩ (.halted v d))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ _ _ _ _ _ ih hμ _ _ hp; exact hμ ▸ ih hp
-  · intro _ _ _ _ he _ hp
-    classical simpa [PMF.pure_apply] using iSup_evalRand_halted_le_of_runs (he.runs hp) v d
-  · intro dst src x hfit pc hp
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    simp_rw [ENNReal.mul_iSup]
-    rw [ENNReal.tsum_iSup_of_monotone
-      (f := fun T_hor k => (ProbComp.unifFin (x.regs src)).eval k *
-        evalRand w p T_hor ⟨pc + (Code.rand dst src).size, x.set dst k.val⟩ (.halted v d))
-      fun _ _ _ hT => mul_le_mul_right (evalRand_halted_mono w p _ v d hT) _]
-    refine iSup_le fun T_hor => le_iSup_of_le (T_hor + 1) ?_
-    rw [evalRand, runRand_succ, stepRand_rand_of_fits (s := ⟨pc, x⟩) hp.head hfit, bind_assoc]
-    simp only [pure_bind, ProbComp.eval_bind, PMF.bind_apply, evalRand, Code.size,
-      Cslib.Program.Code.size, le_rfl]
-  · intro _ _ _ μ₁ μ₂ _ _ ih₁ ih₂ _ hp
-    rw [Cslib.Probability.PMF.tsum_bind_mul]
-    simp_rw [Code.size, Cslib.Program.Code.size, ← Nat.add_assoc]
-    exact (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y₁ hy₁ =>
-      ih₂ y₁ hy₁ (contains_seq_right hp)).trans (ih₁ hp.append_left)
-  · intro cond pos neg _ _ _ hc ih pc hp
-    rw [show pc + (Code.branch cond pos neg).size = pc + neg.size + 2 + pos.size by
-      simp only [Code.size, Cslib.Program.Code.size]; omega]
-    exact (ih (contains_branch_pos hp)).trans
-      (iSup_evalRand_halted_le_of_step (stepRand_branch_pos hp hc) v d)
-  · intro _ _ _ _ _ _ hc ih _ hp
-    exact (tsum_le_tsum fun y => mul_le_mul_right
-      (iSup_evalRand_halted_le_of_step (stepRand_branch_neg_jump hp y) v d) _).trans
-      ((ih hp.cons_tail.append_left).trans
-        (iSup_evalRand_halted_le_of_step (stepRand_branch_neg hp hc) v d))
-  · intro _ _ _ μb _ _ _ layout ihb ihl _ hp
-    let iter := layout hp
-    rw [Cslib.Probability.PMF.tsum_bind_mul]
-    exact (Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy => ihl y hy hp).trans
-      ((tsum_le_tsum fun y =>
-        mul_le_mul_right (iSup_evalRand_halted_le_of_step (iter.back y) v d) _).trans
-        ((ihb iter.contains).trans (iSup_evalRand_halted_le_of_step iter.enter v d)))
-  · intro _ _ _ _ _ _ _ _ _ hp_pos _ ih_body _ hinv hp_exit hx_inv _ hp
-    exact Probability.PMF.tsum_loopExit_mul_le hp_pos hinv hp_exit
-      (fun z hIz hcz => iSup_evalRand_halted_loop_step hp hcz v d
-        (ih_body z hIz hcz (contains_loop_body hp)))
-      (fun z hcz _ => iSup_evalRand_halted_loop_exit hp hcz v d) hx_inv
+      ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, x⟩ (.halted v d) :=
+  h.toDistCodeExec.le_reach_assemble (wordRAMControlLayout w p)
+    (R := fun pc x => ⨆ T_hor : ℕ, evalRand w p T_hor ⟨pc, x⟩ (.halted v d))
+    (fun hs => iSup_evalRand_halted_le_of_step hs v d)
+    (fun hl hp' => by
+      rcases hl with ⟨y, m, he, rfl, rfl⟩ | ⟨dst, src, rfl, hfit, rfl, rfl⟩
+      · rw [Cslib.Probability.PMF.tsum_pure_mul]
+        exact iSup_evalRand_halted_le_of_runs (he.runs hp') v d
+      · rw [Cslib.Probability.PMF.tsum_map_mul]
+        exact Probability.PMF.tsum_mul_iSup_le_iSup_of_step
+          (fun t => by
+            rw [evalRand, runRand_succ, stepRand_rand_of_fits (s := ⟨_, _⟩) hp'.head hfit,
+              bind_assoc]
+            simp only [pure_bind, ProbComp.eval_bind, PMF.bind_apply, evalRand,
+              Cslib.Program.Code.size, le_rfl])
+          (fun _ _ => evalRand_halted_mono w p _ v d))
+    hp
 
 /-- Compiling `ExecCodeDist w c x μ T` with `c.program out` yields:
 1. `expectedTime w (c.program out) ⟨0, x⟩ ≤ T + 1`,
@@ -1798,10 +1493,8 @@ theorem program_halts (h : ExecCodeDist w c x μ T) (out : Fin r) :
     le_iSup_of_le 1 <| by
       rw [evalRand, runRand_succ, stepRand_halt (s := ⟨0 + c.size, y⟩) hhalt, pure_bind,
         runRand_zero, ProbComp.eval_pure, PMF.pure_apply_self]
-  have hμ : μ y ≤ μ y *
-      ⨆ T_hor : ℕ, evalRand w (c.program out) T_hor ⟨0 + c.size, y⟩ (.halted (y.regs out) y) := by
-    simpa using mul_le_mul_right h1 (μ y)
-  exact (hμ.trans (le_tsum (f := fun z => μ z *
+  exact ((by simpa using mul_le_mul_right h1 (μ y) : μ y ≤ _).trans
+    (le_tsum (f := fun z => μ z *
       ⨆ T_hor : ℕ, evalRand w (c.program out) T_hor ⟨0 + c.size, z⟩ (.halted (y.regs out) y))
     y)).trans (h.le_iSup_evalRand_halted hp (y.regs out) y)
 

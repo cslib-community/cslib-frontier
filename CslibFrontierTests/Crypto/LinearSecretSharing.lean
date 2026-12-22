@@ -11,7 +11,9 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical
+import CslibFrontier.Computability.Circuit.SpanProgram.EliminationPolyTime
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearPolyTime
+import Batteries.Data.List.Scan
 
 /-!
 # Linear, Composed, and Hierarchical Secret Sharing Tests
@@ -569,11 +571,9 @@ end
 
 section
 
-namespace CslibFrontierTests.Crypto.WordLSSSPolyTime
+namespace CslibFrontierTests.Crypto.WordEliminationPolyTime
 
-open Cslib Cslib.Circuits Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
-open scoped ENNReal
+open Cslib Cslib.Circuits Cslib.Crypto.Protocols.SecretSharing Turing.MultiTapeTM
 
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
@@ -604,35 +604,98 @@ private theorem example22_3Word_allLt : WordMSP.AllLt 5 example22_3Word := by
 private theorem example22_3Word_represents :
     WordMSP.RepresentsMSP ops5 ((↑) : ℕ → ZMod 5) example22_3Word
       CslibFrontierTests.LinearSecretSharing.example22_3 := by
-  refine ⟨by decide, by decide, fun p => ?_, fun mat hmat row hrow => ?_, fun p r c => ?_⟩
+  refine ⟨by decide, by decide, fun p => ?_, fun p r c => ?_⟩
   · fin_cases p <;> decide
-  · simp only [example22_3Word, List.mem_cons, List.not_mem_nil, or_false] at hmat
-    rcases hmat with rfl | rfl | rfl | rfl <;>
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hrow <;>
-      rcases hrow with rfl | rfl <;> decide
   · fin_cases p <;> fin_cases r <;> fin_cases c <;> decide
 
 private theorem word_elimination_exec_checks :
-    Cslib.List.prefixSums [2, 3, 1] = [0, 2, 5] ∧
-    Cslib.List.splitByLengths [1, 2, 3, 4] [1, 2, 1] = [[1], [2, 3], [4]] ∧
+    ([] : List ℕ).partialSums.dropLast = [] ∧
+    ([2, 3, 1] : List ℕ).partialSums.dropLast = [0, 2, 5] ∧
+    ([1, 2, 1] : List ℕ).splitLengths [1, 2, 3, 4] = [[1], [2, 3], [4]] ∧
+    ([1, 2] : List ℕ).splitLengths [1, 2, 3, 4, 5] = [[1], [2, 3]] ∧
     opsMod5.kernelBasisWord 2 [[1, 1]] = [[0, 0], [4, 1]] ∧
     opsMod5.kernelVecAtWord 2 [[1, 1]] 0 = [1, 4] ∧
     opsMod5.vecMulSolveWord 2 [[1, 0], [0, 1]] [2, 3] = [2, 3] ∧
-    (example22_3Word.stackWord opsMod5 [0, 1, 2]).length = 6 ∧
-    (example22_3Word.recombinationWord opsMod5 [0, 1, 2]).getD 0 [] = [1, 0] ∧
-    (example22_3Word.nullVectorWord opsMod5 [0, 2]).getD 0 0 = 1 ∧
-    (example22_3Word.normalFormWord opsMod5 [0, 2]).tailDim = 4 := by
+    example22_3Word.stackWord opsMod5 [0, 1, 2] =
+      [ [1, 1, 0, 0, 0], [1, 0, 0, 1, 0], [0, 0, 1, 0, 0],
+        [0, 4, 4, 0, 0], [0, 0, 0, 0, 1], [0, 0, 0, 0, 0] ] ∧
+    example22_3Word.recombinationWord opsMod5 [0, 1, 2] = [[1, 0], [1], [1, 0], [0]] ∧
+    example22_3Word.nullVectorWord opsMod5 [0, 2] = [1, 4, 1, 4, 0] ∧
+    (example22_3Word.normalFormWord opsMod5 [0, 2]).partyRows =
+      [ [[0, 1, 0, 0, 0], [0, 0, 0, 1, 0]]
+      , [[1, 0, 1, 0, 0]]
+      , [[0, 4, 4, 0, 0], [0, 0, 0, 0, 1]]
+      , [[1, 0, 0, 4, 4]] ] := by
+  simp only [List.partialSums_nil, List.partialSums_cons]
   decide
 
 private theorem word_zmodBinOps5_exec_checks :
     ops5.kernelVecAtWord 2 [[1, 1]] 0 = [1, 4] ∧
     ops5.vecMulSolveWord 2 [[1, 0], [0, 1]] [2, 3] = [2, 3] ∧
-    (example22_3Word.recombinationWord ops5 [0, 1, 2]).getD 0 [] = [1, 0] ∧
-    (example22_3Word.nullVectorWord ops5 [0, 2]).getD 0 0 = 1 := by
-  unfold ops5 WordMSP.recombinationWord WordMSP.nullVectorWord WordMSP.stackWord
-    FieldOps.vecMulSolveWord FieldOps.kernelVecAtWord FieldOps.kernelBasisWord
+    example22_3Word.recombinationWord ops5 [0, 1, 2] = [[1, 0], [1], [1, 0], [0]] ∧
+    example22_3Word.nullVectorWord ops5 [0, 2] = [1, 4, 1, 4, 0] ∧
+    (example22_3Word.normalFormWord ops5 [0, 2]).partyRows =
+      [ [[0, 1, 0, 0, 0], [0, 0, 0, 1, 0]]
+      , [[1, 0, 1, 0, 0]]
+      , [[0, 4, 4, 0, 0], [0, 0, 0, 0, 1]]
+      , [[1, 0, 0, 4, 4]] ] := by
+  unfold ops5 WordMSP.recombinationWord WordMSP.nullVectorWord WordMSP.normalFormWord
+    WordMSP.stackWord FieldOps.vecMulSolveWord FieldOps.kernelVecAtWord FieldOps.kernelBasisWord
     FieldOps.kernelStep FieldOps.dot FieldOps.zmodBinOps FieldOps.zmodOps BinaryGcd.modInv
   decide
+
+private theorem example22_3Word_recombination_correct :
+    (example22_3Word.recombinationWord ops5 [0, 1, 2]).length = 4 ∧
+      (∀ p : Fin 4,
+        ((example22_3Word.recombinationWord ops5 [0, 1, 2]).getD p.val []).length =
+            CslibFrontierTests.LinearSecretSharing.example22_3.rowDim p ∧
+          ∀ r : Fin (CslibFrontierTests.LinearSecretSharing.example22_3.rowDim p),
+            ((((example22_3Word.recombinationWord ops5 [0, 1, 2]).getD p.val []).getD r.val 0 : ℕ) :
+              ZMod 5) =
+              CslibFrontierTests.LinearSecretSharing.example22_3.recombination
+                ({0, 1, 2} : Finset (Fin 4)) p r) ∧
+      ∀ row ∈ example22_3Word.recombinationWord ops5 [0, 1, 2], ∀ x ∈ row, x < 5 := by
+  have hrec := WordMSP.toField_recombinationWord (FieldOps.zmodBinOps_lawful (p := 5))
+    example22_3Word_represents [0, 1, 2] ({0, 1, 2} : Finset (Fin 4))
+    (fun i => by fin_cases i <;> decide)
+  exact ⟨hrec.1, hrec.2, fun row hrow x hx =>
+    WordMSP.mem_lt_recombinationWord (by decide) example22_3Word [0, 1, 2] hrow hx⟩
+
+private theorem example22_3Word_nullVector_normalForm_correct :
+    WordMSP.RepresentsMSP ops5 ((↑) : ℕ → ZMod 5)
+      (example22_3Word.normalFormWord ops5 [0, 2])
+      (CslibFrontierTests.LinearSecretSharing.example22_3.normalForm
+        ({0, 2} : Finset (Fin 4))) ∧
+      (example22_3Word.normalFormWord ops5 [0, 2]).AllLt 5 ∧
+      ∀ x ∈ example22_3Word.nullVectorWord ops5 [0, 2], x < 5 := by
+  have hcoal : ∀ i : Fin 4, i.val ∈ ([0, 2] : List ℕ) ↔ i ∈ ({0, 2} : Finset (Fin 4)) :=
+    fun i => by fin_cases i <;> decide
+  exact ⟨WordMSP.representsMSP_normalFormWord (FieldOps.zmodBinOps_lawful (p := 5))
+      example22_3Word_represents [0, 2] ({0, 2} : Finset (Fin 4)) hcoal,
+    WordMSP.allLt_normalFormWord (by decide) example22_3Word [0, 2],
+    fun x hx => WordMSP.mem_lt_nullVectorWord (by decide) example22_3Word [0, 2] hx⟩
+
+private theorem word_elimination_zmodBin_polytime :
+    ComputableInPolyTime
+      (fun x : (ℕ × WordMSP ℕ) × List ℕ =>
+        ((x.1.2.recombinationWord (FieldOps.zmodBinOps x.1.1) x.2,
+          x.1.2.nullVectorWord (FieldOps.zmodBinOps x.1.1) x.2),
+         x.1.2.normalFormWord (FieldOps.zmodBinOps x.1.1) x.2))
+      (encProd (encProd encNat (encWordMSP ℕ encNat)) (encList encNat))
+      (encProd (encProd (encWordMatrix encNat) (encList encNat)) (encWordMSP ℕ encNat)) := by
+  open ComputableInPolyTime in
+  have hq : ComputableInPolyTime (fun x : (ℕ × WordMSP ℕ) × List ℕ => x.1.1)
+      (encProd (encProd encNat (encWordMSP ℕ encNat)) (encList encNat)) encNat :=
+    (fst encNat (encWordMSP ℕ encNat)).comp (fst _ _)
+  have hw : ComputableInPolyTime (fun x : (ℕ × WordMSP ℕ) × List ℕ => x.1.2)
+      (encProd (encProd encNat (encWordMSP ℕ encNat)) (encList encNat)) (encWordMSP ℕ encNat) :=
+    (snd encNat (encWordMSP ℕ encNat)).comp (fst _ _)
+  have hc : ComputableInPolyTime (fun x : (ℕ × WordMSP ℕ) × List ℕ => x.2)
+      (encProd (encProd encNat (encWordMSP ℕ encNat)) (encList encNat)) (encList encNat) :=
+    snd _ _
+  exact ((WordMSP.computableInPolyTime_recombinationWord_zmodBin hq hw hc).prod
+    (WordMSP.computableInPolyTime_nullVectorWord_zmodBin hq hw hc)).prod
+    (WordMSP.computableInPolyTime_normalFormWord_zmodBin hq hw hc)
 
 private theorem word_lsss_exec_checks :
     linearShareWithKey opsMod5 example22_3Word [1, 2, 3, 4] 2 =
@@ -660,6 +723,6 @@ private theorem threshold_compiler_exec_checks :
     (compilePostorder opsMod5 3 [1, 2, 3] (ThresholdFormula.toPostorder φ23Raw)).length = 1 := by
   decide
 
-end CslibFrontierTests.Crypto.WordLSSSPolyTime
+end CslibFrontierTests.Crypto.WordEliminationPolyTime
 
 end
