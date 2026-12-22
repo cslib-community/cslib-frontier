@@ -38,12 +38,21 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
     Cslib.Logic.PL.PC.graphFPHPCluster_isBoundaryExpander,
     Cslib.Logic.PL.CNF.not_satisfiable_graphFunctionalPigeonhole
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
-    statements with the text of the J. ACM version of Theorem 5.8, its proof (the clusters (5.2), \
-    the respectful assignment ρ_{u,v}, overlap at most d) and the remark before Theorem 5.9, and \
-    did not check the proof of Corollary 4.14 beyond the generalisation recorded in \
-    expansion-pseudo-reduction."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-20564-miksa: \
+    SOURCE PASS at 822c05a050, \
+    https://github.com/cslib-community/cslib-frontier/pull/20564#pullrequestreview-6452622524, \
+    against the author-hosted J. ACM 71(6), Article 37 (2024) (DOI 10.1145/3675668): the \
+    clauses (3.7a)–(3.7c) on p. 37:16 and Theorem 5.8, equation (5.2) and their proof on pp. \
+    37:38–37:39. The check's scope readings are recorded: the degree estimate loses one \
+    integer degree against the source's strict bound; Corollary 4.14's variable-count premise \
+    is not needed by the Lean cube criterion; the finite size estimate gives exponential size \
+    for constant positive c, d, s/n and N ≤ d m = O(n), covering the source's m = n + 1 \
+    application; the asymptotic corollary, graph existence and Theorem 5.9 are outside the \
+    Lean declarations. The Lean respectfulness predicate has the correct polarity: the edge \
+    assignment satisfies the pigeon clause and zeros its violation polynomial. The check \
+    covers source fidelity; it does not replace code review or hosted Lean validation. Agent \
+    review is not human review."
   scope := "DEVIATION FROM THE SOURCE: the degree bound is one degree weaker than Theorem 5.8's \
     (Corollary 4.14: every degree ≤ c s / (2 d) is excluded); here d (K + 1) ≤ c s / 2 \
     excludes degree K, so refutations have degree ≥ ⌊c s / (2 d)⌋ and not > c s / (2 d). It is \
@@ -65,11 +74,13 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
     exp((D - max d 2 - 2)² / (4 N)) monomials and every PCR refutation at least exp((D - max d \
     2 - 2)² / (8 N)) (PC.size, monomials counted per line), by the size-degree tradeoff \
     polynomial-calculus-size-degree. For d, c constant, s = γ n, N ≤ d m and m = O(n) this is \
-    exp(Ω(n)), the source's second claim; with N = d m the bound is exp(Θ(s²/m)) in general, \
-    so for m = n² it is only exp(O(1)). The source's Theorem 5.8 does not bound the number m \
-    of pigeons separately: it divides by the number of variables through Theorem 2.3 and \
-    applies the claim to graphs with n + 1 pigeons and n holes, so it uses m = O(n) \
-    implicitly; this is an accepted reading here, with m kept explicit in the theorems. The \
-    asymptotic form is not stated as a separate declaration. The source assumes constant left \
-    degree and boundary expansion with n the number of holes; here s, c, d and m are free \
-    parameters. The existence of such expanders is not part of Theorem 5.8."
+    exp(Ω(n)), the source's second claim; with N = d m the bound is exp(Θ(s²/m)) in general; \
+    the comparison m = n² (exp(O(1))) only illustrates this arithmetic and lies outside the \
+    family of expanders with fixed c, d and s/n, as the source check notes. The source's \
+    Theorem 5.8 does not bound the number m of pigeons separately: it divides by the number of \
+    variables through Theorem 2.3 and applies the claim to graphs with n + 1 pigeons and n \
+    holes, so it uses m = O(n) implicitly; this is an accepted reading here, with m kept \
+    explicit in the theorems. The asymptotic form is not stated as a separate declaration. The \
+    source assumes constant left degree and boundary expansion with n the number of holes; \
+    here s, c, d and m are free parameters. The existence of such expanders is not part of \
+    Theorem 5.8."

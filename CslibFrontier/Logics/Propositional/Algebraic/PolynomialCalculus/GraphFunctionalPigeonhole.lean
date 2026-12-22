@@ -31,9 +31,10 @@ clusters `V_v = {x_{u',v'} | u' ∈ N(v)}` of the holes `v`, so a variable `x_{u
 `#N(u) ≤ d` clusters of the neighbours of `u`: the clusters overlap at most `d` times
 (`Cslib.Logic.PL.PC.ClusteredAxioms`, `ExpansionReduction.lean`). The left cluster of a pigeon
 `u` is its pigeon axiom `∏_{v ∈ N(u)} (1 - x_{u,v})`; the hole and functionality axioms are the
-background. The assignment that puts `u` in `v` and no other pigeon in a neighbour of `v` falsifies
-the axiom of `u` and either falsifies or leaves unchanged every background axiom, so the
-representation is respectful (equation (5.2) of the source). The expansion operator of
+background. The assignment that puts `u` in `v` and puts every other edge variable of the cluster
+`V_v` to `false` satisfies the pigeon clause of `u` (its violation polynomial is zero) and either
+satisfies or leaves unchanged every background clause, so the representation is respectful
+(equation (5.2) of the source). The expansion operator of
 `ExpansionReduction.lean` then shows that the pigeon axioms have no refutation of low degree
 modulo the background; a polynomial calculus refutation of `FPHP(G)` is one of these.
 
@@ -51,7 +52,8 @@ modulo the background; a polynomial calculus refutation of `FPHP(G)` is one of t
   `exp ((D - max d 2 - 2) ^ 2 / (4 N))` for `PC` (`8 N` for `PCR`), by the size–degree tradeoff
   of [ImpagliazzoPudlakSgall1999] (Theorem 5.8, size). With `d`, `c` and `s / n` constants,
   `N ≤ d m` and `m = O (n)`, it is `exp (Ω (n))`; with `N = d m` the bound is `exp (Θ (s ^ 2 / m))`
-  in general, and only `exp (O (1))` for `m = n ^ 2`.
+  in general, an arithmetic statement about the formula: boundary expansion with fixed `c`, `d` and
+  `s / n` is not available for `m = n ^ 2` and large `n`.
 
 ## Implementation notes
 
@@ -73,7 +75,9 @@ modulo the background; a polynomial calculus refutation of `FPHP(G)` is one of t
 ## References
 
 * [M. Mikša, J. Nordström, *A generalized method for proving polynomial calculus degree lower
-  bounds*][MiksaNordstrom2024], Section 5, Theorem 5.8
+  bounds*][MiksaNordstrom2024], Section 3.3 (clauses (3.7a)–(3.7c)) and Section 5, Theorem 5.8
+* [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
+  basis algorithm*][ImpagliazzoPudlakSgall1999]
 -/
 
 public section
@@ -177,7 +181,8 @@ section Respectful
 
 variable [Field 𝕜] {V : Type*} [DecidableEq V]
 
-/-- A restriction that falsifies a literal of a two-literal negative clause makes it hold. -/
+/-- A restriction that sets a variable of a two-literal negative clause to `false` makes the
+clause hold, so its violation polynomial is zero. -/
 private theorem restrictOn_negPair_eq_zero {D : Finset V} {b : V → Bool} {e₁ e₂ : V}
     (h : (e₁ ∈ D ∧ b e₁ = false) ∨ (e₂ ∈ D ∧ b e₂ = false)) :
     restrictOn 𝕜 D b
@@ -209,8 +214,9 @@ private theorem restrictOn_negPair_eq_self {D : Finset V} {b : V → Bool} {e₁
 variable {G : Fin m → Fin n → Bool}
 
 /-- **Equation (5.2) of the source**: for every edge `(u, v)`, putting `u` in `v` and no other
-pigeon of `N(v)` in a hole falsifies the pigeon axiom of `u` and satisfies or does not touch every
-hole and functionality axiom. -/
+pigeon of `N(v)` in a hole satisfies the pigeon clause of `u` (zeroes its violation polynomial) and
+satisfies or does not touch every hole and functionality clause; the other edge variables of
+`V_v`, among them those of `u`, are set to `false`. -/
 theorem graphFPHPCluster_isRespectful : (graphFPHPCluster G 𝕜).IsRespectful := by
   intro u v hv
   have hGv : G u v = true := by simpa [graphFPHPCluster] using hv
