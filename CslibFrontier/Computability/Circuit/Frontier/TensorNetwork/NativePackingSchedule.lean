@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.WordRAM.SplitFieldStream
 
 Each visit consumes one row for the two field packers. The source advances
 in bits and each destination advances by its own number of packed words.
+The bound `cost_le` includes an arbitrary register loading cost per row.
 -/
 
 public section
@@ -70,6 +71,36 @@ theorem cost_succ (k n W : ℕ) :
     cost T growth r (k + 1) n W = (m + z) * (11 * stageBits growth W + 16) + 4 +
       cost T growth r k (T.nextBases n) (growth * (W + 1)) := by
   simp only [cost, guessBitCharge, guessSize, indexSize]
+  ring
+
+/-- The packing cost, including a fixed overhead per visit, is bounded uniformly
+in the depth by the initial volume times a coefficient depending on the tables,
+degree cap, growth, initial width and overhead. -/
+theorem cost_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
+    (factor : 2 ≤ divisor T.degrees) (k W overhead : ℕ) {n : ℕ} (hn : 0 < n) :
+    let words := guessRows T.port 0 T.degrees 1 * 8 + T.nextBases 1 * Fintype.card D
+    let bits := stageBits growth W + Nat.clog 2 (growth + 1)
+    cost T growth r k n W + overhead * k ≤ n * 2 ^ T.inputLanes r k *
+      (11 * (2 * words * bits) + 16 * (16 * d + Fintype.card D) + (4 + overhead)) := by
+  intro words bits
+  have positive : 0 < laneBits T.port 0 T.degrees := by
+    have h := T.positions_eq 1 0
+    rw [Nat.one_mul, pow_zero, Nat.mul_one] at h
+    have enough := factor.trans (Nat.le_mul_of_pos_left _ (T.le_nextBases 1))
+    by_contra! zero
+    rw [Nat.eq_zero_of_le_zero zero, pow_zero] at h
+    omega
+  have lanes : k ≤ T.inputLanes r k := by
+    rw [T.inputLanes_eq]
+    exact (Nat.le_mul_of_pos_right _ positive).trans (Nat.le_add_right ..)
+  have visits : k ≤ n * 2 ^ T.inputLanes r k :=
+    (lanes.trans Nat.lt_two_pow_self.le).trans (Nat.le_mul_of_pos_left _ hn)
+  have packed := Nat.mul_le_mul_left 11 (guessBitCharge_le T growth r factor k n W)
+  have fields := Nat.mul_le_mul_left 16 (selectionSize_le T r degree factor k n)
+  have rows := Nat.mul_le_mul_left (4 + overhead) visits
+  rw [cost, Nat.add_assoc (_ + _), ← Nat.add_mul]
+  refine (Nat.add_le_add (Nat.add_le_add packed fields) rows).trans_eq ?_
+  dsimp only [bits, words]
   ring
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.BitInput
