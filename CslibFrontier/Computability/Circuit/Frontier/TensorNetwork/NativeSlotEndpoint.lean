@@ -88,7 +88,6 @@ private theorem pad_exec {w V k r word : ℕ} (outgoing : Bool) (x : Data 33)
     (valid : word < V * (2 ^ k) * (2 ^ r)) (space : Fits w (V * (2 ^ k) * (2 ^ r))) :
     ∃ y, ExecWithin w (pad outgoing) x y 9 ∧ y.mem = x.mem ∧
       y.regs result = if outgoing then word else paddingTarget k r word := by
-  have wordFit := space.of_le valid.le
   cases outgoing with
   | true =>
     simp only [pad, ↓reduceIte]
@@ -108,10 +107,6 @@ private theorem pad_exec {w V k r word : ℕ} (outgoing : Bool) (x : Data 33)
     have full : (g * (2 ^ k) + t) * (2 ^ r) + s < V * (2 ^ k) * (2 ^ r) := by
       simpa only [Nat.mul_comm (2 ^ r)] using Nat.mul_add_lt_mul_of_lt_of_lt hb (Nat.mod_lt _ hl)
     have scale := Nat.le_mul_of_pos_right (V * (2 ^ k)) hl
-    have pLe := Nat.div_le_self word (2 ^ r)
-    have gLe := Nat.div_le_self p (2 ^ k)
-    have sLe := Nat.mod_le word (2 ^ r)
-    have tLe := Nat.mod_le (p + 1) (2 ^ k)
     simp only [pad, Bool.false_eq_true, ↓reduceIte]
     wram_exec [read, rl, rt, ro, ht, hl, p, t, g, s]
     exact ⟨rfl, rfl⟩
@@ -138,15 +133,13 @@ theorem exec {w limit descriptors rowBase prior : ℕ} (outgoing : Bool)
     ∃ y, ExecWithin w (code outgoing) x y 84 ∧ y.mem = x.mem ∧ y.regs result =
       (step.slotGroup outgoing a).val := by
   have oldSpace : Fits w (n * 2 ^ shrinkBits j r) := by
-    apply descSpace.of_le
-    calc
-      _ ≤ arcCount n j r := Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
-      _ ≤ 3 * arcCount n j r := Nat.le_mul_of_pos_left _ (by decide)
-      _ = M * 4 := by
-        rw [← bundle_table_size]
-        unfold bundleStride
-        ac_rfl
-      _ ≤ _ := Nat.le_add_left ..
+    have size : M * 4 = 3 * arcCount n j r := by
+      rw [← bundle_table_size]
+      unfold bundleStride
+      ac_rfl
+    have hn : n * 2 ^ shrinkBits j r ≤ arcCount n j r :=
+      Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+    exact descSpace.of_le (by omega)
   let f := NativeSlotRecord.fields step width a
   have flagRead : x.mem rowBase = f 0 := stored 0
   obtain ⟨z, initRun, zm, flag, own, z0, z1⟩ : ∃ z, ExecWithin w start x z 5 ∧
@@ -166,7 +159,6 @@ theorem exec {w limit descriptors rowBase prior : ℕ} (outgoing : Bool)
       have column : x.mem (rowBase + 2) = f 2 := stored 2
       simpa [f, NativeSlotRecord.fields] using column)
     have hiLt := i.isLt
-    have _ := Nat.mod_lt c.val (by decide : 0 < 4)
     have pFit : Fits w (p + 2) := by fits
     obtain ⟨b, prep, bm, pc, vc, t3⟩ : ∃ b, ExecWithin w retained z b 7 ∧ b.mem = z.mem ∧
         b.regs desc = p ∧ b.regs col = c.val % 4 ∧ b.regs three = 3 := by
@@ -195,10 +187,7 @@ theorem exec {w limit descriptors rowBase prior : ℕ} (outgoing : Bool)
     obtain ⟨y, inner, mem, addr⟩ := NativeRoleAddress.exec T step u m (retainedRole outgoing c.val)
       ((keep desc (by decide)).trans pc) rr ident ready' alloc (memory.symm ▸ graph) fits pFit
       oldSpace
-    have yes : (Cond.eq kind zero).Holds z := by
-      change z.regs kind = z.regs zero
-      rw [flag, z0]
-      rfl
+    have yes : (Cond.eq kind zero).Holds z := flag.trans z0.symm
     exact ⟨y, (initRun.seq ((prep.seq (roles.seq inner)).branch_pos
         (neg := pad outgoing) yes)).mono (by decide),
       mem.trans memory, addr.trans (congrArg (fun v => (compactPosition v).val)
@@ -208,10 +197,8 @@ theorem exec {w limit descriptors rowBase prior : ℕ} (outgoing : Bool)
       ((stable _ (.inl (by decide))).trans (ready 9 (by decide)))
       ((stable _ (.inl (by decide))).trans (ready 10 (by decide)))
       z1 id.isLt (oldSpace.of_le (shrink_positions_le n j r))
-    have no : ¬ (Cond.eq kind zero).Holds z := by
-      change ¬ z.regs kind = z.regs zero
-      change z.regs kind = 1 at flag
-      omega
+    have no : ¬ (Cond.eq kind zero).Holds z :=
+      fun h => Nat.one_ne_zero ((flag.symm.trans h).trans z0)
     exact ⟨y, (initRun.seq (run.branch_neg
         (pos := .seq retained (.seq (label outgoing) NativeRoleAddress.code)) no)).mono (by decide),
       mem.trans zm, addr.trans (step.paddingEndpoint outgoing v s).symm⟩
