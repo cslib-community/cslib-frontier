@@ -245,9 +245,7 @@ attribute [irreducible] vbaSubChunkClassGenProg
 
 private theorem vbaCMax_of_le {c b : ℕ} (h : c ≤ b / 16 + 1) : c ≤ vbaCMax b := h
 
-/-- Bit-width and word-bounds arithmetic for packing a slab entry and `vbaScDir` header in
-`vbaCommitSlabGenProg`. -/
-theorem vbaCommit_arith {w b ell c locSc targetLocP newSlot delimNew dataNew : ℕ}
+private theorem vbaCommit_arith {w b ell c locSc targetLocP newSlot delimNew dataNew : ℕ}
     (hell65 : 65 ≤ ell) (h64e : 64 * ell < b) (h64b : 64 * b < w)
     (hb_pow : b ≤ 2 ^ ell / 64) (hcb : c ≤ b / 16 + 1)
     (hloc : locSc < 2 ^ (6 * ell)) (hlocP : targetLocP < 2 ^ (4 * ell))
