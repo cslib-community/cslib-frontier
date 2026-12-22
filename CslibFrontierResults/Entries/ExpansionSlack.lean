@@ -1,0 +1,57 @@
+/-
+Copyright (c) 2026 Vincent Palma, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Palma, Olivia Daniels
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
+
+/-! # Collected results: the expansion pseudo-reduction operator with additive slack -/
+
+register_result "expansion-pseudo-reduction-slack" where
+  title := "Mikša–Nordström: the expansion operator with additive slack is a pseudo-reduction \
+    operator"
+  topic := "proof complexity"
+  sources := [
+    { paper := MiksaNordstrom2024,
+      theorem := "Definition 4.8 (boundary expansion with additive slack ξ) and Theorem 4.11 \
+        (degree lower bound when every set of at most s left clusters is satisfiable with the \
+        background)",
+      locator := "J. ACM 71(6), Article 37, §4.2 Main Technical Results, printed pp. 37:22–37:23; \
+        the proof of Theorem 4.11 follows Lemmas 3.23–3.27 of the arXiv version 1505.01358" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.PC.ClusteredAxioms.card_support_le_slack,
+    Cslib.Logic.PL.PC.ClusteredAxioms.isPseudoReduction_expansionOperator_slack,
+    Cslib.Logic.PL.PC.ClusteredAxioms.expansionOperator_one_slack,
+    Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_cubeDerivableModulo_slack
+  ]
+  corollaries := [
+    Cslib.Logic.PL.PC.ClusteredAxioms.support_subset_support_slack,
+    Cslib.Logic.PL.PC.ClusteredAxioms.reduction_mul_reduction_monomial_slack,
+    Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_ideal
+  ]
+  review := .recorded
+  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
+    statement of Theorem 4.11 and Definition 4.8 with the text of the J. ACM version. The proof \
+    is the merged proof of expansion-pseudo-reduction with the support bound replaced by \
+    |Sup(A)| ≤ (|A| + ξ)/c; the proofs of Lemmas 4.17–4.19 and 4.30 of the source were not \
+    compared."
+  scope := "DEVIATION FROM THE SOURCE: the degree bound is one degree weaker than Theorem 4.11's \
+    (degree > (c s - 2 ξ)/(2 ℓ)); here ℓ (K + 1) + ξ ≤ c s / 2 excludes degree K, so refutations \
+    have degree ≥ ⌊(c s - 2 ξ)/(2 ℓ)⌋ and not >; this is the gap of expansion-pseudo-reduction, \
+    caused by derivability on the cube working with degree K + 1. Hypotheses, as in \
+    expansion-pseudo-reduction but with an (s, c, ξ)-boundary expander (IsSlackExpander: every \
+    set J of at most s left clusters has c |J| - ξ ≤ |∂J|, ξ ≥ 0, real s ≥ 1 and c): \
+    compatibility, respectfulness, overlap at most ℓ ≥ 1, and, replacing the source's \
+    satisfiability of the axioms of every set of at most s left clusters together with the \
+    background, the weaker condition that 1 is outside the ideal of the background and the \
+    axioms of every such set (it follows from a common zero, one_notMem_ideal). The source's \
+    side condition |Vars(f)| ≤ (c s - 2 ξ)/(2 ℓ) on the polynomials is not needed, as in \
+    expansion-pseudo-reduction. With slack a set of at most s clusters may have an empty \
+    boundary, so the support of the empty set need not be empty; the proof reduces modulo its \
+    ideal. For ξ = 0 these are the statements of expansion-pseudo-reduction, which keeps its own \
+    entry and theorem names."
