@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPrepared
 /-!
 # Weighted shrinking histories for fixed widths
 
-Each step chooses a routing subtree and the next widths before reading the incoming
-tensors. Iterating gives a common family of histories and one payload decoder. Only
-the tensors assigned to the terminal levels depend on the input tensors.
+For a given routing tree and input widths, the iteration fixes its index set, terminal
+levels, placement histories, payload codec and terminal widths. Each input network with
+those widths then supplies terminal tensors and certificates for that expansion.
 -/
 
 public section
@@ -38,15 +38,6 @@ open Geometry SixPartyLayout RotationMap PortRefresh Finset Compressor
     (∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ next) e) ∧
       BundleOrder.PhysicalBound S.rate S.allowance ρ C d next ∧ AdmissibleDegrees S ρ C port js
 
-/-- Successive bounds on widths plus one compose by multiplying their growth factors. -/
-theorem fieldGrowth_comp {E : Type} {w : E → ℕ} {x W f g : ℕ}
-    (hf : 0 < f) (first : ∀ e, w e + 1 ≤ f * (W + 1))
-    (later : ∀ R, (∀ e, w e ≤ R) → x + 1 ≤ g * (R + 1)) :
-    x + 1 ≤ g * f * (W + 1) := by
-  obtain ⟨R, h⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.mul_pos hf (Nat.succ_pos W)).ne'
-  rw [Nat.mul_assoc, h]
-  exact later R fun e => Nat.le_of_succ_le_succ ((first e).trans_eq h)
-
 private theorem energy_cons_of_le {ρ C P Q E mid final : ℝ} {s : ℕ} (hr : 0 ≤ ρ) (hr' : ρ ≤ 1)
     (hc : 0 ≤ C) (hq : 0 ≤ Q) (hpq : Q ≤ P) (one : mid ≤ ρ * E + C * P ^ 2)
     (later : final ≤ ρ ^ s * mid + s * C * Q ^ 2) :
@@ -58,12 +49,6 @@ private theorem energy_cons_of_le {ρ C P Q E mid final : ℝ} {s : ℕ} (hr : 0
     (show 0 ≤ C * P ^ 2 by positivity)
   rw [pow_succ, Nat.cast_succ]
   linarith only [later, a, b, c]
-
-/-- Absorb the additive unit into the per-step growth factor. -/
-theorem fieldWidth_succ_le {w W f : ℕ} (h : w ≤ (W + 1) * f) :
-    w + 1 ≤ (f + 1) * (W + 1) := by
-  rw [Nat.mul_comm, Nat.mul_succ]
-  exact Nat.add_le_add h (Nat.succ_pos W)
 
 variable {K D : Type} [CommSemiring K] [Nontrivial K] {port d₀ pad suffix : ℕ}
     {ports : RotationMap (Fin (2 ^ port)) D} {slots : Slot D pad ≃ Fin d₀}
