@@ -7,12 +7,15 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Quantum.HadamardTest
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-public import CslibFrontier.Computability.Circuit.Quantum.ModularMultiplication
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import Mathlib.Analysis.Fourier.ZMod
+public import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Algorithms.Quantum.HadamardTest
+import CslibFrontier.Computability.Circuit.Quantum.ModularMultiplication
+import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Quantum.PhaseWalsh
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -98,7 +101,7 @@ private theorem inputState_ofFn_append_blockEmb {t : ℕ} (h : 0 + t ≤ W) (b :
   simp [inputState, List.getElem?_append_left (by simp : (i : ℕ) < (List.ofFn b).length)]
 
 /-- Overwriting the first `t` qubits of `|c v⟩` with `b` gives `|b v⟩`. -/
-private theorem glue_blockEmb_inputState {t : ℕ} (h : 0 + t ≤ W) (b c : Fin t → Bool)
+private theorem glue_blockEmb_zero_inputState {t : ℕ} (h : 0 + t ≤ W) (b c : Fin t → Bool)
     (v : List Bool) :
     glue (blockEmb 0 h) b (inputState W (List.ofFn c ++ v)) = inputState W (List.ofFn b ++ v) := by
   funext i
@@ -123,24 +126,20 @@ on the controls again. -/
 
 private theorem prod_map_filter_range (t : ℕ) (p : ℕ → Bool) (g : ℕ → ℂ) :
     (((List.range t).filter p).map g).prod = ∏ j : Fin t, if p j then g j else 1 := by
-  rw [Fin.prod_univ_eq_prod_range (fun j => if p j then g j else 1)]
-  induction t with
-  | zero => simp
-  | succ t ih =>
-    rw [List.range_succ, List.filter_append, List.map_append, List.prod_append, ih,
-      Finset.prod_range_succ]
-    by_cases hp : p t <;> simp [hp]
+  rw [Fin.prod_univ_eq_prod_range (fun j => if p j then g j else 1), ← Finset.prod_filter,
+    ← List.prod_toFinset g (List.nodup_range.filter _)]
+  congr 1
+  ext j
+  simp
 
 private theorem inputState_inj {l l' : List Bool} (hl : l.length = l'.length) (hW : l.length ≤ W)
     (h : inputState W l = inputState W l') : l = l' := by
-  refine List.ext_getElem hl fun i hi _ => ?_
-  have := congrFun h ⟨i, by omega⟩
-  simp only [inputState, List.getD_eq_getElem?_getD] at this
-  rwa [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem (by omega), Option.getD_some,
-    Option.getD_some] at this
+  have := congrArg List.ofFn h
+  rw [ofFn_inputState hW, ofFn_inputState (hl ▸ hW), hl] at this
+  exact List.append_cancel_right this
 
 /-- The final state of Kitaev's circuit, before the measurement. -/
-private theorem run_kitaevCodes {t n : ℕ} (mask : List Bool) {C : List GateCode} (hW : t + n ≤ W)
+private theorem run_kitaevCodes {t : ℕ} (mask : List Bool) {C : List GateCode} (hW : t ≤ W)
     (v : (Fin t → Bool) → List Bool) (v₀ : List Bool)
     (hC : ∀ b : Fin t → Bool, Circuit.eval (Circuit.ofCodes W C)
       (ket (inputState W (List.ofFn b ++ v₀))) = ket (inputState W (List.ofFn b ++ v b))) :
@@ -164,7 +163,7 @@ private theorem run_kitaevCodes {t n : ℕ} (mask : List Bool) {C : List GateCod
     Circuit.ofCodes_append, Circuit.eval_append, Circuit.eval_append, Circuit.eval_append,
     ← List.ofFn_const, eval_hadamardCodes_ket h0 _
       fun i => inputState_ofFn_append_blockEmb h0 _ v₀ i]
-  simp only [glue_blockEmb_inputState, map_sum, map_smul, hC, sCodes,
+  simp only [glue_blockEmb_zero_inputState, map_sum, map_smul, hC, sCodes,
     eval_ofPhaseCodes_sCode_ket hjs, smul_smul, eval_hadamardCodes_ket_signVal h0, smul_sum,
     prod_map_filter_range, hread]
   refine sum_congr rfl fun b _ => sum_congr rfl fun c _ => ?_
@@ -217,7 +216,7 @@ theorem measureProb_kitaevCodes {t n : ℕ} (mask : List Bool) {C : List GateCod
     refine ⟨fun h => ?_, fun h => by simp only [hgdef, h]⟩
     have := List.append_cancel_left (inputState_inj (by simp) (hlen c k) h)
     rw [← lsbValue_lowBits (hfn k), this, lsbValue_lowBits (hfn k')]
-  rw [run_kitaevCodes mask hW (fun b => lowBits n (f (∑ j, if b j then e j else 0))) _ hC,
+  rw [run_kitaevCodes mask (by omega) (fun b => lowBits n (f (∑ j, if b j then e j else 0))) _ hC,
     ← sum_norm_sq_hadamardTest hg e (z := z) fun j => by
       simp only [hz]; cases c j <;> cases mask.getD j false <;> simp]
   have hmem : ∀ (d : Fin t → Bool) (k : ℕ),
@@ -282,6 +281,7 @@ theorem exists_kitaevOrderFindingFamily :
       (∀ N x es, (C ((N, x), es)).length ≤
         6 * p.eval (encProd (encProd encNat encNat) (encList encNat) ((N, x), es)).length +
           5 * (es.length + N.size)) ∧
+      (∀ a, GateCode.IsClassical (w a) (C a)) ∧
       ∀ (N x : ℕ) {t : ℕ} (e : Fin t → ℕ) (mask : List Bool) (W : ℕ), w ((N, x), List.ofFn e) ≤ W →
         1 < N → Nat.Coprime x N → ∀ (r : ℕ) [NeZero r], orderOf (x : ZMod N) = r →
         ∀ c : Fin t → Bool,
@@ -292,8 +292,8 @@ theorem exists_kitaevOrderFindingFamily :
           (r : ℝ)⁻¹ * ∑ s : ZMod r, ∏ j, (1 + (((if c j then -1 else 1) *
             (if mask.getD j false then Complex.I else 1)) *
               ZMod.stdAddChar (s * (e j : ZMod r))).re) / 2 := by
-  obtain ⟨w, C, p, hw, hC, hle, hlen, -, hket⟩ := exists_powModFamily
-  refine ⟨w, C, p, hw, hC, hle, hlen, fun N x t e mask W hW hN hx r _ hr c => ?_⟩
+  obtain ⟨w, C, p, hw, hC, hle, hlen, hcls, hket⟩ := exists_powModFamily
+  refine ⟨w, C, p, hw, hC, hle, hlen, hcls, fun N x t e mask W hW hN hx r _ hr c => ?_⟩
   have hWt : t + N.size ≤ W := by have := hle N x (List.ofFn e); simp at this; omega
   have hsize : 1 < 2 ^ N.size := (Nat.one_lt_two_pow_iff.mpr (by
     have := Nat.size_pos.mpr (by omega : 0 < N); omega))
