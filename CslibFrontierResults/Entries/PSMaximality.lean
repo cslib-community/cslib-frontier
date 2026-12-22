@@ -42,7 +42,9 @@ register_result "maximal-n-ps-codes" where
     6192664912 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 549–551 and 582–583; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/19816#pullrequestreview-6433082867; \
-    agent review, not human review."
+    agent review, not human review. The \
+    scope sentence on (c), edited in #20833, was checked by claude-source-20833: \
+    https://github.com/cslib-community/cslib-frontier/pull/20833#issuecomment-7958056388."
   scope := "Defines maximal `n`-ps-codes and maximal `n`-codes (maximality among sets of \
     nonempty words, so `[]` is excluded, under insertion of one nonempty word, as for \
     `IsMaximalPrefixCode`), and dense, left dense and right dense languages. The source defines \
@@ -68,7 +70,12 @@ register_result "no-three-ps-code-maximal-two-ps" where
   theorems := [
     Cslib.Language.IsNPSCode.not_isMaximalNPSCode_two
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20833 at commit \
+    8fa85ecfe1 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 550–551 and 582–584 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20833#issuecomment-7958056388; \
+    agent review, not human review."
   scope := "Maximality is `IsMaximalNPSCode`: among sets of nonempty words, under insertion of \
     one nonempty word (equivalent to the source's superset maximality on p. 582, since \
     `2`-ps-codes are closed under subsets). The source cites [49] and gives no proof; the \
