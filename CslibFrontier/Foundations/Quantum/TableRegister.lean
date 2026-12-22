@@ -33,6 +33,12 @@ theorem toEuclideanLin_mul_apply (A B : Matrix ι ι ℂ) (φ : EuclideanSpace �
     (A * B).toEuclideanLin φ = A.toEuclideanLin (B.toEuclideanLin φ) := by
   rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply]
 
+/-- Commuting matrices can be applied to a vector in either order. -/
+theorem toEuclideanLin_comm_apply {A B : Matrix ι ι ℂ} (h : Commute A B)
+    (φ : EuclideanSpace ℂ ι) :
+    A.toEuclideanLin (B.toEuclideanLin φ) = B.toEuclideanLin (A.toEuclideanLin φ) := by
+  rw [← toEuclideanLin_mul_apply, h.eq, toEuclideanLin_mul_apply]
+
 end Apply
 
 namespace TableRegister
@@ -146,6 +152,17 @@ theorem tableOp_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
     Finset.sum_mul]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+
+/-- Operators on distinct table cells commute. -/
+theorem tableOp_commute {x y : X} (hxy : x ≠ y) (M : Matrix (W x) (W x) ℂ)
+    (N : Matrix (W y) (W y) ℂ) : Commute (tableOp x M) (tableOp y N) := by
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun T => ?_
+  rw [← mulVec_mulVec, ← mulVec_mulVec, tableOp_mulVec, tableOp_mulVec]
+  simp only [tableOp_mulVec, update_of_ne hxy.symm, update_of_ne hxy, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
+  rw [update_comm hxy]
+  exact mul_left_comm _ _ _
 
 end Tables
 
@@ -261,11 +278,29 @@ theorem onRegister_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
     onRegister (D := D) x M * onRegister x N = onRegister x (M * N) := by
   rw [onRegister, onRegister, onRegister, ← mul_kronecker_mul, Matrix.mul_one, tableOp_mul]
 
+/-- Operators on distinct cells also commute on the joint system. -/
+theorem onRegister_commute {x y : X} (hxy : x ≠ y) (M : Matrix (W x) (W x) ℂ)
+    (N : Matrix (W y) (W y) ℂ) : Commute (onRegister (D := D) x M) (onRegister y N) := by
+  rw [Commute, SemiconjBy, onRegister, onRegister, ← mul_kronecker_mul, ← mul_kronecker_mul,
+    (tableOp_commute hxy M N).eq]
+
 /-- **An operator on a register commutes with an operator on the device.** -/
 theorem onRegister_commute_onDevice (x : X) (M : Matrix (W x) (W x) ℂ) (G : Matrix D D ℂ) :
     Commute (onRegister x M) (onDevice G) := by
   rw [Commute, SemiconjBy, onRegister, onDevice, ← mul_kronecker_mul, ← mul_kronecker_mul,
     Matrix.one_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_one]
+
+/-- A controlled operator independent of cell `y` commutes with every operator on that cell. -/
+theorem ctrl_commute_onRegister {K : Table W → Matrix D D ℂ} (y : X)
+    (hK : ∀ T T' : Table W, (∀ z, z ≠ y → T z = T' z) → K T = K T')
+    (M : Matrix (W y) (W y) ℂ) : Commute (ctrl K) (onRegister y M) := by
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun ⟨d, T⟩ => ?_
+  rw [← mulVec_mulVec, ← mulVec_mulVec, ctrl_mulVec, onRegister_mulVec]
+  simp only [onRegister_mulVec, ctrl_mulVec, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun d' _ => ?_
+  rw [hK (update T y v) T fun z hz => update_of_ne hz v T]
+  exact mul_left_comm _ _ _
 
 end Register
 

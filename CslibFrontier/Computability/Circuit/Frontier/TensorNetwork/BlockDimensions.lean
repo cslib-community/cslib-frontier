@@ -46,6 +46,12 @@ theorem positions_eq (n r : ℕ) : n * 2 ^ laneBits B.port r B.degrees =
     (B.nextBases n * 2 ^ r) * divisor B.degrees := by
   simpa only [finalBases_eq, nextBases] using block_positions n B.port r B.degrees
 
+/-- If a block has divisor at least two, its output occupies at most
+half of its input positions, including the surviving suffix. -/
+theorem twice_output_le (factor : 2 ≤ divisor B.degrees) (n r : ℕ) :
+    B.nextBases n * 2 ^ r * 2 ≤ n * 2 ^ laneBits B.port r B.degrees :=
+  (Nat.mul_le_mul_left _ factor).trans_eq (B.positions_eq n r).symm
+
 /-- Lane bits needed for a specified number of blocks and a terminal suffix. -/
 def inputLanes (r : ℕ) : ℕ → ℕ
   | 0 => r
@@ -57,6 +63,34 @@ theorem inputLanes_eq (r t : ℕ) :
   induction t with
   | zero => simp [inputLanes]
   | succ t ih => rw [inputLanes, laneBits_eq, ih, Nat.succ_mul]; omega
+
+/-- A prefix starts with the lane bits for all of the remaining visits. -/
+theorem inputLanes_add (r rest prefixLen : ℕ) :
+    B.inputLanes r (rest + prefixLen) = B.inputLanes (B.inputLanes r rest) prefixLen := by
+  induction prefixLen with
+  | zero => rfl
+  | succ i ih => rw [← Nat.add_assoc, inputLanes, ih, inputLanes]
+
+/-- Every block consumes at least one lane bit, so on a nonempty input
+the number of visits is strictly smaller than the initial position count. -/
+theorem depth_lt_volume (r depth : ℕ) {n : ℕ} (hn : 0 < n) :
+    depth < n * 2 ^ B.inputLanes r depth := by
+  have bits : 0 < laneBits B.port 0 B.degrees := by
+    cases h : B.degrees with
+    | cons j js => rw [laneBits]; omega
+    | nil =>
+      rw [laneBits, Nat.add_zero]
+      by_contra! zero
+      have size : 2 ^ B.degrees.headD B.port = 1 := by
+        simp [h, Nat.eq_zero_of_le_zero zero]
+      have same : B.slots (.inl ()) = B.slots (.inr (.inl B.slot₀)) := by
+        apply Fin.ext
+        omega
+      cases B.slots.injective same
+  have lanes : depth ≤ B.inputLanes r depth := by
+    rw [B.inputLanes_eq]
+    exact (Nat.le_mul_of_pos_right _ bits).trans (Nat.le_add_right ..)
+  exact (lanes.trans_lt Nat.lt_two_pow_self).trans_le (Nat.le_mul_of_pos_left _ hn)
 
 /-- Base count after a specified number of complete blocks. -/
 def outputBases : ℕ → ℕ → ℕ
