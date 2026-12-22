@@ -19,6 +19,11 @@ the original description by intersecting its absolute row range with that write
 segment. The local query agrees with the global event at every offset, including
 padding rows and positions beyond the last write.
 
+## Main results
+
+* `bucketAdvice_length` counts the writes assigned to a bucket.
+* `issuedLiteral_eq` recovers the full event lookup from just the assigned writes.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
@@ -36,7 +41,7 @@ def cut (pad length row : ℕ) := min length (row - pad)
 def count (pad length base size : ℕ) := cut pad length (base + size) - cut pad length base
 
 /-- The copied interval is exactly the set of description addresses physically in the bucket. -/
-theorem mem_iff {pad length base size i : ℕ} :
+theorem mem_slice_iff {pad length base size i : ℕ} :
     cut pad length base ≤ i ∧ i < cut pad length base + count pad length base size ↔
       i < length ∧ base ≤ pad + i ∧ pad + i < base + size := by
   simp only [cut, count]
@@ -59,16 +64,13 @@ variable {h low t w : ℕ}
 /-- A blank read fills each unused row before any literal advice write. -/
 def literals (h low t : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
     List (BitString (EventOutput.outputWidth w)) :=
-  let event := fun (b : BitString (EventOutput.probeWidth w)) => Fin.append b (fun _ => false)
-  List.replicate (2 ^ (h + low) - (advice.length + t)) (event (probeBits false 0 0)) ++
-    advice.map (fun e => event (probeBits true e.1 e.2))
+  paddedAdviceRows (2 ^ (h + low)) t (fun b => Fin.append b (fun _ => false)) advice
 
 /-- The literal prefix occupies every row before the first active tick. -/
 theorem length_literals (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (cap : advice.length + t ≤ 2 ^ (h + low)) :
-    (literals h low t advice).length + t = 2 ^ (h + low) := by
-  simp only [literals, List.length_append, List.length_replicate, List.length_map]
-  omega
+    (literals h low t advice).length + t = 2 ^ (h + low) :=
+  length_paddedAdviceRows (fun b => Fin.append b (fun _ : Fin 3 => false)) advice cap
 
 /-- Fixed public word at a prefix address. -/
 def literalAt (pre : List (BitString (EventOutput.outputWidth w))) (i : Fin (2 ^ (h + low))) :
@@ -82,7 +84,7 @@ def bucketAdvice (h low t : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w
   (advice.drop (LiteralSlices.cut pad advice.length base)).take
     (LiteralSlices.count pad advice.length base (2 ^ low))
 
-/-- Issuing one bucket copies exactly its clipped interval and at most one word per row. -/
+/-- Issuing one bucket copies exactly its clipped interval. -/
 theorem bucketAdvice_length (h low t : ℕ) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (l : Lane h) :
     let pad := 2 ^ (h + low) - (advice.length + t)
@@ -137,7 +139,7 @@ theorem issuedLiteral_eq (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (l :
     have hfirst : first ≤ j := (Nat.min_le_right _ _).trans (Nat.sub_le_sub_right hlo pad)
     have hcut : first + (j - first) = j := Nat.add_sub_of_le hfirst
     have hmem : j - first < count ↔ j < advice.length := by
-      have he := LiteralSlices.mem_iff (pad := pad) (length := advice.length)
+      have he := LiteralSlices.mem_slice_iff (pad := pad) (length := advice.length)
         (base := base) (size := 2 ^ low) (i := j)
       change first ≤ j ∧ j < first + count ↔ _ at he
       rw [hj] at he
