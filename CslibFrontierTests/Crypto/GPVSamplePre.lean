@@ -737,8 +737,8 @@ example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
             (adv.atParam κ)) true) :=
   ⟨mpSched_correct, gpvMPTrapdoorIdeal_negligible_of_decisionLWE mpSchedNQuant_pos
     (by unfold mpSchedN; fun_prop) (by unfold mpSchedMbar mpSchedN mpSchedW; fun_prop)
-    (by unfold mpSchedW; fun_prop) mpSched_inp_polyTime (fun _ => le_rfl) mpSched_bound_ge
-    (fun _ => rfl) mpSchedSSq_pos (fun _ => by dsimp only [mpSchedInp]; omega) mpSched_hprec
+    (by unfold mpSchedW; fun_prop) mpSched_inp_polyTime (fun _ => le_rfl)
+    (fun _ => rfl) mpSchedSSq_pos
     (fun κ => (mul_le_mul_of_nonneg_left
       (Real.sqrt_le_sqrt (by push_cast; linarith : (κ : ℝ) + 3 ≤ ((2 * κ + 12 : ℕ) : ℝ)))
       (by positivity)).trans (mpSched_hwidth_gen κ))

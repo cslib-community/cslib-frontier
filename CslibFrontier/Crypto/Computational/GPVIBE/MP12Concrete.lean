@@ -33,7 +33,7 @@ import Mathlib.Analysis.Real.Pi.Bounds
 Discharges the concrete MP12 trapdoor obligations (correctness, `hpre`, `hsyn`, alongside
 `MP12.lean`'s `gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform` for `hkey`), strict-PPT
 coordinatewise `gpvSampleZVec` composition, and concrete / finite-control / `DecisionLWE`
-IND-ID-CPA bounds for `gpvMPTrapdoorIdeal` (`#13801`, `#4088`, building on `#19548` and `#18240`).
+IND-ID-CPA bounds for `gpvMPTrapdoorIdeal` (`#13801`, `#4088`).
 The underlying Lemma 5.3 `gpvMPFullBasis` Gram–Schmidt and truncation-tail bounds live in
 `CslibFrontier.Crypto.Computational.LWE.Trapdoor.MP12`, and the 1-D `ZLattice.intLatticeReal`
 smoothing-parameter and mod-`q` residue-uniformity helpers live in
@@ -191,8 +191,7 @@ theorem gpvMPTrapdoorIdeal_correct {n mbar w η_R bound N η : ℕ} (hN : 0 < N)
     (gpvMPTrapdoorIdeal_samplesShortPreimages n mbar w η_R bound N hN s hs hbound) hdec
 
 private theorem closeTo_one {α : Type*} (P Q : PMF α) : CloseTo P Q 1 := fun S =>
-  ((MeasureTheory.OuterMeasure.mono P.toOuterMeasure (Set.subset_univ S)).trans_eq
-    ((PMF.toOuterMeasure_apply_eq_one_iff P Set.univ).2 (Set.subset_univ _))).trans le_add_self
+  (PMF.toOuterMeasure_le_one P S).trans le_add_self
 
 /-- Preimage closeness `hpre` for `gpvMPTrapdoorIdeal` relative to `gpvIntGaussian`, holding for
 every syndrome `u : Fin n → ZMod (2 ^ w)` (no support guard required) via `MP12.lean`'s Lemma 5.3
@@ -254,9 +253,7 @@ private theorem uniform_vecMul_zero_le {n m w : ℕ} (d : Fin m → ZMod (2 ^ w)
       (Fintype.card (Fin n → ZMod (2 ^ w)) : ℝ)⁻¹ + if ∀ i, 2 ∣ (d i).val then 1 else 0 := by
   by_cases h2 : ∀ i, 2 ∣ (d i).val
   · simp only [eq_true h2, ↓reduceIte]
-    linarith only [PMF.toReal_apply_le_one
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).map (d ᵥ* ·)) 0,
-      show (0 : ℝ) ≤ (Fintype.card (Fin n → ZMod (2 ^ w)) : ℝ)⁻¹ by positivity]
+    exact (PMF.toReal_apply_le_one _ 0).trans (le_add_of_nonneg_left (by positivity))
   · simp only [eq_false h2, ↓reduceIte, add_zero]
     obtain ⟨i₀, hi₀⟩ := not_forall.mp h2
     obtain ⟨u, hu⟩ : IsUnit (d i₀) := ZMod.natCast_zmod_val (d i₀) ▸
@@ -289,16 +286,12 @@ private theorem collisionProbability_piFin_zmod2_le {m : ℕ} (s : ℝ) (hs : 0 
   have hz2 : (Finset.univ : Finset (ZMod 2)) = {0, 1} := by decide
   have hsum : (μ₂ 0).toReal + (μ₂ 1).toReal = 1 := by
     simpa [hz2, Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1)] using PMF.sum_toReal μ₂
-  have hpt (x : ZMod 2) : (μ₂ x).toReal ≤ 1 / 2 + ε_even / (2 * (1 - ε_even)) := by
-    have hx := hclose {x}
-    rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply, ZMod.card] at hx
-    ennreal_to_real at hx
-    linarith only [hx]
+  have h0 := hclose.abs_toReal_sub_le (div_nonneg hε0.le (by linarith only [hε1])) {0}
+  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
+    PMF.uniformOfFintype_apply, ZMod.card, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Nat.cast_ofNat, inv_eq_one_div] at h0
   have hsq : ((μ₂ 0).toReal - 1 / 2) ^ 2 ≤ (ε_even / (2 * (1 - ε_even))) ^ 2 :=
-    sq_le_sq.mpr (by
-      rw [abs_of_nonneg (div_nonneg hε0.le (mul_nonneg (by norm_num) (sub_nonneg.mpr hε1.le)))]
-      exact abs_sub_le_iff.mpr ⟨by linarith only [hpt 0], by linarith only [hpt 1, hsum]⟩)
+    sq_abs ((μ₂ 0).toReal - 1 / 2) ▸ pow_le_pow_left₀ (abs_nonneg _) h0 2
   have hstep : (μ₂ 0).toReal ^ 2 + (μ₂ 1).toReal ^ 2 ≤
       (1 / 2 : ℝ) * (1 + (ε_even / (1 - ε_even)) ^ 2) := by
     rw [show (μ₂ 0).toReal ^ 2 + (μ₂ 1).toReal ^ 2 = 1 / 2 + 2 * ((μ₂ 0).toReal - 1 / 2) ^ 2 by
@@ -353,38 +346,31 @@ theorem gpvIntGaussian_hsyn {n mbar w : ℕ}
           simp [_root_.Matrix.sub_vecMul, eq_comm (a := (0 : Syn)), sub_eq_zero]).trans
         (PMF.map_apply_toReal seed ((x - y) ᵥ* ·) 0).symm).trans
         (uniform_vecMul_zero_le (x - y))) (by positivity)).trans_eq ?_
-    simp_rw [mul_add, Finset.sum_add_distrib]
+    simp_rw [mul_add, Finset.sum_add_distrib, ← hmap2, PMF.collisionProbability_map]
     congr 1
     · simp [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul, PMF.sum_toReal P, Syn, ZMod.card]
-    · rw [← hmap2, PMF.collisionProbability_map]
-      refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-      have hiff : (∀ i, 2 ∣ (x i - y i).val) ↔ (fun i => cast₂ (x i)) = fun i => cast₂ (y i) :=
-        ⟨fun h => funext fun i => (two_dvd_zmod_sub_iff_cast hwpos (x i) (y i)).mp (h i),
-         fun h i => (two_dvd_zmod_sub_iff_cast hwpos (x i) (y i)).mpr (congrFun h i)⟩
-      simp [hiff]
-  have hsq : (2 * dist (seed.bind fun A => (PMF.uniformOfFintype Syn).map (A, ·))
-      (seededHash seed P (fun A x => x ᵥ* A))) ^ 2 ≤
-      (1 / 2 : ℝ) ^ mbar * (1 + (ε_even / (1 - ε_even)) ^ 2) ^ m := by
-    have hc : (Fintype.card Syn : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-    rw [dist_comm, mul_pow, show (2 : ℝ) ^ 2 = 4 by norm_num]
-    calc 4 * dist (seededHash seed P (fun A x => x ᵥ* A))
-            (seed.bind fun A => (PMF.uniformOfFintype Syn).map (A, ·)) ^ 2
-        ≤ Fintype.card Syn * ((Fintype.card Syn : ℝ)⁻¹ +
-            PMF.collisionProbability (PMF.piFin fun _ : Fin m => μ₂)) - 1 :=
-          (four_mul_dist_seededHash_uniform_sq_le seed P (fun A x => x ᵥ* A)).trans (by gcongr)
-      _ ≤ (2 ^ w : ℝ) ^ n * ((1 / 2 : ℝ) * (1 + (ε_even / (1 - ε_even)) ^ 2)) ^ m := by
-          rw [mul_add, mul_inv_cancel₀ hc, add_sub_cancel_left]
-          simpa [Syn, ZMod.card] using mul_le_mul_of_nonneg_left
-            (collisionProbability_piFin_zmod2_le s hs hε0 hε1 hη) (by positivity)
-      _ = (1 / 2 : ℝ) ^ mbar * (1 + (ε_even / (1 - ε_even)) ^ 2) ^ m := by
-          rw [mul_pow, show m = mbar + n * w from rfl, pow_add, pow_mul,
-            mul_comm ((1 / 2 : ℝ) ^ mbar), ← mul_assoc, ← mul_assoc,
-            show (2 ^ w : ℝ) ^ n * ((1 / 2 : ℝ) ^ n) ^ w = 1 by
-              rw [← pow_mul, ← pow_mul, mul_comm n w, ← mul_pow,
-                mul_one_div_cancel (by norm_num), one_pow], one_mul]
-  exact closeTo_of_dist_le (ε := gpvMPSyndromeError n mbar w ε_even) (by
-    rw [gpvMPSyndromeError, Real.coe_toNNReal _ (by positivity)]
-    linarith only [Real.le_sqrt_of_sq_le hsq])
+    · simp [cast₂, funext_iff, two_dvd_zmod_sub_iff_cast hwpos]
+  refine closeTo_of_dist_le (ε := gpvMPSyndromeError n mbar w ε_even) ?_
+  rw [gpvMPSyndromeError, Real.coe_toNNReal _ (by positivity), dist_comm,
+    ← mul_le_mul_iff_right₀ (by norm_num : (0 : ℝ) < 2), ← mul_assoc,
+    show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_mul]
+  refine Real.le_sqrt_of_sq_le ?_
+  have hc : (Fintype.card Syn : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  rw [mul_pow, show (2 : ℝ) ^ 2 = 4 by norm_num]
+  calc 4 * dist _ _ ^ 2
+      ≤ Fintype.card Syn * ((Fintype.card Syn : ℝ)⁻¹ +
+          PMF.collisionProbability (PMF.piFin fun _ : Fin m => μ₂)) - 1 :=
+        (four_mul_dist_seededHash_uniform_sq_le seed P (fun A x => x ᵥ* A)).trans (by gcongr)
+    _ ≤ (2 ^ w : ℝ) ^ n * ((1 / 2 : ℝ) * (1 + (ε_even / (1 - ε_even)) ^ 2)) ^ m := by
+        rw [mul_add, mul_inv_cancel₀ hc, add_sub_cancel_left]
+        simpa [Syn, ZMod.card] using mul_le_mul_of_nonneg_left
+          (collisionProbability_piFin_zmod2_le s hs hε0 hε1 hη) (by positivity)
+    _ = (1 / 2 : ℝ) ^ mbar * (1 + (ε_even / (1 - ε_even)) ^ 2) ^ m := by
+        have h1 : (2 ^ w : ℝ) ^ n * (1 / 2 : ℝ) ^ (n * w) = 1 := by
+          simp [← pow_mul, mul_comm w n]
+        rw [mul_pow, show m = mbar + n * w from rfl, pow_add (1 / 2 : ℝ),
+          mul_comm ((1 / 2 : ℝ) ^ mbar), mul_assoc ((1 / 2 : ℝ) ^ (n * w)),
+          ← mul_assoc ((2 ^ w : ℝ) ^ n), h1, one_mul]
 
 /-- Concrete MP12 fixed-parameter security bound instantiating `gpvIBE_advantage_le_concreteError`
 on `gpvMPTrapdoorIdeal`.
@@ -542,41 +528,35 @@ theorem gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin {n mbar w η η_R bo
 
 private theorem smoothingParameter_intLatticeReal_sixteenth_le_three_halves :
     ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 3 / 2 := by
-  have he1 : (2.7 : ℝ) < Real.exp 1 := by linarith only [Real.exp_one_gt_d9]
   have hexp5 : (34 : ℝ) < Real.exp (27 * Real.pi / 16) := by
-    calc (34 : ℝ) < (2.7 : ℝ) ^ 5 := by norm_num
-      _ < (Real.exp 1) ^ 5 := pow_lt_pow_left₀ he1 (by norm_num) (by norm_num)
-      _ = Real.exp 5 := by rw [← Real.exp_natCast_mul]; norm_num
-      _ < Real.exp (27 * Real.pi / 16) := Real.exp_lt_exp.mpr (by linarith only [Real.pi_gt_three])
+    have h5 : (34 : ℝ) < (Real.exp 1) ^ 5 := lt_trans (by norm_num : (34 : ℝ) < (2.7 : ℝ) ^ 5)
+      (pow_lt_pow_left₀ (by linarith only [Real.exp_one_gt_d9]) (by norm_num) (by norm_num))
+    rw [← Real.exp_natCast_mul] at h5
+    norm_num at h5
+    exact h5.trans (Real.exp_lt_exp.mpr (by linarith only [Real.pi_gt_three]))
   have hneg : Real.exp (-3 * Real.pi * (3 / 2 : ℝ) ^ 2 * (1 : ℝ) ^ 2 / 4) < 1 / 34 := by
     rw [show (-3 * Real.pi * (3 / 2 : ℝ) ^ 2 * (1 : ℝ) ^ 2 / 4 : ℝ) = -(27 * Real.pi / 16) by ring,
       Real.exp_neg, inv_eq_one_div]
     exact one_div_lt_one_div_of_lt (by norm_num) hexp5
-  have hwidth : 2 ^ Module.finrank ℝ ℝ *
-      Real.exp (-3 * Real.pi * (3 / 2 : ℝ) ^ 2 * (1 : ℝ) ^ 2 / 4) ≤
-      (1 / 16 : ℝ) / (1 + (1 / 16 : ℝ)) := by
-    rw [Module.finrank_self, pow_one]
-    linarith only [hneg]
-  exact ZLattice.smoothingParameter_le_of_dual_mass_le ZLattice.intLatticeReal (by norm_num)
+  refine ZLattice.smoothingParameter_le_of_dual_mass_le ZLattice.intLatticeReal (by norm_num)
     (ZLattice.gaussianMass_dual_sub_one_le_of_gap ZLattice.intLatticeReal (3 / 2) (by norm_num) 1
       one_pos (fun _ hw => ZLattice.one_le_norm_of_mem_dualSubmodule_intLatticeReal hw)
-      (1 / 16 : ℝ) (by norm_num) hwidth)
+      (1 / 16 : ℝ) (by norm_num) ?_)
+  rw [Module.finrank_self, pow_one]
+  linarith only [hneg]
 
-private theorem one_sub_div_pow_le {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) (m : ℕ) :
+private theorem one_sub_div_pow_le {ε : ℝ} (hε0 : 0 ≤ ε) (m : ℕ) :
     1 - ((1 - ε) / (1 + ε)) ^ m ≤ 2 * (m : ℝ) * ε := by
   have hden : 0 < 1 + ε := by linarith only [hε0]
-  have hstep : 1 - (1 - ε) / (1 + ε) ≤ 2 * ε := by
-    have hinv : 1 - 2 * ε ≤ (1 - ε) / (1 + ε) := (le_div_iff₀ hden).mpr (by nlinarith only [hε0])
-    linarith only [hinv]
-  have hle1 : (1 - ε) / (1 + ε) ≤ 1 := (div_le_one hden).mpr (by linarith only [hε0])
-  induction m with
-  | zero => simp
-  | succ k ih =>
-    have hk_le1 := pow_le_one₀ (div_nonneg (by linarith only [hε1]) hden.le) hle1 (n := k)
-    have hprod := mul_le_mul hk_le1 hstep (sub_nonneg.mpr hle1) zero_le_one
-    rw [show 1 - ((1 - ε) / (1 + ε)) ^ (k + 1) = (1 - ((1 - ε) / (1 + ε)) ^ k) +
-      ((1 - ε) / (1 + ε)) ^ k * (1 - (1 - ε) / (1 + ε)) by rw [pow_succ]; ring, Nat.cast_succ]
-    linarith only [ih, hprod]
+  have hbern := one_add_mul_le_pow
+    (show (-2 : ℝ) ≤ -(2 * ε / (1 + ε)) from
+      neg_le_neg ((div_le_iff₀ hden).mpr (by linarith only [hε0]))) m
+  rw [show 1 + -(2 * ε / (1 + ε)) = (1 - ε) / (1 + ε) by field_simp [hden.ne']; ring,
+    mul_neg] at hbern
+  have hm : (m : ℝ) * (2 * ε / (1 + ε)) ≤ 2 * (m : ℝ) * ε :=
+    (mul_le_mul_of_nonneg_left (div_le_self (by linarith only [hε0]) (by linarith only [hε0]))
+      (Nat.cast_nonneg m)).trans_eq (by ring)
+  linarith only [hbern, hm]
 
 private theorem div_le_half_pow {a b : ℝ} {κ : ℕ} (hb : 0 < b) (h : (2 : ℝ) ^ κ * a ≤ b) :
     a / b ≤ (1 / 2 : ℝ) ^ κ :=
@@ -643,9 +623,8 @@ theorem negligible_gpvMPPreimageError {n mbar w bound N : ℕ → ℕ}
         2 * (↑(mbar κ + n κ * w κ) : ℝ) * (1 / 2 : ℝ) ^ κ := by
       rw [coe_mp12SampleDBound (by positivity)
         (pow_lt_one₀ (by norm_num) (by norm_num) (Nat.succ_ne_zero κ))]
-      exact (mul_le_mul_of_nonneg_left (one_sub_div_pow_le (by positivity)
-        (pow_lt_one₀ (by norm_num) (by norm_num) (Nat.succ_ne_zero κ)) _) (by norm_num)).trans_eq
-        (by rw [pow_succ']; ring)
+      exact (mul_le_mul_of_nonneg_left (one_sub_div_pow_le (by positivity) _)
+        (by norm_num)).trans_eq (by rw [pow_succ']; ring)
     rw [gpvMPPreimageError, NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat]
     linarith only [ht1, ht2, ht3]
   negligible eventually hbound
@@ -729,15 +708,53 @@ Scope and limitations (`#13801`, `#6861`, `#1213`, `#640`):
 * `gpvIBEGame` answers `Extract(id)` queries through `gpvIBEHandler` (which memoizes keys in
   `kCache`), whereas `gpvMPTrapdoorIdeal_correct` certifies stateless `gpvIBE.keyGen`;
   reconciliation and `CslibFrontierResults/` registration remain tracked in `#13801` item 3. -/
+private theorem closeTo_ite_one {α : Type*} {P : Prop} [Decidable P] {μ ν : PMF α} {ε : ℝ≥0}
+    (h : P → CloseTo μ ν ε) :
+    CloseTo μ ν (↑(if P then ε else (1 : ℝ≥0)) : ℝ≥0∞) := by
+  by_cases hP : P
+  · simpa only [hP, ↓reduceIte] using h hP
+  · simpa only [hP, ↓reduceIte, ENNReal.coe_one] using closeTo_one μ ν
+
+private theorem negligible_ite_one {P : ℕ → Prop} [DecidablePred P] {f : ℕ → ℝ≥0}
+    (hf : Negligible f) (hP : ∀ᶠ κ in atTop, P κ) :
+    Negligible fun κ => if P κ then f κ else 1 :=
+  negligible_of_eventually_le hf (hP.mono fun _ h => (ite_eq_left h).le)
+
+private theorem bound_tail_of_width_tail {n mbar w η_R bound κ : ℕ} {sSq : ℝ}
+    (hsSq : 0 ≤ sSq) (hm1 : 1 ≤ mbar + n * w) (hnw : n * w ≤ mbar)
+    (hw : Real.sqrt 5 * Real.sqrt (1 + (mbar : ℝ) * n * w * η_R ^ 2) * Real.sqrt ((κ : ℝ) + 3) ≤
+      Real.sqrt sSq)
+    (htp : ((mbar + n * w : ℕ) : ℝ) * sSq ≤ (bound : ℝ) ^ 2) :
+    max 1 (n * w * η_R) ≤ bound ∧ Real.sqrt sSq * Real.sqrt (mbar + n * w : ℕ) ≤ bound := by
+  have hw_sq := pow_le_pow_left₀ (by positivity) hw 2
+  rw [mul_pow, mul_pow, Real.sq_sqrt (by norm_num), Real.sq_sqrt (by positivity),
+    Real.sq_sqrt (by positivity), Real.sq_sqrt hsSq] at hw_sq
+  have hmax_sq : ((max 1 (n * w * η_R) : ℕ) : ℝ) ^ 2 ≤ 1 + (mbar : ℝ) * n * w * η_R ^ 2 := by
+    rcases max_cases 1 (n * w * η_R) with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h]
+    · simpa using le_add_of_nonneg_right (a := (1 : ℝ))
+        (by positivity : 0 ≤ (mbar : ℝ) * n * w * η_R ^ 2)
+    · exact_mod_cast show (n * w * η_R) ^ 2 ≤ 1 + mbar * n * w * η_R ^ 2 by
+        calc (n * w * η_R) ^ 2 = (n * w) * n * w * η_R ^ 2 := by ring
+          _ ≤ mbar * n * w * η_R ^ 2 := by gcongr
+          _ ≤ 1 + mbar * n * w * η_R ^ 2 := Nat.le_add_left _ 1
+  have hs1 : 1 + (mbar : ℝ) * n * w * η_R ^ 2 ≤ (bound : ℝ) ^ 2 :=
+    (le_mul_of_one_le_left (by positivity) (by exact_mod_cast hm1)).trans
+      ((mul_le_mul_of_nonneg_left
+        ((le_mul_of_one_le_left (by positivity) (by norm_num : (1 : ℝ) ≤ 5)).trans
+          ((le_mul_of_one_le_right (by positivity)
+            (by linarith only [Nat.cast_nonneg (α := ℝ) κ] : (1 : ℝ) ≤ κ + 3)).trans hw_sq))
+        (by positivity)).trans htp)
+  refine ⟨Nat.cast_le.mp (abs_le_of_sq_le_sq' (hmax_sq.trans hs1) (Nat.cast_nonneg _)).2, ?_⟩
+  rw [← Real.sqrt_mul hsSq, mul_comm]
+  exact (Real.sqrt_le_sqrt htp).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
+
 theorem gpvMPTrapdoorIdeal_negligible_of_decisionLWE {n mbar w η η_R bound N : ℕ → ℕ}
     (hN : ∀ κ, 0 < N κ) {inp : ℕ → SampleZInput} (hn : ComputableInPolyTime n encUnary encUnary)
     (hmbar : ComputableInPolyTime mbar encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hinp : ComputableInPolyTime inp encUnary SampleZInput.enc)
-    (hηR : ∀ κ, 1 ≤ η_R κ) (hbound : ∀ κ, max 1 (n κ * w κ * η_R κ) ≤ bound κ)
+    (hηR : ∀ κ, 1 ≤ η_R κ)
     (hcenter : ∀ κ, (inp κ).center = 0) (hsSq : ∀ κ, 0 < (inp κ).sSq)
-    (ht : ∀ κ, 1 ≤ (inp κ).tail)
-    (hprec : ∀ κ, 8 * (2 * (inp κ).tail + 6) ≤ 2 ^ (inp κ).prec)
     (hwidth_pre : ∀ κ, Real.sqrt 5 *
       Real.sqrt (1 + (mbar κ : ℝ) * (n κ : ℝ) * (w κ : ℝ) * (η_R κ : ℝ) ^ 2) *
       Real.sqrt ((κ : ℝ) + 3) ≤ Real.sqrt ((inp κ).sSq : ℝ))
@@ -766,60 +783,58 @@ theorem gpvMPTrapdoorIdeal_negligible_of_decisionLWE {n mbar w η η_R bound N :
   have hm_poly : PolynomiallyBounded fun κ => mbar κ + n κ * w κ := hm.polynomiallyBounded
   let s κ := Real.sqrt ((inp κ).sSq : ℝ)
   have hfac (κ : ℕ) : Real.sqrt 5 ≤ Real.sqrt 5 *
-      Real.sqrt (1 + (mbar κ : ℝ) * (n κ : ℝ) * (w κ : ℝ) * (η_R κ : ℝ) ^ 2) :=
-    le_mul_of_one_le_right (Real.sqrt_nonneg _) (Real.one_le_sqrt.mpr
-      (le_add_of_nonneg_right (by positivity)))
-  have h3_le (κ : ℕ) : (3 : ℝ) ≤ s κ :=
-    ((Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 3)).symm.trans_le
-      ((Real.sqrt_le_sqrt (by norm_num : (3 : ℝ) ^ 2 ≤ 5 * 3)).trans_eq
-        (Real.sqrt_mul (by norm_num) 3))).trans <|
-      (mul_le_mul (hfac κ) (Real.sqrt_le_sqrt (by linarith only [Nat.cast_nonneg (α := ℝ) κ]))
-        (by positivity) (by positivity)).trans (hwidth_pre κ)
+      Real.sqrt (1 + (mbar κ : ℝ) * n κ * w κ * η_R κ ^ 2) := le_mul_of_one_le_right
+    (Real.sqrt_nonneg _) (Real.one_le_sqrt.mpr (le_add_of_nonneg_right (by positivity)))
+  have h3_le (κ : ℕ) : (3 : ℝ) ≤ s κ := ((Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 3)).symm.trans_le
+    ((Real.sqrt_le_sqrt (by linarith only [Nat.cast_nonneg (α := ℝ) κ] :
+      (3 : ℝ) ^ 2 ≤ 5 * ((κ : ℝ) + 3))).trans_eq (Real.sqrt_mul (by norm_num) _))).trans
+    ((mul_le_mul_of_nonneg_right (hfac κ) (by positivity)).trans (hwidth_pre κ))
   have hηk (κ : ℕ) : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ (κ + 1)) ≤
-      Real.sqrt ((κ : ℝ) + 3) :=
-    (ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + 1)).trans_eq
-      (congrArg Real.sqrt (by linarith only [Nat.cast_add_one (R := ℝ) κ]))
+      Real.sqrt ((κ : ℝ) + 3) := (ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le
+    (κ + 1)).trans_eq (congrArg Real.sqrt (by linarith only [Nat.cast_add_one (R := ℝ) κ]))
   have hsyn_margin : ∀ᶠ κ in atTop, n κ * w κ ≤ mbar κ ∧ κ ≤ mbar κ := hlhl_margin.mono fun κ h =>
     ⟨(Nat.mul_comm (n κ) (w κ)).symm ▸ le_trans (Nat.le_add_right _ _) h, by omega⟩
-  let Ppre κ := (1 + (1 / 2 : ℝ) ^ (κ + 1)) ^ (mbar κ + n κ * w κ) < 2 ∧
+  let Ppre κ := max 1 (n κ * w κ * η_R κ) ≤ bound κ ∧
+    (1 + (1 / 2 : ℝ) ^ (κ + 1)) ^ (mbar κ + n κ * w κ) < 2 ∧
     s κ * Real.sqrt (mbar κ + n κ * w κ : ℕ) ≤ (bound κ : ℝ)
   let ε_pre κ : ℝ≥0 := if Ppre κ then
     gpvMPPreimageError (n κ) (mbar κ) (w κ) (bound κ) (N κ) ((1 / 2 : ℝ) ^ (κ + 1)) else 1
-  have hpre_neg : Negligible ε_pre := fun d =>
-    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-      (negligible_gpvMPPreimageError hm_poly
-        (hsyn_margin.mono fun κ ⟨_, hk⟩ => hk.trans (Nat.le_add_right _ _)) hquant d)
-      (Eventually.of_forall fun _ => zero_le)
-      (((eventually_one_add_halfPow_pow_le_three_halves hm_poly).and htail_pre).mono fun κ
-        ⟨h32, htp⟩ => mul_le_mul_of_nonneg_left (le_of_eq <| ite_eq_left (c := Ppre κ)
-          ⟨by linarith only [h32], by
-            rw [← Real.sqrt_mul (Rat.cast_nonneg.mpr (hsSq κ).le), mul_comm]
-            exact (Real.sqrt_le_sqrt htp).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))⟩) zero_le)
+  have hPpre : ∀ᶠ κ in atTop, Ppre κ := by
+    filter_upwards [eventually_ge_atTop 1, hsyn_margin, htail_pre,
+      eventually_one_add_halfPow_pow_le_three_halves hm_poly] with κ hk1 hnw htp h32
+    have hbt := bound_tail_of_width_tail (Rat.cast_nonneg.mpr (hsSq κ).le) (by omega) hnw.1
+      (hwidth_pre κ) htp
+    exact ⟨hbt.1, by linarith only [h32], hbt.2⟩
+  let Pz κ := 1 ≤ (inp κ).tail ∧ 8 * (2 * (inp κ).tail + 6) ≤ 2 ^ (inp κ).prec
+  let δ_D κ : ℝ≥0 := if Pz κ then
+    ↑(mbar κ + n κ * w κ) * gpvSampleZCoordError (inp κ) ((1 / 2 : ℝ) ^ (κ + 1)) else 1
+  have hPz : ∀ᶠ κ in atTop, Pz κ := ((eventually_ge_atTop 1).and (hz_tail.and hz_prec)).mono
+    fun κ ⟨hk1, hkt, hkp⟩ => ⟨by omega, le_trans (by omega)
+      ((Nat.mul_le_mul_right _ (Nat.le_self_pow (by omega) 2)).trans hkp)⟩
   exact gpvIBE_negligible_of_decisionLWE
     (fun κ => gpvMPTrapdoorIdeal (n κ) (mbar κ) (w κ) (η_R κ) (bound κ) (N κ) (hN κ) (s κ) _)
     (fun κ => gpvIntGaussian (mbar κ + n κ * w κ) (s κ) _)
     (fun κ => gpvSampleZVec (mbar κ + n κ * w κ) (inp κ)) hn hm hw (isPPTOn_gpvSampleZVec hm hinp)
     (ε_keyGen := fun κ => lhlBound (n κ) (mbar κ) (w κ)) (ε_pre := ε_pre)
-    (ε_syn := fun κ => gpvMPSyndromeError (n κ) (mbar κ) (w κ) (1 / 16))
-    (δ_D := fun κ => ↑(mbar κ + n κ * w κ) * gpvSampleZCoordError (inp κ) ((1 / 2 : ℝ) ^ (κ + 1)))
+    (ε_syn := fun κ => gpvMPSyndromeError (n κ) (mbar κ) (w κ) (1 / 16)) (δ_D := δ_D)
     (fun κ => gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform _ _ _ _ _ _ (hN κ) _ _ (hηR κ))
-    (fun κ keys hkeys u _ => by
-      by_cases hP : Ppre κ <;> simp only [ε_pre, hP, ↓reduceIte, ENNReal.coe_one]
-      · exact gpvMPTrapdoorIdeal_hpre (hN κ) (s κ) _ (hbound κ) hP.2 (by positivity) hP.1
-          ((mul_le_mul_of_nonneg_left (hηk κ) (by positivity)).trans (hwidth_pre κ)) keys hkeys u
-      · exact closeTo_one _ _)
+    (fun κ keys hkeys u _ => closeTo_ite_one fun hP => gpvMPTrapdoorIdeal_hpre (hN κ) (s κ) _ hP.1
+      hP.2.2 (by positivity) hP.2.1 ((mul_le_mul_of_nonneg_left (hηk κ) (by positivity)).trans
+        (hwidth_pre κ)) keys hkeys u)
     (fun κ => gpvIntGaussian_hsyn (s κ) _ (by norm_num) (by norm_num)
-      (((mul_le_mul_of_nonneg_left smoothingParameter_intLatticeReal_sixteenth_le_three_halves
-        (by norm_num)).trans (by norm_num : (2 : ℝ) * (3 / 2) ≤ 3)).trans (h3_le κ)))
-    (fun κ => gpvIntGaussian_closeTo_gpvSampleZVec (mbar κ + n κ * w κ) (inp κ) (hcenter κ) (hsSq κ)
-      ((by norm_num : (1 : ℝ) ≤ 3).trans (h3_le κ)) (ht κ) (by positivity)
-      (pow_le_of_le_one (by norm_num) (by norm_num) (by omega))
+      (by linarith only [smoothingParameter_intLatticeReal_sixteenth_le_three_halves, h3_le κ]))
+    (fun κ => closeTo_ite_one fun hP => gpvIntGaussian_closeTo_gpvSampleZVec (mbar κ + n κ * w κ)
+      (inp κ) (hcenter κ) (hsSq κ) ((by norm_num : (1 : ℝ) ≤ 3).trans (h3_le κ)) hP.1
+      (by positivity) (pow_le_of_le_one (by norm_num) (by norm_num) (by omega))
       ((hηk κ).trans ((le_mul_of_one_le_left (Real.sqrt_nonneg _)
-        ((Real.one_le_sqrt.mpr (by norm_num)).trans (hfac κ))).trans (hwidth_pre κ))) (hprec κ))
+        ((Real.one_le_sqrt.mpr (by norm_num)).trans (hfac κ))).trans (hwidth_pre κ))) hP.2)
     (negligible_lhlBound (by fun_prop : ComputableInPolyTime (fun κ => n κ * w κ)
-      encUnary encUnary).polynomiallyBounded hlhl_margin) hpre_neg
+      encUnary encUnary).polynomiallyBounded hlhl_margin)
+    (negligible_ite_one (negligible_gpvMPPreimageError hm_poly
+      (hsyn_margin.mono fun κ ⟨_, hk⟩ => hk.trans (Nat.le_add_right _ _)) hquant) hPpre)
     (negligible_gpvMPSyndromeError hsyn_margin)
-    (negligible_gpvSampleZCoordError hm_poly hz_tail hz_prec hz_trials) hLWE
+    (negligible_ite_one (negligible_gpvSampleZCoordError hm_poly hz_tail hz_prec hz_trials) hPz)
+    hLWE
 
 end SyndromeAndSecurity
 
