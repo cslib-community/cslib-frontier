@@ -58,3 +58,9 @@ register_result "vadhan2016-smoothed-dp" where
     sharp reverse slack exp ε * δ and mechanism-level symmetric forward corollary \
     DifferentiallyPrivate.exists_closeTo, a two-sided ratio variant of DworkRoth2014's \
     single-distribution form)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent check by audit-smoothed-dp-20937-r2 at \
+    f95e4412c7bbd364aff431fa74660ad40654e26e against Vadhan2016 (August 9, 2016 tutorial \
+    manuscript, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), \
+    §1.6 printed pp. 9–10 (PDF pp. 10–11); \
+    https://github.com/cslib-community/cslib-frontier/pull/20937 (not human review)."
