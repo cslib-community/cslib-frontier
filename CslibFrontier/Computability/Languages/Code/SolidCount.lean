@@ -29,8 +29,8 @@ and state, citing Levenshtein ([77], [84] of the chapter),
 `(1 - 1/n)^(n-1) rⁿ / n ≥ μ_solid(n) ≳ rⁿ ln r / (n r^(r/(r-1)))`.
 This module proves the upper bound (`IsSolid.ncard_le_of_forall_length_eq`); the asymptotic
 lower bound is not formalized. The chapter gives no proof. The counting argument below was
-written for this formalization (reference [84], *Maximum number of words in codes without
-overlaps*, was not consulted). It uses only overlap-freeness, so it is also stated for
+written for this formalization (neither [77] nor [84], *Maximum number of words in codes
+without overlaps*, was consulted). It uses only overlap-freeness, so it is also stated for
 overlap-free languages of words of length `n ≥ 1` (`IsOverlapFree.ncard_le_of_forall_length_eq`).
 
 ## Proof sketch
