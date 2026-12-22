@@ -54,37 +54,13 @@ abbrev Port (h low r k w : ℕ) :=
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Clock
 
-namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCopies
-
-open Layers
-
-/-- The physical lane is the high part of the row address. -/
-private theorem coordinates_lane {h low : ℕ} (x : Fin (2 ^ (h + low))) :
-    ((Batcher.coordinates h low x).1).val = x.val / 2 ^ low := rfl
-
-/-- Every ordinary word of the final layer resides in the stay buffer. -/
-theorem terminal_side {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
-    (key : BitString width → κ) (c : Fin h) (o : Offset low) (b : Fin (side + width)) :
-    ((Neighbors.mask (Stationary.schedule side (Batcher.schedule key h low))
-      (.inl (Fin.last ((h + low) * (h + low)), o, b))).val).testBit c.val =
-        false := by
-  have hd : 0 < h + low := by have := c.isLt; omega
-  have hz : Batcher.displacement (h + low) ((h + low) * (h + low)) = 0 := by
-    apply Fin.ext
-    simp only [Batcher.displacement, Nat.mul_div_left _ hd, lt_self_iff_false, and_false,
-      ↓reduceDIte, Fin.val_zero]
-  simp only [Neighbors.mask, Stationary.schedule, Batcher.schedule, Fin.val_last, hz,
-    coordinates_lane, Fin.val_zero, Nat.zero_div, Nat.zero_testBit]
-
-end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCopies
-
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological
 
 open Layers WordRAM.Probe Clock
 
 /-- The terminal word is stationary on the outgoing stay buffer. Carry slots on
 the incoming buffers are selected at the cyclic predecessor of the current cursor. -/
-@[expose] noncomputable def physical {h : ℕ} (v : Position h)
+@[expose] def physical {h : ℕ} (v : Position h)
     (low r k w base fixedAt pre ticks : ℕ) : Layout :=
   let width := tickWidth r k w + memoryWidth h low w
   let P := RelayScan.physical v.1 low width base
@@ -109,7 +85,7 @@ theorem current_read {h low r k w base : ℕ} (v : Position h)
           (exit (.inl (Fin.last ((h + low) * (h + low)), o, b))).toNat := by
   intro L P mask exit image o b
   have side : (mask (.inl (Fin.last ((h + low) * (h + low)), o, b))).val.testBit v.1.val =
-      false := BucketCopies.terminal_side (low := low) (side := tickWidth r k w)
+      false := SlotDirection.terminal_side (low := low) (side := tickWidth r k w)
     (Memory.sortKey (h + low) (w + 1) w) v.1 o b
   change mem (L.current o.val + b.val) = (out _ _).toNat
   rw [side, ← image false]
