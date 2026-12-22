@@ -56,5 +56,5 @@ register_result "weighted-sum-equivocation" where
   scope := "For a finite family of schemes on common finite M and C, with finite key types that \
     may differ, weights p and any message PMF, the equivocation H of the weighted sum satisfies \
     ∑ pᵢ Hᵢ ≤ H ≤ ∑ pᵢ Hᵢ + H(p) in bits, for the message and for the key. The key of the sum \
-    includes the choice of scheme. Encryption may be randomized. Shannon's remark that these \
-    are the best possible limits is not part of the registered statement."
+    includes the choice of scheme. Encryption may be randomized. Theorem 9 also states that these \
+    are the best possible limits; that part is not registered."

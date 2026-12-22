@@ -23,7 +23,7 @@ scheme and then enciphers the cryptogram with a second scheme, under independent
 The *message equivocation* `H(M | C)` and the *key equivocation* `H(K | C)` are the entropies in
 bits that remain once the ciphertext is seen. They are written as the `conditionalEntropy` of
 `(jointDist msgDist).map Prod.swap` and of `jointKeyCiphertextDist msgDist`, whose first component
-is the ciphertext.
+is the ciphertext. These are the equivocations of [Shannon1949Secrecy], §11, pp. 685–686.
 
 A product passes the first ciphertext through a random channel, so data processing gives
 Theorem 8. The joint laws of a weighted sum are mixtures of those of its parts, so Theorem 9 is
@@ -44,11 +44,16 @@ the bound on the conditional entropy of a mixture.
   Theorem 9, for the message and for the key. The equivocation of a weighted sum lies between
   `∑ pᵢ Hᵢ` and `∑ pᵢ Hᵢ + H(p)`.
 
-Shannon's systems encipher deterministically. Here encryption may use fresh randomness.
+## Differences from [Shannon1949Secrecy]
+
+* Shannon's systems encipher deterministically. Here encryption may use fresh randomness.
+* Theorem 9 also states that its limits are the best possible. That part is not proved here.
+* Shannon sometimes merges keys that give the same transformation (pp. 662, 671–672). Here the
+  key of a weighted sum always records the choice of scheme, as in his definition on p. 670.
 
 ## References
 
-* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §6 and §12.
+* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §6, §11 and §12.
 -/
 
 public section
@@ -66,7 +71,8 @@ section Product
 variable {L D : Type u} (S : EncScheme M K C) (T : EncScheme C L D)
 
 /-- **The product of two schemes** ([Shannon1949Secrecy], §6, p. 671): encipher with `S`, then
-encipher the ciphertext with `T`, under independent keys. -/
+encipher the ciphertext with `T`, under independent keys. Shannon writes the system applied first
+on the right, so this is his `TS`. -/
 @[expose] noncomputable def product : EncScheme M (K × L) D where
   gen := S.gen.bind fun k => T.gen.map (k, ·)
   enc k m := (S.enc k.1 m).bind (T.enc k.2)
@@ -105,7 +111,8 @@ section WeightedSum
 variable {ι : Type u} {κ : ι → Type u} (w : PMF ι) (S : ∀ i, EncScheme M (κ i) C)
 
 /-- **The weighted sum of a family of schemes** ([Shannon1949Secrecy], §6, pp. 670–671): choose
-scheme `i` with probability `w i`, then a key of that scheme. The key records both choices. -/
+scheme `i` with probability `w i`, then a key of that scheme. The key records both choices, even
+when two schemes share a transformation. -/
 @[expose] noncomputable def weightedSum : EncScheme M (Σ i, κ i) C where
   gen := w.bind fun i => (S i).gen.map (Sigma.mk i)
   enc k m := (S k.1).enc k.2 m
