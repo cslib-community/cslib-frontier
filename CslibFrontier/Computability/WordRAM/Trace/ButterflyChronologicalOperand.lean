@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClock
 public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -19,8 +18,8 @@ import Mathlib.Tactic.FinCases
 
 An operand number from the fetched instruction selects its predecessor register
 directly in the occupied terminal port, carry field, or fixed starting memory.
-The native reader caps the value at the public word width. An out-of-range
-register selector has the canonical zero value and triggers no reads.
+For a width `b` chosen by the caller, the native reader returns the selected
+value modulo `2 ^ b`. An out-of-range selector returns zero without reading memory.
 
 ## References
 
