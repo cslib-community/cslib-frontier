@@ -38,7 +38,17 @@ register_result "vadhan2016-discrete-laplace-histograms" where
     Cslib.Privacy.discreteLaplaceHistogram_accuracy,
     Cslib.Privacy.discreteLaplaceHistogramQueries_accuracy
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check on PR \
+    #18189 at 3a63d23b7070 (not human review): SOURCE PASS against Salil Vadhan, The Complexity \
+    of Differential Privacy, August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §1.2–1.5 (printed pp. \
+    4–8 / PDF pp. 5–9) and §2.3 Proposition 2.8, Theorem 2.9, and footnote 4 (printed pp. 19–20 \
+    / PDF pp. 20–21), opening discreteLaplaceHistogram, discreteLaplacePointQueries, \
+    discreteLaplaceHistogramQueries, discreteLaplaceCountingQueries, twoSidedGeometric, \
+    discreteLaplace, Histogram, HistogramAdjacent, histogramL1Dist, rowCount, HammingAdjacent, \
+    DifferentiallyPrivate, and Probability.PMF.piFintype; Springer 2017 published pagination \
+    unchecked."
   scope := "Discrete mechanisms on PMF using discreteLaplace (instead of continuous Lap(2/(ε n)) \
     in Vadhan2016 §2.3). Under add/remove HistogramAdjacent, adding independent discreteLaplace \
     (1 / ε) per bin is (ε, 0)-DP; under row-replacement HammingAdjacent via rowCount, adding \
