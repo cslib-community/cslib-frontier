@@ -49,29 +49,34 @@ local notation "here" => Equiv.symm (Numbering.nodes (output L ports hn nl slots
 local notation "outNum" => output L ports hn nl slots
 local notation "next" => L.refresh ports hn nl slots
 
-/-- The oriented half-wire of the outgoing external bundle. -/
-def outSide : Fin d₀ ⊕ Fin d₀ := .inl ((outNum).edges (here, .inl ())).slot
+/-- The numbered slot of an incident arc. At the source use the departing slot.
+At the target use the return slot of the rotated dart. -/
+def arcSide {j : Fin (2 ^ p)} (e : ports.PortArcs j) : Fin d₀ ⊕ Fin d₀ :=
+  if e.val.1 = j then .inl (slots (.inr (.inl e.val.2)))
+  else .inr (slots (.inr (.inl (ports.rot e.val).2)))
 
-/-- The oriented half-wire of the incoming external bundle. -/
-def incSide : Fin d₀ ⊕ Fin d₀ :=
-  .inr (Arc.slot ((next).route ((outNum).edges ((base L).symm (here), .inl ()))))
-
-/-- The oriented half-wire of an incident expander arc. -/
-def arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) : Fin d₀ ⊕ Fin d₀ :=
-  let dart := (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val)
-  if e.val.1 = (finProdFinEquiv.symm v.1).2 then .inl dart.slot
-  else .inr (Arc.slot ((next).route dart))
+private theorem arrival_slot (a : ((Fin n × BitString r) × Fin (2 ^ p)) × Slot D pad) :
+    Arc.slot ((next).route ((outNum).edges a)) =
+      slots ((PortRefresh.route (base L) ports (finRotate _) pad a).2) := by
+  obtain ⟨⟨⟨x, g⟩, j⟩, s⟩ := a
+  change Arc.slot ((next).route
+    (((finProdFinEquiv.prodCongr slots).prodCongr (Equiv.refl _)) (((x, j), s), g))) = _
+  rw [L.refresh_route]
+  rcases s with _ | i | t <;> rfl
 
 /-- The outgoing external bundle is an oriented half-wire of the position. -/
 private theorem halfArc_outSide :
-    (next).halfArc v (outSide L ports hn nl slots v) = (outNum).edges (here, .inl ()) :=
-  level_halfArc_inl_of_site (next)
+    (next).halfArc v (.inl (slots (.inl ()))) = (outNum).edges (here, .inl ()) :=
+  level_halfArc_inl_of_site (next) (a := (outNum).edges (here, .inl ())) (u := v)
     (((outNum).source_eq _).trans ((outNum).nodes.apply_symm_apply v))
 
 /-- The incoming external bundle is an oriented half-wire of the position. -/
 private theorem halfArc_incSide :
-    (next).halfArc v (incSide L ports hn nl slots v) =
+    (next).halfArc v (.inr (slots (.inl ()))) =
       (outNum).edges ((base L).symm (here), .inl ()) := by
+  have slot := arrival_slot L ports hn nl slots ((base L).symm (here), .inl ())
+  change _ = slots (.inl ()) at slot
+  rw [← slot]
   refine level_halfArc_inr_of_route (next) ?_
   refine ((outNum).target_eq _).trans ?_
   change (outNum).nodes ((base L) ((base L).symm (here))) = v
@@ -79,16 +84,21 @@ private theorem halfArc_incSide :
 
 /-- An incident expander arc is an oriented half-wire of the position. -/
 private theorem halfArc_arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) :
-    (next).halfArc v (arcSide L ports hn nl slots v e) =
+    (next).halfArc v (arcSide ports slots e) =
       (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val) := by
   unfold arcSide
   by_cases he : e.val.1 = (finProdFinEquiv.symm v.1).2
   · rw [ite_eq_left he]
-    exact level_halfArc_inl_of_site (next) (((outNum).source_eq _).trans
+    exact level_halfArc_inl_of_site (next) (u := v)
+      (a := (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val))
+      (((outNum).source_eq _).trans
       (by change (outNum).nodes ((here).1, e.val.1) = v
           rw [he]
           exact (outNum).nodes.apply_symm_apply v))
   · rw [ite_eq_right he]
+    have slot := arrival_slot L ports hn nl slots (BundlePlan.internalArc (here).1 e.val)
+    change _ = slots (.inr (.inl (ports.rot e.val).2)) at slot
+    rw [← slot]
     exact level_halfArc_inr_of_route (next) (((outNum).target_eq _).trans
       (by change (outNum).nodes ((here).1, (ports.rot e.val).1) = v
           rw [e.property.resolve_left he]
@@ -105,13 +115,13 @@ variable (bits : (e : Arc (n * 2 ^ p) d₀ r) →
 private theorem word_physical (a : ((Fin n × BitString r) × Fin (2 ^ p)) × Slot D pad) :
     (⟨_, ((Equiv.piCongrLeft' (fun a => BitString ((P).slotWidth term.width a))
       (outNum).edges).symm bits) a⟩ : PreparedWord) =
-      ⟨_, bits ((outNum).edges a)⟩ := by
-  exact PreparedWord.reindex_eq (outNum).edges (fun a => (P).slotWidth term.width a) bits a
+      ⟨_, bits ((outNum).edges a)⟩ :=
+  PreparedWord.reindex_eq (outNum).edges (fun a => (P).slotWidth term.width a) bits a
 
 /-- The outgoing bundle is the word at the departing external slot. -/
 theorem word_out :
     (⟨_, (args bits).out⟩ : PreparedWord) =
-      ⟨_, bits ((next).halfArc v (outSide L ports hn nl slots v))⟩ :=
+      ⟨_, bits ((next).halfArc v (.inl (slots (.inl ()))))⟩ :=
   (word_physical L N ports hn nl slots term bits _).trans
     (congrArg (fun a => (⟨_, bits a⟩ : PreparedWord))
       (halfArc_outSide L ports hn nl slots v).symm)
@@ -119,7 +129,7 @@ theorem word_out :
 /-- The incoming bundle is the word at the arriving external slot. -/
 theorem word_inc :
     (⟨_, (args bits).inc⟩ : PreparedWord) =
-      ⟨_, bits ((next).halfArc v (incSide L ports hn nl slots v))⟩ :=
+      ⟨_, bits ((next).halfArc v (.inr (slots (.inl ()))))⟩ :=
   (word_physical L N ports hn nl slots term bits _).trans
     (congrArg (fun a => (⟨_, bits a⟩ : PreparedWord))
       (halfArc_incSide L ports hn nl slots v).symm)
@@ -127,7 +137,7 @@ theorem word_inc :
 /-- Either end of an internal arc reads the same numbered dart. -/
 theorem word_internal (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) :
     (⟨_, (args bits).internal e⟩ : PreparedWord) =
-      ⟨_, bits ((next).halfArc v (arcSide L ports hn nl slots v e))⟩ :=
+      ⟨_, bits ((next).halfArc v (arcSide ports slots e))⟩ :=
   (word_physical L N ports hn nl slots term bits _).trans
     (congrArg (fun a => (⟨_, bits a⟩ : PreparedWord))
       (halfArc_arcSide L ports hn nl slots v e).symm)
