@@ -78,7 +78,8 @@ structure RowBit (ι : Type*) where
 /-- The row address as a product, for relabelling Fourier coordinates. -/
 @[expose] def RowBit.equivProd {ι : Type*} : RowBit ι ≃ (ι × Bool) × Fin 4 where
   toFun p := ((p.coord, p.group), p.position)
-  invFun p := ⟨p.1.1, p.1.2, p.2⟩
+  invFun
+    | ((coord, group), position) => ⟨coord, group, position⟩
   left_inv _ := rfl
   right_inv _ := rfl
 

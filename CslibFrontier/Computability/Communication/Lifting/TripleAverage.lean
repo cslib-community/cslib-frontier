@@ -69,7 +69,7 @@ private theorem prob_subset_tripleSelected_le (S : Finset (ι × Fin 4)) :
       exact h i (mem_filter.mpr ⟨mem_univ _, hj⟩)
   calc
     _ = ∏ i, 𝔼 j, if j ∉ A i then (1 : ℝ) else 0 := by
-      rw [Fintype.prod_expect (α := fun _ : ι => Fin 4)]
+      rw [Cslib.ForMathlib.Fintype.prod_expect (α := fun _ : ι => Fin 4)]
       apply expect_congr rfl
       intro s _
       simp only [prod_ite_zero, prod_const_one, mem_univ, forall_true_left, hsub]

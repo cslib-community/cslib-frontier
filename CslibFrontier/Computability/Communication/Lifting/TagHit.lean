@@ -33,9 +33,6 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private def fillRow (u : ι → Reveal) (x : RowBit ι → Bool) (p : RowBit ι) : Bool :=
-  if p.position = (u p.coord p.group).position then (u p.coord p.group).value else x p
-
 -- Swapping each revealed bit with the row bit at its offset preserves the uniform law.
 private theorem expect_tagMean (f : (RowBit ι → Bool) → ℝ) :
     (𝔼 u, tagMean f u) = 𝔼 x, f x := by
