@@ -49,45 +49,42 @@ abbrev writerInitial (r w n t : ℕ) : Registers 40 :=
 abbrev WriterFits (r w n t : ℕ) : Prop :=
   Fits w (writerBase r w t + max ((t + 2) * (n / 8) + 1) (StreamPipeline.bitCount w n t))
 
-private theorem sqrt_fits {r w n t : ℕ} (hn : 4096 ≤ n) (h : WriterFits r w n t) :
-    Fits w n.sqrt := h.of_le (by
-  have := maxRecord_half n hn
-  have : n / 8 ≤ (t + 2) * (n / 8) := Nat.le_mul_of_pos_left _ (by omega)
-  omega)
-
-private theorem event_width_fit (w n : ℕ) (hn : 4096 ≤ n) (hwidth : Fits w n.sqrt) :
-    Fits w (outputWidth w) := by
-  have hw : 6 < w :=
-    (Nat.pow_lt_pow_iff_right (by decide)).mp ((Nat.le_sqrt.mpr hn).trans_lt hwidth)
-  have hp : 2 ^ (w - 2) * 2 ^ 2 = 2 ^ w := by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]
-  have hsmall : w - 2 < 2 ^ (w - 2) := Nat.lt_two_pow_self
-  change ((w + 1) + w) + 1 + 3 < 2 ^ w
-  omega
-
 /-- Every initial register of the actual native writer fits the chosen word width. -/
-theorem writer_initial_fit {r w n t : ℕ} (hn : 4096 ≤ n)
+theorem writer_initial_fit {r w n t : ℕ}
     (h : WriterFits r w n t) : ∀ i, Fits w ((writerInitial r w n t).regs i) := by
-  have hwidth := sqrt_fits hn h
   have hb := h.of_le (Nat.le_add_right (writerBase r w t) _)
   have hc : n / 8 ≤ (t + 2) * (n / 8) := Nat.le_mul_of_pos_left _ (by omega)
   have hchunk : Fits w (writerBase r w t + n / 8) := h.of_le
     (Nat.add_le_add_left (hc.trans ((Nat.le_add_right ..).trans (le_max_left ..))) _)
   have hreserve : Fits w (StreamPipeline.bitCount w n t) := h.of_le
     ((le_max_right ..).trans (Nat.le_add_left ..))
-  have hout : Fits w (outputWidth w) := event_width_fit w n hn hwidth
   have hsource : Fits w (commandSource r w t 0) := hb.of_le (by
     unfold writerBase writerInput
     omega)
   have hin : Fits w (writerInput r w t) := hb.of_le (Nat.le_add_right ..)
   have ht : Fits w t := hb.of_le (by unfold writerBase; omega)
-  have hsize := maxRecord_half n hn
-  have hconst : Fits w 3 := hwidth.of_le (Nat.le_sqrt.mpr (by omega))
+  have hout := stride_fit (w := w) (hsource.of_le (by unfold commandSource; omega))
+  have hconst : Fits w 3 := hout.of_le (Nat.le_add_left ..)
   have hzero : Fits w 0 := hconst.of_le (by decide)
   have hone : Fits w 1 := hconst.of_le (by decide)
   have htwo : Fits w 2 := hconst.of_le (by decide)
   have hcap : Fits w (n / 8) := hchunk.of_le (Nat.le_add_left ..)
-  have hlength : Fits w (1 + headerWidth n + n.sqrt) := hcap.of_le (by omega)
-  have hheader : Fits w (headerWidth n) := hcap.of_le (by omega)
+  have hlength : Fits w (1 + headerWidth n + n.sqrt) := by
+    by_cases small : n.sqrt < 8
+    · have header : headerWidth n ≤ 3 := headerWidth_le_iff.mpr small
+      have hw : 3 ≤ w := by
+        by_contra! hlt
+        have := Nat.pow_le_pow_right Nat.zero_lt_two (show w ≤ 2 by omega)
+        unfold Fits outputWidth probeWidth at hout
+        omega
+      exact hout.of_le (by unfold outputWidth probeWidth; omega)
+    · have hs : n.sqrt ≤ n / 8 := (Nat.le_div_iff_mul_le (by decide)).mpr
+        ((Nat.mul_le_mul_left _ (Nat.le_of_not_gt small)).trans (Nat.sqrt_le n))
+      have header : headerWidth n ≤ n.sqrt := headerWidth_le_iff.mpr Nat.lt_two_pow_self
+      have := Nat.mul_le_mul_right (n / 8) (Nat.le_add_left 2 t)
+      exact h.of_le (by omega)
+  have hheader : Fits w (headerWidth n) := hlength.of_le (by omega)
+  have hwidth : Fits w n.sqrt := hlength.of_le (Nat.le_add_left ..)
   intro i
   simp only [StreamPipeline.initial, Data.banks, SlotInstaller.initial, initialTape,
     initialWriter, FinalRead.initial]
@@ -138,7 +135,7 @@ theorem native_writer_verdict (emit : EventOutput.Family) (addr : AddressFamily)
   rw [← hv]
   simpa only [writerInitial, Registers.attach, StreamPipeline.initial, Data.banks,
     SlotInstaller.initial, initialTape, initialWriter, FinalRead.initial, Nat.zero_add] using
-    run_writer dst (sqrt_fits hn h) hrun
+    run_writer dst (show Fits w n.sqrt from writer_initial_fit h 26) hrun
 
 /-- When decoding succeeds the same program returns one and its output cells
 hold all bits of the reserved stream. No assumption on the original halt is needed. -/
