@@ -77,14 +77,13 @@ theorem exec_of_phases (w n source stride input base t : ℕ) (m : ℕ → ℕ) 
       tape (21 * t + 2))
     (hwrite : ExecWithin w (writeTapeCode dst) (initialTape n base input t tape.mem)
       written ((6 * headerWidth n + 23) * t + 6))
-    (h1 : Fits w 1) (hfit : Fits w (base + bitCount w n t))
-    (hmem : ∀ i < bitCount w n t, Fits w (written.mem (base + i))) :
+    (hfit : 0 < bitCount w n t → Fits w (base + bitCount w n t)) :
     ∃ result : Data 40,
       ExecWithin w (code dst) (initial w n source stride input base t m) result (clock w n t) ∧
         result.regs (writeBank dst) = written.regs dst ∧ result.mem = written.mem := by
   let count := bitCount w n t
   let regs := (FinalRead.initial base count written.mem).regs
-  have read := (FinalRead.code_exec w base count written.mem h1 hfit hmem).1.within
+  have read := (FinalRead.exec w base count written.mem hfit).within
   have inner := (hwrite.banks_left regs).seq (read.banks_right written regs)
   obtain ⟨result, run, high⟩ := hinstall.followedBy inner rfl
   refine ⟨result, run, ?_, ?_⟩
