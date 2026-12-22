@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelInference
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.LiuTarjanProgram
 public import Mathlib.Data.Nat.Log
+import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
@@ -24,6 +26,8 @@ and their own local words. All costs refer to the actual closed-array program.
 * `workspace_linear` bounds the shared layout by `51 * (n + 1)` words.
   `InferenceLayout.limit_estimate` separates the kernel costs from those of the
   compiler, round controller and peeling loop.
+* `inferenceLimits_time` bounds the run in terms of descriptor sorting and
+  proposal scattering with Liu–Tarjan labeling.
 * `ClosedSolver.spec` decides typability of a resolved array of *n* rows within
   `ClosedSolver.limit (3 * n + 1)`, including rejection.
 * `ClosedSolver.of_principalDepth` gives `ClosedSolver.limit (D + 1)` and acceptance
@@ -31,8 +35,9 @@ and their own local words. All costs refer to the actual closed-array program.
   `O(D log²(n + 2))`. Active work is bounded by the processor count times span.
   Peak storage is `M + O(n + 1)` words, including the shared memory of size *M*.
 
-Both theorems measure execution of a supplied program. Scope resolution, generation
-and storage of the program, and expansion of the output DAG are outside that cost.
+Both theorems measure execution of a supplied program. They exclude parsing,
+scope resolution, input validation, generation and storage of the program,
+and expansion of the output DAG. The specification permits overwriting the input.
 -/
 
 public section
@@ -40,6 +45,7 @@ public section
 namespace Cslib.LambdaCalculus.LocallyNameless.Stlc.IndexedTypeGraph
 
 open PRAM Untyped TermRewriting.RankedTermGraph.Parallel
+open PRAM.ComponentLabeling.LiuTarjan
 
 variable {n M P w : ℕ} {rule : WriteRule}
 
@@ -94,6 +100,22 @@ theorem workspace_linear (n : ℕ) :
   unfold workspaceWords tableBase
   omega
 
+/-- Shared words for the fixed data and one Liu–Tarjan workspace. Both write
+rules use this prefix. Minimum writes need no additional sorting space. -/
+@[expose] def crcwWorkspaceWords (n : ℕ) : ℕ :=
+  tableBase n + workspaceSize (3 * n) (2 * n)
+
+theorem crcwWorkspace_fixedFits (fit : crcwWorkspaceWords n ≤ M) : workspaceWords n ≤ M := by
+  unfold workspaceWords
+  unfold crcwWorkspaceWords workspaceSize at fit
+  omega
+
+theorem crcwWorkspaceWords_le (n : ℕ) : crcwWorkspaceWords n ≤ 85 * (n + 1) := by
+  have fixed := (workspace_linear n).1
+  unfold workspaceWords at fixed
+  unfold crcwWorkspaceWords workspaceSize
+  omega
+
 /-- Size of the logarithmic overhead expressed in terms of the source row count. -/
 private theorem scratchExponent_le (n : ℕ) : scratchExponent n ≤ Nat.clog 2 (n + 2) + 2 := by
   apply Nat.clog_le_of_le_pow
@@ -141,6 +163,52 @@ theorem InferenceLayout.limit_estimate (layout : InferenceLayout n M)
     Usage.thenDo_liveWords, Usage.loopLimit, setupLimit, RoundLayout.limit, FinishLayout.limit,
     inferenceLimits, exp, max_le_iff]
   refine ⟨scale_cost (Nat.succ_pos d) ?_, scale_cost (Nat.succ_pos d) ?_, ?_⟩ <;> omega
+
+/-- An array with at most eight slots per row has a logarithmic height bound. -/
+private theorem input_log_bound {slots n : ℕ} (h : slots ≤ 8 * n) :
+    Nat.clog 2 slots ≤ 4 * Nat.clog 2 (n + 2) := by
+  have pos : 0 < Nat.clog 2 (n + 2) := Nat.clog_pos (b := 2) (by decide) (by omega)
+  refine le_trans (b := Nat.clog 2 (n + 2) + 3) (Nat.clog_le_of_le_pow ?_) (by omega)
+  have high := Nat.le_pow_clog (b := 2) (by decide) (n + 2)
+  rw [Nat.pow_add]
+  change slots ≤ 2 ^ Nat.clog 2 (n + 2) * 8
+  omega
+
+/-- Logarithmic descriptor and scatter costs give quadratic logarithmic span
+per unit of depth. One scatter precedes the shortcuts of each labeling
+round. Descriptor sorting runs once per publication. -/
+theorem inferenceLimits_time (n M depth : ℕ) (sort scatter : Usage) {b s : ℕ}
+    (descTime : sort.time ≤ b * Nat.clog 2 (n + 2))
+    (scatterTime : scatter.time ≤ s * Nat.clog 2 (n + 2)) :
+    (inferenceLimits n M depth sort (labelingLimit (3 * n) (2 * n) M scatter)).time ≤
+      (depth + 1) * ((3032 + 2 * b + 16 * s) * (Nat.clog 2 (n + 2)) ^ 2) := by
+  let L := Nat.clog 2 (n + 2)
+  let ℓ := Nat.clog 2 (3 * n)
+  let t := (3 * n + 2 * n).log2
+  have pos : 1 ≤ L := Nat.clog_pos (b := 2) (by decide) (by omega)
+  have square : L ≤ L ^ 2 := by simpa [sq] using Nat.mul_le_mul_left L pos
+  change scatter.time ≤ s * L at scatterTime
+  have small : ℓ ≤ 4 * L := input_log_bound (by omega)
+  have test : t ≤ 4 * L := by
+    rw [show t = Nat.log 2 (3 * n + 2 * n) from Nat.log2_eq_log_two]
+    exact (Nat.log_le_clog _ _).trans (input_log_bound (by omega))
+  have body : 85 + scatter.time + ℓ * 8 + 8 * t ≤ (149 + s) * L := by
+    rw [Nat.add_mul]
+    omega
+  have component : (labelingLimit (3 * n) (2 * n) M scatter).time ≤
+      (1272 + 8 * s) * L ^ 2 := by
+    rw [labelingLimit, labelingLimitWithin_time]
+    calc
+      _ ≤ 80 * L ^ 2 + 8 * L * ((149 + s) * L) :=
+        Nat.add_le_add (by omega) (Nat.mul_le_mul (by omega) body)
+      _ = _ := by ring
+  apply Nat.mul_le_mul_left
+  calc
+    _ ≤ 488 * L ^ 2 + 2 * (b * L ^ 2) + 2 * ((1272 + 8 * s) * L ^ 2) :=
+      Nat.add_le_add (Nat.add_le_add (by omega)
+        (Nat.mul_le_mul_left _ (descTime.trans (Nat.mul_le_mul_left _ square))))
+        (Nat.mul_le_mul_left _ component)
+    _ = _ := by ring
 
 /-- A concrete implementation chooses a layout and two kernels for the configured
 word width and processor count. The two constants bound time per iteration and
@@ -202,7 +270,9 @@ private theorem run_bounded (Base : Type*) {d : ℕ}
     cost.2.2.trans (solver.bounds d).2⟩, result⟩
 
 /-- Every valid encoding terminates within the vertex-count bound. The program
-accepts exactly when the original term has finite principal depth. -/
+accepts exactly when the original term has finite principal depth. Executing the
+supplied program may overwrite the rows. The cost excludes parsing, input
+validation and scope resolution. -/
 theorem spec (Base : Type*) :
     solver.program.FramedSpec rule memory Set.univ (solver.limit (3 * n + 1))
       (fun m => (solver.layout.Accepts m ↔ principalDepth t < ⊤) ∧
@@ -212,7 +282,9 @@ theorem spec (Base : Type*) :
 /-- At finite joint principal depth `D` the program accepts. The quotient
 first finishes peeling at wave `D + 1`. Execution takes at most
 `(D + 1) * spanFactor * clog₂(n + 2)²` time.
-The shared descriptor table contains the principal types at all original ports. -/
+The shared descriptor table contains the principal types at all original ports.
+As in `spec`, the supplied program may overwrite the rows. Its execution bound
+excludes parsing, input validation and scope resolution. -/
 theorem of_principalDepth (Base : Type*) {D : ℕ} (depth : principalDepth t = D) :
     solver.program.FramedSpec rule memory Set.univ (solver.limit (D + 1))
       (fun m => solver.layout.Accepts m ∧ InferenceResult solver.layout Base rows m (D + 1)) := by

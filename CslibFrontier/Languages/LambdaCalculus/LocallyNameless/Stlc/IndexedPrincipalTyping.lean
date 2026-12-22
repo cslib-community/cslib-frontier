@@ -200,13 +200,6 @@ theorem indexed_principalTypes_factor_typing (layout : ResolvedLayout rows [] ro
   obtain ⟨σ, hσ⟩ := principalTypes_factor rows h hτ
   exact ⟨σ, (hσ (ScopedRow.resultPort row)).trans hroot⟩
 
-/-- Any typing of the closed term yields an acyclic indexed quotient. -/
-theorem wellFounded_quotient_of_typing (source : ResolvedLayout rows [] row t)
-    (covers : source.preorder.Perm (List.finRange n)) {A : Ty (Base ⊕ Meta)}
-    (typing : Typing [] t A) : WellFounded (quotient Base rows).Child := by
-  obtain ⟨_, model, _⟩ := (source.typing_iff_indexed_model covers A).mp typing
-  exact RankedTermGraph.wellFounded_child model.closure_clashFree_acyclic.2
-
 end ResolvedLayout
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc

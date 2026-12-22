@@ -14,6 +14,9 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Ranked
 /-!
 # Indexed graphs for closed STLC type constraints
 
+This is the closed, declaration-free case of the construction in `TypeProblem.graph`.
+Here each vertex and request slot has a fixed numerical address for the PRAM.
+
 The first two vertices per source row are its result type and potential binder type.
 The final block has one helper vertex per source row. Every row contributes two
 request slots. The first attaches its helper to the left side of its equation.
@@ -23,8 +26,8 @@ The second carries an equality alias or a reflexive request.
 
 * `IndexedTypeGraph.numeric_iff_model` identifies numerical solutions with
   restrictions of graph models to the type ports.
-* `ResolvedLayout.typing_iff_indexed_model` characterizes source typing by
-  graph models with a specified type at the root.
+* `IndexedTypeGraph.graph_binary` and `IndexedTypeGraph.graph_clashFree` give
+  the arity and compatibility properties used by the binary solver.
 -/
 
 public section
@@ -33,7 +36,7 @@ namespace Cslib.LambdaCalculus.LocallyNameless.Stlc
 
 open FirstOrder TermRewriting
 
-universe u v w
+universe v w
 
 namespace IndexedTypeGraph
 
@@ -107,9 +110,6 @@ for the alias of an equality, or a reflexive request for an arrow. -/
 /-- The row-major list of request slots. Its length is `2 * n`. -/
 @[expose] def requests (rows : Fin n → ScopedRow n) : List (Fin (3 * n) × Fin (3 * n)) :=
   List.ofFn (requestAt rows)
-
-@[simp] theorem requests_length (rows : Fin n → ScopedRow n) :
-    (requests rows).length = 2 * n := List.length_ofFn
 
 /-- Membership in the request list is occurrence in one of the two slots of a row. -/
 theorem mem_requests_iff (rows : Fin n → ScopedRow n) (p : Fin (3 * n) × Fin (3 * n)) :
@@ -251,33 +251,5 @@ theorem numeric_iff_model (rows : Fin n → ScopedRow n)
   simpa only [e] using numeric_of_model rows model
 
 end IndexedTypeGraph
-
-namespace ResolvedLayout
-
-open Untyped
-
-variable {Var : Type u} {n : ℕ} {rows : Fin n → ScopedRow n}
-  {row : Fin n} {t : Term Var} [HasFresh Var]
-
-/-- The indexed graph built from a validated closed layout accepts exactly views of
-the source typing, with the type of the whole term at the designated result port. -/
-theorem typing_iff_indexed_model {Base : Type v} {Meta : Type w}
-    (layout : ResolvedLayout rows [] row t) (covers : layout.preorder.Perm (List.finRange n))
-    (A : Ty (Base ⊕ Meta)) :
-    Typing [] t A ↔
-      ∃ value : Fin (3 * n) → (typeLanguage Base).Term Meta,
-        (IndexedTypeGraph.graph Base rows).IsModel (IndexedTypeGraph.requests rows) value ∧
-        value (IndexedTypeGraph.port (ScopedRow.resultPort row)) = typeTermEquiv A := by
-  rw [layout.typing_iff_numericSolution covers A]
-  constructor
-  · rintro ⟨τ, hroot, hτ⟩
-    obtain ⟨v, hm, hport⟩ := (IndexedTypeGraph.numeric_iff_model rows τ).mp hτ
-    exact ⟨v, hm, (hport _).trans (congrArg typeTermEquiv hroot)⟩
-  · rintro ⟨v, hm, hr⟩
-    refine ⟨fun p => typeTermEquiv.symm (v (IndexedTypeGraph.port p)), ?_,
-      IndexedTypeGraph.numeric_of_model rows hm⟩
-    exact (congrArg typeTermEquiv.symm hr).trans (Equiv.symm_apply_apply _ _)
-
-end ResolvedLayout
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc

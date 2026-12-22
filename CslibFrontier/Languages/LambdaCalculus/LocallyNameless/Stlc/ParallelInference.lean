@@ -139,10 +139,15 @@ theorem InferenceResult.readback_matches_principalTypes {layout : InferenceLayou
     principalTypes, portTypes, Equiv.apply_symm_apply]
   simp only [typeTermEquiv_meta, TermRewriting.relabel_eq_subst]
 
-private theorem holds_liftTypes {Vertex X Y : Type*} {v : Vertex → Ty X}
-    {c : TypeConstraint Vertex} (h : c.Holds v) (f : X → Ty Y) :
-    c.Holds (fun p => (v p).liftTypes f) := by
-  cases c <;> exact congrArg (Ty.liftTypes f) h
+/-- Apply substitution to the recursive equation list for all slots at once. -/
+private theorem satisfies_liftTypes {Var X Y Vertex : Type*} [DecidableEq Var] {t : Term Var}
+    {port : TypeSlot t → Vertex} {v : Vertex → Ty X}
+    (valid : (TypeAssignment.ofSlots t (v ∘ port)).Satisfies [] []) (f : X → Ty Y) :
+    (TypeAssignment.ofSlots t ((fun i => (v i).liftTypes f) ∘ port)).Satisfies [] [] := by
+  have solves := (solvesTypeConstraints_iff_satisfies v (free := fun _ => none)
+    (Γ := []) (fun _ => rfl) t [] port).mpr valid
+  exact (solvesTypeConstraints_iff_satisfies _ (free := fun _ => none)
+    (Γ := []) (fun _ => rfl) t [] port).mp (solves.liftTypes f)
 
 /-- The labels and ordered descriptors in an accepted memory give a simultaneous
 typing of all source occurrences and binders. The joint typings are exactly its
@@ -168,11 +173,12 @@ theorem InferenceResult.joint_readback {layout : InferenceLayout n M}
   let R := decodeBinaryGraph (L := typeLanguage Base) layout.finish.peel.binary mem
     TypeSymbol.arrow
   let ty := fun p => typeTermEquiv.symm (R.readback dag (labels (port p)))
-  have solved : ∀ i, ((rows i).constraint i).Holds ty := by
+  have valid : (TypeAssignment.ofSlots t (ty ∘ source.ports)).Satisfies [] [] := by
     unfold ty R
     rw [funext read]
-    exact fun i => holds_liftTypes (principalTypes_solves rows h i) _
-  have valid := (source.satisfies_ofSlots_iff_constraints covers.symm.subset ty).mpr solved
+    apply satisfies_liftTypes
+    exact (source.satisfies_ofSlots_iff_constraints covers.symm.subset _).mpr
+      (principalTypes_solves rows h)
   refine ⟨labels, dag, flat, valid, ?_⟩
   intro Meta a
   constructor
@@ -188,9 +194,8 @@ theorem InferenceResult.joint_readback {layout : InferenceLayout n M}
   · rintro ⟨σ, atSlots⟩
     let f : Base ⊕ Fin (3 * n) → Ty (Base ⊕ Meta) := Sum.elim (fun b => .base (.inl b)) σ
     have eq : (fun p => (ty p).liftTypes f) ∘ source.ports = a.atSlot := funext atSlots
-    have valid := (source.satisfies_ofSlots_iff_constraints covers.symm.subset _).mpr
-      (fun i => holds_liftTypes (solved i) f)
-    rwa [eq, TypeAssignment.ofSlots_atSlot] at valid
+    have lifted := satisfies_liftTypes valid f
+    rwa [eq, TypeAssignment.ofSlots_atSlot] at lifted
 
 /-- Success bounds the peeling count by the maximum quotient height plus one. -/
 private theorem InferenceResult.waves_le_height {layout : InferenceLayout n M}
