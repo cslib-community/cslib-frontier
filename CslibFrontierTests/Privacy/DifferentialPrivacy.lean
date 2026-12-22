@@ -1270,6 +1270,14 @@ example :
         ENNReal.ofReal (Real.exp 0) * Probability.PMF.conditionalSnd J₂ true a) ∧
       (∀ a, Probability.PMF.conditionalSnd J₂ true a ≤
         ENNReal.ofReal (Real.exp 0) * Probability.PMF.conditionalSnd J₁ true a)) ∧
+    (∃ P₀ Q₀ P₁ Q₁ : PMF Bool,
+      (∀ a, P a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * P₁ a) ∧
+      (∀ a, Q a = (1 - ENNReal.ofReal (1 / 2)) * Q₀ a + ENNReal.ofReal (1 / 2) * Q₁ a) ∧
+      (∀ a, P₀ a ≤ ENNReal.ofReal (Real.exp 0) * Q₀ a) ∧
+      (∀ a, Q₀ a ≤ ENNReal.ofReal (Real.exp 0) * P₀ a)) ∧
+    (∃ P' : PMF Bool, Probability.CloseTo P P' (ENNReal.ofReal (1 / 2)) ∧
+      (∀ a, P' a ≤ ENNReal.ofReal (Real.exp 0) * Q a) ∧
+      (∀ a, Q a ≤ ENNReal.ofReal (Real.exp 0) * P' a)) ∧
     (∃ P₀ P₁ Q₁ : PMF Bool,
       (∀ a, P a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * P₁ a) ∧
       (∀ a, Q a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * Q₁ a)) := by
@@ -1293,8 +1301,12 @@ example :
     · exact (Probability.CloseTo.refl P).mono bot_le
   have hsm := (DifferentiallyPrivate.iff_exists_smoothed (fun _ _ _ => trivial)
     le_rfl hδ1).mp hdp (x := true) (y := false) trivial
+  have hmix_dp := (DifferentiallyPrivate.iff_exists_mixture (fun _ _ _ => trivial)
+    le_rfl hδ1.le).mp hdp (x := true) (y := false) trivial
+  have hct_dp := DifferentiallyPrivate.exists_closeTo hdp le_rfl (x := true) (y := false)
+    trivial trivial
   have hmix := (closeTo_iff_exists_mixture P Q hδ1.le).mp hclose
-  exact ⟨hclose, hdp, hsm, hmix⟩
+  exact ⟨hclose, hdp, hsm, hmix_dp, hct_dp, hmix⟩
 
 /-- No deterministic subsets `S, S' ⊆ Bool` of mass `≥ 1/2` make `coin (3/4) | S = coin (1/4) | S'`,
 witnessing why Lemma 1.5 requires randomized events on discrete distributions. -/

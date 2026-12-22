@@ -104,16 +104,24 @@ private theorem hockeyStick_le_of_mixture {P Q P₀ Q₀ P₁ Q₁ : PMF α} {c 
           _ = c * Q a + δ * P₁ a := by rw [← hQ a]
     _ = δ := by rw [ENNReal.tsum_mul_left, P₁.tsum_coe, mul_one]
 
-/-- From a sub-probability weight `p ≤ P` with `∑' p = 1 - δ` (`δ ≤ 1`), build the residual
-probability distribution `P₁` such that `P = p + δ * P₁`. -/
-private theorem exists_residual_of_subprob (P : PMF α) {p : α → ℝ≥0∞} {δ : ℝ≥0∞}
-    (hδ : δ ≤ 1) (hpP : ∀ a, p a ≤ P a) (hsum : ∑' a, p a = 1 - δ) :
-    ∃ P₁ : PMF α, ∀ a, P a = p a + δ * P₁ a := by
+/-- From a sub-probability weight `p ≤ P` with `∑' p = 1 - δ` (`δ < 1`), build the normalized core
+`P₀` (`P₀ a = (1 - δ)⁻¹ * p a`) and residual `P₁` such that `P = (1 - δ) * P₀ + δ * P₁`. -/
+private theorem exists_mixture_of_subprob (P : PMF α) {p : α → ℝ≥0∞} {δ : ℝ≥0∞}
+    (hδ : δ < 1) (hpP : ∀ a, p a ≤ P a) (hsum : ∑' a, p a = 1 - δ) :
+    ∃ P₀ P₁ : PMF α, (∀ a, P₀ a = (1 - δ)⁻¹ * p a) ∧
+      ∀ a, P a = (1 - δ) * P₀ a + δ * P₁ a := by
+  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ).ne'
+  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+  let P₀ : PMF α := PMF.normalize p (hsum ▸ h1δ0) (hsum ▸ h1δ_top)
+  have hP₀ : ∀ a, P₀ a = (1 - δ)⁻¹ * p a := fun a => by
+    rw [PMF.normalize_apply, hsum, mul_comm]
+  have h1δP₀ (a : α) : (1 - δ) * P₀ a = p a := by
+    rw [hP₀, ← mul_assoc, ENNReal.mul_inv_cancel h1δ0 h1δ_top, one_mul]
   rcases eq_or_ne δ 0 with rfl | hδ0
   · let P' : PMF α := ⟨p, (hsum.trans (tsub_zero 1)) ▸ CompleteLattice.summable.hasSum⟩
     have hPeq : P' = P := Probability.PMF.eq_of_le hpP
-    exact ⟨P, fun a => by rw [zero_mul, add_zero, ← hPeq]; rfl⟩
-  · have hδ_top : δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hδ
+    exact ⟨P₀, P, hP₀, fun a => by rw [h1δP₀, zero_mul, add_zero, ← hPeq]; rfl⟩
+  · have hδ_top : δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hδ.le
     have hrsum : ∑' a, (P a - p a) = δ := by
       have hadd : (1 - δ) + ∑' a, (P a - p a) = (1 - δ) + δ := by
         calc (1 - δ) + ∑' a, (P a - p a)
@@ -121,11 +129,12 @@ private theorem exists_residual_of_subprob (P : PMF α) {p : α → ℝ≥0∞} 
           _ = ∑' a, P a := by
               rw [← tsum_add]; exact tsum_congr fun a => add_tsub_cancel_of_le (hpP a)
           _ = 1 := P.tsum_coe
-          _ = (1 - δ) + δ := (tsub_add_cancel_of_le hδ).symm
-      exact (ENNReal.add_right_inj (ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self)).mp hadd
-    refine ⟨PMF.normalize (fun a => P a - p a) (hrsum ▸ hδ0) (hrsum ▸ hδ_top), fun a => ?_⟩
-    rw [PMF.normalize_apply, hrsum, mul_left_comm, ENNReal.mul_inv_cancel hδ0 hδ_top, mul_one,
-      add_tsub_cancel_of_le (hpP a)]
+          _ = (1 - δ) + δ := (tsub_add_cancel_of_le hδ.le).symm
+      exact (ENNReal.add_right_inj h1δ_top).mp hadd
+    refine ⟨P₀, PMF.normalize (fun a => P a - p a) (hrsum ▸ hδ0) (hrsum ▸ hδ_top), hP₀,
+      fun a => ?_⟩
+    rw [h1δP₀, PMF.normalize_apply, hrsum, mul_left_comm, ENNReal.mul_inv_cancel hδ0 hδ_top,
+      mul_one, add_tsub_cancel_of_le (hpP a)]
 
 /-- Package a `(1 - δ)`-mixture `P = (1 - δ) P₀ + δ P₁` with `δ < 1` as a randomized-event coupling
 `J : PMF (Bool × α)` with second marginal `P`, `Pr[fst = true] = 1 - δ`, and conditioned law
@@ -221,21 +230,11 @@ theorem hockeyStick_le_iff_exists_mixture (P Q : PMF α) {ε : ℝ} (hε : 0 ≤
       fun a => le_mul_of_one_le_left' hc, fun a => le_mul_of_one_le_left' hc⟩
   obtain ⟨p, q, hpP, hqQ, hpq, hqp, hp_sum, hq_sum⟩ :=
     Probability.PMF.exists_subprob_of_hockeyStick_le_eq P Q hc hPQ hQP
-  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ1).ne'
-  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  obtain ⟨P₁, hP₁⟩ := exists_residual_of_subprob P hδ hpP hp_sum
-  obtain ⟨Q₁, hQ₁⟩ := exists_residual_of_subprob Q hδ hqQ hq_sum
-  let P₀ := PMF.normalize p (hp_sum ▸ h1δ0) (hp_sum ▸ h1δ_top)
-  let Q₀ := PMF.normalize q (hq_sum ▸ h1δ0) (hq_sum ▸ h1δ_top)
-  refine ⟨P₀, Q₀, P₁, Q₁, fun a => ?_, fun a => ?_, fun a => ?_, fun a => ?_⟩
-  · rw [hP₁ a, PMF.normalize_apply, hp_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
-  · rw [hQ₁ a, PMF.normalize_apply, hq_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
-  · rw [PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
-    exact mul_le_mul_left (hpq a) _
-  · rw [PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
-    exact mul_le_mul_left (hqp a) _
+  obtain ⟨P₀, P₁, hP₀, hP⟩ := exists_mixture_of_subprob P hδ1 hpP hp_sum
+  obtain ⟨Q₀, Q₁, hQ₀, hQ⟩ := exists_mixture_of_subprob Q hδ1 hqQ hq_sum
+  refine ⟨P₀, Q₀, P₁, Q₁, hP, hQ, fun a => ?_, fun a => ?_⟩
+  · rw [hP₀, hQ₀, mul_left_comm]; exact mul_le_mul_right (hpq a) _
+  · rw [hP₀, hQ₀, mul_left_comm]; exact mul_le_mul_right (hqp a) _
 
 /-! ### Smoothed DP: randomized-event conditioning characterizations (Vadhan 2016, Lemma 1.5) -/
 
@@ -260,8 +259,6 @@ theorem hockeyStick_le_iff_exists_smoothed_oneSided (P Q : PMF α) {ε : ℝ} (h
   have hc1 : 1 ≤ c := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
   have hc0 : c ≠ 0 := (lt_of_lt_of_le zero_lt_one hc1).ne'
   have hc_top : c ≠ ⊤ := ENNReal.ofReal_ne_top
-  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ).ne'
-  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
   set p₀ : α → ℝ≥0∞ := fun a => min (P a) (c * Q a)
   have hp₀_ge : 1 - δ ≤ ∑' a, p₀ a := tsub_le_iff_right.mpr <| by
     calc (1 : ℝ≥0∞) = ∑' a, P a := P.tsum_coe.symm
@@ -285,23 +282,17 @@ theorem hockeyStick_le_iff_exists_smoothed_oneSided (P Q : PMF α) {ε : ℝ} (h
   have hinv_sum : ∑' a, c⁻¹ * p a ≤ 1 - δ := by
     rw [ENNReal.tsum_mul_left, hp_sum]
     exact mul_le_of_le_one_left' (ENNReal.inv_le_one.mpr hc1)
-  obtain ⟨q, hinv_q, hqQ, hq_sum⟩ := Probability.PMF.exists_weight_between_tsum_eq hinv_le hinv_sum
-    (Q.tsum_coe.symm ▸ tsub_le_self) (Q.tsum_coe.symm ▸ ENNReal.one_ne_top)
-  obtain ⟨P₁, hP₁⟩ := exists_residual_of_subprob P hδ.le hpP hp_sum
-  obtain ⟨Q₁, hQ₁⟩ := exists_residual_of_subprob Q hδ.le hqQ hq_sum
-  let P₀ := PMF.normalize p (hp_sum ▸ h1δ0) (hp_sum ▸ h1δ_top)
-  let Q₀ := PMF.normalize q (hq_sum ▸ h1δ0) (hq_sum ▸ h1δ_top)
-  obtain ⟨J₁, hJ₁, hE₁, hC₁⟩ := exists_coupling_of_mixture hδ (P₀ := P₀) (P₁ := P₁) fun a => by
-    rw [hP₁ a, PMF.normalize_apply, hp_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
-  obtain ⟨J₂, hJ₂, hE₂, hC₂⟩ := exists_coupling_of_mixture hδ (P₀ := Q₀) (P₁ := Q₁) fun a => by
-    rw [hQ₁ a, PMF.normalize_apply, hq_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
+  obtain ⟨q, hinv_q, hqQ, hq_sum⟩ := Probability.exists_weight_between_tsum_eq hinv_le hinv_sum
+    (Q.tsum_coe.symm ▸ tsub_le_self)
+  obtain ⟨P₀, P₁, hP₀, hP⟩ := exists_mixture_of_subprob P hδ hpP hp_sum
+  obtain ⟨Q₀, Q₁, hQ₀, hQ⟩ := exists_mixture_of_subprob Q hδ hqQ hq_sum
+  obtain ⟨J₁, hJ₁, hE₁, hC₁⟩ := exists_coupling_of_mixture hδ hP
+  obtain ⟨J₂, hJ₂, hE₂, hC₂⟩ := exists_coupling_of_mixture hδ hQ
   refine ⟨J₁, J₂, hJ₁, hJ₂, hE₁.ge, hE₂.ge, fun a => ?_⟩
-  rw [hC₁, hC₂, PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
-  refine mul_le_mul_left ?_ _
-  calc p a = c * (c⁻¹ * p a) := by rw [← mul_assoc, ENNReal.mul_inv_cancel hc0 hc_top, one_mul]
-    _ ≤ c * q a := mul_le_mul_right (hinv_q a) c
+  rw [hC₁, hC₂, hP₀, hQ₀, mul_left_comm c]
+  exact mul_le_mul_right (by
+    calc p a = c * (c⁻¹ * p a) := by rw [← mul_assoc, ENNReal.mul_inv_cancel hc0 hc_top, one_mul]
+      _ ≤ c * q a := mul_le_mul_right (hinv_q a) c) (1 - δ)⁻¹
 
 /-- **Symmetric (two-directional) smoothed DP**: companion symmetric variant of
 [Vadhan2016, §1.6, Lemma 1.5] (whose printed statement is one-directional; see
@@ -374,17 +365,15 @@ theorem hockeyStick_le_iff_exists_closeTo (P Q : PMF α) {ε : ℝ} (hε : 0 ≤
     have hscale (r : ℝ≥0∞) : ∑' a, r * Q a = r :=
       (ENNReal.tsum_mul_left).trans (by rw [Q.tsum_coe, mul_one])
     rcases le_total (∑' a, w a) 1 with hM | hM
-    · obtain ⟨w', hwP', hP'c, hsum⟩ := Probability.PMF.exists_weight_between_tsum_eq hhigh hM
-        (hc1.trans_eq (hscale c).symm) (ne_of_eq_of_ne (hscale c) hc_top)
+    · obtain ⟨w', hwP', hP'c, hsum⟩ := Probability.exists_weight_between_tsum_eq hhigh hM
+        (hc1.trans_eq (hscale c).symm)
       refine ⟨⟨w', hsum ▸ CompleteLattice.summable.hasSum⟩,
         Probability.closeTo_iff_tsum_tsub_le.mpr ?_, hP'c,
         fun a => hmul_inv (Q a) ▸ mul_le_mul_right ((hlow a).trans (hwP' a)) c⟩
       exact (tsum_le_tsum fun a => tsub_le_tsub_left (hwP' a) (P a)).trans
         ((tsum_congr hPw).trans_le hPQ)
-    · have hw_top : ∑' a, w a ≠ ⊤ :=
-        ne_top_of_le_ne_top hc_top ((tsum_le_tsum hhigh).trans_eq (hscale c))
-      obtain ⟨w', hinvP', hP'w, hsum⟩ := Probability.PMF.exists_weight_between_tsum_eq hlow
-        ((hscale c⁻¹).trans_le (ENNReal.inv_le_one.mpr hc1)) hM hw_top
+    · obtain ⟨w', hinvP', hP'w, hsum⟩ := Probability.exists_weight_between_tsum_eq hlow
+        ((hscale c⁻¹).trans_le (ENNReal.inv_le_one.mpr hc1)) hM
       refine ⟨⟨w', hsum ▸ CompleteLattice.summable.hasSum⟩,
         (Probability.closeTo_iff_tsum_tsub_le.mpr ?_).symm,
         fun a => (hP'w a).trans (hhigh a),
