@@ -15,6 +15,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.ProgrammableRO
 A target session partitions its keys into `k` domains. The other sessions share
 one more domain. A query can be in superposition across all of them.
 
+## Main definitions
+
+* `owner` assigns each cell to a port. `split` groups the cells by that assignment.
+* `portAddr` restricts the shared decoder to one port.
+* `select` computes the contributing port and the local correction for one address.
+
 ## Main results
 
 * `split_uniform` identifies a uniform table with independent uniform tables
@@ -43,7 +49,7 @@ variable {k : ℕ}
 @[expose]
 def schedule : List (Port k) := (List.finRange k).map some ++ [none]
 
-/-- Every port occurs exactly once. This includes the foreign port when k is zero. -/
+/-- Every port occurs exactly once. This includes the foreign port when `k` is zero. -/
 theorem count_schedule (j : Port k) : schedule.count j = 1 := by
   apply List.count_eq_one_of_mem
   · unfold schedule
@@ -54,6 +60,7 @@ theorem count_schedule (j : Port k) : schedule.count j = 1 := by
 variable {Sid X : Type} [DecidableEq Sid] (t : Sid) (tag : X → Fin k) (V : X → Type)
 
 /-- Session ownership and the partition of the target's typed keys. -/
+@[expose]
 def owner (p : Sid × X) : Port k := if p.1 = t then some (tag p.2) else none
 
 /-- Each component contains exactly the cells of that domain. -/
@@ -64,6 +71,18 @@ abbrev Slice (j : Port k) :=
 def split : ((p : Sid × X) → V p.2) ≃ ((j : Port k) → Slice t tag V j) :=
   (Equiv.piCongrSigmaFiber (f := owner t tag) (fun p => Equiv.refl (V p.2))).symm.trans
     (Equiv.piCurry fun j (p : { p : Sid × X // owner t tag p = j }) => V p.val.2)
+
+/-- Grouping a table by port preserves the value at each cell. -/
+theorem split_apply (T : (p : Sid × X) → V p.2) (j : Port k)
+    (p : { p : Sid × X // owner t tag p = j }) : split t tag V T j p = T p.val := by
+  unfold split
+  rfl
+
+/-- Reconstruct each cell by looking it up in its unique slice. -/
+theorem split_symm_apply (H : ∀ j, Slice t tag V j) (p : Sid × X) :
+    (split t tag V).symm H p = H (owner t tag p) ⟨p, rfl⟩ := by
+  unfold split
+  rfl
 
 /-- The target tables and the foreign table are independent, with their own
 typed uniform laws. Empty domains require no default typed input. -/
@@ -78,6 +97,7 @@ variable {V} {a b : ℕ} (enc : ∀ x, V x ↪ (Fin b → Bool))
   (addr : (Fin a → Bool) → Option (Sid × X))
 
 /-- Decode only addresses whose cells belong to port `j`. -/
+@[expose]
 def portAddr (j : Port k) (u : Fin a → Bool) : Option { p : Sid × X // owner t tag p = j } :=
   (addr u).bind fun p => if h : owner t tag p = j then some ⟨p, h⟩ else none
 
@@ -97,6 +117,7 @@ structure Plan (k b : ℕ) where
 
 /-- The local part of a query. On a hit no port contributes.
 An invalid input also has a zero correction. -/
+@[expose]
 def select (cache : Sid → (x : X) → Option (V x)) (u : Fin a → Bool) :
     Plan k b :=
   match addr u with
@@ -140,7 +161,8 @@ theorem combine_schedule (plan : (Fin a → Bool) → Plan k b)
 /-- The routed evaluation, expressed only in terms of disjoint tables and the
 local record of assignments. -/
 @[expose]
-def answer (H : ∀ j, Slice t tag V j) (cache : Sid → (x : X) → Option (V x)) :=
+def answer (H : ∀ j, Slice t tag V j) (cache : Sid → (x : X) → Option (V x)) :
+    (Fin a → Bool) → Fin b → Bool :=
   combine (select t tag enc addr cache) (fun j => raw t tag enc addr j (H j)) schedule
 
 /-- Agreement at every address for any initial sample and any history of writes. -/
@@ -156,7 +178,6 @@ theorem answer_eq (H : ∀ j, Slice t tag V j) (cache : Sid → (x : X) → Opti
   | some p =>
     rw [State.answer_some _ _ h]
     cases e : cache p.1 p.2 <;>
-      simp [select, h, e, raw, typedTableAnswer, portAddr, State.lookup, split,
-        Sigma.uncurry]
+      simp [select, h, e, raw, typedTableAnswer, portAddr, State.lookup, split_symm_apply]
 
 end Cslib.Crypto.Protocols.UC.Quantum.ProgrammableRO.Routing
