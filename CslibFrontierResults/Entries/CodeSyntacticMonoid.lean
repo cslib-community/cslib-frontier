@@ -69,8 +69,8 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     { paper := JurgensenKonstantinidis1997,
       theorem := "Proposition 8.2 (for I_pn, I_sn, I_in, I_on, I_pn,sn, I_in,on, I_pi, I_si, \
         I_h, I_solid), with the conditions of Table 8.1 and I_h",
-      locator := "Section 8, Table 8.1 and Proposition 8.2, pp. 570–571; Theorem 8.1 \
-        applicability, p. 574" }
+      locator := "Section 8, Table 8.1 and Proposition 8.2, pp. 570–571; Theorem 8.1, p. 571, \
+        and its applicability, p. 574" }
   ]
   theorems := [
     Cslib.Language.isInvariant_pShuffleCondition,
@@ -98,17 +98,26 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     Cslib.Language.exists_mulEquiv_syntacticMonoid_isHypercode_iff,
     Cslib.Language.exists_mulEquiv_syntacticMonoid_isSolid_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20699 at commit \
+    cb0cedb644 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 552–553, 555–556 and 569–574 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20699#issuecomment-7944842031; \
+    agent review, not human review."
   scope := "Defines the implicational conditions I_pn, I_sn, I_in, I_on (variables encoded as \
     lists of pairs, as in the shuffle relations `PShuffle` etc.), I_pi, I_si, I_ol-free, \
     I_solid = I_i ∧ I_ol-free (Table 8.1, p. 570) and I_h = ∀ n, I_on (p. 570), and proves \
     each invariant (Proposition 8.2, p. 571); I_pn,sn and I_in,on follow by \
-    `PointedPredicate.IsInvariant.and`. On the free monoid each condition defines its class \
-    from §6: the pn-, sn-, in-, on-codes (`IsAntichain (PShuffle n)` etc.), p-infix, s-infix, \
-    overlap-free, overlap-free infix (solid when the empty word is excluded) and hypercodes. \
-    Applies Theorem 8.1 to hypercodes and solid codes, two of the classes p. 574 names. The \
-    proofs are direct rather than through the general sufficient condition sketched in the \
-    proof idea. Not formalized: Example 8.2, Corollary 8.1 (it needs the subdirect \
-    irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the conditions I_ac, I_d \
-    and I_inter_n of Table 8.1 (not claimed invariant), and Theorem 8.1 instantiated for the \
-    shuffle classes."
+    `PointedPredicate.IsInvariant.and`. On the free monoid each condition defines its \
+    class from §6: the pn-, sn-, in-, on-codes (`IsAntichain (PShuffle n)` etc.), p-infix, \
+    s-infix, overlap-free, overlap-free infix (solid when the empty word is excluded) and \
+    hypercodes. Applies Theorem 8.1 to hypercodes and solid codes, two of the classes p. \
+    574 names. The proofs are direct rather than through the general sufficient condition \
+    sketched in the proof idea. The alphabet is arbitrary and the conditions admit the \
+    empty word (the source assumes a finite alphabet with |X| > 1 and L ⊆ X⁺); in the two \
+    Theorem 8.1 corollaries the finite alphabet over which the syntactic monoid is taken \
+    ranges existentially. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
+    subdirect irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the \
+    conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \
+    8.1 instantiated for the shuffle classes."
