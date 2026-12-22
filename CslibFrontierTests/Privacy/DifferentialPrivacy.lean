@@ -1223,7 +1223,7 @@ example :
     norm_num at h1 h2 ⊢
     linarith
   refine ⟨isPrivatePACLearner_privateERM_of_fintype_vcDim hH hvc
-    (by norm_num) (by norm_num) (by norm_num) hm_uc hm_dp,
+    (by norm_num) zero_le_one hm_uc hm_dp,
     privateERM_support_subset H hH 100000 1, by norm_num, by norm_num⟩
 
 /-- Tightness witness for `pointwiseSensitivity_privateERMUtility`: flipping one label changes the

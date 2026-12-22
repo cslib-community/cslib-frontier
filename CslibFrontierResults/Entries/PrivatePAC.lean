@@ -22,29 +22,34 @@ register_result "vadhan2016-private-pac" where
       locator := "August 9, 2016 tutorial manuscript, §8.1, printed pp. 67–68 (PDF pp. 68–69)" }
   ]
   theorems := [
+    Cslib.Privacy.privateERM_support_subset,
+    Cslib.Privacy.isPrivatePACLearner_privateERM_of_vcDim,
     Cslib.Privacy.isPrivatePACLearner_privateERM_of_fintype_vcDim
   ]
   corollaries := [
     Cslib.Privacy.pointwiseSensitivity_privateERMUtility,
-    Cslib.Privacy.privateERM_support_subset,
     Cslib.Privacy.differentiallyPrivate_privateERM,
-    Cslib.Privacy.privateERM_toOuterMeasure_gt_error_le_of_isRepresentative,
-    Cslib.Privacy.isPrivatePACLearner_privateERM_of_finite,
-    Cslib.Privacy.isPrivatePACLearner_privateERM_of_vcDim,
-    Cslib.Privacy.card_le_add_one_pow_of_shatters
+    Cslib.Privacy.isPrivatePACLearner_privateERM_of_finite
   ]
-  review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point primary-source check at \
-    1e233b7a1901 (see PR description; not human review): SOURCE PASS against Vadhan2016 (August \
-    9, 2016 tutorial manuscript PDF, SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §8.1 printed pp. 67–68 / \
-    PDF pp. 68–69, Definition 8.2 and Theorem 8.3; §1.4 & §4.1 context cross-checked); 2017 \
-    Springer chapter pagination and secondary references not directly inspected."
+  review := .recorded
   scope := "Information-theoretic / semantic private PAC learning (Definition 8.2) via the \
     discrete PMF exponential-mechanism learner privateERM over a finite nonempty concept class H \
-    under HammingAdjacent. Proves properness (support ⊆ H), exact (ε, 0)-DP over all worst-case \
-    neighboring labeled samples (matching Dwork–Roth normalization at sensitivity 1, avoiding the \
-    manuscript's 2ε factor), and agnostic (hence realizable) (α, β)-PAC accuracy over all \
-    probability measures D via both finite-class uniform convergence and VC uniform convergence \
-    with Perles–Sauer–Shelah (|H| ≤ (|α| + 1) ^ d). Computational efficiency and exact sampling \
-    cost are not modelled."
+    under HammingAdjacent. Primary theorems establish properness (privateERM_support_subset: \
+    support ⊆ H) together with exact (ε, 0)-DP over all worst-case neighboring labeled samples \
+    and agnostic (hence realizable, where optimalError D H = 0) (α, β)-PAC accuracy over all \
+    probability measures D in both the log |H| VC-uniform-convergence form \
+    (isPrivatePACLearner_privateERM_of_vcDim) and the finite-domain Perles–Sauer–Shelah \
+    d · log (|α| + 1) form (isPrivatePACLearner_privateERM_of_fintype_vcDim, via \
+    ncard_le_add_one_pow_of_shatters). Deviations from Vadhan2016 §8.1 Definitions 8.1–8.2 and \
+    Theorem 8.3: (1) IsPrivatePACLearner bounds expected hypothesis error \
+    (error D h > optimalError D C + α_err) over S ∼ D^m and h ∼ L S (matching Theorem 8.3's \
+    proof) rather than single-point challenge prediction h(x_{n+1}) = c(x_{n+1}); (2) it \
+    describes a single learner at fixed parameters (m, α_err, β_conf, ε_dp, δ_dp) rather than an \
+    asymptotic concept-class family C = (C_d) with n = poly(d), constant ε, and δ negligible in \
+    n and d; (3) Theorem 8.3's VC endpoints start directly from a finite shattering bound \
+    (∀ W, SetShatters H ↑W → W.card ≤ d) with explicit non-asymptotic sample bounds rather than \
+    assuming non-private PAC-learnability or formalizing PAC-learnable ↔ VC(C) ≤ poly(d) and the \
+    asymptotic poly(d) corollary; (4) exponentialMechanism uses Dwork–Roth 2Δ normalization at \
+    sensitivity 1, yielding exact (ε, 0)-DP rather than Vadhan's 2ε-DP (factor 4 in hm_dp); \
+    (5) properness is proved separately in privateERM_support_subset; (6) computational \
+    efficiency and exact sampling cost are not modelled."

@@ -40,19 +40,42 @@ pp. 67–68]).
   from `H` via `exponentialMechanism` at sensitivity `1` and budget `ε`. This always outputs a
   hypothesis in `H` (`privateERM_support_subset`) and achieves exact `(ε, 0)`-differential privacy
   (`differentiallyPrivate_privateERM`).
-* **Agnostic and realizable sample complexity:** combining the exponential-mechanism utility bound
-  on any representative sample (`privateERM_toOuterMeasure_gt_error_le_of_isRepresentative`) with
-  finite-class uniform convergence (`measure_pi_not_isRepresentative_le_of_log_le`) yields
-  `isPrivatePACLearner_privateERM_of_finite` with sample size
-  `max (8 log (4 |H| / β) / α², 4 (log |H| + log (2 / β)) / (ε α))` over all distributions (and
-  hence all realizable distributions, where `optimalError D H = 0`). On countable domains,
-  VC uniform convergence (`measure_pi_not_isRepresentative_le_of_uniformConvergenceSampleSize_le`)
-  gives `isPrivatePACLearner_privateERM_of_vcDim`, and on finite domains Perles–Sauer–Shelah
-  (`card_le_add_one_pow_of_shatters`, `|H| ≤ (|α| + 1) ^ d`) eliminates `|H|` in favor of
-  `d · log (|α| + 1)` (`isPrivatePACLearner_privateERM_of_fintype_vcDim`).
+* **Agnostic and realizable sample complexity:** combining an internal exponential-mechanism utility
+  bound on representative samples with finite-class uniform convergence
+  (`measure_pi_not_isRepresentative_le_of_log_le`) yields `isPrivatePACLearner_privateERM_of_finite`
+  with sample size `max (8 log (4 |H| / β) / α², 4 (log |H| + log (2 / β)) / (ε α))` over all
+  distributions (and hence all realizable distributions, where `optimalError D H = 0`). On countable
+  domains, VC uniform convergence
+  (`measure_pi_not_isRepresentative_le_of_uniformConvergenceSampleSize_le`) gives
+  `isPrivatePACLearner_privateERM_of_vcDim` (the `log |H|` bound in [Vadhan2016, §8.1, Theorem 8.3
+  proof]), and on finite domains Sauer–Shelah (`ncard_le_add_one_pow_of_shatters`,
+  `|H| ≤ (|α| + 1) ^ d`) eliminates `|H|` in favor of `d · log (|α| + 1)`
+  (`isPrivatePACLearner_privateERM_of_fintype_vcDim`).
 
-Learners are modelled as semantic Markov kernels `LabeledSample α β m → PMF (α → β)`;
-computational efficiency and exact sampling cost are not modelled.
+### Source-correspondence notes ([Vadhan2016, §8.1, Definitions 8.1–8.2 & Theorem 8.3])
+
+* **Hypothesis error vs. challenge-point prediction:** Definitions 8.1 and 8.2 ask that the learned
+  hypothesis predict a fresh sample `x_{n+1} ∼ D` correctly (`h(x_{n+1}) = c(x_{n+1})`) with high
+  probability. `IsPrivatePACLearner` instead bounds the expected probability (over `S ∼ D^m` and
+  `h ∼ L S`) that `error D h > optimalError D C + α_err` (matching Theorem 8.3's proof).
+* **Fixed parameters vs. asymptotic families:** Definition 8.2 is stated for a concept-class family
+  `C = (C_d)` with sample complexity `n = poly(d)`, constant `ε`, and `δ` negligible in `n` and `d`.
+  `IsPrivatePACLearner` describes a single learner at fixed `(m, α_err, β_conf, ε_dp, δ_dp)`.
+* **Agnostic vs. realizable:** The learner theorems quantify over `𝒟 = Set.univ`, strictly
+  strengthening Vadhan's realizable setting (`optimalError D H = 0`).
+* **Shattering bound vs. PAC-learnability equivalence:** Theorem 8.3 assumes "`C` is (non-privately)
+  PAC-learnable (equivalently, `VC(C) ≤ poly(d)`)" and concludes asymptotic sample complexity
+  `O(log |C|) ≤ O(d · VC(C)) = poly(d)`. Here we start directly from a finite shattering bound
+  `∀ W : Finset α, SetShatters H ↑W → W.card ≤ d` and give explicit non-asymptotic sample bounds,
+  without formalizing the non-private equivalence `PAC-learnable ↔ VC(C) ≤ poly(d)` or the
+  asymptotic `poly(d)` corollary.
+* **Properness:** `IsPrivatePACLearner` bundles differential privacy and accuracy; properness of
+  `privateERM` (`support ⊆ H`) is proved separately in `privateERM_support_subset`.
+* **Exponential-mechanism normalization and semantic model:** `exponentialMechanism` divides the
+  exponent by `2 * Δ = 2` (Dwork–Roth normalization), giving exact `(ε, 0)`-DP at parameter `ε`
+  rather than Vadhan's `2ε`-DP (accounting for the factor `4` in `hm_dp`). Learners are modelled as
+  semantic Markov kernels `LabeledSample α β m → PMF (α → β)` on a nonempty finite class `H` under
+  `HammingAdjacent`; computational efficiency and exact sampling cost are not modelled.
 
 ## Main definitions
 
@@ -65,18 +88,14 @@ computational efficiency and exact sampling cost are not modelled.
 
 * `Cslib.Privacy.pointwiseSensitivity_privateERMUtility`: `HammingAdjacent` sensitivity `1` of
   `privateERMUtility`.
-* `Cslib.Privacy.privateERM_support_subset`: `privateERM` is a proper learner.
+* `Cslib.Privacy.privateERM_support_subset`: `privateERM` is a proper learner (`support ⊆ H`).
 * `Cslib.Privacy.differentiallyPrivate_privateERM`: `(ε, 0)`-differential privacy of `privateERM`.
-* `Cslib.Privacy.privateERM_toOuterMeasure_gt_error_le_of_isRepresentative`: conditional accuracy
-  of `privateERM` on any representative sample.
 * `Cslib.Privacy.isPrivatePACLearner_privateERM_of_finite`: agnostic private PAC learning of finite
   classes on arbitrary measurable spaces.
 * `Cslib.Privacy.isPrivatePACLearner_privateERM_of_vcDim`: VC-dimension uniform-convergence rate
-  matching [Vadhan2016, §8.1, Theorem 8.3 proof].
-* `Cslib.Privacy.card_le_add_one_pow_of_shatters`: finite-domain Sauer–Shelah cardinality bound
-  `|H| ≤ (|α| + 1) ^ d`.
-* `Cslib.Privacy.isPrivatePACLearner_privateERM_of_fintype_vcDim`: headline generic private proper
-  PAC learner on finite domains ([Vadhan2016, §8.1, Theorem 8.3]).
+  with `log |H|` privacy term ([Vadhan2016, §8.1, Theorem 8.3]).
+* `Cslib.Privacy.isPrivatePACLearner_privateERM_of_fintype_vcDim`: finite-domain VC-dimension rate
+  with `d · log (|α| + 1)` privacy term ([Vadhan2016, §8.1, Theorem 8.3]).
 
 ## References
 
@@ -99,7 +118,19 @@ namespace Cslib.Privacy
    neighboring labeled samples;
 2. for every probability measure `D ∈ 𝒟`, the conditional excess-error probability
    `S ↦ (L S).toOuterMeasure {h | optimalError D C + α_err < error D h}` is `AEMeasurable` under
-   `D^m` and has expectation at most `β_conf` (mirroring `IsRPACLearnerFor`).
+   `D^m` and has expectation at most `β_conf`.
+
+Deviations from [Vadhan2016, §8.1, Definitions 8.1–8.2]:
+* Rather than asking that the learned hypothesis predict a single fresh point `x_{n+1} ∼ D`
+  correctly (`h(x_{n+1}) = c(x_{n+1})`) with high probability, this predicate bounds the expected
+  probability that `error D h > optimalError D C + α_err` (matching Theorem 8.3's proof).
+* Rather than an asymptotic concept-class family `C = (C_d)` with sample complexity `n = poly(d)`,
+  constant `ε`, and `δ` negligible in `n` and `d`, this predicate describes a single learner at
+  fixed parameters `(m, α_err, β_conf, ε_dp, δ_dp)`.
+* Properness (`(L S).support ⊆ C`) is not bundled here (for `privateERM`, see
+  `privateERM_support_subset`), and computational efficiency / sampling cost are not modelled.
+* Unlike `IsRPACLearnerFor`, which averages over random seeds the probability of a bad sample,
+  `IsPrivatePACLearner` averages over samples the probability of a bad output hypothesis.
 
 As with `DifferentiallyPrivate`, non-vacuity requires `0 < α_err < 1`, `0 < β_conf < 1`,
 `0 ≤ ε_dp`, and `δ_dp < 1`. -/
@@ -129,6 +160,11 @@ theorem privateERMUtility_apply {α β : Type*} [DecidableEq β] {m : ℕ}
     privateERMUtility S h = -(empiricalMiscount h S : ℝ) := by
   rfl
 
+private theorem empiricalMiscount_eq_sum_ite {α β : Type*} [DecidableEq β] {m : ℕ}
+    (h : α → β) (S : LabeledSample α β m) :
+    (empiricalMiscount h S : ℝ) = ∑ j : Fin m, if h (S j).1 ≠ (S j).2 then (1 : ℝ) else 0 := by
+  rw [empiricalMiscount, ← Finset.sum_boole]
+
 /-- Changing at most one labeled example changes `privateERMUtility` by at most `1`. -/
 theorem pointwiseSensitivity_privateERMUtility {α β : Type*} [DecidableEq β] {m : ℕ} :
     PointwiseSensitivity HammingAdjacent (privateERMUtility (α := α) (β := β) (m := m)) 1 := by
@@ -137,10 +173,8 @@ theorem pointwiseSensitivity_privateERMUtility {α β : Type*} [DecidableEq β] 
   by_cases heq : S₁ = S₂
   · subst heq; simp
   obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-  have hmis (S : LabeledSample α β m) :
-      (empiricalMiscount h S : ℝ) = ∑ j : Fin m, if h (S j).1 ≠ (S j).2 then (1 : ℝ) else 0 := by
-    rw [empiricalMiscount, ← Finset.sum_boole]
-  rw [hmis S₁, hmis S₂, ← Finset.sum_sub_distrib, Finset.sum_eq_single i]
+  rw [empiricalMiscount_eq_sum_ite h S₁, empiricalMiscount_eq_sum_ite h S₂,
+    ← Finset.sum_sub_distrib, Finset.sum_eq_single i]
   · split_ifs <;> norm_num
   · intro j _ hj
     rw [hS.eq_of_ne hi hj, sub_self]
@@ -193,7 +227,7 @@ private theorem measurable_privateERMUtility {α β : Type*} [MeasurableSpace α
   have heq : (fun S : LabeledSample α β m => privateERMUtility S h) =
       fun S => -(∑ i : Fin m, if h (S i).1 ≠ (S i).2 then (1 : ℝ) else 0) := by
     ext S
-    rw [privateERMUtility_apply, empiricalMiscount, ← Finset.sum_boole]
+    rw [privateERMUtility_apply, empiricalMiscount_eq_sum_ite]
   rw [heq]
   exact (Finset.measurable_sum Finset.univ fun i _ =>
     Measurable.ite (hmeas.preimage (measurable_pi_apply i))
@@ -235,11 +269,11 @@ private theorem measurable_privateERM_toOuterMeasure {α β : Type*} [Measurable
   · simpa [Set.indicator_of_mem (show h ∈ Subtype.val ⁻¹' E from hh)] using hpoint h
   · simp [Set.indicator_of_notMem (show h ∉ Subtype.val ⁻¹' E from hh)]
 
-/-- **Conditional accuracy of `privateERM` on a representative sample**: on any `α₁`-representative
+/-- Conditional accuracy of `privateERM` on a representative sample: on any `α₁`-representative
 sample `S` of size `m > 0` for `H` under `D`, whenever `2 (log |H| + log (1 / β_m)) ≤ ε α₂ m`,
 `privateERM H hH m ε S` outputs a hypothesis with error exceeding `optimalError D H + 2 α₁ + α₂`
 with probability at most `β_m`. -/
-theorem privateERM_toOuterMeasure_gt_error_le_of_isRepresentative
+private theorem privateERM_toOuterMeasure_gt_error_le_of_isRepresentative
     {α β : Type*} [MeasurableSpace α] [MeasurableSpace β] [DecidableEq β]
     (D : Measure (α × β)) [IsProbabilityMeasure D]
     {H : Finset (α → β)} (hH : H.Nonempty)
@@ -363,118 +397,123 @@ private theorem lintegral_privateERM_error_le_of_representative_bound
     _ = ENNReal.ofReal β_conf := by
         rw [← ENNReal.ofReal_add (by positivity) (by positivity), add_halves]
 
+/-- In the non-trivial confidence regime `0 < β_conf < 1`, the DP sample-size bound with `0 ≤ ε`
+forces positive `m`, `α_err`, and `ε`. -/
+private theorem pos_of_dp_budget {α β : Type*} {H : Finset (α → β)} (hH : H.Nonempty)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hβ1 : β_conf < 1) (hε : 0 ≤ ε)
+    (hm_dp : 4 * (Real.log H.card + Real.log (2 / β_conf)) ≤ ε * α_err * m) :
+    0 < m ∧ 0 < α_err ∧ 0 < ε := by
+  have hlog2 : 0 < Real.log (2 / β_conf) := Real.log_pos (by rw [one_lt_div hβ]; linarith)
+  have hlogH : 0 ≤ Real.log H.card := Real.log_nonneg (by exact_mod_cast hH.card_pos)
+  have hprod : 0 < ε * α_err * m := by linarith
+  have hm : 0 < m := by
+    by_contra hm0
+    rw [Nat.eq_zero_of_not_pos hm0, Nat.cast_zero, mul_zero] at hprod
+    linarith
+  have hε_pos : 0 < ε := lt_of_le_of_ne hε fun h0 => by
+    rw [← h0, zero_mul, zero_mul] at hprod
+    linarith
+  have hα_pos : 0 < α_err := by
+    by_contra hα
+    push Not at hα
+    have hle : ε * α_err * m ≤ 0 :=
+      mul_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos hε hα) (Nat.cast_nonneg m)
+    linarith
+  exact ⟨hm, hα_pos, hε_pos⟩
+
 /-- **Agnostic private PAC learning of finite classes**: on arbitrary measurable spaces `α`, `β`,
-a finite nonempty class `H` with measurable misclassification sets is properly `(α_err, β_conf)`-PAC
+a finite nonempty class `H` with measurable misclassification sets is `(α_err, β_conf)`-accurate
 and `(ε, 0)`-differentially privately learned over all distributions by `privateERM H hH m ε`
 whenever `8 log (4 |H| / β_conf) ≤ α_err² m` and
-`4 (log |H| + log (2 / β_conf)) ≤ ε α_err m`. -/
+`4 (log |H| + log (2 / β_conf)) ≤ ε α_err m`. Properness of `privateERM H hH m ε` (`support ⊆ H`)
+is proved separately in `privateERM_support_subset`. -/
 theorem isPrivatePACLearner_privateERM_of_finite
     {α β : Type*} [MeasurableSpace α] [MeasurableSpace β] [DecidableEq β]
     {H : Finset (α → β)} (hH : H.Nonempty)
     (hmeas : ∀ h ∈ H, MeasurableSet {p : α × β | h p.1 ≠ p.2})
-    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 < α_err) (hβ : 0 < β_conf) (hε : 0 < ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hm_uc : 8 * Real.log (4 * H.card / β_conf) ≤ α_err ^ 2 * m)
     (hm_dp : 4 * (Real.log H.card + Real.log (2 / β_conf)) ≤ ε * α_err * m) :
     IsPrivatePACLearner (privateERM H hH m ε) (H : Set (α → β)) Set.univ α_err β_conf ε 0 := by
-  refine ⟨differentiallyPrivate_privateERM H hH m hε.le, fun D _ _ =>
+  refine ⟨differentiallyPrivate_privateERM H hH m hε, fun D _ _ =>
     ⟨(measurable_privateERM_toOuterMeasure hH m ε hmeas _).aemeasurable, ?_⟩⟩
-  by_cases hβ1 : 1 ≤ β_conf
-  · exact lintegral_privateERM_error_le_of_one_le D hH (Or.inl hβ1)
-  push Not at hβ1
-  have hcard_ge : (1 : ℝ) ≤ H.card := by exact_mod_cast hH.card_pos
-  have hlog_pos : 0 < Real.log (4 * H.card / β_conf) :=
-    Real.log_pos (by rw [one_lt_div hβ]; linarith)
-  have hm : 0 < m := by
-    by_contra hm0
-    have hm_eq : m = 0 := Nat.eq_zero_of_not_pos hm0
-    rw [hm_eq, Nat.cast_zero, mul_zero] at hm_uc
-    linarith
+  by_cases htriv : 1 ≤ β_conf ∨ 1 ≤ α_err
+  · exact lintegral_privateERM_error_le_of_one_le D hH htriv
+  push Not at htriv
+  obtain ⟨hβ1, _⟩ := htriv
+  obtain ⟨hm, hα, hε_pos⟩ := pos_of_dp_budget hH hβ hβ1 hε hm_dp
   have huc := measure_pi_not_isRepresentative_le_of_log_le D hmeas
     (m := m) (ε := α_err / 4) (δ := β_conf / 2) (by positivity) (by positivity) (by
       rw [show 2 * (H.card : ℝ) / (β_conf / 2) = 4 * H.card / β_conf by
         field_simp [hβ.ne']; ring]
       linarith [show 2 * (m : ℝ) * (α_err / 4) ^ 2 = α_err ^ 2 * m / 8 by ring])
-  exact lintegral_privateERM_error_le_of_representative_bound D hH hm hα hβ hε huc hm_dp
+  exact lintegral_privateERM_error_le_of_representative_bound D hH hm hα hβ hε_pos huc hm_dp
 
-/-- **Generic private PAC learner with VC uniform convergence** ([Vadhan2016, §8.1, Theorem 8.3
-proof, pp. 67–68]): on a countable domain with measurable singletons, if every finite set shattered
-by the finite nonempty binary concept class `H` has at most `d` points, then `privateERM H hH m ε`
-is a proper `(α_err, β_conf)`-PAC, `(ε, 0)`-differentially private learner over all distributions
-once `m ≥ uniformConvergenceSampleSize d (α_err / 4) (β_conf / 2)` and
-`4 (log |H| + log (2 / β_conf)) ≤ ε α_err m`. -/
+/-- **Generic private PAC learner with VC uniform convergence** ([Vadhan2016, §8.1, Theorem 8.3,
+pp. 67–68], `log |H|` bound): on a countable domain with measurable singletons, if every finite set
+shattered by the finite nonempty binary concept class `H` has at most `d` points, then
+`privateERM H hH m ε` is an `(α_err, β_conf)`-accurate, `(ε, 0)`-differentially private agnostic
+PAC learner over all distributions once
+`m ≥ uniformConvergenceSampleSize d (α_err / 4) (β_conf / 2)` and
+`4 (log |H| + log (2 / β_conf)) ≤ ε α_err m`. Properness (`support ⊆ H`) is proved separately
+in `privateERM_support_subset`.
+
+Deviations from [Vadhan2016, §8.1, Theorem 8.3]: starts from a finite shattering bound rather than
+non-private PAC-learnability (neither `PAC-learnable ↔ VC(C) ≤ poly(d)` nor the asymptotic `poly(d)`
+corollary is formalized here), proves explicit non-asymptotic agnostic excess-error bounds in
+`IsPrivatePACLearner` rather than single-point realizable prediction, and uses Dwork–Roth `2Δ`
+exponential-mechanism normalization (`(ε, 0)`-DP rather than `2ε`-DP, yielding factor `4` in
+`hm_dp`). -/
 theorem isPrivatePACLearner_privateERM_of_vcDim
     {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α]
     {H : Finset (α → Bool)} (hH : H.Nonempty) {d : ℕ}
     (hvc : ∀ W : Finset α, SetShatters (H : Set (α → Bool)) ↑W → W.card ≤ d)
-    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 < α_err) (hβ : 0 < β_conf) (hε : 0 < ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hm_uc : uniformConvergenceSampleSize d (α_err / 4) (β_conf / 2) ≤ m)
     (hm_dp : 4 * (Real.log H.card + Real.log (2 / β_conf)) ≤ ε * α_err * m) :
     IsPrivatePACLearner (privateERM H hH m ε) (H : Set (α → Bool)) Set.univ α_err β_conf ε 0 := by
-  refine ⟨differentiallyPrivate_privateERM H hH m hε.le, fun D _ _ =>
+  refine ⟨differentiallyPrivate_privateERM H hH m hε, fun D _ _ =>
     ⟨(measurable_privateERM_toOuterMeasure hH m ε (fun _ _ => .of_discrete) _).aemeasurable, ?_⟩⟩
   by_cases htriv : 1 ≤ β_conf ∨ 1 ≤ α_err
   · exact lintegral_privateERM_error_le_of_one_le D hH htriv
   push Not at htriv
   obtain ⟨hβ1, hα1⟩ := htriv
-  have hlog2 : 0 < Real.log (2 / β_conf) := Real.log_pos (by rw [one_lt_div hβ]; linarith)
-  have hlogH : 0 ≤ Real.log H.card := Real.log_nonneg (by exact_mod_cast hH.card_pos)
-  have hm : 0 < m := by
-    by_contra hm0
-    have hm_eq : m = 0 := Nat.eq_zero_of_not_pos hm0
-    rw [hm_eq, Nat.cast_zero, mul_zero] at hm_dp
-    linarith
+  obtain ⟨hm, hα, hε_pos⟩ := pos_of_dp_budget hH hβ hβ1 hε hm_dp
   have huc := measure_pi_not_isRepresentative_le_of_uniformConvergenceSampleSize_le D hvc
     (m := m) (ε := α_err / 4) (δ := β_conf / 2) (by positivity) (by linarith) (by positivity) hm_uc
-  exact lintegral_privateERM_error_le_of_representative_bound D hH hm hα hβ hε huc hm_dp
+  exact lintegral_privateERM_error_le_of_representative_bound D hH hm hα hβ hε_pos huc hm_dp
 
-/-- **Finite-domain Perles–Sauer–Shelah cardinality bound**: if every finite set shattered by
-`H : Finset (α → Bool)` on a finite domain `α` has at most `d` points, then
-`|H| ≤ (|α| + 1) ^ d`. -/
-theorem card_le_add_one_pow_of_shatters {α : Type*} [Fintype α]
-    {H : Finset (α → Bool)} {d : ℕ}
-    (hvc : ∀ W : Finset α, SetShatters (H : Set (α → Bool)) ↑W → W.card ≤ d) :
-    H.card ≤ (Fintype.card α + 1) ^ d := by
-  let e : Fin (Fintype.card α) ≃ α := (Fintype.equivFin α).symm
-  have hinj : Function.Injective (fun (h : α → Bool) (i : Fin (Fintype.card α)) => h (e i)) := by
-    intro h₁ h₂ heq
-    funext x
-    simpa [e] using congrFun heq (e.symm x)
-  have hrest : restriction (H : Set (α → Bool)) e =
-      (fun (h : α → Bool) (i : Fin (Fintype.card α)) => h (e i)) '' (H : Set (α → Bool)) := by
-    ext v
-    simp only [mem_restriction, Set.mem_image, funext_iff]
-  calc H.card
-      = (H : Set (α → Bool)).ncard := (Set.ncard_coe_finset H).symm
-    _ = (restriction (H : Set (α → Bool)) e).ncard := by
-        rw [hrest, Set.ncard_image_of_injective (H : Set (α → Bool)) hinj]
-    _ ≤ growthFunction (H : Set (α → Bool)) (Fintype.card α) :=
-        ncard_restriction_le_growthFunction (H : Set (α → Bool)) e
-    _ ≤ (Fintype.card α + 1) ^ d :=
-        growthFunction_le_add_one_pow hvc (Fintype.card α)
-
-/-- **Generic proper private PAC learner on finite domains** ([Vadhan2016, §8.1, Theorem 8.3,
-pp. 67–68]): for any finite domain `α` with measurable singletons and any finite nonempty binary
-concept class `H` whose shattered subsets have size at most `d`, `privateERM H hH m ε` is a proper
-`(α_err, β_conf)`-PAC, `(ε, 0)`-differentially private learner over all distributions once
+/-- **Generic private PAC learner on finite domains** ([Vadhan2016, §8.1, Theorem 8.3, pp. 67–68],
+Perles–Sauer–Shelah form): for any finite domain `α` with measurable singletons and any finite
+nonempty binary concept class `H` whose shattered subsets have size at most `d`,
+`privateERM H hH m ε` is an `(α_err, β_conf)`-accurate, `(ε, 0)`-differentially private agnostic
+PAC learner over all distributions once
 `m ≥ uniformConvergenceSampleSize d (α_err / 4) (β_conf / 2)` and
-`4 (d log (|α| + 1) + log (2 / β_conf)) ≤ ε α_err m`. In particular, for `α = Fin k → Bool`
-(`|α| = 2 ^ k`), the sample complexity is `O(max((d k + log (1 / β)) / (ε α),
-(d log (1 / α) + log (1 / β)) / α²))`. -/
+`4 (d log (|α| + 1) + log (2 / β_conf)) ≤ ε α_err m`. Properness (`support ⊆ H`) is proved
+separately in `privateERM_support_subset`. In particular, for `α = Fin k → Bool` (`|α| = 2 ^ k`),
+the sample complexity is `O(max((d k + log (1 / β)) / (ε α), (d log (1 / α) + log (1 / β)) / α²))`.
+
+Deviations from [Vadhan2016, §8.1, Theorem 8.3]: starts from a finite shattering bound rather than
+non-private PAC-learnability (neither `PAC-learnable ↔ VC(C) ≤ poly(d)` nor the asymptotic `poly(d)`
+corollary is formalized here), uses `|H| ≤ (|α| + 1) ^ d` (`ncard_le_add_one_pow_of_shatters`),
+proves explicit non-asymptotic agnostic excess-error bounds in `IsPrivatePACLearner` rather than
+single-point realizable prediction, and uses Dwork–Roth `2Δ` exponential-mechanism normalization
+(`(ε, 0)`-DP rather than `2ε`-DP, yielding factor `4` in `hm_dp`). -/
 theorem isPrivatePACLearner_privateERM_of_fintype_vcDim
     {α : Type*} [Fintype α] [MeasurableSpace α] [MeasurableSingletonClass α]
     {H : Finset (α → Bool)} (hH : H.Nonempty) {d : ℕ}
     (hvc : ∀ W : Finset α, SetShatters (H : Set (α → Bool)) ↑W → W.card ≤ d)
-    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 < α_err) (hβ : 0 < β_conf) (hε : 0 < ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hm_uc : uniformConvergenceSampleSize d (α_err / 4) (β_conf / 2) ≤ m)
     (hm_dp : 4 * (d * Real.log (Fintype.card α + 1) + Real.log (2 / β_conf)) ≤ ε * α_err * m) :
     IsPrivatePACLearner (privateERM H hH m ε) (H : Set (α → Bool)) Set.univ α_err β_conf ε 0 := by
   have hcard_pos : (0 : ℝ) < H.card := by exact_mod_cast hH.card_pos
   have hlog_le : Real.log (H.card : ℝ) ≤ d * Real.log (Fintype.card α + 1) := by
     have hpow : (H.card : ℝ) ≤ ((Fintype.card α : ℝ) + 1) ^ d := by
-      exact_mod_cast card_le_add_one_pow_of_shatters hvc
+      exact_mod_cast (Set.ncard_coe_finset H).symm.trans_le (ncard_le_add_one_pow_of_shatters hvc)
     calc Real.log (H.card : ℝ)
         ≤ Real.log (((Fintype.card α : ℝ) + 1) ^ d) := Real.log_le_log hcard_pos hpow
       _ = d * Real.log ((Fintype.card α : ℝ) + 1) := Real.log_pow _ _
-  exact isPrivatePACLearner_privateERM_of_vcDim hH hvc hα hβ hε hm_uc (by linarith)
+  exact isPrivatePACLearner_privateERM_of_vcDim hH hvc hβ hε hm_uc (by linarith)
 
 end Cslib.Privacy
