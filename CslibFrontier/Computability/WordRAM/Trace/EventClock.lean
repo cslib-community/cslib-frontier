@@ -14,8 +14,9 @@ public import CslibFrontier.Computability.WordRAM.Trace.PublicClock
 # Event rows from the public clock action stream
 
 The state comparisons and event emitters share the same actions and predecessor rows.
-The comparison prefix is unchanged. Every later block gives the formatted event for
-the predecessor state, including inactive ticks.
+The augmented `circuitry` retains the comparison prefix by `eval_circuitry_checks`.
+For each later block, `eval_circuitry_event_state` identifies the formatted event
+from the predecessor state, including inactive ticks.
 -/
 
 public section
@@ -24,9 +25,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.EventOutput
 
 open Circuits Circuits.Boolean BinaryChoice Jobs PublicControl RowAdjacency
 open PublicWiring PublicBuses OutputBuses PublicClock
-
-/-- Width of the two state rows and the input slot. -/
-abbrev auxWidth (r w k : ℕ) := rowWidth r k + (rowWidth r k + (w + 1))
 
 /-- Read the status and packet from a comparison row. -/
 def emitterPins (r w k : ℕ) :
