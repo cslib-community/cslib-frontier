@@ -12,7 +12,6 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 

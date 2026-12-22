@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Ex
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple.Graph
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Polynomial calculus degree lower bound for the graph ordering principle
@@ -357,8 +358,7 @@ theorem le_of_refutableInDegree_graphOrdering {s c : ℝ} {D e : ℕ}
       boolAxioms (Fin n × Fin n) 𝕜) e) : D ≤ e := by
   by_contra! hlt
   refine not_refutableInDegree_graphOrdering hexp hs (K := e) ?_ he
-  have : (e : ℝ) + 1 ≤ D := by exact_mod_cast hlt
-  linarith
+  cast_linarith
 
 /-- The lower bound of `le_of_refutableInDegree_graphOrdering` for `PCR`. -/
 theorem le_of_refutableInDegree_graphOrdering_pcr {s c : ℝ} {D e : ℕ}
