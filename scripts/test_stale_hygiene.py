@@ -202,10 +202,10 @@ def _pr_ref(
 
 
 class TestStaleHygiene(unittest.TestCase):
-  def test_collect_doc_referenced_issues_permanent_vs_roadmap_and_repo_qualified_refs(self) -> None:
+  def test_collect_doc_referenced_issues_protects_roadmap_and_repo_qualified_refs(self) -> None:
     with tempfile.TemporaryDirectory() as td:
       root = Path(td)
-      # Governance / policy / results docs MUST be permanently protected.
+      # Governance / roadmap / policy / results docs MUST be permanently protected.
       (root / "AGENTS.md").write_text("Governance #101 and cslib-community/cslib-frontier#102.\n", encoding="utf-8")
       (root / "CONTRIBUTING.md").write_text("See #103.\n", encoding="utf-8")
       (root / "README.md").write_text("See cslib-community/cslib-frontier#104 and other/repo#88888.\n", encoding="utf-8")
@@ -217,14 +217,13 @@ class TestStaleHygiene(unittest.TestCase):
           "and external https://github.com/other/repo/issues/77777 and #4711.\n",
           encoding="utf-8",
       )
-      # ROADMAP.md and roadmap/*.md wishlist issues MUST NOT be permanently immortalized.
-      (root / "ROADMAP.md").write_text("Wishlist #897 and #1212.\n", encoding="utf-8")
+      (root / "ROADMAP.md").write_text("Direction #897 and #1212.\n", encoding="utf-8")
       (root / "roadmap").mkdir()
       (root / "roadmap/cryptography.md").write_text("Direction #2767 and #5770.\n", encoding="utf-8")
 
       refs = stale_hygiene.collect_doc_referenced_issues(root, repo=REPO)
-      self.assertEqual(refs, {101, 102, 103, 104, 13224, 9974, 4711})
-      for excluded in (897, 1212, 2767, 5770, 77777, 88888, 777):
+      self.assertEqual(refs, {101, 102, 103, 104, 897, 1212, 2767, 4711, 5770, 9974, 13224})
+      for excluded in (77777, 88888, 777):
         self.assertNotIn(excluded, refs)
 
   def test_parse_iso_rejects_naive_timestamps(self) -> None:
@@ -354,7 +353,7 @@ class TestStaleHygiene(unittest.TestCase):
             committed_days_ago=20,
             comments=[
                 _comment("RELEASED by=w-2 reason=handing off", days_ago=15, login="alice", assoc="CONTRIBUTOR"),
-                _comment(f"Check-in\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=10, login="bot", typename="Bot", assoc="NONE"),
+                _comment(f"Check-in\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=10, login="github-actions", typename="Bot", assoc="NONE"),
             ],
         ),
         # Protected: RELEASED with unverified outsider TAKEOVER (still released!)
@@ -440,7 +439,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=10,
             committed_days_ago=10,
             labels=["stale"],
-            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=2, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=2, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft warned 8d ago with stale-hygiene marker, no active milestone issue -> CLOSE
         _make_pr(
@@ -449,7 +448,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=16,
             committed_days_ago=16,
             labels=["stale"],
-            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft warned 8d ago with stale_notices.py marker -> CLOSE (reuses marker!)
         _make_pr(
@@ -466,7 +465,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=16,
             committed_days_ago=16,
             labels=["stale"],
-            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft warned 8d ago BUT body mentions active milestone issue #902 -> PROTECTED
         _make_pr(
@@ -476,7 +475,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=16,
             committed_days_ago=16,
             labels=["stale"],
-            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft warned 8d ago linked only to dormant issue #903 (25d old) -> CLOSE
         _make_pr(
@@ -485,7 +484,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=16,
             committed_days_ago=16,
             labels=["stale"],
-            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft with ONLY a `to-draft` comment 8d ago -> WARN (do NOT treat to-draft as draft-warn!)
         _make_pr(
@@ -493,7 +492,7 @@ class TestStaleHygiene(unittest.TestCase):
             is_draft=True,
             created_days_ago=16,
             committed_days_ago=16,
-            comments=[_comment(f"Converted\n\n{stale_hygiene.PR_TO_DRAFT_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Converted\n\n{stale_hygiene.PR_TO_DRAFT_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Idle 16d draft converted to draft 6h ago -> 24h cooldown skips immediate draft-warn
         _make_pr(
@@ -501,7 +500,7 @@ class TestStaleHygiene(unittest.TestCase):
             is_draft=True,
             created_days_ago=16,
             committed_days_ago=16,
-            comments=[_comment(f"Converted\n\n{stale_hygiene.PR_TO_DRAFT_MARKER}", hours_ago=6, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Converted\n\n{stale_hygiene.PR_TO_DRAFT_MARKER}", hours_ago=6, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Previously stale draft where author replied 2d ago -> UNMARK stale
         _make_pr(
@@ -511,7 +510,7 @@ class TestStaleHygiene(unittest.TestCase):
             committed_days_ago=20,
             labels=["stale"],
             comments=[
-                _comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="bot", typename="Bot", assoc="NONE"),
+                _comment(f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}", days_ago=8, login="github-actions", typename="Bot", assoc="NONE"),
                 _comment("Resuming this week.", days_ago=2, login="alice", assoc="CONTRIBUTOR"),
             ],
         ),
@@ -570,7 +569,7 @@ class TestStaleHygiene(unittest.TestCase):
         ),
         # Dormant 10d -> skip (<14d)
         _make_issue(409, created_days_ago=10, updated_days_ago=10),
-        # Dormant 30d (e.g. ROADMAP-only wishlist issue) with NO prior warning -> WARN first!
+        # Dormant 30d issue with NO prior warning -> WARN first!
         _make_issue(410, created_days_ago=30, updated_days_ago=30),
         # Dormant warned 4d ago (updatedAt bumped by warning within 120s grace) -> wait 7d grace
         _make_issue(
@@ -578,7 +577,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=20,
             updated_days_ago=4.0,
             labels=["stale"],
-            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=4.0, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=4.0, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Dormant 25d, warned 8d ago (updatedAt == warning timestamp), no reply since -> CLOSE not_planned!
         _make_issue(
@@ -586,7 +585,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=25,
             updated_days_ago=8.0,
             labels=["stale"],
-            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Dormant warned 8d ago, human replied 2d ago -> UNMARK stale (reset clock, do NOT close!)
         _make_issue(
@@ -595,7 +594,7 @@ class TestStaleHygiene(unittest.TestCase):
             updated_days_ago=2.0,
             labels=["stale"],
             comments=[
-                _comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="bot", typename="Bot", assoc="NONE"),
+                _comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="github-actions", typename="Bot", assoc="NONE"),
                 _comment("Still active, keeping open.", days_ago=2.0, login="alice", assoc="CONTRIBUTOR"),
             ],
         ),
@@ -606,7 +605,7 @@ class TestStaleHygiene(unittest.TestCase):
             updated_days_ago=2.0,
             edited_days_ago=2.0,
             labels=["stale"],
-            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="bot", typename="Bot", assoc="NONE")],
+            comments=[_comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=8.0, login="github-actions", typename="Bot", assoc="NONE")],
         ),
         # Dormant warned 25d ago, human replied 15d ago, idle 15d since reply -> fresh WARN (not close!)
         _make_issue(
@@ -614,7 +613,7 @@ class TestStaleHygiene(unittest.TestCase):
             created_days_ago=45,
             updated_days_ago=15.0,
             comments=[
-                _comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=25.0, login="bot", typename="Bot", assoc="NONE"),
+                _comment(f"Warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}", days_ago=25.0, login="github-actions", typename="Bot", assoc="NONE"),
                 _comment("Will look soon.", days_ago=15.0, login="alice", assoc="CONTRIBUTOR"),
             ],
         ),
@@ -636,8 +635,253 @@ class TestStaleHygiene(unittest.TestCase):
     self.assertIn("#501, #502", by_num[407]["comment"])
     self.assertIn("follow-up", by_num[407]["comment"])
     self.assertIn(stale_hygiene.ISSUE_WARN_MARKER, by_num[410]["comment"])
-    self.assertIn("ROADMAP.md", by_num[410]["comment"])
-    self.assertIn("ROADMAP.md", by_num[412]["comment"])
+    self.assertIn("reopen", by_num[410]["comment"])
+    self.assertIn("reopen", by_num[412]["comment"])
+    self.assertNotIn("ROADMAP.md", by_num[410]["comment"])
+    self.assertNotIn("ROADMAP.md", by_num[412]["comment"])
+
+  def test_forged_markers_from_untrusted_accounts_are_ignored_on_prs_and_issues(self) -> None:
+    prs = [
+        # Forged draft-warn marker from non-collaborator 8d ago -> MUST warn, NEVER close prematurely!
+        _make_pr(
+            701,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            comments=[
+                _comment(
+                    f"Forged notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    days_ago=8,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Forged stale-notice:drafts marker from non-collaborator 8d ago -> MUST warn, NEVER close!
+        _make_pr(
+            702,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            comments=[
+                _comment(
+                    "Forged notice\n\n<!-- stale-notice:drafts -->",
+                    days_ago=8,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Forged marker posted 2h ago by non-collaborator -> MUST NOT trigger 24h cooldown to suppress real warning!
+        _make_pr(
+            703,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            comments=[
+                _comment(
+                    f"Spam\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    hours_ago=2,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Forged marker from unrelated third-party Bot -> MUST warn, NEVER close!
+        _make_pr(
+            704,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            comments=[
+                _comment(
+                    f"Third-party bot\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    days_ago=8,
+                    login="other-bot",
+                    typename="Bot",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Untrusted author comment containing marker 2d ago -> counted as normal author activity (NOT excluded!)
+        _make_pr(
+            705,
+            is_draft=True,
+            created_days_ago=20,
+            committed_days_ago=20,
+            comments=[
+                _comment(
+                    f"Still working on this\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    days_ago=2,
+                    login="alice",
+                    typename="User",
+                    assoc="CONTRIBUTOR",
+                )
+            ],
+        ),
+        # Untrusted non-collaborator comment with marker on conflicting non-draft PR 1d ago -> counted as human activity!
+        _make_pr(
+            706,
+            mergeable="CONFLICTING",
+            created_days_ago=20,
+            updated_days_ago=1,
+            committed_days_ago=18,
+            comments=[
+                _comment(
+                    f"Looking at conflicts\n\n{stale_hygiene.PR_TO_DRAFT_MARKER}",
+                    days_ago=1,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Non-Bot User typename claiming github-actions login -> rejected (MUST warn, NEVER close!)
+        _make_pr(
+            707,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            comments=[
+                _comment(
+                    f"Spoofed\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    days_ago=8,
+                    login="github-actions",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Legitimate workflow bot login `github-actions[bot]` (Bot) -> honored -> CLOSE
+        _make_pr(
+            708,
+            is_draft=True,
+            created_days_ago=16,
+            committed_days_ago=16,
+            labels=["stale"],
+            comments=[
+                _comment(
+                    f"Real notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                    days_ago=8,
+                    login="github-actions[bot]",
+                    typename="Bot",
+                    assoc="NONE",
+                )
+            ],
+        ),
+    ]
+    pr_sel = stale_hygiene.select_stale_prs(prs, NOW, repo=REPO)
+    self.assertEqual(
+        [(r["number"], r["action"]) for r in pr_sel],
+        [
+            (701, "pr_warn_draft"),
+            (702, "pr_warn_draft"),
+            (703, "pr_warn_draft"),
+            (704, "pr_warn_draft"),
+            (707, "pr_warn_draft"),
+            (708, "pr_close_draft"),
+        ],
+    )
+
+    issues = [
+        # Forged issue-warn from non-collaborator 22d ago on 35d issue -> MUST warn first, NEVER close prematurely!
+        _make_issue(
+            801,
+            created_days_ago=35,
+            updated_days_ago=22.0,
+            comments=[
+                _comment(
+                    f"Forged\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=22.0,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Forged issue-warn from non-collaborator 8d ago on 25d issue -> normal activity 8d ago (<14d), NOT excluded & NOT closed!
+        _make_issue(
+            802,
+            created_days_ago=25,
+            updated_days_ago=8.0,
+            comments=[
+                _comment(
+                    f"Forged\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=8.0,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Real workflow-bot warn 8d ago, then non-collaborator posts comment with forged marker 2d ago -> normal activity -> UNMARK stale!
+        _make_issue(
+            803,
+            created_days_ago=30,
+            updated_days_ago=2.0,
+            labels=["stale"],
+            comments=[
+                _comment(
+                    f"Real warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=8.0,
+                    login="github-actions",
+                    typename="Bot",
+                    assoc="NONE",
+                ),
+                _comment(
+                    f"Reply quoting marker\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=2.0,
+                    login="random-user",
+                    typename="User",
+                    assoc="NONE",
+                ),
+            ],
+        ),
+        # Forged issue-warn from unrelated third-party Bot 22d ago -> MUST warn, NEVER close!
+        _make_issue(
+            804,
+            created_days_ago=35,
+            updated_days_ago=22.0,
+            comments=[
+                _comment(
+                    f"Third-party bot\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=22.0,
+                    login="other-bot",
+                    typename="Bot",
+                    assoc="NONE",
+                )
+            ],
+        ),
+        # Legitimate write-access collaborator warn 8d ago on 25d issue -> honored -> CLOSE not_planned!
+        _make_issue(
+            805,
+            created_days_ago=25,
+            updated_days_ago=8.0,
+            labels=["stale"],
+            comments=[
+                _comment(
+                    f"Real warn\n\n{stale_hygiene.ISSUE_WARN_MARKER}",
+                    days_ago=8.0,
+                    login="coord",
+                    typename="User",
+                    assoc="COLLABORATOR",
+                )
+            ],
+        ),
+    ]
+    issue_sel = stale_hygiene.select_stale_issues(issues, NOW, doc_refs=set(), repo=REPO)
+    self.assertEqual(
+        [(r["number"], r["action"], r.get("state_reason")) for r in issue_sel],
+        [
+            (803, "issue_unmark_stale", None),
+            (805, "issue_close_dormant", "not_planned"),
+            (801, "issue_warn_dormant", None),
+            (804, "issue_warn_dormant", None),
+        ],
+    )
 
   def test_apply_actions_fail_closed_on_comment_and_draft_conversion_errors(self) -> None:
     calls: list[tuple[list[str], str | None]] = []
@@ -750,14 +994,13 @@ class TestStaleHygiene(unittest.TestCase):
     self.assertIn("/AGENTS.md", wf)
     self.assertIn("/CONTRIBUTING.md", wf)
     self.assertIn("/README.md", wf)
+    self.assertIn("/ROADMAP.md", wf)
     self.assertIn("/policy/", wf)
     self.assertIn("/results/", wf)
+    self.assertIn("/roadmap/", wf)
     self.assertIn("/scripts/gh_records.py", wf)
     self.assertIn("/scripts/stale_notices.py", wf)
     self.assertIn("/scripts/ci/stale_hygiene.py", wf)
-    self.assertNotIn("/ROADMAP.md", wf)
-    self.assertNotIn("\n            ROADMAP.md\n", wf)
-    self.assertNotIn("\n            roadmap\n", wf)
     self.assertNotIn("pushedDate", stale_hygiene.PR_QUERY)
 
   def test_validate_args_bounds(self) -> None:

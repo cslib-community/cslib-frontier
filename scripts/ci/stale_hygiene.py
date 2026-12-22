@@ -16,12 +16,13 @@ PR cadence:
 - Non-draft PRs are never closed directly: 48h+ unanswered `REQUEST_CHANGES` (from a write-access
   reviewer at the current head) or 14d+ conflicting PRs without code/author activity are converted
   to draft with a brief comment.
-- Draft PRs idle >= 7d without a post-activity check-in notice receive one polite check-in comment
+- Draft PRs idle >= 7d without a trusted post-activity check-in notice (from the GitHub Actions
+  workflow bot or a write-access account) receive one polite check-in comment
   (`<!-- stale-hygiene:draft-warn -->`, also recognizing `stale_notices.py` markers) and the
   `stale` label.
-- Draft PRs idle >= 14d total, >= 7d after a marked check-in notice with no subsequent author
-  activity, and with no active recent linked milestone issue are closed with a reopen-anytime
-  comment (keeping the branch intact).
+- Draft PRs idle >= 14d total, >= 7d after a trusted marked check-in notice with no subsequent
+  author activity, and with no active recent linked milestone issue are closed with a
+  reopen-anytime comment (keeping the branch intact).
 - PRs in the merge queue, carrying a protected label, or with an active `RELEASED`, live `CLAIM`,
   or active `HOLD` record are never auto-drafted or auto-closed.
 
@@ -30,15 +31,14 @@ Issue cadence:
   activity/merge are closed as `completed` with a brief comment naming the merged PR(s).
 - Dormant issues (0 open PRs, 0 merged PRs) follow a 2-step cycle: at >= 14d inactivity, add the
   `stale` label and post one polite warning (`<!-- stale-hygiene:issue-warn -->`); any reply or
-  update clears `stale` and resets the clock; at >= 21d inactivity and >= 7d post-warning with no
-  activity since, post a reopen-anytime comment and close as `not_planned`.
+  update clears `stale` and resets the clock; at >= 21d inactivity and >= 7d post-warning (from a
+  trusted workflow bot or write-access account) with no activity since, post a reopen-anytime
+  comment and close as `not_planned`.
 - Hard permanent protections: `PROTECTED_LABELS` (`keep-open`, `pinned`, `queue-freeze`),
   `PROTECTED_ISSUE_AUTHORS` (`github-actions`, `github-actions[bot]`, `app/github-actions`),
   any open same-repo cross-referenced PR (deferred to the next run if that PR closes in this run),
   truncated GraphQL lists (fail-closed), and references in `AGENTS.md`, `CONTRIBUTING.md`,
-  `README.md`, `policy/*.md`, or `results/*.md`. Dormant `ROADMAP.md`/`roadmap/*.md`-only wishlist
-  issues without those protections go through the 14d-warn -> 21d-close cycle while their roadmap
-  entries remain untouched.
+  `README.md`, `ROADMAP.md`, `policy/*.md`, `results/*.md`, or `roadmap/*.md`.
 """
 
 from __future__ import annotations
@@ -64,11 +64,12 @@ import stale_notices as sn  # noqa: E402
 DEFAULT_REPO = "cslib-community/cslib-frontier"
 STALE_LABEL = "stale"
 PROTECTED_LABELS: frozenset[str] = frozenset({"keep-open", "pinned", "queue-freeze"})
-PROTECTED_ISSUE_AUTHORS: frozenset[str] = frozenset(
+WORKFLOW_BOT_LOGINS: frozenset[str] = frozenset(
     {"github-actions", "github-actions[bot]", "app/github-actions"}
 )
-PERMANENT_DOC_FILES: tuple[str, ...] = ("AGENTS.md", "CONTRIBUTING.md", "README.md")
-PERMANENT_DOC_DIRS: tuple[str, ...] = ("policy", "results")
+PROTECTED_ISSUE_AUTHORS: frozenset[str] = WORKFLOW_BOT_LOGINS
+PERMANENT_DOC_FILES: tuple[str, ...] = ("AGENTS.md", "CONTRIBUTING.md", "README.md", "ROADMAP.md")
+PERMANENT_DOC_DIRS: tuple[str, ...] = ("policy", "results", "roadmap")
 
 HASH_ISSUE_REF_RE = re.compile(r"(?<![/\w])#(\d+)\b")
 HYGIENE_MARKER = "stale-hygiene"
@@ -117,13 +118,12 @@ ISSUE_MERGED_CLOSE_COMMENT = (
 )
 ISSUE_DORMANT_WARN_COMMENT = (
     "Marking stale after {days}+ days of inactivity; any reply resets the clock. Otherwise this "
-    "issue will be closed in {grace_days} days (any roadmap entry in `ROADMAP.md`/`roadmap/` "
-    "remains untouched, and the issue can be reopened anytime).\n\n" + ISSUE_WARN_MARKER
+    "issue will be closed in {grace_days} days (and can be reopened anytime).\n\n"
+    + ISSUE_WARN_MARKER
 )
 ISSUE_DORMANT_CLOSE_COMMENT = (
     "Closing as stale after {days}+ days of inactivity and {grace_days}+ days since the stale "
-    "notice (any roadmap entry in `ROADMAP.md`/`roadmap/` remains untouched) — feel free to "
-    "reopen anytime."
+    "notice — feel free to reopen anytime."
 )
 
 
@@ -157,11 +157,7 @@ def extract_issue_refs(text: str, repo: str = DEFAULT_REPO) -> set[int]:
 
 
 def collect_doc_referenced_issues(repo_root: Path = ROOT, repo: str = DEFAULT_REPO) -> set[int]:
-  """Return issue numbers referenced in permanent governance, policy, or results docs.
-
-  Intentionally excludes `ROADMAP.md` and `roadmap/*.md` so dormant unowned wishlist issues
-  without `keep-open`/`pinned`/open PRs can follow the polite 14d-warn -> 21d-close cycle.
-  """
+  """Return issue numbers referenced in protected governance, roadmap, policy, or results docs."""
   refs: set[int] = set()
   paths: list[Path] = [repo_root / name for name in PERMANENT_DOC_FILES]
   for sub in PERMANENT_DOC_DIRS:
@@ -206,31 +202,68 @@ def _is_writer(author_obj: object, author_association: object) -> bool:
   return assoc in gr.COORDINATOR_ASSOCIATIONS
 
 
-def _has_exact_marker(post: gr.Post, markers: frozenset[str]) -> bool:
-  if post.kind == "body":
+def _is_workflow_bot(author_obj: object) -> bool:
+  if not isinstance(author_obj, dict):
+    return False
+  login, is_bot = _author_login_and_bot(author_obj)
+  login_lower = login.strip().lower()
+  if login_lower not in WORKFLOW_BOT_LOGINS:
+    return False
+  typename = author_obj.get("__typename")
+  return (
+      is_bot
+      or typename is None
+      or login_lower in ("github-actions[bot]", "app/github-actions")
+  )
+
+
+def _is_trusted_notice_author(author_obj: object, author_association: object) -> bool:
+  """Return True if an author is a write-access human account or the workflow bot identity."""
+  return _is_writer(author_obj, author_association) or _is_workflow_bot(author_obj)
+
+
+def _is_trusted_notice_post(
+    post: gr.Post, trusted_notice_seqs: set[int] | None = None
+) -> bool:
+  if trusted_notice_seqs is not None:
+    return post.seq in trusted_notice_seqs
+  return post.writer or post.author.strip().lower() in WORKFLOW_BOT_LOGINS
+
+
+def _has_exact_marker(
+    post: gr.Post,
+    markers: frozenset[str],
+    trusted_notice_seqs: set[int] | None = None,
+) -> bool:
+  if post.kind == "body" or not _is_trusted_notice_post(post, trusted_notice_seqs):
     return False
   return any(line.strip() in markers for _, line in post.unfenced_lines())
 
 
-def _is_any_hygiene_notice(post: gr.Post) -> bool:
+def _is_any_hygiene_notice(
+    post: gr.Post,
+    trusted_notice_seqs: set[int] | None = None,
+) -> bool:
+  if not _is_trusted_notice_post(post, trusted_notice_seqs):
+    return False
   return sn.is_notice(post, HYGIENE_MARKER) or sn.is_notice(post, sn.MARKER)
 
 
-def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
-  """Build chronological `gh_records.Post` list from a GraphQL PR node; flag truncation."""
+def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], set[int], bool]:
+  """Build chronological `gh_records.Post` list and trusted-notice seqs from a GraphQL PR node."""
   comments_conn = pr.get("comments") or {}
   reviews_conn = pr.get("reviews") or {}
   if ((comments_conn.get("pageInfo") or {}).get("hasPreviousPage")
       or (reviews_conn.get("pageInfo") or {}).get("hasPreviousPage")):
-    return [], True
+    return [], set(), True
 
-  found: list[gr.Post] = []
+  found: list[tuple[gr.Post, bool]] = []
   created_dt = parse_iso(pr.get("createdAt"))
   if created_dt is not None:
     author_obj = pr.get("author")
     login, _ = _author_login_and_bot(author_obj)
     assoc = str(pr.get("authorAssociation") or "").upper()
-    found.append(
+    found.append((
         gr.Post(
             when=created_dt,
             author=login,
@@ -239,8 +272,9 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
             kind="body",
             author_association=assoc,
             writer=_is_writer(author_obj, assoc),
-        )
-    )
+        ),
+        False,
+    ))
 
   for node in comments_conn.get("nodes") or []:
     if not isinstance(node, dict):
@@ -251,7 +285,7 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
     author_obj = node.get("author")
     login, _ = _author_login_and_bot(author_obj)
     assoc = str(node.get("authorAssociation") or "").upper()
-    found.append(
+    found.append((
         gr.Post(
             when=when,
             author=login,
@@ -260,8 +294,9 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
             kind="comment",
             author_association=assoc,
             writer=_is_writer(author_obj, assoc),
-        )
-    )
+        ),
+        _is_trusted_notice_author(author_obj, assoc),
+    ))
 
   for node in reviews_conn.get("nodes") or []:
     if not isinstance(node, dict):
@@ -276,7 +311,7 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
     login, _ = _author_login_and_bot(author_obj)
     assoc = str(node.get("authorAssociation") or "").upper()
     commit_oid = str(((node.get("commit") or {}).get("oid")) or "")
-    found.append(
+    found.append((
         gr.Post(
             when=when,
             author=login,
@@ -287,23 +322,28 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], bool]:
             commit=commit_oid,
             author_association=assoc,
             writer=_is_writer(author_obj, assoc),
+        ),
+        _is_trusted_notice_author(author_obj, assoc),
+    ))
+
+  found.sort(key=lambda pair: pair[0].when)
+  ordered: list[gr.Post] = []
+  trusted_notice_seqs: set[int] = set()
+  for idx, (p, trusted) in enumerate(found):
+    ordered.append(
+        gr.Post(
+            p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
+            p.author_association, p.writer,
         )
     )
-
-  found.sort(key=lambda p: p.when)
-  ordered = [
-      gr.Post(
-          p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
-          p.author_association, p.writer,
-      )
-      for idx, p in enumerate(found)
-  ]
-  return ordered, False
+    if trusted:
+      trusted_notice_seqs.add(idx)
+  return ordered, trusted_notice_seqs, False
 
 
-def _build_issue_comment_posts(issue: dict[str, Any]) -> list[gr.Post]:
-  """Build chronological `gh_records.Post` list for an issue's comments."""
-  found: list[gr.Post] = []
+def _build_issue_comment_posts(issue: dict[str, Any]) -> tuple[list[gr.Post], set[int]]:
+  """Build chronological `gh_records.Post` list and trusted-notice seqs for an issue's comments."""
+  found: list[tuple[gr.Post, bool]] = []
   comments_conn = issue.get("comments") or {}
   for node in comments_conn.get("nodes") or []:
     if not isinstance(node, dict):
@@ -314,7 +354,7 @@ def _build_issue_comment_posts(issue: dict[str, Any]) -> list[gr.Post]:
     author_obj = node.get("author")
     login, _ = _author_login_and_bot(author_obj)
     assoc = str(node.get("authorAssociation") or "").upper()
-    found.append(
+    found.append((
         gr.Post(
             when=when,
             author=login,
@@ -323,16 +363,22 @@ def _build_issue_comment_posts(issue: dict[str, Any]) -> list[gr.Post]:
             kind="comment",
             author_association=assoc,
             writer=_is_writer(author_obj, assoc),
+        ),
+        _is_trusted_notice_author(author_obj, assoc),
+    ))
+  found.sort(key=lambda pair: pair[0].when)
+  ordered: list[gr.Post] = []
+  trusted_notice_seqs: set[int] = set()
+  for idx, (p, trusted) in enumerate(found):
+    ordered.append(
+        gr.Post(
+            p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
+            p.author_association, p.writer,
         )
     )
-  found.sort(key=lambda p: p.when)
-  return [
-      gr.Post(
-          p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
-          p.author_association, p.writer,
-      )
-      for idx, p in enumerate(found)
-  ]
+    if trusted:
+      trusted_notice_seqs.add(idx)
+  return ordered, trusted_notice_seqs
 
 
 def _authorized_takeover_posts(items: list[gr.Post], pr_author: str) -> list[gr.Post]:
@@ -358,6 +404,7 @@ def _pr_activity(
     items: list[gr.Post],
     active_owners: set[str],
     takeover_posts: list[gr.Post],
+    trusted_notice_seqs: set[int] | None = None,
 ) -> tuple[dt.datetime | None, dt.datetime | None, dt.datetime | None, list[dt.datetime]]:
   """Compute `(latest_code_dt, latest_author_dt, latest_human_dt, push_times)` for a PR."""
   created_dt = parse_iso(pr.get("createdAt"))
@@ -406,7 +453,7 @@ def _pr_activity(
       author_times.append(post.when)
       human_times.append(post.when)
       continue
-    if _is_any_hygiene_notice(post) or sn.is_record(post):
+    if _is_any_hygiene_notice(post, trusted_notice_seqs) or sn.is_record(post):
       continue
     login_lower = post.author.strip().lower()
     if login_lower and login_lower in active_owners:
@@ -427,6 +474,7 @@ def _unanswered_change_request(
     push_times: list[dt.datetime],
     active_owners: set[str],
     takeover_posts: list[gr.Post],
+    trusted_notice_seqs: set[int] | None = None,
 ) -> gr.Verdict | None:
   """Return latest write-access `REQUEST_CHANGES` at current head if unanswered."""
   found = gr.verdicts(items)
@@ -444,7 +492,7 @@ def _unanswered_change_request(
       continue
     if post.seq in takeover_seqs:
       return None
-    if _is_any_hygiene_notice(post) or sn.is_record(post):
+    if _is_any_hygiene_notice(post, trusted_notice_seqs) or sn.is_record(post):
       continue
     if post.author.strip().lower() in active_owners:
       return None
@@ -487,9 +535,15 @@ def _issue_activity_and_warn(
 ) -> tuple[dt.datetime | None, dt.datetime | None, bool]:
   """Compute `(activity_dt, last_warn_dt, has_post_warn_activity)` excluding hygiene warnings."""
   comments_truncated = bool(((issue.get("comments") or {}).get("pageInfo") or {}).get("hasPreviousPage"))
-  comment_posts = _build_issue_comment_posts(issue)
-  warn_times = [p.when for p in comment_posts if _has_exact_marker(p, ISSUE_WARN_MARKERS)]
-  other_comment_times = [p.when for p in comment_posts if not _is_any_hygiene_notice(p)]
+  comment_posts, trusted_notice_seqs = _build_issue_comment_posts(issue)
+  warn_times = [
+      p.when for p in comment_posts
+      if _has_exact_marker(p, ISSUE_WARN_MARKERS, trusted_notice_seqs)
+  ]
+  other_comment_times = [
+      p.when for p in comment_posts
+      if not _is_any_hygiene_notice(p, trusted_notice_seqs)
+  ]
   last_warn_dt = max(warn_times) if warn_times else None
   if comments_truncated and not other_comment_times:
     return None, last_warn_dt, False
@@ -627,7 +681,7 @@ def select_stale_prs(
     labels, labels_truncated = _extract_labels(p)
     if labels_truncated or (labels & PROTECTED_LABELS):
       continue
-    items, items_truncated = _build_pr_posts(p)
+    items, trusted_notice_seqs, items_truncated = _build_pr_posts(p)
     if items_truncated:
       continue
 
@@ -651,7 +705,7 @@ def select_stale_prs(
         active_owners.add(tp.author.strip().lower())
 
     latest_code_dt, latest_author_dt, latest_human_dt, push_times = _pr_activity(
-        p, items, active_owners, takeover_posts
+        p, items, active_owners, takeover_posts, trusted_notice_seqs
     )
     if latest_author_dt is None:
       continue
@@ -663,11 +717,14 @@ def select_stale_prs(
     human_idle_days = (now - latest_human_dt).total_seconds() / 86400.0
 
     draft_warn_dt = max(
-        (post.when for post in items if _has_exact_marker(post, DRAFT_CHECKIN_MARKERS)),
+        (
+            post.when for post in items
+            if _has_exact_marker(post, DRAFT_CHECKIN_MARKERS, trusted_notice_seqs)
+        ),
         default=None,
     )
     last_hygiene_dt = max(
-        (post.when for post in items if _is_any_hygiene_notice(post)),
+        (post.when for post in items if _is_any_hygiene_notice(post, trusted_notice_seqs)),
         default=None,
     )
     has_stale_label = STALE_LABEL in labels
@@ -676,7 +733,9 @@ def select_stale_prs(
     if not is_draft:
       head_oid = str(p.get("headRefOid") or "")
       node_id = str(p.get("id") or "")
-      req = _unanswered_change_request(head_oid, items, push_times, active_owners, takeover_posts)
+      req = _unanswered_change_request(
+          head_oid, items, push_times, active_owners, takeover_posts, trusted_notice_seqs
+      )
       if req is not None:
         req_hours = (now - req.post.when).total_seconds() / 3600.0
         if req_hours >= changes_hours and node_id:

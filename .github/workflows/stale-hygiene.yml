@@ -2,8 +2,8 @@ name: Stale PR and issue hygiene
 
 # Daily hygiene sweep aligned with policy/workflow.md#workers and #completion-and-scope.
 # Dry-run by default on manual dispatch; scheduled runs apply bounded cleanup capped at 15 items
-# per category with hard protections for governance/policy/results references, open-PR links,
-# RELEASED/active CLAIM/HOLD records, and opted-out labels.
+# per category with hard protections for ROADMAP/roadmap/governance/policy/results references,
+# open-PR links, RELEASED/active CLAIM/HOLD records, and opted-out labels.
 on:
   schedule:
     - cron: '0 6 * * *'
@@ -40,8 +40,10 @@ jobs:
             /AGENTS.md
             /CONTRIBUTING.md
             /README.md
+            /ROADMAP.md
             /policy/
             /results/
+            /roadmap/
             /scripts/gh_records.py
             /scripts/stale_notices.py
             /scripts/ci/stale_hygiene.py
