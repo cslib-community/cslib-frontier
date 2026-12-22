@@ -25,13 +25,15 @@ requires separate circuit bounds.
 
 ## Main results
 
+* `routedGate` is a unitary on the workspace, with one occurrence of the port query.
+  `routedMatrix` tensors it with the identity on the reference.
 * `routed_prepare` follows the amplitudes through both branches of the switch.
 * `prepareMatrix_isometry` proves that adjoining the initial scratch preserves norms.
 * `routedMatrix_prepareMatrix` allows the same scratch to serve another call.
 * `routed_density` transfers the identity to joint density matrices.
 -/
 
-public noncomputable section
+@[expose] public noncomputable section
 
 namespace Cslib.Quantum.CoherentRouting
 
@@ -44,7 +46,7 @@ abbrev Workspace (p a b : ℕ) := BitString (p + b) × BitString (a + b)
 variable {a b p : ℕ} {Ref : Type*}
 
 /-- Reversibly compute the port address and conditionally exchange the answer registers. -/
-@[expose] def wiring (c : BitString a → Bool) (d : BitString a → BitString p)
+def wiring (c : BitString a → Bool) (d : BitString a → BitString p)
     (w : Workspace p a b) : Workspace p a b :=
   let x := BitString.fstBits w.2
   let s := BitString.fstBits w.1 + d x
@@ -52,7 +54,8 @@ variable {a b p : ℕ} {Ref : Type*}
   let y := BitString.sndBits w.2
   (Fin.append s (if c x then y else t), Fin.append x (if c x then t else y))
 
-private theorem wiring_involutive (c : BitString a → Bool) (d : BitString a → BitString p) :
+/-- Applying the same wiring a second time undoes both operations. -/
+theorem wiring_involutive (c : BitString a → Bool) (d : BitString a → BitString p) :
     Function.Involutive (wiring (b := b) c d) := by
   rintro ⟨u, v⟩
   cases h : c (BitString.fstBits v) <;> simp [wiring, h]
@@ -60,12 +63,12 @@ private theorem wiring_involutive (c : BitString a → Bool) (d : BitString a �
 variable [Fintype Ref] [DecidableEq Ref]
 
 /-- The standard XOR oracle matrix tensored with the identity on the reference. -/
-@[expose] def queryMatrix {n : ℕ} (f : BitString n → BitString b) :
+def queryMatrix {n : ℕ} (f : BitString n → BitString b) :
     Matrix (BitString (n + b) × Ref) (BitString (n + b) × Ref) ℂ :=
   (xorGate f : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)
 
 /-- An ordinary XOR evaluation on joint amplitudes. -/
-@[expose] def query {n : ℕ} (f : BitString n → BitString b)
+def query {n : ℕ} (f : BitString n → BitString b)
     (ψ : BitString (n + b) × Ref → ℂ) : BitString (n + b) × Ref → ℂ :=
   queryMatrix f *ᵥ ψ
 
@@ -78,38 +81,38 @@ theorem query_apply {n : ℕ} (f : BitString n → BitString b)
     (xorPerm_involutive f).eq_iff.symm.trans eq_comm
   simp [xorGate_apply, h]
 
-private def switchMatrix (c : BitString a → Bool) (d : BitString a → BitString p) :
-    Matrix (Workspace p a b × Ref) (Workspace p a b × Ref) ℂ :=
-  ((wiring_involutive (b := b) c d).toPerm _).permMatrix ℂ ⊗ₖ (1 : Matrix Ref Ref ℂ)
+/-- The wiring permutation on the workspace alone. -/
+def switchGate (c : BitString a → Bool) (d : BitString a → BitString p) :
+    unitaryGroup (Workspace p a b) ℂ :=
+  ⟨((wiring_involutive (b := b) c d).toPerm _).permMatrix ℂ, by
+    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
+      ← permMatrix_mul, inv_mul_cancel, permMatrix_one]⟩
 
-private theorem switchMatrix_mulVec (c : BitString a → Bool) (d : BitString a → BitString p)
-    (ψ : Workspace p a b × Ref → ℂ) (w : Workspace p a b) (r : Ref) :
-    (switchMatrix c d *ᵥ ψ) (w, r) = ψ (wiring c d w, r) := by
-  rw [switchMatrix, kronecker_one_mulVec_apply, permMatrix_mulVec]
-  rfl
+/-- Switch, query the port once, then undo the switch. During the middle operation
+the public wires are spectators. The device unitary does not depend on `Ref`. -/
+def routedGate (c : BitString a → Bool) (d : BitString a → BitString p)
+    (f : BitString p → BitString b) : unitaryGroup (Workspace p a b) ℂ :=
+  switchGate c d * ⟨queryMatrix f, kronecker_mem_unitary (xorGate f).property (one_mem _)⟩ *
+    switchGate c d
 
-private def portMatrix (a : ℕ) (f : BitString p → BitString b) :
-    Matrix (Workspace p a b × Ref) (Workspace p a b × Ref) ℂ :=
-  let e := Equiv.prodAssoc (BitString (p + b)) (BitString (a + b)) Ref
-  (queryMatrix f).submatrix e e
-
-private theorem portMatrix_mulVec (f : BitString p → BitString b)
-    (ψ : Workspace p a b × Ref → ℂ) (w : Workspace p a b) (r : Ref) :
-    (portMatrix a f *ᵥ ψ) (w, r) = ψ ((xorPerm f w.1, w.2), r) := by
-  rw [portMatrix, Matrix.submatrix_mulVec_equiv]
-  exact query_apply f (fun (port, data, ref) => ψ ((port, data), ref)) w.1 (w.2, r)
-
-/-- Switch, invoke a single ordinary XOR port, then apply the inverse switch. -/
+/-- Tensor the device operation with the identity on the reference. -/
 def routedMatrix (c : BitString a → Bool) (d : BitString a → BitString p)
     (f : BitString p → BitString b) : Matrix (Workspace p a b × Ref) (Workspace p a b × Ref) ℂ :=
-  switchMatrix c d * portMatrix a f * switchMatrix c d
+  (routedGate c d f : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)
+
+private theorem switchGate_mulVec (c : BitString a → Bool) (d : BitString a → BitString p)
+    (ψ : Workspace p a b → ℂ) (w : Workspace p a b) :
+    ((switchGate (b := b) c d : Matrix _ _ ℂ) *ᵥ ψ) w = ψ (wiring c d w) := by
+  rw [switchGate, Subtype.coe_mk, permMatrix_mulVec]
+  rfl
 
 /-- The action of the switched query on the scratch, public query and reference. -/
 def routed (c : BitString a → Bool) (d : BitString a → BitString p) (f : BitString p → BitString b)
     (ψ : Workspace p a b × Ref → ℂ) : Workspace p a b × Ref → ℂ :=
   routedMatrix c d f *ᵥ ψ
 
-private def scratchAmplitude (u : BitString (p + b)) : ℂ :=
+/-- Amplitude of the initial port state at one basis string. -/
+def scratchAmplitude (u : BitString (p + b)) : ℂ :=
   if BitString.fstBits u = 0 then ((Real.sqrt (2 ^ b))⁻¹ : ℝ) else 0
 
 /-- Adjoin the zero port address and a uniform plus state on the port answer. -/
@@ -125,8 +128,9 @@ theorem routed_prepare (c : BitString a → Bool) (d : BitString a → BitString
     routed c d f (prepare p ψ) =
       prepare p (query (fun x => if c x then f (d x) else 0) ψ) := by
   funext ⟨⟨u, v⟩, r⟩
-  rw [routed, routedMatrix, ← mulVec_mulVec, ← mulVec_mulVec, switchMatrix_mulVec,
-    portMatrix_mulVec, switchMatrix_mulVec]
+  rw [routed, routedMatrix, kronecker_one_mulVec_apply, routedGate, Submonoid.coe_mul,
+    Submonoid.coe_mul, Subtype.coe_mk, ← mulVec_mulVec, ← mulVec_mulVec, switchGate_mulVec,
+    ← query, query_apply, switchGate_mulVec]
   by_cases hu : BitString.fstBits u = 0
   · cases hc : c (BitString.fstBits v) <;>
       simp [prepare, scratchAmplitude, wiring, xorPerm_apply, hc, hu, query_apply]
@@ -138,7 +142,8 @@ def prepareMatrix (p a b : ℕ) (Ref : Type*) [DecidableEq Ref] :
     Matrix (Workspace p a b × Ref) (BitString (a + b) × Ref) ℂ :=
   fun ((port, data), ref) x => if (data, ref) = x then scratchAmplitude port else 0
 
-private theorem prepareMatrix_mulVec (ψ : BitString (a + b) × Ref → ℂ) :
+/-- The initialization matrix acts by adjoining the specified port state. -/
+theorem prepareMatrix_mulVec (ψ : BitString (a + b) × Ref → ℂ) :
     prepareMatrix p a b Ref *ᵥ ψ = prepare p ψ := by
   funext ⟨⟨port, data⟩, ref⟩
   simp only [prepareMatrix, prepare, Matrix.mulVec, dotProduct, ite_mul, zero_mul,
