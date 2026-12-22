@@ -19,7 +19,8 @@ register_result "syntactic-monoids-of-infix-code-classes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Proposition 8.1(1), Proposition 8.2 (for I_i), and Theorem 8.1",
+      theorem := "Proposition 8.1(1), Proposition 8.2 (for I_i, the n = 1 case of I_in), \
+        and Theorem 8.1",
       locator := "Section 8, pp. 568–572" }
   ]
   theorems := [
@@ -51,14 +52,16 @@ register_result "syntactic-monoids-of-infix-code-classes" where
     alphabet with `P` true on `(X*, L)` iff it is finitely generated, `M \\ {1}` is a \
     subsemigroup, it has a zero, and it has a disjunctive element `c ≠ 1, 0` with \
     `c = x c y → x = y = 1` and `P` true on `(M, {c})`. Proves Proposition 8.1(1) and the \
-    invariance of the condition `I_i` of infix codes, giving the characterization for infix \
-    codes. Proves (1) ⇔ (3) and (1) ⇔ (4) (a disjunctive zero, \
-    an annihilator `c` with core `{c, 0}`, resp. in the core) with `c ≠ 1` added: as printed, \
-    (M₅) and (M₆) allow `c = 1`, and the monoid `{1, 0}` with `c = 1` then satisfies (3) and \
-    (4) though it is not such a syntactic monoid (formalized as a counterexample). The source \
+    invariance of the condition `I_i` of infix codes (the `n = 1` case of `I_in`, p. 552), \
+    giving the characterization for infix codes. Proves (1) ⇔ (3) and (1) ⇔ (4) (a \
+    disjunctive zero, an annihilator `c` with core `{c, 0}`, resp. in the core) with \
+    `c ≠ 1` added: as printed, (M₅) and (M₆) allow `c = 1`, and the monoid `{1, 0}` with \
+    `c = 1` then satisfies (3) and (4) though it is not such a syntactic monoid (formalized \
+    as a counterexample). The source \
     fixes one alphabet with `|X| > 1` (p. 522) and varies it only in the proof (p. 573); here \
-    the alphabet ranges over finite types and `|X| > 1` is dropped. Proposition 8.2 for \
-    the other predicates is in `invariant-implicational-conditions-of-code-classes`. \
+    the alphabet ranges over finite types and `|X| > 1` is dropped. The general Proposition 8.2 \
+    (I_pn, I_sn, I_in, I_on and the other predicates printed on p. 571) is in \
+    `invariant-implicational-conditions-of-code-classes`. \
     Proposition 8.1(2) (decidability) and Theorem 8.2 are not formalized."
 
 register_result "invariant-implicational-conditions-of-code-classes" where
@@ -117,7 +120,10 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     sketched in the proof idea. The alphabet is arbitrary and the conditions admit the \
     empty word (the source assumes a finite alphabet with |X| > 1 and L ⊆ X⁺); in the two \
     Theorem 8.1 corollaries the finite alphabet over which the syntactic monoid is taken \
-    ranges existentially. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
+    ranges existentially. The index n = 0 is also admitted (p. 516 starts ℕ at 1): there \
+    I_pn, I_sn and I_on are trivially true, while I_in keeps its leading insertion and reads \
+    `1 ∈ Λ → Λ ⊆ {1}` (false for `{[], [a]}` in the free monoid); each `_iff` theorem covers \
+    n = 0 as well. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
     subdirect irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the \
     conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \
     8.1 instantiated for the shuffle classes."
