@@ -38,7 +38,7 @@ collusion-catching regression witness (`AuthGMWCollusion.lean`).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -52,48 +52,113 @@ abbrev AuthGMWExecSpec3 :=
   execSpec 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3)
 
 /-- Three-party edge index for unordered pair `{0, 1}`. -/
-def authGMWE01 : Fin (pairCount 3) := findPair (0 : Fin 3) 1 (by decide)
+@[expose] def authGMWE01 : Fin (pairCount 3) := findPair (0 : Fin 3) 1 (by decide)
 /-- Three-party edge index for unordered pair `{0, 2}`. -/
-def authGMWE02 : Fin (pairCount 3) := findPair (0 : Fin 3) 2 (by decide)
+@[expose] def authGMWE02 : Fin (pairCount 3) := findPair (0 : Fin 3) 2 (by decide)
 /-- Three-party edge index for unordered pair `{1, 2}`. -/
-def authGMWE12 : Fin (pairCount 3) := findPair (1 : Fin 3) 2 (by decide)
+@[expose] def authGMWE12 : Fin (pairCount 3) := findPair (1 : Fin 3) 2 (by decide)
+
+/-- Proof-free edge index of the unordered pair `{i, j}` among three parties. -/
+@[expose] def edge3 : Fin 3 → Fin 3 → Fin (pairCount 3)
+  | 0, 2 | 2, 0 => authGMWE02
+  | 1, 2 | 2, 1 => authGMWE12
+  | _, _ => authGMWE01
+
+/-- `findPair` on three parties agrees with the proof-free `edge3`. -/
+@[simp] theorem findPair_eq_edge3 (i j : Fin 3) (h : i ≠ j) : findPair i j h = edge3 i j := by
+  fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | rfl
+
+/-- `edge3 0 1 = authGMWE01`. -/
+@[simp] theorem edge3_01 : edge3 0 1 = authGMWE01 := rfl
+/-- `edge3 1 0 = authGMWE01`. -/
+@[simp] theorem edge3_10 : edge3 1 0 = authGMWE01 := rfl
+/-- `edge3 0 2 = authGMWE02`. -/
+@[simp] theorem edge3_02 : edge3 0 2 = authGMWE02 := rfl
+/-- `edge3 2 0 = authGMWE02`. -/
+@[simp] theorem edge3_20 : edge3 2 0 = authGMWE02 := rfl
+/-- `edge3 1 2 = authGMWE12`. -/
+@[simp] theorem edge3_12 : edge3 1 2 = authGMWE12 := rfl
+/-- `edge3 2 1 = authGMWE12`. -/
+@[simp] theorem edge3_21 : edge3 2 1 = authGMWE12 := rfl
+
+/-- `pairRoleOf 0 1 = 0`. -/
+@[simp] theorem pairRoleOf_01 : pairRoleOf (0 : Fin 3) 1 = 0 := by decide
+/-- `pairRoleOf 1 0 = 1`. -/
+@[simp] theorem pairRoleOf_10 : pairRoleOf (1 : Fin 3) 0 = 1 := by decide
+/-- `pairRoleOf 0 2 = 0`. -/
+@[simp] theorem pairRoleOf_02 : pairRoleOf (0 : Fin 3) 2 = 0 := by decide
+/-- `pairRoleOf 2 0 = 1`. -/
+@[simp] theorem pairRoleOf_20 : pairRoleOf (2 : Fin 3) 0 = 1 := by decide
+/-- `pairRoleOf 1 2 = 0`. -/
+@[simp] theorem pairRoleOf_12 : pairRoleOf (1 : Fin 3) 2 = 0 := by decide
+/-- `pairRoleOf 2 1 = 1`. -/
+@[simp] theorem pairRoleOf_21 : pairRoleOf (2 : Fin 3) 1 = 1 := by decide
+
+/-- Edges `authGMWE01` and `authGMWE02` are distinct. -/
+theorem e01_ne_e02 : authGMWE01 ≠ authGMWE02 := by decide
+/-- The three-party edges `authGMWE01` and `authGMWE02` differ. -/
+@[simp] theorem e01_eq_e02 : (authGMWE01 = authGMWE02) = False := by decide
+/-- The three-party edges `authGMWE02` and `authGMWE01` differ. -/
+@[simp] theorem e02_eq_e01 : (authGMWE02 = authGMWE01) = False := by decide
+/-- The three-party edges `authGMWE01` and `authGMWE12` differ. -/
+@[simp] theorem e01_eq_e12 : (authGMWE01 = authGMWE12) = False := by decide
+/-- The three-party edges `authGMWE12` and `authGMWE01` differ. -/
+@[simp] theorem e12_eq_e01 : (authGMWE12 = authGMWE01) = False := by decide
+/-- The three-party edges `authGMWE02` and `authGMWE12` differ. -/
+@[simp] theorem e02_eq_e12 : (authGMWE02 = authGMWE12) = False := by decide
+/-- The three-party edges `authGMWE12` and `authGMWE02` differ. -/
+@[simp] theorem e12_eq_e02 : (authGMWE12 = authGMWE02) = False := by decide
+
+/-- The map `(i, j) ↦ (edge3 i j, pairRoleOf i j)` is injective on distinct pairs. -/
+theorem edge3_role_inj {i₁ j₁ i₂ j₂ : Fin 3} (h₁ : i₁ ≠ j₁) (h₂ : i₂ ≠ j₂)
+    (he : edge3 i₁ j₁ = edge3 i₂ j₂) (hr : pairRoleOf i₁ j₁ = pairRoleOf i₂ j₂) :
+    i₁ = i₂ ∧ j₁ = j₂ := by
+  fin_cases i₁ <;> fin_cases j₁ <;> fin_cases i₂ <;> fin_cases j₂ <;>
+    first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact ⟨rfl, rfl⟩ |
+      exact absurd he (by decide) | exact absurd hr (by decide)
+
+/-- Updating an empty `Fin 2 → Option α` at both roles yields the constant `some v` function. -/
+theorem pairUpdate_req_both {α : Type} (v : α) :
+    Function.update (Function.update (fun _ : Fin 2 => none) 0 (some v)) 1 (some v) =
+      fun _ => some v :=
+  funext fun r => by fin_cases r <;> rfl
 
 /-- Submit party input `x` to party `i : Fin 3`. -/
-def authGMWEnvP (i : Fin 3) (x : AuthGMWInput 3) :
+@[expose] def authGMWEnvP (i : Fin 3) (x : AuthGMWInput 3) :
     ProbOracleComp AuthGMWExecSpec3 (Option AuthGMWOutput) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inl (i, x))
 
 /-- Issue outer-network scheduling query `q`. -/
-def authGMWEnvN (q : AuthGMWNetQ 3) : ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
+@[expose] def authGMWEnvN (q : AuthGMWNetQ 3) : ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.outer q)))
 
 /-- Issue corrupt party input `x` directly to `fMultiHCom 3` (session `0`). -/
-def authGMWEnvMHIn (i : Fin 3) (x : MultiHComInput 3) :
+@[expose] def authGMWEnvMHIn (i : Fin 3) (x : MultiHComInput 3) :
     ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.sub 0 (.inl (i, x)))))
 
 /-- Issue backdoor query `q` directly to `fMultiHCom 3` (session `0`). -/
-def authGMWEnvMHBack (q : MultiHComBackdoor 3) :
+@[expose] def authGMWEnvMHBack (q : MultiHComBackdoor 3) :
     ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.sub 0 (.inr q))))
 
 /-- Issue corrupt party input `x` directly to pairwise `fHComMul` session `e.succ`. -/
-def authGMWEnvPairIn (e : Fin (pairCount 3)) (i : Fin 3) (x : HComMulInput) :
+@[expose] def authGMWEnvPairIn (e : Fin (pairCount 3)) (i : Fin 3) (x : HComMulInput) :
     ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.sub e.succ (.inl (i, x)))))
 
 /-- Issue backdoor query `q` directly to pairwise `fHComMul` session `e.succ`. -/
-def authGMWEnvPairBack (e : Fin (pairCount 3)) (q : HComMulBackdoor) :
+@[expose] def authGMWEnvPairBack (e : Fin (pairCount 3)) (q : HComMulBackdoor) :
     ProbOracleComp AuthGMWExecSpec3 (AuthGMWRealR 3) :=
   ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.sub e.succ (.inr q))))
 
 /-- Extract the Boolean bit from an outer-network `pubBit (some b)` reply. -/
-def authGMWExtractNetPubBit : AuthGMWRealR 3 → Bool
+@[expose] def authGMWExtractNetPubBit : AuthGMWRealR 3 → Bool
   | .inr (.inl (.pubBit (some b))) => b
   | _ => false
 
 /-- Extract the opened bit from an `fMultiHCom` backdoor `queryOpen` reply. -/
-def authGMWExtractBackMHOpen (s : Fin 3) (ids : List ℕ) : AuthGMWRealR 3 → Bool
+@[expose] def authGMWExtractBackMHOpen (s : Fin 3) (ids : List ℕ) : AuthGMWRealR 3 → Bool
   | .inr (.inr ⟨j, r⟩) =>
     if hj : j = 0 then
       match hj ▸ r with
@@ -103,35 +168,31 @@ def authGMWExtractBackMHOpen (s : Fin 3) (ids : List ℕ) : AuthGMWRealR 3 → B
     else false
   | _ => false
 
-/-- Commit and deliver both parties' shares of multiplication session `mId` on edge `e`. -/
-def authGMWEnvRunMulFinish (e : Fin (pairCount 3)) (mId : ℕ) :
+/-- Drive one pairwise `fHComMul` multiplication session `mId` on edge `e` to completion. -/
+@[expose] def authGMWEnvRunMul (e : Fin (pairCount 3)) (mId : ℕ) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
+  let _ ← authGMWEnvPairBack e (.computeMul mId false)
   let _ ← authGMWEnvPairBack e (.commitMulOut mId 0)
   let _ ← authGMWEnvPairBack e (.commitMulOut mId 1)
   let _ ← authGMWEnvPairBack e (.deliverMul mId 0)
   let _ ← authGMWEnvPairBack e (.deliverMul mId 1)
   pure ()
 
-/-- Drive one pairwise `fHComMul` multiplication session `mId` on edge `e` to completion. -/
-def authGMWEnvRunMul (e : Fin (pairCount 3)) (mId : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
-  let _ ← authGMWEnvPairBack e (.computeMul mId false)
-  authGMWEnvRunMulFinish e mId
-
 /-- Deliver a pairwise `fHComMul` commitment receipt for `(e, role, slot)`. -/
-def authGMWEnvDelivPairCom (e : Fin (pairCount 3)) (role : Fin 2) (slot : ℕ) :
+@[expose] def authGMWEnvDelivPairCom (e : Fin (pairCount 3)) (role : Fin 2) (slot : ℕ) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvPairBack e (.hcomAnd (.hcom ⟨role, .deliverCommit slot⟩))
   pure ()
 
 /-- Deliver a pairwise `fHComMul` linear opening for `(e, role, ids)`. -/
-def authGMWEnvDelivPairOpen (e : Fin (pairCount 3)) (role : Fin 2) (ids : List ℕ) :
+@[expose] def authGMWEnvDelivPairOpen (e : Fin (pairCount 3)) (role : Fin 2) (ids : List ℕ) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvPairBack e (.hcomAnd (.hcom ⟨role, .deliverOpen ids⟩))
   pure ()
 
 /-- Schedule one sync round `sk` with corrupt `sk.sender` (mask `false`, bit `bit`) and honest
 `sk.verifier`. -/
-def authGMWEnvSyncCorrupt (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier)
+@[expose] def authGMWEnvSyncCorrupt (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier)
     (bit : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let e := findPair sk.sender sk.verifier hne
   let sRole := pairRoleOf sk.sender sk.verifier
@@ -158,13 +219,13 @@ def authGMWEnvSyncCorrupt (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender �
   pure ()
 
 /-- Schedule all `κ + 1` sync rounds for corrupt `sender` and honest `verifier`. -/
-def authGMWEnvSyncCorruptAll (κ : ℕ) (sender verifier : Fin 3) (hne : sender ≠ verifier)
+@[expose] def authGMWEnvSyncCorruptAll (κ : ℕ) (sender verifier : Fin 3) (hne : sender ≠ verifier)
     (k : AuthGMWSyncKind) (w : ℕ) (bit : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit :=
   (List.range (κ + 1)).foldlM (fun _ r =>
     authGMWEnvSyncCorrupt κ ⟨sender, verifier, k, w, r⟩ hne bit) ()
 
 /-- Schedule one sync round `sk` with both `sk.sender` and `sk.verifier` honest. -/
-def authGMWEnvSyncHonest (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) :
+@[expose] def authGMWEnvSyncHonest (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let e := findPair sk.sender sk.verifier hne
   let sRole := pairRoleOf sk.sender sk.verifier
@@ -188,7 +249,7 @@ def authGMWEnvSyncHonest (κ : ℕ) (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠
   pure ()
 
 /-- Schedule all `κ + 1` sync rounds with both `sender` and `verifier` honest. -/
-def authGMWEnvSyncHonestAll (κ : ℕ) (sender verifier : Fin 3) (hne : sender ≠ verifier)
+@[expose] def authGMWEnvSyncHonestAll (κ : ℕ) (sender verifier : Fin 3) (hne : sender ≠ verifier)
     (k : AuthGMWSyncKind) (w : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit :=
   (List.range (κ + 1)).foldlM (fun _ r =>
     authGMWEnvSyncHonest κ ⟨sender, verifier, k, w, r⟩ hne) ()
@@ -204,30 +265,39 @@ abbrev AuthGMWRSub3 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3)) :=
   hetSessionRouter C fun j => authGMWSubFamily 3 cap j κ C
 
 /-- Package `(st, sub)` at the exact `State` type of `AuthGMWR3`. -/
-def authGMWMkSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[expose] def authGMWMkSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (st : AuthGMWHybridState 3) (sub : AuthGMWSubState 3 cap κ C) : (AuthGMWR3 cap κ C).State :=
   (st, sub)
 
 /-- Package `sub` at the exact `State` type of `AuthGMWRSub3`. -/
-def authGMWMkSub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[expose] def authGMWMkSub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) : (AuthGMWRSub3 cap κ C).State :=
   sub
 
 /-- Exact probability that running `prog` from `(st, sub)` outputs `true`. -/
-def AuthGMWRunsProb (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3))
+@[expose] def AuthGMWRunsProb (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3))
     (st : AuthGMWHybridState 3) (sub : AuthGMWSubState 3 cap κ C)
     (prog : ProbOracleComp AuthGMWExecSpec3 Bool) (p : ℝ≥0∞) : Prop :=
   ((Machine.closeEval ((AuthGMWR3 cap κ C).runFrom prog (authGMWMkSt st sub))).map Prod.fst) true =
     p
 
 /-- Continuation-passing Hoare triple for unit-returning environment schedules. -/
-def AuthGMWRunsUnit (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3))
+@[expose] def AuthGMWRunsUnit (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 3))
     (st : AuthGMWHybridState 3) (sub : AuthGMWSubState 3 cap κ C)
     (prog : ProbOracleComp AuthGMWExecSpec3 Unit)
     (P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C → Prop) : Prop :=
   ∀ (k : Unit → ProbOracleComp AuthGMWExecSpec3 Bool) (p : ℝ≥0∞),
     (∀ st' sub', P st' sub' → AuthGMWRunsProb cap κ C st' sub' (k ()) p) →
     AuthGMWRunsProb cap κ C st sub (prog >>= k) p
+
+/-- Consequence rule for `AuthGMWRunsUnit`. -/
+theorem AuthGMWRunsUnit.mono {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
+    {prog : ProbOracleComp AuthGMWExecSpec3 Unit}
+    {P Q : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C → Prop}
+    (h : AuthGMWRunsUnit cap κ C st sub prog P) (hPQ : ∀ st' sub', P st' sub' → Q st' sub') :
+    AuthGMWRunsUnit cap κ C st sub prog Q := fun k p hk =>
+  h k p fun st' sub' hp => hk st' sub' (hPQ st' sub' hp)
 
 /-- Pure return law for `AuthGMWRunsProb`. -/
 theorem AuthGMWRunsProb.pure_eq {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -608,7 +678,7 @@ theorem closeEval_authGMWEnvPairBack_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
   rfl
 
 /-- Fair-coin pairwise `fHComMul` backdoor step law for `AuthGMWR3`. -/
-theorem closeEval_authGMWEnvPairBack_unifBool {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem closeEval_authGMWEnvPairBack_unifBool {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (e : Fin (pairCount 3)) (q : HComMulBackdoor)
     (st : AuthGMWHybridState 3) (sub : AuthGMWSubState 3 cap κ C)
     {r : Bool → HComMulBackR} {hm' : Bool → HComMulState}
@@ -740,6 +810,39 @@ theorem authGMWSubWF_updPair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
       · subst he; rw [authGMWUpdSubPair_self]; exact hcor
       · rw [authGMWUpdSubPair_ne _ he]; exact hwf.pairCor e'⟩
 
+/-- A subroutine state agreeing with `sub` off session `e.succ` is a single update of `sub`. -/
+theorem sub_eq_update_of {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {sub sub' : AuthGMWSubState 3 cap κ C} {e : Fin (pairCount 3)} {hm : HComMulState}
+    (hoth : ∀ j : Fin (pairCount 3 + 1), j ≠ e.succ → sub' j = sub j)
+    (heq : sub' e.succ = hm) : sub' = Function.update sub e.succ hm := by
+  funext j
+  by_cases hj : j = e.succ
+  · subst hj
+    rw [heq]
+    exact (authGMWUpdSubPair_self sub e hm).symm
+  · rw [hoth j hj]
+    exact (Function.update_of_ne hj _ sub).symm
+
+/-- WF after replacing session `0` by a state with unchanged bank caps and abort flags. -/
+theorem AuthGMWSubWF.mhSet {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (mh : MultiHComState 3)
+    (hcap : ∀ i, (mh.bank i).cap = ((sub 0).bank i).cap)
+    (hab : ∀ i, (mh.bank i).aborted = ((sub 0).bank i).aborted) :
+    AuthGMWSubWF cap κ C (Function.update sub 0 mh) :=
+  authGMWSubWF_upd0 hwf (fun i => (hcap i).trans (hwf.mhCap i))
+    (fun i => (hab i).trans (hwf.mhNab i))
+
+/-- WF after replacing a pairwise session by a cap/abort/corruption-preserving state. -/
+theorem AuthGMWSubWF.pairUpd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (e : Fin (pairCount 3))
+    (hm : HComMulState)
+    (hcap : ∀ r, (hm.hcomAnd.hcom.bank r).cap = ((sub e.succ).hcomAnd.hcom.bank r).cap)
+    (hab : ∀ r, (hm.hcomAnd.hcom.bank r).aborted = ((sub e.succ).hcomAnd.hcom.bank r).aborted)
+    (hcor : hm.corrupt = (sub e.succ).corrupt) :
+    AuthGMWSubWF cap κ C (Function.update sub e.succ hm) :=
+  authGMWSubWF_updPair hwf e (fun r => (hcap r).trans (hwf.pairCap e r))
+    (fun r => (hab r).trans (hwf.pairNab e r)) (hcor.trans (hwf.pairCor e))
+
 private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (e : Fin (pairCount 3)) (mId : ℕ) (sp : MulSpec) (u v : Bool)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -760,8 +863,12 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
         delivered := fun _ => true }
     let hmF : HComMulState :=
       (((sub e.succ).setMul mId sl').setBankBit 0 sp.idU u).setBankBit 1 sp.idV v
-    AuthGMWRunsUnit cap κ C st (Function.update sub e.succ hm1) (authGMWEnvRunMulFinish e mId)
-      fun st' sub' => st' = st ∧ sub' = Function.update sub e.succ hmF := by
+    AuthGMWRunsUnit cap κ C st (Function.update sub e.succ hm1) (do
+      let _ ← authGMWEnvPairBack e (.commitMulOut mId 0)
+      let _ ← authGMWEnvPairBack e (.commitMulOut mId 1)
+      let _ ← authGMWEnvPairBack e (.deliverMul mId 0)
+      let _ ← authGMWEnvPairBack e (.deliverMul mId 1)
+      pure ()) fun st' sub' => st' = st ∧ sub' = Function.update sub e.succ hmF := by
   intro hm1 sl' hmF
   let sl2 : MulSlot :=
     { (sub e.succ).mulSlots mId with
@@ -798,7 +905,6 @@ private theorem runs_authGMWRunMul_finish {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       exact ⟨hout, hdel⟩
     simp only [hm5, hm4, hm3, hm2, hmF, HComMulState.setMul, HComMulState.setBankBit,
       Function.update_idem, hsl]
-  unfold authGMWEnvRunMulFinish
   refine AuthGMWRunsUnit.step_pure
     (closeEval_authGMWEnvPairBack_pure e _ st _ (by rw [authGMWUpdSubPair_self]; exact hst2)) ?_
   rw [authGMWUpdSubPair_idem]
@@ -918,25 +1024,69 @@ theorem runs_authGMWRunMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
 /-! ### Reusable `fMultiHCom` and `fHComMul` single-bank lemmas -/
 
 /-- Apply a bank update function to sender `i`'s bank in `MultiHComState 3`. -/
-def mhUpdBank (mh : MultiHComState 3) (i : Fin 3) (f : MultiHComBank 3 → MultiHComBank 3) :
-    MultiHComState 3 :=
+@[expose] def mhUpdBank (mh : MultiHComState 3) (i : Fin 3)
+    (f : MultiHComBank 3 → MultiHComBank 3) : MultiHComState 3 :=
   { bank := Function.update mh.bank i (f (mh.bank i)) }
 
 /-- Apply a bank update function to role `r`'s bank in `HComMulState`. -/
-def hmUpdBank (hm : HComMulState) (r : Fin 2) (f : HComState → HComState) : HComMulState :=
+@[expose] def hmUpdBank (hm : HComMulState) (r : Fin 2) (f : HComState → HComState) :
+    HComMulState :=
   { hm with hcomAnd := { hm.hcomAnd with hcom :=
       { bank := Function.update hm.hcomAnd.hcom.bank r (f (hm.hcomAnd.hcom.bank r)) } } }
 
-/-- Composing two `mhUpdBank` updates on the same sender collapses into one. -/
-theorem mhUpdBank_idem (mh : MultiHComState 3) (i : Fin 3)
-    (f g : MultiHComBank 3 → MultiHComBank 3) :
-    mhUpdBank (mhUpdBank mh i f) i g = mhUpdBank mh i (fun bk => g (f bk)) := by
-  simp [mhUpdBank]
+/-- WF after updating one `fMultiHCom` bank by a cap/abort-preserving function. -/
+theorem AuthGMWSubWF.mhUpd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (i : Fin 3)
+    (f : MultiHComBank 3 → MultiHComBank 3) (hcap : ∀ bk, (f bk).cap = bk.cap)
+    (hab : ∀ bk, (f bk).aborted = bk.aborted) :
+    AuthGMWSubWF cap κ C (Function.update sub 0 (mhUpdBank (sub 0) i f)) :=
+  hwf.mhSet _ (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hcap])
+    (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hab])
 
-/-- Composing two `hmUpdBank` updates on the same role collapses into one. -/
-theorem hmUpdBank_idem (hm : HComMulState) (r : Fin 2) (f g : HComState → HComState) :
-    hmUpdBank (hmUpdBank hm r f) r g = hmUpdBank hm r (fun bk => g (f bk)) := by
-  simp [hmUpdBank]
+/-- WF after updating one pairwise `HComMulState` bank by a cap/abort-preserving function. -/
+theorem AuthGMWSubWF.hmUpd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (e : Fin (pairCount 3))
+    (r : Fin 2) (f : HComState → HComState) (hcap : ∀ bk, (f bk).cap = bk.cap)
+    (hab : ∀ bk, (f bk).aborted = bk.aborted) :
+    AuthGMWSubWF cap κ C (Function.update sub e.succ (hmUpdBank (sub e.succ) r f)) :=
+  hwf.pairUpd e _ (fun r' => by by_cases h : r' = r <;> simp [hmUpdBank, h, hcap])
+    (fun r' => by by_cases h : r' = r <;> simp [hmUpdBank, h, hab]) rfl
+
+/-- Updating `bits` at `slot` in sender `i`'s `fMultiHCom` bank preserves every other slot `id`. -/
+theorem mhUpdBank_bits_ne (mh : MultiHComState 3) (i j : Fin 3) {slot id : ℕ} (b : Bool)
+    (hne : id ≠ slot) :
+    ((mhUpdBank mh i fun bk =>
+      { bk with bits := Function.update bk.bits slot (some b) }).bank j).bits id =
+      (mh.bank j).bits id := by
+  by_cases hj : j = i
+  · subst hj
+    simp [mhUpdBank, hne]
+  · simp [mhUpdBank, hj]
+
+/-- Querying a delivered commitment in `MultiHComState`. -/
+theorem mh_queryCommit (mh : MultiHComState 3) (v s : Fin 3) (id : ℕ) (hne : v ≠ s)
+    (hdel : (mh.bank s).comDelivered (id, v) = true) :
+    mh.stepInput v (.queryCommit s id) = (some (.committed s id), mh) := by
+  simp [MultiHComState.stepInput, hne, hdel]
+
+/-- Querying a delivered linear opening in `MultiHComState`. -/
+theorem mh_queryOpen (mh : MultiHComState 3) (v s : Fin 3) (ids : List ℕ) (val : Bool)
+    (hne : v ≠ s) (hdel : (mh.bank s).openDelivered (ids, v) = true)
+    (hop : (mh.bank s).opened ids = some val) :
+    mh.stepInput v (.queryOpen s ids) = (some (.openedLin s ids val), mh) := by
+  simp [MultiHComState.stepInput, hne, hdel, hop]
+
+/-- Querying a delivered opening in `HComMulState`. -/
+theorem hm_queryOpen (hm : HComMulState) (vRole sRole : Fin 2) (ids : List ℕ) (val : Bool)
+    (h1 : 1 - vRole = sRole) (hlt : ids.all (· < hm.cap) = true)
+    (hdel : (hm.hcomAnd.hcom.bank sRole).openDelivered ids = true)
+    (hop : (hm.hcomAnd.hcom.bank sRole).opened ids = some val) :
+    hm.stepInput vRole (.queryOpen ids) = (some (.openedLin ids val), hm) := by
+  have hdel' : (hm.hcomAnd.hcom.bank (1 - vRole)).openDelivered ids = true := h1 ▸ hdel
+  have hop' : (hm.hcomAnd.hcom.bank (1 - vRole)).opened ids = some val := h1 ▸ hop
+  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepReceiver, hlt, hdel', hop', HComOutput.toAnd,
+    HComAndOutput.toMul]
 
 /-- Committing an unused in-bounds slot in `MultiHComState` updates only `bits` in `bank i`. -/
 theorem mh_stepInput_commit (mh : MultiHComState 3) (i : Fin 3) (id : ℕ) (b : Bool)
@@ -946,7 +1096,7 @@ theorem mh_stepInput_commit (mh : MultiHComState 3) (i : Fin 3) (id : ℕ) (b : 
   simp [MultiHComState.stepInput, mhUpdBank, hlt, hnone]
 
 /-- Opening committed `ids` in `MultiHComState` updates only `opened` in `bank i`. -/
-theorem mh_stepInput_openLin (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ)
+private theorem mh_stepInput_openLin (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ)
     (hall : (mh.bank i).allCommitted ids = true) :
     mh.stepInput i (.openLin ids) =
       (none, mhUpdBank mh i fun bk =>
@@ -990,7 +1140,7 @@ theorem hm_stepInput_commit (hm : HComMulState) (role : Fin 2) (id : ℕ) (b : B
     HCom2State.stepInput, HComState.stepSender, hmUpdBank, hlt, hnone]
 
 /-- Opening committed `ids` in `HComMulState` updates only `opened` in `bank role`. -/
-theorem hm_stepInput_openLin (hm : HComMulState) (role : Fin 2) (ids : List ℕ)
+private theorem hm_stepInput_openLin (hm : HComMulState) (role : Fin 2) (ids : List ℕ)
     (hall : (hm.hcomAnd.hcom.bank role).allCommitted ids = true) :
     hm.stepInput role (.openLin ids) =
       (none, hmUpdBank hm role fun bk =>

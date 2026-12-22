@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestFrame
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
 
 /-!
 # Honest Three-Party Initialization and Input Phases for `authGMWProtocol 3 cap`
@@ -173,17 +174,6 @@ private theorem updPeers_bit_mulSlots (sub : AuthGMWSubState 3 cap κ ∅) (i : 
   rcases pairSt_updPeers_cases sub i f e with ⟨_, _, _, hv⟩ | hv <;> rw [hv]
   rfl
 
-private theorem mhUpd_bit_ne_in (mh : MultiHComState 3) (i j : Fin 3) {slot id : ℕ}
-    (b : Bool) (hne : id ≠ slot) :
-    ((mhUpdBank mh i fun bk =>
-      { bk with bits := Function.update bk.bits slot (some b) }).bank j).bits id =
-      (mh.bank j).bits id := by
-  by_cases hj : j = i
-  · subst hj
-    rw [mhUpdBank_self]
-    exact Function.update_of_ne hne _ _
-  · rw [mhUpdBank_ne _ hj]
-
 /-- `WireFrame w` for `updPeers` committing a single wire-`w` pairwise bit `sl`. -/
 private theorem wf_updPeers_bit {w : ℕ} {st : AuthGMWHybridState 3}
     {sub : AuthGMWSubState 3 cap κ ∅} (i : Fin 3) {sl : AuthGMWPairSlot} (hsl : sl.inBounds κ)
@@ -207,7 +197,7 @@ private theorem wf_updPeers_bit {w : ℕ} {st : AuthGMWHybridState 3}
     (fun h => h.updPeers i f (fun _ hm r r' => hmUpdBank_cap hm r r' _ fun _ => rfl)
       (fun _ hm r r' => hmUpdBank_aborted hm r r' _ fun _ => rfl) (fun _ _ _ => rfl))
     (fun j => PartyOnlyWire.refl w (st.party j)) rfl
-    (fun e r' => hbits e r' _ (mpGMWPairZero_ne κ w sl))
+    (fun e r' => hbits e r' _ (mpGMWPairSlot_ne_zero κ w sl).symm)
     (fun _ _ _ _ _ => by rw [mhSt_updPeers])
     (fun e r' w' sl' hw' hsl' => hbits e r' _ (mpGMWPairSlot_ne_of hsl' hsl (.inl hw')))
     (fun e _ _ _ _ _ => by
@@ -286,7 +276,7 @@ private theorem step_initZero {S : Finset (Fin 3)} (i : Fin 3) (hi : i ∉ S)
       fun j sl hsl => by simpa only [mhSt_updPeers] using hf.mhBits j sl hsl,
       fun e r' sl hsl => ?_, fun e r' sl hsl => ?_, fun e m hm => ?_⟩
     · exact (updPeers_bit_ne sub i mpGMWPairZero false e r'
-        (mpGMWPairZero_ne κ w sl).symm).trans (hf.pBits e r' sl hsl)
+        (mpGMWPairSlot_ne_zero κ w sl)).trans (hf.pBits e r' sl hsl)
     · rcases pairSt_updPeers_cases sub i f e with ⟨_, _, _, hv⟩ | hv <;> rw [hv] <;>
         exact hf.pAnd e r' sl hsl
     · rcases pairSt_updPeers_cases sub i f e with ⟨_, _, _, hv⟩ | hv <;> rw [hv] <;>
@@ -596,7 +586,7 @@ private theorem wf_inMul {w : ℕ} {st : AuthGMWHybridState 3} {sub : AuthGMWSub
       · rw [pairSt_update_succ, Function.update_of_ne he]
   refine WireFrame.of_parts (fun h => h.mulDone e _ _ u u)
     (fun j => PartyOnlyWire.refl w (st.party j)) rfl
-    (fun e' r => hbits e' r _ (mpGMWPairZero_ne κ w .inShare))
+    (fun e' r => hbits e' r _ (mpGMWPairSlot_ne_zero κ w .inShare).symm)
     (fun _ _ _ _ _ => by rw [mhSt_update_succ])
     (fun e' r w' sl hw' hsl => hbits e' r _ (mpGMWPairSlot_ne_of hsl trivial (.inl hw')))
     (fun e' _ _ _ _ _ => by
@@ -801,7 +791,7 @@ private theorem inShareAcc_commit {w : ℕ} {o : Fin 3} {s u : Fin 3 → Bool}
       (fun e rl _ _ hk hr => hpb e rl (mpGMWPairSlot_ne_of ⟨hk, hr⟩ trivial (.inr (by rintro ⟨⟩))))
     change ((mhSt (updPeers sub0' i f)).bank j).bits _ = _
     rw [mhSt_updPeers, mhSt_update_zero]
-    exact mhUpd_bit_ne_in (mhSt sub) i j (s i)
+    exact mhUpdBank_bits_ne (mhSt sub) i j (s i)
       (mpGMWMultiSlot_ne_of (s₁ := .mask v k r) (s₂ := .share)
         ⟨hk, hr⟩ trivial (.inr (by rintro ⟨⟩)))
 

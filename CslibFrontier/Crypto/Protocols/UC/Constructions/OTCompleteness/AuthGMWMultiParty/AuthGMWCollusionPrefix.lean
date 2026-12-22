@@ -40,135 +40,22 @@ attribute [local simp] authGMWUpdSub0_zero
   mhUpdBank hmUpdBank HComMulState.setMul HComMulState.setBankBit HComAndState.setAnd
   AuthGMWHybridState.updParty authGMWUpdShare mpGMWSpecIn mpGMWSpecAB mpGMWSpecBA
 
-/-! ### Slot bound normalization -/
-
-/-- Simp normalization lemma `kIB_share`. -/
-@[local simp] theorem kIB_share {κ : ℕ} : AuthGMWSyncKind.share.inBounds κ := trivial
-/-- Simp normalization lemma `kIB_locAnd`. -/
-@[local simp] theorem kIB_locAnd {κ : ℕ} : AuthGMWSyncKind.locAnd.inBounds κ := trivial
-/-- Simp normalization lemma `kIB_cross`. -/
-@[local simp] theorem kIB_cross {κ : ℕ} : AuthGMWSyncKind.cross.inBounds κ := trivial
-/-- Simp normalization lemma `kIB_sacMask`. -/
-@[local simp] theorem kIB_sacMask {κ t : ℕ} :
-    (AuthGMWSyncKind.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `pIB_share`. -/
-@[local simp] theorem pIB_share {κ : ℕ} : AuthGMWPairSlot.share.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_inShare`. -/
-@[local simp] theorem pIB_inShare {κ : ℕ} : AuthGMWPairSlot.inShare.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_locAnd`. -/
-@[local simp] theorem pIB_locAnd {κ : ℕ} : AuthGMWPairSlot.locAnd.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_mulAB`. -/
-@[local simp] theorem pIB_mulAB {κ : ℕ} : AuthGMWPairSlot.mulAB.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_mulBA`. -/
-@[local simp] theorem pIB_mulBA {κ : ℕ} : AuthGMWPairSlot.mulBA.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_cross`. -/
-@[local simp] theorem pIB_cross {κ : ℕ} : AuthGMWPairSlot.cross.inBounds κ := trivial
-/-- Simp normalization lemma `pIB_pad`. -/
-@[local simp] theorem pIB_pad {κ : ℕ} {r : Fin 2} :
-    (AuthGMWPairSlot.pad r).inBounds κ := trivial
-/-- Simp normalization lemma `pIB_sacMask`. -/
-@[local simp] theorem pIB_sacMask {κ t : ℕ} :
-    (AuthGMWPairSlot.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `pIB_sacMulAY`. -/
-@[local simp] theorem pIB_sacMulAY {κ t : ℕ} :
-    (AuthGMWPairSlot.sacMulAY t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `pIB_sacMulYA`. -/
-@[local simp] theorem pIB_sacMulYA {κ t : ℕ} :
-    (AuthGMWPairSlot.sacMulYA t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `pIB_mask`. -/
-@[local simp] theorem pIB_mask {κ r : ℕ} {k : AuthGMWSyncKind} :
-    (AuthGMWPairSlot.mask k r).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `mIB_share`. -/
-@[local simp] theorem mIB_share {κ : ℕ} : (AuthGMWMultiSlot.share (n := 3)).inBounds κ :=
-  trivial
-/-- Simp normalization lemma `mIB_locAnd`. -/
-@[local simp] theorem mIB_locAnd {κ : ℕ} :
-    (AuthGMWMultiSlot.locAnd (n := 3)).inBounds κ := trivial
-/-- Simp normalization lemma `mIB_cross`. -/
-@[local simp] theorem mIB_cross {κ : ℕ} {p : Fin 3} :
-    (AuthGMWMultiSlot.cross p).inBounds κ := trivial
-/-- Simp normalization lemma `mIB_sacMask`. -/
-@[local simp] theorem mIB_sacMask {κ t : ℕ} :
-    (AuthGMWMultiSlot.sacMask (n := 3) t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `mIB_sacProd`. -/
-@[local simp] theorem mIB_sacProd {κ t : ℕ} :
-    (AuthGMWMultiSlot.sacProd (n := 3) t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `mIB_sacCoin`. -/
-@[local simp] theorem mIB_sacCoin {κ t : ℕ} :
-    (AuthGMWMultiSlot.sacCoin (n := 3) t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `mIB_mask`. -/
-@[local simp] theorem mIB_mask {κ r : ℕ} {v : Fin 3} {k : AuthGMWSyncKind} :
-    (AuthGMWMultiSlot.mask v k r).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `uIB_input`. -/
-@[local simp] theorem uIB_input {κ : ℕ} : AuthGMWMulId.input.inBounds κ := trivial
-/-- Simp normalization lemma `uIB_ab`. -/
-@[local simp] theorem uIB_ab {κ : ℕ} : AuthGMWMulId.ab.inBounds κ := trivial
-/-- Simp normalization lemma `uIB_ba`. -/
-@[local simp] theorem uIB_ba {κ : ℕ} : AuthGMWMulId.ba.inBounds κ := trivial
-/-- Simp normalization lemma `uIB_sacAY`. -/
-@[local simp] theorem uIB_sacAY {κ t : ℕ} :
-    (AuthGMWMulId.sacAY t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Simp normalization lemma `uIB_sacYA`. -/
-@[local simp] theorem uIB_sacYA {κ t : ℕ} :
-    (AuthGMWMulId.sacYA t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-
-/-! ### Slot-index decision lemmas -/
-
-/-- Simp normalization lemma `pslot_eq_iff`. -/
-@[local simp] theorem pslot_eq_iff {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
-    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
-    mpGMWPairSlot κ w₁ s₁ = mpGMWPairSlot κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
-  ⟨mpGMWPairSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
-
-/-- Simp normalization lemma `mslot_eq_iff`. -/
-@[local simp] theorem mslot_eq_iff {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot 3}
-    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
-    mpGMWMultiSlot 3 κ w₁ s₁ = mpGMWMultiSlot 3 κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
-  ⟨mpGMWMultiSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
-
-/-- Simp normalization lemma `mulId_eq_iff`. -/
-@[local simp] theorem mulId_eq_iff {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
-    (h1 : m₁.inBounds κ) (h2 : m₂.inBounds κ) :
-    mpGMWMulId κ w₁ m₁ = mpGMWMulId κ w₂ m₂ ↔ w₁ = w₂ ∧ m₁ = m₂ :=
-  ⟨mpGMWMulId_inj h1 h2, fun ⟨hw, hm⟩ => hw ▸ hm ▸ rfl⟩
-
-/-- Simp normalization lemma `pslot_eq_zero`. -/
-@[local simp] theorem pslot_eq_zero (κ w : ℕ) (s : AuthGMWPairSlot) :
-    mpGMWPairSlot κ w s = mpGMWPairZero ↔ False :=
-  iff_false_intro (by
-    unfold mpGMWPairSlot mpGMWPairZero
-    omega)
-
-/-- Simp normalization lemma `zero_eq_pslot`. -/
-@[local simp] theorem zero_eq_pslot (κ w : ℕ) (s : AuthGMWPairSlot) :
-    mpGMWPairZero = mpGMWPairSlot κ w s ↔ False :=
-  iff_false_intro (by
-    unfold mpGMWPairSlot mpGMWPairZero
-    omega)
-
-/-- Simp normalization lemma `e02_ne_e01`. -/
-@[local simp] theorem e02_ne_e01 : authGMWE02 ≠ authGMWE01 := e01_ne_e02.symm
-
-/-- Simp normalization lemma `upd_e01_e02`. -/
-@[local simp] theorem upd_e01_e02 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[local simp] private theorem upd_e01_e02 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) (hm : HComMulState) :
     Function.update sub authGMWE01.succ hm authGMWE02.succ = sub authGMWE02.succ :=
-  authGMWUpdSubPair_ne _ e02_ne_e01 _
+  authGMWUpdSubPair_ne _ e01_ne_e02.symm _
 
-/-- Simp normalization lemma `upd_e02_e01`. -/
-@[local simp] theorem upd_e02_e01 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[local simp] private theorem upd_e02_e01 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) (hm : HComMulState) :
     Function.update sub authGMWE02.succ hm authGMWE01.succ = sub authGMWE01.succ :=
   authGMWUpdSubPair_ne _ e01_ne_e02 _
 
-/-- Normalize party `0`'s first peer edge to `authGMWE01`. -/
-@[local simp] theorem upd_peerA3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[local simp] private theorem upd_peerA3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) (hm : HComMulState) :
     Function.update sub (findPair (0 : Fin 3) (peerA3 0) (ne_peerA3 0)).succ hm =
       Function.update sub authGMWE01.succ hm := rfl
 
-/-- Normalize party `0`'s second peer edge to `authGMWE02`. -/
-@[local simp] theorem upd_peerB3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[local simp] private theorem upd_peerB3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) (hm : HComMulState) :
     Function.update sub (findPair (0 : Fin 3) (peerB3 0) (ne_peerB3 0)).succ hm =
       Function.update sub authGMWE02.succ hm := rfl
@@ -178,8 +65,7 @@ private theorem app_peerA3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub (findPair (0 : Fin 3) (peerA3 0) (ne_peerA3 0)).succ : HComMulState) =
       (sub authGMWE01.succ : HComMulState) := rfl
 
-/-- Simp normalization lemma `upd_e01'`. -/
-@[local simp] theorem upd_e01' {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+@[local simp] private theorem upd_e01' {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) (h : (0 : Fin 3) ≠ 1) (hm : HComMulState) :
     Function.update sub (findPair (0 : Fin 3) 1 h).succ hm =
       Function.update sub authGMWE01.succ hm := rfl
@@ -194,8 +80,6 @@ private theorem app_e02' {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub (findPair (0 : Fin 3) 2 h).succ : HComMulState) = (sub authGMWE02.succ : HComMulState) :=
   rfl
 
-private theorem pairRoleOf_0_1 : pairRoleOf (0 : Fin 3) 1 = 0 := by decide
-
 private theorem app_peerB3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sub : AuthGMWSubState 3 cap κ C) :
     (sub (findPair (0 : Fin 3) (peerB3 0) (ne_peerB3 0)).succ : HComMulState) =
@@ -206,50 +90,6 @@ private theorem app_peerB3 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
 section Wrappers
 
 variable {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-
-private theorem wf_mhUpd {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub)
-    (i : Fin 3) (g : MultiHComBank 3 → MultiHComBank 3) (hc : ∀ bk, (g bk).cap = bk.cap)
-    (ha : ∀ bk, (g bk).aborted = bk.aborted) :
-    AuthGMWSubWF cap κ C (Function.update sub 0 (mhUpdBank (sub 0) i g)) :=
-  authGMWSubWF_upd0 hwf
-    (fun j => by
-      by_cases h : j = i
-      · subst h
-        simp [hc, hwf.mhCap]
-      · simp [h, hwf.mhCap])
-    (fun j => by
-      by_cases h : j = i
-      · subst h
-        simp [ha, hwf.mhNab]
-      · simp [h, hwf.mhNab])
-
-private theorem wf_hmUpd {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub)
-    (e : Fin (pairCount 3)) (r : Fin 2) (g : HComState → HComState)
-    (hc : ∀ bk, (g bk).cap = bk.cap) (ha : ∀ bk, (g bk).aborted = bk.aborted) :
-    AuthGMWSubWF cap κ C (Function.update sub e.succ (hmUpdBank (sub e.succ) r g)) :=
-  authGMWSubWF_updPair hwf e
-    (fun r' => by
-      by_cases h : r' = r
-      · subst h
-        simp [hc, hwf.pairCap]
-      · simp [h, hwf.pairCap])
-    (fun r' => by
-      by_cases h : r' = r
-      · subst h
-        simp [ha, hwf.pairNab]
-      · simp [h, hwf.pairNab])
-    (hwf.pairCor e)
-
-private theorem wf_pairSame {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub)
-    (e : Fin (pairCount 3)) (hm : HComMulState)
-    (hb : hm.hcomAnd.hcom = (sub e.succ).hcomAnd.hcom) (hcor : hm.corrupt = (sub e.succ).corrupt) :
-    AuthGMWSubWF cap κ C (Function.update sub e.succ hm) :=
-  authGMWSubWF_updPair hwf e (fun r => by
-    rw [hb]
-    exact hwf.pairCap e r)
-    (fun r => by
-      rw [hb]
-      exact hwf.pairNab e r) (hcor.trans (hwf.pairCor e))
 
 private theorem wf_mhUpdOf {sub S : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub)
     (hS : AuthGMWSubWF cap κ C S) (i : Fin 3) (g : MultiHComBank 3 → MultiHComBank 3)
@@ -320,7 +160,7 @@ theorem runs_mhCommit {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap �
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvMHIn i (.commit id b) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHIn_corrupt hi _ st sub) ?_
   rw [mh_stepInput_commit (sub 0) i id b (hwf.mhCap i ▸ hlt) hnone]
-  exact hk _ (wf_mhUpd hwf i _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.mhUpd hwf i _ (fun _ => rfl) (fun _ => rfl))
 
 /-- Corrupt `fMultiHCom` linear-opening step. -/
 theorem runs_mhOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -337,7 +177,7 @@ theorem runs_mhOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ 
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvMHIn i (.openLin ids) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHIn_corrupt hi _ st sub) ?_
   rw [mh_stepInput_openLin_eq (sub 0) i ids v hall hv]
-  exact hk _ (wf_mhUpd hwf i _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.mhUpd hwf i _ (fun _ => rfl) (fun _ => rfl))
 
 private theorem runs_mhDelivCommit {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     {s r : Fin 3} {id : ℕ} {f : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
@@ -350,7 +190,7 @@ private theorem runs_mhDelivCommit {st : AuthGMWHybridState 3} {sub : AuthGMWSub
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvMHBack (.deliverCommit s id r) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub) ?_
   rw [mh_stepBackdoor_deliverCommit (sub 0) s r id hne (hwf.mhNab s) hsome]
-  exact hk _ (wf_mhUpd hwf s _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.mhUpd hwf s _ (fun _ => rfl) (fun _ => rfl))
 
 /-- `fMultiHCom` backdoor opening-delivery step. -/
 theorem runs_mhDelivOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -364,7 +204,7 @@ theorem runs_mhDelivOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 ca
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvMHBack (.deliverOpen s ids r) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub) ?_
   rw [mh_stepBackdoor_deliverOpen (sub 0) s r ids hne (hwf.mhNab s) hsome]
-  exact hk _ (wf_mhUpd hwf s _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.mhUpd hwf s _ (fun _ => rfl) (fun _ => rfl))
 
 /-- Corrupt pairwise `fHComMul` commitment step. -/
 theorem runs_pairCommit {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -382,7 +222,7 @@ theorem runs_pairCommit {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvPairIn e i (.commit id b) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hi hidx _ st sub) ?_
   rw [hm_stepInput_commit (sub e.succ) role id b (hwf.pairCap e role ▸ hlt) hnone]
-  exact hk _ (wf_hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
 
 /-- Corrupt pairwise `fHComMul` linear-opening step. -/
 theorem runs_pairOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -400,7 +240,7 @@ theorem runs_pairOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap �
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvPairIn e i (.openLin ids) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hi hidx _ st sub) ?_
   rw [hm_stepInput_openLin_eq (sub e.succ) role ids v hall hv]
-  exact hk _ (wf_hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
+  exact hk _ (AuthGMWSubWF.hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
 
 private theorem runs_pairReqMul {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (e : Fin (pairCount 3)) {i : Fin 3} {role : Fin 2} {mId : ℕ} {sp : MulSpec}
@@ -420,7 +260,7 @@ private theorem runs_pairReqMul {st : AuthGMWHybridState 3} {sub : AuthGMWSubSta
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hi hidx _ st sub) ?_
   rw [hm_stepInput_reqMul (sub e.succ) role mId sp ((hwf.pairStateCap e).symm ▸ hlt)
     ((hwf.pairStateCap e).symm ▸ hsp) hnone]
-  exact hk _ (wf_pairSame hwf e _ rfl rfl)
+  exact hk _ (AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl)
 
 private theorem runs_pairProveAnd {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (e : Fin (pairCount 3)) {i : Fin 3} {role : Fin 2} {idA idB idD : ℕ} (x y : Bool)
@@ -439,7 +279,7 @@ private theorem runs_pairProveAnd {st : AuthGMWHybridState 3} {sub : AuthGMWSubS
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvPairIn e i (.proveAnd idA idB idD) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hi hidx _ st sub) ?_
   rw [hm_stepInput_proveAnd (sub e.succ) role idA idB idD x y hidle ha hb hd]
-  exact hk _ (wf_pairSame hwf e _ rfl rfl)
+  exact hk _ (AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl)
 
 /-- Pairwise `fHComMul` backdoor AND-proof delivery step. -/
 theorem runs_pairDeliverAnd {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -456,7 +296,7 @@ theorem runs_pairDeliverAnd {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3
       (authGMWEnvPairBack e (.hcomAnd (.deliverAnd role idD)) >>= f) P :=
   AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairBack_pure e _ st sub
     (hm_stepBackdoor_deliverAnd (sub e.succ) role idA idB idD (hwf.pairNab e role) hp))
-    (hk _ (wf_pairSame hwf e _ rfl rfl))
+    (hk _ (AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl))
 
 /-- Pairwise `fHComMul` backdoor opening-delivery step. -/
 theorem runs_pairDelivOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -471,17 +311,8 @@ theorem runs_pairDelivOpen {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 
         { bk with openDelivered := Function.update bk.openDelivered ids true })) (f ()) P) :
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvDelivPairOpen e role ids >>= f) P :=
   AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen e role ids (hwf.pairNab e role) hsome)
-    fun _ _ ⟨hst, hsub⟩ => hst ▸ hsub ▸ hk (wf_hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
-
-private theorem sub_eq_update {sub sub' : AuthGMWSubState 3 cap κ C} {e : Fin (pairCount 3)}
-    {hm : HComMulState} (hoth : ∀ j : Fin (pairCount 3 + 1), j ≠ e.succ → sub' j = sub j)
-    (he : sub' e.succ = hm) : sub' = Function.update sub e.succ hm := by
-  funext j
-  by_cases h : j = e.succ
-  · subst h
-    rw [he, authGMWUpdSubPair_self]
-  · rw [hoth j h]
-    exact (Function.update_of_ne h (hm : (authGMWSubFamily 3 cap e.succ κ C).State) sub).symm
+    fun _ _ ⟨hst, hsub⟩ =>
+      hst ▸ hsub ▸ hk (AuthGMWSubWF.hmUpd hwf e role _ (fun _ => rfl) (fun _ => rfl))
 
 /-- Multiplication runner on an edge whose only corrupt role is `1`. -/
 private theorem runs_runMul1 {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
@@ -515,7 +346,7 @@ private theorem runs_runMul1 {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 
   AuthGMWRunsUnit.bind (runs_authGMWRunMul e mId sp vA vB hwf hmId hreq0 hreq1 hsh hd0 hd1 ha0
     ha1 hA hB hU hV) fun _ _ ⟨hst, hwf', hoth, _, _, _, hc, hsub⟩ => by
       obtain ⟨rfl, rfl⟩ := hc hcor
-      rw [sub_eq_update hoth hsub] at hwf' ⊢
+      rw [sub_eq_update_of hoth hsub] at hwf' ⊢
       exact hst ▸ hk hwf'
 
 end Wrappers
@@ -673,14 +504,14 @@ private theorem runs_envCollusionInit {cap : ℕ → ℕ} {κ : ℕ} :
   have hwf := authGMWSubWF_init cap κ C12
   unfold envCollusionInit
   refine AuthGMWRunsUnit.step_pure (closeEval_initZero 0 hwf zero_notMem_C12 rfl rfl rfl) ?_
-  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_peerA3,
-    pairRoleOf_0_peerB3]
-  have hwf1 := wf_hmUpd (wf_hmUpd hwf authGMWE01 0
+  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, peerA3_zero, pairRoleOf_01,
+    peerB3_zero, pairRoleOf_02]
+  have hwf1 := AuthGMWSubWF.hmUpd (AuthGMWSubWF.hmUpd hwf authGMWE01 0
     (fun bk => { bk with bits := Function.update bk.bits mpGMWPairZero (some false) })
     (fun _ => rfl) (fun _ => rfl)) authGMWE02 0
     (fun bk => { bk with bits := Function.update bk.bits mpGMWPairZero (some false) })
     (fun _ => rfl) (fun _ => rfl)
-  rw [authGMWUpdSubPair_ne _ e02_ne_e01] at hwf1
+  rw [authGMWUpdSubPair_ne _ e01_ne_e02.symm] at hwf1
   refine runs_pairCommit authGMWE01 hwf1 one_mem_C12 pairIndex_e01_1 hz (by simp) fun _ hwf2 => ?_
   refine runs_pairCommit authGMWE02 hwf2 two_mem_C12 pairIndex_e02_2 hz (by simp) fun _ hwf3 => ?_
   refine AuthGMWRunsUnit.pure ⟨hwf3, by simp, rfl, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
@@ -764,17 +595,19 @@ private theorem runs_envW0a {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw0])
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw0])
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw0])
-    (by simp only [app_peerA3, pairRoleOf_0_peerA3, hm1])
-    (by simp only [app_peerB3, pairRoleOf_0_peerB3, hm2])) ?_
-  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_peerA3,
-    pairRoleOf_0_peerB3]
-  have hwf1 := wf_pairSame (wf_pairSame hinv.wf authGMWE01 ((sub authGMWE01.succ).setMul
+    (by simp only [app_peerA3, peerA3_zero, pairRoleOf_01, hm1])
+    (by simp only [app_peerB3, peerB3_zero, pairRoleOf_02, hm2])) ?_
+  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, peerA3_zero, pairRoleOf_01,
+    peerB3_zero, pairRoleOf_02]
+  have hwf1 := AuthGMWSubWF.pairUpd (AuthGMWSubWF.pairUpd hinv.wf authGMWE01
+      ((sub authGMWE01.succ).setMul
       (mpGMWMulId κ 0 .input) { (sub authGMWE01.succ).mulSlots (mpGMWMulId κ 0 .input) with
         req := Function.update ((sub authGMWE01.succ).mulSlots (mpGMWMulId κ 0 .input)).req 0
-          (some (mpGMWSpecIn κ 0)) }) rfl rfl) authGMWE02 ((sub authGMWE02.succ).setMul
+          (some (mpGMWSpecIn κ 0)) }) (fun _ => rfl) (fun _ => rfl) rfl) authGMWE02
+      ((sub authGMWE02.succ).setMul
       (mpGMWMulId κ 0 .input) { (sub authGMWE02.succ).mulSlots (mpGMWMulId κ 0 .input) with
         req := Function.update ((sub authGMWE02.succ).mulSlots (mpGMWMulId κ 0 .input)).req 0
-          (some (mpGMWSpecIn κ 0)) }) (by simp) (by simp)
+          (some (mpGMWSpecIn κ 0)) }) (fun _ => by simp) (fun _ => by simp) (by simp)
   refine runs_pairReqMul authGMWE01 hwf1 one_mem_C12 pairIndex_e01_1 hmLt
     (mpGMWSpecIn_inBounds hw0) (by simp [hm1]) fun _ hwf2 => ?_
   refine runs_pairReqMul authGMWE02 hwf2 two_mem_C12 pairIndex_e02_2 hmLt
@@ -878,25 +711,26 @@ private theorem runs_envW0b {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     hinv.wf zero_notMem_C12 hw0 (by simp [hinv.party, pW0a]) (by simp [hinv.party, pW0a])
     (by simp [hinv.party, pW0a]) (by simp [hinv.party, pW0a])
     (by
-      simp only [app_peerA3, pairRoleOf_0_peerA3]
+      simp only [app_peerA3, peerA3_zero, pairRoleOf_01]
       exact hmul1.1)
     (by
       simp only [app_peerA3]
       exact hmul1.2)
     (by
-      simp only [app_peerB3, pairRoleOf_0_peerB3]
+      simp only [app_peerB3, peerB3_zero, pairRoleOf_02]
       exact hmul2.1)
     (by
       simp only [app_peerB3]
       exact hmul2.2) (hinv.mh0 0 .share trivial)
     (by
-      simp only [app_peerA3, pairRoleOf_0_peerA3]
+      simp only [app_peerA3, peerA3_zero, pairRoleOf_01]
       exact hpA)
     (by
-      simp only [app_peerB3, pairRoleOf_0_peerB3]
+      simp only [app_peerB3, peerB3_zero, pairRoleOf_02]
       exact hpB)) ?_
-  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_peerA3,
-    pairRoleOf_0_peerB3, hinv.party, pW0a, Function.update_self, Option.getD_some, ↓reduceIte,
+  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, peerA3_zero, pairRoleOf_01,
+    peerB3_zero, pairRoleOf_02, hinv.party, pW0a, Function.update_self, Option.getD_some,
+    ↓reduceIte,
     Bool.xor_false]
   refine runs_mhCommit ?_ one_mem_C12 hm (by simp [hinv.mh0]) fun _ hwf2 => ?_
   · exact wf_hmUpdOf hinv.wf (wf_hmUpdOf hinv.wf (wf_mhUpdOf hinv.wf hinv.wf 0 _) _ 0 _) _ 0 _
@@ -987,17 +821,17 @@ private theorem runs_envW0c {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (fun _ _ => by simp [hinv.pub]) (fun _ _ => by simp [hinv.party, pW0b, pW0a])
     (by simpa [AuthGMWSyncKind.multiSlot] using hinv.mhSh.2.1)
     (by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact hp1.2.1)
     (fun r hr => hinv.mhMask 1 0 .share r trivial hr)
     (fun r hr => by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact hinv.pMask _ (by simp) 1 .share r trivial hr))
     fun st2 sub2 ⟨hp2', hpub2, hfr2⟩ => ?_
   have h2e02 : sub2 authGMWE02.succ = sub authGMWE02.succ :=
     hfr2.sess (by
-      rw [findPair_1_0]
-      exact e02_ne_e01)
+      rw [findPair_eq_edge3, edge3_10]
+      exact e01_ne_e02.symm)
   refine AuthGMWRunsUnit.bind (runs_authGMWSyncCorruptAll 2 0 (by decide) .share 0 false hfr2.wf
     two_mem_C12 zero_notMem_C12 hw0 trivial
     (fun r _ => (hpub2 _ (by simp)).1.trans (by simp [hinv.pub]))
@@ -1009,13 +843,13 @@ private theorem runs_envW0c {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
       rw [hfr2.otherMHBank 2 (by decide)]
       simpa [AuthGMWSyncKind.multiSlot] using hinv.mhSh.2.2)
     (by
-      rw [findPair_2_0, pairRoleOf_2_0, h2e02]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20, h2e02]
       exact hp2.2.1)
     (fun r hr => by
       rw [hfr2.otherMHBank 2 (by decide)]
       exact hinv.mhMask 2 0 .share r trivial hr)
     (fun r hr => by
-      rw [findPair_2_0, pairRoleOf_2_0, h2e02]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20, h2e02]
       exact hinv.pMask _ (by simp) 1 .share r trivial hr))
     fun st3 sub3 ⟨hp3', hpub3, hfr3⟩ => AuthGMWRunsUnit.pure ⟨hfr3.wf, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hp3', Function.update_self, hp2', Function.update_self, hinv.party]
@@ -1159,10 +993,10 @@ private theorem runs_envW0d {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
       pW0a]) (by simp [hinv.party, pW0c, pW0b, pW0a]) (by simp [hinv.party, pW0c, pW0b, pW0a])
       (by simp [hinv.party, pW0c, pW0b, pW0a])
       (runSub_checkPeer_input 1 _ _ hw0 hwf4 (hsv 1 (by decide)) (by simp) fun _ => by
-        simp only [app_e01', pairRoleOf_1_0]
+        simp only [app_e01', pairRoleOf_10]
         simp [hp1])
       (runSub_checkPeer_input 2 _ _ hw0 hwf4 (hsv 2 (by decide)) (by simp) fun _ => by
-        simp only [app_e02', pairRoleOf_2_0]
+        simp only [app_e02', pairRoleOf_20]
         simp [hp2])) ?_
   refine AuthGMWRunsUnit.pure ⟨hwf4, by simp [hinv.party, pW0d, pW0c, pW0b, pW0a],
     fun sk hsk => hinv.pub sk hsk, ⟨?_, ?_, ?_, ?_⟩, ?_, by simp [hinv.mhSh], ?_⟩
@@ -1245,8 +1079,8 @@ private theorem runs_envW1a {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw1, pW0d, pW0c, pW0b, pW0a])
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw1, pW0d, pW0c, pW0b, pW0a])
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw1, pW0d, pW0c, pW0b, pW0a])
-    (by simp only [app_e01', pairRoleOf_0_1, hm1])) ?_
-  simp only [upd_e01', app_e01', pairRoleOf_0_1]
+    (by simp only [app_e01', pairRoleOf_01, hm1])) ?_
+  simp only [upd_e01', app_e01', pairRoleOf_01]
   refine runs_pairReqMul authGMWE01 (wf_pairOf hinv.wf hinv.wf _ _ rfl rfl) one_mem_C12
     pairIndex_e01_1 hmLt (mpGMWSpecIn_inBounds hw1) (by simp [hm1]) fun _ hwf2 => ?_
   refine runs_runMul1 authGMWE01 _ (mpGMWSpecIn κ 1) false false hwf2 (by simp [hc1]) hmLt
@@ -1260,23 +1094,23 @@ private theorem runs_envW1a {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw1, pW0d, pW0c, pW0b, pW0a])
     (by simp [hinv.party, AuthGMWPartyState.onInput, hw1, pW0d, pW0c, pW0b, pW0a])
     (by
-      simp only [app_e01', pairRoleOf_0_1]
+      simp only [app_e01', pairRoleOf_01]
       simp)
     (by
       simp only [app_e01']
       simp)
     (by simp [hinv.fresh.mh])
     (by
-      simp only [app_peerA3, pairRoleOf_0_peerA3]
+      simp only [app_peerA3, peerA3_zero, pairRoleOf_01]
       simp [hi1])
     (by
-      simp only [app_peerB3, pairRoleOf_0_peerB3]
+      simp only [app_peerB3, peerB3_zero, pairRoleOf_02]
       simp [hi2])
     (by
-      simp only [app_e01', pairRoleOf_0_1]
+      simp only [app_e01', pairRoleOf_01]
       simp)) ?_
-  simp only [upd_e01', app_e01', upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_1,
-    pairRoleOf_0_peerA3, pairRoleOf_0_peerB3, ↓reduceIte]
+  simp only [upd_e01', app_e01', upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_01,
+    peerA3_zero, pairRoleOf_01, peerB3_zero, pairRoleOf_02, ↓reduceIte]
   refine runs_mhCommit ?_ one_mem_C12 hm (by simp [hinv.fresh.mh]) fun _ hwf5 => ?_
   · refine wf_hmUpdOf ?_ ?_ _ 0 _ <;>
       exact wf_hmUpdOf hwf3 (wf_hmUpdOf hwf3 (wf_mhUpdOf hwf3 hwf3 0 _) _ 0 _) _ 0 _
@@ -1353,17 +1187,17 @@ private theorem runs_envW1c {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (fun _ _ => by simp [hinv.party, pW1a, pW0d, pW0c, pW0b, pW0a, svAdd])
     (by simpa [AuthGMWSyncKind.multiSlot] using hinv.mhSh1.2.1)
     (by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact hinv.pSh1.1)
     (fun r hr => hinv.mhMask 1 0 .share r trivial hr)
     (fun r hr => by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact hinv.pMask _ (by simp) 1 .share r trivial hr))
     fun st2 sub2 ⟨hp2', hpub2, hfr2⟩ => ?_
   have h2e02 : sub2 authGMWE02.succ = sub authGMWE02.succ :=
     hfr2.sess (by
-      rw [findPair_1_0]
-      exact e02_ne_e01)
+      rw [findPair_eq_edge3, edge3_10]
+      exact e01_ne_e02.symm)
   refine AuthGMWRunsUnit.bind (runs_authGMWSyncCorruptAll 2 0 (by decide) .share 1 false hfr2.wf
     two_mem_C12 zero_notMem_C12 hw1 trivial
     (fun r _ => (hpub2 _ (by simp)).1.trans (hinv.pub _ (by simp)).1)
@@ -1375,13 +1209,13 @@ private theorem runs_envW1c {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
       rw [hfr2.otherMHBank 2 (by decide)]
       simpa [AuthGMWSyncKind.multiSlot] using hinv.mhSh1.2.2)
     (by
-      rw [findPair_2_0, pairRoleOf_2_0, h2e02]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20, h2e02]
       exact hinv.pSh1.2)
     (fun r hr => by
       rw [hfr2.otherMHBank 2 (by decide)]
       exact hinv.mhMask 2 0 .share r trivial hr)
     (fun r hr => by
-      rw [findPair_2_0, pairRoleOf_2_0, h2e02]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20, h2e02]
       exact hinv.pMask _ (by simp) 1 .share r trivial hr))
     fun st3 sub3 ⟨hp3', hpub3, hfr3⟩ => AuthGMWRunsUnit.pure ⟨hfr3.wf, ?_, ?_,
       (hinv.fresh.of_syncAll hfr2 trivial (by omega)).of_syncAll hfr3 trivial (by omega),
@@ -1479,12 +1313,6 @@ structure Fresh2 (cap : ℕ → ℕ) (κ : ℕ) (sub : AuthGMWSubState 3 cap κ 
   pMul : ∀ e ∈ E2, ∀ t : ℕ, t < κ + 1 →
     (sub e.succ).mulSlots (mpGMWMulId κ 2 (.sacAY t)) = {} ∧
     (sub e.succ).mulSlots (mpGMWMulId κ 2 (.sacYA t)) = {}
-
-private theorem req_both {α : Type} (v : α) :
-    Function.update (Function.update (fun _ : Fin 2 => none) 0 (some v)) 1 (some v) =
-      fun _ => some v := by
-  funext r
-  fin_cases r <;> rfl
 
 /-- Wire-2 gate definition, local AND, and corrupt AND/multiplication requests. -/
 private def envW2s (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
@@ -1586,15 +1414,15 @@ private theorem runs_envW2s {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     hw0 hw1 (by decide) (by decide) (hp trivial).1 (hp trivial).2.1 (hp trivial).2.2.1
     (hp trivial).2.2.2.1 (hp trivial).2.2.2.2.1 (by simp [hinv.fresh.mh])
     (by
-      simp only [app_peerA3, pairRoleOf_0_peerA3, (hp trivial).2.2.2.2.2.1,
+      simp only [app_peerA3, peerA3_zero, pairRoleOf_01, (hp trivial).2.2.2.2.2.1,
         (hp trivial).2.2.2.2.2.2]
       simp [hq1, hinv.fresh.bits, hinv.fresh.ands, hinv.fresh.muls])
     (by
-      simp only [app_peerB3, pairRoleOf_0_peerB3, (hp trivial).2.2.2.2.2.1,
+      simp only [app_peerB3, peerB3_zero, pairRoleOf_02, (hp trivial).2.2.2.2.2.1,
         (hp trivial).2.2.2.2.2.2]
       simp [hq2, hinv.fresh.bits, hinv.fresh.ands, hinv.fresh.muls])) ?_
-  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_peerA3,
-    pairRoleOf_0_peerB3, (hp trivial).2.2.2.2.2.1, (hp trivial).2.2.2.2.2.2]
+  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, peerA3_zero, pairRoleOf_01,
+    peerB3_zero, pairRoleOf_02, (hp trivial).2.2.2.2.2.1, (hp trivial).2.2.2.2.2.2]
   refine runs_mhCommit ?_ one_mem_C12 hmL (by simp [hinv.fresh.mh]) fun _ hwf1 => ?_
   · refine authGMWSubWF_updPair (authGMWSubWF_updPair (wf_mhUpdOf hinv.wf hinv.wf 0 _) _ ?_ ?_ ?_)
       _ ?_ ?_ ?_ <;>
@@ -1622,8 +1450,8 @@ private theorem runs_envW2s {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
   refine AuthGMWRunsUnit.pure ⟨hwf10, ?_, fun sk h0 h1 => hinv.pub sk h0 h1,
     ⟨?_, ?_, ?_, ?_, ?_⟩, by simp [hinv.mhSh0], by simp [hinv.mhSh1],
     ⟨by simp, by simp [hinv.fresh.mh], fun p => by simp [hinv.fresh.mh]⟩, ?_,
-    E2_cases (by simp [hq1, req_both, hinv.fresh.bits, hinv.fresh.muls])
-      (by simp [hq2, req_both, hinv.fresh.bits, hinv.fresh.muls]), by simp [hinv.pSh1]⟩
+    E2_cases (by simp [hq1, pairUpdate_req_both, hinv.fresh.bits, hinv.fresh.muls])
+      (by simp [hq2, pairUpdate_req_both, hinv.fresh.bits, hinv.fresh.muls]), by simp [hinv.pSh1]⟩
   · simp [hinv.party, AuthGMWPartyState.onInput, AuthGMWGateOp.inBounds, hw0, hw1, hw2, pW2s,
       pW1d, pW1c, pW1a, pW0d, pW0c, pW0b, pW0a]
   · intro i t ht
@@ -1752,13 +1580,13 @@ private theorem runs_envW2t {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     (by simp [hinv.party, pW2s, hinv.mh0])
     (by simp [peerA3, hinv.mh0]) (by simp [peerB3, hinv.mh0]) (by simp [hinv.mh0])
     (by
-      simp only [app_peerA3, pairRoleOf_0_peerA3]
+      simp only [app_peerA3, peerA3_zero, pairRoleOf_01]
       simp [h1R, h1AB, h1BA])
     (by
-      simp only [app_peerB3, pairRoleOf_0_peerB3]
+      simp only [app_peerB3, peerB3_zero, pairRoleOf_02]
       simp [h2R, h2AB, h2BA])) ?_
-  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, pairRoleOf_0_peerA3,
-    pairRoleOf_0_peerB3]
+  simp only [upd_peerA3, upd_peerB3, app_peerA3, app_peerB3, peerA3_zero, pairRoleOf_01,
+    peerB3_zero, pairRoleOf_02]
   have hm1 := hinv.mh12 1 (by decide)
   have hm2 := hinv.mh12 2 (by decide)
   refine AuthGMWRunsUnit.pure

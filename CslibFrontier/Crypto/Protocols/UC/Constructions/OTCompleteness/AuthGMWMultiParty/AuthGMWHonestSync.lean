@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestDefs
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
 
 /-!
 # Six-Pair Honest Sync Runner for `authGMWProtocol 3 cap`
@@ -96,11 +97,6 @@ private structure SyncAccInv {cap : ℕ → ℕ} {κ : ℕ} (done : List (Fin 3 
   pAnd : ∀ e, (pairSt sub1 e).hcomAnd.andSlots = (pairSt sub e).hcomAnd.andSlots
   pMul : ∀ e, (pairSt sub1 e).mulSlots = (pairSt sub e).mulSlots
 
-private theorem edge3_pairRoleOf_inj :
-    ∀ s v s' v' : Fin 3, s ≠ v → s' ≠ v' →
-      edge3 s' v' = edge3 s v → pairRoleOf s' v' = pairRoleOf s v → s' = s ∧ v' = v := by
-  decide
-
 private theorem syncSlotReady_of_party_eq {p₁ p₀ : AuthGMWPartyState 3}
     {M B V : AuthGMWSyncKey 3 → Bool}
     (hp : p₁ = { p₀ with syncMaskCommitted := M, syncMaskBit := B, syncVerified := V })
@@ -116,34 +112,6 @@ private theorem syncLocalBit_of_party_eq {p₁ p₀ : AuthGMWPartyState 3}
     authGMWSyncLocalBit p₁ w v k = authGMWSyncLocalBit p₀ w v k := by
   subst hp
   cases k <;> rfl
-
-private theorem multiSlot_inBounds_of_syncKind {κ : ℕ} {v : Fin 3} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) : (k.multiSlot v).inBounds κ := by
-  cases k with
-  | share | locAnd | cross => trivial
-  | sacMask _ => exact hk
-
-private theorem pairSlot_inBounds_of_syncKind {κ : ℕ} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) : k.pairSlot.inBounds κ := by
-  cases k with
-  | share | locAnd | cross => trivial
-  | sacMask _ => exact hk
-
-private theorem multiData_ne_mask {κ w r : ℕ} {v v' : Fin 3} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) (hr : r < κ + 1) :
-    mpGMWMultiSlot 3 κ w (k.multiSlot v) ≠ mpGMWMultiSlot 3 κ w (.mask v' k r) := by
-  intro h
-  have h2 := (mpGMWMultiSlot_inj (s₁ := k.multiSlot v) (s₂ := .mask v' k r)
-    (multiSlot_inBounds_of_syncKind hk) ⟨hk, hr⟩ h).2
-  cases k <;> cases h2
-
-private theorem pairData_ne_mask {κ w r : ℕ} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) (hr : r < κ + 1) :
-    mpGMWPairSlot κ w k.pairSlot ≠ mpGMWPairSlot κ w (.mask k r) := by
-  intro h
-  have h2 := (mpGMWPairSlot_inj (s₁ := k.pairSlot) (s₂ := .mask k r)
-    (pairSlot_inBounds_of_syncKind hk) ⟨hk, hr⟩ h).2
-  cases k <;> cases h2
 
 private theorem syncAccInv_refl {cap : ℕ → ℕ} {κ : ℕ} (k : AuthGMWSyncKind) (w : ℕ)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
@@ -468,12 +436,12 @@ private theorem runs_syncPair_step {cap : ℕ → ℕ} {κ : ℕ} {done : List (
     (hacc.verOther v ⟨s, v, k, w, r⟩ (.inr (.inr hnot))).trans (hpre.hver s v r hne hr)
   have hmData1 :
       ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (k.multiSlot v)) = some (bit s v) := by
-    rw [sub_zero_bank, hacc.mhBits s _ fun v' r _ hr => multiData_ne_mask hpre.hk hr]
+    rw [sub_zero_bank, hacc.mhBits s _ fun v' r _ hr => syncData_ne_mask_multi hpre.hk hr]
     exact hpre.hmData s v hne
   have hpData1 : ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
       (mpGMWPairSlot κ w k.pairSlot) = some (bit s v) := by
     simp only [sub_succ_hcomAnd, findPair_eq_edge3 s v hne]
-    rw [hacc.pBits _ _ _ fun _ _ _ _ _ _ r hr => pairData_ne_mask hpre.hk hr]
+    rw [hacc.pBits _ _ _ fun _ _ _ _ _ _ r hr => syncData_ne_mask_pair hpre.hk hr]
     exact hpre.hpData s v hne
   have hmMask1 :
       ∀ r < κ + 1, ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k r)) = none := by
@@ -493,7 +461,7 @@ private theorem runs_syncPair_step {cap : ℕ → ℕ} {κ : ℕ} {done : List (
     simp only [sub_succ_hcomAnd, findPair_eq_edge3 s v hne]
     rw [hacc.pBits _ _ _ fun s' v' hne' hm' he hr' => ?_]
     · exact hpre.hpMask s v r hne hr
-    · obtain ⟨rfl, rfl⟩ := edge3_pairRoleOf_inj s v s' v' hne hne' he hr'
+    · obtain ⟨rfl, rfl⟩ := edge3_role_inj hne' hne he hr'
       exact absurd hm' hnot
   exact (runs_authGMWSyncHonestAll s v hne k w (bit s v) hacc.wf (Finset.notMem_empty s)
     (Finset.notMem_empty v) hpre.hw hpre.hk hready1 hloc1 hnc1 hch1 hrsp1 hver1 hmData1 hpData1

@@ -666,10 +666,209 @@ theorem mpGMWMulId_inj {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
   obtain ⟨hw, ho⟩ := Nat.mul_add_inj_right (mulId_offset_lt h1) (mulId_offset_lt h2) heq
   exact ⟨hw, mulId_offset_inj h1 h2 ho⟩
 
-private theorem mpGMWPairSlot_ne_zero (κ w : ℕ) (sl : AuthGMWPairSlot) :
+/-- `fMultiHCom` slot equality is equivalent to equality of wire and slot role. -/
+@[simp] theorem mpGMWMultiSlot_eq_iff {n κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot n}
+    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
+    mpGMWMultiSlot n κ w₁ s₁ = mpGMWMultiSlot n κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
+  ⟨mpGMWMultiSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
+
+/-- Pairwise slot equality is equivalent to equality of wire and slot role. -/
+@[simp] theorem mpGMWPairSlot_eq_iff {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
+    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
+    mpGMWPairSlot κ w₁ s₁ = mpGMWPairSlot κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
+  ⟨mpGMWPairSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
+
+/-- Pairwise multiplication-session equality is equivalent to equality of wire and role. -/
+@[simp] theorem mpGMWMulId_eq_iff {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
+    (h1 : m₁.inBounds κ) (h2 : m₂.inBounds κ) :
+    mpGMWMulId κ w₁ m₁ = mpGMWMulId κ w₂ m₂ ↔ w₁ = w₂ ∧ m₁ = m₂ :=
+  ⟨mpGMWMulId_inj h1 h2, fun ⟨hw, hm⟩ => hw ▸ hm ▸ rfl⟩
+
+/-- Distinct in-bounds `(w, sl)` pairs give distinct `fMultiHCom` slots. -/
+theorem mpGMWMultiSlot_ne_of {n κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot n}
+    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
+    mpGMWMultiSlot n κ w₁ s₁ ≠ mpGMWMultiSlot n κ w₂ s₂ := fun h => by
+  obtain ⟨hw, hs⟩ := mpGMWMultiSlot_inj h1 h2 h
+  exact hne.elim (fun f => f hw) (fun f => f hs)
+
+/-- Distinct in-bounds `(w, sl)` pairs give distinct pairwise `fHComMul` slots. -/
+theorem mpGMWPairSlot_ne_of {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
+    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
+    mpGMWPairSlot κ w₁ s₁ ≠ mpGMWPairSlot κ w₂ s₂ := fun h => by
+  obtain ⟨hw, hs⟩ := mpGMWPairSlot_inj h1 h2 h
+  exact hne.elim (fun f => f hw) (fun f => f hs)
+
+/-- Distinct in-bounds `(w, m)` pairs give distinct pairwise multiplication session IDs. -/
+theorem mpGMWMulId_ne_of {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
+    (h1 : m₁.inBounds κ) (h2 : m₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ m₁ ≠ m₂) :
+    mpGMWMulId κ w₁ m₁ ≠ mpGMWMulId κ w₂ m₂ := fun h => by
+  obtain ⟨hw, hm⟩ := mpGMWMulId_inj h1 h2 h
+  exact hne.elim (fun f => f hw) (fun f => f hm)
+
+/-- Every per-wire pairwise slot differs from the pairwise zero slot. -/
+theorem mpGMWPairSlot_ne_zero (κ w : ℕ) (sl : AuthGMWPairSlot) :
     mpGMWPairSlot κ w sl ≠ mpGMWPairZero := by
   unfold mpGMWPairSlot mpGMWPairZero
   omega
+
+/-- Simp orientation of `mpGMWPairSlot_ne_zero`. -/
+@[simp] theorem mpGMWPairSlot_eq_pairZero (κ w : ℕ) (sl : AuthGMWPairSlot) :
+    (mpGMWPairSlot κ w sl = mpGMWPairZero) = False :=
+  eq_false (mpGMWPairSlot_ne_zero κ w sl)
+
+/-- Reversed simp orientation of `mpGMWPairSlot_ne_zero`. -/
+@[simp] theorem mpGMWPairZero_eq_pairSlot (κ w : ℕ) (sl : AuthGMWPairSlot) :
+    (mpGMWPairZero = mpGMWPairSlot κ w sl) = False :=
+  eq_false (mpGMWPairSlot_ne_zero κ w sl).symm
+
+section InBoundsSimp
+
+variable {n κ : ℕ}
+
+/-- In-bounds `fMultiHCom` share slot. -/
+@[simp] theorem multiSlot_inBounds_share :
+    (AuthGMWMultiSlot.share : AuthGMWMultiSlot n).inBounds κ := trivial
+/-- In-bounds `fMultiHCom` local-AND slot. -/
+@[simp] theorem multiSlot_inBounds_locAnd :
+    (AuthGMWMultiSlot.locAnd : AuthGMWMultiSlot n).inBounds κ := trivial
+/-- In-bounds `fMultiHCom` cross slot. -/
+@[simp] theorem multiSlot_inBounds_cross (p : Fin n) :
+    (AuthGMWMultiSlot.cross p : AuthGMWMultiSlot n).inBounds κ := trivial
+/-- Bounds of an `fMultiHCom` sacrifice-mask slot. -/
+@[simp] theorem multiSlot_inBounds_sacMask (t : ℕ) :
+    (AuthGMWMultiSlot.sacMask t : AuthGMWMultiSlot n).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of an `fMultiHCom` sacrifice-product slot. -/
+@[simp] theorem multiSlot_inBounds_sacProd (t : ℕ) :
+    (AuthGMWMultiSlot.sacProd t : AuthGMWMultiSlot n).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of an `fMultiHCom` sacrifice-coin slot. -/
+@[simp] theorem multiSlot_inBounds_sacCoin (t : ℕ) :
+    (AuthGMWMultiSlot.sacCoin t : AuthGMWMultiSlot n).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of an `fMultiHCom` sync mask slot. -/
+@[simp] theorem multiSlot_inBounds_mask (v : Fin n) (k : AuthGMWSyncKind) (r : ℕ) :
+    (AuthGMWMultiSlot.mask v k r : AuthGMWMultiSlot n).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 :=
+  Iff.rfl
+/-- In-bounds pairwise share slot. -/
+@[simp] theorem pairSlot_inBounds_share : AuthGMWPairSlot.share.inBounds κ := trivial
+/-- In-bounds pairwise input-share slot. -/
+@[simp] theorem pairSlot_inBounds_inShare : AuthGMWPairSlot.inShare.inBounds κ := trivial
+/-- In-bounds pairwise local-AND slot. -/
+@[simp] theorem pairSlot_inBounds_locAnd : AuthGMWPairSlot.locAnd.inBounds κ := trivial
+/-- In-bounds pairwise `mulAB` slot. -/
+@[simp] theorem pairSlot_inBounds_mulAB : AuthGMWPairSlot.mulAB.inBounds κ := trivial
+/-- In-bounds pairwise `mulBA` slot. -/
+@[simp] theorem pairSlot_inBounds_mulBA : AuthGMWPairSlot.mulBA.inBounds κ := trivial
+/-- In-bounds pairwise cross slot. -/
+@[simp] theorem pairSlot_inBounds_cross : AuthGMWPairSlot.cross.inBounds κ := trivial
+/-- In-bounds pairwise pad slot. -/
+@[simp] theorem pairSlot_inBounds_pad (r : Fin 2) : (AuthGMWPairSlot.pad r).inBounds κ := trivial
+/-- Bounds of a pairwise sacrifice-mask slot. -/
+@[simp] theorem pairSlot_inBounds_sacMask (t : ℕ) :
+    (AuthGMWPairSlot.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of a pairwise sacrifice `a · y` slot. -/
+@[simp] theorem pairSlot_inBounds_sacMulAY (t : ℕ) :
+    (AuthGMWPairSlot.sacMulAY t).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of a pairwise sacrifice `y · a` slot. -/
+@[simp] theorem pairSlot_inBounds_sacMulYA (t : ℕ) :
+    (AuthGMWPairSlot.sacMulYA t).inBounds κ ↔ t < κ + 1 := Iff.rfl
+/-- Bounds of a pairwise sync mask slot. -/
+@[simp] theorem pairSlot_inBounds_mask (k : AuthGMWSyncKind) (r : ℕ) :
+    (AuthGMWPairSlot.mask k r).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 := Iff.rfl
+/-- In-bounds input multiplication session. -/
+@[simp] theorem mulId_inBounds_input : AuthGMWMulId.input.inBounds κ := trivial
+/-- In-bounds `ab` multiplication session. -/
+@[simp] theorem mulId_inBounds_ab : AuthGMWMulId.ab.inBounds κ := trivial
+/-- In-bounds `ba` multiplication session. -/
+@[simp] theorem mulId_inBounds_ba : AuthGMWMulId.ba.inBounds κ := trivial
+/-- In-bounds pad multiplication session. -/
+@[simp] theorem mulId_inBounds_pad (r : Fin 2) : (AuthGMWMulId.pad r).inBounds κ := trivial
+/-- Bounds of a sacrifice `a · y` multiplication session. -/
+@[simp] theorem mulId_inBounds_sacAY (t : ℕ) : (AuthGMWMulId.sacAY t).inBounds κ ↔ t < κ + 1 :=
+  Iff.rfl
+/-- Bounds of a sacrifice `y · a` multiplication session. -/
+@[simp] theorem mulId_inBounds_sacYA (t : ℕ) : (AuthGMWMulId.sacYA t).inBounds κ ↔ t < κ + 1 :=
+  Iff.rfl
+/-- In-bounds share sync kind. -/
+@[simp] theorem syncKind_inBounds_share : AuthGMWSyncKind.share.inBounds κ := trivial
+/-- In-bounds local-AND sync kind. -/
+@[simp] theorem syncKind_inBounds_locAnd : AuthGMWSyncKind.locAnd.inBounds κ := trivial
+/-- In-bounds cross sync kind. -/
+@[simp] theorem syncKind_inBounds_cross : AuthGMWSyncKind.cross.inBounds κ := trivial
+/-- Bounds of a sacrifice-mask sync kind. -/
+@[simp] theorem syncKind_inBounds_sacMask (t : ℕ) :
+    (AuthGMWSyncKind.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
+
+/-- An in-bounds sync kind maps to an in-bounds `fMultiHCom` data slot. -/
+theorem syncKind_multiSlot_inBounds {v : Fin n} {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
+    (k.multiSlot v).inBounds κ := by
+  cases k with
+  | share | locAnd | cross => trivial
+  | sacMask _ => exact hk
+
+/-- An in-bounds sync kind maps to an in-bounds pairwise data slot. -/
+theorem syncKind_pairSlot_inBounds {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
+    k.pairSlot.inBounds κ := by
+  cases k with
+  | share | locAnd | cross => trivial
+  | sacMask _ => exact hk
+
+/-- An `fMultiHCom` sync data slot differs from every sync mask slot on the same wire. -/
+theorem syncData_ne_mask_multi {w r : ℕ} {v v' : Fin n} {k : AuthGMWSyncKind}
+    (hk : k.inBounds κ) (hr : r < κ + 1) :
+    mpGMWMultiSlot n κ w (k.multiSlot v) ≠ mpGMWMultiSlot n κ w (.mask v' k r) :=
+  mpGMWMultiSlot_ne_of (syncKind_multiSlot_inBounds hk) ⟨hk, hr⟩
+    (.inr fun h => by cases k <;> cases h)
+
+/-- A pairwise sync data slot differs from every sync mask slot on the same wire. -/
+theorem syncData_ne_mask_pair {w r : ℕ} {k : AuthGMWSyncKind}
+    (hk : k.inBounds κ) (hr : r < κ + 1) :
+    mpGMWPairSlot κ w k.pairSlot ≠ mpGMWPairSlot κ w (.mask k r) :=
+  mpGMWPairSlot_ne_of (syncKind_pairSlot_inBounds hk) ⟨hk, hr⟩
+    (.inr fun h => by cases k <;> cases h)
+
+/-- `mpGMWLinAnd` differs from any list whose length is not `n + 1`. -/
+theorem mpGMWLinAnd_ne_of_length {w : ℕ} {i : Fin n} {ids : List ℕ} (h : ids.length ≠ n + 1) :
+    mpGMWLinAnd κ w i ≠ ids := fun heq => by
+  have hlen : (mpGMWLinAnd κ w i).length = n + 1 := by
+    have hsum : ∀ l : List (Fin n), (l.filter (· ≠ i)).length + l.count i = l.length := by
+      intro l
+      induction l with
+      | nil => simp
+      | cons a t ih =>
+        by_cases ha : a = i <;> simp [ha] at ih ⊢ <;> omega
+    have hfilt := hsum (List.finRange n)
+    rw [List.count_eq_one_of_mem (List.nodup_finRange n) (List.mem_finRange i),
+      List.length_finRange] at hfilt
+    simp only [mpGMWLinAnd, List.length_cons, List.length_map]
+    omega
+  exact h (heq ▸ hlen)
+
+/-- `mpGMWSyncCheckIds` has length at most `2`, hence not `4`. -/
+theorem mpGMWSyncCheckIds_length_ne_four {n : ℕ} (κ w r : ℕ) (v : Fin n) (k : AuthGMWSyncKind)
+    (ch : Bool) : (mpGMWSyncCheckIds κ w v k r ch).length ≠ 4 := by
+  cases ch <;> simp [mpGMWSyncCheckIds]
+
+/-- `mpGMWSacCoinIds` has length `1 ≠ 4`. -/
+theorem mpGMWSacCoinIds_length_ne_four {n : ℕ} (κ w t : ℕ) :
+    (mpGMWSacCoinIds n κ w t).length ≠ 4 := by
+  simp [mpGMWSacCoinIds]
+
+/-- `mpGMWSacDIds` has length `1` or `2`, hence not `4`. -/
+theorem mpGMWSacDIds_length_ne_four {n : ℕ} (κ w w₁ t : ℕ) (e : Bool) :
+    (mpGMWSacDIds n κ w w₁ t e).length ≠ 4 := by
+  cases e <;> simp [mpGMWSacDIds]
+
+/-- `mpGMWSacVIds` has length at most `3`, hence not `4`. -/
+theorem mpGMWSacVIds_length_ne_four {n : ℕ} (κ w w₂ t : ℕ) (e d : Bool) :
+    (mpGMWSacVIds n κ w w₂ t e d).length ≠ 4 := by
+  cases e <;> cases d <;> simp [mpGMWSacVIds]
+
+/-- `mpGMWPairLinCross` (length `3`) differs from every pairwise sync-check list. -/
+theorem mpGMWPairLinCross_ne_pairCheck (κ w r : ℕ) (k : AuthGMWSyncKind) (ch : Bool) :
+    mpGMWPairLinCross κ w ≠ mpGMWPairCheckIds κ w k r ch := fun h => by
+  have hl := congrArg List.length h
+  cases ch <;> simp [mpGMWPairLinCross, mpGMWPairCheckIds] at hl
+
+end InBoundsSimp
 
 /-- `mpGMWSpecIn κ w` is in bounds for `1 + mpGMWPairStride κ * c` whenever `w < c`. -/
 theorem mpGMWSpecIn_inBounds {κ c w : ℕ} (hw : w < c) :
@@ -678,26 +877,21 @@ theorem mpGMWSpecIn_inBounds {κ c w : ℕ} (hw : w < c) :
     mpGMWPairSlot_lt hw trivial, mpGMWPairSlot_lt hw trivial,
     mpGMWPairSlot_ne_zero κ w .inShare, mpGMWPairSlot_ne_zero κ w .inShare⟩
 
-private theorem mpGMWPairSlot_ne {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
-    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) (hne : s₁ ≠ s₂) :
-    mpGMWPairSlot κ w₁ s₁ ≠ mpGMWPairSlot κ w₂ s₂ :=
-  fun h => hne (mpGMWPairSlot_inj h1 h2 h).2
-
 /-- `mpGMWSpecAB κ w w₁ w₂` is in bounds whenever `w, w₁, w₂ < c`. -/
 theorem mpGMWSpecAB_inBounds {κ c w w₁ w₂ : ℕ} (hw : w < c) (h₁ : w₁ < c) (h₂ : w₂ < c) :
     (mpGMWSpecAB κ w w₁ w₂).inBounds (1 + mpGMWPairStride κ * c) = true :=
   decide_eq_true ⟨mpGMWPairSlot_lt h₁ trivial, mpGMWPairSlot_lt h₂ trivial,
     mpGMWPairSlot_lt hw trivial, mpGMWPairSlot_lt hw trivial,
-    mpGMWPairSlot_ne trivial trivial (by decide),
-    mpGMWPairSlot_ne trivial trivial (by decide)⟩
+    mpGMWPairSlot_ne_of trivial trivial (.inr (by decide)),
+    mpGMWPairSlot_ne_of trivial trivial (.inr (by decide))⟩
 
 /-- `mpGMWSpecBA κ w w₁ w₂` is in bounds whenever `w, w₁, w₂ < c`. -/
 theorem mpGMWSpecBA_inBounds {κ c w w₁ w₂ : ℕ} (hw : w < c) (h₁ : w₁ < c) (h₂ : w₂ < c) :
     (mpGMWSpecBA κ w w₁ w₂).inBounds (1 + mpGMWPairStride κ * c) = true :=
   decide_eq_true ⟨mpGMWPairSlot_lt h₂ trivial, mpGMWPairSlot_lt h₁ trivial,
     mpGMWPairSlot_lt hw trivial, mpGMWPairSlot_lt hw trivial,
-    mpGMWPairSlot_ne trivial trivial (by decide),
-    mpGMWPairSlot_ne trivial trivial (by decide)⟩
+    mpGMWPairSlot_ne_of trivial trivial (.inr (by decide)),
+    mpGMWPairSlot_ne_of trivial trivial (.inr (by decide))⟩
 
 /-- `mpGMWSpecPad κ w rRole` is in bounds whenever `w < c`. -/
 theorem mpGMWSpecPad_inBounds {κ c w : ℕ} (hw : w < c) (rRole : Fin 2) :
@@ -711,16 +905,16 @@ theorem mpGMWSpecSacAY_inBounds {κ c w w₂ t : ℕ} (hw : w < c) (h₂ : w₂ 
     (mpGMWSpecSacAY κ w w₂ t).inBounds (1 + mpGMWPairStride κ * c) = true :=
   decide_eq_true ⟨mpGMWPairSlot_lt hw ht, mpGMWPairSlot_lt h₂ trivial,
     mpGMWPairSlot_lt hw ht, mpGMWPairSlot_lt hw ht,
-    mpGMWPairSlot_ne ht ht (by simp),
-    mpGMWPairSlot_ne ht trivial (by simp)⟩
+    mpGMWPairSlot_ne_of ht ht (.inr (by simp)),
+    mpGMWPairSlot_ne_of ht trivial (.inr (by simp))⟩
 
 /-- `mpGMWSpecSacYA κ w w₂ t` is in bounds whenever `w, w₂ < c` and `t < κ + 1`. -/
 theorem mpGMWSpecSacYA_inBounds {κ c w w₂ t : ℕ} (hw : w < c) (h₂ : w₂ < c) (ht : t < κ + 1) :
     (mpGMWSpecSacYA κ w w₂ t).inBounds (1 + mpGMWPairStride κ * c) = true :=
   decide_eq_true ⟨mpGMWPairSlot_lt h₂ trivial, mpGMWPairSlot_lt hw ht,
     mpGMWPairSlot_lt hw ht, mpGMWPairSlot_lt hw ht,
-    mpGMWPairSlot_ne ht trivial (by simp),
-    mpGMWPairSlot_ne ht ht (by simp)⟩
+    mpGMWPairSlot_ne_of ht trivial (.inr (by simp)),
+    mpGMWPairSlot_ne_of ht ht (.inr (by simp))⟩
 
 /-! ### Share-algebra and opening-check steps -/
 

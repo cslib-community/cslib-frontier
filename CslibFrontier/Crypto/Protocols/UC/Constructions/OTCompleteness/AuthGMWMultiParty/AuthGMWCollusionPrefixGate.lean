@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrefix
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionBase
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrefix
 
 /-!
 # Deterministic Prefix of the `C = {1, 2}` Collusion Witness: Colluding Cheat Phase
@@ -33,28 +34,9 @@ open scoped ENNReal
 open AuthGMWCollusionPrefix
 
 attribute [local simp] authGMWUpdSub0_zero
-  authGMWUpdSub0_succ authGMWUpdSubPair_zero authGMWUpdSubPair_self e01_ne_e02
+  authGMWUpdSub0_succ authGMWUpdSubPair_zero authGMWUpdSubPair_self authGMWUpdSubPair_ne e01_ne_e02
   mhUpdBank hmUpdBank HComMulState.setMul HComMulState.setBankBit HComAndState.setAnd
   AuthGMWHybridState.updParty authGMWUpdShare mpGMWSpecIn mpGMWSpecAB mpGMWSpecBA
-  AuthGMWCollusionPrefix.kIB_share AuthGMWCollusionPrefix.kIB_locAnd
-  AuthGMWCollusionPrefix.kIB_cross AuthGMWCollusionPrefix.kIB_sacMask
-  AuthGMWCollusionPrefix.pIB_share AuthGMWCollusionPrefix.pIB_inShare
-  AuthGMWCollusionPrefix.pIB_locAnd AuthGMWCollusionPrefix.pIB_mulAB
-  AuthGMWCollusionPrefix.pIB_mulBA AuthGMWCollusionPrefix.pIB_cross
-  AuthGMWCollusionPrefix.pIB_pad AuthGMWCollusionPrefix.pIB_sacMask
-  AuthGMWCollusionPrefix.pIB_sacMulAY AuthGMWCollusionPrefix.pIB_sacMulYA
-  AuthGMWCollusionPrefix.pIB_mask AuthGMWCollusionPrefix.mIB_share
-  AuthGMWCollusionPrefix.mIB_locAnd AuthGMWCollusionPrefix.mIB_cross
-  AuthGMWCollusionPrefix.mIB_sacMask AuthGMWCollusionPrefix.mIB_sacProd
-  AuthGMWCollusionPrefix.mIB_sacCoin AuthGMWCollusionPrefix.mIB_mask
-  AuthGMWCollusionPrefix.uIB_input AuthGMWCollusionPrefix.uIB_ab AuthGMWCollusionPrefix.uIB_ba
-  AuthGMWCollusionPrefix.uIB_sacAY AuthGMWCollusionPrefix.uIB_sacYA
-  AuthGMWCollusionPrefix.pslot_eq_iff AuthGMWCollusionPrefix.mslot_eq_iff
-  AuthGMWCollusionPrefix.mulId_eq_iff AuthGMWCollusionPrefix.pslot_eq_zero
-  AuthGMWCollusionPrefix.zero_eq_pslot AuthGMWCollusionPrefix.e02_ne_e01
-  AuthGMWCollusionPrefix.upd_e01_e02 AuthGMWCollusionPrefix.upd_e02_e01
-  AuthGMWCollusionPrefix.upd_e01' AuthGMWCollusionPrefix.upd_peerA3
-  AuthGMWCollusionPrefix.upd_peerB3
 
 /-! ### Wire `2`: colluding cheat inputs -/
 
@@ -206,9 +188,9 @@ private theorem runs_envW2b {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
     rcases hk with rfl | rfl | rfl <;> fin_cases s <;> simp [hr, hinv.fresh.mhMask]
   · intro s hs k r _ hk hr
     rcases fin3_ne0 hs with rfl | rfl
-    · rw [findPair_1_0, pairRoleOf_1_0]
+    · rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       rcases hk with rfl | rfl | rfl <;> simp [hr, hinv.fresh.pMask]
-    · rw [findPair_2_0, pairRoleOf_2_0]
+    · rw [findPair_eq_edge3, edge3_20, pairRoleOf_20]
       rcases hk with rfl | rfl | rfl <;> simp [hr, hinv.fresh.pMask]
   · intro s hs
     rcases fin3_ne0 hs with rfl | rfl <;> simp [hm1, hm2]
@@ -240,7 +222,7 @@ private theorem SacFresh.of_sync {cap : ℕ → ℕ} {κ : ℕ} {s : Fin 3} {hs 
 private theorem findPair_ne_of_ne {s s' : Fin 3} (hs : s ≠ 0) (hs' : s' ≠ 0) (h : s' ≠ s) :
     findPair s' 0 hs' ≠ findPair s 0 hs := by
   rcases fin3_ne0 hs with rfl | rfl <;> rcases fin3_ne0 hs' with rfl | rfl <;>
-    first | exact absurd rfl h | simp [findPair_1_0, findPair_2_0]
+    first | exact absurd rfl h | simp [findPair_eq_edge3, edge3_10, findPair_eq_edge3, edge3_20]
 
 private theorem W2Pre.party_of_sync {cap : ℕ → ℕ} {κ : ℕ} {a b : Bool}
     {D : Fin 3 → AuthGMWSyncKind → Prop} {s : Fin 3} {k : AuthGMWSyncKind}
@@ -328,12 +310,16 @@ private theorem W2Pre.of_sync {cap : ℕ → ℕ} {κ : ℕ} {a b : Bool}
       (hmb 2 2 .share trivial (by simp)).trans m9⟩,
     fun s' hs' => ⟨(hmb s' 2 .locAnd trivial (by simp)).trans (hinv.mhData s' hs').1,
       (hmb s' 2 (.cross 0) trivial (by simp)).trans (hinv.mhData s' hs').2⟩,
-    ⟨hfr.mhOpened 1 _ _ (fun r _ ch => linAnd_ne_syncCheck κ 2 r 1 0 k ch) hinv.mhLin.1,
-      hfr.mhOpened 2 _ _ (fun r _ ch => linAnd_ne_syncCheck κ 2 r 2 0 k ch) hinv.mhLin.2⟩,
+    ⟨hfr.mhOpened 1 _ _
+        (fun r _ ch => mpGMWLinAnd_ne_of_length (mpGMWSyncCheckIds_length_ne_four κ 2 r 0 k ch))
+        hinv.mhLin.1,
+      hfr.mhOpened 2 _ _
+        (fun r _ ch => mpGMWLinAnd_ne_of_length (mpGMWSyncCheckIds_length_ne_four κ 2 r 0 k ch))
+        hinv.mhLin.2⟩,
     fun e he => ⟨(hpb e 0 1 .share trivial (by simp)).trans (hinv.pair e he).1,
       (hpb e 1 2 .locAnd trivial (by simp)).trans (hinv.pair e he).2.1,
       (hpb e 1 2 .cross trivial (by simp)).trans (hinv.pair e he).2.2.1,
-      hfr.pairOpened e 1 _ _ (fun r _ ch => pairLinCross_ne_syncCheck κ 2 r k ch)
+      hfr.pairOpened e 1 _ _ (fun r _ ch => mpGMWPairLinCross_ne_pairCheck κ 2 r k ch)
         (hinv.pair e he).2.2.2.1,
       by
         rw [hfr.ands e]
@@ -411,35 +397,35 @@ private theorem runs_envW2c {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ)
   refine runs_w2sync hcap 1 (by decide) .share (.inl rfl) true (by simp) hinv
     (by simpa [AuthGMWSyncKind.multiSlot] using hinv.mhSh.2.2.2.2.2.2.2.1)
     (by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact hinv.pSh.2.2.1) fun st1 sub1 h1 => ?_
   refine runs_w2sync hcap 2 (by decide) .share (.inl rfl) false (by simp) h1
     (by simpa [AuthGMWSyncKind.multiSlot] using h1.mhSh.2.2.2.2.2.2.2.2)
     (by
-      rw [findPair_2_0, pairRoleOf_2_0]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20]
       exact h1.pSh.2.2.2) fun st2 sub2 h2 => ?_
   refine runs_w2sync hcap 1 (by decide) .locAnd (.inr (.inl rfl)) false (by simp) h2
     (by simpa [AuthGMWSyncKind.multiSlot] using (h2.mhData 1 (by decide)).1)
     (by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact (h2.pair _ (by simp)).2.1)
     fun st3 sub3 h3 => ?_
   refine runs_w2sync hcap 2 (by decide) .locAnd (.inr (.inl rfl)) false (by simp) h3
     (by simpa [AuthGMWSyncKind.multiSlot] using (h3.mhData 2 (by decide)).1)
     (by
-      rw [findPair_2_0, pairRoleOf_2_0]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20]
       exact (h3.pair _ (by simp)).2.1)
     fun st4 sub4 h4 => ?_
   refine runs_w2sync hcap 1 (by decide) .cross (.inr (.inr rfl)) false (by simp) h4
     (by simpa [AuthGMWSyncKind.multiSlot] using (h4.mhData 1 (by decide)).2)
     (by
-      rw [findPair_1_0, pairRoleOf_1_0]
+      rw [findPair_eq_edge3, edge3_10, pairRoleOf_10]
       exact (h4.pair _ (by simp)).2.2.1)
     fun st5 sub5 h5 => ?_
   refine runs_w2sync hcap 2 (by decide) .cross (.inr (.inr rfl)) false (by simp) h5
     (by simpa [AuthGMWSyncKind.multiSlot] using (h5.mhData 2 (by decide)).2)
     (by
-      rw [findPair_2_0, pairRoleOf_2_0]
+      rw [findPair_eq_edge3, edge3_20, pairRoleOf_20]
       exact (h5.pair _ (by simp)).2.2.1)
     fun st6 sub6 h6 => AuthGMWRunsUnit.pure ⟨_, ?_, ?_, h6⟩
   · intro s hs k hk

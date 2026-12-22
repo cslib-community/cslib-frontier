@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestFrame
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
 
 /-!
 # Honest Three-Party Sacrifice-Round Completeness for `authGMWProtocol 3 cap`
@@ -19,7 +19,6 @@ Proves that every honest sacrifice round `envHonestSacRound κ t` (`t < κ + 1`)
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.runs_envHonestSacRound`: single honest sacrifice round `t < κ + 1`.
 * `Cslib.Crypto.Protocols.UC.runs_envHonestSacAll`: all `κ + 1` honest sacrifice rounds.
 
 ## References
@@ -103,7 +102,7 @@ private theorem sacInv_updPeers_sacStart {x y z : Fin 3 → Bool} {t : ℕ} (ht 
       by_cases hr : r' = pairRoleOf i j
       · subst hr
         rw [hmUpdBank_self]
-        exact Function.update_of_ne (mpGMWPairZero_ne κ 2 _) _ _
+        exact Function.update_of_ne (mpGMWPairSlot_ne_zero κ 2 _).symm _ _
       · rw [hmUpdBank_ne _ hr]
     · rw [hv]
   · rcases pairSt_updPeers_cases sub i f e with ⟨j, _, _, hv⟩ | hv
@@ -168,17 +167,6 @@ private structure SacStartAcc (x y z : Fin 3 → Bool) (t : ℕ) (S : Finset (Fi
   pMeta : ∀ e, MulIdleMeta ((pairSt sub e).mulSlots (mpGMWMulId κ 2 (.sacAY t))) ∧
     MulIdleMeta ((pairSt sub e).mulSlots (mpGMWMulId κ 2 (.sacYA t)))
   sync : SyncFresh 2 (· = .sacMask t) st sub
-
-private theorem mhUpd_bit_ne (mh : MultiHComState 3) (i j : Fin 3) {slot id : ℕ}
-    (b : Bool) (hne : id ≠ slot) :
-    ((mhUpdBank mh i fun bk =>
-      { bk with bits := Function.update bk.bits slot (some b) }).bank j).bits id =
-      (mh.bank j).bits id := by
-  by_cases hj : j = i
-  · subst hj
-    rw [mhUpdBank_self]
-    exact Function.update_of_ne hne _ _
-  · rw [mhUpdBank_ne _ hj]
 
 private theorem updPeers_sacStart_bits_ne (sub : AuthGMWSubState 3 cap κ ∅) (t : ℕ) (i : Fin 3)
     (a : Bool) (e : Fin (pairCount 3)) (r' : Fin 2) {id : ℕ}
@@ -264,7 +252,7 @@ private theorem sacStartAcc_pair_step {x y z : Fin 3 → Bool} {t : ℕ} (ht : t
       ((mhSt sub').bank j).bits id = ((mhSt sub).bank j).bits id := fun j _ hne => by
     change ((mhSt (updPeers sub0 i f)).bank j).bits _ = _
     rw [mhSt_updPeers, mhSt_update_zero]
-    exact mhUpd_bit_ne (mhSt sub) i j a hne
+    exact mhUpdBank_bits_ne (mhSt sub) i j a hne
   refine ⟨hinv',
     fun j => by by_cases hj : j = i <;> simp [st', AuthGMWHybridState.updParty, hj, h.started],
     fun j => by by_cases hj : j = i <;> simp [st', AuthGMWHybridState.updParty, hj, h.rest],
@@ -447,7 +435,8 @@ private theorem step_sacFinishProd {x y z am : Fin 3 → Bool} {t : ℕ}
     · have hne : j ≠ i := fun he => hi (he ▸ hm)
       simp [AuthGMWHybridState.updParty, hne, h.prodV j hm]
   · rw [mhSt_update_zero]
-    exact (mhUpd_bit_ne (mhSt sub) i j _ (mpGMWMultiSlot_ne_of (s₁ := .sacMask t) (s₂ := .sacProd t)
+    exact (mhUpdBank_bits_ne (mhSt sub) i j _
+      (mpGMWMultiSlot_ne_of (s₁ := .sacMask t) (s₂ := .sacProd t)
       ht ht (.inr (by rintro ⟨⟩)))).trans (h.mhMask j)
   · rw [mhSt_update_zero]
     by_cases hj : j = i
@@ -455,7 +444,8 @@ private theorem step_sacFinishProd {x y z am : Fin 3 → Bool} {t : ℕ}
       simp [AuthGMWHybridState.updParty, mhUpdBank_self]
     · simp [AuthGMWHybridState.updParty, hj, mhUpdBank_ne _ hj, h.mhProd j]
   · rw [mhSt_update_zero]
-    exact (mhUpd_bit_ne (mhSt sub) i j _ (mpGMWMultiSlot_ne_of (s₁ := .sacCoin t) (s₂ := .sacProd t)
+    exact (mhUpdBank_bits_ne (mhSt sub) i j _
+      (mpGMWMultiSlot_ne_of (s₁ := .sacCoin t) (s₂ := .sacProd t)
       ht ht (.inr (by rintro ⟨⟩)))).trans (h.mhCoin j)
 
 /-- Shared core invariant for the coin, `d`, `v`, and verify sub-phases of round `t`. -/
@@ -607,7 +597,8 @@ private theorem runs_sacPrep_afterSync {x y z am : Fin 3 → Bool} {t : ℕ}
     hpM hinv.w1.pShare hpO hreq1 hreq2 fun sub1 u1 v1 u2 v2 hcm => ?_
   have hinv1 : SacInv x y z t (t + 1) st sub1 :=
     hinv.of_pair hcm.wf hcm.mh
-      (fun e r => hcm.bitsOther e r _ (mpGMWPairZero_ne κ 2 _) (mpGMWPairZero_ne κ 2 _))
+      (fun e r => hcm.bitsOther e r _ (mpGMWPairSlot_ne_zero κ 2 _).symm
+        (mpGMWPairSlot_ne_zero κ 2 _).symm)
       (fun e r w sl hsl hne => hcm.bitsOther e r _
         (mpGMWPairSlot_ne_of hsl ht (hne.imp id fun h => h.2.1))
         (mpGMWPairSlot_ne_of hsl ht (hne.imp id fun h => h.2.2)))
@@ -1129,8 +1120,7 @@ private theorem runs_envHonestSacCheck {x y z am cp ec : Fin 3 → Bool} {t : �
   refine step_sacVerify hw2 ht hzero 2 (by decide) hr2 fun _ _ hr3 => ?_
   exact AuthGMWRunsUnit.pure (hr3.inv.step_done fun i => by simp [hr3.ver i, fin3_mem_210 i])
 
-/-- Every honest sacrifice round `t < κ + 1` passes for all three parties and every sampled coin. -/
-theorem runs_envHonestSacRound {x y z : Fin 3 → Bool} {t : ℕ}
+private theorem runs_envHonestSacRound {x y z : Fin 3 → Bool} {t : ℕ}
     (hcap : 3 ≤ cap κ) (ht : t < κ + 1) (hz : xor3 z = (xor3 x && xor3 y))
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
     (h : SacInv x y z t t st sub) :

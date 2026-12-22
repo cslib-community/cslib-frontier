@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWExec
 
 /-!
 # Three-Party Honest Activation Step Lemmas for `authGMWProtocol 3 cap`
@@ -43,7 +43,7 @@ regression proof (`AuthGMWCollusion.lean`) and the `C = ∅` end-to-end complete
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -53,16 +53,29 @@ open scoped ENNReal
 /-! ### Three-party peer helpers and `List.finRange 3` reduction -/
 
 /-- First (smaller) peer of `i : Fin 3`. -/
-def peerA3 : Fin 3 → Fin 3
+@[expose] def peerA3 : Fin 3 → Fin 3
   | 0 => 1
   | 1 => 0
   | 2 => 0
 
 /-- Second (larger) peer of `i : Fin 3`. -/
-def peerB3 : Fin 3 → Fin 3
+@[expose] def peerB3 : Fin 3 → Fin 3
   | 0 => 2
   | 1 => 2
   | 2 => 1
+
+/-- `peerA3 0 = 1`. -/
+@[simp] theorem peerA3_zero : peerA3 0 = 1 := by decide
+/-- `peerA3 1 = 0`. -/
+@[simp] theorem peerA3_one : peerA3 1 = 0 := by decide
+/-- `peerA3 2 = 0`. -/
+@[simp] theorem peerA3_two : peerA3 2 = 0 := by decide
+/-- `peerB3 0 = 2`. -/
+@[simp] theorem peerB3_zero : peerB3 0 = 2 := by decide
+/-- `peerB3 1 = 2`. -/
+@[simp] theorem peerB3_one : peerB3 1 = 2 := by decide
+/-- `peerB3 2 = 1`. -/
+@[simp] theorem peerB3_two : peerB3 2 = 1 := by decide
 
 /-- `i ≠ peerA3 i` for every `i : Fin 3`. -/
 theorem ne_peerA3 (i : Fin 3) : i ≠ peerA3 i := by fin_cases i <;> decide
@@ -71,7 +84,7 @@ theorem ne_peerA3 (i : Fin 3) : i ≠ peerA3 i := by fin_cases i <;> decide
 theorem ne_peerB3 (i : Fin 3) : i ≠ peerB3 i := by fin_cases i <;> decide
 
 /-- The two edges incident to `i : Fin 3` are distinct. -/
-theorem findPair_peerA3_ne_peerB3 (i : Fin 3) :
+private theorem findPair_peerA3_ne_peerB3 (i : Fin 3) :
     findPair i (peerA3 i) (ne_peerA3 i) ≠ findPair i (peerB3 i) (ne_peerB3 i) := by
   fin_cases i <;> decide
 
@@ -93,7 +106,7 @@ theorem foldlM_finRange3_peers {m : Type → Type} [Monad m] [LawfulMonad m] {α
     simp [peerA3, peerB3, List.foldlM_cons, List.foldlM_nil, pure_bind, bind_pure]
 
 /-- Folding a boolean-guarded peer step over `List.finRange 3` runs `peerA3 i` then `peerB3 i`. -/
-theorem foldlM_finRange3_peers_ne {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
+private theorem foldlM_finRange3_peers_ne {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type}
     (i : Fin 3) (step : α → Fin 3 → m α) (init : α) :
     (List.finRange 3).foldlM (fun acc j => if i ≠ j then step acc j else pure acc) init =
       (step init (peerA3 i) >>= fun a => step a (peerB3 i)) := by
@@ -102,7 +115,7 @@ theorem foldlM_finRange3_peers_ne {m : Type → Type} [Monad m] [LawfulMonad m] 
     simp [peerA3, peerB3, List.foldlM_cons, List.foldlM_nil, pure_bind, bind_pure]
 
 /-- `authGMWForPeers i body` on `Fin 3` runs `body (peerA3 i)` then `body (peerB3 i)`. -/
-theorem authGMWForPeers_fin3 (i : Fin 3)
+private theorem authGMWForPeers_fin3 (i : Fin 3)
     (body : (j : Fin 3) → i ≠ j → ProbOracleComp (AuthGMWSubSpec 3) Unit) :
     authGMWForPeers i body = (body (peerA3 i) (ne_peerA3 i) >>= fun _ =>
       body (peerB3 i) (ne_peerB3 i)) := by
@@ -110,7 +123,7 @@ theorem authGMWForPeers_fin3 (i : Fin 3)
   exact foldlM_finRange3_peers i (fun _ j h => body j h) ()
 
 /-- `authGMWQueryPairAllPeers i x` on `Fin 3` queries `peerA3 i` then `peerB3 i`. -/
-theorem authGMWQueryPairAllPeers_fin3 (i : Fin 3) (x : HComMulInput) :
+private theorem authGMWQueryPairAllPeers_fin3 (i : Fin 3) (x : HComMulInput) :
     authGMWQueryPairAllPeers i x = (do
       let _ ← authGMWQueryPair i (peerA3 i) (ne_peerA3 i) x
       let _ ← authGMWQueryPair i (peerB3 i) (ne_peerB3 i) x
@@ -126,19 +139,6 @@ theorem AuthGMWSubWF.pairStateCap {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
     {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub)
     (e : Fin (pairCount 3)) : (sub e.succ).cap = authGMWPairCap cap κ :=
   hwf.pairCap e 0
-
-/-- Querying a delivered commitment in `MultiHComState`. -/
-theorem mh_queryCommit (mh : MultiHComState 3) (v s : Fin 3) (id : ℕ) (hne : v ≠ s)
-    (hdel : (mh.bank s).comDelivered (id, v) = true) :
-    mh.stepInput v (.queryCommit s id) = (some (.committed s id), mh) := by
-  simp [MultiHComState.stepInput, hne, hdel]
-
-/-- Querying a delivered linear opening in `MultiHComState`. -/
-theorem mh_queryOpen (mh : MultiHComState 3) (v s : Fin 3) (ids : List ℕ) (val : Bool)
-    (hne : v ≠ s) (hdel : (mh.bank s).openDelivered (ids, v) = true)
-    (hop : (mh.bank s).opened ids = some val) :
-    mh.stepInput v (.queryOpen s ids) = (some (.openedLin s ids val), mh) := by
-  simp [MultiHComState.stepInput, hne, hdel, hop]
 
 /-- Backdoor `queryOpen` on an opened combination in `MultiHComState`. -/
 theorem mh_backdoor_queryOpen (mh : MultiHComState 3) (s : Fin 3) (ids : List ℕ) (val : Bool)
@@ -176,7 +176,7 @@ theorem hm_stepBackdoor_deliverAnd (hm : HComMulState) (role : Fin 2) (idA idB i
   simp [HComMulState.stepBackdoor, HComAndState.stepBackdoor, hnab, hp]
 
 /-- Querying a delivered multiplication share in `HComMulState`. -/
-theorem hm_stepInput_queryMul (hm : HComMulState) (role : Fin 2) (mId : ℕ) (u v : Bool)
+private theorem hm_stepInput_queryMul (hm : HComMulState) (role : Fin 2) (mId : ℕ) (u v : Bool)
     (hlt : mId < hm.cap) (hdel : (hm.mulSlots mId).delivered role = true)
     (hsh : (hm.mulSlots mId).shares = some (u, v)) :
     hm.stepInput role (.queryMul mId) = (some (.mulShare mId (if role = 0 then u else v)), hm) := by
@@ -191,20 +191,8 @@ theorem hm_stepInput_queryAnd (hm : HComMulState) (vRole sRole : Fin 2) (idA idB
   simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput, hA, hB, hD, h1,
     hver, HComAndOutput.toMul]
 
-/-- Querying a delivered opening in `HComMulState`. -/
-theorem hm_queryOpen (hm : HComMulState) (vRole sRole : Fin 2) (ids : List ℕ) (val : Bool)
-    (h1 : 1 - vRole = sRole) (hlt : ids.all (· < hm.cap) = true)
-    (hdel : (hm.hcomAnd.hcom.bank sRole).openDelivered ids = true)
-    (hop : (hm.hcomAnd.hcom.bank sRole).opened ids = some val) :
-    hm.stepInput vRole (.queryOpen ids) = (some (.openedLin ids val), hm) := by
-  have hdel' : (hm.hcomAnd.hcom.bank (1 - vRole)).openDelivered ids = true := h1 ▸ hdel
-  have hop' : (hm.hcomAnd.hcom.bank (1 - vRole)).opened ids = some val := h1 ▸ hop
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver, hlt, hdel', hop', HComOutput.toAnd,
-    HComAndOutput.toMul]
-
 /-- Helper for collecting both peer `fMultiHCom` openings via `authGMWCollectPeerMultiOpen`. -/
-theorem runSub_collectPeerMultiOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem runSub_collectPeerMultiOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (i : Fin 3) (ids : List ℕ) (vA vB : Bool) {sub : AuthGMWSubState 3 cap κ C} (hi : i ∉ C)
     (hdelA : ((sub 0).bank (peerA3 i)).openDelivered (ids, i) = true)
     (hopA : ((sub 0).bank (peerA3 i)).opened ids = some vA)
@@ -559,13 +547,15 @@ private theorem runSub_startWire_and_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
   have hcap2 : hm2.cap = authGMWPairCap cap κ := by
     by_cases hr0 : (0 : Fin 2) = r <;> simp [hm2, hm1, hmUpdBank, HComMulState.cap,
       HComAndState.setAnd, hr0, hwf.pairCap]
-  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]; dsimp only
+  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]
+  dsimp only
   rw [authGMWUpdSubPair_idem,
     hm_stepInput_reqMul hm2 r _ _ (hcap2.symm ▸ mpGMWMulId_lt hw trivial)
       (hcap2.symm ▸ mpGMWSpecAB_inBounds hw hw₁ hw₂) hab]
   dsimp only
   have hcap3 : hm3.cap = authGMWPairCap cap κ := hcap2
-  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]; dsimp only
+  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]
+  dsimp only
   rw [authGMWUpdSubPair_idem,
     hm_stepInput_reqMul hm3 r _ _ (hcap3.symm ▸ mpGMWMulId_lt hw trivial)
       (hcap3.symm ▸ mpGMWSpecBA_inBounds hw hw₁ hw₂)
@@ -648,35 +638,33 @@ theorem closeEval_startWire_and {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
   rw [ite_eq_left hgd, authGMWRunSub_qMH_bind hi,
     mh_stepInput_commit (sub 0) i _ loc (hwf.mhCap i ▸ mpGMWMultiSlot_lt hw trivial) hmLoc]
   dsimp only
+  have hsubA : ∀ m, Function.update sub 0 m eA.succ = sub eA.succ := fun m =>
+    authGMWUpdSub0_succ _ m _
   have hwf1 : AuthGMWSubWF cap κ C (Function.update sub 0 (mhUpdBank (sub 0) i fun bk =>
       { bk with bits := Function.update bk.bits (mpGMWMultiSlot 3 κ w .locAnd) (some loc) })) :=
-    authGMWSubWF_upd0 hwf (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hwf.mhCap])
-      (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hwf.mhNab])
+    hwf.mhUpd i _ (fun _ => rfl) (fun _ => rfl)
   rw [authGMWRunSub_bind, authGMWForPeers_fin3, authGMWRunSub_bind]
   rw [runSub_startWire_and_peer i (peerA3 i) (ne_peerA3 i) w w₁ w₂ _ _ hwf1 hi hw hw₁ hw₂ hne1 hne2
-    (by rw [authGMWUpdSub0_succ]; exact hA.1) (by rw [authGMWUpdSub0_succ]; exact hA.2.1)
-    (by rw [authGMWUpdSub0_succ]; exact hA.2.2.1) (by rw [authGMWUpdSub0_succ]; exact hA.2.2.2.1)
-    (by rw [authGMWUpdSub0_succ]; exact hA.2.2.2.2.1)
-    (by rw [authGMWUpdSub0_succ]; exact hA.2.2.2.2.2)]
+    ((hsubA _).symm ▸ hA.1) ((hsubA _).symm ▸ hA.2.1) ((hsubA _).symm ▸ hA.2.2.1)
+    ((hsubA _).symm ▸ hA.2.2.2.1) ((hsubA _).symm ▸ hA.2.2.2.2.1) ((hsubA _).symm ▸ hA.2.2.2.2.2)]
   rw [pure_bind, authGMWUpdSub0_succ]
   have hwf2 : AuthGMWSubWF cap κ C (Function.update (Function.update sub 0
       (mhUpdBank (sub 0) i fun bk =>
         { bk with bits := Function.update bk.bits (mpGMWMultiSlot 3 κ w .locAnd) (some loc) }))
       eA.succ (updHM (sub eA.succ) rA)) :=
-    authGMWSubWF_updPair hwf1 eA
+    hwf1.pairUpd eA _
       (fun r => by by_cases h : r = rA <;> simp [updHM, hmUpdBank, HComMulState.setMul,
-        HComAndState.setAnd, h, hwf.pairCap])
+        HComAndState.setAnd, h, authGMWUpdSub0_succ])
       (fun r => by by_cases h : r = rA <;> simp [updHM, hmUpdBank, HComMulState.setMul,
-        HComAndState.setAnd, h, hwf.pairNab])
-      (by simpa [updHM, hmUpdBank, HComMulState.setMul, HComAndState.setAnd] using hwf.pairCor eA)
+        HComAndState.setAnd, h, authGMWUpdSub0_succ])
+      (by simp [updHM, hmUpdBank, HComMulState.setMul, HComAndState.setAnd, authGMWUpdSub0_succ])
   have hneAB := (findPair_peerA3_ne_peerB3 i).symm
+  have hsubB : ∀ m hm, Function.update (Function.update sub 0 m) eA.succ hm eB.succ =
+      sub eB.succ := fun m hm => (authGMWUpdSubPair_ne _ hneAB hm).trans (authGMWUpdSub0_succ _ m _)
   rw [runSub_startWire_and_peer i (peerB3 i) (ne_peerB3 i) w w₁ w₂ _ _ hwf2 hi hw hw₁ hw₂ hne1 hne2
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.2.2)]
+    ((hsubB _ _).symm ▸ hB.1) ((hsubB _ _).symm ▸ hB.2.1) ((hsubB _ _).symm ▸ hB.2.2.1)
+    ((hsubB _ _).symm ▸ hB.2.2.2.1) ((hsubB _ _).symm ▸ hB.2.2.2.2.1)
+    ((hsubB _ _).symm ▸ hB.2.2.2.2.2)]
   rw [pure_bind, authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]
   exact authGMWRunSub_pure _ _
 
@@ -719,7 +707,8 @@ private theorem runSub_finishAnd_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset
     hm_stepInput_commit (sub e.succ) r _ (u1 ^^ u2)
       (hwf.pairCap e r ▸ mpGMWPairSlot_lt hw trivial) hpC]
   dsimp only
-  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]; dsimp only
+  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]
+  dsimp only
   rw [authGMWUpdSubPair_idem,
     hm_stepInput_openLin_eq _ r (mpGMWPairLinCross κ w) false
       (by simp [mpGMWPairLinCross, HComState.allCommitted, hmUpdBank, e, r, hne1, hne2, hp1, hp2])
@@ -728,6 +717,30 @@ private theorem runSub_finishAnd_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset
   dsimp only
   simp only [r, hmUpdBank, Function.update_idem, Function.update_self]
   exact authGMWRunSub_pure () _
+
+private theorem runSub_queryMulPair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    (i j : Fin 3) (hj : i ≠ j) (m1 m2 : ℕ) (u1 v1 u2 v2 : Bool)
+    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (hi : i ∉ C)
+    (hm1 : m1 < authGMWPairCap cap κ) (hm2 : m2 < authGMWPairCap cap κ)
+    {α : Type} (f : Option HComMulOutput → Option HComMulOutput → α)
+    (hd1 : ((sub (findPair i j hj).succ).mulSlots m1).delivered (pairRoleOf i j) = true)
+    (hs1 : ((sub (findPair i j hj).succ).mulSlots m1).shares = some (u1, v1))
+    (hd2 : ((sub (findPair i j hj).succ).mulSlots m2).delivered (pairRoleOf i j) = true)
+    (hs2 : ((sub (findPair i j hj).succ).mulSlots m2).shares = some (u2, v2)) :
+    let r := pairRoleOf i j
+    (AuthGMWRSub3 cap κ C).runFrom (liftHetMultiParty (do
+      let r1 ← authGMWQueryPair i j hj (.queryMul m1)
+      let r2 ← authGMWQueryPair i j hj (.queryMul m2)
+      pure (f r1 r2))) (authGMWMkSub sub) =
+      pure (f (some (.mulShare m1 (if r = 0 then u1 else v1)))
+        (some (.mulShare m2 (if r = 0 then u2 else v2))), authGMWMkSub sub) := by
+  rw [authGMWRunSub_qPair_bind hj hi, hm_stepInput_queryMul _ (pairRoleOf i j) m1 u1 v1
+    ((hwf.pairStateCap _).symm ▸ hm1) hd1 hs1]
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_qPair_bind hj hi,
+    hm_stepInput_queryMul _ (pairRoleOf i j) m2 u2 v2 ((hwf.pairStateCap _).symm ▸ hm2) hd2 hs2]
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_pure]
 
 /-- `finishAndShare i w` for honest party `i`. -/
 theorem closeEval_finishAndShare {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -797,87 +810,61 @@ theorem closeEval_finishAndShare {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   intro eA eB rA rB cA cB sh cross
   have hneAB := (findPair_peerA3_ne_peerB3 i).symm
   have hneP : peerA3 i ≠ peerB3 i := by fin_cases i <;> decide
-  have hmCB_ne : mpGMWMultiSlot 3 κ w (.cross (peerB3 i)) ≠
-      mpGMWMultiSlot 3 κ w (.cross (peerA3 i)) := fun h => by
-    have h2 := (mpGMWMultiSlot_inj (n := 3) (s₁ := .cross (peerB3 i)) (s₂ := .cross (peerA3 i))
-      trivial trivial h).2
-    exact hneP.symm (AuthGMWMultiSlot.cross.inj h2)
-  have hneShA : mpGMWMultiSlot 3 κ w .share ≠ mpGMWMultiSlot 3 κ w (.cross (peerA3 i)) := fun h =>
-    by cases (mpGMWMultiSlot_inj (n := 3) (s₁ := .share) (s₂ := .cross (peerA3 i))
-      trivial trivial h).2
-  have hneShB : mpGMWMultiSlot 3 κ w .share ≠ mpGMWMultiSlot 3 κ w (.cross (peerB3 i)) := fun h =>
-    by cases (mpGMWMultiSlot_inj (n := 3) (s₁ := .share) (s₂ := .cross (peerB3 i))
-      trivial trivial h).2
-  have hneLocA : mpGMWMultiSlot 3 κ w .locAnd ≠ mpGMWMultiSlot 3 κ w (.cross (peerA3 i)) :=
-    fun h => by cases (mpGMWMultiSlot_inj (n := 3) (s₁ := .locAnd) (s₂ := .cross (peerA3 i))
-      trivial trivial h).2
-  have hneLocB : mpGMWMultiSlot 3 κ w .locAnd ≠ mpGMWMultiSlot 3 κ w (.cross (peerB3 i)) :=
-    fun h => by cases (mpGMWMultiSlot_inj (n := 3) (s₁ := .locAnd) (s₂ := .cross (peerB3 i))
-      trivial trivial h).2
-  have hneLocSh : mpGMWMultiSlot 3 κ w .locAnd ≠ mpGMWMultiSlot 3 κ w .share := fun h => by
-    cases (mpGMWMultiSlot_inj (n := 3) (s₁ := .locAnd) (s₂ := .share) trivial trivial h).2
-  have hnePair : mpGMWPairSlot κ w .share ≠ mpGMWPairSlot κ w .cross := fun h => by
-    cases (mpGMWPairSlot_inj (s₁ := .share) (s₂ := .cross) trivial trivial h).2
-  have hcapAB : mpGMWMulId κ w .ab < authGMWPairCap cap κ := mpGMWMulId_lt hw trivial
-  have hcapBA : mpGMWMulId κ w .ba < authGMWPairCap cap κ := mpGMWMulId_lt hw trivial
+  have hmCB_ne := mpGMWMultiSlot_ne_of (n := 3) (κ := κ) (w₁ := w) (w₂ := w)
+    (s₁ := .cross (peerB3 i)) (s₂ := .cross (peerA3 i)) trivial trivial
+    (.inr fun h => hneP.symm (AuthGMWMultiSlot.cross.inj h))
+  have hsubB : ∀ m hm, Function.update (Function.update sub 0 m) eA.succ hm eB.succ =
+      sub eB.succ := fun m hm => (authGMWUpdSubPair_ne _ hneAB hm).trans (authGMWUpdSub0_succ _ m _)
   refine closeEval_authGMWNet_pure ?_
   dsimp only [authGMWNetHandle, authGMWHandleFinishAnd]
-  rw [ite_eq_right hi]
-  have hgd : (decide (w < cap κ) && !(st.party i).aborted && (st.party i).started w &&
-      !(st.party i).shareCommitted w) = true := by simp [hw, hnab, hst, hnc]
-  rw [ite_eq_left hgd, hcmd, authGMWRunSub_bind, foldlM_finRange3_peers i]
-  rw [authGMWRunSub_bind, authGMWRunSub_qPair_bind (ne_peerA3 i) hi,
-    hm_stepInput_queryMul (sub eA.succ) rA _ uA1 vA1
-      ((hwf.pairStateCap eA).symm ▸ hcapAB) hA.1 hA.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qPair_bind (ne_peerA3 i) hi,
-    hm_stepInput_queryMul (sub eA.succ) rA _ uA2 vA2 ((hwf.pairStateCap eA).symm ▸ hcapBA)
-      hA.2.2.1 hA.2.2.2.1]
-  dsimp only [authGMWExtractMulShare]; rw [Function.update_eq_self, authGMWRunSub_pure, pure_bind]
-  rw [authGMWRunSub_qPair_bind (ne_peerB3 i) hi,
-    hm_stepInput_queryMul (sub eB.succ) rB _ uB1 vB1
-      ((hwf.pairStateCap eB).symm ▸ hcapAB) hB.1 hB.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qPair_bind (ne_peerB3 i) hi,
-    hm_stepInput_queryMul (sub eB.succ) rB _ uB2 vB2 ((hwf.pairStateCap eB).symm ▸ hcapBA)
-      hB.2.2.1 hB.2.2.2.1]
-  dsimp only [authGMWExtractMulShare]; rw [Function.update_eq_self, authGMWRunSub_pure, pure_bind]
-  dsimp only; rw [ite_eq_left rfl, authGMWRunSub_bind, authGMWForPeers_fin3, authGMWRunSub_bind]
-  have hcA : cross (peerA3 i) = cA := by simp [cross, hneP]
-  have hcB : cross (peerB3 i) = cB := by simp [cross]
+  rw [ite_eq_right hi, ite_eq_left (by simp [hw, hnab, hst, hnc]), hcmd, authGMWRunSub_bind,
+    foldlM_finRange3_peers i]
+  dsimp only
+  rw [authGMWRunSub_bind, runSub_queryMulPair i (peerA3 i) (ne_peerA3 i) _ _
+    uA1 vA1 uA2 vA2 hwf hi (mpGMWMulId_lt (mid := .ab) hw trivial)
+    (mpGMWMulId_lt (mid := .ba) hw trivial) _ hA.1 hA.2.1 hA.2.2.1 hA.2.2.2.1]
+  dsimp only [authGMWExtractMulShare]
+  rw [pure_bind, runSub_queryMulPair i (peerB3 i) (ne_peerB3 i) _ _
+    uB1 vB1 uB2 vB2 hwf hi (mpGMWMulId_lt (mid := .ab) hw trivial)
+    (mpGMWMulId_lt (mid := .ba) hw trivial) _ hB.1 hB.2.1 hB.2.2.1 hB.2.2.2.1]
+  dsimp only [authGMWExtractMulShare]
+  rw [pure_bind]
+  dsimp only
+  rw [ite_eq_left rfl, authGMWRunSub_bind, authGMWForPeers_fin3, authGMWRunSub_bind]
   simp only [Function.update_of_ne hneP, Function.update_self]
   rw [runSub_finishAnd_peer i (peerA3 i) (ne_peerA3 i) w _ _ hwf hi hw hmCA hA.2.2.2.2.1
     hA.2.2.2.2.2.2.1 hA.2.2.2.2.2.2.2, pure_bind]
-  have hwf1 : AuthGMWSubWF cap κ C (Function.update (Function.update sub 0
-      (mhUpdBank (sub 0) i fun bk =>
-        { bk with
-            bits := Function.update bk.bits
-              (mpGMWMultiSlot 3 κ w (.cross (peerA3 i))) (some cA) }))
-      eA.succ (hmUpdBank (sub eA.succ) rA fun bk =>
-        { bk with
-          bits := Function.update bk.bits (mpGMWPairSlot κ w .cross) (some cA)
-          opened := Function.update bk.opened (mpGMWPairLinCross κ w) (some false) })) :=
-    authGMWSubWF_updPair
-      (authGMWSubWF_upd0 hwf (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hwf.mhCap])
-        (fun j => by by_cases h : j = i <;> simp [mhUpdBank, h, hwf.mhNab])) eA
+  dsimp only
+  rw [runSub_finishAnd_peer i (peerB3 i) (ne_peerB3 i) w _ _
+    (authGMWSubWF_updPair (hwf.mhUpd i (fun bk => { bk with
+      bits := Function.update bk.bits (mpGMWMultiSlot 3 κ w (.cross (peerA3 i))) (some cA) })
+      (fun _ => rfl) (fun _ => rfl)) eA
+      (hm := hmUpdBank (sub eA.succ) rA fun bk => { bk with
+        bits := Function.update bk.bits (mpGMWPairSlot κ w .cross) (some cA)
+        opened := Function.update bk.opened (mpGMWPairLinCross κ w) (some false) })
       (fun r => by by_cases h : r = rA <;> simp [hmUpdBank, h, hwf.pairCap])
-      (fun r => by by_cases h : r = rA <;> simp [hmUpdBank, h, hwf.pairNab]) (hwf.pairCor eA)
-  rw [runSub_finishAnd_peer i (peerB3 i) (ne_peerB3 i) w _ _ hwf1 hi hw
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank, hmCB_ne, hmCB])
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.2.2.2.1)
-    (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]; exact hB.2.2.2.2.2.2.2), pure_bind]
-  rw [xorPeers_fin3 i cross, hcA, hcB]
+      (fun r => by by_cases h : r = rA <;> simp [hmUpdBank, h, hwf.pairNab]) (hwf.pairCor eA))
+    hi hw
+    (by
+      rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]
+      simp [mhUpdBank, hmCB_ne, hmCB])
+    ((hsubB _ _).symm ▸ hB.2.2.2.2.1) ((hsubB _ _).symm ▸ hB.2.2.2.2.2.2.1)
+    ((hsubB _ _).symm ▸ hB.2.2.2.2.2.2.2), pure_bind]
+  dsimp only
+  rw [xorPeers_fin3 i cross, show cross (peerA3 i) = cA by simp [cross, hneP],
+    show cross (peerB3 i) = cB by simp [cross]]
   rw [authGMWRunSub_qMH_bind hi, authGMWUpdSubPair_zero, authGMWUpdSub0_zero,
     authGMWUpdSubPair_zero, authGMWUpdSub0_zero, mh_stepInput_commit _ i _ sh
       (by simpa [mhUpdBank, hwf.mhCap, authGMWMultiCap] using
         mpGMWMultiSlot_lt (n := 3) (sl := .share) hw trivial)
-      (by simp [mhUpdBank, hneShA, hneShB, hmSh])]
+      (by simp [mhUpdBank, hmSh])]
   dsimp only
   rw [authGMWRunSub_bind, authGMWQueryPairAllPeers_fin3, authGMWRunSub_qPair_bind (ne_peerA3 i) hi,
     authGMWUpdSub0_succ, authGMWUpdSubPair_ne _ hneAB.symm, authGMWUpdSub0_succ,
     authGMWUpdSubPair_self, hm_stepInput_commit _ rA _ sh
       (by simpa [hmUpdBank, hwf.pairCap, authGMWPairCap] using
         mpGMWPairSlot_lt (sl := .share) hw trivial)
-      (by simp [hmUpdBank, eA, rA, hnePair, hA.2.2.2.2.2.1])]
+      (by simp [hmUpdBank, eA, rA, hA.2.2.2.2.2.1])]
   dsimp only
   rw [authGMWRunSub_qPair_bind (ne_peerB3 i) hi, authGMWUpdSubPair_ne _ hneAB,
     authGMWUpdSub0_succ, authGMWUpdSubPair_self, hm_stepInput_commit _ rB _ sh
@@ -885,45 +872,37 @@ theorem closeEval_finishAndShare {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
           simpa [hmUpdBank, rB, hwf.pairCap, authGMWPairCap] using
             mpGMWPairSlot_lt (sl := .share) hw trivial)
       (by rw [authGMWUpdSubPair_ne _ hneAB, authGMWUpdSub0_succ]
-          simp [hmUpdBank, rB, hnePair, hB.2.2.2.2.2.1])]
-  dsimp only; rw [authGMWRunSub_pure, pure_bind]
+          simp [hmUpdBank, rB, hB.2.2.2.2.2.1])]
+  dsimp only
+  rw [authGMWRunSub_pure, pure_bind]
   have hlinIds : mpGMWLinAnd κ w i = [mpGMWMultiSlot 3 κ w .share, mpGMWMultiSlot 3 κ w .locAnd,
       mpGMWMultiSlot 3 κ w (.cross (peerA3 i)), mpGMWMultiSlot 3 κ w (.cross (peerB3 i))] := by
     fin_cases i <;> simp [mpGMWLinAnd, peerA3, peerB3, List.finRange_succ, List.finRange_zero]
   rw [authGMWRunSub_qMH_bind hi, authGMWUpdSubPair_zero, authGMWUpdSubPair_zero,
     authGMWUpdSub0_zero, mh_stepInput_openLin_eq _ i (mpGMWLinAnd κ w i) false
-      (by rw [hlinIds]; simp [MultiHComBank.allCommitted, mhUpdBank, hneLocSh, hneLocB, hneLocA,
-        hneShA.symm, hneShB.symm, hmCB_ne.symm, hmLoc])
-      (by rw [hlinIds]
-          have hxr : xorBits (Function.update (Function.update (Function.update
-              ((sub 0).bank i).bits (mpGMWMultiSlot 3 κ w (.cross (peerA3 i))) (some cA))
-              (mpGMWMultiSlot 3 κ w (.cross (peerB3 i))) (some cB))
-              (mpGMWMultiSlot 3 κ w .share) (some sh))
-              [mpGMWMultiSlot 3 κ w .share, mpGMWMultiSlot 3 κ w .locAnd,
-                mpGMWMultiSlot 3 κ w (.cross (peerA3 i)),
-                mpGMWMultiSlot 3 κ w (.cross (peerB3 i))] =
-              ((((false ^^ sh) ^^ (st.party i).locAnd w) ^^ cA) ^^ cB) := by
-            simp [xorBits, hneLocSh, hneLocB, hneLocA, hneShA.symm, hneShB.symm, hmCB_ne.symm,
-              hmLoc]
-          have hfalse : ((((false ^^ sh) ^^ (st.party i).locAnd w) ^^ cA) ^^ cB) = false := by
-            dsimp only [sh]; generalize (st.party i).locAnd w = l; generalize cA = xA
-            generalize cB = xB; cases l <;> cases xA <;> cases xB <;> rfl
-          simpa [mhUpdBank] using hxr.trans hfalse)]
+      (by simp [hlinIds, MultiHComBank.allCommitted, mhUpdBank, hmCB_ne.symm, hmLoc])
+      (by
+        have hx : ∀ l x y, ((((false ^^ (l ^^ (x ^^ y))) ^^ l) ^^ x) ^^ y) = false := by decide
+        simpa [hlinIds, xorBits, mhUpdBank, hmCB_ne.symm, hmLoc, sh, cA, cB, rA, rB] using
+          hx ((st.party i).locAnd w) cA cB)]
   dsimp only
   rw [authGMWRunSub_pure]
-  congr 1; congr 1; congr 1
+  iterate 3 congr 1
   funext j
   refine Fin.cases ?_ (fun e' => ?_) j
-  · simp only [eA, eB, authGMWUpdSubPair_zero, authGMWUpdSub0_zero, mhUpdBank, Function.update_idem,
-      Function.update_self]; rfl
+  · simp only [eA, eB, authGMWUpdSubPair_zero, authGMWUpdSub0_zero, mhUpdBank,
+      Function.update_idem, Function.update_self]
+    rfl
   · by_cases hB' : e' = eB
     · subst hB'
-      simp only [eA, eB, rB, authGMWUpdSubPair_self, authGMWUpdSub0_succ,
-        authGMWUpdSubPair_ne _ hneAB, hmUpdBank, Function.update_idem, Function.update_self]; rfl
+      simp only [eA, eB, rB, authGMWUpdSubPair_self, authGMWUpdSubPair_ne _ hneAB,
+        authGMWUpdSub0_succ, hmUpdBank, Function.update_idem, Function.update_self]
+      rfl
     · by_cases hA' : e' = eA
       · subst hA'
-        simp only [eA, eB, rA, authGMWUpdSubPair_ne _ hB', authGMWUpdSubPair_self,
-          authGMWUpdSub0_succ, hmUpdBank, Function.update_idem, Function.update_self]; rfl
+        simp only [eA, eB, rA, authGMWUpdSubPair_self, authGMWUpdSubPair_ne _ hB',
+          authGMWUpdSub0_succ, hmUpdBank, Function.update_idem, Function.update_self]
+        rfl
       · simp only [eA, eB, authGMWUpdSubPair_ne _ hB', authGMWUpdSubPair_ne _ hA',
           authGMWUpdSub0_succ]
 
@@ -972,7 +951,8 @@ private theorem runSub_sacStart_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
       (hcap1.symm ▸ mpGMWSpecSacAY_inBounds hw hw₂ ht) hay]
   dsimp only
   have hcap2 : hm2.cap = authGMWPairCap cap κ := hcap1
-  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]; dsimp only
+  rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self]
+  dsimp only
   rw [authGMWUpdSubPair_idem,
     hm_stepInput_reqMul hm2 r _ _ (hcap2.symm ▸ mpGMWMulId_lt hw ht)
       (hcap2.symm ▸ mpGMWSpecSacYA_inBounds hw hw₂ ht)
@@ -1110,19 +1090,15 @@ theorem closeEval_sacFinishProd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
       (st.party i).sacStarted (w, t) && !(st.party i).sacProdCommitted (w, t)) = true := by
     simp [hw, ht, hnab, hst, hnc]
   rw [ite_eq_left hgd, hcmd, authGMWRunSub_bind, foldlM_finRange3_peers i]
-  rw [authGMWRunSub_bind, authGMWRunSub_qPair_bind (ne_peerA3 i) hi,
-    hm_stepInput_queryMul _ rA _ uA1 vA1 ((hwf.pairStateCap _).symm ▸ hltAY) hA.1 hA.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qPair_bind (ne_peerA3 i) hi,
-    hm_stepInput_queryMul _ rA _ uA2 vA2 ((hwf.pairStateCap _).symm ▸ hltYA) hA.2.2.1 hA.2.2.2]
-  dsimp only [authGMWExtractMulShare]; rw [Function.update_eq_self, authGMWRunSub_pure, pure_bind]
-  rw [authGMWRunSub_qPair_bind (ne_peerB3 i) hi,
-    hm_stepInput_queryMul _ rB _ uB1 vB1 ((hwf.pairStateCap _).symm ▸ hltAY) hB.1 hB.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qPair_bind (ne_peerB3 i) hi,
-    hm_stepInput_queryMul _ rB _ uB2 vB2 ((hwf.pairStateCap _).symm ▸ hltYA) hB.2.2.1 hB.2.2.2]
+  rw [authGMWRunSub_bind, runSub_queryMulPair i (peerA3 i) (ne_peerA3 i) _ _
+    uA1 vA1 uA2 vA2 hwf hi hltAY hltYA _ hA.1 hA.2.1 hA.2.2.1 hA.2.2.2]
   dsimp only [authGMWExtractMulShare]
-  rw [Function.update_eq_self]
+  rw [pure_bind, runSub_queryMulPair i (peerB3 i) (ne_peerB3 i) _ _
+    uB1 vB1 uB2 vB2 hwf hi hltAY hltYA _ hB.1 hB.2.1 hB.2.2.1 hB.2.2.2]
+  dsimp only [authGMWExtractMulShare]
   simp only [Bool.false_xor]
-  rw [authGMWRunSub_pure, pure_bind]
+  rw [pure_bind]
+  dsimp only
   rw [authGMWRunSub_qMH_bind hi,
     mh_stepInput_commit (sub 0) i _ cProd (hwf.mhCap i ▸ mpGMWMultiSlot_lt hw ht) hmP]
   dsimp only
@@ -1165,19 +1141,27 @@ theorem closeEval_sacCommitCoin {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
   rw [ite_eq_left hgd, hcmd, authGMWRunSub_bind, foldlM_finRange3_peers_ne i]
   rw [authGMWRunSub_bind, authGMWRunSub_qMH_bind hi,
     mh_queryCommit (sub 0) i (peerA3 i) _ (ne_peerA3 i) hA.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
     mh_queryCommit (sub 0) i (peerA3 i) _ (ne_peerA3 i) hA.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
     mh_queryCommit (sub 0) i (peerA3 i) _ (ne_peerA3 i) hA.2.2]
-  dsimp only; rw [Function.update_eq_self, hsyncA]
-  simp only [decide_true, Bool.and_self]; rw [authGMWRunSub_pure, pure_bind]
+  dsimp only
+  rw [Function.update_eq_self, hsyncA]
+  simp only [decide_true, Bool.and_self]
+  rw [authGMWRunSub_pure, pure_bind]
   rw [authGMWRunSub_qMH_bind hi, mh_queryCommit (sub 0) i (peerB3 i) _ (ne_peerB3 i) hB.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
     mh_queryCommit (sub 0) i (peerB3 i) _ (ne_peerB3 i) hB.2.1]
-  dsimp only; rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
+  dsimp only
+  rw [Function.update_eq_self, authGMWRunSub_qMH_bind hi,
     mh_queryCommit (sub 0) i (peerB3 i) _ (ne_peerB3 i) hB.2.2]
-  dsimp only; rw [Function.update_eq_self, hsyncB]
-  simp only [decide_true, Bool.and_self]; rw [authGMWRunSub_pure, pure_bind, ite_eq_left rfl]
+  dsimp only
+  rw [Function.update_eq_self, hsyncB]
+  simp only [decide_true, Bool.and_self]
+  rw [authGMWRunSub_pure, pure_bind, ite_eq_left rfl]
   rw [authGMWRunSub_sample_bind]
   refine congrArg _ (funext fun eBit => ?_)
   rw [authGMWRunSub_qMH_bind hi,

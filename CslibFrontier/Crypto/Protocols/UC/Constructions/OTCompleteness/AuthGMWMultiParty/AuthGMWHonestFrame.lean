@@ -26,8 +26,8 @@ and invariant-frame lemmas used by the honest three-party completeness proof of
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.xor3_and_of_cross`, `xor3_sacrifice_zero`: three-party specializations
-  of `parityOn_and_eq_diag_xor_cross` and `parityOn_sacrifice_eq`.
+* `Cslib.Crypto.Protocols.UC.xor3_sacrifice_zero`: three-party specialization
+  of `parityOn_sacrifice_eq`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWRunsUnit.foldlM_range_lt`: bounded range-induction rule.
 * `Cslib.Crypto.Protocols.UC.runs_crossMul6_bind`: CPS runner for the six pairwise cross-term
   multiplications shared by the AND gate and each sacrifice round.
@@ -37,7 +37,7 @@ and invariant-frame lemmas used by the honest three-party completeness proof of
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -66,45 +66,31 @@ theorem edge3_peerA3_ne_peerB3 (i : Fin 3) : edge3 i (peerA3 i) ≠ edge3 i (pee
 theorem pairRoleOf_ne_swap {i j : Fin 3} (h : i ≠ j) : pairRoleOf j i ≠ pairRoleOf i j := by
   fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | decide
 
-/-- The map `(i, j) ↦ (edge3 i j, pairRoleOf i j)` is injective on distinct pairs. -/
-theorem edge3_role_inj {i₁ j₁ i₂ j₂ : Fin 3} (h₁ : i₁ ≠ j₁) (h₂ : i₂ ≠ j₂)
-    (he : edge3 i₁ j₁ = edge3 i₂ j₂) (hr : pairRoleOf i₁ j₁ = pairRoleOf i₂ j₂) :
-    i₁ = i₂ ∧ j₁ = j₂ := by
-  fin_cases i₁ <;> fin_cases j₁ <;> fin_cases i₂ <;> fin_cases j₂ <;>
-    first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact ⟨rfl, rfl⟩ |
-      exact absurd he (by decide) | exact absurd hr (by decide)
-
-/-- Every three-party edge index is one of `authGMWE01`, `authGMWE02`, or `authGMWE12`. -/
-theorem edge3_cases (e : Fin (pairCount 3)) :
+private theorem edge3_cases (e : Fin (pairCount 3)) :
     e = authGMWE01 ∨ e = authGMWE02 ∨ e = authGMWE12 := by
   fin_cases e <;> decide
 
-/-- `edge3` of the two endpoints of `e` recovers `e`. -/
-theorem edge3_pair0_pair1 (e : Fin (pairCount 3)) : edge3 (pair0 e) (pair1 e) = e := by
+private theorem edge3_pair0_pair1 (e : Fin (pairCount 3)) : edge3 (pair0 e) (pair1 e) = e := by
   fin_cases e <;> decide
 
-/-- `pair0 e` plays role `0` on edge `e`. -/
-theorem pairRoleOf_pair0_pair1 (e : Fin (pairCount 3)) : pairRoleOf (pair0 e) (pair1 e) = 0 := by
+private theorem pairRoleOf_pair0_pair1 (e : Fin (pairCount 3)) :
+    pairRoleOf (pair0 e) (pair1 e) = 0 := by
   fin_cases e <;> decide
 
-/-- `pair1 e` plays role `1` on edge `e`. -/
-theorem pairRoleOf_pair1_pair0 (e : Fin (pairCount 3)) : pairRoleOf (pair1 e) (pair0 e) = 1 := by
+private theorem pairRoleOf_pair1_pair0 (e : Fin (pairCount 3)) :
+    pairRoleOf (pair1 e) (pair0 e) = 1 := by
   fin_cases e <;> decide
 
-/-- For `i < j`, `pair0 (edge3 i j) = i`. -/
-theorem pair0_edge3_of_lt {i j : Fin 3} (h : i < j) : pair0 (edge3 i j) = i := by
+private theorem pair0_edge3_of_lt {i j : Fin 3} (h : i < j) : pair0 (edge3 i j) = i := by
   fin_cases i <;> fin_cases j <;> first | decide | exact absurd h (by decide)
 
-/-- For `i < j`, `pair1 (edge3 i j) = j`. -/
-theorem pair1_edge3_of_lt {i j : Fin 3} (h : i < j) : pair1 (edge3 i j) = j := by
+private theorem pair1_edge3_of_lt {i j : Fin 3} (h : i < j) : pair1 (edge3 i j) = j := by
   fin_cases i <;> fin_cases j <;> first | decide | exact absurd h (by decide)
 
-/-- For `i < j`, `pairRoleOf i j = 0`. -/
-theorem pairRoleOf_of_lt {i j : Fin 3} (h : i < j) : pairRoleOf i j = 0 := by
+private theorem pairRoleOf_of_lt {i j : Fin 3} (h : i < j) : pairRoleOf i j = 0 := by
   simp [pairRoleOf, h]
 
-/-- For `j < i`, `pairRoleOf i j = 1`. -/
-theorem pairRoleOf_of_gt {i j : Fin 3} (h : j < i) : pairRoleOf i j = 1 := by
+private theorem pairRoleOf_of_gt {i j : Fin 3} (h : j < i) : pairRoleOf i j = 1 := by
   have hnl : ¬ i < j := not_lt.mpr (le_of_lt h)
   simp [pairRoleOf, hnl]
 
@@ -123,10 +109,9 @@ theorem fin3_mem_210 (i : Fin 3) : i ∈ ({2, 1, 0} : Finset (Fin 3)) := by
   fin_cases i <;> decide
 
 /-- XOR of a three-party Boolean vector. -/
-def xor3 (f : Fin 3 → Bool) : Bool := f 0 ^^ f 1 ^^ f 2
+@[expose] def xor3 (f : Fin 3 → Bool) : Bool := f 0 ^^ f 1 ^^ f 2
 
-/-- `parityOn Finset.univ` on `Fin 3` equals `xor3`. -/
-theorem parityOn_fin3 (f : Fin 3 → Bool) : parityOn Finset.univ f = xor3 f := by
+private theorem parityOn_fin3 (f : Fin 3 → Bool) : parityOn Finset.univ f = xor3 f := by
   rw [parityOn_eq_sum, Fin.sum_univ_three]
   rfl
 
@@ -143,8 +128,7 @@ theorem xor_self_peers3 (i : Fin 3) (f : Fin 3 → Bool) :
     dsimp only [peerA3, peerB3]
     exact Bool.xor_comm (f 2) (f 0 ^^ f 1)
 
-/-- Three-party additive-share AND identity, specializing `parityOn_and_eq_diag_xor_cross`. -/
-theorem xor3_and_of_cross (x y : Fin 3 → Bool) (c : Fin 3 → Fin 3 → Bool)
+private theorem xor3_and_of_cross (x y : Fin 3 → Bool) (c : Fin 3 → Fin 3 → Bool)
     (hc : ∀ i j : Fin 3, i < j → (c i j ^^ c j i) = ((x i && y j) ^^ (y i && x j))) :
     xor3 (fun i => (x i && y i) ^^ (c i (peerA3 i) ^^ c i (peerB3 i))) = (xor3 x && xor3 y) := by
   have h := parityOn_and_eq_diag_xor_cross x y c hc
@@ -162,12 +146,11 @@ theorem xor3_sacrifice_zero (x y z am cp : Fin 3 → Bool) (e : Bool)
   rw [h, hz, hc, Bool.xor_self, Bool.xor_self, Bool.and_false, Bool.xor_false]
 
 /-- Combined cross-term share held by party `i` toward peer `j` from two edge share tables. -/
-def crossOf (u1 v1 u2 v2 : Fin (pairCount 3) → Bool) (i j : Fin 3) : Bool :=
+@[expose] def crossOf (u1 v1 u2 v2 : Fin (pairCount 3) → Bool) (i j : Fin 3) : Bool :=
   (if pairRoleOf i j = 0 then u1 (edge3 i j) else v1 (edge3 i j)) ^^
     (if pairRoleOf i j = 0 then u2 (edge3 i j) else v2 (edge3 i j))
 
-/-- Combine two pairwise additive-share equations into a `crossOf` relation for `i < j`. -/
-theorem crossOf_xor_of_lt {u1 v1 u2 v2 : Fin (pairCount 3) → Bool} {x y : Fin 3 → Bool}
+private theorem crossOf_xor_of_lt {u1 v1 u2 v2 : Fin (pairCount 3) → Bool} {x y : Fin 3 → Bool}
     (h1 : ∀ e, (u1 e ^^ v1 e) = (x (pair0 e) && y (pair1 e)))
     (h2 : ∀ e, (u2 e ^^ v2 e) = (y (pair0 e) && x (pair1 e)))
     {i j : Fin 3} (hij : i < j) :
@@ -183,66 +166,6 @@ theorem crossOf_xor_of_lt {u1 v1 u2 v2 : Fin (pairCount 3) → Bool} {x y : Fin 
     cases u2 (edge3 i j) <;> cases v2 (edge3 i j) <;> rfl
 
 /-! ### Slot and opening-list distinctness -/
-
-/-- Distinct in-bounds `(w, sl)` pairs give distinct `fMultiHCom` slots. -/
-theorem mpGMWMultiSlot_ne_of {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot 3}
-    (h₁ : s₁.inBounds κ) (h₂ : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
-    mpGMWMultiSlot 3 κ w₁ s₁ ≠ mpGMWMultiSlot 3 κ w₂ s₂ := fun h => by
-  obtain ⟨hw, hs⟩ := mpGMWMultiSlot_inj h₁ h₂ h
-  exact hne.elim (fun f => f hw) (fun f => f hs)
-
-/-- Distinct in-bounds `(w, sl)` pairs give distinct pairwise `fHComMul` slots. -/
-theorem mpGMWPairSlot_ne_of {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
-    (h₁ : s₁.inBounds κ) (h₂ : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
-    mpGMWPairSlot κ w₁ s₁ ≠ mpGMWPairSlot κ w₂ s₂ := fun h => by
-  obtain ⟨hw, hs⟩ := mpGMWPairSlot_inj h₁ h₂ h
-  exact hne.elim (fun f => f hw) (fun f => f hs)
-
-/-- Distinct in-bounds `(w, m)` pairs give distinct pairwise multiplication session IDs. -/
-theorem mpGMWMulId_ne_of {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
-    (h₁ : m₁.inBounds κ) (h₂ : m₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ m₁ ≠ m₂) :
-    mpGMWMulId κ w₁ m₁ ≠ mpGMWMulId κ w₂ m₂ := fun h => by
-  obtain ⟨hw, hm⟩ := mpGMWMulId_inj h₁ h₂ h
-  exact hne.elim (fun f => f hw) (fun f => f hm)
-
-/-- `mpGMWPairZero` differs from every per-wire pairwise slot. -/
-theorem mpGMWPairZero_ne (κ w : ℕ) (sl : AuthGMWPairSlot) :
-    mpGMWPairZero ≠ mpGMWPairSlot κ w sl := by
-  simp
-
-/-- On three parties, `mpGMWLinAnd` has length `4`. -/
-theorem mpGMWLinAnd_length_three (κ w : ℕ) (i : Fin 3) : (mpGMWLinAnd κ w i).length = 4 := by
-  fin_cases i <;> simp [mpGMWLinAnd, finRange_three]
-
-/-- `mpGMWLinAnd` differs from any list of length other than `4`. -/
-theorem mpGMWLinAnd_ne_of_length {κ w : ℕ} {i : Fin 3} {ids : List ℕ} (h : ids.length ≠ 4) :
-    mpGMWLinAnd κ w i ≠ ids := fun heq =>
-  h (heq ▸ mpGMWLinAnd_length_three κ w i)
-
-/-- `mpGMWSyncCheckIds` has length at most `2`, hence not `4`. -/
-theorem mpGMWSyncCheckIds_length_ne_four (κ w r : ℕ) (v : Fin 3) (k : AuthGMWSyncKind)
-    (ch : Bool) : (mpGMWSyncCheckIds κ w v k r ch).length ≠ 4 := by
-  cases ch <;> simp [mpGMWSyncCheckIds]
-
-/-- `mpGMWSacCoinIds` has length `1 ≠ 4`. -/
-theorem mpGMWSacCoinIds_length_ne_four (κ w t : ℕ) : (mpGMWSacCoinIds 3 κ w t).length ≠ 4 := by
-  simp [mpGMWSacCoinIds]
-
-/-- `mpGMWSacDIds` has length `1` or `2`, hence not `4`. -/
-theorem mpGMWSacDIds_length_ne_four (κ w w₁ t : ℕ) (e : Bool) :
-    (mpGMWSacDIds 3 κ w w₁ t e).length ≠ 4 := by
-  cases e <;> simp [mpGMWSacDIds]
-
-/-- `mpGMWSacVIds` has length at most `3`, hence not `4`. -/
-theorem mpGMWSacVIds_length_ne_four (κ w w₂ t : ℕ) (e d : Bool) :
-    (mpGMWSacVIds 3 κ w w₂ t e d).length ≠ 4 := by
-  cases e <;> cases d <;> simp [mpGMWSacVIds]
-
-/-- `mpGMWPairLinCross` (length `3`) differs from every pairwise sync-check list. -/
-theorem mpGMWPairLinCross_ne_pairCheck (κ w r : ℕ) (k : AuthGMWSyncKind) (ch : Bool) :
-    mpGMWPairLinCross κ w ≠ mpGMWPairCheckIds κ w k r ch := fun h => by
-  have hl := congrArg List.length h
-  cases ch <;> simp [mpGMWPairLinCross, mpGMWPairCheckIds] at hl
 
 /-- `mpGMWPairLinIn` differs from every in-bounds pairwise sync-check list (distinct heads). -/
 theorem mpGMWPairLinIn_ne_pairCheck {κ w r : ℕ} {k : AuthGMWSyncKind}
@@ -311,12 +234,6 @@ theorem mulSlot_eq_req_both {sl : MulSlot} {sp : MulSpec}
     · exact h0
     · exact h1
 
-/-- Two-role `Function.update` with distinct roles sets every `Fin 2` entry to `v`. -/
-theorem fin2_update_both {α : Type} (f : Fin 2 → α) {r₁ r₂ : Fin 2} (hne : r₁ ≠ r₂) (v : α) :
-    Function.update (Function.update f r₁ v) r₂ v = fun _ => v := by
-  funext r
-  fin_cases r₁ <;> fin_cases r₂ <;> fin_cases r <;> first | exact absurd rfl hne | simp
-
 section Updaters
 
 variable {cap : ℕ → ℕ} {κ : ℕ}
@@ -360,14 +277,6 @@ theorem hmUpdBank_aborted (hm : HComMulState) (r r' : Fin 2) (f : HComState → 
     rw [hmUpdBank_self, ha]
   · rw [hmUpdBank_ne _ h]
 
-/-- `AuthGMWSubWF` after updating one pairwise bank via `hmUpdBank`. -/
-theorem AuthGMWSubWF.hmUpd {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGMWSubWF cap κ ∅ sub)
-    (e : Fin (pairCount 3)) (r : Fin 2) (f : HComState → HComState)
-    (hc : ∀ bk, (f bk).cap = bk.cap) (ha : ∀ bk, (f bk).aborted = bk.aborted) :
-    AuthGMWSubWF cap κ ∅ (Function.update sub e.succ (hmUpdBank (sub e.succ) r f)) :=
-  hwf.pairUpd e _ (fun r' => hmUpdBank_cap _ r r' f hc)
-    (fun r' => hmUpdBank_aborted _ r r' f ha) rfl
-
 /-- `AuthGMWSubWF` after updating one pairwise `mulSlots` entry. -/
 theorem AuthGMWSubWF.setMul {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGMWSubWF cap κ ∅ sub)
     (e : Fin (pairCount 3)) (mId : ℕ) (sl : MulSlot) :
@@ -387,7 +296,7 @@ theorem AuthGMWSubWF.mhDelivOpenAll {sub : AuthGMWSubState 3 cap κ ∅}
   hwf.mhSet _ (fun _ => rfl) (fun _ => rfl)
 
 /-- Update both pairwise sessions incident to `i : Fin 3` via `f peer hm role`. -/
-def updPeers (sub : AuthGMWSubState 3 cap κ ∅) (i : Fin 3)
+@[expose] def updPeers (sub : AuthGMWSubState 3 cap κ ∅) (i : Fin 3)
     (f : Fin 3 → HComMulState → Fin 2 → HComMulState) : AuthGMWSubState 3 cap κ ∅ :=
   let eA := findPair i (peerA3 i) (ne_peerA3 i)
   let eB := findPair i (peerB3 i) (ne_peerB3 i)
@@ -497,7 +406,7 @@ theorem AuthGMWSubWF.updPeers {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGM
       exact hwf.pairCor e
 
 /-- Apply `f` uniformly to all three pairwise sessions of `sub`. -/
-def updAll3 (sub : AuthGMWSubState 3 cap κ ∅) (f : HComMulState → HComMulState) :
+@[expose] def updAll3 (sub : AuthGMWSubState 3 cap κ ∅) (f : HComMulState → HComMulState) :
     AuthGMWSubState 3 cap κ ∅ :=
   Function.update (Function.update
     (Function.update sub authGMWE01.succ (f (pairSt sub authGMWE01)))
@@ -541,7 +450,7 @@ theorem AuthGMWSubWF.updAll3 {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGMW
 /-! ### Reusable six-multiplication CPS runner -/
 
 /-- Post-state of one completed pairwise multiplication on `HComMulState`. -/
-def hmMulDone (hm : HComMulState) (mId : ℕ) (sp : MulSpec) (u v : Bool) : HComMulState :=
+@[expose] def hmMulDone (hm : HComMulState) (mId : ℕ) (sp : MulSpec) (u v : Bool) : HComMulState :=
   (((hm.setMul mId { hm.mulSlots mId with
       shares := some (u, v), outCommitted := fun _ => true,
       delivered := fun _ => true }).setBankBit 0 sp.idU u).setBankBit 1 sp.idV v)
@@ -903,7 +812,7 @@ theorem SyncFresh.of_eq {w : ℕ} {K : AuthGMWSyncKind → Prop}
     fun e role k r hK hk hr => (hp e role k r hk hr).trans (h.pMask e role k r hK hk hr)⟩
 
 /-- Party-state update modifying only non-sync, non-open, non-sacrifice fields of wire `w`. -/
-def PartyOnlyWire (w : ℕ) (p p' : AuthGMWPartyState 3) : Prop :=
+@[expose] def PartyOnlyWire (w : ℕ) (p p' : AuthGMWPartyState 3) : Prop :=
   p'.aborted = p.aborted ∧ p'.zeroCommitted = p.zeroCommitted ∧
   (∀ w', w' ≠ w → p'.wireCmd w' = p.wireCmd w' ∧ p'.started w' = p.started w' ∧
     p'.shareCommitted w' = p.shareCommitted w' ∧ p'.share w' = p.share w' ∧
@@ -1167,7 +1076,7 @@ structure SacInv (x y z : Fin 3 → Bool) (done fresh : ℕ)
   sacFresh : SacFresh fresh st sub
 
 /-- Party-state update modifying only sacrifice fields of round `(2, t)`. -/
-def PartyOnlySac (t : ℕ) (p p' : AuthGMWPartyState 3) : Prop :=
+@[expose] def PartyOnlySac (t : ℕ) (p p' : AuthGMWPartyState 3) : Prop :=
   p'.aborted = p.aborted ∧ p'.zeroCommitted = p.zeroCommitted ∧
   p'.wireCmd = p.wireCmd ∧ p'.started = p.started ∧ p'.shareCommitted = p.shareCommitted ∧
   p'.share = p.share ∧ p'.ready = p.ready ∧ p'.opened = p.opened ∧
@@ -1186,8 +1095,8 @@ theorem PartyOnlySac.refl (t : ℕ) (p : AuthGMWPartyState 3) : PartyOnlySac t p
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-/-- Advance the freshness watermark of `SacFresh` from `t` to `t + 1`. -/
-theorem SacFresh.weaken {t : ℕ} {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
+private theorem SacFresh.weaken {t : ℕ} {st : AuthGMWHybridState 3}
+    {sub : AuthGMWSubState 3 cap κ ∅}
     (h : SacFresh t st sub) : SacFresh (t + 1) st sub :=
   ⟨fun i t' ht => h.sacStarted i t' (by omega), fun i t' ht => h.sacProdCommitted i t' (by omega),
     fun i t' ht => h.sacCoinCommitted i t' (by omega),
@@ -1271,8 +1180,7 @@ theorem SacInv.updParty {x y z : Fin 3 → Bool} {t : ℕ} {st : AuthGMWHybridSt
       syncVer := fun j s v t' r ht' =>
         (congrFun (hall j).2.2.2.2.2.2.2.2.2.2.2.2.1 _).trans (h.sacFresh.syncVer j s v t' r ht') }⟩
 
-/-- `SacInv x y z t (t + 1)` is preserved by a round-`t`-only session-`0` update. -/
-theorem SacInv.of_mh {x y z : Fin 3 → Bool} {t : ℕ} {st : AuthGMWHybridState 3}
+private theorem SacInv.of_mh {x y z : Fin 3 → Bool} {t : ℕ} {st : AuthGMWHybridState 3}
     {sub : AuthGMWSubState 3 cap κ ∅} (h : SacInv x y z t (t + 1) st sub)
     (mh : MultiHComState 3)
     (hwf : AuthGMWSubWF cap κ ∅ (Function.update sub 0 mh))

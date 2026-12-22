@@ -99,7 +99,7 @@ private theorem collusionInv_of_sacUpd {cap : ℕ → ℕ} {κ t : ℕ} {a b : B
       (fun i => (hab i).trans (hinv.wf.mhNab i)))
     (fun e => authGMWUpdSub0_succ _ _ e) hp0 hpub (fun i w sl hsl hne => ?_) (fun j _ => ?_)
   · rw [authGMWUpdSub0_zero]
-    exact hbits i _ (mhSlot_ne (s₂ := .sacCoin t) hsl ht (hne.imp id fun h => h.2.2))
+    exact hbits i _ (mpGMWMultiSlot_ne_of (s₂ := .sacCoin t) hsl ht (hne.imp id fun h => h.2.2))
   · rw [authGMWUpdSub0_zero, (hlin j).1, (hlin j).2]
     exact ⟨rfl, id⟩
 
@@ -131,22 +131,6 @@ private theorem step_mhOpen {cap : ℕ → ℕ} {κ : ℕ} {i : Fin 3} (hi : i �
       (authGMWEnvMHIn i (.openLin ids) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHIn_corrupt hi _ _ _) ?_
   rw [authGMWUpdSub0_zero, mh_stepInput_openLin_eq M i ids v hall hv, authGMWUpdSub0_idem]
-  exact h _
-
-/-- Backdoor delivery of sender `s`'s commitment at slot `id` to party `0`. -/
-private theorem step_mhDelivCommit {cap : ℕ → ℕ} {κ : ℕ} {s : Fin 3} {id : ℕ}
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C12} {M : MultiHComState 3}
-    {f : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C12 → Prop}
-    (hne : (0 : Fin 3) ≠ s) (hnab : (M.bank s).aborted = false)
-    (hsome : ((M.bank s).bits id).isSome = true)
-    (h : ∀ r, AuthGMWRunsUnit cap κ C12 st (Function.update sub 0 (mhUpdBank M s fun bk =>
-      { bk with comDelivered := Function.update bk.comDelivered (id, 0) true })) (f r) P) :
-    AuthGMWRunsUnit cap κ C12 st (Function.update sub 0 M)
-      (authGMWEnvMHBack (.deliverCommit s id 0) >>= f) P := by
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ _ _) ?_
-  rw [authGMWUpdSub0_zero, mh_stepBackdoor_deliverCommit M s 0 id hne hnab hsome,
-    authGMWUpdSub0_idem]
   exact h _
 
 /-- Backdoor delivery of sender `s`'s opening of `ids` to party `0`. -/
@@ -279,9 +263,9 @@ private theorem runs_sacCoinRest {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ 
   refine step_mhDelivOpen (by decide) (by simp [hwf.mhNab]) (by simp) fun _ => ?_
   refine step_mhDelivOpen (by decide) (by simp [hwf.mhNab]) (by simp) fun _ => ?_
   have hmc : mpGMWMultiSlot 3 κ 2 (.sacMask t) ≠ mpGMWMultiSlot 3 κ 2 (.sacCoin t) :=
-    mhSlot_ne ht ht (.inr fun h => by cases h)
+    mpGMWMultiSlot_ne_of ht ht (.inr fun h => by cases h)
   have hpc : mpGMWMultiSlot 3 κ 2 (.sacProd t) ≠ mpGMWMultiSlot 3 κ 2 (.sacCoin t) :=
-    mhSlot_ne ht ht (.inr fun h => by cases h)
+    mpGMWMultiSlot_ne_of ht ht (.inr fun h => by cases h)
   have hb := hinv.mhBitsT
   have hs := hinv.p0Sac
   refine AuthGMWRunsUnit.pure ⟨collusionInv_of_sacUpd ht hinv.base ?_ rfl ?_ ?_ ?_ ?_,
@@ -296,7 +280,7 @@ private theorem runs_sacCoinRest {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ 
   · intro i id hid
     fin_cases i <;> simp [hid]
   · intro j
-    fin_cases j <;> simp [linAnd_ne_sacCoin]
+    fin_cases j <;> simp [mpGMWLinAnd_ne_of_length (mpGMWSacCoinIds_length_ne_four κ 2 t)]
 
 /-! ### `d`-open sub-phase -/
 
@@ -358,7 +342,7 @@ private theorem runs_sacDTail {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ cap
   · intro i id _
     fin_cases i <;> simp
   · intro j
-    fin_cases j <;> simp [linAnd_ne_sacD]
+    fin_cases j <;> simp [mpGMWLinAnd_ne_of_length (mpGMWSacDIds_length_ne_four κ 2 0 t e0)]
 
 /-! ### `v`-open sub-phase and final verification -/
 
@@ -424,7 +408,8 @@ private theorem runs_sacVTail {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ cap
   · intro i id _
     fin_cases i <;> simp
   · intro j
-    fin_cases j <;> simp [linAnd_ne_sacV]
+    fin_cases j <;> simp [mpGMWLinAnd_ne_of_length
+      (mpGMWSacVIds_length_ne_four κ 2 1 t e0 (a0 ^^ (e0 && a)))]
 
 /-- Marking round `t` verified upgrades `CollusionInv t (t + 1)` to
 `CollusionInv (t + 1) (t + 1)`. -/

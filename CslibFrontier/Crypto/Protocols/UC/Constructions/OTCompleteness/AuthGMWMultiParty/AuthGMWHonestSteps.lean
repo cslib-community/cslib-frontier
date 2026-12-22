@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestDefs
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
 
 /-!
 # Honest Three-Party Environment Step Laws for `authGMWProtocol 3 cap`
@@ -37,7 +38,7 @@ for the honest completeness proof of `authGMWProtocol 3 cap`.
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -49,23 +50,23 @@ variable {cap : ℕ → ℕ} {κ : ℕ}
 /-! ### Explicit post-state helpers and six-step delivery runners -/
 
 /-- `MultiHComState 3` after delivering every sender's `slot` commitment to both peers. -/
-def mhDelivComAll (slot : ℕ) (mh : MultiHComState 3) : MultiHComState 3 :=
+@[expose] def mhDelivComAll (slot : ℕ) (mh : MultiHComState 3) : MultiHComState 3 :=
   { bank := fun s => { mh.bank s with
       comDelivered := fun x => if x.1 = slot ∧ x.2 ≠ s then true else (mh.bank s).comDelivered x } }
 
 /-- `MultiHComState 3` after delivering every sender `s`'s opening of `ids s` to both peers. -/
-def mhDelivOpenAll (ids : Fin 3 → List ℕ) (mh : MultiHComState 3) : MultiHComState 3 :=
+@[expose] def mhDelivOpenAll (ids : Fin 3 → List ℕ) (mh : MultiHComState 3) : MultiHComState 3 :=
   { bank := fun s => { mh.bank s with
       openDelivered := fun x =>
         if x.1 = ids s ∧ x.2 ≠ s then true else (mh.bank s).openDelivered x } }
 
 /-- `HComMulState` after delivering both roles' linear openings of `ids`. -/
-def hmDelivOpenBoth (ids : List ℕ) (hm : HComMulState) : HComMulState :=
+@[expose] def hmDelivOpenBoth (ids : List ℕ) (hm : HComMulState) : HComMulState :=
   { hm with hcomAnd := { hm.hcomAnd with hcom := { bank := fun r => { hm.hcomAnd.hcom.bank r with
       openDelivered := Function.update (hm.hcomAnd.hcom.bank r).openDelivered ids true } } } }
 
 /-- `HComMulState` after delivering both roles' local-AND proofs at `(idD, idA, idB)`. -/
-def hmDelivAndBoth (idD idA idB : ℕ) (hm : HComMulState) : HComMulState :=
+@[expose] def hmDelivAndBoth (idD idA idB : ℕ) (hm : HComMulState) : HComMulState :=
   { hm with
     hcomAnd := { hm.hcomAnd with
       andSlots := fun r => Function.update (hm.hcomAnd.andSlots r) idD (.verified idA idB) } }
@@ -343,7 +344,7 @@ theorem runs_envHonestDelivAnd6 (idD idA idB : ℕ) {st : AuthGMWHybridState 3}
 /-! ### `finalizeWire` step laws at `C = ∅` -/
 
 /-- Post-state of `AuthGMWHybridState 3` after marking wire `w` ready for all three parties. -/
-def stR (w : ℕ) (st : AuthGMWHybridState 3) : AuthGMWHybridState 3 :=
+@[expose] def stR (w : ℕ) (st : AuthGMWHybridState 3) : AuthGMWHybridState 3 :=
   { st with
     party := fun i => { st.party i with ready := Function.update (st.party i).ready w true } }
 

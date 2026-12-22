@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionCheck
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrefixGate
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrep
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionBase
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionCheck
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrefixGate
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusionPrep
 
 /-!
 # Collusion-Catching `UC.exec` Regression Witness for `authGMWProtocol 3 cap`
@@ -43,7 +44,8 @@ open Cslib.Probability
 open scoped ENNReal
 
 /-- One full sacrifice round `t` halves the pass probability from `CollusionInv t t`. -/
-theorem runs_envCollusionSacRound {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ cap κ) (ht : t < κ + 1)
+private theorem runs_envCollusionSacRound {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤ cap κ)
+    (ht : t < κ + 1)
     {a b : Bool} (cCor : Bool) {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C12}
     (hinv : CollusionInv cap κ a b t t st sub)
     {k : Unit → ProbOracleComp AuthGMWExecSpec3 Bool} {p : ℝ≥0∞}
@@ -58,7 +60,7 @@ theorem runs_envCollusionSacRound {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 ≤
   simpa only [bind_assoc] using runs_envCollusionSacCheck hcap ht h2 hpass hfail
 
 /-- The last `m` sacrifice rounds plus finalization pass with probability `(2⁻¹) ^ m`. -/
-theorem runs_envCollusionRounds {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ) {a b : Bool}
+private theorem runs_envCollusionRounds {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap κ) {a b : Bool}
     (cCorrupt : ℕ → Bool) :
     ∀ m, m ≤ κ + 1 → ∀ (st : AuthGMWHybridState 3) (sub : AuthGMWSubState 3 cap κ C12),
       CollusionInv cap κ a b (κ + 1 - m) (κ + 1 - m) st sub →

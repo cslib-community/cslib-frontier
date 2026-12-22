@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSteps
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
 
 /-!
 # Collusion-Attack Environment, Failing-Branch Lemma, and Invariants for `authGMWProtocol 3 cap`
@@ -42,7 +43,7 @@ sacrifice-product commitments `cCorrupt : ℕ → Bool`:
   Section 7.5.2.3 (pp. 705–707).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -62,14 +63,14 @@ theorem one_mem_C12 : (1 : Fin 3) ∈ C12 := by decide
 theorem two_mem_C12 : (2 : Fin 3) ∈ C12 := by decide
 
 /-- Initialization phase of `authGMW3CollusionEnv`. -/
-def envCollusionInit : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionInit : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.initZero 0)
   let _ ← authGMWEnvPairIn authGMWE01 1 (.commit mpGMWPairZero false)
   let _ ← authGMWEnvPairIn authGMWE02 2 (.commit mpGMWPairZero false)
   pure ()
 
 /-- Wire-0 input phase of `authGMW3CollusionEnv`. -/
-def envCollusionWire0 (κ : ℕ) (a : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionWire0 (κ : ℕ) (a : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP 0 (.commitInput 0 0 a)
   let _ ← authGMWEnvN (.startWire 0 0 (.input 0))
   let _ ← authGMWEnvPairIn authGMWE01 1 (.reqMul (mpGMWMulId κ 0 .input) (mpGMWSpecIn κ 0))
@@ -93,7 +94,7 @@ def envCollusionWire0 (κ : ℕ) (a : Bool) : ProbOracleComp AuthGMWExecSpec3 Un
   pure ()
 
 /-- Wire-1 input phase of `authGMW3CollusionEnv`. -/
-def envCollusionWire1 (κ : ℕ) (b : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionWire1 (κ : ℕ) (b : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP 0 (.commitInput 1 1 false)
   let _ ← authGMWEnvN (.startWire 0 1 (.input 1))
   let _ ← authGMWEnvPairIn authGMWE01 1 (.reqMul (mpGMWMulId κ 1 .input) (mpGMWSpecIn κ 1))
@@ -111,7 +112,7 @@ def envCollusionWire1 (κ : ℕ) (b : Bool) : ProbOracleComp AuthGMWExecSpec3 Un
   pure ()
 
 /-- Wire-2 AND-gate start phase of `authGMW3CollusionEnv`. -/
-def envCollusionWire2Start (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionWire2Start (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP 0 (.gate 2 (.and 0 1))
   let _ ← authGMWEnvN (.startWire 0 2 (.gate (.and 0 1)))
   let _ ← authGMWEnvMHIn 1 (.commit (mpGMWMultiSlot 3 κ 2 .locAnd) false)
@@ -134,7 +135,7 @@ def envCollusionWire2Start (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := 
   pure ()
 
 /-- Wire-2 colluding cheat phase of `authGMW3CollusionEnv`. -/
-def envCollusionWire2Cheat (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionWire2Cheat (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvMHIn 1 (.commit (mpGMWMultiSlot 3 κ 2 (.cross 0)) false)
   let _ ← authGMWEnvMHIn 1 (.commit (mpGMWMultiSlot 3 κ 2 (.cross 2)) true)
   let _ ← authGMWEnvPairIn authGMWE01 1 (.commit (mpGMWPairSlot κ 2 .cross) false)
@@ -164,7 +165,7 @@ def envCollusionWire2Cheat (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := 
   pure ()
 
 /-- Sacrifice round mask/request/sync sub-phase of `authGMW3CollusionEnv`. -/
-def envCollusionSacPrep1 (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionSacPrep1 (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.sacStart 0 2 t)
   let _ ← authGMWEnvMHIn 1 (.commit (mpGMWMultiSlot 3 κ 2 (.sacMask t)) false)
   let _ ← authGMWEnvPairIn authGMWE01 1 (.commit (mpGMWPairSlot κ 2 (.sacMask t)) false)
@@ -183,7 +184,7 @@ def envCollusionSacPrep1 (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := 
   pure ()
 
 /-- Sacrifice round multiplication/product sub-phase of `authGMW3CollusionEnv`. -/
-def envCollusionSacPrep2 (κ t : ℕ) (cCorrupt : Bool) :
+@[expose] def envCollusionSacPrep2 (κ t : ℕ) (cCorrupt : Bool) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvRunMul authGMWE01 (mpGMWMulId κ 2 (.sacAY t))
   let _ ← authGMWEnvRunMul authGMWE01 (mpGMWMulId κ 2 (.sacYA t))
@@ -201,7 +202,7 @@ def envCollusionSacPrep2 (κ t : ℕ) (cCorrupt : Bool) :
   pure ()
 
 /-- Sacrifice round coin commit/open sub-phase of `authGMW3CollusionEnv`. -/
-def envCollusionSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.sacCommitCoin 0 2 t)
   let _ ← authGMWEnvMHIn 1 (.commit (mpGMWMultiSlot 3 κ 2 (.sacCoin t)) false)
   let _ ← authGMWEnvMHIn 2 (.commit (mpGMWMultiSlot 3 κ 2 (.sacCoin t)) false)
@@ -215,7 +216,7 @@ def envCollusionSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := d
   pure ()
 
 /-- Sacrifice round `d`/`v` open and verify sub-phase of `authGMW3CollusionEnv`. -/
-def envCollusionSacOpenVerify (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envCollusionSacOpenVerify (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let rE ← authGMWEnvMHBack (.queryOpen 0 (mpGMWSacCoinIds 3 κ 2 t))
   let e := authGMWExtractBackMHOpen 0 (mpGMWSacCoinIds 3 κ 2 t) rE
   let _ ← authGMWEnvN (.sacOpenD 0 2 t)
@@ -234,7 +235,7 @@ def envCollusionSacOpenVerify (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Uni
   pure ()
 
 /-- Complete single sacrifice round `t` of `authGMW3CollusionEnv`. -/
-def envCollusionSacRound (κ t : ℕ) (cCorrupt : Bool) :
+@[expose] def envCollusionSacRound (κ t : ℕ) (cCorrupt : Bool) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envCollusionSacPrep1 κ t
   let _ ← envCollusionSacPrep2 κ t cCorrupt
@@ -247,7 +248,7 @@ inputs `a` (honest party `0`, wire `0`) and `b` (corrupt party `1`, wire `1`), e
 pairwise and `fMultiHCom` sync/linear check toward party `0`) and commit `cCorrupt t` in sacrifice
 round `t`, then runs `finalizeWire 2` and returns `true` iff honest party `0` observes
 `queryWire 2 = some .wireReady`. -/
-def authGMW3CollusionEnv (a b : Bool) (cCorrupt : ℕ → Bool) :
+@[expose] def authGMW3CollusionEnv (a b : Bool) (cCorrupt : ℕ → Bool) :
     Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3) := fun κ _ => do
   let _ ← envCollusionInit
   let _ ← envCollusionWire0 κ a
@@ -262,7 +263,7 @@ def authGMW3CollusionEnv (a b : Bool) (cCorrupt : ℕ → Bool) :
 /-! ### Failing-branch zero-probability lemma -/
 
 /-- Failing-branch invariant: wire `2` is unready, unaborted, and round `t₀` is unverified. -/
-def FailInv (t₀ : ℕ) (st : AuthGMWHybridState 3) : Prop :=
+@[expose] def FailInv (t₀ : ℕ) (st : AuthGMWHybridState 3) : Prop :=
   (st.party 0).ready 2 = false ∧ (st.party 0).aborted = false ∧
     (st.party 0).sacVerified (2, t₀) = false
 
@@ -482,15 +483,19 @@ private theorem failInv_sync {cap : ℕ → ℕ} {κ t₀ : ℕ} {q : AuthGMWNet
         cases st.pub.syncChallenge sk with
         | none => exact failInv_pure hfail sub
         | some _ =>
-          dsimp only; by_cases hs : sk.sender ∈ C12
+          dsimp only
+          by_cases hs : sk.sender ∈ C12
           · simp only [hs, ↓reduceIte]
             exact failInv_pure (st' := authGMWUpdSyncResp st sk _) hfail sub
-          · simp only [hs, ↓reduceIte]; split_ifs
+          · simp only [hs, ↓reduceIte]
+            split_ifs
             · exact failInv_bind fun _ _ => failInv_bind fun _ sub₂ =>
                 failInv_pure (st' := authGMWUpdSyncResp st sk _) hfail sub₂
             · exact failInv_pure hfail sub
-      · rw [ite_eq_right hv]; exact failInv_pure hfail sub
-    · rw [dite_eq_right hne]; exact failInv_pure hfail sub
+      · rw [ite_eq_right hv]
+        exact failInv_pure hfail sub
+    · rw [dite_eq_right hne]
+      exact failInv_pure hfail sub
   | syncVerify sk =>
     dsimp only [authGMWNetHandle, authGMWHandleSync]
     by_cases hne : sk.verifier ≠ sk.sender
@@ -504,27 +509,19 @@ private theorem failInv_sync {cap : ℕ → ℕ} {κ t₀ : ℕ} {q : AuthGMWNet
           cases st.pub.syncResponse sk with
           | none => exact failInv_pure hfail sub
           | some _ =>
-            dsimp only; refine failInv_bind fun _ _ => failInv_bind fun _ sub₂ => ?_
+            dsimp only
+            refine failInv_bind fun _ _ => failInv_bind fun _ sub₂ => ?_
             split_ifs
-            · refine failInv_pure ⟨?_, ?_, ?_⟩ sub₂
-              · by_cases h : (0 : Fin 3) = sk.verifier
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte]
-                  rw [← h]; exact hfail.1
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte,
-                    hfail.1]
-              · by_cases h : (0 : Fin 3) = sk.verifier
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte]
-                  rw [← h]; exact hfail.2.1
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte,
-                    hfail.2.1]
-              · by_cases h : (0 : Fin 3) = sk.verifier
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte]
-                  rw [← h]; exact hfail.2.2
-                · simp only [AuthGMWHybridState.updParty, Function.update_apply, h, ↓reduceIte,
-                    hfail.2.2]
+            · refine failInv_pure ?_ sub₂
+              by_cases h : (0 : Fin 3) = sk.verifier
+              · rw [← h]
+                simpa [FailInv, AuthGMWHybridState.updParty] using hfail
+              · simpa [FailInv, AuthGMWHybridState.updParty, h] using hfail
             · exact failInv_pure hfail sub₂
-      · rw [ite_eq_right hv]; exact failInv_pure hfail sub
-    · rw [dite_eq_right hne]; exact failInv_pure hfail sub
+      · rw [ite_eq_right hv]
+        exact failInv_pure hfail sub
+    · rw [dite_eq_right hne]
+      exact failInv_pure hfail sub
   | _ => exact False.elim hq
 
 private theorem failInv_step_sub {cap : ℕ → ℕ} {κ t₀ : ℕ}
@@ -611,21 +608,23 @@ private theorem failInv_envCollusionSacRound {cap : ℕ → ℕ} {κ t₀ t : �
     AuthGMWRunsUnit.foldlM_range (I := fun _ st'' _ => FailInv t₀ st'')
       (fun r => authGMWEnvSyncCorrupt κ ⟨s, v, .sacMask t, 2, r⟩ hv false)
       (fun _ _ _ hf' => failInv_envSyncCorrupt _ hv false hf') (κ + 1) st' sub' hf
+  have hsub : ∀ {st' sub'} {j : Fin (pairCount 3 + 1)}
+      {subQ : RoutedNetQ 3 (AuthGMWSubIn 3 j) (AuthGMWSubBackQ 3 j)}
+      {f : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}, FailInv t₀ st' →
+      (∀ r st'' sub'', FailInv t₀ st'' →
+        AuthGMWRunsUnit cap κ C12 st'' sub'' (f r) fun s _ => FailInv t₀ s) →
+      AuthGMWRunsUnit cap κ C12 st' sub'
+        (ProbOracleComp.query (spec := AuthGMWExecSpec3) (.inr (.inr (.sub j subQ))) >>= f)
+        fun s _ => FailInv t₀ s := fun hf hk =>
+    AuthGMWRunsUnit.of_support (failInv_step_sub hf) fun _ _ _ h => hk _ _ _ h
   have hp1 : ∀ st' sub', FailInv t₀ st' →
       AuthGMWRunsUnit cap κ C12 st' sub' (envCollusionSacPrep1 κ t)
         fun st'' _ => FailInv t₀ st'' := fun st' sub' hf => by
     unfold envCollusionSacPrep1 authGMWEnvN authGMWEnvMHIn authGMWEnvPairIn
     refine AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacStartProd hf (.inl rfl)))
-      fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.bind (hsyncAll 1 0 (by decide) _ _ h) fun _ _ h =>
+      fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 8 refine hsub h fun _ _ _ h => ?_
+    exact AuthGMWRunsUnit.bind (hsyncAll 1 0 (by decide) _ _ h) fun _ _ h =>
       AuthGMWRunsUnit.bind (hsyncAll 2 0 (by decide) _ _ h) fun _ _ h => AuthGMWRunsUnit.pure h
   have hp2 : ∀ st' sub', FailInv t₀ st' →
       AuthGMWRunsUnit cap κ C12 st' sub' (envCollusionSacPrep2 κ t cCorrupt)
@@ -636,53 +635,32 @@ private theorem failInv_envCollusionSacRound {cap : ℕ → ℕ} {κ t₀ t : �
       AuthGMWRunsUnit.bind (failInv_envRunMul authGMWE02 _ h) fun _ _ h =>
       AuthGMWRunsUnit.bind (failInv_envRunMul authGMWE02 _ h) fun _ _ h =>
       AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacStartProd h (.inr rfl)))
-        fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h => AuthGMWRunsUnit.pure h
+        fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 8 refine hsub h fun _ _ _ h => ?_
+    exact AuthGMWRunsUnit.pure h
   have hc : ∀ st' sub', FailInv t₀ st' →
       AuthGMWRunsUnit cap κ C12 st' sub' (envCollusionSacCoin κ t)
         fun st'' _ => FailInv t₀ st'' := fun st' sub' hf => by
     unfold envCollusionSacCoin authGMWEnvN authGMWEnvMHIn authGMWEnvMHBack
-    refine AuthGMWRunsUnit.of_support
-      (failInv_step_net (failInv_sacCoin hf (.inl rfl))) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support
-        (failInv_step_net (failInv_sacCoin h (.inr rfl))) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h => AuthGMWRunsUnit.pure h
+    refine AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacCoin hf (.inl rfl)))
+      fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 4 refine hsub h fun _ _ _ h => ?_
+    refine AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacCoin h (.inr rfl)))
+      fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 4 refine hsub h fun _ _ _ h => ?_
+    exact AuthGMWRunsUnit.pure h
   have hv : ∀ st' sub', FailInv t₀ st' →
       AuthGMWRunsUnit cap κ C12 st' sub' (envCollusionSacOpenVerify κ t)
         fun st'' _ => FailInv t₀ st'' := fun st' sub' hf => by
     unfold envCollusionSacOpenVerify authGMWEnvN authGMWEnvMHIn authGMWEnvMHBack
-    refine AuthGMWRunsUnit.of_support (failInv_step_sub hf) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support
-        (failInv_step_net (failInv_sacOpen h (.inl rfl)))
-        fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support
-        (failInv_step_net (failInv_sacOpen h (.inr rfl)))
-        fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_sub h) fun _ _ _ h =>
-      AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacVerify hne h))
-        fun _ _ _ h => AuthGMWRunsUnit.pure h
+    refine hsub hf fun _ _ _ h => AuthGMWRunsUnit.of_support
+      (failInv_step_net (failInv_sacOpen h (.inl rfl))) fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 5 refine hsub h fun _ _ _ h => ?_
+    refine AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacOpen h (.inr rfl)))
+      fun _ s _ (h : FailInv t₀ s) => ?_
+    iterate 4 refine hsub h fun _ _ _ h => ?_
+    exact AuthGMWRunsUnit.of_support (failInv_step_net (failInv_sacVerify hne h))
+      fun _ _ _ h => AuthGMWRunsUnit.pure h
   exact AuthGMWRunsUnit.bind (hp1 st sub hfail) fun _ _ h =>
     AuthGMWRunsUnit.bind (hp2 _ _ h) fun _ _ h =>
       AuthGMWRunsUnit.bind (hc _ _ h) fun _ _ h => hv _ _ h
@@ -751,79 +729,21 @@ theorem pairIndex_e02_2 :
     pairIndex (pair0 authGMWE02) (pair1 authGMWE02) (pair0_ne_pair1 authGMWE02) 2 = some 1 := by
   decide
 
-/-- Edges `authGMWE01` and `authGMWE02` are distinct. -/
-theorem e01_ne_e02 : authGMWE01 ≠ authGMWE02 := by decide
-/-- `findPair 1 0` equals `authGMWE01`. -/
-theorem findPair_1_0 : findPair (1 : Fin 3) 0 (by decide) = authGMWE01 := by decide
-/-- `findPair 2 0` equals `authGMWE02`. -/
-theorem findPair_2_0 : findPair (2 : Fin 3) 0 (by decide) = authGMWE02 := by decide
-/-- `pairRoleOf 1 0` equals `1`. -/
-theorem pairRoleOf_1_0 : pairRoleOf (1 : Fin 3) 0 = 1 := by decide
-/-- `pairRoleOf 2 0` equals `1`. -/
-theorem pairRoleOf_2_0 : pairRoleOf (2 : Fin 3) 0 = 1 := by decide
-/-- `findPair 0 (peerA3 0)` equals `authGMWE01`. -/
-theorem findPair_0_peerA3 : findPair (0 : Fin 3) (peerA3 0) (ne_peerA3 0) = authGMWE01 := by decide
-/-- `findPair 0 (peerB3 0)` equals `authGMWE02`. -/
-theorem findPair_0_peerB3 : findPair (0 : Fin 3) (peerB3 0) (ne_peerB3 0) = authGMWE02 := by decide
-/-- `pairRoleOf 0 (peerA3 0)` equals `0`. -/
-theorem pairRoleOf_0_peerA3 : pairRoleOf (0 : Fin 3) (peerA3 0) = 0 := by decide
-/-- `pairRoleOf 0 (peerB3 0)` equals `0`. -/
-theorem pairRoleOf_0_peerB3 : pairRoleOf (0 : Fin 3) (peerB3 0) = 0 := by decide
-
-/-- Distinct `(w, slot)` pairs map to distinct `fMultiHCom` slots. -/
-theorem mhSlot_ne {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot 3}
-    (h₁ : s₁.inBounds κ) (h₂ : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
-    mpGMWMultiSlot 3 κ w₁ s₁ ≠ mpGMWMultiSlot 3 κ w₂ s₂ := fun h => by
-  obtain ⟨hw, hs⟩ := mpGMWMultiSlot_inj (n := 3) (s₁ := s₁) (s₂ := s₂) h₁ h₂ h
-  rcases hne with hne | hne <;> exact hne ‹_›
-
-/-- Distinct `(w, slot)` pairs map to distinct pairwise `fHComMul` slots. -/
-theorem pairSlot_ne {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
-    (h₁ : s₁.inBounds κ) (h₂ : s₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ s₁ ≠ s₂) :
-    mpGMWPairSlot κ w₁ s₁ ≠ mpGMWPairSlot κ w₂ s₂ := fun h => by
-  obtain ⟨hw, hs⟩ := mpGMWPairSlot_inj (s₁ := s₁) (s₂ := s₂) h₁ h₂ h
-  rcases hne with hne | hne <;> exact hne ‹_›
-
-/-- Distinct `(w, mulId)` pairs map to distinct pairwise `fHComMul` session IDs. -/
-theorem mulId_ne {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
-    (h₁ : m₁.inBounds κ) (h₂ : m₂.inBounds κ) (hne : w₁ ≠ w₂ ∨ m₁ ≠ m₂) :
-    mpGMWMulId κ w₁ m₁ ≠ mpGMWMulId κ w₂ m₂ := fun h => by
-  obtain ⟨hw, hm⟩ := mpGMWMulId_inj (m₁ := m₁) (m₂ := m₂) h₁ h₂ h
-  rcases hne with hne | hne <;> exact hne ‹_›
-
-/-- `mpGMWLinAnd` (length 4) differs from every sync-check opening list. -/
-theorem linAnd_ne_syncCheck (κ w r : ℕ) (i v : Fin 3) (k : AuthGMWSyncKind) (ch : Bool) :
-    mpGMWLinAnd κ w i ≠ mpGMWSyncCheckIds κ w v k r ch := fun h => by
-  have hlen := congrArg List.length h
-  fin_cases i <;> cases ch <;>
-    simp [mpGMWLinAnd, mpGMWSyncCheckIds, List.finRange_succ, List.finRange_zero] at hlen
-
-/-- `mpGMWLinAnd` (length 4) differs from every sacrifice coin opening list. -/
-theorem linAnd_ne_sacCoin (κ w t : ℕ) (i : Fin 3) :
-    mpGMWLinAnd κ w i ≠ mpGMWSacCoinIds 3 κ w t := fun h => by
-  have hlen := congrArg List.length h
-  fin_cases i <;>
-    simp [mpGMWLinAnd, mpGMWSacCoinIds, List.finRange_succ, List.finRange_zero] at hlen
-
-/-- `mpGMWLinAnd` (length 4) differs from every sacrifice `d` opening list. -/
-theorem linAnd_ne_sacD (κ w w₁ t : ℕ) (i : Fin 3) (e : Bool) :
-    mpGMWLinAnd κ w i ≠ mpGMWSacDIds 3 κ w w₁ t e := fun h => by
-  have hlen := congrArg List.length h
-  fin_cases i <;> cases e <;>
-    simp [mpGMWLinAnd, mpGMWSacDIds, List.finRange_succ, List.finRange_zero] at hlen
-
-/-- `mpGMWLinAnd` (length 4) differs from every sacrifice `v` opening list. -/
-theorem linAnd_ne_sacV (κ w w₂ t : ℕ) (i : Fin 3) (e d : Bool) :
-    mpGMWLinAnd κ w i ≠ mpGMWSacVIds 3 κ w w₂ t e d := fun h => by
-  have hlen := congrArg List.length h
-  fin_cases i <;> cases e <;> cases d <;>
-    simp [mpGMWLinAnd, mpGMWSacVIds, List.finRange_succ, List.finRange_zero] at hlen
-
-/-- `mpGMWPairLinCross` (length 3) differs from every pairwise sync-check list. -/
-theorem pairLinCross_ne_syncCheck (κ w r : ℕ) (k : AuthGMWSyncKind) (ch : Bool) :
-    mpGMWPairLinCross κ w ≠ mpGMWPairCheckIds κ w k r ch := fun h => by
-  have hlen := congrArg List.length h
-  cases ch <;> simp [mpGMWPairLinCross, mpGMWPairCheckIds] at hlen
+/-- Backdoor delivery of sender `s`'s commitment at slot `id` to party `0`. -/
+theorem step_mhDelivCommit {cap : ℕ → ℕ} {κ : ℕ} {s : Fin 3} {id : ℕ}
+    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C12} {M : MultiHComState 3}
+    {f : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
+    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C12 → Prop}
+    (hne : (0 : Fin 3) ≠ s) (hnab : (M.bank s).aborted = false)
+    (hsome : ((M.bank s).bits id).isSome = true)
+    (h : ∀ r, AuthGMWRunsUnit cap κ C12 st (Function.update sub 0 (mhUpdBank M s fun bk =>
+      { bk with comDelivered := Function.update bk.comDelivered (id, 0) true })) (f r) P) :
+    AuthGMWRunsUnit cap κ C12 st (Function.update sub 0 M)
+      (authGMWEnvMHBack (.deliverCommit s id 0) >>= f) P := by
+  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ _ _) ?_
+  rw [authGMWUpdSub0_zero, mh_stepBackdoor_deliverCommit M s 0 id hne hnab hsome,
+    authGMWUpdSub0_idem]
+  exact h _
 
 /-- Invariant holding with sacrifice rounds `< done` verified and rounds `≥ fresh` untouched. -/
 structure CollusionInv (cap : ℕ → ℕ) (κ : ℕ) (a b : Bool) (done fresh : ℕ)
@@ -933,7 +853,8 @@ theorem runs_envCollusionTail {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap �
   have hw1 : 1 < cap κ := by omega
   have hallSac : authGMWAllSacVerified κ (st.party 0) 2 = true := by
     rw [authGMWAllSacVerified, List.all_eq_true]
-    intro t ht; exact hinv.p0SacDone t (List.mem_range.mp ht)
+    intro t ht
+    exact hinv.p0SacDone t (List.mem_range.mp ht)
   have hsync : ∀ (s : Fin 3) (hs : s ≠ 0),
       authGMWAllSyncVerified κ (st.party 0) s 0 .share 2 = true ∧
       authGMWAllSyncVerified κ (st.party 0) s 0 .locAnd 2 = true ∧
@@ -949,38 +870,40 @@ theorem runs_envCollusionTail {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap �
     exact ⟨mpGMWPairSlot_lt (sl := .cross) hw2 trivial,
       mpGMWPairSlot_lt (sl := .mulAB) hw2 trivial, mpGMWPairSlot_lt (sl := .mulBA) hw2 trivial⟩
   have hcheckPeer : ∀ (j : Fin 3) (h0j : (0 : Fin 3) ≠ j)
-      (hAnd : (sub (findPair 0 j h0j).succ).hcomAnd.andSlots 1 (mpGMWPairSlot κ 2 .locAnd) =
+      (_ : (sub (findPair 0 j h0j).succ).hcomAnd.andSlots 1 (mpGMWPairSlot κ 2 .locAnd) =
         .verified (mpGMWPairSlot κ 0 .share) (mpGMWPairSlot κ 1 .share))
-      (hCrossOp : ((sub (findPair 0 j h0j).succ).hcomAnd.hcom.bank 1).opened
+      (_ : ((sub (findPair 0 j h0j).succ).hcomAnd.hcom.bank 1).opened
         (mpGMWPairLinCross κ 2) = some false)
-      (hCrossDel : ((sub (findPair 0 j h0j).succ).hcomAnd.hcom.bank 1).openDelivered
+      (_ : ((sub (findPair 0 j h0j).succ).hcomAnd.hcom.bank 1).openDelivered
         (mpGMWPairLinCross κ 2) = true)
-      (hLinOp : ((sub 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false)
-      (hLinDel : ((sub 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true),
+      (_ : ((sub 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false)
+      (_ : ((sub 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true),
       (AuthGMWRSub3 cap κ C12).runFrom (liftHetMultiParty
         (authGMWCheckPeerWire κ 0 j h0j (st.party 0) 2 (.gate (.and 0 1))))
-        (authGMWMkSub sub) = pure (true, authGMWMkSub sub) := by
-    intro j h0j hAnd hCrossOp hCrossDel hLinOp hLinDel
-    have hr0 : pairRoleOf (0 : Fin 3) j = 0 := by
-      fin_cases j <;> first | exact absurd rfl h0j | decide
-    have hr1 : pairRoleOf j (0 : Fin 3) = 1 := by
-      fin_cases j <;> first | exact absurd rfl h0j | decide
-    have hs := hsync j h0j.symm
-    dsimp only [authGMWCheckPeerWire]
-    rw [hs.1, hs.2.1, hs.2.2]
-    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_self]
-    rw [authGMWRunSub_qPair_bind h0j zero_notMem_C12, hr0,
-      hm_stepInput_queryAnd (sub (findPair 0 j h0j).succ) 0 1 _ _ _ (by decide)
-        ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw0 trivial)
-        ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw1 trivial)
-        ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .locAnd) hw2 trivial) hAnd]
-    dsimp only; rw [Function.update_eq_self, authGMWRunSub_qPair_bind h0j zero_notMem_C12, hr0,
-      hm_queryOpen (sub (findPair 0 j h0j).succ) 0 1 _ false (by decide)
-        ((hinv.wf.pairStateCap _).symm ▸ hidsCross) hCrossDel hCrossOp]
-    dsimp only; rw [Function.update_eq_self, authGMWRunSub_qMH_bind zero_notMem_C12,
-      mh_queryOpen (sub 0) 0 j _ false h0j hLinDel hLinOp]
-    dsimp only; rw [Function.update_eq_self, hr1]
-    simp only [decide_true, Bool.and_self]; exact authGMWRunSub_pure true sub
+        (authGMWMkSub sub) = pure (true, authGMWMkSub sub) :=
+    fun j h0j hAnd hCrossOp hCrossDel hLinOp hLinDel => by
+      have hr0 : pairRoleOf (0 : Fin 3) j = 0 := by fin_cases j <;> simp at h0j ⊢
+      have hr1 : pairRoleOf j (0 : Fin 3) = 1 := by fin_cases j <;> simp at h0j ⊢
+      have hs := hsync j h0j.symm
+      dsimp only [authGMWCheckPeerWire]
+      rw [hs.1, hs.2.1, hs.2.2]
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_self]
+      rw [authGMWRunSub_qPair_bind h0j zero_notMem_C12, hr0,
+        hm_stepInput_queryAnd _ 0 1 _ _ _ (by decide)
+          ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw0 trivial)
+          ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw1 trivial)
+          ((hinv.wf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .locAnd) hw2 trivial) hAnd]
+      dsimp only
+      rw [Function.update_eq_self, authGMWRunSub_qPair_bind h0j zero_notMem_C12, hr0,
+        hm_queryOpen _ 0 1 _ false (by decide)
+          ((hinv.wf.pairStateCap _).symm ▸ hidsCross) hCrossDel hCrossOp]
+      dsimp only
+      rw [Function.update_eq_self, authGMWRunSub_qMH_bind zero_notMem_C12,
+        mh_queryOpen (sub 0) 0 j _ false h0j hLinDel hLinOp]
+      dsimp only
+      rw [Function.update_eq_self, hr1]
+      simp only [decide_true, Bool.and_self]
+      exact authGMWRunSub_pure true sub
   let stF : AuthGMWHybridState 3 :=
     { st with
         party := fun i =>
@@ -990,7 +913,8 @@ theorem runs_envCollusionTail {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap �
       (.inr (.inr (.outer (.finalizeWire 2 (.gate (.and 0 1))))))).run (authGMWMkSt st sub)) =
       PMF.pure (.inr (.inl .ack), authGMWMkSt stF sub) := by
     refine closeEval_authGMWNet_pure ?_
-    dsimp only [authGMWNetHandle]; rw [authGMWRunSub_bind, finRange_three]
+    dsimp only [authGMWNetHandle]
+    rw [authGMWRunSub_bind, finRange_three]
     simp only [List.foldlM_cons, List.foldlM_nil, authGMWPartyCanFinalize, zero_notMem_C12,
       one_mem_C12, two_mem_C12, decide_eq_true hw2, decide_true, hinv.p0Ab, hinv.p0Rdy2,
       hinv.p0ShC2, hallSac, hinv.p0Cmd2, Bool.not_false, Bool.and_self, ↓reduceIte]
@@ -1009,10 +933,134 @@ theorem runs_envCollusionTail {cap : ℕ → ℕ} {κ : ℕ} (hcap : 3 ≤ cap �
     refine (closeEval_authGMWEnvP_honest zero_notMem_C12 (.queryWire 2) stF sub).trans ?_
     have hon : (stF.party 0).onInput (cap κ) 0 (.queryWire 2) = (some .wireReady, stF.party 0) := by
       simp [AuthGMWPartyState.onInput, stF, hw2, hinv.p0Ab]
-    dsimp only; rw [hon]; simp [AuthGMWHybridState.updParty]
+    dsimp only
+    rw [hon]
+    simp [AuthGMWHybridState.updParty]
   exact AuthGMWRunsProb.step_pure hq (AuthGMWRunsProb.pure_eq true)
 
 /-! ### Reusable `CollusionInv` frame-preservation lemmas -/
+
+/-- Generic frame lifter for `CollusionInv`, advancing the fresh-round bound from `fresh` to
+`fresh'` whenever wire `0..2` shares, linear openings, and all rounds `≥ fresh'` are preserved. -/
+theorem CollusionInv.of_frame {cap : ℕ → ℕ} {κ done fresh fresh' : ℕ} {a b : Bool}
+    (hfr : fresh ≤ fresh') {st st' : AuthGMWHybridState 3}
+    {sub sub' : AuthGMWSubState 3 cap κ C12}
+    (hinv : CollusionInv cap κ a b done fresh st sub) (hwf' : AuthGMWSubWF cap κ C12 sub')
+    (hp0 : (st'.party 0).aborted = (st.party 0).aborted ∧
+      (st'.party 0).ready 2 = (st.party 0).ready 2 ∧
+      (st'.party 0).wireCmd 2 = (st.party 0).wireCmd 2 ∧
+      (st'.party 0).started 2 = (st.party 0).started 2 ∧
+      (st'.party 0).shareCommitted 2 = (st.party 0).shareCommitted 2 ∧
+      (st'.party 0).share = (st.party 0).share ∧
+      (∀ t' < done, (st'.party 0).sacVerified (2, t') = (st.party 0).sacVerified (2, t')) ∧
+      (∀ t', fresh' ≤ t' → t' < κ + 1 →
+        (st'.party 0).sacStarted (2, t') = (st.party 0).sacStarted (2, t') ∧
+        (st'.party 0).sacProdCommitted (2, t') = (st.party 0).sacProdCommitted (2, t') ∧
+        (st'.party 0).sacCoinCommitted (2, t') = (st.party 0).sacCoinCommitted (2, t') ∧
+        (st'.party 0).sacCoinOpened (2, t') = (st.party 0).sacCoinOpened (2, t') ∧
+        (st'.party 0).sacDOpened (2, t') = (st.party 0).sacDOpened (2, t') ∧
+        (st'.party 0).sacVOpened (2, t') = (st.party 0).sacVOpened (2, t') ∧
+        (st'.party 0).sacVerified (2, t') = (st.party 0).sacVerified (2, t')) ∧
+      (∀ s : Fin 3, s ≠ 0 → ∀ r < κ + 1,
+        (st'.party 0).syncVerified ⟨s, 0, .share, 2, r⟩ = true ∧
+        (st'.party 0).syncVerified ⟨s, 0, .locAnd, 2, r⟩ = true ∧
+        (st'.party 0).syncVerified ⟨s, 0, .cross, 2, r⟩ = true) ∧
+      (∀ s : Fin 3, s ≠ 0 → ∀ t', fresh' ≤ t' → t' < κ + 1 → ∀ r < κ + 1,
+        (st'.party 0).syncVerified ⟨s, 0, .sacMask t', 2, r⟩ = false))
+    (hpub : ∀ s : Fin 3, s ≠ 0 → ∀ t', fresh' ≤ t' → t' < κ + 1 → ∀ r < κ + 1,
+      st'.pub.syncChallenge ⟨s, 0, .sacMask t', 2, r⟩ = none ∧
+      st'.pub.syncResponse ⟨s, 0, .sacMask t', 2, r⟩ = none)
+    (hmh : ∀ (i : Fin 3) (w : ℕ) (sl : AuthGMWMultiSlot 3), sl.inBounds κ →
+      (w = 2 → sl = .share ∨ ∃ t', fresh' ≤ t' ∧ t' < κ + 1 ∧
+        (sl = .sacMask t' ∨ sl = .sacProd t' ∨ sl = .sacCoin t' ∨
+          ∃ r < κ + 1, sl = .mask 0 (.sacMask t') r)) →
+      ((sub' 0).bank i).bits (mpGMWMultiSlot 3 κ w sl) =
+        ((sub 0).bank i).bits (mpGMWMultiSlot 3 κ w sl))
+    (hlin : ∀ j ∈ C12,
+      (((sub 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false →
+        ((sub' 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false) ∧
+      (((sub 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true →
+        ((sub' 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true))
+    (hpBit : ∀ e ∈ ({authGMWE01, authGMWE02} : Finset (Fin (pairCount 3))),
+      ∀ (r : Fin 2) (w : ℕ) (sl : AuthGMWPairSlot), sl.inBounds κ →
+      (w = 1 ∧ sl = .share ∨ w = 2 ∧ ∃ t', fresh' ≤ t' ∧ t' < κ + 1 ∧
+        (sl = .sacMask t' ∨ sl = .sacMulAY t' ∨ sl = .sacMulYA t' ∨
+          ∃ r' < κ + 1, sl = .mask (.sacMask t') r')) →
+      ((sub' e.succ).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl) =
+        ((sub e.succ).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl))
+    (hpMeta : ∀ e ∈ ({authGMWE01, authGMWE02} : Finset (Fin (pairCount 3))),
+      (sub' e.succ).hcomAnd.andSlots = (sub e.succ).hcomAnd.andSlots ∧
+      (((sub e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false →
+        ((sub' e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false) ∧
+      (((sub e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true →
+        ((sub' e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true))
+    (hpMul : ∀ e ∈ ({authGMWE01, authGMWE02} : Finset (Fin (pairCount 3))),
+      ∀ t', fresh' ≤ t' → t' < κ + 1 → ∀ m : AuthGMWMulId, m = .sacAY t' ∨ m = .sacYA t' →
+      (sub' e.succ).mulSlots (mpGMWMulId κ 2 m) = (sub e.succ).mulSlots (mpGMWMulId κ 2 m)) :
+    CollusionInv cap κ a b done fresh' st' sub' := by
+  obtain ⟨hAb, hRdy, hCmd, hSt, hShC, hSh, hDone, hSacF, hSW2, hSS⟩ := hp0
+  have hsh : ∀ i b0 b1 b2,
+      (((sub 0).bank i).bits (mpGMWMultiSlot 3 κ 0 .share) = some b0 ∧
+       ((sub 0).bank i).bits (mpGMWMultiSlot 3 κ 1 .share) = some b1 ∧
+       ((sub 0).bank i).bits (mpGMWMultiSlot 3 κ 2 .share) = some b2) →
+      (((sub' 0).bank i).bits (mpGMWMultiSlot 3 κ 0 .share) = some b0 ∧
+       ((sub' 0).bank i).bits (mpGMWMultiSlot 3 κ 1 .share) = some b1 ∧
+       ((sub' 0).bank i).bits (mpGMWMultiSlot 3 κ 2 .share) = some b2) :=
+    fun i _ _ _ ⟨h0, h1, h2⟩ =>
+      ⟨(hmh i 0 .share trivial (by omega)).trans h0,
+        (hmh i 1 .share trivial (by omega)).trans h1,
+        (hmh i 2 .share trivial fun _ => .inl rfl).trans h2⟩
+  have heSt : ∀ e (he : e ∈ ({authGMWE01, authGMWE02} : Finset (Fin (pairCount 3)))) x0 x1,
+      (((sub e.succ).hcomAnd.hcom.bank 0).bits (mpGMWPairSlot κ 1 .share) = some x0 ∧
+       ((sub e.succ).hcomAnd.hcom.bank 1).bits (mpGMWPairSlot κ 1 .share) = some x1 ∧
+       (sub e.succ).hcomAnd.andSlots 1 (mpGMWPairSlot κ 2 .locAnd) =
+         .verified (mpGMWPairSlot κ 0 .share) (mpGMWPairSlot κ 1 .share) ∧
+       ((sub e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false ∧
+       ((sub e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true) →
+      (((sub' e.succ).hcomAnd.hcom.bank 0).bits (mpGMWPairSlot κ 1 .share) = some x0 ∧
+       ((sub' e.succ).hcomAnd.hcom.bank 1).bits (mpGMWPairSlot κ 1 .share) = some x1 ∧
+       (sub' e.succ).hcomAnd.andSlots 1 (mpGMWPairSlot κ 2 .locAnd) =
+         .verified (mpGMWPairSlot κ 0 .share) (mpGMWPairSlot κ 1 .share) ∧
+       ((sub' e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false ∧
+       ((sub' e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true) :=
+    fun e he _ _ ⟨h0, h1, ha, ho, hd⟩ =>
+      ⟨(hpBit e he 0 1 .share trivial (.inl ⟨rfl, rfl⟩)).trans h0,
+        (hpBit e he 1 1 .share trivial (.inl ⟨rfl, rfl⟩)).trans h1,
+        (hpMeta e he).1 ▸ ha, (hpMeta e he).2.1 ho, (hpMeta e he).2.2 hd⟩
+  refine ⟨hwf', hAb.trans hinv.p0Ab, hRdy.trans hinv.p0Rdy2, hCmd.trans hinv.p0Cmd2,
+    hSt.trans hinv.p0St2, hShC.trans hinv.p0ShC2, (congrFun hSh 0).trans hinv.p0Sh0,
+    (congrFun hSh 1).trans hinv.p0Sh1, (congrFun hSh 2).trans hinv.p0Sh2,
+    fun t' ht' => (hDone t' ht').trans (hinv.p0SacDone t' ht'),
+    fun t' ht' htk => by
+      have h := hSacF t' ht' htk
+      simpa [h] using hinv.p0SacFresh t' (le_trans hfr ht') htk,
+    hSW2, hSS, hpub, hsh 0 _ _ _ hinv.mhSh0, hsh 1 _ _ _ hinv.mhSh1, hsh 2 _ _ _ hinv.mhSh2,
+    ⟨(hlin 1 one_mem_C12).1 hinv.mhLin1.1, (hlin 1 one_mem_C12).2 hinv.mhLin1.2⟩,
+    ⟨(hlin 2 two_mem_C12).1 hinv.mhLin2.1, (hlin 2 two_mem_C12).2 hinv.mhLin2.2⟩,
+    fun i t' ht' htk => by
+      have hf := hinv.mhSacFresh i t' (le_trans hfr ht') htk
+      exact ⟨(hmh i 2 (.sacMask t') htk fun _ => .inr ⟨t', ht', htk, .inl rfl⟩).trans hf.1,
+        (hmh i 2 (.sacProd t') htk fun _ => .inr ⟨t', ht', htk, .inr (.inl rfl)⟩).trans hf.2.1,
+        (hmh i 2 (.sacCoin t') htk fun _ => .inr ⟨t', ht', htk, .inr (.inr (.inl rfl))⟩).trans
+          hf.2.2⟩,
+    fun s hs t' ht' htk r hr =>
+      (hmh s 2 (.mask 0 (.sacMask t') r) ⟨htk, hr⟩
+        fun _ => .inr ⟨t', ht', htk, .inr (.inr (.inr ⟨r, hr, rfl⟩))⟩).trans
+        (hinv.mhMaskFresh s hs t' (le_trans hfr ht') htk r hr),
+    heSt authGMWE01 (by decide) _ _ hinv.e01State,
+    heSt authGMWE02 (by decide) _ _ hinv.e02State,
+    fun e he t' ht' htk => by
+      have hf := hinv.pairSacFresh e he t' (le_trans hfr ht') htk
+      exact ⟨fun r =>
+        ⟨(hpBit e he r 2 (.sacMask t') htk (.inr ⟨rfl, t', ht', htk, .inl rfl⟩)).trans (hf.1 r).1,
+          (hpBit e he r 2 (.sacMulAY t') htk
+            (.inr ⟨rfl, t', ht', htk, .inr (.inl rfl)⟩)).trans (hf.1 r).2.1,
+          (hpBit e he r 2 (.sacMulYA t') htk
+            (.inr ⟨rfl, t', ht', htk, .inr (.inr (.inl rfl))⟩)).trans (hf.1 r).2.2⟩,
+        fun r hr => (hpBit e he 1 2 (.mask (.sacMask t') r) ⟨htk, hr⟩
+          (.inr ⟨rfl, t', ht', htk, .inr (.inr (.inr ⟨r, hr, rfl⟩))⟩)).trans (hf.2.1 r hr),
+        (hpMul e he t' ht' htk (.sacAY t') (.inl rfl)).trans hf.2.2.1,
+        (hpMul e he t' ht' htk (.sacYA t') (.inr rfl)).trans hf.2.2.2⟩⟩
 
 /-- Lift a `SyncAllSubFrame s 0 hne (.sacMask t) 2` step into `CollusionInv t (t + 1)`. -/
 theorem CollusionInv.of_syncAll {cap : ℕ → ℕ} {κ t : ℕ} {a b : Bool} (ht : t < κ + 1)
@@ -1032,111 +1080,66 @@ theorem CollusionInv.of_syncAll {cap : ℕ → ℕ} {κ t : ℕ} {a b : Bool} (h
   have hp0 : st'.party 0 = { st.party 0 with
       syncVerified := fun sk =>
         if sk.sender = s ∧ sk.verifier = 0 ∧ sk.kind = .sacMask t ∧ sk.wire = 2 ∧ sk.round < κ + 1
-        then true else (st.party 0).syncVerified sk } := by rw [hp', Function.update_self]
-  have hmhBit : ∀ (i : Fin 3) (w : ℕ) (sl : AuthGMWMultiSlot 3), sl.inBounds κ →
-      (∀ r < κ + 1, w ≠ 2 ∨ sl ≠ .mask 0 (.sacMask t) r) →
-      ((sub' 0).bank i).bits (mpGMWMultiSlot 3 κ w sl) =
-        ((sub 0).bank i).bits (mpGMWMultiSlot 3 κ w sl) := fun i w sl hsl hne' => by
+        then true else (st.party 0).syncVerified sk } := by
+    rw [hp', Function.update_self]
+  have hr1 : pairRoleOf s 0 = 1 := by fin_cases s <;> simp at hne ⊢
+  refine hinv.of_frame le_rfl hfr.wf ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · refine ⟨by simp [hp0], by simp [hp0], by simp [hp0], by simp [hp0], by simp [hp0],
+      by simp [hp0], fun _ _ => by simp [hp0], fun _ _ _ => by simp [hp0],
+      fun s' hs' r hr => by simpa [hp0] using hinv.p0SyncWire2 s' hs' r hr,
+      fun s' hs' t' ht' htk r hr => by
+        simpa [hp0, show t' ≠ t by omega] using hinv.p0SyncSacFresh s' hs' t' ht' htk r hr⟩
+  · intro s' hs' t' ht' htk r hr
+    have h := hpub' ⟨s', 0, .sacMask t', 2, r⟩ (by simp [show t' ≠ t by omega])
+    exact ⟨h.1.trans (hinv.pubSyncFresh s' hs' t' ht' htk r hr).1,
+      h.2.trans (hinv.pubSyncFresh s' hs' t' ht' htk r hr).2⟩
+  · intro i w sl hsl hw
     by_cases hi : i = s
-    · subst hi; exact hfr.mhBitsOther _ fun r hr => mhSlot_ne hsl ⟨ht, hr⟩ (hne' r hr)
+    · subst hi
+      refine hfr.mhBitsOther _ fun r hr => mpGMWMultiSlot_ne_of hsl ⟨ht, hr⟩ ?_
+      by_cases hw2 : w = 2
+      · rcases hw hw2 with rfl | ⟨t', ht', _, h⟩
+        · exact .inr (by simp)
+        · rcases h with rfl | rfl | rfl | ⟨r', _, rfl⟩ <;>
+            exact .inr (by simp [show t' ≠ t by omega])
+      · exact .inl hw2
     · rw [hfr.otherMHBank i hi]
-  have hmhLin : ∀ j : Fin 3,
-      ((sub 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false →
-      ((sub 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true →
-      ((sub' 0).bank j).opened (mpGMWLinAnd κ 2 j) = some false ∧
-      ((sub' 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true := fun j ho hd => by
+  · intro j _
     by_cases hj : j = s
     · subst hj
-      exact ⟨hfr.mhOpenedPres _ _ (fun r _ ch => linAnd_ne_syncCheck κ 2 r j 0 (.sacMask t) ch) ho,
-        hfr.mhOpenDelMono _ hd⟩
-    · rw [hfr.otherMHBank j hj]; exact ⟨ho, hd⟩
-  have heEq : ∀ e : Fin (pairCount 3),
-      (∀ w sl, sl.inBounds κ → (∀ r < κ + 1, w ≠ 2 ∨ sl ≠ .mask (.sacMask t) r) →
-        ∀ role : Fin 2, ((sub' e.succ).hcomAnd.hcom.bank role).bits (mpGMWPairSlot κ w sl) =
-          ((sub e.succ).hcomAnd.hcom.bank role).bits (mpGMWPairSlot κ w sl)) ∧
-      (sub' e.succ).hcomAnd.andSlots = (sub e.succ).hcomAnd.andSlots ∧
-      (sub' e.succ).mulSlots = (sub e.succ).mulSlots ∧
-      (((sub e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false →
-        ((sub' e.succ).hcomAnd.hcom.bank 1).opened (mpGMWPairLinCross κ 2) = some false) ∧
-      (((sub e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true →
-        ((sub' e.succ).hcomAnd.hcom.bank 1).openDelivered (mpGMWPairLinCross κ 2) = true) := by
-    intro e
+      exact ⟨fun ho => hfr.mhOpenedPres _ _ (fun r _ ch =>
+          mpGMWLinAnd_ne_of_length (mpGMWSyncCheckIds_length_ne_four κ 2 r 0 (.sacMask t) ch)) ho,
+        hfr.mhOpenDelMono _⟩
+    · rw [hfr.otherMHBank j hj]
+      exact ⟨id, id⟩
+  · intro e _ role w sl hsl hw
     by_cases he : e = findPair s 0 hne
     · subst he
-      have hr1 : pairRoleOf s 0 = 1 := by fin_cases s <;> first | exact absurd rfl hne | decide
-      refine ⟨fun w sl hsl hne' role => ?_, hfr.pairAndEq, hfr.pairMulEq,
-        fun ho => ?_, fun hd => ?_⟩
-      · by_cases hrole : role = pairRoleOf s 0
-        · subst hrole; exact hfr.pairBitsOther _ fun r hr => pairSlot_ne hsl ⟨ht, hr⟩ (hne' r hr)
-        · rw [hfr.otherPairBank role hrole]
-      · rw [← hr1]
-        exact hfr.pairOpenedPres _ _ (fun r _ ch => pairLinCross_ne_syncCheck κ 2 r (.sacMask t) ch)
-          (hr1 ▸ ho)
-      · rw [← hr1]; exact hfr.pairOpenDelMono _ (hr1 ▸ hd)
-    · have hse : sub' e.succ = sub e.succ :=
-        hfr.otherSess e.succ (Fin.succ_ne_zero e) (Fin.succ_injective _ |>.ne he)
-      rw [hse]; exact ⟨fun _ _ _ _ _ => rfl, rfl, rfl, id, id⟩
-  refine ⟨hfr.wf, by rw [hp0]; exact hinv.p0Ab, by rw [hp0]; exact hinv.p0Rdy2,
-    by rw [hp0]; exact hinv.p0Cmd2, by rw [hp0]; exact hinv.p0St2, by rw [hp0]; exact hinv.p0ShC2,
-    by rw [hp0]; exact hinv.p0Sh0, by rw [hp0]; exact hinv.p0Sh1, by rw [hp0]; exact hinv.p0Sh2,
-    fun t' ht' => by rw [hp0]; exact hinv.p0SacDone t' ht',
-    fun t' ht' htk => by rw [hp0]; exact hinv.p0SacFresh t' ht' htk,
-    fun s' hs' r hr => by rw [hp0]; simpa using hinv.p0SyncWire2 s' hs' r hr,
-    fun s' hs' t' ht' htk r hr => by
-      have hnk : AuthGMWSyncKind.sacMask t' ≠ .sacMask t := (fun h => by cases h; omega)
-      rw [hp0]; simpa [hnk] using hinv.p0SyncSacFresh s' hs' t' ht' htk r hr,
-    fun s' hs' t' ht' htk r hr => by
-      have hnk : AuthGMWSyncKind.sacMask t' ≠ .sacMask t := (fun h => by cases h; omega)
-      have h := hpub' ⟨s', 0, .sacMask t', 2, r⟩ (by simp [hnk])
-      exact ⟨h.1.trans (hinv.pubSyncFresh s' hs' t' ht' htk r hr).1,
-        h.2.trans (hinv.pubSyncFresh s' hs' t' ht' htk r hr).2⟩,
-    ⟨(hmhBit 0 0 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh0.1,
-      (hmhBit 0 1 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh0.2.1,
-      (hmhBit 0 2 .share trivial fun _ _ => .inr (fun h => by cases h)).trans hinv.mhSh0.2.2⟩,
-    ⟨(hmhBit 1 0 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh1.1,
-      (hmhBit 1 1 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh1.2.1,
-      (hmhBit 1 2 .share trivial fun _ _ => .inr (fun h => by cases h)).trans hinv.mhSh1.2.2⟩,
-    ⟨(hmhBit 2 0 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh2.1,
-      (hmhBit 2 1 .share trivial fun _ _ => .inl (by decide)).trans hinv.mhSh2.2.1,
-      (hmhBit 2 2 .share trivial fun _ _ => .inr (fun h => by cases h)).trans hinv.mhSh2.2.2⟩,
-    hmhLin 1 hinv.mhLin1.1 hinv.mhLin1.2, hmhLin 2 hinv.mhLin2.1 hinv.mhLin2.2,
-    fun i t' ht' htk =>
-      ⟨(hmhBit i 2 (.sacMask t') htk fun _ _ => .inr (fun h => by cases h)).trans
-          (hinv.mhSacFresh i t' ht' htk).1,
-        (hmhBit i 2 (.sacProd t') htk fun _ _ => .inr (fun h => by cases h)).trans
-          (hinv.mhSacFresh i t' ht' htk).2.1,
-        (hmhBit i 2 (.sacCoin t') htk fun _ _ => .inr (fun h => by cases h)).trans
-          (hinv.mhSacFresh i t' ht' htk).2.2⟩,
-    fun s' hs' t' ht' htk r hr =>
-      (hmhBit s' 2 (.mask 0 (.sacMask t') r) ⟨htk, hr⟩
-        fun _ _ => .inr (fun h => by cases h; omega)).trans
-        (hinv.mhMaskFresh s' hs' t' ht' htk r hr),
-    ⟨((heEq authGMWE01).1 1 .share trivial (fun _ _ => .inl (by decide)) 0).trans hinv.e01State.1,
-      ((heEq authGMWE01).1 1 .share trivial (fun _ _ => .inl (by decide)) 1).trans
-        hinv.e01State.2.1,
-      by rw [(heEq authGMWE01).2.1]; exact hinv.e01State.2.2.1,
-      (heEq authGMWE01).2.2.2.1 hinv.e01State.2.2.2.1,
-      (heEq authGMWE01).2.2.2.2 hinv.e01State.2.2.2.2⟩,
-    ⟨((heEq authGMWE02).1 1 .share trivial (fun _ _ => .inl (by decide)) 0).trans hinv.e02State.1,
-      ((heEq authGMWE02).1 1 .share trivial (fun _ _ => .inl (by decide)) 1).trans
-        hinv.e02State.2.1,
-      by rw [(heEq authGMWE02).2.1]; exact hinv.e02State.2.2.1,
-      (heEq authGMWE02).2.2.2.1 hinv.e02State.2.2.2.1,
-      (heEq authGMWE02).2.2.2.2 hinv.e02State.2.2.2.2⟩,
-    fun e he t' ht' htk =>
-      ⟨fun r =>
-        ⟨((heEq e).1 2 (.sacMask t') htk (fun _ _ => .inr (fun h => by cases h)) r).trans
-            ((hinv.pairSacFresh e he t' ht' htk).1 r).1,
-          ((heEq e).1 2 (.sacMulAY t') htk (fun _ _ => .inr (fun h => by cases h)) r).trans
-            ((hinv.pairSacFresh e he t' ht' htk).1 r).2.1,
-          ((heEq e).1 2 (.sacMulYA t') htk (fun _ _ => .inr (fun h => by cases h)) r).trans
-            ((hinv.pairSacFresh e he t' ht' htk).1 r).2.2⟩,
-        fun r hr =>
-          ((heEq e).1 2 (.mask (.sacMask t') r) ⟨htk, hr⟩
-            (fun _ _ => .inr (fun h => by cases h; omega)) 1).trans
-            ((hinv.pairSacFresh e he t' ht' htk).2.1 r hr),
-        by rw [(heEq e).2.2.1]; exact (hinv.pairSacFresh e he t' ht' htk).2.2.1,
-        by rw [(heEq e).2.2.1]; exact (hinv.pairSacFresh e he t' ht' htk).2.2.2⟩⟩
+      by_cases hrole : role = pairRoleOf s 0
+      · subst hrole
+        refine hfr.pairBitsOther _ fun r hr => mpGMWPairSlot_ne_of hsl ⟨ht, hr⟩ ?_
+        rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, t', ht', _, rfl | rfl | rfl | ⟨r', _, rfl⟩⟩
+        · exact .inl (by decide)
+        · exact .inr (by simp)
+        · exact .inr (by simp)
+        · exact .inr (by simp)
+        · exact .inr (by simp [show t' ≠ t by omega])
+      · rw [hfr.otherPairBank role hrole]
+    · rw [hfr.otherSess e.succ (Fin.succ_ne_zero e) ((Fin.succ_injective _).ne he)]
+  · intro e _
+    by_cases he : e = findPair s 0 hne
+    · subst he
+      exact ⟨hfr.pairAndEq,
+        fun ho => hr1 ▸ hfr.pairOpenedPres _ _
+          (fun r _ ch => mpGMWPairLinCross_ne_pairCheck κ 2 r (.sacMask t) ch) (hr1 ▸ ho),
+        fun hd => hr1 ▸ hfr.pairOpenDelMono _ (hr1 ▸ hd)⟩
+    · rw [hfr.otherSess e.succ (Fin.succ_ne_zero e) ((Fin.succ_injective _).ne he)]
+      exact ⟨rfl, id, id⟩
+  · intro e _ _ _ _ _ _
+    by_cases he : e = findPair s 0 hne
+    · subst he
+      exact congrFun hfr.pairMulEq _
+    · rw [hfr.otherSess e.succ (Fin.succ_ne_zero e) ((Fin.succ_injective _).ne he)]
 
 /-- Lift a single `runs_authGMWRunMul` step at round `t` (`sacAY t` or `sacYA t`) into
 `CollusionInv t (t + 1)`. -/
@@ -1154,74 +1157,40 @@ theorem CollusionInv.of_pairMul {cap : ℕ → ℕ} {κ t : ℕ} {a b : Bool} (h
       ).setBankBit 0 sp.idU u).setBankBit 1 sp.idV v) :
     CollusionInv cap κ a b t (t + 1) st sub' := by
   have hsub0 : sub' 0 = sub 0 := hoth 0 (Fin.succ_ne_zero e).symm
-  have hbitEq : ∀ (e' : Fin (pairCount 3)) (r : Fin 2) (w : ℕ) (sl : AuthGMWPairSlot),
-      sl.inBounds κ → (w ≠ 2 ∨ (sl ≠ .sacMulAY t ∧ sl ≠ .sacMulYA t)) →
-      ((sub' e'.succ).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl) =
-        ((sub e'.succ).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl) :=
-      fun e' r w sl hsl hne => by
+  refine hinv.of_frame le_rfl hwf'
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ _ _ => by simp,
+      hinv.p0SyncWire2, hinv.p0SyncSacFresh⟩ hinv.pubSyncFresh
+    (fun _ _ _ _ _ => by rw [hsub0])
+    (fun _ _ => by
+      rw [hsub0]
+      exact ⟨id, id⟩) ?_ ?_ ?_
+  · intro e' _ r w sl hsl hw
     by_cases h : e' = e
-    · subst h; rw [heq]
-      have hneU : mpGMWPairSlot κ w sl ≠ sp.idU := by
-        rcases hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
-        · exact pairSlot_ne hsl ht (hne.imp id And.left)
-        · exact pairSlot_ne hsl ht (hne.imp id And.right)
-      have hneV : mpGMWPairSlot κ w sl ≠ sp.idV := by
-        rcases hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
-        · exact pairSlot_ne hsl ht (hne.imp id And.left)
-        · exact pairSlot_ne hsl ht (hne.imp id And.right)
-      fin_cases r <;> simp [HComMulState.setBankBit, HComMulState.setMul, hneU, hneV]
-    · rw [hoth e'.succ (Fin.succ_injective _ |>.ne h)]
-  have hmeta : ∀ e' : Fin (pairCount 3),
-      (sub' e'.succ).hcomAnd.andSlots = (sub e'.succ).hcomAnd.andSlots ∧
-      ((sub' e'.succ).hcomAnd.hcom.bank 1).opened = ((sub e'.succ).hcomAnd.hcom.bank 1).opened ∧
-      ((sub' e'.succ).hcomAnd.hcom.bank 1).openDelivered =
-        ((sub e'.succ).hcomAnd.hcom.bank 1).openDelivered := fun e' => by
+    · subst h
+      rw [heq]
+      have hne : mpGMWPairSlot κ w sl ≠ mpGMWPairSlot κ 2 (.sacMulAY t) ∧
+          mpGMWPairSlot κ w sl ≠ mpGMWPairSlot κ 2 (.sacMulYA t) := by
+        rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, t', ht', _, h⟩
+        · simp [hsl, ht]
+        · rcases h with rfl | rfl | rfl | ⟨r', _, rfl⟩ <;> simp [hsl, ht, show t' ≠ t by omega]
+      rcases hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
+      · fin_cases r <;> simp [HComMulState.setBankBit, HComMulState.setMul, mpGMWSpecSacAY, hne.1]
+      · fin_cases r <;> simp [HComMulState.setBankBit, HComMulState.setMul, mpGMWSpecSacYA, hne.2]
+    · rw [hoth e'.succ ((Fin.succ_injective _).ne h)]
+  · intro e' _
     by_cases h : e' = e
-    · subst h; rw [heq]; simp [HComMulState.setBankBit, HComMulState.setMul]
-    · rw [hoth e'.succ (Fin.succ_injective _ |>.ne h)]; exact ⟨rfl, rfl, rfl⟩
-  have hmul : ∀ (e' : Fin (pairCount 3)) (m' : AuthGMWMulId), m'.inBounds κ → m' ≠ m →
-      (sub' e'.succ).mulSlots (mpGMWMulId κ 2 m') = (sub e'.succ).mulSlots (mpGMWMulId κ 2 m') :=
-    fun e' m' hm' hne => by
-      by_cases h : e' = e
-      · subst h; rw [heq]
-        have hmB : m.inBounds κ := by rcases hm with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> exact ht
-        simp [HComMulState.setBankBit, HComMulState.setMul, mulId_ne hm' hmB (.inr hne)]
-      · rw [hoth e'.succ (Fin.succ_injective _ |>.ne h)]
-  refine ⟨hwf', hinv.p0Ab, hinv.p0Rdy2, hinv.p0Cmd2, hinv.p0St2, hinv.p0ShC2, hinv.p0Sh0,
-    hinv.p0Sh1, hinv.p0Sh2, hinv.p0SacDone, hinv.p0SacFresh, hinv.p0SyncWire2, hinv.p0SyncSacFresh,
-    hinv.pubSyncFresh, hsub0 ▸ hinv.mhSh0, hsub0 ▸ hinv.mhSh1, hsub0 ▸ hinv.mhSh2,
-    hsub0 ▸ hinv.mhLin1, hsub0 ▸ hinv.mhLin2, hsub0 ▸ hinv.mhSacFresh, hsub0 ▸ hinv.mhMaskFresh,
-    ⟨(hbitEq authGMWE01 0 1 .share trivial (.inl (by decide))).trans hinv.e01State.1,
-      (hbitEq authGMWE01 1 1 .share trivial (.inl (by decide))).trans hinv.e01State.2.1,
-      by rw [(hmeta authGMWE01).1]; exact hinv.e01State.2.2.1,
-      by rw [(hmeta authGMWE01).2.1]; exact hinv.e01State.2.2.2.1,
-      by rw [(hmeta authGMWE01).2.2]; exact hinv.e01State.2.2.2.2⟩,
-    ⟨(hbitEq authGMWE02 0 1 .share trivial (.inl (by decide))).trans hinv.e02State.1,
-      (hbitEq authGMWE02 1 1 .share trivial (.inl (by decide))).trans hinv.e02State.2.1,
-      by rw [(hmeta authGMWE02).1]; exact hinv.e02State.2.2.1,
-      by rw [(hmeta authGMWE02).2.1]; exact hinv.e02State.2.2.2.1,
-      by rw [(hmeta authGMWE02).2.2]; exact hinv.e02State.2.2.2.2⟩,
-    fun e' he' t' ht' htk =>
-      ⟨fun r =>
-        ⟨(hbitEq e' r 2 (.sacMask t') htk
-            (.inr ⟨(fun h => by cases h), (fun h => by cases h)⟩)).trans
-            ((hinv.pairSacFresh e' he' t' ht' htk).1 r).1,
-          (hbitEq e' r 2 (.sacMulAY t') htk
-            (.inr ⟨(fun h => by cases h; omega), (fun h => by cases h)⟩)).trans
-            ((hinv.pairSacFresh e' he' t' ht' htk).1 r).2.1,
-          (hbitEq e' r 2 (.sacMulYA t') htk
-            (.inr ⟨(fun h => by cases h), (fun h => by cases h; omega)⟩)).trans
-            ((hinv.pairSacFresh e' he' t' ht' htk).1 r).2.2⟩,
-        fun r hr =>
-          (hbitEq e' 1 2 (.mask (.sacMask t') r) ⟨htk, hr⟩
-            (.inr ⟨(fun h => by cases h), (fun h => by cases h)⟩)).trans
-            ((hinv.pairSacFresh e' he' t' ht' htk).2.1 r hr),
-        (hmul e' (.sacAY t') htk
-          (by rcases hm with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> intro h <;> cases h; omega)).trans
-          (hinv.pairSacFresh e' he' t' ht' htk).2.2.1,
-        (hmul e' (.sacYA t') htk
-          (by rcases hm with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> intro h <;> cases h; omega)).trans
-          (hinv.pairSacFresh e' he' t' ht' htk).2.2.2⟩⟩
+    · subst h
+      rw [heq]
+      simp [HComMulState.setBankBit, HComMulState.setMul]
+    · rw [hoth e'.succ ((Fin.succ_injective _).ne h)]
+      exact ⟨rfl, id, id⟩
+  · intro e' _ t' ht' htk m' hm'
+    by_cases h : e' = e
+    · subst h
+      rw [heq]
+      rcases hm with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rcases hm' with rfl | rfl <;>
+        simp [HComMulState.setBankBit, HComMulState.setMul, ht, htk, show t' ≠ t by omega]
+    · rw [hoth e'.succ ((Fin.succ_injective _).ne h)]
 
 /-- Lift any `sub 0`-only update (leaving `e01`/`e02`, wire `0..2` shares, `mpGMWLinAnd`, and
 rounds `> t` untouched) plus a party-`0` round-`t` update into `CollusionInv t (t + 1)`. -/
@@ -1251,56 +1220,27 @@ theorem CollusionInv.of_mhRoundT {cap : ℕ → ℕ} {κ t : ℕ} {a b : Bool}
       ((sub' 0).bank j).opened (mpGMWLinAnd κ 2 j) = ((sub 0).bank j).opened (mpGMWLinAnd κ 2 j) ∧
       (((sub 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true →
         ((sub' 0).bank j).openDelivered (mpGMWLinAnd κ 2 j, 0) = true)) :
-    CollusionInv cap κ a b t (t + 1) st' sub' := by
-  have hp0T := hp0.2.2.2.2.2.2.2
-  refine ⟨hwf', hp0.1.trans hinv.p0Ab, (congrFun hp0.2.1 2).trans hinv.p0Rdy2,
-    (congrFun hp0.2.2.1 2).trans hinv.p0Cmd2, (congrFun hp0.2.2.2.1 2).trans hinv.p0St2,
-    (congrFun hp0.2.2.2.2.1 2).trans hinv.p0ShC2, (congrFun hp0.2.2.2.2.2.1 0).trans hinv.p0Sh0,
-    (congrFun hp0.2.2.2.2.2.1 1).trans hinv.p0Sh1, (congrFun hp0.2.2.2.2.2.1 2).trans hinv.p0Sh2,
-    fun t' ht' => (hp0T t' (by omega)).2.2.2.2.2.2.trans (hinv.p0SacDone t' ht'),
-    fun t' ht' htk =>
-      let h := hp0T t' (by omega)
-      let hf := hinv.p0SacFresh t' ht' htk
-      ⟨h.1.trans hf.1, h.2.1.trans hf.2.1, h.2.2.1.trans hf.2.2.1, h.2.2.2.1.trans hf.2.2.2.1,
-        h.2.2.2.2.1.trans hf.2.2.2.2.1, h.2.2.2.2.2.1.trans hf.2.2.2.2.2.1,
-        h.2.2.2.2.2.2.trans hf.2.2.2.2.2.2⟩,
-    hp0.2.2.2.2.2.2.1 ▸ hinv.p0SyncWire2,
-    hp0.2.2.2.2.2.2.1 ▸ hinv.p0SyncSacFresh,
-    hpub ▸ hinv.pubSyncFresh,
-    ⟨(hbits 0 0 .share trivial (.inl (by decide))).trans hinv.mhSh0.1,
-      (hbits 0 1 .share trivial (.inl (by decide))).trans hinv.mhSh0.2.1,
-      (hbits 0 2 .share trivial
-        (.inr ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩)).trans
-        hinv.mhSh0.2.2⟩,
-    ⟨(hbits 1 0 .share trivial (.inl (by decide))).trans hinv.mhSh1.1,
-      (hbits 1 1 .share trivial (.inl (by decide))).trans hinv.mhSh1.2.1,
-      (hbits 1 2 .share trivial
-        (.inr ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩)).trans
-        hinv.mhSh1.2.2⟩,
-    ⟨(hbits 2 0 .share trivial (.inl (by decide))).trans hinv.mhSh2.1,
-      (hbits 2 1 .share trivial (.inl (by decide))).trans hinv.mhSh2.2.1,
-      (hbits 2 2 .share trivial
-        (.inr ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩)).trans
-        hinv.mhSh2.2.2⟩,
-    ⟨(hlin 1 (by decide)).1.trans hinv.mhLin1.1, (hlin 1 (by decide)).2 hinv.mhLin1.2⟩,
-    ⟨(hlin 2 (by decide)).1.trans hinv.mhLin2.1, (hlin 2 (by decide)).2 hinv.mhLin2.2⟩,
-    fun i t' ht' htk =>
-      ⟨(hbits i 2 (.sacMask t') htk
-          (.inr (by simp [show t' ≠ t by omega]))).trans
-          (hinv.mhSacFresh i t' ht' htk).1,
-        (hbits i 2 (.sacProd t') htk
-          (.inr (by simp [show t' ≠ t by omega]))).trans
-          (hinv.mhSacFresh i t' ht' htk).2.1,
-        (hbits i 2 (.sacCoin t') htk
-          (.inr (by simp [show t' ≠ t by omega]))).trans
-          (hinv.mhSacFresh i t' ht' htk).2.2⟩,
-    fun s hs t' ht' htk r hr =>
-      (hbits s 2 (.mask 0 (.sacMask t') r) ⟨htk, hr⟩
-        (.inr ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩)).trans
-        (hinv.mhMaskFresh s hs t' ht' htk r hr),
-    hpair authGMWE01 ▸ hinv.e01State,
-    hpair authGMWE02 ▸ hinv.e02State,
-    fun e he => hpair e ▸ hinv.pairSacFresh e he⟩
+    CollusionInv cap κ a b t (t + 1) st' sub' :=
+  hinv.of_frame le_rfl hwf'
+    ⟨hp0.1, congrFun hp0.2.1 2, congrFun hp0.2.2.1 2, congrFun hp0.2.2.2.1 2,
+      congrFun hp0.2.2.2.2.1 2, hp0.2.2.2.2.2.1,
+      fun t' ht' => (hp0.2.2.2.2.2.2.2 t' (by omega)).2.2.2.2.2.2,
+      fun t' ht' _ => hp0.2.2.2.2.2.2.2 t' (by omega),
+      hp0.2.2.2.2.2.2.1 ▸ hinv.p0SyncWire2, hp0.2.2.2.2.2.2.1 ▸ hinv.p0SyncSacFresh⟩
+    (hpub ▸ hinv.pubSyncFresh)
+    (fun i w sl hsl hw => hbits i w sl hsl (by
+      by_cases hw2 : w = 2
+      · rcases hw hw2 with rfl | ⟨t', ht', _, h⟩
+        · exact .inr (by simp)
+        · rcases h with rfl | rfl | rfl | ⟨r', _, rfl⟩ <;>
+            exact .inr (by simp [show t' ≠ t by omega])
+      · exact .inl hw2))
+    (fun j hj => ⟨(hlin j hj).1.trans, (hlin j hj).2⟩)
+    (fun e _ _ _ _ _ _ => by rw [hpair e])
+    (fun e _ => by
+      rw [hpair e]
+      exact ⟨rfl, id, id⟩)
+    (fun e _ _ _ _ _ _ => by rw [hpair e])
 
 /-- State after `envCollusionSacPrep1 κ t` with honest party `0`'s sampled mask `a0`. -/
 structure SacPrep1Inv (cap : ℕ → ℕ) (κ : ℕ) (a b : Bool) (t : ℕ) (a0 : Bool)

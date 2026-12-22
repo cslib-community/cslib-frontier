@@ -37,7 +37,7 @@ phase-boundary fact bundles (`HonestBase`, `WireFresh`, `WireShared`, `SacFresh`
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -46,187 +46,18 @@ open scoped ENNReal
 
 /-! ### Concrete three-party normalization lemmas -/
 
-/-- `peerA3 0 = 1`. -/
-@[simp] theorem peerA3_zero : peerA3 0 = 1 := by decide
-/-- `peerA3 1 = 0`. -/
-@[simp] theorem peerA3_one : peerA3 1 = 0 := by decide
-/-- `peerA3 2 = 0`. -/
-@[simp] theorem peerA3_two : peerA3 2 = 0 := by decide
-/-- `peerB3 0 = 2`. -/
-@[simp] theorem peerB3_zero : peerB3 0 = 2 := by decide
-/-- `peerB3 1 = 2`. -/
-@[simp] theorem peerB3_one : peerB3 1 = 2 := by decide
-/-- `peerB3 2 = 1`. -/
-@[simp] theorem peerB3_two : peerB3 2 = 1 := by decide
-
-/-- Proof-free edge index of the unordered pair `{i, j}` among three parties. -/
-def edge3 : Fin 3 → Fin 3 → Fin (pairCount 3)
-  | 0, 2 | 2, 0 => authGMWE02
-  | 1, 2 | 2, 1 => authGMWE12
-  | _, _ => authGMWE01
-
-/-- `findPair` on three parties agrees with the proof-free `edge3`. -/
-@[simp] theorem findPair_eq_edge3 (i j : Fin 3) (h : i ≠ j) : findPair i j h = edge3 i j := by
-  fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | rfl
-
-/-- `edge3 0 1 = authGMWE01`. -/
-@[simp] theorem edge3_01 : edge3 0 1 = authGMWE01 := rfl
-/-- `edge3 1 0 = authGMWE01`. -/
-@[simp] theorem edge3_10 : edge3 1 0 = authGMWE01 := rfl
-/-- `edge3 0 2 = authGMWE02`. -/
-@[simp] theorem edge3_02 : edge3 0 2 = authGMWE02 := rfl
-/-- `edge3 2 0 = authGMWE02`. -/
-@[simp] theorem edge3_20 : edge3 2 0 = authGMWE02 := rfl
-/-- `edge3 1 2 = authGMWE12`. -/
-@[simp] theorem edge3_12 : edge3 1 2 = authGMWE12 := rfl
-/-- `edge3 2 1 = authGMWE12`. -/
-@[simp] theorem edge3_21 : edge3 2 1 = authGMWE12 := rfl
-
-/-- `pairRoleOf 0 1 = 0`. -/
-@[simp] theorem pairRoleOf_01 : pairRoleOf (0 : Fin 3) 1 = 0 := by decide
-/-- `pairRoleOf 1 0 = 1`. -/
-@[simp] theorem pairRoleOf_10 : pairRoleOf (1 : Fin 3) 0 = 1 := by decide
-/-- `pairRoleOf 0 2 = 0`. -/
-@[simp] theorem pairRoleOf_02 : pairRoleOf (0 : Fin 3) 2 = 0 := by decide
-/-- `pairRoleOf 2 0 = 1`. -/
-@[simp] theorem pairRoleOf_20 : pairRoleOf (2 : Fin 3) 0 = 1 := by decide
-/-- `pairRoleOf 1 2 = 0`. -/
-@[simp] theorem pairRoleOf_12 : pairRoleOf (1 : Fin 3) 2 = 0 := by decide
-/-- `pairRoleOf 2 1 = 1`. -/
-@[simp] theorem pairRoleOf_21 : pairRoleOf (2 : Fin 3) 1 = 1 := by decide
-
-/-- The three-party edges `authGMWE01` and `authGMWE02` differ. -/
-@[simp] theorem e01_eq_e02 : (authGMWE01 = authGMWE02) = False := by decide
-/-- The three-party edges `authGMWE02` and `authGMWE01` differ. -/
-@[simp] theorem e02_eq_e01 : (authGMWE02 = authGMWE01) = False := by decide
-/-- The three-party edges `authGMWE01` and `authGMWE12` differ. -/
-@[simp] theorem e01_eq_e12 : (authGMWE01 = authGMWE12) = False := by decide
-/-- The three-party edges `authGMWE12` and `authGMWE01` differ. -/
-@[simp] theorem e12_eq_e01 : (authGMWE12 = authGMWE01) = False := by decide
-/-- The three-party edges `authGMWE02` and `authGMWE12` differ. -/
-@[simp] theorem e02_eq_e12 : (authGMWE02 = authGMWE12) = False := by decide
-/-- The three-party edges `authGMWE12` and `authGMWE02` differ. -/
-@[simp] theorem e12_eq_e02 : (authGMWE12 = authGMWE02) = False := by decide
-
 attribute [simp] authGMWUpdSub0_zero authGMWUpdSub0_succ authGMWUpdSubPair_zero
   authGMWUpdSubPair_self authGMWUpdSubPair_ne
-
-/-- `fMultiHCom` slot equality is equivalent to equality of wire and slot role. -/
-@[simp] theorem mpGMWMultiSlot_eq_iff {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWMultiSlot 3}
-    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
-    mpGMWMultiSlot 3 κ w₁ s₁ = mpGMWMultiSlot 3 κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
-  ⟨mpGMWMultiSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
-
-/-- Pairwise slot equality is equivalent to equality of wire and slot role. -/
-@[simp] theorem mpGMWPairSlot_eq_iff {κ w₁ w₂ : ℕ} {s₁ s₂ : AuthGMWPairSlot}
-    (h1 : s₁.inBounds κ) (h2 : s₂.inBounds κ) :
-    mpGMWPairSlot κ w₁ s₁ = mpGMWPairSlot κ w₂ s₂ ↔ w₁ = w₂ ∧ s₁ = s₂ :=
-  ⟨mpGMWPairSlot_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
-
-/-- Pairwise multiplication-session equality is equivalent to equality of wire and role. -/
-@[simp] theorem mpGMWMulId_eq_iff {κ w₁ w₂ : ℕ} {m₁ m₂ : AuthGMWMulId}
-    (h1 : m₁.inBounds κ) (h2 : m₂.inBounds κ) :
-    mpGMWMulId κ w₁ m₁ = mpGMWMulId κ w₂ m₂ ↔ w₁ = w₂ ∧ m₁ = m₂ :=
-  ⟨mpGMWMulId_inj h1 h2, fun ⟨hw, hs⟩ => hw ▸ hs ▸ rfl⟩
-
-/-- Every per-wire pairwise slot differs from the pairwise zero slot. -/
-@[simp] theorem mpGMWPairSlot_eq_pairZero (κ w : ℕ) (sl : AuthGMWPairSlot) :
-    (mpGMWPairSlot κ w sl = mpGMWPairZero) = False := by
-  simp [mpGMWPairSlot, mpGMWPairZero]
-
-/-- The pairwise zero slot differs from every per-wire pairwise slot. -/
-@[simp] theorem mpGMWPairZero_eq_pairSlot (κ w : ℕ) (sl : AuthGMWPairSlot) :
-    (mpGMWPairZero = mpGMWPairSlot κ w sl) = False := by
-  simp only [mpGMWPairSlot, mpGMWPairZero, eq_iff_iff, iff_false]
-  omega
-
-section InBounds
-
-variable {κ : ℕ}
-
-/-- In-bounds `fMultiHCom` share slot. -/
-@[simp] theorem multiSlot_inBounds_share :
-    (AuthGMWMultiSlot.share : AuthGMWMultiSlot 3).inBounds κ := trivial
-/-- In-bounds `fMultiHCom` local-AND slot. -/
-@[simp] theorem multiSlot_inBounds_locAnd :
-    (AuthGMWMultiSlot.locAnd : AuthGMWMultiSlot 3).inBounds κ := trivial
-/-- In-bounds `fMultiHCom` cross slot. -/
-@[simp] theorem multiSlot_inBounds_cross (p : Fin 3) :
-    (AuthGMWMultiSlot.cross p : AuthGMWMultiSlot 3).inBounds κ := trivial
-/-- Bounds of an `fMultiHCom` sacrifice-mask slot. -/
-@[simp] theorem multiSlot_inBounds_sacMask (t : ℕ) :
-    (AuthGMWMultiSlot.sacMask t : AuthGMWMultiSlot 3).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of an `fMultiHCom` sacrifice-product slot. -/
-@[simp] theorem multiSlot_inBounds_sacProd (t : ℕ) :
-    (AuthGMWMultiSlot.sacProd t : AuthGMWMultiSlot 3).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of an `fMultiHCom` sacrifice-coin slot. -/
-@[simp] theorem multiSlot_inBounds_sacCoin (t : ℕ) :
-    (AuthGMWMultiSlot.sacCoin t : AuthGMWMultiSlot 3).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of an `fMultiHCom` sync mask slot. -/
-@[simp] theorem multiSlot_inBounds_mask (v : Fin 3) (k : AuthGMWSyncKind) (r : ℕ) :
-    (AuthGMWMultiSlot.mask v k r : AuthGMWMultiSlot 3).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 :=
-  Iff.rfl
-/-- In-bounds pairwise share slot. -/
-@[simp] theorem pairSlot_inBounds_share : AuthGMWPairSlot.share.inBounds κ := trivial
-/-- In-bounds pairwise input-share slot. -/
-@[simp] theorem pairSlot_inBounds_inShare : AuthGMWPairSlot.inShare.inBounds κ := trivial
-/-- In-bounds pairwise local-AND slot. -/
-@[simp] theorem pairSlot_inBounds_locAnd : AuthGMWPairSlot.locAnd.inBounds κ := trivial
-/-- In-bounds pairwise `mulAB` slot. -/
-@[simp] theorem pairSlot_inBounds_mulAB : AuthGMWPairSlot.mulAB.inBounds κ := trivial
-/-- In-bounds pairwise `mulBA` slot. -/
-@[simp] theorem pairSlot_inBounds_mulBA : AuthGMWPairSlot.mulBA.inBounds κ := trivial
-/-- In-bounds pairwise cross slot. -/
-@[simp] theorem pairSlot_inBounds_cross : AuthGMWPairSlot.cross.inBounds κ := trivial
-/-- In-bounds pairwise pad slot. -/
-@[simp] theorem pairSlot_inBounds_pad (r : Fin 2) : (AuthGMWPairSlot.pad r).inBounds κ := trivial
-/-- Bounds of a pairwise sacrifice-mask slot. -/
-@[simp] theorem pairSlot_inBounds_sacMask (t : ℕ) :
-    (AuthGMWPairSlot.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of a pairwise sacrifice `a · y` slot. -/
-@[simp] theorem pairSlot_inBounds_sacMulAY (t : ℕ) :
-    (AuthGMWPairSlot.sacMulAY t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of a pairwise sacrifice `y · a` slot. -/
-@[simp] theorem pairSlot_inBounds_sacMulYA (t : ℕ) :
-    (AuthGMWPairSlot.sacMulYA t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-/-- Bounds of a pairwise sync mask slot. -/
-@[simp] theorem pairSlot_inBounds_mask (k : AuthGMWSyncKind) (r : ℕ) :
-    (AuthGMWPairSlot.mask k r).inBounds κ ↔ k.inBounds κ ∧ r < κ + 1 := Iff.rfl
-/-- In-bounds input multiplication session. -/
-@[simp] theorem mulId_inBounds_input : AuthGMWMulId.input.inBounds κ := trivial
-/-- In-bounds `ab` multiplication session. -/
-@[simp] theorem mulId_inBounds_ab : AuthGMWMulId.ab.inBounds κ := trivial
-/-- In-bounds `ba` multiplication session. -/
-@[simp] theorem mulId_inBounds_ba : AuthGMWMulId.ba.inBounds κ := trivial
-/-- In-bounds pad multiplication session. -/
-@[simp] theorem mulId_inBounds_pad (r : Fin 2) : (AuthGMWMulId.pad r).inBounds κ := trivial
-/-- Bounds of a sacrifice `a · y` multiplication session. -/
-@[simp] theorem mulId_inBounds_sacAY (t : ℕ) : (AuthGMWMulId.sacAY t).inBounds κ ↔ t < κ + 1 :=
-  Iff.rfl
-/-- Bounds of a sacrifice `y · a` multiplication session. -/
-@[simp] theorem mulId_inBounds_sacYA (t : ℕ) : (AuthGMWMulId.sacYA t).inBounds κ ↔ t < κ + 1 :=
-  Iff.rfl
-/-- In-bounds share sync kind. -/
-@[simp] theorem syncKind_inBounds_share : AuthGMWSyncKind.share.inBounds κ := trivial
-/-- In-bounds local-AND sync kind. -/
-@[simp] theorem syncKind_inBounds_locAnd : AuthGMWSyncKind.locAnd.inBounds κ := trivial
-/-- In-bounds cross sync kind. -/
-@[simp] theorem syncKind_inBounds_cross : AuthGMWSyncKind.cross.inBounds κ := trivial
-/-- Bounds of a sacrifice-mask sync kind. -/
-@[simp] theorem syncKind_inBounds_sacMask (t : ℕ) :
-    (AuthGMWSyncKind.sacMask t).inBounds κ ↔ t < κ + 1 := Iff.rfl
-
-end InBounds
 
 /-! ### Non-dependent views of the subroutine state -/
 
 /-- Non-dependent view of pairwise session `e` of a three-party subroutine state. -/
-def pairSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)} (sub : AuthGMWSubState 3 cap κ C)
+@[expose] def pairSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)} (sub : AuthGMWSubState 3 cap κ C)
     (e : Fin (pairCount 3)) : HComMulState :=
   sub e.succ
 
 /-- Non-dependent view of the `fMultiHCom` session `0` of a three-party subroutine state. -/
-def mhSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)} (sub : AuthGMWSubState 3 cap κ C) :
+@[expose] def mhSt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)} (sub : AuthGMWSubState 3 cap κ C) :
     MultiHComState 3 :=
   sub 0
 
@@ -316,69 +147,6 @@ abbrev honestSub0 (cap : ℕ → ℕ) (κ : ℕ) : AuthGMWSubState 3 cap κ ∅ 
 
 /-! ### Well-formedness and step automation -/
 
-/-- WF after updating one `fMultiHCom` bank by a cap/abort-preserving function. -/
-theorem AuthGMWSubWF.mhUpd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (i : Fin 3)
-    (f : MultiHComBank 3 → MultiHComBank 3) (hcap : ∀ bk, (f bk).cap = bk.cap)
-    (hab : ∀ bk, (f bk).aborted = bk.aborted) :
-    AuthGMWSubWF cap κ C (Function.update sub 0 (mhUpdBank (sub 0) i f)) :=
-  authGMWSubWF_upd0 hwf (fun j => by
-      by_cases h : j = i
-      · subst h
-        simp only [mhUpdBank, Function.update_self, hcap]
-        exact hwf.mhCap j
-      · simp only [mhUpdBank, Function.update_of_ne h]
-        exact hwf.mhCap j)
-    (fun j => by
-      by_cases h : j = i
-      · subst h
-        simp only [mhUpdBank, Function.update_self, hab]
-        exact hwf.mhNab j
-      · simp only [mhUpdBank, Function.update_of_ne h]
-        exact hwf.mhNab j)
-
-/-- WF after replacing session `0` by a state with unchanged bank caps and abort flags. -/
-theorem AuthGMWSubWF.mhSet {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (mh : MultiHComState 3)
-    (hcap : ∀ i, (mh.bank i).cap = ((sub 0).bank i).cap)
-    (hab : ∀ i, (mh.bank i).aborted = ((sub 0).bank i).aborted) :
-    AuthGMWSubWF cap κ C (Function.update sub 0 mh) :=
-  authGMWSubWF_upd0 hwf (fun i => (hcap i).trans (hwf.mhCap i))
-    (fun i => (hab i).trans (hwf.mhNab i))
-
-/-- WF after replacing a pairwise session by a cap/abort/corruption-preserving state. -/
-theorem AuthGMWSubWF.pairUpd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) (e : Fin (pairCount 3))
-    (hm : HComMulState)
-    (hcap : ∀ r, (hm.hcomAnd.hcom.bank r).cap = ((sub e.succ).hcomAnd.hcom.bank r).cap)
-    (hab : ∀ r, (hm.hcomAnd.hcom.bank r).aborted = ((sub e.succ).hcomAnd.hcom.bank r).aborted)
-    (hcor : hm.corrupt = (sub e.succ).corrupt) :
-    AuthGMWSubWF cap κ C (Function.update sub e.succ hm) :=
-  authGMWSubWF_updPair hwf e (fun r => (hcap r).trans (hwf.pairCap e r))
-    (fun r => (hab r).trans (hwf.pairNab e r)) (hcor.trans (hwf.pairCor e))
-
-/-- Consequence rule for `AuthGMWRunsUnit`. -/
-theorem AuthGMWRunsUnit.mono {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
-    {prog : ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P Q : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C → Prop}
-    (h : AuthGMWRunsUnit cap κ C st sub prog P) (hPQ : ∀ st' sub', P st' sub' → Q st' sub') :
-    AuthGMWRunsUnit cap κ C st sub prog Q := fun k p hk =>
-  h k p fun st' sub' hp => hk st' sub' (hPQ st' sub' hp)
-
-/-- A subroutine state agreeing with `sub` off session `e.succ` is a single update of `sub`. -/
-theorem sub_eq_update_of {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    {sub sub' : AuthGMWSubState 3 cap κ C} {e : Fin (pairCount 3)} {hm : HComMulState}
-    (hoth : ∀ j : Fin (pairCount 3 + 1), j ≠ e.succ → sub' j = sub j)
-    (heq : sub' e.succ = hm) : sub' = Function.update sub e.succ hm := by
-  funext j
-  by_cases hj : j = e.succ
-  · subst hj
-    rw [heq]
-    exact (authGMWUpdSubPair_self sub e hm).symm
-  · rw [hoth j hj]
-    exact (Function.update_of_ne hj _ sub).symm
-
 /-- Honest (`C = ∅`) pairwise multiplication runner with an explicit post-state. -/
 theorem runs_authGMWRunMul_honest {cap : ℕ → ℕ} {κ : ℕ}
     (e : Fin (pairCount 3)) (mId : ℕ) (sp : MulSpec) (vA vB : Bool)
@@ -412,14 +180,14 @@ theorem runs_authGMWRunMul_honest {cap : ℕ → ℕ} {κ : ℕ}
 /-! ### Environment -/
 
 /-- Initialization phase: every party commits `false` at the pairwise zero slot. -/
-def envHonestInit : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestInit : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.initZero 0)
   let _ ← authGMWEnvN (.initZero 1)
   let _ ← authGMWEnvN (.initZero 2)
   pure ()
 
 /-- All six ordered-pair honest sync schedules (`κ + 1` rounds each) for kind `k` on wire `w`. -/
-def envHonestSync6 (κ : ℕ) (k : AuthGMWSyncKind) (w : ℕ) :
+@[expose] def envHonestSync6 (κ : ℕ) (k : AuthGMWSyncKind) (w : ℕ) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvSyncHonestAll κ 0 1 (by decide) k w
   let _ ← authGMWEnvSyncHonestAll κ 0 2 (by decide) k w
@@ -429,7 +197,7 @@ def envHonestSync6 (κ : ℕ) (k : AuthGMWSyncKind) (w : ℕ) :
   authGMWEnvSyncHonestAll κ 2 1 (by decide) k w
 
 /-- Deliver every sender's `fMultiHCom` commitment at `slot` to both other parties. -/
-def envHonestDelivCom6 (slot : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestDelivCom6 (slot : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvMHBack (.deliverCommit 0 slot 1)
   let _ ← authGMWEnvMHBack (.deliverCommit 0 slot 2)
   let _ ← authGMWEnvMHBack (.deliverCommit 1 slot 0)
@@ -439,7 +207,8 @@ def envHonestDelivCom6 (slot : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   pure ()
 
 /-- Deliver every sender `s`'s `fMultiHCom` opening of `ids s` to both other parties. -/
-def envHonestDelivOpen6 (ids : Fin 3 → List ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestDelivOpen6 (ids : Fin 3 → List ℕ) :
+    ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvMHBack (.deliverOpen 0 (ids 0) 1)
   let _ ← authGMWEnvMHBack (.deliverOpen 0 (ids 0) 2)
   let _ ← authGMWEnvMHBack (.deliverOpen 1 (ids 1) 0)
@@ -449,7 +218,7 @@ def envHonestDelivOpen6 (ids : Fin 3 → List ℕ) : ProbOracleComp AuthGMWExecS
   pure ()
 
 /-- Deliver both roles' pairwise openings of `ids` on all three edges. -/
-def envHonestDelivPairOpen6 (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestDelivPairOpen6 (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvDelivPairOpen authGMWE01 0 ids
   let _ ← authGMWEnvDelivPairOpen authGMWE01 1 ids
   let _ ← authGMWEnvDelivPairOpen authGMWE02 0 ids
@@ -458,7 +227,7 @@ def envHonestDelivPairOpen6 (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 U
   authGMWEnvDelivPairOpen authGMWE12 1 ids
 
 /-- Deliver both roles' pending local-AND proofs at target slot `idD` on all three edges. -/
-def envHonestDelivAnd6 (idD : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestDelivAnd6 (idD : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvPairBack authGMWE01 (.hcomAnd (.deliverAnd 0 idD))
   let _ ← authGMWEnvPairBack authGMWE01 (.hcomAnd (.deliverAnd 1 idD))
   let _ ← authGMWEnvPairBack authGMWE02 (.hcomAnd (.deliverAnd 0 idD))
@@ -468,7 +237,8 @@ def envHonestDelivAnd6 (idD : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   pure ()
 
 /-- Input-wire command and start sub-phase for wire `w` owned by `o` with input bit `b`. -/
-def envHonestInputCmd (w : ℕ) (o : Fin 3) (b : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestInputCmd (w : ℕ) (o : Fin 3) (b : Bool) :
+    ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP o (.commitInput w o b)
   let _ ← authGMWEnvP (peerA3 o) (.commitInput w o false)
   let _ ← authGMWEnvP (peerB3 o) (.commitInput w o false)
@@ -478,7 +248,7 @@ def envHonestInputCmd (w : ℕ) (o : Fin 3) (b : Bool) : ProbOracleComp AuthGMWE
   pure ()
 
 /-- Input-mask multiplication and share sub-phase for wire `w` owned by `o`. -/
-def envHonestInputShare (κ w : ℕ) (o : Fin 3) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestInputShare (κ w : ℕ) (o : Fin 3) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvRunMul (edge3 o (peerA3 o)) (mpGMWMulId κ w .input)
   let _ ← authGMWEnvRunMul (edge3 o (peerB3 o)) (mpGMWMulId κ w .input)
   let _ ← authGMWEnvN (.finishInputShare o w)
@@ -488,13 +258,14 @@ def envHonestInputShare (κ w : ℕ) (o : Fin 3) : ProbOracleComp AuthGMWExecSpe
 
 /-- Input-wire command, start, input-mask multiplication, and share sub-phase for wire `w` owned
 by `o` with input bit `b`. -/
-def envHonestInputStart (κ w : ℕ) (o : Fin 3) (b : Bool) :
+@[expose] def envHonestInputStart (κ w : ℕ) (o : Fin 3) (b : Bool) :
     ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestInputCmd w o b
   envHonestInputShare κ w o
 
 /-- Input-wire check-delivery and finalization sub-phase for wire `w` owned by `o`. -/
-def envHonestInputFinish (κ w : ℕ) (o : Fin 3) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestInputFinish (κ w : ℕ) (o : Fin 3) :
+    ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestDelivCom6 (mpGMWMultiSlot 3 κ w .share)
   let _ ← authGMWEnvDelivPairOpen (edge3 o (peerA3 o)) (pairRoleOf (peerA3 o) o)
     (mpGMWPairLinIn κ w)
@@ -504,14 +275,15 @@ def envHonestInputFinish (κ w : ℕ) (o : Fin 3) : ProbOracleComp AuthGMWExecSp
   pure ()
 
 /-- Full honest input phase for wire `w` owned by `o` with input bit `b`. -/
-def envHonestInput (κ w : ℕ) (o : Fin 3) (b : Bool) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestInput (κ w : ℕ) (o : Fin 3) (b : Bool) :
+    ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestInputStart κ w o b
   let _ ← envHonestSync6 κ .share w
   envHonestInputFinish κ w o
 
 /-- AND-gate command, start, cross-term multiplication, and share sub-phase for wire
 `2 = and 0 1`. -/
-def envHonestAndStart (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestAndStart (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP 0 (.gate 2 (.and 0 1))
   let _ ← authGMWEnvP 1 (.gate 2 (.and 0 1))
   let _ ← authGMWEnvP 2 (.gate 2 (.and 0 1))
@@ -530,13 +302,13 @@ def envHonestAndStart (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   pure ()
 
 /-- AND-gate check-delivery sub-phase for wire `2`. -/
-def envHonestAndDeliver (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestAndDeliver (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestDelivAnd6 (mpGMWPairSlot κ 2 .locAnd)
   let _ ← envHonestDelivPairOpen6 (mpGMWPairLinCross κ 2)
   envHonestDelivOpen6 fun s => mpGMWLinAnd κ 2 s
 
 /-- Full honest AND-gate phase for wire `2 = and 0 1` (before the sacrifice rounds). -/
-def envHonestAnd (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestAnd (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestAndStart κ
   let _ ← envHonestSync6 κ .share 2
   let _ ← envHonestSync6 κ .locAnd 2
@@ -544,7 +316,7 @@ def envHonestAnd (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   envHonestAndDeliver κ
 
 /-- Sacrifice round `t` mask, sync, product, and commitment-delivery sub-phase on wire `2`. -/
-def envHonestSacPrep (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestSacPrep (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.sacStart 0 2 t)
   let _ ← authGMWEnvN (.sacStart 1 2 t)
   let _ ← authGMWEnvN (.sacStart 2 2 t)
@@ -563,7 +335,7 @@ def envHonestSacPrep (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   envHonestDelivCom6 (mpGMWMultiSlot 3 κ 2 (.sacProd t))
 
 /-- Sacrifice round `t` coin commit/open sub-phase on wire `2`. -/
-def envHonestSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvN (.sacCommitCoin 0 2 t)
   let _ ← authGMWEnvN (.sacCommitCoin 1 2 t)
   let _ ← authGMWEnvN (.sacCommitCoin 2 2 t)
@@ -574,7 +346,7 @@ def envHonestSacCoin (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   envHonestDelivOpen6 fun _ => mpGMWSacCoinIds 3 κ 2 t
 
 /-- XOR of the three senders' backdoor-observed `fMultiHCom` openings of `ids`. -/
-def envHonestPublicXor (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 Bool := do
+@[expose] def envHonestPublicXor (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 Bool := do
   let r0 ← authGMWEnvMHBack (.queryOpen 0 ids)
   let r1 ← authGMWEnvMHBack (.queryOpen 1 ids)
   let r2 ← authGMWEnvMHBack (.queryOpen 2 ids)
@@ -582,7 +354,7 @@ def envHonestPublicXor (ids : List ℕ) : ProbOracleComp AuthGMWExecSpec3 Bool :
     authGMWExtractBackMHOpen 2 ids r2)
 
 /-- Sacrifice round `t` `d`/`v` open-and-verify sub-phase on wire `2`. -/
-def envHonestSacCheck (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestSacCheck (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let e ← envHonestPublicXor (mpGMWSacCoinIds 3 κ 2 t)
   let _ ← authGMWEnvN (.sacOpenD 0 2 t)
   let _ ← authGMWEnvN (.sacOpenD 1 2 t)
@@ -599,13 +371,13 @@ def envHonestSacCheck (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   pure ()
 
 /-- Complete honest sacrifice round `t` on AND wire `2`. -/
-def envHonestSacRound (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestSacRound (κ t : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← envHonestSacPrep κ t
   let _ ← envHonestSacCoin κ t
   envHonestSacCheck κ t
 
 /-- Honest opening of wire `2` to party `0` via `0 × 0` pads on edges `{0, 1}` and `{0, 2}`. -/
-def envHonestOpen (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
+@[expose] def envHonestOpen (κ : ℕ) : ProbOracleComp AuthGMWExecSpec3 Unit := do
   let _ ← authGMWEnvP 0 (.openTo 2 0)
   let _ ← authGMWEnvP 1 (.openTo 2 0)
   let _ ← authGMWEnvP 2 (.openTo 2 0)
@@ -629,7 +401,7 @@ cross-functionality sync checks (`κ + 1` rounds for every ordered pair, slot ki
 pairwise AND cross-term multiplications, all `κ + 1` sacrificing multiplication-check rounds,
 `finalizeWire` for every wire, and the padded opening of wire `2` to party `0`. It returns `true`
 iff party `0`'s `queryOpen 2` reports `opened (a && b)`. -/
-def authGMW3HonestEnv (a b : Bool) :
+@[expose] def authGMW3HonestEnv (a b : Bool) :
     Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3) :=
   fun κ _ => do
     let _ ← envHonestInit

@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestAnd
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestInput
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSac
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestDefs
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestAnd
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestInput
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSac
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSyncExec
 
 /-!
 # End-to-End Honest Completeness Witness for `authGMWProtocol 3 cap`
@@ -24,8 +26,6 @@ wire `2`, opens wire `2` to party `0` via `0 × 0` pads, and outputs `true` (mea
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.runs_envHonestOpen`: honest padded opening of wire `2` to party `0`
-  reconstructs `xor3 z`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_authGMW3HonestEnv`: end-to-end `UC.exec` completeness
   theorem for `authGMWProtocol 3 cap` at `C = ∅`.
 
@@ -307,8 +307,7 @@ private theorem runs_openFinish {z : Fin 3 → Bool} {u1 u2 : Bool} (hw2 : 2 < c
     h.sh0, ite_self, Option.some.injEq, xor3]
   cases z 0 <;> cases z 1 <;> cases z 2 <;> cases u1 <;> cases u2 <;> rfl
 
-/-- Honest padded opening of finalized wire `2` to party `0` reconstructs `xor3 z`. -/
-theorem runs_envHonestOpen {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
+private theorem runs_envHonestOpen {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
     (hb : HonestBase st sub) (hw : WireShared 2 (.gate (.and 0 1)) z st sub)
     (hrdy : ∀ i, (st.party i).ready 2 = true) (ho : OpenFresh st sub) :

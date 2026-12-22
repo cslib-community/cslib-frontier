@@ -12,31 +12,28 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 /-!
 # Three-Party `(κ + 1)`-Round Cross-Functionality Sync Runners for `authGMWProtocol 3 cap`
 
-Provides `SyncSubFrame`, `SyncAllSubFrame`, and single-round / full-`(κ + 1)`-round CPS runners
-(`runs_authGMWSyncCorrupt`, `runs_authGMWSyncCorruptAll`, `runs_authGMWSyncHonest`,
+Provides `SyncAllSubFrame` and full-`(κ + 1)`-round CPS runners (`runs_authGMWSyncCorruptAll`,
 `runs_authGMWSyncHonestAll`) for verifying cross-functionality `fMultiHCom` / `fHComMul` slot
 equality in three-party `UC.exec` executions.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.SyncSubFrame`, `SyncAllSubFrame`: subroutine frame invariants for
-  single-round and `(κ + 1)`-round sync executions.
-* `Cslib.Crypto.Protocols.UC.authGMWEnvSyncHonest`, `authGMWEnvSyncHonestAll`: honest-sender
-  sync environment helpers.
+* `Cslib.Crypto.Protocols.UC.SyncAllSubFrame`: subroutine frame invariant for `(κ + 1)`-round sync
+  executions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.runs_authGMWSyncCorrupt`, `runs_authGMWSyncCorruptAll`: corrupt-sender
-  sync runners against an honest verifier.
-* `Cslib.Crypto.Protocols.UC.runs_authGMWSyncHonest`, `runs_authGMWSyncHonestAll`: honest-sender
-  sync runners against an honest verifier.
+* `Cslib.Crypto.Protocols.UC.runs_authGMWSyncCorruptAll`: corrupt-sender `(κ + 1)`-round sync
+  runner against an honest verifier.
+* `Cslib.Crypto.Protocols.UC.runs_authGMWSyncHonestAll`: honest-sender `(κ + 1)`-round sync runner
+  against an honest verifier.
 
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -46,7 +43,7 @@ open scoped ENNReal
 /-! ### `(κ + 1)`-round cross-functionality sync runners -/
 
 /-- Frame relation capturing the exact effect of one sync round `sk` on `sub`. -/
-structure SyncSubFrame {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private structure SyncSubFrame {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier)
     (sub sub' : AuthGMWSubState 3 cap κ C) : Prop where
   /-- Well-formedness is preserved. -/
@@ -104,17 +101,6 @@ structure SyncSubFrame {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     ((sub' (findPair sk.sender sk.verifier hne).succ).hcomAnd.hcom.bank
         (pairRoleOf sk.sender sk.verifier)).openDelivered x = true
 
-private theorem mh_stepInput_queryCommit (mh : MultiHComState 3) (v s : Fin 3) (id : ℕ)
-    (hne : v ≠ s) (hdel : (mh.bank s).comDelivered (id, v) = true) :
-    mh.stepInput v (.queryCommit s id) = (some (.committed s id), mh) := by
-  simp [MultiHComState.stepInput, hne, hdel]
-
-private theorem mh_stepInput_queryOpen (mh : MultiHComState 3) (v s : Fin 3) (ids : List ℕ)
-    (val : Bool) (hne : v ≠ s) (hdel : (mh.bank s).openDelivered (ids, v) = true)
-    (hop : (mh.bank s).opened ids = some val) :
-    mh.stepInput v (.queryOpen s ids) = (some (.openedLin s ids val), mh) := by
-  simp [MultiHComState.stepInput, hne, hdel, hop]
-
 private theorem hm_stepInput_queryCommit (hm : HComMulState) (vRole sRole : Fin 2) (id : ℕ)
     (h1 : 1 - vRole = sRole) (hlt : id < hm.cap)
     (hdel : (hm.hcomAnd.hcom.bank sRole).comDelivered id = true) :
@@ -122,17 +108,6 @@ private theorem hm_stepInput_queryCommit (hm : HComMulState) (vRole sRole : Fin 
   have h1' : (hm.hcomAnd.hcom.bank (1 - vRole)).comDelivered id = true := h1 ▸ hdel
   simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
     HCom2State.stepInput, HComState.stepReceiver, hlt, h1', HComOutput.toAnd, HComAndOutput.toMul]
-
-private theorem hm_stepInput_queryOpen (hm : HComMulState) (vRole sRole : Fin 2) (ids : List ℕ)
-    (val : Bool) (h1 : 1 - vRole = sRole) (hlt : ids.all (· < hm.cap) = true)
-    (hdel : (hm.hcomAnd.hcom.bank sRole).openDelivered ids = true)
-    (hop : (hm.hcomAnd.hcom.bank sRole).opened ids = some val) :
-    hm.stepInput vRole (.queryOpen ids) = (some (.openedLin ids val), hm) := by
-  have h1' : (hm.hcomAnd.hcom.bank (1 - vRole)).openDelivered ids = true := h1 ▸ hdel
-  have hop' : (hm.hcomAnd.hcom.bank (1 - vRole)).opened ids = some val := h1 ▸ hop
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver, hlt, h1', hop', HComOutput.toAnd,
-    HComAndOutput.toMul]
 
 private theorem one_sub_pairRoleOf {i j : Fin 3} (hne : i ≠ j) :
     1 - pairRoleOf j i = pairRoleOf i j := by
@@ -148,32 +123,6 @@ private theorem syncKey_bounds {κ c : ℕ} {sk : AuthGMWSyncKey 3} (hv : sk.val
     have h2 := hv.2
     rw [h] at h2
     simpa [AuthGMWSyncKind.inBoundsBool, AuthGMWSyncKind.inBounds] using h2
-
-private theorem syncKind_multiSlot_inBounds {κ : ℕ} {v : Fin 3} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) : (k.multiSlot v).inBounds κ := by
-  cases k with
-  | share | locAnd | cross => trivial
-  | sacMask r => exact hk
-
-private theorem syncKind_pairSlot_inBounds {κ : ℕ} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) : k.pairSlot.inBounds κ := by
-  cases k with
-  | share | locAnd | cross => trivial
-  | sacMask r => exact hk
-
-private theorem syncData_ne_mask_multi {κ w r : ℕ} {v : Fin 3} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) (hr : r < κ + 1) :
-    mpGMWMultiSlot 3 κ w (k.multiSlot v) ≠ mpGMWMultiSlot 3 κ w (.mask v k r) := fun h => by
-  have h2 := (mpGMWMultiSlot_inj (s₁ := k.multiSlot v) (s₂ := .mask v k r)
-    (syncKind_multiSlot_inBounds hk) ⟨hk, hr⟩ h).2
-  cases k <;> cases h2
-
-private theorem syncData_ne_mask_pair {κ w r : ℕ} {k : AuthGMWSyncKind}
-    (hk : k.inBounds κ) (hr : r < κ + 1) :
-    mpGMWPairSlot κ w k.pairSlot ≠ mpGMWPairSlot κ w (.mask k r) := fun h => by
-  have h2 := (mpGMWPairSlot_inj (s₁ := k.pairSlot) (s₂ := .mask k r)
-    (syncKind_pairSlot_inBounds hk) ⟨hk, hr⟩ h).2
-  cases k <;> cases h2
 
 private theorem syncSubFrame_of_steps {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) (maskBit ch bit : Bool)
@@ -283,10 +232,12 @@ private theorem closeEval_syncChallenge_honest {cap : ℕ → ℕ} {κ : ℕ} {C
   dsimp only [authGMWNetHandle, authGMWHandleSync]
   rw [dite_eq_left hne', hval, hch, Option.isNone_none, Bool.and_self, ite_eq_left rfl,
     ite_eq_right hvC]
-  rw [authGMWRunSub_qMH_bind hvC, mh_stepInput_queryCommit (sub 0) sk.verifier sk.sender _ hne' hmD]
-  dsimp only; rw [Function.update_eq_self]
-  rw [authGMWRunSub_qMH_bind hvC, mh_stepInput_queryCommit (sub 0) sk.verifier sk.sender _ hne' hmM]
-  dsimp only; rw [Function.update_eq_self]
+  rw [authGMWRunSub_qMH_bind hvC, mh_queryCommit (sub 0) sk.verifier sk.sender _ hne' hmD]
+  dsimp only
+  rw [Function.update_eq_self]
+  rw [authGMWRunSub_qMH_bind hvC, mh_queryCommit (sub 0) sk.verifier sk.sender _ hne' hmM]
+  dsimp only
+  rw [Function.update_eq_self]
   have hcap : (sub (findPair sk.sender sk.verifier hne).succ).cap = authGMWPairCap cap κ :=
     hwf.pairCap _ 0
   rw [authGMWRunSub_qPair_bind hne' hvC, hfind,
@@ -333,8 +284,9 @@ private theorem closeEval_syncVerify_honest {cap : ℕ → ℕ} {κ : ℕ} {C : 
   rw [ite_eq_left hvg, hch, hrsp]
   dsimp only
   rw [authGMWRunSub_qMH_bind hvC,
-    mh_stepInput_queryOpen (sub 0) sk.verifier sk.sender _ z hne' hmDel hmOp]
-  dsimp only; rw [Function.update_eq_self]
+    mh_queryOpen (sub 0) sk.verifier sk.sender _ z hne' hmDel hmOp]
+  dsimp only
+  rw [Function.update_eq_self]
   have hcap : (sub (findPair sk.sender sk.verifier hne).succ).cap = authGMWPairCap cap κ :=
     hwf.pairCap _ 0
   have hpIdsLt : (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch).all
@@ -343,13 +295,14 @@ private theorem closeEval_syncVerify_honest {cap : ℕ → ℕ} {κ : ℕ} {C : 
     have h2 := mpGMWPairSlot_lt (sl := .mask sk.kind sk.round) hw ⟨hk, hr⟩
     cases ch <;> simp [mpGMWPairCheckIds, hcap, authGMWPairCap, h1, h2]
   rw [authGMWRunSub_qPair_bind hne' hvC, hfind,
-    hm_stepInput_queryOpen _ _ _ _ z (one_sub_pairRoleOf hne) hpIdsLt hpDel hpOp]
-  dsimp only; rw [Function.update_eq_self]
+    hm_queryOpen _ _ _ _ z (one_sub_pairRoleOf hne) hpIdsLt hpDel hpOp]
+  dsimp only
+  rw [Function.update_eq_self]
   simp only [decide_true, Bool.and_self, ↓reduceIte]
   exact authGMWRunSub_pure _ sub
 
 /-- Deliver a pairwise commitment receipt (`authGMWEnvDelivPairCom`). -/
-theorem runs_authGMWDelivPairCom {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem runs_authGMWDelivPairCom {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (e : Fin (pairCount 3)) (role : Fin 2) (slot : ℕ) {st : AuthGMWHybridState 3}
     {sub : AuthGMWSubState 3 cap κ C} (hnab : ((sub e.succ).hcomAnd.hcom.bank role).aborted = false)
     (hsome : (((sub e.succ).hcomAnd.hcom.bank role).bits slot).isSome = true) :
@@ -429,24 +382,133 @@ private theorem runs_syncDelivCommits {cap : ℕ → ℕ} {κ : ℕ} {C : Finset
         simp [hmUpdBank, hwf0.pairNab])
     (by rw [authGMWUpdSub0_succ, authGMWUpdSub0_succ, authGMWUpdSubPair_self]
         simp [hmUpdBank, e, sRole, hpNe, pData, hpData])) fun st' sub' ⟨hst', hsub'⟩ => ?_
-  subst hst'; subst hsub'
+  subst hst'
+  subst hsub'
   refine AuthGMWRunsUnit.bind (runs_authGMWDelivPairCom e sRole pMask
-    (by rw [authGMWUpdSubPair_self, authGMWUpdSub0_succ, authGMWUpdSub0_succ,
-          authGMWUpdSubPair_self]; simp [hmUpdBank, hwf0.pairNab])
-    (by rw [authGMWUpdSubPair_self, authGMWUpdSub0_succ, authGMWUpdSub0_succ,
-          authGMWUpdSubPair_self]; simp [hmUpdBank, sRole, pMask]))
-      fun st'' sub'' ⟨hst'', hsub''⟩ => ?_
-  subst hst''; subst hsub''
+    (by
+      rw [authGMWUpdSubPair_self, authGMWUpdSub0_succ, authGMWUpdSub0_succ,
+        authGMWUpdSubPair_self]
+      simp only [hmUpdBank, Function.update_self, hwf0.pairNab])
+    (by
+      rw [authGMWUpdSubPair_self, authGMWUpdSub0_succ, authGMWUpdSub0_succ,
+        authGMWUpdSubPair_self]
+      simp [hmUpdBank, sRole, pMask]))
+    fun st'' sub'' ⟨hst'', hsub''⟩ => ?_
+  subst hst''
+  subst hsub''
   refine AuthGMWRunsUnit.pure ⟨rfl, ?_⟩
   funext j
   refine Fin.cases ?_ (fun e' => ?_) j
   · simp only [sub3, authGMWUpdSubPair_zero, authGMWUpdSub0_zero, mhUpdBank, Function.update_idem,
-      Function.update_self]; rfl
+      Function.update_self]
+    rfl
   · by_cases he' : e' = e
     · subst he'
       simp only [sub3, authGMWUpdSubPair_self, authGMWUpdSub0_succ, hmUpdBank, Function.update_idem,
-        Function.update_self]; rfl
+        Function.update_self]
+      rfl
     · simp only [sub3, authGMWUpdSubPair_ne _ he', authGMWUpdSub0_succ]
+
+private theorem runs_syncDelivAndChal {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) (maskBit bit : Bool)
+    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
+    (hwf : AuthGMWSubWF cap κ C sub) (hvC : sk.verifier ∉ C) (hval : sk.valid κ (cap κ) = true)
+    (hch : st.pub.syncChallenge sk = none)
+    (hmData : ((sub 0).bank sk.sender).bits
+      (mpGMWMultiSlot 3 κ sk.wire (sk.kind.multiSlot sk.verifier)) = some bit)
+    (hpData : ((sub (findPair sk.sender sk.verifier hne).succ).hcomAnd.hcom.bank
+      (pairRoleOf sk.sender sk.verifier)).bits
+        (mpGMWPairSlot κ sk.wire sk.kind.pairSlot) = some bit)
+    (tail : Bool → ProbOracleComp AuthGMWExecSpec3 Unit)
+    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ C → Prop}
+    (htail : ∀ ch : Bool,
+      let e := findPair sk.sender sk.verifier hne
+      let sRole := pairRoleOf sk.sender sk.verifier
+      let mMask := mpGMWMultiSlot 3 κ sk.wire (.mask sk.verifier sk.kind sk.round)
+      let mData := mpGMWMultiSlot 3 κ sk.wire (sk.kind.multiSlot sk.verifier)
+      let pMask := mpGMWPairSlot κ sk.wire (.mask sk.kind sk.round)
+      let pData := mpGMWPairSlot κ sk.wire sk.kind.pairSlot
+      let sub3 := Function.update (Function.update sub 0 (mhUpdBank (sub 0) sk.sender fun bk =>
+        { bk with
+          bits := Function.update bk.bits mMask (some maskBit)
+          comDelivered := Function.update
+            (Function.update bk.comDelivered (mData, sk.verifier) true)
+            (mMask, sk.verifier) true }))
+        e.succ (hmUpdBank (sub e.succ) sRole fun bk =>
+          { bk with
+            bits := Function.update bk.bits pMask (some maskBit)
+            comDelivered := Function.update
+              (Function.update bk.comDelivered pData true) pMask true })
+      AuthGMWRunsUnit cap κ C (authGMWUpdSyncCh st sk ch) sub3 (tail ch) P) :
+    let e := findPair sk.sender sk.verifier hne
+    let sRole := pairRoleOf sk.sender sk.verifier
+    let mMask := mpGMWMultiSlot 3 κ sk.wire (.mask sk.verifier sk.kind sk.round)
+    let mData := mpGMWMultiSlot 3 κ sk.wire (sk.kind.multiSlot sk.verifier)
+    let pMask := mpGMWPairSlot κ sk.wire (.mask sk.kind sk.round)
+    let pData := mpGMWPairSlot κ sk.wire sk.kind.pairSlot
+    let sub1 := Function.update (Function.update sub 0 (mhUpdBank (sub 0) sk.sender fun bk =>
+      { bk with bits := Function.update bk.bits mMask (some maskBit) })) e.succ
+      (hmUpdBank (sub e.succ) sRole fun bk =>
+        { bk with bits := Function.update bk.bits pMask (some maskBit) })
+    AuthGMWRunsUnit cap κ C st sub1 (do
+      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
+      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
+      let _ ← authGMWEnvDelivPairCom e sRole pData
+      let _ ← authGMWEnvDelivPairCom e sRole pMask
+      let rCh ← authGMWEnvN (.syncChallenge sk false)
+      tail (authGMWExtractNetPubBit rCh)) P := by
+  intro e sRole mMask mData pMask pData sub1 k p hk'
+  obtain ⟨_, _, hr, hk⟩ := syncKey_bounds hval
+  have hmNe : mData ≠ mMask := syncData_ne_mask_multi hk hr
+  have hpNe : pData ≠ pMask := syncData_ne_mask_pair hk hr
+  have hre : (do
+      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
+      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
+      let _ ← authGMWEnvDelivPairCom e sRole pData
+      let _ ← authGMWEnvDelivPairCom e sRole pMask
+      let rCh ← authGMWEnvN (.syncChallenge sk false)
+      tail (authGMWExtractNetPubBit rCh)) >>= k =
+      ((do
+        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
+        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
+        let _ ← authGMWEnvDelivPairCom e sRole pData
+        let _ ← authGMWEnvDelivPairCom e sRole pMask
+        pure ()) >>= fun _ =>
+        authGMWEnvN (.syncChallenge sk false) >>= fun rCh =>
+          tail (authGMWExtractNetPubBit rCh) >>= k) := by
+    simp only [bind_assoc, pure_bind]
+  rw [hre]
+  refine runs_syncDelivCommits sk hne maskBit bit hwf hval hmData hpData _ p
+    fun st1 sub3 ⟨hst1, hsub3⟩ => ?_
+  subst hst1
+  subst hsub3
+  refine AuthGMWRunsProb.step_unifBool_eq (closeEval_syncChallenge_honest sk hne
+    (authGMWSubWF_updPair (hwf.mhUpd sk.sender
+      (fun bk => { bk with
+        bits := Function.update bk.bits mMask (some maskBit)
+        comDelivered := Function.update (Function.update bk.comDelivered (mData, sk.verifier) true)
+          (mMask, sk.verifier) true })
+      (fun _ => rfl) (fun _ => rfl)) e
+      (hm := hmUpdBank (sub e.succ) sRole fun bk => { bk with
+        bits := Function.update bk.bits pMask (some maskBit)
+        comDelivered := Function.update (Function.update bk.comDelivered pData true) pMask true })
+      (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairCap])
+      (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairNab])
+      (hwf.pairCor e)) hvC hval hch
+    (by
+      rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]
+      simp [mhUpdBank, mData, mMask, hmNe])
+    (by
+      rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]
+      simp [mhUpdBank])
+    (by
+      rw [authGMWUpdSubPair_self]
+      simp [hmUpdBank, pData, pMask, hpNe])
+    (by
+      rw [authGMWUpdSubPair_self]
+      simp [hmUpdBank])) fun ch => ?_
+  dsimp only [authGMWExtractNetPubBit]
+  exact htail ch k p hk'
 
 private theorem runs_syncDelivOpenVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) (maskBit ch bit : Bool)
@@ -496,8 +558,12 @@ private theorem runs_syncDelivOpenVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
     sk.verifier mIds hne' (by simp [mhUpdBank, hwf0.mhNab]) (by simp [mhUpdBank])]
   dsimp only
   refine AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen e sRole pIds
-    (by rw [authGMWUpdSub0_succ, authGMWUpdSubPair_self]; simp [hmUpdBank, hwf0.pairNab])
-    (by rw [authGMWUpdSub0_succ, authGMWUpdSubPair_self]; simp [hmUpdBank]))
+    (by
+      rw [authGMWUpdSub0_succ, authGMWUpdSubPair_self]
+      simp [hmUpdBank, hwf0.pairNab])
+    (by
+      rw [authGMWUpdSub0_succ, authGMWUpdSubPair_self]
+      simp [hmUpdBank]))
     fun st' sub' ⟨hst', hsub'⟩ => ?_
   subst hst'
   have hframe := syncSubFrame_of_steps sk hne maskBit ch bit hwf0
@@ -515,21 +581,34 @@ private theorem runs_syncDelivOpenVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
             comDelivered := Function.update (Function.update bk.comDelivered pData true) pMask true
             opened := Function.update bk.opened pIds (some z)
             openDelivered := Function.update bk.openDelivered pIds true }) := by
-    rw [hsub']; funext j
+    rw [hsub']
+    funext j
     refine Fin.cases ?_ (fun e' => ?_) j
     · simp only [authGMWUpdSubPair_zero, authGMWUpdSub0_zero, mhUpdBank, Function.update_idem,
-        Function.update_self]; rfl
+        Function.update_self]
+      rfl
     · by_cases he' : e' = e
       · subst he'
         simp only [authGMWUpdSubPair_self, authGMWUpdSub0_succ, hmUpdBank, Function.update_idem,
-          Function.update_self]; rfl
+          Function.update_self]
+        rfl
       · simp only [authGMWUpdSubPair_ne _ he', authGMWUpdSub0_succ]
   rw [hsubF]
   have hverStep := closeEval_syncVerify_honest sk hne ch z hframe.wf hvC hval hver hch hrsp
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank])
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank]; rfl)
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank])
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank]; rfl)
+    (by
+      rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]
+      simp [mhUpdBank])
+    (by
+      rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]
+      simp only [mhUpdBank, Function.update_self]
+      rfl)
+    (by
+      rw [authGMWUpdSubPair_self]
+      simp [hmUpdBank])
+    (by
+      rw [authGMWUpdSubPair_self]
+      simp only [hmUpdBank, Function.update_self]
+      rfl)
   exact AuthGMWRunsUnit.step_pure hverStep (AuthGMWRunsUnit.pure ⟨rfl, hpOth, hrOth, hframe⟩)
 
 private theorem runs_syncCorrupt_afterChal {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -634,7 +713,7 @@ private theorem runs_syncCorrupt_afterChal {cap : ℕ → ℕ} {κ : ℕ} {C : F
   · simp [authGMWUpdSyncResp, authGMWUpdSyncCh]
 
 /-- Execute `authGMWEnvSyncCorrupt κ sk hne bit` when `sk.sender ∈ C` and `sk.verifier ∉ C`. -/
-theorem runs_authGMWSyncCorrupt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem runs_authGMWSyncCorrupt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) (bit : Bool)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (hwf : AuthGMWSubWF cap κ C sub) (hsC : sk.sender ∈ C) (hvC : sk.verifier ∉ C)
@@ -660,89 +739,29 @@ theorem runs_authGMWSyncCorrupt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
   obtain ⟨_, hw, hr, hk⟩ := syncKey_bounds hval
   let e := findPair sk.sender sk.verifier hne
   let sRole := pairRoleOf sk.sender sk.verifier
-  let mMask := mpGMWMultiSlot 3 κ sk.wire (.mask sk.verifier sk.kind sk.round)
-  let mData := mpGMWMultiSlot 3 κ sk.wire (sk.kind.multiSlot sk.verifier)
-  let pMask := mpGMWPairSlot κ sk.wire (.mask sk.kind sk.round)
-  let pData := mpGMWPairSlot κ sk.wire sk.kind.pairSlot
-  have hmNe : mData ≠ mMask := syncData_ne_mask_multi hk hr
-  have hpNe : pData ≠ pMask := syncData_ne_mask_pair hk hr
   have hsIdx : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) sk.sender = some sRole :=
     pairIndex_findPair_self hne
   unfold authGMWEnvSyncCorrupt
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHIn_corrupt hsC _ st sub) ?_
-  rw [mh_stepInput_commit (sub 0) sk.sender mMask false
+  rw [mh_stepInput_commit (sub 0) sk.sender _ false
     (hwf.mhCap sk.sender ▸ mpGMWMultiSlot_lt hw ⟨hk, hr⟩) hmMask]
   dsimp only
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hsC hsIdx _ st _) ?_
-  rw [authGMWUpdSub0_succ, hm_stepInput_commit (sub e.succ) sRole pMask false
+  rw [authGMWUpdSub0_succ, hm_stepInput_commit (sub e.succ) sRole _ false
     (hwf.pairCap e sRole ▸ mpGMWPairSlot_lt hw ⟨hk, hr⟩) hpMask]
   dsimp only
-  intro k p hk'
-  have hdeliv := runs_syncDelivCommits sk hne false bit hwf hval hmData hpData (st := st)
-  have hreassoc : (do
-      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
-      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
-      let _ ← authGMWEnvDelivPairCom e sRole pData
-      let _ ← authGMWEnvDelivPairCom e sRole pMask
-      let rCh ← authGMWEnvN (.syncChallenge sk false)
-      let ch := authGMWExtractNetPubBit rCh
-      let mIds := mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch
-      let pIds := mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch
-      let _ ← authGMWEnvMHIn sk.sender (.openLin mIds)
-      let _ ← authGMWEnvPairIn e sk.sender (.openLin pIds)
-      let _ ← authGMWEnvN (.syncRespond sk (ch && bit))
-      let _ ← authGMWEnvMHBack (.deliverOpen sk.sender mIds sk.verifier)
-      let _ ← authGMWEnvDelivPairOpen e sRole pIds
-      let _ ← authGMWEnvN (.syncVerify sk)
-      pure ()) >>= k =
-      ((do
-        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
-        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
-        let _ ← authGMWEnvDelivPairCom e sRole pData
-        let _ ← authGMWEnvDelivPairCom e sRole pMask
-        pure ()) >>= fun _ => (do
-        let rCh ← authGMWEnvN (.syncChallenge sk false)
-        let ch := authGMWExtractNetPubBit rCh
-        let mIds := mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch
-        let pIds := mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch
-        let _ ← authGMWEnvMHIn sk.sender (.openLin mIds)
-        let _ ← authGMWEnvPairIn e sk.sender (.openLin pIds)
-        let _ ← authGMWEnvN (.syncRespond sk (ch && bit))
-        let _ ← authGMWEnvMHBack (.deliverOpen sk.sender mIds sk.verifier)
-        let _ ← authGMWEnvDelivPairOpen e sRole pIds
-        let _ ← authGMWEnvN (.syncVerify sk)
-        pure ()) >>= k) := by simp only [bind_assoc, pure_bind]
-  rw [hreassoc]
-  refine hdeliv _ p fun st1 sub3 ⟨hst1, hsub3⟩ => ?_
-  subst hst1; subst hsub3
-  have hwf3 : AuthGMWSubWF cap κ C
-      (Function.update (Function.update sub 0 (mhUpdBank (sub 0) sk.sender fun bk =>
-        { bk with
-          bits := Function.update bk.bits mMask (some false)
-          comDelivered := Function.update
-            (Function.update bk.comDelivered (mData, sk.verifier) true)
-            (mMask, sk.verifier) true }))
-        e.succ (hmUpdBank (sub e.succ) sRole fun bk =>
-          { bk with
-            bits := Function.update bk.bits pMask (some false)
-            comDelivered := Function.update (Function.update bk.comDelivered pData true)
-              pMask true })) := authGMWSubWF_updPair
-    (authGMWSubWF_upd0 hwf
-      (fun i => by by_cases h : i = sk.sender <;> simp [mhUpdBank, h, hwf.mhCap])
-      (fun i => by by_cases h : i = sk.sender <;> simp [mhUpdBank, h, hwf.mhNab])) e
-    (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairCap])
-    (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairNab]) (hwf.pairCor e)
-  have hchal := closeEval_syncChallenge_honest sk hne hwf3 hvC hval hch
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank, mData, mMask, hmNe])
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank, mMask])
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank, sRole, pData, pMask, hpNe])
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank, sRole, pMask])
-  rw [bind_assoc]
-  refine AuthGMWRunsProb.step_unifBool_eq hchal fun ch => ?_
-  dsimp only [authGMWExtractNetPubBit]
-  have htail := runs_syncCorrupt_afterChal sk hne ch bit hwf hsC hvC hval hrsp hver
-    hmData hpData k p hk'
-  simpa only [bind_assoc, pure_bind] using htail
+  exact runs_syncDelivAndChal sk hne false bit hwf hvC hval hch hmData hpData (fun ch => do
+    let _ ← authGMWEnvMHIn sk.sender (.openLin (mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind
+      sk.round ch))
+    let _ ← authGMWEnvPairIn e sk.sender (.openLin (mpGMWPairCheckIds κ sk.wire sk.kind sk.round
+      ch))
+    let _ ← authGMWEnvN (.syncRespond sk (ch && bit))
+    let _ ← authGMWEnvMHBack (.deliverOpen sk.sender (mpGMWSyncCheckIds κ sk.wire sk.verifier
+      sk.kind sk.round ch) sk.verifier)
+    let _ ← authGMWEnvDelivPairOpen e sRole (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch)
+    let _ ← authGMWEnvN (.syncVerify sk)
+    pure ())
+    fun ch => runs_syncCorrupt_afterChal sk hne ch bit hwf hsC hvC hval hrsp hver hmData hpData
 
 /-- Frame condition aggregated across all `κ + 1` sync rounds of `(s, v, k, w)`. -/
 structure SyncAllSubFrame {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -794,7 +813,7 @@ structure SyncAllSubFrame {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     ((sub' (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).openDelivered x = true
 
 /-- Reflexivity of `SyncAllSubFrame`. -/
-theorem SyncAllSubFrame.refl {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem SyncAllSubFrame.refl {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     {s v : Fin 3} {hne : s ≠ v} {k : AuthGMWSyncKind} {w : ℕ}
     {sub : AuthGMWSubState 3 cap κ C} (hwf : AuthGMWSubWF cap κ C sub) :
     SyncAllSubFrame s v hne k w sub sub :=
@@ -803,7 +822,7 @@ theorem SyncAllSubFrame.refl {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     fun _ h => h⟩
 
 /-- Extending a `SyncAllSubFrame` by one `SyncSubFrame` step at round `r < κ + 1`. -/
-theorem SyncAllSubFrame.trans_step {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem SyncAllSubFrame.trans_step {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     {s v : Fin 3} {hne : s ≠ v} {k : AuthGMWSyncKind} {w r : ℕ} (hr : r < κ + 1)
     {sub0 sub1 sub2 : AuthGMWSubState 3 cap κ C}
     (h01 : SyncAllSubFrame s v hne k w sub0 sub1)
@@ -887,6 +906,93 @@ private theorem syncPub_step_eq {st st1 st2 : AuthGMWHybridState 3}
       sk.round < m) := fun ⟨a, b, c, d, e⟩ => hsk ⟨a, b, c, d, Nat.lt_succ_of_lt e⟩
   exact ⟨(hch2 sk hneSk).trans (hpub1 sk hnotM).1, (hrsp2 sk hneSk).trans (hpub1 sk hnotM).2⟩
 
+/-- Shared `(κ + 1)`-round sync loop skeleton for corrupt-sender and honest-sender sync. -/
+private theorem runs_authGMWSyncLoop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+    (s v : Fin 3) (hne : s ≠ v) (k : AuthGMWSyncKind) (w : ℕ) (bit : Bool)
+    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
+    (hwf : AuthGMWSubWF cap κ C sub) (hw : w < cap κ) (hk : k.inBounds κ)
+    (hch : ∀ r < κ + 1, st.pub.syncChallenge ⟨s, v, k, w, r⟩ = none)
+    (hrsp : ∀ r < κ + 1, st.pub.syncResponse ⟨s, v, k, w, r⟩ = none)
+    (hmData : ((sub 0).bank s).bits (mpGMWMultiSlot 3 κ w (k.multiSlot v)) = some bit)
+    (hpData : ((sub (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
+      (mpGMWPairSlot κ w k.pairSlot) = some bit)
+    (hmMask : ∀ r < κ + 1,
+      ((sub 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k r)) = none)
+    (hpMask : ∀ r < κ + 1,
+      ((sub (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
+        (mpGMWPairSlot κ w (.mask k r)) = none)
+    (step : ℕ → ProbOracleComp AuthGMWExecSpec3 Unit)
+    (P : ℕ → AuthGMWHybridState 3 → Prop) (hP0 : P 0 st)
+    (hstep : ∀ m < κ + 1, ∀ st1 sub1,
+      AuthGMWSubWF cap κ C sub1 → (AuthGMWSyncKey.mk s v k w m).valid κ (cap κ) = true →
+      P m st1 → st1.pub.syncChallenge ⟨s, v, k, w, m⟩ = none →
+      st1.pub.syncResponse ⟨s, v, k, w, m⟩ = none →
+      ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (k.multiSlot v)) = some bit →
+      ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
+        (mpGMWPairSlot κ w k.pairSlot) = some bit →
+      ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k m)) = none →
+      ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
+        (mpGMWPairSlot κ w (.mask k m)) = none →
+      AuthGMWRunsUnit cap κ C st1 sub1 (step m) fun st2 sub2 =>
+        P (m + 1) st2 ∧
+        (∀ sk', sk' ≠ ⟨s, v, k, w, m⟩ → st2.pub.syncChallenge sk' = st1.pub.syncChallenge sk') ∧
+        (∀ sk', sk' ≠ ⟨s, v, k, w, m⟩ → st2.pub.syncResponse sk' = st1.pub.syncResponse sk') ∧
+        SyncSubFrame ⟨s, v, k, w, m⟩ hne sub1 sub2) :
+    AuthGMWRunsUnit cap κ C st sub ((List.range (κ + 1)).foldlM (fun _ r => step r) ())
+      fun st' sub' => P (κ + 1) st' ∧
+        (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < κ + 1) →
+          st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
+          st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
+        SyncAllSubFrame s v hne k w sub sub' := by
+  have hkBool := syncKind_inBoundsBool_of_inBounds hk
+  have hloop : ∀ (t m : ℕ), m + t ≤ κ + 1 → ∀ st1 sub1, P m st1 →
+      (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m) →
+        st1.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
+        st1.pub.syncResponse sk = st.pub.syncResponse sk) →
+      SyncAllSubFrame s v hne k w sub sub1 →
+      (∀ r, m ≤ r → r < κ + 1 →
+        ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k r)) = none) →
+      (∀ r, m ≤ r → r < κ + 1 →
+        ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
+          (mpGMWPairSlot κ w (.mask k r)) = none) →
+      AuthGMWRunsUnit cap κ C st1 sub1 ((List.range' m t).foldlM (fun _ r => step r) ())
+        fun st' sub' => P (m + t) st' ∧
+          (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t) →
+            st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
+            st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
+          SyncAllSubFrame s v hne k w sub sub' := by
+    intro t
+    induction t with
+    | zero =>
+      intro m _ st1 sub1 hp1 hpub1 hfr1 _ _
+      exact AuthGMWRunsUnit.pure ⟨hp1, hpub1, hfr1⟩
+    | succ t ih =>
+      intro m hmt st1 sub1 hp1 hpub1 hfr1 hmM1 hpM1
+      rw [List.range'_succ, List.foldlM_cons]
+      have hmLt : m < κ + 1 := by omega
+      have hval : (AuthGMWSyncKey.mk s v k w m).valid κ (cap κ) = true := by
+        simp [AuthGMWSyncKey.valid, hne.symm, hw, hmLt, hkBool]
+      have hnotLt : ¬(s = s ∧ v = v ∧ k = k ∧ w = w ∧ m < m) := by omega
+      refine AuthGMWRunsUnit.bind (hstep m hmLt st1 sub1 hfr1.wf hval hp1
+        ((hpub1 _ hnotLt).1.trans (hch m hmLt)) ((hpub1 _ hnotLt).2.trans (hrsp m hmLt))
+        ((hfr1.mhBitsOther _ fun r hr => syncData_ne_mask_multi hk hr).trans hmData)
+        ((hfr1.pairBitsOther _ fun r hr => syncData_ne_mask_pair hk hr).trans hpData)
+        (hmM1 m (le_refl m) hmLt) (hpM1 m (le_refl m) hmLt))
+        fun st2 sub2 ⟨hp2, hch2, hrsp2, hfr2⟩ => ?_
+      have hres := ih (m + 1) (by omega) st2 sub2 hp2 (syncPub_step_eq s v k w m hpub1 hch2 hrsp2)
+        (hfr1.trans_step hmLt hfr2)
+        (fun r hrm hrk =>
+          (hfr2.mhBitsOther _ (syncMask_ne_multi hk hrk hmLt (show r ≠ m by omega))).trans
+            (hmM1 r (by omega) hrk))
+        (fun r hrm hrk =>
+          (hfr2.pairBitsOther _ (syncMask_ne_pair hk hrk hmLt (show r ≠ m by omega))).trans
+            (hpM1 r (by omega) hrk))
+      simpa only [Nat.add_right_comm, Nat.add_assoc] using hres
+  rw [List.range_eq_range']
+  simpa only [Nat.zero_add] using hloop (κ + 1) 0 (by omega) st sub hP0
+    (fun _ _ => ⟨rfl, rfl⟩) (SyncAllSubFrame.refl hwf) (fun r _ hr => hmMask r hr)
+    (fun r _ hr => hpMask r hr)
+
 /-- Run all `κ + 1` corrupt-sender sync rounds (`authGMWEnvSyncCorruptAll`). -/
 theorem runs_authGMWSyncCorruptAll {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (s v : Fin 3) (hne : s ≠ v) (k : AuthGMWSyncKind) (w : ℕ) (bit : Bool)
@@ -912,71 +1018,28 @@ theorem runs_authGMWSyncCorruptAll {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (F
       (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < κ + 1) →
         st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
         st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
-      SyncAllSubFrame s v hne k w sub sub' := by
-  have hkBool := syncKind_inBoundsBool_of_inBounds hk
-  have hloop : ∀ (m t : ℕ), m + t ≤ κ + 1 → ∀ st1 sub1,
-      st1.party = Function.update st.party v { st.party v with
-        syncVerified := fun sk =>
-          if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
-          then true else (st.party v).syncVerified sk } →
-      (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m) →
-        st1.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
-        st1.pub.syncResponse sk = st.pub.syncResponse sk) →
-      SyncAllSubFrame s v hne k w sub sub1 →
-      (∀ r, m ≤ r → r < κ + 1 →
-        ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k r)) = none) →
-      (∀ r, m ≤ r → r < κ + 1 →
-        ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
-          (mpGMWPairSlot κ w (.mask k r)) = none) →
-      AuthGMWRunsUnit cap κ C st1 sub1
-        ((List.range' m t).foldlM
-          (fun _ r => authGMWEnvSyncCorrupt κ ⟨s, v, k, w, r⟩ hne bit) ()) fun st' sub' =>
-        st'.party = Function.update st.party v { st.party v with
-          syncVerified := fun sk =>
-            if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t
-            then true else (st.party v).syncVerified sk } ∧
-        (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t) →
-          st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
-          st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
-        SyncAllSubFrame s v hne k w sub sub' := by
-    intro m t; induction t generalizing m with
-    | zero => intro _ st1 sub1 hp1 hpub1 hfr1 _ _; exact AuthGMWRunsUnit.pure ⟨hp1, hpub1, hfr1⟩
-    | succ t ih =>
-      intro hmt st1 sub1 hp1 hpub1 hfr1 hmM1 hpM1
-      rw [List.range'_succ, List.foldlM_cons]
-      have hmLt : m < κ + 1 := by omega
-      have hval : (AuthGMWSyncKey.mk s v k w m).valid κ (cap κ) = true := by
-        simp [AuthGMWSyncKey.valid, hne.symm, hw, hmLt, hkBool]
-      have hnotLt : ¬(s = s ∧ v = v ∧ k = k ∧ w = w ∧ m < m) := by omega
-      refine AuthGMWRunsUnit.bind (runs_authGMWSyncCorrupt ⟨s, v, k, w, m⟩ hne bit hfr1.wf hsC hvC
-        hval ((hpub1 _ hnotLt).1.trans (hch m hmLt)) ((hpub1 _ hnotLt).2.trans (hrsp m hmLt))
-        (by rw [hp1]; simp [hver m hmLt])
-        ((hfr1.mhBitsOther _ fun r hr => syncData_ne_mask_multi hk hr).trans hmData)
-        ((hfr1.pairBitsOther _ fun r hr => syncData_ne_mask_pair hk hr).trans hpData)
-        (hmM1 m (le_refl m) hmLt) (hpM1 m (le_refl m) hmLt))
-        fun st2 sub2 ⟨hp2, hch2, hrsp2, hfr2⟩ => ?_
-      have hp2' : st2.party = Function.update st.party v { st.party v with
-          syncVerified := fun sk =>
-            if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + 1
-            then true else (st.party v).syncVerified sk } := by
-        rw [hp2, hp1, Function.update_idem, Function.update_self]
-        dsimp only; rw [syncRange_update_eq]
-      have hres := ih (m + 1) (by omega) st2 sub2 hp2'
-        (syncPub_step_eq s v k w m hpub1 hch2 hrsp2) (hfr1.trans_step hmLt hfr2)
-        (fun r hrm hrk =>
-          (hfr2.mhBitsOther _ (syncMask_ne_multi hk hrk hmLt (by dsimp; omega))).trans
-            (hmM1 r (by omega) hrk))
-        (fun r hrm hrk =>
-          (hfr2.pairBitsOther _ (syncMask_ne_pair hk hrk hmLt (by dsimp; omega))).trans
-            (hpM1 r (by omega) hrk))
-      simpa only [Nat.add_right_comm, Nat.add_assoc] using hres
-  unfold authGMWEnvSyncCorruptAll; rw [List.range_eq_range']
-  simpa only [Nat.zero_add] using hloop 0 (κ + 1) (by omega) st sub
-    (by funext i; by_cases h : i = v
-        · subst h; simp
-        · simp [h])
-    (fun _ _ => ⟨rfl, rfl⟩) (SyncAllSubFrame.refl hwf) (fun r _ hr => hmMask r hr)
-    (fun r _ hr => hpMask r hr)
+      SyncAllSubFrame s v hne k w sub sub' :=
+  runs_authGMWSyncLoop s v hne k w bit hwf hw hk hch hrsp hmData hpData hmMask hpMask
+    (fun r => authGMWEnvSyncCorrupt κ ⟨s, v, k, w, r⟩ hne bit)
+    (fun m st1 => st1.party = Function.update st.party v { st.party v with
+      syncVerified := fun sk =>
+        if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
+        then true else (st.party v).syncVerified sk })
+    (funext fun i => by
+      by_cases h : i = v
+      · subst h
+        simp
+      · simp [h])
+    fun m hmLt _ _ hwf1 hval hp1 hch1 hrsp1 hmD1 hpD1 hmM1 hpM1 =>
+      (runs_authGMWSyncCorrupt ⟨s, v, k, w, m⟩ hne bit hwf1 hsC hvC hval hch1 hrsp1
+        (by
+          rw [hp1]
+          simp [hver m hmLt])
+        hmD1 hpD1 hmM1 hpM1).mono fun _ _ ⟨hp2, hch2, hrsp2, hfr2⟩ =>
+        ⟨by
+          rw [hp2, hp1, Function.update_idem, Function.update_self]
+          dsimp only
+          rw [syncRange_update_eq], hch2, hrsp2, hfr2⟩
 
 private theorem closeEval_syncCommitMask_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier)
@@ -1169,7 +1232,7 @@ private theorem runs_syncHonest_afterChal {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
   · simp [st1, authGMWUpdSyncResp, authGMWUpdSyncCh, AuthGMWHybridState.updParty, hne.symm]
 
 /-- Execute `authGMWEnvSyncHonest κ sk hne` when `sk.sender ∉ C` and `sk.verifier ∉ C`. -/
-theorem runs_authGMWSyncHonest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
+private theorem runs_authGMWSyncHonest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (sk : AuthGMWSyncKey 3) (hne : sk.sender ≠ sk.verifier) (bit : Bool)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (hwf : AuthGMWSubWF cap κ C sub) (hsC : sk.sender ∉ C) (hvC : sk.verifier ∉ C)
@@ -1199,86 +1262,25 @@ theorem runs_authGMWSyncHonest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3
       (∀ sk', sk' ≠ sk → st'.pub.syncChallenge sk' = st.pub.syncChallenge sk') ∧
       (∀ sk', sk' ≠ sk → st'.pub.syncResponse sk' = st.pub.syncResponse sk') ∧
       SyncSubFrame sk hne sub sub' := by
-  obtain ⟨_, _, hr, hk⟩ := syncKey_bounds hval
-  let e := findPair sk.sender sk.verifier hne
-  let sRole := pairRoleOf sk.sender sk.verifier
-  let mMask := mpGMWMultiSlot 3 κ sk.wire (.mask sk.verifier sk.kind sk.round)
-  let mData := mpGMWMultiSlot 3 κ sk.wire (sk.kind.multiSlot sk.verifier)
-  let pMask := mpGMWPairSlot κ sk.wire (.mask sk.kind sk.round)
-  let pData := mpGMWPairSlot κ sk.wire sk.kind.pairSlot
-  have hmNe : mData ≠ mMask := syncData_ne_mask_multi hk hr
-  have hpNe : pData ≠ pMask := syncData_ne_mask_pair hk hr
-  intro k p hk'
   unfold authGMWEnvSyncHonest
-  rw [bind_assoc]
-  refine AuthGMWRunsProb.step_unifBool_eq
+  refine AuthGMWRunsUnit.step_unifBool
     (closeEval_syncCommitMask_honest sk hne hwf hsC hval hready hnc hmMask hpMask) fun maskBit => ?_
   let st1 := st.updParty sk.sender { st.party sk.sender with
     syncMaskCommitted := Function.update (st.party sk.sender).syncMaskCommitted sk true
     syncMaskBit := Function.update (st.party sk.sender).syncMaskBit sk maskBit }
-  have hreassoc : (do
-      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
-      let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
-      let _ ← authGMWEnvDelivPairCom e sRole pData
-      let _ ← authGMWEnvDelivPairCom e sRole pMask
-      let rCh ← authGMWEnvN (.syncChallenge sk false)
-      let ch := authGMWExtractNetPubBit rCh
-      let mIds := mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch
-      let pIds := mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch
+  change AuthGMWRunsUnit cap κ C st1 _ _ _
+  exact runs_syncDelivAndChal sk hne maskBit bit hwf hvC hval
+    (by simp [st1, AuthGMWHybridState.updParty, hch]) hmData hpData (fun ch => do
       let _ ← authGMWEnvN (.syncRespond sk false)
-      let _ ← authGMWEnvMHBack (.deliverOpen sk.sender mIds sk.verifier)
-      let _ ← authGMWEnvDelivPairOpen e sRole pIds
+      let _ ← authGMWEnvMHBack (.deliverOpen sk.sender (mpGMWSyncCheckIds κ sk.wire sk.verifier
+        sk.kind sk.round ch) sk.verifier)
+      let _ ← authGMWEnvDelivPairOpen (findPair sk.sender sk.verifier hne)
+        (pairRoleOf sk.sender sk.verifier) (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch)
       let _ ← authGMWEnvN (.syncVerify sk)
-      pure ()) >>= k =
-      ((do
-        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mData sk.verifier)
-        let _ ← authGMWEnvMHBack (.deliverCommit sk.sender mMask sk.verifier)
-        let _ ← authGMWEnvDelivPairCom e sRole pData
-        let _ ← authGMWEnvDelivPairCom e sRole pMask
-        pure ()) >>= fun _ => (do
-        let rCh ← authGMWEnvN (.syncChallenge sk false)
-        let ch := authGMWExtractNetPubBit rCh
-        let mIds := mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch
-        let pIds := mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch
-        let _ ← authGMWEnvN (.syncRespond sk false)
-        let _ ← authGMWEnvMHBack (.deliverOpen sk.sender mIds sk.verifier)
-        let _ ← authGMWEnvDelivPairOpen e sRole pIds
-        let _ ← authGMWEnvN (.syncVerify sk)
-        pure ()) >>= k) := by simp only [bind_assoc, pure_bind]
-  change AuthGMWRunsProb cap κ C st1 _ _ p
-  rw [hreassoc]
-  refine runs_syncDelivCommits sk hne maskBit bit hwf hval hmData hpData (st := st1) _ p
-    fun st1' sub3 ⟨hst1', hsub3⟩ => ?_
-  subst hst1'; subst hsub3
-  have hwf3 : AuthGMWSubWF cap κ C
-      (Function.update (Function.update sub 0 (mhUpdBank (sub 0) sk.sender fun bk =>
-        { bk with
-          bits := Function.update bk.bits mMask (some maskBit)
-          comDelivered := Function.update
-            (Function.update bk.comDelivered (mData, sk.verifier) true)
-            (mMask, sk.verifier) true }))
-        e.succ (hmUpdBank (sub e.succ) sRole fun bk =>
-          { bk with
-            bits := Function.update bk.bits pMask (some maskBit)
-            comDelivered := Function.update (Function.update bk.comDelivered pData true)
-              pMask true })) := authGMWSubWF_updPair
-    (authGMWSubWF_upd0 hwf
-      (fun i => by by_cases h : i = sk.sender <;> simp [mhUpdBank, h, hwf.mhCap])
-      (fun i => by by_cases h : i = sk.sender <;> simp [mhUpdBank, h, hwf.mhNab])) e
-    (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairCap])
-    (fun r => by by_cases h : r = sRole <;> simp [hmUpdBank, h, hwf.pairNab]) (hwf.pairCor e)
-  rw [bind_assoc]
-  refine AuthGMWRunsProb.step_unifBool_eq (closeEval_syncChallenge_honest sk hne hwf3 hvC hval
-    (by simp [st1, AuthGMWHybridState.updParty, hch])
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank, mData, mMask, hmNe])
-    (by rw [authGMWUpdSubPair_zero, authGMWUpdSub0_zero]; simp [mhUpdBank])
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank, pData, pMask, hpNe])
-    (by rw [authGMWUpdSubPair_self]; simp [hmUpdBank])) fun ch => ?_
-  dsimp only [authGMWExtractNetPubBit]
-  have htail := runs_syncHonest_afterChal sk hne maskBit ch bit hwf hsC hvC hval hready hloc hrsp
-    hver hmData hpData k p fun st' sub' ⟨hp', hch', hrsp', hfr'⟩ =>
-      hk' st' sub' ⟨⟨maskBit, hp'⟩, hch', hrsp', hfr'⟩
-  simpa only [bind_assoc, pure_bind] using htail
+      pure ())
+    fun ch => (runs_syncHonest_afterChal sk hne maskBit ch bit hwf hsC hvC hval hready hloc hrsp
+      hver hmData hpData).mono fun _ _ ⟨hp', hch', hrsp', hfr'⟩ =>
+      ⟨⟨maskBit, hp'⟩, hch', hrsp', hfr'⟩
 
 /-- Run all `κ + 1` honest-sender sync rounds (`authGMWEnvSyncHonestAll`). -/
 theorem runs_authGMWSyncHonestAll {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -1314,106 +1316,45 @@ theorem runs_authGMWSyncHonestAll {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
       (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < κ + 1) →
         st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
         st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
-      SyncAllSubFrame s v hne k w sub sub' := by
-  have hkBool := syncKind_inBoundsBool_of_inBounds hk
-  have hloop : ∀ (m t : ℕ), m + t ≤ κ + 1 → ∀ st1 sub1 (mb : AuthGMWSyncKey 3 → Bool),
-      st1.party = Function.update
-        (Function.update st.party s { st.party s with
-          syncMaskCommitted := fun sk =>
-            if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
-            then true else (st.party s).syncMaskCommitted sk
-          syncMaskBit := mb })
-        v { st.party v with
-          syncVerified := fun sk =>
-            if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
-            then true else (st.party v).syncVerified sk } →
-      (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m) →
-        st1.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
-        st1.pub.syncResponse sk = st.pub.syncResponse sk) →
-      SyncAllSubFrame s v hne k w sub sub1 →
-      (∀ r, m ≤ r → r < κ + 1 →
-        ((sub1 0).bank s).bits (mpGMWMultiSlot 3 κ w (.mask v k r)) = none) →
-      (∀ r, m ≤ r → r < κ + 1 →
-        ((sub1 (findPair s v hne).succ).hcomAnd.hcom.bank (pairRoleOf s v)).bits
-          (mpGMWPairSlot κ w (.mask k r)) = none) →
-      AuthGMWRunsUnit cap κ C st1 sub1
-        ((List.range' m t).foldlM
-          (fun _ r => authGMWEnvSyncHonest κ ⟨s, v, k, w, r⟩ hne) ()) fun st' sub' =>
-        (∃ mb', st'.party = Function.update
-          (Function.update st.party s { st.party s with
-            syncMaskCommitted := fun sk =>
-              if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t
-              then true else (st.party s).syncMaskCommitted sk
-            syncMaskBit := mb' })
-          v { st.party v with
-            syncVerified := fun sk =>
-              if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t
-              then true else (st.party v).syncVerified sk }) ∧
-        (∀ sk, ¬(sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + t) →
-          st'.pub.syncChallenge sk = st.pub.syncChallenge sk ∧
-          st'.pub.syncResponse sk = st.pub.syncResponse sk) ∧
-        SyncAllSubFrame s v hne k w sub sub' := by
-    intro m t; induction t generalizing m with
-    | zero =>
-      intro _ st1 sub1 mb hp1 hpub1 hfr1 _ _; exact AuthGMWRunsUnit.pure ⟨⟨mb, hp1⟩, hpub1, hfr1⟩
-    | succ t ih =>
-      intro hmt st1 sub1 mb hp1 hpub1 hfr1 hmM1 hpM1
-      rw [List.range'_succ, List.foldlM_cons]
-      have hmLt : m < κ + 1 := by omega
-      have hval : (AuthGMWSyncKey.mk s v k w m).valid κ (cap κ) = true := by
-        simp [AuthGMWSyncKey.valid, hne.symm, hw, hmLt, hkBool]
-      have hnotLt : ¬(s = s ∧ v = v ∧ k = k ∧ w = w ∧ m < m) := by omega
-      have hready1 : authGMWSyncSlotReady (st1.party s) w k = true := by
-        cases h : k <;> simpa [hp1, hne, authGMWSyncSlotReady, h] using hready
-      have hloc1 : authGMWSyncLocalBit (st1.party s) w v k = bit := by
-        cases h : k <;> simpa [hp1, hne, authGMWSyncLocalBit, h] using hloc
-      refine AuthGMWRunsUnit.bind (runs_authGMWSyncHonest ⟨s, v, k, w, m⟩ hne bit hfr1.wf hsC hvC
-        hval hready1 (by simp [hp1, hne, hnc m hmLt]) hloc1
-        ((hpub1 _ hnotLt).1.trans (hch m hmLt)) ((hpub1 _ hnotLt).2.trans (hrsp m hmLt))
-        (by simp [hp1, hver m hmLt])
-        ((hfr1.mhBitsOther _ fun r hr => syncData_ne_mask_multi hk hr).trans hmData)
-        ((hfr1.pairBitsOther _ fun r hr => syncData_ne_mask_pair hk hr).trans hpData)
-        (hmM1 m (le_refl m) hmLt) (hpM1 m (le_refl m) hmLt))
-        fun st2 sub2 ⟨⟨maskBit, hp2⟩, hch2, hrsp2, hfr2⟩ => ?_
-      have hp2' : st2.party = Function.update
-          (Function.update st.party s { st.party s with
-            syncMaskCommitted := fun sk =>
-              if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + 1
-              then true else (st.party s).syncMaskCommitted sk
-            syncMaskBit := Function.update mb ⟨s, v, k, w, m⟩ maskBit })
-          v { st.party v with
-            syncVerified := fun sk =>
-              if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m + 1
-              then true else (st.party v).syncVerified sk } := by
-        rw [hp2, hp1]; funext i
-        by_cases hiv : i = v
-        · subst hiv
-          simp only [Function.update_self]
-          rw [syncRange_update_eq]
-        · by_cases his : i = s
-          · subst his
-            simp only [Function.update_of_ne hne, Function.update_self]
-            rw [syncRange_update_eq]
-          · simp only [Function.update_of_ne hiv, Function.update_of_ne his]
-      have hres := ih (m + 1) (by omega) st2 sub2 (Function.update mb ⟨s, v, k, w, m⟩ maskBit) hp2'
-        (syncPub_step_eq s v k w m hpub1 hch2 hrsp2) (hfr1.trans_step hmLt hfr2)
-        (fun r hrm hrk =>
-          (hfr2.mhBitsOther _ (syncMask_ne_multi hk hrk hmLt (show r ≠ m by omega))).trans
-            (hmM1 r (by omega) hrk))
-        (fun r hrm hrk =>
-          (hfr2.pairBitsOther _ (syncMask_ne_pair hk hrk hmLt (show r ≠ m by omega))).trans
-            (hpM1 r (by omega) hrk))
-      simpa only [Nat.add_right_comm, Nat.add_assoc] using hres
-  simpa only [authGMWEnvSyncHonestAll, List.range_eq_range', Nat.zero_add] using
-    hloop 0 (κ + 1) (by omega) st sub (st.party s).syncMaskBit
-      (funext fun i => by
-        by_cases hiv : i = v
-        · simp [hiv]
-        · by_cases his : i = s
-          · simp [his, hne]
-          · simp only [Function.update_of_ne hiv, Function.update_of_ne his])
-    (fun _ _ => ⟨rfl, rfl⟩) (SyncAllSubFrame.refl hwf) (fun r _ hr => hmMask r hr)
-    (fun r _ hr => hpMask r hr)
+      SyncAllSubFrame s v hne k w sub sub' :=
+  runs_authGMWSyncLoop s v hne k w bit hwf hw hk hch hrsp hmData hpData hmMask hpMask
+    (fun r => authGMWEnvSyncHonest κ ⟨s, v, k, w, r⟩ hne)
+    (fun m st1 => ∃ mb : AuthGMWSyncKey 3 → Bool, st1.party = Function.update
+      (Function.update st.party s { st.party s with
+        syncMaskCommitted := fun sk =>
+          if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
+          then true else (st.party s).syncMaskCommitted sk
+        syncMaskBit := mb })
+      v { st.party v with
+        syncVerified := fun sk =>
+          if sk.sender = s ∧ sk.verifier = v ∧ sk.kind = k ∧ sk.wire = w ∧ sk.round < m
+          then true else (st.party v).syncVerified sk })
+    ⟨(st.party s).syncMaskBit, funext fun i => by
+      by_cases hiv : i = v
+      · simp [hiv]
+      · by_cases his : i = s
+        · simp [his, hne]
+        · simp only [Function.update_of_ne hiv, Function.update_of_ne his]⟩
+    fun m hmLt _ _ hwf1 hval ⟨mb, hp1⟩ hch1 hrsp1 hmD1 hpD1 hmM1 hpM1 =>
+      (runs_authGMWSyncHonest ⟨s, v, k, w, m⟩ hne bit hwf1 hsC hvC hval
+        (by cases h : k <;> simpa [hp1, hne, authGMWSyncSlotReady, h] using hready)
+        (by simp [hp1, hne, hnc m hmLt])
+        (by cases h : k <;> simpa [hp1, hne, authGMWSyncLocalBit, h] using hloc)
+        hch1 hrsp1 (by simp [hp1, hver m hmLt]) hmD1 hpD1 hmM1 hpM1).mono
+        fun _ _ ⟨⟨maskBit, hp2⟩, hch2, hrsp2, hfr2⟩ =>
+          ⟨⟨Function.update mb ⟨s, v, k, w, m⟩ maskBit, by
+            rw [hp2, hp1]
+            funext i
+            by_cases hiv : i = v
+            · subst hiv
+              simp only [Function.update_self]
+              rw [syncRange_update_eq]
+            · by_cases his : i = s
+              · subst his
+                simp only [Function.update_of_ne hne, Function.update_self]
+                rw [syncRange_update_eq]
+              · simp only [Function.update_of_ne hiv, Function.update_of_ne his]⟩,
+            hch2, hrsp2, hfr2⟩
 
 end Cslib.Crypto.Protocols.UC
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestFrame
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonestSync
 
 /-!
 # Honest Three-Party AND-Gate Phase for `authGMWProtocol 3 cap`
@@ -298,17 +298,6 @@ private theorem updPeers_startAnd_bits_ne (sub : AuthGMWSubState 3 cap κ ∅) (
     · rw [hmUpdBank_ne _ hr]
   · rw [hv]
 
-private theorem mhUpd_locAnd_bits_ne (mh : MultiHComState 3) (i j : Fin 3) (loc : Bool) {id : ℕ}
-    (hne : id ≠ mpGMWMultiSlot 3 κ 2 .locAnd) :
-    ((mhUpdBank mh i fun bk =>
-      { bk with bits := Function.update bk.bits (mpGMWMultiSlot 3 κ 2 .locAnd) (some loc) }).bank
-      j).bits id = (mh.bank j).bits id := by
-  by_cases hj : j = i
-  · subst hj
-    rw [mhUpdBank_self]
-    exact Function.update_of_ne hne _ _
-  · rw [mhUpdBank_ne _ hj]
-
 private theorem updPeers_startAnd_req (sub : AuthGMWSubState 3 cap κ ∅) (mh : MultiHComState 3)
     (i : Fin 3) (loc : Bool) {S : Finset (Fin 3)} {mId : ℕ} {sp : MulSpec}
     (hmul : ∀ hm r, (hmStartAnd κ loc hm r).mulSlots mId =
@@ -371,10 +360,10 @@ private theorem andStart_base {x y : Fin 3 → Bool} {st : AuthGMWHybridState 3}
   refine hab0.of_sub hwf'
     (fun e r' => by
       simpa only [sub0, pairSt_update_zero] using
-        updPeers_startAnd_bits_ne sub0 i loc e r' (mpGMWPairZero_ne κ 2 .locAnd))
+        updPeers_startAnd_bits_ne sub0 i loc e r' (mpGMWPairSlot_ne_zero κ 2 .locAnd).symm)
     (fun j w sl hsl hne => by
       rw [mhSt_updPeers, mhSt_update_zero]
-      exact mhUpd_locAnd_bits_ne (mhSt sub) i j loc (mpGMWMultiSlot_ne_of hsl trivial
+      exact mhUpdBank_bits_ne (mhSt sub) i j loc (mpGMWMultiSlot_ne_of hsl trivial
         (hne.imp id fun hn he => hn (.inr (.inl he)))))
     (fun e r' w sl hsl hne => by
       simpa only [sub0, pairSt_update_zero] using
@@ -405,7 +394,7 @@ private theorem andStartAcc_sub {x y : Fin 3 → Bool} {S : Finset (Fin 3)}
         ((mhSt sub).bank j).bits (mpGMWMultiSlot 3 κ 2 sl) := fun j _ hsl hne => by
     change ((mhSt (updPeers sub0 i f)).bank j).bits _ = _
     rw [mhSt_updPeers, mhSt_update_zero]
-    exact mhUpd_locAnd_bits_ne (mhSt sub) i j loc (mpGMWMultiSlot_ne_of hsl trivial (.inr hne))
+    exact mhUpdBank_bits_ne (mhSt sub) i j loc (mpGMWMultiSlot_ne_of hsl trivial (.inr hne))
   have hpb : ∀ e r' (sl : AuthGMWPairSlot), sl.inBounds κ → sl ≠ .locAnd →
       ((pairSt sub' e).hcomAnd.hcom.bank r').bits (mpGMWPairSlot κ 2 sl) =
         ((pairSt sub e).hcomAnd.hcom.bank r').bits (mpGMWPairSlot κ 2 sl) :=
@@ -610,7 +599,7 @@ private theorem andFin_base {x y : Fin 3 → Bool} {st : AuthGMWHybridState 3}
   refine hab0.of_sub hwf'
     (fun e r' => by
       simpa only [sub0, pairSt_update_zero] using updPeers_finAnd_bits_ne sub0 i ci zi e r'
-        (mpGMWPairZero_ne κ 2 _) (mpGMWPairZero_ne κ 2 _))
+        (mpGMWPairSlot_ne_zero κ 2 _).symm (mpGMWPairSlot_ne_zero κ 2 _).symm)
     (fun j w sl hsl hne => by
       rw [mhSt_updPeers, mhSt_update_zero]
       exact mhFinAnd_bits_ne (mhSt sub) i j ci zi
@@ -889,7 +878,8 @@ private theorem andFinAcc_of_crossMul {x y : Fin 3 → Bool} (z : Fin 3 → Bool
     AndFinAcc x y z u1 v1 u2 v2 ∅ stS subM := by
   have habM : AndBase x y stS subM :=
     hs3.ab.of_sub hcm.wf
-      (fun e r => hcm.bitsOther e r _ (mpGMWPairZero_ne κ 2 _) (mpGMWPairZero_ne κ 2 _))
+      (fun e r => hcm.bitsOther e r _ (mpGMWPairSlot_ne_zero κ 2 _).symm
+        (mpGMWPairSlot_ne_zero κ 2 _).symm)
       (fun _ _ _ _ _ => by rw [hcm.mh])
       (fun e r w sl hsl hne => hcm.bitsOther e r _
         (mpGMWPairSlot_ne_of hsl trivial (hne.imp id fun hn he => hn (.inr (.inr (.inl he)))))
