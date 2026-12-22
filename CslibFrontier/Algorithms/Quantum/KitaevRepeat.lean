@@ -12,6 +12,10 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Repeated order finding with a random base
@@ -42,6 +46,8 @@ factor.
   each started on `N`, find a divisor of `N` other than `1` and `N` in some copy with probability
   at least `1 - (1 - p) ^ k`.
 * `Cslib.Quantum.two_thirds_le_kitaevRepeat_bound`: `24 n` copies make this at least `2 / 3`.
+* `Cslib.Quantum.computableInPolyTime_repeatCodes`: the repeated codes are computed in
+  polynomial time.
 
 ## References
 
@@ -226,21 +232,22 @@ theorem two_thirds_le_kitaevRepeat_bound {n : ℕ} (hn : 0 < n) :
             have : (0 : ℝ) ≤ 4 * ((2 * n : ℕ) : ℝ) := by positivity
             nlinarith) (by positivity)
       _ ≤ 1 := by linarith
-  have hx : (1 - p) ^ (24 * n) ≤ exp (-2) := by
-    calc (1 - p) ^ (24 * n) ≤ (exp (-(1 / (12 * (n : ℝ))))) ^ (24 * n) :=
-          pow_le_pow_left₀ (by linarith) ((sub_le_sub_left hp 1).trans
-            (by simpa [sub_eq_add_neg, add_comm] using add_one_le_exp (-(1 / (12 * (n : ℝ))))))
-            _
-      _ = exp (-2) := by
-          rw [← exp_natCast_mul]
-          congr 1
-          push_cast
-          field_simp
-          ring
-  have he2 : exp (-2) ≤ 1 / 3 := by
-    rw [exp_neg, inv_le_comm₀ (exp_pos _) (by norm_num), show (2 : ℝ) = 1 + 1 by norm_num,
-      exp_add]
-    nlinarith
+  have h3 := Real.pow_le_one_third (δ := 1 / (12 * (n : ℝ))) (k := 24 * n) (sub_nonneg.mpr hp1)
+    (by linarith) (by
+      push_cast
+      rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+      linarith)
   linarith
+
+open Turing.MultiTapeTM in
+/-- The repeated codes are computed in polynomial time. -/
+theorem computableInPolyTime_repeatCodes {γ : Type} {enc : γ ↪ List Bool}
+    {W o k : γ → ℕ} {gs : γ → List PhaseGateCode}
+    (hW : ComputableInPolyTime W enc encUnary) (ho : ComputableInPolyTime o enc encUnary)
+    (hk : ComputableInPolyTime k enc encUnary)
+    (hgs : ComputableInPolyTime gs enc (encList encPhaseGateCode)) :
+    ComputableInPolyTime (fun a => repeatCodes (W a) (o a) (k a) (gs a)) enc
+      (encList encPhaseGateCode) := by
+  polytime [repeatCodes, PhaseGateCode.relabel, GateCode.relabel]
 
 end Cslib.Quantum

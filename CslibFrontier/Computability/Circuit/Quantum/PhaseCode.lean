@@ -42,7 +42,8 @@ sequence (`Cslib.Quantum.PhaseGateCode.phaseCodes`). For `Λ(P(i))` this is the 
 So every circuit with controlled phase gates is simulated exactly by a circuit of at most four
 times as many Hadamard, NOT, CNOT and Toffoli gates on one more qubit
 (`Cslib.Quantum.PhaseGateCode.realSimulates_toRealCodes`), which measures the original qubits with
-the same probabilities (`Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`). For uniform families
+the same probabilities (`Cslib.Quantum.PhaseGateCode.measureProb_run_toRealCodes`, and for one
+qubit `Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`). For uniform families
 the translation is computed in polynomial time and preserves acceptance probabilities exactly
 (`Cslib.Quantum.UniformPhaseCircuitFamily.realify`,
 `Cslib.Quantum.UniformPhaseCircuitFamily.acceptProb_realify`).

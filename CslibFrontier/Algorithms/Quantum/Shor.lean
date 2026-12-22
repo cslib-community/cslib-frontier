@@ -7,20 +7,17 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import Mathlib.NumberTheory.Divisors
 import CslibFrontier.Algorithms.Quantum.KitaevRepeat
 import CslibFrontier.Algorithms.Quantum.ShorSelect
+import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
-import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -34,9 +31,10 @@ significant bit first) of a composite number `N`, the circuit leaves a divisor o
 
 The circuit for inputs of length `n` works on the register
 
-`x | block 0 | … | block (k - 1) | n output qubits | Bennett ancillas | encoding qubit`
+`x | block 0 | … | block (k - 1) | n outputs | Bennett ancillas | 0 | encoding qubit`
 
-with `k = 24 n` blocks of `W + n` qubits. It runs in five stages.
+with `k = 24 n` blocks of `W + n` qubits, and an idle qubit `0` that keeps the width positive.
+It runs in five stages.
 
 1. **Preparation**: CNOT and NOT gates start every block on `|0…0⟩|N⟩|0…0⟩|1⟩`.
 2. **Order finding**: in every block, order finding with a random base from Hadamard gates
@@ -49,7 +47,7 @@ with `k = 24 n` blocks of `W + n` qubits. It runs in five stages.
    Here `d` is the first divisor among the integer roots of `N` and the candidates of all blocks.
    The roots find a factor of every prime power that is not prime.
 4. **Output**: CNOT gates add the output qubits onto the input, which leaves `d` there.
-5. **Real encoding**: the phase gates `S` and `Λ(S)` of order finding become Hadamard, CNOT and
+5. **Real encoding**: the phase gates `S` of order finding become Hadamard, CNOT and
    Toffoli gates on one more qubit (`Cslib.Quantum.UniformPhaseCircuitFamily.realify`).
 
 The proof follows the stages. Repeated order finding changes only its blocks
@@ -58,19 +56,24 @@ and zero output qubits, and the classical post-processing maps it to the selecte
 
 **Scope.** Step 5e of the Shor plan (issue 20506): factoring as a search problem, with an explicit
 input encoding and success probability, and with no gate-approximation cost. The `BQP` decision
-version and discrete logarithms are follow-ups.
+version and discrete logarithms are follow-ups. Registered as `shor-factoring`.
+
+**Deviations from [Shor][Shor1997].** The circuit outputs one divisor other than `1` and `N`,
+not a full factorization. Order finding uses Kitaev's phase estimation with the phase gate `S`,
+compiled exactly into Hadamard, NOT, CNOT and Toffoli gates by Aharonov's real encoding, in place
+of Shor's quantum Fourier transform with approximated rotations. The polynomial bound on the
+circuit size is existential, not explicit. Inputs are binary numerals, least significant bit
+first, and may end in `false` padding. The classical post-processing runs inside the circuit.
 
 ## Main results
 
-* `Cslib.Quantum.exists_uniformPhaseCircuitFamily_factor`: Shor's theorem with the phase gates
-  `S` and `Λ(S)`.
 * `Cslib.Quantum.exists_uniformCircuitFamily_factor`: Shor's theorem.
 
 ## References
 
 * [P. W. Shor, *Polynomial-time algorithms for prime factorization and discrete logarithms on a
-  quantum computer*][Shor1997], §5
-* [Kitaev, Shen, Vyalyi, *Classical and Quantum Computation*][KitaevShenVyalyi2002]
+  quantum computer*][Shor1997], §5 (arXiv:quant-ph/9508027v2, pp. 15–19)
+* [Kitaev, Shen, Vyalyi, *Classical and Quantum Computation*][KitaevShenVyalyi2002], §13.5
 -/
 
 public section
@@ -79,56 +82,23 @@ namespace Cslib.Quantum
 
 open Finset Real Cslib.BitString Turing.MultiTapeTM
 
-/-! ### The layout of Kitaev's control qubits -/
-
-private theorem kitaevLayout_symm_apply (m K : ℕ) (j : Fin (m * 2 * K)) :
-    (kitaevLayout m K).symm j =
-      ((⟨j / K / 2, by
-          have := j.isLt
-          rcases Nat.eq_zero_or_pos K with rfl | hK
-          · simp at this
-          · rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (by positivity)]
-            nlinarith⟩, decide (j / K % 2 = 1)),
-        ⟨j % K, Nat.mod_lt _ (by
-          rcases Nat.eq_zero_or_pos K with rfl | hK
-          · have := j.isLt
-            simp at this
-          · exact hK)⟩) := by
-  rw [Equiv.symm_apply_eq]
-  ext
-  simp only [kitaevLayout, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map, Equiv.refl_apply,
-    finProdFinEquiv_apply_val]
-  have h2 : ((finTwoEquiv.symm (decide (j / K % 2 = 1)) : Fin 2) : ℕ) = j / K % 2 := by
-    rcases Nat.mod_two_eq_zero_or_one (j / K) with h | h <;> simp [h] <;> rfl
-  rw [h2]
-  have := Nat.div_add_mod (j / K) 2
-  have := Nat.div_add_mod (j : ℕ) K
-  nlinarith
-
-private theorem kitaevExps_eq (m K : ℕ) :
-    kitaevExps m K = (List.range (m * 2 * K)).map fun j => 2 ^ (j / K / 2) := by
-  refine List.ext_getElem (by simp [kitaevExps]) fun i _ _ => ?_
-  simp [kitaevExps, kitaevExp, kitaevLayout_symm_apply]
-
-private theorem kitaevMask_eq (m K : ℕ) :
-    kitaevMask m K = (List.range (m * 2 * K)).map fun j => decide (j / K % 2 = 1) := by
-  refine List.ext_getElem (by simp [kitaevMask]) fun i _ _ => ?_
-  simp [kitaevMask, kitaevLayout_symm_apply]
-
 /-! ### Shor's circuit -/
 
 /-- The input preparation for `k` blocks of `B` qubits from qubit `n` on: CNOT gates copy the `n`
-input qubits onto the qubits `t, …, t + n - 1` of each block, and NOT gates set qubit `t + 2 n`
-of each block. -/
+input qubits onto the qubits `t, …, t + n - 1` of each block (the copy `r` for block `r / n` and
+input qubit `r % n`), and NOT gates set qubit `t + 2 n` of each block. -/
 private def shorPrepCodes (n B t k : ℕ) : List GateCode :=
-  ((List.range k).flatMap fun j => (List.range n).map fun i => ⟨false, n + j * B + t + i, [i]⟩) ++
-    (List.range k).map fun j => (⟨false, n + j * B + t + 2 * n, []⟩ : GateCode)
+  (List.range (k * n)).map (fun r => ⟨false, n + r / n * B + t + r % n, [r % n]⟩) ++
+    GateCode.flipCodes ((List.range k).map fun j => n + j * B + t + 2 * n)
 
 /-- The order-finding exponent list of Shor's circuit on inputs of length `n`. -/
 private abbrev shorExps (n : ℕ) : List ℕ := kitaevExps (2 * n) (800 * (n + 3))
 
-/-- The gates of one block of Shor's circuit: a random base on the `n` qubits after the
-`t = 4 n · 800 (n + 3)` control qubits, followed by Kitaev's order finding. -/
+/-- The gates of one block of `W + n` qubits of Shor's circuit: the `t = 4 n · 800 (n + 3)`
+control qubits, the modulus `N` on the `n` qubits after them, then the work register, and the
+`n` qubits of the base after the first `W`. A random base from Hadamard gates on the qubits
+`W, …, W + n - 1`, copied to the `n` qubits after the modulus, is followed by Kitaev's order
+finding. -/
 private def shorBlockCodes (C : ℕ × List ℕ → List GateCode) (W n : ℕ) : List PhaseGateCode :=
   (randomBaseCodes W (2 * n * 2 * (800 * (n + 3)) + n) n).map (⟨false, ·⟩) ++
     kitaevCodes (2 * n * 2 * (800 * (n + 3))) (kitaevMask (2 * n) (800 * (n + 3)))
@@ -145,56 +115,20 @@ private def shorGates (C : ℕ × List ℕ → List GateCode) (W : ℕ) (R : Lis
     (R ++ (List.range n).map fun i => (⟨false, i, [n + 24 * n * (W + n) + i]⟩ : GateCode)).map
       (⟨false, ·⟩)
 
-section PolyTime
-
-variable {γ : Type} {enc : γ ↪ List Bool}
-
-private theorem shorPrepCodes_polyTime {n B t k : γ → ℕ}
+private theorem shorPrepCodes_polyTime {γ : Type} {enc : γ ↪ List Bool} {n B t k : γ → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hB : ComputableInPolyTime B enc encUnary)
     (ht : ComputableInPolyTime t enc encUnary) (hk : ComputableInPolyTime k enc encUnary) :
     ComputableInPolyTime (fun a => shorPrepCodes (n a) (B a) (t a) (k a)) enc
       (encList encGateCode) := by
-  polytime [shorPrepCodes]
+  polytime [shorPrepCodes, GateCode.flipCodes]
 
-private theorem randomBaseCodes_polyTime {W o n : γ → ℕ}
-    (hW : ComputableInPolyTime W enc encUnary) (ho : ComputableInPolyTime o enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) :
-    ComputableInPolyTime (fun a => randomBaseCodes (W a) (o a) (n a)) enc
-      (encList encGateCode) := by
-  have := computableInPolyTime_hadamardCodes hW hn
-  polytime [randomBaseCodes]
-
-private theorem repeatCodes_polyTime {W o k : γ → ℕ} {gs : γ → List PhaseGateCode}
-    (hW : ComputableInPolyTime W enc encUnary) (ho : ComputableInPolyTime o enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary)
-    (hgs : ComputableInPolyTime gs enc (encList encPhaseGateCode)) :
-    ComputableInPolyTime (fun a => repeatCodes (W a) (o a) (k a) (gs a)) enc
-      (encList encPhaseGateCode) := by
-  polytime [repeatCodes, PhaseGateCode.relabel, GateCode.relabel]
-
-private theorem kitaevCodes_polyTime {t : γ → ℕ} {mask : γ → List Bool}
-    {C : γ → List GateCode} (ht : ComputableInPolyTime t enc encUnary)
-    (hmask : ComputableInPolyTime mask enc (encList encBool))
-    (hC : ComputableInPolyTime C enc (encList encGateCode)) :
-    ComputableInPolyTime (fun a => kitaevCodes (t a) (mask a) (C a)) enc
-      (encList encPhaseGateCode) := by
-  have := computableInPolyTime_hadamardCodes (ComputableInPolyTime.const (encIn := enc) 0) ht
-  polytime [kitaevCodes, sCodes, sCode]
-
-private theorem shorTail_polyTime {n o : γ → ℕ} {R : γ → List GateCode}
-    (hn : ComputableInPolyTime n enc encUnary) (ho : ComputableInPolyTime o enc encUnary)
+private theorem shorTail_polyTime {γ : Type} {enc : γ ↪ List Bool} {n o : γ → ℕ}
+    {R : γ → List GateCode} (hn : ComputableInPolyTime n enc encUnary)
+    (ho : ComputableInPolyTime o enc encUnary)
     (hR : ComputableInPolyTime R enc (encList encGateCode)) :
     ComputableInPolyTime (fun a => (R a ++ (List.range (n a)).map fun i =>
       (⟨false, i, [o a + i]⟩ : GateCode)).map (⟨false, ·⟩ : GateCode → PhaseGateCode)) enc
       (encList encPhaseGateCode) := by
-  polytime
-
-end PolyTime
-
-private theorem shorExps_polyTime : ComputableInPolyTime shorExps encUnary (encList encNat) := by
-  change ComputableInPolyTime (fun n => kitaevExps (2 * n) (800 * (n + 3))) encUnary
-    (encList encNat)
-  simp only [kitaevExps_eq]
   polytime
 
 open ComputableInPolyTime in
@@ -205,69 +139,42 @@ private theorem shorGates_polyTime {C : ℕ × List ℕ → List GateCode} {w : 
     (hR : ComputableInPolyTime R encUnary (encList encGateCode)) :
     ComputableInPolyTime (fun n => shorGates C (w (n, shorExps n)) (R n) n) encUnary
       (encList encPhaseGateCode) := by
-  have hmask : ComputableInPolyTime (fun n => kitaevMask (2 * n) (800 * (n + 3))) encUnary
-      (encList encBool) := by
-    simp only [kitaevMask_eq]
-    polytime
-  have ht : ComputableInPolyTime (fun n => 2 * n * 2 * (800 * (n + 3))) encUnary encUnary := by
-    polytime
-  have hk : ComputableInPolyTime (fun n => 24 * n) encUnary encUnary := by
-    polytime
-  have hB := unary_add' hW id'
+  have hm : ComputableInPolyTime (fun n => 2 * n) encUnary encUnary := by polytime
+  have hK : ComputableInPolyTime (fun n => 800 * (n + 3)) encUnary encUnary := by polytime
+  have ht := unary_mul' (unary_mul' hm (const 2)) hK
+  have hk : ComputableInPolyTime (fun n => 24 * n) encUnary encUnary := by polytime
   have hblock : ComputableInPolyTime (fun n => shorBlockCodes C (w (n, shorExps n)) n) encUnary
       (encList encPhaseGateCode) := by
-    have := randomBaseCodes_polyTime hW (unary_add' ht id') id'
-    have := kitaevCodes_polyTime ht hmask (hC.comp (id'.prod shorExps_polyTime))
+    have := computableInPolyTime_randomBaseCodes hW (unary_add' ht id') id'
+    have := computableInPolyTime_kitaevCodes ht (computableInPolyTime_kitaevMask hm hK)
+      (hC.comp (id'.prod (computableInPolyTime_kitaevExps hm hK)))
     polytime [shorBlockCodes]
-  have := shorPrepCodes_polyTime id' hB ht hk
-  have := repeatCodes_polyTime hB id' hk hblock
-  have := shorTail_polyTime id' (unary_add' id' (unary_mul' hk hB)) hR
+  have := shorPrepCodes_polyTime id' (unary_add' hW id') ht hk
+  have := computableInPolyTime_repeatCodes (unary_add' hW id') id' hk hblock
+  have := shorTail_polyTime id' (unary_add' id' (unary_mul' hk (unary_add' hW id'))) hR
   polytime [shorGates]
 
 /-! ### The input preparation -/
 
 open GateCode
 
-/-- Every preparation gate is a CNOT from input qubit `a - t` onto qubit `a` of a block, for
-`t ≤ a < t + n`, or a NOT gate on qubit `t + 2 n` of a block. -/
-private theorem mem_shorPrepCodes {n B t k : ℕ} {g : GateCode} (hg : g ∈ shorPrepCodes n B t k) :
-    ∃ j < k, ∃ a, t ≤ a ∧ (a < t + n ∨ a = t + 2 * n) ∧
-      g = ⟨false, n + j * B + a, if a < t + n then [a - t] else []⟩ := by
-  simp only [shorPrepCodes, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_map]
-    at hg
-  rcases hg with ⟨j, hj, i, hi, rfl⟩ | ⟨j, hj, rfl⟩
-  · refine ⟨j, hj, t + i, by omega, by omega, ?_⟩
-    simp only [show t + i < t + n by omega, ↓reduceIte, Nat.add_sub_cancel_left, Nat.add_assoc]
-  · refine ⟨j, hj, t + 2 * n, by omega, by omega, ?_⟩
-    simp only [show ¬ t + 2 * n < t + n by omega, ↓reduceIte, Nat.add_assoc]
-
 /-- Positions in distinct blocks, or distinct positions in one block, differ. -/
 private theorem blockPos_inj {n B j j' a a' : ℕ} (ha : a < B) (ha' : a' < B)
     (h : n + j * B + a = n + j' * B + a') : j = j' ∧ a = a' :=
   Nat.mul_add_inj_right ha ha' (by omega)
 
-private theorem blockPos_lt {n B j k a : ℕ} (hj : j < k) (ha : a < B) : n + j * B + a < n + k * B :=
-  by nlinarith
+private theorem blockPos_lt {n B j k a : ℕ} (hj : j < k) (ha : a < B) :
+    n + j * B + a < n + k * B := by
+  nlinarith
 
-private theorem nodup_shorPrepCodes {n B t k : ℕ} (htB : t + 2 * n < B) :
-    ((shorPrepCodes n B t k).map target).Nodup := by
-  simp only [shorPrepCodes, List.map_append, List.map_flatMap, List.map_map]
-  refine List.nodup_append.mpr ⟨List.nodup_flatMap.mpr ⟨fun j _ => ?_, ?_⟩, ?_, ?_⟩
-  · exact List.nodup_range.map fun i i' h => by simpa [target] using h
-  · refine List.nodup_range.pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
-    simp only [Function.onFun, List.disjoint_left, List.mem_map, List.mem_range,
-      Function.comp_apply]
-    rintro _ ⟨i, hi, rfl⟩ ⟨i', hi', h⟩
-    exact hjj' (blockPos_inj (n := n) (B := B) (j := j') (j' := j) (a := t + i') (a' := t + i)
-      (by omega) (by omega) (by omega)).1.symm
-  · exact List.nodup_range.map fun j j' h =>
-      (blockPos_inj (n := n) (B := B) (j := j) (j' := j') (a := t + 2 * n) (a' := t + 2 * n)
-        (by omega) (by omega) (by simp only [Function.comp_apply] at h; omega)).1
-  · simp only [List.mem_flatMap, List.mem_map, List.mem_range, Function.comp_apply]
-    rintro _ ⟨j, hj, i, hi, rfl⟩ _ ⟨j', hj', rfl⟩ h
-    have := (blockPos_inj (n := n) (B := B) (j := j) (j' := j') (a := t + i) (a' := t + 2 * n)
-      (by omega) (by omega) (by omega)).2
-    omega
+/-- The CNOT targets of the preparation lie in the blocks, its controls on the input. -/
+private theorem shorPrep_lt {n B t k V r : ℕ} (htB : t + 2 * n < B) (hV : n + k * B ≤ V)
+    (hr : r < k * n) : r % n < n ∧ r / n < k ∧ n + r / n * B + t + r % n < V := by
+  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hr
+  have hlt := Nat.mod_lt r hn
+  have hdiv := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at hr)
+  have := blockPos_lt (n := n) (B := B) (a := t + r % n) hdiv (by omega)
+  exact ⟨hlt, hdiv, by omega⟩
 
 /-- **The input preparation**: started on the input `x` of length `n`, the preparation keeps the
 qubits outside the blocks, and writes `x` on the qubits `t, …, t + n - 1` and a one on qubit
@@ -278,53 +185,67 @@ private theorem readBit_shorPrep {n B t k V : ℕ} (htB : t + 2 * n < B) (hV : n
       readBit (classicalRun (shorPrepCodes n B t k) (inputState V x)) q =
         readBit (inputState V x) q) ∧
     ∀ j < k, ∀ a < B, readBit (classicalRun (shorPrepCodes n B t k) (inputState V x))
-      (n + j * B + a) = if t ≤ a ∧ a < t + n then x.getD (a - t) false else decide (a = t + 2 * n)
-    := by
-  have hlt : ∀ g ∈ shorPrepCodes n B t k, target g < V := fun g hg => by
-    obtain ⟨j, hj, a, -, ha, rfl⟩ := mem_shorPrepCodes hg
-    have := blockPos_lt (n := n) hj (show a < B by omega)
-    exact this.trans_le hV
-  have hread : ∀ g ∈ shorPrepCodes n B t k, ∀ g' ∈ shorPrepCodes n B t k,
-      target g ∉ controls g' := fun g hg g' hg' => by
-    obtain ⟨j, -, a, ha, -, rfl⟩ := mem_shorPrepCodes hg
-    obtain ⟨j', -, a', -, -, rfl⟩ := mem_shorPrepCodes hg'
-    simp only
-    split_ifs with h
-    · simp only [List.mem_singleton]
-      omega
-    · exact List.not_mem_nil
-  have hrun {g : GateCode} (hg : g ∈ shorPrepCodes n B t k) :=
-    readBit_classicalRun_of_mem hlt (nodup_shorPrepCodes htB) hread (inputState V x) hg
+      (n + j * B + a) =
+        if t ≤ a ∧ a < t + n then x.getD (a - t) false else decide (a = t + 2 * n) := by
+  have hdiv {r : ℕ} (hr : r < k * n) : r / n < k ∧ r % n < n :=
+    ⟨(shorPrep_lt htB hV hr).2.1, (shorPrep_lt htB hV hr).1⟩
+  have hcopy := readBit_classicalRun_cnotCopy (m := V) (k := k * n)
+    (fun r => n + r / n * B + t + r % n) (fun r => r % n)
+    (fun r hr => (shorPrep_lt htB hV hr).2.2)
+    (fun r hr r' hr' h => by
+      have := (hdiv hr).2
+      have := (hdiv hr').2
+      have hj := blockPos_inj (n := n) (B := B) (j := r / n) (j' := r' / n) (a := t + r % n)
+        (a' := t + r' % n) (by omega) (by omega) (by omega)
+      have h1 := Nat.div_add_mod r n
+      have h2 := Nat.div_add_mod r' n
+      rw [hj.1] at h1
+      omega)
+    (fun r _ r' hr' => by have := (hdiv hr').2; omega) (inputState V x)
+  dsimp only at hcopy
+  have hflip := readBit_classicalRun_flipCodes (m := V)
+    (S := (List.range k).map fun j => n + j * B + t + 2 * n)
+    (List.nodup_range.map fun j j' h => (blockPos_inj (n := n) (B := B) (j := j) (j' := j')
+      (a := t + 2 * n) (a' := t + 2 * n) htB htB (by omega)).1)
+    (fun c hc => by
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
+      have := blockPos_lt (n := n) (B := B) (List.mem_range.mp hj) htB
+      omega)
   have hx0 : ∀ q, n ≤ q → readBit (inputState V x) q = false := fun q hq =>
     readBit_inputState_of_le (by omega)
-  refine ⟨fun q hq => readBit_classicalRun_of_forall_ne (fun g hg => ?_) _, fun j hj a ha => ?_⟩
-  · obtain ⟨j, hj, a, -, ha, rfl⟩ := mem_shorPrepCodes hg
-    have := blockPos_lt (n := n) hj (show a < B by omega)
-    simp only
+  simp only [shorPrepCodes, classicalRun_append, hflip, List.mem_map, List.mem_range]
+  refine ⟨fun q hq => ?_, fun j hj a ha => ?_⟩
+  · rw [hcopy.2 q fun r hr => by
+      have := (hdiv hr).2
+      have := blockPos_lt (n := n) (B := B) (a := t + r % n) (hdiv hr).1 (by omega)
+      omega]
+    rw [decide_eq_false, Bool.xor_false]
+    rintro ⟨j, hj, h⟩
+    have := blockPos_lt (n := n) (B := B) hj htB
     omega
-  by_cases hmem : t ≤ a ∧ (a < t + n ∨ a = t + 2 * n)
-  · have hg : (⟨false, n + j * B + a, if a < t + n then [a - t] else []⟩ : GateCode) ∈
-        shorPrepCodes n B t k := by
-      simp only [shorPrepCodes, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_map]
-      rcases hmem.2 with h | h
-      · exact .inl ⟨j, hj, a - t, by omega, by
-        simp only [h, ↓reduceIte, GateCode.mk.injEq, true_and, and_true]
-        omega⟩
-      · exact .inr ⟨j, hj, by
-          simp only [h, show ¬ t + 2 * n < t + n by omega, ↓reduceIte, Nat.add_assoc]⟩
-    rw [hrun hg]
-    dsimp only
-    rw [hx0 _ (by omega)]
-    rcases hmem.2 with h | h
-    · simp [h, hmem.1, readBit_inputState (x := x) (m := V) (by omega), List.getD_eq_getElem?_getD]
-    · simp [h, show ¬ 2 * n < n by omega]
-  · rw [readBit_classicalRun_of_forall_ne (fun g hg => ?_), hx0 _ (by omega)]
-    · simp only [show ¬ (t ≤ a ∧ a < t + n) by omega, show a ≠ t + 2 * n by omega, ↓reduceIte,
-        decide_false]
-    obtain ⟨j', -, a', ha', ha'', rfl⟩ := mem_shorPrepCodes hg
-    intro h
-    have := blockPos_inj (n := n) (B := B) (by omega) ha h
-    omega
+  have hmem : (∃ j' < k, n + j' * B + t + 2 * n = n + j * B + a) ↔ a = t + 2 * n :=
+    ⟨fun ⟨j', _, h⟩ => (blockPos_inj (n := n) (B := B) (j := j') (j' := j)
+      (a := t + 2 * n) htB ha (by omega)).2.symm, fun h => ⟨j, hj, by omega⟩⟩
+  by_cases hin : t ≤ a ∧ a < t + n
+  · have hr : j * n + (a - t) < k * n := by
+      have := Nat.mul_le_mul_right n hj
+      rw [Nat.succ_mul] at this
+      omega
+    have hd : (j * n + (a - t)) / n = j ∧ (j * n + (a - t)) % n = a - t := by
+      rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega),
+        Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+      simp
+    have := hcopy.1 _ hr
+    rw [hd.1, hd.2] at this
+    rw [show n + j * B + a = n + j * B + t + (a - t) by omega, this, hx0 _ (by omega),
+      readBit_inputState (by omega), show n + j * B + t + (a - t) = n + j * B + a by omega]
+    simp [hmem, hin, show a ≠ t + 2 * n by omega]
+  · rw [hcopy.2 _ fun r hr h => hin ?_, hx0 _ (by omega)]
+    · simp [hmem, hin]
+    · have := (hdiv hr).2
+      have := blockPos_inj (n := n) (B := B) (j := j) (j' := r / n) (a := a) (a' := t + r % n)
+        ha (by omega) (by omega)
+      omega
 
 /-- The start state of a block: zeros, `N` on the qubits `t, …, t + n - 1` and a one on qubit
 `t + 2 n`. -/
@@ -338,7 +259,6 @@ private theorem readBit_blockInput {n t B N a : ℕ} (hn : 0 < n) (hB : t + 3 * 
       show a ≠ t + 2 * n by omega]
   by_cases h2 : a < t + n
   · simp [h1, h2, show a < t + n + n by omega]
-  have h1' : t ≤ a := by omega
   by_cases h3 : a < t + n + n
   · simp [h2, h3, lowBits, List.getElem?_range (show a - (t + n) < n by omega),
       show a ≠ t + 2 * n by omega]
@@ -369,21 +289,13 @@ private theorem ofFn_readBit_shorPost {V ℓ n : ℕ} (hnℓ : n ≤ ℓ) (hV : 
         (List.range n).map fun i => ⟨false, i, [ℓ + i]⟩) Y) i) =
       F (List.ofFn fun i : Fin ℓ => readBit Y i) := by
   set b : BitString ℓ := fun i => readBit Y i
-  have hlen : (List.ofFn b ++ List.ofFn (0 : BitString n)).length ≤ V := by
-    simp only [List.length_append, List.length_ofFn]
-    omega
   have hYeq : Y = inputState V (List.ofFn b ++ List.ofFn (0 : BitString n)) :=
     funext_readBit fun q => by
-      rw [readBit_inputState hlen, List.getD_eq_getElem?_getD]
-      by_cases hq : q < ℓ
-      · simp [List.getElem?_append_left (show q < (List.ofFn b).length by simpa), hq, b]
-      · rw [hY q (by omega)]
-        by_cases hq' : q < ℓ + n
-        · simp only [List.getElem?_append_right (show (List.ofFn b).length ≤ q by simpa using hq),
-            List.length_ofFn, List.getElem?_ofFn, show q - ℓ < n by omega]
-          rfl
-        · rw [List.getElem?_eq_none (by simp only [List.length_append, List.length_ofFn]; omega)]
-          rfl
+      rw [readBit_inputState_append hV]
+      split_ifs with hq
+      · rfl
+      · exact hY q (by omega)
+      · exact hY q (by omega)
   set Z := inputState V (List.ofFn b ++ List.ofFn (Cslib.BitString.ofList n
     (List.zipWith xor ((List.ofFn b).take n) (F (List.ofFn b)))))
   have hRY : classicalRun R Y = Z := by
@@ -412,48 +324,6 @@ private theorem take_drop_ofFn_readBit {V ℓ a c : ℕ} (h : a + c ≤ ℓ) (Y 
   refine List.ext_getElem (by simp; omega) fun i h₁ _ => ?_
   simp
 
-/-- **The output of Shor's circuit is a factor** when `N` is a prime power that is not prime, or
-when some block `j < k` of the measured bits gives one: `gcd (x_j, N)` or
-`orderFactor N x_j φ_j`. -/
-private theorem shorOutput_eq {n m K W k ℓ V : ℕ} (hℓ : n + k * (W + n) ≤ ℓ)
-    (ht : m * 2 * K ≤ W) (Y : Fin V → Bool) {N : ℕ} (hN : N < 2 ^ n)
-    (hYN : lsbValue (List.ofFn fun i : Fin n => readBit Y i) = N)
-    (h : IsPrimePow N ∧ ¬ N.Prime ∨ ∃ j < k,
-      Nat.gcd (lsbValue (List.ofFn fun i : Fin n =>
-        readBit Y (n + j * (W + n) + (W + i)))) N ∈ N.properDivisors.erase 1 ∨
-      orderFactor N (lsbValue (List.ofFn fun i : Fin n => readBit Y (n + j * (W + n) + (W + i))))
-        (phaseDecodeBits m K (List.ofFn fun i : Fin (m * 2 * K) =>
-          readBit Y (n + j * (W + n) + i))) ∈ N.properDivisors.erase 1) :
-    lsbValue (shorOutput n m K W k (List.ofFn fun i : Fin ℓ => readBit Y i)) ∈
-      N.properDivisors.erase 1 := by
-  set bits := List.ofFn fun i : Fin ℓ => readBit Y i
-  have hk : n ≤ ℓ := le_trans (Nat.le_add_right _ _) hℓ
-  have hN' : lsbValue (bits.take n) = N := by
-    rw [show bits.take n = (bits.drop 0).take n by rw [List.drop_zero],
-      take_drop_ofFn_readBit (by omega)]
-    simpa using hYN
-  have hblock (j : ℕ) (hj : j < k) :
-      blockBase n W j bits = lsbValue (List.ofFn fun i : Fin n =>
-        readBit Y (n + j * (W + n) + (W + i))) ∧
-      blockPhase n m K W j bits = phaseDecodeBits m K (List.ofFn fun i : Fin (m * 2 * K) =>
-        readBit Y (n + j * (W + n) + i)) := by
-    have : (j + 1) * (W + n) ≤ k * (W + n) := Nat.mul_le_mul_right _ hj
-    refine ⟨?_, ?_⟩
-    · rw [blockBase, take_drop_ofFn_readBit (by nlinarith)]
-      simp only [Nat.add_assoc]
-    · rw [blockPhase, take_drop_ofFn_readBit (by nlinarith)]
-  have hsel := selectFactor_mem (cands := blockCands n m K W k N bits) (N := N) (by
-    refine h.imp id fun ⟨j, hj, hj'⟩ => ?_
-    obtain ⟨hb, hp⟩ := hblock j hj
-    rcases hj' with hg | ho
-    · exact ⟨_, List.mem_append_left _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩),
-        hb ▸ hg⟩
-    · exact ⟨_, List.mem_append_right _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩),
-        hb ▸ hp ▸ ho⟩)
-  have hlt : selectFactor N (blockCands n m K W k N bits) < 2 ^ n :=
-    (Nat.mem_properDivisors.mp (Finset.mem_of_mem_erase hsel)).2.trans hN
-  rwa [shorOutput, hN', lsbValue_lowBits hlt]
-
 /-! ### Probabilities -/
 
 /-- A classical circuit reaches `E` at least as often as the state is in `G` when it maps every
@@ -471,21 +341,21 @@ private theorem measureProb_le_eval_ofCodes {V : ℕ} {T : List GateCode} (hT : 
 /-! ### The run of Shor's circuit -/
 
 private theorem isClassical_shorPrepCodes {n B t k V : ℕ} (htB : t + 2 * n < B)
-    (hV : n + k * B ≤ V) : IsClassical V (shorPrepCodes n B t k) := fun g hg => by
-  obtain ⟨j, hj, a, ha, ha', rfl⟩ := mem_shorPrepCodes hg
-  have := blockPos_lt (n := n) hj (show a < B by omega)
-  refine ⟨rfl, ?_⟩
-  split_ifs with h
-  · refine ⟨by simp, by simp; omega, by simp; omega⟩
-  · exact ⟨by simp, by simp, by simp; omega⟩
+    (hV : n + k * B ≤ V) : IsClassical V (shorPrepCodes n B t k) := by
+  refine IsClassical.append.mpr ⟨isClassical_cnotCopy _ _ (fun r hr => ?_) (fun r hr => ?_)
+    fun r hr => ?_, isClassical_flipCodes fun c hc => ?_⟩
+  all_goals first
+    | obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
+      have := blockPos_lt (n := n) (B := B) (List.mem_range.mp hj) htB
+      omega
+    | have hd := shorPrep_lt htB hV hr
+      omega
 
 private theorem isClassical_shorTail {W n V : ℕ} {R : List GateCode}
     (hV : n + 24 * n * (W + n) + n ≤ V) (hRcl : IsClassical V R) :
-    IsClassical V (R ++ (List.range n).map fun i => ⟨false, i, [n + 24 * n * (W + n) + i]⟩) := by
-  refine IsClassical.append.mpr ⟨hRcl, fun g hg => ?_⟩
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-  have hi := List.mem_range.mp hi
-  exact ⟨rfl, by simp, by simp; omega, by simp; omega⟩
+    IsClassical V (R ++ (List.range n).map fun i => ⟨false, i, [n + 24 * n * (W + n) + i]⟩) :=
+  IsClassical.append.mpr ⟨hRcl, isClassical_cnotCopy _ _ (fun i hi => by omega)
+    (fun i hi => by omega) fun i hi => by omega⟩
 
 /-- Shor's circuit is well formed. -/
 private theorem wellFormed_shorGates {C : ℕ × List ℕ → List GateCode} {W : ℕ}
@@ -497,7 +367,7 @@ private theorem wellFormed_shorGates {C : ℕ × List ℕ → List GateCode} {W 
   rcases hc with (hc | hc) | hc
   · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hc
     rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp [shorPrepCodes] at hg
+    · simp [shorPrepCodes, GateCode.flipCodes] at hg
     · exact (isClassical_shorPrepCodes (by omega) (by omega) g hg).2
   · exact wellFormed_repeatCodes (by omega) hblk c hc
   · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hc
@@ -520,6 +390,27 @@ private theorem run_shorGates {C : ℕ × List ℕ → List GateCode} {W : ℕ} 
     Circuit.ofPhaseCodes_map, Circuit.ofPhaseCodes_map,
     Circuit.eval_ofCodes_ket (isClassical_shorPrepCodes (by omega) hV)]
 
+/-- Some block `j < 24 n` of the outcome `Y` of the repeated order finding finds a divisor of `N`
+other than `1` and `N`: `gcd (x_j, N)` for its base `x_j`, or `orderFactor N x_j φ_j` for its
+decoded phase `φ_j`. -/
+private abbrev ShorBlockFinds (n W N : ℕ) {V : ℕ} (Y : Fin V → Bool) : Prop :=
+  ∃ j < 24 * n,
+    Nat.gcd (lsbValue (List.ofFn fun i : Fin n => readBit Y (n + j * (W + n) + (W + i)))) N ∈
+      N.properDivisors.erase 1 ∨
+    orderFactor N (lsbValue (List.ofFn fun i : Fin n => readBit Y (n + j * (W + n) + (W + i))))
+        (phaseDecodeBits (2 * n) (800 * (n + 3)) (List.ofFn fun i : Fin (2 * n * 2 *
+          (800 * (n + 3))) => readBit Y (n + j * (W + n) + i))) ∈
+      N.properDivisors.erase 1
+
+/-- The reversible classical codes `R` add `x ⊕ shorOutput (bits)` to the `n` zero qubits after
+the measured bits `bits`, whose first `n` bits are `x`. -/
+private abbrev ShorPostSpec (n W V : ℕ) (R : List GateCode) : Prop :=
+  ∀ (b : BitString (n + 24 * n * (W + n))) (y : BitString n),
+    (Circuit.ofCodes V R).eval (ket (inputState V (List.ofFn b ++ List.ofFn y))) =
+      ket (inputState V (List.ofFn b ++ List.ofFn (y + Cslib.BitString.ofList n
+        (List.zipWith xor ((List.ofFn b).take n)
+          (shorOutput n (2 * n) (800 * (n + 3)) W (24 * n) (List.ofFn b))))))
+
 /-- **A successful block yields a factor**: an outcome `Y` of the repeated order finding on the
 prepared input, in its support, is mapped by the post-processing to an outcome whose first `n`
 bits are a divisor of `N` other than `1` and `N`, when `N` is a prime power that is not prime or
@@ -528,24 +419,12 @@ private theorem shorPost_mem {C : ℕ × List ℕ → List GateCode} {W : ℕ} {
     {n V : ℕ} (hblk : ∀ c ∈ shorBlockCodes C W n, c.WellFormed (W + n))
     (htW : 2 * n * 2 * (800 * (n + 3)) + 2 * n < W) (hV : n + 24 * n * (W + n) + n ≤ V)
     (hRcl : IsClassical V R)
-    (hRrun : ∀ (b : BitString (n + 24 * n * (W + n))) (y : BitString n),
-      (Circuit.ofCodes V R).eval (ket (inputState V (List.ofFn b ++ List.ofFn y))) =
-        ket (inputState V (List.ofFn b ++ List.ofFn (y + Cslib.BitString.ofList n
-          (List.zipWith xor ((List.ofFn b).take n)
-            (shorOutput n (2 * n) (800 * (n + 3)) W (24 * n) (List.ofFn b)))))))
+    (hRrun : ShorPostSpec n W V R)
     {x : List Bool} (hx : x.length = n) (Y : Fin V → Bool)
     (hY : (Circuit.run (Circuit.ofPhaseCodes V (repeatCodes (W + n) n (24 * n)
       (shorBlockCodes C W n))) (classicalRun (shorPrepCodes n (W + n) (2 * n * 2 * (800 * (n + 3)))
         (24 * n)) (inputState V x))).ofLp Y ≠ 0)
-    (h : IsPrimePow (lsbValue x) ∧ ¬ (lsbValue x).Prime ∨ ∃ j < 24 * n,
-      Nat.gcd (lsbValue (List.ofFn fun i : Fin n =>
-        readBit Y (n + j * (W + n) + (W + i)))) (lsbValue x) ∈
-          (lsbValue x).properDivisors.erase 1 ∨
-      orderFactor (lsbValue x)
-          (lsbValue (List.ofFn fun i : Fin n => readBit Y (n + j * (W + n) + (W + i))))
-        (phaseDecodeBits (2 * n) (800 * (n + 3)) (List.ofFn fun i : Fin (2 * n * 2 *
-          (800 * (n + 3))) => readBit Y (n + j * (W + n) + i))) ∈
-          (lsbValue x).properDivisors.erase 1) :
+    (h : IsPrimePow (lsbValue x) ∧ ¬ (lsbValue x).Prime ∨ ShorBlockFinds n W (lsbValue x) Y) :
     classicalRun (R ++ (List.range n).map fun i => ⟨false, i, [n + 24 * n * (W + n) + i]⟩) Y ∈
       univ.filter fun Z : Fin V → Bool =>
         lsbValue (List.ofFn fun i : Fin n => readBit Z i) ∈
@@ -562,17 +441,25 @@ private theorem shorPost_mem {C : ℕ × List ℕ → List GateCode} {W : ℕ} {
     · rw [readBit_of_le _ (not_lt.mp hqV), readBit_of_le _ (not_lt.mp hqV)]
   have hout := ofFn_readBit_shorPost (ℓ := n + 24 * n * (W + n))
     (F := shorOutput n (2 * n) (800 * (n + 3)) W (24 * n)) (Nat.le_add_right _ _) hV hRcl
-    (fun b => length_lowBits _ _) hRrun Y fun q hq =>
+    (fun _ => length_shorOutput ..) hRrun Y fun q hq =>
       (hagree q (.inr hq)).trans (readBit_inputState_of_le (by omega))
-  have hYN : lsbValue (List.ofFn fun i : Fin n => readBit Y i) = lsbValue x := by
+  set bits := List.ofFn fun i : Fin (n + 24 * n * (W + n)) => readBit Y i
+  have hYN : lsbValue (bits.take n) = lsbValue x := by
+    rw [← List.drop_zero (l := bits), take_drop_ofFn_readBit (by omega)]
     congr 1
     refine List.ext_getElem (by simp [hx]) fun i hi hi' => ?_
-    simp only [List.getElem_ofFn, hagree i (.inl (by simpa using hi)),
+    simp only [List.getElem_ofFn, Nat.zero_add, hagree i (.inl (by simpa using hi)),
       readBit_inputState (show x.length ≤ V by omega), List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hi', Option.getD_some]
-  have hNlt : lsbValue x < 2 ^ n := hx ▸ lsbValue_lt x
-  rw [mem_filter, hout]
-  exact ⟨mem_univ _, shorOutput_eq le_rfl (by omega) Y hNlt hYN h⟩
+  rw [mem_filter, hout, ← hYN]
+  refine ⟨mem_univ _, lsbValue_shorOutput_mem ?_⟩
+  rw [hYN]
+  refine h.imp id fun ⟨j, hj, hj'⟩ => ⟨j, hj, ?_⟩
+  have hj1 : (j + 1) * (W + n) ≤ 24 * n * (W + n) := Nat.mul_le_mul_right _ hj
+  rw [Nat.succ_mul] at hj1
+  rw [take_drop_ofFn_readBit (a := n + j * (W + n) + W) (c := n) (by omega),
+    take_drop_ofFn_readBit (a := n + j * (W + n)) (c := 2 * n * 2 * (800 * (n + 3))) (by omega)]
+  simpa only [Nat.add_assoc] using hj'
 
 /-- **Shor's circuit with phase gates finds a factor with probability at least `2 / 3`**, given
 the guarantee of repeated order finding (`Cslib.Quantum.exists_kitaevRepeat_factor`) for its
@@ -581,11 +468,7 @@ private theorem two_thirds_le_run_shorGates {C : ℕ × List ℕ → List GateCo
     {R : List GateCode} {n V : ℕ} (hblk : ∀ c ∈ shorBlockCodes C W n, c.WellFormed (W + n))
     (htW : 2 * n * 2 * (800 * (n + 3)) + 3 * n ≤ W) (hV : n + 24 * n * (W + n) + n ≤ V)
     (hRcl : IsClassical V R)
-    (hRrun : ∀ (b : BitString (n + 24 * n * (W + n))) (y : BitString n),
-      (Circuit.ofCodes V R).eval (ket (inputState V (List.ofFn b ++ List.ofFn y))) =
-        ket (inputState V (List.ofFn b ++ List.ofFn (y + Cslib.BitString.ofList n
-          (List.zipWith xor ((List.ofFn b).take n)
-            (shorOutput n (2 * n) (800 * (n + 3)) W (24 * n) (List.ofFn b)))))))
+    (hRrun : ShorPostSpec n W V R)
     {x : List Bool} (hx : x.length = n) (hN : 1 < lsbValue x) (hp : ¬ (lsbValue x).Prime)
     (hrep : ¬ IsPrimePow (lsbValue x) → ∀ X : Fin V → Bool,
       (∀ j < 24 * n, ∀ i < W + n, readBit X (n + j * (W + n) + i) =
@@ -595,15 +478,7 @@ private theorem two_thirds_le_run_shorGates {C : ℕ × List ℕ → List GateCo
           exp (-((800 * (n + 3) : ℕ) : ℝ) / 800))) ^ (24 * n) ≤
         measureProb (Circuit.run (Circuit.ofPhaseCodes V (repeatCodes (W + n) n (24 * n)
           (shorBlockCodes C W n))) X)
-          (univ.filter fun Y => ∃ j < 24 * n,
-            Nat.gcd (lsbValue (List.ofFn fun i : Fin n =>
-              readBit Y (n + j * (W + n) + (W + i)))) (lsbValue x) ∈
-                (lsbValue x).properDivisors.erase 1 ∨
-            orderFactor (lsbValue x)
-                (lsbValue (List.ofFn fun i : Fin n => readBit Y (n + j * (W + n) + (W + i))))
-              (phaseDecodeBits (2 * n) (800 * (n + 3)) (List.ofFn fun i : Fin (2 * n * 2 *
-                (800 * (n + 3))) => readBit Y (n + j * (W + n) + i))) ∈
-                (lsbValue x).properDivisors.erase 1)) :
+          (univ.filter fun Y => ShorBlockFinds n W (lsbValue x) Y)) :
     2 / 3 ≤ measureProb (Circuit.run (Circuit.ofPhaseCodes V (shorGates C W R n))
       (inputState V x)) (univ.filter fun Y =>
         lsbValue (List.ofFn fun i : Fin n => readBit Y i) ∈
@@ -639,7 +514,8 @@ private theorem shorPost_polyTime {w : ℕ × List ℕ → ℕ}
     (hw : ComputableInPolyTime w (encProd encUnary (encList encNat)) encUnary) :
     ComputableInPolyTime (shorPost w) (encProd encUnary encBits) encBits := by
   have hW : ComputableInPolyTime (fun n => w (n, shorExps n)) encUnary encUnary :=
-    hw.comp (ComputableInPolyTime.id'.prod shorExps_polyTime)
+    hw.comp (ComputableInPolyTime.id'.prod
+      (computableInPolyTime_kitaevExps (by polytime) (by polytime)))
   have hout := shorOutput_polyTime (n := id) (m := fun n => 2 * n) (K := fun n => 800 * (n + 3))
     (k := fun n => 24 * n) ComputableInPolyTime.id' (by polytime) (by polytime) hW (by polytime)
   have htake : ComputableInPolyTime (fun q : ℕ × List Bool => q.2.take q.1)
@@ -656,11 +532,10 @@ private theorem readBit_init {m : ℕ} (z : Fin (m + 1) → Bool) {i : ℕ} (hi 
   rfl
 
 /-- **Shor's theorem with phase gates**: a polynomial-time uniform family of quantum circuits
-over the Hadamard, NOT, CNOT and Toffoli gates and the phase gates `S`, `Λ(S)` and their inverses
-finds, for every input `x` that is the binary numeral (least significant bit first) of a
-composite number `N`, a divisor of `N` other than `1` and `N` on its first `|x|` qubits with
-probability at least `2 / 3`. -/
-theorem exists_uniformPhaseCircuitFamily_factor :
+over the Hadamard, NOT, CNOT and Toffoli gates and the phase gate `S` finds, for every input `x`
+that is the binary numeral (least significant bit first) of a composite number `N`, a divisor of
+`N` other than `1` and `N` on its first `|x|` qubits with probability at least `2 / 3`. -/
+private theorem exists_uniformPhaseCircuitFamily_factor :
     ∃ F : UniformPhaseCircuitFamily, ∀ x : List Bool, 1 < lsbValue x → ¬ (lsbValue x).Prime →
       2 / 3 ≤ measureProb (Circuit.run (Circuit.ofPhaseCodes (F.width x.length)
           (F.gates x.length)) (inputState (F.width x.length) x))
@@ -668,7 +543,8 @@ theorem exists_uniformPhaseCircuitFamily_factor :
           (lsbValue x).properDivisors.erase 1) := by
   obtain ⟨w, C, -, hw, hC, hwle, -, hcl, hrep⟩ := exists_kitaevRepeat_factor
   have hW : ComputableInPolyTime (fun n => w (n, shorExps n)) encUnary encUnary :=
-    hw.comp (ComputableInPolyTime.id'.prod shorExps_polyTime)
+    hw.comp (ComputableInPolyTime.id'.prod
+      (computableInPolyTime_kitaevExps (by polytime) (by polytime)))
   have htW (n : ℕ) : 2 * n * 2 * (800 * (n + 3)) + 3 * n ≤ w (n, shorExps n) := by
     have := hwle n (shorExps n)
     rw [show (shorExps n).length = 2 * n * 2 * (800 * (n + 3)) by simp [kitaevExps]] at this

@@ -11,15 +11,11 @@ public import CslibFrontier.Algorithms.Quantum.OrderRecovery
 public import CslibFrontier.Algorithms.Quantum.PhaseDecoderBits
 public import Mathlib.Algebra.IsPrimePow
 public import CslibFrontier.Foundations.Data.BitString.Counter
-public import Mathlib.Data.Nat.NthRoot.Defs
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
@@ -39,14 +35,16 @@ there is none.
 
 * `Cslib.Quantum.selectFactor`: the first divisor of `N` other than `1` and `N` among the integer
   roots of `N` and given candidates.
-* `Cslib.Quantum.blockCands`: the candidates of `k` blocks of measured bits.
 * `Cslib.Quantum.shorOutput`: the `n` bits of the factor selected from the measured bits.
 
 ## Main results
 
 * `Cslib.Quantum.selectFactor_mem`: the selection is a factor when `N` is a prime power that is
   not prime or some candidate is a factor.
-* `Cslib.Quantum.shorOutput_polyTime`: the selection is computed in polynomial time.
+* `Cslib.Quantum.lsbValue_shorOutput_mem`: the output is a factor when `N` is a prime power that
+  is not prime or some block gives one.
+* `Cslib.Quantum.selectFactor_polyTime`, `Cslib.Quantum.shorOutput_polyTime`: the selection is
+  computed in polynomial time.
 -/
 
 public section
@@ -55,12 +53,13 @@ namespace Cslib.Quantum
 
 open Cslib.BitString
 
-/-- The candidates for a factor of `N`: the integer roots `⌊N ^ (1 / b)⌋` for `b ≤ log₂ N`, then
-`cands`. -/
-def factorCands (N : ℕ) (cands : List ℕ) : List ℕ :=
+/-- The candidates for a factor of `N`: the integer roots `Nat.nthRoot b N` for `b ≤ log₂ N`,
+then `cands`. -/
+private def factorCands (N : ℕ) (cands : List ℕ) : List ℕ :=
   (List.range (Nat.log 2 N + 1)).map (Nat.nthRoot · N) ++ cands
 
-/-- The first divisor of `N` other than `1` and `N` among `factorCands N cands`, or `0`. -/
+/-- The first divisor of `N` other than `1` and `N` among the integer roots `Nat.nthRoot b N`
+for `b ≤ log₂ N` and then `cands`, or `0` when there is none. -/
 def selectFactor (N : ℕ) (cands : List ℕ) : ℕ :=
   ((factorCands N cands).find? fun d => decide (1 < d ∧ d < N ∧ N % d = 0)).getD 0
 
@@ -99,7 +98,7 @@ theorem selectFactor_mem {N : ℕ} {cands : List ℕ}
   exact ⟨this.1, this.2.1, Nat.dvd_of_mod_eq_zero this.2.2⟩
 
 open Turing.MultiTapeTM in
-private theorem selectFactor_polyTime :
+private theorem selectFactor_polyTime_pair :
     ComputableInPolyTime (fun p : ℕ × List ℕ => selectFactor p.1 p.2)
       (encProd encNat (encList encNat)) encNat := by
   have hroots : ComputableInPolyTime
@@ -130,31 +129,59 @@ private theorem selectFactor_polyTime :
 open Turing.MultiTapeTM in
 /-- **Selecting a factor is polynomial-time**, from `N` and the candidates in binary. -/
 @[fun_prop]
-theorem selectFactor_polyTime' {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
+theorem selectFactor_polyTime {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
     {cands : α → List ℕ} (hN : ComputableInPolyTime N input encNat)
     (hc : ComputableInPolyTime cands input (encList encNat)) :
     ComputableInPolyTime (fun a => selectFactor (N a) (cands a)) input encNat :=
-  selectFactor_polyTime.comp (hN.prod hc)
+  selectFactor_polyTime_pair.comp (hN.prod hc)
 
 /-- The base `x_j` read from block `j`: the `n` bits from `n + j (W + n) + W` on. -/
-@[expose] def blockBase (n W j : ℕ) (bits : List Bool) : ℕ :=
+private def blockBase (n W j : ℕ) (bits : List Bool) : ℕ :=
   lsbValue ((bits.drop (n + j * (W + n) + W)).take n)
 
 /-- The phase estimate read from block `j`: the `2 m K` bits from `n + j (W + n)` on. -/
-@[expose] def blockPhase (n m K W j : ℕ) (bits : List Bool) : ℚ :=
+private def blockPhase (n m K W j : ℕ) (bits : List Bool) : ℚ :=
   phaseDecodeBits m K ((bits.drop (n + j * (W + n))).take (m * 2 * K))
 
 /-- The factor candidates from `k` blocks of `W + n` bits after the first `n`: `gcd (x_j, N)` and
 `orderFactor N x_j φ_j` for the base `x_j` and the phase estimate `φ_j` of block `j`. -/
-@[expose] def blockCands (n m K W k N : ℕ) (bits : List Bool) : List ℕ :=
+private def blockCands (n m K W k N : ℕ) (bits : List Bool) : List ℕ :=
   (List.range k).map (fun j => Nat.gcd (blockBase n W j bits) N) ++
     (List.range k).map fun j => orderFactor N (blockBase n W j bits) (blockPhase n m K W j bits)
 
 /-- **The output of Shor's circuit**: from the number `N` on the first `n` bits and the factor
 candidates of `k` blocks, the `n` bits of the selected factor. -/
-@[expose] def shorOutput (n m K W k : ℕ) (bits : List Bool) : List Bool :=
+def shorOutput (n m K W k : ℕ) (bits : List Bool) : List Bool :=
   lowBits n (selectFactor (lsbValue (bits.take n))
     (blockCands n m K W k (lsbValue (bits.take n)) bits))
+
+@[simp] theorem length_shorOutput (n m K W k : ℕ) (bits : List Bool) :
+    (shorOutput n m K W k bits).length = n :=
+  length_lowBits _ _
+
+/-- **The output is a factor** of the number `N` on the first `n` bits when `N` is a prime power
+that is not prime, or when some block `j < k` gives one: `gcd (x_j, N)` or
+`orderFactor N x_j φ_j`, for the base `x_j` on the `n` bits from `n + j (W + n) + W` on and the
+phase estimate `φ_j` from the `2 m K` bits from `n + j (W + n)` on. -/
+theorem lsbValue_shorOutput_mem {n m K W k : ℕ} {bits : List Bool}
+    (h : IsPrimePow (lsbValue (bits.take n)) ∧ ¬ (lsbValue (bits.take n)).Prime ∨ ∃ j < k,
+      Nat.gcd (lsbValue ((bits.drop (n + j * (W + n) + W)).take n)) (lsbValue (bits.take n)) ∈
+        (lsbValue (bits.take n)).properDivisors.erase 1 ∨
+      orderFactor (lsbValue (bits.take n)) (lsbValue ((bits.drop (n + j * (W + n) + W)).take n))
+          (phaseDecodeBits m K ((bits.drop (n + j * (W + n))).take (m * 2 * K))) ∈
+        (lsbValue (bits.take n)).properDivisors.erase 1) :
+    lsbValue (shorOutput n m K W k bits) ∈ (lsbValue (bits.take n)).properDivisors.erase 1 := by
+  set N := lsbValue (bits.take n)
+  have hsel := selectFactor_mem (cands := blockCands n m K W k N bits) (N := N) (by
+    refine h.imp id fun ⟨j, hj, hj'⟩ => ?_
+    rcases hj' with hg | ho
+    · exact ⟨_, List.mem_append_left _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩), hg⟩
+    · exact ⟨_, List.mem_append_right _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩), ho⟩)
+  have hN : N < 2 ^ n := (lsbValue_lt _).trans_le
+    (Nat.pow_le_pow_right two_pos (List.length_take_le _ _))
+  have hlt : selectFactor N (blockCands n m K W k N bits) < 2 ^ n :=
+    (Nat.mem_properDivisors.mp (Finset.mem_of_mem_erase hsel)).2.trans hN
+  rwa [shorOutput, lsbValue_lowBits hlt]
 
 open Turing.MultiTapeTM in
 /-- **The selection is polynomial-time**, from the unary parameters and the measured bits. -/
@@ -181,7 +208,7 @@ theorem shorOutput_polyTime {α : Type} {enc : α ↪ List Bool} {n m K W k : α
   have hφ := phaseDecodeBits_polyTime.comp ((hmq.prod hKq).prod (bitsTakeWithInput
     (bitsDropWithInput (hb.comp hq) hstart) (unary_mul' (unary_mul' hmq (const 2)) hKq)))
   have hrange := range.comp (hk.comp (fst enc encBits))
-  exact bitsLow hn' (selectFactor_polyTime' hN (listAppend'
+  exact bitsLow hn' (selectFactor_polyTime hN (listAppend'
     (mapWith (binary_gcd' hx (hN.comp hq)) id' hrange)
     (mapWith (orderFactor_polyTime.comp (((hN.comp hq).prod hx).prod hφ)) id' hrange)))
 
