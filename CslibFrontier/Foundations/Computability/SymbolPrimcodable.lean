@@ -18,7 +18,7 @@ through `Cslib.ForMathlib.Symbol.equivSum`.
 
 ## Main results
 
-* `Primcodable (Symbol T N)`: the encoding of symbols as `T ⊕ N`.
+* `Cslib.ForMathlib.Symbol.instPrimcodable`: the encoding of symbols as `T ⊕ N`.
 * `Cslib.ForMathlib.Symbol.primrec_terminal`: `Symbol.terminal` is primitive recursive.
 -/
 
@@ -27,7 +27,7 @@ through `Cslib.ForMathlib.Symbol.equivSum`.
 variable {T N : Type*} [Primcodable T] [Primcodable N]
 
 /-- Symbols are encoded as `T ⊕ N`. -/
-instance : Primcodable (Symbol T N) :=
+instance Cslib.ForMathlib.Symbol.instPrimcodable : Primcodable (Symbol T N) :=
   Primcodable.ofEquiv _ Cslib.ForMathlib.Symbol.equivSum
 
 /-- `Symbol.terminal` is primitive recursive. -/
