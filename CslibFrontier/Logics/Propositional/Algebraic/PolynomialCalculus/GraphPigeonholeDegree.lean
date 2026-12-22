@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Gr
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphOnto
 import CslibFrontier.Foundations.Combinatorics.Expander.CommonNeighbors
 import CslibFrontier.Foundations.Combinatorics.Hypercube
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DualEncoding
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
@@ -395,8 +396,7 @@ theorem le_of_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {D e : ℕ}
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e := by
   by_contra! hlt
   refine not_refutableInDegree_graphPigeonhole hexp hmatch hs hξ (K := e) ?_ he
-  have : (e : ℝ) + 1 ≤ D := by exact_mod_cast hlt
-  linarith
+  cast_linarith
 
 /-- The lower bound of `le_of_refutableInDegree_graphPigeonhole` for `PCR`. -/
 theorem le_of_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {D e : ℕ}
@@ -421,8 +421,7 @@ theorem le_of_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {D e : ℕ}
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e := by
   by_contra! hlt
   refine not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ (K := e) ?_ he
-  have : (e : ℝ) + 1 ≤ D := by exact_mod_cast hlt
-  linarith
+  cast_linarith
 
 /-- The lower bound of `not_refutableInDegree_graphOntoPigeonhole_pcr`. -/
 theorem le_of_refutableInDegree_graphOntoPigeonhole_pcr {s c ξ : ℝ} {D e : ℕ}

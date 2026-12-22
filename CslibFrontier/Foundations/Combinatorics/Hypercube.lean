@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Bitwise
-public import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.NormNum
 
 /-!
 # The hypercube graph on `Fin (2 ^ m)`

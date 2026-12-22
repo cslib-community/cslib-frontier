@@ -29,7 +29,7 @@ this gives unique-neighbour expansion when left degrees are at most `c`.
   `(2 δ - t (k - 1) - c) |S|` unique neighbours.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Bipartite
 
