@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Languages.EqualitySet
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Foundations.Data.List.Forall2
-import Mathlib.Data.Fintype.Prod
-import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
 /-!
 # Unique decodability of finite homophonic codes is decidable

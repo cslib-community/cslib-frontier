@@ -33,7 +33,10 @@ register_result "finite-homophonic-unique-decodability" where
     41d74f9420 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522 and 540–547 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20854#issuecomment-7958781867; \
-    agent review, not human review. The later refactors after 41d74f9420 preserve meaning:     f-encodings are read as membership in Language.substWord (Language.mem_substWord_iff     restates the deleted IsEncoding verbatim), and output delays use Cslib.Language.Overflow     instead of a local normalized delay; the statement's source correspondence is unchanged."
+    agent review, not human review. The later refactors after 41d74f9420 preserve meaning: \
+    f-encodings are read as membership in Language.substWord (Language.mem_substWord_iff \
+    restates the deleted IsEncoding verbatim), and output delays use Cslib.Language.Overflow \
+    instead of a local normalized delay; the statement's source correspondence is unchanged."
   scope := "Reads the f-encodings of Definition 5.1 for finite words (y = w₁ ⋯ wₙ with \
     wᵢ ∈ f xᵢ) as membership in Language.substWord f x, for an arbitrary relation \
     f ⊆ X × Y* given as a substitution, and defines unique *-decodability of Definition 5.3 \
