@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRelayScan
 public import CslibFrontier.Computability.WordRAM.RepeatedWordCheck
-public import CslibFrontier.Computability.WordRAM.RegisterBanks
-import Cslib.Foundations.Data.Fin.Tuple
-import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+public import CslibFrontier.Computability.WordRAM.BankConjunction
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Native cursor-zero carry-copy verification
@@ -72,7 +70,7 @@ private theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [Line
     let last := L.outBase false + (cells h low - 1) * W
     let launch := Butterfly.selected (Neighbors.mask (Stationary.schedule side
       (Batcher.schedule key h low))) c out
-    Fits w (base + 2 * L.slots + 1) →
+    Fits w (base + 2 * L.slots) →
       (∀ b s, mem (L.outBase b + ordinal s) = (out b s).toNat) →
       ∃ y, ExecWithin w code (initial (h * W) W carry last mem) y (11 * (h * W) + 2) ∧
         y.mem = mem ∧ y.regs verdict ≤ 1 ∧
@@ -126,19 +124,12 @@ private theorem physical_exec {w h low side width base : ℕ} {κ : Type*} [Line
     simpa [finProdFinEquiv, Nat.add_comm, Nat.mul_comm] using congrArg Fin.val heq
   exact idx ▸ (step j b).mpr (hall j b)
 
-private abbrev paddingBank : Fin 25 → Fin 34 := Fin.castAdd 9
-private abbrev copyBank : Fin 9 → Fin 34 := Fin.natAdd 25
-
-private def joinCode : Code .exact 34 :=
-  .branch (.eq (paddingBank 19) (copyBank one)) (.op (.copy (copyBank verdict) (copyBank verdict)))
-    (.op (.const (copyBank verdict) 0))
-
 /-- One fixed program checks the padding and the carry copies of the physical bucket. -/
 def launchCode : Code .exact 34 :=
-  .seq (RelayScan.code.rename paddingBank) (.seq (code.rename copyBank) joinCode)
+  RelayScan.code.both code 19 verdict
 
 /-- Output register of the composed read-only scan. -/
-def launchVerdict : Fin 34 := copyBank verdict
+def launchVerdict : Fin 34 := Fin.natAdd 25 verdict
 
 /-- The two scans start from disjoint register banks and share their physical port buffers. -/
 @[expose] def launchInput (L : RelayScan.Layout) (length carry last : ℕ) (mem : ℕ → ℕ) : Data 34 :=
@@ -159,7 +150,7 @@ theorem launch_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder κ
       (∀ b s, mem (L.outBase b + ordinal s) = (out b s).toNat) →
       (∀ b s, mem (L.incBase b + ordinal s) = (inc b s).toNat) →
       ∃ y, ExecWithin w launchCode (launchInput L (h * W) carry last mem) y
-          (55 * L.slots + 11 * (h * W) + 7) ∧
+          (55 * L.slots + 11 * (h * W) + 5) ∧
         y.mem = mem ∧ y.regs launchVerdict ≤ 1 ∧
         (y.regs launchVerdict = 1 ↔ Butterfly.checks (Neighbors.mask p) (fun _ _ => true) v
           out inc ∧ ∀ (j : Fin h) (b : Fin W),
@@ -167,33 +158,13 @@ theorem launch_exec {w h low side width base : ℕ} {κ : Type*} [LinearOrder κ
               Neighbors.last low, b))) := by
   intro W L carry last p launch room ho hi
   have hvPos : 0 < h + low := by have := v.1.isLt; omega
-  have hroom : Fits w (base + 2 * L.slots + 1) := by fits
-  obtain ⟨a, ha, hma, hva⟩ := RelayScan.physical_exec (w := w) (base := base) key v mem
+  have hroom : Fits w (base + 2 * L.slots) := by fits
+  obtain ⟨a, ha, hma, hBitA, hva⟩ := RelayScan.physical_exec (w := w) (base := base) key v mem
     out inc room ho hi
   obtain ⟨b, hb, hmb, hBit, hvb⟩ := physical_exec (w := w) (base := base) key v.1 hv mem
     out hroom ho
-  let regs := (initial (h * W) W carry last mem).regs
-  have ra := ha.banks_left regs
-  have hb' : ExecWithin w code ⟨regs, a.mem⟩ b (11 * (h * W) + 2) := by
-    rw [hma]
-    exact hb
-  have rb := hb'.banks_right a regs
-  let z := b.extend copyBank (a.banks regs)
-  have hzPad : z.regs (paddingBank 19) = a.regs 19 := by
-    unfold z copyBank paddingBank
-    rw [Data.extend_regs_of_forall_ne b _ _
-      (fun j => (Fin.castAdd_ne_natAdd 19 j).symm)]
-    simp only [Data.banks, Fin.addCases_left]
-  have hzCopy (i : Fin 9) : z.regs (copyBank i) = b.regs i :=
-    Data.extend_regs_of_eq (Fin.natAdd_injective 9 25) b _ i _ rfl
-  have hzOne : z.regs (copyBank one) = 1 := (hzCopy one).trans (hb.regs_eq preserves_one)
-  obtain ⟨y, hc, hm, hBit', he⟩ :
-      ∃ y, ExecWithin w joinCode z y 3 ∧ y.mem = mem ∧ y.regs launchVerdict ≤ 1 ∧
-        (y.regs launchVerdict = 1 ↔ a.regs 19 = 1 ∧ b.regs verdict = 1) := by
-    have hz := hzCopy verdict
-    wram_exec [joinCode, hzPad, hzOne, fits_zero w] <;>
-      wram_simp [launchVerdict, hz, hBit, hc, false_and] <;> exact hmb
-  exact ⟨y, (ra.seq (rb.seq hc)).mono (by dsimp only [L, W]; omega), hm, hBit',
-    he.trans (and_congr hva hvb)⟩
+  obtain ⟨y, run, hm, bit, he⟩ :=
+    ha.both hb 19 verdict (by fits) rfl hma hmb hBitA hBit
+  exact ⟨y, run.mono (by dsimp only [L, W]; omega), hm, bit, he.trans (and_congr hva hvb)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCopies
