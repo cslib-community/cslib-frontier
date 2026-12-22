@@ -31,7 +31,18 @@ register_result "private-sq-simulation" where
     Cslib.Privacy.privateSimulateLearner_error_bound,
     Cslib.Privacy.privateSimulateLearner_error_bound_realizable
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point check (not human review) \
+    by up-src-20936 on 2026-12-22 at commit ea6eb81ec1baf645d135b9577662bd2c2331046e against \
+    Vadhan2016 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; §8.1 Defs. 8.1–8.2 printed \
+    p. 67 / PDF p. 68 and §8.2 Thm. 8.4 printed p. 68 / PDF p. 69), verifying independent \
+    formulation framing (original := true, sources := [], Thm. 8.4 computational efficiency left \
+    open), worst-case HammingAdjacent pure DP, exact PMF.iid (discreteLaplace (1 / ε_dp) _) \
+    sampling, same-mechanism coupling across all 4 registered theorems and 5 corollaries \
+    (including fixed-D and distribution-free IsRPACLearnerFor witnesses), Bool and (Fin 3 → Bool) \
+    non-vacuity witnesses, standard axioms only, and manual/sources.md (#vadhan2016) (6-point \
+    check PASS; https://github.com/cslib-community/cslib-frontier/pull/20936)."
   scope := "Independent finite-sample, information-theoretic formulation (original := true, \
     sources := []) inspired by Vadhan (2016) §8.2 (August 9, 2016 tutorial manuscript, printed \
     p. 68 / PDF p. 69, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692) \
