@@ -14,12 +14,21 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory
 # Moving a measurement through a closed program
 
 Compare a measurement before and after a closed program. The outcome is recorded
-but never passed to the program. The score can depend on both outputs. Each
-branch has at most `q` gates with squared commutator sum bounded by `c² ‖φ‖²`.
+but never passed to the program. The score can depend on both outputs. On each
+branch at most `q` gates incur a charge. For every vector `φ` of the joint register,
+each charged gate has squared commutator sum at most `c² ‖φ‖²`.
 All other gates and intermediate outcome projectors commute with each measurement
 operator. Sampling and intermediate measurements may change the continuation.
 
+## Main definitions
+
+* `massFirst` scores the histories after measuring the input.
+* `massLast` scores the same histories with the measurement applied to their final states.
+* `AlmostCommuting` records the gate budget and the commutation conditions.
+
 ## Main results
+
+* `AlmostCommuting.bind` adds the budgets of successive programs.
 
 * `AlmostCommuting.abs_massFirst_sub_massLast_le` bounds the change in a score
   between zero and one by `q c ‖φ‖²`.
@@ -28,6 +37,11 @@ operator. Sampling and intermediate measurements may change the continuation.
 
 Completeness here means that the measurement operators preserve the sum of
 squared norms. Neither idempotence nor orthogonality of their ranges is needed.
+
+## References
+
+The first-hit measurement in [DonFehrMajenzSchaffner2022, Section 3] motivates
+this comparison. The argument here works for arbitrary complete operator families.
 -/
 
 public section
@@ -88,7 +102,7 @@ private theorem sum_mul_abs_sq_sub_sq_le {ι E : Type} [Fintype ι] [SeminormedA
 
 /-- A score in `[0, 1]` against two families of equal total mass: the scored masses differ by
 at most half the `ℓ¹` distance. -/
-private theorem abs_sum_mul_sub_le {ι : Type} [Fintype ι] (w f x y : ι → ℝ)
+private theorem abs_score_sub_le_half_weighted_l1 {ι : Type} [Fintype ι] (w f x y : ι → ℝ)
     (hw : ∀ i, 0 ≤ w i) (hf0 : ∀ i, 0 ≤ f i) (hf1 : ∀ i, f i ≤ 1)
     (hxy : ∑ i, w i * x i = ∑ i, w i * y i) :
     |∑ i, w i * (f i * x i) - ∑ i, w i * (f i * y i)| ≤ (∑ i, w i * |x i - y i|) / 2 := by
@@ -142,13 +156,22 @@ noncomputable def massFirst (M : Ξ → Matrix (ClosedDev V Ref) (ClosedDev V Re
 
 /-- Expected score when measuring the state left by each history of the program.
 The scorer receives the classical output and the measurement outcome. -/
-@[expose]
 noncomputable def massLast (M : Ξ → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ)
     (Y : ProbOracleComp (ClosedPorts V) α) (φ : EuclideanSpace ℂ (ClosedDev V Ref))
     (f : α → Ξ → ℝ) : ℝ :=
   ∑ h : History Y, History.weight Y h *
     ∑ ξ, f (History.output Y h) ξ *
       ‖(M ξ).toEuclideanLin ((placedKraus Ref Y h).toEuclideanLin φ)‖ ^ 2
+
+/-- Expand the late score over histories when the test uses the outcome. -/
+theorem massLast_eq_sum (M : Ξ → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ)
+    (Y : ProbOracleComp (ClosedPorts V) α) (φ : EuclideanSpace ℂ (ClosedDev V Ref))
+    (f : α → Ξ → ℝ) :
+    massLast M Y φ f =
+      ∑ h : History Y, History.weight Y h *
+        ∑ ξ, f (History.output Y h) ξ *
+          ‖(M ξ).toEuclideanLin ((placedKraus Ref Y h).toEuclideanLin φ)‖ ^ 2 := by
+  rw [massLast]
 
 /-- The functional the induction carries: `Σ_h weight h Σ_ξ ‖K_h u_ξ - M ξ K_h v‖²`, for a
 family `u` and a vector `v`. At `u = (M · φ)`, `v = φ` it gives `swapMass M Y φ`. -/
@@ -244,7 +267,7 @@ private theorem massLast_const
     (Y : ProbOracleComp (ClosedPorts V) α)
     (φ : EuclideanSpace ℂ (ClosedDev V Ref)) (f : α → ℝ) :
     massLast M Y φ (fun a _ => f a) = histMass Y φ f := by
-  simp only [massLast, histMass_eq_sum, ← Finset.mul_sum, hM, placedKraus]
+  simp only [massLast_eq_sum, histMass_eq_sum, ← Finset.mul_sum, hM, placedKraus]
 
 /-- Measuring last, with a score blind to the outcome, is the expected score of the run from
 a unit vector. -/
@@ -307,6 +330,21 @@ private def SwapBound (M : Ξ → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ
     √(swapGap M Y u v) ≤ √(∑ ξ, ‖u ξ - (M ξ).toEuclideanLin v‖ ^ 2) + q * |c| * ‖v‖
 
 variable {M : Ξ → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ} {c : ℝ}
+
+/-- Sequential execution adds the charged-gate budgets. The second program
+may depend on the classical result of the first. -/
+theorem AlmostCommuting.bind {β : Type} {q r : ℕ} {Y : ProbOracleComp (ClosedPorts V) α}
+    (h : AlmostCommuting M c q Y) {f : α → ProbOracleComp (ClosedPorts V) β}
+    (hf : ∀ a, AlmostCommuting M c r (f a)) : AlmostCommuting M c (q + r) (Y >>= f) := by
+  induction h with
+  | pure a => exact .mono (Nat.le_add_left r _) (hf a)
+  | mono hq _ ih => exact .mono (Nat.add_le_add_right hq r) ih
+  | sample k cont _ ih => exact .sample k (fun i => cont i >>= f) ih
+  | measure w hw cont _ ih => exact .measure w hw (fun x => cont x >>= f) ih
+  | same w U hU cont _ ih => exact .same w U hU (fun x => cont x >>= f) ih
+  | costly w U hU cont _ ih =>
+    rw [Nat.add_right_comm]
+    exact .costly w U hU (fun x => cont x >>= f) ih
 
 private theorem swapBound_pure {q : ℕ} (a : α) :
     SwapBound M c q (PFunctor.FreeM.pure a : ProbOracleComp (ClosedPorts V) α) := by
@@ -479,8 +517,8 @@ theorem AlmostCommuting.abs_massFirst_sub_massLast_le
   have ha := sum_norm_sq_measureFirst hM Y φ
   have hb := sum_norm_sq_measureLast hM Y φ
   rw [sum_weight_mul_sum] at hl1 ha hb
-  rw [massFirst, massLast, sum_weight_mul_sum, sum_weight_mul_sum]
-  refine (abs_sum_mul_sub_le (fun p : History Y × Ξ => History.weight Y p.1)
+  rw [massFirst, massLast_eq_sum, sum_weight_mul_sum, sum_weight_mul_sum]
+  refine (abs_score_sub_le_half_weighted_l1 (fun p : History Y × Ξ => History.weight Y p.1)
     (fun p : History Y × Ξ => f (History.output Y p.1) p.2) _ _
     (fun p => History.weight_nonneg Y p.1) (fun p => hf0 _ _) (fun p => hf1 _ _)
     (ha.trans hb.symm)).trans ?_

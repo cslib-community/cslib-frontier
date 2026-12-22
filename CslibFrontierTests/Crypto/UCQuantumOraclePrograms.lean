@@ -233,11 +233,11 @@ open Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
 variable {V Ref : Type} [Wires V] [Fintype Ref] [DecidableEq Ref] {k : ℕ}
   (w : Fin k ↪ V) (U : Gate k)
 
--- With probability 25/169 measure the selected wires. Otherwise do nothing.
+-- With probability 6400/2563201 measure the selected wires. Otherwise do nothing.
 private noncomputable def probe (Ref : Type) [DecidableEq Ref] (w : Fin k ↪ V) :
     Option (Fin k → Bool) → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ
-  | none => (12 / 13 : ℂ) • 1
-  | some x => (5 / 13 : ℂ) • placedOutcome Ref w x
+  | none => (1599 / 1601 : ℂ) • 1
+  | some x => (80 / 1601 : ℂ) • placedOutcome Ref w x
 
 private theorem complete (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
     ∑ x, ‖(probe Ref w x).toEuclideanLin v‖ ^ 2 = ‖v‖ ^ 2 := by
@@ -246,7 +246,7 @@ private theorem complete (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
   ring
 
 private theorem charge : SumSqBound (fun x => placedGate Ref w U * probe Ref w x -
-    probe Ref w x * placedGate Ref w U) (10 / 13) := by
+    probe Ref w x * placedGate Ref w U) (160 / 1601) := by
   intro v
   let G := (placedGate Ref w U).toEuclideanLin
   let P := fun x => (placedOutcome Ref w x).toEuclideanLin
@@ -267,11 +267,14 @@ example (ψ : EuclideanSpace ℂ (ClosedDev (Fin 1) Unit)) (hψ : ‖ψ‖ = 1)
     (f : (Fin 1 → Bool) → Option (Fin 1 → Bool) → ℝ)
     (h₀ : ∀ a b, 0 ≤ f a b) (h₁ : ∀ a b, f a b ≤ 1) :
     |massFirst (probe Unit wire) hadamardMeasure ψ f -
-      massLast (probe Unit wire) hadamardMeasure ψ f| ≤ 10 / 13 := by
-  have hY : AlmostCommuting (probe Unit wire) (10 / 13) 1 hadamardMeasure := by
-    simp only [hadamardMeasure, query_eq_liftBind]
-    refine .costly wire Gate.hadamard (charge wire Gate.hadamard) _
-      (.measure wire ?_ _ fun x => .pure x)
+      massLast (probe Unit wire) hadamardMeasure ψ f| ≤ 160 / 1601 := by
+  have hY : AlmostCommuting (probe Unit wire) (160 / 1601) 1 hadamardMeasure := by
+    unfold hadamardMeasure
+    refine AlmostCommuting.bind (q := 1) (r := 0) ?_ (fun _ => ?_)
+    · rw [query_eq_liftBind]
+      exact .costly wire Gate.hadamard (charge wire Gate.hadamard) _ (.pure _)
+    rw [query_eq_liftBind]
+    refine .measure wire ?_ _ fun x => .pure x
     intro x r
     change placedOutcome Unit wire x * probe Unit wire r =
       probe Unit wire r * placedOutcome Unit wire x
