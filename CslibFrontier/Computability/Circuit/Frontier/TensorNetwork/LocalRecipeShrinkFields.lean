@@ -62,7 +62,7 @@ variable [CommSemiring K] (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.in
 local notation "fields" => step.shrinkFields N term v owners privOrder order S grid
 
 /-- A lookup at the assigned address gives the pieces of the original record. -/
-theorem shrinkFields_getD (key : step.Records v) :
+private theorem shrinkFields_getD (key : step.Records v) :
     (fields).getD (order key).val [] =
       step.recordPieces N term v owners privOrder order S grid key := by
   rw [shrinkFields, List.getD_ofFn, Equiv.symm_apply_apply]
@@ -82,21 +82,20 @@ theorem read_shrinkFields (key : step.Records v) :
   have recv (s : Fin out ⊕ Fin out) :
       Src.readAll env (baseField fields (order (.inl s)).val) =
         List.ofFn (bits (B.halfArc v s)) := by
-    rw [baseField, shrinkFields_getD, recordPieces, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil, readAll_recvPiece]
+    rw [baseField, shrinkFields_getD, recordPieces, List.flatMap_singleton, readAll_recvPiece]
   have half (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
       Src.readAll env (baseField fields (order (step.halfKey v u s)).val) =
         List.ofFn ((eval).sourceWord v z bits (step.halfKey v u s)).2 := by
-    rw [baseField, shrinkFields_getD, halfKey, recordPieces, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil, readAll_halfPiece]
+    rw [baseField, shrinkFields_getD, halfKey, recordPieces, List.flatMap_singleton,
+      readAll_halfPiece]
     cases s <;> rfl
   rw [shrinkFields_getD]
   match key with
   | .inl s =>
-    rw [recordPieces, readAll_fieldSrc, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+    rw [recordPieces, readAll_fieldSrc, List.flatMap_singleton]
     exact readAll_recvPiece B v _ bits s
   | .inr (.inl (u, s)) =>
-    rw [recordPieces, readAll_fieldSrc, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+    rw [recordPieces, readAll_fieldSrc, List.flatMap_singleton]
     have h := step.readAll_halfPiece N term v owners privOrder z (levelRec B v bits) u s
     cases s <;> exact h
   | .inr (.inr ⟨⟨_, _, .inl ()⟩, _⟩) => rfl
@@ -107,7 +106,7 @@ theorem read_shrinkFields (key : step.Records v) :
     exact step.read_supplyPieces N term v owners privOrder order S grid z bits fields recv
       ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩ e
   | .inr (.inr ⟨⟨p, mo, .inr (.inr (.inr e))⟩, owner⟩) =>
-    rw [recordPieces, readAll_fieldSrc, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+    rw [recordPieces, readAll_fieldSrc, List.flatMap_singleton]
     exact step.readAll_privPiece N term v owners privOrder z _ _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
