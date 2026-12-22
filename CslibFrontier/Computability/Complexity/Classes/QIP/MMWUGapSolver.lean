@@ -19,8 +19,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Perturbed-Oracle and Matrix-Polynomial MMWU SDP Gap Solver for 3-Message `QIP`
 
-Single-instance, finite-dimensional step toward uniform `QIP ⊆ PSPACE` (#892), building directly
-on `CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP`,
+Single-instance, finite-dimensional step toward uniform `QIP ⊆ PSPACE` (see `ROADMAP.md`),
+building directly on `CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP`,
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.MMWU`, and
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.MatrixSign` (after [AroraHazanKale2012],
 [KitaevWatrous2000], and [Watrous2008]).
