@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.RecordScan
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -102,17 +101,28 @@ theorem exec {w length width carry last : ℕ} (mem : ℕ → ℕ)
       (y.regs verdict = 1 ↔ ∀ i < length, mem (carry + i) = mem (last + i % width)) := by
   let fixed (x : Data 9) := x.regs count = length ∧ x.regs span = width ∧
     x.regs firstCopy = carry ∧ x.regs finalRow = last ∧ x.regs one = 1
-  refine (ExecWithin.loop_check_all (index := cursor) (limit := count) (verdict := verdict)
-    (body := body) (count := length) (ticks := 9) fixed
-    (fun m i => m (carry + i) = m (last + i % width)) (initial length width carry last mem)
-    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ h => h.1) ?_ ?_).imp fun _ h => ⟨h.1, h.2.2⟩
-  · rintro z y ⟨zc, zw, zf, zl, zo⟩ he
-    exact ⟨(he.regs_eq (by decide)).trans zc, (he.regs_eq (by decide)).trans zw,
-      (he.regs_eq (by decide)).trans zf, (he.regs_eq (by decide)).trans zl,
-      (he.regs_eq (by decide)).trans zo⟩
-  · rintro z ⟨_, zw, zf, zl, zo⟩ hi
-    exact step_exec z rfl zw zf zl zo (hpos (Nat.zero_le _ |>.trans_lt hi))
-      (hLength.of_le hi) (hCarry _ hi) (hLast _ hi)
+  let accepts (i : Fin length) := mem (carry + i.val) = mem (last + i.val % width)
+  refine (ExecWithin.loop_checkRows (w := w) (ticks := 9) (width := 0) body cursor count verdict
+    (initial length width carry last mem) 0 (fun _ => Fin.elim0) accepts fixed
+    ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ h => h.1) ?_).imp
+    fun _ ⟨run, _, _, hv, ha, _, hm⟩ =>
+    ⟨run, funext fun j => hm j (by simp), by omega,
+      by simpa [accepts, Fin.forall_iff] using ha⟩
+  rintro i z hi ⟨zc, zw, zf, zl, zo⟩ hv frame
+  have hm : z.mem = mem := funext fun j => frame j (by simp)
+  obtain ⟨y, he, hy, hc, hb⟩ := step_exec z hi zw zf zl zo (hpos (Nat.zero_lt_of_lt i.isLt))
+    (hLength.of_le i.isLt) (hCarry _ i.isLt) (hLast _ i.isLt)
+  refine ⟨y, he, ⟨(he.regs_eq (by decide)).trans zc, (he.regs_eq (by decide)).trans zw,
+    (he.regs_eq (by decide)).trans zf, (he.regs_eq (by decide)).trans zl,
+    (he.regs_eq (by decide)).trans zo⟩, hc, ?_, ?_,
+    fun j => j.elim0, fun j _ => congrFun hy j⟩
+  · rw [hb]
+    split
+    · exact hv
+    · exact Or.inl rfl
+  · rw [hb, hm]
+    unfold accepts
+    split <;> simp [*]
 
 end RepeatedWordCheck
 
