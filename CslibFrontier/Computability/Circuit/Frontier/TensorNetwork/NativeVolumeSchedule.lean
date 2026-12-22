@@ -54,8 +54,8 @@ private theorem volumeStep {K D : Type} [Fintype D] (T : BlockTables K D) (n s :
 def generate : Code .exact 23 := .loop (.lt 14 22) Rows.step
 
 /-- Starting from the volume, write each 28-word configuration in visit order.
-Memory outside the table is preserved. Any upper bound on the stage widths
-can be used as the ceiling. It only affects the clock. -/
+Memory outside the table is preserved. The clock ceiling must cover the initial
+stage width plus one growth allowance of `Nat.clog 2 (f + 1)` per visit. -/
 theorem generate_rows {K D : Type} [Fintype D] (T : BlockTables K D) (f : ℕ)
     {w r depth n W S A R dst ceiling : ℕ} (mem : ℕ → ℕ)
     (width : stageBits f W + depth * Nat.clog 2 (f + 1) ≤ ceiling)
