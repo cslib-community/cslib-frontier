@@ -54,4 +54,25 @@ register_result "maximal-n-ps-codes" where
     these items (it cites [49]); the proofs are original. Items (a), (b) and (e) hold over any \
     alphabet. Item (d) assumes two distinct letters (`Nontrivial α`), which the source assumes \
     throughout (p. 522); private examples check that both parts of (d) fail over a one-letter \
-    alphabet. Theorem 10.3(c) and (f) are not formalized."
+    alphabet. Theorem 10.3(c) is the separate entry `no-three-ps-code-maximal-two-ps`; \
+    Theorem 10.3(f) is not formalized."
+
+register_result "no-three-ps-code-maximal-two-ps" where
+  title := "No 3-ps-code is a maximal 2-ps-code"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 10.3(c)",
+      locator := "Section 10, p. 583 (maximality defined on p. 582; n-ps-codes on pp. 550–551)" }
+  ]
+  theorems := [
+    Cslib.Language.IsNPSCode.not_isMaximalNPSCode_two
+  ]
+  review := .recorded
+  scope := "Maximality is `IsMaximalNPSCode`: among sets of nonempty words, under insertion of \
+    one nonempty word (equivalent to the source's superset maximality on p. 582, since \
+    `2`-ps-codes are closed under subsets). The source cites [49] and gives no proof; the \
+    proof is original. Two distinct letters are assumed (`Nontrivial α`), as in the source \
+    (p. 522 and the hypothesis `|X| > 1` of Theorem 10.3); a private example checks that the \
+    statement fails over a one-letter alphabet, where `{a}` is a `3`-ps-code and a maximal \
+    `2`-ps-code. Finiteness of the alphabet is not used."
