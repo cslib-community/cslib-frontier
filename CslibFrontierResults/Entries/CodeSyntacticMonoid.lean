@@ -78,7 +78,7 @@ register_result "regular-invariant-predicate-decidability" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Proposition 8.1(2)",
-      locator := "Section 8, p. 569; definitions on pp. 567–568" }
+      locator := "Section 8, pp. 568–569; definitions on pp. 567–568" }
   ]
   theorems := [
     Cslib.Language.PointedPredicate.IsInvariant.iff_transMonoid
@@ -86,10 +86,14 @@ register_result "regular-invariant-predicate-decidability" where
   corollaries := [
     Cslib.Language.homSyntacticMonoid_accepts_nonErasing_iff
   ]
-  review := .recorded
-  reviewNote := "Citation recorded by the author from printed pp. 567–571 of \
-    JurgensenKonstantinidis1997 (scan SHA-256 10c9ada5…a83bab, rendered page images); no \
-    independent source check yet."
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21041 at commit \
+    39f2997c1f against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522 and 567–571 from rendered page images; scan SHA-256 10c9ada5…a83bab); it accepted \
+    the transition monoid in place of the syntactic monoid, monoid maps for semigroup maps, \
+    the dropped `|X| > 1` and the modelling of decidability on finite pointed monoids: \
+    https://github.com/cslib-community/cslib-frontier/pull/21041#issuecomment-7972408233; \
+    agent review, not human review."
   scope := "For a predicate `P` on pointed monoids that is invariant and decidable on finite \
     pointed monoids (a `Decidable (P N A)` for every monoid `N : Type` with `Fintype`, \
     decidable equality and a decidable subset `A`), a Mathlib DFA `D` over a finite alphabet \
