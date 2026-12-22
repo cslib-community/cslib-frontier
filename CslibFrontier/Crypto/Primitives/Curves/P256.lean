@@ -402,13 +402,25 @@ theorem isSquare_iff_sqrtFp256_sq (a : Fp256) : IsSquare a ↔ (sqrtFp256 a) ^ 2
 
 /-- Canonical SEC 1 uncompressed point encoding: `[0x00]` for infinity, `0x04 || x || y` (65 bytes)
 for finite affine points. -/
-@[expose] def encodeUncompressed (P : P256Point) : List Byte :=
-  ShortWeierstrassSEC1.encodeUncompressed 32 P
+@[expose] def encodeUncompressed : P256Point → List Byte
+  | 0 => [0x00]
+  | .some x y _ =>
+    0x04 :: ((natToFixedBytesBE 32 x.val).toList ++ (natToFixedBytesBE 32 y.val).toList)
 
 /-- Canonical SEC 1 compressed point encoding: `[0x00]` for infinity, `(0x02 | 0x03) || x`
 (33 bytes) for finite affine points, where `0x02` denotes even `y.val` and `0x03` denotes odd. -/
-@[expose] def encodeCompressed (P : P256Point) : List Byte :=
-  ShortWeierstrassSEC1.encodeCompressed 32 P
+@[expose] def encodeCompressed : P256Point → List Byte
+  | 0 => [0x00]
+  | .some x y _ =>
+    (if y.val % 2 == 0 then 0x02 else 0x03) :: (natToFixedBytesBE 32 x.val).toList
+
+private theorem encodeUncompressed_eq (P : P256Point) :
+    encodeUncompressed P = ShortWeierstrassSEC1.encodeUncompressed 32 P := by
+  cases P <;> rfl
+
+private theorem encodeCompressed_eq (P : P256Point) :
+    encodeCompressed P = ShortWeierstrassSEC1.encodeCompressed 32 P := by
+  cases P <;> rfl
 
 /-- `encodeUncompressed 0 = [0x00]`. -/
 @[simp, scoped grind =] theorem encodeUncompressed_zero : encodeUncompressed 0 = [0x00] := rfl
@@ -418,13 +430,15 @@ for finite affine points. -/
 
 /-- Byte length of `encodeUncompressed`: `1` for infinity and `65` for finite points. -/
 theorem encodeUncompressed_length (P : P256Point) :
-    (encodeUncompressed P).length = if P = 0 then 1 else 65 :=
-  ShortWeierstrassSEC1.encodeUncompressed_length 32 P
+    (encodeUncompressed P).length = if P = 0 then 1 else 65 := by
+  rw [encodeUncompressed_eq]
+  exact ShortWeierstrassSEC1.encodeUncompressed_length 32 P
 
 /-- Byte length of `encodeCompressed`: `1` for infinity and `33` for finite points. -/
 theorem encodeCompressed_length (P : P256Point) :
-    (encodeCompressed P).length = if P = 0 then 1 else 33 :=
-  ShortWeierstrassSEC1.encodeCompressed_length 32 P
+    (encodeCompressed P).length = if P = 0 then 1 else 33 := by
+  rw [encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.encodeCompressed_length 32 P
 
 /-- Canonical SEC 1 point decoder accepting `[0x00]`, 33-byte compressed encodings (`0x02`/`0x03`),
 and 65-byte uncompressed encodings (`0x04`), rejecting non-canonical coordinates (`≥ p256P`),
@@ -437,21 +451,24 @@ off-curve coordinates, and malformed prefixes or lengths. -/
 
 /-- Decoding an uncompressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (P : P256Point) :
-    decodeSEC1 (encodeUncompressed P) = some P :=
-  ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 32 p256P_lt_two_pow_256 P
+    decodeSEC1 (encodeUncompressed P) = some P := by
+  rw [encodeUncompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 32 p256P_lt_two_pow_256 P
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (P : P256Point) :
-    decodeSEC1 (encodeCompressed P) = some P :=
-  ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 32 p256P_mod_four p256P_lt_two_pow_256
+    decodeSEC1 (encodeCompressed P) = some P := by
+  rw [encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 32 p256P_mod_four p256P_lt_two_pow_256
     p256Curve_Δ_ne_zero P
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
 non-canonical (`≥ p256P`), wrong-length, or off-curve byte string is rejected (`none`). -/
 theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P256Point) :
-    decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P :=
-  ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256
+    decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P := by
+  rw [encodeUncompressed_eq, encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256
     p256Curve_Δ_ne_zero bs P
 
 /-! ### Prime-order subgroup and `PrimeOrderGroupFamily` instance -/
