@@ -59,8 +59,7 @@ these circuits in phase estimation is not part of this module.
 * `Cslib.Quantum.blockSwapCodes`: swaps the bit blocks `0 .. n - 1` and `n .. 2n - 1`.
 * `Cslib.Quantum.mulModValue`, `Cslib.Quantum.mulModBits`: controlled multiplication modulo `N`,
   on numbers and on bits.
-* `Cslib.Quantum.selectedSum`, `Cslib.Quantum.powModBits`: multiplication by `x ^ k mod N` for the
-  exponent `k` selected by control bits.
+* `Cslib.Quantum.selectedSum`: the exponent `k` selected by control bits.
 
 ## Main results
 
@@ -384,14 +383,14 @@ theorem exists_controlledMulModFamily :
   ((word.zip es).map fun q => if q.1 then q.2 else 0).sum
 
 /-- Only the first `es.length` control bits are read. -/
-theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.length)
+private theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.length)
     (r : List Bool) : selectedSum (b ++ r) es = selectedSum b es := by
   unfold selectedSum
   conv_lhs => rw [← List.append_nil es, List.zip_append hb, List.zip_nil_right, List.append_nil]
 
 /-- Multiplication of the value bits by `x ^ (∑_{j : bⱼ} eⱼ)` modulo `N`, controlled by the bits
 `b` of the first `es.length` qubits; for `inv = true`, by its inverse modulo `N`. -/
-@[expose] def powModBits (N x : ℕ) (es : List ℕ) (inv : Bool) (word : List Bool) : List Bool :=
+private def powModBits (N x : ℕ) (es : List ℕ) (inv : Bool) (word : List Bool) : List Bool :=
   word.take es.length ++ lowBits N.size
     (mulModValue N (powMod N x (selectedSum word es))
       (if inv then BinaryGcd.modInv (powMod N x (selectedSum word es)) N
@@ -399,7 +398,7 @@ theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.l
       true (lsbValue ((word.drop es.length).take N.size)))
 
 /-- `powModBits` on control bits `b` and the bits `r` of a value. -/
-theorem powModBits_append (N x : ℕ) (es : List ℕ) (inv : Bool) {b r : List Bool}
+private theorem powModBits_append (N x : ℕ) (es : List ℕ) (inv : Bool) {b r : List Bool}
     (hb : b.length = es.length) (hr : r.length ≤ N.size) :
     powModBits N x es inv (b ++ r) = b ++ lowBits N.size
       (mulModValue N (powMod N x (selectedSum b es))
@@ -409,7 +408,7 @@ theorem powModBits_append (N x : ℕ) (es : List ℕ) (inv : Bool) {b r : List B
     List.take_of_length_le hr]
 
 /-- `powModBits` is computable in polynomial time. -/
-theorem computableInPolyTime_powModBits (inv : Bool) :
+private theorem computableInPolyTime_powModBits (inv : Bool) :
     ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × List Bool =>
         powModBits q.1.1.1 q.1.1.2 q.1.2 inv q.2)
       (encProd (encProd (encProd encNat encNat) (encList encNat)) encBits) encBits := by
