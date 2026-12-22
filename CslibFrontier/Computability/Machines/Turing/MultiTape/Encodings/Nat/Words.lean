@@ -66,7 +66,7 @@ theorem length_encNat_ofBits_le (w : List Bool) : (encNat (ofBits w)).length ≤
 followed by a one. -/
 theorem bits_add_two_pow {W x : ℕ} (hx : x < 2 ^ W) :
     (x + 2 ^ W).bits = Cslib.BitString.lowBits W x ++ [true] := by
-  have h := Nat.foldr_bit_base (Cslib.BitString.lowBits W x) 1
+  have h := Cslib.ForMathlib.Nat.foldr_bit_base (Cslib.BitString.lowBits W x) 1
   rw [← Cslib.BitString.lsbValue_eq_foldr_bit, Cslib.BitString.lsbValue_lowBits hx,
     Cslib.BitString.length_lowBits, Nat.mul_one, Nat.add_comm] at h
   rw [← h, Nat.bits_foldr_bit_one]

@@ -25,7 +25,8 @@ with initial value zero reconstructs the original number.
 * `Nat.foldr_bit_lt`, `Nat.foldr_bit_testBit`: fixed-width little-endian reconstruction.
 * `Nat.foldr_bit_replicate_false`, `Nat.foldr_bit_append_replicate_false`: high-order zero digits
   do not change the value.
-* `Nat.foldr_bit_base`, `Nat.bits_foldr_bit_of_ne_zero`: reconstruction with general high digits.
+* `Cslib.ForMathlib.Nat.foldr_bit_base`, `Cslib.ForMathlib.Nat.bits_foldr_bit_of_ne_zero`:
+  reconstruction with general high digits.
 * `Nat.foldr_bit_one_ne_zero`, `Nat.bits_foldr_bit_one`, `Nat.foldr_bit_one_lt`: reconstruction
   with base value `1`, producing a positive number whose binary digits end in `true`.
 * `Nat.foldr_bit_ofFn`: reconstruction is the sum of the digits' binary place values.
@@ -76,7 +77,7 @@ theorem Nat.foldr_bit_append_replicate_false (l : List Bool) (n : ℕ) :
   rw [List.foldr_append, Nat.foldr_bit_replicate_false]
 
 /-- Folding the low digits over a base shifts the base by the length of the word. -/
-theorem Nat.foldr_bit_base (l : List Bool) (k : ℕ) :
+theorem Cslib.ForMathlib.Nat.foldr_bit_base (l : List Bool) (k : ℕ) :
     l.foldr Nat.bit k = 2 ^ l.length * k + l.foldr Nat.bit 0 := by
   induction l with
   | nil => simp
@@ -86,13 +87,13 @@ theorem Nat.foldr_bit_base (l : List Bool) (k : ℕ) :
     omega
 
 /-- Folding low bits over a nonzero base appends the base's binary digits. -/
-theorem Nat.bits_foldr_bit_of_ne_zero (l : List Bool) {k : ℕ} (hk : k ≠ 0) :
+theorem Cslib.ForMathlib.Nat.bits_foldr_bit_of_ne_zero (l : List Bool) {k : ℕ} (hk : k ≠ 0) :
     (l.foldr Nat.bit k).bits = l ++ k.bits := by
   induction l with
   | nil => rfl
   | cons b l ih =>
     have hn : l.foldr Nat.bit k ≠ 0 := by
-      rw [Nat.foldr_bit_base]
+      rw [Cslib.ForMathlib.Nat.foldr_bit_base]
       have pos := Nat.mul_pos (Nat.two_pow_pos l.length) (Nat.pos_of_ne_zero hk)
       omega
     rw [List.foldr_cons, Nat.bits_append_bit _ _ (fun e => absurd e hn), ih, List.cons_append]
@@ -105,7 +106,7 @@ theorem Nat.foldr_bit_one_ne_zero (w : List Bool) : w.foldr Nat.bit 1 ≠ 0 := b
 
 /-- Folding `Nat.bit` with base `1` appends `true` to the binary representation. -/
 theorem Nat.bits_foldr_bit_one (w : List Bool) : (w.foldr Nat.bit 1).bits = w ++ [true] := by
-  simpa using Nat.bits_foldr_bit_of_ne_zero w (k := 1) (by decide)
+  simpa using Cslib.ForMathlib.Nat.bits_foldr_bit_of_ne_zero w (k := 1) (by decide)
 
 /-- Folding `Nat.bit` with base `1` produces a number strictly below `2 ^ (|w| + 1)`. -/
 theorem Nat.foldr_bit_one_lt (w : List Bool) : w.foldr Nat.bit 1 < 2 ^ (w.length + 1) := by

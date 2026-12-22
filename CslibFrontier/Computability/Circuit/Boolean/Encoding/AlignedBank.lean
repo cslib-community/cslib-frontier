@@ -42,8 +42,9 @@ variable {α : Type} [Add α] {h n : ℕ}
 fixed-width low address followed by the unchanged high digits. -/
 private theorem encNat_aligned {k : ℕ} (hk : k ≠ 0) (u : BitString h) :
     encNat (2 ^ h * k + (equivFin h u).val) = List.ofFn u ++ encNat k := by
-  have e := Nat.bits_foldr_bit_of_ne_zero (List.ofFn u) hk
-  rw [Nat.foldr_bit_base, List.length_ofFn, Nat.foldr_bit_ofFn, ← val_equivFin_eq_sum] at e
+  have e := Cslib.ForMathlib.Nat.bits_foldr_bit_of_ne_zero (List.ofFn u) hk
+  rw [Cslib.ForMathlib.Nat.foldr_bit_base, List.length_ofFn, Nat.foldr_bit_ofFn,
+    ← val_equivFin_eq_sum] at e
   exact e
 
 private inductive Word (α : Type) [Add α] : (α → List Bool) → Prop
