@@ -71,7 +71,7 @@ HASH_ISSUE_REF_RE = re.compile(r"(?<![/\w])#(\d+)\b")
 HYGIENE_MARKER = "stale-hygiene"
 PR_TO_DRAFT_MARKER = f"<!-- {HYGIENE_MARKER}:to-draft -->"
 PR_DRAFT_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:draft-warn -->"
-ISSUE_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:issue-warn -->"
+ISSUE_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:issue-interest -->"
 DRAFT_CHECKIN_MARKERS: frozenset[str] = frozenset({
     PR_DRAFT_WARN_MARKER,
     f"<!-- {sn.MARKER}:drafts -->",
@@ -108,7 +108,6 @@ PR_DRAFT_CLOSE_COMMENT = (
     "{grace_days}+ days since the check-in notice (keeping the branch intact) — feel free to "
     "reopen anytime when ready to resume."
 )
-MIN_ISSUE_GRACE_DAYS = 7
 ISSUE_DORMANT_WARN_COMMENT = (
     "{mentions}Would anyone like to keep this issue open?{context} A quick “still interested” "
     "from anyone is enough. No progress report or commitment is needed.\n\n"
@@ -837,6 +836,11 @@ def _format_pr_refs(pr_nums: list[int], limit: int = 5) -> str:
   return f"{shown} (and {extra} more)" if extra > 0 else shown
 
 
+def _check_issue_windows(warn: float, close: float, grace: float) -> None:
+  if not (warn >= 14 and close >= 21 and grace >= 7):
+    raise ValueError("Issue check-ins require 14 quiet days, 21 before closure and 7 for replies")
+
+
 def select_stale_issues(
     issues: list[dict[str, Any]],
     now: dt.datetime,
@@ -849,8 +853,7 @@ def select_stale_issues(
     dormant_issue_grace_days: float = 7.0,
 ) -> list[dict[str, Any]]:
   """Require a full reply window even when a cross-referenced PR has merged."""
-  if not (dormant_issue_grace_days >= MIN_ISSUE_GRACE_DAYS):
-    raise ValueError("Issue check-ins must allow at least seven days for replies")
+  _check_issue_windows(dormant_issue_warn_days, dormant_issue_close_days, dormant_issue_grace_days)
   repo_lower = repo.lower()
   selected: list[dict[str, Any]] = []
 
@@ -858,7 +861,8 @@ def select_stale_issues(
     if not isinstance(it, dict) or it.get("number") is None:
       continue
     num = int(it["number"])
-    if num in doc_refs:
+    # A manually linked PR need not appear in the cross-reference timeline.
+    if num in doc_refs or (it.get("closedByPullRequestsReferences") or {}).get("totalCount") != 0:
       continue
     author_login, _ = _author_login_and_bot(it.get("author"))
     if author_login.lower() in PROTECTED_ISSUE_AUTHORS:
@@ -1288,6 +1292,7 @@ query($owner: String!, $name: String!, $cursor: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number createdAt updatedAt lastEditedAt url
+        closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount }
         assignees(first: 50) { pageInfo { hasNextPage } nodes { __typename login } }
         author { __typename login }
         labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
@@ -1334,8 +1339,9 @@ def _validate_args(args: argparse.Namespace) -> None:
     raise ValueError("--draft-close-days must be >= --draft-warn-days")
   if args.draft_close_days < args.draft_notice_grace_days:
     raise ValueError("--draft-close-days must be >= --draft-notice-grace-days")
-  if not (args.dormant_issue_grace_days >= MIN_ISSUE_GRACE_DAYS):
-    raise ValueError(f"--dormant-issue-grace-days must be >= {MIN_ISSUE_GRACE_DAYS}")
+  _check_issue_windows(
+      args.dormant_issue_warn_days, args.dormant_issue_close_days, args.dormant_issue_grace_days
+  )
   if args.dormant_issue_close_days < args.dormant_issue_warn_days:
     raise ValueError("--dormant-issue-close-days must be >= --dormant-issue-warn-days")
   if args.dormant_issue_close_days < args.dormant_issue_grace_days:

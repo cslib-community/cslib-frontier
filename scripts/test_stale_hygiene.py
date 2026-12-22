@@ -157,6 +157,7 @@ def _make_issue(
     timeline_truncated: bool = False,
 ) -> dict:
   return {
+      "closedByPullRequestsReferences": {"totalCount": 0},
       "number": number,
       "createdAt": _iso_days_ago(created_days_ago),
       "updatedAt": _iso_days_ago(updated_days_ago),
@@ -913,6 +914,22 @@ class TestStaleHygiene(unittest.TestCase):
     with self.assertRaises(ValueError):
       stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set(), dormant_issue_grace_days=6)
 
+  def test_open_closing_link_without_cross_reference_protects_issue(self) -> None:
+    issue = _make_issue(77, updated_days_ago=8,
+                        comments=[_comment(stale_hygiene.ISSUE_WARN_MARKER, days_ago=8)])
+    self.assertIn("closedByPullRequestsReferences(first: 1, includeClosedPrs: false)",
+                  stale_hygiene.ISSUE_QUERY)
+    for links in ({"totalCount": 1}, None):
+      issue["closedByPullRequestsReferences"] = links
+      self.assertEqual(stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set()), [])
+
+  def test_legacy_warning_does_not_start_interest_window(self) -> None:
+    old = _comment("Marking stale.\n\n<!-- stale-hygiene:issue-warn -->", days_ago=16)
+    issue = _make_issue(77, updated_days_ago=16, comments=[old])
+    [action] = stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set())
+    self.assertEqual(action["action"], "issue_warn_dormant")
+    self.assertIn("still interested", action["comment"])
+
   def test_changed_issue_skipped_before_closure(self) -> None:
     def changed(cmd, **kwargs):
       self.assertEqual(cmd, ["gh", "api", f"repos/{REPO}/issues/77"])
@@ -1065,8 +1082,10 @@ class TestStaleHygiene(unittest.TestCase):
       return argparse.Namespace(**base)
 
     stale_hygiene._validate_args(_ns())
-    with self.assertRaises(ValueError):
-      stale_hygiene._validate_args(_ns(dormant_issue_grace_days=6.99))
+    for flag, value in (("dormant_issue_grace_days", 6.99), ("dormant_issue_warn_days", 13),
+                        ("dormant_issue_close_days", 20)):
+      with self.assertRaises(ValueError):
+        stale_hygiene._validate_args(_ns(**{flag: value}))
     with self.assertRaises(ValueError):
       stale_hygiene._validate_args(_ns(repo="badrepo"))
     with self.assertRaises(ValueError):
