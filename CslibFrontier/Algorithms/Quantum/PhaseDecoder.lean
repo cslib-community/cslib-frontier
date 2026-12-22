@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Quantum.AngleEstimate
 public import CslibFrontier.Algorithms.Quantum.PhaseRefinement
-public import CslibFrontier.Probability.Product
+public import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 
@@ -56,15 +56,12 @@ open Real Cslib.Probability.PMF
 /-- The distance of `x` to the nearest integer: the norm of `x` on the unit circle. -/
 local notation "‖" x "‖ₒ" => ‖((x : ℝ) : UnitAddCircle)‖
 
-/-- The frequency of `false` among `K` outcomes. -/
-@[expose] noncomputable def falseFreq {K : ℕ} (ω : Fin K → Bool) : ℝ :=
-  (∑ k : Fin K, if ω k = false then (1 : ℝ) else 0) / (K : ℝ)
-
 /-- The phase estimate from `K` outcomes of the cosine test `(ℓ, false)` and of the sine test
 `(ℓ, true)` at each level `ℓ < m`. -/
 @[expose] noncomputable def phaseDecode {m K : ℕ} (ω : Fin m × Bool → Fin K → Bool) : ℝ :=
   refinePhase (List.ofFn fun ℓ : Fin m =>
-    angleEstimate (2 * falseFreq (ω (ℓ, false)) - 1) (1 - 2 * falseFreq (ω (ℓ, true))))
+    angleEstimate (2 * empiricalFrequency {false} (ω (ℓ, false)) - 1)
+    (1 - 2 * empiricalFrequency {false} (ω (ℓ, true))))
 
 /-- **Decoding Kitaev's tests.** If the cosine test at level `ℓ` outputs `false` with probability
 `(1 + cos (2π 2^ℓ θ)) / 2` and the sine test with probability `(1 - sin (2π 2^ℓ θ)) / 2`, and
@@ -89,28 +86,31 @@ theorem phaseDecode_far_le {m K : ℕ} (hm : 0 < m) (hK : 0 < K) (θ : ℝ)
   intro ω hω
   by_contra hgood
   simp only [Set.mem_ofPred_eq, not_exists, not_le] at hgood hω
-  have hfreq (i : Fin m × Bool) : |2 * falseFreq (ω i) - 2 * (q i false).toReal| ≤ 1 / 20 := by
+  have hfreq (i : Fin m × Bool) :
+      |2 * empiricalFrequency {false} (ω i) - 2 * (q i false).toReal| ≤ 1 / 20 := by
     have := (hgood i).le
     rw [← mul_sub, abs_mul, abs_two]
-    unfold falseFreq
+    rw [empiricalFrequency_eq]
+    simp only [Set.mem_singleton_iff]
     linarith
   let as := List.ofFn fun ℓ : Fin m =>
-    angleEstimate (2 * falseFreq (ω (ℓ, false)) - 1) (1 - 2 * falseFreq (ω (ℓ, true)))
+    angleEstimate (2 * empiricalFrequency {false} (ω (ℓ, false)) - 1)
+      (1 - 2 * empiricalFrequency {false} (ω (ℓ, true)))
   have hlen : as.length = m := List.length_ofFn
   have has (j : ℕ) (hj : j < as.length) : ‖as[j] - 2 ^ j * θ‖ₒ < 1 / 8 := by
     have hj' : j < m := hlen ▸ hj
-    have hget : as[j] = angleEstimate (2 * falseFreq (ω (⟨j, hj'⟩, false)) - 1)
-        (1 - 2 * falseFreq (ω (⟨j, hj'⟩, true))) := List.getElem_ofFn ..
+    have hget : as[j] = angleEstimate (2 * empiricalFrequency {false} (ω (⟨j, hj'⟩, false)) - 1)
+        (1 - 2 * empiricalFrequency {false} (ω (⟨j, hj'⟩, true))) := List.getElem_ofFn ..
     rw [hget]
     refine norm_angleEstimate_sub_lt ?_ ?_
     · have := hfreq (⟨j, hj'⟩, false)
       rw [hcos] at this
-      calc _ = |2 * falseFreq (ω (⟨j, hj'⟩, false)) -
+      calc _ = |2 * empiricalFrequency {false} (ω (⟨j, hj'⟩, false)) -
             2 * ((1 + cos (2 * π * (2 ^ j * θ))) / 2)| := by ring_nf
         _ ≤ 1 / 20 := this
     · have := hfreq (⟨j, hj'⟩, true)
       rw [hsin] at this
-      calc _ = |2 * falseFreq (ω (⟨j, hj'⟩, true)) -
+      calc _ = |2 * empiricalFrequency {false} (ω (⟨j, hj'⟩, true)) -
             2 * ((1 - sin (2 * π * (2 ^ j * θ))) / 2)| := by
               rw [← abs_neg]
               ring_nf
