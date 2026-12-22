@@ -59,7 +59,7 @@ theorem yields exponential size lower bounds for both unrestricted-weight semant
 ## Implementation notes
 
 Any integer linear inequality `J : Ineq (X ⊕ Y)` splits additively across `X` and `Y`
-(`Cslib.Logic.PL.CuttingPlanes.Ineq.leftSum_lt_sub_rightSum_iff` in
+(`Cslib.Logic.PL.Ineq.leftSum_lt_sub_rightSum_iff` in
 `CslibFrontier.Logics.Propositional.CuttingPlanes.Partition`), so `¬ J.Holds (Sum.elim x y)` is
 literally a triangle condition `lhsX x < rhsY y`. Syntactic `CuttingPlanes.IsProof` derivations
 are converted into
