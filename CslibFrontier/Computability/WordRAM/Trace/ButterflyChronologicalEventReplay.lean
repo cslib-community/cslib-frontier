@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalProbe
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalCommand
-public import CslibFrontier.Computability.WordRAM.BankConjunction
+import CslibFrontier.Computability.WordRAM.BankConjunction
 import CslibFrontier.Computability.WordRAM.RecordScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.Call
@@ -74,7 +74,7 @@ private def body : Code .exact 13 :=
 def code : Code .exact 13 := .loop (.lt index limit) body
 
 /-- Initial image of the bit scanner before it receives the formatted probe. -/
-@[expose] public def geometry (w atProbe : ℕ) (mem : ℕ → ℕ) : Data 13 :=
+def geometry (w atProbe : ℕ) (mem : ℕ → ℕ) : Data 13 :=
   ⟨![0, EventOutput.probeWidth w, w + 2, atProbe, 0, 0, 0, 0, 1, 0, 0, 0, 1], mem⟩
 
 /-- The physical bit range and independently computed probe words. -/
@@ -270,7 +270,8 @@ abbrev verdict : Fin 41 := Fin.natAdd 25 Command.verdict
 
 /-- Initialize both parts of the check from the live status and control packet. -/
 @[expose] def initial (w atProbe status : ℕ) (packet : Packet) (mem : ℕ → ℕ) : Data 41 :=
-  ((Probe.initial w status packet mem).banks (Probe.Check.geometry w atProbe mem).regs).banks
+  ((Probe.initial w status packet mem).banks
+    ![0, EventOutput.probeWidth w, w + 2, atProbe, 0, 0, 0, 0, 1, 0, 0, 0, 1]).banks
     (Command.initial (atProbe + EventOutput.probeWidth w) status packet.mode mem).regs
 
 /-- Compare the occupied event bits with the entire formatted event. The two banks
