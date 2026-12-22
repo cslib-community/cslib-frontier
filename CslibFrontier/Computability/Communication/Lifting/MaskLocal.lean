@@ -43,8 +43,8 @@ private def maskRest (x : Fin 4 → Bool) : Fin 4 :=
 
 /-- The address consistent with both reveals when the common mask is `w`. -/
 def maskRow (u : Reveal) (w : Fin 4) (d : Fin 4) : Bool :=
-  if d = 0 then (u false).2 ^^ maskBit (u false).1 w
-  else if d = 1 then (u true).2 ^^ maskBit (u true).1 w
+  if d = 0 then (u false).value ^^ maskBit (u false).position w
+  else if d = 1 then (u true).value ^^ maskBit (u true).position w
   else if d = 2 then w.val.testBit 0 else w.val.testBit 1
 
 /-- Reading one of the two side bits with a specified mask coefficient. -/
@@ -59,7 +59,7 @@ private theorem maskRest_maskRow (u : Reveal) (w : Fin 4) : maskRest (maskRow u 
 
 /-- Each reveal is recovered by reading the corresponding side and coefficient. -/
 theorem maskRead_maskRow (u : Reveal) (w : Fin 4) (b : Bool) :
-    maskRead (b, (u b).1) (maskRow u w) = (u b).2 := by
+    maskRead (b, (u b).position) (maskRow u w) = (u b).value := by
   rw [maskRead, maskRest_maskRow]
   cases b <;> simp [maskRow]
 
@@ -164,15 +164,17 @@ private theorem sideSpectrum_mean (f : (Fin 4 → Bool) → ℝ) :
 -- The characters in the two side bits use the two mask coefficients and their sum.
 private theorem maskRow_expand (f : (Fin 4 → Bool) → ℝ) (u : Reveal) :
     (𝔼 w, f (maskRow u w)) = (𝔼 x, f x) +
-      signVal (u false).2 * maskTransform (sideSpectrum f true false) (u false).1 +
-      signVal (u true).2 * maskTransform (sideSpectrum f false true) (u true).1 +
-      signVal (u false).2 * signVal (u true).2 *
-        maskTransform (sideSpectrum f true true) (maskAdd (u false).1 (u true).1) := by
+      signVal (u false).value * maskTransform (sideSpectrum f true false) (u false).position +
+      signVal (u true).value * maskTransform (sideSpectrum f false true) (u true).position +
+      signVal (u false).value * signVal (u true).value *
+        maskTransform (sideSpectrum f true true)
+          (maskAdd (u false).position (u true).position) := by
   rw [← sideSpectrum_mean]
   simp only [maskTransform, mul_expect, ← expect_add_distrib]
   refine expect_congr rfl fun w _ => ?_
   let F (s t) := f (row w s t)
-  change F ((u false).2 ^^ maskBit (u false).1 w) ((u true).2 ^^ maskBit (u true).1 w) = _
+  change F ((u false).value ^^ maskBit (u false).position w)
+    ((u true).value ^^ maskBit (u true).position w) = _
   rw [side_expand F]
   simp only [maskBit_add, signVal_xor, sideSpectrum, F]
   ring
@@ -184,8 +186,9 @@ theorem expect_maskRow (f : (Fin 4 → Bool) → ℝ) :
   let F := maskTransform (sideSpectrum f true false)
   let G := maskTransform (sideSpectrum f false true)
   let H := maskTransform (sideSpectrum f true true)
-  rw [mask_expand (fun a b => (𝔼 x, f x) + signVal a.2 * F a.1 + signVal b.2 * G b.1 +
-    signVal a.2 * signVal b.2 * H (maskAdd a.1 b.1))]
+  rw [mask_expand (fun a b => (𝔼 x, f x) + signVal a.value * F a.position +
+    signVal b.value * G b.position +
+    signVal a.value * signVal b.value * H (maskAdd a.position b.position))]
   have h (i j : Fin 4) : (𝔼 s, 𝔼 t, ((𝔼 x, f x) + signVal s * F i + signVal t * G j +
       signVal s * signVal t * H (maskAdd i j))) = 𝔼 x, f x := by
     simp only [Fintype.expect_bool]

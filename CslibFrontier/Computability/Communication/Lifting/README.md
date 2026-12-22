@@ -158,7 +158,7 @@ $$
 Hence for each smaller row a random seed has probability at least $1/2$ of
 making their sum less than $u^2$. A [list of $3|I|+1$ seeds](PromiseSeeds.lean)
 suffices for all $2^{3|I|}$ smaller rows by a union bound. Alice sends the index
-of a good seed. The [budget calculations](TripleBudget.lean) bound this cost
+of a good seed. The [budget calculations](PromiseBudget.lean) bound this cost
 by $50\,000c$ bits.
 
 At a stopping set, let $f$ be its indicator averaged over copies and the

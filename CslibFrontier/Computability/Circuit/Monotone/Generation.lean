@@ -337,7 +337,8 @@ private theorem synthesizePending (hwf : WellFounded G.Adj) (hd : ∀ v, {u | G.
     · subst S
       rw [sum_empty, zero_add]
       exact synthesizeExit hs (hp t (notMem_empty _))
-    obtain ⟨v, hv, hmin⟩ := Relation.Acyclic.exists_minimal_mem hwf.transGen.irrefl hne
+    obtain ⟨v, hv, hmin⟩ :=
+      Cslib.ForMathlib.Relation.Acyclic.exists_minimal_mem hwf.transGen.irrefl hne
     have hprev : ∀ u, G.Adj u v → ∀ b, copyValue G A u b ∈ s :=
       fun u hu => hp u (fun h => hmin u h (.single hu))
     have hstep : Synthesis interpretation s (Set.range (copyValue G A v))

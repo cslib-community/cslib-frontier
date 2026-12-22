@@ -113,7 +113,7 @@ theorem le_real_depth_ptcLiftedCNF (hk : 32 ≤ k)
     (not_reversiblePebblable_ptcSink (by omega : 8 ≤ k)) p hp
   omega
 
-/-- Stabbing Planes depth on the lifted family, including the leaf search cost. -/
+/-- Stabbing Planes depth on the lifted family, absorbing the leaf search cost. -/
 theorem le_sp_depth_ptcLiftedCNF (hk : 32 ≤ k) (T : StabbingPlanes.Tree (ptcLiftedCNF k) []) :
     Fintype.card (liftedVar (ptcSize k) 8) ≤
       2 ^ 37 * Nat.log 2 (Fintype.card (liftedVar (ptcSize k) 8)) * T.depth := by

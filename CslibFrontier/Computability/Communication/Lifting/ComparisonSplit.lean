@@ -7,7 +7,7 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.RealProtocol
 import CslibFrontier.Foundations.Data.Finset.OrderedHalves
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

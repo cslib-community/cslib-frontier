@@ -33,28 +33,25 @@ open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private def fillRow (u : ι → Reveal) (x : RowBit ι → Bool) (p : RowBit ι) : Bool :=
-  if p.2 = (u p.1.1 p.1.2).1 then (u p.1.1 p.1.2).2 else x p
-
 -- Swapping each revealed bit with the row bit at its offset preserves the uniform law.
 private theorem expect_tagMean (f : (RowBit ι → Bool) → ℝ) :
     (𝔼 u, tagMean f u) = 𝔼 x, f x := by
   let swap : (ι → Reveal) × (RowBit ι → Bool) → (ι → Reveal) × (RowBit ι → Bool) :=
-    fun ⟨u, x⟩ => (fun i b => ((u i b).1, x ((i, b), (u i b).1)), fillRow u x)
+    fun ⟨u, x⟩ => (fun i b => ⟨(u i b).position, x ⟨i, b, (u i b).position⟩⟩, fillRow u x)
   have hinv : Function.Involutive swap := by
     rintro ⟨u, x⟩
     apply Prod.ext
     · funext i b
       simp [swap, fillRow]
     · funext p
-      rcases p with ⟨⟨i, b⟩, j⟩
-      by_cases hj : j = (u i b).1 <;> simp [swap, fillRow, hj]
+      rcases p with ⟨i, b, j⟩
+      by_cases hj : j = (u i b).position <;> simp [swap, fillRow, hj]
   have h := Fintype.expect_equiv (hinv.toPerm swap)
     (fun p => f (fillRow p.1 p.2)) (fun p => f p.2) fun _ => rfl
   simp only [Fintype.expect_prod_type, Fintype.expect_const] at h
   exact h
 
-private def outsideBlock (i : ι) : Finset (RowBit ι) := {p | p.1.1 ≠ i}
+private def outsideBlock (i : ι) : Finset (RowBit ι) := {p | p.coord ≠ i}
 
 -- Resampling a reveal amounts to resampling its entire row block before revealing.
 private theorem expect_tagMean_update (f : (RowBit ι → Bool) → ℝ) (u : ι → Reveal) (i : ι) :
@@ -72,7 +69,7 @@ private theorem expect_tagMean_update (f : (RowBit ι → Bool) → ℝ) (u : ι
     refine expect_congr rfl fun x _ => expect_congr rfl fun z _ => ?_
     apply congrArg f
     funext p
-    by_cases hp : p.1.1 = i <;> simp [fillRow, piecewise, J, outsideBlock, hp]
+    by_cases hp : p.coord = i <;> simp [fillRow, piecewise, J, outsideBlock, hp]
   rw [← expect_pi_eval i (fun r => tagMean f (Function.update u i r))]
   simp only [h]
   rw [expect_comm]
@@ -85,11 +82,11 @@ theorem tag_hit (f : (RowBit ι → Bool) → ℝ) (g : (ι → Probe) → ℝ)
     (hf : ∀ x, f x ∈ Set.Icc 0 1) (hg : ∀ y, g y ∈ Set.Icc 0 1)
     (h : (2 : ℝ) ^ 256 * ∑ i, tagInf f i ^ 2 < (𝔼 x, f x) ^ 4 * (𝔼 y, g y) ^ 4) :
     ∃ x y, 0 < f x ∧ 0 < g y ∧ ∀ i,
-      let (side, d, bit) := y i
-      x ((i, side), d) = bit := by
+      let ⟨side, ⟨d, bit⟩⟩ := y i
+      x ⟨i, side, d⟩ = bit := by
   obtain ⟨u, b, x, hx, hb⟩ := exists_reveal_hit RowBit.coord (3 / 4) fillRow f g hf hg
     (expect_tagMean f) (expect_tagMean_update f) tagMean_fourth h
-  refine ⟨fillRow u x, fun i => (b i, u i (b i)), hx, hb, ?_⟩
+  refine ⟨fillRow u x, fun i => ⟨b i, u i (b i)⟩, hx, hb, ?_⟩
   exact fun i => by simp [fillRow]
 
 end Cslib.Communication.Lifting

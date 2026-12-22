@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.BalancedTable
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.RealProtocol
 public import CslibFrontier.Computability.Communication.Protocol
 import CslibFrontier.Computability.Communication.Lifting.ComparisonSplit
 import CslibFrontier.Computability.Communication.Lifting.MaskTable
@@ -73,7 +73,8 @@ private theorem translate_correct [DecidableEq ι] (I : Finset ι) (s : ι → F
     (hin : ∀ (i : I) (d : Fin 3), a (i.val, (s i.val).succAbove d) =
       (w (i.val, (s i.val).succAbove d) ^^ smallCode.symm (x i) d))
     (hout : ∀ i ∉ I, ∀ d, a (i, d) = r (i, d))
-    (hread : ∀ i, (maskRead ((b i).1, (b i).2.1) (fun j => r (i, j)) ^^ (b i).2.2) = z i)
+    (hread : ∀ i,
+      (maskRead ((b i).group, (b i).tag.position) (fun j => r (i, j)) ^^ (b i).tag.value) = z i)
     (i : ι) : decide (largeAddress a i ∈ (translate I s w y b i).val) = z i := by
   apply Bool.eq_iff_iff.mpr
   rw [decide_eq_true_eq, largeAddress, translate]

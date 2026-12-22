@@ -64,7 +64,8 @@ private theorem prob_subset_selected_le (S : Finset (ι × Bool)) :
           refine card_le_card fun t ht => mem_filter.mpr ⟨mem_univ _, fun i hi => ?_⟩
           obtain ⟨x, hx, rfl⟩ := mem_image.mp hi
           exact (hs t ht hx).symm.trans (hs s hs' hx)
-        _ = _ := by rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl, he]
+        _ = _ := by
+          rw [Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl, he]
     have hle : #S ≤ Fintype.card ι := he ▸ card_le_univ J
     rw [one_div, inv_pow, ← one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
     exact_mod_cast (Nat.mul_le_mul_right (2 ^ #S) hb).trans_eq (by

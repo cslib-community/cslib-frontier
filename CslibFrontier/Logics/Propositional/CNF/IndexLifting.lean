@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Communication.Lifting.BalancedTable
 import CslibFrontier.Computability.Communication.Lifting.SpacedRealDegree
 import CslibFrontier.Computability.Communication.Lifting.SubcubeSimulation
 import CslibFrontier.Computability.Communication.Lifting.RealDegree
-import CslibFrontier.Computability.Communication.RealProtocol
 import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!

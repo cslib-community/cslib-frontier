@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.Lifting.TagRecords
 public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
@@ -33,14 +34,14 @@ namespace Cslib.Communication.Lifting
 open Finset
 open scoped BigOperators
 
-/-- A bit revealed together with its position in a group of four bits. -/
-abbrev Tag := Fin 4 × Bool
+/-- Average a tag by independently averaging its position and value. -/
+theorem Tag.expect_eq (g : Tag → ℝ) : (𝔼 t, g t) = 𝔼 j, 𝔼 b, g ⟨j, b⟩ := by
+  rw [← Fintype.expect_prod_type (fun p : Fin 4 × Bool => g ⟨p.1, p.2⟩)]
+  exact Fintype.expect_equiv Tag.equivProd _ _ fun _ => rfl
 
-/-- A tagged bit from each of two groups. -/
-abbrev Reveal := Bool → Tag
-
-/-- One of the two groups, and its tagged bit. -/
-abbrev Probe := Bool × Tag
+private theorem expect_probe (g : Probe → ℝ) : (𝔼 v, g v) = 𝔼 i, 𝔼 t, g ⟨i, t⟩ := by
+  rw [← Fintype.expect_prod_type (fun p : Bool × Tag => g ⟨p.1, p.2⟩)]
+  exact Fintype.expect_equiv Probe.equivProd _ _ fun _ => rfl
 
 private theorem reveal_pair (h : Tag → Tag → ℝ) :
     (𝔼 u : Reveal, h (u false) (u true)) = 𝔼 x, 𝔼 y, h x y := by
@@ -48,29 +49,29 @@ private theorem reveal_pair (h : Tag → Tag → ℝ) :
   exact Fintype.expect_equiv (Equiv.boolArrowEquivProd Tag) _ _ (fun _ => rfl)
 
 private theorem probe_mean (g : Probe → ℝ) :
-    (𝔼 u : Reveal, 𝔼 b : Bool, g (b, u b)) = 𝔼 v, g v := by
-  simp only [Fintype.expect_prod_type g, Fintype.expect_bool, ← expect_div, expect_add_distrib]
-  rw [reveal_pair (fun x _ => g (false, x)), reveal_pair (fun _ y => g (true, y))]
+    (𝔼 u : Reveal, 𝔼 b : Bool, g ⟨b, u b⟩) = 𝔼 v, g v := by
+  simp only [expect_probe g, Fintype.expect_bool, ← expect_div, expect_add_distrib]
+  rw [reveal_pair (fun x _ => g ⟨false, x⟩), reveal_pair (fun _ y => g ⟨true, y⟩)]
   simp only [Fintype.expect_const]
 
 -- The cross term of the two independent tags is nonpositive after centering.
 -- Completing the square pointwise leaves only this cross term to average.
 private theorem probe_quadratic (x : Reveal → ℝ) (y : Probe → ℝ)
     (hy : (𝔼 v, y v) = 0) :
-    0 ≤ 𝔼 u : Reveal, 𝔼 b : Bool, ((15 / 2 : ℝ) * (x u + y (b, u b)) ^ 2 -
-        (21 / 10 : ℝ) * ((x u) ^ 2 + y (b, u b) ^ 2)) := by
-  have hc : (𝔼 u : Reveal, y (false, u false) * y (true, u true)) ≤ 0 := by
-    rw [Fintype.expect_prod_type, Fintype.expect_bool] at hy
-    rw [reveal_pair (fun x z => y (false, x) * y (true, z))]
+    0 ≤ 𝔼 u : Reveal, 𝔼 b : Bool, ((15 / 2 : ℝ) * (x u + y ⟨b, u b⟩) ^ 2 -
+        (21 / 10 : ℝ) * ((x u) ^ 2 + y ⟨b, u b⟩ ^ 2)) := by
+  have hc : (𝔼 u : Reveal, y ⟨false, u false⟩ * y ⟨true, u true⟩) ≤ 0 := by
+    rw [expect_probe, Fintype.expect_bool] at hy
+    rw [reveal_pair (fun x z => y ⟨false, x⟩ * y ⟨true, z⟩)]
     simp only [← mul_expect, ← expect_mul]
-    rw [show (𝔼 x, y (true, x)) = -(𝔼 x, y (false, x)) by linarith]
-    nlinarith only [sq_nonneg (𝔼 x, y (false, x))]
+    rw [show (𝔼 x, y ⟨true, x⟩) = -(𝔼 x, y ⟨false, x⟩) by linarith]
+    nlinarith only [sq_nonneg (𝔼 x, y ⟨false, x⟩)]
   refine (mul_nonneg_of_nonpos_of_nonpos (by norm_num : (-27 / 5 : ℝ) ≤ 0) hc).trans ?_
   rw [mul_expect]
   refine expect_le_expect fun u _ => ?_
   rw [Fintype.expect_bool]
-  linarith only [sq_nonneg (36 * x u + 25 * (y (false, u false) + y (true, u true))),
-    sq_nonneg (y (false, u false) + y (true, u true))]
+  linarith only [sq_nonneg (36 * x u + 25 * (y ⟨false, u false⟩ + y ⟨true, u true⟩)),
+    sq_nonneg (y ⟨false, u false⟩ + y ⟨true, u true⟩)]
 
 private theorem fourth_lower (p t : ℝ) (hp : 0 ≤ p) (ht : -p / 8 ≤ t) :
     p ^ 4 + 4 * p ^ 3 * t + 11 / 2 * p ^ 2 * t ^ 2 ≤ (p + t) ^ 4 := by
@@ -104,27 +105,27 @@ private theorem small_fluctuations {a b x y : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
 private theorem local_step (f : Reveal → ℝ) (g : Probe → ℝ)
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hfa : (𝔼 u, f u) = a) (hgb : (𝔼 v, g v) = b)
     (hf : ∀ u, |f u - a| ≤ a / 256) (hg : ∀ v, |g v - b| ≤ b / 256) :
-    a ^ 4 * b ^ 4 ≤ 𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g (i, u i) ^ 4 := by
+    a ^ 4 * b ^ 4 ≤ 𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g ⟨i, u i⟩ ^ 4 := by
   let x (u : Reveal) := b * (f u - a)
   let y (v : Probe) := a * (g v - b)
   have hym : (𝔼 v, y v) = 0 := by
     simp only [y, ← mul_expect, expect_sub_distrib, Fintype.expect_const, hgb, sub_self, mul_zero]
   let q (u : Reveal) (i : Bool) :=
-    15 / 2 * (x u + y (i, u i)) ^ 2 - 21 / 10 * ((x u) ^ 2 + y (i, u i) ^ 2)
+    15 / 2 * (x u + y ⟨i, u i⟩) ^ 2 - 21 / 10 * ((x u) ^ 2 + y ⟨i, u i⟩ ^ 2)
   have hxm : (𝔼 u, x u) = 0 := by
     simp only [x, ← mul_expect, expect_sub_distrib, Fintype.expect_const, hfa, sub_self, mul_zero]
-  refine le_trans (b := 𝔼 u, 𝔼 i, ((a * b) ^ 4 + 4 * (a * b) ^ 3 * (x u + y (i, u i)) +
+  refine le_trans (b := 𝔼 u, 𝔼 i, ((a * b) ^ 4 + 4 * (a * b) ^ 3 * (x u + y ⟨i, u i⟩) +
     (a * b) ^ 2 * q u i)) ?_ (expect_le_expect fun u _ => expect_le_expect fun i _ => ?_)
   · simp only [expect_add_distrib, Fintype.expect_const, ← mul_expect, probe_mean y, hym,
       add_zero, hxm, mul_zero, mul_pow]
     exact le_add_of_nonneg_right (mul_nonneg (by positivity) (probe_quadratic x y hym))
-  · simpa only [add_sub_cancel] using small_fluctuations ha hb (hf u) (hg (i, u i))
+  · simpa only [add_sub_cancel] using small_fluctuations ha hb (hf u) (hg ⟨i, u i⟩)
 
 private theorem probe_large {f : Reveal → ℝ} {g : Probe → ℝ}
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hgb : (𝔼 v, g v) = b)
     (hf : ∀ u, |f u - a| ≤ a / 2 ^ 32)
     {v : Probe} (hv : b / 256 < |g v - b|) :
-    a ^ 4 * b ^ 4 ≤ 𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g (i, u i) ^ 4 := by
+    a ^ 4 * b ^ 4 ≤ 𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g ⟨i, u i⟩ ^ 4 := by
   have h := ForMathlib.Fintype.le_card_mul_expect (fun t => (g t - b) ^ 2) (fun _ => sq_nonneg _) v
   have he := Fintype.expect_sub_expect_sq g
   rw [hgb] at he
@@ -159,7 +160,7 @@ fourth-moment lower bound with a loss only on the side seeing both tags. -/
 theorem tag_step (f : Reveal → ℝ) (g : Probe → ℝ)
     (hf : ∀ u, 0 ≤ f u) (hg : ∀ v, g v ∈ Set.Icc 0 1) :
     (𝔼 u, f u) ^ 4 * (𝔼 v, g v) ^ 4 ≤
-      (𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g (i, u i) ^ 4) +
+      (𝔼 u : Reveal, 𝔼 i : Bool, f u ^ 4 * g ⟨i, u i⟩ ^ 4) +
         (2 : ℝ) ^ 256 * (𝔼 u, (f u - 𝔼 w, f w) ^ 4) := by
   let a := 𝔼 u, f u
   let b := 𝔼 v, g v

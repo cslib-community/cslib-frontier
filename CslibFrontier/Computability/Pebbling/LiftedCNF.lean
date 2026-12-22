@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Pebbling.Reversible
 public import Mathlib.Data.Set.Card
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.SemanticDepth
 import CslibFrontier.Computability.Pebbling.RealLifting
-import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Proof depth for index-lifted pebbling CNFs

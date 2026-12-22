@@ -33,21 +33,20 @@ abbrev PairedRow (ι : Type*) := (ι × Fin 4) × Bool → Bool
 /-- Use the paired row on `I` and the grouped row elsewhere. -/
 @[expose] def interleave {ι : Type*} [DecidableEq ι] (I : Finset ι) (a : PairedRow ι)
     (x : RowBit ι → Bool) (p : RowBit ι) : Bool :=
-  let ((i, side), d) := p
-  if i ∈ I then a ((i, d), side) else x p
+  if p.coord ∈ I then a ((p.coord, p.position), p.group) else x p
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private def groupedRow (ι : Type*) : PairedRow ι ≃ (RowBit ι → Bool) where
-  toFun a p := a ((p.1.1, p.2), p.1.2)
-  invFun x p := x ((p.1.1, p.2), p.1.2)
+  toFun a p := a ((p.coord, p.position), p.group)
+  invFun x p := x ⟨p.1.1, p.2, p.1.2⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
 /-- Interleaving independent uniform rows yields a uniform row. -/
 theorem expect_interleave (I : Finset ι) (f : (RowBit ι → Bool) → ℝ) :
     (𝔼 a, 𝔼 x, f (interleave I a x)) = 𝔼 y, f y := by
-  let J : Finset (RowBit ι) := univ.filter fun p => p.1.1 ∈ I
+  let J : Finset (RowBit ι) := univ.filter fun p => p.coord ∈ I
   calc
     _ = 𝔼 a, 𝔼 x, f (J.piecewise a x) := by
       refine Fintype.expect_equiv (groupedRow ι) _ _ fun a => ?_

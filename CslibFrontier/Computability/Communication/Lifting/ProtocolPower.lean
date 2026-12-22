@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
-import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Repetition of index protocols
@@ -85,7 +84,7 @@ theorem le_mul_of_repeated_bound {d n c : ℕ}
     apply Nat.clog_le_of_le_pow
     rw [pow_add, pow_add 2 (n + 6)]
     exact Nat.succ_le_of_lt (Nat.mul_lt_mul_of_pos_left
-      (Nat.mul_lt_mul_of_pos_left hn (by positivity)) (by decide))
+      (Nat.mul_lt_mul_of_pos_left hn (pow_pos (by decide : (0 : ℕ) < 2) _)) (by decide))
   by_contra! hd
   have ha := Nat.mul_le_mul_left k hd
   rw [Nat.mul_succ, Nat.mul_left_comm k 3072] at ha

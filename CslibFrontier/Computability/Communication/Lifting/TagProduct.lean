@@ -79,13 +79,13 @@ private theorem centeredFourth_avgAt (f : (ι → Reveal) → ℝ) {i j : ι} (h
   exact pow_two_pow_expect_le_expect_pow_two_pow univ a 2
 
 private def joint (u : ι → Reveal) (b : ι → Bool) : ι → Probe :=
-  fun j => (b j, u j (b j))
+  fun j => ⟨b j, u j (b j)⟩
 
 omit [Fintype ι] in
 private theorem joint_update (u : ι → Reveal) (b : ι → Bool) (i : ι)
     (r : Reveal) (t : Bool) :
     joint (Function.update u i r) (Function.update b i t) =
-      Function.update (joint u b) i (t, r t) := by
+      Function.update (joint u b) i ⟨t, r t⟩ := by
   funext j
   by_cases e : j = i
   · simp [joint, e]
@@ -93,7 +93,7 @@ private theorem joint_update (u : ι → Reveal) (b : ι → Bool) (i : ι)
 
 private theorem joint_resample (F : (ι → Reveal) → (ι → Probe) → ℝ) (i : ι) :
     (𝔼 u, 𝔼 b, 𝔼 r : Reveal, 𝔼 t : Bool,
-      F (Function.update u i r) (Function.update (joint u b) i (t, r t))) =
+      F (Function.update u i r) (Function.update (joint u b) i ⟨t, r t⟩)) =
     𝔼 u, 𝔼 b, F u (joint u b) := by
   simp only [← joint_update]
   refine Eq.trans ?_ (Fintype.expect_expect_update (fun u => 𝔼 b, F u (joint u b)) i)
@@ -112,7 +112,7 @@ private theorem step_avg (f : (ι → Reveal) → ℝ) (g : (ι → Probe) → �
   calc
     _ ≤ 𝔼 u, 𝔼 b,
         ((𝔼 r : Reveal, 𝔼 t : Bool, f (Function.update u i r) ^ 4 *
-            g (Function.update (joint u b) i (t, r t)) ^ 4) +
+            g (Function.update (joint u b) i ⟨t, r t⟩) ^ 4) +
           (2 : ℝ) ^ 256 * (𝔼 r, (f (Function.update u i r) - avgAt f i u) ^ 4)) := by
       refine expect_le_expect fun u _ => expect_le_expect fun b _ => ?_
       exact tag_step (fun r => f (Function.update u i r))
@@ -134,8 +134,8 @@ private theorem tensor (s : Finset ι) (f : (ι → Reveal) → ℝ) (g : (ι �
       pairedFourth f g + (2 : ℝ) ^ 256 * ∑ i ∈ s, centeredFourth f i := by
   induction s using Finset.induction_on generalizing f g with
   | empty =>
-    have hfa (u) := sf u (fun _ _ => (0, false)) (by simp)
-    have hga (v) := sg v (fun _ => (false, 0, false)) (by simp)
+    have hfa (u) := sf u (fun _ _ => ⟨0, false⟩) (by simp)
+    have hga (v) := sg v (fun _ => ⟨false, ⟨0, false⟩⟩) (by simp)
     simp only [pairedFourth, hfa, hga, Fintype.expect_const, sum_empty, mul_zero, add_zero, le_refl]
   | @insert i s hi ih =>
     have h := ih (avgAt f i) (avgAt g i) (avgAt_range hf _) (avgAt_range hg _)
@@ -153,7 +153,7 @@ by the sum of coordinatewise centered fourth moments of the first test. -/
 theorem tag_product (f : (ι → Reveal) → ℝ) (g : (ι → Probe) → ℝ)
     (hf : ∀ u, f u ∈ Set.Icc 0 1) (hg : ∀ v, g v ∈ Set.Icc 0 1) :
     (𝔼 u, f u) ^ 4 * (𝔼 v, g v) ^ 4 ≤
-      (𝔼 u : ι → Reveal, 𝔼 b : ι → Bool, f u * g (fun i => (b i, u i (b i)))) +
+      (𝔼 u : ι → Reveal, 𝔼 b : ι → Bool, f u * g (fun i => ⟨b i, u i (b i)⟩)) +
         (2 : ℝ) ^ 256 * ∑ i : ι, 𝔼 u, (f u - 𝔼 r, f (Function.update u i r)) ^ 4 := by
   have h := tensor univ f g hf hg (fun x y e => congrArg f (funext fun j => e j (mem_univ j)))
     (fun x y e => congrArg g (funext fun j => e j (mem_univ j)))
@@ -170,7 +170,7 @@ theorem exists_tag_product_pos (f : (ι → Reveal) → ℝ) (g : (ι → Probe)
     (hf : ∀ u, f u ∈ Set.Icc 0 1) (hg : ∀ v, g v ∈ Set.Icc 0 1)
     {err : ι → ℝ} (herr : ∀ i, (𝔼 u, (f u - 𝔼 r, f (Function.update u i r)) ^ 4) ≤ err i)
     (h : (2 : ℝ) ^ 256 * ∑ i, err i < (𝔼 u, f u) ^ 4 * (𝔼 v, g v) ^ 4) :
-    ∃ (u : ι → Reveal) (b : ι → Bool), 0 < f u ∧ 0 < g (fun i => (b i, u i (b i))) := by
+    ∃ (u : ι → Reveal) (b : ι → Bool), 0 < f u ∧ 0 < g (fun i => ⟨b i, u i (b i)⟩) := by
   have hs := sum_le_sum (s := univ) fun i _ => herr i
   have hpos := pos_of_lt_add_left
     ((mul_le_mul_of_nonneg_left hs (show 0 ≤ (2 : ℝ) ^ 256 by positivity)).trans_lt

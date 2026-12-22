@@ -43,12 +43,13 @@ private theorem exists_column_hit {X : Type*} (f : X → ℝ) (read : X → ι �
     (z : ι → Bool)
     (hit : ∀ g : (ι → Probe) → ℝ, (∀ b, g b ∈ Set.Icc 0 1) → ((2 : ℝ) ^ c)⁻¹ ≤ (𝔼 b, g b) →
       ∃ x b, 0 < f x ∧ 0 < g b ∧ ∀ i,
-        let (side, d, bit) := b i
+        let ⟨side, ⟨d, bit⟩⟩ := b i
         read x i side d = bit) :
     ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
-      let (side, d, bit) := b i
+      let ⟨side, ⟨d, bit⟩⟩ := b i
       (read x i side d ^^ bit) = z i := by
-  let flip (b : ι → Probe) (i : ι) : Probe := ((b i).1, (b i).2.1, (b i).2.2 ^^ z i)
+  let flip (b : ι → Probe) (i : ι) : Probe :=
+    ⟨(b i).group, ⟨(b i).tag.position, (b i).tag.value ^^ z i⟩⟩
   have hinv (b : ι → Probe) : flip (flip b) = b := by
     funext i
     simp [flip]
@@ -87,9 +88,9 @@ theorem exists_probe_hit (f : (RowBit ι → Bool) → ℝ) (hf : ∀ x, f x ∈
     (h : (2 : ℝ) ^ 256 * ∑ i, tagInf f i ^ 2 < (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4)
     (z : ι → Bool) :
     ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
-      let (side, d, bit) := b i
-      (x ((i, side), d) ^^ bit) = z i := by
-  refine exists_column_hit f (fun x i side d => x ((i, side), d)) y W hw hcard z ?_
+      let ⟨side, ⟨d, bit⟩⟩ := b i
+      (x ⟨i, side, d⟩ ^^ bit) = z i := by
+  refine exists_column_hit f (fun x i side d => x ⟨i, side, d⟩) y W hw hcard z ?_
   exact fun g hg hd => tag_hit f g hf hg (h.trans_le
     (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hd 4) (by positivity)))
 
@@ -102,7 +103,7 @@ theorem exists_mask_hit (f : (ι × Fin 4 → Bool) → ℝ) (hf : ∀ x, f x �
       (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4)
     (z : ι → Bool) :
     ∃ x b, 0 < f x ∧ (y, b) ∈ W ∧ ∀ i,
-      let (side, d, bit) := b i
+      let ⟨side, ⟨d, bit⟩⟩ := b i
       (maskRead (side, d) (fun j => x (i, j)) ^^ bit) = z i := by
   refine exists_column_hit f (fun x i side d => maskRead (side, d) (fun j => x (i, j)))
     y W hw hcard z ?_

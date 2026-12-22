@@ -43,7 +43,7 @@ theorem exists_reveal_hit {α ι Ω : Type*} [Fintype α] [DecidableEq α] [Fint
       (∑ S, θ ^ S.card * fourierCoeff F S ^ 2) ^ 2)
     (h : (2 : ℝ) ^ 256 * ∑ i, blockInf π θ f i ^ 2 < (𝔼 x, f x) ^ 4 * (𝔼 y, g y) ^ 4) :
     ∃ (u : ι → Reveal) (b : ι → Bool) (w : Ω),
-      0 < f (fill u w) ∧ 0 < g (fun i => (b i, u i (b i))) := by
+      0 < f (fill u w) ∧ 0 < g (fun i => ⟨b i, u i (b i)⟩) := by
   let m (u : ι → Reveal) := 𝔼 w, f (fill u w)
   have hm (u) : m u ∈ Set.Icc 0 1 := ForMathlib.Fintype.expect_mem_Icc fun w => hf (fill u w)
   have hc (i : ι) : (𝔼 u, (m u - 𝔼 r, m (Function.update u i r)) ^ 4) ≤

@@ -42,26 +42,26 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {j : ℕ}
 private abbrev Rows (ι : Type*) (j : ℕ) := Finset ((RowBit ι → Bool) × Fin (2 ^ j))
 
 private def pinned (I : Finset ι) (s : ι × Fin 4 → Bool) : Finset (RowBit ι) :=
-  {p | p.1.1 ∈ I ∧ p.1.2 = s (p.1.1, p.2)}
+  {p | p.coord ∈ I ∧ p.group = s (p.coord, p.position)}
 
 private def sample (I : Finset ι) (s : ι × Fin 4 → Bool) (v z : PairedRow ι) :=
   interleave I ((selected s).piecewise v z)
 
 private def candidates (I : Finset ι) (s : ι × Fin 4 → Bool) (v : PairedRow ι) (j : ℕ) :
     Rows ι j :=
-  fixedRows (pinned I s) (fun p => v ((p.1.1, p.2), p.1.2)) j
+  fixedRows (pinned I s) (fun p => v ((p.coord, p.position), p.group)) j
 
 private theorem sample_density (I : Finset ι) (s : ι × Fin 4 → Bool) (v : PairedRow ι)
     (T : Rows ι j) :
     (𝔼 z, 𝔼 x, copyFraction T (sample I s v z x)) =
       (#(candidates I s v j ∩ T) : ℝ) / #(candidates I s v j) := by
-  let w (p : RowBit ι) := v ((p.1.1, p.2), p.1.2)
+  let w (p : RowBit ι) := v ((p.coord, p.position), p.group)
   unfold candidates
   rw [← copyFraction_eq_density, ← expect_interleave I
     (fun y => copyFraction T ((pinned I s).piecewise w y))]
   refine expect_congr rfl fun z _ => expect_congr rfl fun x _ => congrArg _ ?_
   funext p
-  by_cases hi : p.1.1 ∈ I <;> by_cases hs : p.1.2 = s (p.1.1, p.2) <;>
+  by_cases hi : p.coord ∈ I <;> by_cases hs : p.group = s (p.coord, p.position) <;>
     simp [sample, pinned, piecewise, selected, interleave, w, hi, hs]
 
 private def extendBits (I : Finset ι) (b : I × Fin 4 → Bool) (p : ι × Fin 4) : Bool :=
@@ -70,9 +70,9 @@ private def extendBits (I : Finset ι) (b : I × Fin 4 → Bool) (p : ι × Fin 
 private theorem sample_support (I : Finset ι) (s : ι × Fin 4 → Bool) (w : PairedRow ι)
     (b : I × Fin 4 → Bool) (T : Rows ι j) (x : RowBit ι → Bool)
     (h : 0 < 𝔼 z, copyFraction T (sample I s (fun p => w p ^^ extendBits I b p.1) z x)) :
-    ∃ a ∈ T, (∀ (i : I) d, a.1 ((i.val, s (i.val, d)), d) =
+    ∃ a ∈ T, (∀ (i : I) d, a.1 ⟨i.val, s (i.val, d), d⟩ =
         (w ((i.val, d), s (i.val, d)) ^^ b (i, d))) ∧
-      ∀ i ∉ I, ∀ e d, a.1 ((i, e), d) = x ((i, e), d) := by
+      ∀ i ∉ I, ∀ e d, a.1 ⟨i, e, d⟩ = x ⟨i, e, d⟩ := by
   obtain ⟨z, _, hz⟩ := exists_lt_of_lt_expect univ_nonempty h
   obtain ⟨r, hr⟩ := mem_of_copyFraction_pos _ _ hz
   refine ⟨(_, r), hr, fun i d => ?_, fun i hi e d => ?_⟩
@@ -100,9 +100,9 @@ theorem exists_promise_rows {c : ℕ} (hc : 1 ≤ c) (hj : j = 384 * c)
           ∃ f : (RowBit ι → Bool) → ℝ, (∀ x, f x ∈ Set.Icc 0 1) ∧
             (2 : ℝ) ^ 256 * ∑ i, tagInf f i ^ 2 < (𝔼 x, f x) ^ 4 * (((2 : ℝ) ^ c)⁻¹) ^ 4 ∧
             ∀ x, 0 < f x → ∃ a ∈ T,
-              (∀ (i : I) d, a.1 ((i.val, s k (i.val, d)), d) =
+              (∀ (i : I) d, a.1 ⟨i.val, s k (i.val, d), d⟩ =
                 (w k ((i.val, d), s k (i.val, d)) ^^ b (i, d))) ∧
-              ∀ i ∉ I, ∀ e d, a.1 ((i, e), d) = x ((i, e), d) := by
+              ∀ i ∉ I, ∀ e d, a.1 ⟨i, e, d⟩ = x ⟨i, e, d⟩ := by
   subst j
   let j := 384 * c
   let ξ := (((2 : ℝ) ^ (7000 * c))⁻¹) ^ 3

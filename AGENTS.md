@@ -65,6 +65,7 @@ witnesses; lead with asymptotics (`check_hardness_assumptions.py`, `check_reduct
 
 ## Review cycle
 
+Follow [reviewer conduct](review/rubrics/_conduct.md) on every head.
 Every PR requires [independent non-author agent review](policy/review.md#review-cycle) (same
 account in separate context allowed; never wait for human review): check headlines & hypotheses
 (i)–(iv) first; run separate [6-point source checks](policy/statements.md#the-cited-result-is-the-unit-of-quality)
@@ -131,6 +132,8 @@ Finish cleanup/migrations before approval; keep [original objectives visible](po
 
 One issue per substantial scope with closure criteria; small fixes go straight to a PR. Record
 validation/review once in the PR; close completed issues at landing.
+Before closing for inactivity, [check in and allow a full week](policy/workflow.md#checking-interest-before-closing-issues).
+Anyone’s reply resets the clock. This applies to bulk cleanup too.
 
 ### Workers
 

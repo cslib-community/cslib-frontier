@@ -7,7 +7,7 @@ Authors: Sam McGuire
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.RealProtocol
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Lifting.ComparisonSplit

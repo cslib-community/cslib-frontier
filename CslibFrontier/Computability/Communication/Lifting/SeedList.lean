@@ -48,7 +48,7 @@ theorem exists_low_cost_list {B S : Type*} [Fintype B] [Fintype S] [Nonempty S]
     calc
       _ ≤ ∑ _b : B, (v / 2) ^ m := by
         refine sum_le_sum fun b _ => ?_
-        rw [← Fintype.prod_expect (α := fun _ : Fin m => S) (fun _ => g b)]
+        rw [← Cslib.ForMathlib.Fintype.prod_expect (α := fun _ : Fin m => S) (fun _ => g b)]
         rw [prod_const, card_univ, Fintype.card_fin]
         exact pow_le_pow_left₀ (expect_nonneg fun _ _ => hg b _) (he b) m
       _ < _ := by

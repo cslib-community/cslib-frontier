@@ -67,7 +67,7 @@ theorem exists_small_support {ι I : Type*} [Finite ι] {c : ℕ} (L : Finset I)
         apply card_biUnion_le_card_mul
         intro k hk
         dsimp only [bad]
-        rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl]
+        rw [Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl]
         exact Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_left (hbig k hk) n)
       _ ≤ 2 ^ c * 2 ^ (n - (c + 1)) :=
         Nat.mul_le_mul_right _ ((card_le_card sdiff_subset).trans hL)

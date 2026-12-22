@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
-import CslibFrontier.Computability.Circuit.Monotone.Generation
-import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
-import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Circuit.Monotone.GenerationLowerBound
 import CslibFrontier.Computability.Circuit.Monotone.GenerationPadding
 import CslibFrontier.Computability.Circuit.Monotone.GenerationSpan

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.TriangleDag
 public import CslibFrontier.Computability.Circuit.Fusion.Semifilter
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.KarchmerWigderson
+public import CslibFrontier.Computability.Communication.RealProtocol
 import CslibFrontier.Computability.Circuit.Fusion.Certificate
 import CslibFrontier.Computability.Communication.Announce
 import Mathlib.Tactic.Linarith
-import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Ordered-Value Semifilter Fusion and `PairCertificate → RealProtocol` Extraction

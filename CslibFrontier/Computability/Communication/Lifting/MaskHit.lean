@@ -88,12 +88,12 @@ theorem mask_hit (f : (ι × Fin 4 → Bool) → ℝ) (g : (ι → Probe) → �
     (h : (2 : ℝ) ^ 256 * ∑ i, blockInf Prod.fst ((99 / 100 : ℝ) ^ 2) f i ^ 2 <
       (𝔼 x, f x) ^ 4 * (𝔼 y, g y) ^ 4) :
     ∃ x y, 0 < f x ∧ 0 < g y ∧ ∀ i,
-      let (side, d, bit) := y i
+      let ⟨side, ⟨d, bit⟩⟩ := y i
       maskRead (side, d) (fun j => x (i, j)) = bit := by
   obtain ⟨u, b, w, hx, hb⟩ := exists_reveal_hit Prod.fst ((99 / 100 : ℝ) ^ 2) maskFill f g hf hg
     (expect_maskMean f) (expect_maskMean_update f)
     (fun F => by simpa only [maskMean, noiseStability_eq_sum] using maskMean_fourth F) h
-  refine ⟨maskFill u w, fun i => (b i, u i (b i)), hx, hb, ?_⟩
+  refine ⟨maskFill u w, fun i => ⟨b i, u i (b i)⟩, hx, hb, ?_⟩
   exact fun i => maskRead_maskRow (u i) (w i) (b i)
 
 end Cslib.Communication.Lifting

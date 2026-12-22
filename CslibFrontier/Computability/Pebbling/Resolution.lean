@@ -100,7 +100,8 @@ public theorem refutableInSize_lifted_pebblingCNF (hw : WellFounded G.Adj)
     | _ U ih =>
       rcases U.eq_empty_or_nonempty with he | hne
       · exact ⟨ls, hp, by simp [he], fun v => hd v (by simp [he])⟩
-      obtain ⟨v, hv, hmin⟩ := Relation.Acyclic.exists_minimal_mem hw.transGen.irrefl hne
+      obtain ⟨v, hv, hmin⟩ :=
+        Cslib.ForMathlib.Relation.Acyclic.exists_minimal_mem hw.transGen.irrefl hne
       obtain ⟨L, hL, hsub, hl, hforce⟩ := force_vertex G t e b hk v hp
         (fun u huv => hd u (fun hu => hmin u hu (.single huv)))
       obtain ⟨M, hM, hm, hall⟩ := ih (U.erase v) (erase_ssubset hv) L hL (by

@@ -45,23 +45,23 @@ open Finset Cslib.Logic.PL.StabbingPlanes
 variable {ι Z : Type*}
 
 private def packRow (a : RowBit ι → Bool) (i : ι) : IndexAddress :=
-  fun r => a ((i, r.2), r.1)
+  fun r => a ⟨i, r.2, r.1⟩
 
 private def encodeTable [DecidableEq ι] (I : Finset ι) (e : (Fin 4 → Bool) ≃ Fin 16)
     (s : ι × Fin 4 → Bool) (w : PairedRow ι) (y : I → Fin 16 → Bool)
     (b : ι → Probe) (i : ι) (v : IndexAddress) : Bool :=
   if h : i ∈ I then
     y ⟨i, h⟩ (e fun d => w ((i, d), s (i, d)) ^^ v (d, s (i, d)))
-  else v ((b i).2.1, (b i).1) ^^ (b i).2.2
+  else v ((b i).tag.position, (b i).group) ^^ (b i).tag.value
 
 private theorem encodeTable_correct [DecidableEq ι] (I : Finset ι) (e : (Fin 4 → Bool) ≃ Fin 16)
     (s : ι × Fin 4 → Bool) (w : PairedRow ι) (x : I → Fin 16) (y : I → Fin 16 → Bool)
     (z : ι → Bool) (hz : ∀ i : I, z i = y i (x i))
     (a r : RowBit ι → Bool) (b : ι → Probe)
-    (hin : ∀ (i : I) d, a ((i.val, s (i.val, d)), d) =
+    (hin : ∀ (i : I) d, a ⟨i.val, s (i.val, d), d⟩ =
       (w ((i.val, d), s (i.val, d)) ^^ e.symm (x i) d))
-    (hout : ∀ i ∉ I, ∀ t d, a ((i, t), d) = r ((i, t), d))
-    (hprobe : ∀ i, (r ((i, (b i).1), (b i).2.1) ^^ (b i).2.2) = z i) (i : ι) :
+    (hout : ∀ i ∉ I, ∀ t d, a ⟨i, t, d⟩ = r ⟨i, t, d⟩)
+    (hprobe : ∀ i, (r ⟨i, (b i).group, (b i).tag.position⟩ ^^ (b i).tag.value) = z i) (i : ι) :
     encodeTable I e s w y b i (packRow a i) = z i := by
   by_cases hi : i ∈ I
   · have h : (fun d => w ((i, d), s (i, d)) ^^ packRow a i (d, s (i, d))) =

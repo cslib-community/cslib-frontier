@@ -57,13 +57,13 @@ theorem mem_broadcastTable (s : Fin 4) (w : Fin 4 → Bool) (Y : BalancedTable (
   rfl
 
 private def maskOnes (p : Probe) : Finset (Fin 4 → Bool) :=
-  {x | maskRead (p.1, p.2.1) x ^^ p.2.2 = true}
+  {x | maskRead (p.group, p.tag.position) x ^^ p.tag.value = true}
 
 private theorem card_maskOnes (p : Probe) : #(maskOnes p) * 2 = 16 := by
   have h : #(maskOnes p) = #(maskOnes p)ᶜ := by
     obtain ⟨e, he⟩ := exists_maskRead_flip
     refine card_equiv e fun x => ?_
-    rcases p with ⟨side, j, bit⟩
+    rcases p with ⟨side, ⟨j, bit⟩⟩
     cases bit <;> simp [maskOnes, he]
   rw [card_compl, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
   omega
@@ -76,9 +76,9 @@ noncomputable def maskTable (p : Probe) : BalancedTable (Fin 16) :=
 /-- A masked table reads the indicated side with its specified coefficient and offset. -/
 theorem mem_maskTable (p : Probe) (x : Fin 4 → Bool) :
     e x ∈ (maskTable e p).val ↔
-      (let (side, j, b) := p
+      (let ⟨side, ⟨j, b⟩⟩ := p
        (maskRead (side, j) x ^^ b) = true) := by
-  rcases p with ⟨side, j, b⟩
+  rcases p with ⟨side, ⟨j, b⟩⟩
   simp [maskTable, maskOnes]
 
 end Cslib.Communication.Lifting

@@ -43,12 +43,12 @@ private theorem maskAdd_comm (i j : Fin 4) : maskAdd i j = maskAdd j i := by
 /-- Average over both positions first and then over the two independent bits. -/
 theorem mask_expand (v : Tag → Tag → ℝ) :
     (𝔼 u : Reveal, v (u false) (u true)) =
-      𝔼 i, 𝔼 j, 𝔼 s, 𝔼 t, v (i, s) (j, t) := by
+      𝔼 i, 𝔼 j, 𝔼 s, 𝔼 t, v ⟨i, s⟩ ⟨j, t⟩ := by
   have h : (𝔼 u : Reveal, v (u false) (u true)) = 𝔼 x, 𝔼 y, v x y := by
     rw [← Fintype.expect_prod_type (fun p : Tag × Tag => v p.1 p.2)]
     exact Fintype.expect_equiv (Equiv.boolArrowEquivProd Tag) _ _ (fun _ => rfl)
   rw [h]
-  simp only [Fintype.expect_prod_type]
+  simp only [Tag.expect_eq]
   exact expect_congr rfl fun _ _ => expect_comm _ _ _
 
 private theorem mask_sign_bound (a x y z : ℝ) :
@@ -80,12 +80,13 @@ private theorem expect_mask_fourth (f : Fin 4 → ℝ) :
 
 /-- Fourth moment bound for two independent tags and their bitwise sum. -/
 theorem mask_fourth (a : ℝ) (f g h : Fin 4 → ℝ) :
-    (𝔼 u : Reveal, (a + signVal (u false).2 * f (u false).1 +
-      signVal (u true).2 * g (u true).1 +
-      signVal (u false).2 * signVal (u true).2 * h (maskAdd (u false).1 (u true).1)) ^ 4) ≤
+    (𝔼 u : Reveal, (a + signVal (u false).value * f (u false).position +
+      signVal (u true).value * g (u true).position +
+      signVal (u false).value * signVal (u true).value *
+        h (maskAdd (u false).position (u true).position)) ^ 4) ≤
       (a ^ 2 + (7 / 8 : ℝ) * (∑ i, (f i ^ 2 + g i ^ 2 + h i ^ 2))) ^ 2 := by
-  rw [mask_expand (fun x y => (a + signVal x.2 * f x.1 + signVal y.2 * g y.1 +
-    signVal x.2 * signVal y.2 * h (maskAdd x.1 y.1)) ^ 4)]
+  rw [mask_expand (fun x y => (a + signVal x.value * f x.position + signVal y.value * g y.position +
+    signVal x.value * signVal y.value * h (maskAdd x.position y.position)) ^ 4)]
   refine (expect_le_expect (fun i _ => expect_le_expect fun j _ =>
     mask_sign_bound a (f i) (g j) (h (maskAdd i j)))).trans ?_
   simp only [expect_add_distrib, Fintype.expect_const, ← mul_expect, ← expect_mul,

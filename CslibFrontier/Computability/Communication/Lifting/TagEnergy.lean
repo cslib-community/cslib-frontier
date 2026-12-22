@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.Lifting.TagRecords
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
@@ -296,15 +297,7 @@ end General
 
 /-! ### Paired groups of four bits -/
 
-/-- A row bit is indexed by the logical coordinate, a group and an offset within the group. -/
-abbrev RowBit (ι : Type*) := (ι × Bool) × Fin 4
-
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- The logical coordinate to which a row bit belongs. -/
-@[expose] def RowBit.coord {ι : Type*} (p : RowBit ι) : ι :=
-  let ((i, _), _) := p
-  i
 
 /-- The degree-discounted Fourier weight on terms meeting the given block. -/
 @[expose] noncomputable def tagInf (f : (RowBit ι → Bool) → ℝ) (i : ι) : ℝ :=
