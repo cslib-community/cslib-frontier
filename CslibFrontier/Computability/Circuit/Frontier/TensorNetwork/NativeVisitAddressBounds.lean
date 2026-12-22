@@ -42,16 +42,14 @@ theorem visitBase_le {unit : ℕ}
   | zero => simp [visitBase, BlockTables.outputBases, BlockTables.inputLanes]
   | succ k ih =>
     let s := T.inputLanes r k
-    have half : 2 * (T.nextBases n * 2 ^ s) ≤ n * 2 ^ T.inputLanes r (k + 1) := by
-      rw [BlockTables.inputLanes, T.positions_eq, Nat.mul_comm 2]
-      exact Nat.mul_le_mul_left _ factor
+    have half := T.twice_output_le factor n s
     have head := Nat.mul_le_mul_right (2 ^ s) (T.le_nextBases n)
     rw [visitBase, BlockTables.outputBases]
     refine (ih _ (hn.trans_le (T.le_nextBases n))).trans ?_
     have cost := (step n s base hn).trans
       (Nat.add_le_add_left (Nat.mul_le_mul_right unit head) base)
     refine (Nat.add_le_add_right cost _).trans ?_
-    rw [Nat.add_assoc, ← Nat.two_mul, ← Nat.mul_assoc]
+    rw [Nat.add_assoc, ← Nat.mul_two, Nat.mul_right_comm _ unit 2]
     exact Nat.add_le_add_left (Nat.mul_le_mul_right unit half) _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
