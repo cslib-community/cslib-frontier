@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorAddress
-public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorArguments
+import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorArguments
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -26,7 +26,7 @@ import Mathlib.Tactic.FinCases
 ## Main results
 
 * `exec` leaves the geometry, row counter and running verdict available for the next call.
-* `bounds_of_room` derives the counter bounds from physical buffer space.
+* `Bounds.rows` derives the counter bound from physical buffer space.
 
 ## References
 
@@ -153,29 +153,26 @@ private theorem arg {h low r k w base : ℕ} {v : Position h} {x : Data 39}
 
 /-- The register bounding and bit geometry needed by the plan. -/
 structure Bounds (h low r k w base m : ℕ) : Prop where
-  /-- The complete absolute row range fits. -/
-  time : Fits m (2 ^ (h + low))
+  /-- The row index needs at most the available word width. -/
+  time : h + low ≤ m
   /-- All four physical port buffers and the direction arithmetic fit. -/
   memory : Fits m (base + 4 * ((SlotDirection.cells h low + h) *
     (tickWidth r k w + memoryWidth h low w)) + 2 * (h + low))
-  /-- All layer and offset indices fit. -/
-  rows : Fits m ((h + low) * (h + low) * 2 ^ low)
-  /-- The terminal layer number fits. -/
-  layer : Fits m ((h + low) * (h + low))
 
-/-- The ordinary physical packet bound also bounds both comparator counters. -/
-theorem bounds_of_room (h low r k w base m : ℕ) (hTime : Fits m (2 ^ (h + low)))
-    (hMemory : Fits m (base + 4 * ((SlotDirection.cells h low + h) *
-      (tickWidth r k w + memoryWidth h low w)) + 2 * (h + low))) :
-    Bounds h low r k w base m := by
+/-- The ordinary packet bound also covers the flattened comparator counter. -/
+theorem Bounds.rows {h low r k w base m : ℕ} (B : Bounds h low r k w base m) :
+    Fits m ((h + low) * (h + low) * 2 ^ low) := by
   have hCount : (h + low) * (h + low) * 2 ^ low ≤
       (SlotDirection.cells h low + h) * (tickWidth r k w + memoryWidth h low w) :=
     ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.le_add_right ..)).trans
       (Nat.le_mul_of_pos_right _ (by
         unfold tickWidth EventOutput.outputWidth EventOutput.probeWidth
         omega))
-  have hRows := hMemory.of_le (hCount.trans (by omega))
-  exact ⟨hTime, hMemory, hRows, hRows.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos low))⟩
+  exact B.memory.of_le (hCount.trans (by omega))
+
+private theorem Bounds.layer {h low r k w base m : ℕ} (B : Bounds h low r k w base m) :
+    Fits m ((h + low) * (h + low)) :=
+  B.rows.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos low))
 
 private theorem locate_exec {h low r k w base m : ℕ} {v : Position h} (x : Data 39)
     (H : Ready v low r k w base x) (B : Bounds h low r k w base m)
@@ -187,8 +184,10 @@ private theorem locate_exec {h low r k w base m : ℕ} {v : Position h} (x : Dat
   have hRow : (Batcher.row v.2 o).val = v.2.val * 2 ^ low + o.val := by
     change o.val + 2 ^ low * v.2.val = _
     rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
-  have hTime : Fits m (v.2.val * 2 ^ low + o.val) := hRow ▸ B.time.of_le (Batcher.row v.2 o).isLt.le
-  have hOffset := B.time.of_le (o.isLt.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
+  have hTime : Fits m (v.2.val * 2 ^ low + o.val) := by
+    rw [← hRow]
+    exact (Batcher.row v.2 o).isLt.trans_le (Nat.pow_le_pow_right (by decide) B.time)
+  have hOffset := hTime.of_le (Nat.le_add_left o.val _)
   have rSize : x.regs size = 2 ^ low := arg H size
   have rLane : x.regs laneBase = v.2.val * 2 ^ low := arg H laneBase
   have rOne : x.regs one = 1 := arg H one
@@ -219,8 +218,7 @@ private theorem metadata_exec {h low r k w base m : ℕ} {v : Position h} (x : D
     fin_cases q' <;> first | exact ht | exact ho | exact hi | exact arg H _
   apply WP.exists_execWithin
   wram_call (ComparatorArguments.exec_from t (Batcher.row v.2 o) o
-      (x.comap metadata) args ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp B.time).le
-      (by have := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp B.time; omega))
+      (x.comap metadata) args B.time ((Nat.le_add_left ..).trans B.time))
     renamed (by decide) with b ⟨⟨hm, ha, hh, hu, hp⟩, _⟩
   exact ⟨le_rfl, hm, ha, hh, hu, hp⟩
 
