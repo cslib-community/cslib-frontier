@@ -116,7 +116,8 @@ register_result "invariant-implicational-conditions-of-code-classes" where
   scope := "Defines the implicational conditions I_pn, I_sn, I_in, I_on (variables encoded as \
     lists of pairs, as in the shuffle relations `PShuffle` etc.), I_pi, I_si, I_ol-free, \
     I_solid = I_i ∧ I_ol-free (Table 8.1, p. 570) and I_h = ∀ n, I_on (p. 570), and proves \
-    each invariant (Proposition 8.2, p. 571); I_pn,sn and I_in,on follow by \
+    each invariant (Proposition 8.2, p. 571, except I_ol-free, which is not listed there and \
+    is the step toward I_solid); I_pn,sn and I_in,on follow by \
     `PointedPredicate.IsInvariant.and`. On the free monoid each condition defines its \
     class from §6: the pn-, sn-, in-, on-codes (`IsAntichain (PShuffle n)` etc.), p-infix, \
     s-infix, overlap-free, overlap-free infix (solid when the empty word is excluded) and \
@@ -127,7 +128,8 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     Theorem 8.1 corollaries the finite alphabet over which the syntactic monoid is taken \
     ranges existentially. The index n = 0 is also admitted (p. 516 starts ℕ at 1): there \
     I_pn, I_sn and I_on are trivially true, while I_in keeps its leading insertion and reads \
-    `1 ∈ Λ → Λ ⊆ {1}` (false for `{[], [a]}` in the free monoid); each `_iff` theorem covers \
+    `1 ∈ Λ → Λ ⊆ {1}` (false for `{[], [a]}` in the free monoid); each of the four shuffle `_iff` \
+    theorems covers \
     n = 0 as well. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
     subdirect irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the \
     conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \

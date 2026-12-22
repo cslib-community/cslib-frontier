@@ -33,7 +33,8 @@ The shuffle conditions encode their variables as lists of pairs, as the shuffle 
   `isInvariant_iShuffleCondition`, `isInvariant_oShuffleCondition`, `isInvariant_pInfixCondition`,
   `isInvariant_sInfixCondition`, `isInvariant_solidCondition`, `isInvariant_hypercodeCondition`
   (Proposition 8.2); `I_pₙ,sₙ` and `I_iₙ,oₙ` follow by `PointedPredicate.IsInvariant.and`.
-  `isInvariant_overlapFreeCondition` is the step toward `I_solid`.
+  `isInvariant_overlapFreeCondition` (overlap-freeness is not among the Proposition 8.2
+  conditions) is the step toward the solid-code condition.
 * The index `n = 0` is admitted: there `I_pₙ`, `I_sₙ` and `I_oₙ` are trivially true, while
   `I_iₙ` keeps its leading insertion `y₀` and reads `1 ∈ Λ → Λ ⊆ {1}`.
 * `pShuffleCondition_iff`, `sShuffleCondition_iff`, `iShuffleCondition_iff`,
