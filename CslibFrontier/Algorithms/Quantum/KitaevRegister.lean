@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Quantum.KitaevOrderFinding
-public import CslibFrontier.Computability.Circuit.Quantum.RegisterModExp
+import CslibFrontier.Computability.Circuit.Quantum.RegisterModExp
 
 /-!
 # Order finding with the modulus in the register
@@ -17,11 +17,11 @@ public import CslibFrontier.Computability.Circuit.Quantum.RegisterModExp
 the circuits are built from a width `n` and the test counts `m` and `K` alone, with `N` and `x`
 in the register: Kitaev's circuit around the controlled modular exponentiation of
 `Cslib.Quantum.exists_powModRegFamily`, started in `|0…0⟩|N⟩|x⟩|1⟩|0…0⟩`. For `N > 1` and `x`
-of order `r` modulo `N`, both below `2 ^ n`, the decoded control qubits are within `2^-(m + 2)` of
-`s / r` for some `s < r` coprime to `r` with probability at least
+of positive order `r` modulo `N`, both below `2 ^ n`, the decoded control qubits are within
+`2^-(m + 2)` of `s / r` for some `s < r` coprime to `r` with probability at least
 `φ(r) / r · (1 - 4 m exp (-K / 800))` (`Cslib.Quantum.exists_kitaevRegOrderFinding_phaseDecode`).
 
-The registers `N`, `x` and the value together hold `2^{2n} x^k mod N + 2^n x + N`, an orbit of
+The registers `N`, `x` and the value together hold `2^{2n} (x^k mod N) + 2^n x + N`, an orbit of
 period `r` in `k`, so `Cslib.Quantum.measureProb_kitaevCodes` applies with the whole block as
 its target register.
 
@@ -33,6 +33,10 @@ separate steps.
 
 * `Cslib.Quantum.exists_kitaevRegOrderFinding_phaseDecode`: order finding with uniform circuits
   that depend only on the sizes.
+
+## References
+
+* [Kitaev, Shen, Vyalyi, *Classical and Quantum Computation*][KitaevShenVyalyi2002]
 -/
 
 public section
@@ -54,12 +58,13 @@ private theorem lowBits_two_pow_mul_add (a b u v : ℕ) (hu : u < 2 ^ a) :
   · refine List.map_congr_left fun j _ => ?_
     simp [Nat.testBit_two_pow_mul_add _ hu]
 
-/-- **Order finding with the modulus in the register.** There are uniform classical circuits
-`C (n, es)`, built from a width `n` and exponents `es` alone, such that for `N > 1` and `x` of
-order `r` modulo `N`, both below `2 ^ n`, measuring Kitaev's circuit around them with `K`
-repetitions of each test at each level `ℓ < m`, started in `|0…0⟩|N⟩|x⟩|1⟩|0…0⟩`, and decoding
-the control qubits gives a phase within `2^-(m + 2)` of `s / r` on the circle, for some `s < r`
-coprime to `r`, with probability at least `φ(r) / r · (1 - 4 m exp (-K / 800))`. -/
+/-- **Order finding with the modulus in the register, phase-decoding step.** There are uniform
+classical circuits `C (n, es)`, built from a width `n` (in unary) and exponents `es` (in binary)
+alone, such that for `N > 1` and `x` of positive order `r` modulo `N`, both below `2 ^ n`,
+measuring Kitaev's circuit around them with `K` repetitions of each test at each level `ℓ < m`,
+started in `|0…0⟩|N⟩|x⟩|1⟩|0…0⟩`, and decoding the control qubits gives a phase within
+`2^-(m + 2)` of `s / r` on the circle, for some `s < r` coprime to `r`, with probability at least
+`φ(r) / r · (1 - 4 m exp (-K / 800))`. Recovering `r` from the phase is a separate step. -/
 theorem exists_kitaevRegOrderFinding_phaseDecode :
     ∃ (w : ℕ × List ℕ → ℕ) (C : ℕ × List ℕ → List GateCode) (p : Polynomial ℕ),
       ComputableInPolyTime w (encProd encUnary (encList encNat)) encUnary ∧
@@ -97,7 +102,7 @@ theorem exists_kitaevRegOrderFinding_phaseDecode :
     rw [lowBits_two_pow_mul_add _ _ _ _ hNn, lowBits_two_pow_mul_add _ _ _ _ hxn,
       List.append_assoc]
   have hf (k k' : ℕ) : f k = f k' ↔ k ≡ k' [MOD r] := by
-    rw [← powMod_eq_powMod_iff hN hx hr]
+    rw [← powMod_eq_powMod_iff hx hr]
     simp only [f, Nat.add_right_cancel_iff, Nat.mul_left_cancel_iff (Nat.two_pow_pos n)]
   have hfn (k : ℕ) : f k < 2 ^ (n + (n + n)) := by
     have := (hlt k).trans hNn

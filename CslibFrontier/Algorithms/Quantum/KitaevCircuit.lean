@@ -287,7 +287,7 @@ theorem exists_kitaevOrderFindingFamily :
     rw [hf0, hket N x (List.ofFn e) W hW (List.ofFn b) (by simp) 1 hsize, selectedSum_ofFn]
     have hcop := coprime_powMod hx (∑ j, if b j then e j else 0)
     simp [mulModValue, hN, Nat.Coprime.gcd_eq_one hcop, Nat.mod_eq_of_lt (hlt _)]
-  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hN hx hr)
+  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hx hr)
     (fun k => (hlt k).trans (Nat.lt_size_self N)) e hCb c
   rwa [hf0] at key
 

@@ -15,11 +15,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -390,28 +390,9 @@ theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.l
   conv_lhs => rw [← List.append_nil es, List.zip_append hb, List.zip_nil_right, List.append_nil]
 
 /-- The exponent selected from `e₀, …, e_{t-1}` by the control bits `b`. -/
-theorem selectedSum_ofFn {t : ℕ} (e : Fin t → ℕ) (b : Fin t → Bool) :
-    selectedSum (List.ofFn b) (List.ofFn e) = ∑ j, if b j then e j else 0 := by
-  induction t with
-  | zero => simp [selectedSum]
-  | succ t ih =>
-    have := ih (fun j => e j.succ) (fun j => b j.succ)
-    simp only [selectedSum] at this ⊢
-    rw [List.ofFn_succ, List.ofFn_succ, List.zip_cons_cons, List.map_cons, List.sum_cons, this,
-      Fin.sum_univ_succ]
-
-/-- For a unit `x` modulo `N > 1` of order `r`, the residues `x ^ k mod N` enumerate an orbit of
-period `r`. -/
-theorem powMod_eq_powMod_iff {N x r : ℕ} (hN : 1 < N) (hx : Nat.Coprime x N)
-    (hr : orderOf (x : ZMod N) = r) (k k' : ℕ) :
-    powMod N x k = powMod N x k' ↔ k ≡ k' [MOD r] := by
-  have : NeZero N := ⟨by omega⟩
-  have hfin : IsOfFinOrder (x : ZMod N) := by
-    simpa using Units.isOfFinOrder_val.mpr (isOfFinOrder_of_finite (ZMod.unitOfCoprime x hx))
-  rw [← hr, ← hfin.pow_eq_pow_iff_modEq, ← natCast_powMod (by omega),
-    ← natCast_powMod (by omega), ZMod.natCast_eq_natCast_iff',
-    powMod_of_ne_zero (by omega), powMod_of_ne_zero (by omega),
-    Nat.mod_mod, Nat.mod_mod]
+theorem selectedSum_ofFn {t : ℕ} (b : Fin t → Bool) (e : Fin t → ℕ) :
+    selectedSum (List.ofFn b) (List.ofFn e) = ∑ j, if b j then e j else 0 :=
+  List.sum_map_zip_ofFn b e _
 
 /-- Multiplication of the value bits by `x ^ (∑_{j : bⱼ} eⱼ)` modulo `N`, controlled by the bits
 `b` of the first `es.length` qubits; for `inv = true`, by its inverse modulo `N`. -/
