@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Sparse
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Expected number of occupied cells
@@ -107,9 +108,7 @@ private theorem sum_bound {n : ℕ} {s : Finset X} (h : φ ∈ budget V D k n s)
         norm_sq_uniformAt_add_norm_sq_occupiedAt]
     rw [sum_insert hx, sum_congr rfl (fun y _ => split y), sum_add_distrib,
       ← norm_sq_uniformAt_add_norm_sq_occupiedAt x φ]
-    have hb := add_le_add (ih h₀) (ih h₁)
-    push_cast at hb
-    linarith only [hb]
+    cast_linarith only [ih h₀, ih h₁]
 
 /-- The total squared norm of the occupied components of a `k`-sparse vector is at most
 `k` times its squared norm. -/
