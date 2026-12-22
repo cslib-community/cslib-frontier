@@ -396,8 +396,8 @@ theorem measureProb_embedState (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : 
 
 /-- **Embeddings over different fixed strings measure like a mixture.** If the strings `x k`
 pairwise differ off the qubits `e`, the states `embedState e (x k) (ψ k)` have disjoint supports,
-and the outcomes `S` of their superposition with amplitudes `c k` have the average of their
-probabilities with weights `‖c k‖ ^ 2`. -/
+and the outcomes `S` of their superposition with amplitudes `c k` have the sum of their
+probabilities weighted by `‖c k‖ ^ 2`. -/
 theorem measureProb_sum_embedState {κ : Type*} [Fintype κ] (e : Fin p ↪ Fin N)
     (x : κ → Fin N → Bool) (hx : ∀ k k', AgreeOff e (x k) (x k') → k = k') (c : κ → ℂ)
     (ψ : κ → Qubits p) (S : Finset (Fin N → Bool)) :

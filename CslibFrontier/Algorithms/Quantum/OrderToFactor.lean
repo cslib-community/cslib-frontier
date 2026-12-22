@@ -39,8 +39,10 @@ for each fixed `y` at most half the `u` have that valuation: they all lie in the
 squares, of index `2`, or all outside it. For example, `N = 15` meets every hypothesis.
 
 **Scope.** Shor states the sharper `1 - 1 / 2 ^ (j - 1)` for `j` distinct odd prime factors; the
-bound `1 / 2` is its `j = 2` case and holds for all `j ≥ 2`. Even `N` and prime powers, which have
-classical factoring algorithms, are excluded here, and no algorithm or running time is stated.
+bound `1 / 2` is its `j = 2` case and holds for all `j ≥ 2`. Miller's bound excludes even `N` and
+prime powers, which have classical factoring algorithms; the count of splitting bases
+(`Cslib.Quantum.two_pow_le_six_mul_card_splitting`) excludes only prime powers. No algorithm or
+running time is stated.
 
 ## Main results
 
@@ -319,9 +321,9 @@ private theorem sub_one_le_two_mul_card_isSplitting {N : ℕ} [NeZero N] (h1 : 1
   · have := hB ho
     omega
 
-/-- **Most bases yield a factor.** For `N > 1` that is not a prime power and `N ≤ 2 ^ n`, at
-least a sixth of the `x < 2 ^ n` either have a gcd with `N` strictly between `1` and `N`, or are
-coprime to `N` with even order `r` modulo `N` and `x ^ (r / 2) ≠ -1`. -/
+/-- **At least a sixth of the bases yield a factor.** For `N > 1` that is not a prime power and
+`N ≤ 2 ^ n`, at least a sixth of the `x < 2 ^ n` either have a gcd with `N` strictly between `1`
+and `N`, or are coprime to `N` with even order `r` modulo `N` and `x ^ (r / 2) ≠ -1`. -/
 theorem two_pow_le_six_mul_card_splitting {N n : ℕ} (h1 : 1 < N) (hpp : ¬ IsPrimePow N)
     (hn : N ≤ 2 ^ n) :
     2 ^ n ≤ 6 * #{x ∈ range (2 ^ n) | ((x : ℕ) : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨

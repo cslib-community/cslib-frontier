@@ -17,7 +17,6 @@ import CslibFrontier.Foundations.NumberTheory.Mertens
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.NumberTheory.Chebyshev
 import Mathlib.NumberTheory.EulerProduct.Basic
@@ -38,8 +37,6 @@ prime-factor reciprocal products:
   `1 - c⁻¹ ≤ ∏ p ∈ q.primeFactors.filter (¬ (p ≤ ln q)), (1 - p⁻¹)` for `c ≤ ln ln q`.
 * `Cslib.ForMathlib.NumberTheory.inv_four_log_log_le_totient_div`: for every `q ≥ 25`,
   `1 / (4 * Real.log (Real.log (q : ℝ))) ≤ (Nat.totient q : ℝ) / q`.
-* `Cslib.ForMathlib.NumberTheory.inv_four_mul_le_totient_div`: for `0 < r < 2 ^ n`,
-  `1 / (4 n) ≤ φ(r) / r`.
 
 ## References
 
@@ -648,32 +645,5 @@ theorem inv_four_log_log_le_totient_div {q : ℕ} (hq : 25 ≤ q) :
   exact absurd ((Real.le_log_iff_exp_le (by linarith [Real.exp_pos (9 : ℝ)])).mpr hlog) h9
 
 end TotientDensityBound
-
-
-/-- A totient density bound in the bit length: `φ(r) / r ≥ 1 / (4 n)` for `0 < r < 2 ^ n`, from
-`Cslib.ForMathlib.NumberTheory.inv_four_log_log_le_totient_div` for `r ≥ 25` and `φ(r) ≥ r / 3`
-below. -/
-theorem inv_four_mul_le_totient_div {n r : ℕ} (hr : 0 < r) (hrn : r < 2 ^ n) :
-    1 / (4 * n : ℝ) ≤ Nat.totient r / r := by
-  have hn : (1 : ℝ) ≤ n := by
-    have : 1 ≤ n := Nat.pos_of_ne_zero fun h => by simp [h] at hrn; omega
-    exact_mod_cast this
-  have hr0 : (0 : ℝ) < r := by exact_mod_cast hr
-  rcases lt_or_ge r 25 with h25 | h25
-  · have h3 : (r : ℝ) ≤ 3 * Nat.totient r := by
-      exact_mod_cast (by decide : ∀ r < 25, 0 < r → r ≤ 3 * Nat.totient r) r h25 hr
-    rw [div_le_div_iff₀ (by positivity) hr0]
-    nlinarith
-  · have h25' : (25 : ℝ) ≤ r := by exact_mod_cast h25
-    have hlog1 : 1 < Real.log r := by
-      rw [Real.lt_log_iff_exp_lt hr0]
-      linarith [Real.exp_one_lt_d9]
-    have hlogn : Real.log r < n := by
-      have h := Real.log_lt_log hr0 (show (r : ℝ) < 2 ^ n by exact_mod_cast hrn)
-      rw [Real.log_pow] at h
-      nlinarith [Real.log_two_lt_d9]
-    refine le_trans (one_div_le_one_div_of_le (by linarith [Real.log_pos hlog1]) ?_)
-      (inv_four_log_log_le_totient_div h25)
-    linarith [Real.log_le_self (by linarith : 0 ≤ Real.log r)]
 
 end Cslib.ForMathlib.NumberTheory

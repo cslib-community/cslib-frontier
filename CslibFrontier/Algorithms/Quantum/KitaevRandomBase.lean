@@ -7,13 +7,15 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Quantum.KitaevFactor
+public import CslibFrontier.Algorithms.Quantum.OrderRecovery
+public import CslibFrontier.Algorithms.Quantum.PhaseDecoderBits
 public import CslibFrontier.Foundations.Data.BitString.Counter
+import CslibFrontier.Algorithms.Quantum.KitaevFactor
 import CslibFrontier.Algorithms.Quantum.OrderToFactor
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.NumberTheory.TotientPrimeFactors
+import CslibFrontier.Foundations.Data.Nat.Totient
 import Mathlib.Data.List.GetD
 
 /-!
@@ -27,17 +29,19 @@ the measurement sees the uniform mixture over `x < 2 ^ n` of the runs on the bas
 (`Cslib.Quantum.measureProb_randomBaseCodes`, from `Cslib.Quantum.measureProb_sum_embedState`).
 
 For `N > 1` that is not a prime power and `N ≤ 2 ^ n`, at least a sixth of the bases split
-`N` (`Cslib.Quantum.two_pow_le_six_mul_card_splitting`): either `gcd (x, N)` is already a proper
-divisor, or `x` is a unit of even order `r` with `x ^ (r / 2) ≠ -1`. In the second case Kitaev's
-order finding and the classical post-processing succeed with probability at least
+`N` (`Cslib.Quantum.two_pow_le_six_mul_card_splitting`): either `gcd (x, N)` is already a divisor
+other than `1` and `N`, or `x` is a unit of even order `r` with `x ^ (r / 2) ≠ -1`. In the second
+case Kitaev's order finding and the classical post-processing succeed with probability at least
 `φ(r) / r · (1 - 4 m exp (-K / 800))` (`Cslib.Quantum.exists_kitaevRegOrderFinding_factor`), and
-`φ(r) / r ≥ 1 / (4 n)` for `r < 2 ^ n`, from the bound `φ(q) / q ≥ 1 / (4 ln ln q)` for `q ≥ 25`.
-Together (`Cslib.Quantum.exists_kitaevRandomBase_factor`): one run finds a proper divisor with
-probability at least `(1 - 4 m exp (-K / 800)) / (24 n)`.
+`φ(r) / r ≥ 1 / n` for `0 < r < 2 ^ n` (`Nat.le_totient_mul_log_add_one`). Together
+(`Cslib.Quantum.exists_kitaevRandomBase_factor`): one run finds a divisor other than `1` and `N`
+with probability at least `(1 - 4 m exp (-K / 800)) / (24 n)`, which is `Ω(1 / n)` once
+`K = Ω(log m)`.
 
 **Scope.** Step 5d of the Shor plan (issue 20506), first part. One run succeeds with probability
-`Ω(1 / n)`; repeating it `O(n)` times, deciding prime powers classically, and moving the instance
-to the start of the register are the remaining steps. The constants are not optimized.
+`Ω(1 / n)` for `K = Ω(log m)`; repeating it `O(n)` times, deciding prime powers classically, and
+moving the instance to the start of the register are the remaining steps. The constants are not
+optimized.
 
 ## Main definitions
 
@@ -48,7 +52,7 @@ to the start of the register are the remaining steps. The constants are not opti
 * `Cslib.Quantum.measureProb_randomBaseCodes`: a random base measures like the uniform mixture of
   the runs on each base.
 * `Cslib.Quantum.exists_kitaevRandomBase_factor`: one run of order finding with a random base
-  yields a proper divisor with probability `Ω(1 / n)`.
+  yields a divisor other than `1` and `N` with probability `Ω(1 / n)` for `K = Ω(log m)`.
 
 ## References
 
@@ -312,8 +316,13 @@ theorem exists_kitaevRandomBase_factor :
         rw [← ZMod.coe_unitOfCoprime x hcop, orderOf_units]
         exact orderOf_pos _
       have hrN : orderOf (x : ZMod N) ≤ N := orderOf_le_card_univ.trans (ZMod.card N).le
-      have hφ := ForMathlib.NumberTheory.inv_four_mul_le_totient_div hr0 (n := n) (by omega)
-      refine (mul_le_mul_of_nonneg_right hφ hε).trans ((hrun n m K W hW hmn N x hN (by omega) hx
+      have hφ : 1 / (4 * n : ℝ) ≤ Nat.totient (orderOf (x : ZMod N)) / orderOf (x : ZMod N) := by
+        have hlog := Nat.log_lt_of_lt_pow (b := 2) hr0.ne' (show _ < 2 ^ n by omega)
+        have : (orderOf (x : ZMod N) : ℝ) ≤ Nat.totient (orderOf (x : ZMod N)) * (4 * n) :=
+          mod_cast (Nat.le_totient_mul_log_add_one _).trans (Nat.mul_le_mul_left _ (by omega))
+        rw [div_le_div_iff₀ (by positivity) (by positivity)]
+        linarith
+      refine (mul_le_mul_of_nonneg_right hφ hε).trans ((hrun n m K W hW hmn N x hN hNn hx
         _ rfl he hne).trans (measureProb_mono _ fun X hX => ?_))
       simp only [mem_filter, mem_univ, true_and] at hX ⊢
       exact Or.inr hX
