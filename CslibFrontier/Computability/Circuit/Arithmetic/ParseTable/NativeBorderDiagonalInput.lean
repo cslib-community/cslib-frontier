@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalInput
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordAddresses
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BorderClock
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordWidth
 
@@ -20,6 +21,11 @@ A single fixed verifier and a polynomial allowance for static tables determine
 a threshold independent of the prime. Beyond that threshold an effective
 graph column yields a seed and graph advice for every target. The public
 advice writes install the entire description in initially blank memory.
+
+## Main definitions
+
+* `SignedColumnDisagreement` in PlaceColumn fixes a power and seed at the column width.
+* `diagonalVerifierBudget` in NativeDiagonalInput bounds the verifier and advice.
 
 ## Main results
 
@@ -44,38 +50,12 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.Universal.Signed
 
 attribute [local instance] degreeIndexFintype
 
-/-- A polynomial allowance for the extra words gives a polynomial total budget. -/
-theorem polynomiallyBounded_diagonalVerifierBudget (length : ℕ) {extra : ℕ → ℕ}
-    (hExtra : PolynomiallyBounded extra) :
-    PolynomiallyBounded (diagonalVerifierBudget length extra) := by
-  unfold diagonalVerifierBudget
-  fun_prop
-
-/-- The signed disagreement at a specified seed of the actual column. -/
-abbrev diagonalSeedDisagreement {q : ℕ} [Fact q.Prime] {k : Type} [Field k] [Finite k] [CharP k q]
-    [Algebra (ZMod q) k] {n s h a R : ℕ}
-    (B : Module.Basis (Fin a) (ZMod q) k) (param : Param (n * 2) s n ≃ Fin h)
-    (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k) (u : ℕ)
-    (seed : Index (Param (n * 2) s n) (Fin a)
-      (4 * (Fintype.card (Fin R) * (2 * n - 1) + (∑ i, (g i).totalDegree) + 2))) : Prop :=
-  let S := ∑ i, (g i).totalDegree
-  let G := polynomialAmbient (∏ i, g i)
-  let L := Fintype.card (Fin R) * (2 * n - 1)
-  let H := 4 * (L + S + 2)
-  let J := Index (Param (n * 2) s n) (Fin a) H
-  let w := Nat.clog 2 (max (2 * H + 1) a)
-  ∃ (hH : 2 * H < 2 ^ w) (ha : a ≤ 2 ^ w) (hL : L < 2 ^ w),
-    ∀ {A : J → Type} [∀ i, Fintype (A i)]
-      (word : (i : J) → A i → Fin R → Fin n → Bool), ∃ j : J,
-      (signedContraction (word j) : ZMod q) ≠
-        (Nat.card (BinaryProcessorColumn param (Equiv.refl _) w hH ha hL word
-          (fun m => MatrixEntryChoices B u S H G (ambientExponent m)) seed j) : ZMod q)
-
 /-- The signed column at the actual reservation (R) supplies the distinguished
 seed in the normalized fixed input. The verifier is fixed before the input length.
 The prime may be chosen afterwards, subject to the common bit budget. The graph's
 chronological advice writes initialize the public description from zero. The bounds
-and the order of the writes refer to the same graph advice and seed. -/
+and the order of the writes refer to the same graph advice and seed. The disagreement uses
+the internal column width, while the verifier uses V. -/
 theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (hσρ : σ < ρ)
     (hρ : ρ ≤ 1)
     {r : ℕ} (program : List (Instruction .exact r)) (extra : ℕ → ℕ)
@@ -102,7 +82,7 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
         let H := 4 * (L + S + 2)
         ∃ (u : ℕ) (seed : Index (Param (n * 2) s n) (Fin a) H),
           p₀ ^ u ≤ Nat.card F * max 1 ((2 * n + 1) ^ (h + 1) * ((h + 2) * H + S)) ∧
-          diagonalSeedDisagreement B param g u seed ∧
+          SignedColumnDisagreement.{0, 0} (Fin R) B param (Equiv.refl _) g u seed ∧
           S ≤ h * (2 * n) ∧ Nat.card F ≤ p₀ * max (graphDisplacementFieldBudget (n * 2) s n) 1 ∧
           a ≤ columnGridWidth M ∧
           (graphColumnAdviceWords B e).length ≤ columnAdviceBudget M ∧
@@ -126,8 +106,6 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   let space (m : ℕ) :=
     m + (columnParameterBudget m * (2 * m) + columnGridWidth m) + budget m
   let threshold := 4096 + 2 ^ r + maxOperand program
-  have hBudget : PolynomiallyBounded budget :=
-    polynomiallyBounded_diagonalVerifierBudget program.length hExtra
   have hSpace : PolynomiallyBounded space := by
     fun_prop
   filter_upwards [eventually_border_resource_le hσ hσρ
@@ -151,11 +129,11 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   obtain ⟨hWord, _, _, hBits⟩ := NativeVerifier.border_word_estimates
     (n := n) (R := R) ((by decide : 4 ≤ 4096).trans hX)
   have hXL := Nat.le_self_pow (by decide : 2 ≠ 0) (n * R)
-  have hRoom : Fits V (32 * X) := hBits.of_le (by omega)
-  have hXfit : Fits V X := hRoom.of_le (by omega)
-  have hRfit : Fits V R := hXfit.of_le hRX
+  have hRoom : Fits V (32 * X) := by fits
+  have hXfit : Fits V X := by fits
+  have hRfit : Fits V R := by fits
   have hOp : Fits V (maxOperand program) :=
-    hXfit.of_le ((Nat.le_add_left ..).trans (hnThreshold.trans hnX))
+    by fits
   have hFields := fields_fit_of_maxOperand hOp
   have hr : r ≤ V := by
     have hi : 2 ^ r ≤ n := (Nat.le_add_left ..).trans ((Nat.le_add_right ..).trans hnThreshold)
@@ -190,15 +168,15 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
   have hH : 2 * H ≤ 32 * X := by unfold H; omega
   have hHfit := hRoom.of_le hH
   have haFit := hRfit.of_le ha
-  have hLfit : Fits V L := hRoom.of_le (by omega)
-  obtain ⟨u, hu, seed, hH₀, ha₀, hL₀, hDisagree⟩ := he
-  refine ⟨e, u, seed, hu, ⟨hH₀, ha₀, hL₀, hDisagree⟩, hDegree, hGrid, hDim, hAdvice,
+  have hLfit : Fits V L := by fits
+  obtain ⟨u, hu, seed, hDisagree⟩ := he
+  refine ⟨e, u, seed, hu, hDisagree, hDegree, hGrid, hDim, hAdvice,
     hHfit, haFit.le, hLfit, fun words hwords => ?_⟩
   have hAll : 10 * budget M ≤ R := by unfold space at hResource; omega
   have hSizes : ∀ x ∈ [n, R, s, a, L], Fits V x := by
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro x (rfl | rfl | rfl | rfl | rfl) <;>
-      exact hRoom.of_le (by dsimp only [M] at hRM; omega)
+      fits
   exact diagonalStore_inputs (v := V) program extra words param seed B e hwords hParam hAdvice hAll
     hSizes hOp hHfit
 
