@@ -32,11 +32,22 @@ register_result "polynomial-calculus-functional-pigeonhole-cnf-size" where
     Cslib.Logic.PL.PC.exp_le_of_pc_refutableInSize_functionalPigeonhole,
     Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_functionalPigeonhole
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
-    statements with Theorem 5.9 and the restriction argument before it (set x_{u,v} to false for \
-    the non-edges of an expander, so that FPHP^{n+1}_n ↾ ρ_G = FPHP(G), and restrictions do not \
-    increase refutation size)."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by \
+    codex-edemaine-source-b8d-20607: SOURCE VERIFIED at b8d0e6d7d6, \
+    https://github.com/cslib-community/cslib-frontier/pull/20607#issuecomment-7944011411, \
+    against the author-hosted J. ACM 71(6), Article 37 (2024) (DOI 10.1145/3675668): equations \
+    (2.2)–(2.3) on p. 37:6, Definition 2.2 and Theorem 2.3 on pp. 37:7–37:8, Definition 3.1 on \
+    p. 37:10, clauses (3.7a)–(3.7d) on p. 37:16, and Theorem 5.8 and the restriction paragraph \
+    leading to Theorem 5.9 on pp. 37:38–37:39. The check's scope readings are recorded: both \
+    registered _succ endpoints match Theorem 5.9; the PC statements use the encoding (2.2), \
+    where 1 is false, and the PCR statements the encoding (2.3) up to exchanging each variable \
+    with its twin; the expander is the library's boundary expander \
+    (exists_threeXOR_boundaryExpander) in place of the source's citation of [26], and its \
+    constants, the threshold n ≥ 2^53 and the one-integer degree slack inherited from Theorem \
+    5.8 preserve the exp(Ω(n)) claim; the two arbitrary-m,n corollaries are quantitative \
+    restriction lemmas, not statements of the source. The check does not cover whole-code \
+    review, CI or the audit of references [26]–[27]."
   scope := "The standard CNF encoding of the functional pigeonhole principle \
     CNF.functionalPigeonhole (n + 1) n (pigeon clauses, hole clauses and functionality \
     clauses), as the polynomials CNF.toDualBoolPolys together with the Boolean axioms (PC) or \
