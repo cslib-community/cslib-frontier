@@ -7,7 +7,6 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
@@ -28,7 +27,7 @@ Exercises:
   `hkeys` via `mem_support_gpvMPTrapdoorIdeal_trapGen_iff` and `hη` via `gpvMPFullBasis_vecs`,
   bounding the full three-term error strictly below `7 / 10 < 1`);
 * Jointly valid concrete fixed-parameter witness (`n = 1`, `mbar = 30`, `w = 20`, `η_R = 1`,
-  `η = 1`, `s = 480`, `bound = 3840`) certifying `gpvMPTrapdoorIdeal_correct` at nonzero noise
+  `η = 1`, `s = 220`, `bound = 1760`) certifying `gpvMPTrapdoorIdeal_correct` at nonzero noise
   alongside `< 1` bounds on `lhlBound`, `gpvMPPreimageError`, `gpvMPSyndromeError`, and
   `50 * gpvSampleZCoordError`, plus `gpvMPTrapdoorIdeal_advantage_le_concreteError`;
 * Jointly valid growing-`(n κ, w κ)` asymptotic witnesses (`n κ = 1 + κ`, `w κ = 16 * (5 + κ)`,
@@ -325,44 +324,44 @@ open Cslib.Crypto.GPVIBE Cslib.Crypto.GPVSignature DualRegev InnerProductSpace
 open Turing.MultiTapeTM Filter
 open scoped ENNReal NNReal
 
+private theorem exp_quarter_le_three_halves : Real.exp (1 / 4 : ℝ) ≤ 3 / 2 := by
+  have hpow : Real.exp (1 / 4 : ℝ) ^ 4 < (3 / 2 : ℝ) ^ 4 := by
+    rw [← Real.exp_natCast_mul]
+    norm_num
+    linarith only [Real.exp_one_lt_d9]
+  by_contra h
+  exact (not_lt_of_ge (pow_le_pow_left₀ (by norm_num) (le_of_not_ge h) 4)) hpow
+
+private theorem concrete_one_add_pow_le_three_halves :
+    (1 + (1 / 2 : ℝ) ^ 10) ^ (30 + 1 * 20) ≤ 3 / 2 :=
+  (Real.one_add_pow_le_exp (by norm_num) (30 + 1 * 20)).trans
+    ((Real.exp_le_exp.mpr (by norm_num)).trans exp_quarter_le_three_halves)
+
 private theorem concrete_preimageError_lt_one :
-    gpvMPPreimageError 1 30 20 3840 (10 * (2 * 3840 + 1) ^ 50) 480 ((1 / 2 : ℝ) ^ 10) < 1 := by
-  rw [gpvMPPreimageError]
-  have hsm_nn : 0 ≤ 1 - ((1 - (1 / 2 : ℝ) ^ 10) / (1 + (1 / 2 : ℝ) ^ 10)) ^ (30 + 1 * 20) :=
-    sub_nonneg.mpr (pow_le_one₀ (by norm_num) (by norm_num))
-  rw [Real.toNNReal_lt_iff_lt_coe (by positivity)]
-  have hq : ((2 * 3840 + 1 : ℕ) : ℝ) ^ (30 + 1 * 20) / ((10 * (2 * 3840 + 1) ^ 50 : ℕ) : ℝ) =
-      1 / 10 := by
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm (10 : ℝ), div_mul_eq_div_div,
+    gpvMPPreimageError 1 30 20 1760 (10 * (2 * 1760 + 1) ^ 50) ((1 / 2 : ℝ) ^ 10) < 1 := by
+  rw [← NNReal.coe_lt_coe, gpvMPPreimageError, NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul,
+    NNReal.coe_ofNat, NNReal.coe_one]
+  have hq : (mp12QuantBound (30 + 1 * 20) 1760 (10 * (2 * 1760 + 1) ^ 50) : ℝ) = 1 / 10 := by
+    rw [mp12QuantBound, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm (10 : ℝ), div_mul_eq_div_div,
       div_self (by positivity), one_div]
-  have hexp : Real.exp (-3 * Real.pi * ((3840 : ℝ) + 1) ^ 2 / (4 * (480 : ℝ) ^ 2)) *
-      (2 * ((1 + (1 / 2 : ℝ) ^ 10) / (1 - (1 / 2 : ℝ) ^ 10))) ^ (30 + 1 * 20) ≤ 1 / 64 := by
-    have hbase : Real.exp (-3 * Real.pi / 4) ≤ 1 / 8 := by
-      have h8 : (8 : ℝ) < Real.exp (3 * Real.pi / 4) := by
-        rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num, Real.log_pow]
-        linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-      rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg]
-      exact inv_le_of_inv_le₀ (by norm_num) (by linarith only [h8])
-    have he : Real.exp (-3 * Real.pi * ((3840 : ℝ) + 1) ^ 2 / (4 * (480 : ℝ) ^ 2)) ≤
-        (1 / 8 : ℝ) ^ 52 :=
-      ((Real.exp_le_exp.mpr (by push_cast; nlinarith only [Real.pi_pos] :
-          -3 * Real.pi * ((3840 : ℝ) + 1) ^ 2 / (4 * (480 : ℝ) ^ 2) ≤
-            (52 : ℕ) * (-3 * Real.pi / 4))).trans_eq
-        (Real.exp_natCast_mul 52 (-3 * Real.pi / 4))).trans
-        (pow_le_pow_left₀ (Real.exp_pos _).le hbase 52)
-    have hm : (2 * ((1 + (1 / 2 : ℝ) ^ 10) / (1 - (1 / 2 : ℝ) ^ 10))) ^ 50 ≤ (8 : ℝ) ^ 50 :=
-      pow_le_pow_left₀ (by norm_num) (by norm_num) 50
-    exact (mul_le_mul he hm (by positivity) (by positivity)).trans (by norm_num)
-  have hsm :
-      2 * (1 - ((1 - (1 / 2 : ℝ) ^ 10) / (1 + (1 / 2 : ℝ) ^ 10)) ^ (30 + 1 * 20)) ≤ 1 / 2 := by
+  have hg : (mp12GaussianTailBound (30 + 1 * 20) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 100 := by
+    have h32 := concrete_one_add_pow_le_three_halves
+    rw [coe_mp12GaussianTailBound (by positivity) (by linarith only [h32])]
+    have hfrac : (1 + (1 / 2 : ℝ) ^ 10) ^ (30 + 1 * 20) /
+        (2 - (1 + (1 / 2 : ℝ) ^ 10) ^ (30 + 1 * 20)) ≤ 3 :=
+      (div_le_iff₀ (by linarith only [h32])).mpr (by linarith only [h32])
+    exact (mul_le_mul hfrac (by norm_num : (1 / 4 : ℝ) ^ (30 + 1 * 20) ≤ 1 / 300)
+      (by positivity) (by norm_num)).trans (by norm_num)
+  have hsm : (2 * mp12SampleDBound (30 + 1 * 20) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 2 := by
+    rw [coe_mp12SampleDBound (by positivity) (by norm_num)]
     have hstep : (1 - (1 / 2 : ℝ) ^ 10) / (1 + (1 / 2 : ℝ) ^ 10) ≥ 1 - 1 / 512 := by norm_num
     have hbern : 1 - (50 : ℕ) * (1 / 512 : ℝ) ≤ (1 - 1 / 512 : ℝ) ^ 50 := by
       simpa only [sub_eq_add_neg, mul_neg] using
         one_add_mul_le_pow (by norm_num : (-2 : ℝ) ≤ -(1 / 512)) 50
     have hpow := hbern.trans (pow_le_pow_left₀ (by norm_num) hstep 50)
     norm_num at hpow ⊢
-  rw [NNReal.coe_one]
-  linarith only [hq, hexp, hsm]
+  linarith only [hq, hg, hsm]
 
 private theorem concrete_syndromeError_lt_one :
     gpvMPSyndromeError 1 30 20 (1 / 16) < 1 := by
@@ -380,7 +379,7 @@ private theorem concrete_syndromeError_lt_one :
 
 private theorem concrete_sampleZError_lt_one :
     let inp : SampleZInput :=
-      { sSq := 230400, center := 0, tail := 5, prec := 18, maxTrials := 2560 }
+      { sSq := 48400, center := 0, tail := 5, prec := 18, maxTrials := 2560 }
     (50 : ℝ≥0) * gpvSampleZCoordError inp ((1 / 2 : ℝ) ^ 10) < 1 := by
   intro inp
   apply NNReal.coe_lt_coe.mp
@@ -403,21 +402,21 @@ private theorem concrete_sampleZError_lt_one :
     (by norm_num)
 
 /-- Jointly valid fixed-parameter witness (`n = 1`, `mbar = 30`, `w = 20`, `η_R = 1`, `η = 1 ≥ 1`,
-`s = 480`, `bound = 3840`): simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at
+`s = 220`, `bound = 1760`): simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at
 nonzero LWE noise `η = 1`, non-vacuous `< 1` bounds on every concrete error term (`lhlBound`,
 `gpvMPPreimageError`, `gpvMPSyndromeError`, `m * gpvSampleZCoordError`), all three trapdoor
 obligations (`hkey`, `hpre`, `hsyn`), `gpvSampleZVec` closeness, and
 `gpvMPTrapdoorIdeal_advantage_le_concreteError`. -/
 example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 Unit)
     (hq : adv.QueryBounded q₁ q₂) :
-    let N := 10 * (2 * 3840 + 1) ^ 50
+    let N := 10 * (2 * 1760 + 1) ^ 50
     let hN : 0 < N := by positivity
-    let T := gpvMPTrapdoorIdeal 1 30 20 1 3840 N hN 480 (by norm_num)
+    let T := gpvMPTrapdoorIdeal 1 30 20 1 1760 N hN 220 (by norm_num)
     let inp : SampleZInput :=
-      { sSq := 230400, center := 0, tail := 5, prec := 18, maxTrials := 2560 }
+      { sSq := 48400, center := 0, tail := 5, prec := 18, maxTrials := 2560 }
     (gpvIBE T 1 (fun _ : Unit => 0)).Correct ∧
       lhlBound 1 30 20 < 1 ∧
-      gpvMPPreimageError 1 30 20 3840 N 480 ((1 / 2 : ℝ) ^ 10) < 1 ∧
+      gpvMPPreimageError 1 30 20 1760 N ((1 / 2 : ℝ) ^ 10) < 1 ∧
       gpvMPSyndromeError 1 30 20 (1 / 16) < 1 ∧
       (50 : ℝ≥0) * gpvSampleZCoordError inp ((1 / 2 : ℝ) ^ 10) < 1 ∧
       CloseTo (gpvIntGaussian 50 (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by norm_num)))
@@ -425,45 +424,49 @@ example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 Unit)
         ((50 : ℝ≥0) * gpvSampleZCoordError inp ((1 / 2 : ℝ) ^ 10)) ∧
       Game.advantage (gpvIBEGame T 1 adv false) (gpvIBEGame T 1 adv true) ≤
         gpvIBEConcreteError q₁ q₂ (lhlBound 1 30 20)
-          (gpvMPPreimageError 1 30 20 3840 N 480 ((1 / 2 : ℝ) ^ 10))
+          (gpvMPPreimageError 1 30 20 1760 N ((1 / 2 : ℝ) ^ 10))
           (gpvMPSyndromeError 1 30 20 (1 / 16))
-          (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 480 (by norm_num)) adv) := by
+          (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 220 (by norm_num)) adv) := by
   intro N hN T inp
   have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
     (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans
       (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
-  have hsη : Real.sqrt (gpvMPBasisNormSqBound 1 30 20 1) *
-      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 480 := by
-    have h120 : Real.sqrt (gpvMPBasisNormSqBound 1 30 20 1) ≤ 120 :=
-      Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num [gpvMPBasisNormSqBound]⟩
-    exact (mul_le_mul h120 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+  have hsη : Real.sqrt 5 * Real.sqrt (1 + (30 : ℝ) * (1 : ℝ) * (20 : ℝ) * (1 : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 220 := by
+    have h55 : Real.sqrt 5 * Real.sqrt (1 + (30 : ℝ) * (1 : ℝ) * (20 : ℝ) * (1 : ℝ) ^ 2) ≤ 55 := by
+      rw [← Real.sqrt_mul (by norm_num)]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    exact (mul_le_mul h55 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
       (by norm_num)
-  have hη2 : 2 * ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 480 :=
+  have htail : (220 : ℝ) * Real.sqrt (30 + 1 * 20 : ℕ) ≤ (1760 : ℝ) := by
+    have h8 : Real.sqrt (30 + 1 * 20 : ℕ) ≤ 8 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith only [h8]
+  have hη2 : 2 * ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 220 :=
     (mul_le_mul_of_nonneg_left eta_sixteenth_le_two (by norm_num)).trans (by norm_num)
   have hlhl : lhlBound 1 30 20 < 1 := by
     rw [lhlBound, show (2 : ℝ≥0) ^ (20 * 1) / (2 : ℝ≥0) ^ 30 = (1 / 32 : ℝ≥0) ^ 2 by norm_num,
       NNReal.sqrt_sq]
     norm_num
-  have hsq480 : Real.sqrt (inp.sSq : ℝ) = 480 := by
-    rw [show (inp.sSq : ℝ) = 480 ^ 2 by norm_num [inp], Real.sqrt_sq (by norm_num)]
-  refine ⟨gpvMPTrapdoorIdeal_correct hN 480 (by norm_num) Unit _ (by norm_num)
+  have hsq220 : Real.sqrt (inp.sSq : ℝ) = 220 := by
+    rw [show (inp.sSq : ℝ) = 220 ^ 2 by norm_num [inp], Real.sqrt_sq (by norm_num)]
+  refine ⟨gpvMPTrapdoorIdeal_correct hN 220 (by norm_num) Unit _ (by norm_num)
       (by norm_num) (by norm_num),
     hlhl, concrete_preimageError_lt_one, concrete_syndromeError_lt_one,
     concrete_sampleZError_lt_one,
     gpvIntGaussian_closeTo_gpvSampleZVec 50 inp rfl (by norm_num [inp])
-      (hsq480 ▸ by norm_num) (by norm_num [inp]) (by positivity) (by norm_num)
-      (hsq480 ▸ hη10.trans (by norm_num)) (by norm_num [inp]),
-    gpvMPTrapdoorIdeal_advantage_le_concreteError hN 480 (by norm_num) (by norm_num) (by norm_num)
-      (by positivity) (by norm_num) (by norm_num) (by norm_num) hsη hη2 adv hq⟩
+      (hsq220 ▸ by norm_num) (by norm_num [inp]) (by positivity) (by norm_num)
+      (hsq220 ▸ hη10.trans (by norm_num)) (by norm_num [inp]),
+    gpvMPTrapdoorIdeal_advantage_le_concreteError hN 220 (by norm_num) (by norm_num) (by norm_num)
+      htail (by positivity) (by linarith only [concrete_one_add_pow_le_three_halves])
+      (by norm_num) (by norm_num) (by simpa using hsη) hη2 adv hq⟩
 
 private def mpSchedN (κ : ℕ) : ℕ := 1 + κ
 private def mpSchedW (κ : ℕ) : ℕ := 16 * (5 + κ)
 private def mpSchedMbar (κ : ℕ) : ℕ := mpSchedN κ * mpSchedW κ + 2 * κ
 private def mpSchedM (κ : ℕ) : ℕ := mpSchedMbar κ + mpSchedN κ * mpSchedW κ
 private def mpSchedSSqNat (κ : ℕ) : ℕ :=
-  (mpSchedMbar κ + 1) * (1 + mpSchedN κ * mpSchedW κ) ^ 2 * (κ + 3)
-private def mpSchedBound (κ : ℕ) : ℕ :=
-  (mpSchedM κ + κ + 1) * (mpSchedMbar κ + 1) * (1 + mpSchedN κ * mpSchedW κ) * (κ + 3)
+  5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12)
+private def mpSchedBound (κ : ℕ) : ℕ := (mpSchedM κ + 1) * mpSchedSSqNat κ
 private def mpSchedNQuant (κ : ℕ) : ℕ :=
   2 ^ κ * (2 * mpSchedBound κ + 1) ^ mpSchedM κ
 private def mpSchedInp (κ : ℕ) : SampleZInput :=
@@ -475,40 +478,76 @@ private theorem mpSchedNQuant_pos (κ : ℕ) : 0 < mpSchedNQuant κ :=
 
 private theorem mpSchedSSq_pos (κ : ℕ) : 0 < (mpSchedInp κ).sSq := by
   dsimp only [mpSchedInp, mpSchedSSqNat]
-  exact_mod_cast (by positivity : 0 < (mpSchedMbar κ + 1) *
-    (1 + mpSchedN κ * mpSchedW κ) ^ 2 * (κ + 3))
+  exact_mod_cast (by positivity : 0 < 5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) *
+    (2 * κ + 12))
+
+private theorem mpSchedSSq_real_pos (κ : ℕ) : 0 < ((mpSchedInp κ).sSq : ℝ) :=
+  Rat.cast_pos.mpr (mpSchedSSq_pos κ)
 
 private theorem mpSched_bound_ge (κ : ℕ) :
     max 1 (mpSchedN κ * mpSchedW κ * 1) ≤ mpSchedBound κ := by
-  have h1 : 1 ≤ mpSchedM κ + κ + 1 := by omega
-  have h2 : 1 ≤ mpSchedMbar κ + 1 := by omega
-  have h3 : 1 ≤ κ + 3 := by omega
-  have hle : 1 + mpSchedN κ * mpSchedW κ ≤ mpSchedBound κ := by
+  have h1 : 1 ≤ mpSchedSSqNat κ :=
+    Nat.succ_le_of_lt (by dsimp only [mpSchedSSqNat]; positivity)
+  have h2 : mpSchedN κ * mpSchedW κ ≤ mpSchedM κ + 1 := by dsimp only [mpSchedM]; omega
+  have hle : mpSchedN κ * mpSchedW κ ≤ mpSchedBound κ := by
     dsimp only [mpSchedBound]
-    calc 1 + mpSchedN κ * mpSchedW κ
-        = 1 * 1 * (1 + mpSchedN κ * mpSchedW κ) * 1 := by ring
-      _ ≤ (mpSchedM κ + κ + 1) * (mpSchedMbar κ + 1) *
-            (1 + mpSchedN κ * mpSchedW κ) * (κ + 3) := by gcongr
-  exact max_le (by omega) (by omega)
+    calc mpSchedN κ * mpSchedW κ = mpSchedN κ * mpSchedW κ * 1 := by ring
+      _ ≤ (mpSchedM κ + 1) * mpSchedSSqNat κ := Nat.mul_le_mul h2 h1
+  exact max_le (by dsimp only [mpSchedBound]; nlinarith) (by omega)
 
-private theorem mpSched_hwidth (κ : ℕ) :
-    Real.sqrt (gpvMPBasisNormSqBound (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) 1) *
-      Real.sqrt ((κ : ℝ) + 3) ≤ Real.sqrt ((mpSchedInp κ).sSq : ℝ) := by
-  have hnw : (2 : ℝ) ≤ (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) := by
-    dsimp only [mpSchedN, mpSchedW]; push_cast; nlinarith
-  have hb : gpvMPBasisNormSqBound (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) 1 ≤
-      ((mpSchedMbar κ : ℝ) + 1) * (1 + (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ)) ^ 2 := by
-    simp only [gpvMPBasisNormSqBound, Nat.cast_one, one_pow, mul_one]
-    have hm_nn : (0 : ℝ) ≤ mpSchedMbar κ := Nat.cast_nonneg _
-    have hsq : (9 : ℝ) ≤ (1 + (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ)) ^ 2 := by nlinarith
-    exact max_le (by nlinarith) (by nlinarith)
-  have hb_nn : 0 ≤ gpvMPBasisNormSqBound (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) 1 :=
-    le_max_of_le_left (by positivity)
-  rw [← Real.sqrt_mul hb_nn]
-  refine Real.sqrt_le_sqrt ((mul_le_mul_of_nonneg_right hb (by positivity)).trans_eq ?_)
+private theorem mpSched_hwidth_gen (κ : ℕ) :
+    Real.sqrt 5 * Real.sqrt (1 + (mpSchedMbar κ : ℝ) * (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) *
+        ((1 : ℕ) : ℝ) ^ 2) *
+      Real.sqrt ((2 * κ + 12 : ℕ) : ℝ) ≤ Real.sqrt ((mpSchedInp κ).sSq : ℝ) := by
+  rw [← Real.sqrt_mul (by norm_num), ← Real.sqrt_mul (by positivity)]
+  refine Real.sqrt_le_sqrt (le_of_eq ?_)
   dsimp only [mpSchedInp, mpSchedSSqNat]
   push_cast
-  rfl
+  ring
+
+private theorem mpSched_htail_sq (κ : ℕ) :
+    ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) ^ 2 := by
+  have h1 : (1 : ℝ) ≤ (mpSchedBound κ : ℝ) := by
+    exact_mod_cast (le_max_left 1 _).trans (mpSched_bound_ge κ)
+  have hle : ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) := by
+    dsimp only [mpSchedBound, mpSchedInp]
+    push_cast
+    nlinarith [Nat.cast_nonneg (α := ℝ) (mpSchedSSqNat κ)]
+  nlinarith
+
+private theorem mpSched_htail (κ : ℕ) :
+    Real.sqrt ((mpSchedInp κ).sSq : ℝ) * Real.sqrt (mpSchedM κ : ℕ) ≤ (mpSchedBound κ : ℝ) := by
+  rw [← Real.sqrt_mul (mpSchedSSq_real_pos κ).le, mul_comm]
+  exact (Real.sqrt_le_sqrt (mpSched_htail_sq κ)).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
+
+private theorem mpSched_hε2 (κ : ℕ) :
+    (1 + (1 / 2 : ℝ) ^ (2 * κ + 10)) ^ mpSchedM κ < 2 := by
+  have hm_le : mpSchedM κ ≤ 2 ^ (2 * κ + 8) := by
+    have h1 : 1 + κ ≤ 2 ^ κ := by
+      have := Nat.lt_two_pow_self (n := κ)
+      omega
+    have h5 : 5 + κ ≤ 5 * 2 ^ κ := by
+      have := Nat.lt_two_pow_self (n := κ)
+      have hpos : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
+      omega
+    have hprod : (1 + κ) * (5 + κ) ≤ 5 * 2 ^ (2 * κ) := by
+      calc (1 + κ) * (5 + κ) ≤ 2 ^ κ * (5 * 2 ^ κ) := Nat.mul_le_mul h1 h5
+        _ = 5 * (2 ^ κ * 2 ^ κ) := by ring
+        _ = 5 * 2 ^ (2 * κ) := by rw [← pow_add, two_mul]
+    have h2k : 2 * κ ≤ 2 * 2 ^ (2 * κ) := by
+      have := Nat.lt_two_pow_self (n := 2 * κ)
+      omega
+    dsimp only [mpSchedM, mpSchedMbar, mpSchedN, mpSchedW]
+    rw [pow_add]
+    norm_num
+    nlinarith
+  have hmul : (mpSchedM κ : ℝ) * (1 / 2 : ℝ) ^ (2 * κ + 10) ≤ 1 / 4 := by
+    have hmr : (mpSchedM κ : ℝ) ≤ (2 : ℝ) ^ (2 * κ + 8) := by exact_mod_cast hm_le
+    refine (mul_le_mul_of_nonneg_right hmr (by positivity)).trans_eq ?_
+    rw [show 2 * κ + 10 = (2 * κ + 8) + 2 by omega, pow_add (1 / 2 : ℝ), ← mul_assoc, ← mul_pow]
+    norm_num
+  exact ((Real.one_add_pow_le_exp (by positivity) (mpSchedM κ)).trans
+    ((Real.exp_le_exp.mpr hmul).trans exp_quarter_le_three_halves)).trans_lt (by norm_num)
 
 private theorem mpSched_hprec_pow (κ : ℕ) :
     2 ^ κ * (8 * (mpSchedInp κ).tail + 24) ≤ 2 ^ (mpSchedInp κ).prec := by
@@ -538,9 +577,6 @@ private theorem mpSched_inp_polyTime :
   exact SampleZInput.enc_mk_polyTime (ComputableInPolyTime.rat_natCast.comp hsSq)
     (ComputableInPolyTime.const 0) (by fun_prop) (by fun_prop) (by fun_prop)
 
-private theorem mpSchedSSq_real_pos (κ : ℕ) : 0 < ((mpSchedInp κ).sSq : ℝ) :=
-  Rat.cast_pos.mpr (mpSchedSSq_pos κ)
-
 private theorem mpSched_correct (κ : ℕ)
     (H : Unit → Fin (mpSchedN κ) → ZMod (2 ^ mpSchedW κ)) :
     (gpvIBE (gpvMPTrapdoorIdeal (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) 1 (mpSchedBound κ)
@@ -550,47 +586,55 @@ private theorem mpSched_correct (κ : ℕ)
     (by dsimp only [mpSchedW]; omega) (mpSched_bound_ge κ) ?_
   set k := κ + 5
   have hk : k < 2 ^ k := Nat.lt_two_pow_self
+  have h2k2 : 2 * κ + 12 ≤ 2 ^ k := by
+    have h4 : ∀ n, 4 * (n + 3) ≤ 2 ^ (n + 5) := fun n => by
+      induction n with
+      | zero => norm_num
+      | succ j ih =>
+          rw [show j + 1 + 5 = (j + 5) + 1 by omega, pow_succ]
+          omega
+    have := h4 κ
+    dsimp only [k]
+    omega
   have hn : mpSchedN κ ≤ 2 ^ k := by dsimp only [mpSchedN]; omega
   have hw : mpSchedW κ ≤ 2 ^ (k + 4) := by
     dsimp only [mpSchedW]; rw [pow_add]; norm_num; omega
   have hnw : mpSchedN κ * mpSchedW κ ≤ 2 ^ (2 * k + 4) :=
     (Nat.mul_le_mul hn hw).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hnw1 : 1 + mpSchedN κ * mpSchedW κ ≤ 2 ^ (2 * k + 5) := by
-    rw [show 2 * k + 5 = (2 * k + 4) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (2 * k + 4) := Nat.one_le_two_pow; omega
   have hmbar : mpSchedMbar κ ≤ 2 ^ (2 * k + 5) := by
     dsimp only [mpSchedMbar]
-    have h2k : 2 * κ ≤ mpSchedN κ * mpSchedW κ := by
-      dsimp only [mpSchedN, mpSchedW]; nlinarith
+    have h2k : 2 * κ ≤ mpSchedN κ * mpSchedW κ := by dsimp only [mpSchedN, mpSchedW]; nlinarith
     rw [show 2 * k + 5 = (2 * k + 4) + 1 by omega, pow_succ]; omega
-  have hmbar1 : mpSchedMbar κ + 1 ≤ 2 ^ (2 * k + 6) := by
-    rw [show 2 * k + 6 = (2 * k + 5) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (2 * k + 5) := Nat.one_le_two_pow; omega
   have hm : mpSchedM κ ≤ 2 ^ (2 * k + 6) := by
     dsimp only [mpSchedM]
     rw [show 2 * k + 6 = (2 * k + 5) + 1 by omega, pow_succ]
     have hle : 2 ^ (2 * k + 4) ≤ 2 ^ (2 * k + 5) := Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
-  have hm1 : mpSchedM κ + κ + 1 ≤ 2 ^ (2 * k + 7) := by
+  have hm1 : mpSchedM κ + 1 ≤ 2 ^ (2 * k + 7) := by
     rw [show 2 * k + 7 = (2 * k + 6) + 1 by omega, pow_succ]
-    have hle : κ + 1 ≤ 2 ^ (2 * k + 6) := by
-      calc κ + 1 ≤ 2 ^ k := by omega
-        _ ≤ 2 ^ (2 * k + 6) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hbd : mpSchedBound κ ≤ 2 ^ (7 * k + 18) := by
-    dsimp only [mpSchedBound]
-    exact (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul hm1 hmbar1) hnw1)
-      (by omega : κ + 3 ≤ 2 ^ k)).trans_eq (by simp only [← pow_add]; congr 1; omega)
-  have hprod : mpSchedM κ * (mpSchedBound κ * (κ + 1)) ≤ 2 ^ (10 * k + 24) :=
+    have hpos : 1 ≤ 2 ^ (2 * k + 6) := Nat.one_le_two_pow; omega
+  have hinner : 1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 10) := by
+    have hmul : mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 9) := by
+      rw [Nat.mul_assoc]
+      exact (Nat.mul_le_mul hmbar hnw).trans_eq (by rw [← pow_add]; congr 1; omega)
+    rw [show 4 * k + 10 = (4 * k + 9) + 1 by omega, pow_succ]
+    have hpos : 1 ≤ 2 ^ (4 * k + 9) := Nat.one_le_two_pow; omega
+  have hsSq : mpSchedSSqNat κ ≤ 2 ^ (5 * k + 13) := by
+    dsimp only [mpSchedSSqNat]
+    exact (Nat.mul_le_mul (Nat.mul_le_mul (by norm_num : 5 ≤ 2 ^ 3) hinner) h2k2).trans_eq
+      (by simp only [← pow_add]; congr 1; omega)
+  have hbd : mpSchedBound κ ≤ 2 ^ (7 * k + 20) :=
+    (Nat.mul_le_mul hm1 hsSq).trans_eq (by rw [← pow_add]; congr 1; omega)
+  have hprod : mpSchedM κ * (mpSchedBound κ * (κ + 1)) ≤ 2 ^ (10 * k + 26) :=
     (Nat.mul_le_mul hm (Nat.mul_le_mul hbd (by omega : κ + 1 ≤ 2 ^ k))).trans_eq
       (by simp only [← pow_add]; congr 1; omega)
-  have hsum : 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1)) ≤ 2 ^ (10 * k + 27) := by
-    have hle : κ + 1 ≤ 2 ^ (10 * k + 24) :=
+  have hsum : 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1)) ≤ 2 ^ (10 * k + 29) := by
+    have hle : κ + 1 ≤ 2 ^ (10 * k + 26) :=
       (by omega : κ + 1 ≤ 2 ^ k).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
     calc 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1))
-        ≤ 4 * (2 ^ (10 * k + 24) + 2 ^ (10 * k + 24)) := by omega
-      _ = 2 ^ (10 * k + 27) := by
-          rw [show 10 * k + 27 = (10 * k + 24) + 3 by omega, pow_add]; ring
+        ≤ 4 * (2 ^ (10 * k + 26) + 2 ^ (10 * k + 26)) := by omega
+      _ = 2 ^ (10 * k + 29) := by
+          rw [show 10 * k + 29 = (10 * k + 26) + 3 by omega, pow_add]; ring
   exact lt_of_le_of_lt hsum (Nat.pow_lt_pow_right (by norm_num) (by dsimp only [mpSchedW]; omega))
 
 /-- Growing-`(n κ, w κ)` finite-control IND-ID-CPA witness on `mpSched*` with nonzero noise
@@ -629,8 +673,7 @@ example {q₁ q₂ : ℕ → ℕ}
             (adv.atParam κ)) true) ≤
         2 * lhlBound (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) +
           2 * ↑(q₁ κ + q₂ κ) * gpvMPPreimageError (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ)
-            (mpSchedBound κ) (mpSchedNQuant κ) (Real.sqrt ((mpSchedInp κ).sSq : ℝ))
-            ((1 / 2 : ℝ) ^ (κ + 1)) +
+            (mpSchedBound κ) (mpSchedNQuant κ) ((1 / 2 : ℝ) ^ (2 * κ + 10)) +
           2 * ↑(2 * q₁ κ + q₂ κ + 2) *
             gpvMPSyndromeError (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) (1 / 16) +
           4 * ↑(q₁ κ + 1) * ↑(q₁ κ + q₂ κ) *
@@ -639,30 +682,33 @@ example {q₁ q₂ : ℕ → ℕ}
   refine ⟨mpSched_correct, gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin mpSchedNQuant_pos
     (by unfold mpSchedN; fun_prop) (by unfold mpSchedMbar mpSchedN mpSchedW; fun_prop)
     (by unfold mpSchedW; fun_prop) hq₁ mpSched_inp_polyTime (fun _ => le_rfl) mpSched_bound_ge
-    (fun _ => rfl) mpSchedSSq_pos (fun _ => by dsimp only [mpSchedInp]; omega) mpSched_hprec
-    (fun _ => by positivity) (fun κ => pow_lt_one₀ (by norm_num) (by norm_num) (Nat.succ_ne_zero κ))
-    (fun _ => by norm_num) (fun _ => by norm_num)
+    mpSched_htail (fun _ => rfl) mpSchedSSq_pos (fun _ => by dsimp only [mpSchedInp]; omega)
+    mpSched_hprec (fun _ => by positivity) mpSched_hε2 (fun _ => by norm_num) (fun _ => by norm_num)
     (fun _ => by positivity) (fun κ => pow_le_of_le_one (by norm_num) (by norm_num) (by omega))
     (fun κ => (mul_le_mul_of_nonneg_left
-      ((Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + 1)).trans_eq
-        (congrArg Real.sqrt (by rw [Nat.cast_succ, add_assoc]; norm_num)))
-      (Real.sqrt_nonneg _)).trans (mpSched_hwidth κ))
+      ((ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (2 * κ + 10)).trans_eq
+        (congrArg Real.sqrt (by push_cast; ring))) (by positivity)).trans (mpSched_hwidth_gen κ))
     (fun κ => ((mul_le_mul_of_nonneg_left eta_sixteenth_le_two (by norm_num)).trans
       (by norm_num : (2 : ℝ) * 2 ≤ 4)).trans (by
       refine (Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 4)).symm.trans_le (Real.sqrt_le_sqrt ?_)
-      dsimp only [mpSchedInp, mpSchedSSqNat, mpSchedMbar, mpSchedN, mpSchedW]
-      exact_mod_cast (show 4 ^ 2 ≤ _ from
-        calc 4 ^ 2 = 16 * 1 ^ 2 * 1 := by norm_num
-          _ ≤ ((1 + κ) * (16 * (5 + κ)) + 2 * κ + 1) *
-                (1 + (1 + κ) * (16 * (5 + κ))) ^ 2 * (κ + 3) := by gcongr <;> nlinarith)))
-    (fun κ => (ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + 1)).trans (by
-      have h1 : 1 ≤ Real.sqrt (gpvMPBasisNormSqBound (mpSchedN κ) (mpSchedMbar κ) (mpSchedW κ) 1) :=
-        Real.one_le_sqrt.mpr (le_max_of_le_left (by
-          linarith only [show 0 ≤ 9 * (mpSchedMbar κ : ℝ) * ((1 : ℕ) : ℝ) ^ 2 by positivity]))
-      rw [show Real.sqrt (((κ + 1 : ℕ) : ℝ) + 2) = Real.sqrt ((κ : ℝ) + 3) from
-        congrArg Real.sqrt (by rw [Nat.cast_succ, add_assoc]; norm_num)]
-      exact ((mul_le_mul_of_nonneg_right h1 (Real.sqrt_nonneg _)).trans_eq' (one_mul _)).trans
-        (mpSched_hwidth κ)))
+      dsimp only [mpSchedInp, mpSchedSSqNat]
+      exact_mod_cast (show 4 ^ 2 ≤
+          5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12) from
+        calc 4 ^ 2 ≤ 5 * 1 * 12 := by norm_num
+          _ ≤ 5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12) := by
+              gcongr <;> omega)))
+    (fun κ => (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + 1)).trans
+      (by
+        have hfac : (1 : ℝ) ≤ Real.sqrt 5 *
+            Real.sqrt (1 + (mpSchedMbar κ : ℝ) * (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) *
+              ((1 : ℕ) : ℝ) ^ 2) :=
+          one_le_mul_of_one_le_of_one_le (Real.one_le_sqrt.mpr (by norm_num))
+            (Real.one_le_sqrt.mpr (by linarith only [show 0 ≤ (mpSchedMbar κ : ℝ) *
+              (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) * ((1 : ℕ) : ℝ) ^ 2 by positivity]))
+        have hrad : Real.sqrt (((κ + 1 : ℕ) : ℝ) + 2) ≤ Real.sqrt ((2 * κ + 12 : ℕ) : ℝ) :=
+          Real.sqrt_le_sqrt (by push_cast; linarith)
+        exact (hrad.trans ((mul_le_mul_of_nonneg_right hfac (Real.sqrt_nonneg _)).trans_eq'
+          (one_mul _))).trans (mpSched_hwidth_gen κ)))
     adv hadv hqb hLWE⟩
 
 /-- Growing-`(n κ, w κ)` asymptotic `DecisionLWE` IND-ID-CPA witness on `mpSched*` with nonzero
@@ -693,32 +739,12 @@ example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
     (by unfold mpSchedN; fun_prop) (by unfold mpSchedMbar mpSchedN mpSchedW; fun_prop)
     (by unfold mpSchedW; fun_prop) mpSched_inp_polyTime (fun _ => le_rfl) mpSched_bound_ge
     (fun _ => rfl) mpSchedSSq_pos (fun _ => by dsimp only [mpSchedInp]; omega) mpSched_hprec
-    mpSched_hwidth
+    (fun κ => (mul_le_mul_of_nonneg_left
+      (Real.sqrt_le_sqrt (by push_cast; linarith : (κ : ℝ) + 3 ≤ ((2 * κ + 12 : ℕ) : ℝ)))
+      (by positivity)).trans (mpSched_hwidth_gen κ))
     (Filter.Eventually.of_forall fun κ => by dsimp only [mpSchedMbar]; rw [mul_comm])
     (Filter.Eventually.of_forall fun _ => le_rfl)
-    (Filter.Eventually.of_forall fun κ => by
-      have hle : ((mpSchedM κ + (κ + 1) : ℕ) : ℝ) * (mpSchedSSqNat κ : ℝ) ≤
-          (mpSchedBound κ : ℝ) ^ 2 := by
-        dsimp only [mpSchedBound, mpSchedSSqNat]
-        push_cast
-        have h1 : (1 : ℝ) ≤ (mpSchedM κ : ℝ) + (κ : ℝ) + 1 := by
-          linarith only [Nat.cast_nonneg (α := ℝ) (mpSchedM κ), Nat.cast_nonneg (α := ℝ) κ]
-        have h2 : (1 : ℝ) ≤ (mpSchedMbar κ : ℝ) + 1 := by
-          linarith only [Nat.cast_nonneg (α := ℝ) (mpSchedMbar κ)]
-        have h3 : (1 : ℝ) ≤ (κ : ℝ) + 3 := by
-          linarith only [Nat.cast_nonneg (α := ℝ) κ]
-        have h123 : (1 : ℝ) ≤ ((mpSchedM κ : ℝ) + (κ : ℝ) + 1) *
-            ((mpSchedMbar κ : ℝ) + 1) * ((κ : ℝ) + 3) :=
-          one_le_mul_of_one_le_of_one_le (one_le_mul_of_one_le_of_one_le h1 h2) h3
-        have h4 : (0 : ℝ) ≤ (1 + (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ)) ^ 2 := by positivity
-        nlinarith [mul_le_mul_of_nonneg_right
-          (show ((mpSchedM κ : ℝ) + (κ : ℝ) + 1) * ((mpSchedMbar κ : ℝ) + 1) * ((κ : ℝ) + 3) ≤
-            (((mpSchedM κ : ℝ) + (κ : ℝ) + 1) * ((mpSchedMbar κ : ℝ) + 1) * ((κ : ℝ) + 3)) ^ 2 by
-              nlinarith only [h123]) h4]
-      dsimp only [mpSchedInp]
-      dsimp only [mpSchedM] at hle
-      push_cast at hle ⊢
-      nlinarith [Nat.cast_nonneg (α := ℝ) (mpSchedBound κ)])
+    (Filter.Eventually.of_forall mpSched_htail_sq)
     (Filter.Eventually.of_forall fun _ => le_rfl)
     (Filter.Eventually.of_forall mpSched_hprec_pow)
     (Filter.Eventually.of_forall fun _ => le_rfl) hLWE⟩
