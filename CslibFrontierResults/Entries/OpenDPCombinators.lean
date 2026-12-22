@@ -38,7 +38,14 @@ register_result "opendp-core-combinators" where
     Cslib.Privacy.adaptiveBudget_eq_sum,
     Cslib.Privacy.adaptiveBudget_approxDPMeasure
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Library-original independent formulation (original := true, sources := []); \
+    separate-context non-author statement and definition check by tholop-source-opendp-combinators \
+    at commit 364e01d9eb2b72349627ddae01dff8fb197ce291 (meaning hash 2dbd1c4b87c463ae; not human \
+    review; full 6-point audit summary recorded in the introducing PR description): SOURCE PASS \
+    verifying all 11 registered theorems, 4 corollaries, opened definitions, standard axioms \
+    [propext, Classical.choice, Quot.sound], and background citations including \
+    GaboardiHayVadhan2024 arXiv:2403.11088v1 (SHA-256 15bdf57c, §§2.1-2.2, pp. 4-10)."
   scope := "Library-original Lean formalization of an OpenDP-style combinator calculus \
     (DataMetric, PrivacyMeasure, ComposablePrivacyMeasure, PrivacyMeasureMap, Transformation, and \
     Measurement) over exact PMF output distributions, inspired conceptually by \
