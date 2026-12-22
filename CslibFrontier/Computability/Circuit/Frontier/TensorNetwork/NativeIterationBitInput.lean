@@ -36,7 +36,7 @@ private theorem chain {K D : Type} [Fintype D] (T : BlockTables K D)
     (table : (Block.mk cfg _).Realizes mem (matrixWords (Equiv.refl _) (Equiv.refl _)
       (rows T growth r k n W src g raw)))
     (bits : ∀ i, mem (src + i.val) = (iterationBits T e growth r k n W a i).toNat)
-    (width : stageBits growth W + k * Nat.clog 2 (growth + 1) ≤ w)
+    (width : k ≠ 0 → Nat.clog 2 (W + 1) + k * Nat.clog 2 (growth + 1) ≤ w)
     (cfgEnd : cfg + k * 28 ≤ g)
     (srcEnd : src + guessBitCharge T growth r k n W ≤ g)
     (sep : g + guessSize T r k n ≤ raw) (room : Fits w (raw + indexSize T r k n)) :
@@ -57,15 +57,19 @@ private theorem chain {K D : Type} [Fintype D] (T : BlockTables K D)
     let next := growth * (W + 1)
     change g + (m + guessSize T r k nodes) ≤ raw at sep
     change Fits w (raw + (z + indexSize T r k nodes)) at room
+    have budget : stageBits growth W + k * Nat.clog 2 (growth + 1) ≤ w := by
+      specialize width (Nat.succ_ne_zero _)
+      rw [Nat.succ_mul] at width
+      unfold stageBits
+      omega
     obtain ⟨y, run, left, right, rows', bits', frame⟩ :=
       exec_head T e a mem table bits (by omega) cfgEnd srcEnd
         ((Nat.add_le_add_left (Nat.le_add_right ..) _).trans sep)
         (room.of_le (Nat.add_le_add_left (Nat.le_add_right ..) _))
     change src + (h + guessBitCharge T growth r k nodes next) ≤ g at srcEnd
-    have width' : stageBits growth next + k * Nat.clog 2 (growth + 1) ≤ w := by
-      have limit : stageBits growth next ≤ _ := stageBits_next growth W
-      rw [Nat.succ_mul] at width
-      omega
+    have width' : k ≠ 0 → Nat.clog 2 (next + 1) + k * Nat.clog 2 (growth + 1) ≤ w :=
+      fun _ => (Nat.add_le_add_right
+        (Nat.clog_le_of_le_pow (Nat.succ_le_of_lt (nextWidth_fit growth W))) _).trans budget
     obtain ⟨final, later, gs, rs, keep⟩ :=
       ih (n := nodes) (W := next) (cfg := cfg + 28) (src := src + h) (g := g + m) (raw := raw + z)
         ⟨a.val.2, a.property.2⟩ y.mem rows' bits' width' (by omega) (by omega) (by omega)
@@ -95,14 +99,15 @@ private theorem chain {K D : Type} [Fintype D] (T : BlockTables K D)
         omega
 
 /-- The register loop packs all visits, including the last one, with 61 ticks
-of loading and loop overhead per row and two for the final exit. -/
+of loading and loop overhead per row and two for the final exit. Only
+nonempty schedules need a width budget, with one growth allowance per row. -/
 theorem exec {K D : Type} [Fintype D] (T : BlockTables K D)
     (e : D ≃ Fin (Fintype.card D)) {growth r k n W cfg src g raw w : ℕ}
     (tape : BitString (guessBitCharge T growth r k n W)) (mem : ℕ → ℕ)
     (table : (Block.mk cfg _).Realizes mem (matrixWords (Equiv.refl _) (Equiv.refl _)
       (rows T growth r k n W src g raw)))
     (bits : ∀ i, mem (src + i.val) = (tape i).toNat)
-    (width : stageBits growth W + k * Nat.clog 2 (growth + 1) ≤ w)
+    (width : k ≠ 0 → Nat.clog 2 (W + 1) + k * Nat.clog 2 (growth + 1) ≤ w)
     (cfgEnd : cfg + k * 28 ≤ g)
     (srcEnd : src + guessBitCharge T growth r k n W ≤ g)
     (sep : g + guessSize T r k n ≤ raw) (room : Fits w (raw + indexSize T r k n)) :
