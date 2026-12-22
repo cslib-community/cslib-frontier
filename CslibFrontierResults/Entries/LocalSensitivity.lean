@@ -37,9 +37,11 @@ register_result "vadhan2016-local-sensitivity-and-stability" where
     Cslib.Privacy.stableValueMechanism_mode_accuracy
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point primary-source check on PR \
-    #20468 (see PR comment; not human review): SOURCE PASS against Salil Vadhan, The Complexity \
-    of Differential Privacy, August 9, 2016 tutorial manuscript PDF (SHA-256 \
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-20468 at commit 06aae2b9c4b4b6367a0d7c0a9700329bd7a6db62 on PR #20468 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20468#issuecomment-7965859300; \
+    not human review): SOURCE PASS against Salil Vadhan, The Complexity of Differential Privacy, \
+    August 9, 2016 tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §3 printed pp. 20–21 / \
     PDF pp. 21–22 Proposition 3.1, §3.2 printed pp. 22–23 / PDF pp. 23–24 Proposition 3.2, and \
     §3.3 printed pp. 23–24 / PDF pp. 24–25 Propositions 3.3–3.4), opening LocalSensitivityAt, \
