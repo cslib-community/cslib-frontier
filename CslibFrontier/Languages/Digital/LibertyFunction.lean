@@ -18,7 +18,7 @@ a string into a `Cslib.Digital.BoolExpr` whose variable `k` is the pin `pins[k]`
 of cells can be written with the library's own strings and the expressions derived from them.
 
 The grammar is a subset of the Liberty `function` attribute [Synopsys2007Liberty]
-(Section 3.1.2, `function` Simple Attribute, Table 3-2, pp. 155-156): pin names, the constants `0`
+(Section 3.1.2, `function` Simple Attribute, Table 3-2, pp. 156-157): pin names, the constants `0`
 and `1`, parentheses, and the operators of Table 3-2, by decreasing precedence:
 
 * inversion `!x` (prefix) and `x'` (postfix);
@@ -448,7 +448,7 @@ private example : parse ["A"] "A&B" = none ∧ parse ["A"] "(A" = none ∧ parse
     parse ["A"] "'A" = none ∧ parse ["A", "B"] "A&&B" = none ∧ parse ["A", "B"] "A@B" = none := by
   decide +kernel
 
-/-- The three multiplexer forms of the manual (Section 3.1.2, p. 156): the same expression up to
+/-- The three multiplexer forms of the manual (Section 3.1.2, p. 157): the same expression up to
 the order of the conjuncts. -/
 private example :
     parse ["A", "B", "S"] "A S + B S'" =
