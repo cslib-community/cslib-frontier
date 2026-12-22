@@ -222,17 +222,10 @@ namespace DBLayout
 variable {V : Type} [Wires V] {X : Type} [Fintype X] {n : ℕ} {L : DBLayout V X n}
   {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
-theorem CSparse.toEuclideanLin' {A : Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ} {k m : ℕ}
-    (hA : ∀ z z', A z z' ≠ 0 →
-      dbSize (dbDec (L.dbWires z.1)) ≤ dbSize (dbDec (L.dbWires z'.1)) + m)
-    {ψ : EuclideanSpace ℂ (ClosedDev V Ref)} (hψ : L.CSparse Ref k ψ) :
-    L.CSparse Ref (k + m) (A.toEuclideanLin ψ) :=
-  SparseOn.toEuclideanLin hψ hA
-
 theorem KeepsDB.cSparse_apply {A : Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ}
     (hA : L.KeepsDB Ref A) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev V Ref)}
     (hψ : L.CSparse Ref k ψ) : L.CSparse Ref k (A.toEuclideanLin ψ) :=
-  CSparse.toEuclideanLin' (m := 0) (fun z z' h => by rw [hA z z' h]; omega) hψ
+  SparseOn.toEuclideanLin (m := 0) hψ fun z z' h => by rw [hA z z' h, Nat.add_zero]
 
 end DBLayout
 

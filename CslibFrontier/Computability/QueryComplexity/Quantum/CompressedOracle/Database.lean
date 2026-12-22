@@ -206,32 +206,8 @@ theorem SparseOn.toEuclideanLin [DecidableEq ι] {db : ι → Database V} {A : M
     SparseOn db (k + m) (A.toEuclideanLin ψ) := by
   intro i hi
   rw [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct]
-  refine Finset.sum_eq_zero fun j _ => ?_
-  by_cases h : A i j = 0
-  · rw [h, zero_mul]
-  · rw [hψ j (Nat.lt_of_add_lt_add_right (hi.trans_le (hA i j h))), mul_zero]
-
-variable {Ctrl Dev : Type*} [∀ x, DecidableEq (V x)]
-
-/-- A device prepared alongside an empty database is supported at size zero. -/
-theorem sparseOn_initDB (u : Ctrl × Dev → ℂ) :
-    SparseOn queryDatabase 0 (WithLp.toLp 2 fun b : Ctrl × (Dev × Database V) =>
-      u (b.1, queryDevice b) * (initDB V).ofLp (queryDatabase b)) := by
-  intro b hb
-  have hne : queryDatabase b ≠ fun _ => none := by
-    intro he
-    rw [he] at hb
-    simp [dbSize] at hb
-  simp [initDB, hne]
-
-/-- A coherent query adds at most one occupied cell to each term. -/
-theorem SparseOn.query_apply [DecidableEq X] [Fintype Ctrl] [DecidableEq Ctrl]
-    [Fintype Dev] [DecidableEq Dev] [∀ x, Fintype (V x)] {k : ℕ}
-    {ψ : EuclideanSpace ℂ (Ctrl × (Dev × Database V))}
-    (hψ : SparseOn queryDatabase k ψ) (addr : Ctrl → Option X)
-    (C : (c : Ctrl) → (x : X) → Option (V x) → Matrix Dev Dev ℂ) (C₀ : Ctrl → Matrix Dev Dev ℂ) :
-    SparseOn queryDatabase (k + 1) ((query addr C C₀).toEuclideanLin ψ) :=
-  hψ.toEuclideanLin fun _ _ h => dbSize_le_of_query_apply_ne_zero h
+  refine Finset.sum_eq_zero fun j _ => mul_eq_zero.mpr (or_iff_not_imp_left.mpr fun h => ?_)
+  exact hψ j (Nat.lt_of_add_lt_add_right (hi.trans_le (hA i j h)))
 
 end Support
 
