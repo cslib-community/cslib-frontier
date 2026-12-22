@@ -377,39 +377,29 @@ theorem drivePower_convex (pre suf : List (Rung ℂ)) (x : Rung ℂ)
   simp only [ladderABCD_append_cons, drivePower]
   set P := ladderABCD pre
   set Q := ladderABCD suf
+  suffices ∃ (p : ℂ) (row : Fin 2), 0 ≤ (Q row 1 * conj (Q row 0)).re ∧
+      ∀ (z : ℂ) (col : Fin 2), (P * (x.withVal z).abcd * Q) 1 col =
+        (P 1 0 * Q 0 col + P 1 1 * Q 1 col) + z * (p * Q row col) by
+    obtain ⟨p, row, hQ, hcol⟩ := this
+    simp only [hcol]
+    refine quad_convex _ _ _ _ a b hs0 hs1 ?_
+    have : (p * Q row 1 * conj (p * Q row 0)).re =
+        normSq p * (Q row 1 * conj (Q row 0)).re := by
+      simp only [normSq_apply, mul_re, mul_im, conj_re, conj_im, map_mul]
+      ring
+    rw [this]
+    exact mul_nonneg (normSq_nonneg _) hQ
   cases x with
   | series =>
-    have key : ∀ z : ℂ, ((P * (Rung.series z).abcd * Q) 1 1 *
-        conj ((P * (Rung.series z).abcd * Q) 1 0)).re =
-        (((P 1 0 * Q 0 1 + P 1 1 * Q 1 1) + z * (P 1 0 * Q 1 1)) *
-          conj ((P 1 0 * Q 0 0 + P 1 1 * Q 1 0) + z * (P 1 0 * Q 1 0))).re := fun z => by
-      obtain ⟨h1, h2, h3, h4⟩ := series_abcd z
-      simp only [mul_apply_two, h1, h2, h3, h4]
-      congr 1
-      simp only [map_add, map_mul, map_one, map_zero]
-      ring
-    simp only [Rung.withVal, key]
-    refine quad_convex _ _ _ _ a b hs0 hs1 ?_
-    have : (P 1 0 * Q 1 1 * conj (P 1 0 * Q 1 0)).re =
-        normSq (P 1 0) * (Q 1 1 * conj (Q 1 0)).re := by
-      simp only [normSq_apply, mul_re, mul_im, conj_re, conj_im, map_mul]; ring
-    rw [this]; exact mul_nonneg (normSq_nonneg _) hD
+    refine ⟨P 1 0, 1, hD, fun z col => ?_⟩
+    obtain ⟨h1, h2, h3, h4⟩ := series_abcd z
+    simp only [Rung.withVal, mul_apply_two, h1, h2, h3, h4]
+    ring
   | shunt =>
-    have key : ∀ z : ℂ, ((P * (Rung.shunt z).abcd * Q) 1 1 *
-        conj ((P * (Rung.shunt z).abcd * Q) 1 0)).re =
-        (((P 1 0 * Q 0 1 + P 1 1 * Q 1 1) + z * (P 1 1 * Q 0 1)) *
-          conj ((P 1 0 * Q 0 0 + P 1 1 * Q 1 0) + z * (P 1 1 * Q 0 0))).re := fun z => by
-      obtain ⟨h1, h2, h3, h4⟩ := shunt_abcd z
-      simp only [mul_apply_two, h1, h2, h3, h4]
-      congr 1
-      simp only [map_add, map_mul, map_one, map_zero]
-      ring
-    simp only [Rung.withVal, key]
-    refine quad_convex _ _ _ _ a b hs0 hs1 ?_
-    have : (P 1 1 * Q 0 1 * conj (P 1 1 * Q 0 0)).re =
-        normSq (P 1 1) * (Q 0 1 * conj (Q 0 0)).re := by
-      simp only [normSq_apply, mul_re, mul_im, conj_re, conj_im, map_mul]; ring
-    rw [this]; exact mul_nonneg (normSq_nonneg _) hB
+    refine ⟨P 1 1, 0, hB, fun z col => ?_⟩
+    obtain ⟨h1, h2, h3, h4⟩ := shunt_abcd z
+    simp only [Rung.withVal, mul_apply_two, h1, h2, h3, h4]
+    ring
 
 /-! ### The checked inequalities -/
 
@@ -481,14 +471,12 @@ private theorem setPart_convex (z : ℂ) (im : Bool) {l h t : ℝ} (hl : l ≤ t
       hs ▸ (div_le_one (by linarith)).2 (by linarith), ?_⟩
     apply Complex.ext <;> cases im <;> simp [setPart, hst] <;> ring
 
-private theorem forall₂_getElem? {α β : Type*} {R : α → β → Prop} :
-    ∀ {l₁ : List α} {l₂ : List β}, List.Forall₂ R l₁ l₂ → ∀ {k : ℕ} {a : α}, l₁[k]? = some a →
-      ∃ b, l₂[k]? = some b ∧ R a b
-  | _, _, .nil, _, _, h => by simp at h
-  | _, _, .cons hab _, 0, _, h => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    exact ⟨_, rfl, h ▸ hab⟩
-  | _, _, .cons _ hl, k + 1, _, h => by simpa using forall₂_getElem? hl (by simpa using h)
+private theorem forall₂_getElem? {α β : Type*} {R : α → β → Prop} {l₁ : List α} {l₂ : List β}
+    (h : List.Forall₂ R l₁ l₂) {k : ℕ} {a : α} (ha : l₁[k]? = some a) :
+    ∃ b, l₂[k]? = some b ∧ R a b := by
+  obtain ⟨hk, rfl⟩ := List.getElem?_eq_some_iff.1 ha
+  have hk' : k < l₂.length := hk.trans_eq h.length_eq
+  exact ⟨l₂[k], List.getElem?_eq_some_iff.2 ⟨hk', rfl⟩, by simpa using h.get hk hk'⟩
 
 private theorem forall₂_set {α β : Type*} {R : α → β → Prop} {a : α} {b : β} (hab : R a b) :
     ∀ {l₁ : List α} {l₂ : List β}, List.Forall₂ R l₁ l₂ → ∀ k : ℕ,
@@ -522,7 +510,7 @@ private theorem vertex_step {g : ℝ} (hg : 0 ≤ g) {rs : List (Rung ℂ)} {k :
 the product of the box of `D` and the conjugate box of `C`. -/
 @[expose] def drivePowerBox (p : ℕ) (bs : List (Rung ComplexBox)) : ComplexBox :=
   let T := ComplexBox.chain p (bs.map Rung.boxMatrix)
-  T 1 1 * ⟨(T 1 0).reLo, (T 1 0).reHi, -(T 1 0).imHi, -(T 1 0).imLo⟩
+  T 1 1 * (T 1 0).conj
 
 private theorem drivePower_mem {p : ℕ} {bs : List (Rung ComplexBox)} {rs : List (Rung ℂ)}
     (h : List.Forall₂ Rung.BoxMem bs rs) :
@@ -531,14 +519,7 @@ private theorem drivePower_mem {p : ℕ} {bs : List (Rung ComplexBox)} {rs : Lis
   have hM : ComplexBox.MemMatrix (ComplexBox.chain p (bs.map Rung.boxMatrix)) (ladderABCD rs) :=
     ComplexBox.memMatrix_chain p (List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2
       (h.imp fun _ _ h => h.memMatrix)))
-  obtain ⟨c1, c2, c3, c4⟩ := hM 1 0
-  have hc : ComplexBox.Mem ⟨(ComplexBox.chain p (bs.map Rung.boxMatrix) 1 0).reLo,
-      (ComplexBox.chain p (bs.map Rung.boxMatrix) 1 0).reHi,
-      -(ComplexBox.chain p (bs.map Rung.boxMatrix) 1 0).imHi,
-      -(ComplexBox.chain p (bs.map Rung.boxMatrix) 1 0).imLo⟩ (conj (ladderABCD rs 1 0)) :=
-    ⟨by simpa using c1, by simpa using c2, by push_cast; simp only [conj_im]; linarith,
-      by push_cast; simp only [conj_im]; linarith⟩
-  obtain ⟨d1, d2, -, -⟩ := (hM 1 1).mul hc
+  obtain ⟨d1, d2, -, -⟩ := (hM 1 1).mul (hM 1 0).conj
   exact ⟨d1, d2⟩
 
 /-- **A certificate tree**: `vertex k im` replaces the real (`im = false`) or imaginary
@@ -631,6 +612,20 @@ private theorem set_partOf {rs : List (Rung ℂ)} {k : ℕ} {x : Rung ℂ} (hx :
   obtain ⟨hk, hxk⟩ := List.getElem?_eq_some_iff.1 hx
   rw [setPart_partOf, Rung.withVal_val, ← hxk, List.set_getElem_self]
 
+/-- Bisecting rung `k` at `m` places `rs` in either the lower or the upper restricted box list. -/
+private theorem forall₂_bisect {bs : List (Rung ComplexBox)} {rs : List (Rung ℂ)}
+    (hm : List.Forall₂ Rung.BoxMem bs rs) {k : ℕ} {r : Rung ComplexBox} (hr : bs[k]? = some r)
+    (im : Bool) (m : ℚ) :
+    List.Forall₂ Rung.BoxMem (restrictAt bs k im (boxLo r.val im) m) rs ∨
+      List.Forall₂ Rung.BoxMem (restrictAt bs k im m (boxHi r.val im)) rs := by
+  obtain ⟨x, hx, hb⟩ := forall₂_getElem? hm hr
+  obtain ⟨hlo, hhi⟩ := partOf_mem hb.val im
+  rcases le_total (partOf x.val im) m with hle | hge
+  · left
+    simpa [set_partOf hx] using forall₂_restrictAt hm hr hb (im := im) hlo hle
+  · right
+    simpa [set_partOf hx] using forall₂_restrictAt hm hr hb (im := im) hge hhi
+
 /-- **Soundness of `gainGeCheck`**: for passive rungs in the boxes, `g N ≤ Re` of the first
 value. -/
 theorem gainGeCheck_sound {p : ℕ} {g : ℚ} : ∀ (t : GainSplit) {bs : List (Rung ComplexBox)}
@@ -672,15 +667,9 @@ theorem gainGeCheck_sound {p : ℕ} {g : ℚ} : ∀ (t : GainSplit) {bs : List (
   | .bisect k im m l h, bs, rs, hc, hm, hp => by
     simp only [gainGeCheck] at hc
     rcases hr : bs[k]? with _ | r <;> simp only [hr, Bool.false_eq_true, Bool.and_eq_true] at hc
-    obtain ⟨x, hx, hb⟩ := forall₂_getElem? hm hr
-    obtain ⟨hlo, hhi⟩ := partOf_mem hb.val im
-    rcases le_total (partOf x.val im) m with hle | hge
-    · have := forall₂_restrictAt hm hr hb (im := im) hlo hle
-      rw [set_partOf hx] at this
-      exact gainGeCheck_sound l hc.1 this hp
-    · have := forall₂_restrictAt hm hr hb (im := im) hge hhi
-      rw [set_partOf hx] at this
-      exact gainGeCheck_sound h hc.2 this hp
+    rcases forall₂_bisect hm hr im m with h' | h'
+    · exact gainGeCheck_sound l hc.1 h' hp
+    · exact gainGeCheck_sound h hc.2 h' hp
 
 /-- **Soundness of `gainLeCheck`**: for rungs in the boxes, `Re` of the first value is at most
 `g N`. -/
@@ -701,15 +690,9 @@ theorem gainLeCheck_sound {p : ℕ} {g : ℚ} : ∀ (t : GainSplit) {bs : List (
   | .bisect k im m l h, bs, rs, hc, hm => by
     simp only [gainLeCheck] at hc
     rcases hr : bs[k]? with _ | r <;> simp only [hr, Bool.false_eq_true, Bool.and_eq_true] at hc
-    obtain ⟨x, hx, hb⟩ := forall₂_getElem? hm hr
-    obtain ⟨hlo, hhi⟩ := partOf_mem hb.val im
-    rcases le_total (partOf x.val im) m with hle | hge
-    · have := forall₂_restrictAt hm hr hb (im := im) hlo hle
-      rw [set_partOf hx] at this
-      exact gainLeCheck_sound l hc.1 this
-    · have := forall₂_restrictAt hm hr hb (im := im) hge hhi
-      rw [set_partOf hx] at this
-      exact gainLeCheck_sound h hc.2 this
+    rcases forall₂_bisect hm hr im m with h' | h'
+    · exact gainLeCheck_sound l hc.1 h'
+    · exact gainLeCheck_sound h hc.2 h'
 
 /-- An accepted `gainLeCheck` has `0 ≤ g`: every leaf checks it. -/
 private theorem gainLeCheck_nonneg {p : ℕ} {g : ℚ} : ∀ (t : GainSplit)
@@ -761,7 +744,7 @@ theorem availableGain_le_of_gainLeCheck {p : ℕ} {g : ℚ} {t : GainSplit} {yb 
 fraction `η` of the power entering it, in every state, then the available gain of the passive
 ladder `pre ++ seg ++ post` is at most `η`. -/
 theorem availableGain_le_of_segment {y : ℂ} {pre seg post : List (Rung ℂ)} {η : ℝ}
-    (hy : 0 < y.re) (hp : ∀ r ∈ pre ++ seg ++ post, 0 ≤ r.val.re) (hη : 0 ≤ η)
+    (hy : 0 < y.re) (hp : ∀ r ∈ pre ++ seg ++ post, 0 ≤ r.val.re)
     (hseg : ∀ {v₀ i₀ v₁ i₁ : ℂ}, LadderRel seg v₀ i₀ v₁ i₁ →
       (v₁ * conj i₁).re ≤ η * (v₀ * conj i₀).re) :
     availableGain y (pre ++ seg ++ post) ≤ η := by
@@ -770,11 +753,17 @@ theorem availableGain_le_of_segment {y : ℂ} {pre seg post : List (Rung ℂ)} {
   obtain ⟨vb, ib, hpre, hs⟩ := hps.exists_of_append
   have hpp : ∀ r ∈ pre, 0 ≤ r.val.re := fun r hr => hp r (by simp [hr])
   have h1 := LadderRel.re_mul_conj_le (fun r hr => hp r (by simp [hr])) hpost
+  have h1s := LadderRel.re_mul_conj_le (fun r hr => hp r (by simp [hr])) hs
   have h2 := re_mul_conj_le_availableGain hy hpp hpre
   have hG := (availableGain_mem_Ioc hy hpp).2
+  have hGfull := (availableGain_mem_Ioc hy hp).1
   rw [hI, norm_one, one_pow] at h2
   rw [norm_one, one_pow] at hP
   have hq : 0 < 1 / (4 * y.re) := by positivity
+  have hpos1 : 0 < (v₁ * conj i₁).re := hP ▸ mul_pos hGfull hq
+  have hposa : 0 < (va * conj ia).re := hpos1.trans_le h1
+  have hposb : 0 < (vb * conj ib).re := hposa.trans_le h1s
+  have hη : 0 ≤ η := by nlinarith [hseg hs]
   have h3 := mul_le_mul_of_nonneg_left (h2.trans (mul_le_of_le_one_left hq.le hG)) hη
   exact le_of_mul_le_mul_right (by linarith [hseg hs]) hq
 
@@ -786,17 +775,28 @@ private theorem quad_nonneg {α β γ u v : ℝ} (hα : 0 ≤ α) (hγ : 0 ≤ �
     nlinarith [sq_nonneg v]
   · nlinarith [sq_nonneg (2 * α * u + β * v), mul_nonneg (sub_nonneg.2 h) (sq_nonneg v)]
 
+private theorem piPad_eta_nonneg {g₁ r g₂ η : ℝ} (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r) (hg₂ : 0 ≤ g₂)
+    (hc : (η * (1 + 2 * (g₁ * r)) - 1) ^ 2 ≤ 4 * (η * (g₁ * r) + g₂ * r) * (η * (1 + g₁ * r))) :
+    0 ≤ η := by
+  have ha : 0 ≤ g₁ * r := mul_nonneg hg₁ hr
+  have hb : 0 ≤ g₂ * r := mul_nonneg hg₂ hr
+  have hpos : 0 < 1 + 2 * (g₁ * r) + 2 * (g₂ * r) * (1 + g₁ * r) := by positivity
+  have h1 : η ^ 2 + 1 ≤ 2 * η * (1 + 2 * (g₁ * r) + 2 * (g₂ * r) * (1 + g₁ * r)) := by
+    nlinarith [hc]
+  nlinarith [sq_nonneg η]
+
 /-- **The power efficiency of a resistive π section** (shunt conductance `g₁`, series resistance
 `r`, shunt conductance `g₂`): the power leaving it is at most `η` times the power entering it,
 in every state, when `(η (1 + 2 g₁ r) - 1)² ≤ 4 (η g₁ r + g₂ r) η (1 + g₁ r)`. This is the
 discriminant condition for the power balance `η P_in - P_out`, a real quadratic form in the
 output voltage and the current through `r`, to be nonnegative. -/
 theorem LadderRel.re_mul_conj_le_of_piPad {g₁ r g₂ η : ℝ} (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r)
-    (hg₂ : 0 ≤ g₂) (hη : 0 ≤ η)
+    (hg₂ : 0 ≤ g₂)
     (hc : (η * (1 + 2 * (g₁ * r)) - 1) ^ 2 ≤ 4 * (η * (g₁ * r) + g₂ * r) * (η * (1 + g₁ * r)))
     {v₀ i₀ v₁ i₁ : ℂ}
     (h : LadderRel [.shunt (g₁ : ℂ), .series (r : ℂ), .shunt (g₂ : ℂ)] v₀ i₀ v₁ i₁) :
     (v₁ * conj i₁).re ≤ η * (v₀ * conj i₀).re := by
+  have hη : 0 ≤ η := piPad_eta_nonneg hg₁ hr hg₂ hc
   obtain ⟨va, ia, ⟨h1, h2⟩, vb, ib, ⟨h3, h4⟩, vc, ic, ⟨h5, h6⟩, h7, h8⟩ := h
   have e0 : v₀ = v₁ + r * (i₁ + g₂ * v₁) := by rw [h1, h4, h5, h6, h7, h8]
   have e1 : i₀ = (i₁ + g₂ * v₁) + g₁ * v₀ := by rw [h2, h3, h6, h7, h8, ← h1]
@@ -815,10 +815,10 @@ of power efficiency `η` has `G_A ≤ η` from every Norton source, whatever its
 (so at every frequency, for reactive rungs). -/
 theorem availableGain_le_of_piPad {y : ℂ} {pre post : List (Rung ℂ)} {g₁ r g₂ η : ℝ}
     (hy : 0 < y.re) (hpre : ∀ x ∈ pre, 0 ≤ x.val.re) (hpost : ∀ x ∈ post, 0 ≤ x.val.re)
-    (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r) (hg₂ : 0 ≤ g₂) (hη : 0 ≤ η)
+    (hg₁ : 0 ≤ g₁) (hr : 0 ≤ r) (hg₂ : 0 ≤ g₂)
     (hc : (η * (1 + 2 * (g₁ * r)) - 1) ^ 2 ≤ 4 * (η * (g₁ * r) + g₂ * r) * (η * (1 + g₁ * r))) :
     availableGain y (pre ++ [.shunt (g₁ : ℂ), .series (r : ℂ), .shunt (g₂ : ℂ)] ++ post) ≤ η := by
-  refine availableGain_le_of_segment hy ?_ hη (LadderRel.re_mul_conj_le_of_piPad hg₁ hr hg₂ hη hc)
+  refine availableGain_le_of_segment hy ?_ (LadderRel.re_mul_conj_le_of_piPad hg₁ hr hg₂ hc)
   intro x hx
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with (hx | rfl | rfl | rfl) | hx
@@ -887,6 +887,6 @@ private example {ys z y : ℂ} {post : List (Rung ℂ)} (hs0 : 0 < ys.re)
     (fun x hx => demo_passive hz hy x (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
       tauto)) hpost
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 end Cslib.Electrical
