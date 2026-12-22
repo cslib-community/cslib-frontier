@@ -458,14 +458,6 @@ def typedC2PRIOracleExperiment [DecidableEq CT] [DecidableEq K] (E : KEM PK SK C
   let ct' ← (A keys.1 enc.1 enc.2).run (typedKEMCCA2Phase1Oracle E keys.2)
   return isC2PRIWin E keys.2 enc.1 enc.2 ct'
 
-/-- Simulating the decapsulation oracle locally using `sk` turns any typed oracle `C2PRI` adversary
-into a leaked-key `C2PRI` adversary with the exact same success distribution. -/
-theorem eval_typedC2PRIOracleExperiment_eq_typedC2PRIExperiment [DecidableEq CT] [DecidableEq K]
-    (E : KEM PK SK CT K) (A : PK → CT → K → ProbOracleComp (fun _ : CT => Option K) CT) :
-    ProbComp.eval (typedC2PRIOracleExperiment E A) =
-      ProbComp.eval (typedC2PRIExperiment E fun pk sk ct ss =>
-        (A pk ct ss).run (typedKEMCCA2Phase1Oracle E sk)) := rfl
-
 /-- Unconditional honest-encapsulation ciphertext-key binding implies exact `0` `C2PRI` success
 probability for every adversary (connecting computational `C2PRI` to the unconditional special case
 in `HybridCombiner.lean`). -/
@@ -628,14 +620,6 @@ theorem WordKEM.C2PRI.toOracle {E : WordKEM} (hEff : E.Efficient) (hC2PRI : E.C2
 
 section NegativeWitnesses
 
-private theorem one_sub_inv_pow_ge_half {n : ℕ} (hn : 1 ≤ n) :
-    (1 / 2 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
-  have h2 : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ n := by
-    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hn
-  exact le_tsub_of_add_le_left
-    ((add_le_add_left (by simpa only [one_div] using inv_anti₀ (by norm_num) h2) (1 / 2)).trans_eq
-      (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
-
 /-- Post-challenge 1-query typed `TypedKEMCCA2Adversary` breaking `addMalleableTag E`. -/
 def typedMalleableCCA2Attack {PK CT K : Type} [DecidableEq K] :
     TypedKEMCCA2Adversary PK (MalleableTagCT CT) K Unit where
@@ -787,7 +771,9 @@ theorem not_wordINDCCA2_addMalleableTagWord {E : WordKEM} (hCorr : E.Correct) (h
       (Filter.eventually_atTop.mpr ⟨1, fun n hn => ?_⟩))
   dsimp only
   rw [advantage_malleableWordCCA2Attack_eq hCorr hWF n]
-  exact one_sub_inv_pow_ge_half hn
+  exact le_tsub_of_add_le_left ((add_le_add_left (by
+    simpa only [one_div] using inv_anti₀ (by norm_num) (le_self_pow₀ (by norm_num) (by omega)))
+    (1 / 2)).trans_eq (by norm_num))
 
 /-- Witness `WordKEM` whose decapsulation answers a special pre-challenge trigger `[false]` with the
 encapsulated key while honest ciphertexts are `[true]`: exercises Phase-1 pre-challenge queries and
@@ -821,7 +807,7 @@ theorem isPPT_preChallengeLeakAttack : preChallengeLeakAttack.IsPPT where
     realize_oracle_ppt
 
 /-- `preChallengeLeakAttack` makes at most `1` Phase-1 query and `0` Phase-2 queries. -/
-theorem isQueryBounded_preChallengeLeakAttack :
+private theorem isQueryBounded_preChallengeLeakAttack :
     preChallengeLeakAttack.IsQueryBounded (fun _ => 1) (fun _ => 0) := by
   refine ⟨fun n _ => ?_, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩
   simp only [preChallengeLeakAttack]
@@ -874,7 +860,9 @@ theorem not_wordINDCCA2_preChallengeLeak : ¬ preChallengeLeakWordKEM.INDCCA2 id
       (Filter.eventually_atTop.mpr ⟨1, fun n hn => ?_⟩))
   dsimp only
   rw [advantage_preChallengeLeakAttack_eq n]
-  exact one_sub_inv_pow_ge_half hn
+  exact le_tsub_of_add_le_left ((add_le_add_left (by
+    simpa only [one_div] using inv_anti₀ (by norm_num) (le_self_pow₀ (by norm_num) (by omega)))
+    (1 / 2)).trans_eq (by norm_num))
 
 /-- Compressing (`ctLen n = n + 1 > n`) constant-key `WordKEM` with implicit rejection on valid
 ciphertexts, witnessing non-vacuity of `c2priGame`, `c2priOracleGame`, `WordKEM.C2PRI`, and
@@ -936,9 +924,13 @@ theorem typedConstKey_c2pri_succProbability_eq_one (n : ℕ) :
 theorem typedConstKey_c2priOracle_succProbability_eq_one (n : ℕ) :
     Experiment.succProbability (typedC2PRIOracleExperiment (constKeyWordKEM.toKEM n)
       fun _ ct _ => pure ((!(ct.headD false)) :: ct.tail)) = 1 := by
-  simpa only [Experiment.succProbability,
-    eval_typedC2PRIOracleExperiment_eq_typedC2PRIExperiment, ProbOracleComp.run_pure] using
-    typedConstKey_c2pri_succProbability_eq_one n
+  have hEq : typedC2PRIOracleExperiment (constKeyWordKEM.toKEM n)
+      (fun _ ct _ => pure ((!(ct.headD false)) :: ct.tail)) =
+      typedC2PRIExperiment (constKeyWordKEM.toKEM n)
+        (fun _ _ ct _ => pure ((!(ct.headD false)) :: ct.tail)) := by
+    simp only [typedC2PRIOracleExperiment, typedC2PRIExperiment, ProbOracleComp.run_pure]
+  rw [hEq]
+  exact typedConstKey_c2pri_succProbability_eq_one n
 
 /-- **Checked negative witness for `c2priGame` (success probability = 1)**. -/
 theorem succProbability_c2priGame_constKey_eq_one (n : ℕ) :
@@ -982,9 +974,10 @@ private example :
     -- `constKeyWordKEM` is efficient, well-formed, correct, and compressing (`ctLen n > n`)
     constKeyWordKEM.Efficient ∧ constKeyWordKEM.WellFormed ∧ constKeyWordKEM.Correct ∧
       (∀ n, n < constKeyWordKEM.ctLen n) ∧
-    -- `preChallengeLeakWordKEM` is efficient, well-formed, and correct
+    -- `preChallengeLeakWordKEM` is efficient, well-formed, and correct, with a (1, 0)-query attack
     preChallengeLeakWordKEM.Efficient ∧ preChallengeLeakWordKEM.WellFormed ∧
-      preChallengeLeakWordKEM.Correct := by
+      preChallengeLeakWordKEM.Correct ∧
+      preChallengeLeakAttack.IsQueryBounded (fun _ => 1) (fun _ => 0) := by
   have hConstWF : constKeyWordKEM.WellFormed :=
     ⟨fun _ _ h => by supp_cases h [constKeyWordKEM]; exact List.length_replicate,
      fun _ _ _ _ h => by
@@ -1016,7 +1009,7 @@ private example :
     ⟨by realize_ppt [preChallengeLeakWordKEM], by realize_ppt [preChallengeLeakWordKEM],
       by realize_ppt [preChallengeLeakWordKEM], by realize_ppt [preChallengeLeakWordKEM],
       by realize_ppt [preChallengeLeakWordKEM], by realize_ppt [preChallengeLeakWordKEM]⟩,
-    hPreWF, hPreCorr⟩
+    hPreWF, hPreCorr, isQueryBounded_preChallengeLeakAttack⟩
 
 end NegativeWitnesses
 

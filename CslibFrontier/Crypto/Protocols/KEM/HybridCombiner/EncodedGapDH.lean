@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.NominalGroup
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizeOraclePPT
@@ -80,6 +82,10 @@ This module formalizes the Strong / Gap Diffie–Hellman problem over shared-sec
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.nominalGroupEncodedDDHOracle_eq_encodedDDHOraclePred`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodedDDHFunctionOracle_ofNominalGroup`: exact
+  bridge between typed `nominalGroupEncodedDDHOracle` and word-level `encodedDDHOraclePred` /
+  `encodedDDHFunctionOracle` via `SharedSecretEncoding.ofNominalGroup`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodedGapDH_canonical_iff_gapCDH`: canonical
   encodings recover `DecodablePrimeOrderGroupFamily.GapCDH` identically.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.isOraclePPTOn_encodedGapDHToGapCDH`: uniform strict
@@ -235,6 +241,49 @@ def encodedDDHFunctionOracle (F : DecodablePrimeOrderGroupFamily) (E : SharedSec
       pure (encodedDDHOraclePred F E d y u z) := by
   simp only [queryDDHWord, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
   grind [Decoder.bool.decode_enc]
+
+/-- **Bridge between typed `nominalGroupEncodedDDHOracle` and word-level `encodedDDHOraclePred`**
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3): whenever `G d` agrees with `F` on element
+deserialization and scalar multiplication and `toBits` is injective, `nominalGroupEncodedDDHOracle`
+on `(u, ss)` coincides with `encodedDDHOraclePred F (.ofNominalGroup G toBits)` on `(u, toBits ss)`
+across valid wire elements, invalid wire elements (`decode = none`), and rejected shared secrets
+(`elementToSharedSecret = none`). -/
+theorem nominalGroupEncodedDDHOracle_eq_encodedDDHOraclePred
+    {F : DecodablePrimeOrderGroupFamily} {Seed SS : Type} [DecidableEq SS]
+    (G : (d : F.Desc) → NominalGroup (F.Carrier d) (ZMod (F.order d)) (List Bool) Seed SS)
+    {toBits : SS → List Bool} (hinj : Function.Injective toBits) (d : F.Desc)
+    (hdes : ∀ u, (G d).deserializeElement u = F.decode d u)
+    (hexp : ∀ (e : F.Carrier d) (y : ZMod (F.order d)), (G d).expElem e y = y • e)
+    (y : ZMod (F.order d)) (u : List Bool) (ss : SS) :
+    nominalGroupEncodedDDHOracle (G d) y (u, ss) =
+      pure (encodedDDHOraclePred F (.ofNominalGroup G toBits) d y u (toBits ss)) := by
+  simp only [nominalGroupEncodedDDHOracle, NominalGroup.dhSharedSecret, NominalGroup.expToElem,
+    encodedDDHOraclePred, SharedSecretEncoding.ofNominalGroup, hdes]
+  cases F.decode d u with
+  | none => rfl
+  | some U =>
+    simp only [Option.map_some, Option.bind_some, hexp]
+    cases (G d).elementToSharedSecret (y • U) with
+    | none => rfl
+    | some ss' =>
+      simp only [Option.map_some, Option.some.injEq, beq_eq_decide, hinj.eq_iff]
+
+/-- **Word-level `encodedDDHFunctionOracle` bridge for `SharedSecretEncoding.ofNominalGroup`**: on
+any canonical query `encDDHOracleQuery ⟨u, toBits ss⟩`, `encodedDDHFunctionOracle` evaluates
+`encBool (decide ((G d).dhSharedSecret u y = some ss))`. -/
+theorem encodedDDHFunctionOracle_ofNominalGroup
+    {F : DecodablePrimeOrderGroupFamily} {Seed SS : Type} [DecidableEq SS]
+    (G : (d : F.Desc) → NominalGroup (F.Carrier d) (ZMod (F.order d)) (List Bool) Seed SS)
+    {toBits : SS → List Bool} (hinj : Function.Injective toBits) (d : F.Desc)
+    (hdes : ∀ u, (G d).deserializeElement u = F.decode d u)
+    (hexp : ∀ (e : F.Carrier d) (y : ZMod (F.order d)), (G d).expElem e y = y • e)
+    (y : ZMod (F.order d)) (u : List Bool) (ss : SS) :
+    encodedDDHFunctionOracle F (.ofNominalGroup G toBits) d y (encDDHOracleQuery ⟨u, toBits ss⟩) =
+      encBool (decide ((G d).dhSharedSecret u y = some ss)) := by
+  have h := nominalGroupEncodedDDHOracle_eq_encodedDDHOraclePred G hinj d hdes hexp y u ss
+  simp only [nominalGroupEncodedDDHOracle] at h
+  injection h with hEq
+  rw [encodedDDHFunctionOracle_encDDHOracleQuery, ← hEq]
 
 /-- Word-level Encoded Gap Diffie–Hellman (`EncodedGapDH` / `EncodedSDH`) game
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3; [KatzLindell2020], §12.4.4, p. 434):
@@ -489,51 +538,34 @@ private theorem isQueryBounded_mapM_queryDDHWord (u : List Bool) (ws : List (Lis
     refine OracleComp.IsCostBounded.bind ih fun bs => ?_
     exact OracleComp.IsCostBounded.pure (b :: bs) 0
 
-private theorem isQueryBounded_simulate_mul {Operation External α : Type}
-    {handler : Operation × List Bool → FunctionOracleComp External (List Bool)}
-    {k q : ℕ} (hh : ∀ req, (handler req).IsQueryBounded k)
-    {prog : FunctionOracleComp Operation α} (hp : prog.IsQueryBounded q) :
-    (ProbOracleComp.simulate handler prog).IsQueryBounded (k * q) := by
-  have hscale : ∀ (p : FunctionOracleComp Operation α) (n : ℕ),
-      p.IsQueryBounded n →
-        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => k)) p (k * n) := by
-    intro p n h
-    induction h with
-    | pure a n => exact OracleComp.IsCostBounded.pure a _
-    | liftBind req cont n _ ih =>
-      cases req with
-      | inl m =>
-        simpa only [Sum.elim_inl, Nat.add_zero] using
-          OracleComp.IsCostBounded.liftBind (Sum.inl m) cont (k * n) ih
-      | inr r =>
-        simpa only [Sum.elim_inr, Nat.mul_add, Nat.mul_one] using
-          OracleComp.IsCostBounded.liftBind (Sum.inr r) cont (k * n) ih
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine (hscale prog q hp).interpret fun
-    | Sum.inl m => ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-    | Sum.inr r => hh r
-
 /-- **Exact `k`-preimage query overhead** ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3):
-if `preimages` returns at most `k` candidates on every `(d, z)` and `adversary input` makes at most
-`q` encoded-DDH queries, then `encodedGapDHToGapCDH F preimages adversary input` makes at most
-`k * q + k` standard DDH queries. -/
+if `preimages` returns at most `k` candidates on every `z` at `input.groupParameters` and
+`adversary input` makes at most `q` encoded-DDH queries, then
+`encodedGapDHToGapCDH F preimages adversary input` makes at most `k * q + k` standard DDH queries.
+-/
 theorem isQueryBounded_encodedGapDHToGapCDH {F : DecodablePrimeOrderGroupFamily}
     {preimages : F.Desc × List Bool → List (List Bool)} {k q : ℕ}
-    (hlen : ∀ d z, (preimages (d, z)).length ≤ k)
     (adversary : F.GapCDHAdversary) (input : GapCDHInput F.toPrimeOrderGroupFamily)
+    (hlen : ∀ z, (preimages (input.groupParameters, z)).length ≤ k)
     (hq : (adversary input).IsQueryBounded q) :
     (encodedGapDHToGapCDH F preimages adversary input).IsQueryBounded (k * q + k) := by
+  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => k))
+      (adversary input) (q * k) :=
+    hq.mul_of_le (c := k) fun
+      | Sum.inl _ => Nat.zero_le _
+      | Sum.inr _ => by simp only [Sum.elim_inr, one_mul, le_rfl]
   have hsim : (ProbOracleComp.simulate (encodedDDHSimHandler F preimages input.groupParameters)
       (adversary input)).IsQueryBounded (k * q) := by
-    refine isQueryBounded_simulate_mul (fun req => ?_) hq
+    rw [Nat.mul_comm]
+    refine ProbOracleComp.isCostBounded_simulate (fun req => ?_) hcost
     simp only [encodedDDHSimHandler]
     split_ifs
-    · refine ((isQueryBounded_mapM_queryDDHWord _ _).mono (hlen _ _)).bind fun _ =>
+    · refine ((isQueryBounded_mapM_queryDDHWord _ _).mono (hlen _)).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
     · exact OracleComp.IsCostBounded.pure _ k
   refine hsim.bind fun z => ?_
   simp only [extractPreimageDH]
-  exact ((isQueryBounded_mapM_queryDDHWord _ _).mono (hlen _ _)).bind fun _ =>
+  exact ((isQueryBounded_mapM_queryDDHWord _ _).mono (hlen _)).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0
 
 /-! #### Exact Oracle Simulation and Lossless Concrete / Asymptotic Reductions -/
@@ -569,26 +601,6 @@ private theorem run_encodedDDHSimHandler {F : DecodablePrimeOrderGroupFamily}
       exact ⟨F.encode d (y • U), P.complete d (y • U) _ hss, U, hbase, rfl⟩
   · simp only [ProbOracleComp.run_pure, Bool.eq_false_iff.mpr hcan, Bool.false_and]
 
-private theorem find?_zip_map_eq_some {α : Type} {xs : List α} {p : α → Bool} {a : α}
-    (ha : a ∈ xs) (hiff : ∀ x ∈ xs, p x = true ↔ x = a) :
-    (xs.zip (xs.map p)).find? Prod.snd = some (a, true) := by
-  induction xs with
-  | nil => cases ha
-  | cons x rest ih =>
-    simp only [List.map_cons, List.zip_cons_cons, List.find?_cons]
-    cases hp : p x with
-    | true =>
-      have hxa : x = a := (hiff x (List.mem_cons_self ..)).mp hp
-      subst hxa
-      rfl
-    | false =>
-      have hne : x ≠ a := fun h => by
-        have := (hiff x (List.mem_cons_self ..)).mpr h
-        rw [hp] at this
-        exact Bool.noConfusion this
-      exact ih ((List.mem_cons.mp ha).resolve_left hne.symm)
-        fun y hy => hiff y (List.mem_cons_of_mem x hy)
-
 /-- **Lossless concrete `k`-preimage reduction bound** ([ConnollyBarnesGrubbs2026], PR `#130`
 Section 6.1.3): for every `P : E.PreimageSpec`, `setup`, `adversary`, and `n`, the `EncodedGapDH`
 success probability of `adversary` is at most the `GapCDH` success probability of
@@ -617,11 +629,33 @@ theorem succProbability_encodedGapDHWordGame_le {F : DecodablePrimeOrderGroupFam
       rw [F.ddhOraclePred_eq_true_iff]
       constructor
       · rintro ⟨U, hU, rfl⟩
-        have hEq : U = a • F.generator d := F.encode_injective d hU.symm
-        rw [hEq, smul_smul, mul_comm]
+        rw [F.encode_injective d hU.symm, smul_smul, mul_comm]
       · rintro rfl
         exact ⟨a • F.generator d, rfl, by rw [smul_smul, mul_comm]⟩
-    have hfind := find?_zip_map_eq_some hmem hpred
+    have hfind : ((P.preimages (d, z)).zip ((P.preimages (d, z)).map
+        (F.ddhOraclePred d b (F.encode d (a • F.generator d))))).find? Prod.snd =
+        some (F.encode d ((a * b) • F.generator d), true) := by
+      let ws := P.preimages (d, z)
+      let p := F.ddhOraclePred d b (F.encode d (a • F.generator d))
+      cases hf : (ws.zip (ws.map p)).find? Prod.snd with
+      | none =>
+        obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hmem
+        have hlt : i < (ws.zip (ws.map p)).length := by
+          simp only [List.length_zip, List.length_map, min_self]
+          exact hi
+        have hfa := List.find?_eq_none.mp hf _ (List.getElem_mem hlt)
+        simp only [List.getElem_zip, List.getElem_map] at hfa
+        exact absurd ((hpred _ hmem).mpr rfl) (by simpa only [ws, p, hget] using hfa)
+      | some kv =>
+        have hkv := List.find?_some hf
+        obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (List.mem_of_find?_eq_some hf)
+        simp only [List.length_zip, List.length_map, min_self] at hi
+        simp only [List.getElem_zip, List.getElem_map] at hget
+        rw [← hget] at hkv ⊢
+        dsimp only at hkv
+        have hw : ws[i] = F.encode d ((a * b) • F.generator d) :=
+          (hpred _ (List.getElem_mem hi)).mp hkv
+        rw [hkv, hw]
     simp only [extractPreimageDH, ProbOracleComp.run_bind, run_mapM_queryDDHWord, pure_bind,
       ProbOracleComp.run_pure, hfind, Option.elim_some, hwin, decide_true, ProbComp.eval_pure,
       PMF.pure_bind, le_rfl]
@@ -842,6 +876,17 @@ private noncomputable def zmod7PreimageSpecK2 : zmod7EncodingK2.PreimageSpec :=
   SharedSecretEncoding.PreimageSpec.ofNegPair zmod7LiftK2 (by realize_ppt [zmod7LiftK2])
     zmod7LiftK2_valid zmod7LiftK2_complete zmod7LiftK2_sound
 
+private def zmod7NominalGroup : NominalGroup (ZMod 7) (ZMod 7) (List Bool) Unit (List Bool) where
+  generator := 1
+  validScalar x := x ≠ 0
+  expElem e x := x • e
+  serializeElement e := Nat.bits e.val
+  deserializeElement w :=
+    if Nat.bits (ofBits w) == w && ofBits w < 7 then some (ofBits w : ZMod 7) else none
+  elementToSharedSecret e := if e = 0 then none else some (Nat.bits e.val)
+  sampleScalar := pure 1
+  randomScalar _ := some 1
+
 private example :
     -- `k = 1` witness: maxPreimages = 1, identity rejected, query overhead `q + 1`
     zmod7PreimageSpecK1.maxPreimages = 1 ∧
@@ -851,8 +896,30 @@ private example :
     zmod7EncodingK2.toSharedSecret () (0 : ZMod 7) = none ∧
     zmod7EncodingK2.toSharedSecret () (2 : ZMod 7) =
       zmod7EncodingK2.toSharedSecret () (5 : ZMod 7) ∧
-    (2 : ZMod 7) ≠ 5 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, by decide⟩
+    (2 : ZMod 7) ≠ 5 ∧
+    -- `nominalGroupEncodedDDHOracle` & `ofNominalGroup` boundary checks:
+    -- valid DH tuple (`2 • 3 = 6`), wrong target, invalid wire element (`7`), rejected secret (`0`)
+    nominalGroupEncodedDDHOracle zmod7NominalGroup (2 : ZMod 7) (Nat.bits 3, Nat.bits 6) =
+      pure true ∧
+    nominalGroupEncodedDDHOracle zmod7NominalGroup (2 : ZMod 7) (Nat.bits 3, Nat.bits 5) =
+      pure false ∧
+    nominalGroupEncodedDDHOracle zmod7NominalGroup (2 : ZMod 7) (Nat.bits 7, Nat.bits 0) =
+      pure false ∧
+    nominalGroupEncodedDDHOracle zmod7NominalGroup (2 : ZMod 7) (Nat.bits 0, Nat.bits 0) =
+      pure false ∧
+    encodedDDHOraclePred zmod7DecodableFamily
+        (.ofNominalGroup (fun _ => zmod7NominalGroup) id) () (2 : ZMod 7)
+        (Nat.bits 3) (Nat.bits 6) = true ∧
+    encodedDDHOraclePred zmod7DecodableFamily
+        (.ofNominalGroup (fun _ => zmod7NominalGroup) id) () (2 : ZMod 7)
+        (Nat.bits 7) (Nat.bits 0) = false ∧
+    encodedDDHOraclePred zmod7DecodableFamily
+        (.ofNominalGroup (fun _ => zmod7NominalGroup) id) () (2 : ZMod 7)
+        (Nat.bits 0) (Nat.bits 0) = false :=
+  ⟨rfl, rfl, rfl, rfl, rfl, by decide,
+    congrArg pure (by decide), congrArg pure (by decide),
+    congrArg pure (by decide), congrArg pure (by decide),
+    by decide, by decide, by decide⟩
 
 end ConcretePreimageWitnesses
 
