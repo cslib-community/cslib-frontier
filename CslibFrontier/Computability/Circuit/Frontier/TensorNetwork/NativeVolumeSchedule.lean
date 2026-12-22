@@ -31,7 +31,9 @@ The three input cursors advance in bits, shrinking words and refresh words respe
 @[expose] def volumeRows (growth block ug ur divisor : ℕ) :
     (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ :=
   rowsFrom growth fun _ volume =>
-    (volume / block * ug, volume / block * ur, volume / divisor)
+    { guessWords := volume / block * ug
+      indexWords := volume / block * ur
+      nextState := volume / divisor }
 
 /-- The block divisor updates the position count and a separate fixed lane factor
 recovers both private lengths, including for schedules with zero base vertices. -/

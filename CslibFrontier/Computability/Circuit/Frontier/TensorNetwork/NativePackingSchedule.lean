@@ -26,16 +26,27 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM
 
+/-- Word counts and successor state for one visit of the packing schedule. -/
+structure StepCounts where
+  /-- Number of shrinking words packed into the first output array. -/
+  guessWords : ℕ
+  /-- Number of refresh indices packed into the second output array. -/
+  indexWords : ℕ
+  /-- State passed to the next visit, measured in bases or positions. -/
+  nextState : ℕ
+
 /-- Generate the register rows from a position state. Given the remaining
 depth and current state, the step supplies the two word counts and next state. -/
-@[expose] def rowsFrom (growth : ℕ) (step : ℕ → ℕ → ℕ × ℕ × ℕ) :
+@[expose] def rowsFrom (growth : ℕ) (step : ℕ → ℕ → StepCounts) :
     (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ
   | 0, _, _, _, _, _ => Fin.elim0
   | k + 1, state, W, src, g, raw =>
-    let (m, z, next) := step k state
+    let counts := step k state
+    let m := counts.guessWords
+    let z := counts.indexWords
     let b := stageBits growth W
     Fin.cons (PackedFieldStream.splitInitial src g raw m z b 0).regs
-      (rowsFrom growth step k next (growth * (W + 1))
+      (rowsFrom growth step k counts.nextState (growth * (W + 1))
         (src + (m + z) * b) (g + m) (raw + z))
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
@@ -44,7 +55,9 @@ variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
 @[expose] def rows : (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ :=
   rowsFrom growth fun k n =>
     let s := T.inputLanes r k
-    (guessRows T.port s T.degrees n * 8, T.nextBases n * 2 ^ s * Fintype.card D, T.nextBases n)
+    { guessWords := guessRows T.port s T.degrees n * 8
+      indexWords := T.nextBases n * 2 ^ s * Fintype.card D
+      nextState := T.nextBases n }
 
 /-- Reading the flat schedule is exactly reading the initial split packer registers
 and then the residual schedule at the three advanced addresses. -/
