@@ -53,8 +53,8 @@ This module exercises the continuous-time model of
      `Pi.single k 1`), establishing forward invariance and exponential attraction unconditionally;
    * `jacobianMatrix_max`, `mem_spectrum_maxJacobian_iff`, `isHurwitz_maxJacobian`, and
      `characteristicTime_maxRefJacobian`: the Jacobian at every attractor `Pi.single k 1` is
-     block-triangular with eigenvalues `{c_i - c_k | i ≠ k} ∪ {-c_k}`, hence `Matrix.IsHurwitz` on
-     every instance with `τ_ref = 1` at `[1, 2]`;
+     block-triangular with eigenvalues `{c_i - c_k | i ≠ k} ∪ {-c_k}`, hence
+     `Cslib.ForMathlib.Matrix.IsHurwitz` on every instance with `τ_ref = 1` at `[1, 2]`;
    * `haltingTime_maxTrajectory_le` and `le_haltingTime_maxTrajectory_unitGap`: the halting time
      into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
      and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
@@ -246,14 +246,19 @@ private theorem attracts_firstBit (w : List Bool) :
     ext i
     rw [Fin.fin_one_eq_zero i]
     simp [evalField_firstBitField, firstBitAttractor]
-  forwardInvariant x₀ hx₀ γ h0 hγ t ht := by
-    have heq := eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
-      hγ (isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀)
-      (by ext i; rw [Fin.fin_one_eq_zero i]; simp [h0, linearRelax]) ht
+  forwardInvariant x₀ hx₀ := by
+    have hzero : linearRelax (firstBitParams w) x₀ 0 = x₀ := by
+      ext i
+      rw [Fin.fin_one_eq_zero i]
+      simp [linearRelax]
+    have hsol := isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀
+    refine ⟨linearRelax (firstBitParams w) x₀, hzero, hsol, fun t ht => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
+        hη hsol (h0.trans hzero.symm)⟩
     rw [Metric.mem_closedBall, dist_eq_norm] at hx₀ ⊢
     rw [pi_norm_le_iff_of_nonneg zero_le_one]
     intro i
-    rw [Fin.fin_one_eq_zero i, heq]
+    rw [Fin.fin_one_eq_zero i]
     have hinit : |x₀ 0 - (firstBitParams w 0 : ℝ)| ≤ 1 := by
       simpa [firstBitAttractor] using (pi_norm_le_iff_of_nonneg zero_le_one).mp hx₀ 0
     have hexp : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
@@ -900,10 +905,11 @@ theorem attractsExponentiallyOn_maxBasin {m : ℕ} (hm : 2 ≤ m) (c : Fin m →
         (fun h => absurd (Finset.mem_univ k) h)]
       simp
     by_cases hik : i = k <;> simp [hik, hsum]
-  forwardInvariant x₀ hx₀ γ h0 hγ s hs := by
-    have huniq := eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c) hγ
-      (isIntegralCurveOn_maxFlow hm c x₀ hx₀.2) (by rw [h0, maxFlow_zero])
-    rw [huniq hs]
+  forwardInvariant x₀ hx₀ := by
+    have hsol := isIntegralCurveOn_maxFlow hm c x₀ hx₀.2
+    refine ⟨maxFlow c x₀, maxFlow_zero c x₀, hsol, fun s hs => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c)
+        hη hsol (h0.trans (maxFlow_zero c x₀).symm)⟩
     refine ⟨div_pos (mul_pos hx₀.1 (Real.exp_pos _)) (hx₀.2 s hs), fun t ht => ?_⟩
     rw [maxFlowDenom_maxFlow c x₀ (hx₀.2 s hs).ne' t]
     exact div_pos (hx₀.2 (s + t) (add_nonneg hs ht)) (hx₀.2 s hs)
@@ -1155,7 +1161,7 @@ theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {
     have hik : i ≠ k := fun h => by simp [b, h] at hij
     have hji : j ≠ i := fun h => by subst h; exact lt_irrefl _ hij
     simp [maxJacobian, hik, hji]
-  rw [hbt.mem_spectrum_iff]
+  rw [Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff hbt]
   constructor
   · rintro ⟨a, ha⟩
     by_cases hne : Nonempty {i : Fin m // b i = a}
@@ -1182,10 +1188,11 @@ theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {
     by_cases hik : i = k <;> simp [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def,
       maxJacobian, hdef, hik]
 
-/-- `maxJacobian m c k` is `Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k` for all `i ≠ k`. -/
+/-- `maxJacobian m c k` is `Cslib.ForMathlib.Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k`
+for all `i ≠ k`. -/
 theorem isHurwitz_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
     (hck : (0 : ℝ) < (c k : ℝ)) (hmax : ∀ i : Fin m, i ≠ k → (c i : ℝ) < (c k : ℝ)) :
-    (maxJacobian m c k).IsHurwitz := by
+    Cslib.ForMathlib.Matrix.IsHurwitz (maxJacobian m c k) := by
   intro μ hμ
   obtain ⟨i, rfl⟩ := (mem_spectrum_maxJacobian_iff c k).mp hμ
   rw [Complex.ofReal_re]
@@ -1322,8 +1329,9 @@ private theorem max_cast_attracts (a : MaxInstance) (c : Fin a.entries.length �
 private theorem max_cast_hurwitz (a : MaxInstance) (c : Fin a.entries.length → ℚ)
     (hc0 : ∀ i, (0 : ℚ) < c i) (hc_lt : ∀ i ≠ a.maxIdx, c i < c a.maxIdx)
     {n : ℕ} (hn : n = a.entries.length) :
-    (jacobianMatrix (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
-      (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).IsHurwitz := by
+    Cslib.ForMathlib.Matrix.IsHurwitz
+      (jacobianMatrix (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
+        (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))) := by
   subst hn
   simp only [Fin.cast_refl, id_eq]
   rw [jacobianMatrix_max a.two_le_length]

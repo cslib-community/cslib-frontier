@@ -38,6 +38,17 @@ class CheckVmMapCountTests(unittest.TestCase):
             self.assertEqual(count, 2)
             self.assertGreaterEqual(needed, vma.DEFAULT_MIN_MAP_COUNT)
 
+        # Without `CslibFrontier.lean` (Stage 2b glob layout), counts `.lean` files under `CslibFrontier/`.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "CslibFrontier/Sub").mkdir(parents=True)
+            (root / "CslibFrontier/A.lean").write_text("module\n", encoding="utf-8")
+            (root / "CslibFrontier/Sub/B.lean").write_text("module\n", encoding="utf-8")
+            self.assertEqual(vma.count_root_aggregate_imports(root), 2)
+            needed, count = vma.required_map_count(root)
+            self.assertEqual(count, 2)
+            self.assertGreaterEqual(needed, vma.DEFAULT_MIN_MAP_COUNT)
+
         self.assertIsNotNone(vma.IMPORT_LINE.match("  public import CslibFrontier.Init  "))
         for bad_line in ("import Init\n", "import\nInit", "public\nimport Init", "import Init\r"):
             with self.subTest(bad_line=bad_line):
@@ -94,14 +105,14 @@ class CheckVmMapCountTests(unittest.TestCase):
             fake_maps.write_text("", encoding="utf-8")
             out_ok = io.StringIO()
             self.assertEqual(
-                vma.run_measure(["CslibFrontierResults"], root=root, out=out_ok,
+                vma.run_measure(["CslibFrontierResults.Entries"], root=root, out=out_ok,
                                 max_map_count=100_000, maps_path=fake_maps),
                 0,
             )
             self.assertIn("Child `lean` VMAs (`/proc/self/maps`): 8", out_ok.getvalue())
             out_low = io.StringIO()
             self.assertEqual(
-                vma.run_measure(["CslibFrontierResults"], root=root, out=out_low,
+                vma.run_measure(["CslibFrontierResults.Entries"], root=root, out=out_low,
                                 max_map_count=10, maps_path=fake_maps),
                 1,
             )

@@ -62,17 +62,18 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.protocolOutQuit_length`, `.protocolOutFailStop_eq`,
-  `.stepsExecQuit_ge_length`, `.stepsExecQuit_false`: equivalence of quit-at-`sc.length`,
-  `sc.length ≤ quitFrom`, and empty corrupt coalitions (`fun _ => false`) to honest
-  deterministic execution, and operational fail-stop to pre- and post-round quit outputs.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.stepsExecQuit_ge_length`,
+  `.stepsExecQuit_false`, `.protocolOutQuit_length`, `.protocolOutFailStop_eq`: equivalence of
+  quitting at or after `sc.length` (`sc.length ≤ quitFrom`, specialized at `sc.length` in
+  `protocolOutQuit_length`) and empty corrupt coalitions (`fun _ => false`) to honest
+  deterministic execution, and of operational fail-stop to pre- and post-round quit outputs.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_partition_bias`,
   `.mpc_cleve_partition_half_bias`: approximate-agreement bias bounds for any partition `side`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_bias`,
   `.mpc_cleve_two_t_bias`: `⌈m / 2⌉`-corruption (`m ≥ 2`) and `n = 2 * t` (`t`-corruption) bounds.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.eval_pi_eq_coalition_bind`,
-  `.card_halfSide_filter`: two-coalition factorization of `OracleComp.pi` and coalition sizes of
-  `halfSide m`.
+  `.card_halfSide_filter`, `.card_corruptCoalition_halfSide_le`: two-coalition factorization of
+  `OracleComp.pi` and coalition sizes of `halfSide m`.
 
 ## References
 
@@ -162,12 +163,9 @@ theorem stepsExecQuit_ge_length {m : ℕ} {State Out : Fin m → Type}
   match sc, steps, q, corrupt, quitFrom, st, hge with
   | _, .done _, (), _, _, _, _ => rfl
   | _ :: scRest, .message send next, (qMsg, qRest), corrupt, quitFrom, st, hge => by
-    have hne : quitFrom ≠ 0 := by
-      simp only [List.length_cons] at hge
-      omega
-    have hge' : scRest.length ≤ quitFrom - 1 := by
-      simp only [List.length_cons] at hge
-      omega
+    simp only [List.length_cons] at hge
+    have hne : quitFrom ≠ 0 := by omega
+    have hge' : scRest.length ≤ quitFrom - 1 := by omega
     simp only [stepsExecQuit, stepsExecDet, hne, false_and, ↓reduceIte]
     funext i
     exact congrArg (_, ·) (congrFun (stepsExecQuit_ge_length hge') i)
@@ -582,7 +580,8 @@ theorem card_halfSide_filter (m : ℕ) (c : Fin 2) :
       simp [halfSide, not_lt]
     simpa [heq] using Cslib.ForMathlib.Fin.card_filter_le_val (n := m) ((m + 1) / 2)
 
-private theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
+/-- Any fail-stop abort strategy under `halfSide m` corrupts at most `(m + 1) / 2` parties. -/
+theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
     (strat : AbortStrategy sc.length) :
     (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
   cases strat <;>

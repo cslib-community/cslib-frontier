@@ -19,13 +19,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Nonadaptive Relaxed Locally Decodable and Correctable Codes
@@ -327,9 +321,11 @@ structure IsNonadaptiveRelaxedTargetDecoder [DecidableEq Γ] (C : (Fin k → Γ)
 def IsNonadaptiveLDC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ)) (q : ℕ) (δ s : ℝ) : Prop :=
   ∃ D : NonadaptiveLocalDecoder n k Γ q, IsNonadaptiveLocalTargetDecoder C (fun b i ↦ b i) δ s D
 
-/-- A code `C` is a nonadaptive `(q, δ, s)`-LCC. -/
+/-- An injective code `C` with a nonadaptive `(q, δ, s)` corrector. For image-only correction
+use `IsNonadaptiveLocalTargetDecoder C C` directly. -/
 def IsNonadaptiveLCC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ)) (q : ℕ) (δ s : ℝ) : Prop :=
-  ∃ D : NonadaptiveLocalDecoder n n Γ q, IsNonadaptiveLocalTargetDecoder C C δ s D
+  Function.Injective C ∧ ∃ D : NonadaptiveLocalDecoder n n Γ q,
+    IsNonadaptiveLocalTargetDecoder C C δ s D
 
 /-- A code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLDC (see
 `IsNonadaptiveRelaxedTargetDecoder`). -/
@@ -338,11 +334,12 @@ def IsNonadaptiveRLDC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ))
   ∃ D : NonadaptiveRelaxedLocalDecoder n k Γ q,
     IsNonadaptiveRelaxedTargetDecoder C (fun b i ↦ b i) δ c s D
 
-/-- A code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLCC (see
+/-- An injective code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLCC (see
 `IsNonadaptiveRelaxedTargetDecoder`). -/
 def IsNonadaptiveRLCC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ))
     (q : ℕ) (δ c s : ℝ) : Prop :=
-  ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q, IsNonadaptiveRelaxedTargetDecoder C C δ c s D
+  Function.Injective C ∧ ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
+    IsNonadaptiveRelaxedTargetDecoder C C δ c s D
 
 /-- Characterization of `IsNonadaptiveLDC`. -/
 theorem isNonadaptiveLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ} :
@@ -353,7 +350,8 @@ theorem isNonadaptiveLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n →
 /-- Characterization of `IsNonadaptiveLCC`. -/
 theorem isNonadaptiveLCC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ} :
     IsNonadaptiveLCC C q δ s ↔
-      ∃ D : NonadaptiveLocalDecoder n n Γ q, IsNonadaptiveLocalTargetDecoder C C δ s D := by rfl
+      Function.Injective C ∧ ∃ D : NonadaptiveLocalDecoder n n Γ q,
+        IsNonadaptiveLocalTargetDecoder C C δ s D := by rfl
 
 /-- Characterization of `IsNonadaptiveRLDC`. -/
 theorem isNonadaptiveRLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ c s : ℝ} :
@@ -364,7 +362,7 @@ theorem isNonadaptiveRLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n �
 /-- Characterization of `IsNonadaptiveRLCC`. -/
 theorem isNonadaptiveRLCC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ c s : ℝ} :
     IsNonadaptiveRLCC C q δ c s ↔
-      ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
+      Function.Injective C ∧ ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
         IsNonadaptiveRelaxedTargetDecoder C C δ c s D := by rfl
 
 /-! ### Canonical form under perfect completeness -/
@@ -528,7 +526,7 @@ theorem canonical_nonadaptive_rlcc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin
     ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
       IsNonadaptiveRelaxedTargetDecoder C C δ 1 s D ∧
       IsCanonicalNonadaptiveDecoder C C D :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp h
+  let ⟨_, _, hD⟩ := isNonadaptiveRLCC_iff.mp h
   canonical_nonadaptive_target hD
 
 /-! ### Heavy/light coordinates, smoothability, and derived local rules -/
@@ -599,20 +597,10 @@ private theorem card_heavyCoords_le (D : NonadaptiveRelaxedLocalDecoder n m Γ q
       have h1 := Finset.sum_lt_sum_of_nonempty hNe fun j hj ↦ (mem_heavyCoords_iff D δ i j).mp hj
       simpa only [Finset.sum_const, nsmul_eq_mul] using h1.trans_le hsumH
     have hdn : 0 < δ * (n : ℝ) := mul_pos hδ hn_pos
-    have hmul : (H.card : ℝ) * (q : ℝ) < (q : ℝ) * (δ * (n : ℝ)) := by
-      have heq : (H.card : ℝ) * (q : ℝ) =
-          (H.card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) * (δ * (n : ℝ)) := by
-        field_simp [hdn.ne']
-      rw [heq]
-      exact mul_lt_mul_of_pos_right hlt hdn
-    have hq_pos : (0 : ℝ) < (q : ℝ) := by
-      rcases eq_or_lt_of_le (Nat.cast_nonneg (α := ℝ) q) with hq0 | hqpos
-      · exfalso
-        rw [← hq0] at hmul
-        linarith
-      · exact hqpos
-    exact (lt_of_mul_lt_mul_left (by linarith : (q : ℝ) * (H.card : ℝ) < (q : ℝ) * (δ * (n : ℝ)))
-      hq_pos.le).le
+    have hmul : (H.card : ℝ) * (q : ℝ) < (δ * (n : ℝ)) * (q : ℝ) := by
+      have h := mul_lt_mul_of_pos_right hlt hdn
+      rwa [mul_assoc, div_mul_cancel₀ _ hdn.ne', mul_comm (q : ℝ)] at h
+    exact (lt_of_mul_lt_mul_right hmul (Nat.cast_nonneg q)).le
 
 /-- Truth-table-level nonsmoothability (without requiring canonicality or perfect completeness):
 rule `r` admits a completion `z` agreeing with `C b` on `r.querySet ∩ L` whose output `r.table z`
@@ -760,7 +748,7 @@ private theorem rule_nonsmoothable_fooled_prob_ge [Fintype Γ] [Nonempty Γ]
       (Finset.card_le_card Finset.inter_subset_left).trans r.card_le
     have hle1 : (Fintype.card Γ : ℝ)⁻¹ ≤ 1 :=
       inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr Fintype.card_pos)
-    exact pow_le_pow_of_le_one (by positivity) hle1 hcard_le
+    exact pow_le_pow_of_le_one (inv_nonneg.mpr (Nat.cast_nonneg _)) hle1 hcard_le
   refine hpow.trans (hmatch.symm.trans_le
     (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun w hw ↦ ?_))
   simp only [Set.mem_ofPred_eq] at hw ⊢
@@ -812,7 +800,7 @@ private theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [Decidable
           ∑ w : Fin n → Γ, (μ w).toReal * bad r w := by
       simp_rw [Finset.mul_sum]
       rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun r _ ↦ Finset.sum_congr rfl fun w _ ↦ by ring
+      exact Finset.sum_congr rfl fun r _ ↦ Finset.sum_congr rfl fun w _ ↦ mul_left_comm _ _ _
     rw [hswap, Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.sum_mul]
     refine Finset.sum_le_sum fun r _ ↦ ?_
     simp only [Set.mem_ofPred_eq]
@@ -829,12 +817,14 @@ private theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [Decidable
       exact mul_le_mul_of_nonneg_left hfool ENNReal.toReal_nonneg
     · simp only [hns, ↓reduceIte, mul_zero, zero_mul]
       exact mul_nonneg ENNReal.toReal_nonneg
-        (Finset.sum_nonneg fun _ _ ↦ by dsimp [bad]; positivity)
+        (Finset.sum_nonneg fun _ _ ↦ mul_nonneg ENNReal.toReal_nonneg (by
+          dsimp only [bad]
+          split_ifs
+          exacts [zero_le_one, le_rfl]))
   have hcomb : ((D i).toOuterMeasure {r | IsRuleNonsmoothable C target L i b r}).toReal *
       (Fintype.card Γ : ℝ)⁻¹ ^ q ≤ s := hlower.trans hupper
-  have hpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ q := by
-    have : (0 : ℝ) < (Fintype.card Γ : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-    positivity
+  have hpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ q :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) q
   have hmul := mul_le_mul_of_nonneg_right hcomb hpos.le
   have hcancel : (Fintype.card Γ : ℝ)⁻¹ ^ q * (Fintype.card Γ : ℝ) ^ q = 1 := by
     rw [← mul_pow, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_pow]
@@ -872,7 +862,8 @@ private theorem corrupted_light_prob_le
       (by rw [Finset.sum_const, nsmul_eq_mul])
   have hcard_le : ((lightCoords D δ i ∩ Err).card : ℝ) ≤ (Err.card : ℝ) :=
     Nat.cast_le.mpr (Finset.card_le_card Finset.inter_subset_right)
-  have hqdn : 0 ≤ (q : ℝ) / (δ * (n : ℝ)) := by positivity
+  have hqdn : 0 ≤ (q : ℝ) / (δ * (n : ℝ)) :=
+    div_nonneg (Nat.cast_nonneg q) (mul_nonneg hδ.le (Nat.cast_nonneg n))
   calc
     ((D i).toOuterMeasure
       {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal
@@ -885,9 +876,10 @@ private theorem corrupted_light_prob_le
     _ ≤ r * (q : ℝ) / δ := by
           rcases Nat.eq_zero_or_pos n with rfl | hn_pos
           · simp only [Nat.cast_zero, mul_zero, zero_mul]
-            positivity
+            exact div_nonneg (mul_nonneg hr (Nat.cast_nonneg q)) hδ.le
           · have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
-            exact le_of_eq (by field_simp [hnR.ne', hδ.ne'])
+            exact le_of_eq (by
+              rw [← mul_div_assoc, mul_right_comm r, mul_div_mul_right _ _ hnR.ne'])
 
 /-! ### Exact nonadaptive RLDC-to-LDC and RLCC-to-LCC reductions -/
 
@@ -957,10 +949,8 @@ theorem nonadaptive_relaxed_to_local_imperfect [Fintype Γ] [Nonempty Γ] [Decid
   set L := lightCoords D δ i
   let Err : Finset (Fin n) := Finset.univ.filter fun j : Fin n ↦ y j ≠ C b j
   have hErr : (Err.card : ℝ) ≤ r * (n : ℝ) := hy
-  have h1sub_nn : 0 ≤ 1 - 1 / (Fintype.card Γ : ℝ) := by
-    have h1 : (1 : ℝ) ≤ (Fintype.card Γ : ℝ) := Nat.one_le_cast.mpr Fintype.card_pos
-    rw [sub_nonneg, div_le_one (by linarith)]
-    exact h1
+  have h1sub_nn : 0 ≤ 1 - 1 / (Fintype.card Γ : ℝ) :=
+    sub_nonneg.mpr (div_le_one_of_le₀ (Nat.one_le_cast.mpr Fintype.card_pos) (Nat.cast_nonneg _))
   have hexpand :
       ((evalNonadaptiveLocalDecoder D' y i).toOuterMeasure {σ | σ ≠ target b i}).toReal =
       ∑ rule : NonadaptiveRule n Γ (Option Γ) q, ((D i) rule).toReal *
@@ -987,18 +977,21 @@ theorem nonadaptive_relaxed_to_local_imperfect [Fintype Γ] [Nonempty Γ] [Decid
     · have hle1 := Cslib.Probability.PMF.toOuterMeasure_toReal_le_one
         ((Cslib.Probability.PMF.uniformOfFintype Γ).map fun u ↦ (derivedRule L rule u).eval y)
         {σ | σ ≠ target b i}
+      have hite (p : Prop) [Decidable p] : (0 : ℝ) ≤ if p then 1 else 0 := by
+        split_ifs
+        · exact zero_le_one
+        · exact le_rfl
       have hge1 : (1 : ℝ) ≤
           (if (rule.querySet ∩ L ∩ Err).Nonempty then (1 : ℝ) else 0) +
           (if rule.eval (C b) ≠ some (target b i) then (1 : ℝ) else 0) := by
         rcases hfail with hcor | hbadc
         · rw [ite_eq_left hcor]
-          linarith [show (0 : ℝ) ≤ if rule.eval (C b) ≠ some (target b i) then 1 else 0 by
-            positivity]
+          exact le_add_of_nonneg_right (hite _)
         · rw [ite_eq_left hbadc]
-          linarith [show (0 : ℝ) ≤ if (rule.querySet ∩ L ∩ Err).Nonempty then 1 else 0 by
-            positivity]
+          exact le_add_of_nonneg_left (hite _)
       have hnn1 : 0 ≤ (1 - 1 / (Fintype.card Γ : ℝ)) *
-          (if IsRuleNonsmoothable C target L i b rule then (1 : ℝ) else 0) := by positivity
+          (if IsRuleNonsmoothable C target L i b rule then (1 : ℝ) else 0) :=
+        mul_nonneg h1sub_nn (hite _)
       linarith
     · rw [not_or, not_ne_iff] at hfail
       rcases hfail with ⟨hnotcor, hcomp⟩
@@ -1009,23 +1002,16 @@ theorem nonadaptive_relaxed_to_local_imperfect [Fintype Γ] [Nonempty Γ] [Decid
         exact hnotcor ⟨j, Finset.mem_inter.mpr ⟨hj, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩⟩⟩
       by_cases hns : IsRuleNonsmoothable C target L i b rule
       · simp only [hns, ↓reduceIte, mul_one]
-        have heq : (Cslib.Probability.PMF.uniformOfFintype Γ).map
-            (fun u ↦ (derivedRule L rule u).eval y) =
-            Cslib.Probability.PMF.uniformOfFintype Γ := by
-          have hfun : (fun u ↦ (derivedRule L rule u).eval y) = id :=
-            funext fun u ↦ (derivedRule_eval_clean hclean hcomp u).2 hns
-          rw [hfun, PMF.map_id]
-        rw [heq, toOuterMeasure_ne_toReal_eq_one_sub,
+        have hfun : (fun u ↦ (derivedRule L rule u).eval y) = id :=
+          funext fun u ↦ (derivedRule_eval_clean hclean hcomp u).2 hns
+        rw [hfun, PMF.map_id, toOuterMeasure_ne_toReal_eq_one_sub,
           Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
           ENNReal.toReal_natCast, one_div]
       · simp only [hns, ↓reduceIte, mul_zero]
-        have heq : (Cslib.Probability.PMF.uniformOfFintype Γ).map
-            (fun u ↦ (derivedRule L rule u).eval y) = PMF.pure (target b i) := by
-          have hfun : (fun u ↦ (derivedRule L rule u).eval y) = Function.const Γ (target b i) :=
-            funext fun u ↦ (derivedRule_eval_clean hclean hcomp u).1 hns
-          rw [hfun, PMF.map_const]
-        rw [heq, toOuterMeasure_ne_toReal_eq_one_sub, PMF.pure_apply_self, ENNReal.toReal_one,
-          sub_self]
+        have hfun : (fun u ↦ (derivedRule L rule u).eval y) = Function.const Γ (target b i) :=
+          funext fun u ↦ (derivedRule_eval_clean hclean hcomp u).1 hns
+        rw [hfun, PMF.map_const, toOuterMeasure_ne_toReal_eq_one_sub, PMF.pure_apply_self,
+          ENNReal.toReal_one, sub_self]
   have hsum_le :
       ∑ rule : NonadaptiveRule n Γ (Option Γ) q, ((D i) rule).toReal *
         (((Cslib.Probability.PMF.uniformOfFintype Γ).map
@@ -1040,19 +1026,16 @@ theorem nonadaptive_relaxed_to_local_imperfect [Fintype Γ] [Nonempty Γ] [Decid
       Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Set.mem_ofPred_eq]
     congr 2
     rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun rule _ ↦ by ring
+    exact Finset.sum_congr rfl fun rule _ ↦ mul_left_comm _ _ _
   have hns_le := rule_nonsmoothable_mass_le hD hδ i b
   have hcor_le := corrupted_light_prob_le D hδ hr i Err hErr
   have hcomp_le :
       ((D i).toOuterMeasure {rule | rule.eval (C b) ≠ some (target b i)}).toReal ≤ ε := by
-    have hpre : ({rule : NonadaptiveRule n Γ (Option Γ) q | rule.eval (C b) ≠ some (target b i)} :
-        Set _) =
-        (fun rule : NonadaptiveRule n Γ (Option Γ) q ↦ rule.eval (C b)) ⁻¹'
-          {o | o ≠ some (target b i)} := rfl
-    rw [hpre, ← PMF.toOuterMeasure_map_apply, ← evalNonadaptiveRelaxedDecoder_eq_map,
+    change ((D i).toOuterMeasure ((fun rule : NonadaptiveRule n Γ (Option Γ) q ↦
+      rule.eval (C b)) ⁻¹' {o | o ≠ some (target b i)})).toReal ≤ ε
+    rw [← PMF.toOuterMeasure_map_apply, ← evalNonadaptiveRelaxedDecoder_eq_map,
       toOuterMeasure_ne_toReal_eq_one_sub]
-    have h1 := hD.completeness b i
-    linarith
+    linarith [hD.completeness b i]
   have hmul_ns := mul_le_mul_of_nonneg_left hns_le h1sub_nn
   linarith
 
@@ -1075,8 +1058,8 @@ theorem rlcc_to_lcc_imperfect [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
     (hC : IsNonadaptiveRLCC C q δ (1 - ε) s) (hδ : 0 < δ) (hr : 0 ≤ r) :
     IsNonadaptiveLCC C q r
       (ε + s * (Fintype.card Γ : ℝ) ^ q * (1 - 1 / (Fintype.card Γ : ℝ)) + r * (q : ℝ) / δ) :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp hC
-  isNonadaptiveLCC_iff.mpr (nonadaptive_relaxed_to_local_imperfect hD hδ hr)
+  let ⟨hinj, _, hD⟩ := isNonadaptiveRLCC_iff.mp hC
+  isNonadaptiveLCC_iff.mpr ⟨hinj, nonadaptive_relaxed_to_local_imperfect hD hδ hr⟩
 
 /-! ### Unanimous soundness amplification for perfect-completeness relaxed decoders -/
 
@@ -1164,8 +1147,8 @@ theorem nonadaptive_rldc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k 
 theorem nonadaptive_rlcc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)}
     {δ s : ℝ} (hC : IsNonadaptiveRLCC C q δ 1 s) {t : ℕ} (ht : 1 ≤ t) :
     IsNonadaptiveRLCC C (t * q) δ 1 (s ^ t) :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp hC
-  isNonadaptiveRLCC_iff.mpr (nonadaptive_relaxed_target_amplification hD ht)
+  let ⟨hinj, _, hD⟩ := isNonadaptiveRLCC_iff.mp hC
+  isNonadaptiveRLCC_iff.mpr ⟨hinj, nonadaptive_relaxed_target_amplification hD ht⟩
 
 end LocalCodes
 

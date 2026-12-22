@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Basic
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Incidences of open graph replacements
@@ -117,7 +118,9 @@ theorem portMultiset [Fintype (Inner S)] (hg : Prim.interp.checkPorts g = true)
         (↑(g.flatMap Vertex.ports)) +
       ∑ e : Inner S, ({⟨⟨Sum.inr e, false⟩, H.edgeWeight e⟩} +
         {⟨⟨Sum.inr e, true⟩, H.edgeWeight e⟩}) := by
-  erw [Multiset.coe_eq_coe.mpr (of_decide_eq_true hg)]
+  rw [show (↑(g.flatMap Vertex.ports) :
+      Multiset (WeightedPort (Fin a.length ⊕ Fin b.length))) = ↑(genVertex a b 0).ports from
+    Multiset.coe_eq_coe.mpr (of_decide_eq_true hg)]
   exact portMultiset_boundary S p hH
 
 end Cslib.Complexity.NCL.Diagram.Replacement

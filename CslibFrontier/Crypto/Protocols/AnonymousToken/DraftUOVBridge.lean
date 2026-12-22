@@ -135,23 +135,6 @@ structure ROMDraftExtractedCallBounded
 
 /-! ### Draft-issuer transition, lazy-ROM game, and bridge adversary -/
 
-private theorem acceptDraftIssue_valid [DecidableEq Commitment]
-    (com : Nullifier → Context → ℕ → Opening → Commitment) (bound : ℕ)
-    (req : DraftIssueRequest Nullifier Opening Commitment)
-    (ist : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
-    {creq : Conservation.Request Nullifier Context Opening Commitment Sig}
-    (h : acceptDraftIssue com bound req ist = some creq) :
-    ∃ ir, creq = .issue ir ∧ com ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment := by
-  simp only [acceptDraftIssue] at h
-  cases hpen : ist.pending[req.ticket]? with
-  | none => simp [hpen] at h
-  | some agreed =>
-    simp only [hpen] at h
-    split_ifs at h with hcond
-    obtain ⟨_, _, _, hcom⟩ := hcond
-    rcases Option.some.inj h with rfl
-    exact ⟨⟨agreed.ctx, agreed.amount, req.commitment, req.nullifier, req.opening⟩, rfl, hcom⟩
-
 section DraftTransition
 
 variable [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -275,7 +258,7 @@ range checks (`< bound`) with a shared `ROMSignature.Scheme` at `tag = Prod.mk`.
 
 end LazyROM
 
-private def romDraftBridgeHandler (pk : PK) :
+private abbrev romDraftBridgeHandler (pk : PK) :
     (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint ⊕ Query) →
       StateT (IssuerState Nullifier Context Opening Commitment Sig PolicyState)
         (ProbOracleComp
@@ -296,7 +279,7 @@ private def romDraftBridgeHandler (pk : PK) :
 `chooseRefund`, and `(V4)` range checks locally, pre-evaluates `(V1)` via the shared ROM oracle
 before refund selection, and forwards accepted `Conservation.Request` calls to the underlying
 `UOV.HashAndSign.romExtractedIssuerHandler`. -/
-def romDraftBridgeAdversary
+@[expose] def romDraftBridgeAdversary
     (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK Sig Query Digest
       IssueHint) :
     UOV.HashAndSign.ROMExtractedAdversary Nullifier Context Opening Commitment PK Sig Query
@@ -306,7 +289,12 @@ def romDraftBridgeAdversary
   let (ctx, _) ← (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (romDraftBridgeHandler com scheme policy bound pk))
+      (romDraftStep com policy bound
+        ProbOracleComp.sample
+        (fun tgt sig => OracleComp.interpret (fun x => ProbOracleComp.query (Sum.inr x))
+          (scheme.verify pk tgt sig))
+        (fun creq => ProbOracleComp.query (Sum.inl creq))
+        (fun x => ProbOracleComp.query (Sum.inr x))))
     (A pk)).run st₀
   return ctx
 
@@ -379,7 +367,7 @@ private theorem romDraftJointStep_map_state (keys : PK × SK)
   · -- `.issue`: if `acceptDraftIssue` succeeds, the UOV issuer re-checks commitment opening `hir`.
     rcases hacc : acceptDraftIssue com bound req ist with _ | creq
     · simp [runWith_norm, pmf_norm]
-    obtain ⟨ir, rfl, hir⟩ := acceptDraftIssue_valid com bound req ist hacc
+    obtain ⟨agreed, -, hir, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
     simp only [runWith_norm, pmf_norm, StateT.run_bind, StateT.run_lift]
     simp [UOV.HashAndSign.romExtractedIssuerHandler, hir, commitDraftIssue,
       Conservation.Request.signedMessage, PMF.map]
@@ -448,7 +436,7 @@ private theorem isCostBounded_romDraftBridgeStep (pk : PK)
       (⟨pst₀, [], [], []⟩ :
         IssuerState Nullifier Context Opening Commitment Sig PolicyState)).bind_pure
   rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
-    simp only [StateT.run, romDraftBridgeHandler, romDraftStep, draftStepBridgeCost]
+    simp only [StateT.run, romDraftStep, draftStepBridgeCost]
   · -- `.agreeIssue`: policy sampling only (`0` cost).
     refine ProbOracleComp.isCostBounded_sample_bind fun ⟨amt?, _⟩ => ?_
     cases amt? <;> exact .pure _ 0

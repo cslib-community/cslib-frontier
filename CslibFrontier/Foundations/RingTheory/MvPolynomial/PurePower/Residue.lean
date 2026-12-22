@@ -18,10 +18,11 @@ public import Mathlib.LinearAlgebra.Quotient.Basic
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.Ideal.Span
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.DividedDifferences
 import CslibFrontier.Foundations.Data.MvPolynomial.ReproducingKernel
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import Lean.Elab.Tactic.Omega
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finsupp.Order
 import Mathlib.Data.Finsupp.Weight
@@ -59,6 +60,7 @@ public section
 namespace MvPolynomial.PurePower
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_det_eq_of_totalDegree_sub_lt)
 open scoped BigOperators
 
 variable {S : Type*} [CommRing S] {n : ℕ}
@@ -527,6 +529,9 @@ end Basis
 section Kernel
 
 open Matrix
+open Cslib.ForMathlib.MvPolynomial (polynomial_divided_differences polynomial_kernel_reproduces
+  purePowerDifference purePowerDifference_degree purePowerDifference_diagonal
+  purePowerDifference_lower_degree purePowerDifference_mul)
 
 variable {A : Type*} [CommRing A]
 

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSim
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lens
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Shared `HComAndState` and `unifBool` Resampling Lemmas for `hComMulSim`
@@ -18,7 +20,8 @@ This module collects the reusable probability and state-transition lemmas shared
 both-honest, corrupt-party-`0`, and corrupt-party-`1` simulation proofs for `hComMulProtocol`:
 
 * `UC`-specific `unifBool` resampling/exposition wrappers over `Cslib.StateLens`
-  (`uniform_resample_unifBool`, `uniform_expose_xor_unifBool`).
+  (`uniform_resample_unifBool`, `uniform_expose_xor_unifBool`), and 5-coordinate OT coin packings
+  (`C1SubCoins`, `packSubCoins`, `resample_subCoins`).
 * `xorOther`, `xorOther_update_self`, `xorRange_eq_xor_xorOther`: `xorRange` algebraic helpers.
 * Pure `HComAndState` and loop lemmas (`pollCommitsPure_congr`, `setOpenedPairLoop_bits_other`,
   `setOpenedB2Loop_bits_other`, `openCheckPairPure_eq_setOpenedPairLoop`,
@@ -139,21 +142,13 @@ theorem pollCommitsPure_eq_true_iff (party : Fin 2) (slotFn : ℕ → ℕ) (n : 
   | succ n ih =>
     simp only [pollCommitsPure]
     cases hp : pollCommitsPure party slotFn n h
-    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff, not_forall]
-      have hne : ¬ ∀ k < n, (h.stepInput party (.queryCommit (slotFn k))).1 =
-          some (.committed (slotFn k)) := fun hall => by
-        rw [ih.mpr hall] at hp; cases hp
-      push Not at hne
-      obtain ⟨k, hk, hne⟩ := hne
-      exact ⟨k, Nat.lt_succ_of_lt hk, hne⟩
+    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
+      exact fun hall =>
+        Bool.false_ne_true (hp.symm.trans (ih.mpr fun k hk => hall k (Nat.lt_succ_of_lt hk)))
     · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, beq_iff_eq]
-      constructor
-      · intro hn k hk
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl
-        · exact (ih.mp hp) k hlt
-        · exact hn
-      · intro hall
-        exact hall n (Nat.lt_succ_self n)
+      exact ⟨fun hn k hk => by
+          rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl <;> [exact ih.mp hp k hlt; exact hn],
+        fun hall => hall n (Nat.lt_succ_self n)⟩
 
 /-- `pollCommitsPure` depends only on `comDelivered` at the polled slots, independent of
 `aborted`. -/
@@ -231,20 +226,23 @@ theorem setOpenedB2Loop_opened_of_has_user {c κ mId j : ℕ} {es ys as : List B
   | 0, _, _ => rfl
   | k + 1, h, i => by
     dsimp only [setOpenedB2Loop]
-    rw [setOpened_opened_of_ne fun _ heq => by
-      have hy : x ∈ linB2 c κ mId j k (es.getD k false) (ys.getD k false) := heq ▸ hx
+    rw [setOpened_opened_of_ne fun _ => ne_of_mem_lt_of_all_ge hx hlt fun y hy => by
       simp only [linB2, List.mem_cons, List.mem_append] at hy
-      have hge : c ≤ x := by
-        rcases hy with rfl | hy | hy
-        · exact c_le_slotRecvV ..
-        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
-          subst hy
-          exact c_le_slotRecvV ..
-        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
-          subst hy
-          exact c_le_slotChoiceC ..
-      exact Nat.not_le_of_lt hlt hge]
+      rcases hy with rfl | hy | hy
+      · exact c_le_slotRecvV ..
+      · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+        exact hy ▸ c_le_slotRecvV ..
+      · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+        exact hy ▸ c_le_slotChoiceC ..]
     exact setOpenedB2Loop_opened_of_has_user hx hlt k h i
+
+private theorem stepInput_openLin_of_bits_eq {h h' : HComAndState} {sender : Fin 2}
+    {ids : List ℕ} {val : Bool} (hbits : (h'.hcom.bank sender).bits = (h.hcom.bank sender).bits)
+    (hcom : (h.hcom.bank sender).allCommitted ids = true)
+    (hxor : xorBits (h.hcom.bank sender).bits ids = val) :
+    (h'.stepInput sender (.openLin ids)).2 = h'.setOpened sender ids val :=
+  stepInput_openLin_eq_setOpened (by simpa [HComState.allCommitted, hbits] using hcom)
+    (hbits ▸ hxor)
 
 theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → List ℕ}
     {es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -256,30 +254,13 @@ theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → Lis
   induction n with
   | zero => rfl
   | succ n ih =>
-    have hprev := ih (fun k hk => hcY k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hcA k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hxY k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hxA k (Nat.lt_succ_of_lt hk))
     have hbits := (setOpenedPairLoop_bits_other linY linA es ys as n h).1 0
     dsimp only [openCheckPairPure, setOpenedPairLoop]
-    rw [hprev]
-    have hc1 : ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).allCommitted
-        (linY n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits]; exact hcY n (Nat.lt_succ_self n)
-    have hx1 : xorBits ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).bits
-        (linY n (es.getD n false)) = ys.getD n false := by
-      rw [hbits]; exact hxY n (Nat.lt_succ_self n)
-    rw [stepInput_openLin_eq_setOpened hc1 hx1]
-    have hc2 : (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
-        (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).allCommitted
-        (linA n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, setOpened_bank_self, hbits]
-      exact hcA n (Nat.lt_succ_self n)
-    have hx2 : xorBits (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
-        (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).bits
-        (linA n (es.getD n false)) = as.getD n false := by
-      simp only [setOpened_bank_self, hbits]; exact hxA n (Nat.lt_succ_self n)
-    exact stepInput_openLin_eq_setOpened hc2 hx2
+    rw [ih (fun k hk => hcY k (Nat.lt_succ_of_lt hk)) (fun k hk => hcA k (Nat.lt_succ_of_lt hk))
+        (fun k hk => hxY k (Nat.lt_succ_of_lt hk)) (fun k hk => hxA k (Nat.lt_succ_of_lt hk)),
+      stepInput_openLin_of_bits_eq hbits (hcY n (Nat.lt_succ_self n)) (hxY n (Nat.lt_succ_self n)),
+      stepInput_openLin_of_bits_eq (by simp [setOpened_bank_self, hbits])
+        (hcA n (Nat.lt_succ_self n)) (hxA n (Nat.lt_succ_self n))]
 
 theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} {n : ℕ}
     {h : HComAndState}
@@ -291,18 +272,10 @@ theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} 
   induction n with
   | zero => rfl
   | succ n ih =>
-    have hprev := ih (fun k hk => hc k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hx k (Nat.lt_succ_of_lt hk))
-    have hbits := (setOpenedB2Loop_bits_other c κ mId j es ys as n h).1 1
     dsimp only [openB2Pure, setOpenedB2Loop]
-    rw [hprev]
-    have hc1 : ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).allCommitted
-        (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits]; exact hc n (Nat.lt_succ_self n)
-    have hx1 : xorBits ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).bits
-        (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = as.getD n false := by
-      rw [hbits]; exact hx n (Nat.lt_succ_self n)
-    exact stepInput_openLin_eq_setOpened hc1 hx1
+    rw [ih (fun k hk => hc k (Nat.lt_succ_of_lt hk)) (fun k hk => hx k (Nat.lt_succ_of_lt hk))]
+    exact stepInput_openLin_of_bits_eq (setOpenedB2Loop_bits_other c κ mId j es ys as n h |>.1 1)
+      (hc n (Nat.lt_succ_self n)) (hx n (Nat.lt_succ_self n))
 
 theorem verifyB2Pure_eq_verifyB2SimPure {c κ mId j : ℕ} {R : Bool}
     {rMasks uMasks es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -470,5 +443,143 @@ theorem decodeAuxBit1_slotRecvV (c κ mId : ℕ) {j t : ℕ}
       (by unfold mulOTLen at ht ⊢; omega : 1 + t < 2 * mulOTLen κ)
   dsimp only [decodeAuxBit1]; simp only [hsub, hdiv, hmod, hsub1, hjdiv, hjmod]
   split_ifs <;> first | omega | rw [Nat.add_sub_cancel_left]
+
+/-! ### Shared 5-coordinate OT sub-session mask coins -/
+
+/-- Per-sub-session virtual coins `(u0, r1, r2, u1, u2)` of honest party `0`. -/
+structure C1SubCoins (K : ℕ) : Type where
+  /-- Base output mask `u₀`. -/
+  u0 : Bool
+  /-- Sub-check 1 `r`-mask row. -/
+  r1 : Fin K → Bool
+  /-- Sub-check 2 `r`-mask row. -/
+  r2 : Fin K → Bool
+  /-- Sub-check 1 `u`-mask row. -/
+  u1 : Fin K → Bool
+  /-- Sub-check 2 `u`-mask row. -/
+  u2 : Fin K → Bool
+
+namespace C1SubCoins
+
+/-- Coordinatewise equivalence with a 5-tuple of Boolean vectors, yielding `Fintype`. -/
+@[expose] def equivProd (K : ℕ) :
+    C1SubCoins K ≃ Bool × (Fin K → Bool) × (Fin K → Bool) × (Fin K → Bool) × (Fin K → Bool) where
+  toFun s := (s.u0, s.r1, s.r2, s.u1, s.u2)
+  invFun
+    | (u0, r1, r2, u1, u2) => ⟨u0, r1, r2, u1, u2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance (K : ℕ) : Fintype (C1SubCoins K) := Fintype.ofEquiv _ (equivProd K).symm
+
+instance (K : ℕ) : Nonempty (C1SubCoins K) :=
+  ⟨⟨false, fun _ => false, fun _ => false, fun _ => false, fun _ => false⟩⟩
+
+@[ext] theorem ext {K : ℕ} {a b : C1SubCoins K}
+    (hu0 : a.u0 = b.u0) (hr1 : a.r1 = b.r1) (hr2 : a.r2 = b.r2)
+    (hu1 : a.u1 = b.u1) (hu2 : a.u2 = b.u2) : a = b := by
+  cases a
+  cases b
+  subst hu0 hr1 hr2 hu1 hu2
+  rfl
+
+/-- Single-hop field lens focusing on `C1SubCoins.u0`. -/
+@[expose] def u0Lens (K : ℕ) : StateLens (C1SubCoins K) Bool where
+  get s := s.u0
+  set s x := { s with u0 := x }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+/-- Single-hop field lens focusing on `C1SubCoins.r1`. -/
+@[expose] def r1Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
+  get s := s.r1
+  set s x := { s with r1 := x }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+/-- Single-hop field lens focusing on `C1SubCoins.r2`. -/
+@[expose] def r2Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
+  get s := s.r2
+  set s x := { s with r2 := x }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+/-- Single-hop field lens focusing on `C1SubCoins.u1`. -/
+@[expose] def u1Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
+  get s := s.u1
+  set s x := { s with u1 := x }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+/-- Single-hop field lens focusing on `C1SubCoins.u2`. -/
+@[expose] def u2Lens (K : ℕ) : StateLens (C1SubCoins K) (Fin K → Bool) where
+  get s := s.u2
+  set s x := { s with u2 := x }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+end C1SubCoins
+
+/-- Pack raw `(rMasks, uMasks)` lists of lengths `2K` and `2K + 1` into `C1SubCoins K`. -/
+@[expose] def packSubCoins (K : ℕ) (rMasks uMasks : List Bool) : C1SubCoins K where
+  u0 := uMasks.getD 0 false
+  r1 t := rMasks.getD t.val false
+  r2 t := rMasks.getD (K + t.val) false
+  u1 t := uMasks.getD (t.val + 1) false
+  u2 t := uMasks.getD (K + t.val + 1) false
+
+open Cslib.BitString in
+/-- Resampling a `C1SubCoins K` coordinate from `uniformList (2 * K)` and `uniformList (2 * K + 1)`
+preserves the uniform distribution on any finite coin space `Ω`. -/
+theorem resample_subCoins {Ω β : Type} [Fintype Ω] [Nonempty Ω] {K : ℕ}
+    (L : StateLens Ω (C1SubCoins K)) (k : Ω → PMF β) :
+    (PMF.uniformOfFintype Ω).bind (fun ω =>
+      (uniformList (2 * K)).bind fun rM =>
+        (uniformList (2 * K + 1)).bind fun uM => k (L.set ω (packSubCoins K rM uM))) =
+      (PMF.uniformOfFintype Ω).bind k := by
+  let eqv : (Fin (2 * K) → Bool) × (Fin (2 * K + 1) → Bool) ≃ C1SubCoins K :=
+    { toFun p :=
+        { u0 := p.2 ⟨0, by omega⟩
+          r1 t := p.1 ⟨t.val, by omega⟩
+          r2 t := p.1 ⟨K + t.val, by omega⟩
+          u1 t := p.2 ⟨t.val + 1, by omega⟩
+          u2 t := p.2 ⟨K + t.val + 1, by omega⟩ }
+      invFun s :=
+        (fun i => if hi : i.val < K then s.r1 ⟨i.val, hi⟩ else s.r2 ⟨i.val - K, by omega⟩,
+         fun i => if h0 : i.val = 0 then s.u0
+           else if hi : i.val - 1 < K then s.u1 ⟨i.val - 1, hi⟩
+           else s.u2 ⟨i.val - 1 - K, by omega⟩)
+      left_inv := fun ⟨fr, fu⟩ =>
+        Prod.ext
+          (funext fun ⟨i, hi⟩ => by
+            dsimp only; split_ifs <;> exact congrArg fr (Fin.ext (by grind)))
+          (funext fun ⟨i, hi⟩ => by
+            dsimp only; split_ifs <;> exact congrArg fu (Fin.ext (by grind)))
+      right_inv := fun ⟨u0, r1, r2, u1, u2⟩ =>
+        C1SubCoins.ext (by simp) (funext fun ⟨t, ht⟩ => by simp [ht])
+          (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega])
+          (funext fun ⟨t, ht⟩ => by simp [ht])
+          (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega]) }
+  have hpack : ∀ (fr : Fin (2 * K) → Bool) (fu : Fin (2 * K + 1) → Bool),
+      packSubCoins K (List.ofFn fr) (List.ofFn fu) = eqv (fr, fu) := fun fr fu => by
+    simp only [packSubCoins, eqv, Equiv.coe_fn_mk]
+    exact C1SubCoins.ext (List.getD_ofFn_of_lt fu (by omega) false)
+      (funext fun t => List.getD_ofFn_of_lt fr (by omega) false)
+      (funext fun t => List.getD_ofFn_of_lt fr (by omega) false)
+      (funext fun t => List.getD_ofFn_of_lt fu (by omega) false)
+      (funext fun t => List.getD_ofFn_of_lt fu (by omega) false)
+  simp only [uniformList, PMF.bind_map, Function.comp_def, hpack]
+  have hinner : ∀ ω,
+      (PMF.uniformOfFintype (Fin (2 * K) → Bool)).bind (fun fr =>
+        (PMF.uniformOfFintype (Fin (2 * K + 1) → Bool)).bind fun fu => k (L.set ω (eqv (fr, fu)))) =
+      (PMF.uniformOfFintype (C1SubCoins K)).bind (fun s => k (L.set ω s)) := fun ω => by
+    relabel_uniform eqv
+  simp_rw [hinner]
+  exact L.uniform_bind_set k
 
 end Cslib.Crypto.Protocols.UC
