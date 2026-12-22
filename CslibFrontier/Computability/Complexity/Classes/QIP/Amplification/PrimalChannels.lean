@@ -36,12 +36,9 @@ block matrix `[[ρ₁, X], [Xᴴ, ρ₂]]` with `ρ₁ ∈ K₁` and `ρ₂ ∈ 
 * `Cslib.Quantum.IsAcceptingDensity`: density matrix supported on `V.acc × MReg`.
 * `Cslib.Quantum.qip3StateSet1`, `Cslib.Quantum.qip3StateSet2`: images of `Φ₁` and `Φ₂`.
 * `Cslib.Quantum.acceptingFinalVec`: projection of a prover's final state onto `V.acc`.
-* `Cslib.Quantum.padRightAncilla`: right-subsystem ancilla padding along an equivalence.
 
 ## Main results
 
-* `Cslib.Quantum.partialTraceRight_padRightAncilla`, `Cslib.Quantum.norm_padRightAncilla`:
-  reduced-state and Euclidean-norm preservation under `padRightAncilla`.
 * `Cslib.Quantum.re_trace_le_sqrt_of_block_posSemidef`: primal SDP feasibility bound
   `Re Tr(X) ≤ √s` whenever `qipUnitaryValue V ≤ s`.
 
@@ -172,67 +169,6 @@ theorem norm_sq_acceptingFinalVec {PReg : Type*} [Fintype PReg] [DecidableEq PRe
   refine sum_congr rfl fun ((v, m), p) _ => ?_
   dsimp only [acceptingFinalVec]
   split_ifs <;> simp
-
-/-- Embed a bipartite vector `u` on `ι × α` into `ι × β` by padding an ancilla `γ` in basis state
-`c` along an equivalence `e : β ≃ α × γ`. -/
-noncomputable def padRightAncilla {ι α β γ : Type*} [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) : EuclideanSpace ℂ (ι × β) :=
-  WithLp.toLp 2 fun (v, b) => if (e b).snd = c then u.ofLp (v, (e b).fst) else 0
-
-private theorem sum_padRightAncilla_eq {α β γ : Type*}
-    [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (f : α → ℂ) :
-    (∑ b : β, if (e b).snd = c then f (e b).fst else 0) = ∑ a : α, f a := by
-  have : Fintype γ := Fintype.ofFinite γ
-  rw [← e.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_comm]
-  rw [Finset.sum_eq_single c]
-  · refine sum_congr rfl fun a _ => by simp
-  · intro g _ hg
-    exact Finset.sum_eq_zero fun a _ => by simp [hg]
-  · exact fun h => absurd (mem_univ _) h
-
-/-- Padding an ancilla register with `padRightAncilla` preserves the right partial trace. -/
-theorem partialTraceRight_padRightAncilla {ι α β γ : Type*}
-    [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) :
-    partialTraceRight (pureState (padRightAncilla e c u)) = partialTraceRight (pureState u) := by
-  ext v₁ v₂
-  simp only [partialTraceRight_apply, pureState_apply, padRightAncilla]
-  have hmul (b : β) :
-      (if (e b).snd = c then u.ofLp (v₁, (e b).fst) else 0) *
-        star (if (e b).snd = c then u.ofLp (v₂, (e b).fst) else 0) =
-      if (e b).snd = c then u.ofLp (v₁, (e b).fst) * star (u.ofLp (v₂, (e b).fst)) else 0 := by
-    split_ifs <;> simp
-  simp_rw [hmul]
-  exact sum_padRightAncilla_eq e c fun a => u.ofLp (v₁, a) * star (u.ofLp (v₂, a))
-
-private theorem inner_padRightAncilla {ι α β γ : Type*}
-    [Fintype ι] [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u₁ u₂ : EuclideanSpace ℂ (ι × α)) :
-    ⟪padRightAncilla e c u₁, padRightAncilla e c u₂⟫_ℂ = ⟪u₁, u₂⟫_ℂ := by
-  rw [PiLp.inner_apply, PiLp.inner_apply, Fintype.sum_prod_type, Fintype.sum_prod_type]
-  refine sum_congr rfl fun v _ => ?_
-  simp only [RCLike.inner_apply, padRightAncilla]
-  have hmul (b : β) :
-      (if (e b).snd = c then u₂.ofLp (v, (e b).fst) else 0) *
-        (starRingEnd ℂ) (if (e b).snd = c then u₁.ofLp (v, (e b).fst) else 0) =
-      if (e b).snd = c then u₂.ofLp (v, (e b).fst) * (starRingEnd ℂ) (u₁.ofLp (v, (e b).fst))
-        else 0 := by
-    split_ifs <;> simp
-  simp_rw [hmul]
-  exact sum_padRightAncilla_eq e c fun a =>
-    u₂.ofLp (v, a) * (starRingEnd ℂ) (u₁.ofLp (v, a))
-
-/-- Padding an ancilla register with `padRightAncilla` preserves the Euclidean norm. -/
-theorem norm_padRightAncilla {ι α β γ : Type*}
-    [Fintype ι] [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) :
-    ‖padRightAncilla e c u‖ = ‖u‖ := by
-  have h := inner_padRightAncilla e c u u
-  rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at h
-  have hsq : ‖padRightAncilla e c u‖ ^ 2 = ‖u‖ ^ 2 := by
-    exact_mod_cast h
-  exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
 
 private theorem partialTraceRight_reindex_unitaryLeft {Anc : Type*} [Fintype Anc] [DecidableEq Anc]
     (U : unitaryGroup (VReg × MReg) ℂ) (ψ : EuclideanSpace ℂ ((VReg × MReg) × Anc)) :

@@ -70,20 +70,10 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 `-(r • 1) ≤ M ∧ M ≤ r • 1` in the Loewner order. -/
 theorem l2_opNorm_le_iff_loewner {M : Matrix ι ι ℂ} (hM : M.IsHermitian) {r : ℝ} (hr : 0 ≤ r) :
     ‖M‖ ≤ r ↔ -(r • (1 : Matrix ι ι ℂ)) ≤ M ∧ M ≤ r • (1 : Matrix ι ι ℂ) := by
-  have heig_iff :
-      (∀ i : ι, |hM.eigenvalues i| ≤ r) ↔
-        -(r • (1 : Matrix ι ι ℂ)) ≤ M ∧ M ≤ r • (1 : Matrix ι ι ℂ) := by
-    rw [← neg_smul, hM.smul_one_le_iff_le_eigenvalues, hM.le_smul_one_iff_eigenvalues_le,
-      ← forall_and]
-    exact forall_congr' fun i => abs_le
-  rw [← heig_iff]
-  refine ⟨fun h i =>
-      (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm hM i).trans h,
-    fun h => ?_⟩
-  conv_lhs => rw [← cfc_id ℝ M hM.isSelfAdjoint]
-  refine norm_cfc_le hr fun x hx => ?_
-  obtain ⟨i, rfl⟩ := hM.spectrum_real_eq_range_eigenvalues ▸ hx
-  simpa only [id_eq, Real.norm_eq_abs] using h i
+  rw [← neg_smul, hM.smul_one_le_iff_le_eigenvalues, hM.le_smul_one_iff_eigenvalues_le,
+    ← forall_and]
+  exact (Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff hM hr).trans
+    (forall_congr' fun _ => abs_le)
 
 private theorem abs_re_trace_mul_le_of_l2_opNorm_le {W M : Matrix ι ι ℂ}
     (hW : W.PosSemidef) (hM : M.IsHermitian) {r : ℝ} (hr : 0 ≤ r) (hMr : ‖M‖ ≤ r) :
@@ -117,7 +107,7 @@ private theorem hermitian_exp_loewner_lower {H : Matrix ι ι ℂ} (hH : H.IsHer
   rw [haff, hH.cfc_le_cfc_iff]
   intro i
   exact Real.exp_le_exp.mpr
-    (abs_le.mp ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm hH i).trans hHr)).1
+    (abs_le.mp ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hHr)).1
 
 private theorem loewner_sub_of_l2_opNorm_sub_le {W W' : Matrix ι ι ℂ}
     (hW : W.IsHermitian) (hW' : W'.IsHermitian) {c η : ℝ}
@@ -232,7 +222,7 @@ private theorem exp_smul_le_one_add_sq_add_smul {M : Matrix ι ι ℂ} (hM : M.I
     ← hM.cfc_affine (1 + ε ^ 2) ε, hM.cfc_le_cfc_iff]
   intro i
   have habs : |hM.eigenvalues i| ≤ 1 :=
-    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm hM i).trans hMn
+    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hM i).trans hMn
   have hxlo : -1 ≤ hM.eigenvalues i := (abs_le.mp habs).1
   have hxhi : hM.eigenvalues i ≤ 1 := (abs_le.mp habs).2
   have hsq : hM.eigenvalues i ^ 2 ≤ 1 := by nlinarith

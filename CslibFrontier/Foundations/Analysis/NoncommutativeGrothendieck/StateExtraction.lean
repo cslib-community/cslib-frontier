@@ -161,7 +161,7 @@ private theorem isOpen_posDef_sub_herm {m : Type*} [Finite m] [DecidableEq m] [N
     rw [haff, hKH.posDef_cfc_iff]
     intro i
     linarith [le_abs_self (hKH.eigenvalues i),
-      Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm hKH i]
+      (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hKH i).trans_lt hdist]
   rw [Set.mem_ofPred_eq, show (t : ℂ) • (1 : Matrix m m ℂ) - K.val =
     (δ • 1 - (K.val - H.val)) + (M - δ • 1) by
       dsimp only [M]

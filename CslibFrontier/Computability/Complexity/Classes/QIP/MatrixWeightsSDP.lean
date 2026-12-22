@@ -150,39 +150,6 @@ theorem isHermitian_qip3InitChannelAdjoint (V : QIPVerifier 3 VReg MReg) {Y : Ma
     simp only [conjTranspose_mul, conjTranspose_conjTranspose, hY1.eq, Matrix.mul_assoc]
   exact hmid.submatrix (Prod.mk V.v0)
 
-private theorem l2_opNorm_submatrix_prod_mk_le {α β : Type*} [Fintype α] [Fintype β]
-    [DecidableEq α] [DecidableEq β] (v₀ : α) (A : Matrix (α × β) (α × β) ℂ) :
-    ‖A.submatrix (Prod.mk v₀) (Prod.mk v₀)‖ ≤ ‖A‖ := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg A) fun w => ?_
-  let w' : EuclideanSpace ℂ (α × β) :=
-    WithLp.toLp 2 fun (a, b) => if a = v₀ then w.ofLp b else 0
-  have hw' : ‖w'‖ = ‖w‖ := by
-    apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type,
-      Finset.sum_comm]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [Finset.sum_eq_single v₀ (fun a _ ha => by simp [w', ha])
-      (fun h => absurd (Finset.mem_univ v₀) h)]
-    simp [w']
-  have hmv :
-      ‖(Matrix.toEuclideanLin (𝕜 := ℂ)).trans LinearMap.toContinuousLinearMap
-          (A.submatrix (Prod.mk v₀) (Prod.mk v₀)) w‖ ≤
-        ‖(Matrix.toEuclideanLin (𝕜 := ℂ)).trans LinearMap.toContinuousLinearMap A w'‖ := by
-    apply (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-    refine le_trans (Finset.sum_le_sum fun b _ => ?_)
-      (Finset.single_le_sum (f := fun a => ∑ b : β, ‖(A *ᵥ w'.ofLp) (a, b)‖ ^ 2)
-        (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _) (Finset.mem_univ v₀))
-    have heq : (A.submatrix (Prod.mk v₀) (Prod.mk v₀) *ᵥ w.ofLp) b =
-        (A *ᵥ w'.ofLp) (v₀, b) := by
-      simp only [Matrix.mulVec, dotProduct, Matrix.submatrix_apply, Fintype.sum_prod_type, w']
-      rw [Finset.sum_comm]
-      simp [Finset.sum_ite_eq']
-    change ‖(A.submatrix (Prod.mk v₀) (Prod.mk v₀) *ᵥ w.ofLp) b‖ ^ 2 ≤ _
-    rw [heq]
-  exact hmv.trans ((Matrix.l2_opNorm_mulVec A w').trans_eq (by rw [hw']))
-
 /-- `qip3InitChannelAdjoint V` is a contraction: `‖Φ₁ᴴ(Y)‖ ≤ ‖Y‖`. -/
 theorem l2_opNorm_qip3InitChannelAdjoint_le (V : QIPVerifier 3 VReg MReg)
     (Y : Matrix VReg VReg ℂ) :
@@ -197,7 +164,8 @@ theorem l2_opNorm_qip3InitChannelAdjoint_le (V : QIPVerifier 3 VReg MReg)
       (star (V.step ⟨0, by decide⟩)).property
   calc ‖qip3InitChannelAdjoint V Y‖
       ≤ ‖V₀ᴴ * (Y ⊗ₖ (1 : Matrix MReg MReg ℂ)) * V₀‖ :=
-        l2_opNorm_submatrix_prod_mk_le V.v0 _
+        Cslib.ForMathlib.Matrix.l2_opNorm_submatrix_le_of_injective
+          (Prod.mk_right_injective V.v0) (Prod.mk_right_injective V.v0) _
     _ ≤ ‖V₀ᴴ * (Y ⊗ₖ (1 : Matrix MReg MReg ℂ))‖ * ‖V₀‖ := norm_mul_le _ _
     _ ≤ (‖V₀ᴴ‖ * ‖Y ⊗ₖ (1 : Matrix MReg MReg ℂ)‖) * ‖V₀‖ :=
         mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
@@ -374,46 +342,46 @@ theorem exists_prover_of_nearFeasible (V : QIPVerifier 3 VReg MReg)
   let Anc := MReg × (VReg × MReg)
   let e : (VReg × MReg) × Anc ≃ VReg × (MReg × Anc) := Equiv.prodAssoc VReg MReg Anc
   let initS : EuclideanSpace ℂ (MReg × Anc) :=
-    padRightAncilla (Equiv.refl Anc) (V.v0, V.m0) φσ
-  have hinitS_norm : ‖initS‖ = 1 := (norm_padRightAncilla _ _ φσ).trans hφσ_norm
+    reindexVec (Equiv.prodAssoc _ _ _) (prodState φσ (ket (V.v0, V.m0)))
+  have hinitS_norm : ‖initS‖ = 1 := by simp [initS, norm_prodState, hφσ_norm]
+  have hinitS_pt : partialTraceRight (pureState initS) = σ := Matrix.ext fun m₁ m₂ => by
+    simpa [initS, Anc, partialTraceRight_apply, pureState_apply, ket_apply,
+      Fintype.sum_prod_type] using congrFun (congrFun hφσ_tr m₁) m₂
   let P₀ : UnitaryProver V Anc := ⟨(V.m0, (V.v0, V.m0)), initS, hinitS_norm, fun _ => 1⟩
-  let ψ₀ : EuclideanSpace ℂ ((VReg × MReg) × Anc) := P₀.stateAfter 0 (by decide)
-  let ψ₀_V : EuclideanSpace ℂ (VReg × (MReg × Anc)) := reindexVec e ψ₀
+  let ψ₀_V : EuclideanSpace ℂ (VReg × (MReg × Anc)) := reindexVec e (P₀.stateAfter 0 (by decide))
   have hψ₀_V_tr : partialTraceRight (pureState ψ₀_V) = qip3Channel1 V σ := by
     rw [pureState_reindexVec, ← partialTraceRight_partialTraceRight_eq,
-      partialTraceRight_stateAfter_zero V P₀, partialTraceRight_padRightAncilla, hφσ_tr]
+      partialTraceRight_stateAfter_zero V P₀, hinitS_pt]
     rfl
   let ψ₁' : EuclideanSpace ℂ ((VReg × MReg) × Anc) :=
-    padRightAncilla (Equiv.prodComm MReg (VReg × MReg)) V.m0 φξ
-  let φξ_full : EuclideanSpace ℂ (VReg × (MReg × Anc)) := reindexVec e ψ₁'
-  obtain ⟨U, hU, hdist⟩ := exists_localUnitary_norm_sub_sq_le_traceNorm ψ₀_V φξ_full
+    reindexVec ((Equiv.prodAssoc _ _ _).trans (Equiv.prodCongr (.refl _) (Equiv.prodComm _ _)))
+      (prodState φξ (ket V.m0))
+  have hψ₁'_pt : partialTraceRight (pureState ψ₁') = ξ := Matrix.ext fun vm₁ vm₂ => by
+    simpa [ψ₁', Anc, partialTraceRight_apply, pureState_apply, ket_apply,
+      Fintype.sum_prod_type] using congrFun (congrFun hφξ_tr vm₁) vm₂
+  obtain ⟨U, hU, hdist⟩ := exists_localUnitary_norm_sub_sq_le_traceNorm ψ₀_V (reindexVec e ψ₁')
     (by simpa only [ψ₀_V, LinearIsometryEquiv.norm_map] using P₀.norm_stateAfter 0 (by decide))
-    (by rw [LinearIsometryEquiv.norm_map, norm_padRightAncilla, hφξ_norm])
+    (by simp [ψ₁', norm_prodState, hφξ_norm])
   let P : UnitaryProver V Anc := ⟨(V.m0, (V.v0, V.m0)), initS, hinitS_norm, fun _ => ⟨U, hU⟩⟩
   let ψ₁_P : EuclideanSpace ℂ ((VReg × MReg) × Anc) :=
     unitaryEquiv (unitaryRight (ι := VReg) ⟨U, hU⟩) (P.stateAfter 0 (by decide))
   have hdiff_norm : ‖ψ₁' - ψ₁_P‖ ≤ Real.sqrt η := by
     have hre : ψ₁_P - ψ₁' = reindexVec e.symm
-        (WithLp.toLp 2 (((1 : Matrix VReg VReg ℂ) ⊗ₖ U) *ᵥ ψ₀_V.ofLp) - φξ_full) := by
-      have hψ₁ : ψ₁_P = reindexVec e.symm (unitaryEquiv (kronUnitary 1 ⟨U, hU⟩) ψ₀_V) := by
-        dsimp only [ψ₁_P, unitaryRight]
-        rw [unitaryEquiv_reindexUnitary]
-        rfl
-      rw [hψ₁, show ψ₁' = reindexVec e.symm φξ_full from
+        (WithLp.toLp 2 (((1 : Matrix VReg VReg ℂ) ⊗ₖ U) *ᵥ ψ₀_V.ofLp) - reindexVec e ψ₁') := by
+      rw [show ψ₁_P = reindexVec e.symm (unitaryEquiv (kronUnitary 1 ⟨U, hU⟩) ψ₀_V) from
+        unitaryEquiv_reindexUnitary _ _ _, show ψ₁' = reindexVec e.symm (reindexVec e ψ₁') from
         ((reindexVec e).symm_apply_apply ψ₁').symm, ← map_sub]
       rfl
-    have hsq : ‖ψ₁' - ψ₁_P‖ ^ 2 ≤ η := by
-      rw [norm_sub_rev, hre, LinearIsometryEquiv.norm_map]
-      refine hdist.trans ?_
-      rw [hψ₀_V_tr, pureState_reindexVec, ← partialTraceRight_partialTraceRight_eq,
-        partialTraceRight_padRightAncilla, hφξ_tr, ← neg_sub, traceNorm_neg]
-      exact htr
-    exact (Real.sqrt_sq (norm_nonneg _)).symm.trans_le (Real.sqrt_le_sqrt hsq)
+    refine (Real.sqrt_sq (norm_nonneg _)).symm.trans_le (Real.sqrt_le_sqrt ?_)
+    rw [norm_sub_rev, hre, LinearIsometryEquiv.norm_map]
+    refine hdist.trans ?_
+    rw [hψ₀_V_tr, pureState_reindexVec, ← partialTraceRight_partialTraceRight_eq,
+      hψ₁'_pt, ← neg_sub, traceNorm_neg]
+    exact htr
   refine ⟨P, ?_⟩
   have hacc_ψ₁' : γ ≤
       acceptProbVec V.acc (unitaryEquiv (unitaryLeft (V.step ⟨1, by decide⟩)) ψ₁') := by
-    rw [qip3_acceptOp_eq, partialTraceRight_padRightAncilla, hφξ_tr]
-    exact hacc
+    rwa [qip3_acceptOp_eq, hψ₁'_pt]
   have hsub := sqrt_acceptProbVec_sub_le V.acc
     (unitaryEquiv (unitaryLeft (V.step ⟨1, by decide⟩)) ψ₁') P.finalState
   have hnorm_final :

@@ -47,7 +47,7 @@ noncommutative Grothendieck modules (`StateExtraction.lean` and `CompletelyBound
   `Cslib.Analysis.Grothendieck.norm_bilin_le_bilinOpNorm`: basic properties of `bilinOpNorm`.
 * `Cslib.Analysis.Grothendieck.hermitian_sq_le_one_of_norm_le_one`,
   `Cslib.Analysis.Grothendieck.norm_sq_le_trace_sq_herm`: Loewner and trace bounds (using
-  `Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm` from
+  `Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm` from
   `CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral`).
 * `Cslib.Analysis.Grothendieck.hermitianClamp_add_tail`,
   `Cslib.Analysis.Grothendieck.norm_hermitianClamp_le`,
@@ -179,7 +179,7 @@ theorem hermitian_sq_le_one_of_norm_le_one {H : Matrix m m ℂ} (hH : H.IsHermit
   refine cfc_le_one _ H fun x hx => ?_
   obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
   have hi : |hH.eigenvalues i| ≤ 1 :=
-    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_l2OpNorm hH i).trans hnorm
+    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hnorm
   nlinarith [sq_abs (hH.eigenvalues i), abs_nonneg (hH.eigenvalues i)]
 
 /-- Spectral clamp of a Hermitian matrix `H` at threshold `a`:
