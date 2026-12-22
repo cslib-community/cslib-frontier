@@ -54,6 +54,20 @@ session can change that session's entries. A read can span sessions in superposi
 with a classical read from a fixed cache, including the resulting table. The call count in
 `resource_isBounded` does not bound the cost of storing that table.
 
+The [ideal wrapper](../../CslibFrontier/Crypto/Protocols/UC/Quantum/ProgrammingWrapper.lean)
+lets the simulator supply updates through the functionality's control port. The wrapper fixes
+the session. Its controller remains inaccessible to direct adversary calls even under full
+party corruption. The [two-session execution](../../CslibFrontierTests/Crypto/UCQuantumAuthenticated.lean)
+checks a rejected direct write, a forwarded write and a foreign controller's updates between
+coherent reads. Ordinary delivery still uses the original functionality.
+
+The [routed setup](../../CslibFrontier/Crypto/Protocols/UC/Quantum/RoutedSetup.lean)
+samples one immutable table per target domain and one for the other sessions. Check
+`Memory.project_program` for the reply and log update, and `routed_runEq` for equality
+from initialization through adaptive calls. The test also measures a reply and writes the
+result in another session before a second query. These results concern logical gates.
+Counting gates or estimating the runtime of a log lookup requires a separate argument.
+
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live
 in both

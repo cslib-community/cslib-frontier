@@ -152,6 +152,27 @@ structure VecTask where
   | .corr i => 16 + 6 * T + 2 * i
   | .copyBin _ => 20 + 8 * T
 
+/-- The kind of the left factors of the products of a task of kind `kind`, with `rounds`
+correction rounds. The hierarchy has `0 < rounds`; `rounds - 1` keeps the function total, so that
+it reduces by `rfl`. -/
+@[expose] def RowKind.leftFactor {S : Type} (rounds : ℕ) : RowKind S → Option (RowKind S)
+  | .pilotCorr (i + 1) | .score (i + 1) => some (.pilotCorr i)
+  | .corr (i + 1) => some (.corr i)
+  | .copyBin _ => some (.corr (rounds - 1))
+  | _ => none
+
+/-- The correction kinds `pilotCorr` and `corr`, whose tasks have narrow multipliers. They are
+the kinds of the left factors of products. -/
+@[expose] def RowKind.isCorrection {S : Type} : RowKind S → Bool
+  | .pilotCorr _ | .corr _ => true
+  | _ => false
+
+/-- Whether a task of kind `kind` with preparation bit `prep` is supported on the usage mask.
+These are also the tasks with a preparation: every task but a score or a preparation itself. -/
+@[expose] def RowKind.masked {S : Type} : RowKind S → Bool → Bool
+  | .score _, _ => false
+  | _, prep => !prep
+
 /-- The distance of the ranks of two stages. -/
 @[expose] def stageLag (T : ℕ) : ℕ := 50 + 8 * T
 
@@ -195,6 +216,13 @@ variable (B : HierarchyBase HP) (e₀ : ZMod P → ℝ)
   | .pilotCorr i => some (i + 1)
   | .corr _ => some HP.k
   | _ => none
+
+omit [Fact P.Prime] in
+/-- The tasks with detectors are those of correction kind. -/
+theorem RowTask.detectors_isSome (τ : RowTask P HP) :
+    τ.detectors.isSome = τ.kind.isCorrection := by
+  unfold RowTask.detectors
+  cases τ.kind <;> rfl
 
 variable (HP P) in
 /-- The base of the copies. -/

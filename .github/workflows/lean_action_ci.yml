@@ -258,6 +258,14 @@ jobs:
       # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
       - name: "Playground Lean declaration links"
         run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
+      # These suites also look up names in the library. The nightly documentation build runs them
+      # before publishing, so a rename that breaks one stops the site. `test_viz.py` reads no
+      # library data and needs the plotting packages, so it is left to that build and viz.yml.
+      - name: "Website tests that read the library"
+        run: |
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/class_inclusions
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/maps
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/viz --pattern 'test_[!v]*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
   # `main` has saved the `.lake/packages` entry for the current pins
@@ -1357,11 +1365,8 @@ jobs:
         run: |
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
-      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
-      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
-      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
-      # or description edit also satisfies `policy/review.md`, whose author-review requirement
-      # still applies to every accepted format.
+      # Optional checklist and receipt feedback on the PR body snapshot only.
+      # Reviewers verify the diff and discussion under policy/review.md.
       - name: "Quality pass notice (advisory)"
         continue-on-error: true
         timeout-minutes: 2
