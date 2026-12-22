@@ -32,7 +32,7 @@ variable {r w : ℕ}
 /-- Run a row and move the cursor to the end if its verdict is zero. -/
 private def visit (link last : Code .exact r) (flag : Fin r) : Code .exact (r + 3) :=
   .seq (RegisterLoop.visit link last) (.branch (.lt (bank flag) one)
-    (.op (.copy ptr stop)) (.op (.copy ptr ptr)))
+    (.op (.copy ptr stop)) .skip)
 
 /-- The table driver uses the same three control registers for any number of rows. -/
 def code (link last : Code .exact r) (flag : Fin r) : Code .exact (r + 3) :=
@@ -43,7 +43,8 @@ def code (link last : Code .exact r) (flag : Fin r) : Code .exact (r + 3) :=
   ⟨Fin.append (fun _ : Fin r => 1) ![base, base + r * count, 1], mem⟩
 
 /-- Successful visits continue on the produced graph. The rejecting constructor needs only
-the run of the first rejected row, however many public rows remain. -/
+the run of the first rejected row, however many public rows remain. The four natural
+indices are the table base, row count, time allowance and number of rows visited. -/
 inductive Chain (w : ℕ) (link last : Code .exact r) (flag : Fin r) :
     ℕ → ℕ → ℕ → ℕ → (ℕ → ℕ) → (ℕ → ℕ) → Bool → Prop where
   | nil (base : ℕ) (mem : ℕ → ℕ) : Chain w link last flag base 0 0 0 mem mem true
@@ -58,18 +59,20 @@ inductive Chain (w : ℕ) (link last : Code .exact r) (flag : Fin r) :
       Chain w link last flag base (more + 1) (cost + tail) (used + 1) mem final answer
 
 /-- The driver clock and cursor fit bound use only the rows physically read.
-The last memory and verdict are those at rejection or at the end of the table. -/
+The full table endpoint in `stop` need not fit. Callers seeking bounded
+initial data must check it separately. The last memory and verdict are
+those at rejection or at the end of the table. -/
 theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : ℕ}
     {mem final : ℕ → ℕ} {answer : Bool}
     (chain : Chain w link last flag base count cost used mem final answer)
     (fit : Fits w (base + r * used)) :
     ∃ z, ExecWithin w (code link last flag) (initial base count mem) z
-        (cost + (2 * r + 8) * used + 2) ∧
+        (cost + (2 * r + 7) * used + 2) ∧
       z.mem = final ∧ z.regs (bank flag) = answer.toNat := by
   have hr : 0 < r := Nat.zero_lt_of_lt flag.isLt
   suffices loop : ∀ (x : Data (r + 3)), x.mem = mem → x.regs ptr = base →
       x.regs stop = base + r * count → x.regs one = 1 → x.regs (bank flag) = 1 →
-      ∃ z, ExecWithin w (code link last flag) x z (cost + (2 * r + 8) * used + 2) ∧
+      ∃ z, ExecWithin w (code link last flag) x z (cost + (2 * r + 7) * used + 2) ∧
         z.mem = final ∧ z.regs (bank flag) = answer.toNat by
     apply loop _ rfl <;> simp [initial, ptr, stop, one, bank, Fin.append_right, Fin.append_left]
   have go {x : Data (r + 3)} {b k : ℕ} (hp : x.regs ptr = b)
@@ -119,7 +122,7 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
     obtain ⟨u, later, image, verdict⟩ :=
       ih fit z zm zp (zs.trans (hs.trans (range more))) zo bit
     refine ⟨u, (ExecWithin.loop_iter (go hp hs) (block.seq (ExecWithin.branch_neg admitted
-      (ExecWithin.copy_self (d := ptr)))) later).mono ?_, image, verdict⟩
+      (Cslib.Program.ExecWithin.skip (T := 0)))) later).mono ?_, image, verdict⟩
     rw [Nat.mul_succ]
     omega
 
