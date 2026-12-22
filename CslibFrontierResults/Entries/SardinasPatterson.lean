@@ -19,10 +19,7 @@ register_result "sardinas-patterson-finite-word-codes" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 3.2 (finite-language, unrestricted-concatenation specialization)",
-      locator := "Section 3, p. 527 (Theorem 3.2); Section 4, p. 533" },
-    { paper := SardinasPatterson1953,
-      theorem := unverified,
-      locator := "pp. 104–108" }
+      locator := "Section 3, p. 527 (Theorem 3.2); Section 4, p. 533" }
   ]
   theorems := [
     Cslib.Language.isUniquelyDecodable_iff_not_isResidual_nil,
@@ -35,7 +32,16 @@ register_result "sardinas-patterson-finite-word-codes" where
     Cslib.Language.initialResiduals_eq_empty_iff,
     Cslib.Language.reachResiduals_eq_empty_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-sardinas-patterson-finite-word-codes at commit 2ce9e36e0a failed on the \
+    citation only: \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957785652. \
+    After the locator and scope were corrected, the re-check by claude-source-sardinas-recheck \
+    at commit 080fb0d367 passed against JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan \
+    SHA-256 10c9ada5…a83bab, printed pp. 522, 525–527 and 533 rendered as images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957966785; \
+    SardinasPatterson1953 was not inspected; agent review, not human review."
   scope := "Proves the Sardinas–Patterson characterization for arbitrary languages \
     `S : Set (List α)` over an arbitrary alphabet `α` against Mathlib's \
     `InformationTheory.IsUniquelyDecodable S` (injectivity of `List.flatten` on lists of \
@@ -47,4 +53,5 @@ register_result "sardinas-patterson-finite-word-codes" where
     specialization of Theorem 3.2 (Jürgensen and Konstantinidis 1997, Section 3, p. 527), \
     which Section 4, p. 533 names as the Sardinas–Patterson theorem. The chapter supports \
     the decidability statement for finite languages; the residual characterization itself \
-    is from SardinasPatterson1953, whose text has not been inspected."
+    is from Sardinas and Patterson (1953, IRE Convention Record, pp. 104–108, cited by the \
+    chapter as [115]), whose text has not been inspected."
