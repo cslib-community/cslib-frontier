@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectionDecoder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshWidths
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshTemplateLocality
 
 /-!
 # Decoding a translated refresh tape
@@ -55,7 +54,9 @@ theorem refresh_read_shift {K D : Type} [CommSemiring K] [Fintype D]
   refine ⟨j, hit, termNetwork_width_shift L t hn nl slots hw term (terms j) ?_⟩
   intro y
   funext e
-  rw [BundlePlan.PortTerm.width_eq_indexed (ip' j), BundlePlan.PortTerm.width_eq_indexed ip,
+  rw [((terms j).template (shiftNum t y)).width_eq e, (term.template y).width_eq e,
+    ← (ip' j).copies_eq, ← ip.copies_eq, ← (ip' j).header_eq, ← ip.header_eq,
+    ← (ip' j).payload_eq, ← ip.payload_eq,
     rows', rows, same, shiftNum_involutive, blockWidth_shift L t hw y]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
