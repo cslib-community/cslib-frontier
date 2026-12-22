@@ -31,7 +31,17 @@ register_result "vadhan2016-private-pac" where
     Cslib.Privacy.differentiallyPrivate_privateERM,
     Cslib.Privacy.isPrivatePACLearner_privateERM_of_finite
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent primary-source check (not human \
+    review) by tholop-source-20935 at commit a0c2d6677d19 against Vadhan2016 (August 9, 2016 \
+    tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692: §8.1 Definition 8.2 and \
+    Theorem 8.3 with proof, printed pp. 67–68 / PDF pp. 68–69, cross-checked with §1.4 \
+    Definition 1.1 p. 6 / PDF p. 7, §2.1 p. 14 / PDF p. 15, and §4.1 Proposition 4.2 pp. 28–29 / \
+    PDF pp. 29–30), inspecting all opened definitions, all 3 registered theorems, all 3 \
+    registered corollaries, ncard_le_add_one_pow_of_shatters, docstrings, scope, and \
+    CslibFrontierTests.Privacy.PrivatePAC witnesses (6-point check PASS; \
+    https://github.com/cslib-community/cslib-frontier/pull/20935)."
   scope := "Information-theoretic / semantic private PAC learning (Definition 8.2) via the \
     discrete PMF exponential-mechanism learner privateERM over a finite nonempty concept class H \
     under HammingAdjacent. Primary theorems establish properness (privateERM_support_subset: \
