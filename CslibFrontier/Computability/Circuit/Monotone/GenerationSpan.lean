@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Generation
 public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
 public import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Computability.Circuit.SpanProgram.RankLowerBound
+import CslibFrontier.Computability.Circuit.SpanProgram.Restriction
 import CslibFrontier.Computability.Communication.Lifting.ProtocolRank
 import CslibFrontier.Computability.Pebbling.LiftedRank
 
@@ -96,33 +97,15 @@ theorem exists_spanProgram_of_wiring {F : Type*} [Field F] {m n : ℕ} (e : Fin 
       P.Accepts (univ.filter fun i => x i = true) ↔ f (x ∘ e) = true) :
     ∃ Q : MonotoneSpanProgram F (Fin m), Q.size ≤ P.size ∧ ∀ x : BitString m,
       Q.Accepts (univ.filter fun i => x i = true) ↔ f x = true := by
-  let Q : MonotoneSpanProgram F (Fin m) :=
-    { tailDim := P.tailDim, rowDim := P.rowDim ∘ e, matrix := fun i => P.matrix (e i) }
-  have he (s : Finset (Fin m)) : Q.Accepts s ↔ P.Accepts (s.map e) := by
-    refine not_iff_not.mp ⟨fun h => ?_, fun h => ?_⟩
-    · obtain ⟨v, h0, hker⟩ := Q.exists_nullVector_of_not_accepts h
-      refine P.not_accepts_of_exists_nullVector v h0 ?_
-      intro i hi
-      obtain ⟨j, hj, rfl⟩ := mem_map.mp hi
-      exact hker j hj
-    · obtain ⟨v, h0, hker⟩ := P.exists_nullVector_of_not_accepts h
-      exact Q.not_accepts_of_exists_nullVector v h0 fun j hj =>
-        hker (e j) (mem_map.mpr ⟨j, hj, rfl⟩)
-  refine ⟨Q, ?_, ?_⟩
-  · have hh : Q.size = ∑ i ∈ univ.map e, P.rowDim i := (sum_map univ e P.rowDim).symm
-    rw [hh]
-    exact sum_le_sum_of_subset (subset_univ _)
-  intro x
+  refine ⟨P.restrict e, P.size_restrict_le e, fun x => ?_⟩
   let s := univ.filter fun i => x i = true
   let y : BitString n := fun j => decide (j ∈ s.map e)
-  have hy : y ∘ e = x := by
-    funext i
-    simp [y, s]
+  have hy : y ∘ e = x := funext fun i => by simp [y, s]
   have hsy : univ.filter (fun i => y i = true) = s.map e := by
     ext
     simp [y]
   have hp := hP y
   rw [hsy, hy] at hp
-  exact (he s).trans hp
+  exact (P.accepts_restrict e s).trans hp
 
 end Cslib.Circuits.Monotone

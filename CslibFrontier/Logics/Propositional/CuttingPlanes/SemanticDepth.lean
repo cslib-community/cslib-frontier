@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
-import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
+import CslibFrontier.Logics.Propositional.CuttingPlanes.Partition
 
 /-!
 # Depth of binary semantic Cutting Planes
@@ -64,7 +64,7 @@ namespace StabbingPlanes
 /-- A binary semantic refutation by integer inequalities yields a real protocol
 for finding a false clause. Each inference costs at most one comparison along
 the selected branch, regardless of how often lines are reused. -/
-theorem exists_realProtocol_of_semanticCP {X Y : Type*} [Finite X] [Finite Y]
+theorem exists_realProtocol_of_semanticCP {X Y : Type*}
     [DecidableEq X] [DecidableEq Y] {φ : CNF (X ⊕ Y)} {D : Fin k → Set (X ⊕ Y → Bool)}
     {depth : Fin k → ℕ} {j : Fin k}
     (h : IsSemanticDerivationAtDepth ((fun J : Ineq (X ⊕ Y) => {σ | J.Holds σ}) '' φ.toIneqs)
@@ -88,16 +88,16 @@ theorem exists_realProtocol_of_semanticCP {X Y : Type*} [Finite X] [Finite Y]
       · obtain ⟨L, hL, hdL⟩ := ih l hl
         obtain ⟨R, hR, hdR⟩ := ih r hr
         obtain ⟨J, hJ⟩ := he l
-        obtain ⟨a, b, hab⟩ := Communication.Lifting.exists_weights_not_holds_iff J
-        refine ⟨.query (fun x => (a x : ℝ)) (fun y => (b y : ℝ)) L R, ?_, ?_⟩
+        refine ⟨.query (fun x => (Ineq.leftSumOn id J.coeff x : ℝ))
+          (fun y => ((J.bound - Ineq.rightSumOn id J.coeff y : ℤ) : ℝ)) L R, ?_, ?_⟩
         · intro x y hfalse
           rw [RealProtocol.run]
           split
           · next hnot =>
-            rw [Int.cast_lt, hab] at hnot
+            rw [Int.cast_lt, J.leftSum_lt_sub_rightSum_iff] at hnot
             exact hL x y (by rw [hJ]; exact hnot)
           · next hh =>
-            rw [Int.cast_lt, hab] at hh
+            rw [Int.cast_lt, J.leftSum_lt_sub_rightSum_iff] at hh
             have hmem : Sum.elim x y ∈ D l := by rw [hJ]; exact not_not.mp hh
             exact hR x y (fun hmem' => hfalse (hsub ⟨hmem, hmem'⟩))
         · rw [RealProtocol.depth]
