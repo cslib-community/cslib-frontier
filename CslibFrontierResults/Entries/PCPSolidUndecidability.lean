@@ -45,4 +45,5 @@ register_result "pcp-solid-code-undecidability" where
     after `β(i_0)` on p. 582 is the `¢` of that encoding. The linear grammar generating the \
     language is not formalized; the language is defined directly as the set of words, so the \
     statement is about the computable family `P ↦ pcpSolidLanguage P` rather than about \
-    grammars as input; the grammar-level statement remains open under #14856."
+    grammars as input; the grammar-level statement is the entry \
+    `linear-grammar-prefix-suffix-solid-code-undecidability`."

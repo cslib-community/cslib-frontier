@@ -54,5 +54,6 @@ register_result "pcp-prefix-suffix-code-undecidability" where
     suffix dependence by proper containment and `𝓛₄₋ₚₛ = 𝓛ₚ ∪ 𝓛ₛ` (pp. 550–551), the \
     disjunction `IsPrefixFree ∨ IsSuffixFree` matches `4`-ps-codes because the language excludes \
     the empty word. The solid-code part of Theorem 9.5 is the separate entry \
-    `pcp-solid-code-undecidability`. The linear grammars are not formalized; the grammar-level \
-    statement remains open under #14856."
+    `pcp-solid-code-undecidability`. The linear grammars are not formalized here; the \
+    grammar-level statement is the entry \
+    `linear-grammar-prefix-suffix-solid-code-undecidability`."

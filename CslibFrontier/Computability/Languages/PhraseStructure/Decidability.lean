@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 import CslibFrontier.Foundations.Data.List.ListsUpTo
 import CslibFrontier.Foundations.Data.List.Primrec
 
