@@ -61,7 +61,7 @@ normal-path / prefix-delete / frame transitions) in
 * `mem_rawWaitFromSorted_iff`, `length_rawWaitFromSorted`,
   `canonSubtreeWaitEntries_eq_rawWaitFromSorted`, `canonFullWait_eq_nil_of_card_le`: exact
   waiting-list membership and length, canonical snapshot invariance, and full-tree vanishing under
-  per-node capacity bounds.
+  a single-node capacity bound.
 * `canonDrainedExtLvl_of_getElem?`, `stepWaitSubtreeRehash_outside`,
   `mem_stepWaitSubtreeRehash_strictAncestor_iff`: drained external-level recovery, outside-subtree
   frame preservation, and strict-ancestor membership characterization for `stepWaitSubtreeRehash`.
@@ -429,14 +429,11 @@ theorem canonFullWait_eq_canonSubtreeWaitEntries (P : TreeSchedule) (g : P.SeedA
   dsimp only [canonFullWait]
   exact dite_eq_left ⟨h2j, hj, u.isLt⟩
 
-/-- If every level-`j` node in `u`'s level-`1` root subtree has at most `P.tableCap j` active keys,
-then `canonFullWait P g S j u.val = []`. -/
+/-- If node `(j, u)` (`2 ≤ j ≤ P.depth`) has at most `P.tableCap j` active keys, then
+`canonFullWait P g S j u.val = []`. -/
 theorem canonFullWait_eq_nil_of_card_le {P : TreeSchedule} {g : P.SeedAssignment}
     {S : Finset (Fin P.paddedUniv)} {j : ℕ} (h2j : 2 ≤ j) (hj : j ≤ P.depth)
-    (u : Fin (P.numNodes j))
-    (hcap : ∀ v : Fin (P.numNodes j),
-      P.InSubtree 1 (P.ancestorAt (Nat.one_le_of_lt h2j) u) j v →
-      (g.activeAt S j hj v).card ≤ P.tableCap j) :
+    (u : Fin (P.numNodes j)) (hcap : (g.activeAt S j hj u).card ≤ P.tableCap j) :
     canonFullWait P g S j u.val = [] := by
   rw [canonFullWait_eq_canonSubtreeWaitEntries P g S h2j hj u]
   dsimp only [canonSubtreeWaitEntries]
@@ -449,36 +446,35 @@ theorem canonFullWait_eq_nil_of_card_le {P : TreeSchedule} {g : P.SeedAssignment
       fun h he => Nat.ne_of_lt h (congrArg _ he)
   have hxk_inj : Function.Injective xk := fun a b hab =>
     Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hab)
-  have hfiber : ∀ (m : ℕ) (hm : m ≤ P.depth), j = m → ∀ v : Fin (P.numNodes m),
-      ((canonUnplacedDown P g xk (P.depth - j) (Nat.sub_le _ _)).filter fun i =>
-        g.nodeAt m hm (xk i) = v).card ≤ P.tableCap m := by
-    rintro m hm rfl v
-    set F := (canonUnplacedDown P g xk (P.depth - j) (Nat.sub_le _ _)).filter fun i =>
-      g.nodeAt j hj (xk i) = v
-    rcases F.eq_empty_or_nonempty with hF | ⟨i₀, hi₀⟩
-    · rw [hF, Finset.card_empty]
-      exact Nat.zero_le _
-    · have hmem : ∀ i ∈ F, xk i ∈ g.activeAt S j hj v := fun i hi => by
-        have hact1 := mem_activeAt_of_mem_canonLeafSortedList (List.getElem_mem i.isLt)
-        exact TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr
-          ⟨(TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hact1).1, (Finset.mem_filter.mp hi).2⟩
-      have hsub : P.InSubtree 1 u₁ j v := by
-        refine ⟨Nat.one_le_of_lt h2j, ?_⟩
-        have hact1 := mem_activeAt_of_mem_canonLeafSortedList (List.getElem_mem i₀.isLt)
-        rw [← (Finset.mem_filter.mp hi₀).2, g.ancestorAt_nodeAt (Nat.one_le_of_lt h2j) hj (xk i₀)]
-        exact (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hact1).2
-      rw [← Finset.card_image_of_injective F hxk_inj]
-      exact (Finset.card_le_card (Finset.image_subset_iff.mpr hmem)).trans (hcap v hsub)
-  have hempty : canonUnplacedDown P g xk (P.depth - j + 1)
-      (Nat.succ_le_of_lt (Nat.sub_lt (Nat.lt_of_lt_of_le Nat.zero_lt_two P.two_le_depth)
-        (Nat.lt_of_lt_of_le Nat.zero_lt_two h2j))) = ∅ :=
-    canonUnplacedDown_eq_empty_of_card_le _
-      (hfiber (P.depth - (P.depth - j)) (Nat.sub_le _ _) (Nat.sub_sub_self hj).symm)
   refine List.eq_nil_of_length_eq_zero ?_
-  rw [length_rawWaitFromSorted h2j hj u, hempty, Finset.filter_empty, Finset.card_empty]
+  rw [length_rawWaitFromSorted h2j hj u, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  intro k hk
+  rw [canonUnplacedDown] at hk
+  obtain ⟨hkU, hrank⟩ := Finset.mem_filter.mp hk
+  intro hku
+  set U := canonUnplacedDown P g xk (P.depth - j) (Nat.sub_le _ _)
+  have hle : ∀ (m : ℕ) (hm : m ≤ P.depth), j = m →
+      (U.filter fun i => g.nodeAt m hm (xk i) = g.nodeAt m hm (xk k)).orderedRank k <
+        P.tableCap m := by
+    rintro m hm rfl
+    set F := U.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk k)
+    have hlt : F.orderedRank k < F.card :=
+      Finset.mem_range.mp (Finset.image_orderedRank F ▸
+        Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨hkU, rfl⟩))
+    have hF_le : F.card ≤ (g.activeAt S j hj u).card := by
+      rw [← Finset.card_image_of_injective F hxk_inj]
+      refine Finset.card_le_card (Finset.image_subset_iff.mpr fun i hi => ?_)
+      have hact1 := mem_activeAt_of_mem_canonLeafSortedList (List.getElem_mem i.isLt)
+      exact TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr
+        ⟨(TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hact1).1,
+          (Finset.mem_filter.mp hi).2.trans hku⟩
+    exact hlt.trans_le (hF_le.trans hcap)
+  exact Nat.not_le.mpr (hle (P.depth - (P.depth - j)) (Nat.sub_le _ _) (Nat.sub_sub_self hj).symm)
+    hrank
 
-/-- Canonical external-slot level `extLvl r` drained from `(we_pre ℓ₀ u₀)` (plus trailing `1` for
-`opMode = 1`) during localized subtree rehash for `1 ≤ ℓ₀ ≤ P.depth`. -/
+/-- Canonical external-slot level `extLvl r` drained from `(we_pre ℓ₀ u₀)` during localized subtree
+rehash for `1 ≤ ℓ₀ ≤ P.depth`. Returns `1` on an unmatched `some` entry or when the `r`-th lookup
+is `none` with `opMode = 1`, and falls back to `0` when the lookup is `none` with `opMode ≠ 1`. -/
 @[expose] noncomputable def canonDrainedExtLvl (P : TreeSchedule) (g_old : P.SeedAssignment)
     (S_pre : Finset (Fin P.paddedUniv)) (we_pre : WaitEntries) (opMode ℓ₀ : ℕ)
     (h1₀ : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀)) (r : ℕ) : ℕ :=
@@ -606,7 +602,7 @@ theorem mem_stepWaitSubtreeRehash_strictAncestor_iff (P : TreeSchedule)
     let u := P.ancestorAt hlt.le u₀
     let hj : j ≤ P.depth := hlt.le.trans hℓ₀
     let we_pre :=
-      if opMode = 2 ∧ 2 ≤ ℓ₀ then
+      if opMode = 2 then
         stepWaitDeleteAt P we_old ℓ₀ u₀.val (g_old.idAt ℓ₀ h1₀ hℓ₀ key).val
       else we_old
     let S_pre := if opMode = 2 then S_old.erase key else S_old
@@ -627,11 +623,12 @@ theorem mem_stepWaitSubtreeRehash_strictAncestor_iff (P : TreeSchedule)
       ((idCur, idPrev) ∈ we_pre j u.val ∧ idCur ∉ dropIds) := by
   intro u₀ u hj we_pre S_pre xs xk hrem U_ext extLvl dropIds
   have hnot_sub : ¬ P.InSubtree ℓ₀ u₀ j u := fun ⟨hle, _⟩ => Nat.not_le.mpr hlt hle
+  have h2₀ : 2 ≤ ℓ₀ := Nat.le_of_lt (lt_of_le_of_lt h2j hlt)
   dsimp only [stepWaitSubtreeRehash]
   rw [dite_eq_left ⟨h2j, hj, u.isLt⟩, Fin.eta, ite_eq_right hnot_sub, dite_eq_left hlt,
     ite_eq_left rfl]
-  simp only [List.mem_append, List.mem_map, List.mem_reverse, List.mem_filter, List.mem_finRange,
-    true_and, decide_eq_true_eq, Prod.mk.injEq]
+  simp only [h2₀, and_true, List.mem_append, List.mem_map, List.mem_reverse, List.mem_filter,
+    List.mem_finRange, true_and, decide_eq_true_eq, Prod.mk.injEq]
   exact ⟨fun h => h.imp (fun ⟨i, ⟨hi, hlt'⟩, h1, h2⟩ => ⟨i, hi, hlt', h1, h2⟩) id,
     fun h => h.imp (fun ⟨i, hi, hlt', h1, h2⟩ => ⟨i, ⟨hi, hlt'⟩, h1, h2⟩) id⟩
 
@@ -718,8 +715,8 @@ private example :
       (fun a b _ => Subsingleton.elim a b) ((Finset.image_const Finset.univ_nonempty x).trans
         (Finset.filter_true_of_mem fun y hy => congrArg (g.nodeAt 1 h1d) (Finset.mem_singleton.mp
           hy)).symm) (fun _ _ _ => le_rfl) le_rfl P.two_le_depth u₂,
-    canonFullWait_eq_nil_of_card_le le_rfl P.two_le_depth u₂ fun _ _ =>
-      (Finset.card_filter_le _ _).trans_eq (Finset.card_singleton x),
+    canonFullWait_eq_nil_of_card_le le_rfl P.two_le_depth u₂
+      ((Finset.card_filter_le _ _).trans_eq (Finset.card_singleton x)),
     canonDrainedExtLvl_of_getElem? (congrArg (·[0]?) (ite_eq_left ⟨rfl, rfl⟩ : we_hit 2 u₂.val = _))
       (fun _ ha _ hb _ => (hmemx ha).trans (hmemx hb).symm)
       (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨Finset.mem_singleton_self x, rfl⟩) rfl,
