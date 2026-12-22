@@ -634,7 +634,7 @@ theorem gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin {n mbar w η η_R bo
       (hcenter κ) (hsSq κ)
       (by
         have hhalf := ForMathlib.ZLattice.half_le_smoothingParameter_intLatticeReal
-          (hεe0 κ) (hεe1 κ)
+          (hεe0 κ) (hεe1 κ).le
         linarith only [hhalf, hη2 κ])
       (ht κ) (hεz0 κ) (hεz_le κ) (hηz κ) (hprec κ)) hLWE
 

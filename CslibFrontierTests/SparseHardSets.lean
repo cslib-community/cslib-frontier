@@ -272,20 +272,25 @@ example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
       cases n with
       | zero => simp at hw
       | succ n =>
-        rw [List.replicate_succ, List.cons_le_cons_iff']
+        rw [List.replicate_succ, Cslib.ForMathlib.List.cons_le_cons_iff']
         cases b
         · exact .inl rfl
         · exact .inr ⟨rfl, ih n (by simpa using hw)⟩
 
 /-! ### Unified sparse-hardness corollaries and universe polymorphism -/
 
-/-- `Fortune.SAT_mem_P` and `Mahaney.SAT_mem_P` preserve universe polymorphism (`β : Type 1`). -/
+/-- `Fortune.SAT_mem_P`, `Mahaney.SAT_mem_P`, `coNPHard.P_eq_NP_of_mem_SPARSE`, and
+`NPHard.P_eq_NP_of_mem_SPARSE` preserve universe polymorphism (`β : Type 1`). -/
 example {S : Set (ULift.{1} (List Bool))}
     (encU : ULift.{1} (List Bool) ↪ List Bool)
     (hS : S ∈ SPARSE encU) :
     (PolyTimeReducible encCNF encU UNSAT S → SAT ∈ P encCNF) ∧
-    (PolyTimeReducible encCNF encU SAT S → SAT ∈ P encCNF) :=
-  ⟨Fortune.SAT_mem_P hS, Mahaney.SAT_mem_P hS⟩
+    (PolyTimeReducible encCNF encU SAT S → SAT ∈ P encCNF) ∧
+    (coNPHard encU S → P encCNF = NP encCNF) ∧
+    (NPHard encU S → P encCNF = NP encCNF) :=
+  ⟨Fortune.SAT_mem_P hS, Mahaney.SAT_mem_P hS,
+    fun h => coNPHard.P_eq_NP_of_mem_SPARSE h hS encCNF,
+    fun h => NPHard.P_eq_NP_of_mem_SPARSE h hS encCNF⟩
 
 /-- Under `P ≠ NP`, no sparse set is hard for `NP` or `coNP` under many-one, one-query,
 conjunctive, or bounded truth-table reductions. -/

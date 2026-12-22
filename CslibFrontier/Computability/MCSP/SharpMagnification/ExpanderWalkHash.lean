@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
+public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
-import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.SmallBias.Powering
@@ -23,20 +25,22 @@ import Mathlib.Tactic.Positivity
 # Expander-walk linear hash and steps after CLY22
 
 Fixed-`n` steps after Chen, Li, and Yang, CCC 2022, ECCC TR22-086 (Constructions 4–5 and
-Theorems 1.1, 3.9, 4.1, and 4.5). These are not those theorems: the seed type is an arbitrary
-finite nonempty type, and the asymptotic magnification statements stay open (#14011).
+Theorems 1.1, 3.9, 4.1, and 4.5). In this module the seed type is an arbitrary finite nonempty
+type and statements are for a fixed `n`; see `ExplicitExpanderWalkHash.lean` and
+`AsymptoticHash.lean` for the explicit binary-seeded polylogarithmic-seed hash family and
+`AsymptoticMagnification.lean` for the full asymptotic magnification endpoints.
 
 1. **Expander-walk linear hash (`exists_expanderWalkHashB2_seed_le`, after CLY22 Lemma 3.5):**
-   A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
-   the family is not proved explicit, and the output length is fixed (#14011).
+   Fixed-`n` nonuniform version (lifted to an explicit binary-seeded polynomial-time family in
+   `ExplicitExpanderWalkHash.lean`).
    Combining an AGHP `1/10`-biased powering space
    (`Cslib.BitString.exists_isSmallBias_uniformOfFintype_map`) with a walk on the lazy `16`-regular
    shear-translation expander `(Cslib.RotationMap.shearTranslation (2 ^ w)).lazy` yields an
    `AlmostUniversalHashB2 n ℓ (n * ℓ + 1) ((1 - 1 / 20480) ^ ℓ)` family.
 2. **Composed hash (`exists_sharpAlmostUniversalHashB2`,
    `exists_sharpAlmostUniversalHashB2_logSq`), after CLY22 Theorem 3.9:**
-   A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
-   the family is not proved explicit, and each statement is for a fixed `n` (#14011).
+   Fixed-`n` nonuniform version (lifted to an explicit binary-seeded polylogarithmic-seed family
+   in `AsymptoticHash.lean`).
    Composing `exists_moderateHashB2` with `exists_expanderWalkHashB2_seed_le`
    via `AlmostUniversalHashB2.comp` yields, for all `n ≥ 2 ^ 128` and
    `1 ≤ ℓ ≤ clyLogSqOutputLength n` (`L = Nat.log 2 n`, `LL = Nat.log 2 L`), an
@@ -48,11 +52,10 @@ finite nonempty type, and the asymptotic magnification statements stay open (#14
 3. **Magnification steps (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
    `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`,
    `gapMCSP_sharp_magnification_of_subquadratic`):**
-   A step after CLY22 (not that theorem). Fixed-`n` and fixed-`m` instantiations of the
-   contrapositive bridges in `SharpMagnification.lean`. The seed type is an arbitrary finite
-   nonempty type, the hash is not proved explicit, and the asymptotic magnification statements
-   stay open (#14011). `gapMCSP_sharp_error_lt_one_of_subquadratic` shows the one-sided error is
-   strictly below `1` for `m ≥ 2 ^ 17` and
+   Fixed-`n` and fixed-`m` instantiations of the contrapositive bridges in
+   `SharpMagnification.lean` (lifted to asymptotic magnification endpoints in
+   `AsymptoticMagnification.lean`). `gapMCSP_sharp_error_lt_one_of_subquadratic` shows the
+   one-sided error is strictly below `1` for `m ≥ 2 ^ 17` and
    `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`.
 
 ## References
@@ -143,6 +146,51 @@ end CollisionFactor
 
 section ExpanderWalkHash
 
+/-- On a finite nonempty space `V`, the uniform expectation of the Walsh character `chi ℝ S (f v)`
+equals `2 * dens {v | parityOn S (f v) = false} - 1`. -/
+theorem expect_chi_eq_two_mul_dens_sub_one {V : Type*} [Fintype V] [Nonempty V] {n : ℕ}
+    (S : Finset (Fin n)) (f : V → BitString n) :
+    Finset.univ.expect (fun v : V => chi ℝ S (f v)) =
+      2 * (Finset.dens (Finset.univ.filter fun v : V => parityOn S (f v) = false) : ℝ) - 1 := by
+  classical
+  let B := Finset.univ.filter fun v : V => parityOn S (f v) = false
+  have hchi : ∀ v : V, chi ℝ S (f v) = 2 * (if v ∈ B then (1 : ℝ) else 0) - 1 := fun v => by
+    rw [chi_eq_signVal_parityOn]
+    cases hpar : parityOn S (f v) <;> simp [B, hpar]
+    norm_num
+  have hcard_pos : (0 : ℝ) < (Fintype.card V : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  simp_rw [hchi]
+  rw [Finset.expect, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_one, ← Finset.mul_sum, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter,
+    Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, NNRat.smul_def,
+    NNRat.cast_inv, NNRat.cast_natCast]
+  simp only [div_eq_inv_mul]
+  rw [mul_sub, inv_mul_cancel₀ hcard_pos.ne']
+  ring
+
+/-- A multi-output parity circuit whose `j`-th output is the inner product with `mask (v j)`
+collides on `x, y : BitString n` iff every `mask (v j)` has even parity on the XOR support of
+`x + y`. -/
+theorem multiParity_coll_iff {V : Type*} {n ℓ : ℕ} (v : Fin ℓ → V) (mask : V → BitString n)
+    (c : Circuit (fullSignature 2 Bool) n ℓ)
+    (hc : c.Computes fullInterpretation
+      (fun x j => parityOn (Finset.univ.filter fun i => mask (v j) i = true) x))
+    (x y : BitString n) :
+    (c.eval fullInterpretation x = c.eval fullInterpretation y) ↔
+      ∀ j : Fin ℓ,
+        parityOn (Finset.univ.filter fun k => (x + y) k = true) (mask (v j)) = false := by
+  classical
+  let S : Finset (Fin n) := Finset.univ.filter fun k => (x + y) k = true
+  rw [hc x, hc y, funext_iff]
+  dsimp only
+  refine forall_congr' fun j => ?_
+  have hswap : parityOn S (mask (v j)) =
+      parityOn (Finset.univ.filter fun i => mask (v j) i = true) (x + y) := by
+    rw [← dotProduct_eq_parityOn, dotProduct_comm, dotProduct_eq_parityOn]
+  rw [hswap, parityOn_add]
+  cases parityOn (Finset.univ.filter fun i => mask (v j) i = true) x <;>
+    cases parityOn (Finset.univ.filter fun i => mask (v j) i = true) y <;> simp
+
 open Classical in
 private theorem dens_mask_parityOn_le_of_smallBias {n w : ℕ}
     (g : BitString (2 * w) → BitString n)
@@ -151,29 +199,10 @@ private theorem dens_mask_parityOn_le_of_smallBias {n w : ℕ}
     {S : Finset (Fin n)} (hS : S.Nonempty) :
     (Finset.dens (Finset.univ.filter fun v : ZMod (2 ^ w) × ZMod (2 ^ w) =>
       parityOn S (g (e v)) = false) : ℝ) ≤ 3 / 5 := by
-  let B := Finset.univ.filter fun v : ZMod (2 ^ w) × ZMod (2 ^ w) =>
-    parityOn S (g (e v)) = false
   have hbias := (abs_le.mp (hg S hS)).2
   rw [bias_uniformOfFintype_map, Fintype.expect_equiv e.symm
-    (fun s => chi ℝ S (g s)) (fun v => chi ℝ S (g (e v))) (fun s => by simp)] at hbias
-  have hchi_eq : ∀ v : ZMod (2 ^ w) × ZMod (2 ^ w),
-      chi ℝ S (g (e v)) = 2 * (if v ∈ B then (1 : ℝ) else 0) - 1 := by
-    intro v
-    rw [chi_eq_signVal_parityOn]
-    cases hpar : parityOn S (g (e v)) <;> simp [B, hpar]
-    norm_num
-  have hexp : Finset.univ.expect (fun v : ZMod (2 ^ w) × ZMod (2 ^ w) =>
-      chi ℝ S (g (e v))) = 2 * (Finset.dens B : ℝ) - 1 := by
-    have hcard_pos : (0 : ℝ) < (Fintype.card (ZMod (2 ^ w) × ZMod (2 ^ w)) : ℝ) :=
-      Nat.cast_pos.mpr Fintype.card_pos
-    simp_rw [hchi_eq]
-    rw [Finset.expect, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      mul_one, ← Finset.mul_sum, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-    rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
-    rw [NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast]
-    simp only [div_eq_inv_mul]
-    rw [mul_sub, inv_mul_cancel₀ hcard_pos.ne']
-    ring
+    (fun s => chi ℝ S (g s)) (fun v => chi ℝ S (g (e v))) (fun s => by simp),
+    expect_chi_eq_two_mul_dens_sub_one] at hbias
   have h10 : ((n - 1 : ℕ) / 2 ^ w : ℝ) ≤ 1 / 10 := by
     have hpow : (0 : ℝ) < 2 ^ w := by positivity
     rw [div_le_iff₀ hpow]
@@ -181,8 +210,6 @@ private theorem dens_mask_parityOn_le_of_smallBias {n w : ℕ}
       have : (n - 1) * 10 ≤ 2 ^ w := by omega
       exact_mod_cast this
     linarith
-  change (Finset.dens B : ℝ) ≤ 3 / 5
-  rw [hexp] at hbias
   linarith
 
 open Classical in
@@ -200,27 +227,33 @@ private theorem expanderWalk_coll_iff {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1
     (∀ i ≤ ℓ - 1, (shearTranslation (2 ^ w)).lazy.walkAt p i ∈
       Finset.univ.filter fun v =>
         parityOn (Finset.univ.filter fun k => (x + y) k = true) (g (e v)) = false) := by
-  let S : Finset (Fin n) := Finset.univ.filter fun k => (x + y) k = true
-  let G := (shearTranslation (2 ^ w)).lazy
-  rw [hcirc p x, hcirc p y, funext_iff]
-  dsimp only
+  rw [multiParity_coll_iff (fun j : Fin ℓ => (shearTranslation (2 ^ w)).lazy.walkAt p j.val)
+    (fun v => g (e v)) (circOfSeed p) (hcirc p) x y]
   constructor
   · intro h i hi
-    have hpar_z : parityOn {k | g (e (G.walkAt p i)) k = true} (x + y) = false := by
-      rw [parityOn_add, h ⟨i, by omega⟩, Bool.xor_self]
-    have hswap : parityOn S (g (e (G.walkAt p i))) =
-        parityOn {k | g (e (G.walkAt p i)) k = true} (x + y) := by
-      rw [← dotProduct_eq_parityOn, dotProduct_comm, dotProduct_eq_parityOn]
-    exact mem_filter.mpr ⟨mem_univ _, hswap.trans hpar_z⟩
+    exact mem_filter.mpr ⟨mem_univ _, h ⟨i, by omega⟩⟩
   · intro h j
-    have hv := mem_filter.mp (h j.val (by omega))
-    have hswap : parityOn {k | g (e (G.walkAt p j.val)) k = true} (x + y) =
-        parityOn S (g (e (G.walkAt p j.val))) := by
-      rw [← dotProduct_eq_parityOn, dotProduct_comm, dotProduct_eq_parityOn]
-    have hpar_z := hswap.trans hv.2
-    rw [parityOn_add] at hpar_z
-    cases h1 : parityOn {k | g (e (G.walkAt p j.val)) k = true} x <;>
-      cases h2 : parityOn {k | g (e (G.walkAt p j.val)) k = true} y <;> simp_all
+    exact (mem_filter.mp (h j.val (by omega))).2
+
+/-- On the lazy shear-translation expander on `ZMod (2 ^ w) × ZMod (2 ^ w)`, an `ℓ`-vertex random
+walk remains inside any subset `B` of density at most `3 / 5` with probability at most
+`(1 - 1 / 20480) ^ ℓ`. -/
+theorem lazyShear_walk_mem_le_pow {w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1 ≤ ℓ)
+    (B : Finset (ZMod (2 ^ w) × ZMod (2 ^ w))) (hB : (Finset.dens B : ℝ) ≤ 3 / 5) :
+    (Finset.dens (Finset.univ.filter fun p : (ZMod (2 ^ w) × ZMod (2 ^ w)) ×
+        (Fin (ℓ - 1) → ((Fin 4 × Bool) ⊕ (Fin 4 × Bool))) =>
+        ∀ i ≤ ℓ - 1, (shearTranslation (2 ^ w)).lazy.walkAt p i ∈ B) : ℝ) ≤
+      (1 - (1 : ℝ) / 20480) ^ ℓ := by
+  let G := (shearTranslation (2 ^ w)).lazy
+  have hwalk := G.dens_filter_forall_walkAt_mem_le_pow (B := fun _ => B) (μ := 3 / 5)
+    (fun _ => hB) (by norm_num) (ℓ - 1)
+  have hspec := spectralExpansion_lazy_shearTranslation_le (2 ^ w)
+  have hstep : (3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5) ≤ 1 - 1 / 20480 := by linarith
+  have hpow_le : ((3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5)) ^ ((ℓ - 1) + 1) ≤
+      (1 - (1 : ℝ) / 20480) ^ ℓ := by
+    rw [show (ℓ - 1) + 1 = ℓ by omega]
+    exact pow_le_pow_left₀ (by have := G.spectralExpansion_nonneg; positivity) hstep ℓ
+  exact hwalk.trans hpow_le
 
 open Classical in
 private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1 ≤ ℓ)
@@ -248,14 +281,6 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
       parityOn (Finset.univ.filter fun i => (x + y) i = true) (g (e v)) = false
   have hB : (Finset.dens B : ℝ) ≤ 3 / 5 :=
     dens_mask_parityOn_le_of_smallBias g hg hw e (xorSupport_nonempty hxy)
-  have hwalk := G.dens_filter_forall_walkAt_mem_le_pow (B := fun _ => B) (μ := 3 / 5)
-    (fun _ => hB) (by norm_num) (ℓ - 1)
-  have hspec := spectralExpansion_lazy_shearTranslation_le (2 ^ w)
-  have hstep : (3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5) ≤ 1 - 1 / 20480 := by linarith
-  have hpow_le : ((3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5)) ^ ((ℓ - 1) + 1) ≤
-      (1 - (1 : ℝ) / 20480) ^ ℓ := by
-    rw [show (ℓ - 1) + 1 = ℓ by omega]
-    exact pow_le_pow_left₀ (by have := G.spectralExpansion_nonneg; positivity) hstep ℓ
   have hfilt : (Finset.univ.filter fun p =>
         (circOfSeed p).eval fullInterpretation x =
           (circOfSeed p).eval fullInterpretation y) =
@@ -266,11 +291,11 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
   rw [show ((Finset.univ.filter fun p => _).card : ℝ) / _ =
       (Finset.dens (Finset.univ.filter fun p => ∀ i ≤ ℓ - 1, G.walkAt p i ∈ B) : ℝ) by
     rw [hfilt, Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]]
-  exact hwalk.trans hpow_le
+  exact lazyShear_walk_mem_le_pow hℓ B hB
 
-/-- A step after CLY22 (not that theorem). At fixed `n` the expander walk uses
-`O(log n + ℓ)` seed bits. Explicit uniform evaluation remains open (#14011).
-The seed cardinality is at most `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`. -/
+/-- Fixed-`n` nonuniform expander-walk hash after CLY22 Lemma 3.5 using `O(log n + ℓ)` seed bits
+(seed cardinality at most `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`). See
+`ExplicitExpanderWalkHash.lean` for the explicit uniform polynomial-time binary-seeded family. -/
 theorem exists_expanderWalkHashB2_seed_le (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     ∃ H : AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
         ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩,
@@ -313,10 +338,9 @@ end ExpanderWalkHash
 
 section ComposedSharpHash
 
-/-- A step after CLY22 (not that theorem).
-Compose `exists_moderateHashB2` and `exists_expanderWalkHashB2_seed_le`.
-The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and
-the parameters are fixed. Polylog seed length and the asymptotic statement stay open (#14011). -/
+/-- Fixed-`n` nonuniform composition of `exists_moderateHashB2` and
+`exists_expanderWalkHashB2_seed_le`. See `AsymptoticHash.lean` for the explicit
+polylogarithmic-seed family and `AsymptoticMagnification.lean` for the asymptotic statements. -/
 theorem exists_sharpAlmostUniversalHashB2_of_params {n m b d g r ℓ : ℕ}
     (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
     (hg : 3 ≤ g) (hEdm : n ≤ d * m / 2)
@@ -542,12 +566,11 @@ private theorem sharp_error_terms_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
   have ht1 := sharp_error_term1_le hn hℓ_ub
   linarith
 
-/-- A step after CLY22 (not that theorem).
-For every fixed `n ≥ 2 ^ 128` and output length `1 ≤ ℓ ≤ clyLogSqOutputLength n`, there is an
-`AlmostUniversalHashB2` family of `B₂` circuit size `2 * n + 2 * (n / L ^ 2) * ℓ + 1` and
-collision probability `3 * Real.exp (-ℓ / 20480)`, where `L = Nat.log 2 n`. The seed type is
-an arbitrary finite nonempty type and the family is not proved explicit. Polylog seed length,
-explicitness, and the asymptotic statement stay open (#14011). -/
+/-- Fixed-`n` nonuniform sharp hash after CLY22 Theorem 3.9: for every fixed `n ≥ 2 ^ 128` and
+output length `1 ≤ ℓ ≤ clyLogSqOutputLength n`, there is an `AlmostUniversalHashB2` family of `B₂`
+circuit size `2 * n + 2 * (n / L ^ 2) * ℓ + 1` and collision probability
+`3 * Real.exp (-ℓ / 20480)`, where `L = Nat.log 2 n`. See `AsymptoticHash.lean` for the explicit
+polylogarithmic-seed family. -/
 theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ : 1 ≤ ℓ)
     (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     Nonempty (AlmostUniversalHashB2 n ℓ (2 * n + 2 * (n / (Nat.log 2 n) ^ 2) * ℓ + 1)
@@ -597,13 +620,10 @@ theorem sharp_hash_overhead_le (n : ℕ) {L LL ℓ : ℕ} (hLL : 0 < LL)
     _ ≤ n := Nat.div_mul_le_self _ _
 
 set_option exponentiation.threshold 4160 in
-/-- A step after CLY22 (not that theorem).
-For `n ≥ 2 ^ 4157` there is an `AlmostUniversalHashB2` family of `B₂` circuit size at most
-`2 * n + n / (32 * LL) + 1` and collision probability at most `3 * Real.exp (-ℓ / 20480)`,
-where `ℓ = clyLogSqOutputLength n`. On this range that probability is strictly less than `1`.
-The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and
-the statement is for a fixed `n`. Polylog seed length, explicitness, and the asymptotic
-statement stay open (#14011). -/
+/-- Fixed-`n` nonuniform sharp hash at `ℓ = clyLogSqOutputLength n`: for `n ≥ 2 ^ 4157` there is
+an `AlmostUniversalHashB2` family of `B₂` circuit size at most `2 * n + n / (32 * LL) + 1` and
+collision probability at most `3 * Real.exp (-ℓ / 20480)` (strictly less than `1`). See
+`AsymptoticHash.lean` for the explicit polylogarithmic-seed family. -/
 theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 4157 ≤ n) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
@@ -632,14 +652,13 @@ end ComposedSharpHash
 
 section UnconditionalMagnification
 
-/-- A step after CLY22 (not that theorem).
-For `n ≥ 2 ^ 4157`, if an `S`-sparse `f : BitString n → Bool` has no `ProbabilisticB2Circuit`
-of size `2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error at most
-`S * (3 * exp (-ℓ / 20480))` at `ℓ = clyLogSqOutputLength n`, then some `ℓ`-bit hashed image
-of `f` requires De Morgan circuits of size greater than `sizeD`. The seed type is an arbitrary
-finite nonempty type, the hash is not proved explicit, and the statement is for a fixed `n`.
-The asymptotic magnification theorem stays open (#14011). Callers still have to keep the error
-allowance strictly below `1`; `clyCollisionFactor_lt_one` does this for `S = 1`. -/
+/-- Fixed-`n` nonuniform magnification step after CLY22: for `n ≥ 2 ^ 4157`, if an `S`-sparse
+`f : BitString n → Bool` has no `ProbabilisticB2Circuit` of size
+`2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error at most `S * (3 * exp (-ℓ / 20480))` at
+`ℓ = clyLogSqOutputLength n`, then some `ℓ`-bit hashed image of `f` requires De Morgan circuits
+of size greater than `sizeD`. See `AsymptoticMagnification.lean` for the asymptotic theorem.
+Callers still have to keep the error allowance strictly below `1`; `clyCollisionFactor_lt_one`
+does this for `S = 1`. -/
 theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} (hn : 2 ^ 4157 ≤ n)
     {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
     (hHard :
@@ -659,12 +678,11 @@ theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} 
   obtain ⟨v, hv⟩ := exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hSparse hHard
   exact ⟨H, v, hv⟩
 
-/-- A step after CLY22 (not that theorem).
-For `n ≥ 2 ^ 4157`, an `IsB2Obstruction` of this hash size whose set `S` satisfies
-`|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` at `ℓ = clyLogSqOutputLength n` forces an
-`ℓ`-bit hashed obstruction target of `B₂` and De Morgan circuit complexity greater than
-`sizeD`. The seed type is an arbitrary finite nonempty type, the hash is not proved explicit,
-and the statement is for a fixed `n`. The asymptotic magnification theorem stays open (#14011). -/
+/-- Fixed-`n` nonuniform obstruction magnification step after CLY22: for `n ≥ 2 ^ 4157`, an
+`IsB2Obstruction` of this hash size whose set `S` satisfies
+`|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` at `ℓ = clyLogSqOutputLength n` forces an `ℓ`-bit
+hashed obstruction target of `B₂` and De Morgan circuit complexity greater than `sizeD`. See
+`AsymptoticMagnification.lean` for the asymptotic theorem. -/
 theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (hn : 2 ^ 4157 ≤ n)
     {S : Finset (BitString n)} {target : BitString n → Bool}
     (hObs :
@@ -783,14 +801,12 @@ theorem gapMCSP_sharp_error_lt_one_of_subquadratic {s₂ : ℕ → ℕ} {m : ℕ
   exact (Nat.le_div_iff_mul_le (by omega : 0 < 64 * LL)).mpr hprod
 
 set_option exponentiation.threshold 4160 in
-/-- A step after CLY22 (not that theorem).
-For a fixed `m ≥ 2 ^ 17` and any sub-quadratic cutoff
-`s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error threshold is strictly less
-than `1`, and if no `ProbabilisticB2Circuit` of size
+/-- Fixed-`m` nonuniform `GapMCSP` magnification step after CLY22: for a fixed `m ≥ 2 ^ 17` and
+any sub-quadratic cutoff `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error
+threshold is strictly less than `1`, and if no `ProbabilisticB2Circuit` of size
 `2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD` computes a `GapMCSP.noSet s₂`-rejecting `F` within
-that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. The seed
-type is an arbitrary finite nonempty type and the hash is not proved explicit. The asymptotic
-magnification theorem stays open (#14011). -/
+that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. See
+`AsymptoticMagnification.lean` for the asymptotic magnification theorems. -/
 theorem gapMCSP_sharp_magnification_of_subquadratic {s₂ : ℕ → ℕ} {m sizeD : ℕ}
     (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2))
     {F : BitString (2 ^ m) → Bool}

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
@@ -32,15 +32,15 @@ This module proves unconditionally on native `CslibFrontier` complexity classes 
 probabilistic logarithmic space (`Cslib.Complexity.PL`, the all-branches-halting `MultiTapePTM`
 model of #474 corresponding to `PL(poly)`, rather than Gill's unbounded-time almost-surely-halting
 model; `PL = PL(poly)` is not formalized here) lies inside deterministic catalytic logarithmic space
-(`Cslib.Complexity.CatalyticStep.CL`):
+(`Cslib.Complexity.CL`):
 
-* `Cslib.Complexity.CatalyticStep.PL_subset_CL`: **`PL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
+* `Cslib.Complexity.PL_subset_CL`: **`PL enc ⊆ CL enc`**,
+* `Cslib.Complexity.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**,
+* `Cslib.Complexity.RL_subset_CL`: **`RL enc ⊆ CL enc`**,
+* `Cslib.Complexity.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**,
+* `Cslib.Complexity.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**,
+* `Cslib.Complexity.NL_subset_CL`: **`NL enc ⊆ CL enc`**,
+* `Cslib.Complexity.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## Proof architecture
 
@@ -60,8 +60,8 @@ the `(N + 1) × (N + 1)` augmented `{0, 1, 2}`-entry block matrix
 3. **Logspace reduction**: a 51-instruction, 5-register `CounterProgram` (`plWriter`) computes
    `plMatPowInstance M c d` in logarithmic space from the framed input, yielding
    `LogSpaceReducible enc encMatPowThreshold A MatPowThreshold`.
-4. **Closure of `CatalyticStep.CL`**: composing with `LogSpaceReducible.mem_CL` and
-   `CatalyticStep.MatPowThreshold_mem_CL` gives `PL enc ⊆ CL enc`, from which `BPL`, `RL`, `CeqL`,
+4. **Closure of `CL`**: composing with `LogSpaceReducible.mem_CL` and
+   `MatPowThreshold_mem_CL` gives `PL enc ⊆ CL enc`, from which `BPL`, `RL`, `CeqL`,
    `coCeqL`, `NL`, and `coNL ⊆ CL` follow immediately (with `NL ⊆ C=L ⊆ CL`).
 
 This formalizes the inclusion `PL(poly) ⊆ CL` originally implied by Buhrman, Cleve, Koucký, Loff,
@@ -71,13 +71,13 @@ and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated i
 
 * `Cslib.Complexity.logSpaceReducible_matPowThreshold_of_mem_PL`: every `PL` language logspace
   reduces to `MatPowThreshold`.
-* `Cslib.Complexity.CatalyticStep.PL_subset_CL`: **`PL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**.
-* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
+* `Cslib.Complexity.PL_subset_CL`: **`PL enc ⊆ CL enc`**.
+* `Cslib.Complexity.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**.
+* `Cslib.Complexity.RL_subset_CL`: **`RL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.NL_subset_CL`: **`NL enc ⊆ CL enc`**.
+* `Cslib.Complexity.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## References
 
@@ -92,8 +92,6 @@ and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated i
 public section
 
 namespace Cslib.Complexity
-
-open Cslib.Complexity.CatalyticStep
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeNTM.ConfigurationGraph
   _root_.Turing.MultiTapePTM.ConfigurationGraph Matrix
@@ -296,6 +294,7 @@ private theorem plMatPowInstance_mem_iff (c d : ℕ) {w : List Bool}
 section PLWriter
 
 open CounterProgram Instr Expr
+open Cslib.ForMathlib.List (twoBitTable twoBitTable_eq_flatMap)
 
 private def polyClockExpr (d : ℕ) (n : Expr) : Expr :=
   mul (const 2) (pow (mul (const 2) (add n (const 1))) d)
@@ -532,7 +531,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
     (h2 : 2 ≤ B) (hP : plSteps d w.length ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
       ⟨30, [w.length, i₀, 0, 0, plSteps d w.length]⟩ ⟨50, regs⟩
-      (List.twoBitTable (vertexBound (k := k) (radix D w.length) + 1) (sinkCoinCount M D w)) ∧
+      (twoBitTable (vertexBound (k := k) (radix D w.length) + 1) (sinkCoinCount M D w)) ∧
       ∀ r ∈ regs, r ≤ B := by
   have hcode : (plWriter M D d).CodeAt 30 (forCode 30 1 (plNumVerticesExpr k D) 33 50) :=
     codeAt_of_prefix ⟨_, rfl⟩
@@ -554,7 +553,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
     [w.length, i₀, 0, 0, plSteps d w.length]
     (bounded_regs5 hL hi₀ (Nat.zero_le _) (Nat.zero_le _) hP)
     ⟨0, 0, by simp, by omega, by omega, by omega⟩
-  exact ⟨_, hreach.of_eq (List.twoBitTable_eq_flatMap _ _).symm,
+  exact ⟨_, hreach.of_eq (twoBitTable_eq_flatMap _ _).symm,
     bounded_regs5 hL (by omega) (by omega) (by omega) hP⟩
 
 private theorem plSteps_le_bound (E d : ℕ) (w : List Bool) :
@@ -650,9 +649,9 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
               (hreg _ (by omega)) hmat)))))))))))
   refine ⟨⟨50, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   have htable_eq : (plMatPowInstance M c d w).matrixBits =
-      List.twoBitTable (VB + 1) (sinkCoinCount M D w) := by
+      twoBitTable (VB + 1) (sinkCoinCount M D w) := by
     simp only [MatPowThresholdInstance.matrixBits, MatPowThresholdInstance.entryNat,
-      plMatPowInstance, List.twoBitTable_eq_flatMap, VB, D]
+      plMatPowInstance, twoBitTable_eq_flatMap, VB, D]
     refine List.flatMap_congr fun u hu => List.flatMap_congr fun v hv => ?_
     have hu' : u < vertexBound (k := k) (radix (radixExponent State c) w.length) + 1 :=
       List.mem_range.mp hu
@@ -679,51 +678,47 @@ theorem logSpaceReducible_matPowThreshold_of_mem_PL {α : Type} {enc : α ↪ Li
     fun a => (hiff a).trans
       (plMatPowInstance_mem_iff M c d (hlog.runsInSpace a) (hlog.runsInTime a)).symm⟩
 
-namespace CatalyticStep
-
 /-- **`PL ⊆ CL`**: every unbounded-error probabilistic logarithmic-space language (in the
 all-branches-halting `MultiTapePTM` / `PL(poly)` model of #474) is decided in deterministic
-catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem PL_subset_CL {α : Type} {enc : α ↪ List Bool} : PL enc ⊆ CL enc :=
   fun _ hA => (logSpaceReducible_matPowThreshold_of_mem_PL hA).mem_CL MatPowThreshold_mem_CL
 
 /-- **`BPL ⊆ CL`**: every bounded-error probabilistic logarithmic-space language lies in
-deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+deterministic catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem BPL_subset_CL {α : Type} {enc : α ↪ List Bool} : BPL enc ⊆ CL enc :=
   BPL_subset_PL.trans PL_subset_CL
 
 /-- **`RL ⊆ CL`**: every one-sided-error randomized logarithmic-space language lies in
-deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+deterministic catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem RL_subset_CL {α : Type} {enc : α ↪ List Bool} : RL enc ⊆ CL enc :=
   RL_subset_BPL.trans BPL_subset_CL
 
 /-- **`C=L ⊆ CL`**: every exact logspace counting language (`CeqL`) lies in deterministic
-catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem CeqL_subset_CL {α : Type} {enc : α ↪ List Bool} : CeqL enc ⊆ CL enc :=
   CeqL_subset_PL.trans PL_subset_CL
 
 /-- **`coC=L ⊆ CL`**: every complementary exact logspace counting language (`coCeqL`) lies in
-deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+deterministic catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem coCeqL_subset_CL {α : Type} {enc : α ↪ List Bool} : coCeqL enc ⊆ CL enc :=
   fun _ hA => compl_mem_CL_iff.mp (CeqL_subset_CL hA)
 
 /-- **`NL ⊆ CL`**: every nondeterministic logarithmic-space language is decided in deterministic
-catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem NL_subset_CL {α : Type} {enc : α ↪ List Bool} : NL enc ⊆ CL enc :=
   NL_subset_CeqL.trans CeqL_subset_CL
 
 /-- **`coNL ⊆ CL`**: every complementary nondeterministic logarithmic-space language is decided in
-deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+deterministic catalytic logarithmic space (`Cslib.Complexity.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem coNL_subset_CL {α : Type} {enc : α ↪ List Bool} : coNL enc ⊆ CL enc :=
   NL_eq_coNL ▸ NL_subset_CL
-
-end CatalyticStep
 
 end Cslib.Complexity

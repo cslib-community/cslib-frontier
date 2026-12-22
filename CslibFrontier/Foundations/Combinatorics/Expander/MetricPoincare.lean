@@ -39,6 +39,7 @@ scalar comparison on integrating over the threshold.
 public section
 
 open Finset
+open Cslib.ForMathlib.Fintype (expect_abs_sub_le_of_forall_expect_dist_le)
 open scoped BigOperators
 
 namespace Cslib
@@ -67,6 +68,12 @@ namespace RotationMap
     (X : Type*) [PseudoMetricSpace X] (b : ℝ) : Prop :=
   ∀ f : V → X, (𝔼 i, 𝔼 j, dist (f i) (f j) ^ 2) ≤
     b * 𝔼 p : V × D, dist (f p.1) (f (G.rot p).1) ^ 2
+
+/-- A Poincaré bound persists when its constant is raised. -/
+theorem HasPoincareBound.mono {V D : Type*} [Fintype V] [Fintype D] {G : RotationMap V D}
+    {X : Type*} [PseudoMetricSpace X] {b b' : ℝ} (h : G.HasPoincareBound X b) (hb : b ≤ b') :
+    G.HasPoincareBound X b' := fun f =>
+  (h f).trans (mul_le_mul_of_nonneg_right hb (expect_nonneg fun _ _ => sq_nonneg _))
 
 private lemma sq_sub_le_abs_sq_sub {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (a - b) ^ 2 ≤ |a ^ 2 - b ^ 2| := by
@@ -146,7 +153,7 @@ theorem expect_dist_sq_le_of_forall_expect_dist_le {V D X : Type*} [Fintype V] [
   obtain ⟨x, y, hxy⟩ : ∃ x y : X, dist x y ≠ 0 := by simpa using hzero
   refine G.expect_dist_sq_le_of_expect_dist_le f hK (h f) fun u => ?_
   rw [← Fintype.expect_prod_type fun p : V × V => |u p.1 - u p.2|]
-  exact Fintype.expect_abs_sub_le_of_forall_expect_dist_le Prod.fst Prod.snd
+  exact expect_abs_sub_le_of_forall_expect_dist_le Prod.fst Prod.snd
     Prod.fst (fun p => (G.rot p).1) (fun g => (Fintype.expect_prod_type _).le.trans (h g))
     (lt_of_le_of_ne dist_nonneg (Ne.symm hxy)) u
 

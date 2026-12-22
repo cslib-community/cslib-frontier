@@ -1,14 +1,16 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Brandon Weeks
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+public import Mathlib.GroupTheory.OrderOfElement
 
+import CslibFrontier.Foundations.Data.Fin.Order
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.Ring
@@ -73,6 +75,14 @@ structure IsPrimitiveRootOfOrder {E : Type v} [Monoid E] (α : E) (n : ℕ) : Pr
   /-- No smaller positive power of `α` equals `1`. -/
   pow_ne_one : ∀ k : ℕ, 1 ≤ k → k < n → α ^ k ≠ 1
 
+/-- At positive orders, the coding-theory primitive-root condition specifies the
+multiplicative order. At order zero the condition is vacuous. -/
+theorem IsPrimitiveRootOfOrder.iff_orderOf_eq {E : Type v} [Monoid E] {α : E} {n : ℕ}
+    (hn : 0 < n) : IsPrimitiveRootOfOrder α n ↔ orderOf α = n := by
+  rw [orderOf_eq_iff hn]
+  exact ⟨fun h => ⟨h.pow_eq_one, fun k hk hk' => h.pow_ne_one k hk' hk⟩,
+    fun ⟨hp, h⟩ => ⟨hp, fun k hk hk' => h k hk' hk⟩⟩
+
 /-- Exponent reduction modulo `n` for a primitive `n`-th root of unity. -/
 theorem IsPrimitiveRootOfOrder.pow_mod {E : Type v} [Monoid E] {α : E} {n : ℕ}
     (hα : IsPrimitiveRootOfOrder α n) (a : ℕ) :
@@ -92,25 +102,9 @@ are congruent modulo `n`. -/
 theorem IsPrimitiveRootOfOrder.pow_eq_iff {E : Type v} [Monoid E] {α : E} {n : ℕ}
     (hn : 1 ≤ n) (hα : IsPrimitiveRootOfOrder α n) (a b : ℕ) :
     α ^ a = α ^ b ↔ a % n = b % n := by
-  rw [hα.pow_mod a, hα.pow_mod b]
-  refine ⟨fun heq => ?_, fun h => by rw [h]⟩
-  have hcontra : ∀ x y : ℕ, x < y → y < n → α ^ x = α ^ y → False := fun x y hxy hyn h => by
-    have hpow : α ^ (y - x) = 1 := by
-      calc α ^ (y - x)
-          = 1 * α ^ (y - x) := (one_mul _).symm
-        _ = α ^ n * α ^ (y - x) := by rw [hα.pow_eq_one]
-        _ = α ^ (n + (y - x)) := (pow_add α n (y - x)).symm
-        _ = α ^ (n - x + y) := congrArg (α ^ ·) (by omega)
-        _ = α ^ (n - x) * α ^ y := pow_add α (n - x) y
-        _ = α ^ (n - x) * α ^ x := by rw [← h]
-        _ = α ^ (n - x + x) := (pow_add α (n - x) x).symm
-        _ = α ^ n := congrArg (α ^ ·) (by omega)
-        _ = 1 := hα.pow_eq_one
-    exact hα.pow_ne_one (y - x) (by omega) (by omega) hpow
-  by_contra hxy
-  rcases lt_or_gt_of_ne hxy with hlt | hgt
-  · exact hcontra _ _ hlt (Nat.mod_lt b hn) heq
-  · exact hcontra _ _ hgt (Nat.mod_lt a hn) heq.symm
+  have he := (IsPrimitiveRootOfOrder.iff_orderOf_eq hn).mp hα
+  have hf : IsOfFinOrder α := orderOf_pos_iff.mp (by rwa [he])
+  rw [hf.pow_inj_mod, he]
 
 /-- Raising a primitive `n`-th root of unity to an exponent coprime to `n` yields a primitive
 `n`-th root of unity. -/
@@ -126,38 +120,18 @@ theorem IsPrimitiveRootOfOrder.pow_of_coprime {E : Type v} [Monoid E] {α : E} {
   · exact hα.pow_ne_one ((m * k) % n) (Nat.pos_of_ne_zero h0)
       (Nat.mod_lt _ (Nat.zero_lt_of_lt hkn)) hpow
 
-private theorem strictMono_fin_add_le {n : ℕ} {f : Fin n → ℕ} (hf : StrictMono f)
-    {a b : Fin n} (hab : a.val ≤ b.val) :
-    f a + (b.val - a.val) ≤ f b := by
-  induction hd : b.val - a.val generalizing b with
-  | zero =>
-      have hba : a = b := Fin.ext (by omega)
-      rw [hba, add_zero]
-  | succ d ih =>
-      have hb_pos : 0 < b.val := by omega
-      let b' : Fin n := ⟨b.val - 1, by omega⟩
-      have hlt : b' < b := by
-        change b.val - 1 < b.val
-        omega
-      have hstep : f b' + 1 ≤ f b := Nat.succ_le_of_lt (hf hlt)
-      have hprev := ih (b := b') (by
-        dsimp only [b']
-        omega) (by
-        dsimp only [b']
-        omega)
-      omega
+/-- The first `n` powers of a primitive root of order at least `n` are distinct. -/
+theorem IsPrimitiveRootOfOrder.injective_pow_fin {M : Type*} [Monoid M] {α : M} {n N : ℕ}
+    (hα : IsPrimitiveRootOfOrder α N) (hn : n ≤ N) :
+    Function.Injective (fun i : Fin n => α ^ i.val) := by
+  intro i j h
+  have hN := (IsPrimitiveRootOfOrder.iff_orderOf_eq (Nat.zero_lt_of_lt (i.isLt.trans_le hn))).mp hα
+  have bound : n ≤ orderOf α := hN.symm ▸ hn
+  exact Fin.ext (pow_injOn_Iio_orderOf (i.isLt.trans_le bound) (j.isLt.trans_le bound) h)
 
 section VandermondeAndRoots
 
 variable {E : Type v} [Field E]
-
-private theorem primRoot_mul_fin_injective {α : E} {n c : ℕ}
-    (hn : 1 ≤ n) (hα : IsPrimitiveRootOfOrder α n) (hc : Nat.Coprime c n) :
-    Function.Injective fun p : Fin n => α ^ (c * p.val) := by
-  intro p₁ p₂ heq
-  have hmod := ((hα.pow_of_coprime hc).pow_eq_iff hn p₁.val p₂.val).mp (by
-    rwa [← pow_mul, ← pow_mul])
-  exact Fin.ext (by rwa [Nat.mod_eq_of_lt p₁.isLt, Nat.mod_eq_of_lt p₂.isLt] at hmod)
 
 private theorem vandermonde_transpose_eq_zero {w : ℕ} {v u : Fin w → E}
     (hv : Function.Injective v)
@@ -213,13 +187,14 @@ private theorem roos_hole_annihilation_contradiction {w δ s : ℕ} (hδ : 2 ≤
   set m : ℕ := w - (δ - 1)
   have hm_le : m ≤ s := by omega
   have hkm_le : k ⟨m, by omega⟩ ≤ w - 1 := by
-    have hsm := strictMono_fin_add_le hk_mono (a := ⟨m, by omega⟩) (b := ⟨s, Nat.lt_succ_self s⟩)
-      hm_le
+    have hsm := Cslib.ForMathlib.Fin.strictMono_add_le hk_mono (i := ⟨m, by omega⟩)
+      (j := ⟨s, Nat.lt_succ_self s⟩) hm_le
     dsimp only at hsm
     omega
   set K : ℕ := k ⟨m, by omega⟩
   have hK_ge : m ≤ K := by
-    have h0m := strictMono_fin_add_le hk_mono (a := 0) (b := ⟨m, by omega⟩) (Nat.zero_le m)
+    have h0m := Cslib.ForMathlib.Fin.strictMono_add_le hk_mono (i := 0) (j := ⟨m, by omega⟩)
+      (Nat.zero_le m)
     rw [Fin.val_zero, Nat.sub_zero, hk₀, zero_add] at h0m
     exact h0m
   let Jfin : Finset (Fin (s + 1)) := Finset.univ.filter fun j : Fin (s + 1) => j.val ≤ m
@@ -395,10 +370,12 @@ theorem roos_cyclic_minWeight_bound (ι : F →+* E) {n : ℕ} (hn : 1 ≤ n)
   let x : Fin w → E := fun r => α ^ (c₁ * (p r).val)
   let y : Fin w → E := fun r => α ^ (c₂ * (p r).val)
   let u : Fin w → E := fun r => ι (c (p r)) * α ^ (b * (p r).val)
-  have hx_inj : Function.Injective x :=
-    (primRoot_mul_fin_injective hn hα hc₁).comp hp_inj
-  have hy_inj : Function.Injective y :=
-    (primRoot_mul_fin_injective hn hα hc₂).comp hp_inj
+  have hx_inj : Function.Injective x := by
+    simpa only [x, Function.comp_def, pow_mul] using
+      ((hα.pow_of_coprime hc₁).injective_pow_fin le_rfl).comp hp_inj
+  have hy_inj : Function.Injective y := by
+    simpa only [y, Function.comp_def, pow_mul] using
+      ((hα.pow_of_coprime hc₂).injective_pow_fin le_rfl).comp hp_inj
   have hu_ne : ∀ r : Fin w, u r ≠ 0 := fun r =>
     mul_ne_zero ((map_ne_zero_iff ι ι.injective).mpr (hp_ne r))
       (pow_ne_zero _ (hα.ne_zero hn))

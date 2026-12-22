@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.KummerAndArtinSchreier
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
@@ -50,8 +53,9 @@ Frobenius automorphism in `Gal(f / ℚ)`.
   `A ∩ ℚ = ℤ` and yields a maximal ideal `𝔪` above `p` with finite residue field `κ = A ⧸ 𝔪`,
   after which van der Waerden's CRT-style element lifts the Frobenius map `x ↦ x ^ p` to an element
   of `Gal(L / ℚ)`.
-* A single reusable coefficient-lifting lemma (`exists_polynomial_map_eq_of_coeff_mem_range`)
-  handles both Frobenius-invariant descent to `(ZMod p)[X]` and Galois-invariant descent to `ℤ[X]`.
+* The coefficient-lifting lemma `exists_polynomial_map_eq_of_coeff_mem_range` handles the
+  Galois-invariant descent to `ℤ[X]`; the Frobenius orbit on the roots of an irreducible factor
+  comes from `Cslib.injOn_pow_card_pow`.
 -/
 
 public section
@@ -140,19 +144,10 @@ theorem monic_eq_prod_X_sub_C_of_roots {K : Type*} [Field K] {f : Polynomial K}
     (hf : f.Monic) {n : ℕ} (hdeg : f.natDegree = n)
     (α : Fin n → K) (hinj : Function.Injective α) (hroot : ∀ k : Fin n, f.eval (α k) = 0) :
     f = ∏ k : Fin n, (Polynomial.X - Polynomial.C (α k)) := by
-  have hprod_mon : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))).Monic :=
-    Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _
-  have hprod_deg : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))).natDegree = n := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _,
-      Finset.sum_congr rfl fun _ _ => Polynomial.natDegree_X_sub_C _,
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  have hdvd : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))) ∣ f := by
-    refine Finset.prod_dvd_of_coprime ?_ fun k _ => Polynomial.dvd_iff_isRoot.mpr (hroot k)
-    intro i _ j _ hne
-    exact Polynomial.isCoprime_X_sub_C_of_isUnit_sub
-      (IsUnit.mk0 _ (sub_ne_zero.mpr fun h => hne (hinj h)))
-  exact Polynomial.eq_of_monic_of_dvd_of_natDegree_le hprod_mon hf hdvd
-    (hdeg.trans hprod_deg.symm).le
+  simpa [Lagrange.nodal] using ForMathlib.Lagrange.eq_nodal_of_monic (s := Finset.univ)
+    hinj.injOn hf
+    (by rw [hdeg, Finset.card_univ, Fintype.card_fin])
+    fun k _ => hroot k
 
 /-- Given `n` distinct roots `α : Fin n → L` factoring `f.map (algebraMap K L)`, construct the
 Galois root-permutation homomorphism `ρ : Gal(L / K) →* Equiv.Perm (Fin n)`. -/
@@ -218,156 +213,47 @@ private theorem exists_polynomial_map_eq_of_coeff_mem_range {R S : Type*} [CommR
 
 section FrobeniusOrbitHelpers
 
-variable {p : ℕ} [Fact p.Prime] {κ : Type*} [Field κ] [CharP κ p]
-
-private theorem eval_pow_char_eq_eval_pow {P : Polynomial κ} (hP : P.map (frobenius κ p) = P)
-    (x : κ) :
-    P.eval (x ^ p) = (P.eval x) ^ p := by
-  calc
-    P.eval (x ^ p) = (P.map (frobenius κ p)).eval (frobenius κ p x) := by rw [hP, frobenius_def]
-    _ = P.eval₂ (frobenius κ p) (frobenius κ p x) := Polynomial.eval_map _ _
-    _ = frobenius κ p (P.eval x) := (Polynomial.hom_eval₂ P (RingHom.id κ) (frobenius κ p) x).symm
-    _ = (P.eval x) ^ p := rfl
+variable {p : ℕ} [Fact p.Prime] {κ : Type*} [Field κ]
 
 private theorem exists_frob_cycle_on_block [Algebra (ZMod p) κ] {g : Polynomial (ZMod p)}
-    (hg_mon : g.Monic) (hg_irr : Irreducible g) {n : ℕ} {α : Fin n → κ}
+    (hg_irr : Irreducible g) {n : ℕ} {α : Fin n → κ}
     {π : Equiv.Perm (Fin n)} (hfrob : ∀ k : Fin n, α (π k) = (α k) ^ p)
     {B : Finset (Fin n)} (hB : ∀ k : Fin n, k ∈ B ↔ Polynomial.aeval (α k) g = 0)
     (hB_card : B.card = g.natDegree) :
     (∀ k ∈ B, π k ∈ B) ∧
     (∃ k₀ ∈ B, ∀ k ∈ B, ∃ j < g.natDegree, (π ^ j) k₀ = k) := by
-  have hp : p.Prime := Fact.out
-  -- Step 1: `B` is `π`-invariant because `g ∈ (ZMod p)[X]` is Frobenius-fixed.
+  -- `B` is `π`-invariant because `g ∈ (ZMod p)[X]` is Frobenius-fixed.
   have hinv : ∀ k ∈ B, π k ∈ B := by
     intro k hk
     rw [hB] at hk ⊢
     rw [hfrob k]
-    have hmap_frob : (g.map (algebraMap (ZMod p) κ)).map (frobenius κ p) =
-        g.map (algebraMap (ZMod p) κ) := by
-      rw [Polynomial.map_map]
-      congr 1
-      ext a
-      simp only [RingHom.comp_apply, frobenius_def, ← map_pow, ZMod.pow_card]
-    have hpow_g : Polynomial.aeval ((α k) ^ p) g = (Polynomial.aeval (α k) g) ^ p := by
-      simpa only [Polynomial.aeval_def, ← Polynomial.eval_map] using
-        eval_pow_char_eq_eval_pow hmap_frob (α k)
-    rw [hpow_g, hk, zero_pow hp.ne_zero]
-  have hd_pos : 1 ≤ g.natDegree := by
-    by_contra h0
-    have hd0 : g.natDegree = 0 := by omega
-    refine hg_irr.not_isUnit (Polynomial.isUnit_iff_degree_eq_zero.mpr ?_)
-    rw [Polynomial.degree_eq_natDegree hg_mon.ne_zero, hd0]
-    rfl
-  obtain ⟨k₀, hk₀⟩ := Finset.card_pos.mp (by omega : 0 < B.card)
+    rw [Polynomial.aeval_def] at hk ⊢
+    simpa only [ZMod.card, pow_one] using eval₂_pow_card_pow_eq_zero _ hk 1
+  obtain ⟨k₀, hk₀⟩ := Finset.card_pos.mp (hB_card ▸ hg_irr.natDegree_pos)
   refine ⟨hinv, k₀, hk₀, ?_⟩
-  have hmin : minpoly (ZMod p) (α k₀) = g :=
-    (minpoly.eq_of_irreducible_of_monic hg_irr ((hB k₀).mp hk₀) hg_mon).symm
-  -- Step 2: Find the minimal positive period `e` of `k₀` under `π` inside `B`.
-  have horb_mem : ∀ j : ℕ, (π ^ j) k₀ ∈ B := by
+  -- The orbit of `k₀` stays in `B` and follows the Frobenius powers of `α k₀`.
+  have hpow : ∀ j : ℕ, (π ^ j) k₀ ∈ B ∧ α ((π ^ j) k₀) = α k₀ ^ p ^ j := by
     intro j
     induction j with
-    | zero => simpa only [pow_zero, Equiv.Perm.coe_one, id_eq] using hk₀
+    | zero => simpa using hk₀
     | succ j ih =>
       rw [pow_succ', Equiv.Perm.coe_mul, Function.comp_apply]
-      exact hinv _ ih
-  have hfrob_pow : ∀ j : ℕ, α ((π ^ j) k₀) = (α k₀) ^ (p ^ j) := by
-    intro j
-    induction j with
-    | zero => simp
-    | succ j ih =>
-      rw [pow_succ', Equiv.Perm.coe_mul, Function.comp_apply, hfrob, ih, ← pow_mul, ← pow_succ]
-  have hex_ret : ∃ e : ℕ, 1 ≤ e ∧ (π ^ e) k₀ = k₀ :=
-    ⟨orderOf π, orderOf_pos_iff.mpr (isOfFinOrder_of_finite π), by
-      rw [pow_orderOf_eq_one, Equiv.Perm.coe_one, id_eq]⟩
-  have : DecidablePred (fun e : ℕ => 1 ≤ e ∧ (π ^ e) k₀ = k₀) := Classical.decPred _
-  set e := Nat.find hex_ret
-  have he_spec : 1 ≤ e ∧ (π ^ e) k₀ = k₀ := Nat.find_spec hex_ret
-  have he_min : ∀ m : ℕ, 1 ≤ m → m < e → (π ^ m) k₀ ≠ k₀ := fun m hm1 hmlt hEq =>
-    Nat.find_min hex_ret hmlt ⟨hm1, hEq⟩
-  have hinj_orb : ∀ i < e, ∀ j < e, (π ^ i) k₀ = (π ^ j) k₀ → i = j := by
-    intro i hi j hj heq
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hdiff : (π ^ (j - i)) k₀ = k₀ := by
-        apply (π ^ i).injective
-        rw [← Equiv.Perm.mul_apply, ← pow_add, Nat.add_sub_of_le (le_of_lt hlt), heq]
-      exact he_min (j - i) (by omega) (by omega) hdiff
-    · have hdiff : (π ^ (i - j)) k₀ = k₀ := by
-        apply (π ^ j).injective
-        rw [← Equiv.Perm.mul_apply, ← pow_add, Nat.add_sub_of_le (le_of_lt hgt), heq.symm]
-      exact he_min (i - j) (by omega) (by omega) hdiff
-  -- Step 3: `h = ∏_{j < e} (X - C (α ((π ^ j) k₀)))` is Frobenius-invariant, so it descends to
-  -- `(ZMod p)[X]` and is divisible by `g = minpoly (ZMod p) (α k₀)`, forcing `e = g.natDegree`.
-  let h : Polynomial κ := ∏ j ∈ Finset.range e, (Polynomial.X - Polynomial.C (α ((π ^ j) k₀)))
-  have hh_frob : h.map (frobenius κ p) = h := by
-    dsimp only [h]
-    rw [Polynomial.map_prod]
-    have hterm : ∀ j ∈ Finset.range e,
-        (Polynomial.X - Polynomial.C (α ((π ^ j) k₀))).map (frobenius κ p) =
-          Polynomial.X - Polynomial.C (α ((π ^ (j + 1)) k₀)) := fun j _ => by
-      rw [Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C, frobenius_def,
-        hfrob_pow j, hfrob_pow (j + 1), ← pow_mul, ← pow_succ]
-    rw [Finset.prod_congr rfl hterm]
-    have h1 := Finset.prod_range_succ'
-      (fun j => Polynomial.X - Polynomial.C (α ((π ^ j) k₀))) e
-    have h2 := Finset.prod_range_succ
-      (fun j => Polynomial.X - Polynomial.C (α ((π ^ j) k₀))) e
-    have h0e : (Polynomial.X - Polynomial.C (α ((π ^ e) k₀))) =
-        Polynomial.X - Polynomial.C (α ((π ^ 0) k₀)) := by
-      rw [he_spec.right, pow_zero, Equiv.Perm.coe_one, id_eq]
-    rw [h0e] at h2
-    exact mul_right_cancel₀ (Polynomial.X_sub_C_ne_zero _) (h1.symm.trans h2)
-  have hfixed_mem : ∀ c : κ, c ^ p = c → ∃ z : ZMod p, algebraMap (ZMod p) κ z = c := by
-    intro c hc
-    have hpoly : (Polynomial.X ^ p - Polynomial.X : Polynomial κ) =
-        ∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (0 + (j : κ))) := by
-      have h1 := (artinSchreierPoly_dichotomy (K := κ) (p := p) 0).eq_prod_of_root 0
-        (by simp [zero_pow hp.ne_zero])
-      simpa only [artinSchreierPoly, map_zero, sub_zero] using h1
-    have hrt : (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (0 + (j : κ)))).eval c = 0 := by
-      rw [← hpoly, Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, hc, sub_self]
-    obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hrt
-    refine ⟨(j : ZMod p), ?_⟩
-    rw [hj, zero_add]
-    simp
-  obtain ⟨h₀, hh₀_map⟩ := exists_polynomial_map_eq_of_coeff_mem_range (algebraMap (ZMod p) κ) h
-    fun m => hfixed_mem (h.coeff m) <| by
-      have h1 := congrArg (fun q : Polynomial κ => q.coeff m) hh_frob
-      rwa [Polynomial.coeff_map, frobenius_def] at h1
-  have hh_deg : h.natDegree = e := by
-    dsimp only [h]
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _]
-    simp only [Polynomial.natDegree_X_sub_C, Finset.sum_const, Finset.card_range, smul_eq_mul,
-      mul_one]
-  have hh₀_deg : h₀.natDegree = e := by rw [← hh_deg, ← hh₀_map, Polynomial.natDegree_map]
-  have hh₀_ne : h₀ ≠ 0 := fun hzero => by
-    have hmon : h.Monic := Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _
-    rw [hzero, Polynomial.map_zero] at hh₀_map
-    exact hmon.ne_zero hh₀_map.symm
-  have hh₀_root : Polynomial.aeval (α k₀) h₀ = 0 := by
-    rw [Polynomial.aeval_def, ← Polynomial.eval_map, hh₀_map]
-    dsimp only [h]
-    rw [Polynomial.eval_prod]
-    exact Finset.prod_eq_zero (Finset.mem_range.mpr he_spec.left) (by simp)
-  have hd_le_e : g.natDegree ≤ e := by
-    rw [← hh₀_deg]
-    exact Polynomial.natDegree_le_of_dvd (hmin ▸ minpoly.dvd (ZMod p) (α k₀) hh₀_root) hh₀_ne
-  let orbSet : Finset (Fin n) := (Finset.range e).image fun j => (π ^ j) k₀
-  have horb_sub : orbSet ⊆ B := fun _ hk => by
-    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hk
-    exact horb_mem j
-  have horb_card : orbSet.card = e := by
-    rw [Finset.card_image_of_injOn (fun i hi j hj heq =>
-      hinj_orb i (Finset.mem_range.mp hi) j (Finset.mem_range.mp hj) heq), Finset.card_range]
-  have he_le_d : e ≤ g.natDegree := by
-    rw [← horb_card, ← hB_card]
-    exact Finset.card_le_card horb_sub
-  have he_eq : e = g.natDegree := le_antisymm he_le_d hd_le_e
-  have horb_eq : orbSet = B := Finset.eq_of_subset_of_card_le horb_sub (by omega)
+      exact ⟨hinv _ ih.1, by rw [hfrob, ih.2, ← pow_mul, ← pow_succ]⟩
+  -- Its first `deg g` points are distinct, so they fill `B`.
+  have hinj : Set.InjOn (fun j => (π ^ j) k₀) (Finset.range g.natDegree) := by
+    intro i hi j hj h
+    refine injOn_pow_card_pow hg_irr ((hB k₀).mp hk₀) (Finset.mem_range.mp hi)
+      (Finset.mem_range.mp hj) ?_
+    simp only [ZMod.card]
+    rw [← (hpow i).2, ← (hpow j).2]
+    exact congrArg α h
+  have himg : (Finset.range g.natDegree).image (fun j => (π ^ j) k₀) = B :=
+    Finset.eq_of_subset_of_card_le (Finset.image_subset_iff.mpr fun j _ => (hpow j).1)
+      (by rw [Finset.card_image_of_injOn hinj, Finset.card_range, hB_card])
   intro k hk
-  rw [← horb_eq] at hk
+  rw [← himg] at hk
   obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hk
-  exact ⟨j, he_eq ▸ Finset.mem_range.mp hj, rfl⟩
+  exact ⟨j, Finset.mem_range.mp hj, rfl⟩
 
 end FrobeniusOrbitHelpers
 
@@ -749,11 +635,13 @@ private theorem exists_frobenius_lift_of_maximal_ideal {f : Polynomial ℤ}
       (Polynomial.hom_eval₂ QA (RingHom.id A) πA y).symm
     rw [hhom, hQZ_root_y, map_zero]
   have hQZ_root_θp : Polynomial.eval (θu.val ^ p) (QA.map πA) = 0 := by
-    have hmap_frob : (QA.map πA).map (frobenius κ p) = QA.map πA := by
-      rw [← hQZ_map, Polynomial.map_map, Polynomial.map_map, Polynomial.map_map]
+    have hfac : QA.map πA =
+        (QZ.map (Int.castRingHom (ZMod p))).map (ZMod.castHom dvd_rfl κ) := by
+      rw [← hQZ_map, Polynomial.map_map, Polynomial.map_map]
       congr 1
       exact RingHom.ext_int _ _
-    rw [eval_pow_char_eq_eval_pow hmap_frob θu.val, hQZ_root_θ, zero_pow hp.ne_zero]
+    rw [hfac, Polynomial.eval_map] at hQZ_root_θ ⊢
+    simpa only [ZMod.card, pow_one] using eval₂_pow_card_pow_eq_zero _ hQZ_root_θ 1
   have hQA_map : QA.map πA = ∏ σ : L ≃ₐ[ℚ] L, (Polynomial.X - Polynomial.C (πA (σA σ y))) := by
     simp only [QA, Polynomial.map_prod, Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C]
   obtain ⟨σ, _, hσ_eq⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hQA_map ▸ hQZ_root_θp)
@@ -1073,7 +961,7 @@ theorem dedekind_mod_prime_cycleType (f : Polynomial ℤ) (hf : f.Monic) {p : �
     have hblocks : ∀ i : Fin r,
         (∀ k ∈ B i, πOf σ k ∈ B i) ∧
         (∃ k₀ ∈ B i, ∀ k ∈ B i, ∃ j < (g i).natDegree, (πOf σ ^ j) k₀ = k) := fun i =>
-      exists_frob_cycle_on_block (κ := κ) (α := αbar) (hg_monic i) (hg_irred i) hfrob_π
+      exists_frob_cycle_on_block (κ := κ) (α := αbar) (hg_irred i) hfrob_π
         (fun k => by simp [B]) (hB_card i)
     refine ⟨σ, πOf σ, fun k => hπFun_spec σ k, ?_⟩
     have hct := perm_cycleType_of_partition_cycles (πOf σ) B hcover hdisj

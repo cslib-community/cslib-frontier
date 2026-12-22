@@ -62,8 +62,9 @@ bounds live alongside their consuming theorems in `Gaussian.ShiftBounds`, `Gauss
   `√(ln(2 / ε) / π) / λ₁(L*) ≤ η_ε(L)` for every full-rank discrete lattice in positive dimension
   and every `ε > 0`.
 * `Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le` and
-  `Cslib.ForMathlib.ZLattice.half_le_smoothingParameter_intLatticeReal`: explicit upper bound
-  `η_{2^{-k}}(ℤ) ≤ √(k + 2)` and Poisson-summation lower bound `1 / 2 ≤ η_ε(ℤ)` for `0 < ε < 1`.
+  `Cslib.ForMathlib.ZLattice.half_le_smoothingParameter_intLatticeReal`: explicit 1-D integer
+  lattice upper bound `η_{2^{-k}}(ℤ) ≤ √(k + 2)` and Poisson-summation lower bound
+  `1 / 2 ≤ η_ε(ℤ)` for `0 < ε ≤ 1`.
 
 ## References
 
@@ -445,17 +446,19 @@ theorem smoothingParameter_smul {c : ℝ} (hc : c ≠ 0) {ε : ℝ} (hε : 0 < �
     rintro _ ⟨t, ht, rfl⟩
     exact mul_le_mul_of_nonneg_left (csInf_le hbdd ht) habs_pos.le
 
+private theorem exp_neg_three_pi_div_four_le_one_eighth :
+    Real.exp (-3 * Real.pi / 4) ≤ 1 / 8 := by
+  have h8 : (8 : ℝ) < Real.exp (3 * Real.pi / 4) := by
+    rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num, Real.log_pow]
+    cast_linarith [Real.log_two_lt_d9, Real.pi_gt_three]
+  rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg]
+  exact inv_le_of_inv_le₀ (by norm_num) (by linarith only [h8])
+
 private theorem two_pow_mul_exp_le_half_pow_div (n : ℕ) (hn : 0 < n) :
     (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤
       (1 / 2 : ℝ) ^ n / (1 + (1 / 2 : ℝ) ^ n) := by
   have hstep : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) ≤ 1 / 4 := by
-    have h8 : 8 < Real.exp (3 * Real.pi / 4) := by
-      rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num,
-        Real.log_pow]
-      cast_linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-    rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg,
-      mul_inv_le_iff₀ (Real.exp_pos _)]
-    linarith
+    linarith only [exp_neg_three_pi_div_four_le_one_eighth]
   have hpow : (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤ (1 / 4 : ℝ) ^ n := by
     have hp := pow_le_pow_left₀ (by positivity) hstep n
     rw [mul_pow, ← Real.exp_natCast_mul] at hp
@@ -566,14 +569,6 @@ namespace Cslib.ForMathlib.ZLattice
 
 open _root_.ZLattice
 
-private theorem exp_neg_three_pi_div_four_le_one_eighth :
-    Real.exp (-3 * Real.pi / 4) ≤ 1 / 8 := by
-  have h8 : (8 : ℝ) < Real.exp (3 * Real.pi / 4) := by
-    rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num, Real.log_pow]
-    cast_linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-  rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg]
-  exact inv_le_of_inv_le₀ (by norm_num) (by linarith only [h8])
-
 /-- Explicit 1-D smoothing-parameter upper bound `η_{2^{-k}}(ℤ) ≤ √(k + 2)`. -/
 theorem smoothingParameter_intLatticeReal_halfPow_le (k : ℕ) :
     smoothingParameter intLatticeReal ((1 / 2 : ℝ) ^ k) ≤ Real.sqrt ((k : ℝ) + 2) := by
@@ -601,8 +596,8 @@ theorem smoothingParameter_intLatticeReal_halfPow_le (k : ℕ) :
       (fun _ hw => one_le_norm_of_mem_dualSubmodule_intLatticeReal hw)
       ((1 / 2 : ℝ) ^ k) (by positivity) hwidth)
 
-/-- Poisson-summation lower bound `1 / 2 ≤ η_ε(ℤ)` for every `0 < ε < 1`. -/
-theorem half_le_smoothingParameter_intLatticeReal {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1) :
+/-- Poisson-summation lower bound `1 / 2 ≤ η_ε(ℤ)` for every `0 < ε ≤ 1`. -/
+theorem half_le_smoothingParameter_intLatticeReal {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
     (1 / 2 : ℝ) ≤ smoothingParameter intLatticeReal ε := by
   have hpois := gaussianMass_zero_poisson_eq intLatticeReal 2 (by norm_num)
   rw [Module.finrank_self, pow_one, covolume_intLatticeReal, div_one,

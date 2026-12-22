@@ -70,6 +70,8 @@ survey (`differentiallyPrivate_randomizedResponseSurvey`), order-`α` RDP
 
 ## Main definitions
 
+* `Cslib.Privacy.randomizedResponseEstimator?`: the estimator guarded against empty surveys
+  and the fair-coin singularity; its non-singular theorem consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.randomizedResponseLaw`: output distribution of binary randomized response with
   truthful probability `p ∈ [0, 1]` [Mironov2017, §VI-A; Vadhan2016, §1.5].
 * `Cslib.Privacy.randomizedResponseSurveyLaw`: `n`-respondent independent product law with
@@ -202,10 +204,18 @@ theorem differentiallyPrivate_randomizedResponseSurveyLaw {p : I} (hp0 : 0 < (p 
     differentiallyPrivate_randomizedResponseLaw hp0 hp1
 
 /-- The debiased estimator of the true fraction of "Yes" answers from `n` randomized responses
-with truthful probability `p`: `((fraction of "Yes" answers) - (1 - p)) / (2p - 1)`. -/
+with truthful probability `p`: `((fraction of "Yes" answers) - (1 - p)) / (2p - 1)`.
+This raw expression uses total division and has statistical meaning only for a nonempty survey
+with `p ≠ 1/2`. Use `randomizedResponseEstimator?` to check those conditions. -/
 @[expose] noncomputable def randomizedResponseEstimator (p : I) {n : ℕ}
     (answers : Fin n → Bool) : ℝ :=
   ((Finset.univ.filter fun i => answers i = true).card / n - (1 - (p : ℝ))) / (2 * (p : ℝ) - 1)
+
+/-- Return no estimate on an empty survey or when responses contain no signal. -/
+@[expose]
+noncomputable def randomizedResponseEstimator? (p : I) {n : ℕ}
+    (answers : Fin n → Bool) : Option ℝ :=
+  if 0 < n ∧ (p : ℝ) ≠ 1 / 2 then some (randomizedResponseEstimator p answers) else none
 
 /-- The expected number of "Yes" answers under `randomizedResponseSurveyLaw p x` is
 `n · (1 - p) + (2p - 1) · (number of true "Yes")`. -/
@@ -505,9 +515,8 @@ theorem renyiDifferentiallyPrivate_randomizedResponseLaw {p : I} (hp0 : 0 < (p :
   refine ⟨hα, hε_nn, fun x y _ => ?_⟩
   rcases eq_or_ne x y with rfl | hxy
   · simp
-  · rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ hε_nn,
-      renyiMoment_randomizedResponseLaw_ne hp0 hp1 hxy,
-      mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (zero_lt_one.trans_le hM1)]
+  · exact Probability.PMF.renyiDiv_le_of_renyiMoment_le_ofReal hα
+      (renyiMoment_randomizedResponseLaw_ne hp0 hp1 hxy).le
 
 /-- Exactness of Mironov's binary randomized response RDP bound [Mironov2017, Proposition 5]:
 for `p ∈ (0, 1)`, `randomizedResponseLaw p` is `(α, ε)`-Rényi differentially private against

@@ -22,11 +22,14 @@ bounds, and multiply by the rectangular interval product: with `z = x + i y` and
 `Re (z w) = x u - y v` and `Im (z w) = x v + y u`, and each real product `x u` of intervals
 `[a, b] · [c, d]` lies between the least and the greatest of the four corner products
 `a c, a d, b c, b d` (`ComplexBox.mulLo`, `ComplexBox.mulHi`; the factors may have either sign).
-Both operations are **sound** (`ComplexBox.Mem.add`, `ComplexBox.Mem.mul`). The rectangular
-product is not the tightest enclosure of the product set (that set is not a rectangle), and
-interval arithmetic forgets dependencies between boxes, so a composed enclosure is in general
-wider than the range of the exact expression. `Mathlib`'s `NonemptyInterval` multiplication
-assumes multiplication monotone in both arguments, so it does not give the mixed-sign rule.
+Both operations are **sound** (`ComplexBox.Mem.add`, `ComplexBox.Mem.mul`), as are negation,
+conjugation (`ComplexBox.conj`) and the hull of two boxes (`ComplexBox.hull`), which contains
+the segment between any point of one and any point of the other (`ComplexBox.Mem.hull`). The
+rectangular product is not the tightest enclosure of the product set (that set is not a
+rectangle), and interval arithmetic forgets dependencies between boxes, so a composed enclosure
+is in general wider than the range of the exact expression. `Mathlib`'s `NonemptyInterval`
+multiplication assumes multiplication monotone in both arguments, so it does not give the
+mixed-sign rule.
 
 ## Sound rounding over the rationals
 
@@ -38,7 +41,9 @@ significant bits are kept; either rounding leaves `0` fixed. The scale is a heur
 holds at every positive scale, so the rounded box contains the box (`ComplexBox.Mem.outward`).
 
 `ComplexBox.normSqLo` and `ComplexBox.normSqHi` bound the squared modulus of the points of a box
-(`ComplexBox.Mem.normSq_mem`).
+(`ComplexBox.Mem.normSq_mem`). `Cslib.sqrtBelow` and `Cslib.sqrtAbove` turn rational bounds on a
+squared modulus into rational bounds on the modulus, within `2⁻³⁹`, by the integer square root
+(`Cslib.sqrtBelow_le`, `Cslib.le_sqrtAbove`).
 
 ## Matrices of boxes
 
@@ -52,15 +57,17 @@ matrices enclosed entry by entry (`ComplexBox.memMatrix_chain`).
 
 ## Main definitions
 
-* `Cslib.ComplexBox`, `ComplexBox.Mem`, the instances `+` and `*`, `ComplexBox.outward`,
-  `ComplexBox.normSqLo`, `ComplexBox.normSqHi`.
+* `Cslib.ComplexBox`, `ComplexBox.Mem`, the instances `+`, `-` and `*`, `ComplexBox.conj`,
+  `ComplexBox.hull`, `ComplexBox.outward`, `ComplexBox.normSqLo`, `ComplexBox.normSqHi`.
+* `Cslib.sqrtBelow`, `Cslib.sqrtAbove`.
 * `ComplexBox.MemMatrix`, `ComplexBox.chain`.
 
 ## Main results
 
-* `ComplexBox.Mem.add`, `ComplexBox.Mem.mul`, `ComplexBox.Mem.outward`,
-  `ComplexBox.Mem.normSq_mem`: soundness of the box operations, of the rounding and of the
-  modulus bounds.
+* `ComplexBox.Mem.add`, `ComplexBox.Mem.mul`, `ComplexBox.Mem.neg`, `ComplexBox.Mem.conj`,
+  `ComplexBox.Mem.hull`, `ComplexBox.Mem.outward`, `ComplexBox.Mem.normSq_mem`: soundness of
+  the box operations, of the rounding and of the modulus bounds.
+* `Cslib.sqrtBelow_le`, `Cslib.le_sqrtAbove`: rational bounds on square roots.
 * `ComplexBox.MemMatrix.mul`, `ComplexBox.memMatrix_chain`: the interval matrix product.
 
 The proofs do not follow a source.
@@ -71,6 +78,53 @@ public section
 open Complex Matrix
 
 namespace Cslib
+
+/-! ### Rational bounds on square roots -/
+
+/-- A rational lower bound on `√q`, within `2⁻⁴⁰`: `⌊√⌊4⁴⁰ q⌋⌋ / 2⁴⁰`. -/
+@[expose] def sqrtBelow (q : ℚ) : ℚ := (Nat.sqrt ⌊q * 4 ^ 40⌋₊ : ℚ) / 2 ^ 40
+
+/-- A rational upper bound on `√q`, within `2⁻³⁹` for `q ≥ 0`: `(⌊√⌈4⁴⁰ q⌉⌋ + 1) / 2⁴⁰`. -/
+@[expose] def sqrtAbove (q : ℚ) : ℚ := ((Nat.sqrt ⌈q * 4 ^ 40⌉₊ + 1 : ℕ) : ℚ) / 2 ^ 40
+
+/-- `sqrtBelow q` is at most every real `x ≥ 0` with `q ≤ x²`; in particular
+`sqrtBelow q ≤ √q`. -/
+theorem sqrtBelow_le {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2) :
+    (sqrtBelow q : ℝ) ≤ x := by
+  rcases lt_or_ge q 0 with hq | hq
+  · have h4 : (0 : ℚ) < 4 ^ 40 := by positivity
+    rw [sqrtBelow, Nat.floor_eq_zero.2 (by nlinarith)]
+    simpa using hx
+  set m := ⌊q * 4 ^ 40⌋₊
+  have h1 : ((Nat.sqrt m : ℚ)) ^ 2 ≤ m := by exact_mod_cast Nat.sqrt_le' m
+  have h2 : (m : ℚ) ≤ q * 4 ^ 40 := Nat.floor_le (by positivity)
+  have hsq : sqrtBelow q ^ 2 ≤ q := by
+    rw [sqrtBelow, div_pow, div_le_iff₀ (by positivity)]
+    calc (Nat.sqrt m : ℚ) ^ 2 ≤ q * 4 ^ 40 := h1.trans h2
+      _ = q * (2 ^ 40) ^ 2 := by norm_num
+  have h0 : (0 : ℝ) ≤ sqrtBelow q := by rw [sqrtBelow]; positivity
+  have : ((sqrtBelow q : ℝ)) ^ 2 ≤ x ^ 2 := by
+    calc ((sqrtBelow q : ℝ)) ^ 2 = ((sqrtBelow q ^ 2 : ℚ) : ℝ) := by push_cast; ring
+      _ ≤ q := by exact_mod_cast hsq
+      _ ≤ x ^ 2 := h
+  exact (pow_le_pow_iff_left₀ h0 hx two_ne_zero).1 this
+
+/-- `sqrtAbove q` is at least every real `x` with `x² ≤ q`; in particular
+`√q ≤ sqrtAbove q` for `q ≥ 0`. -/
+theorem le_sqrtAbove {q : ℚ} {x : ℝ} (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
+  set m := ⌈q * 4 ^ 40⌉₊
+  have h1 : (m : ℚ) < ((Nat.sqrt m + 1 : ℕ) : ℚ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
+  have h2 : q * 4 ^ 40 ≤ m := Nat.le_ceil _
+  have hsq : q ≤ sqrtAbove q ^ 2 := by
+    rw [sqrtAbove, div_pow, le_div_iff₀ (by positivity)]
+    calc q * (2 ^ 40) ^ 2 = q * 4 ^ 40 := by norm_num
+      _ ≤ _ := (h2.trans h1.le)
+  have h0 : (0 : ℝ) ≤ sqrtAbove q := by rw [sqrtAbove]; positivity
+  have : x ^ 2 ≤ ((sqrtAbove q : ℝ)) ^ 2 := by
+    calc x ^ 2 ≤ q := h
+      _ ≤ ((sqrtAbove q ^ 2 : ℚ) : ℝ) := by exact_mod_cast hsq
+      _ = ((sqrtAbove q : ℝ)) ^ 2 := by push_cast; ring
+  exact le_of_sq_le_sq this h0
 
 /-- A **complex box**: the closed rectangle `[reLo, reHi] + i [imLo, imHi]` with rational
 corners. -/
@@ -186,10 +240,10 @@ private theorem mul_imHi (p q : ComplexBox) :
     (p * q).imHi = mulHi p.reLo p.reHi q.imLo q.imHi + mulHi p.imLo p.imHi q.reLo q.reHi := rfl
 
 /-- The point box `{0}` contains `0`. -/
-private theorem mem_zero : (0 : ComplexBox).Mem 0 := by simp [Mem]
+theorem mem_zero : (0 : ComplexBox).Mem 0 := by simp [Mem]
 
 /-- The point box `{1}` contains `1`. -/
-private theorem mem_one : (1 : ComplexBox).Mem 1 := by simp [Mem]
+theorem mem_one : (1 : ComplexBox).Mem 1 := by simp [Mem]
 
 /-- **The box sum is sound.** -/
 theorem Mem.add {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
@@ -217,6 +271,54 @@ theorem Mem.mul {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
     simp only [mul_reLo, mul_reHi, mul_imLo, mul_imHi, Rat.cast_add, Rat.cast_sub, mul_re,
       mul_im] <;>
     linarith
+
+/-- The negated box: the bounds swap and change sign. -/
+instance : Neg ComplexBox := ⟨fun p => ⟨-p.reHi, -p.reLo, -p.imHi, -p.imLo⟩⟩
+
+/-- The conjugate box: the imaginary bounds swap and change sign. -/
+@[expose] def conj (p : ComplexBox) : ComplexBox := ⟨p.reLo, p.reHi, -p.imHi, -p.imLo⟩
+
+/-- The **hull** of two boxes: the least box containing both. -/
+@[expose] def hull (p q : ComplexBox) : ComplexBox :=
+  ⟨min p.reLo q.reLo, max p.reHi q.reHi, min p.imLo q.imLo, max p.imHi q.imHi⟩
+
+/-- **Negation is sound.** -/
+theorem Mem.neg {p : ComplexBox} {z : ℂ} (hz : p.Mem z) : (-p).Mem (-z) := by
+  obtain ⟨h1, h2, h3, h4⟩ := hz
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    simp only [Rat.cast_neg, neg_re, neg_im, show (-p).reLo = -p.reHi from rfl,
+      show (-p).reHi = -p.reLo from rfl, show (-p).imLo = -p.imHi from rfl,
+      show (-p).imHi = -p.imLo from rfl] <;>
+    linarith
+
+/-- **Conjugation is sound.** -/
+theorem Mem.conj {p : ComplexBox} {z : ℂ} (hz : p.Mem z) : p.conj.Mem ((starRingEnd ℂ) z) := by
+  obtain ⟨h1, h2, h3, h4⟩ := hz
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [ComplexBox.conj, Rat.cast_neg, conj_re, conj_im] <;>
+    linarith
+
+private theorem mem_hull_aux {a b c d : ℚ} {x y t : ℝ} (ha : (a : ℝ) ≤ x) (hb : x ≤ b)
+    (hc : (c : ℝ) ≤ y) (hd : y ≤ d) (h0 : 0 ≤ t) (h1 : t ≤ 1) :
+    ((min a c : ℚ) : ℝ) ≤ x + t * (y - x) ∧ x + t * (y - x) ≤ ((max b d : ℚ) : ℝ) := by
+  rw [Rat.cast_min, Rat.cast_max]
+  have e1 := (min_le_left (a : ℝ) c).trans ha
+  have e2 := (min_le_right (a : ℝ) c).trans hc
+  have e3 := hb.trans (le_max_left (b : ℝ) d)
+  have e4 := hd.trans (le_max_right (b : ℝ) d)
+  constructor
+  · nlinarith [mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 e1), mul_nonneg h0 (sub_nonneg.2 e2)]
+  · nlinarith [mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 e3), mul_nonneg h0 (sub_nonneg.2 e4)]
+
+/-- **The hull contains the segment**: if `z` lies in `p` and `w` in `q`, then every point
+`z + t (w - z)` with `t ∈ [0, 1]` lies in `p.hull q`. -/
+theorem Mem.hull {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) {t : ℝ}
+    (h0 : 0 ≤ t) (h1 : t ≤ 1) : (p.hull q).Mem (z + t * (w - z)) := by
+  obtain ⟨h1', h2, h3, h4⟩ := hz
+  obtain ⟨k1, k2, k3, k4⟩ := hw
+  have hre := mem_hull_aux h1' h2 k1 k2 h0 h1
+  have him := mem_hull_aux h3 h4 k3 k4 h0 h1
+  simp only [ComplexBox.hull, Mem, add_re, add_im, re_ofReal_mul, im_ofReal_mul, sub_re, sub_im]
+  exact ⟨hre.1, hre.2, him.1, him.2⟩
 
 /-- **The sum of boxes over a finite set is sound.** -/
 private theorem Mem.sum {ι : Type*} {s : Finset ι} {f : ι → ComplexBox} {g : ι → ℂ}

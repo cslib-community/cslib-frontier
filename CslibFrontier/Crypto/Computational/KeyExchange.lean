@@ -10,16 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
@@ -59,7 +53,7 @@ We formalize:
     always agree on the shared key (`dhKeyExchangeProb_correct`), stay within statistical distance
     `2 / 2 ^ n` of exact-uniform execution (`advantage_bind_dhKeyExchangeProb_le`), satisfy the
     explicit `4 / 2 ^ n` passive-eavesdropping bound `advantage_eavGame_dhKeyExchangeProb_le`, and
-    are `EavSecure` against `dhIdealKey` under `DDH` (`DDH.dhKeyExchangeProb_eavSecure`,
+    are `EavSecureForTarget` against `dhIdealKey` under `DDH` (`DDH.dhKeyExchangeProb_eavSecure`,
     [KatzLindell2020], Theorem 11.3, p. 394, locator not verified; registration pending source
     check, #5657);
   * the ideal-sampling execution `dhExecution` and protocol `dhKeyExchange`, whose parties draw
@@ -80,6 +74,9 @@ efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) 
 
 ## Main definitions
 
+* `Cslib.Crypto.KeyExchange.LocalExecution`, `Cslib.Crypto.KeyExchange.RealizedBy`,
+  `Cslib.Crypto.KeyExchange.EavSecureUniform`: locally realizable executions and the standard
+  finite uniform-key target; first concrete consumers are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.KeyExchange`, `Cslib.Crypto.KeyExchange.Outcome`,
   `Cslib.Crypto.KeyExchange.encOutcome`: protocols as honest-execution laws and outcome encodings.
 * `Cslib.Crypto.KeyExchange.View`, `Cslib.Crypto.KeyExchange.encView`,
@@ -87,7 +84,8 @@ efficiency on `(1ⁿ, d)` (or on `1ⁿ` along a polynomial-time group schedule) 
   eavesdroppers and their efficiency on encoded views.
 * `Cslib.Crypto.KeyExchange.realView`, `Cslib.Crypto.KeyExchange.idealView`,
   `Cslib.Crypto.KeyExchange.realGame`, `Cslib.Crypto.KeyExchange.idealGame`,
-  `Cslib.Crypto.KeyExchange.EavSecure`, `Cslib.Crypto.KeyExchange.EavSecureBits`: security against
+  `Cslib.Crypto.KeyExchange.EavSecureForTarget`, `Cslib.Crypto.KeyExchange.EavSecureBits`:
+  security against
   eavesdroppers ([KatzLindell2020], Definition 11.1, locator not verified).
 * `Cslib.Crypto.PrimeOrderGroupFamily.DHTranscript`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dhExecutionProb`,
@@ -155,8 +153,8 @@ structure KeyExchange.Outcome (T : Type) (K : T → Type) where
   /-- The key output by Bob. -/
   bobKey : K transcript
 
-/-- A two-party key-exchange protocol with transcripts in `T` and keys in `K transcript`, described
-by the law of its honest execution at each security parameter. -/
+/-- Joint law of an honest key exchange. A central sampler may generate this law without
+providing a two-party protocol. `KeyExchange.RealizedBy` separately witnesses local execution. -/
 structure KeyExchange (T : Type) (K : T → Type) where
   /-- The law of the transcript and both keys when Alice and Bob run the protocol honestly. -/
   execute : ℕ → PMF (KeyExchange.Outcome T K)
@@ -164,6 +162,33 @@ structure KeyExchange (T : Type) (K : T → Type) where
 namespace KeyExchange
 
 variable {T : Type} {K : T → Type}
+
+/-- A two-message realization with declared public setup and independent local random coins.
+The transcript encoding is injective so it cannot hide setup data or either public message. -/
+structure LocalExecution (T : Type) (K : T → Type) (Setup First Reply State : Type) where
+  /-- Setup and both messages are visible in the transcript. -/
+  publish : (Setup × First × Reply) ↪ T
+  /-- Generate public parameters. -/
+  setup : ℕ → ProbComp Setup
+  /-- Alice sends the first message and saves private state. -/
+  initiate : ℕ → Setup → ProbComp (First × State)
+  /-- Bob only receives public data and computes his reply and key together. -/
+  respond : ℕ → (s : Setup) → (a : First) → ProbComp ((b : Reply) × K (publish (s, a, b)))
+  /-- Alice finishes using her state and public data. -/
+  finish : ℕ → State → (t : T) → ProbComp (K t)
+
+/-- Local realizability for two messages. This equality concerns the law, with no complexity
+bound on the local algorithms. -/
+@[expose]
+def RealizedBy {Setup First Reply State : Type} (law : KeyExchange T K)
+    (exec : LocalExecution T K Setup First Reply State) : Prop :=
+  ∀ n, law.execute n = ProbComp.eval (do
+    let s ← exec.setup n
+    let (a, st) ← exec.initiate n s
+    let ⟨b, kb⟩ ← exec.respond n s a
+    let t := exec.publish (s, a, b)
+    let ka ← exec.finish n st t
+    return ⟨t, ka, kb⟩)
 
 /-- A key-exchange protocol is correct when Alice and Bob output the same key on every honest
 execution ([KatzLindell2020], Section 11.3, p. 391, locator not verified). -/
@@ -246,16 +271,23 @@ noncomputable def idealGame (protocol : KeyExchange T K) (idealKey : ℕ → (t 
 /-- Security against eavesdroppers with ideal-key law `idealKey`: every uniform strict PPT
 eavesdropper has negligible advantage between `realGame` and `idealGame`. -/
 @[expose]
-def EavSecure (protocol : KeyExchange T K) (encT : T ↪ List Bool)
+def EavSecureForTarget (protocol : KeyExchange T K) (encT : T ↪ List Bool)
     (encK : (t : T) → K t ↪ List Bool) (idealKey : ℕ → (t : T) → PMF (K t)) : Prop :=
   Game.Indistinguishable protocol.realGame (protocol.idealGame idealKey)
     (Eavesdropper.IsPPT encT encK)
+
+/-- Security for a fixed finite key space against a fresh uniform key independent of
+both the setup and the transcript. -/
+@[expose]
+def EavSecureUniform {Z : Type} [Fintype Z] [Nonempty Z]
+    (protocol : KeyExchange T fun _ => Z) (encT : T ↪ List Bool) (encZ : Z ↪ List Bool) : Prop :=
+  protocol.EavSecureForTarget encT (fun _ => encZ) fun _ _ => PMF.uniformOfFintype Z
 
 /-- Security against eavesdroppers for bit-word keys ([KatzLindell2020], Definition 11.1, p. 392,
 locator not verified): the ideal key is a uniform `n`-bit word, independent of the transcript. -/
 abbrev EavSecureBits (protocol : KeyExchange T fun _ => List Bool) (encT : T ↪ List Bool) :
     Prop :=
-  protocol.EavSecure encT (fun _ => encBits) fun n _ => BitString.uniformList n
+  protocol.EavSecureForTarget encT (fun _ => encBits) fun n _ => BitString.uniformList n
 
 /-- For a protocol that first draws public parameters `p` from `setup`, then runs the execution
 `execution p`, the real experiment draws `p` and then runs the fixed real experiment of
@@ -362,9 +394,8 @@ theorem mem_support_dhExecution {d : F.Desc} {outcome : KeyExchange.Outcome F.DH
 verified). -/
 theorem dhKeyExchange_correct (setup : ℕ → PMF F.Desc) : (F.dhKeyExchange setup).Correct := by
   intro n outcome h
-  supp_cases h [dhKeyExchange] with ⟨d, -, h⟩
-  rcases F.mem_support_dhExecution h with ⟨_, _, rfl⟩
-  rfl
+  supp_cases h [dhKeyExchange, dhExecution]
+  rw [smul_smul, smul_smul, mul_comm]
 
 /-- The ideal key of [KatzLindell2020], Theorem 11.3 (p. 394, locator not verified): a uniform
 element of the group named in the transcript. -/
@@ -403,20 +434,18 @@ theorem withSetup_idealView_dhExecution (adversary : Eavesdropper F.DHTranscript
 theorem realGame_dhKeyExchange (setup : ℕ → PMF F.Desc)
     (adversary : Eavesdropper F.DHTranscript F.DHKey) (n : ℕ) :
     (F.dhKeyExchange setup).realGame adversary n =
-      F.ddhRealGame setup (F.dhEavToDDH adversary) n := by
-  rw [ddhRealGame, Game.withSetup]
-  simp only [KeyExchange.realGame, dhKeyExchange, KeyExchange.withSetup_realView_bind,
-    withSetup_realView_dhExecution]
+      F.ddhRealGame setup (F.dhEavToDDH adversary) n :=
+  (KeyExchange.withSetup_realView_bind (setup n) F.dhExecution _).trans
+    (congrArg (setup n).bind (funext (F.withSetup_realView_dhExecution adversary n)))
 
 /-- With the uniform group element as ideal key, the ideal eavesdropping experiment on
 Diffie–Hellman is the random DDH experiment. -/
 theorem idealGame_dhKeyExchange (setup : ℕ → PMF F.Desc)
     (adversary : Eavesdropper F.DHTranscript F.DHKey) (n : ℕ) :
     (F.dhKeyExchange setup).idealGame (fun _ => F.dhIdealKey) adversary n =
-      F.ddhRandomGame setup (F.dhEavToDDH adversary) n := by
-  rw [ddhRandomGame, Game.withSetup]
-  simp only [KeyExchange.idealGame, dhKeyExchange, KeyExchange.withSetup_idealView_bind,
-    withSetup_idealView_dhExecution]
+      F.ddhRandomGame setup (F.dhEavToDDH adversary) n :=
+  (KeyExchange.withSetup_idealView_bind (setup n) F.dhExecution _ _).trans
+    (congrArg (setup n).bind (funext (F.withSetup_idealView_dhExecution adversary n)))
 
 open scoped KeyExchange in
 /-- The distinguisher `dhEavToDDH` is uniform strict PPT when the eavesdropper is. -/
@@ -427,19 +456,6 @@ theorem isPPT_dhEavToDDH {adversary : Eavesdropper F.DHTranscript F.DHKey}
     (x.secParam, (⟨⟨x.groupParameters, x.leftPublic, x.rightPublic⟩, x.candidateShared⟩ :
       View F.DHTranscript F.DHKey)))
     (by fun_prop)
-
-/-- Ideal-sampling step toward [KatzLindell2020], Theorem 11.3, p. 394 (locator not verified), not
-the cited result: if the Decisional Diffie–Hellman assumption holds for `setup`, then no uniform
-strict PPT eavesdropper distinguishes the transcript and Alice's key of `dhKeyExchange setup`,
-whose parties draw their exponents exactly uniformly on `ZMod q` at the `PMF` level, from the
-transcript and a uniform element of the same group. Consumed by `DDH.dhKeyExchangeProb_eavSecure`,
-which replaces exact uniform exponent draws with the fair-coin sampler `sampleExp`. -/
-private theorem DDH.dhKeyExchange_eavSecure_ideal {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
-    (F.dhKeyExchange setup).EavSecure F.encDHTranscript F.encDHKey fun _ => F.dhIdealKey := by
-  intro adversary hA
-  simpa only [realGame_dhKeyExchange, idealGame_dhKeyExchange] using
-    hDDH _ (F.isPPT_dhEavToDDH hA)
 
 /-! ### Fair-coin Diffie–Hellman execution -/
 
@@ -496,14 +512,11 @@ theorem advantage_bind_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc) (n : �
       (((F.dhKeyExchangeProb setup).execute n).bind k)
       (((F.dhKeyExchange setup).execute n).bind k) ≤
       2 / 2 ^ n := by
-  simp only [dhKeyExchangeProb, dhKeyExchange, PMF.bind_bind]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  simpa only [dhExecutionProb, dhExecution, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-    F.advantage_bind_sampleExp_pair_le n d fun α β => k
-      { transcript := ⟨d, α • F.generator d, β • F.generator d⟩
-        aliceKey := α • (β • F.generator d)
-        bobKey := β • (α • F.generator d) }
+  simp only [dhKeyExchangeProb, dhKeyExchange, dhExecutionProb, dhExecution, pmf_norm]
+  peel_binds d
+  exact F.advantage_bind_sampleExp_pair_le n d fun α β => k
+    ⟨⟨d, α • F.generator d, β • F.generator d⟩,
+      α • (β • F.generator d), β • (α • F.generator d)⟩
 
 /-- Against `dhKeyExchangeProb`, any eavesdropper's advantage between the real key and the uniform
 group-element ideal key `dhIdealKey` is at most its DDH advantage via `dhEavToDDH` plus the
@@ -517,37 +530,32 @@ theorem advantage_eavGame_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
         (F.ddhRealGame setup (F.dhEavToDDH adversary) n)
         (F.ddhRandomGame setup (F.dhEavToDDH adversary) n) +
       4 / 2 ^ n := by
-  have hreal : Game.advantage ((F.dhKeyExchangeProb setup).realGame adversary n)
-      ((F.dhKeyExchange setup).realGame adversary n) ≤ 2 / 2 ^ n := by
-    simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_dhKeyExchangeProb_le setup n
-        (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
-  have hideal : Game.advantage
-      ((F.dhKeyExchangeProb setup).idealGame (fun _ => F.dhIdealKey) adversary n)
-      ((F.dhKeyExchange setup).idealGame (fun _ => F.dhIdealKey) adversary n) ≤ 2 / 2 ^ n := by
-    simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_dhKeyExchangeProb_le setup n
-        (fun outcome => (F.dhIdealKey outcome.transcript).bind
-          fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
   rw [← F.realGame_dhKeyExchange, ← F.idealGame_dhKeyExchange]
-  game_trans using [hreal, le_rfl, hideal]
+  simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, KeyExchange.realView,
+    KeyExchange.idealView, pmf_norm]
+  game_trans using [
+    F.advantage_bind_dhKeyExchangeProb_le setup n
+      (fun o => ProbComp.eval (adversary n ⟨o.transcript, o.aliceKey⟩)),
+    le_rfl,
+    F.advantage_bind_dhKeyExchangeProb_le setup n
+      (fun o => (F.dhIdealKey o.transcript).bind
+        fun key => ProbComp.eval (adversary n ⟨o.transcript, key⟩))]
 
 /-- Under DDH, fair-coin Diffie–Hellman key exchange is secure against passive eavesdroppers
 ([KatzLindell2020], Section 11.3, Theorem 11.3, p. 394, locator not verified; registration pending
 a source check against [KatzLindell2020] Chapter 11, #5657; compare the session-key
 indistinguishability remark of [BonehShoup2023], Section 10.1, p. 400): if `F.DDH setup` holds,
-then the fair-coin protocol `dhKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against
+then the fair-coin protocol `dhKeyExchangeProb setup` satisfies
+`KeyExchange.EavSecureForTarget` against
 uniform strict PPT eavesdroppers when the ideal key is the uniform group element `dhIdealKey`.
 Derived from the internal ideal-sampling step and `advantage_bind_dhKeyExchangeProb_le` with
 fair-coin sampling loss at most `4 / 2 ^ n`. -/
 theorem DDH.dhKeyExchangeProb_eavSecure {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.DDH setup) :
-    (F.dhKeyExchangeProb setup).EavSecure F.encDHTranscript F.encDHKey fun _ => F.dhIdealKey := by
+    (F.dhKeyExchangeProb setup).EavSecureForTarget F.encDHTranscript F.encDHKey
+      fun _ => F.dhIdealKey := by
   intro adversary hA
-  have hideal := hDDH.dhKeyExchange_eavSecure_ideal adversary hA
-  simp only [F.realGame_dhKeyExchange, F.idealGame_dhKeyExchange] at hideal
+  have := hDDH _ (F.isPPT_dhEavToDDH hA)
   negligible using F.advantage_eavGame_dhKeyExchangeProb_le setup adversary
 
 /-! ### The man-in-the-middle attack -/
@@ -607,8 +615,8 @@ honest Diffie–Hellman execution. -/
 theorem map_bobView_dhMitmExecution (d : F.Desc) :
     (F.dhMitmExecution d).map DHMitmOutcome.bobView = realView (F.dhExecution d) := by
   simp only [pmf_norm, dhMitmExecution, realView, dhExecution, PMF.bind_const]
-  pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod (F.order d)))
-  pmf_swap with x y
+  rw [PMF.bind_comm]
+  peel_binds x y
   rw [smul_comm y x]
 
 end PrimeOrderGroupFamily
@@ -653,20 +661,15 @@ noncomputable def xorKeyExchange : KeyExchange XorTranscript fun _ => List Bool 
     return { transcript := ⟨s, u, w⟩, aliceKey := k, bobKey := List.zipWith Bool.xor w t }
 
 /-- For equal-length words, Bob's key `w ⊕ t` equals `k`, and so does `w ⊕ (s ⊕ u)`. -/
-private theorem xor_identities : ∀ k r t : List Bool, r.length = k.length → t.length = k.length →
+private theorem xor_identities (k r t : List Bool) (hr : r.length = k.length)
+    (ht : t.length = k.length) :
     let s := List.zipWith Bool.xor k r
     let u := List.zipWith Bool.xor s t
     let w := List.zipWith Bool.xor u r
-    List.zipWith Bool.xor w t = k ∧ List.zipWith Bool.xor w (List.zipWith Bool.xor s u) = k
-  | [], _, _, _, _ => by simp
-  | _ :: _, [], _, hr, _ => by simp at hr
-  | _ :: _, _ :: _, [], _, ht => by simp at ht
-  | a :: k, b :: r, c :: t, hr, ht => by
-    obtain ⟨h₁, h₂⟩ := xor_identities k r t (Nat.succ.inj hr) (Nat.succ.inj ht)
-    simp only [List.zipWith_cons_cons, h₁, h₂, List.cons.injEq, and_true]
-    clear hr ht
-    revert a b c
-    decide
+    List.zipWith Bool.xor w t = k ∧ List.zipWith Bool.xor w (List.zipWith Bool.xor s u) = k := by
+  refine ⟨List.ext_getElem ?_ fun _ _ _ => ?_, List.ext_getElem ?_ fun _ _ _ => ?_⟩ <;>
+    simp only [List.length_zipWith, List.getElem_zipWith, hr, ht, min_self] <;>
+    grind
 
 /-- Every honest execution of the XOR protocol comes from `n`-bit words `k`, `r` and `t`. -/
 theorem mem_support_xorKeyExchange {n : ℕ} {outcome : Outcome XorTranscript fun _ => List Bool}
@@ -714,31 +717,24 @@ theorem idealGame_xorEavesdropper_true_le (n : ℕ) :
   simp only [pmf_norm, idealGame, Game.withSetup, idealView, xorEavesdropper, PMF.bind_apply,
     PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq, mul_ite, mul_one, mul_zero,
     tsum_ite_eq]
-  calc ∑' outcome, xorKeyExchange.execute n outcome *
-        BitString.uniformList n outcome.transcript.xorAll
-      ≤ ∑' outcome, xorKeyExchange.execute n outcome * (1 / 2 ^ n) :=
-        tsum_le_tsum fun _ => mul_le_mul_of_nonneg_left (BitString.uniformList_apply_le _ _)
-          zero_le
-    _ = 1 / 2 ^ n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  exact (tsum_le_tsum fun _ =>
+      mul_le_mul_of_nonneg_left (BitString.uniformList_apply_le _ _) zero_le).trans_eq
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
 
 /-- From `n = 1` on, the eavesdropper's advantage is at least `1 / 2`. -/
 theorem half_le_advantage_xorEavesdropper {n : ℕ} (hn : n ≠ 0) :
     (1 / 2 : ℝ≥0) ≤ Game.advantage (xorKeyExchange.realGame xorEavesdropper n)
       (xorKeyExchange.idealGame (fun n _ => BitString.uniformList n) xorEavesdropper n) := by
-  have hle : Game.succProbability
-      (xorKeyExchange.idealGame (fun n _ => BitString.uniformList n) xorEavesdropper n) ≤ 1 / 2 :=
-    Game.succProbability_le_iff_apply_true_le.mpr <| (idealGame_xorEavesdropper_true_le n).trans <|
-      by simpa [one_div] using ENNReal.inv_le_inv.mpr (le_self_pow₀ (by norm_num) hn)
-  rw [show (1 / 2 : ℝ≥0) = 1 - 1 / 2 from (tsub_eq_of_eq_add (by norm_num)).symm]
-  exact Game.tsub_le_advantage_of_le (by simp [realGame_xorEavesdropper, Game.succProbability]) hle
+  refine Game.tsub_le_advantage_of_le (a := 1) (b := 1 / 2)
+    (by simp [realGame_xorEavesdropper, Game.succProbability])
+    (Game.succProbability_le_iff_apply_true_le.mpr <| (idealGame_xorEavesdropper_true_le n).trans <|
+      by simpa [one_div] using ENNReal.inv_le_inv.mpr (le_self_pow₀ (by norm_num) hn)) |>
+    (show (1 / 2 : ℝ≥0) = 1 - 1 / 2 from (tsub_eq_of_eq_add (by norm_num)).symm).trans_le
 
 /-- The XOR eavesdropper is uniform strict PPT. -/
-theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => encBits := by
-  have hkey : ComputableInPolyTime
-      (fun x : ℕ × View XorTranscript (fun _ => List Bool) => x.2.key)
-      (encEavInput encXorTranscript fun _ => encBits) encBits :=
-    encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd encUnary _)
-  exact (hkey.decide_eq' (by realize_ppt [XorTranscript.xorAll])).isPPTOn
+theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => encBits :=
+  ((encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd encUnary _)).decide_eq'
+    (by realize_ppt [XorTranscript.xorAll])).isPPTOn
 
 /-- The XOR protocol is not secure against eavesdroppers ([KatzLindell2020], Exercise 11.4,
 p. 400, locator not verified): the XOR of the three transcript words is the key, so the eavesdropper
