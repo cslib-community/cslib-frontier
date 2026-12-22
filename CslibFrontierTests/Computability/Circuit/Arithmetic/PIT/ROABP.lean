@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ROABP
-import Mathlib.Data.Rat.Cast.Defs
 
 /-!
 # Tests for white-box rational ROABP PIT in `P`
