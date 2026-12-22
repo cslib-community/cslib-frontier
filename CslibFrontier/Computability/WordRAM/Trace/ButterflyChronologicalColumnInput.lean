@@ -66,7 +66,7 @@ private def running : Code .exact 12 :=
   .seq (.op (.copy currentPC counter)) (.branch (.lt index count) registerColumn clearWord)
 
 /-- Select one column's PC, current value, and arithmetic input from the native scalar words. -/
-def code : Code .exact 12 :=
+private def code : Code .exact 12 :=
   .branch (.eq status zero) running (.seq (.op (.const currentPC 0)) clearWord)
 
 /-- Status, PC, writeback and the current untruncated physical predecessor word. -/
@@ -74,7 +74,7 @@ def code : Code .exact 12 :=
   (⟨![state, pc, dest, result, i, r, 0, 2 ^ w, 0, 0, 0, 0], mem⟩ : Data 12).set 6 old
 
 /-- The computed inputs match every register and header column, including terminal padding. -/
-theorem exec {m r w : ℕ} (state pc dest result i old : ℕ) (mem : ℕ → ℕ)
+private theorem exec {m r w : ℕ} (state pc dest result i old : ℕ) (mem : ℕ → ℕ)
     (cap : Fits m (old % 2 ^ w)) :
     ∃ y, ExecWithin m code (initial r w state pc dest result i old mem) y 7 ∧ y.mem = mem ∧
       y.regs currentPC = (if state = 0 then pc else 0) ∧
@@ -113,9 +113,15 @@ def code : Code .exact 30 :=
   (Operand.initial base i r k k mem).banks
     (ColumnInput.initial r w state pc dest result i 0 mem).regs
 
+/-- The register index consumed by the packed field reader. -/
+abbrev readerIndex : Fin 30 := 1
+
+/-- The same index in the arithmetic selection bank. -/
+abbrev selectionIndex : Fin 30 := 22
+
 /-- The reader and selector use two copies of the same column register index. -/
 theorem initial_set_selector (r k w base state pc dest result i j : ℕ) (mem : ℕ → ℕ) :
-    (((initial r k w base state pc dest result i mem).set 1 j).set 22 j) =
+    ((initial r k w base state pc dest result i mem).set readerIndex j).set selectionIndex j =
       initial r k w base state pc dest result j mem :=
   Data.ext (funext fun t => by fin_cases t <;> rfl) rfl
 
