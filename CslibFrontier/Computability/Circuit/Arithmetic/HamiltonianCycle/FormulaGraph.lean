@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
+import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 
@@ -383,8 +384,8 @@ private theorem filter_finRange_add_union (a b : ℕ) (T₁ : Finset (Fin a)) (T
         decide (i ∈ T₁.map (Fin.castAddEmb b) ∪ T₂.map (Fin.natAddEmb a))) =
       ((List.finRange a).filter fun x => decide (x ∈ T₁)).map (Fin.castAdd b) ++
         ((List.finRange b).filter fun y => decide (y ∈ T₂)).map (Fin.natAdd a) := by
-  have hne (x : Fin a) (y : Fin b) : Fin.castAddEmb b x ≠ Fin.natAddEmb a y := fun h =>
-    Nat.ne_of_lt (Nat.lt_of_lt_of_le x.isLt (Nat.le_add_right a y.val)) (congrArg Fin.val h)
+  have hne (x : Fin a) (y : Fin b) : Fin.castAddEmb b x ≠ Fin.natAddEmb a y :=
+    Fin.castAdd_ne_natAdd x y
   rw [filter_finRange_add]
   refine congrArg₂ (· ++ ·)
     (congrArg (List.map _) (List.filter_congr fun x _ => decide_eq_decide.2 ?_))
@@ -443,8 +444,7 @@ theorem pathWeight_eq_zero_of_not_isActivePath [CommSemiring K] (G : GatedDAG K 
 
 private theorem pathWeight_empty [CommSemiring K] (G : GatedDAG K n m k) (α : Fin m → Bool) :
     G.pathWeight α ∅ = 0 := by
-  have hnil : ((List.finRange k).filter fun i => decide (i ∈ (∅ : Finset _))) = [] :=
-    List.filter_eq_nil_iff.2 fun _ _ => by simp
+  have hnil : ((List.finRange k).filter fun i => decide (i ∈ (∅ : Finset _))) = [] := by simp
   simp only [pathWeight, chainNodes, hnil, List.map_nil, List.cons_append, List.nil_append,
     listEdgeProd, edgeWeight, src, snk, G.no_st, zero_mul]
 
@@ -522,8 +522,7 @@ private theorem evalPoly_parAdd [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
     (univ.erase (∅ : Finset (Fin k₁))).image (·.map embL)
   let A₂ : Finset (Finset (Fin (k₁ + k₂))) :=
     (univ.erase (∅ : Finset (Fin k₂))).image (·.map embR)
-  have hLR_ne : ∀ (x : Fin k₁) (y : Fin k₂), embL x ≠ embR y := fun x y h =>
-    Nat.ne_of_lt (Nat.lt_of_lt_of_le x.isLt (Nat.le_add_right k₁ y.val)) (congrArg Fin.val h)
+  have hLR_ne : ∀ (x : Fin k₁) (y : Fin k₂), embL x ≠ embR y := Fin.castAdd_ne_natAdd
   have hdisj : Disjoint A₁ A₂ := Finset.disjoint_left.2 fun S hS1 hS2 => by
     obtain ⟨S₁, hS1ne, rfl⟩ := mem_image.1 hS1
     obtain ⟨S₂, _, hEq⟩ := mem_image.1 hS2
@@ -579,8 +578,8 @@ private theorem evalPoly_parAdd [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
       (parAdd G₁ G₂).pathWeight α (S₁.map embL) = G₁.pathWeight α S₁ := fun S₁ => by
     have hflt := filter_finRange_add_union k₁ k₂ S₁ ∅
     simp only [Finset.map_empty, union_empty, notMem_empty, decide_false] at hflt
-    rw [pathWeight, chainNodes, hflt, (List.filter_eq_nil_iff (l := List.finRange k₂)
-        (p := fun _ => false)).2 (by simp), List.map_nil, List.append_nil, List.map_map]
+    rw [pathWeight, chainNodes, hflt, List.filter_false, List.map_nil, List.append_nil,
+      List.map_map]
     refine listEdgeProd_chain_eq_pathWeight α (parLeftMap k₁ k₂)
       ((parAdd G₁ G₂).internal ∘ embL) (parAdd G₁ G₂).src (parAdd G₁ G₂).snk
       (Fin.ext (by simp only [parLeftMap, src, Fin.val_zero, Nat.zero_le, ↓reduceDIte]))
@@ -604,8 +603,8 @@ private theorem evalPoly_parAdd [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
       (parAdd G₁ G₂).pathWeight α (S₂.map embR) = G₂.pathWeight α S₂ := fun S₂ => by
     have hflt := filter_finRange_add_union k₁ k₂ ∅ S₂
     simp only [Finset.map_empty, empty_union, notMem_empty, decide_false] at hflt
-    rw [pathWeight, chainNodes, hflt, (List.filter_eq_nil_iff (l := List.finRange k₁)
-        (p := fun _ => false)).2 (by simp), List.map_nil, List.nil_append, List.map_map]
+    rw [pathWeight, chainNodes, hflt, List.filter_false, List.map_nil, List.nil_append,
+      List.map_map]
     refine listEdgeProd_chain_eq_pathWeight α (parRightMap k₁ k₂)
       ((parAdd G₁ G₂).internal ∘ embR) (parAdd G₁ G₂).src (parAdd G₁ G₂).snk
       (Fin.ext (by simp only [parRightMap, src, Fin.val_zero, ↓reduceDIte]))
@@ -693,12 +692,10 @@ private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
   let embR : Fin k₂ ↪ Fin (k₁ + 1 + k₂) := Fin.natAddEmb (k₁ + 1)
   let comb (p : Finset (Fin k₁) × Finset (Fin k₂)) : Finset (Fin (k₁ + 1 + k₂)) :=
     insert mid (p.1.map embL ∪ p.2.map embR)
-  have hL_mid : ∀ x, embL x ≠ mid := fun x h => Nat.ne_of_lt x.isLt (congrArg Fin.val h)
-  have hR_mid : ∀ y, embR y ≠ mid := fun y h =>
-    Nat.ne_of_gt (Nat.lt_add_right y.val (Nat.lt_succ_self k₁)) (congrArg Fin.val h)
-  have hLR_ne : ∀ x y, embL x ≠ embR y := fun x y h =>
-    Nat.ne_of_lt (Nat.lt_trans x.isLt (Nat.lt_add_right y.val (Nat.lt_succ_self k₁)))
-      (congrArg Fin.val h)
+  have hL_mid : ∀ x, embL x ≠ mid := fun x h =>
+    Fin.castSucc_ne_last x (Fin.castAdd_injective (k₁ + 1) k₂ h)
+  have hR_mid : ∀ y, embR y ≠ mid := fun y h => Fin.castAdd_ne_natAdd (Fin.last k₁) y h.symm
+  have hLR_ne : ∀ x y, embL x ≠ embR y := fun x y => Fin.castAdd_ne_natAdd (Fin.castSucc x) y
   have hmemL : ∀ p x, embL x ∈ comb p ↔ x ∈ p.1 := fun p x => by
     simp only [comb, mem_insert, mem_union, mem_map, embL.injective.eq_iff, exists_eq_right,
       hL_mid, false_or]
@@ -747,10 +744,9 @@ private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
         ite_eq_left rfl, List.map_append, List.map_singleton, List.map_map, List.append_assoc,
         List.singleton_append]
       refine congrArg₂ (· ++ mid :: ·) (congrArg (·.map embL) (List.filter_congr fun x _ => ?_)) rfl
-      simp only [Function.comp_apply, decide_eq_decide, mem_insert, mem_map, Fin.castAddEmb_apply,
-        Fin.ext_iff, Fin.val_castSucc, Fin.val_castAdd, Fin.val_last]
-      exact ⟨fun h => h.elim (fun h' => absurd h' (Nat.ne_of_lt x.isLt)) fun ⟨x', hx', h'⟩ =>
-        Fin.ext h' ▸ hx', fun hx => Or.inr ⟨x, hx, rfl⟩⟩
+      simp only [Function.comp_apply, decide_eq_decide, mem_insert, mem_map, Fin.castAddEmb_apply]
+      exact ⟨fun h => h.elim (fun h' => absurd h' (Fin.castSucc_ne_last x)) fun ⟨x', hx', h'⟩ =>
+        Fin.castSucc_injective k₁ h' ▸ hx', fun hx => Or.inr ⟨x, hx, rfl⟩⟩
     rw [pathWeight, chainNodes, hflt, List.map_append, List.map_cons, List.map_map, List.map_map,
       List.cons_append, List.append_assoc, List.cons_append, ← List.cons_append,
       listEdgeProd_append_mid]
