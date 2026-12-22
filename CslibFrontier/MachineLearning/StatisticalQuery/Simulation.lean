@@ -133,9 +133,21 @@ noncomputable def simulate {m : ℕ} {α : Type} :
     (n : ℕ) → (Fin n → Fin m → X × Bool) → OracleComp (spec X) α → α :=
   simulateWith empirical
 
+/-- `simulate` is `simulateWith` instantiated with the empirical mean `empirical`. -/
+theorem simulate_eq_simulateWith {m : ℕ} {α : Type} (n : ℕ)
+    (blocks : Fin n → Fin m → X × Bool) (A : OracleComp (spec X) α) :
+    simulate n blocks A = simulateWith empirical n blocks A := by
+  rfl
+
 @[simp] theorem simulate_pure {m : ℕ} {α : Type} (n : ℕ) (blocks : Fin n → Fin m → X × Bool)
     (a : α) : simulate n blocks (pure a : OracleComp (spec X) α) = a :=
   simulateWith_pure empirical n blocks a
+
+@[simp] theorem simulate_zero_query_bind {m : ℕ} {α : Type}
+    (blocks : Fin 0 → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
+    simulate 0 blocks (OracleComp.query φ >>= next) =
+      OracleComp.interpret (m := Id) (fun _ => (0 : ℝ)) (next 0) := by
+  rfl
 
 @[simp] theorem simulate_query_bind {m : ℕ} {α : Type} (n : ℕ)
     (blocks : Fin (n + 1) → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
@@ -299,34 +311,32 @@ learning under `D` is PAC learning. -/
   {μ | ∃ c ∈ C, μ = (labelled D c).toMeasure}
 
 omit [Fintype X] in
-/-- On a finite domain with measurable singletons, every probability measure realizable by `C`
+/-- On a countable domain with measurable singletons, every probability measure realizable by `C`
 belongs to `realizable D C` for some domain distribution `D : PMF X`. -/
-theorem exists_mem_realizable_of_mem_realizableDistributions [Finite X] [MeasurableSpace X]
+theorem exists_mem_realizable_of_mem_realizableDistributions [Countable X] [MeasurableSpace X]
     [MeasurableSingletonClass X] {C : ConceptClass X Bool} {μ : Measure (X × Bool)}
     [IsProbabilityMeasure μ] (hμ : μ ∈ realizableDistributions C) :
     ∃ D : PMF X, μ ∈ realizable D C := by
-  have := Fintype.ofFinite X
   obtain ⟨c, hc, hzero⟩ := hμ
-  have hsum : ∑ x : X, μ {(x, c x)} = 1 := by
-    have hgraph : {p : X × Bool | c p.1 = p.2} = ⋃ x : X, {(x, c x)} := by
-      ext ⟨x, y⟩
-      simp [eq_comm]
-    have hdisj : Pairwise (Function.onFun Disjoint fun x : X => ({(x, c x)} : Set (X × Bool))) :=
-      fun _ _ hxy => Set.disjoint_singleton.mpr fun h => hxy (Prod.mk.inj h).1
-    have hmeas : MeasurableSet {p : X × Bool | c p.1 = p.2} := (Set.to_countable _).measurableSet
-    have htot := measure_add_measure_compl (μ := μ) hmeas
-    have hcompl : {p : X × Bool | c p.1 = p.2}ᶜ = {p : X × Bool | c p.1 ≠ p.2} := rfl
-    rw [hcompl, show μ {p : X × Bool | c p.1 ≠ p.2} = 0 from hzero, add_zero, measure_univ,
-      hgraph, measure_iUnion hdisj fun _ => measurableSet_singleton _, tsum_fintype] at htot
-    exact htot
-  refine ⟨PMF.ofFintype (fun x => μ {(x, c x)}) hsum, c, hc, ?_⟩
+  have hbad (x : X) {y : Bool} (hy : y ≠ c x) : μ.toPMF (x, y) = 0 := by
+    rw [← PMF.toMeasure_singleton, μ.toPMF_toMeasure]
+    exact le_antisymm ((measure_mono fun p hp => by
+      rcases Set.mem_singleton_iff.mp hp with rfl; exact Ne.symm hy).trans_eq hzero) zero_le
+  refine ⟨μ.toPMF.map Prod.fst, c, hc, ?_⟩
   refine Measure.ext_of_singleton fun ⟨x, y⟩ => ?_
   rw [PMF.toMeasure_singleton, labelled, PMF.map_apply, tsum_eq_single x]
   · by_cases hy : y = c x
-    · subst hy; simp [PMF.ofFintype_apply]
-    · simp only [Prod.mk.injEq, true_and, hy, ↓reduceIte]
-      exact le_antisymm ((measure_mono fun p hp => by
-        rcases Set.mem_singleton_iff.mp hp with rfl; exact Ne.symm hy).trans_eq hzero) zero_le
+    · subst hy
+      rw [ite_eq_left rfl, PMF.map_apply, tsum_eq_single (x, c x)]
+      · rw [ite_eq_left rfl, ← PMF.toMeasure_singleton, μ.toPMF_toMeasure]
+      · rintro ⟨x', y'⟩ hne
+        by_cases hx : x = x'
+        · subst hx
+          have hy' : y' ≠ c x := fun h => hne (by subst h; rfl)
+          rw [ite_eq_left rfl, hbad x hy']
+        · exact ite_eq_right fun h => (hx h).elim
+    · rw [ite_eq_right fun h => hy (Prod.mk.inj h).2, ← μ.toPMF_toMeasure,
+        PMF.toMeasure_singleton, hbad x hy]
   · intro x' hx'
     exact ite_eq_right fun h => hx' (Prod.mk.inj h).1.symm
 
@@ -357,15 +367,15 @@ theorem error_labelled [MeasurableSpace X] [MeasurableSingletonClass X] (D : PMF
 /-- **Shared PAC error transfer for adaptive block simulations**: if `A` learns `C` under `D` from
 at most `q` queries of tolerance `τ` with error `ε`, and answering each query on `m > 0` fresh
 examples from `labelled D c` via `ans` falls outside `valid D c τ` with probability at most `β m`
-(with `0 ≤ β m`, `1 ≤ β 0`, and `q * β m ≤ δ`), then for every `μ ∈ realizable D C` the expected
-PAC excess-error failure probability of running `simulatePMF ans q` on the `finProdFinEquiv` block
+(with `1 ≤ β 0` and `q * β m ≤ δ`), then for every `μ ∈ realizable D C` the expected PAC
+excess-error failure probability of running `simulatePMF ans q` on the `finProdFinEquiv` block
 split of `q * m` examples is at most `δ`. -/
 theorem Learns.lintegral_simulatePMF_error_le [MeasurableSpace X] [MeasurableSingletonClass X]
     {A : Algorithm X} {D : PMF X} {C : ConceptClass X Bool} {τ : ℝ}
     {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hA : Learns A D C τ ε.val) {q : ℕ}
     (hq : OracleComp.IsQueryBounded A q) {m : ℕ}
     (ans : Query X → (Fin m → X × Bool) → PMF ℝ) {β : ℕ → ℝ}
-    (hβ0 : 0 ≤ β m) (hβ_zero : 1 ≤ β 0)
+    (hβ_zero : 1 ≤ β 0)
     (hquery : 0 < m → ∀ c ∈ C, ∀ φ,
       ((PMF.pi fun _ : Fin m => labelled D c).bind fun s => ans φ s).toOuterMeasure
         {a | a ∉ valid D c τ φ} ≤ ENNReal.ofReal (β m))
@@ -420,7 +430,11 @@ theorem Learns.lintegral_simulatePMF_error_le [MeasurableSpace X] [MeasurableSin
           (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA.2 c hc)
           (PMF.pi fun _ : Fin m => labelled D c) (hquery hm0 c hc)
         simpa only [Set.mem_ofPred_eq, not_le] using h
-    _ ≤ ↑δ.val := by ennreal_to_real using hm
+    _ ≤ ↑δ.val := by
+        by_cases hβm : 0 ≤ β m
+        · ennreal_to_real using hm
+        · rw [ENNReal.ofReal_of_nonpos (le_of_not_ge hβm), mul_zero]
+          exact zero_le
 
 /-- **Learning from statistical queries gives PAC learning** [Kearns1998, Theorem 1]
 [Reyzin, Section 2.1][Reyzin2020]. If `A` learns `C` under `D` from statistical queries of
@@ -434,7 +448,7 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
     IsPACLearnerFor (q * m) ε δ C (realizable D C) := by
   refine ⟨simulateLearner A q m, fun μ _ hμ => ?_⟩
   have h := hA.lintegral_simulatePMF_error_le hq (ans := fun φ s => PMF.pure (empirical φ s))
-    (β := fun m => 2 * Real.exp (-(m * τ ^ 2) / 2)) (by positivity) (by norm_num)
+    (β := fun m => 2 * Real.exp (-(m * τ ^ 2) / 2)) (by norm_num)
     (fun hm0 c _ φ => by
       change ((PMF.pi fun _ : Fin m => labelled D c).map (empirical φ)).toOuterMeasure
         {a | a ∉ valid D c τ φ} ≤ _

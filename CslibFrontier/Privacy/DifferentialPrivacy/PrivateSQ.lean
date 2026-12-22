@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
+public import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Tactic.ENNRealToReal
@@ -18,8 +19,9 @@ import CslibFrontier.Tactic.ENNRealToReal
 # Information-theoretic private statistical query simulation
 
 This module formalizes an **independent finite-sample, information-theoretic** pure-DP simulation
-of adaptive statistical query (SQ) learners on fresh disjoint blocks, inspired by the statistical
-query reduction in [Vadhan2016, §8.2, p. 68] (originally due to Blum, Dwork, McSherry, and Nissim).
+of adaptive statistical query (SQ) learners [Kearns1998] on fresh disjoint blocks, inspired by the
+statistical query reduction in [Vadhan2016, §8.2, p. 68] (originally due to Blum, Dwork, McSherry,
+and Nissim) using discrete Laplace noise [CanonneKamathSteinke2020].
 
 ### Scope and relation to [Vadhan2016, §8.2, Theorem 8.4]
 
@@ -37,8 +39,8 @@ statistical query model is *efficiently* and privately PAC learnable (over all d
   (`realizableDistributions C`, when `∀ D : PMF X, Learns A D C τ ε_err`).
 * **Discrete-Laplace quantization on disjoint blocks:** each `[-1, 1]`-valued query sum on an
   `m`-example block is quantized to `⌊(∑ φ) / 2⌋` (Hamming sensitivity `≤ 1`) and perturbed with
-  `discreteLaplace (1 / ε_dp)` on `q` fresh disjoint blocks, giving pure `(ε_dp, 0)`-DP with zero
-  `q`-factor composition loss in `ε_dp`.
+  `discreteLaplace (1 / ε_dp)` [CanonneKamathSteinke2020] on `q` fresh disjoint blocks, giving
+  pure `(ε_dp, 0)`-DP with zero `q`-factor composition loss in `ε_dp`.
 
 ## Main definitions
 
@@ -46,7 +48,6 @@ statistical query model is *efficiently* and privately PAC learnable (over all d
 * `Cslib.Privacy.perturbedEmpirical`: quantized empirical mean perturbed by an integer noise draw.
 * `Cslib.Privacy.privateEmpirical`: `(ε, 0)`-differentially private empirical statistical query
   answer on a block of examples.
-* `Cslib.Privacy.privateSQNoise`: `n` independent discrete-Laplace draws of scale `1 / ε`.
 * `Cslib.Privacy.privateSimulateDet`: deterministic run of an SQ algorithm on blocks given a noise
   vector (via `StatisticalQuery.simulateWith`).
 * `Cslib.Privacy.privateSimulate`: randomized private block simulation of an SQ algorithm (via
@@ -71,9 +72,10 @@ statistical query model is *efficiently* and privately PAC learnable (over all d
   distribution-free coupled pure-DP and `(ε_err, δ_conf)`-accuracy of `privateSimulateLearner`
   over all of `realizableDistributions C`.
 * `Cslib.Privacy.lintegral_privateSimulateLearnerDet_eq`,
-  `Cslib.Privacy.privateSimulateLearner_error_bound`: Fubini bridge equating the `IsRPACLearnerFor`
-  randomness-space integral of `(privateSQNoise, privateSimulateLearnerDet)` with the kernel
-  failure probability of `privateSimulateLearner`.
+  `Cslib.Privacy.privateSimulateLearner_error_bound`,
+  `Cslib.Privacy.privateSimulateLearner_error_bound_realizable`: Fubini bridge equating the
+  `IsRPACLearnerFor` randomness-space integral of `(PMF.iid (discreteLaplace (1 / ε_dp) _),
+  privateSimulateLearnerDet)` with the kernel failure probability of `privateSimulateLearner`.
 
 ## References
 
@@ -147,11 +149,13 @@ noncomputable def perturbedEmpirical {m : ℕ} (φ : Query X) (s : Fin m → X �
     perturbedEmpirical φ s z = (2 * ((quantizedQuerySum φ s + z : ℤ) : ℝ) + 1) / m := by
   rfl
 
-/-- On a nonempty block of `m` examples, `perturbedEmpirical φ s z` differs from `empirical φ s` by
-at most `(1 + 2 |z|) / m`. -/
-theorem abs_perturbedEmpirical_sub_empirical_le {m : ℕ} (hm : 0 < m) (φ : Query X)
+/-- `perturbedEmpirical φ s z` differs from `empirical φ s` by at most `(1 + 2 |z|) / m` (for
+`m = 0`, both sides equal `0`). -/
+theorem abs_perturbedEmpirical_sub_empirical_le {m : ℕ} (φ : Query X)
     (s : Fin m → X × Bool) (z : ℤ) :
     |perturbedEmpirical φ s z - empirical φ s| ≤ (1 + 2 * |(z : ℝ)|) / m := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp [perturbedEmpirical, empirical]
   set u : ℝ := ∑ k, φ (s k).1 (s k).2
   have hround : |2 * (⌊u / 2⌋ : ℝ) + 1 - u| ≤ 1 := by
     rw [abs_le]
@@ -207,7 +211,7 @@ private theorem toOuterMeasure_privateEmpirical_sub_empirical_gt_le {m : ℕ} (h
       intro z hz
       simp only [Set.mem_preimage, Set.mem_ofPred_eq] at hz ⊢
       have hlt : η < (1 + 2 * |(z : ℝ)|) / m :=
-        hz.trans_le (abs_perturbedEmpirical_sub_empirical_le hm φ s z)
+        hz.trans_le (abs_perturbedEmpirical_sub_empirical_le φ s z)
       have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
       have := (lt_div_iff₀ hmR).mp hlt
       linarith
@@ -252,44 +256,6 @@ theorem toOuterMeasure_privateEmpirical_notMem_valid_le [Fintype X] (D : PMF X) 
 
 /-! ### Adaptive private block simulation -/
 
-/-- `n` independent draws from `discreteLaplace (1 / ε)`. -/
-noncomputable def privateSQNoise {ε : ℝ} (hε : 0 < ε) : (n : ℕ) → PMF (Fin n → ℤ)
-  | 0 => PMF.pure Fin.elim0
-  | n + 1 => (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-      (privateSQNoise hε n).map (Fin.cons z)
-
-/-- Base case of `privateSQNoise`: the empty noise vector has point mass `1`. -/
-@[simp] theorem privateSQNoise_zero {ε : ℝ} (hε : 0 < ε) :
-    privateSQNoise hε 0 = PMF.pure Fin.elim0 := by
-  rfl
-
-/-- Inductive step of `privateSQNoise`: independent draw of head and tail. -/
-@[simp] theorem privateSQNoise_succ {ε : ℝ} (hε : 0 < ε) (n : ℕ) :
-    privateSQNoise hε (n + 1) =
-      (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
-        (privateSQNoise hε n).map (Fin.cons z) := by
-  rfl
-
-/-- Coordinatewise product formula for `privateSQNoise`: the coordinates are i.i.d.
-`discreteLaplace (1 / ε)`. -/
-theorem privateSQNoise_apply {ε : ℝ} (hε : 0 < ε) :
-    ∀ (n : ℕ) (noise : Fin n → ℤ),
-      privateSQNoise hε n noise = ∏ j : Fin n, discreteLaplace (1 / ε) (by positivity) (noise j)
-  | 0, noise => by
-    have h : noise = Fin.elim0 := Subsingleton.elim noise Fin.elim0
-    simp [h]
-  | n + 1, noise => by
-    rw [privateSQNoise_succ, PMF.bind_apply, Fin.prod_univ_succ, tsum_eq_single (noise 0)]
-    · rw [PMF.map_apply, tsum_eq_single (Fin.tail noise)]
-      · simp [Fin.cons_self_tail, privateSQNoise_apply hε n (Fin.tail noise), Fin.tail]
-      · intro tail htail
-        exact ite_eq_right fun h => htail (by rw [h, Fin.tail_cons])
-    · intro z hz
-      rw [PMF.map_apply]
-      have hne : ∀ tail : Fin n → ℤ, noise ≠ Fin.cons z tail :=
-        fun tail h => hz (by rw [h, Fin.cons_zero])
-      simp [hne]
-
 /-- Deterministic run of the statistical query program `A` on `n` blocks of `m` labelled examples
 using the pre-sampled integer noise vector `noise : Fin n → ℤ`. Once the blocks run out, remaining
 calls are answered by `0`. -/
@@ -298,10 +264,24 @@ noncomputable def privateSimulateDet {m : ℕ} {α : Type} (n : ℕ) (noise : Fi
   simulateWith (fun φ (p : (Fin m → X × Bool) × ℤ) => perturbedEmpirical φ p.1 p.2)
     n (fun j => (blocks j, noise j)) A
 
+/-- `privateSimulateDet` is `simulateWith` instantiated with `perturbedEmpirical`. -/
+theorem privateSimulateDet_eq_simulateWith {m : ℕ} {α : Type} (n : ℕ) (noise : Fin n → ℤ)
+    (blocks : Fin n → Fin m → X × Bool) (A : OracleComp (spec X) α) :
+    privateSimulateDet n noise blocks A =
+      simulateWith (fun φ (p : (Fin m → X × Bool) × ℤ) => perturbedEmpirical φ p.1 p.2)
+        n (fun j => (blocks j, noise j)) A := by
+  rfl
+
 @[simp] theorem privateSimulateDet_pure {m : ℕ} {α : Type} (n : ℕ) (noise : Fin n → ℤ)
     (blocks : Fin n → Fin m → X × Bool) (a : α) :
     privateSimulateDet n noise blocks (pure a : OracleComp (spec X) α) = a :=
   simulateWith_pure _ n _ a
+
+@[simp] theorem privateSimulateDet_zero_query_bind {m : ℕ} {α : Type} (noise : Fin 0 → ℤ)
+    (blocks : Fin 0 → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
+    privateSimulateDet 0 noise blocks (OracleComp.query φ >>= next) =
+      OracleComp.interpret (m := Id) (fun _ => (0 : ℝ)) (next 0) :=
+  simulateWith_zero_query_bind _ _ φ next
 
 @[simp] theorem privateSimulateDet_query_bind {m : ℕ} {α : Type} (n : ℕ)
     (noise : Fin (n + 1) → ℤ) (blocks : Fin (n + 1) → Fin m → X × Bool)
@@ -319,10 +299,22 @@ noncomputable def privateSimulate {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type
     (n : ℕ) (blocks : Fin n → Fin m → X × Bool) (A : OracleComp (spec X) α) : PMF α :=
   simulatePMF (privateEmpirical hε) n blocks A
 
+/-- `privateSimulate` is `simulatePMF` instantiated with `privateEmpirical hε`. -/
+theorem privateSimulate_eq_simulatePMF {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type}
+    (n : ℕ) (blocks : Fin n → Fin m → X × Bool) (A : OracleComp (spec X) α) :
+    privateSimulate hε n blocks A = simulatePMF (privateEmpirical hε) n blocks A := by
+  rfl
+
 @[simp] theorem privateSimulate_pure {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type} (n : ℕ)
     (blocks : Fin n → Fin m → X × Bool) (a : α) :
     privateSimulate hε n blocks (pure a : OracleComp (spec X) α) = PMF.pure a :=
   simulatePMF_pure _ n blocks a
+
+@[simp] theorem privateSimulate_zero_query_bind {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type}
+    (blocks : Fin 0 → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
+    privateSimulate hε 0 blocks (OracleComp.query φ >>= next) =
+      PMF.pure (OracleComp.interpret (m := Id) (fun _ => (0 : ℝ)) (next 0)) :=
+  simulatePMF_zero_query_bind (privateEmpirical hε) blocks φ next
 
 @[simp] theorem privateSimulate_query_bind {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type} (n : ℕ)
     (blocks : Fin (n + 1) → Fin m → X × Bool) (φ : Query X)
@@ -332,35 +324,41 @@ noncomputable def privateSimulate {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type
         privateSimulate hε n (Fin.tail blocks) (next a) :=
   simulatePMF_query_bind (privateEmpirical hε) n blocks φ next
 
-/-- `privateSimulate` is the pushforward of `privateSQNoise hε n` through `privateSimulateDet`. -/
-theorem privateSimulate_eq_map_privateSQNoise {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type} :
+/-- `privateSimulate` is the pushforward of `PMF.iid (discreteLaplace (1 / ε) _) n` through
+`privateSimulateDet`. -/
+theorem privateSimulate_eq_map_iid {m : ℕ} {ε : ℝ} (hε : 0 < ε) {α : Type} :
     ∀ (n : ℕ) (blocks : Fin n → Fin m → X × Bool) (A : OracleComp (spec X) α),
       privateSimulate hε n blocks A =
-        (privateSQNoise hε n).map fun noise => privateSimulateDet n noise blocks A
+        (PMF.iid (discreteLaplace (1 / ε) (by positivity)) n).map
+          fun noise => privateSimulateDet n noise blocks A
   | 0, blocks, .pure a => by
       change privateSimulate hε 0 blocks (pure a) =
-        (privateSQNoise hε 0).map fun noise => privateSimulateDet 0 noise blocks (pure a)
-      simp
+        (PMF.iid (discreteLaplace (1 / ε) (by positivity)) 0).map
+          fun noise => privateSimulateDet 0 noise blocks (pure a)
+      simp [PMF.iid]
   | 0, blocks, .liftBind φ next => by
       change privateSimulate hε 0 blocks (OracleComp.query φ >>= next) =
-        (privateSQNoise hε 0).map fun noise =>
-          privateSimulateDet 0 noise blocks (OracleComp.query φ >>= next)
-      simp [privateSimulate, privateSimulateDet]
+        (PMF.iid (discreteLaplace (1 / ε) (by positivity)) 0).map
+          fun noise => privateSimulateDet 0 noise blocks (OracleComp.query φ >>= next)
+      simp [PMF.iid]
   | n + 1, blocks, .pure a => by
       change privateSimulate hε (n + 1) blocks (pure a) =
-        (privateSQNoise hε (n + 1)).map fun noise =>
-          privateSimulateDet (n + 1) noise blocks (pure a)
+        (PMF.iid (discreteLaplace (1 / ε) (by positivity)) (n + 1)).map
+          fun noise => privateSimulateDet (n + 1) noise blocks (pure a)
       simp [PMF.map, Function.comp_def]
   | n + 1, blocks, .liftBind φ next => by
       change privateSimulate hε (n + 1) blocks (OracleComp.query φ >>= next) =
-        (privateSQNoise hε (n + 1)).map fun noise =>
-          privateSimulateDet (n + 1) noise blocks (OracleComp.query φ >>= next)
+        (PMF.iid (discreteLaplace (1 / ε) (by positivity)) (n + 1)).map
+          fun noise => privateSimulateDet (n + 1) noise blocks (OracleComp.query φ >>= next)
       rw [privateSimulate_query_bind, privateEmpirical_eq_map_discreteLaplace, PMF.bind_map,
-        privateSQNoise_succ, PMF.map_bind]
+        show PMF.iid (discreteLaplace (1 / ε) (by positivity)) (n + 1) =
+          (discreteLaplace (1 / ε) (by positivity)).bind fun z =>
+            (PMF.iid (discreteLaplace (1 / ε) (by positivity)) n).map (Fin.cons z) from rfl,
+        PMF.map_bind]
       refine congrArg ((discreteLaplace (1 / ε) (by positivity)).bind ·) (funext fun z => ?_)
       rw [PMF.map_comp]
       simpa only [Function.comp_def, privateSimulateDet_query_bind, Fin.cons_zero, Fin.tail_cons]
-        using privateSimulate_eq_map_privateSQNoise hε n (Fin.tail blocks)
+        using privateSimulate_eq_map_iid hε n (Fin.tail blocks)
           (next (perturbedEmpirical φ (blocks 0) z))
 
 /-- The deterministic randomized-learner family on `q * m` labelled examples indexed by noise
@@ -386,19 +384,20 @@ noncomputable def privateSimulateLearner (A : Algorithm X) (q m : ℕ) {ε : ℝ
   fun S => privateSimulate hε q (fun j k => S (finProdFinEquiv (j, k))) A
 
 /-- `privateSimulateLearner` is `privateSimulate` on the `finProdFinEquiv` block split. -/
-theorem privateSimulateLearner_eq_privateSimulate (A : Algorithm X) (q m : ℕ) {ε : ℝ} (hε : 0 < ε)
-    (S : LabeledSample X Bool (q * m)) :
+@[simp] theorem privateSimulateLearner_eq_privateSimulate (A : Algorithm X) (q m : ℕ)
+    {ε : ℝ} (hε : 0 < ε) (S : LabeledSample X Bool (q * m)) :
     privateSimulateLearner A q m hε S =
       privateSimulate hε q (fun j k => S (finProdFinEquiv (j, k))) A := by
   rfl
 
-/-- `privateSimulateLearner` is the pushforward of `privateSQNoise hε q` through
+/-- `privateSimulateLearner` is the pushforward of `PMF.iid (discreteLaplace (1 / ε) _) q` through
 `privateSimulateLearnerDet A q m`. -/
-theorem privateSimulateLearner_eq_map_privateSQNoise (A : Algorithm X) (q m : ℕ) {ε : ℝ}
+theorem privateSimulateLearner_eq_map_iid (A : Algorithm X) (q m : ℕ) {ε : ℝ}
     (hε : 0 < ε) (S : LabeledSample X Bool (q * m)) :
     privateSimulateLearner A q m hε S =
-      (privateSQNoise hε q).map fun noise => privateSimulateLearnerDet A q m noise S :=
-  privateSimulate_eq_map_privateSQNoise hε q (fun j k => S (finProdFinEquiv (j, k))) A
+      (PMF.iid (discreteLaplace (1 / ε) (by positivity)) q).map
+        fun noise => privateSimulateLearnerDet A q m noise S :=
+  privateSimulate_eq_map_iid hε q (fun j k => S (finProdFinEquiv (j, k))) A
 
 /-! ### Differential privacy of the adaptive block simulation -/
 
@@ -517,7 +516,7 @@ private theorem privateSimulateLearner_accuracy_of_realizable [Fintype X] [Measu
       ∂(Measure.pi fun _ : Fin (q * m) => μ) ≤ ↑δ_conf.val := by
   refine hA.lintegral_simulatePMF_error_le hq (privateEmpirical hε_dp)
     (β := fun k => 2 * Real.exp (-(k * τ ^ 2) / 8) + 2 * Real.exp (-ε_dp * (k * τ / 4 - 1 / 2)))
-    (by positivity) ?_ ?_ hm hμ
+    ?_ ?_ hm hμ
   · norm_num
     linarith [Real.exp_pos (ε_dp * (1 / 2))]
   · intro hm0 c _ φ
@@ -659,33 +658,24 @@ theorem privateSimulateLearner_dp_and_accuracy_realizable_of_sampleSize [Fintype
 
 /-- **Fubini bridge between `privateSimulateLearnerDet` and `privateSimulateLearner`**: for any
 finite-domain probability measure `μ` on `X × Bool` and any target event `E` on hypotheses, the
-expected probability over `noise ∼ privateSQNoise hε_dp q` that `privateSimulateLearnerDet A q m`
-lands in `E` equals the expected probability over `S ∼ μ^(q * m)` that
-`privateSimulateLearner A q m hε_dp S` lands in `E`. -/
+expected probability over `noise ∼ PMF.iid (discreteLaplace (1 / ε_dp) _) q` that
+`privateSimulateLearnerDet A q m` lands in `E` equals the expected probability over
+`S ∼ μ^(q * m)` that `privateSimulateLearner A q m hε_dp S` lands in `E`. -/
 theorem lintegral_privateSimulateLearnerDet_eq [Finite X] [MeasurableSpace X]
     [MeasurableSingletonClass X] (A : Algorithm X) (q m : ℕ) {ε_dp : ℝ} (hε_dp : 0 < ε_dp)
     (μ : Measure (X × Bool)) [IsProbabilityMeasure μ] (E : Set (X → Bool)) :
-    @lintegral (Fin q → ℤ) ⊤ (@PMF.toMeasure (Fin q → ℤ) ⊤ (privateSQNoise hε_dp q))
+    @lintegral (Fin q → ℤ) ⊤
+      (@PMF.toMeasure (Fin q → ℤ) ⊤ (PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q))
       (fun noise => (Measure.pi fun _ : Fin (q * m) => μ)
         {S : LabeledSample X Bool (q * m) | privateSimulateLearnerDet A q m noise S ∈ E}) =
     ∫⁻ S : LabeledSample X Bool (q * m),
       (privateSimulateLearner A q m hε_dp S).toOuterMeasure E
       ∂(Measure.pi fun _ : Fin (q * m) => μ) := by
   classical
-  have := Fintype.ofFinite X
-  have hsum : ∑ p : X × Bool, μ {p} = 1 := by
-    have hdisj : Pairwise (Function.onFun Disjoint fun p : X × Bool => ({p} : Set (X × Bool))) :=
-      fun _ _ hne => Set.disjoint_singleton.mpr hne
-    have huniv : (⋃ p : X × Bool, ({p} : Set (X × Bool))) = Set.univ := by ext p; simp
-    have htot : μ (⋃ p : X × Bool, {p}) = 1 := by rw [huniv, measure_univ]
-    rwa [measure_iUnion hdisj fun _ => measurableSet_singleton _, tsum_fintype] at htot
-  let P_pt : PMF (X × Bool) := PMF.ofFintype (fun p => μ {p}) hsum
-  have hμ_eq : μ = P_pt.toMeasure := Measure.ext_of_singleton fun p => by
-    rw [PMF.toMeasure_singleton, PMF.ofFintype_apply]
-  rw [hμ_eq, ← PMF.toMeasure_pi]
-  set P := PMF.pi fun _ : Fin (q * m) => P_pt
-  rw [@PMF.lintegral_toMeasure (Fin q → ℤ) ⊤ (privateSQNoise hε_dp q) _
-      (@measurable_from_top (Fin q → ℤ) ℝ≥0∞ _ _),
+  set Q := PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q
+  rw [← μ.toPMF_toMeasure, ← PMF.toMeasure_pi]
+  set P := PMF.pi fun _ : Fin (q * m) => μ.toPMF
+  rw [@PMF.lintegral_toMeasure (Fin q → ℤ) ⊤ Q _ (@measurable_from_top (Fin q → ℤ) ℝ≥0∞ _ _),
     PMF.lintegral_toMeasure P (measurable_of_countable _)]
   have hL (noise : Fin q → ℤ) :
       P.toMeasure {S | privateSimulateLearnerDet A q m noise S ∈ E} =
@@ -695,18 +685,16 @@ theorem lintegral_privateSimulateLearnerDet_eq [Finite X] [MeasurableSpace X]
     exact tsum_congr fun S => by simp [Set.indicator_apply]
   have hR (S : LabeledSample X Bool (q * m)) :
       (privateSimulateLearner A q m hε_dp S).toOuterMeasure E =
-        ∑' noise, if privateSimulateLearnerDet A q m noise S ∈ E then
-          privateSQNoise hε_dp q noise else 0 := by
-    rw [privateSimulateLearner_eq_map_privateSQNoise, PMF.toOuterMeasure_map_apply,
-      PMF.toOuterMeasure_apply]
-    exact tsum_congr fun noise => by simp [Set.indicator_apply]
+        ∑' noise, if privateSimulateLearnerDet A q m noise S ∈ E then Q noise else 0 := by
+    rw [privateSimulateLearner_eq_map_iid, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    exact tsum_congr fun noise => by simp only [Set.indicator_apply, Set.mem_preimage]; rfl
   simp_rw [hL, hR, ← ENNReal.tsum_mul_left]
   rw [tsum_comm]
   refine tsum_congr fun S => tsum_congr fun noise => ?_
   split_ifs <;> simp [mul_comm]
 
-/-- **Explicit `IsRPACLearnerFor` witness bound for `privateSimulateLearnerDet`**: under the
-discrete Laplace noise law `privateSQNoise hε_dp q` on `Ω = Fin q → ℤ` (with discrete
+/-- **Explicit `IsRPACLearnerFor` witness bound for `privateSimulateLearnerDet` (fixed `D`)**:
+under `PMF.iid (discreteLaplace (1 / ε_dp) _) q` on `Ω = Fin q → ℤ` (with discrete
 `MeasurableSpace ⊤`), whose pushforward is `privateSimulateLearner A q m hε_dp`, for every
 `μ ∈ realizable D C` the expected PAC excess-error failure probability is at most `δ_conf`. -/
 theorem privateSimulateLearner_error_bound [Fintype X] [MeasurableSpace X]
@@ -720,8 +708,9 @@ theorem privateSimulateLearner_error_bound [Fintype X] [MeasurableSpace X]
       (fun noise => (Measure.pi fun _ : Fin (q * m) => μ)
         {S : LabeledSample X Bool (q * m) |
           optimalError μ C + ↑ε_err.val < error μ (privateSimulateLearnerDet A q m noise S)})
-      (@PMF.toMeasure (Fin q → ℤ) ⊤ (privateSQNoise hε_dp q)) ∧
-    @lintegral (Fin q → ℤ) ⊤ (@PMF.toMeasure (Fin q → ℤ) ⊤ (privateSQNoise hε_dp q))
+      (@PMF.toMeasure (Fin q → ℤ) ⊤ (PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q)) ∧
+    @lintegral (Fin q → ℤ) ⊤
+      (@PMF.toMeasure (Fin q → ℤ) ⊤ (PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q))
       (fun noise => (Measure.pi fun _ : Fin (q * m) => μ)
         {S : LabeledSample X Bool (q * m) |
           optimalError μ C + ↑ε_err.val < error μ (privateSimulateLearnerDet A q m noise S)}) ≤
@@ -730,5 +719,32 @@ theorem privateSimulateLearner_error_bound [Fintype X] [MeasurableSpace X]
   exact (lintegral_privateSimulateLearnerDet_eq A q m hε_dp μ
     {h | optimalError μ C + ↑ε_err.val < error μ h}).trans_le
     (privateSimulateLearner_accuracy_of_realizable hA hq hε_dp hm hμ)
+
+/-- **Distribution-free `IsRPACLearnerFor` witness bound for `privateSimulateLearnerDet`**:
+under `PMF.iid (discreteLaplace (1 / ε_dp) _) q` on `Ω = Fin q → ℤ` (with discrete
+`MeasurableSpace ⊤`), whose pushforward is `privateSimulateLearner A q m hε_dp`, for every
+`μ ∈ realizableDistributions C` the expected PAC excess-error failure probability is at most
+`δ_conf`. -/
+theorem privateSimulateLearner_error_bound_realizable [Fintype X] [MeasurableSpace X]
+    [MeasurableSingletonClass X] {A : Algorithm X} {C : ConceptClass X Bool}
+    {τ : ℝ} {ε_err δ_conf : Set.Ioo (0 : ℝ≥0) 1}
+    (hA : ∀ D : PMF X, Learns A D C τ ε_err.val) {q : ℕ}
+    (hq : OracleComp.IsQueryBounded A q) {m : ℕ} {ε_dp : ℝ} (hε_dp : 0 < ε_dp)
+    (hm : q * (2 * Real.exp (-(m * τ ^ 2) / 8) +
+      2 * Real.exp (-ε_dp * (m * τ / 4 - 1 / 2))) ≤ δ_conf.val)
+    (μ : Measure (X × Bool)) [IsProbabilityMeasure μ] (hμ : μ ∈ realizableDistributions C) :
+    @AEMeasurable (Fin q → ℤ) ℝ≥0∞ _ ⊤
+      (fun noise => (Measure.pi fun _ : Fin (q * m) => μ)
+        {S : LabeledSample X Bool (q * m) |
+          optimalError μ C + ↑ε_err.val < error μ (privateSimulateLearnerDet A q m noise S)})
+      (@PMF.toMeasure (Fin q → ℤ) ⊤ (PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q)) ∧
+    @lintegral (Fin q → ℤ) ⊤
+      (@PMF.toMeasure (Fin q → ℤ) ⊤ (PMF.iid (discreteLaplace (1 / ε_dp) (by positivity)) q))
+      (fun noise => (Measure.pi fun _ : Fin (q * m) => μ)
+        {S : LabeledSample X Bool (q * m) |
+          optimalError μ C + ↑ε_err.val < error μ (privateSimulateLearnerDet A q m noise S)}) ≤
+      ↑δ_conf.val := by
+  obtain ⟨D, hD⟩ := exists_mem_realizable_of_mem_realizableDistributions hμ
+  exact privateSimulateLearner_error_bound (hA D) hq hε_dp hm μ hD
 
 end Cslib.Privacy

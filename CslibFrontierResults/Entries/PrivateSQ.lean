@@ -28,7 +28,8 @@ register_result "private-sq-simulation" where
     Cslib.Privacy.differentiallyPrivate_privateSimulateLearner,
     Cslib.Privacy.differentiallyPrivateWithValidBudget_privateSimulateLearner,
     Cslib.Privacy.toOuterMeasure_lt_disagreement_privateSimulate_le,
-    Cslib.Privacy.privateSimulateLearner_error_bound
+    Cslib.Privacy.privateSimulateLearner_error_bound,
+    Cslib.Privacy.privateSimulateLearner_error_bound_realizable
   ]
   review := .recorded
   scope := "Independent finite-sample, information-theoretic formulation (original := true, \
@@ -46,4 +47,4 @@ register_result "private-sq-simulation" where
     both over realizable D C (for fixed-D SQ learners) and distribution-freely over all of \
     realizableDistributions C (for distribution-free SQ learners ∀ D : PMF X, \
     Learns A D C τ ε_err), with explicit Fubini bridge to the IsRPACLearnerFor witness \
-    (privateSQNoise, privateSimulateLearnerDet)."
+    (PMF.iid (discreteLaplace (1 / ε_dp) _) q, privateSimulateLearnerDet) in both settings."
