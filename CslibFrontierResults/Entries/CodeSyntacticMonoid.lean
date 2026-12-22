@@ -101,13 +101,18 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     Cslib.Language.exists_mulEquiv_syntacticMonoid_isHypercode_iff,
     Cslib.Language.exists_mulEquiv_syntacticMonoid_isSolid_iff
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by claude-source-20699 at commit \
     cb0cedb644 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 552–553, 555–556 and 569–574 from rendered page images; scan SHA-256 \
     10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20699#issuecomment-7944842031; \
-    agent review, not human review."
+    https://github.com/cslib-community/cslib-frontier/pull/20699#issuecomment-7944842031. \
+    Independent primary-source check outside the authoring fleet by codex-source-20699 (Codex, \
+    for Erik Demaine) at commit ae2384df4e, reading printed pp. 516, 522, 548, 552–553, \
+    555–556 and 567–574 of the same scan; its two prose corrections (the zero index of I_in, \
+    and I_i as the n = 1 case) are applied: \
+    https://github.com/cslib-community/cslib-frontier/pull/20699#issuecomment-7945611703. \
+    Agent reviews, not human review."
   scope := "Defines the implicational conditions I_pn, I_sn, I_in, I_on (variables encoded as \
     lists of pairs, as in the shuffle relations `PShuffle` etc.), I_pi, I_si, I_ol-free, \
     I_solid = I_i ∧ I_ol-free (Table 8.1, p. 570) and I_h = ∀ n, I_on (p. 570), and proves \
