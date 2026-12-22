@@ -14,7 +14,8 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 # Queries to a database with a separate value type at each address
 
 A query selects one address coherently and applies its compressed operation. The count
-`dbSize` measures occupied cells on a database basis state.
+`dbSize` measures occupied cells on a database basis state. The predicate `SparseOn`
+lifts this count to state vectors, including when the database is encoded on wires.
 -/
 
 public section
@@ -186,5 +187,52 @@ theorem dbSize_le_of_query_apply_ne_zero {addr : Ctrl → Option X}
   · exact absurd rfl h
 
 end Sparse
+
+section Support
+
+variable {X : Type*} [Fintype X] {V : X → Type*} {ι : Type*} [Fintype ι]
+
+/-- A vector is supported on databases with at most `k` occupied cells. The map `db`
+extracts the database from a basis index, which may also contain device or reference wires. -/
+@[expose]
+def SparseOn (db : ι → Database V) (k : ℕ) (ψ : EuclideanSpace ℂ ι) : Prop :=
+  ∀ i, k < dbSize (db i) → ψ.ofLp i = 0
+
+/-- An entrywise bound on the number of new cells gives the same bound on vectors.
+No norm or unitarity assumption is needed, so the result applies to each outcome separately. -/
+theorem SparseOn.toEuclideanLin [DecidableEq ι] {db : ι → Database V} {A : Matrix ι ι ℂ} {k m : ℕ}
+    {ψ : EuclideanSpace ℂ ι} (hψ : SparseOn db k ψ)
+    (hA : ∀ i j, A i j ≠ 0 → dbSize (db i) ≤ dbSize (db j) + m) :
+    SparseOn db (k + m) (A.toEuclideanLin ψ) := by
+  intro i hi
+  rw [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct]
+  refine Finset.sum_eq_zero fun j _ => ?_
+  by_cases h : A i j = 0
+  · rw [h, zero_mul]
+  · rw [hψ j (Nat.lt_of_add_lt_add_right (hi.trans_le (hA i j h))), mul_zero]
+
+variable {Ctrl Dev : Type*} [∀ x, DecidableEq (V x)]
+
+/-- A device prepared alongside an empty database is supported at size zero. -/
+theorem sparseOn_initDB (u : Ctrl × Dev → ℂ) :
+    SparseOn queryDatabase 0 (WithLp.toLp 2 fun b : Ctrl × (Dev × Database V) =>
+      u (b.1, queryDevice b) * (initDB V).ofLp (queryDatabase b)) := by
+  intro b hb
+  have hne : queryDatabase b ≠ fun _ => none := by
+    intro he
+    rw [he] at hb
+    simp [dbSize] at hb
+  simp [initDB, hne]
+
+/-- A coherent query adds at most one occupied cell to each term. -/
+theorem SparseOn.query_apply [DecidableEq X] [Fintype Ctrl] [DecidableEq Ctrl]
+    [Fintype Dev] [DecidableEq Dev] [∀ x, Fintype (V x)] {k : ℕ}
+    {ψ : EuclideanSpace ℂ (Ctrl × (Dev × Database V))}
+    (hψ : SparseOn queryDatabase k ψ) (addr : Ctrl → Option X)
+    (C : (c : Ctrl) → (x : X) → Option (V x) → Matrix Dev Dev ℂ) (C₀ : Ctrl → Matrix Dev Dev ℂ) :
+    SparseOn queryDatabase (k + 1) ((query addr C C₀).toEuclideanLin ψ) :=
+  hψ.toEuclideanLin fun _ _ h => dbSize_le_of_query_apply_ne_zero h
+
+end Support
 
 end Cslib.Quantum.CompressedOracle
