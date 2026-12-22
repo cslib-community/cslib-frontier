@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.LayoutExpressionBank
-import CslibFrontier.Computability.WordRAM.LayoutColumns
 import CslibFrontier.Computability.WordRAM.LayoutRowPhase
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -77,8 +76,9 @@ the updated count to the next iteration in the counter register. The final
 phase may replace every register. Only the actual outputs must fit. -/
 theorem Bank.write_counted {α : Type*} {n r : ℕ} {env next : α → Fin n → ℕ}
     {row : α → Fin r → ℕ} {dst : α → ℕ}
-    (values : Bank env row) (address : Scalar env dst) (advance : Bank env next)
-    (counter : Fin n) (dec : Bool) :
+    (values : Bank env row) (address : Scalar env dst) (counter : Fin n) (dec : Bool)
+    (advance : Bank env (fun a =>
+      if dec then Function.update (next a) counter (env a counter) else next a)) :
     let out := fun a => if dec then Function.update (next a) counter (env a counter) else next a
     ∃ need ticks : ℕ, ∀ extra ≥ need, ∃ p : Code .exact ((n + extra) + 2),
       ∀ a (x : Data ((n + extra) + 2)) w,
@@ -92,12 +92,7 @@ theorem Bank.write_counted {α : Type*} {n r : ℕ} {env next : α → Fin n →
           ∀ i : Fin 2, y.regs (Fin.natAdd (n + extra) i) =
             x.regs (Fin.natAdd (n + extra) i) := by
   intro out
-  have bank : Bank env out := by
-    dsimp only [out]
-    cases dec
-    · exact advance
-    · exact Bank.update counter advance (Scalar.input counter)
-  obtain ⟨need, ticks, body, run⟩ := values.write_and_advance address bank
+  obtain ⟨need, ticks, body, run⟩ := values.write_and_advance address advance
   refine ⟨need, dec.toNat + ticks, ?_⟩
   intro extra room
   let inc := (Fin.castLEEmb (Nat.add_le_add_left room n)).trans (Fin.castAddEmb 2)
@@ -112,9 +107,7 @@ theorem Bank.write_counted {α : Type*} {n r : ℕ} {env next : α → Fin n →
   refine ⟨_, step.seq (go.rename inc.injective), ?_, ?_, ?_⟩
   · rw [Data.extend_mem, write, Data.comap_mem, mem]
   · intro i
-    rw [← eq i]
-    exact (congrFun (congrArg Data.regs (Data.comap_extend inc.injective y z))
-      (i.castAdd need)).trans (outputs i)
+    exact (Data.extend_regs_of_eq inc.injective y z _ _ (eq i)).trans (outputs i)
   · intro i
     exact (Data.extend_regs_of_forall_ne y z _ (fun _ => Fin.castAdd_ne_natAdd _ i)).trans (keep i)
 
