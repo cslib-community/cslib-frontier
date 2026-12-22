@@ -34,12 +34,12 @@ This module develops original formalization infrastructure, finite-resource
    `mpc_cleve_half_corrupt_not_indistinguishableWithin`,
    `mpc_cleve_half_corrupt_steps_lower_bound`, `mpc_cleve_half_steps_lower_bound_fair`).
 2. **Operational `r = 0` (`sc = []`) multiparty bounds:** over arbitrary `Coins` types (without
-   `[Finite (Coins i)]`), zero-round protocols have independent party outputs
-   (`zeroRound_agree_sub_half`), forcing every party individually to suffer at least the
-   honest-agreement advantage (`zeroRound_agree_bias_le`), while honest fair coins are
-   sufficient for `0`-error `Game.IndistinguishableWithin` against `PMF.uniformOfFintype Bool`
-   alongside `agree = 1 / 2` (`zeroRound_indistinguishableWithin_of_honest_coin`,
-   `zeroRound_sharp_witnesses`).
+   `[Finite (Coins i)]`), zero-round protocols ignore static early quits (`protocolOutQuit_nil`)
+   and have independent party outputs (`zeroRound_agree_sub_half`), forcing every party
+   individually to suffer at least the honest-agreement advantage (`zeroRound_agree_bias_le`), while
+   honest fair coins are sufficient for `0`-error `Game.IndistinguishableWithin` against
+   `PMF.uniformOfFintype Bool` alongside `agree = 1 / 2`
+   (`zeroRound_indistinguishableWithin_of_honest_coin`, `zeroRound_sharp_witnesses`).
 3. **Honest-majority vs. dishonest-majority `AbortStrategy` separation (`m = 3`):**
    `fairCoin3Protocol` (`12` point-to-point rounds, no oracles, `FairCoin3Phase2Msg`) achieves
    exact `100%` honest agreement (and `protocolOutQuit` agreement at every static cutoff via
@@ -88,10 +88,10 @@ This module develops original formalization infrastructure, finite-resource
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_not_indistinguishableWithin`,
   `.mpc_cleve_half_corrupt_steps_lower_bound`, `.mpc_cleve_half_steps_lower_bound_fair`:
   concrete `Game.IndistinguishableWithin` refutation and step-budget lower bounds at `t = ⌈m / 2⌉`.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.protocolOutQuit_nil`, `.zeroRound_agree_sub_half`,
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.zeroRound_agree_sub_half`,
   `.zeroRound_agree_bias_le`, `.zeroRound_indistinguishableWithin_of_honest_coin`,
-  `.zeroRound_sharp_witnesses`: `r = 0` quit invariance, operational multiparty trade-off, `0`-error
-  fairness sufficiency, and sharp witnesses.
+  `.zeroRound_sharp_witnesses`: `r = 0` operational multiparty trade-off, `0`-error fairness
+  sufficiency, and sharp witnesses.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.fairCoin3Protocol_agree_det`,
   `.fairCoin3Protocol_agree_quit`, `.fairCoin3Protocol_fair_quit`,
   `.fairCoin3Protocol_fair_le_one_abortStrategy`,
@@ -160,12 +160,6 @@ private theorem coe_advantage_failStopPartitionGame {m : ℕ} {sc : Schedule m n
         (target.succProbability : ℝ)| := by
   rw [Game.coe_advantage, Game.coe_succProbability, failStopPartitionGame]
 
-private theorem halfSide_corruptCoalition_card_le {m : ℕ} {sc : Schedule m noOracleSpec}
-    (strat : AbortStrategy sc.length) :
-    (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
-  cases strat <;>
-    rw [AbortStrategy.corruptCoalition, card_halfSide_filter] <;> split_ifs <;> omega
-
 private theorem halfSide_zero {m : ℕ} (hm : 2 ≤ m) :
     halfSide m ⟨0, by omega⟩ = 0 := by
   simp only [halfSide, ite_eq_left_iff, not_lt]
@@ -222,7 +216,7 @@ theorem mpc_cleve_half_corrupt_not_indistinguishableWithin {m : ℕ} (hm : 2 ≤
   rcases mpc_cleve_partition_advantage_lower_bound proto q (halfSide m) rep₀ hrep₀ rep₁ hrep₁
       target n with ⟨strat, hstrat⟩
   refine Game.IndistinguishableWithin.not_of_lt n ((m + 1) / 2, b) strat
-    ⟨halfSide_corruptCoalition_card_le strat, hb⟩ ?_
+    ⟨card_corruptCoalition_halfSide_le strat, hb⟩ ?_
   exact_mod_cast hε.trans_le hstrat
 
 /-- Concrete step-budget inequality: any fail-stop protocol achieving concrete security with error
@@ -256,7 +250,7 @@ theorem mpc_cleve_half_corrupt_steps_lower_bound {m : ℕ} (hm : 2 ≤ m)
   have hle : (Game.advantage
       (failStopPartitionGame proto q (halfSide m) rep₀ (halfSide_zero hm) rep₁ (halfSide_mid hm)
         strat n) target : ℝ) ≤ (ε n ((m + 1) / 2, b) : ℝ) :=
-    hsec n ((m + 1) / 2, b) strat ⟨halfSide_corruptCoalition_card_le strat, hb⟩
+    hsec n ((m + 1) / 2, b) strat ⟨card_corruptCoalition_halfSide_le strat, hb⟩
   have hpos : (0 : ℝ) < 4 * sc.length + 2 := by positivity
   exact (div_le_iff₀ hpos).mp (hstrat.trans hle)
 
@@ -833,6 +827,19 @@ theorem fairCoin3Protocol_agree_det (i j : Fin 3) :
     rw [hcongr, PMF.map_const]
   rw [heq]
   simp
+
+private theorem stepsExecQuit_false {m : ℕ} {State Out : Fin m → Type}
+    {sc : Schedule m noOracleSpec} {steps : Steps State Out sc} {q : QuitMsgs sc}
+    {quitFrom : ℕ} {st : (i : Fin m) → State i} :
+    stepsExecQuit q (fun _ => false) quitFrom steps st = stepsExecDet steps st :=
+  match sc, steps, q, quitFrom, st with
+  | [], .done _, (), _, _ => rfl
+  | .message _ _ _ :: _, .message _ next, (_, qRest), quitFrom, _ => by
+    simp only [stepsExecQuit, stepsExecDet, Bool.false_eq_true, and_false, ↓reduceIte]
+    funext i
+    exact Prod.ext rfl (congrFun (stepsExecQuit_false (steps := next) (q := qRest)
+      (quitFrom := quitFrom - 1)) i)
+  | .oracle op _ :: _, .oracle .., _, _, _ => op.elim
 
 /-- Static early-quit agreement on `fairCoin3Protocol`: for any corrupt indicator `corrupt` and
 any two honest parties `i, j` (`corrupt i = false`, `corrupt j = false`, which forces at most one

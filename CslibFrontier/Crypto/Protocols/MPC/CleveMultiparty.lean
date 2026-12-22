@@ -63,10 +63,9 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.stepsExecQuit_ge_length`,
-  `.stepsExecQuit_false`, `.protocolOutQuit_length`, `.protocolOutFailStop_eq`: equivalence of
-  quitting at or after `sc.length` (`sc.length ≤ quitFrom`, specialized at `sc.length` in
-  `protocolOutQuit_length`) and empty corrupt coalitions (`fun _ => false`) to honest
-  deterministic execution, and of operational fail-stop to pre- and post-round quit outputs.
+  `.protocolOutQuit_length`, `.protocolOutFailStop_eq`: equivalence of quitting at or after
+  `sc.length` (`sc.length ≤ quitFrom`, specialized at `sc.length` in `protocolOutQuit_length`)
+  to honest execution and of operational fail-stop to pre- and post-round quit outputs.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_partition_bias`,
   `.mpc_cleve_partition_half_bias`: approximate-agreement bias bounds for any partition `side`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_bias`,
@@ -170,21 +169,6 @@ theorem stepsExecQuit_ge_length {m : ℕ} {State Out : Fin m → Type}
     funext i
     exact congrArg (_, ·) (congrFun (stepsExecQuit_ge_length hge') i)
   | _, .oracle (op := op) .., _, _, _, _, _ => op.elim
-
-/-- Executing `stepsExecQuit` with an empty corrupt coalition (`fun _ => false`) coincides with
-honest deterministic execution at any `quitFrom`. -/
-theorem stepsExecQuit_false {m : ℕ} {State Out : Fin m → Type}
-    {sc : Schedule m noOracleSpec} {steps : Steps State Out sc} {q : QuitMsgs sc}
-    {quitFrom : ℕ} {st : (i : Fin m) → State i} :
-    stepsExecQuit q (fun _ => false) quitFrom steps st = stepsExecDet steps st :=
-  match sc, steps, q, quitFrom, st with
-  | [], .done _, (), _, _ => rfl
-  | .message _ _ _ :: _, .message _ next, (_, qRest), quitFrom, _ => by
-    simp only [stepsExecQuit, stepsExecDet, Bool.false_eq_true, and_false, ↓reduceIte]
-    funext i
-    exact Prod.ext rfl (congrFun (stepsExecQuit_false (steps := next) (q := qRest)
-      (quitFrom := quitFrom - 1)) i)
-  | .oracle op _ :: _, .oracle .., _, _, _ => op.elim
 
 private theorem outputAt_stepsExecQuit_zero {m : ℕ} {State Out : Fin m → Type} :
     ∀ {sc : Schedule m noOracleSpec} (steps : Steps State Out sc) (q : QuitMsgs sc)

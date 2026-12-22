@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.CleveBridge
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.UniformEval
