@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshWidthTable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshSelectedHeaders
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
-public import CslibFrontier.Computability.WordRAM.CopyExact
+import CslibFrontier.Computability.WordRAM.CopyExact
 
 /-!
 # Physical headers and payload words of the selected admitted refresh
@@ -18,6 +18,15 @@ public import CslibFrontier.Computability.WordRAM.CopyExact
 The admitted coordinates already form one region-major tape. The producer copies
 those exact indices and writes the copy-count and selector-width headers on the
 same memory. Its output matches the selected private port template at every region.
+
+## Main definitions
+
+* `Stored` and `Layout` specify the input tables and their separation from the outputs.
+* `code`, `initial` and `time` give the program, register banks and execution bound.
+
+## Main results
+
+* `exec` installs the selected headers and payload, preserving memory outside those arrays.
 -/
 
 public section
@@ -79,18 +88,15 @@ structure Layout (src : Sources) (target : NativeWidths.Arrays) (n p r edges : �
 private example : Layout ⟨0, 2⟩ ⟨14, 22, 6, 10, 26⟩ 2 1 0 1 :=
   ⟨by decide, by decide, by decide⟩
 
-private def copyRegs (src target words : ℕ) : Fin 7 → ℕ :=
-  ![src, target, words, 0, 0, 0, 0]
-
 /-- First form the selected headers, then copy the admitted raw coordinates. -/
 def code : Code .exact 15 :=
   NativeSelectedHeaders.code.followedBy ArrayCopy.exactProgram
 
 /-- Fixed register banks for header emission and dense payload copy. -/
-def initial (src : Sources) (target : NativeWidths.Arrays) (n p r edges s : ℕ)
+@[expose] def initial (src : Sources) (target : NativeWidths.Arrays) (n p r edges s : ℕ)
     (mem : ℕ → ℕ) : Data 15 :=
   (NativeSelectedHeaders.initial src.copies target.header (n * 2 ^ r) s mem).banks
-    (copyRegs src.indices target.payload ((n * 2 ^ r) * (2 ^ p * edges)))
+    ![src.indices, target.payload, (n * 2 ^ r) * (2 ^ p * edges), 0, 0, 0, 0]
 
 /-- The two writer clocks charge every selected region and each indexed payload cell. -/
 @[expose] def time (n p r edges : ℕ) : ℕ :=
@@ -112,7 +118,7 @@ theorem exec {w : ℕ} (indexed : term.IndexedPayload d₀ B s rate C) (edgeNumb
   have hRoom := room.of_le (layout.headers.trans (Nat.le_add_right ..))
   obtain ⟨a, headerRun, headerRows, headerFrame⟩ :=
     NativeSelectedHeaders.exec src.copies target.header blocks s mem layout.copies hRoom
-  let regs := copyRegs src.indices target.payload words
+  let regs := ![src.indices, target.payload, words, 0, 0, 0, 0]
   let b := (⟨regs, a.mem⟩ : Data 7)
   have before : src.indices + words ≤ target.payload :=
     layout.indices.trans ((Nat.le_add_right ..).trans layout.headers)
