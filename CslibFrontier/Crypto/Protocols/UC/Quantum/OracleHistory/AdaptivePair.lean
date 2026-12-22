@@ -20,7 +20,13 @@ Its output selects a pair of distinct addresses. Which pair matters can depend o
 all previous replies. Bounding each pair separately and summing the bounds would
 introduce a factor depending on the address space.
 
+## Main definitions
+
+* `pairLoss` counts the loss for a given call budget.
 * `TableLocal` bounds the number of queries and reads on each branch.
+
+## Main results
+
 * `TableLocal.expect_le_of_pair` bounds the expected score in the ordinary closed
   handler. It suffices to bound the score for each ordered pair on sparse inputs
   that are uniform at the first cell.
@@ -167,6 +173,13 @@ private theorem weight_succ (q k : ℕ) : weight q k = 2 * k + weight q (k + 1) 
   push_cast
   ring
 
+private theorem one_le_weight {K k : ℕ} (hk : k ≤ K) : 1 ≤ weight K k := by
+  induction hk using Nat.decreasingInduction with
+  | self => simp [weight]
+  | of_succ k _ ih =>
+    rw [weight_succ]
+    exact le_add_of_nonneg_of_le (by positivity) ih
+
 /-- Loss for an adaptively selected pair. With no calls only a single uniform
 component contributes. The first call introduces no new occupied-pair pieces. -/
 @[expose]
@@ -183,8 +196,8 @@ private structure Score (V Ref : Type) [Wires V] [Fintype Ref] [DecidableEq Ref]
   pair_ne : ∀ a, (t a).1 ≠ (t a).2
   G_nonneg : ∀ a T, 0 ≤ G a T
   split : ∀ (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
-    (ξ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)) (i : X × X), i.1 ≠ i.2 →
-    Sparse K ξ → (uniformAt Val _ i.1).toEuclideanLin ξ = ξ →
+    (ξ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)) (i : X × X),
+    (∃ a, Matches i (t a)) → Sparse K ξ → (uniformAt Val _ i.1).toEuclideanLin ξ = ξ →
     pathMass Y ξ (restrict t G i) ≤ β ^ 2 * ‖ξ‖ ^ 2
 
 /-- After at most `k` calls, each ordered pair has two pieces per call after the first.
@@ -211,29 +224,20 @@ private theorem Score.restrict_nonneg (hS : Score V Ref K t G β) (i : X × X) (
     exact hS.G_nonneg a T
   · simp only [restrict, h, ↓reduceIte, le_refl]
 
-private theorem Score.restrict_eq_zero (hS : Score V Ref K t G β) {i : X × X} (hi : i.1 = i.2) :
-    restrict t G i = 0 := by
-  funext a T
-  have h : ¬ Matches i (t a) := by
-    intro h
-    rcases Sym2.mk_eq_mk_iff.mp h with h | h
-    · exact hS.pair_ne a (h.symm ▸ hi)
-    · exact hS.pair_ne a (by rw [h]; exact hi.symm)
-  simp only [restrict, h, ↓reduceIte, Pi.zero_apply]
-
-/-- Bound a piece after its uniformity test. A diagonal pair never earns a score. -/
+/-- A pair that no output selects has zero restricted score. -/
 private theorem Score.project_le (hS : Score V Ref K t G β)
     (Y : Table Val → ProbOracleComp (ClosedPorts V) α) (i : X × X)
     {ξ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)} (hξ : Sparse K ξ) :
     pathMass Y ((uniformAt Val _ i.1).toEuclideanLin ξ) (restrict t G i) ≤
       β ^ 2 * ‖ξ‖ ^ 2 := by
-  by_cases hi : i.1 = i.2
-  · rw [hS.restrict_eq_zero hi, show (0 : α → Table Val → ℝ) = fun _ _ => 0 from rfl,
-      pathMass_const]
-    simp only [zero_mul, Finset.sum_const_zero]
-    positivity
-  exact (hS.split Y _ i hi (keep_uniform _ hξ) (uniform_twice _ _)).trans
-    (mul_le_mul_of_nonneg_left (norm_sq_uniformAt_le _ _) (sq_nonneg β))
+  by_cases hi : ∃ a, Matches i (t a)
+  · exact (hS.split Y _ i hi (keep_uniform _ hξ) (uniform_twice _ _)).trans
+      (mul_le_mul_of_nonneg_left (norm_sq_uniformAt_le _ _) (sq_nonneg β))
+  have hz : restrict t G i = fun _ _ => 0 :=
+    funext fun a => funext fun _ => ite_eq_right (fun ha => hi ⟨a, ha⟩)
+  rw [hz, pathMass_const]
+  simp only [zero_mul, Finset.sum_const_zero]
+  positivity
 
 private theorem sq_add_sum_le {ι : Type*} (F : Finset ι) (x : ℝ) (f : ι → ℝ) :
     (x + ∑ i ∈ F, f i) ^ 2 ≤ (1 + #F) * (x ^ 2 + ∑ i ∈ F, f i ^ 2) := by
@@ -243,8 +247,7 @@ private theorem sq_add_sum_le {ι : Type*} (F : Finset ι) (x : ℝ) (f : ι →
   rw [Finset.sum_insert (by simp), Finset.sum_insert (by simp),
     Finset.card_insert_of_notMem (by simp), Finset.sum_map, Finset.sum_map, Finset.card_map] at h
   simp only [Option.elim, Function.Embedding.some_apply] at h
-  push_cast at h
-  linarith
+  simpa only [Nat.cast_add, Nat.cast_one, add_comm (#F : ℝ) 1] using h
 
 private theorem sq_add_add_sum_le {ι : Type*} (F : Finset ι) (x x' : ℝ) (f : ι → ℝ) :
     (x + x' + ∑ i ∈ F, f i) ^ 2 ≤ (2 + #F) * (x ^ 2 + x' ^ 2 + ∑ i ∈ F, f i ^ 2) := by
@@ -286,17 +289,17 @@ private theorem invariant_pure (hS : Score V Ref K t G β) (q : ℕ) (a : α) :
     rw [map_add, map_add, map_sum]
     exact (norm_add_le _ _).trans (add_le_add (norm_add_le _ _) (norm_sum_le _ _))
   -- Bound the two uniform components in opposite orders.
-  have leaf (i : X × X) (hi : Matches i p) (hne : i.1 ≠ i.2)
+  have leaf (i : X × X) (hi : Matches i p)
       (v : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)) (hv : Sparse k v)
       (hu : (uniformAt Val _ i.1).toEuclideanLin v = v) :
       ‖S.toEuclideanLin v‖ ^ 2 ≤ β ^ 2 * ‖v‖ ^ 2 := by
-    have h := hS.split (fun _ => PFunctor.FreeM.pure a) v i hne (Sparse.mono (by omega) hv) hu
+    have h := hS.split (fun _ => PFunctor.FreeM.pure a) v i ⟨a, hi⟩ (Sparse.mono (by omega) hv) hu
     rw [hSnorm]
     rw [pathMass_pure] at h
     change Matches i (t a) at hi
     simpa only [restrict, ite_eq_left hi] using h
-  have hx1 := leaf p rfl hp v1 (keep_uniform _ hφ) (uniform_twice _ _)
-  have hx2 := leaf p.swap Sym2.eq_swap (Ne.symm hp) v2
+  have hx1 := leaf p rfl v1 (keep_uniform _ hφ) (uniform_twice _ _)
+  have hx2 := leaf p.swap Sym2.eq_swap v2
     (keep_occupied _ (keep_uniform _ hφ)) (by
       rw [Prod.fst_swap, hv2, toEuclideanLin_comm_apply (uniformAt_commute_occupiedAt _ _),
         uniform_twice])
@@ -347,12 +350,7 @@ private theorem invariant_pure (hS : Score V Ref K t G β) (q : ℕ) (a : α) :
       split_ifs <;> omega
     exact_mod_cast h
   · have hW : 1 ≤ weight K k := by
-      unfold weight
-      have h : (k : ℝ) ≤ K := by exact_mod_cast (show k ≤ K by omega)
-      by_cases hK : K = 0
-      · simp [hK, show k = 0 by omega]
-      have h1 : (1 : ℝ) ≤ K := by exact_mod_cast (show 1 ≤ K by omega)
-      nlinarith
+      exact one_le_weight (show k ≤ K by omega)
     have hβ : β ^ 2 * (‖v1‖ ^ 2 + ‖v2‖ ^ 2) ≤ β ^ 2 * weight K k * ‖φ‖ ^ 2 := by
       rw [mul_assoc]
       exact mul_le_mul_of_nonneg_left (hv12.trans (le_mul_of_one_le_left (sq_nonneg _) hW))
@@ -534,15 +532,17 @@ private theorem expect_score_le [Fintype α] (hS : Score V Ref K t G β)
     push_cast
     ring
 
-/-- Bound the expected score of a pair selected by the output, under either ordering. -/
+/-- Bound the expected score of a pair selected by the output, under either ordering.
+The table is nonempty so the normalized sum is the expectation under a uniform law.
+Only pairs selected by some output need an envelope bound. -/
 theorem TableLocal.expect_le_of_pair [Fintype α]
     {q : ℕ} {Y : Table Val → ProbOracleComp (ClosedPorts V) α}
     (h : TableLocal Ref q Y) (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1)
     (ht : ∀ a, (t a).1 ≠ (t a).2) (hG : ∀ a T, 0 ≤ G a T)
     {Γ : X → X → Table Val → ℝ}
-    (hle : ∀ z w, z ≠ w → ∀ a, s((t a).1, (t a).2) = s(z, w) → ∀ T, G a T ≤ Γ z w T)
-    (hΓ : ∀ z w, z ≠ w → ∀ T, 0 ≤ Γ z w T)
-    (hs : ∀ z w, z ≠ w → ∀ ξ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val), Sparse q ξ →
+    (hle : ∀ z w a, s((t a).1, (t a).2) = s(z, w) → ∀ T, G a T ≤ Γ z w T)
+    (hs : ∀ z w, (∃ a, s((t a).1, (t a).2) = s(z, w)) →
+      ∀ ξ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val), Sparse q ξ →
       (uniformAt Val _ z).toEuclideanLin ξ = ξ →
         ∑ T, Γ z w T * ‖slice ξ T‖ ^ 2 ≤ β ^ 2 * ‖ξ‖ ^ 2) :
     (Fintype.card (Table Val) : ℝ)⁻¹ * ∑ T, ∑ b, G b T *
@@ -554,20 +554,22 @@ theorem TableLocal.expect_le_of_pair [Fintype α]
   intro a T
   unfold restrict
   split
-  · next h => exact hle _ _ hi a h T
-  · exact hΓ _ _ hi T
+  · next h => exact hle _ _ a h T
+  · obtain ⟨b, hb⟩ := hi
+    exact (hG b T).trans (hle _ _ b hb T)
 
 omit [∀ x, DecidableEq (Val x)] in
-/-- Apply the pair estimate when the value of the first address selects a cell injectively. -/
+/-- Apply the pair estimate when the value of the first address selects a cell injectively.
+As above, the table is nonempty so that uniform sampling is defined. -/
 theorem TableLocal.expect_le_of_outerCell [Fintype α]
     {q : ℕ} {Y : Table Val → ProbOracleComp (ClosedPorts V) α}
     (h : TableLocal Ref q Y) (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1)
     (ht : ∀ a, (t a).1 ≠ (t a).2) (hG : ∀ a T, 0 ≤ G a T)
     {Γ : X → X → Table Val → ℝ}
-    (hle : ∀ z w, z ≠ w → ∀ a, s((t a).1, (t a).2) = s(z, w) → ∀ T, G a T ≤ Γ z w T)
-    (hΓ : ∀ z w, z ≠ w → ∀ T, 0 ≤ Γ z w T)
-    (hu : ∀ z w, z ≠ w → ∀ T, Γ z w T ≤ 1)
-    (hs : ∀ z w, z ≠ w → ∃ (c : Val z → X) (ε : ℝ), Function.Injective c ∧
+    (hle : ∀ z w a, s((t a).1, (t a).2) = s(z, w) → ∀ T, G a T ≤ Γ z w T)
+    (hu : ∀ z w, (∃ a, s((t a).1, (t a).2) = s(z, w)) → ∀ T, Γ z w T ≤ 1)
+    (hs : ∀ z w, (∃ a, s((t a).1, (t a).2) = s(z, w)) →
+      ∃ (c : Val z → X) (ε : ℝ), Function.Injective c ∧
       (∀ T, (Fintype.card (Val (c (T z))) : ℝ)⁻¹ *
         ∑ v, Γ z w (Function.update T (c (T z)) v) ≤ ε) ∧
       (Real.sqrt ε + Real.sqrt (q / Fintype.card (Val z) : ℝ)) ^ 2 ≤ β ^ 2) :
@@ -578,8 +580,9 @@ theorem TableLocal.expect_le_of_outerCell [Fintype α]
   refine expect_score_le ⟨ht, hG, ?_⟩ h ψ hψ
   intro Z ξ i hi hk hz
   obtain ⟨c, ε, hinj, havg, hβ⟩ := hs _ _ hi
+  obtain ⟨a, ha⟩ := hi
   exact (pathMass_pair_le_of_outerCell Z ξ (fun a => s((t a).1, (t a).2)) G _ _ hinj
-    (hle _ _ hi) (hΓ _ _ hi) (hu _ _ hi) havg hz hk).trans
+    (hle _ _) (fun T => (hG a T).trans (hle _ _ a ha T)) (hu _ _ ⟨a, ha⟩) havg hz hk).trans
       (mul_le_mul_of_nonneg_right hβ (sq_nonneg _))
 
 end Accounting
