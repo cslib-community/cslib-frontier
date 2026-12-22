@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -15,6 +16,11 @@ import CslibFrontier.Probability.PMF.EventBind
 
 The hybrid step of [Bennett, Bernstein, Brassard, Vazirani][BBBV1997] for closed quantum runs in
 which samples and measurements are interleaved with the queries.
+
+The operators `OracleHistory.placedGate` and `OracleHistory.placedOutcome` act on the joint
+register `OracleHistory.ClosedDev`. A gate preserves the norm (`OracleHistory.norm_placedGate`).
+Measuring preserves the sum of squared norms across outcomes
+(`OracleHistory.sum_norm_sq_placedOutcome`).
 
 Two families of closed programs `YA n` and `YB n`, indexed by a nonce `n : N`, have the same shape
 until some point, which may lie at a different depth on each branch. Before it they differ only in
@@ -319,22 +325,18 @@ private theorem partNormSq_measure (f : α → Bool) {k : ℕ} (w : Fin k ↪ V)
 theorem OracleHistory.norm_placedGate {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
     (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
     ‖(placedGate Ref w U).toEuclideanLin v‖ = ‖v‖ := by
-  have h := sum_partNormSq (fun _ : Unit => true)
-    (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩))
-      fun _ => PFunctor.FreeM.pure () : ProbOracleComp (ClosedPorts V) Unit) v
-  simp only [partNormSq_unitary, sum_partNormSq] at h
-  rw [← Real.sqrt_sq (norm_nonneg v), ← h, Real.sqrt_sq (norm_nonneg _)]
+  refine Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self
+    (K := placedGate Ref w U) ?_ v
+  rw [placedGate, conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul,
+    Matrix.mul_one, ← star_eq_conjTranspose, Unitary.star_mul_self_of_mem (place _ U).property,
+    one_kronecker_one]
 
 /-- The outcome projectors of a measurement split the squared norm. -/
 theorem OracleHistory.sum_norm_sq_placedOutcome {k : ℕ} (w : Fin k ↪ V)
     (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
     ∑ x, ‖(placedOutcome Ref w x).toEuclideanLin v‖ ^ 2 = ‖v‖ ^ 2 := by
-  rw [← sum_partNormSq (fun _ : Fin k → Bool => true)
-    (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) PFunctor.FreeM.pure :
-      ProbOracleComp (ClosedPorts V) (Fin k → Bool)) v]
-  simp only [partNormSq_measure]
-  rw [Finset.sum_comm]
-  simp only [sum_partNormSq]
+  simp only [placedOutcome, ← outcomeProjection_comp_fst, outcomeProjection_toEuclideanLin]
+  exact sum_sq_norm_projOutcomes_fibers _ v
 
 /-- The squared distance of the amplitude pairs `(√p(Y, v, e))ₑ` and `(√p(Y', v', e))ₑ`. -/
 private noncomputable def gap (f : α → Bool) (Y Y' : ProbOracleComp (ClosedPorts V) α)
@@ -553,7 +555,7 @@ end PathForm
 /-- The probability of an event, from a pure state, is the part of the path form in it. -/
 private theorem toReal_toOuterMeasure_pure (E : Set α) [DecidablePred (· ∈ E)]
     (Y : ProbOracleComp (ClosedPorts V) α)
-    (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1) :
+    (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1) :
     (((ProbOracleComp.runWith (closedHandler V) Y (pureDeviceState ψ hψ)).map
       Prod.fst).toOuterMeasure E).toReal = partNormSq (fun a => decide (a ∈ E)) Y ψ true := by
   classical
@@ -588,7 +590,7 @@ private theorem toReal_toOuterMeasure_pure (E : Set α) [DecidablePred (· ∈ E
 /-- `GatesDifferUntil.sum_sq_le` from a pure state. -/
 private theorem GatesDifferUntil.sum_sq_le_pure {c : ℝ} {q : ℕ}
     {YA YB : N → ProbOracleComp (ClosedPorts V) α} (h : GatesDifferUntil Ref c q YA YB)
-    (E : Set α) (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1) :
+    (E : Set α) (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1) :
     ∑ n, ((((ProbOracleComp.runWith (closedHandler V) (YA n) (pureDeviceState ψ hψ)).map
         Prod.fst).toOuterMeasure E).toReal -
       (((ProbOracleComp.runWith (closedHandler V) (YB n) (pureDeviceState ψ hψ)).map
