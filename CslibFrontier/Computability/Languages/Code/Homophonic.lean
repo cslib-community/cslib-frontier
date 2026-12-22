@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
@@ -19,9 +20,10 @@ import Mathlib.InformationTheory.Coding.UniquelyDecodable
 A *homophonic encoding* `f` of an alphabet `X` into an alphabet `Y` assigns to every source symbol
 a set of codewords. A source word is encoded by encoding each of its symbols independently and
 nondeterministically and concatenating the results [JurgensenKonstantinidis1997, §5, p. 541].
-Following Definition 5.1 (p. 541) for finite words, `IsEncoding f x y` says that `y = w₁ ⋯ wₙ`
-with `wᵢ ∈ f xᵢ`. Definition 5.3 (p. 543) calls `f` *uniquely `*`-decodable* if every word has at
-most one source word that it encodes (`IsUniquelyDecodable f`).
+Following Definition 5.1 (p. 541) for finite words, the `f`-encodings of `x` are the words
+`y = w₁ ⋯ wₙ` with `wᵢ ∈ f xᵢ`, that is, the members of `Language.substWord f x`.
+Definition 5.3 (p. 543) calls `f` *uniquely `*`-decodable* if every word has at most one source
+word that it encodes (`IsUniquelyDecodable f`).
 
 Theorem 5.3 (p. 545, citing [117]) states that unique `*`-decodability is decidable when every
 `f x` is finite. The chapter does not contain a proof; this module gives its own.
@@ -53,8 +55,6 @@ the search small on small inputs.
 
 ## Main definitions
 
-* `Cslib.Language.Homophonic.IsEncoding`: `y` is an `f`-encoding of `x` (Definition 5.1, finite
-  words).
 * `Cslib.Language.Homophonic.IsUniquelyDecodable`: Definition 5.3 for `η = *`.
 * `Cslib.Language.Homophonic.labeledPairDFA`: the automaton of pairs of labelled factorizations.
 * `Cslib.Language.Homophonic.reachConfigs`: bounded saturation of states and output delays.
@@ -85,16 +85,14 @@ section Definitions
 
 variable {α : Type u} {β : Type v}
 
-/-- `y` is an `f`-encoding of the source word `x` [JurgensenKonstantinidis1997, Definition 5.1,
-p. 541, finite words]: `y = w₁ ⋯ wₙ` with `wᵢ ∈ f xᵢ`. The relation `f ⊆ X × Y*` is given as the
-set-valued map `a ↦ {w | (a, w) ∈ f}`. -/
-def IsEncoding (f : α → Set (List β)) (x : List α) (y : List β) : Prop :=
-  ∃ ws : List (List β), List.Forall₂ (fun a w => w ∈ f a) x ws ∧ ws.flatten = y
-
 /-- `f` is *uniquely `*`-decodable* [JurgensenKonstantinidis1997, Definition 5.3, p. 543, case
-`η = *`]: every word that is an `f`-encoding is the `f`-encoding of exactly one source word. -/
-def IsUniquelyDecodable (f : α → Set (List β)) : Prop :=
-  ∀ ⦃x₁ x₂ : List α⦄ ⦃y : List β⦄, IsEncoding f x₁ y → IsEncoding f x₂ y → x₁ = x₂
+`η = *`]: every word that is an `f`-encoding is the `f`-encoding of exactly one source word. The
+relation `f ⊆ X × Y*` is given as the substitution `a ↦ {w | (a, w) ∈ f}`, and the `f`-encodings of
+`x` (Definition 5.1, p. 541, finite words: `y = w₁ ⋯ wₙ` with `wᵢ ∈ f xᵢ`) are the members of
+`Language.substWord f x` (see `Language.mem_substWord_iff`). -/
+def IsUniquelyDecodable (f : α → Language β) : Prop :=
+  ∀ ⦃x₁ x₂ : List α⦄ ⦃y : List β⦄, y ∈ Language.substWord f x₁ → y ∈ Language.substWord f x₂ →
+    x₁ = x₂
 
 end Definitions
 
@@ -394,17 +392,18 @@ private theorem filterMap_snd_encodeLabeled {f : α → Set (List β)} {L : List
       filterMap_snd_markLabel _ _ hq.2, List.map_cons, List.singleton_append] at ih ⊢
     rw [ih fun r hr => hL r (by simp [hr])]
 
-private theorem isEncoding_of_valid {f : α → Set (List β)} {L : List (α × List β)}
-    (hL : Valid f L) : IsEncoding f (L.map Prod.fst) (L.map Prod.snd).flatten := by
-  refine ⟨L.map Prod.snd, ?_, rfl⟩
+private theorem mem_substWord_of_valid {f : α → Set (List β)} {L : List (α × List β)}
+    (hL : Valid f L) : (L.map Prod.snd).flatten ∈ Language.substWord f (L.map Prod.fst) := by
+  refine Language.mem_substWord_iff.mpr ⟨L.map Prod.snd, ?_, rfl⟩
   induction L with
   | nil => exact .nil
   | cons q L ih => exact .cons (hL q (by simp)).1 (ih fun r hr => hL r (by simp [hr]))
 
-private theorem exists_valid_of_isEncoding {f : α → Set (List β)} (hf : ∀ a, [] ∉ f a)
-    {x : List α} {y : List β} (h : IsEncoding f x y) :
+private theorem exists_valid_of_mem_substWord {f : α → Set (List β)} (hf : ∀ a, [] ∉ f a)
+    {x : List α} {y : List β} (h : y ∈ Language.substWord f x) :
     ∃ L, Valid f L ∧ L.map Prod.fst = x ∧ (L.map Prod.snd).flatten = y := by
-  obtain ⟨ws, hws, rfl⟩ := h
+  obtain ⟨ws, hws, rfl⟩ := Language.mem_substWord_iff.mp h
+  clear h
   induction hws with
   | nil => exact ⟨[], by simp [Valid], rfl, rfl⟩
   | @cons a w x ws haw _ ih =>
@@ -416,8 +415,10 @@ private theorem exists_valid_of_isEncoding {f : α → Set (List β)} (hf : ∀ 
     · exact hL q hq
 
 private theorem nil_not_mem_of_isUniquelyDecodable {f : α → Set (List β)} {a : α}
-    (h : IsEncoding f [] [] → IsEncoding f [a] [] → ([] : List α) = [a]) : [] ∉ f a := fun ha =>
-  absurd (h ⟨[], .nil, rfl⟩ ⟨[[]], .cons ha .nil, rfl⟩) (by simp)
+    (h : [] ∈ Language.substWord f [] → [] ∈ Language.substWord f [a] → ([] : List α) = [a]) :
+    [] ∉ f a := fun ha =>
+  absurd (h (Language.mem_substWord_iff.mpr ⟨[], .nil, rfl⟩)
+    (Language.mem_substWord_iff.mpr ⟨[[]], .cons ha .nil, rfl⟩)) (by simp)
 
 private theorem exists_mem_of_forall₂ {f : α → Set (List β)} {x : List α} {ws : List (List β)}
     (h : List.Forall₂ (fun a w => w ∈ f a) x ws) {w : List β} (hw : w ∈ ws) : ∃ a, w ∈ f a := by
@@ -603,10 +604,11 @@ private theorem mem_accepts_labeledPairDFA {z : List (PairLetter α β)} :
   rfl
 
 /-- One track of an accepted run encodes its labels as a source word of the underlying word. -/
-private theorem isEncoding_of_track {z : List (PairLetter α β)}
+private theorem mem_substWord_of_track {z : List (PairLetter α β)}
     {g : PairLetter α β → Option α}
     (h : z.map (fun x => (x.letter, g x)) ∈ (trackDFA f).accepts) :
-    IsEncoding (fun a => (f a : Set (List β))) (z.filterMap g) (z.map PairLetter.letter) := by
+    z.map PairLetter.letter ∈
+      Language.substWord (fun a => (f a : Set (List β))) (z.filterMap g) := by
   obtain ⟨L, hL, he⟩ := mem_accepts_trackDFA.mp h
   have hy := congrArg (List.map Prod.fst) he
   have hx := congrArg (List.filterMap Prod.snd) he
@@ -615,16 +617,16 @@ private theorem isEncoding_of_track {z : List (PairLetter α β)}
   have hy' : z.map PairLetter.letter = (L.map Prod.snd).flatten := hy
   have hx' : z.filterMap g = L.map Prod.fst := hx
   rw [hy', hx']
-  exact isEncoding_of_valid hL
+  exact mem_substWord_of_valid hL
 
-private theorem isEncoding_of_mem_accepts {z : List (PairLetter α β)}
+private theorem mem_substWord_of_mem_accepts {z : List (PairLetter α β)}
     (hz : z ∈ (labeledPairDFA f).accepts) :
-    IsEncoding (fun a => (f a : Set (List β))) (z.filterMap PairLetter.left)
-        (z.map PairLetter.letter) ∧
-      IsEncoding (fun a => (f a : Set (List β))) (z.filterMap PairLetter.right)
-        (z.map PairLetter.letter) :=
-  ⟨isEncoding_of_track (g := PairLetter.left) (mem_accepts_labeledPairDFA.mp hz).1,
-    isEncoding_of_track (g := PairLetter.right) (mem_accepts_labeledPairDFA.mp hz).2⟩
+    z.map PairLetter.letter ∈
+        Language.substWord (fun a => (f a : Set (List β))) (z.filterMap PairLetter.left) ∧
+      z.map PairLetter.letter ∈
+        Language.substWord (fun a => (f a : Set (List β))) (z.filterMap PairLetter.right) :=
+  ⟨mem_substWord_of_track (g := PairLetter.left) (mem_accepts_labeledPairDFA.mp hz).1,
+    mem_substWord_of_track (g := PairLetter.right) (mem_accepts_labeledPairDFA.mp hz).2⟩
 
 /-- The semantic characterization: `f` is uniquely decodable iff no codeword is empty and the two
 label tracks of every accepted run of `labeledPairDFA f` agree. -/
@@ -636,10 +638,11 @@ private theorem isUniquelyDecodable_iff_accepts :
   · intro hud
     refine ⟨fun a ha => nil_not_mem_of_isUniquelyDecodable (fun h₁ h₂ => hud h₁ h₂)
       (Finset.mem_coe.mpr ha), fun z hz => ?_⟩
-    exact hud (isEncoding_of_mem_accepts hz).1 (isEncoding_of_mem_accepts hz).2
+    exact hud (mem_substWord_of_mem_accepts hz).1 (mem_substWord_of_mem_accepts hz).2
   · rintro ⟨hf, hz⟩ x₁ x₂ y h₁ h₂
-    obtain ⟨L₁, hL₁, rfl, hy₁⟩ := exists_valid_of_isEncoding (fun a h => hf a (by simpa using h)) h₁
-    obtain ⟨L₂, hL₂, rfl, hy₂⟩ := exists_valid_of_isEncoding (fun a h => hf a (by simpa using h)) h₂
+    have hf' : ∀ a, [] ∉ (f a : Set (List β)) := fun a h => hf a (by simpa using h)
+    obtain ⟨L₁, hL₁, rfl, hy₁⟩ := exists_valid_of_mem_substWord hf' h₁
+    obtain ⟨L₂, hL₂, rfl, hy₂⟩ := exists_valid_of_mem_substWord hf' h₂
     obtain ⟨z, hz₁, hz₂⟩ := exists_tracks (t₁ := encodeLabeled L₁) (t₂ := encodeLabeled L₂)
       (by rw [map_fst_encodeLabeled, map_fst_encodeLabeled, hy₁, hy₂])
     have hacc : z ∈ (labeledPairDFA f).accepts := mem_accepts_labeledPairDFA.mpr
@@ -656,15 +659,15 @@ different source words. -/
 theorem isUniquelyDecodable_iff_length_lt :
     IsUniquelyDecodable (fun a => (f a : Set (List β))) ↔
       ∀ ⦃x₁ x₂ : List α⦄ ⦃y : List β⦄, y.length < encodingBound f →
-        IsEncoding (fun a => (f a : Set (List β))) x₁ y →
-          IsEncoding (fun a => (f a : Set (List β))) x₂ y → x₁ = x₂ := by
+        y ∈ Language.substWord (fun a => (f a : Set (List β))) x₁ →
+          y ∈ Language.substWord (fun a => (f a : Set (List β))) x₂ → x₁ = x₂ := by
   refine ⟨fun h _ _ _ _ => @h _ _ _, fun h => ?_⟩
   have hpos : 0 < encodingBound f := by simp [encodingBound]
   refine isUniquelyDecodable_iff_accepts.mpr ⟨fun a ha => nil_not_mem_of_isUniquelyDecodable
     (h (y := []) hpos) (Finset.mem_coe.mpr ha), fun z hz => ?_⟩
   refine forall_filterMap_eq_of_short _ _ _ (fun z hz hlen => ?_) hz
-  exact h (by rw [List.length_map, ← card_states]; exact hlen) (isEncoding_of_mem_accepts hz).1
-    (isEncoding_of_mem_accepts hz).2
+  exact h (by rw [List.length_map, ← card_states]; exact hlen) (mem_substWord_of_mem_accepts hz).1
+    (mem_substWord_of_mem_accepts hz).2
 
 private theorem mem_accept_labeledPairDFA {q} :
     q ∈ (labeledPairDFA f).accept ↔ q = (labeledPairDFA f).start := by
@@ -700,7 +703,7 @@ variable [DecidableEq α]
 
 private theorem mem_pairLetters_of_mem_accepts {z : List (PairLetter α β)}
     (hz : z ∈ (labeledPairDFA f).accepts) {x} (hx : x ∈ z) : x ∈ pairLetters f := by
-  obtain ⟨ws, hws, hy⟩ := (isEncoding_of_mem_accepts hz).1
+  obtain ⟨ws, hws, hy⟩ := Language.mem_substWord_iff.mp (mem_substWord_of_mem_accepts hz).1
   have hb : x.letter ∈ ws.flatten := hy ▸ List.mem_map_of_mem hx
   obtain ⟨w, hw, hbw⟩ := List.mem_flatten.mp hb
   obtain ⟨a, haw⟩ := exists_mem_of_forall₂ hws hw

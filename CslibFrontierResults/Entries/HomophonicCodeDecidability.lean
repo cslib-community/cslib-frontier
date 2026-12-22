@@ -34,9 +34,9 @@ register_result "finite-homophonic-unique-decodability" where
     pp. 522 and 540–547 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20854#issuecomment-7958781867; \
     agent review, not human review."
-  scope := "Defines the f-encoding relation of Definition 5.1 for finite words \
-    (Cslib.Language.Homophonic.IsEncoding: y = w₁ ⋯ wₙ with wᵢ ∈ f xᵢ) for an arbitrary relation \
-    f ⊆ X × Y*, given as a set-valued map, and unique *-decodability of Definition 5.3 \
+  scope := "Reads the f-encodings of Definition 5.1 for finite words (y = w₁ ⋯ wₙ with \
+    wᵢ ∈ f xᵢ) as membership in Language.substWord f x, for an arbitrary relation \
+    f ⊆ X × Y* given as a substitution, and defines unique *-decodability of Definition 5.3 \
     (Cslib.Language.Homophonic.IsUniquelyDecodable). For f : X → Finset (List Y) over a finite \
     alphabet X with decidable equality on X and Y, the computable instance \
     instDecidableIsUniquelyDecodable decides the property; this is Theorem 5.3. The chapter \
