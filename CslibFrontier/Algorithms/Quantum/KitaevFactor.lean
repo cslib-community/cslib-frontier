@@ -20,8 +20,8 @@ The quantum part and the classical part of Shor's algorithm for one base `x`. Th
 `s / r` for some `s` coprime to the order `r` of `x`. On the bits of the control qubits the decoder
 is the polynomial-time `Cslib.Quantum.phaseDecodeBits`
 (`Cslib.Quantum.phaseDecode_kitaevLayout_eq`), and from its output the polynomial-time
-`Cslib.Quantum.orderFactor` returns a proper divisor of `N` other than `1` whenever `r` is even, `x ^ (r / 2) ≠ -1` and `2 n ≤ m + 2`
-(`Cslib.Quantum.orderFactor_proper`). Together
+`Cslib.Quantum.orderFactor` returns a proper divisor of `N` other than `1` whenever `r` is even,
+`x ^ (r / 2) ≠ -1` and `2 n ≤ m + 2` (`Cslib.Quantum.orderFactor_proper`). Together
 (`Cslib.Quantum.exists_kitaevRegOrderFinding_factor`): measuring the circuit and post-processing
 yields such a divisor with probability at least `φ(r) / r · (1 - 4 m exp (-K / 800))`.
 
