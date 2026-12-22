@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.ScratchInput
 public import CslibFrontier.Computability.WordRAM.ArrayAppend
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Composing framed array writes
@@ -34,7 +35,7 @@ theorem eq_installPrefix_iff {base n : ℕ} {mem out : ℕ → ℕ} {xs : Fin n 
   have read (i : Fin n) :
       installPrefix mem ((List.ofFn xs).getD · 0) base n (base + i.val) = xs i := by
     rw [installPrefix_read i.isLt]
-    simp [List.getD, i.isLt]
+    exact List.getD_ofFn xs i 0
   constructor
   · rintro rfl
     exact ⟨read, fun _ h => installPrefix_outside h⟩
