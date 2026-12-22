@@ -28,7 +28,7 @@ coordinates. A fourth uses a remaining budget to check the total degree.
 * `choicesEquiv` gives an exact enumeration by index and degree-bounded exponent.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeColumnGuess
 
@@ -37,7 +37,7 @@ open Cslib.WordRAM.ArrayCopySum (wordSum)
 open scoped BigOperators
 
 /-- The actual packed row followed by its dense exponent. -/
-def words (h : ℕ) : ℕ := h + 2 + h
+@[expose] def words (h : ℕ) : ℕ := h + 2 + h
 
 /-- The physical checks on both components of the active guess. -/
 def Valid (h b H L base : ℕ) (mem : ℕ → ℕ) : Prop :=
@@ -45,7 +45,7 @@ def Valid (h b H L base : ℕ) (mem : ℕ → ℕ) : Prop :=
     wordSum mem (base + (h + 2)) h ≤ L
 
 /-- The four disjoint scan register banks. -/
-def bank (stage : Fin 4) (j : Fin 8) : Fin 32 := finProdFinEquiv (stage, j)
+private def bank (stage : Fin 4) (j : Fin 8) : Fin 32 := finProdFinEquiv (stage, j)
 
 /-- A scan bank is injective. -/
 private theorem bank_injective (stage : Fin 4) : (bank stage).Injective :=
@@ -56,10 +56,10 @@ private theorem bank_ne {stage next : Fin 4} (h : stage ≠ next) (i j : Fin 8) 
   fun he => h (congrArg Prod.fst (finProdFinEquiv.injective he))
 
 /-- Result register of the complete native checker. -/
-abbrev verdict : Fin 32 := bank 0 BoundedWordScan.Reg.verdict
+def verdict : Fin 32 := bank 0 BoundedWordScan.Reg.verdict
 
 /-- Combine the four Boolean registers into the exported verdict. -/
-def finish : Code .exact 32 :=
+private def finish : Code .exact 32 :=
   .seq (.op (.exactBin .and verdict verdict (bank 1 BoundedWordScan.Reg.verdict)))
     (.seq (.op (.exactBin .and verdict verdict (bank 2 BoundedWordScan.Reg.verdict)))
       (.op (.exactBin .and verdict verdict (bank 3 BoundedWordScan.Reg.verdict))))
@@ -73,7 +73,7 @@ def code : Code .exact 32 :=
 
 /-- The four initial bank states for the shifted time exponent, basis index,
 ordinary coordinates, and dense exponent. -/
-def stages (h b H L base : ℕ) (mem : ℕ → ℕ) : Fin 4 → Data 8 := ![
+private def stages (h b H L base : ℕ) (mem : ℕ → ℕ) : Fin 4 → Data 8 := ![
   BoundedWordScan.initial base 1 (2 * H) mem,
   BoundedWordScan.initial (base + 1) 1 (b - 1) mem,
   BoundedWordScan.initial (base + 2) h H mem,
@@ -85,7 +85,7 @@ def initial (h b H L base : ℕ) (mem : ℕ → ℕ) : Data 32 :=
     (stages h b H L base mem pos.1).regs pos.2, mem⟩
 
 /-- Deterministic read and verification ticks. -/
-def ticks (h : ℕ) : ℕ := 17 * h + 39
+@[expose] def ticks (h : ℕ) : ℕ := 17 * h + 39
 
 private theorem initial_view (h b H L base : ℕ) (mem : ℕ → ℕ) (stage : Fin 4) :
     (initial h b H L base mem).comap (bank stage) = stages h b H L base mem stage :=
@@ -150,7 +150,7 @@ private theorem finish_exec {w : ℕ} (x : Data 32) (a b c d : Bool) (h1 : Fits 
     ∃ y, ExecWithin w finish x y 3 ∧ y.mem = x.mem ∧
       y.regs verdict = (a && b && c && d).toNat := by
   have fit (e : Bool) : Fits w e.toNat := h1.of_le (Bool.toNat_le e)
-  wram_exec [finish, ha, hb, hc, hd, Bool.toNat_and_toNat, fit]
+  wram_exec [finish, verdict, ha, hb, hc, hd, Bool.toNat_and_toNat, fit]
   wram_simp
 
 open Classical in
@@ -214,15 +214,15 @@ theorem exec {w h b H L base : ℕ} (mem : ℕ → ℕ) (hFit : Fits w (base + w
 abbrev Raw (w h : ℕ) := Fin (words h) → Cslib.BitString w
 
 /-- The first portion of the raw frame contains the shifted boundary index. -/
-def rawIndex {w h : ℕ} (raw : Raw w h) (j : Fin (h + 2)) : Cslib.BitString w :=
+@[expose] def rawIndex {w h : ℕ} (raw : Raw w h) (j : Fin (h + 2)) : Cslib.BitString w :=
   raw (Fin.castAdd h j)
 
 /-- The second portion of the raw frame contains the dense exponent. -/
-def rawExponents {w h : ℕ} (raw : Raw w h) (j : Fin h) : Cslib.BitString w :=
+@[expose] def rawExponents {w h : ℕ} (raw : Raw w h) (j : Fin h) : Cslib.BitString w :=
   raw (Fin.natAdd (h + 2) j)
 
 /-- The two canonical guess ranges expressed on the raw binary words. -/
-def RawValid {w h : ℕ} (b H L : ℕ) (raw : Raw w h) : Prop :=
+@[expose] def RawValid {w h : ℕ} (b H L : ℕ) (raw : Raw w h) : Prop :=
   ValidIndexWords h b H (fun j => (Cslib.BitString.equivFin w (rawIndex raw j)).val) ∧
     ValidExponentBits L w (rawExponents raw)
 
@@ -245,29 +245,16 @@ theorem valid_install {w h b H L : ℕ} (mem : ℕ → ℕ) (base : ℕ) (raw : 
   simp only [Valid, RawValid, ValidExponentBits, row, degree]
 
 /-- Each accepted raw array uniquely encodes a valid matrix index and a degree-bounded vector. -/
-def choicesEquiv {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H L : ℕ}
+@[expose] def choicesEquiv {ι : Type*} [Fintype ι] [DecidableEq ι] {w h b H L : ℕ}
     (param : ι ≃ Fin h) (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w) :
     {raw : Raw w h // RawValid b H L raw} ≃
       Index ι (Fin b) H × {m : Fin h → Fin (L + 1) // InDegree m} := by
-  let I := {bits : Fin (h + 2) → Cslib.BitString w //
-    ValidIndexWords h b H (fun j => (Cslib.BitString.equivFin w (bits j)).val)}
-  let E := {bits : Fin h → Cslib.BitString w // ValidExponentBits L w bits}
-  let split : {raw : Raw w h // RawValid b H L raw} ≃ I × E :=
-    { toFun := fun raw => (⟨rawIndex raw.val, raw.property.1⟩,
-        ⟨rawExponents raw.val, raw.property.2⟩)
-      invFun := fun pair => ⟨Fin.addCases pair.1.val pair.2.val, by
-        constructor
-        · simpa only [rawIndex, Fin.addCases_left] using pair.1.property
-        · simpa only [ValidExponentBits, rawExponents, Fin.addCases_right] using pair.2.property⟩
-      left_inv := fun raw => Subtype.ext (funext fun j =>
-        Fin.addCases (m := h + 2) (n := h)
-          (fun _ => by simp only [Fin.addCases_left, rawIndex])
-          (fun _ => by simp only [Fin.addCases_right, rawExponents]) j)
-      right_inv := fun _ => Prod.ext
-        (Subtype.ext (funext fun _ => by simp only [rawIndex, Fin.addCases_left]))
-        (Subtype.ext (funext fun _ => by simp only [rawExponents, Fin.addCases_right])) }
-  exact split.trans ((indexBitsEquiv param (Equiv.refl _) w hH hb).symm.prodCongr
-    (exponentBitsEquiv L w hL).symm)
+  let split := (Fin.appendEquiv (α := Cslib.BitString w) (h + 2) h).symm
+  refine (Equiv.subtypeEquiv split ?_).trans (Equiv.subtypeProdEquivProd.trans
+    ((indexBitsEquiv param (Equiv.refl _) w hH hb).symm.prodCongr
+      (exponentBitsEquiv L w hL).symm))
+  intro raw
+  rfl
 
 /-- Replacing memory does not affect the checker's initialized register bank. -/
 theorem initial_replace_mem (h b H L base : ℕ) (before after : ℕ → ℕ) :
