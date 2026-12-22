@@ -56,10 +56,7 @@ theorem linkedBase_layout (p r : ℕ) (js : List ℕ) (n j next edges base raw :
     rw [count]
     dsimp only [work, workspace]
     omega
-  · dsimp only [frontier, work, arcs, nodes, a, linkedBase, workspace,
-      NativeChildGraph.rawGraph, NativeNextLabels.frontier, NativeNextLabels.scratchBase,
-      NativeNextLabels.labelBase]
-    omega
+  · exact graphBase_le_frontier (nodes * 2 ^ p) next frontier
 
 /-- Split the allocation into volume, base-count and fixed parts.
 The two restored tapes and the per-region scratch use the suffix volume.
