@@ -43,7 +43,7 @@ local notation "T" => BundlePlan.PortTerm.template term (Prod.fst (here))
 local notation "pieces" => refreshFields L N ports hn nl slots v term order
 
 /-- Resolve one port selector and return the entire hidden interval to the previous owner. -/
-@[expose] noncomputable def refreshRecipe (number : (T).table.PortParameter → ℕ) :
+@[expose] def refreshRecipe (number : (T).table.PortParameter → ℕ) :
     LocalRecipe where
   hidden := hiddenWidth L N ports hn nl slots v
   fields := (pieces).map (fieldSrc pieces)
@@ -60,16 +60,16 @@ noncomputable def refreshRepresents {k : ℕ} {scalar : Fin k → K}
         (fun x => (bank.number () x).val)) (eval) v bank
       (fun bits => levelRec (L.refresh ports hn nl slots) v bits)
       (fun u bits => levelRec L u.val bits)
-      (order.trans (finCongr (by simp [refreshRecipe, refreshFields]))) owner := by
+      (order.trans (finCongr (by simp [refreshRecipe, refreshFields]))) owner :=
   let maps := fun _ : Unit => refreshSelector L N ports hn nl slots v term order inc ties dirs
     (fun x => (bank.number () x).val)
-  refine Represents.ofOrderedPieces (eval) v bank pieces
+  Represents.ofOrderedPieces (eval) v bank pieces
     (order.trans (finCongr (by simp [refreshFields]))) maps (Equiv.ofUnique Unit (Fin 1))
     (fun _ => [.hid 0 (hiddenWidth L N ports hn nl slots v)]) owner
-    (hiddenWord L N ports hn nl slots v) ?_ ?_ ?_
-  · exact fun z bits key => read_refreshFields L N ports hn nl slots v term order bits z key
-  · exact fun z bits u => read_oldOut L N ports hn nl slots v z u pieces _
-  · exact fun z bits _ =>
-      encodes_refreshSelector L N ports hn nl slots v term order inc ties dirs bits z _
+    (hiddenWord L N ports hn nl slots v)
+    (fun z bits key => read_refreshFields L N ports hn nl slots v term order bits z key)
+    (fun z bits u => read_oldOut L N ports hn nl slots v z u pieces _)
+    (fun z bits _ =>
+      encodes_refreshSelector L N ports hn nl slots v term order inc ties dirs bits z _)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
