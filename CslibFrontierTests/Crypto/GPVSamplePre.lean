@@ -765,8 +765,13 @@ private example {n m w η : ℕ} {Trapdoor : Type} (T : GPVTrapdoor n m w Trapdo
     (H : Fin 2 → Fin n → ZMod (2 ^ w)) (tr : Trapdoor) :
     (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
         (Sum.inl (0 : Fin 2)) ⟨[], []⟩).map Prod.fst =
+      ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) ∧
+    (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
+        (Sum.inl (0 : Fin 2)) ⟨[(0, H 0)], []⟩).map Prod.fst =
       ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) :=
-  gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[], []⟩ rfl
+  ⟨gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[], []⟩ (fun _ h => by cases h),
+    gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[(0, H 0)], []⟩
+      (fun _ h => by simpa [eq_comm] using h)⟩
 
 private example (η : ℕ) (bit : Bool) :
     let T : GPVTrapdoor 1 1 1 Unit :=
@@ -778,14 +783,23 @@ private example (η : ℕ) (bit : Bool) :
           return ⟨1, false, true, [decide (e 0 = 0)]⟩
         guess := fun st _ => return match st with | b :: _ => b | [] => false }
     gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit ∧
-      ∀ (A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)))
+      (∀ (A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)))
         (hDist : PMF (Fin 1 → ZMod (2 ^ 1))),
         gpvIBEStatelessGameCore η A hDist (fun _ => PMF.pure 0) adv bit =
-          gpvIBEGameCore η A hDist (fun _ => PMF.pure 0) adv bit := by
+          gpvIBEGameCore η A hDist (fun _ => PMF.pure 0) adv bit) ∧
+      ∀ A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)),
+        let kSampler : (Fin 1 → ZMod (2 ^ 1)) → PMF (Fin 1 → ℤ) := fun u =>
+          if u = 0 then PMF.pure 0
+          else (PMF.uniformOfFintype Bool).map fun b _ => if b then 1 else 0
+        gpvIBEStatelessGameCore η A (PMF.pure 0) kSampler adv bit =
+          gpvIBEGameCore η A (PMF.pure 0) kSampler adv bit := by
   intro T adv
   refine ⟨gpvIBEStatelessGame_eq_of_deterministic T adv bit (fun _ _ _ u => ⟨0, by simp [T]⟩),
     fun A hDist =>
-      gpvIBEStatelessGameCore_eq_of_deterministic A hDist _ (fun u => ⟨0, rfl⟩) adv bit⟩
+      gpvIBEStatelessGameCore_eq_of_deterministic A hDist _ (fun u _ => ⟨0, rfl⟩) adv bit,
+    fun A => gpvIBEStatelessGameCore_eq_of_deterministic A _ _ (fun u hu => ⟨0, ?_⟩) adv bit⟩
+  rw [PMF.mem_support_pure_iff] at hu
+  simp [hu]
 
 private example {n m w η q₁ q₂ : ℕ} {Trapdoor ID : Type} [DecidableEq ID]
     (T : GPVTrapdoor n m w Trapdoor) (tr₀ : Trapdoor) (D : PMF (Fin m → ℤ))
@@ -822,20 +836,15 @@ private example {n m w η q₁ q₂ : ℕ} {Trapdoor ID : Type} [DecidableEq ID]
         gpvIBEGame T η adv bit ∧
       gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) bit =
         gpvIBEGame T η adv bit ∧
-      Game.advantage (gpvIBEStatelessGame T η adv false) (gpvIBEStatelessGame T η adv true) ≤
-        gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) ∧
       Game.advantage
           (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) false)
           (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) true) ≤
-        gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn
-          (gpvIBELWEProb η q₁ D (gpvDedupExtractAdv encID adv)) :=
+        gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) :=
   ⟨gpvIBEStateless_runWith_eq_memoized _ _ (adv.choose 0) ⟨[], []⟩ (h1 0),
     gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract T adv bit h1 h2,
     gpvDedupExtractAdv_queryBounded encID hq,
     gpvIBEGame_gpvDedupExtractAdv_eq T encID adv bit,
     gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame T encID adv bit,
-    gpvIBEStatelessGame_advantage_le_concreteError_of_distinctExtract T D adv hq h1 h2
-      hkey hpre hsyn,
     gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError T D encID
       adv hq hkey hpre hsyn⟩
 
@@ -850,8 +859,7 @@ private example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 (Lis
       gpvIBEConcreteError q₁ q₂ (lhlBound 1 30 20)
         (gpvMPPreimageError 1 30 20 1760 N ((1 / 2 : ℝ) ^ 10))
         (gpvMPSyndromeError 1 30 20 (1 / 16))
-        (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 220 (by norm_num))
-          (gpvDedupExtractAdv Cslib.Encoding.encBits adv)) := by
+        (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 220 (by norm_num)) adv) := by
   intro N hN T
   have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
     (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans

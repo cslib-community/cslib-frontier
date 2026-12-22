@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -26,28 +27,33 @@ and negative separation:
    * For any adversary querying `Extract(id)` at most once per identity `id`
      (`gpvExtractIndicator`), `gpvIBEStatelessGame` coincides identically with `gpvIBEGame`
      (`gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract`).
-   * For deterministic `T.samplePre`, stateless and memoized games coincide identically for all
-     adversaries (`gpvIBEStatelessGame_eq_of_deterministic`).
-   * An unconditional lossless client-side deduplication wrapper `gpvDedupExtractAdv` preserves
-     `QueryBounded q₁ q₂` (`gpvDedupExtractAdv_queryBounded`) and satisfies
+   * For `T.samplePre` deterministic on every syndrome, stateless and memoized games coincide
+     identically for all adversaries (`gpvIBEStatelessGame_eq_of_deterministic`).
+   * An unconditional lossless client-side deduplication wrapper `gpvDedupExtractAdv` (stateful
+     substitution `ProbOracleComp.simulateState gpvDedupHandler`) preserves `QueryBounded q₁ q₂`
+     (`gpvDedupExtractAdv_queryBounded`) and satisfies
      `gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) bit = gpvIBEGame T η adv bit`
      (`gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame`), yielding concrete IND-ID-CPA bounds
-     for `gpvIBEStatelessGame` (`gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError`,
+     for `gpvIBEStatelessGame` in terms of the original adversary's `gpvIBELWEProb`
+     (`gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError`,
      `gpvMPTrapdoorIdeal_stateless_advantage_le_concreteError`).
 2. **Negative separation**:
    * An explicit `2`-query adversary `gpvRepeatExtractSepAdv` querying `Extract(0)` twice and
      returning `decide (e₁ = e₂)` separates `gpvIBEStatelessGameCore` from `gpvIBEGameCore`
      whenever some `kSampler u` has two distinct supported outputs
-     (`gpvIBEStatelessGameCore_repeatSep_ne_memoized`), and separates `gpvIBEStatelessGame` from
-     `gpvIBEGame` on `gpvMPTrapdoorIdeal` (`gpvMPTrapdoorIdeal_stateless_ne_memoized`).
+     (`gpvIBEStatelessGameCore_repeatSep_ne_memoized`), separates `gpvIBEStatelessGame` from
+     `gpvIBEGame` whenever this happens for a single supported `T.trapGen` output
+     (`gpvIBEStatelessGame_repeatSep_ne_memoized`), and does so on `gpvMPTrapdoorIdeal`
+     (`gpvMPTrapdoorIdeal_stateless_ne_memoized`).
 
 ## Main definitions
 
 * `Cslib.Crypto.GPVIBE.gpvIBEStatelessHandler`, `Cslib.Crypto.GPVIBE.gpvIBEStatelessGameCore`,
   `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame`: stateless `keyGen` game matching `gpvIBE.keyGen`.
 * `Cslib.Crypto.GPVIBE.gpvExtractIndicator`: per-identity extraction indicator query cost.
-* `Cslib.Crypto.GPVIBE.gpvDedupExtractComp`, `Cslib.Crypto.GPVIBE.gpvDedupEnc`,
-  `Cslib.Crypto.GPVIBE.gpvDedupExtractAdv`: lossless client-side `Extract` deduplicator.
+* `Cslib.Crypto.GPVIBE.gpvDedupHandler`, `Cslib.Crypto.GPVIBE.gpvDedupExtractComp`,
+  `Cslib.Crypto.GPVIBE.gpvDedupEnc`, `Cslib.Crypto.GPVIBE.gpvDedupExtractAdv`: lossless
+  client-side `Extract` deduplicator.
 * `Cslib.Crypto.GPVIBE.gpvRepeatExtractSepAdv`: explicit `2`-query stateless vs. memoized
   separation adversary.
 
@@ -59,13 +65,12 @@ and negative separation:
   equivalence on distinct-identity queries.
 * `Cslib.Crypto.GPVIBE.gpvIBEStatelessGameCore_eq_of_deterministic`,
   `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame_eq_of_deterministic`: positive equivalence for
-  deterministic `T.samplePre`.
+  `kSampler` deterministic on the support of `hDist` / deterministic `T.samplePre`.
 * `Cslib.Crypto.GPVIBE.gpvDedupExtractAdv_queryBounded`,
   `Cslib.Crypto.GPVIBE.gpvIBEGame_gpvDedupExtractAdv_eq`,
   `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame`: lossless
   deduplication equivalence.
-* `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame_advantage_le_concreteError_of_distinctExtract`,
-  `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError`,
+* `Cslib.Crypto.GPVIBE.gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError`,
   `Cslib.Crypto.GPVIBE.gpvMPTrapdoorIdeal_stateless_advantage_le_concreteError`: concrete
   IND-ID-CPA corollaries for `gpvIBEStatelessGame`.
 * `Cslib.Crypto.GPVIBE.gpvRepeatExtractSepAdv_queryBounded`,
@@ -124,51 +129,31 @@ extraction draws a fresh preimage from `kSampler u` while logging `id` in `kCach
     gpvIBEStatelessGameCore η A (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
       (fun u => ProbComp.eval (T.samplePre tr u)) adv bit
 
-/-- On fixed `tr` and uncached `H id`, `gpvIBEStatelessHandler (.inl id)` matches
-`(gpvIBE T η H).keyGen`. -/
+/-- On fixed `tr`, whenever `st.hCache` is uncached at `id` or already caches `H id`,
+`gpvIBEStatelessHandler (.inl id)` matches `(gpvIBE T η H).keyGen`. -/
 theorem gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen {n m w η : ℕ} {Trapdoor ID : Type}
     [DecidableEq ID] (T : GPVTrapdoor n m w Trapdoor) (H : ID → Fin n → ZMod (2 ^ w))
-    (tr : Trapdoor) (id : ID) (st : GPVIBEState n m w ID) (hmiss : st.hCache.lookup id = none) :
+    (tr : Trapdoor) (id : ID) (st : GPVIBEState n m w ID)
+    (hcache : ∀ u, st.hCache.lookup id = some u → u = H id) :
     (gpvIBEStatelessHandler (PMF.pure (H id)) (fun u => ProbComp.eval (T.samplePre tr u))
         (.inl id) st).map Prod.fst = ProbComp.eval ((gpvIBE T η H).keyGen tr id) := by
   rcases st with ⟨hCache, kCache⟩
   dsimp only [gpvIBEStatelessHandler, gpvIBE]
-  rw [memoize_of_none _ _ _ hmiss]
-  simp only [pmf_norm]
-  exact PMF.map_id _
+  cases hlk : hCache.lookup id with
+  | none =>
+    rw [memoize_of_none _ _ _ hlk]
+    simp only [pmf_norm]
+    exact PMF.map_id _
+  | some u =>
+    obtain rfl := hcache u hlk
+    rw [memoize_of_some _ _ _ _ hlk]
+    simp only [pmf_norm]
+    exact PMF.map_id _
 
 /-- Per-identity key-extraction indicator cost for distinct-query reasoning. -/
 @[expose] def gpvExtractIndicator {ID : Type} [DecidableEq ID] (id : ID) :
     (ℕ ⊕ (ID ⊕ ID)) → ℕ :=
   Sum.elim (fun _ => 0) (Sum.elim (fun id' => if id' = id then 1 else 0) (fun _ => 0))
-
-private theorem runWith_coin_bind {Query : Type} {spec : Query → Type} {σ α : Type}
-    (handler : (q : Query) → StateT σ PMF (spec q)) (k : ℕ)
-    (cont : probOracleSpec spec (Sum.inl k) → ProbOracleComp spec α) (st : σ) :
-    ProbOracleComp.runWith handler (PFunctor.FreeM.liftBind (Sum.inl k) cont) st =
-      (PMF.uniformOfFintype (Fin (k + 1))).bind fun r =>
-        ProbOracleComp.runWith handler (cont r) st := by
-  have hfb : PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont =
-      PFunctor.FreeM.liftBind (Sum.inl k) cont := by
-    rw [PFunctor.FreeM.bind_eq_bind]
-    rfl
-  rw [← hfb, ProbOracleComp.runWith_freeMBind, ← ProbOracleComp.sample_unifFin,
-    ProbOracleComp.runWith_sample, ProbComp.eval_unifFin, PMF.bind_map]
-  rfl
-
-private theorem runWith_query_bind {Query : Type} {spec : Query → Type} {σ α : Type}
-    (handler : (q : Query) → StateT σ PMF (spec q)) (q : Query)
-    (cont : probOracleSpec spec (Sum.inr q) → ProbOracleComp spec α) (st : σ) :
-    ProbOracleComp.runWith handler (PFunctor.FreeM.liftBind (Sum.inr q) cont) st =
-      (handler q st).bind fun (a, st') => ProbOracleComp.runWith handler (cont a) st' := by
-  have hfb : PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont =
-      PFunctor.FreeM.liftBind (Sum.inr q) cont := by
-    rw [PFunctor.FreeM.bind_eq_bind]
-    rfl
-  rw [← hfb, ProbOracleComp.runWith_freeMBind]
-  change (ProbOracleComp.runWith handler (ProbOracleComp.query q) st).bind
-      (fun (a, st') => ProbOracleComp.runWith handler (cont a) st') = _
-  rw [ProbOracleComp.runWith_query]
 
 private theorem gpvIBEHandler_inl_kCache_none {n m w : ℕ} {ID : Type} [DecidableEq ID]
     {hDist : PMF (Fin n → ZMod (2 ^ w))} {kSampler : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ)}
@@ -197,13 +182,14 @@ theorem gpvIBEStateless_runWith_eq_memoized {n m w : ℕ} {ID α : Type} [Decida
       (if (st.kCache.lookup id).isSome then 0 else 1)) :
     ProbOracleComp.runWith (gpvIBEStatelessHandler hDist kSampler) prog st =
       ProbOracleComp.runWith (gpvIBEHandler hDist kSampler) prog st := by
-  induction prog generalizing st with
+  induction prog using ProbOracleComp.induction generalizing st with
   | pure a => simp [ProbOracleComp.runWith_pure]
-  | liftBind q cont ih =>
-    rcases q with k | (id' | id')
-    · rw [runWith_coin_bind, runWith_coin_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r st fun id => by
-        simpa [gpvExtractIndicator] using (OracleComp.IsCostBounded.liftBind_iff.mp (hfresh id)).2 r
+  | sample_bind k cont ih =>
+    rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r st fun id =>
+      ((OracleComp.IsCostBounded.liftBind_iff.mp (hfresh id)).2 r).mono (Nat.sub_le _ _)
+  | query_bind q cont ih =>
+    rcases q with id' | id'
     · have hmiss : st.kCache.lookup id' = none := by
         have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp (hfresh id')).1
         simp only [gpvExtractIndicator, Sum.elim_inr, Sum.elim_inl, ↓reduceIte] at h1
@@ -214,7 +200,7 @@ theorem gpvIBEStateless_runWith_eq_memoized {n m w : ℕ} {ID α : Type} [Decida
           gpvIBEHandler hDist kSampler (.inl id') st := by
         rcases st with ⟨_, _⟩
         simp only [gpvIBEStatelessHandler, gpvIBEHandler, hmiss]
-      rw [runWith_query_bind, runWith_query_bind, hstep]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨e, st'⟩ hm => ih e st' fun id => ?_
       have hc := (OracleComp.IsCostBounded.liftBind_iff.mp (hfresh id)).2 e
       rw [gpvIBEHandler_inl_kCache_none hmiss hm]
@@ -227,7 +213,7 @@ theorem gpvIBEStateless_runWith_eq_memoized {n m w : ℕ} {ID α : Type} [Decida
           gpvIBEHandler hDist kSampler (.inr id') st := by
         rcases st with ⟨_, _⟩
         rfl
-      rw [runWith_query_bind, runWith_query_bind, hstep]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨u, st'⟩ hm => ih u st' fun id => ?_
       rw [gpvIBEHandler_inr_kCache hm]
       simpa [gpvExtractIndicator] using (OracleComp.IsCostBounded.liftBind_iff.mp (hfresh id)).2 u
@@ -256,19 +242,6 @@ theorem gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract
 
 /-! ### 2. Deterministic-`samplePre` reconciliation -/
 
-private theorem mem_support_memoize_step {Query Value : Type} [DecidableEq Query]
-    (hDist : PMF Value) (id : Query) {hCache hCache' : List (Query × Value)}
-    (hc : ∀ p ∈ hCache, p.2 ∈ hDist.support) {u : Value}
-    (hm : (u, hCache') ∈ (memoize (fun _ => hDist) id hCache).support) :
-    u ∈ hDist.support ∧ hCache'.lookup id = some u ∧
-      (∀ x v, hCache.lookup x = some v → hCache'.lookup x = some v) ∧
-      (∀ p ∈ hCache', p.2 ∈ hDist.support) := by
-  obtain ⟨hl, hpres, -⟩ := RandomOracle.mem_support_memoize_lookup (fun _ => hDist) id hm
-  simp only [Cslib.RandomOracle.mem_support_memoize_iff] at hm
-  rcases hm with ⟨-, rfl⟩ | ⟨-, hu, rfl⟩
-  · exact ⟨hc (id, u) (List.mem_of_lookup_eq_some hl), hl, hpres, hc⟩
-  · exact ⟨hu, hl, hpres, fun p hp => (List.mem_cons.mp hp).elim (fun h => h ▸ hu) (hc p)⟩
-
 private def gpvKCacheCompat {n m w : ℕ} {ID : Type} [DecidableEq ID]
     (hDist : PMF (Fin n → ZMod (2 ^ w))) (kSampler : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ))
     (st₁ st₂ : GPVIBEState n m w ID) : Prop :=
@@ -280,30 +253,33 @@ private def gpvKCacheCompat {n m w : ℕ} {ID : Type} [DecidableEq ID]
 private theorem runWith_bind_stateless_eq_memoized_of_det {n m w : ℕ} {ID α β : Type}
     [DecidableEq ID] (hDist : PMF (Fin n → ZMod (2 ^ w)))
     (kSampler : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ))
-    (hdet : ∀ u, ∃ e, kSampler u = PMF.pure e) (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
+    (hdet : ∀ u ∈ hDist.support, ∃ e, kSampler u = PMF.pure e)
+    (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
     (st₁ st₂ : GPVIBEState n m w ID) (hcompat : gpvKCacheCompat hDist kSampler st₁ st₂)
     (post₁ post₂ : α × GPVIBEState n m w ID → PMF β)
     (hpost : ∀ a s₁ s₂, gpvKCacheCompat hDist kSampler s₁ s₂ → post₁ (a, s₁) = post₂ (a, s₂)) :
     (ProbOracleComp.runWith (gpvIBEStatelessHandler hDist kSampler) prog st₁).bind post₁ =
       (ProbOracleComp.runWith (gpvIBEHandler hDist kSampler) prog st₂).bind post₂ := by
-  induction prog generalizing st₁ st₂ with
+  induction prog using ProbOracleComp.induction generalizing st₁ st₂ with
   | pure a =>
-    change (ProbOracleComp.runWith _ (pure a) st₁).bind post₁ =
-      (ProbOracleComp.runWith _ (pure a) st₂).bind post₂
     simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
     exact hpost a st₁ st₂ hcompat
-  | liftBind q cont ih =>
-    rcases q with k | (id | id)
-    · rw [runWith_coin_bind, runWith_coin_bind, PMF.bind_bind, PMF.bind_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r st₁ st₂ hcompat
+  | sample_bind k cont ih =>
+    rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind, PMF.bind_bind,
+      PMF.bind_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r st₁ st₂ hcompat
+  | query_bind q cont ih =>
+    rcases q with id | id
     · rcases hcompat with ⟨hh, hhc, hdom, hval⟩
       cases hlk : st₂.kCache.lookup id with
       | none =>
-        rw [runWith_query_bind, runWith_query_bind]
-        simp only [gpvIBEStatelessHandler, gpvIBEHandler, hlk, hh, pmf_norm]
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          gpvIBEStatelessHandler, gpvIBEHandler, hlk, hh, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨u, hCache'⟩ hm => ?_
-        obtain ⟨hu, hlu, hpres, hhc'⟩ := mem_support_memoize_step hDist id hhc hm
-        obtain ⟨e₀, he₀⟩ := hdet u
+        obtain ⟨hlu, hpres, -⟩ := RandomOracle.mem_support_memoize_lookup _ id hm
+        obtain ⟨hu, hhc'⟩ := RandomOracle.memoize_invariant _ (fun _ v => v ∈ hDist.support) id _
+          hhc (fun _ hv => hv) _ hm
+        obtain ⟨e₀, he₀⟩ := hdet u hu
         simp only [he₀, pmf_norm]
         refine ih e₀ ⟨hCache', (id, e₀) :: st₁.kCache⟩ ⟨hCache', (id, e₀) :: st₂.kCache⟩
           ⟨rfl, hhc', fun x => ?_, fun x e hx => ?_⟩
@@ -323,29 +299,32 @@ private theorem runWith_bind_stateless_eq_memoized_of_det {n m w : ℕ} {ID α �
         obtain ⟨u, _, hlu, he₀⟩ := hval id e₀ hlk
         have hm₁ : memoize (fun _ => hDist) id st₁.hCache = PMF.pure (u, st₁.hCache) :=
           hh ▸ memoize_of_some _ _ _ _ hlu
-        rw [runWith_query_bind, runWith_query_bind]
-        simp only [gpvIBEStatelessHandler, gpvIBEHandler, hm₁, he₀,
-          memoize_of_some _ _ _ _ hlu, hlk, pmf_norm]
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          gpvIBEStatelessHandler, gpvIBEHandler, hm₁, he₀, memoize_of_some _ _ _ _ hlu, hlk,
+          pmf_norm]
         refine ih e₀ ⟨st₁.hCache, (id, e₀) :: st₁.kCache⟩ st₂ ⟨hh, hhc, fun x => ?_, hval⟩
         by_cases hx : x = id
         · subst hx
           simp [List.lookup_cons_self, hlk]
         · simp [List.lookup_cons, beq_false_of_ne hx, hdom x]
     · rcases hcompat with ⟨hh, hhc, hdom, hval⟩
-      rw [runWith_query_bind, runWith_query_bind]
-      simp only [gpvIBEStatelessHandler, gpvIBEHandler, hh, pmf_norm]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        gpvIBEStatelessHandler, gpvIBEHandler, hh, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨u, hCache'⟩ hm => ?_
-      obtain ⟨_, _, hpres, hhc'⟩ := mem_support_memoize_step hDist id hhc hm
+      obtain ⟨-, hpres, -⟩ := RandomOracle.mem_support_memoize_lookup _ id hm
+      obtain ⟨-, hhc'⟩ := RandomOracle.memoize_invariant _ (fun _ v => v ∈ hDist.support) id _
+        hhc (fun _ hv => hv) _ hm
       exact ih u ⟨hCache', st₁.kCache⟩ ⟨hCache', st₂.kCache⟩ ⟨rfl, hhc', hdom, fun x e hx =>
         let ⟨u', hu', hlu', he'⟩ := hval x e hx
         ⟨u', hu', hpres x u' hlu', he'⟩⟩
 
 /-- Exact reconciliation `gpvIBEStatelessGameCore = gpvIBEGameCore` when `kSampler` is
-deterministic. -/
+deterministic on the support of `hDist`. -/
 theorem gpvIBEStatelessGameCore_eq_of_deterministic {n m w η : ℕ} {ID : Type} [DecidableEq ID]
     (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (hDist : PMF (Fin n → ZMod (2 ^ w)))
     (kSampler : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ))
-    (hdet : ∀ u, ∃ e, kSampler u = PMF.pure e) (adv : GPVIBEAdversary n m w ID) (bit : Bool) :
+    (hdet : ∀ u ∈ hDist.support, ∃ e, kSampler u = PMF.pure e) (adv : GPVIBEAdversary n m w ID)
+    (bit : Bool) :
     gpvIBEStatelessGameCore η A hDist kSampler adv bit =
       gpvIBEGameCore η A hDist kSampler adv bit := by
   dsimp only [gpvIBEStatelessGameCore, gpvIBEGameCore]
@@ -354,7 +333,9 @@ theorem gpvIBEStatelessGameCore_eq_of_deterministic {n m w η : ℕ} {ID : Type}
     _ _ fun ch s₁ s₂ ⟨hh, hhc, hdom, hval⟩ => ?_
   rw [hh]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨uStar, hCache₁'⟩ hm => ?_
-  obtain ⟨_, _, hpres, hhc'⟩ := mem_support_memoize_step hDist ch.idStar hhc hm
+  obtain ⟨-, hpres, -⟩ := RandomOracle.mem_support_memoize_lookup _ ch.idStar hm
+  obtain ⟨-, hhc'⟩ := RandomOracle.memoize_invariant _ (fun _ v => v ∈ hDist.support) ch.idStar _
+    hhc (fun _ hv => hv) _ hm
   refine PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
   simp only [PMF.map, Function.comp_def]
   exact runWith_bind_stateless_eq_memoized_of_det hDist kSampler hdet (adv.guess ch.state ct)
@@ -371,82 +352,87 @@ theorem gpvIBEStatelessGame_eq_of_deterministic {n m w η : ℕ} {Trapdoor ID : 
       ∀ u, ∃ e, ProbComp.eval (T.samplePre tr u) = PMF.pure e) :
     gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit :=
   PMF.bind_congr_on_support _ _ _ fun ⟨A, tr⟩ htr =>
-    gpvIBEStatelessGameCore_eq_of_deterministic A _ _ (hdet A tr htr) adv bit
+    gpvIBEStatelessGameCore_eq_of_deterministic A _ _ (fun u _ => hdet A tr htr u) adv bit
 
 /-! ### 3. Lossless `Extract` deduplication compiler and IND-ID-CPA corollaries -/
 
-/-- Local client-side deduplication transform caching `.inl id` replies in `cache`. -/
+/-- Local client-side `Extract` cache handler: `.inl id` replies are memoized in the local cache
+by `Cslib.memoize`, while `.inr id` (`H`) queries are forwarded unchanged. -/
+@[expose] def gpvDedupHandler {n m w : ℕ} {ID : Type} [DecidableEq ID] :
+    (q : ID ⊕ ID) → StateT (List (ID × (Fin m → ℤ)))
+      (ProbOracleComp (GPVIBEOracleSpec n m w ID)) (GPVIBEOracleSpec n m w ID q)
+  | .inl id => memoize (fun id =>
+      (ProbOracleComp.query (spec := GPVIBEOracleSpec n m w ID) (.inl id) :
+        ProbOracleComp (GPVIBEOracleSpec n m w ID) (Fin m → ℤ))) id
+  | .inr id => StateT.lift (ProbOracleComp.query (spec := GPVIBEOracleSpec n m w ID) (.inr id))
+
+/-- Local client-side deduplication transform: stateful substitution of `gpvDedupHandler` started
+from the local `Extract` cache `cache`. -/
 @[expose] def gpvDedupExtractComp {n m w : ℕ} {ID α : Type} [DecidableEq ID]
     (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α) (cache : List (ID × (Fin m → ℤ))) :
     ProbOracleComp (GPVIBEOracleSpec n m w ID) (α × List (ID × (Fin m → ℤ))) :=
-  match prog with
-  | .pure a => pure (a, cache)
-  | .liftBind (.inl k) cont =>
-    PFunctor.FreeM.liftBind (.inl k) fun r => gpvDedupExtractComp (cont r) cache
-  | .liftBind (.inr (.inl id)) cont =>
-    match cache.lookup id with
-    | some e => gpvDedupExtractComp (cont e) cache
-    | none => PFunctor.FreeM.liftBind (.inr (.inl id)) fun e =>
-        gpvDedupExtractComp (cont e) ((id, e) :: cache)
-  | .liftBind (.inr (.inr id)) cont =>
-    PFunctor.FreeM.liftBind (.inr (.inr id)) fun u => gpvDedupExtractComp (cont u) cache
+  (ProbOracleComp.simulateState gpvDedupHandler prog).run cache
 
-/-- `gpvDedupExtractComp` preserves any oracle cost budget (including `IsQueryBounded`). -/
+/-- `gpvDedupExtractComp` preserves every external-query cost budget (including
+`IsQueryBounded`). -/
 theorem isCostBounded_gpvDedupExtractComp {n m w : ℕ} {ID α : Type} [DecidableEq ID]
-    (cost : (ℕ ⊕ (ID ⊕ ID)) → ℕ) (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
-    (cache : List (ID × (Fin m → ℤ))) {b : ℕ} (hb : OracleComp.IsCostBounded cost prog b) :
-    OracleComp.IsCostBounded cost (gpvDedupExtractComp prog cache) b := by
-  induction prog generalizing cache b with
-  | pure a => exact .pure (a, cache) b
-  | liftBind q cont ih =>
-    obtain ⟨hq, hc⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
-    rcases q with k | (id | id)
-    · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hq, fun r => ih r cache (hc r)⟩
-    · rw [gpvDedupExtractComp.eq_def]
-      dsimp only
-      cases cache.lookup id
-      · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hq, fun e => ih e _ (hc e)⟩
-      · exact (ih _ cache (hc _)).mono (Nat.sub_le _ _)
-    · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hq, fun u => ih u cache (hc u)⟩
+    (cost : ID ⊕ ID → ℕ) (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
+    (cache : List (ID × (Fin m → ℤ))) {b : ℕ}
+    (hb : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) prog b) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (gpvDedupExtractComp prog cache) b :=
+  ProbOracleComp.IsCostBounded.run_interpret (fun
+    | .inl id, s => by
+      simp only [gpvDedupHandler, StateT.run]
+      exact OracleComp.IsCostBounded.memoize _ id s
+        (ProbOracleComp.isCostBounded_query cost (.inl id))
+    | .inr id, s => (ProbOracleComp.isCostBounded_query cost (.inr id)).bind fun _ =>
+        .pure _ 0) hb cache
 
 private theorem isCostBounded_extractIndicator_gpvDedupExtractComp {n m w : ℕ} {ID α : Type}
     [DecidableEq ID] (prog : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
     (cache : List (ID × (Fin m → ℤ))) (id : ID) :
     OracleComp.IsCostBounded (gpvExtractIndicator id) (gpvDedupExtractComp prog cache)
       (if (cache.lookup id).isSome then 0 else 1) := by
-  induction prog generalizing cache with
+  induction prog using ProbOracleComp.induction generalizing cache with
   | pure a => exact .pure (a, cache) _
-  | liftBind q cont ih =>
-    rcases q with k | (id' | id')
-    · exact OracleComp.IsCostBounded.liftBind_iff.mpr
-        ⟨Nat.zero_le _, fun r => by simpa [gpvExtractIndicator] using ih r cache⟩
-    · rw [gpvDedupExtractComp.eq_def]
-      dsimp only
-      cases hlk : cache.lookup id' with
-      | some e => exact ih e cache
+  | sample_bind k cont ih =>
+    simp only [gpvDedupExtractComp, ProbOracleComp.simulateState_bind,
+      ProbOracleComp.simulateState_sample, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+    exact ((ProbOracleComp.isCostBounded_sample _ _).bind fun r => ih r cache).mono (by simp)
+  | query_bind q cont ih =>
+    simp only [gpvDedupExtractComp, ProbOracleComp.simulateState_bind,
+      ProbOracleComp.simulateState_query, StateT.run_bind] at ih ⊢
+    rcases q with id' | id'
+    · cases hlk : cache.lookup id' with
+      | some e =>
+        rw [StateT.run, gpvDedupHandler, memoize_of_some _ _ _ _ hlk, pure_bind]
+        exact ih e cache
       | none =>
-        refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun e => ?_⟩
-        · by_cases hid : id' = id
-          · subst hid
-            simp [gpvExtractIndicator, hlk]
-          · simp [gpvExtractIndicator, hid]
-        · have ih' := ih e ((id', e) :: cache)
+        rw [StateT.run, gpvDedupHandler, memoize_of_none _ _ _ hlk]
+        simp only [bind_assoc, pure_bind]
+        refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun e => (ih e _).mono ?_⟩ <;>
           by_cases hid : id' = id
-          · subst hid
-            simpa [gpvExtractIndicator, hlk, List.lookup_cons_self] using ih'
-          · rw [List.lookup_cons, beq_false_of_ne (Ne.symm hid)] at ih'
-            simpa [gpvExtractIndicator, hid] using ih'
-    · exact OracleComp.IsCostBounded.liftBind_iff.mpr
-        ⟨Nat.zero_le _, fun u => by simpa [gpvExtractIndicator] using ih u cache⟩
+        · subst hid
+          simp [gpvExtractIndicator, hlk]
+        · simp [gpvExtractIndicator, hid]
+        · subst hid
+          simp [gpvExtractIndicator, hlk, List.lookup_cons_self]
+        · rw [List.lookup_cons, beq_false_of_ne (Ne.symm hid)]
+          simp [gpvExtractIndicator, hid]
+    · simp only [gpvDedupHandler, StateT.run_lift, bind_assoc, pure_bind]
+      refine ((ProbOracleComp.isCostBounded_query _ _).bind fun u => ih u cache).mono ?_
+      simp
 
-/-- Prefix-free encoding of `(state, kCache)` across the `choose`/`guess` boundary of
-`gpvDedupExtractAdv`. -/
-@[expose] def gpvDedupEnc {m : ℕ} {ID : Type} (encID : ID ↪ List Bool) :
+/-- Prefix-free encoding of the saved state and local `Extract` cache `(state, kCache)` across
+the `choose`/`guess` boundary of `gpvDedupExtractAdv`. Layout: the delimited bit list `state`,
+followed by the concatenated delimited codes of the cache entries `(id, e)` in list order, where
+each entry is the delimited `encID id` followed by the framed binary integer list
+`gpvEncodePre m e`. -/
+abbrev gpvDedupEnc {m : ℕ} {ID : Type} (encID : ID ↪ List Bool) :
     (List Bool × List (ID × (Fin m → ℤ))) ↪ List Bool :=
   Cslib.Encoding.encProd Cslib.Encoding.encBits
-    (Cslib.Encoding.encList (Cslib.Encoding.encProd encID
-      (Function.Embedding.trans ⟨List.ofFn, List.ofFn_injective⟩
-        (Cslib.Encoding.encList Turing.MultiTapeTM.encIntBin))))
+    (Cslib.Encoding.encList (Cslib.Encoding.encProd encID ⟨gpvEncodePre m, fun _ _ h =>
+      List.ofFn_injective ((Cslib.Encoding.encList Turing.MultiTapeTM.encIntBin).injective h)⟩))
 
 /-- Lossless adversary-side deduplication compiler wrapping `adv : GPVIBEAdversary n m w ID`. -/
 @[expose] noncomputable def gpvDedupExtractAdv {n m w : ℕ} {ID : Type} [DecidableEq ID]
@@ -507,35 +493,31 @@ private theorem runWith_gpvDedupExtractComp_eq {n m w : ℕ} {ID α : Type} [Dec
         (gpvDedupExtractComp prog st.kCache) st =
       (ProbOracleComp.runWith (gpvIBEHandler hDist kSampler) prog st).map
         fun (a, st') => ((a, st'.kCache), st') := by
-  induction prog generalizing st with
-  | pure a =>
-    change ProbOracleComp.runWith (gpvIBEHandler hDist kSampler) (pure (a, st.kCache)) st =
-      (ProbOracleComp.runWith (gpvIBEHandler hDist kSampler) (pure a) st).map _
-    simp [ProbOracleComp.runWith_pure]
-  | liftBind q cont ih =>
-    rcases q with k | (id | id)
-    · rw [gpvDedupExtractComp.eq_def, runWith_coin_bind, runWith_coin_bind, PMF.map_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r st hinv
-    · rw [gpvDedupExtractComp.eq_def]
-      dsimp only
-      cases hlk : st.kCache.lookup id with
-      | some e =>
-        obtain ⟨u, hlu⟩ :=
-          Option.isSome_iff_exists.mp (hinv (id, e) (List.mem_of_lookup_eq_some hlk))
-        have hstep : gpvIBEHandler hDist kSampler (.inl id) st = PMF.pure (e, st) := by
-          rcases st with ⟨_, _⟩
-          simp only [gpvIBEHandler, memoize_of_some _ _ _ _ hlu, hlk, pmf_norm]
-        rw [runWith_query_bind, hstep, PMF.pure_bind]
-        exact ih e st hinv
-      | none =>
-        rw [runWith_query_bind, runWith_query_bind, PMF.map_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨e, st'⟩ hm => ?_
-        simpa only [gpvIBEHandler_inl_kCache_none hlk hm] using ih e st'
-          (gpvIBEHandler_preserves_kCache_in_hCache hDist kSampler (.inl id) st hinv hm)
-    · rw [gpvDedupExtractComp.eq_def, runWith_query_bind, runWith_query_bind, PMF.map_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨u, st'⟩ hm => ?_
-      simpa only [gpvIBEHandler_inr_kCache hm] using ih u st'
-        (gpvIBEHandler_preserves_kCache_in_hCache hDist kSampler (.inr id) st hinv hm)
+  rw [gpvDedupExtractComp, ProbOracleComp.runWith_simulateState]
+  refine (congrArg (PMF.map _) (ProbOracleComp.runWith_map_state_of_invariant
+    (gpvIBEHandler hDist kSampler) _
+    (fun st => (st.kCache, st)) (fun st => ∀ p ∈ st.kCache, (st.hCache.lookup p.1).isSome)
+    (fun q s hs _ _ hm => gpvIBEHandler_preserves_kCache_in_hCache hDist kSampler q s hs hm)
+    (fun q s hs => ?_) prog st hinv).symm).trans (PMF.map_comp _ _ _)
+  rcases q with id | id
+  · cases hlk : s.kCache.lookup id with
+    | some e =>
+      obtain ⟨u, hlu⟩ :=
+        Option.isSome_iff_exists.mp (hs (id, e) (List.mem_of_lookup_eq_some hlk))
+      rcases s with ⟨_, _⟩
+      simp only [gpvDedupHandler, StateT.run, memoize_of_some _ _ _ _ hlk,
+        ProbOracleComp.runWith_pure, gpvIBEHandler, memoize_of_some _ _ _ _ hlu, hlk, pmf_norm]
+    | none =>
+      simp only [gpvDedupHandler, StateT.run, memoize_of_none _ _ _ hlk,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+      refine PMF.bind_congr_on_support _ _ _ fun ⟨e, s'⟩ hm => ?_
+      rw [gpvIBEHandler_inl_kCache_none hlk hm]
+  · simp only [gpvDedupHandler, StateT.run, StateT.lift, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map, PMF.bind_bind,
+      PMF.pure_bind, Function.comp_def]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨u, s'⟩ hm => ?_
+    rw [gpvIBEHandler_inr_kCache hm]
 
 /-- Exact memoized-game preservation
 `gpvIBEGame T η (gpvDedupExtractAdv encID adv) bit = gpvIBEGame T η adv bit`. -/
@@ -591,36 +573,6 @@ theorem gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame {n m w η : ℕ} {Trap
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (isCostBounded_extractIndicator_gpvDedupExtractComp (adv.guess _ ct) _ id)
 
-/-- Concrete IND-ID-CPA corollary for `gpvIBEStatelessGame` when the adversary makes at most one
-`Extract(id)` query per identity. -/
-theorem gpvIBEStatelessGame_advantage_le_concreteError_of_distinctExtract
-    {n m w η q₁ q₂ : ℕ} {Trapdoor ID : Type} [DecidableEq ID]
-    (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ)) (adv : GPVIBEAdversary n m w ID)
-    (hq : adv.QueryBounded q₁ q₂)
-    (h1 : ∀ A id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.choose A) 1)
-    (h2 : ∀ A tr ch st₁,
-      (ch, st₁) ∈ (ProbOracleComp.runWith (gpvIBEHandler
-        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-        (fun u => ProbComp.eval (T.samplePre tr u))) (adv.choose A) ⟨[], []⟩).support →
-      ∀ ct id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.guess ch.state ct)
-        (if (st₁.kCache.lookup id).isSome then 0 else 1))
-    {ε_keyGen ε_pre ε_syn : ℝ≥0}
-    (hkey : CloseTo ((ProbComp.eval T.trapGen).map Prod.fst)
-      (PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))) ε_keyGen)
-    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support,
-      ∀ u ∈ (gpvSyndromeDist D keys.1).support,
-        CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
-    (hsyn : CloseTo
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (gpvSyndromeDist D A).map (A, ·)) ε_syn) :
-    Game.advantage (gpvIBEStatelessGame T η adv false) (gpvIBEStatelessGame T η adv true) ≤
-      gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) := by
-  rw [gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract T adv false h1 h2,
-    gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract T adv true h1 h2]
-  exact gpvIBE_advantage_le_concreteError T D adv hq hkey hpre hsyn
-
 /-- Concrete IND-ID-CPA corollary for `gpvIBEStatelessGame` compiled through `gpvDedupExtractAdv`
 without assuming distinct `Extract(id)` queries. -/
 theorem gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError
@@ -641,14 +593,10 @@ theorem gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError
     Game.advantage
         (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) false)
         (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) true) ≤
-      gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn
-        (gpvIBELWEProb η q₁ D (gpvDedupExtractAdv encID adv)) := by
+      gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) := by
   rw [gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame,
-    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame,
-    ← gpvIBEGame_gpvDedupExtractAdv_eq T encID adv false,
-    ← gpvIBEGame_gpvDedupExtractAdv_eq T encID adv true]
-  exact gpvIBE_advantage_le_concreteError T D (gpvDedupExtractAdv encID adv)
-    (gpvDedupExtractAdv_queryBounded encID hq) hkey hpre hsyn
+    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame]
+  exact gpvIBE_advantage_le_concreteError T D adv hq hkey hpre hsyn
 
 /-- Concrete MP12 stateless IND-ID-CPA corollary pairing
 `gpvMPTrapdoorIdeal_advantage_le_concreteError` with `gpvDedupExtractAdv`. -/
@@ -670,14 +618,11 @@ theorem gpvMPTrapdoorIdeal_stateless_advantage_le_concreteError
           (gpvDedupExtractAdv encID adv) true) ≤
       gpvIBEConcreteError q₁ q₂ (lhlBound n mbar w) (gpvMPPreimageError n mbar w bound N ε)
         (gpvMPSyndromeError n mbar w ε_even)
-        (gpvIBELWEProb η q₁ (gpvIntGaussian (mbar + n * w) s hs)
-          (gpvDedupExtractAdv encID adv)) := by
+        (gpvIBELWEProb η q₁ (gpvIntGaussian (mbar + n * w) s hs) adv) := by
   rw [gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame,
-    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame,
-    ← gpvIBEGame_gpvDedupExtractAdv_eq _ encID adv false,
-    ← gpvIBEGame_gpvDedupExtractAdv_eq _ encID adv true]
+    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame]
   exact gpvMPTrapdoorIdeal_advantage_le_concreteError hN s hs hηR hbound htail hε0 hε2 hεe0 hεe1
-    hsη hη2 (gpvDedupExtractAdv encID adv) (gpvDedupExtractAdv_queryBounded encID hq)
+    hsη hη2 adv hq
 
 /-! ### 4. Negative separation on repeated `Extract` queries -/
 
@@ -697,6 +642,16 @@ theorem gpvRepeatExtractSepAdv_queryBounded {n m w : ℕ} :
     (ProbOracleComp.isCostBounded_query _ (Sum.inl (0 : Fin 2))).bind fun _ => .pure _ 0,
     fun _ _ => .pure _ 0⟩
 
+private theorem gpvIBEGameCore_repeatSep_eq_pure {n m w η : ℕ}
+    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (hDist : PMF (Fin n → ZMod (2 ^ w)))
+    (kSampler : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ)) (bit : Bool) :
+    gpvIBEGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit = PMF.pure true := by
+  simp only [gpvIBEGameCore, gpvRepeatExtractSepAdv, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, gpvIBEHandler, memoize,
+    List.lookup_nil, List.lookup_cons_self, pmf_norm, List.lookup_cons,
+    show ((1 : Fin 2) == 0) = false from rfl, Option.isSome_none, Bool.false_eq_true,
+    ↓reduceIte, decide_true, PMF.bind_const]
+
 /-- Under memoized `gpvIBEGameCore`, `gpvRepeatExtractSepAdv` outputs `true` w.p. `1`; under
 stateless `gpvIBEStatelessGameCore`, probability is `< 1` whenever some `kSampler u` has 2
 distinct outputs. -/
@@ -709,12 +664,7 @@ theorem gpvIBEStatelessGameCore_repeatSep_ne_memoized {n m w η : ℕ}
       gpvIBEStatelessGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit true < 1 ∧
       gpvIBEStatelessGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit ≠
         gpvIBEGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit := by
-  have hmem : gpvIBEGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit = PMF.pure true := by
-    simp only [gpvIBEGameCore, gpvRepeatExtractSepAdv, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, gpvIBEHandler, memoize,
-      List.lookup_nil, List.lookup_cons_self, pmf_norm, List.lookup_cons,
-      show ((1 : Fin 2) == 0) = false from rfl, Option.isSome_none, Bool.false_eq_true,
-      ↓reduceIte, decide_true, PMF.bind_const]
+  have hmem := gpvIBEGameCore_repeatSep_eq_pure (η := η) A hDist kSampler bit
   have hstat : gpvIBEStatelessGameCore η A hDist kSampler gpvRepeatExtractSepAdv bit true < 1 := by
     obtain ⟨u, hu, e₁, he₁, e₂, he₂, hne⟩ := hsep
     obtain ⟨uStar, huStar⟩ := hDist.support_nonempty
@@ -748,22 +698,22 @@ theorem gpvIBEStatelessGameCore_repeatSep_ne_memoized {n m w η : ℕ}
     exact lt_irrefl 1 hstat⟩
 
 /-- Game-level 2-query separation `gpvIBEStatelessGame ≠ gpvIBEGame` on any `GPVTrapdoor T`
-whose `T.samplePre tr` admits two distinct supported preimages on some syndrome `u`. -/
+such that, for some supported `T.trapGen` output, `T.samplePre` admits two distinct supported
+preimages on some syndrome `u`. -/
 theorem gpvIBEStatelessGame_repeatSep_ne_memoized {n m w η : ℕ} {Trapdoor : Type}
     (T : GPVTrapdoor n m w Trapdoor) (bit : Bool)
-    (hsep : ∀ A tr, (A, tr) ∈ (ProbComp.eval T.trapGen).support →
-      ∃ u ∈ (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).support,
-        ∃ e₁ ∈ (ProbComp.eval (T.samplePre tr u)).support,
-        ∃ e₂ ∈ (ProbComp.eval (T.samplePre tr u)).support, e₁ ≠ e₂) :
+    (hsep : ∃ keys ∈ (ProbComp.eval T.trapGen).support, ∃ u,
+      ∃ e₁ ∈ (ProbComp.eval (T.samplePre keys.2 u)).support,
+      ∃ e₂ ∈ (ProbComp.eval (T.samplePre keys.2 u)).support, e₁ ≠ e₂) :
     gpvIBEStatelessGame T η gpvRepeatExtractSepAdv bit ≠
       gpvIBEGame T η gpvRepeatExtractSepAdv bit := by
   have hreal : gpvIBEGame T η gpvRepeatExtractSepAdv bit = PMF.pure true :=
-    (PMF.bind_congr_on_support _ _ _ fun ⟨A, tr⟩ htr =>
-      (gpvIBEStatelessGameCore_repeatSep_ne_memoized A _ _ bit (hsep A tr htr)).1).trans
-      (PMF.bind_const _ _)
-  obtain ⟨⟨A₀, tr₀⟩, htr₀⟩ := (ProbComp.eval T.trapGen).support_nonempty
-  have hstat := (gpvIBEStatelessGameCore_repeatSep_ne_memoized (η := η) A₀ _ _ bit
-    (hsep A₀ tr₀ htr₀)).2.1
+    (PMF.bind_congr_on_support _ _ _ fun ⟨A, _⟩ _ =>
+      gpvIBEGameCore_repeatSep_eq_pure A _ _ bit).trans (PMF.bind_const _ _)
+  obtain ⟨⟨A₀, tr₀⟩, htr₀, u, e₁, he₁, e₂, he₂, hne⟩ := hsep
+  have hstat := (gpvIBEStatelessGameCore_repeatSep_ne_memoized (η := η) A₀ _
+    (fun u => ProbComp.eval (T.samplePre tr₀ u)) bit
+    ⟨u, PMF.mem_support_uniformOfFintype u, e₁, he₁, e₂, he₂, hne⟩).2.1
   have hfalse : false ∈ (gpvIBEStatelessGameCore η A₀ (PMF.uniformOfFintype _)
       (fun u => ProbComp.eval (T.samplePre tr₀ u)) gpvRepeatExtractSepAdv bit).support := by
     by_contra hf
@@ -796,7 +746,9 @@ theorem gpvMPTrapdoorIdeal_stateless_ne_memoized {n mbar w η_R bound N η : ℕ
         gpvRepeatExtractSepAdv bit ≠
       gpvIBEGame (gpvMPTrapdoorIdeal n mbar w η_R bound N hN s hs) η
         gpvRepeatExtractSepAdv bit := by
-  refine gpvIBEStatelessGame_repeatSep_ne_memoized _ bit fun A tr hkeys => ?_
+  obtain ⟨⟨A, tr⟩, hkeys⟩ :=
+    (ProbComp.eval (gpvMPTrapdoorIdeal n mbar w η_R bound N hN s hs).trapGen).support_nonempty
+  refine gpvIBEStatelessGame_repeatSep_ne_memoized _ bit ⟨(A, tr), hkeys, 0, ?_⟩
   let P := ProbComp.eval ((gpvMPTrapdoorIdeal n mbar w η_R bound N hN s hs).samplePre tr 0)
   have hz : castVector w (0 : Fin (mbar + n * w) → ℤ) ᵥ* A = 0 :=
     (congrArg (· ᵥ* A) (funext fun _ => Int.cast_zero)).trans (_root_.Matrix.zero_vecMul A)
@@ -831,8 +783,7 @@ theorem gpvMPTrapdoorIdeal_stateless_ne_memoized {n mbar w η_R bound N η : ℕ
     rw [← P.tsum_coe, tsum_eq_single e₁]
     intro e he
     by_contra hp
-    exact he (hno 0 ((PMF.mem_support_iff _ _).mpr (by simp))
-      e₁ he₁ e ((PMF.mem_support_iff _ _).mpr hp)).symm
+    exact he (hno e₁ he₁ e ((PMF.mem_support_iff _ _).mpr hp)).symm
   have hk : castVector w e₁ ᵥ* A = 0 :=
     (gpvMPTrapdoorIdeal_samplesShortPreimages n mbar w η_R bound N hN s hs hbound
       (A, tr) hkeys 0 e₁ he₁).1
