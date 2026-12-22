@@ -7,10 +7,14 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphFunctionalPigeonhole
+public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Variants
+public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphFunctionalPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
-import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparation
 import CslibFrontier.Tactic.LinarithCast
@@ -30,16 +34,17 @@ bound.
 
 ## Main results
 
-* `Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size_of_restrict`: a size lower bound for a refutation
-  of a system `F₁` from a substitution of variables and constants that sends `F₁` to `0` and to
-  the inputs of a system `F₂` of high refutation degree.
 * `Cslib.Logic.PL.PC.exp_le_of_pc_refutableInSize_functionalPigeonhole`,
-  `Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_functionalPigeonhole`: the size bound of
-  `FPHP^m_n` for `PC` and `PCR` from a boundary expander `G` of bounded left degree.
+  `Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_functionalPigeonhole`: quantitative restriction
+  lemmas, the size bound of `FPHP^m_n` for `PC` and `PCR` from a boundary expander `G` of bounded
+  left degree, for arbitrary `m` and `n`. They use
+  `Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size_of_restrict` of `SizeDegree.lean`, the size bound
+  through a substitution of variables and constants.
 * `Cslib.Logic.PL.PC.exp_le_of_pc_refutableInSize_functionalPigeonhole_succ`,
-  `Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_functionalPigeonhole_succ`: `FPHP^{n+1}_n` needs
-  `exp (n / 2 ^ 106)` monomials in `PC` and `exp (n / 2 ^ 107)` in `PCR` for `n ≥ 2 ^ 53`, from the
-  left-degree-3 boundary expanders of `exists_threeXOR_boundaryExpander`.
+  `Cslib.Logic.PL.PC.exp_le_of_pcr_refutableInSize_functionalPigeonhole_succ`: Theorem 5.9,
+  `FPHP^{n+1}_n` needs `exp (n / 2 ^ 106)` monomials in `PC` and `exp (n / 2 ^ 107)` in `PCR` for
+  `n ≥ 2 ^ 53`, from the left-degree-3 boundary expanders of
+  `exists_threeXOR_boundaryExpander`.
 
 ## References
 
@@ -53,84 +58,46 @@ namespace Cslib.Logic.PL.PC
 
 open Finset MvPolynomial Cslib.Bipartite Cslib.Logic.PL.CNF Cslib.Logic.PL.Algebraic
 
-section Restriction
+section Shared
 
-variable {σ τ R : Type*} [CommRing R]
+variable {m n : ℕ} {𝕜 : Type*} [CommRing 𝕜] {G : Fin m → Fin n → Bool}
 
-/-- Substituting a variable or a constant for each variable does not increase the number of
-monomials. -/
-theorem card_support_aeval_le {g : σ → MvPolynomial τ R}
-    (hg : ∀ v, (∃ w, g v = X w) ∨ ∃ c, g v = C c) (p : MvPolynomial σ R) :
-    #(aeval g p).support ≤ #p.support := by
-  classical
-  have hC : ∀ c : R, #(C c : MvPolynomial τ R).support ≤ 1 := fun c => by
-    rw [C_apply]; exact card_support_monomial_le_one _ _
-  have hone : ∀ v, #(g v).support ≤ 1 := fun v => (hg v).elim
-    (fun ⟨w, hw⟩ => hw ▸ card_support_monomial_le_one _ _) fun ⟨c, hc⟩ => hc ▸ hC c
-  have hpow : ∀ (v : σ) (k : ℕ), #(g v ^ k).support ≤ 1 := by
-    intro v k
-    induction k with
-    | zero => rw [pow_zero, ← C_1]; exact hC 1
-    | succ k ih =>
-      rw [pow_succ]
-      exact (card_support_mul_le _ _).trans (by simpa using Nat.mul_le_mul ih (hone v))
-  have hprod : ∀ (T : Finset σ) (f : σ → ℕ), #(∏ i ∈ T, g i ^ f i).support ≤ 1 := by
-    intro T f
-    induction T using Finset.induction_on with
-    | empty => rw [prod_empty, ← C_1]; exact hC 1
-    | insert a T ha ih =>
-      rw [prod_insert ha]
-      exact (card_support_mul_le _ _).trans (by simpa using Nat.mul_le_mul (hpow a (f a)) ih)
-  have hterm : ∀ (s : σ →₀ ℕ) (a : R), #(aeval g (monomial s a)).support ≤ 1 := by
-    intro s a
-    rw [aeval_monomial, algebraMap_eq]
-    exact (card_support_mul_le _ _).trans (by
-      simpa [Finsupp.prod] using Nat.mul_le_mul (hC a) (hprod s.support s))
-  conv_lhs => rw [p.as_sum]
-  rw [map_sum]
-  refine (card_le_card support_sum).trans (card_biUnion_le.trans ?_)
-  simpa using sum_le_card_nsmul _ _ 1 fun s _ => hterm s _
+/-- A clause of `FPHP^m_n` is a pigeon clause or a clause of two distinct negative literals, and
+the restriction to two edges of `G` of the second kind is a clause of `FPHP(G)`: the pairs of
+holes of a pigeon and the pairs of pigeons of a hole are the two cases. -/
+private theorem pigeonClause_or_negPair {c : Clause (Fin m × Fin n)}
+    (hc : c ∈ functionalPigeonhole m n) :
+    (∃ i, c = pigeonClause n i) ∨ ∃ a b : Fin m × Fin n, a ≠ b ∧ c = [(a, false), (b, false)] ∧
+      ∀ (ha : G a.1 a.2 = true) (hb : G b.1 b.2 = true),
+        ([(⟨a, ha⟩, false), (⟨b, hb⟩, false)] : Clause {e : Fin m × Fin n // G e.1 e.2 = true}) ∈
+          graphFunctionalPigeonhole G := by
+  rcases mem_functionalPigeonhole.1 hc with h | ⟨i, j, k, hjk, rfl⟩ | ⟨i, k, j, hik, rfl⟩
+  · exact .inl h
+  · exact .inr ⟨(i, j), (i, k), by simpa using hjk.ne, rfl, fun hj hk =>
+      mem_graphFunctionalPigeonhole.2 (.inr ⟨i, j, k, hj, hk, hjk, rfl⟩)⟩
+  · exact .inr ⟨(i, j), (k, j), by simpa using hik.ne, by simp [holeClause], fun hi hk =>
+      mem_graphFunctionalPigeonhole.2
+        (.inl (mem_graphPigeonhole.2 (.inr ⟨i, k, j, hi, hk, hik, rfl⟩)))⟩
 
-/-- If every input of `F₁` is `0` or an input of `F₂`, a refutation of `F₁` of degree `d` is one of
-`F₂`. -/
-theorem RefutableInDegree.of_forall_eq_zero_or_mem [Nontrivial R] {F₁ F₂ : List (MvPolynomial σ R)}
-    {d : ℕ} (h : RefutableInDegree F₁ d) (hF : ∀ f ∈ F₁, f = 0 ∨ f ∈ F₂) :
-    RefutableInDegree F₂ d :=
-  h.aeval_of_totalDegree_le_one (g := X) (fun v => totalDegree_X_le v) fun f hf hd => by
-    rcases hF f hf with rfl | hf2
-    · simp
-    · simpa [aeval_X_left_apply] using mem_derivable_of_mem hf2 hd
+/-- Substituting for the two variables of a clause of two negative literals gives `0` when one of
+them is not an edge, and otherwise the product of the two variables of the edges. -/
+private theorem mul_eq_zero_or_mem {Y : Type*} {L : List (MvPolynomial Y 𝕜)}
+    {g : Fin m × Fin n → MvPolynomial Y 𝕜}
+    {t : {e : Fin m × Fin n // G e.1 e.2 = true} → MvPolynomial Y 𝕜}
+    (hg1 : ∀ (a : Fin m × Fin n) (h : G a.1 a.2 = true), g a = t ⟨a, h⟩)
+    (hg0 : ∀ a : Fin m × Fin n, ¬ G a.1 a.2 = true → g a = 0) {a b : Fin m × Fin n}
+    (hL : ∀ (ha : G a.1 a.2 = true) (hb : G b.1 b.2 = true), t ⟨a, ha⟩ * t ⟨b, hb⟩ ∈ L) :
+    g a * g b = 0 ∨ g a * g b ∈ L := by
+  by_cases ha : G a.1 a.2 = true
+  · by_cases hb : G b.1 b.2 = true
+    · rw [hg1 a ha, hg1 b hb]
+      exact .inr (hL ha hb)
+    · rw [hg0 b hb, mul_zero]
+      exact .inl rfl
+  · rw [hg0 a ha, zero_mul]
+    exact .inl rfl
 
-/-- **A size lower bound through a substitution.** Let `ls` be a polynomial calculus refutation of
-`F₁`, and let `g` substitute a variable or a constant for every variable, so that every input of
-`F₁` becomes `0` or an input of `F₂`, and every variable of `τ` has its Boolean axiom among the
-images. If every refutation of `F₂` has degree at least `D`, and the inputs of `F₂` have degree at
-most `d₀`, then `ls` has at least `exp ((D - d₀ - 2) ^ 2 / (4 N))` monomials, where `N` is the
-number of variables of `τ`. -/
-theorem IsProof.exp_sq_div_le_size_of_restrict [Nontrivial R] [Fintype τ]
-    {F₁ ls : List (MvPolynomial σ R)} {F₂ : List (MvPolynomial τ R)} {g : σ → MvPolynomial τ R}
-    {d₀ D : ℕ} (h : IsProof F₁ ls) (h1 : 1 ∈ ls) (hg : ∀ v, (∃ w, g v = X w) ∨ ∃ c, g v = C c)
-    (hmap : ∀ f ∈ F₁, aeval g f = 0 ∨ aeval g f ∈ F₂)
-    (hbool : ∀ y : τ, ∃ f ∈ F₁, aeval g f = boolAxiom y)
-    (hF : ∀ f ∈ F₂, f.totalDegree ≤ d₀) (hD : ∀ e, RefutableInDegree F₂ e → D ≤ e)
-    (hgap : d₀ + 2 ≤ D) :
-    Real.exp (((D : ℝ) - d₀ - 2) ^ 2 / (4 * Fintype.card τ)) ≤ size ls := by
-  have hmap' : ∀ f ∈ F₁.map (aeval g), f = 0 ∨ f ∈ F₂ := fun f hf => by
-    obtain ⟨f', hf', rfl⟩ := List.mem_map.1 hf
-    exact hmap f' hf'
-  refine ((h.map_aeval hg).exp_sq_div_le_size (List.mem_map.2 ⟨1, h1, map_one _⟩)
-    (fun y => by
-      obtain ⟨f, hf, hfy⟩ := hbool y
-      exact List.mem_map.2 ⟨f, hf, hfy⟩)
-    (fun f hf => by
-      rcases hmap' f hf with rfl | hf2
-      · simp
-      · exact hF f hf2)
-    (fun e he => hD e (he.of_forall_eq_zero_or_mem hmap')) hgap).trans (Nat.cast_le.2 ?_)
-  simp only [size, List.map_map]
-  exact List.sum_le_sum fun p _ => card_support_aeval_le hg p
-
-end Restriction
+end Shared
 
 section Boolean
 
@@ -180,34 +147,17 @@ private theorem aeval_edgeSubst_mem {f : MvPolynomial (Fin m × Fin n) 𝕜}
         boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜 := by
   rcases List.mem_append.1 hf with hf | hf
   · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
-    refine (mem_functionalPigeonhole.1 hc).elim ?_ fun h => h.elim ?_ ?_
-    · rintro ⟨i, rfl⟩
-      exact .inr (List.mem_append_left _ (by
+    rcases pigeonClause_or_negPair (G := G) hc with ⟨i, rfl⟩ | ⟨a, b, -, rfl, hmem⟩
+    · exact .inr (List.mem_append_left _ (by
         rw [aeval_edgeSubst_pigeonClause]
         exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
           (.inl (mem_graphPigeonhole.2 (.inl ⟨i, rfl⟩))), rfl⟩))
-    · rintro ⟨i, j, k, hjk, rfl⟩
-      rw [toBoolPoly_negPair, map_mul, aeval_X, aeval_X]
-      by_cases hj : G i j = true
-      · by_cases hk : G i k = true
-        · refine .inr (List.mem_append_left _ ?_)
-          simp only [edgeSubst, hj, hk, ↓reduceDIte]
+    · rw [toBoolPoly_negPair, map_mul, aeval_X, aeval_X]
+      exact (mul_eq_zero_or_mem (L := (graphFunctionalPigeonhole G).toBoolPolys 𝕜) (t := X)
+        (fun a h => by simp [edgeSubst, h]) (fun a h => by simp [edgeSubst, h])
+        fun ha hb => by
           rw [← toBoolPoly_negPair]
-          exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
-            (.inr ⟨i, j, k, hj, hk, hjk, rfl⟩), rfl⟩
-        · simp [edgeSubst, hk]
-      · simp [edgeSubst, hj]
-    · rintro ⟨i, k, j, hik, rfl⟩
-      rw [holeClause, toBoolPoly_negPair, map_mul, aeval_X, aeval_X]
-      by_cases hi : G i j = true
-      · by_cases hk : G k j = true
-        · refine .inr (List.mem_append_left _ ?_)
-          simp only [edgeSubst, hi, hk, ↓reduceDIte]
-          rw [← toBoolPoly_negPair]
-          exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
-            (.inl (mem_graphPigeonhole.2 (.inr ⟨i, k, j, hi, hk, hik, rfl⟩))), rfl⟩
-        · simp [edgeSubst, hk]
-      · simp [edgeSubst, hi]
+          exact List.mem_map.2 ⟨_, hmem ha hb, rfl⟩).imp_right (List.mem_append_left _)
   · obtain ⟨e, rfl⟩ := mem_boolAxioms.1 hf
     by_cases h : G e.1 e.2 = true
     · refine .inr (List.mem_append_right _ ?_)
@@ -273,34 +223,24 @@ private theorem aeval_edgeSubstTwin_mem {f : MvPolynomial (Literal (Fin m × Fin
     (hf : f ∈ (functionalPigeonhole m n).toPCRPolys 𝕜) :
     aeval (edgeSubstTwin G 𝕜) f = 0 ∨ aeval (edgeSubstTwin G 𝕜) f ∈
       (graphFunctionalPigeonhole G).toPCRPolys 𝕜 := by
-  rcases mem_functionalPigeonhole_toPCRPolys_iff.1 hf with ⟨i, rfl⟩ | hsh
-  · refine .inr (List.mem_append_left _ ?_)
-    rw [map_prod]
-    simp only [aeval_X]
-    rw [← toPCRPoly_graphPigeonClause]
-    exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
-      (.inl (mem_graphPigeonhole.2 (.inl ⟨i, rfl⟩))), rfl⟩
-  rcases hsh with ⟨i, j, k, hjk, rfl⟩ | ⟨i, k, j, hik, rfl⟩ | hax
-  · rw [map_mul, aeval_X, aeval_X]
-    by_cases hj : G i j = true
-    · by_cases hk : G i k = true
-      · refine .inr (List.mem_append_left _ ?_)
-        simp only [edgeSubstTwin, hj, hk, ↓reduceDIte]
-        rw [← toPCRPoly_negative_pair (by simpa using hjk.ne)]
-        exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
-          (.inr ⟨i, j, k, hj, hk, hjk, rfl⟩), rfl⟩
-      · simp [edgeSubstTwin, hk]
-    · simp [edgeSubstTwin, hj]
-  · rw [map_mul, aeval_X, aeval_X]
-    by_cases hi : G i j = true
-    · by_cases hk : G k j = true
-      · refine .inr (List.mem_append_left _ ?_)
-        simp only [edgeSubstTwin, hi, hk, ↓reduceDIte]
-        rw [← toPCRPoly_negative_pair (by simpa using hik.ne)]
-        exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
-          (.inl (mem_graphPigeonhole.2 (.inr ⟨i, k, j, hi, hk, hik, rfl⟩))), rfl⟩
-      · simp [edgeSubstTwin, hk]
-    · simp [edgeSubstTwin, hi]
+  rcases List.mem_append.1 hf with hf | hax
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
+    rcases pigeonClause_or_negPair (G := G) hc with ⟨i, rfl⟩ | ⟨a, b, hab, rfl, hmem⟩
+    · refine .inr (List.mem_append_left _ ?_)
+      rw [toPCRPoly_pigeonClause, map_prod]
+      simp only [aeval_X]
+      rw [← toPCRPoly_graphPigeonClause]
+      exact List.mem_map.2 ⟨_, mem_graphFunctionalPigeonhole.2
+        (.inl (mem_graphPigeonhole.2 (.inl ⟨i, rfl⟩))), rfl⟩
+    · rw [toPCRPoly_negative_pair hab, map_mul, aeval_X, aeval_X]
+      exact mul_eq_zero_or_mem (g := fun a => edgeSubstTwin G 𝕜 (a, true))
+        (L := (graphFunctionalPigeonhole G).toPCRPolys 𝕜) (t := fun e => X (e, true))
+        (fun a h => by simp [edgeSubstTwin, h]) (fun a h => by simp [edgeSubstTwin, h])
+        fun ha hb => List.mem_append_left _ (by
+          have hab' : (⟨a, ha⟩ : {e : Fin m × Fin n // G e.1 e.2 = true}) ≠ ⟨b, hb⟩ := by
+            simpa using hab
+          rw [← toPCRPoly_negative_pair (R := 𝕜) hab']
+          exact List.mem_map.2 ⟨_, hmem ha hb, rfl⟩)
   · obtain hc | hb := List.mem_append.1 hax
     · obtain ⟨v, -, rfl⟩ := List.mem_map.1 hc
       by_cases h : G v.1 v.2 = true
@@ -324,11 +264,12 @@ section Size
 
 variable {m n : ℕ} {𝕜 : Type*} [Field 𝕜] {G : Fin m → Fin n → Bool}
 
-/-- **Theorem 5.9 of [MiksaNordstrom2024] from an expander, for `PC`.** Let `G` be a bipartite graph
-between `m` pigeons and `n` holes in which every pigeon has at most `d ≥ 1` neighbours, and every
-set of at most `s ≥ 1` pigeons has at least `c` unique neighbours per pigeon. If `d D ≤ c s / 2` and
-`max d 2 + 2 ≤ D`, every polynomial calculus refutation of `FPHP^m_n` has at least
-`exp ((D - max d 2 - 2) ^ 2 / (4 N))` monomials, where `N` bounds the number of edges of `G`.
+/-- **Quantitative restriction lemma for Theorem 5.9 of [MiksaNordstrom2024], for `PC`.** Let `G`
+be a bipartite graph between `m` pigeons and `n` holes in which every pigeon has at most `d ≥ 1`
+neighbours, and every set of at most `s ≥ 1` pigeons has at least `c` unique neighbours per
+pigeon. If `d D ≤ c s / 2` and `max d 2 + 2 ≤ D`, every polynomial calculus refutation of
+`FPHP^m_n` has at least `exp ((D - max d 2 - 2) ^ 2 / (4 N))` monomials, where `N` bounds the number
+of edges of `G`.
 
 The refutation is restricted to `FPHP(G)` by setting the variable of every non-edge to `0`. -/
 theorem exp_le_of_pc_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S : ℕ}
@@ -354,9 +295,9 @@ theorem exp_le_of_pc_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S :
     hgap).trans (Nat.cast_le.2 hlen))
   gcongr
 
-/-- **Theorem 5.9 of [MiksaNordstrom2024] from an expander, for `PCR`.** The same with twin
-variables: every refutation of `FPHP^m_n` has at least `exp ((D - max d 2 - 2) ^ 2 / (8 N))`
-monomials. -/
+/-- **Quantitative restriction lemma for Theorem 5.9 of [MiksaNordstrom2024], for `PCR`.** The same
+with twin variables: every refutation of `FPHP^m_n` has at least
+`exp ((D - max d 2 - 2) ^ 2 / (8 N))` monomials. -/
 theorem exp_le_of_pcr_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S : ℕ}
     (hd1 : 1 ≤ d) (hm : 0 < m) (hdeg : ∀ u, #{v | G u v = true} ≤ d)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -390,7 +331,7 @@ section Family
 variable {𝕜 : Type*} [Field 𝕜]
 
 /-- A graph with left degrees at most `d` has at most `m d` edges. -/
-theorem card_edges_le {m n d : ℕ} {G : Fin m → Fin n → Bool}
+private theorem card_edges_le {m n d : ℕ} {G : Fin m → Fin n → Bool}
     (hdeg : ∀ u, #{v | G u v = true} ≤ d) :
     Fintype.card {e : Fin m × Fin n // G e.1 e.2 = true} ≤ m * d := by
   rw [Fintype.card_subtype, card_filter, Fintype.sum_prod_type]

@@ -54,7 +54,9 @@ theorem IsFPHPSharedAxiom.complement (v : Fin m × Fin n) :
     IsFPHPSharedAxiom m n R (PCR.complementAxiom v) :=
   .inr (.inr (PCR.complementAxiom_mem_axioms v))
 
-private theorem toPCRPoly_pigeonClause (i : Fin m) :
+/-- The squarefree PCR polynomial of the pigeon clause of row `i` is the product of the twin
+variables of the false literals of its cells. -/
+theorem toPCRPoly_pigeonClause (i : Fin m) :
     (CNF.pigeonClause n i).toPCRPoly R = ∏ j : Fin n, X ((i, j), false) := by
   rw [Clause.toPCRPoly_eq_prod, CNF.pigeonClause, List.toFinset_map, List.toFinset_finRange,
     Finset.prod_image]
