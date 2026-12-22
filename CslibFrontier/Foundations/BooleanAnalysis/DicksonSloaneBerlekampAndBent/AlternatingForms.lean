@@ -206,6 +206,28 @@ private theorem quadPolarForm_quadOfAlt {n : ℕ}
   rw [hswap]
   sum_ring
 
+/-- A Boolean function with additive polar form has degree at most two.
+Subtract a quadratic lift of the polar form to leave an affine function. -/
+theorem boolAlgDeg_le_two_of_quadPolarForm_add_right {n : ℕ}
+    {f : (Fin n → ZMod 2) → ZMod 2}
+    (h : ∀ u v w, quadPolarForm f u (v + w) = quadPolarForm f u v + quadPolarForm f u w) :
+    boolAlgDeg f ≤ 2 := by
+  have hb : IsAltSymBilin (quadPolarForm f) :=
+    ⟨h, quadPolarForm_symm f, quadPolarForm_self f⟩
+  let g := quadOfAlt (quadPolarForm f)
+  have hz : ∀ u v, quadPolarForm (fun x => f x + g x) u v = 0 := by
+    intro u v
+    rw [quadPolarForm_add, show quadPolarForm g = _ from quadPolarForm_quadOfAlt hb,
+      CharTwo.add_self_eq_zero]
+  obtain ⟨a, ha⟩ := eq_dotProduct_add_of_quadPolarForm_eq_zero hz
+  have hf : f = ((fun x => dotProduct x a) + (fun _ => f 0 + g 0)) + g := by
+    funext x
+    simp only [Pi.add_apply, ← ha x, add_assoc, CharTwo.add_self_eq_zero, add_zero]
+  rw [hf]
+  exact (boolAlgDeg_add_le _ _).trans (max_le
+    ((boolAlgDeg_add_le _ _).trans (max_le ((boolAlgDeg_dotProduct_le_one a).trans (by decide))
+      (by simp [boolAlgDeg_const]))) (boolAlgDeg_quadOfAlt_le _))
+
 theorem card_fiber_weight_of_alt {n h : ℕ} (hh1 : 1 ≤ h) (hhn : 2 * h ≤ n)
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) (hB : IsAltSymBilin B)
     (hrad : (univ.filter fun u : Fin n → ZMod 2 => ∀ v, B u v = 0).card = 2 ^ (n - 2 * h)) :
