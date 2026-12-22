@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+public import CslibFrontier.Foundations.Computability.SymbolPrimcodable
 public import Mathlib.Computability.Primrec.List
 
 /-!
@@ -23,7 +23,8 @@ nonterminals as a field and has no `Primcodable` instance. `Cslib.Language.ListG
 a grammar by its initial nonterminal and a list of rules over the nonterminals `ℕ`. Its
 `Primcodable` instance encodes the initial nonterminal and the list of rules, each rule as its
 left-hand side and its right-hand side, with symbols encoded as `T ⊕ ℕ`
-(`Cslib.ForMathlib.Symbol.equivSum`).
+(`Cslib.ForMathlib.Symbol.equivSum`; the symbol encoding lives in
+`CslibFrontier.Foundations.Computability.SymbolPrimcodable`).
 
 ## Main definitions
 
@@ -158,10 +159,6 @@ noncomputable abbrev toGrammar (G : ListGrammar T) : ContextFreeGrammar T where
   toFun G := (G.initial, G.rules)
   invFun p := ⟨p.1, p.2⟩
 
-/-- Symbols are encoded as `T ⊕ N`. -/
-instance [Primcodable T] {N : Type*} [Primcodable N] : Primcodable (Symbol T N) :=
-  Primcodable.ofEquiv _ Cslib.ForMathlib.Symbol.equivSum
-
 /-- Rules are encoded as pairs of a left-hand side and a right-hand side. -/
 instance [Primcodable T] {N : Type*} [Primcodable N] : Primcodable (ContextFreeRule T N) :=
   Primcodable.ofEquiv _ Cslib.ForMathlib.ContextFreeRule.equivProd
@@ -170,11 +167,6 @@ instance [Primcodable T] {N : Type*} [Primcodable N] : Primcodable (ContextFreeR
 instance [Primcodable T] : Primcodable (ListGrammar T) := Primcodable.ofEquiv _ equivProd
 
 variable [Primcodable T]
-
-/-- `Symbol.terminal` is primitive recursive. -/
-theorem _root_.Cslib.ForMathlib.Symbol.primrec_terminal {N : Type*} [Primcodable N] :
-    Primrec (Symbol.terminal : T → Symbol T N) :=
-  Primrec.of_equiv_symm.comp Primrec.sumInl
 
 /-- Building a rule from its sides is primitive recursive. -/
 theorem _root_.Cslib.ForMathlib.ContextFreeRule.primrec₂_mk {N : Type*} [Primcodable N] :

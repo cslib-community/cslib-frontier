@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.PCPCode
+public import CslibFrontier.Computability.Languages.Code.PSCodes
 public import CslibFrontier.Computability.Languages.LinearGrammar
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
 import CslibFrontier.Foundations.Computability.ComputablePred
@@ -48,6 +49,9 @@ such alphabet.
 `ℕ`, a list of rules) through its `Primcodable` instance. Linearity is a hypothesis on general
 grammars: each theorem states that no computable predicate `p` on grammars satisfies
 `p G ↔ Q (language G)` for every linear `G`, so `p` may behave arbitrarily on non-linear grammars.
+Linearity of a `ListGrammar` is a computable syntactic test on its list of rules, so this is
+equivalent to the guarded form in which `p` must reject every non-linear grammar (this
+equivalence is not formalized here).
 
 ## Main definitions
 
@@ -56,6 +60,9 @@ grammars: each theorem states that no computable predicate `p` on grammars satis
 
 ## Main results
 
+* `Cslib.Language.PCPCode.isLinear_pcpCodeGrammar`, `isLinear_pcpPrefixGrammar`,
+  `isLinear_pcpSuffixGrammar`, `isLinear_pcpInfixGrammar`, `isLinear_pcpSolidGrammar`: the
+  constructed grammars are linear.
 * `Cslib.Language.PCPCode.language_pcpCodeGrammar`, `language_pcpPrefixGrammar`,
   `language_pcpSuffixGrammar`, `language_pcpInfixGrammar`, `language_pcpSolidGrammar`: the
   constructed linear grammars generate `pcpCode P`, `pcpPrefixLanguage P`, its reversal,
@@ -63,12 +70,11 @@ grammars: each theorem states that no computable predicate `p` on grammars satis
 * `Cslib.Language.ListGrammar.not_exists_computablePred_isUniquelyDecodable_language`: no
   algorithm decides whether a linear grammar generates a code (Theorem 3.3).
 * `Cslib.Language.ListGrammar.not_exists_computablePred_isPrefixFree_language`,
-  `…_isSuffixFree_language`, `…_isBiprefix_language`,
-  `…_isPrefixFree_or_isSuffixFree_language`, `…_isInfixFree_language`, `…_isSolid_language`: no
-  algorithm decides whether a linear grammar generates a prefix, suffix, bifix, `4`-ps, infix, or
-  solid code (Theorem 9.5). Since the freeness predicates `IsPrefixFree`, `IsSuffixFree`,
-  `IsBiprefix`, and `IsInfixFree` admit `{[]}`, these headlines add `[] ∉ L`, as codes are subsets
-  of `X⁺`.
+  `…_isSuffixFree_language`, `…_isBiprefix_language`, `…_isNPSCode_four_language`,
+  `…_isInfixFree_language`, `…_isSolid_language`: no algorithm decides whether a linear grammar
+  generates a prefix, suffix, bifix, `4`-ps, infix, or solid code (Theorem 9.5). Since the
+  predicates `IsPrefixFree`, `IsSuffixFree`, `IsBiprefix`, `IsNPSCode 4`, and `IsInfixFree` admit
+  `{[]}`, these headlines add `[] ∉ L`, as codes are subsets of `X⁺`.
 
 ## References
 
@@ -474,6 +480,28 @@ private theorem isLinear_pcpGrammar {st : List (ContextFreeRule (α ⊕ Mark) �
   rcases hr with hr | hr <;> rw [hr]
   exacts [isLinear_linRule, isLinear_termRule]
 
+/-- The grammar `pcpCodeGrammar P` is linear. -/
+theorem isLinear_pcpCodeGrammar (P : List (Domino α)) : (pcpCodeGrammar P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [codeStart, isLinear_linRule, isLinear_termRule]) P
+
+/-- The grammar `pcpPrefixGrammar P` is linear. -/
+theorem isLinear_pcpPrefixGrammar (P : List (Domino α)) :
+    (pcpPrefixGrammar P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [prefixStart, isLinear_linRule]) P
+
+/-- The grammar `pcpSuffixGrammar P` is linear. -/
+theorem isLinear_pcpSuffixGrammar (P : List (Domino α)) :
+    (pcpSuffixGrammar P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [suffixStart, isLinear_linRule]) P
+
+/-- The grammar `pcpInfixGrammar P` is linear. -/
+theorem isLinear_pcpInfixGrammar (P : List (Domino α)) : (pcpInfixGrammar P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [infixStart, isLinear_linRule]) P
+
+/-- The grammar `pcpSolidGrammar P` is linear. -/
+theorem isLinear_pcpSolidGrammar (P : List (Domino α)) : (pcpSolidGrammar P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [solidStart, isLinear_linRule]) P
+
 section Primrec
 
 variable [Primcodable α]
@@ -525,15 +553,32 @@ then no computable predicate on grammars agrees with `Q` on the language of ever
 grammar. -/
 private theorem not_exists_computablePred_of_iff {a b : α} (hab : a ≠ b)
     {Q : _root_.Language (α ⊕ Mark) → Prop} {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
-    (hst : ∀ r ∈ st, nonterminalCount r.output ≤ 1)
+    (hlin : ∀ P, (pcpGrammar st P).toGrammar.IsLinear)
     (hQ : ∀ P, Q (pcpGrammar st P).toGrammar.language ↔ ¬Solvable P) :
     ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear → (p G ↔ Q G.toGrammar.language) := by
   rintro ⟨p, hp, hpQ⟩
   have h : Solvable = fun P : List (Domino α) => ¬p (pcpGrammar st P) := funext fun P =>
-    propext <| by rw [hpQ _ (isLinear_pcpGrammar hst P), hQ, not_not]
+    propext <| by rw [hpQ _ (hlin P), hQ, not_not]
   exact not_computablePred_solvable hab
     (h ▸ (ComputablePred.comp hp (primrec_pcpGrammar st).to_comp).not)
+
+/-- The guarded form of `not_exists_computablePred_of_iff`: if `pcpGrammar st P` generates a
+language `L P` without the empty word, and a property `R` of `L P` holds exactly when `P` has no
+solution, then no computable predicate on grammars agrees with `[] ∉ L ∧ R L` on the language `L`
+of every linear grammar. -/
+private theorem not_exists_computablePred_nil_notMem_and {a b : α} (hab : a ≠ b)
+    {R : Set (List (α ⊕ Mark)) → Prop} {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
+    {L : List (Domino α) → _root_.Language (α ⊕ Mark)}
+    (hlin : ∀ P, (pcpGrammar st P).toGrammar.IsLinear)
+    (hL : ∀ P, (pcpGrammar st P).toGrammar.language = L P)
+    (hnil : ∀ P, [] ∉ (L P : Set (List (α ⊕ Mark)))) (hR : ∀ P, R (L P) ↔ ¬Solvable P) :
+    ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
+      ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
+        (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
+          R G.toGrammar.language) :=
+  not_exists_computablePred_of_iff (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧ R L) hab hlin
+    fun P => by rw [hL]; exact (and_iff_right (hnil P)).trans (hR P)
 
 end Primrec
 
@@ -554,8 +599,7 @@ theorem not_exists_computablePred_isUniquelyDecodable_language {a b : α} (hab :
     ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ IsUniquelyDecodable (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := codeStart) hab
-    (by simp [codeStart, isLinear_linRule, isLinear_termRule])
+  not_exists_computablePred_of_iff (st := codeStart) hab isLinear_pcpCodeGrammar
     fun P => (language_pcpCodeGrammar P).symm ▸ isUniquelyDecodable_pcpCode_iff P
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, prefix codes]** There is no algorithm which, given
@@ -567,11 +611,8 @@ theorem not_exists_computablePred_isPrefixFree_language {a b : α} (hab : a ≠ 
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
           IsPrefixFree (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := prefixStart)
-    (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧ IsPrefixFree (L : Set _)) hab
-    (by simp [prefixStart, isLinear_linRule])
-    fun P => (language_pcpPrefixGrammar P).symm ▸
-      (and_iff_right (nil_notMem_pcpPrefixLanguage P)).trans (isPrefixFree_pcpPrefixLanguage_iff P)
+  not_exists_computablePred_nil_notMem_and (st := prefixStart) hab isLinear_pcpPrefixGrammar
+    language_pcpPrefixGrammar nil_notMem_pcpPrefixLanguage isPrefixFree_pcpPrefixLanguage_iff
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, suffix codes]** There is no algorithm which, given
 a linear grammar `G`, decides whether the language `L` generated by `G` is a suffix code (`[] ∉ L ∧
@@ -582,12 +623,9 @@ theorem not_exists_computablePred_isSuffixFree_language {a b : α} (hab : a ≠ 
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
           IsSuffixFree (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := suffixStart)
-    (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧ IsSuffixFree (L : Set _)) hab
-    (by simp [suffixStart, isLinear_linRule])
-    fun P => (language_pcpSuffixGrammar P).symm ▸
-      (and_iff_right (nil_notMem_pcpPrefixLanguage P)).trans
-        (isSuffixFree_reverse_pcpPrefixLanguage_iff P)
+  not_exists_computablePred_nil_notMem_and (st := suffixStart) hab isLinear_pcpSuffixGrammar
+    language_pcpSuffixGrammar nil_notMem_pcpPrefixLanguage
+    isSuffixFree_reverse_pcpPrefixLanguage_iff
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes]** There is no algorithm which, given a
 linear grammar `G`, decides whether the language `L` generated by `G` is a bifix code (`[] ∉ L ∧
@@ -598,30 +636,22 @@ theorem not_exists_computablePred_isBiprefix_language {a b : α} (hab : a ≠ b)
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
           IsBiprefix (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := infixStart)
-    (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧ IsBiprefix (L : Set _)) hab
-    (by simp [infixStart, isLinear_linRule])
-    fun P => (language_pcpInfixGrammar P).symm ▸
-      (and_iff_right (nil_notMem_pcpInfixLanguage P)).trans (isBiprefix_pcpInfixLanguage_iff P)
+  not_exists_computablePred_nil_notMem_and (st := infixStart) hab isLinear_pcpInfixGrammar
+    language_pcpInfixGrammar nil_notMem_pcpInfixLanguage isBiprefix_pcpInfixLanguage_iff
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes]** There is no algorithm which, given
 a linear grammar `G`, decides whether the language `L` generated by `G` is a `4`-ps-code (`[] ∉ L ∧
-(IsPrefixFree L ∨ IsSuffixFree L)`, which is `𝓛ₚ ∪ 𝓛ₛ`): over the alphabet `α ⊕ Mark`, no computable
-predicate on grammars agrees with this property of the generated language for every linear grammar.
--/
-theorem not_exists_computablePred_isPrefixFree_or_isSuffixFree_language {a b : α} (hab : a ≠ b) :
+IsNPSCode 4 L`): over the alphabet `α ⊕ Mark`, no computable predicate on grammars agrees with this
+property of the generated language for every linear grammar. The PCP step is stated for the
+equivalent `IsPrefixFree L ∨ IsSuffixFree L` (`isNPSCode_iff_of_four_le`). -/
+theorem not_exists_computablePred_isNPSCode_four_language {a b : α} (hab : a ≠ b) :
     ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
-          (IsPrefixFree (G.toGrammar.language : Set (List (α ⊕ Mark))) ∨
-            IsSuffixFree (G.toGrammar.language : Set (List (α ⊕ Mark))))) :=
-  not_exists_computablePred_of_iff (st := infixStart)
-    (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧
-      (IsPrefixFree (L : Set _) ∨ IsSuffixFree (L : Set _))) hab
-    (by simp [infixStart, isLinear_linRule])
-    fun P => (language_pcpInfixGrammar P).symm ▸
-      (and_iff_right (nil_notMem_pcpInfixLanguage P)).trans
-        (isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff P)
+          IsNPSCode 4 (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
+  not_exists_computablePred_nil_notMem_and (st := infixStart) hab isLinear_pcpInfixGrammar
+    language_pcpInfixGrammar nil_notMem_pcpInfixLanguage fun P =>
+      (isNPSCode_iff_of_four_le le_rfl).trans (isPrefixFree_or_isSuffixFree_pcpInfixLanguage_iff P)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes]** There is no algorithm which, given a
 linear grammar `G`, decides whether the language `L` generated by `G` is an infix code (`[] ∉ L ∧
@@ -632,11 +662,8 @@ theorem not_exists_computablePred_isInfixFree_language {a b : α} (hab : a ≠ b
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List (α ⊕ Mark))) ∧
           IsInfixFree (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := infixStart)
-    (Q := fun L => [] ∉ (L : Set (List (α ⊕ Mark))) ∧ IsInfixFree (L : Set _)) hab
-    (by simp [infixStart, isLinear_linRule])
-    fun P => (language_pcpInfixGrammar P).symm ▸
-      (and_iff_right (nil_notMem_pcpInfixLanguage P)).trans (isInfixFree_pcpInfixLanguage_iff P)
+  not_exists_computablePred_nil_notMem_and (st := infixStart) hab isLinear_pcpInfixGrammar
+    language_pcpInfixGrammar nil_notMem_pcpInfixLanguage isInfixFree_pcpInfixLanguage_iff
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, solid codes]** There is no algorithm which, given a
 linear grammar `G`, decides whether the language generated by `G` is a solid code (`IsSolid`): over
@@ -646,8 +673,7 @@ theorem not_exists_computablePred_isSolid_language {a b : α} (hab : a ≠ b) :
     ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear →
         (p G ↔ IsSolid (G.toGrammar.language : Set (List (α ⊕ Mark)))) :=
-  not_exists_computablePred_of_iff (st := solidStart) hab
-    (by simp [solidStart, isLinear_linRule])
+  not_exists_computablePred_of_iff (st := solidStart) hab isLinear_pcpSolidGrammar
     fun P => (language_pcpSolidGrammar P).symm ▸ isSolid_pcpSolidLanguage_iff P
 
 end Cslib.Language.ListGrammar
