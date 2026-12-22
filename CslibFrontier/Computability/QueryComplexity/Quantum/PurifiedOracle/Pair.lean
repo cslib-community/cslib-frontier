@@ -32,16 +32,6 @@ open Matrix TableRegister Finset
 variable {X : Type*} [Fintype X] [DecidableEq X] {V : X → Type*} [∀ x, Fintype (V x)]
   [∀ x, DecidableEq (V x)] {D : Type*} [Fintype D] [DecidableEq D]
 
-/-- A uniformity test and an occupation test commute, even at the same cell. -/
-theorem uniformAt_commute_occupiedAt (x y : X) :
-    Commute (uniformAt V D x) (occupiedAt V D y) :=
-  (Commute.one_right _).sub_right (uniformAt_commute x y)
-
-/-- An operation on the device alone leaves the occupation test on the table unchanged. -/
-theorem occupiedAt_commute_onDevice (x : X) (G : Matrix D D ℂ) :
-    Commute (occupiedAt V D x) (onDevice G) :=
-  (Commute.one_left _).sub_left (onRegister_commute_onDevice x _ G)
-
 variable {Rep : Type*} [Fintype Rep] {Q : Rep → Table V → Matrix D D ℂ}
   {A : Option X → Matrix D D ℂ}
 
@@ -86,9 +76,7 @@ theorem IsLocalKraus.occupiedAt_mul_ctrl_sub (hQ : IsLocalKraus Q A) (r : Rep)
     · exact address_term (uniformAt V D p.1) _ _ _
         (commute_off_address hQ r _ _ (by simpa using hp))
         (onRegister_commute_onDevice p.1 _ _).symm (occupiedAt_commute_onDevice p.2 _).symm
-    · have h : Commute (occupiedAt V D p.1) (occupiedAt V D p.2) :=
-        (Commute.one_left _).sub_left (uniformAt_commute_occupiedAt _ _)
-      rw [h.eq]
+    · rw [(occupiedAt_commute p.1 p.2).eq]
       exact address_term (uniformAt V D p.2) _ _ _
         (commute_off_address hQ r _ _ (by simpa using hp.symm))
         (onRegister_commute_onDevice p.2 _ _).symm (occupiedAt_commute_onDevice p.1 _).symm
