@@ -36,7 +36,7 @@ Key model boundaries of this module:
   the algebraic / known-polynomial `Q`-query lazy-ROM model over group elements and `DegBoundPoly`;
   the `Plookup.FiatShamir.*` modules formalize the bit-string word-level algebraic-prover soundness
   game and uniform strict-PPT AGM-to-`QSDHHard` Fiat–Shamir reduction (reusing
-  `plookupTableInterpCoeffs`, `plookupTableCommitWord`, `boundedKZGOpenSlot`, and `Cslib.memoize`).
+  `buildAGMTranscriptBreak`, `boundedKZGOpenSlot`, and `Cslib.memoize`).
 * **Algebraic prover separation**: `PlookupFSAlgebraicProver` carries only the oracle computation
   `run`; the uniform strict-PPT requirement is stated separately by
   `PlookupFSAlgebraicProver.IsPPT`.
@@ -285,6 +285,14 @@ representations before querying `Cslib.memoize` on `aq.toFSQuery`. -/
       else PMF.pure (encNat 0, cache)
   | none => PMF.pure (encNat 0, cache)
 
+/-- Assemble the public Plookup KZG instance from `spec` and a `q`-SDH challenge `inp`. -/
+@[expose] def fsPubInput (P : PairingGroupFamily) (spec : PlookupKZGSpec P) (n : ℕ)
+    (inp : BonehBoyenSig.QSDHInput P) : PlookupKZGPublicInput P :=
+  { desc := inp.desc, g0Powers := inp.powers,
+    g1Gen := P.G₁.encode inp.desc (P.G₁.generator inp.desc),
+    g1Tau := inp.uWord, d := spec.d n, ω := spec.ω n inp.desc,
+    table := spec.table n inp.desc }
+
 /-- Fiat–Shamir ROM + AGM soundness game for Plookup. -/
 @[expose] noncomputable def plookupFSSoundGame (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupFSAlgebraicProver P) (n : ℕ) : Game := do
@@ -293,14 +301,8 @@ representations before querying `Cslib.memoize` on `aq.toFSQuery`. -/
   let _ : NeZero q := ⟨Nat.Prime.ne_zero (P.G₀.prime_order desc)⟩
   let τ ← PMF.uniformOfFintype (ZMod q)
   let tSrs := spec.tSrs n
-  let pub : PlookupKZGPublicInput P :=
-    { desc := desc
-      g0Powers := P.G₀.powerTable desc tSrs τ
-      g1Gen := P.G₁.encode desc (P.G₁.generator desc)
-      g1Tau := P.G₁.encode desc (τ • P.G₁.generator desc)
-      d := spec.d n
-      ω := spec.ω n desc
-      table := spec.table n desc }
+  let pub := fsPubInput P spec n
+    ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
   let pubBytes := (encPlookupKZGPublicInput P) pub
   let res ←
     ProbOracleComp.runWith (fun arg => fsSoundStep P desc tSrs pub.g0Powers arg.1 arg.2)
@@ -542,42 +544,17 @@ representations `(cs₁, cs₂)` of `comm` at point `x`. -/
     open₁ := ⟨s₁, s₁, s₁0, s₁, s₁0, s₁, s₁0, s₁, s₁0, s₁⟩
     open₂ := ⟨s₂, s₂, s₂0, s₂, s₂0, s₂, s₂0, s₂, s₂0, s₂⟩ }
 
-/-- Assemble the public Plookup KZG instance from `spec` and a `q`-SDH challenge `inp`. -/
-@[expose] def fsPubInput (P : PairingGroupFamily) (spec : PlookupKZGSpec P) (n : ℕ)
-    (inp : BonehBoyenSig.QSDHInput P) : PlookupKZGPublicInput P :=
-  { desc := inp.desc, g0Powers := inp.powers,
-    g1Gen := P.G₁.encode inp.desc (P.G₁.generator inp.desc),
-    g1Tau := inp.uWord, d := spec.d n, ω := spec.ω n inp.desc,
-    table := spec.table n inp.desc }
-
-/-- Compute honest ten-slot KZG opening words for an algebraic proof at `(ζ, ω * ζ mod q)`. -/
-@[expose] noncomputable def buildHonestBreakOpenings (P : PairingGroupFamily)
-    (desc : P.G₀.Desc) (powers : List (List Bool)) (ζ zs : ℕ)
-    (algPrf : PlookupFSAlgProof) (tCoeffs : List ℕ) : PlookupOpenWords :=
-  let op (cs : List ℕ) (pt : ℕ) := boundedKZGOpenSlot P desc powers cs pt
-  ⟨op algPrf.coeffsF ζ, op tCoeffs ζ, op tCoeffs zs, op algPrf.coeffsH₁ ζ,
-    op algPrf.coeffsH₁ zs, op algPrf.coeffsH₂ ζ, op algPrf.coeffsH₂ zs,
-    op algPrf.coeffsZ ζ, op algPrf.coeffsZ zs, op algPrf.coeffsQ ζ⟩
-
 /-- Construct a Plookup KZG transcript-binding break comparing the prover's claimed openings against
-honest openings computed from its algebraic polynomial representations. -/
+honest openings computed from its algebraic polynomial representations via
+`buildAGMTranscriptBreak`. -/
 @[expose] noncomputable def buildHonestBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (inp : BonehBoyenSig.QSDHInput P) (algPrf : PlookupFSAlgProof)
     (cache : FSCacheWord) : PlookupTranscriptBreak :=
-  let desc := inp.desc
-  let q := P.G₀.order desc
-  let ω := spec.ω n desc
   let pubBytes := (encPlookupKZGPublicInput P) (fsPubInput P spec n inp)
   let (_, _, _, k4) := plookupFSChallengeQueries pubBytes algPrf.proof
   let ζ := match cache.lookup k4 with | some (_, r) => r | none => 0
-  let zs := (ω * ζ) % q
-  let tCoeffs := plookupTableInterpCoeffs P spec n desc
-  let commT := plookupTableCommitWord P spec n desc inp.powers
-  { comms := algPrf.proof.toCommitments commT
-    omega := ω
-    zeta := ζ
-    open₁ := algPrf.proof.opens
-    open₂ := buildHonestBreakOpenings P desc inp.powers ζ zs algPrf tCoeffs }
+  buildAGMTranscriptBreak P spec n inp algPrf.toCommit₁ algPrf.toCommit₂ algPrf.toCommit₃
+    ζ algPrf.proof.opens
 
 /-- Run the Fiat–Shamir algebraic prover against `fsSampleExpStep` on `spec` and `inp`, returning
 the final proof and query cache. -/
@@ -708,11 +685,8 @@ private theorem fsCacheStep_inv_and_length (P : PairingGroupFamily)
       res.1.length ≤ 8 * argBits.length + 2 * (encNat (P.G₀.order inp.desc)).length + 6 ∧
       (encFSCacheWord res.2).length ≤ (encFSCacheWord cache).length +
         8 * argBits.length + 2 * (encNat (P.G₀.order inp.desc)).length + 6 := by
-  have hq : 0 < P.G₀.order inp.desc := Nat.Prime.pos (P.G₀.prime_order inp.desc)
-  have h0len : (encNat 0).length ≤ (encNat (P.G₀.order inp.desc)).length :=
-    length_encNat_mono (Nat.zero_le _)
-  have hrlen : (encNat r).length ≤ (encNat (P.G₀.order inp.desc)).length :=
-    length_encNat_mono (le_of_lt hr)
+  have h0len := length_encNat_mono (Nat.zero_le (P.G₀.order inp.desc))
+  have hrlen := length_encNat_mono (le_of_lt hr)
   dsimp only [fsCacheStep]
   split_ifs with hcond
   · cases hlu : cache.lookup (plookupFSAlgQueryDecoder.decode argBits).toFSQuery with
@@ -829,21 +803,6 @@ private theorem computableInPolyTime_buildConflictBreak (P : PairingGroupFamily)
   realize_ppt
 
 @[local fun_prop]
-private theorem computableInPolyTime_buildHonestBreakOpenings (P : PairingGroupFamily) {γ : Type}
-    {encIn : γ ↪ List Bool} {desc : γ → P.G₀.Desc} {powers : γ → List (List Bool)}
-    {ζ zs : γ → ℕ} {alg : γ → PlookupFSAlgProof} {tCoeffs : γ → List ℕ}
-    (hd : ComputableInPolyTime desc encIn P.G₀.encDesc)
-    (hp : ComputableInPolyTime powers encIn (encList encBits))
-    (hζ : ComputableInPolyTime ζ encIn encNat) (hzs : ComputableInPolyTime zs encIn encNat)
-    (halg : ComputableInPolyTime alg encIn encPlookupFSAlgProof)
-    (ht : ComputableInPolyTime tCoeffs encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => buildHonestBreakOpenings P (desc x) (powers x)
-        (ζ x) (zs x) (alg x) (tCoeffs x))
-      encIn encPlookupOpenWords := by
-  unfold buildHonestBreakOpenings
-  realize_ppt
-
-@[local fun_prop]
 private theorem computableInPolyTime_buildHonestBreak (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {inp : γ → BonehBoyenSig.QSDHInput P}
@@ -854,10 +813,6 @@ private theorem computableInPolyTime_buildHonestBreak (P : PairingGroupFamily)
     (hcache : ComputableInPolyTime cache encIn encFSCacheWord) :
     ComputableInPolyTime (fun x => buildHonestBreak P spec (n x) (inp x) (alg x) (cache x))
       encIn encPlookupTranscriptBreak := by
-  have hdIn := BonehBoyenSig.encQSDHInput_desc_polyTime P hinp
-  have hpows := BonehBoyenSig.encQSDHInput_powers_polyTime P hinp
-  have hq := P.G₀.computableInPolyTime_order.comp hdIn
-  have hω := spec.ω_ppt.comp (hn.pair hdIn)
   have hk4 : ComputableInPolyTime (fun x =>
       (plookupFSChallengeQueries ((encPlookupKZGPublicInput P) (fsPubInput P spec (n x) (inp x)))
         (alg x).proof).2.2.2) encIn encPlookupFSQuery := by
@@ -870,27 +825,11 @@ private theorem computableInPolyTime_buildHonestBreak (P : PairingGroupFamily)
       (fun o : Option (PlookupFSAlgQuery × ℕ) => match o with | some (_, r) => r | none => 0)
       (encSilentOption (encProd encPlookupFSAlgQuery encNat)) encNat).comp
       (ComputableInPolyTime.listLookup_with hcache hk4)
-  have hzs : ComputableInPolyTime (fun x =>
-      (spec.ω (n x) (inp x).desc *
-        (match (cache x).lookup (plookupFSChallengeQueries ((encPlookupKZGPublicInput P)
-          (fsPubInput P spec (n x) (inp x))) (alg x).proof).2.2.2 with
-        | some (_, r) => r | none => 0)) % P.G₀.order (inp x).desc) encIn encNat :=
-    ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.binary_mul.comp (hω.pair hζ)).pair hq)
-  have ht := computableInPolyTime_plookupTableInterpCoeffs P spec hn hdIn
-  have hcommT := computableInPolyTime_plookupTableCommitWord P spec hn hdIn hpows
-  have hop := computableInPolyTime_buildHonestBreakOpenings P hdIn hpows hζ hzs halg ht
-  have hprf : ComputableInPolyTime (fun x => (alg x).proof) encIn encPlookupFSProof := by
-    realize_ppt
-  have hmk : ComputableInPolyTime
-      (fun (prf, commT, ω0, ζ0, op) =>
-        ({ comms := prf.toCommitments commT, omega := ω0, zeta := ζ0,
-           open₁ := prf.opens, open₂ := op } : PlookupTranscriptBreak))
-      (encProd encPlookupFSProof (encProd encBits (encProd encNat
-        (encProd encNat encPlookupOpenWords))))
-      encPlookupTranscriptBreak := by
-    realize_ppt [PlookupFSProof.toCommitments]
-  exact hmk.comp (hprf.prod (hcommT.prod (hω.prod (hζ.prod hop))))
+  exact computableInPolyTime_buildAGMTranscriptBreak P spec hn hinp
+    (by realize_ppt [PlookupFSAlgProof.toCommit₁])
+    (by realize_ppt [PlookupFSAlgProof.toCommit₂])
+    (by realize_ppt [PlookupFSAlgProof.toCommit₃])
+    hζ (by realize_ppt)
 
 @[local fun_prop]
 private theorem isPPTOn_fsRunProver (P : PairingGroupFamily)

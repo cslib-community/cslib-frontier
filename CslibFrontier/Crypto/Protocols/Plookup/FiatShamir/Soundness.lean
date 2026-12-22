@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.Reduction
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.GoodCache
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -70,151 +71,105 @@ open scoped BigOperators ENNReal NNReal
 
 section SoundnessInROM
 
+private noncomputable abbrev fsQSDHInput (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : BonehBoyenSig.QSDHInput P :=
+  ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+
+private noncomputable def fsMemoizeChallenges (q : ℕ) [NeZero q] (pubBytes : List Bool)
+    (prf : PlookupFSProof) (cache₀ : List (PlookupFSQuery × ZMod q)) :
+    PMF (ZMod q × List (PlookupFSQuery × ZMod q)) :=
+  let dist : PlookupFSQuery → PMF (ZMod q) := fun _ => PMF.uniformOfFintype (ZMod q)
+  let (kβ, kγ, kv, kζ) := plookupFSChallengeQueries pubBytes prf
+  (memoize dist kβ cache₀).bind fun p₁ =>
+  (memoize dist kγ p₁.2).bind fun p₂ =>
+  (memoize dist kv p₂.2).bind fun p₃ =>
+  memoize dist kζ p₃.2
+
+private noncomputable def fsSoundBody (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (prover : PlookupFSAlgebraicProver P) (n : ℕ) (desc : P.G₀.Desc)
+    (τ : ZMod (P.G₀.order desc)) : PMF Bool :=
+  let _ : NeZero (P.G₀.order desc) := ⟨(P.G₀.prime_order desc).ne_zero⟩
+  let inp := fsQSDHInput P spec n desc τ
+  let pub := fsPubInput P spec n inp
+  let pubBytes := (encPlookupKZGPublicInput P) pub
+  (runWith (fun arg => fsSoundStep P desc (spec.tSrs n) inp.powers arg.1 arg.2)
+      (prover.run n pub) []).bind fun (algPrf, cache₀) =>
+    (fsMemoizeChallenges (P.G₀.order desc) pubBytes algPrf.proof cache₀).bind fun p₄ =>
+      let ro : PlookupFSQuery → ZMod (P.G₀.order desc) := fun k => (p₄.2.lookup k).getD 0
+      PMF.pure (@decide (IsPlookupFSCheat P spec n desc τ pubBytes algPrf ro)
+        (Classical.propDecidable _))
+
+private noncomputable def fsBindBody (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (prover : PlookupFSAlgebraicProver P) (n : ℕ) (desc : P.G₀.Desc)
+    (τ : ZMod (P.G₀.order desc)) : PMF Bool :=
+  (ProbComp.eval (plookupFSToTranscriptBind P spec prover n (fsQSDHInput P spec n desc τ))).bind
+    fun out => PMF.pure (@decide (IsEncodedPlookupKZGTranscriptBreak P desc (spec.tSrs n) τ out)
+      (Classical.propDecidable _))
+
+private noncomputable def fsExtractBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (inp : BonehBoyenSig.QSDHInput P) (x : PlookupFSAlgProof × FSCacheWord) :
+    PlookupTranscriptBreak :=
+  match findDisagreeingRep (P.G₀.order inp.desc) inp.powers.length x.1 x.2 with
+  | none => buildHonestBreak P spec n inp x.1 x.2
+  | some (p₁, p₂) =>
+      let pt := (pairConflictPoint (P.G₀.order inp.desc) inp.powers.length p₁ p₂).getD 0
+      buildConflictBreak P inp.desc inp.powers p₁.1 p₁.2 p₂.2 pt
+
 private theorem runWith_fsCombinedComp_cheat_le (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) (prover : PlookupFSAlgebraicProver P) (n : ℕ)
     (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) :
-    let q := P.G₀.order desc
-    let _ : NeZero q := ⟨Nat.Prime.ne_zero (P.G₀.prime_order desc)⟩
-    let tSrs := spec.tSrs n
-    let powers := P.G₀.powerTable desc tSrs τ
-    let pub : PlookupKZGPublicInput P :=
-      { desc := desc, g0Powers := powers, g1Gen := P.G₁.encode desc (P.G₁.generator desc),
-        g1Tau := P.G₁.encode desc (τ • P.G₁.generator desc), d := spec.d n,
-        ω := spec.ω n desc, table := spec.table n desc }
+    let inp := fsQSDHInput P spec n desc τ
+    let pub := fsPubInput P spec n inp
     let pubBytes := (encPlookupKZGPublicInput P) pub
-    let dist : PlookupFSQuery → PMF (ZMod q) := fun _ => PMF.uniformOfFintype (ZMod q)
-    let resStep := runWith (fun arg => fsSoundStep P desc tSrs powers arg.1 arg.2)
-      (prover.run n pub) []
-    let body := resStep.bind fun (algPrf, cache₀) =>
-      let (kβ, kγ, kv, kζ) := plookupFSChallengeQueries pubBytes algPrf.proof
-      (memoize dist kβ cache₀).bind fun p₁ =>
-      (memoize dist kγ p₁.2).bind fun p₂ =>
-      (memoize dist kv p₂.2).bind fun p₃ =>
-      (memoize dist kζ p₃.2).bind fun p₄ =>
-      let ro : PlookupFSQuery → ZMod q := fun k => (p₄.2.lookup k).getD 0
-      let _ := Classical.propDecidable (IsPlookupFSCheat P spec n desc τ pubBytes algPrf ro)
-      PMF.pure (decide (IsPlookupFSCheat P spec n desc τ pubBytes algPrf ro))
-    body true ≤
-      (runWith (fun arg => fsSoundStep P desc tSrs powers arg.1 arg.2)
+    fsSoundBody P spec prover n desc τ true ≤
+      (runWith (fun arg => fsSoundStep P desc (spec.tSrs n) inp.powers arg.1 arg.2)
           (fsCombinedComp pubBytes (prover.run n pub)) []).toOuterMeasure
         {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1 (fun k => (x.2.lookup k).getD 0)} := by
-  intro q _ tSrs powers pub pubBytes dist resStep body
+  intro inp pub pubBytes
   classical
-  rw [run_fsCombinedComp_handler, PMF.toOuterMeasure_bind_apply]
-  dsimp only [body]
-  rw [PMF.bind_apply]
-  refine tsum_le_tsum fun ⟨algPrf, cache₀⟩ => ?_
-  dsimp only [plookupFSChallengeQueries]
-  let cont :=
-    (memoize dist (.beta pubBytes algPrf.proof.commF algPrf.proof.commH₁ algPrf.proof.commH₂)
-        cache₀).bind fun p₁ =>
-    (memoize dist (.gamma pubBytes algPrf.proof.commF algPrf.proof.commH₁ algPrf.proof.commH₂)
-        p₁.2).bind fun p₂ =>
-    (memoize dist (.v pubBytes algPrf.proof.commF algPrf.proof.commH₁ algPrf.proof.commH₂
-        algPrf.proof.commZ) p₂.2).bind fun p₃ =>
-    memoize dist (.zeta pubBytes algPrf.proof.commF algPrf.proof.commH₁ algPrf.proof.commH₂
-        algPrf.proof.commZ algPrf.proof.commQ) p₃.2
-  by_cases hrep : IsValidPlookupAlgCommits P desc tSrs powers
+  have : NeZero (P.G₀.order desc) := ⟨(P.G₀.prime_order desc).ne_zero⟩
+  rw [fsSoundBody, run_fsCombinedComp_handler, PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
+  refine Cslib.Probability.PMF.tsum_mul_mono_support _ fun ⟨algPrf, cache₀⟩ _ => ?_
+  by_cases hrep : IsValidPlookupAlgCommits P desc (spec.tSrs n) inp.powers
       algPrf.toCommit₁ algPrf.toCommit₂ algPrf.toCommit₃
   · obtain ⟨hv1, hv2, hv3, hv4⟩ :=
-      (isValidPlookupAlgCommits_spec P desc tSrs powers pubBytes algPrf hrep).2
-    have hstep : ∀ (qs : PlookupFSAlgQuery) (c : List (PlookupFSQuery × ZMod q)),
-        isValidAlgQueryWord P desc tSrs powers qs = true →
-        fsSoundStep P desc tSrs powers () (encPlookupFSAlgQuery qs) c =
-          (memoize dist qs.toFSQuery c).map fun p => (encNat p.1.val, p.2) := fun qs c hvs => by
+      (isValidPlookupAlgCommits_spec P desc (spec.tSrs n) inp.powers pubBytes algPrf hrep).2
+    have hstep : ∀ (qs : PlookupFSAlgQuery) (c : List (PlookupFSQuery × ZMod (P.G₀.order desc))),
+        isValidAlgQueryWord P desc (spec.tSrs n) inp.powers qs = true →
+        fsSoundStep P desc (spec.tSrs n) inp.powers () (encPlookupFSAlgQuery qs) c =
+          (memoize (fun _ => PMF.uniformOfFintype (ZMod (P.G₀.order desc))) qs.toFSQuery c).map
+            fun p => (encNat p.1.val, p.2) := fun qs c hv => by
       rw [fsSoundStep, (decodePlookupFSAlgQuery_eq_some_iff _ qs).mpr rfl]
-      simp only [hvs, ↓reduceIte]
-      rfl
-    have hbind : ((fsSoundStep P desc tSrs powers ()
-          (encPlookupFSAlgQuery (algPrf.toChallengeAlgQueries pubBytes).1) cache₀).bind fun x =>
-        (fsSoundStep P desc tSrs powers ()
-          (encPlookupFSAlgQuery (algPrf.toChallengeAlgQueries pubBytes).2.1) x.2).bind fun x =>
-        (fsSoundStep P desc tSrs powers ()
-          (encPlookupFSAlgQuery (algPrf.toChallengeAlgQueries pubBytes).2.2.1) x.2).bind fun x =>
-        (fsSoundStep P desc tSrs powers ()
-          (encPlookupFSAlgQuery (algPrf.toChallengeAlgQueries pubBytes).2.2.2) x.2).map fun x =>
-          (algPrf, x.2)) = cont.map fun p₄ => (algPrf, p₄.2) := by
-      dsimp only [PlookupFSAlgProof.toChallengeAlgQueries]
-      simp only [hstep _ _ hv1, hstep _ _ hv2, hstep _ _ hv3, hstep _ _ hv4, cont,
-        PlookupFSAlgQuery.toFSQuery, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    have hlhs : (cont.bind fun p₄ => PMF.pure (decide (IsPlookupFSCheat P spec n desc τ
-        pubBytes algPrf fun k => (p₄.2.lookup k).getD 0))) true =
-        (cont.map fun p₄ => (algPrf, p₄.2)).toOuterMeasure
-          {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1 fun k => (x.2.lookup k).getD 0} := by
-      rw [Cslib.Probability.PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_map_apply]
-      rfl
-    rw [hbind, ← hlhs]
+      simp only [hv, ↓reduceIte]
     refine le_of_eq ?_
-    simp only [resStep, cont, PMF.bind_bind]
-  · have hzero : (cont.bind fun p₄ => PMF.pure (decide (IsPlookupFSCheat P spec n desc τ
-        pubBytes algPrf fun k => (p₄.2.lookup k).getD 0))) true = 0 := by
-      rw [Cslib.Probability.PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_apply]
-      have hemp : ∀ p₄ : ZMod q × List (PlookupFSQuery × ZMod q),
-          ¬ IsPlookupFSCheat P spec n desc τ pubBytes algPrf
-            fun k => (p₄.2.lookup k).getD 0 := fun _ hc => hrep hc.1
-      simp [hemp]
-    dsimp only [cont] at hzero
-    simp only [PMF.bind_bind] at hzero
-    rw [hzero, mul_zero]
-    exact bot_le
+    dsimp only [PlookupFSAlgProof.toChallengeAlgQueries]
+    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    simp only [hstep _ _ hv1, hstep _ _ hv2, hstep _ _ hv3, hstep _ _ hv4,
+      PlookupFSAlgQuery.toFSQuery, PMF.bind_map, PMF.map_comp, Function.comp_def,
+      fsMemoizeChallenges, plookupFSChallengeQueries, PMF.toOuterMeasure_bind_apply,
+      PMF.toOuterMeasure_map_apply]
+    rfl
+  · rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    refine (le_of_eq ?_).trans zero_le
+    exact (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
+      (Set.disjoint_left.mpr fun _ _ hc => hrep hc.1)
 
-private theorem lookup_isSome_self_of_mem_support_fsUnifStep (P : PairingGroupFamily)
+private theorem lookup_isSome_of_mem_support_fsUnifStep (P : PairingGroupFamily)
     (desc : P.G₀.Desc) (tSrs : ℕ) (powers : List (List Bool)) (hlen : powers.length = tSrs + 1)
     (hp : ∀ e ∈ powers, e ∈ Set.range (P.G₀.encode desc))
     {qs : PlookupFSAlgQuery} (hv : isValidAlgQueryWord P desc tSrs powers qs = true)
-    {c : FSCacheWord} {x : List Bool × FSCacheWord}
-    (hx : x ∈ (fsUnifStep P desc powers (encPlookupFSAlgQuery qs) c).support) :
-    (x.2.lookup qs.toFSQuery).isSome = true := by
-  rcases x with ⟨x1, x2⟩
-  simp only [fsUnifStep, PMF.mem_support_map_iff] at hx
-  obtain ⟨r, _, hreq⟩ := hx
-  rw [fsCacheStep_eq_sound P desc tSrs powers hlen hp,
-    (decodePlookupFSAlgQuery_eq_some_iff _ _).mpr rfl] at hreq
-  simp only [hv, ↓reduceIte] at hreq
-  cases hlu : c.lookup qs.toFSQuery with
-  | some p =>
-      rw [hlu] at hreq
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-      simp [hlu]
-  | none =>
-      rw [hlu] at hreq
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-      simp
-
-private theorem lookup_isSome_mono_of_mem_support_fsUnifStep (P : PairingGroupFamily)
-    (desc : P.G₀.Desc) (tSrs : ℕ) (powers : List (List Bool)) (hlen : powers.length = tSrs + 1)
-    (hp : ∀ e ∈ powers, e ∈ Set.range (P.G₀.encode desc))
-    {argBits : List Bool} {c : FSCacheWord} {x : List Bool × FSCacheWord}
-    (hx : x ∈ (fsUnifStep P desc powers argBits c).support)
-    {k : PlookupFSQuery} (hk : (c.lookup k).isSome = true) :
-    (x.2.lookup k).isSome = true := by
-  rcases x with ⟨x1, x2⟩
-  simp only [fsUnifStep, PMF.mem_support_map_iff] at hx
-  obtain ⟨r, _, hreq⟩ := hx
-  rw [fsCacheStep_eq_sound P desc tSrs powers hlen hp] at hreq
-  cases hdec : decodePlookupFSAlgQuery argBits with
-  | none =>
-      rw [hdec] at hreq
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-      exact hk
-  | some aq =>
-      rw [hdec] at hreq
-      by_cases hv : isValidAlgQueryWord P desc tSrs powers aq = true
-      · simp only [hv, ↓reduceIte] at hreq
-        cases hlu : c.lookup aq.toFSQuery with
-        | some p =>
-            rw [hlu] at hreq
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-            exact hk
-        | none =>
-            rw [hlu] at hreq
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-            simp only [List.lookup_cons]
-            cases (k == aq.toFSQuery) <;> simp [hk]
-      · have hvf : isValidAlgQueryWord P desc tSrs powers aq = false := Bool.eq_false_iff.mpr hv
-        simp only [hvf, Bool.false_eq_true, ↓reduceIte] at hreq
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hreq.symm
-        exact hk
+    {c c' : FSCacheWord} {a : List Bool}
+    (hx : (a, c') ∈ (fsUnifStep P desc powers (encPlookupFSAlgQuery qs) c).support) :
+    (c'.lookup qs.toFSQuery).isSome = true ∧
+      ∀ k, (c.lookup k).isSome = true → (c'.lookup k).isSome = true := by
+  have hdec := (decodePlookupFSAlgQuery_eq_some_iff _ qs).mpr rfl
+  rcases mem_support_fsUnifStep P desc tSrs powers hlen hp _ c hx with
+    ⟨rfl, hhit⟩ | ⟨aq, _, hd, _, _, rfl⟩
+  · exact ⟨hhit qs hdec hv, fun _ hk => hk⟩
+  · obtain rfl := Option.some.inj (hd.symm.trans hdec)
+    refine ⟨by simp, fun k hk => ?_⟩
+    simp only [List.lookup_cons]
+    cases k == aq.toFSQuery <;> simp [hk]
 
 private theorem fsUnifStep_combined_keys_mem (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (tSrs : ℕ) (powers : List (List Bool)) (hlen : powers.length = tSrs + 1)
@@ -235,19 +190,12 @@ private theorem fsUnifStep_combined_keys_mem (P : PairingGroupFamily) (desc : P.
   subst alg' c₄'
   obtain ⟨hv1, hv2, hv3, hv4⟩ :=
     (isValidPlookupAlgCommits_spec P desc tSrs powers pubBytes algPrf hrep).2
-  have s1 := lookup_isSome_self_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv1 h1
-  have s2a := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h2 s1
-  have s2b := lookup_isSome_self_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv2 h2
-  have s3a := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h3 s2a
-  have s3b := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h3 s2b
-  have s3c := lookup_isSome_self_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv3 h3
-  have s4a := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h4 s3a
-  have s4b := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h4 s3b
-  have s4c := lookup_isSome_mono_of_mem_support_fsUnifStep P desc tSrs powers hlen hp h4 s3c
-  have s4d := lookup_isSome_self_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv4 h4
-  simp only [plookupFSChallengeQueries,
-    PlookupFSAlgQuery.toFSQuery, Option.isSome_iff_exists] at s4a s4b s4c s4d ⊢
-  exact ⟨s4a, s4b, s4c, s4d⟩
+  obtain ⟨s1, _⟩ := lookup_isSome_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv1 h1
+  obtain ⟨s2, m2⟩ := lookup_isSome_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv2 h2
+  obtain ⟨s3, m3⟩ := lookup_isSome_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv3 h3
+  obtain ⟨s4, m4⟩ := lookup_isSome_of_mem_support_fsUnifStep P desc tSrs powers hlen hp hv4 h4
+  simp only [plookupFSChallengeQueries, ← Option.isSome_iff_exists]
+  exact ⟨m4 _ (m3 _ (m2 _ s1)), m4 _ (m3 _ s2), m4 _ s3, s4⟩
 
 private theorem plookupFSToTranscriptBind_eval_eq (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) (prover : PlookupFSAlgebraicProver P) (n : ℕ)
@@ -256,186 +204,104 @@ private theorem plookupFSToTranscriptBind_eval_eq (P : PairingGroupFamily)
     ProbComp.eval (plookupFSToTranscriptBind P spec prover n inp) =
       (runWith (fun (_, b) s => ProbComp.eval (fsSampleExpStep P n inp.desc inp.powers b s))
         (fsCombinedComp pubBytes (prover.run n (fsPubInput P spec n inp))) []).map
-        fun (algPrf, c₄) =>
-          match findDisagreeingRep (P.G₀.order inp.desc) inp.powers.length algPrf c₄ with
-          | none => buildHonestBreak P spec n inp algPrf c₄
-          | some (p₁, p₂) =>
-              let x := (pairConflictPoint (P.G₀.order inp.desc) inp.powers.length p₁ p₂).getD 0
-              buildConflictBreak P inp.desc inp.powers p₁.1 p₁.2 p₂.2 x := by
+        (fsExtractBreak P spec n inp) := by
   intro pubBytes
-  have hrun := fsRunProver_eval_eq P spec prover n inp
-  simp only [plookupFSToTranscriptBind, ProbComp.eval_bind, ProbComp.eval_pure, hrun,
-    run_fsCombinedComp_handler, PMF.map_bind, PMF.map_comp, pubBytes]
+  simp only [plookupFSToTranscriptBind, ProbComp.eval_bind, ProbComp.eval_pure,
+    fsRunProver_eval_eq, run_fsCombinedComp_handler, PMF.map_bind, PMF.map_comp, pubBytes]
   simp_rw [← PMF.bind_pure_comp, Function.comp_def]
   rfl
-
-private theorem toOuterMeasure_le_add_of_support_subset {α : Type*} (μ : PMF α)
-    (E A B : Set α) (hsub : ∀ x ∈ μ.support, x ∈ E → x ∈ A ∪ B) :
-    μ.toOuterMeasure E ≤ μ.toOuterMeasure A + μ.toOuterMeasure B := by
-  classical
-  have hle : μ.toOuterMeasure E ≤ μ.toOuterMeasure (A ∪ B) := by
-    simp only [PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun x => ?_
-    by_cases hx : x ∈ μ.support
-    · by_cases he : x ∈ E
-      · simp [Set.indicator, he, hsub x hx he]
-      · simp [Set.indicator, he]
-    · have hx0 : μ x = 0 := (PMF.apply_eq_zero_iff μ x).mpr hx
-      rw [Set.indicator_apply, Set.indicator_apply, hx0]
-      split_ifs <;> rfl
-  exact hle.trans (MeasureTheory.measure_union_le (μ := μ.toOuterMeasure) A B)
 
 private theorem fsUnifStep_combined_cheat_le (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) (prover : PlookupFSAlgebraicProver P) (n Q : ℕ)
     (desc : P.G₀.Desc) (hdesc : desc ∈ (spec.setup n).support) (τ : ZMod (P.G₀.order desc))
     (hqt : 2 * spec.d n + 2 < P.G₀.order desc) (hle : spec.tSrs n + 1 ≤ P.G₀.order desc)
-    (hQ : (prover.run n (fsPubInput P spec n
-      ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ,
-        P.G₁.encode desc (τ • P.G₁.generator desc)⟩)).IsQueryBounded Q) :
+    (hlen : (P.G₀.powerTable desc (spec.tSrs n) τ).length = spec.tSrs n + 1)
+    (hpow : ∀ e ∈ P.G₀.powerTable desc (spec.tSrs n) τ, e ∈ Set.range (P.G₀.encode desc))
+    (hQ : (prover.run n (fsPubInput P spec n (fsQSDHInput P spec n desc τ))).IsQueryBounded Q) :
     let q := P.G₀.order desc
     let tSrs := spec.tSrs n
-    let inp : BonehBoyenSig.QSDHInput P :=
-      ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+    let inp := fsQSDHInput P spec n desc τ
     let pub := fsPubInput P spec n inp
     let pubBytes := (encPlookupKZGPublicInput P) pub
-    let prog := fsCombinedComp pubBytes (prover.run n pub)
-    (runWith (fun (_, b) s => fsUnifStep P desc inp.powers b s) prog []).toOuterMeasure
+    (runWith (fun (_, b) s => fsUnifStep P desc inp.powers b s)
+        (fsCombinedComp pubBytes (prover.run n pub)) []).toOuterMeasure
         {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1
           fun k => ((repCache q x.2).lookup k).getD 0} ≤
       (ProbComp.eval (plookupFSToTranscriptBind P spec prover n inp)).toOuterMeasure
           {out | IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out} +
         (((Q + 4 : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ n +
           ((Q + 4 : ℕ) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17) : ℕ) / (q : ℝ≥0∞)) := by
-  intro q tSrs inp pub pubBytes prog
-  classical
+  intro q tSrs inp pub pubBytes
   have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
-  have hlen : inp.powers.length = tSrs + 1 := P.G₀.length_powerTable desc tSrs τ
-  have hpow : ∀ e ∈ inp.powers, e ∈ Set.range (P.G₀.encode desc) := fun e he => by
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-    exact ⟨_, (P.G₀.getElem_powerTable desc tSrs τ hi).symm⟩
-  let ω : ZMod q := spec.ω n desc
-  let t := plookupTableVec spec n desc
-  let tP := plookupInterp (spec.d n) ω t
-  let outFn : PlookupFSAlgProof × FSCacheWord → PlookupTranscriptBreak := fun (algPrf, c₄) =>
-    match findDisagreeingRep q inp.powers.length algPrf c₄ with
-    | none => buildHonestBreak P spec n inp algPrf c₄
-    | some (p₁, p₂) =>
-        let x := (pairConflictPoint q inp.powers.length p₁ p₂).getD 0
-        buildConflictBreak P desc inp.powers p₁.1 p₁.2 p₂.2 x
-  let Echeat : Set (PlookupFSAlgProof × FSCacheWord) :=
-    {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1
-      fun k => ((repCache q x.2).lookup k).getD 0}
-  let Ebad : Set (PlookupFSAlgProof × FSCacheWord) := {x | BadCache tSrs (spec.d n) ω t tP x.2}
+  let prog := fsCombinedComp pubBytes (prover.run n pub)
+  let tP := plookupInterp (spec.d n) (spec.ω n desc : ZMod q) (plookupTableVec spec n desc)
+  let Ebad : Set (PlookupFSAlgProof × FSCacheWord) :=
+    {x | BadCache tSrs (spec.d n) (spec.ω n desc : ZMod q) (plookupTableVec spec n desc) tP x.2}
   let Ebrk : Set (PlookupFSAlgProof × FSCacheWord) :=
-    {x | IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ (outFn x)}
-  have hsplit := toOuterMeasure_le_add_of_support_subset
-    (runWith (fun (_, b) s => fsUnifStep P desc inp.powers b s) prog []) Echeat Ebad Ebrk
-    fun ⟨algPrf, c₄⟩ hmem hch => by
-    by_cases hbad : BadCache tSrs (spec.d n) ω t tP c₄
-    · exact Or.inl hbad
-    · refine Or.inr ?_
-      have hc := cacheRepsValid_runWith_fsUnifStep P desc tSrs inp.powers hlen hpow prog hmem
-      rcases hch with ⟨hrep, hver, hviol⟩
-      have hkeys := fsUnifStep_combined_keys_mem P desc tSrs inp.powers hlen hpow pubBytes
-        (prover.run n pub) hmem hrep
-      cases hfind : findDisagreeingRep q inp.powers.length algPrf c₄ with
-      | some p12 =>
-          simpa only [Ebrk, Set.mem_ofPred_eq, outFn, inp, q, hfind] using
-            conflictBreak_sound P desc tSrs τ algPrf c₄ hrep hc hfind
-      | none =>
-          by_contra hnobrk
-          exact not_badCache_contradiction P spec n desc hdesc τ hqt hle algPrf c₄ hrep hc
-            hbad hfind hkeys hver hviol
-            (by simpa only [Ebrk, Set.mem_ofPred_eq, outFn, hfind] using hnobrk)
-  have hprog : prog.IsQueryBounded (Q + 4) := isQueryBounded_fsCombinedComp pubBytes hQ
+    {x | IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ (fsExtractBreak P spec n inp x)}
+  let μ := runWith (fun (_, b) s => fsUnifStep P desc inp.powers b s) prog []
+  have hsplit : μ.toOuterMeasure {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1
+      fun k => ((repCache q x.2).lookup k).getD 0} ≤
+      μ.toOuterMeasure Ebad + μ.toOuterMeasure Ebrk :=
+    (μ.toOuterMeasure_mono fun ⟨algPrf, c₄⟩ ⟨⟨hrep, hver, hviol⟩, hmem⟩ => by
+      by_cases hbad : (algPrf, c₄) ∈ Ebad
+      · exact Or.inl hbad
+      · refine Or.inr ?_
+        have hc := cacheRepsValid_runWith_fsUnifStep P desc tSrs inp.powers hlen hpow prog hmem
+        cases hfind : findDisagreeingRep (P.G₀.order inp.desc) inp.powers.length algPrf c₄ with
+        | some _ =>
+            simpa only [Ebrk, Set.mem_ofPred_eq, fsExtractBreak, hfind] using
+              conflictBreak_sound P desc tSrs τ algPrf c₄ hrep hc hfind
+        | none =>
+            by_contra hnobrk
+            exact not_badCache_contradiction P spec n desc hdesc τ hqt hle algPrf c₄ hrep hc hbad
+              hfind (fsUnifStep_combined_keys_mem P desc tSrs inp.powers hlen hpow pubBytes
+                (prover.run n pub) hmem hrep) hver hviol
+              (by simpa only [Ebrk, Set.mem_ofPred_eq, fsExtractBreak, hfind] using hnobrk)).trans
+      (MeasureTheory.measure_union_le Ebad Ebrk)
+  have hprog := isQueryBounded_fsCombinedComp pubBytes hQ
   have hbadBound := toOuterMeasure_runWith_fsUnifStep_bad_le P desc tSrs (spec.d n) inp.powers
-    hlen hpow ω t (tP := tP) ((natDegree_plookupInterp_le t).trans (spec.d_le_tSrs n)) prog hprog
+    hlen hpow (spec.ω n desc : ZMod q) (plookupTableVec spec n desc) (tP := tP)
+    ((natDegree_plookupInterp_le _).trans (spec.d_le_tSrs n)) prog hprog
   have hclose := (closeTo_runWith_fsSampleExp_fsUnif P n desc inp.powers hprog).symm Ebrk
-  have heqBind : (runWith (fun (_, b) s => ProbComp.eval (fsSampleExpStep P n desc inp.powers b s))
-      prog []).toOuterMeasure Ebrk =
-      (ProbComp.eval (plookupFSToTranscriptBind P spec prover n inp)).toOuterMeasure
-        {out | IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out} := by
-    rw [plookupFSToTranscriptBind_eval_eq, PMF.toOuterMeasure_map_apply]
-    rfl
-  rw [heqBind, mul_one_div] at hclose
+  rw [plookupFSToTranscriptBind_eval_eq, PMF.toOuterMeasure_map_apply]
+  rw [mul_one_div] at hclose
   rw [show (Q + 4) * (4 * spec.d n + 3 * tSrs + 3 * (Q + 4) + 5) =
       (Q + 4) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17) by ring] at hbadBound
-  exact hsplit.trans ((add_le_add hbadBound hclose).trans_eq (by ring))
+  exact hsplit.trans ((add_le_add hbadBound hclose).trans_eq
+    ((add_comm _ _).trans (add_assoc _ _ _)))
 
 private theorem fsSoundBody_le_transcriptBindBody (P : PairingGroupFamily)
     (spec : PlookupKZGSpec P) (prover : PlookupFSAlgebraicProver P) (n Q : ℕ)
     (desc : P.G₀.Desc) (hdesc : desc ∈ (spec.setup n).support) (τ : ZMod (P.G₀.order desc))
-    (hQ : (prover.run n (fsPubInput P spec n
-      ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ,
-        P.G₁.encode desc (τ • P.G₁.generator desc)⟩)).IsQueryBounded Q) :
-    let q := P.G₀.order desc
-    let _ : NeZero q := ⟨Nat.Prime.ne_zero (P.G₀.prime_order desc)⟩
-    let tSrs := spec.tSrs n
-    let inp : BonehBoyenSig.QSDHInput P :=
-      ⟨desc, P.G₀.powerTable desc tSrs τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
-    let pub := fsPubInput P spec n inp
-    let pubBytes := (encPlookupKZGPublicInput P) pub
-    let dist : PlookupFSQuery → PMF (ZMod q) := fun _ => PMF.uniformOfFintype (ZMod q)
-    let soundBody := (runWith (fun arg => fsSoundStep P desc tSrs inp.powers arg.1 arg.2)
-      (prover.run n pub) []).bind fun (algPrf, cache₀) =>
-      let (kβ, kγ, kv, kζ) := plookupFSChallengeQueries pubBytes algPrf.proof
-      (memoize dist kβ cache₀).bind fun p₁ =>
-      (memoize dist kγ p₁.2).bind fun p₂ =>
-      (memoize dist kv p₂.2).bind fun p₃ =>
-      (memoize dist kζ p₃.2).bind fun p₄ =>
-      let ro : PlookupFSQuery → ZMod q := fun k => (p₄.2.lookup k).getD 0
-      let _ := Classical.propDecidable (IsPlookupFSCheat P spec n desc τ pubBytes algPrf ro)
-      PMF.pure (decide (IsPlookupFSCheat P spec n desc τ pubBytes algPrf ro))
-    let bindBody := (ProbComp.eval (plookupFSToTranscriptBind P spec prover n inp)).bind fun out =>
-      let _ := Classical.propDecidable (IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out)
-      PMF.pure (decide (IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out))
-    soundBody true ≤ bindBody true +
+    (hQ : (prover.run n (fsPubInput P spec n (fsQSDHInput P spec n desc τ))).IsQueryBounded Q) :
+    fsSoundBody P spec prover n desc τ true ≤ fsBindBody P spec prover n desc τ true +
       (((Q + 4 : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ n +
-        ((Q + 4 : ℕ) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17) : ℕ) / (q : ℝ≥0∞)) := by
-  intro q _ tSrs inp pub pubBytes dist soundBody bindBody
-  have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
-  by_cases hcond : 2 * spec.d n + 2 < q ∧ tSrs + 1 ≤ q
-  · rcases hcond with ⟨hqt, hle⟩
-    have hlen : inp.powers.length = tSrs + 1 := P.G₀.length_powerTable desc tSrs τ
-    have hpow : ∀ e ∈ inp.powers, e ∈ Set.range (P.G₀.encode desc) := fun e he => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-      exact ⟨_, (P.G₀.getElem_powerTable desc tSrs τ hi).symm⟩
-    let prog := fsCombinedComp pubBytes (prover.run n pub)
+        ((Q + 4 : ℕ) * (4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17) : ℕ) /
+          (P.G₀.order desc : ℝ≥0∞)) := by
+  by_cases hcond : 2 * spec.d n + 2 < P.G₀.order desc ∧ spec.tSrs n + 1 ≤ P.G₀.order desc
+  · have hlen := P.G₀.length_powerTable desc (spec.tSrs n) τ
+    have hpow : ∀ e ∈ P.G₀.powerTable desc (spec.tSrs n) τ, e ∈ Set.range (P.G₀.encode desc) :=
+      fun e he => let ⟨i, hi, h⟩ := List.mem_iff_getElem.mp he
+        ⟨_, (P.G₀.getElem_powerTable desc (spec.tSrs n) τ hi).symm.trans h⟩
     have h1 := runWith_fsCombinedComp_cheat_le P spec prover n desc τ
-    have hmap : (runWith (fun arg => fsSoundStep P desc tSrs inp.powers arg.1 arg.2) prog
-        []).toOuterMeasure
-          {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1 fun k => (x.2.lookup k).getD 0} =
-        (runWith (fun (_, b) s => fsUnifStep P desc inp.powers b s) prog []).toOuterMeasure
-          {x | IsPlookupFSCheat P spec n desc τ pubBytes x.1
-            fun k => ((repCache q x.2).lookup k).getD 0} := by
-      rw [← runWith_fsUnif_eq_fsSound P desc tSrs inp.powers hlen hpow prog,
-        PMF.toOuterMeasure_map_apply]
-      rfl
-    have h2 := fsUnifStep_combined_cheat_le P spec prover n Q desc hdesc τ hqt hle hQ
-    have hbind : (ProbComp.eval (plookupFSToTranscriptBind P spec prover n inp)).toOuterMeasure
-        {out | IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out} = bindBody true := by
-      classical
-      exact (Cslib.Probability.PMF.bind_pure_decide_apply_true _ _).symm
-    exact h1.trans (hmap.symm ▸ (h2.trans_eq (by rw [hbind])))
-  · have hqpos : 0 < q := (Fact.out : Nat.Prime q).pos
-    have h1 : soundBody true ≤ 1 := PMF.coe_le_one soundBody true
-    have hqle : q ≤ (Q + 4) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17) := by
-      have hge1 : 1 ≤ Q + 4 := by omega
-      have hle2 : 2 * spec.d n + 2 ≤ 4 * spec.d n + 3 * tSrs + 3 * Q + 17 := by omega
-      have hle3 : tSrs ≤ 4 * spec.d n + 3 * tSrs + 3 * Q + 17 := by omega
-      rcases not_and_or.mp hcond with h1' | h2'
-      · exact (by omega : q ≤ 2 * spec.d n + 2).trans (hle2.trans (Nat.le_mul_of_pos_left _ hge1))
-      · exact (by omega : q ≤ tSrs).trans (hle3.trans (Nat.le_mul_of_pos_left _ hge1))
+    dsimp only at h1
+    rw [← runWith_fsUnif_eq_fsSound P desc (spec.tSrs n) _ hlen hpow,
+      PMF.toOuterMeasure_map_apply] at h1
+    refine h1.trans ((fsUnifStep_combined_cheat_le P spec prover n Q desc hdesc τ
+      hcond.1 hcond.2 hlen hpow hQ).trans_eq ?_)
+    classical
+    rw [fsBindBody, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+  · have hqle : P.G₀.order desc ≤ (Q + 4) * (4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17) :=
+      (by omega : P.G₀.order desc ≤ 4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17).trans
+        (Nat.le_mul_of_pos_left _ (by omega))
     have hone : (1 : ℝ≥0∞) ≤
-        ((Q + 4) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17) : ℕ) / (q : ℝ≥0∞) := by
-      rw [ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
-        (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
-      exact Nat.cast_le.mpr hqle
-    exact h1.trans (hone.trans (le_add_self.trans le_add_self))
-
-private theorem tsum_pmf_mul_add_const {α : Type*} (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :
-    (∑' a, μ a * (f a + c)) = (∑' a, μ a * f a) + c := by
-  simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        ((Q + 4) * (4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17) : ℕ) /
+          (P.G₀.order desc : ℝ≥0∞) :=
+      (ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr (P.G₀.prime_order desc).ne_zero))
+        (Or.inl (ENNReal.natCast_ne_top _))).mpr
+        (by simpa only [one_mul] using Nat.cast_le.mpr hqle)
+    exact (PMF.coe_le_one _ true).trans (hone.trans (le_add_self.trans le_add_self))
 
 public section
 
@@ -453,15 +319,9 @@ bad-insertion escape loss bounded via `qsdhGuessGen`. -/
 theorem plookupFS_soundGame_le (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (prover : PlookupFSAlgebraicProver P) (n Q : ℕ)
     (hQ : ∀ desc ∈ (spec.setup n).support, ∀ τ : ZMod (P.G₀.order desc),
-      let pub : PlookupKZGPublicInput P :=
-        { desc := desc
-          g0Powers := P.G₀.powerTable desc (spec.tSrs n) τ
-          g1Gen := P.G₁.encode desc (P.G₁.generator desc)
-          g1Tau := P.G₁.encode desc (τ • P.G₁.generator desc)
-          d := spec.d n
-          ω := spec.ω n desc
-          table := spec.table n desc }
-      (prover.run n pub).IsQueryBounded Q) :
+      (prover.run n (fsPubInput P spec n
+        ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ,
+          P.G₁.encode desc (τ • P.G₁.generator desc)⟩)).IsQueryBounded Q) :
     (plookupFSSoundGame P spec prover n).succProbability ≤
       (plookupKZGTranscriptBindGame P spec.tSrs spec.setup
         (plookupFSToTranscriptBind P spec prover) n).succProbability +
@@ -469,64 +329,27 @@ theorem plookupFS_soundGame_le (P : PairingGroupFamily) (spec : PlookupKZGSpec P
           (((Q + 4 : ℕ) * (4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17) : ℕ) : ℝ≥0) *
             (BonehBoyenSig.qsdhGame P spec.tSrs spec.setup
               (BonehBoyenSig.qsdhGuessGen P) n).succProbability) := by
-  let tSrs := spec.tSrs n
-  let A : ℕ := (Q + 4) * (4 * spec.d n + 3 * tSrs + 3 * Q + 17)
+  let A : ℕ := (Q + 4) * (4 * spec.d n + 3 * spec.tSrs n + 3 * Q + 17)
   let ε : ℝ≥0∞ := ((Q + 4 : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ n
-  let invSum : ℝ≥0∞ := ∑' desc : P.G₀.Desc, spec.setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹
-  classical
-  have hmass : (plookupFSSoundGame P spec prover n) true ≤
-      (plookupKZGTranscriptBindGame P spec.tSrs spec.setup
-        (plookupFSToTranscriptBind P spec prover) n) true +
-      (ε + (A : ℝ≥0∞) * invSum) := by
-    simp only [plookupFSSoundGame, plookupKZGTranscriptBindGame, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure]
-    rw [PMF.bind_apply, PMF.bind_apply]
-    let fBind (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : ℝ≥0∞ :=
-      ((ProbComp.eval (plookupFSToTranscriptBind P spec prover n
-        ⟨desc, P.G₀.powerTable desc tSrs τ,
-          P.G₁.encode desc (τ • P.G₁.generator desc)⟩)).bind fun out =>
-        PMF.pure (@decide (IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out)
-          (Classical.propDecidable _))) true
-    let gBind (desc : P.G₀.Desc) : ℝ≥0∞ :=
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun τ =>
-        (ProbComp.eval (plookupFSToTranscriptBind P spec prover n
-          ⟨desc, P.G₀.powerTable desc tSrs τ,
-            P.G₁.encode desc (τ • P.G₁.generator desc)⟩)).bind fun out =>
-          PMF.pure (@decide (IsEncodedPlookupKZGTranscriptBreak P desc tSrs τ out)
-            (Classical.propDecidable _))) true
-    have hmulA : (∑' desc : P.G₀.Desc,
-        spec.setup n desc * ((A : ℝ≥0∞) * (P.G₀.order desc : ℝ≥0∞)⁻¹)) =
-        (A : ℝ≥0∞) * invSum := by
-      simp_rw [mul_left_comm (spec.setup n _)]
-      exact ENNReal.tsum_mul_left
-    have hsplit : (∑' desc : P.G₀.Desc, spec.setup n desc *
-        (gBind desc + (ε + (A : ℝ≥0∞) * (P.G₀.order desc : ℝ≥0∞)⁻¹))) =
-        (∑' desc : P.G₀.Desc, spec.setup n desc * gBind desc) +
-        (ε + (A : ℝ≥0∞) * invSum) := by
-      simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, hmulA]
-    change _ ≤ (∑' desc : P.G₀.Desc, spec.setup n desc * gBind desc) + (ε + (A : ℝ≥0∞) * invSum)
-    rw [← hsplit]
-    refine tsum_le_tsum fun desc => ?_
-    by_cases hd : desc ∈ (spec.setup n).support
-    · refine mul_le_mul_of_nonneg_left ?_ bot_le
-      dsimp only [gBind]
-      rw [PMF.bind_apply, PMF.bind_apply]
-      change _ ≤ (∑' τ : ZMod (P.G₀.order desc),
-          PMF.uniformOfFintype (ZMod (P.G₀.order desc)) τ * fBind desc τ) + _
-      rw [← tsum_pmf_mul_add_const (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) (fBind desc)]
-      refine tsum_le_tsum fun τ => mul_le_mul_of_nonneg_left ?_ bot_le
-      have hbody := fsSoundBody_le_transcriptBindBody P spec prover n Q desc hd τ (hQ desc hd τ)
-      simp only [ε, A, div_eq_mul_inv, tSrs, fBind]
-      simp only [div_eq_mul_inv, fsPubInput] at hbody
-      exact hbody
-    · simp [(PMF.apply_eq_zero_iff _ _).mpr hd]
-  have hguess := BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true P spec.tSrs spec.setup n
   rw [← ENNReal.coe_le_coe]
-  simp only [ENNReal.coe_add, ENNReal.coe_mul, Game.coe_succProbability_ennreal]
-  refine hmass.trans_eq ?_
-  dsimp only [ε, A, invSum, tSrs]
-  rw [← hguess, ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_pow]
-  simp only [ENNReal.coe_natCast, ENNReal.coe_ofNat]
+  simp only [ENNReal.coe_add, ENNReal.coe_mul, Game.coe_succProbability_ennreal,
+    ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_natCast,
+    ENNReal.coe_ofNat, BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true]
+  simp only [plookupFSSoundGame, plookupKZGTranscriptBindGame, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure]
+  rw [PMF.bind_apply, PMF.bind_apply]
+  refine (Cslib.Probability.PMF.tsum_mul_mono_support (spec.setup n)
+    (g := fun desc => ((PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind
+        (fsBindBody P spec prover n desc)) true +
+      ((A : ℝ≥0∞) * (P.G₀.order desc : ℝ≥0∞)⁻¹ + ε)) fun desc hd => ?_).trans_eq ?_
+  · refine Cslib.Probability.PMF.bind_apply_le_add_const_on_support _ true fun τ _ => ?_
+    rw [add_comm _ ε]
+    simpa only [fsSoundBody, fsMemoizeChallenges, fsQSDHInput, fsPubInput, PMF.bind_bind,
+      div_eq_mul_inv, A, ε] using
+      fsSoundBody_le_transcriptBindBody P spec prover n Q desc hd τ (hQ desc hd τ)
+  · simp_rw [mul_add (spec.setup n _) _ (_ + ε)]
+    rw [tsum_add, Cslib.Probability.PMF.tsum_mul_affine, add_comm ((A : ℝ≥0∞) * _)]
+    rfl
 
 end
 
@@ -536,26 +359,16 @@ private theorem fsPubInput_queryBound_of_descBound (P : PairingGroupFamily)
     (hdescLen : ∀ n, ∀ desc ∈ (spec.setup n).support, (P.G₀.encDesc desc).length ≤ upper n) :
     ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
       ∀ n, ∀ desc ∈ (spec.setup n).support, ∀ τ : ZMod (P.G₀.order desc),
-        let pub : PlookupKZGPublicInput P :=
-          { desc := desc
-            g0Powers := P.G₀.powerTable desc (spec.tSrs n) τ
-            g1Gen := P.G₁.encode desc (P.G₁.generator desc)
-            g1Tau := P.G₁.encode desc (τ • P.G₁.generator desc)
-            d := spec.d n
-            ω := spec.ω n desc
-            table := spec.table n desc }
-        (prover.run n pub).IsQueryBounded (Q n) := by
+        (prover.run n (fsPubInput P spec n (fsQSDHInput P spec n desc τ))).IsQueryBounded
+          (Q n) := by
   obtain ⟨c0, k0, hb0⟩ := P.G₀.exists_length_encode_le
   obtain ⟨c1, k1, hb1⟩ := P.G₁.toFamily.exists_length_encode_le
-  have hn : ComputableInPolyTime
-      (fun x : ℕ × (P.G₀.Desc × List (List Bool) × List Bool) => x.1)
-      (encProd encUnary (encProd P.G₀.encDesc (encProd (encList encBits) encBits))) encUnary := by
-    realize_ppt
+  let encIn := encProd encUnary (encProd P.G₀.encDesc (encProd (encList encBits) encBits))
+  have hn : ComputableInPolyTime Prod.fst encIn encUnary := by realize_ppt
   have hpubPT : ComputableInPolyTime
       (fun x : ℕ × (P.G₀.Desc × List (List Bool) × List Bool) =>
         (x.1, fsPubInput P spec x.1 ⟨x.2.1, x.2.2.1, x.2.2.2⟩))
-      (encProd encUnary (encProd P.G₀.encDesc (encProd (encList encBits) encBits)))
-      (encProd encUnary (encPlookupKZGPublicInput P)) :=
+      encIn (encProd encUnary (encPlookupKZGPublicInput P)) :=
     hn.prod (computableInPolyTime_fsPubInput P spec hn
       (BonehBoyenSig.encQSDHInput_mk_polyTime P (by realize_ppt) (by realize_ppt) (by realize_ppt)))
   obtain ⟨cPub, dPub, hpubLen⟩ := hpubPT.polyBounded_length.exists_le
@@ -567,19 +380,10 @@ private theorem fsPubInput_queryBound_of_descBound (P : PairingGroupFamily)
       (2 * ((spec.tSrs n + 1) * (2 * bound0 n + 1)) + 1 + bound1 n))
   let pubCap : ℕ → ℕ := fun n => cPub * (inpLen n + 1) ^ dPub
   let Q : ℕ → ℕ := fun n => cQ * (pubCap n + 1) ^ dQ
-  have hb0p : PolynomiallyBounded bound0 :=
-    (PolynomiallyBounded.const c0).mul ((hupper.add (.const 1)).pow k0)
-  have hpowp : PolynomiallyBounded (fun n => (spec.tSrs n + 1) * (2 * bound0 n + 1)) :=
-    (spec.tSrs_poly.add (.const 1)).mul (((PolynomiallyBounded.const 2).mul hb0p).add (.const 1))
-  have hinpP : PolynomiallyBounded inpLen :=
-    (((PolynomiallyBounded.const 2).mul .id).add (.const 1)).add
-      ((((PolynomiallyBounded.const 2).mul hupper).add (.const 1)).add
-        ((((PolynomiallyBounded.const 2).mul hpowp).add (.const 1)).add
-          ((PolynomiallyBounded.const c1).mul ((hupper.add (.const 1)).pow k1))))
-  have hQpoly : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const cQ).mul
-      ((((PolynomiallyBounded.const cPub).mul ((hinpP.add (.const 1)).pow dPub)).add (.const 1)).pow
-        dQ)
+  have _htSrs := spec.tSrs_poly
+  have hQpoly : PolynomiallyBounded Q := by
+    dsimp only [Q, pubCap, inpLen, bound0, bound1]
+    fun_prop
   refine ⟨Q, hQpoly, fun n desc hd τ => ?_⟩
   let powers := P.G₀.powerTable desc (spec.tSrs n) τ
   let uWord := P.G₁.encode desc (τ • P.G₁.generator desc)
@@ -591,12 +395,10 @@ private theorem fsPubInput_queryBound_of_descBound (P : PairingGroupFamily)
         (hb0 desc (τ ^ i • P.G₀.generator desc)).trans
           (Nat.mul_le_mul_left c0 (Nat.pow_le_pow_left (Nat.add_le_add_right hdu 1) k0))).trans
       (Nat.mul_le_mul_right _ (by simp [powers]))
-  have huLen : uWord.length ≤ bound1 n :=
-    (hb1 desc _).trans
-      (Nat.mul_le_mul_left c1 (Nat.pow_le_pow_left (Nat.add_le_add_right hdu 1) k1))
-  have hinpLe : (encProd encUnary (encProd P.G₀.encDesc (encProd (encList encBits) encBits))
-      (n, desc, powers, uWord)).length ≤ inpLen n := by
-    simp only [inpLen, length_encProd, encUnary_apply, List.length_replicate,
+  have huLen : uWord.length ≤ bound1 n := (hb1 desc _).trans
+    (Nat.mul_le_mul_left c1 (Nat.pow_le_pow_left (Nat.add_le_add_right hdu 1) k1))
+  have hinpLe : (encIn (n, desc, powers, uWord)).length ≤ inpLen n := by
+    simp only [encIn, inpLen, length_encProd, encUnary_apply, List.length_replicate,
       Turing.MultiTapeTM.encBits_apply]
     omega
   have hpubLe : ((encProd encUnary (encPlookupKZGPublicInput P))

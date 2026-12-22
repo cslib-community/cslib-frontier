@@ -1261,7 +1261,7 @@ example (algPrf : PlookupFSAlgProof) :
     let p₁ : List Bool × List ℕ := (c3, [3])
     let p₂ : List Bool × List ℕ := (c3, [0, 1])
     let hcol : PlookupFSAlgProof :=
-      ⟨⟨c3, c3, c3, c3, c3, (buildHonestBreakOpenings testPairing p37 powers 0 0 algPrf [])⟩,
+      ⟨⟨c3, c3, c3, c3, c3, algPrf.proof.opens⟩,
         [3], [0, 1], [3], [3], [3]⟩
     findDisagreeingRep 37 powers.length hcol [] = some (p₁, p₂) ∧
       IsEncodedPlookupKZGTranscriptBreak testPairing p37 4 3
