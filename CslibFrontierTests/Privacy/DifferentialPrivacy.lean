@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
@@ -14,8 +15,10 @@ import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivateSQ
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
+import CslibFrontierTests.StatisticalQuery
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -1169,3 +1172,104 @@ example :
   exact ⟨hm_true, hm_false, hkl1, hkl2, hkl_sum, hmi_unrounded, hmi1, hmi0⟩
 
 end CslibFrontierTests.Privacy.InformationBounds
+
+namespace CslibFrontierTests.Privacy.PrivateSQ
+
+open Cslib Cslib.Privacy Cslib.MachineLearning Cslib.MachineLearning.StatisticalQuery
+open Cslib.MachineLearning.PACLearning Cslib.Probability CslibFrontierTests.StatisticalQuery
+open Finset
+open scoped NNReal
+
+/-- `quantizedQuerySum` attains Hamming sensitivity `1` on `signQuery`. -/
+example :
+    ∃ s₁ s₂ : Fin 1 → Unit × Bool, HammingAdjacent s₁ s₂ ∧
+      |(quantizedQuerySum signQuery s₁ : ℝ) - (quantizedQuerySum signQuery s₂ : ℝ)| = 1 := by
+  refine ⟨fun _ => ((), true), fun _ => ((), false), fun i _ j _ => Subsingleton.elim i j, ?_⟩
+  have h1 : quantizedQuerySum signQuery (fun _ : Fin 1 => ((), true)) = -1 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 1, signQuery () true) / 2 = (-1 : ℝ) / 2 := by
+      simp [signQuery, BitString.signVal_true]
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  have h2 : quantizedQuerySum signQuery (fun _ : Fin 1 => ((), false)) = 0 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 1, signQuery () false) / 2 = (1 : ℝ) / 2 := by
+      simp [signQuery, BitString.signVal_false]
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  rw [h1, h2]
+  norm_num
+
+/-- With zero noise on a block of 4 `true`-labelled examples, `privateSimulateDet` on `signLearner`
+returns `fun _ => true`. -/
+example :
+    privateSimulateDet 1 (fun _ => 0) (fun _ _ => ((), true) : Fin 1 → Fin 4 → Unit × Bool)
+      signLearner = fun _ => true := by
+  have hq : quantizedQuerySum signQuery (fun _ : Fin 4 => ((), true)) = -2 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 4, signQuery () true) / 2 = (-2 : ℝ) := by
+      simp [signQuery, BitString.signVal_true]; norm_num
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  have hn : noisyEmpirical signQuery (fun _ : Fin 4 => ((), true)) 0 = -3 / 4 := by
+    rw [noisyEmpirical_eq, hq]; norm_num
+  rw [signLearner, privateSimulateDet_query_bind, hn, privateSimulateDet_pure]
+  funext
+  simp only [decide_eq_true_eq]
+  norm_num
+
+/-- Non-vacuous private SQ witness for `signLearner` (`q = 1`, `m = 256`) via
+`privateSimulate_of_sampleSize`: pure `(1, 0)`-DP with valid budget and randomized
+`(1/4, 1/2)`-PAC learning. -/
+example :
+    DifferentiallyPrivateWithValidBudget HammingAdjacent
+      (privateSimulateLearner signLearner 1 256 (by norm_num : (0 : ℝ) < 1)) 1 0 ∧
+    IsRPACLearnerFor.{0, 0, 0} (1 * 256) ⟨1 / 4, by norm_num, by norm_num⟩
+      ⟨1 / 2, by norm_num, by norm_num⟩ constants (realizable (PMF.pure ()) constants) := by
+  have hlog : Real.log (4 * (1 : ℝ) / (1 / 2 : ℝ)) ≤ 7 := by
+    have h8 : (4 * (1 : ℝ) / (1 / 2 : ℝ)) = 8 := by norm_num
+    rw [h8]
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 8)]
+  refine privateSimulate_of_sampleSize (by norm_num : (0 : ℝ) < 1 / 2)
+    (signLearner_learns.mono subset_rfl (by norm_num) le_rfl
+      (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0)))
+    signLearner_isQueryBounded (by norm_num : (0 : ℝ) < 1) ?_ ?_
+  · push_cast
+    rw [show ((1 / 2 : ℝ) ^ 2) = 1 / 4 by norm_num]
+    linarith
+  · push_cast; linarith
+
+/-- Non-vacuous multi-query private SQ witness for `lowDegree (Fin 3) 1` (`q = 4`, `m = 4096`):
+pure `(1, 0)`-differential privacy with valid budget and randomized `(1/4, 1/2)`-PAC learning of
+degree-`≤ 1` parities on 3 bits. -/
+example :
+    DifferentiallyPrivateWithValidBudget HammingAdjacent
+      (privateSimulateLearner (lowDegree (Fin 3) 1) 4 4096 (by norm_num : (0 : ℝ) < 1)) 1 0 ∧
+    IsRPACLearnerFor.{0, 0, 0} (4 * 4096) ⟨1 / 4, by norm_num, by norm_num⟩
+      ⟨1 / 2, by norm_num, by norm_num⟩
+      {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}
+      (realizable (PMF.uniformOfFintype (Fin 3 → Bool))
+        {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}) := by
+  have hcard : #{S : Finset (Fin 3) | #S ≤ 1} = 4 := by decide
+  have hq : OracleComp.IsQueryBounded (lowDegree (Fin 3) 1) 4 := by
+    simpa only [hcard] using isQueryBounded_lowDegree (ι := Fin 3) 1
+  have hlearns : Learns (lowDegree (Fin 3) 1) (PMF.uniformOfFintype (Fin 3 → Bool))
+      {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S} (1 / 4) ((1 / 4 : ℝ≥0) : ℝ) := by
+    have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
+    rw [hcard] at h
+    simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using
+      (by norm_num at h; exact h : Learns _ _ _ (1 / 4) (1 / 4))
+  refine isRPACLearnerFor_of_privateSimulate hlearns hq (by norm_num : (0 : ℝ) < 1) ?_
+  have hexp32 : Real.exp (-32 : ℝ) ≤ 1 / 33 := by
+    rw [Real.exp_neg]
+    have h33 : (33 : ℝ) ≤ Real.exp 32 := by linarith [Real.add_one_le_exp (32 : ℝ)]
+    rw [inv_le_comm₀ (Real.exp_pos 32) (by norm_num)]
+    linarith
+  have h1 : Real.exp (-((4096 : ℕ) * (1 / 4 : ℝ) ^ 2) / 8) ≤ 1 / 33 := by
+    exact (Real.exp_le_exp.mpr (by norm_num)).trans hexp32
+  have h2 : Real.exp (-(1 : ℝ) * ((4096 : ℕ) * (1 / 4 : ℝ) / 4 - 1 / 2)) ≤ 1 / 33 := by
+    exact (Real.exp_le_exp.mpr (by norm_num)).trans hexp32
+  push_cast
+  linarith
+
+end CslibFrontierTests.Privacy.PrivateSQ
