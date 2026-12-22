@@ -36,13 +36,23 @@ register_result "polynomial-calculus-graph-ordering-principle-degree" where
     Cslib.Logic.PL.PC.graphOrderingCluster_isBoundaryExpander,
     Cslib.Logic.PL.CNF.not_satisfiable_graphOrdering
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
-    statements with the text of the J. ACM version of Theorem 5.3, Definition 5.2, the formula \
-    (5.1) and the proof of Theorem 5.3 (the sets V_v, the respectful assignments making a \
-    neighbour minimal or u maximal, overlap 2), and with the remarks after it; the Galesi–Lauria \
-    paper the theorem is credited to was not read, and the proof of Corollary 4.14 was not \
-    checked beyond the generalisation recorded in expansion-pseudo-reduction."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check: chris-ai1-src-20955, SOURCE \
+    PASS at 9d3e86cabca5d6efa78faa4a7c94f1d73affc204 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20955#issuecomment-7968500991), \
+    a six-point check by a non-author in a context separate from the code review. It read the \
+    authors' public copy of the J. ACM paper (sections 2.1-2.2, Definitions 4.1-4.9, Theorem \
+    4.11, Corollaries 4.12 and 4.14, Lemma 4.20 to the end of the proof of Corollary 4.14, \
+    equation (5.1), Definition 5.2 and Theorem 5.3 with its proof, pp. 37:5-37:8, 37:19-37:23, \
+    37:26-37:36) and the four registered theorems with the definitions they name, and accepted \
+    these deviations: the bound one degree weaker than Deg > delta s / 4; the formal system of \
+    Definition 2.2 against the multilinear system of the source from p. 37:8; separate PCR \
+    statements, which the source covers by its remark that PC and PCR degrees agree (p. 37:7); \
+    every graph and not only non-bipartite ones; real s >= 1; the unused variables (i, i); and \
+    the toBoolPolys corollaries. Its two wording corrections (PCR, multilinear) were made in the \
+    commits after that head, as a wording delta. Not checked by it: the Galesi-Lauria paper, the \
+    publisher's version, the Lean proofs as code and the hypercube example's proof. Agent review \
+    is not human review."
   scope := "DEVIATION FROM THE SOURCE: the degree bound is one degree weaker than Theorem 5.3's \
     (degree > c s / 4, from Corollary 4.14 with overlap 2); here 2 (K + 1) ≤ c s / 2 excludes \
     degree K, so refutations have degree ≥ ⌊c s / 4⌋ and not > c s / 4. It is not a rounding of \
