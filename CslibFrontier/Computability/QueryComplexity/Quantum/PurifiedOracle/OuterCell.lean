@@ -7,21 +7,23 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Cell
+import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
-# Selecting a second cell from the value of a uniform cell
+# Selecting a cell from the value of a uniform cell
 
-The value `y` at a uniform cell `z` selects a distinct cell `c y`. The selection is
+The value `y` at a uniform cell `z` selects a cell `c y`. The selection is
 injective. A single-cell score bound at `c y` controls the contribution from the
 uniform part there. The total occupation controls the remaining part.
 
-The proof works with table slices and never measures `z`.
+If some value selects `z` itself, the score hypothesis already bounds the average
+over `z` for every setting of the other cells. In that case the occupation term
+is unnecessary. The proof works with table slices and never measures `z`.
 
 ## Main results
 
-* `slice_update_of_uniformAt` shows that the slice of a state uniform at `z` is independent
-  of the value at `z`.
 * `sum_mul_norm_sq_slice_le_of_outerCell` bounds the table score using the total occupation.
   For a sparse state, `sum_norm_sq_occupiedAt_le` supplies this hypothesis.
 -/
@@ -47,30 +49,12 @@ variable [Fintype X] [DecidableEq X] [∀ x, Fintype (V x)]
 /-- Averaging a function over a fresh value at a fixed address preserves the sum over tables. -/
 private theorem resample (x : X) (f : Table V → ℝ) :
     ∑ T, f T = (Fintype.card (V x) : ℝ)⁻¹ * ∑ T, ∑ v, f (update T x v) := by
-  cases isEmpty_or_nonempty (Table V) with
-  | inl _ => simp
-  | inr ht =>
-    let _ : Nonempty (V x) := ht.map fun T => T x
-    have h : Involutive fun p : Table V × V x => (update p.1 x p.2, p.1 x) := by
-      rintro ⟨T, v⟩
-      simp
-    have he := Equiv.sum_comp (h.toPerm _) (fun p => f p.1)
-    rw [Fintype.sum_prod_type, Fintype.sum_prod_type] at he
-    change ∑ T, ∑ v, f (update T x v) = _ at he
-    rw [he]
-    simp only [Finset.sum_const, card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-    rw [inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  rw [← Fintype.card_smul_expect, ← Fintype.expect_expect_update_pi f x,
+    Fintype.card_smul_expect]
+  simp only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul, Finset.mul_sum]
 
 variable [∀ x, DecidableEq (V x)] [Fintype D] [DecidableEq D]
   {z : X} {c : V z → X} {ξ : EuclideanSpace ℂ (D × Table V)}
-
-/-- At a uniform cell the slice is independent of the cell value. -/
-theorem slice_update_of_uniformAt {x : X} (h : (uniformAt V D x).toEuclideanLin ξ = ξ)
-    (T : Table V) (v : V x) : slice ξ (update T x v) = slice ξ T := by
-  ext d
-  rw [slice_apply, slice_apply, ← h, uniformAt_toEuclideanLin_apply,
-    uniformAt_toEuclideanLin_apply]
-  simp only [update_idem]
 
 private theorem norm_sq_selectSlice (u : V z → EuclideanSpace ℂ (D × Table V))
     (hu : ∀ y, (uniformAt V D z).toEuclideanLin (u y) = u y) :
@@ -101,6 +85,20 @@ private theorem uniform_score_bound (hc : ∀ y, c y ≠ z) {Γ : Table V → �
     simp only [ite_true, hu, ← Finset.sum_mul, ← mul_assoc]
     exact mul_le_mul_of_nonneg_right (hΓ T) (sq_nonneg _)
   · simp [h]
+
+/-- If some value selects the uniform cell itself, resample just that cell. -/
+private theorem self_score_bound {Γ : Table V → ℝ} {ε : ℝ} {y : V z} (hy : c y = z)
+    (hΓ : ∀ T, (Fintype.card (V (c (T z))) : ℝ)⁻¹ *
+      ∑ v, Γ (update T (c (T z)) v) ≤ ε)
+    (hz : (uniformAt V D z).toEuclideanLin ξ = ξ) :
+    ∑ T, Γ T * ‖slice ξ T‖ ^ 2 ≤ ε * ‖ξ‖ ^ 2 := by
+  rw [resample z, norm_sq_eq_sum_slice, Finset.mul_sum, Finset.mul_sum]
+  refine sum_le_sum fun T _ => ?_
+  have h := hΓ (update T z y)
+  rw [update_self, hy] at h
+  simp only [update_idem] at h
+  simp only [slice_update_of_uniformAt hz, ← Finset.sum_mul, ← mul_assoc]
+  exact mul_le_mul_of_nonneg_right h (sq_nonneg _)
 
 private theorem occupied_bound (hinj : Injective c)
     (hz : (uniformAt V D z).toEuclideanLin ξ = ξ) {k : ℝ}
@@ -148,7 +146,7 @@ private theorem norm_le_sqrt_mul {a b c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c)
 squared norm. If the score averages at most `ε` over the cell `c (T z)` for each fixed
 choice of the other entries, its expectation on a normalized state is at most
 `(√ε + √(k / |V z|))²`. The statement also covers unnormalized branches. -/
-theorem sum_mul_norm_sq_slice_le_of_outerCell (hinj : Injective c) (hc : ∀ y, c y ≠ z)
+theorem sum_mul_norm_sq_slice_le_of_outerCell (hinj : Injective c)
     {Γ : Table V → ℝ} {ε k : ℝ} (hΓ₀ : ∀ T, 0 ≤ Γ T) (hΓ₁ : ∀ T, Γ T ≤ 1)
     (hΓ : ∀ T, (Fintype.card (V (c (T z))) : ℝ)⁻¹ *
       ∑ v, Γ (update T (c (T z)) v) ≤ ε)
@@ -160,6 +158,16 @@ theorem sum_mul_norm_sq_slice_le_of_outerCell (hinj : Injective c) (hc : ∀ y, 
     rw [Fintype.sum_empty]
     positivity
   | inr ht =>
+    obtain ⟨T⟩ := ht
+    have hε : 0 ≤ ε :=
+      (mul_nonneg (by positivity) (sum_nonneg fun _ _ => hΓ₀ _)).trans (hΓ T)
+    by_cases hc : ∃ y, c y = z
+    · obtain ⟨y, hy⟩ := hc
+      refine (self_score_bound hy hΓ hz).trans ?_
+      apply mul_le_mul_of_nonneg_right _ (sq_nonneg _)
+      exact (Real.sq_sqrt hε).symm.le.trans
+        (pow_le_pow_left₀ (Real.sqrt_nonneg _) (le_add_of_nonneg_right (Real.sqrt_nonneg _)) 2)
+    have hc : ∀ y, c y ≠ z := not_exists.mp hc
     let η := selectSlice z (fun y => (uniformAt V D (c y)).toEuclideanLin ξ)
     let ρ := selectSlice z (fun y => (occupiedAt V D (c y)).toEuclideanLin ξ)
     have he : η + ρ = ξ := by
@@ -169,9 +177,6 @@ theorem sum_mul_norm_sq_slice_le_of_outerCell (hinj : Injective c) (hc : ∀ y, 
       rw [← LinearMap.add_apply, ← map_add, uniformAt_add_occupiedAt, Matrix.toLpLin_one,
         LinearMap.id_apply]
     have hη : ‖(scoreOp Γ).toEuclideanLin η‖ ≤ √ε * ‖ξ‖ := by
-      obtain ⟨T⟩ := ht
-      have hε : 0 ≤ ε :=
-        (mul_nonneg (by positivity) (sum_nonneg fun _ _ => hΓ₀ _)).trans (hΓ T)
       apply norm_le_sqrt_mul (norm_nonneg _) (norm_nonneg _)
       rw [norm_sq_scoreOp _ hΓ₀]
       refine (uniform_score_bound hc hΓ ?_).trans (mul_le_mul_of_nonneg_left
