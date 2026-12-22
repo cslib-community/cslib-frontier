@@ -144,8 +144,9 @@ def Builder (k C : ℕ) (program : Code .exact ((NativeOrdered.Registers k + 23)
         ∀ z < base, y.mem z = mem z
 
 
-/-- One fixed machine constructs the graph descriptors, tests the guesses, writes all announced
-widths and returns the acceptance bit in its last register bank. -/
+/-- One fixed machine builds the descriptors, tests the guesses and returns the acceptance
+bit in its last register bank. It computes widths with out-of-rectangle words replaced by
+zero. On acceptance these are the announced widths. -/
 theorem exists_deciding_builder : ∃ (k C : ℕ)
     (p : Code .exact ((NativeOrdered.Registers k + 23) + 53)),
     Builder k C p := by
