@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Analysis.Normed.Group.AddCircle
 
 /-!
