@@ -46,19 +46,11 @@ local notation "args" => incidentArguments L N hn nl slots term v
 local notation "fields" => refreshFields L N ports hn nl slots v term order
 
 /-- Resolve the incident records and padded per-copy chunks of a refresh port. -/
-@[expose] def refreshSelector (number : (T).table.PortParameter → ℕ) : SelectorMap where
-  copies := (T).copies
-  headerBits := (T).headerWidth
-  selectors := (T).table.count
-  anchor := inc.symm ⟨((here).2, (T).anchor), Or.inl rfl⟩
-  supply := List.ofFn fun i => fieldSrc fields ((fields).getD (order (.arc (inc i))) [])
-  widths := List.ofFn fun i => List.ofFn fun sel => (T).table.width sel (inc i).val
-  checks := ((List.finRange (2 ^ p)).flatMap fun a => List.ofFn fun x : Fin b =>
-    (List.ofFn fun sel => (T).table.width sel (a, dirs.symm x), (T).payload (a, dirs.symm x))).dedup
-  demand := List.ofFn fun i : Fin (T).copies =>
-    fieldSrc fields (demandPieces L N ports hn nl slots v term order ties i)
-  table := List.ofFn fun sel => List.ofFn fun x =>
-    number ((T).table.decodePortKey inc ties sel x)
+@[expose] def refreshSelector (number : (T).table.PortParameter → ℕ) : SelectorMap :=
+  SelectorMap.tabulatedPort (T) (here).2 number inc ties dirs
+    (List.ofFn fun i => fieldSrc fields ((fields).getD (order (.arc (inc i))) []))
+    (List.ofFn fun i : Fin (T).copies =>
+      fieldSrc fields (demandPieces L N ports hn nl slots v term order ties i))
 
 local notation "next" => L.refresh ports hn nl slots
 
@@ -75,14 +67,15 @@ theorem encodes_refreshSelector (number : (T).table.PortParameter → ℕ) :
     (refreshSelector L N ports hn nl slots v term order inc ties dirs number).Encodes
       ((preparedTerm (hn := hn) (nl := nl) (slots := slots) term).selectParameters v z bits ())
       number env := by
+  unfold refreshSelector
   refine SelectorMap.encodes_tabulatedPort (T) (here).2
-    ((P).localEnds (here) z (args bits).out (args bits).inc) (args bits).internal _ _
-    number inc ties dirs rfl rfl rfl ?_ rfl rfl rfl ?_ rfl
-  · simp only [SelectorMap.supplyBits, refreshSelector, List.map_ofFn]
+    ((P).localEnds (here) z (args bits).out (args bits).inc) (args bits).internal
+    number inc ties dirs _ _ _ ?_ ?_
+  · simp only [List.map_ofFn]
     refine congrArg List.ofFn (funext fun i => ?_)
     exact read_refreshFields L N ports hn nl slots v term order bits z (.arc (inc i))
   · intro i
-    simp only [refreshSelector, List.getD_ofFn]
+    simp only [List.getD_ofFn]
     exact read_demandPieces L N ports hn nl slots v term order ties bits z i
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
