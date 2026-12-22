@@ -19,7 +19,7 @@ register_result "sardinas-patterson-finite-word-codes" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 3.2 (finite-language, unrestricted-concatenation specialization)",
-      locator := "Section 4, p. 533" },
+      locator := "Section 3, p. 527 (Theorem 3.2); Section 4, p. 533" },
     { paper := SardinasPatterson1953,
       theorem := unverified,
       locator := "pp. 104–108" }
@@ -44,6 +44,7 @@ register_result "sardinas-patterson-finite-word-codes" where
     `instDecidableIsUniquelyDecodableFinset`) for any finite code `C : Finset (List α)` with \
     `[DecidableEq α]`, and its prefix-code specialization (`initialResiduals_eq_empty_iff`, \
     `reachResiduals_eq_empty_iff`). Formalizes the finite-language, unrestricted-concatenation \
-    specialization of Theorem 3.2 noted in Jürgensen and Konstantinidis (1997, Section 4, \
-    p. 533); primary full texts were not locally inspected, so independent source review \
-    remains pending."
+    specialization of Theorem 3.2 (Jürgensen and Konstantinidis 1997, Section 3, p. 527), \
+    which Section 4, p. 533 names as the Sardinas–Patterson theorem. The chapter supports \
+    the decidability statement for finite languages; the residual characterization itself \
+    is from SardinasPatterson1953, whose text has not been inspected."

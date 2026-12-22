@@ -19,7 +19,7 @@ register_result "dependence-system-hierarchy-collapse" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Finite bounds in Proposition 7.1 and Theorem 7.5(b), and Theorem 7.6(a)",
-      locator := "Section 7, pp. 565–566" }
+      locator := "Section 7, pp. 562 and 565–566" }
   ]
   theorems := [
     Cslib.Language.isMIndependent_iff_exists_notMem,

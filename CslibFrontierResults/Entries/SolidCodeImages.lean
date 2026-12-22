@@ -23,10 +23,10 @@ register_result "solid-codes-morphic-images" where
   ]
   theorems := [
     Cslib.Language.forall_isSolid_image_iff,
-    Cslib.Language.IsSolid.image,
-    Cslib.Language.IsSolid.exists_eq_take_of_flatten_eq
+    Cslib.Language.IsSolid.image
   ]
   corollaries := [
+    Cslib.Language.IsSolid.exists_eq_take_of_flatten_eq,
     Cslib.Language.isSolid_iff_forall_pair
   ]
   review := .recorded

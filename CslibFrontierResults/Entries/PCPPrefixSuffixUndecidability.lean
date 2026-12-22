@@ -21,7 +21,7 @@ register_result "pcp-prefix-suffix-code-undecidability" where
     { paper := JurgensenKonstantinidis1997,
       theorem := "proof sketch of Theorem 9.5 (PCP reduction steps for prefix, suffix, bifix, 4-ps \
         and infix codes)",
-      locator := "Section 9, pp. 581–582" }
+      locator := "Section 3, p. 529; Section 9, pp. 581–582" }
   ]
   theorems := [
     Cslib.Language.PCPCode.not_computablePred_isPrefixFree_pcpPrefixLanguage,
