@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -37,6 +36,8 @@ statements assumes a coordinate: an unbiased Boolean function has at least one.
 
 ## Main results
 
+* `Cslib.BitString.totalInfluence_le_card_mul_of_forall_influence_le`: `I[f] ≤ n M` when every
+  influence is at most `M`.
 * `Cslib.BitString.two_mul_expect_sub_expect_sq_sub_levelWeight_one_le_totalInfluence`:
   `2 Var[f] - W¹[f] ≤ I[f]` for every real function.
 * `Cslib.BitString.exists_one_div_card_le_influence_of_expect_eq_zero`: Exercise 2.29(a).
@@ -86,24 +87,33 @@ private theorem one_le_totalInfluence_of_expect_eq_zero (f : (ι → Bool) → B
   have h := expect_sub_expect_sq_le_totalInfluence (fun x => signVal (f x))
   rwa [expect_sub_expect_sq_signVal, hf, zero_pow two_ne_zero, sub_zero] at h
 
+/-- An unbiased Boolean function has a coordinate: with none, its total influence would be `0`. -/
+private theorem nonempty_of_expect_signVal_eq_zero (f : (ι → Bool) → Bool)
+    (hf : 𝔼 x, signVal (f x) = 0) : Nonempty ι := by
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · have hI := one_le_totalInfluence_of_expect_eq_zero f hf
+    norm_num [totalInfluence] at hI
+  · exact hι
+
+/-- If every influence is at most `M`, the total influence is at most `n M`. -/
+theorem totalInfluence_le_card_mul_of_forall_influence_le {f : (ι → Bool) → ℝ} {M : ℝ}
+    (h : ∀ i, influence i f ≤ M) : totalInfluence f ≤ Fintype.card ι * M :=
+  (sum_le_sum fun i _ => h i).trans_eq (by rw [sum_const, card_univ, nsmul_eq_mul])
+
 /-- **Exercise 2.29(a)**: an unbiased Boolean function, read as signs, has a coordinate of
 influence at least `1 / n`, that is `MaxInf[f] ≥ 1 / n` [O'Donnell, Exercise 2.29(a)][ODonnell2014].
-By the Poincaré inequality the `n` influences sum to at least the variance `1`. -/
+By the Poincaré inequality `1 = Var[f] ≤ I[f] ≤ n MaxInf[f]`. -/
 theorem exists_one_div_card_le_influence_of_expect_eq_zero (f : (ι → Bool) → Bool)
     (hf : 𝔼 x, signVal (f x) = 0) :
     ∃ i, 1 / (Fintype.card ι : ℝ) ≤ influence i (fun x => signVal (f x)) := by
+  have := nonempty_of_expect_signVal_eq_zero f hf
+  obtain ⟨i, hi⟩ := Finite.exists_max (fun i => influence i (fun x => signVal (f x)))
+  refine ⟨i, ?_⟩
   have hI := one_le_totalInfluence_of_expect_eq_zero f hf
-  by_contra h
-  push Not at h
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · norm_num [totalInfluence] at hI
-  · have hn : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-    have hlt : totalInfluence (fun x => signVal (f x)) < 1 :=
-      calc totalInfluence (fun x => signVal (f x))
-          _ < ∑ _i : ι, 1 / (Fintype.card ι : ℝ) :=
-            sum_lt_sum_of_nonempty univ_nonempty fun i _ => h i
-          _ = 1 := by rw [sum_const, card_univ, nsmul_eq_mul]; field_simp
-    linarith
+  have hup := totalInfluence_le_card_mul_of_forall_influence_le hi
+  have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  rw [div_le_iff₀ hn]
+  linarith
 
 /-- **Exercise 2.29(b)**: if every influence of an unbiased Boolean function, read as signs, is
 at most `M`, then `I[f] ≥ 2 - n M²`; with `M = MaxInf[f]` this is `I[f] ≥ 2 - n MaxInf[f]²`
@@ -135,9 +145,7 @@ theorem exists_two_div_card_sub_four_div_card_sq_le_influence_of_expect_eq_zero
     ∃ i, 2 / (Fintype.card ι : ℝ) - 4 / (Fintype.card ι : ℝ) ^ 2 ≤
       influence i (fun x => signVal (f x)) := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have hI := one_le_totalInfluence_of_expect_eq_zero f hf
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · norm_num [totalInfluence] at hI
+  have := nonempty_of_expect_signVal_eq_zero f hf
   obtain ⟨i, hi⟩ := Finite.exists_max (fun i => influence i F)
   refine ⟨i, ?_⟩
   set M := influence i F
@@ -145,8 +153,7 @@ theorem exists_two_div_card_sub_four_div_card_sq_le_influence_of_expect_eq_zero
   have hn : 1 ≤ n := Nat.one_le_cast.2 Fintype.card_pos
   have hM0 : 0 ≤ M := influence_nonneg i F
   have hlow := two_sub_card_mul_sq_le_totalInfluence_of_expect_eq_zero f hf hi
-  have hup : totalInfluence F ≤ n * M :=
-    (sum_le_sum fun j _ => hi j).trans_eq (by rw [sum_const, card_univ, nsmul_eq_mul])
+  have hup : totalInfluence F ≤ n * M := totalInfluence_le_card_mul_of_forall_influence_le hi
   -- `2 ≤ n M + n M²`; with `u = n² M`, multiplying by `n³` gives `2 n³ ≤ n² u + u²`.
   have h2 : 2 * n ^ 3 ≤ n ^ 2 * (n ^ 2 * M) + (n ^ 2 * M) ^ 2 := by
     have hn3 : 0 ≤ n ^ 3 := by positivity

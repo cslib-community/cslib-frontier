@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.MaxInfluence
 -/
 
 register_result "odonnell-unbiased-max-influence" where
-  title := "An unbiased Boolean function has maximum influence at least 1/n and 2/n − 4/n²"
+  title := "Unbiased Boolean functions: MaxInf ≥ 1/n, I[f] ≥ 2 − n MaxInf², and MaxInf ≥ 2/n − 4/n²"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 2.29",
