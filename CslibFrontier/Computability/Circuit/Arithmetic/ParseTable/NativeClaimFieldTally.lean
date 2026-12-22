@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorFieldTally
 public import CslibFrontier.Computability.WordRAM.ListArray
+import CslibFrontier.Computability.WordRAM.ArraySum
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -21,6 +22,15 @@ that row without writing to memory. The outer loop raises each scalar to the
 corresponding exponent and accumulates the product through the field tables.
 A final lookup applies the chosen coordinate. The code is independent of the
 field, the dimensions and the addresses, which come from a nine-word header.
+
+The namespace is the field component of the planned NativeFixedTallyCartier
+program. Unlike the literal-address scan in CompressorFieldTally, this program
+takes all table addresses at run time. Both scans use the same table semantics.
+
+## Main definitions
+
+* `TallyCfg` and `TallyCfg.words` describe the nine-word header.
+* `code` scans all rows within the instruction budget `ticks`.
 
 ## Main results
 
@@ -83,7 +93,7 @@ abbrev zeroReg : Fin 16 := 10
 /-- Register holding constant `1` at exit (bound of the fair coin draw). -/
 abbrev unitReg : Fin 16 := 11
 private abbrev expReg : Fin 16 := 12
-private abbrev remJ : Fin 16 := 13
+private abbrev rowEnd : Fin 16 := 13
 private abbrev tmp : Fin 16 := 14
 private abbrev valReg : Fin 16 := 15
 
@@ -104,19 +114,17 @@ private def initB : Code .exact 16 := ram_exact[
   cAPtr ← *cfgReg
 ]
 
-private def sumBody : Code .exact 16 := ram_exact[
-  tmp ← *cAPtr; expReg ← expReg + tmp; cAPtr ← cAPtr + unitReg; remJ ← remJ - unitReg
-]
+private abbrev sumBank : Fin 5 → Fin 16 := ![cAPtr, rowEnd, unitReg, tmp, expReg]
 
 private def sumLoop : Code .exact 16 :=
-  .seq ram_exact[expReg ← zeroReg; remJ ← jCount] (.loop (.lt zeroReg remJ) sumBody)
+  .seq ram_exact[expReg ← zeroReg; rowEnd ← cAPtr + jCount] (ArraySum.code.rename sumBank)
 
 private def reduceCode : Code .exact 16 :=
   .branch (.eq expReg zeroReg) (.op (.copy tmp tmp))
     ram_exact[expReg ← expReg - unitReg; expReg ← expReg % qSub1; expReg ← expReg + unitReg]
 
 private def stepPow : Code .exact 16 := ram_exact[
-  valReg ← *scalPtr; scalPtr ← scalPtr + unitReg;
+  cAPtr ← rowEnd; valReg ← *scalPtr; scalPtr ← scalPtr + unitReg;
   tmp ← valReg * qReg; tmp ← tmp + expReg; tmp ← tmp + powReg; valReg ← *tmp
 ]
 
@@ -139,34 +147,20 @@ def code : Code .exact 16 :=
   .seq (.seq initA initB) (.seq (.loop (.lt zeroReg remK) outerBody) finishCode)
 
 /-- Worst-case instruction bound of `FixedClaimFieldTally.code` for `K` scalars and `J` jobs. -/
-@[expose] def ticks (K J : ℕ) : ℕ := K * (6 * J + 22) + 25
+@[expose] def ticks (K J : ℕ) : ℕ := K * (5 * J + 23) + 24
 
-private theorem exec_sumLoop_aux {w : ℕ} (n ca : ℕ) (x : Data 16)
-    (hCA : x.regs cAPtr = ca) (hRem : x.regs remJ = n) (hExp : x.regs expReg = 0)
-    (hZ : x.regs zeroReg = 0) (hU : x.regs unitReg = 1)
-    (hCAFit : Fits w (ca + n)) (hSumFit : Fits w (∑ j : Fin n, x.mem (ca + j.val))) :
-    ∃ y, ExecWithin w (.loop (.lt zeroReg remJ) sumBody) x y (6 * n + 2) ∧
-      y.mem = x.mem ∧ y.regs cAPtr = ca + n ∧
-      y.regs expReg = ∑ j : Fin n, x.mem (ca + j.val) := by
-  let I (z : Data 16) : Prop :=
-    let t := n - z.regs remJ
-    z.regs remJ ≤ n ∧ z.mem = x.mem ∧ z.regs cAPtr = ca + t ∧
-      z.regs expReg = ∑ j ∈ Finset.range t, x.mem (ca + j)
-  wram_loop_invariant I measure (fun z => z.regs remJ) cost 4
-    [hCA, hRem, hExp, hZ, hU, Nat.sub_self, Finset.range_zero, Finset.sum_empty]
-  · rintro v m ⟨hle, hm, hca, hexp⟩ hlt
-    have hsum : (∑ j ∈ Finset.range (n - v remJ), x.mem (ca + j)) + x.mem (ca + (n - v remJ)) ≤
-        ∑ j : Fin n, x.mem (ca + j.val) := by
-      rw [← Finset.sum_range_succ, Fin.sum_univ_eq_sum_range (fun j => x.mem (ca + j))]
-      exact Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
-    wram_exec [sumBody, hca, hexp, hm, hU, hSumFit.of_le hsum]
-    wram_simp
-    exact ⟨⟨by omega, hm, by omega, by
-      rw [show n - (v remJ - 1) = n - v remJ + 1 by omega, Finset.sum_range_succ]⟩, by omega⟩
-  · rintro v m ⟨hle, hm, hca, hexp⟩ hstop
-    have hz : v remJ = 0 := by omega
-    exact ⟨by omega, hm, by simpa [hz] using hca, by
-      simpa [hz, Fin.sum_univ_eq_sum_range (fun j => x.mem (ca + j))] using hexp⟩
+private theorem exec_row {w : ℕ} (n ca : ℕ) (x : Data 16)
+    (hCA : x.regs cAPtr = ca) (hEnd : x.regs rowEnd = ca + n) (hExp : x.regs expReg = 0)
+    (hU : x.regs unitReg = 1) (room : Fits w (ca + n))
+    (total : Fits w (∑ j : Fin n, x.mem (ca + j.val))) :
+    ∃ y, ExecWithin w (ArraySum.code.rename sumBank) x y (5 * n + 2) ∧
+      y.mem = x.mem ∧ y.regs expReg = ∑ j : Fin n, x.mem (ca + j.val) := by
+  have hinj : Function.Injective sumBank := by
+    unfold Function.Injective
+    decide
+  obtain ⟨y, hy, post, -⟩ := ExecWithin.rename_post hinj
+    (ArraySum.exec (x.comap sumBank) hCA hEnd hU hExp room total)
+  exact ⟨y, hy, post⟩
 
 private theorem exec_reduce {w q t : ℕ} (x : Data 16) (hq : 2 ≤ q) (he : x.regs expReg = t)
     (hz : x.regs zeroReg = 0) (hu : x.regs unitReg = 1) (hq1 : x.regs qSub1 = q - 1)
@@ -204,26 +198,25 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
           s i ^ ∑ j : Fin cfg.J, x.mem (cfg.cABase + i.val * cfg.J + j.val))).val ∧
       y.regs unitReg = 1 ∧ y.regs zeroReg = 0 := by
   have hq : 2 ≤ Fintype.card K := Fintype.one_lt_card
-  have h1Fit : Fits w 1 := by unfold Fits; omega
-  have hq1' : Fits w (cfg.q - 1) := by unfold Fits; omega
+  have h1Fit : Fits w 1 := by fits
+  have hq1' : Fits w (cfg.q - 1) := by fits
   simp only [TallyCfg.words, Block.holdsList_cons_iff, Block.holdsList_nil,
     and_true, Nat.add_assoc, Nat.reduceAdd] at hStored
   rcases hStored with ⟨hc0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8⟩
-  have fits {k : ℕ} (hk : k ≤ 8) : Fits w (cfgPtr + k) := hCfgFit.of_le (Nat.add_le_add_left hk _)
   have tblFit {base u u' : ℕ} (room : Fintype.card K * Fintype.card K + base ≤ 2 ^ w)
       (hu : u < Fintype.card K) (hv : u' < Fintype.card K) :
       Fits w (u * Fintype.card K + u' + base) :=
     lt_of_lt_of_le (Nat.add_lt_add_right (List.mul_add_lt_sq hu hv) _) room
   let rowExp r := ∑ j : Fin cfg.J, x.mem (cfg.cABase + r * cfg.J + j.val)
   let term r : K := if hr : r < cfg.K then s ⟨r, hr⟩ ^ rowExp r else 1
-  wram_exec (disch := first | apply fits; decide | omega) [code, initA, initB, hCfgReg,
+  wram_exec (disch := first | fits | omega) [code, initA, initB, hCfgReg,
     h1Fit.of_le (Nat.zero_le _), h1Fit, hc0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hCfgFit, hq1']
   let I (z : Data 16) : Prop :=
     let k := cfg.K - z.regs remK
     z.regs remK ≤ cfg.K ∧ z.mem = x.mem ∧ z.regs cAPtr = cfg.cABase + k * cfg.J ∧
       z.regs scalPtr = cfg.scalarsPtr + k ∧
       z.regs result = (enc (∏ r ∈ Finset.range k, term r)).val
-  wram_loop_invariant I measure (fun z => z.regs remK) cost (6 * cfg.J + 20)
+  wram_loop_invariant I measure (fun z => z.regs remK) cost (5 * cfg.J + 21)
     [Nat.sub_self, Finset.range_zero, Finset.prod_empty, honeEq]
   · rintro v m ⟨hle, hm, hca, hsc, hres⟩ hlt
     let k := cfg.K - v remK
@@ -232,9 +225,9 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
     have hCAStep : Fits w (cfg.cABase + k * cfg.J + cfg.J) := hCAFit.of_le (by
       simpa [Nat.succ_mul, Nat.add_assoc] using
         Nat.add_le_add_left (Nat.mul_le_mul_right cfg.J hk) cfg.cABase)
-    wram_exec [outerBody, sumLoop]
-    wram_call (exec_sumLoop_aux cfg.J (cfg.cABase + k * cfg.J) ..) framed
-      [hca, hm, hCAStep, hSumFit i, k, i] with v1 m1 ⟨hm1, hca1, hexp1⟩
+    wram_exec [outerBody, sumLoop, hca, hCAStep, k]
+    wram_call (exec_row cfg.J (cfg.cABase + k * cfg.J) ..) framed
+      [hca, hm, hCAStep, hSumFit i, k, i] with v1 m1 ⟨hm1, hexp1⟩
     have hexp1' : v1 expReg = rowExp k := hexp1
     wram_call (exec_reduce (q := Fintype.card K) (t := rowExp k) (hFit := hSumFit i) ..) framed
       [hq, hexp1', hqEq] with v2 m2 ⟨hm2, hexp2⟩
@@ -249,7 +242,7 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
       (fPow.of_le (Nat.le_add_right ..)).of_le (Nat.le_add_right ..), fMul,
       fMul.of_le (Nat.le_add_right ..),
       (fMul.of_le (Nat.le_add_right ..)).of_le (Nat.le_add_right ..)]
-    wram_simp [hm2, hm1, hm, hca1, show cfg.K - (v remK - 1) = k + 1 by omega, Nat.succ_mul,
+    wram_simp [hm2, hm1, hm, hca, show cfg.K - (v remK - 1) = k + 1 by omega, Nat.succ_mul,
       Nat.add_assoc, Finset.prod_range_succ, term, dite_eq_left hk, pow_redExp_eq, k, i]
     omega
   · rintro v m ⟨hle, hm, _, _, hres⟩ hstop
@@ -258,7 +251,7 @@ theorem exec_field {p : ℕ} {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin 
       rw [hz, Nat.sub_zero, ← Fin.prod_univ_eq_prod_range (fun r => term r)] at hres
       simpa only [term, Fin.isLt, dite_true] using hres
     have hPhiAddr : Fits w (cfg.phiPtr + v result) :=
-      by rw [hAccEq]; unfold Fits; omega
+      by fits [hAccEq]
     wram_exec [finishCode, hm, hAccEq, hPhiAddr]
     wram_simp [ticks, tables.phiT, hm, rowExp, Nat.add_assoc, Nat.reduceAdd]
     omega
