@@ -7,12 +7,14 @@ Authors: Jesse Alama, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.BTree.WordRAM.Extrema
 public import CslibFrontier.DataStructure.BTree.WordRAM.Insert
 public import CslibFrontier.DataStructure.BTree.WordRAM.Lookup
+public import CslibFrontier.DataStructure.BTree.WordRAM.PredSucc
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 
 /-!
-# Array-Allocated Word-RAM B-Tree (`O(t log_t n)` Lookup and Insertion)
+# Array-Allocated Word-RAM B-Tree (`O(t log_t n)` Queries and Insertion)
 
 Re-export facade for the concrete in-memory Word-RAM implementation of classic minimum-degree-`t`
 B-trees (`t ≥ 2`) over `Cslib.WordRAM.Basis.standard` (`20` registers), backed by the flat arena
@@ -26,6 +28,13 @@ Section 18.2:
   returning `(found, val)` matching `BTree.lookup k tr` in at most `(16 * t + 21) * tr.height + 16`
   (`O(t log_t n)`) Word-RAM instructions (`lookupCode`, `lookupProgram`, `lookupCode_spec`,
   `lookupCode_log_spec`, `lookupProgram_spec`).
+* **Order queries (`WordRAM.Extrema`, `WordRAM.PredSucc`):** `minCode`, `maxCode`, `predCode` and
+  `succCode` answer `BTree.min?`, `BTree.max?`, `BTree.pred?` and `BTree.succ?` along one
+  root-to-leaf path without modifying memory, in at most `13 * tr.height + 25`,
+  `16 * tr.height + 25`, `(16 * t + 27) * tr.height + 17` and `(16 * t + 31) * tr.height + 17`
+  instructions (`minCode_spec`, `maxCode_spec`, `predCode_spec`, `succCode_spec`, with their
+  `_log_spec` and `Program_spec` forms). `lookupCode_contains_spec` reads `BTree.contains` off
+  `rFound`.
 * **Proactive top-down insertion (`WordRAM.Insert`):** splits a full `(2 * t - 1)`-key root and
   descends through non-full nodes, proactively splitting any full child before descending, realizing
   `Cslib.SortedAssoc.insert k v tr.toList` in `O(t log_t n)` Word-RAM instructions while preserving

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
-import CslibFrontier.DataStructure.BTree.WordRAM.Loops
+public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -50,7 +50,9 @@ namespace Cslib.DataStructure.BTree.WordRAM
 open Cslib.WordRAM Cslib.DataStructure
 open Reg
 
-private def lookupDescendOrStop : Code .standard 20 := ram[
+/-- With `rSrc = nodeAddr u + 2`, move `rCur` to child `rSlot` of an interior node `u`, or clear
+`rActive` at a leaf. -/
+def lookupDescendOrStop : Code .standard 20 := ram[
   rTmp1 ← rSrc - rOne;
   rTmp1 ← rTmp1 - rOne;
   rTmp2 ← *rTmp1;
@@ -111,7 +113,14 @@ def lookupCode : Code .standard 20 := ram[
     ⟪lookupLoop⟫
   ] ]
 
-private theorem lookupDescendOrStop_spec {w base capNodes t u slot : ℕ} {x : Data 20}
+/-- `lookupDescendOrStop` writes only `rTmp1`, `rTmp2`, `rCur` and `rActive`. -/
+theorem lookupDescendOrStop_preserves :
+    ∀ reg : Fin 20, reg ∉ ([rTmp1, rTmp2, rCur, rActive] : List (Fin 20)) →
+      lookupDescendOrStop.Preserves reg := by
+  decide
+
+/-- Specification of `lookupDescendOrStop` on node `u < capNodes` and child slot `slot`. -/
+theorem lookupDescendOrStop_spec {w base capNodes t u slot : ℕ} {x : Data 20}
     (ht : 2 ≤ t) (hu_cap : u < capNodes) (hslot : slot ≤ 2 * t - 1)
     (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
     (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hdeg : x.regs rDeg = t)
@@ -299,8 +308,26 @@ theorem lookupCode_log_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x 
   have hle := Nat.mul_le_mul_left (16 * t + 21) hr.height_le_log
   exact ⟨y, he.mono (by nat_farkas), hrep, hmem, hfnd, hval⟩
 
+/-- `lookupCode` decides membership: it leaves `1` in `rFound` exactly when
+`BTree.contains k tr`. -/
+theorem lookupCode_contains_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
+    (hr : Rep base capNodes t w tr x)
+    (hkey : x.regs rKey = k) :
+    ∃ y, ExecWithin w lookupCode x y ((16 * t + 21) * tr.height + 16) ∧
+      Rep base capNodes t w tr y ∧
+      y.mem = x.mem ∧
+      y.regs rFound = (if BTree.contains k tr then 1 else 0) := by
+  obtain ⟨y, he, hrep, hmem, hfnd, -⟩ := lookupCode_spec hr hkey
+  exact ⟨y, he, hrep, hmem, by rw [BTree.contains_eq_isSome_lookup]; exact hfnd⟩
+
 /-- Complete flat Word-RAM lookup program (`lookupCode` followed by `halt rVal`). -/
 def lookupProgram : Program .standard 20 := lookupCode.program rVal
+
+/-- `lookupDescendOrStop` does not read the runtime word width `w`. -/
+theorem not_readsWidth_lookupDescendOrStop : ¬lookupDescendOrStop.ReadsWidth := by decide
+
+/-- `lookupDescendOrStop` is deterministic (`rand`-free). -/
+theorem isRandFree_lookupDescendOrStop : lookupDescendOrStop.IsRandFree := by decide
 
 /-- `lookupCode` does not read the runtime word width `w`. -/
 theorem not_readsWidth_lookupCode : ¬lookupCode.ReadsWidth := by
