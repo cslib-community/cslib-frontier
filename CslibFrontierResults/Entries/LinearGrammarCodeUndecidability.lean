@@ -28,13 +28,17 @@ register_result "linear-grammar-code-undecidability" where
     Cslib.Language.PCPCode.language_pcpCodeGrammar,
     Cslib.Language.PCPCode.isLinear_pcpCodeGrammar
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-20855 at commit \
     e815a91f2e against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 528–529, 550–551, 555, 575–576 and 581–582 from rendered page images; scan \
     SHA-256 10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583; \
-    agent review, not human review."
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583. \
+    Independent primary-source check outside the authoring fleet by codex-source-20855 \
+    (Codex, for Erik Demaine) at commit f4cf474f1e, reading rendered printed pp. 516, \
+    521–522, 524–526, 528–529, 548, 550–552, 555, 575–576 and 581–582 of the same scan: \
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7960177354. \
+    Agent reviews, not human review."
   scope := "Grammars are input as `ListGrammar (α ⊕ Mark)` (nonterminals `ℕ`, initial \
     nonterminal and a list of rules, with a `Primcodable` instance), interpreted as Mathlib \
     `ContextFreeGrammar`s; linearity (`IsLinear`: every right-hand side is `w` or `u B v` with \
@@ -78,13 +82,17 @@ register_result "linear-grammar-prefix-suffix-solid-code-undecidability" where
     Cslib.Language.PCPCode.isLinear_pcpInfixGrammar,
     Cslib.Language.PCPCode.isLinear_pcpSolidGrammar
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-20855 at commit \
     e815a91f2e against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 528–529, 550–551, 555, 575–576 and 581–582 from rendered page images; scan \
     SHA-256 10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583; \
-    agent review, not human review."
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7958876583. \
+    Independent primary-source check outside the authoring fleet by codex-source-20855 \
+    (Codex, for Erik Demaine) at commit f4cf474f1e, reading rendered printed pp. 516, \
+    521–522, 524–526, 528–529, 548, 550–552, 555, 575–576 and 581–582 of the same scan: \
+    https://github.com/cslib-community/cslib-frontier/pull/20855#issuecomment-7960177354. \
+    Agent reviews, not human review."
   scope := "All six classes of Theorem 9.5, as subsets of `X⁺`: prefix codes \
     (`[] ∉ L ∧ IsPrefixFree L`), suffix codes (`[] ∉ L ∧ IsSuffixFree L`), bifix codes \
     (`[] ∉ L ∧ IsBiprefix L`), `4`-ps-codes (`[] ∉ L ∧ IsNPSCode 4 L`; the PCP step proves \

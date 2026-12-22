@@ -472,7 +472,8 @@ private theorem isLinear_pcpGrammar {st : List (ContextFreeRule (α ⊕ Mark) �
     (hst : ∀ r ∈ st, nonterminalCount r.output ≤ 1) (P : List (Domino α)) :
     (pcpGrammar st P).toGrammar.IsLinear := by
   intro r hr
-  rcases List.mem_append.mp (ListGrammar.mem_toGrammar_rules.mp hr) with hr | hr
+  simp only [List.mem_toFinset] at hr
+  rcases List.mem_append.mp hr with hr | hr
   · exact hst r hr
   obtain ⟨i, -, hr⟩ := List.mem_flatMap.mp hr
   obtain ⟨-, hr⟩ := input_eq_of_mem_rulesAt hr
