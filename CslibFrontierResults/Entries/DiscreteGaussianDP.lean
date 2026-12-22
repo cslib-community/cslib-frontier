@@ -20,14 +20,9 @@ register_result "cks20-discrete-gaussian-zcdp-tails" where
   sources := [
     { paper := CanonneKamathSteinke2020,
       theorem := "Definition 1 (eq. (1)), Theorem 4, Proposition 5 (eq. (2)), Theorem 14, \
-        Lemma 16, Corollary 17, and §3.3 (eqs. (46)–(47)) (Lemma 6 via \
-        ZLattice.gaussianMass_le_gaussianMass_zero)",
+        Lemma 16, Corollary 17, §3.1 centered-expectation remark, and §3.3 (eqs. (46)–(47))",
       locator := "arXiv:2004.00010v5 / arXiv:2004.00010v6, §§1, 2.1, 2.4, 3, 3.1, 3.3, \
-        pp. 3, 6–7, 15, 19–20, 26" },
-    { paper := MicciancioRegev2007,
-      theorem := "Lemma 2.9 (shifted lattice Gaussian mass maximum)",
-      locator := "December 27, 2005 author version, p. 9 \
-        (via ZLattice.gaussianMass_le_gaussianMass_zero)" }
+        pp. 3, 6–7, 15, 19–20, 26" }
   ]
   theorems := [
     Cslib.Privacy.renyiDiv_discreteGaussian_le,
