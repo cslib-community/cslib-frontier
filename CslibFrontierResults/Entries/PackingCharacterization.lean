@@ -40,11 +40,12 @@ register_result "vadhan2016-packing-characterization" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
-    (not human review) passed (SOURCE PASS) at commit 0af12f9d9a35ed67af4e4c97fdd32ca227a0038a on \
-    2026-12-22 UTC against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
+    (checker tholop-source-20978; not human review) passed (SOURCE PASS) at commit \
+    7808ce2a0c348cc0be796394090366f80c35f4c9 on 2026-12-22 UTC against Vadhan2016 August 9, 2016 \
+    tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.2 Theorems 5.13–5.15 \
     (printed pp. 42–45 / PDF pp. 43–46) and §5.1.3 Prop. 5.11 (printed p. 39 / PDF p. 40); full \
-    6-point check recorded in PR description."
+    6-point check recorded in https://github.com/cslib-community/cslib-frontier/pull/20978."
   scope := "Discrete mechanisms M : (ι → X) → PMF (Q → ℝ) on fixed-size nonempty datasets ι → X \
     under HammingAdjacent, with natural logarithms (Real.log), non-asymptotic constants, and the \
     ℓ∞ sup-metric packing number Cslib.Metric.packingNumber (queryPolytope q) β on Q → ℝ. \
