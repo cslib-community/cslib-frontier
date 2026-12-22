@@ -9,44 +9,35 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ROABP
+import CslibFrontierTests.Computability.Circuit.Arithmetic.SumROABPPit.Model
 
 /-!
 # Tests for white-box rational ROABP PIT in `P`
 
 Concrete interface and boundary tests for `CslibFrontier.Computability.Circuit.Arithmetic.PIT.ROABP`
 (`encUnknownOrderROABP`, `params_add_le_length_encUnknownOrderROABP`, `UnknownOrderROABPPIT`,
-`mem_unknownOrderROABPPIT`, and `unknownOrderROABPPIT_mem_P`).
+`mem_unknownOrderROABPPIT`, and `unknownOrderROABPPIT_mem_P`), reusing the
+`CslibFrontierTests.SumROABPPit.Model.sumVarsROABP` fixture (`sumVarsROABP_evalPoly`) alongside
+zero-variable, zero-width, identically-zero, and fractional-rational witnesses.
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Arithmetic.PIT.ROABP
 
 open Cslib.Circuits.Arithmetic Cslib.Circuits.Arithmetic.SumROABPPit MvPolynomial
+open CslibFrontierTests.SumROABPPit.Model
 
 example : UnknownOrderROABPPIT ∈ Cslib.Complexity.P encUnknownOrderROABP :=
   unknownOrderROABPPIT_mem_P
 
 example :
-    let P : UnknownOrderROABP ℚ 2 1 2 :=
-      { order := Equiv.swap 0 1
-        leftVec := ![1, 0]
-        rightVec := ![0, 1]
-        layer _ := Matrix.of ![![1, Polynomial.X], ![0, 1]]
-        layer_natDegree_le _ i j := by
-          fin_cases i <;> fin_cases j <;> simp }
-    2 + 1 + 2 ≤ (encUnknownOrderROABP ⟨2, 1, 2, P⟩).length ∧
-      (⟨2, 1, 2, P⟩ : Σ n d w, UnknownOrderROABP ℚ n d w) ∉ UnknownOrderROABPPIT := by
-  intro P
-  refine ⟨params_add_le_length_encUnknownOrderROABP P, ?_⟩
-  rw [mem_unknownOrderROABPPIT, UnknownOrderROABP.evalPoly]
-  have hprod : P.intervalProd 0 2 = P.intervalProd 0 1 * P.intervalProd 1 2 :=
-    (P.intervalProd_mul (a := 0) (b := 1) (c := 2) (by omega) (by omega)).symm
-  have h0 := P.intervalProd_singleton 0
-  have h1 := P.intervalProd_singleton 1
-  dsimp at h0 h1
-  rw [hprod, h0, h1]
+    2 + 1 + 2 ≤ (encUnknownOrderROABP ⟨2, 1, 2, sumVarsROABP⟩).length ∧
+      (⟨2, 1, 2, sumVarsROABP⟩ : Σ n d w, UnknownOrderROABP ℚ n d w) ∉
+        UnknownOrderROABPPIT := by
+  refine ⟨params_add_le_length_encUnknownOrderROABP sumVarsROABP, ?_⟩
+  rw [mem_unknownOrderROABPPIT, sumVarsROABP_evalPoly]
   intro h
   have hv := congrArg (MvPolynomial.eval ![1, 0]) h
-  simp [P, Fin.sum_univ_two, Matrix.mul_apply] at hv
+  simp at hv
 
 example :
     let P : UnknownOrderROABP ℚ 2 1 2 :=
