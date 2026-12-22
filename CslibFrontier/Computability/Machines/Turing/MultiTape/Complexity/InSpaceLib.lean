@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -53,21 +51,6 @@ variable {α β γ δ : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Boo
 
 /-! ### Computing within a space budget -/
 
-theorem budget_comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {Bs : α → ℕ} {f : α → β} {g : β → γ} {Sg : β → ℕ}
-    (hg : ComputableInSpaceWithOutput g encB encC Sg)
-      (hf : ComputableInSpaceWithOutput f encIn encB Bs)
-    (hS : (fun x => Sg (f x)) ≼ Bs) :
-      ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
-  (hg.comp hf).weaken (.add (.refl _) hS)
-
-theorem budget_comp_linear {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {Bs : α → ℕ} {f : α → β} {g : β → γ}
-    (hg : ComputableInSpaceWithOutput g encB encC fun b => (encB b).length)
-    (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
-    ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
-  budget_comp hg hf hf.length_le
-
 /-- A multiple of the length of the argument, plus a constant, is linear in it. -/
 theorem linear_mul (k : ℕ) : (fun b => k * ((encB b).length + 1)) ≼ fun b => (encB b).length :=
   ⟨k, fun _ => le_rfl⟩
@@ -82,11 +65,6 @@ theorem budget_comp_lin {f : α → β} {g : β → γ} {Sg : β → ℕ}
     (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
     ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   budget_comp_linear (hg.weaken hSg) hf
-
-theorem budget_prod {f : α → β} {g : α → γ} (hf : ComputableInSpaceWithOutput f encIn encB Bs)
-    (hg : ComputableInSpaceWithOutput g encIn encC Bs) :
-    ComputableInSpaceWithOutput (fun x => (f x, g x)) encIn (encProd encB encC) Bs :=
-  (hf.prod hg).weaken (.add (.refl _) (.refl _))
 
 /-- A binary operation computed in space linear in its paired arguments, applied to two values
 computed within the budget, stays within the budget. -/

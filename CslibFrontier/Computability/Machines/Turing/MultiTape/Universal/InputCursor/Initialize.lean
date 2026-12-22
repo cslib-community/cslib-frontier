@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ReadInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
