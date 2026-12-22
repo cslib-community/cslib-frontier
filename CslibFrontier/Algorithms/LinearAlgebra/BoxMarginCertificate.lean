@@ -34,12 +34,14 @@ holds. The band may be bounded, so a model trusted only below some frequency is 
 Signs and circles become gain inequalities between real polynomials:
 `|n + a d|² < |n + (a + 2) d|²` says `d ≠ 0` and `Re (n / d) > -(a + 1)` (`re_div_gt_of_normSq_lt`).
 
-* **Phase margin.** With the kinds `|L| < 1`, `|L| > 1` and `|1 + L| > m |L|` (`pmKinds`), every
-  gain crossover `‖L‖ = 1` of the band has `|1 + L| > m`, so `|arg (-L)| > arccos (1 - m² / 2)`
-  (`arccos_lt_abs_arg_of_partCheck`), the two-sided phase margin `2 arcsin (m / 2)`.
+* **Phase margin.** With the kinds `|L| < 1`, `|L| > 1` and `|1 + L| > |m| |L|` (`pmKinds`,
+  checking `m² |L|² < |1 + L|²`), every gain crossover `‖L‖ = 1` of the band has `|1 + L| > |m|`,
+  so `|arg (-L)| > arccos (1 - m² / 2)` (`arccos_lt_abs_arg_of_partCheck`); for `0 ≤ m ≤ 2`,
+  `arccos (1 - m² / 2)` is the two-sided phase margin `2 arcsin (m / 2)`.
 * **Crossover band.** For `L = K N₀ / D` with `K ∈ [k₋, k₊]`, the kinds `k₊² |N₀|² < |D|²` and
-  `|D|² / k₋² < |N₀|²` (`gainKinds`) exclude crossovers from the band
-  (`norm_ne_one_of_partCheck`).
+  `|D|² / k₋² < |N₀|²` (`gainKinds`) exclude crossovers (`‖L‖ ≠ 1`) from the band
+  (`norm_ne_one_of_partCheck`). Physically this concerns frequencies where the quotient is defined
+  (`D (i ω) ≠ 0`; at a pole `D (i ω) = 0`, Lean's totalized division returns `0`).
 * **Gain margin.** For `L = K N₀ / (s D′)` with `0 < K ≤ k₊`, the kinds `Im L < 0`, `Im L > 0`,
   `Re L > 0` (independent of `K`) and `k₊² g² |N₀|² < |s D′|²` (`gmKinds`) show that at every
   phase crossover of the band (`Im L = 0`, `Re L < 0`) the gain is `‖L‖ < 1 / g`
@@ -50,7 +52,8 @@ stability without an encirclement count.
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.BoxGain.Kind`, `BoxGain.coversOn`, `BoxGain.partCell`, `BoxGain.partCheck`.
+* `Cslib.LinearAlgebra.BoxGain.Kind`, `BoxGain.TaggedPiece`, `BoxGain.coversOn`,
+  `BoxGain.partCell`, `BoxGain.partCheck`.
 * `BoxGain.ParPoly.sVar`, `BoxGain.ParPoly.const`.
 * `BoxGain.pmKinds`, `BoxGain.gainKinds`, `BoxGain.gmKinds`.
 
@@ -63,8 +66,8 @@ stability without an encirclement count.
 ## References
 
 * S. Skogestad and I. Postlethwaite, *Multivariable Feedback Control*, 2nd ed., Wiley, 2005, §2.4.3:
-  a peak `M_T` of `|L / (1 + L)|` gives the phase margin `PM ≥ 2 arcsin (1 / (2 M_T))`; the circle
-  condition `|1 + L| > m |L|` is `M_T < 1 / m`.
+  a peak `M_T` of `|L / (1 + L)|` gives the phase margin `PM ≥ 2 arcsin (1 / (2 M_T))`; for
+  `m > 0`, the circle condition `|1 + L| > m |L|` is `M_T < 1 / m`.
 -/
 
 public section
@@ -87,102 +90,50 @@ structure Kind where
   /-- The weight lists, indexed by `PieceCert.ref`. -/
   W : List Weights
 
+/-- A band piece tagged with the index of the `Kind` that certifies it. -/
+structure TaggedPiece where
+  /-- Index into the list of `Kind`s. -/
+  kind : ℕ
+  /-- The band-piece certificate. -/
+  piece : PieceCert
+
 /-- The pieces cover `[u₀, u₁]`: the first starts at `u₀`, each next one where the previous one
 ends, until one reaches `u₁`. -/
-@[expose] def coversOn (u0 u1 : ℚ) : List PieceCert → Bool
-  | [] => false
-  | p :: ps => decide (p.lo = u0) && match p.hi with
-    | none => false
-    | some b => decide (u0 < b) && (decide (u1 ≤ b) || coversOn b u1 ps)
+@[expose] def coversOn (u0 u1 : ℚ) : List PieceCert → Bool := coversUntil u0 (some u1)
 
 /-- A point of `[u₀, u₁]` lies in a piece of a covering list. -/
 theorem exists_piece_on {u0 u1 : ℚ} {ps : List PieceCert} (h : coversOn u0 u1 ps = true)
-    {x : ℝ} (hx0 : (u0 : ℝ) ≤ x) (hx1 : x ≤ u1) : ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi := by
-  induction ps generalizing u0 with
-  | nil => simp [coversOn] at h
-  | cons p ps ih =>
-    simp only [coversOn, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨rfl, h⟩ := h
-    cases hb : p.hi with
-    | none => rw [hb] at h; simp at h
-    | some b =>
-      rw [hb] at h
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-      by_cases hxb : x ≤ b
-      · exact ⟨p, by simp, hx0, by simp [hb, hxb]⟩
-      · rcases h.2 with h2 | h2
-        · exact absurd (hx1.trans (by exact_mod_cast h2)) hxb
-        · obtain ⟨q, hq, hqx⟩ := ih h2 (not_le.1 hxb).le
-          exact ⟨q, by simp [hq], hqx⟩
-
-/-- The variables of a `ParPoly` have nonnegative anchors and coordinates below `m`. -/
-@[expose] def varsOk (F : Frame) (m : ℕ) (P : ParPoly) : Bool :=
-  P.all fun t => t.vars.all fun j => decide (0 ≤ F.a j) && decide (F.nu j < m)
+    {x : ℝ} (hx0 : (u0 : ℝ) ≤ x) (hx1 : x ≤ u1) : ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi :=
+  exists_piece_until h ⟨hx0, by simpa using hx1⟩
 
 /-- The kind read when an index is out of range (never by an accepted check). -/
 @[expose] def Kind.dflt : Kind := ⟨[], [], 0, []⟩
 
 /-- The check of a cell `[lo, hi]`: the tagged pieces cover `[u₀, u₁]` and each passes `pieceOk`
 for its kind. The tables of each kind are computed once per cell. -/
-@[expose] def partCell (B : BoxSpec) (Ks : List Kind) (u0 u1 : ℚ) (pcs : List (ℕ × PieceCert))
+@[expose] def partCell (B : BoxSpec) (Ks : List Kind) (u0 u1 : ℚ) (pcs : List TaggedPiece)
     (lo hi : ℕ → ℚ) : Bool :=
   let F := B.frame lo hi
   (List.range B.m).all (fun i => decide (lo i < hi i)) &&
-  coversOn u0 u1 (pcs.map Prod.snd) &&
+  coversOn u0 u1 (pcs.map TaggedPiece.piece) &&
   let Ts := Ks.map fun K => cellTables F K.X K.Y B.m
   pcs.all fun q =>
-    decide (q.1 < Ks.length) && decide (0 ≤ (Ks.getD q.1 .dflt).γ) &&
-      varsOk F B.m (Ks.getD q.1 .dflt).X && varsOk F B.m (Ks.getD q.1 .dflt).Y &&
-      weightsOk (Ks.getD q.1 .dflt).W q.2.ref (Ks.getD q.1 .dflt).X (Ks.getD q.1 .dflt).Y &&
-      pieceOk B.m (Ts.getD q.1 (cellTables F Kind.dflt.X Kind.dflt.Y B.m))
-        (Ks.getD q.1 .dflt).γ (Ks.getD q.1 .dflt).W q.2
+    let K := Ks.getD q.kind .dflt
+    decide (q.kind < Ks.length) && decide (0 ≤ K.γ) &&
+      varsOk F B.m K.X && varsOk F B.m K.Y &&
+      weightsOk K.W q.piece.ref K.X K.Y &&
+      pieceOk B.m (Ts.getD q.kind (cellTables F Kind.dflt.X Kind.dflt.Y B.m))
+        K.γ K.W q.piece
 
 /-- **The partitioned check of a box** on the band `ω² ∈ [u₀, u₁]`. -/
 @[expose] def partCheck (B : BoxSpec) (Ks : List Kind) (u0 u1 : ℚ)
-    (tree : BoxTree (List (ℕ × PieceCert))) : Bool :=
+    (tree : BoxTree (List TaggedPiece)) : Bool :=
   tree.check (partCell B Ks u0 u1) (fun _ => 0) (fun _ => 1)
-
-/-- The value of a `ParPoly` depends only on the values of its variables. -/
-theorem ParPoly.eval_congr_vars {P : ParPoly} {p p' : ℕ → ℝ}
-    (h : ∀ t ∈ P, ∀ j ∈ t.vars, p j = p' j) (z : ℂ) : P.eval p z = P.eval p' z := by
-  unfold ParPoly.eval
-  congr 1
-  apply List.map_congr_left
-  intro t ht
-  rw [List.map_congr_left (h t ht)]
-
-/-- On a cell, the box point `t` read in the cell's frame. -/
-private theorem cell_val {B : BoxSpec} {lo hi : ℕ → ℚ} (hlh : ∀ i < B.m, lo i < hi i)
-    {t : ℕ → ℝ} (hx : ∀ i, (lo i : ℝ) ≤ (if i < B.m then t i else 0) ∧
-      (if i < B.m then t i else 0) ≤ hi i) :
-    ∃ τ : ℕ → ℝ, (∀ i, 0 ≤ τ i ∧ τ i ≤ 1) ∧ ∀ P : ParPoly,
-      (∀ s ∈ P, ∀ j ∈ s.vars, (B.frame lo hi).nu j < B.m) → ∀ z : ℂ,
-      P.eval ((B.frame lo hi).val τ) z = P.eval (B.val t) z := by
-  set x : ℕ → ℝ := fun i => if i < B.m then t i else 0
-  refine ⟨fun i => if i < B.m then (x i - lo i) / (hi i - lo i) else 0, fun i => ?_, ?_⟩
-  · by_cases hi' : i < B.m
-    · have hl : (lo i : ℝ) < hi i := by exact_mod_cast hlh i hi'
-      simp only [hi', ite_true]
-      constructor
-      · exact div_nonneg (by linarith [(hx i).1]) (by linarith)
-      · rw [div_le_one (by linarith)]; linarith [(hx i).2]
-    · simp [hi']
-  · intro P hP z
-    apply ParPoly.eval_congr_vars
-    intro s hs j hj
-    have hj' := hP s hs j hj
-    simp only [BoxSpec.frame] at hj'
-    have hl : (lo (B.vars.getD j ⟨0, 0⟩).coord : ℝ) < hi (B.vars.getD j ⟨0, 0⟩).coord := by
-      exact_mod_cast hlh _ hj'
-    simp only [Frame.val, BoxSpec.frame, BoxSpec.val, x, hj', ite_true]
-    push_cast
-    field_simp
-    ring
 
 /-- **Soundness of the partitioned check.** At every box point `0 ≤ t ≤ 1` and every real `ω`
 with `u₀ ≤ ω² ≤ u₁`, some kind of the list holds. -/
 theorem partCheck_sound {B : BoxSpec} {Ks : List Kind} {u0 u1 : ℚ}
-    {tree : BoxTree (List (ℕ × PieceCert))} (h : partCheck B Ks u0 u1 tree = true) {t : ℕ → ℝ}
+    {tree : BoxTree (List TaggedPiece)} (h : partCheck B Ks u0 u1 tree = true) {t : ℕ → ℝ}
     (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (h0 : (u0 : ℝ) ≤ ω ^ 2) (h1 : ω ^ 2 ≤ u1) :
     ∃ K ∈ Ks, K.γ * normSq (K.Y.eval (B.val t) ((ω : ℂ) * I)) <
       normSq (K.X.eval (B.val t) ((ω : ℂ) * I)) := by
@@ -193,31 +144,26 @@ theorem partCheck_sound {B : BoxSpec} {Ks : List Kind} {u0 u1 : ℚ}
       · simp [hi]
   simp only [partCell, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
   obtain ⟨⟨hlh, hcov⟩, hpcs⟩ := hc
-  obtain ⟨τ, hτ, hval⟩ := cell_val (fun i hi => hlh i (List.mem_range.2 hi)) hx
+  obtain ⟨τ, hτ, hval⟩ := B.cell_val (fun i hi => hlh i (List.mem_range.2 hi)) hx
   obtain ⟨p, hp, hu⟩ := exists_piece_on hcov h0 h1
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
   obtain ⟨⟨⟨⟨⟨hlen, hγ⟩, hXv⟩, hYv⟩, hw⟩, hok⟩ := hpcs q hq
-  set K := Ks.getD q.1 .dflt
+  set K := Ks.getD q.kind .dflt
   have hK : K ∈ Ks := by
     simp only [K, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, Option.getD_some]
     exact List.getElem_mem hlen
-  have hT : (Ks.map fun K => cellTables (B.frame lo hi) K.X K.Y B.m).getD q.1
+  have hT : (Ks.map fun K => cellTables (B.frame lo hi) K.X K.Y B.m).getD q.kind
       (cellTables (B.frame lo hi) Kind.dflt.X Kind.dflt.Y B.m) =
       cellTables (B.frame lo hi) K.X K.Y B.m := by
     simp only [K, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hlen,
       Option.map_some, Option.getD_some]
   rw [hT] at hok
-  have hv : ∀ P : ParPoly, varsOk (B.frame lo hi) B.m P = true →
-      ∀ s ∈ P, ∀ j ∈ s.vars, 0 ≤ (B.frame lo hi).a j ∧ (B.frame lo hi).nu j < B.m := by
-    intro P hP s hs j hj
-    simp only [varsOk, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hP
-    exact hP s hs j hj
-  have hX := hv _ hXv
-  have hY := hv _ hYv
+  have hX := varsOk_spec hXv
+  have hY := varsOk_spec hYv
   simp only [weightsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hw
   obtain ⟨⟨⟨hl1, hp1⟩, hl2⟩, hp2⟩ := hw
   have := pieceOk_sound (F := B.frame lo hi) (X := K.X) (Y := K.Y) (m := B.m) (W := K.W)
-    (pc := q.2) (by exact_mod_cast hγ) hX hY hl1 hp1 hl2 hp2 hok hτ hu
+    (pc := q.piece) (by exact_mod_cast hγ) hX hY hl1 hp1 hl2 hp2 hok hτ hu
   refine ⟨K, hK, ?_⟩
   rwa [hval K.X fun s hs j hj => (hX s hs j hj).2, hval K.Y fun s hs j hj => (hY s hs j hj).2]
     at this
@@ -296,15 +242,15 @@ theorem arccos_lt_abs_arg {w : ℂ} (hw : ‖w‖ = 1) {c : ℝ} (hc : c ≤ 1) 
 /-! ### Phase margin -/
 
 /-- The kinds of a phase-margin check of `L = N / D`: `|L| < 1`, `|L| > 1` and the circle
-`|1 + L| > m |L|`. -/
+`|1 + L| > |m| |L|` (checked as `m² |N|² < |D + N|²`). -/
 @[expose] def pmKinds (N D : ParPoly) (m : ℚ) (wA wB wP : List Weights) : List Kind :=
   [⟨D, N, 1, wA⟩, ⟨N, D, 1, wB⟩, ⟨D ++ N, N, m ^ 2, wP⟩]
 
 /-- **Phase margin over the box.** If the partitioned check with `pmKinds` passes on
 `[u₀, u₁]`, then at every box point every gain crossover `‖N / D‖ = 1` of the band has
-`|arg (-N / D)| > arccos (1 - m² / 2)`. -/
+`|arg (-N / D)| > arccos (1 - m² / 2)` (which equals `2 arcsin (m / 2)` for `0 ≤ m ≤ 2`). -/
 theorem arccos_lt_abs_arg_of_partCheck {B : BoxSpec} {N D : ParPoly} {m : ℚ}
-    {wA wB wP : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List (ℕ × PieceCert))}
+    {wA wB wP : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List TaggedPiece)}
     (h : partCheck B (pmKinds N D m wA wB wP) u0 u1 tree = true) {t : ℕ → ℝ}
     (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (h0 : (u0 : ℝ) ≤ ω ^ 2) (h1 : ω ^ 2 ≤ u1)
     (hc : ‖N.eval (B.val t) ((ω : ℂ) * I) / D.eval (B.val t) ((ω : ℂ) * I)‖ = 1) :
@@ -340,9 +286,10 @@ theorem arccos_lt_abs_arg_of_partCheck {B : BoxSpec} {N D : ParPoly} {m : ℚ}
   [⟨D, N0, kmax ^ 2, wA⟩, ⟨N0, D, 1 / kmin ^ 2, wB⟩]
 
 /-- **No gain crossover in the band.** If the partitioned check with `gainKinds` passes on
-`[u₀, u₁]`, then at every box point and every gain `K ∈ [k₋, k₊]`, `‖K N₀ / D‖ ≠ 1` there. -/
+`[u₀, u₁]`, then at every box point and every gain `K ∈ [k₋, k₊]`, `‖K N₀ / D‖ ≠ 1` there
+(excluding gain crossovers at every frequency of the band where `D (i ω) ≠ 0`). -/
 theorem norm_ne_one_of_partCheck {B : BoxSpec} {N0 D : ParPoly} {kmin kmax : ℚ}
-    {wA wB : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List (ℕ × PieceCert))}
+    {wA wB : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List TaggedPiece)}
     (h : partCheck B (gainKinds N0 D kmin kmax wA wB) u0 u1 tree = true) (hk0 : 0 < kmin)
     {t : ℕ → ℝ} (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (h0 : (u0 : ℝ) ≤ ω ^ 2)
     (h1 : ω ^ 2 ≤ u1) {K : ℝ} (hK : (kmin : ℝ) ≤ K ∧ K ≤ kmax) :
@@ -396,7 +343,7 @@ private theorem im_re_loop {n dp : ℂ} {K ω : ℝ} (hω : ω ≠ 0) :
 then at every box point, every gain `0 < K ≤ k₊` and every `ω > 0` of the band where
 `L = K N₀ / (i ω D′)` is a negative real number, `‖L‖ < 1 / g`. -/
 theorem norm_lt_of_partCheck_gmKinds {B : BoxSpec} {N0 Dp : ParPoly} {kmax g : ℚ}
-    {wE wJ wF wH : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List (ℕ × PieceCert))}
+    {wE wJ wF wH : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List TaggedPiece)}
     (h : partCheck B (gmKinds N0 Dp kmax g wE wJ wF wH) u0 u1 tree = true) (hg : 0 < g)
     {t : ℕ → ℝ} (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (hω : 0 < ω)
     (h0 : (u0 : ℝ) ≤ ω ^ 2) (h1 : ω ^ 2 ≤ u1) {K : ℝ} (hK : 0 < K ∧ K ≤ kmax)
