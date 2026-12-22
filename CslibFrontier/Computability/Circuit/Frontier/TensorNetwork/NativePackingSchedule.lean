@@ -83,21 +83,10 @@ theorem cost_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     cost T growth r k n W + overhead * k ≤ n * 2 ^ T.inputLanes r k *
       (11 * (2 * words * bits) + 16 * (16 * d + Fintype.card D) + (4 + overhead)) := by
   intro words bits
-  have positive : 0 < laneBits T.port 0 T.degrees := by
-    have h := T.positions_eq 1 0
-    rw [Nat.one_mul, pow_zero, Nat.mul_one] at h
-    have enough := factor.trans (Nat.le_mul_of_pos_left _ (T.le_nextBases 1))
-    by_contra! zero
-    rw [Nat.eq_zero_of_le_zero zero, pow_zero] at h
-    omega
-  have lanes : k ≤ T.inputLanes r k := by
-    rw [T.inputLanes_eq]
-    exact (Nat.le_mul_of_pos_right _ positive).trans (Nat.le_add_right ..)
-  have visits : k ≤ n * 2 ^ T.inputLanes r k :=
-    (lanes.trans Nat.lt_two_pow_self.le).trans (Nat.le_mul_of_pos_left _ hn)
+  have visits := T.depth_lt_volume r factor k hn
   have packed := Nat.mul_le_mul_left 11 (guessBitCharge_le T growth r factor k n W)
   have fields := Nat.mul_le_mul_left 16 (selectionSize_le T r degree factor k n)
-  have rows := Nat.mul_le_mul_left (4 + overhead) visits
+  have rows := Nat.mul_le_mul_left (4 + overhead) visits.le
   rw [cost, Nat.add_assoc (_ + _), ← Nat.add_mul]
   refine (Nat.add_le_add (Nat.add_le_add packed fields) rows).trans_eq ?_
   dsimp only [bits, words]

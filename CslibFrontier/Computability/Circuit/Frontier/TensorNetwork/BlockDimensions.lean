@@ -58,6 +58,18 @@ theorem inputLanes_eq (r t : ℕ) :
   | zero => simp [inputLanes]
   | succ t ih => rw [inputLanes, laneBits_eq, ih, Nat.succ_mul]; omega
 
+/-- With a nonempty input and at least twofold shrinkage per block, the number
+of visits is strictly smaller than the initial number of positions. -/
+theorem depth_lt_volume (r : ℕ) (factor : 2 ≤ divisor B.degrees) (depth : ℕ) {n : ℕ}
+    (hn : 0 < n) : depth < n * 2 ^ B.inputLanes r depth := by
+  induction depth generalizing n with
+  | zero => exact Nat.mul_pos hn (Nat.two_pow_pos _)
+  | succ k ih =>
+    have smaller := ih (hn.trans_le (B.le_nextBases n))
+    rw [inputLanes, B.positions_eq]
+    exact lt_of_lt_of_le (by omega : k + 1 < B.nextBases n * 2 ^ B.inputLanes r k * 2)
+      (Nat.mul_le_mul_left _ factor)
+
 /-- Base count after a specified number of complete blocks. -/
 def outputBases : ℕ → ℕ → ℕ
   | 0, n => n
