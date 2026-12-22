@@ -16,60 +16,64 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Pointwise
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Ring
 
 /-!
 # Smoothed, mixture, and TV-proximity characterizations of approximate differential privacy
 
-This module establishes three structural characterizations of approximate `(ε, δ)`-differential
-privacy (and symmetric hockey-stick indistinguishability) for discrete distributions `P, Q : PMF α`
-and mechanisms `M : D → PMF R`:
+This module formalizes approximate `(ε, δ)`-differential privacy as smoothed differential privacy
+[Vadhan2016, §1.6, Lemma 1.5], together with the `ε = 0` statistical-distance remark
+(`DifferentiallyPrivate.zero_iff_closeTo`, [Vadhan2016, §1.6, p. 9]), and companion structural
+characterizations not stated in [Vadhan2016, §1.6]:
 
-1. **Mixture characterization** (`hockeyStick_le_iff_exists_mixture`,
-   `DifferentiallyPrivate.iff_exists_mixture`): for `0 ≤ ε` and `δ ≤ 1`, symmetric hockey-stick
-   divergence at most `δ` at factor `exp ε` holds if and only if `P` and `Q` decompose as
-   `(1 - δ)`-mixtures `P = (1 - δ) P₀ + δ P₁`, `Q = (1 - δ) Q₀ + δ Q₁` with
-   `(ε, 0)`-indistinguishable core components `P₀, Q₀`. At `ε = 0`, `P₀ = Q₀` recovers the
-   common-component mixture characterization of total variation distance
-   (`closeTo_iff_exists_mixture`), complementing `DifferentiallyPrivate.zero_iff_closeTo`
-   [Vadhan2016, §1.6, p. 9].
-2. **Smoothed differential privacy** (`hockeyStick_le_iff_exists_smoothed`,
-   `DifferentiallyPrivate.iff_exists_smoothed`) [Vadhan2016, §1.6, Lemma 1.5]: for `0 ≤ ε` and
-   `δ < 1`, symmetric hockey-stick divergence at most `δ` holds if and only if there exist joint
-   distributions `J₁, J₂ : PMF (Bool × α)` with second marginals `P, Q` whose `true`-events each
-   have probability at least `1 - δ` and whose conditioned second marginals
-   `Probability.PMF.conditionalSnd J₁ true`, `Probability.PMF.conditionalSnd J₂ true` are
-   `(ε, 0)`-indistinguishable. Because discrete atoms cannot be split by deterministic subsets
-   `S ⊆ α` (for example, `(3/4, 1/4)` vs `(1/4, 3/4)` at `ε = 0, δ = 1/2`), the events are modeled
-   as randomized Boolean couplings `Bool × α`; `δ < 1` ensures `Pr[E] ≥ 1 - δ > 0` so conditioning
-   is genuinely supported and excludes disjoint point masses at `δ = 1`.
-3. **Single `δ`-TV-close intermediate distribution** (`hockeyStick_le_iff_exists_closeTo`,
-   `DifferentiallyPrivate.exists_closeTo`): for `0 ≤ ε` and any
-   `δ : ℝ≥0∞`, there exists `P' : PMF α` with `CloseTo P P' δ` and `(ε, 0)`-indistinguishable from
-   `Q` if and only if `hockeyStick (exp ε) P Q ≤ δ` and `hockeyStick (exp ε) Q P ≤ exp ε * δ`.
-   The asymmetric factor `exp ε * δ` in the reverse direction is exact (attained by `P = pure true`,
-   `Q = (1/3, 2/3)`, `ε = log 2`, `δ = 1/3`); symmetric `(ε, δ)`-indistinguishability implies it as
-   a corollary since `1 ≤ exp ε`.
+1. **One-directional smoothed differential privacy** (`hockeyStick_le_iff_exists_smoothed_oneSided`,
+   `DifferentiallyPrivate.iff_exists_smoothed_oneSided`) [Vadhan2016, §1.6, Lemma 1.5]: on printed
+   p. 9, [Vadhan2016] defines `(ε, δ)`-indistinguishability of `Y` and `Y'` by the one-directional
+   inequality `Pr[Y ∈ T] ≤ exp ε · Pr[Y' ∈ T] + δ` and states Lemma 1.5 using that notion on both
+   sides. For `0 ≤ ε` and `δ < 1`, `hockeyStick (exp ε) P Q ≤ δ` holds if and only if there exist
+   joint distributions `J₁, J₂ : PMF (Bool × α)` with second marginals `P, Q`, `true`-event
+   probabilities at least `1 - δ`, and `conditionalSnd J₁ true a ≤ exp ε * conditionalSnd J₂ true a`
+   for all `a`. Because discrete atoms cannot be split by deterministic subsets `S ⊆ α` (for
+   example `(3/4, 1/4)` vs `(1/4, 3/4)` at `ε = 0, δ = 1/2`), events are modeled as randomized
+   Boolean couplings `Bool × α`; `δ < 1` ensures `Pr[fst = true] ≥ 1 - δ > 0` so conditioning is
+   genuinely supported and excludes disjoint point masses at `δ = 1`.
+2. **Symmetric (two-directional) smoothed DP and `(1 - δ)`-mixture characterizations** (companion
+   results not stated in [Vadhan2016, §1.6]): for `0 ≤ ε` and `δ ≤ 1`, symmetric hockey-stick
+   divergence at most `δ` holds if and only if `P` and `Q` decompose as `(1 - δ)`-mixtures
+   `P = (1 - δ) P₀ + δ P₁`, `Q = (1 - δ) Q₀ + δ Q₁` with two-sided `(ε, 0)`-indistinguishable core
+   components `P₀, Q₀` (`hockeyStick_le_iff_exists_mixture`,
+   `DifferentiallyPrivate.iff_exists_mixture`), specializing at `ε = 0` to common-component TV
+   mixtures (`closeTo_iff_exists_mixture`). For `δ < 1`, this yields the symmetric two-directional
+   smoothed-DP equivalence (`hockeyStick_le_iff_exists_smoothed`,
+   `DifferentiallyPrivate.iff_exists_smoothed`) supplying a single pair `(J₁, J₂)` that satisfies
+   both directions simultaneously.
+3. **Single `δ`-TV-close intermediate distribution** (companion characterization not stated in
+   [Vadhan2016, §1.6], related to the single-distribution intermediate form of [DworkRoth2014]
+   in the two-sided ratio setting): for `0 ≤ ε` and any `δ : ℝ≥0∞`, there exists `P' : PMF α` with
+   `CloseTo P P' δ` and two-sided `(ε, 0)`-indistinguishable from `Q` if and only if
+   `hockeyStick (exp ε) P Q ≤ δ` and `hockeyStick (exp ε) Q P ≤ exp ε * δ`
+   (`hockeyStick_le_iff_exists_closeTo`, with mechanism-level symmetric forward corollary
+   `DifferentiallyPrivate.exists_closeTo`). The asymmetric reverse slack `exp ε * δ` is exact
+   (attained by `P = pure true`, `Q = (1/3, 2/3)`, `ε = log 2`, `δ = 1/3`).
 
 ## Main results
 
-* `Cslib.Privacy.hockeyStick_le_iff_exists_mixture`,
-  `Cslib.Privacy.DifferentiallyPrivate.iff_exists_mixture`: mixture characterization for `0 ≤ ε`,
-  `δ ≤ 1`.
+* `Cslib.Privacy.hockeyStick_le_iff_exists_smoothed_oneSided`,
+  `Cslib.Privacy.DifferentiallyPrivate.iff_exists_smoothed_oneSided`: one-directional smoothed-DP
+  randomized-event conditioning characterization for `0 ≤ ε`, `δ < 1` [Vadhan2016, §1.6, Lemma 1.5].
 * `Cslib.Privacy.hockeyStick_le_iff_exists_smoothed`,
-  `Cslib.Privacy.DifferentiallyPrivate.iff_exists_smoothed`: smoothed-DP randomized-event
-  conditioning characterization for `0 ≤ ε`, `δ < 1` [Vadhan2016, §1.6, Lemma 1.5].
+  `Cslib.Privacy.DifferentiallyPrivate.iff_exists_smoothed`: symmetric (two-directional) smoothed-DP
+  variant supplying a single coupling pair for both directions simultaneously (`0 ≤ ε`, `δ < 1`).
+* `Cslib.Privacy.hockeyStick_le_iff_exists_mixture`,
+  `Cslib.Privacy.DifferentiallyPrivate.iff_exists_mixture`,
+  `Cslib.Privacy.closeTo_iff_exists_mixture`: companion `(1 - δ)`-mixture characterizations for
+  `0 ≤ ε`, `δ ≤ 1` and its `ε = 0` total-variation specialization.
 * `Cslib.Privacy.hockeyStick_le_iff_exists_closeTo`,
-  `Cslib.Privacy.DifferentiallyPrivate.exists_closeTo`: exact asymmetric characterization and
-  mechanism-level symmetric forward corollary via a single `δ`-TV-close intermediate distribution.
-* `Cslib.Privacy.closeTo_iff_exists_mixture`,
-  `Cslib.Privacy.DifferentiallyPrivate.zero_iff_closeTo`: `ε = 0` total-variation specializations
-  [Vadhan2016, §1.6, p. 9].
+  `Cslib.Privacy.DifferentiallyPrivate.exists_closeTo`: companion exact asymmetric characterization
+  and mechanism-level symmetric forward corollary via a single `δ`-TV-close distribution.
 
 ## References
 
+* [DworkRoth2014]
 * [Vadhan2016]
 -/
 
@@ -83,41 +87,6 @@ variable {α : Type*}
 
 /-! ### Helper constructors -/
 
-/-- Convex combination of two finite-mass weight functions `u, v : α → ℝ≥0∞` whose total masses
-bracket `1`, yielding a `PMF α` that stays pointwise between `u` and `v`. -/
-private theorem exists_pmf_between_weights {u v : α → ℝ≥0∞} (huv : ∀ a, u a ≤ v a)
-    (hu : ∑' a, u a ≤ 1) (hv : 1 ≤ ∑' a, v a) (hv_top : ∑' a, v a ≠ ⊤) :
-    ∃ R : PMF α, (∀ a, u a ≤ R a) ∧ (∀ a, R a ≤ v a) := by
-  set mu := ∑' a, u a with hmu
-  set mv := ∑' a, v a with hmv
-  have hu_top : mu ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hu
-  rcases eq_or_lt_of_le hu with hu1 | hu1
-  · exact ⟨⟨u, hu1 ▸ CompleteLattice.summable.hasSum⟩, fun _ => le_rfl, huv⟩
-  have hmu_lt : mu.toReal < 1 := by
-    simpa using (ENNReal.toReal_lt_toReal hu_top ENNReal.one_ne_top).mpr hu1
-  have hmv_ge : 1 ≤ mv.toReal := by
-    simpa using (ENNReal.toReal_le_toReal ENNReal.one_ne_top hv_top).mpr hv
-  have hden : 0 < mv.toReal - mu.toReal := by linarith
-  set t := (1 - mu.toReal) / (mv.toReal - mu.toReal)
-  have ht0 : 0 ≤ t := div_nonneg (by linarith) hden.le
-  have ht1 : t ≤ 1 := (div_le_one hden).mpr (by linarith)
-  have hθ : ENNReal.ofReal (1 - t) + ENNReal.ofReal t = 1 := by
-    rw [← ENNReal.ofReal_add (by linarith) ht0, sub_add_cancel, ENNReal.ofReal_one]
-  have hsum : ∑' a, (ENNReal.ofReal (1 - t) * u a + ENNReal.ofReal t * v a) = 1 := by
-    rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, ← hmu, ← hmv,
-      ← ENNReal.ofReal_toReal hu_top, ← ENNReal.ofReal_toReal hv_top,
-      ← ENNReal.ofReal_mul (by linarith), ← ENNReal.ofReal_mul ht0,
-      ← ENNReal.ofReal_add (by positivity) (by positivity), ← ENNReal.ofReal_one]
-    congr 1; linear_combination div_mul_cancel₀ (1 - mu.toReal) hden.ne'
-  refine ⟨⟨fun a => ENNReal.ofReal (1 - t) * u a + ENNReal.ofReal t * v a,
-      hsum ▸ CompleteLattice.summable.hasSum⟩, fun a => ?_, fun a => ?_⟩
-  · calc u a = ENNReal.ofReal (1 - t) * u a + ENNReal.ofReal t * u a := by
-          rw [← add_mul, hθ, one_mul]
-      _ ≤ ENNReal.ofReal (1 - t) * u a + ENNReal.ofReal t * v a := by gcongr; exact huv a
-  · calc ENNReal.ofReal (1 - t) * u a + ENNReal.ofReal t * v a
-        ≤ ENNReal.ofReal (1 - t) * v a + ENNReal.ofReal t * v a := by gcongr; exact huv a
-      _ = v a := by rw [← add_mul, hθ, one_mul]
-
 /-- Pointwise mixture bound: if `P = (1 - δ) P₀ + δ P₁`, `Q = (1 - δ) Q₀ + δ Q₁`, and
 `P₀ ≤ c * Q₀`, then `hockeyStick c P Q ≤ δ`. -/
 private theorem hockeyStick_le_of_mixture {P Q P₀ Q₀ P₁ Q₁ : PMF α} {c δ : ℝ≥0∞}
@@ -130,7 +99,7 @@ private theorem hockeyStick_le_of_mixture {P Q P₀ Q₀ P₁ Q₁ : PMF α} {c 
     _ ≤ ∑' a, δ * P₁ a := tsum_le_tsum fun a => tsub_le_iff_left.mpr <| by
         calc P a = (1 - δ) * P₀ a + δ * P₁ a := hP a
           _ ≤ (1 - δ) * (c * Q₀ a) + δ * P₁ a := by gcongr; exact h0 a
-          _ = c * ((1 - δ) * Q₀ a) + δ * P₁ a := by ring
+          _ = c * ((1 - δ) * Q₀ a) + δ * P₁ a := by rw [mul_left_comm]
           _ ≤ c * ((1 - δ) * Q₀ a + δ * Q₁ a) + δ * P₁ a := by gcongr; exact le_self_add
           _ = c * Q a + δ * P₁ a := by rw [← hQ a]
     _ = δ := by rw [ENNReal.tsum_mul_left, P₁.tsum_coe, mul_one]
@@ -158,60 +127,30 @@ private theorem exists_residual_of_subprob (P : PMF α) {p : α → ℝ≥0∞} 
     rw [PMF.normalize_apply, hrsum, mul_left_comm, ENNReal.mul_inv_cancel hδ0 hδ_top, mul_one,
       add_tsub_cancel_of_le (hpP a)]
 
-/-! ### Mixture characterization -/
-
-/-- **Mixture characterization of approximate differential privacy**: for `0 ≤ ε` and `δ ≤ 1`,
-two distributions `P, Q : PMF α` have symmetric hockey-stick divergence at most `δ` at factor
-`exp ε` if and only if they decompose as `(1 - δ)`-mixtures `P = (1 - δ) P₀ + δ P₁` and
-`Q = (1 - δ) Q₀ + δ Q₁` whose core components `P₀, Q₀` are `(ε, 0)`-indistinguishable. -/
-theorem hockeyStick_le_iff_exists_mixture (P Q : PMF α) {ε : ℝ} (hε : 0 ≤ ε)
-    {δ : ℝ≥0∞} (hδ : δ ≤ 1) :
-    Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) P Q ≤ δ ∧
-      Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) Q P ≤ δ ↔
-      ∃ P₀ Q₀ P₁ Q₁ : PMF α,
-        (∀ a, P a = (1 - δ) * P₀ a + δ * P₁ a) ∧
-        (∀ a, Q a = (1 - δ) * Q₀ a + δ * Q₁ a) ∧
-        (∀ a, P₀ a ≤ ENNReal.ofReal (Real.exp ε) * Q₀ a) ∧
-        (∀ a, Q₀ a ≤ ENNReal.ofReal (Real.exp ε) * P₀ a) := by
-  set c := ENNReal.ofReal (Real.exp ε)
-  have hc : 1 ≤ c := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
-  refine ⟨fun ⟨hPQ, hQP⟩ => ?_, fun ⟨P₀, Q₀, P₁, Q₁, hP, hQ, h0, h0'⟩ =>
-    ⟨hockeyStick_le_of_mixture hP hQ h0, hockeyStick_le_of_mixture hQ hP h0'⟩⟩
-  rcases eq_or_lt_of_le hδ with rfl | hδ1
-  · exact ⟨P, P, P, Q, fun a => by simp, fun a => by simp,
-      fun a => le_mul_of_one_le_left' hc, fun a => le_mul_of_one_le_left' hc⟩
-  obtain ⟨p, q, hpP, hqQ, hpq, hqp, hsum, hmass⟩ :=
-    Probability.PMF.exists_subprob_of_hockeyStick_le P Q hc hPQ hQP
-  have hm_ge : 1 - δ ≤ ∑' a, p a := tsub_le_iff_right.mpr hmass
-  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ1).ne'
+/-- Package a `(1 - δ)`-mixture `P = (1 - δ) P₀ + δ P₁` with `δ < 1` as a randomized-event coupling
+`J : PMF (Bool × α)` with second marginal `P`, `Pr[fst = true] = 1 - δ`, and conditioned law
+`conditionalSnd J true = P₀`. -/
+private theorem exists_coupling_of_mixture {P P₀ P₁ : PMF α} {δ : ℝ≥0∞} (hδ : δ < 1)
+    (hP : ∀ a, P a = (1 - δ) * P₀ a + δ * P₁ a) :
+    ∃ J : PMF (Bool × α), J.map Prod.snd = P ∧ (J.map Prod.fst) true = 1 - δ ∧
+      Probability.PMF.conditionalSnd J true = P₀ := by
   have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  have hp0 : ∑' a, p a ≠ 0 := (lt_of_lt_of_le (tsub_pos_of_lt hδ1) hm_ge).ne'
-  have hp_top : ∑' a, p a ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hpP).trans P.tsum_coe.le)
-  set s := (1 - δ) / ∑' a, p a
-  have hs_le : s ≤ 1 :=
-    (ENNReal.div_le_iff_le_mul (Or.inl hp0) (Or.inl hp_top)).mpr (by simpa only [one_mul])
-  have hp'_sum : ∑' a, s * p a = 1 - δ := by
-    rw [ENNReal.tsum_mul_left, ENNReal.div_mul_cancel hp0 hp_top]
-  have hq'_sum : ∑' a, s * q a = 1 - δ := by
-    rw [ENNReal.tsum_mul_left, ← hsum, ENNReal.div_mul_cancel hp0 hp_top]
-  obtain ⟨P₁, hP₁⟩ := exists_residual_of_subprob P hδ
-    (fun a => (mul_le_mul' hs_le (hpP a)).trans_eq (one_mul _)) hp'_sum
-  obtain ⟨Q₁, hQ₁⟩ := exists_residual_of_subprob Q hδ
-    (fun a => (mul_le_mul' hs_le (hqQ a)).trans_eq (one_mul _)) hq'_sum
-  let P₀ := PMF.normalize (fun a => s * p a) (hp'_sum ▸ h1δ0) (hp'_sum ▸ h1δ_top)
-  let Q₀ := PMF.normalize (fun a => s * q a) (hq'_sum ▸ h1δ0) (hq'_sum ▸ h1δ_top)
-  refine ⟨P₀, Q₀, P₁, Q₁, fun a => ?_, fun a => ?_, fun a => ?_, fun a => ?_⟩
-  · rw [hP₁ a, PMF.normalize_apply, hp'_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
-  · rw [hQ₁ a, PMF.normalize_apply, hq'_sum, mul_left_comm (1 - δ),
-      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
-  · rw [PMF.normalize_apply, PMF.normalize_apply, hp'_sum, hq'_sum, ← mul_assoc]
-    exact mul_le_mul_left ((mul_le_mul_right (hpq a) s).trans_eq (mul_left_comm s c _)) _
-  · rw [PMF.normalize_apply, PMF.normalize_apply, hp'_sum, hq'_sum, ← mul_assoc]
-    exact mul_le_mul_left ((mul_le_mul_right (hqp a) s).trans_eq (mul_left_comm s c _)) _
-
-/-! ### Smoothed DP: randomized-event conditioning characterization (Vadhan 2016, Lemma 1.5) -/
+  let q : I := ⟨(1 - δ).toReal, ENNReal.toReal_nonneg,
+    by simpa using (ENNReal.toReal_le_toReal h1δ_top ENNReal.one_ne_top).mpr tsub_le_self⟩
+  have hq_true : Probability.PMF.coin q true = 1 - δ := by
+    simp [Probability.PMF.coin_apply, q, ENNReal.ofReal_toReal h1δ_top]
+  have hq_false : Probability.PMF.coin q false = δ := by
+    have hsum := Probability.PMF.apply_true_add_apply_false (Probability.PMF.coin q)
+    rw [hq_true] at hsum
+    exact (ENNReal.add_right_inj h1δ_top).mp (hsum.trans (tsub_add_cancel_of_le hδ.le).symm)
+  have htrue_supp : true ∈ (Probability.PMF.coin q).support := by
+    rw [PMF.mem_support_iff, hq_true]; exact (tsub_pos_of_lt hδ).ne'
+  refine ⟨(Probability.PMF.coin q).bind fun b => (if b then P₀ else P₁).map (b, ·),
+    PMF.ext fun a => ?_, ?_, ?_⟩
+  · rw [Probability.PMF.map_snd_bind_pair, Probability.PMF.bind_bool_apply]
+    simp [hq_true, hq_false, hP a]
+  · rw [Probability.PMF.map_fst_bind_pair, hq_true]
+  · rw [Probability.PMF.conditionalSnd_bind_pair _ _ true htrue_supp]; rfl
 
 /-- Backward direction of smoothed DP: if `J₁, J₂ : PMF (Bool × α)` have second marginals `P, Q`,
 `true`-event probabilities at least `1 - δ`, and `c`-bounded conditional second marginals given
@@ -257,11 +196,120 @@ private theorem hockeyStick_le_of_smoothed {P Q : PMF α} {J₁ J₂ : PMF (Bool
           mul_one, ← Probability.PMF.map_fst_apply]
     _ = δ := hrem
 
-/-- **Approximate DP as smoothed DP** [Vadhan2016, §1.6, Lemma 1.5]: for `0 ≤ ε` and `δ < 1`, two
-distributions `P, Q : PMF α` have symmetric hockey-stick divergence at most `δ` at factor `exp ε`
-if and only if there exist randomized-event couplings `J₁, J₂ : PMF (Bool × α)` with second
-marginals `P, Q`, event probabilities `Pr[fst = true] ≥ 1 - δ`, and `(ε, 0)`-indistinguishable
-conditioned distributions `conditionalSnd J₁ true`, `conditionalSnd J₂ true`. -/
+/-! ### Mixture characterization -/
+
+/-- **Mixture characterization of symmetric approximate differential privacy** (companion result not
+stated in [Vadhan2016, §1.6]): for `0 ≤ ε` and `δ ≤ 1`, two distributions `P, Q : PMF α` have
+symmetric hockey-stick divergence at most `δ` at factor `exp ε` if and only if they decompose as
+`(1 - δ)`-mixtures `P = (1 - δ) P₀ + δ P₁` and `Q = (1 - δ) Q₀ + δ Q₁` whose core components
+`P₀, Q₀` are two-sided `(ε, 0)`-indistinguishable. -/
+theorem hockeyStick_le_iff_exists_mixture (P Q : PMF α) {ε : ℝ} (hε : 0 ≤ ε)
+    {δ : ℝ≥0∞} (hδ : δ ≤ 1) :
+    Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) P Q ≤ δ ∧
+      Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) Q P ≤ δ ↔
+      ∃ P₀ Q₀ P₁ Q₁ : PMF α,
+        (∀ a, P a = (1 - δ) * P₀ a + δ * P₁ a) ∧
+        (∀ a, Q a = (1 - δ) * Q₀ a + δ * Q₁ a) ∧
+        (∀ a, P₀ a ≤ ENNReal.ofReal (Real.exp ε) * Q₀ a) ∧
+        (∀ a, Q₀ a ≤ ENNReal.ofReal (Real.exp ε) * P₀ a) := by
+  set c := ENNReal.ofReal (Real.exp ε)
+  have hc : 1 ≤ c := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
+  refine ⟨fun ⟨hPQ, hQP⟩ => ?_, fun ⟨P₀, Q₀, P₁, Q₁, hP, hQ, h0, h0'⟩ =>
+    ⟨hockeyStick_le_of_mixture hP hQ h0, hockeyStick_le_of_mixture hQ hP h0'⟩⟩
+  rcases eq_or_lt_of_le hδ with rfl | hδ1
+  · exact ⟨P, P, P, Q, fun a => by simp, fun a => by simp,
+      fun a => le_mul_of_one_le_left' hc, fun a => le_mul_of_one_le_left' hc⟩
+  obtain ⟨p, q, hpP, hqQ, hpq, hqp, hp_sum, hq_sum⟩ :=
+    Probability.PMF.exists_subprob_of_hockeyStick_le_eq P Q hc hPQ hQP
+  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ1).ne'
+  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+  obtain ⟨P₁, hP₁⟩ := exists_residual_of_subprob P hδ hpP hp_sum
+  obtain ⟨Q₁, hQ₁⟩ := exists_residual_of_subprob Q hδ hqQ hq_sum
+  let P₀ := PMF.normalize p (hp_sum ▸ h1δ0) (hp_sum ▸ h1δ_top)
+  let Q₀ := PMF.normalize q (hq_sum ▸ h1δ0) (hq_sum ▸ h1δ_top)
+  refine ⟨P₀, Q₀, P₁, Q₁, fun a => ?_, fun a => ?_, fun a => ?_, fun a => ?_⟩
+  · rw [hP₁ a, PMF.normalize_apply, hp_sum, mul_left_comm (1 - δ),
+      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
+  · rw [hQ₁ a, PMF.normalize_apply, hq_sum, mul_left_comm (1 - δ),
+      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
+  · rw [PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
+    exact mul_le_mul_left (hpq a) _
+  · rw [PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
+    exact mul_le_mul_left (hqp a) _
+
+/-! ### Smoothed DP: randomized-event conditioning characterizations (Vadhan 2016, Lemma 1.5) -/
+
+/-- **Approximate DP as smoothed DP (one-directional)** [Vadhan2016, §1.6, Lemma 1.5]: for `0 ≤ ε`
+and `δ < 1`, two distributions `P, Q : PMF α` satisfy `hockeyStick (exp ε) P Q ≤ δ` if and only if
+there exist randomized-event couplings `J₁, J₂ : PMF (Bool × α)` with second marginals `P, Q`,
+`true`-event probabilities at least `1 - δ`, and `conditionalSnd J₁ true a ≤ exp ε * conditionalSnd
+J₂ true a` for all `a`. This matches the one-directional notion of `(ε, δ)`-indistinguishability
+displayed on printed p. 9 of [Vadhan2016] (with randomized Boolean events and the `δ < 1`
+positive-event-probability guard for discrete `PMF` conditioning). -/
+theorem hockeyStick_le_iff_exists_smoothed_oneSided (P Q : PMF α) {ε : ℝ} (hε : 0 ≤ ε)
+    {δ : ℝ≥0∞} (hδ : δ < 1) :
+    Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) P Q ≤ δ ↔
+      ∃ J₁ J₂ : PMF (Bool × α),
+        J₁.map Prod.snd = P ∧ J₂.map Prod.snd = Q ∧
+        1 - δ ≤ (J₁.map Prod.fst) true ∧ 1 - δ ≤ (J₂.map Prod.fst) true ∧
+        ∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
+          ENNReal.ofReal (Real.exp ε) * Probability.PMF.conditionalSnd J₂ true a := by
+  refine ⟨fun hPQ => ?_, fun ⟨J₁, J₂, hJ₁, hJ₂, hE₁, hE₂, h12⟩ =>
+    hockeyStick_le_of_smoothed hJ₁ hJ₂ hE₁ hE₂ h12⟩
+  set c := ENNReal.ofReal (Real.exp ε)
+  have hc1 : 1 ≤ c := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
+  have hc0 : c ≠ 0 := (lt_of_lt_of_le zero_lt_one hc1).ne'
+  have hc_top : c ≠ ⊤ := ENNReal.ofReal_ne_top
+  have h1δ0 : 1 - δ ≠ 0 := (tsub_pos_of_lt hδ).ne'
+  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+  set p₀ : α → ℝ≥0∞ := fun a => min (P a) (c * Q a)
+  have hp₀_ge : 1 - δ ≤ ∑' a, p₀ a := tsub_le_iff_right.mpr <| by
+    calc (1 : ℝ≥0∞) = ∑' a, P a := P.tsum_coe.symm
+      _ = Probability.PMF.hockeyStick c P Q + ∑' a, p₀ a := by
+          rw [Probability.PMF.hockeyStick_def, ← tsum_add]
+          exact tsum_congr fun a => tsub_add_min.symm
+      _ ≤ ∑' a, p₀ a + δ := by rw [add_comm]; gcongr
+  have hp₀_ne0 : ∑' a, p₀ a ≠ 0 := (lt_of_lt_of_le (tsub_pos_of_lt hδ) hp₀_ge).ne'
+  have hp₀_top : ∑' a, p₀ a ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top
+    ((tsum_le_tsum fun a => min_le_left _ _).trans P.tsum_coe.le)
+  set s := (1 - δ) / ∑' a, p₀ a
+  have hs1 : s ≤ 1 :=
+    (ENNReal.div_le_iff_le_mul (Or.inl hp₀_ne0) (Or.inl hp₀_top)).mpr (by simpa only [one_mul])
+  set p : α → ℝ≥0∞ := fun a => s * p₀ a
+  have hpP : ∀ a, p a ≤ P a := fun a => (mul_le_mul' hs1 (min_le_left _ _)).trans_eq (one_mul _)
+  have hp_sum : ∑' a, p a = 1 - δ := by
+    rw [ENNReal.tsum_mul_left, ENNReal.div_mul_cancel hp₀_ne0 hp₀_top]
+  have hinv_le : ∀ a, c⁻¹ * p a ≤ Q a := fun a => by
+    calc c⁻¹ * (s * p₀ a) ≤ c⁻¹ * (1 * (c * Q a)) := by gcongr; exact min_le_right _ _
+      _ = Q a := by rw [one_mul, ← mul_assoc, ENNReal.inv_mul_cancel hc0 hc_top, one_mul]
+  have hinv_sum : ∑' a, c⁻¹ * p a ≤ 1 - δ := by
+    rw [ENNReal.tsum_mul_left, hp_sum]
+    exact mul_le_of_le_one_left' (ENNReal.inv_le_one.mpr hc1)
+  obtain ⟨q, hinv_q, hqQ, hq_sum⟩ := Probability.PMF.exists_weight_between_tsum_eq hinv_le hinv_sum
+    (Q.tsum_coe.symm ▸ tsub_le_self) (Q.tsum_coe.symm ▸ ENNReal.one_ne_top)
+  obtain ⟨P₁, hP₁⟩ := exists_residual_of_subprob P hδ.le hpP hp_sum
+  obtain ⟨Q₁, hQ₁⟩ := exists_residual_of_subprob Q hδ.le hqQ hq_sum
+  let P₀ := PMF.normalize p (hp_sum ▸ h1δ0) (hp_sum ▸ h1δ_top)
+  let Q₀ := PMF.normalize q (hq_sum ▸ h1δ0) (hq_sum ▸ h1δ_top)
+  obtain ⟨J₁, hJ₁, hE₁, hC₁⟩ := exists_coupling_of_mixture hδ (P₀ := P₀) (P₁ := P₁) fun a => by
+    rw [hP₁ a, PMF.normalize_apply, hp_sum, mul_left_comm (1 - δ),
+      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
+  obtain ⟨J₂, hJ₂, hE₂, hC₂⟩ := exists_coupling_of_mixture hδ (P₀ := Q₀) (P₁ := Q₁) fun a => by
+    rw [hQ₁ a, PMF.normalize_apply, hq_sum, mul_left_comm (1 - δ),
+      ENNReal.mul_inv_cancel h1δ0 h1δ_top, mul_one]
+  refine ⟨J₁, J₂, hJ₁, hJ₂, hE₁.ge, hE₂.ge, fun a => ?_⟩
+  rw [hC₁, hC₂, PMF.normalize_apply, PMF.normalize_apply, hp_sum, hq_sum, ← mul_assoc]
+  refine mul_le_mul_left ?_ _
+  calc p a = c * (c⁻¹ * p a) := by rw [← mul_assoc, ENNReal.mul_inv_cancel hc0 hc_top, one_mul]
+    _ ≤ c * q a := mul_le_mul_right (hinv_q a) c
+
+/-- **Symmetric (two-directional) smoothed DP**: companion symmetric variant of
+[Vadhan2016, §1.6, Lemma 1.5] (whose printed statement is one-directional; see
+`hockeyStick_le_iff_exists_smoothed_oneSided`). For `0 ≤ ε` and `δ < 1`, symmetric hockey-stick
+divergence at most `δ` holds if and only if there exists a single pair of randomized-event couplings
+`J₁, J₂ : PMF (Bool × α)` with second marginals `P, Q`, event probabilities
+`Pr[fst = true] ≥ 1 - δ`, and two-sided `(ε, 0)`-indistinguishable conditioned distributions
+`conditionalSnd J₁ true`, `conditionalSnd J₂ true`. -/
 theorem hockeyStick_le_iff_exists_smoothed (P Q : PMF α) {ε : ℝ} (hε : 0 ≤ ε)
     {δ : ℝ≥0∞} (hδ : δ < 1) :
     Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) P Q ≤ δ ∧
@@ -278,46 +326,19 @@ theorem hockeyStick_le_iff_exists_smoothed (P Q : PMF α) {ε : ℝ} (hε : 0 �
       hockeyStick_le_of_smoothed hJ₂ hJ₁ hE₂ hE₁ h21⟩⟩
   obtain ⟨P₀, Q₀, P₁, Q₁, hP, hQ, h0, h0'⟩ :=
     (hockeyStick_le_iff_exists_mixture P Q hε hδ.le).mp h
-  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  have hδ_top : δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hδ.le
-  let q : I := ⟨(1 - δ).toReal, ENNReal.toReal_nonneg,
-    by simpa using (ENNReal.toReal_le_toReal h1δ_top ENNReal.one_ne_top).mpr tsub_le_self⟩
-  have hq_true : Probability.PMF.coin q true = 1 - δ := by
-    simp [Probability.PMF.coin_apply, q, ENNReal.ofReal_toReal h1δ_top]
-  have hq_false : Probability.PMF.coin q false = δ := by
-    have hsum := Probability.PMF.apply_true_add_apply_false (Probability.PMF.coin q)
-    rw [hq_true] at hsum
-    exact (ENNReal.add_right_inj h1δ_top).mp (hsum.trans (tsub_add_cancel_of_le hδ.le).symm)
-  have htrue_supp : true ∈ (Probability.PMF.coin q).support := by
-    rw [PMF.mem_support_iff, hq_true]; exact (tsub_pos_of_lt hδ).ne'
-  let J₁ : PMF (Bool × α) :=
-    (Probability.PMF.coin q).bind fun b => (if b then P₀ else P₁).map (b, ·)
-  let J₂ : PMF (Bool × α) :=
-    (Probability.PMF.coin q).bind fun b => (if b then Q₀ else Q₁).map (b, ·)
-  have hmix (R₀ R₁ : PMF α) (a : α) :
-      ((Probability.PMF.coin q).bind fun b => (if b then R₀ else R₁).map (b, ·)).map Prod.snd a =
-        (1 - δ) * R₀ a + δ * R₁ a := by
-    rw [Probability.PMF.map_snd_bind_pair, Probability.PMF.bind_bool_apply]
-    simp [hq_true, hq_false]
-  refine ⟨J₁, J₂, PMF.ext fun a => (hmix P₀ P₁ a).trans (hP a).symm,
-    PMF.ext fun a => (hmix Q₀ Q₁ a).trans (hQ a).symm, ?_, ?_, ?_, ?_⟩
-  · rw [Probability.PMF.map_fst_bind_pair, hq_true]
-  · rw [Probability.PMF.map_fst_bind_pair, hq_true]
-  · intro a
-    rw [Probability.PMF.conditionalSnd_bind_pair _ _ true htrue_supp,
-      Probability.PMF.conditionalSnd_bind_pair _ _ true htrue_supp]
-    simpa only [↓reduceIte] using h0 a
-  · intro a
-    rw [Probability.PMF.conditionalSnd_bind_pair _ _ true htrue_supp,
-      Probability.PMF.conditionalSnd_bind_pair _ _ true htrue_supp]
-    simpa only [↓reduceIte] using h0' a
+  obtain ⟨J₁, hJ₁, hE₁, hC₁⟩ := exists_coupling_of_mixture hδ hP
+  obtain ⟨J₂, hJ₂, hE₂, hC₂⟩ := exists_coupling_of_mixture hδ hQ
+  exact ⟨J₁, J₂, hJ₁, hJ₂, hE₁.ge, hE₂.ge,
+    fun a => by rw [hC₁, hC₂]; exact h0 a, fun a => by rw [hC₁, hC₂]; exact h0' a⟩
 
 /-! ### Single `δ`-TV-close intermediate distribution characterization -/
 
-/-- **Single `δ`-TV-close distribution characterization**: for `0 ≤ ε` and any `δ : ℝ≥0∞`, there
-exists `P' : PMF α` within total variation distance `δ` of `P` and `(ε, 0)`-indistinguishable from
-`Q` if and only if `hockeyStick (exp ε) P Q ≤ δ` and `hockeyStick (exp ε) Q P ≤ exp ε * δ`. The
-asymmetric `exp ε * δ` bound in the reverse direction is sharp. -/
+/-- **Single `δ`-TV-close distribution characterization** (companion result not stated in
+[Vadhan2016, §1.6], related to the single-distribution intermediate form of [DworkRoth2014] in the
+two-sided ratio setting): for `0 ≤ ε` and any `δ : ℝ≥0∞`, there exists `P' : PMF α` within total
+variation distance `δ` of `P` and two-sided `(ε, 0)`-indistinguishable from `Q` if and only if
+`hockeyStick (exp ε) P Q ≤ δ` and `hockeyStick (exp ε) Q P ≤ exp ε * δ`. The asymmetric `exp ε * δ`
+bound in the reverse direction is sharp. -/
 theorem hockeyStick_le_iff_exists_closeTo (P Q : PMF α) {ε : ℝ} (hε : 0 ≤ ε) (δ : ℝ≥0∞) :
     Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) P Q ≤ δ ∧
       Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) Q P ≤
@@ -350,40 +371,44 @@ theorem hockeyStick_le_iff_exists_closeTo (P Q : PMF α) {ε : ℝ} (hε : 0 ≤
       · have hwa : w a = c⁻¹ * Q a :=
           le_antisymm ((min_le_left _ _).trans (max_le h.le le_rfl)) (hlow a)
         rw [hwa, ENNReal.mul_sub (fun _ _ => ENNReal.inv_ne_top.mpr hc0), hinv_mul]
-    have hscale (r : ℝ≥0∞) : ∑' a, r * Q a = r := by rw [ENNReal.tsum_mul_left, Q.tsum_coe, mul_one]
+    have hscale (r : ℝ≥0∞) : ∑' a, r * Q a = r :=
+      (ENNReal.tsum_mul_left).trans (by rw [Q.tsum_coe, mul_one])
     rcases le_total (∑' a, w a) 1 with hM | hM
-    · obtain ⟨P', hwP', hP'c⟩ := exists_pmf_between_weights hhigh hM
-        (by rw [hscale]; exact hc1) (by rw [hscale]; exact hc_top)
-      refine ⟨P', Probability.closeTo_iff_tsum_tsub_le.mpr ?_, hP'c,
+    · obtain ⟨w', hwP', hP'c, hsum⟩ := Probability.PMF.exists_weight_between_tsum_eq hhigh hM
+        (hc1.trans_eq (hscale c).symm) (ne_of_eq_of_ne (hscale c) hc_top)
+      refine ⟨⟨w', hsum ▸ CompleteLattice.summable.hasSum⟩,
+        Probability.closeTo_iff_tsum_tsub_le.mpr ?_, hP'c,
         fun a => hmul_inv (Q a) ▸ mul_le_mul_right ((hlow a).trans (hwP' a)) c⟩
       exact (tsum_le_tsum fun a => tsub_le_tsub_left (hwP' a) (P a)).trans
         ((tsum_congr hPw).trans_le hPQ)
     · have hw_top : ∑' a, w a ≠ ⊤ :=
         ne_top_of_le_ne_top hc_top ((tsum_le_tsum hhigh).trans_eq (hscale c))
-      obtain ⟨P', hinvP', hP'w⟩ := exists_pmf_between_weights hlow
-        (by rw [hscale]; exact ENNReal.inv_le_one.mpr hc1) hM hw_top
-      refine ⟨P', (Probability.closeTo_iff_tsum_tsub_le.mpr ?_).symm,
-        fun a => (hP'w a).trans (hhigh a), fun a => hmul_inv (Q a) ▸ mul_le_mul_right (hinvP' a) c⟩
-      calc ∑' a, (P' a - P a) ≤ ∑' a, (w a - P a) :=
+      obtain ⟨w', hinvP', hP'w, hsum⟩ := Probability.PMF.exists_weight_between_tsum_eq hlow
+        ((hscale c⁻¹).trans_le (ENNReal.inv_le_one.mpr hc1)) hM hw_top
+      refine ⟨⟨w', hsum ▸ CompleteLattice.summable.hasSum⟩,
+        (Probability.closeTo_iff_tsum_tsub_le.mpr ?_).symm,
+        fun a => (hP'w a).trans (hhigh a),
+        fun a => hmul_inv (Q a) ▸ mul_le_mul_right (hinvP' a) c⟩
+      calc ∑' a, (w' a - P a) ≤ ∑' a, (w a - P a) :=
             tsum_le_tsum fun a => tsub_le_tsub_right (hP'w a) (P a)
-        _ = c⁻¹ * Probability.PMF.hockeyStick c Q P := by
-            rw [tsum_congr hwP, ENNReal.tsum_mul_left]; rfl
+        _ = c⁻¹ * Probability.PMF.hockeyStick c Q P :=
+            (tsum_congr hwP).trans ENNReal.tsum_mul_left
         _ ≤ δ := (mul_le_mul_right hQP c⁻¹).trans_eq (hinv_mul δ)
   · rintro ⟨P', hclose, hP'Q, hQP'⟩
     refine ⟨?_, ?_⟩
-    · have h1 := (Probability.PMF.hockeyStick_mul_le 1 c P P' Q)
-      rw [one_mul, one_mul, (Probability.PMF.hockeyStick_eq_zero_iff c P' Q).mpr hP'Q,
-        add_zero] at h1
-      exact h1.trans ((Probability.PMF.hockeyStick_one_le_iff_closeTo P P' δ).mpr hclose)
-    · have h2 := (Probability.PMF.hockeyStick_mul_le c 1 Q P' P)
-      rw [mul_one, (Probability.PMF.hockeyStick_eq_zero_iff c Q P').mpr hQP', zero_add] at h2
-      exact h2.trans (mul_le_mul_right
-        ((Probability.PMF.hockeyStick_one_le_iff_closeTo P' P δ).mpr hclose.symm) c)
+    · simpa only [one_mul, (Probability.PMF.hockeyStick_eq_zero_iff c P' Q).mpr hP'Q, add_zero]
+        using (Probability.PMF.hockeyStick_mul_le 1 c P P' Q).trans
+          (add_le_add ((Probability.PMF.hockeyStick_one_le_iff_closeTo P P' δ).mpr hclose) le_rfl)
+    · simpa only [mul_one, (Probability.PMF.hockeyStick_eq_zero_iff c Q P').mpr hQP', zero_add]
+        using (Probability.PMF.hockeyStick_mul_le c 1 Q P' P).trans
+          (add_le_add le_rfl (mul_le_mul_right
+            ((Probability.PMF.hockeyStick_one_le_iff_closeTo P' P δ).mpr hclose.symm) c))
 
 /-! ### `ε = 0` total-variation specialization -/
 
-/-- Total-variation (`ε = 0`) specialization of `hockeyStick_le_iff_exists_mixture`: for `δ ≤ 1`,
-`CloseTo P Q δ` holds if and only if `P` and `Q` share a common `(1 - δ)` mixture component `P₀`. -/
+/-- Total-variation (`ε = 0`) specialization of `hockeyStick_le_iff_exists_mixture` (companion
+result not stated in [Vadhan2016, §1.6]): for `δ ≤ 1`, `CloseTo P Q δ` holds if and only if `P` and
+`Q` share a common `(1 - δ)` mixture component `P₀`. -/
 theorem closeTo_iff_exists_mixture (P Q : PMF α) {δ : ℝ≥0∞} (hδ : δ ≤ 1) :
     Probability.CloseTo P Q δ ↔
       ∃ P₀ P₁ Q₁ : PMF α,
@@ -417,9 +442,28 @@ theorem zero_iff_closeTo {Adj : D → D → Prop} {M : D → PMF R} {δ : ℝ≥
   simp only [DifferentiallyPrivate, Real.exp_zero, ENNReal.ofReal_one, one_mul,
     Probability.CloseTo]
 
-/-- Mechanism-level mixture characterization: under symmetric adjacency, `0 ≤ ε`, and `δ ≤ 1`,
-`M` is `(ε, δ)`-differentially private if and only if adjacent output laws decompose as
-`(1 - δ)`-mixtures with `(ε, 0)`-indistinguishable core components. -/
+/-- Mechanism-level one-directional smoothed-DP characterization [Vadhan2016, §1.6, Lemma 1.5]:
+for `0 ≤ ε` and `δ < 1`, `M` is `(ε, δ)`-differentially private (with respect to any adjacency
+relation `Adj`, not necessarily symmetric) if and only if for every adjacent pair `x, y`, there
+exist randomized-event couplings `J₁, J₂ : PMF (Bool × R)` with second marginals `M x, M y`,
+event probabilities at least `1 - δ`, and `conditionalSnd J₁ true r ≤ exp ε * conditionalSnd J₂
+true r` for all `r`. -/
+theorem iff_exists_smoothed_oneSided {Adj : D → D → Prop} {M : D → PMF R} {ε : ℝ} (hε : 0 ≤ ε)
+    {δ : ℝ≥0∞} (hδ : δ < 1) :
+    DifferentiallyPrivate Adj M ε δ ↔
+      ∀ ⦃x y⦄, Adj x y → ∃ J₁ J₂ : PMF (Bool × R),
+        J₁.map Prod.snd = M x ∧ J₂.map Prod.snd = M y ∧
+        1 - δ ≤ (J₁.map Prod.fst) true ∧ 1 - δ ≤ (J₂.map Prod.fst) true ∧
+        ∀ r, Probability.PMF.conditionalSnd J₁ true r ≤
+          ENNReal.ofReal (Real.exp ε) * Probability.PMF.conditionalSnd J₂ true r := by
+  rw [iff_hockeyStick_le]
+  exact forall_congr' fun _ => forall_congr' fun _ => forall_congr' fun _ =>
+    hockeyStick_le_iff_exists_smoothed_oneSided _ _ hε hδ
+
+/-- Mechanism-level mixture characterization (companion result not stated in [Vadhan2016, §1.6]):
+under symmetric adjacency, `0 ≤ ε`, and `δ ≤ 1`, `M` is `(ε, δ)`-differentially private if and only
+if adjacent output laws decompose as `(1 - δ)`-mixtures with two-sided `(ε, 0)`-indistinguishable
+core components. -/
 theorem iff_exists_mixture {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : D → PMF R} {ε : ℝ} (hε : 0 ≤ ε) {δ : ℝ≥0∞} (hδ : δ ≤ 1) :
     DifferentiallyPrivate Adj M ε δ ↔
@@ -433,10 +477,12 @@ theorem iff_exists_mixture {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x
       ⟨h hxy, h (hAdj hxy)⟩,
     fun h x y hxy => ((hockeyStick_le_iff_exists_mixture (M x) (M y) hε hδ).mpr (h hxy)).1⟩
 
-/-- Mechanism-level smoothed-DP characterization [Vadhan2016, §1.6, Lemma 1.5]: under symmetric
-adjacency, `0 ≤ ε`, and `δ < 1`, `M` is `(ε, δ)`-differentially private if and only if for every
-adjacent pair `x, y`, there exist randomized-event couplings `J₁, J₂ : PMF (Bool × R)` with
-second marginals `M x, M y`, event probabilities at least `1 - δ`, and `(ε, 0)`-indistinguishable
+/-- Mechanism-level symmetric (two-directional) smoothed-DP characterization (companion symmetric
+variant of [Vadhan2016, §1.6, Lemma 1.5]; see `iff_exists_smoothed_oneSided` for the
+one-directional statement): under symmetric adjacency, `0 ≤ ε`, and `δ < 1`, `M` is
+`(ε, δ)`-differentially private if and only if for every adjacent pair `x, y`, there exists a
+single pair of randomized-event couplings `J₁, J₂ : PMF (Bool × R)` with second marginals
+`M x, M y`, event probabilities at least `1 - δ`, and two-sided `(ε, 0)`-indistinguishable
 conditioned laws given `true`. -/
 theorem iff_exists_smoothed {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : D → PMF R} {ε : ℝ} (hε : 0 ≤ ε) {δ : ℝ≥0∞} (hδ : δ < 1) :
@@ -453,9 +499,10 @@ theorem iff_exists_smoothed {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj 
       ⟨h hxy, h (hAdj hxy)⟩,
     fun h x y hxy => ((hockeyStick_le_iff_exists_smoothed (M x) (M y) hε hδ).mpr (h hxy)).1⟩
 
-/-- Mechanism-level single-`δ`-TV-close corollary: if `M` is `(ε, δ)`-differentially private with
-`0 ≤ ε`, then for any mutually adjacent datasets `x, y`, there exists `P' : PMF R` within total
-variation distance `δ` of `M x` and `(ε, 0)`-indistinguishable from `M y`. -/
+/-- Mechanism-level single-`δ`-TV-close corollary (companion result not stated in
+[Vadhan2016, §1.6]): if `M` is `(ε, δ)`-differentially private with `0 ≤ ε`, then for any mutually
+adjacent datasets `x, y`, there exists `P' : PMF R` within total variation distance `δ` of `M x`
+and two-sided `(ε, 0)`-indistinguishable from `M y`. -/
 theorem exists_closeTo {Adj : D → D → Prop} {M : D → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
     (hM : DifferentiallyPrivate Adj M ε δ) (hε : 0 ≤ ε)
     {x y : D} (hxy : Adj x y) (hyx : Adj y x) :

@@ -1177,9 +1177,12 @@ end CslibFrontierTests.Privacy.InformationBounds
   `hockeyStick_le_iff_exists_smoothed`, `closeTo_iff_exists_mixture`,
   `DifferentiallyPrivate.zero_iff_closeTo`, and `DifferentiallyPrivate.iff_exists_smoothed`, and
   verifies that no deterministic subsets `S, S' ⊆ Bool` attain the same conditioning at `δ = 1/2`.
-* Exact sharpness of `hockeyStick_le_iff_exists_closeTo`: `PMF.pure true` vs `coin (1/3)` at
-  `ε = log 2`, `δ = 1/3` attains `hockeyStick 2 Z Y = 2/3 = exp ε · δ > δ` while admitting a
-  `(1/3)`-TV-close `Y'` that is `(log 2, 0)`-indistinguishable from `Z`.
+* Exact sharpness of `hockeyStick_le_iff_exists_closeTo` and separation between one-directional
+  (`hockeyStick_le_iff_exists_smoothed_oneSided`,
+  `DifferentiallyPrivate.iff_exists_smoothed_oneSided`) and symmetric smoothed DP: `PMF.pure true`
+  vs `coin (1/3)` at `ε = log 2`, `δ = 1/3` attains `hockeyStick 2 Z Y = 2/3 = exp ε · δ > δ`
+  while satisfying one-directional smoothed DP (even under an asymmetric adjacency relation) and
+  admitting a `(1/3)`-TV-close `Y'` that is `(log 2, 0)`-indistinguishable from `Z`.
 * Boundary at `δ = 1`: disjoint point masses `PMF.pure true` and `PMF.pure false` satisfy
   `hockeyStick_le_iff_exists_mixture` at `δ = 1`, while no randomized-event couplings can make
   their conditioned second marginals `(0, 0)`-indistinguishable (showing `δ < 1` is necessary).
@@ -1287,9 +1290,12 @@ example :
     rw [ENNReal.mul_inv_cancel (by norm_num) ENNReal.ofReal_ne_top] at hfilter_t
     exact one_ne_zero hfilter_t
 
-/-- Exact sharpness of the `exp ε * δ` reverse bound in `hockeyStick_le_iff_exists_closeTo`:
-for `Y = pure true`, `Z = coin (1/3)`, `ε = log 2`, `δ = 1/3`, there exists a `(1/3)`-TV-close `Y'`
-that is `(log 2, 0)`-indistinguishable from `Z`, while `hockeyStick 2 Z Y = 2/3 > 1/3`. -/
+/-- Exact sharpness of the `exp ε * δ` reverse bound in `hockeyStick_le_iff_exists_closeTo`, and
+separation of one-directional Lemma 1.5 (`hockeyStick_le_iff_exists_smoothed_oneSided`,
+`DifferentiallyPrivate.iff_exists_smoothed_oneSided` on asymmetric adjacency) from symmetric
+smoothed DP: for `Y = pure true`, `Z = coin (1/3)`, `ε = log 2`, `δ = 1/3`, one-directional
+smoothed DP and the `(1/3)`-TV-close intermediate `Y'` both hold, while
+`hockeyStick 2 Z Y = 2/3 > 1/3`. -/
 example :
     let p13 : I := ⟨1 / 3, by norm_num, by norm_num⟩
     let Y : PMF Bool := PMF.pure true
@@ -1297,6 +1303,12 @@ example :
     (∃ Y' : PMF Bool, Probability.CloseTo Y Y' (ENNReal.ofReal (1 / 3)) ∧
       (∀ a, Y' a ≤ ENNReal.ofReal (Real.exp (Real.log 2)) * Z a) ∧
       (∀ a, Z a ≤ ENNReal.ofReal (Real.exp (Real.log 2)) * Y' a)) ∧
+    (∃ J₁ J₂ : PMF (Bool × Bool),
+      J₁.map Prod.snd = Y ∧ J₂.map Prod.snd = Z ∧
+      1 - ENNReal.ofReal (1 / 3) ≤ (J₁.map Prod.fst) true ∧
+      1 - ENNReal.ofReal (1 / 3) ≤ (J₂.map Prod.fst) true ∧
+      ∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
+        ENNReal.ofReal (Real.exp (Real.log 2)) * Probability.PMF.conditionalSnd J₂ true a) ∧
     ENNReal.ofReal (1 / 3) <
       Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2))) Z Y := by
   intro p13 Y Z
@@ -1321,9 +1333,18 @@ example :
       ENNReal.ofReal (Real.exp (Real.log 2)) * ENNReal.ofReal (1 / 3) := by
     rw [hZY_eq, hexp, ← ENNReal.ofReal_mul (by norm_num)]
     exact ENNReal.ofReal_le_ofReal (by norm_num)
-  refine ⟨(hockeyStick_le_iff_exists_closeTo Y Z (Real.log_nonneg one_le_two) _).mp ⟨hYZ, hZY⟩, ?_⟩
+  have hδ1 : ENNReal.ofReal (1 / 3) < 1 := by
+    rw [← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
+  have hasym : DifferentiallyPrivate (fun x y : Bool => x = true ∧ y = false)
+      (fun b => if b then Y else Z) (Real.log 2) (ENNReal.ofReal (1 / 3)) :=
+    DifferentiallyPrivate.iff_hockeyStick_le.mpr fun x y ⟨hx, hy⟩ => by simpa [hx, hy] using hYZ
+  have h1s := (DifferentiallyPrivate.iff_exists_smoothed_oneSided
+    (Real.log_nonneg one_le_two) hδ1).mp hasym (x := true) (y := false) ⟨rfl, rfl⟩
+  refine ⟨(hockeyStick_le_iff_exists_closeTo Y Z (Real.log_nonneg one_le_two) _).mp ⟨hYZ, hZY⟩,
+    h1s, ?_⟩
   rw [hZY_eq]
-  exact ENNReal.ofReal_lt_ofReal_iff (by norm_num) |>.mpr (by norm_num)
+  exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
 
 /-- Boundary at `δ = 1`: disjoint point masses admit a mixture decomposition at `δ = 1` but no
 randomized-event couplings with `(0, 0)`-indistinguishable conditioned second marginals. -/
