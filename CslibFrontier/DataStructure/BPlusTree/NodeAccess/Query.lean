@@ -565,20 +565,22 @@ private def Backup (s : Store α β H) (b : ℕ) (prev : Option H) (p : Option (
   ∀ n, b ≤ n → eval s (predR.fallback n prev) = p ∧
     countQueries s (predR.fallback n prev) ≤ b
 
-private theorem previous_spec {t b : ℕ} {s : Store α β H} {k : α} {f : H}
+/-- The saved handle's cost is structural. Only the equation for its value needs occupancy:
+the new sibling has a maximum and so it supersedes any older fallback. -/
+private theorem previous_spec {b : ℕ} {s : Store α β H} {k : α} {f : H}
     {first : BPlusTree α β} {rs : List (PageBranch α H)} {rest : List (BPlusTree.Branch α β)}
     {fl : H} {after prev : Option H} {p : Option (α × β)}
     (hbr : DenotesBranches s f first rs rest fl after)
-    (hs : BPlusTree.SearchInvariant t (.node first rest))
     (hb : ∀ c ∈ (BPlusTree.node first rest).children, c.height ≤ b)
     (hp : Backup s b prev p) :
     ∃ c fl' after' p', c ∈ (BPlusTree.node first rest).children ∧
       DenotesLinked s (routeChild k f rs) c fl' after' ∧
       Backup s b (predR.previous k f prev rs) p' ∧
-      (BPlusTree.pred? k c).or p' = (BPlusTree.pred? k (.node first rest)).or p := by
+      ∀ {t}, BPlusTree.SearchInvariant t (.node first rest) →
+        (BPlusTree.pred? k c).or p' = (BPlusTree.pred? k (.node first rest)).or p := by
   induction hbr using DenotesBranches.induction generalizing prev p with
   | nil f first fl after hd =>
-    exact ⟨first, fl, after, p, List.mem_cons_self, hd, hp, by rw [BPlusTree.pred?_node_nil]⟩
+    exact ⟨first, fl, after, p, List.mem_cons_self, hd, hp, by simp⟩
   | cons f first sep ch c rs rest fl fl_c after hdf _ ih =>
     simp only [routeChild, predR.previous, BPlusTree.pred?_node_cons]
     split
@@ -591,18 +593,20 @@ private theorem previous_spec {t b : ℕ} {s : Store α β H} {k : α} {f : H}
           d ∈ (BPlusTree.node first ((sep, c) :: rest)).children :=
         fun _ hd => List.mem_cons_of_mem _ hd
       obtain ⟨d, fl', after', p', hd, hdl, hp', he⟩ :=
-        ih hs.tail (fun d hd => hb d (hmem d hd)) hmax
+        ih (fun d hd => hb d (hmem d hd)) hmax
       refine ⟨d, fl', after', p', hmem d hd, hdl, hp', ?_⟩
+      intro t hs
       have ho := hs.occupied first List.mem_cons_self
-      rw [he, Option.or_assoc, ho.max?_eq hs.two_le,
+      rw [he hs.tail, Option.or_assoc, ho.max?_eq hs.two_le,
         List.getLast?_eq_getLast_of_ne_nil (ho.toList_ne_nil hs.two_le), Option.some_or]
-    · exact ⟨first, fl, some fl_c, p, List.mem_cons_self, hdf, hp, rfl⟩
+    · exact ⟨first, fl, some fl_c, p, List.mem_cons_self, hdf, hp, fun _ => rfl⟩
 
-private theorem predR_go_spec {t b fuel : ℕ} {s : Store α β H} {k : α} {root fl : H}
+private theorem predR_go_spec {b fuel : ℕ} {s : Store α β H} {k : α} {root fl : H}
     {tr : BPlusTree α β} {after prev : Option H} {p : Option (α × β)}
-    (hd : DenotesLinked s root tr fl after) (hs : BPlusTree.SearchInvariant t tr)
+    (hd : DenotesLinked s root tr fl after)
     (hb : tr.height ≤ b + 1) (hf : tr.height + b ≤ fuel) (hp : Backup s b prev p) :
-    eval s (predR.go k fuel root prev) = (BPlusTree.pred? k tr).or p ∧
+    (∀ {t}, BPlusTree.SearchInvariant t tr →
+      eval s (predR.go k fuel root prev) = (BPlusTree.pred? k tr).or p) ∧
     countQueries s (predR.go k fuel root prev) ≤ tr.height + b := by
   induction fuel generalizing tr root fl after prev p with
   | zero => have := tr.height_pos; lia
@@ -615,53 +619,52 @@ private theorem predR_go_spec {t b fuel : ℕ} {s : Store α β H} {k : α} {roo
       have ⟨he, hq⟩ := hp n (by rw [BPlusTree.height_leaf] at hf; lia)
       dsimp only
       cases Id.run (SortedAssoc.predM SortedAssoc.leI k entries) with
-      | some _ => exact ⟨rfl, Nat.add_le_add_left (Nat.zero_le _) _⟩
-      | none => exact ⟨he, Nat.add_le_add_left hq _⟩
+      | some _ => exact ⟨fun _ => rfl, Nat.add_le_add_left (Nat.zero_le _) _⟩
+      | none => exact ⟨fun _ => he, Nat.add_le_add_left hq _⟩
     | node first rest =>
       obtain ⟨f, rs, h, hbr⟩ := (denotesLinked_node_iff ..).mp hd
       have hchild (c) (hc : c ∈ (BPlusTree.node first rest).children) : c.height ≤ b := by
         have := BPlusTree.height_succ_le_of_mem_children hc
         lia
-      obtain ⟨c, fl', after', p', hc, hdc, hp', he⟩ := previous_spec (k := k) hbr hs hchild hp
+      obtain ⟨c, fl', after', p', hc, hdc, hp', he⟩ := previous_spec (k := k) hbr hchild hp
       have := BPlusTree.height_succ_le_of_mem_children hc
-      obtain ⟨he', hq⟩ := ih hdc (hs.child hc) (by lia) (by lia) hp'
+      obtain ⟨he', hq⟩ := ih hdc (by lia) (by lia) hp'
       rw [h]
-      exact ⟨he'.trans he, by dsimp only; lia⟩
+      exact ⟨fun hs => (he' (hs.child hc)).trans (he hs), by dsimp only; lia⟩
 
-private theorem predR_spec {t fuel : ℕ} {s : Store α β H} {root : H} {tr : BPlusTree α β}
-    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
-    (hf : 2 * tr.height - 1 ≤ fuel) (k : α) :
-    eval s (predR fuel k root) = BPlusTree.pred? k tr ∧
+private theorem predR_spec {fuel : ℕ} {s : Store α β H} {root : H} {tr : BPlusTree α β}
+    (hd : Denotes s root tr) (hf : 2 * tr.height - 1 ≤ fuel) (k : α) :
+    (∀ {t}, BPlusTree.SearchInvariant t tr → eval s (predR fuel k root) = BPlusTree.pred? k tr) ∧
     countQueries s (predR fuel k root) ≤ 2 * tr.height - 1 := by
   obtain ⟨_, hdl⟩ := hd
   have := tr.height_pos
   obtain ⟨he, hq⟩ := predR_go_spec (k := k) (fuel := fuel) (b := tr.height - 1)
-    (prev := none) (p := none) hdl hwf.searchInvariant (by lia) (by lia)
+    (prev := none) (p := none) hdl (by lia) (by lia)
     (fun _ _ => ⟨rfl, Nat.zero_le _⟩)
-  rw [Option.or_none] at he
-  exact ⟨he, hq.trans (by lia)⟩
+  exact ⟨fun hs => (he hs).trans Option.or_none, hq.trans (by lia)⟩
 
 /-- Strict predecessor agrees with the functional query given enough fuel for both paths. -/
 theorem eval_predR {t fuel : ℕ} {s : Store α β H} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
     (hf : 2 * tr.height - 1 ≤ fuel) (k : α) :
     eval s (predR fuel k root) = BPlusTree.pred? k tr :=
-  (predR_spec hwf hd hf k).1
+  (predR_spec hd hf k).1 hwf.searchInvariant
 
-/-- At most a full search path and a rightmost descent below the root. -/
-theorem countQueries_predR_le {t : ℕ} {s : Store α β H} {root : H} {tr : BPlusTree α β}
-    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr) (fuel : ℕ) (k : α) :
+/-- A represented tree costs at most one search path plus a rightmost descent below the
+root, even when unbalanced, unordered or containing empty child pages. -/
+theorem countQueries_predR_le {s : Store α β H} {root : H} {tr : BPlusTree α β}
+    (hd : Denotes s root tr) (fuel : ℕ) (k : α) :
     countQueries s (predR fuel k root) ≤ 2 * tr.height - 1 :=
   (le_total fuel (2 * tr.height - 1)).elim
     (fun h => (countQueries_predR_le_fuel s fuel k root).trans h)
-    (fun h => (predR_spec hwf hd h k).2)
+    (fun h => (predR_spec hd h k).2)
 
 /-- On a well-formed B+-tree, predecessor reads at most `2 * Nat.log t tr.size + 1` pages. -/
 theorem countQueries_predR_le_log {t : ℕ} {s : Store α β H} {root : H}
     {tr : BPlusTree α β} (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
     (fuel : ℕ) (k : α) :
     countQueries s (predR fuel k root) ≤ 2 * Nat.log t tr.size + 1 :=
-  (countQueries_predR_le hwf hd fuel k).trans (by have := hwf.height_le_log; lia)
+  (countQueries_predR_le hd fuel k).trans (by have := hwf.height_le_log; lia)
 
 end OrderedQueries
 
