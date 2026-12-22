@@ -237,19 +237,15 @@ private theorem piecewise_extremal (v : Fin n) (lo : Bool) (x : Fin n × Fin n �
 private theorem restrictOn_clause_eq_zero (v : Fin n) (lo : Bool) (c : Clause (Fin n × Fin n))
     (h : ∀ x, c.eval (piece v lo x) = true) :
     restrictOn 𝕜 ((graphOrderingCluster G 𝕜).vars v) (extremal v lo)
-      (evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜)) = 0 := by
-  funext x
-  rw [restrictOn_apply, evalCubeHom_toBoolPoly_apply, piecewise_extremal, h x]
-  simp
+      (evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜)) = 0 :=
+  restrictOn_evalCubeHom_toBoolPoly_eq_zero fun x => by rw [piecewise_extremal]; exact h x
 
 /-- A restriction under which a clause keeps its value leaves its function unchanged. -/
 private theorem restrictOn_clause_eq_self (v : Fin n) (lo : Bool) (c : Clause (Fin n × Fin n))
     (h : ∀ x, c.eval (piece v lo x) = c.eval x) :
     restrictOn 𝕜 ((graphOrderingCluster G 𝕜).vars v) (extremal v lo)
-      (evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜)) = evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜) := by
-  funext x
-  rw [restrictOn_apply, evalCubeHom_toBoolPoly_apply, evalCubeHom_toBoolPoly_apply,
-    piecewise_extremal, h x]
+      (evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜)) = evalCubeHom _ 𝕜 (c.toBoolPoly 𝕜) :=
+  restrictOn_evalCubeHom_toBoolPoly_eq_self fun x => by rw [piecewise_extremal]; exact h x
 
 private theorem piece_asym {i j v : Fin n} (lo : Bool) (x : Fin n × Fin n → Bool) (hij : i ≠ j)
     (h : i = v ∨ j = v) : (orderingAsymClause i j).eval (piece v lo x) = true := by
