@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 import CslibFrontier.Probability.SupplierNearStar
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -79,15 +78,6 @@ end Centered
 open Finset Matrix Cslib.PartyTensor
 
 variable {K X : Type} [Field K] [PseudoMetricSpace X] [DecidableEq X] {k n d q : ℕ}
-
-/-- The binary leg bound at positive distance is the transport cost at the leg's bias. -/
-theorem legBound_binaryWeights (θ : Fin n → ℝ) (i : Fin n) {r : ℝ} (hr : 0 < r) :
-    PricedSpace.legBound r (univ : Finset Bool) univ_nonempty (binaryWeights θ i) =
-      Real.transportCost r (θ i) := by
-  rw [PricedSpace.legBound, ite_eq_left hr]
-  change r * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / r)) = _
-  rw [Fintype.sum_bool]
-  simp [binaryWeights, Real.transportCost, Real.softplus, add_comm]
 
 /-- Supplying every binary leg from a common point at distance one costs the sum of the
 softplus functions of the biases. -/

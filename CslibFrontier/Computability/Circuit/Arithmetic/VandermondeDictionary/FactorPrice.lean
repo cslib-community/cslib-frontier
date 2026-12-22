@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.MinorPrice
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedSum
 
 /-!
@@ -16,13 +17,13 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.WeightedSum
 Grouping the columns of a dictionary product at their respective suppliers gives a restriction
 of the tensor unit. Transporting its binary legs and summing over products gives the upper
 minor-table price in [Anonymous2026MonotoneCNF, Section 9] using the weighted price rules
-[OpenAI2026HamiltonianPermanent, Lemma 11.1].
+[OpenAI2026HamiltonianPermanent, Lemma 11.1]. This is the `SpectralSpace` step before the cone
+construction and the diagonal-rate estimate.
 
 ## Main results
 
-* `IsVandermondeDictionary.products_pos` gives a positive product count.
-* `IsVandermondeDictionary.weightedPrice_le` bounds the price by the transport budget plus
-  the site rate times the logarithm of the product count.
+* `IsVandermondeDictionary.weightedPrice_le` bounds the price by a per-product transport-cost
+  bound plus the site rate times the logarithm of the product count.
 
 ## References
 
@@ -38,7 +39,7 @@ namespace Cslib.Circuits
 
 open Finset Matrix Cslib.PartyTensor
 
-variable {K X : Type} [Field K] {k n D L t : ℕ}
+variable {K : Type} {X : Type*} [Field K] {k n D L t : ℕ}
 
 /-- At its suppliers a product of factors on disjoint sets of columns is a restriction of
 the tensor unit, including when its scalar coefficient is zero. -/
@@ -65,23 +66,15 @@ private theorem dictionaryProduct_push_le_one [Nonempty (Fin n)] (C : Matrix (Fi
   simp only [extend, ↓reduceDIte]
   rfl
 
-/-- A dictionary for a table with distinct Vandermonde parameters has a nonempty sum. -/
-theorem IsVandermondeDictionary.products_pos {A : Fin D → Finset (Fin n)}
-    {term : Fin L → Finset (Fin D)} (H : IsVandermondeDictionary K t A term)
-    (v : Fin n → K) (hv : Function.Injective v) : 0 < L := by
-  obtain ⟨x, hx⟩ := exists_minorTable_ne_zero v hv
-  obtain ⟨_, _, _, hsum⟩ := H.2.2 v hv
-  by_contra! hn
-  obtain rfl : L = 0 := by omega
-  exact hx (by simpa using hsum x)
-
 variable [PseudoMetricSpace X] [DecidableEq X]
 
-/-- A dictionary for Vandermonde minor tables pays the transport cost of its most expensive
-product and the diagonal rate of the sites times the logarithm of its number of products. -/
-theorem IsVandermondeDictionary.weightedPrice_le (S : SpectralSpace K X)
+/-- When all assigned suppliers are at positive distance and each product has transport cost
+at most `B`, the minor table pays at most `B` plus the diagonal rate of its sites times the
+logarithm of the product count. -/
+theorem IsVandermondeDictionary.weightedPrice_le
     {A : Fin D → Finset (Fin n)} {term : Fin L → Finset (Fin D)}
-    (H : IsVandermondeDictionary K t A term) (v : Fin n → K) (hv : Function.Injective v)
+    (H : IsVandermondeDictionary K t A term) (S : SpectralSpace K X)
+    (v : Fin n → K) (hv : Function.Injective v)
     (z : Fin n → X) (supplier : Fin D → X) (θ : Fin n → ℝ)
     (g : Fin L → Fin n → Fin D) (hg : ∀ ℓ i, g ℓ i ∈ term ℓ ∧ i ∈ A (g ℓ i))
     (hr : ∀ ℓ i, 0 < dist (z i) (supplier (g ℓ i))) {B : ℝ}
@@ -117,9 +110,6 @@ theorem IsVandermondeDictionary.weightedPrice_le (S : SpectralSpace K X)
     V hV (fun _ _ _ => mem_univ _) hs
   refine hb.trans (EReal.coe_le_coe_iff.mpr ?_)
   rw [zero_add]
-  have hc (i : Fin n) : PricedSpace.legBound (dist (z i) (supplier (g ℓ i))) (V i) (hV i)
-      (binaryWeights θ i) = Real.transportCost (dist (z i) (supplier (g ℓ i))) (θ i) := by
-    exact legBound_binaryWeights θ i (hr ℓ i)
-  exact (sum_congr rfl fun i _ => hc i).le.trans (hcost ℓ)
+  exact (sum_congr rfl fun i _ => legBound_binaryWeights θ i (hr ℓ i)).le.trans (hcost ℓ)
 
 end Cslib.Circuits

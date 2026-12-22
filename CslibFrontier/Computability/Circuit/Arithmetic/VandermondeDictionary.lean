@@ -31,6 +31,11 @@ Every minor table has such a dictionary with factors of one coordinate: the poin
   table as a sum of products of factors.
 * `Cslib.Circuits.VandermondeDictionaryRepresentable`: such a dictionary exists.
 
+## Main results
+
+* `Cslib.Circuits.exists_minorTable_ne_zero` gives a nonzero minor for distinct parameters.
+* `Cslib.Circuits.IsVandermondeDictionary.products_pos` then rules out an empty product list.
+
 ## References
 
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
@@ -74,6 +79,17 @@ def IsVandermondeDictionary (K : Type*) [Field K] {d D L : ℕ} (t : ℕ)
       ∃ (T : Fin D → (Fin d → Bool) → K) (coef : Fin L → K), (∀ f, DependsOn (T f) (A f)) ∧
         ∀ x, (Matrix.rectVandermonde v 1 (d / 2)).transpose.minorTable x =
           ∑ ℓ, coef ℓ * ∏ f ∈ term ℓ, T f x
+
+/-- A dictionary for a table with distinct Vandermonde parameters has a nonempty sum. -/
+theorem IsVandermondeDictionary.products_pos {K : Type*} [Field K] {D n L t : ℕ}
+    {A : Fin D → Finset (Fin n)}
+    {term : Fin L → Finset (Fin D)} (H : IsVandermondeDictionary K t A term)
+    (v : Fin n → K) (hv : Function.Injective v) : 0 < L := by
+  obtain ⟨x, hx⟩ := exists_minorTable_ne_zero v hv
+  obtain ⟨_, _, _, hsum⟩ := H.2.2 v hv
+  by_contra! hn
+  obtain rfl : L = 0 := by omega
+  exact hx (by simpa using hsum x)
 
 /-- One dictionary of `D` labels, each with a set of between `1` and `t` of the `d` coordinates, and
 `L` sets of labels whose sets partition the coordinates, writes every Vandermonde minor table as a
