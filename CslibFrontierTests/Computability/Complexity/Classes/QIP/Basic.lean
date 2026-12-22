@@ -1040,46 +1040,66 @@ private noncomputable def pertPolyTrace (V : QIPVerifier 3 Bool Bool) (c s ρ : 
     let Δ := partialTraceRight (traceNormalize w₁) - qip3Channel1 V (traceNormalize w₂)
     (pertPolyObs V ρ m' w₁ w₂ * Δ).trace.re - (c - s) ^ 2 / 512
 
-private theorem isHermitian_real_smul_one {κ : Type} [DecidableEq κ] (r : ℝ) :
-    (r • (1 : Matrix κ κ ℂ)).IsHermitian := by
-  rw [IsHermitian, conjTranspose_smul, star_trivial, conjTranspose_one]
-
 private theorem isHermitian_pertSignSeq (ρ : ℝ) {A : Matrix Bool Bool ℂ} (hA : A.IsHermitian) :
     ∀ j : ℕ, (pertSignSeq ρ A j).IsHermitian
-  | 0 => hA.add (isHermitian_real_smul_one ρ)
-  | j + 1 => by
-      have ih := isHermitian_pertSignSeq ρ hA j
-      have hsq : (pertSignSeq ρ A j * pertSignSeq ρ A j).IsHermitian := by
-        rw [IsHermitian, conjTranspose_mul, ih.eq]
-      have hmid : (newtonSchulzStep (pertSignSeq ρ A j)).IsHermitian := by
-        rw [newtonSchulzStep, IsHermitian, conjTranspose_smul, star_trivial, conjTranspose_mul,
-          ih.eq, ((isHermitian_real_smul_one 3).sub hsq).eq]
-        congr 1
-        simp only [Matrix.sub_mul, Matrix.mul_sub, Matrix.smul_mul, Matrix.mul_smul,
-          Matrix.one_mul, Matrix.mul_one, Matrix.mul_assoc]
-      exact hmid.add (isHermitian_real_smul_one ρ)
+  | 0 => hA.add (isHermitian_one.smul (IsSelfAdjoint.all ρ))
+  | j + 1 =>
+      (isHermitian_newtonSchulzSign 1 (isHermitian_pertSignSeq ρ hA j)).add
+        (isHermitian_one.smul (IsSelfAdjoint.all ρ))
+
+private theorem isHermitian_expTrunc_add_smul_one {κ : Type} [Fintype κ] [DecidableEq κ]
+    (K' : ℕ) (ε δ : ℝ) {S : Matrix κ κ ℂ} (hS : S.IsHermitian) :
+    (expTrunc K' (ε • S) + δ • (1 : Matrix κ κ ℂ)).IsHermitian :=
+  (isHermitian_expTrunc K' (hS.smul (IsSelfAdjoint.all ε))).add
+    (isHermitian_one.smul (IsSelfAdjoint.all δ))
 
 private theorem isHermitian_scaled_diff (V : QIPVerifier 3 Bool Bool)
     {w₁ : Matrix (Bool × Bool) (Bool × Bool) ℂ} {w₂ : Matrix Bool Bool ℂ}
     (h₁ : w₁.IsHermitian) (h₂ : w₂.IsHermitian) :
     ((2 : ℝ)⁻¹ • (partialTraceRight (traceNormalize w₁) -
       qip3Channel1 V (traceNormalize w₂))).IsHermitian := by
-  have hpt {α β : Type} [Fintype β] {M : Matrix (α × β) (α × β) ℂ} (hM : M.IsHermitian) :
-      (partialTraceRight M).IsHermitian := Matrix.ext fun i j => by
-    simp only [partialTraceRight_apply, conjTranspose_apply, star_sum]
-    exact Finset.sum_congr rfl fun k _ => by
-      simpa only [conjTranspose_apply] using congr_fun (congr_fun hM.eq (i, k)) (j, k)
   let V₀ : Matrix (Bool × Bool) (Bool × Bool) ℂ := V.step ⟨0, by decide⟩
   have hk : (pureState (ket V.v0) ⊗ₖ traceNormalize w₂).IsHermitian := by
     rw [IsHermitian, conjTranspose_kronecker, (posSemidef_pureState _).isHermitian.eq,
       (isHermitian_traceNormalize h₂).eq]
   have hch : (qip3Channel1 V (traceNormalize w₂)).IsHermitian := by
-    refine hpt ?_
+    refine isHermitian_partialTraceRight ?_
     change (V₀ * (pureState (ket V.v0) ⊗ₖ traceNormalize w₂) * V₀ᴴ)ᴴ =
       V₀ * (pureState (ket V.v0) ⊗ₖ traceNormalize w₂) * V₀ᴴ
     simp only [conjTranspose_mul, conjTranspose_conjTranspose, hk.eq, Matrix.mul_assoc]
-  rw [IsHermitian, conjTranspose_smul, star_trivial,
-    ((hpt (isHermitian_traceNormalize h₁)).sub hch).eq]
+  exact ((isHermitian_partialTraceRight (isHermitian_traceNormalize h₁)).sub hch).smul
+    (IsSelfAdjoint.all _)
+
+private theorem pertPolyAcc_eq_sum (V : QIPVerifier 3 Bool Bool) (c s ρ : ℝ) (m' K' t : ℕ) :
+    (pertPolyAcc V c s ρ m' K' t).sum₁ =
+        ∑ u ∈ Finset.range t, (pertPolyTrace V c s ρ m' K').gain₁ V c s u ∧
+      (pertPolyAcc V c s ρ m' K' t).sum₂ =
+        ∑ u ∈ Finset.range t, (pertPolyTrace V c s ρ m' K').gain₂ V c s u := by
+  induction t with
+  | zero => simp [pertPolyAcc]
+  | succ t ih =>
+      rw [Finset.sum_range_succ, Finset.sum_range_succ, ← ih.1, ← ih.2]
+      dsimp only [pertPolyAcc, QIP3ApproxTrace.gain₁, QIP3ApproxTrace.gain₂, pertPolyTrace]
+      split_ifs <;> simp
+
+private theorem pertPolyAcc_isHermitian (V : QIPVerifier 3 Bool Bool) (c s ρ : ℝ) (m' K' t : ℕ) :
+    (pertPolyAcc V c s ρ m' K' t).sum₁.IsHermitian ∧
+      (pertPolyAcc V c s ρ m' K' t).sum₂.IsHermitian := by
+  induction t with
+  | zero => exact ⟨Matrix.isHermitian_zero, Matrix.isHermitian_zero⟩
+  | succ t ih =>
+      have hw₁ := isHermitian_expTrunc_add_smul_one K' ((c - s) ^ 2 / 2048)
+        (qip3GapExpTol Bool Bool c s / 2) ih.1
+      have hw₂ := isHermitian_expTrunc_add_smul_one K' ((c - s) ^ 2 / 2048)
+        (qip3GapExpTol Bool Bool c s / 2) ih.2
+      have hY : (pertPolyObs V ρ m' _ _).IsHermitian :=
+        (isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V hw₁ hw₂) m').smul
+          (IsSelfAdjoint.all _)
+      dsimp only [pertPolyAcc]
+      split_ifs
+      · exact ⟨ih.1.add (isHermitian_qip3AcceptOp V), ih.2⟩
+      · refine ⟨ih.1.add (IsHermitian.neg ?_), ih.2.add (isHermitian_qip3InitChannelAdjoint V hY)⟩
+        rw [IsHermitian, conjTranspose_kronecker, hY.eq, conjTranspose_one]
 
 private theorem pertPolyTrace_isValid (V : QIPVerifier 3 Bool Bool) :
     let m' := qip3GapSignIters Bool (3 / 4) (1 / 2) + 7
@@ -1089,88 +1109,61 @@ private theorem pertPolyTrace_isValid (V : QIPVerifier 3 Bool Bool) :
     let ρ : ℝ := (3 / 4 - 1 / 2) ^ 2 / (4096 * 5 ^ m')
     0 < ρ ∧ (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').IsValid V (3 / 4) (1 / 2) := by
   intro m' K' ρ
-  set c : ℝ := 3 / 4
-  set s : ℝ := 1 / 2
-  set ε : ℝ := (c - s) ^ 2 / 2048
-  set η : ℝ := qip3GapExpTol Bool Bool c s
   have h5m : (1 : ℝ) ≤ 5 ^ m' := one_le_pow₀ (by norm_num)
-  have hρ0 : 0 < ρ := by simp only [ρ]; positivity
-  have hη0 : 0 < η := by simp only [η, qip3GapExpTol, c, s]; positivity
-  have hsum (t : ℕ) : (pertPolyAcc V c s ρ m' K' t).sum₁ =
-        ∑ u ∈ Finset.range t, (pertPolyTrace V c s ρ m' K').gain₁ V c s u ∧
-      (pertPolyAcc V c s ρ m' K' t).sum₂ =
-        ∑ u ∈ Finset.range t, (pertPolyTrace V c s ρ m' K').gain₂ V c s u := by
-    induction t with
-    | zero => simp [pertPolyAcc]
-    | succ t ih =>
-        rw [Finset.sum_range_succ, Finset.sum_range_succ, ← ih.1, ← ih.2]
-        dsimp only [pertPolyAcc, QIP3ApproxTrace.gain₁, QIP3ApproxTrace.gain₂, pertPolyTrace]
-        split_ifs <;> simp
-  have hacc_h (t : ℕ) : (pertPolyAcc V c s ρ m' K' t).sum₁.IsHermitian ∧
-      (pertPolyAcc V c s ρ m' K' t).sum₂.IsHermitian := by
-    induction t with
-    | zero => exact ⟨Matrix.isHermitian_zero, Matrix.isHermitian_zero⟩
-    | succ t ih =>
-        let w₁ := expTrunc K' (ε • (pertPolyAcc V c s ρ m' K' t).sum₁) + (η / 2) • 1
-        let w₂ := expTrunc K' (ε • (pertPolyAcc V c s ρ m' K' t).sum₂) + (η / 2) • 1
-        have hw₁ : w₁.IsHermitian := (isHermitian_expTrunc K' (by
-          rw [IsHermitian, conjTranspose_smul, star_trivial, ih.1.eq])).add
-          (isHermitian_real_smul_one (η / 2))
-        have hw₂ : w₂.IsHermitian := (isHermitian_expTrunc K' (by
-          rw [IsHermitian, conjTranspose_smul, star_trivial, ih.2.eq])).add
-          (isHermitian_real_smul_one (η / 2))
-        have hY : (pertPolyObs V ρ m' w₁ w₂).IsHermitian := by
-          rw [pertPolyObs, IsHermitian, conjTranspose_smul, star_trivial,
-            (isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V hw₁ hw₂) m').eq]
-        dsimp only [pertPolyAcc]
-        split_ifs
-        · exact ⟨ih.1.add (isHermitian_qip3AcceptOp V), ih.2⟩
-        · have hkr : (pertPolyObs V ρ m' w₁ w₂ ⊗ₖ (1 : Matrix Bool Bool ℂ)).IsHermitian := by
-            rw [IsHermitian, conjTranspose_kronecker, hY.eq, conjTranspose_one]
-          exact ⟨ih.1.add hkr.neg, ih.2.add (isHermitian_qip3InitChannelAdjoint V hY)⟩
-  have hwh (t : ℕ) : ((pertPolyTrace V c s ρ m' K').weight₁ t).IsHermitian ∧
-      ((pertPolyTrace V c s ρ m' K').weight₂ t).IsHermitian :=
-    ⟨(isHermitian_expTrunc K' (by
-        rw [IsHermitian, conjTranspose_smul, star_trivial, (hacc_h t).1.eq])).add
-        (isHermitian_real_smul_one _),
-      (isHermitian_expTrunc K' (by
-        rw [IsHermitian, conjTranspose_smul, star_trivial, (hacc_h t).2.eq])).add
-        (isHermitian_real_smul_one _)⟩
+  have hρ0 : 0 < ρ := by
+    dsimp only [ρ]
+    positivity
+  have hη0 : 0 < qip3GapExpTol Bool Bool (3 / 4) (1 / 2) := by
+    dsimp only [qip3GapExpTol]
+    positivity
+  have hK' : expTruncOrder
+      ((3 / 4 - 1 / 2) ^ 2 / 2048 * qip3GapRounds Bool Bool (3 / 4) (1 / 2))
+      (qip3GapExpTol Bool Bool (3 / 4) (1 / 2) / 2) = K' := rfl
+  have hwh (t : ℕ) : ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t).IsHermitian ∧
+      ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t).IsHermitian := by
+    have hacc := pertPolyAcc_isHermitian V (3 / 4) (1 / 2) ρ m' K' t
+    exact ⟨isHermitian_expTrunc_add_smul_one K' _ _ hacc.1,
+      isHermitian_expTrunc_add_smul_one K' _ _ hacc.2⟩
   have hnorm_smul_one {κ : Type} [Fintype κ] [DecidableEq κ] [Nonempty κ] {r : ℝ} (hr : 0 ≤ r) :
       ‖r • (1 : Matrix κ κ ℂ)‖ ≤ r := by simp [norm_smul, abs_of_nonneg hr]
-  refine ⟨hρ0, qip3ApproxTrace_isValid_of_perturbed V (pertPolyTrace V c s ρ m' K')
+  refine ⟨hρ0, qip3ApproxTrace_isValid_of_perturbed V (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K')
     (by norm_num) (fun t => pertSignSeq ρ ((2 : ℝ)⁻¹ •
-      (partialTraceRight (traceNormalize ((pertPolyTrace V c s ρ m' K').weight₁ t)) -
-        qip3Channel1 V (traceNormalize ((pertPolyTrace V c s ρ m' K').weight₂ t)))))
+      (partialTraceRight (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t)) -
+        qip3Channel1 V (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t)))))
     (fun t _ => (hwh t).1) (fun t _ => (hwh t).2)
     (fun t _ => by
-      change ‖expTrunc K' (ε • (pertPolyAcc V c s ρ m' K' t).sum₁) + (η / 2) • 1 -
-        expTrunc K' (mmwuLogPotential ε ((pertPolyTrace V c s ρ m' K').gain₁ V c s) t)‖ ≤ η / 2
-      rw [mmwuLogPotential, ← (hsum t).1, add_sub_cancel_left]
-      exact hnorm_smul_one (by positivity))
+      dsimp only
+      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).1]
+      dsimp only [pertPolyTrace]
+      rw [add_sub_cancel_left]
+      exact hnorm_smul_one (half_pos hη0).le)
     (fun t _ => by
-      change ‖expTrunc K' (ε • (pertPolyAcc V c s ρ m' K' t).sum₂) + (η / 2) • 1 -
-        expTrunc K' (mmwuLogPotential ε ((pertPolyTrace V c s ρ m' K').gain₂ V c s) t)‖ ≤ η / 2
-      rw [mmwuLogPotential, ← (hsum t).2, add_sub_cancel_left]
-      exact hnorm_smul_one (by positivity))
-    (fun _ _ => by simp only [pertSignSeq, add_sub_cancel_left]; exact hnorm_smul_one hρ0.le)
-    (fun _ _ _ _ => by simp only [pertSignSeq, add_sub_cancel_left]; exact hnorm_smul_one hρ0.le)
+      dsimp only
+      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).2]
+      dsimp only [pertPolyTrace]
+      rw [add_sub_cancel_left]
+      exact hnorm_smul_one (half_pos hη0).le)
+    (fun _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
+    (fun _ _ _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
     (fun t _ => isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V (hwh t).1 (hwh t).2) m')
     (fun _ _ => rfl)
     (by
       have h5p : (0 : ℝ) < 5 ^ m' := by positivity
-      have hbd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (c - s) ^ 2 / 2048 := by
-        simp only [ρ, c, s]
-        rw [show (5 : ℝ) ^ m' * ((3 / 4 - 1 / 2) ^ 2 / (4096 * 5 ^ m')) +
-            (5 ^ m' - 1) / 4 * ((3 / 4 - 1 / 2) ^ 2 / (4096 * 5 ^ m')) =
-            ((5 ^ m' + (5 ^ m' - 1) / 4) / (2 * 5 ^ m')) * ((3 / 4 - 1 / 2) ^ 2 / 2048) by
-          field_simp [h5p.ne']; ring]
-        have hfrac : ((5 : ℝ) ^ m' + (5 ^ m' - 1) / 4) / (2 * 5 ^ m') ≤ 1 :=
-          (div_le_one (by positivity : (0 : ℝ) < 2 * 5 ^ m')).mpr (by linarith)
-        nlinarith
-      exact le_min (hbd.trans (by norm_num [c, s])) hbd)
-    (fun _ _ => by dsimp only [pertPolyTrace]; rw [add_sub_cancel_left]; norm_num [c, s])
-    (fun _ _ => by dsimp only [pertPolyTrace]; rw [sub_sub_cancel_left, abs_neg]; norm_num [c, s])⟩
+      have hbd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (3 / 4 - 1 / 2) ^ 2 / 2048 := by
+        have h1 : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ 2 * 5 ^ m' * ρ := by nlinarith
+        refine h1.trans_eq ?_
+        dsimp only [ρ]
+        field_simp [h5p.ne']
+        ring
+      exact le_min (hbd.trans (by norm_num)) hbd)
+    (fun _ _ => by
+      dsimp only [pertPolyTrace]
+      rw [add_sub_cancel_left]
+      norm_num)
+    (fun _ _ => by
+      dsimp only [pertPolyTrace]
+      rw [sub_sub_cancel_left, abs_neg]
+      norm_num)⟩
 
 /-- Concrete 2-dimensional matrix-polynomial MMWU separation and nonzero-perturbation witness on
 `swapVerifier 3` and `hadamardCoinVerifier 3` at `(c, s) = (3 / 4, 1 / 2)`, together with

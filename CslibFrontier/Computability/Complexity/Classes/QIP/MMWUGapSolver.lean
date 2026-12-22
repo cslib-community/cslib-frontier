@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MatrixSign
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -117,10 +118,6 @@ section Parameters
   Nat.ceil (5 * Real.log (1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2)) +
     Nat.ceil (4 * Real.log (1024 / (c - s) ^ 2))
 
-private theorem log_two_lt_one : Real.log 2 < 1 := by
-  have h := Real.log_lt_log two_pos (by linarith [Real.exp_one_gt_d9] : (2 : ℝ) < Real.exp 1)
-  rwa [Real.log_exp] at h
-
 private theorem qip3GapLog_nonneg (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
     [Nonempty VReg] [Nonempty MReg] :
     0 ≤ Real.log (Fintype.card VReg * Fintype.card MReg ^ 2) := by
@@ -154,10 +151,8 @@ theorem qip3GapExpOrder_le (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
     exact h1.trans (h2 ▸ by linarith)
   have hlog2_lo : (1 / 2 : ℝ) < Real.log 2 := lt_trans (by norm_num) Real.log_two_gt_d9
   have hlog12288 : Real.log 12288 ≤ 14 := by
-    have h1 := Real.log_le_log (by norm_num : (0 : ℝ) < 12288)
-      (by norm_num : (12288 : ℝ) ≤ (2 : ℝ) ^ 14)
-    rw [Real.log_pow, Nat.cast_ofNat] at h1
-    linarith [log_two_lt_one]
+    simpa only [Nat.cast_ofNat] using
+      Real.log_le_of_le_two_pow (k := 14) (by norm_num : (0 : ℝ) < 12288) (by norm_num)
   have hlog_inv : 0 ≤ Real.log (1 / g) := Real.log_nonneg ((one_le_div hg0).mpr hg1)
   have hlog_eta : Real.log (2 / qip3GapExpTol VReg MReg c s) =
       Real.log 12288 + 2 * Real.log (1 / g) + r := by
@@ -196,10 +191,10 @@ theorem qip3GapSignIters_le (VReg : Type*) [Fintype VReg] {c s : ℝ}
   set g : ℝ := c - s
   set d : ℝ := (Fintype.card VReg + 1 : ℝ)
   have hg0 : 0 < g := sub_pos.mpr hsc
-  have hd1 : 1 ≤ d := by simp only [d]; linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card VReg)]
+  have hd1 : 1 ≤ d := le_add_of_nonneg_left (Nat.cast_nonneg _)
   have hlog1024 : Real.log 1024 ≤ 10 := by
-    rw [show (1024 : ℝ) = (2 : ℝ) ^ 10 by norm_num, Real.log_pow, Nat.cast_ofNat]
-    linarith [log_two_lt_one]
+    simpa only [Nat.cast_ofNat] using
+      Real.log_le_of_le_two_pow (k := 10) (by norm_num : (0 : ℝ) < 1024) (by norm_num)
   have ha : Real.log (1024 * d / g ^ 2) = Real.log 1024 + Real.log d + 2 * Real.log (1 / g) := by
     rw [show 1024 * d / g ^ 2 = (1024 * d) * (1 / g) ^ 2 by field_simp [hg0.ne'],
       Real.log_mul (by positivity) (by positivity), Real.log_mul (by norm_num) (by linarith),
@@ -418,7 +413,7 @@ theorem qip3ApproxTrace_complete (V : QIPVerifier 3 VReg MReg) {tr : QIP3ApproxT
   linarith [show (T : ℝ) * (g ^ 2 / 256) = g ^ 2 / 512 * T + g ^ 2 / 512 * T by ring]
 
 private theorem isDensityMatrix_pair_of_gap_approx (V : QIPVerifier 3 VReg MReg)
-    (tr : QIP3ApproxTrace VReg MReg) {c s : ℝ} {t : ℕ} (hsc : s < c)
+    (tr : QIP3ApproxTrace VReg MReg) {c s : ℝ} {t : ℕ}
     (ht : t < qip3GapRounds VReg MReg c s)
     (hG : ∀ u < t, ((tr.gain₁ V c s u).IsHermitian ∧ (tr.gain₂ V c s u).IsHermitian) ∧
       (‖tr.gain₁ V c s u‖ ≤ 1 ∧ ‖tr.gain₂ V c s u‖ ≤ 1))
@@ -433,17 +428,14 @@ private theorem isDensityMatrix_pair_of_gap_approx (V : QIPVerifier 3 VReg MReg)
       IsDensityMatrix (traceNormalize (tr.weight₂ t)) := by
   have : Nonempty (VReg × MReg) := ⟨(V.v0, V.m0)⟩
   have : Nonempty MReg := ⟨V.m0⟩
-  have hε0 : 0 < (c - s) ^ 2 / 2048 := by
-    have := sub_pos.mpr hsc
-    positivity
   have hη : qip3GapExpTol VReg MReg c s ≤ (((c - s) ^ 2 / 2048) / 3) *
       Real.exp (-(((c - s) ^ 2 / 2048) * qip3GapRounds VReg MReg c s)) :=
     le_of_eq (by
       simp only [qip3GapExpTol]
       ring)
-  have hpd₁ := posDef_of_mmwuLogPotential_approx hε0 ht
+  have hpd₁ := posDef_of_mmwuLogPotential_approx ht
     (fun u hu => (hG u hu).1.1) (fun u hu => (hG u hu).2.1) hw₁_h hη hw₁_a
-  have hpd₂ := posDef_of_mmwuLogPotential_approx hε0 ht
+  have hpd₂ := posDef_of_mmwuLogPotential_approx ht
     (fun u hu => (hG u hu).1.2) (fun u hu => (hG u hu).2.2) hw₂_h hη hw₂_a
   exact ⟨⟨posSemidef_traceNormalize hpd₁.posSemidef, trace_traceNormalize hpd₁⟩,
     ⟨posSemidef_traceNormalize hpd₂.posSemidef, trace_traceNormalize hpd₂⟩⟩
@@ -454,7 +446,7 @@ theorem qip3ApproxTrace_sound (V : QIPVerifier 3 VReg MReg) {tr : QIP3ApproxTrac
     {c s : ℝ} (hsc : s < c) (hvalid : tr.IsValid V c s) (hs_val : qipUnitaryValue V ≤ s) :
     ∀ t < qip3GapRounds VReg MReg c s, ¬ tr.acceptsAt c s t := by
   intro t ht hacc
-  obtain ⟨hξ, hσ⟩ := isDensityMatrix_pair_of_gap_approx V tr hsc ht
+  obtain ⟨hξ, hσ⟩ := isDensityMatrix_pair_of_gap_approx V tr ht
     (fun u hu => gain_isHermitian_and_norm V tr c s
       (hvalid.signObs_isHermitian u (hu.trans ht)) (hvalid.signObs_norm_le_one u (hu.trans ht)))
     (hvalid.weight₁_isHermitian t ht) (hvalid.weight₂_isHermitian t ht)
@@ -567,13 +559,12 @@ private theorem scaled_diff_props (V : QIPVerifier 3 VReg MReg)
     have h := traceDistance_le_one hξ.partialTraceRight (isDensityMatrix_qip3Channel1 V hσ)
     rw [traceDistance] at h
     linarith
-  have hA_h : ((2 : ℝ)⁻¹ • Δ).IsHermitian := by
-    rw [IsHermitian, conjTranspose_smul, star_trivial, hΔ_h.eq]
+  have hA_h : ((2 : ℝ)⁻¹ • Δ).IsHermitian := hΔ_h.smul (IsSelfAdjoint.all _)
   have hA_tr : ((2 : ℝ)⁻¹ • Δ).traceNorm ≤ 1 := by
     rw [show (2 : ℝ)⁻¹ • Δ = ((2⁻¹ : ℝ) : ℂ) • Δ by rfl, traceNorm_smul, Complex.norm_real,
       Real.norm_of_nonneg (by norm_num)]
     linarith
-  exact ⟨hA_h, hΔ_tr, hA_tr, (IsHermitian.l2_opNorm_le_traceNorm hA_h).trans hA_tr⟩
+  exact ⟨hA_h, hΔ_tr, hA_tr, (l2_opNorm_le_traceNorm _).trans hA_tr⟩
 
 private theorem signObs_approx_of_scaled {Δ : Matrix VReg VReg ℂ}
     (hA_h : ((2 : ℝ)⁻¹ • Δ).IsHermitian) (hA_tr : ((2 : ℝ)⁻¹ • Δ).traceNorm ≤ 1)
@@ -603,7 +594,7 @@ private theorem signObs_approx_of_scaled {Δ : Matrix VReg VReg ℂ}
   nlinarith [mul_le_mul_of_nonneg_left hA_tr (by positivity : 0 ≤ κ)]
 
 private theorem isValid_of_inductive (V : QIPVerifier 3 VReg MReg)
-    (tr : QIP3ApproxTrace VReg MReg) {c s : ℝ} (hsc : s < c)
+    (tr : QIP3ApproxTrace VReg MReg) {c s : ℝ}
     (hstep : ∀ t < qip3GapRounds VReg MReg c s,
       (∀ u < t, ((tr.gain₁ V c s u).IsHermitian ∧ (tr.gain₂ V c s u).IsHermitian) ∧
         (‖tr.gain₁ V c s u‖ ≤ 1 ∧ ‖tr.gain₂ V c s u‖ ≤ 1)) →
@@ -648,7 +639,7 @@ private theorem isValid_of_inductive (V : QIPVerifier 3 VReg MReg)
         have hG u hu := gain_isHermitian_and_norm V tr c s
           (ih u hu (hu.trans ht)).2.2.1.1 (ih u hu (hu.trans ht)).2.2.1.2
         obtain ⟨⟨hw₁_h, hw₂_h⟩, ⟨hw₁_a, hw₂_a⟩⟩ := hstep t ht hG
-        obtain ⟨hξ, hσ⟩ := isDensityMatrix_pair_of_gap_approx V tr hsc ht hG hw₁_h hw₂_h hw₁_a hw₂_a
+        obtain ⟨hξ, hσ⟩ := isDensityMatrix_pair_of_gap_approx V tr ht hG hw₁_h hw₂_h hw₁_a hw₂_a
         exact ⟨⟨hw₁_h, hw₂_h⟩, ⟨hw₁_a, hw₂_a⟩, hobs t ht hξ hσ⟩
   exact ⟨fun t ht => (hinv t ht).1.1, fun t ht => (hinv t ht).1.2,
     fun t ht => (hinv t ht).2.1.1, fun t ht => (hinv t ht).2.1.2,
@@ -658,14 +649,16 @@ private theorem isValid_of_inductive (V : QIPVerifier 3 VReg MReg)
 /-- `qip3PolyTrace V c s` satisfies the `QIP3ApproxTrace.IsValid` contract for every `s < c`. -/
 theorem qip3PolyTrace_isValid (V : QIPVerifier 3 VReg MReg) {c s : ℝ} (hsc : s < c) :
     (qip3PolyTrace V c s).IsValid V c s := by
-  have hε0 : 0 < (c - s) ^ 2 / 2048 := by have := sub_pos.mpr hsc; positivity
-  have hη0 : 0 < qip3GapExpTol VReg MReg c s := by
-    have := sub_pos.mpr hsc
-    simp only [qip3GapExpTol]
-    positivity
-  refine isValid_of_inductive V (qip3PolyTrace V c s) hsc (fun t ht hG => ?_) (fun t _ hξ hσ => ?_)
-    (fun _ _ => by simp only [qip3PolyTrace, sub_self, abs_zero]; positivity)
-    (fun _ _ => by simp only [qip3PolyTrace, sub_self, abs_zero]; positivity)
+  have hg0 : 0 < c - s := sub_pos.mpr hsc
+  have hε0 : 0 < (c - s) ^ 2 / 2048 := by positivity
+  have hη0 : 0 < qip3GapExpTol VReg MReg c s := mul_pos (by positivity) (Real.exp_pos _)
+  refine isValid_of_inductive V (qip3PolyTrace V c s) (fun t ht hG => ?_) (fun t _ hξ hσ => ?_)
+    (fun _ _ => by
+      simp only [qip3PolyTrace, sub_self, abs_zero]
+      positivity)
+    (fun _ _ => by
+      simp only [qip3PolyTrace, sub_self, abs_zero]
+      positivity)
   · have hsum := qip3PolyAcc_eq_sum V c s t
     have hw₁ : (qip3PolyTrace V c s).weight₁ t = expTrunc (qip3GapExpOrder VReg MReg c s)
         (mmwuLogPotential ((c - s) ^ 2 / 2048) ((qip3PolyTrace V c s).gain₁ V c s) t) := by
@@ -684,13 +677,12 @@ theorem qip3PolyTrace_isValid (V : QIPVerifier 3 VReg MReg) {c s : ℝ} (hsc : s
             hε0.le)) hη0⟩⟩
   · obtain ⟨hAh, _, hAtr, hAn⟩ := scaled_diff_props V hξ hσ
     exact ⟨⟨isHermitian_newtonSchulzSign _ hAh, l2_opNorm_newtonSchulzSign_le_one _ hAh hAn⟩,
-      signObs_approx_of_scaled hAh hAtr hAn (by have := sub_pos.mpr hsc; positivity)
+      signObs_approx_of_scaled hAh hAtr hAn (by positivity)
         (le_of_eq (by
-          have hne : (c - s) ≠ 0 := (sub_pos.mpr hsc).ne'
-          simp only [qip3GapSignIters]
-          rw [show 4 * (Fintype.card VReg + 1 : ℝ) / ((c - s) ^ 2 / 256) =
-              1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2 by field_simp [hne]; ring,
-            show (4 : ℝ) / ((c - s) ^ 2 / 256) = 1024 / (c - s) ^ 2 by field_simp [hne]; ring]))⟩
+          simp only [qip3GapSignIters, div_div_eq_mul_div]
+          rw [show 4 * (Fintype.card VReg + 1 : ℝ) * 256 / (c - s) ^ 2 =
+              1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2 by ring,
+            show (4 : ℝ) * 256 / (c - s) ^ 2 = 1024 / (c - s) ^ 2 by ring]))⟩
 
 /-- **Matrix-polynomial MMWU separation**: under promise
 `c ≤ qipUnitaryValue V ∨ qipUnitaryValue V ≤ s` (`0 ≤ s < c`), the deterministic finite-iteration
@@ -712,13 +704,14 @@ private theorem signIters_add_seven (VReg : Type*) [Fintype VReg] {c s : ℝ} (h
   have hlog2_hi : Real.log 2 < 7 / 10 := Real.log_two_lt_d9.trans (by norm_num)
   have ha : 5 * Real.log (4 * (Fintype.card VReg + 1 : ℝ) / ((c - s) ^ 2 / 512)) =
       5 * Real.log (1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2) + 5 * Real.log 2 := by
-    rw [show 4 * (Fintype.card VReg + 1 : ℝ) / ((c - s) ^ 2 / 512) =
-        (1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2) * 2 by field_simp [hg0.ne']; ring,
+    rw [div_div_eq_mul_div, show 4 * (Fintype.card VReg + 1 : ℝ) * 512 / (c - s) ^ 2 =
+        (1024 * (Fintype.card VReg + 1 : ℝ) / (c - s) ^ 2) * 2 by ring,
       Real.log_mul (by positivity) two_ne_zero]
     ring
   have hb : 4 * Real.log (4 / ((c - s) ^ 2 / 512)) =
       4 * Real.log (1024 / (c - s) ^ 2) + 4 * Real.log 2 := by
-    rw [show 4 / ((c - s) ^ 2 / 512) = (1024 / (c - s) ^ 2) * 2 by field_simp [hg0.ne']; ring,
+    rw [div_div_eq_mul_div, show (4 : ℝ) * 512 / (c - s) ^ 2 =
+        (1024 / (c - s) ^ 2) * 2 by ring,
       Real.log_mul (by positivity) two_ne_zero]
     ring
   have hc5 : Nat.ceil (5 * Real.log 2) ≤ 4 := Nat.ceil_le.mpr (by
@@ -749,10 +742,9 @@ private theorem perturbed_signObs_valid {Δ Zf : Matrix VReg VReg ℂ} {c s ρ_o
   set X := newtonSchulzSign (qip3GapSignIters VReg c s + 7) ((2 : ℝ)⁻¹ • Δ)
   set Y := (1 + ρ_out)⁻¹ • Zf
   have h1p : 0 < 1 + ρ_out := by linarith
-  have hXh : X.IsHermitian := isHermitian_newtonSchulzSign _ hAh
   have hXn : ‖X‖ ≤ 1 := l2_opNorm_newtonSchulzSign_le_one _ hAh hAn
   have hZf_n : ‖Zf‖ ≤ 1 + ρ_out := by linarith [norm_sub_norm_le Zf X]
-  have hYh : Y.IsHermitian := by rw [IsHermitian, conjTranspose_smul, star_trivial, hZf_h.eq]
+  have hYh : Y.IsHermitian := hZf_h.smul (IsSelfAdjoint.all _)
   have hYn : ‖Y‖ ≤ 1 := by
     rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (inv_nonneg.mpr h1p.le), inv_mul_le_iff₀ h1p,
       mul_one]
@@ -769,7 +761,7 @@ private theorem perturbed_signObs_valid {Δ Zf : Matrix VReg VReg ℂ} {c s ρ_o
     exact (mul_le_mul_of_nonneg_left ((inv_mul_le_iff₀ h1p).mpr (by linarith)) hρ0).trans_eq
       (mul_one _)
   have hYX : ‖Y - X‖ ≤ 2 * ρ_out := by linarith [norm_sub_le_norm_sub_add_norm_sub Y Zf X]
-  have hpair := abs_re_trace_mul_le_l2_opNorm_mul_traceNorm (A := Δ) (hYh.sub hXh)
+  have hpair := abs_re_trace_mul_le_l2_opNorm_mul_traceNorm (Y - X) Δ
   rw [Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re] at hpair
   have hX_lb := signObs_approx_of_scaled hAh hAtr hAn
     (div_pos (sq_pos_of_pos (sub_pos.mpr hsc)) (by norm_num)) (signIters_add_seven VReg hsc)
@@ -823,13 +815,13 @@ theorem qip3ApproxTrace_isValid_of_perturbed (V : QIPVerifier 3 VReg MReg)
     tr.IsValid V c s := by
   have hg0 : 0 < c - s := sub_pos.mpr hsc
   have hε0 : 0 < (c - s) ^ 2 / 2048 := by positivity
-  have hη0 : 0 < qip3GapExpTol VReg MReg c s := by simp only [qip3GapExpTol]; positivity
+  have hη0 : 0 < qip3GapExpTol VReg MReg c s := mul_pos (by positivity) (Real.exp_pos _)
   have hρ_out_nn : 0 ≤ 5 ^ (qip3GapSignIters VReg c s + 7) * ρ₀ +
       (5 ^ (qip3GapSignIters VReg c s + 7) - 1) / 4 * ρ := by
     have h5m : (1 : ℝ) ≤ 5 ^ (qip3GapSignIters VReg c s + 7) := one_le_pow₀ (by norm_num)
     nlinarith [(norm_nonneg _).trans (hZ0 0 (Nat.succ_pos _)),
       (norm_nonneg _).trans (hZstep 0 (Nat.succ_pos _) 0 (by omega))]
-  refine isValid_of_inductive V tr hsc (fun t ht hG => ?_) (fun t ht hξ hσ => ?_) hacc_err hnorm_err
+  refine isValid_of_inductive V tr (fun t ht hG => ?_) (fun t ht hξ hσ => ?_) hacc_err hnorm_err
   · have ht₁ := l2_opNorm_expTrunc_order_le ((l2_opNorm_mmwuLogPotential_le hε0.le
       fun u hu => (hG u hu).2.1).trans (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr ht.le)
         hε0.le)) (half_pos hη0)

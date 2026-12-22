@@ -35,10 +35,6 @@ explicit Lipschitz stability under additive per-step `L2Operator` perturbations.
 
 ## Main results
 
-* `Cslib.ForMathlib.Matrix.IsHermitian.l2_opNorm_le_traceNorm`: `‖A‖ ≤ A.traceNorm` for Hermitian
-  `A`.
-* `Cslib.ForMathlib.Matrix.abs_re_trace_mul_le_l2_opNorm_mul_traceNorm`:
-  `|(B * A).trace.re| ≤ ‖B‖ * A.traceNorm` for Hermitian `B` and arbitrary `A`.
 * `Cslib.ForMathlib.Matrix.isHermitian_newtonSchulzSign`,
   `Cslib.ForMathlib.Matrix.l2_opNorm_newtonSchulzSign_le_one`: preservation of Hermiticity and
   `‖·‖ ≤ 1`.
@@ -162,10 +158,9 @@ private theorem nsScalar_iter_close_of_ge {x μ κ : ℝ} (hxμ : μ ≤ x) (hx1
   set k₁ : ℕ := Nat.ceil (5 * Real.log (1 / μ))
   set k₂ : ℕ := Nat.ceil (4 * Real.log (1 / κ))
   have hx0 : 0 ≤ x := hμ0.le.trans hxμ
-  have he3 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
   have h54_pow : (1 / μ : ℝ) ≤ (5 / 4 : ℝ) ^ k₁ := by
     simpa only [Nat.cast_ofNat] using
-      inv_le_pow_ceil_log (k := 5) hμ0 (by norm_num) (he3.le.trans (by norm_num))
+      inv_le_pow_ceil_log (k := 5) hμ0 (by norm_num) (Real.exp_one_lt_three.le.trans (by norm_num))
   have hmid : (1 / 2 : ℝ) ≤ nsScalar^[k₁] x ∧ nsScalar^[k₁] x ≤ 1 := by
     refine ⟨?_, (nsScalar_iter_mem_Icc k₁ hx0 hx1).2⟩
     rcases nsScalar_iter_escape k₁ hx0 hx1 with hge | hgrow
@@ -176,7 +171,8 @@ private theorem nsScalar_iter_close_of_ge {x μ κ : ℝ} (hxμ : μ ≤ x) (hx1
   have h34_pow : (3 / 4 : ℝ) ^ k₂ ≤ κ := by
     have h4 : (1 / κ : ℝ) ≤ (4 / 3 : ℝ) ^ k₂ := by
       simpa only [Nat.cast_ofNat] using
-        inv_le_pow_ceil_log (k := 4) hκ0 (by norm_num) (he3.le.trans (by norm_num))
+        inv_le_pow_ceil_log (k := 4) hκ0 (by norm_num)
+          (Real.exp_one_lt_three.le.trans (by norm_num))
     have h5 := inv_anti₀ (one_div_pos.mpr hκ0) h4
     rw [one_div, inv_inv, ← inv_pow, show ((4 / 3 : ℝ)⁻¹) = 3 / 4 by norm_num] at h5
     exact h5
@@ -186,58 +182,11 @@ private theorem nsScalar_iter_close_of_ge {x μ κ : ℝ} (hxμ : μ ≤ x) (hx1
 
 end Scalar
 
-/-! ### Hermitian Trace-Norm Inequalities and Newton–Schulz Iteration -/
+/-! ### Newton–Schulz Iteration -/
 
 section MatrixIteration
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- For Hermitian `A`, the `L2Operator` norm is bounded above by `A.traceNorm`. -/
-theorem IsHermitian.l2_opNorm_le_traceNorm {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
-    ‖A‖ ≤ A.traceNorm := by
-  refine (IsHermitian.opNorm_toEuclideanCLM_le_iff hA A.traceNorm_nonneg).mpr fun i => ?_
-  rw [hA.traceNorm_eq_sum_abs_eigenvalues]
-  exact Finset.single_le_sum (fun j _ => abs_nonneg (hA.eigenvalues j)) (Finset.mem_univ i)
-
-/-- Dual pairing bound `|(B * A).trace.re| ≤ ‖B‖ * A.traceNorm` for Hermitian `B` and any square
-matrix `A`. -/
-theorem abs_re_trace_mul_le_l2_opNorm_mul_traceNorm {B A : Matrix ι ι ℂ} (hB : B.IsHermitian) :
-    |(B * A).trace.re| ≤ ‖B‖ * A.traceNorm := by
-  have hone {C : Matrix ι ι ℂ} (hC : C.IsHermitian) : (C * A).trace.re ≤ ‖C‖ * A.traceNorm := by
-    by_cases hC0 : ‖C‖ = 0
-    · rw [norm_eq_zero.mp hC0]
-      simp
-    have hr : 0 < ‖C‖ := lt_of_le_of_ne (norm_nonneg C) (Ne.symm hC0)
-    have hE0 : (0 : Matrix ι ι ℂ) ≤ (2 * ‖C‖)⁻¹ • (‖C‖ • (1 : Matrix ι ι ℂ) + C) := by
-      have hlo : (-(‖C‖)) • (1 : Matrix ι ι ℂ) ≤ C :=
-        hC.smul_one_le_iff_le_eigenvalues.mpr fun i =>
-          (abs_le.mp (IsHermitian.abs_eigenvalues_le_opNorm hC i)).1
-      rw [Matrix.le_iff, sub_zero, show ‖C‖ • (1 : Matrix ι ι ℂ) + C =
-          C - (-(‖C‖)) • (1 : Matrix ι ι ℂ) by rw [neg_smul, sub_neg_eq_add, add_comm]]
-      exact (Matrix.le_iff.mp hlo).smul (by positivity)
-    have hE1 : (2 * ‖C‖)⁻¹ • (‖C‖ • (1 : Matrix ι ι ℂ) + C) ≤ 1 := by
-      have hhi : C ≤ ‖C‖ • (1 : Matrix ι ι ℂ) :=
-        hC.le_smul_one_iff_eigenvalues_le.mpr fun i =>
-          (abs_le.mp (IsHermitian.abs_eigenvalues_le_opNorm hC i)).2
-      rw [Matrix.le_iff, show (1 : Matrix ι ι ℂ) -
-          (2 * ‖C‖)⁻¹ • (‖C‖ • (1 : Matrix ι ι ℂ) + C) =
-          (2 * ‖C‖)⁻¹ • (‖C‖ • (1 : Matrix ι ι ℂ) - C) by
-        ext i j
-        simp only [Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply, Complex.real_smul,
-          Matrix.one_apply]
-        by_cases hij : i = j <;> simp [hij]
-        field_simp [hr.ne']
-        ring]
-      exact (Matrix.le_iff.mp hhi).smul (by positivity)
-    have hub := Matrix.re_trace_mul_le_half_re_trace_add_traceNorm hE0 hE1 A
-    rw [Matrix.smul_mul, Matrix.add_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_smul,
-      Matrix.trace_add, Matrix.trace_smul, Complex.real_smul, Complex.real_smul,
-      Complex.re_ofReal_mul, Complex.add_re, Complex.re_ofReal_mul, inv_mul_le_iff₀ (by linarith)]
-      at hub
-    linarith
-  exact abs_le.mpr ⟨by
-    have h := hone hB.neg
-    rwa [Matrix.neg_mul, Matrix.trace_neg, Complex.neg_re, norm_neg, neg_le] at h, hone hB⟩
 
 /-- One Newton–Schulz matrix-sign iteration step `(1 / 2) • (X * (3 • 1 - X * X))`. -/
 @[expose] noncomputable def newtonSchulzStep (X : Matrix ι ι ℂ) : Matrix ι ι ℂ :=

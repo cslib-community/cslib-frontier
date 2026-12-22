@@ -466,14 +466,17 @@ theorem mmwu_perturbed_regret_le {M W' : ℕ → Matrix ι ι ℂ} {ε η δ : �
   linarith [mmwu_regret_le hε0 hε1 hM_herm hM_norm hu_psd hu_tr]
 
 /-- Any Hermitian matrix `W` within `L2Operator`-norm error `η ≤ (ε / 3) * exp (-(ε * T))` of
-`exp (mmwuLogPotential ε G t)` at round `t < T` (`0 < ε`, Hermitian contractive prefix `G`) is
-positive definite. -/
+`exp (mmwuLogPotential ε G t)` at round `t < T` for a Hermitian contractive prefix `G` is positive
+definite. -/
 theorem posDef_of_mmwuLogPotential_approx {G : ℕ → Matrix ι ι ℂ} {W : Matrix ι ι ℂ} {ε η : ℝ}
-    {T t : ℕ} (hε0 : 0 < ε) (ht : t < T)
+    {T t : ℕ} (ht : t < T)
     (hG_herm : ∀ s < t, (G s).IsHermitian) (hG_norm : ∀ s < t, ‖G s‖ ≤ 1)
     (hW_herm : W.IsHermitian) (hη : η ≤ (ε / 3) * Real.exp (-(ε * T)))
     (happrox : ‖W - NormedSpace.exp (mmwuLogPotential ε G t)‖ ≤ η) :
     W.PosDef := by
+  have hε0 : 0 ≤ ε := by
+    have hη0 : 0 ≤ (ε / 3) * Real.exp (-(ε * T)) := ((norm_nonneg _).trans happrox).trans hη
+    linarith [nonneg_of_mul_nonneg_left hη0 (Real.exp_pos _)]
   have ht1 : (t : ℝ) + 1 ≤ (T : ℝ) := by exact_mod_cast Nat.succ_le_of_lt ht
   have hexp_le : Real.exp (-(ε * T)) ≤ Real.exp (-ε) * Real.exp (-(ε * t)) :=
     (Real.exp_le_exp.mpr (by nlinarith : -(ε * T) ≤ -ε + -(ε * t))).trans_eq (Real.exp_add _ _)
@@ -487,7 +490,7 @@ theorem posDef_of_mmwuLogPotential_approx {G : ℕ → Matrix ι ι ℂ} {W : Ma
       (mul_lt_mul_of_pos_right (by linarith [Real.exp_pos (-ε)]) (Real.exp_pos _)).trans_eq
         (one_mul _)
   exact posDef_of_l2_opNorm_sub_exp_lt (isHermitian_mmwuLogPotential ε hG_herm) hW_herm
-    (l2_opNorm_mmwuLogPotential_le hε0.le hG_norm) hη_lt happrox
+    (l2_opNorm_mmwuLogPotential_le hε0 hG_norm) hη_lt happrox
 
 end Regret
 

@@ -490,15 +490,6 @@ if acceptance `< γ`, returns `(qip3AcceptOp V, 0)`; otherwise returns the Helst
     (-(Y ⊗ₖ (1 : Matrix MReg MReg ℂ)), qip3InitChannelAdjoint V Y)
   else (0, 0)
 
-omit [Fintype VReg] in
-private theorem isHermitian_partialTraceRight {ι κ : Type*} [Fintype κ]
-    {ρ : Matrix (ι × κ) (ι × κ) ℂ} (hρ : ρ.IsHermitian) :
-    (partialTraceRight ρ).IsHermitian := by
-  ext i j
-  simp only [partialTraceRight_apply, conjTranspose_apply, star_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simpa only [Matrix.conjTranspose_apply] using congr_fun (congr_fun hρ.eq (i, k)) (j, k)
-
 private theorem isHermitian_qip3Channel1 (V : QIPVerifier 3 VReg MReg) {σ : Matrix MReg MReg ℂ}
     (hσ : σ.IsHermitian) : (qip3Channel1 V σ).IsHermitian := by
   let V₀ : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨0, by decide⟩
@@ -569,20 +560,18 @@ private theorem qip3OracleGain_gap_of_fail (V : QIPVerifier 3 VReg MReg) {γ η_
 
 private theorem isDensityMatrix_traceNormalize_of_approx {ι : Type*} [Fintype ι] [DecidableEq ι]
     [Nonempty ι] {G W : ℕ → Matrix ι ι ℂ} {ε η : ℝ} {T : ℕ}
-    (hε0 : 0 < ε)
     (hG_herm : ∀ t < T, (G t).IsHermitian) (hG_norm : ∀ t < T, ‖G t‖ ≤ 1)
     (hW_herm : ∀ t < T, (W t).IsHermitian)
     (hη : η ≤ (ε / 3) * Real.exp (-(ε * T)))
     (happrox : ∀ t < T, ‖W t - NormedSpace.exp (mmwuLogPotential ε G t)‖ ≤ η)
     {t : ℕ} (ht : t < T) :
     (W t).PosDef ∧ IsDensityMatrix (traceNormalize (W t)) := by
-  have hpd := posDef_of_mmwuLogPotential_approx hε0 ht
+  have hpd := posDef_of_mmwuLogPotential_approx ht
     (fun s hs => hG_herm s (hs.trans ht)) (fun s hs => hG_norm s (hs.trans ht))
     (hW_herm t ht) hη (happrox t ht)
   exact ⟨hpd, ⟨posSemidef_traceNormalize hpd.posSemidef, trace_traceNormalize hpd⟩⟩
 
 private theorem qip3MMWU_iterate_isDensityMatrix (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
-    (hsc : s < c)
     {W₁ : ℕ → Matrix (VReg × MReg) (VReg × MReg) ℂ} {W₂ : ℕ → Matrix MReg MReg ℂ}
     (hW₁_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₁ t).IsHermitian)
     (hW₂_herm : ∀ t < qip3MMWURounds VReg MReg c s, (W₂ t).IsHermitian)
@@ -599,15 +588,14 @@ private theorem qip3MMWU_iterate_isDensityMatrix (V : QIPVerifier 3 VReg MReg) {
     IsDensityMatrix (traceNormalize (W₁ t)) ∧ IsDensityMatrix (traceNormalize (W₂ t)) := by
   have : Nonempty (VReg × MReg) := ⟨(V.v0, V.m0)⟩
   have : Nonempty MReg := ⟨V.m0⟩
-  have hε0 : 0 < (c - s) ^ 2 / 512 := by have := sub_pos.mpr hsc; positivity
   have hη_fmt : η ≤ (((c - s) ^ 2 / 512) / 3) *
       Real.exp (-(((c - s) ^ 2 / 512) * qip3MMWURounds VReg MReg c s)) := by
     simpa only [qip3MMWUTol, show (c - s) ^ 2 / 512 / 3 = (c - s) ^ 2 / 1536 by ring] using hη
   have hG (u : ℕ) := qip3OracleGain_isHermitian_and_norm_le_one V ((c + s) / 2)
     (traceNormalize (W₁ u)) (traceNormalize (W₂ u))
-  exact ⟨(isDensityMatrix_traceNormalize_of_approx hε0 (fun u _ => (hG u).1.1)
+  exact ⟨(isDensityMatrix_traceNormalize_of_approx (fun u _ => (hG u).1.1)
       (fun u _ => (hG u).2.1) hW₁_herm hη_fmt happrox₁ ht).2,
-    (isDensityMatrix_traceNormalize_of_approx hε0 (fun u _ => (hG u).1.2)
+    (isDensityMatrix_traceNormalize_of_approx (fun u _ => (hG u).1.2)
       (fun u _ => (hG u).2.2) hW₂_herm hη_fmt happrox₂ ht).2⟩
 
 private theorem mmwu_twoTrack_contradiction (V : QIPVerifier 3 VReg MReg)
@@ -705,7 +693,7 @@ theorem qip3MMWU_perturbed_complete (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
       ∃ t < qip3MMWURounds VReg MReg c s,
         qip3FeasibleCert V c s (traceNormalize (W₁ t)) (traceNormalize (W₂ t)) := by
   have hdm (t : ℕ) (ht : t < qip3MMWURounds VReg MReg c s) :=
-    qip3MMWU_iterate_isDensityMatrix V hsc hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
+    qip3MMWU_iterate_isDensityMatrix V hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
   refine ⟨hdm, ?_⟩
   by_cases hg16 : c - s ≤ 16
   · have hε0 : 0 < (c - s) ^ 2 / 512 := by have := sub_pos.mpr hsc; positivity
@@ -753,7 +741,7 @@ theorem qip3MMWU_perturbed_sound (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
     ∀ t < qip3MMWURounds VReg MReg c s,
       ¬ qip3FeasibleCert V c s (traceNormalize (W₁ t)) (traceNormalize (W₂ t)) := by
   intro t ht hcert
-  have hdm := qip3MMWU_iterate_isDensityMatrix V hsc hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
+  have hdm := qip3MMWU_iterate_isDensityMatrix V hW₁_herm hW₂_herm hη happrox₁ happrox₂ ht
   have hgt := not_nearFeasible_of_qipUnitaryValue_le V hsc hs_val hdm.1 hdm.2 hcert.1
   linarith [hcert.2, hgt]
 
