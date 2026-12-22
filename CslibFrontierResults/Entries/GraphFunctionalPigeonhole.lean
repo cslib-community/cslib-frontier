@@ -22,7 +22,8 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
         degree criterion), and Theorem 2.3 for the size",
       locator := "J. ACM 71(6), Article 37, §5 Applications, printed pp. 37:38–37:39 (Theorem \
         5.8 and its proof); the construction of the clusters is equation (5.2); the formula \
-        FPHP(G) is defined in §3.3 by the clauses (3.7a)–(3.7c), printed p. 37:16" }
+        FPHP(G) is defined in §3.3 by the clauses (3.7a)–(3.7c), printed p. 37:16; the encodings \
+        of clauses as polynomials are §2.1, equations (2.2) and (2.3), printed p. 37:6" }
   ]
   theorems := [
     Cslib.Logic.PL.PC.not_refutableInDegree_graphFunctionalPigeonhole_dual,

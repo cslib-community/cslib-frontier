@@ -371,8 +371,7 @@ theorem exp_le_of_pc_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S :
   refine le_trans ?_ ((hls.exp_sq_div_le_size_of_restrict h1 edgeSubstDual_cases
     (fun _ hf => aeval_edgeSubstDual_mem hf) hbool
     (fun f hf => totalDegree_le_of_mem_graphFunctionalPigeonhole_dual hdeg hf)
-    (fun e he => le_of_refutableInDegree_graphFunctionalPigeonhole hd1 hdeg hexp hs hD
-      (refutableInDegree_toDualBoolPolys_iff.1 he))
+    (fun e he => le_of_refutableInDegree_graphFunctionalPigeonhole_dual hd1 hdeg hexp hs hD he)
     hgap).trans (Nat.cast_le.2 hlen))
   gcongr
 
@@ -561,8 +560,8 @@ private example :
     (Nat.lt_succ_self (2 ^ 53)) hdeg
   refine ⟨G, S, hS, le_trans (Real.exp_le_exp.2 ?_)
     (exp_le_of_pc_refutableInSize_graphFunctionalPigeonhole_dual (c := 1 / 2)
-      (N := (2 ^ 53 + 1) * 3) (by norm_num) (Nat.succ_pos _) hdeg hexp hs hD hgap
-      (card_edges_le hdeg) hS), by positivity⟩
+      (N := (2 ^ 53 + 1) * 3) (by norm_num) hdeg hexp hs hD hgap (card_edges_le hdeg) hS),
+    by positivity⟩
   exact (le_of_eq (by norm_num)).trans (exponent_le (k := 4) (by norm_num) le_rfl ht)
 
 /-- The same for `PCR` at `n = 2 ^ 53` over `ℚ`: the refutation exists by the completeness of

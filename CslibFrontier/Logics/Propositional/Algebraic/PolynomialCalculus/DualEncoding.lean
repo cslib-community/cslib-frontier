@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 
 /-!
 # Refutations of a CNF formula with `1` read as true and with `1` read as false
@@ -29,8 +30,6 @@ for each encoding from its own inputs.
 * `Cslib.Logic.PL.PC.refutableInDegree_toDualBoolPolys_iff`: a CNF formula over a finite type has a
   polynomial calculus refutation of degree `e` in one encoding exactly when it has one in the
   other.
-* `Cslib.Logic.PL.PC.refutableInDegree_of_aeval_one_sub_X`: the general form for two lists of
-  polynomials that the substitution `X v ↦ 1 - X v` maps into each other.
 
 ## References
 
@@ -54,11 +53,19 @@ theorem aeval_one_sub_X_boolAxiom {V : Type*} (y : V) :
   ring
 
 /-- The substitution `X v ↦ 1 - X v` preserves refutability in degree `e` between two systems if it
-sends every input of the first to an input of the second. -/
-theorem refutableInDegree_of_aeval_one_sub_X {V : Type*} [Nontrivial 𝕜]
+sends every input of the first to an input of the second. Over the zero ring, a refutation exists
+exactly when there is an input. -/
+private theorem refutableInDegree_of_aeval_one_sub_X {V : Type*}
     {F F' : List (MvPolynomial V 𝕜)} {e : ℕ}
     (hF : ∀ f ∈ F, aeval (fun v => (1 : MvPolynomial V 𝕜) - X v) f ∈ F')
     (h : RefutableInDegree F e) : RefutableInDegree F' e := by
+  rcases subsingleton_or_nontrivial 𝕜 with _ | _
+  · obtain ⟨ls, hls, h1, -⟩ := h
+    have hFne : F ≠ [] := fun hemp => by simp [(hemp ▸ hls).eq_nil_of_nil] at h1
+    obtain ⟨f, hf⟩ := List.exists_mem_of_ne_nil F hFne
+    set g := aeval (fun v => (1 : MvPolynomial V 𝕜) - X v) f
+    exact ⟨[g], IsProof.nil.mem (hF f hf), by simp [Subsingleton.elim (1 : MvPolynomial V 𝕜) g],
+      by simp [Subsingleton.elim g 0]⟩
   have hg : ∀ v : V, ((1 : MvPolynomial V 𝕜) - X v).totalDegree ≤ 1 := fun v => by
     simpa [Literal.truthPoly] using Literal.totalDegree_truthPoly_le (R := 𝕜) (v, false)
   exact h.aeval_of_totalDegree_le_one hg fun f hf hfd => mem_derivable_of_mem (hF f hf)
@@ -67,7 +74,7 @@ theorem refutableInDegree_of_aeval_one_sub_X {V : Type*} [Nontrivial 𝕜]
 /-- A CNF formula over a finite type has a polynomial calculus refutation of degree `e` with `1`
 read as false (`toDualBoolPolys`, the encoding of the source) exactly when it has one with `1` read
 as true (`toBoolPolys`): the encodings are exchanged by `X v ↦ 1 - X v`, which preserves degree. -/
-theorem refutableInDegree_toDualBoolPolys_iff {V : Type*} [Fintype V] [Nontrivial 𝕜]
+theorem refutableInDegree_toDualBoolPolys_iff {V : Type*} [Fintype V]
     {φ : CNF V} {e : ℕ} :
     RefutableInDegree (φ.toDualBoolPolys 𝕜 ++ boolAxioms V 𝕜) e ↔
       RefutableInDegree (φ.toBoolPolys 𝕜 ++ boolAxioms V 𝕜) e := by

@@ -271,6 +271,26 @@ theorem graphFPHPCluster_isRespectful : (graphFPHPCluster G 𝕜).IsRespectful :
 
 end Respectful
 
+section DualDegree
+
+variable [CommRing 𝕜] {G : Fin m → Fin n → Bool}
+
+/-- The polynomials of `FPHP(G)` with `1` read as false, with the Boolean axioms, have degree at
+most `max d 2`. -/
+theorem totalDegree_le_of_mem_graphFunctionalPigeonhole_dual {d : ℕ}
+    (hdeg : ∀ u, #{v | G u v = true} ≤ d)
+    {f : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜}
+    (hf : f ∈ (graphFunctionalPigeonhole G).toDualBoolPolys 𝕜 ++
+      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) : f.totalDegree ≤ max d 2 := by
+  rcases List.mem_append.1 hf with hf | hf
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
+    exact (Clause.totalDegree_toDualBoolPoly_le c).trans
+      (length_le_of_mem_graphFunctionalPigeonhole hdeg hc)
+  · obtain ⟨l, rfl⟩ := mem_boolAxioms.1 hf
+    exact (totalDegree_boolAxiom_le l).trans (le_max_right _ _)
+
+end DualDegree
+
 section Degree
 
 variable [Field 𝕜] {G : Fin m → Fin n → Bool}
@@ -459,20 +479,6 @@ theorem exp_le_of_pcr_refutableInSize_graphFunctionalPigeonhole {s c : ℝ} {d D
   rw [hcard]
   gcongr
 
-/-- The polynomials of `FPHP(G)` with `1` read as false, with the Boolean axioms, have degree at
-most `max d 2`. -/
-theorem totalDegree_le_of_mem_graphFunctionalPigeonhole_dual {d : ℕ}
-    (hdeg : ∀ u, #{v | G u v = true} ≤ d)
-    {f : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜}
-    (hf : f ∈ (graphFunctionalPigeonhole G).toDualBoolPolys 𝕜 ++
-      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) : f.totalDegree ≤ max d 2 := by
-  rcases List.mem_append.1 hf with hf | hf
-  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
-    exact (Clause.totalDegree_toDualBoolPoly_le c).trans
-      (length_le_of_mem_graphFunctionalPigeonhole hdeg hc)
-  · obtain ⟨l, rfl⟩ := mem_boolAxioms.1 hf
-    exact (totalDegree_boolAxiom_le l).trans (le_max_right _ _)
-
 /-- **Theorem 5.8 of [MiksaNordstrom2024], degree, for `PC` in the encoding of the source.** The
 clauses of `FPHP(G)` are encoded as in `(2.2)`, with `1` read as false
 (`Cslib.Logic.PL.CNF.toDualBoolPolys`). The statement is that of
@@ -502,7 +508,7 @@ theorem le_of_refutableInDegree_graphFunctionalPigeonhole_dual {s c : ℝ} {d D 
     (refutableInDegree_toDualBoolPolys_iff.1 he)
 
 /-- **Theorem 5.8 of [MiksaNordstrom2024], size, for `PC` in the encoding of the source.** Let `G`
-be a bipartite graph between `m > 0` pigeons and `n` holes in which every pigeon has at most
+be a bipartite graph between `m` pigeons and `n` holes in which every pigeon has at most
 `d ≥ 1` neighbours and every set of at most `s ≥ 1` pigeons has at least `c` unique neighbours per
 pigeon. If `d D ≤ c s / 2` and `max d 2 + 2 ≤ D`, every polynomial calculus refutation of `FPHP(G)`
 with the clauses encoded as in `(2.2)` of the source has at least
@@ -515,7 +521,7 @@ this encoding directly. It does not follow from
 `exp_le_of_pc_refutableInSize_graphFunctionalPigeonhole`, which counts the monomials of a
 refutation of the polynomials of `toBoolPolys`. -/
 theorem exp_le_of_pc_refutableInSize_graphFunctionalPigeonhole_dual {s c : ℝ} {d D N S : ℕ}
-    (hd1 : 1 ≤ d) (hm : 0 < m) (hdeg : ∀ u, #{v | G u v = true} ≤ d)
+    (hd1 : 1 ≤ d) (hdeg : ∀ u, #{v | G u v = true} ≤ d)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J))
     (hs : 1 ≤ s) (hD : (d : ℝ) * D ≤ c * s / 2) (hgap : max d 2 + 2 ≤ D)
@@ -524,6 +530,18 @@ theorem exp_le_of_pc_refutableInSize_graphFunctionalPigeonhole_dual {s c : ℝ} 
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) S) :
     Real.exp ((((D : ℝ) - (max d 2 : ℕ) - 2) ^ 2) / (4 * N)) ≤ S := by
   obtain ⟨ls, hls, h1, hlen⟩ := hS
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · exfalso
+    have hnil : (graphFunctionalPigeonhole G).toDualBoolPolys 𝕜 ++
+        boolAxioms {e : Fin 0 × Fin n // G e.1 e.2 = true} 𝕜 = [] := by
+      refine List.eq_nil_iff_forall_not_mem.2 fun f hf => ?_
+      rcases List.mem_append.1 hf with hf | hf
+      · obtain ⟨c, hc, -⟩ := List.mem_map.1 hf
+        simp [graphFunctionalPigeonhole, graphPigeonhole] at hc
+      · obtain ⟨y, -⟩ := mem_boolAxioms.1 hf
+        exact y.val.1.elim0
+    rw [hnil] at hls
+    simp [hls.eq_nil_of_nil] at h1
   have hE := card_edges_pos_of_size hd1 hm hexp hs hD (by omega)
   refine le_trans ?_ ((hls.exp_sq_div_le_size h1
     (fun v => List.mem_append_right _ (boolAxiom_mem_boolAxioms v))
