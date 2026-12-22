@@ -10,45 +10,40 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivateSQ
 
 /-!
-# Collected results: private statistical query learning
+# Collected results: information-theoretic private statistical query simulation
 -/
 
-register_result "vadhan2016-private-sq" where
-  title := "Private statistical query learning via quantized discrete-Laplace block simulation"
+register_result "private-sq-simulation" where
+  title := "Information-theoretic pure-DP statistical query simulation on disjoint blocks"
   topic := "differential privacy"
-  sources := [
-    { paper := Vadhan2016,
-      theorem := "Section 8.2 Theorem 8.4",
-      locator := "August 9, 2016 tutorial manuscript, §8.2, printed p. 68 (PDF p. 69)" }
-  ]
+  original := true
+  sources := []
   theorems := [
-    Cslib.Privacy.isRPACLearnerFor_of_privateSimulate,
-    Cslib.Privacy.privateSimulate_of_sampleSize
+    Cslib.Privacy.privateSimulateLearner_dp_and_accuracy,
+    Cslib.Privacy.privateSimulateLearner_dp_and_accuracy_of_sampleSize,
+    Cslib.Privacy.privateSimulateLearner_dp_and_accuracy_realizable,
+    Cslib.Privacy.privateSimulateLearner_dp_and_accuracy_realizable_of_sampleSize
   ]
   corollaries := [
-    Cslib.Privacy.sensitivity_quantizedQuerySum,
-    Cslib.Privacy.abs_noisyEmpirical_sub_empirical_le,
-    Cslib.Privacy.differentiallyPrivate_privateEmpirical,
-    Cslib.Privacy.toOuterMeasure_privateEmpirical_notMem_valid_le,
     Cslib.Privacy.differentiallyPrivate_privateSimulateLearner,
     Cslib.Privacy.differentiallyPrivateWithValidBudget_privateSimulateLearner,
-    Cslib.Privacy.toOuterMeasure_privateSimulate_notMem_le,
     Cslib.Privacy.toOuterMeasure_lt_disagreement_privateSimulate_le,
     Cslib.Privacy.privateSimulateLearner_error_bound
   ]
-  review := .agentReviewed
-  reviewNote := "Independent non-author 6-point primary-source audit against Vadhan2016 §8.2 \
-    Theorem 8.4 (August 9, 2016 tutorial manuscript, printed p. 68 / PDF p. 69; Definitions \
-    8.1–8.2 printed p. 67 / PDF p. 68): verified exact locator, statement fidelity, hypotheses, \
-    worst-case HammingAdjacent pure-(ε, 0)-DP and IsRPACLearnerFor definitions, non-vacuity \
-    witnesses (signLearner via privateSimulate_of_sampleSize and lowDegree (Fin 3) 1 via \
-    isRPACLearnerFor_of_privateSimulate), and honest scope disclosure."
-  scope := "Information-theoretic pure-(ε, 0)-DP simulation of any adaptive statistical query \
-    algorithm A : StatisticalQuery.Algorithm X making at most q queries of range [-1, 1] and \
-    tolerance τ ≥ 0 on a finite measurable domain X with measurable singletons, parameterized by \
-    a distribution D : PMF X (Learns A D C τ ε_err). Answers each query on a fresh disjoint \
-    block of m labelled examples via quantized sum ⌊(∑ φ) / 2⌋ (Hamming sensitivity ≤ 1) \
-    perturbed by discreteLaplace (1 / ε), avoiding query-count composition loss in ε while \
-    witnessing both DifferentiallyPrivateWithValidBudget at (ε, 0) over all worst-case neighboring \
-    samples and randomized (ε_err, δ_conf)-PAC learning (IsRPACLearnerFor) over realizable D C \
-    from q * m examples. Computational runtime and exact sampling cost are not modelled."
+  review := .recorded
+  scope := "Independent finite-sample, information-theoretic formulation (original := true, \
+    sources := []) inspired by Vadhan (2016) §8.2 (August 9, 2016 tutorial manuscript, printed \
+    p. 68 / PDF p. 69, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692) \
+    and Blum–Dwork–McSherry–Nissim (2005; paywalled/not inspected directly). Does NOT formalize \
+    Vadhan Theorem 8.4, which asserts polynomial-time computational efficiency; running time and \
+    exact discrete-Laplace sampling cost are not modelled and Theorem 8.4 remains open. For any \
+    adaptive SQ learner A : StatisticalQuery.Algorithm X making at most q queries of range [-1, 1] \
+    and tolerance τ ≥ 0 on a finite measurable domain X with measurable singletons, the single \
+    named mechanism privateSimulateLearner A q m hε_dp (answering each query on a fresh disjoint \
+    m-example block via quantized sum ⌊(∑ φ) / 2⌋ plus discreteLaplace (1 / ε_dp)) is proved \
+    simultaneously pure (ε_dp, 0)-DP (DifferentiallyPrivateWithValidBudget over all worst-case \
+    HammingAdjacent samples, with zero q-factor composition loss) and (ε_err, δ_conf)-accurate \
+    both over realizable D C (for fixed-D SQ learners) and distribution-freely over all of \
+    realizableDistributions C (for distribution-free SQ learners ∀ D : PMF X, \
+    Learns A D C τ ε_err), with explicit Fubini bridge to the IsRPACLearnerFor witness \
+    (privateSQNoise, privateSimulateLearnerDet)."
