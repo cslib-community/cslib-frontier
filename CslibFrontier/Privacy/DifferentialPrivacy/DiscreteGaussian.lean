@@ -12,10 +12,11 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 public import CslibFrontier.Probability.IID.Fintype
 
+import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Probability.PMF.Pointwise
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Probability.SubGaussian
+import Mathlib.Probability.ProbabilityMassFunction.Integrals
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -31,39 +32,40 @@ corresponds to `s = σ * √(2 π)`.
 Completing the square in the Rényi power-ratio moment over any discrete `ℤ`-submodule `L` of a
 finite-dimensional real inner product space `E` expresses `renyiMoment α` between two
 lattice-centered discrete Gaussians `D_{L, s, μ}` and `D_{L, s, ν}` (`μ, ν ∈ L`) as
-`exp (π α (α - 1) ‖μ - ν‖² / s²) · gaussianMass L s (α • (μ - ν)) / gaussianMass L s 0`
-(`renyiMoment_discreteGaussian_eq`). By `ZLattice.gaussianMass_le_gaussianMass_zero`
-([MicciancioRegev2007, Lemma 2.9]; 1-D case [CanonneKamathSteinke2020, Lemma 6]), the normalizer
-ratio is at most `1` and equals `1` whenever `α • (μ - ν) ∈ L`, giving the lattice Rényi divergence
-bound (`renyiDiv_discreteGaussian_le`, `renyiDiv_discreteGaussian_eq`) and lattice zCDP mechanism
-(`zeroConcentratedDP_discreteGaussian`) without requiring full rank or a `MeasurableSpace`.
+`exp (π α (α - 1) ‖μ - ν‖² / s²) · gaussianMass L s (α • (μ - ν)) / gaussianMass L s 0`. By
+`ZLattice.gaussianMass_le_gaussianMass_zero` ([MicciancioRegev2007, Lemma 2.9]; 1-D case
+[CanonneKamathSteinke2020, Lemma 6]), the normalizer ratio is at most `1` and equals `1` whenever
+`α • (μ - ν) ∈ L`, giving the lattice Rényi divergence bound (`renyiDiv_discreteGaussian_le`,
+`renyiDiv_discreteGaussian_eq`) and lattice zCDP mechanism (`zeroConcentratedDP_discreteGaussian`)
+without requiring full rank or a `MeasurableSpace`, generalizing [CanonneKamathSteinke2020,
+Proposition 5 and Theorem 4] to arbitrary discrete lattices `L` for finite orders `1 < α`.
 
 Specializing to `ℤ ⊂ ℝ` (`ZLattice.intLatticeReal`) gives [CanonneKamathSteinke2020,
-Proposition 5] (`renyiDiv_discreteGaussian_int_le`, `renyiDiv_discreteGaussian_int_eq`) and the
-1-D discrete Gaussian zCDP mechanism [CanonneKamathSteinke2020, Theorem 4]
-(`zeroConcentratedDP_addNoise_discreteGaussian`,
-`zeroConcentratedDP_addNoise_discreteGaussian_div`).
-Multiplying Rényi moments across independent finite-indexed coordinates (`PMF.piFintype`) gives the
-multivariate discrete Gaussian zCDP mechanism with weighted or isotropic `ℓ₂` sensitivity
-[CanonneKamathSteinke2020, Theorem 14] (`zeroConcentratedDP_piFintype_discreteGaussian`,
-`zeroConcentratedDP_piFintype_discreteGaussian_isotropic`). Scaling `ℤ` by `γ > 0` gives the
-grid-supported discrete Gaussian `N_{γℤ}(μ, σ²)` (`discreteGaussianGrid`,
-[CanonneKamathSteinke2020, §3.3, eqs. (46)–(47)]) and its zCDP guarantee
+Proposition 5] (`renyiDiv_discreteGaussian_int_le`, `renyiDiv_discreteGaussian_int_eq`, for finite
+orders `1 < α`; no `α → 1` KL limit) and the 1-D discrete Gaussian zCDP mechanism
+[CanonneKamathSteinke2020, Theorem 4] (`zeroConcentratedDP_addNoise_discreteGaussian`,
+`zeroConcentratedDP_addNoise_discreteGaussian_div`, over arbitrary `(D, Adj)`). Multiplying Rényi
+moments across independent finite-indexed coordinates (`PMF.piFintype`, via
+`PMF.tsum_prod_fintype`) gives the multivariate discrete Gaussian zCDP mechanism with weighted or
+isotropic `ℓ₂` sensitivity [CanonneKamathSteinke2020, Theorem 14]
+(`zeroConcentratedDP_piFintype_discreteGaussian`,
+`zeroConcentratedDP_piFintype_discreteGaussian_isotropic`, over arbitrary `[Fintype ι]` and
+`(D, Adj)`). Scaling `ℤ` by `γ > 0` gives the grid-supported discrete Gaussian `N_{γℤ}(μ, σ²)`
+(`discreteGaussianGrid`, [CanonneKamathSteinke2020, §3.3, eqs. (46)–(47)]) and its zCDP guarantee
 (`zeroConcentratedDP_discreteGaussianGrid`), covering dyadic grids `2⁻ᵏ • ℤ`.
 
-Completing the square in the moment generating function over any discrete lattice `L` also gives
-the sub-Gaussian MGF bound (`tsum_discreteGaussian_mul_exp_inner_le`), directional Chernoff tail
-(`discreteGaussian_inner_ge_le`), and directional second-moment bound
-(`tsum_discreteGaussian_mul_inner_sq_le`). Specializing to `ZLattice.discreteGaussianInt` and
-`discreteGaussian` yields the MGF bound [CanonneKamathSteinke2020, Lemma 16]
+Specializing `Cslib.ForMathlib.ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero` at width
+`s = σ * √(2 π)` and reusing `ProbabilityTheory.HasSubgaussianMGF` (`mgf_le`, `variance_le`,
+`measure_ge_le`, `measure_abs_ge_le`) yields the MGF bound [CanonneKamathSteinke2020, Lemma 16]
 (`discreteGaussian_mgf_le`), zero mean (`discreteGaussian_mean`), variance bound
 (`discreteGaussian_second_moment_le`), and sub-Gaussian tails [CanonneKamathSteinke2020,
-Corollary 17] (`discreteGaussianInt_toOuterMeasure_Ici_le`,
-`discreteGaussian_toOuterMeasure_Ici_le`, `discreteGaussian_toOuterMeasure_abs_ge_le`,
+Corollary 17] (`discreteGaussian_toOuterMeasure_Ici_le`,
+`discreteGaussian_toOuterMeasure_abs_ge_le`,
 `addNoise_discreteGaussian_toOuterMeasure_abs_sub_le`).
 
-As in `DiscreteLaplace`, these are ideal laws (`PMF ℤ`, `PMF (ι → ℤ)`, `PMF ℝ`); exact finite-bit
-sampling algorithms are not modelled here.
+As in `DiscreteLaplace`, these are ideal laws (`PMF L`, `PMF ℤ`, `PMF (ι → ℤ)`, `PMF ℝ`); exact
+finite-bit sampling algorithms ([CanonneKamathSteinke2020, §5]) and convergence to the continuous
+Gaussian ([CanonneKamathSteinke2020, Proposition 27]) are not modelled here.
 
 ## Main definitions
 
@@ -74,12 +76,14 @@ sampling algorithms are not modelled here.
 
 ## Main results
 
-* `Cslib.Privacy.renyiMoment_discreteGaussian_eq`, `Cslib.Privacy.renyiDiv_discreteGaussian_le`,
-  `Cslib.Privacy.renyiDiv_discreteGaussian_eq`, `Cslib.Privacy.zeroConcentratedDP_discreteGaussian`:
-  exact Rényi moment, Rényi divergence bound/equality, and zCDP on arbitrary discrete lattices `L`.
+* `Cslib.Privacy.renyiDiv_discreteGaussian_le`, `Cslib.Privacy.renyiDiv_discreteGaussian_eq`,
+  `Cslib.Privacy.zeroConcentratedDP_discreteGaussian`: Rényi divergence bound/equality and zCDP on
+  arbitrary discrete lattices `L` (generalizing [CanonneKamathSteinke2020, Proposition 5 and
+  Theorem 4] via [MicciancioRegev2007, Lemma 2.9]).
 * `Cslib.Privacy.renyiDiv_discreteGaussian_int_le`,
   `Cslib.Privacy.renyiDiv_discreteGaussian_int_eq`: 1-D discrete Gaussian Rényi divergence bound
-  and equality condition [CanonneKamathSteinke2020, Proposition 5, eq. (2)].
+  and equality condition for finite orders `1 < α` [CanonneKamathSteinke2020, Proposition 5,
+  eq. (2)].
 * `Cslib.Privacy.zeroConcentratedDP_addNoise_discreteGaussian`,
   `Cslib.Privacy.zeroConcentratedDP_addNoise_discreteGaussian_div`: 1-D discrete Gaussian zCDP
   mechanism [CanonneKamathSteinke2020, Theorem 4].
@@ -90,14 +94,6 @@ sampling algorithms are not modelled here.
 * `Cslib.Privacy.renyiDiv_discreteGaussianGrid_le`,
   `Cslib.Privacy.zeroConcentratedDP_discreteGaussianGrid`: scaled-grid discrete Gaussian Rényi
   divergence and zCDP [CanonneKamathSteinke2020, §3.3, eqs. (46)–(47)].
-* `Cslib.Privacy.tsum_discreteGaussian_mul_exp_inner_le`,
-  `Cslib.Privacy.discreteGaussian_inner_ge_le`,
-  `Cslib.Privacy.tsum_discreteGaussian_mul_inner_sq_le`: lattice sub-Gaussian MGF, directional
-  Chernoff tail, and directional second-moment bound.
-* `Cslib.Privacy.discreteGaussianInt_mgf_le`,
-  `Cslib.Privacy.discreteGaussianInt_toOuterMeasure_Ici_le`,
-  `Cslib.Privacy.discreteGaussianInt_toOuterMeasure_abs_ge_le`: MGF and sub-Gaussian tails for
-  `ZLattice.discreteGaussianInt`.
 * `Cslib.Privacy.discreteGaussian_mgf_le`, `Cslib.Privacy.discreteGaussian_mean`,
   `Cslib.Privacy.discreteGaussian_second_moment_le`,
   `Cslib.Privacy.discreteGaussian_toOuterMeasure_Ici_le`,
@@ -113,8 +109,8 @@ sampling algorithms are not modelled here.
   measures*][MicciancioRegev2007]
 -/
 
-open ProbabilityTheory
-open scoped ENNReal RealInnerProductSpace
+open MeasureTheory ProbabilityTheory
+open scoped ENNReal NNReal RealInnerProductSpace
 
 public section
 
@@ -157,10 +153,7 @@ private theorem gaussianMass_coe_eq_zero (s : ℝ) (μ : L) :
     ZLattice.gaussianMass L s (μ : E) = ZLattice.gaussianMass L s 0 := by
   simpa only [zero_add] using ZLattice.gaussianMass_add L s 0 μ
 
-/-- Exact Rényi power-ratio moment between two lattice-centered discrete Gaussians on any discrete
-`ℤ`-submodule `L` of a finite-dimensional real inner product space `E`, proved by completing the
-square in the Gaussian exponent. -/
-theorem renyiMoment_discreteGaussian_eq {s : ℝ} (hs : 0 < s) (α : ℝ) (μ ν : L) :
+private theorem renyiMoment_discreteGaussian_eq {s : ℝ} (hs : 0 < s) (α : ℝ) (μ ν : L) :
     Probability.renyiMoment α (ZLattice.discreteGaussian L s hs (μ : E))
         (ZLattice.discreteGaussian L s hs (ν : E)) =
       ENNReal.ofReal
@@ -207,7 +200,9 @@ theorem renyiMoment_discreteGaussian_eq {s : ℝ} (hs : 0 < s) (α : ℝ) (μ ν
 
 /-- **Rényi divergence bound for lattice discrete Gaussians:** for any discrete `ℤ`-submodule `L`
 of a finite-dimensional real inner product space `E`, `s > 0`, `1 < α`, and lattice centers
-`μ, ν ∈ L`, `D_α(D_{L, s, μ} ‖ D_{L, s, ν}) ≤ π ‖μ - ν‖² / s² · α`. -/
+`μ, ν ∈ L`, `D_α(D_{L, s, μ} ‖ D_{L, s, ν}) ≤ π ‖μ - ν‖² / s² · α` (generalizing
+[CanonneKamathSteinke2020, Proposition 5] to arbitrary discrete lattices via
+[MicciancioRegev2007, Lemma 2.9]). -/
 theorem renyiDiv_discreteGaussian_le {s α : ℝ} (hs : 0 < s) (hα : 1 < α) (μ ν : L) :
     Probability.PMF.renyiDiv α (ZLattice.discreteGaussian L s hs (μ : E))
         (ZLattice.discreteGaussian L s hs (ν : E)) ≤
@@ -225,7 +220,8 @@ theorem renyiDiv_discreteGaussian_le {s α : ℝ} (hs : 0 < s) (hα : 1 < α) (�
         rw [mul_one]; congr 1; ring
 
 /-- **Rényi divergence equality for lattice discrete Gaussians:** when `α • (μ - ν) ∈ L`, the
-lattice discrete Gaussian Rényi divergence bound is achieved with equality. -/
+lattice discrete Gaussian Rényi divergence bound is achieved with equality for finite orders
+`1 < α` (generalizing the equality case of [CanonneKamathSteinke2020, Proposition 5]). -/
 theorem renyiDiv_discreteGaussian_eq {s α : ℝ} (hs : 0 < s) (hα : 1 < α) {μ ν : L}
     (hmem : α • ((μ : E) - ν) ∈ L) :
     Probability.PMF.renyiDiv α (ZLattice.discreteGaussian L s hs (μ : E))
@@ -248,7 +244,8 @@ theorem renyiDiv_discreteGaussian_eq {s α : ℝ} (hs : 0 < s) (hα : 1 < α) {�
 
 /-- **Lattice discrete Gaussian zCDP mechanism:** releasing a lattice-valued query `q : D → L`
 perturbed by `ZLattice.discreteGaussian L s hs` satisfies `(π Δ² / s²)`-zCDP whenever adjacent
-datasets satisfy `‖q x - q y‖ ≤ Δ`. -/
+datasets satisfy `‖q x - q y‖ ≤ Δ` (generalizing [CanonneKamathSteinke2020, Theorem 4] to
+arbitrary discrete lattices `L` and arbitrary `(D, Adj)`). -/
 theorem zeroConcentratedDP_discreteGaussian {D : Type*} {Adj : D → D → Prop}
     {q : D → L} {s Δ : ℝ} (hs : 0 < s)
     (hq : ∀ ⦃x y⦄, Adj x y → ‖(q x : E) - q y‖ ≤ Δ) :
@@ -324,7 +321,7 @@ theorem discreteGaussian_map_neg (σ : ℝ) (hσ : 0 < σ) :
   simp
 
 /-- **Rényi divergence bound for 1-D discrete Gaussians** [CanonneKamathSteinke2020, Proposition 5,
-eq. (2)]: for `σ > 0`, `1 < α`, and integer centers `μ, ν : ℤ`,
+eq. (2)]: for `σ > 0`, finite order `1 < α` (no `α → 1` KL limit), and integer centers `μ, ν : ℤ`,
 `D_α(N_ℤ(μ, σ²) ‖ N_ℤ(ν, σ²)) ≤ (μ - ν)² / (2 σ²) · α`. -/
 theorem renyiDiv_discreteGaussian_int_le {σ α : ℝ} (hσ : 0 < σ) (hα : 1 < α) (μ ν : ℤ) :
     Probability.PMF.renyiDiv α (discreteGaussian σ hσ μ) (discreteGaussian σ hσ ν) ≤
@@ -342,8 +339,8 @@ theorem renyiDiv_discreteGaussian_int_le {σ α : ℝ} (hσ : 0 < σ) (hα : 1 <
   field_simp [hpi, hσ.ne']
 
 /-- **Rényi divergence equality for 1-D discrete Gaussians** [CanonneKamathSteinke2020,
-Proposition 5]: whenever `α * (μ - ν)` is an integer,
-`D_α(N_ℤ(μ, σ²) ‖ N_ℤ(ν, σ²)) = (μ - ν)² / (2 σ²) · α`. -/
+Proposition 5]: for `σ > 0`, finite order `1 < α`, and integer centers `μ, ν : ℤ`, whenever
+`α * (μ - ν)` is an integer, `D_α(N_ℤ(μ, σ²) ‖ N_ℤ(ν, σ²)) = (μ - ν)² / (2 σ²) · α`. -/
 theorem renyiDiv_discreteGaussian_int_eq {σ α : ℝ} (hσ : 0 < σ) (hα : 1 < α) {μ ν : ℤ}
     (hint : ∃ k : ℤ, (k : ℝ) = α * ((μ : ℝ) - ν)) :
     Probability.PMF.renyiDiv α (discreteGaussian σ hσ μ) (discreteGaussian σ hσ ν) =
@@ -366,7 +363,7 @@ theorem renyiDiv_discreteGaussian_int_eq {σ α : ℝ} (hσ : 0 < σ) (hα : 1 <
 
 /-- **1-D discrete Gaussian zCDP mechanism** [CanonneKamathSteinke2020, Theorem 4]: adding centered
 discrete Gaussian noise `N_ℤ(0, σ²)` (`σ > 0`) to an integer-valued query `q` of sensitivity `Δ`
-satisfies `(Δ² / (2 σ²))`-zCDP. -/
+over arbitrary `(D, Adj)` satisfies `(Δ² / (2 σ²))`-zCDP. -/
 theorem zeroConcentratedDP_addNoise_discreteGaussian {D : Type*} {Adj : D → D → Prop}
     {q : D → ℤ} {Δ σ : ℝ} (hσ : 0 < σ)
     (hq : Sensitivity Adj (fun x => (q x : ℝ)) Δ) :
@@ -389,7 +386,7 @@ theorem zeroConcentratedDP_addNoise_discreteGaussian {D : Type*} {Adj : D → D 
 
 /-- **1-D discrete Gaussian zCDP mechanism at scale `Δ / ε`** [CanonneKamathSteinke2020,
 Theorem 4]: for `Δ > 0` and `ε > 0`, adding `N_ℤ(0, (Δ / ε)²)` noise to an integer-valued query of
-sensitivity `Δ` satisfies `(ε² / 2)`-zCDP. -/
+sensitivity `Δ` over arbitrary `(D, Adj)` satisfies `(ε² / 2)`-zCDP. -/
 theorem zeroConcentratedDP_addNoise_discreteGaussian_div {D : Type*} {Adj : D → D → Prop}
     {q : D → ℤ} {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 < ε)
     (hq : Sensitivity Adj (fun x => (q x : ℝ)) Δ) :
@@ -402,63 +399,53 @@ end IntDiscreteGaussian
 
 section MultivariateDiscreteGaussian
 
-private theorem renyiMoment_piFin {α : ℝ} (hα : 1 ≤ α) {X : Type*} :
-    ∀ {n : ℕ} (p q : Fin n → PMF X),
-      Probability.renyiMoment α (Probability.PMF.piFin p) (Probability.PMF.piFin q) =
-        ∏ i : Fin n, Probability.renyiMoment α (p i) (q i)
-  | 0, p, q => by
-      have h1 (r : PMF (Fin 0 → X)) : r (fun i => i.elim0) = 1 := by
-        have h := r.tsum_coe
-        rwa [tsum_fintype, Finset.univ_unique, Finset.sum_singleton] at h
-      rw [Probability.renyiMoment, tsum_fintype, Finset.univ_unique, Finset.sum_singleton]
-      have hp : Probability.PMF.piFin p default = 1 := h1 _
-      have hq : Probability.PMF.piFin q default = 1 := h1 _
-      rw [hp, hq]
-      simp
-  | n + 1, p, q => by
-      let e : (X × (Fin n → X)) ≃ (Fin (n + 1) → X) :=
-        { toFun := fun z => Fin.cons z.1 z.2
-          invFun := fun w => (w 0, Fin.tail w)
-          left_inv := fun ⟨a, v⟩ => Prod.ext (by simp) (by simp)
-          right_inv := fun w => Fin.cons_self_tail w }
-      rw [Probability.renyiMoment_comp_of_injective e.injective α
-        (fun y hy => False.elim (hy ⟨e.symm y, e.apply_symm_apply y⟩))]
-      have hfac (r : Fin (n + 1) → PMF X) :
-          ((Probability.PMF.piFin r : (Fin (n + 1) → X) → ℝ≥0∞) ∘ e) =
-            fun z : X × (Fin n → X) => r 0 z.1 * Probability.PMF.piFin (fun i => r i.succ) z.2 := by
-        funext ⟨a, v⟩
-        simp [e, Probability.PMF.piFin_apply, Fin.prod_univ_succ]
-      rw [hfac p, hfac q,
-        Probability.renyiMoment_mul_prod
-          (p₁ := p 0) (q₁ := q 0)
-          (p₂ := fun _ => (Probability.PMF.piFin fun i => p i.succ))
-          (q₂ := fun _ => (Probability.PMF.piFin fun i => q i.succ))
-          hα (q 0).apply_ne_top
-          (fun _ => (Probability.PMF.piFin (fun i => q i.succ)).apply_ne_top),
-        renyiMoment_piFin hα (fun i => p i.succ) (fun i => q i.succ),
-        ENNReal.tsum_mul_right, Fin.prod_univ_succ]
-      rfl
-
-private theorem renyiMoment_piFintype {ι X : Type*} [Fintype ι] {α : ℝ} (hα : 1 ≤ α)
+private theorem renyiMoment_piFintype {ι X : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
     (p q : ι → PMF X) :
     Probability.renyiMoment α (Probability.PMF.piFintype p) (Probability.PMF.piFintype q) =
       ∏ i : ι, Probability.renyiMoment α (p i) (q i) := by
-  let σ : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
-  let e : (Fin (Fintype.card ι) → X) ≃ (ι → X) :=
-    { toFun := fun v x => v (σ.symm x)
-      invFun := fun w i => w (σ i)
-      left_inv := fun v => funext fun i => by simp
-      right_inv := fun w => funext fun x => by simp }
-  rw [Probability.PMF.piFintype_eq_map_piFin p σ, Probability.PMF.piFintype_eq_map_piFin q σ]
-  have hmap (r : ι → PMF X) :
-      ((Probability.PMF.piFin (fun i => r (σ i))).map (fun v x => v (σ.symm x)) :
-          (ι → X) → ℝ≥0∞) ∘ e =
-        Probability.PMF.piFin (fun i => r (σ i)) :=
-    funext fun v => Probability.PMF.map_apply_of_injective _ e.injective v
-  rw [Probability.renyiMoment_comp_of_injective e.injective α
-      (fun y hy => False.elim (hy ⟨e.symm y, e.apply_symm_apply y⟩)),
-    hmap p, hmap q, renyiMoment_piFin hα]
-  exact Fintype.prod_equiv σ _ _ fun _ => rfl
+  classical
+  have ht : 0 < α - 1 := sub_pos.mpr hα
+  rw [Probability.renyiMoment]
+  have hpt (w : ι → X) :
+      Probability.PMF.piFintype p w *
+          (Probability.PMF.piFintype p w / Probability.PMF.piFintype q w) ^ (α - 1) =
+        ∏ i : ι, p i (w i) * (p i (w i) / q i (w i)) ^ (α - 1) := by
+    simp only [Probability.PMF.piFintype_apply]
+    by_cases hp : ∃ i, p i (w i) = 0
+    · obtain ⟨i, hi⟩ := hp
+      rw [Finset.prod_eq_zero (Finset.mem_univ i) hi, zero_mul,
+        Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])]
+    · push Not at hp
+      have hprod_p : ∏ i : ι, p i (w i) ≠ 0 :=
+        Finset.prod_ne_zero_iff.mpr fun i _ => hp i
+      by_cases hq : ∃ i, q i (w i) = 0
+      · obtain ⟨i, hi⟩ := hq
+        have hprod_q : ∏ j : ι, q j (w j) = 0 := Finset.prod_eq_zero (Finset.mem_univ i) hi
+        rw [hprod_q, ENNReal.div_zero hprod_p, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hprod_p]
+        symm
+        rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i), hi, ENNReal.div_zero (hp i),
+          ENNReal.top_rpow_of_pos ht, ENNReal.mul_top (hp i), ENNReal.top_mul]
+        exact Finset.prod_ne_zero_iff.mpr fun j _ => mul_ne_zero (hp j)
+          (ENNReal.rpow_pos_of_nonneg (pos_iff_ne_zero.mpr (ENNReal.div_ne_zero.mpr
+            ⟨hp j, (q j).apply_ne_top _⟩)) ht.le).ne'
+      · push Not at hq
+        have hprod_p_top : ∏ i : ι, p i (w i) ≠ ⊤ :=
+          ENNReal.prod_ne_top fun i _ => (p i).apply_ne_top _
+        have hprod_q : ∏ i : ι, q i (w i) ≠ 0 :=
+          Finset.prod_ne_zero_iff.mpr fun i _ => hq i
+        have hdiv : (∏ i : ι, p i (w i)) / (∏ i : ι, q i (w i)) =
+            ∏ i : ι, p i (w i) / q i (w i) := by
+          rw [← ENNReal.ofReal_toReal (ENNReal.div_ne_top hprod_p_top hprod_q),
+            ENNReal.toReal_div, ENNReal.toReal_prod, ENNReal.toReal_prod,
+            ← Finset.prod_div_distrib,
+            ENNReal.ofReal_prod_of_nonneg fun i _ => div_nonneg ENNReal.toReal_nonneg
+              ENNReal.toReal_nonneg]
+          refine Finset.prod_congr rfl fun i _ => ?_
+          rw [← ENNReal.toReal_div,
+            ENNReal.ofReal_toReal (ENNReal.div_ne_top ((p i).apply_ne_top _) (hq i))]
+        rw [hdiv, ← ENNReal.prod_rpow_of_nonneg ht.le, ← Finset.prod_mul_distrib]
+  rw [tsum_congr hpt]
+  exact Probability.PMF.tsum_prod_fintype (fun i a => p i a * (p i a / q i a) ^ (α - 1))
 
 private theorem renyiDiv_piFintype_le {ι X : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
     {p q : ι → PMF X} {τ : ι → ℝ} (hτ : ∀ i, 0 ≤ τ i)
@@ -466,7 +453,7 @@ private theorem renyiDiv_piFintype_le {ι X : Type*} [Fintype ι] {α : ℝ} (h�
     Probability.PMF.renyiDiv α (Probability.PMF.piFintype p) (Probability.PMF.piFintype q) ≤
       ENNReal.ofReal (∑ i : ι, τ i) := by
   rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ (Finset.sum_nonneg fun i _ => hτ i),
-    renyiMoment_piFintype hα.le p q]
+    renyiMoment_piFintype hα p q]
   calc ∏ i : ι, Probability.renyiMoment α (p i) (q i)
       ≤ ∏ i : ι, ENNReal.ofReal (Real.exp ((α - 1) * τ i)) :=
         Finset.prod_le_prod fun i _ =>
@@ -494,8 +481,9 @@ private theorem piFintype_discreteGaussian_map_add {ι : Type*} [Fintype ι]
 
 /-- **Multivariate discrete Gaussian zCDP mechanism** [CanonneKamathSteinke2020, Theorem 14]:
 adding independent coordinatewise discrete Gaussian noise `N_ℤ(0, (σ j)²)` (`σ j > 0`) to a
-vector-valued integer query `q : D → ι → ℤ` satisfying weighted `ℓ₂`-sensitivity
-`∑ j, ((q x j - q y j) / σ j)² ≤ ε²` on adjacent datasets satisfies `(ε² / 2)`-zCDP. -/
+vector-valued integer query `q : D → ι → ℤ` over arbitrary `[Fintype ι]` and `(D, Adj)` satisfying
+weighted `ℓ₂`-sensitivity `∑ j, ((q x j - q y j) / σ j)² ≤ ε²` on adjacent datasets satisfies
+`(ε² / 2)`-zCDP. -/
 theorem zeroConcentratedDP_piFintype_discreteGaussian {D ι : Type*} [Fintype ι]
     {Adj : D → D → Prop} {q : D → ι → ℤ} {σ : ι → ℝ} (hσ : ∀ j, 0 < σ j) {ε : ℝ}
     (hq : ∀ ⦃x y⦄, Adj x y → ∑ j : ι, (((q x j : ℝ) - q y j) / σ j) ^ 2 ≤ ε ^ 2) :
@@ -521,8 +509,9 @@ theorem zeroConcentratedDP_piFintype_discreteGaussian {D ι : Type*} [Fintype ι
   gcongr
 
 /-- **Isotropic multivariate discrete Gaussian zCDP mechanism** [CanonneKamathSteinke2020,
-Theorem 14]: adding independent `N_ℤ(0, σ²)` noise to each coordinate of `q : D → ι → ℤ` with
-`ℓ₂`-sensitivity `∑ j, (q x j - q y j)² ≤ Δ²` satisfies `(Δ² / (2 σ²))`-zCDP. -/
+Theorem 14]: adding independent `N_ℤ(0, σ²)` noise to each coordinate of `q : D → ι → ℤ` over
+arbitrary `[Fintype ι]` and `(D, Adj)` with `ℓ₂`-sensitivity `∑ j, (q x j - q y j)² ≤ Δ²`
+satisfies `(Δ² / (2 σ²))`-zCDP. -/
 theorem zeroConcentratedDP_piFintype_discreteGaussian_isotropic {D ι : Type*} [Fintype ι]
     {Adj : D → D → Prop} {q : D → ι → ℤ} {σ Δ : ℝ} (hσ : 0 < σ)
     (hq : ∀ ⦃x y⦄, Adj x y → ∑ j : ι, ((q x j : ℝ) - q y j) ^ 2 ≤ Δ ^ 2) :
@@ -580,7 +569,7 @@ theorem discreteGaussianGrid_apply_mul_eq_div (γ σ : ℝ) (hγ : 0 < γ) (hσ 
   exact tsum_congr fun y => congrArg Real.exp (hsq y)
 
 /-- **Rényi divergence bound on scaled integer grids** `γ • ℤ` [CanonneKamathSteinke2020, §3.3,
-eqs. (46)–(47)]: for `γ > 0`, `σ > 0`, `1 < α`, and grid centers `γ * m`, `γ * n`,
+eqs. (46)–(47)]: for `γ > 0`, `σ > 0`, finite order `1 < α`, and grid centers `γ * m`, `γ * n`,
 `D_α(N_{γℤ}(γ m, σ²) ‖ N_{γℤ}(γ n, σ²)) ≤ (γ m - γ n)² / (2 σ²) · α`. -/
 theorem renyiDiv_discreteGaussianGrid_le {γ σ α : ℝ} (hγ : 0 < γ) (hσ : 0 < σ) (hα : 1 < α)
     (m n : ℤ) :
@@ -626,357 +615,31 @@ theorem zeroConcentratedDP_discreteGaussianGrid {D : Type*} {Adj : D → D → P
 
 end ScaledGrid
 
-section SubGaussianMomentsAndTails
-
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-
-private theorem gaussianWeight_mul_exp_inner {s : ℝ} (hs : 0 < s) (t x : E) :
-    gaussianWeight s x * Real.exp ⟪t, x⟫ =
-      Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi)) *
-        gaussianWeight s (x - (s ^ 2 / (2 * Real.pi)) • t) := by
-  unfold gaussianWeight
-  rw [← Real.exp_add, ← Real.exp_add]
-  congr 1
-  rw [norm_sub_sq_real, norm_smul, Real.norm_eq_abs,
-    abs_of_pos (by positivity : 0 < s ^ 2 / (2 * Real.pi)),
-    inner_smul_right, real_inner_comm x t]
-  have hs0 : s ≠ 0 := hs.ne'
-  have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-  field_simp [hs0, hpi]
-  ring
-
-private theorem one_add_sq_div_two_le_avg_exp (x : ℝ) :
-    1 + x ^ 2 / 2 ≤ (Real.exp x + Real.exp (-x)) / 2 := by
-  have hnonneg : ∀ y : ℝ, 0 ≤ y → 2 + y ^ 2 ≤ Real.exp y + Real.exp (-y) := by
-    let g : ℝ → ℝ := fun y => Real.exp y - Real.exp (-y) - 2 * y
-    have hg_deriv : ∀ y, HasDerivAt g (Real.exp y + Real.exp (-y) - 2) y := fun y => by
-      have h1 := (Real.hasDerivAt_exp y).sub ((Real.hasDerivAt_exp (-y)).comp y (hasDerivAt_neg y))
-      have h2 := (hasDerivAt_id' y).const_mul (2 : ℝ)
-      convert h1.sub h2 using 1
-      · funext t; simp [g]
-      · ring
-    have hg_mono : Monotone g := monotone_of_deriv_nonneg (fun y => (hg_deriv y).differentiableAt)
-      fun y => by
-        rw [(hg_deriv y).deriv]
-        have hsq : 0 ≤ (Real.exp (y / 2) - Real.exp (-(y / 2))) ^ 2 := sq_nonneg _
-        have hprod : Real.exp (y / 2) * Real.exp (-(y / 2)) = 1 := by
-          rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-        have hpos : Real.exp (y / 2) * Real.exp (y / 2) = Real.exp y := by
-          rw [← Real.exp_add, add_halves]
-        have hneg : Real.exp (-(y / 2)) * Real.exp (-(y / 2)) = Real.exp (-y) := by
-          rw [← Real.exp_add]; congr 1; ring
-        nlinarith
-    let f : ℝ → ℝ := fun y => Real.exp y + Real.exp (-y) - 2 - y ^ 2
-    have hf_deriv : ∀ y, HasDerivAt f (g y) y := fun y => by
-      have h1 := (Real.hasDerivAt_exp y).add ((Real.hasDerivAt_exp (-y)).comp y (hasDerivAt_neg y))
-      have h2 := (h1.sub_const 2).sub (hasDerivAt_pow 2 y)
-      convert h2 using 1
-      · funext t; simp [f]
-      · dsimp only [g]; ring
-    have hf_mono : MonotoneOn f (Set.Ici 0) :=
-      monotoneOn_of_deriv_nonneg (convex_Ici 0)
-        (fun y _ => (hf_deriv y).continuousAt.continuousWithinAt)
-        (fun y _ => (hf_deriv y).differentiableAt.differentiableWithinAt)
-        fun y hy => by
-          rw [(hf_deriv y).deriv]
-          have h0 : g 0 ≤ g y := hg_mono (Set.mem_Ici.mp (interior_subset hy))
-          simpa [g] using h0
-    intro y hy
-    have h0 : f 0 ≤ f y := hf_mono (Set.self_mem_Ici) hy hy
-    simp only [f, Real.exp_zero, neg_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-      sub_zero] at h0
-    linarith
-  rcases le_total 0 x with hx | hx
-  · linarith [hnonneg x hx]
-  · have h := hnonneg (-x) (neg_nonneg.mpr hx)
-    simp only [neg_neg, neg_sq] at h
-    linarith
-
-variable [FiniteDimensional ℝ E] (L : Submodule ℤ E) [DiscreteTopology L]
-
-/-- Summability of the directional moment generating function of `ZLattice.discreteGaussian` on any
-discrete `ℤ`-submodule `L`. -/
-private theorem summable_discreteGaussian_mul_exp_inner {s : ℝ} (hs : 0 < s) (t : E) :
-    Summable fun z : L =>
-      (ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t, (z : E)⟫ := by
-  have hsum := (ZLattice.summable_gaussianWeight L s hs ((s ^ 2 / (2 * Real.pi)) • t)).mul_left
-    (Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi)) / ZLattice.gaussianMass L s 0)
-  refine hsum.congr fun z => ?_
-  conv_rhs =>
-    rw [ZLattice.discreteGaussian_apply_toReal, sub_zero, div_mul_eq_mul_div,
-      gaussianWeight_mul_exp_inner hs t (z : E)]
-  ring
-
-/-- **Sub-Gaussian MGF bound for lattice discrete Gaussians:** for any discrete `ℤ`-submodule `L`,
-`s > 0`, and `t : E`,
-`∑' z : L, D_{L, s, 0}(z) · exp ⟪t, z⟫ ≤ exp (s² ‖t‖² / (4 π))`. -/
-theorem tsum_discreteGaussian_mul_exp_inner_le {s : ℝ} (hs : 0 < s) (t : E) :
-    (∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t, (z : E)⟫) ≤
-      Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi)) := by
-  have heq :
-      (∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t, (z : E)⟫) =
-        Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi)) *
-          (ZLattice.gaussianMass L s ((s ^ 2 / (2 * Real.pi)) • t) /
-            ZLattice.gaussianMass L s 0) := by
-    have hcongr :
-        (fun z : L => (ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t, (z : E)⟫) =
-          fun z : L => Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi)) / ZLattice.gaussianMass L s 0 *
-            gaussianWeight s ((z : E) - (s ^ 2 / (2 * Real.pi)) • t) := by
-      funext z
-      rw [ZLattice.discreteGaussian_apply_toReal, sub_zero, div_mul_eq_mul_div,
-        gaussianWeight_mul_exp_inner hs t (z : E)]
-      ring
-    rw [hcongr, tsum_mul_left]
-    change _ * ZLattice.gaussianMass L s _ = _
-    ring
-  rw [heq]
-  have hratio :
-      ZLattice.gaussianMass L s ((s ^ 2 / (2 * Real.pi)) • t) / ZLattice.gaussianMass L s 0 ≤ 1 :=
-    (div_le_one (ZLattice.gaussianMass_pos L s hs 0)).mpr
-      (ZLattice.gaussianMass_le_gaussianMass_zero L s hs _)
-  exact mul_le_of_le_one_right (Real.exp_pos _).le hratio
-
-private theorem tsum_discreteGaussian_mul_exp_inner_ennreal_le {s : ℝ} (hs : 0 < s) (t : E) :
-    (∑' z : L, ZLattice.discreteGaussian L s hs 0 z * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫)) ≤
-      ENNReal.ofReal (Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi))) := by
-  have htsum :
-      (∑' z : L, ZLattice.discreteGaussian L s hs 0 z * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫)) =
-        ENNReal.ofReal
-          (∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t, (z : E)⟫) := by
-    rw [ENNReal.ofReal_tsum_of_nonneg
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le)
-      (summable_discreteGaussian_mul_exp_inner L hs t)]
-    exact tsum_congr fun z => by
-      rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
-  rw [htsum]
-  exact ENNReal.ofReal_le_ofReal (tsum_discreteGaussian_mul_exp_inner_le L hs t)
-
-/-- **Directional Chernoff tail bound for lattice discrete Gaussians:** for any discrete
-`ℤ`-submodule `L`, `s > 0`, direction `u : E` with `‖u‖ ≤ 1`, and threshold `r ≥ 0`,
-`Pr_{z ~ D_{L, s, 0}}[r ≤ ⟪u, z⟫] ≤ exp (-π r² / s²)`. -/
-theorem discreteGaussian_inner_ge_le {s r : ℝ} (hs : 0 < s) (hr : 0 ≤ r) {u : E} (hu : ‖u‖ ≤ 1) :
-    (ZLattice.discreteGaussian L s hs 0).toOuterMeasure {z : L | r ≤ ⟪u, (z : E)⟫} ≤
-      ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-  classical
-  set c : ℝ := 2 * Real.pi * r / s ^ 2
-  have hc : 0 ≤ c := by positivity
-  set t : E := c • u
-  have hpt (z : L) :
-      {z : L | r ≤ ⟪u, (z : E)⟫}.indicator (ZLattice.discreteGaussian L s hs 0) z ≤
-        ENNReal.ofReal (Real.exp (-(c * r))) *
-          (ZLattice.discreteGaussian L s hs 0 z * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫)) := by
-    by_cases hz : r ≤ ⟪u, (z : E)⟫
-    · rw [Set.indicator_of_mem hz]
-      have hcr : c * r ≤ ⟪t, (z : E)⟫ := by
-        rw [show ⟪t, (z : E)⟫ = c * ⟪u, (z : E)⟫ by simp [t, inner_smul_left]]
-        exact mul_le_mul_of_nonneg_left hz hc
-      have h1 : (1 : ℝ≥0∞) ≤
-          ENNReal.ofReal (Real.exp (-(c * r))) * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫) := by
-        rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, ← ENNReal.ofReal_one]
-        exact ENNReal.ofReal_le_ofReal (Real.one_le_exp (by linarith))
-      calc ZLattice.discreteGaussian L s hs 0 z
-          = ZLattice.discreteGaussian L s hs 0 z * 1 := (mul_one _).symm
-        _ ≤ ZLattice.discreteGaussian L s hs 0 z *
-              (ENNReal.ofReal (Real.exp (-(c * r))) * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫)) := by
-            gcongr
-        _ = _ := by ring
-    · simp [hz]
-  calc (ZLattice.discreteGaussian L s hs 0).toOuterMeasure {z : L | r ≤ ⟪u, (z : E)⟫}
-      = ∑' z : L, {z : L | r ≤ ⟪u, (z : E)⟫}.indicator (ZLattice.discreteGaussian L s hs 0) z :=
-        PMF.toOuterMeasure_apply _ _
-    _ ≤ ∑' z : L, ENNReal.ofReal (Real.exp (-(c * r))) *
-          (ZLattice.discreteGaussian L s hs 0 z * ENNReal.ofReal (Real.exp ⟪t, (z : E)⟫)) :=
-        tsum_le_tsum hpt
-    _ ≤ ENNReal.ofReal (Real.exp (-(c * r))) *
-          ENNReal.ofReal (Real.exp (s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi))) := by
-        rw [ENNReal.tsum_mul_left]
-        gcongr
-        exact tsum_discreteGaussian_mul_exp_inner_ennreal_le L hs t
-    _ ≤ ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-        rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-        refine ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_)
-        have ht_norm : ‖t‖ ^ 2 ≤ c ^ 2 := by
-          rw [show t = c • u from rfl, norm_smul, Real.norm_eq_abs, abs_of_nonneg hc, mul_pow]
-          exact mul_le_of_le_one_right (sq_nonneg c) (by nlinarith [norm_nonneg u])
-        have hstep : s ^ 2 * ‖t‖ ^ 2 / (4 * Real.pi) ≤ s ^ 2 * c ^ 2 / (4 * Real.pi) := by gcongr
-        have halg : -(c * r) + s ^ 2 * c ^ 2 / (4 * Real.pi) = -Real.pi * r ^ 2 / s ^ 2 := by
-          dsimp only [c]
-          have hs0 : s ≠ 0 := hs.ne'
-          have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-          field_simp [hs0, hpi]
-          ring
-        linarith
-
-private theorem tsum_discreteGaussian_mul_inner_sq_le_div {s : ℝ} (hs : 0 < s) (u : E)
-    {v : ℝ} (hv : 0 < v)
-    (hsum_prob : Summable (fun z : L => (ZLattice.discreteGaussian L s hs 0 z).toReal))
-    (htsum_prob : ∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal = 1)
-    (hsum_sq :
-      Summable (fun z : L => (ZLattice.discreteGaussian L s hs 0 z).toReal * ⟪u, (z : E)⟫ ^ 2)) :
-    (∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal * ⟪u, (z : E)⟫ ^ 2) ≤
-      (Real.exp (v * (s ^ 2 * ‖u‖ ^ 2 / (2 * Real.pi))) - 1) / v := by
-  set t : ℝ := Real.sqrt (2 * v)
-  have ht_sq : t ^ 2 = 2 * v := Real.sq_sqrt (by positivity)
-  have hpt (z : L) :
-      (ZLattice.discreteGaussian L s hs 0 z).toReal +
-          v * ((ZLattice.discreteGaussian L s hs 0 z).toReal * ⟪u, (z : E)⟫ ^ 2) ≤
-        (1 / 2) * ((ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪t • u, (z : E)⟫) +
-        (1 / 2) *
-          ((ZLattice.discreteGaussian L s hs 0 z).toReal * Real.exp ⟪(-t) • u, (z : E)⟫) := by
-    have hcosh := one_add_sq_div_two_le_avg_exp (t * ⟪u, (z : E)⟫)
-    have hsq : (t * ⟪u, (z : E)⟫) ^ 2 / 2 = v * ⟪u, (z : E)⟫ ^ 2 := by
-      rw [mul_pow, ht_sq]; ring
-    rw [hsq] at hcosh
-    have hinner1 : ⟪t • u, (z : E)⟫ = t * ⟪u, (z : E)⟫ := by simp [inner_smul_left]
-    have hinner2 : ⟪(-t) • u, (z : E)⟫ = -(t * ⟪u, (z : E)⟫) := by simp [inner_smul_left]
-    rw [hinner1, hinner2]
-    have hp : 0 ≤ (ZLattice.discreteGaussian L s hs 0 z).toReal := ENNReal.toReal_nonneg
-    nlinarith
-  have hsum_le := Summable.tsum_le_tsum hpt (hsum_prob.add (hsum_sq.mul_left v))
-    (((summable_discreteGaussian_mul_exp_inner L hs (t • u)).mul_left (1 / 2)).add
-      ((summable_discreteGaussian_mul_exp_inner L hs ((-t) • u)).mul_left (1 / 2)))
-  rw [hsum_prob.tsum_add (hsum_sq.mul_left v), htsum_prob, tsum_mul_left,
-    ((summable_discreteGaussian_mul_exp_inner L hs (t • u)).mul_left (1 / 2)).tsum_add
-      ((summable_discreteGaussian_mul_exp_inner L hs ((-t) • u)).mul_left (1 / 2)),
-    tsum_mul_left, tsum_mul_left] at hsum_le
-  have hmgf1 := tsum_discreteGaussian_mul_exp_inner_le L hs (t • u)
-  have hmgf2 := tsum_discreteGaussian_mul_exp_inner_le L hs ((-t) • u)
-  have hexp_eq :
-      s ^ 2 * ‖t • u‖ ^ 2 / (4 * Real.pi) = v * (s ^ 2 * ‖u‖ ^ 2 / (2 * Real.pi)) := by
-    rw [norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, ht_sq]; ring
-  have hexp_eq' :
-      s ^ 2 * ‖(-t) • u‖ ^ 2 / (4 * Real.pi) = v * (s ^ 2 * ‖u‖ ^ 2 / (2 * Real.pi)) := by
-    rw [neg_smul, norm_neg]; exact hexp_eq
-  rw [hexp_eq] at hmgf1
-  rw [hexp_eq'] at hmgf2
-  exact (le_div_iff₀ hv).mpr (by linarith)
-
-/-- **Directional second-moment bound for lattice discrete Gaussians:** for any discrete
-`ℤ`-submodule `L`, `s > 0`, and `u : E`,
-`∑' z : L, D_{L, s, 0}(z) · ⟪u, z⟫² ≤ s² ‖u‖² / (2 π)`. -/
-theorem tsum_discreteGaussian_mul_inner_sq_le {s : ℝ} (hs : 0 < s) (u : E) :
-    (∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal * ⟪u, (z : E)⟫ ^ 2) ≤
-      s ^ 2 * ‖u‖ ^ 2 / (2 * Real.pi) := by
-  set C := s ^ 2 * ‖u‖ ^ 2 / (2 * Real.pi)
-  have hsum_prob : Summable (fun z : L => (ZLattice.discreteGaussian L s hs 0 z).toReal) :=
-    ((ZLattice.summable_gaussianWeight L s hs 0).div_const (ZLattice.gaussianMass L s 0)).congr
-      fun z => (ZLattice.discreteGaussian_apply_toReal L s hs 0 z).symm
-  have htsum_prob : ∑' z : L, (ZLattice.discreteGaussian L s hs 0 z).toReal = 1 := by
-    simp_rw [ZLattice.discreteGaussian_apply_toReal]
-    rw [tsum_div_const]
-    exact div_self (ZLattice.gaussianMass_pos L s hs 0).ne'
-  have hsum_sq :
-      Summable (fun z : L => (ZLattice.discreteGaussian L s hs 0 z).toReal * ⟪u, (z : E)⟫ ^ 2) := by
-    refine Summable.of_nonneg_of_le (fun z => by positivity) (fun z => ?_)
-      ((summable_discreteGaussian_mul_exp_inner L hs u).add
-        (summable_discreteGaussian_mul_exp_inner L hs (-u)))
-    have hcosh := one_add_sq_div_two_le_avg_exp ⟪u, (z : E)⟫
-    rw [inner_neg_left]
-    nlinarith [ENNReal.toReal_nonneg (a := ZLattice.discreteGaussian L s hs 0 z)]
-  have hd : HasDerivAt (fun v : ℝ => Real.exp (v * C)) C 0 := by
-    simpa only [zero_mul, Real.exp_zero, one_mul] using ((hasDerivAt_id' (0 : ℝ)).mul_const C).exp
-  have htend : Filter.Tendsto (fun v : ℝ => (Real.exp (v * C) - 1) / v)
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds C) :=
-    hd.tendsto_slope_zero_right.congr fun v => by simp [smul_eq_mul, div_eq_inv_mul]
-  exact ge_of_tendsto htend (eventually_nhdsWithin_of_forall fun v hv =>
-    tsum_discreteGaussian_mul_inner_sq_le_div L hs u hv hsum_prob htsum_prob hsum_sq)
-
-end SubGaussianMomentsAndTails
-
 section IntTails
 
-private theorem discreteGaussianInt_apply_eq_lattice {s : ℝ} (hs : 0 < s) (z : ℤ) :
-    ZLattice.discreteGaussianInt s hs 0 z =
-      ZLattice.discreteGaussian ZLattice.intLatticeReal s hs 0
-        (ZLattice.intLatticeRealEquiv z) := by
-  rw [ZLattice.discreteGaussianInt_eq_map,
-    Probability.PMF.map_apply_eq_of_unique _
-      (ZLattice.intLatticeRealEquiv.symm_apply_apply z)
-      fun _ _ heq => ZLattice.intLatticeRealEquiv.symm.injective
-        (heq.trans (ZLattice.intLatticeRealEquiv.symm_apply_apply z).symm)]
-
-/-- **MGF bound for `ZLattice.discreteGaussianInt`:** for `s > 0` and `t : ℝ`,
-`∑' z : ℤ, discreteGaussianInt s hs 0 z · exp (t * z) ≤ exp (t² s² / (4 π))`. -/
-theorem discreteGaussianInt_mgf_le {s : ℝ} (hs : 0 < s) (t : ℝ) :
-    (∑' z : ℤ, (ZLattice.discreteGaussianInt s hs 0 z).toReal * Real.exp (t * (z : ℝ))) ≤
-      Real.exp (t ^ 2 * s ^ 2 / (4 * Real.pi)) := by
-  have h := tsum_discreteGaussian_mul_exp_inner_le ZLattice.intLatticeReal hs t
-  have htsum :
-      (∑' z : ℤ, (ZLattice.discreteGaussianInt s hs 0 z).toReal * Real.exp (t * (z : ℝ))) =
-        ∑' z : ZLattice.intLatticeReal,
-          (ZLattice.discreteGaussian ZLattice.intLatticeReal s hs 0 z).toReal *
-            Real.exp ⟪t, (z : ℝ)⟫ := by
-    rw [← ZLattice.intLatticeRealEquiv.toEquiv.tsum_eq]
-    refine tsum_congr fun z => ?_
-    have he : ZLattice.intLatticeRealEquiv.toEquiv z = ZLattice.intLatticeRealEquiv z := rfl
-    rw [discreteGaussianInt_apply_eq_lattice hs z, he, ZLattice.coe_intLatticeRealEquiv,
-      RCLike.inner_apply, conj_trivial, mul_comm (z : ℝ) t]
-  rw [htsum]
-  refine h.trans_eq ?_
-  rw [Real.norm_eq_abs, sq_abs]
-  congr 1; ring
-
-/-- **Upper tail bound for `ZLattice.discreteGaussianInt`:** for `s > 0` and `r ≥ 0`,
-`Pr_{z ~ discreteGaussianInt s hs 0}[r ≤ z] ≤ exp (-π r² / s²)`. -/
-theorem discreteGaussianInt_toOuterMeasure_Ici_le {s r : ℝ} (hs : 0 < s) (hr : 0 ≤ r) :
-    (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ (z : ℝ)} ≤
-      ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-  rw [ZLattice.discreteGaussianInt_eq_map, PMF.toOuterMeasure_map_apply]
-  have hset : (ZLattice.intLatticeRealEquiv.symm ⁻¹' {z : ℤ | r ≤ (z : ℝ)}) =
-      {z : ZLattice.intLatticeReal | r ≤ ⟪(1 : ℝ), (z : ℝ)⟫} := by
-    ext z
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, ZLattice.coe_intLatticeRealEquiv_symm,
-      RCLike.inner_apply, conj_trivial, mul_one]
-  rw [hset]
-  exact discreteGaussian_inner_ge_le ZLattice.intLatticeReal hs hr (u := (1 : ℝ)) (by norm_num)
-
-/-- **Two-sided tail bound for `ZLattice.discreteGaussianInt`:** for `s > 0` and `r ≥ 0`,
-`Pr_{z ~ discreteGaussianInt s hs 0}[r ≤ |z|] ≤ 2 exp (-π r² / s²)`. -/
-theorem discreteGaussianInt_toOuterMeasure_abs_ge_le {s r : ℝ} (hs : 0 < s) (hr : 0 ≤ r) :
-    (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ |(z : ℝ)|} ≤
-      ENNReal.ofReal (2 * Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-  have hsub : {z : ℤ | r ≤ |(z : ℝ)|} ⊆ {z : ℤ | r ≤ (z : ℝ)} ∪ {z : ℤ | r ≤ (-(z : ℝ))} := by
-    intro z hz
-    rcases le_or_gt 0 (z : ℝ) with h0 | h0
-    · exact Or.inl (by simpa [abs_of_nonneg h0] using hz)
-    · exact Or.inr (by simpa [abs_of_neg h0] using hz)
-  have hlow : (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ -(z : ℝ)} ≤
-      ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-    rw [ZLattice.discreteGaussianInt_eq_map, PMF.toOuterMeasure_map_apply]
-    have hset : (ZLattice.intLatticeRealEquiv.symm ⁻¹' {z : ℤ | r ≤ -(z : ℝ)}) =
-        {z : ZLattice.intLatticeReal | r ≤ ⟪(-1 : ℝ), (z : ℝ)⟫} := by
-      ext z
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, ZLattice.coe_intLatticeRealEquiv_symm,
-        RCLike.inner_apply, conj_trivial, mul_neg_one]
-    rw [hset]
-    exact discreteGaussian_inner_ge_le ZLattice.intLatticeReal hs hr (u := (-1 : ℝ)) (by norm_num)
-  calc (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ |(z : ℝ)|}
-      ≤ (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure
-          ({z : ℤ | r ≤ (z : ℝ)} ∪ {z : ℤ | r ≤ -(z : ℝ)}) :=
-        (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure.mono hsub
-    _ ≤ (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ (z : ℝ)} +
-          (ZLattice.discreteGaussianInt s hs 0).toOuterMeasure {z : ℤ | r ≤ -(z : ℝ)} :=
-        MeasureTheory.measure_union_le _ _
-    _ ≤ ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) +
-          ENNReal.ofReal (Real.exp (-Real.pi * r ^ 2 / s ^ 2)) :=
-        add_le_add (discreteGaussianInt_toOuterMeasure_Ici_le hs hr) hlow
-    _ = ENNReal.ofReal (2 * Real.exp (-Real.pi * r ^ 2 / s ^ 2)) := by
-        rw [← ENNReal.ofReal_add (Real.exp_pos _).le (Real.exp_pos _).le, two_mul]
+private theorem hasSubgaussianMGF_discreteGaussian (σ : ℝ) (hσ : 0 < σ) :
+    HasSubgaussianMGF (fun z : ℤ => (z : ℝ)) ((σ ^ 2).toNNReal)
+      (discreteGaussian σ hσ 0).toMeasure := by
+  have h := Cslib.ForMathlib.ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero
+    (σ * Real.sqrt (2 * Real.pi)) (by positivity)
+  have hc : ((σ * Real.sqrt (2 * Real.pi)) ^ 2 / (2 * Real.pi)).toNNReal =
+      (σ ^ 2).toNNReal := by
+    rw [width_sq_eq, mul_div_cancel_left₀ _ (by positivity)]
+  simpa only [discreteGaussian, hc] using h
 
 /-- **Sub-Gaussian MGF bound for `N_ℤ(0, σ²)`** [CanonneKamathSteinke2020, Lemma 16]:
 for `σ > 0` and `t : ℝ`, `E_{X ~ N_ℤ(0, σ²)}[exp (t * X)] ≤ exp (t² σ² / 2)`. -/
 theorem discreteGaussian_mgf_le {σ : ℝ} (hσ : 0 < σ) (t : ℝ) :
     (∑' z : ℤ, (discreteGaussian σ hσ 0 z).toReal * Real.exp (t * (z : ℝ))) ≤
       Real.exp (t ^ 2 * σ ^ 2 / 2) := by
-  refine (discreteGaussianInt_mgf_le (s := σ * Real.sqrt (2 * Real.pi))
-    (by positivity) t).trans_eq ?_
-  rw [width_sq_eq]
-  congr 1
-  have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-  field_simp [hpi]
-  ring
+  have h := hasSubgaussianMGF_discreteGaussian σ hσ
+  have hmgf := h.mgf_le t
+  rw [mgf, PMF.integral_eq_tsum _ _ (h.integrable_exp_mul t)] at hmgf
+  simp only [smul_eq_mul, Real.coe_toNNReal _ (sq_nonneg σ)] at hmgf
+  exact hmgf.trans_eq (congrArg Real.exp (by ring))
 
-/-- The centered discrete Gaussian `N_ℤ(0, σ²)` has expectation `0`. -/
+/-- The centered discrete Gaussian `N_ℤ(0, σ²)` has expectation `0`
+[CanonneKamathSteinke2020, §3.1, p. 20]. -/
 theorem discreteGaussian_mean {σ : ℝ} (hσ : 0 < σ) :
     (∑' z : ℤ, (discreteGaussian σ hσ 0 z).toReal * (z : ℝ)) = 0 := by
   have hneg :
@@ -997,51 +660,43 @@ theorem discreteGaussian_mean {σ : ℝ} (hσ : 0 < σ) :
   linarith
 
 /-- **Variance bound for `N_ℤ(0, σ²)`** [CanonneKamathSteinke2020, Corollary 17]:
-for `σ > 0`, `E_{X ~ N_ℤ(0, σ²)}[X²] ≤ σ²` (and `E[X] = 0` by `discreteGaussian_mean`). -/
+for `σ > 0`, `E_{X ~ N_ℤ(0, σ²)}[X²] ≤ σ²` (which equals `Var[X]` since `E[X] = 0` by
+`discreteGaussian_mean`). -/
 theorem discreteGaussian_second_moment_le {σ : ℝ} (hσ : 0 < σ) :
     (∑' z : ℤ, (discreteGaussian σ hσ 0 z).toReal * (z : ℝ) ^ 2) ≤ σ ^ 2 := by
-  have h := tsum_discreteGaussian_mul_inner_sq_le ZLattice.intLatticeReal
-    (s := σ * Real.sqrt (2 * Real.pi)) (by positivity) (1 : ℝ)
-  have htsum :
-      (∑' z : ℤ, (discreteGaussian σ hσ 0 z).toReal * (z : ℝ) ^ 2) =
-        ∑' z : ZLattice.intLatticeReal,
-          (ZLattice.discreteGaussian ZLattice.intLatticeReal
-            (σ * Real.sqrt (2 * Real.pi)) (by positivity) 0 z).toReal *
-            ⟪(1 : ℝ), (z : ℝ)⟫ ^ 2 := by
-    rw [← ZLattice.intLatticeRealEquiv.toEquiv.tsum_eq]
-    refine tsum_congr fun z => ?_
-    have he : ZLattice.intLatticeRealEquiv.toEquiv z = ZLattice.intLatticeRealEquiv z := rfl
-    rw [discreteGaussian, discreteGaussianInt_apply_eq_lattice (by positivity) z, he,
-      ZLattice.coe_intLatticeRealEquiv, RCLike.inner_apply, conj_trivial, mul_one]
-  rw [htsum]
-  refine h.trans_eq ?_
-  rw [width_sq_eq, norm_one, one_pow, mul_one]
-  have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-  field_simp [hpi]
+  have h := hasSubgaussianMGF_discreteGaussian σ hσ
+  have hvar := h.variance_le
+  rw [Real.coe_toNNReal _ (sq_nonneg σ), variance_eq_integral h.aemeasurable] at hvar
+  have hmean : ∫ z, (z : ℝ) ∂(discreteGaussian σ hσ 0).toMeasure = 0 := by
+    rw [PMF.integral_eq_tsum _ _ h.integrable]
+    simpa only [smul_eq_mul] using discreteGaussian_mean hσ
+  simp only [hmean, sub_zero] at hvar
+  have hsq : Integrable (fun z : ℤ => (z : ℝ) ^ 2) (discreteGaussian σ hσ 0).toMeasure :=
+    (by simpa using h.memLp (2 : ℝ≥0) : MemLp (fun z : ℤ => (z : ℝ)) 2 _).integrable_sq
+  rw [PMF.integral_eq_tsum _ _ hsq] at hvar
+  simpa only [smul_eq_mul] using hvar
 
 /-- **Upper sub-Gaussian tail bound for `N_ℤ(0, σ²)`** [CanonneKamathSteinke2020, Corollary 17]:
 for `σ > 0` and `r ≥ 0`, `Pr_{X ~ N_ℤ(0, σ²)}[r ≤ X] ≤ exp (-r² / (2 σ²))`. -/
 theorem discreteGaussian_toOuterMeasure_Ici_le {σ r : ℝ} (hσ : 0 < σ) (hr : 0 ≤ r) :
     (discreteGaussian σ hσ 0).toOuterMeasure {z : ℤ | r ≤ (z : ℝ)} ≤
       ENNReal.ofReal (Real.exp (-r ^ 2 / (2 * σ ^ 2))) := by
-  refine (discreteGaussianInt_toOuterMeasure_Ici_le (s := σ * Real.sqrt (2 * Real.pi))
-    (by positivity) hr).trans_eq ?_
-  rw [width_sq_eq]
-  congr 2
-  have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-  field_simp [hpi, hσ.ne']
+  have h := (hasSubgaussianMGF_discreteGaussian σ hσ).measure_ge_le hr
+  rw [Real.coe_toNNReal _ (sq_nonneg σ)] at h
+  refine ((discreteGaussian σ hσ 0).toOuterMeasure_apply_le_toMeasure_apply _).trans ?_
+  rw [← ENNReal.ofReal_toReal (measure_ne_top _ _)]
+  exact ENNReal.ofReal_le_ofReal h
 
 /-- **Two-sided sub-Gaussian tail bound for `N_ℤ(0, σ²)`:** for `σ > 0` and `r ≥ 0`,
 `Pr_{X ~ N_ℤ(0, σ²)}[r ≤ |X|] ≤ 2 exp (-r² / (2 σ²))`. -/
 theorem discreteGaussian_toOuterMeasure_abs_ge_le {σ r : ℝ} (hσ : 0 < σ) (hr : 0 ≤ r) :
     (discreteGaussian σ hσ 0).toOuterMeasure {z : ℤ | r ≤ |(z : ℝ)|} ≤
       ENNReal.ofReal (2 * Real.exp (-r ^ 2 / (2 * σ ^ 2))) := by
-  refine (discreteGaussianInt_toOuterMeasure_abs_ge_le (s := σ * Real.sqrt (2 * Real.pi))
-    (by positivity) hr).trans_eq ?_
-  rw [width_sq_eq]
-  congr 3
-  have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
-  field_simp [hpi, hσ.ne']
+  have h := (hasSubgaussianMGF_discreteGaussian σ hσ).measure_abs_ge_le hr
+  rw [Real.coe_toNNReal _ (sq_nonneg σ)] at h
+  refine ((discreteGaussian σ hσ 0).toOuterMeasure_apply_le_toMeasure_apply _).trans ?_
+  rw [← ENNReal.ofReal_toReal (measure_ne_top _ _)]
+  exact ENNReal.ofReal_le_ofReal h
 
 /-- **Accuracy tail bound for the 1-D discrete Gaussian mechanism:** for `σ > 0`, `r ≥ 0`, and
 any query `q : D → ℤ`, the additive error `|y - q x|` of `addNoise q (discreteGaussian σ hσ 0) x`

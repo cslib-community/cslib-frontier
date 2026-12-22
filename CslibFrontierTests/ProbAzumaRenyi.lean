@@ -57,17 +57,15 @@ Concrete checked instances for:
    (`renyiDiv_discreteGaussian_int_le`), 1-D count-query zCDP and sharp `(1, 1 / 4)`-DP
    (`zeroConcentratedDP_addNoise_discreteGaussian`,
    `zeroConcentratedDP_addNoise_discreteGaussian_div`), lattice mechanism
-   (`renyiMoment_discreteGaussian_eq`, `renyiDiv_discreteGaussian_eq`,
-   `zeroConcentratedDP_discreteGaussian`), multivariate `ℤ²` isotropic and weighted `ℓ₂`
-   mechanisms (`zeroConcentratedDP_piFintype_discreteGaussian`,
+   (`renyiDiv_discreteGaussian_eq`, `zeroConcentratedDP_discreteGaussian`), multivariate `ℤ²`
+   isotropic and weighted `ℓ₂` mechanisms (`zeroConcentratedDP_piFintype_discreteGaussian`,
    `zeroConcentratedDP_piFintype_discreteGaussian_isotropic`), dyadic scaled grid `2⁻³ • ℤ`
    (`discreteGaussianGrid`, `discreteGaussianGrid_apply_mul`,
    `discreteGaussianGrid_apply_mul_eq_div`, `renyiDiv_discreteGaussianGrid_le`,
    `zeroConcentratedDP_discreteGaussianGrid`), and sub-Gaussian MGF, zero mean, variance, and
-   concrete `< 1` tail bounds (`discreteGaussianInt_mgf_le`,
-   `discreteGaussianInt_toOuterMeasure_Ici_le`, `discreteGaussianInt_toOuterMeasure_abs_ge_le`,
-   `discreteGaussian_mgf_le`, `discreteGaussian_mean`, `discreteGaussian_second_moment_le`,
-   `discreteGaussian_toOuterMeasure_Ici_le`, `discreteGaussian_toOuterMeasure_abs_ge_le`,
+   concrete `< 1` tail bounds (`discreteGaussian_mgf_le`, `discreteGaussian_mean`,
+   `discreteGaussian_second_moment_le`, `discreteGaussian_toOuterMeasure_Ici_le`,
+   `discreteGaussian_toOuterMeasure_abs_ge_le`,
    `addNoise_discreteGaussian_toOuterMeasure_abs_sub_le`).
 -/
 
@@ -855,8 +853,6 @@ example :
       (q := fun b : Bool => ZLattice.intLatticeRealEquiv (if b then 1 else 0)) one_pos
       fun x y _ => by cases x <;> cases y <;> simp [ZLattice.coe_intLatticeRealEquiv]
     simpa using h
-  have _hmom := renyiMoment_discreteGaussian_eq ZLattice.intLatticeReal one_pos 2
-    (ZLattice.intLatticeRealEquiv 1) (ZLattice.intLatticeRealEquiv 0)
   have _heq := renyiDiv_discreteGaussian_eq ZLattice.intLatticeReal one_pos one_lt_two
     (μ := ZLattice.intLatticeRealEquiv 1) (ν := ZLattice.intLatticeRealEquiv 0)
     ((ZLattice.mem_intLatticeReal_iff _).mpr ⟨2, by simp [ZLattice.coe_intLatticeRealEquiv]⟩)
@@ -933,9 +929,6 @@ example :
     simp only [↓reduceIte, show -(2 : ℝ) ^ 2 / (2 * 1 ^ 2) = -2 by norm_num] at h
     exact h.trans_lt hlt1
   have _hici := discreteGaussian_toOuterMeasure_Ici_le (σ := 1) (r := 2) one_pos (by norm_num)
-  have _hint_mgf := discreteGaussianInt_mgf_le one_pos 1
-  have _hint_ici := discreteGaussianInt_toOuterMeasure_Ici_le one_pos (r := 1) (by norm_num)
-  have _hint_abs := discreteGaussianInt_toOuterMeasure_abs_ge_le one_pos (r := 1) (by norm_num)
   exact ⟨hmgf, hmean, hvar, htail, hacc⟩
 
 end CslibFrontierTests.ProbAzumaRenyi

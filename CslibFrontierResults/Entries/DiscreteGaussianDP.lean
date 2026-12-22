@@ -19,10 +19,11 @@ register_result "cks20-discrete-gaussian-zcdp-tails" where
   topic := "differential privacy"
   sources := [
     { paper := CanonneKamathSteinke2020,
-      theorem := "Definition 1 (eq. (1)), Theorem 4, Proposition 5 (eq. (2)), Lemma 6 (eq. (3)), \
-        Theorem 14, Lemma 16, Corollary 17, and §3.3 (eqs. (46)–(47))",
-      locator := "arXiv:2004.00010v5 / arXiv:2004.00010v6, §§1, 2.1, 2.4, 3, 3.3, pp. 3, 6–7, \
-        15, 19–20, 26" },
+      theorem := "Definition 1 (eq. (1)), Theorem 4, Proposition 5 (eq. (2)), Theorem 14, \
+        Lemma 16, Corollary 17, and §3.3 (eqs. (46)–(47)) (Lemma 6 via \
+        ZLattice.gaussianMass_le_gaussianMass_zero)",
+      locator := "arXiv:2004.00010v5 / arXiv:2004.00010v6, §§1, 2.1, 2.4, 3, 3.1, 3.3, \
+        pp. 3, 6–7, 15, 19–20, 26" },
     { paper := MicciancioRegev2007,
       theorem := "Lemma 2.9 (shifted lattice Gaussian mass maximum)",
       locator := "December 27, 2005 author version, p. 9 \
@@ -40,32 +41,32 @@ register_result "cks20-discrete-gaussian-zcdp-tails" where
     Cslib.Privacy.zeroConcentratedDP_piFintype_discreteGaussian_isotropic,
     Cslib.Privacy.zeroConcentratedDP_discreteGaussianGrid,
     Cslib.Privacy.discreteGaussian_mgf_le,
+    Cslib.Privacy.discreteGaussian_mean,
     Cslib.Privacy.discreteGaussian_second_moment_le,
     Cslib.Privacy.discreteGaussian_toOuterMeasure_Ici_le
   ]
   corollaries := [
-    Cslib.Privacy.renyiMoment_discreteGaussian_eq,
+    Cslib.Privacy.discreteGaussian_apply,
+    Cslib.Privacy.discreteGaussianGrid_apply_mul,
+    Cslib.Privacy.discreteGaussianGrid_apply_mul_eq_div,
     Cslib.Privacy.renyiDiv_discreteGaussianGrid_le,
-    Cslib.Privacy.tsum_discreteGaussian_mul_exp_inner_le,
-    Cslib.Privacy.discreteGaussian_inner_ge_le,
-    Cslib.Privacy.tsum_discreteGaussian_mul_inner_sq_le,
-    Cslib.Privacy.discreteGaussianInt_mgf_le,
-    Cslib.Privacy.discreteGaussianInt_toOuterMeasure_Ici_le,
-    Cslib.Privacy.discreteGaussianInt_toOuterMeasure_abs_ge_le,
-    Cslib.Privacy.discreteGaussian_mean,
     Cslib.Privacy.discreteGaussian_toOuterMeasure_abs_ge_le,
     Cslib.Privacy.addNoise_discreteGaussian_toOuterMeasure_abs_sub_le
   ]
   review := .recorded
   scope := "Ideal discrete distributions (PMF L, PMF ℤ, PMF (ι → ℤ), PMF ℝ) over arbitrary \
-    (D, Adj); exact finite-bit sampling algorithms (CKS20 §5) are not modelled here. The lattice \
-    completing-the-square Rényi divergence bound and equality condition hold for every discrete \
-    ℤ-submodule L of a finite-dimensional real inner product space E without IsZLattice or \
-    MeasurableSpace, using ZLattice.gaussianMass_le_gaussianMass_zero (MicciancioRegev2007 \
-    Lemma 2.9; 1-D case CKS20 Lemma 6). Proposition 5 is formalized for finite orders 1 < α \
-    (matching ZeroConcentratedDP; no α → 1 KL limit). Theorem 14 covers arbitrary finite index \
-    types [Fintype ι] with both weighted and isotropic ℓ₂ sensitivity. §3.3 eqs. (46)–(47) cover \
-    arbitrary positive grid spacing γ > 0 (including dyadic grids 2⁻ᵏ • ℤ); convergence to the \
-    continuous Gaussian (Proposition 27) is not formalized here. Corollary 17 proves both the \
-    variance bound (E[X²] ≤ σ² with E[X] = 0) and sub-Gaussian tail Pr[X ≥ r] ≤ exp (-r² / (2 σ²)) \
-    for all r ≥ 0."
+    (D, Adj) generalizing X^n / single-entry adjacency; exact finite-bit sampling algorithms \
+    (CKS20 §5) are not modelled here. discreteGaussian (Definition 1, eq. (1)) is defined for \
+    arbitrary real location μ : ℝ and σ > 0, with privacy/moment bounds specialized to integer or \
+    zero centers. The lattice completing-the-square Rényi divergence bound, equality condition, \
+    and zCDP mechanism generalize CKS20 Proposition 5 and Theorem 4 to every discrete ℤ-submodule \
+    L of a finite-dimensional real inner product space E without IsZLattice or MeasurableSpace, \
+    using ZLattice.gaussianMass_le_gaussianMass_zero (MicciancioRegev2007 Lemma 2.9; 1-D case \
+    CKS20 Lemma 6). Proposition 5 is formalized for finite orders 1 < α (matching \
+    ZeroConcentratedDP; no α → 1 KL limit). Theorem 14 covers arbitrary finite index types \
+    [Fintype ι] with both weighted and isotropic ℓ₂ sensitivity (dropping ε > 0 / Δ > 0). §3.3 \
+    eqs. (46)–(47) cover arbitrary positive grid spacing γ > 0 (including dyadic grids 2⁻ᵏ • ℤ); \
+    convergence to the continuous Gaussian (Proposition 27) is not formalized here. Lemma 16 and \
+    Corollary 17 reuse Cslib.ForMathlib.ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero and \
+    ProbabilityTheory.HasSubgaussianMGF, proving E[exp(t X)] ≤ exp(t² σ² / 2), E[X] = 0, \
+    Var[X] = E[X²] ≤ σ², and Pr[X ≥ r] ≤ exp (-r² / (2 σ²)) for all r ≥ 0."
