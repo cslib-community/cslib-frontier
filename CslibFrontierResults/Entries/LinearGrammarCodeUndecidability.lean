@@ -116,12 +116,13 @@ register_result "linear-grammar-prefix-suffix-solid-code-undecidability" where
 
 register_result "linear-grammar-code-undecidability-fixed-alphabet" where
   title := "Being a code, or a prefix, suffix, bifix, 4-ps, infix or solid code, is undecidable \
-    for linear grammars over any fixed alphabet with two letters"
+    for linear grammars over any fixed alphabet with at least two letters"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 3.3 and Theorem 9.5, over the fixed alphabet of p. 522",
-      locator := "Section 2, p. 522; Section 3, pp. 528–529; Section 9, pp. 581–582" }
+      locator := "Section 2, p. 522; Section 3, pp. 528–529; Section 9, p. 576 (Table 9.1), \
+        pp. 581–582" }
   ]
   theorems := [
     Cslib.Language.ListGrammar.not_exists_computablePred_isUniquelyDecodable_language_markerFree,
@@ -137,7 +138,15 @@ register_result "linear-grammar-code-undecidability-fixed-alphabet" where
     Cslib.Language.ListGrammar.isLinear_mapHom,
     Cslib.Language.ListGrammar.primrec_mapHom
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21049 at commit \
+    5398b9fead against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 521–522, 525, 528–529, 548–553, 555, 576, 581–582 and 598 from rendered page images; \
+    scan SHA-256 10c9ada5…a83bab); it confirmed that the printed proofs leave the fixed \
+    alphabet of p. 522, accepted the original reduction (stated in the scope) and the explicit \
+    `[] ∉ L` conjuncts, and suggested the title and Table 9.1 locator adopted here: \
+    https://github.com/cslib-community/cslib-frontier/pull/21049#issuecomment-7972519534; \
+    agent review, not human review."
   scope := "The chapter fixes a finite alphabet `X` with `|X| > 1` (p. 522), while the proofs of \
     Theorems 3.3 and 9.5 (pp. 529, 581–582) build grammars over `X` plus marker letters, as do \
     the entries `linear-grammar-code-undecidability` and \
