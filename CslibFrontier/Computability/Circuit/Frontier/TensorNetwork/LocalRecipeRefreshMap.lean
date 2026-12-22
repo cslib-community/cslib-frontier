@@ -52,13 +52,12 @@ zero-padded chunks of each copy read the prescribed bits. -/
 theorem encodes_tabulatedPort (env : Env)
     (hsupply : supply.map (Src.readAll env) = List.ofFn fun k => List.ofFn (bits (inc k)))
     (hdemand : ∀ i : Fin T.copies, Src.readAll env (chunks.getD i []) =
-      (List.ofFn fun q => List.ofFn
-        (sliceFields (fun _ : Fin T.copies => T.base (ties q).1)
-          (BitString.zeroExtend (demand (ties q).1 (ties q).2)) i)).flatten) :
+      RefreshTable.demandBits (base := T.base) ties fun a j =>
+        sliceFields (fun _ : Fin T.copies => T.base a) (BitString.zeroExtend (demand a j)) i) :
     (tabulatedPort T v number inc ties dirs supply chunks).Encodes
       (T.select v demand bits) number env := by
   refine encodes_portTemplateSelect T v demand bits _ env
-    (fun o => (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten)
+    (RefreshTable.demandBits ties)
     number inc rfl rfl rfl hsupply rfl ?_ ?_ hdemand ?_
   · intro k sel
     simp only [tabulatedPort, List.getD_ofFn]
