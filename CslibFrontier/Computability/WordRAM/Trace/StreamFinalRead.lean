@@ -60,7 +60,7 @@ private def body : Code .exact 5 := .seq readOne advance
 def code : Code .exact 5 := .loop (.lt zero remaining) body
 
 /-- The read pass starts at `base`, with `count` cells and unchanged memory. -/
-def initial (base count : ℕ) (m : ℕ → ℕ) : Data 5 := ⟨![base, count, 1, 0, 0], m⟩
+@[expose] def initial (base count : ℕ) (m : ℕ → ℕ) : Data 5 := ⟨![base, count, 1, 0, 0], m⟩
 
 private def stepData (x : Data 5) : Data 5 :=
   ((x.set word (x.mem (x.regs cursor))).set cursor (x.regs cursor + 1)).set
