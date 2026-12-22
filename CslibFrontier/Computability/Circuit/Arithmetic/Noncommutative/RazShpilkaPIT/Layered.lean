@@ -549,14 +549,15 @@ private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List
   set res := reduceOneRow m st.basis rows[j]
   have hinv := reduceOneRow_inv m rows j st hst rows[j] st.basis.length le_rfl
   rw [show reduceOneRowPrefix m st.basis st.basis.length rows[j] = res by
-    rw [reduceOneRowPrefix, List.take_length]; rfl] at hinv
+    rw [reduceOneRowPrefix, List.take_length]
+    rfl] at hinv
   have hsum' : ∀ col : Fin m, res.1.getD col.val 0 +
       ∑ a : Fin st.basis.length, res.2.getD a.val 0 *
         rowVec m rows st.basis[a.val].rowIdx col = rowVec m rows j col := fun col => by
     simpa [rowVec, List.getD_eq_getElem?_getD, hj] using hinv.decomp col
-  dsimp only [basisReduceStep, basisReduceStepWith, fieldBasisOps]
-  change BasisInv m rows (j + 1)
-    (((List.range m).find? (fun col => decide (res.1.getD col 0 ≠ 0))).elim _ _)
+  dsimp only [basisReduceStep, basisReduceStepWith]
+  rw [show reduceOneRowWith (fieldBasisOps K) m st.basis rows[j] = res from rfl]
+  dsimp only [fieldBasisOps]
   cases hfind : (List.range m).find? (fun col => decide (res.1.getD col 0 ≠ 0)) with
   | none =>
     simp only [Option.elim_none]
@@ -570,7 +571,6 @@ private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List
       · simp only [hst.rcLen, lt_irrefl, ↓reduceIte]
         rw [← hsum' col, show res.1.getD col.val 0 = 0 by
           simpa using List.find?_eq_none.mp hfind col.val (List.mem_range.mpr col.isLt), zero_add]
-        rfl
     · rw [List.getD_append_singleton,
         ite_eq_left (hst.rcLen.symm ▸ hst.rowIdx_lt _ (List.getElem_mem hb))]
       exact hst.pivCoords a b ha hb
