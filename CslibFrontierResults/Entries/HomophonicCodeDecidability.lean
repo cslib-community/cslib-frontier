@@ -28,7 +28,12 @@ register_result "finite-homophonic-unique-decodability" where
   corollaries := [
     Cslib.Language.Homophonic.mem_reachConfigs_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20854 at commit \
+    41d74f9420 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522 and 540–547 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20854#issuecomment-7958781867; \
+    agent review, not human review."
   scope := "Defines the f-encoding relation of Definition 5.1 for finite words \
     (Cslib.Language.Homophonic.IsEncoding: y = w₁ ⋯ wₙ with wᵢ ∈ f xᵢ) for an arbitrary relation \
     f ⊆ X × Y*, given as a set-valued map, and unique *-decodability of Definition 5.3 \
@@ -43,5 +48,6 @@ register_result "finite-homophonic-unique-decodability" where
     including f(a) = {0, 01}, f(b) = {12, 2}, which is uniquely decodable although its codeword \
     set is not a code. Deviations: the hypotheses f(x) ≠ ∅ and f(x) ⊆ Y⁺ and the finiteness of Y \
     are dropped (an empty codeword makes the answer negative), and |X| > 1 is not needed. The \
-    ω-, (−ω)- and ζ-variants of Definition 5.3, delay and synchronizability of homophonic codes \
-    ([12], [15]) and the channel γ_{g,f} of Definition 5.2 are not formalized."
+    ω-, (−ω)-, ζ-, ≤ω-, ≤(−ω)- and ≤ζ-variants of Definition 5.3, delay and \
+    synchronizability of homophonic codes ([12], [15]), the fault-tolerant homophonic codes \
+    of [13] (p. 545) and the channel γ_{g,f} of Definition 5.2 are not formalized."
