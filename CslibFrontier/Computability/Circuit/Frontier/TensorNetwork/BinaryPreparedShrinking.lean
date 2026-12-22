@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryAddressedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalArguments
 
 /-!
 # Prepare a selected shrinking summand from its fixed hidden assignment
@@ -47,6 +48,31 @@ def preparedMapSupply (h : step.PreparedHidden N term v)
     SourceFields (term.width m.motif) m.party :=
   step.geometry.localMapInput term.width term.kept_pos (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))
     _ (step.packedArguments term v bits) h.2 m
+
+section Absorbed
+
+variable (h : step.PreparedHidden N term v)
+  (bits : (a : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
+      BitString ((step.outputNumbering.network term.network).width a))
+  (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
+  (e : Incident m.party)
+
+/-- The actual private argument of an incident absorbed wire at this party. -/
+abbrev absorbedArgument (absorbed : firstGroup e.val = step.layout) :
+    Private step.layout (Prod.snd (Subtype.val (Sigma.fst m))) :=
+  ⟨e.val, absorbed, (internal_at e absorbed).trans (Sigma.snd m).property⟩
+
+/-- The full supply tuple reads the same hidden word, regardless of the incident end. -/
+theorem preparedMapSupply_absorbed (absorbed : firstGroup e.val = step.layout) :
+    step.preparedMapSupply N term v h bits m e =
+      h.2 m.fst (step.absorbedArgument v m e absorbed) := by
+  obtain ⟨⟨⟨motif, atSite⟩, owner⟩, ⟨p, here⟩⟩ := m
+  change SixPartyLayout.site step.layout p = atSite at here
+  subst atSite
+  simp only [preparedMapSupply, localMapInput, readFields]
+  rw [dite_eq_left absorbed]
+
+end Absorbed
 
 variable (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
 
@@ -211,5 +237,15 @@ noncomputable def preparedTerm :
   mapValue_eq v := by exact preparedMapLabels_correct step N term v S grid
   prepare v := step.prepareWord N term v S grid
   correct v := by exact step.tensor_eq_preparedChoices N term v
+
+/-- Each old tensor in the ownership fiber keeps both kinds of original port records.
+The selected entry reads the full word of the callback, including its dependent width. -/
+noncomputable def originalPorts : OriginalPortRecords (step.preparedTerm N term S grid) where
+  key := step.halfKey
+  read_at v h _ u s := by
+    let args := h.1 (step.fiberEquiv v u)
+    cases s with
+    | inl i => exact congrArg some (step.originalArguments_departure v N u args i).symm
+    | inr i => exact congrArg some (step.originalArguments_arrival v N u args i).symm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
