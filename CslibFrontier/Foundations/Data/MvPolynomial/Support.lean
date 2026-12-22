@@ -58,6 +58,14 @@ theorem card_support_monomial_mul_le (m : V →₀ ℕ) (a : R) (p : MvPolynomia
     _ ≤ 1 * p.support.card := Nat.mul_le_mul_right _ (card_support_monomial_le_one m a)
     _ = _ := one_mul _
 
+end MvPolynomial
+
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+variable {R : Type*} [CommSemiring R]
+
 /-- Substituting a variable or a constant for each variable does not increase the number of
 monomials: the image of a polynomial has at most as many supported monomials as the polynomial. -/
 theorem card_support_aeval_le {σ τ : Type*} {g : σ → MvPolynomial τ R}
@@ -92,4 +100,4 @@ theorem card_support_aeval_le {σ τ : Type*} {g : σ → MvPolynomial τ R}
   refine (Finset.card_le_card support_sum).trans (Finset.card_biUnion_le.trans ?_)
   simpa using Finset.sum_le_card_nsmul _ _ 1 fun s _ => hterm s _
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

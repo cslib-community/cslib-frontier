@@ -274,7 +274,7 @@ theorem IsProof.exp_sq_div_le_size_of_restrict {τ : Type*} [Nontrivial R] [Fint
       · exact hF f hf2)
     (fun e he => hD e (he.of_forall_eq_zero_or_mem hmap')) hgap).trans (Nat.cast_le.2 ?_)
   simp only [size, List.map_map]
-  exact List.sum_le_sum fun p _ => MvPolynomial.card_support_aeval_le hg p
+  exact List.sum_le_sum fun p _ => Cslib.ForMathlib.MvPolynomial.card_support_aeval_le hg p
 
 /-- **The size–degree tradeoff, asymptotically** (Corollary 5.3 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999]). Consider a family of systems containing the Boolean axioms of their
