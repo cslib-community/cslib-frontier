@@ -7,9 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Quantum.KitaevRegister
 public import CslibFrontier.Algorithms.Quantum.OrderRecovery
 public import CslibFrontier.Algorithms.Quantum.PhaseDecoderBits
+import CslibFrontier.Algorithms.Quantum.KitaevRegister
 
 /-!
 # A factor from Kitaev's order-finding circuit
@@ -53,7 +53,8 @@ width `n` and exponents `es` alone, such that the following holds for `x` modulo
 `C (n, kitaevExps m K)`, with `2 n ≤ m + 2`, started in `|0…0⟩|N⟩|x⟩|1⟩|0…0⟩`, and apply the
 classical post-processing `orderFactor N x (phaseDecodeBits m K bits)` to the bits of the control
 qubits. The output is a proper divisor of `N` other than `1` with probability at least
-`φ(r) / r · (1 - 4 m exp (-K / 800))`. -/
+`φ(r) / r · (1 - 4 m exp (-K / 800))`. The width `n` is given in unary and the exponents `es` in
+binary. If `x` is not a unit modulo `N` its order is `r = 0`, and the bound is `0 / 0 = 0`. -/
 theorem exists_kitaevRegOrderFinding_factor :
     ∃ (w : ℕ × List ℕ → ℕ) (C : ℕ × List ℕ → List GateCode) (p : Polynomial ℕ),
       ComputableInPolyTime w (encProd encUnary (encList encNat)) encUnary ∧
@@ -62,7 +63,7 @@ theorem exists_kitaevRegOrderFinding_factor :
       (∀ n es, (C (n, es)).length ≤
         6 * p.eval (encProd encUnary (encList encNat) (n, es)).length + 5 * (es.length + 3 * n)) ∧
       (∀ a, GateCode.IsClassical (w a) (C a)) ∧
-      ∀ (n m K W : ℕ), w (n, kitaevExps m K) ≤ W → 0 < m → 2 * n ≤ m + 2 →
+      ∀ (n m K W : ℕ), w (n, kitaevExps m K) ≤ W → 2 * n ≤ m + 2 →
         ∀ (N x : ℕ), 1 < N → N < 2 ^ n → x < 2 ^ n →
         ∀ r : ℕ, orderOf (x : ZMod N) = r → Even r → (x : ZMod N) ^ (r / 2) ≠ -1 →
         (Nat.totient r / r : ℝ) * (1 - 4 * m * exp (-(K : ℝ) / 800)) ≤
@@ -75,19 +76,23 @@ theorem exists_kitaevRegOrderFinding_factor :
               orderFactor N x (phaseDecodeBits m K (List.ofFn fun j : Fin (m * 2 * K) =>
                 readBit X j)) ∈ N.properDivisors.erase 1) := by
   obtain ⟨w, C, p, hw, hC, hwle, hlen, hcl, hrun⟩ := exists_kitaevRegOrderFinding_phaseDecode
-  refine ⟨w, C, p, hw, hC, hwle, hlen, hcl, fun n m K W hW hm hmn N x hN hNn hxn r hr he hne => ?_⟩
+  refine ⟨w, C, p, hw, hC, hwle, hlen, hcl, fun n m K W hW hmn N x hN hNn hxn r hr he hne => ?_⟩
   rcases Nat.eq_zero_or_pos r with rfl | hr0
   · simp only [Nat.totient_zero, CharP.cast_eq_zero, div_zero, zero_mul]
     exact measureProb_nonneg _ _
   have : NeZero r := ⟨hr0.ne'⟩
+  have hclog : 2 * Nat.clog 2 N ≤ m + 2 := by
+    have := Nat.clog_le_of_le_pow (b := 2) hNn.le
+    omega
+  have hm : 0 < m := by
+    have : 1 < n := (Nat.pow_lt_pow_iff_right (by norm_num)).mp (show 2 ^ 1 < 2 ^ n by omega)
+    omega
   refine (hrun n m K W hW hm N x hN hNn hxn r hr).trans (measureProb_mono _ fun X hX => ?_)
   simp only [mem_filter, mem_univ, true_and] at hX ⊢
   obtain ⟨s, hs, hcop, hclose⟩ := hX
   rw [phaseDecode_kitaevLayout_eq (fun j : Fin (m * 2 * K) => readBit X j)] at hclose
-  have hclog : 2 * Nat.clog 2 N ≤ m + 2 := by
-    have := Nat.clog_le_of_le_pow (b := 2) hNn.le
-    omega
-  obtain ⟨h1, hlt, hdvd⟩ := orderFactor_proper hN hr he hne hs hcop hclog hclose
+  obtain ⟨h1, hlt, hdvd⟩ := orderFactor_proper hN hr he hne hs hcop (hclose.trans
+    (one_div_le_one_div_of_le (by positivity) (pow_le_pow_right₀ (by norm_num) hclog)))
   exact Finset.mem_erase.mpr ⟨h1.ne', Nat.mem_properDivisors.mpr ⟨hdvd, hlt⟩⟩
 
 end Cslib.Quantum

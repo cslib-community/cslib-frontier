@@ -7,9 +7,15 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.DyadicRecovery
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Analysis.Normed.Group.AddCircle
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Algorithms.Lean.DyadicRecovery
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Algorithms.Quantum.OrderToFactor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
@@ -22,8 +28,8 @@ import CslibFrontier.Tactic.PolyTime
 # From a phase estimate to a factor
 
 The classical post-processing of Shor's algorithm ([Shor][Shor1997], §5). A phase estimate `φ`
-within `2^-(m + 2)` of `s / r` on the circle, with `s` coprime to the order `r` of `x` modulo `N`
-and `2 ⌈log₂ N⌉ ≤ m + 2`, lies in the cell of `s / r` at the scale `2 ^ (2 ⌈log₂ N⌉)` of
+within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` on the circle, with `s` coprime to the order `r` of `x`
+modulo `N`, lies in the cell of `s / r` at the scale `2 ^ (2 ⌈log₂ N⌉)` of
 `Cslib.ForMathlib.Rat.recoverDyadic N` or in one of its two neighbours, cyclically. The
 continued-fraction recovery from that cell returns `s / r` itself, of denominator `r`, and for even
 `r` with `x ^ (r / 2) ≠ -1`, `gcd (x ^ (r / 2) mod N - 1, N)` is a proper divisor of `N`
@@ -99,117 +105,61 @@ private theorem orderFactor_dvd (N x : ℕ) (φ : ℚ) : orderFactor N x φ ∣ 
   unfold orderFactor firstProper
   split_ifs <;> first | exact cellDivisor_dvd _ _ _ | exact one_dvd N
 
-/-- Two cell indices in `[0, M)` whose difference is within `1` of a multiple of `M` differ by `0`,
-`1` or `M - 1` modulo `M`. -/
-private theorem exists_shift {M : ℕ} (hM : 2 ≤ M) {a b n : ℤ} (ha0 : 0 ≤ a) (haM : a < M)
-    (hb0 : 0 ≤ b) (hbM : b < M) (h1 : b - a + n * M ≤ 1) (h2 : -1 ≤ b - a + n * M) :
+/-- Two cells `a, b ∈ [0, M)` whose difference is within `1` of a multiple `k M` of `M` differ by
+`0`, `1` or `M - 1` modulo `M`. -/
+private theorem exists_shift {M : ℕ} {a b k : ℤ} (ha0 : 0 ≤ a) (hb0 : 0 ≤ b) (hbM : b < M)
+    (h1 : b < a - k * M + 2) (h2 : a < b + k * M + 2) :
     ∃ d, (d = 0 ∨ d = 1 ∨ d = M - 1) ∧ (a.toNat + d) % M = b.toNat := by
-  have hM' : (2 : ℤ) ≤ M := by exact_mod_cast hM
-  have hn : -1 ≤ n ∧ n ≤ 1 := by
-    constructor <;> nlinarith
-  have key (d : ℕ) (h : a.toNat + d = b.toNat ∨ a.toNat + d = b.toNat + M) :
-      (a.toNat + d) % M = b.toNat := by
-    have hbM' : b.toNat < M := by omega
-    rcases h with h | h
-    · rw [h, Nat.mod_eq_of_lt hbM']
-    · rw [h, Nat.add_mod_right, Nat.mod_eq_of_lt hbM']
-  rcases (show n = -1 ∨ n = 0 ∨ n = 1 by omega) with rfl | rfl | rfl
-  · exact ⟨M - 1, Or.inr (Or.inr rfl), key _ (by omega)⟩
-  · rcases (show b = a ∨ b = a + 1 ∨ b + 1 = a by omega) with h | h | h
-    · exact ⟨0, Or.inl rfl, key _ (by omega)⟩
-    · exact ⟨1, Or.inr (Or.inl rfl), key _ (by omega)⟩
-    · exact ⟨M - 1, Or.inr (Or.inr rfl), key _ (by omega)⟩
-  · exact ⟨1, Or.inr (Or.inl rfl), key _ (by omega)⟩
-
-private theorem two_le_recoveryScale {N : ℕ} (hN : 1 < N) : 2 ≤ recoveryScale N := by
-  have := Nat.clog_pos (b := 2) (by norm_num) hN
-  calc 2 = 2 ^ 1 := rfl
-    _ ≤ recoveryScale N := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have key (d : ℕ) (j : ℤ) (h : a + d = b + j * M) : (a.toNat + d) % M = b.toNat := by
+    rw [← Int.natCast_inj]
+    push_cast
+    rw [Int.toNat_of_nonneg ha0, Int.toNat_of_nonneg hb0, h, Int.add_mul_emod_self_right,
+      Int.emod_eq_of_lt hb0 hbM]
+  have hM : 1 ≤ M := by omega
+  rcases (show b - a + k * M = -1 ∨ b - a + k * M = 0 ∨ b - a + k * M = 1 by omega) with h | h | h
+  · exact ⟨M - 1, Or.inr (Or.inr rfl), key _ (k + 1) (by push_cast [hM]; linarith)⟩
+  · exact ⟨0, Or.inl rfl, key _ k (by push_cast; linarith)⟩
+  · exact ⟨1, Or.inr (Or.inl rfl), key _ k (by push_cast; linarith)⟩
 
 /-- If `φ` is within `1 / M` of `t ∈ [0, 1)` modulo `1`, the cell `⌊t M⌋` of `t` is the cell of
 `φ` or one of its two neighbours. -/
-private theorem exists_phaseCell_eq_floor {N : ℕ} (hN : 1 < N) {t φ : ℚ} (ht0 : 0 ≤ t)
-    (ht1 : t < 1) (hφ : |(φ - t) - round (φ - t)| ≤ 1 / recoveryScale N) :
+private theorem exists_phaseCell_eq_floor {N : ℕ} {t φ : ℚ} (ht0 : 0 ≤ t) (ht1 : t < 1)
+    (hφ : |(φ - t) - round (φ - t)| ≤ 1 / recoveryScale N) :
     ∃ d, (d = 0 ∨ d = 1 ∨ d = recoveryScale N - 1) ∧
       ((phaseCell N φ d : ℕ) : ℚ) = ⌊t * recoveryScale N⌋ := by
-  have hM := two_le_recoveryScale hN
   set M := recoveryScale N with hMdef
-  have hMq : (0 : ℚ) < M := by exact_mod_cast (show 0 < M by omega)
-  set n : ℤ := round (φ - t) - ⌊φ⌋
-  have hf : φ - t - round (φ - t) = Int.fract φ - t - n := by
-    simp only [n, Int.fract]
+  have hMq : (0 : ℚ) < M := by exact_mod_cast Nat.two_pow_pos _
+  set k : ℤ := round (φ - t) - ⌊φ⌋
+  have hf : φ - t - round (φ - t) = Int.fract φ - t - k := by
+    simp only [k, Int.fract]
     push_cast
     ring
-  rw [hf, abs_le] at hφ
-  have hu1 : -1 ≤ Int.fract φ * M - t * M - n * M := by
-    have := mul_le_mul_of_nonneg_right hφ.1 hMq.le
-    rw [neg_mul, one_div, inv_mul_cancel₀ hMq.ne'] at this
-    linarith
-  have hu2 : Int.fract φ * M - t * M - n * M ≤ 1 := by
-    have := mul_le_mul_of_nonneg_right hφ.2 hMq.le
-    rw [one_div, inv_mul_cancel₀ hMq.ne'] at this
-    linarith
+  have hu : |(Int.fract φ - t - k) * M| ≤ 1 := by
+    rw [abs_mul, abs_of_pos hMq, ← le_div_iff₀ hMq, ← hf]
+    exact hφ
+  rw [abs_le] at hu
   set a := ⌊Int.fract φ * M⌋
   set b := ⌊t * M⌋
-  have ha1 := Int.floor_le (Int.fract φ * M)
-  have ha2 := Int.lt_floor_add_one (Int.fract φ * M)
-  have hb1 := Int.floor_le (t * M)
-  have hb2 := Int.lt_floor_add_one (t * M)
   have ha0 : 0 ≤ a := Int.floor_nonneg.mpr (mul_nonneg (Int.fract_nonneg φ) hMq.le)
-  have haM : a < M := Int.floor_lt.mpr (by
-    push_cast
-    nlinarith [Int.fract_lt_one φ])
   have hb0 : 0 ≤ b := Int.floor_nonneg.mpr (mul_nonneg ht0 hMq.le)
-  have hbM : b < M := Int.floor_lt.mpr (by
+  have hbM : b < M := Int.floor_lt.mpr (by exact_mod_cast mul_lt_of_lt_one_left hMq ht1)
+  have h1 : b < a - k * M + 2 := Int.floor_lt.mpr (by
     push_cast
-    nlinarith)
-  have h1 : b - a + n * M ≤ 1 := by
-    have : ((b - a + n * M : ℤ) : ℚ) < 2 := by
-      push_cast
-      linarith
-    exact Int.lt_add_one_iff.mp (by exact_mod_cast this)
-  have h2 : -1 ≤ b - a + n * M := by
-    have : (-2 : ℚ) < ((b - a + n * M : ℤ) : ℚ) := by
-      push_cast
-      linarith
-    exact Int.lt_iff_add_one_le.mp (by exact_mod_cast this)
-  obtain ⟨d, hd, hcell⟩ := exists_shift hM ha0 haM hb0 hbM h1 h2
+    linarith [Int.lt_floor_add_one (Int.fract φ * M)])
+  have h2 : a < b + k * M + 2 := Int.floor_lt.mpr (by
+    push_cast
+    linarith [Int.lt_floor_add_one (t * M)])
+  obtain ⟨d, hd, hcell⟩ := exists_shift ha0 hb0 hbM h1 h2
   refine ⟨d, hd, ?_⟩
   rw [phaseCell, ← hMdef, hcell]
   exact_mod_cast Int.toNat_of_nonneg hb0
-
-/-- If the phase `φ` is within `1 / M` of `s / r` modulo `1`, the reduced fraction `s / r` is
-recovered from the cell of `φ` or one of its two neighbours. -/
-private theorem exists_recoverDyadic_phaseCell {N r s : ℕ} (hN : 1 < N) (hrN : r ≤ N)
-    (hs : s < r) (hcop : Nat.Coprime s r) {φ : ℚ}
-    (hφ : |(φ - s / r) - round (φ - s / r)| ≤ 1 / recoveryScale N) :
-    ∃ d, (d = 0 ∨ d = 1 ∨ d = recoveryScale N - 1) ∧
-      recoverDyadic N (phaseCell N φ d) = some ((s : ℚ) / r) := by
-  have hMq : (0 : ℚ) < recoveryScale N := by
-    exact_mod_cast (show 0 < recoveryScale N by have := two_le_recoveryScale hN; omega)
-  have hr0 : (0 : ℚ) < r := by exact_mod_cast (show 0 < r by omega)
-  obtain ⟨d, hd, hk⟩ := exists_phaseCell_eq_floor hN (by positivity)
-    ((div_lt_one hr0).mpr (by exact_mod_cast hs)) hφ
-  refine ⟨d, hd, ?_⟩
-  have hpow : (2 : ℚ) ^ (2 * Nat.clog 2 N) = recoveryScale N := by
-    simp [recoveryScale]
-  apply recoverDyadic_eq_some
-  · have := Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast hr0)
-      (by simpa using hcop)
-    push_cast at this
-    have hden : ((s : ℚ) / r).den = r := by exact_mod_cast this
-    rw [hden]
-    exact hrN
-  · rw [hk, hpow, div_le_iff₀ hMq]
-    exact Int.floor_le _
-  · rw [hk, hpow, lt_div_iff₀ hMq]
-    exact Int.lt_floor_add_one _
 
 /-- If one of the three candidates is a proper divisor, so is the output. -/
 private theorem isProperGcd_orderFactor {N x d : ℕ} {φ : ℚ}
     (hd : d = 0 ∨ d = 1 ∨ d = recoveryScale N - 1)
     (h : isProperGcd N (cellDivisor N x (phaseCell N φ d)) = true) :
-    isProperGcd N (orderFactor N x φ) = true := by
+    1 < orderFactor N x φ ∧ orderFactor N x φ < N := by
+  rw [← decide_eq_true_eq (p := _ ∧ _), ← isProperGcd]
   unfold orderFactor firstProper
   split_ifs with h0 h1 h2
   · exact h0
@@ -218,57 +168,47 @@ private theorem isProperGcd_orderFactor {N x d : ℕ} {φ : ℚ}
   · rcases hd with rfl | rfl | rfl <;> simp_all
 
 /-- **Shor's post-processing succeeds.** Let `x` have order `r` modulo `N > 1`, with `r` even and
-`x ^ (r / 2) ≠ -1`. If the phase estimate `φ` is within `2^-(m + 2)` of `s / r` on the circle, for
-some `s < r` coprime to `r`, and `2 ⌈log₂ N⌉ ≤ m + 2`, then `orderFactor N x φ` is a divisor of
-`N` strictly between `1` and `N`. -/
-theorem orderFactor_proper {N x r s m : ℕ} (hN : 1 < N) (hr : orderOf (x : ZMod N) = r)
+`x ^ (r / 2) ≠ -1`. If the phase estimate `φ` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` on the
+circle, for some `s < r` coprime to `r`, then `orderFactor N x φ` is a divisor of `N` strictly
+between `1` and `N`. -/
+theorem orderFactor_proper {N x r s : ℕ} (hN : 1 < N) (hr : orderOf (x : ZMod N) = r)
     (he : Even r) (hne : (x : ZMod N) ^ (r / 2) ≠ -1) (hs : s < r) (hcop : Nat.Coprime s r)
-    (hm : 2 * Nat.clog 2 N ≤ m + 2) {φ : ℚ} (hφ : ‖(φ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (m + 2)) :
+    {φ : ℚ} (hφ : ‖(φ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
     1 < orderFactor N x φ ∧ orderFactor N x φ < N ∧ orderFactor N x φ ∣ N := by
   have : NeZero N := ⟨by omega⟩
   have hfin : IsOfFinOrder (x : ZMod N) := orderOf_pos_iff.mp (by omega)
   set u := hfin.isUnit.unit
   have hu : (u : ZMod N) = x := hfin.isUnit.unit_spec
   have hur : orderOf u = r := by rw [← orderOf_units, hu, hr]
-  have hrN : r ≤ N := by
-    rw [← hur]
-    exact (orderOf_le_card_univ).trans (by
-      rw [ZMod.card_units_eq_totient]
-      exact Nat.totient_le N)
-  -- The closeness on the circle as a rational inequality.
-  have hφq : |(φ - s / r) - round (φ - s / r)| ≤ 1 / recoveryScale N := by
-    have hcast : ((φ - s / r : ℚ) : ℝ) = (φ : ℝ) - s / r := by push_cast; rfl
-    rw [← hcast, UnitAddCircle.norm_eq, Rat.round_cast] at hφ
-    have hle : (1 : ℚ) / 2 ^ (m + 2) ≤ 1 / recoveryScale N := by
-      rw [recoveryScale]
-      push_cast
-      exact one_div_le_one_div_of_le (by positivity)
-        (pow_le_pow_right₀ (by norm_num) hm)
-    have h3 : ((|(φ - s / r) - round (φ - s / r)| : ℚ) : ℝ) ≤ ((1 / 2 ^ (m + 2) : ℚ) : ℝ) := by
+  have hrN : r ≤ N := hr ▸ orderOf_le_card_univ.trans (ZMod.card N).le
+  have hr0 : (0 : ℚ) < r := by exact_mod_cast (show 0 < r by omega)
+  have hMq : (0 : ℚ) < recoveryScale N := by exact_mod_cast Nat.two_pow_pos _
+  have hcast : ((φ - s / r : ℚ) : ℝ) = (φ : ℝ) - s / r := by push_cast; rfl
+  rw [← hcast, UnitAddCircle.norm_eq, Rat.round_cast] at hφ
+  obtain ⟨d, hd, hk⟩ := exists_phaseCell_eq_floor (N := N) (t := s / r) (φ := φ) (by positivity)
+    ((div_lt_one hr0).mpr (by exact_mod_cast hs)) (by
+      rw [← Rat.cast_le (K := ℝ), recoveryScale]
       push_cast at hφ ⊢
-      exact hφ
-    exact (Rat.cast_le.mp h3).trans hle
-  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hN hrN hs hcop hφq
-  have hden : ((s : ℚ) / r).den = r := by
-    have := Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast (show 0 < r by omega))
-      (by simpa using hcop)
-    push_cast at this
-    exact_mod_cast this
+      exact hφ)
+  have hden : ((s : ℚ) / r).den = r := Int.ofNat.inj <| by
+    simpa using Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast hr0) hcop
+  have hpow : (2 : ℚ) ^ (2 * Nat.clog 2 N) = recoveryScale N := by simp [recoveryScale]
+  have hrec : recoverDyadic N (phaseCell N φ d) = some ((s : ℚ) / r) := by
+    apply recoverDyadic_eq_some (hden.trans_le hrN)
+    · rw [hk, hpow, div_le_iff₀ hMq]
+      exact Int.floor_le _
+    · rw [hk, hpow, lt_div_iff₀ hMq]
+      exact Int.lt_floor_add_one _
   have hval : powMod N x (r / 2) = ((u ^ (r / 2) : (ZMod N)ˣ) : ZMod N).val := by
     rw [Units.val_pow_eq_pow_val, hu, ← Nat.cast_pow, ZMod.val_natCast,
       powMod_of_ne_zero (NeZero.ne N)]
-  have hcell : cellDivisor N x (phaseCell N φ d) =
-      Nat.gcd (((u ^ (orderOf u / 2) : (ZMod N)ˣ) : ZMod N).val - 1) N := by
-    rw [cellDivisor, hrec, Option.map_some, Option.getD_some, hden, hval, hur]
   have hne' : u ^ (orderOf u / 2) ≠ -1 := fun h => hne (by
     rw [← hu, hur.symm, ← Units.val_pow_eq_pow_val, h, Units.val_neg, Units.val_one])
-  have hgood := one_lt_gcd_pow_half_sub_one (hur ▸ he) hne'
   have hprop : isProperGcd N (cellDivisor N x (phaseCell N φ d)) = true := by
-    rw [hcell, isProperGcd, decide_eq_true_eq]
-    exact hgood
-  have := isProperGcd_orderFactor hd hprop
-  rw [isProperGcd, decide_eq_true_eq] at this
-  exact ⟨this.1, this.2, orderFactor_dvd N x φ⟩
+    rw [cellDivisor, hrec, Option.map_some, Option.getD_some, hden, hval, ← hur, isProperGcd,
+      decide_eq_true_eq]
+    exact one_lt_gcd_pow_half_sub_one (hur ▸ he) hne'
+  exact (isProperGcd_orderFactor hd hprop).imp_right fun h => ⟨h, orderFactor_dvd N x φ⟩
 
 /-! ### Polynomial time -/
 
