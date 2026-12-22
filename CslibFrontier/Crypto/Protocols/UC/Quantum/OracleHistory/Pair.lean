@@ -20,10 +20,11 @@ Each output of a closed program selects an unordered pair of addresses. Fix a pa
 and give all other outputs score zero. A pointwise bound on the remaining scores
 lets us drop the continuation and weight each table by the squared norm of its
 initial slice. This works on unnormalized branches, including after a classical read.
+The two addresses may coincide. Distinctness enters later when tracking the two cells
+through the program.
 
 ## Main results
 
-* `pathMass_pair_le` reduces the restricted score to a sum over initial table slices.
 * `pathMass_pair_le_of_outerCell` bounds this sum for sparse inputs when the value at a
   uniform cell selects an address injectively. The selected address may be the cell itself.
 -/
@@ -36,18 +37,6 @@ open Cslib.Quantum Cslib.Quantum.PurifiedOracle Cslib.Quantum.TableRegister
 
 variable {X : Type} [Fintype X] [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
   {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref] {α : Type}
-
-/-- Only matching outputs need to satisfy the table bound. -/
-theorem pathMass_pair_le (Y : Table A → ProbOracleComp (ClosedPorts V) α)
-    (φ : EuclideanSpace ℂ (ClosedDev V Ref × Table A))
-    (t : α → Sym2 X) (G : α → Table A → ℝ) (p : Sym2 X) {Γ : Table A → ℝ}
-    (hΓ : ∀ T, 0 ≤ Γ T) (hG : ∀ a, t a = p → ∀ T, G a T ≤ Γ T) :
-    pathMass Y φ (fun a T => if t a = p then G a T else 0) ≤
-      ∑ T, Γ T * ‖slice φ T‖ ^ 2 := by
-  refine pathMass_le_of_le _ _ fun a T => ?_
-  split
-  · next h => exact hG a h T
-  · exact hΓ T
 
 /-- Score the pair `{z,w}` when the value at the uniform cell `z` selects the cell to
 average over. The continuation may use adaptive measurements. -/
@@ -63,8 +52,12 @@ theorem pathMass_pair_le_of_outerCell [∀ x, DecidableEq (A x)]
       ∑ v, Γ (Function.update T (c (T z)) v) ≤ ε)
     (hz : (uniformAt A _ z).toEuclideanLin φ = φ) (hk : Sparse k φ) :
     pathMass Y φ (fun a T => if t a = s(z, w) then G a T else 0) ≤
-      (Real.sqrt ε + Real.sqrt (k / Fintype.card (A z) : ℝ)) ^ 2 * ‖φ‖ ^ 2 :=
-  (pathMass_pair_le Y φ t G s(z, w) hΓ₀ hG).trans
+      (Real.sqrt ε + Real.sqrt (k / Fintype.card (A z) : ℝ)) ^ 2 * ‖φ‖ ^ 2 := by
+  refine (pathMass_le_of_le Y φ ?_).trans
     (sum_mul_norm_sq_slice_le_of_outerCell hinj hΓ₀ hΓ₁ hΓ hz (sum_norm_sq_occupiedAt_le hk))
+  intro a T
+  split
+  · next h => exact hG a h T
+  · exact hΓ₀ T
 
 end Cslib.Crypto.Protocols.UC.Quantum.OracleHistory

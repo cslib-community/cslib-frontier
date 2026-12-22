@@ -18,7 +18,8 @@ We evaluate a closed program by summing weighted output scores over measurement 
 `pathMass_allPlus_eq_expect` identifies the result on a uniform table vector with the
 expectation obtained by sampling the table once and running the ordinary closed handler.
 `pathMass_read` splits a classical reply into branches without normalizing the branch
-vectors. If the score after the continuation is bounded separately for each table,
+vectors. `pathMass_mono` compares two scores pointwise on outputs and tables.
+If the score after the continuation is bounded separately for each table,
 `pathMass_le_of_le` weights these bounds by the squared norms of the initial table slices.
 -/
 
