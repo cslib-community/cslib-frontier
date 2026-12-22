@@ -97,9 +97,8 @@ example :
 
 /-- Non-vacuity witness for discrete-Laplace histograms and counting-query release:
 exercises MGF bounds, add/remove and Hamming `(ε, 0)`-privacy, point-query accuracy with
-`β = 1 / 10 < 1`, and Theorem 2.9 counting-query accuracy (unconditional Bernstein, conditional
-square-root regime `log (2 * |Q| / β) ≤ |X|`, and injective Boolean-query bridge at
-`|X| = 10`, `|Q| = 4`, `β = 1 / 10`). -/
+`β = 1 / 10 < 1`, and Theorem 2.9 counting-query accuracy (unconditional Bernstein and conditional
+square-root regime `log (2 * |Q| / β) ≤ |X|` at `|X| = 10`, `|Q| = 4`, `β = 1 / 10`). -/
 example :
     (∑' z : ℤ, (discreteLaplace 2 (by norm_num) z).toReal * Real.exp ((1 / 4) * z) ≤
       Real.exp (1 / 2)) ∧
@@ -128,13 +127,6 @@ example :
       {a | ∃ j : Fin 4,
         14 * Real.sqrt ((10 : ℕ) * Real.log (2 * (4 : ℕ) / (1 / 10))) / (1 * (100 : ℕ)) <
           |a j - (∑ _ : Fin 100, q j 0) / (100 : ℕ)|} ≤
-      ENNReal.ofReal (1 / 10) ∧
-    let qBool : Fin 4 → Fin 10 → Bool := fun j y => decide (y.val ≤ j.val)
-    (discreteLaplaceCountingQueries (ι := Fin 100) (X := Fin 10) 1 (by norm_num)
-      (fun j y => if qBool j y then 1 else 0) (fun _ => 0)).toOuterMeasure
-      {a | ∃ j : Fin 4,
-        20 * Real.sqrt ((10 : ℕ) * Real.log (2 * (4 : ℕ) / (1 / 10))) / (1 * (100 : ℕ)) <
-          |a j - (∑ _ : Fin 100, if qBool j 0 then (1 : ℝ) else 0) / (100 : ℕ)|} ≤
       ENNReal.ofReal (1 / 10) := by
   have hmgf : ∑' z : ℤ, (discreteLaplace 2 (by norm_num) z).toReal * Real.exp ((1 / 4) * z) ≤
       Real.exp (1 / 2) := by
@@ -173,22 +165,6 @@ example :
   have hacc_q := discreteLaplaceCountingQueries_accuracy_sqrt (ι := Fin 100) (X := Fin 10)
     (Q := Fin 4) (ε := 1) (β := 1 / 10) (by norm_num) (by norm_num) q hq hreg (fun _ => 0)
   simp only [Fintype.card_fin] at hacc_q
-  let qBool : Fin 4 → Fin 10 → Bool := fun j y => decide (y.val ≤ j.val)
-  have hqBool_inj : Function.Injective qBool := fun j₁ j₂ h => by
-    have h1 := congrFun h ⟨j₁.val, by omega⟩
-    have h2 := congrFun h ⟨j₂.val, by omega⟩
-    simp only [qBool, decide_eq_decide] at h1 h2
-    exact Fin.ext (le_antisymm (h1.mp le_rfl) (h2.mpr le_rfl))
-  have hβ_bool : 2 * Real.exp (-2 * Fintype.card (Fin 10)) ≤ (1 / 10 : ℝ) := by
-    simp only [Fintype.card_fin]
-    have h20 : (21 : ℝ) ≤ Real.exp 20 := by linarith [Real.add_one_le_exp (20 : ℝ)]
-    rw [show (-2 * (10 : ℕ) : ℝ) = -(20 : ℝ) by norm_num, Real.exp_neg]
-    have : Real.exp 20 > 0 := Real.exp_pos _
-    rw [show 2 * (Real.exp 20)⁻¹ = 2 / Real.exp 20 by ring, div_le_iff₀ this]
-    linarith
-  have hacc_bool := discreteLaplaceCountingQueries_accuracy_bool (ι := Fin 100) (X := Fin 10)
-    (Q := Fin 4) (ε := 1) (β := 1 / 10) (by norm_num) hβ_bool qBool hqBool_inj (fun _ => 0)
-  simp only [Fintype.card_fin] at hacc_bool
-  exact ⟨hmgf, hdp_hist, hdp_pt, hacc_pt, hdp_q, hacc_bern, hacc_q, hacc_bool⟩
+  exact ⟨hmgf, hdp_hist, hdp_pt, hacc_pt, hdp_q, hacc_bern, hacc_q⟩
 
 end CslibFrontierTests.Privacy.HistogramLowerBound

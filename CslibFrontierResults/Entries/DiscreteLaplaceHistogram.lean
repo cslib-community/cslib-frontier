@@ -26,8 +26,7 @@ register_result "vadhan2016-discrete-laplace-histograms" where
     Cslib.Privacy.discreteLaplacePointQueries_accuracy,
     Cslib.Privacy.differentiallyPrivate_discreteLaplaceCountingQueries,
     Cslib.Privacy.discreteLaplaceCountingQueries_accuracy,
-    Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt,
-    Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_bool
+    Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt
   ]
   corollaries := [
     Cslib.Privacy.tsum_twoSidedGeometric_mul_exp,
@@ -45,9 +44,9 @@ register_result "vadhan2016-discrete-laplace-histograms" where
     (1 / ε) per bin is (ε, 0)-DP; under row-replacement HammingAdjacent via rowCount, adding \
     independent discreteLaplace (2 / ε) per bin and dividing by n = |ι| is (ε, 0)-DP with \
     simultaneous point-query error at most 2 log (2 |X| / β) / (ε n) (Proposition 2.8). For \
-    arbitrary finite families q : Q → X → ℝ with |q j y| ≤ 1, post-processing the noisy histogram \
-    is (ε, 0)-DP and achieves the unconditional Bernstein error (2 / (ε n)) · (√(8 |X| L) + 4 L) \
-    via the discrete Laplace MGF upper bound (1 - (t λ)²)⁻¹ (equality at λ = 0), simplifying to \
-    14 √(|X| · log (2 |Q| / β)) / (ε n) in the regime log (2 |Q| / β) ≤ |X| and to \
-    20 √(|X| · log (2 |Q| / β)) / (ε n) for any injective family of Boolean counting queries \
-    q : Q → X → Bool with 2 exp (-2 |X|) ≤ β (Theorem 2.9 discrete analogue)."
+    arbitrary finite families q : Q → X → ℝ with |q j y| ≤ 1 and L = log (2 |Q| / β), \
+    post-processing the noisy histogram is (ε, 0)-DP and achieves the unconditional Bernstein \
+    error (2 / (ε n)) · (√(8 |X| L) + 4 L) via the discrete Laplace MGF upper bound \
+    (1 - (t λ)²)⁻¹ (equality at λ = 0), simplifying to 14 √(|X| · L) / (ε n) in the regime \
+    L ≤ |X| (conditional discrete analogue of Theorem 2.9; the Boolean-set cardinality bridge \
+    without injectivity is deferred to a follow-up PR)."

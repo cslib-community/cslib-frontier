@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.IID.Fintype
 
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 /-!
 # Discrete-Laplace histograms and counting-query release
@@ -24,12 +25,8 @@ bounded counting queries (`|q j y| ≤ 1`) on the noisy histogram answers all qu
 within the unconditional Bernstein error `(2 / (ε n)) · (√(8 |X| L) + 4 L)` where
 `L = log (2 |Q| / β)` (`discreteLaplaceCountingQueries_accuracy`). In the regime
 `log (2 |Q| / β) ≤ |X|` this simplifies to `14 √(|X| · log (2 |Q| / β)) / (ε n)`
-(`discreteLaplaceCountingQueries_accuracy_sqrt`, a conditional discrete analogue for arbitrary
-indexed bounded families), and for any distinct family of Boolean counting queries
-`q : Q → X → Bool` (`Function.Injective q`, so `|Q| ≤ 2 ^ |X|`) with `2 exp (-2 |X|) ≤ β` it
-gives the square-root bound `20 √(|X| · log (2 |Q| / β)) / (ε n)` directly
-(`discreteLaplaceCountingQueries_accuracy_bool`, matching the Boolean-set scope of
-[Vadhan2016, §2.3, Theorem 2.9, p. 20]).
+(`discreteLaplaceCountingQueries_accuracy_sqrt`, a conditional discrete analogue of
+[Vadhan2016, §2.3, Theorem 2.9, p. 20] for arbitrary indexed bounded families).
 
 This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace.lean`),
 `Histogram` / `HistogramAdjacent` / `rowCount` (`Histogram.lean`), and `PMF.piFintype`:
@@ -61,9 +58,7 @@ This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace
   `(2 / (ε n)) · (√(8 |X| L) + 4 L)` where `L = log (2 |Q| / β)`
   (`discreteLaplaceCountingQueries_accuracy`). This simplifies to
   `14 √(|X| · log (2 |Q| / β)) / (ε n)` under the explicit regime condition `log (2 |Q| / β) ≤ |X|`
-  (`discreteLaplaceCountingQueries_accuracy_sqrt`), and to `20 √(|X| · log (2 |Q| / β)) / (ε n)`
-  for any injective Boolean counting-query family `q : Q → X → Bool` whenever `2 exp (-2 |X|) ≤ β`
-  (`discreteLaplaceCountingQueries_accuracy_bool`).
+  (`discreteLaplaceCountingQueries_accuracy_sqrt`).
 
 ## Main definitions
 
@@ -88,8 +83,7 @@ This module builds both mechanisms on top of `discreteLaplace` (`DiscreteLaplace
 * `Cslib.Privacy.differentiallyPrivate_discreteLaplaceCountingQueries`,
   `Cslib.Privacy.discreteLaplaceHistogramQueries_accuracy`,
   `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy`,
-  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt`,
-  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_bool`: [Vadhan2016, Theorem 2.9].
+  `Cslib.Privacy.discreteLaplaceCountingQueries_accuracy_sqrt`: [Vadhan2016, Theorem 2.9].
 
 ## References
 
@@ -164,82 +158,21 @@ theorem tsum_twoSidedGeometric_mul_exp {α : ℝ} (h0 : 0 ≤ α) (h1 : α < 1) 
       (1 - α) ^ 2 / ((1 - α * Real.exp lam) * (1 - α * Real.exp (-lam))) :=
   (hasSum_twoSidedGeometric_mul_exp h0 h1 hlam).tsum_eq
 
-private theorem exp_sub_exp_neg_helper_nonneg {x : ℝ} (hx : 0 ≤ x) :
-    0 ≤ x * (Real.exp x - Real.exp (-x)) - 2 * (Real.exp x + Real.exp (-x) - 2) := by
-  let h : ℝ → ℝ := fun u => u * (Real.exp u - Real.exp (-u)) - 2 * (Real.exp u + Real.exp (-u) - 2)
-  let h' : ℝ → ℝ := fun u => u * (Real.exp u + Real.exp (-u)) - (Real.exp u - Real.exp (-u))
-  have hneg_exp (u : ℝ) : HasDerivAt (fun v => Real.exp (-v)) (-Real.exp (-u)) u := by
-    simpa using ((hasDerivAt_id' u).neg).exp
-  have hdh' (u : ℝ) : HasDerivAt h' (u * (Real.exp u - Real.exp (-u))) u := by
-    have h1 := ((hasDerivAt_id' u).mul ((Real.hasDerivAt_exp u).add (hneg_exp u))).sub
-      ((Real.hasDerivAt_exp u).sub (hneg_exp u))
-    have heq : 1 * (Real.exp u + Real.exp (-u)) + u * (Real.exp u + -Real.exp (-u)) -
-        (Real.exp u - -Real.exp (-u)) = u * (Real.exp u - Real.exp (-u)) := by ring
-    exact heq ▸ h1
-  have hh'_mono : MonotoneOn h' (Set.Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun u _ => (hdh' u).continuousAt.continuousWithinAt)
-      (fun u _ => (hdh' u).differentiableAt.differentiableWithinAt)
-      (fun u hu => by
-        rw [(hdh' u).deriv]
-        have hu0 : 0 ≤ u := (interior_Ici (a := (0 : ℝ)) ▸ hu).le
-        exact mul_nonneg hu0 (sub_nonneg.mpr (Real.exp_le_exp.mpr (by linarith))))
-  have hdh (u : ℝ) : HasDerivAt h (h' u) u := by
-    have h1 := ((hasDerivAt_id' u).mul ((Real.hasDerivAt_exp u).sub (hneg_exp u))).sub
-      ((((Real.hasDerivAt_exp u).add (hneg_exp u)).sub_const 2).const_mul 2)
-    have heq : 1 * (Real.exp u - Real.exp (-u)) + u * (Real.exp u - -Real.exp (-u)) -
-        2 * (Real.exp u + -Real.exp (-u)) = h' u := by dsimp [h']; ring
-    exact heq ▸ h1
-  have hh_mono : MonotoneOn h (Set.Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun u _ => (hdh u).continuousAt.continuousWithinAt)
-      (fun u _ => (hdh u).differentiableAt.differentiableWithinAt)
-      (fun u hu => by
-        rw [(hdh u).deriv]
-        have hu0 : 0 ≤ u := (interior_Ici (a := (0 : ℝ)) ▸ hu).le
-        have h0 : h' 0 = 0 := by simp [h']
-        exact h0 ▸ hh'_mono (Set.mem_Ici.mpr le_rfl) hu0 hu0)
-  have h0 : h 0 = 0 := by simp [h]; norm_num
-  exact h0 ▸ hh_mono (Set.mem_Ici.mpr le_rfl) hx hx
-
-private theorem exp_add_exp_neg_sub_two_div_sq_mono {x y : ℝ} (hx : 0 < x) (hxy : x ≤ y) :
-    (Real.exp x + Real.exp (-x) - 2) / x ^ 2 ≤ (Real.exp y + Real.exp (-y) - 2) / y ^ 2 := by
-  let f : ℝ → ℝ := fun u => (Real.exp u + Real.exp (-u) - 2) / u ^ 2
-  have hdf (u : ℝ) (hu : u ≠ 0) :
-      HasDerivAt f
-        ((u * (Real.exp u - Real.exp (-u)) - 2 * (Real.exp u + Real.exp (-u) - 2)) / u ^ 3) u := by
-    have hneg_exp : HasDerivAt (fun v => Real.exp (-v)) (-Real.exp (-u)) u := by
-      simpa using ((hasDerivAt_id' u).neg).exp
-    have hnum : HasDerivAt (fun v => Real.exp v + Real.exp (-v) - 2)
-        (Real.exp u - Real.exp (-u)) u := by
-      have h1 := ((Real.hasDerivAt_exp u).add hneg_exp).sub_const 2
-      have heq : Real.exp u + -Real.exp (-u) = Real.exp u - Real.exp (-u) := by ring
-      exact heq ▸ h1
-    have hden : HasDerivAt (fun v : ℝ => v ^ 2) (2 * u) u := by
-      simpa using hasDerivAt_pow 2 u
-    convert hnum.div hden (pow_ne_zero 2 hu) using 1
+private theorem hasSum_exp_add_exp_neg_sub_two_div_sq {x : ℝ} (hx : x ≠ 0) :
+    HasSum (fun i : ℕ => 2 * (x ^ (2 * i) / ((2 * (i + 1)).factorial : ℝ)))
+      ((Real.exp x + Real.exp (-x) - 2) / x ^ 2) := by
+  have hshift : HasSum (fun i : ℕ => x ^ (2 * (i + 1)) / ((2 * (i + 1)).factorial : ℝ))
+      (Real.cosh x - 1) := by
+    simpa [Finset.sum_range_one] using (hasSum_nat_add_iff' 1).mpr x.hasSum_cosh
+  have hdiv : HasSum (fun i : ℕ => x ^ (2 * i) / ((2 * (i + 1)).factorial : ℝ))
+      ((Real.cosh x - 1) / x ^ 2) := by
+    convert hshift.div_const (x ^ 2) using 1
+    funext i
+    rw [mul_add, pow_add]
     field_simp
-  have hf_mono : MonotoneOn f (Set.Ioi 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ioi 0)
-      (fun u hu => (hdf u (Set.mem_Ioi.mp hu).ne').continuousAt.continuousWithinAt)
-      (fun u hu => (hdf u (Set.mem_Ioi.mp
-        (interior_Ioi (a := (0 : ℝ)) ▸ hu)).ne').differentiableAt.differentiableWithinAt)
-      (fun u hu => by
-        have hu' : 0 < u := Set.mem_Ioi.mp (interior_Ioi (a := (0 : ℝ)) ▸ hu)
-        rw [(hdf u hu'.ne').deriv]
-        exact div_nonneg (exp_sub_exp_neg_helper_nonneg hu'.le) (pow_nonneg hu'.le 3))
-  exact hf_mono hx (hx.trans_le hxy) hxy
-
-private theorem exp_add_exp_neg_sub_two_pos {x : ℝ} (hx : 0 < x) :
-    0 < Real.exp x + Real.exp (-x) - 2 := by
-  have h1 : Real.exp (x / 2) * Real.exp (-(x / 2)) = 1 := by rw [← Real.exp_add]; simp
-  have h2 : Real.exp x = Real.exp (x / 2) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
-  have h3 : Real.exp (-x) = Real.exp (-(x / 2)) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
-  have hne : Real.exp (x / 2) ≠ Real.exp (-(x / 2)) :=
-    (Real.exp_lt_exp.mpr (by linarith)).ne'
-  have hsq : 0 < (Real.exp (x / 2) - Real.exp (-(x / 2))) ^ 2 :=
-    sq_pos_of_ne_zero (sub_ne_zero.mpr hne)
-  nlinarith
+  convert hdiv.mul_left 2 using 1
+  rw [Real.cosh_eq]
+  ring
 
 /-- The moment-generating function of `discreteLaplace t` is bounded above by the continuous Laplace
 MGF `(1 - (t * lam)²)⁻¹` for every `|lam| < 1 / t` (with equality at `lam = 0`). -/
@@ -259,11 +192,12 @@ theorem discreteLaplace_mgf_le_inv (t : ℝ) (ht : 0 < t) {lam : ℝ} (hlam : |l
     rw [discreteLaplace_eq_twoSidedGeometric t ht]
     simpa only [α, s, neg_div] using tsum_twoSidedGeometric_mul_exp hα0.le hα1 hαlam
   rw [htsum]
-  have hgs : 0 < Real.exp s + Real.exp (-s) - 2 := exp_add_exp_neg_sub_two_pos hs
   have hnum : (1 - α) ^ 2 = α * (Real.exp s + Real.exp (-s) - 2) := by
     have hmul : α * Real.exp s = 1 := by simp [α, ← Real.exp_add]
     have hα_eq : α = Real.exp (-s) := rfl
     nlinarith [hmul, hα_eq]
+  have hgs : 0 < Real.exp s + Real.exp (-s) - 2 := by
+    nlinarith [sq_pos_of_ne_zero (sub_ne_zero.mpr hα1.ne')]
   have hden : (1 - α * Real.exp lam) * (1 - α * Real.exp (-lam)) =
       α * ((Real.exp s + Real.exp (-s) - 2) - (Real.exp lam + Real.exp (-lam) - 2)) := by
     have h1 : Real.exp lam * Real.exp (-lam) = 1 := by rw [← Real.exp_add]; simp
@@ -273,7 +207,12 @@ theorem discreteLaplace_mgf_le_inv (t : ℝ) (ht : 0 < t) {lam : ℝ} (hlam : |l
     rcases eq_or_ne lam 0 with rfl | hne
     · simp; norm_num
     · have habs : 0 < |lam| := abs_pos.mpr hne
-      have hmono := exp_add_exp_neg_sub_two_div_sq_mono habs hlam.le
+      have hx := hasSum_exp_add_exp_neg_sub_two_div_sq habs.ne'
+      have hy := hasSum_exp_add_exp_neg_sub_two_div_sq hs.ne'
+      have hmono : (Real.exp |lam| + Real.exp (-|lam|) - 2) / |lam| ^ 2 ≤
+          (Real.exp s + Real.exp (-s) - 2) / s ^ 2 := by
+        rw [← hx.tsum_eq, ← hy.tsum_eq]
+        exact hx.summable.tsum_le_tsum (fun i => by gcongr) hy.summable
       have heven : Real.exp |lam| + Real.exp (-|lam|) - 2 = Real.exp lam + Real.exp (-lam) - 2 := by
         rcases le_total 0 lam with h0 | h0
         · simp [abs_of_nonneg h0]
@@ -890,56 +829,6 @@ theorem discreteLaplaceCountingQueries_accuracy_sqrt {ι : Type*} [Fintype ι] [
   simpa only [show (2 : ℝ) * 7 = 14 by norm_num] using
     discreteLaplaceCountingQueries_accuracy_of_le_mul (c := 1) (K := 7) hε hβ (by norm_num)
       (by norm_num) q hq (by simpa only [one_mul] using hreg) x
-
-/-- **Square-root error bound for distinct Boolean counting queries via the discrete-Laplace
-histogram** (discrete analogue of [Vadhan2016, §2.3, Theorem 2.9, p. 20]): for any injective
-family `q : Q → X → Bool` of counting queries on `X` (so `|Q| ≤ 2 ^ |X|`) and any failure
-probability `β ≥ 2 * exp (-2 * |X|)` (in particular any constant `β ≥ 1 / 3` when `X` is
-nonempty), `discreteLaplaceCountingQueries` answers all queries within
-`20 * √(|X| * log (2 * |Q| / β)) / (ε * |ι|)` except with probability at most `β`. -/
-theorem discreteLaplaceCountingQueries_accuracy_bool {ι : Type*} [Fintype ι] [Nonempty ι]
-    [DecidableEq X] [Fintype Q] {ε β : ℝ} (hε : 0 < ε)
-    (hβ : 2 * Real.exp (-2 * Fintype.card X) ≤ β)
-    (q : Q → X → Bool) (hq : Function.Injective q) (x : ι → X) :
-    (discreteLaplaceCountingQueries ε hε (fun j y => if q j y then 1 else 0) x).toOuterMeasure
-        {a | ∃ j : Q,
-          20 * Real.sqrt (Fintype.card X * Real.log (2 * Fintype.card Q / β)) /
-              (ε * Fintype.card ι) <
-            |a j - (∑ i : ι, if q j (x i) then (1 : ℝ) else 0) / Fintype.card ι|} ≤
-      ENNReal.ofReal β := by
-  have hβ0 : 0 < β := lt_of_lt_of_le (by positivity) hβ
-  have hq_bdd : ∀ j y, |(if q j y then (1 : ℝ) else 0)| ≤ 1 := fun j y => by
-    split_ifs <;> norm_num
-  have hreg : Real.log (2 * Fintype.card Q / β) ≤ 3 * Fintype.card X := by
-    rcases Nat.eq_zero_or_pos (Fintype.card Q) with hQ0 | hQpos
-    · rw [hQ0]; simp
-    · have hcard : Fintype.card Q ≤ 2 ^ Fintype.card X := by
-        simpa [Fintype.card_fun, Fintype.card_bool] using Fintype.card_le_of_injective q hq
-      have hcardR : (Fintype.card Q : ℝ) ≤ Real.exp (Fintype.card X) := by
-        have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-        calc (Fintype.card Q : ℝ) ≤ (2 : ℝ) ^ Fintype.card X := by exact_mod_cast hcard
-          _ ≤ (Real.exp 1) ^ Fintype.card X := pow_le_pow_left₀ (by norm_num) h2e _
-          _ = Real.exp (Fintype.card X) := by rw [← Real.exp_natCast_mul, mul_one]
-      have h2β : 2 / β ≤ Real.exp (2 * Fintype.card X) := by
-        rw [div_le_iff₀ hβ0]
-        calc (2 : ℝ) = 2 * Real.exp (-2 * Fintype.card X) * Real.exp (2 * Fintype.card X) := by
-              rw [mul_assoc, ← Real.exp_add]; ring_nf; simp
-          _ ≤ β * Real.exp (2 * Fintype.card X) :=
-              mul_le_mul_of_nonneg_right hβ (Real.exp_pos _).le
-          _ = Real.exp (2 * Fintype.card X) * β := mul_comm _ _
-      rw [Real.log_le_iff_le_exp (by positivity)]
-      calc 2 * (Fintype.card Q : ℝ) / β = (Fintype.card Q : ℝ) * (2 / β) := by ring
-        _ ≤ Real.exp (Fintype.card X) * Real.exp (2 * Fintype.card X) :=
-            mul_le_mul hcardR h2β (by positivity) (Real.exp_pos _).le
-        _ = Real.exp (3 * Fintype.card X) := by rw [← Real.exp_add]; ring_nf
-  have hK : 3 + 4 * Real.sqrt 3 ≤ 10 := by
-    have hrt3 : 4 * Real.sqrt 3 ≤ 7 := by
-      have : Real.sqrt 3 ≤ 7 / 4 := by rw [Real.sqrt_le_left (by norm_num)]; norm_num
-      linarith
-    linarith
-  simpa only [show (2 : ℝ) * 10 = 20 by norm_num] using
-    discreteLaplaceCountingQueries_accuracy_of_le_mul (c := 3) (K := 10) hε hβ0 (by norm_num) hK
-      (fun j y => if q j y then 1 else 0) hq_bdd hreg x
 
 end CountingQueries
 
