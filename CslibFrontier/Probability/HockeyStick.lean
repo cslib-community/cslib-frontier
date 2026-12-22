@@ -421,12 +421,12 @@ private theorem exists_mix {P : α → ℝ≥0∞} {c : ℝ≥0∞} (hc : 1 ≤ 
     linear_combination -hsden
 
 /-- **Sub-probability decomposition**: if both hockey-stick divergences of `P` and `Q` at factor
-`c ≥ 1` are at most `δ`, there exist sub-probability weights `p ≤ P` and `q ≤ Q` whose likelihood
-ratio lies in `[c⁻¹, c]`, with `∑' p ≤ ∑' q` and `1 ≤ ∑' p + δ`. -/
+`c ≥ 1` are at most `δ`, there exist equal-mass sub-probability weights `p ≤ P` and `q ≤ Q` whose
+likelihood ratio lies in `[c⁻¹, c]`, with `∑' p = ∑' q` and `1 ≤ ∑' p + δ`. -/
 theorem exists_subprob_of_hockeyStick_le (P Q : PMF α) {c : ℝ≥0∞} (hc : 1 ≤ c) {δ : ℝ≥0∞}
     (hPQ : hockeyStick c P Q ≤ δ) (hQP : hockeyStick c Q P ≤ δ) :
     ∃ p q : α → ℝ≥0∞, (∀ a, p a ≤ P a) ∧ (∀ a, q a ≤ Q a) ∧ (∀ a, p a ≤ c * q a) ∧
-      (∀ a, q a ≤ c * p a) ∧ ∑' a, p a ≤ ∑' a, q a ∧ 1 ≤ ∑' a, p a + δ := by
+      (∀ a, q a ≤ c * p a) ∧ ∑' a, p a = ∑' a, q a ∧ 1 ≤ ∑' a, p a + δ := by
   have hmass : ∀ P Q : PMF α, hockeyStick c P Q ≤ δ →
       1 ≤ ∑' a, min (P a) (c * Q a) + δ := fun P Q h => by
     calc (1 : ℝ≥0∞) = ∑' a, P a := P.tsum_coe.symm
@@ -436,13 +436,17 @@ theorem exists_subprob_of_hockeyStick_le (P Q : PMF α) {c : ℝ≥0∞} (hc : 1
       _ ≤ ∑' a, min (P a) (c * Q a) + δ := by rw [add_comm]; gcongr
   have hpq : ∀ a, min (P a) (c * Q a) ≤ c * min (Q a) (c * P a) := fun a => min_le_mul_min hc _ _
   have hqp : ∀ a, min (Q a) (c * P a) ≤ c * min (P a) (c * Q a) := fun a => min_le_mul_min hc _ _
-  rcases le_or_gt (∑' a, min (P a) (c * Q a)) (∑' a, min (Q a) (c * P a)) with hle | hlt
-  · exact ⟨_, _, fun a => min_le_left _ _, fun a => min_le_left _ _, hpq, hqp, hle,
+  rcases lt_trichotomy (∑' a, min (P a) (c * Q a)) (∑' a, min (Q a) (c * P a)) with hlt | heq | hgt
+  · obtain ⟨q, hqQ, hqp', hpq', hsum⟩ := exists_mix hc _ _ (fun a => min_le_left _ _) hqp hpq
+      (ne_top_of_le_ne_top ENNReal.one_ne_top
+        ((tsum_le_tsum fun a => min_le_left _ _).trans Q.tsum_coe.le)) hlt
+    exact ⟨_, q, fun a => min_le_left _ _, hqQ, hpq', hqp', hsum.symm, hmass P Q hPQ⟩
+  · exact ⟨_, _, fun a => min_le_left _ _, fun a => min_le_left _ _, hpq, hqp, heq,
       hmass P Q hPQ⟩
   · obtain ⟨p, hpP, hpq', hqp', hsum⟩ := exists_mix hc _ _ (fun a => min_le_left _ _) hpq hqp
       (ne_top_of_le_ne_top ENNReal.one_ne_top
-        ((tsum_le_tsum fun a => min_le_left _ _).trans P.tsum_coe.le)) hlt
-    exact ⟨p, _, hpP, fun a => min_le_left _ _, hpq', hqp', hsum.le, hsum ▸ hmass Q P hQP⟩
+        ((tsum_le_tsum fun a => min_le_left _ _).trans P.tsum_coe.le)) hgt
+    exact ⟨p, _, hpP, fun a => min_le_left _ _, hpq', hqp', hsum, hsum ▸ hmass Q P hQP⟩
 
 end Subprob
 
