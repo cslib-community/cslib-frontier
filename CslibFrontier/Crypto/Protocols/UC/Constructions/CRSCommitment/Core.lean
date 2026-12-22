@@ -88,6 +88,14 @@ word-model certificates of `crsCommitSim` are in
   extraction and unconditional bit binding on non-DDH CRSs (`verified opening → matching
   extraction`, not the converse), and algebraic equivocation equality on DDH CRSs (not
   computational hiding).
+* `Cslib.Crypto.Protocols.UC.sanitizeSimState_idem`,
+  `Cslib.Crypto.Protocols.UC.sanitizeSimState_eq_self`: sanitization idempotence and
+  fixed-point lemmas.
+
+## Registered attributes
+
+* `crs_commit_simps`: domain `simp` set for `CRSCommitment` evaluation, clamping, and
+  ideal-oracle stepping equations.
 
 ## References
 
@@ -187,8 +195,8 @@ theorem dualModeCommit_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc
       let ρ : ZMod (F.order desc) := (r : ZMod (F.order desc))
       if b then { c₁ := F.encode desc ((ρ + s) • g), c₂ := F.encode desc ((ρ * x + t) • g) }
       else { c₁ := F.encode desc (ρ • g), c₂ := F.encode desc ((ρ * x) • g) } := by
-  cases b <;> simp only [dualModeCommit, crsOfExponents, Bool.false_eq_true, ↓reduceIte,
-    F.smul_encode, F.add_encode, smul_smul, add_smul]
+  cases b <;>
+    simp [dualModeCommit, crsOfExponents, F.smul_encode, F.add_encode, smul_smul, add_smul]
 
 /-- Both components of a commitment under a canonical CRS triple fit within `elemLenBound`. -/
 theorem length_dualModeCommit_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -196,8 +204,23 @@ theorem length_dualModeCommit_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁.length ≤ F.elemLenBound desc ∧
       (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₂.length ≤
         F.elemLenBound desc := by
-  rw [dualModeCommit_crsOfExponents]
-  cases b <;> exact ⟨F.length_encode_le_elemLenBound desc _, F.length_encode_le_elemLenBound desc _⟩
+  cases b <;> simp [dualModeCommit_crsOfExponents, F.length_encode_le_elemLenBound]
+
+/-- Clamping the first component of a canonical `dualModeCommit` to `elemLenBound` is a no-op. -/
+theorem clampWord_dualModeCommit_c₁ (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (x s t : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
+    clampWord (F.elemLenBound desc)
+      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁ =
+      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁ :=
+  clampWord_of_le (length_dualModeCommit_le F desc x s t b r).1
+
+/-- Clamping the second component of a canonical `dualModeCommit` to `elemLenBound` is a no-op. -/
+theorem clampWord_dualModeCommit_c₂ (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (x s t : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
+    clampWord (F.elemLenBound desc)
+      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₂ =
+      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₂ :=
+  clampWord_of_le (length_dualModeCommit_le F desc x s t b r).2
 
 /-- Algebraic completeness: every canonical commitment with `r < F.order desc` verifies. -/
 theorem dualModeVerify_dualModeCommit (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -215,26 +238,13 @@ theorem dualModeExtract_eq_some_of_verify (F : PrimeOrderGroupFamily) (desc : F.
     dualModeExtract F desc x.val (F.encode desc ((t - x * s) • F.generator desc)) c =
       some o.bit := by
   rcases o with ⟨b, r⟩
-  simp only [dualModeVerify, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hver
-  obtain ⟨_, rfl⟩ := hver
-  rw [dualModeCommit_crsOfExponents]
+  obtain ⟨_, rfl⟩ : r < F.order desc ∧ _ := by simpa [dualModeVerify] using hver
   cases b
-  · simp only [dualModeExtract, Bool.false_eq_true, ↓reduceIte, F.smul_encode,
-      ZMod.natCast_zmod_val, smul_smul, mul_comm x, beq_self_eq_true]
-  · simp only [dualModeExtract, ↓reduceIte, F.smul_encode, ZMod.natCast_zmod_val, smul_smul,
-      F.add_encode]
-    have hne : F.encode desc (((r : ZMod (F.order desc)) * x + t) • F.generator desc) ≠
-        F.encode desc ((x * ((r : ZMod (F.order desc)) + s)) • F.generator desc) := by
-      intro heq
-      have hscal := F.smul_generator_injective desc (F.encode_injective desc heq)
-      apply ht
-      linear_combination hscal
-    simp only [beq_eq_false_iff_ne.mpr hne, Bool.false_eq_true, ↓reduceIte]
-    have hadd' : F.encode desc (((r : ZMod (F.order desc)) * x + t) • F.generator desc) =
-        F.encode desc ((x * ((r : ZMod (F.order desc)) + s)) • F.generator desc +
-          (t - x * s) • F.generator desc) := by
-      rw [← add_smul]; congr 2; ring
-    simp only [hadd', beq_self_eq_true, ↓reduceIte]
+  · simp [dualModeExtract, dualModeCommit_crsOfExponents, F.smul_encode, smul_smul, mul_comm]
+  · simp only [dualModeExtract, dualModeCommit_crsOfExponents, ↓reduceIte, F.smul_encode,
+      ZMod.natCast_zmod_val, smul_smul, F.add_encode, ← add_smul, beq_iff_eq,
+      (F.encode_injective desc).eq_iff, (F.smul_generator_injective desc).eq_iff]
+    rw [ite_eq_right (fun h => ht (by linear_combination h)), ite_eq_left (by ring)]
 
 /-- Unconditional bit binding on any non-DDH CRS (`t ≠ x * s`): no commitment `c` can verify
 openings to two distinct bits. -/
@@ -259,10 +269,8 @@ theorem dualModeCommit_equivocate (F : PrimeOrderGroupFamily) (desc : F.Desc)
       r.val = if b then (r₀.val + F.order desc - s.val) % F.order desc else r₀.val := by
   cases b
   · exact ⟨rfl, rfl⟩
-  · refine ⟨?_, ZMod.val_sub_eq_mod r₀ s⟩
-    simp only [dualModeCommit_crsOfExponents, ↓reduceIte, Bool.false_eq_true,
-      ZMod.natCast_zmod_val]
-    congr 1 <;> congr 1 <;> congr 1 <;> ring
+  · exact ⟨by simp [dualModeCommit_crsOfExponents, sub_mul, mul_comm s x],
+      ZMod.val_sub_eq_mod r₀ s⟩
 
 /-! ### Hybrid protocol `crsCommitHybrid` and composed protocol `crsCommitProtocol` -/
 
@@ -407,6 +415,36 @@ def sanitizeSimState (B q : ℕ) (st : CRSSimState) : CRSSimState :=
         if c.c₁.length ≤ B ∧ c.c₂.length ≤ B then .committed (some c) else .committed none
       | other => other
     extracted := st.extracted }
+
+/-- `sanitizeSimState` is idempotent on all states, word bounds, and moduli. -/
+theorem sanitizeSimState_idem (B q : ℕ) (st : CRSSimState) :
+    sanitizeSimState B q (sanitizeSimState B q st) = sanitizeSimState B q st := by
+  rcases st with ⟨_, _, _, _, _, _, _ | _, _ | (_ | c) | _, _⟩ <;>
+    simp only [sanitizeSimState, Option.map_none, Option.map_some, clampWord_clampWord, Nat.mod_mod]
+  all_goals by_cases h : c.c₁.length ≤ B ∧ c.c₂.length ≤ B <;> simp [h]
+
+/-- `sanitizeSimState B q` is the identity on any `CRSSimState` whose exponents are `< q` and
+whose stored words fit within `B` bits. -/
+theorem sanitizeSimState_eq_self {B q : ℕ} {st : CRSSimState}
+    (hx : st.x < q) (hs : st.s < q) (hwh : st.wh.length ≤ B) (hwu : st.wu.length ≤ B)
+    (hwv : st.wv.length ≤ B) (hwD : st.wDelta.length ≤ B)
+    (hsc : ∀ sc, st.simCommit = some sc →
+      sc.msg.c₁.length ≤ B ∧ sc.msg.c₂.length ≤ B ∧ sc.rand < q)
+    (hrec : ∀ c, st.recState = .committed (some c) → c.c₁.length ≤ B ∧ c.c₂.length ≤ B) :
+    sanitizeSimState B q st = st := by
+  rcases st with ⟨x, s, wh, wu, wv, wDelta, sc?, rec, ext⟩
+  have hsc' : (sc?.map fun sc =>
+      { msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
+        rand := sc.rand % q }) = sc? := by
+    cases sc? with
+    | none => rfl
+    | some sc =>
+      obtain ⟨h1, h2, hr⟩ := hsc sc rfl
+      simp only [Option.map_some, clampWord_of_le h1, clampWord_of_le h2, Nat.mod_eq_of_lt hr]
+  rcases rec with _ | (_ | c) | _ <;>
+    simp only [sanitizeSimState, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hs,
+      clampWord_of_le hwh, clampWord_of_le hwu, clampWord_of_le hwv, clampWord_of_le hwD, hsc']
+  simp only [hrec c rfl, and_self, ↓reduceIte]
 
 /-- Parameterized unified dummy-adversary simulator using `sampleInit` for initial CRS exponents
 and `sampleR` for the lazy equivocable commitment exponent `r₀`. -/
@@ -649,3 +687,13 @@ noncomputable def fixedCRSMachine (F : PrimeOrderGroupFamily) (desc : F.Desc)
   fixedCRSMachineWith F desc crs C (F.sampleExp κ desc)
 
 end Cslib.Crypto.Protocols.UC
+
+end
+
+public meta section
+
+/-- Domain `simp` set for `CRSCommitment` evaluation, clamping, and ideal-oracle stepping
+equations, for use with `simp only [crs_commit_simps]`. -/
+register_simp_attr crs_commit_simps
+
+end

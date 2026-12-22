@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 
 /-!
@@ -325,11 +326,6 @@ theorem frameFields_ne_of_length_ne {fs₁ fs₂ : List (List Byte)} {b₁ b₂ 
 
 /-! ### RFC 9497 context string, standalone DSTs, and wire transcripts -/
 
-/-- Encode an ASCII string as a list of `Cslib.Crypto.Byte`, taking each character code modulo
-`256`. Intended for ASCII protocol labels and ciphersuite identifiers. -/
-@[expose] def asciiBytes (s : String) : List Byte :=
-  s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
-
 /-- RFC 9497 mode byte `0x00` for base `OPRF` (locator not verified). -/
 @[expose] def modeOPRF : Byte := 0x00
 
@@ -581,9 +577,7 @@ theorem compositeInput_injective {seed₁ mi₁ zi₁ seed₂ mi₂ zi₂ t : Li
   obtain ⟨ps₂, hps₂, pi₂, hpi₂, pp₂, hpp₂, heq⟩ := h₂
   simp only [List.append_assoc] at heq
   obtain ⟨hseed, hrest₁⟩ := lenPrefixed_append_inj hps₂ hps₁ heq
-  have hilen : pi₂.length = pi₁.length := by rw [i2osp_length hpi₂, i2osp_length hpi₁]
-  obtain ⟨hidxBytes, hrest₂⟩ := List.append_inj hrest₁ hilen
-  have hidx : idx₂ = idx₁ := i2osp_injective (hpi₂.trans (congrArg some hidxBytes)) hpi₁
+  obtain ⟨hidx, hrest₂⟩ := i2osp_append_inj hpi₂ hpi₁ hrest₁
   obtain ⟨hpair, _⟩ := frameFields_append_inj hpp₂ hpp₁ rfl hrest₂
   simp only [List.cons.injEq, and_true] at hpair
   exact ⟨hseed.symm, hidx.symm, hpair.1.symm, hpair.2.symm⟩
