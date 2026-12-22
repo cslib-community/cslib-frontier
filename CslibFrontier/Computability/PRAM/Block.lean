@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Set.Disjoint
+public import Mathlib.Data.Set.Basic
 
 /-!
 # Contiguous blocks of shared memory

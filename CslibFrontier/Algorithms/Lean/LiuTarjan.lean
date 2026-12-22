@@ -40,6 +40,10 @@ diameter zero.
   after any number of rounds at least the largest component diameter *d*.
 
 Together these give `O(min(d, log n))` rounds from the identity.
+
+## References
+
+* [LiuTarjan2022], Algorithm S in §3 and the proof of Theorem 6 in §4.1.
 -/
 
 public section
@@ -89,6 +93,7 @@ theorem hook_isLeast (edge : Vertex → Vertex → Prop) (parent : Vertex → Ve
   · intro c hc
     exact Finset.min'_le _ _ (mem_candidates.mpr hc)
 
+/-- The old parent is always an available candidate, so a hook can only decrease it. -/
 theorem hook_le_parent (edge : Vertex → Vertex → Prop) (parent : Vertex → Vertex) (v : Vertex) :
     hook edge parent v ≤ parent v :=
   (hook_isLeast edge parent v).2 (.inl rfl)
@@ -167,6 +172,7 @@ private theorem flatten_fixed {parent : Vertex → Vertex}
     Vertex → Vertex :=
   shortcut^[Nat.clog 2 n] (hook edge parent)
 
+/-- Hooking followed by flattening preserves order and component membership. -/
 theorem ParentInvariant.round {edge : Vertex → Vertex → Prop} {parent : Vertex → Vertex}
     (h : ParentInvariant edge parent) : ParentInvariant edge (round edge parent) := by
   rw [LiuTarjan.round, shortcut_iterate]

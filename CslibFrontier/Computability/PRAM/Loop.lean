@@ -18,6 +18,7 @@ import Mathlib.Tactic.GCongr
 
 * `Program.FramedSpec.whileWithin` bounds the cost using a decreasing
   invariant index. The program's fuel can be larger than this index.
+* `Program.FramedSpec.whileRead` specializes this to a shared status word.
 * `Program.FramedSpec.repeat` bounds a fixed number of repetitions.
 
 `Usage.loopLimit` includes the final guard even if the body never runs.
@@ -79,6 +80,34 @@ theorem whileWithin {condition : Expr} {Invariant : ℕ → Memory M w → Prop}
         (Usage.thenDo_mono bound (Usage.thenDo_mono cost total)).trans ?_, post⟩
       simp [Usage.le_iff, Usage.loopLimit, Nat.succ_mul]
       omega
+
+/-- For a loop controlled by a shared word, it suffices to reason about its value
+in memory. Each guard costs one read and its address calculation, plus dispatch. -/
+theorem whileRead {Invariant : ℕ → Memory M w → Prop} {body : Usage}
+    (flag : Fin M) (fits : WordRAM.Fits w flag.val)
+    (stop : ∀ ⦃mem⦄, Invariant 0 mem → (mem flag).val = 0)
+    (step : ∀ ⦃k mem⦄, Invariant (k + 1) mem → (mem flag).val ≠ 0 →
+      p.FramedSpec rule mem left body (Invariant k))
+    {k budget : ℕ} (enough : k ≤ budget) (start : Invariant k before) :
+    (p.whileWithin budget (.readAt flag)).FramedSpec rule before left
+      ((⟨3, 3, M + 1⟩ : Usage).loopLimit body k)
+      (fun mem => ∃ j, Invariant j mem ∧ (mem flag).val = 0) := by
+  have read (mem : Memory M w) := Expr.eval_readAt mem flag fits
+  refine (whileWithin (Invariant := Invariant) (condition := .readAt flag)
+    (guard := ⟨3, 3, M + 1⟩) (body := body) (p := p) (rule := rule) (left := left)
+    ?_ ?_ enough start).map ?_
+  · intro i mem inv
+    refine ⟨_, read mem, le_rfl, ?_⟩
+    rintro rfl
+    exact stop inv
+  · intro i mem test inv h ok
+    rw [read mem, Option.some.injEq] at h
+    subst test
+    exact step inv ok
+  · rintro mem ⟨⟨i, inv⟩, test, h, exit⟩
+    rw [read mem, Option.some.injEq] at h
+    subst test
+    exact ⟨i, inv, exit⟩
 
 end Program.FramedSpec
 

@@ -29,7 +29,7 @@ can be omitted without changing the result of parent-connect.
 * `Input.minimum_eq_hook` identifies the minimum at each vertex with its new parent.
   `ProposalLayout.emit_spec` produces the two proposal columns in at most 46 steps.
 * `ProposalLayout.crossingTest_spec` detects a crossing in `O(log(n + e + 1))` steps.
-  Both programs take `O(n + e)` work for *n* vertices and *e* extra edge slots.
+  Both programs take `O(n + e + 1)` work for *n* vertices and *e* extra edge slots.
   The exact bounds are `emitLimit` and `crossingLimit`.
 -/
 
@@ -53,19 +53,19 @@ structure Input (n e : ℕ) where
   enabled : Fin e → Bool
 
 /-- The first endpoint of a representative link or an explicit edge. -/
-@[expose] def Input.source (input : Input n e) : Fin (n + e) → Fin n :=
+private def Input.source (input : Input n e) : Fin (n + e) → Fin n :=
   Fin.addCases id input.left
 
 /-- The second endpoint of a representative link or an explicit edge. -/
-@[expose] def Input.target (input : Input n e) : Fin (n + e) → Fin n :=
+private def Input.target (input : Input n e) : Fin (n + e) → Fin n :=
   Fin.addCases input.previous input.right
 
 /-- Representative links are always active. -/
-@[expose] def Input.active (input : Input n e) : Fin (n + e) → Bool :=
+private def Input.active (input : Input n e) : Fin (n + e) → Bool :=
   Fin.addCases (fun _ => true) input.enabled
 
 /-- Directed edge occurrences before taking the undirected equivalence closure. -/
-@[expose] def Input.Edge (input : Input n e) (a b : Fin n) : Prop :=
+def Input.Edge (input : Input n e) (a b : Fin n) : Prop :=
   ∃ i, input.active i = true ∧ input.source i = a ∧ input.target i = b
 
 /-- The input enumerates every previous representative link and every enabled edge. -/
@@ -86,7 +86,7 @@ private theorem Input.edge_iff (input : Input n e) (a b : Fin n) :
     · exact ⟨i.natAdd n, by simp [Input.active, Input.source, Input.target, active, left, right]⟩
 
 /-- Emit the downward proposal on each enabled edge. -/
-@[expose] def Input.edgeProposal (input : Input n e) (parent : Fin n → Fin n)
+private def Input.edgeProposal (input : Input n e) (parent : Fin n → Fin n)
     (i : Fin (n + e)) : Option (Proposal n) :=
   if input.active i then
     let a := parent (input.source i)
@@ -95,7 +95,7 @@ private theorem Input.edge_iff (input : Input n e) (a b : Fin n) :
   else none
 
 /-- One default per vertex followed by one proposal per edge slot. -/
-@[expose] def Input.proposals (input : Input n e) (parent : Fin n → Fin n) :
+def Input.proposals (input : Input n e) (parent : Fin n → Fin n) :
     Fin (n + (n + e)) → Option (Proposal n) :=
   Fin.addCases (fun v => some ⟨v, parent v⟩) (input.edgeProposal parent)
 
@@ -195,7 +195,8 @@ structure ProposalLayout.Reads (layout : ProposalLayout n e M) (input : Input n 
   /-- Active edge flags. -/
   enabled (i : Fin e) : (memory (layout.graph.flags.cell i)).val = (input.enabled i).toNat
 
-private theorem ProposalLayout.Reads.congr {layout : ProposalLayout n e M} {input : Input n e}
+/-- Input decoding is unchanged when all the source cells are preserved. -/
+theorem ProposalLayout.Reads.congr {layout : ProposalLayout n e M} {input : Input n e}
     {parent : Fin n → Fin n} {before after : Memory M w}
     (reads : layout.Reads input parent before)
     (preserved : ∀ a ∈ layout.sourceCells, after a = before a) :
@@ -219,28 +220,28 @@ private def ProposalLayout.activeFlag (layout : ProposalLayout n e M) : Fin (n +
   Fin.addCases (fun _ => .literal 1) (fun i => .readAt (layout.graph.flags.cell i))
 
 private theorem eval_parentAt {layout : ProposalLayout n e M} {input : Input n e}
-    {parent : Fin n → Fin n} {memory : Memory M w} (width : WordRAM.Fits w M)
+    {parent : Fin n → Fin n} {memory : Memory M w} (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory) {address : Fin M} {v : Fin n}
     (index : (memory address).val = v.val) :
     Evaluates memory (.readIndexed layout.graph.labels.base (.readAt address))
       (parent v).val 5 2 := by
   rw [← reads.parent v]
-  exact (Evaluates.readAt memory address (address.val_lt_of_le width.le)).readIndexed
-    (congrArg (layout.graph.labels.base + ·) index.symm) (Fin.val_lt_of_le _ width.le)
+  exact (Evaluates.readAt memory address (address.val_lt_of_le width)).readIndexed
+    (congrArg (layout.graph.labels.base + ·) index.symm) (Fin.val_lt_of_le _ width)
 
 private theorem sourceParent_eval {layout : ProposalLayout n e M} {input : Input n e}
-    {parent : Fin n → Fin n} {memory : Memory M w} (width : WordRAM.Fits w M)
+    {parent : Fin n → Fin n} {memory : Memory M w} (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory) (i : Fin (n + e)) :
     Evaluates memory (layout.sourceParent i) (parent (input.source i)).val 5 2 := by
   refine Fin.addCases (fun v => ?_) (fun j => ?_) i
   · simp only [ProposalLayout.sourceParent, Input.source, Fin.addCases_left, id_eq]
     rw [← reads.parent v]
-    exact (Evaluates.readAt memory _ (Fin.val_lt_of_le _ width.le)).mono (by decide) (by decide)
+    exact (Evaluates.readAt memory _ (Fin.val_lt_of_le _ width)).mono (by decide) (by decide)
   · simpa only [ProposalLayout.sourceParent, Input.source, Fin.addCases_right] using
       eval_parentAt width reads (reads.left j)
 
 private theorem targetParent_eval {layout : ProposalLayout n e M} {input : Input n e}
-    {parent : Fin n → Fin n} {memory : Memory M w} (width : WordRAM.Fits w M)
+    {parent : Fin n → Fin n} {memory : Memory M w} (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory) (i : Fin (n + e)) :
     Evaluates memory (layout.targetParent i) (parent (input.target i)).val 5 2 := by
   refine Fin.addCases (fun v => ?_) (fun j => ?_) i
@@ -251,7 +252,7 @@ private theorem targetParent_eval {layout : ProposalLayout n e M} {input : Input
 
 private theorem activeFlag_eval {layout : ProposalLayout n e M} {input : Input n e}
     {parent : Fin n → Fin n} {memory : Memory M w}
-    (width : WordRAM.Fits w M) (one : WordRAM.Fits w 1)
+    (width : M ≤ 2 ^ w) (one : WordRAM.Fits w 1)
     (reads : layout.Reads input parent memory) (i : Fin (n + e)) :
     Evaluates memory (layout.activeFlag i) (input.active i).toNat 2 1 := by
   refine Fin.addCases (fun v => ?_) (fun j => ?_) i
@@ -259,7 +260,7 @@ private theorem activeFlag_eval {layout : ProposalLayout n e M} {input : Input n
     exact (Evaluates.literal memory one).mono (by decide) le_rfl
   · simp only [ProposalLayout.activeFlag, Input.active, Fin.addCases_right]
     rw [← reads.enabled j]
-    exact Evaluates.readAt memory _ (Fin.val_lt_of_le _ width.le)
+    exact Evaluates.readAt memory _ (Fin.val_lt_of_le _ width)
 
 private inductive Field where
   | target
@@ -300,14 +301,24 @@ private def ProposalLayout.emitWord (layout : ProposalLayout n e M) (field : Fie
     (fun i => .select (layout.activeFlag i)
       (field.choose (layout.sourceParent i) (layout.targetParent i)) (.literal n))
 
+/-- The enlarged target column leaves room for the disabled-slot index `n`,
+even when every addressable word belongs to the shared memory. -/
+theorem ProposalLayout.sentinel_fits (layout : ProposalLayout n e M) (width : M ≤ 2 ^ w) :
+    WordRAM.Fits w n := by
+  change n < 2 ^ w
+  have := layout.output.target.length_le.trans width
+  have := Nat.two_pow_pos w
+  omega
+
 private theorem emitWord_eval (layout : ProposalLayout n e M) (field : Field)
     {input : Input n e} {parent : Fin n → Fin n} {memory : Memory M w}
-    (width : WordRAM.Fits w M)
+    (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory) (i : Fin (n + (n + e))) :
     Evaluates memory (layout.emitWord field i)
       (((input.proposals parent i).map field.word).getD n) 20 3 := by
-  have one : WordRAM.Fits w 1 := width.of_le (Fin.pos (layout.output.target.cell i))
-  have nFits := width.of_le layout.graph.labels.length_le
+  have positive : 0 < n := Fin.pos (Fin.addCases id input.source i)
+  have nFits := layout.sentinel_fits width
+  have one := nFits.of_le positive
   refine Fin.addCases (fun v => ?_) (fun j => ?_) i
   · simp only [ProposalLayout.emitWord, Input.proposals, Fin.addCases_left,
       Option.map_some, Option.getD_some]
@@ -316,7 +327,7 @@ private theorem emitWord_eval (layout : ProposalLayout n e M) (field : Field)
       exact (Evaluates.literal memory (nFits.of_le v.isLt.le)).mono (by decide) (by decide)
     | candidate =>
       simp only [Field.word, ← reads.parent v]
-      exact (Evaluates.readAt memory _ (Fin.val_lt_of_le _ width.le)).mono (by decide) (by decide)
+      exact (Evaluates.readAt memory _ (Fin.val_lt_of_le _ width)).mono (by decide) (by decide)
   · simp only [ProposalLayout.emitWord, Input.proposals, Fin.addCases_right]
     have test := activeFlag_eval width one reads j
     apply Evaluates.select (t₂ := 17) (r₂ := 3) test
@@ -337,14 +348,14 @@ private def emitFieldLimit (slots M : ℕ) : Usage :=
 
 private theorem emitField_spec (layout : ProposalLayout n e M) (field : Field)
     {P : ℕ} (lanes : n + (n + e) ≤ P) {input : Input n e} {parent : Fin n → Fin n}
-    {memory : Memory M w} (width : WordRAM.Fits w M)
+    {memory : Memory M w} (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory) (rule : WriteRule) :
     (layout.emitField field : Program P).FramedSpec rule memory
       (Set.range (field.block layout.output).cell) (emitFieldLimit (n + (n + e)) M)
       (fun m => ∀ i, (m ((field.block layout.output).cell i)).val =
         (((input.proposals parent i).map field.word).getD n)) := by
   exact (field.block layout.output).write_spec lanes
-    (fun _ => Fin.val_lt_of_le _ width.le)
+    (fun _ => Fin.val_lt_of_le _ width)
     (emitWord_eval layout field width reads) rule
 
 /-- One snapshot stage writes the targets and the next writes the candidates. -/
@@ -360,7 +371,7 @@ def ProposalLayout.emit (layout : ProposalLayout n e M) {P : ℕ} : Program P :=
 the corresponding target/candidate pairs in disjoint output columns. -/
 theorem ProposalLayout.emit_spec (layout : ProposalLayout n e M) {P : ℕ}
     (lanes : n + (n + e) ≤ P) {input : Input n e} {parent : Fin n → Fin n}
-    {memory : Memory M w} (width : WordRAM.Fits w M)
+    {memory : Memory M w} (width : M ≤ 2 ^ w)
     (reads : layout.Reads input parent memory)
     (targetsSeparate : Disjoint (Set.range layout.output.target.cell) layout.sourceCells)
     (columnsSeparate : Disjoint (Set.range layout.output.candidate.cell)
@@ -399,7 +410,7 @@ private def ProposalLayout.crossesCode (layout : ProposalLayout n e M) (i : Fin 
     (.literal 0)
 
 private theorem crossesCode_eval {layout : ProposalLayout n e M} {input : Input n e}
-    {parent : Fin n → Fin n} {memory : Memory M w} (width : Fits w M) (one : Fits w 1)
+    {parent : Fin n → Fin n} {memory : Memory M w} (width : M ≤ 2 ^ w) (one : Fits w 1)
     (reads : layout.Reads input parent memory) (i : Fin (n + e)) :
     Evaluates memory (layout.crossesCode i) (input.crosses parent i).toNat 16 3 := by
   have flag := activeFlag_eval width one reads i
@@ -433,7 +444,7 @@ private def Input.crossingPair (input : Input n e) (parent : Fin n → Fin n) (p
     if h : secondEdge (n + e) i.val < n + e then input.crosses parent ⟨_, h⟩ else false
 
 private theorem crossingLane_eval {layout : ProposalLayout n e M} {input : Input n e}
-    {parent : Fin n → Fin n} {memory : Memory M w} (width : Fits w M) (one : Fits w 1)
+    {parent : Fin n → Fin n} {memory : Memory M w} (width : M ≤ 2 ^ w) (one : Fits w 1)
     (reads : layout.Reads input parent memory) (positive : 0 < n + e)
     (i : Fin (2 ^ (n + e).log2)) :
     Evaluates memory (layout.crossingLane positive i) (input.crossingPair parent positive i).toNat
@@ -507,7 +518,7 @@ agrees with the initial snapshot. -/
 theorem ProposalLayout.crossingTest_spec (layout : ProposalLayout n e M) (positive : 0 < n + e)
     (scratch : Block (2 ^ (n + e).log2) M) (lanes : 2 ^ (n + e).log2 ≤ P)
     (rule : WriteRule) {input : Input n e} {parent : Fin n → Fin n} {memory : Memory M w}
-    (width : Fits w M) (reads : layout.Reads input parent memory) :
+    (width : M ≤ 2 ^ w) (reads : layout.Reads input parent memory) :
     let root := scratch.cell ⟨0, Nat.two_pow_pos _⟩
     (layout.crossingTest positive scratch : Program P).FramedSpec rule memory
       (Set.range scratch.cell) (crossingLimit n e M) (fun after => (after root).val ≤ 1 ∧
@@ -516,9 +527,9 @@ theorem ProposalLayout.crossingTest_spec (layout : ProposalLayout n e M) (positi
   let q := 2 ^ (n + e).log2
   have qBound : q ≤ n + e := Nat.log2_self_le positive.ne'
   have logBound : (n + e).log2 ≤ q := Nat.lt_two_pow_self.le
-  have one : Fits w 1 := width.of_le (le_trans (Nat.two_pow_pos _) scratch.length_le)
-  have fits := scratch.bounds.trans width.le
-  have start := scratch.write_spec lanes (fun _ => Fin.val_lt_of_le _ width.le)
+  have one := (layout.sentinel_fits width).of_le (Fin.pos (input.source ⟨0, positive⟩))
+  have fits := scratch.bounds.trans width
+  have start := scratch.write_spec lanes (fun _ => Fin.val_lt_of_le _ width)
     (crossingLane_eval width one reads positive) rule
   unfold crossingTest
   refine (start.seqWithin Set.Subset.rfl

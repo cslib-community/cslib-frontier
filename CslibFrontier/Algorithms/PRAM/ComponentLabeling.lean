@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PRAM.Block
 public import CslibFrontier.Computability.PRAM.Specification
 public import Mathlib.Logic.Relation
+public import Mathlib.Order.Setoid.Basic
 import CslibFrontier.Computability.PRAM.BlockWrite
 
 /-!
@@ -55,7 +56,8 @@ structure Layout (n e M : ℕ) where
     (label : Fin n → Fin n) : Prop :=
   (∀ i, (memory (layout.labels.cell i)).val = (label i).val) ∧ ∀ i, label (label i) = label i
 
-/-- Each edge record holds two vertex IDs and a Boolean flag. -/
+/-- Every slot holds two vertex IDs and a Boolean flag, even when disabled.
+Consequently a graph with no vertices must have no edge slots. -/
 @[expose] def Layout.ValidEdges (layout : Layout n e M) (memory : Memory M w) : Prop :=
   ∀ j, (memory (layout.left.cell j)).val < n ∧ (memory (layout.right.cell j)).val < n ∧
     (memory (layout.flags.cell j)).val ≤ 1
@@ -76,7 +78,7 @@ structure Backend (layout : Layout n e M) (scratch : Set (Fin M)) (rule : WriteR
   limit : Usage
   /-- The returned flat labels represent exactly the new components. -/
   correct : ∀ {memory : Memory M w} {label : Fin n → Fin n},
-    Fits w M → layout.ReadsFlatLabels memory label → layout.ValidEdges memory →
+    M ≤ 2 ^ w → layout.ReadsFlatLabels memory label → layout.ValidEdges memory →
     code.FramedSpec rule memory (Set.range layout.labels.cell ∪ scratch) limit
       (fun after => ∃ next, layout.ReadsFlatLabels after next ∧
         Setoid.ker next = EqvGen.setoid (fun a b => label a = b ∨ layout.EnabledEdge memory a b))
@@ -93,7 +95,7 @@ def Layout.initialize (layout : Layout n e M) : Program P :=
 /-- The initialization writes identity labels and enables every edge, leaving the
 two endpoint columns intact. -/
 theorem Layout.initialize_spec (layout : Layout n e M) (hVertices : n ≤ P) (hEdges : e ≤ P)
-    (width : Fits w M) (rule : WriteRule) (memory : Memory M w)
+    (width : M ≤ 2 ^ w) (rule : WriteRule) (memory : Memory M w)
     (separate : Disjoint (Set.range layout.labels.cell) (Set.range layout.flags.cell))
     (endpoints : Disjoint (Set.range layout.labels.cell ∪ Set.range layout.flags.cell)
       (Set.range layout.left.cell ∪ Set.range layout.right.cell)) :
@@ -103,34 +105,34 @@ theorem Layout.initialize_spec (layout : Layout n e M) (hVertices : n ≤ P) (hE
         (after (layout.flags.cell j)).val = 1 ∧
           after (layout.left.cell j) = memory (layout.left.cell j) ∧
           after (layout.right.cell j) = memory (layout.right.cell j)) := by
-  have hVertex (i : Fin n) : Fits w i.val := width.of_le <|
-    (Nat.le_add_left _ _).trans (layout.labels.cell i).isLt.le
-  have hFlag (j : Fin e) : Fits w 1 := width.of_le <| by
-    have := j.isLt
-    have := layout.flags.bounds
-    omega
-  obtain ⟨first, run₁, frame₁, cost₁, hLabels⟩ :=
-    layout.labels.write_spec hVertices (fun _ => Fin.val_lt_of_le _ width.le)
-      (fun i => Evaluates.literal memory (hVertex i)) rule
-  obtain ⟨out, run₂, frame₂, cost₂, hFlags⟩ :=
-    layout.flags.write_spec hEdges (fun _ => Fin.val_lt_of_le _ width.le)
-      (fun j => Evaluates.literal first.memory (hFlag j)) rule
-  have frame := frame₁.union frame₂
-  refine ⟨_, Program.run_seq run₁ run₂, frame, Usage.thenDo_mono cost₁ cost₂,
-    ⟨?_, fun _ => rfl⟩, ?_⟩
-  · intro i
-    rw [frame₂.eqOn separate.symm ⟨i, rfl⟩]
-    exact hLabels i
-  · intro j
-    exact ⟨hFlags j,
-      frame.eqOn endpoints (Or.inl ⟨j, rfl⟩),
-      frame.eqOn endpoints (Or.inr ⟨j, rfl⟩)⟩
+  have hVertex (i : Fin n) : Fits w i.val :=
+    Fin.val_lt_of_le i (layout.labels.length_le.trans width)
+  have hFlag (j : Fin e) : Fits w 1 := by
+    have ne : layout.flags.cell j ≠ layout.left.cell j := fun eq =>
+      Set.disjoint_left.mp endpoints (.inr ⟨j, rfl⟩) (.inl ⟨j, eq.symm⟩)
+    have := (layout.flags.cell j).isLt
+    have := (layout.left.cell j).isLt
+    exact lt_of_lt_of_le (by omega : 1 < M) width
+  have labels := layout.labels.write_spec hVertices (fun _ => Fin.val_lt_of_le _ width)
+    (fun i => Evaluates.literal memory (hVertex i)) rule
+  have flags (m : Memory M w) := layout.flags.write_spec hEdges (fun _ => Fin.val_lt_of_le _ width)
+    (fun j => Evaluates.literal m (hFlag j)) rule
+  refine (labels.seq (post := fun m => layout.ReadsFlatLabels m id ∧
+    ∀ j, (m (layout.flags.cell j)).val = 1) ?_).withFrame.map ?_
+  · intro m stored
+    refine (flags m).withFrame.map ?_
+    rintro after ⟨frame, enabled⟩
+    exact ⟨⟨fun i => (congrArg Subtype.val (frame.eqOn separate.symm ⟨i, rfl⟩)).trans (stored i),
+      fun _ => rfl⟩, enabled⟩
+  · rintro after ⟨frame, flat, enabled⟩
+    exact ⟨flat, fun j => ⟨enabled j, frame.eqOn endpoints (.inl ⟨j, rfl⟩),
+      frame.eqOn endpoints (.inr ⟨j, rfl⟩)⟩⟩
 
 /-- Starting with identity labels and all-one flags gives the components
 of the original unflagged edge list. -/
 theorem Backend.run_from_edges {layout : Layout n e M} {scratch : Set (Fin M)}
     {rule : WriteRule} (backend : Backend layout scratch rule P w)
-    (hVertices : n ≤ P) (hEdges : e ≤ P) (width : Fits w M) (memory : Memory M w)
+    (hVertices : n ≤ P) (hEdges : e ≤ P) (width : M ≤ 2 ^ w) (memory : Memory M w)
     (separate : Disjoint (Set.range layout.labels.cell) (Set.range layout.flags.cell))
     (endpoints : Disjoint (Set.range layout.labels.cell ∪ Set.range layout.flags.cell)
       (Set.range layout.left.cell ∪ Set.range layout.right.cell))
@@ -143,7 +145,8 @@ theorem Backend.run_from_edges {layout : Layout n e M} {scratch : Set (Fin M)}
         Setoid.ker next = EqvGen.setoid (fun a b => ∃ j,
           (memory (layout.left.cell j)).val = a.val ∧
             (memory (layout.right.cell j)).val = b.val)) := by
-  have initialized := layout.initialize_spec hVertices hEdges width rule memory separate endpoints
+  have initialized :=
+    layout.initialize_spec hVertices hEdges width rule memory separate endpoints
   refine (initialized.seq (right := Set.range layout.labels.cell ∪ scratch) ?_).mono ?_
     le_rfl (fun {_} h => h)
   · intro prepared hp

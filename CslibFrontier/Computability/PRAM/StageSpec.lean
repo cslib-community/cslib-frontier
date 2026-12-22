@@ -107,6 +107,18 @@ theorem select {condition yes no : Expr}
   exact ⟨_, Expr.eval_select_of_eval evalTest evalData, rfl,
     Nat.add_le_add (Nat.succ_le_succ ht) jt, max_le_max hr jr⟩
 
+/-- A branching lane charges the test, the branch instruction and only the selected lane. -/
+theorem branch {condition : Expr} {yes no : Lane} {value : Option (Write M w)}
+    (test : Evaluates memory condition a t₁ r₁)
+    (chosen : ∃ result, (if a = 0 then no else yes).eval memory = some result ∧
+      result.value = value ∧ result.steps ≤ t₂ ∧ result.registers ≤ r₂) :
+    ∃ result, (Lane.branch condition yes no).eval memory = some result ∧
+      result.value = value ∧ result.steps ≤ t₁ + 1 + t₂ ∧ result.registers ≤ max r₁ r₂ := by
+  obtain ⟨test, evalTest, rfl, ht, hr⟩ := test
+  obtain ⟨data, evalData, rfl, jt, jr⟩ := chosen
+  exact ⟨_, Lane.eval_branch_of_eval evalTest evalData, rfl,
+    Nat.add_le_add (Nat.succ_le_succ ht) jt, max_le_max hr jr⟩
+
 /-- The address remains live in a register while the value is evaluated. -/
 theorem store (address : Evaluates memory first a t₁ r₁)
     (value : Evaluates memory second b t₂ r₂) (inside : a < M) :
