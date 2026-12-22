@@ -14,7 +14,7 @@ import CslibFrontier.Tactic.Fits
 # Initial register bounds for the child dart table
 
 `initial_bounded` checks the registers of one orientation from bounds on
-the public dimensions, the allocated tables and the end of the scratch area.
+the public dimensions, the allocated tables and the starting addresses of the arrays.
 -/
 
 public section
@@ -54,14 +54,14 @@ private theorem endpoint_initial_bounded {w n j r arcs slotBase descBase base : 
 /-- Either layout bit gives a bounded initial state for one pass of the dart producer. -/
 theorem initial_bounded {w n j r out positions arcs slotBase descBase base : ℕ}
     (k : ℕ) (T : Tables) (flag : Bool) (mem : ℕ → ℕ) (hm : ∀ a, Fits w (mem a))
-    (alloc : T.Allocated n (2 ^ j) base) (slotEnd : slotBase ≤ base) (descEnd : descBase ≤ base)
-    (arena : Fits w (dartBase base positions arcs + arcs))
+    (alloc : T.Allocated n (2 ^ j) base) (slotFit : Fits w slotBase) (descFit : Fits w descBase)
+    (dartFit : Fits w (dartBase base positions arcs))
     (outFit : Fits w out) (oldArcs : Fits w (arcCount n j r))
     (span : Fits w (2 ^ shrinkBits j r))
     (padding : Fits w (8 * arcCount n j r * out)) :
     (NativeChildDartTable.initial k n j r out positions arcs slotBase descBase base T flag
       mem).Bounded w := by
-  unfold dartBase NativeChildRankProducer.rankBase at arena
+  unfold dartBase NativeChildRankProducer.rankBase at dartFit
   have minBits : 3 ≤ shrinkBits j r := by
     have := Nat.two_pow_pos j
     unfold shrinkBits
@@ -70,7 +70,7 @@ theorem initial_bounded {w n j r out positions arcs slotBase descBase base : ℕ
     span.of_le ((show 6 ≤ 2 ^ 3 by decide).trans (Nat.pow_le_pow_right (by decide) minBits))
   have hStart :
       (NativeEndpointRows.initial T j r flag arcs slotBase descBase base mem).Bounded w :=
-    endpoint_initial_bounded T flag mem hm alloc (by fits) (by fits) (by fits) (by fits) span six
+    endpoint_initial_bounded T flag mem hm alloc (by fits) slotFit descFit (by fits) span six
   have laneFit : Fits w (2 ^ r) :=
     span.of_le (Nat.pow_le_pow_right (by decide) (by unfold shrinkBits; omega))
   have high : Fits w (residualStart j) := span.of_le
