@@ -35,6 +35,26 @@ The three input cursors advance in bits, shrinking words and refresh words respe
       indexWords := volume / block * ur
       nextState := volume / divisor }
 
+/-- Decode both word counts and the next position count from a single volume. -/
+theorem volumeStep {K D : Type} [Fintype D] (T : BlockTables K D) (n s : ℕ) :
+    let volume := n * 2 ^ laneBits T.port s T.degrees
+    let copies := volume / 2 ^ laneBits T.port 0 T.degrees
+    copies * (guessRows T.port 0 T.degrees 1 * 8) = guessRows T.port s T.degrees n * 8 ∧
+    copies * (T.nextBases 1 * Fintype.card D) = T.nextBases n * 2 ^ s * Fintype.card D ∧
+    volume / divisor T.degrees = T.nextBases n * 2 ^ s := by
+  intro volume copies
+  have smaller : volume / divisor T.degrees = T.nextBases n * 2 ^ s := by
+    unfold volume
+    rw [T.positions_eq, Nat.mul_div_cancel _ (divisor_pos _)]
+  obtain ⟨guesses, indices⟩ := selectionCounts T.port s T.degrees n (Fintype.card D)
+  have refresh : copies * (T.nextBases 1 * Fintype.card D) =
+      T.nextBases n * 2 ^ s * Fintype.card D := by
+    unfold BlockTables.nextBases
+    dsimp only [copies, volume]
+    rw [Nat.mul_assoc (beforeRefresh _ 1), indices]
+    ac_rfl
+  exact ⟨guesses, refresh, smaller⟩
+
 /-- The block divisor updates the position count and a separate fixed lane factor
 recovers both private lengths, including for schedules with zero base vertices. -/
 theorem volumeRows_eq {K D : Type} [Fintype D] (T : BlockTables K D)
@@ -47,18 +67,7 @@ theorem volumeRows_eq {K D : Type} [Fintype D] (T : BlockTables K D)
   | zero => rfl
   | succ k ih =>
     let s := T.inputLanes r k
-    let volume := n * 2 ^ laneBits T.port s T.degrees
-    let copies := volume / 2 ^ laneBits T.port 0 T.degrees
-    have smaller : volume / divisor T.degrees = T.nextBases n * 2 ^ s := by
-      unfold volume
-      rw [T.positions_eq, Nat.mul_div_cancel _ (divisor_pos _)]
-    obtain ⟨guesses, indices⟩ := selectionCounts T.port s T.degrees n (Fintype.card D)
-    have refresh : copies * (T.nextBases 1 * Fintype.card D) =
-        T.nextBases n * 2 ^ s * Fintype.card D := by
-      unfold BlockTables.nextBases
-      dsimp only [copies, volume]
-      rw [Nat.mul_assoc (beforeRefresh _ 1), indices]
-      ac_rfl
+    obtain ⟨guesses, refresh, smaller⟩ := volumeStep T n s
     rw [volumeRows, rows, rowsFrom, rowsFrom, BlockTables.inputLanes]
     erw [guesses, refresh, smaller]
     dsimp only [s]
