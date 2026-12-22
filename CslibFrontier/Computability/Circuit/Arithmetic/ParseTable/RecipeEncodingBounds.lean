@@ -26,7 +26,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 open Turing Turing.MultiTapeTM
 
 /-- A framed list of at most `S` entries, each at most `c * (S + 1) ^ k` long. -/
-theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
+private theorem length_encList_le_pow {α : Type} (enc : α ↪ List Bool) {l : List α} {S c k : ℕ}
     (hl : l.length ≤ S) (h : ∀ a ∈ l, (enc a).length ≤ c * (S + 1) ^ k) :
     (encList enc l).length ≤ (2 * c + 1) * (S + 1) ^ (k + 1) := by
   have := length_encList_le_mul enc (Nat.le_succ_of_le hl) h
@@ -62,7 +62,7 @@ private theorem length_encList_srcs_le {S : ℕ} {ls : List (List Src)} (hl : ls
   length_encList_le_pow (encList eSrc) (c := 7) (k := 2) hl fun l hl =>
     length_encList_eSrc_le (h l hl)
 
-/-- A selector map whose numbers, tables and source lists are bounded by `S`. -/
+/-- A selector map whose numbers, encoded tables and source lists are bounded by `S`. -/
 structure SelectorMap.Small (S : ℕ) (d : SelectorMap) : Prop where
   copies : d.copies ≤ S
   headerBits : d.headerBits ≤ S
