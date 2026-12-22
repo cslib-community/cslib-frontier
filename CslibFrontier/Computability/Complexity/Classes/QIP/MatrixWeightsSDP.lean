@@ -576,28 +576,9 @@ private theorem isDensityMatrix_traceNormalize_of_approx {ι : Type*} [Fintype �
     (happrox : ∀ t < T, ‖W t - NormedSpace.exp (mmwuLogPotential ε G t)‖ ≤ η)
     {t : ℕ} (ht : t < T) :
     (W t).PosDef ∧ IsDensityMatrix (traceNormalize (W t)) := by
-  have hH_herm : (mmwuLogPotential ε G t).IsHermitian :=
-    isHermitian_mmwuLogPotential ε fun s hs => hG_herm s (hs.trans ht)
-  have hH_norm : ‖mmwuLogPotential ε G t‖ ≤ ε * t :=
-    l2_opNorm_mmwuLogPotential_le hε0.le fun s hs => hG_norm s (hs.trans ht)
-  have ht1 : (t : ℝ) + 1 ≤ (T : ℝ) := by exact_mod_cast Nat.succ_le_of_lt ht
-  have hexp_le : Real.exp (-(ε * T)) ≤ Real.exp (-ε) * Real.exp (-(ε * t)) := by
-    rw [← Real.exp_add]
-    exact Real.exp_le_exp.mpr (by nlinarith)
-  have hε_exp : ε * Real.exp (-ε) < 1 := by
-    have h1 : ε < Real.exp ε := by linarith [Real.add_one_le_exp ε]
-    calc ε * Real.exp (-ε) < Real.exp ε * Real.exp (-ε) :=
-          mul_lt_mul_of_pos_right h1 (Real.exp_pos _)
-      _ = 1 := by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-  have hη_lt : η < Real.exp (-(ε * t)) := by
-    calc η ≤ (ε / 3) * Real.exp (-(ε * T)) := hη
-      _ ≤ (ε / 3) * (Real.exp (-ε) * Real.exp (-(ε * t))) :=
-          mul_le_mul_of_nonneg_left hexp_le (by positivity)
-      _ = ((ε / 3) * Real.exp (-ε)) * Real.exp (-(ε * t)) := by ring
-      _ < 1 * Real.exp (-(ε * t)) :=
-          mul_lt_mul_of_pos_right (by linarith) (Real.exp_pos _)
-      _ = Real.exp (-(ε * t)) := one_mul _
-  have hpd := posDef_of_l2_opNorm_sub_exp_lt hH_herm (hW_herm t ht) hH_norm hη_lt (happrox t ht)
+  have hpd := posDef_of_mmwuLogPotential_approx hε0 ht
+    (fun s hs => hG_herm s (hs.trans ht)) (fun s hs => hG_norm s (hs.trans ht))
+    (hW_herm t ht) hη (happrox t ht)
   exact ⟨hpd, ⟨posSemidef_traceNormalize hpd.posSemidef, trace_traceNormalize hpd⟩⟩
 
 private theorem qip3MMWU_iterate_isDensityMatrix (V : QIPVerifier 3 VReg MReg) {c s η : ℝ}
