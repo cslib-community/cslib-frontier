@@ -194,7 +194,7 @@ register_result "syntactic-classes-of-codes" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 8.2 (1)–(3)",
-      locator := "Section 8, p. 574 (definitions pp. 567–568 and Table 8.1, p. 570)" }
+      locator := "Section 8, p. 574 (definitions pp. 552–553 and 567–568)" }
   ]
   theorems := [
     Cslib.Language.isAntichain_oShuffle_preimage_homSyntacticMonoid,
@@ -208,7 +208,15 @@ register_result "syntactic-classes-of-codes" where
     Cslib.Language.OShuffle.append_append,
     Cslib.Language.preimage_homSyntacticMonoid_zero_counterexample
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21040 at commit \
+    200cc04770 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 552–553, 567–568, 570 and 574 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it accepted the dropped `L ⊆ X⁺`, finite-alphabet and `|X| > 1` \
+    premises, the index n = 0 and the reading of `m ≠ 0`, and suggested the definition \
+    locator pp. 552–553 adopted here: \
+    https://github.com/cslib-community/cslib-frontier/pull/21040#issuecomment-7972312645; \
+    agent review, not human review."
   scope := "Proves Theorem 8.2: for a language `L` and an element `m` of its syntactic monoid \
     that is neither the identity nor a zero, the syntactic class `σ_L⁻¹(m)` (the preimage of \
     `{m}` under `L.homSyntacticMonoid ∘ ofList`) contains no empty word and (1) is an \
