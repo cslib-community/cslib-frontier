@@ -41,20 +41,12 @@ private abbrev position : Fin 7 := 0
 private abbrev zero : Fin 7 := 1
 private abbrev one : Fin 7 := 2
 
-/-- The opcode of the selected instruction. -/
-abbrev opcode : Fin 7 := 3
+private abbrev opcode : Fin 7 := 3
+private abbrev first : Fin 7 := 4
+private abbrev second : Fin 7 := 5
+private abbrev third : Fin 7 := 6
 
-/-- The first operand of the selected instruction. -/
-abbrev first : Fin 7 := 4
-
-/-- The second operand of the selected instruction. -/
-abbrev second : Fin 7 := 5
-
-/-- The third operand of the selected instruction. -/
-abbrev third : Fin 7 := 6
-
-/-- The opcode and three operands in the four output registers. -/
-@[expose] def output (x : Data 7) : Uniform.Record :=
+private def output (x : Data 7) : Uniform.Record :=
   ⟨x.regs opcode, x.regs first, x.regs second, x.regs third⟩
 
 /-- The instruction fields fit the word width. -/
@@ -142,12 +134,12 @@ private def absent : Code .exact 7 := ram_exact[
   third ← #0 ]
 
 /-- One serialized lookup program, with no program-dependent instructions. -/
-def code : Code .exact 7 := .branch (.lt pointer limit) readFields absent
+private def code : Code .exact 7 := .branch (.lt pointer limit) readFields absent
 
 /-- The fixed lookup costs at most twelve native ticks and frames the entire memory. -/
 private theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .exact r)) (pc : ℕ)
     (x : Data 7) (ready : Ready L pc x) (img : Image L p x.mem)
-    (room : ∀ i < L.count, Fits m (L.base + 4 * i + 3)) :
+    (room : pc < L.count → Fits m (L.base + 4 * pc + 3)) :
     ∃ y, ExecWithin m code x y 12 ∧ y.mem = x.mem ∧
       output y = fields p[pc]? := by
   obtain ⟨hPC, hBase, hCount⟩ := ready
@@ -157,7 +149,7 @@ private theorem exec_from {r m : ℕ} (L : Layout) (p : List (Jobs.Instruction .
     change x.regs 0 < x.regs 2 ↔ _
     rw [hPC, hCount]
   by_cases active : pc < L.count
-  · have room := room pc active
+  · have room := room active
     let i : Fin p.length := ⟨pc, hLen ▸ active⟩
     let f := fields (some p[i])
     let addr := L.base + 4 * pc
@@ -225,17 +217,19 @@ def code : Code .exact 15 :=
   (PackedFieldScan.initial atPc k mem).banks ![0, L.base, L.count, 0, 0, 0, 0]
 
 /-- Read back the result of the native instruction lookup. -/
-@[expose] def output (x : Data 15) : Uniform.Record := Fetch.output (x.comap (Fin.natAdd 8))
+@[expose] def output (x : Data 15) : Uniform.Record :=
+  ⟨x.regs 11, x.regs 12, x.regs 13, x.regs 14⟩
 
 /-- Read and fetch with the serialized program, preserving the entire physical memory. -/
 theorem exec_readback {r m k : ℕ} (L : ProgramTape.Layout)
     (p : List (Jobs.Instruction .exact r))
     (atPc : ℕ) (mem : ℕ → ℕ) (wide : k ≤ m) (room : Fits m (atPc + k))
-    (img : ProgramTape.Image L p mem) (addr : ∀ i < L.count, Fits m (L.base + 4 * i + 3)) :
+    (img : ProgramTape.Image L p mem) :
     let pc := (BitString.equivFin k (PackedFieldScan.bits mem atPc k)).val
+    (pc < L.count → Fits m (L.base + 4 * pc + 3)) →
     ∃ y, ExecWithin m code (initial L atPc k mem) y (11 * k + (12 + 3)) ∧
       y.mem = mem ∧ output y = fields p[pc]? := by
-  intro pc
+  intro pc addr
   let x := initial L atPc k mem
   have hj : fetchBank.Injective := Fin.natAdd_injective _ _
   obtain ⟨a, ha, ham, hap, _, _⟩ := PackedFieldScan.exec atPc k mem room wide
@@ -264,6 +258,26 @@ theorem exec_readback {r m k : ℕ} (L : ProgramTape.Layout)
   refine ⟨y, (runB.seq (runC.seq runY)).mono (by omega), hdm.trans hCmem, ?_⟩
   change Fetch.output (y.comap fetchBank) = _
   rw [Data.comap_extend hj d c, hval]
+
+-- One bit precedes a one-instruction image. The cell 1 selects the first missing row.
+-- Every other value, including 2, scans as zero and retrieves the instruction.
+example (cell : ℕ) :
+    let p : List (Jobs.Instruction .exact 1) := [.beginJob]
+    let mem := (Data.init ([cell] ++ ProgramTape.words p) : Data 15).mem
+    ∃ y, ExecWithin 5 code (initial ⟨2, 1⟩ 1 1 mem) y 26 ∧ y.mem = mem ∧
+      output y = if cell = 1 then Uniform.noRecord else ⟨21, 0, 0, 0⟩ := by
+  intro p mem
+  have img : ProgramTape.Image ⟨2, 1⟩ p mem := ProgramTape.image_init (s := 15) [cell] p
+  have pc : (BitString.equivFin 1 (PackedFieldScan.bits mem 1 1)).val =
+      (decide (cell = 1)).toNat := by
+    have h : mem 1 = cell := by simp [mem, Data.init_mem_succ]
+    rw [BitString.val_equivFin_eq_sum]
+    simp [PackedFieldScan.bits, h]
+  obtain ⟨y, run, hm, ho⟩ := exec_readback (m := 5) (k := 1) ⟨2, 1⟩ p 1 mem
+    (by decide) (by decide) img (by rw [pc]; by_cases hc : cell = 1 <;> simp [hc, Fits])
+  refine ⟨y, run, hm, ?_⟩
+  rw [ho, pc]
+  by_cases hc : cell = 1 <;> simp [hc, p, fields]
 
 end FromRow
 
