@@ -52,30 +52,22 @@ namespace Cslib.Electrical
 namespace Element
 
 /-- Opening a loop at a controlled source does not depend on its gain. -/
-theorem openLoop_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) (k : ℕ) :
+private theorem openLoop_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) (k : ℕ) :
     (e.withValue v).openLoop k = e.openLoop k := by
   cases e <;> simp_all [isControlled, withValue, openLoop]
 
 /-- The gain of a controlled source with its value set to `v` is `v`. -/
-theorem gain_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) :
+private theorem gain_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) :
     (e.withValue v).gain = v := by
   cases e <;> simp_all [isControlled, withValue, gain]
 
 /-- Setting the value keeps an element controlled (or not). -/
-theorem isControlled_withValue (e : Element) (v : ℚ) :
+private theorem isControlled_withValue (e : Element) (v : ℚ) :
     (e.withValue v).isControlled = e.isControlled := by
   cases e <;> rfl
 
-/-- Setting the value keeps the positive control node. -/
-theorem stamp_cp_withValue (e : Element) (v : ℚ) : (e.withValue v).stamp.cp = e.stamp.cp := by
-  cases e <;> rfl
-
-/-- Setting the value keeps the negative control node. -/
-theorem stamp_cn_withValue (e : Element) (v : ℚ) : (e.withValue v).stamp.cn = e.stamp.cn := by
-  cases e <;> rfl
-
 /-- The well-formedness of a controlled source does not depend on its gain. -/
-theorem check_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) (n m : ℕ) :
+private theorem check_withValue {e : Element} (h : e.isControlled = true) (v : ℚ) (n m : ℕ) :
     (e.withValue v).check n m = e.check n m := by
   cases e <;> simp_all [isControlled, withValue, check]
 
@@ -118,17 +110,25 @@ theorem loopNetlist_withBranchValue (h : (c.branch b).elem.isControlled = true) 
   simp only [branch, List.getD_eq_getElem?_getD, hbr, Option.getD_some] at h
   exact h
 
+private theorem lt_length_of_isControlled (h : (c.branch b).elem.isControlled = true) :
+    b < c.branches.length := by
+  by_contra hb
+  have hnone : c.branches[b]? = none := List.getElem?_eq_none (Nat.le_of_not_lt hb)
+  simp only [branch, List.getD_eq_getElem?_getD, hnone, Option.getD_none] at h
+  exact Bool.false_ne_true (Eq.trans (by rfl : (default : Branch).elem.isControlled = false).symm h)
+
 /-- The probe of the loop does not depend on the gain. -/
-theorem loopProbe_withBranchValue (hb : b < c.branches.length) :
+theorem loopProbe_withBranchValue (c : Netlist) (b : ℕ) (v : ℚ) :
     (c.withBranchValue b v).loopProbe b = c.loopProbe b := by
-  simp [loopProbe, branch_withBranchValue v hb, Element.stamp_cp_withValue,
-    Element.stamp_cn_withValue]
+  by_cases hb : b < c.branches.length
+  · simp [loopProbe, branch_withBranchValue v hb,
+      (Element.stamp_ports_withValue _ v).1, (Element.stamp_ports_withValue _ v).2.1]
+  · simp [loopProbe, withBranchValue, branch, List.getD_eq_getElem?_getD, hb]
 
 /-- The gain of the source is the new value. -/
-theorem loopGain_withBranchValue (hb : b < c.branches.length)
-    (h : (c.branch b).elem.isControlled = true) :
+theorem loopGain_withBranchValue (h : (c.branch b).elem.isControlled = true) :
     (c.withBranchValue b v).loopGain b = v := by
-  simp [loopGain, branch_withBranchValue v hb, Element.gain_withValue h]
+  simp [loopGain, branch_withBranchValue v (lt_length_of_isControlled h), Element.gain_withValue h]
 
 /-- Changing the gain of a controlled source keeps the netlist well formed. -/
 theorem check_withBranchValue (h : (c.branch b).elem.isControlled = true) (hc : c.check = true) :
@@ -182,13 +182,13 @@ private theorem loopTF_congr {N N' : Netlist} (hN : N = N') {p p' : Probe} (hp :
 
 /-- **The return ratio scales with the gain**: with the value `k` of the controlled source `b`
 changed to `v`, `k T_v (s) = v T_k (s)` for the same certificate, at every `s`. -/
-theorem returnRatio_withBranchValue (hb : b < c.branches.length)
-    (h : (c.branch b).elem.isControlled = true) (cert : LoopCert) (v : ℚ) (s : ℂ) :
+theorem returnRatio_withBranchValue (h : (c.branch b).elem.isControlled = true)
+    (cert : LoopCert) (v : ℚ) (s : ℂ) :
     (c.loopGain b : ℂ) * (c.withBranchValue b v).returnRatio b cert s =
       v * c.returnRatio b cert s := by
-  have key := loopTF_congr (loopNetlist_withBranchValue v h) (loopProbe_withBranchValue v hb)
+  have key := loopTF_congr (loopNetlist_withBranchValue v h) (loopProbe_withBranchValue c b v)
     cert s (Fin.last (c.withBranchValue b v).inputs) (Fin.last c.inputs) rfl
-  simp only [returnRatio, loopGain_withBranchValue v hb h]
+  simp only [returnRatio, loopGain_withBranchValue v h]
   rw [key]
   ring
 
@@ -203,19 +203,21 @@ check of `cert.loopLTI c b` accepts the gain factors `[κ₁, κ₂]`, the sourc
 value `k`, and `v ∈ [κ₁ k, κ₂ k]`, then every gain crossover `ω > 0` of the return ratio of the
 netlist with the value of `b` set to `v` lies in `[ω₁, ω₂]` and has phase margin at least
 `arctan t`. -/
-theorem phaseMargin_withBranchValue (h : cert.check c b = true) (hk : 0 < c.loopGain b)
+theorem phaseMargin_withBranchValue (hk : 0 < c.loopGain b)
     {ω₁ ω₂ κ₁ κ₂ t : ℚ} (hpm : (cert.loopLTI c b).phaseMarginGe 0 0 ω₁ ω₂ κ₁ κ₂ t = true)
     {v : ℚ} (hv₁ : κ₁ * c.loopGain b ≤ v) (hv₂ : v ≤ κ₂ * c.loopGain b) {ω : ℝ} (h0 : 0 < ω)
     (hc : ‖(c.withBranchValue b v).returnRatio b cert ((ω : ℂ) * I)‖ = 1) :
     (ω₁ : ℝ) ≤ ω ∧ ω ≤ ω₂ ∧
       Real.arctan t ≤ arg (-(c.withBranchValue b v).returnRatio b cert ((ω : ℂ) * I)) := by
-  obtain ⟨hctl, hb, -⟩ := check_spec h
+  have hctl : (c.branch b).elem.isControlled = true := by
+    unfold Netlist.loopGain at hk
+    cases he : (c.branch b).elem <;> simp_all [Element.gain, Element.isControlled]
   set K : ℝ := ((v / c.loopGain b : ℚ) : ℝ)
   have hk' : (c.loopGain b : ℂ) ≠ 0 := by exact_mod_cast hk.ne'
   have hT : (c.withBranchValue b v).returnRatio b cert ((ω : ℂ) * I) =
       (K : ℂ) * (cert.loopLTI c b).toSystem.transferFunction ((ω : ℂ) * I) 0 0 := by
     rw [transferFunction_loopLTI]
-    have := Netlist.returnRatio_withBranchValue hb hctl cert v ((ω : ℂ) * I)
+    have := Netlist.returnRatio_withBranchValue hctl cert v ((ω : ℂ) * I)
     simp only [K, Rat.cast_div, ofReal_div, ofReal_ratCast]
     field_simp
     linear_combination this
@@ -277,15 +279,17 @@ private theorem inv_pm :
     (invLoop.loopLTI invNet 4).phaseMarginGe 0 0 27000000 90000000 (1 / 2) 2 1 = true := by
   decide +kernel
 
-/-- For every transconductance `v ∈ [0.5, 2] mS` of `G1`, every gain crossover of the return ratio
-of the netlist with that `G1` lies in `[27, 90] Mrad/s`, with phase margin at least `45°`. -/
+/-- For every transconductance `v ∈ [0.5, 2] mS` of `G1`, `invLoop` remains accepted and every
+gain crossover of the return ratio of the netlist with that `G1` lies in `[27, 90] Mrad/s`, with
+phase margin at least `45°`. -/
 private example {v : ℚ} (h₁ : 1 / 2000 ≤ v) (h₂ : v ≤ 1 / 500) {ω : ℝ} (h0 : 0 < ω)
     (hc : ‖(invNet.withBranchValue 4 v).returnRatio 4 invLoop ((ω : ℂ) * I)‖ = 1) :
-    27000000 ≤ ω ∧ ω ≤ 90000000 ∧
-      Real.pi / 4 ≤ arg (-(invNet.withBranchValue 4 v).returnRatio 4 invLoop ((ω : ℂ) * I)) := by
+    invLoop.check (invNet.withBranchValue 4 v) 4 = true ∧
+      27000000 ≤ ω ∧ ω ≤ 90000000 ∧
+        Real.pi / 4 ≤ arg (-(invNet.withBranchValue 4 v).returnRatio 4 invLoop ((ω : ℂ) * I)) := by
   have hg : invNet.loopGain 4 = 1 / 1000 := rfl
-  have := LoopCert.phaseMargin_withBranchValue inv_loop (by rw [hg]; norm_num) inv_pm
+  have := LoopCert.phaseMargin_withBranchValue (by rw [hg]; norm_num) inv_pm
     (by rw [hg]; linarith) (by rw [hg]; linarith) h0 hc
-  simpa [Real.arctan_one] using this
+  exact ⟨LoopCert.check_withBranchValue inv_loop v, by simpa [Real.arctan_one] using this⟩
 
 end Cslib.Electrical
