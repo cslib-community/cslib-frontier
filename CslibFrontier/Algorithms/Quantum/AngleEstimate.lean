@@ -22,12 +22,12 @@ Hadamard tests, and needs `θ` up to `1 / 8` on the circle `ℝ / ℤ`. Here the
 direction `k / 8` whose approximate unit vector, with `707 / 1000` in place of `√2 / 2`
 (`Cslib.Quantum.octantDir`), has the largest inner product with the estimated vector `(c, s)`
 (`Cslib.Quantum.angleEstimate`). It is found by a knockout tournament of seven comparisons
-(`Cslib.Quantum.octantIndex`), defined over any ordered field, so on rational estimates it is
-computed by rational arithmetic. If `c` and `s` are within `1 / 20` of `cos (2π θ)` and
-`sin (2π θ)`, it is within `1 / 8` of `θ` (`Cslib.Quantum.norm_angleEstimate_sub_lt`): some
-direction is within `1 / 16` of `θ`, with true score at least `cos (π / 8)`, the errors and the
-approximation move the scores by at most `51 / 500`, and a true score above `cos (π / 4)` means
-distance below `1 / 8`.
+(`Cslib.Quantum.octantIndex`), defined over any linearly ordered type with field operations, so on
+rational estimates it is computed by rational arithmetic. If `c` and `s` are within `1 / 20` of
+`cos (2π θ)` and `sin (2π θ)`, it is within `1 / 8` of `θ`
+(`Cslib.Quantum.norm_angleEstimate_sub_lt`): some direction is within `1 / 16` of `θ`, with true
+score at least `cos (π / 8)`, the errors and the approximation move the scores by at most
+`51 / 500`, and a true score above `cos (π / 4)` means distance below `1 / 8`.
 
 **Scope.** This is a classical part of step 4c of the Shor plan (issue 20506). The estimates `c`
 and `s` from Hadamard-test outcomes are not constructed here.

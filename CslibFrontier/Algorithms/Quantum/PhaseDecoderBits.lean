@@ -13,6 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Foundations.Algebra.Order.Round
+import CslibFrontier.Foundations.Data.BitString.Block
+import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -25,12 +28,12 @@ import Mathlib.Data.Rat.Floor
 `Cslib.Quantum.phaseDecode` turns the outcomes of Kitaev's tests into a real phase estimate. On the
 outcomes laid out by `Cslib.Quantum.kitaevLayout` it is the cast of a rational,
 `Cslib.Quantum.phaseDecodeBits`, computed from the measured bit string by rational arithmetic
-(`Cslib.Quantum.phaseDecode_kitaevLayout_eq`): counting the `false` outcomes of each test, the
-octant tournament of `Cslib.Quantum.octantIndex` on rationals, and Kitaev's refinement with the
-distance to the nearest integer `|q - round q|` in place of the norm on the circle. That rational is
-computable in polynomial time from `m` and `K` in unary and the bit string
-(`Cslib.Quantum.phaseDecodeBits_polyTime`): after `j` refinement steps the estimate is a multiple
-of `2^-(3 + j)` in `[0, 1)`, so its encoding stays linear in `m`.
+(`Cslib.Quantum.phaseDecode_kitaevLayout_eq`): counting the `false` outcomes in each block of the
+bit string (`Cslib.BitString.listBlock`), the octant tournament of `Cslib.Quantum.octantIndex` on
+rationals, and Kitaev's refinement with the distance `Cslib.distMul q 1` to the nearest integer in
+place of the norm on the circle. That rational is computable in polynomial time from `m` and `K` in
+unary and the bit string (`Cslib.Quantum.phaseDecodeBits_polyTime`): after `j` refinement steps
+the estimate is a multiple of `2^-(3 + j)` in `[0, 1)`, so its encoding stays linear in `m`.
 
 **Scope.** This is the first part of step 5c of the Shor plan (issue 20506): the classical
 post-processing of the measured control qubits. Recovering the order from the phase estimate is a
@@ -57,33 +60,31 @@ namespace Cslib.Quantum
 
 open Real Cslib.Probability.PMF Turing.MultiTapeTM
 
-/-- The distance of a rational to the nearest integer. -/
-@[expose] def circleDistRat (q : ℚ) : ℚ := |q - round q|
-
-/-- `Cslib.Quantum.halveToward` on rationals. -/
-@[expose] def halveTowardRat (y a : ℚ) : ℚ :=
-  if circleDistRat (y / 2 - a) ≤ circleDistRat (y / 2 + 1 / 2 - a) then y / 2 else y / 2 + 1 / 2
+/-- `Cslib.Quantum.halveToward` on rationals, with the distance `distMul · 1` to the nearest
+integer in place of the norm on the circle. -/
+private def halveTowardRat (y a : ℚ) : ℚ :=
+  if distMul (y / 2 - a) 1 ≤ distMul (y / 2 + 1 / 2 - a) 1 then y / 2 else y / 2 + 1 / 2
 
 /-- `Cslib.Quantum.refinePhase` on rationals. -/
-@[expose] def refinePhaseRat : List ℚ → ℚ
+private def refinePhaseRat : List ℚ → ℚ
   | [] => 0
   | [a] => a
   | a :: b :: rest => halveTowardRat (refinePhaseRat (b :: rest)) a
 
 /-- The angle estimate at one level from the numbers `c₀` and `c₁` of `false` outcomes among
 `K` cosine and `K` sine tests. -/
-@[expose] def levelEstimateRat (K c₀ c₁ : ℕ) : ℚ :=
+private def levelEstimateRat (K c₀ c₁ : ℕ) : ℚ :=
   ((octantIndex (2 * (c₀ / K : ℚ) - 1) (1 - 2 * (c₁ / K : ℚ)) : ℕ) : ℚ) / 8
 
-/-- The number of `false` bits in block `i` of length `K`. -/
-@[expose] def blockFalseCount (K i : ℕ) (bits : List Bool) : ℕ :=
-  ((bits.drop (K * i)).take K).count false
-
 /-- **The phase decoder on bit strings.** Bit `K (2ℓ + b) + k` is the `k`-th outcome of the
-cosine (`b = 0`) or sine (`b = 1`) test at level `ℓ`. -/
-@[expose] def phaseDecodeBits (m K : ℕ) (bits : List Bool) : ℚ :=
+cosine (`b = 0`) or sine (`b = 1`) test at level `ℓ < m`; the number of `false` outcomes of each
+test is counted in its block (`Cslib.BitString.listBlock`). Bits from position `2 m K` on are
+ignored, and missing bits of a shorter list are not counted. For `m = 0` the estimate is `0`, and
+for `K = 0` both frequencies are taken as `0`, as in `Cslib.Quantum.phaseDecode`. -/
+def phaseDecodeBits (m K : ℕ) (bits : List Bool) : ℚ :=
   refinePhaseRat ((List.range m).map fun ℓ =>
-    levelEstimateRat K (blockFalseCount K (2 * ℓ) bits) (blockFalseCount K (2 * ℓ + 1) bits))
+    levelEstimateRat K ((BitString.listBlock K bits (2 * ℓ)).count false)
+      ((BitString.listBlock K bits (2 * ℓ + 1)).count false))
 
 private theorem octantIndex_ratCast (c s : ℚ) :
     octantIndex (c : ℝ) (s : ℝ) = octantIndex c s := by
@@ -96,20 +97,20 @@ private theorem octantIndex_ratCast (c s : ℚ) :
   simp only [octantIndex, hb]
 
 private theorem norm_ratCast (q : ℚ) :
-    ‖(((q : ℝ)) : UnitAddCircle)‖ = ((circleDistRat q : ℚ) : ℝ) := by
-  rw [UnitAddCircle.norm_eq, Rat.round_cast, circleDistRat]
+    ‖(((q : ℝ)) : UnitAddCircle)‖ = ((distMul q 1 : ℚ) : ℝ) := by
+  rw [UnitAddCircle.norm_eq, distMul, div_one, one_mul, Rat.round_cast]
   push_cast
   rfl
 
 private theorem halveToward_ratCast (y a : ℚ) :
     halveToward (y : ℝ) (a : ℝ) = (halveTowardRat y a : ℝ) := by
   have h1 : ‖(((y : ℝ) / 2 - a : ℝ) : UnitAddCircle)‖ =
-      ((circleDistRat (y / 2 - a) : ℚ) : ℝ) := by
+      ((distMul (y / 2 - a) 1 : ℚ) : ℝ) := by
     rw [← norm_ratCast]
     push_cast
     rfl
   have h2 : ‖(((y : ℝ) / 2 + 1 / 2 - a : ℝ) : UnitAddCircle)‖ =
-      ((circleDistRat (y / 2 + 1 / 2 - a) : ℚ) : ℝ) := by
+      ((distMul (y / 2 + 1 / 2 - a) 1 : ℚ) : ℝ) := by
     rw [← norm_ratCast]
     push_cast
     rfl
@@ -126,35 +127,20 @@ private theorem refinePhase_ratCast (as : List ℚ) :
     rw [List.map_cons, List.map_cons, refinePhase, ← List.map_cons,
       refinePhase_ratCast (b :: rest), refinePhaseRat, halveToward_ratCast]
 
-private theorem take_drop_ofFn {n K i : ℕ} (c : Fin n → Bool) (h : K * i + K ≤ n) :
-    ((List.ofFn c).drop (K * i)).take K =
-      List.ofFn fun k : Fin K => c ⟨K * i + k, by omega⟩ := by
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    omega
-  · intro j h1 h2
-    simp
-
-private theorem kitaevLayout_val {m K : ℕ} (ℓ : Fin m) (b : Bool) (k : Fin K) :
-    (kitaevLayout m K ((ℓ, b), k) : ℕ) = K * (2 * ℓ + b.toNat) + k := by
-  have h0 : ((finTwoEquiv.symm false : Fin 2) : ℕ) = 0 := rfl
-  have h1 : ((finTwoEquiv.symm true : Fin 2) : ℕ) = 1 := rfl
-  cases b <;> simp [kitaevLayout, finProdFinEquiv, h0, h1] <;> ring
-
 private theorem card_kitaevLayout {m K : ℕ} (c : Fin (m * 2 * K) → Bool) (ℓ : Fin m)
     (b : Bool) : (Finset.univ.filter fun k : Fin K =>
       c (kitaevLayout m K ((ℓ, b), k)) ∈ ({false} : Set Bool)).card =
-      blockFalseCount K (2 * ℓ + b.toNat) (List.ofFn c) := by
-  have h : K * (2 * ℓ + b.toNat) + K ≤ m * 2 * K := by
-    have := ℓ.isLt
-    have := Bool.toNat_le b
-    nlinarith
-  rw [blockFalseCount, take_drop_ofFn c h, List.count_ofFn]
-  congr 1
-  ext k
-  simp only [Set.mem_singleton_iff, Finset.mem_filter, Finset.mem_univ, true_and]
-  congr! 2
-  exact Fin.ext (kitaevLayout_val ℓ b k)
+      (BitString.listBlock K (List.ofFn c) (2 * ℓ + b.toNat)).count false := by
+  set i : Fin (m * 2) := finProdFinEquiv (ℓ, finTwoEquiv.symm b)
+  have hi : (i : ℕ) = 2 * ℓ + b.toNat := by
+    have h0 : ((finTwoEquiv.symm false : Fin 2) : ℕ) = 0 := rfl
+    have h1 : ((finTwoEquiv.symm true : Fin 2) : ℕ) = 1 := rfl
+    cases b
+    · simp [i, finProdFinEquiv, h0]
+    · simp [i, finProdFinEquiv, h1]
+      ring
+  rw [← hi, BitString.listBlock_ofFn c i, List.count_ofFn]
+  rfl
 
 /-- **The decoder is computed from the bit string.** On the outcomes of Kitaev's tests laid out by
 `Cslib.Quantum.kitaevLayout`, the phase decoder is the cast of `phaseDecodeBits`. -/
@@ -204,22 +190,6 @@ private theorem refinePhaseRat_eq_foldl (l : List ℚ) :
     rw [refinePhaseRat, refinePhaseRat_eq_foldl (b :: rest), List.reverse_cons (a := a), hR]
     simp
 
-private theorem rat_bound {Z e : ℕ} (hZ : Z < 2 ^ e) :
-    ((Z : ℚ) / 2 ^ e).num.natAbs ≤ 2 ^ e ∧ ((Z : ℚ) / 2 ^ e).den ≤ 2 ^ e := by
-  have hq : (Z : ℚ) / 2 ^ e = Rat.divInt Z (2 ^ e) := by
-    rw [Rat.divInt_eq_div]
-    push_cast
-    rfl
-  have hpos : (0 : ℤ) < 2 ^ e := by positivity
-  constructor
-  · rcases Nat.eq_zero_or_pos Z with rfl | hZ0
-    · simp
-    · have := Int.natAbs_dvd_natAbs.mpr (hq ▸ Rat.num_dvd (Z : ℤ) hpos.ne')
-      simp only [Int.natAbs_natCast] at this
-      exact (Nat.le_of_dvd hZ0 this).trans hZ.le
-  · have := hq ▸ Rat.den_dvd (Z : ℤ) (2 ^ e)
-    exact_mod_cast Int.le_of_dvd hpos this
-
 private theorem octantIndex_polyTime :
     ComputableInPolyTime (fun p : ℚ × ℚ => (((octantIndex p.1 p.2 : ℕ) : ℚ)))
       (encProd encRat encRat) encRat := by
@@ -247,11 +217,10 @@ private def DyadicAt (j : ℕ) (y : ℚ) : Prop := ∃ Z : ℕ, Z < 2 ^ (3 + j) 
 private theorem dyadicAt_halveTowardRat {j : ℕ} {y a : ℚ} (hy : DyadicAt j y) :
     DyadicAt (j + 1) (halveTowardRat y a) := by
   obtain ⟨Z, hZ, rfl⟩ := hy
-  have h2 : (2 : ℚ) ^ (3 + (j + 1)) = 2 ^ (3 + j) * 2 := by
-    rw [← pow_succ]
-    ring_nf
   have h2' : 2 ^ (3 + (j + 1)) = 2 ^ (3 + j) * 2 := by
     rw [← pow_succ, Nat.add_assoc]
+  have h2 : (2 : ℚ) ^ (3 + (j + 1)) = 2 ^ (3 + j) * 2 := by
+    exact_mod_cast h2'
   unfold halveTowardRat
   split_ifs
   · refine ⟨Z, by omega, ?_⟩
@@ -261,33 +230,29 @@ private theorem dyadicAt_halveTowardRat {j : ℕ} {y a : ℚ} (hy : DyadicAt j y
     push_cast
     field_simp
 
-private theorem ratDiv_polyTime : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℚ) / p.2)
-    (encProd encUnary encUnary) encRat := by
-  polytime
-
-private theorem cosSin_polyTime :
-    ComputableInPolyTime (fun p : ℚ × ℚ => (2 * p.1 - 1, 1 - 2 * p.2))
-      (encProd encRat encRat) (encProd encRat encRat) := by
-  polytime
-
 private theorem levelEstimateRat_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => levelEstimateRat p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encUnary encUnary)) encRat := by
-  have hd := ratDiv_polyTime
+  have hd : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℚ) / p.2)
+      (encProd encUnary encUnary) encRat := by
+    polytime
   have harg : ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ => ((p.2.1 : ℚ) / p.1, (p.2.2 : ℚ) / p.1))
       (encProd encUnary (encProd encUnary encUnary)) (encProd encRat encRat) :=
     (hd.comp ((ComputableInPolyTime.snd _ _).fst'.prod (ComputableInPolyTime.fst _ _))).prod
       (hd.comp ((ComputableInPolyTime.snd _ _).snd'.prod (ComputableInPolyTime.fst _ _)))
   have h := (by polytime : ComputableInPolyTime (fun q : ℚ => q / 8) encRat encRat).comp
-    (octantIndex_polyTime.comp (cosSin_polyTime.comp harg))
+    (octantIndex_polyTime.comp ((by polytime : ComputableInPolyTime
+      (fun p : ℚ × ℚ => (2 * p.1 - 1, 1 - 2 * p.2)) (encProd encRat encRat)
+        (encProd encRat encRat)).comp harg))
   refine h.of_enc_eq fun p => congrArg encRat ?_
   simp only [levelEstimateRat, Function.comp_apply]
 
-private theorem blockFalseCount_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => blockFalseCount p.1.1 p.1.2 p.2)
+private theorem blockCount_polyTime :
+    ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List Bool => (BitString.listBlock p.1.1 p.2 p.1.2).count false)
       (encProd (encProd encUnary encUnary) encBits) encUnary := by
-  unfold blockFalseCount
+  unfold BitString.listBlock
   polytime
 
 /-- The input of the decoder: `m` and `K` in unary and the bit string. -/
@@ -295,11 +260,12 @@ private abbrev encDecodeInput := encProd (encProd encUnary encUnary) encBits
 
 /-- The angle estimates of the levels `ℓ < m`. -/
 private def levels (p : (ℕ × ℕ) × List Bool) : List ℚ :=
-  (List.range p.1.1).map fun ℓ => levelEstimateRat p.1.2 (blockFalseCount p.1.2 (2 * ℓ) p.2)
-    (blockFalseCount p.1.2 (2 * ℓ + 1) p.2)
+  (List.range p.1.1).map fun ℓ =>
+    levelEstimateRat p.1.2 ((BitString.listBlock p.1.2 p.2 (2 * ℓ)).count false)
+      ((BitString.listBlock p.1.2 p.2 (2 * ℓ + 1)).count false)
 
 private theorem levels_polyTime : ComputableInPolyTime levels encDecodeInput (encList encRat) := by
-  have hb := blockFalseCount_polyTime
+  have hb := blockCount_polyTime
   have hl := levelEstimateRat_polyTime
   unfold levels
   polytime
@@ -307,8 +273,8 @@ private theorem levels_polyTime : ComputableInPolyTime levels encDecodeInput (en
 private theorem halveTowardRat_polyTime :
     ComputableInPolyTime (fun p : ℚ × ℚ => halveTowardRat p.1 p.2)
       (encProd encRat encRat) encRat := by
-  unfold halveTowardRat circleDistRat
-  simp only [abs_eq_max_neg]
+  unfold halveTowardRat distMul
+  simp only [div_one, one_mul, abs_eq_max_neg]
   polytime
 
 private theorem mem_levels {x : (ℕ × ℕ) × List Bool} {a : ℚ} (ha : a ∈ levels x) :
@@ -319,10 +285,12 @@ private theorem mem_levels {x : (ℕ × ℕ) × List Bool} {a : ℚ} (ha : a ∈
 
 private theorem le_length_encDecodeInput (x : (ℕ × ℕ) × List Bool) :
     x.1.1 ≤ (encDecodeInput x).length := by
-  simp [encDecodeInput, encProd_apply]
-  omega
+  exact (length_le_encProd_left encUnary encUnary _).trans
+    (length_le_encProd_left (encProd encUnary encUnary) encBits _) |>.trans' (by simp)
 
-/-- **The phase decoder is polynomial-time**, from `m` and `K` in unary and the bit string. -/
+/-- **The phase decoder is polynomial-time**, from `m` and `K` in unary and the bit string to
+the binary rational encoding `encRat`. -/
+@[fun_prop]
 theorem phaseDecodeBits_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => phaseDecodeBits p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits) encRat := by
@@ -346,7 +314,10 @@ theorem phaseDecodeBits_polyTime :
   · intro x consumed state value _ hinv
     simpa using dyadicAt_halveTowardRat (a := value) hinv
   · rintro x consumed _ hpre ⟨Z, hZ, rfl⟩
-    obtain ⟨hnum, hden⟩ := rat_bound hZ
+    have hnum : ((Z : ℚ) / 2 ^ (3 + consumed.length)).num.natAbs ≤ 2 ^ (3 + consumed.length) := by
+      simpa using (Rat.natAbs_num_intCast_div_le Z (2 ^ (3 + consumed.length))).trans hZ.le
+    have hden : ((Z : ℚ) / 2 ^ (3 + consumed.length)).den ≤ 2 ^ (3 + consumed.length) := by
+      simpa using Rat.den_intCast_div_le Z (n := 2 ^ (3 + consumed.length)) (by positivity)
     have hlen := hpre.length_le
     simp only [List.length_drop, List.length_reverse, levels, List.length_map,
       List.length_range] at hlen
