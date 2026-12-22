@@ -22,7 +22,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
-open Recipe PortRefresh RotationMap PartyTensor SixPartyLayout
+open Recipe PortRefresh RotationMap SixPartyLayout
 
 variable {K D : Type} {n p r d₀ pad : ℕ}
   (L : Level n (2 ^ p) (p + r)) (N : L.Network K)
@@ -33,7 +33,7 @@ variable {K D : Type} {n p r d₀ pad : ℕ}
 
 variable {count : ℕ} (order : Records (ports := ports) (pad := pad) v ≃ Fin count)
 
-variable {tc : ℕ} (ties : Fin tc ≃ RefreshTable.TieEnd (finProdFinEquiv.symm v.1).2)
+variable {tc : ℕ} (ties : Fin tc → RefreshTable.TieEnd (finProdFinEquiv.symm v.1).2)
 
 local notation "P" => plan L N
 local notation "here" => Equiv.symm (Numbering.nodes (output L ports hn nl slots)) v
@@ -49,16 +49,6 @@ local notation "fields" => refreshFields L N ports hn nl slots v term order
       .zero ((T).base (ties q).1 - ((P).blockWidth (here).1 (ties q).1 -
         i * (T).base (ties q).1))]).flatten
 
-/-- The output bits of a key list its tie ends in tie order. -/
-@[expose] def demandBits (o : WireEnds tieSrc tieDst (T).base (here).2) : List Bool :=
-  (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten
-
-private theorem flatMap_flatten_ofFn {α β : Type} {u : ℕ} (f : Fin u → List α)
-    (g : α → List β) :
-    (List.ofFn f).flatten.flatMap g = (List.ofFn fun q => (f q).flatMap g).flatten := by
-  simp [List.flatMap_def, List.map_flatten, List.flatten_flatten, List.map_ofFn,
-    Function.comp_def]
-
 local notation "next" => L.refresh ports hn nl slots
 
 variable [CommSemiring K]
@@ -72,13 +62,15 @@ local notation "env" =>
 /-- Each copy reads its own slice of the padded tie words, in tie order. -/
 theorem read_demandPieces (i : Fin (T).copies) :
     Src.readAll env (fieldSrc fields (demandPieces L N ports hn nl slots v term order ties i)) =
-      demandBits L N ports hn nl slots v term ties fun a j =>
+      RefreshTable.demandBits (base := (T).base) ties fun a j =>
         sliceFields (fun _ : Fin (T).copies => (T).base a)
           (BitString.zeroExtend
             ((P).localEnds (here) z (args bits).out (args bits).inc a j)) i := by
-  rw [readAll_fieldSrc, demandPieces, flatMap_flatten_ofFn, demandBits]
+  rw [readAll_fieldSrc, demandPieces, List.flatMap_def, List.map_flatten,
+    List.flatten_flatten, List.map_ofFn, List.map_ofFn, RefreshTable.demandBits]
   refine congrArg List.flatten (congrArg List.ofFn (funext fun q => ?_))
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  simp only [Function.comp_apply, List.map_cons, List.map_nil, List.flatten_cons,
+    List.flatten_nil, List.append_nil]
   rw [Piece.readAll_slice, List.flatMap_cons, List.flatMap_nil, List.append_nil,
     baseField_refreshFields_tie, readAll_tiePiece,
     show ∀ w, (Piece.zero w).resolve fields = (Piece.zero w).direct from fun _ => rfl,
