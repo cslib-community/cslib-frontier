@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Computability.Probabilistic.CenteredBinomial
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
@@ -24,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.PolyTime
@@ -86,7 +88,7 @@ deterministic inversion algorithms in
 ## Scope
 
 * All algorithms operate over `ZMod (2 ^ w)` via `Cslib.Matrix.toBinary` / `ofBinary` and signed
-  integer lists via `encTrapdoorIntMat`, matching `trapdoorPublicWord` from
+  integer lists via `Cslib.encIntTable`, matching `trapdoorPublicWord` from
   `CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concrete` and `LWE.decodeResidue` /
   `Cslib.Crypto.valMinAbsResidue`.
 * `genTrapWord` realizes the library's centered-binomial `genTrap` over `ZMod (2 ^ w)`, not
@@ -150,10 +152,6 @@ theorem buildBinary_eq_toBinary {rows cols w : ℕ} (f : ℕ → ℕ → ℕ)
 
 /-! ### Encodings, structures, serializers, and total decoders -/
 
-/-- Signed integer row-major matrix encoding used for trapdoor matrices `R`. -/
-abbrev encTrapdoorIntMat : List (List ℤ) ↪ List Bool :=
-  encList (encList encIntBin)
-
 /-- Bit-level output of word trapdoor generation `(A, R)`. -/
 @[ext]
 structure GenTrapWord where
@@ -165,7 +163,7 @@ structure GenTrapWord where
 /-- Binary-list encoding of `GenTrapWord`. -/
 enc_structure encGenTrapWord : GenTrapWord where
   publicMatrix : encBits,
-  trapdoor : encTrapdoorIntMat
+  trapdoor : Cslib.encIntTable
 
 attribute [fun_prop] encGenTrapWord_publicMatrix_polyTime encGenTrapWord_trapdoor_polyTime
   encGenTrapWord_mk_polyTime
@@ -197,7 +195,7 @@ row-major `mbar × (n * w)` list of rows. -/
 `Matrix (Fin mbar) (Fin n × Fin w) ℤ`, zero-padding missing rows or columns. -/
 @[expose] def decodeTrapdoorIntMatrix (mbar n w : ℕ) (rMat : List (List ℤ)) :
     _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ :=
-  _root_.Matrix.of fun i p => (rMat.getD i.val []).getD (finProdFinEquiv p).val 0
+  _root_.Matrix.of fun i p => Cslib.rowEntry rMat i.val (finProdFinEquiv p).val
 
 /-- Total decoder from a row-major binary matrix word matching `trapdoorPublicWord` into a
 partitioned parity-check matrix `Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w))`. -/
@@ -264,22 +262,12 @@ partitioned parity-check matrix `Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) 
     (Fin n → ZMod (2 ^ w)) × (Fin mbar ⊕ (Fin n × Fin w) → ℤ) :=
   (LWE.decodeSecret n w out.secret, decodePartitionedIntVec mbar n w out.error)
 
-private theorem getD_ofFn_append_left {α : Type*} {m n : ℕ} (f : Fin m → α) (g : Fin n → α)
-    {k : ℕ} (hk : k < m) (d : α) :
-    (List.ofFn f ++ List.ofFn g).getD k d = f ⟨k, hk⟩ := by
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left, hk]
-
-private theorem getD_ofFn_append_right {α : Type*} {m n : ℕ} (f : Fin m → α) (g : Fin n → α)
-    {k : ℕ} (hk : k < n) (d : α) :
-    (List.ofFn f ++ List.ofFn g).getD (m + k) d = g ⟨k, hk⟩ := by
-  simp [List.getD_eq_getElem?_getD, hk]
-
 /-- Round-trip identity for `decodeTrapdoorIntMatrix` and `serializeTrapdoorIntMatrix`. -/
 @[simp] theorem decode_serializeTrapdoorIntMatrix {mbar n w : ℕ}
     (R : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) :
     decodeTrapdoorIntMatrix mbar n w (serializeTrapdoorIntMatrix R) = R := by
   ext i p
-  unfold decodeTrapdoorIntMatrix serializeTrapdoorIntMatrix
+  unfold decodeTrapdoorIntMatrix Cslib.rowEntry serializeTrapdoorIntMatrix
   rw [_root_.Matrix.of_apply, List.getD_ofFn_of_lt _ i.isLt,
     List.getD_ofFn_of_lt _ (finProdFinEquiv p).isLt, Fin.eta, Equiv.symm_apply_apply]
 
@@ -304,12 +292,15 @@ private theorem getD_ofFn_append_right {α : Type*} {m n : ℕ} (f : Fin m → �
     (z : Fin mbar ⊕ (Fin n × Fin w) → ℤ) :
     decodePartitionedIntVec mbar n w (serializePartitionedIntVec z) = z := by
   ext x
-  rcases x with j | p
-  · simpa [decodePartitionedIntVec, serializePartitionedIntVec] using
-      getD_ofFn_append_left (fun j' : Fin mbar => z (Sum.inl j'))
-        (fun off : Fin (n * w) => z (Sum.inr (finProdFinEquiv.symm off))) j.isLt 0
-  · rw [decodePartitionedIntVec, serializePartitionedIntVec,
-      getD_ofFn_append_right _ _ (finProdFinEquiv p).isLt 0, Fin.eta, Equiv.symm_apply_apply]
+  rcases x with j | p <;>
+    simp only [decodePartitionedIntVec, serializePartitionedIntVec, List.getD_ofFn_append]
+  · simp
+  · have hp : mbar + (finProdFinEquiv p).val - mbar < n * w := by
+      rw [Nat.add_sub_cancel_left]
+      exact (finProdFinEquiv p).isLt
+    split_ifs
+    · omega
+    · simp only [Nat.add_sub_cancel_left, Fin.eta, Equiv.symm_apply_apply]
 
 /-- Round-trip identity for `decodePartitionedZModVec` and `serializePartitionedZModVec`. -/
 @[simp] theorem decode_serializePartitionedZModVec {mbar n w : ℕ}
@@ -364,8 +355,7 @@ word `[Abar | H * G - Abar * R]` matching `trapdoorPublicWord`. -/
         (Cslib.Matrix.binaryEntry n w hWord i (off / w) : ℤ) * ((2 ^ (off % w) : ℕ) : ℤ)
       let arDot : ℤ :=
         ((List.range mbar).map fun j =>
-          (Cslib.Matrix.binaryEntry mbar w aBarWord i j : ℤ) *
-            ((rMat.getD j []).getD off 0)).sum
+          (Cslib.Matrix.binaryEntry mbar w aBarWord i j : ℤ) * Cslib.rowEntry rMat j off).sum
       signedMod w (hTerm - arDot)
 
 /-- Word-level Micciancio–Peikert trapdoor generator `genTrap n mbar w η H` operating directly on
@@ -375,40 +365,6 @@ binary matrix words and centered-binomial integer tables. -/
   let aBarWord ← Cslib.BitString.sampleList (n * mbar * w)
   let rMat ← sampleTrapdoorMatrixWord mbar n w η
   return ⟨taggedMatrixWord n mbar w aBarWord rMat hWord, rMat⟩
-
-private theorem flatten_ofFn_matrix {α : Type*} (n w : ℕ) (blocks : Fin n → Fin w → α) :
-    (List.ofFn fun i : Fin n => List.ofFn fun j : Fin w => blocks i j).flatten =
-      List.ofFn fun off : Fin (n * w) =>
-        blocks (finProdFinEquiv.symm off).1 (finProdFinEquiv.symm off).2 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-      rw [List.ofFn_succ, List.flatten_cons, ih]
-      refine List.ext_getElem (by simp [Nat.succ_mul, Nat.add_comm]) fun k hk _ => ?_
-      rw [List.length_append, List.length_ofFn, List.length_ofFn] at hk
-      rw [List.getElem_append]
-      split_ifs with hlt
-      · have hlt' : k < w := by simpa using hlt
-        simp only [List.getElem_ofFn]
-        congr 1
-        · exact Fin.ext (Nat.div_eq_of_lt hlt').symm
-        · exact Fin.ext (Nat.mod_eq_of_lt hlt').symm
-      · have hk_ge : w ≤ k := by simpa using le_of_not_gt hlt
-        have hw0 : 0 < w := by
-          by_contra hw
-          have hwz : w = 0 := Nat.eq_zero_of_not_pos hw
-          subst hwz
-          simp at hk
-        simp only [List.getElem_ofFn, List.length_ofFn]
-        have hdiv : k / w = (k - w) / w + 1 := by
-          conv_lhs => rw [← Nat.sub_add_cancel hk_ge]
-          rw [Nat.add_div_right _ hw0]
-        have hmod : k % w = (k - w) % w := by
-          conv_lhs => rw [← Nat.sub_add_cancel hk_ge]
-          rw [Nat.add_mod_right]
-        congr 1
-        · exact Fin.ext (by simp [hdiv])
-        · exact Fin.ext (by simp [hmod])
 
 private theorem replicate_mul_eq_flatten (n w : ℕ) (p : ProbComp ℤ) :
     OracleComp.replicate (n * w) p =
@@ -437,7 +393,7 @@ private theorem eval_sampleTrapdoorRowWord (n w η : ℕ) :
     PMF.map_comp, PMF.map_comp]
   congr 1
   funext blocks
-  exact flatten_ofFn_matrix n w blocks
+  exact (Cslib.BitString.ofFn_blocksEquiv_symm blocks).symm
 
 private theorem eval_sampleTrapdoorMatrixWord (mbar n w η : ℕ) :
     ProbComp.eval (sampleTrapdoorMatrixWord mbar n w η) =
@@ -477,7 +433,7 @@ theorem taggedMatrixWord_eq (n mbar w : ℕ) (aBarWord : List Bool)
       natCast_signedMod, List.map_range_eq_ofFn, List.sum_ofFn]
     push_cast
     simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      Cslib.Matrix.ofBinary_apply, _root_.Matrix.map_apply, decodeTrapdoorIntMatrix,
+      Cslib.Matrix.ofBinary_apply, _root_.Matrix.map_apply, decodeTrapdoorIntMatrix, Cslib.rowEntry,
       _root_.Matrix.of_apply, hq_div, hq_mod, finProdFinEquiv.apply_symm_apply]
 
 /-- Canonical-input specialization of `taggedMatrixWord_eq`. -/
@@ -583,9 +539,8 @@ integer vector `Fin mbar ⊕ (Fin n × Fin w) → ℤ` in list form. -/
     (uWord : List Bool) : List ℤ :=
   let hinvU := Cslib.Matrix.mulBinary n n 1 w hInvWord uWord
   let top := (List.range mbar).map fun j =>
-    let row := rMat.getD j []
     ((List.range (n * w)).map fun off =>
-      if hinvU.getD off false then row.getD off 0 else 0).sum
+      if hinvU.getD off false then Cslib.rowEntry rMat j off else 0).sum
   let bot := (List.range (n * w)).map fun off =>
     if hinvU.getD off false then (1 : ℤ) else 0
   top ++ bot
@@ -618,7 +573,7 @@ theorem invertSyndromeWord_eq (n mbar w : ℕ) (hInvWord : List Bool) (rMat : Li
       _root_.Matrix.mulVec, dotProduct, ← Equiv.sum_comp finProdFinEquiv.symm]
     refine Finset.sum_congr rfl fun off _ => ?_
     rw [← getD_mulBinary_eq_gadgetDecomp hinvU (Hinv *ᵥ u) hmatch off.isLt]
-    split_ifs <;> simp [decodeTrapdoorIntMatrix, Nat.mod_add_div]
+    split_ifs <;> simp [decodeTrapdoorIntMatrix, Cslib.rowEntry, Nat.mod_add_div]
   · rw [List.map_range_eq_ofFn]
     refine List.ofFn_inj.mpr (funext fun off => ?_)
     exact getD_mulBinary_eq_gadgetDecomp hinvU (Hinv *ᵥ u) hmatch off.isLt
@@ -641,7 +596,7 @@ theorem invertSyndromeWord_eq (n mbar w : ℕ) (hInvWord : List Bool) (rMat : Li
     let rSum : ℤ :=
       ((List.range mbar).map fun k =>
         (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 k : ℤ) *
-          ((rMat.getD k []).getD off 0)).sum
+          Cslib.rowEntry rMat k off).sum
     let bRight : ℤ :=
       (Cslib.Matrix.binaryEntry (mbar + n * w) w bWord 0 (mbar + off) : ℤ)
     signedMod w (rSum + bRight)
@@ -694,7 +649,7 @@ private theorem ofBinary_bhatWord (mbar n w : ℕ) (rMat : List (List ℤ)) (bWo
   rw [_root_.Matrix.vecMul, dotProduct, Fintype.sum_sum_type, trapdoorTransform]
   congr 1
   · refine Finset.sum_congr rfl fun k _ => ?_
-    simp [decodePartitionedZModVec, decodeTrapdoorIntMatrix, finProdFinEquiv,
+    simp [decodePartitionedZModVec, decodeTrapdoorIntMatrix, Cslib.rowEntry, finProdFinEquiv,
       Nat.add_comm, Nat.mul_comm]
   · simp [decodePartitionedZModVec, _root_.Matrix.one_apply, Nat.add_comm, Nat.mul_comm]
 
@@ -921,19 +876,18 @@ private theorem computableInPolyTime_trapdoorColDot {β : Type} {input : β ↪ 
     {m c : β → ℕ} {f : β → ℕ → ℕ} {r : β → List (List ℤ)}
     (hm : ComputableInPolyTime m input encUnary)
     (hf : ComputableInPolyTime (fun p : β × ℕ => f p.1 p.2) (encProd input encUnary) encNat)
-    (hr : ComputableInPolyTime r input encTrapdoorIntMat)
+    (hr : ComputableInPolyTime r input Cslib.encIntTable)
     (hc : ComputableInPolyTime c input encUnary) :
     ComputableInPolyTime
       (fun x =>
-        ((List.range (m x)).map fun k => (f x k : ℤ) * ((r x).getD k []).getD (c x) 0).sum)
+        ((List.range (m x)).map fun k => (f x k : ℤ) * Cslib.rowEntry (r x) k (c x)).sum)
       input encIntBin :=
   ComputableInPolyTime.intBin_sum.comp <|
     ComputableInPolyTime.listTabulate hm <|
       ComputableInPolyTime.intBin_mul'
         (ComputableInPolyTime.intBin_natCast.comp hf)
-        (ComputableInPolyTime.listGetDWithInput
-          (ComputableInPolyTime.listGetDWithInput (hr.comp <| by polytime) (by polytime) [])
-          (hc.comp <| by polytime) 0)
+        (Cslib.computableInPolyTime_rowEntry (hr.comp <| by polytime) (by polytime)
+          (hc.comp <| by polytime))
 
 /-- `taggedMatrixWord` is computable in polynomial time for unary `(n, mbar, w)`, bit-string
 `aBarWord`, integer matrix `rMat`, and bit-string `hWord`. -/
@@ -944,7 +898,7 @@ theorem computableInPolyTime_taggedMatrixWord {α : Type} {input : α ↪ List B
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (haBar : ComputableInPolyTime aBarWord input encBits)
-    (hrMat : ComputableInPolyTime rMat input encTrapdoorIntMat)
+    (hrMat : ComputableInPolyTime rMat input Cslib.encIntTable)
     (hh : ComputableInPolyTime hWord input encBits) :
     ComputableInPolyTime
       (fun a => taggedMatrixWord (n a) (mbar a) (w a) (aBarWord a) (rMat a) (hWord a))
@@ -965,7 +919,7 @@ theorem computableInPolyTime_taggedMatrixWord {α : Type} {input : α ↪ List B
       (fun p : (α × ℕ) × ℕ =>
         ((List.range (mbar p.1.1)).map fun j =>
           (Cslib.Matrix.binaryEntry (mbar p.1.1) (w p.1.1) (aBarWord p.1.1) p.1.2 j : ℤ) *
-            (((rMat p.1.1).getD j []).getD (p.2 - mbar p.1.1) 0)).sum)
+            Cslib.rowEntry (rMat p.1.1) j (p.2 - mbar p.1.1)).sum)
       (encProd (encProd input encUnary) encUnary) encIntBin :=
     computableInPolyTime_trapdoorColDot (by polytime) (by polytime) (by polytime) (by polytime)
   have helse := computableInPolyTime_signedMod
@@ -981,7 +935,7 @@ private theorem isPPTOn_sampleTrapdoorMatrixWord {α : Type} {input : α ↪ Lis
     (hn : ComputableInPolyTime n input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (hη : ComputableInPolyTime η input encUnary) :
-    IsPPTOn input encTrapdoorIntMat
+    IsPPTOn input Cslib.encIntTable
       (fun a => sampleTrapdoorMatrixWord (mbar a) (n a) (w a) (η a)) := by
   have hcb : IsPPTOn input encIntBin (fun a => ProbComp.sampleCenteredBinomial (η a)) :=
     Cslib.Probability.isPPTOn_sampleCenteredBinomial.preprocess hη
@@ -1014,7 +968,7 @@ theorem computableInPolyTime_invertSyndromeWord {α : Type} {input : α ↪ List
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (hhInv : ComputableInPolyTime hInvWord input encBits)
-    (hrMat : ComputableInPolyTime rMat input encTrapdoorIntMat)
+    (hrMat : ComputableInPolyTime rMat input Cslib.encIntTable)
     (hu : ComputableInPolyTime uWord input encBits) :
     ComputableInPolyTime
       (fun a => invertSyndromeWord (n a) (mbar a) (w a) (hInvWord a) (rMat a) (uWord a))
@@ -1033,16 +987,14 @@ theorem computableInPolyTime_invertSyndromeWord {α : Type} {input : α ↪ List
       (fun s : α × List Bool =>
         (List.range (mbar s.1)).map fun j =>
           ((List.range (n s.1 * w s.1)).map fun off =>
-            if s.2.getD off false then ((rMat s.1).getD j []).getD off 0 else 0).sum)
+            if s.2.getD off false then Cslib.rowEntry (rMat s.1) j off else 0).sum)
       encS (encList encIntBin) :=
     ComputableInPolyTime.listTabulate (by polytime) <|
       ComputableInPolyTime.intBin_sum.comp <|
         ComputableInPolyTime.listTabulate (by polytime) <|
           ComputableInPolyTime.ite'
             (ComputableInPolyTime.bitsGetDWithInput (by polytime) (by polytime) false)
-            (ComputableInPolyTime.listGetDWithInput
-              (ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) [])
-              (by polytime) 0)
+            (Cslib.computableInPolyTime_rowEntry (by polytime) (by polytime) (by polytime))
             (by polytime)
   have hbot : ComputableInPolyTime
       (fun s : α × List Bool =>
@@ -1060,7 +1012,7 @@ theorem computableInPolyTime_bhatWord {α : Type} {input : α ↪ List Bool}
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
-    (hrMat : ComputableInPolyTime rMat input encTrapdoorIntMat)
+    (hrMat : ComputableInPolyTime rMat input Cslib.encIntTable)
     (hb : ComputableInPolyTime bWord input encBits) :
     ComputableInPolyTime
       (fun a => bhatWord (mbar a) (n a) (w a) (rMat a) (bWord a)) input encBits := by
@@ -1071,7 +1023,7 @@ theorem computableInPolyTime_bhatWord {α : Type} {input : α ↪ List Bool}
         ((List.range (mbar p.1.1)).map fun k =>
           (Cslib.Matrix.binaryEntry (mbar p.1.1 + n p.1.1 * w p.1.1) (w p.1.1)
               (bWord p.1.1) 0 k : ℤ) *
-            (((rMat p.1.1).getD k []).getD (p.1.2 * w p.1.1 + p.2) 0)).sum)
+            Cslib.rowEntry (rMat p.1.1) k (p.1.2 * w p.1.1 + p.2)).sum)
       (encProd (encProd input encUnary) encUnary) encIntBin :=
     computableInPolyTime_trapdoorColDot (by polytime) (by polytime) (by polytime) (by polytime)
   have hbRight : ComputableInPolyTime
@@ -1128,7 +1080,7 @@ theorem computableInPolyTime_invertLWESecretWord {α : Type} {input : α ↪ Lis
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (hhInv : ComputableInPolyTime hInvWord input encBits)
-    (hrMat : ComputableInPolyTime rMat input encTrapdoorIntMat)
+    (hrMat : ComputableInPolyTime rMat input Cslib.encIntTable)
     (hb : ComputableInPolyTime bWord input encBits) :
     ComputableInPolyTime
       (fun a => invertLWESecretWord (n a) (mbar a) (w a) (hInvWord a) (rMat a) (bWord a))
@@ -1147,7 +1099,7 @@ theorem computableInPolyTime_invertLWEWord {α : Type} {input : α ↪ List Bool
     (hmbar : ComputableInPolyTime mbar input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (haBar : ComputableInPolyTime aBarWord input encBits)
-    (hrMat : ComputableInPolyTime rMat input encTrapdoorIntMat)
+    (hrMat : ComputableInPolyTime rMat input Cslib.encIntTable)
     (hh : ComputableInPolyTime hWord input encBits)
     (hhInv : ComputableInPolyTime hInvWord input encBits)
     (hb : ComputableInPolyTime bWord input encBits) :
