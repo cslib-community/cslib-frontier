@@ -131,8 +131,33 @@ coefficient list `[0, …, 0, c]` of `c sᵃ`. -/
 @[expose] def toParTerm (t : Term) : ParTerm :=
   ⟨(t.vars.filter (· != 0)).map (· - 1), List.replicate (t.vars.count 0) 0 ++ [t.coeff]⟩
 
-/-- **A `SymPoly` as a `BoxGain.ParPoly`**, term by term. -/
-@[expose] def toParPoly (P : SymPoly) : ParPoly := P.map toParTerm
+/-- Add a term to a `ParPoly`: its coefficient list is added to that of the first term with the
+same monomial (as written), or the term is appended. -/
+@[expose] def addParTerm (t : ParTerm) : ParPoly → ParPoly
+  | [] => [t]
+  | u :: P => if t.vars = u.vars then ⟨u.vars, CoeffList.add t.coeffs u.coeffs⟩ :: P
+    else u :: addParTerm t P
+
+/-- **A `SymPoly` as a `BoxGain.ParPoly`**: one term per monomial in the parameters, whose
+coefficient list in `s` collects the powers of `s` (so that `BoxGain`'s remainder bounds see the
+polynomial in `s` of each parameter monomial, not its powers separately). -/
+@[expose] def toParPoly (P : SymPoly) : ParPoly :=
+  P.foldr (fun t Q => addParTerm (toParTerm t) Q) []
+
+private theorem eval_addParTerm (t : ParTerm) (P : ParPoly) (p : ℕ → ℝ) (z : ℂ) :
+    ParPoly.eval (addParTerm t P) p z =
+      aeval z (ofCoeffList t.coeffs) * (((t.vars.map p).prod : ℝ) : ℂ) + ParPoly.eval P p z := by
+  induction P with
+  | nil => simp [addParTerm, ParPoly.eval]
+  | cons u P ih =>
+    unfold addParTerm
+    split_ifs with h
+    · simp only [ParPoly.eval, List.map_cons, List.sum_cons, CoeffList.ofCoeffList_add, map_add,
+        h]
+      ring
+    · simp only [ParPoly.eval, List.map_cons, List.sum_cons] at ih ⊢
+      rw [ih]
+      ring
 
 /-- A monomial at the point `pt z q`: the powers of `s = z`, then the parameters. -/
 private theorem prod_pt (z : ℂ) (q : ℕ → ℂ) : ∀ vs : List ℕ,
@@ -162,11 +187,11 @@ theorem eval_toParPoly (P : SymPoly) (p : ℕ → ℝ) (z : ℂ) :
         (t.coeff : ℂ) * (t.vars.map (Electrical.ParamNetlist.pt z fun k => (p k : ℂ))).prod +
           eval (Electrical.ParamNetlist.pt z fun k => (p k : ℂ)) P := by
       simp [eval, toMvPolynomial_cons, map_list_prod, List.map_map, Function.comp_def]
-    rw [hc, ← ih, prod_pt]
-    simp only [toParPoly, List.map_cons, ParPoly.eval, List.sum_cons, toParTerm]
-    rw [ofCoeffList_replicate_append, ofCoeffList_singleton]
     have hl : ∀ l : List ℝ, ((l.prod : ℝ) : ℂ) = (l.map (↑)).prod := fun l =>
       map_list_prod Complex.ofRealHom l
+    rw [hc, ← ih, prod_pt]
+    simp only [toParPoly, List.foldr_cons] at ih ⊢
+    rw [eval_addParTerm, toParTerm, ofCoeffList_replicate_append, ofCoeffList_singleton]
     simp only [map_mul, map_pow, aeval_X, aeval_C, eq_ratCast, hl, List.map_map,
       Function.comp_def]
     ring

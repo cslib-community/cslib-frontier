@@ -33,12 +33,12 @@ equations have `N = 45` unknowns (18 nodes, 27 branches); the four capacitances 
 ## Kernel cost against the dense check
 
 Measured on 2026-12-22 with `/usr/bin/time -v` on `lake env lean` (12 threads, 14 GiB cap;
-wall time and peak resident memory, one run each), on three files with the same netlist and
-parse: the parse alone takes 4.5 s / 3.3 GB; adding `ladder_check` gives 10.4 s / 4.4 GB, so the
-reduced check costs about 6 s; adding instead the check of the dense `ParamCert` of the same
-netlist (the full `45 × 45` symbolic adjugate: 16 + 17 338 terms, from the same kind of
-generator, needing `maxHeartbeats 0` to elaborate) gives 149.4 s / 15.1 GB, at the memory cap.
-This whole file takes 12.4 s / 3.2 GB.
+wall time and peak resident memory, one run each on a shared machine), on three files with the
+same netlist and parse: the parse alone takes 7.9 s / 2.8 GB; adding `ladder_check` gives
+16.2 s / 3.8 GB, so the reduced check costs about 8 s and 1 GB; adding instead the check of the
+dense `ParamCert` of the same netlist (the full `45 × 45` symbolic adjugate: 16 + 17 338 terms,
+from the same kind of generator, needing `maxHeartbeats 0` to elaborate) gives 151.8 s /
+16.3 GB, at the memory cap. This whole file takes 12.9 s / 2.7 GB.
 -/
 
 set_option linter.privateModule false
@@ -417,12 +417,12 @@ def ladderBox : BoxSpec where
   vars := [⟨0, 0⟩, ⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩]
 
 def ladderWeights : List Weights := [
-  { x := [(3751/10000 : ℚ), 243, (1021/125000 : ℚ), (557/5 : ℚ), (1021/125000 : ℚ), 108,
-      (1013/100 : ℚ), (549/2000000000 : ℚ), (1871/500000 : ℚ), (363/100000 : ℚ), (4951/100 : ℚ),
-      (4501/500 : ℚ), (1699/5000000 : ℚ), (4501/1000 : ℚ), (121/400000 : ℚ), (2063/500 : ℚ)],
-    y := [(71/6250 : ℚ), (1841/2000000000000000 : ℚ), (767/2500000000000000 : ℚ),
-        (767/2500000000000000 : ℚ), (1023/10000000000 : ℚ), (1023/10000000000000000 : ℚ),
-        (1023/10000000000 : ℚ), (3409/100000000000 : ℚ), (3409/100000000000 : ℚ)] }]
+  { x := [(2063/500 : ℚ), (121/400000 : ℚ), (4501/1000 : ℚ), (1699/5000000 : ℚ), (4501/500 : ℚ),
+      (4951/100 : ℚ), (363/100000 : ℚ), (1871/500000 : ℚ), (549/2000000000 : ℚ), (1013/100 : ℚ),
+      108, (1021/125000 : ℚ), (557/5 : ℚ), (1021/125000 : ℚ), 243, (3751/10000 : ℚ)],
+    y := [(1841/2000000000000000 : ℚ), (767/2500000000000000 : ℚ), (1023/10000000000 : ℚ),
+        (767/2500000000000000 : ℚ), (1023/10000000000000000 : ℚ), (3409/100000000000 : ℚ),
+        (1023/10000000000 : ℚ), (3409/100000000000 : ℚ), (71/6250 : ℚ)] }]
 
 def ladderTree : BoxTree (List PieceCert) := .leaf [
     { lo := 9, hi := none, ref := 0, lam := [(749/500000 : ℚ), (289/250000 : ℚ),
