@@ -13,23 +13,31 @@ import Mathlib.Analysis.Real.Pi.Bounds
 /-!
 # The response weights of an ideal switching mixer
 
-An ideal hard-switching mixer multiplies its input by the local-oscillator square wave
-`s(t) = ±1` (`Cslib.Fourier.squareWave`, one LO period being `t ∈ [0, 2π]`). Writing
-`s(t) = ∑ b_n sin (n t)` (`Cslib.Fourier.squareWaveSinCoeff`; the cosine coefficients vanish,
-`Cslib.Fourier.integral_squareWave_mul_cos`), an input tone at `n f_LO ± f_IF` reaches the
-output at `f_IF` with amplitude `|b_n| / 2` times its own. Relative to the wanted response
-(`n = 1`, one sideband), its power weight is `(b_n / b_1)²`: `1 / n²` for odd `n` and `0` for
-even `n` (`b_n = 4 / (π n)` and `0`).
+An ideal hard-switching mixer multiplies its input by the `2π`-periodic extension of the
+local-oscillator square wave `s(t) = ±1` (`Cslib.Fourier.squareWave`, taking `+1` on `[0, π]` and
+`-1` on `(π, 2π]`). That periodic extension has Fourier sine coefficients `b_n`
+(`Cslib.Fourier.squareWaveSinCoeff`, with `b_n = 4 / (π n)` for odd `n` and `0` for even `n ≠ 0`)
+and vanishing cosine coefficients (`Cslib.Fourier.integral_squareWave_mul_cos`), so away from its
+jump discontinuities at integer multiples of `π` it is represented by the Fourier sine series
+`∑ b_n sin (n t)` (at the jumps, e.g. `t = 0`, every sine term vanishes while `squareWave 0 = 1`).
 
-Noise at the input reaches the output through every one of these responses, and a spur or noise
-budget through the mixer needs their total. Counting both sidebands of every odd harmonic, the
-weights sum to `2 ∑_{k ≥ 0} 1 / (2k+1)² = π² / 4`
+In the assumed ideal distinct-sideband regime (`0 < f_IF < f_LO / 2`, so the sideband frequencies
+`n f_LO ± f_IF` for `n ≥ 1` are strictly positive and pairwise distinct, avoiding DC or
+overlapping-sideband folding), multiplying an input tone at `n f_LO ± f_IF` by the `n`-th LO
+harmonic `b_n sin (n ω_LO t)` produces an output component at `f_IF` with amplitude `|b_n| / 2`
+times its own. Relative to the wanted response (`n = 1`, one sideband), its power weight is
+`(b_n / b_1)²`: `1 / n²` for odd `n` and `0` for even `n`.
+
+Under this ideal model, noise at the input reaches the output through every one of these responses,
+and a spur or noise budget through the mixer needs their total. Counting both sidebands of every
+odd harmonic, the weights sum to `2 ∑_{k ≥ 0} 1 / (2k+1)² = π² / 4`
 (`Cslib.Electrical.hasSum_switchingMixer_weights`): the wanted response and its image weigh `1`
 each, and the LO harmonics `n ≥ 3` together weigh `π² / 4 - 2 ≈ 0.467`
 (`Cslib.Electrical.hasSum_switchingMixer_harmonicWeights`).
 
-That a real mixer behaves as an ideal switch, up to a stated weight, is a port model for the
-client to declare; this file only proves the constants of the ideal switch.
+That a real mixer behaves as an ideal switch in this distinct-sideband model, up to a stated
+weight, is a port model for the client to declare; this file only proves the Fourier-coefficient
+sums of the ideal switch.
 
 ## Main results
 
@@ -50,9 +58,9 @@ namespace Cslib.Electrical
 private theorem squareWaveSinCoeff_one : squareWaveSinCoeff 1 = 4 / π := by
   simpa using squareWaveSinCoeff_odd 0
 
-/-- **The total response weight of an ideal switching mixer**: the responses at
-`(2k+1) f_LO ± f_IF`, two sidebands each with power weight `(b_{2k+1} / b_1)²` relative to the
-wanted response, sum to `π² / 4`. -/
+/-- **The total response weight of an ideal switching mixer**: in the assumed distinct-sideband
+regime (`0 < f_IF < f_LO / 2`), the responses at `(2k+1) f_LO ± f_IF`, two sidebands each with
+power weight `(b_{2k+1} / b_1)²` relative to the wanted response, sum to `π² / 4`. -/
 theorem hasSum_switchingMixer_weights :
     HasSum (fun k : ℕ => 2 * (squareWaveSinCoeff (2 * k + 1) / squareWaveSinCoeff 1) ^ 2)
       (π ^ 2 / 4) := by
@@ -64,8 +72,9 @@ theorem hasSum_switchingMixer_weights :
     field_simp
   · ring
 
-/-- **The LO-harmonic responses of an ideal switching mixer** (`n ≥ 3`, both sidebands) sum to
-`π² / 4 - 2`: the wanted response and its image weigh `1` each. -/
+/-- **The LO-harmonic responses of an ideal switching mixer** (`n ≥ 3`, both sidebands in the
+assumed distinct-sideband regime) sum to `π² / 4 - 2`: the wanted response and its image weigh `1`
+each. -/
 theorem hasSum_switchingMixer_harmonicWeights :
     HasSum (fun k : ℕ => 2 * (squareWaveSinCoeff (2 * (k + 1) + 1) / squareWaveSinCoeff 1) ^ 2)
       (π ^ 2 / 4 - 2) := by
