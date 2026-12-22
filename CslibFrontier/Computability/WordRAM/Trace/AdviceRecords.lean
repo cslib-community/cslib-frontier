@@ -22,12 +22,14 @@ initialization pad the trace to the least power of two accommodating it.
 
 ## Main definitions
 
+* `paddedAdviceRows` prepends blank reads to the advice writes.
 * `probeBits` encodes a tagged probe as a raw row; `readProbe_probeBits` decodes it.
 * `adviceMemory` is the memory after the advice writes; `adviceTraceCheck` is the checker with
   the advice rows hardwired.
 
 ## Main results
 
+* `length_paddedAdviceRows` counts the rows and `replay_paddedAdviceRows` recovers advice memory.
 * `adviceMemory_fits` bounds all cells and `adviceMemory_zero` describes untouched ones.
 * `eval_adviceTraceCheck` and `size_adviceTraceCheck` give semantics and gate count.
 * `adviceTraceCheck_uniform` generates the circuit code in polynomial time.
