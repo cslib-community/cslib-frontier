@@ -47,23 +47,17 @@ def guessedEvents {A : Lane h → Type*} {a w : ℕ}
   let (l, o) := Batcher.coordinates h low i
   Probe.readProbe a w (raw l (z l) o)
 
-/-- Encode each guessed event at its physical row, including its chronological key
-and the zero initial word following explicit advice writes. -/
-def eventWord {A : Lane h → Type*} {a w : ℕ}
-    (raw : ∀ l, A l → Offset low → BitString ((a + w) + 1)) (l : Lane h) (z : A l)
-    (o : Offset low) : BitString ((a + (h + low)) + fields a w) :=
-  let q := Probe.readProbe a w (raw l z o)
-  keyedRow a (fun _ => q) (fun _ => memoryRow a w (fun _ => 0) q) (Batcher.row l o)
-
 open Classical in
-private theorem contraction_eventWord {A : Lane h → Type*} {R : Type*} [CommSemiring R]
+private theorem contraction_routedProbe {A : Lane h → Type*} {R : Type*} [CommSemiring R]
     {a w : ℕ} (hh : 0 < h) (raw : ∀ l, A l → Offset low → BitString ((a + w) + 1))
     (z : ∀ l, A l) :
     let d := h + low
     let p := Batcher.schedule (sortKey d a w) h low
     let finish := fun (_ : Lane h) v e => if bucket d a w v e then (1 : R) else 0
     (Butterfly.network (Neighbors.mask p) (fun _ _ => true)
-      (Neighbors.factor p (fun l => eventWord raw l (z l)) finish)).contraction =
+      (Neighbors.factor p
+        (fun l o => Probe.routedProbe d a w (Batcher.row l o) (raw l (z l) o))
+        finish)).contraction =
       if (replayMemory (List.ofFn (guessedEvents raw z)) (fun _ => 0)).isSome then 1 else 0 := by
   intro d p finish
   let probes := guessedEvents raw z
@@ -71,10 +65,11 @@ private theorem contraction_eventWord {A : Lane h → Type*} {R : Type*} [CommSe
       probes (Batcher.row l o) = Probe.readProbe a w (raw l (z l) o) := by
     exact congrArg (fun q : Lane h × Offset low => Probe.readProbe a w (raw q.1 (z q.1) q.2))
       (Batcher.coordinates_row l o)
-  have hin : (fun l => eventWord raw l (z l)) = fun l o =>
+  have hin : (fun l o => Probe.routedProbe d a w (Batcher.row l o) (raw l (z l) o)) = fun l o =>
       keyedRow a probes (memoryRow a w (fun _ => 0) ∘ probes) (Batcher.row l o) := by
     funext l o
-    simp only [eventWord, keyedRow, timeKey, Function.comp_apply, agree]
+    rw [← Probe.keyedRow_readProbe]
+    simp only [d, keyedRow, timeKey, Function.comp_apply, agree]
   have bounded (i) : Fits a (probes i).address ∧ Fits w (probes i).value := by
     dsimp only [probes, guessedEvents]
     unfold Probe.readProbe
@@ -97,7 +92,8 @@ theorem contraction_chronological_events {A : Lane h → Type*} [∀ l, Fintype 
     let p := Batcher.schedule (sortKey d a w) h low
     let finish := fun (_ : Lane h) v e => if bucket d a w v e then (1 : R) else 0
     let joined := Stationary.schedule side p
-    let encode := fun l z o => Fin.append (state l z o) (eventWord raw l z o)
+    let encode := fun l z o =>
+      Fin.append (state l z o) (Probe.routedProbe d a w (Batcher.row l o) (raw l z o))
     (Butterfly.network (Neighbors.mask joined) (fun _ _ => true)
       (FreeInput.localFactor joined encode weight (Stationary.finish chron finish))).contraction =
       ∑ z : ∀ l, A l, if (replayMemory (List.ofFn (guessedEvents raw z)) (fun _ => 0)).isSome
@@ -109,8 +105,9 @@ theorem contraction_chronological_events {A : Lane h → Type*} [∀ l, Fintype 
   rw [FreeInput.contraction_local hh]
   apply Finset.sum_congr rfl
   intro z _
-  rw [Stationary.contraction p hh (fun l => state l (z l)) (fun l => eventWord raw l (z l)),
-    contraction_eventWord hh]
+  rw [Stationary.contraction p hh (fun l => state l (z l))
+      (fun l o => Probe.routedProbe d a w (Batcher.row l o) (raw l (z l) o)),
+    contraction_routedProbe hh]
   split <;> simp
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Memory
