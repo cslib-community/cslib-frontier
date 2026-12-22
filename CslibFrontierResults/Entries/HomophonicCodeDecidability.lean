@@ -33,7 +33,7 @@ register_result "finite-homophonic-unique-decodability" where
     41d74f9420 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522 and 540–547 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20854#issuecomment-7958781867; \
-    agent review, not human review."
+    agent review, not human review. The later refactors after 41d74f9420 preserve meaning:     f-encodings are read as membership in Language.substWord (Language.mem_substWord_iff     restates the deleted IsEncoding verbatim), and output delays use Cslib.Language.Overflow     instead of a local normalized delay; the statement's source correspondence is unchanged."
   scope := "Reads the f-encodings of Definition 5.1 for finite words (y = w₁ ⋯ wₙ with \
     wᵢ ∈ f xᵢ) as membership in Language.substWord f x, for an arbitrary relation \
     f ⊆ X × Y* given as a substitution, and defines unique *-decodability of Definition 5.3 \
@@ -43,7 +43,9 @@ register_result "finite-homophonic-unique-decodability" where
     gives no proof, so the procedure is original: a product automaton reads two labelled \
     factorizations of one word, short runs suffice by a delay argument \
     (isUniquelyDecodable_iff_length_lt: it suffices to check words shorter than \
-    2·(|prefixes| + 1)²), and the check is a saturation over states and normalized output delays \
+    2·(|codePrefixes f| + 1)², where codePrefixes f holds the proper prefixes of codewords \
+    together with the empty word), and the check is a saturation over states and output \
+    overflows (Cslib.Language.Overflow) \
     (isUniquelyDecodable_iff_reachConfigs). Kernel decide examples cover both outcomes, \
     including f(a) = {0, 01}, f(b) = {12, 2}, which is uniquely decodable although its codeword \
     set is not a code. Deviations: the hypotheses f(x) ≠ ∅ and f(x) ⊆ Y⁺ and the finiteness of Y \

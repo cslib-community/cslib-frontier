@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.LanguageHom
+public import CslibFrontier.Computability.Languages.EqualitySet
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import Mathlib.Data.Fintype.Option
+import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Data.Fintype.Prod
 import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
@@ -50,19 +52,21 @@ transducers. Choose for every reachable state a run of length
 run, its prefix has the same *delay* (the unmatched part of the outputs) as the chosen
 representative of its state. A short completion shows this, because a delay is determined by any
 completion that balances it. The bounded check is computed by a saturation over pairs of a state
-and a normalized delay (`reachConfigs`). States in which a track is dead are pruned, which keeps
-the search small on small inputs.
+and an overflow word (`Cslib.Language.Overflow`, `reachConfigs`). States in which a track is
+dead are pruned, which keeps the search small on small inputs.
 
 ## Main definitions
 
 * `Cslib.Language.Homophonic.IsUniquelyDecodable`: Definition 5.3 for `η = *`.
+* `Cslib.Language.Homophonic.PairLetter`: a letter carrying one optional label per track.
 * `Cslib.Language.Homophonic.labeledPairDFA`: the automaton of pairs of labelled factorizations.
+* `Cslib.Language.Homophonic.encodingBound`: the length bound `2 · (|codePrefixes f| + 1)²`.
 * `Cslib.Language.Homophonic.reachConfigs`: bounded saturation of states and output delays.
 
 ## Main results
 
 * `Cslib.Language.Homophonic.isUniquelyDecodable_iff_length_lt`: for finite `f`, unique
-  decodability is witnessed by words shorter than the computable bound `encodingBound f`.
+  decodability is determined by words shorter than the computable bound `encodingBound f`.
 * `Cslib.Language.Homophonic.isUniquelyDecodable_iff_reachConfigs`: the characterization behind
   the decision procedure.
 * `Cslib.Language.Homophonic.instDecidableIsUniquelyDecodable`: Theorem 5.3.
@@ -90,63 +94,11 @@ variable {α : Type u} {β : Type v}
 relation `f ⊆ X × Y*` is given as the substitution `a ↦ {w | (a, w) ∈ f}`, and the `f`-encodings of
 `x` (Definition 5.1, p. 541, finite words: `y = w₁ ⋯ wₙ` with `wᵢ ∈ f xᵢ`) are the members of
 `Language.substWord f x` (see `Language.mem_substWord_iff`). -/
-def IsUniquelyDecodable (f : α → Language β) : Prop :=
+@[expose] def IsUniquelyDecodable (f : α → Language β) : Prop :=
   ∀ ⦃x₁ x₂ : List α⦄ ⦃y : List β⦄, y ∈ Language.substWord f x₁ → y ∈ Language.substWord f x₂ →
     x₁ = x₂
 
 end Definitions
-
-/-! ### Normalized output delays -/
-
-section Delay
-
-variable {γ : Type w} [DecidableEq γ]
-
-/-- The delay between two output words: if one is a prefix of the other, the unmatched suffix
-on its side; `none` if the two words disagree at some position. -/
-@[expose] def outputDelay (u v : List γ) : Option (List γ × List γ) :=
-  if u <+: v then some ([], v.drop u.length)
-  else if v <+: u then some (u.drop v.length, []) else none
-
-private theorem outputDelay_append_left (c u v : List γ) :
-    outputDelay (c ++ u) (c ++ v) = outputDelay u v := by
-  simp only [outputDelay, List.prefix_append_right_inj, List.length_append, List.drop_append,
-    Nat.add_sub_cancel_left, List.drop_eq_nil_of_le (Nat.le_add_right c.length u.length),
-    List.drop_eq_nil_of_le (Nat.le_add_right c.length v.length), List.nil_append]
-
-private theorem outputDelay_append (u v s t : List γ) :
-    outputDelay (u ++ s) (v ++ t) =
-      (outputDelay u v).bind fun d => outputDelay (d.1 ++ s) (d.2 ++ t) := by
-  by_cases huv : u <+: v
-  · obtain ⟨r, rfl⟩ := huv
-    have h₁ : outputDelay u (u ++ r) = some ([], r) := by
-      simp [outputDelay]
-    rw [h₁, Option.bind_some, List.append_assoc, outputDelay_append_left, List.nil_append]
-  by_cases hvu : v <+: u
-  · obtain ⟨r, rfl⟩ := hvu
-    have hr : r ≠ [] := by rintro rfl; exact huv (by simp)
-    have h₁ : outputDelay (v ++ r) v = some (r, []) := by
-      simpa [outputDelay, hr] using outputDelay_append_left v r []
-    rw [h₁, Option.bind_some, List.append_assoc, outputDelay_append_left, List.nil_append]
-  have hnot : ∀ {u v s t : List γ}, ¬ u <+: v → ¬ v <+: u → ¬ u ++ s <+: v ++ t :=
-    fun huv hvu h => (List.prefix_or_prefix_of_prefix
-      ((List.prefix_append _ _).trans h) (List.prefix_append _ _)).elim huv hvu
-  simp [outputDelay, huv, hvu, hnot huv hvu, hnot hvu huv]
-
-private theorem outputDelay_eq_some_nil_iff {u v : List γ} :
-    outputDelay u v = some ([], []) ↔ u = v := by
-  constructor
-  · intro h
-    unfold outputDelay at h
-    split_ifs at h with h₁ h₂
-    · simp only [Option.some.injEq, Prod.mk.injEq, true_and, List.drop_eq_nil_iff] at h
-      exact h₁.eq_of_length (le_antisymm h₁.length_le h)
-    · simp only [Option.some.injEq, Prod.mk.injEq, and_true, List.drop_eq_nil_iff] at h
-      exact (h₂.eq_of_length (le_antisymm h₂.length_le h)).symm
-  · rintro rfl
-    simp [outputDelay]
-
-end Delay
 
 /-! ### Short runs determine the outputs of a finite transducer -/
 
@@ -167,52 +119,23 @@ private theorem exists_short_evalFrom [Fintype σ] (s : σ) (x : List Γ) :
       exact ⟨x', hx', by rw [he, hac, hc]⟩
     · exact ⟨x, by omega, rfl⟩
 
-/-- Two pairs of output words have the same delay: they are balanced by the same completions. -/
-private def SameDelay (p q : List γ × List γ) : Prop :=
-  ∀ s t : List γ, p.1 ++ s = p.2 ++ t ↔ q.1 ++ s = q.2 ++ t
-
-private theorem sameDelay_append {p q : List γ × List γ} (h : SameDelay p q) (s t : List γ) :
-    SameDelay (p.1 ++ s, p.2 ++ t) (q.1 ++ s, q.2 ++ t) := fun s' t' => by
-  simpa only [List.append_assoc] using h (s ++ s') (t ++ t')
-
-/-- If `p₁ = p₂ a`, then `p₁ s' = p₂ t'` iff `s' = a t'`. -/
-private theorem append_eq_append_iff_of_eq_append {p₁ p₂ a s' t' : List γ}
-    (h : p₂ = p₁ ++ a) : p₁ ++ s' = p₂ ++ t' ↔ s' = a ++ t' := by
-  subst h
-  simp only [List.append_assoc, List.append_cancel_left_eq]
-
-/-- A delay is determined by any completion that balances it. -/
-private theorem sameDelay_of_append_eq {p q : List γ × List γ} {s t : List γ}
-    (hp : p.1 ++ s = p.2 ++ t) (hq : q.1 ++ s = q.2 ++ t) : SameDelay p q := by
-  obtain ⟨p₁, p₂⟩ := p
-  obtain ⟨q₁, q₂⟩ := q
-  intro s' t'
-  have hnil : ∀ {a c : List γ}, s = a ++ c ++ s → a = [] ∧ c = [] := fun h => by
-    have := congrArg List.length h
-    simp only [List.length_append] at this
-    exact ⟨List.length_eq_zero_iff.mp (by omega), List.length_eq_zero_iff.mp (by omega)⟩
-  have hnil' : ∀ {a c : List γ}, t = a ++ c ++ t → a = [] ∧ c = [] := fun h => by
-    have := congrArg List.length h
-    simp only [List.length_append] at this
-    exact ⟨List.length_eq_zero_iff.mp (by omega), List.length_eq_zero_iff.mp (by omega)⟩
-  dsimp only at hp hq ⊢
-  rcases List.append_eq_append_iff.mp hp with ⟨a, rfl, rfl⟩ | ⟨c, rfl, rfl⟩ <;>
-    rcases List.append_eq_append_iff.mp hq with ⟨a', rfl, h⟩ | ⟨c', rfl, h⟩
-  · obtain rfl := List.append_cancel_right h
-    rw [append_eq_append_iff_of_eq_append rfl, append_eq_append_iff_of_eq_append rfl]
-  · obtain ⟨rfl, rfl⟩ := hnil' (by rw [← List.append_assoc] at h; exact h)
-    simp
-  · obtain ⟨rfl, rfl⟩ := hnil (by rw [← List.append_assoc] at h; exact h)
-    simp
-  · obtain rfl := List.append_cancel_right h
-    rw [eq_comm, append_eq_append_iff_of_eq_append rfl, eq_comm (a := q₂ ++ c ++ s'),
-      append_eq_append_iff_of_eq_append rfl]
+/-- An overflow is determined by any completion that balances it. -/
+private theorem ofPair_eq_of_append_eq [DecidableEq γ] {p₁ p₂ q₁ q₂ s t : List γ}
+    (hp : p₁ ++ s = p₂ ++ t) (hq : q₁ ++ s = q₂ ++ t) :
+    Overflow.ofPair p₁ p₂ = Overflow.ofPair q₁ q₂ := by
+  have hp' := Overflow.ofPair_eq_some_zero_iff.mpr hp
+  have hq' := Overflow.ofPair_eq_some_zero_iff.mpr hq
+  rw [Overflow.ofPair_append] at hp' hq'
+  obtain ⟨d₁, hd₁, h₁⟩ := Option.bind_eq_some_iff.mp hp'
+  obtain ⟨d₂, hd₂, h₂⟩ := Option.bind_eq_some_iff.mp hq'
+  rw [hd₁, hd₂, Overflow.eq_of_step_eq_some_zero h₁ h₂]
 
 /-- If every accepted run shorter than twice the number of states has equal outputs, then every
 accepted run has equal outputs. -/
 private theorem forall_filterMap_eq_of_short [Fintype σ]
     (h : ∀ z ∈ D.accepts, z.length < 2 * Fintype.card σ → z.filterMap o₁ = z.filterMap o₂)
     {z : List Γ} (hz : z ∈ D.accepts) : z.filterMap o₁ = z.filterMap o₂ := by
+  classical
   choose rep hrepl hreps using fun u : List Γ => exists_short_evalFrom D D.start u
   replace hreps : ∀ u, D.eval (rep u) = D.eval u := hreps
   have hcomp : ∀ u v, u ++ v ∈ D.accepts → ∃ g : List Γ, g.length < Fintype.card σ ∧
@@ -228,14 +151,14 @@ private theorem forall_filterMap_eq_of_short [Fintype σ]
         r.filterMap o₁ ++ g.filterMap o₁ = r.filterMap o₂ ++ g.filterMap o₂ := by
     intro r g hr hg hrg
     simpa only [List.filterMap_append] using h _ hrg (by simp only [List.length_append]; omega)
-  have key : ∀ u v, u ++ v ∈ D.accepts →
-      SameDelay (u.filterMap o₁, u.filterMap o₂) ((rep u).filterMap o₁, (rep u).filterMap o₂) := by
+  have key : ∀ u v, u ++ v ∈ D.accepts → Overflow.ofPair (u.filterMap o₁) (u.filterMap o₂) =
+      Overflow.ofPair ((rep u).filterMap o₁) ((rep u).filterMap o₂) := by
     intro u
     induction u using List.reverseRecOn with
     | nil =>
       intro v hv
       obtain ⟨g, hg, hga⟩ := hcomp [] v hv
-      exact sameDelay_of_append_eq (hbal [] g (by simp; omega) hg (hga [] rfl))
+      exact ofPair_eq_of_append_eq (hbal [] g (by simp; omega) hg (hga [] rfl))
         (hbal _ g (hrepl _) hg (hga _ (hreps _)))
     | append_singleton u c ih =>
       intro v hv
@@ -249,12 +172,13 @@ private theorem forall_filterMap_eq_of_short [Fintype σ]
         have := h _ (hga _ hstep)
           (by have := hrepl u; simp only [List.length_append, List.length_singleton]; omega)
         simpa only [List.filterMap_append] using this
-      have hc := sameDelay_append hu ([c].filterMap o₁) ([c].filterMap o₂)
-      simp only [← List.filterMap_append] at hc
-      exact fun s t => (hc s t).trans ((sameDelay_of_append_eq h₂ h₁) s t)
+      rw [List.filterMap_append, List.filterMap_append, Overflow.ofPair_append, hu,
+        ← Overflow.ofPair_append, ← List.filterMap_append, ← List.filterMap_append]
+      exact ofPair_eq_of_append_eq h₂ h₁
   have hr : rep z ∈ D.accepts := by rw [DFA.mem_accepts, hreps]; exact hz
-  simpa using (key z [] (by simpa using hz) [] []).2
-    (by simpa using h _ hr (by have := hrepl z; omega))
+  have hz' := key z [] (by simpa using hz)
+  rw [Overflow.ofPair_eq_some_zero_iff.mpr (h _ hr (by have := hrepl z; omega))] at hz'
+  exact Overflow.ofPair_eq_some_zero_iff.mp hz'
 
 end Bounded
 
@@ -266,35 +190,35 @@ variable {Γ : Type u} {σ : Type v} {γ : Type w} [DecidableEq σ] [DecidableEq
   (D : DFA Γ σ) (o₁ o₂ : Γ → Option γ)
 
 /-- One step on a configuration: a state of `D` and the normalized delay between the outputs. -/
-@[expose] def configStep (c : σ × Option (List γ × List γ)) (x : Γ) :
-    σ × Option (List γ × List γ) :=
-  (D.step c.1 x, c.2.bind fun d => outputDelay (d.1 ++ (o₁ x).toList) (d.2 ++ (o₂ x).toList))
+@[expose] def configStep (c : σ × Option (Overflow γ)) (x : Γ) :
+    σ × Option (Overflow γ) :=
+  (D.step c.1 x, c.2.bind fun d => d.step (o₁ x).toList (o₂ x).toList)
 
 /-- The configurations reached by runs of length at most `k` over the letters `G` that only
 pass through states satisfying `live`. -/
 @[expose] def reachConfigs (live : σ → Bool) (G : Finset Γ) (k : ℕ) :
-    Finset (σ × Option (List γ × List γ)) :=
+    Finset (σ × Option (Overflow γ)) :=
   DFA.finsetClosure
     (fun S => S ∪ S.biUnion fun c => (G.image (configStep D o₁ o₂ c)).filter (live ·.1)) k
-    (({(D.start, some ([], []))} : Finset _).filter (live ·.1))
+    (({(D.start, some .zero)} : Finset _).filter (live ·.1))
 
 omit [DecidableEq σ] in
 private theorem configStep_eval (z : List Γ) (x : Γ) :
-    configStep D o₁ o₂ (D.eval z, outputDelay (z.filterMap o₁) (z.filterMap o₂)) x =
+    configStep D o₁ o₂ (D.eval z, Overflow.ofPair (z.filterMap o₁) (z.filterMap o₂)) x =
       (D.eval (z ++ [x]),
-        outputDelay ((z ++ [x]).filterMap o₁) ((z ++ [x]).filterMap o₂)) := by
+        Overflow.ofPair ((z ++ [x]).filterMap o₁) ((z ++ [x]).filterMap o₂)) := by
   have ho : ∀ o : Γ → Option γ, [x].filterMap o = (o x).toList := fun o => by
     cases h : o x <;> simp [h]
   rw [configStep, DFA.eval_append_singleton, List.filterMap_append, List.filterMap_append, ho,
-    ho, outputDelay_append]
+    ho, Overflow.ofPair_append]
 
 /-- A configuration is reached iff it is the state and normalized output delay of a run of length
 at most `k` over the letters `G` all of whose prefixes end in `live` states. -/
 theorem mem_reachConfigs_iff (live : σ → Bool) (G : Finset Γ) (k : ℕ)
-    (c : σ × Option (List γ × List γ)) :
+    (c : σ × Option (Overflow γ)) :
     c ∈ reachConfigs D o₁ o₂ live G k ↔ ∃ z : List Γ, z.length ≤ k ∧ (∀ x ∈ z, x ∈ G) ∧
       (∀ u, u <+: z → live (D.eval u)) ∧
-        c = (D.eval z, outputDelay (z.filterMap o₁) (z.filterMap o₂)) := by
+        c = (D.eval z, Overflow.ofPair (z.filterMap o₁) (z.filterMap o₂)) := by
   rw [reachConfigs, DFA.finsetClosure_eq_iterate]
   induction k generalizing c with
   | zero =>
@@ -303,9 +227,9 @@ theorem mem_reachConfigs_iff (live : σ → Bool) (G : Finset Γ) (k : ℕ)
     constructor
     · rintro ⟨rfl, hl⟩
       exact ⟨[], rfl, by simp, fun u hu => by simpa [List.prefix_nil.mp hu] using hl,
-        by simp [outputDelay]⟩
+        by simp⟩
     · rintro ⟨z, rfl, -, hl, rfl⟩
-      exact ⟨by simp [outputDelay], hl [] List.prefix_rfl⟩
+      exact ⟨by simp, hl [] List.prefix_rfl⟩
   | succ k ih =>
     rw [Function.iterate_succ_apply']
     simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_image]
@@ -409,25 +333,13 @@ private theorem exists_valid_of_mem_substWord {f : α → Set (List β)} (hf : �
   | @cons a w x ws haw _ ih =>
     obtain ⟨L, hL, rfl, hLy⟩ := ih
     refine ⟨(a, w) :: L, ?_, rfl, by simp [hLy]⟩
-    intro q hq
-    rcases List.mem_cons.mp hq with rfl | hq
-    · exact ⟨haw, fun h => hf a (h ▸ haw)⟩
-    · exact hL q hq
+    exact List.forall_mem_cons.mpr ⟨⟨haw, fun h => hf a (h ▸ haw)⟩, hL⟩
 
-private theorem nil_not_mem_of_isUniquelyDecodable {f : α → Set (List β)} {a : α}
+private theorem nil_not_mem_of_isUniquelyDecodable {f : α → Language β} {a : α}
     (h : [] ∈ Language.substWord f [] → [] ∈ Language.substWord f [a] → ([] : List α) = [a]) :
     [] ∉ f a := fun ha =>
-  absurd (h (Language.mem_substWord_iff.mpr ⟨[], .nil, rfl⟩)
-    (Language.mem_substWord_iff.mpr ⟨[[]], .cons ha .nil, rfl⟩)) (by simp)
-
-private theorem exists_mem_of_forall₂ {f : α → Set (List β)} {x : List α} {ws : List (List β)}
-    (h : List.Forall₂ (fun a w => w ∈ f a) x ws) {w : List β} (hw : w ∈ ws) : ∃ a, w ∈ f a := by
-  induction h with
-  | nil => simp at hw
-  | cons haw _ ih =>
-    rcases List.mem_cons.mp hw with rfl | hw
-    · exact ⟨_, haw⟩
-    · exact ih hw
+  (List.cons_ne_nil a []).symm (h (Language.nil_mem_substWord_iff.mpr nofun)
+    (Language.nil_mem_substWord_iff.mpr fun _ hb => List.mem_singleton.mp hb ▸ ha))
 
 /-- A letter of a word carrying two labelled factorizations: the underlying letter and, for each
 track, the label of the factor that ends at this letter (`none` inside a factor). -/
@@ -438,7 +350,7 @@ structure PairLetter (α : Type u) (β : Type v) where
   left : Option α
   /-- The label on the second track. -/
   right : Option α
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- Two words with the same first components are the two tracks of one word. -/
 private theorem exists_tracks :
@@ -488,7 +400,7 @@ must be a codeword of `a`. -/
   start := some (emptyPrefix f)
   accept := {some (emptyPrefix f)}
 
-/-- The automaton of pairs of labelled factorizations of the same word: a letter `(b, l₁, l₂)`
+/-- The automaton of pairs of labelled factorizations of the same word: a letter `⟨b, l₁, l₂⟩`
 carries the letter `b` and the labels of the two tracks. -/
 @[expose] def labeledPairDFA (f : α → Finset (List β)) :
     DFA (PairLetter α β)
@@ -573,10 +485,7 @@ private theorem exists_of_trackDFA_evalFrom :
       rcases exists_of_trackDFA_evalFrom h with ⟨-, rfl⟩ | ⟨a', s, L, hs, hf, hL, rfl⟩
       · exact ⟨a, [b], [], by simp, hp, by simp [Valid], rfl⟩
       · refine ⟨a, [b], (a', s) :: L, by simp, hp, ?_, rfl⟩
-        intro q hq
-        rcases List.mem_cons.mp hq with rfl | hq
-        · exact ⟨by simpa [emptyPrefix] using hf, hs⟩
-        · exact hL q hq
+        exact List.forall_mem_cons.mpr ⟨⟨by simpa [emptyPrefix] using hf, hs⟩, hL⟩
     · simp only [trackDFA, Option.bind_some, hp, ite_false] at h
       exact absurd (trackDFA_evalFrom_none t ▸ h) (by simp)
 
@@ -589,10 +498,7 @@ private theorem mem_accepts_trackDFA {t : List (β × Option α)} :
       ⟨a, s, L, hs, hf, hL, rfl⟩
     · exact ⟨[], by simp [Valid], rfl⟩
     · refine ⟨(a, s) :: L, ?_, rfl⟩
-      intro q hq
-      rcases List.mem_cons.mp hq with rfl | hq
-      · exact ⟨by simpa [emptyPrefix] using hf, hs⟩
-      · exact hL q hq
+      exact List.forall_mem_cons.mpr ⟨⟨by simpa [emptyPrefix] using hf, hs⟩, hL⟩
   · rintro ⟨L, hL, rfl⟩
     rw [DFA.mem_accepts, DFA.eval, trackDFA_evalFrom_encodeLabeled hL]
     exact Set.mem_singleton _
@@ -674,16 +580,6 @@ private theorem mem_accept_labeledPairDFA {q} :
   obtain ⟨q₁, q₂⟩ := q
   simp [labeledPairDFA, DFA.inter, DFA.comap, trackDFA]
 
-private theorem labeledPairDFA_eval (z : List (PairLetter α β)) :
-    (labeledPairDFA f).eval z = ((trackDFA f).eval (z.map fun x => (x.letter, x.left)),
-      (trackDFA f).eval (z.map fun x => (x.letter, x.right))) := by
-  induction z using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton z x ih =>
-    rw [DFA.eval_append_singleton, ih, List.map_append, List.map_append, List.map_singleton,
-      List.map_singleton, DFA.eval_append_singleton, DFA.eval_append_singleton]
-    rfl
-
 private theorem pairLive_of_prefix {z u : List (PairLetter α β)}
     (hz : z ∈ (labeledPairDFA f).accepts) (hu : u <+: z) :
     pairLive f ((labeledPairDFA f).eval u) := by
@@ -695,7 +591,8 @@ private theorem pairLive_of_prefix {z u : List (PairLetter α β)}
     simp [trackDFA] at h
   obtain ⟨h₁, h₂⟩ := mem_accepts_labeledPairDFA.mp hz
   rw [List.map_append] at h₁ h₂
-  rw [labeledPairDFA_eval, pairLive, Bool.and_eq_true, Option.isSome_iff_ne_none,
+  simp only [labeledPairDFA, DFA.eval, DFA.inter_start, DFA.comap_start,
+    Cslib.ForMathlib.DFA.evalFrom_inter, DFA.evalFrom_comap, pairLive, Bool.and_eq_true,
     Option.isSome_iff_ne_none]
   exact ⟨fun h => hdead _ h _ h₁, fun h => hdead _ h _ h₂⟩
 
@@ -706,7 +603,7 @@ private theorem mem_pairLetters_of_mem_accepts {z : List (PairLetter α β)}
   obtain ⟨ws, hws, hy⟩ := Language.mem_substWord_iff.mp (mem_substWord_of_mem_accepts hz).1
   have hb : x.letter ∈ ws.flatten := hy ▸ List.mem_map_of_mem hx
   obtain ⟨w, hw, hbw⟩ := List.mem_flatten.mp hb
-  obtain ⟨a, haw⟩ := exists_mem_of_forall₂ hws hw
+  obtain ⟨a, -, haw⟩ := hws.flip.exists_mem_of_mem hw
   simp only [pairLetters, Finset.mem_biUnion, Finset.mem_univ, true_and, List.mem_toFinset,
     Finset.mem_image]
   exact ⟨x.letter, ⟨a, w, haw, hbw⟩, x.left, x.right, rfl⟩
@@ -718,13 +615,13 @@ theorem isUniquelyDecodable_iff_reachConfigs :
     IsUniquelyDecodable (fun a => (f a : Set (List β))) ↔ (∀ a, [] ∉ f a) ∧
       ∀ c ∈ reachConfigs (labeledPairDFA f) PairLetter.left PairLetter.right (pairLive f)
         (pairLetters f) (encodingBound f),
-        c.1 = (labeledPairDFA f).start → c.2 = some ([], []) := by
+        c.1 = (labeledPairDFA f).start → c.2 = some .zero := by
   rw [isUniquelyDecodable_iff_accepts]
   refine and_congr_right fun _ => ⟨fun h c hc hstart => ?_, fun h z hz => ?_⟩
   · obtain ⟨z, -, -, -, rfl⟩ := (mem_reachConfigs_iff _ _ _ _ _ _ _).mp hc
-    exact outputDelay_eq_some_nil_iff.mpr (h z (mem_accept_labeledPairDFA.mpr hstart))
+    exact Overflow.ofPair_eq_some_zero_iff.mpr (h z (mem_accept_labeledPairDFA.mpr hstart))
   · refine forall_filterMap_eq_of_short _ _ _ (fun z hz hlen => ?_) hz
-    refine outputDelay_eq_some_nil_iff.mp (h _ ((mem_reachConfigs_iff _ _ _ _ _ _ _).mpr
+    refine Overflow.ofPair_eq_some_zero_iff.mp (h _ ((mem_reachConfigs_iff _ _ _ _ _ _ _).mpr
       ⟨z, ?_, fun x hx => mem_pairLetters_of_mem_accepts hz hx,
         fun u hu => pairLive_of_prefix hz hu, rfl⟩)
       (mem_accept_labeledPairDFA.mp hz))
