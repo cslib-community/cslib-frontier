@@ -35,6 +35,8 @@ likelihood-ratio form used for mechanisms with a countable range
 
 ## Main definitions
 
+* `Cslib.Privacy.DifferentiallyPrivateWithValidBudget`: differential privacy bundled with
+  nonvacuous parameter bounds; the first mechanism consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.DifferentiallyPrivate`: `(ε, δ)`-differential privacy relative to `Adj`.
 
 ## Main results
@@ -68,11 +70,24 @@ variable {D : Type u} {R : Type v} {R' : Type w}
 
 /-- A mechanism `M` is `(ε, δ)`-differentially private with respect to the adjacency relation
 `Adj` when, for all adjacent datasets `x`, `y` and every event `S`,
-`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4]. -/
+`Pr[M x ∈ S] ≤ exp ε · Pr[M y ∈ S] + δ` [DworkRoth2014, Definition 2.4].
+This is the raw inequality, useful for monotonicity and composition even when the accumulated
+budget is vacuous. For validated parameters use `DifferentiallyPrivateWithValidBudget`. -/
 @[expose] def DifferentiallyPrivate (Adj : D → D → Prop) (M : D → PMF R) (ε : ℝ) (δ : ℝ≥0∞) :
     Prop :=
   ∀ ⦃x y⦄, Adj x y → ∀ S : Set R,
     (M x).toOuterMeasure S ≤ ENNReal.ofReal (Real.exp ε) * (M y).toOuterMeasure S + δ
+
+/-- Differential privacy with a nonnegative privacy loss and a failure bound below one.
+The choice of a suitably small failure probability still depends on the application. -/
+structure DifferentiallyPrivateWithValidBudget (Adj : D → D → Prop) (M : D → PMF R)
+    (ε : ℝ) (δ : ℝ≥0∞) : Prop where
+  /-- Nonnegative privacy loss. -/
+  epsilon_nonneg : 0 ≤ ε
+  /-- Excludes the automatic event bound at failure probability one. -/
+  delta_lt_one : δ < 1
+  /-- Privacy inequality at these parameters. -/
+  privateAtBudget : DifferentiallyPrivate Adj M ε δ
 
 namespace DifferentiallyPrivate
 
@@ -200,5 +215,15 @@ theorem dist_le' {dist : D → D → ℕ}
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_assoc]
 
 end DifferentiallyPrivate
+
+/-- A pointwise likelihood-ratio bound `p a ≤ exp ε · q a` between two probability distributions
+forces `0 ≤ ε`. -/
+theorem nonneg_of_apply_le_exp_mul {α : Type*} {p q : PMF α} {ε : ℝ}
+    (h : ∀ a, p a ≤ ENNReal.ofReal (Real.exp ε) * q a) : 0 ≤ ε := by
+  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) := by
+    calc (1 : ℝ≥0∞) = ∑' a, p a := p.tsum_coe.symm
+      _ ≤ ∑' a, ENNReal.ofReal (Real.exp ε) * q a := tsum_le_tsum h
+      _ = ENNReal.ofReal (Real.exp ε) := by rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+  exact Real.one_le_exp_iff.mp (ENNReal.one_le_ofReal.mp h1)
 
 end Cslib.Privacy

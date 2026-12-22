@@ -44,7 +44,7 @@ SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one.\nAlpha two.\n
 
 LAKEFILE = 'name = "fixture"\n\n[[lean_lib]]\nname = "CslibFrontier"\n'
 PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
-# The style of `CslibFrontierResults.lean`.
+# Plain-import aggregate style (no `module` preamble or merge attribute).
 PLAIN = {"preamble": "", "keyword": "import"}
 
 
@@ -68,6 +68,9 @@ LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class RestackTests(unittest.TestCase):
     def setUp(self) -> None:
+        agg_patch = mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean",))
+        agg_patch.start()
+        self.addCleanup(agg_patch.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
@@ -186,7 +189,7 @@ class RestackTests(unittest.TestCase):
         self.assertIn("unlike the replay: CslibFrontier.lean", out)
 
     def test_plain_aggregate_conflicting_on_its_first_line_passes(self) -> None:
-        # Like `CslibFrontierResults.lean`: plain style and no merge attribute. Both sides insert an
+        # Plain-import style with no merge attribute. Both sides insert an
         # import before the first one, so the replay conflicts on line 1 and shows no style.
         self.on_main({".gitattributes": "# no aggregate merge driver\n",
                       "CslibFrontier/Ant.lean": None,
@@ -1080,6 +1083,7 @@ class RestackTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("Lower.lean", out)
 
+    @mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean", "CslibFrontierResults.lean"))
     def test_resurrecting_an_aggregate_deleted_by_approved_is_reported(self) -> None:
         results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
         self.on_main({
@@ -1111,6 +1115,7 @@ class RestackTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("CslibFrontierResults.lean: the replay conflicted here", out)
 
+    @mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean", "CslibFrontierResults.lean"))
     def test_deleting_an_aggregate_without_main_conflict_passes_unless_resurrected(self) -> None:
         results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
         self.on_main({
@@ -1133,6 +1138,7 @@ class RestackTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("CslibFrontierResults.lean", out)
 
+    @mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean", "CslibFrontierResults.lean"))
     def test_keeping_an_aggregate_deleted_by_main_is_reported(self) -> None:
         results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
         self.on_main({
@@ -1157,6 +1163,7 @@ class RestackTests(unittest.TestCase):
         self.assertIn("CslibFrontierResults.lean", out)
         self.assertIn("the new base deletes this aggregate", out)
 
+    @mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean", "CslibFrontierResults.lean"))
     def test_dropping_an_approved_new_aggregate_is_reported_while_main_new_aggregate_passes(self) -> None:
         results_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
         self.on_main({"lakefile.toml": results_lake})
@@ -1211,6 +1218,7 @@ class RestackTests(unittest.TestCase):
         self.assertIn("unlike the replay: CslibFrontier.lean", out)
         self.assertNotIn("could not be derived", out)
 
+    @mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean", "CslibFrontierResults.lean"))
     def test_per_aggregate_root_errors_stay_isolated_while_symlink_ancestors_fail_closed(self) -> None:
         both_lake = LAKEFILE + '\n[[lean_lib]]\nname = "CslibFrontierResults"\n'
         # Missing directory for `CslibFrontierResults` only marks `CslibFrontierResults.lean`.

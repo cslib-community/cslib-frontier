@@ -16,9 +16,6 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.BothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptReceiver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptSender
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Unconditional UC Realization of Fixed-Length String OT from Bit OT
@@ -77,7 +74,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Polynomial
 open Cslib.Crypto.Protocols.UC.StringOT
-open scoped NNReal ENNReal
+open scoped NNReal ENNReal Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.StringOT
 
 /-! ### Exact and statistical dummy-adversary bounds and UC realization -/
 
@@ -108,15 +105,13 @@ theorem advantage_stringOT_dummy_le (len : ℕ → ℕ) (C : Finset (Fin 2))
     advantage (stringOTProtocol len) (fotFixedLen len).toProtocol
       (dummyAdversary 2 _ _) (stringOTSim len) C Z κ z ≤ (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   by_cases hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C
-  · unfold advantage
-    rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hC Z κ z, Game.advantage_self]
+  · rw [advantage, eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hC Z κ z,
+      Game.advantage_self]
     exact zero_le
   · push Not at hC
-    have hclose := closeTo_exec_corruptReceiver len hC.1 hC.2 Z κ z
     have hcoe : (((2 : ℝ≥0)⁻¹ ^ (κ + 1) : ℝ≥0) : ℝ≥0∞) = (2 : ℝ≥0∞)⁻¹ ^ (κ + 1) := by
       rw [ENNReal.coe_pow, ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat]
-    rw [← hcoe] at hclose
-    exact Game.closeTo_iff_advantage_le.mp hclose
+    exact Game.closeTo_iff_advantage_le.mp (hcoe ▸ closeTo_exec_corruptReceiver len hC.1 hC.2 Z κ z)
 
 /-- Concrete unconditional UC realization of `fotFixedLen len` by `stringOTProtocol len`, with
 black-box simulator call overhead `compSimPoly 8` and statistical error `(2 : ℝ≥0)⁻¹ ^ (κ + 1)`. -/
@@ -178,19 +173,7 @@ theorem realizes_stringOT (len : ℕ → ℕ) :
       1 .query
     return decide (out = some (.delivered ((fitOTMessages (len κ) msgs).select b)))
 
-private theorem closeEval_ideal_bind {len : ℕ → ℕ} {κ : ℕ} {α : Type}
-    (q : StringOTExecQ) (cont : StringOTExecSpec q → ProbOracleComp StringOTExecSpec α)
-    (s : StringOTSimState (stringOTCount len κ) × FixedLenOTState) :
-    Machine.closeEval
-      ((execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ ∅).runFrom
-        (ProbOracleComp.query q >>= cont) s) =
-    (idealStep len κ ∅ q s).bind fun y =>
-      Machine.closeEval
-        ((execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ ∅).runFrom
-          (cont y.1) y.2) := by
-  uc_norm
-
-private theorem closeEval_ideal_deliverSubLoop (len : ℕ → ℕ) (κ : ℕ)
+private theorem idealRun_deliverSubLoop (len : ℕ → ℕ) (κ : ℕ)
     (msgs : OTMessages (List Bool)) (b : Bool) :
     ∀ k ≤ stringOTCount len κ,
       let sF : FixedLenOTState :=
@@ -198,49 +181,18 @@ private theorem closeEval_ideal_deliverSubLoop (len : ℕ → ℕ) (κ : ℕ)
           ot := { senderMsgs := some (fitOTMessages (len κ) msgs), receiverChoice := some b } }
       let sS : StringOTSimState (stringOTCount len κ) :=
         { sub := fun sid => if sid < k then { delivered := true } else {} }
-      Machine.closeEval
-        ((execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ ∅).runFrom
-          (stringOTDeliverSubLoop k) ({}, sF)) =
-        PMF.pure ((), (sS, sF))
-  | 0, _ => by
-    dsimp only [stringOTDeliverSubLoop]
-    uc_norm
+      idealRun len κ ∅ (stringOTDeliverSubLoop k) ({}, sF) = PMF.pure ((), (sS, sF))
+  | 0, _ => by simp [stringOTDeliverSubLoop]
   | k + 1, hk => by
     dsimp only
-    let sF : FixedLenOTState :=
-      { msgLen := len κ
-        ot := { senderMsgs := some (fitOTMessages (len κ) msgs), receiverChoice := some b } }
-    let sSk : StringOTSimState (stringOTCount len κ) :=
-      { sub := fun sid => if sid < k then { delivered := true } else {} }
-    have hlt : k < stringOTCount len κ := by omega
-    have hq : idealStep len κ ∅ (.inr (.inr (.sub k (.inr .deliver)))) (sSk, sF) =
-        PMF.pure (.inr (.inr (.inr .ack)),
-          ({ sub := fun sid => if sid < k + 1 then { delivered := true } else {} }, sF)) := by
-      rw [idealStep_inr]
-      simp only [stringOTSim, simDeliverSub, sSk, lt_irrefl, ↓reduceIte, Bool.or_self,
-        Bool.false_eq_true, hlt, ↓reduceDIte, Finset.notMem_empty, ProbOracleComp.runWith_bind,
-        runWith_queryIdealStatus, PMF.pure_bind, OTState.status, sF, Option.isSome_some,
-        Bool.and_self, Option.isSome_none, Bool.and_false, Bool.false_and,
-        ProbOracleComp.runWith_pure, PMF.pure_map]
-      have hsub : Function.update (fun sid => if sid < k then ({ delivered := true } : OTState Bool)
-          else {}) k { delivered := true } =
-          fun sid => if sid < k + 1 then { delivered := true } else {} := by
-        funext sid
-        by_cases hsk : sid = k
-        · update_simp
-        · update_simp
-          simp [show (sid < k + 1) ↔ (sid < k) by omega]
-      rw [hsub]
-    change Machine.closeEval
-      ((execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ ∅).runFrom
-        (stringOTDeliverSubLoop k >>= fun _ =>
-          queryAdv (.inr (.sub k (.inr .deliver))) >>= fun _ => pure ()) ({}, sF)) = _
-    uc_norm
-    erw [closeEval_ideal_deliverSubLoop len κ msgs b k (by omega), PMF.pure_bind]
-    dsimp only
-    change (idealStep len κ ∅ (.inr (.inr (.sub k (.inr .deliver)))) (sSk, sF)).bind
-      (fun a => PMF.pure ((), a.2)) = _
-    rw [hq, PMF.pure_bind]
+    rw [stringOTDeliverSubLoop, idealRun_bind, idealRun_deliverSubLoop len κ msgs b k (by omega),
+      PMF.pure_bind, queryAdv, idealRun_query_bind, idealStep_inr]
+    simp only [stringOTSim, simDeliverSub, lt_irrefl, ↓reduceIte, Bool.or_self,
+      Bool.false_eq_true, show k < stringOTCount len κ by omega, ↓reduceDIte, Finset.notMem_empty,
+      stringot_simps, OTState.status, Option.isSome_some, Bool.and_self, Option.isSome_none,
+      Bool.and_false, Bool.false_and, idealRun_pure]
+    exact congrArg (fun f => PMF.pure ((), ({ sub := f } : StringOTSimState _), _)) <|
+      _root_.funext fun sid => by grind [Function.update_self, Function.update_of_ne]
 
 /-- Honest-run completeness: when both parties are honest (`C = ∅`), `stringOTProtocol len`
 delivers `(fitOTMessages (len κ) msgs).select b` with probability `1`. -/
@@ -249,60 +201,27 @@ theorem eval_exec_stringOTHonestEnv (len : ℕ → ℕ) (msgs : OTMessages (List
     (exec (stringOTProtocol len) (dummyAdversary 2 _ _) ∅
       (stringOTHonestEnv len msgs b) κ z).eval = PMF.pure true := by
   rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (Or.inr (Finset.notMem_empty 1))]
-  dsimp only [exec, stringOTHonestEnv]
-  rw [Machine.eval_run_eq_bind_closeEval, eval_init_stringOTIdeal]
-  erw [PMF.pure_bind]
-  let sF2 : FixedLenOTState :=
-    { msgLen := len κ
-      ot := { senderMsgs := some (fitOTMessages (len κ) msgs), receiverChoice := some b } }
-  let sSN : StringOTSimState (stringOTCount len κ) :=
-    { sub := fun sid => if sid < stringOTCount len κ then { delivered := true } else {} }
-  have hallN : sSN.allDelivered = true :=
-    (allDelivered_eq_true_iff sSN).mpr fun i => by simp [sSN, i.isLt]
-  have hstep4 : idealStep len κ ∅ (.inr (.inr (.outer .deliverCipher))) (sSN, sF2) =
-      (BitString.uniformList (len κ * stringOTHashInput len κ)).bind fun seed0 =>
-      (BitString.uniformList (len κ * stringOTHashInput len κ)).bind fun seed1 =>
-      (BitString.uniformList (len κ)).bind fun ct0 =>
-      (BitString.uniformList (len κ)).map fun ct1 =>
-        let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
-        (.inr (.inl (.cipher (some c))),
-          ({ sSN with sentCipher := some c, recvCipher := some c, idealDelivered := true },
-            { sF2 with ot := { sF2.ot with delivered := true } })) := by
-    rw [idealStep_inr]
-    simp only [stringOTSim, simDeliverCipher, Finset.notMem_empty, decide_false, not_false_eq_true,
-      sSN, Option.isSome_none, Option.isNone_none, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.runWith_bind, runWith_queryIdealStatus, PMF.pure_bind, OTState.status, sF2,
-      Option.isSome_some, Bool.not_true, ProbOracleComp.runWith_sample, BitString.eval_uniformBits,
-      PMF.map_bind, PMF.bind_map, Bool.not_false, Bool.and_self, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun seed0 _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun seed1 _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun ct0 _ => ?_
-    rw [PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ct1 _ => ?_
-    have hall' : ({ sSN with
-        sentCipher := some { seed0, seed1, ct0, ct1 }
-        recvCipher := some { seed0, seed1, ct0, ct1 } }).allDelivered = true := hallN
-    dsimp only [sSN] at hall'
-    rw [hall']
-    simp only [↓reduceIte, ProbOracleComp.runWith_bind, runWith_idealBackdoor,
-      PMF.pure_bind, fotFixedLenBackdoor, Option.isSome_some, Bool.not_false, Bool.and_self,
-      ProbOracleComp.runWith_pure, PMF.pure_map, Function.comp_def]
-  rw [closeEval_ideal_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 0)]
+  dsimp only [exec, stringOTHonestEnv, queryParty, queryAdv]
+  rw [eval_run_stringOTIdeal, idealRun_query_bind,
+    idealStep_inl_of_notMem len κ (Finset.notMem_empty 0)]
   simp only [fotFixedLenInput, ↓reduceIte, Option.isNone_none, PMF.pure_bind]
-  rw [closeEval_ideal_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
+  rw [idealRun_query_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
   simp only [fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Option.isNone_none,
     PMF.pure_bind]
-  uc_norm
-  erw [closeEval_ideal_deliverSubLoop len κ msgs b (stringOTCount len κ) le_rfl, PMF.pure_bind]
-  dsimp only
-  change (idealStep len κ ∅ (.inr (.inr (.outer .deliverCipher))) (sSN, sF2)).bind
-    (fun a => (idealStep len κ ∅ (.inl (1, .query)) a.2).bind fun b' =>
-      PMF.pure (decide (b'.1 = some (.delivered ((fitOTMessages (len κ) msgs).select b))))) = _
-  rw [hstep4]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def,
-    idealStep_inl_of_notMem len κ (Finset.notMem_empty 1), fotFixedLenInput,
-    show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, OTState.receiverOutput, sF2, Bool.false_eq_true,
-    PMF.pure_bind, decide_true, PMF.bind_const]
+  rw [idealRun_bind, idealRun_deliverSubLoop len κ msgs b (stringOTCount len κ) le_rfl,
+    PMF.pure_bind, idealRun_query_bind, idealStep_inr]
+  have hq (sS' : StringOTSimState (stringOTCount len κ)) :
+      PMF.map Prod.fst (idealRun len κ ∅
+        ((fun a => decide (a = some (OTOutput.delivered ((fitOTMessages (len κ) msgs).select b))))
+          <$> ProbOracleComp.query (spec := StringOTExecSpec) (.inl (1, .query)))
+        (sS', { msgLen := len κ
+                ot := { senderMsgs := some (fitOTMessages (len κ) msgs)
+                        receiverChoice := some b, delivered := true } })) = PMF.pure true := by
+    rw [map_eq_pure_bind, idealRun_query_bind,
+      idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
+    simp [fotFixedLenInput, OTState.receiverOutput]
+  simp [stringOTSim, simDeliverCipher, Finset.notMem_empty, stringot_simps, OTState.status,
+    StringOTSimState.allDelivered, fotFixedLenBackdoor, hq]
 
 /-! ### Checked boundary witnesses (abort, duplicate submission, corrupt sender/receiver) -/
 
@@ -318,32 +237,13 @@ private example :
       PMF.pure true := by
   intro env
   rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver _ (Or.inr (Finset.notMem_empty 1))]
-  dsimp only [exec, env]
-  rw [Machine.eval_run_eq_bind_closeEval, eval_init_stringOTIdeal]
-  erw [PMF.pure_bind]
-  have h1 : idealStep (fun _ => 2) 0 ∅ (.inr (.inr (.outer .abort))) ({}, { msgLen := 2 }) =
-      PMF.pure (.inr (.inl .ack),
-        ({ outerAborted := true, idealAborted := true },
-          { msgLen := 2, ot := { aborted := true } })) := by
-    rw [idealStep_inr]
-    simp only [stringOTSim, Finset.notMem_empty, decide_false, Option.isSome_none, Bool.or_self,
-      Bool.and_false, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_self,
-      ProbOracleComp.runWith_bind, runWith_idealBackdoor, PMF.pure_bind, fotFixedLenBackdoor,
-      ProbOracleComp.runWith_pure, PMF.pure_map]
-  have h2 : idealStep (fun _ => 2) 0 ∅ (.inl (1, .query))
-        ({ outerAborted := true, idealAborted := true },
-          { msgLen := 2, ot := { aborted := true } }) =
-      PMF.pure (some .aborted,
-        ({ outerAborted := true, idealAborted := true },
-          { msgLen := 2, ot := { aborted := true } })) := by
-    rw [idealStep_inl_of_notMem (fun _ => 2) 0 (Finset.notMem_empty 1)]
-    simp [fotFixedLenInput, OTState.receiverOutput]
-  rw [closeEval_ideal_bind, h1, PMF.pure_bind]
-  dsimp only
-  rw [closeEval_ideal_bind, h2, PMF.pure_bind]
-  dsimp only
-  uc_norm
-  simp
+  dsimp only [exec, env, queryAdv, queryParty]
+  rw [eval_run_stringOTIdeal, idealRun_query_bind, idealStep_inr]
+  simp only [stringOTSim, Finset.notMem_empty, decide_false, Option.isSome_none, Bool.or_self,
+    Bool.and_false, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_self, stringot_simps,
+    fotFixedLenBackdoor]
+  rw [idealRun_query_bind, idealStep_inl_of_notMem (fun _ => 2) 0 (Finset.notMem_empty 1)]
+  simp [fotFixedLenInput, OTState.receiverOutput]
 
 /-- Boundary witness: duplicate `send` and duplicate `choose` are ignored (write-once), and
 corrupted-sender (`C = {0}`) and corrupted-receiver (`C = {1}`) bounds are non-vacuous. -/

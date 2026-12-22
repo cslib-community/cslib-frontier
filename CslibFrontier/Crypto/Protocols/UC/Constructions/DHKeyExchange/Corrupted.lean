@@ -99,7 +99,8 @@ private theorem duplexRouter_handle_inl {dom : ℕ → List Bool → Bool} {κ :
     {i : Fin 2} (hi : i ∉ C) (x : AuthInput) (d : DuplexState) :
     ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).handle (.inl (i, x))).run d =
       pure (DuplexState.input dom i x d) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ hi]; rfl
+  rw [corruptRouter_handle_inl_of_notMem C _ hi]
+  rfl
 
 private theorem duplexRouter_handle_inr (dom : ℕ → List Bool → Bool) (κ : ℕ) (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (d : DuplexState) :
@@ -113,23 +114,27 @@ private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
     ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).handle (.inr (.inr b))).run ke =
       let step := KeGroupState.backdoor F b ke
       pure (.inr step.1, step.2) := by
-  rw [corruptRouter_handle_inr_inr]; rfl
+  rw [corruptRouter_handle_inr_inr]
+  rfl
 
 private theorem runFrom_dhCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (qs : List KeBackdoor)
     (ke : KeGroupState F) :
     (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-        (liftNet (dhCallBackdoors F qs)) ke =
+        (Machine.liftRightProgram (partySpec 2 KeGroupInput (F.Desc ⊕ List Bool))
+          (dhCallBackdoors F qs)) ke =
       pure ((), qs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke) := by
-  have hstep : ∀ (q : KeGroupNetQ) (s : KeGroupState F),
-      ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).handle (.inr q)).run s =
-        pure (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F) q s) :=
-    (fkeGroup F gen).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
   refine (runFrom_liftNet_queryNetAll (corruptRouter C ((fkeGroup F gen).toProtocol κ C))
-    (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F)) hstep
+    (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F))
+    ((fkeGroup F gen).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl))
     (qs.map Sum.inr) ke).trans ?_
-  erw [List.foldl_map]
-  rfl
+  exact congrArg (fun x => pure ((), x))
+    (List.foldl_map (f := Sum.inr) (g := fun (s : KeGroupState F) (q : KeGroupNetQ) =>
+      (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F) q s).2)
+      (init := ke) (l := qs))
+
+attribute [local uc_norm] execMachine_handle_inr fkeRouter_handle_backdoor runFrom_dhCallBackdoors
+  duplexRouter_handle_inr
 
 /-- One activation of `dhRealMachine` on an honest party's `params` query returns `some (.inl d)`
 without changing state. -/
@@ -152,6 +157,7 @@ theorem dhRealMachine_handle_key (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
 
 /-- An adversary-routed party input to `dhRealMachine` always returns `.inl none` without changing
 state. -/
+@[local uc_norm]
 theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : KeGroupInput)
     (p : DhState F) (d : DuplexState) :
@@ -164,6 +170,7 @@ theorem dhRealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
 
 /-- Querying the parameter network port of `dhRealMachine` returns `some p.desc` without changing
 state. -/
+@[local uc_norm]
 theorem dhRealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (p : DhState F) (d : DuplexState) :
     ((dhRealMachine F gen κ C).handle (.inr (.inr (.inl ())))).run (p, d) =
@@ -172,6 +179,7 @@ theorem dhRealMachine_handle_net_params (F : DecodablePrimeOrderGroupFamily)
   rfl
 
 /-- Querying the duplex-channel network port of `dhRealMachine` executes `DuplexState.routed`. -/
+@[local uc_norm]
 theorem dhRealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (p : DhState F) (d : DuplexState) :
@@ -179,13 +187,7 @@ theorem dhRealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
       let step := DuplexState.routed (fun _ _ => true) C a d
       pure (.inr (.inr step.1), (p, step.2)) := by
   rw [corruptRouter_handle_inr_inr]
-  refine (StateT.run_map _ _ _).trans ?_
-  change _ <$> (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fauthDuplex fun _ _ => true).toProtocol κ C)).runFrom
-      ((StateT.lift (Sum.inr <$> queryAdv a)).run p) d) = _
-  erw [StateT.run_lift, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
-    duplexRouter_handle_inr]
-  rfl
+  uc_norm [dhReal, compose, Machine.comp, hybridWrap, queryAdv]
 
 /-- One activation of `dhIdealMachine` on an honest party's query computes `KeGroupState.input`. -/
 theorem dhIdealMachine_handle_inl_of_notMem (F : DecodablePrimeOrderGroupFamily)
@@ -217,19 +219,16 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
       (dhResolveExps F κ ke.desc sim.exps).eval.map fun e =>
         let step := dhIdealDuplexStep F κ C a e sim ke
         (.inr (.inr step.1), step.2) := by
-  dsimp only [dhIdealMachine]
-  erw [execMachine_handle_inr]
-  dsimp only [dhSim, StateT.run]
-  uc_norm [liftNet, queryNet]
-  erw [fkeRouter_handle_backdoor]
-  change (Machine.closeEval (pure ((Sum.inr ke.toStatus : KeGroupNetR F),
-    (ke : (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).State)))).bind _ = _
   uc_norm
-  rw [← PMF.bind_pure_comp]
-  refine congrArg (PMF.bind _) (funext fun e => ?_)
-  dsimp only
-  erw [runFrom_dhCallBackdoors F gen κ C _ ke]
-  uc_norm
+  uc_norm [dhSim, StateT.run, queryNet, KeGroupState.backdoor, KeState.backdoor,
+    dhIdealDuplexStep, KeGroupState.toStatus]
+
+private theorem dhIdealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : KeGroupInput)
+    (sim : DhSimState) (ke : KeGroupState F) :
+    ((dhIdealMachine F gen κ C).handle (.inr (.inl (i, x)))).run (sim, ke) =
+      pure (.inl none, (sim, ke)) := by
+  uc_norm [dhSim, liftNet]
 
 /-! ### Shared support and monotonicity helpers -/
 
@@ -255,6 +254,9 @@ private theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGro
     (he : e ∈ (dhResolveExps F κ d (some prev)).eval.support) : e = prev := by
   simpa only [dhResolveExps_some_eq hlt.1 hlt.2, supp_norm] using he
 
+open scoped DuplexState
+attribute [local grind =] AuthSlot.release_msg
+
 /-- Monotonicity and write-once invariants of `DuplexState.routed` under the universal domain:
 `released → msg.isSome` is preserved, honest-slot messages never change, recorded messages persist,
 released flags persist, and `secParam` is unchanged. -/
@@ -267,82 +269,39 @@ theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput Dupl
       (∀ i : Fin 2, ∀ w, (d.get i).msg = some w → (d'.get i).msg = some w) ∧
       (∀ i : Fin 2, (d.get i).released = true → (d'.get i).released = true) ∧
       d'.secParam = d.secParam := by
-  have htriv :
-      (∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true) ∧
-        (∀ i : Fin 2, i ∉ C → (d.get i).msg = (d.get i).msg) ∧
-        (∀ i : Fin 2, ∀ w, (d.get i).msg = some w → (d.get i).msg = some w) ∧
-        (∀ i : Fin 2, (d.get i).released = true → (d.get i).released = true) ∧
-        d.secParam = d.secParam :=
-    ⟨hrel, fun _ _ => rfl, fun _ _ h => h, fun _ h => h, rfl⟩
-  rcases a with ⟨k, x⟩ | b
-  · by_cases hk : k ∈ C
-    · cases x with
-      | send w =>
-        have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, .send w)) d).2 =
-            d.set k ((d.get k).submit (fun _ => true) w) := by
-          simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
-        dsimp only; rw [hsd]
-        refine ⟨fun i => ?_, fun i hi => ?_, fun i w0 hw0 => ?_, fun i => ?_,
-          DuplexState.secParam_set _ _ _⟩
-        · by_cases hik : i = k
-          · subst hik; rw [DuplexState.get_set_self]
-            cases hm : (d.get i).msg <;> simp [AuthSlot.submit, hm]
-          · rw [DuplexState.get_set_of_ne _ hik]; exact hrel i
-        · exact congrArg AuthSlot.msg (DuplexState.get_set_of_ne d (fun h : i = k => hi (h ▸ hk)) _)
-        · by_cases hik : i = k
-          · subst hik; rw [DuplexState.get_set_self]; simp [AuthSlot.submit, hw0]
-          · rw [DuplexState.get_set_of_ne _ hik]; exact hw0
-        · by_cases hik : i = k
-          · subst hik; rw [DuplexState.get_set_self]
-            cases hm : (d.get i).msg <;> simp [AuthSlot.submit, hm]
-          · rw [DuplexState.get_set_of_ne _ hik]; exact id
-      | recv =>
-        have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, .recv)) d).2 = d := by
-          simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
-        dsimp only; rw [hsd]; exact htriv
-    · have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, x)) d).2 = d := by
-        simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
-      dsimp only; rw [hsd]; exact htriv
-  · cases b with
-    | leak k => exact htriv
-    | release k =>
-      have hsd : (DuplexState.routed (fun _ _ => true) C (.inr (.release k)) d).2 =
-          d.set k (d.get k).release := rfl
-      dsimp only; rw [hsd]
-      refine ⟨fun i => ?_, fun i _ => ?_, fun i w0 hw0 => ?_, fun i => ?_,
-        DuplexState.secParam_set _ _ _⟩
-      · by_cases hik : i = k
-        · subst hik; rw [DuplexState.get_set_self]
-          cases hm : (d.get i).msg with
-          | none =>
-            intro hr
-            have h0 := hrel i (by simpa [AuthSlot.release, hm] using hr)
-            simp [hm] at h0
-          | some w => simp [AuthSlot.release, hm]
-        · rw [DuplexState.get_set_of_ne _ hik]; exact hrel i
-      · by_cases hik : i = k
-        · subst hik; rw [DuplexState.get_set_self]
-          cases hm : (d.get i).msg <;> simp [AuthSlot.release, hm]
-        · rw [DuplexState.get_set_of_ne _ hik]
-      · by_cases hik : i = k
-        · subst hik; rw [DuplexState.get_set_self]; simp [AuthSlot.release, hw0]
-        · rw [DuplexState.get_set_of_ne _ hik]; exact hw0
-      · by_cases hik : i = k
-        · subst hik; rw [DuplexState.get_set_self]; intro hr
-          simp [AuthSlot.release, hrel i hr]
-        · rw [DuplexState.get_set_of_ne _ hik]; exact id
-
-/-- Reading slot `i` after `dhSyncAuth`: corrupted slots are unchanged, while honest slots with
-`st.req i = true` submit `shareWord F st.desc (e.get i)`. -/
-theorem dhSyncAuth_get (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (st : KeGroupStatus F) (e : DhExps) (auth : DuplexState) (i : Fin 2) :
-    (dhSyncAuth F C st e auth).get i =
-      if i ∉ C ∧ st.req i then
-        (auth.get i).submit (fun _ => true) (shareWord F st.desc (e.get i))
-      else auth.get i := by
-  match i with
-  | 0 => dsimp only [dhSyncAuth]; split_ifs <;> rfl
-  | 1 => dsimp only [dhSyncAuth]; split_ifs <;> rfl
+  dsimp only
+  rcases a with ⟨k, w | ⟨⟩⟩ | ⟨k | k⟩
+  case inl.send =>
+    by_cases hk : k ∈ C
+    · rw [show (DuplexState.routed (fun _ _ => true) C (.inl (k, .send w)) d).2 =
+          d.set k ((d.get k).submit (fun _ => true) w) by
+        simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]
+        rfl]
+      have hsr : ((d.get k).submit (fun _ => true) w).released = (d.get k).released := by
+        cases hm : (d.get k).msg <;> simp [AuthSlot.submit, hm]
+      have hsm : ((d.get k).submit (fun _ => true) w).msg =
+          if (d.get k).msg.isSome then (d.get k).msg else some w := by
+        cases hm : (d.get k).msg <;> simp [AuthSlot.submit, hm]
+      grind
+    · simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]
+      exact ⟨hrel, fun _ _ => rfl, fun _ _ h => h, fun _ h => h, rfl⟩
+  case inr.release =>
+    have hrr : (d.get k).release.released = ((d.get k).released || (d.get k).msg.isSome) := by
+      cases hm : (d.get k).msg <;> cases hr : (d.get k).released <;> simp [AuthSlot.release, hm, hr]
+    change
+      (∀ i : Fin 2, ((d.set k (d.get k).release).get i).released = true →
+          ((d.set k (d.get k).release).get i).msg.isSome = true) ∧
+        (∀ i : Fin 2, i ∉ C → ((d.set k (d.get k).release).get i).msg = (d.get i).msg) ∧
+        (∀ i : Fin 2, ∀ w, (d.get i).msg = some w →
+          ((d.set k (d.get k).release).get i).msg = some w) ∧
+        (∀ i : Fin 2, (d.get i).released = true →
+          ((d.set k (d.get k).release).get i).released = true) ∧
+        (d.set k (d.get k).release).secParam = d.secParam
+    grind
+  all_goals
+    simp only [DuplexState.routed, routedPure, routeNet]
+    try split_ifs
+    all_goals exact ⟨hrel, fun _ _ => rfl, fun _ _ h => h, fun _ h => h, rfl⟩
 
 /-- Synchronizing slot `i` via `dhSyncAuth` leaves corrupted slots unchanged and matches
 `if ke.req i then some (shareWord F ke.desc (e.get i)) else none` on honest slots, preserving
@@ -360,20 +319,18 @@ theorem dhSyncAuth_get_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {C : F
       if i ∈ C then sim.auth.get i
       else { msg := if ke.req i then some (shareWord F ke.desc (e.get i)) else none
              released := (sim.auth.get i).released } := by
-  rw [dhSyncAuth_get]
   have hget : ({ sim.auth with secParam := κ } : DuplexState).get i = sim.auth.get i := by
     fin_cases i <;> rfl
-  have hreqE : ke.toStatus.req i = ke.req i := by fin_cases i <;> rfl
-  rw [hget, hreqE]
+  rw [dhSyncAuth_get]
+  simp only [hget, dhke_simps]
   by_cases hi : i ∈ C
-  · simp only [hi, not_true_eq_false, false_and, ↓reduceIte]
+  · simp [hi]
   · simp only [hi, not_false_eq_true, true_and, ↓reduceIte]
     rcases hsi : sim.auth.get i with ⟨m, r⟩
     cases m with
     | none => cases ke.req i <;> rfl
     | some w =>
-      have hmsg : (sim.auth.get i).msg.isSome = true := by rw [hsi]; rfl
-      obtain ⟨hreq, hval⟩ := hhon i hi hmsg
+      obtain ⟨hreq, hval⟩ := hhon i hi (by simp [hsi])
       have hw : w = shareWord F ke.desc (e.get i) := by
         cases hox : sim.exps with
         | none =>
@@ -382,8 +339,7 @@ theorem dhSyncAuth_get_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {C : F
         | some prev =>
           obtain rfl := eq_of_mem_support_dhResolveExps_some (hlt prev hox) (hox ▸ he)
           exact Option.some.inj ((congrArg AuthSlot.msg hsi).symm.trans (hval e hox))
-      simp only [hreq, ↓reduceIte, AuthSlot.submit, Option.isNone_some, Bool.false_and,
-        Bool.false_eq_true, hw]
+      simp [hreq, AuthSlot.submit, hw]
 
 /-- Invariant-preservation eliminator for one step of `dhIdealMachine`: discharges corrupted party
 queries, `.params`, adversary-routed party queries, and parameter-read network queries
@@ -425,6 +381,19 @@ theorem dhIdealMachine_keep_of_cases {F : DecodablePrimeOrderGroupFamily}
     supp_cases hy with ⟨e, he, -, rfl, rfl⟩
     exact hdup a e he
 
+/-- Folding `KeGroupState.backdoor` over a list `bs` preserves `desc` and folds
+`KeState.backdoor` over the inner `ke` state. -/
+theorem foldl_keGroupState_backdoor_eq {F : DecodablePrimeOrderGroupFamily}
+    (bs : List KeBackdoor) (ke : KeGroupState F) :
+    let st := bs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke
+    st.desc = ke.desc ∧
+      st.ke = bs.foldl
+        (fun kst b => (KeState.backdoor (fun _ w => F.isElem (ke.desc, w)) b kst).2) ke.ke := by
+  induction bs generalizing ke with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons b bs ih =>
+    simpa [KeGroupState.backdoor] using ih (KeGroupState.backdoor F b ke).2
+
 private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
     (qs : List KeBackdoor) (ke : KeGroupState F) :
     let ke' := qs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke
@@ -433,24 +402,12 @@ private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
   induction qs generalizing ke with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons b rest ih =>
-    have h1 :
-        let ke1 := (KeGroupState.backdoor F b ke).2
-        ke1.desc = ke.desc ∧ ke1.ke.external = ke.ke.external ∧
-          ke1.ke.req0 = ke.ke.req0 ∧ ke1.ke.req1 = ke.ke.req1 := by
-      cases b with
-      | status => exact ⟨rfl, rfl, rfl, rfl⟩
-      | deliver i =>
-        dsimp only [KeGroupState.backdoor, KeState.backdoor]
-        split_ifs <;> fin_cases i <;> exact ⟨rfl, rfl, rfl, rfl⟩
-      | setKey k =>
-        dsimp only [KeGroupState.backdoor, KeState.backdoor]
-        split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
-    have h2 := ih (KeGroupState.backdoor F b ke).2
-    exact ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.trans h1.2.2.2⟩
+    simpa only [List.foldl_cons, dhke_simps] using ih (KeGroupState.backdoor F b ke).2
 
 /-! ### Exact simulation for nonempty corruption sets -/
 
 /-- Peer index `1 - i` differs from `i` in `Fin 2`. -/
+@[simp, dhke_simps]
 theorem fin2_peer_ne (i : Fin 2) : 1 - i ≠ i := by
   fin_cases i <;> decide
 
@@ -459,6 +416,91 @@ theorem fin2_peer_mem {C : Finset (Fin 2)} (hC : C.Nonempty) {j : Fin 2} (hj : j
     1 - j ∈ C := by
   rcases hC with ⟨k, hk⟩
   fin_cases k <;> fin_cases j <;> simp_all
+
+/-- If slot messages and release flags evolve monotonically from `auth₁` to `auth₂`, then any
+derived peer key present in `auth₁` remains identical in `auth₂`. -/
+theorem deriveKey_read_mono {F : DecodablePrimeOrderGroupFamily} {d : F.Desc} {e : DhExps}
+    {auth₁ auth₂ : DuplexState}
+    (hmonoM : ∀ i w, (auth₁.get i).msg = some w → (auth₂.get i).msg = some w)
+    (hmonoR : ∀ i, (auth₁.get i).released = true → (auth₂.get i).released = true)
+    {j : Fin 2} {k : List Bool}
+    (h : (auth₁.get (1 - j)).read.bind (deriveKey F d (e.get j)) = some k) :
+    (auth₂.get (1 - j)).read.bind (deriveKey F d (e.get j)) = some k := by
+  cases hr : (auth₁.get (1 - j)).released <;> cases hm : (auth₁.get (1 - j)).msg <;>
+    simp [AuthSlot.read, hr, hm] at h
+  simp [AuthSlot.read, hmonoR (1 - j) hr, hmonoM (1 - j) _ hm, h]
+
+/-- Under nonempty corruption `C`, flushing `dhFlushBackdoor` against a `KeState` with
+`external = true` preserves `secParam`, `external`, `req0`, and `req1`, and synchronizes `out j`
+and `key` with the derived peer key for every honest party `j ∉ C`. -/
+theorem foldl_keState_backdoor_dhFlush_of_nonempty (F : DecodablePrimeOrderGroupFamily)
+    {C : Finset (Fin 2)} (hC : C.Nonempty) (d : F.Desc) (e : DhExps) {auth : DuplexState}
+    {ke : KeState} (hext : ke.external = true)
+    (hout : ∀ j : Fin 2, j ∉ C → ke.out j = true →
+      ((auth.get (1 - j)).read.bind (deriveKey F d (e.get j))).isSome = true)
+    (hkey : ∀ j : Fin 2, j ∉ C → ke.key = none ∨
+      ke.key = (auth.get (1 - j)).read.bind (deriveKey F d (e.get j))) :
+    let ke' := (dhFlushBackdoor F C d e auth).foldl
+      (fun kst b => (KeState.backdoor (fun _ w => F.isElem (d, w)) b kst).2) ke
+    ke'.secParam = ke.secParam ∧ ke'.external = true ∧
+      ke'.req0 = ke.req0 ∧ ke'.req1 = ke.req1 ∧
+      (∀ j : Fin 2, j ∉ C →
+        ke'.out j = ((auth.get (1 - j)).read.bind (deriveKey F d (e.get j))).isSome) ∧
+      (∀ j : Fin 2, j ∉ C →
+        ke'.key = (auth.get (1 - j)).read.bind (deriveKey F d (e.get j))) := by
+  by_cases hall : ∀ j : Fin 2, j ∈ C
+  · have hfl : dhFlushBackdoor F C d e auth = [] := by
+      simp [dhFlushBackdoor, hall 0, hall 1]
+    simp [hfl, hext, hall]
+  · push Not at hall
+    obtain ⟨j, hj⟩ := hall
+    have hpeer : 1 - j ∈ C := fin2_peer_mem hC hj
+    have huniq : ∀ j' : Fin 2, j' ∉ C → j' = j := fun j' hj' => by
+      fin_cases j <;> fin_cases j' <;> simp_all
+    have hfl : dhFlushBackdoor F C d e auth =
+        match (auth.get (1 - j)).read.bind (deriveKey F d (e.get j)) with
+        | some k => [.setKey k, .deliver j]
+        | none => [] := by
+      fin_cases j
+      · simp only [Fin.zero_eta, Fin.isValue] at hj hpeer ⊢
+        cases hr : auth.slot1.released <;> cases hm : auth.slot1.msg.bind (deriveKey F d e.exp0) <;>
+          simp [dhFlushBackdoor, AuthSlot.read, DuplexState.get, DhExps.get, hj,
+            show (1 : Fin 2) ∈ C from hpeer, hr, hm]
+      · simp only [Fin.mk_one, Fin.isValue] at hj hpeer ⊢
+        cases hr : auth.slot0.released <;> cases hm : auth.slot0.msg.bind (deriveKey F d e.exp1) <;>
+          simp [dhFlushBackdoor, AuthSlot.read, DuplexState.get, DhExps.get, hj,
+            show (0 : Fin 2) ∈ C from hpeer, hr, hm]
+    dsimp only
+    rw [hfl]
+    cases hek : (auth.get (1 - j)).read.bind (deriveKey F d (e.get j)) with
+    | none =>
+      refine ⟨rfl, hext, rfl, rfl,
+        fun j' hj' => by
+          rw [huniq j' hj', hek]
+          cases hko : ke.out j <;> [exact hko; simpa [hek] using hout j hj hko],
+        fun j' hj' => by
+          rw [huniq j' hj', hek]
+          rcases hkey j hj with h | h <;> simp_all⟩
+    | some k =>
+      have hk_elem : F.isElem (d, k) = true := by
+        cases hr : (auth.get (1 - j)).released <;> cases hm : (auth.get (1 - j)).msg <;>
+          simp only [AuthSlot.read, hr, hm, Bool.false_eq_true, ↓reduceIte, Option.bind_none,
+            Option.bind_some, reduceCtorEq] at hek
+        exact isElem_of_deriveKey_eq_some F d (e.get j) hek
+      obtain ⟨hsec', hext', hr0', hr1', ho', hk'⟩ :
+          let ke' := ([KeBackdoor.setKey k, .deliver j]).foldl
+            (fun kst b => (KeState.backdoor (fun _ w => F.isElem (d, w)) b kst).2) ke
+          ke'.secParam = ke.secParam ∧ ke'.external = true ∧ ke'.req0 = ke.req0 ∧
+            ke'.req1 = ke.req1 ∧ ke'.out j = true ∧ ke'.key = some k := by
+        rcases (hkey j hj).imp_right (·.trans hek) with hk0 | hk0 <;> fin_cases j <;>
+          simp [hk_elem, hk0, KeState.backdoor, KeState.out, KeState.setOut, hext]
+      exact ⟨hsec', hext', hr0', hr1',
+        fun j' hj' => by
+          rw [huniq j' hj', hek]
+          exact ho',
+        fun j' hj' => by
+          rw [huniq j' hj', hek]
+          exact hk'⟩
 
 private def expectedKey (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : DhExps)
     (auth : DuplexState) (j : Fin 2) : Option (List Bool) :=
@@ -507,106 +549,10 @@ private theorem syncAuth_eq_realAuth {F : DecodablePrimeOrderGroupFamily} {κ : 
     (he : e ∈ (dhResolveExps F κ ke.desc sim.exps).eval.support) :
     dhSyncAuth F C ke.toStatus e { sim.auth with secParam := κ } =
       (toRealState F κ C e sim ke).2 := by
-  have hslot : ∀ i : Fin 2,
-      (dhSyncAuth F C ke.toStatus e { sim.auth with secParam := κ }).get i =
-        toRealSlot F C e sim ke i :=
-    dhSyncAuth_get_eq
-      (fun h => let ⟨s0, s1, _⟩ := hinv.emptyOfNone h; ⟨s0, s1⟩)
-      hinv.expsLt hinv.honestSlot he
-  rcases h1 : dhSyncAuth F C ke.toStatus e { sim.auth with secParam := κ } with ⟨sp, s0, s1⟩
-  have hsp : sp = κ := by
-    have := congrArg DuplexState.secParam h1
-    dsimp only [dhSyncAuth] at this
-    split_ifs at this <;> simpa using this.symm
-  have hs0 : s0 = toRealSlot F C e sim ke 0 := by simpa [h1, DuplexState.get] using hslot 0
-  have hs1 : s1 = toRealSlot F C e sim ke 1 := by simpa [h1, DuplexState.get] using hslot 1
-  simp only [toRealState, hsp, hs0, hs1]
-
-private theorem flush_keySync {F : DecodablePrimeOrderGroupFamily} {C : Finset (Fin 2)}
-    (hC : C.Nonempty) {e : DhExps} {ke : KeGroupState F} {auth₁ auth₂ : DuplexState}
-    (hext : ke.ke.external = true)
-    (hmono_msg : ∀ i w, (auth₁.get i).msg = some w → (auth₂.get i).msg = some w)
-    (hmono_rel : ∀ i, (auth₁.get i).released = true → (auth₂.get i).released = true)
-    (hprev : ∀ j : Fin 2, j ∉ C →
-      ke.ke.key = expectedKey F ke.desc e auth₁ j ∧
-        ke.ke.out j = (expectedKey F ke.desc e auth₁ j).isSome)
-    (j : Fin 2) (hj : j ∉ C) :
-    let ke' := (dhFlushBackdoor F C ke.desc e auth₂).foldl
-      (fun st b => (KeGroupState.backdoor F b st).2) ke
-    ke'.ke.key = expectedKey F ke'.desc e auth₂ j ∧
-      ke'.ke.out j = (expectedKey F ke'.desc e auth₂ j).isSome := by
-  have hpeer : 1 - j ∈ C := fin2_peer_mem hC hj
-  have hflush : dhFlushBackdoor F C ke.desc e auth₂ =
-      match expectedKey F ke.desc e auth₂ j with
-      | some k => [.setKey k, .deliver j]
-      | none => [] := by
-    cases hr : (auth₂.get (1 - j)).released with
-    | false =>
-      fin_cases j <;> dsimp only [Fin.zero_eta, Fin.mk_one] at hj hpeer hr ⊢
-      all_goals
-        simp only [sub_zero, sub_self] at hpeer hr
-        simp only [dhFlushBackdoor, expectedKey, AuthSlot.read, sub_zero, sub_self,
-          hj, hpeer, hr, not_true_eq_false, not_false_eq_true, false_and, true_and,
-          Bool.false_eq_true, ↓reduceIte, List.append_nil, Option.bind_none]
-    | true =>
-      fin_cases j <;> dsimp only [Fin.zero_eta, Fin.mk_one] at hj hpeer hr ⊢
-      all_goals
-        simp only [sub_zero, sub_self] at hpeer hr
-        simp only [dhFlushBackdoor, expectedKey, AuthSlot.read, sub_zero, sub_self,
-          hj, hpeer, hr, not_true_eq_false, not_false_eq_true, false_and, true_and,
-          ↓reduceIte, List.append_nil, List.nil_append]
-        rfl
-  have hdesc := (foldl_backdoor_preserves (dhFlushBackdoor F C ke.desc e auth₂) ke).1
-  dsimp only
-  rw [hdesc, hflush]
-  obtain ⟨hk1, ho1⟩ := hprev j hj
-  cases h2 : expectedKey F ke.desc e auth₂ j with
-  | none =>
-    have h1 : expectedKey F ke.desc e auth₁ j = none := by
-      unfold expectedKey AuthSlot.read at h2 ⊢
-      cases hr : (auth₁.get (1 - j)).released with
-      | false => rfl
-      | true =>
-        cases hm : (auth₁.get (1 - j)).msg with
-        | none => rfl
-        | some w =>
-          have hrel2 := hmono_rel (1 - j) hr
-          have hmsg2 := hmono_msg (1 - j) w hm
-          simp only [hrel2, ↓reduceIte, hmsg2, Option.bind_some] at h2
-          simp only [↓reduceIte, Option.bind_some, h2]
-    rw [h1] at hk1 ho1
-    exact ⟨hk1, ho1⟩
-  | some k =>
-    have hk_elem : F.isElem (ke.desc, k) = true := by
-      unfold expectedKey AuthSlot.read at h2
-      cases hr : (auth₂.get (1 - j)).released with
-      | false => simp [hr] at h2
-      | true =>
-        simp only [hr, ↓reduceIte, Option.bind_eq_some_iff] at h2
-        rcases h2 with ⟨w, -, hdk⟩
-        exact isElem_of_deriveKey_eq_some F ke.desc (e.get j) hdk
-    cases h1 : expectedKey F ke.desc e auth₁ j with
-    | none =>
-      rw [h1] at hk1 ho1
-      fin_cases j <;>
-        simp [KeGroupState.backdoor, KeState.backdoor, KeState.setOut, KeState.out, hext, hk1,
-          hk_elem]
-    | some k0 =>
-      have hk0 : k0 = k := by
-        unfold expectedKey AuthSlot.read at h1 h2
-        cases hr : (auth₁.get (1 - j)).released with
-        | false => simp [hr] at h1
-        | true =>
-          simp only [hr, ↓reduceIte, Option.bind_eq_some_iff] at h1
-          rcases h1 with ⟨w, hm, hdk⟩
-          have hrel2 := hmono_rel (1 - j) hr
-          have hmsg2 := hmono_msg (1 - j) w hm
-          simp only [hrel2, ↓reduceIte, hmsg2, Option.bind_some, hdk, Option.some.injEq] at h2
-          exact h2
-      subst hk0
-      rw [h1] at hk1 ho1
-      fin_cases j <;>
-        simp [KeGroupState.backdoor, KeState.backdoor, KeState.setOut, KeState.out, hk1]
+  have hslot := dhSyncAuth_get_eq
+    (fun h => ⟨(hinv.emptyOfNone h).1, (hinv.emptyOfNone h).2.1⟩)
+    hinv.expsLt hinv.honestSlot he
+  exact DuplexState.ext (dhSyncAuth_secParam ..) (hslot 0) (hslot 1)
 
 private noncomputable def dhCorruptedKernel (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (C : Finset (Fin 2)) (s : DhSimState × KeGroupState F) : PMF (DhState F × DuplexState) :=
@@ -617,10 +563,24 @@ private theorem real_relImp {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {C :
     (i : Fin 2) (hr : ((toRealState F κ C e sim ke).2.get i).released = true) :
     ((toRealState F κ C e sim ke).2.get i).msg.isSome = true := by
   rw [toRealState_get] at hr ⊢
-  by_cases hi : i ∈ C
-  · simp only [toRealSlot, hi, ↓reduceIte] at hr ⊢; exact hinv.relImpMsg i hr
-  · simp only [toRealSlot, hi, ↓reduceIte] at hr ⊢
-    simp [(hinv.honestSlot i hi (hinv.relImpMsg i hr)).1]
+  by_cases hi : i ∈ C <;> simp only [toRealSlot, hi, ↓reduceIte] at hr ⊢
+  · exact hinv.relImpMsg i hr
+  · simp [(hinv.honestSlot i hi (hinv.relImpMsg i hr)).1]
+
+private theorem CorruptedInv.keySync_resolve {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
+    {C : Finset (Fin 2)} {sim : DhSimState} {ke : KeGroupState F} {e : DhExps}
+    (hinv : CorruptedInv F C sim ke)
+    (he : e ∈ (dhResolveExps F κ ke.desc sim.exps).eval.support) {j : Fin 2} (hj : j ∉ C) :
+    ke.ke.key = expectedKey F ke.desc e sim.auth j ∧
+      ke.ke.out j = (expectedKey F ke.desc e sim.auth j).isSome := by
+  cases hox : sim.exps with
+  | none =>
+    obtain ⟨hs0, hs1, hkn, ho0, ho1⟩ := hinv.emptyOfNone hox
+    fin_cases j <;>
+      simp [hkn, ho0, ho1, KeState.out, expectedKey, DuplexState.get, hs0, hs1, AuthSlot.read]
+  | some prev =>
+    obtain rfl := eq_of_mem_support_dhResolveExps_some (hinv.expsLt prev hox) (hox ▸ he)
+    exact hinv.keySync e hox j hj
 
 private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (hC : C.Nonempty)
@@ -632,108 +592,84 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
         fun y => (dhCorruptedKernel F κ C y.2).map fun s₁ => (y.1, s₁) := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨u | a⟩⟩
   · by_cases hi : i ∈ C
-    · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi, dhCorruptedKernel]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-      uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
+    · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi, dhCorruptedKernel,
+        corruptRouter_handle_inl_of_mem C _ hi]
     · cases x with
       | params =>
-        uc_norm [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, dhCorruptedKernel,
+        uc_norm [dhIdealMachine_handle_inl_of_notMem F gen κ C hi, dhCorruptedKernel,
           KeGroupState.input]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-        erw [dhRealMachine_handle_params _ _ _ _ hi]
-        uc_norm
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ =>
+          (congrArg Machine.closeEval (dhRealMachine_handle_params F gen κ C hi
+            (toRealState F κ C e sim ke).1 (toRealState F κ C e sim ke).2)).trans
+            (Machine.closeEval_pure _)
       | key =>
-        have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
-        uc_norm [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, dhCorruptedKernel, hdesc]
+        uc_norm [dhIdealMachine_handle_inl_of_notMem F gen κ C hi, dhCorruptedKernel, dhke_simps]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
-        erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure]
-        apply congrArg PMF.pure
+        dsimp only [Function.comp_apply]
+        refine ((congrArg Machine.closeEval (dhRealMachine_handle_key F gen κ C hi
+          (toRealState F κ C e sim ke).1 (toRealState F κ C e sim ke).2)).trans
+          (Machine.closeEval_pure _)).trans (congrArg PMF.pure ?_)
         have hpeer : 1 - i ∈ C := fin2_peer_mem hC hi
+        obtain ⟨hkey, ho⟩ := hinv.keySync_resolve he hi
         have hout :
             ((Sum.inr <$> (KeState.input i ke.ke).1) : Option (F.Desc ⊕ List Bool)) =
               Sum.inr <$> expectedKey F ke.desc e sim.auth i := by
-          dsimp only [KeState.input]
-          have hke_out : (ke.ke.setReq i).out i = ke.ke.out i := by fin_cases i <;> rfl
-          have hke_key : (ke.ke.setReq i).key = ke.ke.key := by fin_cases i <;> rfl
-          rw [hke_out, hke_key]
-          cases hox : sim.exps with
-          | none =>
-            obtain ⟨hs0, hs1, -, ho0, ho1⟩ := hinv.emptyOfNone hox
-            fin_cases i <;>
-              simp [KeState.out, expectedKey, AuthSlot.read, DuplexState.get, hs0, hs1, ho0, ho1]
-          | some prev =>
-            obtain rfl := eq_of_mem_support_dhResolveExps_some (hinv.expsLt prev hox) (hox ▸ he)
-            obtain ⟨hkey, ho⟩ := hinv.keySync e hox i hi
-            rw [hkey, ho]
-            cases expectedKey F ke.desc e sim.auth i <;> rfl
+          rw [show (KeState.input i ke.ke).1 = if ke.ke.out i then ke.ke.key else none by
+            fin_cases i <;> rfl, hkey, ho]
+          cases expectedKey F ke.desc e sim.auth i <;> rfl
         refine Prod.ext ?_ (Prod.ext ?_ ?_)
         · dsimp only [dhRealKeyStep, KeGroupState.input]
           rw [hout]
-          have hsp : ∀ t : AuthSlot,
+          have hsp (t : AuthSlot) :
               (if !(toRealState F κ C e sim ke).1.started i then
                 (toRealState F κ C e sim ke).2.set i t
-              else (toRealState F κ C e sim ke).2).get (1 - i) = sim.auth.get (1 - i) := fun t => by
-            split_ifs
-            · rw [DuplexState.get_set_of_ne _ (fin2_peer_ne i), toRealState_get]
-              simp [toRealSlot, hpeer]
-            · rw [toRealState_get]; simp [toRealSlot, hpeer]
-          erw [hsp]; rfl
-        · match i, hi with
-          | 0, hi => cases hreq : ke.ke.req0 <;> simp [dhRealKeyStep, toRealState, DhState.started,
-              DhState.setStarted, KeGroupState.input, KeState.input, KeState.setReq, hi]
-          | 1, hi => cases hreq : ke.ke.req1 <;> simp [dhRealKeyStep, toRealState, DhState.started,
-              DhState.setStarted, KeGroupState.input, KeState.input, KeState.setReq, hi]
-        · match i, hi with
-          | 0, hi => cases hreq : ke.ke.req0 <;> simp [dhRealKeyStep, toRealState, toRealSlot,
-              DhState.started, DuplexState.get, DuplexState.set, AuthSlot.submit,
-              KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req, hi, hreq]
-          | 1, hi => cases hreq : ke.ke.req1 <;> simp [dhRealKeyStep, toRealState, toRealSlot,
-              DhState.started, DuplexState.get, DuplexState.set, AuthSlot.submit,
-              KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req, hi, hreq]
-  · erw [Machine.closeEval_pure, PMF.pure_bind]
-    simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-    erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure]; rfl
+              else (toRealState F κ C e sim ke).2).get (1 - i) = sim.auth.get (1 - i) := by
+            split_ifs <;> simp [fin2_peer_ne, toRealState_get, toRealSlot, hpeer]
+          simpa only [toRealState, expectedKey] using congrArg (fun slot : AuthSlot =>
+            Sum.inr <$> slot.read.bind (deriveKey F ke.desc (e.get i))) (hsp _)
+        · cases hreq : ke.req i <;> fin_cases i <;>
+            simp_all [dhRealKeyStep, toRealState, DhState.setStarted, KeGroupState.input,
+              KeState.input, KeState.setReq]
+        · cases hreq : ke.req i <;> fin_cases i <;>
+            simp_all [dhRealKeyStep, toRealState, toRealSlot,
+              AuthSlot.submit, KeGroupState.input, KeState.input, KeState.setReq]
+  · rw [dhIdealMachine_handle_inr_inl]
+    uc_norm [dhCorruptedKernel]
   · cases u
     rw [dhIdealMachine_handle_net_params]
-    uc_norm [dhCorruptedKernel]
+    uc_norm [dhCorruptedKernel, toRealState]
   · rw [dhIdealMachine_handle_net_duplex]
     uc_norm [dhCorruptedKernel]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
     obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-    erw [dhRealMachine_handle_net_duplex]
-    uc_norm [dhIdealDuplexStep, syncAuth_eq_realAuth hinv he]
     set auth₁ := (toRealState F κ C e sim ke).2
     set d' := (DuplexState.routed (fun _ _ => true) C a auth₁).2
     set ke' := (dhFlushBackdoor F C ke.desc e d').foldl
       (fun st b => (KeGroupState.backdoor F b st).2) ke
-    obtain ⟨hdesc', -, hreq0', hreq1'⟩ :
-        ke'.desc = ke.desc ∧ ke'.ke.external = ke.ke.external ∧
-          ke'.ke.req0 = ke.ke.req0 ∧ ke'.ke.req1 = ke.ke.req1 :=
+    obtain ⟨hdesc', -, hreq0', hreq1'⟩ :=
       foldl_backdoor_preserves (dhFlushBackdoor F C ke.desc e d') ke
-    uc_norm [dhCorruptedKernel, hdesc', dhResolveExps_some_eq hl0 hl1]
+    uc_norm [dhIdealDuplexStep, syncAuth_eq_realAuth hinv he, dhCorruptedKernel]
+    rw [hdesc', dhResolveExps_some_eq hl0 hl1]
+    uc_norm
     apply congrArg PMF.pure
     refine Prod.ext rfl (Prod.ext ?_ ?_)
-    · simp only [toRealState, hdesc', hreq0', hreq1']
+    · dsimp only [toRealState, d', auth₁] at hdesc' hreq0' hreq1' ⊢
+      rw [hdesc', hreq0', hreq1']
     · obtain ⟨-, hhon, -, -, hsp⟩ := duplexRouted_props C a auth₁ (real_relImp hinv e)
-      have hslot : ∀ i : Fin 2,
+      have hslot (i : Fin 2) :
           d'.get i = toRealSlot F C e { exps := some e, auth := d' } ke' i := by
-        intro i
-        unfold toRealSlot
         by_cases hi : i ∈ C
-        · simp only [hi, ↓reduceIte]
-        · simp only [hi, ↓reduceIte, hdesc']
-          have hreqE : ke'.req i = ke.req i := by fin_cases i <;> [exact hreq0'; exact hreq1']
-          rw [hreqE]
+        · simp [toRealSlot, hi]
+        · have hreq : ke'.req i = ke.req i := by fin_cases i <;> assumption
           have hm : (d'.get i).msg =
               if ke.req i then some (shareWord F ke.desc (e.get i)) else none := by
             simpa only [auth₁, toRealState_get, toRealSlot, hi, ↓reduceIte] using hhon i hi
-          cases hd : d'.get i with
-          | mk m r => rw [hd] at hm; exact congrArg (AuthSlot.mk · r) hm
-      have hext : ∀ {x y : DuplexState}, x.secParam = y.secParam → x.slot0 = y.slot0 →
-          x.slot1 = y.slot1 → x = y := by
-        rintro ⟨_, _, _⟩ ⟨_, _, _⟩ rfl rfl rfl; rfl
-      exact hext hsp (hslot 0) (hslot 1)
+          cases hd : d'.get i
+          rw [hd] at hm
+          dsimp only [toRealSlot, ke'] at hreq hdesc' ⊢
+          rw [ite_eq_right hi, hd, hdesc', hreq]
+          exact congrArg (AuthSlot.mk · _) hm
+      exact DuplexState.ext hsp (hslot 0) (hslot 1)
 
 private theorem dhCorrupted_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (hC : C.Nonempty) (q : (Fin 2 × KeGroupInput) ⊕ DhRealQ)
@@ -743,66 +679,59 @@ private theorem dhCorrupted_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
     (hy : y ∈ (Machine.closeEval (((dhIdealMachine F gen κ C).handle q).run (sim, ke))).support) :
     CorruptedInv F C y.2.1 y.2.2 := by
   refine dhIdealMachine_keep_of_cases hinv (fun i _ => ?_) (fun a e he => ?_) hy
-  · refine {
+  · exact {
       external := by fin_cases i <;> exact hinv.external
       emptyOfNone := fun h => by
         obtain ⟨a, b, c, d, f⟩ := hinv.emptyOfNone h
         fin_cases i <;> exact ⟨a, b, c, d, f⟩
       expsLt := fun e he => by fin_cases i <;> exact hinv.expsLt e he
       relImpMsg := hinv.relImpMsg
-      honestSlot := fun k hk hm => by
-        obtain ⟨hreq, hval⟩ := hinv.honestSlot k hk hm
-        refine ⟨ke.req_input_key_of_req i k hreq, fun e he => ?_⟩
-        fin_cases i <;> exact hval e he
+      honestSlot := fun k hk hm =>
+        ⟨ke.req_input_key_of_req i k (hinv.honestSlot k hk hm).1,
+          fun e he => by fin_cases i <;> exact (hinv.honestSlot k hk hm).2 e he⟩
       keySync := fun e he j hj => by fin_cases i <;> exact hinv.keySync e he j hj }
   · obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-    dsimp only [dhIdealDuplexStep]
-    erw [syncAuth_eq_realAuth hinv he]
+    simp only [dhIdealDuplexStep, syncAuth_eq_realAuth hinv he]
     set auth₁ := (toRealState F κ C e sim ke).2
     set auth₂ := (DuplexState.routed (fun _ _ => true) C a auth₁).2
-    have hpres := foldl_backdoor_preserves (dhFlushBackdoor F C ke.desc e auth₂) ke
-    obtain ⟨hrel2, hhon2, hmono_m, hmono_r, -⟩ := duplexRouted_props C a auth₁ (real_relImp hinv e)
+    obtain ⟨hdesc, hkeEq⟩ :=
+      foldl_keGroupState_backdoor_eq (dhFlushBackdoor F C ke.desc e auth₂) ke
+    obtain ⟨hrel2, hhon2, hmonoM, hmonoR, -⟩ := duplexRouted_props C a auth₁ (real_relImp hinv e)
     have hprev : ∀ j : Fin 2, j ∉ C →
         ke.ke.key = expectedKey F ke.desc e auth₁ j ∧
-          ke.ke.out j = (expectedKey F ke.desc e auth₁ j).isSome := by
-      intro j hj
-      have hpeer : 1 - j ∈ C := fin2_peer_mem hC hj
+          ke.ke.out j = (expectedKey F ke.desc e auth₁ j).isSome := fun j hj => by
       have hslotE : auth₁.get (1 - j) = sim.auth.get (1 - j) := by
-        rw [toRealState_get]; simp [toRealSlot, hpeer]
-      simp only [expectedKey, hslotE]
-      cases hox : sim.exps with
-      | none =>
-        obtain ⟨hs0, hs1, hkn, ho0, ho1⟩ := hinv.emptyOfNone hox
-        fin_cases j <;>
-          simp [hkn, ho0, ho1, KeState.out, DuplexState.get, hs0, hs1, AuthSlot.read]
-      | some prev =>
-        obtain rfl := eq_of_mem_support_dhResolveExps_some (hinv.expsLt prev hox) (hox ▸ he)
-        exact hinv.keySync e hox j hj
+        simp [auth₁, toRealState_get, toRealSlot, fin2_peer_mem hC hj]
+      simpa only [expectedKey, hslotE] using hinv.keySync_resolve he hj
+    obtain ⟨-, hext', hreq0', hreq1', hout', hkey'⟩ :=
+      foldl_keState_backdoor_dhFlush_of_nonempty F hC ke.desc e hinv.external
+        (fun j hj ho => by
+          obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp ((hprev j hj).2.symm.trans ho)
+          exact Option.isSome_iff_exists.mpr ⟨w, deriveKey_read_mono hmonoM hmonoR hw⟩)
+        (fun j hj => by
+          cases hw : expectedKey F ke.desc e auth₁ j with
+          | none => exact .inl ((hprev j hj).1.trans hw)
+          | some w =>
+            exact .inr
+              ((hprev j hj).1.trans (hw.trans (deriveKey_read_mono hmonoM hmonoR hw).symm)))
     refine {
-      external := hpres.2.1.trans hinv.external
+      external := hkeEq ▸ hext'
       emptyOfNone := fun h => by simp at h
-      expsLt := fun e' he' => by
-        obtain rfl := Option.some.inj he'
-        rw [hpres.1]; exact ⟨hl0, hl1⟩
+      expsLt := fun e' he' => Option.some.inj he' ▸ hdesc.symm ▸ ⟨hl0, hl1⟩
       relImpMsg := hrel2
       honestSlot := fun i hi hm => by
-        have hm1 := hhon2 i hi
-        rw [toRealState_get] at hm1
-        simp only [toRealSlot, hi, ↓reduceIte] at hm1
+        have hm1 : (auth₂.get i).msg =
+            if ke.req i then some (shareWord F ke.desc (e.get i)) else none := by
+          simpa only [auth₁, toRealState_get, toRealSlot, hi, ↓reduceIte] using hhon2 i hi
         rw [hm1] at hm
-        have hreq : ke.req i = true := by
-          by_contra h
-          simp only [Bool.not_eq_true] at h
-          simp [h] at hm
-        refine ⟨?_, fun e' he' => ?_⟩
-        · fin_cases i <;>
-            simpa only [KeGroupState.req, hpres.2.2.1, hpres.2.2.2] using hreq
-        · obtain rfl := Option.some.inj he'
-          rw [hpres.1]
-          exact hm1.trans (by simp [hreq])
-      keySync := fun e' he' j hj => by
-        obtain rfl := Option.some.inj he'
-        exact flush_keySync hC hinv.external hmono_m hmono_r hprev j hj }
+        have hreq : ke.req i = true := by cases h : ke.req i <;> simp [h] at hm ⊢
+        refine ⟨by
+            dsimp only [KeGroupState.req]
+            rw [hkeEq]
+            fin_cases i <;> exact (by assumption : _ = ke.req _).trans hreq,
+          fun e' he' => Option.some.inj he' ▸ hdesc.symm ▸ hm1.trans (by simp [hreq])⟩
+      keySync := fun e' he' j hj =>
+        Option.some.inj he' ▸ hdesc.symm ▸ hkeEq ▸ ⟨hkey' j hj, hout' j hj⟩ }
 
 private theorem eval_exec_dh_dummy_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {C : Finset (Fin 2)} (hC : C.Nonempty)

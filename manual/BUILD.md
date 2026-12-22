@@ -42,7 +42,7 @@ blank line before the list, or rewrap a prose line that merely starts with `-`, 
 number and a period. Items of an open list, nested ones included, need no blank line. Lists
 inside block quotes are not checked.
 
-It also reports a locator inside the label of a link into `sources.md`, such as
+It also reports a locator inside the label of a link into `sources.md` or `sources/*.md`, such as
 `[Boneh and Shoup, Section 5.6][bs23]`. The PDF prints such a link as a citation number and drops
 its label, so the locator is lost. Write the locator after the link:
 `[Boneh and Shoup][bs23], Section 5.6`. Section, chapter, page, statement, figure, table and
@@ -94,7 +94,7 @@ changed input text or converters, stale bibliography contents, missing or altere
 or altered generated TeX/PDF. A build that produces only TeX does not certify
 an older PDF left in the output directory. Rebuild after such changes and inspect the
 affected pages. A passing live link/excerpt check alone does not validate an older PDF.
-Bibliography bodies are read directly from canonical `sources.md`.
+Bibliography bodies are read directly from canonical `sources.md` and any flat `sources/*.md` shards.
 
 Without local publishing tools, use the **Operator's Manual PDFs** workflow. It runs on pull
 requests that change `manual/` or the manual scripts, and can also be started by hand. It builds
@@ -113,8 +113,9 @@ removed automatically. For repeated independent TeX compilation, run XeLaTeX thr
 from the output directory so the contents and citations stabilize. Generated links to repository
 files outside the selected book point to GitHub at the rendered commit; the PDF can be moved
 without retaining the checkout. Push that commit before sharing the PDF. Links within the book
-remain internal anchors, and source Markdown keeps its checkout-relative links. The builder
-rejects links to uncommitted or locally modified repository targets: commit those targets first
+remain internal anchors. Archived reference chapters already link to Lean sources at specific
+revisions. These external links retain their original targets in the PDF. For checkout-relative
+links, the builder rejects uncommitted or locally modified repository targets. Commit those first
 so the linked content matches the source being reviewed. Uncommitted book prose can still be
 rendered when its external source targets are committed. A successful builder exits
 zero; the full build also prints the PDF metadata. The full build fails when XeTeX reports a

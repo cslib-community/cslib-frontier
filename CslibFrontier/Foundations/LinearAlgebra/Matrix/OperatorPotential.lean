@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Matrix.Vec
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
@@ -37,38 +38,45 @@ libraries.
 
 ## Main definitions
 
-* `Matrix.eigenspaceFinrank`: `Module.finrank ℝ` of the span of eigenvectors of `N` with
-  eigenvalues in a set `S : Set ℝ`.
-* `Matrix.invPotential`: inverse log-determinant potential `φ_c(N) = log det(1 + c • N⁻¹)`
-  (Lemma 7.7).
-* `Matrix.smallSingularValueCount`: number of singular values of `P` strictly below a threshold
-  `θ`, defined as `eigenspaceFinrank (Pᵀ * P) {μ | Real.sqrt μ < θ}` (Definition 7.8 sets
-  `θ = 2 ^ (12 * h)`).
-* `Matrix.ExpandsOnOrth`: expansion `‖P w‖ ≥ γ ‖w‖` on the orthogonal complement `Aᗮ`.
-* `Matrix.restartProd`: cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart operators.
+* `Cslib.ForMathlib.Matrix.eigenspaceFinrank`: `Module.finrank ℝ` of the span of eigenvectors of
+  `N` with eigenvalues in a set `S : Set ℝ`.
+* `Cslib.ForMathlib.Matrix.invPotential`: inverse log-determinant potential
+  `φ_c(N) = log det(1 + c • N⁻¹)` (Lemma 7.7).
+* `Cslib.ForMathlib.Matrix.smallSingularValueCount`: number of singular values of `P` strictly
+  below a threshold `θ`, defined as `eigenspaceFinrank (Pᵀ * P) {μ | Real.sqrt μ < θ}` (Definition
+  7.8 sets `θ = 2 ^ (12 * h)`).
+* `Cslib.ForMathlib.Matrix.ExpandsOnOrth`: expansion `‖P w‖ ≥ γ ‖w‖` on the orthogonal complement
+  `Aᗮ`.
+* `Cslib.ForMathlib.Matrix.restartProd`: cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart
+  operators.
 
 ## Main results
 
-* `Matrix.two_mul_det_one_add_le_of_quad`, `Matrix.ellipticalUpdate_count_le`: single-step
-  determinant doubling and elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)` on
-  rank-one updates `Q_i = Q_{i-1} + c⁻¹ (vec g_i)(vec g_i)ᵀ` (Lemma 7.6).
-* `Matrix.IsHermitian.eigenspaceFinrank_eq_card`: equality between `eigenspaceFinrank N S` and
-  the eigenvalue multiplicity count in `S`.
-* `Matrix.invPotential_nonneg`, `Matrix.invPotential_le`: range `0 ≤ φ_c(N) ≤ |ι| log(1 + c)`
-  (Lemma 7.7(a)).
-* `Matrix.invPotential_anti`, `Matrix.invPotential_compression_le`: monotonicity of `φ_c` in the
-  Loewner order and under isometric subspace compression `C N Cᵀ` with `C Cᵀ = 1` (Lemma 7.7(b)).
-* `Matrix.invPotential_sqrt_mul_one_add_le`: strict drop
+* `Cslib.ForMathlib.Matrix.two_mul_det_one_add_le_of_quad`,
+  `Cslib.ForMathlib.Matrix.ellipticalUpdate_count_le`: single-step determinant doubling and
+  elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)` on rank-one updates
+  `Q_i = Q_{i-1} + c⁻¹ (vec g_i)(vec g_i)ᵀ` (Lemma 7.6).
+* `Cslib.ForMathlib.Matrix.IsHermitian.eigenspaceFinrank_eq_card`: equality between
+  `eigenspaceFinrank N S` and the eigenvalue multiplicity count in `S`.
+* `Cslib.ForMathlib.Matrix.invPotential_nonneg`, `Cslib.ForMathlib.Matrix.invPotential_le`: range
+  `0 ≤ φ_c(N) ≤ |ι| log(1 + c)` (Lemma 7.7(a)).
+* `Cslib.ForMathlib.Matrix.invPotential_anti`,
+  `Cslib.ForMathlib.Matrix.invPotential_compression_le`: monotonicity of `φ_c` in the Loewner order
+  and under isometric subspace compression `C N Cᵀ` with `C Cᵀ = 1` (Lemma 7.7(b)).
+* `Cslib.ForMathlib.Matrix.invPotential_sqrt_mul_one_add_le`: strict drop
   `φ_c(N^{1/2} (1 + D) N^{1/2}) ≤ φ_c(N) - 0.49 (tr D - l / 64)` for positive definite `N`,
   `0 < c`, and positive semidefinite `D` with `‖D‖ ≤ 1 / 64`, where
   `l = eigenspaceFinrank N (Set.Ici c)` (Lemma 7.7(c)).
-* `Matrix.one_le_transpose_mul_prod`, `Matrix.smallSingularValueCount_mul_le`,
-  `Matrix.smallSingularValueCount_prod_le_of_pow`, `Matrix.smallSingularValueCount_prod_le`:
-  lower-boundedness, left-multiplication monotonicity, and `21 h a` upper bound on small singular
-  values of products of `3 / 2`-expanding operators (Lemma 7.9).
-* `Matrix.smallSingularValueCount_halves_after_block`,
-  `Matrix.smallSingularValueCount_eq_zero_of_restarts`: linear-algebraic steps for Theorem 7.15(b)
-  proving block halving per `21 h` restarts and vanishing after `21 h (h + 1) ≤ 24 h²` restarts.
+* `Cslib.ForMathlib.Matrix.one_le_transpose_mul_prod`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_mul_le`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_prod_le_of_pow`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_prod_le`: lower-boundedness, left-multiplication
+  monotonicity, and `21 h a` upper bound on small singular values of products of `3 / 2`-expanding
+  operators (Lemma 7.9).
+* `Cslib.ForMathlib.Matrix.smallSingularValueCount_halves_after_block`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_eq_zero_of_restarts`: linear-algebraic steps for
+  Theorem 7.15(b) proving block halving per `21 h` restarts and vanishing after
+  `21 h (h + 1) ≤ 24 h²` restarts.
 
 ## References
 
@@ -80,10 +88,14 @@ libraries.
 
 public section
 
-namespace Matrix
-
-open Finset Real
+open Matrix Finset Real
 open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
+
+namespace Cslib.ForMathlib.Matrix
+
+open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card)
+open Cslib.ForMathlib.Matrix.IsHermitian
+  (exists_ne_zero_re_inner_le_eigenvalues₀ weyl_mono_of_posSemidef)
 
 /-! ### Auxiliary spectral, Loewner, and determinant lemmas -/
 
@@ -113,20 +125,6 @@ private theorem trace_mul_mono_right {A B C : Matrix ι ι ℝ} (hA : A.PosSemid
   rw [Matrix.mul_sub, Matrix.trace_sub] at h
   linarith
 
-private theorem continuousOn_spectrum_matrix (A : Matrix ι ι ℝ) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
-
-omit [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
-private theorem conj_le_conj_of_le {A B : Matrix ι ι ℝ} (hAB : A ≤ B) (X : Matrix κ ι ℝ) :
-    X * A * Xᵀ ≤ X * B * Xᵀ := by
-  rw [Matrix.le_iff] at hAB ⊢
-  have heq : X * B * Xᵀ - X * A * Xᵀ = X * (B - A) * Xᴴ := by
-    simp only [Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial]
-  rw [heq]
-  exact hAB.mul_mul_conjTranspose_same X
-
 private theorem sqrt_facts {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     ∃ R : Matrix ι ι ℝ, R = CFC.sqrt A ∧ R.PosDef ∧ R * R = A ∧ Rᵀ = R ∧ R⁻¹ᵀ = R⁻¹ ∧
       R⁻¹ * R = 1 ∧ R * R⁻¹ = 1 := by
@@ -138,50 +136,13 @@ private theorem sqrt_facts {A : Matrix ι ι ℝ} (hA : A.PosDef) :
   have hu : IsUnit R.det := hRpd.det_pos.ne'.isUnit
   exact ⟨R, rfl, hRpd, hRsq, hRT, hRinvT, Matrix.nonsing_inv_mul R hu, Matrix.mul_nonsing_inv R hu⟩
 
-private theorem inv_le_inv_of_le {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB : A ≤ B) :
-    B⁻¹ ≤ A⁻¹ := by
-  obtain ⟨R, -, -, hRsq, -, hRinvT, hRinv, hRmul⟩ := sqrt_facts hA
-  have hRinv_inv : R⁻¹⁻¹ = R := Matrix.inv_eq_right_inv hRinv
-  set M : Matrix ι ι ℝ := R⁻¹ * B * R⁻¹
-  have hMge : (1 : Matrix ι ι ℝ) ≤ M := by
-    have h1 := conj_le_conj_of_le hAB R⁻¹
-    have hA1 : R⁻¹ * A * R⁻¹ᵀ = 1 := by
-      rw [hRinvT, ← hRsq, ← Matrix.mul_assoc, hRinv, Matrix.one_mul, hRmul]
-    rw [hA1, hRinvT] at h1
-    exact h1
-  have hMpd : M.PosDef := posDef_of_one_le hMge
-  have hMeig : ∀ i : ι, 1 ≤ hMpd.isHermitian.eigenvalues i := fun i => by
-    have hc : cfc (fun _ : ℝ => (1 : ℝ)) M ≤ cfc (fun x : ℝ => x) M := by
-      rw [cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
-        cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)]
-      exact hMge
-    exact (hMpd.isHermitian.cfc_le_cfc_iff.mp hc) i
-  have hMinv_le : M⁻¹ ≤ 1 := by
-    have hinv : M⁻¹ = cfc (fun x : ℝ => x⁻¹) M := by
-      have hid := hMpd.isHermitian.inv_cfc (f := fun x : ℝ => x)
-        fun i => (hMpd.eigenvalues_pos i).ne'
-      rwa [cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)] at hid
-    rw [hinv, ← cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
-      hMpd.isHermitian.cfc_le_cfc_iff]
-    exact fun i => inv_le_one_of_one_le₀ (hMeig i)
-  have hconj := conj_le_conj_of_le hMinv_le R⁻¹
-  have hMinv_eq : R⁻¹ * M⁻¹ * R⁻¹ᵀ = B⁻¹ := by
-    rw [hRinvT]
-    have hM_inv : M⁻¹ = R * B⁻¹ * R := by
-      simp only [M, Matrix.mul_inv_rev, hRinv_inv, Matrix.mul_assoc]
-    rw [hM_inv, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hRinv, Matrix.one_mul, Matrix.mul_assoc,
-      hRmul, Matrix.mul_one]
-  have hAinv_eq : R⁻¹ * 1 * R⁻¹ᵀ = A⁻¹ := by
-    rw [Matrix.mul_one, hRinvT, ← hRsq, Matrix.mul_inv_rev]
-  rwa [hMinv_eq, hAinv_eq] at hconj
-
 private theorem det_le_trace_div_card_pow [Nonempty ι] {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     A.det ≤ (A.trace / (Fintype.card ι : ℝ)) ^ Fintype.card ι := by
   have hcard : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have htr : 0 < A.trace := hA.trace_pos
   set μ : ℝ := A.trace / Fintype.card ι
   have hμ : 0 < μ := div_pos htr hcard
-  have hlog := (hA.smul (inv_pos.mpr hμ)).log_det_le_trace_sub_card
+  have hlog := log_det_le_trace_sub_card (hA.smul (inv_pos.mpr hμ))
   have htr_eq : μ⁻¹ * A.trace = Fintype.card ι := by
     dsimp only [μ]
     field_simp [htr.ne']
@@ -256,17 +217,17 @@ private theorem conj_inv_compression_le {N : Matrix ι ι ℝ} (hN : N.PosDef)
         Matrix.mul_one, hPP]
       abel
     exact hsq ▸ posSemidef_conjTranspose_mul_self (1 - P)
-  have hconj := conj_le_conj_of_le hPle R⁻¹
-  have hL : R⁻¹ * P * R⁻¹ᵀ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by
-    rw [hRinvT]
+  have hconj := conj_le_conj hPle R⁻¹
+  have hL : R⁻¹ᴴ * P * R⁻¹ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by
+    rw [conjTranspose_eq_transpose_of_trivial, hRinvT]
     dsimp only [P]
     rw [hAA]
     simp only [A, Matrix.transpose_mul, hRT]
     calc R⁻¹ * (R * Cᵀ * (C * N * Cᵀ)⁻¹ * (C * R)) * R⁻¹
         = (R⁻¹ * R) * Cᵀ * (C * N * Cᵀ)⁻¹ * C * (R * R⁻¹) := by simp only [Matrix.mul_assoc]
       _ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by rw [hRinv, hRmul, Matrix.one_mul, Matrix.mul_one]
-  have hR : R⁻¹ * 1 * R⁻¹ᵀ = N⁻¹ := by
-    rw [Matrix.mul_one, hRinvT, ← hRsq, Matrix.mul_inv_rev]
+  have hR : R⁻¹ᴴ * 1 * R⁻¹ = N⁻¹ := by
+    rw [conjTranspose_eq_transpose_of_trivial, hRinvT, Matrix.mul_one, ← hRsq, Matrix.mul_inv_rev]
   rwa [hL, hR] at hconj
 
 end Aux
@@ -619,7 +580,7 @@ private theorem half_trace_sub_le_trace_inv_one_add_mul {c : ℝ} {N D : Matrix 
     rw [← Matrix.nonneg_iff_posSemidef, ← cfc_const_zero ℝ N]
     exact hN.isHermitian.cfc_le_cfc_iff.mpr fun _ => ite_nonneg zero_le_one le_rfl
   have hPtr : P.trace = (eigenspaceFinrank N (Set.Ici c) : ℝ) := by
-    rw [hN.isHermitian.eigenspaceFinrank_eq_card (Set.Ici c), ← RCLike.re_to_real (x := P.trace),
+    rw [IsHermitian.eigenspaceFinrank_eq_card hN.isHermitian _, ← RCLike.re_to_real (x := P.trace),
       hN.isHermitian.re_trace_cfc ind]
     simp only [ind, Set.mem_Ici, Finset.sum_boole, Fintype.card_subtype]
   have hhalf : (1 / 2 : ℝ) • (1 - P) ≤ (1 + c⁻¹ • N)⁻¹ := by
@@ -662,8 +623,8 @@ theorem invPotential_sqrt_mul_one_add_le {c : ℝ} {N D : Matrix ι ι ℝ} (hc 
   obtain ⟨R, hReq, -, hRsq, hRT, -, hRinv, hRmul⟩ := sqrt_facts hN
   rw [← hReq]
   have hNle : N ≤ R * (1 + D) * R := by
-    simpa only [Matrix.mul_one, hRT, hRsq] using
-      conj_le_conj_of_le (le_add_of_nonneg_right hD.nonneg : (1 : Matrix ι ι ℝ) ≤ 1 + D) R
+    simpa only [conjTranspose_eq_transpose_of_trivial, hRT, Matrix.mul_one, hRsq] using
+      conj_le_conj (le_add_of_nonneg_right hD.nonneg : (1 : Matrix ι ι ℝ) ≤ 1 + D) R
   set E : Matrix ι ι ℝ := 1 + c • N⁻¹
   set E' : Matrix ι ι ℝ := 1 + c • (R * (1 + D) * R)⁻¹
   have hEpd : E.PosDef := posDef_one_add_smul_inv hc.le hN
@@ -763,7 +724,7 @@ private theorem smallSingularValueCount_eq_card_eigenvalues₀ (θ : ℝ) (P : M
       Fintype.card {k : Fin (Fintype.card ι) //
         Real.sqrt ((isHermitian_transpose_mul_self P).eigenvalues₀ k) < θ} := by
   let hH := isHermitian_transpose_mul_self P
-  rw [smallSingularValueCount, hH.eigenspaceFinrank_eq_card {μ : ℝ | Real.sqrt μ < θ}]
+  rw [smallSingularValueCount, IsHermitian.eigenspaceFinrank_eq_card hH {μ : ℝ | Real.sqrt μ < θ}]
   let e : ι ≃ Fin (Fintype.card ι) := (Fintype.equivOfCardEq (Fintype.card_fin _)).symm
   exact Fintype.card_congr (Equiv.subtypeEquiv e fun _ => Iff.rfl)
 
@@ -807,7 +768,7 @@ private theorem smallSingularValueCount_add_finrank_le (θ : ℝ) (P : Matrix ι
       omega
     have hθ_pos : 0 < θ := lt_of_le_of_lt (Real.sqrt_nonneg _) hk_lt
     have hk_sq : hH.eigenvalues₀ k < θ ^ 2 := (Real.sqrt_lt' hθ_pos).mp hk_lt
-    obtain ⟨v, hvE, hvne, hray⟩ := hH.exists_ne_zero_re_inner_le_eigenvalues₀ k (W := E) (by omega)
+    obtain ⟨v, hvE, hvne, hray⟩ := exists_ne_zero_re_inner_le_eigenvalues₀ hH k (W := E) (by omega)
     simp only [RCLike.re_to_real, inner_transpose_mul_self] at hray
     have hvpos : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hvne)
     have hlb : θ ^ 2 * ‖v‖ ^ 2 ≤ ‖toEuclideanLin P v‖ ^ 2 := by
@@ -924,7 +885,7 @@ theorem smallSingularValueCount_mul_le (θ : ℝ) {A : Matrix ι ι ℝ} (hA : 1
       EuclideanSpace.inner_eq_star_dotProduct, star_trivial] at hsq
     change ((Bᵀ * B) *ᵥ v) ⬝ᵥ v ≤ (((A * B)ᵀ * (A * B)) *ᵥ v) ⬝ᵥ v at hsq
     rwa [dotProduct_comm _ v, dotProduct_comm _ v] at hsq
-  have hweyl := fun k => (isHermitian_transpose_mul_self B).weyl_mono_of_posSemidef
+  have hweyl := fun k => weyl_mono_of_posSemidef (isHermitian_transpose_mul_self B)
     (isHermitian_transpose_mul_self (A * B)) (Matrix.le_iff.mp hle) k
   rw [Fintype.card_subtype, Fintype.card_subtype]
   refine Finset.card_le_card fun k hk => ?_
@@ -1195,4 +1156,4 @@ private example : smallSingularValueCount (-2) (1 : Matrix (Fin 2) (Fin 2) ℝ) 
     ((isHermitian_transpose_mul_self (1 : Matrix (Fin 2) (Fin 2) ℝ)).eigenvalues₀ k)
   linarith
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -97,11 +97,9 @@ jobs:
       # Restores or installs the toolchain with retries (.github/actions/install-lean, #1426).
       - uses: ./.github/actions/install-lean
       - name: Restore Mathlib cache with retries
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       - name: Restore missing cslib-frontier build outputs
-        continue-on-error: true
         timeout-minutes: 10
         run: scripts/cache/get-missing.sh
       # doc-gen4 keeps every module's documentation in one SQLite database and writes a marker per
@@ -141,7 +139,8 @@ jobs:
       - name: Generate API documentation
         run: |
           python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt
-          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontier:docs
+          python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean
+          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs
           python3 -B scripts/check_docs.py --checkpoint-cache
       # Saved straight after generation on `main` only (excluding exact hits and cache opt-out), so
       # a later failing step does not lose the work and branch runs cannot evict repo caches.

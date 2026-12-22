@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Quantum.QROM.O2HCore
 public import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Ring.BooleanRing
-import Mathlib.Tactic.NormNum
 
 /-!
 # Target-Hiding Corollaries of One-Way to Hiding (O2H)
@@ -59,30 +57,47 @@ section TargetHiding
 
 variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι]
 
-omit [DecidableEq ι] in
-private theorem nonempty_of_norm_init_eq_one {A : QuantumOracleAlg ι V W} (hinit : ‖A.init‖ = 1) :
-    Nonempty ι := by
-  by_contra h
-  have : IsEmpty ι := not_nonempty_iff.mp h
-  have h0 : A.init = 0 := by
-    ext ⟨i, _, _⟩
-    exact IsEmpty.elim' inferInstance i
-  simp [h0] at hinit
-
 private theorem sum_pi_eval_eq_inv {τ : ℕ} {ι₀ : Type*} [Fintype ι₀] [Nonempty ι₀] [DecidableEq ι₀]
     (j₀ : Fin τ) (x₀ : ι₀) :
     (∑ s : Fin τ → ι₀, if x₀ = s j₀ then (Fintype.card (Fin τ → ι₀) : ℝ)⁻¹ else 0) =
       (Fintype.card ι₀ : ℝ)⁻¹ := by
-  have hmap := congrArg (fun p => p x₀)
+  have hmap := congrArg (fun p => (p x₀).toReal)
     (Cslib.Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin τ => ι₀) j₀)
-  rw [PMF.map_apply, tsum_fintype, Cslib.Probability.PMF.uniformOfFintype_apply] at hmap
-  ennreal_to_real at hmap
-  rw [ENNReal.toReal_sum (fun _ _ => by
+  rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun _ _ => by
     split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top])] at hmap
-  rw [← hmap]
-  refine sum_congr rfl fun s _ => ?_
-  simp only [Cslib.Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_real
+  simpa [Cslib.Probability.PMF.uniformOfFintype_apply, apply_ite ENNReal.toReal] using hmap
+
+omit [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι] in
+private theorem measureProb_of_isEmpty [IsEmpty ι]
+    (ψ : ValueState ι V W) (acc : Finset (ι × V × W)) :
+    measureProb ψ acc = 0 := by
+  simp [measureProb, Finset.eq_empty_of_isEmpty acc]
+
+private theorem expected_extractProb_le_mul_norm_sq
+    {Ω : Type*} [Fintype Ω]
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (H : ι → α)
+    (ν : PMF Ω) (S : Ω → Finset ι) {δ : ℝ}
+    (hmarg : ∀ i : ι, (∑ ω : Ω, if i ∈ S ω then (ν ω).toReal else 0) ≤ δ) :
+    ∑ ω : Ω, (ν ω).toReal * extractProb step A H (S ω) ≤ δ * ‖A.init‖ ^ 2 := by
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · simp [extractProb, ← measureProb_univ, measureProb_of_isEmpty]
+  · have hδ : 0 ≤ δ := (sum_nonneg fun ω _ => by split_ifs <;> positivity).trans (hmarg i₀)
+    by_cases hq : A.queries = 0
+    · simp only [extractProb, hq, ↓reduceIte, mul_zero, sum_const_zero]
+      positivity
+    · simp_rw [extractProb, ite_eq_right hq, mul_left_comm _ (A.queries : ℝ)⁻¹, ← mul_sum,
+        mul_sum (s := range A.queries)]
+      rw [sum_comm]
+      refine (mul_le_mul_of_nonneg_left (sum_le_sum (g := fun _ => δ * ‖A.init‖ ^ 2) fun t _ => ?_)
+        (by positivity)).trans_eq (by simp [Nat.cast_ne_zero (R := ℝ).mpr hq])
+      rw [← A.norm_runAt step H t, ← sum_sq_norm_querySlice, mul_sum]
+      refine ((sum_congr rfl fun ω _ => by
+        rw [norm_sq_setQueryProj, mul_sum, ← univ_inter (S ω), ← sum_ite_mem]).trans
+          sum_comm).trans_le
+        (sum_le_sum fun i _ => by
+          simpa only [sum_mul, ite_mul, zero_mul] using
+            mul_le_mul_of_nonneg_right (hmarg i) (sq_nonneg _))
 
 /-- Expected extraction probability over a target-set distribution `ν : PMF Ω` independent of the
 fixed oracle `H` and algorithm `A`: if every input `i : ι` falls in `S ω` with probability at most
@@ -94,61 +109,17 @@ theorem expected_extractProb_le_of_marginal
     (ν : PMF Ω) (S : Ω → Finset ι) {δ : ℝ}
     (hmarg : ∀ i : ι, (∑ ω : Ω, if i ∈ S ω then (ν ω).toReal else 0) ≤ δ) :
     ∑ ω : Ω, (ν ω).toReal * extractProb step A H (S ω) ≤ δ := by
-  obtain ⟨i₀⟩ := nonempty_of_norm_init_eq_one hinit
-  have hδ : 0 ≤ δ :=
-    (sum_nonneg fun ω _ => by split_ifs <;> [exact ENNReal.toReal_nonneg; exact le_rfl]).trans
-      (hmarg i₀)
-  by_cases hq : A.queries = 0
-  · simp only [extractProb, hq, ↓reduceIte, mul_zero, sum_const_zero, hδ]
-  · have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-    have hstep (t : ℕ) :
-        ∑ ω : Ω, (ν ω).toReal * ‖setQueryProj (S ω) (A.runAt step H t)‖ ^ 2 ≤ δ := by
-      simp_rw [norm_sq_setQueryProj, mul_sum]
-      calc
-        ∑ ω : Ω, ∑ i ∈ S ω, (ν ω).toReal * ‖querySlice i (A.runAt step H t)‖ ^ 2
-            = ∑ ω : Ω, ∑ i : ι,
-                if i ∈ S ω then (ν ω).toReal * ‖querySlice i (A.runAt step H t)‖ ^ 2 else 0 := by
-          refine sum_congr rfl fun ω _ => ?_
-          rw [← sum_filter, filter_mem_eq_inter, univ_inter]
-        _ = ∑ i : ι, (∑ ω : Ω, if i ∈ S ω then (ν ω).toReal else 0) *
-              ‖querySlice i (A.runAt step H t)‖ ^ 2 := by
-          rw [sum_comm]
-          refine sum_congr rfl fun i _ => ?_
-          rw [sum_mul]
-          refine sum_congr rfl fun ω _ => by split_ifs <;> simp only [zero_mul]
-        _ ≤ ∑ i : ι, δ * ‖querySlice i (A.runAt step H t)‖ ^ 2 :=
-          sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hmarg i) (sq_nonneg _)
-        _ = δ := by
-          rw [← mul_sum, sum_sq_norm_querySlice, A.norm_runAt, hinit, one_pow, mul_one]
-    simp only [extractProb, hq, ↓reduceIte]
-    have hswap :
-        ∑ ω : Ω, (ν ω).toReal *
-            ((A.queries : ℝ)⁻¹ *
-              ∑ t ∈ range A.queries, ‖setQueryProj (S ω) (A.runAt step H t)‖ ^ 2) =
-          (A.queries : ℝ)⁻¹ *
-            ∑ t ∈ range A.queries,
-              ∑ ω : Ω, (ν ω).toReal * ‖setQueryProj (S ω) (A.runAt step H t)‖ ^ 2 := by
-      simp_rw [← mul_assoc, mul_comm _ (A.queries : ℝ)⁻¹, mul_assoc, ← mul_sum, mul_sum]
-      rw [sum_comm]
-    rw [hswap]
-    calc
-      (A.queries : ℝ)⁻¹ *
-          ∑ t ∈ range A.queries,
-            ∑ ω : Ω, (ν ω).toReal * ‖setQueryProj (S ω) (A.runAt step H t)‖ ^ 2
-          ≤ (A.queries : ℝ)⁻¹ * ∑ _t ∈ range A.queries, δ := by
-        gcongr with t _
-        exact hstep t
-      _ = δ := by
-        rw [sum_const, card_range, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hqpos.ne', one_mul]
+  simpa only [hinit, one_pow, mul_one] using
+    expected_extractProb_le_mul_norm_sq step A H ν S hmarg
 
 /-- **Multi-target O2H hiding bound**: for a fixed base oracle `H`, a target-set distribution
 `ν : PMF Ω` independent of `(A, H)` with marginal hit probability `∀ i, Pr[i ∈ S] ≤ δ`, and any
 reprogramming `G ω` agreeing with `H` outside `S ω`,
-`|E_ω[Pr[A^{G ω} ∈ acc]] - Pr[A^H ∈ acc]| ≤ 2 * q * √δ`. -/
+`|E_ω[Pr[A^{G ω} ∈ acc]] - Pr[A^H ∈ acc]| ≤ 2 * q * √δ` for subnormalized `‖A.init‖ ≤ 1`. -/
 theorem o2h_multi_target_hiding
     {Ω : Type*} [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (H : ι → α) (ν : PMF Ω) (G : Ω → ι → α) (S : Ω → Finset ι)
     (hagree : ∀ ω ∈ ν.support, ∀ i ∉ S ω, G ω i = H i)
     {δ : ℝ}
@@ -157,59 +128,53 @@ theorem o2h_multi_target_hiding
     |(∑ ω : Ω, (ν ω).toReal * measureProb (A.run step (G ω)) acc) -
       measureProb (A.run step H) acc| ≤
       2 * (A.queries : ℝ) * Real.sqrt δ := by
-  have hconst :
-      measureProb (A.run step H) acc =
-        ∑ ω : Ω, (ν ω).toReal * measureProb (A.run step H) acc := by
-    rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-  rw [hconst]
-  have hstd := o2h_standard step ν G (fun _ => H) S (fun _ => ()) (fun _ => A) (fun _ => acc)
-    A.queries (fun _ _ => le_rfl) (fun _ _ => hinit) hagree
-  refine hstd.trans ?_
-  gcongr
-  exact expected_extractProb_le_of_marginal step A hinit H ν S hmarg
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · simp only [measureProb_of_isEmpty, mul_zero, sum_const_zero, sub_self, abs_zero]
+    positivity
+  · have hδ : 0 ≤ δ := (sum_nonneg fun ω _ => by split_ifs <;> positivity).trans (hmarg i₀)
+    rw [show measureProb (A.run step H) acc = ∑ ω, (ν ω).toReal * measureProb (A.run step H) acc by
+      rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]]
+    refine (o2h_standard step ν G (fun _ => H) S (fun _ => ()) (fun _ => A) (fun _ => acc)
+      A.queries (fun _ _ => le_rfl) (fun _ _ => hinit) hagree).trans ?_
+    gcongr
+    exact (expected_extractProb_le_mul_norm_sq step A H ν S hmarg).trans
+      (mul_le_of_le_one_right hδ (pow_le_one₀ (norm_nonneg _) hinit))
 
 /-- **Single-target uniform O2H hiding bound**: reprogramming `H` at a single uniformly random
 secret `x* : ι` (independent of `H` and `A`) changes acceptance probability by at most
-`2 * q / √|ι|`. -/
+`2 * q / √|ι|` for subnormalized `‖A.init‖ ≤ 1`. -/
 theorem o2h_single_target_hiding
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (H : ι → α) (v : ι → α) (acc : Finset (ι × V × W)) :
     |(∑ x : ι,
         ((Fintype.card ι : ℝ)⁻¹) *
           measureProb (A.run step (Function.update H x (v x))) acc) -
       measureProb (A.run step H) acc| ≤
       2 * (A.queries : ℝ) / Real.sqrt (Fintype.card ι) := by
-  have : Nonempty ι := nonempty_of_norm_init_eq_one hinit
-  let ν : PMF ι := Cslib.Probability.PMF.uniformOfFintype ι
-  have hν (x : ι) : (ν x).toReal = (Fintype.card ι : ℝ)⁻¹ := by
-    simp only [ν, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  have hmarg (i : ι) : (∑ x : ι, if i ∈ ({x} : Finset ι) then (ν x).toReal else 0) ≤
-      (Fintype.card ι : ℝ)⁻¹ := by
-    rw [sum_eq_single i
-      (fun x _ hxi => by simp only [mem_singleton, Ne.symm hxi, ↓reduceIte])
-      (fun h => absurd (mem_univ i) h)]
-    simp only [mem_singleton, ↓reduceIte, hν, le_rfl]
-  have hbound := o2h_multi_target_hiding step A hinit H ν
-    (fun x => Function.update H x (v x)) (fun x => {x})
-    (fun x _ i hi => Function.update_of_ne (fun h => hi (mem_singleton.mpr h)) _ _)
-    hmarg acc
-  simp_rw [hν] at hbound
-  refine hbound.trans_eq ?_
-  rw [Real.sqrt_inv, div_eq_mul_inv]
+  rcases isEmpty_or_nonempty ι with _ | _
+  · simp only [measureProb_of_isEmpty, mul_zero, sum_const_zero, sub_self, abs_zero]
+    positivity
+  · simpa only [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+      ENNReal.toReal_natCast, Real.sqrt_inv, div_eq_mul_inv] using
+      o2h_multi_target_hiding step A hinit H (Cslib.Probability.PMF.uniformOfFintype ι)
+        (fun x => Function.update H x (v x)) (fun x => {x})
+        (fun x _ i hi => Function.update_of_ne (by simpa using hi) _ _)
+        (δ := (Fintype.card ι : ℝ)⁻¹)
+        (fun i => by simp [Cslib.Probability.PMF.uniformOfFintype_apply]) acc
 
 omit [DecidableEq ι] in
 /-- **Shared-RO Domain-Separated (Salted) Multi-Target O2H Hiding (zero `√τ` loss)**:
 given an injective domain-separation embedding `emb : Fin τ × ι₀ ↪ ι` into an arbitrary shared
 random oracle domain `ι`, reprogramming a fixed oracle `H : ι → α` on the `τ` secret inputs
 `{emb (j, s j) | j : Fin τ}` for independent uniform `s : Fin τ → ι₀` changes any static `q`-query
-quantum distinguisher's acceptance probability by at most `2 * q / √|ι₀|`. -/
+quantum distinguisher's acceptance probability by at most `2 * q / √|ι₀|` (zero `√τ` loss) for
+subnormalized `‖A.init‖ ≤ 1`. -/
 theorem o2h_salted_embedded_hiding
     {τ : ℕ} {ι₀ : Type*} [Fintype ι₀] [Nonempty ι₀]
     (emb : Fin τ × ι₀ ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (H : ι → α) (G : (Fin τ → ι₀) → ι → α)
     (hagree : ∀ s : Fin τ → ι₀, ∀ i : ι, (∀ j : Fin τ, emb (j, s j) ≠ i) → G s i = H i)
     (acc : Finset (ι × V × W)) :
@@ -218,66 +183,60 @@ theorem o2h_salted_embedded_hiding
       measureProb (A.run step H) acc| ≤
       2 * (A.queries : ℝ) / Real.sqrt (Fintype.card ι₀) := by
   classical
-  let ν : PMF (Fin τ → ι₀) := Cslib.Probability.PMF.uniformOfFintype (Fin τ → ι₀)
-  let S (s : Fin τ → ι₀) : Finset ι := univ.image fun j : Fin τ => emb (j, s j)
-  have hν (s : Fin τ → ι₀) : (ν s).toReal = (Fintype.card (Fin τ → ι₀) : ℝ)⁻¹ := by
-    simp only [ν, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  have hmarg (i : ι) :
-      (∑ s : Fin τ → ι₀, if i ∈ S s then (ν s).toReal else 0) ≤ (Fintype.card ι₀ : ℝ)⁻¹ := by
-    by_cases himg : ∃ p : Fin τ × ι₀, emb p = i
-    · obtain ⟨⟨j₀, x₀⟩, rfl⟩ := himg
-      have hmem (s : Fin τ → ι₀) : emb (j₀, x₀) ∈ S s ↔ x₀ = s j₀ := by
-        simp only [S, mem_image, mem_univ, true_and, emb.injective.eq_iff, Prod.mk.injEq]
-        exact ⟨fun ⟨j, hj, hx⟩ => by rw [← hj, hx], fun hx => ⟨j₀, rfl, hx.symm⟩⟩
-      simp_rw [hmem, hν]
-      exact (sum_pi_eval_eq_inv j₀ x₀).le
-    · have hzero (s : Fin τ → ι₀) : i ∉ S s := fun hs => by
-        simp only [S, mem_image, mem_univ, true_and] at hs
-        obtain ⟨j, hj⟩ := hs
-        exact himg ⟨(j, s j), hj⟩
-      have hsum0 : (∑ s : Fin τ → ι₀, if i ∈ S s then (ν s).toReal else 0) = 0 :=
-        sum_eq_zero fun s _ => by simp only [hzero s, ↓reduceIte]
-      rw [hsum0]
-      positivity
-  have hbound := o2h_multi_target_hiding step A hinit H ν G S
-    (fun s _ i hi => hagree s i fun j hj => hi (mem_image.mpr ⟨j, mem_univ _, hj⟩))
-    hmarg acc
-  simp_rw [hν] at hbound
-  refine hbound.trans_eq ?_
-  rw [Real.sqrt_inv, div_eq_mul_inv]
+  simpa only [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, Real.sqrt_inv, div_eq_mul_inv] using
+    o2h_multi_target_hiding step A hinit H (Cslib.Probability.PMF.uniformOfFintype (Fin τ → ι₀)) G
+      (fun s => univ.image fun j => emb (j, s j))
+      (fun s _ i hi => hagree s i fun j hj => hi (mem_image.mpr ⟨j, mem_univ _, hj⟩))
+      (δ := (Fintype.card ι₀ : ℝ)⁻¹) (fun i => by
+        by_cases himg : ∃ p : Fin τ × ι₀, emb p = i
+        · obtain ⟨⟨j₀, x₀⟩, rfl⟩ := himg
+          have hmem (s : Fin τ → ι₀) :
+              emb (j₀, x₀) ∈ univ.image (fun j => emb (j, s j)) ↔ x₀ = s j₀ := by
+            simp only [mem_image, mem_univ, true_and, emb.injective.eq_iff, Prod.mk.injEq]
+            exact ⟨fun ⟨_, hj, hx⟩ => hj ▸ hx.symm, fun hx => ⟨j₀, rfl, hx.symm⟩⟩
+          simpa only [hmem, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+            ENNReal.toReal_natCast] using (sum_pi_eval_eq_inv j₀ x₀).le
+        · rw [sum_eq_zero fun s _ => ite_eq_right fun hs =>
+            (mem_image.mp hs).elim fun j ⟨_, hj⟩ => himg ⟨(j, s j), hj⟩]
+          positivity) acc
 
-private noncomputable def reprogSaltedOracle {τ : ℕ} {ι₀ : Type*}
+/-- Reprogram oracle `H` at the `τ` embedded salted inputs `emb (j, s j)` to values `y j`. -/
+@[expose] noncomputable def reprogSaltedOracle {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) : ι → α :=
   Function.extend (fun j : Fin τ => emb (j, s j)) y H
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSaltedOracle_at {τ : ℕ} {ι₀ : Type*}
+/-- Evaluating `reprogSaltedOracle` at the `j`-th embedded salted input returns `y j`. -/
+theorem reprogSaltedOracle_at {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) (j : Fin τ) :
     reprogSaltedOracle emb s H y (emb (j, s j)) = y j :=
   Function.Injective.extend_apply
     (fun _ _ h => congrArg Prod.fst (emb.injective h)) y H j
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSaltedOracle_of_ne {τ : ℕ} {ι₀ : Type*}
+/-- Outside the `τ` embedded salted inputs, `reprogSaltedOracle` agrees with `H`. -/
+theorem reprogSaltedOracle_of_ne {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) {i : ι}
     (hne : ∀ j : Fin τ, emb (j, s j) ≠ i) :
     reprogSaltedOracle emb s H y i = H i :=
   Function.extend_apply' y H i (fun ⟨j, hj⟩ => hne j hj)
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSalted_involutive {τ : ℕ} {ι₀ : Type*}
+/-- Simultaneous salted reprogramming and reading back the original `τ` values is an involution on
+`(ι → α) × (Fin τ → α)`. -/
+theorem reprogSalted_involutive {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) :
     Function.Involutive
       (fun p : (ι → α) × (Fin τ → α) =>
-        (reprogSaltedOracle emb s p.1 p.2, fun j => p.1 (emb (j, s j)))) := fun p => by
-  refine Prod.ext (funext fun i => ?_) (funext fun j => reprogSaltedOracle_at emb s p.1 p.2 j)
-  dsimp only
-  by_cases hex : ∃ j : Fin τ, emb (j, s j) = i
-  · obtain ⟨j, rfl⟩ := hex
-    exact reprogSaltedOracle_at emb s _ _ j
-  · have hne : ∀ j : Fin τ, emb (j, s j) ≠ i := fun j hj => hex ⟨j, hj⟩
-    rw [reprogSaltedOracle_of_ne emb s _ _ hne, reprogSaltedOracle_of_ne emb s _ _ hne]
+        (reprogSaltedOracle emb s p.1 p.2, fun j => p.1 (emb (j, s j)))) := fun p =>
+  Prod.ext (funext fun i => by
+    by_cases hex : ∃ j : Fin τ, emb (j, s j) = i
+    · obtain ⟨j, rfl⟩ := hex
+      exact reprogSaltedOracle_at emb s _ _ j
+    · exact (reprogSaltedOracle_of_ne emb s _ _ fun j hj => hex ⟨j, hj⟩).trans
+        (reprogSaltedOracle_of_ne emb s _ _ fun j hj => hex ⟨j, hj⟩))
+    (funext fun j => reprogSaltedOracle_at emb s p.1 p.2 j)
 
 /-- Lift a uniform pointwise bound `|f b - g b| ≤ B` over a nonempty finite type `β` to
 `|(𝔼 b, f b) - (𝔼 b, g b)| ≤ B`. -/
@@ -299,7 +258,7 @@ theorem o2h_salted_ro_output_hiding
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : (Fin τ → α) → QuantumOracleAlg ι V W) (acc : (Fin τ → α) → Finset (ι × V × W)) (q : ℕ)
     (hq : ∀ y : Fin τ → α, (A y).queries ≤ q)
-    (hinit : ∀ y : Fin τ → α, ‖(A y).init‖ = 1) :
+    (hinit : ∀ y : Fin τ → α, ‖(A y).init‖ ≤ 1) :
     |(𝔼 H : ι → α, 𝔼 s : Fin τ → ι₀,
         measureProb ((A (fun j => H (emb (j, s j)))).run step H)
           (acc (fun j => H (emb (j, s j))))) -
@@ -311,38 +270,21 @@ theorem o2h_salted_ro_output_hiding
       (𝔼 H : ι → α, evalAt H (fun j => H (emb (j, s j)))) =
         𝔼 H : ι → α, 𝔼 y : Fin τ → α, evalAt (reprogSaltedOracle emb s H y) y := by
     let e := Function.Involutive.toPerm _ (reprogSalted_involutive (α := α) emb s)
-    calc
-      (𝔼 H : ι → α, evalAt H (fun j => H (emb (j, s j))))
-          = 𝔼 p : (ι → α) × (Fin τ → α), evalAt p.1 (fun j => p.1 (emb (j, s j))) :=
-        (Fintype.expect_comp_fst (fun H => evalAt H (fun j => H (emb (j, s j))))).symm
-      _ = 𝔼 p : (ι → α) × (Fin τ → α), evalAt (reprogSaltedOracle emb s p.1 p.2) p.2 := by
-        refine (Fintype.expect_equiv e _ _ fun p => ?_).symm
-        change evalAt (reprogSaltedOracle emb s p.1 p.2) p.2 =
-          evalAt (e p).1 (fun j => (e p).1 (emb (j, s j)))
-        have hy : (fun j => (e p).1 (emb (j, s j))) = p.2 :=
-          funext fun j => reprogSaltedOracle_at emb s p.1 p.2 j
-        rw [hy]
-        rfl
-      _ = 𝔼 H : ι → α, 𝔼 y : Fin τ → α, evalAt (reprogSaltedOracle emb s H y) y :=
-        Fintype.expect_prod_type _
-  have hreal_eq :
-      (𝔼 H : ι → α, 𝔼 s : Fin τ → ι₀, evalAt H (fun j => H (emb (j, s j)))) =
-        𝔼 H : ι → α, 𝔼 y : Fin τ → α, 𝔼 s : Fin τ → ι₀,
-          evalAt (reprogSaltedOracle emb s H y) y := by
-    rw [Finset.expect_comm]
-    simp_rw [hswap]
-    rw [Finset.expect_comm]
-    exact expect_congr rfl fun _ _ => Finset.expect_comm _ _ _
+    rw [← Fintype.expect_comp_fst (β := Fin τ → α),
+      ← Fintype.expect_prod_type (fun p : (ι → α) × (Fin τ → α) =>
+        evalAt (reprogSaltedOracle emb s p.1 p.2) p.2)]
+    exact (Fintype.expect_equiv e _ _ fun p => by simp [e, reprogSaltedOracle_at]).symm
   change |(𝔼 H : ι → α, 𝔼 s : Fin τ → ι₀, evalAt H (fun j => H (emb (j, s j)))) -
       (𝔼 H : ι → α, 𝔼 y : Fin τ → α, evalAt H y)| ≤ _
-  rw [hreal_eq]
+  rw [Finset.expect_comm, expect_congr rfl fun s _ => hswap s, Finset.expect_comm,
+    expect_congr rfl fun _ _ => Finset.expect_comm _ _ _]
   refine abs_expect_sub_le _ _ fun H => abs_expect_sub_le _ _ fun y => ?_
-  have hsub := o2h_salted_embedded_hiding emb step (A y) (hinit y) H
-    (fun s => reprogSaltedOracle emb s H y)
-    (fun s i hne => reprogSaltedOracle_of_ne emb s H y hne) (acc y)
   rw [expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]
-  have hqR : ((A y).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq y)
-  exact hsub.trans (by gcongr)
+  exact (o2h_salted_embedded_hiding emb step (A y) (hinit y) H
+    (fun s => reprogSaltedOracle emb s H y)
+    (fun s i hne => reprogSaltedOracle_of_ne emb s H y hne) (acc y)).trans
+    (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hq y)) (by norm_num))
+      (Real.sqrt_nonneg _))
 
 end TargetHiding
 
@@ -364,14 +306,8 @@ private theorem oneQuery_bool_measureProb {α : Type*} [Fintype α] [DecidableEq
   rw [measureProb, sum_singleton]
   change ‖(valueOracle addStep G (ket (x₀, false, ()))).ofLp (x₀, true, ())‖ ^ 2 = _
   rw [valueOracle_apply, addStep_apply, ket_apply]
-  cases hG : G x₀
-  · have htf : (true : Bool) - false = true := rfl
-    rw [htf]
-    simp only [Prod.mk.injEq, Bool.true_eq_false, Bool.false_eq_true, and_false, false_and,
-      ↓reduceIte, norm_zero, zero_pow two_ne_zero]
-  · have htt : (true : Bool) - true = false := rfl
-    rw [htt]
-    simp only [↓reduceIte, norm_one, one_pow]
+  cases G x₀ <;> simp [show (true : Bool) - false = true from rfl,
+    show (0 : Bool) = false from rfl]
 
 -- Single-target O2H witness (`N = 16`, `q = 1`): `0 < 1/16 = LHS ≤ RHS = 1/2 < 1`.
 private example :
@@ -405,7 +341,7 @@ private example :
     rw [show measureProb (A.run addStep (Function.update H 0 (v 0))) acc = _ from
       oneQuery_bool_measureProb (0 : Fin 16) (Function.update H 0 (v 0)), Function.update_self]
     simp only [v, ↓reduceIte, mul_one, one_div]
-  have hbound := o2h_single_target_hiding addStep A (norm_ket _) H v acc
+  have hbound := o2h_single_target_hiding addStep A (norm_ket _).le H v acc
   simp only [Fintype.card_fin, Nat.cast_ofNat] at hbound
   have hlhs : |(∑ x : Fin 16, ((16 : ℝ)⁻¹) *
       measureProb (A.run addStep (Function.update H x (v x))) acc) -
@@ -465,7 +401,7 @@ private example :
     rw [sum_pi_eval_eq_inv (0 : Fin 2) (0 : Fin 16), Fintype.card_fin]
     norm_num
   have hbound := o2h_salted_embedded_hiding (Function.Embedding.refl (Fin 2 × Fin 16))
-    addStep A (norm_ket _) H G hagree acc
+    addStep A (norm_ket _).le H G hagree acc
   have hlhs : |(∑ s : Fin 2 → Fin 16,
       ((Fintype.card (Fin 2 → Fin 16) : ℝ)⁻¹) * measureProb (A.run addStep (G s)) acc) -
       measureProb (A.run addStep H) acc| = (1 : ℝ) / 16 := by
@@ -529,7 +465,7 @@ private example :
     simp only [querySlice_apply, ψ0, Bool.true_eq_false, ↓reduceIte, norm_zero,
       zero_pow two_ne_zero, zero_add, Complex.norm_real, Real.norm_eq_abs]
     norm_num
-  have hbound := o2h_semiclassical_prob addStep A hnorm0 hagree acc
+  have hbound := o2h_semiclassical_prob addStep A hnorm0.le hagree acc
   have hlhs : |measureProb (A.run addStep G) acc - measureProb (A.run addStep H) acc| =
       (1 : ℝ) / 16 := by
     rw [hG, hH]
