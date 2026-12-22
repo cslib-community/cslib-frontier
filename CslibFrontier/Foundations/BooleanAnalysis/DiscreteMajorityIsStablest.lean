@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
-import CslibFrontier.Foundations.BooleanAnalysis.Variance
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Direct discrete proof of Majority is Stablest with polynomial influence dependence

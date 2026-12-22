@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.ComparisonSimulation
-import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Repetition of index protocols
