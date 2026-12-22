@@ -71,35 +71,30 @@ private theorem tick_exec {n extra w : ℕ} (counter : Fin n) (dec : Bool)
 
 /-- Choose any sufficiently large scratch bank after compiling the expressions.
 The input expressions see the counter after the optional decrement. The row
-and successor bank use that same environment. The repeating phase carries
-the updated count to the next iteration in the counter register. The final
-phase may replace every register. Only the actual outputs must fit. -/
+and successor bank use that same environment. A repeating phase must also
+have room for the subtraction result, even if it immediately overwrites it. -/
 theorem Bank.write_counted {α : Type*} {n r : ℕ} {env next : α → Fin n → ℕ}
     {row : α → Fin r → ℕ} {dst : α → ℕ}
     (values : Bank env row) (address : Scalar env dst) (counter : Fin n) (dec : Bool)
-    (advance : Bank env (fun a =>
-      if dec then Function.update (next a) counter (env a counter) else next a)) :
-    let out := fun a => if dec then Function.update (next a) counter (env a counter) else next a
+    (advance : Bank env next) :
     ∃ need ticks : ℕ, ∀ extra ≥ need, ∃ p : Code .exact ((n + extra) + 2),
       ∀ a (x : Data ((n + extra) + 2)) w,
         (∀ i : Fin n, x.regs ((i.castAdd extra).castAdd 2) =
           env a i + if i = counter then dec.toNat else 0) →
         (dec = true → x.regs (Fin.natAdd (n + extra) 1) = 1) →
-        (∀ i, Fits w (out a i)) → (∀ i, Fits w (row a i)) → Fits w (dst a + r) →
+        (dec = true → Fits w (env a counter)) →
+        (∀ i, Fits w (next a i)) → (∀ i, Fits w (row a i)) → Fits w (dst a + r) →
         ∃ y, ExecWithin w p x y ticks ∧
           y.mem = ScratchInput.installPrefix x.mem ((List.ofFn (row a)).getD · 0) (dst a) r ∧
-          (∀ i : Fin n, y.regs ((i.castAdd extra).castAdd 2) = out a i) ∧
+          (∀ i : Fin n, y.regs ((i.castAdd extra).castAdd 2) = next a i) ∧
           ∀ i : Fin 2, y.regs (Fin.natAdd (n + extra) i) =
             x.regs (Fin.natAdd (n + extra) i) := by
-  intro out
   obtain ⟨need, ticks, body, run⟩ := values.write_and_advance address advance
   refine ⟨need, dec.toNat + ticks, ?_⟩
   intro extra room
   let inc := (Fin.castLEEmb (Nat.add_le_add_left room n)).trans (Fin.castAddEmb 2)
   refine ⟨.seq (tick counter extra dec) (body.rename inc), ?_⟩
-  intro a x w words unit hn hr hd
-  have fits (h : dec = true) : Fits w (env a counter) := by
-    simpa [out, h] using hn counter
+  intro a x w words unit fits hn hr hd
   obtain ⟨z, step, mem, live, keep⟩ := tick_exec counter dec x (env a) words unit fits
   have eq (i : Fin n) : inc (i.castAdd need) = (i.castAdd extra).castAdd 2 := Fin.ext rfl
   obtain ⟨y, go, write, outputs⟩ := run a (z.comap inc) w
