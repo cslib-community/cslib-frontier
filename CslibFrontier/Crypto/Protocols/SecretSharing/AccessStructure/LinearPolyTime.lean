@@ -47,10 +47,11 @@ as intermediate steps toward [BonehShoup2023], Theorems 22.13 and 22.16 (Section
   Theorem 22.16, pp. 982–983; #5684):** `compileThresholdWord` deterministically compiles monotone
   `ThresholdFormula ℕ` formulas (with unary leaf parties, thresholds, and arities via
   `encThresholdFormula`) in uniform `ComputableInPolyTime` over arbitrary `FieldOps.IsPolyTime`,
-  yielding a `WordMSP` representing `ThresholdFormula.toMonotoneSpanProgram` with exact per-party
-  row counts `φ.leafCountOf p`, total row count `φ.leafCount`, total column bound
-  `tailDim + 1 ≤ φ.leafCount` (connected through `RepresentsMSP` to `ThresholdFormula`'s size
-  theorems), and `φ.accessStructure` recognition whenever `φ.IsValid` and `φ.maxFanin < q`.
+  yielding a `WordMSP` representing `ThresholdFormula.toMonotoneSpanProgram` over any
+  `FieldOps.RingLawful` commutative ring, with exact per-party row counts `φ.leafCountOf p`, total
+  row count `φ.leafCount`, total column bound `tailDim + 1 ≤ φ.leafCount` (connected through
+  `RepresentsMSP` to `ThresholdFormula`'s size theorems), supporting `thresholdShareWord` privacy
+  and `thresholdCombineWord` correctness whenever `φ.IsValid` and `φ.maxFanin < q`.
 * **Derived threshold LSSS algorithms (`thresholdShareWord`, `thresholdCombineWord`):** compose
   `compileThresholdWord` with `linearShareWord` and `linearCombineWord`, yielding uniform strict-PPT
   sharing (`2⁻ⁿ` closeness to `linearUniformAccessScheme` and `2 * 2⁻ⁿ` statistical privacy rather
@@ -595,29 +596,31 @@ Party `p` holds `[[ops.one]]` and all other parties hold `[]`. -/
   tailDim := 0
   partyRows := (List.range numParties).map fun q => if q = p then [[ops.one]] else []
 
+/-- Single child share-row builder for `thresholdComposeWord`: prepends normalized secret-share
+entry `row.getD 0 ops.zero`, appends Vandermonde degree-`1..(k - 1)` products, pads left/right
+disjoint child tail-column blocks with `ops.zero`, and normalizes the child's `subw.tailDim`
+entries. -/
+@[expose] def thresholdComposeRow {α : Type} (ops : FieldOps α) (k : ℕ) (pts : List α)
+    (offsets : List ℕ) (totalSubTail idx : ℕ) (subw : WordMSP α) (row : List α) : List α :=
+  ops.norm (row.getD 0 ops.zero) ::
+    ((((List.range (k - 1)).map fun j => ops.pow (pts.getD idx ops.zero) (j + 1)).map
+      fun pv => ops.mul (row.getD 0 ops.zero) pv) ++
+    List.replicate (offsets.getD idx 0) ops.zero ++
+    ((List.range subw.tailDim).map fun c => ops.norm (row.getD (c + 1) ops.zero)) ++
+    List.replicate (totalSubTail - offsets.getD idx 0 - subw.tailDim) ops.zero)
+
 /-- Word-level `k`-out-of-`m` Shamir/Vandermonde row-substitution combinator over `ops`
 (`MonotoneSpanProgram.thresholdCompose`). -/
 @[expose] def thresholdComposeWord {α : Type} (ops : FieldOps α) (numParties k : ℕ)
     (pts : List α) (subs : List (WordMSP α)) : WordMSP α :=
   let subTails := subs.map WordMSP.tailDim
-  let offsets := subTails.partialSums
+  let offsets := subTails.partialSums.dropLast
   let totalSubTail := subTails.sum
   { tailDim := (k - 1) + totalSubTail
     partyRows := (List.range numParties).map fun q =>
       subs.zipIdx.flatMap fun sm =>
-        let sub := sm.1
-        let i := sm.2
-        let pt := pts.getD i ops.zero
-        let off := offsets.getD i 0
-        let after := totalSubTail - off - sub.tailDim
-        let pows := (List.range (k - 1)).map fun j => ops.pow pt (j + 1)
-        (sub.partyRows.getD q []).map fun row =>
-          let a := row.getD 0 ops.zero
-          ops.norm a ::
-            ((pows.map fun pv => ops.mul a pv) ++
-            List.replicate off ops.zero ++
-            ((List.range sub.tailDim).map fun c => ops.norm (row.getD (c + 1) ops.zero)) ++
-            List.replicate after ops.zero) }
+        (sm.1.partyRows.getD q []).map
+          (thresholdComposeRow ops k pts offsets totalSubTail sm.2 sm.1) }
 
 /-- One stack-machine step executing a `FormulaToken` over `ops`. -/
 @[expose] def compilePostorderStep {α : Type} (ops : FieldOps α) (numParties : ℕ)
@@ -693,35 +696,28 @@ private theorem compileThresholdWord_eq_rec {α : Type} (ops : FieldOps α) (num
       ((List.range φ.maxFanin).map fun i => ops.node (i + 1)) φ [] [])
 
 private theorem length_thresholdComposeWord_row {α : Type} (ops : FieldOps α) (numParties k : ℕ)
-    (pts : List α) (subs : List (WordMSP α)) {q : ℕ} {row : List α}
-    (hrow : row ∈ (thresholdComposeWord ops numParties k pts subs).partyRows.getD q []) :
+    (pts : List α) (subs : List (WordMSP α)) {mat : List (List α)} {row : List α}
+    (hmat : mat ∈ (thresholdComposeWord ops numParties k pts subs).partyRows)
+    (hrow : row ∈ mat) :
     row.length = (thresholdComposeWord ops numParties k pts subs).tailDim + 1 := by
-  dsimp only [thresholdComposeWord] at hrow ⊢
-  by_cases hq : q < numParties
-  · rw [List.getD_map_range _ _ hq] at hrow
-    rcases List.mem_flatMap.1 hrow with ⟨⟨sub, i⟩, hmem, hrow'⟩
-    rcases List.mem_iff_getElem.1 hmem with ⟨idx, hidx, heq⟩
-    have hidx' : idx < subs.length := by simpa using hidx
-    rw [List.getElem_zipIdx] at heq
-    obtain ⟨rfl, h2⟩ := Prod.mk.inj heq
-    simp only [Nat.zero_add] at h2
-    subst h2
-    rcases List.mem_map.1 hrow' with ⟨r₀, _, rfl⟩
-    have htake : ((subs.map WordMSP.tailDim).take idx).sum + subs[idx].tailDim ≤
-        (subs.map WordMSP.tailDim).sum := by
-      rw [← List.sum_take_add_sum_drop (subs.map WordMSP.tailDim) idx]
-      have hdrop : subs[idx].tailDim ≤ ((subs.map WordMSP.tailDim).drop idx).sum := by
-        rw [List.drop_eq_getElem_cons (by simp [hidx']), List.sum_cons, List.getElem_map]
-        exact Nat.le_add_right _ _
-      omega
-    have hoff : (subs.map WordMSP.tailDim).partialSums.getD idx 0 =
-        ((subs.map WordMSP.tailDim).take idx).sum := by
-      rw [List.getD_eq_getElem _ 0 (by simp; omega), List.getElem_partialSums]
-    simp only [List.length_cons, List.length_append, List.length_map, List.length_range,
-      List.length_replicate, hoff]
+  rcases List.mem_map.1 hmat with ⟨q, _, rfl⟩
+  rcases List.mem_flatMap.1 hrow with ⟨⟨sub, i⟩, hmem, hrow'⟩
+  rcases List.mem_iff_getElem.1 hmem with ⟨idx, hidx, heq⟩
+  have hidx' : idx < subs.length := by simpa using hidx
+  obtain ⟨rfl, rfl⟩ : subs[idx] = sub ∧ idx = i := by simpa [List.getElem_zipIdx] using heq
+  rcases List.mem_map.1 hrow' with ⟨r₀, _, rfl⟩
+  have htake : ((subs.map WordMSP.tailDim).take idx).sum + subs[idx].tailDim ≤
+      (subs.map WordMSP.tailDim).sum := by
+    rw [← List.sum_take_add_sum_drop (subs.map WordMSP.tailDim) idx,
+      List.drop_eq_getElem_cons (by simp [hidx']), List.sum_cons, List.getElem_map]
     omega
-  · rw [List.getD_eq_default _ _ (by simpa using Nat.le_of_not_lt hq)] at hrow
-    simp at hrow
+  dsimp only [thresholdComposeRow]
+  rw [List.length_cons, List.length_append, List.length_append, List.length_append,
+    List.length_map, List.length_map, List.length_map, List.length_range, List.length_range,
+    List.length_replicate, List.length_replicate,
+    List.getD_eq_getElem _ _ (by simp [hidx']), List.getElem_dropLast, List.getElem_partialSums]
+  dsimp only [thresholdComposeWord]
+  omega
 
 private lemma sum_castLE_eq_take_sum {m : ℕ} (d : Fin m → ℕ) {k : ℕ} (hk : k ≤ m) :
     ∑ x : Fin k, d (Fin.castLE hk x) = ((List.ofFn d).take k).sum := by
@@ -761,9 +757,9 @@ private theorem sum_castLE_add_le_finSigmaFinEquiv {m : ℕ} (d : Fin m → ℕ)
   rw [← sum_castLE_succ_eq d i] at hmono
   omega
 
-private theorem representsMSP_ofPartyWord {α : Type} {F : Type*} [Field F] {ops : FieldOps α}
-    {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q) (p : Fin N) :
-    RepresentsMSP ops toField (ofPartyWord ops N p.val) (MonotoneSpanProgram.ofParty F p) := by
+private theorem representsMSP_ofPartyWord {α : Type} {R : Type*} [CommRing R] {ops : FieldOps α}
+    {toRing : α → R} {N : ℕ} (h : ops.RingLawful toRing) (p : Fin N) :
+    RepresentsMSP ops toRing (ofPartyWord ops N p.val) (MonotoneSpanProgram.ofParty R p) := by
   refine ⟨by simp [ofPartyWord], rfl, fun q' => by
     simp only [ofPartyWord, List.getD_map_range _ _ q'.isLt, MonotoneSpanProgram.ofParty,
       Fin.ext_iff]
@@ -775,20 +771,11 @@ private theorem representsMSP_ofPartyWord {α : Type} {F : Type*} [Field F] {ops
   simp [ofPartyWord, MonotoneSpanProgram.ofParty, h.toRing_one,
     Nat.lt_one_iff.1 (by simpa [MonotoneSpanProgram.ofParty] using r.isLt)]
 
-private def thresholdComposeRow {α : Type} (ops : FieldOps α) (k : ℕ) (pts : List α)
-    (offsets : List ℕ) (totalSubTail idx : ℕ) (subw : WordMSP α) (row : List α) : List α :=
-  ops.norm (row.getD 0 ops.zero) ::
-    ((((List.range (k - 1)).map fun j => ops.pow (pts.getD idx ops.zero) (j + 1)).map
-      fun pv => ops.mul (row.getD 0 ops.zero) pv) ++
-    List.replicate (offsets.getD idx 0) ops.zero ++
-    ((List.range subw.tailDim).map fun c => ops.norm (row.getD (c + 1) ops.zero)) ++
-    List.replicate (totalSubTail - offsets.getD idx 0 - subw.tailDim) ops.zero)
-
-private theorem thresholdComposeWord_entry_inr {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N m : ℕ} (h : ops.Lawful toField q)
-    (k : ℕ) (ptsF : Fin m → F)
-    {subw : WordMSP α} {sub : Fin m → MonotoneSpanProgram F (Fin N)} {p : Fin N} {i : Fin m}
-    {ri : Fin ((sub i).rowDim p)} (hw : RepresentsMSP ops toField subw (sub i))
+private theorem thresholdComposeWord_entry_inr {α : Type} {R : Type*} [CommRing R]
+    {ops : FieldOps α} {toRing : α → R} {N m : ℕ} (h : ops.RingLawful toRing)
+    (k : ℕ) (ptsR : Fin m → R)
+    {subw : WordMSP α} {sub : Fin m → MonotoneSpanProgram R (Fin N)} {p : Fin N} {i : Fin m}
+    {ri : Fin ((sub i).rowDim p)} (hw : RepresentsMSP ops toRing subw (sub i))
     (off totalSubTail : ℕ) (hoff : off = ∑ y : Fin i.val, (sub (Fin.castLE i.isLt.le y)).tailDim)
     (htotal : totalSubTail = ∑ x : Fin m, (sub x).tailDim) (row : List α)
     (hrow : row = (subw.partyRows.getD p.val []).getD ri.val []) (powsMul : List α)
@@ -798,11 +785,11 @@ private theorem thresholdComposeWord_entry_inr {α : Type} {F : Type*} [Field F]
     let outRow := ops.norm (row.getD 0 ops.zero) ::
       (powsMul ++ List.replicate off ops.zero ++ rightTail ++ List.replicate after ops.zero)
     let cs : Fin (∑ x : Fin m, (sub x).tailDim) := finSigmaFinEquiv ⟨i', ci'⟩
-    toField (outRow.getD (Fin.succ (finSumFinEquiv (Sum.inr cs :
+    toRing (outRow.getD (Fin.succ (finSumFinEquiv (Sum.inr cs :
         Fin (k - 1) ⊕ Fin (∑ x : Fin m, (sub x).tailDim)))).val ops.zero) =
-      (MonotoneSpanProgram.thresholdCompose k ptsF sub).matrix p
-        (MonotoneSpanProgram.composeRowEquiv k ptsF sub p ⟨i, ri⟩)
-        (Fin.succ (MonotoneSpanProgram.composeTailEquiv k ptsF sub (Sum.inr ⟨i', ci'⟩))) := by
+      (MonotoneSpanProgram.thresholdCompose k ptsR sub).matrix p
+        (MonotoneSpanProgram.composeRowEquiv k ptsR sub p ⟨i, ri⟩)
+        (Fin.succ (MonotoneSpanProgram.composeTailEquiv k ptsR sub (Sum.inr ⟨i', ci'⟩))) := by
   intro rightTail after outRow cs
   have htail_i := hw.tailDim_eq
   have hrt : rightTail.length = subw.tailDim := by simp [rightTail]
@@ -831,28 +818,24 @@ private theorem thresholdComposeWord_entry_inr {α : Type} {F : Type*} [Field F]
       List.getD_append_right _ _ _ _ (hrt ▸ Nat.le_sub_of_add_le' hcs_ge), hrt,
       List.getD_replicate _ (by omega), h.toRing_zero, dite_eq_right hgt.ne']
 
-private theorem representsMSP_thresholdComposeWord {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N m : ℕ} (h : ops.Lawful toField q)
-    (k : ℕ) (pts : List α) (ptsF : Fin m → F)
-    (hpts : ∀ i : Fin m, toField (pts.getD i.val ops.zero) = ptsF i)
-    (subs : List (WordMSP α)) (sub : Fin m → MonotoneSpanProgram F (Fin N))
+private theorem representsMSP_thresholdComposeWord {α : Type} {R : Type*} [CommRing R]
+    {ops : FieldOps α} {toRing : α → R} {N m : ℕ} (h : ops.RingLawful toRing)
+    (k : ℕ) (pts : List α) (ptsR : Fin m → R)
+    (hpts : ∀ i : Fin m, toRing (pts.getD i.val ops.zero) = ptsR i)
+    (subs : List (WordMSP α)) (sub : Fin m → MonotoneSpanProgram R (Fin N))
     (hsubs_len : subs.length = m)
-    (hsubs : ∀ i : Fin m, RepresentsMSP ops toField (subs.getD i.val ⟨0, []⟩) (sub i)) :
-    RepresentsMSP ops toField (thresholdComposeWord ops N k pts subs)
-      (MonotoneSpanProgram.thresholdCompose k ptsF sub) := by
+    (hsubs : ∀ i : Fin m, RepresentsMSP ops toRing (subs.getD i.val ⟨0, []⟩) (sub i)) :
+    RepresentsMSP ops toRing (thresholdComposeWord ops N k pts subs)
+      (MonotoneSpanProgram.thresholdCompose k ptsR sub) := by
   let subTails := subs.map WordMSP.tailDim
   have hsubTails : subTails = List.ofFn (fun x : Fin m => (sub x).tailDim) :=
     List.ext_getElem (by simp [subTails, hsubs_len]) fun idx hidx _ => by
       have hidx' : idx < m := by simpa [subTails, hsubs_len] using hidx
       rw [List.getElem_map, List.getElem_ofFn, ← List.getD_eq_getElem subs ⟨0, []⟩
         (hsubs_len.symm ▸ hidx'), (hsubs ⟨idx, hidx'⟩).tailDim_eq]
-  have hoffsets (i : Fin m) : subTails.partialSums.getD i.val 0 =
-      ∑ y : Fin i.val, (sub (Fin.castLE i.isLt.le y)).tailDim := by
-    rw [List.getD_eq_getElem _ 0 (by simp [subTails, hsubs_len]), List.getElem_partialSums,
-      hsubTails, sum_castLE_eq_take_sum (fun x => (sub x).tailDim) i.isLt.le]
   have htotal : subTails.sum = ∑ x : Fin m, (sub x).tailDim := hsubTails ▸ List.sum_ofFn
   let blocks (p : Fin N) := subs.zipIdx.map fun sm => (sm.1.partyRows.getD p.val []).map
-    (thresholdComposeRow ops k pts subTails.partialSums subTails.sum sm.2 sm.1)
+    (thresholdComposeRow ops k pts subTails.partialSums.dropLast subTails.sum sm.2 sm.1)
   have hblocks_len (p : Fin N) : (blocks p).length = m := by simp [blocks, hsubs_len]
   have hblocks_row (p : Fin N) (i : Fin m) : ((blocks p)[i.val]'((hblocks_len p).symm ▸
       i.isLt)).length = (sub i).rowDim p := by
@@ -872,37 +855,41 @@ private theorem representsMSP_thresholdComposeWord {α : Type} {F : Type*} [Fiel
         (List.ext_getElem (by simp [hblocks_len p]) fun i hi _ => by
           simpa [List.getElem_ofFn] using hblocks_row p ⟨i, by simpa [hblocks_len p] using hi⟩),
     fun p r c => ?_⟩
-  obtain ⟨⟨i, ri⟩, rfl⟩ := (MonotoneSpanProgram.composeRowEquiv k ptsF sub p).surjective r
+  obtain ⟨⟨i, ri⟩, rfl⟩ := (MonotoneSpanProgram.composeRowEquiv k ptsR sub p).surjective r
   obtain ⟨hlt₁, _, heq⟩ := Cslib.ForMathlib.List.getElem_flatten_of_finSigmaFinEquiv _
     (hblocks_len p) (hblocks_row p) ⟨i, ri⟩
   have hsub_at : subs[i.val]'(i.isLt.trans_eq hsubs_len.symm) = subs.getD i.val ⟨0, []⟩ :=
     (List.getD_eq_getElem subs ⟨0, []⟩ _).symm
-  rw [hparty p, show (MonotoneSpanProgram.composeRowEquiv k ptsF sub p ⟨i, ri⟩ : ℕ) =
+  rw [hparty p, show (MonotoneSpanProgram.composeRowEquiv k ptsR sub p ⟨i, ri⟩ : ℕ) =
     (finSigmaFinEquiv (n := fun x : Fin m => (sub x).rowDim p) ⟨i, ri⟩ : ℕ) from rfl,
     List.getD_eq_getElem _ _ hlt₁, heq]
   simp only [blocks, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   rw [← List.getD_eq_getElem _ [] (hsub_at ▸ ((hsubs i).rowDim_eq p).symm ▸ ri.isLt), hsub_at]
   dsimp only [thresholdComposeRow]
-  have h0_eq : toField ((((subs.getD i.val ⟨0, []⟩).partyRows.getD p.val []).getD ri.val []).getD 0
+  have h0_eq : toRing ((((subs.getD i.val ⟨0, []⟩).partyRows.getD p.val []).getD ri.val []).getD 0
       ops.zero) = (sub i).matrix p ri 0 := (hsubs i).entry_eq p ri 0
   refine Fin.cases (by rw [Fin.val_zero, List.getD_cons_zero, h.toRing_norm, h0_eq,
       MonotoneSpanProgram.thresholdCompose_matrix_zero]) (fun ct => ?_) c
-  obtain ⟨j | ⟨i', ci'⟩, rfl⟩ := (MonotoneSpanProgram.composeTailEquiv k ptsF sub).surjective ct
-  · simp only [Fin.val_succ, show (MonotoneSpanProgram.composeTailEquiv k ptsF sub
+  obtain ⟨j | ⟨i', ci'⟩, rfl⟩ := (MonotoneSpanProgram.composeTailEquiv k ptsR sub).surjective ct
+  · simp only [Fin.val_succ, show (MonotoneSpanProgram.composeTailEquiv k ptsR sub
       (Sum.inl j) : ℕ) = j.val from rfl, List.getD_cons_succ, List.append_assoc]
     rw [List.getD_append _ _ _ _ (by simp [j.isLt]), List.map_map, Function.comp_def,
-      List.getD_map_range _ _ j.isLt, h.toRing_mul, h.toRingLawful.toRing_pow, hpts i, h0_eq]
-    exact (MonotoneSpanProgram.thresholdCompose_matrix_succ_inl k ptsF sub p i ri j).symm
-  · exact thresholdComposeWord_entry_inr h k ptsF (hsubs i) (subTails.partialSums.getD
-      i.val 0) subTails.sum (hoffsets i) htotal _ rfl _ (by simp) i' ci'
+      List.getD_map_range _ _ j.isLt, h.toRing_mul, h.toRing_pow, hpts i, h0_eq]
+    exact (MonotoneSpanProgram.thresholdCompose_matrix_succ_inl k ptsR sub p i ri j).symm
+  · have hoff : subTails.partialSums.dropLast.getD i.val 0 =
+        ∑ y : Fin i.val, (sub (Fin.castLE i.isLt.le y)).tailDim := by
+      rw [List.getD_eq_getElem _ _ (by simp [subTails, hsubs_len, i.isLt]), List.getElem_dropLast,
+        List.getElem_partialSums, hsubTails, ← sum_castLE_eq_take_sum _ i.isLt.le]
+    exact thresholdComposeWord_entry_inr h k ptsR (hsubs i)
+      (subTails.partialSums.dropLast.getD i.val 0) subTails.sum hoff htotal _ rfl _ (by simp) i' ci'
 
-private theorem compileThresholdWordRec_toNat_representsMSP {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N n : ℕ} (h : ops.Lawful toField q)
-    (pts : List α) (ptsF : Fin n → F)
-    (hpts : ∀ i : Fin n, toField (pts.getD i.val ops.zero) = ptsF i)
+private theorem compileThresholdWordRec_toNat_representsMSP {α : Type} {R : Type*} [CommRing R]
+    {ops : FieldOps α} {toRing : α → R} {N n : ℕ} (h : ops.RingLawful toRing)
+    (pts : List α) (ptsR : Fin n → R)
+    (hpts : ∀ i : Fin n, toRing (pts.getD i.val ops.zero) = ptsR i)
     (φ : ThresholdFormula (Fin N)) (hφ : φ.maxFanin ≤ n) :
-    RepresentsMSP ops toField (compileThresholdWordRec ops N pts φ.toNat)
-      (φ.toMonotoneSpanProgram ptsF hφ) := by
+    RepresentsMSP ops toRing (compileThresholdWordRec ops N pts φ.toNat)
+      (φ.toMonotoneSpanProgram ptsR hφ) := by
   induction φ using ThresholdFormula.recOn' with
   | leaf p =>
     unfold ThresholdFormula.toNat compileThresholdWordRec ThresholdFormula.toMonotoneSpanProgram
@@ -918,13 +905,13 @@ private theorem compileThresholdWordRec_toNat_representsMSP {α : Type} {F : Typ
         (le_max_right _ _)).trans hφ)
 
 /-- Uniform correctness of `compileThresholdWord` (intermediate step toward [BonehShoup2023],
-Theorem 22.16, pp. 982–983; #5684): over any lawful `ops`, `compileThresholdWord ops N φ.toNat`
-represents `φ.toMonotoneSpanProgram (fun i => toField (ops.node (i + 1))) le_rfl`. -/
-theorem representsMSP_compileThresholdWord {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q)
+Theorem 22.16, pp. 982–983; #5684): over any ring-lawful `ops`, `compileThresholdWord ops N φ.toNat`
+represents `φ.toMonotoneSpanProgram (fun i => toRing (ops.node (i + 1))) le_rfl`. -/
+theorem representsMSP_compileThresholdWord {α : Type} {R : Type*} [CommRing R]
+    {ops : FieldOps α} {toRing : α → R} {N : ℕ} (h : ops.RingLawful toRing)
     (φ : ThresholdFormula (Fin N)) :
-    RepresentsMSP ops toField (compileThresholdWord ops N φ.toNat)
-      (φ.toMonotoneSpanProgram (fun i : Fin φ.maxFanin => toField (ops.node (i.val + 1)))
+    RepresentsMSP ops toRing (compileThresholdWord ops N φ.toNat)
+      (φ.toMonotoneSpanProgram (fun i : Fin φ.maxFanin => toRing (ops.node (i.val + 1)))
         le_rfl) := by
   have hmax : φ.toNat.maxFanin = φ.maxFanin := by
     induction φ using ThresholdFormula.recOn' with
@@ -944,37 +931,34 @@ theorem representsMSP_compileThresholdWord {α : Type} {F : Type*} [Field F]
 
 /-- Per-party share row count (intermediate step toward [BonehShoup2023], Theorem 22.16,
 pp. 982–983): party `p` receives exactly `φ.leafCountOf p` rows in `compileThresholdWord`. -/
-theorem rowDim_compileThresholdWord {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q)
+theorem rowDim_compileThresholdWord {α : Type} (ops : FieldOps α) {N : ℕ}
     (φ : ThresholdFormula (Fin N)) (p : Fin N) :
-    ((compileThresholdWord ops N φ.toNat).partyRows.getD p.val []).length = φ.leafCountOf p :=
-  ((representsMSP_compileThresholdWord h φ).rowDim_eq p).trans
+    ((compileThresholdWord ops N φ.toNat).partyRows.getD p.val []).length = φ.leafCountOf p := by
+  have htriv : ops.RingLawful (fun _ => (0 : ZMod 1)) := by
+    constructor <;> intros <;> exact Subsingleton.elim _ _
+  exact ((representsMSP_compileThresholdWord htriv φ).rowDim_eq p).trans
     (ThresholdFormula.rowDim_toMonotoneSpanProgram _ φ le_rfl p)
 
 /-- Total row count (intermediate step toward [BonehShoup2023], Theorem 22.16, pp. 982–983):
 the compiled program has total row count `φ.leafCount`. -/
-theorem sum_rowDim_compileThresholdWord {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q)
+theorem sum_rowDim_compileThresholdWord {α : Type} (ops : FieldOps α) {N : ℕ}
     (φ : ThresholdFormula (Fin N)) :
     ∑ p : Fin N, ((compileThresholdWord ops N φ.toNat).partyRows.getD p.val []).length =
       φ.leafCount := by
-  simp_rw [rowDim_compileThresholdWord h φ]
+  simp_rw [rowDim_compileThresholdWord ops φ]
   exact φ.sum_leafCountOf
 
 /-- Column bound (intermediate step toward [BonehShoup2023], Theorem 22.16, pp. 982–983): for
 every valid `φ`, `compileThresholdWord` has at most `φ.leafCount` columns. -/
-theorem tailDim_compileThresholdWord_add_one_le {α : Type} {F : Type*} [Field F]
-    {ops : FieldOps α} {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q)
+theorem tailDim_compileThresholdWord_add_one_le {α : Type} (ops : FieldOps α) {N : ℕ}
     (φ : ThresholdFormula (Fin N)) (hvalid : φ.IsValid) :
-    (compileThresholdWord ops N φ.toNat).tailDim + 1 ≤ φ.leafCount :=
-  (congrArg (· + 1) (representsMSP_compileThresholdWord h φ).tailDim_eq).trans_le
+    (compileThresholdWord ops N φ.toNat).tailDim + 1 ≤ φ.leafCount := by
+  have htriv : ops.RingLawful (fun _ => (0 : ZMod 1)) := by
+    constructor <;> intros <;> exact Subsingleton.elim _ _
+  exact (congrArg (· + 1) (representsMSP_compileThresholdWord htriv φ).tailDim_eq).trans_le
     (ThresholdFormula.tailDim_toMonotoneSpanProgram_add_one_le _ φ hvalid le_rfl)
 
-/-- Acceptance equivalence for compiled word threshold MSPs (intermediate step toward
-[BonehShoup2023], Theorem 22.16, pp. 982–983): whenever `φ.IsValid` and `φ.maxFanin < q`, the
-evaluation points `ops.node (i + 1)` are pairwise distinct and nonzero, so the compiled MSP
-recognizes `φ.accessStructure`. -/
-theorem accepts_compileThresholdWord_iff {α : Type} {F : Type*} [Field F]
+private theorem accepts_toMonotoneSpanProgram_node_iff {α : Type} {F : Type*} [Field F]
     {ops : FieldOps α} {toField : α → F} {q N : ℕ} (h : ops.Lawful toField q)
     (φ : ThresholdFormula (Fin N)) (hvalid : φ.IsValid) (hq : φ.maxFanin < q)
     (s : Finset (Fin N)) :
@@ -1008,7 +992,7 @@ theorem allLt_compileThresholdWord {q N : ℕ} (hq : 0 < q) (φ : ThresholdFormu
         exact FieldOps.zmodBinOps_one_lt hq
       · simp at hrow
     | threshold k args ih =>
-      unfold WordMSP.AllLt compileThresholdWordRec thresholdComposeWord
+      unfold WordMSP.AllLt compileThresholdWordRec thresholdComposeWord thresholdComposeRow
       intro mat hmat row hrow x hx
       rcases List.mem_map.1 hmat with ⟨q', _, rfl⟩
       rcases List.mem_flatMap.1 hrow with ⟨⟨sub, idx⟩, _, hrow'⟩
@@ -1122,27 +1106,23 @@ private theorem computableInPolyTime_thresholdComposeWord {π α γ : Type} {ops
     (h.norm (hs₄.comp (fst _ _)) (listGetD_dyn ((snd _ _).comp (fst _ _))
       (unary_add.comp ((snd _ _).prod (const 1))) (h.zero (hs₄.comp (fst _ _)))))
   have hrep1 : ComputableInPolyTime (fun p : ((γ × ℕ) × WordMSP α × ℕ) × List α =>
-      ((subs p.1.1.1).map WordMSP.tailDim).partialSums.getD p.1.2.2 0) E₄ encUnary := by
+      ((subs p.1.1.1).map WordMSP.tailDim).partialSums.dropLast.getD p.1.2.2 0) E₄ encUnary := by
     dsimp only [E₄, E₂, E₁]
     realize_ppt
   have hrep2 : ComputableInPolyTime (fun p : ((γ × ℕ) × WordMSP α × ℕ) × List α =>
-      ((subs p.1.1.1).map WordMSP.tailDim).sum - ((subs p.1.1.1).map
-        WordMSP.tailDim).partialSums.getD p.1.2.2 0 - p.1.2.1.tailDim) E₄ encUnary := by
+      ((subs p.1.1.1).map WordMSP.tailDim).sum -
+        ((subs p.1.1.1).map WordMSP.tailDim).partialSums.dropLast.getD p.1.2.2 0 -
+        p.1.2.1.tailDim) E₄ encUnary := by
     dsimp only [E₄, E₂, E₁]
     realize_ppt
   have hpr₂ : ComputableInPolyTime (fun p : (γ × ℕ) × WordMSP α × ℕ =>
       p.2.1.partyRows.getD p.1.2 []) E₂ (encList (encList encα)) := by
     dsimp only [E₂, E₁]
     realize_ppt
-  let rowFn (p : γ × ℕ) (sm : WordMSP α × ℕ) (row : List α) : List α := (ops (s p.1)).norm
-    (row.getD 0 (ops (s p.1)).zero) :: ((((List.range (k p.1 - 1)).map fun j => (ops (s p.1)).pow
-    ((pts p.1).getD sm.2 (ops (s p.1)).zero) (j + 1)).map fun pv => (ops (s p.1)).mul (row.getD 0
-    (ops (s p.1)).zero) pv) ++ List.replicate (((subs p.1).map
-    WordMSP.tailDim).partialSums.getD sm.2 0) (ops (s p.1)).zero ++
-    ((List.range sm.1.tailDim).map fun c =>
-    (ops (s p.1)).norm (row.getD (c + 1) (ops (s p.1)).zero)) ++ List.replicate (((subs p.1).map
-    WordMSP.tailDim).sum - ((subs p.1).map WordMSP.tailDim).partialSums.getD sm.2 0 -
-    sm.1.tailDim) (ops (s p.1)).zero)
+  let rowFn (p : γ × ℕ) (sm : WordMSP α × ℕ) : List α → List α :=
+    thresholdComposeRow (ops (s p.1)) (k p.1) (pts p.1)
+      ((subs p.1).map WordMSP.tailDim).partialSums.dropLast
+      ((subs p.1).map WordMSP.tailDim).sum sm.2 sm.1
   have hz₄ := h.zero hs₄
   have hsm := mapWithInput (f := fun (q : (γ × ℕ) × WordMSP α × ℕ) => rowFn q.1 q.2) hpr₂
     ((ComputableInPolyTime.cons encα).comp ((h.norm hs₄ ha₄).prod ((listAppend encα).comp
@@ -1153,7 +1133,7 @@ private theorem computableInPolyTime_thresholdComposeWord {π α γ : Type} {ops
       q []).map (rowFn (x, q) sm)) hnum (flatMapWithInput (f := fun (p : γ × ℕ)
       (sm : WordMSP α × ℕ) => (sm.1.partyRows.getD p.2 []).map (rowFn p sm))
       ((ComputableInPolyTime.zipIdx (encWordMSP α encα)).comp (hsubs.comp (fst _ _))) hsm)
-  dsimp only [thresholdComposeWord, rowFn]
+  unfold thresholdComposeWord
   realize_ppt
 
 @[local fun_prop]
@@ -1249,15 +1229,12 @@ private lemma postorderInv_step {α : Type} (ops : FieldOps α) (encα : α ↪ 
   by_cases hgate : tok.isGate
   · let w := thresholdComposeWord ops numParties tok.arg1 pts (stk.take tok.arg2).reverse
     have hword_w : WordInv encα numParties B w := ⟨by simp [w, thresholdComposeWord],
-      fun _ hm _ hr => by
-        rcases List.mem_map.1 hm with ⟨q, hq, rfl⟩
-        exact length_thresholdComposeWord_row ops numParties tok.arg1 pts _ (by
-          rw [thresholdComposeWord, List.getD_map_range _ _ (List.mem_range.1 hq)]
-          exact hr),
+      fun _ hm _ hr => length_thresholdComposeWord_row ops numParties tok.arg1 pts _ hm hr,
       fun _ hm _ hr _ hv => by
         rcases List.mem_map.1 hm with ⟨_, _, rfl⟩
         rcases List.mem_flatMap.1 hr with ⟨⟨_, _⟩, _, hr'⟩
         rcases List.mem_map.1 hr' with ⟨_, _, rfl⟩
+        dsimp only [thresholdComposeRow] at hv
         simp only [List.mem_cons, List.mem_append, List.mem_map, List.mem_replicate] at hv
         rcases hv with rfl | (((⟨_, _, rfl⟩ | ⟨_, rfl⟩) | ⟨_, _, rfl⟩) | ⟨_, rfl⟩) <;>
           first | exact hmul _ _ | exact hnorm _ | exact h0⟩
@@ -1454,7 +1431,7 @@ theorem closeTo_thresholdShareWord_linearUniformAccessScheme {n q N : ℕ} [Fact
             le_rfl) ZMod.val))
       (ProbComp.eval (thresholdShareWord n q N φ.toNat secret)) ((2 : ℝ≥0∞)⁻¹ ^ n) :=
   closeTo_linearShareWord_linearUniformAccessScheme
-    (representsMSP_compileThresholdWord (FieldOps.zmodBinOps_lawful (p := q)) φ) secret
+    (representsMSP_compileThresholdWord (FieldOps.zmodBinOps_ringLawful (p := q)) φ) secret
 
 /-- Intermediate statistical privacy step toward [BonehShoup2023], Theorem 22.16 (pp. 982–983):
 for any valid `φ`, `φ.maxFanin < q`, and unauthorized coalition `φ.eval s ≠ true`, masked views of
@@ -1471,10 +1448,10 @@ theorem closeTo_view_thresholdShareWord_of_not_authorized {n q N : ℕ} [Fact q.
   have hacc : ¬ (φ.toMonotoneSpanProgram
       (fun i : Fin φ.maxFanin => ((FieldOps.zmodBinOps q).node (i.val + 1) : ZMod q))
       le_rfl).Accepts s := by
-    rw [accepts_compileThresholdWord_iff hz φ hvalid hq s]
+    rw [accepts_toMonotoneSpanProgram_node_iff hz φ hvalid hq s]
     exact hs
   exact closeTo_view_linearShareWord_of_not_accepts
-    (representsMSP_compileThresholdWord hz φ) coal s hcoal hacc m₀ m₁
+    (representsMSP_compileThresholdWord hz.toRingLawful φ) coal s hcoal hacc m₀ m₁
 
 /-- End-to-end reconstruction correctness of threshold-formula sharing and combining (intermediate
 step toward [BonehShoup2023], Theorem 22.16, pp. 982–983): for every prime `q`, valid `φ` with
@@ -1490,9 +1467,9 @@ theorem thresholdCombineWord_thresholdShareWord_eq_mod {n q N : ℕ} [Fact q.Pri
   have hacc : (φ.toMonotoneSpanProgram
       (fun i : Fin φ.maxFanin => ((FieldOps.zmodBinOps q).node (i.val + 1) : ZMod q))
       le_rfl).Accepts s :=
-    (accepts_compileThresholdWord_iff hz φ hvalid hq s).2 hs
+    (accepts_toMonotoneSpanProgram_node_iff hz φ hvalid hq s).2 hs
   exact linearCombineWord_linearShareWord_eq_mod
-    (representsMSP_compileThresholdWord hz φ) coal s hcoal hacc secret hsh
+    (representsMSP_compileThresholdWord hz.toRingLawful φ) coal s hcoal hacc secret hsh
 
 end ThresholdLSSSEndpoints
 
