@@ -10,28 +10,30 @@ module
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Framing
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.NominalGroup
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Seeded Component KEMs, Shared-Seed Key Generation, and Key-Format Equivalence
+# Seeded Component KEMs, Shared-Seed Key Generation, and Post-PRG Key-Derivation Closeness
 
 This module formalizes the seeded component KEM interface and the shared-seed vs. expanded
 key-generation formats of [ConnollyBarnesGrubbs2026], Sections 4.1, 4.3, 5.1.1, 5.1.2, and 5.2,
-together with the `DeriveKeyPair` / `GenerateKeyPair` distribution requirement and two-step hybrid
-reduction of PR `#130`, Sections 4.1 and 6.4.1.
+together with the `DeriveKeyPair` / `GenerateKeyPair` distribution requirement and post-PRG
+statistical-distance hop of PR `#130`, Sections 4.1 and 6.4.1.
 
 In [ConnollyBarnesGrubbs2026], Section 5.2, the default hybrid decapsulation key is a single
 shared seed expanded by a `PRG` into component seeds (`expandDecapsKeyG` for `UG`/`CG`,
 `expandDecapsKeyK` for `UK`/`CK`), whereas the alternative expanded format stores
 `HybridSecretKey` (`(dk_PQ, dk_T, ek_PQ, ek_T)`) generated independently by the components.
-PR `#130` Section 6.4.1 bridges the two formats in two steps (yielding three concrete advantage
-terms):
-1. replacing the `PRG`-expanded component seeds with independent seeds,
-2. replacing `KEM_PQ.DeriveKeyPair` on a fresh seed with `KEM_PQ.GenerateKeyPair`, and
-3. replacing `Group_T.RandomScalar` (for `G`) or `KEM_T.DeriveKeyPair` (for `K`) on a fresh seed
-   with the corresponding independent component sampler.
+PR `#130` Section 6.4.1 bridges the two formats in two steps:
+1. a computational `PRG` hop replacing `expandSeed <$> sampleSeedH` by independent component seeds
+   `(s₁, s₂)` (deferred to Milestone 2B with explicit word-level `IsPPTOn`-certified reductions),
+   and
+2. an information-theoretic post-PRG key-derivation hop replacing `KEM_PQ.DeriveKeyPair` and
+   `Group_T.RandomScalar` (for `G`) or `KEM_T.DeriveKeyPair` (for `K`) on independent fresh seeds
+   with `generateExpandedKeyPairG` / `generateExpandedKeyPairK` (`closeTo_expandedKeyDistG`,
+   `closeTo_expandedKeyDistK`, and exact zero-error corollaries `eval_expandedKeyDistG_eq_of_exact`,
+   `eval_expandedKeyDistK_eq_of_exact`).
 
 ## Main definitions
 
@@ -41,8 +43,8 @@ terms):
   `KEM.toComponentKEM` bridging from `Cslib.Crypto.KEM`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.ComponentKEM.Correct`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.ComponentKEM.ByteSizes`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.ComponentKEM.ByteWellFormed`: exact correctness and
-  fixed-width byte-length invariants.
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.ComponentKEM.ByteWellFormed`: conditional exact
+  correctness (`δ = 0` conditioned on `some`) and fixed-width byte-length invariants.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.SharedSeedKeyPair`: named `(ek, dk)` key pair in the
   shared-seed format.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.expandDecapsKeyG`,
@@ -57,27 +59,28 @@ terms):
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.expandedKeyDistG`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.expandedKeyDistK`: independent expanded-key samplers
   and shared-seed-induced expanded-key distributions.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.prgExpandSeedBytes`: byte-level PRG seed splitter
+  checking both input hybrid seed length `nSeedH` and output length `nSeedPQ + nSeedTrad`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.DeriveKeyPairDistEq`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.RandomScalarDistEq`: exact distribution-equivalence
-  hypotheses ([ConnollyBarnesGrubbs2026], PR `#130` Section 4.1).
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.RandomScalarDistEq`: exact (`ε = 0`)
+  distribution-equivalence hypotheses ([ConnollyBarnesGrubbs2026], PR `#130` Section 4.1).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.decapsToEncapsG_of_deriveKeyPairG`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.decapsToEncapsK_of_deriveKeyPairK`: `DecapsToEncaps`
   recovers the encapsulation key from any derived shared-seed key pair.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.prgExpandSeedBytes_eq_none_iff`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.prgExpandSeedBytes_isSome_of_length`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.length_of_prgExpandSeedBytes_eq_some`: input and
+  output byte-length invariants for `prgExpandSeedBytes`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.closeTo_expandedKeyDistG`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.closeTo_expandedKeyDistK`: statistical-distance
-  (`CloseTo`) three-term hybrid bounds transferring seed-expansion and component derivation
-  closeness (e.g., rejection sampling) to expanded hybrid key material.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.advantage_sharedSeed_vs_independent_G_le`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.advantage_sharedSeed_vs_independent_K_le`:
-  concrete three-term distinguishing-advantage hybrid bounds reducing shared-seed vs. independent
-  key generation to `PRG` distinguishing plus one `DeriveKeyPair`/`GenerateKeyPair` (or
-  `RandomScalar`/`sampleScalar`) distinguishing term per component.
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.closeTo_expandedKeyDistK`: post-PRG
+  statistical-distance (`CloseTo`) bounds transferring per-component derivation closeness (such as
+  rejection-sampling error) to expanded hybrid key material.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.eval_expandedKeyDistG_eq_of_exact`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.eval_expandedKeyDistK_eq_of_exact`: exact equality
-  of key-material distributions when `expandSeed` and both component derivations are
+  of post-PRG expanded key-material distributions when both component derivations are
   distributionally exact.
 
 ## References
@@ -129,20 +132,25 @@ namespace ComponentKEM
 
 variable {PK SK CT SS Seed : Type}
 
-/-- Exact correctness of a `ComponentKEM`: every key pair produced either by `generateKeyPair` or
-by `deriveKeyPair` encapsulates without error and decapsulates back to the exact encapsulated key.
--/
+/-- Conditional exact correctness of a `ComponentKEM` (`δ = 0` decryption error conditioned on key
+generation/derivation and encapsulation succeeding with `some`): whenever key generation or
+derivation returns `some (ek, dk)` and `encaps ek` returns `some (ct, ss)`, deterministic
+`decaps dk ct` returns `some ss`. Failure probabilities of fallible key generation or ephemeral
+rejection sampling (such as `< 2 ^ (-192)` for P-384) are tracked separately by statistical-distance
+or failure bounds rather than forced to `0` here. -/
 structure Correct (E : ComponentKEM PK SK CT SS Seed) : Prop where
-  /-- Correctness for independently generated key pairs. -/
+  /-- Correctness for independently generated key pairs, conditional on non-failing encapsulation.
+  -/
   generate_correct :
     ∀ keys, some keys ∈ (ProbComp.eval E.generateKeyPair).support →
-      ∀ out ∈ (ProbComp.eval (E.encaps keys.1)).support,
-        ∃ ct ss, out = some (ct, ss) ∧ E.decaps keys.2 ct = some ss
-  /-- Correctness for deterministically derived key pairs. -/
+      ∀ ct ss, some (ct, ss) ∈ (ProbComp.eval (E.encaps keys.1)).support →
+        E.decaps keys.2 ct = some ss
+  /-- Correctness for deterministically derived key pairs, conditional on non-failing encapsulation.
+  -/
   derive_correct :
     ∀ seed keys, E.deriveKeyPair seed = some keys →
-      ∀ out ∈ (ProbComp.eval (E.encaps keys.1)).support,
-        ∃ ct ss, out = some (ct, ss) ∧ E.decaps keys.2 ct = some ss
+      ∀ ct ss, some (ct, ss) ∈ (ProbComp.eval (E.encaps keys.1)).support →
+        E.decaps keys.2 ct = some ss
 
 /-- Construct `ComponentKEM.Correct` when `generateKeyPair` is backed by a `Cslib.Crypto.KEM`
 satisfying `KEM.Correct` and `deriveKeyPair` only emits keys whose encapsulations also decapsulate
@@ -152,14 +160,16 @@ theorem Correct.of_kem {E : KEM PK SK CT SS} {derive : Seed → Option (PK × SK
     (hDerive : ∀ seed keys, derive seed = some keys →
       ∀ ck ∈ (ProbComp.eval (E.encaps keys.1)).support, E.decaps keys.2 ck.1 = some ck.2) :
     (E.toComponentKEM derive).Correct where
-  generate_correct keys hkeys out hout := by
+  generate_correct keys hkeys ct ss hout := by
     supp_cases hkeys [KEM.toComponentKEM] with ⟨keys', hkeys', hEq⟩
     cases hEq
-    supp_cases hout [KEM.toComponentKEM] with ⟨ck, hck, rfl⟩
-    exact ⟨ck.1, ck.2, rfl, hCorr keys hkeys' ck hck⟩
-  derive_correct seed keys hseed out hout := by
-    supp_cases hout [KEM.toComponentKEM] with ⟨ck, hck, rfl⟩
-    exact ⟨ck.1, ck.2, rfl, hDerive seed keys hseed ck hck⟩
+    supp_cases hout [KEM.toComponentKEM] with ⟨ck, hck, hckEq⟩
+    cases hckEq
+    exact hCorr keys hkeys' (ct, ss) hck
+  derive_correct seed keys hseed ct ss hout := by
+    supp_cases hout [KEM.toComponentKEM] with ⟨ck, hck, hckEq⟩
+    cases hckEq
+    exact hDerive seed keys hseed (ct, ss) hck
 
 /-- Construct `ComponentKEM.Correct` when `generateKeyPair` has the exact same law as
 `deriveKeyPair <$> sampleSeed` (`DeriveKeyPairDistEq`) and `deriveKeyPair` satisfies
@@ -169,14 +179,14 @@ theorem Correct.of_derive_eq {E : ComponentKEM PK SK CT SS Seed}
     {sampleSeed : ProbComp Seed}
     (hGen : DeriveKeyPairDistEq E sampleSeed)
     (hDerive : ∀ seed keys, E.deriveKeyPair seed = some keys →
-      ∀ out ∈ (ProbComp.eval (E.encaps keys.1)).support,
-        ∃ ct ss, out = some (ct, ss) ∧ E.decaps keys.2 ct = some ss) :
+      ∀ ct ss, some (ct, ss) ∈ (ProbComp.eval (E.encaps keys.1)).support →
+        E.decaps keys.2 ct = some ss) :
     E.Correct where
-  generate_correct keys hkeys out hout := by
+  generate_correct keys hkeys ct ss hout := by
     rw [← hGen] at hkeys
     simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at hkeys
     obtain ⟨seed, _, hseed⟩ := hkeys
-    exact hDerive seed keys hseed out hout
+    exact hDerive seed keys hseed ct ss hout
   derive_correct := hDerive
 
 /-- Fixed byte-length parameters of a byte-serialized component KEM ([ConnollyBarnesGrubbs2026],
@@ -205,13 +215,13 @@ structure ByteWellFormed
   /-- `deriveKeyPair` accepts only `nSeed`-byte seeds and produces `(nEK, nDK)`-byte keys. -/
   derive_lengths : ∀ seed keys, E.deriveKeyPair seed = some keys →
     seed.length = sizes.nSeed ∧ keys.1.length = sizes.nEK ∧ keys.2.length = sizes.nDK
-  /-- Every accepted encapsulation output has lengths `(nCT, nSS)`. -/
+  /-- Every accepted encapsulation output has lengths `(nCT, nSS)` from an `nEK`-byte key. -/
   encaps_lengths : ∀ ek ct ss, some (ct, ss) ∈ (ProbComp.eval (E.encaps ek)).support →
     ek.length = sizes.nEK ∧ ct.length = sizes.nCT ∧ ss.length = sizes.nSS
-  /-- Every accepted decapsulation output has length `nSS` and came from an `nCT`-byte ciphertext.
-  -/
+  /-- Every accepted decapsulation output has length `nSS` and came from an `nDK`-byte decapsulation
+  key and `nCT`-byte ciphertext. -/
   decaps_lengths : ∀ dk ct ss, E.decaps dk ct = some ss →
-    ct.length = sizes.nCT ∧ ss.length = sizes.nSS
+    dk.length = sizes.nDK ∧ ct.length = sizes.nCT ∧ ss.length = sizes.nSS
 
 end ComponentKEM
 
@@ -399,166 +409,85 @@ frameworks (`UK`/`CK`). -/
     ProbComp (Option (HybridSecretKey SK₁ SK₂ PK₁ PK₂)) :=
   expandDecapsKeyK kemPQ kemTrad expandSeed <$> sampleSeed
 
-/-- Byte-level PRG seed splitter `fun seed => splitBytes nSeedPQ nSeedTrad (prg seed)` matching
-[ConnollyBarnesGrubbs2026], Sections 4.3, 5.1.1, and 5.1.2. -/
-@[expose] def prgExpandSeedBytes (nSeedPQ nSeedTrad : ℕ) (prg : List Byte → List Byte)
+/-- Byte-level PRG seed splitter checking that `seed` has exact hybrid seed length `nSeedH` and
+splitting `prg seed` into `(nSeedPQ, nSeedTrad)` bytes ([ConnollyBarnesGrubbs2026], Sections 4.3,
+5.1.1, and 5.1.2). Returns `none` whenever `seed.length ≠ nSeedH` or
+`(prg seed).length ≠ nSeedPQ + nSeedTrad`. -/
+@[expose] def prgExpandSeedBytes (nSeedH nSeedPQ nSeedTrad : ℕ) (prg : List Byte → List Byte)
     (seed : List Byte) : Option (List Byte × List Byte) :=
-  splitBytes nSeedPQ nSeedTrad (prg seed)
+  if seed.length = nSeedH then splitBytes nSeedPQ nSeedTrad (prg seed) else none
 
-/-- `prgExpandSeedBytes` always succeeds when `prg` outputs `nSeedPQ + nSeedTrad` bytes. -/
-theorem prgExpandSeedBytes_isSome_of_length {nSeedPQ nSeedTrad : ℕ} {prg : List Byte → List Byte}
-    {seed : List Byte} (h : (prg seed).length = nSeedPQ + nSeedTrad) :
-    (prgExpandSeedBytes nSeedPQ nSeedTrad prg seed).isSome := by
-  simp only [prgExpandSeedBytes, splitBytes, h, ↓reduceIte, Option.isSome_some]
+/-- `prgExpandSeedBytes` fails if and only if the hybrid seed has length other than `nSeedH` or
+`prg seed` has length other than `nSeedPQ + nSeedTrad`. -/
+@[simp, scoped grind =] theorem prgExpandSeedBytes_eq_none_iff {nSeedH nSeedPQ nSeedTrad : ℕ}
+    {prg : List Byte → List Byte} {seed : List Byte} :
+    prgExpandSeedBytes nSeedH nSeedPQ nSeedTrad prg seed = none ↔
+      seed.length ≠ nSeedH ∨ (prg seed).length ≠ nSeedPQ + nSeedTrad := by
+  simp only [prgExpandSeedBytes]
+  split_ifs with hSeed
+  · simp only [splitBytes_eq_none_iff, hSeed, ne_eq, not_true_eq_false, false_or]
+  · simp only [ne_eq, hSeed, not_false_eq_true, true_or]
 
-/-! ### `DeriveKeyPair` / `GenerateKeyPair` Distribution Equivalence & Two-Step Hybrid -/
+/-- `prgExpandSeedBytes` always succeeds when `seed` has length `nSeedH` and `prg seed` has length
+`nSeedPQ + nSeedTrad`. -/
+theorem prgExpandSeedBytes_isSome_of_length {nSeedH nSeedPQ nSeedTrad : ℕ}
+    {prg : List Byte → List Byte} {seed : List Byte}
+    (hSeed : seed.length = nSeedH) (hPRG : (prg seed).length = nSeedPQ + nSeedTrad) :
+    (prgExpandSeedBytes nSeedH nSeedPQ nSeedTrad prg seed).isSome := by
+  simp only [prgExpandSeedBytes, hSeed, ↓reduceIte, splitBytes, hPRG, Option.isSome_some]
 
-/-- Exact distribution-equivalence condition for a nominal group's `RandomScalar`
+/-- Every accepted output of `prgExpandSeedBytes` came from an `nSeedH`-byte seed and yields
+component seeds of exact lengths `(nSeedPQ, nSeedTrad)`. -/
+theorem length_of_prgExpandSeedBytes_eq_some {nSeedH nSeedPQ nSeedTrad : ℕ}
+    {prg : List Byte → List Byte} {seed s₁ s₂ : List Byte}
+    (h : prgExpandSeedBytes nSeedH nSeedPQ nSeedTrad prg seed = some (s₁, s₂)) :
+    seed.length = nSeedH ∧ s₁.length = nSeedPQ ∧ s₂.length = nSeedTrad := by
+  simp only [prgExpandSeedBytes] at h
+  split_ifs at h with hSeed
+  obtain ⟨h1, h2, _⟩ := splitBytes_eq_some_iff.mp h
+  exact ⟨hSeed, h1, h2⟩
+
+/-! ### `DeriveKeyPair` / `GenerateKeyPair` Distribution Equivalence & Post-PRG Statistical Hop -/
+
+/-- Exact (`ε = 0`) distribution-equivalence condition for a nominal group's `RandomScalar`
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1): `RandomScalar` applied to `sampleSeed` has
-the exact same law as `some <$> sampleScalar`. -/
+the exact same law as `some <$> sampleScalar`. This exact condition holds for rejection-free groups
+such as X25519; rejection-sampling groups such as P-256 and P-384 emit `none` with small positive
+failure probability and instead satisfy `CloseTo` at positive statistical distance `εGrp > 0`, fed
+directly into `closeTo_expandedKeyDistG`. -/
 @[expose] def RandomScalarDistEq {Elem Scalar WireElem Seed SS : Type}
     (G : NominalGroup Elem Scalar WireElem Seed SS) (sampleSeed : ProbComp Seed) : Prop :=
   ProbComp.eval (G.randomScalar <$> sampleSeed) = ProbComp.eval (some <$> G.sampleScalar)
 
-private theorem advantage_pairedOption_le {SeedH Seed₁ Seed₂ A B R : Type}
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
+private theorem closeTo_pairedOption {Seed₁ Seed₂ A B R : Type}
     (f₁ : Seed₁ → Option A) (f₂ : Seed₂ → Option B)
     (gen₁ : ProbComp (Option A)) (gen₂ : ProbComp (Option B)) (combine : A → B → R)
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (D : Option R → Experiment) :
-    distAdvantage
-        ((fun seed => (expandSeed seed).bind fun s =>
-          (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH)
-        (do
-          let a? ← gen₁
-          let b? ← gen₂
-          return a?.bind fun a => b?.map fun b => combine a b) D ≤
-      distAdvantage
-          (expandSeed <$> sampleSeedH)
-          (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))
-          (fun seeds? => D (seeds?.bind fun s =>
-            (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b)) +
-      distAdvantage
-          (f₁ <$> sampleSeed₁)
-          gen₁
-          (fun a? => do
-            let s₂ ← sampleSeed₂
-            D (a?.bind fun a => (f₂ s₂).map fun b => combine a b)) +
-      distAdvantage
-          (f₂ <$> sampleSeed₂)
-          gen₂
-          (fun b? => do
-            let a? ← gen₁
-            D (a?.bind fun a => b?.map fun b => combine a b)) := by
-  let h1 : ProbComp Bool := do
-    let s₁ ← sampleSeed₁
-    let s₂ ← sampleSeed₂
-    D ((f₁ s₁).bind fun a => (f₂ s₂).map fun b => combine a b)
-  let h2 : ProbComp Bool := do
-    let a? ← gen₁
-    let s₂ ← sampleSeed₂
-    D (a?.bind fun a => (f₂ s₂).map fun b => combine a b)
-  have e0 : ProbComp.eval (((fun seed => (expandSeed seed).bind fun s =>
-      (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH) >>= D) =
-      ProbComp.eval ((expandSeed <$> sampleSeedH) >>= fun seeds? =>
-        D (seeds?.bind fun s => (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b)) := by
-    simp only [bind_map_left]
-  have e1a : ProbComp.eval ((do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))
-      >>= fun seeds? =>
-        D (seeds?.bind fun s => (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b)) =
-      ProbComp.eval h1 := by
-    simp only [h1, bind_assoc, pure_bind, Option.bind_some]
-  have e1b : ProbComp.eval ((f₁ <$> sampleSeed₁) >>= fun a? => do
-      let s₂ ← sampleSeed₂
-      D (a?.bind fun a => (f₂ s₂).map fun b => combine a b)) = ProbComp.eval h1 := by
-    simp only [h1, bind_map_left]
-  have e2a : ProbComp.eval (gen₁ >>= fun a? => do
-      let s₂ ← sampleSeed₂
-      D (a?.bind fun a => (f₂ s₂).map fun b => combine a b)) = ProbComp.eval h2 := rfl
-  have e2b : ProbComp.eval ((f₂ <$> sampleSeed₂) >>= fun b? => do
-      let a? ← gen₁
-      D (a?.bind fun a => b?.map fun b => combine a b)) = ProbComp.eval h2 := by
-    simp only [h2, bind_map_left, ProbComp.eval_bind]
-    pmf_swap
-  have e3 : ProbComp.eval ((do
-      let a? ← gen₁
-      let b? ← gen₂
-      return a?.bind fun a => b?.map fun b => combine a b) >>= D) =
-      ProbComp.eval (gen₂ >>= fun b? => do
-        let a? ← gen₁
-        D (a?.bind fun a => b?.map fun b => combine a b)) := by
-    simp only [bind_assoc, pure_bind, ProbComp.eval_bind]
-    pmf_swap
-  simp only [distAdvantage, Experiment.advantage, e0, e1a, e1b, e2a, e2b, e3]
-  game_trans [ProbComp.eval h1, ProbComp.eval h2] using [le_rfl, le_rfl, le_rfl]
-
-private theorem eval_pairedOption_eq {SeedH Seed₁ Seed₂ A B R : Type}
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (f₁ : Seed₁ → Option A) (f₂ : Seed₂ → Option B)
-    (gen₁ : ProbComp (Option A)) (gen₂ : ProbComp (Option B)) (combine : A → B → R)
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (hPRG : ProbComp.eval (expandSeed <$> sampleSeedH) =
-      ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂)))
-    (h₁ : ProbComp.eval (f₁ <$> sampleSeed₁) = ProbComp.eval gen₁)
-    (h₂ : ProbComp.eval (f₂ <$> sampleSeed₂) = ProbComp.eval gen₂) :
-    ProbComp.eval ((fun seed => (expandSeed seed).bind fun s =>
-        (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH) =
-      ProbComp.eval (do
-        let a? ← gen₁
-        let b? ← gen₂
-        return a?.bind fun a => b?.map fun b => combine a b) := by
-  let optComb : Option A → Option B → Option R :=
-    fun a? b? => a?.bind fun a => b?.map fun b => combine a b
-  have step1 : ProbComp.eval ((fun seed => (expandSeed seed).bind fun s =>
-        (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH) =
-      (ProbComp.eval (expandSeed <$> sampleSeedH)).bind fun seeds? =>
-        PMF.pure (seeds?.bind fun s => optComb (f₁ s.1) (f₂ s.2)) := by
-    simp only [optComb, ProbComp.eval_map, PMF.map, PMF.bind_bind, Function.comp_apply,
-      PMF.pure_bind]
-    rfl
-  rw [step1, hPRG]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, Option.bind_some]
-  have step2 : (ProbComp.eval sampleSeed₁).bind (fun s₁ => (ProbComp.eval sampleSeed₂).bind
-      fun s₂ => PMF.pure (optComb (f₁ s₁) (f₂ s₂))) =
-      (ProbComp.eval (f₁ <$> sampleSeed₁)).bind fun a? =>
-        (ProbComp.eval (f₂ <$> sampleSeed₂)).bind fun b? => PMF.pure (optComb a? b?) := by
-    simp only [ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-  rw [step2, h₁, h₂]
-
-private theorem closeTo_pairedOption {SeedH Seed₁ Seed₂ A B R : Type}
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (f₁ : Seed₁ → Option A) (f₂ : Seed₂ → Option B)
-    (gen₁ : ProbComp (Option A)) (gen₂ : ProbComp (Option B)) (combine : A → B → R)
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    {εPRG ε₁ ε₂ : ℝ≥0∞}
-    (hPRG : CloseTo (ProbComp.eval (expandSeed <$> sampleSeedH))
-      (ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))) εPRG)
+    (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
+    {ε₁ ε₂ : ℝ≥0∞}
     (h₁ : CloseTo (ProbComp.eval (f₁ <$> sampleSeed₁)) (ProbComp.eval gen₁) ε₁)
     (h₂ : CloseTo (ProbComp.eval (f₂ <$> sampleSeed₂)) (ProbComp.eval gen₂) ε₂) :
     CloseTo
-      (ProbComp.eval ((fun seed => (expandSeed seed).bind fun s =>
-        (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH))
+      (ProbComp.eval (do
+        let s₁ ← sampleSeed₁
+        let s₂ ← sampleSeed₂
+        return (f₁ s₁).bind fun a => (f₂ s₂).map fun b => combine a b))
       (ProbComp.eval (do
         let a? ← gen₁
         let b? ← gen₂
         return a?.bind fun a => b?.map fun b => combine a b))
-      (εPRG + ε₁ + ε₂) := by
+      (ε₁ + ε₂) := by
   let optComb : Option A → Option B → Option R :=
     fun a? b? => a?.bind fun a => b?.map fun b => combine a b
-  have step1 : ProbComp.eval ((fun seed => (expandSeed seed).bind fun s =>
-        (f₁ s.1).bind fun a => (f₂ s.2).map fun b => combine a b) <$> sampleSeedH) =
-      (ProbComp.eval (expandSeed <$> sampleSeedH)).map fun seeds? =>
-        seeds?.bind fun s => optComb (f₁ s.1) (f₂ s.2) := by
-    simp only [optComb, ProbComp.eval_map, PMF.map_comp]
-    rfl
-  have step2 :
-      (ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))).map
-          (fun seeds? => seeds?.bind fun s => optComb (f₁ s.1) (f₂ s.2)) =
-        (ProbComp.eval (f₁ <$> sampleSeed₁)).bind fun a? =>
-          (ProbComp.eval (f₂ <$> sampleSeed₂)).map fun b? => optComb a? b? := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map, PMF.bind_bind,
-      Function.comp_apply, PMF.pure_bind, Option.bind_some]
-  have step3 :
+  have hL :
+      ProbComp.eval (do
+        let s₁ ← sampleSeed₁
+        let s₂ ← sampleSeed₂
+        return (f₁ s₁).bind fun a => (f₂ s₂).map fun b => combine a b) =
+      (ProbComp.eval (f₁ <$> sampleSeed₁)).bind fun a? =>
+        (ProbComp.eval (f₂ <$> sampleSeed₂)).map fun b? => optComb a? b? := by
+    simp only [optComb, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map,
+      PMF.bind_bind, Function.comp_apply, PMF.pure_bind]
+  have hR :
       ProbComp.eval (do
         let a? ← gen₁
         let b? ← gen₂
@@ -566,20 +495,12 @@ private theorem closeTo_pairedOption {SeedH Seed₁ Seed₂ A B R : Type}
       (ProbComp.eval gen₁).bind fun a? => (ProbComp.eval gen₂).map fun b? => optComb a? b? := by
     simp only [optComb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
     rfl
-  rw [step1, step3]
-  have hA := hPRG.map (fun seeds? => seeds?.bind fun s => optComb (f₁ s.1) (f₂ s.2))
-  rw [step2] at hA
-  have hB : CloseTo
-      ((ProbComp.eval (f₁ <$> sampleSeed₁)).bind fun a? =>
-        (ProbComp.eval (f₂ <$> sampleSeed₂)).map fun b? => optComb a? b?)
-      ((ProbComp.eval gen₁).bind fun a? =>
-        (ProbComp.eval gen₂).map fun b? => optComb a? b?) (ε₁ + ε₂) :=
-    h₁.bind fun a? _ => h₂.map (optComb a?)
-  simpa only [add_assoc] using hA.trans hB
+  rw [hL, hR]
+  exact h₁.bind fun a? _ => h₂.map (optComb a?)
 
 section SharedSeedHybridG
 
-variable {PK₁ SK₁ CT₁ SS₁ Seed₁ Elem Scalar WireElem Seed₂ SS₂ SeedH : Type}
+variable {PK₁ SK₁ CT₁ SS₁ Seed₁ Elem Scalar WireElem Seed₂ SS₂ : Type}
 variable (kemPQ : ComponentKEM PK₁ SK₁ CT₁ SS₁ Seed₁)
 variable (groupT : NominalGroup Elem Scalar WireElem Seed₂ SS₂)
 
@@ -608,132 +529,66 @@ private theorem eval_map_snd_generateExpandedKeyPairG :
   funext dkT
   cases pq? <;> rfl
 
-private theorem expandDecapsKeyG_eq_randomScalar
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂)) :
-    expandDecapsKeyG kemPQ groupT expandSeed = fun seed =>
-      (expandSeed seed).bind fun s => (kemPQ.deriveKeyPair s.1).bind fun pq =>
-        (groupT.randomScalar s.2).map fun dkT => ⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ := by
-  funext seed
-  simp only [expandDecapsKeyG, option_map_deriveKeyPair_eq_randomScalar]
+private theorem eval_expandedKeyDistG_indep (sampleSeed₁ : ProbComp Seed₁)
+    (sampleSeed₂ : ProbComp Seed₂) :
+    ProbComp.eval (expandedKeyDistG kemPQ groupT some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))) =
+      ProbComp.eval (do
+        let s₁ ← sampleSeed₁
+        let s₂ ← sampleSeed₂
+        return (kemPQ.deriveKeyPair s₁).bind fun pq =>
+          (groupT.randomScalar s₂).map fun dkT =>
+            (⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ :
+              HybridSecretKey SK₁ Scalar PK₁ WireElem)) := by
+  simp only [expandedKeyDistG, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_apply, expandDecapsKeyG, Option.bind_some,
+    option_map_deriveKeyPair_eq_randomScalar]
 
-/-- **Statistical-distance shared-seed hybrid bound (`UG`/`CG`)** ([ConnollyBarnesGrubbs2026],
-PR `#130` Section 6.4.1): `CloseTo` bounds on seed expansion, `KEM_PQ.DeriveKeyPair`, and
+/-- **Post-PRG statistical-distance key-derivation bound (`UG`/`CG`)**
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
+replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
+reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
 `Group_T.RandomScalar` (such as rejection-sampling error for P-256 / P-384) add to bound the
-statistical distance between shared-seed and independent expanded key material. -/
+statistical distance to `generateExpandedKeyPairG`. -/
 theorem closeTo_expandedKeyDistG
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    {εPRG εPQ εGrp : ℝ≥0}
-    (hPRG : CloseTo (ProbComp.eval (expandSeed <$> sampleSeedH))
-      (ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))) εPRG)
+    (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
+    {εPQ εGrp : ℝ≥0}
     (hPQ : CloseTo (ProbComp.eval (kemPQ.deriveKeyPair <$> sampleSeed₁))
       (ProbComp.eval kemPQ.generateKeyPair) εPQ)
     (hGrp : CloseTo (ProbComp.eval (groupT.randomScalar <$> sampleSeed₂))
       (ProbComp.eval (some <$> groupT.sampleScalar)) εGrp) :
     CloseTo
-      (ProbComp.eval (expandedKeyDistG kemPQ groupT expandSeed sampleSeedH))
+      (ProbComp.eval (expandedKeyDistG kemPQ groupT some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))))
       (ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairG kemPQ groupT))
-      (εPRG + εPQ + εGrp : ℝ≥0) := by
-  rw [expandedKeyDistG, expandDecapsKeyG_eq_randomScalar, eval_map_snd_generateExpandedKeyPairG,
-    ENNReal.coe_add, ENNReal.coe_add]
-  exact closeTo_pairedOption expandSeed kemPQ.deriveKeyPair groupT.randomScalar
+      (εPQ + εGrp : ℝ≥0) := by
+  rw [eval_expandedKeyDistG_indep, eval_map_snd_generateExpandedKeyPairG, ENNReal.coe_add]
+  exact closeTo_pairedOption kemPQ.deriveKeyPair groupT.randomScalar
     kemPQ.generateKeyPair (some <$> groupT.sampleScalar)
     (fun pq dkT => (⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ :
       HybridSecretKey SK₁ Scalar PK₁ WireElem))
-    sampleSeedH sampleSeed₁ sampleSeed₂ hPRG hPQ hGrp
+    sampleSeed₁ sampleSeed₂ hPQ hGrp
 
-/-- **Two-step shared-seed hybrid bound (`UG`/`CG`)** ([ConnollyBarnesGrubbs2026], PR `#130`
-Section 6.4.1): any distinguisher `D` between shared-seed-expanded keys and independently
-generated expanded keys has advantage at most the sum of:
-1. the `PRG` seed-expansion distinguishing advantage,
-2. the `KEM_PQ` `DeriveKeyPair` vs. `GenerateKeyPair` advantage, and
-3. the `Group_T` `RandomScalar` vs. `sampleScalar` advantage. -/
-theorem advantage_sharedSeed_vs_independent_G_le
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (D : Option (HybridSecretKey SK₁ Scalar PK₁ WireElem) → Experiment) :
-    distAdvantage
-        (expandedKeyDistG kemPQ groupT expandSeed sampleSeedH)
-        ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairG kemPQ groupT) D ≤
-      distAdvantage
-          (expandSeed <$> sampleSeedH)
-          (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))
-          (fun seeds? => D (seeds?.bind fun seeds =>
-            (kemPQ.deriveKeyPair seeds.1).bind fun pq =>
-              (groupT.deriveKeyPair seeds.2).map fun grp => ⟨pq.2, grp.dk, pq.1, grp.ek⟩)) +
-      distAdvantage
-          (kemPQ.deriveKeyPair <$> sampleSeed₁)
-          kemPQ.generateKeyPair
-          (fun pq? => do
-            let seed₂ ← sampleSeed₂
-            D (pq?.bind fun pq =>
-              (groupT.deriveKeyPair seed₂).map fun grp => ⟨pq.2, grp.dk, pq.1, grp.ek⟩)) +
-      distAdvantage
-          (groupT.randomScalar <$> sampleSeed₂)
-          (some <$> groupT.sampleScalar)
-          (fun dkT? => do
-            let pq? ← kemPQ.generateKeyPair
-            D (pq?.bind fun pq =>
-              dkT?.map fun dkT => ⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩)) := by
-  have hprg : (fun seeds? : Option (Seed₁ × Seed₂) => D (seeds?.bind fun seeds =>
-      (kemPQ.deriveKeyPair seeds.1).bind fun pq =>
-        (groupT.deriveKeyPair seeds.2).map fun grp => ⟨pq.2, grp.dk, pq.1, grp.ek⟩)) =
-      fun seeds? => D (seeds?.bind fun s => (kemPQ.deriveKeyPair s.1).bind fun pq =>
-        (groupT.randomScalar s.2).map fun dkT => ⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩) := by
-    funext seeds?
-    simp only [option_map_deriveKeyPair_eq_randomScalar]
-  have hpq : (fun pq? : Option (PK₁ × SK₁) => do
-      let seed₂ ← sampleSeed₂
-      D (pq?.bind fun pq =>
-        (groupT.deriveKeyPair seed₂).map fun grp => ⟨pq.2, grp.dk, pq.1, grp.ek⟩)) =
-      (fun pq? => do
-        let s₂ ← sampleSeed₂
-        D (pq?.bind fun pq =>
-          (groupT.randomScalar s₂).map fun dkT => ⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩)) := by
-    funext pq?
-    simp only [option_map_deriveKeyPair_eq_randomScalar]
-  have hgen :
-      ProbComp.eval
-        (((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairG kemPQ groupT) >>= D) =
-      ProbComp.eval ((do
-        let pq? ← kemPQ.generateKeyPair
-        let dkT? ← some <$> groupT.sampleScalar
-        return pq?.bind fun pq => dkT?.map fun dkT =>
-          (⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ :
-            HybridSecretKey SK₁ Scalar PK₁ WireElem)) >>= D) := by
-    simp only [ProbComp.eval_bind, eval_map_snd_generateExpandedKeyPairG]
-  change Game.advantage _ _ ≤ _
-  rw [expandedKeyDistG, expandDecapsKeyG_eq_randomScalar, hprg, hpq, hgen]
-  exact advantage_pairedOption_le expandSeed kemPQ.deriveKeyPair groupT.randomScalar
-    kemPQ.generateKeyPair (some <$> groupT.sampleScalar)
-    (fun pq dkT => (⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ :
-      HybridSecretKey SK₁ Scalar PK₁ WireElem))
-    sampleSeedH sampleSeed₁ sampleSeed₂ D
-
-/-- When `expandSeed` distributes identically to independent seeds and both components satisfy
-exact `DeriveKeyPairDistEq` / `RandomScalarDistEq`, shared-seed key generation produces the exact
-same expanded key-material distribution as independent key generation (`UG`/`CG`). -/
+/-- When both `KEM_PQ.DeriveKeyPair` and `Group_T.RandomScalar` satisfy exact `DeriveKeyPairDistEq`
+/ `RandomScalarDistEq` on independent seeds, post-PRG key derivation produces the exact same
+expanded key-material distribution as `generateExpandedKeyPairG` (`UG`/`CG`). -/
 theorem eval_expandedKeyDistG_eq_of_exact
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (hPRG : ProbComp.eval (expandSeed <$> sampleSeedH) =
-      ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂)))
+    (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     (hPQ : DeriveKeyPairDistEq kemPQ sampleSeed₁)
     (hGrp : RandomScalarDistEq groupT sampleSeed₂) :
-    ProbComp.eval (expandedKeyDistG kemPQ groupT expandSeed sampleSeedH) =
-      ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairG kemPQ groupT) := by
-  rw [expandedKeyDistG, expandDecapsKeyG_eq_randomScalar, eval_map_snd_generateExpandedKeyPairG]
-  exact eval_pairedOption_eq expandSeed kemPQ.deriveKeyPair groupT.randomScalar
-    kemPQ.generateKeyPair (some <$> groupT.sampleScalar)
-    (fun pq dkT => (⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩ :
-      HybridSecretKey SK₁ Scalar PK₁ WireElem))
-    sampleSeedH sampleSeed₁ sampleSeed₂ hPRG hPQ hGrp
+    ProbComp.eval (expandedKeyDistG kemPQ groupT some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))) =
+      ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairG kemPQ groupT) :=
+  closeTo_zero_iff.mp <| by
+    simpa only [add_zero, ENNReal.coe_zero] using
+      closeTo_expandedKeyDistG kemPQ groupT sampleSeed₁ sampleSeed₂ (εPQ := 0) (εGrp := 0)
+        (closeTo_zero_iff.mpr hPQ) (closeTo_zero_iff.mpr hGrp)
 
 end SharedSeedHybridG
 
 section SharedSeedHybridK
 
-variable {PK₁ SK₁ CT₁ SS₁ Seed₁ PK₂ SK₂ CT₂ SS₂ Seed₂ SeedH : Type}
+variable {PK₁ SK₁ CT₁ SS₁ Seed₁ PK₂ SK₂ CT₂ SS₂ Seed₂ : Type}
 variable (kemPQ : ComponentKEM PK₁ SK₁ CT₁ SS₁ Seed₁)
 variable (kemTrad : ComponentKEM PK₂ SK₂ CT₂ SS₂ Seed₂)
 
@@ -753,103 +608,62 @@ private theorem eval_map_snd_generateExpandedKeyPairK :
   funext trad?
   cases pq? <;> cases trad? <;> rfl
 
-/-- **Statistical-distance shared-seed hybrid bound (`UK`/`CK`)** ([ConnollyBarnesGrubbs2026],
-PR `#130` Section 6.4.1): `CloseTo` bounds on seed expansion, `KEM_PQ.DeriveKeyPair`, and
-`KEM_T.DeriveKeyPair` add to bound the statistical distance between shared-seed and independent
-expanded key material. -/
+private theorem eval_expandedKeyDistK_indep (sampleSeed₁ : ProbComp Seed₁)
+    (sampleSeed₂ : ProbComp Seed₂) :
+    ProbComp.eval (expandedKeyDistK kemPQ kemTrad some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))) =
+      ProbComp.eval (do
+        let s₁ ← sampleSeed₁
+        let s₂ ← sampleSeed₂
+        return (kemPQ.deriveKeyPair s₁).bind fun pq =>
+          (kemTrad.deriveKeyPair s₂).map fun trad =>
+            (⟨pq.2, trad.2, pq.1, trad.1⟩ :
+              HybridSecretKey SK₁ SK₂ PK₁ PK₂)) := by
+  simp only [expandedKeyDistK, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_apply, expandDecapsKeyK, Option.bind_some]
+
+/-- **Post-PRG statistical-distance key-derivation bound (`UK`/`CK`)**
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
+replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
+reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
+`KEM_T.DeriveKeyPair` add to bound the statistical distance to `generateExpandedKeyPairK`. -/
 theorem closeTo_expandedKeyDistK
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    {εPRG εPQ εTrad : ℝ≥0}
-    (hPRG : CloseTo (ProbComp.eval (expandSeed <$> sampleSeedH))
-      (ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))) εPRG)
+    (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
+    {εPQ εTrad : ℝ≥0}
     (hPQ : CloseTo (ProbComp.eval (kemPQ.deriveKeyPair <$> sampleSeed₁))
       (ProbComp.eval kemPQ.generateKeyPair) εPQ)
     (hTrad : CloseTo (ProbComp.eval (kemTrad.deriveKeyPair <$> sampleSeed₂))
       (ProbComp.eval kemTrad.generateKeyPair) εTrad) :
     CloseTo
-      (ProbComp.eval (expandedKeyDistK kemPQ kemTrad expandSeed sampleSeedH))
+      (ProbComp.eval (expandedKeyDistK kemPQ kemTrad some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))))
       (ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairK kemPQ kemTrad))
-      (εPRG + εPQ + εTrad : ℝ≥0) := by
-  rw [eval_map_snd_generateExpandedKeyPairK, ENNReal.coe_add, ENNReal.coe_add]
-  exact closeTo_pairedOption expandSeed kemPQ.deriveKeyPair kemTrad.deriveKeyPair
+      (εPQ + εTrad : ℝ≥0) := by
+  rw [eval_expandedKeyDistK_indep, eval_map_snd_generateExpandedKeyPairK, ENNReal.coe_add]
+  exact closeTo_pairedOption kemPQ.deriveKeyPair kemTrad.deriveKeyPair
     kemPQ.generateKeyPair kemTrad.generateKeyPair
     (fun pq trad => (⟨pq.2, trad.2, pq.1, trad.1⟩ :
       HybridSecretKey SK₁ SK₂ PK₁ PK₂))
-    sampleSeedH sampleSeed₁ sampleSeed₂ hPRG hPQ hTrad
+    sampleSeed₁ sampleSeed₂ hPQ hTrad
 
-/-- **Two-step shared-seed hybrid bound (`UK`/`CK`)** ([ConnollyBarnesGrubbs2026], PR `#130`
-Section 6.4.1): any distinguisher `D` between shared-seed-expanded keys and independently
-generated expanded keys has advantage at most the sum of:
-1. the `PRG` seed-expansion distinguishing advantage,
-2. the `KEM_PQ` `DeriveKeyPair` vs. `GenerateKeyPair` advantage, and
-3. the `KEM_T` `DeriveKeyPair` vs. `GenerateKeyPair` advantage. -/
-theorem advantage_sharedSeed_vs_independent_K_le
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (D : Option (HybridSecretKey SK₁ SK₂ PK₁ PK₂) → Experiment) :
-    distAdvantage
-        (expandedKeyDistK kemPQ kemTrad expandSeed sampleSeedH)
-        ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairK kemPQ kemTrad) D ≤
-      distAdvantage
-          (expandSeed <$> sampleSeedH)
-          (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂))
-          (fun seeds? => D (seeds?.bind fun seeds =>
-            (kemPQ.deriveKeyPair seeds.1).bind fun pq =>
-              (kemTrad.deriveKeyPair seeds.2).map fun trad => ⟨pq.2, trad.2, pq.1, trad.1⟩)) +
-      distAdvantage
-          (kemPQ.deriveKeyPair <$> sampleSeed₁)
-          kemPQ.generateKeyPair
-          (fun pq? => do
-            let seed₂ ← sampleSeed₂
-            D (pq?.bind fun pq =>
-              (kemTrad.deriveKeyPair seed₂).map fun trad => ⟨pq.2, trad.2, pq.1, trad.1⟩)) +
-      distAdvantage
-          (kemTrad.deriveKeyPair <$> sampleSeed₂)
-          kemTrad.generateKeyPair
-          (fun trad? => do
-            let pq? ← kemPQ.generateKeyPair
-            D (pq?.bind fun pq => trad?.map fun trad => ⟨pq.2, trad.2, pq.1, trad.1⟩)) := by
-  have hgen :
-      ProbComp.eval
-        (((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairK kemPQ kemTrad) >>= D) =
-      ProbComp.eval ((do
-        let pq? ← kemPQ.generateKeyPair
-        let trad? ← kemTrad.generateKeyPair
-        return pq?.bind fun pq => trad?.map fun trad =>
-          (⟨pq.2, trad.2, pq.1, trad.1⟩ :
-            HybridSecretKey SK₁ SK₂ PK₁ PK₂)) >>= D) := by
-    simp only [ProbComp.eval_bind, eval_map_snd_generateExpandedKeyPairK]
-  change Game.advantage _ _ ≤ _
-  rw [hgen]
-  exact advantage_pairedOption_le expandSeed kemPQ.deriveKeyPair kemTrad.deriveKeyPair
-    kemPQ.generateKeyPair kemTrad.generateKeyPair
-    (fun pq trad => (⟨pq.2, trad.2, pq.1, trad.1⟩ :
-      HybridSecretKey SK₁ SK₂ PK₁ PK₂))
-    sampleSeedH sampleSeed₁ sampleSeed₂ D
-
-/-- When `expandSeed` distributes identically to independent seeds and both component KEMs satisfy
-exact `DeriveKeyPairDistEq`, shared-seed key generation produces the exact same expanded
-key-material distribution as independent key generation (`UK`/`CK`). -/
+/-- When both component KEMs satisfy exact `DeriveKeyPairDistEq` on independent seeds, post-PRG key
+derivation produces the exact same expanded key-material distribution as `generateExpandedKeyPairK`
+(`UK`/`CK`). -/
 theorem eval_expandedKeyDistK_eq_of_exact
-    (expandSeed : SeedH → Option (Seed₁ × Seed₂))
-    (sampleSeedH : ProbComp SeedH) (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
-    (hPRG : ProbComp.eval (expandSeed <$> sampleSeedH) =
-      ProbComp.eval (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return some (s₁, s₂)))
+    (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     (hPQ : DeriveKeyPairDistEq kemPQ sampleSeed₁)
     (hTrad : DeriveKeyPairDistEq kemTrad sampleSeed₂) :
-    ProbComp.eval (expandedKeyDistK kemPQ kemTrad expandSeed sampleSeedH) =
-      ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairK kemPQ kemTrad) := by
-  rw [eval_map_snd_generateExpandedKeyPairK]
-  exact eval_pairedOption_eq expandSeed kemPQ.deriveKeyPair kemTrad.deriveKeyPair
-    kemPQ.generateKeyPair kemTrad.generateKeyPair
-    (fun pq trad => (⟨pq.2, trad.2, pq.1, trad.1⟩ :
-      HybridSecretKey SK₁ SK₂ PK₁ PK₂))
-    sampleSeedH sampleSeed₁ sampleSeed₂ hPRG hPQ hTrad
+    ProbComp.eval (expandedKeyDistK kemPQ kemTrad some
+        (do let s₁ ← sampleSeed₁; let s₂ ← sampleSeed₂; return (s₁, s₂))) =
+      ProbComp.eval ((fun p? => p?.map Prod.snd) <$> generateExpandedKeyPairK kemPQ kemTrad) :=
+  closeTo_zero_iff.mp <| by
+    simpa only [add_zero, ENNReal.coe_zero] using
+      closeTo_expandedKeyDistK kemPQ kemTrad sampleSeed₁ sampleSeed₂ (εPQ := 0) (εTrad := 0)
+        (closeTo_zero_iff.mpr hPQ) (closeTo_zero_iff.mpr hTrad)
 
 end SharedSeedHybridK
 
-/-! ### Non-Vacuity Witness -/
+/-! ### Non-Vacuity Witnesses -/
 
 section NonVacuity
 
@@ -859,24 +673,94 @@ private def trivialComponentKEM : ComponentKEM Byte Byte Byte Byte Byte where
   encaps ek := pure (some (ek, ek))
   decaps dk ct := if dk = ct then some ct else none
 
+private def rejectQuarterKEM : ComponentKEM Byte Byte Byte Byte (Fin 4) where
+  generateKeyPair := pure (some (0x01, 0x01))
+  deriveKeyPair i := if i = 0 then none else some (0x01, 0x01)
+  encaps ek := pure (some (ek, ek))
+  decaps dk ct := if dk = ct then some ct else none
+
+private def rejectQuarterGroup : NominalGroup Unit Unit Unit (Fin 4) Unit where
+  generator := ()
+  serializeElement _ := ()
+  deserializeElement _ := some ()
+  expElem _ _ := ()
+  randomScalar i := if i = 0 then none else some ()
+  sampleSeed := ProbComp.unifFin 3
+  sampleScalar := pure ()
+  elementToSharedSecret _ := some ()
+  validScalar _ := True
+
+private theorem closeTo_rejectQuarter {α : Type} (a : α) :
+    CloseTo
+      (ProbComp.eval ((fun i : Fin 4 => if i = 0 then none else some a) <$> ProbComp.unifFin 3))
+      (ProbComp.eval (pure (some a)))
+      ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
+  rw [ProbComp.eval_map, ProbComp.eval_unifFin, ProbComp.eval_pure, closeTo_pure_iff,
+    PMF.toOuterMeasure_map_apply]
+  have hpre : (fun i : Fin 4 => if i = 0 then none else some a) ⁻¹' {some a}ᶜ = {0} := by
+    ext i
+    fin_cases i <;> simp
+  rw [hpre, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
+  simp only [Fintype.card_fin, Nat.cast_ofNat, one_div,
+    ENNReal.coe_inv (by norm_num : (4 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat, le_refl]
+
 private example :
+    -- 1. Exact key-derivation identities and input-length rejection in `prgExpandSeedBytes`
     DeriveKeyPairDistEq trivialComponentKEM (pure 0x01) ∧
     (expandDecapsKeyK trivialComponentKEM trivialComponentKEM
       (fun s : Byte => some (s, s)) 0x01 = some ⟨0x01, 0x01, 0x01, 0x01⟩) ∧
     decapsToEncapsK trivialComponentKEM trivialComponentKEM
       (fun s : Byte => some (s, s)) 0x01 = some ⟨0x01, 0x01⟩ ∧
-    -- Failing seed expansion is distinguished with advantage `1` from independent key generation
-    distAdvantage
-      (expandedKeyDistK trivialComponentKEM trivialComponentKEM (fun _ : Byte => none) (pure 0x01))
-      ((fun p? => p?.map Prod.snd) <$>
-        generateExpandedKeyPairK trivialComponentKEM trivialComponentKEM)
-      (fun sk? => pure sk?.isSome) = 1 := by
-  refine ⟨rfl, rfl, rfl, ?_⟩
-  simp only [distAdvantage, Experiment.advantage, expandedKeyDistK, expandDecapsKeyK,
-    generateExpandedKeyPairK, trivialComponentKEM, bind_map_left, pure_bind,
-    Option.bind_none, Option.bind_some, Option.map_some, Option.isSome_none, Option.isSome_some,
-    ProbComp.eval_pure, Game.advantage_pure_false_left, Game.succProbability, PMF.pure_apply_self,
-    ENNReal.toNNReal_one]
+    prgExpandSeedBytes 2 1 1 (fun s => s) [0x01] = none ∧
+    prgExpandSeedBytes 2 1 1 (fun s => s) [0x01, 0x02] = some ([0x01], [0x02]) ∧
+    -- 2. Non-trivial `0 < ε < 1` witness for `closeTo_expandedKeyDist{G,K}` with genuine rejection
+    --    on both components (`εPQ = 1/4`, `εGrp = εTrad = 1/4`, sum `1/2 < 1`)
+    (0 < ((1 / 4 : ℝ≥0) + (1 / 4 : ℝ≥0)) ∧ ((1 / 4 : ℝ≥0) + (1 / 4 : ℝ≥0)) < 1) ∧
+    CloseTo
+      (ProbComp.eval (expandedKeyDistG rejectQuarterKEM rejectQuarterGroup some
+        (do let s₁ ← ProbComp.unifFin 3; let s₂ ← ProbComp.unifFin 3; return (s₁, s₂))))
+      (ProbComp.eval ((fun p? => p?.map Prod.snd) <$>
+        generateExpandedKeyPairG rejectQuarterKEM rejectQuarterGroup))
+      (((1 / 4 : ℝ≥0) + (1 / 4 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo
+      (ProbComp.eval (expandedKeyDistK rejectQuarterKEM rejectQuarterKEM some
+        (do let s₁ ← ProbComp.unifFin 3; let s₂ ← ProbComp.unifFin 3; return (s₁, s₂))))
+      (ProbComp.eval ((fun p? => p?.map Prod.snd) <$>
+        generateExpandedKeyPairK rejectQuarterKEM rejectQuarterKEM))
+      (((1 / 4 : ℝ≥0) + (1 / 4 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) ∧
+    -- 3. Positive separation: `ε = 0` fails because rejected seeds place mass on `none`
+    ¬ CloseTo
+      (ProbComp.eval (expandedKeyDistG rejectQuarterKEM rejectQuarterGroup some
+        (do let s₁ ← ProbComp.unifFin 3; let s₂ ← ProbComp.unifFin 3; return (s₁, s₂))))
+      (ProbComp.eval ((fun p? => p?.map Prod.snd) <$>
+        generateExpandedKeyPairG rejectQuarterKEM rejectQuarterGroup))
+      0 := by
+  have hKEM : CloseTo (ProbComp.eval (rejectQuarterKEM.deriveKeyPair <$> ProbComp.unifFin 3))
+      (ProbComp.eval rejectQuarterKEM.generateKeyPair) ((1 / 4 : ℝ≥0) : ℝ≥0∞) :=
+    closeTo_rejectQuarter (0x01, 0x01)
+  have hGrp : CloseTo (ProbComp.eval (rejectQuarterGroup.randomScalar <$> ProbComp.unifFin 3))
+      (ProbComp.eval (some <$> rejectQuarterGroup.sampleScalar)) ((1 / 4 : ℝ≥0) : ℝ≥0∞) :=
+    closeTo_rejectQuarter ()
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨by norm_num, by norm_num⟩,
+    closeTo_expandedKeyDistG rejectQuarterKEM rejectQuarterGroup
+      (ProbComp.unifFin 3) (ProbComp.unifFin 3) hKEM hGrp,
+    closeTo_expandedKeyDistK rejectQuarterKEM rejectQuarterKEM
+      (ProbComp.unifFin 3) (ProbComp.unifFin 3) hKEM hKEM,
+    ?_⟩
+  intro hZero
+  have hEq := closeTo_zero_iff.mp hZero
+  have hNoneMem : none ∈ (ProbComp.eval (expandedKeyDistG rejectQuarterKEM rejectQuarterGroup some
+      (do let s₁ ← ProbComp.unifFin 3; let s₂ ← ProbComp.unifFin 3; return (s₁, s₂)))).support := by
+    simp only [expandedKeyDistG, expandDecapsKeyG, rejectQuarterKEM, rejectQuarterGroup,
+      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure,
+      PMF.mem_support_map_iff, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨(0, 0), ⟨0, by simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply],
+      0, by simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply], rfl⟩, rfl⟩
+  rw [hEq] at hNoneMem
+  supp_cases hNoneMem [generateExpandedKeyPairG, NominalGroup.generateKeyPair, rejectQuarterKEM,
+    rejectQuarterGroup] with ⟨p?, hp?, hNone⟩
+  rcases hp? with ⟨_, _, rfl⟩
+  simp only [Option.map_some, reduceCtorEq] at hNone
 
 end NonVacuity
 

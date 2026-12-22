@@ -726,9 +726,13 @@ theorem succProbability_nominalGroupEncodedSDHExperiment_const_eq_one
         (nominalGroupEncodedSDHExperiment G fun _ => pure ss₀) = 1 := by
   have hEval : ProbComp.eval (nominalGroupEncodedSDHExperiment G fun _ => pure ss₀) =
       PMF.pure true := by
-    simp only [nominalGroupEncodedSDHExperiment, NominalGroup.publicKey,
-      hL.dhSharedSecret_serialize, hconst, ProbOracleComp.run_pure, decide_true, pure_bind,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+    simp only [nominalGroupEncodedSDHExperiment, ProbOracleComp.run_pure, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ => ?_).trans
+      (PMF.bind_const _ _)
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun y hy => ?_).trans
+      (PMF.bind_const _ _)
+    simp only [hL.dhSharedSecret_publicKey (hL.sampleScalar_valid y hy), hconst, decide_true]
   simp only [Experiment.succProbability, hEval, Game.succProbability, PMF.pure_apply, ↓reduceIte,
     ENNReal.toNNReal_one]
 
@@ -884,6 +888,7 @@ private def zmod7NominalGroup : NominalGroup (ZMod 7) (ZMod 7) (List Bool) Unit 
   deserializeElement w :=
     if Nat.bits (ofBits w) == w && ofBits w < 7 then some (ofBits w : ZMod 7) else none
   elementToSharedSecret e := if e = 0 then none else some (Nat.bits e.val)
+  sampleSeed := pure ()
   sampleScalar := pure 1
   randomScalar _ := some 1
 

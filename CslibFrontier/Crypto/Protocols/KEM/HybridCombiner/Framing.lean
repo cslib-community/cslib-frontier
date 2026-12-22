@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Core
 
 /-!
@@ -41,7 +42,8 @@ and cross-framework domain separation.
   framings for `UniversalCombiner` and `C2PRICombiner`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.mlkem768P256Label`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.mlkem1024P384Label`: exact ASCII wire labels for the
-  NIST-curve concrete profiles ([ConnollyBarnes2026], Sections 4.1 and 4.3).
+  NIST-curve concrete profiles ([ConnollyBarnes2026], Sections 4.1 and 4.3), defined via
+  `Cslib.Crypto.asciiBytes`.
 
 ## Main results
 
@@ -55,7 +57,8 @@ and cross-framework domain separation.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes_injective_of_isSuffixFree`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeC2PRIBytes_injective_of_isSuffixFree`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes_ne_c2pri_of_isSuffixFree`:
-  cross-instance and cross-framework domain separation for `Cslib.Language.IsSuffixFree` label sets.
+  cross-instance (with label-guarded field lengths) and cross-framework domain separation for
+  `Cslib.Language.IsSuffixFree` label sets.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.concreteHybridLabels_isSuffixFree`: the three
   concrete profile labels (`MLKEM768-P256`, `\.//^\`, `MLKEM1024-P384`) form a
   `Cslib.Language.IsSuffixFree` set.
@@ -344,32 +347,40 @@ theorem encodeC2PRIBytes_injective
 /-! ### Suffix-Free Domain Separation and Concrete Profile Labels -/
 
 /-- Cross-instance injectivity of `encodeUniversalBytes` over any `Cslib.Language.IsSuffixFree`
-label set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7). -/
+label set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7): field lengths need only match when
+the labels coincide, so profiles with distinct component sizes (e.g. P-256 vs. X25519 vs. P-384)
+never collide. -/
 theorem encodeUniversalBytes_injective_of_isSuffixFree {labels : Set (List Byte)}
     (hSF : Cslib.Language.IsSuffixFree labels)
     {inp₁ inp₂ : QSFInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)
       (List Byte)}
     (hl₁ : inp₁.label ∈ labels) (hl₂ : inp₂.label ∈ labels)
-    (h1 : inp₁.ssPQ.length = inp₂.ssPQ.length)
-    (h2 : inp₁.ssTrad.length = inp₂.ssTrad.length)
-    (h3 : inp₁.ctPQ.length = inp₂.ctPQ.length)
-    (h4 : inp₁.ctTrad.length = inp₂.ctTrad.length)
-    (h5 : inp₁.pkPQ.length = inp₂.pkPQ.length)
+    (hlen : inp₁.label = inp₂.label →
+      inp₁.ssPQ.length = inp₂.ssPQ.length ∧
+      inp₁.ssTrad.length = inp₂.ssTrad.length ∧
+      inp₁.ctPQ.length = inp₂.ctPQ.length ∧
+      inp₁.ctTrad.length = inp₂.ctTrad.length ∧
+      inp₁.pkPQ.length = inp₂.pkPQ.length)
     (heq : encodeUniversalBytes inp₁ = encodeUniversalBytes inp₂) : inp₁ = inp₂ := by
   have hLabel := (hSF.append_inj hl₁ hl₂ heq).2
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hlen hLabel
   exact encodeUniversalBytes_injective hLabel h1 h2 h3 h4 h5 heq
 
 /-- Cross-instance injectivity of `encodeC2PRIBytes` over any `Cslib.Language.IsSuffixFree` label
-set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7). -/
+set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7): field lengths need only match when the
+labels coincide, accommodating distinct concrete profiles with different `ssTrad` and `ctTrad`
+lengths. -/
 theorem encodeC2PRIBytes_injective_of_isSuffixFree {labels : Set (List Byte)}
     (hSF : Cslib.Language.IsSuffixFree labels)
     {inp₁ inp₂ : C2PRIInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
     (hl₁ : inp₁.label ∈ labels) (hl₂ : inp₂.label ∈ labels)
-    (h1 : inp₁.ssPQ.length = inp₂.ssPQ.length)
-    (h2 : inp₁.ssTrad.length = inp₂.ssTrad.length)
-    (h3 : inp₁.ctTrad.length = inp₂.ctTrad.length)
+    (hlen : inp₁.label = inp₂.label →
+      inp₁.ssPQ.length = inp₂.ssPQ.length ∧
+      inp₁.ssTrad.length = inp₂.ssTrad.length ∧
+      inp₁.ctTrad.length = inp₂.ctTrad.length)
     (heq : encodeC2PRIBytes inp₁ = encodeC2PRIBytes inp₂) : inp₁ = inp₂ := by
   have hLabel := (hSF.append_inj hl₁ hl₂ heq).2
+  obtain ⟨h1, h2, h3⟩ := hlen hLabel
   exact encodeC2PRIBytes_injective hLabel h1 h2 h3 heq
 
 /-- Cross-framework domain separation: a `UniversalCombiner` KDF input and a `C2PRICombiner` KDF
@@ -387,12 +398,12 @@ theorem encodeUniversalBytes_ne_c2pri_of_isSuffixFree {labels : Set (List Byte)}
 /-- Exact 13-byte ASCII label `MLKEM768-P256` (`4d4c4b454d3736382d50323536`) from
 [ConnollyBarnes2026], Section 4.1. -/
 @[expose] def mlkem768P256Label : List Byte :=
-  [0x4d, 0x4c, 0x4b, 0x45, 0x4d, 0x37, 0x36, 0x38, 0x2d, 0x50, 0x32, 0x35, 0x36]
+  asciiBytes "MLKEM768-P256"
 
 /-- Exact 14-byte ASCII label `MLKEM1024-P384` (`4d4c4b454d313032342d50333834`) from
 [ConnollyBarnes2026], Section 4.3. -/
 @[expose] def mlkem1024P384Label : List Byte :=
-  [0x4d, 0x4c, 0x4b, 0x45, 0x4d, 0x31, 0x30, 0x32, 0x34, 0x2d, 0x50, 0x33, 0x38, 0x34]
+  asciiBytes "MLKEM1024-P384"
 
 /-- `mlkem768P256Label` has length `13` bytes. -/
 @[simp, scoped grind =] theorem length_mlkem768P256Label : mlkem768P256Label.length = 13 := rfl
@@ -413,18 +424,49 @@ theorem concreteHybridLabels_isSuffixFree :
 
 section BoundaryWitnesses
 
+private def isConcreteC2PRIProfile
+    (inp : C2PRIInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)) : Prop :=
+  (inp.label = mlkem768P256Label ∧
+    inp.ssPQ.length = 32 ∧ inp.ssTrad.length = 32 ∧ inp.ctTrad.length = 65) ∨
+  (inp.label = xWingLabel ∧
+    inp.ssPQ.length = 32 ∧ inp.ssTrad.length = 32 ∧ inp.ctTrad.length = 32) ∨
+  (inp.label = mlkem1024P384Label ∧
+    inp.ssPQ.length = 32 ∧ inp.ssTrad.length = 48 ∧ inp.ctTrad.length = 97)
+
 private example :
+    -- Exact ASCII hex encodings match [ConnollyBarnes2026] Sections 4.1 and 4.3
+    mlkem768P256Label =
+      [0x4d, 0x4c, 0x4b, 0x45, 0x4d, 0x37, 0x36, 0x38, 0x2d, 0x50, 0x32, 0x35, 0x36] ∧
+    mlkem1024P384Label =
+      [0x4d, 0x4c, 0x4b, 0x45, 0x4d, 0x31, 0x30, 0x32, 0x34, 0x2d, 0x50, 0x33, 0x38, 0x34] ∧
     -- Wrong-length split fails
     splitBytes 2 3 [0x01, 0x02, 0x03, 0x04] = none ∧
     -- Exact-length split round-trips
     splitBytes 2 2 [0x01, 0x02, 0x03, 0x04] = some ([0x01, 0x02], [0x03, 0x04]) ∧
     -- Non-suffix-free labels admit colliding payload ++ label strings
     ¬ Cslib.Language.IsSuffixFree ({[0x01], [0x00, 0x01]} : Set (List Byte)) ∧
-    ([0x00] ++ [0x01] : List Byte) = ([] ++ [0x00, 0x01] : List Byte) := by
-  refine ⟨rfl, rfl, ?_, rfl⟩
-  have h : ¬ Cslib.Language.IsSuffixFree
-      (({[0x01], [0x00, 0x01]} : Finset (List Byte)) : Set (List Byte)) := by decide
-  simpa only [Finset.coe_insert, Finset.coe_singleton] using h
+    ([0x00] ++ [0x01] : List Byte) = ([] ++ [0x00, 0x01] : List Byte) ∧
+    -- Cross-profile injectivity across MLKEM768-P256 (65B ct, 32B ss), MLKEM768-X25519 (32B, 32B),
+    -- and MLKEM1024-P384 (97B, 48B) without requiring equal field lengths across distinct labels
+    (∀ inp₁ inp₂, isConcreteC2PRIProfile inp₁ → isConcreteC2PRIProfile inp₂ →
+      encodeC2PRIBytes inp₁ = encodeC2PRIBytes inp₂ → inp₁ = inp₂) := by
+  refine ⟨by decide, by decide, rfl, rfl, ?_, rfl, ?_⟩
+  · have h : ¬ Cslib.Language.IsSuffixFree
+        (({[0x01], [0x00, 0x01]} : Finset (List Byte)) : Set (List Byte)) := by decide
+    simpa only [Finset.coe_insert, Finset.coe_singleton] using h
+  · intro inp₁ inp₂ h₁ h₂ heq
+    have hmem {inp} (hp : isConcreteC2PRIProfile inp) :
+        inp.label ∈ ({mlkem768P256Label, xWingLabel, mlkem1024P384Label} : Set (List Byte)) := by
+      rcases hp with ⟨hl, _⟩ | ⟨hl, _⟩ | ⟨hl, _⟩ <;> simp only [hl, Set.mem_insert_iff,
+        Set.mem_singleton_iff, true_or, or_true]
+    refine encodeC2PRIBytes_injective_of_isSuffixFree concreteHybridLabels_isSuffixFree
+      (hmem h₁) (hmem h₂) ?_ heq
+    intro hLabel
+    rcases h₁ with ⟨hl₁, hs₁, ht₁, hc₁⟩ | ⟨hl₁, hs₁, ht₁, hc₁⟩ | ⟨hl₁, hs₁, ht₁, hc₁⟩ <;>
+      rcases h₂ with ⟨hl₂, hs₂, ht₂, hc₂⟩ | ⟨hl₂, hs₂, ht₂, hc₂⟩ | ⟨hl₂, hs₂, ht₂, hc₂⟩ <;>
+      first
+      | exact ⟨hs₁.trans hs₂.symm, ht₁.trans ht₂.symm, hc₁.trans hc₂.symm⟩
+      | (exfalso; rw [hl₁, hl₂] at hLabel; exact absurd hLabel (by decide))
 
 end BoundaryWitnesses
 
