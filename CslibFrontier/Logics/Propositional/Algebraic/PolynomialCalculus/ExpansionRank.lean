@@ -181,8 +181,8 @@ private theorem pow_le_card_filter_image_eq [Fintype V] {cl : V → R}
 
 variable [Field 𝕜] [Fintype V] [DecidableEq V] (o : AdmissibleOrder V)
 
-/-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose clusters lie in a
-boundary-avoiding set is fixed by the operator. -/
+/-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose touched clusters
+lie in a boundary-avoiding set is fixed by the operator. -/
 theorem expansionOperator_monomial_eq_self_of_isBoundaryAvoiding {s : ℝ} {K : ℕ}
     {A : Finset R} (hA : C.IsBoundaryAvoiding s A) {S : Finset V} (hSA : C.touched S ⊆ A)
     (hS : #S ≤ K) (hstd : IsStandard o (Ideal.span C.background) S) :

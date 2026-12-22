@@ -36,10 +36,9 @@ register_result "expansion-operator-rank" where
     Cslib.ForMathlib.SimpleGraph.exists_adj_of_connected_induce,
     Cslib.ForMathlib.SimpleGraph.connected_induce_of_forall_exists_adj
   ]
-  review := .recorded
-  reviewNote := "Recorded, not externally reviewed in its present form. An \
-    outside-authoring-fleet agent primary-source check by reviewer-codex-edemaine at \
-    9b88833d3b against the 10 November 2026 release of ECCC TR26-316, Theorem 5.4 and Eq. \
+  review := .externalAgentReviewed
+  reviewNote := "An outside-authoring-fleet agent primary-source check by reviewer-codex-edemaine \
+    at 9b88833d3b against the 10 November 2026 release of ECCC TR26-316, Theorem 5.4 and Eq. \
     (14), Section 5.2 (printed pp. 39–40): \
     https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682343901, and \
     of the later head eacf5fbea3, which changed only this entry: \
@@ -52,9 +51,15 @@ register_result "expansion-operator-rank" where
     = {cl i}, and Set.InjOn cl in place of Set.InjOn cluster; the earlier statements are the \
     case cl := cluster. The statement of \
     expansionOperator_monomial_eq_self_of_isBoundaryAvoiding now assumes touched S ⊆ A in \
-    place of S.image cluster ⊆ A, which is the same under the partition hypothesis. A fresh \
-    non-author check of the changed statements is pending. Agent review is not human review. \
-    TR26-316 is a preprint that is not peer reviewed."
+    place of S.image cluster ⊆ A, which follows from the old assumption under the partition \
+    hypothesis: touched S = S.image cl ∩ neighbors Adj univ, so S.image cl ⊆ A implies touched \
+    S ⊆ A, with the same support even for isolated clusters. An outside-authoring-fleet agent \
+    primary-source delta check by codex-edemaine-source-20527, PASS at f8c976b953, \
+    https://github.com/cslib-community/cslib-frontier/pull/20527#issuecomment-7933729886, \
+    against ECCC TR26-316 Section 5.2 (printed pp. 39–40), Theorem 5.4, Eq. (14) and its \
+    connected-set count, covered the changed statements and the opened ClusteredAxioms, vars \
+    and touched. Agent review is not human review. TR26-316 is a preprint that is not peer \
+    reviewed."
   scope := "The expansion operator of Definition 5.2 (PC.ClusteredAxioms.expansionOperator, for \
     any s, K and admissible order) of a clustered representation over any field. Hypotheses: an \
     (s, c)-boundary expander with m left and n right vertices (real s and c), every right cluster \

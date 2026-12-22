@@ -120,7 +120,8 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   AC⁰[2]-Frege*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], Section 5.1
 * [M. Mikša, J. Nordström, *A generalized method for proving polynomial calculus degree lower
   bounds*][MiksaNordstrom2024], Section 3 (numbering of the arXiv version 1505.01358) and, for the
-  overlap, Section 4 (Definition 4.9, Theorem 4.11 and Corollaries 4.12–4.14, J. ACM 71(6), 2024)
+  overlap, Section 4 (Definition 4.9, Corollary 4.14, Definition 4.26 and Lemmas 4.31 and 4.33,
+  J. ACM 71(6), 2024)
 -/
 
 public section
@@ -754,7 +755,7 @@ variable lies in at most `ℓ` right clusters, the expansion operator is a degre
 pseudo-reduction operator for all the axioms, background and clusters, modulo the background. The
 report has `ℓ = 1`, one cluster for each variable; larger `ℓ` is the overlap of
 [Mikša and Nordström, Definition 4.9][MiksaNordstrom2024]. For `ℓ = 0`, no variable lies in a
-cluster, and `c` is not constrained. -/
+cluster, and `c` need not be positive. -/
 theorem isPseudoReduction_expansionOperator {ℓ : ℕ}
     (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsBoundaryExpander s c)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
