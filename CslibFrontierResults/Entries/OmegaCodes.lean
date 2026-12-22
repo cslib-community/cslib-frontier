@@ -248,7 +248,7 @@ register_result "zeta-codes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definition 2.1 (η = ζ), Definitions 3.4–3.5 (η = ζ), Proposition 3.1 \
+      theorem := "Definition 2.1 (bi-infinite case), Definitions 3.4–3.5 (η = ζ), Proposition 3.1 \
         (𝒦_ζ ⊊ 𝒦_ω, 𝒦_ζ ⊊ 𝒦_−ω), Example 3.1(2) ({01, 10} is not a ζ-code) and (3) \
         ({101, 01} is a ζ-code), and the remarks that prefix, suffix and bifix codes need not \
         be ζ-codes",
@@ -263,7 +263,15 @@ register_result "zeta-codes" where
   corollaries := [
     Cslib.Language.not_isZetaCode_zeroOne_oneZero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21042 at commit \
+    22167599ec against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516–522, 525–527 and 550–551 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it matched `zetaFlatten`, `zetaFactorizations` and `IsZetaCode` to \
+    p. 519, Definition 2.1 with the p. 517 shift equivalence and Definitions 3.4–3.5, and \
+    accepted the inhabited alphabet and the unreachable junk values of `zetaFlatten`: \
+    https://github.com/cslib-community/cslib-frontier/pull/21042#issuecomment-7972491928; \
+    agent review, not human review."
   scope := "Bi-infinite word schemata over an inhabited alphabet are maps `ℤ → α`. \
     `zetaFlatten φ` is the source's word schema `[φ]` for a bi-infinite sequence `φ` of words \
     (p. 519), with `φ(0)` starting at position `0`; `zetaFactorizations K y` is the set of \
