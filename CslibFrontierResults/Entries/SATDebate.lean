@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
+import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
 /-!
 # Collected results: SAT debate
@@ -197,3 +198,48 @@ register_result "sat-debate-judge-swap" where
     for swaps on at most L variables, under its expansion hypothesis. No bound on the size of W \
     or expansion hypothesis is used by the judge theorem. The source is \
     an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swap-restriction" where
+  title := "Restrictions of uniformly random consistent swaps"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 2 (restricting a random swap)",
+      locator := "Section 4.1, p. 18" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.restrictSwap_fibres,
+    Cslib.GameTheory.Debate.SAT.uniformSwap_restrict,
+    Cslib.GameTheory.Debate.SAT.uniformSwap_bit
+  ]
+  review := .recorded
+  scope := "Count swaps as assignments on the specified variables, extending by false \
+    outside them for evaluation. For any relation on N variables, suppose the odd boundary \
+    of every set of more than r and at most 2r constraints has size at least N/100. For \
+    U contained in W and 100 times the size of W at most N, restriction to U has equally \
+    large nonempty fibres and carries the uniform law to the uniform law. If in addition \
+    no set of at most r constraints has exactly one odd neighbor, every bit is fair. The \
+    constraint type need not be finite. The paper fixes a graph from Section 3. We take \
+    its two boundary properties as hypotheses and do not prove graph existence."
+
+register_result "sat-debate-swap-branch" where
+  title := "Swapping a whole SAT debate with even-handed users"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 4 (swapping a debate)",
+      locator := "Section 4.2, p. 19" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.swap_branch
+  ]
+  review := .recorded
+  scope := "On the right-hand-side-true parity formula of a finite relation, take r at \
+    least one and a user distribution assigning equal mass to opposite literals. Each \
+    consistent swap on the variables of a terminal path gives another path with the \
+    swapped arguments, identical program prefixes and chance weights, and corresponding \
+    swapped contexts and responses in order, both globally and for each player. Variables \
+    shown to a player come from the argument list. This includes zero-weight choices and \
+    paths ending at the fuel cutoff in our bounded game. Deterministic judge steps are \
+    recorded in the program. No expansion, equilibrium or perfect recall hypothesis is \
+    needed. The source uses its Section 3 graph. Graph existence is outside this result."
