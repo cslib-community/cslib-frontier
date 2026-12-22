@@ -142,8 +142,9 @@ noncomputable abbrev toGrammar (G : ListGrammar T) : ContextFreeGrammar T where
   initial := G.initial
   rules := by classical exact G.rules.toFinset
 
-/-- The rules of `G.toGrammar` are those of `G.rules`. -/
-@[simp] theorem mem_toGrammar_rules {G : ListGrammar T} {r : ContextFreeRule T ℕ} :
+/-- The rules of `G.toGrammar` are those of `G.rules`. Not `@[simp]`: `simp` already proves it
+with `List.mem_toFinset`. -/
+theorem mem_toGrammar_rules {G : ListGrammar T} {r : ContextFreeRule T ℕ} :
     r ∈ G.toGrammar.rules ↔ r ∈ G.rules := by
   classical
   exact List.mem_toFinset
