@@ -41,6 +41,22 @@ public section
 
 namespace Cslib.Circuits
 
+/-- A Vandermonde minor table at distinct parameters has a nonzero entry. -/
+theorem exists_minorTable_ne_zero {K : Type*} [CommRing K] [IsDomain K] {n : ℕ} (v : Fin n → K)
+    (hv : Function.Injective v) :
+    ∃ x, (Matrix.rectVandermonde v 1 (n / 2)).transpose.minorTable x ≠ 0 := by
+  let f := Fin.castLEOrderEmb (Nat.div_le_self n 2)
+  let s := (Finset.univ : Finset (Fin (n / 2))).map f.toEmbedding
+  refine ⟨fun i => decide (i ∈ s), ?_⟩
+  rw [Matrix.minorTable_eq_det _ f (fun i => by simp [s]) (by
+    simp [s, Finset.card_image_of_injective _ f.injective])]
+  have hm : ((Matrix.rectVandermonde v 1 (n / 2)).transpose.submatrix id f) =
+      (Matrix.vandermonde (v ∘ f)).transpose := by
+    ext i j
+    simp [Matrix.rectVandermonde_apply]
+  rw [hm, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
+  exact hv.comp f.injective
+
 /-- The labels `A` and the sets of labels `term` form a *dictionary for the Vandermonde tables*
 on `d` coordinates with factors of at most `t` coordinates: each label `f` has a set `A f` of
 between `1` and `t` coordinates, the sets of the labels of each `term ℓ` partition the coordinates,

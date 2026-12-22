@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 import CslibFrontier.Probability.SupplierNearStar
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -80,6 +80,15 @@ open Finset Matrix Cslib.PartyTensor
 
 variable {K X : Type} [Field K] [PseudoMetricSpace X] [DecidableEq X] {k n d q : ℕ}
 
+/-- The binary leg bound at positive distance is the transport cost at the leg's bias. -/
+theorem legBound_binaryWeights (θ : Fin n → ℝ) (i : Fin n) {r : ℝ} (hr : 0 < r) :
+    PricedSpace.legBound r (univ : Finset Bool) univ_nonempty (binaryWeights θ i) =
+      Real.transportCost r (θ i) := by
+  rw [PricedSpace.legBound, ite_eq_left hr]
+  change r * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / r)) = _
+  rw [Fintype.sum_bool]
+  simp [binaryWeights, Real.transportCost, Real.softplus, add_comm]
+
 /-- Supplying every binary leg from a common point at distance one costs the sum of the
 softplus functions of the biases. -/
 private theorem minorWeightedPrice_le_transportBudget [Nonempty (Fin n)] (S : SpectralSpace K X)
@@ -95,10 +104,8 @@ private theorem minorWeightedPrice_le_transportBudget [Nonempty (Fin n)] (S : Sp
     V hV (fun _ _ _ => mem_univ _) hzero
   have hc (i : Fin n) : PricedSpace.legBound (dist (y i) o) (V i) (hV i) (binaryWeights θ i) =
       Real.softplus (θ i) := by
-    rw [hy, PricedSpace.legBound, ite_eq_left one_pos]
-    change 1 * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / 1)) = _
-    rw [Fintype.sum_bool]
-    simp [binaryWeights, Real.softplus, add_comm]
+    rw [hy, ← Real.softplus_transportCost_one]
+    exact legBound_binaryWeights θ i one_pos
   refine hb.trans_eq (congrArg (fun a : ℝ => (a : EReal)) ?_)
   rw [zero_add, transportBudget]
   exact sum_congr rfl fun i _ => hc i
