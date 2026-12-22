@@ -55,6 +55,11 @@ A nominal group `NominalGroup Elem Scalar WireElem Seed SS` packages:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.deriveKeyPair_eq_none_iff`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.deriveKeyPair_eq_some_iff`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.deriveKeyPair_ek_eq_publicKey`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.Lawful.deriveKeyPair_valid`: exact
+  specification and scalar-validity laws for deterministic nominal-group key derivation.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.Lawful.serializeElement_injective`:
   canonical element serialization is injective.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.NominalGroup.Lawful.exp_publicKey_comm`,
@@ -156,6 +161,32 @@ element. -/
     ProbComp (NominalGroupKeyPair WireElem Scalar) := do
   let dk ← G.sampleScalar
   return ⟨G.publicKey dk, dk⟩
+
+/-- `deriveKeyPair` fails if and only if `randomScalar` fails on `seed`. -/
+@[simp, scoped grind =] theorem deriveKeyPair_eq_none_iff
+    (G : NominalGroup Elem Scalar WireElem Seed SS) (seed : Seed) :
+    G.deriveKeyPair seed = none ↔ G.randomScalar seed = none := by
+  simp only [deriveKeyPair, Option.map_eq_none_iff]
+
+/-- Exact characterization of `G.deriveKeyPair seed = some kp`. -/
+theorem deriveKeyPair_eq_some_iff (G : NominalGroup Elem Scalar WireElem Seed SS) {seed : Seed}
+    {kp : NominalGroupKeyPair WireElem Scalar} :
+    G.deriveKeyPair seed = some kp ↔ G.randomScalar seed = some kp.dk ∧ kp.ek = G.publicKey kp.dk :=
+  by
+  cases kp with
+  | mk ek dk =>
+    simp only [deriveKeyPair, Option.map_eq_some_iff, NominalGroupKeyPair.mk.injEq]
+    constructor
+    · rintro ⟨x, hx, rfl, rfl⟩
+      exact ⟨hx, rfl⟩
+    · rintro ⟨hx, rfl⟩
+      exact ⟨dk, hx, rfl, rfl⟩
+
+/-- Any key pair returned by `deriveKeyPair` has `kp.ek = G.publicKey kp.dk`. -/
+theorem deriveKeyPair_ek_eq_publicKey (G : NominalGroup Elem Scalar WireElem Seed SS) {seed : Seed}
+    {kp : NominalGroupKeyPair WireElem Scalar} (h : G.deriveKeyPair seed = some kp) :
+    kp.ek = G.publicKey kp.dk :=
+  (G.deriveKeyPair_eq_some_iff.mp h).2
 
 /-- `expToElem` rejects any wire element rejected by `deserializeElement`. -/
 @[simp, scoped grind =] theorem expToElem_of_deserialize_none
@@ -277,6 +308,13 @@ theorem dhSharedSecret_publicKey_isSome (hL : G.Lawful) {x y : Scalar} (hx : G.v
     (G.dhSharedSecret (G.publicKey x) y).isSome := by
   simp only [publicKey, hL.dhSharedSecret_serialize]
   exact hL.elementToSharedSecret_dh_isSome x y hx hy
+
+/-- Every key pair returned by `deriveKeyPair` has a valid scalar and matching `publicKey`. -/
+theorem deriveKeyPair_valid (hL : G.Lawful) {seed : Seed}
+    {kp : NominalGroupKeyPair WireElem Scalar} (h : G.deriveKeyPair seed = some kp) :
+    G.validScalar kp.dk ∧ kp.ek = G.publicKey kp.dk := by
+  obtain ⟨hrand, hek⟩ := G.deriveKeyPair_eq_some_iff.mp h
+  exact ⟨hL.randomScalar_valid seed kp.dk hrand, hek⟩
 
 /-- Every key pair in the support of `generateKeyPair` has a valid scalar and matching `publicKey`.
 -/

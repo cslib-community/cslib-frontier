@@ -42,9 +42,8 @@ parallel definition.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.PreparedEncaps`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.PreparedDecaps`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.HybridEncapsOutput`: named records for subroutine and
-  encapsulation outputs.
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.PreparedDecaps`: named records for component
+  preparation subroutine outputs.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.prepareEncapsG`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.prepareDecapsG`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.prepareEncapsK`,
@@ -82,11 +81,21 @@ parallel definition.
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.ckDecapsExpandedOracle_isQueryBounded_zero_iff`:
   exact biconditional characterization showing `Decaps` makes `0` KDF queries if and only if some
   component step fails.
-* Explicit rejection and zero KDF evaluation theorems for `UG`, `CG`, `CK`, and wire-byte
-  `decapsByteOracle` (`ugDecapsExpandedOracle_reject_of_*`, `cgDecapsExpandedOracle_reject_of_*`,
-  `ckDecapsExpandedOracle_reject_of_*`, `decapsByteOracle_reject_of_length_ne`): explicit
-  rejection (`pure none`), zero KDF queries (`IsQueryBounded 0`), empty stateful KDF transcript,
-  and KDF-oracle independence on every failing path.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.evalPure_decapsByteOracle_ug`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.evalPure_decapsByteOracle_cg`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.evalPure_decapsByteOracle_ck`: exact equivalence
+  linking `decapsByteOracle` to `ugByteKEM.decaps`, `cgByteKEM.decaps`, and `ckByteKEM.decaps`.
+* `HybridCombiner.ugDecapsExpandedOracle_reject_of_pq_none`,
+  `HybridCombiner.ugDecapsExpandedOracle_reject_of_deserialize_none`,
+  `HybridCombiner.ugDecapsExpandedOracle_reject_of_elementToSharedSecret_none`,
+  `HybridCombiner.cgDecapsExpandedOracle_reject_of_pq_none`,
+  `HybridCombiner.cgDecapsExpandedOracle_reject_of_deserialize_none`,
+  `HybridCombiner.cgDecapsExpandedOracle_reject_of_elementToSharedSecret_none`,
+  `HybridCombiner.ckDecapsExpandedOracle_reject_of_pq_none`,
+  `HybridCombiner.ckDecapsExpandedOracle_reject_of_trad_none`,
+  `HybridCombiner.decapsByteOracle_reject_of_length_ne`: explicit
+  rejection (`pure none`), zero KDF queries (`IsQueryBounded 0`), and empty stateful KDF
+  transcript on every failing path for UG, CG, CK, and wire-byte `decapsByteOracle`.
 
 ## References
 
@@ -121,14 +130,6 @@ open Cslib Cslib.Crypto Probability
   ssPQ : SS₁
   /-- Decapsulated traditional shared secret `ss_T`. -/
   ssTrad : SS₂
-  deriving DecidableEq, Repr
-
-/-- Hybrid encapsulation output pairing ciphertext `ct` and derived shared secret `ss`. -/
-@[ext] structure HybridEncapsOutput (CT K : Type) where
-  /-- Hybrid ciphertext `ct_H`. -/
-  ct : CT
-  /-- Hybrid shared secret `ss_H`. -/
-  ss : K
   deriving DecidableEq, Repr
 
 /-- Evaluate a KDF oracle on `some input`, or short-circuit to `pure none` without querying the
@@ -187,12 +188,6 @@ theorem transcript_eq_nil_of_queryKDFOption_none {Dom K State : Type}
   simp only [queryKDFOption, OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
   exact ⟨hmem.1, hmem.2.1, hmem.2.2⟩
-
-/-- On `none`, pure evaluation of `queryKDFOption` returns `none` independently of the KDF function.
--/
-theorem evalPure_queryKDFOption_none_indep {Dom K : Type} (kdf₁ kdf₂ : Dom → K) :
-    OracleComp.evalPure kdf₁ (queryKDFOption (Dom := Dom) none) =
-      OracleComp.evalPure kdf₂ (queryKDFOption (Dom := Dom) none) := rfl
 
 /-! ### Component Preparation Subroutines (Section 5.1) -/
 
@@ -334,15 +329,21 @@ private theorem groupCombiner_correct
     (hPQ : kemPQ.Correct) (hL : groupT.Lawful) :
     (groupCombinerKEM kemPQ groupT mkDom expandSeed kdf).Correct where
   generate_correct keys hkeys out hout := by
-    supp_cases hkeys [groupCombinerKEM, generateExpandedKeyPairG] with ⟨pq, hpq, dkT, hdkT, rfl⟩
-    supp_cases hout [groupCombinerKEM] with ⟨prep?, hprep?, rfl⟩
-    obtain ⟨prep, rfl, hdec⟩ :=
-      prepareEncapsG_correct (sk := ⟨pq.2, dkT, pq.1, groupT.publicKey dkT⟩)
-        hL (hPQ.generate_correct pq hpq) (hL.sampleScalar_valid dkT hdkT) rfl hprep?
-    refine ⟨⟨prep.ctPQ, prep.ctTrad⟩,
-      kdf (mkDom prep.ssPQ prep.ssTrad prep.ctPQ prep.ctTrad pq.1 (groupT.publicKey dkT)), rfl, ?_⟩
-    simp only [groupCombinerKEM]
-    grind
+    supp_cases hkeys [groupCombinerKEM, generateExpandedKeyPairG] with ⟨pq?, hpq?, grp, hgrp, hEq⟩
+    cases pq? with
+    | none => simp only [Option.map_none, reduceCtorEq] at hEq
+    | some pq =>
+      simp only [Option.map_some, Option.some.injEq] at hEq
+      subst hEq
+      obtain ⟨hgrpValid, hgrpEK⟩ := hL.mem_support_generateKeyPair hgrp
+      supp_cases hout [groupCombinerKEM] with ⟨prep?, hprep?, rfl⟩
+      obtain ⟨prep, rfl, hdec⟩ :=
+        prepareEncapsG_correct (sk := ⟨pq.2, grp.dk, pq.1, grp.ek⟩)
+          hL (hPQ.generate_correct pq hpq?) hgrpValid hgrpEK hprep?
+      refine ⟨⟨prep.ctPQ, prep.ctTrad⟩,
+        kdf (mkDom prep.ssPQ prep.ssTrad prep.ctPQ prep.ctTrad pq.1 grp.ek), rfl, ?_⟩
+      simp only [groupCombinerKEM]
+      grind
   derive_correct seed keys hseed out hout := by
     simp only [groupCombinerKEM, Option.map_eq_some_iff] at hseed
     obtain ⟨sk, hExp, rfl⟩ := hseed
@@ -747,29 +748,18 @@ theorem ckDecapsExpandedOracle_reject_of_pq_none (sk : HybridSecretKey SK₁ SK�
     (ct : HybridCiphertext CT₁ CT₂) (h : kemPQ.decaps sk.skPQ ct.pq = none) :
     ckDecapsExpandedOracle kemPQ kemTrad fmt label (K := K) sk ct = pure none ∧
     (ckDecapsExpandedOracle kemPQ kemTrad fmt label (K := K) sk ct).IsQueryBounded 0 ∧
-    (∀ kdf : Dom → K, ckDecapsExpanded kemPQ kemTrad fmt label kdf sk ct = none) := by
-  have hprep : prepareDecapsK kemPQ kemTrad sk ct = none := by
-    simp only [prepareDecapsK, h, Option.bind_none]
-  refine ⟨by simp only [ckDecapsExpandedOracle, ckDecapsKDFInput, hprep, Option.map_none,
-      queryKDFOption_none],
-    (ckDecapsExpandedOracle_isQueryBounded_zero_iff kemPQ kemTrad fmt label sk ct).mpr hprep,
-    fun kdf => by simp only [ckDecapsExpanded, ckDecapsExpandedOracle, ckDecapsKDFInput, hprep,
-      Option.map_none, evalPure_queryKDFOption]⟩
+    (∀ kdf : Dom → K, ckDecapsExpanded kemPQ kemTrad fmt label kdf sk ct = none) :=
+  queryKDFOption_reject_of_map_none _ (by simp only [prepareDecapsK, h, Option.bind_none])
 
 /-- Explicit rejection & zero KDF evaluation for `CK` when `KEM_T.Decaps` fails. -/
 theorem ckDecapsExpandedOracle_reject_of_trad_none (sk : HybridSecretKey SK₁ SK₂ PK₁ PK₂)
     (ct : HybridCiphertext CT₁ CT₂) (h : kemTrad.decaps sk.skTrad ct.trad = none) :
     ckDecapsExpandedOracle kemPQ kemTrad fmt label (K := K) sk ct = pure none ∧
     (ckDecapsExpandedOracle kemPQ kemTrad fmt label (K := K) sk ct).IsQueryBounded 0 ∧
-    (∀ kdf : Dom → K, ckDecapsExpanded kemPQ kemTrad fmt label kdf sk ct = none) := by
-  have hprep : prepareDecapsK kemPQ kemTrad sk ct = none := by
+    (∀ kdf : Dom → K, ckDecapsExpanded kemPQ kemTrad fmt label kdf sk ct = none) :=
+  queryKDFOption_reject_of_map_none _ (by
     simp only [prepareDecapsK, h]
-    cases kemPQ.decaps sk.skPQ ct.pq <;> rfl
-  refine ⟨by simp only [ckDecapsExpandedOracle, ckDecapsKDFInput, hprep, Option.map_none,
-      queryKDFOption_none],
-    (ckDecapsExpandedOracle_isQueryBounded_zero_iff kemPQ kemTrad fmt label sk ct).mpr hprep,
-    fun kdf => by simp only [ckDecapsExpanded, ckDecapsExpandedOracle, ckDecapsKDFInput, hprep,
-      Option.map_none, evalPure_queryKDFOption]⟩
+    cases kemPQ.decaps sk.skPQ ct.pq <;> rfl)
 
 /-- Packaged `CK` `ComponentKEM` in the expanded-key (`generateKeyPair`) and shared-seed
 (`deriveKeyPair` via `expandSeed`) interface. -/
@@ -788,14 +778,22 @@ theorem ckComponentKEM_correct (expandSeed : SeedH → Option (Seed₁ × Seed�
     (hPQ : kemPQ.Correct) (hTrad : kemTrad.Correct) :
     (ckComponentKEM kemPQ kemTrad fmt label expandSeed kdf).Correct where
   generate_correct keys hkeys out hout := by
-    supp_cases hkeys [ckComponentKEM, generateExpandedKeyPairK] with ⟨pq, hpq, trad, htrad, rfl⟩
-    supp_cases hout [ckComponentKEM, ckEncaps] with ⟨prep?, hprep?, rfl⟩
-    obtain ⟨prep, rfl, hdec⟩ := prepareEncapsK_correct (sk := ⟨pq.2, trad.2, pq.1, trad.1⟩)
-      (hPQ.generate_correct pq hpq) (hTrad.generate_correct trad htrad) hprep?
-    refine ⟨⟨prep.ctPQ, prep.ctTrad⟩,
-      kdf (fmt ⟨prep.ssPQ, prep.ssTrad, prep.ctTrad, trad.1, label⟩), rfl, ?_⟩
-    simp only [ckComponentKEM, ckDecapsExpanded, ckDecapsExpandedOracle, ckDecapsKDFInput,
-      evalPure_queryKDFOption, hdec, Option.map_some]
+    supp_cases hkeys [ckComponentKEM, generateExpandedKeyPairK] with ⟨pq?, hpq?, trad?, htrad?, hEq⟩
+    cases pq? with
+    | none => simp only [Option.bind_none, reduceCtorEq] at hEq
+    | some pq =>
+      cases trad? with
+      | none => simp only [Option.bind_some, Option.map_none, reduceCtorEq] at hEq
+      | some trad =>
+        simp only [Option.bind_some, Option.map_some, Option.some.injEq] at hEq
+        subst hEq
+        supp_cases hout [ckComponentKEM, ckEncaps] with ⟨prep?, hprep?, rfl⟩
+        obtain ⟨prep, rfl, hdec⟩ := prepareEncapsK_correct (sk := ⟨pq.2, trad.2, pq.1, trad.1⟩)
+          (hPQ.generate_correct pq hpq?) (hTrad.generate_correct trad htrad?) hprep?
+        refine ⟨⟨prep.ctPQ, prep.ctTrad⟩,
+          kdf (fmt ⟨prep.ssPQ, prep.ssTrad, prep.ctTrad, trad.1, label⟩), rfl, ?_⟩
+        simp only [ckComponentKEM, ckDecapsExpanded, ckDecapsExpandedOracle, ckDecapsKDFInput,
+          evalPure_queryKDFOption, hdec, Option.map_some]
   derive_correct seed keys hseed out hout := by
     simp only [ckComponentKEM, Option.map_eq_some_iff] at hseed
     obtain ⟨sk, hExp, rfl⟩ := hseed
@@ -864,20 +862,18 @@ theorem decapsByteOracle_reject_of_length_ne {SK : Type} (nCTPQ nCTTrad : ℕ)
 
 /-- Wrap a typed hybrid `ComponentKEM` over byte components with exact fixed-length wire
 concatenation and `splitBytes` parsing (`ek = ek_PQ ‖ ek_T`, `ct = ct_PQ ‖ ct_T`) and shared-seed
-decapsulation keys (`dk = seed`). -/
+decapsulation keys (`dk = seed`), propagating any key-derivation failure cleanly as `none` per
+PR `#130` Section 5.7. -/
 @[expose] def wrapWireByteKEM {SK : Type}
     (nEKPQ nEKTrad nCTPQ nCTTrad : ℕ)
     (inner : ComponentKEM (HybridPublicKey (List Byte) (List Byte)) SK
       (HybridCiphertext (List Byte) (List Byte)) (List Byte) (List Byte))
     (sampleSeed : ProbComp (List Byte))
-    (expandSeed : List Byte → Option SK)
-    (decapsExpanded : SK → HybridCiphertext (List Byte) (List Byte) → Option (List Byte)) :
+    (expandSeed : List Byte → Option SK) :
     ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) where
   generateKeyPair := do
     let seed ← sampleSeed
-    match inner.deriveKeyPair seed with
-    | some (ek, _) => return (encodeHybridPublicKeyBytes ek, seed)
-    | none => return ([], seed)
+    return (inner.deriveKeyPair seed).map fun p => (encodeHybridPublicKeyBytes p.1, seed)
   deriveKeyPair seed :=
     (inner.deriveKeyPair seed).map fun p => (encodeHybridPublicKeyBytes p.1, seed)
   encaps ekBytes :=
@@ -887,7 +883,7 @@ decapsulation keys (`dk = seed`). -/
       (fun out? => out?.map fun p => (encodeHybridCiphertextBytes p.1, p.2)) <$> inner.encaps ek
   decaps dk ctBytes :=
     (decodeHybridCiphertextBytes nCTPQ nCTTrad ctBytes).bind fun ct =>
-      (expandSeed dk).bind fun sk => decapsExpanded sk ct
+      (expandSeed dk).bind fun sk => inner.decaps sk ct
 
 /-- Wire-byte `UG` hybrid KEM ([ConnollyBarnesGrubbs2026], Section 5.3) with `encodeUniversalBytes`,
 shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `splitBytes`. -/
@@ -903,7 +899,6 @@ shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `s
   wrapWireByteKEM pqSizes.nEK grpSizes.nElem pqSizes.nCT grpSizes.nElem
     (ugComponentKEM kemPQ groupT encodeUniversalBytes label exp kdf)
     sampleSeed (expandDecapsKeyG kemPQ groupT exp)
-    (ugDecapsExpanded kemPQ groupT encodeUniversalBytes label kdf)
 
 /-- Wire-byte `CG` hybrid KEM ([ConnollyBarnesGrubbs2026], Section 5.5) with `encodeC2PRIBytes`,
 shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `splitBytes`. -/
@@ -919,7 +914,6 @@ shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `s
   wrapWireByteKEM pqSizes.nEK grpSizes.nElem pqSizes.nCT grpSizes.nElem
     (cgComponentKEM kemPQ groupT encodeC2PRIBytes label exp kdf)
     sampleSeed (expandDecapsKeyG kemPQ groupT exp)
-    (cgDecapsExpanded kemPQ groupT encodeC2PRIBytes label kdf)
 
 /-- Wire-byte `CK` hybrid KEM ([ConnollyBarnesGrubbs2026], Section 5.6) with `encodeC2PRIBytes`,
 shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `splitBytes`. -/
@@ -935,29 +929,114 @@ shared-seed `PRG` expansion `prgExpandSeedBytes`, and explicit-rejection wire `s
   wrapWireByteKEM pqSizes.nEK tradSizes.nEK pqSizes.nCT tradSizes.nCT
     (ckComponentKEM kemPQ kemTrad encodeC2PRIBytes label exp kdf)
     sampleSeed (expandDecapsKeyK kemPQ kemTrad exp)
-    (ckDecapsExpanded kemPQ kemTrad encodeC2PRIBytes label kdf)
+
+private theorem evalPure_decapsByteOracle_wrapWireByteKEM {SK : Type}
+    (nEKPQ nEKTrad nCTPQ nCTTrad : ℕ)
+    (inner : ComponentKEM (HybridPublicKey (List Byte) (List Byte)) SK
+      (HybridCiphertext (List Byte) (List Byte)) (List Byte) (List Byte))
+    (sampleSeed : ProbComp (List Byte)) (expandSeed : List Byte → Option SK)
+    (kdf : List Byte → List Byte)
+    (kdfInput : SK → HybridCiphertext (List Byte) (List Byte) → Option (List Byte))
+    (hDec : ∀ sk ct, inner.decaps sk ct = (kdfInput sk ct).map kdf)
+    (dk ctBytes : List Byte) :
+    OracleComp.evalPure kdf
+      (decapsByteOracle nCTPQ nCTTrad
+        (fun dk ct => (expandSeed dk).bind fun sk => kdfInput sk ct) dk ctBytes) =
+      (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed expandSeed).decaps dk ctBytes :=
+  by
+  simp only [decapsByteOracle, wrapWireByteKEM, evalPure_queryKDFOption]
+  cases decodeHybridCiphertextBytes nCTPQ nCTTrad ctBytes with
+  | none => rfl
+  | some ct =>
+    cases expandSeed dk with
+    | none => rfl
+    | some sk => simp only [Option.bind_some, hDec]
+
+/-- Pure evaluation of `decapsByteOracle` on the shared-seed `UG` KDF input equals
+`ugByteKEM.decaps`, tying `decapsByteOracle_reject_of_length_ne` directly to `ugByteKEM`. -/
+theorem evalPure_decapsByteOracle_ug {Elem Scalar : Type}
+    (kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (pqSizes : ComponentKEM.ByteSizes)
+    (groupT : NominalGroup Elem Scalar (List Byte) (List Byte) (List Byte))
+    (grpSizes : NominalGroup.Sizes)
+    (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
+    (dk ctBytes : List Byte) :
+    OracleComp.evalPure kdf
+      (decapsByteOracle pqSizes.nCT grpSizes.nElem
+        (fun dk ct =>
+          (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg)
+            dk).bind fun sk =>
+              ugDecapsKDFInput kemPQ groupT encodeUniversalBytes label sk ct)
+        dk ctBytes) =
+      (ugByteKEM kemPQ pqSizes groupT grpSizes prg kdf label sampleSeed).decaps dk ctBytes :=
+  evalPure_decapsByteOracle_wrapWireByteKEM pqSizes.nEK grpSizes.nElem pqSizes.nCT grpSizes.nElem
+    _ sampleSeed _ kdf _ (fun _ _ => by
+      simp only [ugComponentKEM, ugDecapsExpanded, ugDecapsExpandedOracle, evalPure_queryKDFOption])
+    dk ctBytes
+
+/-- Pure evaluation of `decapsByteOracle` on the shared-seed `CG` KDF input equals
+`cgByteKEM.decaps`, tying `decapsByteOracle_reject_of_length_ne` directly to `cgByteKEM`. -/
+theorem evalPure_decapsByteOracle_cg {Elem Scalar : Type}
+    (kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (pqSizes : ComponentKEM.ByteSizes)
+    (groupT : NominalGroup Elem Scalar (List Byte) (List Byte) (List Byte))
+    (grpSizes : NominalGroup.Sizes)
+    (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
+    (dk ctBytes : List Byte) :
+    OracleComp.evalPure kdf
+      (decapsByteOracle pqSizes.nCT grpSizes.nElem
+        (fun dk ct =>
+          (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg)
+            dk).bind fun sk =>
+              cgDecapsKDFInput kemPQ groupT encodeC2PRIBytes label sk ct)
+        dk ctBytes) =
+      (cgByteKEM kemPQ pqSizes groupT grpSizes prg kdf label sampleSeed).decaps dk ctBytes :=
+  evalPure_decapsByteOracle_wrapWireByteKEM pqSizes.nEK grpSizes.nElem pqSizes.nCT grpSizes.nElem
+    _ sampleSeed _ kdf _ (fun _ _ => by
+      simp only [cgComponentKEM, cgDecapsExpanded, cgDecapsExpandedOracle, evalPure_queryKDFOption])
+    dk ctBytes
+
+/-- Pure evaluation of `decapsByteOracle` on the shared-seed `CK` KDF input equals
+`ckByteKEM.decaps`, tying `decapsByteOracle_reject_of_length_ne` directly to `ckByteKEM`. -/
+theorem evalPure_decapsByteOracle_ck
+    (kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (pqSizes : ComponentKEM.ByteSizes)
+    (kemTrad : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (tradSizes : ComponentKEM.ByteSizes)
+    (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
+    (dk ctBytes : List Byte) :
+    OracleComp.evalPure kdf
+      (decapsByteOracle pqSizes.nCT tradSizes.nCT
+        (fun dk ct =>
+          (expandDecapsKeyK kemPQ kemTrad (prgExpandSeedBytes pqSizes.nSeed tradSizes.nSeed prg)
+            dk).bind fun sk =>
+              ckDecapsKDFInput kemPQ kemTrad encodeC2PRIBytes label sk ct)
+        dk ctBytes) =
+      (ckByteKEM kemPQ pqSizes kemTrad tradSizes prg kdf label sampleSeed).decaps dk ctBytes :=
+  evalPure_decapsByteOracle_wrapWireByteKEM pqSizes.nEK tradSizes.nEK pqSizes.nCT tradSizes.nCT
+    _ sampleSeed _ kdf _ (fun _ _ => by
+      simp only [ckComponentKEM, ckDecapsExpanded, ckDecapsExpandedOracle, evalPure_queryKDFOption])
+    dk ctBytes
 
 private theorem wrapWireByteKEM_derive_correct {SK : Type}
     {nEKPQ nEKTrad nCTPQ nCTTrad : ℕ}
     {inner : ComponentKEM (HybridPublicKey (List Byte) (List Byte)) SK
       (HybridCiphertext (List Byte) (List Byte)) (List Byte) (List Byte)}
     {sampleSeed : ProbComp (List Byte)} {expandSeed : List Byte → Option SK}
-    {decapsExpanded : SK → HybridCiphertext (List Byte) (List Byte) → Option (List Byte)}
     (hInner : inner.Correct)
     (hDeriveExp : ∀ seed ek sk, inner.deriveKeyPair seed = some (ek, sk) →
       expandSeed seed = some sk ∧ ek.pq.length = nEKPQ ∧ ek.trad.length = nEKTrad)
     (hEncCTLen : ∀ ek ct ss, some (ct, ss) ∈ (ProbComp.eval (inner.encaps ek)).support →
       ct.pq.length = nCTPQ ∧ ct.trad.length = nCTTrad)
-    (hDecEq : ∀ sk ct, decapsExpanded sk ct = inner.decaps sk ct)
     {seed : List Byte} {keys : List Byte × List Byte}
-    (hseed : (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed expandSeed
-      decapsExpanded).deriveKeyPair seed = some keys)
+    (hseed : (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed
+      expandSeed).deriveKeyPair seed = some keys)
     {out : Option (List Byte × List Byte)}
     (hout : out ∈ (ProbComp.eval ((wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed
-      expandSeed decapsExpanded).encaps keys.1)).support) :
+      expandSeed).encaps keys.1)).support) :
     ∃ ct ss, out = some (ct, ss) ∧
-      (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed expandSeed
-        decapsExpanded).decaps keys.2 ct = some ss := by
+      (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed
+        expandSeed).decaps keys.2 ct = some ss := by
   simp only [wrapWireByteKEM, Option.map_eq_some_iff] at hseed
   obtain ⟨⟨ek, sk⟩, hder, rfl⟩ := hseed
   obtain ⟨hExp, hEK1, hEK2⟩ := hDeriveExp seed ek sk hder
@@ -966,7 +1045,7 @@ private theorem wrapWireByteKEM_derive_correct {SK : Type}
   obtain ⟨ct, ss, rfl, hdec⟩ := hInner.derive_correct seed (ek, sk) hder inOut hinOut
   obtain ⟨hCT1, hCT2⟩ := hEncCTLen ek ct ss (by simpa only using hinOut)
   refine ⟨encodeHybridCiphertextBytes ct, ss, rfl, ?_⟩
-  simp only [wrapWireByteKEM, decodeHybridCiphertextBytes_encode hCT1 hCT2, hExp, hDecEq, hdec,
+  simp only [wrapWireByteKEM, decodeHybridCiphertextBytes_encode hCT1 hCT2, hExp, hdec,
     Option.bind_some]
 
 private theorem wrapWireByteKEM_correct {SK : Type}
@@ -974,26 +1053,19 @@ private theorem wrapWireByteKEM_correct {SK : Type}
     {inner : ComponentKEM (HybridPublicKey (List Byte) (List Byte)) SK
       (HybridCiphertext (List Byte) (List Byte)) (List Byte) (List Byte)}
     {sampleSeed : ProbComp (List Byte)} {expandSeed : List Byte → Option SK}
-    {decapsExpanded : SK → HybridCiphertext (List Byte) (List Byte) → Option (List Byte)}
     (hInner : inner.Correct)
-    (hSeedSome : ∀ seed ∈ (ProbComp.eval sampleSeed).support, (inner.deriveKeyPair seed).isSome)
     (hDeriveExp : ∀ seed ek sk, inner.deriveKeyPair seed = some (ek, sk) →
       expandSeed seed = some sk ∧ ek.pq.length = nEKPQ ∧ ek.trad.length = nEKTrad)
     (hEncCTLen : ∀ ek ct ss, some (ct, ss) ∈ (ProbComp.eval (inner.encaps ek)).support →
-      ct.pq.length = nCTPQ ∧ ct.trad.length = nCTTrad)
-    (hDecEq : ∀ sk ct, decapsExpanded sk ct = inner.decaps sk ct) :
-    (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed expandSeed
-      decapsExpanded).Correct where
-  generate_correct keys hkeys out hout := by
-    supp_cases hkeys [wrapWireByteKEM] with ⟨seed, hseed, hrest⟩
-    obtain ⟨⟨ek, sk⟩, hder⟩ := Option.isSome_iff_exists.mp (hSeedSome seed hseed)
-    rw [hder] at hrest
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-    subst hrest
-    exact wrapWireByteKEM_derive_correct (seed := seed) hInner hDeriveExp hEncCTLen hDecEq
-      (by simp only [wrapWireByteKEM, hder, Option.map_some]) hout
-  derive_correct seed keys hseed out hout :=
-    wrapWireByteKEM_derive_correct hInner hDeriveExp hEncCTLen hDecEq hseed hout
+      ct.pq.length = nCTPQ ∧ ct.trad.length = nCTTrad) :
+    (wrapWireByteKEM nEKPQ nEKTrad nCTPQ nCTTrad inner sampleSeed expandSeed).Correct :=
+  ComponentKEM.Correct.of_derive_eq (sampleSeed := sampleSeed)
+    (by
+      simp only [DeriveKeyPairDistEq, wrapWireByteKEM, ProbComp.eval_map, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.map]
+      rfl)
+    (fun _ _ hseed _ hout =>
+      wrapWireByteKEM_derive_correct hInner hDeriveExp hEncCTLen hseed hout)
 
 private theorem lengths_of_prepareEncapsG {Elem Scalar : Type}
     {kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
@@ -1028,22 +1100,15 @@ private theorem groupByteKEM_correct {Elem Scalar : Type}
     (mkDom : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte → List Byte)
     (prg kdf : List Byte → List Byte) (sampleSeed : ProbComp (List Byte))
     (hPQ : kemPQ.Correct) (hPQWF : kemPQ.ByteWellFormed pqSizes)
-    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes)
-    (hSeedSome : ∀ seed ∈ (ProbComp.eval sampleSeed).support,
-      (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg)
-        seed).isSome) :
+    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes) :
     (wrapWireByteKEM pqSizes.nEK grpSizes.nElem pqSizes.nCT grpSizes.nElem
       (groupCombinerKEM kemPQ groupT mkDom
         (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg) kdf)
       sampleSeed
-      (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg))
-      (groupCombinerKEM kemPQ groupT mkDom
-        (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg) kdf).decaps).Correct := by
+      (expandDecapsKeyG kemPQ groupT
+        (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg))).Correct := by
   refine wrapWireByteKEM_correct
     (groupCombiner_correct kemPQ groupT mkDom _ kdf hPQ hL)
-    (fun seed hs => by
-      obtain ⟨sk, hsk⟩ := Option.isSome_iff_exists.mp (hSeedSome seed hs)
-      simp only [groupCombinerKEM, hsk, Option.map_some, Option.isSome_some])
     (fun seed ek sk hder => by
       simp only [groupCombinerKEM, Option.map_eq_some_iff] at hder
       obtain ⟨sk', hExp, hpair⟩ := hder
@@ -1058,9 +1123,9 @@ private theorem groupByteKEM_correct {Elem Scalar : Type}
         simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hEq
         obtain ⟨rfl, _⟩ := hEq
         exact lengths_of_prepareEncapsG hPQWF hGrpWF hprep?)
-    (fun _ _ => rfl)
 
-/-- **Exact correctness of wire-byte `UG`** (`ugByteKEM`). -/
+/-- **Exact correctness of wire-byte `UG`** (`ugByteKEM`) over any seed distribution `sampleSeed`,
+including rejection-capable samplers where some seeds return `none`. -/
 theorem ugByteKEM_correct {Elem Scalar : Type}
     {kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
     {pqSizes : ComponentKEM.ByteSizes}
@@ -1068,17 +1133,15 @@ theorem ugByteKEM_correct {Elem Scalar : Type}
     {grpSizes : NominalGroup.Sizes}
     (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
     (hPQ : kemPQ.Correct) (hPQWF : kemPQ.ByteWellFormed pqSizes)
-    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes)
-    (hSeedSome : ∀ seed ∈ (ProbComp.eval sampleSeed).support,
-      (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg)
-        seed).isSome) :
+    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes) :
     (ugByteKEM kemPQ pqSizes groupT grpSizes prg kdf label sampleSeed).Correct :=
   groupByteKEM_correct
     (fun ssPQ ssT ctPQ ctT ekPQ ekT =>
       encodeUniversalBytes ⟨ssPQ, ssT, ctPQ, ctT, ekPQ, ekT, label⟩)
-    prg kdf sampleSeed hPQ hPQWF hL hGrpWF hSeedSome
+    prg kdf sampleSeed hPQ hPQWF hL hGrpWF
 
-/-- **Exact correctness of wire-byte `CG`** (`cgByteKEM`). -/
+/-- **Exact correctness of wire-byte `CG`** (`cgByteKEM`) over any seed distribution `sampleSeed`,
+including rejection-capable samplers where some seeds return `none`. -/
 theorem cgByteKEM_correct {Elem Scalar : Type}
     {kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
     {pqSizes : ComponentKEM.ByteSizes}
@@ -1086,16 +1149,14 @@ theorem cgByteKEM_correct {Elem Scalar : Type}
     {grpSizes : NominalGroup.Sizes}
     (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
     (hPQ : kemPQ.Correct) (hPQWF : kemPQ.ByteWellFormed pqSizes)
-    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes)
-    (hSeedSome : ∀ seed ∈ (ProbComp.eval sampleSeed).support,
-      (expandDecapsKeyG kemPQ groupT (prgExpandSeedBytes pqSizes.nSeed grpSizes.nSeed prg)
-        seed).isSome) :
+    (hL : groupT.Lawful) (hGrpWF : groupT.ByteWellFormed grpSizes) :
     (cgByteKEM kemPQ pqSizes groupT grpSizes prg kdf label sampleSeed).Correct :=
   groupByteKEM_correct
     (fun ssPQ ssT _ ctT _ ekT => encodeC2PRIBytes ⟨ssPQ, ssT, ctT, ekT, label⟩)
-    prg kdf sampleSeed hPQ hPQWF hL hGrpWF hSeedSome
+    prg kdf sampleSeed hPQ hPQWF hL hGrpWF
 
-/-- **Exact correctness of wire-byte `CK`** (`ckByteKEM`). -/
+/-- **Exact correctness of wire-byte `CK`** (`ckByteKEM`) over any seed distribution `sampleSeed`,
+including rejection-capable samplers where some seeds return `none`. -/
 theorem ckByteKEM_correct
     {kemPQ : ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
     {pqSizes : ComponentKEM.ByteSizes}
@@ -1103,16 +1164,10 @@ theorem ckByteKEM_correct
     {tradSizes : ComponentKEM.ByteSizes}
     (prg kdf : List Byte → List Byte) (label : List Byte) (sampleSeed : ProbComp (List Byte))
     (hPQ : kemPQ.Correct) (hPQWF : kemPQ.ByteWellFormed pqSizes)
-    (hTrad : kemTrad.Correct) (hTradWF : kemTrad.ByteWellFormed tradSizes)
-    (hSeedSome : ∀ seed ∈ (ProbComp.eval sampleSeed).support,
-      (expandDecapsKeyK kemPQ kemTrad (prgExpandSeedBytes pqSizes.nSeed tradSizes.nSeed prg)
-        seed).isSome) :
+    (hTrad : kemTrad.Correct) (hTradWF : kemTrad.ByteWellFormed tradSizes) :
     (ckByteKEM kemPQ pqSizes kemTrad tradSizes prg kdf label sampleSeed).Correct := by
   refine wrapWireByteKEM_correct
     (ckComponentKEM_correct kemPQ kemTrad encodeC2PRIBytes label _ kdf hPQ hTrad)
-    (fun seed hs => by
-      obtain ⟨sk, hsk⟩ := Option.isSome_iff_exists.mp (hSeedSome seed hs)
-      simp only [ckComponentKEM, hsk, Option.map_some, Option.isSome_some])
     (fun seed ek sk hder => by
       simp only [ckComponentKEM, Option.map_eq_some_iff] at hder
       obtain ⟨sk', hExp, hpair⟩ := hder
@@ -1141,7 +1196,6 @@ theorem ckByteKEM_correct
             subst hrest₂
             exact ⟨(hPQWF.encaps_lengths ek.pq p.1 p.2 hpqOut).2.1,
               (hTradWF.encaps_lengths ek.trad t.1 t.2 htOut).2.1⟩)
-    (fun _ _ => rfl)
 
 end WireByteFrameworks
 
@@ -1153,7 +1207,7 @@ private def demoKEMSizes : ComponentKEM.ByteSizes := ⟨1, 1, 1, 1, 1⟩
 
 private def demoExplicitKEM :
     ComponentKEM (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) where
-  generateKeyPair := pure ([0x02], [0x02])
+  generateKeyPair := pure (some ([0x02], [0x02]))
   deriveKeyPair
     | [s] => some ([s], [s])
     | _ => none
@@ -1181,6 +1235,12 @@ private def demoZMod5Group :
   sampleScalar := pure 2
   elementToSharedSecret e := if e = 0 then none else some [⟨e.val, by have := e.val_lt; omega⟩]
   validScalar x := x ≠ 0
+
+private def demoSeedDist : ProbComp (List Byte) :=
+  (fun i : Fin 2 => if i = 0 then [0x02] else [0x00]) <$> ProbComp.unifFin 1
+
+private def demoGroupPRG (s : List Byte) : List Byte :=
+  if s = [0x00] then [0x00, 0x00, 0x00] else s ++ [0x01, 0x02]
 
 private theorem demoExplicitKEM_correct : demoExplicitKEM.Correct where
   generate_correct keys hkeys out hout := by
@@ -1265,18 +1325,24 @@ private theorem demoZMod5Group_wf : demoZMod5Group.ByteWellFormed demoGroupSizes
     rfl
 
 private example :
-    -- 1. Concrete wire-byte UG, CG, CK correctness
+    -- 1. Concrete wire-byte UG, CG, CK correctness over a non-Dirac rejection-capable seed law
     (ugByteKEM demoExplicitKEM demoKEMSizes demoZMod5Group demoGroupSizes
-      (fun s => s ++ [0x01, 0x02]) id xWingLabel (pure [0x02])).Correct ∧
+      demoGroupPRG id xWingLabel demoSeedDist).Correct ∧
     (cgByteKEM demoExplicitKEM demoKEMSizes demoZMod5Group demoGroupSizes
-      (fun s => s ++ [0x01, 0x02]) id xWingLabel (pure [0x02])).Correct ∧
+      demoGroupPRG id xWingLabel demoSeedDist).Correct ∧
     (ckByteKEM demoExplicitKEM demoKEMSizes demoExplicitKEM demoKEMSizes
-      (fun s => s ++ [0x02]) id xWingLabel (pure [0x02])).Correct ∧
-    -- 2. Positive non-failing path makes >0 (specifically 1) KDF query
+      (fun s => s ++ [0x02]) id xWingLabel demoSeedDist).Correct ∧
+    -- 2. Rejection-capable keygen propagates `none` on exhausted seeds and succeeds on valid seeds
+    none ∈ (ProbComp.eval (ugByteKEM demoExplicitKEM demoKEMSizes demoZMod5Group demoGroupSizes
+      demoGroupPRG id xWingLabel demoSeedDist).generateKeyPair).support ∧
+    some ([0x02, 0x01], [0x02]) ∈
+      (ProbComp.eval (ugByteKEM demoExplicitKEM demoKEMSizes demoZMod5Group demoGroupSizes
+        demoGroupPRG id xWingLabel demoSeedDist).generateKeyPair).support ∧
+    -- 3. Positive non-failing path makes >0 (specifically 1) KDF query
     ¬ (ugDecapsExpandedOracle demoExplicitKEM demoZMod5Group encodeUniversalBytes xWingLabel
         (K := List Byte) ⟨[0x02], 2, [0x02], demoZMod5Group.publicKey 2⟩
         ⟨[0x02], demoZMod5Group.publicKey 3⟩).IsQueryBounded 0 ∧
-    -- 3. Every failing path explicitly rejects with 0 KDF queries
+    -- 4. Every failing path explicitly rejects with 0 KDF queries
     (ugDecapsExpandedOracle demoExplicitKEM demoZMod5Group encodeUniversalBytes xWingLabel
         (K := List Byte) ⟨[0x02], 2, [0x02], demoZMod5Group.publicKey 2⟩
         ⟨[0x03], demoZMod5Group.publicKey 3⟩).IsQueryBounded 0 ∧
@@ -1289,23 +1355,27 @@ private example :
     (ckDecapsExpandedOracle demoExplicitKEM demoExplicitKEM encodeC2PRIBytes xWingLabel
         (K := List Byte) ⟨[0x02], [0x02], [0x02], [0x02]⟩
         ⟨[0x02], [0x03]⟩).IsQueryBounded 0 ∧
-    -- 4. Wrong wire ciphertext length rejects with 0 KDF queries
+    -- 5. Wrong wire ciphertext length rejects with 0 KDF queries
     (decapsByteOracle 1 1
         (ugDecapsKDFInput demoExplicitKEM demoZMod5Group encodeUniversalBytes xWingLabel)
         ⟨[0x02], 2, [0x02], demoZMod5Group.publicKey 2⟩ [0x02]).IsQueryBounded 0 := by
   refine ⟨ugByteKEM_correct _ _ _ _ demoExplicitKEM_correct demoExplicitKEM_wf
-      demoZMod5Group_lawful demoZMod5Group_wf (fun s hs => by
-        supp_cases hs
-        rfl),
+      demoZMod5Group_lawful demoZMod5Group_wf,
     cgByteKEM_correct _ _ _ _ demoExplicitKEM_correct demoExplicitKEM_wf
-      demoZMod5Group_lawful demoZMod5Group_wf (fun s hs => by
-        supp_cases hs
-        rfl),
+      demoZMod5Group_lawful demoZMod5Group_wf,
     ckByteKEM_correct _ _ _ _ demoExplicitKEM_correct demoExplicitKEM_wf
-      demoExplicitKEM_correct demoExplicitKEM_wf (fun s hs => by
-        supp_cases hs
-        rfl),
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+      demoExplicitKEM_correct demoExplicitKEM_wf,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [ugByteKEM, wrapWireByteKEM, demoSeedDist, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨[0x00], ⟨1, by simp [ProbComp.unifFin, ProbComp.eval, ProbComp.unifOracle], rfl⟩,
+      by decide⟩
+  · simp only [ugByteKEM, wrapWireByteKEM, demoSeedDist, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨[0x02], ⟨0, by simp [ProbComp.unifFin, ProbComp.eval, ProbComp.unifOracle], rfl⟩,
+      by decide⟩
   · rw [ugDecapsExpandedOracle_isQueryBounded_zero_iff]
     decide
   · exact (ugDecapsExpandedOracle_reject_of_pq_none _ _ _ _ _ _ rfl).2.1

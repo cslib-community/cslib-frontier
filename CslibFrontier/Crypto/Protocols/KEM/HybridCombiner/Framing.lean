@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Core
 
 /-!
@@ -38,8 +39,6 @@ and cross-framework domain separation.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeC2PRIBytes`: exact fixed-length KDF input
   framings for `UniversalCombiner` and `C2PRICombiner`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.SuffixFree`: suffix-free label-set predicate
-  ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7).
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.mlkem768P256Label`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.mlkem1024P384Label`: exact ASCII wire labels for the
   NIST-curve concrete profiles ([ConnollyBarnes2026], Sections 4.1 and 4.3).
@@ -53,13 +52,13 @@ and cross-framework domain separation.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes_injective`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeC2PRIBytes_injective`: fixed-length
   intra-instance injectivity of `UniversalCombiner` and `C2PRICombiner` byte framings.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.SuffixFree.append_inj`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.SuffixFree.encodeUniversalBytes_inj`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.SuffixFree.encodeC2PRIBytes_inj`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.SuffixFree.universal_ne_c2pri_of_ne_label`:
-  cross-instance and cross-framework domain separation for suffix-free label sets.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.concreteHybridLabels_suffixFree`: the three concrete
-  profile labels (`MLKEM768-P256`, `\.//^\`, `MLKEM1024-P384`) form a suffix-free set.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes_injective_of_isSuffixFree`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeC2PRIBytes_injective_of_isSuffixFree`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodeUniversalBytes_ne_c2pri_of_isSuffixFree`:
+  cross-instance and cross-framework domain separation for `Cslib.Language.IsSuffixFree` label sets.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.concreteHybridLabels_isSuffixFree`: the three
+  concrete profile labels (`MLKEM768-P256`, `\.//^\`, `MLKEM1024-P384`) form a
+  `Cslib.Language.IsSuffixFree` set.
 
 ## References
 
@@ -344,25 +343,10 @@ theorem encodeC2PRIBytes_injective
 
 /-! ### Suffix-Free Domain Separation and Concrete Profile Labels -/
 
-/-- A set of domain-separation labels is suffix-free if no label in the set is a suffix of another
-([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7). -/
-def SuffixFree (labels : Set (List Byte)) : Prop :=
-  ∀ l₁ ∈ labels, ∀ l₂ ∈ labels, l₁ <:+ l₂ → l₁ = l₂
-
-/-- Appending labels from a `SuffixFree` set separates both the trailing label and the preceding
-payload unambiguously. -/
-theorem SuffixFree.append_inj {labels : Set (List Byte)} (hSF : SuffixFree labels)
-    {p₁ p₂ l₁ l₂ : List Byte} (h₁ : l₁ ∈ labels) (h₂ : l₂ ∈ labels)
-    (heq : p₁ ++ l₁ = p₂ ++ l₂) : p₁ = p₂ ∧ l₁ = l₂ := by
-  have hl : l₁ = l₂ := by
-    rcases List.append_eq_append_iff.mp heq with ⟨u, rfl, hu⟩ | ⟨u, rfl, hu⟩
-    · exact (hSF l₂ h₂ l₁ h₁ ⟨u, hu.symm⟩).symm
-    · exact hSF l₁ h₁ l₂ h₂ ⟨u, hu.symm⟩
-  subst hl
-  exact ⟨List.append_cancel_right heq, rfl⟩
-
-/-- Cross-instance injectivity of `encodeUniversalBytes` over any `SuffixFree` label set. -/
-theorem SuffixFree.encodeUniversalBytes_inj {labels : Set (List Byte)} (hSF : SuffixFree labels)
+/-- Cross-instance injectivity of `encodeUniversalBytes` over any `Cslib.Language.IsSuffixFree`
+label set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7). -/
+theorem encodeUniversalBytes_injective_of_isSuffixFree {labels : Set (List Byte)}
+    (hSF : Cslib.Language.IsSuffixFree labels)
     {inp₁ inp₂ : QSFInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)
       (List Byte)}
     (hl₁ : inp₁.label ∈ labels) (hl₂ : inp₂.label ∈ labels)
@@ -375,8 +359,10 @@ theorem SuffixFree.encodeUniversalBytes_inj {labels : Set (List Byte)} (hSF : Su
   have hLabel := (hSF.append_inj hl₁ hl₂ heq).2
   exact encodeUniversalBytes_injective hLabel h1 h2 h3 h4 h5 heq
 
-/-- Cross-instance injectivity of `encodeC2PRIBytes` over any `SuffixFree` label set. -/
-theorem SuffixFree.encodeC2PRIBytes_inj {labels : Set (List Byte)} (hSF : SuffixFree labels)
+/-- Cross-instance injectivity of `encodeC2PRIBytes` over any `Cslib.Language.IsSuffixFree` label
+set ([ConnollyBarnesGrubbs2026], Sections 6.5.1 and 7). -/
+theorem encodeC2PRIBytes_injective_of_isSuffixFree {labels : Set (List Byte)}
+    (hSF : Cslib.Language.IsSuffixFree labels)
     {inp₁ inp₂ : C2PRIInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
     (hl₁ : inp₁.label ∈ labels) (hl₂ : inp₂.label ∈ labels)
     (h1 : inp₁.ssPQ.length = inp₂.ssPQ.length)
@@ -387,10 +373,10 @@ theorem SuffixFree.encodeC2PRIBytes_inj {labels : Set (List Byte)} (hSF : Suffix
   exact encodeC2PRIBytes_injective hLabel h1 h2 h3 heq
 
 /-- Cross-framework domain separation: a `UniversalCombiner` KDF input and a `C2PRICombiner` KDF
-input carrying distinct labels from a `SuffixFree` set never collide, regardless of field lengths.
--/
-theorem SuffixFree.universal_ne_c2pri_of_ne_label {labels : Set (List Byte)}
-    (hSF : SuffixFree labels)
+input carrying distinct labels from a `Cslib.Language.IsSuffixFree` set never collide, regardless
+of field lengths. -/
+theorem encodeUniversalBytes_ne_c2pri_of_isSuffixFree {labels : Set (List Byte)}
+    (hSF : Cslib.Language.IsSuffixFree labels)
     {inpU : QSFInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)
       (List Byte)}
     {inpC : C2PRIInput (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
@@ -415,21 +401,13 @@ theorem SuffixFree.universal_ne_c2pri_of_ne_label {labels : Set (List Byte)}
 @[simp, scoped grind =] theorem length_mlkem1024P384Label : mlkem1024P384Label.length = 14 := rfl
 
 /-- The three concrete hybrid KEM labels registered in [ConnollyBarnes2026], Section 6
-(`MLKEM768-P256`, `\.//^\`, `MLKEM1024-P384`) form a suffix-free set. -/
-theorem concreteHybridLabels_suffixFree :
-    SuffixFree {mlkem768P256Label, xWingLabel, mlkem1024P384Label} := by
-  intro l₁ h₁ l₂ h₂ hsuf
-  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at h₁ h₂
-  rcases h₁ with rfl | rfl | rfl <;> rcases h₂ with rfl | rfl | rfl
-  · rfl
-  · exact absurd hsuf (by decide)
-  · exact absurd hsuf (by decide)
-  · exact absurd hsuf (by decide)
-  · rfl
-  · exact absurd hsuf (by decide)
-  · exact absurd hsuf (by decide)
-  · exact absurd hsuf (by decide)
-  · rfl
+(`MLKEM768-P256`, `\.//^\`, `MLKEM1024-P384`) form a `Cslib.Language.IsSuffixFree` set. -/
+theorem concreteHybridLabels_isSuffixFree :
+    Cslib.Language.IsSuffixFree {mlkem768P256Label, xWingLabel, mlkem1024P384Label} := by
+  have h : Cslib.Language.IsSuffixFree
+      (({mlkem768P256Label, xWingLabel, mlkem1024P384Label} : Finset (List Byte)) :
+        Set (List Byte)) := by decide
+  simpa only [Finset.coe_insert, Finset.coe_singleton] using h
 
 /-! ### Boundary Witnesses -/
 
@@ -441,12 +419,12 @@ private example :
     -- Exact-length split round-trips
     splitBytes 2 2 [0x01, 0x02, 0x03, 0x04] = some ([0x01, 0x02], [0x03, 0x04]) ∧
     -- Non-suffix-free labels admit colliding payload ++ label strings
-    ¬ SuffixFree {[0x01], [0x00, 0x01]} ∧
+    ¬ Cslib.Language.IsSuffixFree ({[0x01], [0x00, 0x01]} : Set (List Byte)) ∧
     ([0x00] ++ [0x01] : List Byte) = ([] ++ [0x00, 0x01] : List Byte) := by
   refine ⟨rfl, rfl, ?_, rfl⟩
-  intro hSF
-  have hEq := hSF [0x01] (Set.mem_insert _ _) [0x00, 0x01] (by simp) ⟨[0x00], rfl⟩
-  exact absurd hEq (by decide)
+  have h : ¬ Cslib.Language.IsSuffixFree
+      (({[0x01], [0x00, 0x01]} : Finset (List Byte)) : Set (List Byte)) := by decide
+  simpa only [Finset.coe_insert, Finset.coe_singleton] using h
 
 end BoundaryWitnesses
 
