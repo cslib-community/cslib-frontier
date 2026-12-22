@@ -55,8 +55,14 @@ register_result "polynomial-calculus-graph-ordering-principle-degree" where
     equation (2.2), where 1 means false (CNF.toDualBoolPolys), together with the Boolean axioms, \
     over any field; the statements for CNF.toBoolPolys (1 means true) are corollaries, from \
     which they follow by PC.refutableInDegree_toDualBoolPolys_iff (X v ↦ 1 - X v preserves \
-    degrees). The PCR statements (twin variables, CNF.toPCRPolys) are an addition of this \
-    library, not in the source, and have the same one-degree gap. Hypotheses: every set J of at \
+    degrees). PROOF SYSTEM: the theorems are about the formal system of Definition 2.2 \
+    (PC.IsProof), whereas the source works with multilinear polynomials from p. 37:8; a \
+    multilinear refutation of degree d is a formal one of degree at most d + 1, and the cube \
+    argument works with functions on the cube, where degree is that of the multilinearization. \
+    PCR: the source remarks \
+    (p. 37:7) that the degree of refuting a CNF formula is the same in PC and in PCR, so its \
+    Deg applies to both; the separate PCR statements (twin variables, CNF.toPCRPolys) are this \
+    library's, with the same one-degree gap. Hypotheses: every set J of at \
     most s vertices has at least c |J| boundary vertices, the vertices outside J with exactly \
     one neighbour in J (vertexBoundary, the source's Definition 5.2 boundary expander), with \
     real s ≥ 1 and c; the source's restriction to non-bipartite graphs is dropped, so the \

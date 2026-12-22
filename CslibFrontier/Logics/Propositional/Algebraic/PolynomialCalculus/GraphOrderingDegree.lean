@@ -67,6 +67,17 @@ axioms have no refutation of low degree modulo the background; a polynomial calc
   headlines. The statements for `CNF.toBoolPolys` (`1` means true) are the corollaries they come
   from. The degree is the same in both, since `X v ↦ 1 - X v` exchanges the two systems and
   preserves degrees (`refutableInDegree_toDualBoolPolys_iff`).
+* **The proof system.** The theorems are about the formal system of Definition 2.2 of the source
+  (`PC.IsProof`: inputs, linear combinations, multiplication by a variable, with the Boolean axioms
+  among the inputs, and degree the largest total degree of a line). From p. 37:8 the source works
+  with multilinear polynomials, where degree is measured after multilinearizing. A multilinear
+  refutation of degree `d` is a formal one of degree at most `d + 1`, so the two measures differ by
+  at most one, and the bound here is about the formal system. The cube argument
+  (`one_notMem_cubeDerivableModulo`) is carried out with functions on the cube, where degree is that
+  of the multilinearization.
+* **PCR.** The source covers PCR (twin variables) without a separate statement: it remarks on
+  p. 37:7 that the degree of refuting a CNF formula is the same in PC and in PCR, so `Deg` of
+  Theorem 5.3 applies to both. The separate `_pcr` statements are this library's.
 * The source requires boundary expansion of `G` only in the form stated here; Galesi and Lauria
   assume the weaker vertex expansion `|N(J) \ J| ≥ c |J|` (as the source remarks), which this
   formalization does not cover. The source states the theorem for non-bipartite graphs; the
@@ -351,7 +362,9 @@ theorem not_refutableInDegree_graphOrdering {s c : ℝ} {K : ℕ}
 
 /-- **Theorem 5.3 of [MiksaNordstrom2024], degree, for `PCR`.** The same degree bound holds for
 polynomial calculus resolution refutations of `GOP(G)` (twin variables, `CNF.toPCRPolys`). The
-source states the theorem for polynomial calculus; this statement is an addition. As for
+source covers this case without a separate statement: it remarks (p. 37:7) that the degree of
+refuting a CNF formula is the same in polynomial calculus and in PCR, so its degree bound
+`Deg(GOP(G))` applies to both; the separate PCR statement is this library's. As for
 `not_refutableInDegree_graphOrdering`, the bound is one degree weaker than the source's. -/
 theorem not_refutableInDegree_graphOrdering_pcr {s c : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin n), (#J : ℝ) ≤ s → c * #J ≤ #(vertexBoundary G J))
@@ -374,8 +387,9 @@ theorem le_of_refutableInDegree_graphOrdering {s c : ℝ} {D e : ℕ}
   refine not_refutableInDegree_graphOrdering hexp hs (K := e) ?_ he
   cast_linarith
 
-/-- The lower bound of `le_of_refutableInDegree_graphOrdering` for `PCR` (an addition to the source,
-which states polynomial calculus; one degree weaker than the source's bound). -/
+/-- The lower bound of `le_of_refutableInDegree_graphOrdering` for `PCR` (a separate statement of
+this library, for which the source relies on its remark that PC and PCR degrees agree on CNF
+formulas; one degree weaker than the source's bound). -/
 theorem le_of_refutableInDegree_graphOrdering_pcr {s c : ℝ} {D e : ℕ}
     (hexp : ∀ J : Finset (Fin n), (#J : ℝ) ≤ s → c * #J ≤ #(vertexBoundary G J))
     (hs : 1 ≤ s) (hD : 2 * (D : ℝ) ≤ c * s / 2)
@@ -398,7 +412,8 @@ theorem not_refutableInDegree_graphOrdering_dual {s c : ℝ} {K : ℕ}
 
 /-- **Theorem 5.3 of [MiksaNordstrom2024], degree, as a lower bound, for `PC` in the encoding of
 the source.** Under the hypotheses of `not_refutableInDegree_graphOrdering_dual`, every refutation
-of `GOP(G)` has degree at least `D` when `2 D ≤ c s / 2`. -/
+of `GOP(G)` has degree at least `D` when `2 D ≤ c s / 2` (one degree weaker than the source's
+bound, as there). -/
 theorem le_of_refutableInDegree_graphOrdering_dual {s c : ℝ} {D e : ℕ}
     (hexp : ∀ J : Finset (Fin n), (#J : ℝ) ≤ s → c * #J ≤ #(vertexBoundary G J))
     (hs : 1 ≤ s) (hD : 2 * (D : ℝ) ≤ c * s / 2)
@@ -437,7 +452,8 @@ private instance (m : ℕ) : DecidableRel (cube m).Adj := fun u v =>
 private theorem flipBit_injective (m : ℕ) (u : Fin (2 ^ m)) : Function.Injective (flipBit m u) := by
   intro i j h
   have h' := congrArg (fun x : Fin (2 ^ m) => x.val.testBit i.val) h
-  simp [flipBit, Nat.testBit_xor, Nat.testBit_two_pow] at h'
+  simp only [flipBit, Nat.testBit_xor, Nat.testBit_two_pow_self, Bool.bne_true,
+    Nat.testBit_two_pow, Bool.not_eq_eq_eq_not] at h'
   by_cases hji : (j : ℕ) = i
   · exact Fin.ext hji.symm
   · simp [hji] at h'
