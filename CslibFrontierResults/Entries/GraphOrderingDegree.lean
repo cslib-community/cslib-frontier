@@ -23,12 +23,14 @@ register_result "polynomial-calculus-graph-ordering-principle-degree" where
         5.3 and its proof)" }
   ]
   theorems := [
-    Cslib.Logic.PL.PC.not_refutableInDegree_graphOrdering,
+    Cslib.Logic.PL.PC.not_refutableInDegree_graphOrdering_dual,
+    Cslib.Logic.PL.PC.le_of_refutableInDegree_graphOrdering_dual,
     Cslib.Logic.PL.PC.not_refutableInDegree_graphOrdering_pcr,
-    Cslib.Logic.PL.PC.le_of_refutableInDegree_graphOrdering,
     Cslib.Logic.PL.PC.le_of_refutableInDegree_graphOrdering_pcr
   ]
   corollaries := [
+    Cslib.Logic.PL.PC.not_refutableInDegree_graphOrdering,
+    Cslib.Logic.PL.PC.le_of_refutableInDegree_graphOrdering,
     Cslib.Logic.PL.PC.graphOrderingCluster_isCompatible,
     Cslib.Logic.PL.PC.graphOrderingCluster_isRespectful,
     Cslib.Logic.PL.PC.graphOrderingCluster_isBoundaryExpander,
@@ -49,12 +51,21 @@ register_result "polynomial-calculus-graph-ordering-principle-degree" where
     (CNF.graphOrdering) of an undirected graph G : SimpleGraph (Fin n): variables (u, v) read \
     'u < v'; transitivity clauses for pairwise distinct triples, asymmetry and totality clauses \
     for pairs, and for each vertex v the non-minimality clause over its neighbours (the source's \
-    (5.1a)–(5.1d)). PC.RefutableInDegree is taken for the clause polynomials CNF.toBoolPolys \
-    together with the Boolean axioms, over any field; the PCR statements (twin variables, \
-    CNF.toPCRPolys) are an addition of this library, not in the source. Hypotheses: every set J \
-    of at most s vertices has at least c |J| boundary vertices, the vertices outside J with \
-    exactly one neighbour in J (vertexBoundary, the source's Definition 5.2 non-bipartite \
-    boundary expander), with real s ≥ 1 and c. Conclusion: for every K with 2 (K + 1) ≤ c s / 2 \
+    (5.1a)–(5.1d)). ENCODING: the headline theorems take the clause polynomials in the source's \
+    equation (2.2), where 1 means false (CNF.toDualBoolPolys), together with the Boolean axioms, \
+    over any field; the statements for CNF.toBoolPolys (1 means true) are corollaries, from \
+    which they follow by PC.refutableInDegree_toDualBoolPolys_iff (X v ↦ 1 - X v preserves \
+    degrees). The PCR statements (twin variables, CNF.toPCRPolys) are an addition of this \
+    library, not in the source, and have the same one-degree gap. Hypotheses: every set J of at \
+    most s vertices has at least c |J| boundary vertices, the vertices outside J with exactly \
+    one neighbour in J (vertexBoundary, the source's Definition 5.2 boundary expander), with \
+    real s ≥ 1 and c; the source's restriction to non-bipartite graphs is dropped, so the \
+    statements hold for every graph. The variables (i, i) occur in no clause (the source's \
+    variables are indexed by u ≠ v). Checked instance (an example in the module): the \
+    hypercube on 2^64 vertices (degree 64, at most two common neighbours of two vertices, so \
+    every set of at most 5 vertices has at least 55 boundary vertices per vertex) gives no \
+    refutation of degree at most 64 over ZMod 2, a degree at which every clause of the formula \
+    is available as an input. Conclusion: for every K with 2 (K + 1) ≤ c s / 2 \
     there is no refutation of degree at most K. The formula is unsatisfiable for n ≥ 1 \
     (CNF.not_satisfiable_graphOrdering). Not covered: the source's corollary that bounded-degree \
     boundary expanders give formulas with refutations of size polynomial in the number of \
