@@ -50,7 +50,7 @@ theorem slotDart_word (outgoing : Bool) (i : Fin S) :
       2 ^ r * (b.2.val + out * ((compactPosition b.1).val / 2 ^ r))
   rw [compactPosition_val]
   have h := (BitString.equivFin r b.1.2.2).isLt
-  simp [arcNumber, packedNumbers, laneCoord, finProdFinEquiv,
+  simp [arcNumber, packedNumbers, finProdFinEquiv,
     Nat.add_mul_div_left, Nat.mod_eq_of_lt h, Nat.div_eq_of_lt h]
 
 /-- Following the source scatter backwards and the target scatter forwards recovers routing. -/
