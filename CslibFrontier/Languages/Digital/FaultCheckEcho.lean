@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.FaultCheck
-import Mathlib.Data.List.GetD
 
 /-!
 # A fault check whose caller answers requests (closed loop)
@@ -84,21 +83,12 @@ noncomputable def finalOKE (d L : ℕ) (W : Watch) (e : ℕ × ℕ) (U mi mg : L
      let M := 2 ^ L - 1
      ((M ^^^ (a.A ||| anyWord rd W.alert)) &&& echoWord M rd e U U) &&& M == 0)
 
-/-- The closed-loop step is the step with more failed lanes. -/
-theorem obsStepE_eq (d L : ℕ) (W : Watch) (e : ℕ × ℕ) (U U' mi mg : List ℕ) (a : Acc) :
-    N.obsStepE d L W e U U' mi mg a =
-      { N.obsStep d L W U mi mg a with
-        Z := (N.obsStep d L W U mi mg a).Z |||
-          ((2 ^ L - 1 ^^^ (N.obsStep d L W U mi mg a).A) &&&
-            echoWord (2 ^ L - 1) (rdT N.signalCount (N.cycleT d L U a.X mi mg)) e U U') } :=
-  rfl
-
 /-- **The invariant of a closed-loop fault check** at the start of cycle `t`: that of the fault
 check, and every lane not marked failed has answered in every earlier cycle up to which it had
 not raised the alert. -/
-def AccInvE (d L : ℕ) (W : Watch) (e : ℕ × ℕ) (U MI MG : ℕ → List ℕ) (X₀ : List ℕ) (t : ℕ)
+def AccInvE (L : ℕ) (W : Watch) (e : ℕ × ℕ) (U MI MG : ℕ → List ℕ) (X₀ : List ℕ) (t : ℕ)
     (a : Acc) : Prop :=
-  N.AccInv d L W U MI MG X₀ t a ∧ ∀ ℓ < L, a.Z.testBit ℓ = false →
+  N.AccInv L W U MI MG X₀ t a ∧ ∀ ℓ < L, a.Z.testBit ℓ = false →
     ∀ t' < t, (∀ t'' ≤ t', alertB W (N.laneTrace U MI MG X₀ ℓ t'') = false) →
       Answers e U (N.laneTrace U MI MG X₀ ℓ) ℓ t'
 
@@ -107,8 +97,8 @@ section Sound
 variable {N} {d L : ℕ} {W : Watch} {e : ℕ × ℕ} {U MI MG : ℕ → List ℕ} {X₀ : List ℕ}
 
 /-- More failed lanes keep the invariant. -/
-theorem accInv_orZ {t : ℕ} {a : Acc} (h : N.AccInv d L W U MI MG X₀ t a) (z : ℕ) :
-    N.AccInv d L W U MI MG X₀ t { a with Z := a.Z ||| z } := by
+private theorem accInv_orZ {t : ℕ} {a : Acc} (h : N.AccInv L W U MI MG X₀ t a) (z : ℕ) :
+    N.AccInv L W U MI MG X₀ t { a with Z := a.Z ||| z } := by
   obtain ⟨hlen, hinv⟩ := h
   refine ⟨hlen, fun ℓ hℓ => ?_⟩
   obtain ⟨h1, h2, h3⟩ := hinv ℓ hℓ
@@ -118,24 +108,19 @@ theorem accInv_orZ {t : ℕ} {a : Acc} (h : N.AccInv d L W U MI MG X₀ t a) (z 
 
 /-- The initial words: no lane has raised the alert, deviated or failed. -/
 theorem accInvE_zero (hX₀ : X₀.length = N.regs) :
-    N.AccInvE d L W e U MI MG X₀ 0 ⟨X₀, 0, 0, 0⟩ :=
+    N.AccInvE L W e U MI MG X₀ 0 ⟨X₀, 0, 0, 0⟩ :=
   ⟨accInv_zero hX₀, fun _ _ _ t' ht' => absurd ht' (by omega)⟩
 
 /-- **One cycle keeps the invariant**, while the reference has not raised the alert. -/
-theorem accInvE_obsStepE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length = N.inputs)
-    {t : ℕ} {a : Acc} (h : N.AccInvE d L W e U MI MG X₀ t a) (h₀ : a.A.testBit 0 = false)
-    (hL : 0 < L) :
-    N.AccInvE d L W e U MI MG X₀ (t + 1)
+theorem accInvE_obsStepE (hd : N.signalCount ≤ 2 ^ d) {t : ℕ} (hU : (U t).length = N.inputs)
+    {a : Acc} (h : N.AccInvE L W e U MI MG X₀ t a) (h₀ : a.A.testBit 0 = false) :
+    N.AccInvE L W e U MI MG X₀ (t + 1)
       (N.obsStepE d L W e (U t) (U (t + 1)) (MI t) (MG t) a) := by
   obtain ⟨hI, hE⟩ := h
-  have hI' := accInv_obsStep hd hU hI h₀ hL
-  rw [obsStepE_eq]
+  have hI' := accInv_obsStep hd hU hI h₀
   refine ⟨accInv_orZ hI' _, fun ℓ hℓ hz t' ht' hna => ?_⟩
-  simp only [Nat.testBit_or, Bool.or_eq_false_iff] at hz
-  obtain ⟨hzb, hze⟩ := hz
-  have hza : a.Z.testBit ℓ = false := by
-    simp only [obsStep, Nat.testBit_or, Bool.or_eq_false_iff] at hzb
-    exact hzb.1
+  simp only [obsStepE, Nat.testBit_or, Bool.or_eq_false_iff] at hz
+  obtain ⟨⟨hza, -⟩, hze⟩ := hz
   rcases Nat.lt_or_ge t' t with h1 | h1
   · exact hE ℓ hℓ hza t' h1 hna
   obtain rfl : t' = t := by omega
@@ -147,13 +132,13 @@ theorem accInvE_obsStepE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).lengt
       rw [hna t'' (by omega)] at hal
       exact absurd hal (by simp)
   obtain ⟨-, hst, -⟩ := (hinv ℓ hℓ).2.1 hAℓ
-  have hs := testBit_rd_of_state hℓ hd (hU t') hlen hst
-  have hA' : (N.obsStep d L W (U t') (MI t') (MG t') a).A.testBit ℓ = false := by
-    simp only [obsStep, Nat.testBit_or, hAℓ, Bool.false_or]
-    rw [alertB_eq _ _ hs]
+  have hs := testBit_rd_of_state hℓ hd hU hlen hst
+  have hA' : (a.A ||| anyWord (rdT N.signalCount (N.cycleT d L (U t') a.X (MI t') (MG t')))
+      W.alert).testBit ℓ = false := by
+    rw [Nat.testBit_or, hAℓ, Bool.false_or, alertB_eq _ _ hs]
     exact hna t' le_rfl
-  simp only [Nat.testBit_and, Nat.testBit_xor, testBit_mask hℓ, hA', Bool.true_xor,
-    Bool.not_false, Bool.true_and, echoWord, hs] at hze
+  simp only [Nat.testBit_and, Nat.testBit_xor, Nat.testBit_two_pow_sub_one, decide_eq_true hℓ, hA',
+    Bool.true_xor, Bool.not_false, Bool.true_and, echoWord, hs] at hze
   unfold Answers
   revert hze
   cases ((U (t' + 1)).getD e.1 0).testBit ℓ <;>
@@ -161,23 +146,23 @@ theorem accInvE_obsStepE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).lengt
     cases ((U t').getD e.1 0).testBit ℓ <;> simp
 
 /-- The alert words only grow. -/
-theorem testBit_A_obsStepE (a : Acc) (U' U'' mi mg : List ℕ) {ℓ : ℕ}
+private theorem testBit_A_obsStepE (a : Acc) (U' U'' mi mg : List ℕ) {ℓ : ℕ}
     (h : (N.obsStepE d L W e U' U'' mi mg a).A.testBit ℓ = false) : a.A.testBit ℓ = false := by
   simp only [obsStepE, Nat.testBit_or, Bool.or_eq_false_iff] at h
   exact h.1
 
 /-- **A run of cycles keeps the invariant**, if the reference has not raised the alert by its
 end. -/
-theorem accInvE_runAccE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length = N.inputs)
-    (hL : 0 < L) : ∀ (k t : ℕ) (a : Acc), N.AccInvE d L W e U MI MG X₀ t a →
+theorem accInvE_runAccE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length = N.inputs) :
+    ∀ (k t : ℕ) (a : Acc), N.AccInvE L W e U MI MG X₀ t a →
       (N.runAccE d L W e U MI MG t k a).A.testBit 0 = false →
-      N.AccInvE d L W e U MI MG X₀ (t + k) (N.runAccE d L W e U MI MG t k a) := by
+      N.AccInvE L W e U MI MG X₀ (t + k) (N.runAccE d L W e U MI MG t k a) := by
   intro k
   induction k with
   | zero => intro t a h _; exact h
   | succ k ih =>
     intro t a h h0
-    have h1 := ih (t + 1) _ (accInvE_obsStepE hd hU h ?_ hL) h0
+    have h1 := ih (t + 1) _ (accInvE_obsStepE hd (hU t) h ?_) h0
     · rw [show t + (k + 1) = t + 1 + k by omega]; exact h1
     have : ∀ (k t : ℕ) (a : Acc), (N.runAccE d L W e U MI MG t k a).A.testBit 0 = false →
         a.A.testBit 0 = false := by
@@ -189,25 +174,25 @@ theorem accInvE_runAccE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length
 
 /-- **A segment and a checkpoint keep the invariant.** -/
 theorem accInvE_segment (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length = N.inputs)
-    (hL : 0 < L) {t k : ℕ} {a c : Acc} (h : N.AccInvE d L W e U MI MG X₀ t a)
+    {t k : ℕ} {a c : Acc} (h : N.AccInvE L W e U MI MG X₀ t a)
     (hc : accept L (N.runAccE d L W e U MI MG t k a) c = true) :
-    N.AccInvE d L W e U MI MG X₀ (t + k) c := by
+    N.AccInvE L W e U MI MG X₀ (t + k) c := by
   have h0 : (N.runAccE d L W e U MI MG t k a).A.testBit 0 = false := by
     simp only [accept, Bool.and_eq_true, Bool.not_eq_true'] at hc
     exact hc.1.1.1.2
-  obtain ⟨hI, hE⟩ := accInvE_runAccE hd hU hL k t a h h0
+  obtain ⟨hI, hE⟩ := accInvE_runAccE hd hU k t a h h0
   have hZ : (N.runAccE d L W e U MI MG t k a).Z &&& (2 ^ L - 1) = 0 := by
     simp only [accept, Bool.and_eq_true, beq_iff_eq] at hc
     exact hc.1.1.1.1.1.2
   refine ⟨(accInv_accept hI hc).1, fun ℓ hℓ _ => hE ℓ hℓ ?_⟩
   have := congrArg (Nat.testBit · ℓ) hZ
-  simpa [Nat.testBit_and, testBit_mask hℓ, hℓ] using this
+  simpa [Nat.testBit_and, Nat.testBit_two_pow_sub_one, hℓ] using this
 
 /-- **The soundness of a closed-loop fault check**, from the invariant at cycle `t` and the last
 run of `k` cycles with the check of cycle `t + k`: every lane passes and answers in every cycle up
 to which it has not raised the alert, and the reference never raises the alert. -/
 theorem passes_of_lastE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length = N.inputs)
-    (hL : 0 < L) {t k : ℕ} {a : Acc} (h : N.AccInvE d L W e U MI MG X₀ t a)
+    (hL : 0 < L) {t k : ℕ} {a : Acc} (h : N.AccInvE L W e U MI MG X₀ t a)
     (hf : N.finalOKE d L W e (U (t + k)) (MI (t + k)) (MG (t + k))
       (N.runAccE d L W e U MI MG t k a) = true)
     (hconst : ∀ t', t + k ≤ t' → U t' = U (t + k) ∧ MI t' = MI (t + k) ∧ MG t' = MG (t + k)) :
@@ -227,10 +212,10 @@ theorem passes_of_lastE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length
     simp only [finalOKE, Bool.and_eq_true, beq_iff_eq] at hf
     exact hf.2
   have h0 := testBit_A_of_finalOK hf'
-  obtain ⟨hI, hE⟩ := accInvE_runAccE hd hU hL k t a h h0
+  obtain ⟨hI, hE⟩ := accInvE_runAccE hd hU k t a h h0
   rw [← hb, ← hT] at hI hE
-  have hpass := passes_of_finalOK hd hU hL hI hf' hconst
-  have hlane := lane_fixed_of_finalOK hd hU hI hf' hconst
+  have hpass := passes_of_finalOK hd (hU T) hI hf' hconst
+  have hlane := lane_fixed_of_finalOK hd (hU T) hI hf' hconst
   set rd := rdT N.signalCount (N.cycleT d L (U T) b.X (MI T) (MG T)) with hrd
   set tr := N.laneTrace U MI MG X₀ with htr
   have hZ : b.Z &&& (2 ^ L - 1) = 0 := by
@@ -238,7 +223,7 @@ theorem passes_of_lastE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length
     exact hf'.1.1.1
   have hzℓ : ∀ ℓ < L, b.Z.testBit ℓ = false := fun ℓ hℓ => by
     have := congrArg (Nat.testBit · ℓ) hZ
-    simpa [Nat.testBit_and, testBit_mask hℓ, hℓ] using this
+    simpa [Nat.testBit_and, Nat.testBit_two_pow_sub_one, hℓ] using this
   -- a lane not alerted up to a cycle `t' ≥ T` has not raised the alert by the last cycle
   have hA'of : ∀ ℓ < L, ∀ t', T ≤ t' → (∀ t'' ≤ t', alertB W (tr ℓ t'') = false) →
       (b.A ||| anyWord rd W.alert).testBit ℓ = false := by
@@ -263,8 +248,8 @@ theorem passes_of_lastE (hd : N.signalCount ≤ 2 ^ d) (hU : ∀ t, (U t).length
     have hA' := hA'of ℓ hℓ t' h1 hna
     obtain ⟨hs, hc⟩ := hlane ℓ hℓ hA'
     have hbit := congrArg (Nat.testBit · ℓ) hecho
-    simp only [Nat.testBit_and, Nat.testBit_xor, testBit_mask hℓ, hA', Bool.true_xor,
-      Bool.not_false, Bool.true_and, echoWord, hs, Nat.zero_testBit] at hbit
+    simp only [Nat.testBit_and, Nat.testBit_xor, Nat.testBit_two_pow_sub_one, decide_eq_true hℓ,
+      hA', Bool.true_xor, Bool.not_false, Bool.true_and, echoWord, hs, Nat.zero_testBit] at hbit
     unfold Answers
     rw [(hconst (t' + 1) (by omega)).1, (hconst t' h1).1, hc t' h1]
     revert hbit
