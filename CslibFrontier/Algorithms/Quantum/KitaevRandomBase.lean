@@ -185,8 +185,8 @@ theorem measureProb_randomBaseCodes {W n : ℕ} {a b : List Bool}
   simp only [mem_filter, mem_univ, true_and, lsbValue_ofFn, glue_comp, hrec]
 
 /-- **The random base and Kitaev's circuit fit.** The random base codes for a base register at
-`t + n` and Kitaev's circuit with `t` controls around classical codes on `W ≥ t + 2 n` qubits are
-well formed on `W + n` qubits. -/
+`t + n` and Kitaev's circuit with `t` controls around well-formed codes on `W ≥ t + 2 n` qubits
+are well formed on `W + n` qubits. -/
 theorem wellFormed_randomBase_kitaevCodes {W n t : ℕ} (h : t + 2 * n ≤ W) (mask : List Bool)
     {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
     ∀ c ∈ (randomBaseCodes W (t + n) n).map (fun g => ⟨false, g⟩) ++ kitaevCodes t mask C,

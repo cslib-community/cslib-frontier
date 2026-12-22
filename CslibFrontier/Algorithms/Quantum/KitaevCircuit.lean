@@ -125,7 +125,7 @@ on the controls again. -/
   (hadamardCodes 0 t ++ C).map (fun g => ⟨false, g⟩) ++ sCodes t mask ++
     (hadamardCodes 0 t).map fun g => ⟨false, g⟩
 
-/-- Kitaev's circuit around classical codes on `W` qubits, with `t ≤ W` controls, is well
+/-- Kitaev's circuit around well-formed codes on `W` qubits, with `t ≤ W` controls, is well
 formed on `W` qubits. -/
 theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List Bool)
     {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
