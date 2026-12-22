@@ -10,14 +10,18 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClock
 public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-!
 # Native chronological predecessor header
 
-The private verifier packs the status and the PC or return value directly from
-the predecessor's two physical words. The same code reads the fixed initial
-row, the preceding local terminal row, or the incoming carry.
+The verifier decodes the status and the PC or return value from two consecutive
+fields of k cells. Each scan reads one as true and all other cells as false.
+The header uses the decoded values and does not check the binary-cell verdict.
+
+## Main results
+
+* `exec` decodes both fields and preserves memory.
+* `exec_row` identifies the two registers with the corresponding tick columns.
 
 ## References
 
@@ -31,7 +35,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Header
 
 open Clock
 
-/-- Pack the two adjacent fields without modifying their bit tape. -/
+/-- Decode the two adjacent fields in separate register banks. -/
 def code : Code .exact 16 :=
   PackedFieldScan.code.followedBy PackedFieldScan.code
 
