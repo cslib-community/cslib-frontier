@@ -37,6 +37,10 @@ import Mathlib.Analysis.Complex.ExponentialBounds
   (`sensitivity_average_unit`), each with tightness witnesses.
 * Continuous Laplace mechanism on `ℝ` ([Vadhan2016, Definition 1.2 & Theorem 1.3, p. 8]):
   `PairwiseClose` guessing bound, and failure when `σ = 0`, `B < GS_q`, `B < 0`, or `β = 0`.
+* OpenDP-style combinators (`Combinators.lean`): domain-narrowing clamping composed directly with
+  `boundedMeanTransformation`, end-to-end DP/RDP/zCDP bridges, heterogeneous `composeFin`,
+  history-dependent `adaptiveComposition`, and disjoint-partition parallel composition with
+  same-bucket distance-`2` tightness witness.
 -/
 
 namespace CslibFrontierTests.Privacy.DifferentialPrivacy
@@ -1237,27 +1241,18 @@ namespace CslibFrontierTests.Privacy.OpenDPCombinators
 open Cslib.Privacy
 open scoped ENNReal
 
-/-- Clamping narrows `Set.univ` to `[0, 10]^4` so `boundedMeanTransformation` achieves finite
-sensitivity `10 / 4`, whereas the unclamped empirical mean has unbounded sensitivity (counterexample
-at `0` vs `100`). -/
+/-- Clamping narrows `Set.univ` to `[0, 10]^4` so `boundedMeanTransformation` composes directly
+over `hammingMetric` with stability `10 / 4` at `d = 1`, whereas the unclamped empirical mean has
+unbounded sensitivity (counterexample at `0` vs `100`). -/
 example :
-    ∃ T : Transformation Set.univ Set.univ (adjMetric (HammingAdjacent (ι := Fin 4) (X := ℝ)))
-        absDistMetric,
-      T.stabilityMap () = (10 - 0) / 4 ∧
-      ¬ Sensitivity (HammingAdjacent (ι := Fin 4) (X := ℝ))
-          (fun x => (Fintype.card (Fin 4) : ℝ)⁻¹ * ∑ i, x i) (10 / 4) := by
-  let clampAdj : Transformation Set.univ {x : Fin 4 → ℝ | ∀ i, 0 ≤ x i ∧ x i ≤ 10}
-      (adjMetric (HammingAdjacent (ι := Fin 4) (X := ℝ)))
-      (adjMetric (HammingAdjacent (ι := Fin 4) (X := ℝ))) :=
-    { eval := (clampTransformation (Fin 4) 0 10 (by norm_num)).eval
-      mapsTo := (clampTransformation (Fin 4) 0 10 (by norm_num)).mapsTo
-      stabilityMap := id
-      stability := fun _ x y hx hy hxy =>
-        hammingAdjacent_iff_hammingDist_le_one.mpr
-          ((clampTransformation (Fin 4) 0 10 (by norm_num)).stability hx hy
-            (hammingAdjacent_iff_hammingDist_le_one.mp hxy)) }
-  let meanT := (boundedMeanTransformation (Fin 4) 0 10).comp clampAdj
-  refine ⟨meanT, by simp [meanT, Transformation.comp, boundedMeanTransformation], fun hsens => ?_⟩
+    let meanT := (boundedMeanTransformation (Fin 4) 0 10).comp
+      (clampTransformation (Fin 4) 0 10 (by norm_num))
+    meanT.stabilityMap 1 = (10 - 0) / 4 ∧
+    ¬ Sensitivity (HammingAdjacent (ι := Fin 4) (X := ℝ))
+        (fun x => (Fintype.card (Fin 4) : ℝ)⁻¹ * ∑ i, x i) (10 / 4) := by
+  intro meanT
+  refine ⟨by simp [meanT, Transformation.comp, clampTransformation, boundedMeanTransformation],
+    fun hsens => ?_⟩
   let x0 : Fin 4 → ℝ := fun _ => 0
   let x1 : Fin 4 → ℝ := Function.update x0 0 100
   have hbound := hsens (hammingAdjacent_update x0 0 100)
@@ -1315,26 +1310,8 @@ example :
           stability := fun _ x y _ _ hxy => by
             have h1 : Nat.dist (Finset.univ.filter fun i => x i = true).card
                 (Finset.univ.filter fun i => y i = true).card ≤ 1 := by
-              have hcard := rowCount_apply x true
-              have hcard' := rowCount_apply y true
-              have hle := histogramL1Dist_rowCount_le_two_mul_hammingDist x y
-              have hd : hammingDist x y ≤ 1 := hammingAdjacent_iff_hammingDist_le_one.mp hxy
-              have hdiff : rowCount x true + rowCount x false = 4 ∧
-                  rowCount y true + rowCount y false = 4 := by
-                have hwx := histogramWeight_rowCount x
-                have hwy := histogramWeight_rowCount y
-                simp only [histogramWeight, Fintype.sum_bool, Fintype.card_fin] at hwx hwy
-                exact ⟨hwx, hwy⟩
-              rw [← hcard, ← hcard']
-              have hsum : Nat.dist (rowCount x true) (rowCount y true) +
-                  Nat.dist (rowCount x false) (rowCount y false) ≤ 2 := by
-                have : histogramL1Dist (rowCount x) (rowCount y) =
-                    Nat.dist (rowCount x true) (rowCount y true) +
-                    Nat.dist (rowCount x false) (rowCount y false) := by
-                  simp [histogramL1Dist]
-                omega
-              simp only [Nat.dist] at hsum ⊢
-              omega
+              simpa only [rowCount_apply] using
+                natDist_rowCount_le_one_of_hammingAdjacent hxy true
             change |(((Finset.univ.filter fun i => x i = true).card : ℤ) : ℝ) -
               (((Finset.univ.filter fun i => y i = true).card : ℤ) : ℝ)| ≤ 1
             rw [abs_sub_le_iff]
@@ -1414,5 +1391,30 @@ example :
         norm_num)).differentiallyPrivate_of_pure ()
   · simp only [histogramL1Dist, filterHistogram, rowCount_apply, key, Fin.sum_univ_eight]
     decide
+
+/-- History-dependent `2`-round adaptive composition via `Measurement.adaptiveComposition` and
+`adaptiveBudget_eq_sum`: round `1` flips the exponential-mechanism target based on the parity of
+round `0`'s output, while the total pure-DP budget sums to `1`. -/
+example :
+    let step (hist : List Bool) :
+        Measurement (β := Bool) Set.univ (adjMetric (HammingAdjacent (ι := Fin 4) (X := Bool)))
+          pureDPMeasure.toPrivacyMeasure :=
+      (exponentialMeasurement Bool (1 / 2) (by norm_num)).compTransformation
+        (pointwiseQueryTransformation
+          (u := fun x b => if x 0 = (b ^^ (hist.headD false)) then 1 else 0) (Δ := 1)
+          fun _ _ _ r => by dsimp only; split_ifs <;> norm_num)
+    let Madapt := Measurement.adaptiveComposition step (fun _ _ => (1 / 2 : ℝ)) 2
+      (fun _ _ _ => by
+        change max (0 : ℝ) 1 * (1 / 2) ≤ 1 / 2
+        norm_num)
+    DifferentiallyPrivate (HammingAdjacent (ι := Fin 4) (X := Bool)) Madapt.eval 1 0 := by
+  intro step Madapt
+  have hbud : Madapt.privacyMap () = 1 := by
+    change adaptiveBudget pureDPMeasure (fun _ => (1 / 2 : ℝ)) 2 = 1
+    rw [adaptiveBudget_eq_sum pureDPMeasure rfl rfl]
+    norm_num [Finset.sum_range_succ]
+  have h := Madapt.differentiallyPrivate_of_pure ()
+  rw [hbud] at h
+  exact h
 
 end CslibFrontierTests.Privacy.OpenDPCombinators

@@ -31,9 +31,9 @@ together with:
   leaves expectations invariant when `g w y` is insensitive to `w e`.
 * `Cslib.Probability.PMF.combineFinsetElem`, `Cslib.Probability.PMF.piFintype_finset_eq_bind_erase`:
   peeling a single distinguished element `x₀ : I` out of `piFintype μ` over a `Finset α`.
-* `Cslib.Probability.PMF.piFintype_eq_bind_update`,
-  `Cslib.Probability.PMF.piFintype_eq_bind_update_pair`: peeling one or two distinguished
-  coordinates out of `piFintype μ`.
+* `Cslib.Probability.PMF.piFintype_comp_equiv`, `Cslib.Probability.PMF.piFintype_eq_bind_erase`,
+  `Cslib.Probability.PMF.piFintype_eq_bind_erase_pair`: reindexing and peeling one or two
+  distinguished coordinates out of `piFintype μ`.
 -/
 
 @[expose] public section
@@ -260,7 +260,7 @@ theorem piFintype_comp_equiv {E E' α : Type*} [Fintype E] [Fintype E']
 /-- Peeling one coordinate `e : E` out of `piFintype μ`: drawing from `piFintype μ` equals
 drawing `y` from `μ e` and splicing it into an independent draw from the remaining coordinates
 `{i : E // i ≠ e}`. -/
-theorem piFintype_eq_bind_update {E α : Type*} [Fintype E] [DecidableEq E]
+theorem piFintype_eq_bind_erase {E α : Type*} [Fintype E] [DecidableEq E]
     (μ : E → PMF α) (e : E) :
     piFintype μ =
       (μ e).bind fun y =>
@@ -293,7 +293,7 @@ theorem piFintype_eq_bind_update {E α : Type*} [Fintype E] [DecidableEq E]
 /-- Peeling two distinct coordinates `e₁ ≠ e₂` out of `piFintype μ`: drawing from `piFintype μ`
 equals drawing `(y₁, y₂)` independently from `μ e₁` and `μ e₂` and splicing them into an
 independent draw from `{i : E // i ≠ e₁ ∧ i ≠ e₂}`. -/
-theorem piFintype_eq_bind_update_pair {E α : Type*} [Fintype E] [DecidableEq E]
+theorem piFintype_eq_bind_erase_pair {E α : Type*} [Fintype E] [DecidableEq E]
     (μ : E → PMF α) {e₁ e₂ : E} (hne : e₁ ≠ e₂) :
     piFintype μ =
       ((μ e₁).bind fun y₁ => (μ e₂).bind fun y₂ => PMF.pure (y₁, y₂)).bind fun p =>
@@ -307,10 +307,10 @@ theorem piFintype_eq_bind_update_pair {E α : Type*} [Fintype E] [DecidableEq E]
       invFun := fun ⟨i, hi₁, hi₂⟩ => ⟨⟨i, hi₁⟩, fun h => hi₂ (congrArg Subtype.val h)⟩
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
-  rw [piFintype_eq_bind_update μ e₁]
+  rw [piFintype_eq_bind_erase μ e₁]
   simp only [PMF.bind_bind, PMF.pure_bind]
   refine congrArg ((μ e₁).bind) (funext fun y₁ => ?_)
-  rw [piFintype_eq_bind_update (fun i : {i : E // i ≠ e₁} => μ i.val) e₂', PMF.map_bind]
+  rw [piFintype_eq_bind_erase (fun i : {i : E // i ≠ e₁} => μ i.val) e₂', PMF.map_bind]
   refine congrArg ((μ e₂).bind) (funext fun y₂ => ?_)
   have hre : piFintype (fun j : {j : {i : E // i ≠ e₁} // j ≠ e₂'} => μ j.val.val) =
       (piFintype (fun i : {i : E // i ≠ e₁ ∧ i ≠ e₂} => μ i.val)).map fun w j => w (σ j) :=

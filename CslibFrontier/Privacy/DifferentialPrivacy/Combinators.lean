@@ -61,7 +61,7 @@ without introducing parallel privacy predicates.
 * `Cslib.Privacy.Measurement.differentiallyPrivate_of_pure`,
   `Cslib.Privacy.Measurement.differentiallyPrivate`,
   `Cslib.Privacy.Measurement.renyiDifferentiallyPrivate`,
-  `Cslib.Privacy.Measurement.zeroConcentratedDP`: exact bridges between OpenDP `Measurement`s and
+  `Cslib.Privacy.Measurement.zeroConcentratedDP`: sound bridges between OpenDP `Measurement`s and
   `Cslib.Privacy`'s existing DP, RDP, and zCDP predicates.
 * `Cslib.Privacy.composeFin_close`, `Cslib.Privacy.adaptiveComposition_close`,
   `Cslib.Privacy.composeBudget_eq_sum`, `Cslib.Privacy.composeBudget_approxDPMeasure`,
@@ -190,39 +190,6 @@ theorem ComposablePrivacyMeasure.prod {Γ : Type u} [Preorder Γ]
       (q₁.bind fun r₁ => q₂.bind fun r₂ => PMF.pure (r₁, r₂)) :=
   Q.bind_pair h₁ fun _ _ => h₂
 
-/-- Pure `ε`-differential privacy (`MaxDivergence`) as a `ComposablePrivacyMeasure`. -/
-@[expose] def pureDPMeasure : ComposablePrivacyMeasure.{0, v} ℝ where
-  Close ε p q := ∀ S : Set _, p.toOuterMeasure S ≤ ENNReal.ofReal (Real.exp ε) * q.toOuterMeasure S
-  mono hle _ _ h S := (h S).trans (by gcongr)
-  postProcess {R R' ε p q} K h := by
-    have hhs : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) p q ≤ 0 :=
-      (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
-        p q 0).mp fun S => by simpa only [add_zero] using h S
-    simpa only [add_zero] using
-      (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
-        (p.bind K) (q.bind K) 0).mpr ((Probability.PMF.hockeyStick_bind_le _ p q K).trans hhs)
-  zero := 0
-  close_self p S := by simp
-  comp := (· + ·)
-  bind_pair {R₁ R₂ ε₁ ε₂ p₁ q₁ K₁ K₂} h₁ h₂ := by
-    have h1 : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε₁)) p₁ q₁ ≤ 0 :=
-      (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top
-        p₁ q₁ 0).mp fun S => by simpa only [add_zero] using h₁ S
-    have h2 : ∀ r₁ ∈ p₁.support,
-        Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε₂)) (K₁ r₁) (K₂ r₁) ≤ 0 :=
-      fun r₁ hr₁ => (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le
-        ENNReal.ofReal_ne_top (K₁ r₁) (K₂ r₁) 0).mp fun S => by
-          simpa only [add_zero] using h₂ r₁ hr₁ S
-    have hhs : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (ε₁ + ε₂)))
-        (p₁.bind fun r₁ => (K₁ r₁).bind fun r₂ => PMF.pure (r₁, r₂))
-        (q₁.bind fun r₁ => (K₂ r₁).bind fun r₂ => PMF.pure (r₁, r₂)) ≤ 0 := by
-      rw [Real.exp_add, ENNReal.ofReal_mul (Real.exp_pos _).le]
-      exact (Probability.PMF.hockeyStick_bind_pair_le ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top
-        p₁ q₁ h2).trans (by simpa only [add_zero] using h1)
-    simpa only [add_zero] using
-      (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top _ _ 0).mpr
-        hhs
-
 /-- Approximate `(ε, δ)`-differential privacy (`ApproxMaxDivergence`) as a
 `ComposablePrivacyMeasure` ordered coordinatewise on `ℝ × ℝ≥0∞`. -/
 @[expose] def approxDPMeasure : ComposablePrivacyMeasure.{0, v} (ℝ × ℝ≥0∞) where
@@ -250,6 +217,22 @@ theorem ComposablePrivacyMeasure.prod {Γ : Type u} [Preorder Γ]
     rw [Real.exp_add, ENNReal.ofReal_mul (Real.exp_pos _).le]
     exact (Probability.PMF.hockeyStick_bind_pair_le ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top
       p₁ q₁ h2).trans (add_le_add h1 le_rfl)
+
+/-- Pure `ε`-differential privacy (`MaxDivergence`) as a `ComposablePrivacyMeasure`. -/
+@[expose] def pureDPMeasure : ComposablePrivacyMeasure.{0, v} ℝ where
+  Close ε p q := ∀ S : Set _, p.toOuterMeasure S ≤ ENNReal.ofReal (Real.exp ε) * q.toOuterMeasure S
+  mono hle _ _ h S := (h S).trans (by gcongr)
+  postProcess {R R' ε p q} K h S := by
+    have h' : approxDPMeasure.Close (ε, 0) p q := fun T => by simpa only [add_zero] using h T
+    simpa only [add_zero] using approxDPMeasure.postProcess K h' S
+  zero := 0
+  close_self p S := by simp
+  comp := (· + ·)
+  bind_pair {R₁ R₂ ε₁ ε₂ p₁ q₁ K₁ K₂} h₁ h₂ S := by
+    have h1 : approxDPMeasure.Close (ε₁, 0) p₁ q₁ := fun T => by simpa only [add_zero] using h₁ T
+    have h2 : ∀ r₁ ∈ p₁.support, approxDPMeasure.Close (ε₂, 0) (K₁ r₁) (K₂ r₁) :=
+      fun r₁ hr₁ T => by simpa only [add_zero] using h₂ r₁ hr₁ T
+    simpa only [approxDPMeasure, add_zero] using approxDPMeasure.bind_pair h1 h2 S
 
 /-- Order-`α` Rényi differential privacy (`1 < α`) as a `ComposablePrivacyMeasure`. -/
 @[expose] def renyiDPMeasure (α : ℝ) (hα : 1 < α) : ComposablePrivacyMeasure.{0, v} ℝ where
@@ -376,13 +359,11 @@ structure PrivacyMeasureMap {Γ₁ : Type u₁} {Γ₂ : Type u₂}
 @[expose] noncomputable def zcdpToApproxDPSharp (ε : ℝ) :
     PrivacyMeasureMap zcdpMeasure.toPrivacyMeasure approxDPMeasure.toPrivacyMeasure where
   toFun ρ := (ε, zcdpDelta ρ ε)
-  map_close {R ρ p q} h := by
-    have hz : ZeroConcentratedDP (fun b₁ b₂ : Bool => b₁ = false ∧ b₂ = true)
-        (fun b => bif b then q else p) ρ := by
-      refine ⟨h.1, ?_⟩
-      rintro _ _ ⟨rfl, rfl⟩ α hα
-      exact h.2 hα
-    exact hz.differentiallyPrivate_sharp ε ⟨rfl, rfl⟩
+  map_close {R ρ p q} h :=
+    (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top _ _ _).mpr
+      (le_zcdpDelta_iff.mpr fun α hα => by
+        simpa only [mul_comm ρ α] using Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp hα
+          (mul_nonneg h.1 (zero_lt_one.trans hα).le) ε (h.2 hα))
 
 end MeasureMaps
 
@@ -565,13 +546,10 @@ theorem composeBudget_eq_sum {Γ : Type u} [Preorder Γ] [AddCommMonoid Γ]
     rw [composeBudget, hc, Fin.sum_univ_succ, composeBudget_eq_sum Q hz hc]
 
 /-- `composeBudget` for `approxDPMeasure` sums `ε` and `δ` coordinatewise. -/
-theorem composeBudget_approxDPMeasure :
-    ∀ {k : ℕ} (g : Fin k → ℝ × ℝ≥0∞),
-      composeBudget approxDPMeasure g = (∑ i : Fin k, (g i).1, ∑ i : Fin k, (g i).2)
-  | 0, _ => by simp [composeBudget, approxDPMeasure]
-  | k + 1, g => by
-    rw [composeBudget, composeBudget_approxDPMeasure (fun i => g i.succ)]
-    simp [approxDPMeasure, Fin.sum_univ_succ]
+theorem composeBudget_approxDPMeasure {k : ℕ} (g : Fin k → ℝ × ℝ≥0∞) :
+    composeBudget approxDPMeasure g = (∑ i : Fin k, (g i).1, ∑ i : Fin k, (g i).2) := by
+  rw [composeBudget_eq_sum approxDPMeasure rfl rfl]
+  exact Prod.ext (Prod.fst_sum) (Prod.snd_sum)
 
 /-- **Heterogeneous `k`-fold batch composition theorem** for any `ComposablePrivacyMeasure`:
 independent draws `piFin p` and `piFin q` with coordinatewise `Q.Close (g i) (p i) (q i)` satisfy
@@ -621,25 +599,22 @@ theorem adaptiveBudget_eq_sum {Γ : Type u} [Preorder Γ] [AddCommMonoid Γ]
     rw [adaptiveBudget, hc, Finset.sum_range_succ, adaptiveBudget_eq_sum Q hz hc g k]
 
 /-- `adaptiveBudget` for `approxDPMeasure` sums round budgets coordinatewise. -/
-theorem adaptiveBudget_approxDPMeasure (g : ℕ → ℝ × ℝ≥0∞) :
-    ∀ k : ℕ,
-      adaptiveBudget approxDPMeasure g k =
-        (∑ i ∈ Finset.range k, (g i).1, ∑ i ∈ Finset.range k, (g i).2)
-  | 0 => by simp [adaptiveBudget, approxDPMeasure]
-  | k + 1 => by
-    rw [adaptiveBudget, adaptiveBudget_approxDPMeasure g k]
-    simp [approxDPMeasure, Finset.sum_range_succ]
+theorem adaptiveBudget_approxDPMeasure (g : ℕ → ℝ × ℝ≥0∞) (k : ℕ) :
+    adaptiveBudget approxDPMeasure g k =
+      (∑ i ∈ Finset.range k, (g i).1, ∑ i ∈ Finset.range k, (g i).2) := by
+  rw [adaptiveBudget_eq_sum approxDPMeasure rfl rfl]
+  exact Prod.ext (Prod.fst_sum) (Prod.snd_sum)
 
 /-- **`k`-round adaptive sequential composition theorem** for any `ComposablePrivacyMeasure`:
-if every round `i < k` is `bound i d`-close on `m.Close d`-close inputs in `D`, the `k`-round
-transcript `Privacy.adaptiveComposition` is `adaptiveBudget Q (fun i => bound i d) k`-close. -/
+if every round `i < k` is `bound i`-close at input distance `d` on `D`, the `k`-round transcript
+`Privacy.adaptiveComposition` is `adaptiveBudget Q bound k`-close. -/
 theorem adaptiveComposition_close {β : Type v}
     (M : List β → Measurement (β := β) D m Q.toPrivacyMeasure)
-    (bound : ℕ → Δ → Γ) (k : ℕ)
-    (hbound : ∀ history : List β, history.length < k → ∀ d,
-      (M history).privacyMap d ≤ bound history.length d)
-    {d : Δ} {x y : α} (hx : x ∈ D) (hy : y ∈ D) (hxy : m.Close d x y) :
-    Q.Close (adaptiveBudget Q (fun i => bound i d) k)
+    (bound : ℕ → Γ) (k : ℕ) {d : Δ}
+    (hbound : ∀ history : List β, history.length < k →
+      (M history).privacyMap d ≤ bound history.length)
+    {x y : α} (hx : x ∈ D) (hy : y ∈ D) (hxy : m.Close d x y) :
+    Q.Close (adaptiveBudget Q bound k)
       (Privacy.adaptiveComposition (fun history => (M history).eval) k x)
       (Privacy.adaptiveComposition (fun history => (M history).eval) k y) := by
   induction k with
@@ -649,7 +624,7 @@ theorem adaptiveComposition_close {β : Type v}
     have ih' := ih fun h hl => hbound h (Nat.lt_succ_of_lt hl)
     have hpair := Q.bind_pair ih' fun hist hsupp => by
       have hlen := length_of_mem_support_adaptiveComposition (fun h => (M h).eval) k x hsupp
-      exact Q.mono (hlen ▸ hbound hist (hlen ▸ k.lt_succ_self) d) ((M hist).privacy hx hy hxy)
+      exact Q.mono (hlen ▸ hbound hist (hlen ▸ k.lt_succ_self)) ((M hist).privacy hx hy hxy)
     have hmap := Q.map (fun p : List β × β => p.2 :: p.1) hpair
     rw [adaptiveComposition_succ_eq_map, adaptiveComposition_succ_eq_map]
     simpa only [monad_bind_eq_bind, monad_pure_eq_pure, adaptiveBudget] using hmap
@@ -666,7 +641,8 @@ theorem adaptiveComposition_close {β : Type v}
     Measurement (β := List β) D m Q.toPrivacyMeasure where
   eval := Privacy.adaptiveComposition (fun history => (M history).eval) k
   privacyMap d := adaptiveBudget Q (fun i => bound i d) k
-  privacy _ _ _ hx hy hxy := adaptiveComposition_close M bound k hbound hx hy hxy
+  privacy d _ _ hx hy hxy :=
+    adaptiveComposition_close M (fun i => bound i d) k (fun hist hl => hbound hist hl d) hx hy hxy
 
 end SequentialComposition
 
@@ -868,7 +844,7 @@ private theorem piFintype_close_of_eq_except_one {κ R : Type v} {Γ : Type u}
     {μ ν : κ → PMF R} (k₀ : κ) (heq : ∀ k ≠ k₀, μ k = ν k) (hk₀ : Q.Close g (μ k₀) (ν k₀)) :
     Q.Close g (Probability.PMF.piFintype μ) (Probability.PMF.piFintype ν) := by
   classical
-  rw [Probability.PMF.piFintype_eq_bind_update μ k₀, Probability.PMF.piFintype_eq_bind_update ν k₀]
+  rw [Probability.PMF.piFintype_eq_bind_erase μ k₀, Probability.PMF.piFintype_eq_bind_erase ν k₀]
   have hrest : (fun i : {i : κ // i ≠ k₀} => μ i.val) = fun i : {i : κ // i ≠ k₀} => ν i.val :=
     funext fun i => heq i.val i.property
   rw [hrest]
@@ -881,8 +857,8 @@ private theorem piFintype_close_of_eq_except_two {κ R : Type v} {Γ : Type u}
     (hk₁ : Q.Close g₁ (μ k₁) (ν k₁)) (hk₂ : Q.Close g₂ (μ k₂) (ν k₂)) :
     Q.Close (Q.comp g₁ g₂) (Probability.PMF.piFintype μ) (Probability.PMF.piFintype ν) := by
   classical
-  rw [Probability.PMF.piFintype_eq_bind_update_pair μ hne,
-    Probability.PMF.piFintype_eq_bind_update_pair ν hne]
+  rw [Probability.PMF.piFintype_eq_bind_erase_pair μ hne,
+    Probability.PMF.piFintype_eq_bind_erase_pair ν hne]
   have hrest : (fun i : {i : κ // i ≠ k₁ ∧ i ≠ k₂} => μ i.val) =
       fun i : {i : κ // i ≠ k₁ ∧ i ≠ k₂} => ν i.val :=
     funext fun i => heq i.val i.property.1 i.property.2
@@ -954,40 +930,6 @@ theorem parallelPartition_close {X : Type*} {κ R : Type v} {Γ : Type u}
   privacyMap _ := g
   privacy _ _ _ _ _ hadj := parallelPartition_close key M g hg hadj
 
-private theorem rowCount_update_eq_of_ne {ι X : Type*} [Fintype ι] [DecidableEq X]
-    {x y : ι → X} (hxy : HammingAdjacent x y) {i : ι} (hi : x i ≠ y i) {a : X}
-    (ha1 : a ≠ x i) (ha2 : a ≠ y i) : rowCount x a = rowCount y a := by
-  simp only [rowCount_apply]
-  congr 1
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  rcases eq_or_ne j i with rfl | hji
-  · exact ⟨fun h => absurd h.symm ha1, fun h => absurd h.symm ha2⟩
-  · rw [hxy.eq_of_ne hi hji]
-
-private theorem natDist_rowCount_le_one_of_hammingAdjacent {ι X : Type*} [Fintype ι]
-    [DecidableEq X] {x y : ι → X} (hxy : HammingAdjacent x y) {i : ι} (hi : x i ≠ y i) (a : X) :
-    Nat.dist (rowCount x a) (rowCount y a) ≤ 1 := by
-  classical
-  have hcard : ∀ z : ι → X, rowCount z a =
-      (if z i = a then 1 else 0) + (Finset.univ.erase i |>.filter (fun j => z j = a)).card := by
-    intro z
-    rw [rowCount_apply]
-    conv_lhs => rw [← Finset.insert_erase (Finset.mem_univ i)]
-    rw [Finset.filter_insert]
-    split_ifs with hz
-    · rw [Finset.card_insert_of_notMem (by simp), add_comm]
-    · simp
-  have herase : (Finset.univ.erase i |>.filter (fun j => x j = a)) =
-      (Finset.univ.erase i |>.filter (fun j => y j = a)) := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true]
-    exact ⟨fun ⟨hji, hx⟩ => ⟨hji, hxy.eq_of_ne hi hji ▸ hx⟩,
-      fun ⟨hji, hy⟩ => ⟨hji, (hxy.eq_of_ne hi hji).symm ▸ hy⟩⟩
-  rw [hcard x, hcard y, herase]
-  simp only [Nat.dist]
-  split_ifs <;> omega
-
 /-- **Disjoint-partition parallel composition theorem (row-replacement adjacency):** under
 `HammingAdjacent`, changing one row either modifies a single bucket by `histogramL1Dist ≤ 2`
 (when `key (x i) = key (y i)`, bounded by `hg₂`) or modifies two distinct buckets each by
@@ -1020,7 +962,7 @@ theorem parallelPartition_rowCount_close {ι X : Type*} {κ R : Type v} {Γ : Ty
       funext a
       simp only [filterHistogram]
       split_ifs with hka
-      · exact rowCount_update_eq_of_ne hxy hi (fun h => hk1 (hka ▸ congrArg key h))
+      · exact rowCount_eq_of_ne_of_hammingAdjacent hxy hi (fun h => hk1 (hka ▸ congrArg key h))
           (fun h => hk2 (hka ▸ congrArg key h))
       · rfl
     by_cases hsame : key (x i) = key (y i)
@@ -1040,7 +982,7 @@ theorem parallelPartition_rowCount_close {ι X : Type*} {κ R : Type v} {Γ : Ty
         unfold histogramL1Dist filterHistogram
         rw [Finset.sum_eq_single c]
         · simp only [hkc, ↓reduceIte]
-          exact natDist_rowCount_le_one_of_hammingAdjacent hxy hi c
+          exact natDist_rowCount_le_one_of_hammingAdjacent hxy c
         · intro a _ hac
           split_ifs with hka
           · have ha1 : a ≠ x i := by
@@ -1051,7 +993,7 @@ theorem parallelPartition_rowCount_close {ι X : Type*} {κ R : Type v} {Γ : Ty
               rcases hcase with ⟨_, hne⟩ | ⟨rfl, _⟩
               · intro h; exact hne (h ▸ hka)
               · exact hac
-            rw [rowCount_update_eq_of_ne hxy hi ha1 ha2, Nat.dist_self]
+            rw [rowCount_eq_of_ne_of_hammingAdjacent hxy hi ha1 ha2, Nat.dist_self]
           · simp
         · simp
       have hd1 := hbuck (key (x i)) (x i) rfl (Or.inl ⟨rfl, Ne.symm hsame⟩)
@@ -1117,33 +1059,39 @@ bounded-range domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`, `1`-stable under `h
     (hammingDist_comp_le_hammingDist (fun _ r => max a (min b r))).trans hxy
 
 /-- Bounded empirical mean transformation on the clamped domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`:
-maps `HammingAdjacent` tables to `absDistMetric` with stability `(b - a) / |ι|`. -/
+maps `hammingMetric ι ℝ` distance `d` to `absDistMetric` with stability `d * (b - a) / |ι|`,
+composing directly with `clampTransformation` and `mapRowsTransformation`. -/
 @[expose] noncomputable def boundedMeanTransformation (ι : Type*) [Fintype ι] [Nonempty ι]
     (a b : ℝ) :
     Transformation {x : ι → ℝ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
-      (adjMetric (HammingAdjacent (ι := ι) (X := ℝ))) absDistMetric where
+      (hammingMetric ι ℝ) absDistMetric where
   eval x := (Fintype.card ι : ℝ)⁻¹ * ∑ i, x i
   mapsTo _ _ := Set.mem_univ _
-  stabilityMap _ := (b - a) / Fintype.card ι
-  stability _ x y hx hy hxy := by
+  stabilityMap d := (d : ℝ) * (b - a) / Fintype.card ι
+  stability d x y hx hy hxy := by
+    classical
     have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-    by_cases heq : x = y
-    · subst heq
-      change |((Fintype.card ι : ℝ)⁻¹ * ∑ i, x i) - ((Fintype.card ι : ℝ)⁻¹ * ∑ i, x i)| ≤ _
-      rw [sub_self, abs_zero]
-      obtain ⟨i₀⟩ := ‹Nonempty ι›
-      have hab : a ≤ b := (hx i₀).1.trans (hx i₀).2
-      exact div_nonneg (sub_nonneg.mpr hab) hcard_pos.le
-    · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-      have hsum : ∑ j, x j - ∑ j, y j = x i - y i := by
-        rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
-        · intro j _ hji; rw [hxy.eq_of_ne hi hji, sub_self]
-        · simp
-      change |((Fintype.card ι : ℝ)⁻¹ * ∑ j, x j) - ((Fintype.card ι : ℝ)⁻¹ * ∑ j, y j)| ≤ _
-      rw [← mul_sub, hsum, abs_mul, abs_inv, abs_of_pos hcard_pos, inv_mul_eq_div]
-      refine div_le_div_of_nonneg_right ?_ hcard_pos.le
-      rw [abs_sub_le_iff]
-      constructor <;> linarith [(hx i).1, (hx i).2, (hy i).1, (hy i).2]
+    obtain ⟨i₀⟩ := ‹Nonempty ι›
+    have hab : 0 ≤ b - a := sub_nonneg.mpr ((hx i₀).1.trans (hx i₀).2)
+    have hsub : ∑ i, (x i - y i) = ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i) :=
+      (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hi
+        rw [hi, sub_self]).symm
+    have hsum_abs : |∑ i, (x i - y i)| ≤ (d : ℝ) * (b - a) := by
+      rw [hsub]
+      calc |∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i)|
+          ≤ ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), |x i - y i| :=
+              Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _i ∈ Finset.univ.filter (fun i => x i ≠ y i), (b - a) :=
+              Finset.sum_le_sum fun i _ => abs_sub_le_iff.mpr
+                ⟨by linarith [(hx i).2, (hy i).1], by linarith [(hy i).2, (hx i).1]⟩
+        _ = (hammingDist x y : ℝ) * (b - a) := by
+              rw [Finset.sum_const, nsmul_eq_mul]; rfl
+        _ ≤ (d : ℝ) * (b - a) := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hxy) hab
+    change |((Fintype.card ι : ℝ)⁻¹ * ∑ j, x j) - ((Fintype.card ι : ℝ)⁻¹ * ∑ j, y j)| ≤ _
+    rw [← mul_sub, ← Finset.sum_sub_distrib, abs_mul, abs_inv, abs_of_pos hcard_pos,
+      inv_mul_eq_div]
+    exact div_le_div_of_nonneg_right hsum_abs hcard_pos.le
 
 /-- Record-mapping transformation `mapHistogram f` on histograms, `1`-stable under
 `symmetricDistanceMetric` [GaboardiHayVadhan2024, §2.1, eq. (1)]. -/
