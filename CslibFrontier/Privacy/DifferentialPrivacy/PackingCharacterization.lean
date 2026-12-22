@@ -50,7 +50,7 @@ This module formalizes [Vadhan2016, §5.2, Theorems 5.14 and 5.15]:
      `Ω(log (1 / δ))` whenever `δ ≪ ε`.)*
 
 2. **Packing characterization of pure-DP sample complexity** ([Vadhan2016, §5.2, Theorem 5.15,
-   printed pp. 44–45 / PDF pp. 45–46]): for a nonempty finite universe `X` and finite query family
+   printed pp. 44–45 / PDF pp. 45–46]): for any nonempty universe `X` and finite query family
    `q : Q → X → Bool`, let `queryPolytope q = convexHull ℝ (Set.range (vertexVec q))` be the query
    answer polytope `K ⊆ Q → ℝ`, equipped with the `ℓ∞` sup-metric (`Pi.pseudoMetricSpace`),
    and let `Cslib.Metric.packingNumber (queryPolytope q) β` be its `ℓ∞` `β`-packing number
@@ -223,24 +223,6 @@ private theorem one_le_packingNumber_queryPolytope [Nonempty X] [Fintype Q] (q :
   simpa using Cslib.Metric.card_le_packingNumber (P := {vertexVec q w₀}) (ε := β)
     (fun _ h => Finset.mem_singleton.mp h ▸ subset_convexHull ℝ _ ⟨w₀, rfl⟩) (by simp)
 
-/-- Padding an `m`-row dataset `y : Fin m → X` to `ι → X` via `pos : Fin m ↪ ι` with filler `w₀`. -/
-private noncomputable def padDataset {m : ℕ} (pos : Fin m ↪ ι) (w₀ : X)
-    (y : Fin m → X) : ι → X :=
-  Function.extend pos y (fun _ => w₀)
-
-private theorem hammingDist_padDataset_le [Fintype ι] [DecidableEq X] {m : ℕ}
-    (pos : Fin m ↪ ι) (w₀ : X) (y : Fin m → X) :
-    hammingDist (padDataset pos w₀ y) (fun _ => w₀) ≤ m := by
-  classical
-  unfold hammingDist
-  calc (Finset.univ.filter fun i => padDataset pos w₀ y i ≠ w₀).card
-      ≤ (Finset.univ.map pos).card := Finset.card_le_card fun i hi => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map] at hi ⊢
-        by_contra hnot
-        push Not at hnot
-        exact hi (Function.extend_apply' _ _ _ (by rintro ⟨k, rfl⟩; exact hnot k rfl))
-    _ = m := by simp
-
 private theorem countingQueryVec_padDataset_sub [Fintype ι] {m : ℕ} (hm : 0 < m)
     (pos : Fin m ↪ ι) (q : Q → X → Bool) (w₀ : X) (y₁ y₂ : Fin m → X) (j : Q) :
     countingQueryVec q (padDataset pos w₀ y₁) j - countingQueryVec q (padDataset pos w₀ y₂) j =
@@ -257,11 +239,11 @@ private theorem countingQueryVec_padDataset_sub [Fintype ι] {m : ℕ} (hm : 0 <
       ext i
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union, Finset.mem_map,
         Finset.mem_sdiff]
-      by_cases h : ∃ k : Fin m, pos k = i
+      by_cases h : i ∈ Set.range pos
       · obtain ⟨k, rfl⟩ := h
-        simp [padDataset, pos.injective.extend_apply, pos.injective.eq_iff]
+        simp [pos.injective.eq_iff]
       · have hnot : ∀ k : Fin m, ¬ pos k = i := fun k hk => h ⟨k, hk⟩
-        simp [padDataset, hnot]
+        simp [padDataset_apply_of_notMem_range _ _ _ h, hnot]
     have hdisj : Disjoint ((Finset.univ.filter fun k : Fin m => q j (y k) = true).map pos)
         ((Finset.univ \ Finset.univ.map pos).filter fun i => q j w₀ = true) :=
       Finset.disjoint_left.mpr fun i hi1 hi2 => by
@@ -278,10 +260,10 @@ private theorem countingQueryVec_padDataset_of_false [Fintype ι] {m : ℕ} (hm 
       ((m : ℝ) / Fintype.card ι) * countingQueryVec q y j := by
   have hpad0 : padDataset pos w₀ (fun _ => w₀) = fun _ => w₀ :=
     funext fun i => by
-      by_cases h : ∃ k, pos k = i
+      by_cases h : i ∈ Set.range pos
       · obtain ⟨k, rfl⟩ := h
-        simp [padDataset, pos.injective.extend_apply]
-      · simp [padDataset, Function.extend_apply' _ _ _ h]
+        simp
+      · exact padDataset_apply_of_notMem_range pos w₀ _ h
   have hsub := countingQueryVec_padDataset_sub hm pos q w₀ y (fun _ => w₀) j
   rw [hpad0] at hsub
   simpa [countingQueryVec, hj] using hsub
@@ -355,7 +337,8 @@ theorem card_mul_le_of_distinguishing [Fintype ι] [Nonempty ι] [Fintype X]
     linarith [ha j, ha' j]
   simpa only [Finset.card_univ] using
     hM.card_mul_le_of_hammingDist_le (Finset.univ : Finset X) (fun _ => w₀) x (m := m)
-      (fun w _ => hammingDist_padDataset_le pos w₀ (fun _ => w)) hdisj (fun w _ => hacc _)
+      (fun w _ => by simpa only [Fintype.card_fin] using
+        hammingDist_padDataset_le pos w₀ (fun _ => w)) hdisj (fun w _ => hacc _)
 
 /-- **Packing lower bound for non-redundant counting queries, pure DP**
 ([Vadhan2016, §5.2, Theorem 5.14, printed p. 43 / PDF p. 44]): for pure `(ε, 0)`-DP with `ε > 0`,
@@ -508,16 +491,9 @@ theorem DifferentiallyPrivate.shattered_card_le_of_accurate [Fintype ι] [Nonemp
     Option.some_injective _ (e.injective (Subtype.ext h))
   let enc (b : Fin s → Bool) : ι → X := padDataset pos w₀ (fun k => if b k then w k else w₀)
   have henc_adj : ∀ ⦃b b' : Fin s → Bool⦄, HammingAdjacent b b' →
-      HammingAdjacent (enc b) (enc b') := fun b b' hbb' i₁ hi₁ i₂ hi₂ => by
-    have hmem (i : ι) (hi : enc b i ≠ enc b' i) : ∃ k, pos k = i ∧ b k ≠ b' k := by
-      by_cases h : ∃ k, pos k = i
-      · obtain ⟨k, rfl⟩ := h
-        exact ⟨k, rfl, fun hbk =>
-          hi (by simp only [enc, padDataset, pos.injective.extend_apply, hbk])⟩
-      · exact absurd (by simp [enc, padDataset, Function.extend_apply' _ _ _ h]) hi
-    obtain ⟨k₁, rfl, hk₁⟩ := hmem i₁ hi₁
-    obtain ⟨k₂, rfl, hk₂⟩ := hmem i₂ hi₂
-    exact congrArg pos (hbb' hk₁ hk₂)
+      HammingAdjacent (enc b) (enc b') := fun b b' hbb' =>
+    hammingAdjacent_padDataset pos w₀ fun k₁ hk₁ k₂ hk₂ =>
+      hbb' (fun h => hk₁ (by simp [h])) (fun h => hk₂ (by simp [h]))
   have hexQ (S : Finset (Fin s)) :
       ∃ j : Q, (∀ k, q j (w k) = decide (k ∈ S)) ∧ q j w₀ = false := by
     obtain ⟨g, ⟨j, rfl⟩, hj⟩ := hW ((S.image w : Finset X) : Set X) fun _ hx => by
@@ -574,19 +550,42 @@ theorem DifferentiallyPrivate.shattered_card_le_of_accurate [Fintype ι] [Nonemp
   exact hs_bound
 
 /-- Every point `a ∈ queryPolytope q` can be approximated within `ℓ∞` error `< γ` by an `m`-row
-dataset whenever `m ≥ (16 / γ²) (2 d log (10 / γ) + log 8)` and every finite set shattered by
-`Set.range q` has cardinality at most `d` [Vadhan2016, §5.2, Theorem 5.15(1) proof, p. 44]. -/
-theorem exists_dataset_approx_mem_queryPolytope [Finite X] {q : Q → X → Bool} {d m : ℕ}
+dataset whenever `γ > 0`, `m ≥ (16 / γ²) (2 d log (10 / γ) + log 8)`, and every finite set
+shattered by `Set.range q` has cardinality at most `d`
+[Vadhan2016, §5.2, Theorem 5.15(1) proof, p. 44]. -/
+theorem exists_dataset_approx_mem_queryPolytope {q : Q → X → Bool} {d m : ℕ}
     (hVC : ∀ W : Finset X, SetShatters (Set.range q) ↑W → W.card ≤ d)
-    {γ : ℝ} (hγ : 0 < γ) (hγ10 : γ ≤ 10)
+    {γ : ℝ} (hγ : 0 < γ)
     (hm : 16 / γ ^ 2 * (2 * d * Real.log (10 / γ) + Real.log 8) ≤ m)
     {a : Q → ℝ} (ha : a ∈ queryPolytope q) :
     ∃ y : Fin m → X, ∀ j : Q, |countingQueryVec q y j - a j| < γ := by
   classical
-  have := Fintype.ofFinite X
-  set V : Finset (Q → ℝ) := Finset.univ.image (vertexVec q)
-  have haV : a ∈ convexHull ℝ (V : Set (Q → ℝ)) := by
-    simpa only [queryPolytope, V, Finset.coe_image, Finset.coe_univ, Set.image_univ] using ha
+  rcases lt_or_ge 1 γ with hγ1 | hγ1
+  · have hne : (Set.range (vertexVec q)).Nonempty := by
+      by_contra h
+      rw [queryPolytope, Set.not_nonempty_iff_eq_empty.mp h, convexHull_empty] at ha
+      exact ha
+    obtain ⟨_, ⟨w₀, rfl⟩⟩ := hne
+    refine ⟨fun _ => w₀, fun j => ?_⟩
+    have haI := mem_queryPolytope_Icc ha j
+    have hy0 : 0 ≤ countingQueryVec q (fun _ : Fin m => w₀) j := by
+      unfold countingQueryVec
+      positivity
+    have hy1 : countingQueryVec q (fun _ : Fin m => w₀) j ≤ 1 := by
+      rcases Nat.eq_zero_or_pos m with rfl | hm0
+      · simp [countingQueryVec]
+      · unfold countingQueryVec
+        rw [Fintype.card_fin]
+        refine (div_le_one (Nat.cast_pos.mpr hm0)).mpr ?_
+        exact_mod_cast (Finset.card_filter_le _ _).trans_eq (by simp)
+    have habs : |countingQueryVec q (fun _ : Fin m => w₀) j - a j| ≤ 1 :=
+      abs_le.mpr ⟨by linarith [haI.2], by linarith [haI.1]⟩
+    exact habs.trans_lt hγ1
+  have haV : ∃ V : Finset (Q → ℝ), (V : Set (Q → ℝ)) ⊆ Set.range (vertexVec q) ∧
+      a ∈ convexHull ℝ (V : Set (Q → ℝ)) := by
+    rw [queryPolytope, convexHull_eq_union_convexHull_finite_subsets] at ha
+    simpa only [Set.mem_iUnion, exists_prop] using ha
+  obtain ⟨V, hV, haV⟩ := haV
   rw [Finset.convexHull_eq] at haV
   obtain ⟨w, hw0, hw1, hcm⟩ := haV
   rw [Finset.centerMass_eq_of_sum_1 _ _ hw1] at hcm
@@ -594,34 +593,45 @@ theorem exists_dataset_approx_mem_queryPolytope [Finite X] {q : Q → X → Bool
     rw [← ENNReal.ofReal_sum_of_nonneg (fun v _ => hw0 v.val v.property), Finset.sum_coe_sort V w,
       hw1, ENNReal.ofReal_one]
   let D₀ : PMF V := PMF.ofFintype (fun v => ENNReal.ofReal (w v.val)) hD0_sum
-  have hpick (v : V) : ∃ x : X, vertexVec q x = v.val := by
-    obtain ⟨x, -, hx⟩ := Finset.mem_image.mp v.property
-    exact ⟨x, hx⟩
-  choose pick hpick_eq using hpick
-  let D : PMF X := D₀.map pick
-  let _ : MeasurableSpace X := ⊤
-  have _ : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
+  choose pick hpick_eq using fun v : V => hV v.property
+  have hpick_inj : Function.Injective pick := fun v₁ v₂ h =>
+    Subtype.ext ((hpick_eq v₁).symm.trans ((congrArg (vertexVec q) h).trans (hpick_eq v₂)))
+  let qV : Q → V → Bool := fun j v => q j (pick v)
+  have hVC_V : ∀ W' : Finset V, SetShatters (Set.range qV) ↑W' → W'.card ≤ d := fun W' hW' => by
+    rw [← Finset.card_image_of_injective W' hpick_inj]
+    refine hVC (W'.image pick) fun U hU => ?_
+    obtain ⟨_, ⟨j, rfl⟩, hj⟩ := hW' (pick ⁻¹' U ∩ ↑W') Set.inter_subset_right
+    refine ⟨q j, ⟨j, rfl⟩, Set.Subset.antisymm (fun x hx => ?_) (fun x hx => ?_)⟩
+    · obtain ⟨hxq, hximg⟩ := hx
+      obtain ⟨v, hvW, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hximg)
+      have hv : v ∈ qV j ⁻¹' {true} ∩ (W' : Set V) := ⟨hxq, hvW⟩
+      exact (hj ▸ hv).1
+    · obtain ⟨v, hvW, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp (hU hx))
+      have hv : v ∈ pick ⁻¹' U ∩ (W' : Set V) := ⟨hx, hvW⟩
+      exact ⟨(hj.symm ▸ hv).1, Finset.mem_coe.mpr (Finset.mem_image_of_mem pick hvW)⟩
+  let _ : MeasurableSpace V := ⊤
+  have _ : MeasurableSingletonClass V := ⟨fun _ => trivial⟩
   have hm' : uniformConvergenceSampleSize d γ (1 / 2) ≤ m := by
     simpa only [uniformConvergenceSampleSize, show (4 : ℝ) / (1 / 2) = 8 by norm_num] using hm
-  obtain ⟨y, hy⟩ := exists_isEpsApprox_of_uniformConvergenceSampleSize_le D.toMeasure hVC
-    hγ hγ10 (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (1 / 2 : ℝ) < 1) hm'
-  refine ⟨y, fun j => ?_⟩
-  have hmeas : (D.toMeasure {x | q j x = true}).toReal = a j := by
-    rw [PMF.toMeasure_apply_eq_toOuterMeasure_apply D trivial, PMF.toOuterMeasure_map_apply,
+  obtain ⟨z, hz⟩ := exists_isEpsApprox_of_uniformConvergenceSampleSize_le D₀.toMeasure hVC_V
+    hγ (by linarith) (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (1 / 2 : ℝ) < 1) hm'
+  refine ⟨fun k => pick (z k), fun j => ?_⟩
+  have hmeas : (D₀.toMeasure {v : V | qV j v = true}).toReal = a j := by
+    rw [PMF.toMeasure_apply_eq_toOuterMeasure_apply D₀ trivial,
       Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
     have hterm (v : V) :
-        (D₀ v).toReal * (if v ∈ pick ⁻¹' {x | q j x = true} then (1 : ℝ) else 0) =
+        (D₀ v).toReal * (if v ∈ {v : V | qV j v = true} then (1 : ℝ) else 0) =
           w v.val * v.val j := by
       have hD0v : (D₀ v).toReal = w v.val := ENNReal.toReal_ofReal (hw0 v.val v.property)
-      have hv : (if q j (pick v) = true then (1 : ℝ) else 0) = v.val j := by
-        simpa [vertexVec] using congrFun (hpick_eq v) j
+      have hv : (if qV j v = true then (1 : ℝ) else 0) = v.val j := by
+        simpa [vertexVec, qV] using congrFun (hpick_eq v) j
       simpa [hD0v] using congrArg (w v.val * ·) hv
-    calc ∑ v : V, (D₀ v).toReal * (if v ∈ pick ⁻¹' {x | q j x = true} then (1 : ℝ) else 0)
+    calc ∑ v : V, (D₀ v).toReal * (if v ∈ {v : V | qV j v = true} then (1 : ℝ) else 0)
         = ∑ v : V, w v.val * v.val j := Finset.sum_congr rfl fun v _ => hterm v
       _ = ∑ v ∈ V, w v * v j := Finset.sum_coe_sort V (fun v => w v * v j)
       _ = (∑ v ∈ V, w v • v) j := by simp [Finset.sum_apply]
       _ = a j := congrFun hcm j
-  simpa only [countingQueryVec, Fintype.card_fin, hmeas] using hy (q j) ⟨j, rfl⟩
+  simpa only [countingQueryVec, qV, Fintype.card_fin, hmeas] using hz (qV j) ⟨j, rfl⟩
 
 /-- **Padded-approximation packing step** ([Vadhan2016, §5.2, Theorem 5.15(1) proof, p. 45]):
 given a finite strictly `β`-separated set `S ⊆ Q → ℝ` where every `a ∈ S` is approximated within
@@ -682,7 +692,8 @@ theorem DifferentiallyPrivate.card_mul_le_of_packing_approx [Fintype ι] [Nonemp
     linarith [hv₁ j, hv₂ j]
   simpa only [Finset.card_univ, Fintype.card_coe] using
     hM.card_mul_le_of_hammingDist_le_of_pure (Finset.univ : Finset S) (fun _ => w₀) x (m := m)
-      (fun a _ => hammingDist_padDataset_le pos w₀ (y a)) hdisj (fun a _ => hacc (x a))
+      (fun a _ => by simpa only [Fintype.card_fin] using
+        hammingDist_padDataset_le pos w₀ (y a)) hdisj (fun a _ => hacc (x a))
 
 /-- If a pure `(ε, 0)`-DP mechanism (`ε ≤ 1`) answers a query family containing a nonconstant query
 within `α` with probability at least `4 / 5`, then `1 ≤ 2 α |ι|`. -/
@@ -705,9 +716,9 @@ private theorem one_le_two_mul_alpha_mul_card [Fintype ι] [Nonempty ι] {q : Q 
         simp only [countingQueryVec, ← Finset.sum_boole, ← sub_div, ← Finset.sum_sub_distrib]
         rw [Finset.sum_eq_single i₀ (fun i _ hi => by simp [x₁, hi]) (by simp), abs_div]
         cases h1 : q j₀ w₁ <;> cases h0 : q j₀ w₀ <;> simp_all [x₁, x₀]
-      have htri := abs_sub_le (countingQueryVec q x₁ j₀) (a j₀) (countingQueryVec q x₀ j₀)
-      rw [abs_sub_comm (countingQueryVec q x₁ j₀) (a j₀)] at htri
-      linarith [ha₁ j₀, ha₀ j₀, (lt_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mpr hlt]
+      linarith [abs_sub_comm (a j₀) (countingQueryVec q x₁ j₀) ▸ ha₁ j₀, ha₀ j₀,
+        abs_sub_le (countingQueryVec q x₁ j₀) (a j₀) (countingQueryVec q x₀ j₀),
+        (lt_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)).mpr hlt]
   have hsum : (M x₀).toOuterMeasure {a | ∀ j, |a j - countingQueryVec q x₁ j| ≤ α} +
       (4 / 5 : ℝ≥0∞) ≤ 1 :=
     (add_le_add ((M x₀).toOuterMeasure.mono hdisj.subset_compl_right) (hacc x₀)).trans_eq
@@ -722,14 +733,14 @@ private theorem one_le_two_mul_alpha_mul_card [Fintype ι] [Nonempty ι] {q : Q 
 
 /-- **Packing characterization of pure-DP sample complexity, lower bound**
 ([Vadhan2016, §5.2, Theorem 5.15(1), printed pp. 44–45 / PDF pp. 45–46]): for every `β > 0`, there
-is `α > 0` such that for every nonempty finite universe `X`, finite query family `q : Q → X → Bool`,
+is `α > 0` such that for every nonempty universe `X`, finite query family `q : Q → X → Bool`,
 nonempty dataset index `ι`, and `ε ∈ (0, 1]`, any `(ε, 0)`-DP mechanism answering every query in
 `q` within error `α` with probability at least `4 / 5` requires
 `Real.log (Cslib.Metric.packingNumber (queryPolytope q) β).toNat / (β * ε) ≤ Fintype.card ι`. -/
 theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
     ∃ α : ℝ, 0 < α ∧
       ∀ {X : Type u} {Q : Type v} {ι : Type w}
-        [Finite X] [Nonempty X] [Fintype Q] [Fintype ι] [Nonempty ι]
+        [Nonempty X] [Fintype Q] [Fintype ι] [Nonempty ι]
         (q : Q → X → Bool) (M : (ι → X) → PMF (Q → ℝ)) {ε : ℝ},
         0 < ε → ε ≤ 1 →
         DifferentiallyPrivate HammingAdjacent M ε 0 →
@@ -738,7 +749,7 @@ theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
         Real.log (Cslib.Metric.packingNumber (queryPolytope q) β).toNat / (β * ε) ≤
           Fintype.card ι := by
   rcases le_or_gt (1 : ℝ) β with hβ1 | hβ1
-  · refine ⟨1, zero_lt_one, fun {X Q ι} _ _ _ _ _ q _ {ε} _ _ _ _ => ?_⟩
+  · refine ⟨1, zero_lt_one, fun {X Q ι} _ _ _ _ q _ {ε} _ _ _ _ => ?_⟩
     simp [le_antisymm (packingNumber_queryPolytope_le_one q hβ1)
       (one_le_packingNumber_queryPolytope q β)]
   set L := Real.log (30 / β)
@@ -754,9 +765,9 @@ theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
   have hα_lt_64 : α < 1 / 64 :=
     (div_lt_div_iff₀ (by positivity) (by norm_num)).mpr (by nlinarith [sq_nonneg β])
   have hαβ2 : 2 * α ≤ β ^ 2 / 12 := by
-    rw [show 2 * α = 2 * β ^ 3 / (160000 * L) by ring]
+    rw [mul_div_assoc']
     exact (div_le_div_iff₀ (by positivity) (by norm_num)).mpr (by nlinarith [sq_nonneg β])
-  refine ⟨α, by positivity, fun {X Q ι} _ _ _ _ _ q M {ε} hε hε1 hM hacc => ?_⟩
+  refine ⟨α, by positivity, fun {X Q ι} _ _ _ _ q M {ε} hε hε1 hM hacc => ?_⟩
   set n := Fintype.card ι
   set Mcard := (Cslib.Metric.packingNumber (queryPolytope q) β).toNat
   have hlt := packingNumber_queryPolytope_lt_top q hβ
@@ -765,6 +776,7 @@ theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
     hM1 | hM2
   · simp [← hM1]
   obtain ⟨S, hScard_enat, hSK, hSsep⟩ := Cslib.Metric.exists_packing_of_lt_top hlt
+  have hScard : S.card = Mcard := by rw [← ENat.toNat_natCast S.card, hScard_enat]
   have ⟨j₀, w₁, w₂, hne⟩ : ∃ j₀ : Q, ∃ w₁ w₂ : X, q j₀ w₁ ≠ q j₀ w₂ := by
     by_contra! hconst
     have hsub : (Set.range (vertexVec q)).Subsingleton := by
@@ -772,7 +784,6 @@ theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
       exact funext fun j => by simp [vertexVec, hconst j w₁ w₂]
     have : S.card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb =>
       ((hsub.convex (𝕜 := ℝ)).convexHull_eq ▸ hsub) (hSK a ha) (hSK b hb)
-    have : S.card = Mcard := by rw [← ENat.toNat_natCast S.card, hScard_enat]
     omega
   have hα_n : 1 ≤ 2 * α * n := one_le_two_mul_alpha_mul_card hε1 hM hacc hne
   set d := ⌊128 * α * n⌋₊
@@ -780,33 +791,33 @@ theorem packingCharacterization_lower_bound {β : ℝ} (hβ : 0 < β) :
     W.eq_empty_or_nonempty.elim (fun h => h ▸ Nat.zero_le _) fun hWne =>
       Nat.le_floor (by nlinarith [hM.shattered_card_le_of_accurate hε1 hα_lt_64 hacc hW hWne])
   set m := ⌊β * n / 2⌋₊
-  have hm_ge : β * n / 4 ≤ m :=
-    by linarith [Nat.sub_one_lt_floor (β * n / 2), (by nlinarith : (4 : ℝ) ≤ β * n)]
+  have hm_ge : β * n / 4 ≤ m := by
+    linarith [Nat.sub_one_lt_floor (β * n / 2), (by nlinarith : (4 : ℝ) ≤ β * n)]
   have hm_pos : 0 < m := by exact_mod_cast (by nlinarith : (0 : ℝ) < m)
-  have hm_le_n : m ≤ n :=
-    by exact_mod_cast (Nat.floor_le (by positivity)).trans (by nlinarith : β * n / 2 ≤ n)
+  have hm_le_n : m ≤ n := by
+    exact_mod_cast (Nat.floor_le (by positivity)).trans (by nlinarith : β * n / 2 ≤ n)
   have hm_uc : 16 / (β / 3) ^ 2 * (2 * (d : ℝ) * Real.log (10 / (β / 3)) + Real.log 8) ≤ m := by
     have hd : (d : ℝ) ≤ 128 * α * n := Nat.floor_le (by positivity)
     have hsimp : 144 / β ^ 2 * (262 * α * n * L) = (37728 / 160000) * (β * n) := by
       dsimp only [α]
       field_simp [hβ.ne', (by linarith : L ≠ 0)]
       ring
-    rw [show 10 / (β / 3) = 30 / β by ring, show 16 / (β / 3) ^ 2 = 144 / β ^ 2 by field_simp; ring]
+    rw [show 10 / (β / 3) = 30 / β by ring, show 16 / (β / 3) ^ 2 = 144 / β ^ 2 by ring]
     nlinarith [mul_le_mul_of_nonneg_left (by nlinarith : 2 * (d : ℝ) * L + Real.log 8 ≤
       262 * α * n * L) (by positivity : (0 : ℝ) ≤ 144 / β ^ 2)]
+  have hα_m : 2 * α ≤ (m : ℝ) / Fintype.card ι * (β / 3) := by
+    rw [div_mul_eq_mul_div, le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
+    nlinarith
   have hpack := hM.card_mul_le_of_packing_approx (α := α) hSsep hm_pos hm_le_n
-    (fun a ha => exists_dataset_approx_mem_queryPolytope hVC (by positivity) (by linarith) hm_uc
-      (hSK a ha))
-    (by rw [div_mul_eq_mul_div, le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]; nlinarith) hacc
-  rw [show S.card = Mcard by rw [← ENat.toNat_natCast S.card, hScard_enat]] at hpack
+    (fun a ha => exists_dataset_approx_mem_queryPolytope hVC (by positivity) hm_uc (hSK a ha))
+    hα_m hacc
+  rw [hScard] at hpack
   ennreal_to_real at hpack
-  have hexp_half : (Mcard : ℝ) * (4 / 5) ≤ Real.exp (β * n * ε / 2) :=
-    hpack.trans (Real.exp_le_exp.mpr
-      (by nlinarith [Nat.floor_le (by positivity : (0 : ℝ) ≤ β * n / 2)]))
   have hM_le : (Mcard : ℝ) ≤ Real.exp (β * n * ε) := by
-    have hsq := pow_le_pow_left₀ (by positivity) hexp_half 2
-    rw [← Real.exp_natCast_mul, show ((2 : ℕ) : ℝ) * (β * n * ε / 2) = β * n * ε by
-      push_cast; ring] at hsq
+    have hsq := pow_le_pow_left₀ (by positivity) (hpack.trans (Real.exp_le_exp.mpr
+      (by nlinarith [Nat.floor_le (by positivity : (0 : ℝ) ≤ β * n / 2)] :
+        (m : ℝ) * ε ≤ β * n * ε / 2))) 2
+    rw [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_div_cancel₀ _ two_ne_zero] at hsq
     cast_nlinarith
   have hMpos : (0 : ℝ) < Mcard := Nat.cast_pos.mpr (by omega)
   exact (div_le_iff₀ (by positivity)).mpr (by real_log [hM_le])

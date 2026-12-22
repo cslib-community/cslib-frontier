@@ -55,10 +55,11 @@ register_result "vadhan2016-packing-characterization" where
     yields log (p (1 - exp (-ε)) / (2 δ.toReal)) / (2 ε |ι|), correcting Vadhan2016's ε-free \
     Ω(log (1 / δ) / (ε n)) term inherited from Theorem 5.13's missing m-factor on δ (which fails \
     when ε ≪ δ, e.g. under row subsampling at rate δ). Theorem 5.15 Part 1 \
-    (packingCharacterization_lower_bound) holds for every β > 0, nonempty finite X, finite Q, \
-    nonempty finite ι, and ε ∈ (0, 1] at success probability 4 / 5, discharging the VC \
+    (packingCharacterization_lower_bound) holds for every β > 0, arbitrary nonempty universe X, \
+    finite Q, nonempty finite ι, and ε ∈ (0, 1] at success probability 4 / 5, discharging the VC \
     sample-complexity step via reconstruction (shattered_card_le_of_accurate) and VC \
-    ε-approximations (exists_dataset_approx_mem_queryPolytope). Theorem 5.15 Part 2 \
+    ε-approximations (exists_dataset_approx_mem_queryPolytope, for arbitrary X and all γ > 0). \
+    Theorem 5.15 Part 2 \
     (packingCharacterization_upper_bound) holds for every α > 0, γ > 0, nonempty universe X, \
     finite Q, nonempty finite ι, and ε > 0 using the explicit netExponentialMechanism over an \
     internal β-net of queryPolytope q (via Cslib.Metric.internalCoveringNumber_le_packingNumber); \
