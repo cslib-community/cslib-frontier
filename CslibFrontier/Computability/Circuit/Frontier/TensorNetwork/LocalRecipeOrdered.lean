@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeMaps
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipePieces
-public import Mathlib.Data.List.GetD
 
 /-!
 # Assembling a recipe from independently numbered pieces
@@ -51,7 +50,8 @@ local notation "R" => LocalRecipe.mk h (fields.map (fieldSrc fields))
   refine Represents.ofMaps R eval v bank (mapOrder.trans (finCongr (by simp)))
     word ?_ ?_ ?_
   · intro z bits a
-    rw [← field, Fin.getElem_fin, List.getElem_map, List.getD_eq_getElem _ _ (order a).isLt]
+    rw [← field, Fin.getElem_fin, List.getElem_map, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem (order a).isLt]
     rfl
   · intro z bits u
     rw [old, Fin.getElem_fin, List.getElem_ofFn]
