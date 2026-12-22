@@ -126,7 +126,7 @@ example :
     (keys := id) Function.injective_id sparseExampleConfig_matching
   simpa [ZMod.card] using h
 
-/-! ### 2. Concrete-security bounds, instantiations, and sharpness separations -/
+/-! ### 3. Concrete-security bounds, instantiations, and sharpness separations -/
 
 section ConcreteSecurity
 
@@ -150,8 +150,7 @@ private theorem half_lt_one_sub_inv_eleven :
   rw [ZMod.card, lt_tsub_iff_left, one_div]
   exact (add_lt_add_left h (2 : ℝ≥0)⁻¹).trans_eq (by rw [← one_div, add_halves])
 
-/-- `encodeDist` instantiates to `0`-error obliviousness over `ZMod 11` with a non-vacuous
-admitted adversary class. -/
+/-- `encodeDist` instantiates to `0`-error obliviousness over `ZMod 11`. -/
 example :
     Game.IndistinguishableWithin
         (obliviousGame
@@ -160,12 +159,8 @@ example :
         obliviousIdealGame
         (fun (_ : ℕ) (_ : Unit) (_ : ObliviousAdversary (fun _ => ZMod 11) (fun _ => ZMod 11)
           (fun _ => Unit) (fun _ => 2) (fun _ => 3)) => True)
-        (fun _ _ => 0) ∧
-      True := by
-  let _w : ObliviousAdversary (fun _ => ZMod 11) (fun _ => ZMod 11) (fun _ => Unit)
-      (fun _ => 2) (fun _ => 3) :=
-    obliviousPredAdversary vandKeys2 0 fun _ => true
-  exact ⟨indistinguishableWithin_obliviousGame_encodeDist _ _ _, trivial⟩
+        (fun _ _ => 0) :=
+  indistinguishableWithin_obliviousGame_encodeDist _ _ _
 
 /-- Fixed target values break store obliviousness with advantage `1 - 11⁻¹ > 1 / 2` over `ZMod 11`.
 -/
@@ -306,25 +301,26 @@ example :
         ∀ q st, (q, st) ∈ (ProbComp.eval (adv.choose κ)).support →
           (vandermondeOKVS (ZMod 11) 4).RowsOutsideSpan q.keys q.evalKeys)
       (fun _ _ => 0) ∧
-    Within₂ 0 () (slackPredAdversary (fun _ => q₀) 0 fun u => decide (u 0 = 0)) ∧
+    Within₂ 0 ()
+      { choose := fun _ => pure (q₀, ()), distinguish := fun _ _ u => pure (decide (u 0 = 0)) } ∧
     Game.IndistinguishableWithin
       (slackConstEvalRealGame (fun _ => vandermondeOKVS (ZMod 11) 3) vandRinv23)
       slackEvalIdealGame
       (fun (κ : ℕ) (_ : Unit) adv =>
-        κ = 0 ∧ adv = slackPredAdversary (fun _ => q₁) 0 fun _ => true)
+        κ = 0 ∧ adv = { choose := fun _ => pure (q₁, ()), distinguish := fun _ _ _ => pure true })
       (fun _ _ => 0)) := by
   refine ⟨indistinguishableWithin_slackEvalGame_vandermonde _ (fun _ => by omega) _
       (fun _ _ _ hw q st hmem => hw q st hmem),
     indistinguishableWithin_slackEvalGame _ _ _ (fun _ _ _ hw q st hmem => hw q st hmem),
     ?_, ?_⟩
-  · simp only [slackPredAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff]
+  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
     rintro _ _ ⟨rfl, rfl⟩
     exact ⟨by decide, by decide⟩
   · refine indistinguishableWithin_slackConstEvalGame _ _ _ ?_
     intro κ _ adv ⟨hκ, hadv⟩ q st hmem
     subst hκ
     rw [hadv] at hmem
-    simp only [slackPredAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
     rcases hmem with ⟨rfl, rfl⟩
     refine ⟨mul_rightInvOrZero (vandermondeOKVS_exists_rightInv (by decide) (by omega)), 0, 0,
       rfl, vandermondeOKVS_rowsOutsideSpan ?_ ?_ ?_⟩
@@ -369,12 +365,12 @@ example :
     mul_rightInvOrZero (vandermondeOKVS_exists_rightInv (by decide) (by omega))
   refine ⟨?_, ?_, ?_⟩
   · exact not_indistinguishableWithin_slackEvalGame_vandermonde_rateOne _ _ _ (κ₀ := 0)
-      (r₀ := ()) (fun _ => ⟨![1, 2], 0, ![3]⟩) (by decide) rfl hR2 0 (fun _ _ _ => trivial) hlt
+      (r₀ := ()) (fun _ => ⟨![1, 2], 0, ![3]⟩) rfl hR2 0 (fun _ _ _ => trivial) hlt
   · exact not_indistinguishableWithin_slackEvalGame_of_colliding_evalKeys _ _ _ _ (κ₀ := 0)
       (r₀ := ()) (fun _ => ⟨![1, 2], 0, ![3, 3]⟩) (by decide : (0 : Fin 2) ≠ 1) rfl
       (fun _ _ _ => trivial) hlt
   · exact not_indistinguishableWithin_slackEvalGame_vandermonde_insufficientSlack _ _ _ (κ₀ := 0)
-      (r₀ := ()) (fun _ => ⟨![1, 2], 0, ![3, 4]⟩) (by decide) rfl hR3 (a₀ := 0) (a₁ := 1)
+      (r₀ := ()) (fun _ => ⟨![1, 2], 0, ![3, 4]⟩) rfl hR3 (a₀ := 0) (a₁ := 1)
       (by decide) (by decide) (fun _ _ _ => trivial) hlt
 
 end ConcreteSecurity

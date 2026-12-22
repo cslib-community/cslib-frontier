@@ -40,17 +40,17 @@ refutations:
    `indistinguishableWithin_slackEvalGame_vandermonde`,
    `indistinguishableWithin_slackConstEvalGame`)
    and `1 - |F|⁻¹` separations at rate `1` (`m = n`), colliding evaluation keys, and insufficient
-   slack (`m = n + 1` on `2` external keys).
+   slack (`m = n + 1` when `evalKeys a₀ ∉ Set.range keys`).
 
 ## Main definitions
 
-* `Cslib.Crypto.OKVS.ObliviousAdversary`, `Cslib.Crypto.OKVS.obliviousPredAdversary`,
-  `Cslib.Crypto.OKVS.obliviousGame`, `Cslib.Crypto.OKVS.obliviousIdealGame`
+* `Cslib.Crypto.OKVS.ObliviousAdversary`, `Cslib.Crypto.OKVS.obliviousGame`,
+  `Cslib.Crypto.OKVS.obliviousIdealGame`
 * `Cslib.Crypto.OKVS.EncodeQuery`, `Cslib.Crypto.OKVS.encodeCorrectnessFailGame`
 * `Cslib.Crypto.OKVS.sparseRankFailGame`
 * `Cslib.Crypto.OKVS.SlackInstance`, `Cslib.Crypto.OKVS.SlackAdversary`,
-  `Cslib.Crypto.OKVS.slackPredAdversary`, `Cslib.Crypto.OKVS.slackEvalRealGame`,
-  `Cslib.Crypto.OKVS.slackEvalIdealGame`, `Cslib.Crypto.OKVS.slackConstEvalRealGame`
+  `Cslib.Crypto.OKVS.slackEvalRealGame`, `Cslib.Crypto.OKVS.slackEvalIdealGame`,
+  `Cslib.Crypto.OKVS.slackConstEvalRealGame`
 
 ## Main results
 
@@ -89,32 +89,6 @@ namespace Cslib.Crypto.OKVS
 open Matrix Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-section SharedHelpers
-
-private theorem not_indistinguishableWithin_of_pure_true_and_ideal_le {Adv Resource : Type*}
-    {real ideal : Adv → ℕ → Game} {Within : ℕ → Resource → Adv → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ₀ : ℕ} {r₀ : Resource} {adv : Adv} {c : ℝ≥0}
-    (hreal : real adv κ₀ = PMF.pure true) (hideal : (ideal adv κ₀) true ≤ (c : ℝ≥0∞))
-    (hWithin : Within κ₀ r₀ adv) (hε : ε κ₀ r₀ < 1 - c) :
-    ¬ Game.IndistinguishableWithin real ideal Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt κ₀ r₀ adv hWithin ?_
-  have hsucc : (ideal adv κ₀).succProbability ≤ c := by
-    ennreal_to_nnreal [Game.succProbability] using hideal
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
-  exact hε.trans_le (tsub_le_tsub_left hsucc 1)
-
-private theorem uniform_map_pred_le_inv {α β : Type*} [Fintype α] [Nonempty α] [Fintype β]
-    [Nonempty β] (g : α → β) (hmap : (PMF.uniformOfFintype α).map g = PMF.uniformOfFintype β)
-    (p : β → Bool) (hsub : {y : β | p y = true}.Subsingleton) :
-    ((PMF.uniformOfFintype α).map (p ∘ g)) true ≤ (((Fintype.card β : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-  rw [show (PMF.uniformOfFintype α).map (p ∘ g) = ((PMF.uniformOfFintype α).map g).map p from
-      (PMF.map_comp g (PMF.uniformOfFintype α) p).symm,
-    hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton hsub).trans_eq ?_
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
-
-end SharedHelpers
-
 /-! ### 1. Affine-fiber obliviousness and correctness -/
 
 section AffineFiber
@@ -127,7 +101,7 @@ structure ObliviousAdversary (K R State : ℕ → Type*) (n m : ℕ → ℕ) whe
   distinguish : ∀ κ, State κ → (Fin (m κ) → R κ) → ProbComp Bool
 
 /-- Deterministic single-key-list adversary testing predicate `pred₀` at parameter `κ₀`. -/
-@[expose] def obliviousPredAdversary {K R : ℕ → Type*} {n m : ℕ → ℕ}
+private def obliviousPredAdversary {K R : ℕ → Type*} {n m : ℕ → ℕ}
     (keys : ∀ κ, Fin (n κ) → K κ) (κ₀ : ℕ) (pred₀ : (Fin (m κ₀) → R κ₀) → Bool) :
     ObliviousAdversary K R (fun _ => Unit) n m where
   chooseKeys κ := pure (keys κ, ())
@@ -209,11 +183,12 @@ theorem not_indistinguishableWithin_obliviousGame_of_fixed_values {K R Resource 
         true ≤ (((Fintype.card R : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     simp only [obliviousIdealGame, obliviousPredAdversary, pmf_norm, ↓reduceDIte]
     rw [show (fun P : Fin (m κ₀) → R => PMF.pure (pred P)) =
-      PMF.pure ∘ ((fun y => decide (y = v₀ i₀)) ∘ (fun P => (O κ₀).decode P (keys κ₀ i₀))) from
-      rfl, PMF.bind_pure_comp]
-    exact uniform_map_pred_le_inv _ hmap _ fun x hx y hy =>
-      (decide_eq_true_iff.mp hx).trans (decide_eq_true_iff.mp hy).symm
-  exact not_indistinguishableWithin_of_pure_true_and_ideal_le hreal hideal
+        PMF.pure ∘ ((fun y => decide (y = v₀ i₀)) ∘ (fun P => (O κ₀).decode P (keys κ₀ i₀)))
+        from rfl,
+      PMF.bind_pure_comp, ← PMF.map_comp _ (PMF.uniformOfFintype (Fin (m κ₀) → R)) _, hmap,
+      PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ← ENNReal.coe_natCast,
+      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal
     (hWithin _ rfl fun P => by simp only [obliviousPredAdversary, ↓reduceDIte, pred]) hε
 
 /-- **Nullspace-randomness separation (`PeelingOrder.peelingEncode`):** when `n κ₀ < m κ₀`,
@@ -255,11 +230,12 @@ theorem not_indistinguishableWithin_obliviousGame_of_peelingEncode {K F Resource
         κ₀) true ≤ (((Fintype.card F : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     simp only [obliviousIdealGame, obliviousPredAdversary, pmf_norm, ↓reduceDIte]
     rw [show (fun P : Fin (m κ₀) → F => PMF.pure (decide (P j₀ = 0))) =
-      PMF.pure ∘ ((fun y => decide (y = 0)) ∘ (fun P => P j₀)) from rfl, PMF.bind_pure_comp]
-    exact uniform_map_pred_le_inv (fun P : Fin (m κ₀) → F => P j₀)
-      (PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (m κ₀) => F) j₀) _
-      fun x hx y hy => (decide_eq_true_iff.mp hx).trans (decide_eq_true_iff.mp hy).symm
-  exact not_indistinguishableWithin_of_pure_true_and_ideal_le hreal hideal
+        PMF.pure ∘ ((fun y => decide (y = 0)) ∘ (fun P => P j₀)) from rfl,
+      PMF.bind_pure_comp, ← PMF.map_comp _ (PMF.uniformOfFintype (Fin (m κ₀) → F)) _,
+      PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (m κ₀) => F) j₀,
+      PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ← ENNReal.coe_natCast,
+      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal
     (hWithin j₀ hj₀ _ rfl fun P => by simp only [obliviousPredAdversary, ↓reduceDIte]) hε
 
 /-- Key-value query bundle `(keys, vals)` submitted in the OKVS decoding-correctness game. -/
@@ -519,7 +495,7 @@ structure SlackAdversary (K F State : ℕ → Type*) (n t : ℕ → ℕ) where
   distinguish : ∀ κ, State κ → (Fin (t κ) → F κ) → ProbComp Bool
 
 /-- Deterministic single-instance adversary testing predicate `pred₀` at parameter `κ₀`. -/
-@[expose] def slackPredAdversary {K F : ℕ → Type*} {n t : ℕ → ℕ}
+private def slackPredAdversary {K F : ℕ → Type*} {n t : ℕ → ℕ}
     (q : ∀ κ, SlackInstance (K κ) (F κ) (n κ) (t κ)) (κ₀ : ℕ)
     (pred₀ : (Fin (t κ₀) → F κ₀) → Bool) : SlackAdversary K F (fun _ => Unit) n t where
   choose κ := pure (q κ, ())
@@ -628,14 +604,15 @@ private theorem ideal_slack_update_le {K F : ℕ → Type*} {n t : ℕ → ℕ}
   · simpa only [Set.mem_preimage, Set.mem_singleton_iff] using hsub f
   · rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
 
-/-- **Rate-one no-slack separation (`m = n`):** for `vandermondeOKVS F (n κ₀)` on injective keys
-with zero values, every decoded value is `0`, breaking uniformity with advantage `1 - |F|⁻¹`. -/
+/-- **Rate-one no-slack separation (`m = n`):** for `vandermondeOKVS F (n κ₀)` with a right
+inverse `Rinv` and zero values, every decoded value is `0`, breaking uniformity with advantage
+`1 - |F|⁻¹`. -/
 theorem not_indistinguishableWithin_slackEvalGame_vandermonde_rateOne {F Resource : Type*}
     {n t : ℕ → ℕ} [Field F] [Fintype F] [DecidableEq F]
     (Rinv : ∀ κ, (Fin (n κ) → F) → Matrix (Fin (n κ)) (Fin (n κ)) F)
     (Within : ℕ → Resource → SlackAdversary (fun _ => F) (fun _ => F) (fun _ => Unit) n t → Prop)
     (ε : ℕ → Resource → ℝ≥0) {κ₀ : ℕ} {r₀ : Resource} (q : ∀ κ, SlackInstance F F (n κ) (t κ))
-    (hinj : Function.Injective (q κ₀).keys) (hvals : (q κ₀).vals = 0)
+    (hvals : (q κ₀).vals = 0)
     (hR : (vandermondeOKVS F (n κ₀)).rowMatrix (q κ₀).keys * Rinv κ₀ (q κ₀).keys = 1)
     (i₀ : Fin (t κ₀))
     (hWithin : ∀ adv : SlackAdversary (fun _ => F) (fun _ => F) (fun _ => Unit) n t,
@@ -651,16 +628,16 @@ theorem not_indistinguishableWithin_slackEvalGame_vandermonde_rateOne {F Resourc
     refine PMF.bind_eq_pure_of_forall_mem_support fun P hP => congrArg PMF.pure ?_
     have hmul : ((vandermondeOKVS F (n κ₀)).rowMatrix (q κ₀).keys) *ᵥ P = 0 := by
       simpa only [hvals] using (mem_support_encodeDist_iff hR (q κ₀).vals P).1 hP
+    have hdet : ((vandermondeOKVS F (n κ₀)).rowMatrix (q κ₀).keys).det *
+        (Rinv κ₀ (q κ₀).keys).det = 1 := by
+      rw [← Matrix.det_mul, hR, Matrix.det_one]
     have hinjM := Matrix.mulVec_injective_of_isUnit
-      ((Matrix.isUnit_iff_isUnit_det ((vandermondeOKVS F (n κ₀)).rowMatrix (q κ₀).keys)).2
-        (isUnit_iff_ne_zero.2 <| by
-          rw [vandermondeOKVS_rowMatrix]
-          exact det_vandermonde_ne_zero_iff.2 hinj))
+      ((Matrix.isUnit_iff_isUnit_det _).2 (isUnit_iff_ne_zero.2 (left_ne_zero_of_mul_eq_one hdet)))
     simp [pred, hinjM (hmul.trans (Matrix.mulVec_zero _).symm)]
   have hideal := ideal_slack_update_le q pred i₀ fun f s₁ hs₁ s₂ hs₂ => by
     simp only [Set.mem_ofPred_eq, pred, decide_eq_true_eq, Function.update_self] at hs₁ hs₂
     exact hs₁.trans hs₂.symm
-  exact not_indistinguishableWithin_of_pure_true_and_ideal_le hreal hideal
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal
     (hWithin _ rfl fun u => by simp only [slackPredAdversary, ↓reduceDIte, pred]) hε
 
 /-- **Colliding evaluation-key separation:** if `(q κ₀).evalKeys a₀ = (q κ₀).evalKeys a₁` with
@@ -668,10 +645,10 @@ theorem not_indistinguishableWithin_slackEvalGame_vandermonde_rateOne {F Resourc
 -/
 theorem not_indistinguishableWithin_slackEvalGame_of_colliding_evalKeys {K F : ℕ → Type*}
     {Resource : Type*} {n m t : ℕ → ℕ} [∀ κ, Ring (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, DecidableEq (F κ)] (O : ∀ κ, LinearOKVS (K κ) (F κ) (m κ))
+    (O : ∀ κ, LinearOKVS (K κ) (F κ) (m κ))
     (Rinv : ∀ κ, (Fin (n κ) → K κ) → Matrix (Fin (m κ)) (Fin (n κ)) (F κ))
     (Within : ℕ → Resource → SlackAdversary K F (fun _ => Unit) n t → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {κ₀ : ℕ} {r₀ : Resource}
+    (ε : ℕ → Resource → ℝ≥0) {κ₀ : ℕ} {r₀ : Resource} [DecidableEq (F κ₀)]
     (q : ∀ κ, SlackInstance (K κ) (F κ) (n κ) (t κ)) {a₀ a₁ : Fin (t κ₀)} (hne : a₀ ≠ a₁)
     (hcol : (q κ₀).evalKeys a₀ = (q κ₀).evalKeys a₁)
     (hWithin : ∀ adv : SlackAdversary K F (fun _ => Unit) n t,
@@ -687,7 +664,7 @@ theorem not_indistinguishableWithin_slackEvalGame_of_colliding_evalKeys {K F : �
     simp only [Set.mem_ofPred_eq, pred, decide_eq_true_eq, Function.update_of_ne hne,
       Function.update_self] at hs₁ hs₂
     exact hs₁.symm.trans hs₂
-  exact not_indistinguishableWithin_of_pure_true_and_ideal_le hreal hideal
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal
     (hWithin _ rfl fun u => by simp only [slackPredAdversary, ↓reduceDIte, pred]) hε
 
 private theorem vandermonde_zero_eval_relation {F : Type*} [Field F] {n : ℕ}
@@ -726,15 +703,16 @@ private theorem vandermonde_zero_eval_relation {F : Type*} [Field F] {n : ℕ}
     Polynomial.eval_prod, Polynomial.eval_X, Polynomial.eval_zero, sub_eq_zero, ← hev] at hev1
   exact hev1
 
-/-- **Insufficient-slack separation (`m = n + 1` on `2` external keys):** for `vandermondeOKVS`
-at `m = n + 1` encoding `0` on injective keys, any two evaluation points `a₀ ≠ a₁` with
-`evalKeys a₀ ∉ Set.range keys` satisfy a fixed linear relation with advantage `1 - |F|⁻¹`. -/
+/-- **Insufficient-slack separation (`m = n + 1`):** for `vandermondeOKVS` at `m = n + 1`
+encoding `0` with right inverse `Rinv`, any two evaluation indices `a₀ ≠ a₁` with
+`evalKeys a₀ ∉ Set.range keys` (and `a₁` unconstrained) are distinguishable via a fixed linear
+relation with advantage `1 - |F|⁻¹`. -/
 theorem not_indistinguishableWithin_slackEvalGame_vandermonde_insufficientSlack
     {F Resource : Type*} {n t : ℕ → ℕ} [Field F] [Fintype F] [DecidableEq F]
     (Rinv : ∀ κ, (Fin (n κ) → F) → Matrix (Fin (n κ + 1)) (Fin (n κ)) F)
     (Within : ℕ → Resource → SlackAdversary (fun _ => F) (fun _ => F) (fun _ => Unit) n t → Prop)
     (ε : ℕ → Resource → ℝ≥0) {κ₀ : ℕ} {r₀ : Resource} (q : ∀ κ, SlackInstance F F (n κ) (t κ))
-    (hinj : Function.Injective (q κ₀).keys) (hvals : (q κ₀).vals = 0)
+    (hvals : (q κ₀).vals = 0)
     (hR : (vandermondeOKVS F (n κ₀ + 1)).rowMatrix (q κ₀).keys * Rinv κ₀ (q κ₀).keys = 1)
     {a₀ a₁ : Fin (t κ₀)} (hne : a₀ ≠ a₁) (hx₀ : (q κ₀).evalKeys a₀ ∉ Set.range (q κ₀).keys)
     (hWithin : ∀ adv : SlackAdversary (fun _ => F) (fun _ => F) (fun _ => Unit) n t,
@@ -752,6 +730,14 @@ theorem not_indistinguishableWithin_slackEvalGame_vandermonde_insufficientSlack
     decide (u a₁ * c₀ = u a₀ * ∏ i : Fin (n κ₀), ((q κ₀).evalKeys a₁ - (q κ₀).keys i))
   have hc₀ : c₀ ≠ 0 :=
     Finset.prod_ne_zero_iff.mpr fun i _ => sub_ne_zero.mpr fun h => hx₀ ⟨i, h.symm⟩
+  have hinj : Function.Injective (q κ₀).keys := fun i j hij => by_contra fun hne => by
+    have heq : ((vandermondeOKVS F (n κ₀ + 1)).rowMatrix (q κ₀).keys *
+        Rinv κ₀ (q κ₀).keys) i i =
+        ((vandermondeOKVS F (n κ₀ + 1)).rowMatrix (q κ₀).keys *
+        Rinv κ₀ (q κ₀).keys) j i := by
+      simp only [Matrix.mul_apply, LinearOKVS.rowMatrix_apply, hij]
+    rw [hR, Matrix.one_apply_eq, Matrix.one_apply_ne (Ne.symm hne)] at heq
+    exact one_ne_zero heq
   have hreal : slackEvalRealGame (fun κ => vandermondeOKVS F (n κ + 1)) Rinv
       (slackPredAdversary q κ₀ pred) κ₀ = PMF.pure true := by
     simp only [slackEvalRealGame, slackPredAdversary, pmf_norm, ↓reduceDIte]
@@ -763,7 +749,7 @@ theorem not_indistinguishableWithin_slackEvalGame_vandermonde_insufficientSlack
     simp only [Set.mem_ofPred_eq, pred, decide_eq_true_eq, Function.update_self,
       Function.update_of_ne hne] at hs₁ hs₂
     exact mul_right_cancel₀ hc₀ (hs₁.trans hs₂.symm)
-  exact not_indistinguishableWithin_of_pure_true_and_ideal_le hreal hideal
+  exact Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le hreal hideal
     (hWithin _ rfl fun u => by simp only [slackPredAdversary, ↓reduceDIte, pred, c₀]) hε
 
 end Slack
