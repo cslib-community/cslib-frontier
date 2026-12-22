@@ -323,8 +323,4 @@ theorem Stage.run_prefix {n P M w : ℕ} (fits : n ≤ P) (lanes : Fin n → Lan
       simp [Stage.prefix, Nat.not_lt.mpr fits, Lane.eval_idle, stageResult,
         Usage.ofLanes, List.max, List.foldl_append]
 
-/-- A stage on a larger processor pool with all additional processors idle. -/
-@[expose] def Stage.padTo {P Q : ℕ} (stage : Stage P) (_ : P ≤ Q) : Stage Q :=
-  Stage.prefix Q stage.lane
-
 end Cslib.PRAM

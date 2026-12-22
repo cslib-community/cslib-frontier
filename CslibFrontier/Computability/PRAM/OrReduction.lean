@@ -20,8 +20,9 @@ import CslibFrontier.Computability.PRAM.BlockWrite
 `orReduce_spec` identifies the first word after reducing `2 ^ e` flags under
 either write rule. The supplied program needs one processor per pair in the
 first stage. Its `Program.run` counters are bounded by `8 * e` steps and
-`7 * (2 ^ e - 1) + e` work. A singleton executes no instructions, even with
-zero processors or a root address too large for a word.
+`7 * (2 ^ e - 1) + e` work. Each pair needs three registers, so the peak is at most
+`M + 3 * (2 ^ e / 2)` live words. A singleton executes no instructions, even with zero
+processors or a root address too large for a word.
 -/
 
 public section
@@ -46,7 +47,7 @@ processors, it combines only the first `P` pairs. -/
 def orReduce : (e : ℕ) → Block (2 ^ e) M → Program P
   | 0, _ => .skip
   | e + 1, b =>
-    .seq (.stage (Stage.prefix P ((lower b).write (combine b)).lane)) (orReduce e (lower b))
+    .seq (.stage ((lower b).write (combine b))) (orReduce e (lower b))
 
 private theorem halves (b : Block (2 ^ (e + 1)) M) (i : Fin (2 ^ e)) :
     (lower b).cell i ∈ Set.range b.cell ∧ (upper b).cell i ∈ Set.range b.cell := by
@@ -96,7 +97,7 @@ theorem orReduce_spec (b : Block (2 ^ e) M) (memory : Memory M w)
     (bits : ∀ i, (memory (b.cell i)).val ≤ 1) (rule : WriteRule) :
     let root := b.cell ⟨0, Nat.two_pow_pos e⟩
     (orReduce e b : Program P).FramedSpec rule memory (Set.range b.cell)
-      ⟨8 * e, 7 * (2 ^ e - 1) + e, M + 2 * 2 ^ e⟩
+      ⟨8 * e, 7 * (2 ^ e - 1) + e, M + 3 * (2 ^ e / 2)⟩
       (fun m => (m root).val ≤ 1 ∧ ((m root).val = 1 ↔ ∃ i, (memory (b.cell i)).val = 1)) := by
   dsimp only
   induction e generalizing memory with

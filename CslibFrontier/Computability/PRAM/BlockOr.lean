@@ -21,7 +21,7 @@ import CslibFrontier.Computability.PRAM.BlockWrite
 `blockOr_spec` gives the OR of the original flags in the first scratch word.
 The source can be empty or overlap scratch since the copy reads a single snapshot.
 With `2 ^ e` scratch words and processors, `Program.run` records at most `5 + 8 * e`
-steps and `2 + 12 * 2 ^ e` work under either write rule. These counters measure
+steps and `12 * 2 ^ e` work under either write rule. These counters measure
 execution of the supplied program and exclude code generation and storage.
 -/
 
@@ -37,10 +37,9 @@ private def copyCode (source : Block n M) (i : Fin (2 ^ exponent)) : Expr :=
   if h : i.val < n then .readAt (source.cell ⟨i.val, h⟩) else .literal 0
 
 /-- Copy the source into scratch and reduce it in place. The copy pads a shorter source
-with zeroes and truncates a longer source to the length of scratch. -/
-def blockOr (source : Block n M) (scratch : Block (2 ^ exponent) M)
-    (lanes : 2 ^ exponent ≤ P) : Program P :=
-  .seq (.stage ((scratch.write (copyCode source)).padTo lanes)) (orReduce exponent scratch)
+with zeroes and truncates a longer one. Each stage runs at most its first `P` lanes. -/
+def blockOr (source : Block n M) (scratch : Block (2 ^ exponent) M) : Program P :=
+  .seq (.stage (scratch.write (copyCode source))) (orReduce exponent scratch)
 
 private def copyValue (source : Block n M) (memory : Memory M w) (i : Fin (2 ^ exponent)) : ℕ :=
   if h : i.val < n then (memory (source.cell ⟨i.val, h⟩)).val else 0
@@ -62,8 +61,8 @@ theorem blockOr_spec (source : Block n M) (scratch : Block (2 ^ exponent) M)
     (width : scratch.base + 2 ^ exponent ≤ 2 ^ w)
     (bits : ∀ i, (memory (source.cell i)).val ≤ 1) (rule : WriteRule) :
     let root := scratch.cell ⟨0, Nat.two_pow_pos _⟩
-    (blockOr source scratch lanes).FramedSpec rule memory (Set.range scratch.cell)
-      ⟨5 + 8 * exponent, 2 + 12 * 2 ^ exponent, M + 2 * 2 ^ exponent⟩
+    (blockOr source scratch : Program P).FramedSpec rule memory (Set.range scratch.cell)
+      ⟨5 + 8 * exponent, 12 * 2 ^ exponent, M + 2 * 2 ^ exponent⟩
       (fun m => (m root).val ≤ 1 ∧
         ((m root).val = 1 ↔ ∃ i, (memory (source.cell i)).val = 1) ∧
         ((m root).val = 0 ↔ ∀ i, (memory (source.cell i)).val = 0)) := by
@@ -72,7 +71,7 @@ theorem blockOr_spec (source : Block n M) (scratch : Block (2 ^ exponent) M)
     (copyCode_eval source memory reads) rule
   unfold blockOr
   refine (copy.seqWithin Set.Subset.rfl (q := orReduce exponent scratch)
-    (lq := ⟨8 * exponent, 7 * (2 ^ exponent - 1) + exponent, M + 2 * 2 ^ exponent⟩)
+    (lq := ⟨8 * exponent, 7 * (2 ^ exponent - 1) + exponent, M + 3 * (2 ^ exponent / 2)⟩)
     ?_).mono Set.Subset.rfl ?_ (fun {_} ok => ok)
   · intro mid stored
     have padded (i : Fin (2 ^ exponent)) : (mid (scratch.cell i)).val ≤ 1 := by
@@ -101,7 +100,7 @@ theorem blockOr_spec (source : Block n M) (scratch : Block (2 ^ exponent) M)
       fun i => by have := bits i; omega
     simp only [zero, ← not_exists, ← hit]
     omega
-  · have : exponent ≤ 2 ^ exponent := Nat.lt_two_pow_self.le
+  · have : exponent < 2 ^ exponent := Nat.lt_two_pow_self
     simp [Usage.le_iff]
     omega
 

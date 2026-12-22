@@ -90,7 +90,7 @@ example :
 example :
     let memory : Memory 1 2 := fun _ => ⟨0, by decide⟩
     let stage : Stage 2 := ⟨fun i => .store (.literal 0) (.literal (2 - i.val))⟩
-    let padded := stage.padTo (by decide : 2 ≤ 5)
+    let padded := Stage.prefix 5 stage.lane
     (padded.run .crew memory).isNone ∧
       (padded.run .minCrcw memory).map (fun r => ((r.memory 0).val, r.usage)) =
         some (1, ⟨4, 7, 5⟩) := by
@@ -117,7 +117,7 @@ private def offsetFlags : Memory 6 4 := fun i =>
 example (rule : WriteRule) :
     let flags : Block (2 ^ 2) 6 := ⟨1, by decide⟩
     (orReduce 2 flags : Program 2).FramedSpec rule offsetFlags (Set.range flags.cell)
-      ⟨16, 23, 14⟩ (fun m => (m 1).val = 1 ∧ (m 0).val = 9 ∧ (m 5).val = 8) := by
+      ⟨16, 23, 12⟩ (fun m => (m 1).val = 1 ∧ (m 0).val = 9 ∧ (m 5).val = 8) := by
   intro flags
   have bits : ∀ i, (offsetFlags (flags.cell i)).val ≤ 1 := by decide
   obtain ⟨r, run, frame, cost, _, one⟩ :=
@@ -138,8 +138,8 @@ private def overlapFlags : Memory 9 3 :=
 example (rule : WriteRule) :
     let source : Block 3 9 := ⟨1, by decide⟩
     let scratch : Block (2 ^ 2) 9 := ⟨2, by decide⟩
-    (blockOr source scratch (by decide : 2 ^ 2 ≤ 5)).FramedSpec rule overlapFlags
-      (Set.range scratch.cell) ⟨21, 50, 17⟩
+    (blockOr source scratch : Program 5).FramedSpec rule overlapFlags
+      (Set.range scratch.cell) ⟨21, 48, 17⟩
       (fun m => (m 2).val = 1 ∧ (m 0).val = 6 ∧ (m 8).val = 5) := by
   intro source scratch
   have bits : ∀ i, (overlapFlags (source.cell i)).val ≤ 1 := by decide
@@ -157,8 +157,8 @@ example (rule : WriteRule) :
     let source : Block 0 3 := ⟨3, by decide⟩
     let scratch : Block (2 ^ 0) 3 := ⟨0, by decide⟩
     let zero : Memory 3 0 := fun _ => ⟨0, by decide⟩
-    (blockOr source scratch (by decide : 2 ^ 0 ≤ 1)).FramedSpec rule zero
-      (Set.range scratch.cell) ⟨5, 14, 5⟩ (fun m => (m 0).val = 0) := by
+    (blockOr source scratch : Program 1).FramedSpec rule zero
+      (Set.range scratch.cell) ⟨5, 12, 5⟩ (fun m => (m 0).val = 0) := by
   intro source scratch zero
   refine (blockOr_spec source scratch (by decide) (by decide) zero
     (fun i => Fin.elim0 i) (by decide) (fun i => Fin.elim0 i) rule).map ?_
@@ -168,7 +168,7 @@ example (rule : WriteRule) :
 example (rule : WriteRule) (mem : Memory 5 2) (bit : (mem 4).val ≤ 1) :
     let block : Block (2 ^ 0) 5 := ⟨4, by decide⟩
     (orReduce 0 block : Program 0).FramedSpec rule mem (Set.range block.cell)
-      ⟨0, 0, 7⟩ (fun m => (m 4).val ≤ 1) := by
+      ⟨0, 0, 5⟩ (fun m => (m 4).val ≤ 1) := by
   intro block
   refine (orReduce_spec block mem (by decide) (by decide) ?_ rule).map (fun {_} h => h.1)
   intro i
@@ -180,7 +180,7 @@ example :
     let block : Block (2 ^ 1) 5 := ⟨2, by decide⟩
     let mem : Memory 5 2 := fun i => ⟨if i.val = 3 then 1 else 0, by split <;> decide⟩
     (orReduce 1 block : Program 1).FramedSpec .crew mem (Set.range block.cell)
-      ⟨8, 8, 9⟩ (fun m => (m 2).val = 1) := by
+      ⟨8, 8, 8⟩ (fun m => (m 2).val = 1) := by
   intro block mem
   have bits (i : Fin (2 ^ 1)) : (mem (block.cell i)).val ≤ 1 := by
     unfold mem
