@@ -7,11 +7,17 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
+public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import CslibFrontier.Computability.Circuit.Quantum.Uniform
+public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -143,20 +149,13 @@ theorem classicalRun_blockSwapCodes_inputState {n W : ℕ} (hW : 2 * n ≤ W) (y
   · rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
     simp [show ¬ p < n by omega, show ¬ p < n + n by omega]
 
-/-- The zero bit string reads `false` everywhere. -/
-theorem getD_ofFn_zero {n : ℕ} (j : ℕ) : (List.ofFn (0 : BitString n)).getD j false = false := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  split_ifs <;> rfl
-
 /-- Trailing zeros do not change an input state. -/
-theorem inputState_append_zero {W n : ℕ} (l : List Bool) :
+private theorem inputState_append_zero {W n : ℕ} (l : List Bool) :
     inputState W (l ++ List.ofFn (0 : BitString n)) = inputState W l := by
   funext i
   unfold inputState
-  by_cases h : i.val < l.length
-  · rw [List.getD_append _ _ _ _ h]
-  · rw [List.getD_append_right _ _ _ _ (not_lt.mp h), List.getD_eq_default _ _ (not_lt.mp h),
-      getD_ofFn_zero]
+  exact (congrArg (fun t => (l ++ t).getD i.val false) (List.ofFn_const n false)).trans
+    (List.getD_append_replicate l false n i.val)
 
 
 /-- The swapped-register form of `Cslib.Quantum.exists_reversibleXorFamily_param`: a
@@ -278,7 +277,7 @@ theorem mulModValue_lt {N b m : ℕ} (c : Bool) {y : ℕ} (hy : y < 2 ^ N.size) 
   · exact hy
 
 /-- With the control set, `7 · 2 ≡ 14 (mod 15)`; with it clear, the register is unchanged. -/
-example : mulModValue 15 7 7 true 2 = 14 ∧ mulModValue 15 7 7 false 2 = 2 := by decide
+private example : mulModValue 15 7 7 true 2 = 14 ∧ mulModValue 15 7 7 false 2 = 2 := by decide
 
 /-- Multiplying by `b⁻¹ mod N` undoes multiplying by `b`. -/
 theorem mulModValue_modInv (N b : ℕ) (c : Bool) (y : ℕ) :
@@ -309,20 +308,13 @@ theorem mulModValue_modInv (N b : ℕ) (c : Bool) (y : ℕ) :
   simp [mulModBits]
 
 /-- `mulModBits` on a control bit `c` and the bits `r` of a value. -/
-theorem mulModBits_cons (N b m : ℕ) (c : Bool) (r : List Bool) (hr : r.length = N.size) :
+theorem mulModBits_cons (N b m : ℕ) (c : Bool) (r : List Bool) (hr : r.length ≤ N.size) :
     mulModBits N b m (c :: r) = c :: lowBits N.size (mulModValue N b m c (lsbValue r)) := by
-  simp [mulModBits, List.take_of_length_le hr.le]
+  simp [mulModBits, List.take_of_length_le hr]
 
 section PolyTime
 
 variable {γ : Type} {enc : γ ↪ List Bool}
-
-/-- `lowBits` of a binary value, with a unary width, is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_lowBits {w v : γ → ℕ}
-    (hw : ComputableInPolyTime w enc encUnary) (hv : ComputableInPolyTime v enc encNat) :
-    ComputableInPolyTime (fun a => lowBits (w a) (v a)) enc encBits := by
-  polytime [lowBits]
 
 /-- `mulModBits` is computable in polynomial time. -/
 theorem computableInPolyTime_mulModBits {N b m : γ → ℕ} {word : γ → List Bool}
@@ -332,7 +324,7 @@ theorem computableInPolyTime_mulModBits {N b m : γ → ℕ} {word : γ → List
   have hv : ComputableInPolyTime (fun a => mulModValue (N a) (b a) (m a) ((word a).headD false)
       (lsbValue (((word a).drop 1).take (N a).size))) enc encNat := by
     polytime [mulModValue]
-  have := computableInPolyTime_lowBits (w := fun a => (N a).size) (by polytime) hv
+  have := ComputableInPolyTime.bitsLow (width := fun a => (N a).size) (by polytime) hv
   polytime [mulModBits]
 
 end PolyTime
