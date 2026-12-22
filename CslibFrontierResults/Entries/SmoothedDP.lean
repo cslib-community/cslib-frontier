@@ -29,11 +29,18 @@ register_result "vadhan2016-smoothed-dp" where
     Cslib.Privacy.hockeyStick_le_iff_exists_mixture,
     Cslib.Privacy.DifferentiallyPrivate.iff_exists_mixture,
     Cslib.Privacy.hockeyStick_le_iff_exists_closeTo,
-    Cslib.Privacy.exists_closeTo_of_hockeyStick_le,
     Cslib.Privacy.DifferentiallyPrivate.exists_closeTo,
     Cslib.Privacy.closeTo_iff_exists_mixture,
     Cslib.Privacy.DifferentiallyPrivate.zero_iff_closeTo
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent primary-source check at \
+    a5869d6de2729137a861c5f2a1498f09d4c8fddf against Salil Vadhan, The Complexity of \
+    Differential Privacy, August 9, 2016 manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, §1.6 printed pp. 9–10 / \
+    PDF pp. 10–11, Definition 1.4, ε = 0 statistical-distance remark, and Lemma 1.5); \
+    verified discrete PMF randomized-coupling and δ < 1 conditioning-guard deviations; not \
+    human review."
   scope := "Discrete distributions P, Q : PMF α and discrete mechanisms M : D → PMF R over \
     arbitrary (D, Adj) using Cslib.Probability.PMF.hockeyStick, \
     Cslib.Probability.PMF.conditionalSnd, and Cslib.Probability.CloseTo. Lemma 1.5 \
@@ -48,5 +55,5 @@ register_result "vadhan2016-smoothed-dp" where
     (with ε = 0 specialization closeTo_iff_exists_mixture and \
     DifferentiallyPrivate.zero_iff_closeTo matching §1.6 p. 9) and the exact asymmetric single \
     δ-TV-close intermediate-distribution characterization hockeyStick_le_iff_exists_closeTo \
-    (with sharp reverse slack exp ε * δ and symmetric forward corollaries \
-    exists_closeTo_of_hockeyStick_le and DifferentiallyPrivate.exists_closeTo)."
+    (with sharp reverse slack exp ε * δ and mechanism-level symmetric forward corollary \
+    DifferentiallyPrivate.exists_closeTo)."
