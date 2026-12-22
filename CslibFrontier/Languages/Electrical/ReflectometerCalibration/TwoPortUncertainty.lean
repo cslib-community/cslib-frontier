@@ -51,12 +51,12 @@ where `M⁰ = E.measure A` is the exact reading and `j ≠ i`.
 
 The declared inputs (`TwoPortTol`) are bounds `dD, dS, dR, dL, dT, dI` on the term-by-term errors
 of the estimate, a bound `η r i` on the perturbation of each reading, and a bound `ρ` on the
-entries of the device (`ρ = 1` for a passive device). Everything else is computed from the
-reading and the estimate (`TwoPortMag`: `|b|`, `|Ŝ|`, `|L̂|`, `|R̂|`, `|T̂|` and `|(a⁻¹)_ij|`), so
-the bound is a posteriori, like the measurement disk of the one-port file. With
-`reflErr` and `incErr` the bounds of the four identities above and
+entries of the device (`ρ = 1` for a passive device). Everything else is bounded by
+`m : TwoPortMag` (upper bounds on `|b|`, `|Ŝ|`, `|L̂|` and `|(a⁻¹)_ij|`, and lower bounds
+`m.R i ≤ |R̂_i|`, `m.T i ≤ |T̂_i|`), so the bound is a posteriori, like the measurement disk of the
+one-port file. With `reflErr` and `incErr` the bounds of the four identities above and
 `waveErr r i = reflErr r i + ρ (incErr 0 i + incErr 1 i)`, `TwoPortError.norm_correct_sub_le`
-gives, whenever `a` is invertible and `dR_i < |R̂_i|`, `dT_i < |T̂_i|`,
+gives, whenever `a` is invertible and `u.dR i < m.R i`, `u.dT i < m.T i`,
 
   `|(Ê.correct M)_rj - A_rj| ≤ twoPortBound r j = Σᵢ waveErr r i |(a⁻¹)_ij|`.
 
@@ -105,7 +105,7 @@ public section
 
 namespace Cslib.Electrical.Reflectometer
 
-open Cslib.LinearAlgebra (toComplex normSq_toComplex)
+open Cslib.LinearAlgebra (toComplex normSq_toComplex norm_toComplex_le_sqrtAbove)
 
 namespace TwoPortError
 
@@ -363,9 +363,10 @@ private theorem norm_incident_sub_le (hE : E.Regular A) (hu : u.Holds E Ê A M)
 true model `E` as the raw matrix `E.measure A`, perturbed to `M`, and corrected with an estimate
 `Ê`. If the tolerances `u` hold (term-by-term errors of `Ê`, the perturbation of `M` and a bound
 on the entries of `A`), the magnitudes `m` bound those of the correction's reflected waves,
-estimated matches and inverse incident-wave matrix, the estimated trackings exceed their errors
-(`dR_i < |R̂_i|`, `dT_i < |T̂_i|`) and the incident-wave matrix is invertible, then every entry of
-the corrected matrix is within `twoPortBound u m r j` of the device's. -/
+estimated matches, estimated trackings (`m.R i ≤ |R̂_i|`, `m.T i ≤ |T̂_i|`) and inverse
+incident-wave matrix, the certified tracking lower bounds strictly exceed their error bounds
+(`u.dR i < m.R i`, `u.dT i < m.T i`), and the incident-wave matrix is invertible, then every entry
+of the corrected matrix is within `twoPortBound u m r j` of the device's. -/
 theorem TwoPortError.norm_correct_sub_le (hE : E.Regular A) (hdet : (Ê.incident M).det ≠ 0)
     (hu : u.Holds E Ê A M) (hm : m.Holds Ê M) (hτ : ∀ i, u.dR i < m.R i ∧ u.dT i < m.T i)
     (r j : Fin 2) : ‖Ê.correct M r j - A r j‖ ≤ twoPortBound u m r j := by
@@ -443,15 +444,12 @@ Gaussian-rational estimate `Ê`, rounded outward by `Cslib.sqrtAbove` and `Cslib
     Matrix.of fun i j => sqrtAbove (QuadraticAlgebra.norm (inv2 (Ê.incident M) i j))⟩
 
 /-- The side conditions of `TwoPortError.norm_correct_sub_le` that the data decide: the
-incident-wave matrix is invertible and each estimated tracking exceeds its error bound. -/
+incident-wave matrix is invertible and each outward-rounded tracking lower bound strictly exceeds
+its error bound (`u.dR i < m.R i`, `u.dT i < m.T i`). -/
 @[expose] def twoPortCheck (Ê : TwoPortError ℚi) (M : Matrix (Fin 2) (Fin 2) ℚi)
     (u : TwoPortTol ℚ) : Bool :=
   decide (Ê.incident M 0 0 * Ê.incident M 1 1 - Ê.incident M 0 1 * Ê.incident M 1 0 ≠ 0) &&
     decide (∀ i, u.dR i < (TwoPortMag.ofData Ê M).R i ∧ u.dT i < (TwoPortMag.ofData Ê M).T i)
-
-private theorem norm_toComplex_le_sqrtAbove (q : ℚi) :
-    ‖toComplex q‖ ≤ sqrtAbove (QuadraticAlgebra.norm q) :=
-  le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
 
 private theorem sqrtBelow_le_norm_toComplex (q : ℚi) :
     (sqrtBelow (QuadraticAlgebra.norm q) : ℝ) ≤ ‖toComplex q‖ :=
@@ -509,23 +507,24 @@ private def estimate : TwoPortError ℚi :=
       ⟨⟨-0.02, 0.025⟩, ⟨0.06, -0.07⟩, ⟨0.88, 0.3⟩⟩],
     ![⟨0.05, 0.03⟩, ⟨-0.04, 0.06⟩], ![⟨0.9, -0.25⟩, ⟨0.87, 0.28⟩], ![⟨0, 0.001⟩, ⟨0.0008, 0⟩]⟩
 
-/-- A raw reading: a made-up passive device read through the estimate, perturbed by `0.0007`
-on every entry. -/
+/-- A raw reading: a made-up device with entrywise bound `|A_rs| ≤ 1` read through the estimate,
+perturbed by `0.0007` on every entry. -/
 private def reading : Matrix (Fin 2) (Fin 2) ℚi :=
   estimate.measure !![⟨0.3, -0.45⟩, ⟨0.02, 0.01⟩; ⟨0.85, -0.3⟩, ⟨0.25, 0.4⟩] +
     Matrix.of fun _ _ => ⟨0.0007, 0⟩
 
-/-- Term errors of `0.01` (isolation `0.001`), reading perturbations of `0.001` and a passive
-device (`|A_rs| ≤ 1`). -/
+/-- Term errors of `0.01` (isolation `0.001`), reading perturbations of `0.001` and entrywise
+device bound `ρ = 1` (`|A_rs| ≤ 1`). -/
 private def tol : TwoPortTol ℚ :=
   ⟨fun _ => 0.01, fun _ => 0.01, fun _ => 0.01, fun _ => 0.01, fun _ => 0.01, fun _ => 0.001,
     Matrix.of fun _ _ => 0.001, 1⟩
 
-/-- The check accepts, and every corrected entry is certified to within `0.04`; the
-transmission `S₂₁` to within `0.031`. -/
+/-- The check accepts, every corrected entry is certified to within `0.04`, and the transmission
+`S₂₁` is certified to within `0.031` (while `0.029` is rejected). -/
 private example : twoPortCheck estimate reading tol = true ∧
     (∀ r j, twoPortBound tol (TwoPortMag.ofData estimate reading) r j ≤ 1 / 25) ∧
-    twoPortBound tol (TwoPortMag.ofData estimate reading) 1 0 ≤ 31 / 1000 := by
+    twoPortBound tol (TwoPortMag.ofData estimate reading) 1 0 ≤ 31 / 1000 ∧
+    29 / 1000 < twoPortBound tol (TwoPortMag.ofData estimate reading) 1 0 := by
   decide +kernel
 
 end Rational
