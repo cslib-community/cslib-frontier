@@ -42,15 +42,19 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
     Cslib.Logic.PL.PC.graphFPHPCluster_isBoundaryExpander,
     Cslib.Logic.PL.CNF.not_satisfiable_graphFunctionalPigeonhole
   ]
-  review := .recorded
-  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-source-20564-miksa: \
-    SOURCE PASS at 822c05a050 \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source checks. (1) \
+    codex-source-20564-miksa: SOURCE PASS at 822c05a050 \
     (https://github.com/cslib-community/cslib-frontier/pull/20564#pullrequestreview-6452622524) \
     covered the statements of this entry as first registered, in which the PC statements were \
-    for CNF.toBoolPolys (1 means true). The PC statements in the encoding of the source \
-    (equation (2.2), p. 37:6; suffix _dual) were added afterwards and are recorded without a \
-    source check; the scope is updated to say which statements are in which encoding. The \
-    equations (2.2) and (2.3) and the Theorem 5.8 text were verified for the complete-FPHP entry \
+    for CNF.toBoolPolys (1 means true). (2) codex-edemaine-source-20723: SOURCE PASS at \
+    ca4e0630568903ba4ac55a13b032c8c43eb4d114 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20723#issuecomment-7948942944) \
+    covered the three PC statements with the suffix _dual, in the encoding of the source \
+    (equation (2.2), p. 37:6, 1 means false), against the final J. ACM version: model and \
+    resources, the encodings (2.2)-(2.3) and (3.7a)-(3.7c), the parameters, the boundary case m \
+    = 0, and the stated degree deviation. The equations (2.2) and (2.3) and the Theorem 5.8 text \
+    were also verified for the complete-FPHP entry \
     polynomial-calculus-functional-pigeonhole-cnf-size by \
     https://github.com/cslib-community/cslib-frontier/pull/20607#issuecomment-7944011411. Agent \
     review is not human review."
@@ -86,16 +90,19 @@ register_result "polynomial-calculus-graph-functional-pigeonhole" where
     of the PCR theorem only), every PCR refutation has at least exp((D - max d 2 - 2)² / (8 N)) \
     (PC.size, monomials counted per line), by the size-degree tradeoff \
     polynomial-calculus-size-degree. For d, c constant, s = γ n, N ≤ d m and m = O(n) this is \
-    exp(Ω(n)), the source's second claim; with N = d m the bound is exp(Θ(s²/m)) in general; the \
-    comparison m = n² (exp(O(1))) only illustrates this arithmetic and lies outside the family \
-    of expanders with fixed c, d and s/n, as the source check notes. The source's Theorem 5.8 \
-    does not bound the number m of pigeons separately: it divides by the number of variables \
-    through Theorem 2.3 and applies the claim to graphs with n + 1 pigeons and n holes, so it \
-    uses m = O(n) implicitly; this is an accepted reading here, with m kept explicit in the \
-    theorems. The asymptotic form is not stated as a separate declaration. The source assumes \
-    constant left degree and boundary expansion with n the number of holes; here s, c, d and m \
-    are free parameters. The existence of such expanders is not part of Theorem 5.8. A checked \
-    example in FunctionalPigeonholeSize.lean (the module of the size bounds for the complete \
-    formula) applies the PC size bound in the encoding of the source to the left-degree-3 \
-    boundary expander on 2^53 + 1 pigeons and 2^53 holes over ℚ, with a refutation and a \
-    positive exponent."
+    exp(Ω(n)), the source's second claim. With N = d m, D the largest integer with d D ≤ c s / \
+    2, and s large enough that D ≥ 2 (max d 2 + 2), the size bound is at least exp(D² / (16 d \
+    m)), which for fixed positive c and d is exp(Ω(s²/m)); it is a lower bound, not a Θ \
+    statement. With m = n² and s = γ n the exponent stays bounded, so no exponential bound \
+    follows: this only illustrates the arithmetic and lies outside the family of expanders with \
+    fixed c, d and s/n, as the source check notes. The source's Theorem 5.8 does not bound the \
+    number m of pigeons separately: it divides by the number of variables through Theorem 2.3 \
+    and applies the claim to graphs with n + 1 pigeons and n holes, so it uses m = O(n) \
+    implicitly; this is an accepted reading here, with m kept explicit in the theorems. The \
+    asymptotic form is not stated as a separate declaration. The source assumes constant left \
+    degree and boundary expansion with n the number of holes; here s, c, d and m are free \
+    parameters. The existence of such expanders is not part of Theorem 5.8. A checked example in \
+    FunctionalPigeonholeSize.lean (the module of the size bounds for the complete formula) \
+    applies the PC size bound in the encoding of the source to the left-degree-3 boundary \
+    expander on 2^53 + 1 pigeons and 2^53 holes over ℚ, with a refutation and a positive \
+    exponent."
