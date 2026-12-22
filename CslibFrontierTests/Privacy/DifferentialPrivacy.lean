@@ -12,9 +12,11 @@ import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
+import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
+import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -1081,3 +1083,150 @@ example :
   exact h
 
 end CslibFrontierTests.Privacy.BayesianPrivacy
+
+/-!
+# Pure DP KL divergence and mutual-information bounds
+
+* Concrete checks of `klDiv_le_of_apply_le`, `DifferentiallyPrivate.klDiv_le_of_pure`, and
+  `DifferentiallyPrivate.klDiv_add_klDiv_le_of_pure` on `randomizedResponseLaw (3 / 4)`
+  (`ε = ln 3 > 1`), exercising the non-constant output masses (`3 / 4` vs. `1 / 4`).
+* Mutual-information checks of `DifferentiallyPrivate.mutualInfo_le_div_log_two_of_pure` and
+  `DifferentiallyPrivate.mutualInfo_le_of_pure` on `Fin 1 → Bool` via
+  `randomizedResponseLaw (5 / 9)` (`ε = 1 / 4`, giving `< 1` bit) and on the empty-dataset
+  boundary `Fin 0 → Bool` (`≤ 0`).
+-/
+
+namespace CslibFrontierTests.Privacy.InformationBounds
+
+open Cslib Cslib.Privacy InformationTheory
+open scoped ENNReal unitInterval
+
+example :
+    let p34 : I := ⟨3 / 4, by norm_num, by norm_num⟩
+    let p59 : I := ⟨5 / 9, by norm_num, by norm_num⟩
+    let _ : MeasurableSpace Bool := ⊤
+    have _ : MeasurableSingletonClass Bool := ⟨fun _ => trivial⟩
+    randomizedResponseLaw p34 true true = ENNReal.ofReal (3 / 4) ∧
+    randomizedResponseLaw p34 false true = ENNReal.ofReal (1 / 4) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure ≤
+      ENNReal.ofReal (Real.log 3) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 ^ 2) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure +
+      klDiv (randomizedResponseLaw p34 false).toMeasure (randomizedResponseLaw p34 true).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 * (1 - Real.exp (-Real.log 3))) ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+      (PMF.pure true).map (x, ·)) ≤ 0 := by
+  intro p34 p59 _ _
+  have hm_true : randomizedResponseLaw p34 true true = ENNReal.ofReal (3 / 4) := by
+    simp [randomizedResponseLaw_apply, p34]
+  have hm_false : randomizedResponseLaw p34 false true = ENNReal.ofReal (1 / 4) := by
+    rw [randomizedResponseLaw_apply]
+    simp only [Bool.true_eq_false, ↓reduceIte, p34]
+    norm_num
+  have hdp3 : DifferentiallyPrivate (fun _ _ : Bool => True)
+      (randomizedResponseLaw p34) (Real.log 3) 0 := by
+    have h := differentiallyPrivate_randomizedResponseLaw (p := p34) (by norm_num) (by norm_num)
+    have hlog : |Real.log ((3 / 4 : ℝ) / (1 - 3 / 4))| = Real.log 3 := by
+      rw [show (3 / 4 : ℝ) / (1 - 3 / 4) = 3 by norm_num,
+        abs_of_nonneg (Real.log_nonneg (by norm_num))]
+    exact h.mono (le_of_eq hlog) le_rfl
+  have hkl1 := klDiv_le_of_apply_le
+    (DifferentiallyPrivate.iff_apply_le.mp hdp3 (x := true) (y := false) trivial)
+  have hkl2 := hdp3.klDiv_le_of_pure (x := true) (y := false) trivial trivial
+  have hkl_sum := hdp3.klDiv_add_klDiv_le_of_pure (x := true) (y := false) trivial trivial
+  have hdp_small : DifferentiallyPrivate HammingAdjacent
+      (fun x : Fin 1 → Bool => randomizedResponseLaw p59 (x 0)) (1 / 4) 0 := by
+    have h := (differentiallyPrivate_randomizedResponseLaw (p := p59)
+      (by norm_num) (by norm_num)).comp (Adj' := HammingAdjacent) (fun x : Fin 1 → Bool => x 0)
+      (fun _ _ _ => trivial)
+    refine h.mono ?_ le_rfl
+    rw [show ((p59 : ℝ) / (1 - p59)) = 5 / 4 by dsimp [p59]; norm_num,
+      abs_of_nonneg (Real.log_nonneg (by norm_num))]
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 5 / 4)]
+  have hmi_unrounded : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+        (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 := by
+    simpa only [Fintype.card_fin, Nat.cast_one, one_mul] using
+      hdp_small.mutualInfo_le_div_log_two_of_pure (Probability.PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi1 : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+        (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 := by
+    simpa only [Fintype.card_fin, Nat.cast_one] using
+      hdp_small.mutualInfo_le_of_pure (Probability.PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi0 : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+        (PMF.pure true).map (x, ·)) ≤ 0 := by
+    have hconst : DifferentiallyPrivate HammingAdjacent
+        (fun _ : Fin 0 → Bool => PMF.pure true) 0 0 :=
+      DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
+        simp only [Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
+    simpa only [Fintype.card_fin, Nat.cast_zero, mul_zero] using
+      hconst.mutualInfo_le_of_pure (Probability.PMF.uniformOfFintype (Fin 0 → Bool))
+  exact ⟨hm_true, hm_false, hkl1, hkl2, hkl_sum, hmi_unrounded, hmi1, hmi0⟩
+
+end CslibFrontierTests.Privacy.InformationBounds
+
+namespace CslibFrontierTests.Privacy.StabilityHistogram
+
+open Cslib.Privacy
+
+open Classical in
+/-- Concrete non-vacuous witness exercising `stabilityHistogram` and `stabilityPointQueries` on a
+universe of size `10^6` with `n = 1000`, `ε = 1`, and `δ = 1 / 1000`:
+1. `thresholdedDiscreteLaplace` specification equations on `0` and `1`;
+2. add/remove `(1, 1 / 1000)`-DP and Hamming `(1, 1 / 1000)`-DP;
+3. universe-independent `O(log (1 / δ) / (ε n))` accuracy with concrete error `< 1 / 10` and
+   failure probability `1 / 1000 < 1` despite `|X| = 10^6 ≫ n`. -/
+theorem stabilityHistogram_checked :
+    thresholdedDiscreteLaplace 1 one_pos 2 0 = PMF.pure 0 ∧
+    thresholdedDiscreteLaplace 1 one_pos 2 1 =
+      (discreteLaplace 1 one_pos).map (fun z : ℤ =>
+        if ((((1 : ℕ) : ℤ) + z : ℤ) : ℝ) < 2 then (0 : ℤ) else ((1 : ℕ) : ℤ) + z) ∧
+    DifferentiallyPrivate HistogramAdjacent
+      (stabilityHistogram (X := Fin 1000000) (1 / (1 : ℝ)) (by positivity)
+        (1 + Real.log (1 / (1 / 1000 : ℝ)) / 1))
+      1 (ENNReal.ofReal (1 / 1000)) ∧
+    DifferentiallyPrivate HammingAdjacent
+      (stabilityPointQueries (ι := Fin 1000) (X := Fin 1000000) 1 (1 / 1000) one_pos)
+      1 (ENNReal.ofReal (1 / 1000)) ∧
+    ∀ x : Fin 1000 → Fin 1000000,
+      (stabilityPointQueries 1 (1 / 1000) one_pos x).toOuterMeasure
+          {a | ∃ y : Fin 1000000,
+            (1 / 10 : ℝ) < |a y - (rowCount x y : ℝ) / (Fintype.card (Fin 1000) : ℝ)|} ≤
+        ENNReal.ofReal (1 / 1000) := by
+  have hδ0 : (0 : ℝ) < 1 / 1000 := by norm_num
+  have hlog_ge : (1 : ℝ) ≤ Real.log (2 / (1 / 1000 : ℝ)) := by
+    rw [show (2 : ℝ) / (1 / 1000 : ℝ) = 2000 by norm_num]
+    have h1 : Real.exp 1 ≤ 2000 := by linarith [Real.exp_one_lt_d9]
+    exact (Real.le_log_iff_exp_le (by norm_num)).mpr h1
+  have hlog_le : Real.log (2 / (1 / 1000 : ℝ)) ≤ 10 := by
+    rw [show (2 : ℝ) / (1 / 1000 : ℝ) = 2000 by norm_num]
+    rw [Real.log_le_iff_le_exp (by norm_num)]
+    have hexp10 : Real.exp 1 ^ 10 = Real.exp 10 := by
+      rw [← Real.exp_natCast_mul]; norm_num
+    have he3 : (2.7 : ℝ) ^ 10 ≤ Real.exp 10 := by
+      rw [← hexp10]
+      gcongr
+      linarith [Real.exp_one_gt_d9]
+    norm_num at he3
+    linarith
+  refine ⟨thresholdedDiscreteLaplace_zero 1 one_pos 2,
+    thresholdedDiscreteLaplace_of_ne_zero 1 one_pos 2 one_ne_zero,
+    differentiallyPrivate_stabilityHistogram one_pos hδ0,
+    differentiallyPrivate_stabilityPointQueries one_pos hδ0, fun x => ?_⟩
+  have hacc := stabilityPointQueries_accuracy_vadhan (ι := Fin 1000) (X := Fin 1000000)
+    one_pos hδ0 (by simp) hlog_ge x
+  refine ((stabilityPointQueries 1 (1 / 1000) one_pos x).toOuterMeasure.mono fun a ha => ?_).trans
+    hacc
+  simp only [Set.mem_ofPred_eq] at ha ⊢
+  obtain ⟨y, hy⟩ := ha
+  refine ⟨y, lt_of_le_of_lt ?_ hy⟩
+  simp only [Fintype.card_fin, Nat.cast_ofNat, one_mul]
+  linarith
+
+end CslibFrontierTests.Privacy.StabilityHistogram
