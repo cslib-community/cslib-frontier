@@ -610,18 +610,6 @@ end OneRoundRingCorollaries
 
 section Witness
 
-private def witnessZMod5Decomp : RingBitDecomp (ZMod 5) 3 where
-  pow2 := ![1, 2, 2]
-  bits x := ![![false, false, false], ![true, false, false], ![false, true, false],
-    ![true, true, false], ![false, true, true]] x
-  sum_bits x := by
-    fin_cases x
-    all_goals simp [toDelta, Fin.sum_univ_three]
-    all_goals rfl
-
-private def witnessBlockSumH5 : Matrix (Fin 2) (Fin (2 * 2 ^ 1)) (ZMod 5) :=
-  fun i idx => if ((blockIndexEquiv 2 1).symm idx).1 = i then 1 else 0
-
 private def witnessRecvPrivTwoMsgOT (d : ℕ) (Msg : Type) :
     TwoMsgBaseOTScheme d Msg Unit (Fin d → Bool) (Fin d → Bool → Msg) where
   recvFlight1 γ := pure ((), γ)
@@ -651,20 +639,22 @@ private noncomputable def witnessFailTwoMsgOT2 :
     · intro h
       exact absurd (Finset.mem_univ _) h
 
-/-- Concrete non-characteristic-2 witness over `ZMod 5` (`dDelta = 3`, `pow2 = ![1, 2, 2]`,
-`dPprf = 1`, `t = 2`, `m = 2`, `Y = ![0, 1]`, `X = [1, 2]`, `Digest = Fin 16`): exercises ALL 4
-retained Reverse-Gilboa 1-round 2-flight theorems — `hashedVolePSI_oneRound_twoFlight_equiv`,
+/-- Concrete non-characteristic-2 witness over `ZMod 5` (`dDelta = 3`, `dPprf = 1`, `t = 2`,
+`m = 2`, `Y = ![0, 1]`, `X = [1, 2]`, `Digest = Fin 16`): exercises ALL 4 Reverse-Gilboa 1-round
+2-flight theorems — `hashedVolePSI_oneRound_twoFlight_equiv`,
 `hashedVolePSI_oneRound_twoFlight_correct_le` (`1 / 4 < 1` with ideal 2-message OTs, and
 `3 / 4 < 1` with a `1 / 4`-failing Layer-2 OT),
 `hashedVolePSI_oneRound_twoFlight_no_false_negatives`, and
 `hashedVolePSI_oneRound_twoFlight_receiver_nprom_bound` (`εOT1 = εOT2 = εLPN = 0`, total NPROM
 bound `1 / 4 < 1`). -/
 private example :
+    let bd5 : RingBitDecomp (ZMod 5) 3 := RingBitDecomp.ofZMod (by decide)
     let G2 : PRG.Generator (BitString 1) (BitString (2 * 1)) :=
       ⟨fun s _ => s ⟨0, Nat.zero_lt_one⟩⟩
     let leaf5 : BitString 1 → ZMod 5 := fun s => if s 0 then 1 else 0
     let ot1 := witnessRecvPrivTwoMsgOT 3 (ZMod 5)
     let ot2 := witnessRecvPrivTwoMsgOT 1 (BitString 1)
+    let Hmat := blockSumMatrix (ZMod 5) 2 1
     let uDist : ProbComp (Fin 2 → ZMod 5) := ProbComp.uniform (Fin 2 → ZMod 5)
     let O : LinearOKVS (ZMod 5) (ZMod 5) 2 := vandermondeOKVS (ZMod 5) 2
     let H : ZMod 5 → ZMod 5 := id
@@ -672,32 +662,32 @@ private example :
     let Y : Fin 2 → ZMod 5 := ![0, 1]
     let X : List (ZMod 5) := [1, 2]
     ((2 : ZMod 5) ≠ 0) ∧
-    (hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) witnessZMod5Decomp G2 leaf5 ot1 ot2
-        witnessBlockSumH5 uDist O H encode Y X =
+    (hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) bd5 G2 leaf5 ot1 ot2
+        Hmat uDist O H encode Y X =
       hashedVolePSIRealJointOfVole (Digest := Fin 16)
-        (revSilentVoleRealization witnessZMod5Decomp ot1.toBaseOTScheme G2 leaf5 ot2.toBaseOTScheme
-          witnessBlockSumH5 uDist) O H encode Y X) ∧
-    ((hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) witnessZMod5Decomp G2 leaf5 ot1 ot2
-        witnessBlockSumH5 uDist O H encode Y X).toOuterMeasure
+        (revSilentVoleRealization bd5 ot1.toBaseOTScheme G2 leaf5 ot2.toBaseOTScheme
+          Hmat uDist) O H encode Y X) ∧
+    ((hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) bd5 G2 leaf5 ot1 ot2
+        Hmat uDist O H encode Y X).toOuterMeasure
         {e | e.base.out ≠ X.toFinset ∩ Finset.univ.image Y} ≤ ((1 / 4 : ℝ≥0) : ℝ≥0∞)) ∧
-    (∀ e ∈ (hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) witnessZMod5Decomp G2 leaf5 ot1
-        ot2 witnessBlockSumH5 uDist O H encode Y X).support,
+    (∀ e ∈ (hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) bd5 G2 leaf5 ot1
+        ot2 Hmat uDist O H encode Y X).support,
       X.toFinset ∩ Finset.univ.image Y ⊆ e.base.out) ∧
-    ((hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) witnessZMod5Decomp G2 leaf5 ot1
-        witnessFailTwoMsgOT2 witnessBlockSumH5 uDist O H encode Y X).toOuterMeasure
+    ((hashedVolePSIOneRoundTwoFlightExec (Digest := Fin 16) bd5 G2 leaf5 ot1
+        witnessFailTwoMsgOT2 Hmat uDist O H encode Y X).toOuterMeasure
         {e | e.base.out ≠ X.toFinset ∩ Finset.univ.image Y} ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞)) ∧
     ((3 / 4 : ℝ≥0) < 1) ∧
     MPC.TwoPartyNPROMAdvBound
-      (hashedVolePSIOneRoundTwoFlightSenderView (Digest := Fin 16) witnessZMod5Decomp G2 leaf5 ot1
-        ot2 witnessBlockSumH5 uDist O H encode)
+      (hashedVolePSIOneRoundTwoFlightSenderView (Digest := Fin 16) bd5 G2 leaf5 ot1
+        ot2 Hmat uDist O H encode)
       (hashedVolePSIFunctionality (K := ZMod 5) (nY := 2)) 1
       (hashedVolePSIFullSenderSim (Digest := Fin 16) O H
-        (revSilentVoleFsReceiverSim witnessZMod5Decomp (fun _ => pure ()) G2 leaf5
-          (fun _ => pure ()) witnessBlockSumH5))
+        (revSilentVoleFsReceiverSim bd5 (fun _ => pure ()) G2 leaf5
+          (fun _ => pure ()) Hmat))
       (fun Y' _ => ∀ P ∈ (ProbComp.eval (encode Y')).support, ∀ b, O.decode P (Y' b) = H (Y' b))
       (fun _ X' _ _ => ((2 * X'.length : ℕ) : ℝ≥0) / Fintype.card (Fin 16)) ∧
     (((2 * X.length : ℕ) : ℝ≥0) / Fintype.card (Fin 16) = (1 / 4 : ℝ≥0) ∧ (1 / 4 : ℝ≥0) < 1) := by
-  intro G2 leaf5 ot1 ot2 uDist O H encode Y X
+  intro bd5 G2 leaf5 ot1 ot2 Hmat uDist O H encode Y X
   have hEnc : ∀ P ∈ (ProbComp.eval (encode Y)).support, ∀ b, O.decode P (Y b) = H (Y b) := by
     intro P hP b
     simp only [encode, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
@@ -712,32 +702,28 @@ private example :
     simp only [witnessRecvPrivTwoMsgOT, TwoMsgBaseOTScheme.toBaseOTScheme, pmf_norm,
       ENNReal.coe_zero]
     exact CloseTo.refl _
-  have hMul : ∀ (α : Fin 2 → BitString 1) (uBase : Fin 2 → ZMod 5),
-      witnessBlockSumH5 *ᵥ regularSparseVec α uBase = uBase := fun α uBase => by
-    funext i
-    rw [Matrix.mulVec, dotProduct, ← Equiv.sum_comp (blockIndexEquiv 2 1), Fintype.sum_prod_type]
-    simp [witnessBlockSumH5, regularSparseVec, packBlocks]
   have hLPN : CloseTo
       ((PMF.uniformOfFintype (Fin 2 → BitString 1)).bind fun α =>
-        (ProbComp.eval uDist).map fun uBase => witnessBlockSumH5 *ᵥ regularSparseVec α uBase)
+        (ProbComp.eval uDist).map fun uBase => Hmat *ᵥ regularSparseVec α uBase)
       (PMF.uniformOfFintype (Fin 2 → ZMod 5)) ((0 : ℝ≥0) : ℝ≥0∞) := by
-    simp only [uDist, ProbComp.eval_uniform, hMul, PMF.bind_const, ENNReal.coe_zero]
+    simp only [uDist, Hmat, ProbComp.eval_uniform, blockSumMatrix_mulVec_regularSparseVec,
+      PMF.bind_const, ENNReal.coe_zero]
     rw [show (fun uBase : Fin 2 → ZMod 5 => uBase) = id from rfl, PMF.map_id]
     exact CloseTo.refl _
   have hPriv := hashedVolePSI_oneRound_twoFlight_receiver_nprom_bound (Digest := Fin 16)
-    witnessZMod5Decomp G2 leaf5 ot1 ot2 witnessBlockSumH5 uDist O H encode
+    bd5 G2 leaf5 ot1 ot2 Hmat uDist O H encode
     (fun _ => pure ()) (fun _ => pure ()) hOT hOT hLPN
   refine ⟨by decide,
-    hashedVolePSI_oneRound_twoFlight_equiv witnessZMod5Decomp G2 leaf5 ot1 ot2 witnessBlockSumH5
+    hashedVolePSI_oneRound_twoFlight_equiv bd5 G2 leaf5 ot1 ot2 Hmat
       uDist O H encode Y X,
-    (hashedVolePSI_oneRound_twoFlight_correct_le (Digest := Fin 16) witnessZMod5Decomp G2 leaf5
-      ot1 ot2 witnessBlockSumH5 uDist O H encode Y X hEnc).trans_eq (congrArg ENNReal.ofNNReal (by
+    (hashedVolePSI_oneRound_twoFlight_correct_le (Digest := Fin 16) bd5 G2 leaf5
+      ot1 ot2 Hmat uDist O H encode Y X hEnc).trans_eq (congrArg ENNReal.ofNNReal (by
         simp [ot1, ot2, witnessRecvPrivTwoMsgOT, X]
         norm_num)),
     fun _ he => hashedVolePSI_oneRound_twoFlight_no_false_negatives (Digest := Fin 16)
-      witnessZMod5Decomp G2 leaf5 ot1 ot2 witnessBlockSumH5 uDist O H encode rfl rfl Y X hEnc he,
-    (hashedVolePSI_oneRound_twoFlight_correct_le (Digest := Fin 16) witnessZMod5Decomp G2 leaf5
-      ot1 witnessFailTwoMsgOT2 witnessBlockSumH5 uDist O H encode Y X hEnc).trans_eq
+      bd5 G2 leaf5 ot1 ot2 Hmat uDist O H encode rfl rfl Y X hEnc he,
+    (hashedVolePSI_oneRound_twoFlight_correct_le (Digest := Fin 16) bd5 G2 leaf5
+      ot1 witnessFailTwoMsgOT2 Hmat uDist O H encode Y X hEnc).trans_eq
       (congrArg ENNReal.ofNNReal (by
         simp [ot1, witnessRecvPrivTwoMsgOT, witnessFailTwoMsgOT2, X]
         norm_num)),
@@ -752,17 +738,14 @@ private example :
 (`hashedVolePSI_forwardSilentVole_correct_le`, `1 / 4 < 1`) and zero false negatives
 (`hashedVolePSI_forwardSilentVole_no_false_negatives`). -/
 private example :
-    let bd : RingBitDecomp (ZMod 2) 1 :=
-      ⟨fun _ => 1, fun x _ => decide (x = 1), fun x => by
-        fin_cases x <;> simp [toDelta] <;> rfl⟩
+    let bd : RingBitDecomp (ZMod 2) 1 := RingBitDecomp.ofZMod (by decide)
     let G1 : PRG.Generator (Fin 2 → ZMod 2) (Fin 2 → ZMod 2) := ⟨id⟩
     let G2 : PRG.Generator (BitString 1) (BitString (2 * 1)) :=
       ⟨fun s _ => s ⟨0, Nat.zero_lt_one⟩⟩
     let leaf2 : BitString 1 → ZMod 2 := fun s => if s 0 then 1 else 0
     let ot1 : BaseOTScheme 1 (Fin 2 → ZMod 2) Unit Unit := idealBaseOTScheme 1 () ()
     let ot2 : BaseOTScheme 1 (BitString 1) Unit Unit := idealBaseOTScheme 1 () ()
-    let Hmat : Matrix (Fin 2) (Fin (2 * 2 ^ 1)) (ZMod 2) :=
-      fun i idx => if ((blockIndexEquiv 2 1).symm idx).1 = i then 1 else 0
+    let Hmat := blockSumMatrix (ZMod 2) 2 1
     let uDist : ProbComp (Fin 2 → ZMod 2) := ProbComp.uniform (Fin 2 → ZMod 2)
     let O : LinearOKVS (ZMod 2) (ZMod 2) 2 := vandermondeOKVS (ZMod 2) 2
     let H : ZMod 2 → ZMod 2 := id
