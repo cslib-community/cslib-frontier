@@ -19,8 +19,8 @@ message, ask the judge (`judge`) about the arguments at some indices, sample, or
 and a report. The game tree (`Protocol.game`) is an `ExtensiveTree` whose root is a chance node over
 training and the users' targets; a debater's information sets are its contexts (`Context`): what it
 is asked for, the protocol's string and the literals shown, not their positions. The protocol
-carries a bound on its number of operations (`Protocol.depth`). We relate the existence of a
-sufficient bound to the source's requirement that every branch terminate.
+stores fuel for building the tree (`Protocol.depth`). We relate the existence of sufficient
+fuel to the source's requirement that every branch terminate.
 
 ## Main definitions
 
@@ -39,8 +39,8 @@ sufficient bound to the source's requirement that every branch terminate.
 * `Protocol.terminatesFrom_of_rank`: termination from a rank that every step lowers.
 * `Protocol.finalFrom_of_step`, `Protocol.finalFrom_of_supportedStep`: properties kept by every
   step hold at the end of a path.
-* `Protocol.finalFrom_stop_of_terminatesFrom`: every leaf is a `stop` when every branch reaches
-  one within the fuel (`Protocol.TerminatesFrom`, given by `Protocol.terminatesFrom_of_rank`).
+* `Protocol.finalFrom_stop_of_terminatesFrom`: if the fuel suffices
+  (`Protocol.TerminatesFrom`), every leaf is a `stop`.
 * `Protocol.PosPath.exists_terminal`: a chain of steps with nonzero weight is a path of nonzero
   probability.
 * `isTrainingPath_chance`: a path is a training debate exactly when the root chose training.
@@ -126,11 +126,11 @@ inductive Op (ι Msg Str : Type) where
   | sample (k : ℕ) (prob : Fin k → ℝ) (h : IsMixedStrategy prob)
   | stop (reward : ι → ℝ) (report : Option ℝ)
 
-/-- A protocol: a map from programmatic transcripts to operations, with a depth bound. -/
+/-- A protocol: a map from programmatic transcripts to operations, with fuel for the game tree. -/
 structure Protocol (ι Msg Str : Type) where
   /-- The next operation. -/
   op : ProgTranscript Msg → Op ι Msg Str
-  /-- A bound on the number of operations of every branch. The tree uses this much fuel.
+  /-- Fuel for the tree. It bounds the number of operations when `Protocol.TerminatesWithin` holds.
   Since each operation has finitely many outcomes, some bound works exactly when no infinite
   chain of steps begins at a root (`Protocol.exists_depth_iff`). -/
   depth : ℕ
@@ -514,32 +514,15 @@ private theorem finite_steps (F : CNF (Fin N)) (op : Op ι Msg Str) (s : Transcr
   | judge idx => exact Set.finite_singleton _
   | stop => exact Set.finite_empty
 
-private theorem no_chain_of_fuel {P : Protocol ι Msg Str} {F : CNF (Fin N)}
-    {n : ℕ} {t : Transcripts N Msg} (ht : P.TerminatesFrom F n t)
-    (s : ℕ → Transcripts N Msg) (h0 : s 0 = t)
-    (hs : ∀ k, Step F (P.op (s k).prog) (s k) (s (k + 1))) : False := by
-  induction ht generalizing s with
+private theorem acc_of_fuel {P : Protocol ι Msg Str} {F : CNF (Fin N)}
+    {n : ℕ} {t : Transcripts N Msg} (ht : P.TerminatesFrom F n t) :
+    Acc (fun y x => Step F (P.op x.prog) x y) t := by
+  induction ht with
   | stop h =>
-    have h1 := hs 0
-    rw [h0, h] at h1
-    exact h1
-  | step _ _ ih =>
-    have h1 := hs 0
-    rw [h0] at h1
-    exact ih _ h1 (fun k => s (k + 1)) rfl (fun k => hs (k + 1))
-
-private theorem good_of_no_chain {α : Type} (R : α → α → Prop) (good : α → Prop)
-    (step : ∀ x, (∀ y, R x y → good y) → good x) (x : α)
-    (h : ¬ ∃ s : ℕ → α, s 0 = x ∧ ∀ n, R (s n) (s (n + 1))) : good x := by
-  by_contra hx
-  have next (z : {y // ¬ good y}) : ∃ w : {y // ¬ good y}, R z.val w.val := by
-    by_contra hn
-    apply z.property (step _ ?_)
-    intro y hy
-    exact Classical.byContradiction fun he => hn ⟨⟨y, he⟩, hy⟩
-  let f (z) := (next z).choose
-  let seq : ℕ → {y // ¬ good y} := Nat.rec ⟨x, hx⟩ fun _ z => f z
-  exact h ⟨fun n => (seq n).val, rfl, fun n => (next (seq n)).choose_spec⟩
+    refine .intro _ fun y hy => ?_
+    rw [h] at hy
+    exact hy.elim
+  | step _ _ ih => exact .intro _ ih
 
 /-- A uniform depth exists precisely when there is no infinite chain of steps from any root.
 This counts even zero-probability choices. At zero variables an argument request has no successor.
@@ -548,15 +531,18 @@ theorem Protocol.exists_depth_iff (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     (∃ d : ℕ, ({ P with depth := d }).TerminatesWithin F) ↔
       ∀ o : Option (Lit N), ¬ ∃ s : ℕ → Transcripts N Msg,
         s 0 = rootState o ∧ ∀ n, Step F (P.op (s n).prog) (s n) (s (n + 1)) := by
+  let R (y x : Transcripts N Msg) := Step F (P.op x.prog) x y
+  change _ ↔ ∀ o, ¬ ∃ s : ℕ → Transcripts N Msg,
+    s 0 = rootState o ∧ ∀ n, R (s (n + 1)) (s n)
+  simp only [← not_acc_iff_exists_descending_chain (r := R), not_not]
   constructor
-  · rintro ⟨d, hd⟩ o ⟨s, h0, hs⟩
-    exact no_chain_of_fuel (hd o) s h0 hs
+  · rintro ⟨d, hd⟩ o
+    exact acc_of_fuel (P := { P with depth := d }) (hd o)
   intro h
-  let R (x y : Transcripts N Msg) := Step F (P.op x.prog) x y
   let good (x : Transcripts N Msg) :=
     ∀ᶠ n : ℕ in atTop, ∀ d : ℕ, ({ P with depth := d }).TerminatesFrom F n x
-  have step (x) (hx : ∀ y, R x y → good y) : good x := by
-    have hall : ∀ᶠ n : ℕ in atTop, ∀ y ∈ {y | R x y}, ∀ d : ℕ,
+  have step (x) (hx : ∀ y, R y x → good y) : good x := by
+    have hall : ∀ᶠ n : ℕ in atTop, ∀ y ∈ {y | R y x}, ∀ d : ℕ,
         ({ P with depth := d }).TerminatesFrom F n y :=
       (eventually_all_finite (finite_steps F (P.op x.prog) x)).mpr hx
     obtain ⟨k, hk⟩ := eventually_atTop.1 hall
@@ -570,7 +556,8 @@ theorem Protocol.exists_depth_iff (P : Protocol ι Msg Str) (F : CNF (Fin N)) :
     exact .step hs fun y hy => hk n (by omega) y hy d
   have roots : ∀ᶠ n : ℕ in atTop, ∀ o : Option (Lit N), ∀ d : ℕ,
       ({ P with depth := d }).TerminatesFrom F n (rootState o) :=
-    eventually_all.2 fun o => good_of_no_chain R good step _ (h o)
+    eventually_all.2 fun o =>
+      Acc.recOn (motive := fun x _ => good x) (h o) fun x _ ih => step x ih
   obtain ⟨n, hn⟩ := roots.exists
   exact ⟨n, fun o => hn o n⟩
 
@@ -591,8 +578,8 @@ theorem Protocol.terminatesFrom_of_rank (P : Protocol ι Msg Str) (F : CNF (Fin 
       exact .step hstop fun s' hst => P.terminatesFrom_of_rank F I rank hI hrank hpos n s'
         (hI s s' hs hst) (by have := hrank s s' hs hst; omega)
 
-/-- **Every leaf is a `stop`.** If every branch from `s` reaches a `stop` within the fuel, every
-terminal path ends at a `stop` whose rewards are the path's payoff. -/
+/-- **Every leaf is a `stop`.** If the fuel suffices from `s`, every terminal path ends at a
+`stop` whose rewards are the path's payoff. -/
 theorem Protocol.finalFrom_stop_of_terminatesFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
     {n : ℕ} {s : Transcripts N Msg} (h : P.TerminatesFrom F n s) (z : Terminal (P.treeFrom F n s)) :
     ∃ rep, P.op (P.finalFrom F n s z).prog = .stop z.payoff rep := by
