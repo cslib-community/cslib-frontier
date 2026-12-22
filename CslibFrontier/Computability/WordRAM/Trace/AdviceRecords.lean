@@ -106,15 +106,17 @@ private theorem prefix_length {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 
     (adviceRows advice n).length + n = 2 ^ depth advice.length n :=
   length_paddedAdviceRows id advice (Nat.le_pow_clog (by decide : 1 < 2) (advice.length + n))
 
-private theorem replay_prefix {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
-    replayMemory ((adviceRows advice n).map (readProbe a w)) (fun _ => 0) =
+/-- Padding reads from blank memory leave it unchanged before the advice writes. -/
+theorem replay_paddedAdviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (capacity n : ℕ) :
+    replayMemory ((paddedAdviceRows capacity n id advice).map (readProbe a w)) (fun _ => 0) =
       some (adviceMemory advice) := by
   have hpad (k : ℕ) : replayMemory (List.replicate k (read 0 0)) (fun _ => 0) =
       some (fun _ => 0) := by
     induction k with
     | zero => rfl
     | succ k ih => simp [List.replicate_succ, replayMemory, ih]
-  simp only [adviceRows, paddedAdviceRows, id_eq, List.map_append, List.map_replicate,
+  simp only [paddedAdviceRows, id_eq, List.map_append, List.map_replicate,
     readProbe_probeBits, Bool.false_eq_true,
     ↓reduceIte, Fin.val_zero, List.map_map, Function.comp_def, replayMemory_append, hpad,
     Option.bind_some, adviceMemory]
@@ -177,7 +179,8 @@ theorem eval_adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (
   change (replayMemory (List.ofFn (readProbe a w ∘ BitString.block y)) _).isSome = true ↔ _
   rw [← List.map_ofFn]
   rw [show (List.ofFn (BitString.block y)).map (readProbe a w) = _ from hs]
-  simp only [List.map_append, replayMemory_append, replay_prefix, Option.bind_some, List.map_ofFn]
+  simp only [List.map_append, replayMemory_append, adviceRows, replay_paddedAdviceRows,
+    Option.bind_some, List.map_ofFn]
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
