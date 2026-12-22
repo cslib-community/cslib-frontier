@@ -41,6 +41,9 @@ requires well-formed blocks, as in `parseBlocks_flatten`. -/
   | k + 1, l => ⟨l.take q, (l.drop q).take (lsbValue (l.take q))⟩ ::
       parseBlocks q k ((l.drop q).drop (lsbValue (l.take q)))
 
+-- A missing payload is truncated, and the remaining block is still read.
+private example : parseBlocks 2 2 [true, false] = [⟨[true, false], []⟩, ⟨[], []⟩] := rfl
+
 /-- Parsing a concatenation of well-formed blocks recovers the blocks. -/
 theorem parseBlocks_flatten (bs : List Block)
     (hbs : ∀ b ∈ bs, b.header.length = q ∧ b.payload.length = lsbValue b.header)
@@ -63,9 +66,10 @@ theorem parseBlocks_flatten (bs : List Block)
     let a := L.halfArc x (finSumFinEquiv.symm i)
     lowBits q (w a) ++ List.ofFn (words a)).flatten
 
-/-- All headers and payloads are recovered when every width fits the directory. -/
-theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ} (hq : ∀ e, w e < 2 ^ q)
-    (x : NumberedPosition n r) (words : (e : Arc n d r) → BitString (w e)) :
+/-- All headers and payloads are recovered when all incident widths fit. -/
+theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
+    (x : NumberedPosition n r) (hq : ∀ s, w (L.halfArc x s) < 2 ^ q)
+    (words : (e : Arc n d r) → BitString (w e)) :
     parseBlocks q (d + d) (cleanList q L w x words) =
       List.ofFn fun i : Fin (d + d) =>
         let a := L.halfArc x (finSumFinEquiv.symm i)
@@ -75,17 +79,18 @@ theorem parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ} (hq : �
     (List.ofFn fun i => Block.mk (lowBits q (w (a i))) (List.ofFn (words (a i)))) (by
       intro b hb
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hb
-      exact ⟨by simp, List.length_ofFn.trans (lsbValue_lowBits (hq _)).symm⟩) []
+      exact ⟨by simp,
+        List.length_ofFn.trans (lsbValue_lowBits (hq (finSumFinEquiv.symm i))).symm⟩) []
   rw [List.length_ofFn, List.append_nil, List.map_ofFn] at h
   exact h
 
 /-- The words of the parsed blocks of a clean list are the received bits `levelRec`. -/
 theorem flatten_parseBlocks_cleanList (L : Level n d r) {w : Arc n d r → ℕ}
-    (hq : ∀ e, w e < 2 ^ q) (x : NumberedPosition n r)
+    (x : NumberedPosition n r) (hq : ∀ s, w (L.halfArc x s) < 2 ^ q)
     (words : (e : Arc n d r) → BitString (w e)) :
     ((parseBlocks q (d + d) (cleanList q L w x words)).map Block.payload).flatten =
       levelRec L x words := by
-  rw [parseBlocks_cleanList L hq, List.map_ofFn]
+  rw [parseBlocks_cleanList L x hq, List.map_ofFn]
   rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.DirectoryTape
