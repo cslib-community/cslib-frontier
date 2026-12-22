@@ -78,7 +78,9 @@ local notation "gap" => out - physicalDegree (2 ^ j) out step.layout
 local notation "cutsPer" => (∑ c, cols c)
 local notation "rows" => (M * cutsPer + V * gap)
 
-/-- Public register arguments for one of the two possible layout branches. -/
+/-- Public register arguments for one of the two possible layout branches.
+Registers 29 through 37 hold the nine arguments. Truncated subtraction repeats the row
+count in scratch registers 0 through 28. Register 38 starts at zero. -/
 @[expose] def arguments (n j r out : ℕ) (first : Bool) (wb table dst : ℕ) : Fin 39 → ℕ :=
   let m := bundleCount n j r * (3 * quarter (2 ^ j))
   let stride := ∑ c, cutCounts (2 ^ j) out first c
@@ -143,38 +145,28 @@ theorem exec {K : Type*} [CommSemiring K] (N : A.Network K)
             b.regs r4 = table + step.layout.toNat * 8 ∧ b.regs r13 = wb ∧
             b.regs r16 = table ∧ b.regs r17 = step.layout.toNat := by
         wram_exec [prepare]
-        exact ⟨rfl, cur, params _ (by decide) (by decide), params _ (by decide) (by decide),
-          params _ (by decide) (by decide), params _ (by decide) (by decide),
-          params _ (by decide) (by decide), params _ (by decide) (by decide),
-          params _ (by decide) (by decide)⟩
-      have supply (t : Fin M) (c : Fin 8) : b.mem (wb + (t.val * 8 + c.val)) =
-          term.width (step.motifAt t) (supplyOrder c) := by
-        apply (congrFun data _).trans ((frame _ (.inl ?_)).trans (supplies t c))
-        omega
-      have publicCount (c : Fin 8) : b.mem (table + step.layout.toNat * 8 + c.val) = cols c := by
-        apply (congrFun data _).trans ((frame _ (.inl ?_)).trans (countsAt c))
-        omega
+        refine ⟨rfl, cur, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        all_goals exact params _ (by decide) (by decide)
+      have memAt (k : ℕ) (hk : k < dst) : b.mem k = mem k :=
+        (congrFun data k).trans (frame k (.inl hk))
       have key := congrArg Fin.val (step.slotRow.symm_apply_apply i)
       have fitKey := rowFit.of_le i.isLt.le
       have query := NativeSlotRecord.exec step N term (step.slotRow i) (b.comap bank)
-        (r0v.trans key.symm) r1v r2v r3v r4v r13v r16v r17v supply publicCount
+        (r0v.trans key.symm) r1v r2v r3v r4v r13v r16v r17v
+        (fun t c => (memAt _ (by omega)).trans (supplies t c))
+        (fun c => (memAt _ (by omega)).trans (countsAt c))
         (key.symm ▸ fitKey) perFit (space.of_le (tableEnd.trans (Nat.le_add_right ..)))
         (space.of_le (oldEnd.trans (Nat.le_add_right ..))) wordFit
       obtain ⟨t, run, ⟨sm, vals⟩, leave⟩ :=
         ExecWithin.rename_post (Fin.castAdd_injective 28 11) query
       have stable (k : Fin 39) (hk : 28 ≤ k.val) : t.regs k = z.regs k :=
-        (leave _ (fun j eq => by
-          have h : j.val = k.val := congrArg Fin.val eq
-          omega)).trans
-          (pre.regs_eq (Code.preserves_of_preservesAllPred
-            (P := fun r => 28 ≤ r.val) (by decide) k hk))
-      have atPtr := (stable ptr (by decide)).trans cursor
+        (leave k fun l eq => (Nat.not_lt_of_ge hk)
+          (eq ▸ (show (bank l).val < 28 from l.isLt))).trans
+          (pre.regs_eq (Code.preserves_of_writeEnd (by decide) hk))
+      have atPtr : t.regs ptr = dest := (stable ptr (by decide)).trans cursor
       have atOne := (stable one (by decide)).trans u1
       have atIndex := (stable index (by decide)).trans cur
-      have room (v : ℕ) (hv : v ≤ 6) : Fits w (dest + v) := by
-        apply space.of_le
-        dsimp [dest]
-        omega
+      have room (v : ℕ) (hv : v ≤ 6) : Fits w (dest + v) := space.of_le (by omega)
       have next := rowFit.of_le i.isLt
       let words := f i
       have v0 : t.regs flag = words 0 := vals 0
@@ -183,25 +175,19 @@ theorem exec {K : Type*} [CommSemiring K] (N : A.Network K)
       have v3 : t.regs part = words 3 := vals 3
       have v4 : t.regs off = words 4 := vals 4
       have v5 : t.regs len = words 5 := vals 5
-      change t.regs ptr = dest at atPtr
       obtain ⟨y, tail, inc, addr, written⟩ : ∃ y, ExecWithin w store t y 13 ∧
           y.regs index = i.val + 1 ∧ y.regs ptr = dest + 6 ∧
           y.mem = writeWords t.mem dest words := by
-        wram_exec [store, atPtr, atOne, atIndex, v0, v1, v2, v3, v4, v5, next,
-          room 1 (by decide), room 2 (by decide), room 3 (by decide), room 4 (by decide),
-          room 5 (by decide), room 6 (by decide)]
+        wram_exec [store, atPtr, atOne, atIndex, v0, v1, v2, v3, v4, v5, next, room]
         exact ⟨rfl, rfl, rfl⟩
       have keep (k : Fin 39) (h : 29 ≤ k.val ∧ k.val ≤ 36 ∨ k = one) : y.regs k = z.regs k := by
-        have hk : 28 ≤ k.val := by
-          rcases h with h | rfl
-          · exact Nat.le_trans (by decide) h.1
-          · decide
+        have hk : 28 ≤ k.val := h.elim (fun a => Nat.le_trans (by decide) a.1)
+          (fun e => e.symm ▸ (show 28 ≤ one.val by decide))
         exact (tail.regs_eq (Code.preserves_of_preservesAllPred
           (P := fun k => 29 ≤ k.val ∧ k.val ≤ 36 ∨ k = one) (by decide) _ h)).trans (stable k hk)
       refine ⟨y, pre.seq (run.seq tail), ⟨fun k l h => (keep k (.inl ⟨l,h⟩)).trans (params k l h),
         (keep one (.inr rfl)).trans u1, ?_⟩, inc, ?_⟩
       · rw [inc, addr]
-        dsimp [dest]
         omega
       · have same : t.mem = z.mem := sm.trans data
         rw [written, same, Nat.mul_comm 6, Equiv.refl_apply])
