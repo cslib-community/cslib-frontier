@@ -12,8 +12,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.ProgrammableRO
 /-!
 # Separating a target session from the other sessions
 
-A target session partitions its keys into k domains. The other sessions share
+A target session partitions its keys into `k` domains. The other sessions share
 one more domain. A query can be in superposition across all of them.
+
+## Main results
 
 * `split_uniform` identifies a uniform table with independent uniform tables
   on the fibers of `owner`, including any empty fibers.
@@ -25,11 +27,12 @@ These are table and answer identities. Implementing the schedule by a circuit
 on borrowed wires requires a separate argument.
 -/
 
-@[expose] public noncomputable section
+public noncomputable section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.ProgrammableRO.Routing
 
 open Cslib.Probability
+open Cslib.Quantum.CompressedOracle (typedTableAnswer)
 
 /-- A target port or the single port for the rest of the address space. -/
 abbrev Port (k : ℕ) := Option (Fin k)
@@ -37,6 +40,7 @@ abbrev Port (k : ℕ) := Option (Fin k)
 variable {k : ℕ}
 
 /-- List all target ports and the foreign port independently of the address. -/
+@[expose]
 def schedule : List (Port k) := (List.finRange k).map some ++ [none]
 
 /-- Every port occurs exactly once. This includes the foreign port when k is zero. -/
@@ -73,12 +77,16 @@ theorem split_uniform [Fintype Sid] [Fintype X] [DecidableEq X]
 variable {V} {a b : ℕ} (enc : ∀ x, V x ↪ (Fin b → Bool))
   (addr : (Fin a → Bool) → Option (Sid × X))
 
-/-- An unmodified component oracle. Outside its domain a padded input
-returns zero. It does not inspect any write history or any other port. -/
-def raw (j : Port k) (H : Slice t tag V j) (u : Fin a → Bool) : Fin b → Bool :=
-  match addr u with
-  | none => 0
-  | some p => if h : owner t tag p = j then enc p.2 (H ⟨p, h⟩) else 0
+/-- Decode only addresses whose cells belong to port `j`. -/
+def portAddr (j : Port k) (u : Fin a → Bool) : Option { p : Sid × X // owner t tag p = j } :=
+  (addr u).bind fun p => if h : owner t tag p = j then some ⟨p, h⟩ else none
+
+/-- The ordinary typed answer on one slice. Invalid and out-of-domain addresses
+both decode to `none` and give the zero answer. -/
+@[expose]
+def raw (j : Port k) (H : Slice t tag V j) : (Fin a → Bool) → Fin b → Bool :=
+  typedTableAnswer (V := fun p : { p : Sid × X // owner t tag p = j } => V p.val.2)
+    (fun p => enc p.val.2) (portAddr t tag addr j) H
 
 /-- The two inputs to a controlled sequence of XORs at one address. -/
 structure Plan (k b : ℕ) where
@@ -99,6 +107,7 @@ def select (cache : Sid → (x : X) → Option (V x)) (u : Fin a → Bool) :
     | none => ⟨some (owner t tag p), 0⟩
 
 /-- Logical response of a sequence of controlled XORs and the local correction. -/
+@[expose]
 def combine (plan : (Fin a → Bool) → Plan k b)
     (f : Port k → (Fin a → Bool) → Fin b → Bool) (js : List (Port k))
     (u : Fin a → Bool) : Fin b → Bool :=
@@ -130,6 +139,7 @@ theorem combine_schedule (plan : (Fin a → Bool) → Plan k b)
 
 /-- The routed evaluation, expressed only in terms of disjoint tables and the
 local record of assignments. -/
+@[expose]
 def answer (H : ∀ j, Slice t tag V j) (cache : Sid → (x : X) → Option (V x)) :=
   combine (select t tag enc addr cache) (fun j => raw t tag enc addr j (H j)) schedule
 
@@ -146,6 +156,7 @@ theorem answer_eq (H : ∀ j, Slice t tag V j) (cache : Sid → (x : X) → Opti
   | some p =>
     rw [State.answer_some _ _ h]
     cases e : cache p.1 p.2 <;>
-      simp [select, h, e, raw, State.lookup, split, Sigma.uncurry]
+      simp [select, h, e, raw, typedTableAnswer, portAddr, State.lookup, split,
+        Sigma.uncurry]
 
 end Cslib.Crypto.Protocols.UC.Quantum.ProgrammableRO.Routing
