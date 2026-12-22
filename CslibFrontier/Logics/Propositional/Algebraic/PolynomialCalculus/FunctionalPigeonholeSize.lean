@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Variants
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphFunctionalPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
@@ -25,12 +27,22 @@ import CslibFrontier.Tactic.LinarithCast
 [Mikša and Nordström, Theorem 5.9][MiksaNordstrom2024]: the functional pigeonhole principle
 `FPHP^{n+1}_n` has `PC` and `PCR` refutations only of exponential size. The formula
 `FPHP(G)` of a bipartite graph `G` is the restriction of `FPHP^m_n` that sets the variable of every
-non-edge to `false`. A refutation of `FPHP^m_n` becomes one of `FPHP(G)` by substituting `0` for
-these variables, without more monomials, so the size bound of `FPHP(G)` (Theorem 5.8,
-`GraphFunctionalPigeonhole.lean`) holds for `FPHP^m_n`. The variables of `FPHP(G)` are the edges
-of `G`, at most `d m` of them, whereas `FPHP^m_n` has `m n`: the restriction is what makes the
-size–degree tradeoff `Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size` give an exponential
+non-edge to `false`. A refutation of `FPHP^m_n` becomes one of `FPHP(G)` by this substitution, and
+no line gets more monomials. The refutation of `FPHP(G)` has degree at least that of
+`GraphFunctionalPigeonhole.lean` (Theorem 5.8), so the size–degree tradeoff
+`Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size_of_restrict` bounds the number of monomials of the
+original refutation. The variables of `FPHP(G)` are the edges of `G`, at most `d m` of them,
+whereas `FPHP^m_n` has `m n`: the restriction is what makes the tradeoff give an exponential
 bound.
+
+**The encoding.** The size of a refutation depends on the polynomial encoding of the clauses. The
+source encodes a clause with `1` read as false (`(2.2)`, `Cslib.Logic.PL.Clause.toDualBoolPoly`),
+so the pigeon clause of a row is the monomial `∏ x`. The `PC` statements here use it. With `1` read
+as true (`Cslib.Logic.PL.CNF.toBoolPolys`) the pigeon clause is `∏ (1 - x)` with `2 ^ n`
+monomials, and every refutation contains one, so a size bound of this form would hold for a trivial
+reason. The degree bounds of `GraphFunctionalPigeonhole.lean` are for `toBoolPolys`; they transfer
+to the other encoding along `X v ↦ 1 - X v`, which preserves degree. The `PCR` encoding with twin
+variables is the same in both readings, up to exchanging each variable with its twin.
 
 ## Main results
 
@@ -167,6 +179,108 @@ private theorem aeval_edgeSubst_mem {f : MvPolynomial (Fin m × Fin n) 𝕜}
 
 end Boolean
 
+section Dual
+
+variable {m n : ℕ} {𝕜 : Type*} [CommRing 𝕜] {G : Fin m → Fin n → Bool}
+
+/-- The substitution of `FPHP^m_n` into `FPHP(G)` when `1` means false: the variable of an edge
+stays, the variable of a non-edge becomes `1`. -/
+private noncomputable def edgeSubstDual (G : Fin m → Fin n → Bool) (𝕜 : Type*) [CommRing 𝕜]
+    (e : Fin m × Fin n) : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜 :=
+  if h : G e.1 e.2 = true then X ⟨e, h⟩ else 1
+
+private theorem edgeSubstDual_cases (e : Fin m × Fin n) :
+    (∃ w, edgeSubstDual G 𝕜 e = X w) ∨ ∃ c, edgeSubstDual G 𝕜 e = C c := by
+  unfold edgeSubstDual
+  split_ifs with h
+  · exact .inl ⟨_, rfl⟩
+  · exact .inr ⟨1, by simp⟩
+
+/-- The two substitutions are conjugate by `X v ↦ 1 - X v`: the substitution for `1` read as false
+is the one for `1` read as true, between the two encodings. -/
+private theorem aeval_edgeSubstDual_aeval_one_sub_X (p : MvPolynomial (Fin m × Fin n) 𝕜) :
+    aeval (edgeSubstDual G 𝕜)
+        (aeval (fun v => (1 : MvPolynomial (Fin m × Fin n) 𝕜) - X v) p) =
+      aeval (fun e => (1 : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) - X e)
+        (aeval (edgeSubst G 𝕜) p) := by
+  have h : (aeval (edgeSubstDual G 𝕜)).comp
+        (aeval fun v => (1 : MvPolynomial (Fin m × Fin n) 𝕜) - X v) =
+      (aeval fun e => (1 : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) - X e).comp
+        (aeval (edgeSubst G 𝕜)) :=
+    algHom_ext fun v => by
+      by_cases hv : G v.1 v.2 = true <;> simp [edgeSubstDual, edgeSubst, hv]
+  exact AlgHom.congr_fun h p
+
+private theorem aeval_one_sub_X_boolAxiom {V : Type*} (y : V) :
+    aeval (fun v => (1 : MvPolynomial V 𝕜) - X v) (boolAxiom y : MvPolynomial V 𝕜) =
+      boolAxiom y := by
+  simp only [boolAxiom, map_sub, map_pow, aeval_X]
+  ring
+
+/-- Under the substitution, every input of `FPHP^m_n` with `1` read as false is `0` or an input of
+`FPHP(G)`. This is the case of `1` read as true, conjugated by `X v ↦ 1 - X v`. -/
+private theorem aeval_edgeSubstDual_mem {f : MvPolynomial (Fin m × Fin n) 𝕜}
+    (hf : f ∈ (functionalPigeonhole m n).toDualBoolPolys 𝕜 ++ boolAxioms (Fin m × Fin n) 𝕜) :
+    aeval (edgeSubstDual G 𝕜) f = 0 ∨ aeval (edgeSubstDual G 𝕜) f ∈
+      (graphFunctionalPigeonhole G).toDualBoolPolys 𝕜 ++
+        boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜 := by
+  rcases List.mem_append.1 hf with hf | hf
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
+    have h := aeval_edgeSubst_mem (G := G) (f := c.toBoolPoly 𝕜)
+      (List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
+    rw [CNF.toDualBoolPolys, ← Clause.aeval_one_sub_X_toBoolPoly c,
+      aeval_edgeSubstDual_aeval_one_sub_X]
+    rcases h with h | h
+    · exact .inl (by rw [h, map_zero])
+    · rcases List.mem_append.1 h with h | h
+      · obtain ⟨c', hc', hc'e⟩ := List.mem_map.1 h
+        refine .inr (List.mem_append_left _ (List.mem_map.2 ⟨c', hc', ?_⟩))
+        rw [← hc'e, Clause.aeval_one_sub_X_toBoolPoly]
+      · obtain ⟨y, hy⟩ := mem_boolAxioms.1 h
+        exact .inr (List.mem_append_right _ (by
+          rw [← hy, aeval_one_sub_X_boolAxiom]
+          exact boolAxiom_mem_boolAxioms y))
+  · obtain ⟨e, rfl⟩ := mem_boolAxioms.1 hf
+    by_cases h : G e.1 e.2 = true
+    · refine .inr (List.mem_append_right _ ?_)
+      simpa [boolAxiom, edgeSubstDual, h] using boolAxiom_mem_boolAxioms (R := 𝕜) (⟨e, h⟩ :
+        {e : Fin m × Fin n // G e.1 e.2 = true})
+    · simp [boolAxiom, edgeSubstDual, h]
+
+/-- A refutation in degree `e` of a CNF formula with `1` read as false is one with `1` read as true:
+the encodings are exchanged by `X v ↦ 1 - X v`, which preserves degree. -/
+private theorem refutableInDegree_toBoolPolys_of_dual {V : Type*} [Fintype V] [Nontrivial 𝕜]
+    {φ : CNF V} {e : ℕ}
+    (h : RefutableInDegree (φ.toDualBoolPolys 𝕜 ++ boolAxioms V 𝕜) e) :
+    RefutableInDegree (φ.toBoolPolys 𝕜 ++ boolAxioms V 𝕜) e := by
+  have hg : ∀ v : V, ((1 : MvPolynomial V 𝕜) - X v).totalDegree ≤ 1 := fun v => by
+    simpa [Literal.truthPoly] using Literal.totalDegree_truthPoly_le (R := 𝕜) (v, false)
+  refine h.aeval_of_totalDegree_le_one hg fun f hf hfd => mem_derivable_of_mem ?_
+    ((Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hg f).trans hfd)
+  rcases List.mem_append.1 hf with hf | hf
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
+    exact List.mem_append_left _
+      (List.mem_map.2 ⟨c, hc, (Clause.aeval_one_sub_X_toDualBoolPoly c).symm⟩)
+  · obtain ⟨y, rfl⟩ := mem_boolAxioms.1 hf
+    rw [aeval_one_sub_X_boolAxiom]
+    exact List.mem_append_right _ (boolAxiom_mem_boolAxioms y)
+
+/-- The polynomials of `FPHP(G)` with `1` read as false, with the Boolean axioms, have degree at
+most `max d 2`. -/
+private theorem totalDegree_le_of_mem_graphFunctionalPigeonhole_dual {d : ℕ}
+    (hdeg : ∀ u, #{v | G u v = true} ≤ d)
+    {f : MvPolynomial {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜}
+    (hf : f ∈ (graphFunctionalPigeonhole G).toDualBoolPolys 𝕜 ++
+      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) : f.totalDegree ≤ max d 2 := by
+  rcases List.mem_append.1 hf with hf | hf
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
+    exact (Clause.totalDegree_toDualBoolPoly_le c).trans
+      (length_le_of_mem_graphFunctionalPigeonhole hdeg hc)
+  · obtain ⟨l, rfl⟩ := mem_boolAxioms.1 hf
+    exact (totalDegree_boolAxiom_le l).trans (le_max_right _ _)
+
+end Dual
+
 section Twin
 
 variable {m n : ℕ} {𝕜 : Type*} [CommRing 𝕜] {G : Fin m → Fin n → Bool}
@@ -264,14 +378,19 @@ section Size
 
 variable {m n : ℕ} {𝕜 : Type*} [Field 𝕜] {G : Fin m → Fin n → Bool}
 
-/-- **Quantitative restriction lemma for Theorem 5.9 of [MiksaNordstrom2024], for `PC`.** Let `G`
-be a bipartite graph between `m` pigeons and `n` holes in which every pigeon has at most `d ≥ 1`
-neighbours, and every set of at most `s ≥ 1` pigeons has at least `c` unique neighbours per
+/-- **Quantitative restriction lemma for Theorem 5.9 of [MiksaNordstrom2024], for `PC`.** The
+clauses are encoded as in `(2.2)` of the source, with `1` read as false
+(`Cslib.Logic.PL.Clause.toDualBoolPoly`).
+
+Let `G` be a bipartite graph between `m` pigeons and `n` holes in which every pigeon has at most
+`d ≥ 1` neighbours, and every set of at most `s ≥ 1` pigeons has at least `c` unique neighbours per
 pigeon. If `d D ≤ c s / 2` and `max d 2 + 2 ≤ D`, every polynomial calculus refutation of
 `FPHP^m_n` has at least `exp ((D - max d 2 - 2) ^ 2 / (4 N))` monomials, where `N` bounds the number
 of edges of `G`.
 
-The refutation is restricted to `FPHP(G)` by setting the variable of every non-edge to `0`. -/
+The refutation is restricted to `FPHP(G)` by setting the variable of every non-edge to `1`
+(false). The encoding matters for the size: with `1` read as true, the pigeon clause of `n` holes
+is `∏ (1 - X)` with `2 ^ n` monomials, and every refutation must contain it. -/
 theorem exp_le_of_pc_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S : ℕ}
     (hd1 : 1 ≤ d) (hm : 0 < m) (hdeg : ∀ u, #{v | G u v = true} ≤ d)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -279,19 +398,20 @@ theorem exp_le_of_pc_refutableInSize_functionalPigeonhole {s c : ℝ} {d D N S :
     (hs : 1 ≤ s) (hD : (d : ℝ) * D ≤ c * s / 2) (hgap : max d 2 + 2 ≤ D)
     (hN : Fintype.card {e : Fin m × Fin n // G e.1 e.2 = true} ≤ N)
     (hS : RefutableInSize
-      ((functionalPigeonhole m n).toBoolPolys 𝕜 ++ boolAxioms (Fin m × Fin n) 𝕜) S) :
+      ((functionalPigeonhole m n).toDualBoolPolys 𝕜 ++ boolAxioms (Fin m × Fin n) 𝕜) S) :
     Real.exp ((((D : ℝ) - (max d 2 : ℕ) - 2) ^ 2) / (4 * N)) ≤ S := by
   obtain ⟨ls, hls, h1, hlen⟩ := hS
   have hE := card_edges_pos_of_size hd1 hm hexp hs hD (by omega)
   have hbool : ∀ y : {e : Fin m × Fin n // G e.1 e.2 = true},
-      ∃ f ∈ (functionalPigeonhole m n).toBoolPolys 𝕜 ++ boolAxioms (Fin m × Fin n) 𝕜,
-        aeval (edgeSubst G 𝕜) f = boolAxiom y := fun ⟨e, he⟩ =>
+      ∃ f ∈ (functionalPigeonhole m n).toDualBoolPolys 𝕜 ++ boolAxioms (Fin m × Fin n) 𝕜,
+        aeval (edgeSubstDual G 𝕜) f = boolAxiom y := fun ⟨e, he⟩ =>
     ⟨boolAxiom e, List.mem_append_right _ (boolAxiom_mem_boolAxioms _),
-      by simp [boolAxiom, edgeSubst, he]⟩
-  refine le_trans ?_ ((hls.exp_sq_div_le_size_of_restrict h1 edgeSubst_cases
-    (fun _ hf => aeval_edgeSubst_mem hf) hbool
-    (fun f hf => totalDegree_le_of_mem_graphFunctionalPigeonhole hdeg hf)
-    (fun e he => le_of_refutableInDegree_graphFunctionalPigeonhole hd1 hdeg hexp hs hD he)
+      by simp [boolAxiom, edgeSubstDual, he]⟩
+  refine le_trans ?_ ((hls.exp_sq_div_le_size_of_restrict h1 edgeSubstDual_cases
+    (fun _ hf => aeval_edgeSubstDual_mem hf) hbool
+    (fun f hf => totalDegree_le_of_mem_graphFunctionalPigeonhole_dual hdeg hf)
+    (fun e he => le_of_refutableInDegree_graphFunctionalPigeonhole hd1 hdeg hexp hs hD
+      (refutableInDegree_toBoolPolys_of_dual he))
     hgap).trans (Nat.cast_le.2 hlen))
   gcongr
 
@@ -402,10 +522,11 @@ private theorem exponent_le {n : ℕ} {t k : ℝ} (hk : 0 < k) (hn : 2 ^ 53 ≤ 
     _ = t ^ 2 * (2 ^ 102 * k * 4) := by ring
 
 /-- **Theorem 5.9 of [MiksaNordstrom2024], for `PC`.** For `n ≥ 2 ^ 53`, every polynomial calculus
-refutation of the functional pigeonhole principle `FPHP^{n+1}_n` over a field has at least
-`exp (n / 2 ^ 106)` monomials. -/
+refutation of the functional pigeonhole principle `FPHP^{n+1}_n` over a field, with the clauses
+encoded as in `(2.2)` of the source (`1` read as false), has at least `exp (n / 2 ^ 106)`
+monomials. -/
 theorem exp_le_of_pc_refutableInSize_functionalPigeonhole_succ {n S : ℕ} (hn : 2 ^ 53 ≤ n)
-    (hS : RefutableInSize ((functionalPigeonhole (n + 1) n).toBoolPolys 𝕜 ++
+    (hS : RefutableInSize ((functionalPigeonhole (n + 1) n).toDualBoolPolys 𝕜 ++
       boolAxioms (Fin (n + 1) × Fin n) 𝕜) S) :
     Real.exp ((n : ℝ) / 2 ^ 106) ≤ S := by
   obtain ⟨G, D, hdeg, hexp, hD, hs, hgap, ht⟩ := exists_threeXOR_graph n hn

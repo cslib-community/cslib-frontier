@@ -9338,6 +9338,7 @@ Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Com
 Mladen Mikša and Jakob Nordström.
 “A Generalized Method for Proving Polynomial Calculus Degree Lower Bounds.”
 Journal of the ACM 71(6), Article 37, 2024.
+[Section 2.1, equations (2.2) and (2.3), p. 37:6](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=6) translate a clause to the polynomial ∏ x ∏ (1 − y) over its positive literals x and negative literals y for polynomial calculus (so that 1 means false), and to the monomial ∏ x ∏ ȳ over the twin variables for polynomial calculus resolution.
 [Section 3.3, equations (3.7a–d), p. 37:16](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=16) gives the pigeon, hole, functionality and onto clauses on a bipartite graph.
 The Lean formulas specialize the graph to a complete grid with arbitrary numbers of pigeons and holes.
 [Section 6, p. 37:41](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=41) observes that the pigeon and functionality axioms for a row imply that its entries sum to one.
