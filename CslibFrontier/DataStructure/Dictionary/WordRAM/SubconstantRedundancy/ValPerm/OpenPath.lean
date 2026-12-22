@@ -11,8 +11,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.ValidProg.Cost
 
 /-!
 # Open-Path Pass and Slot I/O for Two-Pass In-Place Value Permutation (`ValPerm.OpenPath`)
@@ -37,6 +35,16 @@ items for Pass 2 (`ValPerm.TwoPass`).
    (`nextFn j = none`) and walks backward along `prev` chains in `2 * len` steps, certified by
    `realizes_openPathStep`, `realizes_openPathLoop`, and `openPathLoop_spec`.
 
+Note: this module parallels `Cslib.DataStructure.Dictionary.WordRAM.ValPerm` (`Basic.lean`,
+`OpenPath.lean`, `Realize.lean`), which implements two-pass value permutation over separate
+word-aligned `BitPackedArray`s. Here every table (`oldCode`, `newCode`, `next`, `prev`, `done`,
+`LevelDesc`, external slot table, root-pool directory, and value slots) lives at arbitrary sub-word
+bit offsets inside a single shared bitstream `e.streamBase`, so disjointness and framing are stated
+over bit intervals (`BitSliceDisj`, `valPermFramePred`) rather than separate word-aligned regions.
+`OpenPathState` is kept local rather than imported from `WordRAM.ValPerm.Basic` to avoid pulling
+the word-aligned `BitPackedArrayProg`/`ValPermArrays` public import surface into
+`SubconstantRedundancy.ValPerm`.
+
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.BitSliceDisj`,
@@ -57,8 +65,9 @@ items for Pass 2 (`ValPerm.TwoPass`).
 
 ## Main results
 
-* `valPermMetaDisj_of_ge_cut`, `valPermMetaLoaded_congr`, `nextFn_inj`: cutpoint disjointness,
-  frame congruence across `ValPermMemInv`-preserving updates, and forward-edge injectivity.
+* `readOldSlotVal_lt`, `valPermMetaDisj_of_ge_cut`, `valPermMetaLoaded_congr`, `nextFn_inj`:
+  payload width bound, cutpoint disjointness, frame congruence across `ValPermMemInv`-preserving
+  updates, and forward-edge injectivity.
 * `realizes_readOldSlot`, `readOldSlot_framedTriple`, `realizes_writeNewSlot`,
   `writeNewSlot_framedTriple`, `realizes_writeNewAndDone`, `writeNewAndDone_spec`,
   `realizes_copySlotDone`, `copySlotDone_spec`: atomic safety and `Memory.FramedTriple` specs.
@@ -90,9 +99,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 
-private theorem cs_pure {α : Type} (s : Memory.State) (x : α) :
-    (Memory.spec 0).clientState s (pure x) = s := rfl
-
 /-! ## Section 1: Common Bit-Slice, Cardinality, and Span Helpers -/
 
 /-- Two half-open bit intervals `[a, a + wa)` and `[b, b + wb)` are disjoint. -/
@@ -113,10 +119,10 @@ private theorem bitSliceDisj_sub_right {a wa b wb b' wb' : ℕ}
   · exact Or.inl (by omega)
   · exact Or.inr (by omega)
 
-/-- Setting one zero entry `p a = 0` to `q a = 1` while keeping all other entries unchanged
+/-- Setting one non-`1` entry `p a ≠ 1` to `q a = 1` while keeping all other entries unchanged
 increases the cardinality of the `{i | _ = 1}` filter by `1`. -/
 theorem card_filter_insert_one {len : ℕ} (p q : Fin len → ℕ) (a : Fin len)
-    (hpa : p a = 0) (hqa : q a = 1) (hother : ∀ i ≠ a, q i = p i) :
+    (hpa : p a ≠ 1) (hqa : q a = 1) (hother : ∀ i ≠ a, q i = p i) :
     ((Finset.univ : Finset (Fin len)).filter fun i => q i = 1).card =
       ((Finset.univ : Finset (Fin len)).filter fun i => p i = 1).card + 1 := by
   have heq : (Finset.univ.filter fun i => q i = 1) =
@@ -132,16 +138,16 @@ theorem card_filter_insert_one {len : ℕ} (p q : Fin len → ℕ) (a : Fin len)
         rw [hother i hi, h']⟩
   rw [heq, Finset.card_insert_of_notMem]
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  omega
+  exact hpa
 
-/-- If some entry `p a = 0`, strictly fewer than `len` entries satisfy `p i = 1`. -/
-theorem card_filter_lt_of_zero {len : ℕ} (p : Fin len → ℕ) {a : Fin len} (hpa : p a = 0) :
+/-- If some entry satisfies `p a ≠ 1`, strictly fewer than `len` entries satisfy `p i = 1`. -/
+theorem card_filter_lt_of_zero {len : ℕ} (p : Fin len → ℕ) {a : Fin len} (hpa : p a ≠ 1) :
     ((Finset.univ : Finset (Fin len)).filter fun i => p i = 1).card < len := by
   have hss : (Finset.univ.filter fun i : Fin len => p i = 1) ⊂ Finset.univ := by
     rw [Finset.ssubset_iff_subset_ne]
     refine ⟨Finset.filter_subset _ _, fun heq => ?_⟩
-    have := (Finset.mem_filter.mp (heq.symm ▸ Finset.mem_univ a)).2
-    omega
+    have hmem : a ∈ Finset.univ.filter fun i : Fin len => p i = 1 := heq.symm ▸ Finset.mem_univ a
+    exact hpa (Finset.mem_filter.mp hmem).2
   simpa only [Finset.card_fin] using Finset.card_lt_card hss
 
 /-- Containment of a contiguous element `[base + i * width, base + i * width + width)` inside
@@ -253,6 +259,16 @@ instance : WordEncoding ValPermEnv := ⟨35, encValPermEnv⟩
   if slotCodeLevel e.dec.shiftBits code = 0 then e.freshValLow
   else readBitsAt e.streamBase (decodeSlotOff e.dec mem code) e.valLowBits e.w mem
 
+/-- Every value returned by `readOldSlotVal` fits strictly inside `e.valLowBits` bits whenever
+`e.freshValLow < 2 ^ e.valLowBits`. -/
+theorem readOldSlotVal_lt {e : ValPermEnv} (hfresh : e.freshValLow < 2 ^ e.valLowBits)
+    (mem : ℕ → ℕ) (idx : ℕ) :
+    readOldSlotVal e mem idx < 2 ^ e.valLowBits := by
+  dsimp only [readOldSlotVal]
+  split_ifs
+  · exact hfresh
+  · exact readBitsAt_lt _ _ _ _ _
+
 /-- Pure reader for `next[i]` (`0` = none, `j + 1` = `some j`). -/
 @[expose] def readNext (e : ValPermEnv) (mem : ℕ → ℕ) (i : ℕ) : ℕ :=
   readBitsAt e.streamBase (e.nextBitOff + i * e.ptrBits) e.ptrBits e.w mem
@@ -298,30 +314,17 @@ structure ValPermLayout (w totalBits : ℕ) (e : ValPermEnv) (s : Memory.State) 
 
 private theorem slotDecodeLayout_w_bounds {w totalBits : ℕ} {dec : SlotDecodeCfg} {s : Memory.State}
     (hdl : SlotDecodeLayout w totalBits dec s) :
-    5 ≤ w ∧ 0 < w ∧ 2 < 2 ^ w ∧ w < 2 ^ w ∧ 0 < totalBits := by
-  have h24 : 24 ≤ totalBits := by
-    have hm := Nat.mul_le_mul_left (dec.depth + 1)
-      (Nat.mul_le_mul_left 24 hdl.descFieldBits_pos)
-    have h1 := Nat.le_mul_of_pos_left (24 * 1) (Nat.succ_pos dec.depth)
-    have hbd := hdl.desc_bd
-    omega
-  have hlt : 24 < 2 ^ w := h24.trans_lt hdl.fit_totalBits
-  have hw5 : 5 ≤ w := by
-    by_contra h5
-    have hle4 : w ≤ 4 := by omega
-    have hpow := (Nat.pow_le_pow_right Nat.two_pos hle4).trans_eq (by decide : 2 ^ 4 = 16)
-    omega
-  have h2w : 2 < 2 ^ w :=
-    lt_of_lt_of_le (by decide : 2 < 2 ^ 5) (Nat.pow_le_pow_right Nat.two_pos hw5)
-  exact ⟨hw5, by omega, h2w, Nat.lt_two_pow_self, by omega⟩
+    0 < w ∧ 2 < 2 ^ w ∧ w < 2 ^ w ∧ 0 < totalBits :=
+  ⟨Nat.lt_of_lt_of_le (by decide : 0 < 5) hdl.five_le_w, rootPool_two_lt_pow hdl.pool_valid,
+    Nat.lt_two_pow_self, Nat.lt_of_le_of_lt (Nat.zero_le _) hdl.pool_valid.hval_pos⟩
 
-/-- Preserve `ValPermLayout` across any state with the same frontier. -/
+/-- Preserve `ValPermLayout` across any state with frontier at least `s.frontier`. -/
 theorem valPermLayout_frontier_congr {w totalBits : ℕ} {e : ValPermEnv}
-    {s s' : Memory.State} (hl : ValPermLayout w totalBits e s) (hfr : s'.frontier = s.frontier) :
+    {s s' : Memory.State} (hl : ValPermLayout w totalBits e s) (hfr : s.frontier ≤ s'.frontier) :
     ValPermLayout w totalBits e s' :=
   { hl with decLayout :=
       { hl.decLayout with
-        streamEnd_le_frontier := hfr.symm ▸ hl.decLayout.streamEnd_le_frontier } }
+        streamEnd_le_frontier := hl.decLayout.streamEnd_le_frontier.trans hfr } }
 
 /-- A bit-range `[off, off + width)` is disjoint from all seven read-only metadata regions of `e`.
 -/
@@ -439,33 +442,6 @@ private theorem readLevelDescPure_congr {loc : LevelDescLoc} {mem₁ mem₂ : �
   dsimp only [readLevelDescPure]
   congr 1 <;> exact heq _ (by decide)
 
-private theorem dirSlabCntIdx_lt {p : RootPoolEnv} {u1 : ℕ} (hru : u1 < p.numRoots) :
-    dirSlabCntIdx u1 < poolDirFields p := by
-  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, dirSlabCntIdx, dirSlabCntOff,
-    tailDirCap]
-  omega
-
-private theorem dirRootSlabIdx_lt {p : RootPoolEnv} {u1 j : ℕ}
-    (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hj : j < p.tableCap1 / p.slabSize + 1) :
-    dirRootSlabIdx p u1 j < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
-  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabIdx, dirRootSlabOff, maxRootSlabs,
-    tailDirCap]
-  rw [hmax]
-  stride_omega
-
-private theorem dirRootTailIdx_lt {p : RootPoolEnv} {u1 ord : ℕ}
-    (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hord : ord < 2 * p.slabSize) :
-    dirRootTailPosIdx p u1 ord < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
-  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-    dirRootTailPosIdx, dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, maxRootSlabs,
-    maxPoolSlabs, tailDirCap]
-  rw [hmax]
-  stride_omega
-
 private theorem poolSlotValid_and_decode_congr {p : RootPoolEnv} {u1 s : ℕ} {mem mem' : ℕ → ℕ}
     (hdir : ∀ idx < poolDirFields p, readDirField p mem' idx = readDirField p mem idx)
     (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hpv : PoolSlotValid p u1 s mem) :
@@ -473,7 +449,7 @@ private theorem poolSlotValid_and_decode_congr {p : RootPoolEnv} {u1 s : ℕ} {m
       decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
   obtain ⟨hs_tc, hsl_tc, hslab, htail⟩ := hpv
   have hj := Nat.lt_succ_of_le (Nat.div_le_div_right (c := p.slabSize) hs_tc)
-  have hqb := hdir _ (dirSlabCntIdx_lt hru)
+  have hqb := hdir _ (dir_slabCnt_lt_poolDirFields hru)
   have hoff_eq : decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
     dsimp only [decodePoolSlotOff, poolSlotOf]
     rw [hqb]
@@ -750,7 +726,7 @@ theorem realizes_readOldSlot : Realizes .exact readOldSlotProg
     dsimp only at *
     obtain ⟨tb, hl, hlt, hv_opt⟩ := h
     have hdl := hl.decLayout
-    obtain ⟨_, hw, h2_lt, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
+    obtain ⟨hw, h2_lt, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
     obtain ⟨hcs_w, hsb_w, hvl_w, hfv_w, _, _, _, _, hoc_w, _, _⟩ := valPermEnv_coord_fits hwords
     have hidx_w : Fits w idx := hwords 35
     have hbd := (strided_elem_bounds (base := e.oldCodeBitOff)
@@ -795,7 +771,7 @@ private theorem readCode_framedTriple {w totalBits : ℕ} {e : ValPermEnv}
           t = s := by
   have hdl := hl.decLayout
   have hew := hdl.pool_valid.hw
-  obtain ⟨_, hw, _⟩ := slotDecodeLayout_w_bounds hdl
+  obtain ⟨hw, _⟩ := slotDecodeLayout_w_bounds hdl
   have hbd := (strided_elem_bounds (base := bitOff)
     (kw := e.slotBits) (stride := e.codeStride) hlt).2
   have hpos_code : bitOff + idx * e.codeStride < totalBits := by
@@ -816,7 +792,7 @@ theorem readOldSlot_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx : ℕ
       r = readOldSlotVal e s.mem idx ∧ t = s := by
   have hdl := hl.decLayout
   have hew := hdl.pool_valid.hw
-  obtain ⟨_, hw, _⟩ := slotDecodeLayout_w_bounds hdl
+  obtain ⟨hw, _⟩ := slotDecodeLayout_w_bounds hdl
   have hr_code := readCode_framedTriple hl hlt hl.oldCode_le
   change Memory.FramedTriple w s _ 2 ∅ fun r t => r = readOldCode e s.mem idx ∧ t = s at hr_code
   unfold readOldSlotProg
@@ -882,7 +858,7 @@ theorem realizes_writeNewSlot : Realizes .exact writeNewSlotProg
     dsimp only at *
     obtain ⟨tb, hl, hlt, hv⟩ := h
     have hdl := hl.decLayout
-    obtain ⟨_, hw, _, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
+    obtain ⟨hw, _, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
     obtain ⟨hcs_w, hsb_w, hvl_w, _, _, _, _, _, _, hnc_w, _⟩ := valPermEnv_coord_fits_left hwords
     have hidx_w : Fits w idx := hwords 35
     have hbd := (strided_elem_bounds (base := e.newCodeBitOff)
@@ -917,7 +893,7 @@ theorem writeNewSlot_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx val 
                 (decodeSlotOff e.dec s.mem (readNewCode e s.mem idx)) e.valLowBits w s.mem val),
               frontier := s.frontier } := by
   have hdl := hl.decLayout
-  have hew := hdl.pool_valid.hw
+  have hew : e.w = w := hdl.pool_valid.hw
   have hr_code := readCode_framedTriple hl hlt hl.newCode_le
   change Memory.FramedTriple w s _ 2 ∅ fun r t => r = readNewCode e s.mem idx ∧ t = s at hr_code
   have hdec := decodeSlot_framedTriple hdl hv
@@ -929,12 +905,9 @@ theorem writeNewSlot_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx val 
         t = { mem := writeBitsAt e.streamBase
                 (decodeSlotOff e.dec s.mem (readNewCode e s.mem idx)) e.valLowBits w s.mem val,
               frontier := s.frontier } := by
-    have hwr0 := writeBitsAtGenProg_framedTriple (s := s) (val := val)
-      (a := ⟨e.streamBase, decodeSlotOff e.dec s.mem (readNewCode e s.mem idx),
-        e.valLowBits, e.w⟩)
-      hew hl.valLowBits_le hv.off_lt hwf hdl.streamEnd_le_frontier
-    dsimp only at hwr0
-    exact hwr0.mono le_rfl fun _ _ h => ⟨rfl, h⟩
+    rw [hew]
+    exact writeBitsAtGenProg_framedTriple_unit hl.valLowBits_le hv.off_lt hwf
+      hdl.streamEnd_le_frontier
   unfold writeNewSlotProg
   framed_triple
 
@@ -971,7 +944,7 @@ theorem realizes_writeNewAndDone : Realizes .exact writeNewAndDoneProg
     dsimp only at *
     obtain ⟨tb, hl, hlt, hv⟩ := h
     have hdl := hl.decLayout
-    obtain ⟨_, hw, _, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
+    obtain ⟨hw, _, hw_lt, _⟩ := slotDecodeLayout_w_bounds hdl
     obtain ⟨_, _, _, _, _, hdn_w, _⟩ := valPermEnv_coord_fits_left hwords
     have hidx_w : Fits w idx := hwords 35
     have h1_lt : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
@@ -997,8 +970,8 @@ theorem writeNewAndDone_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx v
       (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun r t =>
       r = () ∧ t = { mem := m2, frontier := s.frontier } := by
   have hdl := hl.decLayout
-  have hew := hdl.pool_valid.hw
-  obtain ⟨_, hw, _⟩ := slotDecodeLayout_w_bounds hdl
+  have hew : e.w = w := hdl.pool_valid.hw
+  obtain ⟨hw, _⟩ := slotDecodeLayout_w_bounds hdl
   have hwn := writeNewSlot_framedTriple (val := val) hwf hl hlt hv
   let m1 := writeBitsAt e.streamBase (decodeSlotOff e.dec s.mem (readNewCode e s.mem idx))
     e.valLowBits w s.mem val
@@ -1013,11 +986,8 @@ theorem writeNewAndDone_framedTriple {w totalBits : ℕ} {e : ValPermEnv} {idx v
       r = () ∧
         t = { mem := writeBitsAt e.streamBase (e.doneBitOff + idx) 1 w m1 1,
               frontier := s.frontier } := by
-    have hwr0 := writeBitsAtGenProg_framedTriple (s := { mem := m1, frontier := s.frontier })
-      (a := ⟨e.streamBase, e.doneBitOff + idx, 1, e.w⟩) (val := 1)
-      hew hw hdn_pos hwf1 hdl.streamEnd_le_frontier
-    dsimp only at hwr0
-    exact hwr0.mono le_rfl fun _ _ h => ⟨rfl, h⟩
+    rw [hew]
+    exact writeBitsAtGenProg_framedTriple_unit hw hdn_pos hwf1 hdl.streamEnd_le_frontier
   dsimp only [m1] at hwr
   unfold writeNewAndDoneProg
   framed_triple
@@ -1145,7 +1115,7 @@ theorem writeNewAndDone_spec {w totalBits : ℕ} {e : ValPermEnv}
     Memory.FramedTriple w s prog 62 S fun _ s' =>
       ValPermWritePost w e newOff nextFn origVal x s s' := by
   have hew := hl.decLayout.pool_valid.hw
-  obtain ⟨_, hw, _⟩ := slotDecodeLayout_w_bounds hl.decLayout
+  obtain ⟨hw, _⟩ := slotDecodeLayout_w_bounds hl.decLayout
   have hnc := hmeta.newCode_eq x
   have hns := hmeta.newSlot_eq x
   have hft0 := writeNewAndDone_framedTriple (val := val) hwf hl x.isLt (hnc ▸ hns.1)
@@ -1210,21 +1180,21 @@ theorem slotsBounded_of_meta {w totalBits : ℕ} {e : ValPermEnv}
 
 /-- Derive `ReadOldSlotPre` from `ValPermLayout` and `ValPermSlotsBounded`. -/
 theorem readOldSlotPre_of_slots {w totalBits : ℕ} {e : ValPermEnv} {s s' : Memory.State}
-    (hl : ValPermLayout w totalBits e s) (hfr : s'.frontier = s.frontier)
+    (hl : ValPermLayout w totalBits e s) (hfr : s.frontier ≤ s'.frontier)
     (hslots : ValPermSlotsBounded w totalBits e s'.mem) {idx : ℕ} (hlt : idx < e.len) :
     ReadOldSlotPre w (e, idx) s' :=
   ⟨totalBits, valPermLayout_frontier_congr hl hfr, hlt, (hslots ⟨idx, hlt⟩).1⟩
 
 /-- Derive `WriteNewSlotPre` from `ValPermLayout` and `ValPermSlotsBounded`. -/
 theorem writeNewSlotPre_of_slots {w totalBits : ℕ} {e : ValPermEnv} {s s' : Memory.State}
-    (hl : ValPermLayout w totalBits e s) (hfr : s'.frontier = s.frontier)
+    (hl : ValPermLayout w totalBits e s) (hfr : s.frontier ≤ s'.frontier)
     (hslots : ValPermSlotsBounded w totalBits e s'.mem) {idx val : ℕ} (hlt : idx < e.len) :
     WriteNewSlotPre w ((e, idx), val) s' :=
   ⟨totalBits, valPermLayout_frontier_congr hl hfr, hlt, (hslots ⟨idx, hlt⟩).2⟩
 
 /-- Derive `CopySlotDonePre` from `ValPermLayout` and `ValPermSlotsBounded`. -/
 theorem copySlotDonePre_of_slots {w totalBits : ℕ} {e : ValPermEnv} {s s' : Memory.State}
-    (hl : ValPermLayout w totalBits e s) (hfr : s'.frontier = s.frontier)
+    (hl : ValPermLayout w totalBits e s) (hfr : s.frontier ≤ s'.frontier)
     (hslots : ValPermSlotsBounded w totalBits e s'.mem) {idx : ℕ} (hlt : idx < e.len) :
     CopySlotDonePre w (e, idx) s' :=
   ⟨readOldSlotPre_of_slots hl hfr hslots hlt, writeNewSlotPre_of_slots hl hfr hslots hlt⟩
@@ -1237,7 +1207,6 @@ theorem copySlotDone_spec {w totalBits : ℕ} {e : ValPermEnv}
     (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
     (hmeta : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s.mem)
-    (horig_lt : origVal x < 2 ^ e.valLowBits)
     (hread_old : readOldSlotVal e s.mem x.val = origVal x)
     (hmem : ValPermMemInv w e newOff nextFn origVal s.mem) :
     let prog := copySlotDoneProg (e, x.val)
@@ -1246,7 +1215,7 @@ theorem copySlotDone_spec {w totalBits : ℕ} {e : ValPermEnv}
       ValPermWritePost w e newOff nextFn origVal x s s' := by
   have hro := readOldSlot_framedTriple hl x.isLt (slotsBounded_of_meta hmeta x).1
   have hwn := writeNewAndDone_spec x hwf hl hg hmeta hread_old
-    (hread_old ▸ horig_lt) hmem
+    (readOldSlotVal_lt hl.freshValLow_lt s.mem x.val) hmem
   unfold copySlotDoneProg
   framed_triple
 
@@ -1309,7 +1278,7 @@ private theorem openPath_prevRead_aux {w tb : ℕ} {e : ValPermEnv}
     readBitsAt e.dec.pool.streamBase (e.prevBitOff + idx * e.ptrBits) e.ptrBits w s₁.mem < 2 ^ w ∧
     e.prevBitOff + idx * e.ptrBits + e.ptrBits ≤ e.prevBitOff + e.len * e.ptrBits := by
   have hbd := (slice_elem_bounds (base := e.prevBitOff) (width := e.ptrBits) hlt).2
-  have hfr := copySlotDone_frontier hwf (copySlotDonePre_of_slots hl rfl hslots hlt)
+  have hfr := copySlotDone_frontier hwf (copySlotDonePre_of_slots hl le_rfl hslots hlt)
   refine ⟨⟨tb, rfl, hw, hl.ptrBits_le, ?_,
       hfr.symm ▸ hl.decLayout.streamEnd_le_frontier⟩,
     (readBitsAt_lt _ _ _ _ _).trans_le hpow_pb, hbd⟩
@@ -1328,7 +1297,7 @@ theorem realizes_openPathStep : Realizes .exact openPathStepProg
     dsimp only at *
     obtain ⟨tb, hl, hslots, hm0, hm1⟩ := h
     have hdl := hl.decLayout
-    obtain ⟨_, hw, h1_lt_w, hw_lt, htb_pos⟩ := slotDecodeLayout_w_bounds hdl
+    obtain ⟨hw, h1_lt_w, hw_lt, htb_pos⟩ := slotDecodeLayout_w_bounds hdl
     have hew := hdl.pool_valid.hw
     have h1_lt : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
     have hpow_pb : 2 ^ e.ptrBits ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hl.ptrBits_le
@@ -1339,8 +1308,8 @@ theorem realizes_openPathStep : Realizes .exact openPathStepProg
     simp only [ValPermEnv.w, ValPermEnv.streamBase,
       clientState_readBitsAtGenProg, clientResult_readBitsAtGenProg, hew] at *
     first
-      | exact copySlotDonePre_of_slots hl rfl hslots (by assumption)
-      | exact copySlotDonePre_of_slots hl rfl hslots (hm1 (by assumption)).2
+      | exact copySlotDonePre_of_slots hl le_rfl hslots (by assumption)
+      | exact copySlotDonePre_of_slots hl le_rfl hslots (hm1 (by assumption)).2
       | (refine Nat.succ_le_of_lt (Nat.pos_of_ne_zero ?_)
          omega)
       | (dsimp only [BitAccessPre]
@@ -1424,7 +1393,7 @@ private theorem openPathPot_lt_of_active {w : ℕ} {e : ValPermEnv} {newOff : Fi
       ((Finset.card_filter_le (Finset.univ : Finset (Fin e.len)) _).trans_eq (Finset.card_fin _))
   · obtain ⟨_, hc, _, hcur0, _, _⟩ := hinv.mode1_state hm1
     exact Nat.add_lt_add_of_le_of_lt hinv.k_le (card_filter_lt_of_zero
-      (fun j : Fin e.len => readDone e mem j.val) (a := ⟨st.cur, hc⟩) hcur0)
+      (fun j : Fin e.len => readDone e mem j.val) (a := ⟨st.cur, hc⟩) (hcur0 ▸ Nat.zero_ne_one))
 
 private theorem openPathInv_copyAndStep_none {w : ℕ} {e : ValPermEnv}
     {oldCode oldOff newOff : Fin e.len → ℕ}
@@ -1524,7 +1493,7 @@ private theorem readPtr_framedTriple {w totalBits : ℕ} {e : ValPermEnv}
         r = readBitsAt e.streamBase (bitOff + idx * e.ptrBits) e.ptrBits e.w s.mem ∧ t = s := by
   have hdl := hl.decLayout
   have hew := hdl.pool_valid.hw
-  obtain ⟨_, hw, _⟩ := slotDecodeLayout_w_bounds hdl
+  obtain ⟨hw, _⟩ := slotDecodeLayout_w_bounds hdl
   have hpos : bitOff + idx * e.ptrBits < totalBits :=
     lt_of_lt_of_le (Nat.add_lt_add_left hl.ptrBits_pos _)
       ((slice_elem_bounds (base := bitOff) (width := e.ptrBits) hlt).2.trans hle)
@@ -1541,7 +1510,6 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
     (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
     (hmeta : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s.mem)
-    (horig_lt : origVal x < 2 ^ e.valLowBits)
     (hmem : ValPermMemInv w e newOff nextFn origVal s.mem)
     (htails : ∀ j : Fin e.len, j.val < k → nextFn j = none → readDone e s.mem j.val = 1)
     (hx0 : readDone e s.mem x.val = 0)
@@ -1559,15 +1527,15 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
     Memory.FramedTriple w s sub 120 S
       (OpenPathStepPost w e newOff nextFn origVal ⟨mode, k, cur₀⟩ s) := by
   have hew := hl.decLayout.pool_valid.hw
-  have hcp := copySlotDone_spec x hwf hl hg hmeta horig_lt hold_x hmem
+  have hcp := copySlotDone_spec x hwf hl hg hmeta hold_x hmem
   refine Memory.FramedTriple.mono
     (Memory.FramedTriple.call (c₂ := 2) hcp (Set.Subset.refl _) fun _ s₁ hcp_p _ => ?_)
     (by decide : 118 + 2 ≤ 120) fun _ _ h => h
   rcases hcp_p with ⟨hfr₁, hwf₁, hcp_dm, hmem₁, hframe₁⟩
   have hpr_eq := (valPermMetaLoaded_congr hl hmeta hframe₁ hg).prev_eq x
-  have hpr := readPtr_framedTriple (valPermLayout_frontier_congr hl hfr₁) x.isLt hl.prev_le
+  have hpr := readPtr_framedTriple (valPermLayout_frontier_congr hl hfr₁.ge) x.isLt hl.prev_le
   have hcard := card_filter_insert_one (fun j : Fin e.len => readDone e s.mem j.val)
-    (fun j : Fin e.len => readDone e s₁.mem j.val) x hx0
+    (fun j : Fin e.len => readDone e s₁.mem j.val) x (hx0 ▸ Nat.zero_ne_one)
     (by rw [hcp_dm x, ite_eq_left rfl]) (fun i hi => by rw [hcp_dm i, ite_eq_right hi])
   have hdk1' : readDone e s₁.mem k = 1 := by
     rw [hcp_dm ⟨k, hk⟩]
@@ -1618,7 +1586,6 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
     (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
     (hmeta : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s.mem)
-    (horig_lt : ∀ i : Fin e.len, origVal i < 2 ^ e.valLowBits)
     (hinv : OpenPathInv w e newOff nextFn origVal st s.mem) (hm : st.mode = 0) :
     let S := Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)
     OpenPathStepPre w (e, st) s ∧
@@ -1628,7 +1595,7 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
   cases hm
   have hdl := hl.decLayout
   have hew := hdl.pool_valid.hw
-  obtain ⟨_, hw, _, _, htb_pos⟩ := slotDecodeLayout_w_bounds hdl
+  obtain ⟨hw, _, _, htb_pos⟩ := slotDecodeLayout_w_bounds hdl
   refine ⟨⟨totalBits, hl, slotsBounded_of_meta hmeta, fun _ => hinv.k_le,
     fun h => absurd rfl h⟩, ?_⟩
   dsimp only [openPathStepProg]
@@ -1652,7 +1619,7 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
           (hinv.mem_inv.done_bit i).resolve_right fun h1 =>
             absurd (((hinv.mode0_edges rfl i ⟨k, hk⟩ hi).mp h1).symm.trans hd0) Nat.one_ne_zero
         have hsub := openPathCopyAndStep_ft (mode := 0) (cur₀ := cur) ⟨k, hk⟩ hk
-          hwf hl hg hmeta (horig_lt ⟨k, hk⟩) hinv.mem_inv hinv.tails_done_lt hd0 hold_k
+          hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hd0 hold_k
           (Or.inl rfl) (fun z hz => by cases hnf.symm.trans hz)
           fun i j hij _ => hinv.mode0_edges rfl i j hij
         framed_triple [ite_eq_right hd_ne, ite_eq_left hnx_eq]
@@ -1681,7 +1648,6 @@ private theorem openPathStep_mode1_ft {w totalBits : ℕ} {e : ValPermEnv}
     (hwf : Memory.WellFormed w s) (hl : ValPermLayout w totalBits e s)
     (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
     (hmeta : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s.mem)
-    (horig_lt : ∀ i : Fin e.len, origVal i < 2 ^ e.valLowBits)
     (hinv : OpenPathInv w e newOff nextFn origVal st s.mem) (hm : st.mode = 1) :
     let S := Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)
     OpenPathStepPre w (e, st) s ∧
@@ -1694,7 +1660,7 @@ private theorem openPathStep_mode1_ft {w totalBits : ℕ} {e : ValPermEnv}
     hinv.mem_inv.old_ok ⟨cur, hc⟩ fun i hi => (hinv.mem_inv.done_bit i).resolve_right fun h1 =>
       absurd (((hedges i ⟨cur, hc⟩ hi).mp h1).1.symm.trans hdc0) Nat.one_ne_zero
   have hsub := openPathCopyAndStep_ft (mode := 1) (cur₀ := cur) ⟨cur, hc⟩ hk
-    hwf hl hg hmeta (horig_lt ⟨cur, hc⟩) hinv.mem_inv hinv.tails_done_lt hdc0 hold_c (Or.inr hdk1)
+    hwf hl hg hmeta hinv.mem_inv hinv.tails_done_lt hdc0 hold_c (Or.inr hdk1)
     (fun u hu => Option.some.inj (hnz.symm.trans hu) ▸ hdz1)
     (fun i j hij hix => ⟨fun h1 => ((hedges i j hij).mp h1).1,
       fun h1 => (hedges i j hij).mpr ⟨h1, hix⟩⟩)
@@ -1743,7 +1709,6 @@ theorem openPathLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
     {s₁ : Memory.State} (hwf₁ : Memory.WellFormed w s₁) (hl : ValPermLayout w totalBits e s₁)
     (hg : ValPermGraph e oldCode oldOff newOff nextFn prevFn)
     (hmeta₁ : ValPermMetaLoaded w totalBits e oldCode newCode oldOff newOff nextFn prevFn s₁.mem)
-    (horig_lt : ∀ i : Fin e.len, origVal i < 2 ^ e.valLowBits)
     (hdone₀ : ∀ j : Fin e.len, readDone e s₁.mem j.val = 0)
     (hold₀ : ∀ j : Fin e.len, readOldSlotVal e s₁.mem j.val = origVal j) :
     let prog := openPathLoopProg ((e, ⟨0, 0, 0⟩), 2 * e.len)
@@ -1762,10 +1727,10 @@ theorem openPathLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
       ⟨rfl, hwf₁, hinv₀, Or.inr (Nat.zero_le _), fun _ _ _ => rfl⟩
       (fun iter _ st t ⟨ht_fr, ht_wf, ht_inv, ht_pot, ht_frame⟩ _ => by
         obtain ⟨hpre, hstep⟩ := ht_inv.mode_valid.elim
-          (openPathStep_mode0_ft ht_wf (valPermLayout_frontier_congr hl ht_fr) hg
-            (valPermMetaLoaded_congr hl hmeta₁ ht_frame hg) horig_lt ht_inv)
-          (openPathStep_mode1_ft ht_wf (valPermLayout_frontier_congr hl ht_fr) hg
-            (valPermMetaLoaded_congr hl hmeta₁ ht_frame hg) horig_lt ht_inv)
+          (openPathStep_mode0_ft ht_wf (valPermLayout_frontier_congr hl ht_fr.ge) hg
+            (valPermMetaLoaded_congr hl hmeta₁ ht_frame hg) ht_inv)
+          (openPathStep_mode1_ft ht_wf (valPermLayout_frontier_congr hl ht_fr.ge) hg
+            (valPermMetaLoaded_congr hl hmeta₁ ht_frame hg) ht_inv)
         refine ⟨hpre, hstep.mono le_rfl fun st' t' ⟨hfr', hwf', hinv', hstay, hinc, hfm'⟩ =>
           ⟨hfr'.trans ht_fr, hwf', hinv',
             if hact : st.mode = 0 ∧ st.k = e.len then Or.inl ((hstay hact).1.symm ▸ hact)
@@ -1830,7 +1795,6 @@ private example :
       Fin.forall_fin_two.mpr ⟨fun h => absurd (by decide) h, fun _ => ⟨hleaf_ok 0, by decide⟩⟩,
       Fin.forall_fin_two.mpr ⟨⟨hleaf_ok 0, by decide⟩, ⟨hleaf_ok 1, by decide⟩⟩⟩
   obtain ⟨hsafe, hft⟩ := openPathLoop_spec (origVal := origVal) hwf hl hg hmeta
-    (Fin.forall_fin_two.mpr ⟨by decide, by decide⟩)
     (Fin.forall_fin_two.mpr ⟨by decide, by decide⟩)
     (Fin.forall_fin_two.mpr ⟨by decide, by decide⟩)
   obtain ⟨_, t, -, ht, -, -, hpost⟩ := hft.exists_eq

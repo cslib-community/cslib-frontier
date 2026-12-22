@@ -52,6 +52,8 @@ codes (`1 ≤ ℓ ≤ depth + 1`) to physical bit offsets inside `streamBase`:
 
 * `packSlotCode_lt`, `slotCode_packSlotCode`, `packSlotCode_inj`: width bound, decoding round-trip,
   and injectivity for `packSlotCode`.
+* `SlotDecodeLayout.five_le_w`, `dirRootSlabIdx_lt`, `dirRootTailIdx_lt`: shared word-width and
+  root-pool directory index bounds.
 * `realizes_decodePoolSlot`, `decodePoolSlot_framedTriple`: `Realizes .exact` (`work = 0`) and
   `Memory.FramedTriple` (`cost ≤ 4`, read-only `∅`) for `decodePoolSlotProg`.
 * `realizes_decodeSlot`, `decodeSlot_framedTriple`: `Realizes .exact` (`work = 0`) and
@@ -278,6 +280,22 @@ structure SlotDecodeLayout (w totalBits : ℕ) (dec : SlotDecodeCfg) (s : Memory
   /-- Padded bitstream words lie within `s.frontier`. -/
   streamEnd_le_frontier : dec.streamBase + BitPackedArray.packedWords totalBits 1 w ≤ s.frontier
 
+/-- Every valid `SlotDecodeLayout` requires `5 ≤ w` (since at least one `24`-field level
+descriptor lies inside `[0, totalBits)` and `totalBits < 2 ^ w`). -/
+theorem SlotDecodeLayout.five_le_w {w totalBits : ℕ} {dec : SlotDecodeCfg}
+    {s : Memory.State} (hdl : SlotDecodeLayout w totalBits dec s) : 5 ≤ w := by
+  have h24 : 24 ≤ totalBits := by
+    have hm := Nat.mul_le_mul_left (dec.depth + 1)
+      (Nat.mul_le_mul_left 24 hdl.descFieldBits_pos)
+    have := Nat.le_mul_of_pos_left (24 * 1) (Nat.succ_pos dec.depth)
+    have := hdl.desc_bd
+    omega
+  have hlt : 24 < 2 ^ w := h24.trans_lt hdl.fit_totalBits
+  by_contra h5
+  have hle4 : w ≤ 4 := by omega
+  have hpow := (Nat.pow_le_pow_right Nat.two_pos hle4).trans_eq (by decide : 2 ^ 4 = 16)
+  omega
+
 /-- Per-code arithmetic and bounds certificate for a valid active slot code. -/
 structure ValidActiveSlotCode (w totalBits : ℕ) (dec : SlotDecodeCfg) (mem : ℕ → ℕ)
     (code : ℕ) : Prop where
@@ -334,7 +352,9 @@ private theorem dirRootTailPosIdx_eq {p : RootPoolEnv} (hss : 1 ≤ p.slabSize) 
   rw [max_eq_left hss]
   omega
 
-private theorem dirRootSlabIdx_lt {p : RootPoolEnv} {u1 j : ℕ}
+/-- For `1 ≤ p.slabSize`, `u1 < p.numRoots`, and `j < p.tableCap1 / p.slabSize + 1`, the root-slab
+directory index `dirRootSlabIdx p u1 j` lies below `poolDirFields p`. -/
+theorem dirRootSlabIdx_lt {p : RootPoolEnv} {u1 j : ℕ}
     (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hj : j < p.tableCap1 / p.slabSize + 1) :
     dirRootSlabIdx p u1 j < poolDirFields p := by
   have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
@@ -344,7 +364,9 @@ private theorem dirRootSlabIdx_lt {p : RootPoolEnv} {u1 j : ℕ}
   rw [hmax]
   stride_omega
 
-private theorem dirRootTailIdx_lt {p : RootPoolEnv} {u1 ord : ℕ}
+/-- For `1 ≤ p.slabSize`, `u1 < p.numRoots`, and `ord < 2 * p.slabSize`, the root-tail-position
+directory index `dirRootTailPosIdx p u1 ord` lies below `poolDirFields p`. -/
+theorem dirRootTailIdx_lt {p : RootPoolEnv} {u1 ord : ℕ}
     (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hord : ord < 2 * p.slabSize) :
     dirRootTailPosIdx p u1 ord < poolDirFields p := by
   have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
@@ -552,24 +574,12 @@ private theorem slotCode_mask_eqs (qB code : ℕ) :
 
 private theorem desc_w_pos {w totalBits : ℕ} {dec : SlotDecodeCfg} {s : Memory.State}
     (hdl : SlotDecodeLayout w totalBits dec s) :
-    0 < w ∧ 2 < 2 ^ w ∧ w < 2 ^ w ∧ 2 ^ dec.shiftBits < 2 ^ w := by
-  have h24 : 24 ≤ totalBits := by
-    have hm := Nat.mul_le_mul_left (dec.depth + 1)
-      (Nat.mul_le_mul_left 24 hdl.descFieldBits_pos)
-    have := Nat.le_mul_of_pos_left (24 * 1) (Nat.succ_pos dec.depth)
-    have := hdl.desc_bd
-    omega
-  have hlt : 24 < 2 ^ w := h24.trans_lt hdl.fit_totalBits
-  have hw5 : 5 ≤ w := by
-    by_contra h5
-    have hle4 : w ≤ 4 := by omega
-    have hpow := (Nat.pow_le_pow_right Nat.two_pos hle4).trans_eq (by decide : 2 ^ 4 = 16)
-    omega
+    0 < w ∧ w < 2 ^ w ∧ 2 ^ dec.shiftBits < 2 ^ w := by
+  have hw5 := hdl.five_le_w
   have hqB : dec.shiftBits < w := by
     have := hdl.three_shiftBits_le
     omega
-  exact ⟨by omega, lt_of_lt_of_le (by decide : 2 < 2 ^ 5) (Nat.pow_le_pow_right Nat.two_pos hw5),
-    Nat.lt_two_pow_self, Nat.pow_lt_pow_right Nat.one_lt_two hqB⟩
+  exact ⟨by omega, Nat.lt_two_pow_self, Nat.pow_lt_pow_right Nat.one_lt_two hqB⟩
 
 private theorem slotCfg_field_fits {w : ℕ} {dec : SlotDecodeCfg} {code : ℕ}
     (hwords : ∀ i, Fits w (WordEncoding.encode (dec, code) i)) :
@@ -687,7 +697,7 @@ theorem realizes_decodeSlot : Realizes .exact decodeSlotProg
     obtain ⟨hf_sr, hf_cb1, hf_pb, hf_lb, hf_ln, hf_ms, hf_vf, hcode_w⟩ :=
       slotCfg_field_fits hwords
     obtain ⟨tb, hdl, hvc⟩ := h
-    obtain ⟨hw, -, hw_lt, h2_sh⟩ := desc_w_pos hdl
+    obtain ⟨hw, hw_lt, h2_sh⟩ := desc_w_pos hdl
     obtain ⟨-, -, hl_eq, hs_eq2, hr_eq2⟩ := slotCode_mask_eqs dec.shiftBits code
     try simp only [Nat.shiftLeft_eq, Nat.one_mul] at *
     simp only [hs_eq2, hr_eq2, hl_eq, clientState_readBitsAtGenProg,
