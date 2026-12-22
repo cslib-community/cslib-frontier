@@ -64,9 +64,10 @@ axioms have no refutation of low degree modulo the background; a polynomial calc
   implementation notes of `ExpansionReduction.lean`.
 * **Encoding.** The source translates clauses by its equation (2.2), in which `1` means false
   (`CNF.toDualBoolPolys`); the `_dual` statements are in that encoding and are the registered
-  headlines. The statements for `CNF.toBoolPolys` (`1` means true) are the corollaries they come
-  from. The degree is the same in both, since `X v ↦ 1 - X v` exchanges the two systems and
-  preserves degrees (`refutableInDegree_toDualBoolPolys_iff`).
+  headlines. The statements for `CNF.toBoolPolys` (`1` means true) are the ones the `_dual`
+  statements are derived from (they are registered as corollaries). The degree is the same in
+  both, since `X v ↦ 1 - X v` exchanges the two systems and preserves degrees
+  (`refutableInDegree_toDualBoolPolys_iff`).
 * **The proof system.** The theorems are about the formal system of Definition 2.2 of the source
   (`PC.IsProof`: inputs, linear combinations, multiplication by a variable, with the Boolean axioms
   among the inputs, and degree the largest total degree of a line). From p. 37:8 the source works
@@ -82,9 +83,9 @@ axioms have no refutation of low degree modulo the background; a polynomial calc
   assume the weaker vertex expansion `|N(J) \ J| ≥ c |J|` (as the source remarks), which this
   formalization does not cover. The source states the theorem for non-bipartite graphs; the
   statements here hold for every graph, bipartite ones included.
-* The vertex `v` itself is a neighbour of its own axiom (its axiom mentions the cluster `V_v`), as
-  the source notes ("the particular neighbour `V_v` will not contribute"); respectfulness for it
-  needs a neighbour of `v`, which boundary expansion of `{v}` provides.
+* The vertex `v` itself is a neighbour of its own axiom (its axiom mentions the cluster `V_v`); the
+  source remarks that this particular neighbour does not contribute (p. 37:36). Respectfulness for
+  it needs a neighbour of `v`, which boundary expansion of `{v}` provides.
 * The background contains the asymmetry and totality clauses of `i < j` and the transitivity
   clauses of pairwise distinct triples; none of them mentions a variable `(i, i)`, which the source
   does not have (its variables are indexed by `u ≠ v`) and which occurs in no clause here.
@@ -447,7 +448,6 @@ private def cube (m : ℕ) : SimpleGraph (Fin (2 ^ m)) where
 
 private instance (m : ℕ) : DecidableRel (cube m).Adj := fun u v =>
   inferInstanceAs (Decidable (∃ i, v = flipBit m u i))
-
 
 private theorem flipBit_injective (m : ℕ) (u : Fin (2 ^ m)) : Function.Injective (flipBit m u) := by
   intro i j h
