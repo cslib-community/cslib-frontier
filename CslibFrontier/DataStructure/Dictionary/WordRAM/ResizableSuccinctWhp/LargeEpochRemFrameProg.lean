@@ -136,106 +136,72 @@ structure BufInsertActiveProps (cTab bChar rKey b₀ loc₀ b loc : ℕ) (tr : B
   checkSlot_none : ∀ id, bufCheckSlot tr id = none →
     bufCheckSlot (bufInsert cTab bChar tr rKey b loc) id = none
   /-- Exactly one item-log slot `id₀` changes, moving from `some (b₀, loc₀)` to `some (b, loc)`. -/
-  unique_slot : ∃ id₀ : ℕ, ∀ id',
-    (id' ≠ id₀ → bufCheckSlot (bufInsert cTab bChar tr rKey b loc) id' = bufCheckSlot tr id') ∧
-    (∀ b' loc', bufCheckSlot (bufInsert cTab bChar tr rKey b loc) id₀ = some (b', loc') →
-      b' = b ∧ loc' = loc ∧ bufCheckSlot tr id₀ = some (b₀, loc₀))
-
-private theorem bufEnsurePath_eq_of_walk_some {bChar rKey : ℕ} :
-    ∀ rem off (tr : BufTrie) cur leaf,
-      bufWalk bChar tr.trieChild rKey rem off cur = some leaf →
-      bufEnsurePath bChar rKey rem off tr cur = (tr, leaf)
-  | 0, _, tr, cur, leaf, hw => by
-    simp only [bufWalk, Option.some.injEq] at hw
-    subst hw
-    rfl
-  | rem + 1, off, tr, cur, leaf, hw => by
-    dsimp only [bufWalk] at hw
-    dsimp only [bufEnsurePath]
-    by_cases h0 : tr.trieChild cur (laneGet bChar rKey off) = 0
-    · simp only [h0, ↓reduceIte] at hw
-      cases hw
-    · simp only [h0, ↓reduceIte] at hw ⊢
-      exact bufEnsurePath_eq_of_walk_some rem (off + 1) tr (tr.trieChild cur _) leaf hw
+  unique_slot : ∃ id₀ : ℕ,
+    bufCheckSlot tr id₀ = some (b₀, loc₀) ∧
+    bufCheckSlot (bufInsert cTab bChar tr rKey b loc) id₀ = some (b, loc) ∧
+    ∀ id', id' ≠ id₀ →
+      bufCheckSlot (bufInsert cTab bChar tr rKey b loc) id' = bufCheckSlot tr id'
 
 /-- Pure in-place properties of `bufInsert` when `mapFn rKey = some (b₀, loc₀)`. -/
 theorem bufInsert_active_props {cTab bChar rKey b₀ loc₀ b loc : ℕ} {tr : BufTrie}
     {mapFn : ℕ → Option (ℕ × ℕ)}
     (hv : ValidBufTrie cTab bChar tr mapFn) (hmk : mapFn rKey = some (b₀, loc₀)) :
     BufInsertActiveProps cTab bChar rKey b₀ loc₀ b loc tr mapFn := by
-  have hact : mapFn rKey ≠ none := hmk ▸ Option.some_ne_none _
-  have hk : rKey < 2 ^ (cTab * bChar) := hv.key_lt_of_ne_none hact
+  have hk := hv.key_lt_of_ne_none (hmk ▸ Option.some_ne_none _)
   obtain ⟨hvb', -, -, -, -, -, hact_sp⟩ := hv.insert_spec hk (b := b) (loc := loc)
-  obtain ⟨hna_eq, hia_eq, hnone_sp⟩ := hact_sp hact
+  obtain ⟨hna_eq, hia_eq, hnone_sp⟩ := hact_sp (hmk ▸ Option.some_ne_none _)
   have hlk : bufLookup cTab bChar tr rKey = some (b₀, loc₀) := (hv.lookup_eq hk).trans hmk
   unfold bufLookup at hlk
-  cases hwk : bufWalk bChar tr.trieChild rKey cTab 0 0 with
-  | none =>
-    rw [hwk] at hlk
+  rcases hwk : bufWalk bChar tr.trieChild rKey cTab 0 0 with _ | leaf
+  · rw [hwk] at hlk
     cases hlk
-  | some leaf =>
-    rw [hwk] at hlk
-    dsimp only at hlk
-    by_cases hzero : tr.nodeLeafItem leaf = 0 ∨ tr.nodeActive leaf = 0
-    · rw [ite_eq_left hzero] at hlk
-      cases hlk
-    · rw [ite_eq_right hzero] at hlk
-      have hli_nz : tr.nodeLeafItem leaf ≠ 0 := fun h => hzero (Or.inl h)
-      have hact_nz : tr.nodeActive leaf ≠ 0 := fun h => hzero (Or.inr h)
-      set id₀ := tr.nodeLeafItem leaf - 1
-      have htr'_eq : bufInsert cTab bChar tr rKey b loc =
-          { tr with
-            nodeActive := Function.update tr.nodeActive leaf 1
-            itemBucket := Function.update tr.itemBucket id₀ b
-            itemLoc := Function.update tr.itemLoc id₀ loc } := by
-        unfold bufInsert
-        rw [bufEnsurePath_eq_of_walk_some cTab 0 tr 0 leaf hwk]
-        dsimp only
-        rw [ite_eq_right hli_nz]
-      refine ⟨hvb', hna_eq, hia_eq, hnone_sp, id₀, fun id' =>
-        ⟨fun hne => ?_, fun b' loc' hchk => ?_⟩⟩
-      · rw [htr'_eq]
-        unfold bufCheckSlot
-        dsimp only
-        by_cases hid' : id' < tr.itemAlloc
-        · rw [ite_eq_left hid', ite_eq_left hid']
-          by_cases hlf : tr.itemLeaf id' = leaf
-          · have hneq : tr.nodeLeafItem (tr.itemLeaf id') ≠ id' + 1 := by
-              rw [hlf]
-              omega
-            rw [ite_eq_right fun h => hneq h.1, ite_eq_right fun h => hneq h.1]
-          · simp only [Function.update_of_ne hlf, Function.update_of_ne hne]
-        · rw [ite_eq_right hid', ite_eq_right hid']
-      · rw [htr'_eq] at hchk
-        unfold bufCheckSlot at hchk ⊢
-        dsimp only at hchk ⊢
-        split_ifs at hchk with hid hc
-        · rw [Function.update_self, Function.update_self] at hchk
-          have hp := Option.some.inj hchk
-          refine ⟨(congrArg Prod.fst hp).symm, (congrArg Prod.snd hp).symm, ?_⟩
-          have hact' : tr.nodeActive (tr.itemLeaf id₀) ≠ 0 := by
-            by_cases hlf : tr.itemLeaf id₀ = leaf
-            · exact hlf ▸ hact_nz
-            · simpa only [Function.update_of_ne hlf] using hc.2
-          rw [ite_eq_left hid, ite_eq_left ⟨hc.1, hact'⟩]
-          exact hlk
-
-private theorem trie_owned_bounds {fl : FastEpochLayout} {role a : ℕ}
-    (ha : a ∈ (fl.trieL.toBufRt role).ownedSet) :
-    (fl.metaBase + 32 ≤ a ∧ a < fl.metaBase + 36) ∨
-      (fl.metaBase + offTrieChild fl.c fl.w fl.N 0 ≤ a ∧
-        a < fl.metaBase + offPageDir fl.c fl.w fl.N) := by
-  simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
-    BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
-    EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
-    Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
-  split_ifs at ha
-  all_goals
-    rcases ha with ((ha | ha) | ha) | ha
-    · rcases ha with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    all_goals
-      dsimp only [offTrieItem, offTrieNode, offTrieChild] at ha
-      exact Or.inr ⟨by wram_omega, by wram_omega⟩
+  · simp only [hwk] at hlk
+    split_ifs at hlk with hzero
+    have ⟨hli_nz, hact_nz⟩ : tr.nodeLeafItem leaf ≠ 0 ∧ tr.nodeActive leaf ≠ 0 := not_or.mp hzero
+    set id₀ := tr.nodeLeafItem leaf - 1
+    have hupd (b' loc' : ℕ) : bufInsert cTab bChar tr rKey b' loc' =
+        { tr with
+          nodeActive := Function.update tr.nodeActive leaf 1
+          itemBucket := Function.update tr.itemBucket id₀ b'
+          itemLoc := Function.update tr.itemLoc id₀ loc' } := by
+      simp only [bufInsert, bufEnsurePath_of_bufWalk_some cTab 0 tr 0 leaf hwk,
+        ite_eq_right hli_nz, id₀]
+    have hne_eq (b' loc' id' : ℕ) (hne : id' ≠ id₀) :
+        bufCheckSlot (bufInsert cTab bChar tr rKey b' loc') id' = bufCheckSlot tr id' := by
+      rw [hupd]
+      unfold bufCheckSlot
+      dsimp only
+      by_cases hid' : id' < tr.itemAlloc
+      · rw [ite_eq_left hid', ite_eq_left hid']
+        by_cases hlf : tr.itemLeaf id' = leaf
+        · have hneq : tr.nodeLeafItem (tr.itemLeaf id') ≠ id' + 1 := by
+            rw [hlf]
+            omega
+          rw [ite_eq_right fun h => hneq h.1, ite_eq_right fun h => hneq h.1]
+        · simp only [Function.update_of_ne hlf, Function.update_of_ne hne]
+      · rw [ite_eq_right hid', ite_eq_right hid']
+    set v_fr := 1 + (Finset.range tr.itemAlloc).sup tr.itemLoc
+    obtain ⟨id₁, -, hchk₁⟩ :=
+      (hv.insert_spec hk (b := 0) (loc := v_fr)).1.exists_checkSlot_of_map_some
+        (Function.update_self ..)
+    have hid_eq : id₁ = id₀ := by
+      by_contra hne
+      rw [hne_eq 0 v_fr id₁ hne] at hchk₁
+      simp only [bufCheckSlot] at hchk₁
+      split_ifs at hchk₁ with h1
+      have := Finset.le_sup (f := tr.itemLoc) (Finset.mem_range.mpr h1)
+      have := (Prod.mk.inj (Option.some.inj hchk₁)).2
+      omega
+    subst hid_eq
+    simp only [hupd 0 v_fr, bufCheckSlot] at hchk₁
+    split_ifs at hchk₁ with hid hc
+    have hact' : tr.nodeActive (tr.itemLeaf id₀) ≠ 0 := by
+      by_cases hlf : tr.itemLeaf id₀ = leaf
+      · exact hlf ▸ hact_nz
+      · simpa only [Function.update_of_ne hlf] using hc.2
+    refine ⟨hvb', hna_eq, hia_eq, hnone_sp, id₀, ?_, ?_, hne_eq b loc⟩
+    · simp only [bufCheckSlot, ite_eq_left hid, ite_eq_left (And.intro hc.1 hact'), hlk]
+    · simp only [hupd b loc, bufCheckSlot, ite_eq_left hid, ite_eq_left hc, Function.update_self]
 
 private theorem bt_rdNode_congr_of_range {fl : FastEpochLayout} {w fr : ℕ} {m₁ m₂ : ℕ → ℕ}
     (hv : fl.Valid w fr)
@@ -272,12 +238,9 @@ private theorem extractBTreeSlice_congr {fl : FastEpochLayout} {w fr b r : ℕ} 
     exact bt_rdNode_congr_of_range hv hnode hb hr hu
   · simp only [hu, ↓reduceIte]
 
-private theorem bt_memRep_of_extract_eq {fl : FastEpochLayout} {b r : ℕ} {sl : BTreeSlice}
-    {m₁ m₂ : ℕ → ℕ}
-    (heq : extractBTreeSlice (fl.btL.toSliceRef b r) fl.btL.nSlice m₂ =
-      extractBTreeSlice (fl.btL.toSliceRef b r) fl.btL.nSlice m₁)
-    (hrep : (fl.btL.toSliceRef b r).MemRep fl.btL.nSlice sl m₁) :
-    (fl.btL.toSliceRef b r).MemRep fl.btL.nSlice sl m₂ := by
+private theorem bt_memRep_of_extract_eq {r : BTreeSliceRef} {nS : ℕ} {sl : BTreeSlice}
+    {m₁ m₂ : ℕ → ℕ} (heq : extractBTreeSlice r nS m₂ = extractBTreeSlice r nS m₁)
+    (hrep : r.MemRep nS sl m₁) : r.MemRep nS sl m₂ := by
   refine ⟨hrep.1, (congrArg BTreeSlice.alloc heq).trans hrep.2.1,
     (congrArg BTreeSlice.root heq).trans hrep.2.2.1, fun u hu => ?_⟩
   have hnd := congrFun (congrArg BTreeSlice.nodes heq) u
@@ -355,11 +318,11 @@ theorem fastBufInsertProg_update_framedTriple {fl : FastEpochLayout} {w : ℕ}
   refine Memory.Triple.mono hft le_rfl fun _ t ⟨hm, hwt, ft, hrt, hrep', htail⟩ => ?_
   have hlow (a : ℕ) (h1 : fl.metaBase ≤ a) (h2 : a < fl.metaBase + 32) : t.mem a = s₀.mem a :=
     hm.2 a (by wram_omega) fun ha => by
-      rcases trie_owned_bounds ha with h | h <;> first | omega | wram_omega
+      rcases fl.trie_owned_bounds args.role a ha with h | h <;> first | omega | wram_omega
   have hmid (a : ℕ) (h1 : fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a)
       (h2 : a < fl.metaBase + offTrieChild fl.c fl.w fl.N 0) : t.mem a = s₀.mem a :=
     hm.2 a (by wram_omega) fun ha => by
-      rcases trie_owned_bounds ha with h | h <;> first | omega | wram_omega
+      rcases fl.trie_owned_bounds args.role a ha with h | h <;> first | omega | wram_omega
   have hbm (idx : ℕ) (hidx : idx < 16 * numBucketsWhp fl.N) :
       readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w t.mem idx =
         readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₀.mem
@@ -380,7 +343,7 @@ theorem fastBufInsertProg_update_framedTriple {fl : FastEpochLayout} {w : ℕ}
           (trie_inFrontier hv (1 - args.role)))
         (Set.disjoint_right.mp hdisj_o ha)) htr',
     fun a ha => hm.2 a (hv.io_frontier.mem_owned_lt ha) fun ht =>
-      (trie_owned_bounds ht).elim
+      (fl.trie_owned_bounds args.role a ht).elim
         (fun h => hv.disj_fast_io a (Or.inr ⟨h.1, by wram_omega⟩) ha)
         (fun h => hv.disj_fast_io a (Or.inr ⟨by wram_omega, h.2⟩) ha),
     fun a ha hnot => hm.2 a ha fun ht => hnot (fl.trie_owns args.role a ht)⟩
@@ -477,7 +440,7 @@ theorem fastBpMod_frame {fl : FastEpochLayout} {w fr : ℕ} {m₁ m₂ : ℕ →
     fun b hb r hr => ?_, fun r tr hrep => BufRt.MemRep.congr (by
         dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
         exact hw_pos)
-      (fun a ha => hhi a ((trie_owned_bounds ha).imp id fun h => ⟨by wram_omega, h.2⟩)) hrep,
+      (fun a ha => hhi a ((fl.trie_owned_bounds r a ha).imp id fun h => ⟨by wram_omega, h.2⟩)) hrep,
     fun a ha hnot => hout a ha fun hsys => hnot (hv.sys_owns hsys)⟩
   · unfold extractFastMeta
     congr 1
