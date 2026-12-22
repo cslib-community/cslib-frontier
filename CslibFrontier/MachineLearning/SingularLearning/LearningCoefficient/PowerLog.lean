@@ -150,7 +150,7 @@ theorem tendsto_of_lt_rate {f g : ℝ → ℝ} {k : ℕ} {b c : ℝ} (hb : l < b
 
 /-- A limit of `exp (l * t) * f t / t ^ k` at infinity gives the limit of
 `f (log B - log ε) / (ε ^ l * (-log ε) ^ k)` as `ε` decreases to zero, with the constant
-multiplied by `B ^ (-l)`. -/
+multiplied by `exp (-(l * log B))`. For `B > 0` this factor is `B ^ (-l)`. -/
 theorem tendsto_log_sub_log (B : ℝ) {f : ℝ → ℝ} {k : ℕ} {c : ℝ}
     (h : Tendsto (fun t => exp (l * t) * f t / t ^ k) atTop (𝓝 c)) :
     Tendsto (fun ε : ℝ => f (log B - log ε) / (ε ^ l * (-log ε) ^ k)) (𝓝[>] 0)

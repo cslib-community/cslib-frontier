@@ -62,7 +62,9 @@ variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
     sublevelVolume K w r ε ≤ ENNReal.ofReal (C * ε ^ l * (-Real.log ε) ^ p)
 
 /-- The local sublevel volume has power `l` and logarithmic multiplicity `m` if it is comparable
-on every sufficiently small ball to `ε ^ l * (-log ε) ^ (m - 1)` as ε decreases to zero. -/
+on every sufficiently small ball to `ε ^ l * (-log ε) ^ (m - 1)` as ε decreases to zero.
+We record `0 ≤ l` explicitly. It also follows from the bounds since a negative power would force
+the volume to grow without bound as the sublevel sets shrink. -/
 @[expose] def HasVolumeOrder (K : E → ℝ) (w : E) (l : ℝ) (m : ℕ) : Prop :=
   0 ≤ l ∧ 0 < m ∧ ∀ᶠ r : ℝ in 𝓝[>] 0, VolumeBounds K w r l (m - 1)
 
