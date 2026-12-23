@@ -19,11 +19,11 @@ and its receiving port. `PairSweep.upstream` gives the port of a wire's most rec
 consumer `k`, or the wire's own port if no earlier consumer reads it, and `PairSweep.pairWords` the
 four words that the sweep writes for consumer `k`.
 
-When node `i` of a `Dag` realizes `C`, both can be read from the `Dag` without building the code of
-`C`: `Dag.prevConsumerWith` finds the last consumer before `k` that reads wire `w`, and the
-descents `Dag.argDesc`, `Dag.gateDesc` and `Dag.outDesc` find consumer `k` and its wire. The search
-has a step budget and may answer `unknown`; the queries of this file then return `none`. Every
-`some` answer equals the pair sweep's value. The proofs state `PairSweep.upstream` as the
+When the code of node `i` of a `Dag` is that of `C`, both can be read from the `Dag` without
+building that code: `Dag.prevConsumerWith` finds the last consumer before `k` that reads wire `w`,
+and the descents `Dag.argDesc`, `Dag.gateDesc` and `Dag.outDesc` find consumer `k` and its wire.
+The search has a step budget and may answer `unknown`; the queries of this file then return `none`.
+Every `some` answer equals the pair sweep's value. The proofs state `PairSweep.upstream` as the
 `listPrevIdx?` search over the wires the consumers read, which `Dag.prevConsumerWith_sound`
 describes. They identify those wires with `circuitWire` through `Dag.consumerWire_eq_allWires` and
 `Dag.consumerWire_eq_circuitWire`.
@@ -46,14 +46,6 @@ describes. They identify those wires with `circuitWire` through `Dag.consumerWir
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 
-private theorem listPrevIdx?_succ {α : Type*} (l : List α) (P : α → Bool) (k : ℕ) :
-    listPrevIdx? l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx? l P k := by
-  rw [listPrevIdx?, listPrevIdx?, List.take_add_one]
-  rcases h : l[k]? with _ | x
-  · simp
-  · rw [Option.toList_some, Cslib.ForMathlib.List.findLastMatchIdx?_append_singleton,
-      List.length_take, Nat.min_eq_left (List.getElem?_eq_some_iff.mp h).1.le, Option.any_some]
-
 /-- `upstream` on a memory whose first `L.count` consumer rows read the entries of `l` is decided
 by `listPrevIdx?` on `l`. -/
 private theorem upstream_eq_listPrevIdx? {L : Layout} {mem : ℕ → ℕ} {l : List ℕ}
@@ -66,7 +58,7 @@ private theorem upstream_eq_listPrevIdx? {L : Layout} {mem : ℕ → ℕ} {l : L
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [upstream_succ, listPrevIdx?_succ, hl k (by omega), Option.any_some]
+    rw [upstream_succ, Cslib.listPrevIdx?_succ, hl k (by omega), Option.any_some]
     by_cases heq : mem (L.useBase + 2 * k) = wire
     · simp [heq]
     · simp only [heq, ↓reduceIte, beq_eq_false_iff_ne.2 heq, Bool.false_eq_true]
@@ -124,12 +116,12 @@ def pairWordsWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
         let vertex := wireCount + k
         (some ![u, 3 * vertex, 3 * vertex + 1, owner], up.2)
 
-/-- Soundness of `Dag.upstreamWith`: for consumers `k ≤ L.count` of a node realizing `C`, an answer
-`some u` equals `PairSweep.upstream` on `circuitConsumerMemory C`. -/
+/-- Soundness of `Dag.upstreamWith`: for consumers `k ≤ L.count` of a node whose code is that of
+`C`, an answer `some u` equals `PairSweep.upstream` on `circuitConsumerMemory C`. -/
 theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {i n m : ℕ} {C : Circuit signature n m}
-    (hC : D.Realizes i C) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
+    (hC : D.code i = C.code) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
     (rest : ℕ → ℕ) {budget rem w k u : ℕ} (hk : k ≤ L.count)
     (hu : (D.upstreamWith K D.allGates budget rem i L.wireCount w k).1 = some u) :
     u = upstream L (circuitConsumerMemory C L ((finCongr hcount).trans (consumerOrder C)) rest)
@@ -138,7 +130,7 @@ theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
       some (circuitConsumerMemory C L ((finCongr hcount).trans (consumerOrder C)) rest
         (L.useBase + 2 * j)) := fun j hj => by
     rw [← consumerWire_eq_allWires hD,
-      (consumerWire_eq_circuitWire hD hC.code ⟨j, hcount ▸ hj⟩ : D.consumerWire i j = _),
+      (consumerWire_eq_circuitWire hD hC ⟨j, hcount ▸ hj⟩ : D.consumerWire i j = _),
       circuitConsumerMemory_wire C L _ rest ⟨j, hj⟩]
     rfl
   have hsound := prevConsumerWith_sound hD hB hK budget rem i w k
@@ -153,18 +145,18 @@ theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
     rw [hsound]
     exact (Option.some.inj hu).symm
 
-/-- Soundness of `Dag.terminalPortWith`: at a node realizing `C`, an answer `some u` equals
-`PairSweep.upstream` on `circuitConsumerMemory C` after all `L.count` consumers. -/
+/-- Soundness of `Dag.terminalPortWith`: at a node whose code is that of `C`, an answer `some u`
+equals `PairSweep.upstream` on `circuitConsumerMemory C` after all `L.count` consumers. -/
 theorem terminalPortWith_eq {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {i n m : ℕ} {C : Circuit signature n m}
-    (hC : D.Realizes i C) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
+    (hC : D.code i = C.code) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
     (rest : ℕ → ℕ) {budget rem w u : ℕ}
     (hu : (D.terminalPortWith K D.allGates budget rem i L.wireCount w).1 = some u) :
     u = upstream L (circuitConsumerMemory C L ((finCongr hcount).trans (consumerOrder C)) rest)
       w L.count := by
   have htot : K.arity i + K.outputCount i = L.count := by
-    rw [hcount, ← consumerCount_eq_length_orderedConsumers hC.code,
+    rw [hcount, ← consumerCount_eq_length_orderedConsumers hC,
       consumerCount_eq D, (hK i).2.2, (hK i).2.1,
       Circuit.length_argSlots, dagArity]
   rw [terminalPortWith, htot] at hu
@@ -213,29 +205,39 @@ theorem pairWordsWith_fst {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEarlier
         rw [h, Option.bind_some]
         cases (D.upstreamWith K AG budget rem i wireCount w k).1 <;> rfl
 
-/-- Soundness of `Dag.pairWordsWith`: for a consumer `k < L.count` of a node realizing `C`, an
-answer `some vec` equals `PairSweep.pairWords` on `circuitConsumerMemory C`. -/
+/-- Soundness of `Dag.pairWordsWith`: at a node whose code is that of `C`, an answer `some vec` at
+consumer `k` equals `PairSweep.pairWords` on `circuitConsumerMemory C`. Such an answer forces
+`k < L.count`. -/
 theorem pairWordsWith_eq {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {i n m : ℕ} {C : Circuit signature n m}
-    (hC : D.Realizes i C) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
-    (rest : ℕ → ℕ) {budget rem k : ℕ} (hk : k < L.count) {vec : Fin 4 → ℕ}
+    (hC : D.code i = C.code) {L : Layout} (hcount : L.count = (orderedConsumers C).length)
+    (rest : ℕ → ℕ) {budget rem k : ℕ} {vec : Fin 4 → ℕ}
     (hvec : (D.pairWordsWith K D.allGates budget rem n i L.wireCount k).1 = some vec) :
     vec = pairWords L (circuitConsumerMemory C L ((finCongr hcount).trans (consumerOrder C)) rest)
       k := by
   set order : Fin L.count ≃ CircuitConsumer C :=
     (finCongr hcount).trans (consumerOrder C)
-  have hk' : k < (orderedConsumers C).length := hcount ▸ hk
-  rw [pairWordsWith_fst hD hK, consumerAt_eq_rawConsumer hD hC.code ⟨k, hk'⟩,
-    consumerWire_eq_circuitWire hD hC.code ⟨k, hk'⟩] at hvec
-  dsimp only [Option.bind_eq_bind, Option.bind_some] at hvec
+  rw [pairWordsWith_fst hD hK] at hvec
+  dsimp only [Option.bind_eq_bind] at hvec
+  -- An answer finds consumer `k`, so `k` is below the consumer count.
+  have hk' : k < (orderedConsumers C).length := by
+    obtain ⟨c, hc, -⟩ := Option.bind_eq_some_iff.mp hvec
+    have h := (List.getElem?_eq_some_iff.mp ((consumerAt_eq_slots hD i k).symm.trans hc)).1
+    rw [List.length_append, List.length_map, List.length_map, Circuit.length_argSlots,
+      List.length_range] at h
+    rw [← consumerCount_eq_length_orderedConsumers hC, consumerCount_eq]
+    exact h
+  have hk : k < L.count := by omega
+  rw [consumerAt_eq_rawConsumer hD hC ⟨k, hk'⟩, consumerWire_eq_circuitWire hD hC ⟨k, hk'⟩] at hvec
+  dsimp only [Option.bind_some] at hvec
   obtain ⟨u, hup, hvec⟩ := Option.bind_eq_some_iff.mp hvec
   rw [← Option.some.inj hvec]
   have hpair := circuitConsumerMemory_pair C L order rest ⟨k, hk⟩
   have hord : order ⟨k, hk⟩ = consumerOrder C ⟨k, hk'⟩ := rfl
   have hown : dagConsumerOwner n (K.size i) (rawConsumer C (consumerOrder C ⟨k, hk'⟩)) =
       circuitOwner C (consumerOrder C ⟨k, hk'⟩) := by
-    rw [circuitOwner_eq_dagConsumerOwner, (hK i).1, hC.code, Circuit.length_code_fst]
+    rw [circuitOwner_eq_dagConsumerOwner, (hK i).1, hC, Circuit.length_code_fst]
   unfold pairWords
   rw [hpair.1, hpair.2, hord, ← upstreamWith_eq hD hB hK hC hcount rest (le_of_lt hk) hup, ← hown]
 
