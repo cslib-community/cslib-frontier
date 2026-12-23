@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Curves.P384
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.ShortWeierstrassGroup
+public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH
 
 /-!
 # Concrete NIST P-384 (`secp384r1`) `NominalGroup` Adapter and `EncodedGapDH` Bridge
@@ -27,11 +28,13 @@ This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGr
   (`deserializeP384Element`), 48-byte big-endian `x`-coordinate shared secrets
   (`P384.encodeXCoord`), and 48-byte rejection-sampling `P384.randomScalarP384` proved `CloseTo`
   uniform nonzero `ZMod P384.p384N` within `2 ^ (-192)` (`closeTo_randomScalarP384`).
-* **`k = 2` `EncodedGapDH` bridge**: lifts `p384NominalGroup` via
-  `SharedSecretEncoding.ofNominalGroup` onto `P384.p384DecodableGroupFamily`
-  (`p384SharedSecretEncoding`), builds `p384PreimageSpec` via
+* **`k = 2` `EncodedGapDH` preimage specification and concrete reduction bounds**: lifts
+  `p384NominalGroup` via `SharedSecretEncoding.ofNominalGroup` onto
+  `P384.p384DecodableGroupFamily` (`p384SharedSecretEncoding`), builds `p384PreimageSpec` via
   `SharedSecretEncoding.PreimageSpec.ofNegPair` over `p384LiftXCoord` (`maxPreimages = 2`), and
-  derives `p384EncodedGapDH_of_gapCDH`.
+  exposes concrete advantage and query-overhead bounds (`succProbability_p384EncodedGapDH_le`,
+  `isQueryBounded_p384EncodedGapDHToGapCDH`) on the fixed-parameter curve (`Desc := Unit`, where
+  asymptotic `GapCDH` would be vacuous).
 
 ## Main definitions
 
@@ -51,9 +54,10 @@ This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGr
   algebraic lawfulness and fixed byte-length conformance.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_randomScalarP384`: `CloseTo`
   closeness of `P384.randomScalarP384` to uniform nonzero scalars within `2 ^ (-192)`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384PreimageSpec_maxPreimages`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384EncodedGapDH_of_gapCDH`: lossless `k = 2`
-  reduction from `P384.p384DecodableGroupFamily.GapCDH` to `EncodedGapDH`.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.succProbability_p384EncodedGapDH_le`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.isQueryBounded_p384EncodedGapDHToGapCDH`:
+  concrete lossless `k = 2` advantage and `2 * q + 2` query-overhead bounds for
+  `encodedGapDHToGapCDH` over `P384.p384DecodableGroupFamily`.
 
 ## References
 
@@ -179,25 +183,41 @@ point `(x, y) ∈ P384Subgroup` from a 384-bit big-endian `x`-coordinate. -/
       change (P384.decodeSubgroup () w).isSome = true
       rw [his]
       exact liftXCoordRaw_isOnShortWeierstrassRaw h)
-    (fun _ P z h => by
-      have _ : (⟨0, 0, 0, P384.p384A, P384.p384B⟩ : WeierstrassCurve Fp384).IsElliptic :=
-        inferInstanceAs P384.p384Curve.IsElliptic
-      exact liftXCoordRaw_complete_shortWeierstrass (b := P384.p384B) P384.p384P_mod_four
+    (fun _ P z h =>
+      liftXCoordRaw_complete_shortWeierstrass (b := P384.p384B) P384.p384P_mod_four
         P384.p384P_lt_two_pow_384.le P384.natCast_p384ANat.symm rfl P z h)
-    (fun _ Q z h =>
-      liftXCoordRaw_sound_shortWeierstrass P384.p384P_lt_two_pow_384.le Q z h)
+    (fun _ Q z h => liftXCoordRaw_sound_shortWeierstrass Q z h)
 
 /-- `p384PreimageSpec` enumerates at most `k = 2` preimages per `x`-coordinate. -/
 @[simp, scoped grind =] theorem p384PreimageSpec_maxPreimages :
     p384PreimageSpec.maxPreimages = 2 := rfl
 
-/-- **NIST P-384 `GapCDH → EncodedGapDH` reduction** ([ConnollyBarnesGrubbs2026], PR `#130`
-Section 6.1.3): standard `GapCDH` on `P384.p384DecodableGroupFamily` implies `EncodedGapDH` for
-48-byte big-endian `x`-coordinate shared-secret extraction. -/
-theorem p384EncodedGapDH_of_gapCDH {setup : ℕ → PMF Unit}
-    (hGap : P384.p384DecodableGroupFamily.GapCDH setup) :
-    EncodedGapDH P384.p384DecodableGroupFamily p384SharedSecretEncoding setup :=
-  GapCDH.encodedGapDH hGap p384PreimageSpec
+/-- Concrete lossless `k = 2` advantage bound on the fixed NIST P-384 curve
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3): for every adversary and parameter `n`,
+`EncodedGapDH` success probability under `p384SharedSecretEncoding` is at most the `GapCDH`
+success probability of `encodedGapDHToGapCDH`. Stated concretely rather than asymptotically because
+`P384.p384DecodableGroupFamily` has fixed `Desc := Unit`. -/
+theorem succProbability_p384EncodedGapDH_le
+    (adversary : P384.p384DecodableGroupFamily.GapCDHAdversary) (n : ℕ) :
+    Game.succProbability
+        (encodedGapDHWordGame P384.p384DecodableGroupFamily p384SharedSecretEncoding
+          (fun _ => PMF.pure ()) adversary n) ≤
+      Game.succProbability
+        (P384.p384DecodableGroupFamily.gapCDHWordGame (fun _ => PMF.pure ())
+          (encodedGapDHToGapCDH P384.p384DecodableGroupFamily p384PreimageSpec.preimages
+            adversary) n) :=
+  succProbability_encodedGapDHWordGame_le p384PreimageSpec (fun _ => PMF.pure ()) adversary n
+
+/-- Concrete `2 * q + 2` DDH-oracle query bound for the NIST P-384 `k = 2` `EncodedGapDH`
+reduction ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3). -/
+theorem isQueryBounded_p384EncodedGapDHToGapCDH
+    (adversary : P384.p384DecodableGroupFamily.GapCDHAdversary)
+    (input : GapCDHInput P384.p384DecodableGroupFamily.toPrimeOrderGroupFamily) {q : ℕ}
+    (hq : (adversary input).IsQueryBounded q) :
+    (encodedGapDHToGapCDH P384.p384DecodableGroupFamily p384PreimageSpec.preimages
+      adversary input).IsQueryBounded (2 * q + 2) :=
+  isQueryBounded_encodedGapDHToGapCDH adversary input
+    (fun z => p384PreimageSpec.length_le () z) hq
 
 /-! ### Concrete Boundary Witnesses -/
 

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Init
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
 public import Mathlib.Data.ZMod.Basic
@@ -887,7 +887,7 @@ theorem encode_eq_of_decodeCofactorOneSubgroup_eq_some {p aNat bNat : ℕ} [Fact
 
 /-- Every encoded point on a short-Weierstrass curve over `ZMod p` passes
 `isOnShortWeierstrassRaw`. -/
-theorem isOnShortWeierstrassRaw_encode {p aNat bNat : ℕ} [Fact p.Prime]
+theorem isOnShortWeierstrassRaw_encode {p aNat bNat : ℕ} [NeZero p]
     {W : WeierstrassCurve (ZMod p)} (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)
     (ha₄ : W.a₄ = (aNat : ZMod p)) (ha₆ : W.a₆ = (bNat : ZMod p))
     (d : Unit) (P : W.toAffine.Point) :
@@ -927,8 +927,8 @@ theorem decodeCofactorOneSubgroup_encode {p aNat bNat : ℕ} [Fact p.Prime]
     exact congrArg some (Subtype.ext (toRaw_injective (ZMod.val_injective p)
       ((encRawPoint ℕ encNat).injective henc.symm)))
 
-/-- `(decodeCofactorOneSubgroup ... p.1 p.2).isSome` agrees with
-`isOnShortWeierstrassRaw p aNat bNat p`. -/
+/-- `(decodeCofactorOneSubgroup ... q.1 q.2).isSome` agrees with
+`isOnShortWeierstrassRaw p aNat bNat q`. -/
 @[simp] theorem isSome_decodeCofactorOneSubgroup_eq {p aNat bNat : ℕ} [Fact p.Prime]
     {W : WeierstrassCurve (ZMod p)} [W.IsElliptic]
     (ha₁ : W.a₁ = 0) (ha₂ : W.a₂ = 0) (ha₃ : W.a₃ = 0)

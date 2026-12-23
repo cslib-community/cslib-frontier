@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassSEC1
-public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH
+public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.NominalGroup
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -56,8 +56,9 @@ NIST P-384 `NominalGroup` and `EncodedGapDH` adapters ([ConnollyBarnes2026], Sec
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mem_support_sampleNonzeroZMod_iff`:
-  exact support law for nonzero-scalar sampling.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.eval_sampleNonzeroZMod_apply`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mem_support_sampleNonzeroZMod_iff`:
+  exact point-mass and support laws for nonzero-scalar sampling.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSample_pmf_none`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_rejectSample`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.ratio_lt_inv_two_pow`: exact `k`-chunk
@@ -102,38 +103,48 @@ private theorem natCast_succ_ne_zero {n : ℕ} {i : Fin (n - 2 + 1)} (hn : 1 < n
   rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hval
   omega
 
-private theorem eval_sampleNonzeroZMod_apply {n : ℕ} (hn : 1 < n) (k : ZMod n) :
-    ProbComp.eval (sampleNonzeroZMod n) k =
-      if k = 0 then 0 else ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+/-- Exact point-mass probability of `sampleNonzeroZMod n` on `ZMod n` (for `1 < n`):
+`0` at `0` and `(n - 1)⁻¹` on every nonzero scalar. -/
+theorem eval_sampleNonzeroZMod_apply {n : ℕ} (hn : 1 < n) (k : ZMod n) :
+    (ProbComp.eval (sampleNonzeroZMod n) k).toNNReal =
+      if k = 0 then 0 else ((n - 1 : ℕ) : ℝ≥0)⁻¹ := by
   have _ : NeZero n := ⟨by omega⟩
-  simp only [sampleNonzeroZMod, ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_fin]
-  split_ifs with hk
-  · subst hk
-    exact tsum_eq_zero_iff.mpr fun i => ite_eq_right_iff.mpr fun h =>
-      absurd h.symm (natCast_succ_ne_zero hn)
-  · have hkpos : 0 < k.val := Nat.pos_of_ne_zero (mt (ZMod.val_eq_zero k).mp hk)
-    have hklt : k.val < n := ZMod.val_lt k
-    let i₀ : Fin (n - 2 + 1) := ⟨k.val - 1, by omega⟩
-    rw [tsum_eq_single i₀]
-    · have hi₀ : k = ((i₀.val + 1 : ℕ) : ZMod n) := by
-        simp only [i₀, Nat.sub_add_cancel hkpos, ZMod.natCast_zmod_val]
-      rw [ite_eq_left_iff.mpr (fun h => absurd hi₀ h), show n - 2 + 1 = n - 1 by omega]
-    · intro i hi
-      refine ite_eq_right_iff.mpr fun heq => absurd (Fin.ext ?_) hi
-      have hval := congrArg ZMod.val heq
-      rw [ZMod.val_natCast_of_lt (by omega)] at hval
-      dsimp only [i₀]
-      omega
+  have henn : ProbComp.eval (sampleNonzeroZMod n) k =
+      if k = 0 then 0 else ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    simp only [sampleNonzeroZMod, ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply,
+      PMF.uniformOfFintype_apply, Fintype.card_fin]
+    split_ifs with hk
+    · subst hk
+      exact tsum_eq_zero_iff.mpr fun i => ite_eq_right_iff.mpr fun h =>
+        absurd h.symm (natCast_succ_ne_zero hn)
+    · have hkpos : 0 < k.val := Nat.pos_of_ne_zero (mt (ZMod.val_eq_zero k).mp hk)
+      have hklt : k.val < n := ZMod.val_lt k
+      let i₀ : Fin (n - 2 + 1) := ⟨k.val - 1, by omega⟩
+      rw [tsum_eq_single i₀]
+      · have hi₀ : k = ((i₀.val + 1 : ℕ) : ZMod n) := by
+          simp only [i₀, Nat.sub_add_cancel hkpos, ZMod.natCast_zmod_val]
+        rw [ite_eq_left_iff.mpr (fun h => absurd hi₀ h), show n - 2 + 1 = n - 1 by omega]
+      · intro i hi
+        refine ite_eq_right_iff.mpr fun heq => absurd (Fin.ext ?_) hi
+        have hval := congrArg ZMod.val heq
+        rw [ZMod.val_natCast_of_lt (by omega)] at hval
+        dsimp only [i₀]
+        omega
+  rw [henn]
+  split_ifs
+  · rfl
+  · ennreal_to_nnreal
 
 /-- The support of `sampleNonzeroZMod n` consists of all nonzero elements of `ZMod n`
 (for `1 < n`). -/
 theorem mem_support_sampleNonzeroZMod_iff {n : ℕ} (hn : 1 < n) (k : ZMod n) :
     k ∈ (ProbComp.eval (sampleNonzeroZMod n)).support ↔ k ≠ 0 := by
-  rw [PMF.mem_support_iff, eval_sampleNonzeroZMod_apply hn]
+  rw [PMF.mem_support_iff, ← ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    eval_sampleNonzeroZMod_apply hn]
   split_ifs with hk
   · simp [hk]
-  · refine ⟨fun _ => hk, fun _ => ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)⟩
+  · exact ⟨fun _ => hk, fun _ =>
+      ENNReal.coe_ne_zero.mpr (inv_ne_zero (Nat.cast_ne_zero.mpr (by omega)))⟩
 
 /-! ### Unified `k`-Chunk Big-Endian Rejection Sampling and `CloseTo` Bounds -/
 
@@ -186,9 +197,6 @@ theorem tryScalarChunk_fixedBytes_eq_some_iff {m n : ℕ} (hn : 1 < n) (hle : n 
       rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hklt hle)]
     simp only [tryScalarChunk, hos, hkpos, hklt, and_self, ↓reduceIte, ZMod.natCast_zmod_val]
 
-private theorem two_pow_eight_mul_eq (m : ℕ) : 2 ^ (8 * m) = 256 ^ m := by
-  rw [Nat.pow_mul]
-
 private theorem pmf_tryScalarChunk_some {m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m) (k : ZMod n) :
     ((PMF.uniformOfFintype (FixedBytes m)).map (fun b => tryScalarChunk n b.toList)) (some k) =
       if k = 0 then 0 else ((256 ^ m : ℕ) : ℝ≥0∞)⁻¹ := by
@@ -203,8 +211,7 @@ private theorem pmf_tryScalarChunk_some {m n : ℕ} (hn : 1 < n) (hle : n ≤ 25
   · rw [tsum_eq_single (natToFixedBytesBE m k.val)]
     · have hself : some k = tryScalarChunk n (natToFixedBytesBE m k.val).toList :=
         ((tryScalarChunk_fixedBytes_eq_some_iff hn hle _ k).mpr ⟨hk, rfl⟩).symm
-      simp only [hself, ↓reduceIte, PMF.uniformOfFintype_apply, FixedBytes.card,
-        two_pow_eight_mul_eq]
+      simp only [hself, ↓reduceIte, PMF.uniformOfFintype_apply, FixedBytes.card, Nat.pow_mul]
     · intro b hb
       simp only [ite_eq_right_iff]
       intro h
@@ -220,7 +227,7 @@ private theorem pmf_tryScalarChunk_none {m n : ℕ} (hle : n ≤ 256 ^ m) :
     simp [PMF.uniformOfFintype_apply]
   have hcard : (Finset.univ.filter fun b : FixedBytes m => tryScalarChunk n b.toList = none).card =
       256 ^ m - (n - 1) := by
-    rw [← two_pow_eight_mul_eq]
+    rw [show 256 ^ m = 2 ^ (8 * m) from (Nat.pow_mul 2 8 m).symm]
     exact FixedBytes.card_filter_reject_os2ip hle _ (fun b => tryScalarChunk_eq_none_iff n b.toList)
   simp only [hunif, eq_comm (a := (none : Option (ZMod n)))]
   rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv, hcard]
@@ -422,10 +429,14 @@ private theorem closeTo_of_le_some_and_none {n : ℕ} (hn : 1 < n)
       | none => exact absurd rfl ha
       | some k =>
         rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_single k (fun _ hx => by simp [Ne.symm hx])]
-        simp only [↓reduceIte, eval_sampleNonzeroZMod_apply hn]
+        simp only [↓reduceIte]
+        rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top (ProbComp.eval (sampleNonzeroZMod n)) k),
+          eval_sampleNonzeroZMod_apply hn]
         split_ifs with hz
-        · subst hz; rw [h0]
-        · exact hk k hz
+        · subst hz
+          simp [h0]
+        · rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (by omega)), ENNReal.coe_natCast]
+          exact hk k hz
   rw [PMF.toOuterMeasure_apply_singleton] at hc
   exact hc.mono hnone
 
@@ -475,13 +486,14 @@ theorem closeTo_rejectSample {k m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m)
 /-! ### Strict Uncompressed SEC 1 Subgroup Decoding and Prime-Order Lawfulness -/
 
 /-- Strict `(2 * coordLen + 1)`-byte uncompressed SEC 1 decoder into a cofactor-1 subgroup
-`AddSubgroup.zmultiples G`: rejects wrong lengths (including `[0x00]` and compressed encodings),
+`AddSubgroup.zmultiples G`: requires the uncompressed `0x04` tag and exact length
+`2 * coordLen + 1`, rejecting wrong lengths (including `[0x00]` and compressed encodings),
 non-canonical coordinates, off-curve points, and the point at infinity `0`. -/
 @[expose] def deserializeUncompressedSubgroup (coordLen : ℕ) {p : ℕ} [Fact p.Prime] {a b : ZMod p}
     {G : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point}
     (hmem : ∀ P, P ∈ AddSubgroup.zmultiples G) (bs : List Byte) :
     Option (AddSubgroup.zmultiples G) :=
-  if bs.length == 2 * coordLen + 1 then
+  if bs.length == 2 * coordLen + 1 && bs.head? == some 0x04 then
     match ShortWeierstrassSEC1.decodeSEC1 coordLen bs with
     | none => none
     | some P => if P = 0 then none else some ⟨P, hmem P⟩
@@ -505,9 +517,13 @@ theorem deserializeUncompressedSubgroup_encodeUncompressed (coordLen : ℕ) {p :
     deserializeUncompressedSubgroup coordLen hmem
       (ShortWeierstrassSEC1.encodeUncompressed coordLen e.val) = some e := by
   have hne : e.val ≠ 0 := fun h => he (Subtype.ext h)
+  have hhead : (ShortWeierstrassSEC1.encodeUncompressed coordLen e.val).head? = some 0x04 := by
+    cases h : e.val with
+    | zero => exact absurd h hne
+    | some _ _ _ => rfl
   simp only [deserializeUncompressedSubgroup, encodeUncompressed_length_of_ne_zero coordLen he,
-    beq_self_eq_true, ↓reduceIte, ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed coordLen hple,
-    hne]
+    hhead, beq_self_eq_true, Bool.and_self, ↓reduceIte,
+    ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed coordLen hple, hne]
 
 /-- Every element returned by `deserializeUncompressedSubgroup` is nonzero (`validElem`). -/
 theorem deserializeUncompressedSubgroup_ne_zero {coordLen p : ℕ} [Fact p.Prime] {a b : ZMod p}
@@ -534,8 +550,8 @@ theorem length_of_deserializeUncompressedSubgroup_eq_some {coordLen p : ℕ} [Fa
     (h : deserializeUncompressedSubgroup coordLen hmem bs = some e) :
     bs.length = 2 * coordLen + 1 := by
   dsimp only [deserializeUncompressedSubgroup] at h
-  split_ifs at h with hlen
-  exact beq_iff_eq.mp hlen
+  split_ifs at h with hcond
+  exact beq_iff_eq.mp (Bool.and_eq_true .. |>.mp hcond).1
 
 /-- Construct `NominalGroup.Lawful` for a prime-order additive group `E` with `ZMod n` action,
 `validElem := (· ≠ 0)`, `validScalar := (· ≠ 0)`, and `sampleScalar := sampleNonzeroZMod n`. -/
@@ -690,7 +706,6 @@ theorem liftXCoordRaw_isOnShortWeierstrassRaw {byteLen p aNat bNat : ℕ}
 theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fact p.Prime]
     (hp3 : p % 4 = 3) (hp_le : p ≤ 256 ^ byteLen) {a b : ZMod p}
     (ha : a = (aNat : ZMod p)) (hb : b = (bNat : ZMod p))
-    [(⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).IsElliptic]
     {G : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point}
     (P : AddSubgroup.zmultiples G) (z : List Bool)
     (h : (ShortWeierstrassSEC1.encodeXCoord byteLen P.val).map bytesToBitsBE = some z) :
@@ -707,11 +722,9 @@ theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fac
     have hxlt256 : x.val < 256 ^ byteLen := lt_of_lt_of_le (ZMod.val_lt x) hp_le
     obtain ⟨hzlen, hzval⟩ := (bytesToBitsBE_natToFixedBytesBE_eq_iff hxlt256 z).mp h
     let W : WeierstrassCurve (ZMod p) := ⟨0, 0, 0, a, b⟩
-    have heq_iff : ∀ u v : ZMod p, W.toAffine.Equation u v ↔
-        v ^ 2 = u ^ 3 + (aNat : ZMod p) * u + (bNat : ZMod p) := fun u v => by
-      rw [WeierstrassCurve.Affine.equation_iff]
-      simp only [W, ha, hb, zero_mul, add_zero]
-    have heq : y ^ 2 = x ^ 3 + (aNat : ZMod p) * x + (bNat : ZMod p) := (heq_iff x y).mp hns.1
+    have heq : y ^ 2 = x ^ 3 + (aNat : ZMod p) * x + (bNat : ZMod p) := by
+      have h1 := (WeierstrassCurve.Affine.equation_iff x y).mp hns.1
+      simpa only [W, ha, hb, zero_mul, add_zero] using h1
     set rhs := (x.val * x.val * x.val + aNat * x.val + bNat) % p
     have hrhs_cast : ((x.val * x.val * x.val + aNat * x.val + bNat : ℕ) : ZMod p) =
         x ^ 3 + (aNat : ZMod p) * x + (bNat : ZMod p) := by
@@ -726,17 +739,24 @@ theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fac
       have hsq := sqrt3Mod4_sq_of_isSquare hp3 ⟨y, by rw [← pow_two, heq]⟩
       rw [sqrt3Mod4, hrhs_val] at hsq
       exact hsq
-    have hqns : W.toAffine.Nonsingular x (yNat : ZMod p) :=
-      WeierstrassCurve.Affine.equation_iff_nonsingular.mp ((heq_iff _ _).mpr hysq)
+    have hy_pm : (yNat : ZMod p) = y ∨ (yNat : ZMod p) = -y :=
+      sq_eq_sq_iff_eq_or_eq_neg.mp (hysq.trans heq.symm)
+    have hqns : W.toAffine.Nonsingular x (yNat : ZMod p) := by
+      rcases hy_pm with h1 | h2
+      · exact h1 ▸ hns
+      · have hnegY : W.toAffine.negY x y = -y := by simp [W, WeierstrassCurve.Affine.negY]
+        rw [h2, ← hnegY]
+        exact (WeierstrassCurve.Affine.nonsingular_neg x y).mpr hns
     let qPt : W.toAffine.Point := .some x (yNat : ZMod p) hqns
     have hpm : (.some x y hns : W.toAffine.Point) = qPt ∨
         (.some x y hns : W.toAffine.Point) = -qPt := by
-      rcases sq_eq_sq_iff_eq_or_eq_neg.mp (heq.trans hysq.symm) with rfl | hyneg
-      · exact Or.inl rfl
+      rcases hy_pm with h1 | h2
+      · left
+        rw [WeierstrassCurve.Affine.Point.some.injEq]
+        exact ⟨rfl, h1.symm⟩
       · right
         rw [WeierstrassCurve.Affine.Point.neg_some, WeierstrassCurve.Affine.Point.some.injEq]
-        refine ⟨rfl, ?_⟩
-        simp [W, WeierstrassCurve.Affine.negY, hyneg]
+        exact ⟨rfl, by simp [W, WeierstrassCurve.Affine.negY, h2]⟩
     have hqmem : qPt ∈ AddSubgroup.zmultiples G :=
       hpm.elim (fun h1 => h1 ▸ hPmem) fun h2 =>
         (show -(.some x y hns : W.toAffine.Point) = qPt by rw [h2, neg_neg]) ▸ neg_mem hPmem
@@ -748,11 +768,9 @@ theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fac
     · simp only [qPt, ShortWeierstrassRaw.toRaw_some, ZMod.val_natCast_of_lt hyNat_lt, hzval]
       rfl
 
-/-- Polymorphic soundness of `liftXCoordRaw` for any short-Weierstrass curve over `ZMod p` with
-`p ≤ 256 ^ byteLen`. -/
+/-- Polymorphic soundness of `liftXCoordRaw` for any short-Weierstrass curve over `ZMod p`. -/
 theorem liftXCoordRaw_sound_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fact p.Prime]
-    (hp_le : p ≤ 256 ^ byteLen) {a b : ZMod p}
-    {G : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point}
+    {a b : ZMod p} {G : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point}
     (Q : AddSubgroup.zmultiples G) (z : List Bool)
     (h : liftXCoordRaw byteLen p aNat bNat ((), z) =
       some (encRawPoint ℕ encNat
@@ -767,7 +785,9 @@ theorem liftXCoordRaw_sound_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fact p
   | zero => simp [ShortWeierstrassRaw.toRaw] at hraw
   | some x y hns =>
     simp only [ShortWeierstrassRaw.toRaw_some, Option.some.injEq, RawAffine.mk.injEq] at hraw
-    have hxlt256 : x.val < 256 ^ byteLen := lt_of_lt_of_le (ZMod.val_lt x) hp_le
+    have hxlt256 : x.val < 256 ^ byteLen := by
+      rw [hraw.1, show (256 : ℕ) ^ byteLen = 2 ^ (8 * byteLen) by rw [Nat.pow_mul], ← hzlen]
+      exact Cslib.BitString.binaryValue_lt_two_pow z
     have hbits : bytesToBitsBE (natToFixedBytesBE byteLen x.val).toList = z :=
       (bytesToBitsBE_natToFixedBytesBE_eq_iff hxlt256 z).mpr ⟨hzlen, hraw.1.symm⟩
     have hQ : (ShortWeierstrassSEC1.encodeXCoord byteLen

@@ -683,15 +683,15 @@ theorem natCard_P384Point : Nat.card P384Point = p384N :=
   Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one p384Curve
     G_ne_zero p384N_smul_G (by decide +kernel) (by decide +kernel)
 
+/-- `AddSubgroup.zmultiples G` is the entire NIST P-384 curve group (`cofactor = 1`). -/
+theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ :=
+  have _ : Finite P384Subgroup :=
+    Nat.finite_of_card_ne_zero (card_P384Subgroup ▸ p384N_prime.ne_zero)
+  AddSubgroup.eq_top_of_card_eq _ (card_P384Subgroup.trans natCard_P384Point.symm)
+
 /-- Every point on `p384Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
 theorem mem_zmultiples_G (P : P384Point) : P ∈ AddSubgroup.zmultiples G :=
-  Cslib.ForMathlib.WeierstrassCurve.mem_zmultiples_of_natCard_eq p384N_prime.ne_zero
-    natCard_P384Point card_P384Subgroup P
-
-/-- `AddSubgroup.zmultiples G` is the entire NIST P-384 curve group (`cofactor = 1`). -/
-theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ := by
-  ext P
-  exact ⟨fun _ => trivial, fun _ => mem_zmultiples_G P⟩
+  zmultiples_G_eq_top ▸ AddSubgroup.mem_top P
 
 /-- Every point on `p384Curve` is annihilated by `p384N`. -/
 theorem p384N_smul (P : P384Point) : p384N • P = 0 := by

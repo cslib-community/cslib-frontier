@@ -53,9 +53,8 @@ argument on an Artin–Schreier twist bounds both (Chahal, Soomro and Top
 * `Cslib.ForMathlib.WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
 * `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_zmod`:
   `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every prime `p`.
-* `Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`,
-  `Cslib.ForMathlib.WeierstrassCurve.mem_zmultiples_of_natCard_eq`: cofactor-1 exact group order
-  and subgroup surjectivity from Hasse's bound.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one`: cofactor-1 exact group
+  order from Hasse's bound.
 
 ## References
 
@@ -381,19 +380,5 @@ theorem natCard_eq_of_hasse_cofactor_one {p n : ℕ} [Fact p.Prime] [Fact n.Prim
         (((n * (k' + 2) : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2 :=
       sq_le_sq.mpr (by rw [abs_of_nonneg (by omega), abs_of_nonneg (by omega)]; exact hle)
     exact not_le_of_gt h2 (le_trans hsq hhasse)
-
-/-- If `G` generates a subgroup of order `n` (`n ≠ 0`) inside an additive group of total
-cardinality `n`, then every element belongs to `AddSubgroup.zmultiples G`. -/
-theorem mem_zmultiples_of_natCard_eq {A : Type*} [AddCommGroup A] {G : A} {n : ℕ}
-    (hn : n ≠ 0) (hcardA : Nat.card A = n) (hcardG : Nat.card (AddSubgroup.zmultiples G) = n)
-    (P : A) : P ∈ AddSubgroup.zmultiples G := by
-  have _ : Finite A := Nat.finite_of_card_ne_zero (hcardA ▸ hn)
-  have _ : Fintype A := Fintype.ofFinite A
-  have _ : Fintype (AddSubgroup.zmultiples G) := Fintype.ofFinite _
-  have hbij : Function.Bijective (Subtype.val : AddSubgroup.zmultiples G → A) :=
-    (Fintype.bijective_iff_injective_and_card _).mpr ⟨Subtype.val_injective, by
-      rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, hcardG, hcardA]⟩
-  obtain ⟨⟨Q, hQ⟩, hQP⟩ := hbij.2 P
-  exact hQP ▸ hQ
 
 end Cslib.ForMathlib.WeierstrassCurve

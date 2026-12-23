@@ -535,15 +535,15 @@ theorem natCard_P256Point : Nat.card P256Point = p256N :=
   Cslib.ForMathlib.WeierstrassCurve.natCard_eq_of_hasse_cofactor_one p256Curve
     G_ne_zero p256N_smul_G (by decide +kernel) (by decide +kernel)
 
+/-- `AddSubgroup.zmultiples G` is the entire NIST P-256 curve group (`cofactor = 1`). -/
+theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ :=
+  have _ : Finite P256Subgroup :=
+    Nat.finite_of_card_ne_zero (card_P256Subgroup ▸ p256N_prime.ne_zero)
+  AddSubgroup.eq_top_of_card_eq _ (card_P256Subgroup.trans natCard_P256Point.symm)
+
 /-- Every point on `p256Curve` belongs to `AddSubgroup.zmultiples G` (cofactor 1). -/
 theorem mem_zmultiples_G (P : P256Point) : P ∈ AddSubgroup.zmultiples G :=
-  Cslib.ForMathlib.WeierstrassCurve.mem_zmultiples_of_natCard_eq p256N_prime.ne_zero
-    natCard_P256Point card_P256Subgroup P
-
-/-- `AddSubgroup.zmultiples G` is the entire NIST P-256 curve group (`cofactor = 1`). -/
-theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ := by
-  ext P
-  exact ⟨fun _ => trivial, fun _ => mem_zmultiples_G P⟩
+  zmultiples_G_eq_top ▸ AddSubgroup.mem_top P
 
 /-- Every point on `p256Curve` is annihilated by `p256N`. -/
 theorem p256N_smul (P : P256Point) : p256N • P = 0 := by

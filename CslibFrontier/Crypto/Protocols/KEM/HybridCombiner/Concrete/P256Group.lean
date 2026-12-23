@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Curves.P256
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.ShortWeierstrassGroup
+public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH
 
 /-!
 # Concrete NIST P-256 (`secp256r1`) `NominalGroup` Adapter and `EncodedGapDH` Bridge
@@ -32,11 +33,13 @@ This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGr
   (`P256.encodeUncompressed`), strict 65-byte non-identity SEC 1 decoding
   (`deserializeP256Element`), and 32-byte big-endian `x`-coordinate shared secrets
   (`P256.encodeXCoord`).
-* **`k = 2` `EncodedGapDH` bridge**: lifts `p256NominalGroup` via
-  `SharedSecretEncoding.ofNominalGroup` onto `P256.p256DecodableGroupFamily`
-  (`p256SharedSecretEncoding`), constructs `p256PreimageSpec` via
+* **`k = 2` `EncodedGapDH` preimage specification and concrete reduction bounds**: lifts
+  `p256NominalGroup` via `SharedSecretEncoding.ofNominalGroup` onto
+  `P256.p256DecodableGroupFamily` (`p256SharedSecretEncoding`), constructs `p256PreimageSpec` via
   `SharedSecretEncoding.PreimageSpec.ofNegPair` over `p256LiftXCoord` (`maxPreimages = 2`), and
-  derives `p256EncodedGapDH_of_gapCDH`.
+  exposes concrete advantage and query-overhead bounds (`succProbability_p256EncodedGapDH_le`,
+  `isQueryBounded_p256EncodedGapDHToGapCDH`) on the fixed-parameter curve (`Desc := Unit`, where
+  asymptotic `GapCDH` would be vacuous).
 
 ## Main definitions
 
@@ -61,9 +64,10 @@ This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGr
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p256NominalGroup_lawful`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p256NominalGroup_byteWellFormed`:
   algebraic lawfulness and fixed byte-length conformance.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p256PreimageSpec_maxPreimages`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p256EncodedGapDH_of_gapCDH`: lossless `k = 2`
-  reduction from `P256.p256DecodableGroupFamily.GapCDH` to `EncodedGapDH`.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.succProbability_p256EncodedGapDH_le`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.isQueryBounded_p256EncodedGapDHToGapCDH`:
+  concrete lossless `k = 2` advantage and `2 * q + 2` query-overhead bounds for
+  `encodedGapDHToGapCDH` over `P256.p256DecodableGroupFamily`.
 
 ## References
 
@@ -153,10 +157,15 @@ theorem p256NominalGroup_lawful : p256NominalGroup.Lawful :=
   lawful_primeOrderNominalGroup P256.subgroupGenerator_ne_zero
     (fun e he => by
       have hne : e.val ≠ 0 := fun h => he (Subtype.ext h)
+      have hhead : (P256.encodeUncompressed e.val).head? = some 0x04 := by
+        cases h : e.val with
+        | zero => exact absurd h hne
+        | some _ _ _ => rfl
       have hdec : ShortWeierstrassSEC1.decodeSEC1 32 (P256.encodeUncompressed e.val) = some e.val :=
         P256.decodeSEC1_encodeUncompressed e.val
       simp only [p256NominalGroup, deserializeP256Element, deserializeUncompressedSubgroup,
-        P256.encodeUncompressed_length, hne, ↓reduceIte, beq_self_eq_true, hdec]
+        P256.encodeUncompressed_length, hne, hhead, ↓reduceIte, beq_self_eq_true, Bool.and_self,
+        hdec]
       exact ite_eq_right hne)
     (fun _ _ h => deserializeUncompressedSubgroup_ne_zero h) (fun _ _ => rfl) rfl
     (fun _ _ h => rejectSample_ne_zero h)
@@ -209,25 +218,41 @@ point `(x, y) ∈ P256Subgroup` from a 256-bit big-endian `x`-coordinate. -/
       change (P256.decodeSubgroup () w).isSome = true
       rw [his]
       exact liftXCoordRaw_isOnShortWeierstrassRaw h)
-    (fun _ P z h => by
-      have _ : (⟨0, 0, 0, P256.p256A, P256.p256B⟩ : WeierstrassCurve Fp256).IsElliptic :=
-        inferInstanceAs P256.p256Curve.IsElliptic
-      exact liftXCoordRaw_complete_shortWeierstrass (b := P256.p256B) P256.p256P_mod_four
+    (fun _ P z h =>
+      liftXCoordRaw_complete_shortWeierstrass (b := P256.p256B) P256.p256P_mod_four
         P256.p256P_lt_two_pow_256.le P256.natCast_p256ANat.symm rfl P z h)
-    (fun _ Q z h =>
-      liftXCoordRaw_sound_shortWeierstrass P256.p256P_lt_two_pow_256.le Q z h)
+    (fun _ Q z h => liftXCoordRaw_sound_shortWeierstrass Q z h)
 
 /-- `p256PreimageSpec` enumerates at most `k = 2` preimages per `x`-coordinate. -/
 @[simp, scoped grind =] theorem p256PreimageSpec_maxPreimages :
     p256PreimageSpec.maxPreimages = 2 := rfl
 
-/-- **NIST P-256 `GapCDH → EncodedGapDH` reduction** ([ConnollyBarnesGrubbs2026], PR `#130`
-Section 6.1.3): standard `GapCDH` on `P256.p256DecodableGroupFamily` implies `EncodedGapDH` for
-32-byte big-endian `x`-coordinate shared-secret extraction. -/
-theorem p256EncodedGapDH_of_gapCDH {setup : ℕ → PMF Unit}
-    (hGap : P256.p256DecodableGroupFamily.GapCDH setup) :
-    EncodedGapDH P256.p256DecodableGroupFamily p256SharedSecretEncoding setup :=
-  GapCDH.encodedGapDH hGap p256PreimageSpec
+/-- Concrete lossless `k = 2` advantage bound on the fixed NIST P-256 curve
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3): for every adversary and parameter `n`,
+`EncodedGapDH` success probability under `p256SharedSecretEncoding` is at most the `GapCDH`
+success probability of `encodedGapDHToGapCDH`. Stated concretely rather than asymptotically because
+`P256.p256DecodableGroupFamily` has fixed `Desc := Unit`. -/
+theorem succProbability_p256EncodedGapDH_le
+    (adversary : P256.p256DecodableGroupFamily.GapCDHAdversary) (n : ℕ) :
+    Game.succProbability
+        (encodedGapDHWordGame P256.p256DecodableGroupFamily p256SharedSecretEncoding
+          (fun _ => PMF.pure ()) adversary n) ≤
+      Game.succProbability
+        (P256.p256DecodableGroupFamily.gapCDHWordGame (fun _ => PMF.pure ())
+          (encodedGapDHToGapCDH P256.p256DecodableGroupFamily p256PreimageSpec.preimages
+            adversary) n) :=
+  succProbability_encodedGapDHWordGame_le p256PreimageSpec (fun _ => PMF.pure ()) adversary n
+
+/-- Concrete `2 * q + 2` DDH-oracle query bound for the NIST P-256 `k = 2` `EncodedGapDH`
+reduction ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3). -/
+theorem isQueryBounded_p256EncodedGapDHToGapCDH
+    (adversary : P256.p256DecodableGroupFamily.GapCDHAdversary)
+    (input : GapCDHInput P256.p256DecodableGroupFamily.toPrimeOrderGroupFamily) {q : ℕ}
+    (hq : (adversary input).IsQueryBounded q) :
+    (encodedGapDHToGapCDH P256.p256DecodableGroupFamily p256PreimageSpec.preimages
+      adversary input).IsQueryBounded (2 * q + 2) :=
+  isQueryBounded_encodedGapDHToGapCDH adversary input
+    (fun z => p256PreimageSpec.length_le () z) hq
 
 /-! ### Concrete Boundary Witnesses -/
 

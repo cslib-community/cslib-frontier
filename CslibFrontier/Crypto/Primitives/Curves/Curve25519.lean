@@ -695,7 +695,7 @@ theorem encodeUCoordinate_eq_allZero32_iff (u : ℕ) :
 /-! ### Algebraic soundness of the Montgomery ladder (parameterized over `B ≠ 0`) -/
 
 /-- The quadratic twist `B v² = u³ + 486662 u² + u` of `curve25519` for any `B ≠ 0`. -/
-@[expose] def curve25519OfB (B : Fp25519) (hB : B ≠ 0) : MontgomeryCurve Fp25519 where
+private def curve25519OfB (B : Fp25519) (hB : B ≠ 0) : MontgomeryCurve Fp25519 where
   A := (montgomeryA : Fp25519)
   B := B
   nondegenerate := mul_ne_zero hB curve25519.discr_ne_zero
@@ -1251,20 +1251,6 @@ theorem montgomeryLadder_eq_uCoord (P : curve25519.toWeierstrass.toAffine.Point)
     (montgomeryLadder k (uCoord P).val : Fp25519) = uCoord ((k % 2 ^ 255) • P) := by
   simpa only [uCoordOf_curve25519] using montgomeryLadder_eq_uCoordOf (M := curve25519) rfl P k
 
-/-- **Unconditional Diffie–Hellman commutativity of `montgomeryLadder`**: for every point
-`P : curve25519.toWeierstrass.toAffine.Point` and arbitrary scalars `a, b : ℕ`,
-`montgomeryLadder a (montgomeryLadder b (uCoord P).val) =
-montgomeryLadder b (montgomeryLadder a (uCoord P).val)`. -/
-theorem montgomeryLadder_comm_of_point (P : curve25519.toWeierstrass.toAffine.Point) (a b : ℕ) :
-    montgomeryLadder a (montgomeryLadder b (uCoord P).val) =
-      montgomeryLadder b (montgomeryLadder a (uCoord P).val) := by
-  have hval (k : ℕ) (Q : curve25519.toWeierstrass.toAffine.Point) :
-      montgomeryLadder k (uCoord Q).val = (uCoord ((k % 2 ^ 255) • Q)).val := by
-    have h := congrArg ZMod.val (montgomeryLadder_eq_uCoord Q k)
-    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (montgomeryLadder_lt _ _)] at h
-  rw [hval b P, hval a ((b % 2 ^ 255) • P), hval a P, hval b ((a % 2 ^ 255) • P),
-    ← mul_nsmul', ← mul_nsmul', mul_comm]
-
 private theorem isSquare_or_isSquare_div_two (c : Fp25519) : IsSquare c ∨ IsSquare (c / 2) := by
   by_cases hc : c = 0
   · left; exact hc ▸ IsSquare.zero
@@ -1317,6 +1303,15 @@ theorem montgomeryLadder_comm_all (a b u : ℕ) :
       exact mul_div_cancel₀ uF two_ne_zero_fp25519
     rw [← hP]
     exact hcommOf tw rfl _
+
+/-- **Unconditional Diffie–Hellman commutativity of `montgomeryLadder`**: for every point
+`P : curve25519.toWeierstrass.toAffine.Point` and arbitrary scalars `a, b : ℕ`,
+`montgomeryLadder a (montgomeryLadder b (uCoord P).val) =
+montgomeryLadder b (montgomeryLadder a (uCoord P).val)`. -/
+theorem montgomeryLadder_comm_of_point (P : curve25519.toWeierstrass.toAffine.Point) (a b : ℕ) :
+    montgomeryLadder a (montgomeryLadder b (uCoord P).val) =
+      montgomeryLadder b (montgomeryLadder a (uCoord P).val) :=
+  montgomeryLadder_comm_all a b (uCoord P).val
 
 /-- **Unconditional X25519 Diffie–Hellman commutativity**: for any two byte-list secret keys
 `aliceSk` and `bobSk`, `x25519 aliceSk (x25519KeyGen bobSk) = x25519 bobSk (x25519KeyGen aliceSk)`

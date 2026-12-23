@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.SHA2
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
+import CslibFrontier.Foundations.GroupTheory.CofactorTorsion
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -673,60 +674,9 @@ theorem verify_sign (sk msg : List Byte) : verify (keygen sk) msg (sign sk msg) 
 /-- An `Ed25519Point` belongs to `Ed25519Subgroup` if and only if it is annihilated by `ell25519`.
 -/
 theorem mem_ed25519Subgroup_iff (Q : Ed25519Point) :
-    Q ∈ AddSubgroup.zmultiples basePoint ↔ ell25519 • Q = 0 := by
-  constructor
-  · intro hQ
-    have h0 := congrArg Subtype.val (ell25519_smul_subgroup ⟨Q, hQ⟩)
-    simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero] using h0
-  · intro hellQ
-    by_contra hQnot
-    have hQne : Q ≠ 0 := fun h => hQnot (h ▸ zero_mem _)
-    have hordQ : addOrderOf Q = ell25519 := addOrderOf_eq_prime hellQ hQne
-    have hcardQ : Nat.card (AddSubgroup.zmultiples Q) = ell25519 := by
-      rw [Nat.card_zmultiples, hordQ]
-    have hdisj : ∀ P : Ed25519Point,
-        P ∈ AddSubgroup.zmultiples basePoint → P ∈ AddSubgroup.zmultiples Q → P = 0 := by
-      intro P hPB hPQ
-      by_contra hPne
-      have hordP : addOrderOf P = ell25519 := by
-        have h0 := congrArg Subtype.val (ell25519_smul_subgroup ⟨P, hPB⟩)
-        exact addOrderOf_eq_prime (by simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero]
-          using h0) hPne
-      have hsub : AddSubgroup.zmultiples P ≤ AddSubgroup.zmultiples Q :=
-        AddSubgroup.zmultiples_le.mpr hPQ
-      have _ : Fintype (AddSubgroup.zmultiples P) := Fintype.ofFinite _
-      have _ : Fintype (AddSubgroup.zmultiples Q) := Fintype.ofFinite _
-      have hcardP : Nat.card (AddSubgroup.zmultiples P) = ell25519 := by
-        rw [Nat.card_zmultiples, hordP]
-      have hbij : Function.Bijective (AddSubgroup.inclusion hsub) :=
-        (Fintype.bijective_iff_injective_and_card _).mpr ⟨AddSubgroup.inclusion_injective hsub, by
-          rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, hcardP, hcardQ]⟩
-      obtain ⟨⟨R, hRP⟩, hRQ⟩ := hbij.2 ⟨Q, AddSubgroup.mem_zmultiples Q⟩
-      have hRQ' : R = Q := congrArg Subtype.val hRQ
-      exact hQnot (AddSubgroup.zmultiples_le.mpr hPB (hRQ' ▸ hRP))
-    have hinj : Function.Injective
-        (fun p : Ed25519Subgroup × AddSubgroup.zmultiples Q => p.1.val + p.2.val) := by
-      rintro ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h
-      have hdiff : b₁.val - b₂.val = a₂.val - a₁.val := by
-        have := congrArg (fun x => x - a₁.val - b₂.val) h
-        dsimp only at this
-        abel_nf at this ⊢
-        exact this
-      have hb0 : b₁.val - b₂.val = 0 :=
-        hdisj _ (hdiff ▸ sub_mem a₂.property a₁.property) (sub_mem b₁.property b₂.property)
-      have hb : b₁ = b₂ := Subtype.ext (sub_eq_zero.mp hb0)
-      have ha : a₁ = a₂ := Subtype.ext (sub_eq_zero.mp (hdiff ▸ hb0)).symm
-      exact Prod.ext ha hb
-    have _ : Fintype Ed25519Point := Fintype.ofFinite _
-    have _ : Fintype Ed25519Subgroup := Fintype.ofFinite _
-    have _ : Fintype (AddSubgroup.zmultiples Q) := Fintype.ofFinite _
-    have hle := Fintype.card_le_of_injective _ hinj
-    rw [Fintype.card_prod, ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card,
-      ← Nat.card_eq_fintype_card, natCard_ed25519Subgroup, hcardQ, natCard_ed25519Point] at hle
-    have h8 : 8 < ell25519 := by decide
-    have hmul : 8 * ell25519 < ell25519 * ell25519 :=
-      Nat.mul_lt_mul_of_pos_right h8 ell25519_prime.pos
-    exact not_le_of_gt hmul hle
+    Q ∈ AddSubgroup.zmultiples basePoint ↔ ell25519 • Q = 0 :=
+  Cslib.GroupTheory.mem_iff_nsmul_eq_zero_of_coprime_index (AddSubgroup.zmultiples basePoint)
+    ell25519_prime.ne_zero natCard_ed25519Point natCard_ed25519Subgroup (by decide) Q
 
 /-- RFC 7748 clamped scalars are never divisible by `ell25519`. -/
 theorem not_ell25519_dvd_clampScalar (k : ℕ) : ¬ (ell25519 ∣ clampScalar k) := by
@@ -767,6 +717,22 @@ theorem uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 (Q : Ed25519Point) :
       rw [map_zero, uCoord_zero]
     · have hne : (-1 : Fp25519) ≠ 1 := fun h => two_ne_zero_fp25519 (by linear_combination -h)
       simp [toWeierstrass, order2Point, hne]
+
+/-- Whenever `uCoord (toWeierstrass Q) ≠ 0`, `Q` has `Q.x ≠ 0`, `Q.y ≠ 1`, and its Montgomery
+`u`-coordinate equals `(1 + Q.y) / (1 - Q.y)`. -/
+theorem uCoord_toWeierstrass_eq_div_of_ne_zero {Q : Ed25519Point}
+    (hu : uCoord (toWeierstrass Q) ≠ 0) :
+    Q.x ≠ 0 ∧ Q.y ≠ 1 ∧ uCoord (toWeierstrass Q) = (1 + Q.y) / (1 - Q.y) := by
+  have h02 := mt (uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 Q).mpr hu
+  have hy1 : Q.y ≠ 1 := fun hy =>
+    h02 (Or.inl (Ed25519Point.ext (x_eq_zero_of_y_sq_eq_one (by rw [hy, one_pow])) hy))
+  have hx0 : Q.x ≠ 0 := fun hx => by
+    have hEq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
+    rw [hx] at hEq
+    exact h02 (Or.inr (Ed25519Point.ext hx
+      ((sq_eq_one_iff.mp (by linear_combination hEq)).resolve_left hy1)))
+  refine ⟨hx0, hy1, ?_⟩
+  simp only [toWeierstrass, hy1, hx0, ↓reduceDIte, uCoord_some]
 
 /-- **Honest X25519 shared secrets are never all-zero**: for any two byte-list secret keys
 `aliceSk` and `bobSk`, RFC 7748 clamping guarantees `x25519 aliceSk (x25519KeyGen bobSk)` is

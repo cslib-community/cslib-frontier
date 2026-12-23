@@ -41,12 +41,15 @@ and 6.4.1, and [LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1:
   agreement with `x25519NominalGroup.dhSharedSecret` on all prime-order subgroup elements
   (`x25519NominalGroup_dhSharedSecret_eq_subgroupEncoding`) and honest public keys
   (`x25519NominalGroup_dhSharedSecret_publicKey_eq_subgroupEncoding`).
-* **Polynomial-time `k = 2` `EncodedGapDH` bridge (`x25519SubgroupPreimageSpec`)**: parses a
-  256-bit `bytesToBitsBE` X25519 shared secret into `u ∈ (0, p25519 - 1)`, maps
-  `y = (u - 1) / (u + 1)` onto `edwards25519`, extracts a square root `x` via
-  `Ristretto255.sqrtRatioM1Nat`, verifies prime-order subgroup membership via
+* **Polynomial-time `k = 2` `EncodedGapDH` preimage specification (`x25519SubgroupPreimageSpec`)**:
+  parses a 256-bit `bytesToBitsBE` X25519 shared secret via `fixedBytesToNatLE ∘ bitsToFixedBytesBE`
+  into `u ∈ (0, p25519 - 1)`, maps `y = (u - 1) / (u + 1)` onto `edwards25519`, extracts a square
+  root `x` via `Ristretto255.sqrtRatioM1Nat`, verifies prime-order subgroup membership via
   `Ristretto255.encodeAffineIfSubgroup`, instantiates `SharedSecretEncoding.PreimageSpec.ofNegPair`
-  (`maxPreimages = 2`), and derives `x25519SubgroupEncodedGapDH_of_gapCDH`.
+  (`maxPreimages = 2`), and exposes concrete advantage and query-overhead bounds
+  (`succProbability_x25519SubgroupEncodedGapDH_le`,
+  `isQueryBounded_x25519SubgroupEncodedGapDHToGapCDH`) on the fixed-parameter curve (`Desc := Unit`,
+  where asymptotic `GapCDH` would be vacuous).
 
 ## Main definitions
 
@@ -59,8 +62,7 @@ and 6.4.1, and [LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1:
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519SubgroupSharedSecretEncoding`:
   genuine 2-to-1 Curve25519 Montgomery `u`-coordinate extraction and zero-rejecting
   `SharedSecretEncoding` over `Cslib.Crypto.ristretto255DecodableGroupFamily`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.parseBytesBEBitsToNatLE`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519LiftUCoord`,
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519LiftUCoord`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519SubgroupPreimageSpec`: polynomial-time
   Montgomery `u`-coordinate lifter and `k = 2` `PreimageSpec` over
   `Cslib.Crypto.ristretto255DecodableGroupFamily`.
@@ -78,10 +80,11 @@ and 6.4.1, and [LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1:
   `x25519NominalGroup.dhSharedSecret` and `x25519SubgroupSharedSecretEncoding` (in namespace
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete`).
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.computableInPolyTime_x25519LiftUCoord`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519SubgroupPreimageSpec_maxPreimages`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.x25519SubgroupEncodedGapDH_of_gapCDH`:
-  polynomial-time `u`-coordinate lift certificate and lossless `k = 2` reduction from
-  `Cslib.Crypto.ristretto255DecodableGroupFamily.GapCDH` to `EncodedGapDH`.
+  `succProbability_x25519SubgroupEncodedGapDH_le`,
+  `isQueryBounded_x25519SubgroupEncodedGapDHToGapCDH`: polynomial-time `u`-coordinate lift
+  certificate and concrete lossless `k = 2` advantage and `2 * q + 2` query-overhead bounds for
+  `encodedGapDHToGapCDH` over `Cslib.Crypto.ristretto255DecodableGroupFamily` (in namespace
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete`).
 
 ## References
 
@@ -346,88 +349,52 @@ theorem x25519NominalGroup_dhSharedSecret_publicKey_eq_subgroupEncoding
 
 /-! ### Polynomial-Time Montgomery `u`-Coordinate Lifter and `k = 2` `EncodedGapDH` Bridge -/
 
-/-- Parse `k` consecutive 8-bit big-endian byte chunks in little-endian byte order into a natural
-number, inverting `bytesToBitsBE ∘ natToBytesLE k`. -/
-@[expose] def parseBytesBEBitsToNatLE : ℕ → List Bool → ℕ
-  | 0, _ => 0
-  | k + 1, z => Cslib.BitString.binaryValue (z.take 8) + 256 * parseBytesBEBitsToNatLE k (z.drop 8)
-
-private theorem parseBytesBEBitsToNatLE_bytesToBitsBE (bs : List Byte) :
-    parseBytesBEBitsToNatLE bs.length (bytesToBitsBE bs) = bytesToNatLE bs := by
-  induction bs with
-  | nil => rfl
-  | cons b bs ih =>
-    have h8 : (byteBitsBE b).length = 8 := Cslib.BitString.length_binaryWord b.isLt
-    simp only [List.length_cons, bytesToBitsBE, parseBytesBEBitsToNatLE,
-      List.take_left' h8, List.drop_left' h8, ih, bytesToNatLE_cons]
-    simp only [byteBitsBE, Cslib.BitString.binaryValue_binaryWord]
-
-private theorem bytesToBitsBE_natToBytesLE_parseBytesBEBitsToNatLE :
-    ∀ (k : ℕ) (z : List Bool), z.length = 8 * k →
-      bytesToBitsBE (natToBytesLE k (parseBytesBEBitsToNatLE k z)) = z
-  | 0, z, hz => by
-    have hnil : z = [] := List.length_eq_zero_iff.mp hz
-    subst hnil
-    rfl
-  | k + 1, z, hz => by
-    have htake_len : (z.take 8).length = 8 := by simp; omega
-    have hdrop_len : (z.drop 8).length = 8 * k := by simp; omega
-    have hb : Cslib.BitString.binaryValue (z.take 8) < 256 := by
-      have := Cslib.BitString.binaryValue_lt_two_pow (z.take 8)
-      rwa [htake_len] at this
-    set b := Cslib.BitString.binaryValue (z.take 8)
-    set t := parseBytesBEBitsToNatLE k (z.drop 8)
-    have hmod : (b + 256 * t) % 256 = b := by
-      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hb]
-    have hdiv : (b + 256 * t) / 256 = t := by
-      rw [Nat.add_mul_div_left _ _ (by decide : 0 < 256), Nat.div_eq_of_lt hb, Nat.zero_add]
-    have hbyte : byteBitsBE ⟨b, hb⟩ = z.take 8 :=
-      Cslib.BitString.binaryValue_injective_of_length_eq
-        (by rw [byteBitsBE, Cslib.BitString.length_binaryWord hb, htake_len])
-        (by rw [byteBitsBE, Cslib.BitString.binaryValue_binaryWord])
-    simp only [parseBytesBEBitsToNatLE, natToBytesLE, bytesToBitsBE]
-    change byteBitsBE ⟨(b + 256 * t) % 256, _⟩ ++
-        bytesToBitsBE (natToBytesLE k ((b + 256 * t) / 256)) = z
-    rw [show (⟨(b + 256 * t) % 256, Nat.mod_lt _ (by decide)⟩ : Byte) = ⟨b, hb⟩ from Fin.ext hmod,
-      hdiv, hbyte, bytesToBitsBE_natToBytesLE_parseBytesBEBitsToNatLE k (z.drop 8) hdrop_len,
-      List.take_append_drop]
-
 private theorem bytesToBitsBE_encodeUCoordinate_eq_iff (u : ℕ) (z : List Bool) :
     bytesToBitsBE (encodeUCoordinate u) = z ↔
-      z.length = 256 ∧ parseBytesBEBitsToNatLE 32 z = u % p25519 := by
+      z.length = 256 ∧ fixedBytesToNatLE (bitsToFixedBytesBE 32 z) = u % p25519 := by
   have hlt : u % p25519 < 256 ^ 32 :=
     lt_trans (Nat.mod_lt u p25519_pos) (by decide : p25519 < 256 ^ 32)
   constructor
   · rintro rfl
     refine ⟨by rw [length_bytesToBitsBE, length_encodeUCoordinate], ?_⟩
-    have hlen : (encodeUCoordinate u).length = 32 := length_encodeUCoordinate u
-    rw [← hlen, parseBytesBEBitsToNatLE_bytesToBitsBE, encodeUCoordinate,
+    set bs := FixedBytes.ofListExact (encodeUCoordinate u) (length_encodeUCoordinate u)
+    have hto : bs.toList = encodeUCoordinate u := FixedBytes.toList_ofListExact ..
+    rw [← hto, bitsToFixedBytesBE_bytesToBitsBE, ← bytesToNatLE_toList, hto, encodeUCoordinate,
       bytesToNatLE_natToBytesLE, Nat.mod_eq_of_lt hlt]
   · rintro ⟨hzlen, hval⟩
-    rw [encodeUCoordinate, ← hval]
-    exact bytesToBitsBE_natToBytesLE_parseBytesBEBitsToNatLE 32 z hzlen
+    set b := bitsToFixedBytesBE 32 z
+    have hnat : natToBytesLE 32 (fixedBytesToNatLE b) = b.toList := by
+      rw [← bytesToNatLE_toList]
+      simpa only [FixedBytes.length_toList] using natToBytesLE_bytesToNatLE b.toList
+    rw [encodeUCoordinate, ← hval, hnat]
+    exact bytesToBitsBE_bitsToFixedBytesBE 32 z hzlen
 
-private theorem computableInPolyTime_parseBytesBEBitsToNatLE :
-    ∀ k : ℕ, ComputableInPolyTime (parseBytesBEBitsToNatLE k) encBits encNat
-  | 0 => ComputableInPolyTime.const 0
-  | k + 1 => by
-    have htake : ComputableInPolyTime (fun z : List Bool => z.take 8) encBits encBits :=
-      ComputableInPolyTime.bitsTakeWithInput .id' (.const (encOut := encUnary) 8)
-    have hdrop : ComputableInPolyTime (fun z : List Bool => z.drop 8) encBits encBits :=
-      ComputableInPolyTime.bitsDropWithInput .id' (.const (encOut := encUnary) 8)
-    have hb : ComputableInPolyTime
-        (fun z : List Bool => Cslib.BitString.binaryValue (z.take 8)) encBits encNat :=
-      ComputableInPolyTime.bitsBinaryValue.comp htake
-    have ht : ComputableInPolyTime
-        (fun z : List Bool => parseBytesBEBitsToNatLE k (z.drop 8)) encBits encNat :=
-      (computableInPolyTime_parseBytesBEBitsToNatLE k).comp hdrop
+private theorem exists_polyTime_fixedBytesToNatLE_bitsToFixedBytesBE (k : ℕ) :
+    ∃ f : List Bool → ℕ, ComputableInPolyTime f encBits encNat ∧
+      ∀ z : List Bool, z.length = 8 * k → f z = fixedBytesToNatLE (bitsToFixedBytesBE k z) := by
+  induction k with
+  | zero => exact ⟨fun _ => 0, .const 0, fun _ _ => by simp [fixedBytesToNatLE]⟩
+  | succ k ih =>
+    obtain ⟨g, hg, hgeq⟩ := ih
+    have _ := ComputableInPolyTime.bitsBinaryValue.comp
+      (ComputableInPolyTime.bitsTakeWithInput .id' (.const (encOut := encUnary) 8))
+    have _ := hg.comp (ComputableInPolyTime.bitsDropWithInput .id' (.const (encOut := encUnary) 8))
     have _ : ComputableInPolyTime (fun _ : List Bool => (256 : ℕ)) encBits encNat := .const 256
-    have _ := hb
-    have _ := ht
-    exact (by realize_ppt : ComputableInPolyTime
-      (fun z : List Bool =>
-        Cslib.BitString.binaryValue (z.take 8) + 256 * parseBytesBEBitsToNatLE k (z.drop 8))
-      encBits encNat).of_enc_eq fun _ => rfl
+    refine ⟨fun z => Cslib.BitString.binaryValue (z.take 8) + 256 * g (z.drop 8),
+      by realize_ppt, fun z hz => ?_⟩
+    have hdrop_len : (z.drop 8).length = 8 * k := (List.length_drop ..).trans (by omega)
+    have htake_len : (z.take 8).length = 8 := List.length_take_of_le (by omega)
+    have hlist : byteOfBitsBE (z.take 8) :: (bitsToFixedBytesBE k (z.drop 8)).toList =
+        (bitsToFixedBytesBE (k + 1) z).toList :=
+      bytesToBitsBE_injective (by
+        simp only [bytesToBitsBE, byteBitsBE_byteOfBitsBE _ htake_len,
+          bytesToBitsBE_bitsToFixedBytesBE _ _ hdrop_len,
+          bytesToBitsBE_bitsToFixedBytesBE _ _ hz, List.take_append_drop])
+    have hbval : (byteOfBitsBE (z.take 8)).val = Cslib.BitString.binaryValue (z.take 8) := by
+      simpa only [byteBitsBE, Cslib.BitString.binaryValue_binaryWord] using
+        congrArg Cslib.BitString.binaryValue (byteBitsBE_byteOfBitsBE _ htake_len)
+    conv_rhs => rw [← bytesToNatLE_toList, ← hlist, bytesToNatLE_cons, bytesToNatLE_toList]
+    exact congrArg₂ (· + 256 * ·) hbval.symm (hgeq _ hdrop_len)
 
 /-- Polynomial-time representative lifter for X25519 Montgomery `u`-coordinates: given a 256-bit
 `bytesToBitsBE` encoding of a nonzero canonical `u ∈ (0, p25519 - 1)`, maps
@@ -437,7 +404,7 @@ verifies prime-order subgroup membership via `Ristretto255.encodeAffineIfSubgrou
 @[expose] def x25519LiftUCoord (q : Unit × List Bool) : Option (List Bool) :=
   let z := q.2
   if z.length == 256 then
-    let u := parseBytesBEBitsToNatLE 32 z
+    let u := fixedBytesToNatLE (bitsToFixedBytesBE 32 z)
     if decide (0 < u) && decide (u < p25519 - 1) then
       let yNat := fpMul (fpSub u 1) (fpInv (fpAdd u 1))
       let ySq := fpSq yNat
@@ -449,7 +416,7 @@ verifies prime-order subgroup membership via `Ristretto255.encodeAffineIfSubgrou
   else none
 
 private theorem x25519LiftUCoord_eq_ite (q : Unit × List Bool) :
-    let u := parseBytesBEBitsToNatLE 32 q.2
+    let u := fixedBytesToNatLE (bitsToFixedBytesBE 32 q.2)
     let yNat := fpMul (fpSub u 1) (fpInv (fpAdd u 1))
     let ySq := fpSq yNat
     let sr := sqrtRatioM1Nat (fpSub ySq 1) (fpAdd (fpMul d25519Nat ySq) 1)
@@ -465,14 +432,6 @@ private theorem x25519LiftUCoord_eq_ite (q : Unit × List Bool) :
       else none
     else none) = _
   split_ifs <;> grind
-
-private theorem pt_mod_ops (m : ℕ) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 + p.2) % m) (encProd encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 % m + m - p.2 % m) % m)
-      (encProd encNat encNat) encNat ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 * p.2) % m) (encProd encNat encNat) encNat := by
-  have _ : ComputableInPolyTime (fun _ : ℕ × ℕ => m) (encProd encNat encNat) encNat := .const m
-  exact ⟨by realize_ppt, by realize_ppt, by realize_ppt⟩
 
 private theorem polyTime_x25519LiftUCoord_aux
     (uFn : Unit × List Bool → ℕ)
@@ -492,64 +451,45 @@ private theorem polyTime_x25519LiftUCoord_aux
           enc (s.2, yNat)
         else none)
       (encProd encUnit encBits) (encSilentOption encBits) := by
-  obtain ⟨hmodAdd, hmodSub, hmodMul⟩ := pt_mod_ops p
-  let add1Fn : Unit × List Bool → ℕ := fun q => (uFn q + 1) % p
-  let sub1Fn : Unit × List Bool → ℕ := fun q => (uFn q % p + p - 1 % p) % p
-  let invFn : Unit × List Bool → ℕ := fun q => Nat.powMod (add1Fn q) (p - 2) p
-  let yFn : Unit × List Bool → ℕ := fun q => (sub1Fn q * invFn q) % p
-  let ySqFn : Unit × List Bool → ℕ := fun q => (yFn q * yFn q) % p
-  let numFn : Unit × List Bool → ℕ := fun q => (ySqFn q % p + p - 1 % p) % p
-  let denFn : Unit × List Bool → ℕ := fun q => ((d * ySqFn q) % p + 1) % p
-  let srFn : Unit × List Bool → Bool × ℕ := fun q => sr (numFn q) (denFn q)
-  have hadd1 : ComputableInPolyTime add1Fn (encProd encUnit encBits) encNat :=
-    hmodAdd.comp (hu.prod (.const 1))
-  have hsub1 : ComputableInPolyTime sub1Fn (encProd encUnit encBits) encNat :=
-    hmodSub.comp (hu.prod (.const 1))
-  have hinv : ComputableInPolyTime invFn (encProd encUnit encBits) encNat :=
+  let eI := encProd encUnit encBits
+  have _ : ComputableInPolyTime (fun _ : Unit × List Bool => p) eI encNat := .const p
+  have _ : ComputableInPolyTime (fun _ : Unit × List Bool => d) eI encNat := .const d
+  have hadd1 : ComputableInPolyTime (fun q => (uFn q + 1) % p) eI encNat := by realize_ppt
+  have _ : ComputableInPolyTime (fun q => Nat.powMod ((uFn q + 1) % p) (p - 2) p) eI encNat :=
     (ComputableInPolyTime.binary_powMod hadd1 (.const (p - 2)) (.const p)
-      fun _ => hp).of_enc_eq fun q => congrArg encNat (by simp [invFn, Nat.powMod_def])
-  have hy : ComputableInPolyTime yFn (encProd encUnit encBits) encNat :=
-    hmodMul.comp (hsub1.prod hinv)
-  have hySq : ComputableInPolyTime ySqFn (encProd encUnit encBits) encNat :=
-    hmodMul.comp (hy.prod hy)
-  have hnum : ComputableInPolyTime numFn (encProd encUnit encBits) encNat :=
-    hmodSub.comp (hySq.prod (.const 1))
-  have hdMul : ComputableInPolyTime (fun q => (d * ySqFn q) % p)
-      (encProd encUnit encBits) encNat :=
-    hmodMul.comp ((ComputableInPolyTime.const d).prod hySq)
-  have hden : ComputableInPolyTime denFn (encProd encUnit encBits) encNat :=
-    hmodAdd.comp (hdMul.prod (.const 1))
-  have hsr : ComputableInPolyTime srFn (encProd encUnit encBits) (encProd encBool encNat) :=
-    hsr_fn.comp (hnum.prod hden)
-  have hsr1 : ComputableInPolyTime (fun q => (srFn q).1) (encProd encUnit encBits) encBool :=
-    (ComputableInPolyTime.fst encBool encNat).comp hsr
-  have hsr2 : ComputableInPolyTime (fun q => (srFn q).2) (encProd encUnit encBits) encNat :=
-    (ComputableInPolyTime.snd encBool encNat).comp hsr
-  have henc : ComputableInPolyTime (fun q => enc ((srFn q).2, yFn q))
-      (encProd encUnit encBits) (encSilentOption encBits) :=
-    henc_fn.comp (hsr2.prod hy)
-  have hcond : ComputableInPolyTime
-      (fun q : Unit × List Bool =>
-        (q.2.length == 256) && decide (0 < uFn q) && decide (uFn q < p - 1) && (srFn q).1)
-      (encProd encUnit encBits) encBool := by
-    have _ := hu
-    have _ := hsr1
-    have _ : ComputableInPolyTime (fun _ : Unit × List Bool => (256 : ℕ))
-        (encProd encUnit encBits) encUnary := .const 256
-    have _ : ComputableInPolyTime (fun _ : Unit × List Bool => p - 1)
-        (encProd encUnit encBits) encNat := .const (p - 1)
-    realize_ppt
-  exact (hcond.ite' henc (.const none)).of_enc_eq fun _ => rfl
+      fun _ => hp).of_enc_eq fun q => congrArg encNat (by simp [Nat.powMod_def])
+  let yFn : Unit × List Bool → ℕ :=
+    fun q => ((uFn q % p + p - 1 % p) % p * Nat.powMod ((uFn q + 1) % p) (p - 2) p) % p
+  have hy : ComputableInPolyTime yFn eI encNat := by realize_ppt [yFn]
+  have hsr := hsr_fn.comp (by realize_ppt : ComputableInPolyTime
+    (fun q => (((yFn q * yFn q) % p % p + p - 1 % p) % p,
+      ((d * ((yFn q * yFn q) % p)) % p + 1) % p))
+    eI (encProd encNat encNat))
+  have _ := (ComputableInPolyTime.fst encBool encNat).comp hsr
+  have _ : ComputableInPolyTime (fun _ : Unit × List Bool => (256 : ℕ)) eI encUnary := .const 256
+  have _ : ComputableInPolyTime (fun _ : Unit × List Bool => p - 1) eI encNat := .const (p - 1)
+  have hcond : ComputableInPolyTime (fun q =>
+      (q.2.length == 256) && decide (0 < uFn q) && decide (uFn q < p - 1) &&
+        (sr (((yFn q * yFn q) % p % p + p - 1 % p) % p)
+          (((d * ((yFn q * yFn q) % p)) % p + 1) % p)).1) eI encBool := by realize_ppt
+  exact (hcond.ite' (henc_fn.comp (((ComputableInPolyTime.snd encBool encNat).comp hsr).prod hy))
+    (.const none)).of_enc_eq fun _ => rfl
 
 /-- `x25519LiftUCoord` is computable in polynomial time. -/
 theorem computableInPolyTime_x25519LiftUCoord :
     ComputableInPolyTime x25519LiftUCoord
-      (encProd encUnit encBits) (encSilentOption encBits) :=
-  (polyTime_x25519LiftUCoord_aux (fun q => parseBytesBEBitsToNatLE 32 q.2)
+      (encProd encUnit encBits) (encSilentOption encBits) := by
+  obtain ⟨uFn, huFn, huEq⟩ := exists_polyTime_fixedBytesToNatLE_bitsToFixedBytesBE 32
+  refine (polyTime_x25519LiftUCoord_aux (fun q => uFn q.2)
     sqrtRatioM1Nat encodeAffineIfSubgroup p25519 d25519Nat p25519_pos
-    ((computableInPolyTime_parseBytesBEBitsToNatLE 32).comp (by realize_ppt))
+    (huFn.comp (by realize_ppt))
     computableInPolyTime_sqrtRatioM1Nat computableInPolyTime_encodeAffineIfSubgroup).of_enc_eq
-    fun q => congrArg (encSilentOption encBits) (x25519LiftUCoord_eq_ite q)
+    fun q => congrArg (encSilentOption encBits) ?_
+  rw [x25519LiftUCoord_eq_ite]
+  by_cases hlen : q.2.length = 256
+  · simp only [hlen, huEq q.2 hlen]
+    rfl
+  · simp only [beq_eq_false_iff_ne.mpr hlen, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 private theorem y_of_u_props {u : ℕ} (hu0 : 0 < u) (hu1 : u < p25519 - 1) :
     let uF : Fp25519 := (u : Fp25519)
@@ -582,7 +522,7 @@ private theorem y_of_u_props {u : ℕ} (hu0 : 0 < u) (hu1 : u < p25519 - 1) :
     mul_div_cancel_left₀ uF two_ne_zero_fp25519]
 
 private theorem x25519LiftUCoord_sound_point {u : ℕ} {z w : List Bool} (Q : Ed25519Point)
-    (hzlen : z.length = 256) (hzu : parseBytesBEBitsToNatLE 32 z = u)
+    (hzlen : z.length = 256) (hzu : fixedBytesToNatLE (bitsToFixedBytesBE 32 z) = u)
     (hu0 : 0 < u) (hu1 : u < p25519 - 1)
     (hQy : Q.y = ((u : Fp25519) - 1) / ((u : Fp25519) + 1))
     (h : encodeAffineIfSubgroup (Q.x.val, Q.y.val) = some w) :
@@ -592,9 +532,11 @@ private theorem x25519LiftUCoord_sound_point {u : ℕ} {z w : List Bool} (Q : Ed
   obtain ⟨hQmem, rfl⟩ := (encodeAffineIfSubgroup_eq_some_iff Q w).mp h
   set x := ed25519SubgroupEquivRistretto ⟨Q, hQmem⟩
   have hQx_ne : Q.x ≠ 0 := fun h0 => hy2 (by
-    rw [← hQy]; exact sub_eq_zero.mpr (by
+    rw [← hQy]
+    exact sub_eq_zero.mpr (by
       have hEq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
-      rw [h0] at hEq; linear_combination hEq))
+      rw [h0] at hEq
+      linear_combination hEq))
   have hQy_ne : Q.y ≠ 1 := hQy.symm ▸ hyne1
   have huQ : x25519SubgroupUCoord x = (u : Fp25519) := by
     simp only [x25519SubgroupUCoord, x, AddEquiv.symm_apply_apply, toWeierstrass, hQy_ne, hQx_ne,
@@ -608,6 +550,25 @@ private theorem x25519LiftUCoord_sound_point {u : ℕ} {z w : List Bool} (Q : Ed
     Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hu1 (Nat.sub_le p25519 1))]
   exact ⟨hzlen, hzu⟩
 
+private theorem sqrtRatioM1Nat_edwards_y {yNat : ℕ} {yF : Fp25519} (hy : (yNat : Fp25519) = yF)
+    (hy2 : yF ^ 2 - 1 ≠ 0) :
+    let sr := sqrtRatioM1Nat (fpSub (fpSq yNat) 1) (fpAdd (fpMul d25519Nat (fpSq yNat)) 1)
+    (sr.1 = true ↔ IsSquare ((yF ^ 2 - 1) / (d25519 * yF ^ 2 + 1))) ∧
+      (sr.1 = true →
+        (d25519 * yF ^ 2 + 1) * (sr.2 : Fp25519) ^ 2 = yF ^ 2 - 1 ∧
+        Equation (sr.2 : Fp25519) yF) := by
+  have hnum : ((fpSub (fpSq yNat) 1 : ℕ) : Fp25519) = yF ^ 2 - 1 := by
+    simp only [natCast_fpSub, natCast_fpSq, hy, Nat.cast_one]
+  have hden : ((fpAdd (fpMul d25519Nat (fpSq yNat)) 1 : ℕ) : Fp25519) = d25519 * yF ^ 2 + 1 := by
+    simp only [natCast_fpAdd, natCast_fpMul, natCast_fpSq, hy, Nat.cast_one, d25519]
+  have hspec := sqrtRatioM1Nat_spec_nonzero (hnum ▸ hy2) (hden ▸ d25519_mul_sq_add_one_ne_zero yF)
+  rw [hnum, hden] at hspec
+  refine ⟨hspec.1, fun h1 => ⟨hspec.2.1 h1, ?_⟩⟩
+  have hsq := hspec.2.1 h1
+  change -((sqrtRatioM1Nat _ _).2 : Fp25519) ^ 2 + yF ^ 2 =
+    1 + d25519 * ((sqrtRatioM1Nat _ _).2 : Fp25519) ^ 2 * yF ^ 2
+  linear_combination -hsq
+
 /-- Every successful output `w` of `x25519LiftUCoord ((), z)` is the canonical `ristretto255`
 encoding of a non-identity `x : RistrettoPoint` whose Montgomery `u`-coordinate encoding equals
 `z`. -/
@@ -619,82 +580,51 @@ theorem x25519LiftUCoord_spec_of_eq_some {z w : List Bool}
   split_ifs at h with hcond
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond
   obtain ⟨⟨⟨hzlen, hu0⟩, hu1⟩, hsr1⟩ := hcond
-  generalize hzu : parseBytesBEBitsToNatLE 32 z = u at hu0 hu1 hsr1 h
+  generalize hzu : fixedBytesToNatLE (bitsToFixedBytesBE 32 z) = u at hu0 hu1 hsr1 h
   generalize hyDef : fpMul (fpSub u 1) (fpInv (fpAdd u 1)) = yNat at hsr1 h
-  generalize hsrDef :
-      sqrtRatioM1Nat (fpSub (fpSq yNat) 1) (fpAdd (fpMul d25519Nat (fpSq yNat)) 1) = sr at hsr1 h
   obtain ⟨_, _, _, _, hy2, _⟩ := y_of_u_props hu0 hu1
-  have hy_lt : yNat < p25519 := hyDef ▸ fpMul_lt _ _
-  have hx_lt : sr.2 < p25519 := hsrDef ▸ sqrtRatioM1Nat_snd_lt _ _
   have hy_cast : (yNat : Fp25519) = ((u : Fp25519) - 1) / ((u : Fp25519) + 1) := by
     rw [← hyDef]
     simp only [natCast_fpMul, natCast_fpSub, natCast_fpInv, natCast_fpAdd, Nat.cast_one,
       div_eq_mul_inv]
-  have hnum_cast : ((fpSub (fpSq yNat) 1 : ℕ) : Fp25519) = (yNat : Fp25519) ^ 2 - 1 := by
-    simp only [natCast_fpSub, natCast_fpSq, Nat.cast_one]
-  have hden_cast : ((fpAdd (fpMul d25519Nat (fpSq yNat)) 1 : ℕ) : Fp25519) =
-      d25519 * (yNat : Fp25519) ^ 2 + 1 := by
-    simp only [natCast_fpAdd, natCast_fpMul, natCast_fpSq, Nat.cast_one, d25519]
-  have hnum_ne : ((fpSub (fpSq yNat) 1 : ℕ) : Fp25519) ≠ 0 := by rw [hnum_cast, hy_cast]; exact hy2
-  have hden_ne : ((fpAdd (fpMul d25519Nat (fpSq yNat)) 1 : ℕ) : Fp25519) ≠ 0 := by
-    rw [hden_cast]; exact d25519_mul_sq_add_one_ne_zero _
-  have hspec := (sqrtRatioM1Nat_spec_nonzero hnum_ne hden_ne).2.1 (hsrDef.symm ▸ hsr1)
-  rw [hsrDef, hden_cast, hnum_cast] at hspec
-  have hQeq : Equation (sr.2 : Fp25519) (yNat : Fp25519) := by
-    change -((sr.2 : Fp25519)) ^ 2 + (yNat : Fp25519) ^ 2 =
-      1 + d25519 * (sr.2 : Fp25519) ^ 2 * (yNat : Fp25519) ^ 2
-    linear_combination -hspec
-  let Q : Ed25519Point := ⟨(sr.2 : Fp25519), (yNat : Fp25519), hQeq⟩
-  have hQx : Q.x.val = sr.2 := by rw [ZMod.val_natCast, Nat.mod_eq_of_lt hx_lt]
-  have hQy : Q.y.val = yNat := by rw [ZMod.val_natCast, Nat.mod_eq_of_lt hy_lt]
+  have hQeq := (sqrtRatioM1Nat_edwards_y hy_cast hy2).2 hsr1
+  generalize hsrDef :
+      sqrtRatioM1Nat (fpSub (fpSq yNat) 1) (fpAdd (fpMul d25519Nat (fpSq yNat)) 1) = sr at h hQeq
+  let Q : Ed25519Point := ⟨(sr.2 : Fp25519), (yNat : Fp25519), hy_cast.symm ▸ hQeq.2⟩
+  have hQx : Q.x.val = sr.2 := by
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (hsrDef ▸ sqrtRatioM1Nat_snd_lt _ _)]
+  have hQy : Q.y.val = yNat := by
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (hyDef ▸ fpMul_lt _ _)]
   have hQenc : encodeAffineIfSubgroup (Q.x.val, Q.y.val) = some w := by
     rw [hQx, hQy]
     exact h
   exact x25519LiftUCoord_sound_point Q hzlen hzu hu0 hu1 hy_cast hQenc
 
-/-- For any non-identity `x : RistrettoPoint`, its `Ed25519Subgroup` representative `P` has
-nonzero `x`-coordinate and `u = x25519SubgroupUCoord x` satisfies `0 < u.val < p25519 - 1`
-with birational inverse `(u - 1) / (u + 1) = P.val.y`. -/
-theorem x25519SubgroupUCoord_birational_of_ne_zero {x : RistrettoPoint} (hx : x ≠ 0) :
+private theorem x25519SubgroupUCoord_birational_of_ne_zero {x : RistrettoPoint} (hx : x ≠ 0) :
     let P := ed25519SubgroupEquivRistretto.symm x
     let u := x25519SubgroupUCoord x
     P.val.x ≠ 0 ∧ 0 < u.val ∧ u.val < p25519 - 1 ∧
-      ((fpMul (fpSub u.val 1) (fpInv (fpAdd u.val 1)) : ℕ) : Fp25519) = P.val.y := by
+      fpMul (fpSub u.val 1) (fpInv (fpAdd u.val 1)) = P.val.y.val := by
   intro P uF
   have huF_ne : uF ≠ 0 := mt (x25519SubgroupUCoord_eq_zero_iff x).mp hx
-  have hP0 : P.val ≠ 0 := fun h0 => huF_ne
-    ((uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 P.val).mpr (Or.inl h0))
-  have hP2 : P.val ≠ order2Point := fun h2 => huF_ne
-    ((uCoord_toWeierstrass_eq_zero_iff_zero_or_order2 P.val).mpr (Or.inr h2))
-  have hPy1 : P.val.y ≠ 1 := fun hy1 => hP0
-    (Ed25519Point.ext (x_eq_zero_of_y_sq_eq_one (by rw [hy1, one_pow])) hy1)
-  have hPx0 : P.val.x ≠ 0 := fun hx0 => by
-    have hEq : -P.val.x ^ 2 + P.val.y ^ 2 = 1 + d25519 * P.val.x ^ 2 * P.val.y ^ 2 := P.val.eq
-    rw [hx0] at hEq
-    exact hP2 (Ed25519Point.ext hx0
-      ((sq_eq_one_iff.mp (by linear_combination hEq)).resolve_left hPy1))
-  have huF_eq : uF = (1 + P.val.y) / (1 - P.val.y) := by
-    simp only [uF, x25519SubgroupUCoord, P, toWeierstrass, hPy1, hPx0, ↓reduceDIte, uCoord_some]
+  obtain ⟨hPx0, hPy1, huF_eq⟩ := uCoord_toWeierstrass_eq_div_of_ne_zero huF_ne
+  have huF_div : uF = (1 + P.val.y) / (1 - P.val.y) := huF_eq
   have h1my : 1 - P.val.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hPy1)
-  have huF_add1 : uF + 1 ≠ 0 := fun h1 => by
-    rw [huF_eq] at h1
-    have h2 := congrArg (· * (1 - P.val.y)) h1
-    simp only [add_mul, div_mul_cancel₀ _ h1my, one_mul, zero_mul] at h2
-    exact two_ne_zero_fp25519 (by linear_combination h2)
-  have hu0 : 0 < uF.val := Nat.pos_of_ne_zero fun h0 => huF_ne ((ZMod.val_eq_zero uF).mp h0)
-  have hu1 : uF.val < p25519 - 1 := by
-    have hlt : uF.val < p25519 := ZMod.val_lt uF
-    have hne : uF.val ≠ p25519 - 1 := fun heq => huF_add1 (by
-      have hcast : ((uF.val + 1 : ℕ) : Fp25519) = 0 := by
-        rw [heq, Nat.sub_add_cancel p25519_prime.one_le, ZMod.natCast_self]
-      simpa only [Nat.cast_add, ZMod.natCast_zmod_val, Nat.cast_one] using hcast)
-    omega
-  refine ⟨hPx0, hu0, hu1, ?_⟩
-  simp only [natCast_fpMul, natCast_fpSub, natCast_fpInv, natCast_fpAdd,
-    ZMod.natCast_zmod_val, Nat.cast_one, ← div_eq_mul_inv]
-  rw [div_eq_iff huF_add1, huF_eq]
-  field_simp [h1my]
-  ring
+  have huF_add1 : uF + 1 ≠ 0 := fun h1 => two_ne_zero_fp25519 (by
+    rw [huF_div, div_add_one h1my, div_eq_zero_iff] at h1
+    linear_combination h1.resolve_right h1my)
+  have hu1 : uF.val < p25519 - 1 := Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt (ZMod.val_lt uF))
+    fun heq => huF_add1 (by
+      rw [← ZMod.natCast_zmod_val uF, heq, Nat.cast_sub p25519_prime.one_le, ZMod.natCast_self]
+      ring)
+  refine ⟨hPx0, Nat.pos_of_ne_zero fun h0 => huF_ne ((ZMod.val_eq_zero uF).mp h0), hu1, ?_⟩
+  have hy_cast : ((fpMul (fpSub uF.val 1) (fpInv (fpAdd uF.val 1)) : ℕ) : Fp25519) = P.val.y := by
+    simp only [natCast_fpMul, natCast_fpSub, natCast_fpInv, natCast_fpAdd,
+      ZMod.natCast_zmod_val, Nat.cast_one, ← div_eq_mul_inv]
+    rw [div_eq_iff huF_add1, huF_div]
+    field_simp [h1my]
+    ring
+  simpa only [ZMod.val_natCast_of_lt (fpMul_lt _ _)] using congrArg ZMod.val hy_cast
 
 /-- Completeness of `x25519LiftUCoord`: every `x : RistrettoPoint` with
 `x25519SubgroupSharedSecretEncoding.toSharedSecret () x = some z` lifts via `x25519LiftUCoord` to
@@ -702,62 +632,44 @@ either `x` or `-x`. -/
 theorem x25519LiftUCoord_complete (x : RistrettoPoint) (z : List Bool)
     (h : x25519SubgroupSharedSecretEncoding.toSharedSecret () x = some z) :
     ∃ y : RistrettoPoint, x25519LiftUCoord ((), z) = some (encodeBits y) ∧ (x = y ∨ x = -y) := by
-  have hx_ne : x ≠ 0 := fun h0 => by
-    rw [h0, x25519SubgroupSharedSecretEncoding_zero] at h; cases h
+  have hx_ne : x ≠ 0 := fun h0 => by simp [h0, x25519SubgroupSharedSecretEncoding_zero] at h
   rw [x25519SubgroupSharedSecretEncoding_of_ne_zero hx_ne, Option.some.injEq] at h
   set P := ed25519SubgroupEquivRistretto.symm x
   set uF := x25519SubgroupUCoord x
-  have hbir : P.val.x ≠ 0 ∧ 0 < uF.val ∧ uF.val < p25519 - 1 ∧
-      ((fpMul (fpSub uF.val 1) (fpInv (fpAdd uF.val 1)) : ℕ) : Fp25519) = P.val.y :=
+  obtain ⟨hPx0, hu0, hu1, hyNat_eq⟩ : P.val.x ≠ 0 ∧ 0 < uF.val ∧ uF.val < p25519 - 1 ∧
+      fpMul (fpSub uF.val 1) (fpInv (fpAdd uF.val 1)) = P.val.y.val :=
     x25519SubgroupUCoord_birational_of_ne_zero hx_ne
-  obtain ⟨hPx0, hu0, hu1, hy_cast⟩ := hbir
   obtain ⟨hzlen, hzval⟩ := (bytesToBitsBE_encodeUCoordinate_eq_iff uF.val z).mp h
   rw [Nat.mod_eq_of_lt (ZMod.val_lt uF)] at hzval
-  have hyNat_eq : fpMul (fpSub uF.val 1) (fpInv (fpAdd uF.val 1)) = P.val.y.val := by
-    have hv := congrArg ZMod.val hy_cast
-    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (fpMul_lt _ _)] at hv
-  generalize hyDef : fpMul (fpSub uF.val 1) (fpInv (fpAdd uF.val 1)) = yNat at hy_cast hyNat_eq
-  have hnum_cast : ((fpSub (fpSq yNat) 1 : ℕ) : Fp25519) = P.val.y ^ 2 - 1 := by
-    simp only [natCast_fpSub, natCast_fpSq, hy_cast, Nat.cast_one]
-  have hden_cast : ((fpAdd (fpMul d25519Nat (fpSq yNat)) 1 : ℕ) : Fp25519) =
-      d25519 * P.val.y ^ 2 + 1 := by
-    simp only [natCast_fpAdd, natCast_fpMul, natCast_fpSq, hy_cast, Nat.cast_one, d25519]
   have hPeq : (d25519 * P.val.y ^ 2 + 1) * P.val.x ^ 2 = P.val.y ^ 2 - 1 := by
     have hEq : -P.val.x ^ 2 + P.val.y ^ 2 = 1 + d25519 * P.val.x ^ 2 * P.val.y ^ 2 := P.val.eq
     linear_combination -hEq
-  have hspec := sqrtRatioM1Nat_spec_nonzero
-    (hnum_cast ▸ fun h0 => hPx0 (x_eq_zero_of_y_sq_eq_one (sub_eq_zero.mp h0)))
-    (hden_cast ▸ d25519_mul_sq_add_one_ne_zero P.val.y)
-  generalize hsrDef :
-      sqrtRatioM1Nat (fpSub (fpSq yNat) 1) (fpAdd (fpMul d25519Nat (fpSq yNat)) 1) = sr at hspec
-  have hsr1 : sr.1 = true := hspec.1.mpr ⟨P.val.x, by
-    rw [hnum_cast, hden_cast, ← sq, div_eq_iff (d25519_mul_sq_add_one_ne_zero P.val.y), mul_comm]
+  have hsr := sqrtRatioM1Nat_edwards_y (yNat := P.val.y.val) (ZMod.natCast_zmod_val P.val.y)
+    fun h0 => hPx0 (x_eq_zero_of_y_sq_eq_one (sub_eq_zero.mp h0))
+  generalize hsrDef : sqrtRatioM1Nat (fpSub (fpSq P.val.y.val) 1)
+    (fpAdd (fpMul d25519Nat (fpSq P.val.y.val)) 1) = sr at hsr
+  have hsr1 : sr.1 = true := hsr.1.mpr ⟨P.val.x, by
+    rw [← sq, div_eq_iff (d25519_mul_sq_add_one_ne_zero P.val.y), mul_comm]
     exact hPeq.symm⟩
-  have hsr_sq := hspec.2.1 hsr1
-  rw [hden_cast, hnum_cast] at hsr_sq
-  have hx_pm : (sr.2 : Fp25519) = P.val.x ∨ (sr.2 : Fp25519) = -P.val.x :=
-    sq_eq_sq_iff_eq_or_eq_neg.mp (mul_left_cancel₀ (d25519_mul_sq_add_one_ne_zero P.val.y)
-      (hsr_sq.trans hPeq.symm))
-  let Q : Ed25519Point := ⟨(sr.2 : Fp25519), P.val.y, by
-    change -(sr.2 : Fp25519) ^ 2 + P.val.y ^ 2 = 1 + d25519 * (sr.2 : Fp25519) ^ 2 * P.val.y ^ 2
-    linear_combination -hsr_sq⟩
+  obtain ⟨hsr_sq, hQeq⟩ := hsr.2 hsr1
+  let Q : Ed25519Point := ⟨(sr.2 : Fp25519), P.val.y, hQeq⟩
   have hQ_pm : Q = P.val ∨ Q = -P.val :=
-    hx_pm.imp (fun h1 => Ed25519Point.ext h1 rfl) (fun h2 => Ed25519Point.ext h2 rfl)
+    (sq_eq_sq_iff_eq_or_eq_neg.mp (mul_left_cancel₀ (d25519_mul_sq_add_one_ne_zero P.val.y)
+      (hsr_sq.trans hPeq.symm))).imp (fun h1 => Ed25519Point.ext h1 rfl)
+      (fun h2 => Ed25519Point.ext h2 rfl)
   have hQmem : Q ∈ AddSubgroup.zmultiples Ed25519.basePoint :=
     hQ_pm.elim (fun h1 => h1 ▸ P.property) fun h2 => h2 ▸ neg_mem P.property
-  refine ⟨ed25519SubgroupEquivRistretto ⟨Q, hQmem⟩, ?_, ?_⟩
-  · rw [x25519LiftUCoord_eq_ite]; dsimp only; rw [hzlen, hzval, hyDef, hsrDef]
+  refine ⟨ed25519SubgroupEquivRistretto ⟨Q, hQmem⟩, ?_, hQ_pm.imp (fun h1 => ?_) (fun h2 => ?_)⟩
+  · rw [x25519LiftUCoord_eq_ite]
+    dsimp only
+    rw [hzlen, hzval, hyNat_eq, hsrDef]
     simp only [beq_self_eq_true, hu0, hu1, hsr1, decide_true, Bool.and_self, ↓reduceIte]
-    have hQx : Q.x.val = sr.2 := by
-      rw [ZMod.val_natCast, Nat.mod_eq_of_lt (hsrDef ▸ sqrtRatioM1Nat_snd_lt _ _)]
-    rw [← hQx, hyNat_eq, encodeAffineIfSubgroup_eq_some_iff]
+    rw [show sr.2 = Q.x.val from (ZMod.val_natCast_of_lt (hsrDef ▸ sqrtRatioM1Nat_snd_lt _ _)).symm,
+      encodeAffineIfSubgroup_eq_some_iff]
     exact ⟨hQmem, rfl⟩
-  · rcases hQ_pm with h1 | h2
-    · left
-      rw [show (⟨Q, hQmem⟩ : Ed25519Subgroup) = P from Subtype.ext h1, AddEquiv.apply_symm_apply]
-    · right
-      rw [show (⟨Q, hQmem⟩ : Ed25519Subgroup) = -P from Subtype.ext h2, map_neg,
-        AddEquiv.apply_symm_apply, neg_neg]
+  · rw [show (⟨Q, hQmem⟩ : Ed25519Subgroup) = P from Subtype.ext h1, AddEquiv.apply_symm_apply]
+  · rw [show (⟨Q, hQmem⟩ : Ed25519Subgroup) = -P from Subtype.ext h2, map_neg,
+      AddEquiv.apply_symm_apply, neg_neg]
 
 /-- `k = 2` `PreimageSpec` for genuine X25519 Montgomery `u`-coordinate shared-secret encoding
 over `ristretto255DecodableGroupFamily` ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3). -/
@@ -781,14 +693,33 @@ over `ristretto255DecodableGroupFamily` ([ConnollyBarnesGrubbs2026], PR `#130` S
 @[simp, scoped grind =] theorem x25519SubgroupPreimageSpec_maxPreimages :
     x25519SubgroupPreimageSpec.maxPreimages = 2 := rfl
 
-/-- **Curve25519 prime-order subgroup `GapCDH → EncodedGapDH` reduction**
-([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3): standard `GapCDH` on
-`ristretto255DecodableGroupFamily` implies `EncodedGapDH` for genuine 2-to-1 X25519 Montgomery
-`u`-coordinate shared-secret extraction with all-zero rejection. -/
-theorem x25519SubgroupEncodedGapDH_of_gapCDH {setup : ℕ → PMF Unit}
-    (hGap : ristretto255DecodableGroupFamily.GapCDH setup) :
-    EncodedGapDH ristretto255DecodableGroupFamily x25519SubgroupSharedSecretEncoding setup :=
-  GapCDH.encodedGapDH hGap x25519SubgroupPreimageSpec
+/-- Concrete lossless `k = 2` advantage bound on the fixed Curve25519 prime-order subgroup
+([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3): for every adversary and parameter `n`,
+`EncodedGapDH` success probability under `x25519SubgroupSharedSecretEncoding` is at most the
+`GapCDH` success probability of `encodedGapDHToGapCDH`. Stated concretely rather than
+asymptotically because `ristretto255DecodableGroupFamily` has fixed `Desc := Unit`. -/
+theorem succProbability_x25519SubgroupEncodedGapDH_le
+    (adversary : ristretto255DecodableGroupFamily.GapCDHAdversary) (n : ℕ) :
+    Game.succProbability
+        (encodedGapDHWordGame ristretto255DecodableGroupFamily x25519SubgroupSharedSecretEncoding
+          (fun _ => PMF.pure ()) adversary n) ≤
+      Game.succProbability
+        (ristretto255DecodableGroupFamily.gapCDHWordGame (fun _ => PMF.pure ())
+          (encodedGapDHToGapCDH ristretto255DecodableGroupFamily
+            x25519SubgroupPreimageSpec.preimages adversary) n) :=
+  succProbability_encodedGapDHWordGame_le x25519SubgroupPreimageSpec
+    (fun _ => PMF.pure ()) adversary n
+
+/-- Concrete `2 * q + 2` DDH-oracle query bound for the Curve25519 prime-order subgroup `k = 2`
+`EncodedGapDH` reduction ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.1.3). -/
+theorem isQueryBounded_x25519SubgroupEncodedGapDHToGapCDH
+    (adversary : ristretto255DecodableGroupFamily.GapCDHAdversary)
+    (input : GapCDHInput ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily) {q : ℕ}
+    (hq : (adversary input).IsQueryBounded q) :
+    (encodedGapDHToGapCDH ristretto255DecodableGroupFamily
+      x25519SubgroupPreimageSpec.preimages adversary input).IsQueryBounded (2 * q + 2) :=
+  isQueryBounded_encodedGapDHToGapCDH adversary input
+    (fun z => x25519SubgroupPreimageSpec.length_le () z) hq
 
 /-! ### Concrete Boundary Witnesses -/
 
