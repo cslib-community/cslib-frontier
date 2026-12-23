@@ -453,14 +453,13 @@ off-curve coordinates, and malformed prefixes or lengths. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (P : P256Point) :
     decodeSEC1 (encodeUncompressed P) = some P := by
   rw [encodeUncompressed_eq]
-  exact ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 32 p256P_lt_two_pow_256 P
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 32 p256P_lt_two_pow_256.le P
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (P : P256Point) :
     decodeSEC1 (encodeCompressed P) = some P := by
   rw [encodeCompressed_eq]
-  exact ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 32 p256P_mod_four p256P_lt_two_pow_256
-    p256Curve_Δ_ne_zero P
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 32 p256P_mod_four p256P_lt_two_pow_256.le P
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
@@ -468,8 +467,7 @@ non-canonical (`≥ p256P`), wrong-length, or off-curve byte string is rejected 
 theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P256Point) :
     decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P := by
   rw [encodeUncompressed_eq, encodeCompressed_eq]
-  exact ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256
-    p256Curve_Δ_ne_zero bs P
+  exact ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256.le bs P
 
 /-! ### Prime-order subgroup and `PrimeOrderGroupFamily` instance -/
 

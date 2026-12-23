@@ -41,8 +41,8 @@ theorem uniform_test_le {n : ℕ} {win : FixedBytes n → Bool}
     PMF.uniformOfFintype_bind_pure_apply_true_le unique
 
 /-- Exact count of `m`-byte big-endian seeds rejected by range-rejection sampling onto `[1, n)`
-(`os2ip b.toList = 0 ∨ n ≤ os2ip b.toList`): `2 ^ (8 * m) - (n - 1)` whenever `n < 256 ^ m`. -/
-theorem card_filter_reject_os2ip {m n : ℕ} (hlt : n < 256 ^ m)
+(`os2ip b.toList = 0 ∨ n ≤ os2ip b.toList`): `2 ^ (8 * m) - (n - 1)` whenever `n ≤ 256 ^ m`. -/
+theorem card_filter_reject_os2ip {m n : ℕ} (hle : n ≤ 256 ^ m)
     (p : FixedBytes m → Prop) [DecidablePred p]
     (hp : ∀ b : FixedBytes m, p b ↔ os2ip b.toList = 0 ∨ n ≤ os2ip b.toList) :
     (Finset.univ.filter p).card = 2 ^ (8 * m) - (n - 1) := by
@@ -54,15 +54,15 @@ theorem card_filter_reject_os2ip {m n : ℕ} (hlt : n < 256 ^ m)
         rw [Finset.mem_Ico] at hs
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp, not_or, not_le]
         have hos : os2ip (natToFixedBytesBE m s).toList = s := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs.2 hlt)]
+          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hs.2 hle)]
         rw [hos]
         exact ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.zero_lt_one hs.1), hs.2⟩
       · intro s₁ hs₁ s₂ hs₂ heq
         rw [Finset.mem_Ico] at hs₁ hs₂
         have h1 : os2ip (natToFixedBytesBE m s₁).toList = s₁ := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs₁.2 hlt)]
+          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hs₁.2 hle)]
         have h2 : os2ip (natToFixedBytesBE m s₂).toList = s₂ := by
-          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hs₂.2 hlt)]
+          rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hs₂.2 hle)]
         rw [← h1, ← h2, heq]
       · intro b hb
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp, not_or, not_le] at hb

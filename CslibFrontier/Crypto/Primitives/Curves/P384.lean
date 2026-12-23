@@ -70,8 +70,8 @@ Section 6.1, with SEC 1 point serialization and CFRG hybrid-KEM scalar derivatio
 * `Cslib.Crypto.P384.rawAdd_toRaw`, `rawSmul_toRaw`: exact agreement between executable
   arithmetic and Mathlib's `WeierstrassCurve.Affine.Point` group law.
 * `Cslib.Crypto.P384.p384N_smul_G`, `card_P384Subgroup`, `natCard_P384Point`,
-  `zmultiples_G_eq_top`, `mem_P384Subgroup_iff`: exact prime order `p384N` of `G` and cofactor-1
-  curve order via Hasse's bound.
+  `zmultiples_G_eq_top`: exact prime order `p384N` of `G` and cofactor-1 curve order via Hasse's
+  bound.
 * `Cslib.Crypto.P384.decodeSEC1_encodeUncompressed`, `decodeSEC1_encodeCompressed`,
   `decodeSEC1_eq_some_iff`, `encodeXCoord_eq_iff`: canonical SEC 1 round-trip, rejection, and
   `x`-coordinate fiber theorems.
@@ -607,21 +607,19 @@ off-curve coordinates, and malformed prefixes or lengths. -/
 /-- Decoding an uncompressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (P : P384Point) :
     decodeSEC1 (encodeUncompressed P) = some P :=
-  ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 48 p384P_lt_two_pow_384 P
+  ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 48 p384P_lt_two_pow_384.le P
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (P : P384Point) :
     decodeSEC1 (encodeCompressed P) = some P :=
-  ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 48 p384P_mod_four p384P_lt_two_pow_384
-    p384Curve_Δ_ne_zero P
+  ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 48 p384P_mod_four p384P_lt_two_pow_384.le P
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
 non-canonical (`≥ p384P`), wrong-length, or off-curve byte string is rejected (`none`). -/
 theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P384Point) :
     decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P :=
-  ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 48 p384P_mod_four p384P_lt_two_pow_384
-    p384Curve_Δ_ne_zero bs P
+  ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 48 p384P_mod_four p384P_lt_two_pow_384.le bs P
 
 /-- Serialize the `x`-coordinate of a finite NIST P-384 point as 48 big-endian bytes
 (matching `ElementToSharedSecret` in `draft-irtf-cfrg-concrete-hybrid-kems`, Section 3.1.1),
@@ -650,7 +648,7 @@ theorem length_encodeXCoord {P : P384Point} {bs : List Byte} (h : encodeXCoord P
 or additive inverses (`k = 2` preimage characterization for encoded Diffie–Hellman). -/
 theorem encodeXCoord_eq_iff (P Q : P384Point) :
     encodeXCoord P = encodeXCoord Q ↔ P = Q ∨ P = -Q :=
-  ShortWeierstrassSEC1.encodeXCoord_eq_iff 48 p384P_lt_two_pow_384 p384Curve_Δ_ne_zero P Q
+  ShortWeierstrassSEC1.encodeXCoord_eq_iff 48 p384P_lt_two_pow_384.le P Q
 
 /-! ### Prime-order subgroup, `PrimeOrderGroupFamily`, and `DecodablePrimeOrderGroupFamily` -/
 
@@ -734,10 +732,6 @@ theorem zmultiples_G_eq_top : AddSubgroup.zmultiples G = ⊤ := by
 theorem p384N_smul (P : P384Point) : p384N • P = 0 := by
   have h0 := congrArg Subtype.val (nsmul_p384N ⟨P, mem_zmultiples_G P⟩)
   simpa only [AddSubgroup.coe_nsmul, ZeroMemClass.coe_zero] using h0
-
-/-- Every `p384N`-torsion point of `p384Curve` lies in `AddSubgroup.zmultiples G`. -/
-theorem mem_P384Subgroup_iff (P : P384Point) : P ∈ AddSubgroup.zmultiples G ↔ p384N • P = 0 :=
-  ⟨fun _ => p384N_smul P, fun _ => mem_zmultiples_G P⟩
 
 /-- Canonical bit-string encoding of `P384Subgroup` elements via `encRawPoint`. -/
 @[expose] def encodeSubgroup (_ : Unit) (P : P384Subgroup) : List Bool :=
@@ -972,7 +966,7 @@ theorem card_randomScalarP384_none :
     (Finset.univ.filter fun b : FixedBytes 48 => randomScalarP384 b.toList = none).card =
       2 ^ 384 - (p384N - 1) := by
   rw [show (384 : ℕ) = 8 * 48 from rfl]
-  exact FixedBytes.card_filter_reject_os2ip (m := 48) (n := p384N) p384N_lt_two_pow_384
+  exact FixedBytes.card_filter_reject_os2ip (m := 48) (n := p384N) p384N_lt_two_pow_384.le
     (fun b : FixedBytes 48 => randomScalarP384 b.toList = none)
     (fun b => randomScalarP384_eq_none_iff (FixedBytes.length_toList b))
 

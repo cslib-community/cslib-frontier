@@ -21,8 +21,8 @@ Provides reusable `p ≡ 3 (mod 4)` prime-field square-root extraction (`sqrt3Mo
 SEC 1 point serialization (`encodeUncompressed`, `encodeCompressed`, `decodeSEC1`) with two-sided
 round-trip and rejection characterizations (`decodeSEC1_eq_some_iff`), and fixed-width big-endian
 `x`-coordinate serialization (`encodeXCoord`, with exact `{P, -P}` fiber theorem
-`encodeXCoord_eq_iff`) for any nonsingular short-Weierstrass elliptic curve `y² = x³ + a x + b`
-over `ZMod p` with `p ≡ 3 (mod 4)` and `p < 256 ^ coordLen` (such as NIST P-256 and NIST P-384).
+`encodeXCoord_eq_iff`) for any short-Weierstrass curve `y² = x³ + a x + b` over `ZMod p` with
+`p ≡ 3 (mod 4)` and `p ≤ 256 ^ coordLen` (such as NIST P-256 and NIST P-384).
 
 ## Main definitions
 
@@ -106,16 +106,16 @@ private theorem short_equation_iff {p : ℕ} {a b : ZMod p} (x y : ZMod p) :
   rw [WeierstrassCurve.Affine.equation_iff]
   simp only [zero_mul, add_zero]
 
-private theorem os2ip_coord {p coordLen : ℕ} [NeZero p] (hplt : p < 256 ^ coordLen) (x : ZMod p) :
+private theorem os2ip_coord {p coordLen : ℕ} [NeZero p] (hple : p ≤ 256 ^ coordLen) (x : ZMod p) :
     os2ip (natToFixedBytesBE coordLen x.val).toList = x.val := by
-  rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans (ZMod.val_lt x) hplt)]
+  rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le (ZMod.val_lt x) hple)]
 
-private theorem coord_bytes_of_os2ip {p coordLen : ℕ} (hplt : p < 256 ^ coordLen)
+private theorem coord_bytes_of_os2ip {p coordLen : ℕ} (hple : p ≤ 256 ^ coordLen)
     {bs : List Byte} (hlen : bs.length = coordLen) (hlt : os2ip bs < p) :
     (natToFixedBytesBE coordLen (os2ip bs : ZMod p).val).toList = bs := by
   rw [ZMod.val_natCast_of_lt hlt]
   exact os2ip_injective_of_length_eq (by simp [hlen])
-    (by rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hlt hplt)])
+    (by rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hlt hple)])
 
 private theorem neg_parity_ne {p : ℕ} [NeZero p] (hpodd : p % 2 = 1) {y : ZMod p} (hy : y ≠ 0) :
     (-y).val % 2 ≠ y.val % 2 := by
@@ -211,7 +211,7 @@ coordinates, and malformed prefixes or lengths. -/
 
 /-- Decoding an uncompressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (coordLen : ℕ) {p : ℕ} [NeZero p]
-    (hplt : p < 256 ^ coordLen) {a b : ZMod p}
+    (hple : p ≤ 256 ^ coordLen) {a b : ZMod p}
     (P : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point) :
     decodeSEC1 coordLen (encodeUncompressed coordLen P) = some P := by
   cases P with
@@ -225,7 +225,7 @@ coordinates, and malformed prefixes or lengths. -/
       simp [two_mul]
     simp only [encodeUncompressed, decodeSEC1, h04, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       beq_self_eq_true, hlen, List.take_left', List.drop_left', FixedBytes.length_toList,
-      os2ip_coord hplt, ZMod.val_lt, and_self, ZMod.natCast_zmod_val, h, ↓reduceDIte]
+      os2ip_coord hple, ZMod.val_lt, and_self, ZMod.natCast_zmod_val, h, ↓reduceDIte]
 
 private theorem pick_parity_root {p : ℕ} [Fact p.Prime] (hpodd : p % 2 = 1) {y y0 : ZMod p}
     (hsq : y0 ^ 2 = y ^ 2) :
@@ -247,8 +247,7 @@ private theorem pick_parity_root {p : ℕ} [Fact p.Prime] (hpodd : p % 2 = 1) {y
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point when `p ≡ 3 (mod 4)`. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (coordLen : ℕ) {p : ℕ} [Fact p.Prime]
-    (hp4 : p % 4 = 3) (hplt : p < 256 ^ coordLen) {a b : ZMod p}
-    (hΔ : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).Δ ≠ 0)
+    (hp4 : p % 4 = 3) (hple : p ≤ 256 ^ coordLen) {a b : ZMod p}
     (P : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point) :
     decodeSEC1 coordLen (encodeCompressed coordLen P) = some P := by
   cases P with
@@ -256,8 +255,7 @@ private theorem pick_parity_root {p : ℕ} [Fact p.Prime] (hpodd : p % 2 = 1) {y
     change decodeSEC1 coordLen [0x00] = some 0
     simp [decodeSEC1]
   | some x y h =>
-    have heq : y ^ 2 = x ^ 3 + a * x + b := (short_equation_iff x y).mp
-      ((WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).mpr h)
+    have heq : y ^ 2 = x ^ 3 + a * x + b := (short_equation_iff x y).mp h.1
     have hsq : (sqrt3Mod4 p (x ^ 3 + a * x + b)) ^ 2 = x ^ 3 + a * x + b :=
       sqrt3Mod4_sq_of_isSquare hp4 ⟨y, by rw [← pow_two, heq]⟩
     have hpick := pick_parity_root (by omega : p % 2 = 1) (hsq.trans heq.symm)
@@ -267,7 +265,7 @@ private theorem pick_parity_root {p : ℕ} [Fact p.Prime] (hpodd : p % 2 = 1) {y
       simp only [encodeCompressed, hev, beq_self_eq_true, ↓reduceIte, decodeSEC1,
         show ((0x02 : Byte) == 0x00) = false by decide,
         show ((0x02 : Byte) == 0x04) = false by decide, Bool.false_and, Bool.false_eq_true,
-        Bool.true_or, FixedBytes.length_toList, os2ip_coord hplt, ZMod.val_lt,
+        Bool.true_or, FixedBytes.length_toList, os2ip_coord hple, ZMod.val_lt,
         ZMod.natCast_zmod_val, hsq, ↓reduceDIte, hwant, hpick, h]
     · have hodd : y.val % 2 = 1 := by omega
       rw [hodd, beq_self_eq_true] at hpick
@@ -275,7 +273,7 @@ private theorem pick_parity_root {p : ℕ} [Fact p.Prime] (hpodd : p % 2 = 1) {y
         ↓reduceIte, decodeSEC1, show ((0x03 : Byte) == 0x00) = false by decide,
         show ((0x03 : Byte) == 0x04) = false by decide,
         show ((0x03 : Byte) == 0x02) = false by decide, Bool.false_and, Bool.false_or,
-        beq_self_eq_true, FixedBytes.length_toList, os2ip_coord hplt, ZMod.val_lt,
+        beq_self_eq_true, FixedBytes.length_toList, os2ip_coord hple, ZMod.val_lt,
         ZMod.natCast_zmod_val, hsq, ↓reduceDIte, hpick, h]
 
 private theorem sec1Tag_eq_of_parity {p : ℕ} {t : Byte} {y : ZMod p} (ht : t = 0x02 ∨ t = 0x03)
@@ -295,8 +293,7 @@ private theorem sec1Tag_eq_of_parity {p : ℕ} {t : Byte} {y : ZMod p} (ht : t =
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
 non-canonical (`≥ p`), wrong-length, or off-curve byte string is rejected (`none`). -/
 theorem decodeSEC1_eq_some_iff (coordLen : ℕ) {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
-    (hplt : p < 256 ^ coordLen) {a b : ZMod p}
-    (hΔ : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).Δ ≠ 0) (bs : List Byte)
+    (hple : p ≤ 256 ^ coordLen) {a b : ZMod p} (bs : List Byte)
     (P : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point) :
     decodeSEC1 coordLen bs = some P ↔
       bs = encodeUncompressed coordLen P ∨ bs = encodeCompressed coordLen P := by
@@ -314,20 +311,20 @@ theorem decodeSEC1_eq_some_iff (coordLen : ℕ) {p : ℕ} [Fact p.Prime] (hp4 : 
       · cases h
         left
         have hlen : rest.length = 2 * coordLen := beq_iff_eq.mp hlen4
-        have hx := coord_bytes_of_os2ip hplt (by simp [hlen]; omega) hlt4.1
-        have hy := coord_bytes_of_os2ip hplt (by simp [hlen]; omega) hlt4.2
+        have hx := coord_bytes_of_os2ip hple (by simp [hlen]; omega) hlt4.1
+        have hy := coord_bytes_of_os2ip hple (by simp [hlen]; omega) hlt4.2
         simp only [beq_iff_eq.mp h04, encodeUncompressed, hx, hy, List.take_append_drop]
       all_goals
         cases h
         right
         have ht : tag = 0x02 ∨ tag = 0x03 := by
           simpa only [Bool.or_eq_true, beq_iff_eq] using htag
-        have hx := coord_bytes_of_os2ip hplt (beq_iff_eq.mp hlen2) hlt2
+        have hx := coord_bytes_of_os2ip hple (beq_iff_eq.mp hlen2) hlt2
         simp only [encodeCompressed, hx, List.cons.injEq, and_true]
         exact sec1Tag_eq_of_parity ht ‹_›
   · rintro (rfl | rfl)
-    · exact decodeSEC1_encodeUncompressed coordLen hplt P
-    · exact decodeSEC1_encodeCompressed coordLen hp4 hplt hΔ P
+    · exact decodeSEC1_encodeUncompressed coordLen hple P
+    · exact decodeSEC1_encodeCompressed coordLen hp4 hple P
 
 /-- Serialize the `x`-coordinate of a finite short-Weierstrass point as `coordLen` big-endian
 bytes, returning `none` for the point at infinity `0`. -/
@@ -370,9 +367,8 @@ theorem length_encodeXCoord (coordLen : ℕ) {p : ℕ} {a b : ZMod p}
 
 /-- Two short-Weierstrass points share the same `x`-coordinate serialization if and only if they
 are equal or additive inverses (`k = 2` preimage characterization for encoded Diffie–Hellman). -/
-theorem encodeXCoord_eq_iff (coordLen : ℕ) {p : ℕ} [Fact p.Prime] (hplt : p < 256 ^ coordLen)
-    {a b : ZMod p} (hΔ : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).Δ ≠ 0)
-    (P Q : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point) :
+theorem encodeXCoord_eq_iff (coordLen : ℕ) {p : ℕ} [Fact p.Prime] (hple : p ≤ 256 ^ coordLen)
+    {a b : ZMod p} (P Q : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point) :
     encodeXCoord coordLen P = encodeXCoord coordLen Q ↔ P = Q ∨ P = -Q := by
   constructor
   · intro h
@@ -388,13 +384,11 @@ theorem encodeXCoord_eq_iff (coordLen : ℕ) {p : ℕ} [Fact p.Prime] (hplt : p 
         simp only [encodeXCoord, Option.some.injEq] at h
         have hx : x₁ = x₂ := by
           have hos := congrArg os2ip h
-          rw [os2ip_coord hplt, os2ip_coord hplt] at hos
+          rw [os2ip_coord hple, os2ip_coord hple] at hos
           exact ZMod.val_injective p hos
         subst hx
-        have heq₁ := (short_equation_iff x₁ y₁).mp
-          ((WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).mpr h₁)
-        have heq₂ := (short_equation_iff x₁ y₂).mp
-          ((WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).mpr h₂)
+        have heq₁ := (short_equation_iff x₁ y₁).mp h₁.1
+        have heq₂ := (short_equation_iff x₁ y₂).mp h₂.1
         rcases sq_eq_sq_iff_eq_or_eq_neg.mp (heq₁.trans heq₂.symm) with rfl | rfl
         · exact Or.inl rfl
         · right
