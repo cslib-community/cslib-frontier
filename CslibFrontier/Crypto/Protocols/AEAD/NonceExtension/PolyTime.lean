@@ -36,11 +36,14 @@ This module defines the direct Turing-machine encodings and uniform parameterize
   `IsOraclePPTOn` certificates over arbitrary caller and adversary encodings `(Caller, α)` with
   polynomial-time `prepare : Caller → α`, caller-indexed cipher and validity checks, subkey
   sampler `sampleKey' : Caller → ProbComp K'`, and unary slot index `jOf : Caller → ℕ`, composing
-  directly with `IsOraclePPT` (via `PolyCodec`, `OracleCodec.toWord`,
-  `IsOraclePPTOn.functionOracle_state`, and
-  `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`). Fixed-width concrete schemes
+  directly with `IsOraclePPT` (via `PolyCodec`, `OracleCodec.toWord`, and
+  `IsOraclePPTOn.run_polyCodec_open_of_bounded_growth`). Fixed-width concrete schemes
   (such as 192-bit / 256-bit AEAD instances) should use explicit concrete resource bounds in
   `CslibFrontier.Crypto.Game.Concrete` rather than `IsOraclePPTOn encUnit`.
+
+Checked private witnesses at the bottom of the module instantiate all four generalized reduction
+certificates on non-trivial `IsOraclePPT` families reading unary `n` and `jOf`, and separate
+uniform `IsOraclePPTOn encUnary` (and `IsOraclePPT`) from pointwise `IsOraclePPTOn encUnit`.
 
 ## Main definitions
 
@@ -64,10 +67,6 @@ This module defines the direct Turing-machine encodings and uniform parameterize
   `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_cpaExperiment`,
   `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_intCtxtExperiment`: shared `PolyCodec`
   stateless word-adapter and single-user `NonceCipher` experiment PPT helpers.
-
-Checked private witnesses at the bottom of the module instantiate all four generalized reduction
-certificates on non-trivial `IsOraclePPT` families reading unary `n` and `jOf`, and separate
-uniform `IsOraclePPTOn encUnary` (and `IsOraclePPT`) from pointwise `IsOraclePPTOn encUnit`.
 
 ## References
 
@@ -227,49 +226,6 @@ private theorem enc_encrypt_len_le {Caller K' M D C N₁ N₂ : Type}
   refine (heLen (a, k', q.msg, q.ad, q.nonce.2)).trans
     (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left ?_ de))
   enc_len
-
-private theorem run_polyCodec_preprocess_open_of_bounded_growth
-    {External Q R α β Caller State : Type} [DecidableEq External]
-    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    {encOut : β ↪ List Bool} {encSt : State ↪ List Bool}
-    (pcIn : PolyCodec Q R encQ encR)
-    {AWord : α → FunctionOracleComp Unit β}
-    (hA : IsOraclePPTOn encSrc encOut AWord)
-    {prepare : Caller → α}
-    (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
-    {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
-    (htyped : IsOraclePPTOn (encStatefulQuery encCaller encQ encSt) (encProd encR encSt)
-      fun p => typed p.1 p.2.1 p.2.2)
-    (init : State) (inv : Caller → State → Prop) (hinit : ∀ a, inv a init)
-    {growth : Caller → List Bool → ℕ}
-    (hgrowth : PolyBounded (fun p : Caller × List Bool => (encProd encCaller encBits p).length)
-      fun p => growth p.1 p.2)
-    (hpreserve : ∀ a q st, inv a st →
-      ∀ res ∈ OracleComp.support (typed a q st),
-        inv a res.2 ∧
-        (encSt res.2).length ≤ (encSt st).length + growth a (pcIn.codec.encodeQuery q).2) :
-    IsOraclePPTOn encCaller (encProd encOut encSt) fun a =>
-      (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (pcIn.codec.functionOracle (typed a)))
-        (AWord (prepare a))).run init := by
-  refine hA.run_interpret_preprocess_open_of_bounded_growth
-    (input := encCaller) (prepare := prepare) (initial := fun _ => init) (growth := growth)
-    hPrepare (IsOraclePPTOn.functionOracle_state (input := encCaller) (opEncoding := encUnit)
-      pcIn.codec pcIn.defaultQuery pcIn.hDecodeQuery pcIn.hEncodeReply htyped)
-    (.const init) inv hinit hgrowth fun a req st hinv res hres => ?_
-  rcases hd : pcIn.codec.decodeQuery req with _ | q
-  · rw [OracleCodec.functionOracle_of_decodeQuery_eq_none _ _ hd] at hres
-    exact (OracleComp.eq_of_mem_supportWith_pure hres) ▸ ⟨hinv, Nat.le_add_right _ _⟩
-  · have hreq := (pcIn.codec.decodeQuery_eq_some_iff req q).mp hd
-    rw [← hreq, OracleCodec.functionOracle_encodeQuery] at hres
-    have hres' : res ∈ OracleComp.support ((pcIn.codec.encodeReply q <$> typed a q).run st) := hres
-    rw [StateT.run_map] at hres'
-    obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres'
-    rw [← hreq]
-    exact hpreserve a q st hinv raw hraw
 
 private theorem toWord_run_interpret_adapt {Q₁ R₁ Q₂ R₂ β State : Type}
     (cIn : OracleCodec Unit Q₁ fun _ => R₁) (cOut : OracleCodec Unit Q₂ fun _ => R₂)
@@ -528,7 +484,7 @@ theorem isOraclePPTOn_kdfCPAReduction {α Caller : Type} [DecidableEq N₁] [Dec
   obtain ⟨ck, dk, hkLen⟩ := pcOut.exists_decodeReply_enc_length_le
   let growth (w : List Bool) : ℕ :=
     16 * (cq * (w.length + 1) ^ dq) + 8 * (ck * (cq * (w.length + 1) ^ dq + 1) ^ dk) + 64
-  have hRun := run_polyCodec_preprocess_open_of_bounded_growth pcIn hA hPrepare
+  have hRun := hA.run_polyCodec_open_of_bounded_growth pcIn hPrepare
     (typed := fun a q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (kdfCPAHandler (E a) (valid a) (validN₁ a) (validN₂ a) b q st))
     hTyped (⟨true, [], []⟩ : KdfCPAState N₁ N₂ K') (fun _ _ => True)
@@ -633,10 +589,12 @@ polynomial-time unary slot index `jOf : Caller → ℕ`, and word codecs for the
 (`pcIn`) and single-user (`pcOut`) CPA oracles, `hybridCPAReduction` preserves `IsOraclePPTOn`
 uniformly in `a : Caller`.
 
-Composes directly with `IsOraclePPT` at `Caller = (ℕ × List Bool) × ℕ` with unary security
-parameter and unary slot index. For fixed-width concrete schemes (such as 192-bit / 256-bit AEAD
-instances), expose concrete resource bounds via `CslibFrontier.Crypto.Game.Concrete` rather than
-`encUnit`. -/
+At `Caller = (ℕ × List Bool) × ℕ` (unary security parameter and unary slot index), this yields
+`IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) ...`, from which `IsOraclePPT`
+follows via `bind_with` after sampling the slot index (e.g. `isPPTOn_sampleDyadicIndex`), or
+directly at `Caller = ℕ × List Bool` with a polynomial-time `jOf`. For fixed-width concrete
+schemes (such as 192-bit / 256-bit AEAD instances), expose concrete resource bounds via
+`CslibFrontier.Crypto.Game.Concrete` rather than `encUnit`. -/
 theorem isOraclePPTOn_hybridCPAReduction {α Caller : Type} [DecidableEq N₁] [DecidableEq N₂]
     {encK' : K' ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
     {encC : C ↪ List Bool} {encN₁ : N₁ ↪ List Bool} {encN₂ : N₂ ↪ List Bool}
@@ -671,7 +629,7 @@ theorem isOraclePPTOn_hybridCPAReduction {α Caller : Type} [DecidableEq N₁] [
   obtain ⟨ck, dk, hSampLen⟩ := hSample.length_le
   let kMax (a : Caller) : ℕ := ck * ((encCaller a).length + 1) ^ dk
   let growth (a : Caller) (w : List Bool) : ℕ := 16 * (cq * (w.length + 1) ^ dq) + 8 * kMax a + 64
-  have hRun := run_polyCodec_preprocess_open_of_bounded_growth pcIn hA hPrepare
+  have hRun := hA.run_polyCodec_open_of_bounded_growth pcIn hPrepare
     (typed := fun a q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (hybridCPAHandler (E a) (valid a) (validN₁ a) (validN₂ a) (sampleKey' a) (jOf a) q st))
     hTyped (⟨true, [], []⟩ : HybridCPAState N₁ N₂ K') (fun _ _ => True)
@@ -861,7 +819,7 @@ theorem isOraclePPTOn_kdfIntCtxtReduction {α Caller : Type}
   let CLen (a : Caller) (w : List Bool) : ℕ :=
     ce * (2 * (encCaller a).length + 2 * KLen w + 6 * Q w + 10) ^ de
   let growth (a : Caller) (w : List Bool) : ℕ := 64 * Q w + 16 * KLen w + 32 * CLen a w + 256
-  have hRun := run_polyCodec_preprocess_open_of_bounded_growth pcIn hA hPrepare
+  have hRun := hA.run_polyCodec_open_of_bounded_growth pcIn hPrepare
     (typed := fun a q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (kdfIntCtxtHandler (E a) (validMsg a) (validN₁ a) (validN₂ a) q st))
     hTyped (⟨true, [], [], []⟩ : KdfIntCtxtState C D N₁ N₂ K') (fun _ => inv)
@@ -1217,10 +1175,12 @@ subkey sampler `sampleKey'`, polynomial-time unary slot index `jOf : Caller → 
 for the extended-nonce (`pcIn`) and single-user (`pcOut`) encryption oracles,
 `slotIntCtxtReduction` preserves `IsOraclePPTOn` uniformly in `a : Caller`.
 
-Composes directly with `IsOraclePPT` at `Caller = (ℕ × List Bool) × ℕ` with unary security
-parameter and unary slot index. For fixed-width concrete schemes (such as 192-bit / 256-bit AEAD
-instances), expose concrete resource bounds via `CslibFrontier.Crypto.Game.Concrete` rather than
-`encUnit`. -/
+At `Caller = (ℕ × List Bool) × ℕ` (unary security parameter and unary slot index), this yields
+`IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) ...`, from which `IsOraclePPT`
+follows via `bind_with` after sampling the slot index (e.g. `isPPTOn_sampleDyadicIndex`), or
+directly at `Caller = ℕ × List Bool` with a polynomial-time `jOf`. For fixed-width concrete
+schemes (such as 192-bit / 256-bit AEAD instances), expose concrete resource bounds via
+`CslibFrontier.Crypto.Game.Concrete` rather than `encUnit`. -/
 theorem isOraclePPTOn_slotIntCtxtReduction {α Caller : Type}
     [DecidableEq C] [DecidableEq D] [DecidableEq N₁] [DecidableEq N₂]
     {encK' : K' ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
@@ -1266,7 +1226,7 @@ theorem isOraclePPTOn_slotIntCtxtReduction {α Caller : Type}
   let RLen (w : List Bool) : ℕ := cr * (6 * Q w + 8) ^ dr
   let growth (a : Caller) (w : List Bool) : ℕ :=
     64 * Q w + 16 * kMax a + 32 * CLen a w + 32 * RLen w + 256
-  have hRun := run_polyCodec_preprocess_open_of_bounded_growth pcIn hA hPrepare hTyped
+  have hRun := hA.run_polyCodec_open_of_bounded_growth pcIn hPrepare hTyped
     (⟨true, [], [], []⟩ : SlotIntCtxtState C D N₁ N₂ K') inv (fun _ => by simp [inv])
     (growth := growth) (by dsimp only [growth, CLen, RLen, kMax, Q]; growth_poly)
     fun a q st hinv res hres =>
