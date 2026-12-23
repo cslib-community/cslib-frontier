@@ -564,67 +564,109 @@ example :
 
 /-- Positive witness for hoisted overhead in
 `twoStage_randomToRandom_typed_indistinguishableWithin`: one existential tuple `(t₀, s₀, c₀, d₀)`
-for `encBits` is obtained before choosing a finite-horizon state cutoff
-`S > s₀ + budget.guess.states`, yielding a `< 1` concrete two-stage bound. -/
+is obtained before choosing an arbitrary adversary state type and encoding `(σ, encσ)` and a
+finite-horizon state cutoff `S > s₀ + budget.guess.states`, yielding a `< 1` concrete two-stage
+bound for `xorFamily`. -/
 example :
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
-      ∀ (outLen : ℕ → ℕ) (budget : TwoStageControlBudget),
+      ∀ {σ : Type} (encσ : σ ↪ List Bool) (outLen : ℕ → ℕ) (budget : TwoStageControlBudget),
         let S := s₀ + budget.guess.states + 1
         let err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0 :=
           fun _ _ _ B => if B.states ≤ S then 1 / 4 else 1
         Game.IndistinguishableWithin
           (fun A n => ProbComp.eval ((xorFamily outLen).randomToRandomRealGame outLen A n))
           (fun A n => ProbComp.eval (FunctionFamily.randomToRandomIdealGame outLen A n))
-          (TwoStageControlWithin encUnit encBits encBits encBool encBits)
+          (TwoStageControlWithin encUnit encBits encBits encBool encσ)
           (FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀) ∧
         FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀ 2 budget <
           1 := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, htransfer⟩ :=
-    FunctionFamily.twoStage_randomToRandom_typed_indistinguishableWithin encBits
-  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun outLen budget => ?_⟩
+    FunctionFamily.twoStage_randomToRandom_typed_indistinguishableWithin
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {_} encσ outLen budget => ?_⟩
   dsimp only
   have hxor : (xorFamily outLen).NonuniformRandomToRandomTypedWithin encBits outLen (fun _ => 1 / 4)
-      encBits (fun _ _ _ B => if B.states ≤ s₀ + budget.guess.states + 1 then 1 / 4 else 1) := by
-    intro n idxLen advLen B idx hidx adv hadv test htest
-    have h0 := xorFamily_nonuniformRandomToRandomWithin outLen n idxLen advLen B idx hidx adv hadv
-      test htest
-    exact h0.trans (by simp)
+      encσ (fun _ _ _ B => if B.states ≤ s₀ + budget.guess.states + 1 then 1 / 4 else 1) := by
+    intro n _ _ _ Δ _ adv _ test _
+    have h : ProbComp.eval (BitString.sampleList (outLen n) >>=
+        (xorFamily outLen).apply n Δ) = BitString.uniformList (outLen n) := by
+      simp only [xorFamily, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
+      exact (PMF.bind_pure_comp _ _).trans (BitString.uniformList_map_listXor (outLen n) Δ)
+    rw [h, Game.advantage_self]
+    simp
   have hstates :
       (FunctionFamily.polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess).states ≤
         s₀ + budget.guess.states + 1 := by
     simp only [FunctionFamily.polyPrepControlProfile, prepareControlProfile]
     omega
-  refine ⟨htransfer hxor, ?_⟩
+  refine ⟨htransfer encσ hxor, ?_⟩
   unfold FunctionFamily.randomToRandomConcreteError
   simp only [hstates, ↓reduceIte]
   norm_num
 
-/-- Positive witness for hoisted overhead in `advicePRGWithin_encBits_of_nonuniformPRGWithin`:
-one existential tuple `(t₀, s₀, c₀, d₀)` is obtained before choosing `S > s₀ + B.states` and a
-finite-horizon error surface `ε`, giving a `< 1` concrete `AdvicePRGWithin` error bound at `B`. -/
+open Classical in
+/-- Conditional positive witness for hoisted overhead in
+`advicePRGWithin_encBits_of_nonuniformPRGWithin`: one existential tuple `(t₀, s₀, c₀, d₀)` is
+obtained before choosing `(n₀, aLen, wLen, zLen, B)` and a finite-horizon error surface `ε`
+bounding the security parameter (`k = n₀ + 7`), advice length, tape count, state count `S`, and
+pointwise step schedule. The implication is conditional on `NonuniformPRGWithin` at this
+finite-horizon surface `ε`. -/
 example :
     ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
-      ∀ (B : ControlProfile),
+      ∀ (n₀ aLen wLen zLen : ℕ) (B : ControlProfile),
         let S := s₀ + B.states + 1
         let ε : ℕ → ℕ → ControlProfile → ℝ≥0 :=
-          fun _ _ B' => if B'.states ≤ S then 1 / 4 else 1
+          fun k aLen' B' =>
+            if k = n₀ + 7 ∧ aLen' ≤ 2 * aLen + 2 * wLen + zLen + 2 ∧
+                B'.tapes ≤ B.tapes + t₀ ∧ B'.states ≤ S ∧
+                ∀ m, B'.profile m ≤ prepareSteps c₀ d₀ B.profile m then
+              1 / 4
+            else 1
         (∀ {generator : List Bool → List Bool} {length : ℕ → ℕ},
           NonuniformPRGWithin generator length ε →
           AdvicePRGWithin encBits generator length
-            (fun n aLen wLen zLen B' =>
-              ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2)
+            (fun n aLen' wLen' zLen' B' =>
+              ε (n + 7) (2 * aLen' + 2 * wLen' + zLen' + 2)
                 (prepareControlProfile t₀ s₀ c₀ d₀ B'))) ∧
-        ∀ n aLen wLen zLen,
-          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B) <
-            1 := by
+        ε (n₀ + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B) <
+          1 := by
   obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hlift⟩ := advicePRGWithin_encBits_of_nonuniformPRGWithin
-  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun B => ?_⟩
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun n₀ aLen wLen zLen B => ?_⟩
   dsimp only
-  have hstates : (prepareControlProfile t₀ s₀ c₀ d₀ B).states ≤ s₀ + B.states + 1 := by
-    simp only [prepareControlProfile]
-    omega
-  refine ⟨fun h => hlift h, fun _ _ _ _ => ?_⟩
-  simp only [hstates, ↓reduceIte]
+  have hstates : B.states + s₀ ≤ s₀ + B.states + 1 := by omega
+  refine ⟨fun h => hlift h, ?_⟩
+  simp only [prepareControlProfile, le_rfl, true_and, hstates]
+  norm_num
+
+open Classical in
+/-- Unconditional positive witness for hoisted overhead in
+`advicePRGWithin_of_nonuniformPRGWithWithin` at `generator := id`, `length := id`: one existential
+tuple `(t₀, s₀, c₀, d₀)` is obtained before choosing an arbitrary instance type and encoding
+`(α, enc)`, parameters `(n₀, aLen, wLen, zLen, B)`, and a finite-horizon error surface `ε`,
+yielding `AdvicePRGWithin enc id id` with a `< 1` concrete error bound. -/
+example :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      ∀ {α : Type} (enc : α ↪ List Bool) (n₀ aLen wLen zLen : ℕ) (B : ControlProfile),
+        let S := s₀ + B.states + 1
+        let ε : ℕ → ℕ → ControlProfile → ℝ≥0 :=
+          fun k aLen' B' =>
+            if k = n₀ + 7 ∧ aLen' ≤ 2 * aLen + 2 * wLen + zLen + 2 ∧
+                B'.tapes ≤ B.tapes + t₀ ∧ B'.states ≤ S ∧
+                ∀ m, B'.profile m ≤ prepareSteps c₀ d₀ B.profile m then
+              1 / 4
+            else 1
+        AdvicePRGWithin enc id id
+          (fun n aLen' wLen' zLen' B' =>
+            ε (n + 7) (2 * aLen' + 2 * wLen' + zLen' + 2)
+              (prepareControlProfile t₀ s₀ c₀ d₀ B')) ∧
+        ε (n₀ + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B) <
+          1 := by
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hlift⟩ := advicePRGWithin_of_nonuniformPRGWithWithin
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun {_} enc n₀ aLen wLen zLen B => ?_⟩
+  intro S ε
+  have hstates : B.states + s₀ ≤ S := by omega
+  refine ⟨hlift enc (generator := id) (length := id) (ε := ε) (by fun_prop) (fun _ => rfl)
+    (fun _ _ _ _ _ _ _ => by simp [generatorEnsemble, PMF.map_id]), ?_⟩
+  simp only [ε, prepareControlProfile, le_rfl, true_and, hstates]
   norm_num
 
 example (n : ℕ) :
