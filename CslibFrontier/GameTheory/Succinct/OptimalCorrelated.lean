@@ -65,8 +65,7 @@ Theorem 2.7 (p. 49; originally Papadimitriou and Roughgarden, 2005):
      `(n - |I(s)|) + 4 |E(I(s))| ≥ n - α(G)` (so every distribution has expected social cost at
      least `n - α(G)`), while any maximum independent set yields a pure Nash (hence correlated)
      equilibrium achieving social cost `n - α(G)`.
-3. **`NP`-hardness of optimal correlated equilibrium in graphical games**
-   ([Papadimitriou2007], Theorem 2.7, p. 49):
+3. **`NP`-hardness of optimal correlated equilibrium in binary graphical games**:
    * On an explicit binary-action graphical-game encoding `BinaryGraphicalGameCode`
      (`encBinaryGraphicalGame`), well-formedness (`BinaryGraphicalGameCode.WellFormed`) requires
      one explicit payoff table per player, duplicate-free in-bounds loopless symmetric neighbor
@@ -119,9 +118,8 @@ Theorem 2.7 (p. 49; originally Papadimitriou and Roughgarden, 2005):
 * `Cslib.GameTheory.Succinct.polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe`,
   `Cslib.GameTheory.Succinct.BinaryGraphicalHasCorrelatedWelfareGe_npHard`,
   `Cslib.GameTheory.Succinct.BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe_npHard`: native
-  `NP`-hardness of social-welfare-optimal correlated equilibrium in well-formed graphical games,
-  already for degree-`≤ 4` binary-action games with full explicit `{0, 1}` payoff tables
-  ([Papadimitriou2007], Theorem 2.7, p. 49).
+  `NP`-hardness of social-welfare-optimal correlated equilibrium in well-formed binary graphical
+  games, already for degree-`≤ 4` binary-action games with full explicit `{0, 1}` payoff tables.
 
 ## References
 
@@ -1121,22 +1119,27 @@ lists are symmetric, and each player's local payoff table has complete explicit 
 `2 ^ (1 + (c.neighbors.getD i.val []).length)` (equivalently
 `2 ^ (1 + c.interactionGraph.degree i)`), ruling out exponential zero-padding compression and
 asymmetric degree blowup. -/
-@[expose] def WellFormed (c : BinaryGraphicalGameCode) : Prop :=
-  c.payoffTables.length = c.numPlayers ∧
-  ∀ i : Fin c.numPlayers,
-    (∀ k ∈ c.neighbors.getD i.val [], k < c.numPlayers ∧ k ≠ i.val) ∧
-    (c.neighbors.getD i.val []).Nodup ∧
-    (∀ j : Fin c.numPlayers,
-      j.val ∈ c.neighbors.getD i.val [] ↔ i.val ∈ c.neighbors.getD j.val []) ∧
-    (c.payoffTables.getD i.val []).length =
-      2 ^ (1 + (c.neighbors.getD i.val []).length)
+structure WellFormed (c : BinaryGraphicalGameCode) : Prop where
+  /-- `payoffTables` has one entry per player. -/
+  payoffTables_length : c.payoffTables.length = c.numPlayers
+  /-- Every listed neighbor index is in bounds and distinct from the player itself. -/
+  neighbors_mem_lt_ne : ∀ i : Fin c.numPlayers, ∀ k ∈ c.neighbors.getD i.val [],
+    k < c.numPlayers ∧ k ≠ i.val
+  /-- Each player's listed neighborhood has no duplicates. -/
+  neighbors_nodup : ∀ i : Fin c.numPlayers, (c.neighbors.getD i.val []).Nodup
+  /-- Listed neighborhoods are symmetric across players. -/
+  neighbors_symm : ∀ i j : Fin c.numPlayers,
+    j.val ∈ c.neighbors.getD i.val [] ↔ i.val ∈ c.neighbors.getD j.val []
+  /-- Each player's local payoff table has exact length `2 ^ (1 + deg(i))`. -/
+  payoffTable_length : ∀ i : Fin c.numPlayers,
+    (c.payoffTables.getD i.val []).length = 2 ^ (1 + (c.neighbors.getD i.val []).length)
 
 /-- On a well-formed graphical game code, player `i`'s listed neighborhood length equals its exact
 degree in the undirected interaction graph `c.interactionGraph`. -/
 theorem WellFormed.neighbors_length_eq_degree {c : BinaryGraphicalGameCode} (hc : c.WellFormed)
     (i : Fin c.numPlayers) :
     (c.neighbors.getD i.val []).length = c.interactionGraph.degree i := by
-  have hnodup := (hc.2 i).2.1
+  have hnodup := hc.neighbors_nodup i
   have hset : (c.neighbors.getD i.val []).toFinset =
       (c.interactionGraph.neighborFinset i).map Fin.valEmbedding := by
     ext k
@@ -1144,11 +1147,11 @@ theorem WellFormed.neighbors_length_eq_degree {c : BinaryGraphicalGameCode} (hc 
     simp only [interactionGraph, SimpleGraph.fromRel_adj]
     constructor
     · intro hk
-      obtain ⟨hklt, hkne⟩ := (hc.2 i).1 k hk
+      obtain ⟨hklt, hkne⟩ := hc.neighbors_mem_lt_ne i k hk
       exact ⟨⟨k, hklt⟩, ⟨fun h => hkne (congrArg Fin.val h.symm), Or.inl hk⟩, rfl⟩
     · rintro ⟨j, ⟨-, hdir | hrev⟩, rfl⟩
       · exact hdir
-      · exact ((hc.2 i).2.2.1 j).2 hrev
+      · exact (hc.neighbors_symm i j).2 hrev
   rw [← List.toFinset_card_of_nodup hnodup, hset, card_map,
     SimpleGraph.card_neighborFinset_eq_degree]
 
@@ -1158,7 +1161,7 @@ theorem WellFormed.payoffTable_length_eq_pow_degree {c : BinaryGraphicalGameCode
     (hc : c.WellFormed) (i : Fin c.numPlayers) :
     (c.payoffTables.getD i.val []).length = 2 ^ (1 + c.interactionGraph.degree i) := by
   rw [← hc.neighbors_length_eq_degree i]
-  exact (hc.2 i).2.2.2
+  exact hc.payoffTable_length i
 
 /-- The `Cslib.GameTheory.GraphicalGame` described by `c`: player `i`'s local payoff reads its own
 action and the actions of its listed in-range neighbors from `ClosedNeighborhood`, indexing
@@ -1227,8 +1230,7 @@ attribute [fun_prop] encBinaryGraphicalCorrelatedWelfareInstance_game_polyTime
 /-- **Optimal correlated equilibrium (maximum social welfare) in well-formed binary graphical
 games**: instances `(c, W)` where `c` is well-formed (`BinaryGraphicalGameCode.WellFormed`, with
 symmetric duplicate-free neighborhoods and complete `2 ^ (1 + deg(i))`-entry payoff tables) and
-`c.toGraphicalGame` admits a correlated equilibrium with expected social welfare at least `W`
-([Papadimitriou2007], Theorem 2.7, p. 49). -/
+`c.toGraphicalGame` admits a correlated equilibrium with expected social welfare at least `W`. -/
 @[expose] def BinaryGraphicalHasCorrelatedWelfareGe :
     Set BinaryGraphicalCorrelatedWelfareInstance :=
   {x | x.game.WellFormed ∧
@@ -1240,8 +1242,7 @@ symmetric duplicate-free neighborhoods and complete `2 ^ (1 + deg(i))`-entry pay
 
 /-- **Optimal correlated equilibrium in degree-`≤ 4` `{0, 1}`-payoff binary graphical games**:
 well-formed instances in `BinaryGraphicalHasCorrelatedWelfareGe` whose undirected interaction graph
-has maximum degree at most `4` and whose explicit payoff table entries all lie in `{0, 1}`
-([Papadimitriou2007], Theorem 2.7, p. 49). -/
+has maximum degree at most `4` and whose explicit payoff table entries all lie in `{0, 1}`. -/
 @[expose] def BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :
     Set BinaryGraphicalCorrelatedWelfareInstance :=
   {x | x ∈ BinaryGraphicalHasCorrelatedWelfareGe ∧
@@ -1252,6 +1253,15 @@ has maximum degree at most `4` and whose explicit payoff table entries all lie i
 welfare threshold `1`. -/
 private def graphicalNoInstance : BinaryGraphicalCorrelatedWelfareInstance :=
   ⟨⟨[[]], [[0, 0]]⟩, 1⟩
+
+private theorem graphicalNoInstance_wellFormed : graphicalNoInstance.game.WellFormed where
+  payoffTables_length := rfl
+  neighbors_mem_lt_ne i _ hk := by
+    simp [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt] at hk
+  neighbors_nodup i := by simp [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt]
+  neighbors_symm i j := by
+    simp [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt, Nat.lt_one_iff.1 j.isLt]
+  payoffTable_length i := by simp [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt]
 
 private theorem graphicalNoInstance_notMem :
     graphicalNoInstance ∉ BinaryGraphicalHasCorrelatedWelfareGe := by
@@ -1428,27 +1438,52 @@ private theorem degree_le_four_toSparseIndependentSet {φ : CNF ℕ}
     · exact hmem_case _ h1 (Or.inl ⟨rfl, rfl⟩)
     · exact hmem_case _ h2 (Or.inr ⟨rfl, rfl⟩)
 
+private theorem threeSATThreeToGraphicalCE_numPlayers_eq {φ : CNF ℕ}
+    (hguard : ThreeSATThree.syntaxCheck φ = true) :
+    (threeSATThreeToGraphicalCE φ).game.numPlayers =
+      (SAT.toSparseIndependentSet φ).graph.distinctVertices.length := by
+  simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers]
+
+private theorem threeSATThreeToGraphicalCE_neighbors_getD_eq {φ : CNF ℕ}
+    (hguard : ThreeSATThree.syntaxCheck φ = true)
+    (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
+    let G := (SAT.toSparseIndependentSet φ).graph
+    let vs := G.distinctVertices
+    (threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val [] =
+      (List.range vs.length).filter fun j => G.adjBool (vs.getD i.val 0) (vs.getD j 0) := by
+  have hi : i.val < (SAT.toSparseIndependentSet φ).graph.distinctVertices.length :=
+    i.isLt.trans_eq (threeSATThreeToGraphicalCE_numPlayers_eq hguard)
+  simp [threeSATThreeToGraphicalCE, hguard, hi]
+
+private theorem threeSATThreeToGraphicalCE_payoffTables_getD_eq {φ : CNF ℕ}
+    (hguard : ThreeSATThree.syntaxCheck φ = true)
+    (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
+    (threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val [] =
+      (List.range (tableSizeBounded
+        ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length)).map
+        fun k => if k = 1 then 1 else 0 := by
+  have hi : i.val < (SAT.toSparseIndependentSet φ).graph.distinctVertices.length :=
+    i.isLt.trans_eq (threeSATThreeToGraphicalCE_numPlayers_eq hguard)
+  simp [threeSATThreeToGraphicalCE, hguard, hi]
+
 /-- Every player in the graphical game produced by `threeSATThreeToGraphicalCE φ` has degree at most
 `4` and a complete explicit `2 ^ (1 + deg(i))`-entry payoff table. -/
-theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
+private theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
     (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
     ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length ≤ 4 ∧
     ((threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val []).length =
       2 ^ (1 + ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length) := by
   by_cases hguard : ThreeSATThree.syntaxCheck φ = true
   · obtain ⟨hw, ho⟩ := (ThreeSATThree.syntaxCheck_iff φ).1 hguard
-    set inst := SAT.toSparseIndependentSet φ
-    set G := inst.graph
+    set G := (SAT.toSparseIndependentSet φ).graph
     set vs := G.distinctVertices
-    have hi : i.val < vs.length := by
-      simpa [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers, inst, G, vs]
-        using i.isLt
-    have hnbr_eq : (threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val [] =
-        (List.range vs.length).filter fun j => G.adjBool (vs.getD i.val 0) (vs.getD j 0) := by
-      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
+    have hi : i.val < vs.length :=
+      i.isLt.trans_eq (threeSATThreeToGraphicalCE_numPlayers_eq hguard)
+    have hnbr_eq := threeSATThreeToGraphicalCE_neighbors_getD_eq hguard i
     have htab_len : ((threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val []).length =
         tableSizeBounded ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length := by
-      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
+      rw [threeSATThreeToGraphicalCE_payoffTables_getD_eq hguard i, List.length_map,
+        List.length_range]
     -- Show the index-filtered list has the exact same length as `vs.filter (G.adjBool u ·)`.
     have hlen_eq : ((List.range vs.length).filter fun j =>
           G.adjBool (vs.getD i.val 0) (vs.getD j 0)).length =
@@ -1457,7 +1492,7 @@ theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
       have hvs_eq : vs = (List.range vs.length).map (fun j => vs.getD j 0) := by
         apply List.ext_getElem
         · simp
-        · intro k hk1 hk2
+        · intro k hk1 _
           simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk1]
       conv_rhs => rw [hvs_eq, List.filter_map, List.length_map]
       rfl
@@ -1470,11 +1505,11 @@ theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
     exact ⟨hdeg4, htab_len.trans (tableSizeBounded_eq hdeg4)⟩
   · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
       simp [threeSATThreeToGraphicalCE, hguard]
-    have hi0 : i.val = 0 := by
-      have := i.isLt
-      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
-      omega
-    simp [hno, graphicalNoInstance, hi0]
+    revert i
+    rw [hno]
+    intro i
+    exact ⟨by simp [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt],
+      graphicalNoInstance_wellFormed.payoffTable_length i⟩
 
 /-- The graphical game code emitted by `threeSATThreeToGraphicalCE φ` is always well-formed:
 symmetric, duplicate-free, loopless in-bounds neighborhoods with full explicit
@@ -1482,43 +1517,25 @@ symmetric, duplicate-free, loopless in-bounds neighborhoods with full explicit
 theorem threeSATThreeToGraphicalCE_wellFormed (φ : CNF ℕ) :
     (threeSATThreeToGraphicalCE φ).game.WellFormed := by
   by_cases hguard : ThreeSATThree.syntaxCheck φ = true
-  · set inst := SAT.toSparseIndependentSet φ
-    set G := inst.graph
-    set vs := G.distinctVertices
-    have hnum : (threeSATThreeToGraphicalCE φ).game.numPlayers = vs.length := by
-      simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers, inst, G, vs]
-    have hnbr (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
-        (threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val [] =
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i.val 0) (vs.getD j 0) := by
-      have hi : i.val < vs.length := hnum ▸ i.isLt
-      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
-    refine ⟨by simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers],
-        fun i => ⟨fun k hk => ?_, ?_, fun j => ?_,
-        (threeSATThreeToGraphicalCE_full_tables φ i).2⟩⟩
+  · have hnum := threeSATThreeToGraphicalCE_numPlayers_eq hguard
+    have hnbr := threeSATThreeToGraphicalCE_neighbors_getD_eq hguard
+    refine
+      { payoffTables_length := by
+          simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers]
+        neighbors_mem_lt_ne := fun i k hk => ?_
+        neighbors_nodup := fun i => (hnbr i).symm ▸ List.nodup_range.filter _
+        neighbors_symm := fun i j => ?_
+        payoffTable_length := fun i => (threeSATThreeToGraphicalCE_full_tables φ i).2 }
     · rw [hnbr i, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff] at hk
       refine ⟨hnum.symm ▸ hk.1, fun hki => hk.2.ne ?_⟩
       rw [hki]
-    · rw [hnbr i]
-      exact List.nodup_range.filter _
-    · have hi : i.val < vs.length := hnum ▸ i.isLt
-      have hj : j.val < vs.length := hnum ▸ j.isLt
-      rw [hnbr i, hnbr j, List.mem_filter, List.mem_filter, List.mem_range, List.mem_range,
+    · rw [hnbr i, hnbr j, List.mem_filter, List.mem_filter, List.mem_range, List.mem_range,
         Graph.adjBool_eq_true_iff, Graph.adjBool_eq_true_iff]
-      exact ⟨fun h => ⟨hi, h.2.symm⟩, fun h => ⟨hj, h.2.symm⟩⟩
+      exact ⟨fun h => ⟨i.isLt.trans_eq hnum, h.2.symm⟩,
+        fun h => ⟨j.isLt.trans_eq hnum, h.2.symm⟩⟩
   · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
       simp [threeSATThreeToGraphicalCE, hguard]
-    refine ⟨by simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers], fun i => ?_⟩
-    have hi0 : i.val = 0 := by
-      have := i.isLt
-      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
-      omega
-    refine ⟨fun k hk => by simp [hno, graphicalNoInstance, hi0] at hk,
-      by simp [hno, graphicalNoInstance, hi0], fun j => ?_, by simp [hno, graphicalNoInstance, hi0]⟩
-    have hj0 : j.val = 0 := by
-      have := j.isLt
-      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
-      omega
-    simp [hno, graphicalNoInstance, hi0, hj0]
+    exact hno ▸ graphicalNoInstance_wellFormed
 
 /-- Every player in the undirected interaction graph of `threeSATThreeToGraphicalCE φ` has degree
 at most `4`. -/
@@ -1534,27 +1551,15 @@ theorem threeSATThreeToGraphicalCE_payoffs_le_one (φ : CNF ℕ)
     (hv : v ∈ (threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val []) :
     v ≤ 1 := by
   by_cases hguard : ThreeSATThree.syntaxCheck φ = true
-  · set inst := SAT.toSparseIndependentSet φ
-    set G := inst.graph
-    set vs := G.distinctVertices
-    have hi : i.val < vs.length := by
-      simpa [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers, inst, G, vs]
-        using i.isLt
-    have htab : (threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val [] =
-        (List.range (tableSizeBounded
-          ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length)).map
-          fun k => if k = 1 then 1 else 0 := by
-      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
-    rw [htab, List.mem_map] at hv
+  · rw [threeSATThreeToGraphicalCE_payoffTables_getD_eq hguard i, List.mem_map] at hv
     obtain ⟨k, -, rfl⟩ := hv
     split_ifs <;> omega
   · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
       simp [threeSATThreeToGraphicalCE, hguard]
-    have hi0 : i.val = 0 := by
-      have := i.isLt
-      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
-      omega
-    simp only [hno, graphicalNoInstance, hi0, List.getD_eq_getElem?_getD,
+    revert i hv
+    rw [hno]
+    intro i hv
+    simp only [graphicalNoInstance, Nat.lt_one_iff.1 i.isLt, List.getD_eq_getElem?_getD,
       List.getElem?_cons_zero, Option.getD_some, List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl <;> omega
 
@@ -1568,161 +1573,94 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
     set inst := SAT.toSparseIndependentSet φ
     set G := inst.graph
     set vs := G.distinctVertices
-    set n := vs.length
     set y := threeSATThreeToGraphicalCE φ
-    have hmem_3sat : φ ∈ ThreeSATThree ↔ inst ∈ IndependentSet := by
-      rw [SAT.toSparseIndependentSet_mem_iff φ]
-      simp only [ThreeSATThree, Set.mem_ofPred_eq, mem_SAT]
-      exact ⟨fun h => h.2.2, fun h => ⟨hw, ho, h⟩⟩
-    rw [hmem_3sat]
-    have hplayers : y.game.numPlayers = n := by
-      simp [y, threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers,
-        inst, G, vs, n]
-    have hbound_eq : y.welfareBound = inst.m := by
-      simp [y, threeSATThreeToGraphicalCE, hguard, inst]
-    have hnbrs (i : Fin y.game.numPlayers) :
-        y.game.neighbors.getD i.val [] =
-          (List.range n).filter fun j => G.adjBool (vs.getD i.val 0) (vs.getD j 0) := by
-      have hi : i.val < n := by have := i.isLt; omega
-      simp [y, threeSATThreeToGraphicalCE, hguard, inst, G, vs, n, hi]
-    -- Exact payoff characterization for every player `i` and profile `s`:
-    -- `payoff i s = 1` iff `s i = true` and every neighbor `j` of `i` in `G` plays `false`.
+    rw [show (φ ∈ ThreeSATThree) ↔ inst ∈ IndependentSet from
+      ⟨fun h => (SAT.toSparseIndependentSet_mem_iff φ).2 h.2.2,
+        fun h => ⟨hw, ho, (SAT.toSparseIndependentSet_mem_iff φ).1 h⟩⟩]
+    have hplayers := threeSATThreeToGraphicalCE_numPlayers_eq hguard
+    have hbound : y.welfareBound = inst.m := by simp [y, threeSATThreeToGraphicalCE, hguard, inst]
+    -- Exact payoff characterization: `payoff i s = 1` iff `s i = true` and all neighbors play
+    -- `false`.
     have hpayoff (i : Fin y.game.numPlayers) (s : Fin y.game.numPlayers → Bool) :
         y.game.toGraphicalGame.payoff i s =
           if s i = true ∧ ∀ j : Fin y.game.numPlayers,
               G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s j = false
           then 1 else 0 := by
-      have hi : i.val < n := by have := i.isLt; omega
-      rw [BinaryGraphicalGameCode.payoff_toGraphicalGame]
-      have htab : y.game.payoffTables.getD i.val [] =
-          (List.range (tableSizeBounded (y.game.neighbors.getD i.val []).length)).map
-            fun k => if k = 1 then 1 else 0 := by
-        simp [y, threeSATThreeToGraphicalCE, hguard, inst, G, vs, n, hi]
       have hget (idx : ℕ) :
           (y.game.payoffTables.getD i.val []).getD idx 0 = if idx = 1 then 1 else 0 := by
-        rw [htab, List.getD_eq_getElem?_getD]
-        by_cases h1 : idx = 1
-        · subst h1
-          have hlt : 1 < tableSizeBounded (y.game.neighbors.getD i.val []).length :=
-            lt_of_lt_of_le (by decide) (two_le_tableSizeBounded _)
-          rw [List.getElem?_map, List.getElem?_range hlt]
-          simp
-        · by_cases hlt : idx < tableSizeBounded (y.game.neighbors.getD i.val []).length
-          · rw [List.getElem?_map, List.getElem?_range hlt]
-            simp [h1]
-          · rw [List.getElem?_eq_none
-              (by simp only [List.length_map, List.length_range]; omega)]
-            simp [h1]
-      rw [hget]
-      have hcond :
-          (bitsToNat (s i :: (y.game.neighbors.getD i.val []).map fun k =>
-            if hk : k < y.game.numPlayers then s ⟨k, hk⟩ else false) = 1) ↔
-          (s i = true ∧ ∀ j : Fin y.game.numPlayers,
-            G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s j = false) := by
-        rw [bitsToNat_eq_one_iff]
-        refine and_congr_right fun _ => ?_
-        constructor
-        · intro h j hadj
-          have hj : j.val < n := by rw [← hplayers]; exact j.isLt
-          have hmem : j.val ∈ y.game.neighbors.getD i.val [] := by
-            rw [hnbrs i, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff]
-            exact ⟨hj, hadj⟩
-          have hmap : (if hk : j.val < y.game.numPlayers then s ⟨j.val, hk⟩ else false) ∈
-              (y.game.neighbors.getD i.val []).map
-                (fun k => if hk : k < y.game.numPlayers then s ⟨k, hk⟩ else false) :=
-            List.mem_map_of_mem hmem
-          simpa only [dite_eq_left j.isLt, Fin.eta] using h _ hmap
-        · intro h b hb
-          obtain ⟨k, hk_mem, rfl⟩ := List.mem_map.1 hb
-          rw [hnbrs i, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff] at hk_mem
-          have hk' : k < y.game.numPlayers := by rw [hplayers]; exact hk_mem.1
-          rw [dite_eq_left hk']
-          exact h ⟨k, hk'⟩ hk_mem.2
-      by_cases h : bitsToNat (s i :: (y.game.neighbors.getD i.val []).map fun k =>
-          if hk : k < y.game.numPlayers then s ⟨k, hk⟩ else false) = 1
-      · rw [ite_eq_left h, ite_eq_left (hcond.1 h)]
-        simp
-      · rw [ite_eq_right h, ite_eq_right (mt hcond.2 h)]
-        simp
+        rw [threeSATThreeToGraphicalCE_payoffTables_getD_eq hguard i,
+          List.getD_eq_getElem?_getD (l := List.map _ _), List.getElem?_map]
+        rcases lt_or_ge idx (tableSizeBounded _) with hlt | hge
+        · exact congrArg (Option.getD · 0) (congrArg (Option.map _) (List.getElem?_range hlt))
+        · rw [List.getElem?_eq_none (by rwa [List.length_range])]
+          exact (ite_eq_right (Nat.ne_of_gt
+            (lt_of_lt_of_le (by decide) ((two_le_tableSizeBounded _).trans hge)))).symm
+      rw [BinaryGraphicalGameCode.payoff_toGraphicalGame, hget]
+      simp only [Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+      refine if_congr (Iff.trans (bitsToNat_eq_one_iff _ _) (and_congr_right fun _ => ?_)) rfl rfl
+      rw [threeSATThreeToGraphicalCE_neighbors_getD_eq hguard i]
+      simp only [List.mem_map, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff]
+      constructor
+      · intro h j hadj
+        simpa only [dite_eq_left j.isLt, Fin.eta] using
+          h _ ⟨j.val, ⟨j.isLt.trans_eq hplayers, hadj⟩, rfl⟩
+      · rintro h _ ⟨k, ⟨hk, hadj⟩, rfl⟩
+        have hk' : k < y.game.numPlayers := hk.trans_eq hplayers.symm
+        rw [dite_eq_left hk']
+        exact h ⟨k, hk'⟩ hadj
     constructor
-    · -- Soundness: any distribution with expected welfare ≥ `inst.m` has a profile with welfare ≥
-      -- `inst.m`, whose earning vertices form an independent set of size ≥ `inst.m`.
+    · -- Soundness: some profile attains welfare ≥ `inst.m`, giving an independent set of size ≥ `m`
       rintro ⟨-, σ, -, hge⟩
-      rw [hbound_eq] at hge
       obtain ⟨s, hs_ge⟩ := exists_ge_of_le_sum σ
-        (fun s => ∑ i : Fin y.game.numPlayers, y.game.toGraphicalGame.payoff i s) hge
+        (fun s => ∑ i : Fin y.game.numPlayers, y.game.toGraphicalGame.payoff i s) (hbound ▸ hge)
       let W : Finset (Fin y.game.numPlayers) := univ.filter fun i =>
         s i = true ∧ ∀ j : Fin y.game.numPlayers,
           G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s j = false
-      have hsum_W : (∑ i : Fin y.game.numPlayers, y.game.toGraphicalGame.payoff i s) =
-          (W.card : ℝ) := by
-        simp_rw [hpayoff]
-        rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
-      rw [hsum_W] at hs_ge
-      have hW_card : inst.m ≤ W.card := by exact_mod_cast hs_ge
+      simp_rw [hpayoff] at hs_ge
+      rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one] at hs_ge
       refine mem_IndependentSet_of_positions (A := W.map Fin.valEmbedding)
-        (fun a ha => ?_) (by rwa [card_map]) ?_
-      · obtain ⟨i, -, rfl⟩ := mem_map.1 ha
-        exact i.isLt.trans_eq hplayers
-      · simp only [mem_map, Fin.valEmbedding_apply]
-        rintro _ ⟨i₁, hi₁, rfl⟩ _ ⟨i₂, hi₂, rfl⟩ hadj
-        have h1 := (mem_filter.1 hi₁).2.2 i₂ hadj
-        have h2 := (mem_filter.1 hi₂).2.1
-        simp [h1] at h2
-    · -- Completeness: a maximum independent set yields a pure Nash equilibrium (hence CE) with
-      -- welfare `G.indepNum ≥ inst.m`.
+        (fun _ ha => (mem_map.1 ha).elim fun i ⟨_, h⟩ => h ▸ i.isLt.trans_eq hplayers)
+        ((card_map _).symm ▸ Nat.cast_le.1 hs_ge) ?_
+      simp only [mem_map, Fin.valEmbedding_apply]
+      rintro _ ⟨i₁, hi₁, rfl⟩ _ ⟨i₂, hi₂, rfl⟩ hadj
+      exact Bool.false_ne_true (((mem_filter.1 hi₁).2.2 i₂ hadj).symm.trans (mem_filter.1 hi₂).2.1)
+    · -- Completeness: a maximum independent set yields a pure Nash (hence CE) of welfare `α(G)`.
       intro hinst
-      have hm_le : inst.m ≤ G.indepNum := Graph.le_indepNum_iff.2 hinst
       obtain ⟨A, hAn, hAcard, hind, hmax⟩ := exists_maximum_indep_positions G
       let s_max : Fin y.game.numPlayers → Bool := fun i => decide (i.val ∈ A)
       have hpay_smax (i : Fin y.game.numPlayers) :
           y.game.toGraphicalGame.payoff i s_max = if i.val ∈ A then 1 else 0 := by
         rw [hpayoff]
-        by_cases hm : i.val ∈ A
-        · have hall : ∀ j : Fin y.game.numPlayers,
-              G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) → s_max j = false :=
-            fun j hadj => decide_eq_false fun hj => hind _ hm _ hj hadj
-          rw [ite_eq_left ⟨decide_eq_true hm, hall⟩, ite_eq_left hm]
-        · rw [ite_eq_right (fun h => hm (of_decide_eq_true h.1)), ite_eq_right hm]
+        refine if_congr ⟨fun h => of_decide_eq_true h.1, fun hm =>
+          ⟨decide_eq_true hm, fun j hadj => decide_eq_false fun hj => hind _ hm _ hj hadj⟩⟩ rfl rfl
       have hpure : y.game.toGraphicalGame.toCostGame.IsPureNash s_max := by
         intro i a
-        simp only [GraphicalGame.toCostGame_cost, neg_le_neg_iff]
-        rw [hpay_smax i, hpayoff]
+        simp only [GraphicalGame.toCostGame_cost, neg_le_neg_iff, hpay_smax i, hpayoff]
         by_cases hm : i.val ∈ A
-        · simp only [hm, ↓reduceIte]
+        · rw [ite_eq_left hm]
           split_ifs <;> norm_num
-        · simp only [hm, ↓reduceIte]
-          -- By maximality, `i` has a neighbor `j ∈ A`, so deviating to `true` still pays `0`.
-          obtain ⟨j, hj, hadj⟩ := hmax i (i.isLt.trans_eq hplayers) hm
-          let j' : Fin y.game.numPlayers := ⟨j, (hAn j hj).trans_eq hplayers.symm⟩
-          have hij_ne : j' ≠ i := fun h => hadj.ne (by rw [← h])
-          have hnot_all : ¬ ∀ k : Fin y.game.numPlayers,
-              G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD k.val 0) →
-                update s_max i a k = false := fun h => by
-            have := h j' hadj
-            rw [update_of_ne hij_ne] at this
-            simp [s_max, j', hj] at this
-          rw [ite_eq_right (fun h => hnot_all h.2)]
+        · obtain ⟨j, hj, hadj⟩ := hmax i (i.isLt.trans_eq hplayers) hm
+          rw [ite_eq_right hm, ite_eq_right fun h => by
+            have h0 := h.2 ⟨j, (hAn j hj).trans_eq hplayers.symm⟩ hadj
+            rw [update_of_ne fun heq => hadj.ne (by rw [← heq])] at h0
+            simp [s_max, hj] at h0]
       refine ⟨threeSATThreeToGraphicalCE_wellFormed φ, Convexity.StdSimplex.single s_max,
         hpure.isCorrelatedEquilibrium, ?_⟩
       rw [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index (zero_mul _), one_mul,
-        hbound_eq]
+        hbound]
       simp_rw [hpay_smax]
-      rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one, ← card_map Fin.valEmbedding]
-      have hfilt : (univ.filter fun i : Fin y.game.numPlayers => i.val ∈ A).map
-          Fin.valEmbedding = A := by
-        ext k
-        simp only [mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply]
-        exact ⟨fun ⟨i, hi, hk⟩ => hk ▸ hi,
-          fun hk => ⟨⟨k, (hAn k hk).trans_eq hplayers.symm⟩, hk, rfl⟩⟩
-      rw [hfilt, hAcard]
-      exact_mod_cast hm_le
-  · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
-      simp [threeSATThreeToGraphicalCE, hguard]
-    rw [hno]
-    refine ⟨fun h => (graphicalNoInstance_notMem h).elim, fun h3 => ?_⟩
-    exfalso
-    exact hguard ((ThreeSATThree.syntaxCheck_iff φ).2 ⟨h3.1, h3.2.1⟩)
+      rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one, ← card_map Fin.valEmbedding,
+        show (univ.filter fun i : Fin y.game.numPlayers => i.val ∈ A).map Fin.valEmbedding = A by
+          ext k
+          simp only [mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply]
+          exact ⟨fun ⟨_, hi, hk⟩ => hk ▸ hi,
+            fun hk => ⟨⟨k, (hAn k hk).trans_eq hplayers.symm⟩, hk, rfl⟩⟩,
+        hAcard]
+      exact_mod_cast Graph.le_indepNum_iff.2 hinst
+  · rw [show threeSATThreeToGraphicalCE φ = graphicalNoInstance by
+      simp [threeSATThreeToGraphicalCE, hguard]]
+    exact ⟨fun h => (graphicalNoInstance_notMem h).elim,
+      fun h3 => absurd ((ThreeSATThree.syntaxCheck_iff φ).2 ⟨h3.1, h3.2.1⟩) hguard⟩
 
 /-- `tableSizeBounded` is computable in polynomial time. -/
 @[fun_prop]
@@ -1746,8 +1684,8 @@ theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe :
   ⟨threeSATThreeToGraphicalCE, computableInPolyTime_threeSATThreeToGraphicalCE,
     fun φ => (threeSATThreeToGraphicalCE_mem_iff φ).symm⟩
 
-/-- **Finding a maximum-social-welfare correlated equilibrium in well-formed graphical games is
-`NP`-hard** ([Papadimitriou2007], Section 2.7.2, Theorem 2.7, p. 49). -/
+/-- Finding a maximum-social-welfare correlated equilibrium in well-formed binary graphical games
+is `NP`-hard, via a polynomial-time many-one reduction from `ThreeSATThree`. -/
 theorem BinaryGraphicalHasCorrelatedWelfareGe_npHard :
     NPHard encBinaryGraphicalCorrelatedWelfareInstance BinaryGraphicalHasCorrelatedWelfareGe :=
   ThreeSATThree_npHard.trans polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe
@@ -1770,9 +1708,9 @@ theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalDegFourZeroOneHasCorrelat
   ⟨threeSATThreeToGraphicalCE, computableInPolyTime_threeSATThreeToGraphicalCE,
     fun φ => (threeSATThreeToGraphicalCE_mem_degFourZeroOne_iff φ).symm⟩
 
-/-- **Finding a maximum-social-welfare correlated equilibrium in degree-`≤ 4` `{0, 1}`-payoff
-well-formed binary graphical games is `NP`-hard** ([Papadimitriou2007], Section 2.7.2,
-Theorem 2.7, p. 49). -/
+/-- Finding a maximum-social-welfare correlated equilibrium in degree-`≤ 4` `{0, 1}`-payoff
+well-formed binary graphical games is `NP`-hard, via a polynomial-time many-one reduction from
+`ThreeSATThree`. -/
 theorem BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe_npHard :
     NPHard encBinaryGraphicalCorrelatedWelfareInstance
       BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :=
