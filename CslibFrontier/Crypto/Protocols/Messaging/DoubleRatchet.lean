@@ -625,58 +625,17 @@ abbrev WordPCSAdversary : Type := ℕ → WordPCSView → ProbComp Bool
 @[expose] def WordPCSAdversary.IsPPT (A : WordPCSAdversary) : Prop :=
   IsPPTOn (encProd encUnary encWordPCSView) encBool (fun p => A p.1 p.2)
 
-private theorem twoTwoBitTags_inj {b₀ b₁ c₀ c₁ : Bool} (hne : (b₀, b₁) ≠ (c₀, c₁)) :
-    Function.Injective (fun i : Fin 2 =>
-      match i with
-      | ⟨0, _⟩ => BitString.ofList 2 [b₀, b₁]
-      | ⟨1, _⟩ => BitString.ofList 2 [c₀, c₁]) := by
-  intro a b h
-  fin_cases a <;> fin_cases b
-  · rfl
-  · exact absurd (Prod.ext (congrFun h 0) (congrFun h 1)) hne
-  · exact absurd (Prod.ext (congrFun h 0) (congrFun h 1)).symm hne
-  · rfl
-
-private def twoTwoBitTags (b₀ b₁ c₀ c₁ : Bool) (hne : (b₀, b₁) ≠ (c₀, c₁)) :
-    Fin 2 ↪ BitString 2 where
-  toFun
-    | ⟨0, _⟩ => BitString.ofList 2 [b₀, b₁]
-    | ⟨1, _⟩ => BitString.ofList 2 [c₀, c₁]
-  inj' := twoTwoBitTags_inj hne
-
-private theorem prgFromPRF_twoTwoBitTags_split {kdf : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length)
-    {b₀ b₁ c₀ c₁ : Bool} (hne : (b₀, b₁) ≠ (c₀, c₁))
-    {n : ℕ} {seed : List Bool} (hseed : seed.length = n) :
-    let w := prgFromPRF kdf (fun _ => 2) (fun _ => 2)
-      (fun _ => twoTwoBitTags b₀ b₁ c₀ c₁ hne) seed
-    w.take n = kdf seed [b₀, b₁] ∧ w.drop n = kdf seed [c₀, c₁] := by
-  have h0 : (kdf seed [b₀, b₁]).length = n := by
-    simpa [hseed] using hlen seed [b₀, b₁] rfl
-  have hw : prgFromPRF kdf (fun _ => 2) (fun _ => 2)
-      (fun _ => twoTwoBitTags b₀ b₁ c₀ c₁ hne) seed =
-      kdf seed [b₀, b₁] ++ kdf seed [c₀, c₁] := by
-    have ht0 : List.ofFn (twoTwoBitTags b₀ b₁ c₀ c₁ hne 0) = [b₀, b₁] :=
-      BitString.ofFn_ofList (n := 2) rfl
-    have ht1 : List.ofFn (twoTwoBitTags b₀ b₁ c₀ c₁ hne 1) = [c₀, c₁] :=
-      BitString.ofFn_ofList (n := 2) rfl
-    have h2 (f : Fin 2 → List Bool) : List.ofFn f = [f 0, f 1] := by
-      simp [List.ofFn_succ]
-    simp only [prgFromPRF, h2, ht0, ht1, List.map_cons, List.map_nil, List.flatten_cons,
-      List.flatten_nil, List.append_nil]
-  exact ⟨by rw [hw, List.take_left' h0], by rw [hw, List.drop_left' h0]⟩
-
 private theorem indistinguishable_twoTwoBitPRF {kdf : List Bool → List Bool → List Bool}
     (hkdf : PseudorandomFunctionOver (fun _ => 2) id kdf)
-    {b₀ b₁ c₀ c₁ : Bool} (hne : (b₀, b₁) ≠ (c₀, c₁)) :
+    (t₁ t₂ : List Bool) (h1 : t₁.length = 2) (h2 : t₂.length = 2) (hne : t₁ ≠ t₂) :
     Game.Indistinguishable
       (fun A n => distinguishingGame
         (generatorEnsemble (prgFromPRF kdf (fun _ => 2) (fun _ => 2)
-          (fun _ => twoTwoBitTags b₀ b₁ c₀ c₁ hne)) n) (A n))
+          (fun _ => pairCtxTags t₁ t₂ h1 h2 hne)) n) (A n))
       (fun A n => distinguishingGame (BitString.uniformList (2 * n)) (A n))
       (IsPPT encBool) := fun A hA => by
   simpa only [id_eq] using indistinguishable_prgFromPRF hkdf
-    (fun _ => twoTwoBitTags b₀ b₁ c₀ c₁ hne) (ComputableInPolyTime.const _)
+    (fun _ => pairCtxTags t₁ t₂ h1 h2 hne) (ComputableInPolyTime.const _)
     ComputableInPolyTime.id' A hA
 
 section WordLevel
@@ -899,15 +858,15 @@ private theorem eval_wordFSExtractIdeal_eq_expandPRG {expandKDF}
         let y ← BitString.sampleList n
         wordFSPost expandKDF chainKDF useIdeal A n p.1 y) =
       distinguishingGame (generatorEnsemble (prgFromPRF expandKDF (fun _ => 2) (fun _ => 2)
-        (fun _ => twoTwoBitTags false false false true (by decide))) n)
+        (fun _ => pairCtxTags [false, false] [false, true] rfl rfl (by decide))) n)
         (wordFSExpandPost keyGen encaps chainKDF useIdeal A n) := by
   simp only [wordFSSampleQ, wordFSPost, distinguishingGame_eq_bind, generatorEnsemble,
     wordFSExpandPost, pmf_norm, BitString.eval_sampleList]
   symm
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_).trans (by pmf_swap)
-  obtain ⟨h0, h1⟩ := prgFromPRF_twoTwoBitTags_split hlen
-    (by decide : (false, false) ≠ (false, true))
-    (BitString.length_of_mem_support_uniformList hseed)
+  obtain ⟨h0, h1⟩ := prgFromPRF_pairCtxTags_split (ctxLen := fun _ => 2) hlen
+    (fun _ => (rfl : [false, false].length = 2)) (fun _ => (rfl : [false, true].length = 2))
+    (fun _ => by decide) (BitString.length_of_mem_support_uniformList hseed)
   cases useIdeal <;> simp only [h0, h1, Bool.false_eq_true, ↓reduceIte, Bool.cond_false,
     Bool.cond_true, pmf_norm]
 
@@ -926,20 +885,20 @@ private theorem eval_wordFSExpandUniform_eq_chainPRG {chainKDF}
     distinguishingGame (BitString.uniformList (2 * n))
         (wordFSExpandPost keyGen encaps chainKDF useIdeal A n) =
       distinguishingGame (generatorEnsemble (prgFromPRF chainKDF (fun _ => 2) (fun _ => 2)
-        (fun _ => twoTwoBitTags false true true false (by decide))) n)
+        (fun _ => pairCtxTags [false, true] [true, false] rfl rfl (by decide))) n)
         (wordFSChainPost keyGen encaps useIdeal A n) := by
   simp only [distinguishingGame_eq_bind, generatorEnsemble, wordFSExpandPost, wordFSChainPost,
     wordChainKDF, pmf_norm, BitString.eval_sampleList]
-  rw [show 2 * n = n + n by omega, BitString.uniformList_bind_split n n (fun rk1 ckInit =>
+  rw [show 2 * n = n + n by omega, BitString.uniformList_bind_split n n fun rk1 ckInit =>
       (ProbComp.eval (keyGen n)).bind fun a => (ProbComp.eval (encaps n a.1)).bind fun b =>
-        (ProbComp.eval (keyGen n)).bind fun c =>
-          (ProbComp.eval (cond useIdeal (BitString.sampleList n)
-            (pure (chainKDF ckInit [true, false])))).bind fun chal =>
-              ProbComp.eval (A n ⟨a.1, b.2, c.1, c.2, rk1, chainKDF ckInit [false, true], chal⟩)),
+        (ProbComp.eval (keyGen n)).bind fun c => (ProbComp.eval (cond useIdeal
+          (BitString.sampleList n) (pure (chainKDF ckInit [true, false])))).bind fun chal =>
+          ProbComp.eval (A n ⟨a.1, b.2, c.1, c.2, rk1, chainKDF ckInit [false, true], chal⟩),
     PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
-  obtain ⟨h0, h1⟩ := prgFromPRF_twoTwoBitTags_split hlen (by decide : (false, true) ≠ (true, false))
-    (BitString.length_of_mem_support_uniformList hseed)
+  obtain ⟨h0, h1⟩ := prgFromPRF_pairCtxTags_split (ctxLen := fun _ => 2) hlen
+    (fun _ => (rfl : [false, true].length = 2)) (fun _ => (rfl : [true, false].length = 2))
+    (fun _ => by decide) (BitString.length_of_mem_support_uniformList hseed)
   simp only [h0, h1]
   pmf_swap
 
@@ -983,19 +942,19 @@ theorem wordDoubleRatchet_passiveOneEpochFS_step {keyGen encaps rootExtract expa
       p.2.length = n := fun n p hp => by
     supp_cases hp [wordFSSampleQ] with ⟨keys0, hkeys0, enc0, henc0, _, _, rfl⟩
     exact hEncLen n keys0 hkeys0 enc0 henc0
-  have hexpPRG :=
-    indistinguishable_twoTwoBitPRF hexpandKDF (by decide : (false, false) ≠ (false, true))
-  have hchPRG :=
-    indistinguishable_twoTwoBitPRF hchainKDF (by decide : (false, true) ≠ (true, false))
+  have hexpPRG := indistinguishable_twoTwoBitPRF hexpandKDF [false, false] [false, true]
+    rfl rfl (by decide)
+  have hchPRG := indistinguishable_twoTwoBitPRF hchainKDF [false, true] [true, false]
+    rfl rfl (by decide)
   let G0 (b : Bool) (A : WordFSAdversary) (n : ℕ) :=
     ProbComp.eval (wordFSGame keyGen encaps rootExtract expandKDF chainKDF b A n)
   let G1 (b : Bool) (A : WordFSAdversary) (n : ℕ) :=
     distinguishingGame (generatorEnsemble (prgFromPRF expandKDF (fun _ => 2) (fun _ => 2)
-      (fun _ => twoTwoBitTags false false false true (by decide))) n)
+      (fun _ => pairCtxTags [false, false] [false, true] rfl rfl (by decide))) n)
       (wordFSExpandPost keyGen encaps chainKDF b A n)
   let G2 (b : Bool) (A : WordFSAdversary) (n : ℕ) :=
     distinguishingGame (generatorEnsemble (prgFromPRF chainKDF (fun _ => 2) (fun _ => 2)
-      (fun _ => twoTwoBitTags false true true false (by decide))) n)
+      (fun _ => pairCtxTags [false, true] [true, false] rfl rfl (by decide))) n)
       (wordFSChainPost keyGen encaps b A n)
   let G3 (b : Bool) (A : WordFSAdversary) (n : ℕ) :=
     distinguishingGame (BitString.uniformList (2 * n)) (wordFSChainPost keyGen encaps b A n)
@@ -1254,14 +1213,15 @@ private theorem eval_wordPCSCkInitUniform_eq_chainPRG {chainKDF}
     distinguishingGame (BitString.uniformList n)
         (wordPCSCkInitPost keyGen encaps expandKDF chainKDF useIdeal A n) =
       distinguishingGame (generatorEnsemble (prgFromPRF chainKDF (fun _ => 2) (fun _ => 2)
-        (fun _ => twoTwoBitTags false true true false (by decide))) n)
+        (fun _ => pairCtxTags [false, true] [true, false] rfl rfl (by decide))) n)
         (wordPCSChainPost keyGen encaps expandKDF useIdeal A n) := by
   simp only [distinguishingGame_eq_bind, generatorEnsemble, wordPCSCkInitPost, wordPCSChainPost,
     wordChainKDF, pmf_norm, BitString.eval_sampleList]
   symm
   refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
-  obtain ⟨h0, h1⟩ := prgFromPRF_twoTwoBitTags_split hlen (by decide : (false, true) ≠ (true, false))
-    (BitString.length_of_mem_support_uniformList hseed)
+  obtain ⟨h0, h1⟩ := prgFromPRF_pairCtxTags_split (ctxLen := fun _ => 2) hlen
+    (fun _ => (rfl : [false, true].length = 2)) (fun _ => (rfl : [true, false].length = 2))
+    (fun _ => by decide) (BitString.length_of_mem_support_uniformList hseed)
   cases useIdeal <;> simp only [h0, h1, Bool.false_eq_true, ↓reduceIte, pmf_norm]
 
 private theorem eval_wordPCSChainUniform_eq (A : WordPCSAdversary) (n : ℕ) :
@@ -1316,7 +1276,7 @@ theorem wordDoubleRatchet_passiveOneEpochPCS_step {keyGen encaps rootExtract exp
       (wordPCSCkInitPost keyGen encaps expandKDF chainKDF b A n)
   let G3 (b : Bool) (A : WordPCSAdversary) (n : ℕ) :=
     distinguishingGame (generatorEnsemble (prgFromPRF chainKDF (fun _ => 2) (fun _ => 2)
-      (fun _ => twoTwoBitTags false true true false (by decide))) n)
+      (fun _ => pairCtxTags [false, true] [true, false] rfl rfl (by decide))) n)
       (wordPCSChainPost keyGen encaps expandKDF b A n)
   let G4 (b : Bool) (A : WordPCSAdversary) (n : ℕ) :=
     distinguishingGame (BitString.uniformList (2 * n))
@@ -1340,7 +1300,7 @@ theorem wordDoubleRatchet_passiveOneEpochPCS_step {keyGen encaps rootExtract exp
           simp only [G2, G3,
             eval_wordPCSCkInitUniform_eq_chainPRG keyGen encaps expandKDF hchainKDF.length_eq]
     exact ((h1.trans h2).trans h3).trans fun A hA =>
-      indistinguishable_twoTwoBitPRF hchainKDF (by decide : (false, true) ≠ (true, false)) _
+      indistinguishable_twoTwoBitPRF hchainKDF [false, true] [true, false] rfl rfl (by decide) _
         (isPPT_wordPCSChainPost hkeyGen hencaps hexpandKDF.polyTime b hA)
   have hmid : Game.Indistinguishable (G4 false) (G4 true) WordPCSAdversary.IsPPT := fun A _ =>
     negligible_zero.congr fun n => by

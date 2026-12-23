@@ -366,30 +366,6 @@ def wordMLSSchedule {GroupId TreeHash TranscriptHash : Type}
     ⟨expandKDF epochSec.val [true, false], by
       simpa [epochSec.property] using hexpandLen epochSec.val [true, false] rfl⟩
 
-private def pairCtxTags {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
-    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
-    Fin 2 ↪ BitString ctxLen where
-  toFun
-    | ⟨0, _⟩ => BitString.ofList ctxLen ctx₁
-    | ⟨1, _⟩ => BitString.ofList ctxLen ctx₂
-  inj' := by
-    intro a b h
-    have hneBit : BitString.ofList ctxLen ctx₁ ≠ BitString.ofList ctxLen ctx₂ := fun heq =>
-      hne (by rw [← BitString.ofFn_ofList h1, ← BitString.ofFn_ofList h2, heq])
-    fin_cases a <;> fin_cases b
-    · rfl
-    · exact absurd h hneBit
-    · exact absurd h.symm hneBit
-    · rfl
-
-private theorem pairCtxTags_zero {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
-    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
-    pairCtxTags ctx₁ ctx₂ h1 h2 hne 0 = BitString.ofList ctxLen ctx₁ := rfl
-
-private theorem pairCtxTags_one {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
-    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
-    pairCtxTags ctx₁ ctx₂ h1 h2 hne (Fin.succ 0) = BitString.ofList ctxLen ctx₂ := rfl
-
 /-- Adversary view in the word-level MLS epoch Forward Secrecy game. -/
 structure MLSEpochFSView where
   /-- Compromised epoch `confirmation_key`. -/
@@ -1026,8 +1002,9 @@ theorem mls_groupContext_twoContextSep_step
     have heq : (fun n => List.ofFn fun i : Fin 2 => List.ofFn (tags n i)) =
         fun n => [ctx₁ n, ctx₂ n] := by
       funext n
-      rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_zero, pairCtxTags_zero, pairCtxTags_one,
-        BitString.ofFn_ofList (h1 n), BitString.ofFn_ofList (h2 n)]
+      rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_zero, Fin.succ_zero_eq_one,
+        pairCtxTags_zero, pairCtxTags_one, BitString.ofFn_ofList (h1 n),
+        BitString.ofFn_ofList (h2 n)]
     rw [heq]
     realize_ppt
   have hprg := indistinguishable_prgFromPRF hctxKDF tags hxPoly ComputableInPolyTime.id'
@@ -1041,15 +1018,8 @@ theorem mls_groupContext_twoContextSep_step
       generatorEnsemble, pmf_norm, BitString.eval_sampleList]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
     have hseedLen := BitString.length_of_mem_support_uniformList hseed
-    have hw : prgFromPRF ctxKDF (fun _ => 2) ctxLen tags seed =
-        ctxKDF seed (ctx₁ n) ++ ctxKDF seed (ctx₂ n) := by
-      rw [prgFromPRF, hseedLen, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero,
-        pairCtxTags_zero, pairCtxTags_one,
-        BitString.ofFn_ofList (h1 n), BitString.ofFn_ofList (h2 n)]
-      simp
-    have hl1 : (ctxKDF seed (ctx₁ n)).length = n := by
-      simpa [hseedLen] using hctxKDF.length_eq seed (ctx₁ n) (by simpa [hseedLen] using h1 n)
-    rw [hw, List.take_left' hl1, List.drop_left' hl1]
+    obtain ⟨h0, h1'⟩ := prgFromPRF_pairCtxTags_split hctxKDF.length_eq h1 h2 hne hseedLen
+    rw [h0, h1']
   have hideal : ProbComp.eval (mlsContextSepIdealGame A n) =
       distinguishingGame (BitString.uniformList (2 * n)) (mlsContextSepPostproc A n) := by
     simp only [mlsContextSepIdealGame, mlsContextSepPostproc, distinguishingGame_eq_bind,

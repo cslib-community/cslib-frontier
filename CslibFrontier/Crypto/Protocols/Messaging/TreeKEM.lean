@@ -730,17 +730,19 @@ the broadcast `TreeCommit`. -/
   return (nextSt, ⟨upd, S.deriveCommitSecret (pathSecretAt S s0 h)⟩)
 
 /-- Process an incoming `UpdatePath` from `upd.sender` using member `st`'s local private state:
-decrypts the copath ciphertext targeted at its populated ancestor using `st.priv`, verifies
-`upd.pathPublicKeys` on all shared ancestors, installs `upd.pathPublicKeys` into the public tree,
-updates `st.priv` on shared ancestors, and returns the updated `MemberState` paired with the
-derived root commit secret. -/
+decrypts the copath ciphertext targeted at its populated ancestor in the copath resolution using
+`st.priv`, verifies `upd.pathPublicKeys` on all shared ancestors, installs `upd.pathPublicKeys`
+into the public tree, updates `st.priv` on shared ancestors, and returns the updated `MemberState`
+paired with the derived root commit secret. -/
 @[expose] def treeKEMProcessCommit [DecidableEq PK] (st : MemberState h PK SK Secret)
     (upd : UpdatePath h PK CT) : Option (MemberState h PK SK Secret × Secret) :=
   if hne : upd.sender = st.priv.leaf then none
   else
     let k := lcaLevel upd.sender st.priv.leaf
+    let res := resolution st.tree (copathNode upd.sender k (lcaLevel_lt hne))
     ((upd.copathCiphertexts k (lcaLevel_lt hne)).find?
-      (fun e => decide (isAncestor e.targetPos (leafPos st.priv.leaf)))).bind fun entry =>
+      (fun e => decide (isAncestor e.targetPos (leafPos st.priv.leaf) ∧ e.targetPos ∈ res))).bind
+      fun entry =>
       (st.priv.directSecret entry.targetPos.level entry.targetPos.level_le).bind fun ns =>
         (S.decryptPathSecret ns.secretKey entry.ciphertext).bind fun sec =>
           if checkSharedPathPublicKeys S upd k sec then
@@ -958,15 +960,17 @@ private theorem processCommit_of_mem_resolution [DecidableEq PK] (hS : S.Correct
   have hk : k < h := lcaLevel_lt hne
   obtain ⟨hall, hex⟩ := encryptCopathLevels_spec sender s0 h le_rfl cts hcts k hk
   obtain ⟨e₀, he₀, hpos₀⟩ := hex q hqRes (mem_resolution_spec senderSt.tree hqRes).1
-  have hfindSome : (cts k hk).find? (fun e => decide (isAncestor e.targetPos (leafPos member)))
-      ≠ none := by
+  have hfindSome : (cts k hk).find?
+      (fun e => decide (isAncestor e.targetPos (leafPos member) ∧
+        e.targetPos ∈ resolution memberSt.tree (copathNode sender k hk))) ≠ none := by
     rw [ne_eq, List.find?_eq_none]
     push Not
-    exact ⟨e₀, he₀, by simp [hpos₀, hqAnc]⟩
+    exact ⟨e₀, he₀, by simpa only [hpos₀, hqAnc, htree, true_and, decide_eq_true_eq] using hqRes⟩
   obtain ⟨entry, hentry⟩ := Option.ne_none_iff_exists'.mp hfindSome
   obtain ⟨pk, hpkNode, hctSupp⟩ := hall entry (List.mem_of_find?_eq_some hentry)
   have hentryAnc : isAncestor entry.targetPos (leafPos member) := by
-    simpa only [decide_eq_true_eq] using List.find?_some hentry
+    have hsome := List.find?_some hentry
+    exact (decide_eq_true_eq.mp hsome).1
   have hentryPos :
       entry.targetPos = directNode member entry.targetPos.level entry.targetPos.level_le :=
     eq_directNode_of_isAncestor_leafPos hentryAnc
@@ -994,17 +998,10 @@ private theorem processCommit_of_mem_resolution [DecidableEq PK] (hS : S.Correct
         S.deriveCommitSecret (pathSecretAt S s0 h)) := by
     unfold treeKEMProcessCommit
     rw [dite_eq_right hne]
-    change ((cts k hk).find? (fun e => decide (isAncestor e.targetPos (leafPos member)))).bind
-      (fun entry => (memberSt.priv.directSecret entry.targetPos.level entry.targetPos.level_le).bind
-        fun ns => (S.decryptPathSecret ns.secretKey entry.ciphertext).bind fun sec =>
-          if checkSharedPathPublicKeys S upd k sec = true then
-            some (MemberState.mk (applyUpdatePathPublic memberSt.tree upd)
-              (applyUpdateReceiverPrivate S memberSt.priv k sec),
-              S.deriveCommitSecret (S.derivePathSecret^[h - (k + 1)] sec))
-          else none) = _
-    rw [hentry, Option.bind_some, hns, Option.bind_some, hdec, Option.bind_some,
-      ite_eq_left hcheck, iterate_derivePathSecret_pathSecretAt,
-      show k + 1 + (h - (k + 1)) = h by omega]
+    simp only [show upd.sender = sender from rfl, show memberSt.priv.leaf = member from rfl,
+      show lcaLevel sender member = k from rfl, show upd.copathCiphertexts = cts from rfl,
+      hentry, Option.bind_some, hns, hdec, ite_eq_left hcheck,
+      iterate_derivePathSecret_pathSecretAt, show k + 1 + (h - (k + 1)) = h by omega]
   refine ⟨⟨_, hproc, by rw [htree], treeKEM_processCommit_preserves_invariant hinv hproc⟩, ?_⟩
   exact memberInvariant_applyUpdateSender (tree := senderSt.tree) sender s0
 

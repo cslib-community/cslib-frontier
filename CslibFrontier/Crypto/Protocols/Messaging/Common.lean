@@ -16,20 +16,21 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Shared Word-Level Helpers for Secure Messaging Protocols
 
-Domain-separation tag embeddings (`threeTwoBitTags`), PRF-to-PRG slicing
-(`prgFromPRF_threeTwoBitTags_split`), single-query and iterated 2-bit-labeled PRF
-indistinguishability (`indistinguishable_singleQueryPRF`, `indistinguishable_twoBitPRF`,
-`indistinguishable_iterate_twoBitPRF`), randomized-input single-query PRF extraction reductions
-(`singleQueryPRFOracleDistinguisher`, `isOraclePPT_singleQueryPRFOracleDistinguisher`,
-`negligible_singleQueryExtractPRF_of_badLen`, `negligible_singleQueryExtractPRF`), and shared
-concrete word-level KEM witnesses
+Domain-separation tag embeddings (`pairCtxTags`, `threeTwoBitTags`), PRF-to-PRG slicing
+(`prgFromPRF_pairCtxTags_split`, `prgFromPRF_threeTwoBitTags_split`), single-query and iterated
+2-bit-labeled PRF indistinguishability (`indistinguishable_singleQueryPRF`,
+`indistinguishable_twoBitPRF`, `indistinguishable_iterate_twoBitPRF`), randomized-input
+single-query PRF extraction reductions (`singleQueryPRFOracleDistinguisher`,
+`isOraclePPT_singleQueryPRFOracleDistinguisher`, `negligible_singleQueryExtractPRF_of_badLen`,
+`negligible_singleQueryExtractPRF`), and shared concrete word-level KEM witnesses
 (`idealWordKeyGen`, `idealWordEncaps`, `brokenStaticKeyGen`, `brokenStaticEncaps`) reused across
 `DoubleRatchet`, `TreeKEM`, and `MLS`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Messaging.threeTwoBitTags`: three pairwise distinct 2-bit domain tags
-  (`[false, false]`, `[false, true]`, `[true, false]`).
+* `Cslib.Crypto.Protocols.Messaging.pairCtxTags`,
+  `Cslib.Crypto.Protocols.Messaging.threeTwoBitTags`: pairwise distinct 2-context and three-tag
+  2-bit domain-separation embeddings.
 * `Cslib.Crypto.Protocols.Messaging.encSingleQueryPostInput`,
   `Cslib.Crypto.Protocols.Messaging.singleQueryPRFOracleDistinguisher`: postprocessor input
   encoding and generic single-query oracle-PPT PRF reduction for randomized `n`-bit queries.
@@ -42,8 +43,11 @@ concrete word-level KEM witnesses
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Messaging.prgFromPRF_threeTwoBitTags_split`: slicing the 3-block output
-  of `prgFromPRF` on `threeTwoBitTags`.
+* `Cslib.Crypto.Protocols.Messaging.pairCtxTags_zero`,
+  `Cslib.Crypto.Protocols.Messaging.pairCtxTags_one`,
+  `Cslib.Crypto.Protocols.Messaging.prgFromPRF_pairCtxTags_split`,
+  `Cslib.Crypto.Protocols.Messaging.prgFromPRF_threeTwoBitTags_split`: projection and slicing
+  lemmas for 2-block and 3-block `prgFromPRF` outputs.
 * `Cslib.Crypto.Protocols.Messaging.indistinguishable_singleQueryPRF`: evaluating a PRF at any
   polynomial-time family of `ctxLen n`-bit queries on a uniform `n`-bit seed is indistinguishable
   from uniform.
@@ -63,6 +67,55 @@ public section
 namespace Cslib.Crypto.Protocols.Messaging
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+
+/-- Two pairwise distinct `ctxLen`-bit domain-separation tags `ctx₁ ≠ ctx₂`. -/
+@[expose] def pairCtxTags {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
+    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
+    Fin 2 ↪ BitString ctxLen where
+  toFun
+    | ⟨0, _⟩ => BitString.ofList ctxLen ctx₁
+    | ⟨1, _⟩ => BitString.ofList ctxLen ctx₂
+  inj' := by
+    intro a b h
+    have hneBit : BitString.ofList ctxLen ctx₁ ≠ BitString.ofList ctxLen ctx₂ := fun heq =>
+      hne (by rw [← BitString.ofFn_ofList h1, ← BitString.ofFn_ofList h2, heq])
+    fin_cases a <;> fin_cases b
+    · rfl
+    · exact absurd h hneBit
+    · exact absurd h.symm hneBit
+    · rfl
+
+/-- Index `0` of `pairCtxTags` is `BitString.ofList ctxLen ctx₁`. -/
+@[simp]
+theorem pairCtxTags_zero {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
+    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
+    pairCtxTags ctx₁ ctx₂ h1 h2 hne 0 = BitString.ofList ctxLen ctx₁ := rfl
+
+/-- Index `1` of `pairCtxTags` is `BitString.ofList ctxLen ctx₂`. -/
+@[simp]
+theorem pairCtxTags_one {ctxLen : ℕ} (ctx₁ ctx₂ : List Bool)
+    (h1 : ctx₁.length = ctxLen) (h2 : ctx₂.length = ctxLen) (hne : ctx₁ ≠ ctx₂) :
+    pairCtxTags ctx₁ ctx₂ h1 h2 hne 1 = BitString.ofList ctxLen ctx₂ := rfl
+
+/-- Slicing `prgFromPRF` on a 2-tag `pairCtxTags` family recovers the two length-`n` tagged PRF
+outputs. -/
+theorem prgFromPRF_pairCtxTags_split {kdf : List Bool → List Bool → List Bool}
+    {ctxLen : ℕ → ℕ} {ctx₁ ctx₂ : ℕ → List Bool}
+    (hlen : ∀ key query, query.length = ctxLen key.length → (kdf key query).length = key.length)
+    (h1 : ∀ k, (ctx₁ k).length = ctxLen k) (h2 : ∀ k, (ctx₂ k).length = ctxLen k)
+    (hne : ∀ k, ctx₁ k ≠ ctx₂ k) {n : ℕ} {seed : List Bool} (hseed : seed.length = n) :
+    let w := prgFromPRF kdf (fun _ => 2) ctxLen
+      (fun k => pairCtxTags (ctx₁ k) (ctx₂ k) (h1 k) (h2 k) (hne k)) seed
+    w.take n = kdf seed (ctx₁ n) ∧ w.drop n = kdf seed (ctx₂ n) := by
+  have h0 : (kdf seed (ctx₁ n)).length = n := by
+    simpa only [hseed] using hlen seed (ctx₁ n) (hseed ▸ h1 n)
+  have hw : prgFromPRF kdf (fun _ => 2) ctxLen
+      (fun k => pairCtxTags (ctx₁ k) (ctx₂ k) (h1 k) (h2 k) (hne k)) seed =
+      kdf seed (ctx₁ n) ++ kdf seed (ctx₂ n) := by
+    rw [prgFromPRF, hseed, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero, Fin.succ_zero_eq_one,
+      pairCtxTags_zero, pairCtxTags_one, BitString.ofFn_ofList (h1 n), BitString.ofFn_ofList (h2 n)]
+    simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil]
+  exact ⟨by rw [hw, List.take_left' h0], by rw [hw, List.drop_left' h0]⟩
 
 /-- Three pairwise distinct 2-bit domain-separation tags
 (`[false, false]`, `[false, true]`, `[true, false]`). -/
