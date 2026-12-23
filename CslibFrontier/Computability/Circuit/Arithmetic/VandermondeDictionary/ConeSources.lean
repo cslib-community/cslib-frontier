@@ -40,7 +40,7 @@ of the sites then prices the dictionary (`Cslib.Circuits.DictionarySources`):
 
 So the no-ports dictionary bound holds
 (`Cslib.Circuits.noPortsDictionaryBound_of_coneRealizations`). The realizations are a hypothesis
-here; they are supplied for the class of a field without ports in
+here; they are supplied for the class of a field without library field ports in
 `CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`.
 
 ## Main results

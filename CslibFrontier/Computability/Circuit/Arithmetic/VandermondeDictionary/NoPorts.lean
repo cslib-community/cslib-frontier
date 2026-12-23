@@ -46,9 +46,9 @@ the norm `‖Z_f‖`, with the following bounds (`Cslib.Circuits.DictionaryPrici
   [OpenAI2026HamiltonianPermanent, Lemmas 2.2 and 11.1].
 
 Here the sources enter as a hypothesis, so this file proves a conditional step of Section 9, not
-its conclusion. For an infinite field without ports, the sources are supplied and the bound is
-proved in `CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case of
-Theorem 1 remains open under #8623.
+its conclusion. For an infinite field without library field ports, the sources are supplied and
+the bound is proved in `CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the
+ports case of Theorem 1 remains open under #8623.
 
 The saving of a product is computed as in `Cslib.Circuits.noPortsCutBound_of_noPortsSources`, by the
 second-order expansion of the transport cost (`Cslib.Circuits.transportCost_supplyDistance_le`)
@@ -146,7 +146,7 @@ all `α, η > 0` with `α + η < κ` and every `C_η`, every dictionary for the 
 every large even `d`. The exponent `κ` is the constant `c_*` of the pointwise certificate
 [Anonymous, Theorem 17][Anonymous2026MonotoneCNF]. These are steps of the manuscript's proof
 (Theorem 17, Theorem 14 with Lemma 15, and the weighted price rules), taken here as a hypothesis.
-For an infinite field without ports they are supplied in
+For an infinite field without library field ports they are supplied in
 `CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`. -/
 structure DictionarySources (K : Type*) [Field K] where
   /-- The field is infinite. -/
@@ -328,13 +328,13 @@ private theorem sum_transportCost_le {d p : ℕ} {m Q lamp radius κ : ℝ} (hm 
 /-- **The no-ports dictionary bound from the sources.** This is a conditional step, not the
 conclusion of [Anonymous, Section 9][Anonymous2026MonotoneCNF] or Theorem 1: the sources of
 `Cslib.Circuits.DictionarySources`, including [Anonymous, Theorem 17 and Lemma 15], are taken as
-a hypothesis. For an infinite field without ports they are supplied, and the bound is proved, in
-`CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case of Theorem 1
-remains open under #8623. From the sources it proves the comparison of Section 9 before the choice
-of parameters: the lower price of some Vandermonde minor table against the upper price of every
-product of a dictionary, which saves `Ω(d a / Q)` on the star budget. The saving is computed by the
-second-order expansion of the transport cost instead of the manuscript's shorter-transport
-corollary. -/
+a hypothesis. For an infinite field without library field ports they are supplied, and the bound is
+proved, in `CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.FieldNoPorts`; the ports case
+of Theorem 1 remains open under #8623. From the sources it proves the comparison of Section 9
+before the choice of parameters: the lower price of some Vandermonde minor table against the upper
+price of every product of a dictionary, which saves `Ω(d a / Q)` on the star budget. The saving is
+computed by the second-order expansion of the transport cost instead of the manuscript's
+shorter-transport corollary. -/
 theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
     (S : DictionarySources K) : NoPortsDictionaryBound K := by
   obtain ⟨hK, κs, hκs, lamp, hlamp, radius, hradius, star, hstar, sharing, hsharing,

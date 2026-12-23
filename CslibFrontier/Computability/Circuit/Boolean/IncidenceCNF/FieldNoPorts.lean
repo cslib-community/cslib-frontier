@@ -21,13 +21,23 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RelativePatch
 import CslibFrontier.Probability.LampChart.ProductTheorem
 
 /-!
-# The incidence-graph 2-CNF over an infinite field without ports
+# The incidence-graph 2-CNF over an infinite field without library ports
 
-If an infinite field `K` has no ports (`Cslib.PartyTensor.HasPorts`), the no-ports dictionary
-bound of [Anonymous, Section 9][Anonymous2026MonotoneCNF] holds over `K`
+`Cslib.PartyTensor.HasPorts K` is the library's ports test over one field `K`: regular graphs are
+tested against the binary-wire exponents of multiplicative upper functionals over `K`
+(`Cslib.PartyTensor.SpectralPoint`). The case split of
+[Anonymous, Theorem 1][Anonymous2026MonotoneCNF] is on ports of a characteristic
+[OpenAI, Section 2.2][OpenAI2026HamiltonianPermanent], defined with spectral points additive on
+direct sums. Library ports give the source's ports
+(`CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/CharacteristicPorts.lean`), but the
+converse is not known, so `¬HasPorts K` is not the source's no-ports premise. The results here are
+native field-level versions, under `¬HasPorts K`, of the comparison of
+[Anonymous, Section 9][Anonymous2026MonotoneCNF] and of the circuit bound that follows from it.
+
+If an infinite field `K` has no library field ports, the no-ports dictionary bound holds over `K`
 (`Cslib.Circuits.noPortsDictionaryBound_of_not_hasPorts`). The class of complete CAT(0) spaces
-whose distances are prices over `K` (`Cslib.PartyTensor.fieldPriceClass`) then has no ports, so
-by the product theorem [OpenAI, Theorem 6.1][OpenAI2026HamiltonianPermanent] it contains a lamp
+whose distances are library prices over `K` (`Cslib.PartyTensor.fieldPriceClass`) then has no ports,
+so by the product theorem [OpenAI, Theorem 6.1][OpenAI2026HamiltonianPermanent] it contains a lamp
 class: a class without ports closed under finite `ℓ²` products, with lamp sources. Each member of
 the lamp class, padded with spare Hilbert coordinates, has prices over `K`: every finite set of its
 points is isometric to points of a finite product in the class, with a nontrivial member of the
@@ -35,20 +45,23 @@ class rescaled for the Hilbert coordinates. On the padded cone of a member, thes
 spectral space with homogeneous and convex prices whose rate satisfies the diagonal rate axioms, so
 `Cslib.Circuits.noPortsDictionaryBound_of_coneRealizations` applies.
 
-With `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bounds`, this gives the `2 ^ (N ^ δ)`
-bound of [Anonymous, Theorem 1][Anonymous2026MonotoneCNF] over one field without ports:
-syntactically multilinear circuits for the incidence-graph 2-CNF on `N` bits, over any subfield of
-`K`, need `2 ^ (N ^ δ)` gates (`Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_not_hasPorts`).
-Here `δ` depends on the pair of fields, where Theorem 1 takes one `δ` for each characteristic, the
-explicit exponent `α / (6 + 3α)` of Theorem 1 is not reached, and size is counted in gates, where
-Theorem 1 counts wires. The case of a field with ports is not covered here.
+With `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bounds`, this gives a field-level
+`2 ^ (N ^ δ)` bound, with [Anonymous, Theorem 1][Anonymous2026MonotoneCNF] as context: if an
+infinite field `K` has no library field ports, syntactically multilinear circuits for the
+incidence-graph 2-CNF on `N` bits, over any subfield of `K`, need `2 ^ (N ^ δ)` gates
+(`Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_not_hasPorts`). Here `δ` depends on the pair
+of fields, where Theorem 1 takes one `δ` for each characteristic; the explicit exponent
+`α / (6 + 3α)` of Theorem 1 is not reached; the circuits use the arithmetic basis of addition,
+multiplication and constants (`Cslib.Circuits.arithSignature`), where Theorem 1 gives subtraction
+its own gate; and size is counted in gates, where Theorem 1 counts wires. Fields with library
+ports, and the source's case split by characteristic, are not covered here.
 
 ## Main results
 
 * `Cslib.Circuits.noPortsDictionaryBound_of_not_hasPorts`: the no-ports dictionary bound over an
-  infinite field without ports.
+  infinite field without library field ports.
 * `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_not_hasPorts`: the `2 ^ (N ^ δ)` bound over
-  the subfields of an infinite field without ports.
+  the subfields of an infinite field without library field ports.
 
 ## References
 
@@ -114,11 +127,15 @@ private theorem isPrice_padded {K : Type} [Field K] (L : LampClass)
       _ = _ := by rw [hf i j, Cslib.ForMathlib.PiLp.dist_sq_eq_sum]; simp [w, hdist]
   simpa only [ht] using (hprice W.Y W.mem).comp t
 
-/-- **The no-ports dictionary bound over an infinite field without ports.** The class of complete
-CAT(0) spaces whose distances are prices over `K` has no ports, so it contains a lamp class by the
+/-- **The no-ports dictionary bound over an infinite field without library field ports.** The
+premise `¬HasPorts K` says that `K` fails the library's ports test with multiplicative upper
+functionals; it is not the source's premise that the characteristic has no ports, which is defined
+with additive spectral points (see the module documentation). The class of complete CAT(0) spaces
+whose distances are library prices over `K` has no ports, so it contains a lamp class by the
 product theorem [OpenAI, Theorem 6.1][OpenAI2026HamiltonianPermanent], and the padded cones of the
-lamp class have prices over `K`. This proves `Cslib.Circuits.NoPortsDictionaryBound K`, the
-comparison of [Anonymous, Section 9][Anonymous2026MonotoneCNF] before the choice of parameters. -/
+lamp class have prices over `K`. This proves `Cslib.Circuits.NoPortsDictionaryBound K`, a native
+field-level version of the comparison of [Anonymous, Section 9][Anonymous2026MonotoneCNF] before the
+choice of parameters. -/
 theorem noPortsDictionaryBound_of_not_hasPorts (K : Type) [Field K] [Infinite K]
     (hn : ¬HasPorts K) : NoPortsDictionaryBound K := by
   obtain ⟨L, hL, -, -⟩ := (fieldPriceClass K).exists_product_subclass_of_not_hasPorts
@@ -129,13 +146,16 @@ theorem noPortsDictionaryBound_of_not_hasPorts (K : Type) [Field K] [Infinite K]
 
 namespace IncidenceCNF
 
-/-- **The `2 ^ (N ^ δ)` bound of [Anonymous, Theorem 1][Anonymous2026MonotoneCNF] over one field
-without ports.** Let `F` be a subfield of an infinite field `K` without ports. For some `δ > 0` and
-every large `n`, every syntactically multilinear arithmetic circuit over `F` computing the
-multilinear representative of the incidence-graph 2-CNF on `N = n + n (n - 1) / 2` bits has at
+/-- **A field-level `2 ^ (N ^ δ)` bound without library field ports**, with
+[Anonymous, Theorem 1][Anonymous2026MonotoneCNF] as context. Let `F` be a subfield of an infinite
+field `K` without library field ports (`¬HasPorts K`, which is not the no-ports premise of
+Theorem 1; see the module documentation). For some `δ > 0` and every large `n`, every syntactically
+multilinear arithmetic circuit over `F`, with addition, multiplication and constant gates, computing
+the multilinear representative of the incidence-graph 2-CNF on `N = n + n (n - 1) / 2` bits has at
 least `2 ^ (N ^ δ)` gates. Here `δ` depends on the pair `(F, K)`, where Theorem 1 takes one `δ` for
-each characteristic; the explicit exponent `α / (6 + 3α)` of Theorem 1 is not reached; and size is
-counted in gates, Lean's measure, where Theorem 1 counts wires. -/
+each characteristic; the explicit exponent `α / (6 + 3α)` of Theorem 1 is not reached; Theorem 1
+gives subtraction its own gate; and size is counted in gates, Lean's measure, where Theorem 1 counts
+wires. -/
 theorem exists_rpow_le_size_of_not_hasPorts (F K : Type) [Field F] [Field K] [Algebra F K]
     [Infinite K] (hn : ¬HasPorts K) : ∃ δ > 0, SMLBound F δ :=
   exists_rpow_le_size_of_bounds F K (Or.inr (noPortsDictionaryBound_of_not_hasPorts K hn))
