@@ -92,10 +92,7 @@ theorem exists_check_iff (hr : cert.checkReduction c rs = true) :
   obtain ⟨⟨⟨⟨-, hn⟩, hrs⟩, -⟩, -⟩ := hr'
   have hget : ∀ k : Fin rs.length, rs.getD k default = rs[k] := fun k => by
     simp [List.getD_eq_getElem?_getD]
-  have hgain : ∀ k : Fin rs.length, (c.gainRanges rs).getD k default =
-      ⟨(c.branch rs[k].branch).elem.isReactive, c.value rs[k].branch - rs[k].hi,
-        c.value rs[k].branch - rs[k].lo⟩ := fun k => by
-    simp [Netlist.gainRanges, List.getD_eq_getElem?_getD]
+  have hgain := fun k : Fin rs.length => hget k ▸ Netlist.gainRanges_getD (c := c) k
   obtain ⟨t, ht⟩ := (BoxLyapunovCert.exists_boxTree_check_iff (G := cert.system c rs)
     (rate := fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate)
     (lo := fun k => ((c.gainRanges rs).getD k default).lo)

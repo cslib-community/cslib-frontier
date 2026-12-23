@@ -27,9 +27,10 @@ checked by the kernel (`decide +kernel`).
 * **Rejections** of a box that names a source and of a certificate without multipliers.
 * **A subdivided box** (`rlcBox`): a series RLC circuit with ranges for `R`, `L` and `C`, covered by
   two certificates that meet at `R = 100 Ω`.
-* **Completeness for a given reduction**, in both directions: a certificate exists for a smaller RLC
-  box with a fixed inductance (`rlcSub_exists_check`), without computing it; and the box `wideBox`
-  contains real values at which the amplifier circuit is not stable (`wideBox_exists_not_stable`).
+* **Completeness for a given reduction**, for a stable and an unstable example: a certificate
+  exists for a smaller RLC box with a fixed inductance (`rlcSub_exists_check`), without computing
+  it; and the box `wideBox` contains real values at which the amplifier circuit is not stable
+  (`wideBox_exists_not_stable`).
 -/
 
 set_option linter.privateModule false
@@ -793,7 +794,12 @@ theorem wideBox_exists_not_stable :
   rw [NetlistBoxCert.check] at hf
   exact Bool.false_ne_true (hf.symm.trans ht)
 
-/-- A range with swapped ends has no accepted reduction. -/
-example : rlcCert.checkReduction rlcCentre [⟨1, 200, 50⟩] = false := by decide +kernel
+/-- **Swapped ends are rejected**: the ranges of `rlcBox` with only the ends of `R1` exchanged. With
+the ends in order the same reduction is accepted. -/
+example : rlcCert.checkReduction rlcCentre
+      [⟨1, 1000, 10⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = false ∧
+    rlcCert.checkReduction rlcCentre
+      [⟨1, 10, 1000⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = true := by
+  decide +kernel
 
 end CslibFrontierTests.NetlistBoxStability

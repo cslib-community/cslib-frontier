@@ -141,6 +141,14 @@ varying value, so it lies in `[value - r.hi, value - r.lo]`. -/
   rs.map fun r => ⟨(c.branch r.branch).elem.isReactive, c.value r.branch - r.hi,
     c.value r.branch - r.lo⟩
 
+variable {c rs} in
+/-- The range of the gain that belongs to range `k`. -/
+theorem gainRanges_getD (k : Fin rs.length) : (c.gainRanges rs).getD k default =
+    ⟨(c.branch (rs.getD k default).branch).elem.isReactive,
+      c.value (rs.getD k default).branch - (rs.getD k default).hi,
+      c.value (rs.getD k default).branch - (rs.getD k default).lo⟩ := by
+  simp [gainRanges, List.getD_eq_getElem?_getD]
+
 /-- **`c'` is `c` with the values `v b` on the branches `b` of `rs`** and nothing else changed. That
 the values lie in the ranges is not part of it. -/
 private structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
@@ -439,12 +447,6 @@ reduced system on its part of the box of gains. -/
 
 variable {cert c rs}
 
-private theorem gainRanges_getD (k : Fin rs.length) : (c.gainRanges rs).getD k default =
-    ⟨(c.branch (rs.getD k default).branch).elem.isReactive,
-      c.value (rs.getD k default).branch - (rs.getD k default).hi,
-      c.value (rs.getD k default).branch - (rs.getD k default).lo⟩ := by
-  simp [Netlist.gainRanges, List.getD_eq_getElem?_getD]
-
 /-- Constants for the leaves of a tree give constants for the box. -/
 private theorem exists_uniform {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool}
     {Q : ℝ → ℝ → (ℕ → ℝ) → Prop}
@@ -500,13 +502,13 @@ theorem exists_loop_of_checkReduction (h : cert.checkReduction c rs = true) :
       rs.length (c.valueOutputs rs)]
     simp only [RatLTI.toSystem, system, ofLists_denseRows]
   · have hr : rs.getD k default ∈ rs := by simp [List.getD_eq_getElem?_getD]
-    simp only [rate, gainRanges_getD] at hk
+    simp only [rate, Netlist.gainRanges_getD] at hk
     have h0 := Netlist.valueOutputs_mul_Q₂ D hc k (hrs _ hr).1.1.1 hk
     rw [show (loop D H rate).D = -(H * D.Q₂ * D.P₂ * S₀.G) from rfl, Matrix.mul_assoc _ D.P₂]
     ext j
     simp only [Matrix.neg_apply, Matrix.mul_apply (M := H * D.Q₂), show (H * D.Q₂) k = 0 from h0,
       Pi.zero_apply, zero_mul, Finset.sum_const_zero, neg_zero]
-  · simp only [rate, gainRanges_getD]
+  · simp only [rate, Netlist.gainRanges_getD]
     refine Netlist.isPerturbation_mnaWithValues hn (fun b hb => ?_) v
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
     exact (hrs r hr).1.1.2
@@ -546,7 +548,7 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
     (by simpa only [Fin.is_lt, ↓reduceIte] using hT v)⟩
   by_cases hi : i < rs.length
   · have h₁ := hv (rs.getD i default) (by simp [List.getD_eq_getElem?_getD, hi])
-    simp only [hi, ↓reduceIte, gainRanges_getD ⟨i, hi⟩]
+    simp only [hi, ↓reduceIte, Netlist.gainRanges_getD ⟨i, hi⟩]
     push_cast
     exact ⟨by linarith [h₁.2], by linarith [h₁.1]⟩
   · have : (c.gainRanges rs).getD i default = default := by
