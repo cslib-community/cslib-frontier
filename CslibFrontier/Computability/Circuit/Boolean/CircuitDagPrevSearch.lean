@@ -208,16 +208,17 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
     case wire | subst => simp [argWires, PrevResult.Sound, listPrevIdx?]
     case propagate => simpa only [listPrevIdx?_argWires_dagPropagateCode] using
       PrevResult.sound_ofOption _
-    case pi n m fam => simpa only [listPrevIdx?_argWires_appendCodes (hB.pi i n m fam hx)] using
-      PrevResult.sound_ofOption _
+    case pi n m fam =>
+      simpa only [listPrevIdx?_argWires_appendCodes fun t ht => (hB.pi i n m fam hx t ht).1] using
+        PrevResult.sound_ofOption _
     case parallel n p a b =>
       have hBa : CodeBounded n (D.code a) := (hB.parallel i n p a b hx).1 ▸ hB.code a
       simp only [hK.arity_eq a, (hK a).1]
-      exact dagParallelPrev_sound hBa child.1 child.2 rem w k
+      exact dagParallelPrev_sound hBa.1 child.1 child.2 rem w k
     case replicate n m c =>
       have hBc : CodeBounded n (D.code c) := hB.replicate i n m c hx ▸ hB.code c
       simp only [hK.arity_eq c, (hK c).1]
-      exact dagReplicatePrev_sound hBc child rem w k
+      exact dagReplicatePrev_sound hBc.1 child rem w k
     case append n c d =>
       have hBc : CodeBounded n (D.code c) := (hB.append i n c d hx).1 ▸ hB.code c
       simp only [argWires_appendCode, hK.arity_eq c, (hK c).1]
@@ -240,7 +241,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
       have hBc : CodeBounded n (D.code c) := hcn ▸ hB.code c
       simp only [hK.arity_eq c, (hK c).1, (hK c).2.1]
       refine dagCompPrev_sound hBc child.2 child.1
-        (outPreimagesDesc_spec hD hB hK fuel c (by omega) w) fun hw => ?_
+        (outPreimagesDesc_spec hD hB hK fuel c (by omega) w) fun _ _ hw => ?_
       have test (o : ℕ) : D.evalPred K outFuel [.out c none] w o = true ↔
           (D.code c).2[o]? = some w := by
         rw [evalPred_out_none, outDesc_eq hD hK outFuel c (by omega)]
@@ -278,7 +279,14 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
 /-- Budgeted search for the largest consumer `< k` of node `i` that reads wire `w`. Consumer `j` is
 argument slot `j` for `j < K.arity i`, and output `j - K.arity i` after that. The argument slots
 are searched by `Dag.argPrevDesc` with fuel `D.nodes.length`, and the outputs carrying `w` are
-listed by `Dag.outPreimagesDesc`; the answer is `unknown` if that lookup fails. -/
+listed by `Dag.outPreimagesDesc`; the answer is `unknown` if that lookup fails.
+
+The step budget `rem` counts only the descent through argument slots. The output lookup is bounded
+by the fuel instead, and the predicate search at a composition by its own budget `budget`. So an
+output hit needs no budget: in the example at the end of this file, node `1` gives `(.hit 2, 0)`
+for wire `2` and cutoff `3` at `rem = 0`. Conversely, `unknown` does not mean that the budget ran
+out: the output lookup fails at a shared constant of a substitution, and the answer is then
+`unknown` with the budget `rem` unspent. -/
 def prevConsumerWith (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
     (budget rem i w k : ℕ) : PrevResult × ℕ :=
   let fuel := D.nodes.length
