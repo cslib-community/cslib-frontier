@@ -58,8 +58,8 @@ register_result "pcp-dependence-system-undecidability" where
     given as a list of words, not only of sets with fewer than `4` elements. Part (b) is stated \
     for the regular languages `L_{U,V}` (`isRegular_pcpLanguage`): no computable predicate on \
     PCP instances decides their `D`-independence. Regular languages are not taken as input \
-    through an encoded automaton or regular expression, since no `Primcodable` presentation of \
-    regular languages is available; the input is the PCP instance indexing `L_{U,V}`. The \
+    through an encoded automaton or regular expression, since neither has a `Primcodable` \
+    encoding; the input is the PCP instance indexing `L_{U,V}`. The \
     ambient set is `X*` (lists, including the empty word), as in the proof; the theorem \
     statement says `X⁺`, but `L_{U,V}` and the generating sets of the proof may contain the \
     empty word. Not covered: Theorem 9.1(b) as stated, with a regular language given by an \

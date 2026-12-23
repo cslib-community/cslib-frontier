@@ -31,14 +31,24 @@ register_result "pcp-dependence-right-linear-undecidability" where
     Cslib.Language.PCPDependence.isRightLinear_pcpLanguageGrammar,
     Cslib.Language.PCPDependence.primrec_pcpLanguageGrammar
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21294 at commit \
+    993358a0cb against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    522, 529, 546–548 and 576–578 from rendered page images; scan SHA-256 10c9ada5…a83bab); it \
+    accepted right-linear grammars as the effective presentation of the input regular language, \
+    the union dependence system with n = 4 and the alphabet α plus three markers: \
+    https://github.com/cslib-community/cslib-frontier/pull/21294#issuecomment-7989140905; agent \
+    review, not human review."
   scope := "Formalizes Theorem 9.1 with `n = 4` and the system `D = pcpDependence` of entry \
     `pcp-dependence-system-undecidability` (the union over all PCP instances of the systems \
     `D_{U,V}` of the proof), with part (b) taking the regular language as input. A regular \
     language is given by a right-linear grammar presented as a `Cslib.Language.ListGrammar` \
     (initial nonterminal and list of rules over the nonterminals `ℕ`), through its `Primcodable` \
     instance; over a finite alphabet right-linear grammars generate exactly the regular \
-    languages (`Cslib.ForMathlib.Language.isRegular_iff_exists_rightLinear`). Part (b) states \
+    languages (`Cslib.ForMathlib.Language.isRegular_iff_exists_rightLinear`, stated for \
+    grammars with any nonterminal type; for `ListGrammar` only the direction that every \
+    right-linear grammar generates a regular language is used, and the converse for this \
+    presentation is not proved here). Part (b) states \
     that no computable predicate `p` on grammars satisfies `p G ↔ L(G) ∉ D` for every \
     right-linear `G`; `p` may behave arbitrarily on grammars that are not right-linear. The \
     proof builds, primitive recursively in the PCP instance, a right-linear grammar generating \
