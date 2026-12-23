@@ -7,19 +7,16 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.PMF.Coin
-public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Probability.PoissonBinomial
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Anticoncentration
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -71,26 +68,16 @@ open scoped BigOperators ENNReal unitInterval
 theorem poissonBinomial_replicate_half_le (m k : ℕ) :
     (poissonBinomial (List.replicate m ⟨1 / 2, by norm_num, by norm_num⟩) k).toReal ≤
       1 / Real.sqrt (m + 1 : ℝ) := by
-  have heven : ∀ j : ℕ, (((2 * j).choose j : ℝ) / 2 ^ (2 * j)) ^ 2 ≤ 1 / (2 * j + 1 : ℝ) := by
-    intro j
-    induction j with
-    | zero => norm_num
-    | succ j ih =>
-      have hrec : ((2 * (j + 1)).choose (j + 1) : ℝ) * (j + 1) =
-          2 * (2 * j + 1) * ((2 * j).choose j : ℝ) := by
-        exact_mod_cast (by simpa only [Nat.centralBinom_eq_two_mul_choose, Nat.mul_comm] using
-          Nat.succ_mul_centralBinom_succ j :
-            (2 * (j + 1)).choose (j + 1) * (j + 1) = 2 * (2 * j + 1) * (2 * j).choose j)
-      have hstep : ((2 * (j + 1)).choose (j + 1) : ℝ) / 2 ^ (2 * (j + 1)) =
-          (2 * j + 1 : ℝ) / (2 * j + 2 : ℝ) * (((2 * j).choose j : ℝ) / 2 ^ (2 * j)) := by
-        rw [show (2 : ℝ) ^ (2 * (j + 1)) = 4 * (2 : ℝ) ^ (2 * j) by ring]
-        field_simp
-        linarith
-      rw [hstep, mul_pow]
-      refine (mul_le_mul_of_nonneg_left ih (sq_nonneg _)).trans ?_
-      rw [div_pow, mul_one_div, div_div, div_le_div_iff₀ (by positivity) (by positivity)]
-      push_cast
-      nlinarith
+  have heven (j : ℕ) : (((2 * j).choose j : ℝ) / 2 ^ (2 * j)) ^ 2 ≤ 1 / (2 * j + 1 : ℝ) := by
+    have hnat : ((2 * j).choose j : ℝ) ^ 2 * (2 * j + 1 : ℝ) ≤ (2 ^ (2 * j) : ℝ) ^ 2 := by
+      have h : ((2 * j).choose j : ℝ) ^ 2 * (2 * j + 1 : ℝ) ≤ (16 : ℝ) ^ j := by
+        exact_mod_cast (Nat.centralBinom_eq_two_mul_choose j ▸ Nat.centralBinom_sq_mul_le j)
+      have h16 : (16 : ℝ) ^ j = ((2 : ℝ) ^ (2 * j)) ^ 2 := by
+        rw [show (16 : ℝ) = (2 : ℝ) ^ 4 by norm_num, ← pow_mul, ← pow_mul,
+          show 4 * j = 2 * j * 2 by ring]
+      rwa [h16] at h
+    rw [div_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+    exact hnat
   rw [poissonBinomial_replicate_apply_toReal]
   by_cases hkm : k ≤ m
   · have hrew : (m.choose k : ℝ) * (1 / 2 : ℝ) ^ k * (1 - 1 / 2 : ℝ) ^ (m - k) =

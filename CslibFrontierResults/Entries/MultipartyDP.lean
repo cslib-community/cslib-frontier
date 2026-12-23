@@ -38,7 +38,8 @@ register_result "vadhan2016-multiparty-local-dp" where
     Cslib.Privacy.localRandomizedResponseProtocol_outputLaw_error_ge_hoeffding,
     Cslib.Privacy.BroadcastProtocol.conditionalSnd_uniform_eq_pi,
     Cslib.Privacy.LocalDifferentiallyPrivate.posteriorBit_mem_Icc,
-    Cslib.Privacy.LocalDifferentiallyPrivate.posteriorBit_mem_Ioo_one
+    Cslib.Privacy.LocalDifferentiallyPrivate.posteriorBit_mem_Ioo_one,
+    Cslib.Privacy.LocalDifferentiallyPrivate.uniformTranscriptJoint_error_le
   ]
   review := .recorded
   scope := "Synchronous finite-round interactive multiparty broadcast protocols \
