@@ -21,7 +21,12 @@ Concrete finite non-vacuity witnesses for
    `Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg`, and `8 ≤ AltFormula.size F` for
    every non-monotone DNF `F : AltFormula (3 + 3) 2` computing the `8 × 8` zero-padded Fano
    function.
-2. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
+2. Explicit `2 ^ d` co-biclique depth-3 `AltFormula` witness on `paddedFanoFn` (at `d = 1`,
+   `4 ≤ F₃.length`, strictly tighter than the previous `3 ^ 1` bound `3 ≤ F₃.length`) and explicit
+   `projectiveNormMatrix 3 1` DNF / bounded-middle-fan-in depth-3 witness on `3 + 3` bits
+   (`6 ≤ F₂.length` and `3 ≤ F₃.length` at `d = 1`, with zero existential erasure of
+   `projectiveNormMatrix`).
+3. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
    verified `Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one` over
    `ZMod 2`.
 -/
@@ -199,6 +204,41 @@ example (F : AltFormula (3 + 3) 2) (hF : ∀ x, AltFormula.eval .or F x = padded
   have hmul : 21 ≤ F.length * 3 := hlb.trans (Nat.mul_le_mul_right _ hbc)
   have hsz := length_add_one_le_altFormula_two_size F
   exact ⟨by omega, by omega⟩
+
+/-- Every bounded-middle-fan-in (`≤ 1`) depth-3 `AltFormula` computing `paddedFanoFn` has
+`4 ≤ F₃.length` via the tightened `2 ^ d` bound (strictly sharper than the previous `3 ^ 1` bound
+`21 ≤ 9 * F₃.length`, which only forced `3 ≤ F₃.length`). -/
+example (F₃ : AltFormula (3 + 3) 3) (hmid : ∀ g ∈ F₃, g.length ≤ 1)
+    (hF₃ : ∀ x, AltFormula.eval .or F₃ x = paddedFanoFn x) :
+    4 ≤ F₃.length := by
+  have heq : splitMatrix (AltFormula.eval .or F₃) = splitMatrix paddedFanoFn :=
+    Matrix.ext fun u v => hF₃ (Fin.append u v)
+  have hlb := boolMatrixWeight_le_altFormula_three_of_bipartiteFree F₃ hmid
+    (heq.symm ▸ splitMatrix_paddedFanoFn_free)
+  have hwt : boolMatrixWeight (splitMatrix paddedFanoFn) = 21 := by decide
+  have hr : maxRowWeight (splitMatrix paddedFanoFn) = 3 := by decide
+  have hc : maxColWeight (splitMatrix paddedFanoFn) = 3 := by decide
+  rw [heq, hwt, hr, hc] at hlb
+  norm_num at hlb
+  omega
+
+/-- Explicit `projectiveNormMatrix 3 1` witness on `3 + 3` bits (`3 ^ 1 * (3 - 1) = 6 ≤ 2 ^ 3`):
+directly instantiates `projectiveNormMatrix_altFormula_two_and_three_lb` without existential
+erasure, yielding `6 ≤ F₂.length` for DNFs and `3 ≤ F₃.length` for middle-fan-in-`≤ 1` depth-3
+`AltFormula`s (strictly tighter than the previous `3 ^ 1` bound `2 ≤ F₃.length`). -/
+example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
+    (eB : BitString 3 ≃ Fin (2 ^ 3)) :
+    let f := ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))
+    (∀ F₂ : AltFormula (3 + 3) 2, (∀ x, AltFormula.eval .or F₂ x = f x) → 6 ≤ F₂.length) ∧
+    (∀ F₃ : AltFormula (3 + 3) 3, (∀ g ∈ F₃, g.length ≤ 1) →
+      (∀ x, AltFormula.eval .or F₃ x = f x) → 3 ≤ F₃.length) := by
+  have : Fact (Nat.Prime 3) := ⟨by decide⟩
+  obtain ⟨h2, h3⟩ := projectiveNormMatrix_altFormula_two_and_three_lb 3 (s := 1) (m := 3)
+    (by decide) (by decide) eV eB
+  refine ⟨fun F₂ hF₂ => by simpa using h2 F₂ hF₂, fun F₃ hmid hF₃ => ?_⟩
+  have h := h3 1 F₃ hmid hF₃
+  norm_num at h
+  omega
 
 /-! ### 2. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
 
