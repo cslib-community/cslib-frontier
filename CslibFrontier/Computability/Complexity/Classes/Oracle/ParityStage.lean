@@ -7,7 +7,6 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityCells
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityUpperBound
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityWindow
@@ -15,6 +14,8 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Complexity.AcceptCountLength
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import Mathlib.Data.Finsupp.Encodable
 
 /-!

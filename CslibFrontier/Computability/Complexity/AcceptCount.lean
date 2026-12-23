@@ -30,8 +30,6 @@ and the choice strings accepted by a fair-coin machine (`Turing.MultiTapePTM.acc
 * `Cslib.Complexity.acceptCount_le_two_pow`, `Cslib.Complexity.acceptCount_pos_iff`,
   `Cslib.Complexity.acceptCount_eq_zero_iff`: the range and support of the count.
 * `Cslib.Complexity.acceptCount_add`: counting accepted strings by their prefixes.
-* `Cslib.Complexity.acceptCount_congr_of_length`: verifiers that agree on the certificates of one
-  length accept as many of them.
 * `Cslib.Complexity.acceptCount_le_sum_of_take_cover`: union bound for events on prefixes
   of a shared seed.
 * `Cslib.Complexity.acceptCount_zero`, `Cslib.Complexity.acceptCount_add_acceptCount_not`,
@@ -93,15 +91,6 @@ theorem acceptCount_add (V : α × List Bool → Bool) (a : α) (m n : ℕ) :
 theorem acceptCount_congr {W : α × List Bool → Bool} (h : ∀ w, V (a, w) = W (a, w)) (n : ℕ) :
     acceptCount V a n = acceptCount W a n := by
   simp only [acceptCount, h]
-
-/-- Verifiers that agree on the certificates of length `n` accept as many of them. -/
-theorem acceptCount_congr_of_length {W : α × List Bool → Bool} {b : α}
-    (h : ∀ w : List Bool, w.length = n → V (a, w) = W (b, w)) :
-    acceptCount V a n = acceptCount W b n := by
-  simp only [acceptCount]
-  congr 1
-  ext w
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, h (List.ofFn w) List.length_ofFn]
 
 /-- If every accepted seed has some prefix accepted by its corresponding event verifier, the
 number of accepted seeds is at most the sum of the event counts lifted to the full width.
