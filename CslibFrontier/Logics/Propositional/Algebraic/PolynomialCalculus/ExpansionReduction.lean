@@ -77,9 +77,8 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
 * The additive-slack forms, with `ℓ (K + 1) + ξ ≤ c s / 2` in place of `ℓ (K + 1) ≤ c s / 2` (the
   forms above are their case `ξ = 0`): `card_support_le_slack` and `support_subset_support_slack`
   (Proposition 5.1 and equation (3.5)), `reduction_mul_reduction_monomial_slack` (Lemma 3.27),
-  `isPseudoReduction_expansionOperator_slack` (Lemma 5.3), `expansionOperator_one_slack` and
-  `one_notMem_cubeDerivableModulo_slack` (the degree bound of Theorem 4.11, in the form used for
-  Theorem 5.4), all in `Cslib.Logic.PL.PC.ClusteredAxioms`.
+  `isPseudoReduction_expansionOperator_slack` (Lemma 5.3), all in
+  `Cslib.Logic.PL.PC.ClusteredAxioms`.
 
 ## Implementation notes
 
@@ -101,21 +100,17 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   operator only needs degree `K`. Closing the gap through `cubeDerivableModulo` would mean
   changing it and `IsPseudoReduction`, which the Σ Π Σ Π results also use.
 * **Slack.** Definition 4.8 of [MiksaNordstrom2024] allows an additive slack `ξ ≥ 0` in the
-  expansion, `|∂(J)| ≥ c |J| - ξ` (`IsSlackExpander`), used for one result (Theorem 5.4). Every
-  support lemma and the operator theorems have a `_slack` form, with `ℓ (K + 1) + ξ ≤ c s / 2`
-  replacing `ℓ (K + 1) ≤ c s / 2`; the forms without slack are their special case `ξ = 0`. With
-  slack a set of at most `s` left vertices may have an empty boundary, so the support of the empty
-  set need not be empty; instead of `support_empty` the degree bound
-  (`one_notMem_cubeDerivableModulo_slack`) assumes, as Theorem 4.11 does by satisfiability, that
-  `1` lies in the ideal of no set of at most `s` left clusters together with the background. For
-  a finite set of variables over a field this is the same as the source's condition: if the
-  background and the axioms have no common zero on the cube, each point indicator is a multiple of
-  one of them, and the indicators add up to `1`; a common zero keeps `1` out (`one_notMem_ideal`).
-  Definition 4.8 counts the *respectful* boundary of `J` and separately requires every right
-  variable set to respect the background (Definition 4.4). Here `IsSlackExpander` counts the
-  ordinary boundary, and respectfulness is the separate hypothesis `IsRespectful`, that every edge
-  has a respectful assignment; that hypothesis makes the ordinary boundary the respectful one,
-  which is the equality the graph applications use.
+  expansion, `|∂(J)| ≥ c |J| - ξ` (`IsSlackExpander`), used for Theorem 4.11 and its application
+  Theorem 5.4. The support lemmas, the multiplication lemma and the pseudo-reduction theorem have a
+  `_slack` form, with `ℓ (K + 1) + ξ ≤ c s / 2` replacing `ℓ (K + 1) ≤ c s / 2`; the forms without
+  slack are their special case `ξ = 0`. With slack a set of at most `s` left vertices may have an
+  empty boundary, so the support of the empty set need not be empty (`support_empty` shows it is
+  empty without slack), and the operator need not fix `1`. Definition 4.8 counts the *respectful*
+  boundary of `J` and separately requires every right variable set to respect the background
+  (Definition 4.4). Here `IsSlackExpander` counts the ordinary boundary, and respectfulness is the
+  separate hypothesis `IsRespectful`, that every edge has a respectful assignment; that hypothesis
+  makes the ordinary boundary the respectful one, which is the equality the graph applications
+  use.
 * The coefficients lie in any field, as in [MiksaNordstrom2024]; the report works over `𝔽₂`. The
   admissible order is arbitrary (`Cslib.BitString.AdmissibleOrder`).
 * The graph is given, and each axiom of `F_u` depends only on variables all of whose clusters are
@@ -206,18 +201,6 @@ theorem one_notMem_span_background [Nontrivial 𝕜] {x : V → Bool}
     (hx : ∀ g ∈ C.background, g x = 0) :
     (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := fun h =>
   one_ne_zero <| (Ideal.span_le (I := RingHom.ker (Pi.evalRingHom (fun _ => 𝕜) x)).2 hx) h
-
-/-- If the background and the axioms of the clusters in `J` have a common zero, `1` is not in the
-ideal of `J`. -/
-theorem one_notMem_ideal [Nontrivial 𝕜] {J : Finset L} {x : V → Bool}
-    (hx : ∀ g ∈ C.background, g x = 0) (hJ : ∀ u ∈ J, ∀ f ∈ C.axioms u, f x = 0) :
-    (1 : (V → Bool) → 𝕜) ∉ C.ideal J := fun h =>
-  one_ne_zero <| (Ideal.span_le (I := RingHom.ker (Pi.evalRingHom (fun _ => 𝕜) x)).2
-    (by
-      rintro g (hg | hg)
-      · exact hx g hg
-      · obtain ⟨u, hu, hf⟩ := Set.mem_iUnion₂.1 hg
-        exact hJ u hu g hf) h)
 
 end Ideals
 
@@ -427,7 +410,8 @@ private theorem support_eq_empty_of_neg (hs : s < 0) (A : Finset R) : C.support 
 /-- On an `(s, c, ξ)`-boundary expander, for `|A| + ξ, |B| + ξ ≤ c s / 2`: if `A` lies in `B`
 together with the neighbours of the support of `B`, the support of `A` lies in that of `B`. The
 size bounds give the union of the two supports at most `s` vertices, and its boundary lies in `B`
-(equation (3.5) of [MiksaNordstrom2024]). For `c ≤ 0` the size bounds force `A = B = ∅`. -/
+(equation (3.5) of [MiksaNordstrom2024]). For `0 ≤ s` and `c ≤ 0` the size bounds force
+`A = B = ∅`. -/
 theorem support_subset_support_slack (hexp : C.IsSlackExpander s c ξ)
     {A B : Finset R} (hA : (#A : ℝ) + ξ ≤ c * s / 2) (hB : (#B : ℝ) + ξ ≤ c * s / 2)
     (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B := by
@@ -723,7 +707,7 @@ private theorem reduction_eq_normalForm_of_clusters_empty (hempty : ∀ i, C.clu
 representation in which every variable lies in at most `ℓ` clusters, and a monomial `t` of degree
 at most `K`, `R(x R(t)) = R(x t)`. The monomials of `R(t)` touch only clusters of `t` and
 neighbours of its support, so the supports of the monomials of `x R(t)` lie in that of `x t`. For
-`c ≤ 0` the hypothesis on `K` forces `ℓ = 0`, so no variable lies in a cluster. -/
+`0 ≤ s` and `c ≤ 0` the hypothesis on `K` forces `ℓ = 0`, so no variable lies in a cluster. -/
 theorem reduction_mul_reduction_monomial_slack {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
     (hexp : C.IsSlackExpander s c ξ)
     (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
@@ -934,19 +918,6 @@ theorem expansionOperator_one (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) (K 
     (K := K) (S := ∅) (by simp) (isStandard_empty h1)
     (by simpa [touched] using support_empty hexp hc)
 
-/-- The operator fixes the constant `1` when `1` is not in the ideal of the support of the empty set
-(with slack, that support need not be empty). -/
-theorem expansionOperator_one_slack (K : ℕ)
-    (h1 : (1 : (V → Bool) → 𝕜) ∉ C.ideal (C.support s ∅)) :
-    C.expansionOperator o s K ⟨1, one_mem_lowDegree K⟩ = 1 := by
-  have hbg : (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := fun h =>
-    h1 (span_background_le _ h)
-  have h := expansionOperator_monomial (C := C) (o := o) (s := s) (K := K) (S := ∅) (by simp)
-    (isStandard_empty hbg)
-  rw [show C.touched ∅ = ∅ by simp [touched],
-    normalForm_eq_self (monomial_mem_standardSpan (isStandard_empty h1))] at h
-  simpa [monomial_empty] using h
-
 omit [Fintype L] [DecidableEq L] in
 /-- **The degree lower bound**: on an `(s, c)`-boundary expander with `s ≥ 1` and
 `ℓ (K + 1) ≤ c s / 2`, a compatible and respectful representation in which every variable lies in
@@ -966,37 +937,6 @@ theorem one_notMem_cubeDerivableModulo [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
     hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
       (expansionOperator_one hexp (pos_of_card_le hℓ1 hs le_rfl (by simpa using hK)) K
         h1).symm.trans (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
-
-omit [Fintype L] [DecidableEq L] in
-/-- **The degree lower bound with slack** [Mikša and Nordström, Theorem 4.11][MiksaNordstrom2024]:
-on an `(s, c, ξ)`-boundary expander with `s ≥ 1` (so `ξ ≥ 0`) and `ℓ (K + 1) + ξ ≤ c s / 2`, a
-compatible and respectful representation in which every variable lies in at most `ℓ ≥ 1` right
-clusters, and in which no set of at most `s` left clusters refutes itself together with the
-background (`1` is outside the ideal of every such set), has no polynomial calculus refutation of
-degree at most `K` modulo the background.
-
-This covers Theorem 4.11 only in part. The expansion hypothesis counts the ordinary boundary, with
-respectfulness of every edge as a separate hypothesis, where Definition 4.8 counts the respectful
-boundary; the premise on the sets of at most `s` left clusters is the source's common-zero premise
-in the form `1 ∉ ideal`, equivalent to it over a field on a finite cube; and the bound is one
-degree weaker than the source's `>` `(c s - 2 ξ) / (2 ℓ)` (see the implementation notes). -/
-theorem one_notMem_cubeDerivableModulo_slack [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
-    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
-    (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
-    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2)
-    (h1 : ∀ J : Finset L, (#J : ℝ) ≤ s → (1 : (V → Bool) → 𝕜) ∉ C.ideal J) :
-    (1 : (V → Bool) → 𝕜) ∉
-      cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
-  letI := Fintype.ofFinite L
-  letI := Classical.decEq L
-  have hξ := hexp.nonneg (zero_le_one.trans hs)
-  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
-    hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
-      (expansionOperator_one_slack K (h1 _ (support_spec hexp (pos_of_card_le hℓ1 hs hξ hK) hξ
-        (A := ∅) (by
-          have : (0 : ℝ) ≤ ℓ * (K + 1) := by positivity
-          simpa using (by linarith : ξ ≤ c * s / 2))).1)).symm.trans
-        (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
 
 /-! ### Non-vacuity witness: a single clause -/
 
@@ -1123,23 +1063,11 @@ private theorem twin_isRespectful : twin.IsRespectful := fun _ v _ =>
       (h v (mem_inter.2 ⟨mem_univ _, mem_vars.2 (by simp [twin])⟩)),
     fun g hg => absurd hg (Set.notMem_empty g)⟩
 
-private theorem twin_one_notMem_ideal (J : Finset (Fin 2)) :
-    (1 : (Fin 2 → Bool) → ℚ) ∉ twin.ideal J :=
-  twin.one_notMem_ideal (x := fun _ => false) (fun g hg => absurd hg (Set.notMem_empty g))
-    fun u _ f hf => by
-      rw [show f = monomial ℚ univ from hf, monomial_apply]
-      simp
-
-example : (1 : (Fin 2 → Bool) → ℚ) ∉
-    cubeDerivableModulo (Ideal.span twin.background)
-      (twin.background ∪ ⋃ u, twin.axioms u) 2 :=
-  twin.one_notMem_cubeDerivableModulo_slack le_rfl twin_clusters_card twin_expander
+example : IsPseudoReduction (Ideal.span twin.background)
+    (twin.background ∪ ⋃ u, twin.axioms u)
+    (twin.expansionOperator (AdmissibleOrder.graded (Fin 2)) 10 2) :=
+  twin.isPseudoReduction_expansionOperator_slack twin_clusters_card twin_expander
     (by norm_num) twin_isCompatible twin_isRespectful (by norm_num)
-    fun J _ => twin_one_notMem_ideal J
-
-example : twin.expansionOperator (AdmissibleOrder.graded (Fin 2)) 10 2
-    ⟨1, one_mem_lowDegree 2⟩ = 1 :=
-  twin.expansionOperator_one_slack 2 (twin_one_notMem_ideal _)
 
 end ClauseWitness
 
