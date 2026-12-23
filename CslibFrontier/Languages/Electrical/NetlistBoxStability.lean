@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorPerturbation
 public import CslibFrontier.Languages.Electrical.NetlistInstability
 public import CslibFrontier.Languages.Electrical.NetlistTolerance
+public import CslibFrontier.Languages.Electrical.ReactiveOrder
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import Mathlib.Data.List.GetD
 
@@ -37,7 +38,7 @@ structured decoupling, as a fixed netlist is. A resistance, capacitance or induc
 from its value at the centre by `-h` is the centre with an additional input `w = h z` in the
 equation of that branch: `z` is the branch current for a resistor, the derivative of the branch
 voltage for a capacitor and the derivative of the branch current for an inductor
-(`Netlist.VariesTo.isPerturbation`). The additional inputs are the columns of
+(`Netlist.valueSystem`). The additional inputs are the columns of
 `Netlist.valueInputs`, so the reduced system with these inputs is checked by the existing
 `Cslib.LinearAlgebra.SparseRealizationCert`. The rest is the certificate
 `Cslib.LinearAlgebra.BoxLyapunovCert` for a system with constant, unknown gains: a Lyapunov function
@@ -68,7 +69,7 @@ the reduction at the centre is shared.
 
 ## Main definitions
 
-* `Cslib.Electrical.ValueRange`, `Cslib.Electrical.Netlist.VariesTo`: element values in ranges.
+* `Cslib.Electrical.ValueRange`: an element value in a range.
 * `Cslib.Electrical.ValueRangeCert`, `Cslib.Electrical.ValueRangeCert.check`: the certificate for a
   netlist and a list of ranges.
 * `Cslib.Electrical.Text.ToleranceDecl.valueRanges`, `Cslib.Electrical.Text.NetlistBoxCert`,
@@ -76,12 +77,11 @@ the reduction at the centre is shared.
 
 ## Main results
 
-* `Cslib.Electrical.Netlist.VariesTo.isPerturbation`: the modified nodal equations of an instance
-  are those of the centre with the gains closed around them.
-* `Cslib.Electrical.ValueRangeCert.exists_stable_of_check_real`,
-  `Cslib.Electrical.ValueRangeCert.exists_stable_of_check`.
-* `Cslib.Electrical.Text.NetlistBoxCert.exists_stable_of_check`,
-  `Cslib.Electrical.Text.NetlistBoxCert.check_eq_false_of_instability`.
+* `Cslib.Electrical.Text.NetlistBoxCert.exists_stable_of_check`: stability of every instance.
+* `Cslib.Electrical.Text.NetlistBoxCert.check_eq_false_of_instability`: an unstable instance rules
+  out every certificate.
+* `Cslib.Electrical.ValueRangeCert.exists_stable_of_check_real`: stability for all real values in
+  the ranges, for the modified nodal equations.
 -/
 
 public section
@@ -92,11 +92,6 @@ open Cslib.ForMathlib.DescriptorSystem (IsPerturbation loop)
 open Cslib.LinearAlgebra.BoxGain (BoxTree)
 
 namespace Cslib.Electrical
-
-/-- Whether the value of an element multiplies a derivative: a capacitor or an inductor. -/
-@[expose] def Element.isReactive : Element → Bool
-  | .capacitor _ | .inductor _ => true
-  | _ => false
 
 /-- A branch whose element takes a value in a range. -/
 structure ValueRange where
@@ -140,7 +135,8 @@ varying value, so it lies in `[value - r.hi, value - r.lo]`. -/
 
 /-- **`c'` is `c` with the values `v b` on the branches `b` of `rs`** and nothing else changed. That
 the values lie in the ranges is not part of it. -/
-structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) : Prop where
+private structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
+    Prop where
   /-- The input ports are the same. -/
   inputs : c'.inputs = c.inputs
   /-- The nodes are the same. -/
@@ -250,7 +246,7 @@ private theorem branch_getD_mem (k : Fin rs.length) :
 
 /-- **An instance is the centre with gains around it.** If `c'` is `c` with other nonzero values,
 its modified nodal equations are those of `c` with the gain `value - v` in each varying branch. -/
-theorem VariesTo.isPerturbation {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+private theorem VariesTo.isPerturbation {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hn : (rs.map (·.branch)).Nodup)
     (hrs : ∀ b ∈ rs.map (·.branch), b < c.branches.length ∧ (c.branch b).elem.value?.isSome ∧
       v b ≠ 0) :
@@ -452,7 +448,7 @@ have an equilibrium `z₀`, a solution from every differential state, and
 `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` for every solution on `[0, ∞)` with zero input. Here `T` is
 any descriptor system that differs from the equations of `c` in the listed values
 (`IsPerturbation`, with the gains `value - v k`); netlists have rational values, so for them see
-`exists_stable_of_check`. -/
+`Text.NetlistBoxCert.exists_stable_of_check`. -/
 theorem exists_stable_of_check_real (h : cert.check c rs = true) :
     ∃ M α : ℝ, 0 < α ∧ ∀ v : Fin rs.length → ℝ,
       (∀ k : Fin rs.length, ((rs.getD k default).lo : ℝ) ≤ v k ∧ v k ≤ (rs.getD k default).hi) →
@@ -533,7 +529,7 @@ potentials and branch currents with
    `cert.dec.Uᵢ`, starts a trajectory of `c'` on `[0, ∞)` with zero input;
 3. every trajectory of `c'` on `[0, ∞)` with zero input satisfies
    `‖(φ t, i t) - z₀‖ ≤ M exp (-α t) ‖(φ 0, i 0) - z₀‖` in the Euclidean norm. -/
-theorem exists_stable_of_check (h : cert.check c rs = true) :
+private theorem exists_stable_of_check (h : cert.check c rs = true) :
     ∃ M α : ℝ, 0 < α ∧ ∀ v c', c.VariesTo rs v c' →
       (∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi) → ∃ z₀ : Fin c'.size → ℝ,
         c'.IsTrajectoryOn 0 (fun _ j => z₀ (Fin.castAdd _ j)) (fun _ b => z₀ (Fin.natAdd _ b))
@@ -759,24 +755,18 @@ theorem NetlistBoxCert.check_eq_false_of_instability {D : ToleranceDecl} {P : Pa
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
   obtain ⟨z₀, -, -, hdec⟩ := hs θ hθ
-  have hg := NetlistInstabilityCert.guarantee_of_check h
-  have hlim : ∀ φ i, (D.substitute θ P).netlist.IsTrajectoryOn 0 φ i (Ici 0) →
-      Filter.Tendsto (fun t => Fin.append (φ t) (i t)) Filter.atTop (nhds z₀) := fun φ i hφ => by
-    have hb : Filter.Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) *
-        ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) Filter.atTop (nhds 0) := by
-      simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
-        (Filter.tendsto_id.const_mul_atTop hα)).const_mul M).mul_const
-          ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖
-    have hn := squeeze_zero' (.of_forall fun _ => norm_nonneg _)
-      ((Filter.eventually_ge_atTop 0).mono fun t ht => hdec φ i hφ t ht) hb
-    simp only [WithLp.toLp_sub] at hn
-    simpa [Function.comp_def] using ((PiLp.continuous_ofLp 2 _).tendsto _).comp
-      (tendsto_iff_norm_sub_tendsto_zero.2 hn)
-  obtain ⟨φ, i, hφ, hnot⟩ := hg.exists_not_tendsto hr
-  have hz := hlim _ _ hg.1
-  simp only [Fin.append_castAdd_natAdd] at hz
-  rw [tendsto_nhds_unique tendsto_const_nhds hz] at hnot
-  exact hnot (hlim φ i hφ)
+  obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ := NetlistInstabilityCert.guarantee_of_check h
+  -- the two operating points agree
+  have hz : realOfList (D.substitute θ P).netlist.size unst.z₀ = z₀ := by
+    have := ParametricLoop.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
+    simp only [Fin.append_castAdd_natAdd] at this
+    simpa [sub_eq_zero] using this
+  refine not_le.2 hC (ParametricLoop.nonpos_of_forall_le_exp (M := M)
+    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hα fun t ht => ?_)
+  have he : 1 ≤ Real.exp (unst.inst.rate * t) := Real.one_le_exp (by positivity)
+  refine le_trans ?_ (hdec φ i hφ t ht)
+  rw [← hz]
+  exact (le_mul_of_one_le_right hC.le he).trans (hgrow φ i hφ hx₀ t ht)
 
 end Text
 

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Topology.Instances.Matrix
 
 /-!
 # A Lyapunov function that depends on constant, unknown gains
@@ -58,7 +57,8 @@ both signs.
 ## What it does and does not give
 
 The gains are constant: with `l ≠ 0` nothing is said about gains that vary with time. The criterion
-is sufficient. For the converse on small boxes see
+is sufficient: a box without such `P`, `l` and `τ` may still consist of stable systems. That
+subdivision then helps is proved in
 `CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCompleteness`.
 
 ## Main definitions
@@ -74,8 +74,6 @@ is sufficient. For the converse on small boxes see
   vector of the box (well-posedness is a conclusion, not a hypothesis).
 * `Cslib.ForMathlib.ParametricLoop.IsLyapunov.exists_norm_le_exp`: one pair of constants `M` and
   `α > 0` bounds every solution, at every gain vector of the box.
-* `Cslib.ForMathlib.ParametricLoop.IsLyapunov.isExponentiallyStable`: the closed loop is
-  exponentially stable at every gain vector of the box.
 * `Cslib.ForMathlib.ParametricLoop.isSolutionOn_iff`: the solutions are those of the closed loop.
 
 ## References
@@ -99,6 +97,14 @@ structure ParametricLoop (n m : Type*) extends LTISystem n m m where
   rate : m → Bool
 
 namespace ParametricLoop
+
+/-- A constant bounded by a decaying exponential on `[0, ∞)` is not positive. -/
+theorem nonpos_of_forall_le_exp {c M α K : ℝ} (hα : 0 < α)
+    (h : ∀ t ≥ 0, c ≤ M * Real.exp (-(α * t)) * K) : c ≤ 0 := by
+  have hlim : Filter.Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) * K) Filter.atTop (nhds 0) := by
+    simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
+      (Filter.tendsto_id.const_mul_atTop hα)).const_mul M).mul_const K
+  exact ge_of_tendsto hlim ((Filter.eventually_ge_atTop 0).mono h)
 
 section Storage
 
@@ -137,7 +143,7 @@ private theorem mul_lt_one_of_mem {d a b h : K} (ha : a * d < 1) (hb : b * d < 1
   · exact (mul_le_mul_of_nonpos_right h₁ hd).trans_lt ha
 
 /-- The storage of a channel at a gain between `a` and `b` is at least its `storageBound`. -/
-theorem storageBound_le {rate : Bool} {d l a b h : K}
+private theorem storageBound_le {rate : Bool} {d l a b h : K}
     (hd : l ≠ 0 → rate = false → a * d < 1 ∧ b * d < 1) (h₁ : a ≤ h) (h₂ : h ≤ b) :
     storageBound rate d l a b ≤ l * storageGain rate d h := by
   by_cases hl : l = 0
@@ -161,6 +167,7 @@ variable {n m : Type*} [Fintype n] [Fintype m] (L : ParametricLoop n m)
   C := fun k => if L.rate k then (L.C * L.A) k else L.C k
   D := fun k => if L.rate k then (L.C * L.B) k else L.D k
 
+/-- The signal of channel `k`. -/
 theorem signal_apply (x : n → ℝ) (w : m → ℝ) (k : m) :
     (L.signal.C *ᵥ x + L.signal.D *ᵥ w) k = if L.rate k then (L.C *ᵥ (L.A *ᵥ x + L.B *ᵥ w)) k
       else (L.C *ᵥ x + L.D *ᵥ w) k := by
@@ -348,8 +355,7 @@ private theorem exists_pos_mul_sq_norm_le {E : Type*} [NormedAddCommGroup E] [No
       _ = f y := by field_simp
 
 omit [DecidableEq m] in
-/-- The energy form is homogeneous of degree two. -/
-theorem energyForm_smul (P : Matrix n n ℝ) (l : m → ℝ) (c : ℝ) (x : n → ℝ) :
+private theorem energyForm_smul (P : Matrix n n ℝ) (l : m → ℝ) (c : ℝ) (x : n → ℝ) :
     L.energyForm a b P l (c • x) = c ^ 2 * L.energyForm a b P l x := by
   simp only [energyForm, mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul,
     Pi.smul_apply, mul_add, Finset.mul_sum]
@@ -553,17 +559,6 @@ theorem isSolutionOn_iff (hu : IsUnit (1 - diagonal h * L.signal.D)) {w : ℝ �
   · rintro ⟨h1, h2⟩
     exact ⟨fun t ht => by have := h1 t ht; rwa [hA, ← h2 t ht] at this,
       fun t ht => (key _ _).2 (h2 t ht)⟩
-
-/-- **Exponential stability at every gain vector of the box**, for the state matrix of the closed
-loop. -/
-theorem IsLyapunov.isExponentiallyStable [DecidableEq n] {a b : m → ℝ} {P : Matrix n n ℝ}
-    {l τ : m → ℝ} (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) :
-    (toEuclideanCLM (𝕜 := ℝ) (L.closedLoop h (H.isUnit hh)).A).IsExponentiallyStable := by
-  obtain ⟨M, α, hα, hdec⟩ := H.exists_norm_le_exp
-  refine ⟨M, α, hα, fun x hx t ht => ?_⟩
-  have := Matrix.isTrajectoryOn_toEuclideanCLM_iff (x := fun t => (x t).ofLp)
-    (A := (L.closedLoop h (H.isUnit hh)).A) (s := Ici 0) |>.1 (by simpa using hx)
-  simpa using (hdec h hh _ _ ((isSolutionOn_iff (H.isUnit hh)).2 ⟨this, fun _ _ => rfl⟩) t ht).1
 
 end ParametricLoop
 

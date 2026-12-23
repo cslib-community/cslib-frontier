@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Descriptor
 public import CslibFrontier.Foundations.Analysis.ODE.ParameterDependentLyapunov
-import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-!
@@ -31,7 +30,7 @@ Only `S` is reduced: an index-one decoupling `D` of `S` gives the state equation
 `ẋ = A x + B w`, `H z = C x + D w` (`DescriptorSystem.IndexOneDecoupling.realization`), and with
 the gains in place of `w` a `Cslib.ForMathlib.ParametricLoop`
 (`Cslib.ForMathlib.DescriptorSystem.loop`). The solutions of `T` are those of the loop, in both
-directions, for each `h` (`IsPerturbation.exists_isSolutionOn`, `IsPerturbation.isSolutionOn`). No
+directions, for each `h`. No
 decoupling of `T` is needed, and none is assumed to exist.
 
 If the loop satisfies `ParametricLoop.IsLyapunov` on a box, then at every gain vector of the box `T`
@@ -46,9 +45,8 @@ would be a constant solution that does not decay.
 
 ## Main results
 
-* `Cslib.ForMathlib.DescriptorSystem.IsPerturbation.exists_isSolutionOn`,
-  `Cslib.ForMathlib.DescriptorSystem.IsPerturbation.isSolutionOn`.
-* `Cslib.ForMathlib.DescriptorSystem.exists_stable_of_isLyapunov`.
+* `Cslib.ForMathlib.DescriptorSystem.exists_stable_of_isLyapunov`: an equilibrium, a solution from
+  every differential state and uniform exponential convergence, for every gain vector of the box.
 -/
 
 public section
@@ -93,7 +91,7 @@ private theorem mulVec_reconstruct (x : κ → ℝ) (w : m → ℝ) :
 /-- **From the perturbed system to the loop.** Along a solution of `T` without its constant term,
 the differential coordinates `D.Q₁' z` and some input `w` solve the loop with the gains `h`, and
 `z` is reconstructed from them. The outputs of the rate channels must not depend on `w`. -/
-theorem IsPerturbation.exists_isSolutionOn (hT : IsPerturbation S H rate h T)
+private theorem IsPerturbation.exists_isSolutionOn (hT : IsPerturbation S H rate h T)
     (hD : ∀ k, rate k = true → (loop D H rate).D k = 0) {z : ℝ → ι → ℝ} {s : Set ℝ}
     (hs : UniqueDiffOn ℝ s) (hz : T.deviation.IsSolutionOn 0 z s) :
     ∃ w, (loop D H rate).IsSolutionOn h w (fun t => D.Q₁' *ᵥ z t) s ∧
@@ -161,7 +159,7 @@ theorem IsPerturbation.exists_isSolutionOn (hT : IsPerturbation S H rate h T)
 
 /-- **From the loop to the perturbed system.** A solution of the loop with the gains `h`
 reconstructs a solution of `T` without its constant term. -/
-theorem IsPerturbation.isSolutionOn (hT : IsPerturbation S H rate h T)
+private theorem IsPerturbation.isSolutionOn (hT : IsPerturbation S H rate h T)
     (hD : ∀ k, rate k = true → (loop D H rate).D k = 0) {w : ℝ → m → ℝ} {x : ℝ → κ → ℝ}
     {s : Set ℝ} (hx : (loop D H rate).IsSolutionOn h w x s) :
     T.deviation.IsSolutionOn 0 (fun t => D.deviation.reconstruct (x t) (w t)) s := by
@@ -265,13 +263,9 @@ theorem exists_stable_of_isLyapunov {a b : m → ℝ} {P : Matrix κ κ ℝ} {l 
   refine ⟨M, α, hα, fun h hh T hT => ?_⟩
   have hdet : T.F.det ≠ 0 := fun h0 => by
     obtain ⟨v, hv, hFv⟩ := Matrix.exists_mulVec_eq_zero_iff.2 h0
-    have hlim : Filter.Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 v‖)
-        Filter.atTop (nhds 0) := by
-      simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
-        (Filter.tendsto_id.const_mul_atTop hα)).const_mul M).mul_const ‖WithLp.toLp 2 v‖
-    have hle := ge_of_tendsto hlim ((Filter.eventually_ge_atTop 0).mono fun t ht =>
+    have hle := ParametricLoop.nonpos_of_forall_le_exp hα fun t ht =>
       key h hh T hT (fun _ => v) (IsEquilibrium.isSolutionOn (S := T.deviation) (z₀ := v)
-        (by simp [IsEquilibrium, _root_.DescriptorSystem.deviation, hFv]) _) t ht)
+        (by simp [IsEquilibrium, _root_.DescriptorSystem.deviation, hFv]) _) t ht
     exact hv (by simpa using hle)
   have hz₀ : T.IsEquilibrium (-(T.F⁻¹ *ᵥ T.b)) := by
     rw [IsEquilibrium, mulVec_neg, mulVec_mulVec, mul_nonsing_inv _ (isUnit_iff_ne_zero.2 hdet),

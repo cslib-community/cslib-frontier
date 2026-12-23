@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.ParameterDependentLyapunov
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -47,13 +45,10 @@ unevaluated terms, so a matrix that is read many times is evaluated many times;
 `Cslib.LinearAlgebra.forceRat` and its companions pass numbers on as literals, and `checkNeg` uses
 them between its steps.
 
-## Completeness
+## What a rejection means
 
-For given `P`, `l` and `τ`, witnesses exist exactly when the conditions hold
-(`BoxLyapunovCert.exists_check_iff`). A box may have no `P`, `l` and `τ` although every gain vector
-in it gives a stable system; then it has to be subdivided, see
-`CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCompleteness`. A rejected certificate says
-nothing about the system.
+A rejected certificate says nothing about the system: `P`, `l`, `τ` or a witness may be wrong, and a
+box may have no certificate although every gain vector in it gives a stable system.
 
 ## Main definitions
 
@@ -64,13 +59,10 @@ nothing about the system.
 
 ## Main results
 
-* `Cslib.LinearAlgebra.FormProduct.exists_checkNeg_iff`: the check decides negativity of the form.
 * `Cslib.LinearAlgebra.BoxLyapunovCert.isLyapunov_of_check`: soundness. With
-  `ParametricLoop.IsLyapunov.isExponentiallyStable` and
-  `ParametricLoop.IsLyapunov.exists_norm_le_exp` it gives well-posedness and uniform exponential
-  decay on the box.
-* `Cslib.LinearAlgebra.BoxLyapunovCert.exists_check_iff`: soundness and completeness for given `P`,
-  `l` and `τ`.
+  `ParametricLoop.IsLyapunov.isUnit` and `ParametricLoop.IsLyapunov.exists_norm_le_exp` it gives
+  well-posedness and uniform exponential decay on the box.
+* `Cslib.LinearAlgebra.BoxLyapunovCert.exists_check`: completeness for given `P`, `l` and `τ`.
 -/
 
 public section
@@ -131,14 +123,14 @@ structure FormProduct where
   right : List ℚ
 
 /-- The value at `ξ` of the linear form with coefficients `r`, padded with zeros. -/
-@[expose] noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
+private noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
   ∑ j : Fin N, ((r.getD j 0 : ℚ) : ℝ) * ξ j
 
 namespace FormProduct
 
 /-- The rows of `-(Jᵀ K + Kᵀ J)` for the matrices `J` and `K` of the first and the second factors,
 computed in integers: the matrix of the quadratic form `-2 Σ (J ξ) (K ξ)` in `N` variables. -/
-@[expose] def negRows (N : ℕ) (L : List FormProduct) : List (List ℚ) :=
+private def negRows (N : ℕ) (L : List FormProduct) : List (List ℚ) :=
   let J := L.map left
   let K := L.map right
   let s := denLcm J.flatten
@@ -149,7 +141,7 @@ computed in integers: the matrix of the quadratic form `-2 Σ (J ξ) (K ξ)` in 
 
 /-- Whether `c` and the remainder `R` certify that `Σ (J ξ) (K ξ)` is negative for `ξ ≠ 0`: `R` is
 diagonally dominant and `c` factors `negRows N L - R` with positive pivots. The intermediate rows
-are evaluated once (`checkNeg_eq` states the check without the evaluation order). -/
+are evaluated once. -/
 @[expose] def checkNeg (N : ℕ) (L : List FormProduct) (c : LDLCert) (R : List (List ℚ)) : Bool :=
   ddGo 0 (R.map (toSparseFrom 0)) &&
   forceList (forceList forceRat) (L.map left) fun J =>
@@ -163,7 +155,7 @@ are evaluated once (`checkNeg_eq` states the check without the evaluation order)
     (c.checkPosDef N)
 
 /-- The check, without the evaluation order. -/
-theorem checkNeg_eq (N : ℕ) (L : List FormProduct) (c : LDLCert) (R : List (List ℚ)) :
+private theorem checkNeg_eq (N : ℕ) (L : List FormProduct) (c : LDLCert) (R : List (List ℚ)) :
     checkNeg N L c R = (ddGo 0 (R.map (toSparseFrom 0)) &&
       c.checkPosDef N (rowsMap₂ (· - ·) N N (negRows N L) R)) := by
   simp only [checkNeg, forceNat_eq, forceList_eq (forceList_eq forceRat_eq),
@@ -206,8 +198,6 @@ private theorem ofLists_negRows :
     rw [← transpose_apply (_ * _), transpose_mul, transpose_transpose]
   rw [Matrix.neg_apply, Matrix.add_apply, h₃]
   rw [← mul_add, neg_div, mul_div_cancel_left₀ _ hst]
-
-private theorem isShape_negRows : isShape N N (negRows N L) = true := isShape_rowsMap₂ _ _ _ _ _
 
 private theorem mulVec_ofLists_apply {p : ℕ} (J : List (List ℚ)) (ξ : Fin N → ℝ) (i : Fin p) :
     ((ofLists p N J).map ((↑) : ℚ → ℝ) *ᵥ ξ) i = formEval (J.getD i []) ξ := by
@@ -257,12 +247,10 @@ private theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : che
   rw [sub_add_cancel, star_trivial, quad_negRows] at this
   linarith
 
-/-- **Soundness and completeness.** Some witness is accepted, with some remainder, exactly when
-`Σ (J ξ) (K ξ)` is negative at every real `ξ ≠ 0`. -/
-theorem exists_checkNeg_iff : (∃ c R, checkNeg N L c R = true) ↔
-    ∀ ξ : Fin N → ℝ, ξ ≠ 0 →
-      (L.map fun p => formEval p.left ξ * formEval p.right ξ).sum < 0 := by
-  refine ⟨fun ⟨c, R, h⟩ ξ hξ => sum_neg_of_checkNeg h hξ, fun h => ?_⟩
+/-- If the form is negative off the origin, some witness is accepted with the remainder `[]`. -/
+private theorem exists_checkNeg (h : ∀ ξ : Fin N → ℝ, ξ ≠ 0 →
+    (L.map fun p => formEval p.left ξ * formEval p.right ξ).sum < 0) :
+    ∃ c, checkNeg N L c [] = true := by
   have hsub : ofLists N N (rowsMap₂ (· - ·) N N (negRows N L) []) = ofLists N N (negRows N L) := by
     rw [ofLists_rowsMap₂]
     ext i j
@@ -275,7 +263,7 @@ theorem exists_checkNeg_iff : (∃ c R, checkNeg N L c R = true) ↔
         simp only [transpose_neg, transpose_add, transpose_mul, transpose_transpose, add_comm]
       · rw [star_trivial, quad_negRows]
         linarith [h ξ hξ]⟩
-  exact ⟨c, [], by rw [checkNeg_eq, hc]; rfl⟩
+  exact ⟨c, by rw [checkNeg_eq, hc]; rfl⟩
 
 end FormProduct
 
@@ -367,7 +355,7 @@ variable {n m : ℕ} (c : BoxLyapunovCert) (G : RatLTI n m m) (R : List GainRang
 with `l ≠ 0` has only its own feedthrough and a solvable loop at the ends of its range, and the
 witnesses are accepted for the two forms, which are recomputed. -/
 @[expose] def check : Bool :=
-  isShape n n c.P && ListMatrix.transpose n c.P == c.P &&
+  ListMatrix.transpose n c.P == c.P &&
     ((List.finRange m).all fun k =>
       let r := R.getD k default
       decide (0 ≤ c.mult.getD k 0) && (c.storage.getD k 0 == 0 || r.rate ||
@@ -547,53 +535,48 @@ private theorem channels_iff {l τ : List ℚ} :
     reduceCtorEq, false_implies, implies_true, true_implies]
   grind
 
-/-- **Soundness and completeness for given `P`, `l` and `τ`.** Some witnesses are accepted exactly
-when `P` lists `n` rows of `n` entries and the conditions hold over `ℝ`. -/
-theorem exists_check_iff {P : List (List ℚ)} {l τ : List ℚ} :
-    (∃ c : BoxLyapunovCert, c.P = P ∧ c.storage = l ∧ c.mult = τ ∧ c.check G R = true) ↔
-      isShape n n P = true ∧
-      (G.parametricLoop R).IsLyapunov (fun k => ((R.getD k default).lo : ℝ))
-        (fun k => ((R.getD k default).hi : ℝ)) ((ofLists n n P).map (↑))
-        (fun k => ((l.getD k 0 : ℚ) : ℝ)) (fun k => ((τ.getD k 0 : ℚ) : ℝ)) := by
-  have hsymm : ((ofLists n n P).map ((↑) : ℚ → ℝ))ᵀ = (ofLists n n P).map ((↑) : ℚ → ℝ) ↔
-      (ofLists n n P)ᵀ = ofLists n n P := by
-    rw [← transpose_map]
-    exact (Matrix.map_injective Rat.cast_injective).eq_iff
-  have henergy := FormProduct.exists_checkNeg_iff (N := n) (L := G.energyProducts R P l)
-  have hdecay := FormProduct.exists_checkNeg_iff (N := n + m) (L := G.decayProducts R P l τ)
-  constructor
-  · rintro ⟨c, rfl, rfl, rfl, h⟩
-    simp only [check, Bool.and_eq_true] at h
-    obtain ⟨⟨⟨⟨hP, hs⟩, hch⟩, hE⟩, hd⟩ := h
-    obtain ⟨hτ, hdec⟩ := channels_iff.1 hch
-    refine ⟨hP, hsymm.2 ((transpose_eq_self_iff hP).1 (beq_iff_eq.1 hs)), hτ, hdec,
-      fun x hx => ?_, fun x w hxw => ?_⟩
-    · rw [RatLTI.sum_energyProducts]
-      linarith [henergy.1 ⟨_, _, hE⟩ x hx]
-    · rw [RatLTI.sum_decayProducts]
-      linarith [hdecay.1 ⟨_, _, hd⟩ _ (append_ne_zero_iff.2 hxw)]
-  · rintro ⟨hP, H⟩
-    obtain ⟨cE, rE, hE⟩ := henergy.2 fun x hx => by
-      have := H.energy x hx
-      rw [RatLTI.sum_energyProducts] at this
-      linarith
-    obtain ⟨cd, rd, hd⟩ := hdecay.2 fun ξ hξ => by
-      rw [← Fin.append_castAdd_natAdd (f := ξ)] at hξ ⊢
-      have := H.decay _ _ (append_ne_zero_iff.1 hξ)
-      rw [RatLTI.sum_decayProducts] at this
-      linarith
-    refine ⟨⟨P, l, τ, cE, rE, cd, rd⟩, rfl, rfl, rfl, ?_⟩
-    simp only [check, Bool.and_eq_true]
-    exact ⟨⟨⟨⟨hP, beq_iff_eq.2 ((transpose_eq_self_iff hP).2 (hsymm.1 H.symm))⟩,
-      channels_iff.2 ⟨H.nonneg, H.decoupled⟩⟩, hE⟩, hd⟩
-
 /-- **Soundness.** An accepted certificate satisfies the conditions `ParametricLoop.IsLyapunov` for
 the real system on the box of the ranges `R`. -/
 theorem isLyapunov_of_check (h : c.check G R = true) :
     (G.parametricLoop R).IsLyapunov (fun k => ((R.getD k default).lo : ℝ))
       (fun k => ((R.getD k default).hi : ℝ)) ((ofLists n n c.P).map (↑))
-      (fun k => ((c.storage.getD k 0 : ℚ) : ℝ)) (fun k => ((c.mult.getD k 0 : ℚ) : ℝ)) :=
-  (exists_check_iff.1 ⟨c, rfl, rfl, rfl, h⟩).2
+      (fun k => ((c.storage.getD k 0 : ℚ) : ℝ)) (fun k => ((c.mult.getD k 0 : ℚ) : ℝ)) := by
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨hs, hch⟩, hE⟩, hd⟩ := h
+  obtain ⟨hτ, hdec⟩ := channels_iff.1 hch
+  refine ⟨?_, hτ, hdec, fun x hx => ?_, fun x w hxw => ?_⟩
+  · rw [← transpose_map, ← ofLists_transpose, hs]
+  · rw [RatLTI.sum_energyProducts]
+    linarith [FormProduct.sum_neg_of_checkNeg hE hx]
+  · rw [RatLTI.sum_decayProducts]
+    linarith [FormProduct.sum_neg_of_checkNeg hd (append_ne_zero_iff.2 hxw)]
+
+/-- **Completeness for given `P`, `l` and `τ`.** If `P` lists `n` rows of `n` entries and the
+conditions `ParametricLoop.IsLyapunov` hold over `ℝ`, some witnesses are accepted. -/
+theorem exists_check {P : List (List ℚ)} {l τ : List ℚ} (hP : isShape n n P = true)
+    (H : (G.parametricLoop R).IsLyapunov (fun k => ((R.getD k default).lo : ℝ))
+      (fun k => ((R.getD k default).hi : ℝ)) ((ofLists n n P).map (↑))
+      (fun k => ((l.getD k 0 : ℚ) : ℝ)) (fun k => ((τ.getD k 0 : ℚ) : ℝ))) :
+    ∃ c : BoxLyapunovCert, c.check G R = true := by
+  obtain ⟨cE, hE⟩ := FormProduct.exists_checkNeg (N := n) (L := G.energyProducts R P l)
+    fun x hx => by
+      have := H.energy x hx
+      rw [RatLTI.sum_energyProducts] at this
+      linarith
+  obtain ⟨cd, hd⟩ := FormProduct.exists_checkNeg (N := n + m) (L := G.decayProducts R P l τ)
+    fun ξ hξ => by
+      rw [← Fin.append_castAdd_natAdd (f := ξ)] at hξ ⊢
+      have := H.decay _ _ (append_ne_zero_iff.1 hξ)
+      rw [RatLTI.sum_decayProducts] at this
+      linarith
+  have hsymm : (ofLists n n P)ᵀ = ofLists n n P := by
+    have := H.symm
+    rw [← transpose_map] at this
+    exact Matrix.map_injective Rat.cast_injective this
+  refine ⟨⟨P, l, τ, cE, [], cd, []⟩, ?_⟩
+  simp only [check, Bool.and_eq_true]
+  exact ⟨⟨⟨beq_iff_eq.2 ((transpose_eq_self_iff hP).2 hsymm),
+    channels_iff.2 ⟨H.nonneg, H.decoupled⟩⟩, hE⟩, hd⟩
 
 /-- The ranges `[a k, b k]` of `m` channels with the given kinds. -/
 @[expose] def boxRanges (rate : Fin m → Bool) (a b : ℕ → ℚ) : List GainRange :=

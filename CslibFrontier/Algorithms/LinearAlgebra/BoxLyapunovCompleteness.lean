@@ -33,7 +33,7 @@ inequality is strict, so on the unit sphere it persists for nearby `P`, `τ` and
 are rational `P` and `τ` that serve every small enough range around `h`, whether or not `h` is
 rational. A Lebesgue number of the box makes "small enough" uniform. The checker's own conditions
 are then met: for `l = 0` it asks nothing about feedthrough, and rational strict inequalities have
-exact rational `LDLᵀ` witnesses (`Cslib.LinearAlgebra.FormProduct.exists_checkNeg_iff`). No
+exact rational `LDLᵀ` witnesses (`Cslib.LinearAlgebra.BoxLyapunovCert.exists_check`). No
 recentring is needed, since the decay form is stated for ranges `[a, b]` that need not contain `0`.
 
 ## What it does not give
@@ -49,6 +49,8 @@ possible, which the statement does not express. Nothing is computed.
 
 * `Cslib.ForMathlib.ParametricLoop.exists_rat_isLyapunov_of_isCompact`: one radius for a compact set
   of stable gain vectors.
+* `Cslib.ForMathlib.ParametricLoop.IsLyapunov.isExponentiallyStable`: the closed loop is
+  exponentially stable at every gain vector of a certified box.
 * `Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`: soundness and completeness of
   subdivided certificates.
 
@@ -220,6 +222,17 @@ theorem exists_rat_isLyapunov_of_isCompact {K : Set (m → ℝ)} (hK : IsCompact
     exact max_lt ha hb)
   exact interior_subset hab
 
+/-- **Exponential stability at every gain vector of the box**, for the state matrix of the closed
+loop. -/
+theorem IsLyapunov.isExponentiallyStable {a b : m → ℝ} {P : Matrix n n ℝ} {l τ : m → ℝ}
+    (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) :
+    (toEuclideanCLM (𝕜 := ℝ) (L.closedLoop h (H.isUnit hh)).A).IsExponentiallyStable := by
+  obtain ⟨M, α, hα, hdec⟩ := H.exists_norm_le_exp
+  refine ⟨M, α, hα, fun x hx t ht => ?_⟩
+  have := Matrix.isTrajectoryOn_toEuclideanCLM_iff (x := fun t => (x t).ofLp)
+    (A := (L.closedLoop h (H.isUnit hh)).A) (s := Ici 0) |>.1 (by simpa using hx)
+  simpa using (hdec h hh _ _ ((isSolutionOn_iff (H.isUnit hh)).2 ⟨this, fun _ _ => rfl⟩) t ht).1
+
 end Cslib.ForMathlib.ParametricLoop
 
 namespace Cslib.LinearAlgebra
@@ -228,7 +241,7 @@ open BoxGain (BoxTree)
 
 /-- **A subdivision into small boxes.** If every sub-box of `[lo, hi]` whose first `m` widths are
 less than `δ > 0` has leaf data that pass, then some tree on `[lo, hi]` passes. -/
-theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
+private theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
     {lo hi : ℕ → ℚ} {δ : ℚ} (hδ : 0 < δ) (hbox : lo ≤ hi)
     (h : ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, b i - a i < δ) → ∃ d, cell d a b = true) :
     ∃ t : BoxTree α, t.check cell lo hi = true := by
@@ -295,21 +308,18 @@ namespace BoxLyapunovCert
 variable {n m : ℕ}
 
 /-- A rational Lyapunov matrix with one multiplier has an accepted certificate. -/
-theorem exists_check_of_isLyapunov {G : RatLTI n m m} {R : List GainRange}
+private theorem exists_check_of_isLyapunov {G : RatLTI n m m} {R : List GainRange}
     {P : Matrix (Fin n) (Fin n) ℚ} {τ : ℚ}
     (H : (G.parametricLoop R).IsLyapunov (fun k => ((R.getD k default).lo : ℝ))
       (fun k => ((R.getD k default).hi : ℝ)) (P.map (↑)) 0 fun _ => (τ : ℝ)) :
     ∃ c : BoxLyapunovCert, c.check G R = true := by
   obtain ⟨rows, hrows, rfl⟩ := exists_isShape_ofLists_eq P
-  obtain ⟨c, -, -, -, hc⟩ := exists_check_iff (G := G) (R := R) (P := rows) (l := [])
-    (τ := List.replicate m τ) |>.2 ⟨hrows, by
-      have h₁ : (fun k : Fin m => ((([] : List ℚ).getD k 0 : ℚ) : ℝ)) = 0 := by ext; simp
-      have h₂ : (fun k : Fin m => (((List.replicate m τ).getD k 0 : ℚ) : ℝ)) =
-          fun _ => (τ : ℝ) := by
-        ext k
-        simp [List.getD_eq_getElem?_getD]
-      rwa [h₁, h₂]⟩
-  exact ⟨c, hc⟩
+  refine exists_check (l := []) (τ := List.replicate m τ) hrows ?_
+  have h₁ : (fun k : Fin m => ((([] : List ℚ).getD k 0 : ℚ) : ℝ)) = 0 := by ext; simp
+  have h₂ : (fun k : Fin m => (((List.replicate m τ).getD k 0 : ℚ) : ℝ)) = fun _ => (τ : ℝ) := by
+    ext k
+    simp [List.getD_eq_getElem?_getD]
+  rwa [h₁, h₂]
 
 /-- **Soundness and completeness of subdivided certificates.** For a rational system `G` and a
 rational box, some tree of sub-boxes with accepted certificates exists exactly when, at every real
