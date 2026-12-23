@@ -45,7 +45,9 @@ register_result "p-channels-error-correcting-codes" where
     confirmed that the literal noiseless channel of p. 524 violates P2 and accepted the \
     position-free noiseless channel, the restriction to finite and right-infinite schemata and \
     Proposition 4.1 under P2 alone: \
-    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; agent \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; delta \
+    re-check by claude-source-21289-delta at commit 2437fe1825 after the IsDeletion fix: \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7989888041; agent \
     review, not human review."
   scope := "Formalizes the channel model of §3 on instances of finite and right-infinite word \
     schemata (𝓘(X^{≤ω}) instead of 𝓘(X^♦)): a channel is a relation on instances [w, n] \
@@ -93,7 +95,9 @@ register_result "deletion-channel-correcting-examples" where
     516–519, 522–524, 530–535 and 597 from rendered page images; scan SHA-256 10c9ada5…a83bab); it \
     accepted δ(m, l) as our own formalization of the chapter's informal description and checked \
     every witness of Example 4.1(1)–(3) and the remark after Proposition 4.1: \
-    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; agent \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; delta \
+    re-check by claude-source-21289-delta at commit 2437fe1825 after the IsDeletion fix: \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7989888041; agent \
     review, not human review."
   scope := "Defines the deletion channel δ(m, l) as our formalization of the chapter's informal \
     description of SID channels (p. 534, p. 597; the formal semantics is in its reference \
