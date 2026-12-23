@@ -35,6 +35,19 @@ register_result "private-parity-learner" where
     Cslib.Privacy.differentiallyPrivate_privateParityLearner_calibrated,
     Cslib.Privacy.lintegral_privateParityLearner_error_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check (not \
+    human review) by tholop-source-private-parities on 2026-12-23 at commit \
+    44d0f3d16c8652094b7769aef971ae57bf8e0169 against Vadhan2016 (August 9, 2016 tutorial \
+    manuscript PDF, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; \
+    §8.1 Defs. 8.1–8.2 and Thm. 8.3 printed pp. 67–68 / PDF pp. 68–69; §8.2 Thm. 8.5, Claim 8.6, \
+    and eqs. (9)–(10) printed pp. 68–70 / PDF pp. 69–71). Library-original entry (original := \
+    true, sources := []); verified computational-efficiency disclaimer leaving Thm. 8.5 open, \
+    all opened definitions, all 2 primary theorems and 11 corollaries, exact Claim 8.6 \
+    refinement (log ((1 + p) / (1 - p)) and calibrated parityKeepProb), non-vacuous witnesses in \
+    CslibFrontierTests.Privacy.PrivateParities, standard axioms only, and manual/sources.md \
+    (#vadhan2016) (6-point check PASS; full 6-point report recorded in the creating PR for \
+    branch feat/private-parities)."
   scope := "Independent finite-sample, information-theoretic formalization of the subsample-and-\
     solve proper pure-DP parity learner over parityClass ι := Set.range (parityOn (ι := ι)) for \
     any finite coordinate type ι, inspired by Kasiviswanathan–Lee–Nissim–Raskhodnikova–Smith \
