@@ -49,8 +49,9 @@ correcting that reading with the estimated box gives `Γ̂`. Then
 
 `SOLTData` holds the estimate, the definitions and the recorded readings (Gaussian rationals) and
 the certificates `N`, `ε` (any values are sound); `SOLTTol` the declared tolerances, including a
-bound `ι` on the isolation (the solve takes `Î = 0` when no isolation standard is measured) and a
-bound `sw` on the change of every term between calibration and measurement. `SOLTData.tol` is the
+bound `ι` on the isolation, at calibration and at measurement (the solve takes `Î = 0` when no
+isolation standard is measured), and a bound `sw` on the change of every other term between
+calibration and measurement. `SOLTData.tol` is the
 resulting `TwoPortTol` and `soltCheck` decides the side conditions, moduli rounded outward by
 `Cslib.sqrtAbove` / `Cslib.sqrtBelow`. `norm_correct_sub_le_soltBound`: if `soltCheck` and
 `twoPortCheck` accept, then for every true model at calibration and at measurement, true standards
@@ -61,6 +62,8 @@ device's.
 ## Main definitions
 
 * `Cslib.Electrical.Reflectometer.oslUnknowns`, `Cslib.Electrical.Reflectometer.oslRow`.
+* `Cslib.Electrical.Reflectometer.gaussNormAbove`,
+  `Cslib.Electrical.Reflectometer.gaussNormBelow`: rational bounds on a modulus.
 * `Cslib.Electrical.Reflectometer.SOLTTol`, `Cslib.Electrical.Reflectometer.SOLTData`,
   `Cslib.Electrical.Reflectometer.SOLTData.tol`, `Cslib.Electrical.Reflectometer.soltCheck`,
   `Cslib.Electrical.Reflectometer.SOLTSetting`.
@@ -83,7 +86,8 @@ public section
 
 namespace Cslib.Electrical.Reflectometer
 
-open Cslib.LinearAlgebra (toComplex normSq_toComplex norm_toComplex_le_sqrtAbove)
+open Cslib.LinearAlgebra
+  (toComplex norm_toComplex_le_sqrtAbove sqrtBelow_le_norm_toComplex)
 
 /-! ## The OSL system -/
 
@@ -98,10 +102,10 @@ variable {K : Type*} [Field K]
 @[expose] def oslRow (x μ : Fin 3 → K) (k : Fin 3) : Fin 3 → K := ![1, x k * μ k, -x k]
 
 /-- The box solves its OSL system with the true standards and their exact readings. -/
-theorem OnePortError.oslRow_mul_oslUnknowns (e : OnePortError K) {x : Fin 3 → K}
-    (hx : ∀ k, 1 - e.S * x k ≠ 0) (k : Fin 3) :
+theorem OnePortError.oslRow_mul_oslUnknowns (e : OnePortError K) {x : Fin 3 → K} {k : Fin 3}
+    (hx : 1 - e.S * x k ≠ 0) :
     ∑ l, oslRow x (fun k => e.measure (x k)) k l * oslUnknowns e l = e.measure (x k) := by
-  have h := e.measure_linear (hx k)
+  have h := e.measure_linear hx
   simp only [oslRow, oslUnknowns, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
     Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
   linear_combination -h
@@ -131,20 +135,20 @@ theorem norm_sub_le_of_approxInverse {V V' N : Fin 3 → Fin 3 → 𝕜} {u û y
       η k + ‖ŷ k - ∑ l, V' k l * û l‖ + ∑ l, Δ k l * ‖û l‖ := by
     have e : y k - ∑ l, V k l * û l = (y k - ŷ k) + (ŷ k - ∑ l, V' k l * û l) -
         ∑ l, (V k l - V' k l) * û l := by
-      simp only [Fin.sum_univ_three]; ring
+      simp only [Fin.sum_univ_three]
+      ring
     rw [e]
-    refine (norm_sub_le _ _).trans (add_le_add ((norm_add_le _ _).trans
-      (add_le_add (hy k) le_rfl)) ((norm_sum_le _ _).trans (Finset.sum_le_sum fun l _ => ?_)))
-    rw [norm_mul]; exact mul_le_mul_of_nonneg_right (hΔ k l) (norm_nonneg _)
+    exact norm_sub_le_of_le (norm_add_le_of_le (hy k) le_rfl)
+      (norm_sum_le_of_le _ fun l _ => norm_mul_le_of_le (hΔ k l) le_rfl)
   have hM (j k : Fin 3) : ‖(if j = k then (1 : 𝕜) else 0) - ∑ l, N j l * V l k‖ ≤
       ‖(if j = k then 1 else 0) - ∑ l, N j l * V' l k‖ + ∑ l, ‖N j l‖ * Δ l k := by
     have e : (if j = k then (1 : 𝕜) else 0) - ∑ l, N j l * V l k =
         ((if j = k then 1 else 0) - ∑ l, N j l * V' l k) - ∑ l, N j l * (V l k - V' l k) := by
-      simp only [Fin.sum_univ_three]; ring
+      simp only [Fin.sum_univ_three]
+      ring
     rw [e]
-    refine (norm_sub_le _ _).trans (add_le_add le_rfl ((norm_sum_le _ _).trans
-      (Finset.sum_le_sum fun l _ => ?_)))
-    rw [norm_mul]; exact mul_le_mul_of_nonneg_left (hΔ l k) (norm_nonneg _)
+    exact norm_sub_le_of_le le_rfl
+      (norm_sum_le_of_le _ fun l _ => norm_mul_le_of_le le_rfl (hΔ l k))
   have hid (j : Fin 3) : u j - û j = ∑ k, N j k * (y k - ∑ l, V k l * û l) +
       ∑ k, ((if j = k then 1 else 0) - ∑ l, N j l * V l k) * (u k - û k) := by
     simp only [← hu, Fin.sum_univ_three]
@@ -157,53 +161,39 @@ theorem norm_sub_le_of_approxInverse {V V' N : Fin 3 → Fin 3 → 𝕜} {u û y
       ((norm_nonneg _).trans (hΔ l k)))) (hΛ j)
   have hg (j : Fin 3) : ‖u j - û j‖ ≤ a j + Λ j * ‖u j0 - û j0‖ := by
     rw [hid j]
-    refine (norm_add_le _ _).trans (add_le_add ((norm_sum_le _ _).trans (le_trans
-      (Finset.sum_le_sum fun k _ => ?_) (ha j))) ((norm_sum_le _ _).trans ?_))
-    · rw [norm_mul]; exact mul_le_mul_of_nonneg_left (hres k) (norm_nonneg _)
-    · calc ∑ k, ‖((if j = k then 1 else 0) - ∑ l, N j l * V l k) * (u k - û k)‖
-          ≤ ∑ k, (‖(if j = k then 1 else 0) - ∑ l, N j l * V' l k‖ + ∑ l, ‖N j l‖ * Δ l k) *
-              ‖u j0 - û j0‖ := Finset.sum_le_sum fun k _ => by
-            rw [norm_mul]
-            exact mul_le_mul (hM j k) (hj0 k (Finset.mem_univ _)) (norm_nonneg _)
-              ((norm_nonneg _).trans (hM j k))
-        _ ≤ Λ j * ‖u j0 - û j0‖ := by
-            rw [← Finset.sum_mul]; exact mul_le_mul_of_nonneg_right (hΛ j) (norm_nonneg _)
+    refine norm_add_le_of_le ((norm_sum_le_of_le _ fun k _ =>
+      norm_mul_le_of_le le_rfl (hres k)).trans (ha j)) ((norm_sum_le_of_le _ fun k _ =>
+        norm_mul_le_of_le (hM j k) (hj0 k (Finset.mem_univ _))).trans ?_)
+    rw [← Finset.sum_mul]
+    exact mul_le_mul_of_nonneg_right (hΛ j) (norm_nonneg _)
   have hG : ‖u j0 - û j0‖ ≤ ε := by
-    have h1 := hg j0; have h2 := hε j0; have h3 := hΛ1 j0
-    nlinarith
+    nlinarith [hg j0, hε j0, hΛ1 j0]
   exact (hg j).trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hG (hΛ0 j)))
 
 /-- The row perturbation of the OSL system: `|x μ - c m| ≤ (|c| + r) η + |m| r`. -/
 private theorem norm_mul_sub_mul_le {x c μ m : 𝕜} {r η cn mn : ℝ} (hx : ‖x - c‖ ≤ r)
     (hμ : ‖μ - m‖ ≤ η) (hc : ‖c‖ ≤ cn) (hm : ‖m‖ ≤ mn) :
     ‖x * μ - c * m‖ ≤ (cn + r) * η + mn * r := by
-  have e : x * μ - c * m = x * (μ - m) + (x - c) * m := by ring
-  have hxn : ‖x‖ ≤ cn + r := by have := norm_le_insert' x c; linarith
-  rw [e]
-  refine (norm_add_le _ _).trans (add_le_add ?_ ?_) <;> rw [norm_mul]
-  · exact mul_le_mul hxn hμ (norm_nonneg _) ((norm_nonneg _).trans hxn)
-  · rw [mul_comm (mn : ℝ)]; exact mul_le_mul hx hm (norm_nonneg _) ((norm_nonneg _).trans hx)
+  rw [show x * μ - c * m = x * (μ - m) + m * (x - c) by ring]
+  exact norm_add_le_of_le
+    (norm_mul_le_of_le (norm_le_add_of_le hc ((norm_sub_rev _ _).trans_le hx)) hμ)
+    (norm_mul_le_of_le hm hx)
 
 /-- The tracking error from the errors of `D`, `S` and `D S - R`. -/
 private theorem norm_R_sub_le {e ê : OnePortError 𝕜} {dD dS dδ sn dn : ℝ}
     (hD : ‖e.D - ê.D‖ ≤ dD) (hS : ‖e.S - ê.S‖ ≤ dS)
     (hδ : ‖(e.D * e.S - e.R) - (ê.D * ê.S - ê.R)‖ ≤ dδ) (hsn : ‖ê.S‖ ≤ sn) (hdn : ‖ê.D‖ ≤ dn) :
     ‖e.R - ê.R‖ ≤ dD * (sn + dS) + dn * dS + dδ := by
-  have e1 : e.R - ê.R = (e.D - ê.D) * e.S + ê.D * (e.S - ê.S) -
-      ((e.D * e.S - e.R) - (ê.D * ê.S - ê.R)) := by ring
-  have hSn : ‖e.S‖ ≤ sn + dS := by have := norm_le_insert' e.S ê.S; linarith
-  rw [e1]
-  refine (norm_sub_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add ?_ ?_)) hδ)
-    <;> rw [norm_mul]
-  · exact mul_le_mul hD hSn (norm_nonneg _) ((norm_nonneg _).trans hD)
-  · exact mul_le_mul hdn hS (norm_nonneg _) ((norm_nonneg _).trans hdn)
+  rw [show e.R - ê.R = (e.D * e.S - ê.D * ê.S) -
+    ((e.D * e.S - e.R) - (ê.D * ê.S - ê.R)) by ring]
+  exact (norm_sub_le_of_le (norm_mul_sub_mul_le hD hS hdn hsn) hδ).trans_eq (by ring)
 
 /-- **A posteriori correction error.** A load `Γ` is read through the true box `e`, the
 recorded reading `w` is within `η` of that reading, and the estimate `ê` is within `dD`, `dS`,
 `dR` of `e`. With `Δ = dR + dS |w - D̂| + (|Ŝ| + dS) (η + dD)` below a lower bound `dlo` of the
 correction's denominator `|R̂ + Ŝ (w - D̂)|`,
 `|Γ - ê.correct w| ≤ ((η + dD) + |ê.correct w| Δ) / (dlo - Δ)`. No bound on `|Γ|` is needed. -/
-theorem OnePortError.norm_sub_correct_le {e ê : OnePortError 𝕜} {Γ w : 𝕜} (hR : e.R ≠ 0)
+theorem OnePortError.norm_sub_correct_le {e ê : OnePortError 𝕜} {Γ w : 𝕜}
     (hΓ : 1 - e.S * Γ ≠ 0) {η dD dS dR sn gn nn dlo : ℝ} (hw : ‖w - e.measure Γ‖ ≤ η)
     (hD : ‖ê.D - e.D‖ ≤ dD) (hS : ‖ê.S - e.S‖ ≤ dS) (hRr : ‖ê.R - e.R‖ ≤ dR) (hsn : ‖ê.S‖ ≤ sn)
     (hnn : ‖w - ê.D‖ ≤ nn) (hgn : ‖ê.correct w‖ ≤ gn) (hdlo : dlo ≤ ‖ê.R + ê.S * (w - ê.D)‖)
@@ -212,43 +202,31 @@ theorem OnePortError.norm_sub_correct_le {e ê : OnePortError 𝕜} {Γ w : 𝕜
       (dlo - (dR + dS * nn + (sn + dS) * (η + dD))) := by
   set μ := e.measure Γ
   set Δ := dR + dS * nn + (sn + dS) * (η + dD)
-  have hdS : 0 ≤ dS := (norm_nonneg _).trans hS
   have hn : ‖(μ - e.D) - (w - ê.D)‖ ≤ η + dD := by
-    have : (μ - e.D) - (w - ê.D) = -(w - μ) + (ê.D - e.D) := by ring
-    rw [this]; exact (norm_add_le _ _).trans (add_le_add (by rw [norm_neg]; exact hw) hD)
-  have hSn : ‖e.S‖ ≤ sn + dS := by
-    have := norm_le_insert' e.S ê.S; linarith [norm_sub_rev ê.S e.S]
-  have hd : ‖(e.R + e.S * (μ - e.D)) - (ê.R + ê.S * (w - ê.D))‖ ≤ Δ := by
-    have : (e.R + e.S * (μ - e.D)) - (ê.R + ê.S * (w - ê.D)) = -(ê.R - e.R) -
-        (ê.S - e.S) * (w - ê.D) + e.S * ((μ - e.D) - (w - ê.D)) := by ring
-    rw [this]
-    refine (norm_add_le _ _).trans (add_le_add ((norm_sub_le _ _).trans (add_le_add
-      (by rw [norm_neg]; exact hRr) ?_)) ?_) <;> rw [norm_mul]
-    · exact mul_le_mul hS hnn (norm_nonneg _) hdS
-    · exact mul_le_mul hSn hn (norm_nonneg _) (by linarith [norm_nonneg ê.S])
-  have hΔ0 : 0 ≤ Δ := (norm_nonneg _).trans hd
-  have hdpos : 0 < dlo - Δ := by linarith
-  have hd0 : dlo - Δ ≤ ‖e.R + e.S * (μ - e.D)‖ := by
-    have := norm_sub_norm_le (ê.R + ê.S * (w - ê.D)) ((ê.R + ê.S * (w - ê.D)) -
-      (e.R + e.S * (μ - e.D)))
-    rw [sub_sub_cancel, norm_sub_rev] at this; linarith
-  have hdne : e.R + e.S * (μ - e.D) ≠ 0 := norm_pos_iff.1 (by linarith)
-  have hdhne : ê.R + ê.S * (w - ê.D) ≠ 0 := norm_pos_iff.1 (by linarith)
+    rw [show (μ - e.D) - (w - ê.D) = (ê.D - e.D) - (w - μ) by ring, add_comm η]
+    exact norm_sub_le_of_le hD hw
+  have hd : ‖(ê.R + ê.S * (w - ê.D)) - (e.R + e.S * (μ - e.D))‖ ≤ Δ := by
+    rw [show (ê.R + ê.S * (w - ê.D)) - (e.R + e.S * (μ - e.D)) = (ê.R - e.R) +
+      (ê.S - e.S) * (w - ê.D) - e.S * ((μ - e.D) - (w - ê.D)) by ring]
+    exact norm_sub_le_of_le (norm_add_le_of_le hRr (norm_mul_le_of_le hS hnn))
+      (norm_mul_le_of_le (norm_le_add_of_le hsn hS) hn)
+  have hdpos : 0 < dlo - Δ := sub_pos.2 hlt
+  have hd0 : dlo - Δ ≤ ‖e.R + e.S * (μ - e.D)‖ := sub_le_norm_of_le hdlo hd
+  have hdne : e.R + e.S * (μ - e.D) ≠ 0 := norm_pos_iff.1 (hdpos.trans_le hd0)
+  have hdhne : ê.R + ê.S * (w - ê.D) ≠ 0 :=
+    norm_pos_iff.1 (((norm_nonneg _).trans_lt (hd.trans_lt hlt)).trans_le hdlo)
+  have hR : e.R ≠ 0 := fun h => hdne (by simp [μ, OnePortError.measure_eq, h])
   have hΓeq : Γ = (μ - e.D) / (e.R + e.S * (μ - e.D)) := by
     rw [← OnePortError.correct_eq, OnePortError.correct_measure hR hΓ]
-  have key : Γ - ê.correct w = (((μ - e.D) - (w - ê.D)) - ê.correct w *
-      ((e.R + e.S * (μ - e.D)) - (ê.R + ê.S * (w - ê.D)))) / (e.R + e.S * (μ - e.D)) := by
+  have key : Γ - ê.correct w = (((μ - e.D) - (w - ê.D)) + ê.correct w *
+      ((ê.R + ê.S * (w - ê.D)) - (e.R + e.S * (μ - e.D)))) / (e.R + e.S * (μ - e.D)) := by
     rw [hΓeq, OnePortError.correct_eq]
     generalize e.R + e.S * (μ - e.D) = dd at hdne ⊢
     generalize ê.R + ê.S * (w - ê.D) = ddh at hdhne ⊢
-    field_simp; ring
-  rw [key, norm_div, div_le_div_iff₀ (by linarith) hdpos]
-  calc _ ≤ ((η + dD) + gn * Δ) * (dlo - Δ) := by
-        refine mul_le_mul_of_nonneg_right ((norm_sub_le _ _).trans (add_le_add hn ?_))
-          hdpos.le
-        rw [norm_mul]; exact mul_le_mul hgn hd (norm_nonneg _) ((norm_nonneg _).trans hgn)
-    _ ≤ _ := mul_le_mul_of_nonneg_left hd0 (by
-        have := (norm_nonneg _).trans hgn; have := (norm_nonneg _).trans hn; positivity)
+    field_simp
+    ring
+  rw [key]
+  exact norm_div_le_of_le (norm_add_le_of_le hn (norm_mul_le_of_le hgn hd)) hdpos hd0
 
 /-- **The through's own mismatch.** If `Γ = terminate S L` with `|S₀₀|, |S₁₁| ≤ tR`,
 `|1 - S₀₁ S₁₀| ≤ tP`, `|Γ| ≤ ρ` and `tP + tR (ρ + tR) < 1`, then
@@ -262,84 +240,56 @@ theorem norm_sub_terminate_le {S : Matrix (Fin 2) (Fin 2) 𝕜} {L : 𝕜} (hl :
   have hΓ : Γ * (1 - S 1 1 * L) = S 0 0 * (1 - S 1 1 * L) + S 0 1 * S 1 0 * L := by
     simp only [Γ, TwoPort.terminate, add_mul, div_mul_cancel₀ _ hl]
   set den := S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0)
-  have hL : L * den = Γ - S 0 0 := by simp only [den]; linear_combination -hΓ
-  have hρ0 : 0 ≤ ρ := (norm_nonneg _).trans hρ
-  have htR : 0 ≤ tR := (norm_nonneg _).trans h00
-  have hGs : ‖Γ - S 0 0‖ ≤ ρ + tR := (norm_sub_le _ _).trans (add_le_add hρ h00)
-  have hden' : 1 - tP - tR * (ρ + tR) ≤ ‖den‖ := by
-    have h1 := norm_sub_norm_le (1 : 𝕜) ((1 - S 0 1 * S 1 0) - S 1 1 * (Γ - S 0 0))
-    have h2 := norm_sub_le (1 - S 0 1 * S 1 0) (S 1 1 * (Γ - S 0 0))
-    have h3 : ‖S 1 1 * (Γ - S 0 0)‖ ≤ tR * (ρ + tR) := by
-      rw [norm_mul]; exact mul_le_mul h11 hGs (norm_nonneg _) htR
-    rw [norm_one, show (1 : 𝕜) - ((1 - S 0 1 * S 1 0) - S 1 1 * (Γ - S 0 0)) = den by
-      simp only [den]; ring] at h1
-    linarith
-  have hdpos : 0 < 1 - tP - tR * (ρ + tR) := by linarith
-  have hdne : den ≠ 0 := norm_pos_iff.1 (by linarith)
+  have hL : L * den = Γ - S 0 0 := by
+    simp only [den]
+    linear_combination -hΓ
+  have hGs : ‖Γ - S 0 0‖ ≤ ρ + tR := norm_sub_le_of_le hρ h00
+  have hd : ‖1 - den‖ ≤ tP + tR * (ρ + tR) := by
+    rw [show 1 - den = (1 - S 0 1 * S 1 0) - S 1 1 * (Γ - S 0 0) from sub_add_eq_sub_sub _ _ _]
+    exact norm_sub_le_of_le hP (norm_mul_le_of_le h11 hGs)
+  have hden' : 1 - (tP + tR * (ρ + tR)) ≤ ‖den‖ := sub_le_norm_of_le norm_one.ge hd
+  have hdne : den ≠ 0 := norm_pos_iff.1 ((sub_pos.2 hden).trans_le hden')
   have key : L - Γ = (-S 0 0 + Γ * (1 - S 0 1 * S 1 0) - Γ * S 1 1 * (Γ - S 0 0)) / den := by
-    rw [eq_div_iff hdne, sub_mul, hL]; simp only [den]; ring
-  rw [key, norm_div, div_le_div_iff₀ (by linarith) hdpos]
-  calc _ ≤ (tR + ρ * tP + ρ * tR * (ρ + tR)) * (1 - tP - tR * (ρ + tR)) := by
-        refine mul_le_mul_of_nonneg_right ?_ hdpos.le
-        refine (norm_sub_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add
-          (by rw [norm_neg]; exact h00) ?_)) ?_) <;> simp only [norm_mul]
-        · exact mul_le_mul hρ hP (norm_nonneg _) hρ0
-        · exact mul_le_mul (mul_le_mul hρ h11 (norm_nonneg _) hρ0) hGs (norm_nonneg _)
-            (by positivity)
-    _ ≤ _ := mul_le_mul_of_nonneg_left hden' (by
-        have := (norm_nonneg _).trans hP; positivity)
+    rw [eq_div_iff hdne, sub_mul, hL]
+    simp only [den]
+    ring
+  rw [key, sub_sub]
+  exact norm_div_le_of_le (norm_sub_le_of_le
+    (norm_add_le_of_le ((norm_neg _).trans_le h00) (norm_mul_le_of_le hρ hP))
+    (norm_mul_le_of_le (norm_mul_le_of_le hρ h11) hGs)) (sub_pos.2 hden) hden'
 
 /-- The transmission tracking in closed form from the through's transmission reading. -/
 private theorem T_eq_of_reading {μ I T b c a : 𝕜} (hb : b ≠ 0) (hc : c ≠ 0) (ha : a ≠ 0)
     (hμ : μ = I + T * (a / (b * c))) : T = (μ - I) * b * (c / a) := by
-  rw [hμ]; field_simp; ring
+  rw [hμ]
+  field_simp
+  ring
 
 /-- `|A B C - Â B̂| ≤ dA (|B̂| + dB) (1 + dC) + |Â| dB (1 + dC) + |Â| |B̂| dC`. -/
 private theorem norm_mul3_sub_le {A Ah B Bh C : 𝕜} {dA dB dC an bn : ℝ} (hA : ‖A - Ah‖ ≤ dA)
     (hB : ‖B - Bh‖ ≤ dB) (hC : ‖C - 1‖ ≤ dC) (han : ‖Ah‖ ≤ an) (hbn : ‖Bh‖ ≤ bn) :
     ‖A * B * C - Ah * Bh‖ ≤ dA * (bn + dB) * (1 + dC) + an * dB * (1 + dC) + an * bn * dC := by
-  have e : A * B * C - Ah * Bh = (A - Ah) * B * C + Ah * (B - Bh) * C + Ah * Bh * (C - 1) := by
-    ring
-  have hBn : ‖B‖ ≤ bn + dB := by have := norm_le_insert' B Bh; linarith
-  have hCn : ‖C‖ ≤ 1 + dC := by have := norm_le_insert' C 1; rw [norm_one] at this; linarith
-  have h0 := (norm_nonneg _).trans hA
-  have h1 := (norm_nonneg _).trans hB
-  have h2 := (norm_nonneg _).trans hC
-  have h3 := (norm_nonneg _).trans han
-  have h4 := (norm_nonneg _).trans hbn
-  rw [e]
-  refine (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add ?_ ?_)) ?_)
-    <;> simp only [norm_mul]
-  · exact mul_le_mul (mul_le_mul hA hBn (norm_nonneg _) h0) hCn (norm_nonneg _) (by positivity)
-  · exact mul_le_mul (mul_le_mul han hB (norm_nonneg _) h3) hCn (norm_nonneg _) (by positivity)
-  · exact mul_le_mul (mul_le_mul han hbn (norm_nonneg _) h3) hC (norm_nonneg _) (by positivity)
+  have h := norm_mul_sub_mul_le (norm_mul_sub_mul_le hA hB han hbn) hC
+    (norm_mul_le_of_le han hbn) norm_one.le
+  rw [mul_one] at h
+  exact h.trans_eq (by ring)
 
 /-- `|(1 - s L) / t - 1| ≤ (tR ρL + tT) / (1 - tT)` for a through entry `t` within `tT` of `1`. -/
 private theorem norm_thru_ratio_sub_one_le {s t L : 𝕜} {tR tT ρL : ℝ} (hs : ‖s‖ ≤ tR)
     (ht : ‖t - 1‖ ≤ tT) (hL : ‖L‖ ≤ ρL) (hT1 : tT < 1) :
     ‖(1 - s * L) / t - 1‖ ≤ (tR * ρL + tT) / (1 - tT) := by
-  have htn : 1 - tT ≤ ‖t‖ := by
-    have := norm_sub_norm_le (1 : 𝕜) (1 - t); rw [norm_one, sub_sub_cancel, norm_sub_rev] at this
-    linarith
-  have ht0 : t ≠ 0 := norm_pos_iff.1 (by linarith)
-  have e : (1 - s * L) / t - 1 = (-(s * L) - (t - 1)) / t := by field_simp; ring
-  have h0 : 0 ≤ tR * ρL + tT := by
-    have := (norm_nonneg _).trans hs; have := (norm_nonneg _).trans hL
-    have := (norm_nonneg _).trans ht; positivity
-  rw [e, norm_div]
-  refine div_le_div₀ h0 ((norm_sub_le _ _).trans (add_le_add ?_ ht)) (by linarith) htn
-  rw [norm_neg, norm_mul]; exact mul_le_mul hs hL (norm_nonneg _) ((norm_nonneg _).trans hs)
+  have htn : 1 - tT ≤ ‖t‖ := sub_le_norm_of_le norm_one.ge ((norm_sub_rev _ _).trans_le ht)
+  have ht0 : t ≠ 0 := norm_pos_iff.1 ((sub_pos.2 hT1).trans_le htn)
+  rw [show (1 - s * L) / t - 1 = -(s * L + (t - 1)) / t by field_simp; ring]
+  exact norm_div_le_of_le ((norm_neg _).trans_le
+    (norm_add_le_of_le (norm_mul_le_of_le hs hL) ht)) (sub_pos.2 hT1) htn
 
 /-- `|1 - a b| ≤ 2 t + t²` for `a`, `b` within `t` of `1`. -/
 private theorem norm_one_sub_mul_le {a b : 𝕜} {t : ℝ} (ha : ‖a - 1‖ ≤ t) (hb : ‖b - 1‖ ≤ t) :
     ‖1 - a * b‖ ≤ 2 * t + t ^ 2 := by
-  have e : 1 - a * b = -(a - 1) - a * (b - 1) := by ring
-  have han : ‖a‖ ≤ 1 + t := by have := norm_le_insert' a 1; rw [norm_one] at this; linarith
-  have ht : 0 ≤ t := (norm_nonneg _).trans ha
-  rw [e]
-  refine (norm_sub_le _ _).trans ?_
-  rw [norm_neg, norm_mul]
-  nlinarith [mul_le_mul han hb (norm_nonneg _) (by linarith), norm_nonneg (b - 1)]
+  have h := norm_mul_sub_mul_le ha hb norm_one.le norm_one.le
+  rw [mul_one, norm_sub_rev] at h
+  exact h.trans_eq (by ring)
 
 end Norm
 
@@ -356,16 +306,15 @@ abbrev gaussNormAbove (q : ℚi) : ℚ := sqrtAbove (QuadraticAlgebra.norm q)
 /-- A rational lower bound on the modulus of a Gaussian rational. -/
 abbrev gaussNormBelow (q : ℚi) : ℚ := sqrtBelow (QuadraticAlgebra.norm q)
 
-private theorem gaussNormBelow_le (q : ℚi) : (gaussNormBelow q : ℝ) ≤ ‖toComplex q‖ :=
-  sqrtBelow_le (norm_nonneg _) (by rw [Complex.sq_norm, normSq_toComplex])
-
 private theorem gaussNormAbove_nonneg (q : ℚi) : 0 ≤ gaussNormAbove q := by
-  unfold gaussNormAbove sqrtAbove; positivity
+  unfold gaussNormAbove sqrtAbove
+  positivity
 
 /-- The declared inputs of an SOLT calibration with a flush through: the standards' tolerances
 `r`, bounds `η` and `ηm` on the perturbation of each reading at calibration and at measurement,
 the true through's tolerances `|St_ii| ≤ tR` and `|St_ji - 1| ≤ tT`, a bound `ι` on the isolation
-terms, and a bound `sw` on the change of every term between calibration and measurement. -/
+terms, and a bound `sw` on the change of every term except the isolation between calibration and
+measurement. -/
 structure SOLTTol where
   /-- Tolerances of the three standards (the same at both ports). -/
   r : Fin 3 → ℚ
@@ -379,7 +328,7 @@ structure SOLTTol where
   tT : ℚ
   /-- Bound on the isolation terms. -/
   ι : ℚ
-  /-- Bound on the change of each term between calibration and measurement. -/
+  /-- Bound on the change of each non-isolation term between calibration and measurement. -/
   sw : ℚ
 
 /-- SOLT calibration data at one frequency: the estimate `Ê`, the definitions `c` of the three
@@ -453,7 +402,6 @@ variable (q : SOLTTol) (d : SOLTData)
 /-- The bound on `|Γ_in|` at port `i`. -/
 @[expose] def inputBound (i : Fin 2) : ℚ := gaussNormAbove (d.thruRefl i) + d.reflErrThru q i
 
-
 /-- The bound on `|L_i - Γ_in|` from the through's mismatch. -/
 @[expose] def matchErr (i : Fin 2) : ℚ :=
   (q.tR + d.inputBound q i * q.prodTol + d.inputBound q i * q.tR * (d.inputBound q i + q.tR)) /
@@ -503,11 +451,10 @@ both port bounds, and positive denominators of the receiver-match bounds. -/
 
 /-- The declared setting: the true model `E₀` at calibration, the true standards `x` within `r` of
 the definitions, read within `η`; the true through `St` within its tolerances, read within `η`;
-isolations within `ι`; and the model `E` at measurement within `sw` of `E₀`, term by term. -/
+isolations within `ι` at both times; and every other term of the model `E` at measurement within
+`sw` of that of `E₀`. -/
 structure SOLTSetting (q : SOLTTol) (d : SOLTData) (E₀ E : TwoPortError ℂ)
     (x : Fin 2 → Fin 3 → ℂ) (St : Matrix (Fin 2) (Fin 2) ℂ) : Prop where
-  /-- The calibration-time trackings are nonzero. -/
-  R0 : ∀ i, (E₀.port i).R ≠ 0
   /-- The source match does not resonate with a standard. -/
   src : ∀ i k, 1 - (E₀.port i).S * x i k ≠ 0
   /-- The standards are within their tolerances. -/
@@ -550,11 +497,13 @@ private theorem soltCheck_spec (hc : soltCheck q d = true) :
         d.resBound q i j + d.contraction q i j * d.ε i ≤ d.ε i) ∧
         d.denErr q i < gaussNormBelow (d.thruDen i) ∧
         q.prodTol + q.tR * (d.inputBound q i + q.tR) < 1 := by
-  unfold soltCheck at hc; exact of_decide_eq_true hc
+  unfold soltCheck at hc
+  exact of_decide_eq_true hc
 
 private theorem rowErr_nonneg (hη : 0 ≤ q.η) (hr : ∀ k, 0 ≤ q.r k) (i : Fin 2) (k l : Fin 3) :
     (0 : ℝ) ≤ d.rowErr q i k l := by
-  have h1 := gaussNormAbove_nonneg (d.c k); have h2 := gaussNormAbove_nonneg (d.m i k)
+  have h1 := gaussNormAbove_nonneg (d.c k)
+  have h2 := gaussNormAbove_nonneg (d.m i k)
   have h3 := hr k
   rw [Rat.cast_nonneg]
   fin_cases l
@@ -589,11 +538,13 @@ private theorem norm_oslUnknowns_sub_le (hc : soltCheck q d = true)
     · simp [oslRow, rowErr]
     · change ‖x i k * (E₀.port i).measure (x i k) - toComplex (d.c k * d.m i k)‖ ≤
         (((gaussNormAbove (d.c k) + q.r k) * q.η + gaussNormAbove (d.m i k) * q.r k : ℚ) : ℝ)
-      push_cast; rw [map_mul]
-      exact norm_mul_sub_mul_le (T.std i k) (by rw [norm_sub_rev]; exact T.rd i k)
+      push_cast
+      rw [map_mul]
+      exact norm_mul_sub_mul_le (T.std i k) ((norm_sub_rev _ _).trans_le (T.rd i k))
         (norm_toComplex_le_sqrtAbove _) (norm_toComplex_le_sqrtAbove _)
     · change ‖-x i k - toComplex (-d.c k)‖ ≤ ((q.r k : ℚ) : ℝ)
-      rw [map_neg, neg_sub_neg, norm_sub_rev]; exact T.std i k
+      rw [map_neg, neg_sub_neg, norm_sub_rev]
+      exact T.std i k
   have ha (j : Fin 3) : ∑ k, ‖toComplex (d.N i j k)‖ * ((q.η : ℝ) + ‖toComplex (d.m i k) -
       ∑ l, toComplex (oslRow d.c (d.m i) k l) * toComplex (oslUnknowns (d.Ê.port i) l)‖ +
       ∑ l, (d.rowErr q i k l : ℝ) * ‖toComplex (oslUnknowns (d.Ê.port i) l)‖) ≤
@@ -617,27 +568,19 @@ private theorem norm_oslUnknowns_sub_le (hc : soltCheck q d = true)
   have key := norm_sub_le_of_approxInverse (u := oslUnknowns (E₀.port i))
     (û := fun l => toComplex (oslUnknowns (d.Ê.port i) l)) (ŷ := fun k => toComplex (d.m i k))
     (η := fun _ => (q.η : ℝ)) (ε := (d.ε i : ℝ))
-    (OnePortError.oslRow_mul_oslUnknowns _ (T.src i)) hΔ
-    (fun k => by rw [norm_sub_rev]; exact T.rd i k) ha hΛ
+    (fun k => OnePortError.oslRow_mul_oslUnknowns _ (T.src i k)) hΔ
+    (fun k => (norm_sub_rev _ _).trans_le (T.rd i k)) ha hΛ
     (fun j => by exact_mod_cast (hj j).1) (fun j => by exact_mod_cast (hj j).2) j
-  have e : ((d.unkErr q i j : ℚ) : ℝ) = d.resBound q i j + d.contraction q i j * d.ε i := by
-    simp only [unkErr, Rat.cast_add, Rat.cast_mul]
-  rw [e]; exact key
-
-/-- The estimate's port box over `ℂ`. -/
-private noncomputable abbrev portC (e : OnePortError ℚi) : OnePortError ℂ :=
-  ⟨toComplex e.D, toComplex e.S, toComplex e.R⟩
-
-private theorem portC_correct (e : OnePortError ℚi) (w : ℚi) :
-    (portC e).correct (toComplex w) = toComplex (e.correct w) := by
-  simp only [OnePortError.correct_eq, map_div₀, map_add, map_mul, map_sub]
+  rw [unkErr]
+  push_cast
+  exact key
 
 /-- The port terms at calibration. -/
 private theorem port_terms (hc : soltCheck q d = true) (T : SOLTSetting q d E₀ E x St)
     (i : Fin 2) :
-    ‖(portC (d.Ê.port i)).D - (E₀.port i).D‖ ≤ d.unkErr q i 0 ∧
-      ‖(portC (d.Ê.port i)).S - (E₀.port i).S‖ ≤ d.unkErr q i 1 ∧
-      ‖(portC (d.Ê.port i)).R - (E₀.port i).R‖ ≤ d.trackErr q i := by
+    ‖toComplex (d.Ê.port i).D - (E₀.port i).D‖ ≤ d.unkErr q i 0 ∧
+      ‖toComplex (d.Ê.port i).S - (E₀.port i).S‖ ≤ d.unkErr q i 1 ∧
+      ‖toComplex (d.Ê.port i).R - (E₀.port i).R‖ ≤ d.trackErr q i := by
   have h0 : ‖(E₀.port i).D - toComplex (d.Ê.port i).D‖ ≤ d.unkErr q i 0 :=
     norm_oslUnknowns_sub_le hc T i 0
   have h1 : ‖(E₀.port i).S - toComplex (d.Ê.port i).S‖ ≤ d.unkErr q i 1 :=
@@ -647,14 +590,11 @@ private theorem port_terms (hc : soltCheck q d = true) (T : SOLTSetting q d E₀
       d.unkErr q i 2 := by
     simpa only [oslUnknowns, Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons, map_sub,
       map_mul] using norm_oslUnknowns_sub_le hc T i 2
-  refine ⟨by rw [norm_sub_rev]; exact h0, by rw [norm_sub_rev]; exact h1, ?_⟩
-  rw [norm_sub_rev]
-  have := norm_R_sub_le (e := E₀.port i) (ê := portC (d.Ê.port i)) h0 h1 h2
+  refine ⟨(norm_sub_rev _ _).trans_le h0, (norm_sub_rev _ _).trans_le h1, ?_⟩
+  rw [norm_sub_rev, trackErr]
+  push_cast
+  exact norm_R_sub_le (ê := (d.Ê.map (toComplex : ℚi →+* ℂ)).port i) h0 h1 h2
     (norm_toComplex_le_sqrtAbove _) (norm_toComplex_le_sqrtAbove _)
-  have e : ((d.trackErr q i : ℚ) : ℝ) = d.unkErr q i 0 * (gaussNormAbove (d.Ê.port i).S +
-      d.unkErr q i 1) + gaussNormAbove (d.Ê.port i).D * d.unkErr q i 1 + d.unkErr q i 2 := by
-    simp only [trackErr, Rat.cast_add, Rat.cast_mul]
-  rw [e]; exact this
 
 /-- The corrected through reflection is within `reflErrThru` of the true input reflection,
 which is within `inputBound`. -/
@@ -665,131 +605,96 @@ private theorem thru_input (hc : soltCheck q d = true) (T : SOLTSetting q d E₀
   obtain ⟨hD, hS, hR⟩ := port_terms hc T i
   obtain ⟨-, -, -, -, -, -, hi⟩ := soltCheck_spec hc
   have hw : ‖toComplex (d.Mt i i) - (E₀.port i).measure (E₀.loadedInput i St)‖ ≤ q.η := by
-    have := T.rdt i i; rwa [TwoPortError.measure_diag] at this
+    simpa only [TwoPortError.measure_diag] using T.rdt i i
   have hlt : ((d.trackErr q i : ℚ) : ℝ) + d.unkErr q i 1 * gaussNormAbove (d.thruNum i) +
       (gaussNormAbove (d.Ê.port i).S + d.unkErr q i 1) * (q.η + d.unkErr q i 0) <
         gaussNormBelow (d.thruDen i) := by
-    have : (d.denErr q i : ℝ) < gaussNormBelow (d.thruDen i) := by exact_mod_cast (hi i).2.1
-    simpa only [denErr, Rat.cast_add, Rat.cast_mul] using this
-  have hu1 := OnePortError.norm_sub_correct_le (ê := portC (d.Ê.port i))
-    (gn := gaussNormAbove (d.thruRefl i)) (T.R0 i) (T.reg.source_loop i) hw hD hS hR
+    exact_mod_cast (hi i).2.1
+  have hcor : ((d.Ê.map (toComplex : ℚi →+* ℂ)).port i).correct (toComplex (d.Mt i i)) =
+      toComplex (d.thruRefl i) := by
+    simp [thruRefl, OnePortError.correct_eq, TwoPortError.map]
+  have h1 := OnePortError.norm_sub_correct_le (ê := (d.Ê.map (toComplex : ℚi →+* ℂ)).port i)
+    (gn := gaussNormAbove (d.thruRefl i)) (T.reg.source_loop i) hw hD hS hR
     (norm_toComplex_le_sqrtAbove _)
-    (by simpa only [thruNum, map_sub] using norm_toComplex_le_sqrtAbove (d.thruNum i))
-    (by rw [portC_correct]; exact norm_toComplex_le_sqrtAbove _)
-    (by simpa only [thruDen, thruNum, map_add, map_mul, map_sub] using
-      gaussNormBelow_le (d.thruDen i)) hlt
-  have e : ((d.reflErrThru q i : ℚ) : ℝ) = ((q.η + d.unkErr q i 0) + gaussNormAbove (d.thruRefl i) *
-      d.denErr q i) / (gaussNormBelow (d.thruDen i) - d.denErr q i) := by
-    simp only [reflErrThru, Rat.cast_add, Rat.cast_mul, Rat.cast_div, Rat.cast_sub]
-  have h1 : ‖E₀.loadedInput i St - toComplex (d.thruRefl i)‖ ≤ d.reflErrThru q i := by
-    rw [portC_correct] at hu1
-    rw [e]; simp only [denErr, Rat.cast_add, Rat.cast_mul]; exact hu1
-  refine ⟨h1, ?_⟩
-  have := norm_le_insert' (E₀.loadedInput i St) (toComplex (d.thruRefl i))
-  have e2 : ((d.inputBound q i : ℚ) : ℝ) = gaussNormAbove (d.thruRefl i) + d.reflErrThru q i := by
-    simp only [inputBound, Rat.cast_add]
-  rw [e2]; linarith [norm_toComplex_le_sqrtAbove (d.thruRefl i)]
+    ((congrArg _ (map_sub _ _ _).symm).trans_le (norm_toComplex_le_sqrtAbove (d.thruNum i)))
+    (hcor ▸ norm_toComplex_le_sqrtAbove _)
+    ((sqrtBelow_le_norm_toComplex (d.thruDen i)).trans_eq (by
+      simp [thruDen, thruNum, TwoPortError.map])) hlt
+  rw [hcor] at h1
+  have h2 : ‖E₀.loadedInput i St - toComplex (d.thruRefl i)‖ ≤ d.reflErrThru q i := by
+    rw [reflErrThru, denErr]
+    push_cast
+    exact h1
+  refine ⟨h2, ?_⟩
+  rw [inputBound]
+  push_cast
+  exact norm_le_add_of_le (norm_toComplex_le_sqrtAbove _) ((norm_sub_rev _ _).trans_le h2)
 
 /-- The true receiver match is within `matchErr` of the true input reflection. -/
 private theorem thru_match (hc : soltCheck q d = true) (T : SOLTSetting q d E₀ E x St)
     (i : Fin 2) : ‖E₀.L i - E₀.loadedInput i St‖ ≤ d.matchErr q i := by
   obtain ⟨-, -, -, -, -, -, hi⟩ := soltCheck_spec hc
   have hP : ‖1 - (orient i St) 0 1 * (orient i St) 1 0‖ ≤ q.prodTol := by
-    have e : ((q.prodTol : ℚ) : ℝ) = 2 * q.tT + q.tT ^ 2 := by
-      simp only [SOLTTol.prodTol, Rat.cast_add, Rat.cast_mul, Rat.cast_pow, Rat.cast_ofNat]
-    rw [e]
+    rw [SOLTTol.prodTol]
+    push_cast
     fin_cases i
     · simpa [orient] using norm_one_sub_mul_le T.thrT.1 T.thrT.2
     · simpa [orient, mul_comm] using norm_one_sub_mul_le T.thrT.1 T.thrT.2
-  have hl : 1 - (orient i St) 1 1 * E₀.L i ≠ 0 := by
-    have := T.reg.load_loop i; fin_cases i <;> simpa [orient] using this
-  have h00 : ‖(orient i St) 0 0‖ ≤ q.tR := by fin_cases i <;> simpa [orient] using T.thrR _
-  have h11 : ‖(orient i St) 1 1‖ ≤ q.tR := by fin_cases i <;> simpa [orient] using T.thrR _
   have hden : ((q.prodTol : ℚ) : ℝ) + q.tR * (d.inputBound q i + q.tR) < 1 := by
     exact_mod_cast (hi i).2.2
-  have := norm_sub_terminate_le hl h00 h11 hP (thru_input hc T i).2 hden
-  have e : ((d.matchErr q i : ℚ) : ℝ) = (q.tR + d.inputBound q i * q.prodTol +
-      d.inputBound q i * q.tR * (d.inputBound q i + q.tR)) /
-        (1 - q.prodTol - q.tR * (d.inputBound q i + q.tR)) := by
-    simp only [matchErr, Rat.cast_add, Rat.cast_mul, Rat.cast_div, Rat.cast_sub, Rat.cast_one]
-  rw [e]; exact this
+  rw [matchErr]
+  push_cast
+  exact norm_sub_terminate_le (T.reg.load_loop i) (T.thrR i) (T.thrR i.rev) hP
+    (thru_input hc T i).2 hden
 
 /-- The receiver match at calibration. -/
 private theorem load_term (hc : soltCheck q d = true) (T : SOLTSetting q d E₀ E x St)
     (i : Fin 2) : ‖toComplex (d.Ê.L i) - E₀.L i‖ ≤ d.loadErr q i := by
-  have h1 := (thru_input hc T i).1
-  have h2 := thru_match hc T i
-  have e : ((d.loadErr q i : ℚ) : ℝ) = gaussNormAbove (d.Ê.L i - d.thruRefl i) +
-      d.reflErrThru q i + d.matchErr q i := by
-    simp only [loadErr, Rat.cast_add]
-  rw [e]
-  calc ‖toComplex (d.Ê.L i) - E₀.L i‖ ≤ ‖toComplex (d.Ê.L i) - toComplex (d.thruRefl i)‖ +
-        ‖toComplex (d.thruRefl i) - E₀.loadedInput i St‖ + ‖E₀.loadedInput i St - E₀.L i‖ :=
-        (norm_sub_le_norm_sub_add_norm_sub _ (E₀.loadedInput i St) _).trans
-          (add_le_add (norm_sub_le_norm_sub_add_norm_sub _ _ _) le_rfl)
-    _ ≤ _ := add_le_add (add_le_add
-        (by simpa only [map_sub] using norm_toComplex_le_sqrtAbove (d.Ê.L i - d.thruRefl i))
-        (by rw [norm_sub_rev]; exact h1)) (by rw [norm_sub_rev]; exact h2)
+  rw [loadErr, show toComplex (d.Ê.L i) - E₀.L i = toComplex (d.Ê.L i - d.thruRefl i) -
+    (E₀.loadedInput i St - toComplex (d.thruRefl i)) - (E₀.L i - E₀.loadedInput i St) by
+      rw [map_sub]
+      ring]
+  push_cast
+  exact norm_sub_le_of_le (norm_sub_le_of_le (norm_toComplex_le_sqrtAbove _)
+    (thru_input hc T i).1) (thru_match hc T i)
 
 /-- The transmission tracking at calibration. -/
 private theorem trans_term (hc : soltCheck q d = true) (T : SOLTSetting q d E₀ E x St)
     (i : Fin 2) : ‖toComplex (d.Ê.T i) - E₀.T i‖ ≤ d.transErr q i := by
   obtain ⟨-, hS, -⟩ := port_terms hc T i
   obtain ⟨-, -, -, htT1, -, -, -⟩ := soltCheck_spec hc
-  obtain ⟨hu1, hρ⟩ := thru_input hc T i
-  have hgl := thru_match hc T i
+  obtain ⟨hu, hρ⟩ := thru_input hc T i
   have hT1 : ‖St i.rev i - 1‖ ≤ q.tT := by fin_cases i <;> [exact T.thrT.2; exact T.thrT.1]
   have hT1' : (q.tT : ℝ) < 1 := by exact_mod_cast htT1
-  have hji : St i.rev i ≠ 0 := by
-    intro h0; rw [h0, zero_sub, norm_neg, norm_one] at hT1; linarith
-  have hTeq := T_eq_of_reading (T.reg.source_loop i) (T.reg.load_loop i) hji
-    (μ := E₀.measure St i.rev i) (I := E₀.I i) (T := E₀.T i)
-    (by rw [TwoPortError.measure_rev]; rfl)
+  have hji : St i.rev i ≠ 0 := norm_pos_iff.1 ((sub_pos.2 hT1').trans_le
+    (sub_le_norm_of_le norm_one.ge ((norm_sub_rev _ _).trans_le hT1)))
   have hA : ‖(E₀.measure St i.rev i - E₀.I i) - toComplex (d.thruTrans i)‖ ≤
       (q.η : ℝ) + q.ι + gaussNormAbove (d.Ê.I i) := by
-    have e : (E₀.measure St i.rev i - E₀.I i) - toComplex (d.thruTrans i) =
-        -(toComplex (d.Mt i.rev i) - E₀.measure St i.rev i) - E₀.I i + toComplex (d.Ê.I i) := by
-      simp only [thruTrans, map_sub]; ring
-    rw [e]
-    refine (norm_add_le _ _).trans (add_le_add ((norm_sub_le _ _).trans (add_le_add ?_
-      (T.iso0 i))) (norm_toComplex_le_sqrtAbove _))
-    rw [norm_neg]; exact T.rdt _ _
+    rw [show (E₀.measure St i.rev i - E₀.I i) - toComplex (d.thruTrans i) =
+      -(toComplex (d.Mt i.rev i) - E₀.measure St i.rev i) - E₀.I i + toComplex (d.Ê.I i) by
+        rw [thruTrans, map_sub]
+        ring]
+    exact norm_add_le_of_le (norm_sub_le_of_le ((norm_neg _).trans_le (T.rdt _ _)) (T.iso0 i))
+      (norm_toComplex_le_sqrtAbove _)
   have hB : ‖(1 - (E₀.port i).S * E₀.loadedInput i St) - toComplex (d.thruLoop i)‖ ≤
       d.loopErr q i := by
-    have e : (1 - (E₀.port i).S * E₀.loadedInput i St) - toComplex (d.thruLoop i) =
-        toComplex (d.Ê.port i).S * (toComplex (d.thruRefl i) - E₀.loadedInput i St) +
-          E₀.loadedInput i St * ((portC (d.Ê.port i)).S - (E₀.port i).S) := by
-      simp only [thruLoop, map_sub, map_mul, map_one]; ring
-    have e2 : ((d.loopErr q i : ℚ) : ℝ) = gaussNormAbove (d.Ê.port i).S * d.reflErrThru q i +
-        d.inputBound q i * d.unkErr q i 1 := by
-      simp only [loopErr, Rat.cast_add, Rat.cast_mul]
-    rw [e, e2]
-    refine (norm_add_le _ _).trans (add_le_add ?_ ?_) <;> rw [norm_mul]
-    · exact mul_le_mul (norm_toComplex_le_sqrtAbove _) (by rw [norm_sub_rev]; exact hu1)
-        (norm_nonneg _) ((norm_nonneg _).trans (norm_toComplex_le_sqrtAbove _))
-    · exact mul_le_mul hρ hS (norm_nonneg _) ((norm_nonneg _).trans hρ)
-  have hLn : ‖E₀.L i‖ ≤ d.inputBound q i + d.matchErr q i := by
-    have := norm_le_insert' (E₀.L i) (E₀.loadedInput i St); linarith
-  have hC := norm_thru_ratio_sub_one_le (s := St i.rev i.rev) (L := E₀.L i) (T.thrR _) hT1 hLn hT1'
-  have hm := norm_mul3_sub_le hA hB hC (norm_toComplex_le_sqrtAbove (d.thruTrans i))
-    (norm_toComplex_le_sqrtAbove (d.thruLoop i))
-  have e : ((d.transErr q i : ℚ) : ℝ) = gaussNormAbove (d.Ê.T i - d.thruTrans i * d.thruLoop i) +
-      (((q.η : ℝ) + q.ι + gaussNormAbove (d.Ê.I i)) * (gaussNormAbove (d.thruLoop i) +
-        d.loopErr q i) * (1 + d.ratioErr q i) + gaussNormAbove (d.thruTrans i) * d.loopErr q i *
-        (1 + d.ratioErr q i) + gaussNormAbove (d.thruTrans i) * gaussNormAbove (d.thruLoop i) *
-        d.ratioErr q i) := by
-    simp only [transErr, Rat.cast_add, Rat.cast_mul, Rat.cast_one]
-  have eC : ((d.ratioErr q i : ℚ) : ℝ) = (q.tR * (d.inputBound q i + d.matchErr q i) + q.tT) /
-      (1 - q.tT) := by
-    simp only [ratioErr, Rat.cast_add, Rat.cast_mul, Rat.cast_div, Rat.cast_sub, Rat.cast_one]
-  rw [e, eC]
-  calc ‖toComplex (d.Ê.T i) - E₀.T i‖ ≤ ‖toComplex (d.Ê.T i) -
-        toComplex (d.thruTrans i * d.thruLoop i)‖ +
-        ‖toComplex (d.thruTrans i) * toComplex (d.thruLoop i) - E₀.T i‖ := by
-        rw [← map_mul]; exact norm_sub_le_norm_sub_add_norm_sub _ _ _
-    _ ≤ _ := add_le_add (by simpa only [map_sub] using
-          norm_toComplex_le_sqrtAbove (d.Ê.T i - d.thruTrans i * d.thruLoop i))
-        (by rw [norm_sub_rev, hTeq]; exact hm)
+    have h := norm_mul_sub_mul_le hu ((norm_sub_rev _ _).trans_le hS)
+      (norm_toComplex_le_sqrtAbove (d.thruRefl i)) (norm_toComplex_le_sqrtAbove (d.Ê.port i).S)
+    rw [thruLoop, loopErr, inputBound, map_sub, map_one, map_mul, sub_sub_sub_cancel_left,
+      norm_sub_rev, mul_comm (E₀.port i).S, mul_comm (toComplex _)]
+    push_cast
+    exact h.trans_eq (add_comm _ _)
+  have hLn : ‖E₀.L i‖ ≤ d.inputBound q i + d.matchErr q i :=
+    norm_le_add_of_le hρ ((norm_sub_rev _ _).trans_le (thru_match hc T i))
+  have hm := norm_mul3_sub_le hA hB (norm_thru_ratio_sub_one_le (T.thrR i.rev) hT1 hLn hT1')
+    (norm_toComplex_le_sqrtAbove _) (norm_toComplex_le_sqrtAbove _)
+  rw [← T_eq_of_reading (T.reg.source_loop i) (T.reg.load_loop i) hji
+    (E₀.measure_rev St i), ← map_mul] at hm
+  simp only [transErr, ratioErr]
+  push_cast
+  exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans (add_le_add
+    ((congrArg _ (map_sub _ _ _).symm).trans_le (norm_toComplex_le_sqrtAbove _))
+    ((norm_sub_rev _ _).trans_le hm))
 
 end SOLTData
 
@@ -867,5 +772,55 @@ private example : soltCheck tolerances data = true ∧
     twoPortBound (data.tol tolerances) (TwoPortMag.ofData data.Ê reading) 1 0 ≤ 21 / 1000 ∧
     1 / 50 < twoPortBound (data.tol tolerances) (TwoPortMag.ofData data.Ê reading) 1 0 := by
   decide +kernel
+
+/-- The setting is satisfiable: the exact data come from the true model without drift, the ideal
+standards and the flush through. -/
+private example : SOLTSetting tolerances data (trueModel.map (toComplex : ℚi →+* ℂ))
+    (trueModel.map (toComplex : ℚi →+* ℂ)) (fun _ k => toComplex (defs k))
+    (flush.map (toComplex : ℚi →+* ℂ)) := by
+  have hne {z : ℚi} (h : z ≠ 0) : toComplex z ≠ 0 := (map_ne_zero _).2 h
+  have hin (i : Fin 2) : (trueModel.map (toComplex : ℚi →+* ℂ)).loadedInput i
+      (flush.map (toComplex : ℚi →+* ℂ)) = toComplex (trueModel.loadedInput i flush) := by
+    simp [TwoPortError.loadedInput, TwoPort.terminate, orient, TwoPortError.map]
+  have h0 : (0 : ℝ) ≤ ((0.001 : ℚ) : ℝ) := by norm_num
+  have hsw (z : ℂ) : ‖z - z‖ ≤ ((0.001 : ℚ) : ℝ) := by simpa using h0
+  have hI (i : Fin 2) : ‖(trueModel.map (toComplex : ℚi →+* ℂ)).I i‖ ≤ ((0.001 : ℚ) : ℝ) := by
+    fin_cases i <;> simpa [trueModel, TwoPortError.map] using h0
+  exact {
+    src := fun i k => by
+      simpa [TwoPortError.map] using
+        hne (show 1 - (trueModel.port i).S * defs k ≠ 0 by revert i k; decide +kernel)
+    std := fun i k => by fin_cases k <;> norm_num [data, tolerances]
+    rd := fun i k => by
+      have h : toComplex ((trueModel.port i).measure (defs k)) =
+          ((trueModel.map (toComplex : ℚi →+* ℂ)).port i).measure (toComplex (defs k)) := by
+        simp [OnePortError.measure_eq, TwoPortError.map]
+      rw [← h]
+      exact hsw _
+    reg := {
+      R_ne_zero := fun i => hne (show (trueModel.port i).R ≠ 0 by revert i; decide +kernel)
+      T_ne_zero := fun i => hne (show trueModel.T i ≠ 0 by revert i; decide +kernel)
+      source_loop := fun i => by
+        rw [hin]
+        simpa [TwoPortError.map] using hne (show
+          1 - (trueModel.port i).S * trueModel.loadedInput i flush ≠ 0 by revert i; decide +kernel)
+      load_loop := fun i => by fin_cases i <;> simp [flush] }
+    thrR := fun p => by fin_cases p <;> norm_num [flush, tolerances]
+    thrT := by norm_num [flush, tolerances]
+    rdt := fun r s => by
+      have h : toComplex (trueModel.measure flush r s) =
+          (trueModel.map (toComplex : ℚi →+* ℂ)).measure
+            (flush.map (toComplex : ℚi →+* ℂ)) r s := by
+        simp only [TwoPortError.measure, TwoPortError.transmitted, hin]
+        by_cases hrs : r = s <;> simp [hrs, OnePortError.measure_eq, TwoPortError.map]
+      rw [← h]
+      exact hsw _
+    iso0 := hI
+    iso := hI
+    swD := fun _ => hsw _
+    swS := fun _ => hsw _
+    swR := fun _ => hsw _
+    swL := fun _ => hsw _
+    swT := fun _ => hsw _ }
 
 end Cslib.Electrical.Reflectometer

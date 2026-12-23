@@ -72,9 +72,10 @@ true model over `ℂ` and every device within the tolerances.
 
 ## Not treated here
 
-Switch terms (the 8-term model with measured switch terms), noisy readings of the calibration
-standards (through, line) chained with SOLT or TRL calibration, and an a priori bound that does
-not use the computed `a⁻¹` remain for later work (#19368, milestone 2).
+`SOLTUncertainty` derives the declared term errors from noisy readings of toleranced SOLT
+standards. Switch terms (the 8-term model with measured switch terms), noisy readings of a through
+and line chained with TRL calibration, and an a priori bound that does not use the computed `a⁻¹`
+remain for later work (#19368, milestone 2).
 
 ## Main definitions
 
@@ -105,7 +106,8 @@ public section
 
 namespace Cslib.Electrical.Reflectometer
 
-open Cslib.LinearAlgebra (toComplex normSq_toComplex norm_toComplex_le_sqrtAbove)
+open Cslib.LinearAlgebra
+  (toComplex norm_toComplex_le_sqrtAbove sqrtBelow_le_norm_toComplex)
 
 namespace TwoPortError
 
@@ -297,18 +299,18 @@ variable {E Ê : TwoPortError 𝕜} {A M : Matrix (Fin 2) (Fin 2) 𝕜} {u : Two
   {m : TwoPortMag ℝ}
 
 /-- `|x / y| ≤ n / τ` from `|x| ≤ n` and `0 < τ ≤ |y|`. -/
-private theorem norm_div_le_of_le {x y : 𝕜} {n τ : ℝ} (hx : ‖x‖ ≤ n) (hτ : 0 < τ)
+theorem norm_div_le_of_le {x y : 𝕜} {n τ : ℝ} (hx : ‖x‖ ≤ n) (hτ : 0 < τ)
     (hy : τ ≤ ‖y‖) : ‖x / y‖ ≤ n / τ := by
   rw [norm_div]
   exact div_le_div₀ ((norm_nonneg _).trans hx) hx hτ hy
 
 /-- `τ - d ≤ |y|` from `τ ≤ |ŷ|` and `|ŷ - y| ≤ d`. -/
-private theorem sub_le_norm_of_le {y ŷ : 𝕜} {τ d : ℝ} (hŷ : τ ≤ ‖ŷ‖) (hd : ‖ŷ - y‖ ≤ d) :
+theorem sub_le_norm_of_le {y ŷ : 𝕜} {τ d : ℝ} (hŷ : τ ≤ ‖ŷ‖) (hd : ‖ŷ - y‖ ≤ d) :
     τ - d ≤ ‖y‖ := by
   linarith [norm_sub_norm_le ŷ y]
 
 /-- `|y| ≤ σ + d` from `|ŷ| ≤ σ` and `|ŷ - y| ≤ d`. -/
-private theorem norm_le_add_of_le {y ŷ : 𝕜} {σ d : ℝ} (hŷ : ‖ŷ‖ ≤ σ) (hd : ‖ŷ - y‖ ≤ d) :
+theorem norm_le_add_of_le {y ŷ : 𝕜} {σ d : ℝ} (hŷ : ‖ŷ‖ ≤ σ) (hd : ‖ŷ - y‖ ≤ d) :
     ‖y‖ ≤ σ + d := by
   linarith [norm_sub_norm_le y ŷ, norm_sub_rev ŷ y]
 
@@ -450,10 +452,6 @@ its error bound (`u.dR i < m.R i`, `u.dT i < m.T i`). -/
     (u : TwoPortTol ℚ) : Bool :=
   decide (Ê.incident M 0 0 * Ê.incident M 1 1 - Ê.incident M 0 1 * Ê.incident M 1 0 ≠ 0) &&
     decide (∀ i, u.dR i < (TwoPortMag.ofData Ê M).R i ∧ u.dT i < (TwoPortMag.ofData Ê M).T i)
-
-private theorem sqrtBelow_le_norm_toComplex (q : ℚi) :
-    (sqrtBelow (QuadraticAlgebra.norm q) : ℝ) ≤ ‖toComplex q‖ :=
-  sqrtBelow_le (norm_nonneg _) (by rw [Complex.sq_norm, normSq_toComplex])
 
 /-- The rounded magnitudes bound the exact ones. -/
 private theorem ofData_holds (Ê : TwoPortError ℚi) (M : Matrix (Fin 2) (Fin 2) ℚi) :

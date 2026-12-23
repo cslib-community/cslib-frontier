@@ -32,6 +32,7 @@ it commutes with conjugation and turns the norm into the squared modulus, so exa
 
 * `Cslib.LinearAlgebra.toComplex_apply`, `Cslib.LinearAlgebra.toComplex_star`,
   `Cslib.LinearAlgebra.normSq_toComplex`, `Cslib.LinearAlgebra.norm_toComplex_le_sqrtAbove`,
+  `Cslib.LinearAlgebra.sqrtBelow_le_norm_toComplex`,
   `Cslib.LinearAlgebra.conjTranspose_map_toComplex`.
 -/
 
@@ -69,6 +70,11 @@ theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
 theorem norm_toComplex_le_sqrtAbove (z : QuadraticAlgebra ℚ (-1) 0) :
     ‖toComplex z‖ ≤ sqrtAbove (QuadraticAlgebra.norm z) :=
   le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
+
+/-- `Cslib.sqrtBelow` of the norm of a Gaussian rational is at most its modulus. -/
+theorem sqrtBelow_le_norm_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
+    (sqrtBelow (QuadraticAlgebra.norm z) : ℝ) ≤ ‖toComplex z‖ :=
+  sqrtBelow_le (norm_nonneg _) (by rw [Complex.sq_norm, normSq_toComplex])
 
 /-- `toComplex` commutes with the conjugate transpose of a matrix. -/
 theorem conjTranspose_map_toComplex {m n : Type*}
