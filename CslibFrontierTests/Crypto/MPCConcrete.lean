@@ -287,31 +287,29 @@ private theorem ddhOTProbFamily_d23_all_coalitions :
       (fun _ (_ : Unit) _ => True) 3 () constSenderEnv trivial).trans (by norm_num)⟩,
     sg.ddhOTProbFamily_univ_semiHonestWithin setup (fun _ _ _ => True), ?_⟩
   let WithinDDH : ℕ → Unit → sg.DDHDistinguisher → Prop :=
-    fun _ _ D => ∀ n d a₁ a₂ w₁ w₂, D n d a₁ a₂ w₁ = D n d a₁ a₂ w₂
+    fun _ _ D => ∀ n d, d ∈ (setup n).support → ∀ a₁ a₂ w₁ w₂, D n d a₁ a₂ w₁ = D n d a₁ a₂ w₂
   have hDDH : Game.IndistinguishableWithin (sg.ddhRealGame setup) (sg.ddhRandomGame setup)
       WithinDDH (fun _ _ => 0) := by
     intro n _ D hD
     have heq : sg.ddhRealGame setup D n = sg.ddhRandomGame setup D n := by
       simp only [ddhRealGame_eq, ddhRandomGame_eq, Game.withSetup, eval_ddhRealExperiment,
         eval_ddhRandomExperiment]
-      refine congrArg (PMF.bind _) (funext fun d =>
+      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd =>
         congrArg (PMF.bind _) (funext fun a =>
-          congrArg (PMF.bind _) (funext fun b => ?_)))
+          congrArg (PMF.bind _) (funext fun b => ?_))
       have hinner :
           (fun c : ZMod (sg.order d) =>
             ProbComp.eval (D n d (a • sg.generator d) (b • sg.generator d) (c • sg.generator d))) =
           fun _ => ProbComp.eval (D n d (a • sg.generator d) (b • sg.generator d) 0) :=
-        funext fun c => congrArg ProbComp.eval (hD n d _ _ _ 0)
-      rw [hinner, PMF.bind_const, hD n d _ _ _ 0]
+        funext fun c => congrArg ProbComp.eval (hD n d hd _ _ _ 0)
+      rw [hinner, PMF.bind_const, hD n d hd _ _ _ 0]
     rw [heq, Game.advantage_self]
   have hrecv := sg.ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction setup
     (WithinOT := fun _ (_ : Unit) Z => Z = constRecvEnv) (WithinDDH := WithinDDH)
-    (fun _ r => r) hDDH fun _ _ Z hZ k d a₁ a₂ w₁ w₂ => by
+    (fun _ r => r) hDDH fun _ _ Z hZ k d hd a₁ a₂ w₁ w₂ => by
       subst hZ
-      simp only [ddhOTReceiverToDDHDistinguisher]
-      split_ifs
-      · simp [ddhOTReductionWithCoinsOf, constRecvEnv]
-      · rfl
+      simp only [ddhOTReceiverToDDHDistinguisher, hd, ↓reduceDIte, ddhOTReductionWithCoinsOf,
+        constRecvEnv]
   exact ⟨sg.ddhOTReceiverSimProb, (hrecv 4 () constRecvEnv rfl).trans (by norm_num)⟩
 
 /-! ### 3. Discharged concrete `IKNP` bounds and `k = 0` vs `1 ≤ k` threshold -/

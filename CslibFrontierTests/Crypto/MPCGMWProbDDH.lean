@@ -501,7 +501,7 @@ example :
 example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily setup {1})
     (hZ : Z.IsPPT F.ddhOTEncoding) (E : F.DDHOTReceiverRoundEnv) (hE : E.IsPPT) : True := by
-  have _ := F.exists_ppt_ddhOTReduction hZ
+  have _ := F.isPPT_ddhOTReduction hZ
   have _ := isPPT_roundEnvToFixedDDHDistinguisher F hE
   let x : (nSec : ℕ) → F.Desc → (i : Fin 2) → BitString 1 := fun _ _ _ _ => false
   have hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)

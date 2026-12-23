@@ -30,8 +30,8 @@ A client of `CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Asymptotic`,
   token length `n + 2`), all hypotheses of `Yao.kdfDDHProbFamily_semiHonestSecure_empty` (`∅`),
   `Yao.kdfDDHProbFamily_semiHonestSecure_garbler` (Case 1, corrupted garbler `{0}`),
   `Yao.isPPT_kdfDDHProbSim_evaluator`, `Yao.isPPT_kdfDDHProbEnvToPrvSim`,
-  `Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
-  `Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`,
+  `Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
+  `Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`,
   `Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator` (Case 2, `{1}`),
   the concrete `SemiHonestWithin` bounds in `Yao.PlainDDHOT.Concrete`, and the concrete
   `Yao.zeroKDF` weak-KDF separation hold.
@@ -167,8 +167,8 @@ example (family : List Bool → List Bool → List Bool)
 
 /-- **Non-vacuity of `Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator`**
 and the reduction PPT certificates (`Yao.isPPT_kdfDDHProbEnvToPrvSim`,
-`Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
-`Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`) over `PointPermute.scheme` on
+`Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
+`Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`) over `PointPermute.scheme` on
 `Yao.andGateParams` with growing token length `n + 2` and a concrete input-reading PPT evaluator
 environment. -/
 example (family : List Bool → List Bool → List Bool)
@@ -205,16 +205,10 @@ example (family : List Bool → List Bool → List Bool)
     TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
       encBool (Yao.encComposedReductionState F.encDesc)
         (Yao.kdfDDHProbEnvToPrvSim F setup H c Sm' S₂' Z) ∧
-    (∃ D : F.KDFDistinguisher, D.IsPPT ∧
-      ∀ n d, d ∈ (ProbComp.eval (setup n)).support → ∀ u v key,
-        ProbComp.eval (D n d u v key) =
-          ProbComp.eval (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂'
-            (Yao.kdfDDHDrawnTransferEnv F H c Sm' S₂' Z fun _ => 1)) n d u v key)) ∧
-    (∃ D : F.DDHDistinguisher, D.IsPPT ∧
-      ∀ n d, d ∈ (ProbComp.eval (setup n)).support → ∀ u v w,
-        ProbComp.eval (D n d u v w) =
-          ProbComp.eval (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb S₂'
-            (Yao.kdfDDHDrawnTransferEnv F H c Sm' S₂' Z fun _ => 1)) n d u v w)) ∧
+    (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂'
+      (Yao.kdfDDHDrawnTransferEnv F H c Sm' S₂' Z fun _ => 1))).IsPPT ∧
+    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb S₂'
+      (Yao.kdfDDHDrawnTransferEnv F H c Sm' S₂' Z fun _ => 1))).IsPPT ∧
     (Yao.kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
       (fun n _ => Yao.functionality Gs (c n)) (fun n => ProbComp.eval (setup n)) {1}
       (Yao.kdfDDHProbEncoding Gs F H c) := by
@@ -243,10 +237,10 @@ example (family : List Bool → List Bool → List Bool)
       (hnonempty.comp hview)).isPPTOn
   exact ⟨Yao.isPPT_kdfDDHProbEnvToPrvSim (.const _) heff.inLen heff.ev hH_pt hmsg hsetup
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
-    Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
+    Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
       heff.coins heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
-    Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
+    Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
       heff.coins heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
     hPrv.kdfDDHProbFamily_semiHonestSecure_evaluator rfl

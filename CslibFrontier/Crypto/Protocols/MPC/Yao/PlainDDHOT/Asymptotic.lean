@@ -499,42 +499,22 @@ private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
     (F.padHidingEnv H F.kdfPadsProb (Simulators.Internal.evaluatorS₂ F) E)
   let Dddh := F.roundEnvToDDHDistinguisher
     (F.padTransferEnv H F.kdfPadsProb (Simulators.Internal.evaluatorS₂ F) E)
-  obtain ⟨Dkdf', hDkdf'_ppt, hDkdf'_eq⟩ :=
-    exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv
-      (Sm := Simulators.Internal.evaluatorSm F H msgLen) (S₂ := Simulators.Internal.evaluatorS₂ F)
-      hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl)
-      (fun _ _ => dite_eq_left rfl) hZ
-  obtain ⟨Dddh', hDddh'_ppt, hDddh'_eq⟩ :=
-    exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv
-      (Sm := Simulators.Internal.evaluatorSm F H msgLen) (S₂ := Simulators.Internal.evaluatorS₂ F)
-      hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl)
-      (fun _ _ => dite_eq_left rfl) hZ
   have hKDF_neg : Negligible fun n =>
       Game.advantage
         (F.kdfRealGame (fun n => ProbComp.eval (setup n)) H Dkdf n)
-        (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen Dkdf n) := by
-    refine (hKDF Dkdf' hDkdf'_ppt).congr fun n => congrArg₂ Game.advantage ?_ ?_
-    · refine PMF.bind_congr_on_support (ProbComp.eval (setup n)) _ _ fun d hd => ?_
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
-        congrArg (PMF.bind _) (funext fun r => hDkdf'_eq n d hd _ _ _)))
-    · refine PMF.bind_congr_on_support (ProbComp.eval (setup n)) _ _ fun d hd => ?_
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
-        congrArg (PMF.bind _) (funext fun key => hDkdf'_eq n d hd _ _ _)))
+        (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen Dkdf n) :=
+    hKDF Dkdf (isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv
+      (Sm := Simulators.Internal.evaluatorSm F H msgLen) (S₂ := Simulators.Internal.evaluatorS₂ F)
+      hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl)
+      (fun _ _ => dite_eq_left rfl) hZ)
   have hDDH_neg : Negligible fun n =>
       Game.advantage
         (F.ddhRealGame (fun n => ProbComp.eval (setup n)) Dddh n)
-        (F.ddhRandomGame (fun n => ProbComp.eval (setup n)) Dddh n) := by
-    refine (hDDH Dddh' hDddh'_ppt).congr fun n => congrArg₂ Game.advantage ?_ ?_
-    · rw [F.ddhRealGame_eq, F.ddhRealGame_eq]
-      refine PMF.bind_congr_on_support (ProbComp.eval (setup n)) _ _ fun d hd => ?_
-      simp only [ddhRealExperiment, pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
-        hDddh'_eq n d hd _ _ _))
-    · rw [F.ddhRandomGame_eq, F.ddhRandomGame_eq]
-      refine PMF.bind_congr_on_support (ProbComp.eval (setup n)) _ _ fun d hd => ?_
-      simp only [ddhRandomExperiment, pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
-        congrArg (PMF.bind _) (funext fun r => hDddh'_eq n d hd _ _ _)))
+        (F.ddhRandomGame (fun n => ProbComp.eval (setup n)) Dddh n) :=
+    hDDH Dddh (isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv
+      (Sm := Simulators.Internal.evaluatorSm F H msgLen) (S₂ := Simulators.Internal.evaluatorS₂ F)
+      hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl)
+      (fun _ _ => dite_eq_left rfl) hZ)
   have hle : ∀ᶠ n in Filter.atTop,
       Game.advantage
           ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)

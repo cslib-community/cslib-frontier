@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer.Bound
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -26,11 +25,11 @@ This module proves uniform strict-PPT certificates for the KDF and DDH distingui
 `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul`
 (`CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/DrawnTransfer/Bound.lean`):
 
-* `Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
-  `Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`: uniform strict-PPT
-  certificates (`KDFDistinguisher.IsPPT`, `DDHDistinguisher.IsPPT`) for the key-derivation and DDH
-  distinguishers agreeing with `Yao.kdfDDHDrawnTransferEnv` on setup support via `F.padHidingEnv`
-  and `F.padTransferEnv`, reusing `F.isPPT_padHidingEnv` and `F.isPPT_padTransferEnv`
+* `Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
+  `Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`: uniform strict-PPT certificates
+  (`KDFDistinguisher.IsPPT`, `DDHDistinguisher.IsPPT`) for the key-derivation and DDH
+  distinguishers built from `Yao.kdfDDHDrawnTransferEnv` via `F.padHidingEnv` and
+  `F.padTransferEnv`, reusing `F.isPPT_padHidingEnv` and `F.isPPT_padTransferEnv`
   (`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`) through the word-level step
   program `DrawnTransfer.Internal.drawnTransferStepRoundEnv`.
 
@@ -40,8 +39,8 @@ factorization of the KDF and DDH reductions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`
-* `Cslib.Crypto.Protocols.MPC.Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`
 
 ## References
 
@@ -829,8 +828,8 @@ private theorem isPPT_drawnTransferStepRoundEnv {encFn : Fn ↪ List Bool}
 
 open DrawnTransfer.Internal in
 /-- Semantic equivalence of `Yao.kdfDDHDrawnTransferEnv` and
-`(drawnTransferStepRoundEnv ...).toRoundEnv` under `Sum.map id RoundChallenge.eval` on supported
-group descriptions. -/
+`(drawnTransferStepRoundEnv ...).toRoundEnv` under `Sum.map id RoundChallenge.eval` at `(n, d)`
+whenever `C (n, d)` matches the encoded law of `kdfDDHChooseTotal`. -/
 private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
     (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
@@ -842,10 +841,6 @@ private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFa
     {setup : ℕ → PMF F.Desc}
     (Z : Environment (kdfDDHProbFamily Gs F H c) setup {1}) (L : ℕ → ℕ)
     (C : ℕ × F.Desc → ProbComp ((Fin 2 → List Bool) × List Bool))
-    (hCeq : ∀ n d (hd : d ∈ (setup n).support), ProbComp.eval (C (n, d)) =
-      ProbComp.eval ((fun ch => ((fun i : Fin 2 =>
-        (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
-        ch.state)) <$> Z.choose n d hd))
     (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool)
     (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
       Z.guess x.secParam x.desc x.state (x.views, x.outputs) =
@@ -855,21 +850,24 @@ private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFa
     (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
       (BitString.sampleList (msgLen n)))
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) (n : ℕ) (d : F.Desc)
-    (hd : d ∈ (setup n).support) :
+    (hCeq : ProbComp.eval (C (n, d)) =
+      ProbComp.eval ((fun ch => ((fun i : Fin 2 =>
+        (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
+        ch.state)) <$> kdfDDHChooseTotal F H c Z n d)) :
     (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).map
         (Sum.map id RoundChallenge.eval) =
       (ProbComp.eval ((drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv n d)).map
         (Sum.map id RoundChallenge.eval) := by
-  simp only [kdfDDHDrawnTransferEnv, kdfDDHTransferEnv, hd, ↓reduceDIte,
+  simp only [kdfDDHDrawnTransferEnv_eq,
     composeSeqBatchOTRoundEnvProg, composeRoundEnvProg, drawnTransferStepRoundEnv,
     drawnTransferChallengeStep, finishPausedDrawnTransfer, sampleCappedIndex, drawnTransferFinish,
     PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv, pmf_norm]
   let repIn (ch : InputChoice (kdfDDHProbFamily Gs F H c) n d) : Fin 2 → List Bool :=
     Fin.cases (motive := fun _ => List Bool)
       (List.ofFn (ch.inputs 0)) (fun _ => List.ofFn (ch.inputs 1))
-  have hC' : ProbComp.eval (C (n, d)) = (ProbComp.eval (Z.choose n d hd)).map
+  have hC' : ProbComp.eval (C (n, d)) = (ProbComp.eval (kdfDDHChooseTotal F H c Z n d)).map
       (fun ch => (repIn ch, ch.state)) := by
-    rw [hCeq n d hd, ProbComp.eval_map]
+    rw [hCeq, ProbComp.eval_map]
     exact congrArg (PMF.map · _) (funext fun ch =>
       Prod.ext (funext fun i => by fin_cases i <;> rfl) rfl)
   rw [hC', PMF.bind_map]
@@ -1058,7 +1056,7 @@ private theorem exists_drawnTransferStepRoundEnv :
     ∃ (C : ℕ × F.Desc → ProbComp ((Fin 2 → List Bool) × List Bool))
       (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool),
       (DrawnTransfer.Internal.drawnTransferStepRoundEnv F H msgLen c C L W).IsPPT ∧
-      ∀ n d, d ∈ (setup n).support →
+      ∀ n d,
         (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).map
             (Sum.map id RoundChallenge.eval) =
           (ProbComp.eval
@@ -1066,30 +1064,54 @@ private theorem exists_drawnTransferStepRoundEnv :
               n d)).map (Sum.map id RoundChallenge.eval) := by
   let E := kdfDDHProbEncoding Gs F H c
   obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply E)
-  have hdec := (Decoder.pair (Decoder.pi (Index := Fin 2) Decoder.bits) Decoder.bits)
-  obtain ⟨C, hC, hCeq⟩ := hZ.choose.exists_factor (words := encProd encUnary F.encDesc)
-    (toWords := Subtype.val) (fun _ => rfl) hdec.computableInPolyTime fun p => by
-      have henc : encProd (encDPi E.input.enc) encBits p =
-          encProd (encPi encBits) encBits (fun i : Fin 2 => (p.1 i : List Bool), p.2) := by
-        simp only [encProd_apply, encDPi_apply, encBits_apply]
-        rfl
-      rw [henc, hdec.decode_enc]
-      rfl
-  exact ⟨C, W, isPPT_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen
-    hL hC hW, fun n d hd => eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L C
-      (fun n' d' hd' => (congrArg ProbComp.eval (hCeq ⟨(n', d'), hd'⟩)).symm) W hWeq hSm hS₂ n d hd⟩
+  obtain ⟨C₀, hC₀, hC₀eq⟩ := DrawnTransfer.Internal.exists_raw_factor_kdfDDHChooseTotal hZ
+  let eIn := encProd (encProd encUnary F.encDesc) (encProd (encPi (Index := Fin 2) encBits) encBits)
+  have hofFn {len : ((ℕ × F.Desc) × ((Fin 2 → List Bool) × List Bool)) → ℕ}
+      {w : ((ℕ × F.Desc) × ((Fin 2 → List Bool) × List Bool)) → List Bool}
+      (hlen : ComputableInPolyTime len eIn encUnary)
+      (hw : ComputableInPolyTime w eIn encBits) :
+      ComputableInPolyTime (fun q => List.ofFn (Cslib.BitString.ofList (len q) (w q)))
+        eIn encBits :=
+    (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend hw
+      ((ComputableInPolyTime.bitsReplicate false).comp hlen)) hlen).of_enc_eq
+      fun q => congrArg encBits (Cslib.BitString.ofFn_ofList_eq_take (len q) (w q))
+  have hn : ComputableInPolyTime
+      (fun q : (ℕ × F.Desc) × ((Fin 2 → List Bool) × List Bool) => q.1.1) eIn encUnary :=
+    (ComputableInPolyTime.fst _ _).comp (.fst _ _)
+  have htbl : ComputableInPolyTime
+      (fun q : (ℕ × F.Desc) × ((Fin 2 → List Bool) × List Bool) => q.2.1)
+      eIn (encPi (Index := Fin 2) encBits) :=
+    (ComputableInPolyTime.fst _ _).comp (.snd _ _)
+  have hnorm : ComputableInPolyTime
+      (fun q : (ℕ × F.Desc) × ((Fin 2 → List Bool) × List Bool) =>
+        (Fin.cases (motive := fun _ => List Bool)
+          (List.ofFn (Cslib.BitString.ofList (c q.1.1).garblerLen (q.2.1 0)))
+          (fun _ => List.ofFn (Cslib.BitString.ofList (c q.1.1).evaluatorLen (q.2.1 1))),
+         q.2.2))
+      eIn (encProd (encPi (Index := Fin 2) encBits) encBits) := by
+    refine (ComputableInPolyTime.pi fun i : Fin 2 => ?_).prod
+      ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
+    fin_cases i
+    · exact hofFn (encParams_garblerLen_polyTime (hc.comp hn))
+        ((ComputableInPolyTime.pi_apply encBits 0).comp htbl)
+    · exact hofFn ((encParams_evaluatorLen_polyTime hc hinLen).comp hn)
+        ((ComputableInPolyTime.pi_apply encBits 1).comp htbl)
+  refine ⟨fun p => do
+      let cw ← C₀ p
+      pure (Fin.cases (motive := fun _ => List Bool)
+        (List.ofFn (Cslib.BitString.ofList (c p.1).garblerLen (cw.1 0)))
+        (fun _ => List.ofFn (Cslib.BitString.ofList (c p.1).evaluatorLen (cw.1 1))), cw.2),
+    W, isPPT_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen hL
+      (hC₀.map_pair hnorm) hW,
+    fun n d => eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L _ W hWeq hSm hS₂
+      n d ((congrArg ProbComp.eval (bind_pure_comp _ (C₀ (n, d)))).trans (hC₀eq n d).symm)⟩
 
 /-- **Uniform strict-PPT certificate for the KDF distinguisher of `Yao.kdfDDHDrawnTransferEnv`:**
-produces a uniform strict-PPT `F.KDFDistinguisher` agreeing distributionally with
-`F.roundEnvToKDFDistinguisher H (F.padHidingEnv ... (Yao.kdfDDHDrawnTransferEnv ...))` on every
-supported `(n, d)` pair, via `F.isPPT_padHidingEnv` and `drawnTransferStepRoundEnv`. -/
-theorem exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv :
-    ∃ D : F.KDFDistinguisher, D.IsPPT ∧
-      ∀ n d, d ∈ (setup n).support → ∀ u v key,
-        ProbComp.eval (D n d u v key) =
-          ProbComp.eval (F.roundEnvToKDFDistinguisher H
-            (F.padHidingEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
-            n d u v key) := by
+reuses `F.isPPT_padHidingEnv` (`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`) via
+`DrawnTransfer.Internal.drawnTransferStepRoundEnv`. -/
+theorem isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv :
+    (F.roundEnvToKDFDistinguisher H
+      (F.padHidingEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))).IsPPT := by
   obtain ⟨C, W, hR, heq⟩ := exists_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled
     hdecode hH hmsgLen hL hSm hS₂ hZ
   have hS₂_ppt : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
@@ -1098,36 +1120,23 @@ theorem exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv :
       funext fun n => funext fun d => hS₂ n d
     rw [hS]
     exact F.isPPT_ddhOTReceiverSimProb
-  refine ⟨F.roundEnvToKDFDistinguisher H
-      (F.padHidingEnv H F.kdfPadsProb S₂
-        (DrawnTransfer.Internal.drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv),
-    F.isPPT_padHidingEnv hH F.kdfPadsProb S₂ hS₂_ppt hR,
-    fun n d hd u v key => ?_⟩
-  exact (eval_roundEnvToKDFDistinguisher_padHidingEnv_congr F H F.kdfPadsProb S₂
-    ⟨⟨n, d, u, v⟩, key⟩ (heq n d hd)).symm
+  refine (F.isPPT_padHidingEnv hH F.kdfPadsProb S₂ hS₂_ppt hR).congr fun k => ?_
+  exact (eval_roundEnvToKDFDistinguisher_padHidingEnv_congr F H F.kdfPadsProb S₂ k
+    (heq k.secParam k.groupParameters)).symm
 
 /-- **Uniform strict-PPT certificate for the DDH distinguisher of `Yao.kdfDDHDrawnTransferEnv`:**
-produces a uniform strict-PPT `F.DDHDistinguisher` agreeing distributionally with
-`F.roundEnvToDDHDistinguisher (F.padTransferEnv ... (Yao.kdfDDHDrawnTransferEnv ...))` on every
-supported `(n, d)` pair, via `F.isPPT_padTransferEnv` and `drawnTransferStepRoundEnv`. -/
-theorem exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv :
-    ∃ D : F.DDHDistinguisher, D.IsPPT ∧
-      ∀ n d, d ∈ (setup n).support → ∀ u v w,
-        ProbComp.eval (D n d u v w) =
-          ProbComp.eval (F.roundEnvToDDHDistinguisher
-            (F.padTransferEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
-            n d u v w) := by
+reuses `F.isPPT_padTransferEnv` (`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`) via
+`DrawnTransfer.Internal.drawnTransferStepRoundEnv`. -/
+theorem isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv :
+    (F.roundEnvToDDHDistinguisher
+      (F.padTransferEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))).IsPPT := by
   obtain ⟨C, W, hR, heq⟩ := exists_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled
     hdecode hH hmsgLen hL hSm hS₂ hZ
   have hsamp := F.isPPTOn_kdfPadsProb (ComputableInPolyTime.fst encUnary F.encDesc)
     (ComputableInPolyTime.snd encUnary F.encDesc)
-  refine ⟨F.roundEnvToDDHDistinguisher
-      (F.padTransferEnv H F.kdfPadsProb S₂
-        (DrawnTransfer.Internal.drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv),
-    F.isPPT_padTransferEnv hH hsamp S₂ hR,
-    fun n d hd u v w => ?_⟩
-  exact (eval_roundEnvToDDHDistinguisher_padTransferEnv_congr F H F.kdfPadsProb S₂
-    ⟨⟨n, d, u, v⟩, w⟩ (heq n d hd)).symm
+  refine (F.isPPT_padTransferEnv hH hsamp S₂ hR).congr fun x => ?_
+  exact (eval_roundEnvToDDHDistinguisher_padTransferEnv_congr F H F.kdfPadsProb S₂ x
+    (heq x.secParam x.groupParameters)).symm
 
 end DistinguisherPPT
 
@@ -1171,8 +1180,10 @@ theorem eval_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv_eq_step (k : F.KD
         ((drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv))
         k.secParam k.groupParameters k.leftPublic k.rightPublic k.key) :=
   eval_roundEnvToKDFDistinguisher_padHidingEnv_congr F H F.kdfPadsProb S₂ k
-    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L C hCeq W hWeq hSm hS₂
-      k.secParam k.groupParameters hk)
+    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L C W hWeq hSm hS₂
+      k.secParam k.groupParameters (by
+        rw [kdfDDHChooseTotal_of_mem F H c Z hk]
+        exact hCeq k.secParam k.groupParameters hk))
 
 /-- Replace `Yao.kdfDDHDrawnTransferEnv` inside `F.roundEnvToDDHDistinguisher
 (F.padTransferEnv ...)` with `(drawnTransferStepRoundEnv ... C L W).toRoundEnv` on supported
@@ -1186,8 +1197,10 @@ theorem eval_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv_eq_step (x : F.DD
         ((drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv))
         x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared) :=
   eval_roundEnvToDDHDistinguisher_padTransferEnv_congr F H F.kdfPadsProb S₂ x
-    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L C hCeq W hWeq hSm hS₂
-      x.secParam x.groupParameters hx)
+    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L C W hWeq hSm hS₂
+      x.secParam x.groupParameters (by
+        rw [kdfDDHChooseTotal_of_mem F H c Z hx]
+        exact hCeq x.secParam x.groupParameters hx))
 
 end
 

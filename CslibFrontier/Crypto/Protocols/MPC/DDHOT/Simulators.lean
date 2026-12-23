@@ -577,21 +577,8 @@ theorem DDH.ddhOTProbFamily_semiHonestSecure {F : PrimeOrderGroupFamily} {setup 
       (SimulatorFamily.isPPT_empty _) F.idealJoint_ddhOTProb_empty
   · exact F.ddhOTProbFamily_semiHonestSecure_sender setup
   · refine ⟨F.ddhOTReceiverSimProb, F.isPPT_ddhOTReceiverSimProb, fun Z hZ => ?_⟩
-    obtain ⟨D, hDPPT, hDeq⟩ := F.exists_ppt_ddhOTReceiverToDDHDistinguisher hZ
-    have hreal (n : ℕ) : F.ddhRealGame setup D n =
-        F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n := by
-      simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment]
-      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
-      simp only [hDeq n d hd]
-    have hrand (n : ℕ) : F.ddhRandomGame setup D n =
-        F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n := by
-      simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment]
-      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
-      simp only [hDeq n d hd]
-    have hB : Negligible fun n =>
-        Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n)
-          (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n) :=
-      (hDDH D hDPPT).congr fun n => by rw [hreal n, hrand n]
+    have := hDDH (F.ddhOTReceiverToDDHDistinguisher setup Z)
+      (F.isPPT_ddhOTReceiverToDDHDistinguisher hZ)
     negligible using F.advantage_ddhOTProbReceiverGame_le setup Z
   · exact ProtocolFamily.SemiHonestSecure.of_perfect
       F.isPPT_ddhOTFullSimProb F.idealJoint_ddhOTProb_univ
