@@ -1,8 +1,9 @@
 name: Nightly sharded lake check
 
 # Whole-library kernel replay via sharded `leanexport` + `lake check --from-export` on free
-# `ubuntu-24.04` runners (16 GiB RAM, 4 vCPU). Runs nightly on `main`, on published GitHub
-# Releases (with `--paranoid` enabled automatically), and on manual `workflow_dispatch`.
+# `ubuntu-24.04` runners (16 GiB RAM, 4 vCPU). Runs nightly on `main`, on version-tag pushes
+# matching `release.yml` and published GitHub Releases (with `--paranoid` enabled automatically),
+# and on manual `workflow_dispatch`.
 #
 # This workflow runs alongside `scripts/CheckAxioms.lean` and does not replace it: `lake check`
 # replays exported proof terms through the kernel (and bundled external checkers under
@@ -11,6 +12,10 @@ name: Nightly sharded lake check
 on:
   schedule:
     - cron: "17 6 * * *"
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+"
   release:
     types: [published]
   workflow_dispatch:
@@ -45,6 +50,7 @@ concurrency:
 
 jobs:
   plan:
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -60,6 +66,7 @@ jobs:
         id: shards
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
           INPUT_SHARD: ${{ inputs.shard || 'all' }}
           INPUT_PARANOID: ${{ inputs.paranoid || 'false' }}
         run: |
@@ -70,8 +77,10 @@ jobs:
           import json, os, sys
 
           all_shards = json.loads(os.environ["ALL_SHARDS"])
+          event_name = os.environ.get("EVENT_NAME", "")
+          event_ref = os.environ.get("EVENT_REF", "")
           requested = (os.environ.get("INPUT_SHARD") or "all").strip()
-          if os.environ.get("EVENT_NAME") == "workflow_dispatch" and requested and requested != "all":
+          if event_name == "workflow_dispatch" and requested and requested != "all":
               if requested not in all_shards:
                   print(
                       f"error: unknown shard {requested!r}; valid shards: {', '.join(all_shards)}",
@@ -83,7 +92,8 @@ jobs:
               selected = all_shards
 
           paranoid = (
-              os.environ.get("EVENT_NAME") == "release"
+              event_name == "release"
+              or (event_name == "push" and event_ref.startswith("refs/tags/"))
               or os.environ.get("INPUT_PARANOID", "").lower() == "true"
           )
           print(f"shards={json.dumps(selected)}")
@@ -92,6 +102,7 @@ jobs:
 
   check:
     needs: plan
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -186,7 +197,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "ci: nightly sharded lake check failed on main"
         run: |
-          set -e
+          set -euo pipefail
           body="The nightly sharded \`lake check\` run failed at \`$GITHUB_SHA\`: $RUN_URL
 
           Inspect the failed shard job(s) in the workflow run to determine whether a kernel checker rejected an export, a non-standard axiom was reported, or a runner/cache step failed."

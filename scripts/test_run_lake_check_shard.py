@@ -479,6 +479,155 @@ class ExecutionAndCleanupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             shard_runner.check_argv_budget(["a" * 1000] * 10, limit=5000)
 
+    def test_inspect_declared_const_counts_uses_temp_file_and_enforces_split_invariants(self):
+        seen_paths: list[Path] = []
+        seen_envs: list[dict[str, str]] = []
+        seen_inputs: list[str] = []
+
+        def fake_run(cmd, *, cwd=None, env=None, input=None, **kwargs):
+            seen_envs.append(dict(env or {}))
+            seen_inputs.append(str(input or ""))
+            mod_file = Path(env["SHARD_INSPECT_MODULES_FILE"])
+            seen_paths.append(mod_file)
+            self.assertTrue(mod_file.is_file())
+            self.assertNotIn("SHARD_INSPECT_MODULES_JSON", env)
+            mods = json.loads(mod_file.read_text(encoding="utf-8"))
+            self.assertEqual(
+                mods,
+                ["CslibFrontierResults.Registry", "CslibFrontierResults.Entries"],
+            )
+            stdout = (
+                "CONST_COUNT CslibFrontierResults.Registry 362\n"
+                "CONST_COUNT CslibFrontierResults.Entries 0\n"
+            )
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+        with (
+            patch.object(shard_runner.shutil, "which", return_value="/fake/bin/lean"),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_run),
+        ):
+            counts = shard_runner.inspect_declared_const_counts(
+                ["CslibFrontierResults.Registry", "CslibFrontierResults.Entries"],
+                root=ROOT,
+                lean_path="/fake/lp",
+                path_val="/fake/bin",
+            )
+        self.assertEqual(
+            counts,
+            {"CslibFrontierResults.Registry": 362, "CslibFrontierResults.Entries": 0},
+        )
+        # Temp file must be removed on exit.
+        self.assertEqual(len(seen_paths), 1)
+        self.assertFalse(seen_paths[0].exists())
+        # Lean snippet enforces split-module completeness and constNames/constants parity.
+        snippet = seen_inputs[0]
+        self.assertIn("SHARD_INSPECT_MODULES_FILE", snippet)
+        self.assertIn("IO.FS.readFile", snippet)
+        self.assertIn("srvExists == privExists", snippet)
+        self.assertIn("exportedData.isModule == srvExists", snippet)
+        self.assertIn("md.constNames.size == md.constants.size", snippet)
+
+        # Error paths: non-zero exit and missing module both fail closed and clean up temp file.
+        def fake_fail(cmd, *, env=None, **kwargs):
+            seen_paths.append(Path(env["SHARD_INSPECT_MODULES_FILE"]))
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="incomplete split")
+
+        with (
+            patch.object(shard_runner.shutil, "which", return_value="/fake/bin/lean"),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_fail),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            shard_runner.inspect_declared_const_counts(
+                ["CslibFrontierResults.Registry"],
+                root=ROOT,
+                lean_path="/fake/lp",
+                path_val="/fake/bin",
+            )
+        self.assertIn("incomplete split", str(raised.exception))
+        self.assertFalse(seen_paths[-1].exists())
+
+        def fake_missing(cmd, *, env=None, **kwargs):
+            seen_paths.append(Path(env["SHARD_INSPECT_MODULES_FILE"]))
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with (
+            patch.object(shard_runner.shutil, "which", return_value="/fake/bin/lean"),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_missing),
+            self.assertRaises(RuntimeError) as raised_missing,
+        ):
+            shard_runner.inspect_declared_const_counts(
+                ["CslibFrontierResults.Registry"],
+                root=ROOT,
+                lean_path="/fake/lp",
+                path_val="/fake/bin",
+            )
+        self.assertIn("missing declaration count", str(raised_missing.exception))
+        self.assertFalse(seen_paths[-1].exists())
+
+    def test_validation_edge_cases_and_fail_closed_cli_guards(self):
+        # `Uses no axioms` succeeds; bare `Uses axioms:` fails closed.
+        ok_none = shard_runner.validate_lake_check_report(
+            _accepted_report(axioms_text="Uses no axioms")
+        )
+        self.assertEqual(ok_none["axioms"], [])
+        with self.assertRaises(ValueError):
+            shard_runner.validate_lake_check_report(_accepted_report(axioms_text="Uses axioms:"))
+        with self.assertRaises(ValueError):
+            shard_runner.validate_lake_check_report(_accepted_report(axiom_judgement="failure"))
+        with self.assertRaises(ValueError):
+            shard_runner.validate_lake_check_report(_accepted_report(), paranoid=True)
+
+        # Malformed NDJSON and missing `meta` fail closed.
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_json = Path(tmp) / "bad.ndjson"
+            bad_json.write_text("{not-json\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                shard_runner.validate_export_file(bad_json)
+            no_meta = Path(tmp) / "nometa.ndjson"
+            no_meta.write_text('{"other": 1}\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                shard_runner.validate_export_file(no_meta)
+
+            # Empty --root fails closed for --check-partition and --build-only.
+            res_part = subprocess.run(
+                [sys.executable, "-B", str(SCRIPT_PATH), "--root", tmp, "--check-partition"],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res_part.returncode, 1)
+            self.assertIn("no Lean modules discovered", res_part.stderr)
+            res_build = subprocess.run(
+                [
+                    sys.executable, "-B", str(SCRIPT_PATH), "--root", tmp,
+                    "--shard", "logics", "--build-only",
+                ],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res_build.returncode, 1)
+            self.assertIn("matched 0 modules", res_build.stderr)
+
+        # Negative or boolean constant counts fail closed in plan_shard_batches.
+        with self.assertRaises(ValueError):
+            shard_runner.plan_shard_batches(
+                "core-other",
+                ["CslibFrontierResults.Entries"],
+                results_const_counts={"CslibFrontierResults.Entries": -1},
+            )
+        with self.assertRaises(ValueError):
+            shard_runner.plan_shard_batches(
+                "core-other",
+                ["CslibFrontierResults.Entries"],
+                results_const_counts={"CslibFrontierResults.Entries": False},
+            )
+
+        # build_shard_modules raises on non-zero lake build exit.
+        with patch.object(
+            shard_runner.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(["lake", "build"], 1),
+        ):
+            with self.assertRaises(RuntimeError):
+                shard_runner.build_shard_modules(["CslibFrontier.Logics.A"], root=ROOT)
+
 
 class WorkflowWiringTests(unittest.TestCase):
     def test_lake_check_workflow_wiring_and_safety(self):
@@ -492,6 +641,8 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn("scripts/cache/get_mathlib.py --lean-action", text)
         self.assertIn("scripts/cache/get-missing.sh", text)
         self.assertIn("./.github/actions/install-lean", text)
+        self.assertIn("!github.event.deleted", text)
+        self.assertIn('event_ref.startswith("refs/tags/")', text)
         self.assertNotIn("--inadvisably-no-sandbox", text)
         self.assertNotIn("\u2014", text)
 
@@ -500,11 +651,18 @@ class WorkflowWiringTests(unittest.TestCase):
             self.assertIsInstance(data, dict)
             triggers = data.get("on", data.get(True))
             self.assertIn("schedule", triggers)
+            self.assertIn("push", triggers)
+            self.assertEqual(
+                triggers["push"]["tags"],
+                ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc[0-9]+"],
+            )
             self.assertIn("release", triggers)
             self.assertIn("workflow_dispatch", triggers)
             self.assertEqual(data["permissions"], {"contents": "read"})
             jobs = data["jobs"]
             self.assertEqual(set(jobs.keys()), {"plan", "check", "alert"})
+            self.assertIn("!github.event.deleted", str(jobs["plan"].get("if", "")))
+            self.assertIn("!github.event.deleted", str(jobs["check"].get("if", "")))
             for job_name, job_cfg in jobs.items():
                 self.assertEqual(job_cfg["runs-on"], "ubuntu-24.04", job_name)
                 for step in job_cfg.get("steps", []):

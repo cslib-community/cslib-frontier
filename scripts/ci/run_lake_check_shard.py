@@ -278,6 +278,8 @@ def discover_modules(
         if not lib_dir.is_dir():
             continue
         for path in sorted(lib_dir.rglob("*.lean")):
+            if not path.is_file():
+                continue
             rel = path.relative_to(lib_dir)
             if any(part.startswith(".") for part in rel.parts):
                 continue
@@ -451,42 +453,53 @@ open Lean
 
 #eval show IO Unit from do
   initSearchPath (← findSysroot)
-  let raw ← IO.getEnv "SHARD_INSPECT_MODULES_JSON"
-  let some raw := raw | throw <| IO.userError "missing SHARD_INSPECT_MODULES_JSON"
+  let path? ← IO.getEnv "SHARD_INSPECT_MODULES_FILE"
+  let some path := path? | throw <| IO.userError "missing SHARD_INSPECT_MODULES_FILE"
+  let raw ← IO.FS.readFile (System.FilePath.mk path)
   let mods ← IO.ofExcept (Json.parse raw >>= fromJson? (α := Array String))
   for modStr in mods do
     let mod := modStr.toName
     let olean ← findOLean mod
-    let mut fnames : Array System.FilePath := #[olean]
     let srv := OLeanLevel.adjustFileName olean .server
     let priv := OLeanLevel.adjustFileName olean .private
-    if ← srv.pathExists then
-      fnames := fnames.push srv
-    if ← priv.pathExists then
-      fnames := fnames.push priv
+    let srvExists ← srv.pathExists
+    let privExists ← priv.pathExists
+    unless srvExists == privExists do
+      throw <| IO.userError s!"incomplete split module outputs for {modStr}: {olean}"
+    let fnames : Array System.FilePath :=
+      if srvExists then #[olean, srv, priv] else #[olean]
     let parts ← readModuleDataParts fnames
+    let some (exportedData, _) := parts[0]?
+      | throw <| IO.userError s!"cannot read module data for {modStr}: {olean}"
+    unless exportedData.isModule == srvExists do
+      throw <| IO.userError s!"incomplete split module outputs for {modStr}: {olean}"
     let mut count := 0
     for (md, _) in parts do
+      unless md.constNames.size == md.constants.size do
+        throw <| IO.userError s!"malformed module constant table for {modStr}: {olean}"
       count := count + md.constNames.size
     IO.println s!"CONST_COUNT {modStr} {count}"
 """
-    env = os.environ.copy()
-    env["LEAN_PATH"] = lean_path
-    env["PATH"] = path_val
-    env["LEAN_ABORT_ON_PANIC"] = "1"
-    env["SHARD_INSPECT_MODULES_JSON"] = json.dumps(list(modules))
+    with tempfile.TemporaryDirectory(prefix="lake-check-inspect-") as tmp_dir:
+        modules_file = Path(tmp_dir) / "modules.json"
+        modules_file.write_text(json.dumps(list(modules)), encoding="utf-8")
+        env = os.environ.copy()
+        env["LEAN_PATH"] = lean_path
+        env["PATH"] = path_val
+        env["LEAN_ABORT_ON_PANIC"] = "1"
+        env["SHARD_INSPECT_MODULES_FILE"] = str(modules_file)
 
-    proc = subprocess.run(
-        [lean_bin, "--stdin"],
-        cwd=root,
-        env=env,
-        input=lean_code,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
+        proc = subprocess.run(
+            [lean_bin, "--stdin"],
+            cwd=root,
+            env=env,
+            input=lean_code,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
     if proc.returncode != 0:
         raise RuntimeError(
             f"failed to inspect compiled .olean declarations (exit {proc.returncode}): "
@@ -552,8 +565,11 @@ def parse_used_axioms(check_axioms_step: dict) -> list[str]:
         raise ValueError(f"unexpected check_axioms output string: {text!r}")
     raw = text[len(prefix) :].strip()
     if not raw:
-        return []
-    return [item.strip() for item in raw.split(",") if item.strip()]
+        raise ValueError(f"empty axiom list in check_axioms output: {text!r}")
+    axioms = [item.strip() for item in raw.split(",") if item.strip()]
+    if not axioms:
+        raise ValueError(f"empty axiom list in check_axioms output: {text!r}")
+    return axioms
 
 
 def validate_lake_check_report(
@@ -840,13 +856,22 @@ def plan_shard_batches(
 
     if res_mods:
         if results_const_counts is None:
-            # Dry-run planning before `.olean` inspection: keep Entries standalone.
-            res_chunks = chunk_modules(res_mods, RESULTS_EMPTY_BATCH_SIZE)
+            # Dry-run planning before `.olean` inspection: isolate `Entries` and chunk the rest.
+            monolith = [m for m in res_mods if m == f"{RESULTS_PREFIX}.Entries"]
+            other_res = [m for m in res_mods if m != f"{RESULTS_PREFIX}.Entries"]
+            if monolith:
+                planned.append((f"{shard_name}-results-entries-root", monolith, False))
+            res_chunks = chunk_modules(other_res, RESULTS_EMPTY_BATCH_SIZE)
             for idx, chunk in enumerate(res_chunks, 1):
                 planned.append((f"{shard_name}-results-{idx}", chunk, False))
         else:
-            decl_mods = [m for m in res_mods if results_const_counts.get(m, 1) > 0]
+            for mod, cnt in results_const_counts.items():
+                if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 0:
+                    raise ValueError(
+                        f"invalid declared constant count for {mod!r}: {cnt!r}"
+                    )
             empty_mods = [m for m in res_mods if results_const_counts.get(m, 1) == 0]
+            decl_mods = [m for m in res_mods if results_const_counts.get(m, 1) != 0]
             for idx, chunk in enumerate(chunk_modules(decl_mods, cap), 1):
                 planned.append((f"{shard_name}-results-decls-{idx}", chunk, False))
             # Keep monolithic `CslibFrontierResults.Entries` in its own import batch so
@@ -1081,12 +1106,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             modules = discover_modules(root)
             buckets = partition_modules(modules, SHARDS)
             for spec in SHARDS:
-                count = len(buckets[spec.name])
-                batches = (
-                    max(1, (count + spec.max_batch_modules - 1) // spec.max_batch_modules)
-                    if count
-                    else 0
-                )
+                shard_mods = buckets[spec.name]
+                count = len(shard_mods)
+                batches = len(plan_shard_batches(spec.name, shard_mods)) if count else 0
                 suffix = "es" if batches != 1 else ""
                 print(
                     f"{spec.name:34s} {count:6d} mods  "
@@ -1103,6 +1125,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             SHARDS,
             require_non_empty=args.require_non_empty,
         )
+        if not modules:
+            errors.append(f"no Lean modules discovered under {root}")
         counts = {name: len(mods) for name, mods in buckets.items()}
         if args.json:
             print(
@@ -1159,6 +1183,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.build_only:
+        if not shard_modules:
+            print(
+                f"error: shard {args.shard!r} matched 0 modules under {root}",
+                file=sys.stderr,
+            )
+            return 1
         try:
             cmds = build_shard_modules(
                 shard_modules, root=root, dry_run=args.dry_run
