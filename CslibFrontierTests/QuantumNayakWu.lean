@@ -134,7 +134,7 @@ example :
         (√((1 : ℕ) : ℝ) + √((1 : ℕ) * (((1 : ℕ) : ℝ) - (1 : ℕ)))) ≤
       4 * ((1 : ℕ) : ℝ) :=
   one_sub_mul_exactCount_le readBit norm_ψ₀ 1 readBitOut (t := 1) (Δ := 1 / 2)
-    (ε := 0) le_rfl le_rfl (by norm_num) le_rfl readBit_exactCount (by norm_num)
+    (ε := 0) le_rfl le_rfl (by norm_num) le_rfl (fun x _ => readBit_exactCount x) (by norm_num)
 
 def count2Perm : ℕ → Equiv.Perm (Fin 2 × Bool × Bool)
   | 1 =>
@@ -177,7 +177,86 @@ theorem count2_approxCount (x : BitString 2) :
 -- Theorem 1.11 (`n = 2`, `Δ = 1 / 2`, `t = 1`) applied to `count2Alg` (`T = 2`).
 example : √((2 : ℕ) / (1 / 2 : ℝ)) + √((1 : ℕ) * ((2 : ℕ) - 1)) / (1 / 2 : ℝ) ≤ 288 * 2 := by
   simpa using approxCount_lower_bound count2Alg (norm_ket _) 2 count2Out (t := 1) (Δ := 1 / 2)
-    (by omega) le_rfl (by norm_num) count2_approxCount
+    (by omega) le_rfl (by norm_num) (fun x _ => count2_approxCount x)
+
+/-- Readout outputting `1` if either bit read by `count2Alg` is `true` and `0` otherwise; exact on
+inputs of Hamming weight `0` and `1`, but fails on weight `2` (`|1 - 2| = 1 ≥ 1 / 2`). -/
+def count2Cap1Out : Fin 2 × Bool × Bool → ℝ := fun (_, b, w) => if b || w then 1 else 0
+
+theorem count2Cap1_localCount {x : BitString 2} (hx : weight x = 0 ∨ weight x = 1) :
+    1 - (0 : ℝ) ≤
+      measureProb (run count2Alg count2Init x 2)
+        (univ.filter fun p => |count2Cap1Out p - weight x| < 1 / 2) := by
+  rw [run_count2Alg, measureProb_ket]
+  have hw : weight x = (x 0).toNat + (x 1).toNat := by
+    rw [weight_eq_sum_toNat, Fin.sum_univ_two]
+  have hmem : (1, x 1, x 0) ∈ univ.filter fun p => |count2Cap1Out p - weight x| < 1 / 2 := by
+    rw [mem_filter]
+    refine ⟨mem_univ _, ?_⟩
+    cases h0 : x 0 <;> cases h1 : x 1
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · norm_num [count2Cap1Out, hw, h0, h1]
+    · exfalso
+      rw [hw, h0, h1] at hx
+      exact absurd hx (by decide)
+  simp only [hmem, ite_true, sub_zero, le_refl]
+
+-- Local-only positive witness (`t = 0` vs `1`): `count2Cap1Out` fails at `weight x = 2` (violating
+-- an all-weights hypothesis) yet satisfies `approxCount_lower_bound` at `t = 0, Δ = 1 / 2`.
+example :
+    measureProb (run count2Alg count2Init (fun _ => true) 2)
+        (univ.filter fun p => |count2Cap1Out p - weight (fun _ : Fin 2 => true)| < 1 / 2) = 0 ∧
+      √(((2 : ℕ) : ℝ) / (1 / 2 : ℝ)) +
+          √(((0 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) - (0 : ℕ))) / (1 / 2 : ℝ) ≤
+        288 * ((2 : ℕ) : ℝ) := by
+  refine ⟨?_, ?_⟩
+  · rw [run_count2Alg, measureProb_ket]
+    have hw : weight (fun _ : Fin 2 => true) = 2 := by decide
+    have hnot : (1, true, true) ∉
+        univ.filter fun p => |count2Cap1Out p - weight (fun _ : Fin 2 => true)| < 1 / 2 := by
+      rw [mem_filter, hw]
+      norm_num [count2Cap1Out]
+    simp only [hnot, ite_false]
+  · exact approxCount_lower_bound count2Alg (norm_ket _) 2 count2Cap1Out (t := 0)
+      (Δ := 1 / 2) (by omega) le_rfl (by norm_num) fun x hx => by
+        have hd : Nat.ceil (2 * (1 / 2 : ℝ)) = 1 := by
+          rw [show (2 : ℝ) * (1 / 2) = 1 by norm_num, Nat.ceil_one]
+        rw [hd] at hx
+        exact (by norm_num : (1 - 1 / 3 : ℝ) ≤ 1 - 0).trans (count2Cap1_localCount (by omega))
+
+-- Local-only witness for `one_sub_mul_exactCount_le` at `t = 0, Δ = 1 / 2, ε = 0`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0))) *
+        (√((2 : ℕ) : ℝ) + √((0 : ℕ) * (((2 : ℕ) : ℝ) - (0 : ℕ)))) ≤
+      4 * ((2 : ℕ) : ℝ) :=
+  one_sub_mul_exactCount_le count2Alg (norm_ket _) 2 count2Cap1Out (t := 0) (Δ := 1 / 2)
+    (ε := 0) (by omega) (by omega) (by norm_num) le_rfl
+    (fun x hx => count2Cap1_localCount (by omega)) (by norm_num)
+
+-- Negative/boundary witness: restricting correctness solely to `weight x = t` (omitting adjacent
+-- layer `t ± d`) allows a `0`-query constant algorithm that violates the counting lower bound.
+example :
+    ∃ (U : ℕ → State 2 Unit →ₗᵢ[ℂ] State 2 Unit) (ψ₀ : State 2 Unit)
+      (out : Fin 2 × Bool × Unit → ℝ),
+      ‖ψ₀‖ = 1 ∧
+      (∀ x : BitString 2, weight x = 0 →
+        1 - (0 : ℝ) ≤ measureProb (run U ψ₀ x 0)
+          (univ.filter fun p => |out p - weight x| < 1 / 2)) ∧
+      ¬ (√((2 : ℕ) / (1 / 2 : ℝ)) + √((0 : ℕ) * ((2 : ℕ) - 0)) / (1 / 2 : ℝ) ≤
+          288 * ((0 : ℕ) : ℝ)) := by
+  refine ⟨fun _ => LinearIsometry.id, ket (0, false, ()), fun _ => 0, norm_ket _, ?_, ?_⟩
+  · intro x hx
+    change 1 - (0 : ℝ) ≤ measureProb (ket ((0 : Fin 2), false, ())) _
+    rw [measureProb_ket, hx]
+    have hmem : ((0 : Fin 2), false, ()) ∈
+        univ.filter fun _ : Fin 2 × Bool × Unit => |(0 : ℝ) - (0 : ℕ)| < 1 / 2 := by
+      rw [mem_filter]
+      exact ⟨mem_univ _, by norm_num⟩
+    simp only [hmem, ite_true, sub_zero, le_refl]
+  · have hpos : (0 : ℝ) < √((2 : ℕ) / (1 / 2 : ℝ)) := Real.sqrt_pos.2 (by norm_num)
+    have hzero : √((0 : ℕ) * ((2 : ℕ) - 0)) / (1 / 2 : ℝ) = 0 := by norm_num
+    linarith
 
 /-! ### Theorems 1.5 and Corollary 1.6: exact 4-query value-query sorter (`Fin 4 → Bool`) -/
 
