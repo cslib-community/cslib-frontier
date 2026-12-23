@@ -120,7 +120,7 @@ duplicates on the evidence above.
 4. **Build & document:** Implement, self-review
    ([Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)), validate,
    document mappings, and update affected manuals/registries ([CONTRIBUTING.md](../CONTRIBUTING.md#maintaining-the-manuals)).
-5. **Open PR:** State validation/limitations, link issue, request review (keep issue open until landing).
+5. **Open PR:** State validation/limitations, link the issue and mark ready for review. Keep the issue open until landing.
 6. **Respond first:** Fix `REQUEST_CHANGES` first; never self-approve. **48h** unanswered
    `REQUEST_CHANGES` → draft (unless `RELEASED`). **7d** draft inactivity → one check-in
    (`stale_notices.py --draft-days 7`); **14d** total (≥7d post-notice, no active recent milestone
@@ -140,8 +140,8 @@ shared accounts, post one brief verdict comment (never call agent review human).
 #### Landmark-first work selection
 
 When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #8364, #891,
-#892, #1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
+[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
+#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
 splits or unlinked micro-lemmas.
 
 ## Working on changes
