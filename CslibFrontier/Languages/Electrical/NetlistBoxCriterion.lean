@@ -64,6 +64,8 @@ lies in the box (`ValueRangeCert.exists_check_iff_of_value_mem`).
 * `Cslib.Electrical.ValueRangeCert.exists_check_iff_isStable`,
   `Cslib.Electrical.ValueRangeCert.exists_check_iff_of_value_mem`: the criterion for a netlist as
   the centre.
+* `Cslib.Electrical.ValueRangeCert.exists_checkReduction`: every centre of index at most one has an
+  accepted reduction.
 * `Cslib.Electrical.ValueRangeCert.isStableWith_iff`: the differential states of a reduction are
   those of the circuit.
 -/
@@ -85,27 +87,10 @@ resistor, capacitor or inductor, and are nonempty with positive lower ends. -/
   (rs.map (·.branch)).Nodup ∧ ∀ r ∈ rs, r.branch < c.branches.length ∧
     (c.branch r.branch).elem.value?.isSome ∧ 0 < r.lo ∧ r.lo ≤ r.hi
 
-private theorem colsLt_valueInputs : ColsLt rs.length (c.valueInputs rs) := fun i j hj => by
-  refine sparseGet_eq_zero fun e he h => ?_
-  rw [List.getD_eq_getElem?_getD] at he
-  rcases hi : (c.valueInputs rs)[i]? with _ | row
-  · simp [hi] at he
-  rw [hi, Option.getD_some] at he
-  have hrow := List.mem_of_getElem? hi
-  simp only [valueInputs, List.mem_append, List.mem_replicate, List.mem_map] at hrow
-  rcases hrow with ⟨-, rfl⟩ | ⟨b, -, rfl⟩
-  · simp at he
-  · split_ifs at he with hb
-    · rw [List.mem_singleton] at he
-      have := List.idxOf_lt_length_iff.2 (List.mem_map.2 hb)
-      rw [List.length_map] at this
-      subst he
-      exact absurd h (this.trans_le hj).ne
-    · simp at he
-
 /-- The equations with real values, and so their stability, do not depend on the rational values
 that they replace. -/
-theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs w c')
+private theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist}
+    (h : c.VariesTo rs w c')
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {M α : ℝ} :
     IsStableFromEveryState (c'.mnaWithValues (rs.map (·.branch)) v) M α ↔
       IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α := by
@@ -173,10 +158,10 @@ private theorem checkReduction_iff : cert.checkReduction c rs = true ↔
     List.all_eq_true, and_assoc]
 
 /-- **The differential states of a reduction are those of the circuit.** For an accepted reduction
-and positive values, stability with the differential state read by the certificate is stability from
+and nonzero values, stability with the differential state read by the certificate is stability from
 every differential state. -/
 theorem isStableWith_iff (hr : cert.checkReduction c rs = true) {v : ℕ → ℝ}
-    (hv : ∀ r ∈ rs, 0 < v r.branch) {M α : ℝ} :
+    (hv : ∀ r ∈ rs, v r.branch ≠ 0) {M α : ℝ} :
     IsStableWith (c.mnaWithValues (rs.map (·.branch)) v)
         (realOfSparse cert.dec.k c.size cert.dec.Uᵢ) M α ↔
       IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α := by
@@ -185,7 +170,7 @@ theorem isStableWith_iff (hr : cert.checkReduction c rs = true) {v : ℕ → ℝ
   refine isStableWith_iff_isStableFromEveryState _ fun ζ => ?_
   have hv' : ∀ b ∈ rs.map (·.branch), v b ≠ 0 := fun b hb => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-    exact (hv r hr).ne'
+    exact hv r hr
   have hw : ∀ b ∈ rs.map (·.branch), (c.value b : ℝ) ≠ 0 := fun b hb => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
     exact Rat.cast_ne_zero.2 (Netlist.value_pos hc (hrs.2 r hr).1 (hrs.2 r hr).2.1).ne'
@@ -205,8 +190,8 @@ theorem exists_checkReduction (hc : c.check = true) (hrs : c.ValidRanges rs)
     have := hidx (fun i => ζ i) (fun i => η i) (by rw [Netlist.mna_E_eq, hcast, h₁]; ext; simp)
       (by rw [Netlist.mna_F_eq, Netlist.mna_E_eq, hcast, hcast, h₂])
     exact funext fun i => Rat.cast_eq_zero.1 (congrFun this i)
-  obtain ⟨e, he⟩ := SparseRealizationCert.exists_check (G := c.valueInputs rs) (m := rs.length) hd
-    (by simp [Netlist.valueInputs, Netlist.size]) Netlist.colsLt_valueInputs
+  obtain ⟨e, he⟩ := SparseRealizationCert.exists_check (G := c.valueInputs rs) hd
+    (by simp [Netlist.valueInputs, Netlist.size])
   exact ⟨⟨d, e, .leaf ⟨[], [], [], ⟨[], []⟩, [], ⟨[], []⟩, []⟩⟩,
     checkReduction_iff.2 ⟨hc, hrs, hd, he⟩⟩
 
@@ -220,8 +205,8 @@ theorem exists_check_iff_isStable : (∃ cert : ValueRangeCert, cert.check c rs 
       ∀ v : ℕ → ℝ, (∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) →
         ∃ M α : ℝ, 0 < α ∧ IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α := by
   have hpos : c.ValidRanges rs → ∀ v : ℕ → ℝ,
-      (∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) → ∀ r ∈ rs, 0 < v r.branch :=
-    fun hrs v hv r hr => (Rat.cast_pos.2 (hrs.2 r hr).2.2.1).trans_le (hv r hr).1
+      (∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) → ∀ r ∈ rs, v r.branch ≠ 0 :=
+    fun hrs v hv r hr => (Rat.cast_pos.2 (hrs.2 r hr).2.2.1).trans_le (hv r hr).1 |>.ne'
   constructor
   · rintro ⟨cert, h⟩
     have hr : cert.checkReduction c rs = true := by
@@ -257,20 +242,6 @@ end ValueRangeCert
 namespace Text
 
 variable {D : ToleranceDecl} {P : ParsedNetlist}
-
-private theorem nodup_valueRanges : ((D.valueRanges P).map (·.branch)).Nodup := by
-  rw [ToleranceDecl.valueRanges, List.map_filterMap]
-  refine (List.nodup_range.filterMap fun a b x hx hy => ?_)
-  simp only [Option.mem_def, Option.map_eq_some_iff] at hx hy
-  obtain ⟨r, hr, rfl⟩ := hx
-  obtain ⟨r', hr', h⟩ := hy
-  split at hr
-  · split at hr'
-    · cases hr
-      cases hr'
-      exact h.symm
-    · cases hr'
-  · cases hr
 
 /-- An instance has the branches of the netlist, except for the values of the declared ones. -/
 private theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : List ℚ)
@@ -339,7 +310,7 @@ theorem NetlistBoxCert.exists_check_iff (hP : P.netlist.check = true) :
       obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
       exact (hrs r hr).2.trans_le (hval r hr).1
     have hrs' : (D.substitute θ P).netlist.ValidRanges (D.valueRanges P) :=
-      ⟨nodup_valueRanges, fun r hr =>
+      ⟨ToleranceDecl.nodup_valueRanges, fun r hr =>
         ⟨(ToleranceDecl.mem_valueRanges.1 hr).1.trans_eq hvar.length.symm,
           by rw [hbr r hr, Element.value?_withValue (hrs r hr).1, Option.isSome_some],
           (hrs r hr).2, (hval r hr).1.trans (hval r hr).2⟩⟩

@@ -24,6 +24,10 @@ Let `E` and `F` be square matrices over a field, such that a vector `ζ` with `E
 (`Cslib.ForMathlib.Matrix.exists_index_one_normalForm`). For the equations `E ż = F z` the second
 block row then gives the algebraic unknowns as `-K x` and the first the differential equation
 `ẋ = A x`. Further elimination of `K` would give the Weierstrass form.
+
+## Main results
+
+* `Cslib.ForMathlib.Matrix.exists_index_one_normalForm`.
 -/
 
 public section
@@ -44,10 +48,11 @@ complement of `ker E` and a basis of `ker E`; those of `T'` are the images of th
 and of the second under `F`. -/
 theorem exists_index_one_normalForm {E F : Matrix ι ι 𝕜}
     (h : ∀ ζ η, E *ᵥ ζ = 0 → F *ᵥ ζ = E *ᵥ η → ζ = 0) :
-    ∃ (k r : ℕ) (_ : k + r = Fintype.card ι) (T : Matrix (Fin k ⊕ Fin r) ι 𝕜)
+    ∃ (k r : ℕ) (T : Matrix (Fin k ⊕ Fin r) ι 𝕜)
       (T' U : Matrix ι (Fin k ⊕ Fin r) 𝕜) (U' : Matrix (Fin k ⊕ Fin r) ι 𝕜)
       (A : Matrix (Fin k) (Fin k) 𝕜) (K : Matrix (Fin r) (Fin k) 𝕜),
-      T' * T = 1 ∧ U * U' = 1 ∧ T * E * U = fromBlocks 1 0 0 0 ∧
+      k + r = Fintype.card ι ∧ T' * T = 1 ∧ T * T' = 1 ∧ U * U' = 1 ∧ U' * U = 1 ∧
+        T * E * U = fromBlocks 1 0 0 0 ∧
         T * F * U = fromBlocks A 0 K 1 := by
   set W := LinearMap.ker E.mulVecLin with hW
   obtain ⟨C, hC⟩ := W.exists_isCompl
@@ -82,10 +87,10 @@ theorem exists_index_one_normalForm {E F : Matrix ι ι 𝕜}
   have hb'y : ⇑b' = y := coe_basisOfLinearIndependentOfCardEqFinrank' ..
   set e := Pi.basisFun 𝕜 ι
   have hTY := b'.toMatrix_mul_toMatrix_flip e
-  refine ⟨_, _, by simpa [Module.finrank_pi] using hcard, b'.toMatrix e, e.toMatrix b',
-    e.toMatrix b, b.toMatrix e,
+  refine ⟨_, _, b'.toMatrix e, e.toMatrix b', e.toMatrix b, b.toMatrix e,
     (b'.toMatrix e * F * e.toMatrix b).toBlocks₁₁, (b'.toMatrix e * F * e.toMatrix b).toBlocks₂₁,
-    e.toMatrix_mul_toMatrix_flip b', e.toMatrix_mul_toMatrix_flip b, ?_, ?_⟩
+    by simpa [Module.finrank_pi] using hcard, e.toMatrix_mul_toMatrix_flip b', hTY,
+    e.toMatrix_mul_toMatrix_flip b, b.toMatrix_mul_toMatrix_flip e, ?_, ?_⟩
   · have : E * e.toMatrix b = e.toMatrix b' * fromBlocks 1 0 0 0 := by
       ext i (s | s)
       · rw [mul_toMatrix_apply, hinl, Matrix.mul_apply, Fintype.sum_sum_type]

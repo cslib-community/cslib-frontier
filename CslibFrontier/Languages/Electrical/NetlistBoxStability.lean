@@ -739,6 +739,13 @@ theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
     refine ⟨r.branch, hb, ?_⟩
     simp only [hx, hy, ← h₁, ← h₂]
 
+/-- The ranges of a declaration belong to different branches. -/
+theorem nodup_valueRanges : ((D.valueRanges P).map (·.branch)).Nodup := by
+  rw [List.Nodup, List.pairwise_map, valueRanges, List.pairwise_filterMap]
+  refine List.nodup_range.imp fun hne r hr r' hr' => ?_
+  split at hr <;> split at hr' <;> cases hr <;> cases hr'
+  exact hne
+
 private theorem exists_valueOf_hi {n : List Char} {x : ℚ}
     (h : D.valueOf (D.map (·.lo)) n = some x) : ∃ y, D.valueOf (D.map (·.hi)) n = some y := by
   induction D with

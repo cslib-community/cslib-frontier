@@ -31,8 +31,8 @@ columns `E bᵢ` and `F cⱼ`,
 
 which is the form that the checker asks for, with identity matrices as triangular factors.
 
-The checker compares sparse rows entry by entry, and also reads columns outside the declared size.
-`Cslib.LinearAlgebra.eqSparse_of_ofSparse_eq` states when equal matrices pass this comparison.
+The checker compares sparse rows entry by entry, and also reads columns outside the declared size,
+so the sparse rows here are chosen without entries outside it.
 
 ## Main results
 
@@ -90,12 +90,23 @@ private theorem sparseGet_of_mem {r : List (ℕ × ℚ)} (h : r.Pairwise fun x y
     · rw [ite_eq_right (h.1 e he).ne, ih h.2 he]
 
 /-- The sparse rows have no values in the columns from `n` on. -/
-@[expose] def ColsLt (n : ℕ) (rows : List (List (ℕ × ℚ))) : Prop :=
+private def ColsLt (n : ℕ) (rows : List (List (ℕ × ℚ))) : Prop :=
   ∀ i j, n ≤ j → sparseGet (rows.getD i []) j = 0
+
+private theorem exists_colsLt (rows : List (List (ℕ × ℚ))) : ∃ n, ColsLt n rows := by
+  refine ⟨(rows.flatten.map (·.1)).sum + 1, fun i j hj => sparseGet_eq_zero fun e he h => ?_⟩
+  have hmem : e ∈ rows.flatten := by
+    rw [List.getD_eq_getElem?_getD] at he
+    rcases hi : rows[i]? with _ | r
+    · simp [hi] at he
+    · rw [hi, Option.getD_some] at he
+      exact List.mem_flatten.2 ⟨r, List.mem_of_getElem? hi, he⟩
+  have := List.single_le_sum (by simp) _ (List.mem_map_of_mem (f := (·.1)) hmem)
+  omega
 
 /-- **Equal matrices pass the comparison** `eqSparse`, if the rows and the columns of both sides lie
 in the size of the matrix. -/
-theorem eqSparse_of_ofSparse_eq {m n : ℕ} {X Y : List (List (ℕ × ℚ))} (hX : X.length ≤ m)
+private theorem eqSparse_of_ofSparse_eq {m n : ℕ} {X Y : List (List (ℕ × ℚ))} (hX : X.length ≤ m)
     (hY : Y.length ≤ m) (hX' : ColsLt n X) (hY' : ColsLt n Y)
     (h : ofSparse m n X = ofSparse m n Y) : eqSparse X Y = true := by
   have hget : ∀ i j, sparseGet ((subSparse X Y).getD i []) j = 0 := fun i j => by
@@ -217,14 +228,14 @@ private theorem isLUOf_oneSparse {n : ℕ} {X : List (List (ℕ × ℚ))} (hl : 
 
 section Exists
 
-variable {N m : ℕ} {E F G : List (List (ℕ × ℚ))}
+variable {N : ℕ} {E F G : List (List (ℕ × ℚ))}
 
 /-- **Every rational pencil of index at most one has an accepted decoupling.** The index condition
 `h`: a vector of the kernel of `E` whose image under `F` lies in the range of `E` is `0`. -/
 theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length ≤ N)
     (h : ∀ ζ η, ofSparse N N E *ᵥ ζ = 0 → ofSparse N N F *ᵥ ζ = ofSparse N N E *ᵥ η → ζ = 0) :
     ∃ d : SparseDecouplingCert, d.check N E F = true := by
-  obtain ⟨k, r, hN, T, T', U, U', A, K, hT, hU, hTEU, hTFU⟩ :=
+  obtain ⟨k, r, T, T', U, U', A, K, hN, hT, -, hU, -, hTEU, hTFU⟩ :=
     Cslib.ForMathlib.Matrix.exists_index_one_normalForm h
   rw [Fintype.card_fin] at hN
   set σ := blockEquiv hN
@@ -281,11 +292,11 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
       ofSparse_subSparse, hF₁₁, ofSparse_sparseMul _ _ lK.le, hF₁₂, Matrix.zero_mul, sub_zero,
       Matrix.one_mul]
 
-/-- **Every accepted decoupling has accepted input maps**, for an input matrix `G` with at most `N`
-rows and with no values outside its `m` columns. -/
+/-- **Every accepted decoupling has accepted input maps**, for every input matrix `G` with at most
+`N` rows. -/
 theorem SparseRealizationCert.exists_check {d : SparseDecouplingCert} (hd : d.check N E F = true)
-    (hG : G.length ≤ N) (hGc : ColsLt m G) : ∃ e : SparseRealizationCert,
-      e.check d N E F G = true := by
+    (hG : G.length ≤ N) : ∃ e : SparseRealizationCert, e.check d N E F G = true := by
+  obtain ⟨m, hGc⟩ := exists_colsLt G
   simp only [SparseDecouplingCert.check, Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
   obtain ⟨hN, -, -, lT, -, -, -, -, -, -, -, -, -, hLE, hLF, -⟩ := hd
   have hinv : ∀ {n : ℕ} {M : Matrix (Fin n) (Fin n) ℚ} (Y : Matrix (Fin n) (Fin m) ℚ),
