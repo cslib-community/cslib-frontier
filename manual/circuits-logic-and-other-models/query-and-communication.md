@@ -839,7 +839,9 @@ For a real channel with additive Gaussian noise and feedback, import
 `CslibFrontier.Probability.Coding.GaussianChannel`. The converse
 `Cslib.Probability.GaussianChannel.measureReal_jointLaw_mul_log_le` bounds the probability that a
 decoder finds the message after `n` uses with mean input energy at most `n P`. It counts in nats, and
-it does not say that the bound is attained.
+it does not say that the bound is attained. If the energy is limited in every run,
+`Cslib.Probability.GaussianChannel.measureReal_jointLaw_le_sqrt` shows that success is exponentially
+unlikely above a rate that is larger than the capacity.
 
 ## Known Limitations
 
