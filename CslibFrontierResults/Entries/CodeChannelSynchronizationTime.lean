@@ -47,12 +47,14 @@ register_result "channel-remark-4-1-time-limitation" where
     outputs every input unchanged at its own time and the input 0^{d+2} also one time unit \
     late. It is stationary, accepts every input and satisfies P0 and P3; the code {0} is \
     (γ, *)-correcting and right (γ, *)-decodable with every delay; for v = 0^d (d codewords), \
-    u = u' = x = 0, y = 0^d and w = w' = 0^{d+1} the hypotheses of Remark 4.1 hold but \
+    u = u' = x = 0, y = 0^d and w = w' = 0^{d+1} all finite-word and admissibility premises of \
+    Channel.IsRightDecodable.isAdmissibleFor hold, with IgnoresTime omitted, but \
     (0)(0^{d+1}) is not γ-admissible for (0)(0^{d+1}), because 0^{d+2} is received at times \
     (0, 1) while a single 0 is never delayed. The printed Definition 4.4 takes d ∈ ℕ, the \
     positive integers (p. 516), so d ≥ 1 is the source's case; the library's \
     Channel.IsRightDecodable also admits d = 0, which is covered too. delayedOn z violates \
-    P2 for every z and P1 for every z of length at least 2, so it is not a P-channel: this does \
-    not refute Remark 4.1 for P-channels, the standing assumption of §4; whether Remark 4.1 \
+    P2 for every z and P1 for every z of length at least 2, so it is not a P-channel and the \
+    hypotheses of the printed Remark 4.1 (which assumes P-channels throughout §4) are not met: \
+    this does not refute Remark 4.1 for P-channels; whether Remark 4.1 \
     holds for every P-channel whose relation depends on time is open here. Not covered: η = ω \
     and η = ≤ω."

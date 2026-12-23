@@ -22,14 +22,16 @@ suffice.
 The channel `Channel.delayedOn z` outputs every input unchanged at its own time and, when the
 input is `z`, also one time unit late. Over `Bool` with `z = 0^{d+2}`, the code `{0}` is
 `(γ, *)`-correcting and right `(γ, *)`-decodable with every delay. With delay `d`, `v = 0^d`
-and `u = u' = x = 0`, `y = 0^d`, `w = w' = 0^{d+1}`, the hypotheses of Remark 4.1 hold. But
+and `u = u' = x = 0`, `y = 0^d`, `w = w' = 0^{d+1}`, all finite-word and admissibility premises
+of `Channel.IsRightDecodable.isAdmissibleFor` hold, with `Channel.IgnoresTime` omitted. But
 `0^{d+2}` may be received one time unit late for the input `0 · 0^{d+1}`, and then `(0)(0^{d+1})`
 is not admissible, since a single `0` is never delayed. The source's Definition 4.4 takes
 `d ∈ ℕ`, the positive integers (p. 516); `Channel.IsRightDecodable` also admits `d = 0`, and the
 counterexample covers every `d`.
 
-This channel violates `𝒫₁` and `𝒫₂`, so it is not a P-channel, and this file does not refute
-Remark 4.1 for P-channels; whether the remark holds for P-channels whose relation depends on
+This channel violates `𝒫₁` and `𝒫₂`, two of the P-channel conditions that the source assumes
+throughout §4, so the hypotheses of the printed Remark 4.1 are not met, and this file does not
+refute Remark 4.1 for P-channels; whether the remark holds for P-channels whose relation depends on
 time remains open here.
 
 ## Main definitions
@@ -40,8 +42,9 @@ time remains open here.
 
 * `Channel.exists_not_isAdmissibleFor_of_isRightDecodable`: for every delay `d`, a stationary
   channel that accepts every input and satisfies `𝒫₀` and `𝒫₃`, a `(γ, *)`-correcting code that
-  is right `(γ, *)`-decodable with every delay, and data satisfying the hypotheses of Remark 4.1
-  for which its conclusion fails at delay `d`.
+  is right `(γ, *)`-decodable with every delay, and data at delay `d` satisfying the premises of
+  `Channel.IsRightDecodable.isAdmissibleFor` other than `Channel.IgnoresTime`, for which its
+  conclusion fails.
 * `Channel.not_hasAdmissibleFactorizations_delayedOn`,
   `Channel.not_isContextIndependent_delayedOn`: the channel violates `𝒫₁` and `𝒫₂`.
 
@@ -83,10 +86,6 @@ theorem isStationary_delayedOn (z : List α) : (delayedOn z).IsStationary := by
   simp only [delayedOn_atTime_iff]
   grind
 
-theorem forall_exists_output_delayedOn (z : List α) (y : WordInstance α) :
-    ∃ y', delayedOn z y' y :=
-  ⟨y, rfl, .inl rfl⟩
-
 theorem preservesFiniteness_delayedOn (z : List α) : (delayedOn z).PreservesFiniteness := by
   intro y y' h
   simp_all
@@ -111,13 +110,13 @@ theorem not_hasAdmissibleFactorizations_delayedOn [Inhabited α] {a : α} {t : L
     ⟨Nat.one_pos, by simp⟩
   simp [WordSchema.segment, WordSchema.flatten, delayedOn_atTime_iff, ht] at this
 
-/-- Every `delayedOn z` violates `𝒫₂`: `z` may be delayed, but `z b` may not. -/
+/-- Every `delayedOn z` violates `𝒫₂`: with `𝒫₃`, it would transmit the nonempty word `z b` one
+time unit late (`IsContextIndependent.atTime_self`), but only `z` may be delayed. -/
 theorem not_isContextIndependent_delayedOn [Nonempty α] (z : List α) :
     ¬(delayedOn z).IsContextIndependent := by
   intro h
-  have := h [] (.fin z) (.fin z) (.fin [Classical.arbitrary α]) 0 1 (.inl trivial)
-    (delayedOn_atTime_iff.mpr ⟨rfl, .inr (.inr ⟨rfl, rfl⟩)⟩)
-  simp [WordSchema.fin_append_fin, delayedOn_atTime_iff] at this
+  have := h.atTime_self (emptyToEmpty_delayedOn z) (.fin (z ++ [Classical.arbitrary α])) 0 1
+  simp [delayedOn_atTime_iff] at this
 
 /-- Over every `delayedOn z`, the code `{0}` is right `(γ, *)`-decodable with every delay. -/
 theorem isRightDecodable_delayedOn (z : List Bool) (d : ℕ) :
@@ -133,10 +132,12 @@ theorem isRightDecodable_delayedOn (z : List Bool) (d : ℕ) :
 
 /-- **Remark 4.1 needs more than stationarity, `𝒫₀` and `𝒫₃`.** For every delay `d` there are a
 stationary channel `γ` over `Bool` that accepts every input and satisfies `𝒫₀` and `𝒫₃`, a
-`(γ, *)`-correcting code `K` that is right `(γ, *)`-decodable with every delay, and data
-satisfying the hypotheses of [JurgensenKonstantinidis1997, Remark 4.1, p. 538] with delay `d`
-for which `(x)(w')` is not `γ`-admissible for `(u)(w)`. The source's Definition 4.4 takes
-`d ∈ ℕ`, the positive integers (p. 516); `d = 0` is included here as well.
+`(γ, *)`-correcting code `K` that is right `(γ, *)`-decodable with every delay, and data with
+delay `d` satisfying all finite-word and admissibility premises of
+`IsRightDecodable.isAdmissibleFor` except `IgnoresTime`, for which `(x)(w')` is not
+`γ`-admissible for `(u)(w)` (cf. [JurgensenKonstantinidis1997, Remark 4.1, p. 538]). The
+source's Definition 4.4 takes `d ∈ ℕ`, the positive integers (p. 516), so every positive delay is
+covered; `d = 0` is included as well.
 
 The channel is `delayedOn 0^{d+2}`, which violates `𝒫₁` and `𝒫₂`
 (`not_hasAdmissibleFactorizations_delayedOn`, `not_isContextIndependent_delayedOn`), so it is
@@ -151,7 +152,7 @@ theorem exists_not_isAdmissibleFor_of_isRightDecodable (d : ℕ) :
             .fin (x ++ w') ∈ γ.outputs (.fin (u' ++ w)) ∧ y <+: w' ∧
               γ.IsAdmissibleFor [x, y] [u, v.flatten] ∧ ¬γ.IsAdmissibleFor [x, w'] [u, w] := by
   refine ⟨delayedOn (false :: (List.replicate d false ++ [false])), isStationary_delayedOn _,
-    forall_exists_output_delayedOn _, preservesFiniteness_delayedOn _, emptyToEmpty_delayedOn _,
+    fun i => ⟨i, rfl, .inl rfl⟩, preservesFiniteness_delayedOn _, emptyToEmpty_delayedOn _,
     {[false]}, isCorrecting_delayedOn_iff.mpr (IsUniquelyDecodable.singleton (by decide)),
     isRightDecodable_delayedOn _, List.replicate d false ++ [false],
     List.replicate d false ++ [false], [false], List.replicate d false, [false], [false],
