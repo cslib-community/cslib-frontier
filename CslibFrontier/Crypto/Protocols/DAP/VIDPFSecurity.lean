@@ -882,7 +882,7 @@ private example :
     | zero => simp [toyH, List.eq_nil_of_length_eq_zero hk]
     | succ m =>
       simp only [toyH, hk, List.take_nil, List.length_nil, Nat.sub_zero, List.nil_append,
-        List.take_succ_cons, List.take_nil, List.length_cons, Nat.add_sub_cancel,
+        List.take_succ_cons, List.length_cons, Nat.add_sub_cancel,
         List.singleton_append, List.replicate_succ]
   refine not_collisionResistantForOn_of_le_succProbability (c := 1) one_ne_zero A
     (by realize_ppt [A]) fun n => ?_

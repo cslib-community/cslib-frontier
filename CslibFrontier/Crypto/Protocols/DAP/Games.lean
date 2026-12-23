@@ -560,37 +560,23 @@ theorem vidpfVerify_ofTyped_eq_word {κ n ν : ℕ} {Out : Type}
     ← vidpfWordTreeTag_ofTyped gen hNode hProof kNode kProof hgenLen hNodeLen encOut true k₁
       queries, hpub, beq_eq_decide]
 
-private lemma wordLevels_of_vidpfKeyOfWord {κ ν : ℕ} {Out : Type}
-    (encOut : Out → List Bool) (decOut : List Bool → Out) (hOut : ∀ l, encOut (decOut l) = l)
+private lemma wordLevels_of_vidpfKeyOfWord {κ ν : ℕ}
     (initSeed : List Bool) (levels : List VIDPFWordLevelCW)
     (hlv : ∀ l ∈ levels, l.seedCW.length = κ ∧ l.proofCW.length = ν) :
-    (List.ofFn fun i => vidpfWordLevelCWOfTyped encOut
-        ((vidpfKeyOfWord κ ν decOut initSeed levels).pub.levels i)) = levels := by
-  apply List.ext_getElem
-  · simp
-  · intro i hi1 hi2
-    have hmem := hlv levels[i] (List.getElem_mem hi2)
+    (List.ofFn fun i => vidpfWordLevelCWOfTyped id
+        ((vidpfKeyOfWord κ ν id initSeed levels).pub.levels i)) = levels :=
+  List.ext_getElem (by simp) fun i _ hi => by
+    have h := hlv levels[i] (List.getElem_mem hi)
     simp only [List.getElem_ofFn, vidpfWordLevelCWOfTyped, vidpfKeyOfWord]
-    exact VIDPFWordLevelCW.ext (BitString.ofFn_ofList hmem.1) rfl rfl (hOut _)
-      (BitString.ofFn_ofList hmem.2)
-
-private lemma zip_take_path_eq {α β : Type} (l : List α) (p : List β) (d : ℕ) :
-    (l.take d).zip p = (l.take d).zip (p.take d) := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro i hi1 hi2
-    simp [List.getElem_zip]
+    exact VIDPFWordLevelCW.ext (BitString.ofFn_ofList h.1) rfl rfl rfl (BitString.ofFn_ofList h.2)
 
 private lemma take_ofFn_vidpfQueryOfWord {n : ℕ} (q : VIDPFWordQuery)
     (h1 : 1 ≤ q.depth) (h2 : q.depth ≤ n) (h3 : q.depth ≤ q.path.length) :
-    (List.ofFn (vidpfQueryOfWord n q h1 h2).path).take q.depth = q.path.take q.depth := by
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_ofFn]; omega
-  · intro i hi1 _
-    have hid : i < q.depth := by simp at hi1; omega
-    simp only [List.getElem_take, List.getElem_ofFn, vidpfQueryOfWord,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (Nat.lt_of_lt_of_le hid h3),
-      Option.getD_some]
+    (List.ofFn (vidpfQueryOfWord n q h1 h2).path).take q.depth = q.path.take q.depth :=
+  List.ext_getElem (by simp; omega) fun i hi _ => by
+    have hid : i < q.depth := by simp at hi; omega
+    simp [vidpfQueryOfWord, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem (Nat.lt_of_lt_of_le hid h3)]
 
 /-- **Reverse word-to-typed bridge:** on any well-formed `VIDPFWordSubmission` that passes
 word-level `H_proof` verification and avoids `vidpfWordSameCtrlPadInconsistent`, the decoded typed
@@ -634,59 +620,44 @@ theorem vidpfWordSameCtrlPadInconsistent_false_typed {κ ν : ℕ} {Out : Type}
     List.all_eq_true] at hwf
   obtain ⟨⟨⟨hs0, hs1⟩, hlv⟩, hqs⟩ := hwf
   intro k₀ k₁ prg nh ph
-  have hper : ∀ q ∈ sub.queries, ∀ (h1 : 1 ≤ q.depth) (h2 : q.depth ≤ sub.levels.length),
-      let qt := vidpfQueryOfWord sub.levels.length q h1 h2
-      let st₀ := vidpfEvalNode prg false k₀ qt.path qt.level
-      let st₁ := vidpfEvalNode prg true k₁ qt.path qt.level
-      vidpfNodeProof prg nh false k₀ qt = vidpfNodeProof prg nh true k₁ qt ∧
-      (st₀.ctrl = st₁.ctrl →
-        prg.outPad st₀.seed = prg.outPad st₁.seed ∧
-        prg.proofPad st₀.seed = prg.proofPad st₁.seed) := by
-    intro q hq h1 h2 qt st₀ st₁
-    have hqOk := hcons q hq
-    simp only [vidpfWordSameCtrlPadQueryInconsistent, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
-      bne_eq_false_iff_eq, beq_eq_false_iff_ne] at hqOk
-    have htake := take_ofFn_vidpfQueryOfWord q h1 h2 (hqs q hq).2.2
-    have hdp : (vidpfWordQueryOfTyped qt).depth = q.depth := by
-      simp only [vidpfWordQueryOfTyped, qt, vidpfQueryOfWord, Nat.sub_add_cancel h1]
-    have hstepEq (b : Bool) (sd : List Bool) :
-        vidpfWordEvalNode gen κ b sd sub.levels q =
-          vidpfWordEvalNode gen κ b sd sub.levels (vidpfWordQueryOfTyped qt) := by
-      simp only [vidpfWordEvalNode, hdp]
-      rw [zip_take_path_eq sub.levels q.path q.depth,
-        zip_take_path_eq sub.levels (vidpfWordQueryOfTyped qt).path q.depth]
-      exact congrArg (List.foldl _ _ ∘ List.zip _) htake.symm
-    have hlvEq (sd : List Bool) :=
-      wordLevels_of_vidpfKeyOfWord id id (fun _ => rfl) sd sub.levels hlv
-    have hEval (b : Bool) (sd : List Bool) (hsd : sd.length = κ) :
-        let st := vidpfEvalNode prg b (vidpfKeyOfWord κ ν decOut sd sub.levels) qt.path qt.level
-        vidpfWordEvalNode gen κ b sd sub.levels q = ⟨List.ofFn st.seed, st.ctrl⟩ ∧
-        vidpfWordNodeProof gen hNode kNode κ b sd sub.levels q =
-          List.ofFn (vidpfNodeProof prg nh b (vidpfKeyOfWord κ ν decOut sd sub.levels) qt) := by
-      have h0 := vidpfWordEvalNode_ofTyped gen hgenLen id b (vidpfKeyOfWord κ ν id sd sub.levels) qt
-      have h1' := vidpfWordNodeProof_ofTyped gen hNode kNode hgenLen hNodeLen id b
-        (vidpfKeyOfWord κ ν id sd sub.levels) qt
-      rw [hlvEq sd, show List.ofFn (vidpfKeyOfWord κ ν id sd sub.levels).initSeed = sd from
+  suffices hper : _ from ⟨fun qs hqs' => decide_eq_true (congrArg ph <|
+    List.map_congr_left fun qt hqt =>
+      let ⟨q, hq, h1, h2, hEq⟩ := hqs' qt hqt
+      hEq ▸ (hper q hq h1 h2).1), hper⟩
+  intro q hq h1 h2 qt st₀ st₁
+  have hqOk := hcons q hq
+  simp only [vidpfWordSameCtrlPadQueryInconsistent, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
+    bne_eq_false_iff_eq, beq_eq_false_iff_ne] at hqOk
+  have htake := take_ofFn_vidpfQueryOfWord q h1 h2 (hqs q hq).2.2
+  have hdp : (vidpfWordQueryOfTyped qt).depth = q.depth := by
+    simp only [vidpfWordQueryOfTyped, qt, vidpfQueryOfWord, Nat.sub_add_cancel h1]
+  have hstepEq (b : Bool) (sd : List Bool) :
+      vidpfWordEvalNode gen κ b sd sub.levels q =
+        vidpfWordEvalNode gen κ b sd sub.levels (vidpfWordQueryOfTyped qt) := by
+    have hzip (p : List Bool) : (sub.levels.take q.depth).zip p =
+        (sub.levels.take q.depth).zip (p.take q.depth) :=
+      List.ext_getElem (by simp; omega) fun _ _ _ => by simp
+    simp only [vidpfWordEvalNode, hdp, hzip q.path, hzip (vidpfWordQueryOfTyped qt).path]
+    exact congrArg (List.foldl _ _ ∘ List.zip _) htake.symm
+  have hEval (b : Bool) (sd : List Bool) (hsd : sd.length = κ) :
+      let st := vidpfEvalNode prg b (vidpfKeyOfWord κ ν decOut sd sub.levels) qt.path qt.level
+      vidpfWordEvalNode gen κ b sd sub.levels q = ⟨List.ofFn st.seed, st.ctrl⟩ ∧
+      vidpfWordNodeProof gen hNode kNode κ b sd sub.levels q =
+        List.ofFn (vidpfNodeProof prg nh b (vidpfKeyOfWord κ ν decOut sd sub.levels) qt) := by
+    have h0 := vidpfWordEvalNode_ofTyped gen hgenLen id b (vidpfKeyOfWord κ ν id sd sub.levels) qt
+    have h1' := vidpfWordNodeProof_ofTyped gen hNode kNode hgenLen hNodeLen id b
+      (vidpfKeyOfWord κ ν id sd sub.levels) qt
+    rw [wordLevels_of_vidpfKeyOfWord sd sub.levels hlv,
+      show List.ofFn (vidpfKeyOfWord κ ν id sd sub.levels).initSeed = sd from
         BitString.ofFn_ofList hsd] at h0 h1'
-      have hpe : vidpfWordNodeProof gen hNode kNode κ b sd sub.levels q =
-          vidpfWordNodeProof gen hNode kNode κ b sd sub.levels (vidpfWordQueryOfTyped qt) := by
-        simp only [vidpfWordNodeProof, hstepEq, hdp,
-          show (vidpfWordQueryOfTyped qt).path.take q.depth = q.path.take q.depth from htake]
-      exact ⟨(hstepEq b sd).trans h0, hpe.trans h1'⟩
-    have ⟨hst0, hp0⟩ := hEval false sub.seed₀ hs0
-    have ⟨hst1, hp1⟩ := hEval true sub.seed₁ hs1
-    refine ⟨List.ofFn_injective (hp0.symm.trans (hqOk.1.trans hp1)), fun hctrl => ?_⟩
-    have hpads := hqOk.2.resolve_left (not_not.mpr (by simpa only [hst0, hst1] using hctrl))
-    simp only [hst0, hst1] at hpads
-    exact ⟨congrArg (BitString.ofList κ) hpads.1, congrArg (BitString.ofList κ) hpads.2⟩
-  refine ⟨fun qs hqs' => ?_, hper⟩
-  dsimp only [vidpfVerify]
-  rw [decide_eq_true_eq]
-  simp only [vidpfTreeTag]
-  congr 1
-  refine List.map_congr_left fun qt hqt => ?_
-  obtain ⟨q, hq, h1, h2, rfl⟩ := hqs' qt hqt
-  exact (hper q hq h1 h2).1
+    exact ⟨(hstepEq b sd).trans h0, Eq.trans (by simp only [vidpfWordNodeProof, hstepEq, hdp,
+      show (vidpfWordQueryOfTyped qt).path.take q.depth = q.path.take q.depth from htake]) h1'⟩
+  have ⟨hst0, hp0⟩ := hEval false sub.seed₀ hs0
+  have ⟨hst1, hp1⟩ := hEval true sub.seed₁ hs1
+  refine ⟨List.ofFn_injective (hp0.symm.trans (hqOk.1.trans hp1)), fun hctrl => ?_⟩
+  have hpads := hqOk.2.resolve_left (not_not.mpr (by simpa only [hst0, hst1] using hctrl))
+  simp only [hst0, hst1] at hpads
+  exact ⟨congrArg (BitString.ofList κ) hpads.1, congrArg (BitString.ofList κ) hpads.2⟩
 
 /-! ### 2. DAP Report Confidentiality Game and Missing-AAD Ablation -/
 
