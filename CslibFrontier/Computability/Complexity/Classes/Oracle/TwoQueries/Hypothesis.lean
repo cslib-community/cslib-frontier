@@ -117,7 +117,7 @@ private theorem exists_not_mem_image_SAT : ∃ w : Str, w ∉ encCNF '' SAT := b
 
 open Classical in
 /-- The predicate of an `IsPoly` tree system is membership in the satisfiable words. -/
-theorem TreeSystem.IsPoly.s_eq_decide {T : TreeSystem} (hT : T.IsPoly) (w : Str) :
+private theorem TreeSystem.IsPoly.s_eq_decide {T : TreeSystem} (hT : T.IsPoly) (w : Str) :
     T.s w = decide (w ∈ encCNF '' SAT) := by
   rw [Bool.eq_iff_iff, hT.s_iff, decide_eq_true_iff]
 

@@ -93,7 +93,7 @@ clause-count parity `OddMaxSAT` (`Cslib.Complexity.OddMaxSAT_PNPLogComplete`)
   `PNPLog` under polynomial-time many-one reductions [Wagner1987] [Wagner1990].
 * `Cslib.Complexity.exists_request_of_mem_PWithOracleQueries_one`: a problem decided with one
   oracle request has a polynomial-time request word and a polynomial-time function of the instance
-  and the answer, the normal form `a ∈ L ↔ dec (a, [req a ∈ A])`.
+  and the answer, the normal form `a ∈ L ↔ dec (a, decide (req a ∈ A)) = true`.
 * `Cslib.Complexity.PNPLog_subset_PP`: `P^{NP[O(log n)]} ⊆ PP` via `PNPLog = PNPParallel` and
   Fortnow–Reingold truth-table closure of `PP` [FortnowReingold1996].
 * `Cslib.Complexity.OddMaxSAT_mem_BPPpath`, `Cslib.Complexity.PNPLog_subset_BPPpath`:
