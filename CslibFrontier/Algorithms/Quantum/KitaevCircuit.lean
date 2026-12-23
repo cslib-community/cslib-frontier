@@ -15,10 +15,12 @@ public import Mathlib.Analysis.Fourier.ZMod
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Algorithms.Quantum.HadamardTest
 import CslibFrontier.Computability.Circuit.Quantum.ModularMultiplication
-import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Quantum.PhaseWalsh
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Kitaev's phase-estimation circuit for order finding
@@ -57,6 +59,8 @@ for factoring, are separate steps.
 * `Cslib.Quantum.wellFormed_kitaevCodes`: Kitaev's circuit is well formed on the register.
 * `Cslib.Quantum.exists_kitaevOrderFindingFamily`: the instance for order finding, with uniform
   circuits.
+* `Cslib.Quantum.computableInPolyTime_kitaevCodes`: Kitaev's circuit is computed in polynomial
+  time.
 
 ## References
 
@@ -125,7 +129,7 @@ on the controls again. -/
   (hadamardCodes 0 t ++ C).map (fun g => ⟨false, g⟩) ++ sCodes t mask ++
     (hadamardCodes 0 t).map fun g => ⟨false, g⟩
 
-/-- Kitaev's circuit around classical codes on `W` qubits, with `t ≤ W` controls, is well
+/-- Kitaev's circuit around well-formed codes on `W` qubits, with `t ≤ W` controls, is well
 formed on `W` qubits. -/
 theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List Bool)
     {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
@@ -147,12 +151,6 @@ private theorem prod_map_filter_range {M : Type*} [CommMonoid M] (t : ℕ) (p : 
   congr 1
   ext j
   simp
-
-private theorem inputState_inj {l l' : List Bool} (hl : l.length = l'.length) (hW : l.length ≤ W)
-    (h : inputState W l = inputState W l') : l = l' := by
-  have := congrArg List.ofFn h
-  rw [ofFn_inputState hW, ofFn_inputState (hl ▸ hW), hl] at this
-  exact List.append_cancel_right this
 
 /-- The final state of Kitaev's circuit, before the measurement. -/
 private theorem run_kitaevCodes {t : ℕ} (mask : List Bool) {C : List GateCode} (hW : t ≤ W)
@@ -305,5 +303,17 @@ theorem exists_kitaevOrderFindingFamily :
   have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hx hr)
     (fun k => (hlt k).trans (Nat.lt_size_self N)) e hCb c
   rwa [hf0] at key
+
+open Turing.MultiTapeTM in
+/-- Kitaev's circuit is computed in polynomial time. -/
+theorem computableInPolyTime_kitaevCodes {γ : Type} {enc : γ ↪ List Bool}
+    {t : γ → ℕ} {mask : γ → List Bool}
+    {C : γ → List GateCode} (ht : ComputableInPolyTime t enc encUnary)
+    (hmask : ComputableInPolyTime mask enc (encList encBool))
+    (hC : ComputableInPolyTime C enc (encList encGateCode)) :
+    ComputableInPolyTime (fun a => kitaevCodes (t a) (mask a) (C a)) enc
+      (encList encPhaseGateCode) := by
+  have := computableInPolyTime_hadamardCodes (ComputableInPolyTime.const (encIn := enc) 0) ht
+  polytime [kitaevCodes, sCodes, sCode]
 
 end Cslib.Quantum

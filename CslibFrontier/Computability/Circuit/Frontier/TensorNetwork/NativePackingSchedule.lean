@@ -15,8 +15,10 @@ public import CslibFrontier.Computability.WordRAM.SplitFieldStream
 /-!
 # Public register rows and packing cost of an iteration
 
+`rows` visits the shrinking blocks in order.
 Each visit consumes one row for the two field packers. The source advances
 in bits and each destination advances by its own number of packed words.
+The bound `cost_le` includes an arbitrary register loading cost per row.
 -/
 
 public section
@@ -27,7 +29,7 @@ open WordRAM
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
 
-/-- The two banks of each visit, in execution order, with no dependence on candidate bits. -/
+/-- The two banks of each visit, using the base count as the state. -/
 @[expose] def rows : (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ
   | 0, _, _, _, _, _ => Fin.elim0
   | k + 1, n, W, src, g, raw =>
@@ -36,7 +38,8 @@ variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
     let z := T.nextBases n * 2 ^ s * Fintype.card D
     let b := stageBits growth W
     Fin.cons (PackedFieldStream.splitInitial src g raw m z b 0).regs
-      (rows k (T.nextBases n) (growth * (W + 1)) (src + (m + z) * b) (g + m) (raw + z))
+      (rows k (T.nextBases n) (growth * (W + 1))
+        (src + (m + z) * b) (g + m) (raw + z))
 
 /-- Reading the flat schedule is exactly reading the initial split packer registers
 and then the residual schedule at the three advanced addresses. -/
@@ -70,6 +73,25 @@ theorem cost_succ (k n W : ℕ) :
     cost T growth r (k + 1) n W = (m + z) * (11 * stageBits growth W + 16) + 4 +
       cost T growth r k (T.nextBases n) (growth * (W + 1)) := by
   simp only [cost, guessBitCharge, guessSize, indexSize]
+  ring
+
+/-- The packing cost, including a fixed overhead per visit, is bounded uniformly
+in the depth by the initial volume times a coefficient depending on the tables,
+degree cap, growth, initial width and overhead. -/
+theorem cost_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
+    (factor : 2 ≤ divisor T.degrees) (k W overhead : ℕ) {n : ℕ} (hn : 0 < n) :
+    let words := guessRows T.port 0 T.degrees 1 * 8 + T.nextBases 1 * Fintype.card D
+    let bits := stageBits growth W + Nat.clog 2 (growth + 1)
+    cost T growth r k n W + overhead * k ≤ n * 2 ^ T.inputLanes r k *
+      (11 * (2 * words * bits) + 16 * (16 * d + Fintype.card D) + (4 + overhead)) := by
+  intro words bits
+  have visits := T.depth_lt_volume r k hn
+  have packed := Nat.mul_le_mul_left 11 (guessBitCharge_le T growth r factor k n W)
+  have fields := Nat.mul_le_mul_left 16 (selectionSize_le T r degree factor k n)
+  have rows := Nat.mul_le_mul_left (4 + overhead) visits.le
+  rw [cost, Nat.add_assoc (_ + _), ← Nat.add_mul]
+  refine (Nat.add_le_add (Nat.add_le_add packed fields) rows).trans_eq ?_
+  dsimp only [bits, words]
   ring
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.BitInput

@@ -7,13 +7,14 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete
+import CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.FinCases
 
 /-!
 # Checked witnesses for Micciancio–Peikert `SamplePre`
@@ -30,10 +31,15 @@ Exercises:
   `η = 1`, `s = 220`, `bound = 1760`) certifying `gpvMPTrapdoorIdeal_correct` at nonzero noise
   alongside `< 1` bounds on `lhlBound`, `gpvMPPreimageError`, `gpvMPSyndromeError`, and
   `50 * gpvSampleZCoordError`, plus `gpvMPTrapdoorIdeal_advantage_le_concreteError`;
-* Jointly valid growing-`(n κ, w κ)` asymptotic witnesses (`n κ = 1 + κ`, `w κ = 16 * (5 + κ)`,
-  `η κ = κ + 1`) certifying `gpvMPTrapdoorIdeal_correct` at every `κ` alongside both
-  `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
-  `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`.
+* Jointly valid growing-`(n κ, w κ)` polynomial-modulus asymptotic witnesses (`n κ = 1 + κ`,
+  `w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, so `q κ = 2 ^ w κ = Θ((1 + κ) ^ 7)` and
+  `q κ / η κ = Θ((1 + κ) ^ 6)` with `η κ = κ + 1`) certifying `gpvMPTrapdoorIdeal_correct` at every
+  `κ` alongside both `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
+  `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`;
+* Concrete `KeyGenReconciliation` positive equivalence, deterministic-`samplePre`,
+  `gpvDedupExtractAdv` lossless compilation + stateless IND-ID-CPA corollary, and fully closed
+  `gpvMPTrapdoorIdeal_stateless_ne_memoized` 2-query separation witnesses (`n = 1`, `mbar = 8`,
+  `w = 1`, `η_R = 1`, `s = 28`, `bound = 84`, `N = 100 * 169 ^ 9`, `ε = (1 / 2) ^ 10`).
 -/
 
 set_option linter.privateModule false
@@ -461,17 +467,35 @@ example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 Unit)
       (by norm_num) (by norm_num) (by simpa using hsη) hη2 adv hq⟩
 
 private def mpSchedN (κ : ℕ) : ℕ := 1 + κ
-private def mpSchedW (κ : ℕ) : ℕ := 16 * (5 + κ)
+/-- Polynomial-modulus bit-width schedule `w κ = 21 + 7 * ⌈log₂ (κ + 1)⌉`: yields modulus
+`q κ = 2 ^ w κ = Θ((κ + 1) ^ 7)` and noise ratio `q κ / η κ = Θ((κ + 1) ^ 6)` for `η κ = κ + 1`
+(polynomial in `n κ = κ + 1`, avoiding LLL-broken exponential-modulus regimes). -/
+private def mpSchedW (κ : ℕ) : ℕ := 21 + 7 * Nat.clog 2 (κ + 1)
 private def mpSchedMbar (κ : ℕ) : ℕ := mpSchedN κ * mpSchedW κ + 2 * κ
 private def mpSchedM (κ : ℕ) : ℕ := mpSchedMbar κ + mpSchedN κ * mpSchedW κ
 private def mpSchedSSqNat (κ : ℕ) : ℕ :=
   5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12)
-private def mpSchedBound (κ : ℕ) : ℕ := (mpSchedM κ + 1) * mpSchedSSqNat κ
+private def mpSchedBound (κ : ℕ) : ℕ := 11 * (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2
 private def mpSchedNQuant (κ : ℕ) : ℕ :=
   2 ^ κ * (2 * mpSchedBound κ + 1) ^ mpSchedM κ
 private def mpSchedInp (κ : ℕ) : SampleZInput :=
   { sSq := (mpSchedSSqNat κ : ℚ), center := 0, tail := κ + 1, prec := 2 * κ + 8,
     maxTrials := 16 * (2 * (κ + 1) + 6) * κ }
+
+private theorem mpSchedModulus_ge (κ : ℕ) : 2 ^ 21 * (κ + 1) ^ 7 ≤ 2 ^ mpSchedW κ := by
+  calc 2 ^ 21 * (κ + 1) ^ 7
+      ≤ 2 ^ 21 * (2 ^ Nat.clog 2 (κ + 1)) ^ 7 :=
+        Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two (κ + 1)) 7)
+    _ = 2 ^ mpSchedW κ := by simp [mpSchedW, pow_add, pow_mul, Nat.mul_comm]
+
+private theorem mpSchedModulus_le (κ : ℕ) : 2 ^ mpSchedW κ ≤ 2 ^ 28 * (κ + 1) ^ 7 := by
+  calc 2 ^ mpSchedW κ = 2 ^ 21 * (2 ^ Nat.clog 2 (κ + 1)) ^ 7 := by
+        simp [mpSchedW, pow_add, pow_mul, Nat.mul_comm]
+    _ ≤ 2 ^ 21 * (2 * (κ + 1)) ^ 7 :=
+        Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_left (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)) 7)
+    _ = 2 ^ 28 * (κ + 1) ^ 7 := by ring
 
 private theorem mpSchedNQuant_pos (κ : ℕ) : 0 < mpSchedNQuant κ :=
   mul_pos (pow_pos (by norm_num) _) (pow_pos (Nat.succ_pos _) _)
@@ -486,14 +510,16 @@ private theorem mpSchedSSq_real_pos (κ : ℕ) : 0 < ((mpSchedInp κ).sSq : ℝ)
 
 private theorem mpSched_bound_ge (κ : ℕ) :
     max 1 (mpSchedN κ * mpSchedW κ * 1) ≤ mpSchedBound κ := by
-  have h1 : 1 ≤ mpSchedSSqNat κ :=
-    Nat.succ_le_of_lt (by dsimp only [mpSchedSSqNat]; positivity)
-  have h2 : mpSchedN κ * mpSchedW κ ≤ mpSchedM κ + 1 := by dsimp only [mpSchedM]; omega
-  have hle : mpSchedN κ * mpSchedW κ ≤ mpSchedBound κ := by
-    dsimp only [mpSchedBound]
-    calc mpSchedN κ * mpSchedW κ = mpSchedN κ * mpSchedW κ * 1 := by ring
-      _ ≤ (mpSchedM κ + 1) * mpSchedSSqNat κ := Nat.mul_le_mul h2 h1
-  exact max_le (by dsimp only [mpSchedBound]; nlinarith) (by omega)
+  have h1 : 1 ≤ mpSchedBound κ := Nat.succ_le_of_lt (by dsimp only [mpSchedBound]; positivity)
+  have h2 : mpSchedN κ * mpSchedW κ * 1 ≤ mpSchedBound κ := by
+    dsimp only [mpSchedN, mpSchedBound]
+    calc (1 + κ) * mpSchedW κ * 1 = (κ + 1) * mpSchedW κ := by ring
+      _ ≤ (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2 :=
+          Nat.mul_le_mul (Nat.le_self_pow (by norm_num) _)
+            (le_trans (Nat.le_add_right _ 2) (Nat.le_self_pow (by norm_num) _))
+      _ ≤ 11 * ((κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2) := Nat.le_mul_of_pos_left _ (by norm_num)
+      _ = 11 * (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2 := by ring
+  exact max_le h1 h2
 
 private theorem mpSched_hwidth_gen (κ : ℕ) :
     Real.sqrt 5 * Real.sqrt (1 + (mpSchedMbar κ : ℝ) * (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) *
@@ -507,13 +533,40 @@ private theorem mpSched_hwidth_gen (κ : ℕ) :
 
 private theorem mpSched_htail_sq (κ : ℕ) :
     ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) ^ 2 := by
-  have h1 : (1 : ℝ) ≤ (mpSchedBound κ : ℝ) := by
-    exact_mod_cast (le_max_left 1 _).trans (mpSched_bound_ge κ)
-  have hle : ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) := by
-    dsimp only [mpSchedBound, mpSchedInp]
-    push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) (mpSchedSSqNat κ)]
-  nlinarith
+  have hnat : mpSchedM κ * mpSchedSSqNat κ ≤ mpSchedBound κ ^ 2 := by
+    set k := κ + 1
+    set w := mpSchedW κ
+    have hn : mpSchedN κ = k := by dsimp only [mpSchedN, k]; omega
+    have hmbar : mpSchedMbar κ ≤ k * (w + 2) := by
+      dsimp only [mpSchedMbar, w, k]; rw [hn]; dsimp only [k]; nlinarith
+    have hm : mpSchedM κ ≤ 2 * k * (w + 2) := by
+      dsimp only [mpSchedM]; rw [hn]
+      change mpSchedMbar κ + k * w ≤ 2 * k * (w + 2)
+      nlinarith
+    have hinner : 1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ k ^ 2 * (w + 2) ^ 2 := by
+      rw [hn]
+      have h1 : mpSchedMbar κ * k * w ≤ k * (w + 2) * k * w :=
+        Nat.mul_le_mul_right w (Nat.mul_le_mul_right k hmbar)
+      have hk1 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k (by omega)
+      nlinarith
+    have h5 : 5 * (2 * κ + 12) ≤ 60 * k := by dsimp only [k]; omega
+    have hsSq : mpSchedSSqNat κ ≤ 60 * k ^ 3 * (w + 2) ^ 2 := by
+      dsimp only [mpSchedSSqNat]
+      calc 5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12)
+          = (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (5 * (2 * κ + 12)) := by ring
+        _ ≤ (k ^ 2 * (w + 2) ^ 2) * (60 * k) := Nat.mul_le_mul hinner h5
+        _ = 60 * k ^ 3 * (w + 2) ^ 2 := by ring
+    calc mpSchedM κ * mpSchedSSqNat κ
+        ≤ (2 * k * (w + 2)) * (60 * k ^ 3 * (w + 2) ^ 2) := Nat.mul_le_mul hm hsSq
+      _ = 120 * k ^ 4 * (w + 2) ^ 3 := by ring
+      _ ≤ 121 * k ^ 4 * (w + 2) ^ 4 := by
+          have hpow : (w + 2) ^ 3 ≤ (w + 2) ^ 4 := Nat.pow_le_pow_right (by omega) (by norm_num)
+          calc 120 * k ^ 4 * (w + 2) ^ 3
+              ≤ 121 * k ^ 4 * (w + 2) ^ 3 := by gcongr; norm_num
+            _ ≤ 121 * k ^ 4 * (w + 2) ^ 4 := Nat.mul_le_mul_left _ hpow
+      _ = mpSchedBound κ ^ 2 := by dsimp only [mpSchedBound, k, w]; ring
+  dsimp only [mpSchedInp]
+  exact_mod_cast hnat
 
 private theorem mpSched_htail (κ : ℕ) :
     Real.sqrt ((mpSchedInp κ).sSq : ℝ) * Real.sqrt (mpSchedM κ : ℕ) ≤ (mpSchedBound κ : ℝ) := by
@@ -526,18 +579,16 @@ private theorem mpSched_hε2 (κ : ℕ) :
     have h1 : 1 + κ ≤ 2 ^ κ := by
       have := Nat.lt_two_pow_self (n := κ)
       omega
-    have h5 : 5 + κ ≤ 5 * 2 ^ κ := by
-      have := Nat.lt_two_pow_self (n := κ)
-      have hpos : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
-      omega
-    have hprod : (1 + κ) * (5 + κ) ≤ 5 * 2 ^ (2 * κ) := by
-      calc (1 + κ) * (5 + κ) ≤ 2 ^ κ * (5 * 2 ^ κ) := Nat.mul_le_mul h1 h5
-        _ = 5 * (2 ^ κ * 2 ^ κ) := by ring
-        _ = 5 * 2 ^ (2 * κ) := by rw [← pow_add, two_mul]
+    have hclog : Nat.clog 2 (κ + 1) ≤ κ := Nat.clog_le_of_le_pow (Nat.lt_two_pow_self (n := κ))
+    have hw : mpSchedW κ ≤ 21 * 2 ^ κ := by dsimp only [mpSchedW]; omega
+    have hprod : (1 + κ) * mpSchedW κ ≤ 21 * 2 ^ (2 * κ) := by
+      calc (1 + κ) * mpSchedW κ ≤ 2 ^ κ * (21 * 2 ^ κ) := Nat.mul_le_mul h1 hw
+        _ = 21 * (2 ^ κ * 2 ^ κ) := by ring
+        _ = 21 * 2 ^ (2 * κ) := by rw [← pow_add, two_mul]
     have h2k : 2 * κ ≤ 2 * 2 ^ (2 * κ) := by
       have := Nat.lt_two_pow_self (n := 2 * κ)
       omega
-    dsimp only [mpSchedM, mpSchedMbar, mpSchedN, mpSchedW]
+    dsimp only [mpSchedM, mpSchedMbar, mpSchedN]
     rw [pow_add]
     norm_num
     nlinarith
@@ -584,62 +635,56 @@ private theorem mpSched_correct (κ : ℕ)
       (Real.sqrt_pos.mpr (mpSchedSSq_real_pos κ))) (κ + 1) H).Correct := by
   refine gpvMPTrapdoorIdeal_correct (mpSchedNQuant_pos κ) _ _ Unit H
     (by dsimp only [mpSchedW]; omega) (mpSched_bound_ge κ) ?_
-  set k := κ + 5
-  have hk : k < 2 ^ k := Nat.lt_two_pow_self
-  have h2k2 : 2 * κ + 12 ≤ 2 ^ k := by
-    have h4 : ∀ n, 4 * (n + 3) ≤ 2 ^ (n + 5) := fun n => by
-      induction n with
-      | zero => norm_num
-      | succ j ih =>
-          rw [show j + 1 + 5 = (j + 5) + 1 by omega, pow_succ]
-          omega
-    have := h4 κ
-    dsimp only [k]
-    omega
-  have hn : mpSchedN κ ≤ 2 ^ k := by dsimp only [mpSchedN]; omega
-  have hw : mpSchedW κ ≤ 2 ^ (k + 4) := by
-    dsimp only [mpSchedW]; rw [pow_add]; norm_num; omega
-  have hnw : mpSchedN κ * mpSchedW κ ≤ 2 ^ (2 * k + 4) :=
-    (Nat.mul_le_mul hn hw).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hmbar : mpSchedMbar κ ≤ 2 ^ (2 * k + 5) := by
-    dsimp only [mpSchedMbar]
-    have h2k : 2 * κ ≤ mpSchedN κ * mpSchedW κ := by dsimp only [mpSchedN, mpSchedW]; nlinarith
-    rw [show 2 * k + 5 = (2 * k + 4) + 1 by omega, pow_succ]; omega
-  have hm : mpSchedM κ ≤ 2 ^ (2 * k + 6) := by
-    dsimp only [mpSchedM]
-    rw [show 2 * k + 6 = (2 * k + 5) + 1 by omega, pow_succ]
-    have hle : 2 ^ (2 * k + 4) ≤ 2 ^ (2 * k + 5) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hm1 : mpSchedM κ + 1 ≤ 2 ^ (2 * k + 7) := by
-    rw [show 2 * k + 7 = (2 * k + 6) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (2 * k + 6) := Nat.one_le_two_pow; omega
-  have hinner : 1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 10) := by
-    have hmul : mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 9) := by
-      rw [Nat.mul_assoc]
-      exact (Nat.mul_le_mul hmbar hnw).trans_eq (by rw [← pow_add]; congr 1; omega)
-    rw [show 4 * k + 10 = (4 * k + 9) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (4 * k + 9) := Nat.one_le_two_pow; omega
-  have hsSq : mpSchedSSqNat κ ≤ 2 ^ (5 * k + 13) := by
-    dsimp only [mpSchedSSqNat]
-    exact (Nat.mul_le_mul (Nat.mul_le_mul (by norm_num : 5 ≤ 2 ^ 3) hinner) h2k2).trans_eq
-      (by simp only [← pow_add]; congr 1; omega)
-  have hbd : mpSchedBound κ ≤ 2 ^ (7 * k + 20) :=
-    (Nat.mul_le_mul hm1 hsSq).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hprod : mpSchedM κ * (mpSchedBound κ * (κ + 1)) ≤ 2 ^ (10 * k + 26) :=
-    (Nat.mul_le_mul hm (Nat.mul_le_mul hbd (by omega : κ + 1 ≤ 2 ^ k))).trans_eq
-      (by simp only [← pow_add]; congr 1; omega)
-  have hsum : 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1)) ≤ 2 ^ (10 * k + 29) := by
-    have hle : κ + 1 ≤ 2 ^ (10 * k + 26) :=
-      (by omega : κ + 1 ≤ 2 ^ k).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-    calc 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1))
-        ≤ 4 * (2 ^ (10 * k + 26) + 2 ^ (10 * k + 26)) := by omega
-      _ = 2 ^ (10 * k + 29) := by
-          rw [show 10 * k + 29 = (10 * k + 26) + 3 by omega, pow_add]; ring
-  exact lt_of_le_of_lt hsum (Nat.pow_lt_pow_right (by norm_num) (by dsimp only [mpSchedW]; omega))
+  set k := κ + 1
+  set w := mpSchedW κ
+  have hclog : Nat.clog 2 k ≤ κ := Nat.clog_le_of_le_pow (Nat.lt_two_pow_self (n := κ))
+  have hw_le : w + 2 ≤ 23 * k := by dsimp only [w, mpSchedW, k] at *; omega
+  have hm_le : mpSchedM κ ≤ 2 * k * (w + 2) := by
+    dsimp only [mpSchedM, mpSchedMbar, mpSchedN, k, w]; nlinarith
+  have hterm : 4 * (mpSchedM κ * (mpSchedBound κ * k) + k) ≤ 4 * 23 ^ 4 * k ^ 7 := by
+    have h1 : mpSchedM κ * (mpSchedBound κ * k) ≤ 22 * k ^ 4 * (w + 2) ^ 3 := by
+      calc mpSchedM κ * (mpSchedBound κ * k)
+          ≤ (2 * k * (w + 2)) * (11 * k ^ 2 * (w + 2) ^ 2 * k) :=
+            Nat.mul_le_mul_right _ hm_le
+        _ = 22 * k ^ 4 * (w + 2) ^ 3 := by ring
+    have hk_le : k ≤ k ^ 4 * (w + 2) ^ 3 := by
+      have hk1 : 1 ≤ k ^ 3 := Nat.one_le_pow 3 k (by omega)
+      have hw1 : 1 ≤ (w + 2) ^ 3 := Nat.one_le_pow 3 (w + 2) (by omega)
+      calc k = k * 1 * 1 := by ring
+        _ ≤ k * k ^ 3 * (w + 2) ^ 3 := Nat.mul_le_mul (Nat.mul_le_mul_left k hk1) hw1
+        _ = k ^ 4 * (w + 2) ^ 3 := by ring
+    have hw3 : (w + 2) ^ 3 ≤ (23 * k) ^ 3 := Nat.pow_le_pow_left hw_le 3
+    calc 4 * (mpSchedM κ * (mpSchedBound κ * k) + k)
+        ≤ 4 * (22 * k ^ 4 * (w + 2) ^ 3 + k ^ 4 * (w + 2) ^ 3) := by omega
+      _ = 4 * 23 * k ^ 4 * (w + 2) ^ 3 := by ring
+      _ ≤ 4 * 23 * k ^ 4 * (23 * k) ^ 3 := Nat.mul_le_mul_left _ hw3
+      _ = 4 * 23 ^ 4 * k ^ 7 := by ring
+  have hpos : 0 < k ^ 7 := by positivity
+  exact (hterm.trans_lt (by nlinarith : 4 * 23 ^ 4 * k ^ 7 < 2 ^ 21 * k ^ 7)).trans_le
+    (mpSchedModulus_ge κ)
 
-/-- Growing-`(n κ, w κ)` finite-control IND-ID-CPA witness on `mpSched*` with nonzero noise
-`η κ = κ + 1 ≥ 1`: simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ`
-alongside `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin`. -/
+/-- Polynomial-modulus witness for `mpSched*`: certifies `2 ^ 21 * (κ + 1) ^ 7 ≤ q κ ≤ 2 ^ 28 *
+(κ + 1) ^ 7` and `q κ / η κ ≤ 2 ^ 28 * (κ + 1) ^ 6` (with `η κ = κ + 1 = n κ`), so `q = poly(κ)`
+and `q / η = poly(n)`. -/
+example :
+    (∀ κ, 2 ^ 21 * (κ + 1) ^ 7 ≤ 2 ^ mpSchedW κ ∧ 2 ^ mpSchedW κ ≤ 2 ^ 28 * (κ + 1) ^ 7) ∧
+      (∀ κ, 2 ^ mpSchedW κ / (κ + 1) ≤ 2 ^ 28 * (κ + 1) ^ 6) ∧
+      PolynomiallyBounded fun κ => 2 ^ mpSchedW κ :=
+  ⟨fun κ => ⟨mpSchedModulus_ge κ, mpSchedModulus_le κ⟩,
+    fun κ => Nat.div_le_of_le_mul ((mpSchedModulus_le κ).trans_eq (by ring)),
+    (by
+      have hmod : (fun κ => 2 ^ mpSchedW κ) = fun κ => 2 ^ 21 * 128 ^ Nat.clog 2 (κ + 1) :=
+        funext fun _ => by norm_num [mpSchedW, pow_add, pow_mul]
+      have := ComputableInPolyTime.unary_pow_clog_const (input := encUnary)
+        (size := fun κ => κ + 1) (by fun_prop) 128 2
+      rw [hmod]
+      fun_prop :
+        ComputableInPolyTime (fun κ => 2 ^ mpSchedW κ) encUnary encUnary).polynomiallyBounded⟩
+
+/-- Growing-`(n κ, w κ)` polynomial-modulus finite-control IND-ID-CPA witness on `mpSched*`
+(`w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, `q = Θ(n ^ 7)`, `q / η = Θ(n ^ 6)` with `η κ = κ + 1 ≥ 1`):
+simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ` alongside
+`gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin`. -/
 example {q₁ q₂ : ℕ → ℕ}
     (hq₁ : ComputableInPolyTime q₁ encUnary encUnary)
     (adv : GPVWordAdversaryFamily) (hadv : adv.IsPPT)
@@ -711,9 +756,10 @@ example {q₁ q₂ : ℕ → ℕ}
           (one_mul _))).trans (mpSched_hwidth_gen κ)))
     adv hadv hqb hLWE⟩
 
-/-- Growing-`(n κ, w κ)` asymptotic `DecisionLWE` IND-ID-CPA witness on `mpSched*` with nonzero
-noise `η κ = κ + 1 ≥ 1`: simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every
-`κ` alongside `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`. -/
+/-- Growing-`(n κ, w κ)` polynomial-modulus asymptotic `DecisionLWE` IND-ID-CPA witness on
+`mpSched*` (`w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, `q = Θ(n ^ 7)`, `q / η = Θ(n ^ 6)` with
+`η κ = κ + 1 ≥ 1`): simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ`
+alongside `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`. -/
 example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
       (fun κ => LWE.noiseLaw (mpSchedW κ) (κ + 1))) :
     (∀ κ (H : Unit → Fin (mpSchedN κ) → ZMod (2 ^ mpSchedW κ)),
@@ -750,3 +796,213 @@ example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
     (Filter.Eventually.of_forall fun _ => le_rfl) hLWE⟩
 
 end MP12ConcreteTests
+
+section KeyGenReconciliationTests
+
+open Cslib.Crypto.GPVIBE Cslib.Crypto.GPVSignature DualRegev
+open Turing.MultiTapeTM
+open scoped ENNReal NNReal _root_.Matrix
+
+private example {n m w η : ℕ} {Trapdoor : Type} (T : GPVTrapdoor n m w Trapdoor)
+    (H : Fin 2 → Fin n → ZMod (2 ^ w)) (tr : Trapdoor) :
+    (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
+        (Sum.inl (0 : Fin 2)) ⟨[], []⟩).map Prod.fst =
+      ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) ∧
+    (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
+        (Sum.inl (0 : Fin 2)) ⟨[(0, H 0)], []⟩).map Prod.fst =
+      ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) :=
+  ⟨gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[], []⟩ (fun _ h => by cases h),
+    gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[(0, H 0)], []⟩
+      (fun _ h => by simpa [eq_comm] using h)⟩
+
+private example (η : ℕ) (bit : Bool) :
+    let T : GPVTrapdoor 1 1 1 Unit :=
+      { trapGen := pure (0, ())
+        samplePre := fun _ _ => pure 0 }
+    let adv : GPVIBEAdversary 1 1 1 (Fin 2) :=
+      { choose := fun _ => do
+          let e ← ProbOracleComp.query (spec := GPVIBEOracleSpec 1 1 1 (Fin 2)) (.inl 0)
+          return ⟨1, false, true, [decide (e 0 = 0)]⟩
+        guess := fun st _ => return match st with | b :: _ => b | [] => false }
+    gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit ∧
+      (∀ (A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)))
+        (hDist : PMF (Fin 1 → ZMod (2 ^ 1))),
+        gpvIBEStatelessGameCore η A hDist (fun _ => PMF.pure 0) adv bit =
+          gpvIBEGameCore η A hDist (fun _ => PMF.pure 0) adv bit) ∧
+      ∀ A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)),
+        let kSampler : (Fin 1 → ZMod (2 ^ 1)) → PMF (Fin 1 → ℤ) := fun u =>
+          if u = 0 then PMF.pure 0
+          else (PMF.uniformOfFintype Bool).map fun b _ => if b then 1 else 0
+        gpvIBEStatelessGameCore η A (PMF.pure 0) kSampler adv bit =
+          gpvIBEGameCore η A (PMF.pure 0) kSampler adv bit := by
+  intro T adv
+  refine ⟨gpvIBEStatelessGame_eq_of_deterministic T adv bit (fun _ _ _ u => ⟨0, by simp [T]⟩),
+    fun A hDist =>
+      gpvIBEStatelessGameCore_eq_of_deterministic A hDist _ (fun u _ => ⟨0, rfl⟩) adv bit,
+    fun A => gpvIBEStatelessGameCore_eq_of_deterministic A _ _ (fun u hu => ⟨0, ?_⟩) adv bit⟩
+  rw [PMF.mem_support_pure_iff] at hu
+  simp [hu]
+
+private example {n m w η q₁ q₂ : ℕ} {Trapdoor ID : Type} [DecidableEq ID]
+    (T : GPVTrapdoor n m w Trapdoor) (tr₀ : Trapdoor) (D : PMF (Fin m → ℤ))
+    (encID : ID ↪ List Bool) (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q₁ q₂)
+    (bit : Bool)
+    (h1 : ∀ A id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.choose A) 1)
+    (h2 : ∀ A tr ch st₁,
+      (ch, st₁) ∈ (ProbOracleComp.runWith (gpvIBEHandler
+        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
+        (fun u => ProbComp.eval (T.samplePre tr u))) (adv.choose A) ⟨[], []⟩).support →
+      ∀ ct id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.guess ch.state ct)
+        (if (st₁.kCache.lookup id).isSome then 0 else 1))
+    {ε_keyGen ε_pre ε_syn : ℝ≥0}
+    (hkey : CloseTo ((ProbComp.eval T.trapGen).map Prod.fst)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))) ε_keyGen)
+    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist D keys.1).support,
+        CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
+    (hsyn : CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
+        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
+        (gpvSyndromeDist D A).map (A, ·)) ε_syn) :
+    let hDist := PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
+    ProbOracleComp.runWith (gpvIBEStatelessHandler hDist
+        (fun u => ProbComp.eval (T.samplePre tr₀ u)))
+        (adv.choose 0) ⟨[], []⟩ =
+      ProbOracleComp.runWith (gpvIBEHandler hDist
+          (fun u => ProbComp.eval (T.samplePre tr₀ u)))
+          (adv.choose 0) ⟨[], []⟩ ∧
+      gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit ∧
+      (gpvDedupExtractAdv encID adv).QueryBounded q₁ q₂ ∧
+      gpvIBEGame T η (gpvDedupExtractAdv encID adv) bit =
+        gpvIBEGame T η adv bit ∧
+      gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) bit =
+        gpvIBEGame T η adv bit ∧
+      Game.advantage
+          (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) false)
+          (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) true) ≤
+        gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) :=
+  ⟨gpvIBEStateless_runWith_eq_memoized _ _ (adv.choose 0) ⟨[], []⟩ (h1 0),
+    gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract T adv bit h1 h2,
+    gpvDedupExtractAdv_queryBounded encID hq,
+    gpvIBEGame_gpvDedupExtractAdv_eq T encID adv bit,
+    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame T encID adv bit,
+    gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError T D encID
+      adv hq hkey hpre hsyn⟩
+
+private example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 (List Bool))
+    (hq : adv.QueryBounded q₁ q₂) :
+    let N := 10 * (2 * 1760 + 1) ^ 50
+    let hN : 0 < N := by positivity
+    let T := gpvMPTrapdoorIdeal 1 30 20 1 1760 N hN 220 (by norm_num)
+    Game.advantage
+        (gpvIBEStatelessGame T 1 (gpvDedupExtractAdv Cslib.Encoding.encBits adv) false)
+        (gpvIBEStatelessGame T 1 (gpvDedupExtractAdv Cslib.Encoding.encBits adv) true) ≤
+      gpvIBEConcreteError q₁ q₂ (lhlBound 1 30 20)
+        (gpvMPPreimageError 1 30 20 1760 N ((1 / 2 : ℝ) ^ 10))
+        (gpvMPSyndromeError 1 30 20 (1 / 16))
+        (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 220 (by norm_num)) adv) := by
+  intro N hN T
+  have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
+    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans
+      (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
+  have hsη : Real.sqrt 5 * Real.sqrt (1 + ((30 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+      ((20 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 220 := by
+    have h55 : Real.sqrt 5 * Real.sqrt (1 + ((30 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+        ((20 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) ≤ 55 := by
+      rw [← Real.sqrt_mul (by norm_num)]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    exact (mul_le_mul h55 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+      (by norm_num)
+  have htail : (220 : ℝ) * Real.sqrt (30 + 1 * 20 : ℕ) ≤ (1760 : ℝ) := by
+    have h8 : Real.sqrt (30 + 1 * 20 : ℕ) ≤ 8 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith only [h8]
+  have hη2 : 2 * ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 220 :=
+    (mul_le_mul_of_nonneg_left eta_sixteenth_le_two (by norm_num)).trans (by norm_num)
+  exact gpvMPTrapdoorIdeal_stateless_advantage_le_concreteError hN 220 (by norm_num) le_rfl
+    (by norm_num) htail (by positivity)
+    (lt_of_le_of_lt concrete_one_add_pow_le_three_halves (by norm_num))
+    (by norm_num) (by norm_num) hsη hη2 Cslib.Encoding.encBits adv hq
+
+private example (η : ℕ) (bit : Bool) :
+    let kSampler : (Fin 1 → ZMod (2 ^ 1)) → PMF (Fin 1 → ℤ) :=
+      fun _ => (PMF.uniformOfFintype Bool).map fun b _ => if b then 1 else 0
+    let A₀ : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)) := 0
+    (gpvRepeatExtractSepAdv (n := 1) (m := 1) (w := 1)).QueryBounded 2 0 ∧
+      gpvIBEStatelessGameCore η A₀ (PMF.uniformOfFintype _) kSampler
+          gpvRepeatExtractSepAdv bit ≠
+        gpvIBEGameCore η A₀ (PMF.uniformOfFintype _) kSampler gpvRepeatExtractSepAdv bit := by
+  intro kSampler A₀
+  refine ⟨gpvRepeatExtractSepAdv_queryBounded,
+    (gpvIBEStatelessGameCore_repeatSep_ne_memoized A₀ (PMF.uniformOfFintype _) kSampler bit ?_).2.2⟩
+  refine ⟨0, (PMF.mem_support_iff _ _).mpr (by simp), fun _ => 0, ?_,
+    fun _ => 1, ?_, fun h => by
+      have := congrFun h 0
+      norm_num at this⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨false, (PMF.mem_support_iff _ _).mpr (by simp), rfl⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨true, (PMF.mem_support_iff _ _).mpr (by simp), rfl⟩
+
+private example (bit : Bool) :
+    let N := 100 * (2 * 84 + 1) ^ 9
+    let hN : 0 < N := by positivity
+    gpvIBEStatelessGame (gpvMPTrapdoorIdeal 1 8 1 1 84 N hN 28 (by norm_num)) 1
+        gpvRepeatExtractSepAdv bit ≠
+      gpvIBEGame (gpvMPTrapdoorIdeal 1 8 1 1 84 N hN 28 (by norm_num)) 1
+        gpvRepeatExtractSepAdv bit := by
+  intro N hN
+  have hpow : (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1) ≤ 3 / 2 :=
+    (pow_le_pow_right₀ (by norm_num) (by norm_num : 8 + 1 * 1 ≤ 30 + 1 * 20)).trans
+      concrete_one_add_pow_le_three_halves
+  have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
+    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans
+      (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
+  have hsη : Real.sqrt 5 * Real.sqrt (1 + ((8 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+      ((1 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 28 := by
+    have h7 : Real.sqrt 5 * Real.sqrt (1 + ((8 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+        ((1 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) ≤ 7 := by
+      rw [← Real.sqrt_mul (by norm_num)]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    exact (mul_le_mul h7 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+      (by norm_num)
+  have herr_lhs : (gpvMPPreimageError 1 8 1 84 N ((1 / 2 : ℝ) ^ 10) : ℝ) < 1 / 5 := by
+    rw [gpvMPPreimageError, NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat]
+    have hq : (mp12QuantBound (8 + 1 * 1) 84 N : ℝ) = 1 / 100 := by
+      rw [mp12QuantBound, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast]
+      dsimp only [N]
+      norm_num
+    have hg : (mp12GaussianTailBound (8 + 1 * 1) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 100 := by
+      rw [coe_mp12GaussianTailBound (by positivity) (lt_of_le_of_lt hpow (by norm_num))]
+      have hfrac : (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1) /
+          (2 - (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1)) ≤ 3 :=
+        (div_le_iff₀ (by linarith only [hpow])).mpr (by linarith only [hpow])
+      exact (mul_le_mul hfrac (by norm_num : (1 / 4 : ℝ) ^ (8 + 1 * 1) ≤ 1 / 300)
+        (by positivity) (by norm_num)).trans (by norm_num)
+    have hsm : (2 * mp12SampleDBound (8 + 1 * 1) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 10 := by
+      rw [coe_mp12SampleDBound (by positivity) (by norm_num)]
+      have hstep : (1 - (1 / 2 : ℝ) ^ 10) / (1 + (1 / 2 : ℝ) ^ 10) ≥ 1 - 1 / 512 := by norm_num
+      have hbern : 1 - (9 : ℕ) * (1 / 512 : ℝ) ≤ (1 - 1 / 512 : ℝ) ^ 9 := by
+        simpa only [sub_eq_add_neg, mul_neg] using
+          one_add_mul_le_pow (by norm_num : (-2 : ℝ) ≤ -(1 / 512)) 9
+      have hp := hbern.trans (pow_le_pow_left₀ (by norm_num) hstep 9)
+      norm_num at hp ⊢
+    linarith only [hq, hg, hsm]
+  have herr_rhs : (1 / 5 : ℝ) < 1 - 1 / (1 + Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2)) := by
+    have hexp : 48 / 49 ≤ Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2) := by
+      have hlin : (48 / 49 : ℝ) ≤ (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2) + 1 := by
+        linarith only [Real.pi_lt_four]
+      exact hlin.trans (Real.add_one_le_exp _)
+    have hdiv : 1 / (1 + Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2)) ≤ 49 / 97 :=
+      (div_le_iff₀ (by positivity)).mpr (by linarith only [hexp])
+    linarith only [hdiv]
+  exact gpvMPTrapdoorIdeal_stateless_ne_memoized hN (by decide) 28 (by norm_num) (by norm_num)
+    (by
+      have h9 : ((8 + 1 * 1 : ℕ) : ℝ) = 3 ^ 2 := by norm_num
+      rw [h9, Real.sqrt_sq (by norm_num)]
+      norm_num)
+    (by positivity) (lt_of_le_of_lt hpow (by norm_num)) hsη (herr_lhs.trans herr_rhs) bit
+
+end KeyGenReconciliationTests

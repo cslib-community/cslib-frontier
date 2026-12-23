@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryS
 `guessSize` and `indexSize` accumulate the two lengths in the order used
 by the decoder. `selectionSize_le` bounds their sum independently of the
 number of blocks once each block reduces the position count by at least half.
+The layout bound `inputEnd_le` also includes a fixed number of public words per visit.
 -/
 
 public section
@@ -47,8 +48,7 @@ theorem selectionSize_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     let suffix := T.inputLanes r k
     let volume := n * 2 ^ laneBits T.port suffix T.degrees
     let child := T.nextBases n * 2 ^ suffix
-    have half : child * 2 ≤ volume :=
-      (Nat.mul_le_mul_left child factor).trans_eq (T.positions_eq n suffix).symm
+    have half : child * 2 ≤ volume := T.twice_output_le factor n suffix
     have first : guessRows T.port suffix T.degrees n * 8 ≤ volume * (8 * d) := by
       apply (Nat.mul_le_mul_right 8 (guessRows_le T.port suffix n d T.degrees degree)).trans_eq
       dsimp only [volume]
@@ -64,5 +64,20 @@ theorem selectionSize_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
       _ ≤ volume * (8 * d) + volume * (8 * d + Fintype.card D) :=
         Nat.add_le_add_left (Nat.mul_le_mul_right _ half) _
       _ = _ := by dsimp only [volume, suffix]; ring
+
+/-- End of a contiguous layout of public schedule rows, shrinking guesses and raw indices. -/
+@[expose] def inputEnd (base rowSize depth n : ℕ) :=
+  base + rowSize * depth + guessSize T r depth n + indexSize T r depth n
+
+/-- With a nonempty input, the combined layout including the schedule costs at most
+one public row plus the private allowance per initial position. -/
+theorem inputEnd_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
+    (factor : 2 ≤ divisor T.degrees) (base rowSize depth : ℕ) {n : ℕ} (hn : 0 < n) :
+    inputEnd T r base rowSize depth n ≤
+      base + n * 2 ^ T.inputLanes r depth * (rowSize + (16 * d + Fintype.card D)) := by
+  have visits := T.depth_lt_volume r depth hn
+  rw [inputEnd, Nat.add_assoc, Nat.add_assoc, Nat.mul_add, Nat.mul_comm rowSize]
+  exact Nat.add_le_add_left (Nat.add_le_add (Nat.mul_le_mul_right _ visits.le)
+    (selectionSize_le T r degree factor depth n)) _
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
