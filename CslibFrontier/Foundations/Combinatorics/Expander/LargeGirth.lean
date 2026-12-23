@@ -15,7 +15,6 @@ import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Set.Finite.List
 import Mathlib.GroupTheory.FreeGroup.Reduce
 import Mathlib.Logic.Equiv.Fintype
-import Mathlib.Tactic.Linarith
 
 /-!
 # Regular bipartite graphs whose small sets expand
