@@ -18,7 +18,9 @@ register_result "fortnow-two-queries-gap-decoding" where
   sources := [
     { paper := Fortnow2026,
       theorem := "Lemma 6 (gap decoding), with Definition 5 (the proof system R) and Claim 4",
-      locator := "Preprint of December 2026, Sections 2 and 3" }
+      locator := "Preprint of December 2026, revision 0325a7f45061 of fortnow/AI-Papers, \
+        Sections 2 and 3, pp. 3–5 (Claim 4, Definition 5 and Lemma 6 on p. 4, the proof of \
+        Lemma 6 continuing on p. 5)" }
   ]
   theorems := [
     Cslib.Complexity.TwoQueries.gap_decoding
@@ -38,14 +40,23 @@ register_result "fortnow-two-queries-gap-decoding" where
     Cslib.Complexity.TwoQueries.exists_xor_form,
     Cslib.Complexity.exists_request_of_mem_PWithOracleQueries_one
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The source is an \
-    unrefereed preprint of December 2026 (AI-assisted by its own account)."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-fortnow-source-21318 \
+    at 849f47e8ae against the preprint of December 2026 pinned at revision 0325a7f45061 of \
+    fortnow/AI-Papers (Sections 2 and 3, pp. 3–5), opening Claim 4, Definition 5 and Lemma 6 and \
+    the headline gap_decoding: \
+    https://github.com/cslib-community/cslib-frontier/pull/21318#issuecomment-7991630132. \
+    Agent review is not human review. The source is an unrefereed preprint (AI-assisted by its \
+    own account)."
   scope := "The satisfiable formulas in conjunctive normal form (encCNF '' SAT) play the role \
     of the satisfiable circuits of the paper; the argument only uses the self-reduction tree of \
     an NP-complete problem, here built from the Cook-Levin reduction of a verifier with \
-    exact-length certificates (exists_isPoly). TwoQueryHypothesis is P^{NP[2]} ⊆ P^{NP[1]} for \
-    that oracle, a named hypothesis of the theorem, not an assumption of the library. Under it \
+    exact-length certificates (exists_isPoly); a word that is not the encoding of a formula is \
+    not in encCNF '' SAT, and the tree is false throughout on such words, where the paper accepts \
+    a description followed by padding and gives a malformed circuit word a single false leaf (both \
+    the soundness of the decoder and the gap length promise survive this change). \
+    TwoQueryHypothesis is P^{NP[2]} ⊆ P^{NP[1]} for that oracle, a named hypothesis of the \
+    theorem, not an assumption of the library. Under it \
     the function M of Section 3 takes the form p ⊕ s ∘ q with p and q in polynomial time \
     (exists_decomp, from the one-request normal form exists_request_of_mem_PWithOracleQueries_one \
     and exists_xor_form, the paper's equation (1)). The proof system R of Definition 5 is \
