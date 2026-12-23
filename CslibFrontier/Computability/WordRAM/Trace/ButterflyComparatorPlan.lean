@@ -159,6 +159,10 @@ structure Bounds (h low r k w base m : ℕ) : Prop where
   memory : Fits m (base + 4 * ((SlotDirection.cells h low + h) *
     (tickWidth r k w + memoryWidth h low w)) + 2 * (h + low))
 
+-- The row index can use the entire word even with all four buffers allocated.
+example : Bounds 20 0 0 0 0 0 20 := by
+  constructor <;> decide
+
 /-- The ordinary packet bound also covers the flattened comparator counter. -/
 theorem Bounds.rows {h low r k w base m : ℕ} (B : Bounds h low r k w base m) :
     Fits m ((h + low) * (h + low) * 2 ^ low) := by
