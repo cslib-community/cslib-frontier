@@ -51,7 +51,15 @@ register_result "measure-renyi-divergence" where
     Cslib.Probability.measureRenyiDiv_le_ofReal_iff,
     Cslib.Probability.measureRenyiDiv_compProd_left
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-21342 at commit 9481550be51110c80c021f191e56a8e77875070f \
+    (https://github.com/cslib-community/cslib-frontier/pull/21342; not human review): SOURCE PASS \
+    against Mironov2017 arXiv:1702.07476v3 (SHA-256 0d8cd53f: Def. 3, §III Post-processing, \
+    Props. 1, 3, 8–10, App. A, pp. 3–5, 12–13), BunSteinke2016 arXiv:1605.02065v1 (SHA-256 \
+    dce7b0a7: Def. 2.1, Lem. 2.2, §2, pp. 11–12), and CanonneKamathSteinke2020 \
+    arXiv:2004.00010v5/v6 (SHA-256 c399f914 / cee36ece: §2.3 Prop. 12 eqs. (12)–(13), pp. 13–14). \
+    Verified all 11 theorems, 3 corollaries, scope caveats, and standard axioms only."
   scope := "General probability measures μ, ν : Measure Ω over arbitrary measurable spaces (with \
     [MeasurableSpace.CountableOrCountablyGenerated Ω Ω'] for adaptive composition compProd, \
     [Fintype ι] for product additivity, and [Countable X] [MeasurableSingletonClass X] for the \
@@ -79,7 +87,13 @@ register_result "gaussian-renyi-divergence" where
   corollaries := [
     Cslib.Probability.gaussianReal_eq_withDensity_exp
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-21342 at commit 9481550be51110c80c021f191e56a8e77875070f \
+    (https://github.com/cslib-community/cslib-frontier/pull/21342; not human review): SOURCE PASS \
+    against Mironov2017 arXiv:1702.07476v3 (SHA-256 0d8cd53f: §VI-C Prop. 7, p. 8) and \
+    BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7: §2.2 Lems. 2.4–2.5, p. 13). Verified all \
+    4 theorems, 1 corollary, scope caveats, and standard axioms only."
   scope := "Exact real-valued Gaussian measures ProbabilityTheory.gaussianReal and finite \
     products Measure.pi over [Fintype ι] with equal positive coordinate variances v ≠ 0 and \
     finite orders 1 < α (no α → 1 KL limit or unequal-variance case)."
@@ -133,7 +147,17 @@ register_result "measure-dp-rdp-zcdp" where
     Cslib.Privacy.MeasureZeroConcentratedDP.map,
     Cslib.Privacy.MeasureZeroConcentratedDP.eq_of_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-21342 at commit 9481550be51110c80c021f191e56a8e77875070f \
+    (https://github.com/cslib-community/cslib-frontier/pull/21342; not human review): SOURCE PASS \
+    against Mironov2017 arXiv:1702.07476v3 (SHA-256 0d8cd53f: Defs. 2, 4, §III Post-processing, \
+    Props. 1, 3, pp. 2–5), BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7: Def. 1.1, \
+    Prop. 1.3, Lems. 1.7–1.8, 2.3, 3.5, pp. 4, 6–7, 12, 15), CanonneKamathSteinke2020 \
+    arXiv:2004.00010v5/v6 (SHA-256 c399f914 / cee36ece: §2 Def. 3, §2.3 Prop. 12 eqs. (12)–(13), \
+    Cor. 13 eqs. (15)–(16), pp. 6, 13–14), and BalleWang2018 arXiv:1805.06530v2 (SHA-256 \
+    4bf85a0e: §3 Thm. 5 eq. (3), App. A.2, pp. 4, 17–18). Verified all 18 theorems, 8 corollaries, \
+    shared helper zcdpDelta_add_two_sqrt_le, scope caveats, and standard axioms only."
   scope := "Measure-valued randomized mechanisms M : D → Measure Ω over arbitrary (D, Adj) and \
     measurable spaces Ω, quantifying MeasureDifferentiallyPrivate over all measurable sets. \
     MeasureRenyiDP and 1-parameter MeasureZeroConcentratedDP quantify over finite orders 1 < α \
@@ -182,7 +206,15 @@ register_result "continuous-analytic-gaussian-dp" where
     Cslib.Privacy.analyticGaussianDelta_nonneg,
     Cslib.Privacy.one_sub_exp_le_analyticGaussianDelta
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-21342 at commit 9481550be51110c80c021f191e56a8e77875070f \
+    (https://github.com/cslib-community/cslib-frontier/pull/21342; not human review): SOURCE PASS \
+    against Mironov2017 arXiv:1702.07476v3 (SHA-256 0d8cd53f: §VI-C Cor. 3, p. 8), BunSteinke2016 \
+    arXiv:1605.02065v1 (SHA-256 dce7b0a7: §1.2.2 Prop. 1.6, §2.2 Lems. 2.4–2.5, pp. 7, 13), and \
+    BalleWang2018 arXiv:1805.06530v2 (SHA-256 4bf85a0e: §§2–3, App. A, Thm. 2, Lems. 3, 6, 7, \
+    Thm. 8 eq. (6), pp. 2–5, 16–19). Verified all 13 theorems, 4 corollaries, Balle–Wang Thm. 4 \
+    printed-bound counterexample, scope caveats, and standard axioms only."
   scope := "Exact real-valued continuous Gaussian mechanisms via ProbabilityTheory.gaussianReal \
     and product measures Measure.pi over finite index types [Fintype ι] with positive variance \
     v ≠ 0 (no floating-point or finite-precision sampling errors). Covers 1-D and \
