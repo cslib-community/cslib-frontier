@@ -61,14 +61,19 @@ register_result "chomsky-normal-form-conversion" where
   ]
   theorems := [
     ContextFreeGrammar.language_toChomskyNormalForm,
+    Cslib.ForMathlib.ContextFreeGrammar.initial_notMem_output_toChomskyNormalForm,
     ContextFreeGrammar.exists_chomskyNormalFormGrammar,
     Language.isContextFree_iff_exists_chomskyNormalFormGrammar
   ]
   scope := "Effective conversion of every Mathlib ContextFreeGrammar with decidable equality on \
     terminals and nonterminals into a language-equivalent Cslib.ChomskyNormalFormGrammar (rules \
-    A → a and A → B C plus nilRule recording S → ε, with the start symbol absent from every \
-    right-hand side), stricter than the source's form, which allows ε as the right member of any \
-    terminal rule. Since the rules of a ContextFreeGrammar form a Finset, the conversion takes an \
+    A → a and A → B C plus nilRule recording S → ε; the structure field initial_notMem_output \
+    excludes the start symbol S from every right-hand side when nilRule = true, while \
+    toChomskyNormalForm, exists_chomskyNormalFormGrammar, and \
+    isContextFree_iff_exists_chomskyNormalFormGrammar ensure S is absent from every right-hand \
+    side unconditionally). This converted form matches Sipser2013 Definition 2.8 and is stricter \
+    than AutebertBerstelBoasson1997's form, which allows ε as the right member of any terminal \
+    rule. Since the rules of a ContextFreeGrammar form a Finset, the conversion takes an \
     enumeration of the rules of the intermediate proper grammar; the CYK recognizer \
     Cslib.Algorithms.Lean.CYK.cykRecognize lifts over the Trunc of such enumerations. Existence \
     over an arbitrary terminal type follows classically."
