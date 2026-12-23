@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.R
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Refinement
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Complexity.AcceptCount.Unique
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
@@ -30,8 +31,8 @@ the refinement `Cslib.Complexity.TwoQueries.exists_refinement` of a polynomial-t
 * `NP = UP^(NP ∩ coNP)`: the oracle is the graph of the refinement of a verifier of the language.
 
 Both theorems assume `Cslib.Complexity.TwoQueries.PNPCollapse`, the content of that equality of
-classes, together with the two-queries hypothesis. They are conditional on the cited theorem and say
-nothing about the collapse itself.
+classes (it gives the two-queries hypothesis too). They are conditional on the cited theorem and
+say nothing about the collapse itself.
 
 ## Main results
 
@@ -53,55 +54,24 @@ open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 section UP
 
-/-- The pairs of a relation in `NP ∩ coNP`, as words, form an oracle in `NP ∩ coNP`. -/
-private theorem pairs_mem {G : Set (Str × Str)} (hG : G ∈ NP (encProd encBits encBits))
-    (hGc : G ∈ coNP (encProd encBits encBits)) :
-    (encProd encBits encBits) '' G ∈ NP encBits ∩ coNP encBits := by
-  have D : Decoder (encProd encBits encBits) := Decoder.bits.pair Decoder.bits
-  refine ⟨mem_NP_image D hG, ?_⟩
-  rw [mem_coNP]
-  have huniv : (Set.univ : Set (Str × Str)) ∈ P (encProd encBits encBits) := by
-    simpa using compl_mem_P (empty_mem_P (enc := encProd encBits encBits))
-  have hcompl : ((encProd encBits encBits) '' G)ᶜ =
-      (encProd encBits encBits) '' Gᶜ ∪ ((encProd encBits encBits) '' Set.univ)ᶜ := by
-    ext z
-    simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_image, Set.mem_univ, true_and]
-    constructor
-    · intro hz
-      by_cases hzr : ∃ r, encProd encBits encBits r = z
-      · obtain ⟨r, rfl⟩ := hzr
-        exact Or.inl ⟨r, fun hr => hz ⟨r, hr, rfl⟩, rfl⟩
-      · exact Or.inr hzr
-    · rintro (⟨r, hr, rfl⟩ | hz) ⟨r', hr', hrr'⟩
-      · exact hr ((encProd encBits encBits).injective hrr' ▸ hr')
-      · exact hz ⟨r', hrr'⟩
-  rw [hcompl]
-  exact union_mem_NP (mem_NP_image D hGc)
-    (P_subset_NP (compl_mem_P (mem_P_image D huniv)))
-
 /-- The length `p (|x|)` for the first component `x`, in unary, is computed in polynomial time. -/
 private theorem polyTime_eval_fst (p : Polynomial ℕ) :
     ComputableInPolyTime (fun r : Str × Str => p.eval r.1.length)
       (encProd encBits encBits) encUnary := by
   polytime
 
-private theorem acceptCount_le_one {V : Str × Str → Bool} {a : Str} {n : ℕ}
-    (h : ∀ y y' : Str, y.length = n → y'.length = n → V (a, y) = true → V (a, y') = true →
-      y = y') : acceptCount V a n ≤ 1 := by
-  rw [acceptCount, Finset.card_le_one]
-  intro w₁ h₁ w₂ h₂
-  exact List.ofFn_injective (h _ _ List.length_ofFn List.length_ofFn
-    (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2)
-
 open Classical in
-/-- **[Fortnow2026, Theorem 19]**, `NP ⊆ UP^(NP ∩ coNP)`. Under `P^{NP} ⊆ P^{NP[1]}`
-(`PNPCollapse`, equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), every
-language in `NP` is in `UP` relative to an oracle in `NP ∩ coNP`: the oracle is the graph of the
-single-valued refinement `exists_refinement` of a verifier of the language, and the unambiguous
-machine guesses the witness and checks it with a query. -/
-theorem NP_subset_iUnion_UPWithOracle (HP : PNPCollapse) :
-    NP encBits ⊆ ⋃ A ∈ NP encBits ∩ coNP encBits, UPWithOracle A encBits := by
-  intro L hL
+/-- **[Fortnow2026, Theorem 19]**, `NP = UP^(NP ∩ coNP)`. Under `PNPCollapse`
+(equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), the union over the oracles in
+`NP ∩ coNP` of `UP` relative to the oracle is `NP`. The inclusion `UP^A ⊆ NP^A = NP` holds
+unconditionally; for the other, the oracle is the graph of the single-valued refinement
+`exists_refinement` of a verifier of the language, and the unambiguous machine guesses the witness
+and checks it with a query. -/
+theorem iUnion_UPWithOracle_eq_NP (HP : PNPCollapse) :
+    (⋃ A ∈ NP encBits ∩ coNP encBits, UPWithOracle A encBits) = NP encBits := by
+  refine Set.Subset.antisymm (Set.iUnion₂_subset fun A hA L hL => ?_) fun L hL => ?_
+  · have h := UPWithOracle_subset_NPWithOracle A encBits hL
+    rwa [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP hA.1 hA.2] at h
   obtain ⟨q, V, hV, hLV⟩ := mem_NP.mp hL
   simp only [encBits_apply] at hLV
   let W : Set (Str × Str) := {r | r.2.length = q.eval r.1.length ∧ V r = true}
@@ -113,7 +83,8 @@ theorem NP_subset_iUnion_UPWithOracle (HP : PNPCollapse) :
     · simp [W]
   obtain ⟨G, hGW, hGNP, hGco, hGu⟩ :=
     exists_refinement HP hWP (ℓ := q) fun x y hxy => hxy.1
-  refine Set.mem_iUnion₂.mpr ⟨_, pairs_mem hGNP hGco, ?_⟩
+  let D : Decoder (encProd encBits encBits) := Decoder.bits.pair Decoder.bits
+  refine Set.mem_iUnion₂.mpr ⟨_, ⟨mem_NP_image D hGNP, mem_coNP_image D hGco⟩, ?_⟩
   let Vo : Str × Str → Bool := fun r => decide (encProd encBits encBits r ∈
     (encProd encBits encBits) '' G)
   have hVo : ComputableInPolyTimeWithOracle ((encProd encBits encBits) '' G) Vo
@@ -143,18 +114,6 @@ theorem NP_subset_iUnion_UPWithOracle (HP : PNPCollapse) :
     have hpos : 0 < acceptCount Vo a (q.eval a.length) := by omega
     obtain ⟨y, hy, hVy⟩ := acceptCount_pos_iff.mp hpos
     exact ⟨y, hy, (hGW ((hVoG _).mp hVy)).2⟩
-
-/-- **[Fortnow2026, Theorem 19]**, `NP = UP^(NP ∩ coNP)`. Under `PNPCollapse`
-(equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), the union over the oracles in
-`NP ∩ coNP` of `UP` relative to the oracle is `NP`. The inclusion `UP^A ⊆ NP^A = NP` holds
-unconditionally. -/
-theorem iUnion_UPWithOracle_eq_NP (HP : PNPCollapse) :
-    (⋃ A ∈ NP encBits ∩ coNP encBits, UPWithOracle A encBits) = NP encBits :=
-  Set.Subset.antisymm
-    (Set.iUnion₂_subset fun A hA L hL => by
-      have h := UPWithOracle_subset_NPWithOracle A encBits hL
-      rwa [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP hA.1 hA.2] at h)
-    (NP_subset_iUnion_UPWithOracle HP)
 
 end UP
 

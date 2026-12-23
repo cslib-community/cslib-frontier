@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
+import CslibFrontier.Computability.Complexity.Classes.NP.UniqueRefinement
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Refinement
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Search
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SingleValued
@@ -33,14 +34,14 @@ register_result "fortnow-two-queries-single-valued" where
   corollaries := [
     Cslib.Complexity.TwoQueries.NPMV_refinement,
     Cslib.Complexity.TwoQueries.iUnion_UPWithOracle_eq_NP,
-    Cslib.Complexity.TwoQueries.NP_subset_iUnion_UPWithOracle,
     Cslib.Complexity.TwoQueries.PNPCollapse.exists_xor_form,
     Cslib.Complexity.TwoQueries.exists_pad,
     Cslib.Complexity.TwoQueries.exists_reduction,
     Cslib.Complexity.TwoQueries.srch_mem,
     Cslib.Complexity.TwoQueries.srch_polyTime,
     Cslib.Complexity.TwoQueries.cand_mem,
-    Cslib.Complexity.TwoQueries.mem_coNP_of_unique
+    Cslib.Complexity.mem_coNP_of_unique,
+    Cslib.Complexity.exists_refinement_of_selector
   ]
   review := .recorded
   reviewNote := "Not yet checked against the source by a non-author. The source is an \
@@ -63,7 +64,8 @@ register_result "fortnow-two-queries-single-valued" where
     and otherwise every request is certified, in NP by the proof system R for the unsatisfiable \
     and by satisfiability for the others (NP is closed under conjunctive truth-table reductions), \
     which fixes the witness. G lists the result of the first successful search, or else the \
-    certified witness, and is in coNP because its fibres are single (mem_coNP_of_unique). The \
+    certified witness (exists_refinement_of_selector), and is in coNP because its fibres are \
+    single (mem_coNP_of_unique). The \
     paper works with circuits; here the satisfiable CNF formulas (encCNF '' SAT) stand for them, \
     as in the entry for gap decoding, and strings are binary words. NPMV_refinement and \
     iUnion_UPWithOracle_eq_NP are the two consequences the paper states: NPMV and NPSV are the \
