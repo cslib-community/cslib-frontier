@@ -7,15 +7,13 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityCells
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
-public import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -115,13 +113,12 @@ theorem dropDelimited_blockWord (u : List Bool) :
     dropDelimited (blockWord u) = List.replicate u.length true :=
   dropDelimited_delimit_append _ _
 
-theorem ofFn_eq_replicate_iff (N : ℕ) (v : Fin N → Bool) :
+private theorem ofFn_eq_replicate_iff (N : ℕ) (v : Fin N → Bool) :
     List.ofFn v = List.replicate N true ↔ v = fun _ => true := by
-  rw [← List.ofFn_const (n := N) true]
-  exact ⟨fun h => List.ofFn_injective h, fun h => h ▸ rfl⟩
+  rw [← List.ofFn_const (n := N) true, List.ofFn_inj]
 
 /-- The spare certificate adds one to the count of the certificates that satisfy a property. -/
-theorem card_filter_spare (N : ℕ) (P : List Bool → Prop) [DecidablePred P] :
+private theorem card_filter_spare (N : ℕ) (P : List Bool → Prop) [DecidablePred P] :
     #{v : Fin N → Bool | List.ofFn v = List.replicate N true ∨ P (List.ofFn v)} =
       1 + #{v : Fin N → Bool | v ≠ (fun _ => true) ∧ P (List.ofFn v)} := by
   classical

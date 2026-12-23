@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CellOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Foundations.BooleanAnalysis.XorMajorityThreshold
+public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
+import CslibFrontier.Foundations.BooleanAnalysis.XorMajorityThreshold
+import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -59,12 +61,6 @@ namespace Cslib.Complexity
 
 open Cslib.BitString OracleComp Turing.MultiTapeTM
 
-/-- Whether the clocked oracle machine accepts the word `u`, run against the oracle language
-`A`. -/
-noncomputable def ClockedOracleMachine.acceptsWith (N : ClockedOracleMachine)
-    (A : Set (List Bool)) (u : List Bool) : Bool :=
-  interpret (m := Id) (languageOracle A) (N.accept u)
-
 /-- **The `⊕P^A` language of a verifier machine**: the words `y` with an odd number of
 certificates of length `r |y|` accepted by `Q` run against `A`. -/
 def parityLanguage (Q : ClockedOracleMachine) (r : Polynomial ℕ) (A : Set (List Bool)) :
@@ -76,20 +72,6 @@ def parityLanguage (Q : ClockedOracleMachine) (r : Polynomial ℕ) (A : Set (Lis
 language `B`, accepts together with the unary instance `n`. -/
 noncomputable def ppCount (M : ClockedOracleMachine) (B : Set (List Bool)) (n t : ℕ) : ℕ :=
   acceptCount (fun a : ℕ × List Bool => M.acceptsWith B (encProd encUnary encBits a)) n t
-
-/-- A polynomial with natural number coefficients is monotone. -/
-theorem natPoly_eval_mono (p : Polynomial ℕ) {a b : ℕ} (h : a ≤ b) :
-    p.eval a ≤ p.eval b := by
-  rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
-  exact Finset.sum_le_sum fun i _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h i)
-
-theorem length_encProd_encBits (y w : List Bool) :
-    (encProd encBits encBits (y, w)).length = 2 * y.length + 1 + w.length := by
-  simp
-
-theorem length_encProd_encUnary (n : ℕ) (w : List Bool) :
-    (encProd encUnary encBits (n, w)).length = 2 * n + 1 + w.length := by
-  simp
 
 open Classical in
 /-- **Membership in a parity language is a polynomial in the cells.** Over `ZMod 2`, the indicator
@@ -128,12 +110,12 @@ theorem mem_lowDegree_parityLanguage {ι : Type*} {cell : ι → List Bool}
   refine sum_mem_lowDegree _ fun w _ => lowDegree_mono (le_trans (le_of_eq ?_) hs)
     (mem_lowDegree_accept_cellOracle (R := ZMod 2) hcell C Q (encProd encBits encBits
       (y, List.ofFn w)))
-  rw [length_encProd_encBits, List.length_ofFn]
+  simp
 
 /-- **The window step.** Let a window have `k` blocks of `2 * mm + 1` cells, with injective cell
 words, and let `T` and `s` bound the clocks as follows: `M` has clock at most `T` on the instances
 of length `2 * n + 1 + t`, and `Q` has clock at most `s` on instances `(y, w)` for `y` of length at
-most `T`. If `2 ^ (t + 1) * (4 * T * s / √(2 * mm + 1)) ^ k < 1`, then some assignment of the
+most `T`. If `2 ^ t * (4 * T * s / √(2 * mm + 1)) ^ k < 1`, then some assignment of the
 cells defeats `M`: the number of certificates that `M` accepts, with the parity language of `Q`
 relative to that assignment as oracle, is above half of the `2 ^ t` certificates exactly when the
 xor of the majorities of the blocks is false. -/
@@ -141,7 +123,7 @@ theorem exists_assignment_not_majority {k mm : ℕ} (hk : 1 ≤ k)
     {cell : Fin (k * (2 * mm + 1)) → List Bool} (hcell : Function.Injective cell)
     (A₀ : Set (List Bool)) (M Q : ClockedOracleMachine) (r : Polynomial ℕ) (n t T s : ℕ)
     (hT : M.clock (2 * n + 1 + t) ≤ T) (hs : Q.clock (2 * T + 1 + r.eval T) ≤ s)
-    (hsmall : 2 * (2 : ℝ) ^ t * (4 * ((T * s : ℕ) : ℝ) / √((2 * mm + 1 : ℕ) : ℝ)) ^ k < 1) :
+    (hsmall : (2 : ℝ) ^ t * (4 * ((T * s : ℕ) : ℝ) / √((2 * mm + 1 : ℕ) : ℝ)) ^ k < 1) :
     ∃ a : BitString (k * (2 * mm + 1)),
       ¬ (xorMajority k (2 * mm + 1) a = true ↔
         2 ^ t < 2 * ppCount M (parityLanguage Q r (cellOracle cell A₀ a)) n t) := by
@@ -152,20 +134,22 @@ theorem exists_assignment_not_majority {k mm : ℕ} (hk : 1 ≤ k)
     not_not.mp fun hn => hcon ⟨a, hn⟩
   refine not_forall_xorMajority_iff_threshold (F := ZMod 2) (W := Fin t → Bool) hk
     (fun w x => M.acceptsWith (parityLanguage Q r (cellOracle cell A₀ x))
-      (encProd encUnary encBits (n, List.ofFn w))) (d := T * s) (fun w => ?_) ?_ fun x => ?_
+      (encProd encUnary encBits (n, List.ofFn w))) (d := T * s) (fun w => ?_) (2 ^ t / 2 + 1) ?_
+    fun x => ?_
   · have hu : (encProd encUnary encBits (n, List.ofFn w)).length = 2 * n + 1 + t := by
-      rw [length_encProd_encUnary, List.length_ofFn]
+      simp
     refine lowDegree_mono (Nat.mul_le_mul_right s (hu ▸ hT)) ?_
     refine mem_lowDegree_accept_of_answers (R := ZMod 2)
       (fun x => parityLanguage Q r (cellOracle cell A₀ x)) M
       (encProd encUnary encBits (n, List.ofFn w)) fun y hy => ?_
     have hyT : y.length ≤ T := hy.trans (hu ▸ hT)
-    refine mem_lowDegree_parityLanguage hcell A₀ Q r y (le_trans (Q.clock_mono ?_) hs)
-    have := natPoly_eval_mono r hyT
+    refine mem_lowDegree_parityLanguage hcell A₀ Q r y (le_trans (Q.monotone_clock ?_) hs)
+    have := Polynomial.eval_mono r hyT
     omega
   · simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat] using hsmall
-  · rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    exact h x
+  · refine (h x).trans ?_
+    simp only [ppCount, acceptCount]
+    omega
 
 end Cslib.Complexity
