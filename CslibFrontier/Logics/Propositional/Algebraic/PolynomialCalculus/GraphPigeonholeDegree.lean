@@ -7,9 +7,7 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeBase
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphOnto
@@ -22,14 +20,14 @@ import Mathlib.Combinatorics.Hall.Basic
 /-!
 # Degree lower bounds for the graph pigeonhole principles with slack
 
-A degree bound after Theorem 5.4 of Mikša and Nordström [MiksaNordstrom2024] (partial coverage
-of it, see the implementation notes): for a bipartite graph `G` between pigeons and holes in which
-every small set of pigeons can be matched into the holes and has at least `c |J| - ξ` boundary
-holes (holes with exactly one neighbour in `J`), every polynomial calculus refutation of the graph
-pigeonhole formula `PHP(G)`, and of the onto version `Onto-PHP(G)` when no hole is isolated, has
-large degree. The additive slack `ξ` is the reason the
-method needs the matching: with slack a small set of pigeons may have an empty boundary, and the
-matching shows that the axioms of such a set, together with the background, are satisfiable.
+A degree bound after Theorem 5.4 of Mikša and Nordström [MiksaNordstrom2024] (one degree weaker
+than the source, see the implementation notes): for a bipartite graph `G` between pigeons and
+holes in which every small set of pigeons can be matched into the holes and has at least
+`c |J| - ξ` boundary holes (holes with exactly one neighbour in `J`), every polynomial calculus
+refutation of the graph pigeonhole formula `PHP(G)`, and of the onto version `Onto-PHP(G)` when
+no hole is isolated, has large degree. The additive slack `ξ` is the reason the method needs the
+matching: with slack a small set of pigeons may have an empty boundary, and the matching shows
+that the axioms of such a set, together with the background, are satisfiable.
 
 ## Proof
 
@@ -57,18 +55,20 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   `_dual`, and the forms for `PCR` end in `_pcr`.
 * The example at the end of the module, with positive slack: the vertices of the hypercube on
   `2 ^ 64` vertices and one twin of the vertex `0` as pigeons, with every vertex but `0` as a hole,
-  satisfy the hypotheses with `s = 16`, `c = 32`, `ξ = 96` and `K = 65`, an upper bound on the
-  width of every clause (the onto clause of a hole next to `0` has `65` literals), so no
-  refutation over `ZMod 2` has degree at most `65`. The slack is
+  satisfy the hypotheses with `s = 16`, `c = 32`, `ξ = 96` and `K = 65`, the largest clause width
+  (the onto clause of a hole next to `0` has `65` literals), so no refutation over `ZMod 2` has
+  degree at most `65`. The slack is
   needed: the twin pigeons have the same holes, so the pair has no boundary hole, and a pair
   already forces `ξ ≥ 2 c`.
 
 ## Implementation notes
 
-* **One degree weaker than the source (a stated deviation).** The source (Theorem 5.4, via
-  Theorem 4.11) proves degree `> c s / 2 - ξ`. Here `K + 1 + ξ ≤ c s / 2` excludes degree `K`, so
-  refutations have degree `≥ ⌊c s / 2 - ξ⌋`; for an integer degree this is one degree less, not a
-  rounding of the same statement. It is the gap of
+* **One degree weaker than the source (a stated deviation).** Write `B = c s / 2 - ξ`. The source
+  (Theorem 5.4, via Theorem 4.11) proves that every refutation has multilinear degree `> B`. The
+  multilinear degree of a refutation is at most its formal degree (reduction modulo the Boolean
+  axioms does not raise degree), so on the formal scale the source gives `≥ ⌊B⌋ + 1`. Here
+  `K + 1 + ξ ≤ c s / 2` excludes degree at most `K`, so refutations have formal degree `≥ ⌊B⌋`:
+  one degree less, not a rounding of the same statement. It is the gap of
   `Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`; see the implementation
   notes of `ExpansionReduction.lean`.
 * **Coverage of the cited endpoint.** Definition 4.8 counts the respectful boundary and separately
@@ -87,8 +87,9 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   `1` read as false, and works with multilinear polynomials from p. 37:8. The `_dual` theorems use
   that encoding; the `toBoolPolys` versions are corollaries (`refutableInDegree_toDualBoolPolys_iff`
   exchanges them by `X v ↦ 1 - X v`, which preserves degrees). The theorems are about the formal
-  system of Definition 2.2 (`IsProof`): a multilinear refutation of degree `d` is a formal one of
-  degree at most `d + 1`, so the two measures differ by at most one. The source remarks (p. 37:7)
+  system of Definition 2.2 (`IsProof`); a formal refutation reduces modulo the Boolean axioms to a
+  multilinear one of at most the same degree, which is how the source's bound on the multilinear
+  degree compares with them (first note). The source remarks (p. 37:7)
   that the degree of refuting a CNF formula is the same in `PC` and `PCR`, so its bound covers
   both; the separate `_pcr` statements (twin variables, `toPCRPolys`) are this library's.
 
@@ -286,12 +287,14 @@ private theorem not_refutableInDegree_core {H : Finset (Fin n)}
 bipartite graph between `m` pigeons and `n` holes such that every set `J` of at most `s ≥ 1`
 pigeons can be matched into the holes (an injective map along edges) and has at least `c |J| - ξ`
 boundary holes, the holes with exactly one neighbour in `J`. If `K + 1 + ξ ≤ c s / 2`, no formal
-polynomial calculus refutation of `PHP(G)` has degree `K`.
+polynomial calculus refutation of `PHP(G)` has degree at most `K`.
 
-**Partial coverage of the source.** The source states, for `Onto-PHP(G)`, degree
-`> c s / 2 - ξ` for multilinear refutations with the respectful boundary; this is formal degree
-`≥ ⌊c s / 2 - ξ⌋`, one degree weaker (the gap of `one_notMem_cubeDerivableModulo_slack`), with the
-ordinary boundary and respectfulness of every edge proved. See the module documentation. -/
+**Comparison with the source.** The source states, for `Onto-PHP(G)`, multilinear degree
+`> c s / 2 - ξ` with the respectful boundary. The multilinear degree of a refutation is at most
+its formal degree, so on the formal scale that is `≥ ⌊c s / 2 - ξ⌋ + 1`; the bound here,
+`≥ ⌊c s / 2 - ξ⌋`, is one degree weaker (the gap of `one_notMem_cubeDerivableModulo_slack`),
+with the ordinary boundary and respectfulness of every edge proved. See the module
+documentation. -/
 theorem not_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
@@ -304,7 +307,7 @@ theorem not_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {K : ℕ}
 
 /-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)`**: the bound of
 `not_refutableInDegree_graphPigeonhole` also holds for the onto version when no hole is isolated.
-The same partial coverage of the source applies. -/
+The same comparison with the source applies. -/
 theorem not_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -322,7 +325,7 @@ theorem not_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {K : ℕ}
 source.** The clauses are encoded as in the source's equation `(2.2)`, with `1` read as false
 (`Cslib.Logic.PL.CNF.toDualBoolPolys`), together with the Boolean axioms. The statement is that of
 `not_refutableInDegree_graphPigeonhole`, which has `toBoolPolys`: the two systems are exchanged by
-`X v ↦ 1 - X v`, which preserves degrees. The same partial coverage of the source applies; in
+`X v ↦ 1 - X v`, which preserves degrees. The same comparison with the source applies; in
 particular the bound is one degree weaker than the source's. -/
 theorem not_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -337,7 +340,7 @@ theorem not_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
 
 /-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)` in the encoding of
 the source**: the statement of `not_refutableInDegree_graphPigeonhole_dual` for the onto version
-when no hole is isolated, the closest to the source's endpoint (the same partial coverage). -/
+when no hole is isolated, the closest to the source's endpoint (the same comparison). -/
 theorem not_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -351,7 +354,7 @@ theorem not_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
     (refutableInDegree_toDualBoolPolys_iff.1 h)
 
 /-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `PHP(G)` and `PCR`**, with the
-same partial coverage of the source. -/
+same comparison with the source. -/
 theorem not_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
@@ -363,7 +366,7 @@ theorem not_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
     (h.of_pcr fun _ hc => nodup_of_mem_graphPigeonhole hc)
 
 /-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)` and `PCR`**, with
-the same partial coverage of the source. -/
+the same comparison with the source. -/
 theorem not_refutableInDegree_graphOntoPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
