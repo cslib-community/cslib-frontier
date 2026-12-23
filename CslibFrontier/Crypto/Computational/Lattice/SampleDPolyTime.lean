@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.LatticeReduction.SampleD
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
@@ -34,8 +35,6 @@ import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -71,11 +70,13 @@ the `ROADMAP.md` line 45 worst-case to average-case LWE direction (#1213), after
   `List.replicate inp.basis.numCols 0`; any column lying in the `ℝ`-span of strictly earlier
   columns yields coordinate `0`.
 * **Closeness and `CloseTo` convention:** `Cslib.Probability.CloseTo` is total variation distance
-  `sup_E (μ(E) - ν(E))` in `ℝ≥0∞`. Because `Cslib.Algorithms.LatticeReduction.sampleD` and
-  `sampleDCenter` are non-exposed in `SampleD.lean` without a recursion lemma, this module keeps
-  `SampleD.lean` untouched (without `import all`) and proves the sharp distance bound
-  `n * sampleDOneDimErr tail prec maxTrials ε + (1 - ((1 - ε) / (1 + ε)) ^ n)` directly against
-  `ZLattice.discreteGaussian` via a private descending `discreteGaussianInt` iteration.
+  `sup_E (μ(E) - ν(E))` in `ℝ≥0∞`. `closeTo_eval_sampleDComp_sampleD` first couples `sampleDComp`
+  step-by-step to the canonical idealized sampler `Cslib.Algorithms.LatticeReduction.sampleD` with
+  error `n * sampleDOneDimErr tail prec maxTrials ε`, and
+  `closeTo_eval_sampleDComp_discreteGaussian` composes that bridge with
+  `Cslib.Algorithms.LatticeReduction.sampleD_closeTo_discreteGaussian` to obtain the bound
+  `n * sampleDOneDimErr tail prec maxTrials ε + (1 - ((1 - ε) / (1 + ε)) ^ n)` against
+  `ZLattice.discreteGaussian`.
 * **Remaining open work:** The `ROADMAP.md` direction (#1213) remains open: downstream
   composition with Regev's rounded Gaussian sampling, BDD lifting, quantum DGS steps, iterative
   bootstrapping, and asymptotic `GapSVP`/`SIVP` reductions are not formalized here, and this module
@@ -101,6 +102,8 @@ the `ROADMAP.md` line 45 worst-case to average-case LWE direction (#1213), after
   `Cslib.Crypto.eval_sampleDComp_of_sSq_le_zero`,
   `Cslib.Crypto.getD_eq_zero_of_mem_support_sampleDComp_of_mem_span`: output-length and
   degenerate-input contracts.
+* `Cslib.Crypto.closeTo_eval_sampleDComp_sampleD`: direct total-variation bridge from `sampleDComp`
+  to `Cslib.Algorithms.LatticeReduction.sampleD` with error `n * sampleDOneDimErr ...`.
 * `Cslib.Crypto.closeTo_eval_sampleDComp_discreteGaussian`: total-variation bound against
   `ZLattice.discreteGaussian` for arbitrary linearly independent `m × n` integer column matrices.
 * `Cslib.Crypto.closeTo_eval_sampleDComp_basis`,
@@ -503,16 +506,6 @@ theorem SampleDInput.computableInPolyTime_ofPrecision {α : Type} {encIn : α �
   have _ := binary_clog_two
   realize_ppt [SampleDInput.ofPrecision]
 
-private theorem list_getD_rat_bounds' {l : List ℚ} {idx L : ℕ}
-    (hlen : (encList encRat l).length ≤ L) :
-    (l.getD idx 0).num.natAbs ≤ 2 ^ L ∧ (l.getD idx 0).den ≤ 2 ^ L := by
-  by_cases hi : idx < l.length
-  · rw [List.getD_eq_getElem _ _ hi]
-    exact num_den_le_of_length_encRat_le
-      ((length_le_encList_of_mem _ (List.getElem_mem hi)).trans hlen)
-  · rw [List.getD_eq_default _ _ (not_lt.mp hi)]
-    exact ⟨Nat.zero_le _, Nat.one_le_two_pow⟩
-
 private theorem rat_abs_cast_le_of_num_le {q : ℚ} {L : ℕ} (h : q.num.natAbs ≤ 2 ^ L) :
     |(q : ℝ)| ≤ (2 : ℝ) ^ L := by
   rw [Rat.cast_def, abs_div, Nat.abs_cast, ← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
@@ -540,7 +533,7 @@ private theorem sampleDSizeInv_abs_res_le (ctx : SampleDCtx) {r start k : ℕ} {
     (SampleDInput.enc_basis_length_le ctx.inp).trans hinp
   have hc : |((ctx.inp.center.getD k 0 : ℚ) : ℝ)| ≤ (2 : ℝ) ^ L :=
     rat_abs_cast_le_of_num_le
-      (list_getD_rat_bounds' ((SampleDInput.enc_center_length_le ctx.inp).trans hinp)).1
+      (list_getD_rat_bounds ((SampleDInput.enc_center_length_le ctx.inp).trans hinp)).1
   have hKr : (1 : ℝ) ≤ K ^ r := one_le_pow₀ (by dsimp only [K]; norm_cast; exact Nat.one_le_two_pow)
   have hterm (j : Fin r) :
       |(coords.getD j.val 0 : ℝ) * (ctx.inp.basis.entry k (start + j.val) : ℝ)| ≤
@@ -621,7 +614,7 @@ private theorem sampleDSizeInv_sqrt_tail_le (ctx : SampleDCtx) {d : ℚ}
     (hsPos : 0 < ctx.inp.sSq) (hdPos : 0 < d)
     (hdInv : (d : ℝ)⁻¹ ≤ (2 : ℝ) ^ (encSampleDCtx ctx).length) :
     let L := (encSampleDCtx ctx).length
-    (ctx.inp.tail : ℝ) * Real.sqrt ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ (2 : ℝ) ^ (3 * L + 1) := by
+    (ctx.inp.tail : ℝ) * Real.sqrt ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ (2 : ℝ) ^ (2 * L) := by
   intro L
   have hinp : (SampleDInput.enc ctx.inp).length ≤ L := encSampleDCtx_inp_length_le ctx
   have hsLe : (ctx.inp.sSq : ℝ) ≤ (2 : ℝ) ^ L := by
@@ -629,22 +622,18 @@ private theorem sampleDSizeInv_sqrt_tail_le (ctx : SampleDCtx) {d : ℚ}
     simpa only [abs_of_pos hsR] using rat_abs_cast_le_of_num_le <|
       (natAbs_num_lt_two_pow_length_encRat _).le.trans
         (Nat.pow_le_pow_right (by omega) ((SampleDInput.enc_sSq_length_le ctx.inp).trans hinp))
-  have hsq : ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ (2 : ℝ) ^ (2 * L) := by
-    rw [Rat.cast_div, div_eq_mul_inv, show (2 : ℝ) ^ (2 * L) = (2 : ℝ) ^ L * (2 : ℝ) ^ L by
-      rw [← pow_add, two_mul]]
-    exact mul_le_mul hsLe hdInv (by positivity) (by positivity)
-  have hsqrt : Real.sqrt ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ (2 : ℝ) ^ (2 * L + 1) := by
-    have hnn : 0 ≤ ((ctx.inp.sSq / d : ℚ) : ℝ) := by exact_mod_cast (div_pos hsPos hdPos).le
-    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * L) := one_le_pow₀ one_le_two
-    have h2 : (2 : ℝ) ^ (2 * L + 1) = (2 : ℝ) ^ (2 * L) + (2 : ℝ) ^ (2 * L) := by ring
-    nlinarith [Real.sq_sqrt hnn, Real.sqrt_nonneg ((ctx.inp.sSq / d : ℚ) : ℝ)]
+  have hsq : ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ ((2 : ℝ) ^ L) ^ 2 := by
+    rw [Rat.cast_div, div_eq_mul_inv, sq]
+    exact mul_le_mul hsLe hdInv (inv_nonneg.mpr (Rat.cast_nonneg.mpr hdPos.le)) (by positivity)
+  have hsqrt : Real.sqrt ((ctx.inp.sSq / d : ℚ) : ℝ) ≤ (2 : ℝ) ^ L :=
+    Real.sqrt_le_iff.mpr ⟨by positivity, hsq⟩
   have ht2 : (ctx.inp.tail : ℝ) ≤ (2 : ℝ) ^ L := by
     have htL : ctx.inp.tail ≤ L := by
       simpa only [encUnary_apply, List.length_replicate] using
         (SampleDInput.enc_tail_length_le ctx.inp).trans hinp
     exact_mod_cast htL.trans Nat.lt_two_pow_self.le
   exact (mul_le_mul ht2 hsqrt (Real.sqrt_nonneg _) (by positivity)).trans_eq
-    (by rw [← pow_add, show L + (2 * L + 1) = 3 * L + 1 by omega])
+    (by rw [← pow_add, two_mul])
 
 private theorem sampleDSizeInv_step (ctx : SampleDCtx) {r : ℕ} {coords next : List ℤ}
     (hr : r ≤ ctx.inp.basis.numCols) (hinv : SampleDSizeInv ctx r coords)
@@ -668,7 +657,7 @@ private theorem sampleDSizeInv_step (ctx : SampleDCtx) {r : ℕ} {coords next : 
           (ctx.inp.tail : ℝ) * Real.sqrt ((ctx.inp.sSq / d : ℚ) : ℝ) + 3 :=
         mem_support_sampleZ_abs_sub_le _ (div_pos hsPos hdPos) hz
       have hdInv : (d : ℝ)⁻¹ ≤ (2 : ℝ) ^ L := rat_inv_cast_le_of_den_le hdPos
-        (list_getD_rat_bounds' (encSampleDCtx_normSq_length_le ctx)).2
+        (list_getD_rat_bounds (encSampleDCtx_normSq_length_le ctx)).2
       have hcPrime : |mu| ≤ (2 : ℝ) ^ (5 * L + 1) * (K : ℝ) ^ r := by
         dsimp only [mu]
         rw [Rat.cast_div, div_eq_mul_inv, abs_mul, abs_inv,
@@ -678,10 +667,10 @@ private theorem sampleDSizeInv_step (ctx : SampleDCtx) {r : ℕ} {coords next : 
           (by rw [mul_right_comm, ← pow_add, show 4 * L + 1 + L = 5 * L + 1 by omega])
       have hprod := sampleDSizeInv_sqrt_tail_le ctx hsPos hdPos hdInv
       have hKr : (1 : ℝ) ≤ (K : ℝ) ^ r := by exact_mod_cast Nat.one_le_pow r K Nat.one_le_two_pow
-      have hpow_le : (2 : ℝ) ^ (5 * L + 1) + (2 : ℝ) ^ (3 * L + 1) + 3 ≤ (K : ℝ) := by
+      have hpow_le : (2 : ℝ) ^ (5 * L + 1) + (2 : ℝ) ^ (2 * L) + 3 ≤ (K : ℝ) := by
         have h1 : (2 : ℝ) ^ (5 * L + 1) ≤ (2 : ℝ) ^ (6 * L + 4) :=
           pow_le_pow_right₀ one_le_two (by omega)
-        have h2 : (2 : ℝ) ^ (3 * L + 1) ≤ (2 : ℝ) ^ (6 * L + 4) :=
+        have h2 : (2 : ℝ) ^ (2 * L) ≤ (2 : ℝ) ^ (6 * L + 4) :=
           pow_le_pow_right₀ one_le_two (by omega)
         have h3R : (3 : ℝ) ≤ (2 : ℝ) ^ (6 * L + 4) :=
           (by norm_num : (3 : ℝ) ≤ 2 ^ 4).trans (pow_le_pow_right₀ one_le_two (by omega))
@@ -693,7 +682,7 @@ private theorem sampleDSizeInv_step (ctx : SampleDCtx) {r : ℕ} {coords next : 
       have habs : (w.natAbs : ℝ) ≤ |(w : ℝ) - mu| + |mu| := by
         rw [← Int.cast_natCast, Int.natCast_natAbs, Int.cast_abs]
         simpa [sub_add_cancel] using abs_add_le ((w : ℝ) - mu) mu
-      have htail_sc : (2 : ℝ) ^ (3 * L + 1) + 3 ≤ ((2 : ℝ) ^ (3 * L + 1) + 3) * (K : ℝ) ^ r :=
+      have htail_sc : (2 : ℝ) ^ (2 * L) + 3 ≤ ((2 : ℝ) ^ (2 * L) + 3) * (K : ℝ) ^ r :=
         le_mul_of_one_le_right (by positivity) hKr
       have htot := mul_le_mul_of_nonneg_right hpow_le (pow_nonneg (Nat.cast_nonneg K) r)
       have hwR : (w.natAbs : ℝ) ≤ (K : ℝ) ^ (r + 1) := by
@@ -827,35 +816,32 @@ theorem getD_eq_zero_of_mem_support_sampleDComp_of_mem_span (inp : SampleDInput)
 
 end Degenerate
 
-/-! ### 5. Statistical closeness (`CloseTo`) to `ZLattice.discreteGaussian` -/
+/-! ### 5. Statistical closeness (`CloseTo`) to `sampleD` and `ZLattice.discreteGaussian` -/
 
 section Closeness
 
 private noncomputable def idealStep {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
     (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m))
-    (coords : List ℤ) : PMF (List ℤ) :=
-  if h : coords.length < n then
-    let i : Fin n := ⟨n - 1 - coords.length, by omega⟩
-    let s_i : ℝ := s / ‖gramSchmidt ℝ cols i‖
-    let hs_i : 0 < s_i := div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))
-    let res : EuclideanSpace ℝ (Fin m) :=
-      c - ∑ j : Fin coords.length,
-        coords.getD j.val 0 • cols ⟨n - coords.length + j.val, by omega⟩
-    (ZLattice.discreteGaussianInt s_i hs_i
-      (⟪gramSchmidt ℝ cols i, res⟫ / ‖gramSchmidt ℝ cols i‖ ^ 2)).map (· :: coords)
-  else
-    PMF.pure coords
+    (i : Fin n) (coords : List ℤ) : PMF (List ℤ) :=
+  let s_i : ℝ := s / ‖gramSchmidt ℝ cols i‖
+  let hs_i : 0 < s_i := div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))
+  let res : EuclideanSpace ℝ (Fin m) :=
+    c - ∑ l : Fin n, if i < l then coords.getD (l.val - (i.val + 1)) 0 • cols l else 0
+  (ZLattice.discreteGaussianInt s_i hs_i
+    (⟪gramSchmidt ℝ cols i, res⟫ / ‖gramSchmidt ℝ cols i‖ ^ 2)).map (· :: coords)
 
 private noncomputable def idealIter {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
     (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m)) :
-    ℕ → PMF (List ℤ)
-  | 0 => PMF.pure []
-  | t + 1 => (idealIter cols hli s hs c t).bind (idealStep cols hli s hs c)
+    (t : ℕ) → t ≤ n → PMF (List ℤ)
+  | 0, _ => PMF.pure []
+  | t + 1, ht =>
+    (idealIter cols hli s hs c t (Nat.le_of_succ_le ht)).bind
+      (idealStep cols hli s hs c ⟨n - 1 - t, by omega⟩)
 
 private theorem mem_support_idealIter_length {m n : ℕ}
     (cols : Fin n → EuclideanSpace ℝ (Fin m)) (hli : LinearIndependent ℝ cols)
     (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m)) :
-    ∀ t ≤ n, ∀ l ∈ (idealIter cols hli s hs c t).support, l.length = t := by
+    ∀ (t : ℕ) (ht : t ≤ n), ∀ l ∈ (idealIter cols hli s hs c t ht).support, l.length = t := by
   intro t
   induction t with
   | zero => intro _ l hl; simp [idealIter] at hl; simp [hl]
@@ -863,11 +849,9 @@ private theorem mem_support_idealIter_length {m n : ℕ}
     intro ht l hl
     simp only [idealIter, PMF.mem_support_bind_iff] at hl
     obtain ⟨prev, hprev, hst⟩ := hl
-    have hlen := ih (Nat.le_of_succ_le ht) prev hprev
-    have hlt : prev.length < n := hlen ▸ ht
-    simp only [idealStep, hlt, ↓reduceDIte, PMF.mem_support_map_iff] at hst
-    obtain ⟨a, -, rfl⟩ := hst
-    simp [hlen]
+    simp only [idealStep, PMF.mem_support_map_iff] at hst
+    obtain ⟨_, -, rfl⟩ := hst
+    simp [ih (Nat.le_of_succ_le ht) prev hprev]
 
 private theorem residualCenter_cast {T : IntTable} {m n : ℕ} {B : Matrix (Fin m) (Fin n) ℤ}
     {center : List ℚ} (hrows : T.numRows = m)
@@ -912,13 +896,10 @@ private theorem sampleDStep_center_eq (inp : SampleDInput) {m n : ℕ}
         (residualCenter inp (i.val + 1) coords) /
           (mkSampleDCtx inp).normSq.getD i.val 0 : ℚ) : ℝ) =
       ⟪gramSchmidt ℝ cols i,
-        cVec - ∑ j : Fin coords.length,
-          coords.getD j.val 0 • cols ⟨n - coords.length + j.val, by omega⟩⟫ /
+        cVec - ∑ l : Fin n, if i < l then coords.getD (l.val - (i.val + 1)) 0 • cols l else 0⟫ /
         ‖gramSchmidt ℝ cols i‖ ^ 2 := by
   intro cols cVec i
   have hd_cast := rowNormSqList_getD_eq inp hrows hcols hmat hli i
-  have hi_val : i.val = n - 1 - coords.length := rfl
-  have hstart : i.val + 1 = n - coords.length := by omega
   have hg_row : (mkSampleDCtx inp).gso.rows.getD i.val [] = gsoColVec inp.basis i.val := by
     have hi : i.val < inp.basis.numCols := hcols ▸ i.isLt
     simp [mkSampleDCtx, gsoColTable, List.getD_eq_getElem?_getD, hi]
@@ -926,8 +907,20 @@ private theorem sampleDStep_center_eq (inp : SampleDInput) {m n : ℕ}
     List.sum_map_range]
   change ((dotProduct (fun k : Fin m => (gsoColVec inp.basis i.val).getD k.val 0)
       (fun k : Fin m => (residualCenter inp (i.val + 1) coords).getD k.val 0) : ℚ) : ℝ) / _ = _
+  have hi_val : i.val = n - 1 - coords.length := rfl
   rw [← inner_ratToEuclidean, gsoColVec_eq_gramSchmidt hrows hmat hli i,
-    hstart, residualCenter_cast hrows hmat (by omega) inp rfl rfl]
+    residualCenter_cast hrows hmat (by omega) inp rfl rfl]
+  congr 3
+  rw [← Finset.sum_filter]
+  refine Finset.sum_nbij (fun j => (⟨i.val + 1 + j.val, by have := j.isLt; omega⟩ : Fin n))
+    (fun j _ => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, Fin.mk_lt_mk.mpr (by have := j.isLt; omega)⟩)
+    (fun _ _ _ _ h => Fin.ext (by have := Fin.mk.inj h; omega))
+    (fun l hl => by
+      have hli' : i.val < l.val := (Finset.mem_filter.mp hl).2
+      exact ⟨⟨l.val - (i.val + 1), by have := l.isLt; omega⟩,
+        Finset.mem_univ _, Fin.ext (by dsimp only; omega)⟩)
+    fun j _ => by simp only [Nat.add_sub_cancel_left]; rfl
 
 private theorem closeTo_sampleDStep_idealStep (inp : SampleDInput) {m n : ℕ}
     (B : Matrix (Fin m) (Fin n) ℤ) (hrows : inp.basis.numRows = m) (hcols : inp.basis.numCols = n)
@@ -936,7 +929,7 @@ private theorem closeTo_sampleDStep_idealStep (inp : SampleDInput) {m n : ℕ}
     (hsSq : 0 < inp.sSq)
     (hs1 : ∀ j : Fin n, 1 ≤ Real.sqrt (inp.sSq : ℝ) /
       ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
-    (ht : 1 ≤ inp.tail) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
+    {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
     (hη : ∀ j : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       Real.sqrt (inp.sSq : ℝ) /
         ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
@@ -946,48 +939,58 @@ private theorem closeTo_sampleDStep_idealStep (inp : SampleDInput) {m n : ℕ}
     let cVec : EuclideanSpace ℝ (Fin m) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
     CloseTo (ProbComp.eval (sampleDStep (mkSampleDCtx inp) coords))
       (idealStep cols hli (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq))
-        cVec coords)
+        cVec ⟨n - 1 - coords.length, by omega⟩ coords)
       (ENNReal.ofReal (sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε)) := by
   intro cols cVec
-  let i : Fin n := ⟨n - 1 - coords.length, by omega⟩
-  have hgn_pos : 0 < ‖gramSchmidt ℝ cols i‖ := norm_pos_iff.mpr (gramSchmidt_ne_zero i hli)
-  have hd_cast := rowNormSqList_getD_eq inp hrows hcols hmat hli i
-  have hd_pos : 0 < (mkSampleDCtx inp).normSq.getD i.val 0 :=
-    Rat.cast_pos.mp (hd_cast ▸ pow_pos hgn_pos 2)
-  have hsqrt_eq : Real.sqrt (((inp.sSq / (mkSampleDCtx inp).normSq.getD i.val 0 : ℚ) : ℝ)) =
-      Real.sqrt (inp.sSq : ℝ) / ‖gramSchmidt ℝ cols i‖ := by
-    rw [Rat.cast_div, hd_cast, Real.sqrt_div (by exact_mod_cast hsSq.le), Real.sqrt_sq hgn_pos.le]
-  have hcenter_eq := sampleDStep_center_eq inp B hrows hcols hmat hli hlt
-  have hidx_eq : (mkSampleDCtx inp).inp.basis.numCols - 1 - coords.length = i.val := by
-    dsimp only [mkSampleDCtx]; rw [hcols]
-  have hz := (closeTo_eval_sampleZ_discreteGaussian_of_smoothingParameter_le
-    ⟨inp.sSq / (mkSampleDCtx inp).normSq.getD i.val 0,
-      ListMatrix.dotProduct inp.basis.numRows ((mkSampleDCtx inp).gso.rows.getD i.val [])
-        (residualCenter inp (i.val + 1) coords) / (mkSampleDCtx inp).normSq.getD i.val 0,
-      inp.tail, inp.prec, inp.maxTrials⟩
-    (div_pos hsSq hd_pos) (hsqrt_eq.symm ▸ hs1 i) ht hε0 hε (hsqrt_eq.symm ▸ hη i) hprec).map
-      (· :: coords)
-  have hcond : (decide (0 < (mkSampleDCtx inp).inp.sSq) &&
-      decide (0 < (mkSampleDCtx inp).normSq.getD
-        ((mkSampleDCtx inp).inp.basis.numCols - 1 - coords.length) 0)) = true := by
-    rw [Bool.and_eq_true, hidx_eq]
-    exact ⟨decide_eq_true hsSq, decide_eq_true hd_pos⟩
-  rw [sampleDStep, ProbComp.eval_map, ite_eq_left hcond, idealStep, dite_eq_left hlt]
-  have harg : (mkSampleDCtx inp).inp = inp := rfl
-  simp only [harg]
-  have hcol_eq : inp.basis.numCols - 1 - coords.length = n - 1 - coords.length := by rw [hcols]
-  dsimp only [cols, cVec, i] at hsqrt_eq hcenter_eq hz ⊢
-  rw [hcol_eq]
-  have hdg : ∀ {s₁ s₂ : ℝ} (h₁ : 0 < s₁) (h₂ : 0 < s₂) {c₁ c₂ : ℝ}, s₁ = s₂ → c₁ = c₂ →
-      ZLattice.discreteGaussianInt s₁ h₁ c₁ = ZLattice.discreteGaussianInt s₂ h₂ c₂ := by
-    rintro _ _ _ _ _ _ rfl rfl; rfl
-  exact (hdg _ _ hsqrt_eq hcenter_eq) ▸ hz
+  by_cases ht : 1 ≤ inp.tail
+  · let i : Fin n := ⟨n - 1 - coords.length, by omega⟩
+    have hgn_pos : 0 < ‖gramSchmidt ℝ cols i‖ := norm_pos_iff.mpr (gramSchmidt_ne_zero i hli)
+    have hd_cast := rowNormSqList_getD_eq inp hrows hcols hmat hli i
+    have hd_pos : 0 < (mkSampleDCtx inp).normSq.getD i.val 0 :=
+      Rat.cast_pos.mp (hd_cast ▸ pow_pos hgn_pos 2)
+    have hsqrt_eq : Real.sqrt (((inp.sSq / (mkSampleDCtx inp).normSq.getD i.val 0 : ℚ) : ℝ)) =
+        Real.sqrt (inp.sSq : ℝ) / ‖gramSchmidt ℝ cols i‖ := by
+      rw [Rat.cast_div, hd_cast, Real.sqrt_div (by exact_mod_cast hsSq.le), Real.sqrt_sq hgn_pos.le]
+    have hcenter_eq := sampleDStep_center_eq inp B hrows hcols hmat hli hlt
+    have hz := (closeTo_eval_sampleZ_discreteGaussian_of_smoothingParameter_le
+      ⟨inp.sSq / (mkSampleDCtx inp).normSq.getD i.val 0,
+        ListMatrix.dotProduct inp.basis.numRows ((mkSampleDCtx inp).gso.rows.getD i.val [])
+          (residualCenter inp (i.val + 1) coords) / (mkSampleDCtx inp).normSq.getD i.val 0,
+        inp.tail, inp.prec, inp.maxTrials⟩
+      (div_pos hsSq hd_pos) (hsqrt_eq.symm ▸ hs1 i) ht hε0 hε (hsqrt_eq.symm ▸ hη i) hprec).map
+        (· :: coords)
+    have hcond : (decide (0 < (mkSampleDCtx inp).inp.sSq) &&
+        decide (0 < (mkSampleDCtx inp).normSq.getD
+          ((mkSampleDCtx inp).inp.basis.numCols - 1 - coords.length) 0)) = true := by
+      rw [Bool.and_eq_true, show (mkSampleDCtx inp).inp.basis.numCols - 1 - coords.length = i.val
+        from by dsimp only [mkSampleDCtx]; rw [hcols]]
+      exact ⟨decide_eq_true hsSq, decide_eq_true hd_pos⟩
+    rw [sampleDStep, ProbComp.eval_map, ite_eq_left hcond, idealStep]
+    simp only [show (mkSampleDCtx inp).inp = inp from rfl, hcols]
+    dsimp only [cols, cVec, i] at hsqrt_eq hcenter_eq hz ⊢
+    have hdg : ∀ {s₁ s₂ : ℝ} (h₁ : 0 < s₁) (h₂ : 0 < s₂) {c₁ c₂ : ℝ}, s₁ = s₂ → c₁ = c₂ →
+        ZLattice.discreteGaussianInt s₁ h₁ c₁ = ZLattice.discreteGaussianInt s₂ h₂ c₂ := by
+      rintro _ _ _ _ _ _ rfl rfl; rfl
+    exact (hdg _ _ hsqrt_eq hcenter_eq) ▸ hz
+  · have ht0 : inp.tail = 0 := by omega
+    have hge1 : (1 : ℝ) ≤ sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε := by
+      rw [ht0, sampleDOneDimErr]
+      have h1 : 0 ≤ (1 - 1 / (16 * (2 * (0 : ℝ) + 6))) ^ inp.maxTrials :=
+        pow_nonneg (by norm_num) _
+      have h2 : 0 ≤ (8 * (0 : ℝ) + 24) / (2 : ℝ) ^ inp.prec := by positivity
+      have h3 : (1 : ℝ) ≤ (1 + ε) / (1 - ε) := (one_le_div (by linarith)).mpr (by linarith)
+      simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
+        Real.exp_zero, mul_one] at h1 h2 ⊢
+      linarith
+    exact CloseTo.of_one_sub_mul_le fun _ => by
+      rw [tsub_eq_zero_of_le (ENNReal.one_le_ofReal.mpr hge1), zero_mul]
+      exact zero_le
 
 private theorem idealIter_apply_suffix {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
     (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m))
     (z : Fin n → ℤ) :
     ∀ (t : ℕ) (ht : t ≤ n),
-      idealIter cols hli s hs c t (List.ofFn fun j : Fin t => z ⟨n - t + j.val, by omega⟩) =
+      idealIter cols hli s hs c t ht (List.ofFn fun j : Fin t => z ⟨n - t + j.val, by omega⟩) =
         ∏ j : Fin t,
           let idx : Fin n := ⟨n - t + j.val, by omega⟩
           let c' := ⟪gramSchmidt ℝ cols idx,
@@ -1009,128 +1012,33 @@ private theorem idealIter_apply_suffix {m n : ℕ} (cols : Fin n → EuclideanSp
       exact congrArg (z i :: ·) (congrArg List.ofFn (funext fun j =>
         congrArg z (Fin.ext (by dsimp only [Fin.val_succ]; omega))))
     rw [hcons, idealIter, PMF.bind_apply, tsum_eq_single suf]
-    · have hlen : suf.length = t := by simp [suf]
-      have hlt : suf.length < n := hlen ▸ ht
-      have hi_val : i.val = n - (t + 1) := rfl
-      rw [idealStep, dite_eq_left hlt, PMF.map_apply, tsum_eq_single (z i)]
+    · have hidx : (⟨n - 1 - t, by omega⟩ : Fin n) = i := Fin.ext (by dsimp only [i]; omega)
+      rw [hidx, idealStep, PMF.map_apply_of_injective _ (fun _ _ h => (List.cons.inj h).1),
+        ih (Nat.le_of_succ_le ht), Fin.prod_univ_succ, mul_comm]
+      congr 1
       · have hsum_eq :
-            (∑ j : Fin suf.length,
-              suf.getD j.val 0 • cols ⟨n - suf.length + j.val, by omega⟩) =
-            ∑ l : Fin n, if i < l then z l • cols l else 0 := by
-          rw [← Finset.sum_filter]
-          refine Finset.sum_nbij (fun j => (⟨n - t + j.val, by omega⟩ : Fin n))
-            (fun j _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, Fin.mk_lt_mk.mpr (by omega)⟩)
-            (fun _ _ _ _ h => Fin.ext (by have := Fin.mk.inj h; omega))
-            (fun l hl => by
-              have hli' : n - (t + 1) < l.val := (Finset.mem_filter.mp hl).2
-              exact ⟨⟨l.val - (n - t), by have := l.isLt; omega⟩,
-                Finset.mem_univ _, Fin.ext (by dsimp only; omega)⟩)
-            fun j _ => by
-              have hj' : j.val < t := hlen ▸ j.isLt
-              simp only [suf, List.getD_eq_getElem, hj', List.getElem_ofFn, hlen]
-        have hidx : (⟨n - 1 - suf.length, by omega⟩ : Fin n) = i := by
-          apply Fin.ext; dsimp only [i]; omega
-        rw [Fin.prod_univ_succ, ih (Nat.le_of_succ_le ht), mul_comm, ite_eq_left rfl]
-        congr 1
-        · simp only [Fin.val_zero, Nat.add_zero]
-          have h0 : (⟨n - (t + 1), by omega⟩ : Fin n) = i := rfl
-          simp only [h0, hidx, hsum_eq]
-        · exact Finset.prod_congr rfl fun j _ => by
-            have he : (⟨n - (t + 1) + j.succ.val, by omega⟩ : Fin n) =
-                ⟨n - t + j.val, by omega⟩ := Fin.ext (by dsimp only [Fin.val_succ]; omega)
-            simp only [he]
-      · intro a ha
-        exact ite_eq_right fun h => ha (List.cons.inj h).1.symm
+            (∑ l : Fin n, if i < l then suf.getD (l.val - (i.val + 1)) 0 • cols l else 0) =
+            ∑ l : Fin n, if i < l then z l • cols l else 0 :=
+          Finset.sum_congr rfl fun l _ => by
+            split_ifs with hl
+            · have hl' : n - (t + 1) < l.val := hl
+              have hlt : l.val - (i.val + 1) < t := by
+                have := l.isLt; dsimp only [i]; omega
+              simp only [suf, List.getD_eq_getElem, List.length_ofFn, hlt, List.getElem_ofFn]
+              congr 2
+              exact Fin.ext (by dsimp only [i]; omega)
+            · rfl
+        have h0 : (⟨n - (t + 1) + 0, by omega⟩ : Fin n) = i := Fin.ext (by dsimp only [i]; omega)
+        simp only [Fin.val_zero, h0, hsum_eq]
+      · exact Finset.prod_congr rfl fun j _ => by
+          have he : (⟨n - (t + 1) + j.succ.val, by omega⟩ : Fin n) =
+              ⟨n - t + j.val, by omega⟩ := Fin.ext (by dsimp only [Fin.val_succ]; omega)
+          simp only [he]
     · intro prev hne
-      by_cases hsup : prev ∈ (idealIter cols hli s hs c t).support
-      · have hlt : prev.length < n :=
-          (mem_support_idealIter_length cols hli s hs c t (Nat.le_of_succ_le ht) prev hsup) ▸ ht
-        have hzero : idealStep cols hli s hs c prev (z i :: suf) = 0 := by
-          rw [idealStep, dite_eq_left hlt, PMF.map_apply]
-          exact tsum_eq_zero_iff.mpr fun a => ite_eq_right fun h => hne (List.cons.inj h).2.symm
-        rw [hzero, mul_zero]
-      · rw [PMF.mem_support_iff, not_not] at hsup
-        rw [hsup, zero_mul]
-
-private theorem sub_idealCenter_eq {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
-    (hli : LinearIndependent ℝ cols) (c : EuclideanSpace ℝ (Fin m)) (z : Fin n → ℤ) (i : Fin n) :
-    (z i : ℝ) - ⟪gramSchmidt ℝ cols i, c - ∑ l : Fin n, if i < l then z l • cols l else 0⟫ /
-        ‖gramSchmidt ℝ cols i‖ ^ 2 =
-      ⟪gramSchmidt ℝ cols i, (∑ l : Fin n, z l • cols l) - c⟫ / ‖gramSchmidt ℝ cols i‖ ^ 2 := by
-  have hdiff : ∑ l : Fin n, ⟪gramSchmidt ℝ cols i,
-      (z l • cols l) - (if i < l then z l • cols l else 0)⟫ =
-      (z i : ℝ) * ‖gramSchmidt ℝ cols i‖ ^ 2 := by
-    rw [Finset.sum_eq_single_of_mem i (Finset.mem_univ _)]
-    · rw [ite_eq_right (lt_irrefl i), sub_zero, ← Int.cast_smul_eq_zsmul ℝ, inner_smul_right,
-        inner_gramSchmidt_self_right, RCLike.ofReal_real_eq_id, id_eq]
-    · intro l _ hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · rw [ite_eq_right (not_lt.mpr hlt.le), sub_zero, ← Int.cast_smul_eq_zsmul ℝ,
-          inner_smul_right, gramSchmidt_inv_triangular ℝ cols hlt, mul_zero]
-      · rw [ite_eq_left hgt, sub_self, inner_zero_right]
-  have hinner : ⟪gramSchmidt ℝ cols i, (∑ l : Fin n, z l • cols l) -
-      ∑ l : Fin n, if i < l then z l • cols l else 0⟫ = (z i : ℝ) * ‖gramSchmidt ℝ cols i‖ ^ 2 := by
-    rw [← Finset.sum_sub_distrib, inner_sum]; exact hdiff
-  have hn0 : ‖gramSchmidt ℝ cols i‖ ≠ 0 := norm_ne_zero_iff.mpr (gramSchmidt_ne_zero i hli)
-  rw [inner_sub_right] at hinner
-  rw [inner_sub_right, inner_sub_right]
-  field_simp [hn0]
-  linarith
-
-private theorem idealIter_toReal_formula {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
-    (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m))
-    (z : Fin n → ℤ) :
-    let v : EuclideanSpace ℝ (Fin m) := ∑ l : Fin n, z l • cols l
-    let ctr : Fin n → ℝ := fun i =>
-      ⟪gramSchmidt ℝ cols i, c - ∑ l : Fin n, if i < l then z l • cols l else 0⟫ /
-        ‖gramSchmidt ℝ cols i‖ ^ 2
-    (idealIter cols hli s hs c n (List.ofFn z)).toReal =
-      gaussianWeight s (v - gramSchmidtProj cols c) /
-        ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-          (s / ‖gramSchmidt ℝ cols i‖) (ctr i) := by
-  intro v ctr
-  have hof : (List.ofFn z) = List.ofFn fun j : Fin n => z ⟨n - n + j.val, by omega⟩ :=
-    List.ext_getElem (by simp) fun j hj _ => by simp
-  rw [hof, idealIter_apply_suffix cols hli s hs c z n le_rfl, ENNReal.toReal_prod]
-  have hconv : ∀ i : Fin n,
-      (ZLattice.discreteGaussianInt (s / ‖gramSchmidt ℝ cols i‖)
-        (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))) (ctr i) (z i)).toReal =
-      gaussianWeight (s / ‖gramSchmidt ℝ cols i‖) ((z i : ℝ) - ctr i) /
-        ZLattice.gaussianMass ZLattice.intLatticeReal (s / ‖gramSchmidt ℝ cols i‖) (ctr i) := by
-    intro i
-    rw [ZLattice.discreteGaussianInt_apply]
-    have hw := gaussianWeight_pos (s / ‖gramSchmidt ℝ cols i‖) ((z i : ℝ) - ctr i)
-    have hm := ZLattice.gaussianMass_pos ZLattice.intLatticeReal (s / ‖gramSchmidt ℝ cols i‖)
-      (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))) (ctr i)
-    ennreal_to_real
-  have hprod : ∏ j : Fin n,
-      (let idx : Fin n := ⟨n - n + j.val, by omega⟩
-       let c' := ⟪gramSchmidt ℝ cols idx,
-           c - ∑ l : Fin n, if idx < l then z l • cols l else 0⟫ / ‖gramSchmidt ℝ cols idx‖ ^ 2
-       ZLattice.discreteGaussianInt (s / ‖gramSchmidt ℝ cols idx‖)
-         (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero idx hli))) c' (z idx)).toReal =
-      (∏ i : Fin n, gaussianWeight (s / ‖gramSchmidt ℝ cols i‖) ((z i : ℝ) - ctr i)) /
-        ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-          (s / ‖gramSchmidt ℝ cols i‖) (ctr i) := by
-    rw [← Finset.prod_div_distrib]
-    exact Finset.prod_congr rfl fun j _ => by
-      rw [show (⟨n - n + j.val, by omega⟩ : Fin n) = j from Fin.ext (by simp)]
-      exact hconv j
-  rw [hprod]
-  congr 1
-  have hv_mem : v ∈ Submodule.span ℝ (Set.range cols) :=
-    Submodule.sum_mem _ fun l _ => by
-      rw [← Int.cast_smul_eq_zsmul ℝ]; exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨l, rfl⟩)
-  rw [show v - gramSchmidtProj cols c = gramSchmidtProj cols (v - c) by
-    rw [gramSchmidtProj_sub, gramSchmidtProj_eq_self_of_mem_span hv_mem]]
-  simp only [gaussianWeight, ← Real.exp_sum, norm_sq_gramSchmidtProj, Real.norm_eq_abs, sq_abs]
-  rw [Finset.mul_sum, Finset.sum_div]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [sub_idealCenter_eq cols hli c z i]
-  have hni : ‖gramSchmidt ℝ cols i‖ ≠ 0 := norm_ne_zero_iff.mpr (gramSchmidt_ne_zero i hli)
-  field_simp [hni, hs.ne']
-  rfl
+      have hzero : idealStep cols hli s hs c ⟨n - 1 - t, by omega⟩ prev (z i :: suf) = 0 := by
+        rw [idealStep, PMF.map_apply]
+        exact tsum_eq_zero_iff.mpr fun a => ite_eq_right fun h => hne (List.cons.inj h).2.symm
+      rw [hzero, mul_zero]
 
 /-- Interpret the first `n` entries of `z` (zero-padded) as an element of
 `Submodule.span ℤ (Set.range cols)`. -/
@@ -1142,15 +1050,15 @@ private def coordsToSpan {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m
 private theorem map_idealIter_apply {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
     (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m))
     (z : Fin n → ℤ) :
-    (idealIter cols hli s hs c n).map (coordsToSpan cols)
+    (idealIter cols hli s hs c n le_rfl).map (coordsToSpan cols)
         ⟨∑ j : Fin n, z j • cols j,
           Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ =
-      idealIter cols hli s hs c n (List.ofFn z) := by
+      idealIter cols hli s hs c n le_rfl (List.ofFn z) := by
   classical
   rw [PMF.map_apply, tsum_eq_single (List.ofFn z)]
   · rw [ite_eq_left]; · ext; simp [coordsToSpan, List.getElem_ofFn]
   · intro l hl
-    by_cases hsup : l ∈ (idealIter cols hli s hs c n).support
+    by_cases hsup : l ∈ (idealIter cols hli s hs c n le_rfl).support
     · refine ite_eq_right fun heq => hl ?_
       have hlen : l.length = n := mem_support_idealIter_length cols hli s hs c n le_rfl l hsup
       have hval : ∑ j : Fin n, ((l.getD j.val 0 : ℝ) - z j) • cols j = 0 := by
@@ -1164,110 +1072,75 @@ private theorem map_idealIter_apply {m n : ℕ} (cols : Fin n → EuclideanSpace
     · rw [PMF.mem_support_iff, not_not] at hsup
       split_ifs <;> simp [hsup]
 
-private theorem idealIter_denom_bounds {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
-    (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1)
-    (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
-      s / ‖gramSchmidt ℝ cols i‖) (ctr : Fin n → ℝ) :
-    let A := ∏ i : Fin n, s / ‖gramSchmidt ℝ cols i‖
-    A * (1 - ε) ^ n ≤ ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-        (s / ‖gramSchmidt ℝ cols i‖) (ctr i) ∧
-      ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-        (s / ‖gramSchmidt ℝ cols i‖) (ctr i) ≤ A * (1 + ε) ^ n := by
-  intro A
-  have hM (i : Fin n) := ZLattice.gaussianMass_mem_Icc_of_smoothingParameter_le
-    ZLattice.intLatticeReal (s / ‖gramSchmidt ℝ cols i‖)
-    (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))) ε hε0 (hη i) (ctr i)
-  simp only [Module.finrank_self, pow_one, ZLattice.covolume_intLatticeReal, div_one] at hM
-  constructor
-  · calc A * (1 - ε) ^ n = ∏ i : Fin n, (s / ‖gramSchmidt ℝ cols i‖) * (1 - ε) := by
-            simp [A, Finset.prod_mul_distrib]
-      _ ≤ _ := Finset.prod_le_prod₀ (fun i _ => mul_nonneg
-            (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))).le (by linarith))
-            fun i _ => (hM i).1
-  · calc _ ≤ ∏ i : Fin n, (s / ‖gramSchmidt ℝ cols i‖) * (1 + ε) :=
-            Finset.prod_le_prod₀ (fun i _ => (ZLattice.gaussianMass_pos _ _
-              (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))) _).le)
-              fun i _ => (hM i).2
-      _ = A * (1 + ε) ^ n := by simp [A, Finset.prod_mul_distrib]
+private theorem map_idealIter_eq_sampleD {m n : ℕ} (cols : Fin n → EuclideanSpace ℝ (Fin m))
+    (hli : LinearIndependent ℝ cols) (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m)) :
+    (idealIter cols hli s hs c n le_rfl).map (coordsToSpan cols) = sampleD cols hli s hs c := by
+  ext v
+  obtain ⟨z, hz⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).1 v.property
+  have hv : v = ⟨∑ j : Fin n, z j • cols j,
+      Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :=
+    Subtype.ext hz.symm
+  rw [hv, map_idealIter_apply, sampleD_apply_sum]
+  have hof : List.ofFn z = List.ofFn fun j : Fin n => z ⟨n - n + j.val, by omega⟩ :=
+    List.ext_getElem (by simp) fun j hj _ => by simp
+  rw [hof, idealIter_apply_suffix cols hli s hs c z n le_rfl]
+  exact Finset.prod_congr rfl fun j _ => by
+    have hj : (⟨n - n + j.val, by omega⟩ : Fin n) = j := Fin.ext (by simp)
+    simp only [hj]
 
-private theorem gaussianWeight_sub_proj_factor {m n : ℕ}
-    (cols : Fin n → EuclideanSpace ℝ (Fin m)) (s : ℝ) (c : EuclideanSpace ℝ (Fin m))
-    (v : Submodule.span ℤ (Set.range cols)) :
-    gaussianWeight s ((v : EuclideanSpace ℝ (Fin m)) - c) =
-      gaussianWeight s (c - gramSchmidtProj cols c) *
-        gaussianWeight s ((v : EuclideanSpace ℝ (Fin m)) - gramSchmidtProj cols c) := by
-  have hv := Submodule.span_le_restrictScalars ℤ ℝ (Set.range cols) v.property
-  simp only [gaussianWeight, ← Real.exp_add, norm_sq_sub_eq_gramSchmidtProj_add hv c]
-  congr 1; ring
-
-private theorem ratio_pow_le_one {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1) (n : ℕ) :
-    ((1 - ε) / (1 + ε)) ^ n ≤ 1 :=
-  pow_le_one₀ (div_nonneg (by linarith) (by linarith))
-    ((div_le_one (by linarith)).mpr (by linarith))
-
-private theorem closeTo_idealIter_discreteGaussian {m n : ℕ}
-    (cols : Fin n → EuclideanSpace ℝ (Fin m)) (hli : LinearIndependent ℝ cols)
-    [DiscreteTopology (Submodule.span ℤ (Set.range cols))]
-    (s : ℝ) (hs : 0 < s) (c : EuclideanSpace ℝ (Fin m)) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1)
-    (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
-      s / ‖gramSchmidt ℝ cols i‖) :
-    CloseTo ((idealIter cols hli s hs c n).map (coordsToSpan cols))
-      (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range cols)) s hs c)
-      (ENNReal.ofReal (1 - ((1 - ε) / (1 + ε)) ^ n)) := by
-  let L := Submodule.span ℤ (Set.range cols)
-  let P := (idealIter cols hli s hs c n).map (coordsToSpan cols)
-  let A : ℝ := ∏ i : Fin n, s / ‖gramSchmidt ℝ cols i‖
-  let ctrOf (z : Fin n → ℤ) (i : Fin n) : ℝ :=
-    ⟪gramSchmidt ℝ cols i, c - ∑ l : Fin n, if i < l then z l • cols l else 0⟫ /
-      ‖gramSchmidt ℝ cols i‖ ^ 2
-  have hZ_Icc (z : Fin n → ℤ) := idealIter_denom_bounds cols hli s hs hε0 hε1 hη (ctrOf z)
-  have hZ_pos (z : Fin n → ℤ) : 0 < ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-      (s / ‖gramSchmidt ℝ cols i‖) (ctrOf z i) := Finset.prod_pos fun i _ =>
-    ZLattice.gaussianMass_pos _ _ (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hli))) _
-  choose zOf hzOf using fun v : L => (Submodule.mem_span_range_iff_exists_fun ℤ).1 v.property
-  have hPv (v : L) : (P v).toReal = gaussianWeight s ((v : EuclideanSpace ℝ (Fin m)) -
-      gramSchmidtProj cols c) / ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-        (s / ‖gramSchmidt ℝ cols i‖) (ctrOf (zOf v) i) := by
-    have hv_eq : v = ⟨∑ j, zOf v j • cols j,
-        Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :=
-      Subtype.ext (hzOf v).symm
-    conv_lhs => rw [hv_eq]
-    rw [map_idealIter_apply, idealIter_toReal_formula, hzOf v]
-  have hmass_ge : A * (1 - ε) ^ n ≤ ZLattice.gaussianMass L s (gramSchmidtProj cols c) := by
-    have hPsum : Summable fun v : L => (P v).toReal :=
-      ENNReal.summable_toReal (P.tsum_coe ▸ ENNReal.one_ne_top)
-    have hP1 : ∑' v : L, (P v).toReal = 1 := by have h := P.tsum_coe; ennreal_to_real at h; exact h
-    calc A * (1 - ε) ^ n = ∑' v : L, (P v).toReal * (A * (1 - ε) ^ n) := by
-            rw [tsum_mul_right, hP1, one_mul]
-      _ ≤ ∑' v : L, gaussianWeight s ((v : EuclideanSpace ℝ (Fin m)) - gramSchmidtProj cols c) :=
-            (hPsum.mul_right _).tsum_le_tsum (fun v => by
-              rw [hPv v, div_mul_eq_mul_div, div_le_iff₀ (hZ_pos (zOf v))]
-              exact mul_le_mul_of_nonneg_left (hZ_Icc (zOf v)).1 (gaussianWeight_pos _ _).le)
-              (ZLattice.summable_gaussianWeight L s hs _)
-  refine CloseTo.of_le_apply (sub_nonneg.mpr (ratio_pow_le_one hε0 hε1 n)) fun v => ?_
-  rw [sub_sub_cancel]
-  have hreal : ((1 - ε) / (1 + ε)) ^ n * (ZLattice.discreteGaussian L s hs c v).toReal ≤
-      (P v).toReal := by
-    have hmass_eq : ZLattice.gaussianMass L s c =
-        gaussianWeight s (c - gramSchmidtProj cols c) *
-          ZLattice.gaussianMass L s (gramSchmidtProj cols c) := by
-      unfold ZLattice.gaussianMass
-      rw [tsum_congr (gaussianWeight_sub_proj_factor cols s c), tsum_mul_left]
-    rw [ZLattice.discreteGaussian_apply_toReal, hPv v, gaussianWeight_sub_proj_factor cols s c v,
-      hmass_eq, mul_div_mul_left _ _ (gaussianWeight_pos _ _).ne']
-    have hmp := ZLattice.gaussianMass_pos L s hs (gramSchmidtProj cols c)
-    rw [mul_div_assoc', div_le_div_iff₀ hmp (hZ_pos (zOf v)), div_pow,
-      mul_assoc ((1 - ε) ^ n / (1 + ε) ^ n), div_mul_eq_mul_div,
-      div_le_iff₀ (pow_pos (by linarith) n)]
-    have h1 : (1 - ε) ^ n * (∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
-        (s / ‖gramSchmidt ℝ cols i‖) (ctrOf (zOf v) i)) ≤ A * (1 - ε) ^ n * (1 + ε) ^ n := by
-      have := (hZ_Icc (zOf v)).2; nlinarith [pow_nonneg (by linarith : 0 ≤ 1 - ε) n]
-    have h2 : A * (1 - ε) ^ n * (1 + ε) ^ n ≤
-        ZLattice.gaussianMass L s (gramSchmidtProj cols c) * (1 + ε) ^ n :=
-      mul_le_mul_of_nonneg_right hmass_ge (pow_nonneg (by linarith) n)
-    nlinarith [gaussianWeight_pos s ((v : EuclideanSpace ℝ (Fin m)) - gramSchmidtProj cols c)]
-  have hnn : 0 ≤ ((1 - ε) / (1 + ε)) ^ n := pow_nonneg (div_nonneg (by linarith) (by linarith)) n
-  ennreal_to_real using hreal
+/-- Direct total-variation (`CloseTo`) bridge from `sampleDComp` mapped into
+`Submodule.span ℤ (Set.range B)` to the canonical idealized sampler
+`Cslib.Algorithms.LatticeReduction.sampleD`. -/
+theorem closeTo_eval_sampleDComp_sampleD (inp : SampleDInput) {m n : ℕ}
+    (B : Matrix (Fin m) (Fin n) ℤ) (hrows : inp.basis.numRows = m) (hcols : inp.basis.numCols = n)
+    (hmat : ∀ (r : Fin m) (c : Fin n), inp.basis.entry r.val c.val = B r c)
+    (hli : LinearIndependent ℝ fun j : Fin n => WithLp.toLp 2 fun r : Fin m => (B r j : ℝ))
+    (hsSq : 0 < inp.sSq)
+    (hs1 : ∀ j : Fin n, 1 ≤ Real.sqrt (inp.sSq : ℝ) /
+      ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
+    {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
+    (hη : ∀ j : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+      Real.sqrt (inp.sSq : ℝ) /
+        ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
+    (hprec : 8 * (2 * inp.tail + 6) ≤ 2 ^ inp.prec) :
+    let cols : Fin n → EuclideanSpace ℝ (Fin m) := fun j => WithLp.toLp 2 fun r => (B r j : ℝ)
+    let cVec : EuclideanSpace ℝ (Fin m) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+    CloseTo
+      ((ProbComp.eval (sampleDComp inp)).map fun z =>
+        (⟨∑ j : Fin n, z.getD j.val 0 • cols j,
+          Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :
+          Submodule.span ℤ (Set.range cols)))
+      (sampleD cols hli (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
+      (ENNReal.ofReal ((n : ℝ) * sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε)) := by
+  intro cols cVec
+  let s := Real.sqrt (inp.sSq : ℝ)
+  have hs : 0 < s := Real.sqrt_pos.mpr (by exact_mod_cast hsSq)
+  let δ := sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε
+  have hδ0 : 0 ≤ δ := sampleDOneDimErr_nonneg _ _ _ hε0.le hε
+  have hhyb : ∀ (t : ℕ) (ht' : t ≤ n), CloseTo
+      (ProbComp.eval (OracleComp.iterate t (sampleDStep (mkSampleDCtx inp)) []))
+      (idealIter cols hli s hs cVec t ht') (ENNReal.ofReal ((t : ℝ) * δ)) := by
+    intro t
+    induction t with
+    | zero => intro _; simp [idealIter]
+    | succ t ih =>
+      intro ht'
+      rw [OracleComp.iterate_succ, ProbComp.eval_bind, idealIter,
+        show ((t + 1 : ℕ) : ℝ) * δ = (t : ℝ) * δ + δ by push_cast; ring,
+        ENNReal.ofReal_add (mul_nonneg (Nat.cast_nonneg t) hδ0) hδ0]
+      exact (ih (Nat.le_of_succ_le ht')).bind fun coords hcoords => by
+        have hlen := mem_support_idealIter_length cols hli s hs cVec t
+          (Nat.le_of_succ_le ht') coords hcoords
+        have hstep := closeTo_sampleDStep_idealStep inp B hrows hcols hmat hli hsSq hs1 hε0 hε hη
+          hprec (hlen ▸ ht')
+        dsimp only at hstep
+        rwa [show (⟨n - 1 - coords.length, by omega⟩ : Fin n) = ⟨n - 1 - t, by omega⟩ from
+          Fin.ext (by dsimp only; omega)] at hstep
+  have hmap := (hhyb n le_rfl).map (coordsToSpan cols)
+  rw [map_idealIter_eq_sampleD] at hmap
+  dsimp only [sampleDComp]
+  rw [hcols]
+  exact hmap
 
 /-- Total-variation (`CloseTo`) bound for `sampleDComp` mapped into `Submodule.span ℤ (Set.range B)`
 against `ZLattice.discreteGaussian` for any linearly independent `m × n` integer column matrix `B`
@@ -1281,7 +1154,7 @@ theorem closeTo_eval_sampleDComp_discreteGaussian (inp : SampleDInput) {m n : �
     (hsSq : 0 < inp.sSq)
     (hs1 : ∀ j : Fin n, 1 ≤ Real.sqrt (inp.sSq : ℝ) /
       ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
-    (ht : 1 ≤ inp.tail) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
+    {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
     (hη : ∀ j : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       Real.sqrt (inp.sSq : ℝ) /
         ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
@@ -1297,33 +1170,18 @@ theorem closeTo_eval_sampleDComp_discreteGaussian (inp : SampleDInput) {m n : �
         (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
       (ENNReal.ofReal ((n : ℝ) * sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε +
         (1 - ((1 - ε) / (1 + ε)) ^ n))) := by
-  intro cols cVec
-  let s := Real.sqrt (inp.sSq : ℝ)
-  have hs : 0 < s := Real.sqrt_pos.mpr (by exact_mod_cast hsSq)
-  let δ := sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε
-  have hδ0 : 0 ≤ δ := sampleDOneDimErr_nonneg _ _ _ hε0.le hε
-  have hhyb : ∀ t ≤ n, CloseTo
-      (ProbComp.eval (OracleComp.iterate t (sampleDStep (mkSampleDCtx inp)) []))
-      (idealIter cols hli s hs cVec t) (ENNReal.ofReal ((t : ℝ) * δ)) := by
-    intro t
-    induction t with
-    | zero => intro _; simp [idealIter]
-    | succ t ih =>
-      intro ht'
-      rw [OracleComp.iterate_succ, ProbComp.eval_bind, idealIter]
-      have hbind := (ih (Nat.le_of_succ_le ht')).bind fun coords hcoords =>
-        closeTo_sampleDStep_idealStep inp B hrows hcols hmat hli hsSq hs1 ht hε0 hε hη hprec
-          (mem_support_idealIter_length cols hli s hs cVec t (Nat.le_of_succ_le ht') coords
-            hcoords ▸ ht')
-      rwa [← ENNReal.ofReal_add (mul_nonneg (Nat.cast_nonneg t) hδ0) hδ0,
-        show (t : ℝ) * δ + δ = ((t + 1 : ℕ) : ℝ) * δ by push_cast; ring] at hbind
-  have hcomb := ((hhyb n le_rfl).map (coordsToSpan cols)).trans
-    (closeTo_idealIter_discreteGaussian cols hli s hs cVec hε0 (by linarith) hη)
-  have hle1 := ratio_pow_le_one hε0 (by linarith) n
-  rw [← ENNReal.ofReal_add (mul_nonneg (Nat.cast_nonneg n) hδ0) (sub_nonneg.mpr hle1)] at hcomb
-  dsimp only [sampleDComp]
-  rw [hcols]
-  exact hcomb
+  have h1 := closeTo_eval_sampleDComp_sampleD inp B hrows hcols hmat hli hsSq hs1 hε0 hε hη hprec
+  have h2 := sampleD_closeTo_discreteGaussian
+    (fun j : Fin n => WithLp.toLp 2 fun r : Fin m => (B r j : ℝ)) hli
+    (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq))
+    ε hε0 (by linarith) hη (WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ))
+  have hcomb := h1.trans h2
+  have hδ0 : 0 ≤ sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε :=
+    sampleDOneDimErr_nonneg _ _ _ hε0.le hε
+  have hle1 : ((1 - ε) / (1 + ε)) ^ n ≤ 1 :=
+    pow_le_one₀ (div_nonneg (by linarith) (by linarith))
+      ((div_le_one (by linarith)).mpr (by linarith))
+  rwa [← ENNReal.ofReal_add (mul_nonneg (Nat.cast_nonneg n) hδ0) (sub_nonneg.mpr hle1)] at hcomb
 
 /-- Specialization of `closeTo_eval_sampleDComp_discreteGaussian` to an arbitrary lattice `L`
 equipped with a `ℤ`-basis `b : Module.Basis (Fin n) ℤ L` matching the columns of `B`. -/
@@ -1334,11 +1192,10 @@ theorem closeTo_eval_sampleDComp_basis (inp : SampleDInput) {m n : ℕ}
       (b j : EuclideanSpace ℝ (Fin m)) = WithLp.toLp 2 fun r : Fin m => (B r j : ℝ))
     (hrows : inp.basis.numRows = m) (hcols : inp.basis.numCols = n)
     (hmat : ∀ (r : Fin m) (c : Fin n), inp.basis.entry r.val c.val = B r c)
-    (hli : LinearIndependent ℝ fun j : Fin n => WithLp.toLp 2 fun r : Fin m => (B r j : ℝ))
     (hsSq : 0 < inp.sSq)
     (hs1 : ∀ j : Fin n, 1 ≤ Real.sqrt (inp.sSq : ℝ) /
       ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
-    (ht : 1 ≤ inp.tail) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
+    {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
     (hη : ∀ j : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       Real.sqrt (inp.sSq : ℝ) /
         ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖)
@@ -1350,23 +1207,65 @@ theorem closeTo_eval_sampleDComp_basis (inp : SampleDInput) {m n : ℕ}
         (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
       (ENNReal.ofReal ((n : ℝ) * sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε +
         (1 - ((1 - ε) / (1 + ε)) ^ n))) := by
+  have hli : LinearIndependent ℝ fun j : Fin n => WithLp.toLp 2 fun r : Fin m => (B r j : ℝ) := by
+    let G : Matrix (Fin n) (Fin n) ℤ := Bᵀ * B
+    have hdet : G.det ≠ 0 := by
+      intro h0
+      obtain ⟨q, hq0, hGq⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr
+        (show ((Int.castRingHom ℚ).mapMatrix G).det = 0 by rw [← RingHom.map_det, h0, map_zero])
+      let D : ℕ := ∏ j : Fin n, (q j).den
+      have hD0 : (D : ℚ) ≠ 0 :=
+        Nat.cast_ne_zero.mpr (Finset.prod_pos fun j _ => (q j).pos).ne'
+      let c : Fin n → ℤ := fun j => (q j).num * ((D / (q j).den : ℕ) : ℤ)
+      have hc_cast (j : Fin n) : (c j : ℚ) = (D : ℚ) * q j := by
+        have hdiv : ((D / (q j).den : ℕ) : ℚ) * (q j).den = D := by
+          exact_mod_cast Nat.div_mul_cancel (Finset.dvd_prod_of_mem _ (Finset.mem_univ j))
+        rw [← Rat.num_div_den (q j), mul_div_assoc', ← hdiv, mul_right_comm,
+          mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr (q j).pos.ne'), mul_comm]
+        simp only [c, Int.cast_mul, Int.cast_natCast]
+      have hGc : G *ᵥ c = 0 := funext fun i => Int.cast_injective (α := ℚ) <| by
+        simpa [Matrix.mulVec, dotProduct, hc_cast, Finset.mul_sum, mul_left_comm] using
+          congrArg ((D : ℚ) * ·) (congrFun hGq i)
+      have hBc : B *ᵥ c = 0 := funext fun r => mul_self_eq_zero.mp <|
+        (Finset.sum_eq_zero_iff_of_nonneg fun k _ => mul_self_nonneg _).mp (by
+          have hdot : (B *ᵥ c) ⬝ᵥ (B *ᵥ c) = c ⬝ᵥ (G *ᵥ c) := by
+            rw [show G = Bᵀ * B from rfl, ← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec c Bᵀ,
+              Matrix.vecMul_transpose]
+          simpa [dotProduct, hGc] using hdot) r (Finset.mem_univ _)
+      have hc0 := Fintype.linearIndependent_iff.mp b.linearIndependent c (by
+        ext r
+        simpa [WithLp.ofLp_sum, hb, Matrix.mulVec, dotProduct, mul_comm] using
+          congrArg (Int.cast : ℤ → ℝ) (congrFun hBc r))
+      exact hq0 <| funext fun j => mul_left_cancel₀ hD0
+        (by rw [← hc_cast j, hc0 j, Int.cast_zero, Pi.zero_apply, mul_zero])
+    let Bℝ := B.map (Int.castRingHom ℝ)
+    let Gℝ := (Int.castRingHom ℝ).mapMatrix G
+    rw [Fintype.linearIndependent_iff]
+    intro g hg
+    have hBg : Bℝ *ᵥ g = 0 := funext fun r => by
+      simpa [Bℝ, Matrix.mulVec, dotProduct, mul_comm] using
+        congrArg (fun x : EuclideanSpace ℝ (Fin m) => x r) hg
+    have hGg : Gℝ *ᵥ g = 0 := by
+      have hG : Gℝ = Bℝᵀ * Bℝ := Matrix.ext fun i j => by simp [Gℝ, Bℝ, G, Matrix.mul_apply]
+      rw [hG, ← Matrix.mulVec_mulVec, hBg, Matrix.mulVec_zero]
+    have hdetR : IsUnit Gℝ.det :=
+      RingHom.map_det (Int.castRingHom ℝ) G ▸ isUnit_iff_ne_zero.mpr (Int.cast_ne_zero.mpr hdet)
+    have h0 := congrArg (Gℝ⁻¹ *ᵥ ·) hGg
+    rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hdetR, Matrix.one_mulVec,
+      Matrix.mulVec_zero] at h0
+    exact congrFun h0
   have hL : L = Submodule.span ℤ (Set.range fun j : Fin n =>
       WithLp.toLp 2 fun r : Fin m => (B r j : ℝ)) := by
     have hsp := congrArg (Submodule.map L.subtype) b.span_eq
     rw [Submodule.map_top, Submodule.range_subtype, Submodule.map_span, ← Set.range_comp] at hsp
     simpa only [Function.comp_def, Submodule.coe_subtype, hb] using hsp.symm
   subst hL
-  have h := closeTo_eval_sampleDComp_discreteGaussian inp B hrows hcols hmat hli hsSq hs1 ht hε0 hε
+  have h := closeTo_eval_sampleDComp_discreteGaussian inp B hrows hcols hmat hli hsSq hs1 hε0 hε
     hη hprec
-  have hmap : (fun z : List ℤ => ∑ j : Fin n, z.getD j.val 0 • b j) =
-      fun z : List ℤ => (⟨∑ j : Fin n, z.getD j.val 0 •
-          WithLp.toLp 2 fun r : Fin m => (B r j : ℝ),
-        Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :
-        Submodule.span ℤ (Set.range fun j : Fin n =>
-          WithLp.toLp 2 fun r : Fin m => (B r j : ℝ))) := by
-    funext z; ext; simp [hb]
   dsimp only at h ⊢
-  rwa [hmap]
+  rwa [show (fun z : List ℤ => ∑ j : Fin n, z.getD j.val 0 • b j) =
+      coordsToSpan (fun j => WithLp.toLp 2 fun r => (B r j : ℝ)) from
+        funext fun z => Subtype.ext (by simp [coordsToSpan, hb])]
 
 /-- Specialization of `closeTo_eval_sampleDComp_discreteGaussian` to the full-rank column lattice
 `Cslib.Crypto.SIS.MR07.intLattice B` of a nonsingular square integer matrix `B`. -/
@@ -1375,7 +1274,7 @@ theorem closeTo_eval_sampleDComp_intLattice (inp : SampleDInput) {n : ℕ}
     (hmat : ∀ (r c : Fin n), inp.basis.entry r.val c.val = B r c) (hB : B.det ≠ 0)
     (hsSq : 0 < inp.sSq)
     (hs1 : ∀ j : Fin n, 1 ≤ Real.sqrt (inp.sSq : ℝ) / ‖gramSchmidt ℝ (intCol B) j‖)
-    (ht : 1 ≤ inp.tail) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
+    {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2)
     (hη : ∀ j : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       Real.sqrt (inp.sSq : ℝ) / ‖gramSchmidt ℝ (intCol B) j‖)
     (hprec : 8 * (2 * inp.tail + 6) ≤ 2 ^ inp.prec) :
@@ -1402,7 +1301,7 @@ theorem closeTo_eval_sampleDComp_intLattice (inp : SampleDInput) {n : ℕ}
   have : DiscreteTopology (Submodule.span ℤ (Set.range
       fun j : Fin n => WithLp.toLp 2 fun r : Fin n => (B r j : ℝ))) :=
     inferInstanceAs (DiscreteTopology (intLattice B))
-  exact closeTo_eval_sampleDComp_discreteGaussian inp B hrows hcols hmat hli hsSq hs1 ht hε0 hε
+  exact closeTo_eval_sampleDComp_discreteGaussian inp B hrows hcols hmat hli hsSq hs1 hε0 hε
     hη hprec
 
 private theorem sampleDOneDimErr_le_two_mul_half_pow {t : ℕ} (ht : 2 ≤ t) {ε : ℝ}
@@ -1534,7 +1433,7 @@ theorem closeTo_eval_sampleDComp_ofPrecision (basis : IntTable) (center : List �
     omega
   have hbase := closeTo_eval_sampleDComp_discreteGaussian
     (SampleDInput.ofPrecision basis center sSq κ) B hrows hcols hmat hli hsSq
-    (fun j => h1_le.trans (hs j)) (by simp [SampleDInput.ofPrecision, hcols])
+    (fun j => h1_le.trans (hs j))
     hε0 hε (fun j => hη_le.trans (hs j))
     (by simpa [SampleDInput.ofPrecision, hcols, t, prec] using hprec)
   refine hbase.mono (ENNReal.ofReal_le_ofReal ?_)

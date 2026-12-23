@@ -1263,8 +1263,8 @@ section SampleDPolyTimeSection
 
 namespace CslibFrontierTests.Crypto.SampleDPolyTime
 
-open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability
-open InnerProductSpace ZLattice
+open Cslib Cslib.Algorithms.LatticeReduction Cslib.Crypto Cslib.Crypto.SIS.MR07
+open Cslib.LinearAlgebra Cslib.Probability InnerProductSpace ZLattice
 open scoped ENNReal _root_.Matrix
 
 private def mat1 : Matrix (Fin 1) (Fin 1) ℤ := !![2]
@@ -1414,6 +1414,33 @@ private theorem mat2_smoothing_le :
     rw [norm_gs_mat2 j, div_one]
     exact Real.sqrt_le_sqrt (by norm_num)
 
+/-- Direct `closeTo_eval_sampleDComp_sampleD` bridge check on `mat2` (no `DiscreteTopology`
+required) with total error `< 1 / 4` against `Cslib.Algorithms.LatticeReduction.sampleD`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let inp : SampleDInput := ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩
+      let cVec : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z =>
+          (⟨∑ j : Fin 2, z.getD j.val 0 • intCol mat2 j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :
+            Submodule.span ℤ (Set.range (intCol mat2))))
+        (sampleD (intCol mat2) li_mat2
+          (Real.sqrt ((9 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  refine ⟨(2 : ℝ) * sampleDOneDimErr 4 11 1344 ((1 / 2 : ℝ) ^ 5), ?_, ?_⟩
+  · have hpos : (0 : ℝ) ≤ 1 - ((1 - (1 / 2 : ℝ) ^ 5) / (1 + (1 / 2 : ℝ) ^ 5)) ^ 2 := by norm_num
+    linarith [mat2_err_lt_quarter]
+  · refine closeTo_eval_sampleDComp_sampleD
+      ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩ mat2 rfl rfl
+      (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) li_mat2 (by norm_num)
+      (fun j => by
+        change (1 : ℝ) ≤ Real.sqrt ((9 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖
+        rw [norm_gs_mat2 j, div_one]
+        exact Real.one_le_sqrt.mpr (by norm_num))
+      (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+
 /-- Direct `closeTo_eval_sampleDComp_intLattice` check on `mat2` with explicit `det ≠ 0`,
 `ε = (1 / 2) ^ 5`, `tail = 4`, `prec = 11`, `maxTrials = 1344`, total error `< 1 / 4`. -/
 example :
@@ -1435,9 +1462,10 @@ example :
     (fun j => by
       rw [norm_gs_mat2 j, div_one]
       exact Real.one_le_sqrt.mpr (by norm_num))
-    (by decide) (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+    (by positivity) (by norm_num) mat2_smoothing_le (by decide)
 
-/-- Direct `closeTo_eval_sampleDComp_basis` check on `intLattice mat2` via `Module.Basis.span`. -/
+/-- Direct `closeTo_eval_sampleDComp_basis` check on `intLattice mat2` via `Module.Basis.span`
+(without supplying `hli` or `ht`). -/
 example :
     ∃ δ : ℝ, δ < 1 / 4 ∧
       let b : Module.Basis (Fin 2) ℤ (intLattice mat2) :=
@@ -1455,12 +1483,12 @@ example :
   refine closeTo_eval_sampleDComp_basis
     ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩ mat2 (intLattice mat2) b
     (fun j => congrArg Subtype.val (Module.Basis.span_apply (li_mat2.restrict_scalars' ℤ) j))
-    rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) li_mat2 (by norm_num)
+    rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) (by norm_num)
     (fun j => by
       change (1 : ℝ) ≤ Real.sqrt ((9 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖
       rw [norm_gs_mat2 j, div_one]
       exact Real.one_le_sqrt.mpr (by norm_num))
-    (by decide) (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+    (by positivity) (by norm_num) mat2_smoothing_le (by decide)
 
 /-- Rectangular `3 × 2` full-column-rank lattice check via
 `closeTo_eval_sampleDComp_ofPrecision`. -/
