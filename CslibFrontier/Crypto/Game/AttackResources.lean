@@ -54,11 +54,6 @@ retained artifacts and prove that their executions fit the declared budget.
 
 ## Main results
 
-* `Cslib.Crypto.Game.InstalledArtifact.installedBits_perm`: permuting an installed inventory
-  preserves every per-kind description-bit sum.
-* `Cslib.Crypto.Game.AttackResources.generatedProgramBits_of_accountsForExecutedCompiler`:
-  accounting for an executed compiler adds its exact `outputBits` to the base inventory's
-  `generatedProgram` bits, preventing reuse of an existing occurrence.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable_attackResources`: specialize the
   existing finite-to-asymptotic bridge to componentwise attack resources.
 
@@ -328,8 +323,9 @@ namespace CompilerInstallation
 bits`, a `.compiler` occurrence of exact length `bits` is present in `inventory`. For
 `.inlinedIntoProgram bits`, a `.program` occurrence of exact length `bits` is present and no
 separate `.compiler` occurrence is present in `inventory` (multiple non-compiler `.program`
-occurrences remain permitted and are tied to the execution by `Certifies` in
-`AttackResources.AccountsForExecutedCompiler`). -/
+occurrences remain permitted; in `AttackResources.AccountsForExecutedCompiler`, `Certifies`
+receives only `installation` and does not inspect `baseInventory`, `resources.installedArtifacts`,
+or other `.program` occurrences). -/
 @[expose] def IsInInventory (installation : CompilerInstallation)
     (inventory : List InstalledArtifact) : Prop :=
   match installation with
@@ -411,14 +407,17 @@ output views are not added here because their costs already occur in the ledger.
     resources.execution.phases.peakWorkspace = resources.execution.onlineWorkspace
 
 /-- An executed compiler is fully accounted for relative to a model-specific execution
-certificate and pre-compilation `baseInventory`. The certificate receives `installation` alongside
-compiler input/output lengths and the ledger's compiler and compiler-output-copy phases, tying the
+certificate and an explicit pre-compilation `baseInventory`. The certificate receives
+`installation` (not `baseInventory` or `resources.installedArtifacts`) alongside compiler
+input/output lengths and the ledger's compiler and compiler-output-copy phases, tying the
 installation mode and exact encoded length to the actual execution. The installation occurrence
 resides in `baseInventory` (charging either a separate `.compiler` occurrence or a `.program`
 occurrence with no separate `.compiler` entry), and `resources.installedArtifacts` is a permutation
 of `{ kind := .generatedProgram, bits := resources.execution.compiler.outputBits } :: baseInventory`
 (charging the emitted program as a fresh occurrence beyond any existing `.generatedProgram` entries
-in `baseInventory`. Phase costs are bounded by, and not added again to, the overall online
+in `baseInventory`). Callers must fix or externally certify `baseInventory` as the pre-compilation
+inventory; existentially quantifying `baseInventory` collapses the `Perm` requirement back to bare
+membership `∈`. Phase costs are bounded by, and not added again to, the overall online
 aggregates. -/
 @[expose] def AccountsForExecutedCompiler {Certificate : Type*}
     (Certifies : Certificate → CompilerInstallation → ExecutedCompilerResources →

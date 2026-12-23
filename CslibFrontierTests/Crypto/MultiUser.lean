@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -46,11 +47,10 @@ This test module provides checked witnesses for `CslibFrontier.Crypto.Game.Multi
      `IsPPT encBool` or `IsOraclePPT encBool` fails for every `G : List Bool → List Bool` against
      uniform `2 * n`-bit strings (including `G s = s ++ s` at `n₀ = 1`, `ε 1 < 1 / 2`) because a
      fixed-`n₀` finite lookup table is PPT.
-4. **Concrete query-bounded multi-user oracle witnesses and rare-hit `IsOraclePPT` collapse
-   witness** exercising `indistinguishableWithin_muOracleGame` and
-   `indistinguishableWithin_muOracleGame_queries` on a rare-hit oracle (`users = 5`, `n = 6`,
-   `q = 2`, error `5 * (2 / 2^6) < 1`) and refuting `Game.IndistinguishableWithError` instantiated
-   with `IsOraclePPT encBool` at every `ε n₀ < 1`.
+4. **Concrete query-bounded multi-user oracle witness and rare-hit `IsOraclePPT` collapse
+   witness** exercising `indistinguishableWithin_muOracleGame_queries` on a rare-hit oracle
+   (`users = 5`, `n = 6`, `q = 2`, error `5 * (2 / 2^6) < 1`) and refuting
+   `Game.IndistinguishableWithError` instantiated with `IsOraclePPT encBool` at every `ε n₀ < 1`.
 -/
 
 public section
@@ -768,14 +768,8 @@ otherwise. -/
 
 private theorem list_ofFn_all_id_eq_decide (n : ℕ) (b : BitString n) :
     (List.ofFn b).all id = decide (b = fun _ => true) := by
-  by_cases h : b = fun _ => true
-  · subst h
-    simp
-  · rw [decide_eq_false h]
-    simp only [List.all_eq_false, List.mem_ofFn, id_eq, Bool.not_eq_true]
-    by_contra hno
-    push Not at hno
-    exact h (funext fun i => Bool.eq_true_of_not_eq_false (hno (b i) ⟨i, rfl⟩))
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, List.forall_mem_ofFn_iff, id_eq, decide_eq_true_eq, funext_iff]
 
 private theorem eval_rareHitOracle (n : ℕ) (k : List Bool) (req : Unit × List Bool) :
     ProbComp.eval (rareHitOracle n k req) =
@@ -800,39 +794,17 @@ private theorem closeTo_rareHitOracle (n : ℕ) (k : List Bool) (req : Unit × L
   rw [PMF.toOuterMeasure_apply_singleton]
   simp [PMF.uniformOfFintype_apply, BitString]
 
-private theorem closeTo_run_rareHit_of_isQueryBounded {α : Type} (n q : ℕ)
-    {p : FunctionOracleComp Unit α} (hq : p.IsQueryBounded q) :
-    CloseTo (ProbComp.eval (p.run (rareHitOracle n [])))
-      (ProbComp.eval (p.run (nullBitOracle n []))) ((q : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞)) := by
-  induction hq with
-  | pure a m =>
-    simp only [ProbOracleComp.run_pure, ProbComp.eval_pure]
-    exact (CloseTo.refl _).mono zero_le
-  | liftBind req cont m _ ih =>
-    cases req with
-    | inl r =>
-      simp only [Sum.elim_inl, Nat.add_zero]
-      rw [ProbOracleComp.eval_run, ProbOracleComp.eval_run, OracleComp.interpret_bind,
-        OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_query]
-      simp only [OracleComp.sumHandler, ← ProbOracleComp.eval_run, PMF.monad_bind_eq_bind]
-      simpa only [zero_add] using (CloseTo.refl (ProbComp.unifOracle r)).bind fun a _ => ih a
-    | inr req =>
-      simp only [Sum.elim_inr, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-      rw [ProbOracleComp.eval_run, ProbOracleComp.eval_run, OracleComp.interpret_bind,
-        OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_query]
-      simp only [OracleComp.sumHandler, ← ProbOracleComp.eval_run, PMF.monad_bind_eq_bind]
-      simpa only [add_comm] using (closeTo_rareHitOracle n [] req).bind fun a _ => ih a
-
 private theorem singleUser_rareHit_withinQueries :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) rareHitOracle A n))
       (fun A n => ProbComp.eval (singleUserOracleGame (fun _ => pure []) nullBitOracle A n))
       Game.WithinQueries (fun n q => q * ((2 : ℝ≥0) ^ n)⁻¹) := by
   intro n q A hq
-  have hcl := closeTo_run_rareHit_of_isQueryBounded n q hq
+  have hcl := ProbOracleComp.closeTo_run_of_isQueryBounded
+    (rareHitOracle n []) (nullBitOracle n []) hq (closeTo_rareHitOracle n [])
   have hcast : (q : ℝ≥0∞) * (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0∞) =
       ((q * ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    push_cast; rfl
+    simp [ENNReal.coe_mul, ENNReal.coe_inv]
   rw [hcast] at hcl
   simpa only [singleUserOracleGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
     Game.closeTo_iff_advantage_le.mp hcl
@@ -850,30 +822,6 @@ theorem concrete_muOracle_withinQueries_witness :
       Game.WithinQueries (fun n q => ((5 : ℕ) : ℝ≥0) * (q * ((2 : ℝ≥0) ^ n)⁻¹)) ∧
     ((5 : ℕ) : ℝ≥0) * ((2 : ℕ) * ((2 : ℝ≥0) ^ 6)⁻¹) < 1 :=
   ⟨indistinguishableWithin_muOracleGame_queries singleUser_rareHit_withinQueries, by norm_num⟩
-
-/-- Positive witness: `indistinguishableWithin_muOracleGame` directly transfers a reply-capped
-`WithinQueries` bound on `rareHitOracle` vs. `nullBitOracle` via
-`isQueryBounded_muToSingleUserAtSlot` and `replyBound := fun _ _ => 1`. -/
-theorem concrete_muOracle_indistinguishableWithin_witness :
-    Game.IndistinguishableWithin
-      (fun A n =>
-        ProbComp.eval (muOracleGame (fun _ => 5) (fun _ => pure []) rareHitOracle A n))
-      (fun A n =>
-        ProbComp.eval (muOracleGame (fun _ => 5) (fun _ => pure []) nullBitOracle A n))
-      Game.WithinQueries (fun n q => ((5 : ℕ) : ℝ≥0) * (q * ((2 : ℝ≥0) ^ n)⁻¹)) :=
-  indistinguishableWithin_muOracleGame (replyBound := fun _ _ => 1) (fun _ q => q)
-    (fun n _ _ _ r hr => by
-      rw [eval_rareHitOracle, PMF.mem_support_map_iff] at hr
-      rcases hr with ⟨_, _, rfl⟩
-      exact le_rfl)
-    (fun _ _ _ _ r hr => by
-      rw [nullBitOracle, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
-      subst hr
-      exact le_rfl)
-    (fun _ _ _ hA _ _ =>
-      isQueryBounded_muToSingleUserAtSlot (fun _ => 5) (fun _ => pure []) (fun _ => pure [])
-        rareHitOracle nullBitOracle (fun _ _ => 1) hA)
-    singleUser_rareHit_withinQueries
 
 /-- Constant-`k`-query distinguisher querying `((), [])` `k` times (reading 1 bit per reply) and
 returning `true` iff any reply starts with `true`. -/

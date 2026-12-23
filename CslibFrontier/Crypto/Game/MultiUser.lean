@@ -43,8 +43,7 @@ user keys on slots `> slot`:
 * `muToSingleUserAtSlot`: fixed-slot hybrid reduction (`slot : ℕ`), certified `IsOraclePPT` per
   fixed `slot` (`isOraclePPT_muToSingleUserAtSlot`, with oracle machine and polynomial depending on
   `slot`, not uniform in `slot`), preserving query budgets (`isQueryBounded_muToSingleUserAtSlot`),
-  and yielding the triangle-inequality sum bound (`advantage_muOracleGame_le_sum`) and the
-  resource-indexed concrete transfer (`indistinguishableWithin_muOracleGame`); the untruncated
+  and yielding the triangle-inequality sum bound (`advantage_muOracleGame_le_sum`); the untruncated
   fixed-slot hybrid yields the exact `users n * ε n` statistical (unbounded-adversary) transfer of
   `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame_unbounded`) and the
   exact `q -> q` query-bounded statistical transfer
@@ -79,11 +78,10 @@ user keys on slots `> slot`:
   `Cslib.Crypto.advantage_muOracleGame_le_mul_unif`,
   `Cslib.Crypto.advantage_muOracleGame_le_two_mul_dyadic`: concrete `ℝ≥0` hybrid bounds.
 * `Cslib.Crypto.indistinguishableWithError_muOracleGame_unbounded`,
-  `Cslib.Crypto.indistinguishableWithin_muOracleGame`,
   `Cslib.Crypto.indistinguishableWithin_muOracleGame_queries`,
   `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary and
-  query-bounded) concrete transfers, resource-indexed concrete transfer, and asymptotic
-  computational multi-user security transfer from single-user indistinguishability.
+  query-bounded) concrete transfers and asymptotic computational multi-user security transfer from
+  single-user indistinguishability.
 -/
 
 public section
@@ -707,77 +705,6 @@ theorem indistinguishableWithError_muOracleGame_unbounded {Op : Type} {users : �
   refine (Finset.sum_le_sum fun slot _ => hsingle _ trivial n).trans ?_
   simp
 
-private theorem indistinguishableWithin_muOracleGameWith {Op : Type}
-    {SourceResource TargetResource : Type*} {users : ℕ → ℕ}
-    {genReal genIdeal : ℕ → ProbComp (List Bool)}
-    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
-    {cap : ℕ → List Bool → List Bool → List Bool}
-    {SourceWithin : ℕ → SourceResource → (ℕ → List Bool → FunctionOracleComp Op Bool) → Prop}
-    {TargetWithin : ℕ → TargetResource → (ℕ → List Bool → FunctionOracleComp Op Bool) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hcapR : ∀ n, ∀ k ∈ (ProbComp.eval (genReal n)).support, ∀ req,
-      ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, cap n req.2 r = r)
-    (hcapI : ∀ n, ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
-      ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, cap n req.2 r = r)
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ slot < users n,
-      SourceWithin n (mapRes n r)
-        (muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle cap A slot))
-    (hsingle : Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (singleUserOracleGame genReal realOracle A n))
-      (fun A n => ProbComp.eval (singleUserOracleGame genIdeal idealOracle A n))
-      SourceWithin ε) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
-      (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
-      TargetWithin (fun n r => (users n : ℝ≥0) * ε n (mapRes n r)) := by
-  intro n r A hA
-  refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
-    cap A n (hcapR n) (hcapI n)).trans ?_
-  refine (Finset.sum_le_sum fun slot hslot =>
-    hsingle n (mapRes n r) _ (hwithin n r A hA slot (Finset.mem_range.mp hslot))).trans ?_
-  simp
-
-/-- Exact factor-`users n` resource-indexed concrete transfer for interactive multi-user oracle
-games via the fixed-slot hybrid reduction `muToSingleUserAtSlot`.
-
-Warning: do not instantiate `SourceWithin` or `TargetWithin` with asymptotic `IsOraclePPT` or
-unbounded-control halting predicates (`Game.WithinOracleTime`, `Game.WithinTimeAndQueries`), which
-admit `n`-dependent lookup/brute-force machines and collapse pointwise concrete computational
-bounds (#5285). For computational instantiations, `SourceWithin` and `TargetWithin` must bound
-machine description size (control states and work tapes), time, and queries, and `mapRes` must
-charge the `users n - 1` simulated user key samples and oracle evaluations. For query-bounded
-statistical bounds without a reply-length cap, see
-`indistinguishableWithin_muOracleGame_queries`. -/
-theorem indistinguishableWithin_muOracleGame {Op : Type}
-    {SourceResource TargetResource : Type*} {users : ℕ → ℕ}
-    {genReal genIdeal : ℕ → ProbComp (List Bool)}
-    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
-    {replyBound : ℕ → List Bool → ℕ}
-    {SourceWithin : ℕ → SourceResource → (ℕ → List Bool → FunctionOracleComp Op Bool) → Prop}
-    {TargetWithin : ℕ → TargetResource → (ℕ → List Bool → FunctionOracleComp Op Bool) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hboundR : ∀ n, ∀ k ∈ (ProbComp.eval (genReal n)).support, ∀ req,
-      ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
-    (hboundI : ∀ n, ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
-      ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2)
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ slot < users n,
-      SourceWithin n (mapRes n r)
-        (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot))
-    (hsingle : Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (singleUserOracleGame genReal realOracle A n))
-      (fun A n => ProbComp.eval (singleUserOracleGame genIdeal idealOracle A n))
-      SourceWithin ε) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
-      (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
-      TargetWithin (fun n r => (users n : ℝ≥0) * ε n (mapRes n r)) :=
-  indistinguishableWithin_muOracleGameWith mapRes
-    (fun n k hk req r hr => List.take_of_length_le (hboundR n k hk req r hr))
-    (fun n k hk req r hr => List.take_of_length_le (hboundI n k hk req r hr))
-    hwithin hsingle
-
 /-- Exact factor-`users n` statistical `Game.WithinQueries` multi-user transfer (`q -> q`),
 requiring no PPT premises or reply-length bounds on `users`, key generation, or the oracles. -/
 theorem indistinguishableWithin_muOracleGame_queries {Op : Type} {users : ℕ → ℕ}
@@ -791,13 +718,14 @@ theorem indistinguishableWithin_muOracleGame_queries {Op : Type} {users : ℕ �
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
       (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
-      Game.WithinQueries (fun n q => (users n : ℝ≥0) * ε n q) :=
-  indistinguishableWithin_muOracleGameWith (cap := fun _ _ => id) (fun _ q => q)
-    (fun _ _ _ _ _ _ => rfl) (fun _ _ _ _ _ _ => rfl)
-    (fun _ _ _ hA _ _ =>
-      isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle idealOracle
-        (fun _ _ => id) hA)
-    hsingle
+      Game.WithinQueries (fun n q => (users n : ℝ≥0) * ε n q) := by
+  intro n q A hA
+  refine (advantage_muOracleGame_le_sum_with users genReal genIdeal realOracle idealOracle
+    (fun _ _ => id) A n (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)).trans ?_
+  refine (Finset.sum_le_sum fun slot _ =>
+    hsingle n q _ (isQueryBounded_muToSingleUserAtSlotWith users genReal genIdeal realOracle
+      idealOracle (fun _ _ => id) hA)).trans ?_
+  simp
 
 /-- **Asymptotic multi-user oracle hybrid theorem**: single-user indistinguishability implies
 `users n`-user indistinguishability for any unary polynomial-time user count `users : ℕ → ℕ`, via

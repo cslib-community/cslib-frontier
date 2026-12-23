@@ -70,9 +70,10 @@ structure TwoStageControlBudget where
 /-- Finite-control admissibility for a uniform two-stage adversary `A : ℕ → TwoStage I₁ O₁ I₂ O σ`
 under budget `budget : TwoStageControlBudget`:
 
-* Stage 1 (`choose`) is bounded at the active security parameter `k` via `StageControlWithin`: it
-  halts on `(k, i₁)` within `budget.choose.steps` steps with at most `budget.choose.tapes` tapes
-  and `budget.choose.states` control states.
+* Stage 1 (`choose`) is bounded at the active security parameter `k` via `StageControlWithin` with
+  `Admit := fun _ _ => True`: a single `(budget.choose.tapes, budget.choose.states)` machine halts
+  on all `(n, i₁)` (with an unconstrained clock for `n ≠ k`) and halts within `budget.choose.steps`
+  steps on `(k, i₁)` uniformly across every `i₁ : I₁`.
 * Stage 2 (`guess`) is bounded **globally across all security parameters `n : ℕ`** (independent of
   `k`, mirroring `ControlTime.WithinControlProfile`): it halts on every `(n, state, i₂)` within
   `budget.guess.eval |(n, state, i₂)|` steps with at most `budget.guess.tapes` tapes and
