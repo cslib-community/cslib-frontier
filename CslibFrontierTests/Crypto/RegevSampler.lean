@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 import CslibFrontier.Crypto.Computational.Lattice.RegevSampler
 import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
@@ -32,6 +33,9 @@ Non-vacuous `module` client tests for `CslibFrontier.Crypto.Computational.Lattic
 set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
+open Cslib.ForMathlib.ProbabilityTheory (gaussianReal_iUnion_unitIco_le)
+open Cslib.ForMathlib.ZLattice (closeTo_discreteGaussianInt_floor_gaussianReal
+  gaussianMass_dual_intLatticeReal_sub_one_le_half)
 open MeasureTheory Module ProbabilityTheory ZLattice
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open scoped BigOperators ENNReal NNReal RealInnerProductSpace _root_.Matrix
@@ -408,6 +412,23 @@ example (dgs : ProbComp (List ℤ)) (δ_dgs : ℝ) (hδ : 0 ≤ δ_dgs)
     (by norm_num)).mono (ENNReal.ofReal_le_ofReal (by norm_num))
 
 /-! ### 5. Concrete strict-PPT certificates (including `q = 0` boundary) -/
+
+example :
+    IsPPTOn (encProd (encProd encUnary encNat) encRat) encNat
+      (fun p => sampleRoundedGaussian p.1.2 p.2
+        (RoundedGaussianInput.ofPrecision p.1.1 p.1.2 p.2 0).gridBits
+        (RoundedGaussianInput.ofPrecision p.1.1 p.1.2 p.2 0).tail
+        (RoundedGaussianInput.ofPrecision p.1.1 p.1.2 p.2 0).prec
+        (RoundedGaussianInput.ofPrecision p.1.1 p.1.2 p.2 0).maxTrials) := by
+  have hκ := (fst encUnary encNat).comp (fst _ encRat)
+  have hq := (snd encUnary encNat).comp (fst _ encRat)
+  have ha := snd (encProd encUnary encNat) encRat
+  have hinp := computableInPolyTime_roundedGaussianInput_ofPrecision hκ hq ha (const (0 : ℚ))
+  exact isPPTOn_sampleRoundedGaussian hq ha
+    (RoundedGaussianInput.enc_gridBits_polyTime hinp)
+    (RoundedGaussianInput.enc_tail_polyTime hinp)
+    (RoundedGaussianInput.enc_prec_polyTime hinp)
+    (RoundedGaussianInput.enc_maxTrials_polyTime hinp)
 
 example :
     IsPPTOn (encProd (encProd (encProd encUnary encNat) encRat) encRat) encNat
