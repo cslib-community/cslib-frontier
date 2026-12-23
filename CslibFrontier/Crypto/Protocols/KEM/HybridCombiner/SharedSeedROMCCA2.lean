@@ -32,7 +32,7 @@ strict-PPT distinguishers transfer pre- and post-challenge ROM IND-CCA2 security
 expanded keys (`HybridROMINDCCA2`) to compact shared-seed keys (`SharedSeedROMINDCCA2`):
 1. `sharedSeedGToPRG`: reduces the PRG-output vs. uniform-seed hop to `PseudorandomGenerator`.
 2. `sharedSeedGToPQDerive`: reduces PQ `DeriveKeyPair` vs. `GenerateKeyPair`.
-3. `sharedSeedGToRandomScalar`: reduces `Group_T.RandomScalar` vs. uniform exponent sampling
+3. `sharedSeedGToRandomScalar`: reduces `Group_T.RandomScalar` vs. group exponent sampling
    `F.sampleExp`.
 4. `not_sharedSeedROMINDCCA2_constPRG`: checked negative witness refuting `SharedSeedROMINDCCA2`
    when the PRG hypothesis is dropped (constant seed expansion yields advantage `≥ 1 / 2`).

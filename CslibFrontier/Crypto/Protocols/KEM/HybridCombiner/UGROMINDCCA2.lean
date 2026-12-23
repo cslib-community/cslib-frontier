@@ -28,7 +28,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the table-to-cache simulation for `hybridROMSimHandler` (`ROMINDCCA2.lean`),
 the shared Phase-1/Phase-2 bad-event decomposition, and the traditional-leg KDF random-oracle
 pre+post-challenge IND-CCA2 theorem for the universal nominal-group hybrid KEM combiner UG
-(`qsfWordContext`) of [ConnollyBarnesGrubbs2026], Sections 5.4, 6.1.3, and 6.2.1 (commits
+(`qsfWordContext`) of [ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, and 6.2.1 (commits
 `7f5e2c605c22` and PR `#130` `f66e61012992`):
 
 1. **Context-binding and table-to-cache simulation (`simEntryKey`, `simTableToCache`,
@@ -73,7 +73,7 @@ pre+post-challenge IND-CCA2 theorem for the universal nominal-group hybrid KEM c
 ## References
 
 * [D. Connolly, R. Barnes, P. Grubbs, *Hybrid PQ/T Key Encapsulation
-  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.4–5.5, 6.1.3, and 6.2.1
+  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.3 and 5.5, 6.1.3, and 6.2.1
   (commits `7f5e2c605c22` and PR `#130` `f66e61012992`).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], 3rd edition,
   §12.4.4, Theorem 12.22.
@@ -1094,7 +1094,7 @@ private theorem ug_fixed_db_bad_le {F : DecodablePrimeOrderGroupFamily}
       (eval_hybridROMToEncodedGapDH_eq_runWith A n d a b).symm
 
 /-- **Traditional-leg pre+post-challenge ROM IND-CCA2 security for UG**
-([ConnollyBarnesGrubbs2026], Sections 5.4, 6.1.3, and 6.2.1): whenever `F` and `E` satisfy
+([ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, and 6.2.1): whenever `F` and `E` satisfy
 `EncodedGapDH F E setup` (with efficiently computable `elemToSS` defined on non-identity elements)
 and `kemPQ` is efficient and well-formed, the universal nominal-group hybrid combiner using
 `qsfWordContext label` achieves full pre- and post-challenge `HybridROMINDCCA2` security — with no

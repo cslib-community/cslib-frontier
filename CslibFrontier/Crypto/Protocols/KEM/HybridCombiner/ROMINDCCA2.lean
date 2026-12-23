@@ -77,7 +77,7 @@ proof, CG's `C2PRI` extractor, and the headline theorems `EncodedGapDH.ugROMINDC
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2At`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2RealGame`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMCCA2IdealGame`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.HybridROMINDCCA2`: fair-coin pre+post-challenge
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.HybridROMINDCCA2`: two-experiment pre+post-challenge
   lazy-ROM IND-CCA2 games and security notion.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.encodedGapDHOneAdversary`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.HybridROMSimEntry`,
@@ -108,8 +108,8 @@ proof, CG's `C2PRI` extractor, and the headline theorems `EncodedGapDH.ugROMINDC
 ## References
 
 * [D. Connolly, R. Barnes, P. Grubbs, *Hybrid PQ/T Key Encapsulation
-  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.4–5.5, 6.1.3, 6.2.1, and PR `#130` Sections
-  5.7 and 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`).
+  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.3 and 5.5, 6.1.3, 6.2.1, and PR `#130`
+  Sections 5.7 and 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], 3rd edition,
   §12.4.4, Theorem 12.22.
 -/
