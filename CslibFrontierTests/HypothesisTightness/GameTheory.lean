@@ -56,7 +56,7 @@ strictly breaks the conclusion while keeping every remaining hypothesis intact.
     (1 agent, `c = -1`).
   * Note: dropping `hc : ∀ i, 0 < c i` in `isStrongNash_optContract` is already tested in
     `CslibFrontierTests/GameTheory/CombinatorialAgency.lean` and is omitted here.
-  * Drop each of `hΔ`, `ht0`, `ht1`, `hp`, `hq`, `hnash` in `optPayment_le_of_limitedLiability`:
+  * Drop each of `ha`, `ht0`, `ht1`, `hp`, `hq`, `hnash` in `optPayment_le_of_limitedLiability`:
     `optPayment_limitedLiability_drop_marginalContrib_pos`,
     `optPayment_limitedLiability_drop_prob_nonneg`,
     `optPayment_limitedLiability_drop_prob_le_one`,
@@ -449,35 +449,40 @@ theorem optContract_strongEquilibrium_drop_cost_nonneg :
   simp only [a, c, t, ↓reduceIte, Bool.false_eq_true]
   norm_num
 
-/-- Necessity of `hΔ : ∀ i, 0 < marginalContrib t i a` in `optPayment_le_of_limitedLiability`:
-with decreasing `t` (`t T = 1/2`, `t F = 1`, `Δ = -1/2`), `a = T`, `c = -1`, and `(p, q) = (0, 0)`,
-all other hypotheses hold while `optPayment = some 1` with `1 > 0`. -/
+/-- Necessity of `ha : IsNashImplementable t c a` in `optPayment_le_of_limitedLiability`:
+with decreasing `t` (`t T = 1/2`, `t F = 1`, `Δ = -1/2 ≤ 0`), `a = T`, `c = 1`, and
+`(p, q) = (0, 2)`, all other hypotheses hold while `¬ IsNashImplementable t c a` and
+`optPayment t c a = none`, refuting
+`∃ pay, optPayment t c a = some pay ∧ pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i`. -/
 theorem optPayment_limitedLiability_drop_marginalContrib_pos :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
       0 ≤ t a ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ p i) ∧ (∀ i, 0 ≤ q i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
-      ¬ (∀ i, 0 < marginalContrib t i a) ∧
-      optPayment t c a = some pay ∧
-      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      ¬ IsNashImplementable t c a ∧
+      ¬ ∃ pay, optPayment t c a = some pay ∧
+        pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 / 2 else 1
-  let c : Unit → ℝ := fun _ => -1
+  let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => true
   have hΔ : marginalContrib t () a = -1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  have hpay : optPayment t c a = some 1 := by
-    rw [optPayment_eq_some (fun () _ => Or.inr (by rw [hΔ]; norm_num))]
-    simp only [Fintype.sum_unique, a, c, t, hΔ, ↓reduceIte]
-    norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 0, 1, by norm_num [t, a], by norm_num [t, a],
-    fun _ => le_rfl, fun _ => le_rfl,
-    fun () b => by cases b <;> simp only [a, c, zero_mul, add_zero, sub_zero, ↓reduceIte,
-      Bool.false_eq_true] <;> norm_num,
-    fun h => by linarith [h (), hΔ], hpay, ?_⟩
-  simp only [t, a, Fintype.sum_unique, ↓reduceIte]
-  norm_num
+  have hnone : optContract t c a = none :=
+    (optContract_eq_none_iff t c a).mpr ⟨(), rfl, one_ne_zero, by linarith⟩
+  have hpay_none : optPayment t c a = none := by
+    simp only [optPayment_eq, hnone, Option.map_none]
+  refine ⟨t, c, a, fun _ => 0, fun _ => 2, by norm_num [t, a], by norm_num [t, a],
+    fun _ => le_rfl, fun _ => by norm_num,
+    fun () b => by
+      cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
+        Bool.false_eq_true] <;> norm_num,
+    fun h => by
+      rcases h () rfl with hc0 | hpos
+      · norm_num [c] at hc0
+      · linarith,
+    fun ⟨_, hpay, _⟩ => by simp only [hpay_none, reduceCtorEq] at hpay⟩
 
 /-- Necessity of `ht0 : 0 ≤ t a` in `optPayment_le_of_limitedLiability`: with `t T = -1`, `t F = -2`
 (`Δ = 1 > 0`, `t a ≤ 1`), `a = T`, `c = 1`, `p = 2`, `q = 0`, all other hypotheses hold while

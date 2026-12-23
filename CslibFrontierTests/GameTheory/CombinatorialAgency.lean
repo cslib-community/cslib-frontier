@@ -34,10 +34,16 @@ Checked finite examples for `CslibFrontier.GameTheory.Contract.CombinatorialAgen
   `priceOfUnaccountability t (fun _ => 1) = ⊤`.
 * Zero-marginal-contribution boundary witness (2-of-3 majority `t = (0, 0, 1, 1)` on `Fin 3`):
   at `c = 1`, `optContract` and `anonOptPayment` return `none` on `k = 3` (`marginalContrib = 0`),
-  `not_isPureNash_of_marginalContrib_eq_zero` rules out every contract `p : Fin 3 → ℝ`, and
-  `agencyPrincipalUtility` evaluates to `8 = firstBestWelfare` at `v = 10` via pivotal `k = 2`
-  (rather than bogus `10 > 8` via `1 / 0 = 0`); at zero cost `c = 0`, `optContract` returns
+  `not_isPureNash_of_marginalContrib_eq_zero` rules out every contract `p : Fin 3 → ℝ`, pivotal
+  `k = 2` (where inactive agent `2` has `marginalContrib = 0`) is implemented by `some ![1, 1, 0]`
+  and admits `optPayment_le_of_limitedLiability`, `agencyPrincipalUtility` evaluates to
+  `8 = firstBestWelfare` at `v = 10` (rather than bogus `10 > 8` via `1 / 0 = 0`), and
+  `1 ≤ priceOfUnaccountability` holds; at zero cost `c = 0`, `optContract` returns
   `some (fun _ => 0)` without division and implements `allTrue` as a pure Nash equilibrium.
+* Negative-marginal-contribution boundary witness (non-monotone `t(0) = 1 / 2, t(1) = 1 / 4` on
+  `Fin 1`, `c = 1`): `Δ = -1 / 4 < 0` yields `¬ IsNashImplementable`, `optContract = none`,
+  `optPayment = none`, `anonOptPayment = none`, `principalUtility = none`, and
+  `agencyPrincipalUtility = 1 / 2 = firstBestWelfare` at `v = 1`.
 -/
 
 namespace CslibFrontierTests.GameTheory.CombinatorialAgency
@@ -84,7 +90,10 @@ example :
   have hct : countTrue allTrue = 2 := countTrue_true
   have hopt_eq : optContract (andTech 2 (1 / 4)) (fun _ => 1) allTrue = some (fun _ => 8 / 3) := by
     rw [optContract_eq_some (fun i _ => Or.inr (by rw [hmc1 i]; norm_num))]
-    congr 1; funext i; simp only [allTrue, ↓reduceIte, hmc1 i]; norm_num
+    congr 1
+    funext i
+    simp only [allTrue, ↓reduceIte, hmc1 i]
+    norm_num
   refine ⟨hopt_eq, ?_, ?_⟩
   · rw [anon_optPayment (t := andTech 2 (1 / 4)) (f := andProb 2 (1 / 4))
       (andTech_eq 2 (1 / 4)) 1 allTrue,
@@ -149,8 +158,7 @@ example :
     rw [anon_marginalContrib (t := andTech 2 (1 / 4)) (f := andProb 2 (1 / 4))
       (andTech_eq 2 (1 / 4)) ht0, hc_tf]
     norm_num [andProb_eq]
-  have hΔ : ∀ i, tfProfile i = true →
-      zeroSecondCost i = 0 ∨ marginalContrib (andTech 2 (1 / 4)) i tfProfile ≠ 0 := fun i hi => by
+  have himpl : IsNashImplementable (andTech 2 (1 / 4)) zeroSecondCost tfProfile := fun i hi => by
     fin_cases i
     · simp only [Fin.zero_eta]
       exact Or.inr (hmc0 ▸ by norm_num)
@@ -158,7 +166,7 @@ example :
   have hp_fun : p = fun i =>
       if tfProfile i then zeroSecondCost i / marginalContrib (andTech 2 (1 / 4)) i tfProfile
       else 0 :=
-    Option.some.inj (hp_eq.symm.trans (optContract_eq_some hΔ))
+    Option.some.inj (hp_eq.symm.trans (optContract_eq_some himpl))
   have hopt0 : p 0 = 8 := by
     rw [hp_fun]
     simp only [tfProfile, zeroSecondCost, ↓reduceIte, hmc0]
@@ -207,16 +215,9 @@ example :
     · refine Finset.sup'_le ⟨0, Finset.mem_range.mpr (by omega)⟩ _ fun k hk => ?_
       have hkle : k ≤ 2 := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
       interval_cases k <;> norm_num [orProb_eq]
-    · calc
-        (91 : ℝ) / 36 = orProb 2 (1 / 4) 0 * (52 / 9) -
-            (if (0 : ℕ) = 0 then 0 else (0 : ℝ) * 1 * orProb 2 (1 / 4) 0 /
-              (orProb 2 (1 / 4) 0 - orProb 2 (1 / 4) (0 - 1))) := by
-          norm_num [orProb_eq]
-        _ ≤ _ := Finset.le_sup'
-          (fun k => orProb 2 (1 / 4) k * (52 / 9) -
-            if k = 0 then 0 else (k : ℝ) * 1 * orProb 2 (1 / 4) k /
-              (orProb 2 (1 / 4) k - orProb 2 (1 / 4) (k - 1)))
-          (Finset.mem_range.mpr (by decide : 0 < 2 + 1))
+    · refine le_trans ?_ (Finset.le_sup' (s := Finset.range 3) _
+        (Finset.mem_range.mpr (by decide : 0 < 3)))
+      norm_num [orProb_eq]
   refine ⟨?_,
     orTech_pou_le_two (n := 2) (γ := 1 / 4) (by omega) (by norm_num) (by norm_num) zero_lt_one⟩
   calc
@@ -354,9 +355,7 @@ example :
 have `marginalContrib = 0`:
 1. At unit cost `c = 1`, `optContract`, `optPayment`, and `anonOptPayment` return `none` on `k = 3`
    (rather than `0` via `1 / 0 = 0`), no contract `p : Fin 3 → ℝ` implements `allTrue` as a pure
-   Nash equilibrium (`not_isPureNash_of_marginalContrib_eq_zero`), pivotal profile
-   `twoTrue = ![true, true, false]` (`k = 2`, where inactive agent `2` also has
-   `marginalContrib = 0`) is pure-Nash implemented by `some ![1, 1, 0]`, and at `v = 10`
+   Nash equilibrium (`not_isPureNash_of_marginalContrib_eq_zero`), and at `v = 10`
    `agencyPrincipalUtility = 8 = firstBestWelfare` (preventing bogus `10 > 8`).
 2. At zero cost `c = 0`, `optContract` takes the explicit zero-cost branch `some (fun _ => 0)` and
    implements `allTrue` as a pure Nash equilibrium. -/
@@ -364,25 +363,23 @@ example :
     let majProb : ℕ → ℝ := fun k => if 2 ≤ k then 1 else 0
     let majTech : (Fin 3 → Bool) → ℝ := fun a => majProb (countTrue a)
     let allTrue : Fin 3 → Bool := fun _ => true
-    let twoTrue : Fin 3 → Bool := fun i => decide (i.val < 2)
     marginalContrib majTech 0 allTrue = 0 ∧
       optContract majTech (fun _ => 1) allTrue = none ∧
       optPayment majTech (fun _ => 1) allTrue = none ∧
       anonOptPayment majProb 1 3 = none ∧
       (∀ p : Fin 3 → ℝ, ¬ (contractCostGame majTech (fun _ => 1) p).IsPureNash allTrue) ∧
-      (∃ p, optContract majTech (fun _ => 1) twoTrue = some p ∧
-        (contractCostGame majTech (fun _ => 1) p).IsPureNash twoTrue) ∧
       agencyPrincipalUtility majTech (fun _ => 1) 10 = 8 ∧
       firstBestWelfare majTech (fun _ => 1) 10 = 8 ∧
       optContract majTech (fun _ => 0) allTrue = some (fun _ => 0) ∧
       (contractCostGame majTech (fun _ => 0) (fun _ => 0)).IsPureNash allTrue := by
-  intro majProb majTech allTrue twoTrue
+  intro majProb majTech allTrue
+  let twoTrue : Fin 3 → Bool := fun i => decide (i.val < 2)
   have hmc3 : marginalContrib majTech 0 allTrue = 0 := by
-    have ht0 : allTrue 0 = true := rfl
-    rw [anon_marginalContrib (t := majTech) (f := majProb) (fun _ => rfl) ht0, countTrue_true]
+    rw [anon_marginalContrib (t := majTech) (f := majProb) (fun _ => rfl) (rfl : allTrue 0 = true),
+      countTrue_true]
     norm_num [majProb]
   have hnone : optContract majTech (fun _ => 1) allTrue = none :=
-    (optContract_eq_none_iff _ _ _).mpr ⟨0, rfl, one_ne_zero, hmc3⟩
+    (optContract_eq_none_iff _ _ _).mpr ⟨0, rfl, one_ne_zero, hmc3.le⟩
   have hct2 : countTrue twoTrue = 2 := by
     have hf : Finset.univ.filter (fun i : Fin 3 => twoTrue i = true) = {0, 1} := by
       ext i
@@ -393,18 +390,15 @@ example :
     refine Or.inr ?_
     rw [anon_marginalContrib (t := majTech) (f := majProb) (fun _ => rfl) hi, hct2]
     norm_num [majProb]
-  obtain ⟨p2, hp2, _, hn2⟩ := isPureNash_optContract majTech (fun _ => 1) twoTrue himpl2
-    (fun _ => zero_le_one)
   have hfb : firstBestWelfare majTech (fun _ => 1) 10 = 8 := by
     rw [firstBestWelfare_anon (t := majTech) (f := majProb) (fun _ => rfl)]
     apply le_antisymm
     · refine Finset.sup'_le ⟨0, Finset.mem_range.mpr (by omega)⟩ _ fun k hk => ?_
       have hkle : k ≤ 3 := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
       interval_cases k <;> norm_num [majProb]
-    · calc
-        (8 : ℝ) = majProb 2 * 10 - (2 : ℝ) * 1 := by norm_num [majProb]
-        _ ≤ _ := Finset.le_sup' (fun k => majProb k * 10 - (k : ℝ) * 1)
-          (Finset.mem_range.mpr (by decide : 2 < 3 + 1))
+    · refine le_trans ?_ (Finset.le_sup' (s := Finset.range 4) _
+        (Finset.mem_range.mpr (by decide : 2 < 4)))
+      norm_num [majProb]
   have hag : agencyPrincipalUtility majTech (fun _ => 1) 10 = 8 := by
     apply le_antisymm
     · exact (agencyPrincipalUtility_le_firstBestWelfare majTech (fun _ => 1)
@@ -413,22 +407,150 @@ example :
     · obtain ⟨u, hu_eq, hu_le⟩ :=
         principalUtility_le_agencyPrincipalUtility majTech (fun _ => 1) himpl2 10
       have hpu2 : principalUtility majTech (fun _ => 1) twoTrue 10 = some 8 := by
-        rw [principalUtility_eq, anon_optPayment (t := majTech) (f := majProb) (fun _ => rfl),
-          hct2]
+        rw [principalUtility_eq, anon_optPayment (t := majTech) (f := majProb) (fun _ => rfl), hct2]
         dsimp only [majTech]
         rw [hct2]
         norm_num [majProb, anonOptPayment_eq, Option.map_some]
-      have : u = 8 := Option.some.inj (hu_eq.symm.trans hpu2)
-      linarith
+      linarith [Option.some.inj (hu_eq.symm.trans hpu2)]
   have hzero_eq : optContract majTech (fun _ => 0) allTrue = some (fun _ => 0) := by
     rw [optContract_eq_some (fun _ _ => Or.inl rfl)]
     simp only [zero_div, ite_self]
   obtain ⟨pz, hpz, _, hnz⟩ := isPureNash_optContract majTech (fun _ => 0) allTrue
     (fun _ _ => Or.inl rfl) (fun _ => le_rfl)
-  have hpz0 : pz = fun _ => 0 := Option.some.inj (hpz.symm.trans hzero_eq)
   exact ⟨hmc3, hnone, by simp only [optPayment_eq, hnone, Option.map_none],
     by norm_num [majProb, anonOptPayment_eq],
     fun p => not_isPureNash_of_marginalContrib_eq_zero p (i := 0) rfl hmc3 zero_lt_one,
-    ⟨p2, hp2, hn2⟩, hag, hfb, hzero_eq, hpz0 ▸ hnz⟩
+    hag, hfb, hzero_eq, Option.some.inj (hpz.symm.trans hzero_eq) ▸ hnz⟩
+
+/-- On the pivotal `k = 2` profile `twoTrue = ![true, true, false]` of 2-of-3 majority (where
+inactive agent `2` has `marginalContrib majTech 2 twoTrue = 0`), `optContract` evaluates to
+`some (fun i => if i.val < 2 then 1 else 0)` and implements `twoTrue` as a pure Nash equilibrium,
+`optPayment_le_of_limitedLiability` applies directly under `IsNashImplementable` (certifying that
+every limited-liability contract `(p, q)` Nash-implementing `twoTrue` incurs expected payment at
+least `2`), and `one_le_priceOfUnaccountability` applies without strict monotonicity. -/
+example :
+    let majProb : ℕ → ℝ := fun k => if 2 ≤ k then 1 else 0
+    let majTech : (Fin 3 → Bool) → ℝ := fun a => majProb (countTrue a)
+    let twoTrue : Fin 3 → Bool := fun i => decide (i.val < 2)
+    let pTwo : Fin 3 → ℝ := fun i => if i.val < 2 then 1 else 0
+    marginalContrib majTech 2 twoTrue = 0 ∧
+      optContract majTech (fun _ => 1) twoTrue = some pTwo ∧
+      (contractCostGame majTech (fun _ => 1) pTwo).IsPureNash twoTrue ∧
+      (∀ p q : Fin 3 → ℝ, (∀ i, 0 ≤ p i) → (∀ i, 0 ≤ q i) →
+        (∀ i b, (if twoTrue i then (1 : ℝ) else 0) -
+            (p i * majTech twoTrue + q i * (1 - majTech twoTrue)) ≤
+          (if b then 1 else 0) -
+            (p i * majTech (Function.update twoTrue i b) +
+              q i * (1 - majTech (Function.update twoTrue i b)))) →
+        2 ≤ majTech twoTrue * ∑ i, p i + (1 - majTech twoTrue) * ∑ i, q i) ∧
+      1 ≤ priceOfUnaccountability majTech (fun _ => 1) := by
+  intro majProb majTech twoTrue pTwo
+  have hct2 : countTrue twoTrue = 2 := by
+    have hf : Finset.univ.filter (fun i : Fin 3 => twoTrue i = true) = {0, 1} := by
+      ext i
+      fin_cases i <;> decide
+    rw [countTrue_eq, hf]
+    decide
+  have hmc2_inactive : marginalContrib majTech 2 twoTrue = 0 := by
+    have hupd_t : Function.update twoTrue 2 true = fun _ => true := funext fun i => by
+      fin_cases i <;> decide
+    have hupd_f : Function.update twoTrue 2 false = twoTrue :=
+      Function.update_eq_self_iff.mpr (by decide)
+    rw [marginalContrib_eq, hupd_t, hupd_f]
+    dsimp only [majTech]
+    rw [countTrue_true, hct2]
+    norm_num [majProb]
+  have himpl2 : IsNashImplementable majTech (fun _ => 1) twoTrue := fun i hi => by
+    refine Or.inr ?_
+    rw [anon_marginalContrib (t := majTech) (f := majProb) (fun _ => rfl) hi, hct2]
+    norm_num [majProb]
+  have hopt2 : optContract majTech (fun _ => 1) twoTrue = some pTwo := by
+    rw [optContract_eq_some himpl2]
+    congr 1
+    funext i
+    by_cases hi : i.val < 2
+    · rw [anon_marginalContrib (t := majTech) (f := majProb) (fun _ => rfl) (decide_eq_true hi),
+        hct2]
+      simp only [twoTrue, pTwo, hi, decide_true, ↓reduceIte, majProb]
+      norm_num
+    · simp only [twoTrue, pTwo, hi, decide_false, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨p2, hp2, _, hn2⟩ := isPureNash_optContract majTech (fun _ => 1) twoTrue himpl2
+    (fun _ => zero_le_one)
+  have hmaj2 : majTech twoTrue = 1 := by
+    dsimp only [majTech]
+    rw [hct2]
+    norm_num [majProb]
+  refine ⟨hmc2_inactive, hopt2, Option.some.inj (hp2.symm.trans hopt2) ▸ hn2,
+    fun p q hp hq hnash => ?_, ?_⟩
+  · obtain ⟨pay, hpay, hle⟩ := optPayment_le_of_limitedLiability majTech (fun _ => 1) twoTrue
+      himpl2 (hmaj2 ▸ zero_le_one) hmaj2.le hp hq hnash
+    have hpay2 : optPayment majTech (fun _ => 1) twoTrue = some 2 := by
+      rw [anon_optPayment (t := majTech) (f := majProb) (fun _ => rfl), hct2]
+      norm_num [majProb, anonOptPayment_eq]
+    linarith [Option.some.inj (hpay.symm.trans hpay2)]
+  · exact one_le_priceOfUnaccountability majTech (fun _ => 1)
+      (fun a => by dsimp [majTech, majProb]; split_ifs <;> norm_num)
+      ⟨twoTrue, by rw [hmaj2]; norm_num⟩ (fun _ => zero_le_one)
+
+/-! ### Negative-marginal-contribution boundary witness (non-monotone technology) -/
+
+/-- Under a non-monotone 1-agent technology (`t(0) = 1 / 2`, `t(1) = 1 / 4`, so `Δ = -1 / 4 < 0`)
+at positive effort cost `c = 1 > 0`, `allTrue` is not Nash-implementable (`¬ IsNashImplementable`)
+and `optContract`, `optPayment`, `anonOptPayment`, and `principalUtility` all return `none` (ruling
+out negative payment `optPayment = some (-1)` and bogus `principalUtility = some (5 / 4) > 1 / 2`),
+while `agencyPrincipalUtility = 1 / 2 = firstBestWelfare` at `v = 1`. -/
+example :
+    let decProb : ℕ → ℝ := fun k => if k = 0 then 1 / 2 else 1 / 4
+    let decTech : (Fin 1 → Bool) → ℝ := fun a => decProb (countTrue a)
+    let allTrue : Fin 1 → Bool := fun _ => true
+    marginalContrib decTech 0 allTrue = -1 / 4 ∧
+      ¬ IsNashImplementable decTech (fun _ => 1) allTrue ∧
+      optContract decTech (fun _ => 1) allTrue = none ∧
+      optPayment decTech (fun _ => 1) allTrue = none ∧
+      anonOptPayment decProb 1 1 = none ∧
+      principalUtility decTech (fun _ => 1) allTrue 1 = none ∧
+      agencyPrincipalUtility decTech (fun _ => 1) 1 = 1 / 2 ∧
+      firstBestWelfare decTech (fun _ => 1) 1 = 1 / 2 := by
+  intro decProb decTech allTrue
+  have hmc : marginalContrib decTech 0 allTrue = -1 / 4 := by
+    have ht0 : allTrue 0 = true := rfl
+    rw [anon_marginalContrib (t := decTech) (f := decProb) (fun _ => rfl) ht0, countTrue_true]
+    norm_num [decProb]
+  have hnot_impl : ¬ IsNashImplementable decTech (fun _ => 1) allTrue := by
+    intro himpl
+    rcases himpl 0 rfl with hc0 | hpos
+    · norm_num at hc0
+    · linarith
+  have hnone : optContract decTech (fun _ => 1) allTrue = none :=
+    (optContract_eq_none_iff _ _ _).mpr ⟨0, rfl, one_ne_zero, by linarith⟩
+  have hpay_none : optPayment decTech (fun _ => 1) allTrue = none := by
+    simp only [optPayment_eq, hnone, Option.map_none]
+  have hpu_none : principalUtility decTech (fun _ => 1) allTrue 1 = none := by
+    simp only [principalUtility_eq, hpay_none, Option.map_none]
+  have hfb : firstBestWelfare decTech (fun _ => 1) 1 = 1 / 2 := by
+    rw [firstBestWelfare_anon (t := decTech) (f := decProb) (fun _ => rfl)]
+    apply le_antisymm
+    · refine Finset.sup'_le ⟨0, Finset.mem_range.mpr (by omega)⟩ _ fun k hk => ?_
+      have hkle : k ≤ 1 := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+      interval_cases k <;> norm_num [decProb]
+    · refine le_trans ?_ (Finset.le_sup' (s := Finset.range 2) _
+        (Finset.mem_range.mpr (by decide : 0 < 2)))
+      norm_num [decProb]
+  have hag : agencyPrincipalUtility decTech (fun _ => 1) 1 = 1 / 2 := by
+    apply le_antisymm
+    · exact (agencyPrincipalUtility_le_firstBestWelfare decTech (fun _ => 1)
+        (fun a => by dsimp [decTech, decProb]; split_ifs <;> norm_num)
+        (fun _ => zero_le_one) 1).trans_eq hfb
+    · obtain ⟨u, hu_eq, hu_le⟩ := principalUtility_le_agencyPrincipalUtility decTech (fun _ => 1)
+        (isNashImplementable_false decTech (fun _ => 1)) 1
+      have hpu0 : principalUtility decTech (fun _ => 1) (fun _ => false) 1 = some (1 / 2) := by
+        simp only [principalUtility_eq, optPayment_false, Option.map_some, sub_zero]
+        dsimp only [decTech]
+        rw [countTrue_false]
+        norm_num [decProb]
+      have : u = 1 / 2 := Option.some.inj (hu_eq.symm.trans hpu0)
+      linarith
+  exact ⟨hmc, hnot_impl, hnone, hpay_none, by norm_num [decProb, anonOptPayment_eq],
+    hpu_none, hag, hfb⟩
 
 end CslibFrontierTests.GameTheory.CombinatorialAgency
