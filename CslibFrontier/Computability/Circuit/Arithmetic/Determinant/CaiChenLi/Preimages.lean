@@ -56,16 +56,6 @@ lemma sum_cclT_erase2_const {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     show n - 2 - 1 - 1 = n - 4 by omega, nsmul_eq_mul, Nat.cast_sub (by omega : 4 ≤ n),
     Nat.cast_ofNat]
 
-private lemma cclH_both_swap_eq {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n)
-    {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
-    cclH K n d (cclZ0 hn, x) (y, cclZ0 hn) = cclH K n d (cclZ0 hn, cclZ0 hn) (y, x) := by
-  have h1 : ¬(cclZ0 hn = y ∨ x = cclZ0 hn) :=
-    not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), fun e => hx (congrArg Fin.val e)⟩
-  have h2 : ¬(cclZ0 hn = y ∨ cclZ0 hn = x) :=
-    not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), fun e => hx (congrArg Fin.val e.symm)⟩
-  rw [cclH_eq_minor, cclH_eq_minor, ite_eq_right h1, ite_eq_right h2,
-    Finset.pair_comm x (cclZ0 hn)]
-
 private lemma cclH_one_both {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
     cclH K n 1 (cclZ0 hn, cclZ0 hn) (x, y) =
@@ -176,9 +166,7 @@ private lemma cclH_one_0x {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
         if c.val = 1 ∨ c'.val = 1 then m - 1 else (m - 2) * s + 1
       else if r'.val = 1 ∨ c.val = 1 ∨ c'.val = 1 then 2 else 2 * s := by
   intro s m
-  have hm := (cclMinor_mem_left_coeff (K := K) hn hr' hc hc' hcc).2.1
-  dsimp only at hm
-  rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hr' (congrArg Fin.val e.symm), hcc⟩), hm]
+  rw [(cclH_mem_left_coeff (K := K) hn hc hr' hc' hcc).2.1]
   by_cases hxy : r' = c ∨ r' = c'
   · rw [ite_eq_left hxy, ite_eq_left hxy, cclElem_one_sdiff hn (cclPair_sub_S hc hc'),
       Finset.card_pair hcc]
@@ -215,31 +203,24 @@ private lemma cclH_one_pos {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
   rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨hrr, hcc⟩), hm, cclAPS_coeff_one_eq hn,
     cclAPS_coeff_zero hn, cclElem_zero_sdiff hn U, cclElem_one_sdiff hn hUS,
     cclElem_two_sdiff hn hUS]
+  have hUc : U.card = 2 + k := by
+    have hi := Finset.card_sdiff_add_card_inter ({r, r'} : Finset (Fin n)) {c, c'}
+    have hu := Finset.card_union_add_card_inter ({r, r'} : Finset (Fin n)) {c, c'}
+    rw [Finset.card_pair hrr] at hi
+    rw [Finset.card_pair hrr, Finset.card_pair hcc] at hu
+    exact Nat.add_right_cancel (hu.trans (by rw [add_assoc, hi]))
   by_cases hk0 : k = 0
-  · have hUc : U.card = 2 := by
-      have hsub : ({r, r'} : Finset (Fin n)) ⊆ {c, c'} :=
-        Finset.sdiff_eq_empty_iff_subset.1 (Finset.card_eq_zero.1 hk0)
-      rw [show U = {c, c'} from Finset.union_eq_right.2 hsub, Finset.card_pair hcc]
-    rw [ite_eq_left hk0, ite_eq_left hk0, hUc]
+  · rw [ite_eq_left hk0, ite_eq_left hk0, hUc, hk0]
     by_cases hh : cclZ1Idx hn ∈ U
-    · simp only [hh, ↓reduceIte, show (2 : ℕ) - 1 = 1 from rfl, Nat.cast_one,
+    · simp only [hh, ↓reduceIte, show (2 + 0 : ℕ) - 1 = 1 from rfl, Nat.cast_one,
         show (1 : ℕ) + 1 = 2 from rfl, Nat.choose_self, m, c2, s]; ring
-    · simp only [hh, ↓reduceIte, Nat.cast_ofNat,
+    · simp only [hh, ↓reduceIte, Nat.add_zero, Nat.cast_ofNat,
         show (2 : ℕ) + 1 = 3 from rfl, show (3 : ℕ).choose 2 = 3 by decide, m, c2, s]
   · by_cases hk1 : k = 1
-    · have hUc : U.card = 3 := by
-        have hi := Finset.card_sdiff_add_card_inter ({r, r'} : Finset (Fin n)) {c, c'}
-        have hu := Finset.card_union_add_card_inter ({r, r'} : Finset (Fin n)) {c, c'}
-        rw [Finset.card_pair hrr, Finset.card_pair hcc] at hu
-        rw [Finset.card_pair hrr, Finset.inter_comm] at hi
-        change k + (({c, c'} : Finset (Fin n)) ∩ {r, r'}).card = 2 at hi
-        change U.card + (({r, r'} : Finset (Fin n)) ∩ {c, c'}).card = 2 + 2 at hu
-        rw [Finset.inter_comm] at hu
-        omega
-      rw [ite_eq_right hk0, ite_eq_right hk0, ite_eq_left hk1, ite_eq_left hk1, hUc]
+    · rw [ite_eq_right hk0, ite_eq_right hk0, ite_eq_left hk1, ite_eq_left hk1, hUc, hk1]
       by_cases hh : cclZ1Idx hn ∈ U
-      · simp only [hh, ↓reduceIte, Nat.cast_ofNat, m, s]; ring
-      · simp only [hh, ↓reduceIte, Nat.cast_ofNat, m, s]
+      · simp only [hh, ↓reduceIte, Nat.reduceAdd, Nat.cast_ofNat, m, s]; ring
+      · simp only [hh, ↓reduceIte, Nat.reduceAdd, Nat.cast_ofNat, m, s]
     · rw [ite_eq_right hk0, ite_eq_right hk0, ite_eq_right hk1, ite_eq_right hk1]
 
 /-- Order-2 entry formula for `cclH K n 2 (0, c) (r', c')`. -/
@@ -254,9 +235,7 @@ lemma cclH_two_0x {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       else
         4 * (if r'.val = 1 ∨ c.val = 1 ∨ c'.val = 1 then m - 2 else (m - 3) * s + 1) := by
   intro s m c2
-  have hm := (cclMinor_mem_left_coeff (K := K) hn hr' hc hc' hcc).2.2
-  dsimp only at hm
-  rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hr' (congrArg Fin.val e.symm), hcc⟩), hm]
+  rw [(cclH_mem_left_coeff (K := K) hn hc hr' hc' hcc).2.2]
   by_cases hxy : r' = c ∨ r' = c'
   · rw [ite_eq_left hxy, ite_eq_left hxy, cclElem_two_sdiff hn (cclPair_sub_S hc hc'),
       Finset.card_pair hcc]
@@ -275,9 +254,7 @@ lemma cclH_two_0x {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       have hnot : r' ∉ ({c, c'} : Finset (Fin n)) := fun h =>
         (Finset.mem_insert.1 h).elim (fun e => hxy (Or.inl e))
           (fun e => hxy (Or.inr (Finset.mem_singleton.1 e)))
-      have hun : ({r'} ∪ {c, c'} : Finset (Fin n)) = insert r' {c, c'} := by
-        ext w; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
-      rw [hun, Finset.card_insert_of_notMem hnot, Finset.card_pair hcc]
+      rw [Finset.singleton_union, Finset.card_insert_of_notMem hnot, Finset.card_pair hcc]
     rw [cclElem_one_sdiff hn hUS, hUc]
     have hiff := cclZ1Idx_mem_union_pair_iff hn r' c c'
     by_cases h1 : r'.val = 1 ∨ c.val = 1 ∨ c'.val = 1

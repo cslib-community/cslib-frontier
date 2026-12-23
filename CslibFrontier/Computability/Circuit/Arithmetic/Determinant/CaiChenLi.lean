@@ -75,30 +75,6 @@ open Cslib.Circuits.Arithmetic.CaiChenLi.Internal
 
 /-! ### Section 1: General Hessian identities and tangent-space determinant bound -/
 
-/-- Base change of a determinantal representation of `(genericMatrix K n).permanent` along `φ`. -/
-private theorem permanent_eq_det_map {K L : Type*} [CommRing K] [CommRing L] {n m : ℕ}
-    (φ : K →+* L) (h : HasDeterminantalRepresentation (genericMatrix K n).permanent m) :
-    ∃ A : Matrix (Fin m) (Fin m) (MvPolynomial (Fin n × Fin n) L),
-      (∀ i j, (A i j).totalDegree ≤ 1) ∧
-        (Matrix.mvPolynomialX (Fin n) (Fin n) L).permanent = A.det := by
-  obtain ⟨A, hA, hdet⟩ := h
-  let f : MvPolynomial (Fin (n * n)) K →+* MvPolynomial (Fin n × Fin n) L :=
-    (rename finProdFinEquiv.symm).toRingHom.comp (MvPolynomial.map φ)
-  refine ⟨A.map f, fun i j => ?_, ?_⟩
-  · exact (totalDegree_rename_le _ _).trans
-      ((Finset.sup_mono (MvPolynomial.support_map_subset φ (A i j))).trans (hA i j))
-  · have hdet' : (A.map f).det = f (genericMatrix K n).permanent := by
-      rw [← hdet]
-      exact (f.map_det A).symm
-    rw [hdet', Matrix.permanent, Matrix.permanent, map_sum]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    rw [map_prod]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [f, RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
-      genericMatrix, Matrix.of_apply, map_X, rename_X, Equiv.symm_apply_apply,
-      Matrix.mvPolynomialX_apply]
-
-
 /-- Basis matrix whose rows span `ker (fun v => dotProduct g v)` when `g p₀ ≠ 0`. -/
 private noncomputable def kerBasis {σ L : Type*} [Field L] [DecidableEq σ] (g : σ → L) (p₀ : σ) :
     Matrix {p : σ // p ≠ p₀} σ L :=
@@ -242,27 +218,16 @@ private theorem rank_hessian_zero_row_col_le {κ τ L : Type*} [Field L] [Fintyp
         simp only [E, Matrix.of_apply, show a ≠ s.val from fun h => ha (h ▸ s.prop),
           ↓reduceIte, zero_mul]).symm
   have hScard : Fintype.card S = 2 * Fintype.card κ - 2 := by
-    let e : S ≃ {r : κ // r ≠ z} ⊕ {c : κ // c ≠ z} :=
-      { toFun := fun ⟨⟨r, c⟩, h⟩ =>
-          if hr : r = z then Sum.inr ⟨c, h.elim And.right fun h' => absurd hr h'.2⟩
-          else Sum.inl ⟨r, hr⟩
-        invFun := Sum.elim (fun r => ⟨(r.val, z), Or.inr ⟨rfl, r.prop⟩⟩)
-          (fun c => ⟨(z, c.val), Or.inl ⟨rfl, c.prop⟩⟩)
-        left_inv := fun ⟨⟨r, c⟩, h⟩ => by
-          dsimp only
-          split_ifs with hr
-          · subst hr; rcases h with ⟨_, hc⟩ | ⟨_, hne⟩
-            · rfl
-            · exact (hne rfl).elim
-          · rcases h with ⟨heq, _⟩ | ⟨rfl, _⟩
-            · exact (hr heq).elim
-            · rfl
-        right_inv := fun x => by
-          rcases x with ⟨r, hr⟩ | ⟨c, hc⟩
-          · simp only [Sum.elim_inl, hr, ↓reduceDIte]
-          · simp only [Sum.elim_inr, ↓reduceDIte] }
-    rw [Fintype.card_congr e, Fintype.card_sum, Fintype.card_subtype_compl,
-      Fintype.card_subtype_eq]
+    rw [Fintype.card_subtype_or_disjoint _ _ (fun _ h1 h2 a ha => (h2 a ha).2 (h1 a ha).1)]
+    have h1 : Fintype.card {a : κ × κ // a.1 = z ∧ a.2 ≠ z} = Fintype.card κ - 1 := by
+      rw [Fintype.card_congr (Equiv.subtypeProdEquivProd (p := (· = z)) (q := (· ≠ z))),
+        Fintype.card_prod, Fintype.card_subtype_eq, Fintype.card_subtype_compl,
+        Fintype.card_subtype_eq, one_mul]
+    have h2 : Fintype.card {a : κ × κ // a.2 = z ∧ a.1 ≠ z} = Fintype.card κ - 1 := by
+      rw [Fintype.card_congr ((Equiv.subtypeEquivRight fun _ => and_comm).trans
+          (Equiv.subtypeProdEquivProd (p := (· ≠ z)) (q := (· = z)))),
+        Fintype.card_prod, Fintype.card_subtype_compl, Fintype.card_subtype_eq, mul_one]
+    rw [h1, h2]
     omega
   rw [hprod]
   exact ((Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)).trans
@@ -873,6 +838,7 @@ private lemma ccl_shift_and_lift_rels {K : Type*} [Field K] {n : ℕ} (hn : 4 �
   let lamR : R := (hden (Sum.inr ())).choose
   have hvR_eq (p) : ι (vR p) = ι d * v p :=
     (hden (Sum.inl p)).choose_spec.trans (Algebra.smul_def d (v p))
+  have hvR_fun : ι ∘ vR = ι d • v := funext hvR_eq
   have hlamR_eq : ι lamR = ι d * lam :=
     (hden (Sum.inr ())).choose_spec.trans (Algebra.smul_def d lam)
   have hvR_ne : ∃ p, vR p ≠ 0 := by
@@ -881,26 +847,16 @@ private lemma ccl_shift_and_lift_rels {K : Type*} [Field K] {n : ℕ} (hn : 4 �
     exact hv_ne (funext fun p =>
       (mul_eq_zero.mp (by rw [← hvR_eq p, h p, map_zero])).resolve_left hιd_ne)
   have hdot_F : dotProduct gF (ι ∘ vR) = 0 := by
-    rw [dotProduct, show (∑ p, gF p * (ι ∘ vR) p) = ι d * dotProduct gF v by
-      rw [dotProduct, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun p _ => by
-        change gF p * ι (vR p) = ι d * (gF p * v p)
-        rw [hvR_eq p]
-        ring, hdot, mul_zero]
-  have hmul_F : HF.mulVec (ι ∘ vR) = ι lamR • gF := funext fun a => by
-    have ha := congrFun hmul a
-    simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, Function.comp_apply,
-      hvR_eq, hlamR_eq] at ha ⊢
-    rw [show (∑ b, HF a b * (ι d * v b)) = ι d * ∑ b, HF a b * v b by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun b _ => by ring, ha]
-    ring
+    rw [hvR_fun, dotProduct_smul, hdot, smul_zero]
+  have hmul_F : HF.mulVec (ι ∘ vR) = ι lamR • gF := by
+    rw [hvR_fun, Matrix.mulVec_smul, hmul, smul_smul, hlamR_eq]
   obtain ⟨hdot_PS, hmul_PS⟩ := (ccl_lift_rels_to_ps hn vR lamR).imp (· hdot_F) (· hmul_F)
   obtain ⟨m, p₁, wR, hwR_spec, hnz⟩ := ccl_poly_min_trailing_shift vR hvR_ne
-  have hvPS_eq (p) : (φ ∘ vR) p = PowerSeries.X ^ m * (φ ∘ wR) p := by
-    change φ (vR p) = PowerSeries.X ^ m * φ (wR p)
-    rw [hwR_spec p, map_mul, map_pow,
-      show φ Polynomial.X = PowerSeries.X from Polynomial.coe_X]
+  have hvPS_fun : φ ∘ vR = (PowerSeries.X : PowerSeries (RatFunc K)) ^ m • (φ ∘ wR) :=
+    funext fun p => by
+      change φ (vR p) = PowerSeries.X ^ m * φ (wR p)
+      rw [hwR_spec p, map_mul, map_pow,
+        show φ Polynomial.X = PowerSeries.X from Polynomial.coe_X]
   refine ⟨m, p₁, wR, lamR, hnz, ?_, ?_, ?_, ?_⟩
   · intro p hp
     have hv0 : vR p = 0 := RatFunc.algebraMap_injective (RatFunc K)
@@ -916,16 +872,8 @@ private lemma ccl_shift_and_lift_rels {K : Type*} [Field K] {n : ℕ} (hn : 4 �
         change ι lamR = ι 0
         rw [hlamR_eq, hl, mul_zero, map_zero])
   · refine mul_left_cancel₀ (pow_ne_zero m (PowerSeries.X_ne_zero (R := RatFunc K))) ?_
-    rw [mul_zero, ← hdot_PS, dotProduct, dotProduct, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun p _ => by
-      rw [hvPS_eq p]
-      ring
-  · refine funext fun a => ?_
-    rw [← congrFun hmul_PS a]
-    simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun b _ => by
-      rw [hvPS_eq b]
-      ring
+    rw [mul_zero, ← smul_eq_mul, ← dotProduct_smul, ← hvPS_fun, hdot_PS]
+  · rw [← Matrix.mulVec_smul, ← hvPS_fun, hmul_PS]
 
 private lemma ccl_hessian_mulVec_eq_zero {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     (h2 : (2 : K) ≠ 0) (hn1 : (n : K) - 1 ≠ 0) (u : Fin n × Fin n → RatFunc (RatFunc K))
@@ -1068,7 +1016,7 @@ private theorem sq_le_two_mul_of_hasDetRep_of_two_ne_zero
   push Not at hn
   let L := RatFunc (RatFunc K)
   let φ : K →+* L := (algebraMap (RatFunc K) L).comp (algebraMap K (RatFunc K))
-  obtain ⟨A, hA, hperm⟩ := permanent_eq_det_map φ h
+  obtain ⟨A, hA, hperm⟩ := h.exists_permanent_eq_det_map φ
   let p₀ : Fin n × Fin n := (⟨0, by omega⟩, ⟨0, by omega⟩)
   let g := gradient (cclPoint K n) (Matrix.mvPolynomialX (Fin n) (Fin n) L).permanent
   let H := hessian (cclPoint K n) (Matrix.mvPolynomialX (Fin n) (Fin n) L).permanent

@@ -700,6 +700,17 @@ theorem cclH_symm {K : Type*} [Field K] {n d : ℕ} (a b : Fin n × Fin n) :
 theorem cclH_isSymm {K : Type*} [Field K] {n d : ℕ} : (cclH K n d).IsSymm :=
   Matrix.ext fun a b => cclH_symm a b
 
+/-- Swapping the two `0` coordinates between the arguments of `cclH` preserves the entry. -/
+lemma cclH_both_swap_eq {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n)
+    {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
+    cclH K n d (cclZ0 hn, x) (y, cclZ0 hn) = cclH K n d (cclZ0 hn, cclZ0 hn) (y, x) := by
+  have h1 : ¬(cclZ0 hn = y ∨ x = cclZ0 hn) :=
+    not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), fun e => hx (congrArg Fin.val e)⟩
+  have h2 : ¬(cclZ0 hn = y ∨ cclZ0 hn = x) :=
+    not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), fun e => hx (congrArg Fin.val e.symm)⟩
+  rw [cclH_eq_minor, cclH_eq_minor, ite_eq_right h1, ite_eq_right h2,
+    Finset.pair_comm x (cclZ0 hn)]
+
 /-! ### Exact low-order coefficient formulas for `cclG` and `cclH` -/
 
 private lemma coeff_coe_sum {K α : Type*} [Field K] (s : Finset α)
@@ -786,7 +797,6 @@ lemma cclH_mem_both_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     rw [cclPSMinor_coeff_mem_both hn (Finset.mem_insert_self _ _) (Finset.mem_insert_self _ _),
       Finset.erase_insert (cclZ0_notMem_singleton hn hx),
       Finset.erase_insert (cclZ0_notMem_singleton hn hy)]
-  have hun : ({x} : Finset (Fin n)) ∪ {y} = {x, y} := by ext z; simp
   refine ⟨?_, ?_, ?_⟩
   · dsimp only
     rw [heq 0, cclBlock_coeff_zero (cclSingleton_sub_S hx) (cclSingleton_sub_S hy) (by simp)]
@@ -797,16 +807,16 @@ lemma cclH_mem_both_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     rw [heq 1, cclBlock_coeff_one (cclSingleton_sub_S hx) (cclSingleton_sub_S hy) (by simp)]
     by_cases hxy : x = y
     · subst hxy; simp only [Finset.sdiff_self, Finset.card_empty, Nat.zero_ne_one, ↓reduceIte]
-    · rw [cclCard_sdiff_singleton_ne hxy, ite_eq_left rfl, ite_eq_right hxy, hun]
+    · rw [cclCard_sdiff_singleton_ne hxy, ite_eq_left rfl, ite_eq_right hxy, Finset.singleton_union]
   · dsimp only
     rw [heq 2, cclBlock_coeff_two (cclSingleton_sub_S hx) (cclSingleton_sub_S hy) (by simp)]
     by_cases hxy : x = y
     · subst hxy; simp only [Finset.sdiff_self, Finset.card_empty, ↓reduceIte, Finset.union_self]
     · rw [cclCard_sdiff_singleton_ne hxy, ite_eq_right (by omega), ite_eq_left rfl,
-        ite_eq_right hxy, hun]
+        ite_eq_right hxy, Finset.singleton_union]
 
 /-- Low-order coefficients of a minor when `cclZ0` is deleted from `{cclZ0, x}` only. -/
-lemma cclMinor_mem_left_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
+private lemma cclMinor_mem_left_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     {x y z : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) (hz : z.val ≠ 0) (hyz : y ≠ z) :
     let m := fun d => PowerSeries.coeff d
       (cclGenMinor Polynomial.coeToPowerSeries.ringHom (cclAPS K n) {cclZ0 hn, x} {y, z})
@@ -850,6 +860,22 @@ lemma cclMinor_mem_left_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
         ite_eq_right (by omega), ite_eq_left rfl, ite_eq_right (not_or.2 hxy)]
     · dsimp only; rw [heq 2, sum_cclBlock_coeff_two hxS hyzS hcard, hsd,
         ite_eq_right (by omega), ite_eq_left rfl, ite_eq_right (not_or.2 hxy)]
+
+/-- Low-order coefficients of `cclH K n d (0, c) (r', c')` for nonzero `c, r', c'` with `c ≠ c'`.
+-/
+lemma cclH_mem_left_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
+    {c r' c' : Fin n} (hc : c.val ≠ 0) (hr' : r'.val ≠ 0) (hc' : c'.val ≠ 0) (hcc : c ≠ c') :
+    let U := cclS n \ ({r'} ∪ {c, c'})
+    cclH K n 0 (cclZ0 hn, c) (r', c') =
+      (if r' = c ∨ r' = c' then cclElem K 0 (cclS n \ {c, c'}) else 0) ∧
+    cclH K n 1 (cclZ0 hn, c) (r', c') =
+      (if r' = c ∨ r' = c' then cclElem K 1 (cclS n \ {c, c'}) else 2 * cclElem K 0 U) ∧
+    cclH K n 2 (cclZ0 hn, c) (r', c') =
+      (if r' = c ∨ r' = c' then 3 * cclElem K 2 (cclS n \ {c, c'}) else 4 * cclElem K 1 U) := by
+  have hne : ¬(cclZ0 hn = r' ∨ c = c') :=
+    not_or.2 ⟨fun e => hr' (congrArg Fin.val e.symm), hcc⟩
+  simpa only [cclH_eq_minor, ite_eq_right hne] using
+    cclMinor_mem_left_coeff (K := K) hn hr' hc hc' hcc
 
 /-- Low-order coefficients of a minor when `cclZ0` is deleted from neither `{r, r'}` nor `{c, c'}`.
 -/
@@ -977,8 +1003,7 @@ theorem cclG_zero_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a : Fin 
           field_simp [hs0]; ring
       · rw [ite_eq_right hrc, cclCard_sdiff_singleton_ne hrc]
         simp only [Nat.one_ne_zero, ↓reduceIte, mul_zero, zero_add]
-        have hu : ({r} : Finset (Fin n)) ∪ {c} = {r, c} := by ext x; simp
-        rw [hu, cclElem_zero_eq_div hn {r, c}, Finset.prod_pair hrc]
+        rw [Finset.singleton_union, cclElem_zero_eq_div hn {r, c}, Finset.prod_pair hrc]
 
 private lemma cclH_zero_pos {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     {r c r' c' : Fin n} (hr0 : r.val ≠ 0) (hc0 : c.val ≠ 0) (hr'0 : r'.val ≠ 0) (hc'0 : c'.val ≠ 0)
@@ -1101,7 +1126,8 @@ theorem cclH_zero_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a b : Fi
   by_cases h12 : r = r' ∨ c = c'
   · rw [cclH_eq_minor, ite_eq_left h12, ite_eq_left h12]
   · rw [ite_eq_right h12]
-    push Not at h12; obtain ⟨hrr, hcc⟩ := h12
+    push Not at h12
+    obtain ⟨hrr, hcc⟩ := h12
     have h00 {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
         cclH K n 0 (cclZ0 hn, cclZ0 hn) (x, y) = if x = y then s / D y else 0 := by
       rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hx (congrArg Fin.val e.symm),
@@ -1111,20 +1137,11 @@ theorem cclH_zero_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a b : Fi
       rw [hm, cclElem_zero_eq_div hn {y}, Finset.prod_singleton]
     have h0_0 {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
         cclH K n 0 (cclZ0 hn, x) (y, cclZ0 hn) = if y = x then s / D x else 0 := by
-      have hswap : cclH K n 0 (cclZ0 hn, x) (y, cclZ0 hn) =
-          cclH K n 0 (cclZ0 hn, cclZ0 hn) (y, x) := by
-        rw [cclH_eq_minor, cclH_eq_minor,
-          ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm),
-            fun e => hx (congrArg Fin.val e)⟩),
-          ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm),
-            fun e => hx (congrArg Fin.val e.symm)⟩), Finset.pair_comm x (cclZ0 hn)]
-      rw [hswap, h00 hy hx]
+      rw [cclH_both_swap_eq hn hx hy, h00 hy hx]
     have h0_row {x y z : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) (hz : z.val ≠ 0) (hxz : x ≠ z) :
         cclH K n 0 (cclZ0 hn, x) (y, z) = if y = z ∨ y = x then s / (D x * D z) else 0 := by
-      rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), hxz⟩)]
-      have hm := (cclMinor_mem_left_coeff (K := K) hn hy hx hz hxz).1
-      dsimp only at hm
-      rw [hm, cclElem_zero_eq_div hn {x, z}, Finset.prod_pair hxz]
+      rw [(cclH_mem_left_coeff (K := K) hn hx hy hz hxz).1, cclElem_zero_eq_div hn {x, z},
+        Finset.prod_pair hxz]
       exact if_congr or_comm rfl rfl
     by_cases hr0 : r.val = 0
     · obtain rfl : r = cclZ0 hn := Fin.ext hr0
@@ -1259,11 +1276,10 @@ theorem cclG_one_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a : Fin n
             Nat.cast_sub (by omega : 3 ≤ n), Nat.cast_ofNat, m, s]
           field_simp [hs0] at h2c ⊢
           linear_combination RatFunc.X ^ 2 * h2c
-      · have hu : ({r} : Finset (Fin n)) ∪ {c} = {r, c} := by ext x; simp
-        have he1 := cclElem_succ_sdiff (K := K) hn 0 (cclPair_sub_S hr hc)
+      · have he1 := cclElem_succ_sdiff (K := K) hn 0 (cclPair_sub_S hr hc)
         rw [show (0 : ℕ) + 1 = 1 from rfl] at he1
-        rw [ite_eq_right hrc, cclCard_sdiff_singleton_ne hrc, hu, cclElem_zero hn, he1,
-          Finset.card_pair hrc]
+        rw [ite_eq_right hrc, cclCard_sdiff_singleton_ne hrc, Finset.singleton_union,
+          cclElem_zero hn, he1, Finset.card_pair hrc]
         simp only [Nat.choose_one_right, Nat.choose_zero_right, Nat.one_ne_zero, ↓reduceIte,
           mul_zero]
         have h1_iff := cclZ1Idx_mem_pair_iff hn r c

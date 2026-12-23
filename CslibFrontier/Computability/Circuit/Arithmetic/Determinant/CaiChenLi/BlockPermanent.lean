@@ -380,9 +380,7 @@ theorem cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
         (Finset.mem_union_left _ (h ▸ (Finset.mem_sdiff.1 ha_mem).1))
       have hub : b ≠ u := fun h => (Finset.mem_sdiff.1 hu).2
         (Finset.mem_union_right _ (h ▸ (Finset.mem_sdiff.1 hb_mem).1))
-      have hpair (x : Fin n) : ({x} : Finset (Fin n)) ∪ {u} = {x, u} := by
-        ext z; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
-      rw [ha, hb, hpair a, hpair b, Finset.sdiff_singleton_eq_erase,
+      rw [ha, hb, Finset.singleton_union, Finset.singleton_union, Finset.sdiff_singleton_eq_erase,
         permOn_cclOffDiag_pair hua hub]
       simp only [hab, hua, hub.symm, ↓reduceIte, mul_zero, mul_one, zero_add]
     · by_cases h2 : (R \ C).card = 2

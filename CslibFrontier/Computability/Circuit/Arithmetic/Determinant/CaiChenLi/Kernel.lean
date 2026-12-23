@@ -50,14 +50,8 @@ lemma cclFin_mem_cclS_of_ne {n : ℕ} {i : Fin n} (hi : i.val ≠ 0) : i ∈ ccl
   Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩
 
 /-- Cardinality of `{k : Fin n // 2 ≤ k.val}` is `n - 2` for `4 ≤ n`. -/
-lemma cclCard_ge2 {n : ℕ} (hn : 4 ≤ n) : Fintype.card {k : Fin n // 2 ≤ k.val} = n - 2 := by
-  have heq : Fintype.card {k : Fin n // 2 ≤ k.val} = (cclT n).card := by
-    rw [← Fintype.card_coe]
-    exact Fintype.card_congr
-      { toFun := fun ⟨k, hk⟩ => ⟨k, cclFin_mem_cclT_of_ge hk⟩
-        invFun := fun ⟨k, hk⟩ => ⟨k, (Finset.mem_filter.1 hk).2⟩
-        left_inv := fun _ => rfl, right_inv := fun _ => rfl }
-  exact heq.trans (cclT_card hn)
+lemma cclCard_ge2 {n : ℕ} (hn : 4 ≤ n) : Fintype.card {k : Fin n // 2 ≤ k.val} = n - 2 :=
+  (Fintype.card_subtype _).trans (cclT_card hn)
 
 /-- Distinctness `cclZ0 hn ≠ cclZ1Idx hn`. -/
 lemma cclZ0_ne_cclZ1Idx {n : ℕ} (hn : 4 ≤ n) : cclZ0 hn ≠ cclZ1Idx hn := fun h =>
@@ -160,6 +154,28 @@ lemma cclElem_one_sdiff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       Nat.cast_ofNat]
     ring
 
+private lemma cclElem_succ_sdiff_rk {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (j : ℕ)
+    {U : Finset (Fin n)} (hU : U ⊆ cclS n) :
+    let rk : ℕ := if cclZ1Idx hn ∈ U then U.card - 1 else U.card
+    rk ≤ n - 2 ∧
+      cclElem K (j + 1) (cclS n \ U) =
+        if cclZ1Idx hn ∈ U then ((n - 2 - rk).choose (j + 1) : RatFunc K)
+        else ((n - 2 - rk).choose (j + 1) : RatFunc K) * RatFunc.X +
+          ((n - 2 - rk).choose j : RatFunc K) := by
+  intro rk
+  by_cases h1 : cclZ1Idx hn ∈ U
+  · have hle : U.card ≤ n - 1 := (Finset.card_le_card hU).trans_eq (cclS_card hn)
+    have hpos : 1 ≤ U.card := Finset.card_pos.2 ⟨cclZ1Idx hn, h1⟩
+    have hrk : rk = U.card - 1 := ite_eq_left h1
+    refine ⟨by omega, ?_⟩
+    rw [cclElem_succ_sdiff hn j hU]
+    simp only [h1, ↓reduceIte, show n - 1 - U.card = n - 2 - rk by omega]
+  · have hle : U.card ≤ n - 2 := cclCard_le_sub_two hn hU h1
+    have hrk : rk = U.card := ite_eq_right h1
+    refine ⟨hrk ▸ hle, ?_⟩
+    rw [cclElem_succ_sdiff hn j hU]
+    simp only [h1, ↓reduceIte, hrk]
+
 /-- Characteristic-3-safe formula for `cclElem K 2 (cclS n \ U)` when `U ⊆ cclS n`. -/
 lemma cclElem_two_sdiff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     {U : Finset (Fin n)} (hU : U ⊆ cclS n) :
@@ -171,21 +187,10 @@ lemma cclElem_two_sdiff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     cclElem K 2 (cclS n \ U) =
       if cclZ1Idx hn ∈ U then p2 else p2 * RatFunc.X + (m - r) := by
   intro m c2 rk r p2
-  have h := cclElem_succ_sdiff (K := K) hn 1 hU
+  obtain ⟨hrk, h⟩ := cclElem_succ_sdiff_rk (K := K) hn 1 hU
   rw [show (1 : ℕ) + 1 = 2 from rfl] at h
-  rw [h, Nat.choose_one_right]
-  by_cases h1 : cclZ1Idx hn ∈ U
-  · have hle : U.card ≤ n - 1 := (Finset.card_le_card hU).trans_eq (cclS_card hn)
-    have hpos : 1 ≤ U.card := Finset.card_pos.2 ⟨cclZ1Idx hn, h1⟩
-    have hrk : rk = U.card - 1 := ite_eq_left h1
-    have hsub : n - 1 - U.card = n - 2 - rk := by omega
-    simp only [h1, ↓reduceIte, p2, r, m, c2]
-    rw [hsub, ccl_choose_two_sub (by omega : 2 ≤ n) (by omega : rk ≤ n - 2)]
-  · have hle : U.card ≤ n - 2 := cclCard_le_sub_two hn hU h1
-    have hrk : rk = U.card := ite_eq_right h1
-    simp only [h1, ↓reduceIte, p2, r, m, c2]
-    rw [← hrk, ccl_choose_two_sub (by omega : 2 ≤ n) (hrk ▸ hle),
-      Nat.cast_sub (hrk ▸ hle), Nat.cast_sub (by omega : 2 ≤ n), Nat.cast_ofNat]
+  rw [h, Nat.choose_one_right, ccl_choose_two_sub (by omega : 2 ≤ n) hrk,
+    Nat.cast_sub hrk, Nat.cast_sub (by omega : 2 ≤ n), Nat.cast_ofNat]
 
 /-- Characteristic-3-safe formula for `9 * cclElem K 3 (cclS n \ U)` when `U ⊆ cclS n`. -/
 lemma cclElem_three_sdiff_mul9 {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
@@ -199,37 +204,34 @@ lemma cclElem_three_sdiff_mul9 {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       if cclZ1Idx hn ∈ U then 3 * (m - r - 2) * p2
       else 3 * (m - r - 2) * p2 * RatFunc.X + 9 * p2 := by
   intro m c2 rk r p2
-  have h := cclElem_succ_sdiff (K := K) hn 2 hU
-  rw [show (2 : ℕ) + 1 = 3 from rfl] at h
-  rw [h]
-  by_cases h1 : cclZ1Idx hn ∈ U
-  · have hle : U.card ≤ n - 1 := (Finset.card_le_card hU).trans_eq (cclS_card hn)
-    have hpos : 1 ≤ U.card := Finset.card_pos.2 ⟨cclZ1Idx hn, h1⟩
-    have hrk : rk = U.card - 1 := ite_eq_left h1
-    have hsub : n - 1 - U.card = n - 2 - rk := by omega
-    simp only [h1, ↓reduceIte, p2, r, m, c2]
-    rw [hsub]
-    have h3 := ccl_three_mul_choose_three (K := K) (n - 2 - rk)
-    rw [Nat.cast_sub (by omega : rk ≤ n - 2), Nat.cast_sub (by omega : 2 ≤ n),
-      Nat.cast_ofNat, ccl_choose_two_sub (by omega : 2 ≤ n) (by omega : rk ≤ n - 2)] at h3
-    linear_combination 3 * h3
-  · have hle : U.card ≤ n - 2 := cclCard_le_sub_two hn hU h1
-    have hrk : rk = U.card := ite_eq_right h1
-    simp only [h1, ↓reduceIte, p2, r, m, c2]
-    have h3 := ccl_three_mul_choose_three (K := K) (n - 2 - rk)
-    rw [Nat.cast_sub (hrk ▸ hle), Nat.cast_sub (by omega : 2 ≤ n), Nat.cast_ofNat,
-      ccl_choose_two_sub (by omega : 2 ≤ n) (hrk ▸ hle)] at h3
-    rw [← hrk, ccl_choose_two_sub (by omega : 2 ≤ n) (hrk ▸ hle)]
-    linear_combination 3 * RatFunc.X * h3
+  obtain ⟨hrk, h⟩ := cclElem_succ_sdiff_rk (K := K) hn 2 hU
+  change rk ≤ n - 2 at hrk
+  change cclElem K 3 (cclS n \ U) =
+    if cclZ1Idx hn ∈ U then ((n - 2 - rk).choose 3 : RatFunc K)
+    else ((n - 2 - rk).choose 3 : RatFunc K) * RatFunc.X +
+      ((n - 2 - rk).choose 2 : RatFunc K) at h
+  have h3 := ccl_three_mul_choose_three (K := K) (n - 2 - rk)
+  rw [Nat.cast_sub hrk, Nat.cast_sub (by omega : 2 ≤ n), Nat.cast_ofNat,
+    ccl_choose_two_sub (by omega : 2 ≤ n) hrk] at h3
+  rw [h, ccl_choose_two_sub (by omega : 2 ≤ n) hrk]
+  split_ifs
+  · linear_combination 3 * h3
+  · linear_combination 3 * RatFunc.X * h3
+
+/-- Transpose equivariance of `(cclH K n d).mulVec` on arbitrary vectors. -/
+private lemma cclH_mulVec_transpose_apply {K : Type*} [Field K] {n d : ℕ}
+    (v : Fin n × Fin n → RatFunc K) (a : Fin n × Fin n) :
+    (cclH K n d).mulVec v (a.2, a.1) = (cclH K n d).mulVec (fun p => v (p.2, p.1)) a := by
+  simp only [Matrix.mulVec, dotProduct]
+  refine Fintype.sum_equiv (Equiv.prodComm (Fin n) (Fin n)) _ _ fun ⟨r, c⟩ => ?_
+  simp only [Equiv.prodComm_apply, Prod.swap_prod_mk]
+  rw [cclH_transpose a (c, r)]
 
 /-- Transpose equivariance of `(cclH K n d).mulVec` on symmetric vectors. -/
 lemma cclH_mulVec_transpose {K : Type*} [Field K] {n d : ℕ}
     {v : Fin n × Fin n → RatFunc K} (hv : ∀ p, v (p.2, p.1) = v p) (a : Fin n × Fin n) :
     (cclH K n d).mulVec v (a.2, a.1) = (cclH K n d).mulVec v a := by
-  simp only [Matrix.mulVec, dotProduct]
-  refine Fintype.sum_equiv (Equiv.prodComm (Fin n) (Fin n)) _ _ fun ⟨r, c⟩ => ?_
-  simp only [Equiv.prodComm_apply, Prod.swap_prod_mk]
-  rw [cclH_transpose a (c, r), hv (c, r)]
+  rw [cclH_mulVec_transpose_apply, show (fun p => v (p.2, p.1)) = v from funext hv]
 
 /-- Swap symmetry for symmetric disjunctions `(P c ∧ Q r) ∨ (Q c ∧ P r)`. -/
 lemma ccl_swap_pair_iff {α : Type*} (P Q : α → Prop) (r c : α) :
@@ -492,13 +494,8 @@ private lemma cclH_zero_mulVec_x0_scaled {K : Type*} [Field K] {n : ℕ} (hn : 4
     (hdiag : ∀ i : Fin n, i.val ≠ 0 → u (i, i) = 0) :
     (cclH K n 0).mulVec u (x, cclZ0 hn) =
       RatFunc.X * ∑ p : Fin n, u (p, x) / (cclDiagWeight K p * cclDiagWeight K x) := by
-  have hswap : (cclH K n 0).mulVec u (x, cclZ0 hn) =
-      (cclH K n 0).mulVec (fun p => u (p.2, p.1)) (cclZ0 hn, x) := by
-    simp only [Matrix.mulVec, dotProduct]
-    refine Fintype.sum_equiv (Equiv.prodComm (Fin n) (Fin n)) _ _ fun ⟨r, c⟩ => ?_
-    simp only [Equiv.prodComm_apply, Prod.swap_prod_mk]
-    rw [cclH_transpose (a := (cclZ0 hn, x)) (b := (c, r))]
-  rw [hswap, cclH_zero_mulVec_0x_scaled hn hx (fun p => u (p.2, p.1)) hdiag]
+  rw [show (x, cclZ0 hn) = ((cclZ0 hn, x).2, (cclZ0 hn, x).1) from rfl,
+    cclH_mulVec_transpose_apply, cclH_zero_mulVec_0x_scaled hn hx (fun p => u (p.2, p.1)) hdiag]
   congr 1; exact Finset.sum_congr rfl fun p _ => by ring
 
 private lemma cclH_zero_off_term {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)

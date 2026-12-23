@@ -208,6 +208,31 @@ theorem le_mul_determinantalComplexity {f : MvPolynomial σ K} {a c : ℕ}
   rw [← hmeq]
   exact_mod_cast h m hm
 
+/-- Base change of a determinantal representation of `(genericMatrix K n).permanent` along a ring
+homomorphism `φ : K →+* L`, reindexing variables from `Fin (n * n)` to `Fin n × Fin n`. -/
+theorem HasDeterminantalRepresentation.exists_permanent_eq_det_map {L : Type*} [CommRing L]
+    {n m : ℕ} (h : HasDeterminantalRepresentation (genericMatrix K n).permanent m)
+    (φ : K →+* L) :
+    ∃ A : Matrix (Fin m) (Fin m) (MvPolynomial (Fin n × Fin n) L),
+      (∀ i j, (A i j).totalDegree ≤ 1) ∧
+        (Matrix.mvPolynomialX (Fin n) (Fin n) L).permanent = A.det := by
+  obtain ⟨A, hA, hdet⟩ := h
+  let f : MvPolynomial (Fin (n * n)) K →+* MvPolynomial (Fin n × Fin n) L :=
+    (rename finProdFinEquiv.symm).toRingHom.comp (MvPolynomial.map φ)
+  refine ⟨A.map f, fun i j => ?_, ?_⟩
+  · exact (totalDegree_rename_le _ _).trans
+      ((Finset.sup_mono (MvPolynomial.support_map_subset φ (A i j))).trans (hA i j))
+  · have hdet' : (A.map f).det = f (genericMatrix K n).permanent := by
+      rw [← hdet]
+      exact (f.map_det A).symm
+    have hpermL : (genericMatrix L n).permanent =
+        rename finProdFinEquiv (Matrix.mvPolynomialX (Fin n) (Fin n) L).permanent := by
+      rw [AlgHom.map_permanent, genericMatrix_eq_map_rename]
+    rw [hdet']
+    change _ = rename finProdFinEquiv.symm (MvPolynomial.map φ (genericMatrix K n).permanent)
+    rw [map_permanent_genericMatrix, hpermL, rename_rename]
+    simp
+
 /-- **Grenet's theorem** [Grenet][Grenet2011]: over every commutative ring, the generic `n × n`
 permanent is a projection of the generic `(2ⁿ - 1) × (2ⁿ - 1)` determinant, with every variable
 of the determinant sent to a variable of the permanent, to `0` or to `-1`. The matrix is
@@ -243,21 +268,9 @@ determinant of an `m × m` matrix of affine polynomials over a field with `(n - 
 theorem sq_le_two_mul_of_hasDeterminantalRepresentation_permanent {n m : ℕ}
     (hfact : ((n - 1).factorial : K) ≠ 0)
     (h : HasDeterminantalRepresentation (genericMatrix K n).permanent m) : n ^ 2 ≤ 2 * m := by
-  obtain ⟨A, hA, hdet⟩ := h
-  have h1 : (A.map (rename finProdFinEquiv.symm)).det = rename finProdFinEquiv.symm A.det := by
-    rw [AlgHom.map_det]
-    rfl
-  have h2' : (genericMatrix K n).permanent =
-      rename finProdFinEquiv (Matrix.mvPolynomialX (Fin n) (Fin n) K).permanent := by
-    rw [AlgHom.map_permanent, genericMatrix_eq_map_rename]
-  have hperm : (Matrix.mvPolynomialX (Fin n) (Fin n) K).permanent =
-      (A.map (rename finProdFinEquiv.symm)).det := by
-    rw [h1, hdet, h2', rename_rename]
-    simp
-  have hA' : ∀ i j, ((A.map (rename finProdFinEquiv.symm)) i j).totalDegree ≤ 1 := fun i j =>
-    (totalDegree_rename_le _ _).trans (hA i j)
+  obtain ⟨A, hA, hperm⟩ := h.exists_permanent_eq_det_map (RingHom.id K)
   have := Matrix.card_mul_card_le_two_mul_card_of_permanent_eq_det (ι := Fin n)
-    (by simpa using hfact) _ hA' hperm
+    (by simpa using hfact) A hA hperm
   simpa [sq] using this
 
 /-- **Mignon–Ressayre theorem** over a field with `(n - 1)! ≠ 0` (characteristic `0` or at least
