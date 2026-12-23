@@ -32,6 +32,9 @@ register_result "nivat-rational-relations" where
     R ⊆ E* and morphisms h : E* → α*, g : E* → β* with ρ u v ↔ ∃ w ∈ R, h w = u ∧ g w = v; \
     Yu's g and h are our h and g. Yu's finite transducers read and write words on each \
     transition, while RationalTransducer moves read and write at most one letter; both define \
-    the same relations, and the theorem is stated for RationalTransducer. The forward direction \
-    is exists_nivat_representation, specialized to singleton languages; the converse composes \
+    the same unrestricted rational relations, and the theorem is stated for RationalTransducer. \
+    The forward direction is exists_nivat_representation, specialized to singleton languages \
+    (its additional IsStepNonerasing → ε-free g clause applies only to step-nonerasing, \
+    non-length-decreasing single-letter transducers, which are strictly narrower than word-move \
+    ε-free a-transducers, so the ε-free converse is not covered here); the converse composes \
     ofPreimage h, intersection with R (exists_ofInterRegular) and ofHom g."
