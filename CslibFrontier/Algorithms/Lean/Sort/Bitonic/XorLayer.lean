@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
 public import CslibFrontier.Foundations.Data.BitString.FinFlip
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 
 /-!
