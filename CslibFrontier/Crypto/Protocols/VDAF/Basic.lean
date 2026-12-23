@@ -86,9 +86,9 @@ Computational PPT/XOF reductions and full CFRG `Prio3` / `Poplar1` instantiation
   `prepSharesToPrep`, `prepNext`, `aggregate`, `unshard`).
 * `Cslib.Crypto.Protocols.VDAF.runPrep`, `Cslib.Crypto.Protocols.VDAF.runSubmissionsOutShares`,
   `Cslib.Crypto.Protocols.VDAF.runHonestBatch`, `Cslib.Crypto.Protocols.VDAF.realBatchView`,
-  `Cslib.Crypto.Protocols.VDAF.adaptivePrepOracle`: preparation, batch submission output
-  collection, end-to-end honest batch execution, coalition view experiments, and the adaptive
-  shared-key preparation oracle.
+  `Cslib.Crypto.Protocols.VDAF.prepQueryBad`, `Cslib.Crypto.Protocols.VDAF.adaptivePrepOracle`:
+  preparation, batch submission output collection, end-to-end honest batch execution, coalition
+  view experiments, per-query bad-event indicator, and the adaptive shared-key preparation oracle.
 * `Cslib.Crypto.Protocols.VDAF.disagreementGame`,
   `Cslib.Crypto.Protocols.VDAF.invalidAcceptGame`,
   `Cslib.Crypto.Protocols.VDAF.adaptivePrepRobustGame`: single-report and adaptive multi-report
@@ -641,7 +641,11 @@ aggregator disagreement or accepted a submission violating `validReport`. -/
       fun res => res.2.won
 
 /-- Multi-report adaptive shared-key VDAF robustness for up to `Q` distinct-nonce preparation
-queries with failure probability at most `ε : ℝ≥0`:
+queries with failure probability at most `ε : ℝ≥0` (novel to this library; motivated as
+background context by `draft-irtf-cfrg-vdaf` under `#18077`, with computationally unbounded
+query-bounded `ProbOracleComp` adversaries and abstract `(validReport, refine)` in place of
+PPT/XOF adversaries; implies `IsSingleReportRobust` for `1 ≤ Q` via
+`IsAdaptiveRobust.toSingleReportRobust`):
 1. `correct`: honest valid batches succeed and recover `aggFn` with exact probability `1`
    (excluding reject-all schemes).
 2. `distinctNonces`: the nonce type supports at least `Q` distinct nonces (excluding `Nonce = Unit`
@@ -772,18 +776,18 @@ theorem IsAdaptiveRobust.toSingleReportRobust
 
 /-- For any VDAF and any single preparation query `q`, the probability over `sampleVerifyKey` that
 `prepQueryBad` triggers is at most the sum of the single-report disagreement bound `εd` and
-invalid-acceptance bound `εi`. -/
+invalid-acceptance bound `εi` at `q`. -/
 theorem prepQueryBad_succProbability_le
     (v : VDAF s Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (validReport : AggParam → Nonce → PublicShare → (Fin s → InputShare) → Prop)
-    {εd εi : ℝ≥0}
-    (hdis : ∀ aggParam nonce pubShare inShares,
-      Game.succProbability (v.disagreementGame aggParam nonce pubShare inShares) ≤ εd)
-    (hinv : ∀ aggParam nonce pubShare inShares,
-      ¬ validReport aggParam nonce pubShare inShares →
-      Game.succProbability (v.invalidAcceptGame aggParam nonce pubShare inShares) ≤ εi)
-    (q : PrepOracleQuery AggParam Nonce PublicShare InputShare s) :
+    {εd εi : ℝ≥0} (q : PrepOracleQuery AggParam Nonce PublicShare InputShare s)
+    (hdis : Game.succProbability (v.disagreementGame q.aggParam q.submission.nonce
+      q.submission.publicShare q.submission.inputShares) ≤ εd)
+    (hinv : ¬ validReport q.aggParam q.submission.nonce q.submission.publicShare
+        q.submission.inputShares →
+      Game.succProbability (v.invalidAcceptGame q.aggParam q.submission.nonce
+        q.submission.publicShare q.submission.inputShares) ≤ εi) :
     Game.succProbability
       ((ProbComp.eval v.sampleVerifyKey).map fun vk => v.prepQueryBad validReport vk q) ≤
       εd + εi := by
@@ -792,8 +796,7 @@ theorem prepQueryBad_succProbability_le
         q.submission.nonce q.submission.publicShare q.submission.inputShares).consistent) true ≤
       εd := by
     simpa only [disagreementGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-      Function.comp_def, ← Game.coe_succProbability_ennreal, ENNReal.coe_le_coe] using
-      hdis _ _ _ _
+      Function.comp_def, ← Game.coe_succProbability_ennreal, ENNReal.coe_le_coe] using hdis
   by_cases hvr : validReport q.aggParam q.submission.nonce q.submission.publicShare
       q.submission.inputShares
   · have hd : (open Classical in decide (¬ validReport q.aggParam q.submission.nonce
@@ -805,8 +808,7 @@ theorem prepQueryBad_succProbability_le
           q.submission.nonce q.submission.publicShare q.submission.inputShares).anyAccepted) true ≤
         εi := by
       simpa only [invalidAcceptGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-        Function.comp_def, ← Game.coe_succProbability_ennreal, ENNReal.coe_le_coe] using
-        hinv _ _ _ _ hvr
+        Function.comp_def, ← Game.coe_succProbability_ennreal, ENNReal.coe_le_coe] using hinv hvr
     have hd : (open Classical in decide (¬ validReport q.aggParam q.submission.nonce
         q.submission.publicShare q.submission.inputShares)) = true := by
       classical exact decide_eq_true hvr
@@ -819,37 +821,7 @@ theorem prepQueryBad_succProbability_le
     cases (v.runPrep vk q.aggParam q.submission.nonce q.submission.publicShare
       q.submission.inputShares).anyAccepted <;> simp
 
-private theorem perNonce_prepQueryBad_tsum_le
-    {K : Type} [Fintype Nonce] [DecidableEq Nonce] [Fintype K] [Nonempty K]
-    (v : VDAF s Measurement AggParam (Nonce → K) Nonce PublicShare InputShare
-      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
-    (validReport : AggParam → Nonce → PublicShare → (Fin s → InputShare) → Prop) {εd εi : ℝ≥0}
-    (hsample : ProbComp.eval v.sampleVerifyKey = PMF.uniformOfFintype (Nonce → K))
-    (hlocal : ∀ vk₁ vk₂ aggParam nonce pubShare inShares, vk₁ nonce = vk₂ nonce →
-      v.runPrep vk₁ aggParam nonce pubShare inShares =
-        v.runPrep vk₂ aggParam nonce pubShare inShares)
-    (hdis : ∀ aggParam nonce pubShare inShares,
-      Game.succProbability (v.disagreementGame aggParam nonce pubShare inShares) ≤ εd)
-    (hinv : ∀ aggParam nonce pubShare inShares,
-      ¬ validReport aggParam nonce pubShare inShares →
-      Game.succProbability (v.invalidAcceptGame aggParam nonce pubShare inShares) ≤ εi)
-    (q : PrepOracleQuery AggParam Nonce PublicShare InputShare s) :
-    (∑' k : K, if true = v.prepQueryBad validReport (fun _ => k) q then
-        (PMF.uniformOfFintype K) k else 0) ≤ ((εd + εi : ℝ≥0) : ENNReal) := by
-  have hm : (PMF.uniformOfFintype (Nonce → K)).map (fun vk => vk q.submission.nonce) =
-      PMF.uniformOfFintype K := Cslib.Probability.PMF.uniformOfFintype_pi_map_eval _
-  have h1 : (∑' k : K, if true = v.prepQueryBad validReport (fun _ => k) q then
-        (PMF.uniformOfFintype K) k else 0) =
-      ((PMF.uniformOfFintype K).map fun k => v.prepQueryBad validReport (fun _ => k) q) true :=
-    (PMF.map_apply ..).symm ▸ tsum_congr fun k => by
-      cases v.prepQueryBad validReport (fun _ => k) q <;> simp
-  have hfn : (fun k => v.prepQueryBad validReport (fun _ => k) q) ∘
-      (fun vk : Nonce → K => vk q.submission.nonce) = fun vk => v.prepQueryBad validReport vk q :=
-    funext fun vk => by
-      simp only [Function.comp_def, prepQueryBad, hlocal vk (fun _ => vk _) _ _ _ _ rfl]
-  rw [h1, ← hm, PMF.map_comp, hfn, ← hsample, ← Game.coe_succProbability_ennreal]
-  exact ENNReal.coe_le_coe.mpr (v.prepQueryBad_succProbability_le validReport hdis hinv q)
-
+open Cslib.Probability.PMF in
 /-- Generic per-nonce uniform lifting theorem: if a correct, batch-refining VDAF samples an
 independent uniform key `Nonce → K` (`Fintype Nonce`, `DecidableEq Nonce`, `Fintype K`,
 `Nonempty K`), preparation on a submission with nonce `n` depends on `vk` only through `vk n`, and
@@ -884,61 +856,60 @@ theorem IsAdaptiveRobust.of_perNonceUniform
   let run (tab : Nonce → Option K) (used : List Nonce) (B : ProbOracleComp _ Unit) :=
     ((PMF.uniformOfFintype (Nonce → K)).bind fun vk₀ =>
       (ProbOracleComp.runWith (v.adaptivePrepOracle validReport fun x => (tab x).getD (vk₀ x))
-        B ⟨used, false⟩).map fun res => res.2.won) true
+        B ⟨used, false⟩).map (·.2.won)) true
   have hmain {n : ℕ} {B} (hB : B.IsQueryBounded n) : ∀ tab used,
       (∀ x, x ∈ used ↔ (tab x).isSome) → run tab used B ≤ (n : ENNReal) * ε := by
     induction hB with
-    | pure _ _ =>
-      intro _ _ _
-      simp only [run, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.bind_const, PMF.pure_apply,
-        Bool.true_eq_false, ↓reduceIte, zero_le]
+    | pure _ _ => exact fun _ _ _ => by simp only [run, ProbOracleComp.runWith_pure, PMF.pure_map,
+        PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
     | liftBind q cont m _ ih =>
       intro tab used htab
-      rcases q with k | q
+      rcases q with k | ⟨ap, ⟨nq, pub, ins⟩⟩
       · change run tab used (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) ≤ ↑m * ε
         simp only [run, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
         rw [PMF.bind_comm, PMF.bind_apply]
         exact (tsum_le_tsum fun i => mul_le_mul_right (ih i tab used htab) _).trans_eq
           (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-      · change run tab used (ProbOracleComp.query q >>= cont) ≤ ((m + 1 : ℕ) : ENNReal) * ε
-        by_cases hmem : q.submission.nonce ∈ used
+      · change run tab used (ProbOracleComp.query ⟨ap, ⟨nq, pub, ins⟩⟩ >>= cont) ≤ ↑(m + 1) * ε
+        by_cases hmem : nq ∈ used
         · simp only [run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
             adaptivePrepOracle, hmem, ↓reduceIte, PMF.pure_bind]
           exact (ih none tab used htab).trans (mul_le_mul_left (Nat.cast_le.mpr m.le_succ) _)
         have hnone := Option.not_isSome_iff_eq_none.mp fun h => hmem ((htab _).mpr h)
         dsimp only [run]
-        rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
-          (fun _ => q.submission.nonce) (fun _ _ => rfl), PMF.bind_comm, PMF.bind_apply]
-        let bad (k : K) := v.prepQueryBad validReport (fun _ => k) q
+        rw [← uniformOfFintype_bind_bind_adaptiveUpdate
+          (fun _ => nq) (fun _ _ => rfl), PMF.bind_comm, PMF.bind_apply]
+        let bad (k : K) := v.prepQueryBad validReport (fun _ => k) ⟨ap, ⟨nq, pub, ins⟩⟩
         refine (tsum_le_tsum fun k => mul_le_mul_right (?_ : _ ≤
-            (if true = bad k then (1 : ENNReal) else 0) + (m : ENNReal) * ε) _).trans ?_
+            PMF.pure (bad k) true + (m : ENNReal) * ε) _).trans ?_
         · cases hb : bad k
-          · let tab' := Function.update tab q.submission.nonce (some k)
-            have hupd (vk₀ : Nonce → K) :
-                (fun x => (tab x).getD (Function.update vk₀ q.submission.nonce k x)) =
+          · let tab' := Function.update tab nq (some k)
+            have hupd (vk₀ : Nonce → K) : (fun x => (tab x).getD (Function.update vk₀ nq k x)) =
                 fun x => (tab' x).getD (vk₀ x) := funext fun x => by
-              simp only [tab', Function.update_apply]
-              split_ifs with hx <;> simp only [hx, hnone, Option.getD_some, Option.getD_none]
+              by_cases hx : x = nq <;> simp [tab', hx, hnone]
             have hrun (vk₀ : Nonce → K) := hlocal (fun x => (tab' x).getD (vk₀ x)) (fun _ => k)
-              q.aggParam q.submission.nonce q.submission.publicShare q.submission.inputShares
-              (by simp only [tab', Function.update_self, Option.getD_some])
+              ap nq pub ins (by simp [tab'])
             simp only [bad, prepQueryBad] at hb
             simp only [hupd, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
               adaptivePrepOracle, hmem, ↓reduceIte, Bool.false_or, prepQueryBad, hrun, hb,
-              PMF.pure_bind, Bool.true_eq_false, zero_add]
-            exact ih _ tab' (q.submission.nonce :: used) fun x => by
-              simp only [tab', List.mem_cons, Function.update_apply]
-              split_ifs with hx <;> simp only [hx, true_or, Option.isSome_some, false_or, htab x]
-          · exact (PMF.coe_le_one _ _).trans (by simp only [↓reduceIte, le_self_add])
-        simp only [mul_add, mul_ite, mul_one, mul_zero,
-          Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
+              PMF.pure_bind, PMF.pure_apply, Bool.true_eq_false, zero_add]
+            exact ih _ tab' (nq :: used) fun x => by by_cases h : x = nq <;> simp [tab', h, htab x]
+          · exact (PMF.coe_le_one _ _).trans (by simp only [PMF.pure_apply_self, le_self_add])
+        simp only [mul_add, Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
           ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Nat.cast_add, Nat.cast_one, add_mul]
-        exact (add_le_add (perNonce_prepQueryBad_tsum_le v validReport hsample hlocal hdis hinv q)
-          le_rfl).trans_eq (add_comm _ _)
+        refine (add_le_add ?_ le_rfl).trans_eq (add_comm _ _)
+        have hmap : ((PMF.uniformOfFintype K).bind fun k => PMF.pure (bad k)) =
+            (ProbComp.eval v.sampleVerifyKey).map
+              (fun vk => v.prepQueryBad validReport vk ⟨ap, ⟨nq, pub, ins⟩⟩) := by
+          rw [hsample, ← uniformOfFintype_pi_map_eval (π := fun _ => K) nq, PMF.bind_map]
+          exact congrArg _ (funext fun vk => by simp only [Function.comp_def, bad, prepQueryBad,
+            hlocal vk (fun _ => vk nq) ap nq pub ins rfl])
+        rw [← PMF.bind_apply, hmap, ← Game.coe_succProbability_ennreal]
+        exact ENNReal.coe_le_coe.mpr (v.prepQueryBad_succProbability_le validReport _
+          (hdis _ _ _ _) (hinv _ _ _ _))
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_mul,
     ENNReal.coe_natCast, adaptivePrepRobustGame, hsample]
-  simpa only [run, Option.getD_none] using hmain hA (fun _ => none) []
-    (fun _ => by simp only [List.not_mem_nil, Option.isSome_none, Bool.false_eq_true])
+  simpa only [run, Option.getD_none] using hmain hA (fun _ => none) [] (by simp)
 
 /-- Real batch view observed by a static coalition `I : Finset (Fin s)` of corrupted aggregators
 together with all aggregators' final aggregate shares. -/
@@ -1129,10 +1100,8 @@ private theorem perNonceZeroCheckVDAF_runPrep (vk : Fin 2 → ZMod 5) (n : Fin 2
   have hmul : vk n * (ins 0).2 + vk n * (ins 1).2 = vk n * ((ins 0).2 + (ins 1).2) := by ring
   simp only [VDAF.runPrep, VDAF.runPrepSteps, perNonceZeroCheckVDAF, sequenceFin_some,
     hmul]
-  by_cases h0 : vk n * ((ins 0).2 + (ins 1).2) = 0
-  · simp only [trailingContinueRounds, h0, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
-      Bool.false_eq_true, exists_false, PrepStep.toFinish?]
-  · simp only [trailingContinueRounds, h0, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
+  by_cases h0 : vk n * ((ins 0).2 + (ins 1).2) = 0 <;>
+    simp only [trailingContinueRounds, h0, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
       Bool.false_eq_true, exists_false, PrepStep.toFinish?]
 
 private theorem perNonceZeroCheckVDAF_runBatchPrep_support (I : Finset (Fin 2))
@@ -1390,10 +1359,8 @@ private theorem backdooredVDAF_runPrep {Nonce : Type} (vk : ZMod 5) (n : Nonce)
       ⟨[⟨fun j => some (vk, ins j), some (vk, ins 0 + ins 1)⟩],
         fun j => if ins 0 + ins 1 = 0 ∨ pub = some vk then some (ins j) else none⟩ := by
   simp only [VDAF.runPrep, VDAF.runPrepSteps, backdooredVDAF, sequenceFin_some]
-  by_cases h : ins 0 + ins 1 = 0 ∨ pub = some vk
-  · simp only [trailingContinueRounds, h, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
-      Bool.false_eq_true, exists_false, PrepStep.toFinish?]
-  · simp only [trailingContinueRounds, h, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
+  by_cases h : ins 0 + ins 1 = 0 ∨ pub = some vk <;>
+    simp only [trailingContinueRounds, h, ↓reduceIte, PrepStep.toContinue?, Option.isSome_none,
       Bool.false_eq_true, exists_false, PrepStep.toFinish?]
 
 private theorem backdooredVDAF_isCorrect (Nonce : Type) :
