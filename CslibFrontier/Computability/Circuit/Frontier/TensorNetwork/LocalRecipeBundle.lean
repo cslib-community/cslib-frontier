@@ -7,8 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CopyStageDataPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeAppend
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeCopyStage
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRekeyOrders
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeStage
 
@@ -123,11 +123,11 @@ def Represents.congr {eval : PreparedContraction N M place A} {v : W}
     {order' : A v ≃ Fin R'.fields.length}
     {owners' : {u : V // place u = v} ≃ Fin R'.oldOut.length}
     (horder : ∀ a, (order' a : ℕ) = order a) (howners : ∀ u, (owners' u : ℕ) = owners u) :
-    Represents R' eval v bank recOf lowerRec order' owners' := by
-  subst h
-  obtain rfl : order' = order := Equiv.ext fun a => Fin.ext (horder a)
-  obtain rfl : owners' = owners := Equiv.ext fun u => Fin.ext (howners u)
-  exact r
+    Represents R' eval v bank recOf lowerRec order' owners' :=
+  match R', h, order', owners', horder, howners with
+  | _, rfl, order', owners', horder, howners =>
+    (Equiv.ext fun a => Fin.ext (horder a) : order' = order) ▸
+      (Equiv.ext fun u => Fin.ext (howners u) : owners' = owners) ▸ r
 
 /-- The owner of a position under the identity placement. -/
 def identityOwners (v : V) : {u : V // id u = v} ≃ Fin 1 where
@@ -165,16 +165,15 @@ noncomputable def Bundle.rekey {eval : PreparedContraction N M place A}
 
 /-- Transport a bundle across an equality of output networks, for a received-bit reader that
 is defined for every width function. -/
-noncomputable def Bundle.ofHEq {M' : WidthNetwork src' dst' K} (hM : M = M')
+def Bundle.ofHEq {M' : WidthNetwork src' dst' K} (hM : M = M')
     {eval : PreparedContraction N M place A} {eval' : PreparedContraction N M' place A}
     (he : HEq eval eval') {v : W} {bank' : eval'.ScalarBank v scalar}
     (recOf : ∀ w : F → ℕ, ((e : F) → BitString (w e)) → List Bool)
     {lowerRec : {u : V // place u = v} → ((e : E) → BitString (N.width e)) → List Bool}
     (b : ∀ bank : eval.ScalarBank v scalar, Bundle eval v bank (recOf M.width) lowerRec) :
-    Bundle eval' v bank' (recOf M'.width) lowerRec := by
-  subst hM
-  cases he
-  exact b bank'
+    Bundle eval' v bank' (recOf M'.width) lowerRec :=
+  match M', hM, eval', he, bank' with
+  | _, rfl, _, .refl _, bank' => b bank'
 
 end Basic
 
