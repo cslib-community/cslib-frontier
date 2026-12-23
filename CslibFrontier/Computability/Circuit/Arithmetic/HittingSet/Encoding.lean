@@ -9,16 +9,14 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Ring.Defs
 
 /-!
 # Shared encodings and point decoders for hitting-set generators
 
-Common encodings and evaluation-point decoders shared across multiple hitting-set
+Common binary encodings and evaluation-point decoders shared across multiple hitting-set
 generators, including the unknown-order ROABP generator
 (`CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ROABPGenerator.lean`), the
 Klivans–Spielman sparse generator
@@ -28,8 +26,6 @@ truncated logarithmic generator
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.encUnaryTriple`: unary encoding of a three-parameter tuple
-  `(a, b, c) : ℕ × ℕ × ℕ` (`encProd encUnary (encProd encUnary encUnary)`).
 * `Cslib.Circuits.Arithmetic.encNatPointList`: framed binary encoding of a list of
   natural-number evaluation points (`encList (encList encNat)`).
 * `Cslib.Circuits.Arithmetic.encRatPointList`: framed binary encoding of a list of
@@ -45,11 +41,6 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Turing.MultiTapeTM
-
-/-- Unary encoding of a parameter triple `(a, b, c) : ℕ × ℕ × ℕ` as a right-nested `encProd` of
-`encUnary` encodings (`a` and `b` framed, `c` unframed). -/
-abbrev encUnaryTriple : (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encProd encUnary (encProd encUnary encUnary)
 
 /-- Binary encoding of a list of `ℕ`-valued evaluation points as a framed list (`encList`) of
 framed binary-encoded (`encNat`) coordinate lists. -/
