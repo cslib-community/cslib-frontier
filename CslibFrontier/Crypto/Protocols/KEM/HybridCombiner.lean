@@ -479,30 +479,6 @@ theorem combinerDistinct_qsf_trad {kemPQ kemTrad : WordKEM} (label : ℕ → Lis
     ((hWF1.decaps_length n k1.2 ct₁ ss₁ hdec1).trans hss1Star.symm)
   exact hne (List.append_inj h1 ((hWF1.ctSpace_length n ct₁ hsp1).trans hct1Star.symm)).1
 
-/-- `xWingWordContext` unconditionally satisfies `CombinerDistinct` on the ML-KEM-secure leg. -/
-theorem combinerDistinct_xWing_pq {kemPQ kemTrad : WordKEM} (hWF2 : kemTrad.WellFormed) :
-    CombinerDistinct kemPQ kemTrad xWingWordContext := by
-  intro n k1 k2 _ hk2 e1 e2 _ he2 ct₂ ss₂ hsp2 hne hdec2 heq
-  obtain ⟨hss2Star, hct2Star⟩ := hWF2.encaps_length n k2.1 e2 (hWF2.pk_length n k2 hk2) he2
-  simp only [xWingWordContext, List.append_assoc] at heq
-  obtain ⟨_, h1⟩ := List.append_inj heq
-    ((hWF2.decaps_length n k2.2 ct₂ ss₂ hdec2).trans hss2Star.symm)
-  exact hne (List.append_inj h1 ((hWF2.ctSpace_length n ct₂ hsp2).trans hct2Star.symm)).1
-
-/-- Swapped `xWingWordContext` satisfies `CombinerDistinct` on the classical leg whenever `kemPQ`
-satisfies unconditional (support-wide / perfect) honest-encapsulation ciphertext-key binding — a
-hypothesis strictly stronger than computational `C2PRI` (for compressing KEMs with `|CT| > |K|`,
-full computational `C2PRI` requires an additional computational collision-finding hop). -/
-theorem combinerDistinct_xWing_trad_of_pqBind {kemPQ kemTrad : WordKEM}
-    (hPQBind : ∀ n keys, keys ∈ (ProbComp.eval (kemPQ.keyGen n)).support →
-      ∀ enc ∈ (ProbComp.eval (kemPQ.encaps n keys.1)).support,
-      ∀ ct, kemPQ.ctSpace n ct = true → ct ≠ enc.2 → kemPQ.decaps n keys.2 ct ≠ some enc.1) :
-    CombinerDistinct kemTrad kemPQ (xWingWordContext ∘ swapContextInput) := by
-  intro n k2 k1 _ hk1 e2 e1 _ he1 ct₁ ss₁ hsp1 hne hdec1 heq
-  simp only [Function.comp_apply, swapContextInput, xWingWordContext,
-    List.append_cancel_right_eq] at heq
-  exact hPQBind n k1 hk1 e1 he1 ct₁ hsp1 hne (heq ▸ hdec1)
-
 /-- Stateless decapsulation handler for the left-component (`kem₁`) CCA reduction. -/
 def hybridLeftCCAHandler (kem₁ kem₂ : WordKEM) (kdf : KDFInput → List Bool)
     (ctx : ContextInput → List Bool) (n : ℕ) (pk₁ ss₁Chal ct₁Star pk₂ sk₂ ct₂Star : List Bool)
@@ -978,6 +954,49 @@ theorem swap_hybrid_decaps_reply (hWF1 : kem₁.WellFormed) (hWF2 : kem₂.WellF
   · simp only [swapHybridCTWord, hybridWordKEM, Bool.eq_false_iff.mpr hcan, Bool.false_eq_true,
       ↓reduceIte, Bool.false_and, encSilentOption_none, List.take_nil]
 
+private theorem swapHybridCTWord_beq_enc (a b w : List Bool) :
+    (swapHybridCTWord w == encHybridCiphertext ⟨b, a⟩) =
+      (w == encHybridCiphertext ⟨a, b⟩) := by
+  by_cases hcan : isCanonicalHybridCT w = true
+  · obtain ⟨c1, c2, rfl⟩ : ∃ c1 c2, w = encHybridCiphertext ⟨c1, c2⟩ :=
+      ⟨_, _, (beq_iff_eq.mp hcan).symm⟩
+    simp only [swapHybridCTWord_enc, beq_eq_beq, encHybridCiphertext.injective.eq_iff,
+      HybridCiphertext.mk.injEq, and_comm]
+  · have hne (x y : List Bool) : (w == encHybridCiphertext ⟨x, y⟩) = false :=
+      beq_eq_false_iff_ne.mpr fun h => hcan (h ▸ isCanonicalHybridCT_enc _)
+    simp only [swapHybridCTWord, Bool.eq_false_iff.mpr hcan, Bool.false_eq_true, ↓reduceIte, hne]
+
+/-- Pointwise punctured Phase-2 decapsulation-reply swap symmetry between `hybridWordKEM` and its
+component-swapped twin (returning `[]` on the swapped challenge ciphertext and truncating
+non-challenge replies to `outLen n + 1` bits). -/
+theorem swap_hybrid_phase2_reply (hWF1 : kem₁.WellFormed) (hWF2 : kem₂.WellFormed)
+    (hctxLen : CtxLenSpec kem₁ kem₂ ctx inLen)
+    (hkdfLen : ∀ k q, q.length = inLen k.length →
+      (kdfRight kdf k q).length = outLen k.length)
+    {n : ℕ} {k1 k2 : List Bool × List Bool}
+    (hk1 : k1 ∈ (ProbComp.eval (kem₁.keyGen n)).support)
+    (hk2 : k2 ∈ (ProbComp.eval (kem₂.keyGen n)).support)
+    (ct₁Star ct₂Star w : List Bool) :
+    let H := hybridWordKEM kem₁ kem₂ kdf ctx
+    let H' := hybridWordKEM kem₂ kem₁ (kdf ∘ swapKDFInput) (ctx ∘ swapContextInput)
+    List.take (outLen n + 1)
+      (if (swapHybridCTWord w == encHybridCiphertext ⟨ct₂Star, ct₁Star⟩) = true then []
+      else encSilentOption encBits
+        (if H'.ctSpace n (swapHybridCTWord w) then
+          H'.decaps n (encHybridSecretKey ⟨k2.2, k1.2, k2.1, k1.1⟩) (swapHybridCTWord w)
+        else none)) =
+    if (w == encHybridCiphertext ⟨ct₁Star, ct₂Star⟩) = true then []
+    else encSilentOption encBits
+      (if H.ctSpace n w then
+        H.decaps n (encHybridSecretKey ⟨k1.2, k2.2, k1.1, k2.1⟩) w
+      else none) := by
+  dsimp only
+  rw [swapHybridCTWord_beq_enc]
+  by_cases hhit : (w == encHybridCiphertext ⟨ct₁Star, ct₂Star⟩) = true
+  · simp only [hhit, ↓reduceIte, List.take_nil]
+  · simp only [hhit]
+    exact swap_hybrid_decaps_reply hWF1 hWF2 hctxLen hkdfLen hk1 hk2 w
+
 private theorem eval_kemCCARealGame_hybridToLeftKEMCCA (kem₂ : WordKEM)
     (kdf : KDFInput → List Bool) (ctx : ContextInput → List Bool) (outLen : ℕ → ℕ)
     (hWF1 : kem₁.WellFormed) (hCorr1 : kem₁.Correct) (showReal : Bool) (A : OracleDistinguisher)
@@ -1171,26 +1190,10 @@ theorem hybridWordKEM_indCCA_of_right
     congr 2
     funext req
     simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
-    by_cases hcan : isCanonicalHybridCT req.2 = true
-    · obtain ⟨c1, c2, hreq⟩ : ∃ c1 c2, req.2 = encHybridCiphertext ⟨c1, c2⟩ :=
-        ⟨_, _, (beq_iff_eq.mp hcan).symm⟩
-      rw [hreq]
-      have hbeq : (encHybridCiphertext ⟨c2, c1⟩ == encHybridCiphertext ⟨e2.2, e1.2⟩) =
-          (encHybridCiphertext ⟨c1, c2⟩ == encHybridCiphertext ⟨e1.2, e2.2⟩) := by
-        simp only [beq_eq_beq, encHybridCiphertext.injective.eq_iff, HybridCiphertext.mk.injEq,
-          and_comm]
-      simp only [swapHybridCTWord_enc, hbeq]
-      by_cases hhit : (encHybridCiphertext ⟨c1, c2⟩ == encHybridCiphertext ⟨e1.2, e2.2⟩) = true
-      · simp only [hhit, ↓reduceIte, List.take_nil]
-      · simp only [hhit, Bool.false_eq_true, ↓reduceIte]
-        exact congrArg pure (by
-          simpa only [swapHybridCTWord_enc, Function.comp_def, swapKDFInput, swapContextInput] using
-            (swap_hybrid_decaps_reply (kdf := kdf) hWF1 hWF2 hctxLen hPRFRight.length_eq
-              k1_mem k2_mem (encHybridCiphertext ⟨c1, c2⟩)).symm)
-    · have hne (a b : List Bool) : (req.2 == encHybridCiphertext ⟨a, b⟩) = false :=
-        beq_eq_false_iff_ne.mpr fun h => hcan (h ▸ isCanonicalHybridCT_enc _)
-      simp only [swapHybridCTWord, Bool.eq_false_iff.mpr hcan, Bool.false_eq_true, ↓reduceIte, hne,
-        hybridWordKEM, Bool.false_and, encSilentOption_none, List.take_nil]
+    exact congrArg pure (by
+      simpa only [Function.comp_def, swapKDFInput, swapContextInput] using
+        (swap_hybrid_phase2_reply (kdf := kdf) hWF1 hWF2 hctxLen hPRFRight.length_eq
+          k1_mem k2_mem e1.2 e2.2 req.2).symm)
   simpa only [↓reduceIte, Bool.false_eq_true] using
     congrArg₂ Game.advantage (hSwap true).symm (hSwap false).symm
 
@@ -1386,7 +1389,6 @@ private noncomputable def bitWordKEM : WordKEM where
 private example :
     bitWordKEM.Efficient ∧ bitWordKEM.WellFormed ∧ bitWordKEM.Correct ∧
       (∀ n, (bitWordKEM.toKEM n).Correct) ∧
-      CombinerDistinct bitWordKEM bitWordKEM (xWingWordContext ∘ swapContextInput) ∧
       ¬ Game.Indistinguishable
         (fun D n => ProbComp.eval ((hybridWordKEM bitWordKEM (addMalleableTagWord bitWordKEM)
           (fun x => x.ss₁) (fun _ => [])).ccaRealGame D n))
@@ -1410,15 +1412,10 @@ private example :
        simp only [bitWordKEM] at hd
        split_ifs at hd with hl
        exact (Option.some.inj hd).symm ▸ (beq_iff_eq.mp hl)⟩
-  refine ⟨⟨by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM],
-    by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM]⟩,
-    hWF, hCorr, fun n => hCorr.toKEM n, combinerDistinct_xWing_trad_of_pqBind ?_,
+  exact ⟨⟨by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM],
+      by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM], by realize_ppt [bitWordKEM]⟩,
+    hWF, hCorr, fun n => hCorr.toKEM n,
     not_wordINDCCA_naiveCombiner hCorr hCorr hWF hWF (fun _ _ _ => rfl)⟩
-  intro n _ _ enc henc ct _ hne hdec
-  supp_cases henc [bitWordKEM] with ⟨k, _, rfl⟩
-  simp only [bitWordKEM] at hdec
-  split_ifs at hdec
-  exact hne (Option.some.inj hdec)
 
 end WordNonVacuity
 

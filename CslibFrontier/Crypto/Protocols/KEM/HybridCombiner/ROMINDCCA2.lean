@@ -8,24 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Memoize
-public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.UniformGuess
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -38,19 +38,19 @@ import CslibFrontier.Tactic.SuppCases
 
 This module defines the full pre- and post-challenge KDF random-oracle IND-CCA2 security games
 (`hybridROMCCA2RealGame`, `hybridROMCCA2IdealGame`, `HybridROMINDCCA2`) for nominal-group hybrid
-KEM combiners (UG and CG of [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Sections 5.7
-and 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), together with:
+KEM combiners (UG and CG of [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Sections 5.7,
+6.1.3 (`EncodedGapDH`), and 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), together with:
 
 1. **Canonical KDF-input framing decoder (`decKDFInputWord`)**: exact polynomial-time partial
    inverse of `encKDFInput`.
 2. **Encoded-Gap-DH inverse-order bound (`EncodedGapDH.negligible_expected_inv_order`)**: whenever
    `E.toSharedSecret` is efficiently computable and defined on non-identity elements,
    `EncodedGapDH F E setup` implies negligible expected inverse group order.
-3. **Single-point pre-population, until-bad bound, and shared `(setup, a, b)` averaging
-   (`advantage_hybridROMCCA2At_le_bad`, `advantage_hybridROMCCA2_of_fixed_db_bad_le`)**: bridges
-   the two-phase real/ideal lazy KDF random-oracle games via `RandomOracle.programmed_bounds_prob`
-   to the bad event that Phase 1 or Phase 2 causes a KDF query at `q*`, and averages fixed-`(d, b)`
-   bad-event bounds across `(setup n, a, b)` for both UG and CG.
+3. **Single-point pre-population, until-bad bound, and shared `(setup, a, b)` algebraic helper
+   (`advantage_hybridROMCCA2_of_reduction_le`)**: bridges the two-phase real/ideal lazy KDF
+   random-oracle games via `RandomOracle.programmed_bounds_prob` to the bad event that Phase 1 or
+   Phase 2 causes a KDF query at `q*`, and packages the fixed-`(d, b)` to setup-averaged algebraic
+   reduction step shared by UG and CG.
 4. **Certified `EncodedGapDH` table simulator (`hybridROMSimHandler`, `hybridROMToEncodedGapDH`,
    `isOraclePPTOn_hybridROMToEncodedGapDH`)**: uniform strict oracle-PPT reduction answering both
    `.kdf` and `.decaps` queries across Phase 1 and Phase 2 via `queryDDHWord` against
@@ -59,11 +59,41 @@ and 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), together with:
    `hybridROMFlaggedOracleHandler`)**: shared association-list `Cslib.memoize` simulator with
    PPT certificate (`isPPTOn_hybridROMLazyHandler`), bounded cache growth
    (`hybridROMLazyHandler_growth`), and `RandomOracle.ofList` step-map proof
-   (`hybridROMLazyHandler_step_map`, `hybridROMFlaggedOracleHandler_lift_const`), reused by CG's
-   `C2PRI` extractor and shared-seed G-type distinguishers.
+   (`hybridROMLazyHandler_step_map`, `hybridROMFlaggedOracleHandler_eq_map`,
+   `hybridROMFlaggedOracleHandler_lift_const`), reused by CG's `C2PRI` extractor and shared-seed
+   G-type distinguishers.
 6. **Checked negative witness (`not_hybridROMINDCCA2_constEncoding`)**: constant
    `SharedSecretEncoding.const` breaks `HybridROMINDCCA2` via a 1-query `.kdf` adversary with
    advantage `1 - (2 ^ outLen n)⁻¹`.
+
+## Formal-setting deviations from [ConnollyBarnesGrubbs2026]
+
+Relative to the draft specification and theorems of [ConnollyBarnesGrubbs2026] (Sections 5.3,
+5.5, 6.1.3, 6.2.1, and PR `#130` Sections 5.7 and 6.4.1), this formalization works in the
+following model:
+* **Classical ROM (not QROM):** the KDF random oracle is modeled as a classical lazy oracle
+  (`RandomOracle.answer`), not a quantum-accessible random oracle.
+* **Prime-order group family:** the traditional component is a `DecodablePrimeOrderGroupFamily`
+  (prime-order additive group with canonical encoding/decoding), rather than an abstract nominal
+  group with cofactor or twist; concrete curve instantiations belong to downstream modules.
+* **Approximate fair-coin exponent sampling (`F.sampleExp`):** honest traditional key generation
+  and encapsulation sample exponents via `F.sampleExp` (uniform strict-PPT fair-coin sampling
+  within statistical distance `1 / 2 ^ n` of uniform on `ZMod (F.order d)`, including `0`).
+* **Arbitrary setup law `setup : ℕ → PMF F.Desc`:** group parameters are drawn from `setup n`
+  (with a polynomial description-length support bound `hDescBound` in UG, or a PPT sampler
+  `setupProb` in CG).
+* **Expanded-key format and framed bit-string encodings:** keys are expanded `(pk, sk)` pairs
+  rather than seed-derived keys (shared-seed G-type combiners are treated separately), and KDF
+  inputs and hybrid ciphertexts use framed bit-string encodings (`encKDFInput`,
+  `encHybridCiphertext`) rather than unframed fixed-length byte concatenation.
+* **Infallible closed `kemPQ` and `toSharedSecret = none` convention:** `kemPQ.keyGen` and
+  `kemPQ.encaps` are closed `ProbComp` programs without failure return (decapsulation returns
+  `Option (List Bool)`), and whenever `E.toSharedSecret d ((a * b) • F.generator d) = none`, both
+  real and ideal games return `PMF.pure false` (contributing zero distinguishing advantage).
+* **Two-experiment advantage and unbundled properties:** `HybridROMINDCCA2` states
+  two-experiment indistinguishability (`Game.advantage real ideal`, related to single-bit guessing
+  advantage by `Adv_CCA' = 2 * Adv_CCA`), does not bundle combined-KEM correctness or efficiency,
+  and does not provide a bridge to `Frameworks.lean`.
 
 See `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.UGROMINDCCA2` and
 `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.CGROMINDCCA2` for the table-to-cache simulation
@@ -110,18 +140,20 @@ proof, CG's `C2PRI` extractor, and the headline theorems `EncodedGapDH.ugROMINDC
   round-trip and polynomial-time certificate for `decKDFInputWord`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH.negligible_expected_inv_order`:
   `EncodedGapDH` implies negligible expected inverse group order.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.advantage_hybridROMCCA2At_le_bad`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.advantage_hybridROMCCA2_of_fixed_db_bad_le`:
-  pointwise until-bad bound and shared `(setup, a, b)` averaging theorem.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.advantage_hybridROMCCA2_of_reduction_le`: algebraic
+  helper step lifting fixed-`(d, b)` bad-event reduction bounds to setup-averaged ROM IND-CCA2
+  advantage.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.isOraclePPTOn_hybridROMToEncodedGapDH`: uniform
   strict oracle-PPT certificate for `hybridROMToEncodedGapDH`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.isPPTOn_hybridROMLazyHandler`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMLazyHandler_growth`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMLazyHandler_step_map`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMFlaggedOracleHandler_lift_const`: PPT,
-  bounded-growth, and `RandomOracle.ofList` simulation theorems for `hybridROMLazyHandler`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.not_hybridROMINDCCA2_constEncoding`: checked
-  negative witness refuting `HybridROMINDCCA2` for constant shared-secret encodings.
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.runWith_hybridROMLazyHandler_map_ofList`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMFlaggedOracleHandler_eq_map`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.hybridROMFlaggedOracleHandler_lift_const`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.runWith_hybridROMFlaggedOracleHandler_lift_const`:
+  PPT, bounded-growth, and `RandomOracle.ofList` / flagged-handler simulation theorems for
+  `hybridROMLazyHandler`.
 
 ## References
 
@@ -141,54 +173,34 @@ open scoped ENNReal NNReal
 
 /-! ### Section 1: Canonical KDF-Input Word Decoder & ROM Interface -/
 
-/-- Framed triple decoder backing `decKDFInputWord`. -/
-private abbrev kdfTripleDecoder :
-    Decoder (encProd encBits (encProd encBits encBits)) :=
-  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)
+/-- Strict partial decoder backing `decKDFInputWord`. -/
+private def kdfInputPartialDecoder : PartialDecoder encKDFInput :=
+  PartialDecoder.ofDecoder <|
+    (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
+      (fun (ss₁, ss₂, ctx) => ⟨ss₁, ss₂, ctx⟩)
+      (fun x => (x.ss₁, x.ss₂, x.ctx))
+      (fun _ => rfl)
+      (fun _ => encKDFInput_apply _)
 
 /-- Canonical polynomial-time partial inverse of `encKDFInput`. -/
 def decKDFInputWord (w : List Bool) : Option KDFInput :=
-  let (ss₁, ss₂, ctx) := kdfTripleDecoder.decode w
-  let x : KDFInput := ⟨ss₁, ss₂, ctx⟩
-  if encKDFInput x == w then some x else none
+  kdfInputPartialDecoder.decode w
 
 /-- Exact round-trip: `decKDFInputWord (encKDFInput x) = some x`. -/
 theorem decKDFInputWord_enc (x : KDFInput) :
-    decKDFInputWord (encKDFInput x) = some x := by
-  have hdec : kdfTripleDecoder.decode (encKDFInput x) = (x.ss₁, x.ss₂, x.ctx) := by
-    rw [encKDFInput_apply]
-    exact kdfTripleDecoder.decode_enc (x.ss₁, x.ss₂, x.ctx)
-  simp only [decKDFInputWord, hdec, beq_self_eq_true, ↓reduceIte]
+    decKDFInputWord (encKDFInput x) = some x :=
+  kdfInputPartialDecoder.decode_enc x
 
 /-- Exact characterization of `decKDFInputWord w = some x`. -/
 theorem decKDFInputWord_eq_some_iff (w : List Bool) (x : KDFInput) :
     decKDFInputWord w = some x ↔ w = encKDFInput x := by
-  constructor
-  · intro h
-    dsimp only [decKDFInputWord] at h
-    split_ifs at h with heq
-    cases Option.some.inj h
-    exact (beq_iff_eq.mp heq).symm
-  · rintro rfl
-    exact decKDFInputWord_enc x
+  rw [decKDFInputWord, kdfInputPartialDecoder.decode_eq_some_iff, eq_comm]
 
 /-- Polynomial-time certificate for `decKDFInputWord`. -/
 @[fun_prop]
 theorem computableInPolyTime_decKDFInputWord :
-    ComputableInPolyTime decKDFInputWord encBits (encSilentOption encKDFInput) := by
-  have _ := kdfTripleDecoder.computableInPolyTime
-  have hbuild : ComputableInPolyTime
-      (fun w => let t := kdfTripleDecoder.decode w; (⟨t.1, t.2.1, t.2.2⟩ : KDFInput))
-      encBits encKDFInput := by
-    realize_ppt
-  have hcond : ComputableInPolyTime
-      (fun w => encKDFInput
-        (let t := kdfTripleDecoder.decode w; (⟨t.1, t.2.1, t.2.2⟩ : KDFInput)) == w)
-      encBits encBool :=
-    ComputableInPolyTime.beq (ComputableInPolyTime.encoding_comp hbuild) ComputableInPolyTime.id'
-  exact ComputableInPolyTime.ite hcond
-    ((ComputableInPolyTime.optionSome encKDFInput).comp hbuild)
-    (ComputableInPolyTime.const none)
+    ComputableInPolyTime decKDFInputWord encBits (encSilentOption encKDFInput) :=
+  kdfInputPartialDecoder.computable
 
 /-- Oracle operations of a two-stage ROM IND-CCA2 adversary against a nominal-group hybrid KEM
 (UG or CG): random-oracle KDF queries (`kdf`) and hybrid decapsulation queries (`decaps`). -/
@@ -358,7 +370,15 @@ independent uniform `outLen n`-bit string. -/
       hybridROMCCA2At F E kemPQ ctx outLen false A n d aNat bNat
 
 /-- **Pre- and post-challenge ROM IND-CCA2 security** for a nominal-group hybrid KEM combiner
-(UG or CG, [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Section 6.4.1). -/
+(UG or CG, [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Section 6.4.1).
+
+Formal-setting notes relative to [ConnollyBarnesGrubbs2026]: models a classical lazy random oracle
+(not QROM) over a prime-order `DecodablePrimeOrderGroupFamily` with `F.sampleExp` approximate
+scalars (within `1 / 2 ^ n` of uniform on `ZMod (F.order d)`, including `0`), arbitrary setup law
+`setup`, expanded `(pk, sk)` keys, framed bit-string encodings (`encKDFInput`,
+`encHybridCiphertext`), infallible closed `kemPQ.keyGen`/`kemPQ.encaps`, `PMF.pure false` when
+`E.toSharedSecret d ((a * b) • F.generator d) = none`, two-experiment advantage
+(`Adv_CCA' = 2 * Adv_CCA`), unbundled correctness/efficiency, and no `Frameworks.lean` bridge. -/
 @[expose] def HybridROMINDCCA2 (F : DecodablePrimeOrderGroupFamily) (E : SharedSecretEncoding F)
     (setup : ℕ → PMF F.Desc) (kemPQ : WordKEM) (ctx : ContextInput → List Bool)
     (outLen : ℕ → ℕ) : Prop :=
@@ -405,8 +425,7 @@ private theorem inv_order_le_two_mul_oneAdversary {F : DecodablePrimeOrderGroupF
     by_cases hb : b = 0
     · simp [hb]
     · obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp
-        (hNonzero d _ (F.toPrimeOrderGroupFamily.smul_ne_zero_of_ne_zero d hb
-          (F.generator_ne_zero d)))
+        (hNonzero d _ (smul_ne_zero hb (F.generator_ne_zero d)))
       simp only [hb, ne_eq, not_false_eq_true, ↓reduceIte, mul_one, one_mul, helem_eq, hz,
         Option.getD_some, decide_true, PMF.pure_apply_self, le_rfl]
   have hsum : (∑' b : ZMod (F.order d), μ b * if b ≠ 0 then (1 : ℝ≥0∞) else 0) =
@@ -433,6 +452,7 @@ private theorem inv_order_le_two_mul_oneAdversary {F : DecodablePrimeOrderGroupF
 
 /-- **`EncodedGapDH` implies negligible expected inverse group order** whenever `E.toSharedSecret`
 is efficiently computable and succeeds on all non-identity elements (zero extra assumption). -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem EncodedGapDH.negligible_expected_inv_order {F : DecodablePrimeOrderGroupFamily}
     {E : SharedSecretEncoding F} {setup : ℕ → PMF F.Desc}
     (hEGDH : EncodedGapDH F E setup)
@@ -440,23 +460,20 @@ theorem EncodedGapDH.negligible_expected_inv_order {F : DecodablePrimeOrderGroup
     (helem : ComputableInPolyTime elemToSS (encProd F.encDesc encBits) (encSilentOption encBits))
     (helem_eq : ∀ d (P : F.Carrier d), elemToSS (d, F.encode d P) = E.toSharedSecret d P)
     (hNonzero : ∀ d (P : F.Carrier d), P ≠ 0 → (E.toSharedSecret d P).isSome) :
-    Negligible (F.toPrimeOrderGroupFamily.expectedInvOrder setup) := by
+    Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   have hAdv := hEGDH (encodedGapDHOneAdversary F elemToSS)
     (isOraclePPTOn_encodedGapDHOneAdversary helem)
-  have hle : ∀ n, F.toPrimeOrderGroupFamily.expectedInvOrder setup n ≤
+  have hle (n : ℕ) : (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.succProbability (encodedGapDHWordGame F E setup
-        (encodedGapDHOneAdversary F elemToSS) n) := fun n => by
-    unfold PrimeOrderGroupFamily.expectedInvOrder
-    have hsum : (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹) ≤
-        2 * encodedGapDHWordGame F E setup (encodedGapDHOneAdversary F elemToSS) n true := by
-      rw [encodedGapDHWordGame, Game.withSetup, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun d => ?_
-      rw [← mul_left_comm (setup n d) (2 : ℝ≥0∞)]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      simpa only [encodedGapDHOneAdversary, ProbOracleComp.run_pure, ProbComp.eval_bind,
-        ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind] using
-        inv_order_le_two_mul_oneAdversary helem_eq hNonzero d
-    ennreal_to_nnreal [Game.succProbability] using hsum
+        (encodedGapDHOneAdversary F elemToSS) n) := by
+    simpa only [encodedGapDHWordGame, Game.withSetup, PMF.bind_const,
+      Game.advantage_pure_false] using
+      F.toPrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind (setup n) _
+        (fun _ => PMF.pure false) 2 fun d _ => by
+          simpa only [ENNReal.coe_ofNat, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, mul_zero,
+            zero_add, encodedGapDHOneAdversary, ProbOracleComp.run_pure, ProbComp.eval_bind,
+            ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind] using
+            inv_order_le_two_mul_oneAdversary helem_eq hNonzero d
   negligible using hle
 
 /-! ### Section 4: Single-Point Pre-Population & Until-Bad Bound -/
@@ -552,10 +569,10 @@ private theorem hybridROMCCA2At_eq_prepopulated (F : DecodablePrimeOrderGroupFam
           (A.phase2 ⟨n, stA, ⟨d, kPQ.1, F.encode d (b • F.generator d), ePQ.2,
             F.encode d (a • F.generator d), kStar⟩⟩))
 
-/-- **Pointwise until-bad bound for `hybridROMCCA2At`**: the distinguishing advantage between
+/-- Pointwise until-bad bound for `hybridROMCCA2At`: the distinguishing advantage between
 real (`H(q*)`) and ideal (fresh uniform `k*`) at fixed `(d, a, b)` is at most the probability
 that the unprogrammed ideal execution queries the KDF random oracle at `q*`. -/
-theorem advantage_hybridROMCCA2At_le_bad {F : DecodablePrimeOrderGroupFamily}
+private theorem advantage_hybridROMCCA2At_le_bad {F : DecodablePrimeOrderGroupFamily}
     {E : SharedSecretEncoding F} {kemPQ : WordKEM} {ctx : ContextInput → List Bool}
     {outLen : ℕ → ℕ} (A : HybridROMCCA2Adversary F.toPrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (a b : ZMod (F.order d)) :
@@ -568,31 +585,27 @@ theorem advantage_hybridROMCCA2At_le_bad {F : DecodablePrimeOrderGroupFamily}
   refine Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun kPQ _ =>
     Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun ePQ _ => ?_
   cases hss : E.toSharedSecret d ((a * b) • F.generator d) with
-  | none =>
-    rw [Game.advantage_self]
-    exact zero_le
+  | none => rw [Game.advantage_self]; exact zero_le
   | some ssTStar =>
     refine Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun kStar _ => ?_
-    have hprog := RandomOracle.programmed_bounds_prob (BitString.uniformList (outLen n))
-      ((ProbOracleComp.simulate (routeHybridROMQuery F E kemPQ ctx n d kPQ.1 kPQ.2
-          (F.encode d (b • F.generator d)) b none)
-        (A.phase1 ⟨n, d, kPQ.1, F.encode d (b • F.generator d)⟩)) >>= fun stA =>
-       ProbOracleComp.simulate (routeHybridROMQuery F E kemPQ ctx n d kPQ.1 kPQ.2
-          (F.encode d (b • F.generator d)) b
-          (some (encHybridCiphertext ⟨ePQ.2, F.encode d (a • F.generator d)⟩)))
-        (A.phase2 ⟨n, stA, ⟨d, kPQ.1, F.encode d (b • F.generator d), ePQ.2,
-          F.encode d (a • F.generator d), kStar⟩⟩))
-      (encKDFInput ⟨ePQ.1, ssTStar, ctx ⟨n, ePQ.2, F.encode d (a • F.generator d),
-        kPQ.1, F.encode d (b • F.generator d)⟩⟩) kStar true
+    let pkT := F.encode d (b • F.generator d)
+    let ctTStar := F.encode d (a • F.generator d)
+    let p1 := ProbOracleComp.simulate (routeHybridROMQuery F E kemPQ ctx n d kPQ.1 kPQ.2 pkT b none)
+      (A.phase1 ⟨n, d, kPQ.1, pkT⟩)
+    let p2 stA := ProbOracleComp.simulate (routeHybridROMQuery F E kemPQ ctx n d kPQ.1 kPQ.2 pkT b
+      (some (encHybridCiphertext ⟨ePQ.2, ctTStar⟩)))
+      (A.phase2 ⟨n, stA, ⟨d, kPQ.1, pkT, ePQ.2, ctTStar, kStar⟩⟩)
+    have hprog := RandomOracle.programmed_bounds_prob (BitString.uniformList (outLen n)) (p1 >>= p2)
+      (encKDFInput ⟨ePQ.1, ssTStar, ctx ⟨n, ePQ.2, ctTStar, kPQ.1, pkT⟩⟩) kStar true
     rw [← Probability.PMF.map_decide_apply_true] at hprog
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate,
+    simp only [p1, p2, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate,
       PMF.map_bind] at hprog
-    have hadv := Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) hprog.1 hprog.2
     exact NNReal.coe_le_coe.mp (by
       unfold hybridROMOracleHandler
       simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
         ProbOracleComp.runWith_bind, ProbOracleComp.runWith_simulate, PMF.map_bind,
-        Bool.false_eq_true, ↓reduceIte] using hadv)
+        Bool.false_eq_true, ↓reduceIte] using
+        Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) hprog.1 hprog.2)
 
 /-! ### Section 5: Certified `EncodedGapDH` Table Simulator & Reduction -/
 
@@ -613,7 +626,7 @@ structure HybridROMSimEntry where
   deriving DecidableEq
 
 /-- Framed encoding of `HybridROMSimEntry`. -/
-enc_structure encHybridROMSimEntry : HybridROMSimEntry where
+private enc_structure encHybridROMSimEntry : HybridROMSimEntry where
   isDecaps : encBool, wordA : encBits, wordB : encBits, wordC : encBits, key : encBits
 
 /-- Match a simulation table entry against a direct `.kdf` query `w` using `queryDDHWord`. -/
@@ -764,11 +777,13 @@ Phase 1 and Phase 2 using `hybridROMSimHandler` and extracts `ssT*` from `.kdf` 
         ePQ.2, input.leftPublic, kStar⟩⟩) table₁
     extractEncodedDHWord input.leftPublic table₂
 
-/-- Shared `(setup, a, b)` bad-event averaging theorem for both UG and CG: lifts a fixed-`(d, b)`
-(`b ≠ 0`) `a`-averaged bound on `hybridROMBadAt` against `hybridROMToEncodedGapDH` plus an
-auxiliary game `extra d a b` (`PMF.pure false` for UG, `C2PRI` game for CG) and `c / F.order d`
-into a full `hybridROMCCA2RealGame` vs `hybridROMCCA2IdealGame` advantage bound. -/
-theorem advantage_hybridROMCCA2_of_fixed_db_bad_le {F : DecodablePrimeOrderGroupFamily}
+/-- Algebraic helper step (not a standalone averaging headline theorem) shared by UG and CG:
+lifts a fixed-`(d, b)` (`b ≠ 0`) `a`-averaged bound on `hybridROMBadAt` against
+`hybridROMToEncodedGapDH` plus an auxiliary game `extra d a b` (`PMF.pure false` for UG, `C2PRI`
+game for CG) and `c / F.order d` into a `hybridROMCCA2RealGame` vs `hybridROMCCA2IdealGame`
+advantage bound. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
+theorem advantage_hybridROMCCA2_of_reduction_le {F : DecodablePrimeOrderGroupFamily}
     {E : SharedSecretEncoding F} {setup : ℕ → PMF F.Desc}
     {elemToSS : F.Desc × List Bool → Option (List Bool)}
     {kemPQ : WordKEM} {ctx : ContextInput → List Bool} {outLen : ℕ → ℕ}
@@ -793,71 +808,65 @@ theorem advantage_hybridROMCCA2_of_fixed_db_bad_le {F : DecodablePrimeOrderGroup
       Game.succProbability ((setup n).bind fun d =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b => extra d a b) +
-      (c + 1) * F.toPrimeOrderGroupFamily.expectedInvOrder setup n +
+      (c + 1) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
       4 / 2 ^ n := by
   let R := hybridROMToEncodedGapDH F elemToSS kemPQ ctx outLen A
   let μ (d : F.Desc) := PMF.uniformOfFintype (ZMod (F.order d))
-  let uGame (isReal : Bool) := (setup n).bind fun d =>
-    (μ d).bind fun a => (μ d).bind fun b => hybridROMCCA2At F E kemPQ ctx outLen isReal A n d a b
+  let gAt (isReal : Bool) (d : F.Desc) := (μ d).bind fun a => (μ d).bind fun b =>
+    hybridROMCCA2At F E kemPQ ctx outLen isReal A n d a b
+  let eAt (d : F.Desc) := (μ d).bind fun a => (μ d).bind fun b => extra d a b
   have hSmp (isReal : Bool) : Game.advantage ((setup n).bind fun d =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun b =>
-        hybridROMCCA2At F E kemPQ ctx outLen isReal A n d a b) (uGame isReal) ≤ 2 / 2 ^ n :=
+      (F.sampleExp n d).eval.bind fun a => (F.sampleExp n d).eval.bind fun b =>
+        hybridROMCCA2At F E kemPQ ctx outLen isReal A n d a b)
+      ((setup n).bind (gAt isReal)) ≤ 2 / 2 ^ n :=
     Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
       F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d _
   have hHop : Game.advantage (hybridROMCCA2RealGame F E setup kemPQ ctx outLen A n)
       (hybridROMCCA2IdealGame F E setup kemPQ ctx outLen A n) ≤
-      Game.advantage (uGame true) (uGame false) + 4 / 2 ^ n := by
-    unfold hybridROMCCA2RealGame hybridROMCCA2IdealGame
-    have h2 := Game.advantage_comm (uGame false) _ ▸ hSmp false
-    exact (by game_trans [uGame true, uGame false] using [hSmp true, le_rfl, h2] :
-        Game.advantage _ _ ≤ (2 : ℝ≥0) / 2 ^ n + Game.advantage (uGame true) (uGame false) +
-          2 / 2 ^ n).trans_eq (by
-      rw [add_right_comm, add_comm ((2 : ℝ≥0) / 2 ^ n + _), ← add_div]
-      norm_num)
+      Game.advantage ((setup n).bind (gAt true)) ((setup n).bind (gAt false)) + 4 / 2 ^ n := by
+    dsimp only [hybridROMCCA2RealGame, hybridROMCCA2IdealGame]
+    game_trans [(setup n).bind (gAt true), (setup n).bind (gAt false)] using
+      [hSmp true, le_rfl, hSmp false]
   refine hHop.trans (add_le_add ?_ le_rfl)
-  have hPerD : ∀ d ∈ (setup n).support,
-      Game.advantage ((μ d).bind fun a => (μ d).bind fun b =>
-          hybridROMCCA2At F E kemPQ ctx outLen true A n d a b)
-        ((μ d).bind fun a => (μ d).bind fun b =>
-          hybridROMCCA2At F E kemPQ ctx outLen false A n d a b) ≤
-      Game.succProbability (encodedGapDHWordGame F E (fun _ => PMF.pure d) R n) +
-      Game.succProbability ((μ d).bind fun a => (μ d).bind fun b => extra d a b) +
-      (c + 1) * (F.order d : ℝ≥0)⁻¹ := fun d hd => by
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_mul,
+    Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal,
+    ENNReal.coe_toNNReal (F.toPrimeOrderGroupFamily.expected_inv_order_ne_top (setup n))]
+  have hAff := Game.coe_advantage_bind_le_affine_tsum (setup n) (gAt true) (gAt false)
+    (b := 0) (c := 1) (err := fun d => encodedGapDHWordGame F E (fun _ => PMF.pure d) R n true +
+      eAt d true + ((c + 1 : ℝ≥0) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) fun d hd => by
     have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
     have hqne : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-    have hcomm (flag : Bool) : ((μ d).bind fun a => (μ d).bind fun b =>
-        hybridROMCCA2At F E kemPQ ctx outLen flag A n d a b) =
-        ((μ d).bind fun b => (μ d).bind fun a =>
-          hybridROMCCA2At F E kemPQ ctx outLen flag A n d a b) := PMF.bind_comm _ _ _
-    have hUnif := Game.succProbability_bind_uniform_le_inv_add
-      (fun b => (μ d).bind fun a => hybridROMBadAt F E kemPQ ctx outLen A n d a b) _ (hFixed d hd)
-    refine (show Game.advantage _ _ ≤ _ by
+    have hAdv : Game.advantage (gAt true d) (gAt false d) ≤
+        Game.succProbability ((μ d).bind fun b => (μ d).bind fun a =>
+          hybridROMBadAt F E kemPQ ctx outLen A n d a b) := by
+      have hcomm (flag : Bool) : gAt flag d = (μ d).bind fun b => (μ d).bind fun a =>
+          hybridROMCCA2At F E kemPQ ctx outLen flag A n d a b := PMF.bind_comm _ _ _
       rw [hcomm true, hcomm false]
       exact Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun b _ =>
         Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun a _ =>
-          advantage_hybridROMCCA2At_le_bad A n d a b).trans (hUnif.trans_eq ?_)
-    have hAvg (g : ZMod (F.order d) → Game) :
-        (F.order d : ℝ≥0)⁻¹ * ∑ b : ZMod (F.order d), Game.succProbability (g b) =
-        Game.succProbability ((μ d).bind g) := by
-      simpa only [ZMod.card] using (Game.succProbability_bind_uniformOfFintype g).symm
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      mul_add, ZMod.card, hAvg, ← mul_assoc, inv_mul_cancel₀ hqne, one_mul, add_mul]
-    rw [show ((μ d).bind fun b => (μ d).bind fun a =>
-          (ProbComp.eval ((R ⟨n, d, F.encode d (a • F.generator d),
-              F.encode d (b • F.generator d)⟩).run
-            fun req => pure (encodedDDHFunctionOracle F E d b req.2))).map
-            fun guess => decide (E.toSharedSecret d ((a * b) • F.generator d) = some guess)) =
-        encodedGapDHWordGame F E (fun _ => PMF.pure d) R n by
-      simp only [encodedGapDHWordGame, Game.withSetup, PMF.pure_bind, ProbComp.eval_bind,
-        ProbComp.eval_pure, ProbComp.eval_uniform]
-      exact PMF.bind_comm (μ d) (μ d) _, PMF.bind_comm (μ d) (μ d) (fun b a => extra d a b)]
-    ac_rfl
-  simpa only [encodedGapDHWordGame, Game.withSetup, PMF.pure_bind] using
-    PrimeOrderGroupFamily.advantage_bind_setup_le_add_two_expectedInvOrder
-      (F := F.toPrimeOrderGroupFamily) setup n _ _
-      (fun d => encodedGapDHWordGame F E (fun _ => PMF.pure d) R n)
-      (fun d => (μ d).bind fun a => (μ d).bind fun b => extra d a b) (c + 1) hPerD
+          advantage_hybridROMCCA2At_le_bad A n d a b
+    have hPerD := hAdv.trans ((Game.succProbability_bind_uniform_le_inv_add (0 : ZMod (F.order d))
+      (fun b => (μ d).bind fun a => hybridROMBadAt F E kemPQ ctx outLen A n d a b) _
+      (hFixed d hd)).trans_eq
+      (c := Game.succProbability (encodedGapDHWordGame F E (fun _ => PMF.pure d) R n) +
+        Game.succProbability (eAt d) + (c + 1) * (F.order d : ℝ≥0)⁻¹) (by
+        simp only [Finset.sum_add_distrib, mul_add]
+        rw [← div_eq_inv_mul, ← Game.succProbability_uniform,
+          ← div_eq_inv_mul, ← Game.succProbability_uniform]
+        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ZMod.card, ← mul_assoc,
+          inv_mul_cancel₀ hqne, one_mul, add_mul]
+        rw [show ((μ d).bind fun b => (μ d).bind fun a => _) =
+            encodedGapDHWordGame F E (fun _ => PMF.pure d) R n by
+          simp only [encodedGapDHWordGame, Game.withSetup, PMF.pure_bind, ProbComp.eval_bind,
+            ProbComp.eval_pure, ProbComp.eval_uniform]
+          exact PMF.bind_comm (μ d) (μ d) _, PMF.bind_comm (μ d) (μ d) (fun b a => extra d a b)]
+        ac_rfl))
+    simpa only [zero_add, one_mul, ENNReal.coe_add, ENNReal.coe_mul,
+      Game.coe_succProbability_ennreal, ENNReal.coe_inv hqne, ENNReal.coe_natCast] using
+      ENNReal.coe_le_coe.mpr hPerD
+  simpa only [eAt, encodedGapDHWordGame, Game.withSetup, PMF.pure_bind, zero_add, one_mul,
+    mul_add, tsum_add, mul_left_comm (setup n _) ((c + 1 : ℝ≥0) : ℝ≥0∞), ENNReal.tsum_mul_left,
+    PMF.bind_apply] using hAff
 
 /-- Support step lemma for `romSimLookup`: either preserves `table` or prepends one fresh
 `m`-bit-keyed entry. -/
@@ -877,131 +886,6 @@ private theorem romSimLookup_step {m : ℕ}
         BitString.mem_support_uniformList_iff] using hk
     exact Or.inr ⟨key, hlen, rfl⟩
 
-private structure ROMSearchState where
-  remaining : List HybridROMSimEntry
-  found : Option (List Bool)
-
-private enc_structure encROMSearchState : ROMSearchState where
-  remaining : (encList encHybridROMSimEntry), found : (encSilentOption encBits)
-
-private def romSearchStep {α : Type}
-    (select : α → HybridROMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
-    (s : ROMSearchState) : FunctionOracleComp Unit ROMSearchState :=
-  if s.found.isSome || s.remaining.isEmpty then pure ⟨[], s.found⟩
-  else
-    let e := s.remaining.headD ⟨false, [], [], [], []⟩
-    (fun r => if r.isSome then ROMSearchState.mk [] r else ⟨s.remaining.tail, none⟩) <$> select a e
-
-private theorem iterate_romSearchStep_eq_findSomeM? {α : Type}
-    (select : α → HybridROMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
-    (t : List HybridROMSimEntry) :
-    ROMSearchState.found <$> OracleComp.iterate t.length (romSearchStep select a) ⟨t, none⟩ =
-      t.findSomeM? (select a) := by
-  induction t with
-  | nil => simp [List.findSomeM?_nil]
-  | cons e rest ih =>
-    rw [List.length_cons, OracleComp.iterate_succ_bind]
-    simp only [romSearchStep, Option.isSome_none, List.isEmpty_cons, Bool.or_false,
-      Bool.false_eq_true, ↓reduceIte, List.headD_cons, List.tail_cons, List.findSomeM?_cons,
-      map_bind, bind_map_left]
-    refine congrArg (Bind.bind (select a e)) (funext fun r => ?_)
-    cases r with
-    | none => simpa using ih
-    | some v =>
-      have hpure : romSearchStep select a ⟨[], some v⟩ = pure ⟨[], some v⟩ := by
-        simp [romSearchStep]
-      simp [OracleComp.iterate_eq_pure rest.length _ _ hpure]
-
-private theorem isOraclePPTOn_romFindSomeM? {α : Type} {input : α ↪ List Bool}
-    {table : α → List HybridROMSimEntry}
-    {select : α → HybridROMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
-    (htable : ComputableInPolyTime table input (encList encHybridROMSimEntry))
-    (hselect : IsOraclePPTOn (encProd input encHybridROMSimEntry) (encSilentOption encBits)
-      (fun p => select p.1 p.2))
-    (hval : ∀ a e v, some v ∈ OracleComp.support (select a e) →
-      v.length ≤ e.wordA.length + e.key.length) :
-    IsOraclePPTOn input (encSilentOption encBits) (fun a => (table a).findSomeM? (select a)) := by
-  have hstep : IsOraclePPTOn (encProd input encROMSearchState) encROMSearchState
-      (fun p => romSearchStep select p.1 p.2) := by
-    realize_ppt [romSearchStep]
-  have hloop : IsOraclePPTOn input encROMSearchState
-      (fun a => OracleComp.iterate (table a).length (romSearchStep select a) ⟨table a, none⟩) := by
-    refine IsOraclePPTOn.iterateWith_of_bounded_growth
-      (hcount := by realize_ppt) (hinitial := by realize_ppt) hstep (PolyBounded.const 0) ?_
-    intro a s next hnext
-    by_cases hc : (s.found.isSome || s.remaining.isEmpty) = true
-    · supp_cases hnext [romSearchStep, hc]; enc_len [encROMSearchState_apply]
-    · supp_cases hnext [romSearchStep, hc, Bool.false_eq_true] with ⟨r, hr, rfl⟩
-      obtain ⟨hf, hne⟩ : s.found = none ∧ s.remaining ≠ [] := by
-        cases h1 : s.found <;> cases h2 : s.remaining <;> simp_all
-      cases hrem : s.remaining with
-      | nil => exact absurd hrem hne
-      | cons e rest =>
-        cases r with
-        | none =>
-          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.tail_cons]
-          enc_len [encROMSearchState_apply, hrem, hf]
-        | some v =>
-          have hv := hval a e v (by simpa [OracleComp.support, hrem] using hr)
-          simp only [Option.isSome_some, ↓reduceIte]
-          enc_len [encROMSearchState_apply, encHybridROMSimEntry_apply, hrem, hf]
-  exact (IsOraclePPTOn.map hloop (f := ROMSearchState.found) (by realize_ppt)).congr
-    fun a _ _ _ => by rw [iterate_romSearchStep_eq_findSomeM?]
-
-private theorem romKdfSelect_val_bound {w : List Bool} {e : HybridROMSimEntry} {v : List Bool}
-    (h : some v ∈ OracleComp.support (romKdfSelect w e)) :
-    v.length ≤ e.wordA.length + e.key.length := by
-  dsimp only [romKdfSelect] at h
-  cases hdec : e.isDecaps
-  · simp only [hdec, Bool.false_eq_true, ↓reduceIte] at h
-    supp_cases h with h; split_ifs at h
-    exact Option.some.inj h ▸ Nat.le_add_left _ _
-  · simp only [hdec, ↓reduceIte] at h
-    cases hd : decKDFInputWord w with
-    | none => simp [hd, OracleComp.support] at h
-    | some x =>
-      simp only [hd] at h; split_ifs at h
-      · supp_cases h with ⟨(_ | _), _, hb⟩
-        · simp at hb
-        · exact Option.some.inj hb.symm ▸ Nat.le_add_left _ _
-      · simp [OracleComp.support] at h
-
-private theorem romDecapsSelect_val_bound {ssPQ ctT ctx : List Bool} {e : HybridROMSimEntry}
-    {v : List Bool} (h : some v ∈ OracleComp.support (romDecapsSelect ssPQ ctT ctx e)) :
-    v.length ≤ e.wordA.length + e.key.length := by
-  dsimp only [romDecapsSelect] at h
-  cases hdec : e.isDecaps
-  · simp only [hdec, Bool.false_eq_true, ↓reduceIte] at h
-    cases hd : decKDFInputWord e.wordA with
-    | none => simp [hd, OracleComp.support] at h
-    | some x =>
-      simp only [hd] at h; split_ifs at h
-      · supp_cases h with ⟨(_ | _), _, hb⟩
-        · simp at hb
-        · exact Option.some.inj hb.symm ▸ Nat.le_add_left _ _
-      · simp [OracleComp.support] at h
-  · simp only [hdec, ↓reduceIte] at h
-    supp_cases h with h; split_ifs at h
-    exact Option.some.inj h ▸ Nat.le_add_left _ _
-
-private theorem extractEncodedDHSelect_val_bound {cTStar : List Bool} {e : HybridROMSimEntry}
-    {v : List Bool} (h : some v ∈ OracleComp.support (extractEncodedDHSelect cTStar e)) :
-    v.length ≤ e.wordA.length + e.key.length := by
-  dsimp only [extractEncodedDHSelect] at h
-  split_ifs at h
-  · simp [OracleComp.support] at h
-  · cases hd : decKDFInputWord e.wordA with
-    | none => simp [hd, OracleComp.support] at h
-    | some x =>
-      simp only [hd] at h
-      supp_cases h with ⟨(_ | _), _, hb⟩
-      · simp at hb
-      · have hv := Option.some.inj hb.symm
-        have hEq := (decKDFInputWord_eq_some_iff e.wordA x).mp hd
-        rw [hv, hEq]
-        have hlen : x.ss₂.length ≤ (encKDFInput x).length := by enc_len [encKDFInput_apply]
-        exact hlen.trans (Nat.le_add_right _ _)
-
 private theorem isOraclePPTOn_romSimLookup {α : Type} {input : α ↪ List Bool}
     {m : α → ℕ} {table : α → List HybridROMSimEntry}
     {select : α → HybridROMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
@@ -1011,12 +895,10 @@ private theorem isOraclePPTOn_romSimLookup {α : Type} {input : α ↪ List Bool
     (hselect : IsOraclePPTOn (encProd input encHybridROMSimEntry) (encSilentOption encBits)
       (fun p => select p.1 p.2))
     (hmk : ComputableInPolyTime (fun p : α × List Bool => mkEntry p.1 p.2)
-      (encProd input encBits) encHybridROMSimEntry)
-    (hval : ∀ a e v, some v ∈ OracleComp.support (select a e) →
-      v.length ≤ e.wordA.length + e.key.length) :
+      (encProd input encBits) encHybridROMSimEntry) :
     IsOraclePPTOn input (encProd encBits (encList encHybridROMSimEntry))
       (fun a => romSimLookup (m a) (select a) (mkEntry a) (table a)) := by
-  have _ := isOraclePPTOn_romFindSomeM? htable hselect hval
+  have _ := IsOraclePPTOn.findSomeM?With htable hselect
   realize_ppt [romSimLookup]
 
 private structure ROMSimCall (F : PrimeOrderGroupFamily) where
@@ -1055,7 +937,6 @@ private theorem isOraclePPTOn_hybridROMSimHandler {F : DecodablePrimeOrderGroupF
         (fun a => romSimLookup (m a) (romKdfSelect (q a))
           (fun k => ⟨false, q a, [], [], k⟩) (tab a)) :=
     isOraclePPTOn_romSimLookup hm htab (by realize_oracle_ppt [romKdfSelect]) (by realize_ppt)
-      (fun _ _ _ hv => romKdfSelect_val_bound hv)
   have _ := hKdf (enc := encROMSimCall F.toPrimeOrderGroupFamily)
     (fun c => outLen c.secParam) (fun c => c.table) (fun c => c.arg)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
@@ -1068,7 +949,6 @@ private theorem isOraclePPTOn_hybridROMSimHandler {F : DecodablePrimeOrderGroupF
     (select := fun p e => romDecapsSelect p.2.1 (decHybridCiphertext.decode p.1.arg).trad p.2.2 e)
     (mkEntry := fun p k => ⟨true, p.2.1, (decHybridCiphertext.decode p.1.arg).trad, p.2.2, k⟩)
     (by realize_ppt) (by realize_ppt) (by realize_oracle_ppt [romDecapsSelect]) (by realize_ppt)
-    (fun _ _ _ hv => romDecapsSelect_val_bound hv)
   unfold hybridROMSimHandler; realize_oracle_ppt
 
 /-- Structural characterization of any table update produced in the support of
@@ -1274,11 +1154,10 @@ theorem isOraclePPTOn_hybridROMToEncodedGapDH {F : DecodablePrimeOrderGroupFamil
   have hExt : IsOraclePPTOn
       (encProd (encGapCDHInput F.toPrimeOrderGroupFamily) (encList encHybridROMSimEntry))
       encBits (fun p => extractEncodedDHWord p.1.leftPublic p.2) := by
-    have _ := isOraclePPTOn_romFindSomeM?
+    have _ := IsOraclePPTOn.findSomeM?With
       (input := encProd (encGapCDHInput F.toPrimeOrderGroupFamily) (encList encHybridROMSimEntry))
-      (table := Prod.snd) (select := fun p e => extractEncodedDHSelect p.1.leftPublic e)
+      (list := Prod.snd) (select := fun p e => extractEncodedDHSelect p.1.leftPublic e)
       (by realize_ppt) (by realize_oracle_ppt [extractEncodedDHSelect])
-      (fun _ _ _ hv => extractEncodedDHSelect_val_bound hv)
     realize_oracle_ppt [extractEncodedDHWord]
   change IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits (fun input => do
     let kPQ ← ProbOracleComp.sample (kemPQ.keyGen input.secParam)
@@ -1557,6 +1436,102 @@ theorem hybridROMLazyHandler_step_map {F : DecodablePrimeOrderGroupFamily}
               BitString.eval_sampleList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
               Prod.map_apply, id_eq] using hpost
 
+/-- Multi-step `RandomOracle.ofList` bridge from `hybridROMLazyHandler` to
+`hybridROMFlaggedOracleHandler`. -/
+theorem runWith_hybridROMLazyHandler_map_ofList {F : DecodablePrimeOrderGroupFamily}
+    {E : SharedSecretEncoding F} {elemToSS : F.Desc × List Bool → Option (List Bool)}
+    {kemPQ : WordKEM} {ctx : ContextInput → List Bool} {outLen : ℕ → ℕ} {Aux α : Type}
+    (onDecaps : HybridCiphertext (List Bool) (List Bool) → List Bool → Aux → Aux)
+    (helem_eq : ∀ d (P : F.Carrier d), elemToSS (d, F.encode d P) = E.toSharedSecret d P)
+    {n : ℕ} {d : F.Desc} {bNat : ℕ} {pkPQ skPQ pkT : List Bool} {ctChal? : Option (List Bool)}
+    (prog : FunctionOracleComp HybridROMOp α) (st : Aux × List (List Bool × List Bool)) :
+    (ProbOracleComp.runWith (fun req s => ProbComp.eval
+        (hybridROMLazyHandler F elemToSS kemPQ ctx outLen onDecaps
+          ⟨n, d, bNat, pkPQ, skPQ, pkT, ctChal?⟩ req s)) prog st).map
+      (Prod.map id (Prod.map id RandomOracle.ofList)) =
+    ProbOracleComp.runWith
+      (hybridROMFlaggedOracleHandler F E kemPQ ctx outLen onDecaps n d pkPQ skPQ pkT
+        (bNat : ZMod (F.order d)) ctChal?)
+      prog (st.1, RandomOracle.ofList st.2) :=
+  ProbOracleComp.runWith_map_state _ _ (Prod.map id RandomOracle.ofList)
+    (fun req s => hybridROMLazyHandler_step_map onDecaps helem_eq req s) prog st
+
+/-- Whenever a deterministic auxiliary-state transition `nextAux req a` leaves `a` unchanged on
+`.kdf` and rejected `.decaps` queries (including `kemPQ.decaps = none`, `F.decode = none`, and
+`E.toSharedSecret = none`), and agrees with `onDecaps ct ssPQ a` on accepted `.decaps` queries,
+lifting `hybridROMOracleHandler` with `nextAux req a` equals `hybridROMFlaggedOracleHandler`. -/
+theorem hybridROMFlaggedOracleHandler_eq_map {F : DecodablePrimeOrderGroupFamily}
+    {E : SharedSecretEncoding F} {kemPQ : WordKEM} {ctx : ContextInput → List Bool}
+    {outLen : ℕ → ℕ} {Aux : Type}
+    (onDecaps : HybridCiphertext (List Bool) (List Bool) → List Bool → Aux → Aux)
+    (nextAux : HybridROMOp × List Bool → Aux → Aux)
+    {n : ℕ} {d : F.Desc} {pkPQ skPQ pkT : List Bool} {b : ZMod (F.order d)}
+    {ctChal? : Option (List Bool)} (req : HybridROMOp × List Bool) (a : Aux)
+    (c : RandomOracle.Cache (fun _ : List Bool => List Bool))
+    (hkdf : ∀ w, req = (.kdf, w) → nextAux req a = a)
+    (hrej : ∀ w, req = (.decaps, w) →
+      let ct := decHybridCiphertext.decode w
+      ((ctChal? == some w) || !(isCanonicalHybridCT w && kemPQ.ctSpace n ct.pq)) = true ∨
+      kemPQ.decaps n skPQ ct.pq = none ∨
+      F.decode d ct.trad = none ∨
+      (∃ U, F.decode d ct.trad = some U ∧ E.toSharedSecret d (b • U) = none) →
+      nextAux req a = a)
+    (hacc : ∀ w ssPQ U ssT, req = (.decaps, w) →
+      let ct := decHybridCiphertext.decode w
+      ctChal? ≠ some w → isCanonicalHybridCT w = true → kemPQ.ctSpace n ct.pq = true →
+      kemPQ.decaps n skPQ ct.pq = some ssPQ →
+      F.decode d ct.trad = some U → E.toSharedSecret d (b • U) = some ssT →
+      nextAux req a = onDecaps ct ssPQ a) :
+    (hybridROMOracleHandler F E kemPQ ctx outLen n d pkPQ skPQ pkT b ctChal? req c).map
+      (Prod.map id fun c' => (nextAux req a, c')) =
+    hybridROMFlaggedOracleHandler F E kemPQ ctx outLen onDecaps n d pkPQ skPQ pkT b
+      ctChal? req (a, c) := by
+  rcases req with ⟨op, w⟩
+  cases op with
+  | kdf =>
+    simp only [hybridROMFlaggedOracleHandler, hybridROMOracleHandler, routeHybridROMQuery,
+      ProbOracleComp.runWith_query, hkdf w rfl]; rfl
+  | decaps =>
+    dsimp only [hybridROMFlaggedOracleHandler, hybridROMOracleHandler, routeHybridROMQuery]
+    by_cases hbad : ((ctChal? == some w) ||
+        !(isCanonicalHybridCT w && kemPQ.ctSpace n (decHybridCiphertext.decode w).pq)) = true
+    · have hbad' : ((ctChal? == some w) || !(isCanonicalHybridCT w &&
+          kemPQ.ctSpace n (decHybridCiphertext.decode w).pq &&
+          F.isElem (d, (decHybridCiphertext.decode w).trad))) = true := by
+        cases h1 : (ctChal? == some w) <;> cases h2 : isCanonicalHybridCT w <;>
+          cases h3 : kemPQ.ctSpace n (decHybridCiphertext.decode w).pq <;> simp_all
+      simp only [hbad, hbad', ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply,
+        id_eq, hrej w rfl (.inl hbad)]
+    · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
+      have ⟨hnc, hcan, hsp⟩ : (ctChal? == some w) = false ∧ isCanonicalHybridCT w = true ∧
+          kemPQ.ctSpace n (decHybridCiphertext.decode w).pq = true := by
+        cases h1 : (ctChal? == some w) <;> cases h2 : isCanonicalHybridCT w <;>
+          cases h3 : kemPQ.ctSpace n (decHybridCiphertext.decode w).pq <;> simp_all
+      cases hdecPQ : kemPQ.decaps n skPQ (decHybridCiphertext.decode w).pq with
+      | none =>
+        have hnext := hrej w rfl (.inr (.inl hdecPQ))
+        cases F.isElem (d, (decHybridCiphertext.decode w).trad) <;>
+          simp [hnc, hcan, hsp, hnext]
+      | some ssPQ =>
+        cases hdecU : F.decode d (decHybridCiphertext.decode w).trad with
+        | none =>
+          have his : F.isElem (d, (decHybridCiphertext.decode w).trad) = false := by
+            simp [DecodablePrimeOrderGroupFamily.isElem, hdecU]
+          simp [hnc, hcan, hsp, his, hrej w rfl (.inr (.inr (.inl hdecU)))]
+        | some U =>
+          have his : F.isElem (d, (decHybridCiphertext.decode w).trad) = true := by
+            simp [DecodablePrimeOrderGroupFamily.isElem, hdecU]
+          simp only [hnc, hcan, hsp, his, Bool.and_self, Bool.not_true, Bool.false_or,
+            Bool.false_eq_true, ↓reduceIte, Option.bind_some]
+          cases hssT : E.toSharedSecret d (b • U) with
+          | none =>
+            simp [hrej w rfl (.inr (.inr (.inr ⟨U, hdecU, hssT⟩)))]
+          | some ssT =>
+            have hnext := hacc w ssPQ U ssT rfl (beq_eq_false_iff_ne.mp hnc) hcan hsp hdecPQ
+              hdecU hssT
+            simp [hnext, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
+              Function.comp_def, Prod.map_def]
+
 /-- When `onDecaps` leaves the auxiliary state fixed at `a₀`, `hybridROMFlaggedOracleHandler` is
 `hybridROMOracleHandler` lifted with constant `a₀`. -/
 theorem hybridROMFlaggedOracleHandler_lift_const {F : DecodablePrimeOrderGroupFamily}
@@ -1568,43 +1543,27 @@ theorem hybridROMFlaggedOracleHandler_lift_const {F : DecodablePrimeOrderGroupFa
     (hybridROMOracleHandler F E kemPQ ctx outLen n d pkPQ skPQ pkT b ctChal? req c).map
       (Prod.map id fun c' => (a₀, c')) =
     hybridROMFlaggedOracleHandler F E kemPQ ctx outLen (fun _ _ a => a) n d pkPQ skPQ pkT b
-      ctChal? req (a₀, c) := by
-  rcases req with ⟨op, w⟩
-  cases op with
-  | kdf =>
-    simp only [hybridROMFlaggedOracleHandler, hybridROMOracleHandler, routeHybridROMQuery,
-      ProbOracleComp.runWith_query]; rfl
-  | decaps =>
-    dsimp only [hybridROMFlaggedOracleHandler, hybridROMOracleHandler, routeHybridROMQuery]
-    by_cases hbad : ((ctChal? == some w) ||
-        !(isCanonicalHybridCT w && kemPQ.ctSpace n (decHybridCiphertext.decode w).pq)) = true
-    · have hbad' : ((ctChal? == some w) || !(isCanonicalHybridCT w &&
-          kemPQ.ctSpace n (decHybridCiphertext.decode w).pq &&
-          F.isElem (d, (decHybridCiphertext.decode w).trad))) = true := by
-        cases h1 : (ctChal? == some w) <;> cases h2 : isCanonicalHybridCT w <;>
-          cases h3 : kemPQ.ctSpace n (decHybridCiphertext.decode w).pq <;> simp_all
-      simp only [hbad, hbad', ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply,
-        id_eq]
-    · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
-      have ⟨hnc, hcan, hsp⟩ : (ctChal? == some w) = false ∧ isCanonicalHybridCT w = true ∧
-          kemPQ.ctSpace n (decHybridCiphertext.decode w).pq = true := by
-        cases h1 : (ctChal? == some w) <;> cases h2 : isCanonicalHybridCT w <;>
-          cases h3 : kemPQ.ctSpace n (decHybridCiphertext.decode w).pq <;> simp_all
-      cases hdecU : F.decode d (decHybridCiphertext.decode w).trad with
-      | none =>
-        have his : F.isElem (d, (decHybridCiphertext.decode w).trad) = false := by
-          simp [DecodablePrimeOrderGroupFamily.isElem, hdecU]
-        cases kemPQ.decaps n skPQ (decHybridCiphertext.decode w).pq <;>
-          simp [hnc, hcan, hsp, his]
-      | some U =>
-        have his : F.isElem (d, (decHybridCiphertext.decode w).trad) = true := by
-          simp [DecodablePrimeOrderGroupFamily.isElem, hdecU]
-        simp only [hnc, hcan, hsp, his, Bool.and_self, Bool.not_true, Bool.false_or,
-          Bool.false_eq_true, ↓reduceIte, Option.bind_some]
-        cases kemPQ.decaps n skPQ (decHybridCiphertext.decode w).pq <;>
-          cases E.toSharedSecret d (b • U) <;>
-          simp [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-            Function.comp_def, Prod.map_def]
+      ctChal? req (a₀, c) :=
+  hybridROMFlaggedOracleHandler_eq_map (fun _ _ a => a) (fun _ a => a) req a₀ c
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
+
+/-- Multi-step lift of `hybridROMOracleHandler` into `hybridROMFlaggedOracleHandler` with constant
+auxiliary state `a₀`. -/
+theorem runWith_hybridROMFlaggedOracleHandler_lift_const {F : DecodablePrimeOrderGroupFamily}
+    {E : SharedSecretEncoding F} {kemPQ : WordKEM} {ctx : ContextInput → List Bool}
+    {outLen : ℕ → ℕ} {Aux α : Type} (a₀ : Aux)
+    {n : ℕ} {d : F.Desc} {pkPQ skPQ pkT : List Bool} {b : ZMod (F.order d)}
+    {ctChal? : Option (List Bool)} (prog : FunctionOracleComp HybridROMOp α)
+    (c₀ : RandomOracle.Cache (fun _ : List Bool => List Bool)) :
+    (ProbOracleComp.runWith
+        (hybridROMOracleHandler F E kemPQ ctx outLen n d pkPQ skPQ pkT b ctChal?) prog c₀).map
+      (Prod.map id fun c' => (a₀, c')) =
+    ProbOracleComp.runWith
+      (hybridROMFlaggedOracleHandler F E kemPQ ctx outLen (fun _ _ a => a) n d pkPQ skPQ pkT b
+        ctChal?)
+      prog (a₀, c₀) :=
+  ProbOracleComp.runWith_map_state _ _ (fun c => (a₀, c))
+    (fun req c => hybridROMFlaggedOracleHandler_lift_const a₀ req c) prog c₀
 
 /-! ### Section 7: Checked Negative Witness for `HybridROMINDCCA2` -/
 
@@ -1635,7 +1594,7 @@ private theorem isPPT_constEncodingROMCCA2Attack {F : PrimeOrderGroupFamily}
 
 /-- **Checked negative witness for `hybridROMCCA2RealGame` / `hybridROMCCA2IdealGame`**:
 against a constant shared-secret encoding `SharedSecretEncoding.const F w` and any PQ component
-whose encapsulation satisfies `enc.1 = enc.2`, `constEncodingROMCCA2Attack` achieves exact
+whose encapsulation satisfies `enc.1 = enc.2`, a one-query `.kdf` adversary achieves exact
 advantage `1 - (2 ^ outLen n)⁻¹`, refuting `HybridROMINDCCA2` whenever `outLen n ≥ 1`
 eventually. -/
 theorem not_hybridROMINDCCA2_constEncoding {F : DecodablePrimeOrderGroupFamily}
@@ -1692,7 +1651,7 @@ theorem not_hybridROMINDCCA2_constEncoding {F : DecodablePrimeOrderGroupFamily}
                 (PMF.bind_const _ _)
               pmf_swap
               simp only [Prod.map_apply, List.take_of_length_le List.length_ofFn.le, beq_eq_decide,
-                List.ofFn_injective.eq_iff, eq_comm] ).trans (PMF.bind_const _ _)).trans
+                List.ofFn_injective.eq_iff, eq_comm]).trans (PMF.bind_const _ _)).trans
             (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
     rw [hReal, hIdeal, Game.advantage_pure_true_left, Game.failProbability_eq,
       Game.succProbability_bind_uniformOfFintype_decide_eq]

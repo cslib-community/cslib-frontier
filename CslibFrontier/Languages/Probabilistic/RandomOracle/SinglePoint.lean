@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 
@@ -199,32 +200,8 @@ theorem programmed_bounds_prob {Q V α : Type} [DecidableEq Q] (law : PMF V)
   exact programmed_bounds_of_identicalUntilBad program point key a hrep
     (identicalUntilBad_programmedLaw (fun _ => law) point key).probOracleComp
 
-private theorem answer_comm_singlePoint {Q V : Type} [DecidableEq Q] (law : PMF V) (qStar q : Q)
-    (c : Cache (fun _ : Q => V)) :
-    (answer (fun _ => law) q c).bind (fun (v, c') =>
-      (answer (fun _ => law) qStar c').map fun (kStar, c'') => (v, (kStar, c''))) =
-    (answer (fun _ => law) qStar c).bind (fun (kStar, c₁) =>
-      (answer (fun _ => law) q c₁).map fun (v, c₂) => (v, (kStar, c₂))) := by
-  by_cases hq : q = qStar
-  · subst hq
-    cases hc : c q with
-    | some v => simp [answer, hc]
-    | none =>
-      simp only [answer, hc, PMF.bind_map, Function.comp_def, Function.update_self, PMF.pure_map]
-  · cases hc1 : c q <;> cases hc2 : c qStar
-    · simp only [answer, hc1, hc2, Function.comp_def, Function.update_of_ne (Ne.symm hq),
-        Function.update_of_ne hq, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.update_comm hq]
-      exact PMF.bind_comm law law _
-    · simp only [answer, hc1, hc2, PMF.bind_map, Function.comp_def,
-        Function.update_of_ne (Ne.symm hq), PMF.pure_bind, PMF.pure_map, PMF.map_comp]
-      rfl
-    · simp only [answer, hc1, hc2, PMF.bind_map, Function.comp_def, Function.update_of_ne hq,
-        PMF.pure_bind, PMF.pure_map, PMF.map_comp]
-      rfl
-    · simp only [answer, hc1, hc2, PMF.pure_bind, PMF.pure_map]
-
-/-- Pre-populating `qStar ↦ some kStar` upfront before Phase 1 yields the exact same joint
-distribution as sampling `answer (fun _ => law) qStar` between Phase 1 and Phase 2. -/
+/-- Pre-populating `qStar` from `law` before running `p1` and then `p2` yields the same output
+distribution as evaluating `answer (fun _ => law) qStar` between `p1` and `p2`. -/
 theorem runWith_answer_between_eq_prepopulated {Q V α β : Type} [DecidableEq Q]
     (law : PMF V) (qStar : Q) (p1 : ProbOracleComp (fun _ : Q => V) α)
     (p2 : α → V → ProbOracleComp (fun _ : Q => V) β) :
@@ -239,7 +216,11 @@ theorem runWith_answer_between_eq_prepopulated {Q V α β : Type} [DecidableEq Q
     (fun q (st : V × Cache (fun _ : Q => V)) =>
       (answer (fun _ => law) q st.2).map fun (v, c') => (v, (st.1, c')))
     (fun c => answer (fun _ => law) qStar c)
-    (fun q c => answer_comm_singlePoint law qStar q c) p1 (fun _ => none)
+    (fun q c => by
+      simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using
+        congrArg (PMF.map fun ((v, kStar), c') => (v, (kStar, c')))
+          (answer_comm (fun _ => law) q qStar c))
+    p1 (fun _ => none)
   have hRhs : ∀ kStar,
       (ProbOracleComp.runWith
           (fun q (st : V × Cache (fun _ : Q => V)) =>
