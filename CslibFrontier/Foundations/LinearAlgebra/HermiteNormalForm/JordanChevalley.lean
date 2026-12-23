@@ -12,7 +12,7 @@ public import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 
 import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCanonicalForm
 import Mathlib.Dynamics.Newton
-import Mathlib.LinearAlgebra.Semisimple
+import Mathlib.LinearAlgebra.Eigenspace.Semisimple
 
 /-!
 # Diagonalizability Criterion and All-Characteristic Jordan–Chevalley Decomposition
@@ -42,9 +42,9 @@ dependencies.
   `∏ μ ∈ A.charpoly.roots.toFinset, (X - C μ)` inside `Algebra.adjoin K {A}`, followed by a
   constant-term adjustment modulo `minpoly K A` so `P.coeff 0 = Q.coeff 0 = 0` and
   `Matrix.isNilpotent_charpoly_sub_pow_of_isNilpotent` for `N ^ n = 0`.
-- Uniqueness conjugates `S` to diagonal form `D` and restricts `S' - S` to each eigenspace of `D`,
-  applying Mathlib's `Module.End.IsSemisimple.restrict`, `isSemisimple_sub_algebraMap_iff`, and
-  `eq_zero_of_isNilpotent_isSemisimple` (all characteristics, without `[PerfectField K]`).
+- Uniqueness conjugates `S` to diagonal form `D` and applies Mathlib's
+  `Module.End.apply_eq_of_mem_of_comm_of_isFinitelySemisimple_of_isNil` to each standard basis
+  eigenvector of `D` (all characteristics, without `[PerfectField K]`).
 -/
 
 public section
@@ -342,17 +342,11 @@ theorem jordan_chevalley_exists_poly
           ← Matrix.mulVec_mulVec, hAv, Matrix.mulVec_zero, add_zero]
       have hNv : N.mulVec v = (-P₀.coeff 0) • v := by
         simp only [N, Matrix.sub_mulVec, hAv, hSv, zero_sub, neg_smul]
-      have hNpow_v : ∀ k : ℕ, (N ^ k).mulVec v = (-P₀.coeff 0) ^ k • v := fun k => by
-        induction k with
-        | zero => simp
-        | succ k ih =>
-          rw [pow_succ, ← Matrix.mulVec_mulVec, hNv, Matrix.mulVec_smul, ih, smul_smul,
-            pow_succ']
-      have hv0 : (-P₀.coeff 0) ^ n • v = 0 := by
-        rw [← hNpow_v n, hN_pow, Matrix.zero_mulVec]
-      rcases smul_eq_zero.mp hv0 with hc0 | hv0'
-      · exact neg_eq_zero.mp (eq_zero_of_pow_eq_zero hc0)
-      · exact absurd hv0' hv_ne
+      have heig : Module.End.HasEigenvalue (Matrix.toLinAlgEquiv' N) (-P₀.coeff 0) :=
+        Module.End.hasEigenvalue_of_hasEigenvector ⟨Module.End.mem_eigenspace_iff.mpr hNv, hv_ne⟩
+      have hN_end_nil : IsNilpotent (Matrix.toLinAlgEquiv' N : Module.End K (Fin n → K)) :=
+        hN_nil.map (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).toRingHom
+      exact neg_eq_zero.mp (heig.isNilpotent_of_isNilpotent hN_end_nil).eq_zero
     · refine ⟨P₀ - Polynomial.C (P₀.coeff 0 / (minpoly K A).coeff 0) * minpoly K A, ?_, ?_⟩
       · simp [div_mul_cancel₀ _ hc]
       · simp [hP₀, minpoly.aeval]
@@ -387,14 +381,14 @@ theorem jordan_chevalley_existsUnique
   have hdiff_eq : S - S' = N' - N := by
     rw [sub_eq_iff_eq_add, sub_add_eq_add_sub, eq_sub_iff_add_eq, hA.symm.trans hA', add_comm]
   have hdiff_nil : IsNilpotent (S - S') := hdiff_eq ▸ hNN'.symm.isNilpotent_sub hN'nil ⟨n, hNpow⟩
-  -- Conjugate `S` to diagonal `D` and restrict `T - D` to each eigenspace of `D`.
+  -- Conjugate `S` to diagonal `D` and compare `e T` and `e D` on each standard basis eigenvector.
   rcases hS with ⟨d, hSconj⟩
   rcases (isConj_iff_exists_units_conj _ _).mp hSconj with ⟨G, hG⟩
   let D : Matrix (Fin n) (Fin n) K := Matrix.diagonal d
   let T : Matrix (Fin n) (Fin n) K := G.val * S' * G⁻¹.val
-  have hTD_eq : T - D = -(G.val * (S - S') * G⁻¹.val) := by
+  have hDT_eq : D - T = G.val * (S - S') * G⁻¹.val := by
     dsimp only [D, T]
-    rw [← hG, Matrix.mul_sub, Matrix.sub_mul, neg_sub]
+    rw [← hG, Matrix.mul_sub, Matrix.sub_mul]
   have hTD_comm : Commute T D := by
     change T * D = D * T
     simp only [D, T, ← hG, Matrix.mul_assoc]
@@ -409,63 +403,26 @@ theorem jordan_chevalley_existsUnique
       ((isGLDiagonalizable_iff_splits_squarefree_minpoly T).mp hT_diag).right (by
         change Polynomial.aeval (e.toAlgHom T) (minpoly K T) = 0
         rw [Polynomial.aeval_algHom_apply, minpoly.aeval, map_zero])
-  have hTD_nil : IsNilpotent (e (T - D)) := by
+  have hDT_nil : IsNilpotent (e D - e T) := by
+    rw [← map_sub, hDT_eq]
     rcases hdiff_nil with ⟨k, hk⟩
-    exact ⟨k, by
-      rw [← map_pow, hTD_eq, neg_pow, G.conj_pow, hk, Matrix.mul_zero, Matrix.zero_mul,
-        mul_zero, map_zero]⟩
-  have hTD_zero : T - D = 0 := by
-    have hcol : ∀ i : Fin n, (T - D).mulVec (Pi.single i 1) = 0 := fun i => by
-      let μ : K := d i
-      let V : Submodule K (Fin n → K) := LinearMap.ker (e D - algebraMap K _ μ)
-      have hDv : ∀ v ∈ V, e D v = μ • v := fun _ hv => sub_eq_zero.mp hv
-      have hV_T : V ∈ Module.End.invtSubmodule (e T) := fun v hv => by
-        rw [Submodule.mem_comap, LinearMap.mem_ker, LinearMap.sub_apply, sub_eq_zero]
-        have hc := congrArg (fun f : Module.End K (Fin n → K) => f v) (hTD_comm.map e).eq
-        change e T (e D v) = e D (e T v) at hc
-        rw [← hc, hDv v hv, map_smul]
-        rfl
-      have hV_TD' : ∀ v ∈ V, e (T - D) v ∈ V := fun v hv => by
-        rw [map_sub, LinearMap.sub_apply]
-        have hDv_mem : e D v ∈ V := by
-          rw [hDv v hv]
-          exact V.smul_mem μ hv
-        exact V.sub_mem (hV_T hv) hDv_mem
-      have hV_T' : ∀ v ∈ V, e T v ∈ V := fun _ hv => hV_T hv
-      have hres_eq : LinearMap.restrict (e (T - D)) hV_TD' =
-          LinearMap.restrict (e T) hV_T' - algebraMap K (Module.End K V) μ := by
-        ext ⟨v, hv⟩
-        simp only [LinearMap.restrict_apply, LinearMap.sub_apply, map_sub, hDv v hv]
-        rfl
-      have hres_ss : Module.End.IsSemisimple (LinearMap.restrict (e (T - D)) hV_TD') := by
-        rw [hres_eq, Module.End.isSemisimple_sub_algebraMap_iff]
-        exact hT_ss.restrict hV_T
-      have hres_nil : IsNilpotent (LinearMap.restrict (e (T - D)) hV_TD') := by
-        rcases hTD_nil with ⟨k, hk⟩
-        refine ⟨k, LinearMap.ext fun ⟨v, hv⟩ => Subtype.ext ?_⟩
-        have hpow : ∀ m : ℕ, (((LinearMap.restrict (e (T - D)) hV_TD') ^ m) ⟨v, hv⟩).val =
-            ((e (T - D)) ^ m) v := fun m => by
-          induction m with
-          | zero => rfl
-          | succ m ih =>
-            rw [pow_succ', pow_succ', mul_apply_eq_comp, mul_apply_eq_comp,
-              LinearMap.restrict_apply]
-            exact congrArg (e (T - D)) ih
-        rw [hpow k, hk, LinearMap.zero_apply, LinearMap.zero_apply, Submodule.coe_zero]
-      have hres0 := Module.End.eq_zero_of_isNilpotent_isSemisimple hres_nil hres_ss
-      have hsingle_mem : Pi.single i (1 : K) ∈ V := by
-        rw [LinearMap.mem_ker, LinearMap.sub_apply, sub_eq_zero]
+    exact ⟨k, by rw [← map_pow, G.conj_pow, hk, Matrix.mul_zero, Matrix.zero_mul, map_zero]⟩
+  have hDT_zero : D - T = 0 := by
+    rw [sub_eq_zero]
+    have hcol : ∀ i : Fin n, e T (Pi.single i 1) = e D (Pi.single i 1) := fun i => by
+      have hDi : e D (Pi.single i 1) = d i • Pi.single i (1 : K) := by
         ext j
-        simp [e, D, μ, Pi.single_apply, eq_comm]
-      have h0 := congrArg (fun f : Module.End K V => (f ⟨Pi.single i 1, hsingle_mem⟩).val) hres0
-      simpa only [LinearMap.restrict_apply, LinearMap.zero_apply, Submodule.coe_zero, e,
-        Matrix.toLinAlgEquiv'_apply, Matrix.mulVecLin_apply] using h0
+        simp [e, D, Pi.single_apply, eq_comm]
+      rw [hDi]
+      exact Module.End.apply_eq_of_mem_of_comm_of_isFinitelySemisimple_of_isNil
+        (Module.End.mem_genEigenspace_one.mpr hDi)
+        (hTD_comm.symm.map e) hT_ss.isFinitelySemisimple hDT_nil
     ext r c
-    simpa only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.zero_apply,
-      Matrix.zero_apply] using congrFun (hcol c) r
+    simpa only [e, Matrix.toLinAlgEquiv'_apply, Matrix.mulVecLin_apply,
+      Matrix.mulVec_single_one, Matrix.col_apply] using (congrFun (hcol c) r).symm
   have hdiff0 : S - S' = 0 := by
-    rw [hTD_eq, neg_eq_zero] at hTD_zero
-    exact G.mul_right_eq_zero.mp (G⁻¹.mul_left_eq_zero.mp hTD_zero)
+    rw [hDT_eq] at hDT_zero
+    exact G.mul_right_eq_zero.mp (G⁻¹.mul_left_eq_zero.mp hDT_zero)
   have hSeq : S' = S := (sub_eq_zero.mp hdiff0).symm
   exact Prod.ext hSeq (add_left_cancel (by rw [← hA', hA, hSeq]))
 

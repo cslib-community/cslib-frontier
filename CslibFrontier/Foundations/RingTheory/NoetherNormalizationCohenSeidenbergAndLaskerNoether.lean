@@ -1251,7 +1251,7 @@ theorem noether_second_uniqueness {R : Type u} [CommRing R] {I P : Ideal R} [P.I
       simp only [S, s₀, Finset.mem_singleton, iInf_iInf_eq_left]
     rw [← hloc]
     ext r
-    simp only [Submodule.mem_comap, Submodule.mem_localized₀, mem_isolatedPrimaryComp_iff]
+    rw [Submodule.mem_comap, Submodule.mem_localized₀, mem_isolatedPrimaryComp_iff]
     constructor
     · rintro ⟨m, hm, s, hs⟩
       rw [IsLocalizedModule.mk'_eq_iff, ← LinearMap.map_smul_of_tower] at hs
