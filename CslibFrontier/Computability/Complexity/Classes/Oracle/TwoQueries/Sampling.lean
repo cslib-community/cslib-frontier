@@ -278,14 +278,13 @@ theorem sampling (HP : PNPCollapse) {E : Set Str} (hE : E ∈ NP encBits)
     (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bool))
     (answers_mem_PWithOracle hV)
   have hm : ComputableInPolyTime (fun a : Str × Str × Bool => m.eval a.1.length) encArgs
-      encUnary :=
-    (unary_eval m).comp ((encoding_length encBits).comp
-      (ComputableInPolyTime.fst encBits (encProd encBits encBool)))
+      encUnary := by
+    have _ := unary_eval m
+    polytime
   obtain ⟨pd, hpd, hpdS, hpdlen⟩ := exists_pad hm
   obtain ⟨Q, hQpt, hQS, hQlen⟩ : ∃ Q : Str × Str × Bool → Str, ComputableInPolyTime Q encArgs
       encBits ∧ (∀ a, Q a ∈ 𝒮 ↔ q' a ∈ 𝒮) ∧ ∀ a, m.eval a.1.length ≤ (Q a).length :=
-    ⟨fun a => pd (a, q' a), hpd.comp (ComputableInPolyTime.id'.prod hq'),
-      fun a => hpdS a (q' a), fun a => hpdlen a (q' a)⟩
+    ⟨fun a => pd (a, q' a), by polytime, fun a => hpdS a (q' a), fun a => hpdlen a (q' a)⟩
   have hkey : ∀ a : Str × Str × Bool, V (a.1, a.2.1) = some a.2.2 ↔
       xor (p' a) (decide (Q a ∈ 𝒮)) = true := fun a => by
     rw [decide_eq_decide.mpr (hQS a)]
@@ -293,7 +292,8 @@ theorem sampling (HP : PNPCollapse) {E : Set Str} (hE : E ∈ NP encBits)
   let T : Bool → Set Str := fun b => {x | ∃ ρ : Str, ρ.length = p.eval x.length ∧
     ((Q (x, ρ, b) ∈ 𝒮 ∧ p' (x, ρ, b) = false) ∨ (Q (x, ρ, b) ∈ E ∧ p' (x, ρ, b) = true))}
   have hTNP : ∀ b, T b ∈ NP encBits := substantiated_mem_NP hE hQpt hp' p
-  refine ⟨p + 1, fun y => Q (splitArgs p y), T, hQpt.comp (splitArgs_polyTime p),
+  have hsp := splitArgs_polyTime p
+  refine ⟨p + 1, fun y => Q (splitArgs p y), T, by polytime,
     fun x r => hQlen (splitArgs p (x, r)), hTNP, fun b x ⟨ρ, hρ, h⟩ => ?_, fun x h0 h1 => ?_⟩
   · have hV : V (x, ρ) = some b := by
       refine (hkey (x, ρ, b)).mpr ?_
