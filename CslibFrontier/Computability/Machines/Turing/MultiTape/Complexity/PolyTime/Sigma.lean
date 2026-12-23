@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
@@ -102,13 +103,13 @@ theorem encProd_snd {α : Type} {A B : α → Type} {enc : α ↪ List Bool}
     (g := fun a => (encA a (f a).1, encB a (f a).2)) fun _ => rfl)
 
 /-- Construct the encoded `none` value of a dependent-fiber option in polynomial time. -/
-theorem encSilentOption_none {α : Type} {A : α → Type} {enc : α ↪ List Bool}
+protected theorem encSilentOption_none {α : Type} {A : α → Type} {enc : α ↪ List Bool}
     {encA : ∀ a, A a ↪ List Bool} :
     ComputableInPolyTime (fun a => encSilentOption (encA a) none) enc encBits :=
   (const (encSilentOption encBits none)).of_enc_eq fun _ => rfl
 
 /-- Construct the encoded `some` value of a dependent-fiber option in polynomial time. -/
-theorem encSilentOption_some {α : Type} {A : α → Type} {enc : α ↪ List Bool}
+protected theorem encSilentOption_some {α : Type} {A : α → Type} {enc : α ↪ List Bool}
     {encA : ∀ a, A a ↪ List Bool} {u : ∀ a, A a}
     (hu : ComputableInPolyTime (fun a => encA a (u a)) enc encBits) :
     ComputableInPolyTime (fun a => encSilentOption (encA a) (some (u a))) enc encBits :=

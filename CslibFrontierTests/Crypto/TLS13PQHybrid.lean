@@ -11,12 +11,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Computational.DiffieHellman.CyclicGroupFamily
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Primitives.ByteString.Bits
 import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Asymptotic
 import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Efficiency
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 
 /-!
 # TLS 1.3 PQ/T Hybrid KEX (RFC 9954 / RFC 10024) & RFC 9846 Selfie-Attack Tests
@@ -1030,7 +1031,7 @@ private theorem encBitString_add {α : Type} {enc : α ↪ List Bool}
 private theorem encBitString_not {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {u : ∀ a, Cslib.BitString (n a)}
     (hu : ComputableInPolyTime (fun a => encBitString (n a) (u a)) enc encBits) :
-    ComputableInPolyTime (fun a => encBitString (n a) (fun i => !(u a i))) enc encBits := by
+    ComputableInPolyTime (fun a => encBitString (n a) (u a)ᶜ) enc encBits := by
   refine (ComputableInPolyTime.bitsMapWithInput (f := fun _ b => !b) hu
     (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.snd enc encBool))).of_enc_eq
       fun a => ?_
@@ -1039,7 +1040,8 @@ private theorem encBitString_not {α : Type} {enc : α ↪ List Bool}
   · simp only [List.length_map, List.length_ofFn]
   · intro i hi _
     simp only [List.length_ofFn] at hi
-    simp only [List.getElem_map, List.getElem_ofFn]
+    simp only [List.getElem_map, List.getElem_ofFn, Pi.compl_apply]
+    rfl
 
 private theorem encBitString_zero {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) :
@@ -1052,20 +1054,8 @@ private abbrev SchnorrParam := HandshakeParam schnorrGroups
 
 private theorem computable_schnorrParam_sec :
     ComputableInPolyTime (HandshakeParam.secParam (F := schnorrGroups))
-      (encHandshakeParam schnorrGroups) encUnary := by fun_prop
-
-private theorem computable_schnorrParam_desc :
-    ComputableInPolyTime (HandshakeParam.groupParameters (F := schnorrGroups))
-      (encHandshakeParam schnorrGroups) schnorrGroups.encDesc := by fun_prop
-
-private theorem computable_schnorrParamInput_mk {α : Type}
-    {V : SchnorrParam → Type} {enc : α ↪ List Bool} {encV : ∀ p, V p ↪ List Bool}
-    {p : α → SchnorrParam} {v : ∀ a, V (p a)}
-    (hp : ComputableInPolyTime p enc (encHandshakeParam schnorrGroups))
-    (hv : ComputableInPolyTime (fun a => encV (p a) (v a)) enc encBits) :
-    ComputableInPolyTime (fun a => ParamInput.mk (V := V) (p a) (v a)) enc
-      (encParamInput schnorrGroups V encV) := by
-  fun_prop
+      (encHandshakeParam schnorrGroups) encUnary :=
+  encHandshakeParam_secParam_polyTime schnorrGroups .id'
 
 private theorem of_schnorrParamInput {V : SchnorrParam → Type} {γ : Type}
     {encV : ∀ p, V p ↪ List Bool} {encC : γ ↪ List Bool}
@@ -1076,80 +1066,47 @@ private theorem of_schnorrParamInput {V : SchnorrParam → Type} {γ : Type}
         (encParamInput schnorrGroups V encV) encBits →
       ComputableInPolyTime f (encParamInput schnorrGroups V encV) encC) :
     ComputableInPolyTime f (encParamInput schnorrGroups V encV) encC :=
-  h ((ComputableInPolyTime.fst (encHandshakeParam schnorrGroups) encBits).comp
-      (ComputableInPolyTime.of_eq (f := fun x : ParamInput schnorrGroups V =>
-        (x.param, encV x.param x.val)) fun _ => rfl))
-    ((ComputableInPolyTime.snd (encHandshakeParam schnorrGroups) encBits).comp
-      (ComputableInPolyTime.of_eq (f := fun x : ParamInput schnorrGroups V =>
-        (x.param, encV x.param x.val)) fun _ => rfl))
+  h (encParamInput_param_polyTime schnorrGroups V encV .id')
+    (encParamInput_val_polyTime schnorrGroups V encV .id')
 
-private def bitStringNot {n : ℕ} (a : BitString n) : BitString n :=
-  fun i => !(a i)
+private theorem length_bitsToBytesISO (bs : List Bool) :
+    (bitsToBytesISO bs).length = bs.length / 8 + 1 := by
+  rw [bitsToBytesISO, FixedBytes.length_toList]
+  simp only [List.length_append, List.length_singleton, List.length_replicate]
+  omega
 
-private def schnorrEncBytes {α : Type} (enc : α ↪ List Bool) (a : α) : List Byte :=
-  let bs := enc a
-  (bitsToFixedBytesBE (bs.length / 8 + 1)
-    (bs ++ true :: List.replicate (7 - bs.length % 8) false)).toList
-
-private theorem length_schnorrEncBytes {α : Type} (enc : α ↪ List Bool) (a : α) :
-    (schnorrEncBytes enc a).length = (enc a).length / 8 + 1 :=
-  FixedBytes.length_toList _
-
-private theorem encByteList_schnorrEncBytes {α : Type} (enc : α ↪ List Bool) (a : α) :
-    encByteList (schnorrEncBytes enc a) =
-      enc a ++ true :: List.replicate (7 - (enc a).length % 8) false := by
-  have hlen : (enc a ++ true :: List.replicate (7 - (enc a).length % 8) false).length =
-      8 * ((enc a).length / 8 + 1) := by
-    simp only [List.length_append, List.length_cons, List.length_replicate]
+private theorem encByteList_bitsToBytesISO (bs : List Bool) :
+    encByteList (bitsToBytesISO bs) =
+      bs ++ [true] ++ List.replicate (7 - bs.length % 8) false := by
+  have hlen : (bs ++ [true] ++ List.replicate (7 - bs.length % 8) false).length =
+      8 * ((bs ++ [true] ++ List.replicate (7 - bs.length % 8) false).length / 8) := by
+    simp only [List.length_append, List.length_singleton, List.length_replicate]
     omega
-  rw [schnorrEncBytes, encByteList_toList, encFixedBytes_apply,
-    bytesToBitsBE_bitsToFixedBytesBE ((enc a).length / 8 + 1) _ hlen]
+  rw [bitsToBytesISO, encByteList_toList, encFixedBytes_apply,
+    bytesToBitsBE_bitsToFixedBytesBE _ _ hlen]
 
-private theorem schnorrEncBytes_injective {α : Type} (enc : α ↪ List Bool) :
-    Function.Injective (schnorrEncBytes enc) := by
-  intro a b h
-  have hbits := congrArg encByteList h
-  rw [encByteList_schnorrEncBytes, encByteList_schnorrEncBytes] at hbits
-  have hrev := congrArg List.reverse hbits
-  simp only [List.reverse_append, List.reverse_cons, List.reverse_replicate, List.append_assoc,
-    List.singleton_append] at hrev
-  have hdrop : ∀ (k : ℕ) (xs : List Bool),
-      (List.replicate k false ++ true :: xs).dropWhile (· == false) = true :: xs := by
-    intro k xs
-    induction k with
-    | zero => rfl
-    | succ k ih => simpa only [List.replicate_succ, List.cons_append, List.dropWhile_cons,
-        beq_self_eq_true, ↓reduceIte] using ih
-  have htail := congrArg (List.dropWhile (· == false)) hrev
-  rw [hdrop, hdrop] at htail
-  exact enc.injective (List.reverse_injective (List.cons.inj htail).2)
-
-private theorem computable_schnorrEncBytes {α : Type} {enc : α ↪ List Bool}
-    {β : α → Type} {encB : ∀ a, β a ↪ List Bool} {f : ∀ a, β a}
-    (hf : ComputableInPolyTime (fun a => encB a (f a)) enc encBits) :
-    ComputableInPolyTime (fun a => schnorrEncBytes (encB a) (f a)) enc encByteList := by
-  have hlen : ComputableInPolyTime (fun a => (encB a (f a)).length) enc encUnary :=
+private theorem computable_bitsToBytesISO {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+    (hf : ComputableInPolyTime f enc encBits) :
+    ComputableInPolyTime (fun a => bitsToBytesISO (f a)) enc encByteList := by
+  have hlen : ComputableInPolyTime (fun a => (f a).length) enc encUnary :=
     ComputableInPolyTime.length_bits.comp hf
-  have hpad : ComputableInPolyTime (fun a => 7 - (encB a (f a)).length % 8) enc encUnary :=
+  have hpad : ComputableInPolyTime (fun a => 7 - (f a).length % 8) enc encUnary :=
     ComputableInPolyTime.unary_sub' (.const 7) (ComputableInPolyTime.unary_mod' hlen (.const 8))
   have hrep : ComputableInPolyTime
-      (fun a => List.replicate (7 - (encB a (f a)).length % 8) false) enc encBits :=
+      (fun a => List.replicate (7 - (f a).length % 8) false) enc encBits :=
     (ComputableInPolyTime.bitsReplicate false).comp hpad
-  have htail : ComputableInPolyTime
-      (fun a => true :: List.replicate (7 - (encB a (f a)).length % 8) false) enc encBits :=
-    ComputableInPolyTime.bitsAppend (.const [true]) hrep
-  exact (ComputableInPolyTime.bitsAppend hf htail).of_enc_eq fun a =>
-    encByteList_schnorrEncBytes (encB a) (f a)
+  exact (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend hf (.const [true]))
+    hrep).of_enc_eq fun a => encByteList_bitsToBytesISO (f a)
 
 private def schnorrWireLen (p : SchnorrParam) : ℕ :=
   p.secParam + p.groupParameters.modulus.bits.length + 3
 
-private theorem length_schnorrEncBytes_hello_lt (p : SchnorrParam)
+private theorem length_bitsToBytesISO_hello_lt (p : SchnorrParam)
     (r : BitString p.secParam) (x : schnorrGroups.Carrier p.groupParameters) :
-    (schnorrEncBytes (encProd (encBitString p.secParam)
-      (schnorrGroups.encodeEmbedding p.groupParameters)) (r, x)).length <
+    (bitsToBytesISO (encProd (encBitString p.secParam)
+      (schnorrGroups.encodeEmbedding p.groupParameters) (r, x))).length <
       256 ^ schnorrWireLen p := by
-  rw [length_schnorrEncBytes, length_encProd]
+  rw [length_bitsToBytesISO, length_encProd]
   have hr : (encBitString p.secParam r).length = p.secParam := List.length_ofFn
   have hx : (schnorrGroups.encodeEmbedding p.groupParameters x).length ≤
       p.groupParameters.modulus.bits.length := by
@@ -1201,11 +1158,11 @@ private noncomputable def tls13SchnorrScheme (p : SchnorrParam) :
   extractDH salt z := salt + BitString.ofList p.secParam
     (schnorrGroups.encode p.groupParameters z)
   extractZero k := k
-  deriveFinishedKey k := bitStringNot k
+  deriveFinishedKey k := kᶜ
   expand k _ d := k + d
   hash bs := BitString.ofList p.secParam (encByteList bs)
-  digestBytes d := schnorrEncBytes (encBitString p.secParam) d
-  digestBytes_injective := schnorrEncBytes_injective _
+  digestBytes d := bitsToBytesISO (encBitString p.secParam d)
+  digestBytes_injective := bitsToBytesISO_injective.comp (encBitString p.secParam).injective
   mac fk d := fk + d
   sigKeyGen := pure ((), ())
   sigSign _ m := pure m.isEmpty
@@ -1214,28 +1171,28 @@ private noncomputable def tls13SchnorrScheme (p : SchnorrParam) :
   serverCert := ()
   wire :=
     { lenBytes := schnorrWireLen p
-      encodeCH := schnorrEncBytes (encTLS13ClientHello
-        (schnorrGroups.encodeEmbedding p.groupParameters) (encBitString p.secParam))
-      encodeSH := schnorrEncBytes (encTLS13ServerHello
-        (schnorrGroups.encodeEmbedding p.groupParameters) (encBitString p.secParam))
+      encodeCH := fun ch => bitsToBytesISO (encTLS13ClientHello
+        (schnorrGroups.encodeEmbedding p.groupParameters) (encBitString p.secParam) ch)
+      encodeSH := fun sh => bitsToBytesISO (encTLS13ServerHello
+        (schnorrGroups.encodeEmbedding p.groupParameters) (encBitString p.secParam) sh)
       encodeAux := fun _ => []
       encodeSig := fun s => [if s then 1 else 0]
-      encodeTag := schnorrEncBytes (encBitString p.secParam)
-      encodeCH_injective := schnorrEncBytes_injective _
-      encodeSH_injective := schnorrEncBytes_injective _
+      encodeTag := fun k => bitsToBytesISO (encBitString p.secParam k)
+      encodeCH_injective := bitsToBytesISO_injective.comp (encTLS13ClientHello _ _).injective
+      encodeSH_injective := bitsToBytesISO_injective.comp (encTLS13ServerHello _ _).injective
       encodeAux_injective := fun _ _ _ => rfl
       encodeSig_injective := fun a b h => by
         cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-      encodeTag_injective := schnorrEncBytes_injective _
-      encodeCH_lt := fun ch => length_schnorrEncBytes_hello_lt p ch.clientRandom ch.ephemeralShare
-      encodeSH_lt := fun sh => length_schnorrEncBytes_hello_lt p sh.serverRandom sh.ephemeralShare
+      encodeTag_injective := bitsToBytesISO_injective.comp (encBitString p.secParam).injective
+      encodeCH_lt := fun ch => length_bitsToBytesISO_hello_lt p ch.clientRandom ch.ephemeralShare
+      encodeSH_lt := fun sh => length_bitsToBytesISO_hello_lt p sh.serverRandom sh.ephemeralShare
       encodeAux_lt := fun _ => Nat.pow_pos (by decide : 0 < 256)
       encodeSig_lt := fun _ => by
         have h : 1 < 256 ^ 1 := by decide
         exact h.trans_le (Nat.pow_le_pow_right (by decide : 0 < 256)
           (by unfold schnorrWireLen; omega))
       encodeTag_lt := fun k => by
-        rw [length_schnorrEncBytes, encBitString_apply, List.length_ofFn]
+        rw [length_bitsToBytesISO, encBitString_apply, List.length_ofFn]
         have h : p.secParam / 8 + 1 < schnorrWireLen p := by unfold schnorrWireLen; omega
         exact h.trans (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_left (by decide) _)) }
 
@@ -1243,7 +1200,8 @@ private theorem computable_schnorrWireLen :
     ComputableInPolyTime schnorrWireLen (encHandshakeParam schnorrGroups) encUnary := by
   have hmod : ComputableInPolyTime (fun p : SchnorrParam => p.groupParameters.modulus)
       (encHandshakeParam schnorrGroups) encNat :=
-    SchnorrGroup.computableInPolyTime_modulus.comp computable_schnorrParam_desc
+    SchnorrGroup.computableInPolyTime_modulus.comp
+      (encHandshakeParam_groupParameters_polyTime schnorrGroups .id')
   have hbits : ComputableInPolyTime (fun p : SchnorrParam => p.groupParameters.modulus.bits.length)
       (encHandshakeParam schnorrGroups) encUnary :=
     ComputableInPolyTime.length_bits.comp (hmod.of_enc_eq fun _ => rfl)
@@ -1272,9 +1230,9 @@ private theorem computable_tls13SchnorrEncodeCV :
     have hch := encProd_fst (hv.of_enc_eq fun _ => rfl)
     have hsh := encProd_fst (encProd_snd (hv.of_enc_eq fun _ => rfl))
     have hlen := computable_schnorrWireLen.comp hp
-    have f1 := computable_frameWith .clientHello hlen (computable_schnorrEncBytes hch)
+    have f1 := computable_frameWith .clientHello hlen (computable_bitsToBytesISO hch)
       (fun x => (tls13SchnorrScheme x.param).wire.encodeCH_lt x.val.ch)
-    have f2 := computable_frameWith .serverHello hlen (computable_schnorrEncBytes hsh)
+    have f2 := computable_frameWith .serverHello hlen (computable_bitsToBytesISO hsh)
       (fun x => (tls13SchnorrScheme x.param).wire.encodeSH_lt x.val.sh)
     have f3 := computable_frameWith .encryptedExtensions hlen (.const ([] : List Byte))
       (fun x => (tls13SchnorrScheme x.param).wire.encodeAux_lt ())
@@ -1295,7 +1253,7 @@ private theorem computable_tls13SchnorrEncodeFin :
       encByteList :=
   of_schnorrParamInput fun hp hv => by
     have hcv := computable_tls13SchnorrEncodeCV.comp
-      (computable_schnorrParamInput_mk hp (encProd_fst (hv.of_enc_eq fun _ => rfl)))
+      (encParamInput_mk_polyTime schnorrGroups _ _ hp (encProd_fst (hv.of_enc_eq fun _ => rfl)))
     have hsigBool := (encProd_snd (hv.of_enc_eq fun _ => rfl)).of_enc_eq
       (encD := encBool) (g := fun x => x.val.certVerify) fun _ => rfl
     have hsigEnc : ComputableInPolyTime (fun b : Bool => [if b then (1 : Byte) else 0])
@@ -1341,10 +1299,10 @@ private theorem computable_tls13SchnorrHsHash :
   of_schnorrParamInput fun hp hv => by
     have hlen := computable_schnorrWireLen.comp hp
     have f1 := computable_frameWith .clientHello hlen
-      (computable_schnorrEncBytes (encProd_fst hv))
+      (computable_bitsToBytesISO (encProd_fst hv))
       (fun x => (tls13SchnorrScheme x.param).wire.encodeCH_lt x.val.1)
     have f2 := computable_frameWith .serverHello hlen
-      (computable_schnorrEncBytes (encProd_snd hv))
+      (computable_bitsToBytesISO (encProd_snd hv))
       (fun x => (tls13SchnorrScheme x.param).wire.encodeSH_lt x.val.2)
     exact (encBitString_ofList (computable_paramInput_sec hp)
       (ComputableInPolyTime.byteList_append' f1 f2).encoding_comp).of_enc_eq
@@ -1365,7 +1323,7 @@ private theorem computable_tls13SchnorrCVSignMsg :
   of_schnorrParamInput fun hp _ => by
     have hhash := encBitString_ofList (computable_paramInput_sec hp)
       computable_tls13SchnorrEncodeCV.encoding_comp
-    have hdig := computable_schnorrEncBytes hhash
+    have hdig := computable_bitsToBytesISO hhash
     exact (ComputableInPolyTime.byteList_append' (.const (certVerifyInput [])) hdig).of_enc_eq
       fun _ => by
         simp only [TLS13Scheme.cvSignMsg, TLS13Scheme.cvHash, tls13SchnorrScheme, certVerifyInput,
@@ -1398,9 +1356,9 @@ private theorem computable_tls13SchnorrApHash :
       encBits :=
   of_schnorrParamInput fun hp hv => by
     have hfin := computable_tls13SchnorrEncodeFin.comp
-      (computable_schnorrParamInput_mk hp (encProd_fst (hv.of_enc_eq fun _ => rfl)))
+      (encParamInput_mk_polyTime schnorrGroups _ _ hp (encProd_fst (hv.of_enc_eq fun _ => rfl)))
     have htag := computable_frameWith .finished (computable_schnorrWireLen.comp hp)
-      (computable_schnorrEncBytes (encProd_snd (hv.of_enc_eq fun _ => rfl)))
+      (computable_bitsToBytesISO (encProd_snd (hv.of_enc_eq fun _ => rfl)))
       (fun x => (tls13SchnorrScheme x.param).wire.encodeTag_lt x.val.finished)
     exact (encBitString_ofList (computable_paramInput_sec hp)
       (ComputableInPolyTime.byteList_append' hfin htag).encoding_comp).of_enc_eq
@@ -1478,16 +1436,16 @@ private noncomputable def noiseSchnorrScheme (p : SchnorrParam) :
   mixHashOp h bs := h + BitString.ofList p.secParam (encByteList bs)
   hkdf2 ck dh :=
     (ck + BitString.ofList p.secParam (schnorrGroups.encode p.groupParameters dh), ck)
-  splitOp ck := (ck, bitStringNot ck)
+  splitOp ck := (ck, ckᶜ)
   aeadStatic :=
     { encrypt := fun _ pt _ _ => pt
       decrypt := fun _ ct _ _ => some ct }
   aeadEmpty :=
     { encrypt := fun k _ ad _ => k + ad
       decrypt := fun k ct ad _ => if ct = k + ad then some () else none }
-  encodeGroup := schnorrEncBytes (schnorrGroups.encodeEmbedding p.groupParameters)
-  encodeCTStatic := schnorrEncBytes (schnorrGroups.encodeEmbedding p.groupParameters)
-  encodeCTEmpty := schnorrEncBytes (encBitString p.secParam)
+  encodeGroup := fun x => bitsToBytesISO (schnorrGroups.encodeEmbedding p.groupParameters x)
+  encodeCTStatic := fun x => bitsToBytesISO (schnorrGroups.encodeEmbedding p.groupParameters x)
+  encodeCTEmpty := fun x => bitsToBytesISO (encBitString p.secParam x)
 
 private theorem computable_noiseSchnorrHkdf2 :
     ComputableInPolyTime
@@ -1538,15 +1496,15 @@ private noncomputable def noiseSchnorrCtx :
   hMixHashG := of_schnorrParamInput fun hp hv =>
     encBitString_add (encProd_fst hv)
       (encBitString_ofList (computable_paramInput_sec hp)
-        (computable_schnorrEncBytes (encProd_snd hv)).encoding_comp)
+        (computable_bitsToBytesISO (encProd_snd hv)).encoding_comp)
   hMixHashS := of_schnorrParamInput fun hp hv =>
     encBitString_add (encProd_fst hv)
       (encBitString_ofList (computable_paramInput_sec hp)
-        (computable_schnorrEncBytes (encProd_snd hv)).encoding_comp)
+        (computable_bitsToBytesISO (encProd_snd hv)).encoding_comp)
   hMixHashE := of_schnorrParamInput fun hp hv =>
     encBitString_add (encProd_fst hv)
       (encBitString_ofList (computable_paramInput_sec hp)
-        (computable_schnorrEncBytes (encProd_snd hv)).encoding_comp)
+        (computable_bitsToBytesISO (encProd_snd hv)).encoding_comp)
   hEncStatic := of_schnorrParamInput fun _ hv => encProd_fst (encProd_snd hv)
   hDecStatic := of_schnorrParamInput fun _ hv =>
     encSilentOption_some (encProd_fst (encProd_snd hv))
@@ -1866,18 +1824,8 @@ private theorem eval_uniform_bitString1_pair_pred (P : BitString 1 → BitString
 g = 2`) violates `PrimeOrderGroupFamily.DDH`, confirming that fixed-group instances cannot satisfy
 asymptotic DDH. -/
 theorem not_schnorrGroups_ddh_const_d23 :
-    ¬ schnorrGroups.DDH (fun _ => PMF.pure (schnorrD23 : schnorrGroups.Desc)) := by
-  rw [← schnorrGroups.ddh_toCyclicGroupFamily_iff]
-  refine CyclicGroupFamily.not_ddh_of_polynomiallyBounded_minFac schnorrGroups.toCyclicGroupFamily
-    (fun _ => 11)
-    (polynomiallyBounded_iff_le.mpr ⟨11, 0, fun _ => by simp only [pow_zero, mul_one, le_refl]⟩)
-    (Filter.Frequently.of_forall fun _ => ?_)
-  intro d hd
-  have hd' : d = (schnorrD23 : schnorrGroups.toCyclicGroupFamily.Desc) :=
-    (PMF.mem_support_pure_iff (schnorrD23 : schnorrGroups.toCyclicGroupFamily.Desc) d).mp hd
-  subst hd'
-  change 1 < (11 : ℕ) ∧ (11 : ℕ).minFac ≤ 11
-  exact ⟨by decide, Nat.minFac_le (by decide)⟩
+    ¬ schnorrGroups.DDH (fun _ => PMF.pure (schnorrD23 : schnorrGroups.Desc)) :=
+  PrimeOrderGroupFixture.not_ddh_const schnorrGroups schnorrD23
 
 private theorem tls13FS_adv_half {G : Type} [AddCommGroup G] {q : ℕ} [NeZero q] [Module (ZMod q) G]
     (S : TLS13Scheme G q (BitString 1) Unit (BitString 1) (BitString 1) Unit Unit Bool)
@@ -1966,15 +1914,14 @@ theorem tls13FS_degenerate_adv_half :
     (fun _ _ _ _ => rfl)
 
 /-- Negative non-triviality witness for `noiseXXFSExperiment`: on
-`noiseSchnorrScheme ⟨1, schnorrD23⟩` (whose `splitOp` outputs `(ck, !ck)`), checking
-`keys.2 = bitStringNot keys.1` achieves exact forward-secrecy distinguishing advantage `1 / 2 > 0`.
--/
+`noiseSchnorrScheme ⟨1, schnorrD23⟩` (whose `splitOp` outputs `(ck, ckᶜ)`), checking
+`keys.2 = keys.1ᶜ` achieves exact forward-secrecy distinguishing advantage `1 / 2 > 0`. -/
 theorem noiseXXFS_degenerate_adv_half :
     let p : SchnorrParam := ⟨1, schnorrD23⟩
     let A : NoiseXXScheme.NoiseXXFSAdversary
         (schnorrGroups.Carrier p.groupParameters) (schnorrGroups.order p.groupParameters)
         (BitString 1) (BitString 1) (schnorrGroups.Carrier p.groupParameters) (BitString 1) :=
-      fun v => pure (decide (v.challengeKeys.2 = bitStringNot v.challengeKeys.1))
+      fun v => pure (decide (v.challengeKeys.2 = v.challengeKeys.1ᶜ))
     Experiment.advantage
       ((noiseSchnorrScheme p).noiseXXFSExperiment A false)
       ((noiseSchnorrScheme p).noiseXXFSExperiment A true) = (1 / 2 : ℝ≥0) := by
@@ -1992,9 +1939,9 @@ theorem noiseXXFS_degenerate_adv_half :
       (1 / 2 : ℝ≥0∞) := by
     have hideal_pmf : ProbComp.eval ((noiseSchnorrScheme p).noiseXXFSExperiment A true) =
         ProbComp.eval (ProbComp.uniform (BitString 1 × BitString 1) >>= fun k =>
-          pure (decide (k.2 = bitStringNot k.1))) := by
+          pure (decide (k.2 = k.1ᶜ))) := by
       let body := ProbComp.eval (ProbComp.uniform (BitString 1 × BitString 1) >>= fun k =>
-        pure (decide (k.2 = bitStringNot k.1)))
+        pure (decide (k.2 = k.1ᶜ)))
       trans (ProbComp.eval ($ᵗ ZMod (schnorrGroups.order p.groupParameters))).bind fun _ =>
         (ProbComp.eval ($ᵗ ZMod (schnorrGroups.order p.groupParameters))).bind fun _ =>
           (ProbComp.eval ($ᵗ ZMod (schnorrGroups.order p.groupParameters))).bind fun _ =>
@@ -2005,7 +1952,7 @@ theorem noiseXXFS_degenerate_adv_half :
       · simp only [PMF.bind_const]
         rfl
     rw [hideal_pmf]
-    exact eval_uniform_bitString1_pair_pred (fun a b => decide (b = bitStringNot a)) (by decide)
+    exact eval_uniform_bitString1_pair_pred (fun a b => decide (b = aᶜ)) (by decide)
   ext
   rw [Experiment.advantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
     hreal, hideal]
