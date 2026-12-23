@@ -62,4 +62,5 @@ register_result "computable-samplez-discrete-gaussian-dp" where
     computableDiscreteGaussian unconditionally via ProbComp.eval_support_finite) has infinite \
     order-α Rényi divergence on shifted supports whenever q distinguishes an adjacent pair, ruling \
     out exact pure (ε, 0)-DP, RDP, and zCDP and witnessing why capped-trial PPT samplers require \
-    TV slack rather than unbounded-loop Las Vegas sampling."
+    TV slack, whereas exact zCDP or pure DP requires unbounded-support (e.g., Las Vegas) \
+    sampling."

@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -54,15 +53,16 @@ mechanism:
    `Pr[r ≤ |y - q x|] ≤ 2 exp (-π r² / sSq) + sampleZTVSlack tail prec maxTrials` for all `0 ≤ r`,
    alongside the deterministic worst-case support bound `|y - q x| ≤ tail * √sSq + 3` for `0 < sSq`.
 
-Finally, a sharp **separation / impossibility theorem** shows why finite-trial PPT samplers
+Finally, an **impossibility / separation theorem** shows why finite-trial PPT samplers
 intrinsically require additive TV slack: for any finite-support noise `ν : PMF ℤ` (and in
 particular `sampleZ` for every `sSq : ℚ`, via `ProbComp.eval_support_finite`), whenever adjacent
 datasets `x, y` satisfy `q x ≠ q y`, the shifted supports are not nested, so `renyiDiv α = ⊤` for
 all `1 < α` (`renyiDiv_addNoise_eq_top_of_finite_support`) and the mechanism satisfies neither
-pure `(ε, 0)`-DP nor `(α, τ)`-RDP nor `ρ`-zCDP for any parameters
-(`not_differentiallyPrivate_zero_computableDiscreteGaussian`,
-`not_zeroConcentratedDP_computableDiscreteGaussian`). Achieving exact zCDP or pure DP requires
-unbounded-support (e.g., Las Vegas) sampling.
+pure `(ε, 0)`-DP (`not_differentiallyPrivate_zero_computableDiscreteGaussian`), nor `(α, τ)`-RDP
+(via `eval_computableDiscreteGaussian` and
+`not_renyiDifferentiallyPrivate_addNoise_of_finite_support`), nor `ρ`-zCDP
+(`not_zeroConcentratedDP_computableDiscreteGaussian`) for any parameters. Achieving exact zCDP or
+pure DP requires unbounded-support (e.g., Las Vegas) sampling.
 
 ## Main definitions
 
@@ -77,8 +77,9 @@ unbounded-support (e.g., Las Vegas) sampling.
   `computableDiscreteGaussian`.
 * `Cslib.Privacy.closeTo_eval_computableDiscreteGaussian`: explicit `CloseTo` bound against
   `ZLattice.discreteGaussianInt (√sSq) _ (q x)`.
-* `Cslib.Privacy.differentiallyPrivate_computableDiscreteGaussian`: sharp
-  `(ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) * sampleZTVSlack)`-DP guarantee.
+* `Cslib.Privacy.differentiallyPrivate_computableDiscreteGaussian`: explicit
+  `(ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) * sampleZTVSlack)`-DP guarantee via the sharp
+  zCDP-to-DP conversion and TV-slack transfer.
 * `Cslib.Privacy.toOuterMeasure_eval_computableDiscreteGaussian_abs_sub_le`,
   `Cslib.Privacy.mem_support_eval_computableDiscreteGaussian_abs_sub_le`: sub-Gaussian tail + TV
   slack accuracy bound and deterministic support bound.
@@ -119,12 +120,6 @@ strict-PPT computability is certified by `isPPTOn_computableDiscreteGaussian`. -
     (tail prec maxTrials : ℕ) (x : D) : ProbComp ℤ :=
   (q x + ·) <$> Probability.sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩
 
-private theorem addNoise_eq_map {D : Type*} (q : D → ℤ) (noise : PMF ℤ) (x : D) :
-    addNoise q noise x = noise.map (q x + ·) := by
-  ext r
-  rw [addNoise_apply,
-    Probability.PMF.map_apply_eq_of_unique _ (a₀ := r - q x) (by omega) fun _ _ h => by omega]
-
 /-- Output distribution of `computableDiscreteGaussian`: additive noise using the law of
 `sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩`. -/
 theorem eval_computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
@@ -134,8 +129,8 @@ theorem eval_computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
   rw [computableDiscreteGaussian, ProbComp.eval_map, addNoise_eq_map]
 
 /-- Explicit three-term total-variation slack between `sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩`
-and `ZLattice.discreteGaussianInt (√sSq) _ 0` for `1 ≤ sSq`, specializing
-`Cslib.Probability.closeTo_eval_sampleZ_discreteGaussian` at the 1-D dual-mass bound
+and `ZLattice.discreteGaussianInt (√sSq) _ 0` when `1 ≤ sSq` and `8 * (2 * tail + 6) ≤ 2 ^ prec`,
+specializing `Cslib.Probability.closeTo_eval_sampleZ_discreteGaussian` at the 1-D dual-mass bound
 `ρ_{1/√sSq}(ℤ* \ {0}) ≤ 1 / 2` (for `1 ≤ sSq`). -/
 @[expose] noncomputable def sampleZTVSlack (tail prec maxTrials : ℕ) : ℝ :=
   (1 - 1 / (16 * (2 * (tail : ℝ) + 6))) ^ maxTrials
@@ -203,7 +198,7 @@ private theorem addNoise_discreteGaussian_of_sSq_eq {D : Type*} (q : D → ℤ) 
           (sigma_of_sSq_pos hsSq) 0) x =
       ZLattice.discreteGaussianInt (Real.sqrt (sSq : ℝ))
         (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) (q x : ℝ) := by
-  rw [addNoise_eq_map, discreteGaussian_map_add, zero_add, discreteGaussian_of_sSq_eq hsSq]
+  rw [addNoise_discreteGaussian, discreteGaussian_of_sSq_eq hsSq]
 
 /-- **Statistical-distance (`CloseTo`) bound** for `computableDiscreteGaussian` against the ideal
 1-D discrete Gaussian `ZLattice.discreteGaussianInt (√sSq) _ (q x)` for `1 ≤ sSq` and
