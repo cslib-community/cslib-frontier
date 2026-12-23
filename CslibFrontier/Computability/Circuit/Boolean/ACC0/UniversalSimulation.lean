@@ -16,29 +16,27 @@ public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Bits
-import Mathlib.Data.Nat.Size
 
 /-!
 # Universal circuit simulation from circuits for `P`
 
 Folklore universal simulation ([Williams2014], Lemma 5.1, Section 5, p. 18 of the July 31, 2012
-version): if every language in `P` admits small circuits over a Boolean basis containing the
-unbounded fan-in basis `AC⁰`, then every unrestricted fan-in-two De Morgan circuit `C` of size `T`
-on `n` inputs has an equivalent circuit over that basis obtained by hardwiring the encoding of `C`
-into the circuit for `CircuitEval` at input length `n + O((T + 1) log(n + T + 2))`.
+version): if `circuitEvalLanguage` (which belongs to `P`, so any inclusion `P ⊆ 𝒞` supplies
+circuits for it with language-specific bounds) admits small circuits over a Boolean basis
+containing the unbounded fan-in basis `AC⁰`, then every unrestricted fan-in-two De Morgan circuit
+`C` of size `T` on `n` inputs has an equivalent circuit over that basis obtained by hardwiring the
+encoding of `C` into the circuit for `circuitEvalLanguage` at input length
+`N = (evalPrefix C).length + n ≤ n + O((T + 1) log(n + T + 2))`.
 
 Concretely, `circuitEvalLanguage` encodes a De Morgan gate list and output wire number as a framed
 prefix (`evalPrefix C`) followed by the raw input bit string `x`. Evaluating the gate list is in
 `P` (`circuitEvalLanguage_mem_P`), and `evalPrefix C` has length
 `O((C.size + 1) * (log₂(n + C.size + 1) + 1))` (`length_evalPrefix_le`). Hardwiring `evalPrefix C`
 via `Unbounded.substituteCircuit` costs two constant gates and at most one layer of depth
-(`exists_circuit_of_P_circuits`), yielding in particular that `P ⊆ ACC⁰` implies all of `P/poly`
-has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulus `m ≥ 2`
+(`exists_circuit_of_circuitEval_circuits`), which specializes to `AC⁰[m]` circuit families
+(`exists_circuits_of_circuitEval_circuits`) and yields in particular that `P ⊆ ACC⁰` implies all of
+`P/poly` has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulus `m ≥ 2`
 (`exists_uniform_depth_ACC0_of_P_subset_ACC0`).
 
 ## Main definitions
@@ -59,14 +57,16 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 * `Cslib.Circuits.Boolean.length_evalPrefix_le`: `(evalPrefix C).length` is
   `O((C.size + 1) * (log₂(n + C.size + 1) + 1))`; `length_evalPrefix_le_of_le` bounds it for at
   most `M` inputs and `R` gates.
-* `Cslib.Circuits.Boolean.exists_circuit_of_P_circuits`: [Williams2014], Lemma 5.1 — circuits for
-  `P` over any basis containing `AC⁰` simulate arbitrary De Morgan circuits with input length
-  `n + O((C.size + 1) * log₂(n + C.size + 2))`, additive depth `+ 1`, and additive size `+ 2`.
+* `Cslib.Circuits.Boolean.exists_circuit_of_circuitEval_circuits`: [Williams2014], Lemma 5.1;
+  circuits for `circuitEvalLanguage` over any basis containing `AC⁰` simulate arbitrary De Morgan
+  circuits `C` at input length
+  `(evalPrefix C).length + n ≤ n + O((C.size + 1) * log₂(n + C.size + 2))`, with additive depth
+  `+ 1` and additive size `+ 2`.
 * `Cslib.Circuits.Boolean.exists_circuits_of_circuitEval_circuits`: the same remark for any size
   bound: `AC⁰[m]` circuits for `circuitEvalLanguage` give `AC⁰[m]` circuits, one layer deeper, for
   every language with De Morgan circuits.
 * `Cslib.Circuits.Boolean.exists_uniform_depth_ACC0_of_P_subset_ACC0`: [Williams2014], remark
-  after Lemma 5.1, p. 19 — if `P ⊆ ACC⁰`, then there exist fixed `d` and `m ≥ 2` such that every
+  after Lemma 5.1, p. 19; if `P ⊆ ACC⁰`, then there exist fixed `d` and `m ≥ 2` such that every
   language in `P/poly` has polynomial-size depth-`d` `AC⁰[m]` circuits.
 
 ## References
@@ -231,32 +231,30 @@ private theorem hardwirePrefix_computes_eval {σ : Signature} {φ : Unbounded.si
     congrFun (hUc (BitString.ofList _ (evalPrefix C ++ List.ofFn x))) 0]
   simp [single, Language.slice, BitString.ofFn_ofList, mem_circuitEvalLanguage_evalPrefix]
 
-/-- **Universal circuit simulation from circuits for `P`** ([Williams2014], Lemma 5.1, Section 5,
-p. 18 of the July 31, 2012 version): if `circuitEvalLanguage` (in particular every language in `P`)
-has circuits over a basis `I` containing the unbounded fan-in basis `AC⁰` of depth at most `d N`
-and size at most `S N` at input length `N`, then every single-output De Morgan circuit `C` on `n`
-inputs has an equivalent circuit `C'` over `I` of depth at most `d N + 1` and size at most
-`S N + 2`, where `N = (evalPrefix C).length + n` satisfies
-`N ≤ n + 124 * (C.size + 1) * (log₂(n + C.size + 1) + 1)`.
+/-- **Universal circuit simulation from circuits for `CircuitEval`** ([Williams2014], Lemma 5.1,
+Section 5, p. 18 of the July 31, 2012 version): if `circuitEvalLanguage` (which belongs to `P` by
+`circuitEvalLanguage_mem_P`) has circuits over a basis `I` containing the unbounded fan-in basis
+`AC⁰` of depth at most `d N` and size at most `S N` at input length `N`, then every single-output
+De Morgan circuit `C` on `n` inputs has an equivalent circuit `C'` over `I` of depth at most
+`d ((evalPrefix C).length + n) + 1` and size at most `S ((evalPrefix C).length + n) + 2`, where
+`(evalPrefix C).length + n ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)`.
 The two additive constant gates and `+ 1` depth come from hardwiring `evalPrefix C` via
 `Unbounded.substituteCircuit`. -/
-theorem exists_circuit_of_P_circuits {σ : Signature} (φ : Unbounded.signature.Hom σ)
+theorem exists_circuit_of_circuitEval_circuits {σ : Signature} (φ : Unbounded.signature.Hom σ)
     {I : Interpretation σ Bool} [φ.Preserves Unbounded.interpretation I]
     {d S : ℕ → ℕ}
-    (hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits →
-      ∀ N, ∃ U : Circuit σ N 1,
-        U.Computes I (single (L.slice N)) ∧ U.depth ≤ d N ∧ U.size ≤ S N)
+    (hU : ∀ N, ∃ U : Circuit σ N 1,
+      U.Computes I (single (circuitEvalLanguage.slice N)) ∧ U.depth ≤ d N ∧ U.size ≤ S N)
     {n : ℕ} (C : Circuit signature n 1) :
-    ∃ (N : ℕ) (C' : Circuit σ n 1),
-      N ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) ∧
+    ∃ C' : Circuit σ n 1,
       C'.Computes I (C.eval interpretation) ∧
-      C'.depth ≤ d N + 1 ∧
-      C'.size ≤ S N + 2 := by
-  obtain ⟨U, hUc, hUd, hUs⟩ := hP circuitEvalLanguage circuitEvalLanguage_mem_P
-    ((evalPrefix C).length + n)
-  refine ⟨_, hardwirePrefix φ (evalPrefix C) U, ?_, hardwirePrefix_computes_eval C U hUc,
+      C'.depth ≤ d ((evalPrefix C).length + n) + 1 ∧
+      C'.size ≤ S ((evalPrefix C).length + n) + 2 ∧
+      (evalPrefix C).length + n ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) := by
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix C).length + n)
+  refine ⟨hardwirePrefix φ (evalPrefix C) U, hardwirePrefix_computes_eval C U hUc,
     (depth_hardwirePrefix_le φ _ U).trans (Nat.add_le_add_right hUd 1),
-    (size_hardwirePrefix φ _ U).trans_le (Nat.add_le_add_right hUs 2)⟩
+    (size_hardwirePrefix φ _ U).trans_le (Nat.add_le_add_right hUs 2), ?_⟩
   have := length_evalPrefix_le C
   omega
 
@@ -277,18 +275,13 @@ theorem exists_circuits_of_circuitEval_circuits {d m : ℕ} {S p : ℕ → ℕ} 
       C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
       C.depth ≤ d + 1 ∧ C.size ≤ S (n + 124 * (p n + 1) * (n + p n + 2)) + 2 := by
   obtain ⟨D, hDs, hDc⟩ := hL n
-  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix D).length + n)
-  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix D) U,
-    fun x => (hardwirePrefix_computes_eval D U hUc x).trans (hDc x),
-    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
-  have hNle : (evalPrefix D).length + n ≤ n + 124 * (p n + 1) * (n + p n + 2) := by
-    have := length_evalPrefix_le D
-    have hlog : Nat.log 2 (n + D.size + 1) + 1 ≤ n + p n + 2 :=
-      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hDs 1)) hlog
-    omega
-  rw [size_hardwirePrefix]
-  exact Nat.add_le_add_right (hUs.trans (hS hNle)) 2
+  obtain ⟨C', hC'c, hC'd, hC's, hNle⟩ :=
+    exists_circuit_of_circuitEval_circuits (d := fun _ => d) Unbounded.toExt hU D
+  refine ⟨C', fun x => (hC'c x).trans (hDc x), hC'd, hC's.trans (Nat.add_le_add_right (hS ?_) 2)⟩
+  have hlog : Nat.log 2 (n + D.size + 1) + 1 ≤ n + p n + 2 :=
+    Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
+  have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hDs 1)) hlog
+  omega
 
 /-- **Uniform-depth `ACC⁰` collapse of `P/poly` when `P ⊆ ACC⁰`** ([Williams2014], remark after
 Lemma 5.1, Section 5, p. 19 of the July 31, 2012 version): if `P ⊆ ACC⁰`, then there exist a single
