@@ -42,7 +42,7 @@ variable {α : Type} [DecidableEq α]
 
 /-- List-decode at radius `e` using multiplicity `m`. An agreement count of at least
 `n - e` forces a root when the weighted degree is at most `m * (n - e) - 1`. -/
-def rsDecode (ops : FieldOps α) (q k e m : ℕ) (pts : List (α × α)) : List (List α) :=
+@[expose] def rsDecode (ops : FieldOps α) (q k e m : ℕ) (pts : List (α × α)) : List (List α) :=
   let candidates := if k = 1 then (ops.nodeEnum q).map fun a => [a] else
     ops.rrRoots (ops.nodeEnum q) (ops.gsInterpolant m (k - 1) (m * (pts.length - e) - 1) pts) k
   candidates.filter fun cs =>
@@ -51,7 +51,7 @@ def rsDecode (ops : FieldOps α) (q k e m : ℕ) (pts : List (α × α)) : List 
 
 /-- Guruswami–Sudan list decoding with multiplicity computed from the received length,
 dimension and requested radius. -/
-def gsDecode (ops : FieldOps α) (q k e : ℕ) (pts : List (α × α)) : List (List α) :=
+@[expose] def gsDecode (ops : FieldOps α) (q k e : ℕ) (pts : List (α × α)) : List (List α) :=
   let b := pts.length * (k - 1)
   ops.rsDecode q k e (b / ((pts.length - e) ^ 2 - b) + 1) pts
 
@@ -173,7 +173,7 @@ theorem rsDecode (h : IsPolyTime ops encπ encα) (hs : ComputableInPolyTime s e
     (hq : ComputableInPolyTime q encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary)
     (he : ComputableInPolyTime e encIn encUnary) (hm : ComputableInPolyTime m encIn encUnary)
     (hpts : ComputableInPolyTime pts encIn (encReceived encα))
-    (hLaw : ∀ x, ∃ (F : Type) (_ : Field F) (toField : α → F),
+    (hLaw : ∀ x, ∃ (F : Type _) (_ : Field F) (toField : α → F),
       (ops (s x)).Lawful toField (q x)) :
     ComputableInPolyTime (fun x => (ops (s x)).rsDecode (q x) (k x) (e x) (m x) (pts x))
       encIn (encCoeffTable encα) := by
@@ -201,7 +201,7 @@ theorem gsDecode (h : IsPolyTime ops encπ encα) (hs : ComputableInPolyTime s e
     (hq : ComputableInPolyTime q encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary)
     (he : ComputableInPolyTime e encIn encUnary)
     (hpts : ComputableInPolyTime pts encIn (encReceived encα))
-    (hLaw : ∀ x, ∃ (F : Type) (_ : Field F) (toField : α → F),
+    (hLaw : ∀ x, ∃ (F : Type _) (_ : Field F) (toField : α → F),
       (ops (s x)).Lawful toField (q x)) :
     ComputableInPolyTime (fun x => (ops (s x)).gsDecode (q x) (k x) (e x) (pts x))
       encIn (encCoeffTable encα) := by
