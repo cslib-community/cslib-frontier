@@ -63,6 +63,8 @@ register_result "expansion-pseudo-reduction-slack" where
     in expansion-pseudo-reduction. With slack a set of at most s clusters may have an empty \
     boundary, so the support of the empty set need not be empty; the proof reduces modulo its \
     ideal. For ξ = 0 the support, operator and multiplication statements specialize to those of \
-    expansion-pseudo-reduction, which keeps its own entry and theorem names; the value at 1 and \
-    the degree bound assume, in place of 1 outside the background ideal, that 1 lies outside \
-    the ideal of every set of at most s left clusters."
+    expansion-pseudo-reduction, which keeps its own entry and theorem names. In place of 1 \
+    outside the background ideal, the value at 1 (expansionOperator_one_slack) assumes that 1 \
+    lies outside the ideal of the support of the empty set, and the degree bound \
+    (one_notMem_cubeDerivableModulo_slack) that 1 lies outside the ideal of every set of at \
+    most s left clusters. The support and multiplication statements do not need c > 0."
