@@ -188,7 +188,7 @@ and run ID for exact hits. Increment `CACHE_RECOVERY_GENERATION` to invalidate c
 a commit, or set `DISABLE_CACHE_RESTORE=true` (or `1`) to bypass both restore and save. Failed or
 missed restores discard any partial `api-docs.db*` and `doc-data` outputs before generation.
 
-Before running `lake -d docbuild build CslibFrontier:docs`, `scripts/check_docs.py --prepare-cache --discard-corrupt`
+Before running `lake -d docbuild build CslibFrontierDoc:docs`, `scripts/check_docs.py --prepare-cache --discard-corrupt`
 removes non-marker files from `doc-data` (bibliography outputs, `.docs_built`, per-module search
 JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed `CslibFrontier*`
 module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and

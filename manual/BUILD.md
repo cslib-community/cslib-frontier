@@ -179,10 +179,15 @@ searchable API documentation from the module docstrings:
 
 ```bash
 python3 scripts/check_docs.py --config-only
-lake -d docbuild build CslibFrontier:docs
+python3 -B scripts/barrel_gen.py --module CslibFrontier \
+  --out docbuild/.lake/generated/CslibFrontierDoc.lean
+lake -d docbuild build CslibFrontierDoc:docs
 python3 scripts/check_docs.py
 python3 -m http.server --bind 127.0.0.1 --directory docbuild/.lake/build/doc
 ```
+
+`barrel_gen.py` writes the root module that imports every library module, so that one target covers
+them all. Rerun it after adding, renaming or removing a module.
 
 Open `http://localhost:8000` to browse and search. A manual run of the **API documentation**
 workflow on another branch produces an `api-docs` artifact instead; serve it by replacing the
@@ -193,7 +198,9 @@ generated documentation after any documentation build has stopped:
 
 ```bash
 lake -d docbuild clean docbuild
-lake -d docbuild build CslibFrontier:docs
+python3 -B scripts/barrel_gen.py --module CslibFrontier \
+  --out docbuild/.lake/generated/CslibFrontierDoc.lean
+lake -d docbuild build CslibFrontierDoc:docs
 python3 scripts/check_docs.py
 ```
 
