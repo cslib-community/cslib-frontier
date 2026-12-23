@@ -31,9 +31,13 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhZeroDistinguisher`: PPT DDH distinguisher testing whether
   the candidate shared group element `w` is `0`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.expectedInvOrder`: expected inverse group order
+  `E_{d ← setup n}[(F.order d)⁻¹]` as an `ℝ≥0`.
 
 ## Main results
 
+* `Cslib.Crypto.PrimeOrderGroupFamily.smul_ne_zero_of_ne_zero`: a nonzero scalar multiple of a
+  nonzero prime-order group element is nonzero.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`,
   `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_inv_order`: `F.DDH` implies that the expected
   inverse group order (and along a deterministic schedule `d`, `(F.order (d n) : ℝ≥0)⁻¹`) is
@@ -48,10 +52,11 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_add_mul_expected_inv_order`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order`,
   `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_bind_le_mul_expected_inv_order`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`: finiteness and
-  averaging a pointwise `a + b / F.order d`, `c / F.order d`, or `(F.order d)⁻¹` advantage or
-  success-probability bound over `setup` yields the corresponding expected inverse group-order
-  bound.
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_setup_le_add_two_expectedInvOrder`: finiteness
+  and averaging a pointwise `a + b / F.order d`, `c / F.order d`, `(F.order d)⁻¹`, or
+  `Pr[h₁ d] + Pr[h₂ d] + c / F.order d` advantage or success-probability bound over `setup` yields
+  the corresponding expected inverse group-order bound.
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_cdhGame_le_advantage_ddh_add_inv_order`:
   quantitative setup-averaged CDH-to-DDH reduction without a uniform group-order floor.
 * `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`,
@@ -344,5 +349,48 @@ theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH
   negligible_of_le
     ((hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)).add hDDH.negligible_expected_inv_order)
     (F.succProbability_cdhGame_le_advantage_ddh_add_inv_order setup A)
+
+/-- Expected inverse group order `E_{d ← setup n}[1 / |G_d|]` as a non-negative real. -/
+@[expose] noncomputable def expectedInvOrder (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (n : ℕ) : ℝ≥0 :=
+  (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
+
+/-- Any nonzero scalar multiple of a nonzero element in a prime-order group is nonzero. -/
+theorem smul_ne_zero_of_ne_zero (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {b : ZMod (F.order d)} {U : F.Carrier d} (hb : b ≠ 0) (hU : U ≠ 0) : b • U ≠ 0 := by
+  obtain ⟨u, hUeq⟩ := F.smul_generator_surjective d U
+  dsimp only at hUeq
+  have hu : u ≠ 0 := fun h0 => hU (by rw [← hUeq, h0, zero_smul])
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have hbu : b * u ≠ 0 := mul_ne_zero hb hu
+  rw [← hUeq, smul_smul]
+  intro h0
+  exact hbu ((F.smul_generator_bijective d).1
+    (h0.trans (zero_smul (ZMod (F.order d)) (F.generator d)).symm))
+
+/-- Lift a per-description `ℝ≥0` advantage bound
+`Adv(f d, g d) ≤ Pr[h₁ d] + Pr[h₂ d] + c * |G_d|⁻¹` across `d ← setup n` to
+`Adv(bind f, bind g) ≤ Pr[bind h₁] + Pr[bind h₂] + c * E[|G|⁻¹]`. -/
+theorem advantage_bind_setup_le_add_two_expectedInvOrder {F : PrimeOrderGroupFamily}
+    (setup : ℕ → PMF F.Desc) (n : ℕ) (f g h₁ h₂ : F.Desc → Game) (c : ℝ≥0)
+    (hPerD : ∀ d ∈ (setup n).support,
+      Game.advantage (f d) (g d) ≤
+        Game.succProbability (h₁ d) + Game.succProbability (h₂ d) + c * (F.order d : ℝ≥0)⁻¹) :
+    Game.advantage ((setup n).bind f) ((setup n).bind g) ≤
+      Game.succProbability ((setup n).bind h₁) + Game.succProbability ((setup n).bind h₂) +
+      c * expectedInvOrder F setup n := by
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_mul,
+    Game.succProbability, Game.succProbability,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    expectedInvOrder, ENNReal.coe_toNNReal (F.expected_inv_order_ne_top (setup n))]
+  have hAff := Game.coe_advantage_bind_le_affine_tsum (setup n) f g (b := 0) (c := 1)
+    (err := fun d => h₁ d true + h₂ d true + (c : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) fun d hd => by
+    have hcast := ENNReal.coe_le_coe.mpr (hPerD d hd)
+    have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+    simpa only [zero_add, one_mul, ENNReal.coe_add, ENNReal.coe_mul, Game.succProbability,
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_inv hq0, ENNReal.coe_natCast] using
+      hcast
+  simpa only [zero_add, one_mul, mul_add, tsum_add, mul_left_comm (setup n _) (c : ℝ≥0∞),
+    ENNReal.tsum_mul_left, PMF.bind_apply] using hAff
 
 end Cslib.Crypto.PrimeOrderGroupFamily

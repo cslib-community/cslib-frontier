@@ -27,6 +27,9 @@ private-randomness (`programmed_bounds_prob`) programs.
 * `Cslib.RandomOracle.runWith_answer_update_map_fst`: pre-seeding an unassigned point in the cache
   of `RandomOracle.answer dist` yields the same output distribution as lazily programming that point
   in `dist`.
+* `Cslib.RandomOracle.runWith_answer_between_eq_prepopulated`: pre-populating a single point
+  upfront before a two-stage `ProbOracleComp` run yields the same distribution as sampling it
+  between stages.
 * `Cslib.RandomOracle.programmed_bounds`: concrete single-point programming bound for
   `OracleComp` under `RandomOracle.answer`.
 * `Cslib.RandomOracle.programmed_bounds_prob`: concrete single-point programming bound for
@@ -195,5 +198,67 @@ theorem programmed_bounds_prob {Q V α : Type} [DecidableEq Q] (law : PMF V)
     simp only [programCache, ↓reduceIte]] at hrep
   exact programmed_bounds_of_identicalUntilBad program point key a hrep
     (identicalUntilBad_programmedLaw (fun _ => law) point key).probOracleComp
+
+private theorem answer_comm_singlePoint {Q V : Type} [DecidableEq Q] (law : PMF V) (qStar q : Q)
+    (c : Cache (fun _ : Q => V)) :
+    (answer (fun _ => law) q c).bind (fun (v, c') =>
+      (answer (fun _ => law) qStar c').map fun (kStar, c'') => (v, (kStar, c''))) =
+    (answer (fun _ => law) qStar c).bind (fun (kStar, c₁) =>
+      (answer (fun _ => law) q c₁).map fun (v, c₂) => (v, (kStar, c₂))) := by
+  by_cases hq : q = qStar
+  · subst hq
+    cases hc : c q with
+    | some v => simp [answer, hc]
+    | none =>
+      simp only [answer, hc, PMF.bind_map, Function.comp_def, Function.update_self, PMF.pure_map]
+  · cases hc1 : c q <;> cases hc2 : c qStar
+    · simp only [answer, hc1, hc2, Function.comp_def, Function.update_of_ne (Ne.symm hq),
+        Function.update_of_ne hq, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.update_comm hq]
+      exact PMF.bind_comm law law _
+    · simp only [answer, hc1, hc2, PMF.bind_map, Function.comp_def,
+        Function.update_of_ne (Ne.symm hq), PMF.pure_bind, PMF.pure_map, PMF.map_comp]
+      rfl
+    · simp only [answer, hc1, hc2, PMF.bind_map, Function.comp_def, Function.update_of_ne hq,
+        PMF.pure_bind, PMF.pure_map, PMF.map_comp]
+      rfl
+    · simp only [answer, hc1, hc2, PMF.pure_bind, PMF.pure_map]
+
+/-- Pre-populating `qStar ↦ some kStar` upfront before Phase 1 yields the exact same joint
+distribution as sampling `answer (fun _ => law) qStar` between Phase 1 and Phase 2. -/
+theorem runWith_answer_between_eq_prepopulated {Q V α β : Type} [DecidableEq Q]
+    (law : PMF V) (qStar : Q) (p1 : ProbOracleComp (fun _ : Q => V) α)
+    (p2 : α → V → ProbOracleComp (fun _ : Q => V) β) :
+    ((ProbOracleComp.runWith (answer fun _ => law) p1 (fun _ => none)).bind
+      fun (st, c₁) => (answer (fun _ => law) qStar c₁).bind fun (kStar, c₂) =>
+        (ProbOracleComp.runWith (answer fun _ => law) (p2 st kStar) c₂).map Prod.fst) =
+    law.bind fun kStar =>
+      (ProbOracleComp.runWith (answer fun _ => law) (p1 >>= fun st => p2 st kStar)
+        (Function.update (fun _ => none) qStar (some kStar))).map Prod.fst := by
+  have hsim := ProbOracleComp.runWith_simulation
+    (answer fun _ => law)
+    (fun q (st : V × Cache (fun _ : Q => V)) =>
+      (answer (fun _ => law) q st.2).map fun (v, c') => (v, (st.1, c')))
+    (fun c => answer (fun _ => law) qStar c)
+    (fun q c => answer_comm_singlePoint law qStar q c) p1 (fun _ => none)
+  have hRhs : ∀ kStar,
+      (ProbOracleComp.runWith
+          (fun q (st : V × Cache (fun _ : Q => V)) =>
+            (answer (fun _ => law) q st.2).map fun (v, c') => (v, (st.1, c')))
+          p1 (kStar, Function.update (fun _ => none) qStar (some kStar))) =
+        (ProbOracleComp.runWith (answer fun _ => law) p1
+          (Function.update (fun _ => none) qStar (some kStar))).map
+          fun (st, c') => (st, (kStar, c')) := fun kStar =>
+    (ProbOracleComp.runWith_map_state (answer fun _ => law)
+      (fun q (st : V × Cache (fun _ : Q => V)) =>
+        (answer (fun _ => law) q st.2).map fun (v, c') => (v, (st.1, c')))
+      (fun c => (kStar, c)) (fun q c => by simp)
+      p1 (Function.update (fun _ => none) qStar (some kStar))).symm
+  have hinit : answer (fun _ => law) qStar (fun _ => none) =
+      law.map fun kStar => (kStar, Function.update (fun _ => none) qStar (some kStar)) := rfl
+  rw [hinit, PMF.bind_map] at hsim
+  have hbind := congrArg (fun μ => μ.bind fun (st, kStar, c₂) =>
+    (ProbOracleComp.runWith (answer fun _ => law) (p2 st kStar) c₂).map Prod.fst) hsim
+  simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def, hRhs,
+    ProbOracleComp.runWith_bind, PMF.map_bind] using hbind
 
 end Cslib.RandomOracle

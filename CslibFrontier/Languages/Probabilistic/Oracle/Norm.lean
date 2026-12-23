@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Norm.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
 # Priority-ordered normalization of stateful and stateless oracle runs
@@ -90,6 +91,8 @@ rules.
   `Cslib.ProbOracleComp.evalWith_sumHandler_sample`,
   `Cslib.ProbOracleComp.evalWith_sumHandler_query`: step `OracleComp.evalWith` across
   `ProbOracleComp.sample` and `ProbOracleComp.query`.
+* `Cslib.ProbOracleComp.mem_support_of_eval_run_pure`: every outcome in the support of evaluating
+  `prog.run fun q => pure (f q)` lies in `OracleComp.support prog`.
 * `Cslib.Probability.PMF.map_id'`: eta-expanded `p.map (fun x => x) = p` rule matching
   composed projections `(p.map (·, s)).map Prod.fst`.
 -/
@@ -280,6 +283,19 @@ theorem ProbOracleComp.runWith_liftRight {Query State α : Type} {spec : Query �
 `Function.comp_def` unfold `(p.map (·, s)).map Prod.fst`. -/
 theorem Probability.PMF.map_id' {α : Type*} (p : PMF α) : p.map (fun x => x) = p :=
   PMF.map_id p
+
+/-- Any outcome in `(ProbComp.eval (prog.run fun q => pure (f q))).support` lies in
+`OracleComp.support prog`. -/
+theorem ProbOracleComp.mem_support_of_eval_run_pure {Query α : Type} {spec : Query → Type}
+    {prog : ProbOracleComp spec α} {f : ∀ q, spec q} {a : α}
+    (h : a ∈ (ProbComp.eval (prog.run fun q => pure (f q))).support) :
+    a ∈ OracleComp.support prog := by
+  have hrun : (a, ()) ∈ (ProbOracleComp.runWith
+      (fun q () => PMF.pure (f q, ())) prog ()).support := by
+    rw [ProbOracleComp.runWith_pure_state, OracleComp.evalWith_eq_interpret,
+      PMF.mem_support_map_iff]
+    exact ⟨a, by simpa only [ProbOracleComp.interpret_pure_eq_eval_run] using h, rfl⟩
+  exact ProbOracleComp.mem_support_of_mem _ hrun
 
 end Cslib
 
