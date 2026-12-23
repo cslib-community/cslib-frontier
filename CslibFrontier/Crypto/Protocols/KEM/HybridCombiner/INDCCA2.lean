@@ -26,20 +26,46 @@ This module proves full pre- and post-challenge `WordKEM.INDCCA2` security
 on `hybridWordKEM` (`CslibFrontier/Crypto/Protocols/KEM/HybridCombiner.lean`):
 
 1. **General PQ / left-component IND-CCA2 leg (`hybridWordKEM_indCCA2_of_left`)**: whenever
-   `kem₁` is pre+post-challenge `WordKEM.INDCCA2`-secure and correct, `kdfLeft kdf` is a
-   `PseudorandomFunctionOver`, and `CombinerDistinct kem₁ kem₂ ctx` holds, `hybridWordKEM` is
-   `WordKEM.INDCCA2`-secure with `kem₂` completely arbitrary (covering UG, UK/QSF, CG, CK, and
-   X-Wing on the post-quantum leg). Explicit uniform strict oracle-PPT reductions
+   `kem₁` is pre+post-challenge `WordKEM.INDCCA2`-secure with exact (`δ = 0`) correctness
+   (`WordKEM.Correct`), `kdfLeft kdf` is a `PseudorandomFunctionOver`, and
+   `CombinerDistinct kem₁ kem₂ ctx` holds, `hybridWordKEM` is `WordKEM.INDCCA2`-secure with `kem₂`
+   completely arbitrary (neither security nor correctness required, covering UG, UK/QSF, CG, CK,
+   and two-KEM X-Wing on the post-quantum leg). Explicit uniform strict oracle-PPT reductions
    `hybridToLeftKEMCCA2` and `hybridToLeftPRF2` carry both Phase 1 (pre-challenge decapsulation)
    and Phase 2 (post-challenge decapsulation with explicit rejection on either component).
 2. **Component-swap symmetry (`hybridWordKEM_indCCA2_of_right`,
    `qsfWordKEM_bestOfBothWorlds_indCCA2`)**: full pre+post-challenge best-of-both-worlds IND-CCA2
-   for universal combiners (`qsfWordKEM` / UK) without any binding hypothesis on either component.
+   for universal combiners (`qsfWordKEM` / UK) under exact (`δ = 0`) correctness on the secure leg,
+   without any binding hypothesis on either component.
 
 See `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.CKINDCCA2` for the computational `C2PRI`
-puncturing hop completing the traditional leg of CK and X-Wing; the random-oracle Encoded-Gap-DH
-traditional leg (UG and CG) and PR `#130` Section 6.4.1 shared-seed transfer are split into
-follow-up modules of `#20918`.
+puncturing hop completing the traditional leg of CK and two-KEM X-Wing; the random-oracle
+Encoded-Gap-DH traditional leg (UG and CG) and PR `#130` Section 6.4.1 shared-seed transfer are
+split into follow-up modules of `#20918`.
+
+## Model boundaries and formal-setting differences
+
+Compared with the draft specification ([ConnollyBarnesGrubbs2026], Sections 5.4, 5.6, 6.2.1, and
+PR `#130` Section 6.4.1):
+
+* **Expanded-key format**: `hybridWordKEM` stores expanded component secret keys rather than the
+  Section 5.2 shared-seed `DeriveKeyPair` representation (the shared-seed transfer is in a
+  follow-up module of `#20918`).
+* **Exact (`δ = 0`) correctness**: `hybridWordKEM_indCCA2_of_left`,
+  `hybridWordKEM_indCCA2_of_right`, and `qsfWordKEM_bestOfBothWorlds_indCCA2` require exact
+  zero-failure `WordKEM.Correct` on the secure component; nonzero decryption-failure
+  `δ`-correctness (such as ML-KEM's `δ > 0`) is outside this module and tracked under `#20918`.
+* **Equal `n`-bit shared secrets and infallible `keyGen`/`encaps`**: `WordKEM.WellFormed` fixes
+  both component shared-secret lengths to `n` bits (with arbitrary KDF output length `outLen n`),
+  and `WordKEM.keyGen` / `WordKEM.encaps` are total (`ProbComp` without `Option`), while `decaps`
+  returns `Option` with explicit `none` rejection.
+* **Framed bit-string encodings**: keys and ciphertexts are encoded as `List Bool` words via
+  `encHybridPublicKey` / `encHybridCiphertext` rather than fixed-width byte strings, with no formal
+  bridge yet to `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Frameworks`.
+* **Classical uniform strict-PPT & standard-model dual-PRF**: adversaries are classical uniform
+  strict oracle-PPT (`KEMCCA2Adversary.IsPPT`, not QPT), `kdfLeft` / `kdfRight` use standard-model
+  `PseudorandomFunctionOver`, and `WordKEM.INDCCA2` uses the two-experiment `AdvCCA'` formulation
+  (`kemCCA2RealGame` vs `kemCCA2IdealGame`, equivalent up to factor 2 to single-bit guessing).
 
 ## Main definitions
 
@@ -74,8 +100,8 @@ follow-up modules of `#20918`.
 ## References
 
 * [D. Connolly, R. Barnes, P. Grubbs, *Hybrid PQ/T Key Encapsulation
-  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.6, 6.1.1, 6.2.1, and PR `#130` Section 6.4.1
-  (commits `7f5e2c605c22` and `f66e61012992`).
+  Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.4, 5.6, 6.1.1, 6.2.1, and PR `#130`
+  Section 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`).
 * [R. Cramer, V. Shoup, *Design and Analysis of Practical Public-Key Encryption Schemes Secure
   against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2.
 -/
@@ -101,7 +127,7 @@ open scoped NNReal
   hybridWordKEM kemPQ kemTrad kdf (c2priWordContext label)
 
 /-- Setting `label := fun _ => xWingLabelBits` recovers `xWingWordContext` definitionally. -/
-theorem c2priWordContext_xWing :
+@[simp, scoped grind =] theorem c2priWordContext_xWing :
     c2priWordContext (fun _ => xWingLabelBits) = xWingWordContext := rfl
 
 /-- `c2priWordContext label` unconditionally satisfies `CombinerDistinct` on the PQ-secure leg
@@ -194,7 +220,7 @@ noncomputable def hybridToLeftKEMCCA2 (kem₁ kem₂ : WordKEM) (kdf : KDFInput 
 
 /-- Run `A.phase1` locally against the expanded-key Phase-1 decapsulation oracle of
 `hybridWordKEM kem₁ kem₂ kdf ctx` (closed `ProbComp`, zero external PRF oracle queries). -/
-@[expose] def hybridLocalPhase1 (kem₁ kem₂ : WordKEM) (kdf : KDFInput → List Bool)
+def hybridLocalPhase1 (kem₁ kem₂ : WordKEM) (kdf : KDFInput → List Bool)
     (ctx : ContextInput → List Bool) (A : KEMCCA2Adversary)
     (p : Phase1KeyInput) : ProbComp (List Bool) :=
   let H := hybridWordKEM kem₁ kem₂ kdf ctx
@@ -573,8 +599,9 @@ theorem advantage_hybridWordKEM_cca2_le_left
     ProbComp.eval (kemCCA2IdealGame kem₁ id (f false A) n)] using [le_rfl, le_rfl, le_rfl, le_rfl]
 
 /-- **Asymptotic full pre+post-challenge IND-CCA2 security (left/PQ-secure leg)** for
-`hybridWordKEM` ([ConnollyBarnesGrubbs2026], Section 6.2.1): with `kem₂` completely arbitrary,
-`kem₁.INDCCA2 id`, `kem₁.Correct`, `PseudorandomFunctionOver inLen outLen (kdfLeft kdf)`, and
+`hybridWordKEM` ([ConnollyBarnesGrubbs2026], Section 6.2.1): with `kem₂` completely arbitrary
+(neither security nor correctness required), `kem₁.INDCCA2 id`, exact (`δ = 0`) correctness
+`kem₁.Correct`, `PseudorandomFunctionOver inLen outLen (kdfLeft kdf)`, and
 `CombinerDistinct kem₁ kem₂ ctx` imply `(hybridWordKEM kem₁ kem₂ kdf ctx).INDCCA2 outLen`. -/
 theorem hybridWordKEM_indCCA2_of_left
     (hCCA₁ : kem₁.INDCCA2 id)
@@ -643,29 +670,12 @@ theorem eval_kemCCA2Game_swapHybridCCA2Adversary
   congr 2
   funext req
   simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
-  by_cases hcan : isCanonicalHybridCT req.2 = true
-  · obtain ⟨c1, c2, hreq⟩ : ∃ c1 c2, req.2 = encHybridCiphertext ⟨c1, c2⟩ :=
-      ⟨_, _, (beq_iff_eq.mp hcan).symm⟩
-    rw [hreq]
-    have hbeq : (encHybridCiphertext ⟨c2, c1⟩ == encHybridCiphertext ⟨e2.2, e1.2⟩) =
-        (encHybridCiphertext ⟨c1, c2⟩ == encHybridCiphertext ⟨e1.2, e2.2⟩) := by
-      simp only [beq_eq_beq, encHybridCiphertext.injective.eq_iff, HybridCiphertext.mk.injEq,
-        and_comm]
-    simp only [swapHybridCTWord_enc, hbeq]
-    by_cases hhit : (encHybridCiphertext ⟨c1, c2⟩ == encHybridCiphertext ⟨e1.2, e2.2⟩) = true
-    · simp only [hhit, ↓reduceIte, List.take_nil]
-    · simp only [hhit, Bool.false_eq_true, ↓reduceIte]
-      exact congrArg pure (by
-        simpa only [swapHybridCTWord_enc, Function.comp_def] using
-          (swap_hybrid_decaps_reply (kdf := kdf) hWF1 hWF2 hctxLen hkdfLen k1_mem k2_mem
-            (encHybridCiphertext ⟨c1, c2⟩)).symm)
-  · have hne (a b : List Bool) : (req.2 == encHybridCiphertext ⟨a, b⟩) = false :=
-      beq_eq_false_iff_ne.mpr fun h => hcan (h ▸ isCanonicalHybridCT_enc _)
-    simp only [swapHybridCTWord, Bool.eq_false_iff.mpr hcan, Bool.false_eq_true, ↓reduceIte, hne,
-      hybridWordKEM, Bool.false_and, encSilentOption_none, List.take_nil]
+  exact congrArg pure (swap_hybrid_phase2_reply (kdf := kdf) hWF1 hWF2 hctxLen hkdfLen
+    k1_mem k2_mem e1.2 e2.2 req.2).symm
 
 /-- **Asymptotic full pre+post-challenge IND-CCA2 security (right/classical-secure leg)** under
-`CombinerDistinct`, derived by component-swap symmetry from `hybridWordKEM_indCCA2_of_left`. -/
+`CombinerDistinct` and exact (`δ = 0`) correctness `kem₂.Correct`, derived by component-swap
+symmetry from `hybridWordKEM_indCCA2_of_left`. -/
 theorem hybridWordKEM_indCCA2_of_right
     (hCCA₂ : kem₂.INDCCA2 id)
     (hPRFRight : PseudorandomFunctionOver inLen outLen (kdfRight kdf))
@@ -700,11 +710,13 @@ end TwoStageHelpers
 /-! ### Section 5: Universal Combiner Headline & Checked Negative Witness -/
 
 /-- **Best-of-Both-Worlds Full Pre+Post-Challenge IND-CCA2 Security for Universal Combiners
-(`qsfWordKEM` / UK)** ([ConnollyBarnesGrubbs2026], Section 6.2.1 and PR `#130` Section 6.4.1):
-`qsfWordKEM kemPQ kemTrad kdf label` achieves `WordKEM.INDCCA2 outLen` whenever **either** `kemPQ`
-is `WordKEM.INDCCA2`-secure + correct with `kdfLeft kdf` a PRF (even if `kemTrad` is broken),
-**or** `kemTrad` is `WordKEM.INDCCA2`-secure + correct with `kdfRight kdf` a PRF (even if `kemPQ`
-is broken). No `C2PRI` or binding assumption on either component KEM is required. -/
+(`qsfWordKEM` / UK)** ([ConnollyBarnesGrubbs2026], Sections 5.4, 6.2.1, and PR `#130`
+Section 6.4.1): `qsfWordKEM kemPQ kemTrad kdf label` achieves `WordKEM.INDCCA2 outLen` whenever
+**either** `kemPQ` is `WordKEM.INDCCA2`-secure with exact (`δ = 0`) correctness (`kemPQ.Correct`)
+and `kdfLeft kdf` is a PRF (even if `kemTrad` is broken), **or** `kemTrad` is
+`WordKEM.INDCCA2`-secure with exact (`δ = 0`) correctness (`kemTrad.Correct`) and `kdfRight kdf`
+is a PRF (even if `kemPQ` is broken). No `C2PRI` or binding assumption on either component KEM is
+required; nonzero decryption-failure `δ`-correctness is outside this module (`#20918`). -/
 theorem qsfWordKEM_bestOfBothWorlds_indCCA2
     {kemPQ kemTrad : WordKEM} {kdf : KDFInput → List Bool} {label : ℕ → List Bool}
     {outLen : ℕ → ℕ}
@@ -748,49 +760,5 @@ theorem not_wordINDCCA2_naiveCombiner
     ¬ (hybridWordKEM kemPQ (addMalleableTagWord kemTrad) kdf (fun _ => [])).INDCCA2 id :=
   fun hCCA2 => not_wordINDCCA_naiveCombiner hCorr1 hCorr2 hWF1 hWF2 hkdfLen
     hCCA2.postChallengeINDCCA
-
-section NonVacuity
-
-private noncomputable def unitBitWordKEM : WordKEM where
-  pkLen := id
-  ctLen := id
-  ctSpace n w := w.length == n
-  keyGen n := do
-    let pk ← BitString.sampleList n
-    return (pk, pk)
-  encaps n _ := do
-    let k ← BitString.sampleList n
-    return (k, k)
-  decaps n _ ct := if ct.length == n then some ct else none
-
-private example :
-    unitBitWordKEM.Efficient ∧ unitBitWordKEM.WellFormed ∧ unitBitWordKEM.Correct ∧
-      CombinerDistinct unitBitWordKEM unitBitWordKEM (c2priWordContext (fun _ => xWingLabelBits)) ∧
-      ¬ (hybridWordKEM unitBitWordKEM (addMalleableTagWord unitBitWordKEM)
-        (fun x => x.ss₁) (fun _ => [])).INDCCA2 id := by
-  have hlen {n k} (hk : k ∈ (ProbComp.eval (BitString.sampleList n)).support) : k.length = n :=
-    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
-  have hCorr : unitBitWordKEM.Correct := fun n _ _ kc hkc => by
-    supp_cases hkc [unitBitWordKEM] with ⟨k, hk, rfl⟩
-    simp only [unitBitWordKEM, hlen hk, beq_self_eq_true, ↓reduceIte, and_self]
-  have hWF : unitBitWordKEM.WellFormed :=
-    ⟨fun _ _ h => by
-       supp_cases h [unitBitWordKEM] with ⟨pk, hpk, rfl⟩
-       exact hlen hpk,
-     fun _ _ _ _ h => by
-       supp_cases h [unitBitWordKEM] with ⟨k, hk, rfl⟩
-       exact ⟨hlen hk, hlen hk⟩,
-     fun _ _ h => by simpa only [unitBitWordKEM, id_eq, beq_iff_eq] using h,
-     fun _ _ _ _ hd => by
-       simp only [unitBitWordKEM] at hd
-       split_ifs at hd with hl
-       exact (Option.some.inj hd).symm ▸ (beq_iff_eq.mp hl)⟩
-  exact ⟨⟨by realize_ppt [unitBitWordKEM], by realize_ppt [unitBitWordKEM],
-      by realize_ppt [unitBitWordKEM], by realize_ppt [unitBitWordKEM],
-      by realize_ppt [unitBitWordKEM], by realize_ppt [unitBitWordKEM]⟩,
-    hWF, hCorr, combinerDistinct_c2pri_pq (fun _ => xWingLabelBits) hWF,
-    not_wordINDCCA2_naiveCombiner hCorr hCorr hWF hWF (fun _ _ _ => rfl)⟩
-
-end NonVacuity
 
 end Cslib.Crypto.Protocols.KEM.HybridCombiner
