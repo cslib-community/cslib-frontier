@@ -858,7 +858,7 @@ private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFa
         (Sum.map id RoundChallenge.eval) =
       (ProbComp.eval ((drawnTransferStepRoundEnv F H msgLen c C L W).toRoundEnv n d)).map
         (Sum.map id RoundChallenge.eval) := by
-  simp only [kdfDDHDrawnTransferEnv_eq,
+  simp only [kdfDDHDrawnTransferEnv,
     composeSeqBatchOTRoundEnvProg, composeRoundEnvProg, drawnTransferStepRoundEnv,
     drawnTransferChallengeStep, finishPausedDrawnTransfer, sampleCappedIndex, drawnTransferFinish,
     PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv, pmf_norm]

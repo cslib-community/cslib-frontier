@@ -242,7 +242,7 @@ theorem isPPT_evaluatorDistinguisherToPrvSim {encFn : Fn ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime (fun n => G.ev (c n).fn (circuitInput (x n)))
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
   refine ⟨by realize_ppt [evaluatorDistinguisherToPrvSim], ?_⟩
-  have hguess := isPPTOn_evaluatorToPrvSim_guess hinLen hZ
+  have hguess := isPPTOn_evaluatorToPrvSim_guess hinLen hZ.guess
   have hprep : Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : ℕ × Unit × Option PrvView =>
         (p.1, (⟨c p.1, st p.1, List.ofFn (x p.1 1), G.ev (c p.1).fn (circuitInput (x p.1))⟩ :

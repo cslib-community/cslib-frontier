@@ -152,7 +152,10 @@ structure PlainYaoEnvControlProfile where
       <$> Z.choose n d hd
 
 /-- Finite-control admissibility for a plain-model Yao environment `Z` at security parameter `n`
-under `B : PlainYaoEnvControlProfile`. -/
+under `B : PlainYaoEnvControlProfile`. Unlike `Environment.IsPPT.choose`, stage 1 requires a total
+extension `ext : ℕ × F.Desc → ProbComp ...` over all `ℕ × F.Desc` (including off-support
+descriptors) that agrees with `plainYaoChooseProg` on `(setup n).support` and satisfies
+`WithinControlProfile` under `B.choose` globally. -/
 @[expose] def WithinPlainYaoEnvControl {Fn : Type} {Gs : Scheme Fn}
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
     {setup : ℕ → PMF F.Desc} {I : Finset (Fin 2)} (n : ℕ) (B : PlainYaoEnvControlProfile)

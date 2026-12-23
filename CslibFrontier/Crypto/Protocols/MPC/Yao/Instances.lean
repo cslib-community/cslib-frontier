@@ -659,7 +659,7 @@ theorem isPPTOn_yaoEvaluatorDistinguisher {prf : List Bool → List Bool → Lis
         x.view :=
   isPPTOn_pointPermuteYaoView_of_guess
     (isPPTOn_oneSidedEvaluatorToPrvSim_guess (G := PointPermute.scheme prf)
-      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ) fun x => by
+      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ.guess) fun x => by
     simp only [pointPermuteYaoViewToGuess, yaoEvaluatorDistinguisher,
       pointPermuteOneSidedTypedDistinguisher, singletonView, MPC.evaluatorView, yaoOutputs,
       Option.getD_some, ofList_ofFn_evaluatorInput, castPointPermuteView]
@@ -682,7 +682,7 @@ theorem isPPTOn_yaoBothEvaluatorDistinguisher {prf : List Bool → List Bool →
         (pointPermuteBothTypedDistinguisher x.secParam (x.params prf) x.envState Z) x.view :=
   isPPTOn_pointPermuteYaoView_of_guess
     (isPPTOn_evaluatorToPrvSim_guess (G := PointPermute.scheme prf)
-      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ) fun x => by
+      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ.guess) fun x => by
     simp only [pointPermuteYaoViewToGuess, yaoBothEvaluatorDistinguisher,
       pointPermuteBothTypedDistinguisher, singletonView, evaluatorBothView,
       Schedule.Received.split_append, MPC.evaluatorView, Option.getD_some,

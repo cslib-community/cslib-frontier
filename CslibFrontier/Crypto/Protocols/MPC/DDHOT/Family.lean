@@ -97,13 +97,14 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
   `Cslib.Crypto.PrimeOrderGroupFamily.eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction`:
   `sampleExpBits` is uniform strict PPT, its `ZMod (F.order d)` residue law matches `sampleExp`,
   `condSampleExpBits` disintegrates it exactly over `ZMod (F.order d)`, and
-  `ddhOTReceiverToDDHDistinguisher` equals `ddhOTReduction` pointwise across every DDH triple.
+  `ddhOTReceiverToDDHDistinguisher` equals `ddhOTReduction` pointwise across every DDH triple for
+  every `d ∈ (setup n).support`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTSenderViewWords_injective`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverViewWords_injective`: the words determine the
   view, including the unreduced coin bit strings.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_ddhOTReceiverGame_le`: against a corrupted receiver
   and the exact-sender-mask simulator `ddhOTReceiverSimOf`, every environment's advantage is at
-  most the DDH advantage of `ddhOTReceiverToDDHDistinguisher Z` plus `9 / 2 ^ n`.
+  most the DDH advantage of `ddhOTReceiverToDDHDistinguisher setup Z` plus `9 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhOTReceiverToDDHDistinguisher`: the reduction is
   uniform strict PPT.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhOTReduction`: direct uniform strict-PPT certificate

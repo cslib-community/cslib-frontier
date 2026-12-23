@@ -41,7 +41,7 @@ Theorem 23.7 (p. 1058; #5829, #5293):
   `sampleExpBits n d` (matching the real receiver's coin law with zero loss) and five sender/mask
   bit strings from `sampleExpBits n d`, within `5 / 2 ^ n` of `ddhOTReceiverSimOf`
   (`advantage_bind_ddhOTReceiverSimProb_le`), so every environment's advantage is at most the DDH
-  advantage of `ddhOTReceiverToDDHDistinguisher Z` plus `14 / 2 ^ n`
+  advantage of `ddhOTReceiverToDDHDistinguisher setup Z` plus `14 / 2 ^ n`
   (`advantage_ddhOTProbReceiverGame_le`);
 * `I = Finset.univ` (both parties corrupted): `ddhOTFullSimProb` runs `ddhOTProbProtocol`'s raw
   bit-string coin draws on both parties' inputs, reproducing the real joint distribution with zero
@@ -97,7 +97,7 @@ conventions of `ProtocolFamily.SemiHonestSecure` documented in
   real-vs-ideal joint equality for `ddhOTProbSimAll` at coalitions `J ∉ {{0}, {1}}`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_ddhOTProbReceiverGame_le`: against a corrupted
   receiver, every environment has advantage at most the DDH advantage of
-  `ddhOTReceiverToDDHDistinguisher Z` plus `14 / 2 ^ n`.
+  `ddhOTReceiverToDDHDistinguisher setup Z` plus `14 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.ddhOTProbFamily_semiHonestSecure`: under `F.DDH setup`,
   `ddhOTProbFamily` satisfies stand-alone `ProtocolFamily.SemiHonestSecure` for every static
   coalition `I : Finset (Fin 2)` (step toward [BonehShoup2023], Theorem 23.7; #5829, #5293).
@@ -535,8 +535,8 @@ theorem ddhOTProbFamily_semiHonestSecure_sender (setup : ℕ → PMF F.Desc) :
 
 /-- **Concrete receiver reduction bound for `ddhOTProbFamily`**: against a corrupted receiver
 (`{1}`), every environment `Z` has advantage between the fair-coin real game and the ideal game
-with `ddhOTReceiverSimProb` at most the DDH advantage of `ddhOTReceiverToDDHDistinguisher Z` plus
-`14 / 2 ^ n` (`9 / 2 ^ n` from `advantage_ddhOTReceiverGame_le` plus `5 / 2 ^ n` from
+with `ddhOTReceiverSimProb` at most the DDH advantage of `ddhOTReceiverToDDHDistinguisher setup Z`
+plus `14 / 2 ^ n` (`9 / 2 ^ n` from `advantage_ddhOTReceiverGame_le` plus `5 / 2 ^ n` from
 `advantage_bind_ddhOTReceiverSimProb_le`, with zero loss on the receiver's raw coin bit string). -/
 theorem advantage_ddhOTProbReceiverGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily setup {1}) (n : ℕ) :

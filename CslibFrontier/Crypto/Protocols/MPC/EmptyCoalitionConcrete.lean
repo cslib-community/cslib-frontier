@@ -141,7 +141,8 @@ theorem realJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule m
   rw [hfn, PMF.map_id]
 
 /-- Output closeness (`CloseTo` between protocol and functionality outputs) implies `CloseTo`
-between the real and ideal empty-coalition games for every environment `Z : Environment P ∅`. -/
+between the real and ideal empty-coalition games for every environment
+`Z : Environment P setup ∅`. -/
 theorem closeTo_emptyGame_of_output_closeTo {P : ProtocolFamily m} {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {n : ℕ} {δ : ℝ≥0∞}
     (h : ∀ d x, CloseTo (((P.protocol n d).realJoint (W n d) ∅ x).map Prod.snd)

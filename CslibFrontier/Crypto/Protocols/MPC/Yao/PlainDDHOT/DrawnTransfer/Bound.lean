@@ -85,7 +85,7 @@ private theorem isPPTOn_chooseWords {F : PrimeOrderGroupFamily}
 decodes the factored total word-level stage-1 extension into `InputChoice` via `BitString.ofList` so
 that the induced KDF and DDH distinguishers have a single uniform strict-PPT realization across all
 inputs; otherwise returns all-`false` inputs and empty state. Never reached under `setup n`. -/
-noncomputable def kdfDDHOffSupportChoose (F : PrimeOrderGroupFamily)
+private noncomputable def kdfDDHOffSupportChoose (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
     {setup : ℕ → PMF F.Desc}
     (Z : Environment (kdfDDHProbFamily Gs F H c) setup {1}) (n : ℕ) (d : F.Desc) :
@@ -164,10 +164,12 @@ end DrawnTransfer.Internal
 
 /-- **The environment program of a transfer drawn with fair coins**, for `Yao.kdfDDHProbFamily`
 with a corrupted evaluator: at the parameter `n` it draws a transfer `j` below `2 ^ L n` with
-`L n` fair coins (`ProbComp.sampleBinaryNat`) and runs `Yao.kdfDDHTransferEnv … Z j` on supported
-group descriptions (falling back to `DrawnTransfer.Internal.kdfDDHOffSupportChoose` off-support). A
-transfer `j ≥ (c n).evaluatorLen` challenges nothing: the program then runs the whole protocol and
-decides. Uniform strict-PPT certificates for its induced KDF and DDH distinguishers are proved in
+`L n` fair coins (`ProbComp.sampleBinaryNat`), samples inputs and state via
+`DrawnTransfer.Internal.kdfDDHChooseTotal` (running `Z.choose` on `(setup n).support` — matching
+`Yao.kdfDDHTransferEnv` there — and falling back off-support to the factored total stage-1
+extension when `Z` is PPT), and runs `composeSeqBatchOTRoundEnvProg`. A transfer
+`j ≥ (c n).evaluatorLen` challenges nothing: the program then runs the whole protocol and decides.
+Uniform strict-PPT certificates for its induced KDF and DDH distinguishers are proved in
 `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/DrawnTransfer/PPT.lean`
 (`isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
 `isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`). -/
@@ -185,44 +187,16 @@ decides. Uniform strict-PPT certificates for its induced KDF and DDH distinguish
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
       (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) :=
-  open scoped Classical in do
-    let j ← ProbComp.sampleBinaryNat (L n)
-    if d ∈ (setup n).support then
-      kdfDDHTransferEnv F H c Sm S₂ Z j n d
-    else do
-      let ch ← DrawnTransfer.Internal.kdfDDHOffSupportChoose F H c Z n d
-      composeSeqBatchOTRoundEnvProg (c n).evaluatorLen (List Bool) (protocol Gs n (c n))
-        noOracleWorld
-        ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).compose fun _ =>
-          F.ddhOTProbProtocol n d)
-        (fun J => composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
-          (Sm n d J) (fun _ => S₂ n d))
-        {1} ch.inputs (Z.guess n d ch.state) 0 j
-
-/-- Branch-free unfolding of `Yao.kdfDDHDrawnTransferEnv` through `kdfDDHChooseTotal`. -/
-theorem DrawnTransfer.Internal.kdfDDHDrawnTransferEnv_eq (F : PrimeOrderGroupFamily)
-    (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
-    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
-      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
-      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    {setup : ℕ → PMF F.Desc}
-    (Z : Environment (kdfDDHProbFamily Gs F H c) setup {1}) (L : ℕ → ℕ) (n : ℕ) (d : F.Desc) :
-    kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d = (do
-      let j ← ProbComp.sampleBinaryNat (L n)
-      let ch ← DrawnTransfer.Internal.kdfDDHChooseTotal F H c Z n d
-      composeSeqBatchOTRoundEnvProg (c n).evaluatorLen (List Bool) (protocol Gs n (c n))
-        noOracleWorld
-        ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).compose fun _ =>
-          F.ddhOTProbProtocol n d)
-        (fun J => composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
-          (Sm n d J) (fun _ => S₂ n d))
-        {1} ch.inputs (Z.guess n d ch.state) 0 j) := by
-  simp only [kdfDDHDrawnTransferEnv, kdfDDHTransferEnv, DrawnTransfer.Internal.kdfDDHChooseTotal]
-  exact congrArg (_ >>= ·) (funext fun _ => by split_ifs <;> rfl)
+        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) := do
+  let j ← ProbComp.sampleBinaryNat (L n)
+  let ch ← DrawnTransfer.Internal.kdfDDHChooseTotal F H c Z n d
+  composeSeqBatchOTRoundEnvProg (c n).evaluatorLen (List Bool) (protocol Gs n (c n))
+    noOracleWorld
+    ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).compose fun _ =>
+      F.ddhOTProbProtocol n d)
+    (fun J => composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
+      (Sm n d J) (fun _ => S₂ n d))
+    {1} ch.inputs (Z.guess n d ch.state) 0 j
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): a concrete per-parameter advantage bound with one `prv.sim`, one key-derivation, and one
@@ -356,7 +330,7 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
       (hc' : Sum.inr c' ∈ (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).support) :
       c'.coalition = ({1} : Finset (Fin 2)) ∧
         (otOutputs (M := List Bool) c'.query 1 : List Bool).length = msgLen n := by
-    simp only [DrawnTransfer.Internal.kdfDDHDrawnTransferEnv_eq, pmf_norm,
+    simp only [kdfDDHDrawnTransferEnv, pmf_norm,
       PMF.mem_support_bind_iff, eval_composeSeqBatchOTRoundEnvProg] at hc'
     obtain ⟨_, -, ch, -, hc'⟩ := hc'
     exact coalition_length_of_mem_support_composeSeqBatchOTRoundEnv _ _ _ _ _ _ _ _ _ _ _
@@ -378,7 +352,7 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
     simp only [e, pmf_norm]
     rw [PMF.bind_comm (ProbComp.eval (ProbComp.sampleBinaryNat (L n)))]
     refine PMF.bind_congr_on_support (ProbComp.eval (setup n)) _ _ fun d hd => ?_
-    simp only [mkMasked, DrawnTransfer.Internal.kdfDDHDrawnTransferEnv_eq,
+    simp only [mkMasked, kdfDDHDrawnTransferEnv,
       DrawnTransfer.Internal.kdfDDHChooseTotal_of_mem F H c Z hd, hd, ↓reduceDIte,
       eval_composeSeqBatchOTRoundEnvProg, pmf_norm]
   simp only [hRound] at hA hB

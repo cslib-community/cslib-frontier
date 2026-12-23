@@ -1055,41 +1055,10 @@ private theorem isPPT_vEvalToPrvSim_choose (b : Bool)
     (hsamp : IsPPTOn encUnary encDesc samp) (hZ : Z.IsPPT (vEnc c b encDesc coinsOT recvOT)) :
     IsPPTOn (encProd encUnary encUnit)
       (encProd (encQuery Fn encFn) (encComposedReductionState encDesc))
-      (fun (k, q) => (vEvalToPrvSim b samp S_OT Z k).choose q) := by
-  let E_c := vEnc c (OT := OT) b encDesc coinsOT recvOT
-  let setup := fun n => ProbComp.eval (samp n)
-  have _ : ComputableInPolyTime (fun p : SupportedDesc (vFam c b OT) setup => p.val)
-      (encSupportedDesc E_c setup) (encProd encUnary encDesc) :=
-    ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
-  have hx0 : ComputableInPolyTime (fun f : (i : Fin 2) → E_c.input.Rep i => (f 0 : List Bool))
-      (encDPi E_c.input.enc) encBits := by polytime
-  have hx1 : ComputableInPolyTime (fun f : (i : Fin 2) → E_c.input.Rep i => (f 1 : List Bool))
-      (encDPi E_c.input.enc) encBits := by polytime
-  have hfin : ComputableInPolyTime
-      (fun p : SupportedDesc (vFam c b OT) setup ×
-          (((i : Fin 2) → E_c.input.Rep i) × List Bool) =>
-        (Query.mk (c p.fst.val.fst).fn (List.append (p.snd.fst 0) (p.snd.fst 1)),
-          ComposedReductionState.mk p.fst.val.snd p.snd.snd (p.snd.fst 1)
-            (G.ev (c p.fst.val.fst).fn (List.append (p.snd.fst 0) (p.snd.fst 1)))))
-      (encProd (encSupportedDesc E_c setup) (encProd (encDPi E_c.input.enc) encBits))
-      (encProd (encQuery Fn encFn) (encComposedReductionState encDesc)) := by
-    realize_ppt
-  have hstep : IsPPTOn (encSupportedDesc E_c setup)
-      (encProd (encQuery Fn encFn) (encComposedReductionState encDesc))
-      fun p => do
-        let ch ← Z.choose p.val.fst p.val.snd p.property
-        return (⟨(c p.val.fst).fn, circuitInput ch.inputs⟩,
-          ⟨p.val.snd, ch.state, List.ofFn (ch.inputs 1),
-            G.ev (c p.val.fst).fn (circuitInput ch.inputs)⟩) :=
-    (hZ.choose.map_pair hfin).congr fun p => by
-      simp only [circuitInput, pmf_norm]
-      rfl
-  refine ((isPPTOn_bind_supportedDesc (E := E_c) samp hsamp _ hstep
-    fun k d => return (⟨(c k).fn, List.replicate (G.inLen (c k).fn) false⟩, ⟨d, [], [], []⟩)
-    ).preprocess (input := encProd encUnary encUnit) (prepare := Prod.fst)
-      (by polytime)).congr fun (k, ()) => ?_
-  dsimp only
-  rw [vEvalToPrvSim_choose]
+      (fun (k, q) => (vEvalToPrvSim b samp S_OT Z k).choose q) :=
+  (isPPTOn_composedReduction_choose (G := G) (E := vEnc c (OT := OT) b encDesc coinsOT recvOT)
+    (c := fun n _ => c n) Z.choose hev (hc.comp (.fst _ _)) hsamp hZ.choose).congr fun (k, ()) =>
+    congrArg ProbComp.eval (vEvalToPrvSim_choose b samp Z k).symm
 
 private theorem isPPT_vEvalToPrvSim_guess (b : Bool)
     {Z : Environment (vFam c b OT) (fun n => ProbComp.eval (samp n)) {1}}

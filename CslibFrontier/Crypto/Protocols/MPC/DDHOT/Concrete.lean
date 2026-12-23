@@ -191,7 +191,9 @@ theorem ddhOTProbFamily_sender_semiHonestWithin {Resource : Type*} (setup : ℕ 
 `Game.IndistinguishableWithin` bound `(WithinDDH, εDDH)` across the constructed reduction
 `F.ddhOTReceiverToDDHDistinguisher` assuming `hMap`, with additive statistical error `14 / 2 ^ n`.
 Computational instantiations of `WithinOT` / `WithinDDH` must enforce encoded description-size
-bounds (`#5285`). -/
+bounds (`#5285`); for finite-control bounds, `WithinDDH` should be invariant off
+`(setup n).support`, where `F.ddhOTReceiverToDDHDistinguisher` falls back to its totalized stage-1
+extension. -/
 theorem ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction {OTRes DDHRes : Type*}
     (setup : ℕ → PMF F.Desc)
     {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily setup {1} → Prop}
@@ -216,7 +218,8 @@ theorem ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction {OTRes DDH
 against a corrupted receiver (`{1}`), **not** a cited standalone security theorem (`#5293`,
 `#6045`): pairs `F.isPPT_ddhOTReceiverSimProb` with
 `ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction`. Computational instantiations of
-`WithinOT` / `WithinDDH` must enforce encoded description-size bounds (`#5285`). -/
+`WithinOT` / `WithinDDH` must enforce encoded description-size bounds (`#5285`); for finite-control
+bounds, `WithinDDH` should be invariant off `(setup n).support`. -/
 theorem ddhOTProbFamily_receiver_semiHonestWithin_of_reduction {OTRes DDHRes : Type*}
     (setup : ℕ → PMF F.Desc)
     {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily setup {1} → Prop}

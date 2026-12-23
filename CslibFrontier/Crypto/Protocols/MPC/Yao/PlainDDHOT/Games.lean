@@ -267,10 +267,11 @@ theorem eval_prvSimExperiment_kdfDDHProbEnvToPrvSim {Λ : Type} (F : PrimeOrderG
     exact congrArg (PMF.bind _) (funext fun V => congrArg ProbComp.eval (hguess (some V)))
 
 /-- **The environment program of transfer `j`** of `Yao.kdfDDHProbFamily` at the parameter `n` and
-the group description `d`, for a corrupted evaluator and an environment `Z`: the choosing stage of
-`Z` followed by `composeSeqBatchOTRoundEnvProg` of `Yao.protocol` at its one batched call. It
-chooses the inputs, samples the garbler's coins, runs the transfers before `j` with the real
-protocol in the plain model and stops at transfer `j` with a challenge whose guessing stage
+the group description `d`, for a corrupted evaluator and an environment `Z`: on
+`d ∈ (setup n).support`, runs the choosing stage of `Z` followed by `composeSeqBatchOTRoundEnvProg`
+of `Yao.protocol` at its one batched call; off `(setup n).support`, returns `pure (Sum.inl false)`.
+On support it chooses the inputs, samples the garbler's coins, runs the transfers before `j` with
+the real protocol in the plain model and stops at transfer `j` with a challenge whose guessing stage
 simulates the later transfers and runs the guessing stage of `Z`. No efficiency is claimed for
 it. -/
 @[expose] noncomputable def kdfDDHTransferEnv (F : PrimeOrderGroupFamily)
