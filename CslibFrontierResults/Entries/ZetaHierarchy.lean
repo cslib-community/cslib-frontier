@@ -39,9 +39,16 @@ register_result "zeta-codes-hierarchy" where
     Cslib.Language.not_isUniformlySynchronous_zetaCodeExample,
     Cslib.Language.exists_shift_eq_of_zetaFlatten_eq
   ]
-  review := .recorded
-  reviewNote := "Recorded by the author from the printed pages; the separate-context source \
-    check is pending."
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21288 at commit \
+    969284f680 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    540–541 and 556–560 from rendered page images; scan SHA-256 10c9ada5…a83bab); it confirmed \
+    that p. 560 contradicts p. 540 on the witness of Theorem 4.6 and that the p. 540 version is \
+    correct: https://github.com/cslib-community/cslib-frontier/pull/21288#issuecomment-7988804434 \
+    (failed on a junk witness) and the delta re-check by claude-source-21288-delta at commit \
+    398ff0a0db, which confirmed the fix: \
+    https://github.com/cslib-community/cslib-frontier/pull/21288#issuecomment-7988952526; agent \
+    review, not human review."
   scope := "ζ-codes are `IsZetaCode` (entry `zeta-codes`); uniform synchronization is \
     `IsUniformlySynchronous K d` of a code `K` (Definition 4.2, noiseless channel, η = *); \
     right decodability is `∃ d, HasDecipheringDelay K d` and left decodability its dual on \
