@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
@@ -126,21 +127,25 @@ example :
     set input := (encBits a).map Bool.toNat
     set d1 : Data 2 := (Data.init input).set 1 1
     have hd1_reg1 : d1.regs 1 = 1 := by simp [d1, Data.set]
-    have hfit1 : Fits w 1 := fits_one (by omega)
     have hstep1 := stepRand_rand_of_fits (w := w) (p := coinStoreProg) (s := ⟨1, d1⟩)
-      (show coinStoreProg[1]? = some (.rand 0 1) from rfl) (by rw [hd1_reg1]; exact hfit1)
+      (show coinStoreProg[1]? = some (.rand 0 1) from rfl) (hd1_reg1.symm ▸ fits_one (by omega))
     rw [hd1_reg1] at hstep1
+    have hrun4 : runRand w coinStoreProg 4 (.running (.init input)) =
+        (Cslib.ProbComp.unifFin 1 >>= fun k =>
+          pure (.halted 1 ((d1.set 0 k.val).write
+            ((d1.set 0 k.val).regs 0) ((d1.set 0 k.val).regs 1)))) := by
+      rw [runRand_succ, hstep0 w hw input, pure_bind, runRand_succ, hstep1, bind_assoc]
+      refine congrArg (Cslib.ProbComp.unifFin 1 >>= ·) (funext fun k => ?_)
+      have hreg1 : ((d1.set 0 k.val).write
+          ((d1.set 0 k.val).regs 0) ((d1.set 0 k.val).regs 1)).regs 1 = 1 := by
+        simp [Data.write, Data.set, d1]
+      rw [pure_bind, runRand_succ, hstep2 w _, pure_bind, runRand_succ, hstep3 w _,
+        pure_bind, runRand_zero, hreg1]
     have hhalt : RandHaltsWithin w coinStoreProg (.init input) 4 := by
       intro cfg hcfg
-      rw [runRand_succ, hstep0 w hw input, pure_bind, runRand_succ, hstep1,
-        Cslib.OracleComp.mem_supportWith_bind_iff] at hcfg
-      obtain ⟨cfg1, hcfg1, hrest⟩ := hcfg
-      rw [Cslib.OracleComp.mem_supportWith_bind_iff] at hcfg1
-      obtain ⟨k, -, hcfg1⟩ := hcfg1
-      cases Cslib.OracleComp.eq_of_mem_supportWith_pure hcfg1
-      rw [runRand_succ, hstep2 w _, pure_bind, runRand_succ, hstep3 w _, pure_bind,
-        runRand_zero] at hrest
-      exact ⟨_, _, Cslib.OracleComp.eq_of_mem_supportWith_pure hrest⟩
+      rw [hrun4, Cslib.OracleComp.mem_supportWith_bind_iff] at hcfg
+      obtain ⟨k, -, hcfg⟩ := hcfg
+      exact ⟨1, _, Cslib.OracleComp.eq_of_mem_supportWith_pure hcfg⟩
     have hfair : RandFairCoins w coinStoreProg 4 (.running (.init input)) := by
       refine ⟨trivial, fun cfg1 hcfg1 => ?_⟩
       cases Cslib.OracleComp.eq_of_mem_supportWith_pure (hstep0 w hw input ▸ hcfg1)
@@ -154,38 +159,12 @@ example :
       cases Cslib.OracleComp.eq_of_mem_supportWith_pure (hstep3 w _ ▸ hcfg4)
       trivial
     refine ⟨hhalt, hfair, iff_of_true trivial ?_⟩
-    rw [half_lt_randAcceptProb_iff_fairPathCount hfair]
-    have hall : ∀ c : Fin 4 → Bool,
-        (fairRunCoins w coinStoreProg 4 (.running (.init input)) c).isAccept = true := by
-      intro c
-      have hconst : (Op.const (B := .additive) (r := 2) 1 1).eval w (Data.init input) = some d1 :=
-        Data.put_of_fits hfit1
-      have h0 : fairBranch w coinStoreProg (.running (.init input)) (c 0) = .running ⟨1, d1⟩ := by
-        simp [fairBranch, coinStoreProg, State.init, Cslib.WordRAM.step, hconst, RandCfg.ofOutcome]
-      have h1 : fairBranch w coinStoreProg (.running ⟨1, d1⟩) (c 1) =
-          .running ⟨2, d1.set 0 (c 1).toNat⟩ := by
-        simp [fairBranch, coinStoreProg, hfit1]
-      have h2 : fairBranch w coinStoreProg (.running ⟨2, d1.set 0 (c 1).toNat⟩) (c 2) =
-          .running ⟨3, (d1.set 0 (c 1).toNat).write
-            ((d1.set 0 (c 1).toNat).regs 0) ((d1.set 0 (c 1).toNat).regs 1)⟩ := by
-        simp [fairBranch, coinStoreProg, Cslib.WordRAM.step, Op.eval, RandCfg.ofOutcome]
-      have h3 : fairBranch w coinStoreProg
-          (.running ⟨3, (d1.set 0 (c 1).toNat).write
-            ((d1.set 0 (c 1).toNat).regs 0) ((d1.set 0 (c 1).toNat).regs 1)⟩) (c 3) =
-          .halted 1 ((d1.set 0 (c 1).toNat).write
-            ((d1.set 0 (c 1).toNat).regs 0) ((d1.set 0 (c 1).toNat).regs 1)) := by
-        simp [fairBranch, coinStoreProg, Cslib.WordRAM.step, RandCfg.ofOutcome, Data.write,
-          Data.set, d1]
-      simp only [fairRunCoins, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, h0, h1, h2]
-      rw [show (Fin.succ (2 : Fin 3)) = (3 : Fin 4) from rfl, h3]
-      rfl
-    have hcard : (Finset.univ.filter fun c : Fin 4 → Bool =>
-        (fairRunCoins w coinStoreProg 4 (.running (.init input)) c).isAccept = true).card =
-        2 ^ 4 := by
-      rw [Finset.filter_true_of_mem fun c _ => hall c, Finset.card_univ, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin]
-    rw [hcard]
-    decide
+    have hprob : randAcceptProb w coinStoreProg 4 input = 1 := by
+      simp only [randAcceptProb, evalRand, hrun4, Cslib.ProbComp.eval_bind,
+        Cslib.ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, RandCfg.isAccept,
+        PMF.bind_const, PMF.pure_apply_self, ENNReal.toReal_one]
+    rw [hprob]
+    norm_num
   have hnoW : ¬∃ W : Finset ℕ,
       RandRunsInWriteSet 2 coinStoreProg W 4 (.running (.init [])) ∧ W.card ≤ 1 := by
     rintro ⟨W, hW, hcard⟩
@@ -204,13 +183,9 @@ example :
     have h1W : 1 ∈ W := by
       have hsub := (hW1.2 _ (hmem true)).1
       exact hsub (by simp [probes, coinStoreProg, Op.probes, Probe.writes, Data.set])
-    have h2le : 2 ≤ W.card := by
-      have hsub : ({0, 1} : Finset ℕ) ⊆ W := by
-        intro x hx
-        rcases Finset.mem_insert.mp hx with rfl | hx
-        · exact h0W
-        · exact Finset.mem_singleton.mp hx ▸ h1W
-      exact (Finset.card_le_card hsub).trans_eq' (by decide)
+    have h2le : 2 ≤ W.card :=
+      (Finset.card_le_card (Finset.insert_subset h0W
+        (Finset.singleton_subset_iff.mpr h1W))).trans_eq' (by decide)
     omega
   refine ⟨hdecTime, hnoW, fun hsp => ?_⟩
   obtain ⟨W, -, hW, -, hcard, -⟩ := hsp [] 2 (by decide) (by decide)
@@ -567,30 +542,6 @@ private lemma leadingTrueT_run_true (w : List Bool) :
       simpa [leadingTrueT, List.takeWhile, encUnary_apply, List.replicate_succ] using
         congrArg (true :: ·) ih
 
-private lemma alternation_of_forall (b : Bool) (ns : List ℕ) (P : List Bool → Prop)
-    (h : ∀ w, P w) : Alternation b ns P := by
-  induction ns generalizing b P with
-  | nil => exact h []
-  | cons n ns ih =>
-    cases b
-    · rw [alternation_false_cons]
-      exact fun u _ => ih true (fun r => P (u ++ r)) fun r => h (u ++ r)
-    · rw [alternation_true_cons]
-      exact ⟨List.replicate n false, List.length_replicate,
-        ih false (fun r => P (List.replicate n false ++ r)) fun r => h _⟩
-
-private lemma of_alternation_const (b : Bool) (ns : List ℕ) {P : List Bool → Prop} {Q : Prop}
-    (h : Alternation b ns P) (himp : ∀ w, P w → Q) : Q := by
-  induction ns generalizing b P with
-  | nil => exact himp [] h
-  | cons n ns ih =>
-    cases b
-    · rw [alternation_false_cons] at h
-      exact ih true (h (List.replicate n false) List.length_replicate) fun r hr => himp _ hr
-    · rw [alternation_true_cons] at h
-      obtain ⟨u, _, hu⟩ := h
-      exact ih false hu fun r hr => himp _ hr
-
 /-- Boundary witness for non-time-constructible bounds in `SigmaKTIME`: for every `k ≥ 1`
 (including `k = 4` as in `PPST.DTIME_subset_SigmaFourTIME_div_logStar`), there exists a bound
 `t : ℕ → ℕ` with `∀ n, n ≤ t n` such that the undecidable `selfHaltingProblem` lies in
@@ -651,7 +602,7 @@ example (k : ℕ) (hk : 0 < k) :
             List.takeWhile_cons_of_neg (by decide), List.append_nil]
         rw [htw, List.length_replicate]
       rw [List.replicate_succ, alternation_true_cons]
-      refine ⟨w1, hw1_len, alternation_of_forall false (List.replicate k' L) _ fun r => ?_⟩
+      refine ⟨w1, hw1_len, (alternation_const.mpr trivial).mono fun r _ => ?_⟩
       refine ⟨?_, ?_⟩
       · have hspec : (simulate (decodeDesc x) (x.map eBit) (uOf x)).2 = true := by
           simpa only [uOf, hx, ↓reduceDIte] using Classical.choose_spec hx
@@ -667,8 +618,8 @@ example (k : ℕ) (hk : 0 < k) :
           omega
         simp only [g, htake r]
         omega
-    · exact of_alternation_const true (List.replicate (k' + 1) L) hAlt fun w hw =>
-        ⟨(w.takeWhile id).length, by simpa only [Function.comp_apply, g, P, universal] using hw⟩
+    · exact alternation_const.mp (hAlt.mono fun w hw =>
+        ⟨(w.takeWhile id).length, by simpa only [Function.comp_apply, g, P, universal] using hw⟩)
   · obtain ⟨_, _, _, hdec⟩ := ATIME_subset_DSPACE hATIME
     exact not_isDecidable_selfHaltingProblem ⟨_, _, hdec⟩
 
