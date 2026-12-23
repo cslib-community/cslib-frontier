@@ -27,9 +27,9 @@ verified) over an additive prime-order `ZMod q`-module `G`:
   authenticates `(nonce, cleartextCredentials)` with `authTag = mac authKey nonce creds`.
 * **Round-trip and exact authentication-abort boundaries**: proves exact recovery
   (`recoverEnvelope_createEnvelope`), exact abort characterization (`recoverEnvelope_eq_none_iff`),
-  and rejection under any tampering of `authTag`, `envelopeNonce`, `serverPublicKey`,
-  `serverIdentity`, `clientIdentity`, or `randomizedPwd` (for injective / key-committing MACs,
-  RFC 9807, Section 10.6).
+  and exact fixed-tag tampering characterization / MAC-collision extraction
+  (`recoverEnvelope_fixedTag_eq_none_iff`, holding `authTag` fixed without assuming global MAC
+  injectivity).
 
 ## Scope
 
@@ -40,8 +40,11 @@ typed `EnvelopeParams` rather than concrete HKDF/HMAC instantiations and TLS-syn
   `deriveMaskingKey`, `deriveAuthKey`, `deriveExportKey`, `deriveClientSk`, and `mac`.
 * `deriveClientSk : Key → Nonce → (ZMod q)ˣ` returns a nonzero scalar directly, abstracting out
   `DeriveKeyPairError` in RFC 9807, Section 4.1.2.
-* Tampering-rejection theorems assume explicit injectivity hypotheses on `mac` (and `deriveAuthKey`)
-  rather than computational MAC unforgeability or key-committing random-oracle proofs.
+* `recoverEnvelope_fixedTag_eq_none_iff` characterizes fixed-tag tampering abort (holding
+  `authTag` fixed) via pointwise MAC-output inequality / collision extraction on
+  `EnvelopeMacInput`, avoiding global `Function.Injective` premises on `mac` (which are
+  unsatisfiable for any fixed-output-length MAC). Computational MAC unforgeability and
+  random-key-robust MAC proofs (RFC 9807, Section 10.6) remain open (`#18437`).
 
 ## Main definitions
 
@@ -53,6 +56,9 @@ typed `EnvelopeParams` rather than concrete HKDF/HMAC instantiations and TLS-syn
   interface for RFC 9807, Section 4.1.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.EnvelopeCreation`: outputs of `createEnvelope` (`Store`).
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.EnvelopeRecovery`: outputs of `recoverEnvelope` (`Recover`).
+* `Cslib.Crypto.Protocols.PAKE.OPAQUE.EnvelopeMacInput`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.envelopeMacInput`: MAC input triple
+  `(authKey, envelopeNonce, credentials)` authenticated by `ep.mac`.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.createCleartextCredentials`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.createEnvelope`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope`: RFC 9807, Section 4 envelope operations.
@@ -64,10 +70,8 @@ typed `EnvelopeParams` rather than concrete HKDF/HMAC instantiations and TLS-syn
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_some_iff`: exact abort and success
   characterizations of `recoverEnvelope`.
-* `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_of_creds_ne`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_of_macInput_ne`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_wrong_randomizedPwd_eq_none`: exact
-  credential-, nonce-, and wrong-password-tampering abort theorems.
+* `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_fixedTag_eq_none_iff`: exact fixed-tag
+  tampering abort characterization and MAC-collision extraction on `EnvelopeMacInput`.
 
 ## References
 
@@ -320,29 +324,10 @@ theorem recoverEnvelope_eq_some_iff [DecidableEq Tag] (ep : EnvelopeParams q G N
   · simp [h, eq_comm]
   · simp [h]
 
-/-! ### Exact tampering abort characterizations (RFC 9807, Sections 4.1.3 and 10.6) -/
-
-/-- Modifying any field of `CleartextCredentials` (`serverPublicKey`, `serverIdentity`, or
-`clientIdentity`) during recovery aborts with `none` whenever `ep.mac` is injective on
-`CleartextCredentials` under `(authKey, nonce)`. -/
-theorem recoverEnvelope_eq_none_of_creds_ne [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk serverPk' : G)
-    (serverId? serverId'? clientId? clientId'? : Option Id) (nonce : Nonce)
-    (hcreds :
-      createCleartextCredentials ep.encodePk serverPk'
-          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId'? clientId'? ≠
-        createCleartextCredentials ep.encodePk serverPk
-          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?)
-    (hmac : Function.Injective (ep.mac (ep.deriveAuthKey randomizedPwd nonce) nonce)) :
-    recoverEnvelope ep randomizedPwd serverPk'
-        (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId'? clientId'? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  intro heq
-  exact hcreds (hmac heq).symm
+/-! ### Fixed-tag tampering characterization and MAC-collision extraction -/
 
 /-- Input triple `(authKey, envelopeNonce, credentials)` authenticated by the envelope MAC
-([BourdrezKrawczykLewiWood2025], Sections 4.1.2–4.1.3 and 10.6). -/
+([BourdrezKrawczykLewiWood2025], Sections 4.1.2–4.1.3). -/
 @[ext] structure EnvelopeMacInput (G Nonce Key Id : Type) where
   /-- MAC key `auth_key` derived from `(randomized_password, envelope_nonce)`. -/
   authKey : Key
@@ -352,46 +337,40 @@ theorem recoverEnvelope_eq_none_of_creds_ne [DecidableEq Tag]
   credentials : CleartextCredentials G Id
   deriving DecidableEq, Repr
 
-/-- Recovering an envelope created for `(randomizedPwd, serverPk, serverId?, clientId?, nonce)`
-under `(randomizedPwd', serverPk', serverId'?, clientId'?, nonce')` aborts with `none` whenever the
-corresponding `EnvelopeMacInput` triples differ and `ep.mac` is jointly key- and message-binding
-(RFC 9807, Section 10.6). -/
-theorem recoverEnvelope_eq_none_of_macInput_ne [DecidableEq Tag]
+/-- `EnvelopeMacInput` triple authenticated by `createEnvelope` and recomputed by
+`recoverEnvelope` for `(randomizedPwd, serverPk, nonce, serverId?, clientId?)`. -/
+@[expose] def envelopeMacInput (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key)
+    (serverPk : G) (nonce : Nonce) (serverId? clientId? : Option Id) :
+    EnvelopeMacInput G Nonce Key Id :=
+  { authKey := ep.deriveAuthKey randomizedPwd nonce
+    envelopeNonce := nonce
+    credentials := createCleartextCredentials ep.encodePk serverPk
+      (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId? }
+
+/-- **Fixed-tag tampering characterization and MAC-collision extraction (`recoverEnvelope`):**
+holding `authTag` fixed from
+`createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce`, recovering under
+`(randomizedPwd', serverPk', serverId'?, clientId'?, nonce')` aborts with `none` if and only if
+`ep.mac` outputs distinct tags on the two `EnvelopeMacInput` triples (equivalently, their
+`expectedEnvelopeTag` values differ). In contrapositive form, any successful fixed-tag recovery on
+tampered credentials, nonce, or `randomizedPwd'` extracts a concrete `ep.mac` collision usable in
+computational reductions (without assuming global MAC injectivity, which is unsatisfiable for
+fixed-output-length MACs; computational key-robustness per RFC 9807, Section 10.6 remains open
+under `#18437`). -/
+theorem recoverEnvelope_fixedTag_eq_none_iff [DecidableEq Tag]
     (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd randomizedPwd' : Key)
     (serverPk serverPk' : G) (serverId? serverId'? clientId? clientId'? : Option Id)
-    (nonce nonce' : Nonce)
-    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      ep.mac inp.authKey inp.envelopeNonce inp.credentials)
-    (hne :
-      (⟨ep.deriveAuthKey randomizedPwd' nonce', nonce',
-          createCleartextCredentials ep.encodePk serverPk'
-            (ep.deriveClientSk randomizedPwd' nonce' • ep.generator) serverId'? clientId'?⟩ :
-        EnvelopeMacInput G Nonce Key Id) ≠
-      ⟨ep.deriveAuthKey randomizedPwd nonce, nonce,
-        createCleartextCredentials ep.encodePk serverPk
-          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?⟩) :
+    (nonce nonce' : Nonce) :
     recoverEnvelope ep randomizedPwd' serverPk'
         ⟨nonce',
           (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope.authTag⟩
-        serverId'? clientId'? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  intro heq
-  exact hne (@hmac ⟨_, _, _⟩ ⟨_, _, _⟩ heq).symm
-
-/-- Recovering an envelope with a different `randomizedPwd'` yielding a distinct `authKey` aborts
-with `none` under a jointly key- and message-binding (key-robust) MAC (RFC 9807, Section 10.6). -/
-theorem recoverEnvelope_wrong_randomizedPwd_eq_none [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd randomizedPwd' : Key)
-    (serverPk : G) (serverId? clientId? : Option Id) (nonce : Nonce)
-    (hkey : ep.deriveAuthKey randomizedPwd' nonce ≠ ep.deriveAuthKey randomizedPwd nonce)
-    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      ep.mac inp.authKey inp.envelopeNonce inp.credentials) :
-    recoverEnvelope ep randomizedPwd' serverPk
-        (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId? clientId? = none :=
-  recoverEnvelope_eq_none_of_macInput_ne ep randomizedPwd randomizedPwd' serverPk serverPk
-    serverId? serverId? clientId? clientId? nonce nonce hmac
-    fun h => hkey (congrArg EnvelopeMacInput.authKey h)
+        serverId'? clientId'? = none ↔
+      let inp := envelopeMacInput ep randomizedPwd serverPk nonce serverId? clientId?
+      let inp' := envelopeMacInput ep randomizedPwd' serverPk' nonce' serverId'? clientId'?
+      ep.mac inp'.authKey inp'.envelopeNonce inp'.credentials ≠
+        ep.mac inp.authKey inp.envelopeNonce inp.credentials := by
+  simp only [recoverEnvelope_eq_none_iff, createEnvelope_authTag, expectedEnvelopeTag,
+    envelopeMacInput, ne_comm]
 
 end Operations
 
