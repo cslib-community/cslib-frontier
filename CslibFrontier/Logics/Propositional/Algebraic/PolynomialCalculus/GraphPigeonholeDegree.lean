@@ -568,21 +568,21 @@ private theorem twin_match (J : Finset (Fin (2 ^ 64 + 1))) (hJ : #J ≤ 16) :
     simp only [ha', hb', dite_true] at hab
     exact congrArg Subtype.val (hf hab)
 
-/-- **A checked instance of the degree bound with positive slack, at a degree above every clause
-width.** The pigeons are the `2 ^ 64` vertices of the hypercube `graph 64` and one more pigeon, a
-twin of the vertex `0`; the holes are the other `2 ^ 64 - 1` vertices, and a pigeon is adjacent to
-the holes next to its vertex. There are two pigeons too many, so `Onto-PHP` of the graph is
-unsatisfiable. Every vertex has `63` or `64` holes, every two vertices have at most two holes in
+/-- **A checked instance of the degree bound with positive slack, at a degree equal to the largest
+clause width.** The pigeons are the `2 ^ 64` vertices of the hypercube `graph 64` and one more
+pigeon, a twin of the vertex `0`; the holes are the other `2 ^ 64 - 1` vertices, and a pigeon is
+adjacent to the holes next to its vertex. There are two pigeons too many, so `Onto-PHP` of the graph
+is unsatisfiable. Every vertex has `63` or `64` holes, every two vertices have at most two holes in
 common, and every nonempty set of at most `16` vertices has more holes than vertices, so every set
 of at most `16` pigeons can be matched into the holes (Hall's theorem) and has at least
 `32 |J| - 96` boundary holes (`le_card_uniqueNeighbors_of_card_common_le`). Positive slack is
 necessary: the two twin pigeons have the same holes, so that set of two has no boundary hole (see
-the example below) and `c |J| ≤ |∂J| + ξ` forces `ξ ≥ 2 c`. For `s = 16`, `c = 32`, `ξ = 96`
-and `K = 65` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`162 ≤ 256`), and every clause has at
-most `65` literals (a pigeon clause has at most `64`; the onto clause of a hole next to the vertex
-`0` has `64` cube neighbours and the twin, `65` literals), so no input clause is excluded by its
-width: over `ZMod 2`, in the encoding of the source, no polynomial calculus refutation of the
-formula has degree at most `65`. -/
+the example below) and `c |J| ≤ |∂J| + ξ` forces `ξ ≥ 2 c`. For `s = 16`, `c = 32`, `ξ = 96` and
+`K = 65` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`162 ≤ 256`), and every clause has at most `65`
+literals (a pigeon clause has at most `64`; the onto clause of a hole next to the vertex `0` has
+`64` cube neighbours and the twin, `65` literals), so no input clause is excluded by its width: over
+`ZMod 2`, in the encoding of the source, no polynomial calculus refutation of the formula has degree
+at most `65`. -/
 example : ¬ RefutableInDegree ((graphOntoPigeonhole twinGraph).toDualBoolPolys (ZMod 2) ++
     boolAxioms {e : Fin (2 ^ 64 + 1) × Fin (2 ^ 64 - 1) // twinGraph e.1 e.2 = true}
       (ZMod 2)) 65 :=
