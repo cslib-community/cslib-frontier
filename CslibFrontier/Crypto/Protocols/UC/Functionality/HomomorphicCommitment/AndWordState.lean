@@ -40,12 +40,17 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
   `HComAndWordState.stepInput`, `HComAndWordState.stepBackdoor`, `fHComAndWord`: simulation map,
   initial state, word-state transitions, and ideal functionality counterpart of `fHComAnd`.
 
-## Main results
+## Interface lemmas
 
 * `Cslib.Crypto.Protocols.UC.HComAndWordState.toHComAndState_hcom`,
-  `HComAndWordState.toHComAndState_setHCom`, `HComAndWordState.toHComAndState_init`,
-  `HComAndWordState.stepInput_toHComAndState`, `HComAndWordState.stepBackdoor_toHComAndState`:
-  exact simulation laws.
+  `HComAndWordState.toHComAndState_setHCom`, `HComAndWordState.toHComAndState_init`: projection,
+  update, and initial-state laws for the unexposed simulation map
+  `HComAndWordState.toHComAndState`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.HComAndWordState.stepInput_toHComAndState`,
+  `HComAndWordState.stepBackdoor_toHComAndState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.computable_hcomAndWord_stepInput`,
   `computable_hcomAndWord_stepBackdoor`, `length_encHComAndWordState_setHCom_le`,
   `length_encHComAndWordState_stepInput_le`, `length_encHComAndWordState_stepBackdoor_le`: step

@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
-import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -45,7 +47,7 @@ for each output slot, and `commitMulOut mId i` releases that entry via `List.fil
 least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 40` bits added to
 `hcomAnd`). A reachable-state invariant guarantees the credit entry is always present whenever
 `idOut` is still uncommitted, yielding exact UC execution equivalence via
-`Machine.eval_run_eq_of_kernel`.
+`kernel_ucDummy_exact_indistinguishableWithin`.
 
 ## Main definitions
 
@@ -726,43 +728,6 @@ private theorem eval_stepBackdoor_toHComMulState (q : HComMulBackdoor) (s : HCom
 
 /-! ### Preservation of `WF` -/
 
-private theorem hcomAnd_stepInput_bits_none (h : HComAndState) (i : Fin 2) (x : HComAndInput)
-    (k : Fin 2) (id : ℕ) (hnone : ((h.stepInput i x).2.hcom.bank k).bits id = none) :
-    (h.hcom.bank k).bits id = none := by
-  cases x with
-  | commit cid b =>
-    dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender] at hnone
-    by_cases hki : k = i
-    · subst hki
-      simp only [Function.update_self] at hnone
-      split_ifs at hnone
-      · dsimp only at hnone
-        by_cases hid : id = cid
-        · subst hid
-          simp at hnone
-        · simpa [Function.update_of_ne hid] using hnone
-      · exact hnone
-    · simpa [Function.update_of_ne hki] using hnone
-  | openLin ids =>
-    dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender] at hnone
-    by_cases hki : k = i
-    · subst hki
-      simp only [Function.update_self] at hnone
-      split_ifs at hnone <;> exact hnone
-    · simpa [Function.update_of_ne hki] using hnone
-  | queryCommit _ | queryOpen _ => exact hnone
-  | proveAnd _ _ _ =>
-    dsimp only [HComAndState.stepInput] at hnone
-    split_ifs at hnone <;> exact hnone
-  | queryAnd _ _ idD =>
-    dsimp only [HComAndState.stepInput] at hnone
-    cases hst : h.andSlots (1 - i) idD with
-    | verified _ _ =>
-      simp only [hst] at hnone
-      split_ifs at hnone <;> exact hnone
-    | idle | pending _ _ | aborted =>
-      simpa only [hst] using hnone
-
 private theorem wf_setHComAnd_of_bits_mono (s : HComMulWordState) (hwf : s.WF)
     (h' : HComAndWordState)
     (hmono : ∀ (k : Fin 2) (id : ℕ),
@@ -777,7 +742,7 @@ private theorem wf_stepHComAnd (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (
   have h1 : ((s.hcomAnd.toHComAndState.stepInput i x).2.hcom.bank k).bits id = none := by
     rw [← hsim, HComAndWordState.toHComAndState_hcom]
     exact hnone
-  have h2 := hcomAnd_stepInput_bits_none s.hcomAnd.toHComAndState i x k id h1
+  have h2 := HComAndState.stepInput_bits_none_of_none _ i x h1
   rwa [HComAndWordState.toHComAndState_hcom] at h2
 
 private theorem wf_stepInput (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (x : HComMulInput) :
@@ -914,56 +879,6 @@ private theorem mem_support_stepBackdoor {q : HComMulBackdoor} {s : HComMulWordS
   supp_cases hr
   exact ⟨_, rfl⟩
 
-private theorem corruptRouter_step_of_inv {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P₁ P₂ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (rep : P₁.State → P₂.State)
-    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P₁.State)
-    (hstep : ∀ q',
-      (Machine.closeEval ((P₁.handle q').run s)).map (Prod.map _root_.id rep) =
-        Machine.closeEval ((P₂.handle q').run (rep s))) :
-    Machine.closeEval (((corruptRouter C P₂).handle q).run (rep s)) =
-      (Machine.closeEval (((corruptRouter C P₁).handle q).run s)).bind
-        (fun y => PMF.pure (y.1, rep y.2)) := by
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi]
-      uc_norm
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-      exact (hstep (.inl (i, x))).symm
-  · by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_corruptRouter_inr_inl_mem C _ hi,
-        ← hstep (.inl (i, x))]
-      uc_norm
-    · rw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
-        closeEval_corruptRouter_inr_inl_notMem C _ hi]
-      uc_norm
-  · rw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, ← hstep (.inr bq)]
-    uc_norm
-
-private theorem corruptRouter_keep_of_inv {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (Inv : P.State → Prop) (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P.State) (hs : Inv s)
-    (hkeep : ∀ q' y, y ∈ (Machine.closeEval ((P.handle q').run s)).support → Inv y.2) :
-    ∀ y ∈ (Machine.closeEval (((corruptRouter C P).handle q).run s)).support, Inv y.2 := by
-  intro y hy
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-      exact hs
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi] at hy
-      exact hkeep (.inl (i, x)) y hy
-  · by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inr_inl_mem C _ hi] at hy
-      obtain ⟨r, hr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-      exact hkeep (.inl (i, x)) r hr
-    · rw [closeEval_corruptRouter_inr_inl_notMem C _ hi] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-      exact hs
-  · rw [closeEval_corruptRouter_inr_inr] at hy
-    obtain ⟨r, hr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-    exact hkeep (.inr bq) r hr
-
 /-- Exact UC execution equivalence between `fHComMulWord cap` and `fHComMul cap`. -/
 theorem eval_exec_fHComMulWord_eq (cap : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 HComMulInput HComMulOutput HComMulBackdoor HComMulBackR AdvQ AdvR)
@@ -972,48 +887,38 @@ theorem eval_exec_fHComMulWord_eq (cap : ℕ → ℕ) {AdvQ AdvR : Type}
     (exec (fHComMulWord cap).toProtocol A C Z κ z).eval =
       (exec (fHComMul cap).toProtocol A C Z κ z).eval := by
   rw [exec_eq_exec_dummy (fHComMulWord cap).toProtocol,
-    exec_eq_exec_dummy (fHComMul cap).toProtocol, exec_dummyAdversary, exec_dummyAdversary]
-  let P₁ := (fHComMulWord cap).toProtocol κ C
-  let P₂ := (fHComMul cap).toProtocol κ C
-  let rep : P₁.State → P₂.State := HComMulWordState.toHComMulState
-  let Inv : P₁.State → Prop := HComMulWordState.WF
-  have hstep : ∀ (s : P₁.State), Inv s → ∀ q',
-      (Machine.closeEval ((P₁.handle q').run s)).map (Prod.map _root_.id rep) =
-        Machine.closeEval ((P₂.handle q').run (rep s)) := by
-    intro s hs q'
+    exec_eq_exec_dummy (fHComMul cap).toProtocol]
+  refine Game.advantage_eq_zero_iff.mp (nonpos_iff_eq_zero.mp
+    (kernel_ucDummy_exact_indistinguishableWithin
+      (π₁ := (fHComMulWord cap).toProtocol) (π₂ := (fHComMul cap).toProtocol)
+      (fun _ _ => HComMulWordState.WF)
+      (fun _ _ s => PMF.pure (HComMulWordState.toHComMulState s)) ?_ ?_ ?_ ?_
+      (fun _ (_ : Unit) _ => True) κ () ⟨C, absorbAdversary C A Z, z⟩ trivial))
+  · intro κ C
+    simp [IdealFunctionality.toProtocol, fHComMul, fHComMulWord, ProbComp.eval_pure,
+      toHComMulState_init]
+  · intro κ C s hs
+    simp only [IdealFunctionality.toProtocol, fHComMulWord, ProbComp.eval_pure] at hs
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
+    exact wf_init (cap κ) C
+  · intro κ C q s hs
     change HComMulWordState at s
-    rcases q' with ⟨i, x⟩ | bq <;>
-      simp only [P₁, P₂, rep, IdealFunctionality.toProtocol, fHComMulWord, fHComMul, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
+    rcases q with ⟨i, x⟩ | bq <;>
+      simp only [IdealFunctionality.toProtocol, fHComMulWord, fHComMul, StateT.run,
+        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
     · exact congrArg PMF.pure (stepInput_toHComMulState i x s)
     · exact eval_stepBackdoor_toHComMulState bq s hs
-  have hkeep : ∀ (s : P₁.State), Inv s → ∀ q' y,
-      y ∈ (Machine.closeEval ((P₁.handle q').run s)).support → Inv y.2 := by
-    intro s hs q' y hy
+  · intro κ C q s hs y hy
     change HComMulWordState at s
-    rcases q' with ⟨i, x⟩ | bq
-    · simp only [P₁, IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
+    rcases q with ⟨i, x⟩ | bq
+    · simp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
         Machine.closeEval_sample, ProbComp.eval_pure] at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
       exact wf_stepInput s hs i x
-    · simp only [P₁, IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
+    · simp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
         Machine.closeEval_sample] at hy
       obtain ⟨u, rfl⟩ := mem_support_stepBackdoor hy
       exact wf_stepBackdoorWith s hs u bq
-  refine (Machine.eval_run_eq_of_kernel (corruptRouter C P₂) (corruptRouter C P₁)
-    Inv (fun s => PMF.pure (rep s))
-    (fun q s hs => (PMF.pure_bind _ _).trans
-      ((corruptRouter_step_of_inv C P₁ P₂ rep q s (hstep s hs)).trans
-        (congrArg _ (funext fun _ => (PMF.pure_map _ _).symm))))
-    (fun q s hs => corruptRouter_keep_of_inv C P₁ Inv q s hs (hkeep s hs))
-    ?_ ?_ (absorbAdversary C A Z κ z)).symm
-  · simp [corruptRouter, P₁, P₂, rep, IdealFunctionality.toProtocol, fHComMul, fHComMulWord,
-      ProbComp.eval_pure, toHComMulState_init]
-  · intro s hs
-    simp only [corruptRouter, P₁, IdealFunctionality.toProtocol, fHComMulWord,
-      ProbComp.eval_pure] at hs
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
-    exact wf_init (cap κ) C
 
 /-! ### Polynomial-time transitions -/
 
@@ -1283,43 +1188,6 @@ private theorem length_encOutCredit_mk (id : ℕ) :
     (encOutCredit (mkOutCredit id)).length = 9 * (encNat id).length + 4 := by
   enc_len [mkOutCredit, encOutCredit]
 
-private theorem length_encList_dropKey_le {α : Type} (encA : α ↪ List Bool)
-    (k : ℕ) (l : List (ℕ × α)) :
-    (encList (encProd encNat encA) (dropKey k l)).length ≤
-      (encList (encProd encNat encA) l).length := by
-  induction l with
-  | nil => simp [dropKey]
-  | cons e rest ih =>
-    simp only [dropKey, List.filter_cons] at ih ⊢
-    split_ifs <;> simp only [length_encList, List.map_cons, List.sum_cons] at ih ⊢ <;> omega
-
-private theorem length_encList_dropKey_of_lookup {α : Type} (encA : α ↪ List Bool)
-    (k : ℕ) (v : α) (l : List (ℕ × α)) (hl : l.lookup k = some v) :
-    (encList (encProd encNat encA) (dropKey k l)).length +
-        (2 * (encProd encNat encA (k, v)).length + 1) ≤
-      (encList (encProd encNat encA) l).length := by
-  induction l with
-  | nil => simp at hl
-  | cons e rest ih =>
-    rcases e with ⟨k', v'⟩
-    by_cases hk : k = k'
-    · subst hk
-      simp only [List.lookup_cons_eq_ite, ↓reduceIte, Option.some.injEq] at hl
-      subst v'
-      have hdrop : dropKey k ((k, v) :: rest) = dropKey k rest := by simp [dropKey]
-      have hrest := length_encList_dropKey_le encA k rest
-      rw [hdrop]
-      simp only [length_encList, List.map_cons, List.sum_cons] at hrest ⊢
-      omega
-    · simp only [List.lookup_cons_eq_ite, hk, ↓reduceIte] at hl
-      have hne : (k' != k) = true := bne_iff_ne.mpr (Ne.symm hk)
-      have hdrop : dropKey k ((k', v') :: rest) = (k', v') :: dropKey k rest := by
-        simp [dropKey, hne]
-      have hrec := ih hl
-      rw [hdrop]
-      simp only [length_encList, List.map_cons, List.sum_cons] at hrec ⊢
-      omega
-
 private theorem length_encHComAndWordState_setBankBit_le (h : HComAndWordState) (i : Fin 2)
     (id : ℕ) (b : Bool) :
     let bSt := h.hcom.bank i
@@ -1428,8 +1296,10 @@ private theorem length_addOutCom_setBankBit_le (s : HComMulWordState) (i : Fin 2
     (mId idOut : ℕ) (share : Bool) (hres : (s.outRes i).lookup mId = some (mkOutCredit idOut)) :
     (encHComMulWordState ((s.addOutCom i mId).setBankBit i idOut share)).length ≤
       (encHComMulWordState s).length + 192 := by
-  have hdrop := length_encList_dropKey_of_lookup encOutCredit mId (mkOutCredit idOut)
-    (s.outRes i) hres
+  have hdrop : (encList (encProd encNat encOutCredit) (dropKey mId (s.outRes i))).length +
+        (2 * (encProd encNat encOutCredit (mId, mkOutCredit idOut)).length + 1) ≤
+      (encList (encProd encNat encOutCredit) (s.outRes i)).length :=
+    length_encList_filter_add_le _ _ (List.mem_of_lookup_eq_some hres) (bne_self_eq_false' ..)
   have hpair : (encProd encNat encOutCredit (mId, mkOutCredit idOut)).length =
       2 * (encNat mId).length + 9 * (encNat idOut).length + 5 := by
     enc_len [length_encOutCredit_mk idOut]
