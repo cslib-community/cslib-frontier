@@ -126,7 +126,9 @@ namespace Channel
 
 /-- The SID channel `δ(m, l)` [JurgensenKonstantinidis1997, p. 534 and p. 597]: it deletes at
 most `m` symbols in any `l` consecutive message symbols (the chapter takes `m < l`), and it may
-deliver the output at any time. -/
+deliver the output at any time. The chapter describes `δ(m, l)` only informally (its formal
+semantics is in [59], not consulted); this formalization is our own and agrees with the
+chapter's computed examples. -/
 def deletion (m l : ℕ) : Channel α :=
   fun y' y => ∃ D, IsWindowed m l D ∧ IsDeletion D y.schema y'.schema
 

@@ -234,7 +234,7 @@ def HasAdmissibleFactorizations [Inhabited α] : Prop :=
 
 /-- Condition `𝒫₂` [JurgensenKonstantinidis1997, p. 523]: error-freeness does not depend on the
 context: if `([v', n'] | [v, n]) ∈ γ` then `([uv'w, n'] | [uvw, n]) ∈ γ` whenever `uvw` is
-defined. -/
+defined. When `v'` is right-infinite, `uv'w` uses the extended concatenation of p. 530. -/
 def IsContextIndependent : Prop :=
   ∀ (u : List α) (v v' w : WordSchema α) (n n' : ℤ), (v.IsFin ∨ w = .fin []) →
     γ (v'.atTime n') (v.atTime n) →
@@ -397,7 +397,8 @@ private theorem eq_of_append_const_eq {L₁ L₂ : List (List α)} {a : List α}
 
 /-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω`: if `K` has
 more than one word and is `(γ, ω)`-correcting, then it is `(γ, *)`-correcting. Of the P-channel
-conditions only `𝒫₂` is needed. -/
+conditions only `𝒫₂` is needed, read with the extended concatenation of p. 530; under a strict
+reading of p. 523 the argument also needs `𝒫₀`, as the source's own proof does tacitly. -/
 theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndependent)
     {K : Set (List α)} (hK : K.Nontrivial) (h : γ.IsOmegaCorrecting K) : γ.IsCorrecting K := by
   refine ⟨h.1.isUniquelyDecodable, ?_⟩

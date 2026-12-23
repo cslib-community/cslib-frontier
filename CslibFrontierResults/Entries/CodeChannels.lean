@@ -15,13 +15,13 @@ import CslibFrontier.Computability.Languages.Code.ChannelsDeletion
 -/
 
 register_result "p-channels-error-correcting-codes" where
-  title := "P-channels and (γ, η)-correcting codes; a (γ, ω)-correcting code with two words is \
-    (γ, *)-correcting"
+  title := "P-channels and (γ, η)-correcting codes; a (γ, ω)-correcting code with more than one \
+    word is (γ, *)-correcting"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Definitions 3.1–3.3, conditions P0–P3, Definition 4.1 (η ∈ {*, ω}), \
-        Proposition 4.1 (first statement, η = ω)",
+        Proposition 4.1 (first statement, η = ω), the noiseless-channel remark (p. 524)",
       locator := "Section 3, pp. 522–524; Section 4, pp. 531–533" }
   ]
   theorems := [
@@ -38,7 +38,15 @@ register_result "p-channels-error-correcting-codes" where
     Cslib.Language.Channel.isOmegaCorrecting_noiseless_iff,
     Cslib.Language.Channel.isOmegaDetecting_noiseless_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21289 at commit \
+    e218ce283b against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    516–519, 522–524, 530–535 and 597 from rendered page images; scan SHA-256 10c9ada5…a83bab); it \
+    confirmed that the literal noiseless channel of p. 524 violates P2 and accepted the \
+    position-free noiseless channel, the restriction to finite and right-infinite schemata and \
+    Proposition 4.1 under P2 alone: \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; agent \
+    review, not human review."
   scope := "Formalizes the channel model of §3 on instances of finite and right-infinite word \
     schemata (𝓘(X^{≤ω}) instead of 𝓘(X^♦)): a channel is a relation on instances [w, n] \
     (`WordInstance`, with all instances of the empty schema identified, as they are all the \
@@ -79,7 +87,14 @@ register_result "deletion-channel-correcting-examples" where
     Cslib.Language.Channel.emptyToEmpty_deletion,
     Cslib.Language.Channel.mem_outputs_deletion_self
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21289 at commit \
+    e218ce283b against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    516–519, 522–524, 530–535 and 597 from rendered page images; scan SHA-256 10c9ada5…a83bab); it \
+    accepted δ(m, l) as our own formalization of the chapter's informal description and checked \
+    every witness of Example 4.1(1)–(3) and the remark after Proposition 4.1: \
+    https://github.com/cslib-community/cslib-frontier/pull/21289#issuecomment-7988866087; agent \
+    review, not human review."
   scope := "Defines the deletion channel δ(m, l) as our formalization of the chapter's informal \
     description of SID channels (p. 534, p. 597; the formal semantics is in its reference \
     [59], not checked): the output is the input with the letters at a set D of positions \
