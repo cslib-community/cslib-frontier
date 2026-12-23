@@ -561,7 +561,7 @@ open Classical in
   if h : good.Nonempty then good.min' h else 0
 
 private theorem goodScaleLevel_spec {n tLow R L B s : ℕ}
-    (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s) (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
+    (hR : 1 ≤ R) (hs : 2 ≤ s) (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) (hge : s ≤ #A) :
     let Δ := minWidthWindow A s
     let k := goodScaleLevel A Δ tLow R L B
@@ -571,6 +571,7 @@ private theorem goodScaleLevel_spec {n tLow R L B s : ℕ}
     1 ≤ #(denseCoverSet A Δ (tLow * R ^ (L - k))) ∧
     tLow * R ^ (L - k) = R * (tLow * R ^ (L - (k + 1))) := by
   classical
+  have hL : 1 ≤ L := Nat.pos_of_ne_zero fun h0 => by subst h0; simp only [pow_zero] at hn; omega
   set Δ := minWidthWindow A s
   have hspec := minWidthWindow_spec hs hge
   have hΔ : 0 ≤ Δ := hspec.1.le
@@ -602,11 +603,11 @@ private theorem goodScaleLevel_spec {n tLow R L B s : ℕ}
     ring
 
 private theorem card_sdiff_Ak_lt {n tLow R L B s : ℕ}
-    (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s) (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
+    (hR : 1 ≤ R) (hs : 2 ≤ s) (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) (hge : s ≤ #A) :
     #(A \ denseCoverSet A (minWidthWindow A s)
       (tLow * R ^ (L - goodScaleLevel A (minWidthWindow A s) tLow R L B))) < #A := by
-  have hpos := (goodScaleLevel_spec hR hL hs hn ht0 hA hge).2.2.1
+  have hpos := (goodScaleLevel_spec hR hs hn ht0 hA hge).2.2.1
   have hadd := Finset.card_sdiff_add_card_eq_card (denseCoverSet_subset A (minWidthWindow A s)
     (tLow * R ^ (L - goodScaleLevel A (minWidthWindow A s) tLow R L B)))
   omega
@@ -629,7 +630,7 @@ proved). When `#A < s`, emits `A ×ˢ A` directly; otherwise computes `Δ = minW
 `k = goodScaleLevel A Δ tLow R L B`, collects `case1Candidates A Sk Δ tNext`, handles `Ak1` via
 `Ak1 ×ˢ Ak1` (`#Ak1 ≤ M`) or `greedyModeling` (`M < #Ak1`), and recurses on `A \ Ak`. -/
 noncomputable def modeledDecomp {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     (A : Finset ℝ) (hA : #A ≤ n) : ModeledDecomp (5 * n / tLow) s 5 A :=
   if hsmall : #A < s then
@@ -647,7 +648,7 @@ noncomputable def modeledDecomp {n tLow R L B s : ℕ} (M : ℕ)
     let Ak1 := denseCoverSet A Δ tNext
     let Sk := greedyStarts Ak Δ
     let c1Pairs := case1Candidates A Sk Δ tNext
-    let decRem := modeledDecomp M htLow hR hL hs hn ht0 (A \ Ak)
+    let decRem := modeledDecomp M htLow hR hs hn ht0 (A \ Ak)
       ((card_le_card sdiff_subset).trans hA)
     let liftInst : ModeledInstance (5 * n / tLow) s 5 (A \ Ak) →
         ModeledInstance (5 * n / tLow) s 5 A :=
@@ -668,14 +669,14 @@ noncomputable def modeledDecomp {n tLow R L B s : ℕ} (M : ℕ)
         instances := ⟨Ak1, filter_subset _ _, mod1⟩ ::
           decRem.instances.map liftInst }
 termination_by #A
-decreasing_by exact card_sdiff_Ak_lt hR hL hs hn ht0 hA (Nat.le_of_not_lt hsmall)
+decreasing_by exact card_sdiff_Ak_lt hR hs hn ht0 hA (Nat.le_of_not_lt hsmall)
 
 /-- Base-case equational lemma for `modeledDecomp` when `#A < s`. -/
 theorem modeledDecomp_of_lt {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) (hsmall : #A < s) :
-    modeledDecomp M htLow hR hL hs hn ht0 A hA =
+    modeledDecomp M htLow hR hs hn ht0 A hA =
       { directPairs := A ×ˢ A, case1Budget := 0, case21Budget := #A ^ 2, instances := [] } := by
   conv_lhs => unfold modeledDecomp
   rw [dite_eq_left hsmall]
@@ -683,7 +684,7 @@ theorem modeledDecomp_of_lt {n tLow R L B s : ℕ} (M : ℕ)
 open Classical in
 /-- Recursive Case-2.1 equational lemma for `modeledDecomp` when `s ≤ #A` and `#Ak1 ≤ M`. -/
 theorem modeledDecomp_of_ge_of_le {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) (hge : s ≤ #A)
     (hSmall : #(denseCoverSet A (minWidthWindow A s)
@@ -693,9 +694,9 @@ theorem modeledDecomp_of_ge_of_le {n tLow R L B s : ℕ} (M : ℕ)
     let Ak := denseCoverSet A Δ (tLow * R ^ (L - k))
     let Ak1 := denseCoverSet A Δ (tLow * R ^ (L - (k + 1)))
     let Sk := greedyStarts Ak Δ
-    let decRem := modeledDecomp M htLow hR hL hs hn ht0 (A \ Ak)
+    let decRem := modeledDecomp M htLow hR hs hn ht0 (A \ Ak)
       ((card_le_card sdiff_subset).trans hA)
-    modeledDecomp M htLow hR hL hs hn ht0 A hA =
+    modeledDecomp M htLow hR hs hn ht0 A hA =
       { directPairs := case1Candidates A Sk Δ (tLow * R ^ (L - (k + 1))) ∪ (Ak1 ×ˢ Ak1) ∪
           decRem.directPairs
         case1Budget := #A * #Sk * (tLow * R ^ (L - (k + 1))) + decRem.case1Budget
@@ -710,7 +711,7 @@ theorem modeledDecomp_of_ge_of_le {n tLow R L B s : ℕ} (M : ℕ)
 open Classical in
 /-- Recursive Case-2.2 equational lemma for `modeledDecomp` when `s ≤ #A` and `M < #Ak1`. -/
 theorem modeledDecomp_of_ge_of_gt {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) (hge : s ≤ #A)
     (hLarge : M < #(denseCoverSet A (minWidthWindow A s)
@@ -721,13 +722,13 @@ theorem modeledDecomp_of_ge_of_gt {n tLow R L B s : ℕ} (M : ℕ)
     let Ak := denseCoverSet A Δ (tLow * R ^ (L - k))
     let Ak1 := denseCoverSet A Δ tNext
     let Sk := greedyStarts Ak Δ
-    let decRem := modeledDecomp M htLow hR hL hs hn ht0 (A \ Ak)
+    let decRem := modeledDecomp M htLow hR hs hn ht0 (A \ Ak)
       ((card_le_card sdiff_subset).trans hA)
     let hspec := minWidthWindow_spec hs hge
     let mod1 := greedyModeling hspec.1.le htLow
       (Nat.le_mul_of_pos_right tLow (Nat.pos_of_ne_zero (pow_ne_zero _ (by omega))))
       hA hspec.2.1
-    modeledDecomp M htLow hR hL hs hn ht0 A hA =
+    modeledDecomp M htLow hR hs hn ht0 A hA =
       { directPairs := case1Candidates A Sk Δ tNext ∪ decRem.directPairs
         case1Budget := #A * #Sk * tNext + decRem.case1Budget
         case21Budget := decRem.case21Budget
@@ -742,10 +743,10 @@ theorem modeledDecomp_of_ge_of_gt {n tLow R L B s : ℕ} (M : ℕ)
 /-- Per-triple coverage for `modeledDecomp`: every exact 3SUM triple `(a, b, c)` in `A` is either
 covered by `dec.directPairs` or lies wholly in `inst.subset` for some `inst ∈ dec.instances`. -/
 theorem modeledDecomp_cover {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) :
-    let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
+    let dec := modeledDecomp M htLow hR hs hn ht0 A hA
     ∀ a ∈ A, ∀ b ∈ A, ∀ c ∈ A, a + b + c = 0 →
       CoversTriple dec.directPairs a b c ∨
       ∃ inst ∈ dec.instances, a ∈ inst.subset ∧ b ∈ inst.subset ∧ c ∈ inst.subset := by
@@ -754,7 +755,7 @@ theorem modeledDecomp_cover {n tLow R L B s : ℕ} (M : ℕ)
   | _ m ih =>
     dsimp only
     by_cases hsmall : #A < s
-    · rw [modeledDecomp_of_lt M htLow hR hL hs hn ht0 hA hsmall]
+    · rw [modeledDecomp_of_lt M htLow hR hs hn ht0 hA hsmall]
       exact fun a ha b hb _ _ _ => Or.inl (Or.inl (mem_product.mpr ⟨ha, hb⟩))
     · have hge : s ≤ #A := Nat.le_of_not_lt hsmall
       set Δ := minWidthWindow A s
@@ -763,19 +764,19 @@ theorem modeledDecomp_cover {n tLow R L B s : ℕ} (M : ℕ)
       set Ak1 := denseCoverSet A Δ (tLow * R ^ (L - (k + 1)))
       have ht_le : tLow * R ^ (L - (k + 1)) ≤ tLow * R ^ (L - k) :=
         Nat.mul_le_mul_left tLow (Nat.pow_le_pow_right hR (Nat.sub_le_sub_left (Nat.le_succ k) L))
-      have ihCov := ih #(A \ Ak) (hcard ▸ card_sdiff_Ak_lt hR hL hs hn ht0 hA hge)
+      have ihCov := ih #(A \ Ak) (hcard ▸ card_sdiff_Ak_lt hR hs hn ht0 hA hge)
         ((card_le_card sdiff_subset).trans hA) rfl
       intro a ha b hb c hc hsum
       have hcases := scale_peel_threeSum_cases (minWidthWindow_spec hs hge).1.le ht_le ha hb hc hsum
       by_cases hS : #Ak1 ≤ M
-      · rw [modeledDecomp_of_ge_of_le M htLow hR hL hs hn ht0 hA hge hS]
+      · rw [modeledDecomp_of_ge_of_le M htLow hR hs hn ht0 hA hge hS]
         rcases hcases with hc1 | ⟨ha1, hb1, _⟩ | ⟨haR, hbR, hcR⟩
         · exact Or.inl (hc1.mono (subset_union_left.trans subset_union_left))
         · exact Or.inl (Or.inl (mem_union_left _ (mem_union_right _ (mem_product.mpr ⟨ha1, hb1⟩))))
         · rcases ihCov a haR b hbR c hcR hsum with hrem | ⟨inst, hinst, haI, hbI, hcI⟩
           · exact Or.inl (hrem.mono subset_union_right)
           · exact Or.inr ⟨_, List.mem_map_of_mem hinst, haI, hbI, hcI⟩
-      · rw [modeledDecomp_of_ge_of_gt M htLow hR hL hs hn ht0 hA hge (Nat.lt_of_not_ge hS)]
+      · rw [modeledDecomp_of_ge_of_gt M htLow hR hs hn ht0 hA hge (Nat.lt_of_not_ge hS)]
         rcases hcases with hc1 | ⟨ha1, hb1, hc1⟩ | ⟨haR, hbR, hcR⟩
         · exact Or.inl (hc1.mono subset_union_left)
         · exact Or.inr ⟨_, List.mem_cons_self, ha1, hb1, hc1⟩
@@ -785,16 +786,16 @@ theorem modeledDecomp_cover {n tLow R L B s : ℕ} (M : ℕ)
 
 /-- Exact 3SUM equivalence for `modeledDecomp`. -/
 theorem modeledDecomp_threeSum_iff {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) :
-    let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
+    let dec := modeledDecomp M htLow hR hs hn ht0 A hA
     HasFinsetThreeSum A ↔
       (∃ p ∈ dec.directPairs, p.1 ∈ A ∧ p.2 ∈ A ∧ -(p.1 + p.2) ∈ A) ∨
       (∃ inst ∈ dec.instances, HasFinsetThreeSum inst.subset) := by
   refine ⟨?_, ?_⟩
   · rintro ⟨a, ha, b, hb, c, hc, hsum⟩
-    rcases modeledDecomp_cover M htLow hR hL hs hn ht0 hA a ha b hb c hc hsum with
+    rcases modeledDecomp_cover M htLow hR hs hn ht0 hA a ha b hb c hc hsum with
       hpair | ⟨inst, hinst, haI, hbI, hcI⟩
     · exact Or.inl (hpair.exists_pair ha hb hc hsum)
     · exact Or.inr ⟨inst, hinst, a, haI, b, hbI, c, hcI, hsum⟩
@@ -804,10 +805,10 @@ theorem modeledDecomp_threeSum_iff {n tLow R L B s : ℕ} (M : ℕ)
 
 /-- Pair-count, Case-1, Case-2.1, and subinstance-count bounds for `modeledDecomp`. -/
 theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) :
-    let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
+    let dec := modeledDecomp M htLow hR hs hn ht0 A hA
     #dec.directPairs ≤ dec.case1Budget + dec.case21Budget ∧
     R * dec.case1Budget ≤ 5 * n * #A ∧
     dec.case21Budget ≤ M * B * #A + s ^ 2 ∧
@@ -818,7 +819,7 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
     dsimp only
     rw [← hcard]
     by_cases hsmall : #A < s
-    · rw [modeledDecomp_of_lt M htLow hR hL hs hn ht0 hA hsmall]
+    · rw [modeledDecomp_of_lt M htLow hR hs hn ht0 hA hsmall]
       exact ⟨by rw [card_product, zero_add, sq], by simp only [mul_zero, Nat.zero_le],
         (Nat.pow_le_pow_left (Nat.le_of_lt hsmall) 2).trans (Nat.le_add_left _ _),
         by simp only [List.length_nil, zero_mul, Nat.zero_le]⟩
@@ -830,9 +831,9 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
       set Ak := denseCoverSet A Δ tCur
       set Ak1 := denseCoverSet A Δ tNext
       set Sk := greedyStarts Ak Δ
-      set decRem := modeledDecomp M htLow hR hL hs hn ht0 (A \ Ak)
+      set decRem := modeledDecomp M htLow hR hs hn ht0 (A \ Ak)
         ((card_le_card sdiff_subset).trans hA)
-      obtain ⟨-, hk_ratio, -, hth_eq⟩ := goodScaleLevel_spec hR hL hs hn ht0 hA hge
+      obtain ⟨-, hk_ratio, -, hth_eq⟩ := goodScaleLevel_spec hR hs hn ht0 hA hge
       have hadd (c : ℕ) : c * #(A \ Ak) + c * #Ak = c * #A := by
         rw [← mul_add, Finset.card_sdiff_add_card_eq_card (denseCoverSet_subset A Δ tCur)]
       have hc1_card := card_case1Candidates_le A Sk Δ tNext
@@ -846,13 +847,13 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
           R * decRem.case1Budget ≤ 5 * n * #(A \ Ak) ∧
           decRem.case21Budget ≤ M * B * #(A \ Ak) + s ^ 2 ∧
           decRem.instances.length * M ≤ B * #(A \ Ak) :=
-        ih #(A \ Ak) (hcard ▸ card_sdiff_Ak_lt hR hL hs hn ht0 hA hge)
+        ih #(A \ Ak) (hcard ▸ card_sdiff_Ak_lt hR hs hn ht0 hA hge)
           ((card_le_card sdiff_subset).trans hA) rfl
       have hc1_tot : R * (#A * #Sk * tNext + decRem.case1Budget) ≤ 5 * n * #A := by
         linarith [mul_add R (#A * #Sk * tNext) decRem.case1Budget, hadd (5 * n)]
       have hle_A (c : ℕ) : c * #(A \ Ak) ≤ c * #A := (hadd c) ▸ Nat.le_add_right _ _
       by_cases hSmall : #Ak1 ≤ M
-      · rw [modeledDecomp_of_ge_of_le M htLow hR hL hs hn ht0 hA hge hSmall]
+      · rw [modeledDecomp_of_ge_of_le M htLow hR hs hn ht0 hA hge hSmall]
         have hcard_u : #(case1Candidates A Sk Δ tNext ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
             #(case1Candidates A Sk Δ tNext) + #Ak1 ^ 2 + #decRem.directPairs :=
           (card_union_le _ _).trans
@@ -863,7 +864,7 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
             (#A * #Sk * tNext + decRem.case1Budget) + (#Ak1 ^ 2 + decRem.case21Budget) by omega,
           hc1_tot, ?_, by simpa only [List.length_map] using hlen_r.trans (hle_A B)⟩
         exact show #Ak1 ^ 2 + decRem.case21Budget ≤ M * B * #A + s ^ 2 by linarith [hadd (M * B)]
-      · rw [modeledDecomp_of_ge_of_gt M htLow hR hL hs hn ht0 hA hge (Nat.lt_of_not_ge hSmall)]
+      · rw [modeledDecomp_of_ge_of_gt M htLow hR hs hn ht0 hA hge (Nat.lt_of_not_ge hSmall)]
         have hcard_u := card_union_le (case1Candidates A Sk Δ tNext) decRem.directPairs
         have hk_ratio' : #Ak1 ≤ B * #Ak := hk_ratio
         exact ⟨show #(case1Candidates A Sk Δ tNext ∪ decRem.directPairs) ≤
@@ -876,14 +877,14 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
 Lemma 4.3, pp. 20–22; set-based combinatorial decomposition, no comparison-addition runtime is
 proved): for any `A : Finset ℝ` with `#A ≤ n` and geometric scale parameters
 `(tLow, R, L, B, M, s)` satisfying `n ≤ B ^ L` and `tLow * R ^ L ≤ s`, the concrete procedure
-`dec := modeledDecomp M htLow hR hL hs hn ht0 A hA` covers every 3SUM triple per-triple, satisfies
+`dec := modeledDecomp M htLow hR hs hn ht0 A hA` covers every 3SUM triple per-triple, satisfies
 exact `HasFinsetThreeSum` equivalence, and obeys all four Lemma 4.3 work and instance-count
 bounds. -/
 theorem modeledDecomp_spec {n tLow R L B s : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
     {A : Finset ℝ} (hA : #A ≤ n) :
-    let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
+    let dec := modeledDecomp M htLow hR hs hn ht0 A hA
     (∀ a ∈ A, ∀ b ∈ A, ∀ c ∈ A, a + b + c = 0 →
       CoversTriple dec.directPairs a b c ∨
       ∃ inst ∈ dec.instances, a ∈ inst.subset ∧ b ∈ inst.subset ∧ c ∈ inst.subset) ∧
@@ -894,9 +895,9 @@ theorem modeledDecomp_spec {n tLow R L B s : ℕ} (M : ℕ)
     R * dec.case1Budget ≤ 5 * n * #A ∧
     dec.case21Budget ≤ M * B * #A + s ^ 2 ∧
     dec.instances.length * M ≤ B * #A :=
-  ⟨modeledDecomp_cover M htLow hR hL hs hn ht0 hA,
-    modeledDecomp_threeSum_iff M htLow hR hL hs hn ht0 hA,
-    modeledDecomp_bounds M htLow hR hL hs hn ht0 hA⟩
+  ⟨modeledDecomp_cover M htLow hR hs hn ht0 hA,
+    modeledDecomp_threeSum_iff M htLow hR hs hn ht0 hA,
+    modeledDecomp_bounds M htLow hR hs hn ht0 hA⟩
 
 /-! ### Inline Non-Vacuity & Boundary Witnesses -/
 
@@ -918,7 +919,7 @@ private example :
           card_singleton]
       omega
     let dec := modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 1
-      le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
+      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
     dec.instances ≠ [] ∧
     ∃ inst ∈ dec.instances, HasFinsetThreeSum inst.subset ∧
       inst.modeling.phi = greedyModelPhi A (minWidthWindow A 2) ∧
@@ -931,7 +932,7 @@ private example :
   have hΔ : 0 ≤ minWidthWindow A 2 := (minWidthWindow_spec le_rfl hge).1.le
   have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := by
     have := (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
+      le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
     omega
   have hAk1 : denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ (1 - (0 + 1))) = A := by
     simpa only [one_pow, mul_one] using denseCoverSet_one_eq_self (A := A) hΔ
@@ -939,7 +940,7 @@ private example :
       (1 * 1 ^ (1 - (goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 + 1)))) := by
     rw [hk0, hAk1, hcard]; omega
   have hdec := modeledDecomp_of_ge_of_gt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    1 le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hLarge
+    1 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hLarge
   dsimp only [dec]
   rw [hdec]
   refine ⟨List.cons_ne_nil _ _, ⟨_, List.mem_cons_self, ?_, ?_, ?_⟩⟩
@@ -961,7 +962,7 @@ private example :
           card_singleton]
       omega
     let dec := modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
-      le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
+      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
     CoversTriple dec.directPairs (-1) 0 1 ∧ dec.instances = [] := by
   classical
   intro A hA dec
@@ -971,7 +972,7 @@ private example :
   have hΔ : 0 ≤ minWidthWindow A 2 := (minWidthWindow_spec le_rfl hge).1.le
   have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := by
     have := (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
+      le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
     omega
   have hAk : denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ (1 - 0)) = A := by
     simpa only [one_pow, mul_one] using denseCoverSet_one_eq_self (A := A) hΔ
@@ -981,9 +982,9 @@ private example :
       (1 * 1 ^ (1 - (goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 + 1)))) ≤ 3 := by
     rw [hk0, hAk1, hcard]
   have hdec := modeledDecomp_of_ge_of_le (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    3 le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hSmall
+    3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hSmall
   have hspec := modeledDecomp_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    3 le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA
+    3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA
   have hnil : dec.instances = [] := by
     dsimp only [dec]
     rw [hdec]
@@ -992,12 +993,12 @@ private example :
         (1 * 1 ^ (1 - goodScaleLevel A (minWidthWindow A 2) 1 1 1 3)) = ∅ := by
       rw [hk0, hAk, sdiff_self, bot_eq_empty]
     have hrem : (modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
-        le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num)
+        le_rfl le_rfl le_rfl (by norm_num) (by norm_num)
         (A \ denseCoverSet A (minWidthWindow A 2)
           (1 * 1 ^ (1 - goodScaleLevel A (minWidthWindow A 2) 1 1 1 3)))
         ((card_le_card sdiff_subset).trans hA)).instances = [] := by
       rw [modeledDecomp_of_lt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
-        le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) _
+        le_rfl le_rfl le_rfl (by norm_num) (by norm_num) _
         (by rw [hsdiff, card_empty]; omega)]
     rw [hrem, List.map_nil]
   refine ⟨?_, hnil⟩
@@ -1016,7 +1017,7 @@ private example :
           card_singleton]
       omega
     let dec := modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 1
-      le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
+      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
     ¬HasFinsetThreeSum A ∧
     ¬((∃ p ∈ dec.directPairs, p.1 ∈ A ∧ p.2 ∈ A ∧ -(p.1 + p.2) ∈ A) ∨
       (∃ inst ∈ dec.instances, HasFinsetThreeSum inst.subset)) := by
@@ -1027,7 +1028,7 @@ private example :
     rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
       rcases hc with rfl | rfl | rfl <;> norm_num at hsum
   have hiff := (modeledDecomp_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    1 le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA).2.1
+    1 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA).2.1
   exact ⟨hno, mt hiff.mpr hno⟩
 
 end Cslib.Algorithms.ThreeSum.RealToInt

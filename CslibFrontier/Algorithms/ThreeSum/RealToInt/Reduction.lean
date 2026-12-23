@@ -42,7 +42,7 @@ costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Coroll
 2. **Supporting Stage-1, Stage-2, and algebraic exponent steps (after Theorem 1.1, p. 2;
    §4, pp. 20–24; §5, pp. 24–34):**
    * `modeledConvReduction_full_spec` and `modeledDecomp_to_symmRealConv_spec` combine the Stage-1
-     set-based decomposition (`modeledDecomp`, `modeledDecomp_spec`,
+     set-based decomposition (`modeledDecomp`, `modeledDecomp_threeSum_iff`,
      `exists_modeled_conv_reduction`, `goodBuckets_to_realConv`, and
      `hasRealConvolution_iff_hasSymmRealConv`), covering `directPairs`, `unpopPairs`,
      `badSet ω ×ˢ A`, and good-bucket `HasSymmRealConv` instances.
@@ -351,14 +351,14 @@ open Classical in
 decomposition for the concrete `modeledDecomp` procedure, not a comparison-addition runtime
 decider): combines `modeledDecomp_threeSum_iff`, `exists_modeled_conv_reduction`,
 `modeledConvReduction_full_spec`, and `hasRealConvolution_iff_hasSymmRealConv` to decompose
-`HasFinsetThreeSum A` (`#A ≤ n`) across `dec := modeledDecomp M htLow hR hL hs hn ht0 A hA` into
+`HasFinsetThreeSum A` (`#A ≤ n`) across `dec := modeledDecomp M htLow hR hs hn ht0 A hA` into
 direct/unpopular/bad-bucket pair checks plus symmetric `HasSymmRealConv` instances of domain
 parameter `Mconv = 3 * (4 * (4 * (3 * (5 * n / tLow) + 1) + 1)) + 2`. -/
 theorem modeledDecomp_to_symmRealConv_spec {n tLow R L B s K t : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s) {A : Finset ℝ} (hA : #A ≤ n) :
     let g := 5 * n / tLow
-    let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
+    let dec := modeledDecomp M htLow hR hs hn ht0 A hA
     let Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
     let Pick := Idx → Fin (s * t)
     let Mconv := 3 * (4 * (4 * (3 * g + 1) + 1)) + 2
@@ -397,7 +397,7 @@ theorem modeledDecomp_to_symmRealConv_spec {n tLow R L B s K t : ℕ} (M : ℕ)
                           (goodBucketSeq (reds inst hinst) ω pA)
                           (goodBucketSeq (reds inst hinst) ω pB)
                           (goodBucketSeq (reds inst hinst) ω pC)))))))) := by
-  have hiff := modeledDecomp_threeSum_iff M htLow hR hL hs hn ht0 hA
+  have hiff := modeledDecomp_threeSum_iff M htLow hR hs hn ht0 hA
   refine ⟨fun inst _ => exists_modeled_conv_reduction inst.modeling, fun Ps reds => ⟨?_, ?_⟩⟩
   · rintro (hdir | ⟨inst, hinst, hbr⟩)
     · exact hiff.mpr (Or.inl hdir)
@@ -611,14 +611,13 @@ theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε
     n ^ (3 * γ) * (g * g ^ (2 * β * D)) ≤ n ^ (2 - η) := by
   dsimp only
   obtain ⟨hε'0, hc1, hc2, hc3, hc4⟩ := convToInt_exponent_transfer hε0 hε1 hD hn
-  have hε'1 : ε ^ 2 / (80 * D) ≤ 1 := by rw [div_le_one (by positivity)]; nlinarith
   have hmin : min (ε ^ 2 / (80 * D)) (1 / D) = ε ^ 2 / (80 * D) :=
     min_eq_left (by
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
       have hε_sq : ε ^ 2 ≤ 1 := by nlinarith
       nlinarith)
   obtain ⟨hη0, hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr7⟩ :=
-    realToConv_exponent_transfer hε'0 hε'1 hD hn
+    realToConv_exponent_transfer hε'0 hD hn
   rw [hmin] at hη0 hr0 hr1 hr2 hr3 hr4 hr5 hr6 hr7
   have hη_eq : 4 * (ε ^ 2 / (80 * D) / 100) * (ε ^ 2 / (80 * D) / 100) / 4 =
       ε ^ 4 / (64000000 * D ^ 2) := by ring
@@ -708,10 +707,10 @@ hypothesis of [FischerPolakSchmidt2026], Corollary 1.2, p. 2; numerical inequali
 certified comparison-addition runtime implication):
 combining `realExactTriangle_to_conv_exponent` (`3 - ε ↦ 2 - ε / 2`) with
 `realToConv_exponent_transfer` (`2 - ε / 2 ↦ 2 - (min (ε / 2) (1 / D)) ^ 2 / 10000`), for any
-real `ε ∈ (0, 2]`, degree `D ≥ 1`, and `n ≥ 1`, each chosen Stage-1 work term (including the
+real `ε > 0`, degree `D ≥ 1`, and `n ≥ 1`, each chosen Stage-1 work term (including the
 `⌈1 / γ⌉₊` scale-level slack and the degree-`D` Lemma 3.9 / LLL term) is bounded by
 `n ^ (2 - α)`. -/
-theorem realExactTriangle_to_real3Sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε2 : ε ≤ 2)
+theorem realExactTriangle_to_real3Sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε)
     (hD : 1 ≤ D) {n : ℝ} (hn : 1 ≤ n) :
     let ε' : ℝ := ε / 2
     let ε₀ : ℝ := min ε' (1 / D)
@@ -734,7 +733,7 @@ theorem realExactTriangle_to_real3Sum_exponent_transfer {ε D : ℝ} (hε0 : 0 <
   dsimp only
   have hconv := realExactTriangle_to_conv_exponent (ε := ε) (by linarith : 0 < n)
   obtain ⟨hα0, h0, h1, h2, h3, h4, h5, h6, h7⟩ :=
-    realToConv_exponent_transfer (ε := ε / 2) (D := D) (by linarith) (by linarith) hD hn
+    realToConv_exponent_transfer (ε := ε / 2) (D := D) (by linarith) hD hn
   exact ⟨hα0, hconv, h0, h1, h2, h3, h4, h5, h6, h7⟩
 
 /-! ### Inline Non-Vacuity & Boundary Examples -/
@@ -781,7 +780,7 @@ private example :
       (card_insert_le _ _).trans (Nat.succ_le_succ ((card_insert_le _ _).trans (by simp)))
     let g : ℕ := 5 * 3 / 1
     let dec := modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 1
-      le_rfl le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
+      le_rfl le_rfl le_rfl (by norm_num) (by norm_num) A hA
     let Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
     let Pick := Idx → Fin (2 * 1)
     let Mconv : ℕ := 3 * (4 * (4 * (3 * g + 1) + 1)) + 2
@@ -808,7 +807,7 @@ private example :
                         (goodBucketSeq (reds inst hinst) ω pC))))))) := by
   intro A hA g dec Idx Pick Mconv
   have hspec := modeledDecomp_to_symmRealConv_spec (n := 3) (tLow := 1) (R := 1) (L := 1)
-    (B := 3) (s := 2) (K := 1) (t := 1) 1 le_rfl le_rfl le_rfl le_rfl (by norm_num)
+    (B := 3) (s := 2) (K := 1) (t := 1) 1 le_rfl le_rfl le_rfl (by norm_num)
     (by norm_num) hA
   exact ⟨hspec.1, fun Ps reds =>
     (hspec.2 Ps reds).2 ⟨-1, by simp [A], 0, by simp [A], 1, by simp [A], by norm_num⟩⟩
@@ -819,6 +818,6 @@ private example :
   ⟨(realToInt_3sum_exponent_transfer (ε := 1) (D := 1) (n := 2)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)).1,
     (realExactTriangle_to_real3Sum_exponent_transfer (ε := 1) (D := 9) (n := 2)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)).1⟩
+      (by norm_num) (by norm_num) (by norm_num)).1⟩
 
 end Cslib.Algorithms.ThreeSum.RealToInt

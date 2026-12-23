@@ -531,13 +531,13 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
 
 /-- **Supporting algebraic exponent inequalities for Stage 1** (a step of [FischerPolakSchmidt2026],
 Theorem 4.1, pp. 20, 24; numerical inequalities on chosen work terms, not a comparison-addition
-runtime bound): for real `ε ∈ (0, 1]`, degree `D ≥ 1`, and `n ≥ 1`, setting
+runtime bound): for real `ε > 0`, degree `D ≥ 1`, and `n ≥ 1`, setting
 `ε₀ = min ε (1 / D)`, `γ = ε₀ / 100`, `δ = 4 * γ`, `β = ε₀ / 8`, and `α = δ * γ / 4`
 (`= ε₀ ^ 2 / 10000`, leaving slack for integer scale-level count `L = ⌈1 / γ⌉₊`), every chosen
 Lemma 4.3 + Lemma 4.4 work term with `g = n ^ (1 - δ / 2)` and `s = n ^ δ` (including the
 degree-`D` Lemma 3.9 / LLL term `n ^ (3 * γ) * (g * g ^ (2 * β * D))`) is bounded by
 `n ^ (2 - α)`. -/
-theorem realToConv_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hD : 1 ≤ D)
+theorem realToConv_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hD : 1 ≤ D)
     {n : ℝ} (hn : 1 ≤ n) :
     let ε₀ : ℝ := min ε (1 / D)
     let γ : ℝ := ε₀ / 100
@@ -560,7 +560,7 @@ theorem realToConv_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤
   have hD_pos : 0 < D := by linarith
   have hε₀_pos : 0 < ε₀ := lt_min hε0 (div_pos one_pos hD_pos)
   have hε₀_le_ε : ε₀ ≤ ε := min_le_left _ _
-  have hε₀_le1 : ε₀ ≤ 1 := hε₀_le_ε.trans hε1
+  have hε₀_le1 : ε₀ ≤ 1 := (min_le_right _ _).trans ((div_le_one hD_pos).mpr hD)
   have hε₀_D : ε₀ * D ≤ 1 := (le_div_iff₀ hD_pos).mp (min_le_right _ _)
   have hn0 : 0 ≤ n := by linarith
   have hn_pos : 0 < n := by linarith
@@ -690,7 +690,14 @@ private example :
 `D`-scaled LLL conjunct) and at `ε = 99 / 100, D = 1, n = 2` (verifying `⌈1 / γ⌉₊ = 102` and the
 integer-level slack bound). -/
 private example :
-    (0 : ℝ) < (4 * (min (1 : ℝ) (1 / 9) / 100)) * (min (1 : ℝ) (1 / 9) / 100) / 4 ∧
+    let ε₀ : ℝ := min (1 : ℝ) (1 / 9)
+    let γ : ℝ := ε₀ / 100
+    let δ : ℝ := 4 * γ
+    let β : ℝ := ε₀ / 8
+    let α : ℝ := δ * γ / 4
+    let g : ℝ := (2 : ℝ) ^ (1 - δ / 2)
+    0 < α ∧
+    (2 : ℝ) ^ (3 * γ) * (g * g ^ (2 * β * (9 : ℝ))) ≤ (2 : ℝ) ^ (2 - α) ∧
     (⌈1 / (min (99 / 100 : ℝ) (1 / 1) / 100)⌉₊ = 102) ∧
     (2 : ℝ) ^ (2 - 4 * (min (99 / 100 : ℝ) (1 / 1) / 100) / (2 * (102 : ℝ))) ≤
       (2 : ℝ) ^ (2 - 4 * (min (99 / 100 : ℝ) (1 / 1) / 100) *
@@ -699,11 +706,11 @@ private example :
     rw [show min (99 / 100 : ℝ) (1 / 1) = 99 / 100 by norm_num]
     rw [Nat.ceil_eq_iff (by norm_num)]
     norm_num
-  have h9 := realToConv_exponent_transfer (ε := 1) (D := 9) (by norm_num) (by norm_num)
+  have h9 := realToConv_exponent_transfer (ε := 1) (D := 9) (by norm_num)
     (by norm_num) (n := 2) (by norm_num)
-  have h99 := realToConv_exponent_transfer (ε := 99 / 100) (D := 1) (by norm_num) (by norm_num)
+  have h99 := realToConv_exponent_transfer (ε := 99 / 100) (D := 1) (by norm_num)
     (by norm_num) (n := 2) (by norm_num)
-  refine ⟨h9.1, hceil, ?_⟩
+  refine ⟨h9.1, h9.2.2.2.2.2.2.2.2, hceil, ?_⟩
   have h2 := h99.2.1
   rwa [hceil] at h2
 
