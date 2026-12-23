@@ -65,7 +65,8 @@ private theorem minWorkAlloc_sample3x4 : minWorkAlloc sample3x4 = ![0, 0, 0, 1] 
 private theorem secondLowestTime_sample3x4_one_three : secondLowestTime sample3x4 1 3 = 7 := by
   refine le_antisymm ((secondLowestTime_le_of_ne sample3x4 (k := 2) (by decide) 3).trans
     (by norm_num [sample3x4])) (le_secondLowestTime_iff.mpr fun k hk => ?_)
-  (fin_cases k <;> simp_all [sample3x4]); norm_num
+  fin_cases k <;> simp_all [sample3x4]
+  norm_num
 
 /-- Under `minWorkMechanism` on `sample3x4`, machine `0` has load `6`, receives second-price
 compensation `2 + 5 + 3 = 10`, and earns positive utility `4`; machine `1` has load `4`, receives
@@ -167,7 +168,7 @@ example :
   have hpivot : excludingPivot (1 : Fin 3) (schedulingProfile t') =
       excludingPivot (1 : Fin 3) (schedulingProfile sample3x4) := by
     rw [schedulingProfile_update, excludingPivot_update]
-  obtain ⟨f, h, hf_max, -, hmech⟩ :=
+  obtain ⟨f, _, hf_max, -, hmech⟩ :=
     exists_groves_eq_minWorkMechanism (Machine := Fin 3) (Job := Fin 4)
   have hf_alloc : ∀ t : Fin 3 → Fin 4 → ℝ, f (schedulingProfile t) = minWorkAlloc t :=
     fun t => congrFun (congrArg Scheduling.Mechanism.alloc hmech) t
@@ -185,10 +186,12 @@ example :
       fin_cases k <;> simp_all [sample3x4]
     · refine le_antisymm ((secondLowestTime_le_of_ne sample3x4 (k := 0) (by decide) 1).trans
         (by norm_num [sample3x4])) (le_secondLowestTime_iff.mpr fun k hk => ?_)
-      (fin_cases k <;> simp_all [sample3x4]); norm_num
+      fin_cases k <;> simp_all [sample3x4]
+      norm_num
     · refine le_antisymm ((secondLowestTime_le_of_ne sample3x4 (k := 0) (by decide) 2).trans
         (by norm_num [sample3x4])) (le_secondLowestTime_iff.mpr fun k hk => ?_)
-      (fin_cases k <;> simp_all [sample3x4]); norm_num
+      fin_cases k <;> simp_all [sample3x4]
+      norm_num
     · simp at hj
   have hpay_base := groves_payment_schedulingProfile hf_max sample3x4 1
   have hpay_upd := groves_payment_schedulingProfile hf_max t' 1
@@ -236,6 +239,15 @@ example :
     Finset.sum_filter, Fin.sum_univ_four]
   norm_num [sample3x4]
   linarith
+
+/-- `groves_payment_schedulingProfile` requires only `[DecidableEq Machine]` (no `LinearOrder`),
+so it applies directly on an unordered product machine type such as `Fin 2 × Fin 2`. -/
+example {f : (Fin 2 × Fin 2 → (Fin 3 → Fin 2 × Fin 2) → ℝ) → (Fin 3 → Fin 2 × Fin 2)}
+    (hf : Cslib.GameTheory.Mechanism.IsWelfareMaximizing f)
+    (t : Fin 2 × Fin 2 → Fin 3 → ℝ) (i : Fin 2 × Fin 2) :
+    -(Cslib.GameTheory.Mechanism.groves f excludingPivot).payment (schedulingProfile t) i =
+      ∑ j with f (schedulingProfile t) j = i, secondLowestTime t i j :=
+  groves_payment_schedulingProfile hf t i
 
 /-! ### 2. Concrete `n`-approximation tightness witness for `MinWork` -/
 

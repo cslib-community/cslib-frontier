@@ -678,11 +678,14 @@ theorem minWorkMechanism_pay_nonneg [LinearOrder Machine] [Fintype Machine] [Non
 
 section MinWorkIsGroves
 
+section GrovesPayment
+
+variable [Fintype Machine] [DecidableEq Machine] [Nontrivial Machine] [Fintype Job]
+
 /-- Machine-excluding Clarke pivot on `Job → Machine`: the maximum welfare
 `max_{σ : Job → Finset.univ.erase i} ∑_{k ≠ i} B k σ` attainable by scheduling all jobs without
 machine `i`. -/
-@[expose] noncomputable def excludingPivot [Fintype Machine] [DecidableEq Machine]
-    [Nontrivial Machine] [Fintype Job] (i : Machine)
+@[expose] noncomputable def excludingPivot (i : Machine)
     (B : Machine → (Job → Machine) → ℝ) : ℝ :=
   letI := Classical.decEq Job
   have : Nonempty (Job → ↥(Finset.univ.erase i)) :=
@@ -693,16 +696,13 @@ machine `i`. -/
       ∑ k ∈ Finset.univ.erase i, B k (fun j => (σ j).val)
 
 /-- The pivot term excluding `m` ignores `m`'s own bid. -/
-theorem excludingPivot_update [Fintype Machine] [DecidableEq Machine]
-    [Nontrivial Machine] [Fintype Job] (m : Machine) (B : Machine → (Job → Machine) → ℝ)
+theorem excludingPivot_update (m : Machine) (B : Machine → (Job → Machine) → ℝ)
     (v : (Job → Machine) → ℝ) :
     excludingPivot m (Function.update B m v) = excludingPivot m B := by
   unfold excludingPivot
   exact Finset.sup'_congr _ rfl fun σ _ =>
     Finset.sum_apply_update_of_notMem (Finset.notMem_erase m Finset.univ)
       (fun _ (bid : (Job → Machine) → ℝ) => bid fun j => (σ j).val) B v
-
-variable [LinearOrder Machine] [Fintype Machine] [Nontrivial Machine] [Fintype Job]
 
 omit [Nontrivial Machine] in
 private theorem sum_other_schedulingProfile (t : Machine → Job → ℝ) (i : Machine)
@@ -769,27 +769,25 @@ theorem groves_payment_schedulingProfile
   simp only [GameTheory.Mechanism.groves, excludingPivot_schedulingProfile,
     sum_other_schedulingProfile]
   set σ := f (schedulingProfile t)
-  have hmax : totalWork t σ ≤ totalWork t (minWorkAlloc t) := by
-    have hw := hf (schedulingProfile t) (minWorkAlloc t)
-    rw [welfare_schedulingProfile, welfare_schedulingProfile] at hw
-    linarith
-  have hptwise : ∀ j : Job, t (σ j) j = t (minWorkAlloc t j) j := by
-    intro j
-    by_contra hne
-    have hlt : t (minWorkAlloc t j) j < t (σ j) j :=
-      (minWorkAlloc_le t j (σ j)).lt_of_ne (Ne.symm hne)
-    have hstrict : totalWork t (minWorkAlloc t) < totalWork t σ :=
-      Finset.sum_lt_sum (fun l _ => minWorkAlloc_le t l (σ l)) ⟨j, Finset.mem_univ j, hlt⟩
-    linarith
+  have hopt : ∀ j k, t (σ j) j ≤ t k j := fun j k => by
+    have := Classical.decEq Job
+    have hw := hf (schedulingProfile t) (Function.update σ j k)
+    rw [welfare_schedulingProfile, welfare_schedulingProfile, neg_le_neg_iff, totalWork, totalWork,
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ j),
+      Finset.sum_apply_update_of_mem (Finset.mem_univ j) (fun l m => t m l) σ k] at hw
+    exact le_of_add_le_add_right hw
   have hother_eq : ∀ j, σ j ≠ i → secondLowestTime t i j = t (σ j) j := fun j hne =>
     le_antisymm (secondLowestTime_le_of_ne t hne j)
-      (le_secondLowestTime_iff.mpr fun k _ => (hptwise j).trans_le (minWorkAlloc_le t j k))
+      (le_secondLowestTime_iff.mpr fun k _ => hopt j k)
   linarith [sum_secondLowestTime_eq hother_eq]
+
+end GrovesPayment
 
 /-- **`minWorkMechanism` is a Groves VCG mechanism**: there exists a welfare-maximizing outcome rule
 `f` and agent-independent pivot `h` on `Job → Machine` whose pullback `ofGeneralMechanism (groves f
 h)` equals `minWorkMechanism`. -/
-theorem exists_groves_eq_minWorkMechanism :
+theorem exists_groves_eq_minWorkMechanism [LinearOrder Machine] [Fintype Machine]
+    [Nontrivial Machine] [Fintype Job] :
     ∃ (f : (Machine → (Job → Machine) → ℝ) → (Job → Machine))
       (h : Machine → (Machine → (Job → Machine) → ℝ) → ℝ),
       GameTheory.Mechanism.IsWelfareMaximizing f ∧
