@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.NCodes
-public import CslibFrontier.Computability.Languages.Code.RegularPSCodes
+public import CslibFrontier.Computability.Languages.Code.RegularTransMonoid
 
 /-!
 # Deciding 2-codes for regular languages
