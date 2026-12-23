@@ -58,15 +58,10 @@ together with native multi-tape Turing-machine `ComputableInPolyTime` routines c
   `Cslib.Crypto.mem_intLattice_scaledDualBasis_iff`,
   `Cslib.Crypto.mem_dual_intLattice_scaledDualBasis_iff`: algebraic and lattice identities for
   `scaledDualBasis` and its dual.
-* `Cslib.Crypto.coe_scaledDualEquiv_apply`, `Cslib.Crypto.coe_scaledDualEquiv_symm_apply`,
-  `Cslib.Crypto.coe_dualScaledDualEquiv_apply`, `Cslib.Crypto.coe_dualScaledDualEquiv_symm_apply`:
-  coercion interface for the scaled dual equivalences.
-* `Cslib.Crypto.norm_scaledDualEquiv`, `Cslib.Crypto.norm_dualScaledDualEquiv`,
-  `Cslib.Crypto.minimum_intLattice_scaledDualBasis`,
+* `Cslib.Crypto.minimum_intLattice_scaledDualBasis`,
   `Cslib.Crypto.minimum_dual_intLattice_scaledDualBasis`,
   `Cslib.Crypto.covolume_intLattice_scaledDualBasis`,
-  `Cslib.Crypto.covolume_dual_intLattice_scaledDualBasis`: norm, first-minimum, and covolume
-  scaling laws.
+  `Cslib.Crypto.covolume_dual_intLattice_scaledDualBasis`: first-minimum and covolume scaling laws.
 * `Cslib.Crypto.gaussianMass_intLattice_scaledDualBasis`,
   `Cslib.Crypto.gaussianMass_dual_intLattice_scaledDualBasis`,
   `Cslib.Crypto.smoothingParameter_intLattice_scaledDualBasis`,
@@ -94,9 +89,18 @@ together with native multi-tape Turing-machine `ComputableInPolyTime` routines c
   `Cslib.Crypto.computableInPolyTime_scaleBDDInputToDual`: exact soundness and native multi-tape
   Turing-machine `ComputableInPolyTime` certificates.
 
+## Implementation notes
+
+Because `Cslib.Crypto.scaledDualEquiv` and `Cslib.Crypto.dualScaledDualEquiv` are not `@[expose]`,
+their underlying vectors are exposed through the `@[simp]` coercion interface lemmas
+`Cslib.Crypto.coe_scaledDualEquiv_apply`, `Cslib.Crypto.coe_scaledDualEquiv_symm_apply`,
+`Cslib.Crypto.coe_dualScaledDualEquiv_apply`, and `Cslib.Crypto.coe_dualScaledDualEquiv_symm_apply`.
+
 ## References
 
-Cited as general background on lattice dual scaling in worst-case to average-case reductions:
+Cited as general background on lattice dual scaling in worst-case to average-case reductions (this
+module is an independent finite-parameter formulation and claims no specific theorem-level
+correspondence):
 
 * [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
   Measures*][MicciancioRegev2007]
@@ -109,7 +113,9 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability
-open Cslib.Circuits.Rational Module ProbabilityTheory ZLattice
+open Cslib.Circuits.Rational Module ZLattice
+open Cslib.ForMathlib.ZLattice (smulSubmoduleEquiv gaussianMass_smul_eq
+  discreteGaussian_map_smul_eq discreteGaussian_map_symm_smul_eq)
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open scoped _root_.Matrix BigOperators ENNReal Pointwise RealInnerProductSpace IntTable BDDInput
 
@@ -119,8 +125,9 @@ section Algebraic
 
 variable {n : ℕ}
 
-/-- Exact integer scaled dual basis `B.adjugateᵀ = det(B) · (B⁻¹)ᵀ` for any square integer matrix
-`B`. When `B.det ≠ 0`, its columns generate `(B.det : ℝ) • (intLattice B)*`. -/
+/-- Exact integer scaled dual basis `B.adjugateᵀ` of a square integer matrix `B`. When
+`B.det ≠ 0`, it equals `det(B) · (B⁻¹)ᵀ` over `ℝ` (or `ℚ`), and its columns generate
+`(B.det : ℝ) • (intLattice B)*`. -/
 @[expose] def scaledDualBasis (B : Matrix (Fin n) (Fin n) ℤ) : Matrix (Fin n) (Fin n) ℤ :=
   B.adjugateᵀ
 
@@ -138,14 +145,10 @@ theorem det_scaledDualBasis_ne_zero {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det
 /-- Over `ℝ`, the scaled dual basis equals `B.det • (matR B)⁻¹ᵀ`. -/
 theorem matR_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     matR (scaledDualBasis B) = (B.det : ℝ) • (matR B)⁻¹ᵀ := by
-  have hunit : IsUnit (matR B).det := by
-    rw [isUnit_iff_ne_zero, show (matR B).det = (B.det : ℝ) from
-      ((Int.castRingHom ℝ).map_det B).symm]
-    exact Int.cast_ne_zero.mpr hB
   have hadj : (matR B).adjugate = (B.det : ℝ) • (matR B)⁻¹ := by
     calc
       (matR B).adjugate = ((matR B)⁻¹ * matR B) * (matR B).adjugate := by
-        rw [Matrix.nonsing_inv_mul _ hunit, Matrix.one_mul]
+        rw [matR_inv_mul hB, Matrix.one_mul]
       _ = (matR B)⁻¹ * (matR B * (matR B).adjugate) := Matrix.mul_assoc _ _ _
       _ = (B.det : ℝ) • (matR B)⁻¹ := by
         rw [Matrix.mul_adjugate, show (matR B).det = (B.det : ℝ) from
@@ -225,18 +228,6 @@ theorem mem_dual_intLattice_scaledDualBasis_iff {B : Matrix (Fin n) (Fin n) ℤ}
   exact ⟨fun ⟨u, hu, huv⟩ => by rwa [← huv, smul_inv_smul₀ hd],
     fun hv => ⟨(B.det : ℝ) • v, hv, inv_smul_smul₀ hd v⟩⟩
 
-private noncomputable def smulSubmoduleEquiv {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (L M : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (hLM : M = a • L) : L ≃+ M where
-  toFun v := ⟨a • (v : E), hLM ▸ Submodule.smul_mem_pointwise_smul (v : E) a L v.property⟩
-  invFun w := ⟨a⁻¹ • (w : E), by
-    have hw : (w : E) ∈ a • L := hLM ▸ w.property
-    rw [Submodule.mem_smul_pointwise_iff_exists] at hw
-    obtain ⟨u, hu, huw⟩ := hw
-    rwa [← huw, inv_smul_smul₀ ha]⟩
-  left_inv v := Subtype.ext (inv_smul_smul₀ ha (v : E))
-  right_inv w := Subtype.ext (smul_inv_smul₀ ha (w : E))
-  map_add' _ _ := Subtype.ext (smul_add a _ _)
-
 /-- Additive isomorphism `(intLattice B)* ≃+ intLattice (scaledDualBasis B)` multiplying by
 `(B.det : ℝ)`. -/
 noncomputable def scaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
@@ -296,20 +287,6 @@ section Transport
 
 variable {n : ℕ}
 
-/-- `scaledDualEquiv` scales Euclidean norms by `|(B.det : ℝ)|`. -/
-theorem norm_scaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
-    (w : LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)) :
-    ‖(scaledDualEquiv hB w : EuclideanSpace ℝ (Fin n))‖ =
-      |(B.det : ℝ)| * ‖(w : EuclideanSpace ℝ (Fin n))‖ := by
-  rw [coe_scaledDualEquiv_apply, norm_smul, Real.norm_eq_abs]
-
-/-- `dualScaledDualEquiv` scales Euclidean norms by `|(B.det : ℝ)|⁻¹`. -/
-theorem norm_dualScaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
-    (v : intLattice B) :
-    ‖(dualScaledDualEquiv hB v : EuclideanSpace ℝ (Fin n))‖ =
-      |(B.det : ℝ)|⁻¹ * ‖(v : EuclideanSpace ℝ (Fin n))‖ := by
-  rw [coe_dualScaledDualEquiv_apply, norm_smul, Real.norm_eq_abs, abs_inv]
-
 /-- First minimum scaling: `λ₁(intLattice (scaledDualBasis B)) = |det B| · λ₁((intLattice B)*)`. -/
 theorem minimum_intLattice_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     ZLattice.minimum (intLattice (scaledDualBasis B)) =
@@ -344,28 +321,6 @@ theorem covolume_dual_intLattice_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ
     isZLattice_intLattice (det_scaledDualBasis_ne_zero hB)
   rw [ZLattice.covolume_dualSubmodule, covolume_intLattice_scaledDualBasis hB]
 
-private theorem gaussianWeight_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    {a r : ℝ} (ha : a ≠ 0) (x : E) :
-    gaussianWeight (|a| * r) (a • x) = gaussianWeight r x := by
-  unfold gaussianWeight
-  rw [norm_smul, Real.norm_eq_abs, mul_pow, mul_pow]
-  by_cases hr : r = 0
-  · simp [hr]
-  · have hsq : |a| ^ 2 ≠ 0 := pow_ne_zero 2 (abs_ne_zero.mpr ha)
-    congr 1
-    field_simp [hsq, hr]
-
-private theorem gaussianMass_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (L M : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (e : L ≃+ M)
-    (he : ∀ v : L, (e v : E) = a • (v : E)) (r : ℝ) (c : E) :
-    ZLattice.gaussianMass M (|a| * r) (a • c) = ZLattice.gaussianMass L r c := by
-  unfold ZLattice.gaussianMass
-  rw [← e.toEquiv.tsum_eq]
-  refine tsum_congr fun v => ?_
-  change gaussianWeight (|a| * r) ((e v : E) - a • c) = gaussianWeight r ((v : E) - c)
-  rw [he v, ← smul_sub]
-  exact gaussianWeight_smul_eq ha ((v : E) - c)
-
 /-- Shifted Gaussian mass scaling on `intLattice (scaledDualBasis B)` at width `|det B| * r` and
 center `det B • c`. -/
 theorem gaussianMass_intLattice_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
@@ -375,7 +330,7 @@ theorem gaussianMass_intLattice_scaledDualBasis {B : Matrix (Fin n) (Fin n) ℤ}
       ZLattice.gaussianMass
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B))
         r c :=
-  gaussianMass_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB)
+  gaussianMass_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB).toEquiv
     (coe_scaledDualEquiv_apply hB) r c
 
 /-- Shifted Gaussian mass scaling on `(intLattice (scaledDualBasis B))*` at width `r / |det B|` and
@@ -389,7 +344,7 @@ theorem gaussianMass_dual_intLattice_scaledDualBasis {B : Matrix (Fin n) (Fin n)
       ZLattice.gaussianMass (intLattice B) r c := by
   rw [← inv_mul_eq_div, ← abs_inv]
   exact gaussianMass_smul_eq _ _ (inv_ne_zero (Int.cast_ne_zero.mpr hB))
-    (dualScaledDualEquiv hB) (coe_dualScaledDualEquiv_apply hB) r c
+    (dualScaledDualEquiv hB).toEquiv (coe_dualScaledDualEquiv_apply hB) r c
 
 /-- Smoothing-parameter scaling:
 `η_ε(intLattice (scaledDualBasis B)) = |det B| * η_ε((intLattice B)*)` for every `ε > 0`. -/
@@ -423,43 +378,6 @@ theorem smoothingParameter_dual_intLattice_scaledDualBasis {B : Matrix (Fin n) (
   rw [dual_intLattice_scaledDualBasis_eq hB,
     ZLattice.smoothingParameter_smul _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) hε, abs_inv]
 
-private theorem discreteGaussian_map_smul_eq {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] (L M : Submodule ℤ E)
-    [DiscreteTopology L] [DiscreteTopology M] {a : ℝ} (ha : a ≠ 0) (e : L ≃+ M)
-    (he : ∀ v : L, (e v : E) = a • (v : E)) {r : ℝ} (hr : 0 < r) (c : E) :
-    (ZLattice.discreteGaussian L r hr c).map e =
-      ZLattice.discreteGaussian M (|a| * r) (mul_pos (abs_pos.mpr ha) hr) (a • c) := by
-  classical
-  ext w
-  rw [PMF.map_apply]
-  rw [tsum_eq_single (e.symm w)]
-  · simp only [AddEquiv.apply_symm_apply, ↓reduceIte, ZLattice.discreteGaussian_apply,
-      gaussianMass_smul_eq L M ha e he r c]
-    have hw : (w : E) = a • ((e.symm w : L) : E) := by
-      simpa only [AddEquiv.apply_symm_apply] using he (e.symm w)
-    rw [hw, ← smul_sub, gaussianWeight_smul_eq ha]
-  · intro v hv
-    exact ite_eq_right fun h => hv ((e.symm_apply_apply v).symm.trans (congrArg e.symm h.symm))
-
-private theorem discreteGaussian_map_symm_smul_eq {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] (L M : Submodule ℤ E)
-    [DiscreteTopology L] [DiscreteTopology M] {a : ℝ} (ha : a ≠ 0) (e : L ≃+ M)
-    (he : ∀ v : L, (e v : E) = a • (v : E)) {r : ℝ} (hr : 0 < r) (c : E) :
-    (ZLattice.discreteGaussian M (|a| * r) (mul_pos (abs_pos.mpr ha) hr) (a • c)).map e.symm =
-      ZLattice.discreteGaussian L r hr c := by
-  rw [← discreteGaussian_map_smul_eq L M ha e he hr c, PMF.map_comp]
-  have hcomp : ((e.symm : M → L) ∘ (e : L → M)) = id := funext e.symm_apply_apply
-  rw [hcomp, PMF.map_id]
-
-private theorem closeTo_map_symm_iff_of_map {α β : Type*} (e : α ≃ β) {μ : PMF β}
-    {ν : PMF α} {ν' : PMF β} (h : ν.map e = ν') (ε : ℝ≥0∞) :
-    CloseTo (μ.map e.symm) ν ε ↔ CloseTo μ ν' ε := by
-  refine ⟨fun h1 => ?_, fun h2 => ?_⟩
-  · have hcomp1 : ((e : α → β) ∘ (e.symm : β → α)) = id := funext e.apply_symm_apply
-    simpa only [PMF.map_comp, hcomp1, PMF.map_id, h] using h1.map e
-  · have hcomp2 : ((e.symm : β → α) ∘ (e : α → β)) = id := funext e.symm_apply_apply
-    simpa only [← h, PMF.map_comp, hcomp2, PMF.map_id] using h2.map e.symm
-
 /-- Pushforward of the dual discrete Gaussian under `scaledDualEquiv` is the discrete Gaussian on
 `intLattice (scaledDualBasis B)` at width `|det B| * r` and center `det B • c`. -/
 theorem discreteGaussian_map_scaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
@@ -472,7 +390,7 @@ theorem discreteGaussian_map_scaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ} (h
       ZLattice.discreteGaussian (intLattice (scaledDualBasis B))
         (|(B.det : ℝ)| * r) (mul_pos (abs_pos.mpr (Int.cast_ne_zero.mpr hB)) hr)
         ((B.det : ℝ) • c) :=
-  discreteGaussian_map_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB)
+  discreteGaussian_map_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB).toEquiv
     (coe_scaledDualEquiv_apply hB) hr c
 
 /-- Pulling back a discrete Gaussian on `intLattice (scaledDualBasis B)` at width `|det B| * r`
@@ -487,7 +405,7 @@ theorem discreteGaussian_map_scaledDualEquiv_symm {B : Matrix (Fin n) (Fin n) �
       ZLattice.discreteGaussian
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B))
         r hr c :=
-  discreteGaussian_map_symm_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB)
+  discreteGaussian_map_symm_smul_eq _ _ (Int.cast_ne_zero.mpr hB) (scaledDualEquiv hB).toEquiv
     (coe_scaledDualEquiv_apply hB) hr c
 
 /-- Pushforward of `discreteGaussian (intLattice B) r c` under `dualScaledDualEquiv` is the
@@ -505,7 +423,7 @@ theorem discreteGaussian_map_dualScaledDualEquiv {B : Matrix (Fin n) (Fin n) ℤ
         (r / |(B.det : ℝ)|) (div_pos hr (abs_pos.mpr (Int.cast_ne_zero.mpr hB)))
         ((B.det : ℝ)⁻¹ • c) := by
   convert discreteGaussian_map_smul_eq _ _ (inv_ne_zero (Int.cast_ne_zero.mpr hB))
-    (dualScaledDualEquiv hB) (coe_dualScaledDualEquiv_apply hB) hr c using 2
+    (dualScaledDualEquiv hB).toEquiv (coe_dualScaledDualEquiv_apply hB) hr c using 2
   rw [abs_inv, inv_mul_eq_div]
 
 /-- Pulling back a discrete Gaussian on `(intLattice (scaledDualBasis B))*` at width `r / |det B|`
@@ -522,11 +440,17 @@ theorem discreteGaussian_map_dualScaledDualEquiv_symm {B : Matrix (Fin n) (Fin n
         (r / |(B.det : ℝ)|) (div_pos hr (abs_pos.mpr (Int.cast_ne_zero.mpr hB)))
         ((B.det : ℝ)⁻¹ • c)).map (dualScaledDualEquiv hB).symm =
       ZLattice.discreteGaussian (intLattice B) r hr c := by
-  rw [← discreteGaussian_map_dualScaledDualEquiv hB hr c, PMF.map_comp]
-  have hcomp : (((dualScaledDualEquiv hB).symm : _ → intLattice B) ∘
-      (dualScaledDualEquiv hB : intLattice B → _)) = id :=
-    funext (dualScaledDualEquiv hB).symm_apply_apply
-  rw [hcomp, PMF.map_id]
+  convert discreteGaussian_map_symm_smul_eq _ _ (inv_ne_zero (Int.cast_ne_zero.mpr hB))
+    (dualScaledDualEquiv hB).toEquiv (coe_dualScaledDualEquiv_apply hB) hr c using 3
+  · rfl
+  · rw [abs_inv, inv_mul_eq_div]
+
+private theorem closeTo_map_symm_iff {α β : Type*} (e : α ≃ β) {μ : PMF β} {ν : PMF α}
+    {ε : ℝ≥0∞} :
+    CloseTo (μ.map e.symm) ν ε ↔ CloseTo μ (ν.map e) ε := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · simpa only [PMF.map_comp, Equiv.self_comp_symm, PMF.map_id] using h.map e
+  · simpa only [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id] using h.map e.symm
 
 /-- Statistical-closeness transport for an approximate sampler `μ` on
 `intLattice (scaledDualBasis B)` at width `|det B| * r` vs. `(intLattice B)*` at width `r`. -/
@@ -544,9 +468,9 @@ theorem closeTo_map_scaledDualEquiv_symm_iff {B : Matrix (Fin n) (Fin n) ℤ} (h
         (ZLattice.discreteGaussian (intLattice (scaledDualBasis B))
           (|(B.det : ℝ)| * r) (mul_pos (abs_pos.mpr (Int.cast_ne_zero.mpr hB)) hr)
           ((B.det : ℝ) • c))
-        ε :=
-  closeTo_map_symm_iff_of_map (scaledDualEquiv hB).toEquiv
-    (discreteGaussian_map_scaledDualEquiv hB hr c) ε
+        ε := by
+  rw [← discreteGaussian_map_scaledDualEquiv hB hr c]
+  exact closeTo_map_symm_iff (scaledDualEquiv hB).toEquiv
 
 /-- Double-dual statistical-closeness transport for an approximate sampler `μ` on
 `(intLattice (scaledDualBasis B))*` at width `r / |det B|` vs. `intLattice B` at width `r`. -/
@@ -566,35 +490,9 @@ theorem closeTo_map_dualScaledDualEquiv_symm_iff {B : Matrix (Fin n) (Fin n) ℤ
             (intLattice (scaledDualBasis B)))
           (r / |(B.det : ℝ)|) (div_pos hr (abs_pos.mpr (Int.cast_ne_zero.mpr hB)))
           ((B.det : ℝ)⁻¹ • c))
-        ε :=
-  closeTo_map_symm_iff_of_map (dualScaledDualEquiv hB).toEquiv
-    (discreteGaussian_map_dualScaledDualEquiv hB hr c) ε
-
-private theorem bdd_isSolution_smul_iff {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (L : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (d : ℝ) (t w : E) :
-    BDD.IsSolution (a • L) (|a| * d) (a • t) (a • w) ↔ BDD.IsSolution L d t w := by
-  have habs : 0 < |a| := abs_pos.mpr ha
-  have hmem : a • w ∈ a • L ↔ w ∈ L := by
-    rw [Submodule.mem_smul_pointwise_iff_exists]
-    exact ⟨fun ⟨u, hu, huw⟩ => by
-      have h : u = w := by rw [← inv_smul_smul₀ ha u, huw, inv_smul_smul₀ ha]
-      rwa [← h],
-      fun hw => ⟨w, hw, rfl⟩⟩
-  have hdist : ‖a • t - a • w‖ ≤ |a| * d ↔ ‖t - w‖ ≤ d := by
-    rw [← smul_sub, norm_smul, Real.norm_eq_abs, mul_le_mul_iff_right₀ habs]
-  exact ⟨fun h => ⟨hmem.mp h.mem, hdist.mp h.dist_le⟩,
-    fun h => ⟨hmem.mpr h.mem, hdist.mpr h.dist_le⟩⟩
-
-private theorem bdd_isValidInstance_smul_iff {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (L : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (d : ℝ) (t : E) :
-    BDD.IsValidInstance (a • L) (|a| * d) (a • t) ↔ BDD.IsValidInstance L d t := by
-  constructor
-  · rintro ⟨x, hx, hdist⟩
-    obtain ⟨w, hw, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
-    exact ⟨w, hw, ((bdd_isSolution_smul_iff L ha d t w).mp ⟨hx, hdist⟩).dist_le⟩
-  · rintro ⟨w, hw, hdist⟩
-    have h := (bdd_isSolution_smul_iff L ha d t w).mpr ⟨hw, hdist⟩
-    exact ⟨a • w, h.mem, h.dist_le⟩
+        ε := by
+  rw [← discreteGaussian_map_dualScaledDualEquiv hB hr c]
+  exact closeTo_map_symm_iff (dualScaledDualEquiv hB).toEquiv
 
 /-- `BDD.IsSolution` transport between `(intLattice B)*` and `intLattice (scaledDualBasis B)`. -/
 theorem bdd_isSolution_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
@@ -605,7 +503,7 @@ theorem bdd_isSolution_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.d
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B))
         d t w := by
   rw [intLattice_scaledDualBasis_eq hB]
-  exact bdd_isSolution_smul_iff _ (Int.cast_ne_zero.mpr hB) d t w
+  exact BDD.isSolution_smul_iff _ (Int.cast_ne_zero.mpr hB) d t w
 
 /-- Double-dual `BDD.IsSolution` transport between `intLattice B` and
 `(intLattice (scaledDualBasis B))*`. -/
@@ -617,7 +515,7 @@ theorem bdd_isSolution_dual_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB 
         (d / |(B.det : ℝ)|) ((B.det : ℝ)⁻¹ • t) ((B.det : ℝ)⁻¹ • v) ↔
       BDD.IsSolution (intLattice B) d t v := by
   rw [dual_intLattice_scaledDualBasis_eq hB, ← inv_mul_eq_div, ← abs_inv]
-  exact bdd_isSolution_smul_iff _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) d t v
+  exact BDD.isSolution_smul_iff _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) d t v
 
 /-- `BDD.IsValidInstance` transport between `(intLattice B)*` and
 `intLattice (scaledDualBasis B)`. -/
@@ -628,7 +526,7 @@ theorem bdd_isValidInstance_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB 
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B))
         d t := by
   rw [intLattice_scaledDualBasis_eq hB]
-  exact bdd_isValidInstance_smul_iff _ (Int.cast_ne_zero.mpr hB) d t
+  exact BDD.isValidInstance_smul_iff _ (Int.cast_ne_zero.mpr hB) d t
 
 /-- Double-dual `BDD.IsValidInstance` transport between `intLattice B` and
 `(intLattice (scaledDualBasis B))*`. -/
@@ -640,7 +538,7 @@ theorem bdd_isValidInstance_dual_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ}
         (d / |(B.det : ℝ)|) ((B.det : ℝ)⁻¹ • t) ↔
       BDD.IsValidInstance (intLattice B) d t := by
   rw [dual_intLattice_scaledDualBasis_eq hB, ← inv_mul_eq_div, ← abs_inv]
-  exact bdd_isValidInstance_smul_iff _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) d t
+  exact BDD.isValidInstance_smul_iff _ (inv_ne_zero (Int.cast_ne_zero.mpr hB)) d t
 
 /-- Search `SVP_γ` transport between `(intLattice B)*` and `intLattice (scaledDualBasis B)`. -/
 theorem svp_isSolution_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
@@ -650,10 +548,6 @@ theorem svp_isSolution_scaledDual_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.d
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B))
         w := by
   have hd : (B.det : ℝ) ≠ 0 := Int.cast_ne_zero.mpr hB
-  have hL : intLattice (scaledDualBasis B) =
-      (B.det : ℝ) •
-        LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B) :=
-    intLattice_scaledDualBasis_eq hB
   have hmem : (B.det : ℝ) • w ∈ intLattice (scaledDualBasis B) ↔
       w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B) :=
     (mem_intLattice_scaledDualBasis_iff hB _).trans (by rw [inv_smul_smul₀ hd])
@@ -707,8 +601,9 @@ reusing the certified Bird-stage algorithm `Cslib.Circuits.Rational.detRows`. -/
 def detIntTable (T : IntTable) : ℤ :=
   detRows (tabulateTable T.numRows T.numRows (rowEntry T.rows))
 
-/-- Executable integer scaled dual basis `B.adjugateᵀ` on an `IntTable`, computing entry `(i, j)`
-as the determinant of `B` with row `i` replaced by the `j`-th standard basis vector. -/
+/-- Executable integer scaled dual basis `B.adjugateᵀ` on an `IntTable` (squared to
+`T.numRows`), computing entry `(i, j)` as the determinant of `B` with row `i` replaced by the
+`j`-th standard basis vector. -/
 def scaledDualIntTable (T : IntTable) : IntTable :=
   RowTable.tabulate T.numRows T.numRows fun i j =>
     detRows (tabulateTable T.numRows T.numRows fun r c =>
@@ -738,7 +633,7 @@ theorem detIntTable_of_entry {n : ℕ} {T : IntTable} (hr : T.numRows = n)
     detIntTable (RowTable.ofMatrix B) = B.det :=
   detIntTable_of_entry rfl fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt
 
-/-- `scaledDualIntTable T` is unconditionally a well-formed `T.numRows × T.numRows` table. -/
+/-- `scaledDualIntTable T` is unconditionally a well-formed table. -/
 theorem scaledDualIntTable_wellFormed (T : IntTable) : (scaledDualIntTable T).WellFormed :=
   RowTable.wellFormed_tabulate _ _ _
 
