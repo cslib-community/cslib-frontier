@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.ParameterDependentLyapunov
+public import CslibFrontier.Foundations.Data.KernelForce
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -42,7 +44,7 @@ factorization is exact.
 
 The checks are matrix products of size `n + m` and two `LDLᵀ` checks. The kernel substitutes
 unevaluated terms, so a matrix that is read many times is evaluated many times;
-`Cslib.LinearAlgebra.forceRat` and its companions pass numbers on as literals, and `checkNeg` uses
+`Cslib.forceRat` and its companions pass numbers on as literals, and `checkNeg` uses
 them between its steps.
 
 ## What a rejection means
@@ -52,7 +54,8 @@ box may have no certificate although every gain vector in it gives a stable syst
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.FormProduct`, `Cslib.LinearAlgebra.FormProduct.checkNeg`.
+* `Cslib.LinearAlgebra.FormProduct`, `Cslib.LinearAlgebra.FormProduct.checkNeg`: a step of the
+  checker, public because the kernel has to unfold it.
 * `Cslib.LinearAlgebra.GainRange`, `Cslib.LinearAlgebra.BoxLyapunovCert.boxRanges`,
   `Cslib.LinearAlgebra.RatLTI.parametricLoop`.
 * `Cslib.LinearAlgebra.BoxLyapunovCert`, `Cslib.LinearAlgebra.BoxLyapunovCert.check`.
@@ -70,47 +73,6 @@ open Set Matrix Mathlib.Tactic.Matrix
 open Cslib.ForMathlib (ParametricLoop)
 
 namespace Cslib.LinearAlgebra
-
-/-! ### Evaluating numbers before they are used -/
-
-/-- `k n`, where the kernel reduces `n` to a literal before it unfolds `k`. -/
-@[expose] def forceNat {β : Type*} (n : ℕ) (k : ℕ → β) : β :=
-  match n with
-  | 0 => k 0
-  | m + 1 => k (m + 1)
-
-private theorem forceNat_eq {β : Type*} (n : ℕ) (k : ℕ → β) : forceNat n k = k n := by
-  cases n <;> rfl
-
-/-- `k n`, where the kernel reduces `n` to a literal before it unfolds `k`. -/
-@[expose] def forceInt {β : Type*} (n : ℤ) (k : ℤ → β) : β :=
-  match n with
-  | .ofNat n => forceNat n fun n => k (.ofNat n)
-  | .negSucc n => forceNat n fun n => k (.negSucc n)
-
-private theorem forceInt_eq {β : Type*} (n : ℤ) (k : ℤ → β) : forceInt n k = k n := by
-  cases n <;> simp only [forceInt, forceNat_eq]
-
-/-- `k q`, where the kernel reduces the numerator and the denominator of `q` to literals before
-it unfolds `k`. -/
-@[expose] def forceRat {β : Type*} (q : ℚ) (k : ℚ → β) : β :=
-  forceInt q.num fun n => forceNat q.den fun d =>
-    if h : d ≠ 0 ∧ n.natAbs.Coprime d then k ⟨n, d, h.1, h.2⟩ else k q
-
-private theorem forceRat_eq {β : Type*} (q : ℚ) (k : ℚ → β) : forceRat q k = k q := by
-  simp only [forceRat, forceInt_eq, forceNat_eq]
-  split <;> rfl
-
-/-- `k l`, where the entries of `l` are evaluated by `f` before the kernel unfolds `k`. -/
-@[expose] def forceList {α β : Type*} (f : α → (α → β) → β) : List α → (List α → β) → β
-  | [], k => k []
-  | a :: l, k => f a fun a => forceList f l fun l => k (a :: l)
-
-private theorem forceList_eq {α β : Type*} {f : α → (α → β) → β} (hf : ∀ a k, f a k = k a)
-    (l : List α) (k : List α → β) : forceList f l k = k l := by
-  induction l generalizing k with
-  | nil => rfl
-  | cons a l ih => simp only [forceList, hf, ih]
 
 /-! ### Quadratic forms given by products of linear forms -/
 
@@ -139,7 +101,7 @@ private def negRows (N : ℕ) (L : List FormProduct) : List (List ℚ) :=
   rowsMap₂ (fun x y => mkRat (-(x + y)) (s * t)) N N Z (ListMatrix.transpose N Z)
 
 /-- Whether `c` and the remainder `R` certify that `Σ (J ξ) (K ξ)` is negative for `ξ ≠ 0`: `R` is
-diagonally dominant and `c` factors `negRows N L - R` with positive pivots. The intermediate rows
+diagonally dominant and `c` factors `-(Jᵀ K + Kᵀ J) - R` with positive pivots. The intermediate rows
 are evaluated once. -/
 @[expose] def checkNeg (N : ℕ) (L : List FormProduct) (c : LDLCert) (R : List (List ℚ)) : Bool :=
   ddGo 0 (R.map (toSparseFrom 0)) &&
@@ -236,15 +198,20 @@ private theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : che
   have hpd := c.posDef_of_checkPosDef hc
   rw [hsub, Matrix.map_sub _ Rat.cast_sub] at hpd
   have hRp : ((ofLists N N R).map ((↑) : ℚ → ℝ)).PosSemidef := by
-    refine posSemidef_of_diagDominant (by rw [← transpose_map, hsymm]) fun i => ?_
-    have h2 := (Rat.cast_le (K := ℝ)).2 (diagDominant_of_ddGo (n := N) hR i)
-    rw [Rat.cast_sum, ofSparse_toSparse] at h2
-    simp only [map_apply]
-    convert h2 using 2 with j
-    split_ifs <;> simp
+    have := posSemidef_of_ddGo (n := N) (by rw [ofSparse_toSparse, hsymm]) hR
+    rwa [ofSparse_toSparse] at this
   have := (hpd.add_posSemidef hRp).dotProduct_mulVec_pos hξ
   rw [sub_add_cancel, star_trivial, quad_negRows] at this
   linarith
+
+variable {n m : ℕ}
+
+/-- The coefficients of the linear form `f x + g w` in the variables `(x, w)`. -/
+@[expose] def pairRow (f : Fin n → ℚ) (g : Fin m → ℚ) : List ℚ := List.ofFn f ++ List.ofFn g
+
+/-- The coefficients of `c (u x + v w) + d w k` in the variables `(x, w)`. -/
+@[expose] def channelRow (u : Fin n → ℚ) (v : Fin m → ℚ) (k : Fin m) (c d : ℚ) : List ℚ :=
+  pairRow (fun j => c * u j) fun j => c * v j + if j = k then d else 0
 
 end FormProduct
 
@@ -281,6 +248,8 @@ structure BoxLyapunovCert where
 
 namespace RatLTI
 
+open FormProduct (pairRow channelRow)
+
 variable {n m : ℕ} (G : RatLTI n m m) (R : List GainRange)
 
 /-- The real parametric loop of the system `G`, whose `m` outputs are fed back to its `m` inputs
@@ -288,43 +257,33 @@ through constant gains; `R` gives the kinds of the channels. -/
 @[expose] noncomputable def parametricLoop : ParametricLoop (Fin n) (Fin m) :=
   { G.toSystem with rate := fun k => (R.getD k default).rate }
 
-/-- Entry `(i, j)` of a matrix given by its rows, `0` outside. -/
-@[expose] def entry (M : List (List ℚ)) (i j : ℕ) : ℚ := (M.getD i []).getD j 0
-
-/-- The coefficients of the linear form `f x + g w` in the variables `(x, w)`. -/
-@[expose] def pairRow (f : Fin n → ℚ) (g : Fin m → ℚ) : List ℚ := List.ofFn f ++ List.ofFn g
-
-/-- The coefficients of `c (u x + v w) + d w k` in the variables `(x, w)`. -/
-@[expose] def channelRow (u : Fin n → ℚ) (v : Fin m → ℚ) (k : Fin m) (c d : ℚ) : List ℚ :=
-  pairRow (fun j => c * u j) fun j => c * v j + if j = k then d else 0
-
 /-- The products whose sum is `-1/2` times the energy form. -/
 @[expose] def energyProducts (P : List (List ℚ)) (l : List ℚ) : List FormProduct :=
-  (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => -(1 / 2) * entry P i j,
+  (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => -(1 / 2) * rowsEntry P i j,
       List.ofFn fun j : Fin n => if j = i then 1 else 0⟩) ++
     List.ofFn fun k : Fin m =>
       let r := R.getD k default
-      let μ := ParametricLoop.storageBound r.rate (entry G.D k k) (l.getD k 0) r.lo r.hi
-      ⟨List.ofFn fun j : Fin n => -(μ / 2) * entry G.C k j,
-        List.ofFn fun j : Fin n => entry G.C k j⟩
+      let μ := ParametricLoop.storageBound r.rate (rowsEntry G.D k k) (l.getD k 0) r.lo r.hi
+      ⟨List.ofFn fun j : Fin n => -(μ / 2) * rowsEntry G.C k j,
+        List.ofFn fun j : Fin n => rowsEntry G.C k j⟩
 
 /-- The products whose sum is `1/2` times the decay form. -/
 @[expose] def decayProducts (P : List (List ℚ)) (l τ : List ℚ) : List FormProduct :=
   let CA := rowsMul m n n G.C G.A
   let CB := rowsMul m n m G.C G.B
-  (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => entry P i j,
-      pairRow (fun j : Fin n => entry G.A i j) fun j : Fin m => entry G.B i j⟩) ++
+  (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => rowsEntry P i j,
+      pairRow (fun j : Fin n => rowsEntry G.A i j) fun j : Fin m => rowsEntry G.B i j⟩) ++
     ((List.ofFn fun k : Fin m =>
       let r := R.getD k default
-      let u : Fin n → ℚ := fun j => bif r.rate then entry CA k j else entry G.C k j
-      let v : Fin m → ℚ := fun j => bif r.rate then entry CB k j else entry G.D k j
+      let u : Fin n → ℚ := fun j => bif r.rate then rowsEntry CA k j else rowsEntry G.C k j
+      let v : Fin m → ℚ := fun j => bif r.rate then rowsEntry CB k j else rowsEntry G.D k j
       ⟨channelRow u v k (τ.getD k 0 / 2 * r.lo) (-(τ.getD k 0 / 2)),
         channelRow u v k (-r.hi) 1⟩) ++
     List.ofFn fun k : Fin m =>
       ⟨pairRow (fun _ : Fin n => 0) fun j => if j = k then l.getD k 0 else 0,
         bif l.getD k 0 == 0 then [] else bif (R.getD k default).rate then
-          List.ofFn fun j : Fin n => entry G.C k j
-        else pairRow (fun j : Fin n => entry CA k j) fun j : Fin m => entry CB k j⟩)
+          List.ofFn fun j : Fin n => rowsEntry G.C k j
+        else pairRow (fun j : Fin n => rowsEntry CA k j) fun j : Fin m => rowsEntry CB k j⟩)
 
 end RatLTI
 
@@ -333,21 +292,25 @@ namespace BoxLyapunovCert
 variable {n m : ℕ} (c : BoxLyapunovCert) (G : RatLTI n m m) (R : List GainRange)
 
 /-- **The checker**: `P` is symmetric, the multipliers are nonnegative, a channel of the first kind
-with `l ≠ 0` has only its own feedthrough and a solvable loop at the ends of its range, and the
-witnesses are accepted for the two forms, which are recomputed. -/
+with `l ≠ 0` has only its own feedthrough `d`, with `lo * d < 1` and `hi * d < 1`, and the witnesses
+are accepted for the two forms, which are recomputed. `R` should list one range per gain: a missing
+one is read as the range `[0, 0]` of the first kind, and further ones are ignored. A range with
+`lo > hi` contains no gain, and an accepted certificate then says nothing. -/
 @[expose] def check : Bool :=
   ListMatrix.transpose n c.P == c.P &&
     ((List.finRange m).all fun k =>
       let r := R.getD k default
       decide (0 ≤ c.mult.getD k 0) && (c.storage.getD k 0 == 0 || r.rate ||
-        ((List.finRange m).all fun j => decide (j = k) || RatLTI.entry G.D k j == 0) &&
-          decide (r.lo * RatLTI.entry G.D k k < 1) && decide (r.hi * RatLTI.entry G.D k k < 1))) &&
+        ((List.finRange m).all fun j => decide (j = k) || rowsEntry G.D k j == 0) &&
+          decide (r.lo * rowsEntry G.D k k < 1) && decide (r.hi * rowsEntry G.D k k < 1))) &&
     FormProduct.checkNeg n (G.energyProducts R c.P c.storage) c.energy c.energyRem &&
     FormProduct.checkNeg (n + m) (G.decayProducts R c.P c.storage c.mult) c.decay c.decayRem
 
 end BoxLyapunovCert
 
 namespace RatLTI
+
+open FormProduct (pairRow channelRow)
 
 variable {n m : ℕ} {G : RatLTI n m m} {R : List GainRange}
 
@@ -381,14 +344,14 @@ private theorem formEval_ofFn_append (f : Fin n → ℚ) (x : Fin n → ℝ) (w 
 
 private theorem formEval_nil (ξ : Fin n → ℝ) : formEval [] ξ = 0 := by simp [formEval]
 
-private theorem sum_entry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
-    ∑ j : Fin q, (entry M i j : ℝ) * x j = ((ofLists p q M).map ((↑) : ℚ → ℝ) *ᵥ x) i := by
-  simp [entry, mulVec, dotProduct, ofLists_apply, ofList_apply]
+private theorem sum_rowsEntry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
+    ∑ j : Fin q, (rowsEntry M i j : ℝ) * x j = ((ofLists p q M).map ((↑) : ℚ → ℝ) *ᵥ x) i := by
+  simp [rowsEntry, mulVec, dotProduct, ofLists_apply, ofList_apply]
 
-private theorem sum_entry_mul (M N : List (List ℚ)) {q : ℕ} (k : Fin m) (x : Fin q → ℝ) :
-    ∑ j : Fin q, (entry (rowsMul m n q M N) k j : ℝ) * x j =
+private theorem sum_rowsEntry_mul (M N : List (List ℚ)) {q : ℕ} (k : Fin m) (x : Fin q → ℝ) :
+    ∑ j : Fin q, (rowsEntry (rowsMul m n q M N) k j : ℝ) * x j =
       ((ofLists m n M).map ((↑) : ℚ → ℝ) *ᵥ ((ofLists n q N).map ((↑) : ℚ → ℝ) *ᵥ x)) k := by
-  rw [sum_entry, ofLists_rowsMul, Matrix.map_mul_ratCast, mulVec_mulVec]
+  rw [sum_rowsEntry, ofLists_rowsMul, Matrix.map_mul_ratCast, mulVec_mulVec]
 
 /-- The value of the energy form is given by its products. -/
 private theorem sum_energyProducts (P : List (List ℚ)) (l : List ℚ) (x : Fin n → ℝ) :
@@ -397,23 +360,24 @@ private theorem sum_energyProducts (P : List (List ℚ)) (l : List ℚ) (x : Fin
         (fun k => ((l.getD k 0 : ℚ) : ℝ)) x =
       -(2 * ((G.energyProducts R P l).map fun p =>
         formEval p.left x * formEval p.right x).sum) := by
-  have hμ : ∀ k : Fin m, ((ParametricLoop.storageBound (R.getD k default).rate (entry G.D k k)
+  have hμ : ∀ k : Fin m, ((ParametricLoop.storageBound (R.getD k default).rate (rowsEntry G.D k k)
       (l.getD k 0) (R.getD k default).lo (R.getD k default).hi : ℚ) : ℝ) =
-      ParametricLoop.storageBound (R.getD k default).rate ((entry G.D k k : ℚ) : ℝ)
+      ParametricLoop.storageBound (R.getD k default).rate ((rowsEntry G.D k k : ℚ) : ℝ)
         ((l.getD k 0 : ℚ) : ℝ) ((R.getD k default).lo : ℝ) ((R.getD k default).hi : ℝ) :=
     fun k => by
     simp only [ParametricLoop.storageBound, ParametricLoop.storageGain]
     cases (R.getD k default).rate <;> push_cast <;> simp
-  have hC : ∀ k : Fin m, ((G.parametricLoop R).C *ᵥ x) k = ∑ j : Fin n, (entry G.C k j : ℝ) * x j :=
-    fun k => (sum_entry G.C k x).symm
-  have hD : ∀ k : Fin m, (G.parametricLoop R).D k k = ((entry G.D k k : ℚ) : ℝ) := fun k => by
-    simp [parametricLoop, toSystem, entry, ofLists_apply, ofList_apply]
+  have hC : ∀ k : Fin m, ((G.parametricLoop R).C *ᵥ x) k =
+      ∑ j : Fin n, (rowsEntry G.C k j : ℝ) * x j :=
+    fun k => (sum_rowsEntry G.C k x).symm
+  have hD : ∀ k : Fin m, (G.parametricLoop R).D k k = ((rowsEntry G.D k k : ℚ) : ℝ) := fun k => by
+    simp [parametricLoop, toSystem, rowsEntry, ofLists_apply, ofList_apply]
   simp only [energyProducts, List.map_append, List.sum_append, List.map_ofFn, List.sum_ofFn,
     Function.comp, formEval_ofFn, ParametricLoop.energyForm, hC, hD]
   rw [mul_add, neg_add, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_neg_distrib,
     ← Finset.sum_neg_distrib, dotProduct]
   congr 1 <;> refine Finset.sum_congr rfl fun k _ => ?_
-  · rw [← sum_entry]
+  · rw [← sum_rowsEntry]
     have : ∑ j, ((if j = k then 1 else 0 : ℚ) : ℝ) * x j = x k := by simp [apply_ite]
     simp only [this, Rat.cast_mul, mul_assoc, ← Finset.mul_sum]
     push_cast
@@ -434,20 +398,20 @@ private theorem sum_decayProducts (P : List (List ℚ)) (l τ : List ℚ) (x : F
         formEval p.left (Fin.append x w) * formEval p.right (Fin.append x w)).sum := by
   set L := G.parametricLoop R with hL
   have hCr : ∀ k : Fin m, (L.C *ᵥ (L.A *ᵥ x + L.B *ᵥ w)) k =
-      ∑ j : Fin n, (entry (rowsMul m n n G.C G.A) k j : ℝ) * x j +
-        ∑ j : Fin m, (entry (rowsMul m n m G.C G.B) k j : ℝ) * w j := fun k => by
-    rw [sum_entry_mul, sum_entry_mul, mulVec_add]; rfl
+      ∑ j : Fin n, (rowsEntry (rowsMul m n n G.C G.A) k j : ℝ) * x j +
+        ∑ j : Fin m, (rowsEntry (rowsMul m n m G.C G.B) k j : ℝ) * w j := fun k => by
+    rw [sum_rowsEntry_mul, sum_rowsEntry_mul, mulVec_add]; rfl
   have hz : ∀ k : Fin m, (L.signal.C *ᵥ x + L.signal.D *ᵥ w) k =
-      ∑ j : Fin n, ((bif (R.getD k default).rate then entry (rowsMul m n n G.C G.A) k j
-          else entry G.C k j : ℚ) : ℝ) * x j +
-        ∑ j : Fin m, ((bif (R.getD k default).rate then entry (rowsMul m n m G.C G.B) k j
-          else entry G.D k j : ℚ) : ℝ) * w j := fun k => by
+      ∑ j : Fin n, ((bif (R.getD k default).rate then rowsEntry (rowsMul m n n G.C G.A) k j
+          else rowsEntry G.C k j : ℚ) : ℝ) * x j +
+        ∑ j : Fin m, ((bif (R.getD k default).rate then rowsEntry (rowsMul m n m G.C G.B) k j
+          else rowsEntry G.D k j : ℚ) : ℝ) * w j := fun k => by
     have hr : L.rate k = (R.getD k default).rate := rfl
     rw [L.signal_apply, hr]
     cases (R.getD k default).rate with
     | true => exact hCr k
     | false =>
-      simp only [Bool.cond_false, sum_entry]
+      simp only [Bool.cond_false, sum_rowsEntry]
       rfl
   simp only [decayProducts, List.map_append, List.sum_append, List.map_ofFn, List.sum_ofFn,
     Function.comp, formEval_ofFn_append, formEval_channelRow, ParametricLoop.decayForm]
@@ -455,7 +419,7 @@ private theorem sum_decayProducts (P : List (List ℚ)) (l τ : List ℚ) (x : F
   congr 1
   · congr 1
     refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [formEval_pairRow, sum_entry]
+    simp only [formEval_pairRow, sum_rowsEntry]
     rfl
   rw [← Finset.sum_add_distrib, Finset.mul_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
@@ -463,7 +427,8 @@ private theorem sum_decayProducts (P : List (List ℚ)) (l τ : List ℚ) (x : F
   have hw : formEval (pairRow (fun _ : Fin n => 0) fun j => if j = k then l.getD k 0 else 0)
       (Fin.append x w) = ((l.getD k 0 : ℚ) : ℝ) * w k := by
     simp [formEval_pairRow, apply_ite]
-  have hC : (L.C *ᵥ x) k = ∑ j : Fin n, (entry G.C k j : ℝ) * x j := (sum_entry G.C k x).symm
+  have hC : (L.C *ᵥ x) k = ∑ j : Fin n, (rowsEntry G.C k j : ℝ) * x j :=
+    (sum_rowsEntry G.C k x).symm
   rw [hz k, hCr k, hC, hr, hw]
   by_cases hl : l.getD k 0 = 0
   · simp only [hl, beq_self_eq_true, Bool.cond_true, formEval_nil]
@@ -494,17 +459,17 @@ private theorem channels_iff {l τ : List ℚ} :
     ((List.finRange m).all fun k =>
       let r := R.getD k default
       decide (0 ≤ τ.getD k 0) && (l.getD k 0 == 0 || r.rate ||
-        ((List.finRange m).all fun j => decide (j = k) || RatLTI.entry G.D k j == 0) &&
-          decide (r.lo * RatLTI.entry G.D k k < 1) &&
-            decide (r.hi * RatLTI.entry G.D k k < 1))) = true ↔
+        ((List.finRange m).all fun j => decide (j = k) || rowsEntry G.D k j == 0) &&
+          decide (r.lo * rowsEntry G.D k k < 1) &&
+            decide (r.hi * rowsEntry G.D k k < 1))) = true ↔
       (∀ k : Fin m, (0 : ℝ) ≤ (τ.getD k 0 : ℚ)) ∧ ∀ k : Fin m, ((l.getD k 0 : ℚ) : ℝ) ≠ 0 →
         (G.parametricLoop R).rate k = false →
         (∀ j, j ≠ k → (G.parametricLoop R).D k j = 0) ∧
           ((R.getD k default).lo : ℝ) * (G.parametricLoop R).D k k < 1 ∧
           ((R.getD k default).hi : ℝ) * (G.parametricLoop R).D k k < 1 := by
-  have hD : ∀ k j : Fin m, (G.parametricLoop R).D k j = ((RatLTI.entry G.D k j : ℚ) : ℝ) :=
+  have hD : ∀ k j : Fin m, (G.parametricLoop R).D k j = ((rowsEntry G.D k j : ℚ) : ℝ) :=
     fun k j => by
-      simp [RatLTI.parametricLoop, RatLTI.toSystem, RatLTI.entry, ofLists_apply, ofList_apply]
+      simp [RatLTI.parametricLoop, RatLTI.toSystem, rowsEntry, ofLists_apply, ofList_apply]
   have hlt : ∀ q r : ℚ, (q : ℝ) * r < 1 ↔ q * r < 1 := fun q r => by exact_mod_cast Iff.rfl
   have hr : ∀ k : Fin m, (G.parametricLoop R).rate k = (R.getD k default).rate := fun _ => rfl
   simp only [List.all_eq_true, List.mem_finRange, true_implies, Bool.and_eq_true,
