@@ -264,7 +264,7 @@ theorem coNP_eq_union (d : Dichotomy) {α : Type} {enc : α ↪ List Bool} {A : 
         fun hc => hC_sub a hc.1 hc.2⟩
 
 variable (d) in
-/-- **Robustness, the side where the algorithm fails** ([Fortnow2026, Theorem 18]): if
+/-- **Robustness, the side where the algorithm is perfect** ([Fortnow2026, Theorem 18]): if
 `NP ≠ coNP`, then for every `k` there are infinitely many `n` such that the algorithm misses at
 no scale in `[n, nᵏ]`. Otherwise all but finitely many such intervals contain a scale where it
 misses and `P` is complete, so every unsatisfiable formula has a proof at some scale in
@@ -311,12 +311,12 @@ theorem frequently_not_missScales (hne : NP encBits ≠ coNP encBits) (k : ℕ) 
   exact hne (NP_eq_coNP_of_compl_image_SAT_mem_NP hcompl encBits)
 
 variable (d) in
-/-- **Robustness, the side where the algorithm is perfect** ([Fortnow2026, Theorem 18]): if
-`NP ≠ coNP`, then for every `k` there are infinitely many `n` such that the algorithm misses at
-every scale in `[n, nᵏ]`. Otherwise all but finitely many such intervals contain a scale where it
-does not miss, and trying the algorithm at all scales in `[|z|, |z|ᵏ]` decides satisfiability in
-polynomial time, so `P = NP` and `NP = coNP`. -/
-theorem frequently_missScales (hne : NP encBits ≠ coNP encBits) (k : ℕ) :
+/-- **Robustness, the side where the algorithm fails** ([Fortnow2026, Theorem 18]): if
+`P ≠ NP` (which `NP ≠ coNP`, the hypothesis of the paper, implies), then for every `k` there are
+infinitely many `n` such that the algorithm misses at every scale in `[n, nᵏ]`. Otherwise all but
+finitely many such intervals contain a scale where it does not miss, and trying the algorithm at
+all scales in `[|z|, |z|ᵏ]` decides satisfiability in polynomial time, so `P = NP`. -/
+theorem frequently_missScales (hne : P encBits ≠ NP encBits) (k : ℕ) :
     ∃ᶠ n in Filter.atTop, ∀ m, n ≤ m → m ≤ n ^ k → m ∈ d.missScales := by
   by_contra hfreq
   rw [Filter.not_frequently, Filter.eventually_atTop] at hfreq
@@ -359,7 +359,7 @@ theorem frequently_missScales (hne : NP encBits ≠ coNP encBits) (k : ℕ) :
     by_cases hl : n0 ≤ z.length
     · exact Or.inl ⟨hz, hl⟩
     · exact Or.inr ⟨hz, by omega⟩
-  exact hne (NP_eq_coNP_of_compl_image_SAT_mem_NP (P_subset_NP (compl_mem_P hS)) encBits)
+  exact hne (npComplete_image_SAT.P_eq_NP_of_mem_P hS encBits)
 
 variable (d) in
 /-- **The algorithm solves SAT robustly often** ([Fortnow2026, Theorem 18], "in particular"; the
