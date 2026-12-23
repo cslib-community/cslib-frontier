@@ -281,13 +281,15 @@ private theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) �
           obtain ⟨t₁, h₁⟩ := ihp a (Function.update b j c) ha
             (le_update_iff.2 ⟨hac, fun k _ => hab k⟩)
             (update_le_iff.2 ⟨hcb.trans (hb j), fun k _ => hb k⟩)
-            (fun i hi hji => by simpa only [Function.update_of_ne (show i ≠ j by omega)] using
-              hw i hi hji) (by rw [Function.update_self]; linarith)
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by rw [Function.update_self]; linarith)
           obtain ⟨t₂, h₂⟩ := ihp (Function.update a j c) b
             (le_update_iff.2 ⟨(ha j).trans hac, fun k _ => ha k⟩)
             (update_le_iff.2 ⟨hcb, fun k _ => hab k⟩) hb
-            (fun i hi hji => by simpa only [Function.update_of_ne (show i ≠ j by omega)] using
-              hw i hi hji) (by rw [Function.update_self]; linarith)
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by rw [Function.update_self]; linarith)
           exact ⟨.split j c t₁ t₂, by rw [BoxTree.check, hup, hup, h₁, h₂]; rfl⟩
       intro a b ha hab hb hw
       obtain ⟨p, hp⟩ := pow_unbounded_of_one_lt ((b j - a j) / δ) (one_lt_two (α := ℚ))
