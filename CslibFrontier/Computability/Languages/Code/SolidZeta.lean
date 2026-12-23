@@ -35,11 +35,11 @@ words. This module adds the remaining cases.
   infinite segment. Over a solid code, two occurrences of codewords that share a position
   coincide (`IsInfixFree.eq_of_occursAt`), so the unique error decomposition is the set of all
   occurrences of codewords (`IsSolid.existsUnique_zetaErrorDecomposition`).
-* **Corollary 11.1** (p. 588): every solid code is a ζ-code (`IsSolid.isZetaCode`). As in the
-  chapter, a ζ-factorization into codewords is an error decomposition
-  (`isZetaErrorDecomposition_of_mem_zetaFactorizations`), so by Theorem 11.2 the codeword
-  positions of any two ζ-factorizations of the same word agree, and the factorizations differ by
-  a shift of the indices.
+* **Corollary 11.1** (p. 588): every solid code is a ζ-code (`IsSolid.isZetaCode`). The codewords
+  of a ζ-factorization are occurrences of codewords; by the key step of Theorem 11.2
+  (`IsInfixFree.eq_of_occursAt`) two ζ-factorizations of the same word have a common cut, and
+  they differ by a shift of the indices, using the bi-infinite position API of
+  `CslibFrontier.Computability.Languages.Code.OmegaCodes`.
 
 The chapter's proof for `η = ζ` works with alternating factorizations into codewords and segments
 indexed by `ζ`; it does not treat bi-infinite words with only finitely many codewords on one side,
@@ -50,7 +50,6 @@ which the positional description includes.
 * `Cslib.Language.OccursAt`: a word occurs in a bi-infinite word at a given position.
 * `Cslib.Language.IsZetaErrorDecomposition`: an error decomposition of a bi-infinite word, given by
   the positions of its codewords.
-* `Cslib.Language.zetaStart`: the position at which the word `φ i` starts in `zetaFlatten φ`.
 
 ## References
 
@@ -194,154 +193,34 @@ theorem IsSolid.existsUnique_zetaErrorDecomposition (hK : IsSolid K) (y : ℤ �
     obtain ⟨h, h'⟩ := hK.2.1.eq_of_occursAt hK.2.2 hp.1 (hD₁ p' hp').1 hp.2 (hD₁ p' hp').2 h₁ h₂
     exact (Prod.ext h h') ▸ hp'
 
-/-! ### ζ-factorizations are error decompositions -/
+/-! ### Solid codes are ζ-codes -/
 
-/-- The position at which the word `φ i` starts in the bi-infinite concatenation `zetaFlatten φ`:
-`φ 0` starts at `0`, and each `φ (i + 1)` right after `φ i` (`zetaStart_add_one`). -/
-def zetaStart (φ : ℤ → List α) : ℤ → ℤ
-  | .ofNat n => (⟨fun k => φ k⟩ : ωSequence (List α)).cumLen n
-  | .negSucc n => -((⟨fun k => (φ (.negSucc k)).reverse⟩ : ωSequence (List α)).cumLen (n + 1))
-
-/-- The word `φ 0` starts at position `0`. -/
-theorem zetaStart_zero (φ : ℤ → List α) : zetaStart φ 0 = 0 := rfl
-
-/-- The word `φ (i + 1)` starts right after `φ i`. -/
-theorem zetaStart_add_one (φ : ℤ → List α) (i : ℤ) :
-    zetaStart φ (i + 1) = zetaStart φ i + (φ i).length := by
-  rcases i with n | _ | n
-  · change ((⟨fun k => φ k⟩ : ωSequence (List α)).cumLen (n + 1) : ℤ) = _
-    simp [cumLen_succ, zetaStart]
-  · change (0 : ℤ) = -(((0 : ℕ) + ((φ (.negSucc 0)).reverse.length : ℕ) : ℕ) : ℤ) + _
-    simp
-  · change -(((⟨fun k => (φ (.negSucc k)).reverse⟩ : ωSequence (List α)).cumLen (n + 1) : ℕ) : ℤ) =
-      -(((⟨fun k => (φ (.negSucc k)).reverse⟩ : ωSequence (List α)).cumLen (n + 1) +
-        (φ (.negSucc (n + 1))).reverse.length : ℕ) : ℤ) + _
-    simp
-
-/-- The word `φ i` occurs in `zetaFlatten φ` at position `zetaStart φ i`. -/
-theorem occursAt_zetaStart [Inhabited α] {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (i : ℤ) :
-    OccursAt (zetaFlatten φ) (zetaStart φ i) (φ i) := by
-  intro m hm
-  rcases i with n | n
-  · have hpos : ∀ k, 0 < ((⟨fun k => φ k⟩ : ωSequence (List α)) k).length :=
-      fun k => List.length_pos_iff.mpr (hφ k)
-    exact flatten_get_add (⟨fun k => φ k⟩ : ωSequence (List α)) hm hpos
-  · set L : ωSequence (List α) := ⟨fun k => (φ (.negSucc k)).reverse⟩
-    have hpos : ∀ k, 0 < (L k).length := fun k => by
-      simpa [L, List.length_pos_iff] using hφ _
-    have hlen : (L n).length = (φ (.negSucc n)).length := by simp [L]
-    have hz : zetaStart φ (.negSucc n) = -((L.cumLen n + (L n).length : ℕ) : ℤ) := rfl
-    have hq : zetaStart φ (.negSucc n) + m =
-        Int.negSucc (L.cumLen n + ((φ (.negSucc n)).length - 1 - m)) := by
-      rw [hz, hlen]
-      omega
-    rw [hq]
-    change L.flatten _ = _
-    rw [flatten_get_add L (by omega) hpos]
-    change (φ (.negSucc n)).reverse[(φ (.negSucc n)).length - 1 - m]'(by
-      rw [List.length_reverse]; omega) = _
-    rw [List.getElem_reverse]
-    congr 1
-    omega
-
-/-- Every position of `zetaFlatten φ` lies in one of the words `φ i`. -/
-theorem exists_zetaStart_le {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (q : ℤ) :
-    ∃ i, zetaStart φ i ≤ q ∧ q < zetaStart φ i + (φ i).length := by
-  rcases q with t | t
-  · set R : ωSequence (List α) := ⟨fun k => φ k⟩
-    have hm := cumLen_strictMono (ls := R) fun k => List.length_pos_iff.mpr (hφ k)
-    have h₁ := Nat.segment_lower_bound hm rfl t
-    have h₂ := Nat.segment_upper_bound hm rfl t
-    generalize Nat.segment R.cumLen t = s at h₁ h₂
-    have hz : zetaStart φ (s : ℤ) = (R.cumLen s : ℤ) := rfl
-    have hlen : (R s).length = (φ (s : ℤ)).length := rfl
-    rw [cumLen_succ, hlen] at h₂
-    refine ⟨s, ?_, ?_⟩ <;> simp only [hz, Int.ofNat_eq_natCast] <;> omega
-  · set L : ωSequence (List α) := ⟨fun k => (φ (.negSucc k)).reverse⟩
-    have hm := cumLen_strictMono (ls := L) fun k => by
-      simpa [L, List.length_pos_iff] using hφ _
-    have h₁ := Nat.segment_lower_bound hm rfl t
-    have h₂ := Nat.segment_upper_bound hm rfl t
-    generalize Nat.segment L.cumLen t = s at h₁ h₂
-    have hlen : (L s).length = (φ (.negSucc s)).length := by simp [L]
-    have hz : zetaStart φ (.negSucc s) = -((L.cumLen s + (L s).length : ℕ) : ℤ) := rfl
-    rw [cumLen_succ, hlen] at h₂
-    rw [hlen] at hz
-    refine ⟨.negSucc s, ?_, ?_⟩ <;> simp only [hz] <;> omega
-
-/-- For nonempty words, the start positions increase strictly. -/
-theorem strictMono_zetaStart {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) : StrictMono (zetaStart φ) :=
-  strictMono_int_of_lt_succ fun i => by
-    rw [zetaStart_add_one]
-    have := List.length_pos_iff.mpr (hφ i)
-    omega
-
-/-- A ζ-factorization `φ` of `y` over a language of nonempty words, with `zetaFlatten φ` the shift
-of `y` by `j`, is an error decomposition of `y` with no segments: its codewords `φ i` occur at the
-positions `j + zetaStart φ i`. -/
-theorem isZetaErrorDecomposition_of_mem_zetaFactorizations [Inhabited α] (hK : [] ∉ K)
-    {y : ℤ → α} {φ : ℤ → List α} {j : ℤ} (hφK : ∀ i, φ i ∈ K)
-    (hj : ∀ i, zetaFlatten φ i = y (j + i)) :
-    IsZetaErrorDecomposition K y (Set.range fun i => (j + zetaStart φ i, φ i)) := by
-  have hφ : ∀ i, φ i ≠ [] := fun i h => hK (h ▸ hφK i)
-  have hocc : ∀ i, OccursAt y (j + zetaStart φ i) (φ i) := fun i m hm => by
-    rw [add_assoc, ← hj, occursAt_zetaStart hφ i m hm]
-  refine ⟨?_, ?_, ?_⟩
-  · rintro _ ⟨i, rfl⟩
-    exact ⟨hφK i, hocc i⟩
-  · rintro _ ⟨i, rfl⟩ _ ⟨i', rfl⟩ h₁ h₂
-    simp only at h₁ h₂
-    -- The words `φ i` occupy consecutive, disjoint intervals.
-    have hle : ∀ i i', i < i' → zetaStart φ i + (φ i).length ≤ zetaStart φ i' := fun i i' h => by
-      rw [← zetaStart_add_one]
-      exact (strictMono_zetaStart hφ).monotone (Int.add_one_le_iff.mpr h)
-    rcases lt_trichotomy i i' with h | rfl | h
-    · have := hle i i' h; omega
-    · rfl
-    · have := hle i' i h; omega
-  · intro a v hv _
-    obtain ⟨i, h₁, h₂⟩ := exists_zetaStart_le hφ (a - j)
-    have := List.length_pos_iff.mpr fun h => hK (h ▸ hv)
-    exact ⟨_, ⟨i, rfl⟩, by simp only; omega, by simp only; omega⟩
-
-/-- **Jürgensen–Konstantinidis, Corollary 11.1.** Every solid code is a ζ-code: a ζ-factorization
-is an error decomposition, so by Theorem 11.2 two ζ-factorizations of the same bi-infinite word
-place the same codewords at the same positions, and they differ by a shift of the indices. -/
+/-- **Jürgensen–Konstantinidis, Corollary 11.1.** Every solid code is a ζ-code. Given two
+ζ-factorizations `φ`, `φ'` of the same bi-infinite word, the codeword `φ 0` and the codeword of
+`φ'` covering its first position are occurrences of codewords that share a position; as in the
+uniqueness part of Theorem 11.2 (`IsInfixFree.eq_of_occursAt`), they start at the same position.
+So `φ'` has a cut where `φ` has one, and the two factorizations differ by a shift of the indices,
+since a solid code is an ω-code and a (−ω)-code (`exists_shift_eq_of_zetaFlatten_eq`). -/
 theorem IsSolid.isZetaCode [Inhabited α] (hK : IsSolid K) : IsZetaCode K := by
   refine ⟨hK.1, fun y φ ⟨hφK, j, hj⟩ φ' ⟨hφK', j', hj'⟩ => ?_⟩
+  have hφ : ∀ i, φ i ≠ [] := fun i h => hK.1 (h ▸ hφK i)
   have hφ' : ∀ i, φ' i ≠ [] := fun i h => hK.1 (h ▸ hφK' i)
-  have hD := (hK.existsUnique_zetaErrorDecomposition y).unique
-    (isZetaErrorDecomposition_of_mem_zetaFactorizations hK.1 hφK hj)
-    (isZetaErrorDecomposition_of_mem_zetaFactorizations hK.1 hφK' hj')
-  -- Every codeword of `φ` is a codeword of `φ'` at the same position.
-  have hmem : ∀ n, ∃ k, j' + zetaStart φ' k = j + zetaStart φ n ∧ φ' k = φ n := fun n => by
-    have : (j + zetaStart φ n, φ n) ∈ Set.range fun i => (j' + zetaStart φ' i, φ' i) :=
-      hD ▸ ⟨n, rfl⟩
-    obtain ⟨k, hk⟩ := this
-    exact ⟨k, (Prod.ext_iff.mp hk).1, (Prod.ext_iff.mp hk).2⟩
-  have hinj := (strictMono_zetaStart hφ').injective
-  obtain ⟨k₀, hk₀, hk₀φ⟩ := hmem 0
-  have key : ∀ n, j' + zetaStart φ' (k₀ + n) = j + zetaStart φ n ∧ φ' (k₀ + n) = φ n := by
-    intro n
-    induction n using Int.inductionOn' (b := 0) with
-    | zero => simpa using ⟨hk₀, hk₀φ⟩
-    | succ n _ ih =>
-      obtain ⟨k, hk, hkφ⟩ := hmem (n + 1)
-      have e₁ := zetaStart_add_one φ n
-      have e₂ := zetaStart_add_one φ' (k₀ + n)
-      rw [ih.2] at e₂
-      have : zetaStart φ' k = zetaStart φ' (k₀ + n + 1) := by omega
-      rw [← add_assoc, ← hinj this]
-      exact ⟨hk, hkφ⟩
-    | pred n _ ih =>
-      obtain ⟨k, hk, hkφ⟩ := hmem (n - 1)
-      have h := zetaStart_add_one φ (n - 1)
-      have h' := zetaStart_add_one φ' k
-      rw [sub_add_cancel] at h
-      have : zetaStart φ' (k + 1) = zetaStart φ' (k₀ + n) := by rw [hkφ] at h'; omega
-      have hk' := hinj this
-      rw [show k₀ + (n - 1) = k by omega]
-      exact ⟨hk, hkφ⟩
-  exact ⟨k₀, fun i => ((key i).2).symm⟩
+  -- `φ 0` occurs in `y` at `j`, and the word `φ' p` covering position `j` occurs at `j - r`.
+  obtain ⟨p, r, hr, hp⟩ := exists_shift_of_position hφ' (j - j')
+  have hocc : OccursAt y j (φ 0) := fun m hm => by rw [← hj, zetaFlatten_natCast hφ hm]
+  have hocc' : OccursAt y (j - r) (φ' p) := fun m hm => by
+    rw [show j - r + m = j' + (j - j' - r + m) by omega, ← hj', ← hp,
+      zetaFlatten_natCast (φ := fun i => φ' (p + i)) (fun i => hφ' _) (by simpa using hm)]
+    simp
+  have h0 := List.length_pos_iff.mpr (hφ 0)
+  obtain ⟨hr0, -⟩ := hK.2.1.eq_of_occursAt hK.2.2 (hφK 0) (hφK' p) hocc hocc' (by omega)
+    (by omega)
+  -- So `φ` and `φ'` shifted by `p` have the same concatenation.
+  have hflat : zetaFlatten (fun i => φ (0 + i)) = zetaFlatten (fun i => φ' (p + i)) := by
+    funext i
+    rw [hp, hj', show (fun i => φ (0 + i)) = φ from funext fun i => by rw [zero_add], hj]
+    congr 1
+    omega
+  exact exists_shift_eq_of_zetaFlatten_eq hK.isOmegaCode hK.isNegOmegaCode hφK hφK' hflat
 
 end Cslib.Language

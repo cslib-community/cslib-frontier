@@ -29,7 +29,6 @@ register_result "solid-codes-zeta-error-decompositions" where
   ]
   corollaries := [
     Cslib.Language.IsInfixFree.eq_of_occursAt,
-    Cslib.Language.isZetaErrorDecomposition_of_mem_zetaFactorizations,
     Cslib.Language.IsSolid.reverse,
     Cslib.Language.avoidsInfixes_reverse_iff
   ]
@@ -51,8 +50,10 @@ register_result "solid-codes-zeta-error-decompositions" where
     either side; the chapter's own proof uses alternating ζ-indexed factorizations and does not \
     treat the latter shapes. Over a solid code the unique such D is the set of all codeword \
     occurrences. Corollary 11.1 is IsSolid.isZetaCode for the library's IsZetaCode (two \
-    ζ-factorizations of the same bi-infinite word differ by an index shift), proved as in the \
-    chapter by viewing a ζ-factorization as an error decomposition. η = −ω, by duality as in \
+    ζ-factorizations of the same bi-infinite word differ by an index shift), proved from the \
+    key step of Theorem 11.2 (overlapping codeword occurrences coincide), which gives two \
+    ζ-factorizations a common cut, as in the chapter's argument that a ζ-factorization is an \
+    error decomposition. η = −ω, by duality as in \
     the chapter: a left-infinite word is stored read from right to left as an ωSequence (as for \
     IsNegOmegaCode), and its error decompositions, read from right to left, are the \
     OmegaErrorDecomposition values valid over the reversal of K; the reversal of a solid code \
