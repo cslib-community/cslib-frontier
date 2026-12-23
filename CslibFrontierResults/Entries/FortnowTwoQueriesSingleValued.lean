@@ -16,9 +16,8 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SingleVa
 /-! # Collected results: single-valued refinements under the two-queries hypothesis -/
 
 register_result "fortnow-two-queries-single-valued" where
-  title := "Fortnow: under P^{NP[2]} ⊆ P^{NP[1]} and P^NP ⊆ P^{NP[1]}, polynomial-time witness \
-    relations have single-valued refinements in NP ∩ coNP, so NPMV ⊆c NPSV and \
-    NP = UP^(NP ∩ coNP)"
+  title := "Fortnow: under P^NP ⊆ P^{NP[1]}, polynomial-time witness relations have \
+    single-valued refinements in NP ∩ coNP, so NPMV ⊆c NPSV and NP = UP^(NP ∩ coNP)"
   topic := "oracle complexity"
   sources := [
     { paper := Fortnow2026,
@@ -43,9 +42,15 @@ register_result "fortnow-two-queries-single-valued" where
     Cslib.Complexity.mem_coNP_of_unique,
     Cslib.Complexity.exists_refinement_of_selector
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The source is an \
-    unrefereed preprint of December 2026 (AI-assisted by its own account)."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by \
+    codex-edemaine-single-valued-21354-r2 at 44524d2774 against the preprint of December 2026 \
+    pinned at revision 0325a7f45061 of fortnow/AI-Papers (Section 7.3, pp. 11–12, with Theorem 2 \
+    and equation (1) on p. 3 and Remark 7 on p. 5), opening Theorem 19 and the proof steps of \
+    exists_refinement, NPMV_refinement and iUnion_UPWithOracle_eq_NP: \
+    https://github.com/cslib-community/cslib-frontier/pull/21354#issuecomment-7998420483. \
+    Agent review is not human review. The source is an unrefereed preprint (AI-assisted by its \
+    own account)."
   scope := "These theorems are conditional on a named hypothesis and say nothing about whether it \
     holds. PNPCollapse is P^NP ⊆ P^{NP[1]} for the oracle encCNF '' SAT: the paper obtains it from \
     the two-queries hypothesis P^{NP[1]} = P^{NP[2]} by its Theorem 2 (due to Buhrman and \
