@@ -803,24 +803,28 @@ private theorem isPseudoReduction_expansionOperator_of_clusters_empty
 after [Mikša, Nordström, Theorem 3.8 and Definition 4.8][MiksaNordstrom2024]: on an
 `(s, c, ξ)`-boundary expander with `s ≥ 1` (so `ξ ≥ 0`, `IsSlackExpander.nonneg`) and
 `ℓ (K + 1) + ξ ≤ c s / 2`, for a compatible and respectful representation in which every variable
-lies in at most `ℓ ≥ 1` right clusters, the expansion operator is a degree-`K` pseudo-reduction
-operator for all the axioms, background and clusters, modulo the background. -/
-theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
+lies in at most `ℓ` right clusters, the expansion operator is a degree-`K` pseudo-reduction
+operator for all the axioms, background and clusters, modulo the background. For `ℓ = 0`, no
+variable lies in a cluster, and `c` need not be positive. -/
+theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ}
     (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
-      (C.expansionOperator o s K) where
-  map_axiom f hf q hq := by
-    have hξ := hexp.nonneg (zero_le_one.trans hs)
+      (C.expansionOperator o s K) := by
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
+  · exact isPseudoReduction_expansionOperator_of_clusters_empty
+      (fun i => card_eq_zero.1 (Nat.le_zero.1 (hℓ i))) hs hresp
+  have hξ := hexp.nonneg (zero_le_one.trans hs)
+  constructor
+  · intro f hf q hq
     rw [expansionOperator_apply, normalForm_congr hq]
     rcases hf with rfl | hf | hf
     · simp
     · simp [normalForm_eq_zero_of_mem (Ideal.subset_span hf)]
-    exact reduction_axiom hℓ1 hℓ hexp hξ hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
-      (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
-  map_bitVal_mul p q i hq hp := by
-    have hξ := hexp.nonneg (zero_le_one.trans hs)
+    · exact reduction_axiom hℓ1 hℓ hexp hξ hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
+        (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
+  · intro p q i hq hp
     have hc := pos_of_card_le hℓ1 hs hξ hK
     rw [expansionOperator_apply] at hp ⊢
     rw [normalForm_congr (monomial_singleton (R := 𝕜) i ▸ hq), ← normalForm_mul_normalForm le_rfl,
@@ -832,17 +836,6 @@ theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
       (g := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}))
       (fun _ => reduction_mul_reduction_monomial_slack hℓ hexp hc hξ hcomp hresp hK i)
       (normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) p.property)).symm
-
-/-- **Lemma 5.3 when some variable may lie in a cluster** (`ℓ ≥ 1`), where `ℓ (K + 1) ≤ c s / 2`
-gives `0 < c`. -/
-private theorem isPseudoReduction_expansionOperator_of_one_le {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
-    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsBoundaryExpander s c)
-    (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
-    (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
-    IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
-      (C.expansionOperator o s K) :=
-  isPseudoReduction_expansionOperator_slack hℓ1 hℓ hexp.isSlackExpander hs hcomp hresp
-    (by simpa using hK)
 
 /-- **Lemma 5.3** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], after
 [Mikša, Nordström, Theorem 3.8][MiksaNordstrom2024]: on an `(s, c)`-boundary expander with
@@ -857,11 +850,9 @@ theorem isPseudoReduction_expansionOperator {ℓ : ℕ}
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
-      (C.expansionOperator o s K) := by
-  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
-  · exact isPseudoReduction_expansionOperator_of_clusters_empty
-      (fun i => card_eq_zero.1 (Nat.le_zero.1 (hℓ i))) hs hresp
-  · exact isPseudoReduction_expansionOperator_of_one_le hℓ1 hℓ hexp hs hcomp hresp hK
+      (C.expansionOperator o s K) :=
+  isPseudoReduction_expansionOperator_slack hℓ hexp.isSlackExpander hs hcomp hresp
+    (by simpa using hK)
 
 /-- **The operator does not increase degree** modulo the background (Lemma 5.3): if `p` is
 congruent modulo the background to a function of degree at most `D`, its image has degree at most
@@ -956,8 +947,8 @@ theorem one_notMem_cubeDerivableModulo_slack [Finite L] {ℓ : ℕ} (hℓ1 : 1 �
   letI := Fintype.ofFinite L
   letI := Classical.decEq L
   have hξ := hexp.nonneg (zero_le_one.trans hs)
-  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ1 hℓ hexp hs
-    hcomp hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
+  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
+    hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
       (expansionOperator_one_slack K (h1 _ (support_spec hexp (pos_of_card_le hℓ1 hs hξ hK) hξ
         (A := ∅) (by
           have : (0 : ℝ) ≤ ℓ * (K + 1) := by positivity

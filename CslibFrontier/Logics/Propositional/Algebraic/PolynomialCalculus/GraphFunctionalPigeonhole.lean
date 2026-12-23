@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Ex
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeBase
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphFunctional
 public import Mathlib.Analysis.Complex.Exponential
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DualEncoding
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree

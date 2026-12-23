@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
-import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.Linarith
 
 /-!
 # Expansion from few common neighbours

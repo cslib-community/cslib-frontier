@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Data.Fintype.Card
 public import CslibFrontier.Foundations.Data.BitString.FinFlip
-public import Mathlib.Data.Nat.Bitwise
 
 /-!
 # The hypercube graph on `Fin (2 ^ m)`

@@ -46,7 +46,8 @@ register_result "expansion-pseudo-reduction-slack" where
     caused by derivability on the cube working with degree K + 1. Hypotheses, as in \
     expansion-pseudo-reduction but with an (s, c, ξ)-boundary expander (IsSlackExpander: every \
     set J of at most s left clusters has c |J| - ξ ≤ |∂J|, real s ≥ 1, which gives ξ ≥ 0, \
-    and c): compatibility, respectfulness, overlap at most ℓ ≥ 1, and, in place of the source's \
+    and c): compatibility, respectfulness, overlap at most ℓ (and ℓ ≥ 1 for the degree bound \
+    one_notMem_cubeDerivableModulo_slack), and, in place of the source's \
     satisfiability of the axioms of every set of at most s left clusters together with the \
     background (a common zero), the condition that 1 is outside the ideal of the background and \
     the axioms of every such set (a common zero gives it, one_notMem_ideal); over a field and \
