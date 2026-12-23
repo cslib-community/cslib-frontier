@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Tactic.PPT.Init
 public import CslibFrontier.Tactic.PolyTime
+public meta import CslibFrontier.Tactic.PolyTime.CertificateRules
+public meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
+public import CslibFrontier.Tactic.PolyTime.Simp
+public import CslibFrontier.Tactic.PolyTime.ControlFlow
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Computability.Probabilistic.Adaptive
@@ -1284,6 +1288,19 @@ private meta def runPPTFastThenFallback (fallback : TacticM Unit) : TacticM Unit
         replaceMainGoal [])
       fallback
 
+open Lean Meta Elab Tactic in
+/-- Close plain deterministic `ComputableInPolyTime` subgoals inside `ppt`'s Aesop search using
+the syntax-directed `polytime` engine (preserving the global raw-tidy boundary). -/
+@[aesop unsafe 95% tactic (rule_sets := [PPT])
+  (index := [target Turing.MultiTapeTM.ComputableInPolyTime _ _ _])]
+meta def Internal.pptPlainPolytimeV2 : TacticM Unit := withMainContext do
+  let goal ← getMainGoal
+  Cslib.Tactic.PolyTime.V2.proveMainGoal goal
+  if ← Cslib.Tactic.PolyTime.V2.proofUsesGlobalRawTidy (mkMVar goal) then
+    throwError "ppt: plain proof referenced global raw tidy calculus"
+  replaceMainGoal []
+
+open Lean Meta Elab Tactic in
 /-- Elaborate `ppt`: prepare the goal and unfold `IsPPT`/`IsOraclePPT` before and after exposing
 structure fields, try a bounded structural and compositional fast path, and fall back to
 `[OraclePPT, PPT, PolyTime]` (preserving query syntax) on oracle goals or `[PPT, PolyTime]` on

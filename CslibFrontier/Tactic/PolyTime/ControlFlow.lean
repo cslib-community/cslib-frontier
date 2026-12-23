@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Tactic.PolyTime.Init
+public meta import CslibFrontier.Tactic.PolyTime.Engine
 public meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
 
 /-!
@@ -22,8 +23,6 @@ compositional `fun_prop` dispatch, together with their complementary safe/unsafe
 
 ## Main definitions
 
-* `Cslib.Tactic.PolyTime.Internal.synthListInterface`: recover element encodings from canonical
-  list representations and synthesize `ListEncoding`/`SizedListEncoding`.
 * `Cslib.Tactic.PolyTime.Internal.plainConditionalRules?`: choose conditional recipe ordering for
   Boolean vs proposition guards.
 * `Cslib.Tactic.PolyTime.Internal.polytimeConstruct`: peel `++`, `::`, and `Prod.mk` constructors.
@@ -36,23 +35,6 @@ public section
 namespace Cslib.Tactic.PolyTime
 
 open Turing.MultiTapeTM Lean Meta Elab Tactic
-
-/-- Recover an unknown element encoding from a known canonical list representation before
-synthesizing its interface. An arbitrary list representation must determine it independently. -/
-meta def Internal.synthListInterface (goal : MVarId) : MetaM Unit := goal.withContext do
-  let target ← instantiateMVars (← goal.getType)
-  unless target.isAppOf ``ListEncoding || target.isAppOf ``SizedListEncoding do
-    throwError "expected a list interface"
-  let element := target.getAppArgs[1]!
-  let list ← whnfR target.getAppArgs[2]!
-  if element.isMVar then
-    if list.isAppOf ``encList then
-      unless ← isDefEq element list.getAppArgs.back! do throwError "incompatible element encoding"
-    else if list.isConstOf ``encBits then
-      unless ← isDefEq element (mkConst ``encBool) do throwError "incompatible bit encoding"
-  let target ← instantiateMVars target
-  if target.hasExprMVar then throwError "encoding is not yet determined"
-  goal.assign (← synthInstance target)
 
 /-- Synthesize list interfaces after recovering the element encoding from a known representation. -/
 @[aesop safe tactic (rule_sets := [PolyTime])

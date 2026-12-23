@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 
 -- `import all`: exercises the private `failureHint` extension and internal wrappers directly.
-import all CslibFrontier.Tactic.PolyTime
+import all CslibFrontier.Tactic.PolyTime.PlainBoundary
+import CslibFrontier.Tactic.PolyTime
 
 /-! # Failure-hint scope and exceptional exits
 
@@ -94,6 +95,62 @@ example (outerMissing innerMissing : List Bool → Bool) :
     checkFailureScope
       (← Term.elabType (← `(ComputableInPolyTime $outerId encBits encBool)))
       (← Term.elabType (← `(ComputableInPolyTime $innerId encBits encBool)))
+    evalTactic (← `(tactic| rfl))
+
+#guard_msgs in
+example (outerMissing innerMissing : List Bool → Bool) :
+    (outerMissing, innerMissing) = (outerMissing, innerMissing) := by
+  run_tac do
+    let outerId := mkIdent `outerMissing
+    let innerId := mkIdent `innerMissing
+    let outerGoalTy ← Term.elabType
+      (← `(ComputableInPolyTime (fun x : List Bool => (x, $outerId x)) encBits
+        (encProd encBits encBool)))
+    let innerGoalTy ← Term.elabType
+      (← `(ComputableInPolyTime (fun x : List Bool => (x, $innerId x)) encBits
+        (encProd encBits encBool)))
+    let runPolytimeFail (ty : Expr) : TacticM String := do
+      let saved ← saveState
+      try
+        let g ← mkFreshExprSyntheticOpaqueMVar ty
+        setGoals [g.mvarId!]
+        failureMessage <| evalTactic (← `(tactic| polytime))
+      finally
+        saved.restore
+    -- Direct `polytime` failure reports the deepest uncertifiable subterm without leaking across
+    -- consecutive or nested invocations.
+    let msg1 ← runPolytimeFail innerGoalTy
+    checkHint msg1 "innerMissing" "outerMissing"
+    let msg2 ← runPolytimeFail outerGoalTy
+    checkHint msg2 "outerMissing" "innerMissing"
+    -- `polytime` rejects non-`ComputableInPolyTime` targets rather than discharging them as side
+    -- goals (preserving overload disambiguation such as `exact ite (by polytime) ...`).
+    let propMsg ← do
+      let saved ← saveState
+      try
+        let g ← mkFreshExprSyntheticOpaqueMVar (mkConst ``True)
+        setGoals [g.mvarId!]
+        failureMessage <| evalTactic (← `(tactic| polytime))
+      finally
+        saved.restore
+    unless propMsg.contains "expected a polynomial-time goal" do
+      throwError "expected non-polytime target rejection, got:\n{propMsg}"
+    -- Resource-limit and interrupt exceptions raised during tactic execution remain untouched.
+    let raises : Array (TacticM Unit × (Exception → Bool)) := #[
+      ((do Core.throwMaxHeartbeat `polytimeV2 `maxHeartbeats 1000), Exception.isMaxHeartbeat),
+      (throwMaxRecDepthAt (← getRef), Exception.isMaxRecDepth),
+      (throwInterruptException, Exception.isInterrupt)]
+    for (raise, isExpected) in raises do
+      let .error original ← observeAll raise | throwError "expected exception"
+      let .error caught ← observeAll do
+          try raise
+          catch ex =>
+            if ex.isInterrupt || ex.isRuntime then throw ex
+            throwError "wrapped"
+        | throwError "expected rethrown exception"
+      unless isExpected caught &&
+          (← caught.toMessageData.toString) == (← original.toMessageData.toString) do
+        throwError "resource or interrupt exception was altered"
     evalTactic (← `(tactic| rfl))
 
 end CslibFrontierTests.PolyTimeFailureHintScope
