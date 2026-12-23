@@ -38,7 +38,7 @@ structured decoupling, as a fixed netlist is. A resistance, capacitance or induc
 from its value at the centre by `-h` is the centre with an additional input `w = h z` in the
 equation of that branch: `z` is the branch current for a resistor, the derivative of the branch
 voltage for a capacitor and the derivative of the branch current for an inductor
-(`Netlist.mnaWithValues`, `Netlist.valueSystem`). The additional inputs are the columns of
+(`Netlist.mnaWithValues`). The additional inputs are the columns of
 `Netlist.valueInputs`, so the reduced system with these inputs is checked by the existing
 `Cslib.LinearAlgebra.SparseRealizationCert`. The rest is the certificate
 `Cslib.LinearAlgebra.BoxLyapunovCert` for a system with constant, unknown gains: a Lyapunov function
@@ -156,7 +156,7 @@ private structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ
 variable {c rs}
 
 /-- The modified nodal equations of `c` without sources, with the inputs `valueInputs`. -/
-@[expose] noncomputable def valueSystem (c : Netlist) (rs : List ValueRange) :
+private noncomputable def valueSystem (c : Netlist) (rs : List ValueRange) :
     DescriptorSystem (Fin c.size) (Fin rs.length) where
   E := realOfSparse c.size c.size c.eSparse
   F := realOfSparse c.size c.size c.fSparse
@@ -187,7 +187,7 @@ of `c` (`Netlist.mna`) with the resistance, capacitance or inductance of each br
 replaced by the real number `v b`; nothing else changes. Netlists store rational values, so a
 circuit with real values is not a netlist. For rational values these are the equations of the
 netlist with these values, which is how `Text.NetlistBoxCert.exists_stable_of_check` is derived
-from the theorem about them. `Netlist.mnaWithCapacitance` is the case of one capacitor. -/
+from the theorem about them. `Netlist.mnaWithCapacitance` does this for one capacitor. -/
 @[expose] noncomputable def mnaWithValues (c : Netlist) (bs : List ℕ) (v : ℕ → ℝ) :
     DescriptorSystem (Fin c.size) (Fin c.inputs) :=
   { c.mna with
