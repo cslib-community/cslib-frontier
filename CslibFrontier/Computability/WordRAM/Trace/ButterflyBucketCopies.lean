@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRelayScan
 public import CslibFrontier.Computability.WordRAM.RepeatedWordCheck
-public import CslibFrontier.Computability.WordRAM.BankConjunction
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
+import CslibFrontier.Computability.WordRAM.BankConjunction
 import CslibFrontier.Tactic.Fits
 
 /-!
