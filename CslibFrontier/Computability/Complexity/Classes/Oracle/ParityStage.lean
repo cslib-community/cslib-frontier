@@ -180,7 +180,7 @@ theorem exists_stage (A₀ : Set (List Bool)) (m₀ : ℕ) (hA₀ : ∀ w ∈ A�
         ¬ D.Holds A := by
   obtain ⟨m, hm₀, hsmall⟩ := ((eventually_ge_atTop m₀).and D.eventually_small).exists
   obtain ⟨a, ha⟩ := exists_assignment_not_majority (k := levelSize m) (mm := 2 ^ m - 1)
-    (by change 1 ≤ 2 * (2 ^ m - 1) + 1; omega) (cellWord_injective m) A₀ D.M D.Q D.r m
+    (cellWord_injective m) A₀ D.M D.Q D.r m
     (D.p.eval m) (D.reachM m) (D.reachQ m)
     le_rfl le_rfl hsmall
   have hlen : ∀ c, (cellWord m c).length = 3 * (m + 1) + 1 := length_cellWord m
