@@ -51,6 +51,7 @@ namespace Cslib.Lorentzian
 
 open Finset Matrix MvPolynomial
 open Cslib.ForMathlib.MvPolynomial (linearSubst pderiv_linearSubst)
+open Cslib.ForMathlib.MvPolynomial.IsHomogeneous (dotProduct_gradient)
 open scoped BigOperators
 
 /-! ### Directional Derivatives -/
@@ -136,9 +137,10 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
       Matrix.ext fun i j => by
         have hdeg1 := isHomogeneous_pderiv (isHomogeneous_pderiv hQ.isHomogeneous j) i
         rw [hessian, hessian, dirDeriv_pderiv, dirDeriv_pderiv]
-        simpa only [dirDeriv, map_sum, map_mul, eval_C, Nat.cast_one, one_mul,
+        simpa only [dirDeriv, dotProduct, gradient, map_sum, map_mul, eval_C, Nat.cast_one,
+          one_mul, mul_comm (w _),
           eval_eq_eval_zero_of_isHomogeneous_zero (isHomogeneous_pderiv hdeg1 _) w] using
-          euler_identity hdeg1 w] using hQ.concaveOn_log_and_hessian.2 w hw
+          dotProduct_gradient hdeg1 w] using hQ.concaveOn_log_and_hessian.2 w hw
 
 /-- Nonnegative directional derivatives `∂_w` (`w ≥ 0`) preserve `IsLorentzian`. -/
 theorem IsLorentzian.dirDeriv

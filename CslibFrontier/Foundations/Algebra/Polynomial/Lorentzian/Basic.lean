@@ -23,8 +23,8 @@ import Mathlib.Tactic.Ring
 # Foundations of Lorentzian Homogeneous Polynomials
 
 Core definitions, Cauchy–Sylvester Lorentzian matrix signature, discrete M-convex supports,
-iterated partial derivatives `iterPDeriv`, Euler's identity, and basic closure properties of
-`IsLorentzian`.
+iterated partial derivatives `iterPDeriv`, evaluation and Hessian lemmas, and basic closure
+properties of `IsLorentzian`.
 
 ## Main definitions
 
@@ -561,7 +561,7 @@ lemma hessian_iterPDeriv_zero_entry (γ : σ →₀ ℕ) (P : MvPolynomial σ �
 
 end IterPDeriv
 
-/-! ### Euler Identity, Evaluation & Hessian Lemmas -/
+/-! ### Evaluation & Hessian Lemmas -/
 
 section Calculus
 
@@ -575,29 +575,6 @@ lemma eval_pos_of_nonneg_ne_zero {P : MvPolynomial σ ℝ} (hnn : ∀ α, 0 ≤ 
     (fun α _ => mul_nonneg (hnn α) (Finset.prod_nonneg fun i _ => pow_nonneg (hx i).le _))
     ⟨α₀, hα₀, mul_pos (lt_of_le_of_ne (hnn α₀) (Ne.symm (MvPolynomial.mem_support_iff.mp hα₀)))
       (Finset.prod_pos fun i _ => pow_pos (hx i) _)⟩
-
-/-- Euler's homogeneous function identity `∑ i, x_i ∂_i P(x) = d P(x)`. -/
-lemma euler_identity [Fintype σ] {d : ℕ} {P : MvPolynomial σ ℝ}
-    (hP : P.IsHomogeneous d) (x : σ → ℝ) :
-    ∑ i : σ, x i * MvPolynomial.eval x (MvPolynomial.pderiv i P) =
-      (d : ℝ) * MvPolynomial.eval x P := by
-  classical
-  have hpoly : ∑ i : σ, X i * pderiv i P = C (d : ℝ) * P := by
-    ext α
-    rw [MvPolynomial.coeff_sum, MvPolynomial.coeff_C_mul, Finset.sum_congr rfl fun i _ =>
-      show (MvPolynomial.X i * MvPolynomial.pderiv i P).coeff α = (α i : ℝ) * P.coeff α by
-        rw [MvPolynomial.coeff_X_mul']
-        split_ifs with hmem
-        · have hpos := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hmem)
-          rw [MvPolynomial.coeff_pderiv, tsub_add_cancel_of_le (finsupp_single_le_of_pos hpos),
-            Finsupp.tsub_apply, Finsupp.single_eq_same, mul_comm,
-            show ((α i - 1 : ℕ) : ℝ) + 1 = α i by exact_mod_cast Nat.sub_add_cancel hpos]
-        · simp [Finsupp.notMem_support_iff.mp hmem], ← Finset.sum_mul, ← Nat.cast_sum]
-    by_cases hc : P.coeff α = 0
-    · simp [hc]
-    · rw [sum_eq_of_mem_support hP (MvPolynomial.mem_support_iff.mpr hc)]
-  simpa only [map_sum, map_mul, MvPolynomial.eval_X, MvPolynomial.eval_C] using
-    congrArg (MvPolynomial.eval x) hpoly
 
 /-- The Hessian of any multivariate polynomial over `ℝ` is symmetric. -/
 lemma hessian_isSymm (P : MvPolynomial σ ℝ) (x : σ → ℝ) :
@@ -642,26 +619,6 @@ lemma hessian_eq_zero_eval_of_deg_two [Finite σ] {P : MvPolynomial σ ℝ}
     (hP : P.IsHomogeneous 2) (x : σ → ℝ) :
     MvPolynomial.hessian x P = MvPolynomial.hessian 0 P := Matrix.ext fun i j =>
   eval_eq_eval_zero_of_isHomogeneous_zero (isHomogeneous_pderiv (isHomogeneous_pderiv hP j) i) x
-
-/-- Euler identity applied to a Hessian row: `(hessian w Q *ᵥ w) i = m * ∂_i Q(w)` for
-degree-`(m + 1)` homogeneous `Q`. -/
-lemma hessian_mulVec_self [Fintype σ] {m : ℕ} {Q : MvPolynomial σ ℝ}
-    (hdeg : Q.IsHomogeneous (m + 1)) (w : σ → ℝ) (i : σ) :
-    ((MvPolynomial.hessian w Q).mulVec w) i =
-      (m : ℝ) * MvPolynomial.eval w (MvPolynomial.pderiv i Q) := by
-  simp only [mulVec, dotProduct, MvPolynomial.hessian]
-  rw [Finset.sum_congr rfl (fun j _ => by rw [MvPolynomial.pderiv_comm, mul_comm]),
-    euler_identity (isHomogeneous_pderiv hdeg i) w]
-
-/-- Double Euler identity for the Hessian quadratic form:
-`w ⬝ᵥ (hessian w Q *ᵥ w) = (m + 1) * m * Q(w)` for degree-`(m + 1)` homogeneous `Q`. -/
-lemma dotProduct_hessian_mulVec_self [Fintype σ] {m : ℕ} {Q : MvPolynomial σ ℝ}
-    (hdeg : Q.IsHomogeneous (m + 1)) (w : σ → ℝ) :
-    dotProduct w ((MvPolynomial.hessian w Q).mulVec w) =
-      (m + 1 : ℝ) * (m : ℝ) * MvPolynomial.eval w Q := by
-  simpa only [dotProduct, hessian_mulVec_self hdeg w, mul_left_comm (w _), ← Finset.mul_sum,
-    euler_identity hdeg w, Nat.cast_add, Nat.cast_one] using (by ring :
-      (m : ℝ) * (((m : ℝ) + 1) * eval w Q) = (m + 1 : ℝ) * (m : ℝ) * eval w Q)
 
 end Calculus
 
