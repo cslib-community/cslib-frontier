@@ -351,7 +351,45 @@ theorem measureProb_stage_le_mul (h : ℓ + m ≤ V) {R : List GateCode} (hR : I
   · rw [ite_eq_right hXA]
     exact (sum_eq_zero fun z _ => ite_eq_right fun hz => hXA (hE X z hX hz).1).le
 
+/-- **A stage in gate codes**: the codes `A`, then `B`, then `C` shifted onto the block of `W`
+qubits from `o` on. -/
+theorem run_append_shift {o W : ℕ} (h : o + W ≤ V) (A B : List GateCode)
+    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) (X : Fin V → Bool) :
+    run (ofCodes V (A ++ (B ++ C.map (GateCode.shift o)))) X =
+      eval (mapWires (blockEmb o h) (ofCodes W C)) (eval (ofCodes V B) (run (ofCodes V A) X)) := by
+  simp only [run, ofCodes_append, eval_append, ofCodes_map_shift h hC]
+
 end Circuit
+
+/-- **Reversible XOR codes write a block**: codes `R` that add `f (bits)` to the `m` qubits after
+the first `ℓ`, for the first `ℓ` bits `bits`, write `f` of the first `ℓ` qubits on that block of
+every basis string zero from `ℓ` on. This is the hypothesis on `R` of a stage. -/
+theorem classicalRun_eq_glue_of_xor (h : ℓ + m ≤ V) {R : List GateCode} (hR : IsClassical V R)
+    {f : List Bool → List Bool}
+    (hRrun : ∀ (b : BitString ℓ) (y : BitString m),
+      (Circuit.ofCodes V R).eval (ket (inputState V (List.ofFn b ++ List.ofFn y))) =
+        ket (inputState V (List.ofFn b ++
+          List.ofFn (y + Cslib.BitString.ofList m (f (List.ofFn b))))))
+    (X : Fin V → Bool) (hX : ZeroFrom ℓ X) :
+    classicalRun R X = glue (blockEmb ℓ h)
+      (Cslib.BitString.ofList m (f (List.ofFn fun i : Fin ℓ => readBit X i))) X := by
+  set b : BitString ℓ := fun i => readBit X i
+  have hXeq : X = inputState V (List.ofFn b ++ List.ofFn (0 : BitString m)) :=
+    funext_readBit fun q => by
+      rw [readBit_inputState_append h]
+      split_ifs with hq
+      · rfl
+      · exact zeroFrom_iff_readBit.mp hX q (by omega)
+      · exact zeroFrom_iff_readBit.mp hX q (by omega)
+  have hRX : classicalRun R X = inputState V (List.ofFn b ++ List.ofFn
+      ((0 : BitString m) + Cslib.BitString.ofList m (f (List.ofFn b)))) := by
+    have h1 := (Circuit.eval_ofCodes_ket hR X).symm.trans (hXeq ▸ hRrun b 0)
+    have h2 := congrArg (fun ψ : Qubits V => ψ.ofLp (classicalRun R X)) h1
+    simpa [ket_apply, eq_comm] using h2
+  rw [hRX, zero_add]
+  refine funext_readBit fun q => ?_
+  rw [readBit_inputState_append h, readBit_glue_blockEmb]
+  split_ifs <;> first | omega | rfl | exact (zeroFrom_iff_readBit.mp hX q (by omega)).symm
 
 /-! ### Classical post-processing -/
 
