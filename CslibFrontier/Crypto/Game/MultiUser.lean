@@ -39,11 +39,12 @@ The generic hybrid reductions place real user keys on slots `< slot`, forward sl
 external single-user challenge oracle (capping external replies at `replyBound`), and place ideal
 user keys on slots `> slot`:
 
-* `muToSingleUserAtSlot`: fixed-slot hybrid reduction (`slot : ℕ`), certified `IsOraclePPT`
-  (`isOraclePPT_muToSingleUserAtSlot`), preserving query budgets
-  (`isQueryBounded_muToSingleUserAtSlot`), and yielding the triangle-inequality sum bound
-  (`advantage_muOracleGame_le_sum`) and exact `users n * ε n` transfer of
-  `Game.IndistinguishableWithError` (`indistinguishableWithError_muOracleGame`).
+* `muToSingleUserAtSlot`: fixed-slot hybrid reduction (`slot : ℕ`), certified `IsOraclePPT` per
+  fixed `slot` (`isOraclePPT_muToSingleUserAtSlot`, with oracle machine and polynomial depending on
+  `slot`, not uniform in `slot`), preserving query budgets (`isQueryBounded_muToSingleUserAtSlot`),
+  and yielding the triangle-inequality sum bound (`advantage_muOracleGame_le_sum`) and exact
+  `users n * ε n` statistical (unbounded-adversary) transfer of `Game.IndistinguishableWithError`
+  (`indistinguishableWithError_muOracleGame_unbounded`).
 * `muToSingleUserHybrid`: sampled hybrid reduction parameterized by `sampleSlot : ℕ → ProbComp ℕ`,
   certified `IsOraclePPT` (`isOraclePPT_muToSingleUserHybrid`) whenever `sampleSlot` is strict PPT,
   preserving query budgets (`isQueryBounded_muToSingleUserHybrid`). With `muUniformSlot`, it gives
@@ -73,9 +74,10 @@ user keys on slots `> slot`:
   `Cslib.Crypto.advantage_muOracleGame_eq_mul_hybrid`,
   `Cslib.Crypto.advantage_muOracleGame_le_mul_unif`,
   `Cslib.Crypto.advantage_muOracleGame_le_two_mul_dyadic`: concrete `ℝ≥0` hybrid bounds.
-* `Cslib.Crypto.indistinguishableWithError_muOracleGame`,
-  `Cslib.Crypto.indistinguishable_muOracleGame`: concrete-error and asymptotic multi-user security
-  transfer from single-user indistinguishability.
+* `Cslib.Crypto.indistinguishableWithError_muOracleGame_unbounded`,
+  `Cslib.Crypto.indistinguishable_muOracleGame`: statistical (unbounded-adversary) concrete error
+  transfer and asymptotic computational multi-user security transfer from single-user
+  indistinguishability.
 -/
 
 public section
@@ -240,8 +242,10 @@ theorem isQueryBounded_muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ)
 
 section Efficiency
 
-/-- Explicit strict oracle-PPT certificate for the fixed-slot hybrid reduction
-`muToSingleUserAtSlot`. -/
+/-- Per-fixed-slot strict oracle-PPT certificate for the fixed-slot hybrid reduction
+`muToSingleUserAtSlot`. The realizing oracle machine and polynomial depend on `slot` (not uniform
+in `slot`); for a single uniform reduction across all slots, use `muToSingleUserHybrid` and
+`isOraclePPT_muToSingleUserHybrid`. -/
 theorem isOraclePPT_muToSingleUserAtSlot {Op : Type} [DecidableEq Op] [Finite Op]
     {encOp : Op ↪ List Bool} {users : ℕ → ℕ}
     {genReal genIdeal : ℕ → ProbComp (List Bool)}
@@ -616,33 +620,38 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muOracleGame]
 
-/-! ### Concrete-Error and Asymptotic Multi-User Indistinguishability -/
+/-! ### Statistical Concrete-Error and Asymptotic Multi-User Indistinguishability -/
 
-/-- Exact factor-`users n` preservation of concrete `Game.IndistinguishableWithError` under the
-multi-user oracle lift for strict oracle-PPT distinguishers. -/
-theorem indistinguishableWithError_muOracleGame {Op : Type} [DecidableEq Op] [Finite Op]
-    {encOp : Op ↪ List Bool} {users : ℕ → ℕ}
+/-- Exact factor-`users n` statistical (unbounded-adversary) transfer of
+`Game.IndistinguishableWithError` under the multi-user oracle lift, whenever `replyBound`
+upper-bounds supported replies of both single-user oracles.
+
+This theorem quantifies over arbitrary oracle distinguishers (`Admissible := fun _ => True`) and
+requires no polynomial-time hypotheses on `users`, the key samplers, or the oracles. Do not
+instantiate `Game.IndistinguishableWithError` with `IsOraclePPT encBool` for computational
+security: because `Game.IndistinguishableWithError` lets the adversary vary with `n` against a
+single error schedule `ε n` and `IsOraclePPT` places no uniform cap on machine states or
+polynomials, `IsOraclePPT`-admissible `Game.IndistinguishableWithError` collapses to statistical
+closeness. For computational multi-user security, use `indistinguishable_muOracleGame` (asymptotic)
+or combine `advantage_muOracleGame_le_two_mul_dyadic`, `isOraclePPT_muToSingleUserHybrid`, and
+`isPPTOn_muDyadicSlot`. -/
+theorem indistinguishableWithError_muOracleGame_unbounded {Op : Type} {users : ℕ → ℕ}
     {genReal genIdeal : ℕ → ProbComp (List Bool)}
     {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
-    {ε : ℕ → ℝ≥0}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hgenReal : IsPPTOn encUnary encBits genReal)
-    (hgenIdeal : IsPPTOn encUnary encBits genIdeal)
-    (hrealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => realOracle p.1 p.2.1 p.2.2))
-    (hidealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => idealOracle p.1 p.2.1 p.2.2))
+    {replyBound : ℕ → List Bool → ℕ} {ε : ℕ → ℝ≥0}
+    (hboundR : ∀ n, ∀ k ∈ (ProbComp.eval (genReal n)).support, ∀ req,
+      ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
+    (hboundI : ∀ n, ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
+      ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2)
     (hsingle : Game.IndistinguishableWithError
       (fun A n => ProbComp.eval (singleUserOracleGame genReal realOracle A n))
       (fun A n => ProbComp.eval (singleUserOracleGame genIdeal idealOracle A n))
-      (IsOraclePPT encBool) ε) :
+      (fun _ => True) ε) :
     Game.IndistinguishableWithError
       (fun A n => ProbComp.eval (muOracleGame users genReal realOracle A n))
       (fun A n => ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
-      (IsOraclePPT encBool) (fun n => (users n : ℝ≥0) * ε n) := by
-  obtain ⟨replyBound, hreplyPoly, hboundR, hboundI⟩ :=
-    exists_muOracle_reply_length_bound hgenReal hgenIdeal hrealOracle hidealOracle
-  intro A hA n
+      (fun _ => True) (fun n => (users n : ℝ≥0) * ε n) := by
+  intro A _ n
   refine (advantage_muOracleGame_le_sum users genReal genIdeal realOracle idealOracle
     replyBound A n (hboundR n) (hboundI n)).trans ?_
   calc
@@ -655,9 +664,7 @@ theorem indistinguishableWithError_muOracleGame {Op : Type} [DecidableEq Op] [Fi
             (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot)
             n))
       ≤ ∑ _ ∈ Finset.range (users n), ε n :=
-        Finset.sum_le_sum fun slot _ =>
-          hsingle _ (isOraclePPT_muToSingleUserAtSlot husers hgenReal hgenIdeal
-            hrealOracle hidealOracle hreplyPoly hA slot) n
+        Finset.sum_le_sum fun slot _ => hsingle _ trivial n
     _ = (users n : ℝ≥0) * ε n := by simp
 
 /-- **Asymptotic multi-user oracle hybrid theorem**: single-user indistinguishability implies

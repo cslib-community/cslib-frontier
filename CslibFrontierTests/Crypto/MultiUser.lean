@@ -27,17 +27,23 @@ This test module provides checked witnesses for `CslibFrontier.Crypto.Game.Multi
    non-vacuous and genuinely distinguishable / forgeable:
    * `brokenConstCipher` (`SymmetricCipher`): an oracle-PPT attacker achieves exact `IND-CPA-MU`
      advantage `= 1` (refuting `INDCPAMU`) and exact `INT-CTXT-MU` success probability `= 1`
-     (refuting `CiphertextIntegrityMU`).
+     (refuting `CiphertextIntegrityMU` and `AuthenticatedEncryptionMU`), together with a positive
+     instantiation of the tight multi-user AE bound `aeMU_encryptThenMAC_le`.
    * `brokenAcceptSignature` (`WordSignatureScheme`): an oracle-PPT attacker achieves exact
      `EUF-CMA-MU` success probability `= 1` (refuting `EUFCMAMU`).
    * `brokenAcceptMAC` (`MACScheme`): an oracle-PPT attacker achieves exact `SUF-CMA-MU` success
      probability `= 1` (refuting `SUFCMAMU`).
    * `brokenKEMKeyGen` / `brokenKEMEncaps`: a PPT attacker achieves exact `KEM-MU` advantage `= 1`
      (refuting `KEMINDCPAMU`).
-3. **Concrete non-trivial parameter regime evaluation** instantiating
-   `indistinguishableWithError_muSampleGame` on two genuinely distinct PPT samplers
-   (`rareOneBitSampler` vs. `alwaysFalseBitSampler`, single-user TV distance `1 / 128`, 10-user
-   bound `10 * (1 / 128) = 5 / 64 < 1`).
+3. **Concrete statistical regime checks and `IsPPT`/`IsOraclePPT` collapse witnesses**:
+   * Positive statistical witnesses instantiating
+     `indistinguishableWithError_muSampleGame_unbounded` and
+     `indistinguishableWithError_muOracleGame_unbounded` on two genuinely distinct samplers
+     (`rareOneBitSampler` vs. `alwaysFalseBitSampler`, single-user TV distance `1 / 128`, 10-user
+     unbounded-adversary bound `10 * (1 / 128) = 5 / 64 < 1`).
+   * Negative collapse witnesses showing that `Game.IndistinguishableWithError` instantiated with
+     `IsPPT encBool` or `IsOraclePPT encBool` fails on any length-doubling sampler (including
+     `G s = s ++ s` at `n₀ = 1`, `ε 1 < 1 / 2`) because a fixed-`n₀` finite lookup table is PPT.
 -/
 
 public section
@@ -236,6 +242,22 @@ theorem not_ciphertextIntegrityMU_brokenConstCipher :
     rw [Game.advantage_pure_false, succProbability_brokenConstCipher_ciMU_eq_one (fun _ => 2)
       (by omega)]
   exact not_negligible_const one_ne_zero hconst
+
+/-- Negative witness: `brokenConstCipher` is NOT `AE-MU` secure for 2 users. -/
+theorem not_authenticatedEncryptionMU_brokenConstCipher :
+    ¬ brokenConstCipher.AuthenticatedEncryptionMU (fun _ => 2) :=
+  fun h => not_indcpaMU_brokenConstCipher h.1
+
+private example {E : SymmetricCipher} {users : ℕ → ℕ} (h : ¬ E.INDCPAMU users) :
+    ¬ E.AuthenticatedEncryptionMU users :=
+  fun hae => h hae.1
+
+private example {E : SymmetricCipher} {users : ℕ → ℕ} (h : ¬ E.CiphertextIntegrityMU users) :
+    ¬ E.AuthenticatedEncryptionMU users :=
+  fun hae => h hae.2
+
+private example : ¬ brokenConstCipher.AuthenticatedEncryptionMU (fun _ => 2) :=
+  fun h => not_ciphertextIntegrityMU_brokenConstCipher h.2
 
 /-! ### 3. Negative Attack Witnesses: Broken Signature (`EUF-CMA-MU`) and MAC (`SUF-CMA-MU`) -/
 
@@ -481,34 +503,225 @@ private theorem eval_rareOneBitSampler_bind_advantage (D : Distinguisher) (n : �
   · intro h
     exact absurd (Finset.mem_univ allTrue) h
 
-/-- Concrete instantiation of `indistinguishableWithError_muSampleGame` on two genuinely distinct
-samplers (`rareOneBitSampler` vs. `alwaysFalseBitSampler`, single-user TV distance `1 / 128`) at
-`users = 10`, yielding concrete non-trivial 10-user bound `10 * (1 / 128) = 5 / 64 < 1`. -/
+/-- Positive statistical witness: instantiates `indistinguishableWithError_muSampleGame_unbounded`
+on two genuinely distinct samplers (`rareOneBitSampler` vs. `alwaysFalseBitSampler`, single-user TV
+distance `1 / 128`) at `users = 10`, yielding concrete non-trivial 10-user unbounded-adversary
+bound `10 * (1 / 128) = 5 / 64 < 1`. -/
 theorem concrete_muSample_regime_witness :
     Game.IndistinguishableWithError
       (fun D n => ProbComp.eval (muSampleGame (fun _ => 10) rareOneBitSampler D n))
       (fun D n => ProbComp.eval (muSampleGame (fun _ => 10) alwaysFalseBitSampler D n))
-      (IsPPT encBool) (fun _ => ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 128)) ∧
+      (fun _ => True) (fun _ => ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 128)) ∧
+    ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 128) < 1 :=
+  ⟨indistinguishableWithError_muSampleGame_unbounded (users := fun _ => 10)
+    (fun D _ n => eval_rareOneBitSampler_bind_advantage D n), by norm_num⟩
+
+/-- Positive statistical witness: instantiates `indistinguishableWithError_muOracleGame_unbounded`
+on key generators `rareOneBitSampler` vs. `alwaysFalseBitSampler` with the key-echo oracle at
+`users = 10`, yielding concrete non-trivial 10-user unbounded-adversary bound
+`10 * (1 / 128) = 5 / 64 < 1`. -/
+theorem concrete_muOracle_regime_witness :
+    Game.IndistinguishableWithError
+      (fun A n => ProbComp.eval
+        (muOracleGame (fun _ => 10) rareOneBitSampler (fun _ k (_ : Unit × List Bool) => pure k)
+          A n))
+      (fun A n => ProbComp.eval
+        (muOracleGame (fun _ => 10) alwaysFalseBitSampler
+          (fun _ k (_ : Unit × List Bool) => pure k) A n))
+      (fun _ => True) (fun _ => ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 128)) ∧
     ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 128) < 1 := by
-  refine ⟨indistinguishableWithError_muSampleGame (users := fun _ => 10)
-    (ComputableInPolyTime.const 10) ?_ ?_ (fun D _ n => eval_rareOneBitSampler_bind_advantage D n),
+  refine ⟨indistinguishableWithError_muOracleGame_unbounded (users := fun _ => 10)
+    (replyBound := fun _ _ => 1) ?_ ?_ (fun A _ n =>
+      eval_rareOneBitSampler_bind_advantage (fun n k => (A n []).run (fun _ => pure k)) n),
     by norm_num⟩
-  · have hall : ComputableInPolyTime (fun bs : List Bool => [bs.all id]) encBits encBits := by
-      have h1 : ComputableInPolyTime (fun bs : List Bool => !bs.contains false)
-          encBits encBool := by
-        realize_ppt
-      have h2 : (fun bs : List Bool => [bs.all id]) = fun bs => [!bs.contains false] := by
-        funext bs
-        congr 1
-        induction bs with
-        | nil => rfl
-        | cons b rest ih => cases b <;> simp [ih]
-      rw [h2]
-      realize_ppt
-    have h7 : IsPPTOn encUnary encBits (fun _ : ℕ => BitString.sampleList 7) := by
-      realize_ppt
-    exact h7.bind_with (hall.comp (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
-  · exact (ComputableInPolyTime.const ([false] : List Bool)).isPPTOn
+  · intro _ k hk _ r hr
+    simp only [rareOneBitSampler, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk hr
+    rcases hk with ⟨_, _, rfl⟩
+    simp [hr]
+  · intro _ k hk _ r hr
+    simp only [alwaysFalseBitSampler, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk hr
+    simp [hk, hr]
+
+/-- Non-interactive sampler applying `G` to a uniform `n`-bit seed. -/
+@[expose] noncomputable def lengthDoublingSampler (G : List Bool → List Bool) (n : ℕ) :
+    ProbComp (List Bool) :=
+  G <$> BitString.sampleList n
+
+private theorem succProbability_uniformList_contains_le (S : List (List Bool)) (m : ℕ) :
+    Game.succProbability
+        (ProbComp.eval (singleSampleGame (fun _ => BitString.sampleList m)
+          (fun _ x => pure (S.contains x)) 0)) ≤
+      (S.length : ℝ≥0) / (2 ^ m : ℝ≥0) := by
+  classical
+  have hcard : Fintype.card (BitString m) = 2 ^ m := by
+    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  have hfilt : (Finset.univ.filter fun b : BitString m => S.contains (List.ofFn b) = true).card ≤
+      S.length := by
+    refine (Finset.card_le_card_of_injOn (f := List.ofFn) (t := S.toFinset)
+      (fun b hb => List.mem_toFinset.mpr
+        (List.contains_iff_mem.mp (Finset.mem_filter.mp hb).2))
+      List.ofFn_injective.injOn).trans (List.toFinset_card_le S)
+  have hprob :
+      ProbComp.eval (singleSampleGame (fun _ => BitString.sampleList m)
+          (fun _ x => pure (S.contains x)) 0) true =
+        ((Finset.univ.filter fun b : BitString m =>
+          S.contains (List.ofFn b) = true).card : ENNReal) / (2 ^ m : ENNReal) := by
+    simp only [singleSampleGame, ProbComp.eval_bind, BitString.eval_sampleList,
+      BitString.uniformList, ProbComp.eval_pure, PMF.bind_map, Function.comp_def, PMF.bind_apply,
+      tsum_fintype, PMF.uniformOfFintype_apply, hcard, PMF.pure_apply, div_eq_mul_inv,
+      Nat.cast_pow, Nat.cast_ofNat]
+    rw [← Finset.mul_sum, mul_comm]
+    congr 1
+    simp [Finset.sum_boole, eq_comm (a := true)]
+  rw [Game.succProbability, hprob, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
+    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+  exact div_le_div_of_nonneg_right (Nat.cast_le.mpr hfilt) (by positivity)
+
+/-- Negative collapse witness: `Game.IndistinguishableWithError` instantiated with `IsPPT encBool`
+fails for EVERY function `G : List Bool → List Bool` (even a secure PRG) whenever
+`ε n₀ < 1 - (2 ^ n₀)⁻¹`, because hardcoding the finite image of `BitString n₀` under `G` into a
+constant-list lookup distinguisher satisfies `IsPPT encBool`. -/
+theorem not_indistinguishableWithError_isPPT_lengthDoubling (G : List Bool → List Bool)
+    {n₀ : ℕ} {ε : ℕ → ℝ≥0} (hε : ε n₀ < 1 - ((2 ^ n₀ : ℕ) : ℝ≥0)⁻¹) :
+    ¬ Game.IndistinguishableWithError
+      (fun D n => ProbComp.eval (singleSampleGame (lengthDoublingSampler G) D n))
+      (fun D n => ProbComp.eval (singleSampleGame (fun n => BitString.sampleList (2 * n)) D n))
+      (IsPPT encBool) ε := by
+  classical
+  intro hind
+  let S : List (List Bool) :=
+    (Finset.univ : Finset (BitString n₀)).toList.map fun b => G (List.ofFn b)
+  let D : Distinguisher := fun _ x => pure (S.contains x)
+  have hD : IsPPT encBool D :=
+    ((ComputableInPolyTime.const S (encIn := encProd encUnary encBits)
+      (encOut := encList encBits)).contains
+      (ComputableInPolyTime.snd encUnary encBits)).isPPTOn.isPPT
+  have hreal : ProbComp.eval (singleSampleGame (lengthDoublingSampler G) D n₀) = PMF.pure true := by
+    simp only [singleSampleGame, lengthDoublingSampler, D, ProbComp.eval_bind, ProbComp.eval_map,
+      BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_pure, PMF.bind_map,
+      Function.comp_def]
+    refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
+    have hmem : G (List.ofFn b) ∈ S :=
+      List.mem_map.mpr ⟨b, Finset.mem_toList.mpr (Finset.mem_univ b), rfl⟩
+    simp [hmem]
+  have hSlen : S.length = 2 ^ n₀ := by
+    simp [S, Fintype.card_bool, Fintype.card_fin]
+  have hideal : Game.succProbability
+      (ProbComp.eval (singleSampleGame (fun n => BitString.sampleList (2 * n)) D n₀)) ≤
+      ((2 ^ n₀ : ℕ) : ℝ≥0)⁻¹ := by
+    have hle := succProbability_uniformList_contains_le S (2 * n₀)
+    have hdiv : ((2 ^ n₀ : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ (2 * n₀)) = ((2 ^ n₀ : ℕ) : ℝ≥0)⁻¹ := by
+      rw [two_mul, pow_add, Nat.cast_pow, Nat.cast_ofNat, div_mul_eq_div_div,
+        div_self (by positivity), one_div]
+    simpa only [singleSampleGame, D, hSlen, hdiv] using hle
+  have hadv := hind D hD n₀
+  dsimp only at hadv
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq] at hadv
+  exact not_le_of_gt hε (hadv.trans' (tsub_le_tsub_left hideal 1))
+
+/-- Concrete negative witness at `n₀ = 1`, `G s = s ++ s`, `ε 1 < 1 / 2`: `IsPPT`-admissible
+`Game.IndistinguishableWithError` fails on the length-doubling sampler. -/
+theorem not_indistinguishableWithError_isPPT_doubleBit {ε : ℕ → ℝ≥0} (hε : ε 1 < 1 / 2) :
+    ¬ Game.IndistinguishableWithError
+      (fun D n => ProbComp.eval (singleSampleGame (lengthDoublingSampler fun s => s ++ s) D n))
+      (fun D n => ProbComp.eval (singleSampleGame (fun n => BitString.sampleList (2 * n)) D n))
+      (IsPPT encBool) ε :=
+  not_indistinguishableWithError_isPPT_lengthDoubling (fun s => s ++ s) (n₀ := 1) (by
+    have hsub : (1 : ℝ≥0) - ((2 ^ 1 : ℕ) : ℝ≥0)⁻¹ = 1 / 2 := by
+      rw [← NNReal.coe_inj]; push_cast; norm_num
+    simpa only [hsub] using hε)
+
+/-- Concrete negative witness for `IsOraclePPT`: `Game.IndistinguishableWithError` instantiated
+with `IsOraclePPT encBool` fails on `singleUserOracleGame` with key generator
+`lengthDoublingSampler (fun s => s ++ s)` vs. `BitString.sampleList (2 * n)` and the key-echo
+oracle whenever `ε 1 < 1 / 2`. -/
+theorem not_indistinguishableWithError_isOraclePPT_doubleBit {ε : ℕ → ℝ≥0} (hε : ε 1 < 1 / 2) :
+    ¬ Game.IndistinguishableWithError
+      (fun A n => ProbComp.eval (singleUserOracleGame (lengthDoublingSampler fun s => s ++ s)
+        (fun _ k (_ : Unit × List Bool) => pure k) A n))
+      (fun A n => ProbComp.eval (singleUserOracleGame (fun n => BitString.sampleList (2 * n))
+        (fun _ k (_ : Unit × List Bool) => pure k) A n))
+      (IsOraclePPT encBool) ε := by
+  intro hind
+  let S : List (List Bool) := [[false, false], [true, true]]
+  let A : OracleDistinguisher := fun _ _ => do
+    let x ← List.take 2 <$> ProbOracleComp.query ((), [])
+    return S.contains x
+  have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
+      (fun _ : ℕ × List Bool => List.take 2 <$> ProbOracleComp.query ((), [])) :=
+    IsOraclePPTOn.query_take () (ComputableInPolyTime.const ([] : List Bool))
+      (ComputableInPolyTime.const 2)
+  have hcont : ComputableInPolyTime
+      (fun q : (ℕ × List Bool) × List Bool => S.contains q.2)
+      (encProd (encProd encUnary encBits) encBits) encBool :=
+    (ComputableInPolyTime.const S (encOut := encList encBits)).contains
+      (ComputableInPolyTime.snd (encProd encUnary encBits) encBits)
+  have hA : IsOraclePPT encBool A := IsOraclePPTOn.isOraclePPT (hq.bind_with hcont.isOraclePPTOn)
+  have hreal : ProbComp.eval (singleUserOracleGame (lengthDoublingSampler fun s => s ++ s)
+      (fun _ k (_ : Unit × List Bool) => pure k) A 1) = PMF.pure true := by
+    simp only [singleUserOracleGame, lengthDoublingSampler, A, ProbComp.eval_bind,
+      ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList, ProbOracleComp.eval_run,
+      OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
+      ProbOracleComp.interpret_query, ProbComp.eval_pure, pmf_norm, Function.comp_def]
+    refine (PMF.bind_congr_on_support _ _ _ fun b _ => ?_).trans (PMF.bind_const _ _)
+    cases h0 : b 0 <;> simp [S, List.ofFn_succ, h0]
+  have hideal : Game.succProbability
+      (ProbComp.eval (singleUserOracleGame (fun n => BitString.sampleList (2 * n))
+        (fun _ k (_ : Unit × List Bool) => pure k) A 1)) ≤ 1 / 2 := by
+    have heq : ProbComp.eval (singleUserOracleGame (fun n => BitString.sampleList (2 * n))
+        (fun _ k (_ : Unit × List Bool) => pure k) A 1) =
+        ProbComp.eval (singleSampleGame (fun _ => BitString.sampleList 2)
+          (fun _ x => pure (S.contains x)) 0) := by
+      simp only [singleUserOracleGame, singleSampleGame, A, ProbComp.eval_bind,
+        BitString.eval_sampleList, BitString.uniformList, ProbOracleComp.eval_run,
+        OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
+        ProbOracleComp.interpret_query, ProbComp.eval_pure, pmf_norm, Function.comp_def]
+      refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+      simp
+    rw [heq]
+    have hle := succProbability_uniformList_contains_le S 2
+    have hnum : ((S.length : ℝ≥0) / (2 ^ 2 : ℝ≥0)) = 1 / 2 := by
+      rw [← NNReal.coe_inj]; simp [S]; norm_num
+    simpa only [hnum] using hle
+  have hadv := hind A hA 1
+  dsimp only at hadv
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq] at hadv
+  have hsub : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by
+    rw [← NNReal.coe_inj]; push_cast; norm_num
+  exact not_le_of_gt hε (by simpa only [hsub] using (tsub_le_tsub_left hideal 1).trans hadv)
+
+/-- Positive witness: concretely instantiates the renamed tight multi-user AE bound
+`aeMU_encryptThenMAC_le` on `brokenConstCipher`, `brokenAcceptMAC`, `brokenCPAMUAttack`, and
+`brokenCIMUAttack`. -/
+theorem concrete_aeMU_encryptThenMAC_le_witness (n : ℕ) :
+    ∃ hctLen : ∀ m, brokenConstCipher.CiphertextLength m (brokenAcceptMAC.msgLen m),
+      Game.advantage
+          (ProbComp.eval ((encryptThenMAC brokenConstCipher brokenAcceptMAC hctLen).cpaMUGame
+            (fun _ => 2) brokenCPAMUAttack false n))
+          (ProbComp.eval ((encryptThenMAC brokenConstCipher brokenAcceptMAC hctLen).cpaMUGame
+            (fun _ => 2) brokenCPAMUAttack true n)) +
+        Game.succProbability
+          (ProbComp.eval ((encryptThenMAC brokenConstCipher brokenAcceptMAC hctLen).ciMUGame
+            (fun _ => 2) brokenCIMUAttack n)) ≤
+        Game.advantage
+          (ProbComp.eval (brokenConstCipher.cpaMUGame (fun _ => 2)
+            (etmMUToCPAMUAdversary brokenAcceptMAC (fun _ => 2) brokenCPAMUAttack) false n))
+          (ProbComp.eval (brokenConstCipher.cpaMUGame (fun _ => 2)
+            (etmMUToCPAMUAdversary brokenAcceptMAC (fun _ => 2) brokenCPAMUAttack) true n)) +
+        Game.succProbability
+          (ProbComp.eval (brokenAcceptMAC.sufCmaMUGame (fun _ => 2)
+            (etmMUToMACMUForger brokenConstCipher (fun _ => 2) (fun _ => 0) brokenCIMUAttack)
+            n)) := by
+  have hctLen : ∀ m, brokenConstCipher.CiphertextLength m (brokenAcceptMAC.msgLen m) := by
+    intro m k _ msg hmsg ct hct
+    simp only [brokenConstCipher, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    simpa [brokenAcceptMAC, hct] using hmsg
+  refine ⟨hctLen, aeMU_encryptThenMAC_le brokenConstCipher brokenAcceptMAC hctLen
+    (fun _ => 2) (fun _ => 0) brokenCPAMUAttack brokenCIMUAttack n ?_⟩
+  intro sk _ msg _ tag htag
+  simp only [brokenAcceptMAC, ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+  simp [htag]
 
 /-- Concrete instantiation of `isOraclePPT_muToSingleUserHybrid` on `muTwoUserQueryAdversary`,
 confirming all PPT reduction hypotheses are jointly satisfiable on a non-trivial two-query
