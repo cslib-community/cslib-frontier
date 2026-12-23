@@ -219,7 +219,7 @@ example :
     refine exists_isLpWitness_of_forall_sumComplexity_lt (n := 1) le_rfl
       ENNReal.HolderConjugate.one_top
       (fun x => BitString.signVal (x 0)) (fun x => by cases x 0 <;> simp [BitString.signVal])
-      F1 ?_ ?_ (by norm_num : (1 / 2 : ℝ) < 1) (by norm_num : (0 : ℝ) < 1 / 2) ?_
+      F1 ?_ ?_ (by norm_num : (0 : ℝ) < 1 / 2) ?_
     · intro g hg
       simp only [F1, mem_insert, mem_singleton] at hg ⊢
       rcases hg with rfl | rfl
@@ -276,7 +276,7 @@ example :
     rw [← hF2_coe]
     refine exists_isL43Witness_of_forall_sumL4_lt (n := 2) (by decide)
       (fun x => BitString.signVal (xor2 x)) (fun x => by cases xor2 x <;> simp [BitString.signVal])
-      F2 ?_ ?_ (by norm_num : (1 / 2 : ℝ) < 1) (by norm_num : (0 : ℝ) < 1 / 4) ?_
+      F2 ?_ ?_ (by norm_num : (0 : ℝ) < 1 / 4) ?_
     · intro g hg
       simp only [F2, mem_insert, mem_singleton] at hg ⊢
       rcases hg with rfl | rfl | rfl | rfl | rfl | rfl
@@ -369,8 +369,7 @@ example :
   intro xor2
   let F : Finset (BitString 2 → ℝ) := {fun _ => (1 : ℝ), fun _ => -1}
   refine card_eq_xorPower_div_le_of_forall_sumLinf_lt (n := 2) (by decide) xor2 F ?_ ?_
-    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (1 / 2 : ℝ) < 1)
-    (by norm_num : (0 : ℝ) < 1 / 4) ?_ 2 (fun _ => false) ?_
+    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (0 : ℝ) < 1 / 4) ?_ 2 (fun _ => false) ?_
   · intro g hg
     simp only [F, mem_insert, mem_singleton] at hg ⊢
     rcases hg with rfl | rfl
@@ -469,8 +468,7 @@ example :
   constructor
   · rw [← hF_coe]
     refine exists_isLpWitness_signVal_of_forall_sumComplexity_lt (n := 2) (by decide)
-      ENNReal.HolderConjugate.top_one xor2 F ?_ ?_ (by norm_num : (1 / 4 : ℝ) < 1)
-      (by norm_num : (0 : ℝ) < 1 / 2) ?_
+      ENNReal.HolderConjugate.top_one xor2 F ?_ ?_ (by norm_num : (0 : ℝ) < 1 / 2) ?_
     · intro g hg
       simp only [F, mem_insert, mem_singleton] at hg ⊢
       rcases hg with rfl | rfl | rfl | rfl
