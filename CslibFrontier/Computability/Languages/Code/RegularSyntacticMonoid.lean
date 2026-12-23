@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.SyntacticMonoid
-public import CslibFrontier.Computability.Languages.SyntacticMonoid
+public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
+import CslibFrontier.Computability.Languages.SyntacticMonoid
 
 /-!
 # Deciding invariant predicates on regular languages
