@@ -129,7 +129,7 @@ theorem initial_set_selector (r k w base state pc dest result i j : ℕ) (mem : 
 supplies the old value and the truncated arithmetic input. -/
 theorem exec_row {m r k w base : ℕ} (state pc dest result i : ℕ)
     (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
-    (indices : i < r → Fits m (i + 2))
+    (indices : k = 0 → i < r → Fits m (i + 2))
     (room : Fits m (base + (r + 2) * k)) (width : k ≤ m)
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
@@ -148,9 +148,15 @@ theorem exec_row {m r k w base : ℕ} (state pc dest result i : ℕ)
       (⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ k⟩ : Registers r) i = old :=
     congrArg (fun rs : Fin r → ℕ => PublicControl.register ⟨(row .value).val, rs⟩ i)
       (funext fun j => Nat.mod_eq_of_lt (row (.reg j)).isLt)
+  have index (hi : i < r) : Fits m (i + 2) := by
+    by_cases hk : k = 0
+    · exact indices hk hi
+    · apply room.of_le
+      have := Nat.le_mul_of_pos_right (r + 2) (Nat.pos_of_ne_zero hk)
+      omega
   obtain ⟨a, ha, ham, hav⟩ := Operand.exec_row_with_cap (base := base) (i := i) (cap := k)
     before (Operand.initial base i r k k mem) (fun _ _ => rfl)
-      indices room width image
+      index room width image
   let args := (ColumnInput.initial r w state pc dest result i 0 mem).regs
   let b := a.banks args
   have runA := ha.banks_left args
@@ -199,17 +205,10 @@ theorem exec_column {m base r k w : ℕ} (z : Signals r) (c : Column r)
         y.regs previousWord = c.readReg z.current.regs ∧
         y.regs resultWord = c.readReg z.arithmetic := by
   intro row s state pc hCurrent hArithmetic
-  have index : registerIndex c < r → Fits m (registerIndex c + 2) := by
+  have index : k = 0 → registerIndex c < r → Fits m (registerIndex c + 2) := by
     cases c with
     | status | value => simp [registerIndex]
-    | reg j =>
-      intro _
-      by_cases hk : k = 0
-      · exact indices hk j.isLt
-      · exact room.of_le (by
-          have := Nat.le_mul_of_pos_right (r + 2) (Nat.pos_of_ne_zero hk)
-          simp only [registerIndex]
-          omega)
+    | reg j => exact indices
   obtain ⟨y, hy, hm, hpc, hOld, hALU⟩ := exec_row state pc dest result (registerIndex c) before mem
     index room width image
   refine ⟨y, hy, hm, by rw [hpc, hCurrent]; split <;> rfl, ?_, ?_⟩
