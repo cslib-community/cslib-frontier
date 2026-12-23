@@ -32,8 +32,7 @@ open Cslib.Electrical TwoPort
 
 private abbrev QI := QuadraticAlgebra ℚ (-1) 0
 
-private instance : Fact (¬ IsSquare (-1 : ℚ)) :=
-  ⟨by rintro ⟨r, hr⟩; nlinarith [mul_self_nonneg r]⟩
+open scoped Cslib.LinearAlgebra.GaussianRational
 
 private structure Point where
   freq : ℚ

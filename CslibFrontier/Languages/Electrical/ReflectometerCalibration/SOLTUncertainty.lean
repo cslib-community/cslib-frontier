@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.TwoPortUncertainty
+import CslibFrontier.Foundations.Analysis.Normed.Perturbation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -51,19 +52,17 @@ correcting that reading with the estimated box gives `Γ̂`. Then
 the certificates `N`, `ε` (any values are sound); `SOLTTol` the declared tolerances, including a
 bound `ι` on the isolation, at calibration and at measurement (the solve takes `Î = 0` when no
 isolation standard is measured), and a bound `sw` on the change of every other term between
-calibration and measurement. `SOLTData.tol` is the
-resulting `TwoPortTol` and `soltCheck` decides the side conditions, moduli rounded outward by
-`Cslib.sqrtAbove` / `Cslib.sqrtBelow`. `norm_correct_sub_le_soltBound`: if `soltCheck` and
+calibration and measurement. `SOLTData.tol` is the resulting `TwoPortTol` and `soltCheck` decides
+the side conditions, moduli rounded outward by `Cslib.LinearAlgebra.gaussNormAbove` and
+`Cslib.LinearAlgebra.gaussNormBelow`. `norm_correct_sub_le_soltBound`: if `soltCheck` and
 `twoPortCheck` accept, then for every true model at calibration and at measurement, true standards
 and through within the tolerances (`SOLTSetting`) and every device `A` with `|A_rs| ≤ 1` read within
-`ηm`, every entry of the corrected matrix is within `twoPortBound (d.tol q) (ofData Ê M)` of the
-device's.
+`ηm` without a resonance, every entry of the corrected matrix is within
+`twoPortBound (d.tol q) (ofData Ê M)` of the device's.
 
 ## Main definitions
 
 * `Cslib.Electrical.Reflectometer.oslUnknowns`, `Cslib.Electrical.Reflectometer.oslRow`.
-* `Cslib.Electrical.Reflectometer.gaussNormAbove`,
-  `Cslib.Electrical.Reflectometer.gaussNormBelow`: rational bounds on a modulus.
 * `Cslib.Electrical.Reflectometer.SOLTTol`, `Cslib.Electrical.Reflectometer.SOLTData`,
   `Cslib.Electrical.Reflectometer.SOLTData.tol`, `Cslib.Electrical.Reflectometer.soltCheck`,
   `Cslib.Electrical.Reflectometer.SOLTSetting`.
@@ -77,17 +76,19 @@ device's.
 
 ## References
 
-Hewlett-Packard, *Applying Error Correction to Network Analyzer Measurements*, Application Note
-1287-3, publication 5965-7709E, 1997 (p. 6, Figure 5), for the 12-term model and SOLT. The bounds
-and their proofs are original.
+* [Hewlett-Packard, *Applying Error Correction to Network Analyzer
+  Measurements*][HewlettPackard1997], for the forward and reverse 12-term model (p. 6, Figure 5)
+  and the short, open, load and through standards of the full two-port calibration (p. 7,
+  Figure 6). The bounds and their proofs are original.
 -/
 
 public section
 
 namespace Cslib.Electrical.Reflectometer
 
+open Cslib.ForMathlib (norm_div_le_of_le norm_le_add_of_le sub_le_norm_of_le)
 open Cslib.LinearAlgebra
-  (toComplex norm_toComplex_le_sqrtAbove sqrtBelow_le_norm_toComplex)
+  (gaussNormAbove gaussNormBelow toComplex norm_toComplex_le_sqrtAbove sqrtBelow_le_norm_toComplex)
 
 /-! ## The OSL system -/
 
@@ -297,14 +298,7 @@ end Norm
 
 local notation "ℚi" => QuadraticAlgebra ℚ (-1) 0
 
-/-- `-1` is not a square in `ℚ`, so `ℚ(i)` is a field (local, as in `Enclosure`). -/
-local instance : Fact (¬ IsSquare (-1 : ℚ)) := ⟨not_isSquare_of_neg neg_one_lt_zero⟩
-
-/-- A rational upper bound on the modulus of a Gaussian rational. -/
-abbrev gaussNormAbove (q : ℚi) : ℚ := sqrtAbove (QuadraticAlgebra.norm q)
-
-/-- A rational lower bound on the modulus of a Gaussian rational. -/
-abbrev gaussNormBelow (q : ℚi) : ℚ := sqrtBelow (QuadraticAlgebra.norm q)
+open scoped Cslib.LinearAlgebra.GaussianRational
 
 private theorem gaussNormAbove_nonneg (q : ℚi) : 0 ≤ gaussNormAbove q := by
   unfold gaussNormAbove sqrtAbove
@@ -450,9 +444,10 @@ both port bounds, and positive denominators of the receiver-match bounds. -/
       q.prodTol + q.tR * (d.inputBound q i + q.tR) < 1)
 
 /-- The declared setting: the true model `E₀` at calibration, the true standards `x` within `r` of
-the definitions, read within `η`; the true through `St` within its tolerances, read within `η`;
-isolations within `ι` at both times; and every other term of the model `E` at measurement within
-`sw` of that of `E₀`. -/
+the definitions, read within `η`; the true through `St` within its tolerances, read within `η`; no
+resonance of `E₀` with a standard or the through; isolations within `ι` at both times; and every
+other term of the model `E` at measurement within `sw` of that of `E₀`. The trackings are not
+assumed nonzero. -/
 structure SOLTSetting (q : SOLTTol) (d : SOLTData) (E₀ E : TwoPortError ℂ)
     (x : Fin 2 → Fin 3 → ℂ) (St : Matrix (Fin 2) (Fin 2) ℂ) : Prop where
   /-- The source match does not resonate with a standard. -/
@@ -461,8 +456,10 @@ structure SOLTSetting (q : SOLTTol) (d : SOLTData) (E₀ E : TwoPortError ℂ)
   std : ∀ i k, ‖x i k - toComplex (d.c k)‖ ≤ q.r k
   /-- The recorded readings of the standards. -/
   rd : ∀ i k, ‖toComplex (d.m i k) - (E₀.port i).measure (x i k)‖ ≤ q.η
-  /-- The calibration-time model is regular at the through. -/
-  reg : E₀.Regular St
+  /-- The source match does not resonate with the loaded through at calibration. -/
+  source_loop : ∀ i, 1 - (E₀.port i).S * E₀.loadedInput i St ≠ 0
+  /-- The through's output does not resonate with the receiver match at calibration. -/
+  load_loop : ∀ i, 1 - St i.rev i.rev * E₀.L i ≠ 0
   /-- The through's reflections. -/
   thrR : ∀ p, ‖St p p‖ ≤ q.tR
   /-- The through's transmissions. -/
@@ -614,7 +611,7 @@ private theorem thru_input (hc : soltCheck q d = true) (T : SOLTSetting q d E₀
       toComplex (d.thruRefl i) := by
     simp [thruRefl, OnePortError.correct_eq, TwoPortError.map]
   have h1 := OnePortError.norm_sub_correct_le (ê := (d.Ê.map (toComplex : ℚi →+* ℂ)).port i)
-    (gn := gaussNormAbove (d.thruRefl i)) (T.reg.source_loop i) hw hD hS hR
+    (gn := gaussNormAbove (d.thruRefl i)) (T.source_loop i) hw hD hS hR
     (norm_toComplex_le_sqrtAbove _)
     ((congrArg _ (map_sub _ _ _).symm).trans_le (norm_toComplex_le_sqrtAbove (d.thruNum i)))
     (hcor ▸ norm_toComplex_le_sqrtAbove _)
@@ -644,7 +641,7 @@ private theorem thru_match (hc : soltCheck q d = true) (T : SOLTSetting q d E₀
     exact_mod_cast (hi i).2.2
   rw [matchErr]
   push_cast
-  exact norm_sub_terminate_le (T.reg.load_loop i) (T.thrR i) (T.thrR i.rev) hP
+  exact norm_sub_terminate_le (T.load_loop i) (T.thrR i) (T.thrR i.rev) hP
     (thru_input hc T i).2 hden
 
 /-- The receiver match at calibration. -/
@@ -688,7 +685,7 @@ private theorem trans_term (hc : soltCheck q d = true) (T : SOLTSetting q d E₀
     norm_le_add_of_le hρ ((norm_sub_rev _ _).trans_le (thru_match hc T i))
   have hm := norm_mul3_sub_le hA hB (norm_thru_ratio_sub_one_le (T.thrR i.rev) hT1 hLn hT1')
     (norm_toComplex_le_sqrtAbove _) (norm_toComplex_le_sqrtAbove _)
-  rw [← T_eq_of_reading (T.reg.source_loop i) (T.reg.load_loop i) hji
+  rw [← T_eq_of_reading (T.source_loop i) (T.load_loop i) hji
     (E₀.measure_rev St i), ← map_mul] at hm
   simp only [transErr, ratioErr]
   push_cast
@@ -701,27 +698,40 @@ end SOLTData
 open SOLTData in
 /-- **SOLT with noisy readings and toleranced standards, end to end.** If `soltCheck` and
 `twoPortCheck` accept the data, then for the declared setting (`SOLTSetting`) and every device
-`A` with `|A_rs| ≤ 1`, the measurement-time model regular at `A` and read within `ηm`, every entry
-of the corrected matrix is within `twoPortBound (d.tol q) (ofData Ê M)` of the device's. -/
+`A` with `|A_rs| ≤ 1` read within `ηm`, where the two loops of the measurement-time model at `A` are
+not resonant, every entry of the corrected matrix is within `twoPortBound (d.tol q) (ofData Ê M)` of
+the device's. The checks imply that the trackings of `E` are nonzero. -/
 theorem norm_correct_sub_le_soltBound {q : SOLTTol} {d : SOLTData} {E₀ E : TwoPortError ℂ}
     {x : Fin 2 → Fin 3 → ℂ} {St : Matrix (Fin 2) (Fin 2) ℂ} (hc : soltCheck q d = true)
     (T : SOLTSetting q d E₀ E x St) {M : Matrix (Fin 2) (Fin 2) ℚi}
     {A : Matrix (Fin 2) (Fin 2) ℂ} (h2 : twoPortCheck d.Ê M (d.tol q) = true)
-    (hA : E.Regular A) (hM : ∀ r s, ‖toComplex (M r s) - E.measure A r s‖ ≤ q.ηm)
+    (hs : ∀ i, 1 - (E.port i).S * E.loadedInput i A ≠ 0)
+    (hl : ∀ i, 1 - A i.rev i.rev * E.L i ≠ 0)
+    (hM : ∀ r s, ‖toComplex (M r s) - E.measure A r s‖ ≤ q.ηm)
     (hρ : ∀ r s, ‖A r s‖ ≤ 1) (r j : Fin 2) :
     ‖toComplex (d.Ê.correct M r j) - A r j‖ ≤
       twoPortBound (d.tol q) (TwoPortMag.ofData d.Ê M) r j := by
   have tri {a b c : ℂ} {u v : ℝ} (h1 : ‖a - b‖ ≤ u) (h2 : ‖c - b‖ ≤ v) : ‖a - c‖ ≤ u + v :=
     (norm_sub_le_norm_sub_add_norm_sub a b c).trans (add_le_add h1 (by rwa [norm_sub_rev]))
+  have hR (i : Fin 2) := tri (port_terms hc T i).2.2 (T.swR i)
+  have hT (i : Fin 2) := tri (trans_term hc T i) (T.swT i)
+  have hτ := h2
+  simp only [twoPortCheck, Bool.and_eq_true, decide_eq_true_eq] at hτ
+  have hne {t : ℂ} {t' : ℚi} {δ : ℚ} {b : ℝ} (hb : b = δ) (h : ‖toComplex t' - t‖ ≤ b)
+      (hlt : δ < gaussNormBelow t') : t ≠ 0 :=
+    norm_pos_iff.1 ((sub_pos.2 (Rat.cast_lt.2 hlt)).trans_le
+      (sub_le_norm_of_le (sqrtBelow_le_norm_toComplex t') (hb ▸ h)))
+  have hA : E.Regular A := ⟨fun i => hne (by simp [tol]) (hR i) (hτ.2 i).1,
+    fun i => hne (by simp [tol]) (hT i) (hτ.2 i).2, hs, hl⟩
   refine norm_correct_sub_le_twoPortBound h2 hA ⟨fun i => ?_, fun i => ?_, fun i => ?_,
     fun i => ?_, fun i => ?_, fun i => ?_, fun r s => ?_, fun r s => ?_⟩ r j <;>
     simp only [TwoPortTol.map, tol, Rat.coe_castHom, Rat.cast_add, Matrix.map_apply,
       Matrix.of_apply, Rat.cast_one]
   · exact tri (port_terms hc T i).1 (T.swD i)
   · exact tri (port_terms hc T i).2.1 (T.swS i)
-  · exact tri (port_terms hc T i).2.2 (T.swR i)
+  · exact hR i
   · exact tri (load_term hc T i) (T.swL i)
-  · exact tri (trans_term hc T i) (T.swT i)
+  · exact hT i
   · exact (norm_sub_le _ _).trans (add_le_add (norm_toComplex_le_sqrtAbove _) (T.iso i))
   · exact hM r s
   · exact hρ r s
@@ -797,14 +807,11 @@ private example : SOLTSetting tolerances data (trueModel.map (toComplex : ℚi �
         simp [OnePortError.measure_eq, TwoPortError.map]
       rw [← h]
       exact hsw _
-    reg := {
-      R_ne_zero := fun i => hne (show (trueModel.port i).R ≠ 0 by revert i; decide +kernel)
-      T_ne_zero := fun i => hne (show trueModel.T i ≠ 0 by revert i; decide +kernel)
-      source_loop := fun i => by
-        rw [hin]
-        simpa [TwoPortError.map] using hne (show
-          1 - (trueModel.port i).S * trueModel.loadedInput i flush ≠ 0 by revert i; decide +kernel)
-      load_loop := fun i => by fin_cases i <;> simp [flush] }
+    source_loop := fun i => by
+      rw [hin]
+      simpa [TwoPortError.map] using hne (show
+        1 - (trueModel.port i).S * trueModel.loadedInput i flush ≠ 0 by revert i; decide +kernel)
+    load_loop := fun i => by fin_cases i <;> simp [flush]
     thrR := fun p => by fin_cases p <;> norm_num [flush, tolerances]
     thrT := by norm_num [flush, tolerances]
     rdt := fun r s => by
