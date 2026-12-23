@@ -3314,7 +3314,8 @@ register_result "gmw-zero-knowledge" where
   ]
   scope := "From any nonuniformly one-way function, every language L in NP and every \
     NPRelation R admits a sequentially amplified ZKProof system (adapted masked-3SAT \
-    protocol) with soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
+    protocol) with a polynomially balanced witness relation (ZKProof.polyBalanced_isWitness), \
+    soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
     knowledge in family-indexed, unbounded-auxiliary-input, and Goldreich instance-indexed \
     forms; the relation version preserves R's native witnesses via a Levin reduction. \
     Theorem 4.4.10 assumes a commitment scheme with nonuniform secrecy, which the remark after \
@@ -10851,7 +10852,9 @@ register_result "xpoly-hash-prediction" where
   scope := "The first query is the empty message, with digest equal to the key. The second \
     message is the singleton zero, and the adversary predicts the square of the first digest. \
     The attack wins with probability one for any finite field and any length bound of at \
-    least one. Both stages have strict PPT certificates at each prime modulus."
+    least one. Over prime fields, a single uniform strict PPT two-stage adversary taking the \
+    modulus in binary realizes the attack via binary multiplication and remainder across all \
+    prime-supported setups."
 
 register_result "variable-length-polynomial-not-universal" where
   title := "The coefficient hash Hfpoly fails universality on variable-length messages"

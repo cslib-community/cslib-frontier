@@ -120,8 +120,9 @@ register_result "unique-omega-decodability-of-encodings" where
   scope := "For a map `f : β → List α` with nonempty values, proves that encoding ω-sequences \
     over `β` letter by letter (`s ↦ (s.map f).flatten`) is injective if and only if `f` is \
     injective and `Set.range f` is an ω-code. The case η = * is \
-    `Cslib.Language.injective_languageHom_lift_iff`; the cases η = −ω, ζ and the bounded \
-    variants are not formalized."
+    `Cslib.Language.injective_languageHom_lift_iff`; the cases η = −ω, ζ are entry \
+    `unique-neg-omega-and-zeta-decodability-of-encodings`; the bounded variants are not \
+    formalized."
 
 register_result "finite-deciphering-delay-omega-codes" where
   title := "A finite language has finite deciphering delay iff it is an ω-code"
@@ -288,4 +289,5 @@ register_result "zeta-codes" where
     ζ-codes), and that `{101, 01}` is a ζ-code (Example 3.1(3)). The alphabet is any inhabited \
     type rather than the finite alphabet with at least two letters fixed on p. 522. Not covered: \
     the bounded index sets ≤ζ, noisy channels, Theorem 3.2 for η = ζ, and the other ζ items of \
-    the chapter (Theorem 4.6, Theorem 7.1, Corollary 11.1, Theorem 11.2 for η = ζ)."
+    the chapter (Corollary 11.1, Theorem 11.2 for η = ζ). Theorem 4.6 and the ζ edges of \
+    Theorem 7.1 are formalized in `zeta-codes-hierarchy`."
