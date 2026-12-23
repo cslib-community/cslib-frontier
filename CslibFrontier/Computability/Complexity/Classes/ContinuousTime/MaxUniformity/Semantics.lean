@@ -1489,14 +1489,6 @@ theorem encRatList_inv_length (m : ℕ) (hm : 0 < m) :
       simp only [List.mem_ofFn] at hq; obtain ⟨_, rfl⟩ := hq; exact encRat_inv_length m hm
   simpa [encRatList, show 2 * (5 + m.size) + 1 = 2 * m.size + 11 by omega] using hlen
 
-/-- Bit `r` of `delimit (encRat ((m : ℚ)⁻¹))`. -/
-@[expose] def invRatBit (m r : ℕ) : Bool :=
-  if r = 2 * m.size + 10 then false
-  else if r % 2 = 0 then true
-  else if r / 2 = 0 ∨ r / 2 = 2 ∨ r / 2 = 3 then true
-  else if r / 2 < 5 then false
-  else m.testBit (r / 2 - 5)
-
 private theorem delimit_encRat_inv_bit (m : ℕ) (hm : 0 < m) (r : ℕ)
     (hr : r < 2 * m.size + 11) :
     (delimit (encRat ((m : ℚ)⁻¹)))[r]'(by enc_len [encRat_inv_length m hm]) =
@@ -1510,7 +1502,7 @@ private theorem delimit_encRat_inv_bit (m : ℕ) (hm : 0 < m) (r : ℕ)
     rw [← encRat_inv_eq m hm]; exact encRat_inv_length m hm
   rw [hd]
   simp only [List.getElem_ofFn, Fin.val_cast, encRat_inv_eq m hm, hlen_inv, invRatBit,
-    show 2 * (5 + m.size) = 2 * m.size + 10 by omega]
+    show 2 * (5 + m.size) = 2 * m.size + 10 by omega, decide_eq_true_eq, Bool.or_eq_true]
   by_cases h1 : r = 2 * m.size + 10
   · simp [h1]
   by_cases h2 : r % 2 = 0
@@ -1544,5 +1536,97 @@ theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
       fun h => hlt ((Nat.div_lt_iff_lt_mul (by omega)).mpr h)
     simp [hlt, hk_ge]
 
+private theorem pCountEq_total_iff {N : ℕ} (x : BitString N) (a : MaxInstance) (k m : ℕ)
+    (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
+    (m < N ∧ pCountEq x N m = true) ↔ m = a.entries.length := by
+  have hsum := (sum_pIsTerm_eq x a.entries a.entries_ne_nil a.entries_pos hx).1
+  have hN := length_ofFn_encProd_encUnary encIntList x a.entries hx
+  have hl := a.length_le_encIntList
+  simp only [pCountEq, Bool.and_eq_true, decide_eq_true_eq, le_refl, true_and]
+  omega
+
+private theorem initBit_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
+    (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
+    decide (∃ j < N, decide (∃ m < N, pInitBitCell x j m = true) = true) = true ↔
+      (encRatList (List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹))[k]? =
+        some true := by
+  have hm_pos : 0 < a.entries.length := by have := a.two_le_length; omega
+  rw [encRatList_inv_getElem?_iff a.entries.length hm_pos k]
+  simp only [decide_eq_true_eq, pInitBitCell, Bool.and_eq_true]
+  have hre : (∃ j < N, ∃ m < N,
+      ((2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ j < m * (2 * m.size + 11) ∧
+          invRatBit m (j % (2 * m.size + 11)) = true) ∧ pFirstFalse x (2 * j) = true) ∧
+        pCountEq x N m = true) ↔
+      ∃ j < N, 2 * j + 1 < N ∧ pFirstFalse x (2 * j) = true ∧
+        ∃ m, (m < N ∧ pCountEq x N m = true) ∧
+          0 < m ∧ j < m * (2 * m.size + 11) ∧ invRatBit m (j % (2 * m.size + 11)) = true := by
+    constructor
+    · rintro ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, _, hlt, hinv⟩, hff⟩, hceq⟩
+      exact ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt, hinv⟩
+    · rintro ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt, hinv⟩
+      exact ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, hmN, hlt, hinv⟩, hff⟩, hceq⟩
+  rw [hre, exists_pFirstFalse_iff x a hx]
+  simp_rw [pCountEq_total_iff x a k _ hx]
+  simp [hm_pos]
+
+private theorem initLen_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
+    (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
+    decide (∃ j < N, decide (∃ m < N, pInitLenCell x j m = true) = true) = true ↔
+      k < (encRatList (List.ofFn fun _ : Fin a.entries.length =>
+        ((a.entries.length : ℚ))⁻¹)).length := by
+  have hm_pos : 0 < a.entries.length := by have := a.two_le_length; omega
+  rw [encRatList_inv_length a.entries.length hm_pos]
+  simp only [decide_eq_true_eq, pInitLenCell, Bool.and_eq_true]
+  have hre : (∃ j < N, ∃ m < N,
+      ((2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ j < m * (2 * m.size + 11)) ∧
+          pFirstFalse x (2 * j) = true) ∧ pCountEq x N m = true) ↔
+      ∃ j < N, 2 * j + 1 < N ∧ pFirstFalse x (2 * j) = true ∧
+        ∃ m, (m < N ∧ pCountEq x N m = true) ∧ 0 < m ∧ j < m * (2 * m.size + 11) := by
+    constructor
+    · rintro ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, _, hlt⟩, hff⟩, hceq⟩
+      exact ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt⟩
+    · rintro ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt⟩
+      exact ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, hmN, hlt⟩, hff⟩, hceq⟩
+  rw [hre, exists_pFirstFalse_iff x a hx]
+  simp_rw [pCountEq_total_iff x a k _ hx]
+  simp [hm_pos]
+
+/-- Semantic evaluation of `evalL .initBit 21 N x 0 0 0 0`. -/
+theorem initBit_eval {N : ℕ} (x : BitString N) :
+    evalL .initBit 21 N x 0 0 0 0 = true ↔
+      ∃ (a : MaxInstance) (k : ℕ), List.ofFn x = encBitQuery encMaxInstance (k, a) ∧
+        (encRatList (List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹))[k]? =
+          some true := by
+  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte]
+  exact evalL21_unbounded_iff x (initBit_eval_aux x)
+
+/-- Semantic evaluation of `evalL .initLen 21 N x 0 0 0 0`. -/
+theorem initLen_eval {N : ℕ} (x : BitString N) :
+    evalL .initLen 21 N x 0 0 0 0 = true ↔
+      ∃ (a : MaxInstance) (k : ℕ), List.ofFn x = encBitQuery encMaxInstance (k, a) ∧
+        k < (encRatList (List.ofFn fun _ : Fin a.entries.length =>
+          ((a.entries.length : ℚ))⁻¹)).length := by
+  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte]
+  exact evalL21_unbounded_iff x (initLen_eval_aux x)
+
+/-- Semantic evaluation of `evalL (.boundedInitBit B) 21 N x 0 0 0 0`. -/
+theorem boundedInitBit_eval (B : ℕ) {N : ℕ} (x : BitString N) :
+    evalL (.boundedInitBit B) 21 N x 0 0 0 0 = true ↔
+      ∃ (a : BoundedMaxInstance B) (k : ℕ),
+        List.ofFn x = encBitQuery (encBoundedMaxInstance B) (k, a) ∧
+        (encRatList (List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹))[k]? =
+          some true := by
+  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte]
+  exact evalL21_bounded_iff B x (initBit_eval_aux x)
+
+/-- Semantic evaluation of `evalL (.boundedInitLen B) 21 N x 0 0 0 0`. -/
+theorem boundedInitLen_eval (B : ℕ) {N : ℕ} (x : BitString N) :
+    evalL (.boundedInitLen B) 21 N x 0 0 0 0 = true ↔
+      ∃ (a : BoundedMaxInstance B) (k : ℕ),
+        List.ofFn x = encBitQuery (encBoundedMaxInstance B) (k, a) ∧
+        k < (encRatList (List.ofFn fun _ : Fin a.entries.length =>
+          ((a.entries.length : ℚ))⁻¹)).length := by
+  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte]
+  exact evalL21_bounded_iff B x (initLen_eval_aux x)
 
 end Cslib.Complexity.ContinuousTime

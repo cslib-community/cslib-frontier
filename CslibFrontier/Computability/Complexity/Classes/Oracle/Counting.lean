@@ -164,9 +164,10 @@ theorem mem_PWithSharpPOracle_of_testBit {f : α → ℕ} (hf : f ∈ SharpP enc
 /-- **`P^#P` is closed under complement**: negate the deterministic oracle decider's output bit. -/
 theorem compl_mem_PWithSharpPOracle {A : Set α} (hA : A ∈ PWithSharpPOracle enc) :
     Aᶜ ∈ PWithSharpPOracle enc := by
-  obtain ⟨β, encβ, f, hf, program, hcert, hprog⟩ := hA
-  refine ⟨β, encβ, f, hf, fun a => Bool.not <$> program a, hcert.map .bool_not, fun O hO a => ?_⟩
-  have ha := hprog O hO a
+  obtain ⟨β, encβ, f, hf, hprog⟩ := hA
+  obtain ⟨program, hcert, hspec⟩ := hprog.exists_bool_program
+  refine ⟨β, encβ, f, hf, .of_program (hcert.map .bool_not) fun O hO a => ?_⟩
+  have ha := hspec O hO a
   dsimp only at ha ⊢
   rw [OracleComp.interpret_map]
   change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true

@@ -1043,5 +1043,12 @@ theorem rat_inv_natCast_num_den {m : ℕ} (hm : 0 < m) :
   have hEq : (m : ℚ)⁻¹ = r := (eq_inv_of_mul_eq_one_left hmul).symm
   exact ⟨congrArg Rat.num hEq, congrArg Rat.den hEq⟩
 
+/-- Bit `r` of `delimit (encRat ((m : ℚ)⁻¹))`. -/
+@[expose] def invRatBit (m r : ℕ) : Bool :=
+  if decide (r = 2 * m.size + 10) then false
+  else if decide (r % 2 = 0) then true
+  else if decide (r / 2 = 0) || decide (r / 2 = 2) || decide (r / 2 = 3) then true
+  else if decide (r / 2 < 5) then false
+  else m.testBit (r / 2 - 5)
 
 end Cslib.Complexity.ContinuousTime

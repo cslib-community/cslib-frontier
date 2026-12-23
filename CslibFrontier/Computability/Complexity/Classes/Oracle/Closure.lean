@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
@@ -121,6 +120,40 @@ theorem bind_with {first : α → WordQueryComp Operation β}
     (by simpa only [OracleComp.interpret_bind] using
       hfirst.isOraclePPTOn.bind_with hsecond.isOraclePPTOn)
 
+/-- Sequencing two bit-string-output deterministic oracle polynomial-time programs and pairing
+their encoded outputs stays deterministic oracle polynomial-time. -/
+theorem prod_encBits {first second : α → WordQueryComp Unit (List Bool)}
+    (hfirst : IsOraclePolyTimeOn input encBits first)
+    (hsecond : IsOraclePolyTimeOn input encBits second) :
+    IsOraclePolyTimeOn input encBits (fun a => do
+      let bw ← first a
+      (fun cw => encProd encBits encBits (bw, cw)) <$> second a) := by
+  refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
+  exact hfirst.isOraclePPTOn.bind_with
+    ((hsecond.isOraclePPTOn.preprocess (.fst input encBits)).map_with
+      (f := fun (pair : α × List Bool) cw => encProd encBits encBits (pair.2, cw))
+      ((((ComputableInPolyTime.snd input encBits).comp (.fst _ _)).prod
+        (.snd _ _)).encoding_comp))
+
+/-- Evaluating the sequenced bit-string product of two oracle programs pairs their outputs. -/
+theorem interpret_prod_encBits {A : Set (List Bool)}
+    {first second : α → WordQueryComp Unit (List Bool)} {a : α} {w₁ w₂ : List Bool}
+    (h₁ : OracleComp.interpret (m := Id) (languageOracle A) (first a) = w₁)
+    (h₂ : OracleComp.interpret (m := Id) (languageOracle A) (second a) = w₂) :
+    OracleComp.interpret (m := Id) (languageOracle A)
+      (first a >>= fun bw => (fun cw => encProd encBits encBits (bw, cw)) <$> second a) =
+      encProd encBits encBits (w₁, w₂) := by
+  rw [OracleComp.interpret_bind]
+  change OracleComp.interpret (m := Id) (languageOracle A)
+    ((fun cw => encProd encBits encBits
+      (OracleComp.interpret (m := Id) (languageOracle A) (first a), cw)) <$> second a) = _
+  rw [OracleComp.interpret_map]
+  change encProd encBits encBits
+    (OracleComp.interpret (m := Id) (languageOracle A) (first a),
+      OracleComp.interpret (m := Id) (languageOracle A) (second a)) = _
+  rw [h₁, h₂]
+
 end IsOraclePolyTimeOn
 
 namespace ComputableInPolyTimeWithOracle
@@ -139,18 +172,23 @@ theorem map_with {f : α → β} {g : α → β → γ}
       (encProd input middle) output) :
     ComputableInPolyTimeWithOracle A (fun a => g a (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  refine ⟨fun a => g a <$> program a, hprogram.map_with hg, fun a => ?_⟩
-  rw [OracleComp.interpret_map, heq]
-  rfl
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_reencoded_oracle (Operation := Unit)
+    (encProd input encBits)
+  refine ⟨fun a => program a >>= fun w => pure (ext (a, w)),
+    hprogram.bind_with hext, fun a => ?_⟩
+  rw [OracleComp.interpret_bind, heq a]
+  exact hext_eq (a, f a) (a, middle (f a)) (by simp [encProd_apply])
 
 /-- Polynomial-time postprocessing of the result. -/
 theorem map {f : α → β} {g : β → γ} (hf : ComputableInPolyTimeWithOracle A f input middle)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g middle output) :
     ComputableInPolyTimeWithOracle A (fun a => g (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  refine ⟨fun a => g <$> program a, hprogram.map hg, fun a => ?_⟩
-  rw [OracleComp.interpret_map, heq]
-  rfl
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_reencoded_oracle (Operation := Unit) encBits
+  refine ⟨fun a => program a >>= fun w => pure (ext w),
+    hprogram.bind_with (hext.preprocess (.snd input encBits)), fun a => ?_⟩
+  rw [OracleComp.interpret_bind, heq a]
+  exact hext_eq (f a) (middle (f a)) rfl
 
 /-- Compute two results sequentially against the same oracle, retaining both outputs. -/
 theorem prod {f : α → β} {g : α → γ}
@@ -159,17 +197,88 @@ theorem prod {f : α → β} {g : α → γ}
     ComputableInPolyTimeWithOracle A (fun a => (f a, g a)) input (encProd middle output) := by
   obtain ⟨first, hfirst, hfirst_eq⟩ := hf
   obtain ⟨second, hsecond, hsecond_eq⟩ := hg
-  refine ⟨fun a => do
-    let b ← first a
-    (fun c => (b, c)) <$> second a, ?_, fun a => ?_⟩
-  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
-    exact hfirst.isOraclePPTOn.bind_with
-      ((hsecond.isOraclePPTOn.preprocess (.fst input middle)).pair' (.snd input middle))
-  · simp only [OracleComp.interpret_bind, OracleComp.interpret_map, hfirst_eq, hsecond_eq]
-    rfl
+  exact ⟨fun a => do
+      let bw ← first a
+      (fun cw => encProd encBits encBits (bw, cw)) <$> second a,
+    hfirst.prod_encBits hsecond,
+    fun a => IsOraclePolyTimeOn.interpret_prod_encBits (hfirst_eq a) (hsecond_eq a)⟩
+
+/-- Recover a `β`-valued deterministic oracle polynomial-time program whenever `output` admits a
+polynomial-time total left inverse. -/
+theorem exists_program_of_leftInverse {f : α → β}
+    (hf : ComputableInPolyTimeWithOracle A f input middle) {dec : List Bool → β}
+    (hdec : Turing.MultiTapeTM.ComputableInPolyTime dec encBits middle)
+    (hinv : ∀ b, dec (middle b) = b) :
+    ∃ program : α → WordQueryComp Unit β,
+      IsOraclePolyTimeOn input middle program ∧
+        ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a := by
+  obtain ⟨program, hcert, heq⟩ := hf
+  refine ⟨fun a => dec <$> program a, hcert.map hdec, fun a => ?_⟩
+  rw [OracleComp.interpret_map]
+  change dec (OracleComp.interpret (m := Id) (languageOracle A) (program a)) = f a
+  rw [heq a, hinv]
+
+/-- Recover a `Bool`-valued deterministic oracle polynomial-time program for a Boolean oracle
+computation. -/
+theorem exists_bool_program {f : α → Bool}
+    (hf : ComputableInPolyTimeWithOracle A f input encBool) :
+    ∃ program : α → WordQueryComp Unit Bool,
+      IsOraclePolyTimeOn input encBool program ∧
+        ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a :=
+  hf.exists_program_of_leftInverse (dec := fun w => w.headD false) (by fun_prop)
+    (fun b => by cases b <;> rfl)
 
 end ComputableInPolyTimeWithOracle
+
+/-- Recover a `β`-valued `PolyTimeOracleProgram` realization whenever `output` admits a
+polynomial-time total left inverse. -/
+theorem PolyTimeOracleProgram.exists_program_of_leftInverse {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {Admissible : Set (List Bool) → Prop} {Spec : (α → β) → Prop}
+    (h : PolyTimeOracleProgram input output Admissible Spec) {dec : List Bool → β}
+    (hdec : Turing.MultiTapeTM.ComputableInPolyTime dec encBits output)
+    (hinv : ∀ b, dec (output b) = b) :
+    ∃ program : α → WordQueryComp Unit β,
+      IsOraclePolyTimeOn input output program ∧
+        ∀ A : Set (List Bool), Admissible A →
+          Spec (fun a => OracleComp.interpret (m := Id) (languageOracle A) (program a)) := by
+  obtain ⟨program, hcert, hspec⟩ := h
+  refine ⟨fun a => dec <$> program a, hcert.map hdec, fun A hA => ?_⟩
+  obtain ⟨g, hg, hSg⟩ := hspec A hA
+  have heq : (fun a => OracleComp.interpret (m := Id) (languageOracle A) (dec <$> program a)) = g :=
+    funext fun a => by
+      rw [OracleComp.interpret_map]
+      change dec (OracleComp.interpret (m := Id) (languageOracle A) (program a)) = g a
+      rw [hg a, hinv]
+  rwa [heq]
+
+/-- Postcompose a `PolyTimeOracleProgram` with a polynomial-time map `g`. -/
+theorem PolyTimeOracleProgram.map {input : α ↪ List Bool} {middle : β ↪ List Bool}
+    {output : γ ↪ List Bool} {Admissible : Set (List Bool) → Prop} {Spec : (α → β) → Prop}
+    {Spec' : (α → γ) → Prop} (hf : PolyTimeOracleProgram input middle Admissible Spec)
+    {g : β → γ} (hg : ComputableInPolyTime g middle output)
+    (himp : ∀ f : α → β, Spec f → Spec' (fun a => g (f a))) :
+    PolyTimeOracleProgram input output Admissible Spec' := by
+  obtain ⟨prog, hcert, hspec⟩ := hf
+  obtain ⟨g', hg', hg'eq⟩ := hg.exists_reencoded_oracle (Operation := Unit) encBits
+  refine ⟨fun a => prog a >>= fun w => pure (g' w),
+    hcert.bind_with (hg'.preprocess (.snd input encBits)), fun A hA => ?_⟩
+  obtain ⟨f, hfA, hSf⟩ := hspec A hA
+  refine ⟨fun a => g (f a), fun a => ?_, himp f hSf⟩
+  rw [OracleComp.interpret_bind]
+  change g' (OracleComp.interpret (m := Id) (languageOracle A) (prog a)) = output (g (f a))
+  rw [hfA a]
+  exact hg'eq (f a) (middle (f a)) rfl
+
+/-- Recover a `Bool`-valued `PolyTimeOracleProgram` realization for a Boolean output encoding. -/
+theorem PolyTimeOracleProgram.exists_bool_program {input : α ↪ List Bool}
+    {Admissible : Set (List Bool) → Prop} {Spec : (α → Bool) → Prop}
+    (h : PolyTimeOracleProgram input encBool Admissible Spec) :
+    ∃ program : α → WordQueryComp Unit Bool,
+      IsOraclePolyTimeOn input encBool program ∧
+        ∀ A : Set (List Bool), Admissible A →
+          Spec (fun a => OracleComp.interpret (m := Id) (languageOracle A) (program a)) :=
+  h.exists_program_of_leftInverse (dec := fun w => w.headD false) (by fun_prop)
+    (fun b => by cases b <;> rfl)
 
 open Classical in
 /-- One polynomial-time request `req a` to the oracle language decides whether `req a ∈ A` against
@@ -179,8 +288,8 @@ theorem PolyTimeOracleProgram.of_query {req : α → List Bool} {input : α ↪ 
     (hreq : ComputableInPolyTime req input encBits)
     (hSpec : ∀ A : Set (List Bool), Admissible A → Spec (fun a => decide (req a ∈ A))) :
     PolyTimeOracleProgram input encBool Admissible Spec :=
-  ⟨fun a => queryBit (req a), (isOraclePPTOn_queryBit hreq).isOraclePolyTimeOn, fun A hA => by
-    simpa only [interpret_queryBit] using hSpec A hA⟩
+  .of_program (isOraclePPTOn_queryBit hreq).isOraclePolyTimeOn fun A hA => by
+    simpa only [interpret_queryBit] using hSpec A hA
 
 open Classical in
 /-- **One request decides the oracle language.** The word is copied onto the query buffer and
