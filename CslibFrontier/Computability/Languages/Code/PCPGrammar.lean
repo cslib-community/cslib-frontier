@@ -58,6 +58,9 @@ equivalence is not formalized here).
 
 * `Cslib.Language.PCPCode.pcpCodeGrammar`, `pcpPrefixGrammar`, `pcpSuffixGrammar`,
   `pcpInfixGrammar`, `pcpSolidGrammar`: the linear grammars of a PCP instance.
+* `Cslib.Language.PCPCode.pcpWrapGrammar`: the linear grammar with start rules `0 → a 1 b` and
+  `0 → c 2 d`, for reductions in other files (`language_pcpWrapGrammar`, `isLinear_pcpWrapGrammar`,
+  `not_exists_computablePred_of_pcpWrapGrammar_iff`).
 
 ## Main results
 
@@ -573,6 +576,45 @@ private theorem not_exists_computablePred_nil_notMem_and {a b : α} (hab : a ≠
     fun P => by rw [hL]; exact (and_iff_right (hnil P)).trans (hR P)
 
 end Primrec
+
+/-! ### Grammars with two start rules around the top and bottom bodies -/
+
+/-- The linear grammar with start rules `0 → a 1 b` and `0 → c 2 d`, generating the words
+`a s b` for the top bodies `s` and `c t d` for the bottom bodies `t` (`language_pcpWrapGrammar`).
+`pcpPrefixGrammar` and `pcpSolidGrammar` have start rules of this shape. -/
+def pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) : ListGrammar (α ⊕ Mark) :=
+  pcpGrammar [linRule 0 a 1 b, linRule 0 c 2 d] P
+
+/-- The grammar `pcpWrapGrammar a b c d P` generates the words `a s b` and `c t d`, where `s` and
+`t` range over the top and the bottom bodies `β(i_{m-1})¢ ⋯ β(i_0)¢ s_{i_0} ⋯ s_{i_{m-1}}`
+(`m ≥ 1`). -/
+theorem language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    (pcpWrapGrammar a b c d P).toGrammar.language =
+      {w | (∃ is, is ≠ [] ∧ w = a ++ body P tops is ++ b) ∨
+        ∃ is, is ≠ [] ∧ w = c ++ body P bottoms is ++ d} := by
+  have hst : ∀ r ∈ [linRule (α := α) 0 a 1 b, linRule 0 c 2 d], r.input = 0 := by
+    simp [linRule]
+  obtain ⟨h1, h2, -, -⟩ := derives_core_iff_body (P := P) hst
+  ext w
+  rw [pcpWrapGrammar, mem_language_pcpGrammar_iff hst]
+  simp only [List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left]
+  rw [derives_linRule_of h1, derives_linRule_of h2]
+  rfl
+
+/-- The grammar `pcpWrapGrammar a b c d P` is linear. -/
+theorem isLinear_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    (pcpWrapGrammar a b c d P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [isLinear_linRule]) P
+
+/-- If a property `Q` of the language of `pcpWrapGrammar a b c d P` holds exactly when `P` has
+no solution, then no computable predicate on grammars agrees with `Q` on the language of every
+linear grammar. -/
+theorem not_exists_computablePred_of_pcpWrapGrammar_iff [Primcodable α] {x y : α} (hxy : x ≠ y)
+    {Q : _root_.Language (α ⊕ Mark) → Prop} {a b c d : List (α ⊕ Mark)}
+    (hQ : ∀ P, Q (pcpWrapGrammar a b c d P).toGrammar.language ↔ ¬Solvable P) :
+    ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
+      ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear → (p G ↔ Q G.toGrammar.language) :=
+  not_exists_computablePred_of_iff hxy (isLinear_pcpWrapGrammar a b c d) hQ
 
 end Cslib.Language.PCPCode
 

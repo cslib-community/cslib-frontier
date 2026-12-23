@@ -1,0 +1,49 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.Code.PCPIntercode
+
+/-!
+# Collected results: undecidability of intercodes for linear grammars
+-/
+
+register_result "linear-grammar-intercode-undecidability" where
+  title := "Being an intercode of index n (n ≥ 1), or an intercode, is undecidable for linear \
+    grammars"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Table 9.1 (rows L_inter_n and L_inter, L linear)",
+      locator := "Vol. 1, Ch. 8, §9, p. 576; classes defined on p. 554" }
+  ]
+  theorems := [
+    Cslib.Language.ListGrammar.not_exists_computablePred_isIntercode_language,
+    Cslib.Language.ListGrammar.not_exists_computablePred_exists_isIntercode_language
+  ]
+  corollaries := [
+    Cslib.Language.PCPCode.isIntercode_pcpIntercodeLanguage_iff,
+    Cslib.Language.PCPCode.exists_isIntercode_pcpIntercodeLanguage_iff,
+    Cslib.Language.PCPCode.language_pcpIntercodeGrammar,
+    Cslib.Language.PCPCode.isLinear_pcpIntercodeGrammar
+  ]
+  review := .recorded
+  scope := "Table 9.1 states, citing [61] without proof, that it is undecidable whether a \
+    linear language is an intercode of index n, and whether it is an intercode (an intercode of \
+    some index, p. 554). Here, for every fixed n ≥ 1, no computable predicate p on grammars \
+    satisfies p G ↔ IsIntercode n (language G) for every linear G, and likewise for \
+    ∃ n, IsIntercode n (language G). IsIntercode n is condition C_inter_n of p. 554 with \
+    [] ∉ K. Same input form and alphabet as linear-grammar-code-undecidability: grammars \
+    ListGrammar (α ⊕ Mark) with linearity as a hypothesis, over α ⊕ Mark for any Primcodable α \
+    with two distinct letters; the marker-free variant over every fixed alphabet with two \
+    letters is not formalized. The reduction is original ([61] was not consulted): for a PCP \
+    instance, the linear language of the words # s $ % (top bodies s) and % # t $ (bottom \
+    bodies t) of the Theorem 3.3 construction is comma-free, hence an intercode of every index \
+    n ≥ 1, when the instance has no solution; a solution gives words x y and y x with \
+    x = # s $, y = %, and (x y)^{n+1} = x (y x)^n y shows it is an intercode of no index. Not \
+    formalized: the m-intercode rows of Table 9.1, which the source lists as open."
