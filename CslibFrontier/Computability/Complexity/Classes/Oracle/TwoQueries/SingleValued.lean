@@ -82,8 +82,8 @@ private theorem pairs_mem {G : Set (Str × Str)} (hG : G ∈ NP (encProd encBits
 /-- The length `p (|x|)` for the first component `x`, in unary, is computed in polynomial time. -/
 private theorem polyTime_eval_fst (p : Polynomial ℕ) :
     ComputableInPolyTime (fun r : Str × Str => p.eval r.1.length)
-      (encProd encBits encBits) encUnary :=
-  (unary_eval p).comp ((encoding_length encBits).comp (fst encBits encBits))
+      (encProd encBits encBits) encUnary := by
+  polytime
 
 private theorem acceptCount_le_one {V : Str × Str → Bool} {a : Str} {n : ℕ}
     (h : ∀ y y' : Str, y.length = n → y'.length = n → V (a, y) = true → V (a, y') = true →
