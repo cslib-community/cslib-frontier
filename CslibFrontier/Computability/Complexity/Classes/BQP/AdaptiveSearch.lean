@@ -363,8 +363,7 @@ decides `dec (x, ys)`, is carried out by a uniform family `G`. When `F` solves e
 an answer with probability at least `1 - δ`, and the procedure decides `b` on every list of valid
 answers, `G` accepts with probability at least `1 - T δ` if `b` holds and at most `T δ` if not. -/
 theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
-    {L T : ℕ → ℕ} (hL : ComputableInPolyTime L encUnary encUnary)
-    (hT : ComputableInPolyTime T encUnary encUnary)
+    {L T : ℕ → ℕ} (hT : ComputableInPolyTime T encUnary encUnary)
     {Q : List Bool × List (List Bool) → List Bool}
     (hQ : ComputableInPolyTime Q (encProd encBits (encList encBits)) encBits)
     (hQlen : ∀ x ys, (Q (x, ys)).length = L x.length)
@@ -377,6 +376,12 @@ theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
         Valid ok (fun ys => Q (x, ys)) ys → dec (x, ys) = b) →
       (b = true → 1 - T x.length * δ ≤ G.acceptProb x) ∧
         (b = false → G.acceptProb x ≤ T x.length * δ) := by
+  have hL : ComputableInPolyTime L encUnary encUnary := by
+    have h : L = fun n => (Q (List.replicate n false, [])).length := by
+      funext n
+      rw [hQlen, List.length_replicate]
+    rw [h]
+    polytime
   have hW := F.computableInPolyTime_width
   set Wf : ℕ → ℕ := fun n => F.width (L n) with hWf
   have hWfp : ComputableInPolyTime Wf encUnary encUnary := hW.comp hL
@@ -401,12 +406,15 @@ theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
       List.le_sum_of_mem (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
     simp only [hVdef]
     omega
+  have hVd (n : ℕ) : n + 1 + T n * Wf n + 1 + wd n ≤ V n := by
+    simp only [hVdef]
+    omega
   have hS (n : ℕ) : Setup Q n (n + 1) (Wf n) (L n) (T n) (V n) (F.gates (L n))
       (fun j => Rs (n, j)) :=
     { ho := rfl
       hgs := F.wellFormed _
       hLW := F.le_width _
-      hV := by simp only [hVdef]; omega
+      hV := le_trans (by omega) (hVd n)
       hR := fun j hj => (hRscl (n, j)).mono (hwsV n j hj)
       hRrun := fun j hj => hRsrun (n, j) _ (hwsV n j hj) }
   have hG := F.computableInPolyTime_gates
@@ -418,20 +426,14 @@ theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
               polytime
             computableInPolyTime_gates := by
               polytime [stagesCodes, GateCode.shift, GateCode.relabel]
-            le_width := fun n => by simp only [hVdef]; omega
-            width_pos := fun n => by simp only [hVdef]; omega
-            wellFormed := fun n => wellFormed_codes (hS n) (by simp only [hVdef]; omega)
-              ((hRdcl n).mono (by simp only [hVdef]; omega)) }, fun ok x b δ hδ hF hb => ?_⟩
-  have hF' (ys : List (List Bool)) (hs : ∃ y, ok (Q (x, ys), y) = true) :
-      1 - δ ≤ measureProb (Circuit.run (Circuit.ofCodes (Wf x.length) (F.gates (L x.length)))
-        (inputState (Wf x.length) (Q (x, ys)))) (univ.filter fun Z =>
-          ok (Q (x, ys), List.ofFn fun k : Fin (L x.length) => readBit Z k) = true) := by
-    have h := hF ys hs
-    rwa [searchProb_eq F ok (hQlen x ys)] at h
-  exact acceptProb_of_le_measureProb_readBit (by simp only [hVdef]; omega) _ _
-    (le_measureProb (hS x.length) (by simp only [hVdef]; omega)
-      ((hRdcl _).mono (by simp only [hVdef]; omega)) (hRdrun _ _ (by simp only [hVdef]; omega))
-      rfl hδ hF' hb)
+            le_width := fun n => le_trans (by omega) (hVd n)
+            width_pos := fun n => lt_of_lt_of_le (by omega) (hVd n)
+            wellFormed := fun n => wellFormed_codes (hS n) (le_trans (by omega) (hVd n))
+              ((hRdcl n).mono (le_trans (by omega) (hVd n))) }, fun ok x b δ hδ hF hb => ?_⟩
+  have hVx := hVd x.length
+  exact acceptProb_of_le_measureProb_readBit (m := V x.length) (by omega) _ _
+    (le_measureProb (hS x.length) (by omega) ((hRdcl _).mono (by omega)) (hRdrun _ _ (by omega))
+      rfl hδ (fun ys hs => by simpa only [searchProb_eq F ok (hQlen x ys)] using hF ys hs) hb)
 
 end Cslib.Quantum
 
@@ -469,7 +471,7 @@ theorem mem_BQP_of_adaptiveSearch {α : Type} {enc : α ↪ List Bool} (D : Deco
     polytime
   have hQ'a (a : α) (ys : List (List Bool)) : Q' (enc a, ys) = Q (a, ys) := by
     simp only [Q', D.decode_enc, ← hQlen a ys, List.take_left']
-  obtain ⟨G, hG⟩ := F.exists_adaptiveSearch hL hT hQ' (fun x ys => by simp [Q']) hdec'
+  obtain ⟨G, hG⟩ := F.exists_adaptiveSearch (L := L) hT hQ' (fun x ys => by simp [Q']) hdec'
   refine ⟨G, fun a => ?_⟩
   have h := hG ok (enc a) (decide (a ∈ A)) (max (δ (enc a).length) 0) (le_max_right _ _)
     (fun ys hs => by
