@@ -306,7 +306,7 @@ private theorem IsPerturbation.isSolutionOn_reconstruct (hT : IsPerturbation S H
 omit [Fintype m] [DecidableEq m] [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ] in
 /-- If all solutions without the constant term decay, `T.F` is injective: a vector of its kernel is
 a constant solution. -/
-private theorem det_F_ne_zero {M α : ℝ} (hα : 0 < α) (hdec : ∀ e, T.deviation.IsSolutionOn 0 e
+theorem det_F_ne_zero {M α : ℝ} (hα : 0 < α) (hdec : ∀ e, T.deviation.IsSolutionOn 0 e
       (Ici 0) → ∀ t ≥ 0, ‖WithLp.toLp 2 (e t)‖ ≤
         M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (e 0)‖) : T.F.det ≠ 0 := fun h0 => by
   obtain ⟨v, hv, hFv⟩ := Matrix.exists_mulVec_eq_zero_iff.2 h0
@@ -381,7 +381,7 @@ omit [Fintype m] [DecidableEq m] [Fintype κ] [Fintype ρ] [DecidableEq κ] [Dec
 /-- **Integration of a solution.** If `T.F` is invertible and `e` solves `T` without its constant
 term, so does `F⁻¹ E e`, and its derivative is `e`. A solution itself need not be differentiable:
 only `T.E e` is. -/
-private theorem isSolutionOn_inv_mulVec (hF : IsUnit T.F.det) {e : ℝ → ι → ℝ} {s : Set ℝ}
+theorem isSolutionOn_inv_mulVec (hF : IsUnit T.F.det) {e : ℝ → ι → ℝ} {s : Set ℝ}
     (he : T.deviation.IsSolutionOn 0 e s) :
     T.deviation.IsSolutionOn 0 (fun t => T.F⁻¹ *ᵥ (T.E *ᵥ e t)) s ∧
       ∀ t ∈ s, HasDerivWithinAt (fun t => T.F⁻¹ *ᵥ (T.E *ᵥ e t)) (e t) s t := by

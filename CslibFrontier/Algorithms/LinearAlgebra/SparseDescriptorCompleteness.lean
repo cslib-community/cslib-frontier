@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorRealization
 import Mathlib.Data.List.GetD
-import Mathlib.LinearAlgebra.Matrix.Basis
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.IndexOnePencil
 
 /-!
 # Every rational pencil of index at most one has an accepted decoupling
@@ -197,76 +197,14 @@ private theorem isTriangular_oneSparse (lower : Bool) (n : ℕ) :
       cases lower <;> simp [sparseGet_cons]
   simpa [isTriangular, oneSparse] using key n 0
 
-/-! ### The normal form -/
-
-private theorem mul_toMatrix_apply {N : ℕ} {κ : Type*} (M : Matrix (Fin N) (Fin N) ℚ)
-    (z : κ → Fin N → ℚ) (i : Fin N) (s : κ) :
-    (M * (Pi.basisFun ℚ (Fin N)).toMatrix z) i s = (M *ᵥ z s) i := rfl
-
-/-- **The normal form of a pencil of index at most one.** The columns of `U` are a basis of a
-complement of `ker E` and a basis of `ker E`; those of `T'` are the images of the first under `E`
-and of the second under `F`. -/
-private theorem exists_normalForm {N : ℕ} {E F : Matrix (Fin N) (Fin N) ℚ}
-    (h : ∀ ζ η, E *ᵥ ζ = 0 → F *ᵥ ζ = E *ᵥ η → ζ = 0) :
-    ∃ (k r : ℕ) (_ : k + r = N) (T : Matrix (Fin k ⊕ Fin r) (Fin N) ℚ)
-      (T' U : Matrix (Fin N) (Fin k ⊕ Fin r) ℚ) (U' : Matrix (Fin k ⊕ Fin r) (Fin N) ℚ)
-      (A : Matrix (Fin k) (Fin k) ℚ) (K : Matrix (Fin r) (Fin k) ℚ),
-      T' * T = 1 ∧ U * U' = 1 ∧ T * E * U = fromBlocks 1 0 0 0 ∧
-        T * F * U = fromBlocks A 0 K 1 := by
-  set W := LinearMap.ker E.mulVecLin with hW
-  obtain ⟨C, hC⟩ := W.exists_isCompl
-  set bC := Module.finBasis ℚ C
-  set bW := Module.finBasis ℚ W
-  set b := (bC.prod bW).map (Submodule.prodEquivOfIsCompl C W hC.symm) with hb
-  have hinl : ∀ i, b (.inl i) = bC i := fun i => by simp [hb]
-  have hinr : ∀ j, b (.inr j) = bW j := fun j => by simp [hb]
-  have hE0 : ∀ j, E *ᵥ (bW j : Fin N → ℚ) = 0 := fun j => (bW j).2
-  -- the images of the two bases are independent
-  set y : Fin _ ⊕ Fin _ → Fin N → ℚ :=
-    Sum.elim (fun i => E *ᵥ (bC i : Fin N → ℚ)) fun j => F *ᵥ (bW j : Fin N → ℚ) with hy
-  have hli : LinearIndependent ℚ y := by
-    refine Fintype.linearIndependent_iff.2 fun g hg => ?_
-    set u : C := ∑ i, g (.inl i) • bC i with hu
-    set v : W := ∑ j, g (.inr j) • bW j with hv
-    have h1 : E *ᵥ (u : Fin N → ℚ) + F *ᵥ (v : Fin N → ℚ) = 0 := by
-      rw [← hg, Fintype.sum_sum_type]
-      simp [hu, hv, hy, mulVec_sum, mulVec_smul]
-    have hv0 : v = 0 := Subtype.ext <| h v (-u) v.2 (by
-      rw [mulVec_neg]; exact (neg_eq_of_add_eq_zero_right h1).symm)
-    have hu0 : u = 0 := by
-      have : (u : Fin N → ℚ) ∈ W := by simpa [hv0, hW] using h1
-      exact Subtype.ext (Submodule.disjoint_def.1 hC.disjoint _ this u.2)
-    have h2 := Fintype.linearIndependent_iff.1 bC.linearIndependent _ hu0
-    have h3 := Fintype.linearIndependent_iff.1 bW.linearIndependent _ hv0
-    rintro (i | j)
-    exacts [h2 i, h3 j]
-  have hcard : Fintype.card (Fin (Module.finrank ℚ C) ⊕ Fin (Module.finrank ℚ W)) =
-      Module.finrank ℚ (Fin N → ℚ) := (Module.finrank_eq_card_basis b).symm
-  set b' := basisOfLinearIndependentOfCardEqFinrank' y hli hcard with hb'
-  have hb'y : ⇑b' = y := coe_basisOfLinearIndependentOfCardEqFinrank' ..
-  set e := Pi.basisFun ℚ (Fin N)
-  have hTY := b'.toMatrix_mul_toMatrix_flip e
-  refine ⟨_, _, by simpa using hcard, b'.toMatrix e, e.toMatrix b', e.toMatrix b, b.toMatrix e,
-    (b'.toMatrix e * F * e.toMatrix b).toBlocks₁₁, (b'.toMatrix e * F * e.toMatrix b).toBlocks₂₁,
-    e.toMatrix_mul_toMatrix_flip b', e.toMatrix_mul_toMatrix_flip b, ?_, ?_⟩
-  · have : E * e.toMatrix b = e.toMatrix b' * fromBlocks 1 0 0 0 := by
-      ext i (s | s)
-      · rw [mul_toMatrix_apply, hinl, Matrix.mul_apply, Fintype.sum_sum_type]
-        simp [Module.Basis.toMatrix_apply, hb'y, hy, e, Matrix.one_apply]
-      · rw [mul_toMatrix_apply, hinr, hE0, Matrix.mul_apply, Fintype.sum_sum_type]
-        simp
-    rw [Matrix.mul_assoc, this, ← Matrix.mul_assoc, hTY, Matrix.one_mul]
-  · have hinr' : ∀ s j, (b'.toMatrix e * F * e.toMatrix b) s (.inr j) =
-        (1 : Matrix (Fin _ ⊕ Fin _) (Fin _ ⊕ Fin _) ℚ) s (.inr j) := fun s j => by
-      rw [← hTY, Matrix.mul_assoc, Matrix.mul_apply, Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [mul_toMatrix_apply, hinr]
-      simp [Module.Basis.toMatrix_apply, hb'y, hy, e]
-    ext (i | i) (j | j)
-    · rfl
-    · simp [hinr']
-    · rfl
-    · simp [hinr', Matrix.one_apply]
+private theorem isLUOf_oneSparse {n : ℕ} {X : List (List (ℕ × ℚ))} (hl : X.length ≤ n)
+    (hc : ColsLt n X) (hX : ofSparse n n X = 1) :
+    isLUOf n (oneSparse n) (oneSparse n) X = true := by
+  have h1 : (oneSparse n).length = n := by simp [oneSparse]
+  simp only [isLUOf, isTriangular_oneSparse, Bool.true_and]
+  refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, h1]) hl
+    ((colsLt_oneSparse n).sparseMul _) hc ?_
+  rw [ofSparse_sparseMul _ _ h1.le, ofSparse_oneSparse, Matrix.one_mul, hX]
 
 /-! ### Existence of certificates -/
 
@@ -279,7 +217,9 @@ variable {N m : ℕ} {E F G : List (List (ℕ × ℚ))}
 theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length ≤ N)
     (h : ∀ ζ η, ofSparse N N E *ᵥ ζ = 0 → ofSparse N N F *ᵥ ζ = ofSparse N N E *ᵥ η → ζ = 0) :
     ∃ d : SparseDecouplingCert, d.check N E F = true := by
-  obtain ⟨k, r, hN, T, T', U, U', A, K, hT, hU, hTEU, hTFU⟩ := exists_normalForm h
+  obtain ⟨k, r, hN, T, T', U, U', A, K, hT, hU, hTEU, hTFU⟩ := 
+    Cslib.ForMathlib.Matrix.exists_index_one_normalForm h
+  rw [Fintype.card_fin] at hN
   set σ := blockEquiv hN
   obtain ⟨sT, lT, cT, mT⟩ := exists_sparse (T.submatrix σ id)
   obtain ⟨sT', lT', cT', mT'⟩ := exists_sparse (T'.submatrix id σ)
@@ -308,13 +248,6 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
       (((sparseMul (sparseMul sT X) sU).drop k).map (hiCols k)).length ≤ r := fun X => by
     simp only [List.length_map, List.length_take, List.length_drop, hlen]
     omega
-  have hlu : ∀ (n : ℕ) (X : List (List (ℕ × ℚ))), X.length ≤ n → ColsLt n X →
-      ofSparse n n X = 1 → isLUOf n (oneSparse n) (oneSparse n) X = true := fun n X hl hc hX => by
-    have h1 : (oneSparse n).length = n := by simp [oneSparse]
-    simp only [isLUOf, isTriangular_oneSparse, Bool.true_and]
-    refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, h1]) hl
-      ((colsLt_oneSparse n).sparseMul _) hc ?_
-    rw [ofSparse_sparseMul _ _ h1.le, ofSparse_oneSparse, Matrix.one_mul, hX]
   have lA : rA.length = k := by
     simp only [isShape, Bool.and_eq_true, beq_iff_eq] at hA
     exact hA.1
@@ -326,8 +259,8 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
     isZeroSparse_of_ofSparse_eq (hlo E).2.1 (((hcol E).take k).map_hiCols hN.ge) hE₁₂,
     isZeroSparse_of_ofSparse_eq (hlo E).2.2.1 (colsLt_map_loCols k _) hE₂₁,
     isZeroSparse_of_ofSparse_eq (hlo E).2.2.2 (((hcol E).drop k).map_hiCols hN.ge) hE₂₂,
-    hlu k _ (hlo E).1 (colsLt_map_loCols k _) hE₁₁,
-    hlu r _ (hlo F).2.2.2 (((hcol F).drop k).map_hiCols hN.ge) hF₂₂, ?_, ?_⟩
+    isLUOf_oneSparse (hlo E).1 (colsLt_map_loCols k _) hE₁₁,
+    isLUOf_oneSparse (hlo F).2.2.2 (((hcol F).drop k).map_hiCols hN.ge) hF₂₂, ?_, ?_⟩
   · refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, lT']) h1N (cT.sparseMul _)
       (colsLt_oneSparse N) ?_
     rw [ofSparse_sparseMul _ _ lT.le, mT, mT', ofSparse_oneSparse, submatrix_mul_equiv, hT,
