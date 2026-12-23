@@ -197,6 +197,13 @@ private theorem isTriangular_oneSparse (lower : Bool) (n : ℕ) :
       cases lower <;> simp [sparseGet_cons]
   simpa [isTriangular, oneSparse] using key n 0
 
+private theorem eqSparse_oneSparse {n : ℕ} {X Y : List (List (ℕ × ℚ))} (hX : X.length ≤ n)
+    (hY : Y.length ≤ n) (hc : ColsLt n Y) (h : ofSparse n n X * ofSparse n n Y = 1) :
+    eqSparse (sparseMul X Y) (oneSparse n) = true :=
+  eqSparse_of_ofSparse_eq ((length_sparseMul _ _).trans_le hX) (by simp [oneSparse])
+    (hc.sparseMul _) (colsLt_oneSparse n) (by
+      rw [ofSparse_sparseMul _ _ hY, h, ofSparse_oneSparse])
+
 private theorem isLUOf_oneSparse {n : ℕ} {X : List (List (ℕ × ℚ))} (hl : X.length ≤ n)
     (hc : ColsLt n X) (hX : ofSparse n n X = 1) :
     isLUOf n (oneSparse n) (oneSparse n) X = true := by
@@ -217,7 +224,7 @@ variable {N m : ℕ} {E F G : List (List (ℕ × ℚ))}
 theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length ≤ N)
     (h : ∀ ζ η, ofSparse N N E *ᵥ ζ = 0 → ofSparse N N F *ᵥ ζ = ofSparse N N E *ᵥ η → ζ = 0) :
     ∃ d : SparseDecouplingCert, d.check N E F = true := by
-  obtain ⟨k, r, hN, T, T', U, U', A, K, hT, hU, hTEU, hTFU⟩ := 
+  obtain ⟨k, r, hN, T, T', U, U', A, K, hT, hU, hTEU, hTFU⟩ :=
     Cslib.ForMathlib.Matrix.exists_index_one_normalForm h
   rw [Fintype.card_fin] at hN
   set σ := blockEquiv hN
@@ -248,7 +255,6 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
   have lA : rA.length = k := by
     simp only [isShape, Bool.and_eq_true, beq_iff_eq] at hA
     exact hA.1
-  have h1N : (oneSparse N).length ≤ N := by simp [oneSparse]
   refine ⟨⟨k, r, sT, sT', sU, sU', oneSparse k, oneSparse k, oneSparse r, oneSparse r, sK, rA⟩, ?_⟩
   simp only [SparseDecouplingCert.check, SparseDecouplingCert.bar, Bool.and_eq_true, beq_iff_eq,
     Nat.ble_eq, and_assoc]
@@ -258,14 +264,10 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
     isZeroSparse_of_ofSparse_eq (hlo E).2.2.2 (((cU.sparseMul _).drop k).map_hiCols hN.ge) hE₂₂,
     isLUOf_oneSparse (hlo E).1 (colsLt_map_loCols k _) hE₁₁,
     isLUOf_oneSparse (hlo F).2.2.2 (((cU.sparseMul _).drop k).map_hiCols hN.ge) hF₂₂, ?_, ?_⟩
-  · refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, lT']) h1N (cT.sparseMul _)
-      (colsLt_oneSparse N) ?_
-    rw [ofSparse_sparseMul _ _ lT.le, mT, mT', ofSparse_oneSparse, submatrix_mul_equiv, hT,
-      submatrix_id_id]
-  · refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, lU]) h1N (cU'.sparseMul _)
-      (colsLt_oneSparse N) ?_
-    rw [ofSparse_sparseMul _ _ lU'.le, mU, mU', ofSparse_oneSparse, submatrix_mul_equiv, hU,
-      submatrix_id_id]
+  · exact eqSparse_oneSparse lT'.le lT.le cT (by
+      rw [mT, mT', submatrix_mul_equiv, hT, submatrix_id_id])
+  · exact eqSparse_oneSparse lU.le lU'.le cU' (by
+      rw [mU, mU', submatrix_mul_equiv, hU, submatrix_id_id])
   · refine eqSparse_of_ofSparse_eq ((length_sparseMul _ _).trans_le (hlo F).2.2.2) (hlo F).2.2.1
       (cK.sparseMul _) (colsLt_map_loCols k _) ?_
     rw [ofSparse_sparseMul _ _ lK.le, hF₂₂, Matrix.one_mul, mK]
