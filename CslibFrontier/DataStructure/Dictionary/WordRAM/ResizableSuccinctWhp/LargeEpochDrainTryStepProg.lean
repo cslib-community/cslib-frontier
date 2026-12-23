@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBpOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainTryOpsProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltCommitProg
 import CslibFrontier.Tactic.WramOmega
@@ -20,12 +21,16 @@ import CslibFrontier.Tactic.WramOmega
 /-!
 # Large-Epoch Candidate Salt-Search Step (`LargeEpochDrainTryStepProg`)
 
-Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 5–6) toward
-`#5356` and `#3167`, built atop `LargeEpochBpOpsProg`, `LargeEpochDrainTryOpsProg`,
-`LargeEpochTrySaltBaseProg`, and `LargeEpochTrySaltCommitProg`. Implements the unified single-step
-candidate salt-search dispatcher `drainTryStepProg`:
+Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Section 4 — bucket index
+rebuild under a new fingerprint function after collision, before Lemma 4.3 — alongside Sections
+5–6) toward `#5356` and `#3167`, built atop `LargeEpochBpOpsProg`, `LargeEpochDrainTryOpsProg`,
+`LargeEpochTrySaltBaseProg`, `LargeEpochTrySaltCommitProg`, and `LargeEpochShadowCommitProg`.
+Whereas the paper states bucket rebuilds at the epoch level, the incremental per-step candidate
+salt search using a scan cursor (`tryPos`) and a dedicated candidate B+-tree slice (`tryRole`) is
+this formalization's deamortization. Implements the unified single-step candidate salt-search
+dispatcher `drainTryStepProg`:
 
-* When `tryAct = 0`, `drainTryStepProg` is a read-only no-op (`cost ≤ 5`).
+* When `tryAct = 0`, `drainTryStepProg` is a read-only no-op.
 * When `tryAct = 1` and `tryPos < bp.bktCount tryBkt`, `drainTryStepProg` delegates to
   `drainTryScanSlotProg` to advance `tryPos` or advance `trySalt` on collision.
 * When `tryAct = 1` and `tryPos = bp.bktCount tryBkt`, `drainTryStepProg` runs
@@ -37,8 +42,6 @@ candidate salt-search dispatcher `drainTryStepProg`:
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.drainTryStepProg`: non-exposed
   `@[irreducible]` candidate salt-search step dispatcher (`cost ≤ 3147 + 6 * dTab * (cTab + 2)`,
   `¬ReadsWidth`).
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.DrainTryStepPre`: parameter-free
-  Word-RAM safety precondition for `drainTryStepProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.drainTryStepFrame`: static
   memory footprint modified by `drainTryStepProg` (`fl.btL.OwnsAddr` plus scalar try-salt words).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.DrainTryStepScan`,
@@ -58,7 +61,7 @@ candidate salt-search dispatcher `drainTryStepProg`:
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
-  Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024]
+  Section 4 (before Lemma 4.3) and Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024]
 -/
 
 public section
@@ -75,7 +78,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Cslib.DataStructure.HashFamily Cslib.DataStructure.HashFamily.WordRAM
 
-/-! ## Section 1: Program, Safety Domain, Frame, and Postcondition Structures -/
+/-! ## Section 1: Program, Frame, and Postcondition Structures -/
 
 /-- Single candidate salt-search step when `tryAct = 1`, and a no-op when `tryAct = 0`
 (`cost ≤ 3147 + 6 * dTabWhp c * (cTabWhp c + 2)`, `¬ReadsWidth`). -/
@@ -96,14 +99,6 @@ open Cslib.DataStructure.HashFamily Cslib.DataStructure.HashFamily.WordRAM
         advanceTrySaltProg pBase
   else
     pure ()
-
-/-- Parameter-free Word-RAM safety precondition for `drainTryStepProg`. -/
-@[expose] def DrainTryStepPre (w pBase : ℕ) (s : Memory.State) : Prop :=
-  ∃ (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
-    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
-    (s_abs : Fin fl.U → Option (Fin fl.V)),
-    fl.pBase = pBase ∧ fl.Valid w s.frontier ∧
-    FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s.mem s_abs
 
 /-- Static memory footprint modified by `drainTryStepProg`: the 3-role B+-tree pool
 `fl.btL.OwnsAddr` (which includes `fl.mp.bktMetaReg`) and scalar try-salt words `2, 6, 8, 9`. -/
@@ -269,7 +264,7 @@ structure DrainTryStepOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoo
 theorem realizesBounded_drainTryStep :
     RealizesBounded .exact drainTryStepProg
       (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := Unit))
-      DrainTryStepPre (fun _ _ => 0) := by
+      FastEpochInvPre (fun _ _ => 0) := by
   have hrm := realizesBounded_fastReadMeta
   have hrc := realizesBounded_fastReadBktCnt
   have hsc := realizesBounded_drainTryScanSlot
@@ -323,7 +318,7 @@ private theorem drainTryStep_frame_pres {fl : FastEpochLayout} {w : ℕ} {s₀ t
     rcases ha with ha | rfl | rfl | rfl | rfl
     · exact shadow_owned_mem_tryBound (b := 0) (shRole := 0) hv (Or.inl ha)
     all_goals exact Or.inl ⟨by omega, by omega⟩
-  refine ⟨fun r tr hrep => BufRt.MemRep.congr (hv.trie_valid_w r).hw_pos (fun a ha => ?_) hrep,
+  exact ⟨shadow_trie_congr hv hS hmod,
     fun a ha => hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun haS => by
       rcases hS a haS with hsc | hbm | hbt
       · exact hv.disj_fast_io a (Or.inl ⟨by omega, by omega⟩) ha
@@ -332,27 +327,6 @@ private theorem drainTryStep_frame_pres {fl : FastEpochLayout} {w : ℕ} {s₀ t
       rcases hS a haS with hsc | hbm | hbt
       · exact Or.inl ⟨by omega, by omega⟩
       all_goals exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩)))⟩
-  have hrt := hv.trie_valid_w r
-  have hend := trie_inFrontier hv r
-  have hlt : a < s₀.frontier := by
-    rcases ha with (((rfl | rfl) | h) | h) | h
-    · exact hrt.hdrNA_lt_end.trans_le hend
-    · exact hrt.hdrIA_lt_end.trans_le hend
-    · exact (Set.mem_Ico.mp h).2.trans_le (hrt.child_seg_le_end.trans hend)
-    · exact (Set.mem_Ico.mp h).2.trans_le (hrt.meta_seg_le_end.trans hend)
-    · exact (Set.mem_Ico.mp h).2.trans_le ((fl.trieL.toBufRt r).items_seg_le_end.trans hend)
-  refine hmod.2 a hlt fun haS => ?_
-  have htb := hS a haS
-  rcases ha with (((rfl | rfl) | h) | h) | h
-  · dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout] at htb
-    split_ifs at htb <;> rcases htb with hsc | hbm | hbt <;> first | omega | wram_omega
-  · dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout] at htb
-    split_ifs at htb <;> rcases htb with hsc | hbm | hbt <;> first | omega | wram_omega
-  all_goals
-    dsimp only [BufRt.childSet, BufRt.metaSet, BufRt.itemsSet, BufRt.seg,
-      EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout] at h
-    rw [Set.mem_Ico] at h
-    split_ifs at h <;> rcases htb with hsc | hbm | hbt <;> first | omega | wram_omega
 
 private theorem drainTryStepFrame_sub {fl : FastEpochLayout} {A : Set ℕ} {k : ℕ}
     (hA : A ⊆ fl.btL.OwnsAddr) (hk : k = 6 ∨ k = 8) :
@@ -488,10 +462,10 @@ theorem drainTryStepProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout} {b
 
 private example :
     (∃ (w : ℕ) (fl : FastEpochLayout) (s₀ : Memory.State),
-      DrainTryStepPre w fl.pBase s₀ ∧
+      FastEpochInvPre w fl.pBase s₀ ∧
       (Memory.spec 0).clientState s₀ (drainTryStepProg fl.pBase) = s₀) ∧
     (∃ (w : ℕ) (fl : FastEpochLayout) (b₀ : ℕ) (s₁ s₂ s₃ : Memory.State),
-      DrainTryStepPre w fl.pBase s₁ ∧
+      FastEpochInvPre w fl.pBase s₁ ∧
       s₂ = (Memory.spec 0).clientState s₁ (drainTryStepProg fl.pBase) ∧
       s₃ = (Memory.spec 0).clientState s₂ (drainTryStepProg fl.pBase) ∧
       (extractFastMeta fl s₂.mem).tryAct = 1 ∧
@@ -500,7 +474,7 @@ private example :
       (extractFastMeta fl s₃.mem).curRole b₀ = tryRoleOf ((extractFastMeta fl s₁.mem).curRole b₀) ∧
       (extractFastMeta fl s₃.mem).curRole b₀ ≠ (extractFastMeta fl s₁.mem).curRole b₀) := by
   have hzero : ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ : Memory.State),
-      DrainTryStepPre w fl.pBase s₀ ∧
+      FastEpochInvPre w fl.pBase s₀ ∧
       (Memory.spec 0).clientState s₀ (drainTryStepProg fl.pBase) = s₀ := by
     obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, hwf₀, _, hinv₀, -, -, hm⟩ :=
       FastEpochInv.exists_zero_witness
