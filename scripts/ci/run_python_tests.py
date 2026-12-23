@@ -283,7 +283,7 @@ def run_suite(
     return 1 if failures else 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--start-dir",
@@ -305,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--root",
         type=Path,
-        default=ROOT,
+        default=None,
         help="repository root working directory",
     )
     parser.add_argument(
@@ -320,13 +320,23 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="explicit dotted module names or .py paths under --start-dir (skips glob discovery)",
     )
+    return parser
+
+
+def resolve_start_dir(start_dir_arg: str, root: Path) -> Path:
+    start_dir = Path(start_dir_arg)
+    if not start_dir.is_absolute():
+        start_dir = (root / start_dir).resolve()
+    return start_dir
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be at least 1")
-    root = args.root.resolve()
-    start_dir = Path(args.start_dir)
-    if not start_dir.is_absolute():
-        start_dir = (root / start_dir).resolve()
+    root = (args.root if args.root is not None else ROOT).resolve()
+    start_dir = resolve_start_dir(args.start_dir, root)
     return run_suite(
         start_dir,
         pattern=args.pattern,

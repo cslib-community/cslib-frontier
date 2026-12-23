@@ -17,6 +17,7 @@ publication output is forwarded from `lean-checks`.
 """
 
 import ast
+import contextlib
 from dataclasses import dataclass
 import importlib.util
 import io
@@ -35,6 +36,12 @@ SPEC = importlib.util.spec_from_file_location("full_check", Path(__file__).with_
 full = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = full
 SPEC.loader.exec_module(full)
+RUNNER_SPEC = importlib.util.spec_from_file_location(
+    "run_python_tests", Path(__file__).parent / "ci" / "run_python_tests.py"
+)
+run_python_tests = importlib.util.module_from_spec(RUNNER_SPEC)
+sys.modules[RUNNER_SPEC.name] = run_python_tests
+RUNNER_SPEC.loader.exec_module(run_python_tests)
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 WORKFLOW = REPO / ".github/workflows/lean_action_ci.yml"
@@ -1651,8 +1658,11 @@ def lean_dependent_test_modules(
 
 def wired_test_modules(
     steps: tuple[full.Step, ...],
+    *,
+    repo_root: Path = REPO,
 ) -> dict[str, list[tuple[int, str, dict[str, str]]]]:
-    """Map every `test_*.py` explicitly invoked by `python3 ... -m unittest` in `steps`."""
+    """Map every `test_*.py` explicitly invoked by `python3 ... -m unittest` or `run_python_tests.py --modules`."""
+    resolved_repo = repo_root.resolve()
     wired: dict[str, list[tuple[int, str, dict[str, str]]]] = {}
     for index, step in enumerate(steps):
         for command in step.commands:
@@ -1677,26 +1687,26 @@ def wired_test_modules(
                 None,
             )
             if runner_idx is not None:
-                runner_args = argv[runner_idx + 1:]
-                start_dir = "scripts"
-                i = 0
-                while i < len(runner_args):
-                    if runner_args[i] == "--start-dir" and i + 1 < len(runner_args):
-                        start_dir = runner_args[i + 1]
-                        i += 2
-                    elif runner_args[i] == "--modules":
-                        i += 1
-                        while i < len(runner_args) and not runner_args[i].startswith("-"):
-                            token = runner_args[i]
-                            if token.endswith(".py"):
-                                rel = Path(step.cwd, token) if step.cwd else Path(token)
-                                targets.append(rel.as_posix().lstrip("./"))
-                            else:
-                                mod_path = Path(start_dir, *token.split(".")).with_suffix(".py")
-                                targets.append(mod_path.as_posix().lstrip("./"))
-                            i += 1
-                    else:
-                        i += 1
+                parser = run_python_tests.build_parser()
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        parsed = parser.parse_args(argv[runner_idx + 1:])
+                except SystemExit:
+                    continue
+                if parsed.modules is not None:
+                    default_root = (resolved_repo / step.cwd).resolve() if step.cwd else resolved_repo
+                    effective_root = parsed.root.resolve() if parsed.root is not None else default_root
+                    start_dir = run_python_tests.resolve_start_dir(parsed.start_dir, effective_root)
+                    selected, resolve_errors = run_python_tests.resolve_explicit_modules(
+                        start_dir, parsed.modules, root=effective_root
+                    )
+                    if not resolve_errors:
+                        for _, mod_path in selected:
+                            try:
+                                rel = mod_path.resolve().relative_to(resolved_repo).as_posix()
+                            except ValueError:
+                                rel = mod_path.as_posix()
+                            targets.append(rel)
                 for target in targets:
                     wired.setdefault(target, []).append((index, step.name, env))
                 continue
@@ -1754,7 +1764,7 @@ def lean_test_coverage_problems(
     """Report Lean/Lake-gated test modules missing from `steps` and `allowlist`, or misconfigured."""
     problems: list[str] = []
     lean_modules = lean_dependent_test_modules(scripts_dir, repo_root)
-    wired = wired_test_modules(steps)
+    wired = wired_test_modules(steps, repo_root=repo_root)
     build_index = next((i for i, step in enumerate(steps) if step.name == "lake build"), -1)
 
     for rel_path, req in sorted(lean_modules.items()):
@@ -1888,6 +1898,44 @@ class LeanTestCoverageParityTests(unittest.TestCase):
             # Confirm non-Lean module itself is not detected as Lean-dependent.
             detected = lean_dependent_test_modules(scripts, root)
             self.assertNotIn("scripts/test_non_lean.py", detected)
+
+    def test_runner_modules_resolve_start_dir_regardless_of_flag_order(self):
+        with tempfile.TemporaryDirectory(prefix="runner-wiring-") as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            checks = root / "checks"
+            pkg = checks / "sub"
+            scripts.mkdir()
+            pkg.mkdir(parents=True)
+            (pkg / "__init__.py").write_text("", encoding="utf-8")
+            lean_body = (
+                'import shutil, unittest\n'
+                '@unittest.skipUnless(shutil.which("lean"), "needs lean")\n'
+                'class T(unittest.TestCase): pass\n'
+            )
+            (scripts / "test_example.py").write_text(lean_body, encoding="utf-8")
+            (pkg / "test_example.py").write_text(lean_body, encoding="utf-8")
+
+            steps = (
+                full.Step("lake build", ("lake build",)),
+                full.Step(
+                    "Post-build check",
+                    (
+                        "python3 -B scripts/ci/run_python_tests.py "
+                        "--modules sub.test_example --start-dir checks",
+                    ),
+                ),
+            )
+            wired = wired_test_modules(steps, repo_root=root)
+            self.assertIn("checks/sub/test_example.py", wired)
+            self.assertNotIn("scripts/sub/test_example.py", wired)
+            self.assertNotIn("scripts/test_example.py", wired)
+            # `scripts/test_example.py` must NOT be credited when `--start-dir checks` appears after `--modules`.
+            problems = lean_test_coverage_problems(scripts, root, steps, {})
+            self.assertTrue(
+                any("scripts/test_example.py: Lean/Lake-dependent" in p for p in problems),
+                problems,
+            )
 
 
 if __name__ == "__main__":
