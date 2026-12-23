@@ -19,15 +19,15 @@ independent set `X` of a dependence system `D` on `S` a *basis* of `S` if its sp
 of `S`. This module defines bases (`IsDepBasis`) and proves their first properties:
 
 * for a family closed under supersets (in particular a dependence system), the bases are exactly
-  the maximal independent sets (`isDepBasis_iff_maximal`);
+  the maximal independent sets (`isDepBasis_iff_maximal`, our own);
 * by Theorem 10.4, every independent set of a dependence system is contained in a basis
   (`exists_isDepBasis_superset`);
 * the maximal codes are the bases of the dependence system of Example 6.1, whose dependent sets
-  are the languages that are not codes (`isMaximalCode_iff_isDepBasis`);
+  are the languages that are not codes (`isMaximalCode_iff_isDepBasis`, our own);
 * without transitivity (Definition 6.4) bases need not have equal cardinality: for the
   dependence system on `{0, 1, 2}` of the example after Lemma 6.1, p. 548, both `{0, 2}` and `{1}`
   are bases (`isDepBasis_example`). Definition 6.3 defines bases for every dependence system;
-  the chapter says only that bases and dimension behave "in a meaningful way" for transitive
+  the chapter says only that bases and dimension can be defined "in a meaningful way" for transitive
   ones (p. 548).
 
 Example 7.1, p. 565, also states that the `n`-codes are obtained as the class `𝓛_{n+1,𝕃}` for

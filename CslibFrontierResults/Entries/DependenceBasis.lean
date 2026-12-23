@@ -33,7 +33,16 @@ register_result "dependence-system-bases" where
     Cslib.Language.isMaximalCode_iff_isDepBasis,
     Cslib.Language.isDepBasis_example
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21292 at commit \
+    01b9060296 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    546–549, 563–565 and 584 from rendered page images; scan SHA-256 10c9ada5…a83bab); it matched \
+    IsDepBasis to Definition 6.3 and the n-code identity to Example 7.1: \
+    https://github.com/cslib-community/cslib-frontier/pull/21292#issuecomment-7989039355 (failed \
+    on labelling only) and the delta re-check by claude-source-21292-delta at commit b616bcd12e, \
+    which confirmed the fixes: \
+    https://github.com/cslib-community/cslib-frontier/pull/21292#issuecomment-7989086122; agent \
+    review, not human review."
   scope := "A dependence system on S is its family D of dependent sets. IsDepBasis D X says \
     that X is independent and its span depSpan D X is all of S (Definition 6.3). Our own results, \
     not stated in the chapter: for every D closed under supersets the bases are the maximal \
