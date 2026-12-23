@@ -146,15 +146,6 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Group elements as words, through the family's injective encoding. -/
-def encodeEmbedding (d : F.Desc) : F.Carrier d ↪ List Bool :=
-  ⟨F.encode d, F.encode_injective d⟩
-
-/-- Scalars modulo the group order as binary numbers, through their least nonnegative
-representatives. -/
-def encScalar (d : F.Desc) : ZMod (F.order d) ↪ List Bool :=
-  ⟨fun a => encNat a.val, encNat.injective.comp (ZMod.val_injective _)⟩
-
 /-- Schnorr's Sigma protocol ([BonehShoup2023], Example 19.1) in the group described by `i.2`,
 with challenges in `ZMod q`. The security parameter `i.1` does not change the protocol. The honest
 prover draws its commitment nonce exactly uniformly on `ZMod q` at the `PMF` level, an ideal

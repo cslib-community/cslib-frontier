@@ -1370,8 +1370,8 @@ traffic keys `(cATS, sATS)` is bounded in `ℝ≥0` by 1-time signature EUF-CMA,
 collision resistance, DDH, HKDF-Extract KDF advantage, HKDF-Expand PRF advantage (with every
 reduction drawing exponents via `sampleExp`), plus `6 * δ` statistical-distance transfer.
 Setting `sampleExp = $ᵗ ZMod q` and `δ = 0` recovers the exact fixed-group bound; instantiating
-`sampleExp` with `ProbComp.sampleModNat` yields a strict fair-coin PPT reduction on any odd
-prime-order group. -/
+`sampleExp` with `PrimeOrderGroupFamily.sampleExp` / `PrimeOrderGroupFamily.familySampleExp` yields
+a strict fair-coin PPT reduction on any odd prime-order group. -/
 theorem tls13_forwardSecrecy_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
