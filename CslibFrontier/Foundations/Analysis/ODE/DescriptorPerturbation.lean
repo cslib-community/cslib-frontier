@@ -424,7 +424,7 @@ private theorem IsPerturbation.isUnit_of_decay (hT : IsPerturbation S H rate h T
       exact hker ⟨w t, rfl⟩
     have h1 := (LinearMap.toContinuousLinearMap φ).hasFDerivAt.comp_hasDerivWithinAt (0 : ℝ)
       (Matrix.hasDerivWithinAt_mulVec (diagonal h) (Matrix.hasDerivWithinAt_mulVec
-        (loop D H rate).signal.C        (hx' 0 self_mem_Ici)))
+        (loop D H rate).signal.C (hx' 0 self_mem_Ici)))
     have h2 := (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ h1
       ((hasDerivWithinAt_const (0 : ℝ) (Ici 0) (0 : ℝ)).congr_of_mem hzero self_mem_Ici)
     rw [hx₀] at h2
@@ -444,7 +444,7 @@ private theorem IsPerturbation.isUnit_of_decay (hT : IsPerturbation S H rate h T
     have hle : ‖WithLp.toLp 2 ζ‖ ≤ 0 := nonpos_of_forall_le_exp hα fun t ht => by
       refine le_trans ?_ (hdec _ hS t ht)
       rw [WithLp.toLp_smul, norm_smul, Real.norm_of_nonneg (Real.exp_pos _).le]
-      exact le_mul_of_one_le_left (norm_nonneg _) (Real.one_le_exp (mul_nonneg hl ht))
+      exact le_mul_of_one_le_left (norm_nonneg _) (Real.one_le_exp (mul_nonneg hl.le ht))
     simpa using hle
   have hx0 : x = 0 := by rw [← hQζ, hζ0, mulVec_zero]
   -- `ζ = 0` leaves no signal, so `w = 0`

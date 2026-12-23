@@ -65,7 +65,7 @@ certificate may use another centre.
 
 public section
 
-open Set Matrix Cslib.LinearAlgebra
+open Cslib.LinearAlgebra
 open Cslib.ForMathlib.DescriptorSystem (IsStableWith)
 
 namespace Cslib.Electrical.ValueRangeCert
