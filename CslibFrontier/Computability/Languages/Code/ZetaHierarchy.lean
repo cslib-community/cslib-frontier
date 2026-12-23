@@ -127,8 +127,8 @@ uniformly synchronous (for the noiseless channel) is a ζ-code. Following the so
 uniformly synchronous code is an ω-code and a (−ω)-code, so it suffices that two
 ζ-factorizations of the same bi-infinite word have a common cut point. Synchronization at the
 first `d` codewords of the first factorization, followed by `d` further codewords, gives one.
-(The source argues with Fig. 4.1 instead; the common cut point is found here as in the proof of
-Theorem 4.3.) -/
+(The source argues with Fig. 4.1 instead; the common cut point is found here by a direct
+synchronization argument.) -/
 theorem IsUniformlySynchronous.isZetaCode {K : Language α} {d : ℕ}
     (hK : IsUniquelyDecodable K) (h : IsUniformlySynchronous K d) : IsZetaCode K := by
   refine ⟨hK.epsilon_notMem, fun y φ ⟨hφ, j, hj⟩ φ' ⟨hφ', j', hj'⟩ => ?_⟩
@@ -556,7 +556,8 @@ theorem exists_isZetaCode_not_isUniformlySynchronous :
 (Theorem 4.6):
 
 * `𝒦_ζ ⊊ 𝓛_precirc` (inclusion: `IsZetaCode.isPrecircularCode`): `K₂ = {0, 01, 11}` is
-  precircular but not an ω-code, hence not a ζ-code.
+  precircular but not an ω-code, hence not a ζ-code. (The source cites [21] for the properness
+  and gives no witness; deriving it from `K₂ ∈ 𝓛_precirc \ 𝒦_ω` (p. 559) is our own step.)
 * `𝒦_ζ` and `𝓛_circular` are incomparable: `K₀ = {00}` is a ζ-code but not circular, and
   `K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ | n ≥ 1}` is circular but not an ω-code, hence not a ζ-code.
 * `𝒦_ζ` is incomparable with `𝓛_rdecodable` and with `𝓛_ldecodable`: `K₁ = {01, 10}` is right
@@ -572,10 +573,10 @@ theorem isZetaCode_incomparable :
     (∃ K : Language Bool, IsZetaCode K ∧ ¬IsCircularCode K) ∧
     (∃ K : Language Bool, IsCircularCode K ∧ [] ∉ K ∧ ¬IsZetaCode K) ∧
     (∃ K : Language Bool,
-      HasDecipheringDelay K 0 ∧ HasDecipheringDelay K.reverse 0 ∧ ¬IsZetaCode K) ∧
+      [] ∉ K ∧ HasDecipheringDelay K 0 ∧ HasDecipheringDelay K.reverse 0 ∧ ¬IsZetaCode K) ∧
     (∃ K : Language (Fin 3), IsZetaCode K ∧ ∀ d, ¬HasDecipheringDelay K d) ∧
     ∃ K : Language (Fin 3), IsZetaCode K ∧ ∀ d, ¬HasDecipheringDelay K.reverse d := by
-  obtain ⟨K₁, hb, -, -, hK₁⟩ := exists_isBiprefix_not_isZetaCode
+  obtain ⟨K₁, hb, hω, -, hK₁⟩ := exists_isBiprefix_not_isZetaCode
   refine ⟨⟨omegaCodeExample, isPrecircularCode_omegaCodeExample,
       fun h => not_isOmegaCode_omegaCodeExample h.isOmegaCode⟩,
     ⟨({[false, false]} : Set (List Bool)), ⟨by simp, fun y φ hφ φ' hφ' => ⟨0, fun i => by
@@ -583,7 +584,7 @@ theorem isZetaCode_incomparable :
       not_isCircularCode_zeroZero⟩,
     ⟨circularCodeExample, isCircularCode_circularCodeExample, nil_notMem_circularCodeExample,
       fun h => not_isOmegaCode_circularCodeExample h.isOmegaCode⟩,
-    ⟨K₁, hasDecipheringDelay_zero_iff.mpr hb.1,
+    ⟨K₁, hω.1, hasDecipheringDelay_zero_iff.mpr hb.1,
       hasDecipheringDelay_zero_iff.mpr ((isSuffixFree_iff_isPrefixFree_reverse _).mp hb.2), hK₁⟩,
     ⟨zetaCodeExample, isZetaCode_zetaCodeExample, not_hasDecipheringDelay_zetaCodeExample⟩,
     Language.reverse zetaCodeExample, isZetaCode_zetaCodeExample.reverse, fun d => ?_⟩
@@ -597,11 +598,11 @@ theorem isZetaCode_incomparable :
 Theorem 4.6 a code that is not a ζ-code is not uniformly synchronous: `K₁ = {01, 10}` is right
 and left decodable with delay `0`, and `K₄ = {01} ∪ {01ⁿ01ⁿ⁺¹ | n ≥ 1}` is circular. -/
 theorem exists_not_isUniformlySynchronous :
-    (∃ K : Language Bool, HasDecipheringDelay K 0 ∧ HasDecipheringDelay K.reverse 0 ∧
+    (∃ K : Language Bool, [] ∉ K ∧ HasDecipheringDelay K 0 ∧ HasDecipheringDelay K.reverse 0 ∧
       ∀ d, ¬IsUniformlySynchronous K d) ∧
     ∃ K : Language Bool, IsCircularCode K ∧ [] ∉ K ∧ ∀ d, ¬IsUniformlySynchronous K d := by
   obtain ⟨K₁, hb, hω, -, hK₁⟩ := exists_isBiprefix_not_isZetaCode
-  exact ⟨⟨K₁, hasDecipheringDelay_zero_iff.mpr hb.1,
+  exact ⟨⟨K₁, hω.1, hasDecipheringDelay_zero_iff.mpr hb.1,
       hasDecipheringDelay_zero_iff.mpr ((isSuffixFree_iff_isPrefixFree_reverse _).mp hb.2),
       fun d h => hK₁ (h.isZetaCode hω.isUniquelyDecodable)⟩,
     circularCodeExample, isCircularCode_circularCodeExample, nil_notMem_circularCodeExample,

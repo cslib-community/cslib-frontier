@@ -48,8 +48,8 @@ register_result "zeta-codes-hierarchy" where
     reversed words; precircularity is `IsPrecircularCode` with the rotation reading `ts = v₀` \
     (entry `precircular-codes-hierarchy`). Proves Theorem 4.6: a uniformly synchronous code is \
     a ζ-code, following the source's reduction to a common cut point of two factorizations \
-    over an ω-code and (−ω)-code, with the cut point found by synchronization as in the proof \
-    of Theorem 4.3 instead of the argument of Fig. 4.1; and `{010, 20} ∪ 2(001)*` over \
+    over an ω-code and (−ω)-code, with the cut point found by a direct synchronization \
+    argument instead of the argument of Fig. 4.1; and `{010, 20} ∪ 2(001)*` over \
     `Fin 3` is a ζ-code (stated without proof in the source) and not right decodable (the \
     source cites [128]), hence not uniformly synchronous. Proves 𝒦_ζ ⊆ 𝓛_precirc (the \
     source cites [21]; the proof here is original) and, with the witnesses K₀ = {00}, \
