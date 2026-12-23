@@ -710,10 +710,10 @@ theorem interimPayment_sub_eq_of_isTruthful {D₁ D₂ : BayesianMechanism ι T 
     (hout : D₁.outcome = D₂.outcome)
     (hintU₁ : D₁.toBayesianGame.HasIntegrableUtility (fun _ => id))
     (hintP₁ : D₁.HasIntegrableInterimPayment (fun _ => id))
-    (hT₁ : D₁.IsTruthful)
+    (hT₁ : D₁.InterimTruthful)
     (hintU₂ : D₂.toBayesianGame.HasIntegrableUtility (fun _ => id))
     (hintP₂ : D₂.HasIntegrableInterimPayment (fun _ => id))
-    (hT₂ : D₂.IsTruthful)
+    (hT₂ : D₂.InterimTruthful)
     {i : ι} (hconv : Convex ℝ (Set.range (D₁.valuation i))) (t₀ t₁ : T i) :
     D₁.interimPayment (fun _ => id) i t₁ - D₂.interimPayment (fun _ => id) i t₁ =
       D₁.interimPayment (fun _ => id) i t₀ - D₂.interimPayment (fun _ => id) i t₀ := by
@@ -754,7 +754,7 @@ theorem interimPayment_sub_eq_of_isTruthful {D₁ D₂ : BayesianMechanism ι T 
   have hT_one : ∀ (D : BayesianMechanism ι T T Ω),
       D.prior = D₁.prior → D.valuation = D₁.valuation → D.outcome = D₁.outcome →
       D.toBayesianGame.HasIntegrableUtility (fun _ => id) →
-      D.HasIntegrableInterimPayment (fun _ => id) → D.IsTruthful →
+      D.HasIntegrableInterimPayment (fun _ => id) → D.InterimTruthful →
       SingleParameter.IsTruthfulOn (fun s => A₁ s - A₀ s)
         (fun s => D.interimPayment (fun _ => id) i (γ s) - A₀ s) (Icc 0 1) := by
     intro D hpr hv ho hU hP hT r hr s _
@@ -799,10 +799,10 @@ private theorem interimPayment_sub_eq_of_implementsInBayesNash
         exact hout u)
       (revelation_hasIntegrableUtility hintU₁)
       ((revelation_hasIntegrableInterimPayment_iff M₁ s₁).2 hintP₁)
-      (revelation_isTruthful hs₁)
+      (revelation_interimTruthful hs₁)
       (revelation_hasIntegrableUtility hintU₂)
       ((revelation_hasIntegrableInterimPayment_iff M₂ s₂).2 hintP₂)
-      (revelation_isTruthful hs₂)
+      (revelation_interimTruthful hs₂)
       (by simpa only [revelation_valuation] using hconv) t₀ t
 
 /-- **Theorem 9.46 (Multi-parameter Revenue Equivalence Principle — interim payment form)**
@@ -900,14 +900,14 @@ nonnegative valuations `val i ti = twoOutcomeVal (θ i ti)` (`0 ≤ θ i ti`). -
   prior := prior
   valuation i ti := Mechanism.twoOutcomeVal (θ i ti)
 
-private theorem publicProjectVCGBayesian_isTruthful {C : ℝ} {prior : ∀ i, Measure (T i)}
+private theorem publicProjectVCGBayesian_interimTruthful {C : ℝ} {prior : ∀ i, Measure (T i)}
     {θ : ∀ i, T i → ℝ} {f : (∀ i, T i) → Bool}
     (heff : ∀ (t : ∀ i, T i) (ω : Bool),
       (∑ i, Mechanism.twoOutcomeVal (θ i (t i)) ω) - (if ω then C else 0) ≤
         (∑ i, Mechanism.twoOutcomeVal (θ i (t i)) (f t)) - (if f t then C else 0))
     (hintU : (publicProjectVCGBayesian C prior θ f).toBayesianGame.HasIntegrableUtility
       (fun _ => id)) :
-    (publicProjectVCGBayesian C prior θ f).IsTruthful := by
+    (publicProjectVCGBayesian C prior θ f).InterimTruthful := by
   refine BayesianGame.interimOptimal_of_isExPostNash (fun i t ti' => ?_)
     (fun i ti ti' => hintU i ti trivial ti')
   have hopt := heff t (f (Function.update t i ti'))
@@ -965,7 +965,7 @@ theorem publicProject_interimPayment_le_vcg {C : ℝ} {θ : ∀ i, T i → ℝ}
   let VCG := publicProjectVCGBayesian C M.prior θ (fun u => M.outcome fun j => s j (u j))
   have hsub := interimPayment_sub_eq_of_implementsInBayesNash (M₁ := M) (M₂ := VCG)
     (s₁ := s) (s₂ := fun _ => id) rfl hval (fun _ => rfl) hintU hintP hs
-    hintU_vcg hintP_vcg (publicProjectVCGBayesian_isTruthful heff hintU_vcg) hconv t₀ t
+    hintU_vcg hintP_vcg (publicProjectVCGBayesian_interimTruthful heff hintU_vcg) hconv t₀ t
   have hvcg0 : VCG.interimPayment (fun _ => id) i t₀ = 0 := by
     rw [interimPayment_def]
     exact integral_eq_zero_of_ae (Filter.Eventually.of_forall fun u =>

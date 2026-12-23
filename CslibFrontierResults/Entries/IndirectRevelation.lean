@@ -191,5 +191,6 @@ register_result "revelation-principle-bayesian" where
     ex-ante payment in D with identical ex-ante expected payment (equal by Fubini to the prior \
     expectation of interim payments via revelation_integral_payment_eq). All-types interim-payment \
     slice integrability is given separately in exists_truthful_hasIntegrableInterimPayment; \
-    derived from the general measure-theoretic integral-preservation steps revelation_isTruthful, \
-    revelation_interimPayment_eq, and IndirectMechanism.revelation_interimTruthfulOn."
+    derived from the guarded direct form revelation_isTruthful and the general measure-theoretic \
+    integral-preservation steps revelation_interimTruthful, revelation_interimPayment_eq, and \
+    IndirectMechanism.revelation_interimTruthfulOn."
