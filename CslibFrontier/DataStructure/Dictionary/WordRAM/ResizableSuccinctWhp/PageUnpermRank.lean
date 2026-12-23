@@ -9,26 +9,26 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageSnapBand
 
 /-!
 # Page-Arena Unpermutation Band Transfer and Lyapunov Rank Bounds
 
 Band-stable initialization transfer and Lyapunov termination-rank bounds for the 4-stage in-place
 page-arena unpermuter (`PageUnpermState`) used by the resizable succinct high-probability dynamic
-dictionary tracked by `#3167` and `#5356`. All definitions and theorems in this module are
-**original**, motivated by [Bender, Farach-Colton, J. Kuszmaul, and W. Kuszmaul, SOSA 2024,
-Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024].
+dictionary. All definitions and theorems in this module are **original**, motivated by [Bender,
+Farach-Colton, J. Kuszmaul, and W. Kuszmaul, SOSA 2024, Sections
+5–6][BenderFarachColtonKuszmaulKuszmaul2024].
 
 1. **Band-stable initialization transfer (`PageUnpermBandInit`, `PageUnpermBandPost`,
-   `valid_pageUnperm_of_band`, `snapFullPages`, `snap_band_of_drift`):**
+   `valid_pageUnperm_of_band`):**
    Certifies `PageUnpermState.Valid`, exact virtual lengths, and identity virtual-to-physical
    translation on side `false` for any `PageUnpermState` satisfying `PageUnpermBandInit` —
    namely `cleanPhase = 0`, `cleanOff = 0`, idle `job`, an empty side `true`, the identity
    full-page directory (`pageOf`, `ownerSide`, `ownerVp`) and circular tail metadata (`tailRes`,
    `tailOwnerSide`, `tailOwnerRing`) on side `false`, and the hysteresis band
-   `5 * B ≤ 4 * r_cur ≤ 11 * B` (`0 < q₀`). Shares the snapshot full-page selector
-   `snapFullPages` with `PageArenaInitProg.pageInitTailQbMod` and proves that concurrent user
-   drift `|n_cur - n₀| ≤ B / 8` preserves the hysteresis band.
+   `5 * B ≤ 4 * r_cur ≤ 11 * B` (`0 < q₀`). Composes with `snapFullPages` and `snap_band_of_drift`
+   in `PageSnapBand` (shared with `pageInitTailQbMod` in `PageArenaInitProg`).
 2. **Lyapunov `unpermRank` bounds (`unpermRank_le_of_inv`, `unpermRank_eq_zero_iff`,
    `unpermRank_appendSlot_le`, `unpermRank_popBackSlot_le`):**
    Bounds `PageUnpermState.unpermRank` under `InvWithSlack`, characterizes rank zero as
@@ -46,8 +46,6 @@ Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024].
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageUnpermBandInit`,
   `PageUnpermBandPost`: band-stable initialization precondition and validity/identity postcondition
   for `PageUnpermState`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.snapFullPages`: snapshot full-page
-  count selector shared with `PageArenaInitProg.pageInitTailQbMod`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.itemBatchWhp`, `calcUnpermTicks`:
   per-operation unpermutation batch size (`1024`) and natural-number tick-count budget.
 
@@ -55,8 +53,6 @@ Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024].
 
 * `valid_pageUnperm_of_band`: transfers `PageUnpermBandInit` to `PageUnpermBandPost` (`u.Valid`,
   exact virtual lengths, and identity `u.toPhys false idx = idx`).
-* `snap_band_of_drift`: `|n_cur - n₀| ≤ pgB / 8` keeps `n_cur - snapFullPages pgB n₀ * pgB` inside
-  the hysteresis band `5 * pgB ≤ 4 * r_cur ≤ 11 * pgB` (`0 < snapFullPages pgB n₀`).
 * `unpermRank_le_of_inv`: `u.unpermRank ≤ 2 * u.st.virtLen true + 66 * u.st.pageSize + 200` under
   `u.InvWithSlack slack`.
 * `unpermRank_eq_zero_iff`: `u.unpermRank = 0 ↔ u.cleanPhase = 4` under `u.InvWithSlack slack` and
@@ -139,34 +135,35 @@ structure PageUnpermBandPost (u : PageUnpermState) (B q₀ r_cur : ℕ) : Prop w
   /-- Side `false` virtual indices `[0, q₀ * B + r_cur)` map identically to physical slots. -/
   toPhys_false : ∀ idx < q₀ * B + r_cur, u.toPhys false idx = idx
 
+private theorem PageUnpermBandInit.totalPages_eq {u : PageUnpermState} {B q₀ r_cur : ℕ}
+    (h : PageUnpermBandInit u B q₀ r_cur) : u.st.totalPages = q₀ := by
+  simp only [PagePairState.totalPages, h.fullPages_false, h.fullPages_true, Nat.add_zero]
+
+private theorem PageUnpermBandInit.ringSlot_false {u : PageUnpermState} {B q₀ r_cur : ℕ}
+    (h : PageUnpermBandInit u B q₀ r_cur) {t : ℕ} (ht : t < r_cur) :
+    u.st.ringSlot false t = t := by
+  have hB32 := h.pageSize_ge
+  have hr_hi := h.tailCount_hi
+  simp only [PagePairState.ringSlot, h.tailHead_false, h.pageSize_eq, Nat.zero_add]
+  exact Nat.mod_eq_of_lt (by omega)
+
 private theorem PageUnpermBandInit.tailPhys_false {u : PageUnpermState} {B q₀ r_cur : ℕ}
     (h : PageUnpermBandInit u B q₀ r_cur) {t : ℕ} (ht : t < r_cur) :
     u.st.tailPhys false t = q₀ * B + t := by
   have hB32 := h.pageSize_ge
   have hr_hi := h.tailCount_hi
-  have htp : u.st.totalPages = q₀ := by
-    unfold PagePairState.totalPages
-    rw [h.fullPages_false, h.fullPages_true, Nat.add_zero]
-  have hrs : u.st.ringSlot false t = t := by
-    unfold PagePairState.ringSlot
-    rw [h.tailHead_false, h.pageSize_eq, Nat.zero_add]
-    exact Nat.mod_eq_of_lt (by omega)
   unfold PagePairState.tailPhys
-  rw [htp, h.pageSize_eq, hrs, h.tailRes_false t ht]
+  rw [h.totalPages_eq, h.pageSize_eq, h.ringSlot_false ht, h.tailRes_false t ht]
   exact denseOfCirc_mod_self (Nat.le_add_right _ _) (by omega)
 
 private theorem PageUnpermBandInit.st_valid {u : PageUnpermState} {B q₀ r_cur : ℕ}
     (h : PageUnpermBandInit u B q₀ r_cur) : u.st.Valid := by
   have hB32 := h.pageSize_ge
   have hr_hi := h.tailCount_hi
-  have htp : u.st.totalPages = q₀ := by
-    simp only [PagePairState.totalPages, h.fullPages_false, h.fullPages_true, Nat.add_zero]
+  have htp := h.totalPages_eq
   have htot : u.st.totalItems = q₀ * B + r_cur := by
     rw [PagePairState.totalItems_eq, htp, h.pageSize_eq, h.tailCount_false, h.tailCount_true,
       Nat.add_zero]
-  have hrs : ∀ t < r_cur, u.st.ringSlot false t = t := fun t ht => by
-    simp only [PagePairState.ringSlot, h.tailHead_false, h.pageSize_eq, Nat.zero_add]
-    exact Nat.mod_eq_of_lt (by omega)
   refine
     { pageSize_pos := h.pageSize_eq ▸ by omega
       tailCount_lt := fun s => by
@@ -183,7 +180,7 @@ private theorem PageUnpermBandInit.st_valid {u : PageUnpermState} {B q₀ r_cur 
       tailRes_lt := fun s t ht => by
         cases s
         · have ht' : t < r_cur := h.tailCount_false ▸ ht
-          rw [h.pageSize_eq, hrs t ht', h.tailRes_false t ht']
+          rw [h.pageSize_eq, h.ringSlot_false ht', h.tailRes_false t ht']
           exact Nat.mod_lt _ (by omega)
         · exact absurd (h.tailCount_true ▸ ht) (Nat.not_lt_zero _)
       tail_lt := fun s t ht => by
@@ -194,7 +191,7 @@ private theorem PageUnpermBandInit.st_valid {u : PageUnpermState} {B q₀ r_cur 
           have hmod : (q₀ * B + t) % (8 * B) < 8 * B := Nat.mod_lt _ (by omega)
           have hco := circOffset_mod_self (M := 8 * B) (base := q₀ * B) (d := q₀ * B + t)
             (Nat.le_add_right _ _) (by omega)
-          simp only [hrs t ht', h.tailRes_false t ht', h.tailOwnerSide_eq _ hmod,
+          simp only [h.ringSlot_false ht', h.tailRes_false t ht', h.tailOwnerSide_eq _ hmod,
             h.tailOwnerRing_eq _ hmod, true_and]
           simpa only [circOffset, show 8 * B ≠ 0 by omega, ↓reduceIte,
             Nat.add_sub_cancel_left] using hco
@@ -219,8 +216,6 @@ theorem valid_pageUnperm_of_band {u : PageUnpermState} {B q₀ r_cur : ℕ}
     (h : PageUnpermBandInit u B q₀ r_cur) : PageUnpermBandPost u B q₀ r_cur := by
   have hB32 := h.pageSize_ge
   have hr_hi := h.tailCount_hi
-  have htp : u.st.totalPages = q₀ := by
-    simp only [PagePairState.totalPages, h.fullPages_false, h.fullPages_true, Nat.add_zero]
   have hwb : u.st.WellBalanced :=
     { valid := h.st_valid
       pageSize_ge := h.pageSize_eq ▸ hB32
@@ -241,7 +236,7 @@ theorem valid_pageUnperm_of_band {u : PageUnpermState} {B q₀ r_cur : ℕ}
       fun _ => h.cleanOff_eq, fun _ => hwb, fun hp => hno (by omega), fun hp => hno (by omega),
       fun hp => hno (by omega), fun hp => hno (by omega), fun hp => hno (by omega),
       fun hp => hno (by omega), fun hp => hno (by omega)⟩
-  refine ⟨hvalid, htp,
+  refine ⟨hvalid, h.totalPages_eq,
     by simp only [PagePairState.virtLen, h.fullPages_false, h.pageSize_eq, h.tailCount_false],
     by simp only [PagePairState.virtLen, h.fullPages_true, h.tailCount_true, Nat.zero_mul,
       Nat.add_zero],
@@ -257,30 +252,6 @@ theorem valid_pageUnperm_of_band {u : PageUnpermState} {B q₀ r_cur : ℕ}
     exact Nat.div_add_mod idx B
   · rw [h.tailPhys_false (by omega)]
     omega
-
-/-- Snapshot full-page count chosen for page size `pgB` and snapshot item count `n₀`, targeting
-the initial tail count near `3 * pgB / 2` (shared with `PageArenaInitProg.pageInitTailQbMod`). -/
-@[expose] def snapFullPages (pgB n₀ : ℕ) : ℕ :=
-  if n₀ < pgB + (pgB + pgB / 2) then 0 else (n₀ - (pgB + pgB / 2)) / pgB
-
-/-- Choosing `q₀ = snapFullPages pgB n₀` at snapshot `n₀` and shifting `n_cur` by
-`|n_cur - n₀| ≤ pgB / 8` keeps `r_cur = n_cur - q₀ * pgB` inside the hysteresis band
-`5 * pgB ≤ 4 * r_cur ≤ 11 * pgB` (`0 < q₀`) for every `2 ≤ pgB`. -/
-theorem snap_band_of_drift {pgB n₀ n_cur : ℕ} (hB2 : 2 ≤ pgB)
-    (hlo : n₀ ≤ n_cur + pgB / 8) (hhi : n_cur ≤ n₀ + pgB / 8) :
-    let q₀ := snapFullPages pgB n₀
-    q₀ * pgB ≤ n_cur ∧
-    4 * (n_cur - q₀ * pgB) ≤ 11 * pgB ∧
-    (0 < q₀ → 5 * pgB ≤ 4 * (n_cur - q₀ * pgB)) := by
-  dsimp only [snapFullPages]
-  split_ifs with hsm
-  · exact ⟨by omega, by omega, fun h => absurd h (Nat.lt_irrefl 0)⟩
-  · have hbase : n₀ - (pgB + pgB / 2) =
-        ((n₀ - (pgB + pgB / 2)) / pgB) * pgB + (n₀ - (pgB + pgB / 2)) % pgB := by
-      rw [Nat.mul_comm]
-      exact (Nat.div_add_mod _ _).symm
-    have hlt : (n₀ - (pgB + pgB / 2)) % pgB < pgB := Nat.mod_lt _ (by omega)
-    exact ⟨by omega, by omega, fun _ => by omega⟩
 
 /-! ## Section 2: `unpermRank` Bounds Under `appendSlot` and `popBackSlot` -/
 
