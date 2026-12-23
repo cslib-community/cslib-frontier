@@ -8,18 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Algorithms.Quantum.Shor
 import CslibFrontier.Computability.Complexity.Classes.BQP.AdaptiveSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.Prime
 
 /-!
 # Factoring as a decision problem is in `BQP`
@@ -35,7 +31,8 @@ The complete factorization is computed by the adaptive procedure of
 list of numbers set aside, starting from `[N]` and `[]`. Each round asks for a divisor other than
 `1` and itself of the first number `m` still to be split. When the answer is such a divisor `d`,
 `m` is replaced by `d` and `m / d`; otherwise `m` is set aside. The search finds such a divisor
-whenever one exists, so the numbers set aside are `1` or prime: no primality test is needed. With
+whenever one exists, so the numbers set aside are `1` or prime (or `0` when `N = 0`): no primality
+test is needed. With
 `n` the length of the input, `2 n + 2` rounds split every number, since every round increases
 twice the number of numbers set aside plus the number of numbers still to be split, and at most
 `n + 1` numbers ever appear. For `N = 0` the answer is whether `k ≥ 2`.
@@ -57,7 +54,8 @@ the binary encoding of pairs `(N, k)`. Discrete logarithms are a follow-up.
 ## References
 
 * [P. W. Shor, *Polynomial-time algorithms for prime factorization and discrete logarithms on a
-  quantum computer*][Shor1997]
+  quantum computer*][Shor1997], §5 (arXiv:quant-ph/9508027v2, pp. 15–19); the source states
+  factoring as a search problem, and the decision version is its standard corollary.
 -/
 
 public section
@@ -67,17 +65,19 @@ namespace Cslib.Complexity
 open Turing.MultiTapeTM
 
 /-- An instance of factoring as a decision problem: a number `N` and a bound `k`. -/
+@[ext]
 structure FactorBoundInstance where
   /-- The number to factor. -/
   N : ℕ
   /-- The bound on the prime factor. -/
   k : ℕ
+  deriving DecidableEq, Repr, Inhabited
 
 /-- The binary encoding of factoring instances: `N` in binary, least significant bit first and
-framed, then `k` in binary (`encProd encNat encNat`), with its total polynomial-time decoder. -/
-dec_structure encFactorBoundInstance decFactorBoundInstance : FactorBoundInstance where
-  N : Decoder.nat,
-  k : Decoder.nat
+framed, then `k` in binary (`encProd encNat encNat`). -/
+enc_structure encFactorBoundInstance : FactorBoundInstance where
+  N : encNat,
+  k : encNat
 
 private example (x : FactorBoundInstance) :
     encFactorBoundInstance x = encProd encNat encNat (x.N, x.k) := rfl
@@ -116,7 +116,8 @@ with as many digits as the input has. -/
 private def query (a : ℕ × ℕ) (ys : List (List Bool)) : List Bool :=
   lowBits (encProd encNat encNat a).length ((run a.1 ys).1.headD 0)
 
-/-- The decision after the answers `ys`: whether a number set aside lies between `2` and `k`. -/
+/-- The decision after the answers `ys`: for `N = 0`, whether `2 ≤ k`; otherwise whether a number
+set aside lies between `2` and `k`. -/
 private def answer (a : ℕ × ℕ) (ys : List (List Bool)) : Bool :=
   if a.1 = 0 then decide (2 ≤ a.2)
   else (run a.1 ys).2.any fun p => decide (1 < p) && decide (p ≤ a.2)
@@ -178,16 +179,14 @@ private theorem inv_run (N : ℕ) (ys : List (List Bool)) : Inv N (run N ys) := 
   | nil => exact h0
   | cons d ds ih => exact ih _ (inv_step d h0)
 
-/-- The binary numeral of the first number still to be split has value that number. -/
-private theorem lt_two_pow (a : ℕ × ℕ) : a.1 < 2 ^ (encProd encNat encNat a).length := by
-  refine (Nat.lt_size_self a.1).trans_le (Nat.pow_le_pow_right (by norm_num) ?_)
-  rw [length_encProd, encNat_apply, ← Nat.size_eq_bits_len]
-  omega
-
 private theorem size_le (a : ℕ × ℕ) : a.1.size ≤ (encProd encNat encNat a).length := by
   rw [length_encProd, encNat_apply, ← Nat.size_eq_bits_len]
   omega
 
+private theorem lt_two_pow (a : ℕ × ℕ) : a.1 < 2 ^ (encProd encNat encNat a).length :=
+  (Nat.lt_size_self a.1).trans_le (Nat.pow_le_pow_right (by norm_num) (size_le a))
+
+/-- The binary numeral of the first number still to be split has value that number. -/
 private theorem lsbValue_query (a : ℕ × ℕ) (ys : List (List Bool)) :
     lsbValue (query a ys) = (run a.1 ys).1.headD 0 := by
   refine lsbValue_lowBits ((?_ : _ ≤ a.1).trans_lt (lt_two_pow a))
@@ -372,7 +371,7 @@ theorem FACTORING_mem_BQP : FACTORING ∈ BQP encFactorBoundInstance := by
   have hpair : ComputableInPolyTime (fun p : FactorBoundInstance × List (List Bool) =>
       ((p.1.N, p.1.k), p.2)) (encProd encFactorBoundInstance (encList encBits))
       (encProd (encProd encNat encNat) (encList encBits)) := ComputableInPolyTime.of_eq fun _ => rfl
-  refine mem_BQP_of_adaptiveSearch decFactorBoundInstance F (ok := factorOk) (L := id)
+  refine mem_BQP_of_adaptiveSearch F (ok := factorOk) (L := id)
     (T := fun n => 2 * n + 2) (Q := fun p => query (p.1.N, p.1.k) p.2)
     (dec := fun p => answer (p.1.N, p.1.k) p.2) (δ := fun n => (1 / 3) ^ (n + 2))
     (by polytime) (by polytime) (computableInPolyTime_query.comp hpair)
@@ -380,14 +379,11 @@ theorem FACTORING_mem_BQP : FACTORING ∈ BQP encFactorBoundInstance := by
     two_mul_add_two_mul_le (fun a ys hs => ?_)
     fun a ys hl _ hv => answer_eq_true_iff (a.N, a.k) ys hl hv
   obtain ⟨y, hy⟩ := hs
-  rw [factorOk_eq_true, Finset.mem_erase, Nat.mem_properDivisors] at hy
-  obtain ⟨hy1, hdvd, hlt⟩ := hy
-  dsimp only at hdvd hlt
-  have hpos : 0 < lsbValue y := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, zero_dvd_iff] at hdvd
-    omega
+  unfold factorOk at hy
+  obtain ⟨hy1, hlt, hmod⟩ := of_decide_eq_true hy
+  dsimp only at hy1 hlt hmod
   have hq := hF (query (a.N, a.k) ys) (by omega) fun hp =>
-    ((hp.eq_one_or_self_of_dvd _ hdvd).resolve_left hy1).not_lt hlt
+    ((hp.eq_one_or_self_of_dvd _ (Nat.dvd_of_mod_eq_zero hmod)).resolve_left (by omega)).not_lt hlt
   have hql : (query (a.N, a.k) ys).length = (encFactorBoundInstance a).length := by
     simp [query]
   rw [UniformCircuitFamily.searchProb_factorOk]

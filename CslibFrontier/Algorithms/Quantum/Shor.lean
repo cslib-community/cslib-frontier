@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Foundations.Data.BitString.Counter
+public import CslibFrontier.Computability.Circuit.Quantum.SearchAmplify
 public import Mathlib.NumberTheory.Divisors
 import CslibFrontier.Algorithms.Quantum.KitaevRepeat
 import CslibFrontier.Algorithms.Quantum.ShorSelect
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
-public import CslibFrontier.Computability.Circuit.Quantum.SearchAmplify
 import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -559,12 +559,12 @@ theorem exists_uniformCircuitFamily_factor :
   rw [PhaseGateCode.measureProb_run_toRealCodes (P.wellFormed n) (P.le_width n)]
   exact hP x hN hp
 
-
 /-- **The check of Shor's search**: the number of `q.2` divides the number of `q.1` and lies
 strictly between `1` and it, both read as binary numerals (`Cslib.BitString.lsbValue`). -/
 @[expose] def factorOk (q : List Bool × List Bool) : Bool :=
   decide (1 < lsbValue q.2 ∧ lsbValue q.2 < lsbValue q.1 ∧ lsbValue q.1 % lsbValue q.2 = 0)
 
+/-- `factorOk` accepts exactly the divisors of the number of `x` other than `1` and itself. -/
 theorem factorOk_eq_true {x y : List Bool} :
     factorOk (x, y) = true ↔ lsbValue y ∈ (lsbValue x).properDivisors.erase 1 := by
   simp only [factorOk, decide_eq_true_eq, mem_erase, Nat.mem_properDivisors,
@@ -580,17 +580,10 @@ theorem factorOk_eq_true {x y : List Bool} :
       omega
     · exact h1 h0
 
-open Turing.MultiTapeTM in
+/-- `factorOk` is computable in polynomial time. -/
 theorem computableInPolyTime_factorOk :
     ComputableInPolyTime factorOk (encProd encBits encBits) encBool := by
-  have hN := ComputableInPolyTime.bitsLsbValue (ComputableInPolyTime.fst encBits encBits)
-  have hd := ComputableInPolyTime.bitsLsbValue (ComputableInPolyTime.snd encBits encBits)
-  refine (ComputableInPolyTime.bool_and' (ComputableInPolyTime.binary_lt'
-    (ComputableInPolyTime.const 1) hd) (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.binary_lt' hd hN) (ComputableInPolyTime.binary_le'
-    (ComputableInPolyTime.binary_mod' hN hd) (ComputableInPolyTime.const 0)))).of_enc_eq
-    fun q => congrArg encBool ?_
-  simp only [factorOk, Nat.le_zero, Bool.decide_and]
+  polytime [factorOk]
 
 /-- The success probability of a search with the check `factorOk`: the first `|x|` qubits hold a
 divisor of the number of `x` other than `1` and itself. -/
