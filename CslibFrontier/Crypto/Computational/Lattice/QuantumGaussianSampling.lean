@@ -20,6 +20,7 @@ public import Mathlib.Data.ZMod.ValMinAbs
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.Convolution
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Foundations.Quantum.Measurement.Readout
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,12 +41,15 @@ unique recovery, finite-ball truncation, and concrete 1-D/2-D non-vacuity witnes
 ## Mathematical route
 
 1. **Exact discrete-grid Poisson transform.** For `affineLatticeShift B M Q u z =
-   (M • B *ᵥ u + z) mod Q` (matching the arithmetic of
-   `CslibFrontier/Computability/Circuit/Quantum/ReversibleArith.lean`), `windowedLatticeGaussianAmp`
-   sums `ρ_T(u) · ρ_{M s}(z)` over all `(u, z) ∈ ℤⁿ × ℤⁿ` mapping to `x`. Applying
-   `ZLattice.gaussianMass_eq_tsum_dual` twice on the self-dual lattice `intLattice 1 = ℤⁿ` maps
-   `windowedLatticeGaussianVec B M k T s` under `qftNDCodes k n` to a positive real product of two
-   shifted `ℤⁿ` Gaussian masses (`eval_qftNDCodes_windowedLatticeGaussianVec`).
+   (M • B *ᵥ u + z) mod Q` (matching the modular arithmetic of
+   `CslibFrontier/Computability/Circuit/Quantum/ReversibleArith.lean`; note that
+   `encodeVecModPow2` is LSB-first while `Cslib.Quantum.bitsEquivZModVec` is big-endian, so
+   connecting the two circuits requires per-coordinate bit-reversal swaps),
+   `windowedLatticeGaussianAmp` sums `ρ_T(u) · ρ_{M s}(z)` over all `(u, z) ∈ ℤⁿ × ℤⁿ` mapping
+   to `x`. Applying `ZLattice.gaussianMass_eq_tsum_dual` twice on the self-dual lattice
+   `intLattice 1 = ℤⁿ` maps `windowedLatticeGaussianVec B M k T s` under `qftNDCodes k n` to a
+   positive real product of two shifted `ℤⁿ` Gaussian masses
+   (`eval_qftNDCodes_windowedLatticeGaussianVec`).
 2. **Two-sided `ℓ²`-norm bounds.** Expanding collisions via `sum_sq_affineLatticeShift_eq`,
    completing the square (`Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square`), and
    decoupling `m ≠ 0` wrap-around terms via `gaussianWeight_mul_wrap_le` bounds the squared `ℓ²`
@@ -92,7 +96,6 @@ unique recovery, finite-ball truncation, and concrete 1-D/2-D non-vacuity witnes
 
 ## Main results
 
-* `Cslib.Crypto.le_sum_gaussianWeight_intLattice_ball`
 * `Cslib.Crypto.affineLatticeShift_eq_iff`,
   `Cslib.Crypto.sum_le_windowedLatticeGaussianAmp`,
   `Cslib.Crypto.sum_windowedLatticeGaussianAmp_mul_stdAddChar`,
@@ -124,6 +127,10 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Crypto.SIS.MR07 Cslib.Probability Cslib.Quantum
+open Cslib.ForMathlib.ProbabilityTheory
+  (gaussianWeight_le_one gaussianWeight_neg gaussianWeight_smul_eq gaussianWeight_sq)
+open Cslib.ForMathlib.ZLattice
+  (gaussianMass_dual_sub_one_le_two_mul_exp le_sum_gaussianWeight_ball)
 open LinearMap.BilinForm (dualSubmodule)
 open MeasureTheory Module ProbabilityTheory ZLattice
 open NormedSpace (normalize norm_normalize)
@@ -199,31 +206,6 @@ private theorem one_le_norm_toVecℤ_of_ne_zero {v : Fin n → ℤ} (hv : v ≠ 
     exact hv (funext h)
   have h1 : (1 : ℝ) ≤ |(v i : ℝ)| := by exact_mod_cast Int.one_le_abs hi
   exact h1.trans (by simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le (toVecℤ v) i)
-
-private theorem gaussianWeight_sq {E : Type*} [NormedAddCommGroup E] (r : ℝ) (x : E) :
-    gaussianWeight r x ^ 2 = gaussianWeight (r / √2) x := by
-  unfold gaussianWeight
-  rw [sq, ← Real.exp_add, div_pow, Real.sq_sqrt zero_le_two]
-  congr 1
-  ring
-
-private theorem gaussianWeight_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (r : ℝ) {c : ℝ} (hc : c ≠ 0) (x : E) :
-    gaussianWeight (c * r) (c • x) = gaussianWeight r x := by
-  unfold gaussianWeight
-  rw [norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, mul_pow]
-  congr 1
-  field_simp [hc]
-
-private theorem gaussianWeight_le_one {E : Type*} [NormedAddCommGroup E] (r : ℝ) (x : E) :
-    gaussianWeight r x ≤ 1 := by
-  refine Real.exp_le_one_iff.mpr ?_
-  rw [neg_mul, neg_div]
-  exact neg_nonpos.mpr (by positivity)
-
-private theorem gaussianWeight_neg {E : Type*} [NormedAddCommGroup E] (r : ℝ) (x : E) :
-    gaussianWeight r (-x) = gaussianWeight r x := by
-  simp only [gaussianWeight, norm_neg]
 
 private theorem gaussianWeight_toVecℤ_zero (r : ℝ) :
     gaussianWeight r (toVecℤ (0 : Fin n → ℤ)) = 1 := by
@@ -323,79 +305,6 @@ private theorem tsum_ofReal_gaussianWeight_mul_sub_le {r : ℝ} (hr : 0 < r)
   exact mul_le_mul' le_rfl (ENNReal.ofReal_le_ofReal
     (gaussianMass_le_gaussianMass_zero Z (r / √2) (div_pos hr h2) _))
 
-/-- Lower bound on the Gaussian mass of a closed Euclidean ball in a full-rank integer lattice
-`intLattice B`, bounding the exterior tail via `ProbabilityTheory.gaussianWeight_mul_exp` and
-`ZLattice.gaussianMass_zero_div_le`. -/
-theorem le_sum_gaussianWeight_intLattice_ball {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
-    {r R : ℝ} (hr : 0 < r) (hR : 0 ≤ R) (c : EuclideanSpace ℝ (Fin n))
-    (F : Finset (intLattice B))
-    (hF : ∀ q : intLattice B, q ∈ F ↔ ‖(q : EuclideanSpace ℝ (Fin n)) - c‖ ≤ R) :
-    gaussianMass (intLattice B) r c -
-        (2 : ℝ) ^ n * Real.exp (-3 * π * R ^ 2 / (4 * r ^ 2)) *
-          gaussianMass (intLattice B) r 0 ≤
-      ∑ q ∈ F, gaussianWeight r ((q : EuclideanSpace ℝ (Fin n)) - c) := by
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  have hs1 := summable_gaussianWeight (intLattice B) r hr c
-  have hs2 := summable_gaussianWeight (intLattice B) (2 * r) (by linarith) c
-  have hsplit1 : (∑ q ∈ F, gaussianWeight r ((q : EuclideanSpace ℝ (Fin n)) - c)) +
-      (∑' q : ↥(↑F : Set (intLattice B))ᶜ,
-        gaussianWeight r ((q : EuclideanSpace ℝ (Fin n)) - c)) =
-      gaussianMass (intLattice B) r c := hs1.sum_add_tsum_compl
-  have hsplit2 : (∑ q ∈ F, gaussianWeight (2 * r) ((q : EuclideanSpace ℝ (Fin n)) - c)) +
-      (∑' q : ↥(↑F : Set (intLattice B))ᶜ,
-        gaussianWeight (2 * r) ((q : EuclideanSpace ℝ (Fin n)) - c)) =
-      gaussianMass (intLattice B) (2 * r) c := hs2.sum_add_tsum_compl
-  have hpt (q : ↥(↑F : Set (intLattice B))ᶜ) :
-      gaussianWeight r ((q : EuclideanSpace ℝ (Fin n)) - c) ≤
-        Real.exp (-3 * π * R ^ 2 / (4 * r ^ 2)) *
-          gaussianWeight (2 * r) ((q : EuclideanSpace ℝ (Fin n)) - c) := by
-    have hgt : R < ‖(q : EuclideanSpace ℝ (Fin n)) - c‖ :=
-      not_le.mp (mt (hF q.val).mpr q.property)
-    have hκ : π * (1 / r ^ 2 - 1 / (2 * r) ^ 2) = 3 * π / (4 * r ^ 2) := by
-      field_simp [hr.ne']
-      ring
-    rw [← gaussianWeight_mul_exp r (2 * r), hκ, mul_left_comm, ← Real.exp_add]
-    refine le_mul_of_one_le_right (gaussianWeight_pos _ _).le (Real.one_le_exp ?_)
-    have hm := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hR hgt.le 2)
-      (by positivity : 0 ≤ 3 * π / (4 * r ^ 2))
-    linarith [show -3 * π * R ^ 2 / (4 * r ^ 2) = -(3 * π / (4 * r ^ 2) * R ^ 2) by ring]
-  have hdiv := gaussianMass_zero_div_le (intLattice B) r hr (2 * r) (by linarith)
-  rw [finrank_euclideanSpace_fin, show 2 * r / r = 2 by field_simp [hr.ne'],
-    div_le_iff₀ (gaussianMass_pos _ r hr 0)] at hdiv
-  have hsub2 : (∑' q : ↥(↑F : Set (intLattice B))ᶜ,
-      gaussianWeight (2 * r) ((q : EuclideanSpace ℝ (Fin n)) - c)) ≤
-      (2 : ℝ) ^ n * gaussianMass (intLattice B) r 0 := by
-    have hF0 : 0 ≤ ∑ q ∈ F, gaussianWeight (2 * r) ((q : EuclideanSpace ℝ (Fin n)) - c) :=
-      Finset.sum_nonneg fun _ _ => (gaussianWeight_pos _ _).le
-    exact (by linarith : _ ≤ gaussianMass (intLattice B) (2 * r) c).trans
-      ((gaussianMass_le_gaussianMass_zero _ (2 * r) (by linarith) c).trans hdiv)
-  have htail := (hs1.subtype _).tsum_le_tsum hpt ((hs2.subtype _).mul_left _)
-  rw [tsum_mul_left] at htail
-  have htail' := htail.trans (mul_le_mul_of_nonneg_left hsub2 (Real.exp_pos _).le)
-  linarith
-
-private theorem gaussianMass_dual_sub_one_le_two_mul_exp
-    (L : Submodule ℤ (EuclideanSpace ℝ (Fin n))) [DiscreteTopology L] [IsZLattice ℝ L]
-    {r a : ℝ} (hr : 0 < r) (ha : 0 < a)
-    (hgap : ∀ w : dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) L,
-      w ≠ 0 → a ≤ ‖(w : EuclideanSpace ℝ (Fin n))‖)
-    (ht : (2 : ℝ) ^ n * Real.exp (-3 * π * a ^ 2 / (4 * r ^ 2)) ≤ 1 / 2) :
-    gaussianMass (dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) L) r 0 - 1 ≤
-      2 * (2 : ℝ) ^ n * Real.exp (-3 * π * a ^ 2 / (4 * r ^ 2)) := by
-  set t := (2 : ℝ) ^ n * Real.exp (-3 * π * a ^ 2 / (4 * r ^ 2))
-  have htpos : 0 < t := by positivity
-  have hwidth : (2 : ℝ) ^ finrank ℝ (EuclideanSpace ℝ (Fin n)) *
-      Real.exp (-3 * π * (1 / r) ^ 2 * a ^ 2 / 4) ≤ 2 * t / (1 + 2 * t) := by
-    rw [finrank_euclideanSpace_fin,
-      show -3 * π * (1 / r) ^ 2 * a ^ 2 / 4 = -3 * π * a ^ 2 / (4 * r ^ 2) by field_simp [hr.ne']]
-    change t ≤ 2 * t / (1 + 2 * t)
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith
-  have h := gaussianMass_dual_sub_one_le_of_gap L (1 / r) (one_div_pos.mpr hr) a ha hgap
-    (2 * t) (by positivity) hwidth
-  rw [one_div_one_div] at h
-  exact h.trans_eq (by ring)
-
 private theorem gaussianMass_intLattice_one_sub_one_le_two_mul_exp {r : ℝ} (hr : 0 < r)
     (ht : (2 : ℝ) ^ n * Real.exp (-3 * π / (4 * r ^ 2)) ≤ 1 / 2) :
     gaussianMass (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) r 0 - 1 ≤
@@ -412,7 +321,7 @@ private theorem gaussianMass_intLattice_one_sub_one_le_two_mul_exp {r : ℝ} (hr
       hv.trans (h0 ▸ (PiLp.ext fun _ => Int.cast_zero))
     exact hv ▸ one_le_norm_toVecℤ_of_ne_zero hv0
   have h := gaussianMass_dual_sub_one_le_two_mul_exp Z hr one_pos hgap (by simpa using ht)
-  rw [dualSubmodule_intLattice_one] at h
+  rw [dualSubmodule_intLattice_one, finrank_euclideanSpace_fin] at h
   simpa using h
 
 private theorem gaussianMass_intLattice_one_poisson {r : ℝ} (hr : 0 < r) :
@@ -1174,9 +1083,9 @@ theorem qftDualSamplingError_le_expBound {B : Matrix (Fin n) (Fin n) ℤ} (hB : 
   have hP_le := gaussianMass_dual_sub_one_le_two_mul_exp (intLattice Bᵀ)
     (by positivity : 0 < √2 * T * (M : ℝ) / (Q : ℝ)) (inv_pos.mpr hbNorm) hgap
     (by
-      rw [hP_exp]
+      rw [finrank_euclideanSpace_fin, hP_exp]
       linarith)
-  rw [hP_exp] at hP_le
+  rw [finrank_euclideanSpace_fin, hP_exp] at hP_le
   have hu_le := gaussianMass_intLattice_one_sqrt2_div_le (n := n) hT (by linarith)
   have hMs_eq : -3 * π * ((M : ℝ) * s) ^ 2 / 8 = -3 * π * (M : ℝ) ^ 2 * s ^ 2 / 8 := by ring
   have hM_le := gaussianMass_intLattice_one_sqrt2_div_le (n := n) (mul_pos hMR hs)
@@ -1353,12 +1262,13 @@ private theorem sum_cell_intLattice_transpose_ge {B : Matrix (Fin n) (Fin n) ℤ
   have hzero : gaussianMass (intLattice Bᵀ) σP 0 = σP ^ n / |(B.det : ℝ)| * (1 + εP) := by
     rw [gaussianMass_zero_poisson_eq (intLattice Bᵀ) σP hσP, finrank_euclideanSpace_fin, hcov, hinv]
     simp only [εP, add_sub_cancel]
-  have hball := le_sum_gaussianWeight_intLattice_ball hBT hσP (mul_nonneg hP.le hδ0)
-    (P • toVecℤ c) F hF
-  rw [show -3 * π * (P * δ) ^ 2 / (4 * σP ^ 2) = -3 * π * T ^ 2 * δ ^ 2 / 2 by
-    simp only [σP, div_pow, mul_pow, Real.sq_sqrt zero_le_two]
-    field_simp [hP.ne', hT.ne']
-    ring, hzero] at hball
+  have hball := le_sum_gaussianWeight_ball (intLattice Bᵀ) hσP (mul_nonneg hP.le hδ0)
+    (P • toVecℤ c) F (fun q => (hF q).mpr)
+  rw [finrank_euclideanSpace_fin,
+    show -3 * π * (P * δ) ^ 2 / (4 * σP ^ 2) = -3 * π * T ^ 2 * δ ^ 2 / 2 by
+      simp only [σP, div_pow, mul_pow, Real.sq_sqrt zero_le_two]
+      field_simp [hP.ne', hT.ne']
+      ring, hzero] at hball
   linarith
 
 private theorem gaussianWeight_inv_sqrt2_shift_ge {s R η : ℝ} (hη : 0 ≤ η)
@@ -1456,17 +1366,6 @@ theorem le_measureProb_qftDualDecode_windowed
         simp only [emb, Equiv.apply_symm_apply, coe_qftDualDecode, (hprops q hq).2.1, hw_eq]⟩)
       fun _ _ _ => sq_nonneg _
 
-private theorem map_measure_apply {ι α : Type*} [Fintype ι] (χ : EuclideanSpace ℂ ι)
-    (hχ : ‖χ‖ = 1) (f : ι → α) (a : α) [DecidablePred fun x => f x = a] :
-    (Quantum.measure χ hχ).map f a =
-      ENNReal.ofReal (measureProb χ (Finset.univ.filter fun x => f x = a)) := by
-  rw [PMF.map_apply, tsum_fintype, measureProb,
-    ENNReal.ofReal_sum_of_nonneg (fun _ _ => sq_nonneg _), Finset.sum_filter]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hx : f x = a
-  · simp [hx, Quantum.measure_apply]
-  · simp [hx, Ne.symm hx]
-
 private theorem one_sub_sum_le_ratio {elip eT eP eu eM ew t : ℝ}
     (helip : 0 ≤ elip) (heT : 0 ≤ eT) (heP : 0 ≤ eP)
     (heu : 0 ≤ eu) (heM : 0 ≤ eM) (hew : 0 ≤ ew) (ht0 : 0 ≤ t)
@@ -1556,9 +1455,11 @@ theorem le_toReal_measure_qftDualDecode_windowed
   · have hsmul : C.eval φ = ((‖Φ‖⁻¹ : ℝ) : ℂ) • C.eval Φ := by
       change C.eval (‖Φ‖⁻¹ • Φ) = _
       rw [← Complex.coe_smul, map_smul]
-    rw [map_measure_apply, ENNReal.toReal_ofReal (measureProb_nonneg _ _), hsmul, measureProb_smul,
-      Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr hΦ_pos.le), inv_pow, inv_mul_eq_div,
-      hν_eq]
+    change _ ≤ (Quantum.measureOut (C.eval φ) hφ
+        (qftDualDecode B hB M (2 ^ k) ∘ bitsEquivZModVec k n) w).toReal / _
+    rw [Quantum.measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _),
+      hsmul, measureProb_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr hΦ_pos.le),
+      inv_pow, inv_mul_eq_div, hν_eq]
     set pref := (T * (M : ℝ) * s ^ 2 / √2) ^ n / |(B.det : ℝ)|
     have hpref : 0 < pref := div_pos (by positivity) (abs_pos.mpr (Int.cast_ne_zero.mpr hB))
     have hnum := le_measureProb_qftDualDecode_windowed hB k hT hs hδ0 hδ1 hM w hw
@@ -1731,7 +1632,9 @@ theorem closeTo_measure_shifted_qftNDCodes_of_unit
     congr 1
     simp_rw [hCφ]
     ext z
-    rw [map_measure_apply, measureProb_embedState, Quantum.measure_apply]
+    change Quantum.measureOut (embedState e anc (C₀.eval φ)) _ (· ∘ e) z =
+      Quantum.measure (C₀.eval φ) _ z
+    rw [Quantum.measureOut_eq_ofReal_measureProb, measureProb_embedState, Quantum.measure_apply]
     congr 1
     simp [measureProb, glue_comp, Finset.sum_filter]
   rw [hdist, hmap] at h1

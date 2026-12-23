@@ -264,6 +264,7 @@ private theorem sum_gaussianWeight_intVec_ball_ge {r R : ℝ} (hr : 0 < r) (hR :
       ∑ z ∈ (finite_intVec_ball (n := n) R).toFinset, gaussianWeight (r / √2) (toVecℤ z) := by
   classical
   let Z := intLattice (1 : Matrix (Fin n) (Fin n) ℤ)
+  have : IsZLattice ℝ Z := isZLattice_intLattice (by simp)
   let emb (v : Fin n → ℤ) : Z := ⟨toVecℤ v, (mem_intLattice_iff 1 _).mpr ⟨v, by simp⟩⟩
   have hemb : Function.Injective emb := fun _ _ h => toVecℤ_injective (congrArg Subtype.val h)
   let F : Finset Z := (finite_intVec_ball (n := n) R).toFinset.image emb
@@ -277,9 +278,10 @@ private theorem sum_gaussianWeight_intVec_ball_ge {r R : ℝ} (hr : 0 < r) (hR :
       rw [Matrix.one_mulVec] at hv
       rw [hv] at hq
       exact ⟨v, (finite_intVec_ball R).mem_toFinset.mpr hq, Subtype.ext hv.symm⟩
-  have hball := le_sum_gaussianWeight_intLattice_ball (B := (1 : Matrix (Fin n) (Fin n) ℤ))
-    (by simp) (div_pos hr (Real.sqrt_pos.mpr two_pos)) hR 0 F hF
-  rw [Finset.sum_image (fun _ _ _ _ h => hemb h),
+  have hball := Cslib.ForMathlib.ZLattice.le_sum_gaussianWeight_ball
+    Z (div_pos hr (Real.sqrt_pos.mpr two_pos)) hR 0 F
+    (fun q => (hF q).mpr)
+  rw [Finset.sum_image (fun _ _ _ _ h => hemb h), finrank_euclideanSpace_fin,
     show -3 * π * R ^ 2 / (4 * (r / √2) ^ 2) = -3 * π * R ^ 2 / (2 * r ^ 2) by
       rw [div_pow, Real.sq_sqrt zero_le_two]
       ring] at hball
