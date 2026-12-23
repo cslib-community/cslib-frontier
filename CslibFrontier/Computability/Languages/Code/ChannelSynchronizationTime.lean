@@ -20,10 +20,13 @@ cannot simply be dropped: stationarity, acceptance of every input, `𝒫₀` and
 suffice.
 
 The channel `Channel.delayedOn z` outputs every input unchanged at its own time and, when the
-input is `z`, also one time unit late. Over `Bool` with `z = 00`, the code `{0}` is
-`(γ, *)`-correcting and right `(γ, *)`-decodable with every delay, but `0` received one time
-unit late for the input `0 0` with the factorization `(0)(0)` does not make `(0)(0)`
-admissible, since a single `0` is never delayed.
+input is `z`, also one time unit late. Over `Bool` with `z = 0^{d+2}`, the code `{0}` is
+`(γ, *)`-correcting and right `(γ, *)`-decodable with every delay. With delay `d`, `v = 0^d`
+and `u = u' = x = 0`, `y = 0^d`, `w = w' = 0^{d+1}`, the hypotheses of Remark 4.1 hold. But
+`0^{d+2}` may be received one time unit late for the input `0 · 0^{d+1}`, and then `(0)(0^{d+1})`
+is not admissible, since a single `0` is never delayed. The source's Definition 4.4 takes
+`d ∈ ℕ`, the positive integers (p. 516); `Channel.IsRightDecodable` also admits `d = 0`, and the
+counterexample covers every `d`.
 
 This channel violates `𝒫₁` and `𝒫₂`, so it is not a P-channel, and this file does not refute
 Remark 4.1 for P-channels; whether the remark holds for P-channels whose relation depends on
@@ -35,10 +38,10 @@ time remains open here.
 
 ## Main results
 
-* `Channel.exists_not_isAdmissibleFor_of_isRightDecodable`: a stationary channel that accepts
-  every input and satisfies `𝒫₀` and `𝒫₃`, a `(γ, *)`-correcting code that is right
-  `(γ, *)`-decodable with every delay, and data satisfying the hypotheses of Remark 4.1 for which
-  its conclusion fails.
+* `Channel.exists_not_isAdmissibleFor_of_isRightDecodable`: for every delay `d`, a stationary
+  channel that accepts every input and satisfies `𝒫₀` and `𝒫₃`, a `(γ, *)`-correcting code that
+  is right `(γ, *)`-decodable with every delay, and data satisfying the hypotheses of Remark 4.1
+  for which its conclusion fails at delay `d`.
 * `Channel.not_hasAdmissibleFactorizations_delayedOn`,
   `Channel.not_isContextIndependent_delayedOn`: the channel violates `𝒫₁` and `𝒫₂`.
 
@@ -95,67 +98,75 @@ theorem isCorrecting_delayedOn_iff {z : List α} {K : Set (List α)} :
     (delayedOn z).IsCorrecting K ↔ IsUniquelyDecodable K := by
   simp [IsCorrecting]
 
-/-- `delayedOn [a, a]` violates `𝒫₁`: the output `a a` received one time unit late for the input
-`a a` has no factorization that is admissible for `(a)(a)`, as `a` is never delayed. -/
-theorem not_hasAdmissibleFactorizations_delayedOn [Inhabited α] (a : α) :
-    ¬(delayedOn [a, a]).HasAdmissibleFactorizations := by
+/-- `delayedOn (a :: t)` with `t ≠ λ` violates `𝒫₁`: the output `a t` received one time unit
+late for the input `a t` has no factorization that is admissible for `(a)(t)`, as `a` alone is
+never delayed. -/
+theorem not_hasAdmissibleFactorizations_delayedOn [Inhabited α] {a : α} {t : List α}
+    (ht : t ≠ []) : ¬(delayedOn (a :: t)).HasAdmissibleFactorizations := by
   intro h
-  obtain ⟨φ', -, -, -, hb⟩ := h (.fin [a, a]) (.fin [a, a]) (by simp) {[a]} (by simp)
-    (.fin [[a], [a]]) (by simp [WordSchema.Forall]) (by simp) rfl
+  obtain ⟨φ', -, -, -, hb⟩ := h (.fin (a :: t)) (.fin (a :: t)) (by simp) {[a], t}
+    (by simp [Ne.symm ht]) (.fin [[a], t]) (by simp [WordSchema.Forall]) (by simp)
+    (by simp [WordSchema.flatten])
   have := hb 0 1 (delayedOn_atTime_iff.mpr ⟨rfl, .inr (.inr ⟨rfl, rfl⟩)⟩) 0 (some 1)
     ⟨Nat.one_pos, by simp⟩
-  simp [WordSchema.segment, WordSchema.flatten, delayedOn_atTime_iff] at this
+  simp [WordSchema.segment, WordSchema.flatten, delayedOn_atTime_iff, ht] at this
 
-/-- `delayedOn [a, a]` violates `𝒫₂`: `a a` may be delayed, but `a a a` may not. -/
-theorem not_isContextIndependent_delayedOn (a : α) :
-    ¬(delayedOn [a, a]).IsContextIndependent := by
+/-- Every `delayedOn z` violates `𝒫₂`: `z` may be delayed, but `z b` may not. -/
+theorem not_isContextIndependent_delayedOn [Nonempty α] (z : List α) :
+    ¬(delayedOn z).IsContextIndependent := by
   intro h
-  have := h [] (.fin [a, a]) (.fin [a, a]) (.fin [a]) 0 1 (.inl trivial)
+  have := h [] (.fin z) (.fin z) (.fin [Classical.arbitrary α]) 0 1 (.inl trivial)
     (delayedOn_atTime_iff.mpr ⟨rfl, .inr (.inr ⟨rfl, rfl⟩)⟩)
   simp [WordSchema.fin_append_fin, delayedOn_atTime_iff] at this
 
-/-- Over `delayedOn [0, 0]`, the code `{0}` is right `(γ, *)`-decodable with every delay. -/
-theorem isRightDecodable_delayedOn (d : ℕ) :
-    (delayedOn [false, false]).IsRightDecodable {[false]} d := by
+/-- Over every `delayedOn z`, the code `{0}` is right `(γ, *)`-decodable with every delay. -/
+theorem isRightDecodable_delayedOn (z : List Bool) (d : ℕ) :
+    (delayedOn z).IsRightDecodable {[false]} d := by
   intro w _ w' x y u hu u' hu' v _ _ hxw _ hA
   obtain rfl : u = [false] := hu
   obtain rfl : u' = [false] := hu'
-  have hx : WordSchema.fin x ∈ (delayedOn [false, false]).outputs (.fin [false]) := by
+  have hx : WordSchema.fin x ∈ (delayedOn z).outputs (.fin [false]) := by
     simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp)
   obtain rfl : x = [false] := by simpa using hx
   refine ⟨rfl, ?_⟩
   simpa using hxw
 
-/-- **Remark 4.1 needs more than stationarity, `𝒫₀` and `𝒫₃`.** There are a stationary channel
-`γ` over `Bool` that accepts every input and satisfies `𝒫₀` and `𝒫₃`, a `(γ, *)`-correcting code
-`K` that is right `(γ, *)`-decodable with every delay, and data satisfying the hypotheses of
-[JurgensenKonstantinidis1997, Remark 4.1, p. 538] for which `(x)(w')` is not `γ`-admissible for
-`(u)(w)`. The channel is `delayedOn [0, 0]`, which violates `𝒫₁` and `𝒫₂`
-(`not_hasAdmissibleFactorizations_delayedOn`, `not_isContextIndependent_delayedOn`); the code is
-`{0}`, and `d = 0`, `v = y = λ` and `u = u' = x = w = w' = 0`. -/
-theorem exists_not_isAdmissibleFor_of_isRightDecodable :
+/-- **Remark 4.1 needs more than stationarity, `𝒫₀` and `𝒫₃`.** For every delay `d` there are a
+stationary channel `γ` over `Bool` that accepts every input and satisfies `𝒫₀` and `𝒫₃`, a
+`(γ, *)`-correcting code `K` that is right `(γ, *)`-decodable with every delay, and data
+satisfying the hypotheses of [JurgensenKonstantinidis1997, Remark 4.1, p. 538] with delay `d`
+for which `(x)(w')` is not `γ`-admissible for `(u)(w)`. The source's Definition 4.4 takes
+`d ∈ ℕ`, the positive integers (p. 516); `d = 0` is included here as well.
+
+The channel is `delayedOn 0^{d+2}`, which violates `𝒫₁` and `𝒫₂`
+(`not_hasAdmissibleFactorizations_delayedOn`, `not_isContextIndependent_delayedOn`), so it is
+not a P-channel, and this does not refute Remark 4.1 for P-channels. The code is `{0}`, with
+`v = 0^d` (as `d` codewords), `u = u' = x = 0`, `y = 0^d` and `w = w' = 0^{d+1}`. -/
+theorem exists_not_isAdmissibleFor_of_isRightDecodable (d : ℕ) :
     ∃ γ : Channel Bool, γ.IsStationary ∧ (∀ i, ∃ i', γ i' i) ∧ γ.PreservesFiniteness ∧
-      γ.EmptyToEmpty ∧ ∃ K : Set (List Bool), γ.IsCorrecting K ∧ (∀ d, γ.IsRightDecodable K d) ∧
-        ∃ (w w' x y u u' : List Bool) (v : List (List Bool)), .fin w ∈ finMessages K ∧ u ∈ K ∧
-          u' ∈ K ∧ (∀ z ∈ v, z ∈ K) ∧ .fin (x ++ w') ∈ γ.outputs (.fin (u' ++ w)) ∧
-            y <+: w' ∧ γ.IsAdmissibleFor [x, y] [u, v.flatten] ∧
-              ¬γ.IsAdmissibleFor [x, w'] [u, w] := by
-  refine ⟨delayedOn [false, false], isStationary_delayedOn _, forall_exists_output_delayedOn _,
-    preservesFiniteness_delayedOn _, emptyToEmpty_delayedOn _, {[false]},
-    isCorrecting_delayedOn_iff.mpr (IsUniquelyDecodable.singleton (by decide)),
-    isRightDecodable_delayedOn, [false], [false], [false], [], [false], [false], [],
-    ⟨[[false]], by simp, rfl⟩, rfl, rfl, by simp, by simp, List.nil_prefix, ?_, ?_⟩
-  · refine ⟨by simp, rfl, fun n n' h s p hb => ?_⟩
-    obtain rfl : n' = n := by simpa [delayedOn_atTime_iff] using h
-    rcases p with _ | p
-    · exact hb.elim
-    obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ : (s = 0 ∧ p = 1) ∨ (s = 1 ∧ p = 1) ∨
-        (s = 0 ∧ p = 2) := by
-          simp only [WordSchema.IsBlock, List.length_cons, List.length_nil] at hb; omega
-    all_goals simp [WordSchema.segment, WordSchema.flatten, delayedOn_atTime_iff]
+      γ.EmptyToEmpty ∧ ∃ K : Set (List Bool), γ.IsCorrecting K ∧
+        (∀ d', γ.IsRightDecodable K d') ∧
+        ∃ (w w' x y u u' : List Bool) (v : List (List Bool)), .fin w ∈ finMessages K ∧
+          u ∈ K ∧ u' ∈ K ∧ v.length = d ∧ (∀ z ∈ v, z ∈ K) ∧
+            .fin (x ++ w') ∈ γ.outputs (.fin (u' ++ w)) ∧ y <+: w' ∧
+              γ.IsAdmissibleFor [x, y] [u, v.flatten] ∧ ¬γ.IsAdmissibleFor [x, w'] [u, w] := by
+  refine ⟨delayedOn (false :: (List.replicate d false ++ [false])), isStationary_delayedOn _,
+    forall_exists_output_delayedOn _, preservesFiniteness_delayedOn _, emptyToEmpty_delayedOn _,
+    {[false]}, isCorrecting_delayedOn_iff.mpr (IsUniquelyDecodable.singleton (by decide)),
+    isRightDecodable_delayedOn _, List.replicate d false ++ [false],
+    List.replicate d false ++ [false], [false], List.replicate d false, [false], [false],
+    List.replicate d [false], ⟨List.replicate d [false] ++ [[false]], ?_, by simp⟩,
+    rfl, rfl, by simp, fun z hz => List.eq_of_mem_replicate hz, by simp, List.prefix_append _ _,
+    ⟨by simp, rfl, fun n n' h _ _ _ => ?_⟩, ?_⟩
+  · intro c hc
+    rcases List.mem_append.mp hc with hc | hc
+    · exact List.eq_of_mem_replicate hc
+    · exact List.mem_singleton.mp hc
+  · obtain rfl : n' = n := by simpa [delayedOn_atTime_iff] using h
+    exact delayedOn_atTime_iff.mpr ⟨by simp, .inr (.inl rfl)⟩
   · rintro ⟨-, -, hb⟩
-    have := hb 0 1 (delayedOn_atTime_iff.mpr ⟨rfl, .inr (.inr ⟨rfl, rfl⟩)⟩) 0 (some 1)
-      ⟨by decide, by decide⟩
+    have := hb 0 1 (delayedOn_atTime_iff.mpr ⟨rfl, .inr (.inr ⟨rfl, by simp⟩)⟩) 0 (some 1)
+      ⟨Nat.one_pos, by simp⟩
     simp [WordSchema.segment, WordSchema.flatten, delayedOn_atTime_iff] at this
 
 end Channel

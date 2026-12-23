@@ -19,7 +19,7 @@ register_result "channel-remark-4-1-time-limitation" where
   original := true
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Remark 4.1 (η = *), limitation",
+      theorem := "Remark 4.1 (η = *); background, limitation",
       locator := "Section 4, p. 538" }
   ]
   theorems := [
@@ -37,12 +37,16 @@ register_result "channel-remark-4-1-time-limitation" where
     (γ, η)-decodable, then under the hypotheses of Definition 4.4 the factorization (x)(w') is \
     γ-admissible for (u)(w); channel-synchronization-decodability proves this for channels \
     whose relation ignores the times of instances. Here the time hypothesis is shown not to be \
-    removable without replacement: over Bool, the channel delayedOn [0, 0] outputs every input \
-    unchanged at its own time and the input 00 also one time unit late. It is stationary, \
-    accepts every input and satisfies P0 and P3; the code {0} is (γ, *)-correcting and right \
-    (γ, *)-decodable with every delay d; for d = 0, v = y = λ and u = u' = x = w = w' = 0 the \
-    hypotheses of Remark 4.1 hold but (0)(0) is not γ-admissible for (0)(0), because 00 is \
-    received at times (0, 1) while a single 0 is never delayed. The channel violates P1 and \
-    P2, so it is not a P-channel: this does not refute Remark 4.1 for P-channels, the standing \
-    assumption of §4; whether Remark 4.1 holds for every P-channel whose relation \
-    depends on time is open here. Not covered: η = ω and η = ≤ω."
+    removable without replacement: for every delay d, over Bool, the channel delayedOn 0^{d+2} \
+    outputs every input unchanged at its own time and the input 0^{d+2} also one time unit \
+    late. It is stationary, accepts every input and satisfies P0 and P3; the code {0} is \
+    (γ, *)-correcting and right (γ, *)-decodable with every delay; for v = 0^d (d codewords), \
+    u = u' = x = 0, y = 0^d and w = w' = 0^{d+1} the hypotheses of Remark 4.1 hold but \
+    (0)(0^{d+1}) is not γ-admissible for (0)(0^{d+1}), because 0^{d+2} is received at times \
+    (0, 1) while a single 0 is never delayed. The printed Definition 4.4 takes d ∈ ℕ, the \
+    positive integers (p. 516), so d ≥ 1 is the source's case; the library's \
+    Channel.IsRightDecodable also admits d = 0, which is covered too. delayedOn z violates \
+    P2 for every z and P1 for every z of length at least 2, so it is not a P-channel: this does \
+    not refute Remark 4.1 for P-channels, the standing assumption of §4; whether Remark 4.1 \
+    holds for every P-channel whose relation depends on time is open here. Not covered: η = ω \
+    and η = ≤ω."
