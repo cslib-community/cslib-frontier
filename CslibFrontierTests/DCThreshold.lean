@@ -97,7 +97,8 @@ def tightSense : DCThreshold :=
 theorem tightSense_check : tightSense.check senseNet = false ∧
     tightSense.wellPosed senseNet = true ∧
     ∃ w ∈ tightSense.violations senseNet tightSense.rising,
-      w.θ = [101 / 100, 101 / 100, 99 / 100, 99 / 100] ∧ 17 / 2 < w.supply := by
+      (w.θ = [101 / 100, 101 / 100, 99 / 100, 99 / 100] ∧ w.vref = 21 / 10 ∧
+        w.pinCurrent = 1 / 10 ^ 6) ∧ 17 / 2 < w.supply := by
   decide +kernel
 
 /-- **The requirement fails**: some admitted instance, reference and pin current have an operating
@@ -142,11 +143,12 @@ theorem pair_crossings : ∀ q ∈
 
 /-! ### Data outside the scope -/
 
-/-- One parameter that sets two resistors, and a comparator input that is not a node. -/
+/-- One parameter that sets two resistors, and a comparator input that is not a node: both are
+rejected as not well posed. -/
 theorem outOfScope : ({ sense with
       tol := [⟨[("R1".toList, 47000), ("R2".toList, 12000)], 99 / 100, 101 / 100⟩]
-      nominal := [1] } : DCThreshold).check senseNet = false ∧
-    ({ sense with pin := "sens".toList } : DCThreshold).check senseNet = false := by
+      nominal := [1] } : DCThreshold).wellPosed senseNet = false ∧
+    ({ sense with pin := "sens".toList } : DCThreshold).wellPosed senseNet = false := by
   decide +kernel
 
 end CslibFrontierTests.DCThreshold

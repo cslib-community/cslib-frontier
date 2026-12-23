@@ -65,8 +65,8 @@ in `ToleranceDecl`; voltages and pin currents are real.
 
 * `Netlist.crossDets`, `Netlist.CrossingForm`, `Netlist.crossingForm`.
 * `ToleranceDecl.corners`.
-* `SwitchEdge`, `TurnsOn`, `TurnsOff`, `DCThreshold`, and its `wellPosed`, `crossings`,
-  `violations` and `check`.
+* `SwitchEdge` and `SwitchEdge.Admits`, `TurnsOn`, `TurnsOff`, `Crossing`.
+* `DCThreshold`, and its `Behavior`, `wellPosed`, `crossings`, `violations` and `check`.
 
 ## Main results
 
@@ -153,7 +153,8 @@ private theorem crossDet_eq_det {m : ℕ} (hm : (c.withPorts ![supply, pin]).siz
 private theorem crossDets_getD {t : ℕ} (ht : t < 4) : (c.crossDets supply pin).getD t 0 =
     c.crossDet supply pin (if t = 1 then 1 else 0) (if t = 2 then 1 else 0)
       (if t = 3 then 1 else 0) (if t = 0 then 1 else 0) := by
-  rw [crossDets, getD_borderedDets ht _ _ (by simp [rowsOf]) (by simp [rowsOf]), crossDet]
+  rw [crossDets, getD_borderedDets _ ((c.withPorts ![supply, pin]).size + 4) _ (by simp [rowsOf])
+    (by simp [rowsOf]), crossDet]
   set N := (c.withPorts ![supply, pin]).size
   congr 1
   ext r j
@@ -237,7 +238,6 @@ private theorem portNode_row (hc : c.check = true) (hs : supply.check c = true)
     (hp : pin.check c = true) (k : Fin 2) (j : ℕ) :
     (c.withPorts ![supply, pin]).fEntry (c.nodes + k) j = 0 ∧
       (c.withPorts ![supply, pin]).bEntry (c.nodes + k) = 0 := by
-  have hc' := withPorts_check hc (ports := ![supply, pin]) (Fin.forall_fin_two.2 ⟨hs, hp⟩)
   have hn : (c.withPorts ![supply, pin]).nodes = c.nodes + 2 := rfl
   have hk : c.nodes + (k : ℕ) < (c.withPorts ![supply, pin]).nodes := by omega
   refine ⟨?_, by simp [bEntry, hk]⟩

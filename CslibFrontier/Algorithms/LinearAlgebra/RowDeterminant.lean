@@ -13,7 +13,7 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 /-!
 # Determinants with a common block of columns, evaluated by the kernel
 
-`borderedDets n rows` takes `n + 1` rational rows of length `n + q` and returns the `q`
+`borderedDets n rows` takes `n + 1` rational rows of one length `n + q` and returns the `q`
 determinants of the `(n + 1) × (n + 1)` matrices formed by the first `n` columns and one of the
 last `q` columns. One Gaussian elimination on the first `n` columns gives all of them: the first
 row with a nonzero leading entry is the pivot, its multiples clear the first column of the other
@@ -45,7 +45,13 @@ namespace Cslib.LinearAlgebra
 clears it. Zero entries are skipped, since circuit equations are sparse. -/
 @[expose] def clearHead (r s : List ℚ) : List ℚ :=
   if s.getD 0 0 = 0 then s.tail else
-    List.zipWith (fun x y => if y = 0 then x else x - s.getD 0 0 / r.getD 0 0 * y) s.tail r.tail
+    let c := s.getD 0 0 / r.getD 0 0
+    List.zipWith (fun x y => if y = 0 then x else x - c * y) s.tail r.tail
+
+private theorem length_clearHead {r s : List ℚ} (h : s.length = r.length) :
+    (clearHead r s).length = r.length - 1 := by
+  rw [clearHead]
+  split_ifs <;> simp [h]
 
 /-- `clearHead` is one step of Gaussian elimination, on rows of equal length. -/
 private theorem getD_clearHead {r s : List ℚ} (h : s.length = r.length) (j : ℕ) :
@@ -108,22 +114,23 @@ private theorem getD_map_eraseIdx {n : ℕ} {rows : List (List ℚ)} (f : List �
   simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
   split_ifs <;> rfl
 
-/-- **The entries of `borderedDets` are determinants**: on `n + 1` rows of length `n + q`, entry
-`k < q` is the determinant of the first `n` columns bordered by column `n + k`. -/
-theorem getD_borderedDets {q k : ℕ} (hk : k < q) : ∀ (n : ℕ) (rows : List (List ℚ)),
-    rows.length = n + 1 → (∀ r ∈ rows, r.length = n + q) →
+/-- **The entries of `borderedDets` are determinants**: on `n + 1` rows of one length, entry `k` is
+the determinant of the first `n` columns bordered by column `n + k`, where columns beyond the rows
+are zero. -/
+theorem getD_borderedDets {k : ℕ} : ∀ (n m : ℕ) (rows : List (List ℚ)),
+    rows.length = n + 1 → (∀ r ∈ rows, r.length = m) →
     (borderedDets n rows).getD k 0 = (Matrix.of fun i j : Fin (n + 1) =>
       (rows.getD i []).getD (if (j : ℕ) < n then j else n + k) 0).det
-  | 0, rows, hl, _ => by
+  | 0, _, rows, hl, _ => by
     obtain ⟨r, rfl⟩ := List.length_eq_one_iff.1 hl
     simp [borderedDets]
-  | n + 1, rows, hl, hr => by
+  | n + 1, m, rows, hl, hr => by
     set p := rows.findIdx (·.getD 0 0 != 0) with hp
     set A := Matrix.of fun i j : Fin (n + 2) =>
       (rows.getD i []).getD (if (j : ℕ) < n + 1 then j else n + 1 + k) 0 with hA
     have hget {k : ℕ} (hk : k < n + 2) : rows.getD k [] = rows[k]'(hk.trans_eq hl.symm) := by
       simp [List.getD_eq_getElem?_getD, hl, hk]
-    have hw {k : ℕ} (hk : k < n + 2) : (rows.getD k []).length = n + 1 + q := by
+    have hw {k : ℕ} (hk : k < n + 2) : (rows.getD k []).length = m := by
       rw [hget hk]
       exact hr _ (List.getElem_mem _)
     have hA0 (i : Fin (n + 2)) : A i 0 = (rows.getD i []).getD 0 0 := by simp [hA]
@@ -148,7 +155,7 @@ theorem getD_borderedDets {q k : ℕ} (hk : k < q) : ∀ (n : ℕ) (rows : List 
       have hmap (b : ℚ) (l : List ℚ) : (l.map (b * ·)).getD k 0 = b * l.getD k 0 := by
         rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
         cases l[k]? <;> simp
-      rw [ite_eq_right ha, hmap, getD_borderedDets hk n _ (by simpa using hlen) ?_,
+      rw [ite_eq_right ha, hmap, getD_borderedDets n (m - 1) _ (by simpa using hlen) ?_,
         det_eq_pivot_mul _ t ?_]
       · congr 1
         · rw [hA0]
@@ -170,9 +177,6 @@ theorem getD_borderedDets {q k : ℕ} (hk : k < q) : ∀ (n : ℕ) (rows : List 
         exact ha
       · simp only [List.mem_map]
         rintro _ ⟨s, hs, rfl⟩
-        have h₂ := hw hpl
-        have h₃ := hr s (List.mem_of_mem_eraseIdx hs)
-        rw [clearHead]
-        split_ifs <;> simp only [List.length_zipWith, List.length_tail, h₂, h₃] <;> omega
+        rw [length_clearHead ((hr s (List.mem_of_mem_eraseIdx hs)).trans (hw hpl).symm), hw hpl]
 
 end Cslib.LinearAlgebra
