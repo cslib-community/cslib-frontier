@@ -66,8 +66,8 @@ register_result "code-dependence-systems-maximal-extension" where
     read from rendered images): \
     https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957781277; \
     agent review, not human review."
-  scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
-    n only) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
+  scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, n ∈ ℕ∞ \
+    with ℵ₀ read as ⊤) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
     n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the span \
     depSpan of Definition 6.3; Lemma 6.1(a) and (b); the closure-system part of Lemma 6.1(c), \
     i.e. intersections of closed sets are closed (algebraicity is in the entry \

@@ -18,8 +18,7 @@ register_result "implicational-conditions-two-codes-intercodes" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Table 8.1, rows I_ac, I_d and I_inter_n, and the remark after \
-        Proposition 8.2 on I_inter_1",
+      theorem := "Table 8.1, rows I_ac, I_d and I_inter_n",
       locator := "Vol. 1, Ch. 8, §8, pp. 570–571" }
   ]
   theorems := [
