@@ -189,13 +189,12 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   `attractor a`. -/
   attracts : ∀ a, AttractsExponentiallyOn (evalField (field (shape a)) (params a))
     (region a) (attractor a)
-  /-- Certificate radius defining the halting neighborhood around `attractor a`. Uniformly bounded
-  between a positive constant `ε₀` (`exists_precisionLowerBound`) and `1 / 2`
-  (`precision_lt_half`), preventing both coarse error radii `≥ 1 / 2` and `2^{-poly(L)}`-resolution
-  threshold readouts near `1 / 2` in constant time. -/
+  /-- Certificate radius defining the halting neighborhood around `attractor a`. Carries no
+  uniformity requirement, and is uniformly bounded between a positive constant `ε₀`
+  (`exists_precisionLowerBound`) and `1 / 2` (`precision_lt_half`), preventing both coarse error
+  radii `≥ 1 / 2` and `2^{-poly(L)}`-resolution threshold readouts near `1 / 2` in constant
+  time. -/
   precision : α → ℝ
-  /-- Precision radius is strictly positive. -/
-  precision_pos : ∀ a, 0 < precision a
   /-- Precision radius stays below the `1 / 2` threshold margin (excluding coarse error radii
   `≥ 1 / 2`). -/
   precision_lt_half : ∀ a, precision a < 1 / 2
@@ -258,6 +257,13 @@ phase space via `1 / 2`-thresholded coordinate bits and the uniform decoder `S.d
 /-- Raw halting time of `S` on instance `a`. -/
 @[expose] noncomputable def haltingTimeAt (S : ContinuousTimeSystem encIn encOut D) (a : α) : ℝ :=
   haltingTime (S.trajectory a) (S.haltingRegion a)
+
+/-- Every instance has a strictly positive precision radius, derived from
+`exists_precisionLowerBound`. -/
+theorem precision_pos (S : ContinuousTimeSystem encIn encOut D) (a : α) :
+    0 < S.precision a :=
+  let ⟨_, hε₀, hle⟩ := S.exists_precisionLowerBound
+  lt_of_lt_of_le hε₀ (hle a)
 
 /-- The entry-and-stay set for `S.trajectory a` in `S.haltingRegion a` is nonempty on every
 instance `a`. -/
@@ -382,7 +388,6 @@ private def toNC1 (S : ContinuousTimeSystem encIn encOut ac0Discipline) :
   init_mem_region := S.init_mem_region
   attracts := S.attracts
   precision := S.precision
-  precision_pos := S.precision_pos
   precision_lt_half := S.precision_lt_half
   exists_precisionLowerBound := S.exists_precisionLowerBound
   trajectory := S.trajectory
@@ -420,7 +425,6 @@ private def toCP (S : ContinuousTimeSystem encIn encOut nc1Discipline) :
   init_mem_region := S.init_mem_region
   attracts := S.attracts
   precision := S.precision
-  precision_pos := S.precision_pos
   precision_lt_half := S.precision_lt_half
   exists_precisionLowerBound := S.exists_precisionLowerBound
   trajectory := S.trajectory
@@ -462,10 +466,10 @@ private theorem eq_of_uniformData_eq {S₁ S₂ : ContinuousTimeSystem encIn enc
     (hdecode : S₁.decode = S₂.decode) : f₁ = f₂ := by
   cases S₁ with
   | mk sh₁ d₁ dp₁ dpo₁ p₁ ppo₁ par₁ pb₁ F₁ el₁ shu₁ paru₁ fu₁ fd₁ in₁ inu₁ att₁ reg₁ inr₁
-      hatt₁ pr₁ prp₁ prh₁ prl₁ tr₁ tri₁ tric₁ sb₁ spb₁ jb₁ ah₁ specb₁ dec₁ decu₁ ref₁ =>
+      hatt₁ pr₁ prh₁ prl₁ tr₁ tri₁ tric₁ sb₁ spb₁ jb₁ ah₁ specb₁ dec₁ decu₁ ref₁ =>
   cases S₂ with
   | mk sh₂ d₂ dp₂ dpo₂ p₂ ppo₂ par₂ pb₂ F₂ el₂ shu₂ paru₂ fu₂ fd₂ in₂ inu₂ att₂ reg₂ inr₂
-      hatt₂ pr₂ prp₂ prh₂ prl₂ tr₂ tri₂ tric₂ sb₂ spb₂ jb₂ ah₂ specb₂ dec₂ decu₂ ref₂ =>
+      hatt₂ pr₂ prh₂ prl₂ tr₂ tri₂ tric₂ sb₂ spb₂ jb₂ ah₂ specb₂ dec₂ decu₂ ref₂ =>
   dsimp only at hshape hspec hparams hinit hdecode
   subst hshape hdecode
   have hd : d₁ = d₂ := funext fun k => congrArg Sigma.fst (congrFun hspec k)

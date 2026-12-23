@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Prog
 public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
 # Polynomial time relative to an oracle language
@@ -81,7 +82,6 @@ constructions rest.
   `Cslib.Complexity.IsOraclePolyTimeOn.exists_reencoded`: polynomial bounds and re-encoding of
   realized programs.
 * `Turing.MultiTapeTM.ComputableInPolyTime.isOraclePolyTimeOn`,
-  `Turing.MultiTapeTM.ComputableInPolyTime.exists_reencoded_oracle`,
   `Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracle`: polynomial time
   is polynomial time relative to every oracle.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_program`,
@@ -250,23 +250,6 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.isOraclePolyTimeOn
   simp only [map_pure, Turing.MultiTapeMachine.run_ofDeterministic,
     ((hmachine a).runFrom_of_le (hcd _)).2]
 
-/-- A deterministic polynomial-time function extends to a total zero-query bit-string function on
-any other input encoding `input'`, agreeing with `output ∘ f` on shared encoded words. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_reencoded_oracle
-    [DecidableEq Operation] [Finite Operation] {γ : Type}
-    {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    (h : ComputableInPolyTime f input output) (input' : γ ↪ List Bool) :
-    ∃ g : γ → List Bool,
-      IsOraclePolyTimeOn (Operation := Operation) input' encBits (fun x => pure (g x)) ∧
-        ∀ a x, input' x = input a → g x = output (f a) := by
-  obtain ⟨t, s, ht, -, k, State, hfinite, machine, hmachine⟩ := h
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
-  refine ⟨fun x => (machine.runFrom (machine.initCfg (input' x))
-      (c * ((input' x).length + 1) ^ d)).output,
-    ⟨inferInstance, k, State, hfinite, .ofDeterministic machine, c, d, fun x => ?_⟩,
-    fun a x hx => by dsimp only; rw [hx]; exact ((hmachine a).runFrom_of_le (hcd _)).2⟩
-  simp only [coe_encBits, id_map, Turing.MultiTapeMachine.run_ofDeterministic]
-
 /-- `f` is computable in polynomial time relative to the oracle language `A`: a deterministic
 bit-string-output word-query program outputs `output (f a)` against `A`, and one finite
 deterministic oracle machine under one polynomial clock realizes the program, charging request
@@ -428,44 +411,11 @@ private example (A : Set (List Bool)) :
       encBits encBits := by
   rintro ⟨program, hcert, hprog⟩
   obtain ⟨c, d, hlen⟩ := hcert.length_le
-  have h2m : ∀ m, 2 ≤ m → 2 * m ≤ 2 ^ m := by
-    intro m hm
-    induction m with
-    | zero => omega
-    | succ m ih =>
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hm) with rfl | hgt
-      · decide
-      · have h1 := ih hgt
-        rw [pow_succ]
-        omega
-  let t := c + d + 2
-  let n := 2 ^ (2 * t)
+  have hpoly : PolynomiallyBounded (fun n => c * (n + 1) ^ d) :=
+    polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩
+  obtain ⟨n, hlt⟩ := hpoly.eventually_lt_two_pow.exists
   have hbound : 2 ^ n ≤ c * (n + 1) ^ d := by
     simpa [hprog] using hlen (List.replicate n false) (languageOracle A)
-  have hsq : 4 * t ^ 2 ≤ n := by
-    have ht := h2m t (by omega)
-    calc 4 * t ^ 2 = (2 * t) * (2 * t) := by
-          rw [pow_two, show 4 = 2 * 2 from rfl]
-          ac_rfl
-      _ ≤ 2 ^ t * 2 ^ t := Nat.mul_le_mul ht ht
-      _ = n := by rw [← pow_add, ← two_mul]
-  have hexp : t + (2 * t + 1) * d ≤ 4 * t ^ 2 := by
-    have hd : d ≤ t := by omega
-    have hmul : (2 * t + 1) * d ≤ (2 * t + 1) * t := Nat.mul_le_mul_left _ hd
-    have hsq1 : t ≤ t ^ 2 := Nat.le_self_pow (by decide) t
-    have hlin : (2 * t + 1) * t = 2 * t ^ 2 + t := by
-      rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc, pow_two]
-    omega
-  have hc : c < 2 ^ t := lt_trans (by omega : c < t) Nat.lt_two_pow_self
-  have hn1 : n + 1 ≤ 2 ^ (2 * t + 1) := by
-    rw [pow_succ]
-    have : 1 ≤ n := Nat.one_le_two_pow
-    omega
-  have hlt : c * (n + 1) ^ d < 2 ^ n := calc
-    c * (n + 1) ^ d < 2 ^ t * (2 ^ (2 * t + 1)) ^ d :=
-      Nat.mul_lt_mul_of_lt_of_le' hc (Nat.pow_le_pow_left hn1 d) (Nat.pow_pos (by omega))
-    _ = 2 ^ (t + (2 * t + 1) * d) := by rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (hexp.trans hsq)
   omega
 
 /-- **Positive witness:** identity on bit strings is computable in polynomial time relative to any

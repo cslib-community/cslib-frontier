@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
@@ -21,9 +22,9 @@ A loop whose rounds each ask one question with an answer computable in polynomia
 to an oracle language `A`, and then update a state in polynomial time, is itself
 polynomial time relative to `A`, provided it runs a polynomial number of rounds and its states stay
 polynomially long (`Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate`). The question of
-a round may depend on the state, so later questions may depend on earlier answers. The size bound
-is an invariant that has to hold whatever the answers are, since the certificate of polynomial
-time covers every oracle.
+a round may depend on the state, so later questions may depend on earlier answers. Internally,
+each step truncates its raw-word state to a polynomial cap so the strict oracle certificate covers
+every oracle, while against `A` the invariant keeps states within the cap so truncation is a no-op.
 
 The word of the first `n a` bits `g (a, i)` is such a loop
 (`Cslib.Complexity.ComputableInPolyTimeWithOracle.map_range`), and so is binary search.
@@ -41,6 +42,14 @@ namespace Cslib.Complexity
 open Probability Turing.MultiTapeTM
 
 variable {α : Type} {A : Set (List Bool)} {input : α ↪ List Bool}
+
+private theorem exists_bits_reencode {α β γ : Type} {enc : α ↪ List Bool} {enc' : γ ↪ List Bool}
+    {encB : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f enc encB) :
+    ∃ g : γ → List Bool, ComputableInPolyTime g enc' encBits ∧
+      ∀ a c, enc' c = enc a → g c = encB (f a) :=
+  let ⟨ext, hext, hagree⟩ := hf.exists_bits_extension
+  ⟨fun c => ext (enc' c), hext.comp (.of_eq (f := enc') fun _ => rfl),
+    fun a _ h => (congrArg ext h).trans (hagree a)⟩
 
 /-- **Loops of oracle questions.** Suppose the answer `g q` to a question `q`, of any type `γ`, is
 computable in polynomial time relative to `A`, the question `req (a, s)` and the update
@@ -64,8 +73,9 @@ theorem ComputableInPolyTimeWithOracle.iterate {β γ σ : Type} {encβ : β ↪
       (fun a => (fun s => upd ((a, s), g (req (a, s))))^[n a] (init a)) input encσ := by
   obtain ⟨prog, hprogCert, hprog⟩ := hg
   obtain ⟨prog', hprog'Cert, hprog'⟩ := hprogCert.exists_reencoded encBits
-  obtain ⟨req', hreq'PT, hreq'⟩ := hreq.exists_reencoded (encProd input encBits)
-  obtain ⟨upd', hupd'PT, hupd'⟩ := hupd.exists_reencoded (encProd (encProd input encBits) encBits)
+  obtain ⟨req', hreq'PT, hreq'⟩ := exists_bits_reencode (enc' := encProd input encBits) hreq
+  obtain ⟨upd', hupd'PT, hupd'⟩ :=
+    exists_bits_reencode (enc' := encProd (encProd input encBits) encBits) hupd
   obtain ⟨c, d, hc⟩ := hsize.exists_le
   let cap (a : α) : ℕ := c * ((input a).length + 1) ^ d
   have hcap : ComputableInPolyTime cap input encUnary :=

@@ -450,8 +450,8 @@ theorem noParamMultiplier_of_two_distinct_params {d p : ℕ} {P : MvPolynomial (
 3. all monomial coefficients have uniformly bounded magnitude `≤ coeffBound`;
 4. every coordinate polynomial satisfies `NoParamMultiplier`.
 
-The additional amplitude, speed and spectral bounds on `ContinuousTimeSystem` control
-absolute rates. They allow relative speedups. With `p = 1 / k` and `k` states satisfying
+The additional amplitude, speed, Jacobian `ℓ₁`, and spectral bounds on `ContinuousTimeSystem`
+control absolute rates. They allow relative speedups. With `p = 1 / k` and `k` states satisfying
 `yᵢ' = 1 - yᵢ` from `1`, replacing `-p x + (1 - y₁)` by `-p x (∑ yᵢ) + (1 - y₁)` changes
 the decay rate of `x` from `1 / k` to `1` while both rates stay bounded. -/
 structure IsElementaryFamily {dim paramDim : ℕ → ℕ}

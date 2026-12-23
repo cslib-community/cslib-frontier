@@ -798,7 +798,7 @@ private theorem pValidCore_parse {N k : ℕ} (x : BitString N) (h2k : 2 * k + 1 
 
 /-- Soundness of the core circuit validity predicate `pValidCore`: any accepted bit-string
 decodes to a valid `encProd encUnary encMaxInstance (k, a)` query. -/
-theorem pValidCore_mp {N : ℕ} (x : BitString N) (hv : pValidCore x = true) :
+private theorem pValidCore_mp {N : ℕ} (x : BitString N) (hv : pValidCore x = true) :
     ∃ (a : MaxInstance) (k : ℕ), List.ofFn x = encProd encUnary encMaxInstance (k, a) := by
   simp only [pValidCore, pValidPrefix, pTwoOrMore, pAnyBad, pUniqueMax, pStrictMaxAtS,
     Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hv
@@ -886,7 +886,7 @@ private theorem MaxInstance.length_le_encIntList (a : MaxInstance) :
 
 /-- Completeness of `pValidCore`: every valid `encProd encUnary encMaxInstance (k, a)` query is
 accepted by `pValidCore`. -/
-theorem pValidCore_mpr {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
+private theorem pValidCore_mpr {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     pValidCore x = true := by
   change List.ofFn x = encProd encUnary encIntList (k, a.entries) at hx
@@ -988,7 +988,7 @@ private theorem pLeB_of_encProd_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a :
     exact ⟨fun h => absurd (hfalse.symm.trans h) Bool.noConfusion, fun _ => by omega⟩
 
 /-- Characterization of `pAnyBadB B x = false` as `∀ i, a.entries[i] ≤ B`. -/
-theorem pAnyBadB_of_encProd_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : MaxInstance)
+private theorem pAnyBadB_of_encProd_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : MaxInstance)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     (!pAnyBadB B x) = true ↔ ∀ i : Fin a.entries.length, a.entries[i] ≤ B := by
   have hx' : List.ofFn x = encProd encUnary encIntList (k, a.entries) := hx
@@ -1516,7 +1516,7 @@ private theorem delimit_encRat_inv_bit (m : ℕ) (hm : 0 < m) (r : ℕ)
   simp [show ¬ (5 + u = 2) by omega, show ¬ (5 + u = 3) by omega]
 
 /-- Bit-query characterization for `encRatList (List.ofFn fun _ : Fin m => ((m : ℚ))⁻¹)`. -/
-theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
+private theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
     (encRatList (List.ofFn fun _ : Fin m => ((m : ℚ))⁻¹))[k]? = some true ↔
       k < m * (2 * m.size + 11) ∧ invRatBit m (k % (2 * m.size + 11)) = true := by
   have hget := getElem?_encList_of_forall encRat (List.ofFn fun _ : Fin m => ((m : ℚ))⁻¹)
@@ -1545,51 +1545,45 @@ private theorem pCountEq_total_iff {N : ℕ} (x : BitString N) (a : MaxInstance)
   simp only [pCountEq, Bool.and_eq_true, decide_eq_true_eq, le_refl, true_and]
   omega
 
+private theorem initCell_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
+    (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a))
+    (P : ℕ → ℕ → Prop) [∀ j m, Decidable (P j m)] :
+    decide (∃ j < N, decide (∃ m < N,
+      (decide (2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ P j m) &&
+        pFirstFalse x (2 * j) && pCountEq x N m) = true) = true) = true ↔
+      P k a.entries.length := by
+  have hm_pos : 0 < a.entries.length := by have := a.two_le_length; omega
+  simp only [decide_eq_true_eq, Bool.and_eq_true]
+  have hre : (∃ j < N, ∃ m < N,
+      ((2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ P j m) ∧ pFirstFalse x (2 * j) = true) ∧
+        pCountEq x N m = true) ↔
+      ∃ j < N, 2 * j + 1 < N ∧ pFirstFalse x (2 * j) = true ∧
+        ∃ m, (m < N ∧ pCountEq x N m = true) ∧ 0 < m ∧ P j m := by
+    constructor
+    · rintro ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, _, hP⟩, hff⟩, hceq⟩
+      exact ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hP⟩
+    · rintro ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hP⟩
+      exact ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, hmN, hP⟩, hff⟩, hceq⟩
+  rw [hre, exists_pFirstFalse_iff x a hx]
+  simp_rw [pCountEq_total_iff x a k _ hx]
+  simp [hm_pos]
+
 private theorem initBit_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     decide (∃ j < N, decide (∃ m < N, pInitBitCell x j m = true) = true) = true ↔
       (encRatList (List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹))[k]? =
         some true := by
-  have hm_pos : 0 < a.entries.length := by have := a.two_le_length; omega
-  rw [encRatList_inv_getElem?_iff a.entries.length hm_pos k]
-  simp only [decide_eq_true_eq, pInitBitCell, Bool.and_eq_true]
-  have hre : (∃ j < N, ∃ m < N,
-      ((2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ j < m * (2 * m.size + 11) ∧
-          invRatBit m (j % (2 * m.size + 11)) = true) ∧ pFirstFalse x (2 * j) = true) ∧
-        pCountEq x N m = true) ↔
-      ∃ j < N, 2 * j + 1 < N ∧ pFirstFalse x (2 * j) = true ∧
-        ∃ m, (m < N ∧ pCountEq x N m = true) ∧
-          0 < m ∧ j < m * (2 * m.size + 11) ∧ invRatBit m (j % (2 * m.size + 11)) = true := by
-    constructor
-    · rintro ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, _, hlt, hinv⟩, hff⟩, hceq⟩
-      exact ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt, hinv⟩
-    · rintro ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt, hinv⟩
-      exact ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, hmN, hlt, hinv⟩, hff⟩, hceq⟩
-  rw [hre, exists_pFirstFalse_iff x a hx]
-  simp_rw [pCountEq_total_iff x a k _ hx]
-  simp [hm_pos]
+  rw [encRatList_inv_getElem?_iff a.entries.length (by have := a.two_le_length; omega) k]
+  exact initCell_eval_aux x a k hx
+    (fun j m => j < m * (2 * m.size + 11) ∧ invRatBit m (j % (2 * m.size + 11)) = true)
 
 private theorem initLen_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     decide (∃ j < N, decide (∃ m < N, pInitLenCell x j m = true) = true) = true ↔
       k < (encRatList (List.ofFn fun _ : Fin a.entries.length =>
         ((a.entries.length : ℚ))⁻¹)).length := by
-  have hm_pos : 0 < a.entries.length := by have := a.two_le_length; omega
-  rw [encRatList_inv_length a.entries.length hm_pos]
-  simp only [decide_eq_true_eq, pInitLenCell, Bool.and_eq_true]
-  have hre : (∃ j < N, ∃ m < N,
-      ((2 * j + 1 < N ∧ 0 < m ∧ m < N ∧ j < m * (2 * m.size + 11)) ∧
-          pFirstFalse x (2 * j) = true) ∧ pCountEq x N m = true) ↔
-      ∃ j < N, 2 * j + 1 < N ∧ pFirstFalse x (2 * j) = true ∧
-        ∃ m, (m < N ∧ pCountEq x N m = true) ∧ 0 < m ∧ j < m * (2 * m.size + 11) := by
-    constructor
-    · rintro ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, _, hlt⟩, hff⟩, hceq⟩
-      exact ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt⟩
-    · rintro ⟨j, hjN, hj2, hff, m, ⟨hmN, hceq⟩, hm0, hlt⟩
-      exact ⟨j, hjN, m, hmN, ⟨⟨hj2, hm0, hmN, hlt⟩, hff⟩, hceq⟩
-  rw [hre, exists_pFirstFalse_iff x a hx]
-  simp_rw [pCountEq_total_iff x a k _ hx]
-  simp [hm_pos]
+  rw [encRatList_inv_length a.entries.length (by have := a.two_le_length; omega)]
+  exact initCell_eval_aux x a k hx (fun j m => j < m * (2 * m.size + 11))
 
 /-- Semantic evaluation of `evalL .initBit 21 N x 0 0 0 0`. -/
 theorem initBit_eval {N : ℕ} (x : BitString N) :

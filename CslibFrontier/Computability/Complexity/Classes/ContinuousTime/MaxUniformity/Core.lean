@@ -471,7 +471,7 @@ private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bo
     (by logspace)
 
 /-- Logspace test-bit query `(k, n) ↦ n.testBit k` on unary inputs. -/
-theorem computableInLogSpace_unaryTestBit :
+private theorem computableInLogSpace_unaryTestBit :
     ComputableInLogSpace (fun p : ℕ × ℕ => p.2.testBit p.1)
       (encProd encUnary encUnary) encBool := by
   have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => (p.2).bits)

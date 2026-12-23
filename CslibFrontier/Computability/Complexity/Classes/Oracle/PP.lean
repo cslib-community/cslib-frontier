@@ -148,13 +148,8 @@ theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
 theorem compl_mem_PWithPPOracle {A : Set α} (hA : A ∈ PWithPPOracle enc) :
     Aᶜ ∈ PWithPPOracle enc := by
   obtain ⟨β, encβ, B, hB, hprog⟩ := hA
-  obtain ⟨program, hcert, hspec⟩ := hprog.exists_bool_program
-  refine ⟨β, encβ, B, hB, .of_program (hcert.map .bool_not) fun O hO a => ?_⟩
-  have ha := hspec O hO a
-  dsimp only at ha ⊢
-  rw [OracleComp.interpret_map]
-  change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true
-  rw [ha, Bool.not_eq_true', Bool.eq_false_iff]
+  exact ⟨β, encβ, B, hB, hprog.map .bool_not fun g hg a => by
+    simp only [Set.mem_compl_iff, hg a, Bool.not_eq_true', Bool.eq_false_iff]⟩
 
 /-! ### Comparing with a `#P` value -/
 

@@ -47,19 +47,13 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 /-! ### Part 6: Uniformity theorems (`NC¹` shape, params, and init via `TC⁰ ⊆ NC¹`) -/
 
-private theorem mem_TC0_of_maxTC_layer (q : MaxTCQuery) (l : ℕ) (hl : l ≤ 21)
-    (L : Language Bool)
-    (hout : ∀ (N : ℕ) (x : BitString N), evalL q l N x 0 0 0 0 = true ↔ List.ofFn x ∈ L) :
-    L ∈ LogspaceUniformTC 0 :=
-  (maxTC q l).mem_logspaceUniformTC_zero L (maxVal q) (fun _ x i => by simp [maxVal, i.isLt])
-    (maxTC_hval_gate q l) fun N x => by
-      rw [maxTC_outW q hl N, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
-      exact hout N x
-
 private theorem mem_TC0_of_maxTC (q : MaxTCQuery) (L : Language Bool)
     (hout : ∀ (N : ℕ) (x : BitString N), evalL q 21 N x 0 0 0 0 = true ↔ List.ofFn x ∈ L) :
     L ∈ LogspaceUniformTC 0 :=
-  mem_TC0_of_maxTC_layer q 21 le_rfl L hout
+  (maxTC q 21).mem_logspaceUniformTC_zero L (maxVal q) (fun _ x i => by simp [maxVal, i.isLt])
+    (maxTC_hval_gate q 21) fun N x => by
+      rw [maxTC_outW q le_rfl N, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+      exact hout N x
 
 private theorem shape_uniform_of_tc {α : Type} (enc : α ↪ List Bool) (q : MaxTCQuery)
     (len : α → ℕ) (hle : ∀ a, len a ≤ (enc a).length)

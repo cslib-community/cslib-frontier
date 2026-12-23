@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 
 /-!
 # Bounded-query oracle classes and `P^{NP[O(log n)]}`
@@ -137,13 +137,6 @@ theorem of_enc_eq {f : α → β} {g : α → γ}
   let ⟨program, hcert, hspec⟩ := hf
   ⟨program, hcert, fun a => ⟨(hspec a).1.trans (h a).symm, (hspec a).2⟩⟩
 
-/-- `ComputableInPolyTimeWithOracleQueries` depends on the output encoding solely through
-`middle ∘ f`. -/
-theorem iff_encoded {f : α → β} :
-    ComputableInPolyTimeWithOracleQueries A r f input middle ↔
-      ComputableInPolyTimeWithOracleQueries A r (fun a => middle (f a)) input encBits :=
-  Iff.rfl
-
 /-- A bounded number of requests is in particular polynomial time relative to the oracle. -/
 theorem computableInPolyTimeWithOracle {f : α → β}
     (h : ComputableInPolyTimeWithOracleQueries A r f input middle) :
@@ -162,16 +155,13 @@ theorem map {f : α → β} {g : β → γ} (h : ComputableInPolyTimeWithOracleQ
     (hg : ComputableInPolyTime g middle output) :
     ComputableInPolyTimeWithOracleQueries A r (fun a => g (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := h
-  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_reencoded_oracle (Operation := Unit) encBits
-  refine ⟨fun a => program a >>= fun w => pure (ext w),
-    IsOraclePPTOn.isOraclePolyTimeOn (by
-      simpa only [OracleComp.interpret_bind] using
-        hprogram.isOraclePPTOn.bind hext.isOraclePPTOn),
-    fun a => ⟨?_, ?_⟩⟩
-  · rw [OracleComp.interpret_bind, (heq a).1]
-    exact hext_eq (f a) (middle (f a)) rfl
-  · rw [OracleComp.queriesWith_bind]
-    simpa only [OracleComp.queriesWith_pure, List.append_nil] using (heq a).2
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_bits_extension
+  refine ⟨fun a => ext <$> program a, hprogram.map hext, fun a => ⟨?_, ?_⟩⟩
+  · rw [OracleComp.interpret_map]
+    change ext (OracleComp.interpret (m := Id) (languageOracle A) (program a)) = output (g (f a))
+    rw [(heq a).1, hext_eq]
+  · rw [OracleComp.queriesWith_map]
+    exact (heq a).2
 
 /-- **Sequential composition**: running two programs against the same oracle one after the other,
 retaining both results, makes the requests of both. -/
@@ -185,7 +175,11 @@ theorem prod {f : α → β} {g : α → γ} (hf : ComputableInPolyTimeWithOracl
     let bw ← first a
     (fun cw => encProd encBits encBits (bw, cw)) <$> second a,
     hfirst.prod_encBits hsecond, fun a =>
-      ⟨IsOraclePolyTimeOn.interpret_prod_encBits (hfirst_eq a).1 (hsecond_eq a).1, by
+      ⟨by
+        simp only [OracleComp.interpret_bind, OracleComp.interpret_map, (hfirst_eq a).1,
+          (hsecond_eq a).1]
+        rfl,
+       by
         rw [OracleComp.queriesWith_bind, List.length_append, OracleComp.queriesWith_map]
         exact Nat.add_le_add (hfirst_eq a).2 (hsecond_eq a).2⟩⟩
 

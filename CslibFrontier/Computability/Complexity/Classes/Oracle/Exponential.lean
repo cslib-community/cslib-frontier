@@ -103,7 +103,8 @@ open Probability Turing.MultiTapeTM
 variable {α β γ : Type}
 
 /-- `f` is computable in exponential time relative to the oracle language `A`: a deterministic
-word-query program computes `f` against `A`, and one finite machine under one clock
+bit-string-output word-query program outputs `output (f a)` against `A` (with no counterfactual
+range requirement against other oracles), and one finite machine under one clock
 `c * 2 ^ (d * n)` realizes the program against every stateful oracle, charging request
 construction and reply access. This is `Cslib.Complexity.ComputableInPolyTimeWithOracle` with the
 clock `2 ^ O(n)`. -/
@@ -281,7 +282,8 @@ open Probability _root_.Turing _root_.Turing.MultiTapeTM
 variable {α β : Type}
 
 /-- `f` is computable in `2 ^ poly(n)` time relative to the oracle language `A`: a deterministic
-word-query program computes `f` against `A`, realized by one finite-control machine under one clock
+bit-string-output word-query program outputs `output (f a)` against `A` (with no counterfactual
+range requirement against other oracles), realized by one finite-control machine under one clock
 `c * 2 ^ (d * n ^ e)`. -/
 def ComputableInPolyExpTimeWithOracle (A : Set (List Bool)) (f : α → β)
     (input : α ↪ List Bool) (output : β ↪ List Bool) : Prop :=

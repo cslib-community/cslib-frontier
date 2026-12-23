@@ -66,17 +66,6 @@ theorem ComputableInPolyTimeWithOracle.computableInPolyTime {f : α → β}
   rw [encBits_apply, hprogram a] at hr
   exact hr.symm
 
-/-- A deterministic polynomial-time function extends to a total bit-string polynomial-time function
-on any other input encoding `input'`, agreeing with `output ∘ f` on shared encoded words. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.exists_reencoded {γ : Type}
-    {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    (h : ComputableInPolyTime f input output) (input' : γ ↪ List Bool) :
-    ∃ g : γ → List Bool, ComputableInPolyTime g input' encBits ∧
-      ∀ a x, input' x = input a → g x = output (f a) :=
-  let ⟨g, hcert, heq⟩ := h.exists_reencoded_oracle (Operation := Unit) input'
-  ⟨g, ComputableInPolyTimeWithOracle.computableInPolyTime (A := ∅) empty_mem_P
-    ⟨fun x => pure (g x), hcert, fun _ => rfl⟩, heq⟩
-
 /-- **`P` relative to an oracle in `P` is `P`.** -/
 theorem PWithOracle_eq_P (hA : A ∈ P encBits) (enc : α ↪ List Bool) :
     PWithOracle A enc = P enc :=

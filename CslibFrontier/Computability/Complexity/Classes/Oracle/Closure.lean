@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
@@ -46,14 +47,21 @@ polynomial length (`Cslib.Complexity.mem_NPWithOracle`), as without an oracle
 * `Cslib.Complexity.IsOraclePolyTimeOn.preprocess`,
   `Cslib.Complexity.IsOraclePolyTimeOn.map_with`,
   `Cslib.Complexity.IsOraclePolyTimeOn.map`,
-  `Cslib.Complexity.IsOraclePolyTimeOn.bind_with`: deterministic oracle-program closure under
-  polynomial-time pre- and postprocessing and sequential composition.
+  `Cslib.Complexity.IsOraclePolyTimeOn.bind_with`,
+  `Cslib.Complexity.IsOraclePolyTimeOn.prod_encBits`: deterministic oracle-program closure under
+  polynomial-time pre- and postprocessing, sequential composition, and bit-string pairing.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.preprocess`,
   `Cslib.Complexity.ComputableInPolyTimeWithOracle.map`,
-  `Cslib.Complexity.ComputableInPolyTimeWithOracle.map_with`: pre- and postprocessing.
+  `Cslib.Complexity.ComputableInPolyTimeWithOracle.map_with`,
+  `Cslib.Complexity.ComputableInPolyTimeWithOracle.exists_program_of_leftInverse`,
+  `Cslib.Complexity.ComputableInPolyTimeWithOracle.exists_bool_program`: pre- and postprocessing
+  and typed-program recovery.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.prod`: retain two oracle results.
-* `Cslib.Complexity.PolyTimeOracleProgram.of_query`: one polynomial-time request decides membership
-  in every admissible oracle language.
+* `Cslib.Complexity.PolyTimeOracleProgram.exists_program_of_leftInverse`,
+  `Cslib.Complexity.PolyTimeOracleProgram.map`,
+  `Cslib.Complexity.PolyTimeOracleProgram.exists_bool_program`,
+  `Cslib.Complexity.PolyTimeOracleProgram.of_query`: typed-program recovery, postprocessing, and
+  one-request membership across admissible oracles.
 * `Cslib.Complexity.computableInPolyTimeWithOracle_mem`, `Cslib.Complexity.mem_PWithOracle_self`:
   one request decides the oracle language.
 * `Cslib.Complexity.PWithOracle_subset_NPWithOracle`.
@@ -122,37 +130,17 @@ theorem bind_with {first : α → WordQueryComp Operation β}
 
 /-- Sequencing two bit-string-output deterministic oracle polynomial-time programs and pairing
 their encoded outputs stays deterministic oracle polynomial-time. -/
-theorem prod_encBits {first second : α → WordQueryComp Unit (List Bool)}
+theorem prod_encBits {first second : α → WordQueryComp Operation (List Bool)}
     (hfirst : IsOraclePolyTimeOn input encBits first)
     (hsecond : IsOraclePolyTimeOn input encBits second) :
     IsOraclePolyTimeOn input encBits (fun a => do
       let bw ← first a
-      (fun cw => encProd encBits encBits (bw, cw)) <$> second a) := by
-  refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
-  exact hfirst.isOraclePPTOn.bind_with
-    ((hsecond.isOraclePPTOn.preprocess (.fst input encBits)).map_with
+      (fun cw => encProd encBits encBits (bw, cw)) <$> second a) :=
+  hfirst.bind_with
+    ((hsecond.preprocess (.fst input encBits)).map_with
       (f := fun (pair : α × List Bool) cw => encProd encBits encBits (pair.2, cw))
       ((((ComputableInPolyTime.snd input encBits).comp (.fst _ _)).prod
         (.snd _ _)).encoding_comp))
-
-/-- Evaluating the sequenced bit-string product of two oracle programs pairs their outputs. -/
-theorem interpret_prod_encBits {A : Set (List Bool)}
-    {first second : α → WordQueryComp Unit (List Bool)} {a : α} {w₁ w₂ : List Bool}
-    (h₁ : OracleComp.interpret (m := Id) (languageOracle A) (first a) = w₁)
-    (h₂ : OracleComp.interpret (m := Id) (languageOracle A) (second a) = w₂) :
-    OracleComp.interpret (m := Id) (languageOracle A)
-      (first a >>= fun bw => (fun cw => encProd encBits encBits (bw, cw)) <$> second a) =
-      encProd encBits encBits (w₁, w₂) := by
-  rw [OracleComp.interpret_bind]
-  change OracleComp.interpret (m := Id) (languageOracle A)
-    ((fun cw => encProd encBits encBits
-      (OracleComp.interpret (m := Id) (languageOracle A) (first a), cw)) <$> second a) = _
-  rw [OracleComp.interpret_map]
-  change encProd encBits encBits
-    (OracleComp.interpret (m := Id) (languageOracle A) (first a),
-      OracleComp.interpret (m := Id) (languageOracle A) (second a)) = _
-  rw [h₁, h₂]
 
 end IsOraclePolyTimeOn
 
@@ -172,23 +160,25 @@ theorem map_with {f : α → β} {g : α → β → γ}
       (encProd input middle) output) :
     ComputableInPolyTimeWithOracle A (fun a => g a (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_reencoded_oracle (Operation := Unit)
-    (encProd input encBits)
-  refine ⟨fun a => program a >>= fun w => pure (ext (a, w)),
-    hprogram.bind_with hext, fun a => ?_⟩
-  rw [OracleComp.interpret_bind, heq a]
-  exact hext_eq (a, f a) (a, middle (f a)) (by simp [encProd_apply])
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_bits_extension
+  refine ⟨fun a => (fun w => ext (encProd input encBits (a, w))) <$> program a,
+    hprogram.map_with (hext.comp (.of_eq fun _ => rfl)), fun a => ?_⟩
+  rw [OracleComp.interpret_map]
+  change ext (encProd input encBits
+    (a, OracleComp.interpret (m := Id) (languageOracle A) (program a))) = output (g a (f a))
+  rw [heq a]
+  exact hext_eq (a, f a)
 
 /-- Polynomial-time postprocessing of the result. -/
 theorem map {f : α → β} {g : β → γ} (hf : ComputableInPolyTimeWithOracle A f input middle)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g middle output) :
     ComputableInPolyTimeWithOracle A (fun a => g (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_reencoded_oracle (Operation := Unit) encBits
-  refine ⟨fun a => program a >>= fun w => pure (ext w),
-    hprogram.bind_with (hext.preprocess (.snd input encBits)), fun a => ?_⟩
-  rw [OracleComp.interpret_bind, heq a]
-  exact hext_eq (f a) (middle (f a)) rfl
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_bits_extension
+  refine ⟨fun a => ext <$> program a, hprogram.map hext, fun a => ?_⟩
+  rw [OracleComp.interpret_map]
+  change ext (OracleComp.interpret (m := Id) (languageOracle A) (program a)) = output (g (f a))
+  rw [heq a, hext_eq]
 
 /-- Compute two results sequentially against the same oracle, retaining both outputs. -/
 theorem prod {f : α → β} {g : α → γ}
@@ -197,13 +187,14 @@ theorem prod {f : α → β} {g : α → γ}
     ComputableInPolyTimeWithOracle A (fun a => (f a, g a)) input (encProd middle output) := by
   obtain ⟨first, hfirst, hfirst_eq⟩ := hf
   obtain ⟨second, hsecond, hsecond_eq⟩ := hg
-  exact ⟨fun a => do
+  refine ⟨fun a => do
       let bw ← first a
       (fun cw => encProd encBits encBits (bw, cw)) <$> second a,
-    hfirst.prod_encBits hsecond,
-    fun a => IsOraclePolyTimeOn.interpret_prod_encBits (hfirst_eq a) (hsecond_eq a)⟩
+    hfirst.prod_encBits hsecond, fun a => by
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_map, hfirst_eq a, hsecond_eq a]
+      rfl⟩
 
-/-- Recover a `β`-valued deterministic oracle polynomial-time program whenever `output` admits a
+/-- Recover a `β`-valued deterministic oracle polynomial-time program whenever `middle` admits a
 polynomial-time total left inverse. -/
 theorem exists_program_of_leftInverse {f : α → β}
     (hf : ComputableInPolyTimeWithOracle A f input middle) {dec : List Bool → β}
@@ -259,15 +250,13 @@ theorem PolyTimeOracleProgram.map {input : α ↪ List Bool} {middle : β ↪ Li
     (himp : ∀ f : α → β, Spec f → Spec' (fun a => g (f a))) :
     PolyTimeOracleProgram input output Admissible Spec' := by
   obtain ⟨prog, hcert, hspec⟩ := hf
-  obtain ⟨g', hg', hg'eq⟩ := hg.exists_reencoded_oracle (Operation := Unit) encBits
-  refine ⟨fun a => prog a >>= fun w => pure (g' w),
-    hcert.bind_with (hg'.preprocess (.snd input encBits)), fun A hA => ?_⟩
+  obtain ⟨g', hg', hg'eq⟩ := hg.exists_bits_extension
+  refine ⟨fun a => g' <$> prog a, hcert.map hg', fun A hA => ?_⟩
   obtain ⟨f, hfA, hSf⟩ := hspec A hA
   refine ⟨fun a => g (f a), fun a => ?_, himp f hSf⟩
-  rw [OracleComp.interpret_bind]
+  rw [OracleComp.interpret_map]
   change g' (OracleComp.interpret (m := Id) (languageOracle A) (prog a)) = output (g (f a))
-  rw [hfA a]
-  exact hg'eq (f a) (middle (f a)) rfl
+  rw [hfA a, hg'eq]
 
 /-- Recover a `Bool`-valued `PolyTimeOracleProgram` realization for a Boolean output encoding. -/
 theorem PolyTimeOracleProgram.exists_bool_program {input : α ↪ List Bool}

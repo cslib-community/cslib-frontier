@@ -62,7 +62,7 @@ This module exercises the continuous-time model of
      into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
      and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
    * `boundedMaxIndex_mem_FCLOG`, `maxIndex_mem_FCLOG`, and `maxZeroLang_mem_CLOG`: discharging all
-     five `LogspaceUniformNC 1` / `NC` circuit-compilation obligations via `MaxUniformity` yields
+     five `LogspaceUniformNC 1` circuit-compilation obligations via `MaxUniformity` yields
      unconditional `MAX ∈ FCLOG` and decision `MAX ∈ CLOG` for both bounded-entry
      (`BoundedMaxInstance B`, `2 ≤ B`, feeding raw `a.entries` directly into the replicator ODE)
      and arbitrary-bit-width (`MaxInstance`, precomputing the unique-maximum indicator in
@@ -334,7 +334,6 @@ private noncomputable def firstBitSystem : ContinuousTimeSystem encBits encBool 
     cases w.headD false <;> norm_num
   attracts := attracts_firstBit
   precision := fun _ => 1 / 4
-  precision_pos := fun _ => by norm_num
   precision_lt_half := fun _ => by norm_num
   exists_precisionLowerBound := ⟨1 / 4, by norm_num, fun _ => le_rfl⟩
   trajectory w := linearRelax (firstBitParams w) fun i => (firstBitInit w i : ℝ)
@@ -585,10 +584,30 @@ theorem no_system_with_gated_readoutClock (D : UniformityDiscipline) :
   rw [hjac, List.length_replicate, abs_of_nonneg (Nat.cast_nonneg n)] at hle
   linarith
 
+private theorem mem_spectrum_of_blockTriangular_injective {m : ℕ} {M : Matrix (Fin m) (Fin m) ℝ}
+    {b : Fin m → ℕ} (hb : Function.Injective b)
+    (hbt : (M.map (algebraMap ℝ ℂ)).BlockTriangular b) {μ : ℂ} :
+    μ ∈ spectrum ℂ (M.map (algebraMap ℝ ℂ)) ↔ ∃ i : Fin m, μ = (M i i : ℂ) := by
+  have hblk (i : Fin m) :
+      μ ∈ spectrum ℂ ((M.map (algebraMap ℝ ℂ)).toSquareBlock b (b i)) ↔ μ = (M i i : ℂ) := by
+    have : Unique {r : Fin m // b r = b i} :=
+      { default := ⟨i, rfl⟩, uniq := fun ⟨r, hr⟩ => Subtype.ext (hb hr) }
+    rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique]
+    simp [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def,
+      hb (default : {r : Fin m // b r = b i}).property, sub_eq_zero]
+  rw [Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff hbt]
+  refine ⟨fun ⟨a, ha⟩ => ?_, fun ⟨i, hi⟩ => ⟨b i, (hblk i).mpr hi⟩⟩
+  by_cases hne : Nonempty {i : Fin m // b i = a}
+  · obtain ⟨⟨i, rfl⟩⟩ := hne
+    exact ⟨i, (hblk i).mp ha⟩
+  · have : IsEmpty {i : Fin m // b i = a} := not_nonempty_iff.mp hne
+    rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly_isEmpty] at ha
+    simp at ha
+
 /-- Boundary check separating `exists_jacobianL1Bound` from `exists_spectralBound`: the gated
-readout ODE `r' = (∑ x_j) z - r`, `z' = -z`, `x_j' = 1 - x_j` has a triangular Jacobian whose
-eigenvalues are all `-1` (Hurwitz with spectral radius `1`), yet its `z`-column `ℓ₁` sum is
-`k + 1`. -/
+readout ODE `r' = (∑ x_j) z - r`, `z' = -z`, `x_j' = 1 - x_j` has at its attractor
+`(0, 0, 1, ..., 1)` the triangular Jacobian `J` below, whose eigenvalues are all `-1` (Hurwitz with
+spectral radius `1`), yet whose `z`-column `ℓ₁` sum is `k + 1`. -/
 private example (k : ℕ) :
     let J : Matrix (Fin (k + 2)) (Fin (k + 2)) ℝ :=
       Matrix.of fun i j =>
@@ -605,20 +624,8 @@ private example (k : ℕ) :
     simp only [Matrix.map_apply, J, Matrix.of_apply, ite_eq_right hne, ite_eq_right h0, map_zero]
   have hspec : ∀ μ ∈ spectrum ℂ (J.map (algebraMap ℝ ℂ)), μ = -1 := by
     intro μ hμ
-    rw [Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff hbt] at hμ
-    obtain ⟨a, ha⟩ := hμ
-    by_cases ha_lt : a < k + 2
-    · have : Unique {i : Fin (k + 2) // i.val = a} :=
-        { default := ⟨⟨a, ha_lt⟩, rfl⟩
-          uniq := fun ⟨i, hi⟩ => Subtype.ext (Fin.ext hi) }
-      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique] at ha
-      simp only [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def, Matrix.submatrix_apply,
-        Matrix.map_apply, Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_X,
-        Polynomial.eval_C, sub_eq_zero] at ha
-      simpa [J] using ha
-    · have : IsEmpty {i : Fin (k + 2) // i.val = a} := ⟨fun ⟨i, hi⟩ => ha_lt (hi ▸ i.isLt)⟩
-      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly_isEmpty] at ha
-      simp at ha
+    obtain ⟨i, rfl⟩ := (mem_spectrum_of_blockTriangular_injective Fin.val_injective hbt).mp hμ
+    simp [J]
   refine ⟨fun μ hμ => by rw [hspec μ hμ]; norm_num,
     fun μ hμ => by rw [hspec μ hμ]; simp, ?_⟩
   have hsum : ∑ i : Fin (k + 2), |J i ⟨1, by omega⟩| =
@@ -1356,32 +1363,8 @@ theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {
     have hik : i ≠ k := fun h => by simp [b, h] at hij
     have hji : j ≠ i := fun h => by subst h; exact lt_irrefl _ hij
     simp [maxJacobian, hik, hji]
-  rw [Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff hbt]
-  constructor
-  · rintro ⟨a, ha⟩
-    by_cases hne : Nonempty {i : Fin m // b i = a}
-    · obtain ⟨⟨i, hi⟩⟩ := hne
-      have : Unique {r : Fin m // b r = a} :=
-        { default := ⟨i, hi⟩, uniq := fun ⟨r, hr⟩ => Subtype.ext (hb_inj (hr.trans hi.symm)) }
-      have hdef : (default : {r : Fin m // b r = a}).val = i :=
-        hb_inj ((default : {r : Fin m // b r = a}).property.trans hi.symm)
-      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique] at ha
-      simp only [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def, Matrix.submatrix_apply,
-        Matrix.map_apply, Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_X,
-        Polynomial.eval_C, sub_eq_zero, hdef] at ha
-      exact ⟨i, by by_cases hik : i = k <;> simpa [maxJacobian, hik] using ha⟩
-    · have : IsEmpty {i : Fin m // b i = a} := not_nonempty_iff.mp hne
-      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly_isEmpty] at ha
-      simp at ha
-  · rintro ⟨i, rfl⟩
-    refine ⟨b i, ?_⟩
-    have : Unique {r : Fin m // b r = b i} :=
-      { default := ⟨i, rfl⟩, uniq := fun ⟨r, hr⟩ => Subtype.ext (hb_inj hr) }
-    have hdef : (default : {r : Fin m // b r = b i}).val = i :=
-      hb_inj (default : {r : Fin m // b r = b i}).property
-    rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique]
-    by_cases hik : i = k <;> simp [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def,
-      maxJacobian, hdef, hik]
+  rw [mem_spectrum_of_blockTriangular_injective hb_inj hbt]
+  exact exists_congr fun i => by by_cases hik : i = k <;> simp [maxJacobian, hik]
 
 /-- `maxJacobian m c k` is `Cslib.ForMathlib.Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k`
 for all `i ≠ k`. -/
@@ -1758,7 +1741,6 @@ private noncomputable def mkMaxSystem {α β : Type} {encIn : α ↪ List Bool}
   attracts a := max_cast_attracts (toMax a) (paramsFn a) (hc1 a) (hcGap a)
     (max_length_eq (toMax a))
   precision := fun _ => 1 / 4
-  precision_pos := fun _ => by norm_num
   precision_lt_half := fun _ => by norm_num
   exists_precisionLowerBound := ⟨1 / 4, by norm_num, fun _ => le_rfl⟩
   trajectory := fun a t i =>
@@ -1864,7 +1846,7 @@ private theorem mkMaxSystem_mem_FCLOG {α β : Type} {encIn : α ↪ List Bool}
 for every integer bound `B ≥ 2`, `boundedMaxIndexFun B` lies in
 `FCLOG (encBoundedMaxInstance B) encNat`, feeding raw input entries `a.entries` directly into the
 replicator ODE with all dynamical, attraction, spectral, readout, `Θ(log m)` halting-time, and
-`LogspaceUniformNC 1` / `NC` circuit obligations proved unconditionally. -/
+`LogspaceUniformNC 1` circuit obligations proved unconditionally. -/
 theorem boundedMaxIndex_mem_FCLOG (B : ℕ) (hB : 2 ≤ B) :
     boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat :=
   mkMaxSystem_mem_FCLOG (boundedMaxSystemCore B hB (fun bs => bs.findIdx id) maxDecode_uniform)
