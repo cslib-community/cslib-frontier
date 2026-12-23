@@ -19,7 +19,6 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.Lattice.BDD
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPFromBDD
-public import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
 public import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 public import CslibFrontier.Languages.Probabilistic.Repeat
@@ -29,13 +28,14 @@ import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
+import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Finiteness
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
@@ -111,8 +111,8 @@ from the squared Frobenius norm of `basisB` and `distSq`. Because dual lattice v
   `Cslib.Crypto.succProb_wordSolverToListSolver_ge_primeSearchGame`: strict-PPT secret
   rerandomization (error `n * q / 2 ^ width`, arbitrary `q ≥ 1`) and `PrimeLWE.searchGame` bridge.
 * `Cslib.Crypto.intTableDualBasis_ofMatrix`, `Cslib.Crypto.abs_transpose_mulVec_le`,
-  `Cslib.Crypto.abs_transpose_mulVec_div_pow_lt_half`, `Cslib.Crypto.dualLiftRounds_lt_half`:
-  exact dual-basis inversion and Cauchy–Schwarz discharge of `QAdicLift`'s final-rounding bound.
+  `Cslib.Crypto.dualLiftRounds_lt_half`: exact dual-basis inversion and Cauchy–Schwarz discharge
+  of `QAdicLift`'s final-rounding bound.
 * `Cslib.Crypto.isPPTOn_bddFromLWE`, `Cslib.Crypto.bddFromLWE_succProb_ge`,
   `Cslib.Crypto.bddFromLWE_isSolution_prob_ge`, `Cslib.Crypto.bddFromLWE_avgLWE_succProb_ge`:
   unconditional strict-PPT certificate and finite-parameter `BDD` recovery bounds for both
@@ -134,7 +134,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
 open Module ProbabilityTheory Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime ZLattice
 open scoped BigOperators ENNReal NNReal _root_.Matrix RealInnerProductSpace
-open scoped BDDInput IntTable RatTable QAdicLiftInput LinearSystemInput LinearSolveResult
+open scoped BDDInput IntTable RatTable LinearSystemInput LinearSolveResult
 
 /-! ### 1. Primal `ℤ`-Basis of `intLattice B` and Dual-Lattice `dualSecret` Bridge -/
 
@@ -504,25 +504,6 @@ private theorem map_shift_discreteLWESample {n q : ℕ} [NeZero q]
   simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   ring
 
-private theorem closeTo_eval_replicate_sampleModNat_zmod (n width q : ℕ) [NeZero q] :
-    CloseTo
-      ((PMF.uniformOfFintype (Fin n → ZMod q)).map fun u => List.ofFn fun j => (u j).val)
-      (ProbComp.eval (OracleComp.replicate n (ProbComp.sampleModNat width q)))
-      ((n : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)) := by
-  have h1 := (closeTo_uniform_sampleModNat width q).map (ZMod.val : ZMod q → ℕ)
-  have hrhs : ((ProbComp.eval (ProbComp.sampleModNat width q)).map
-      (Nat.cast : ℕ → ZMod q)).map ZMod.val =
-      ProbComp.eval (ProbComp.sampleModNat width q) := by
-    rw [PMF.map_comp]
-    conv_rhs => rw [← PMF.map_id (ProbComp.eval (ProbComp.sampleModNat width q))]
-    refine PMF.map_congr_on_support _ _ _ fun x hx => ?_
-    simp only [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hx
-    obtain ⟨b, -, rfl⟩ := hx
-    simp [ZMod.val_natCast]
-  rw [hrhs] at h1
-  have hrep := CloseTo.iid_replicate h1 n
-  rwa [← map_pi_ofFn_eq_map_iid, PMF.pi_uniformOfFintype] at hrep
-
 private theorem exact_rerand_succProb_le {n m q : ℕ} [NeZero q]
     (s : Fin n → ZMod q) (χ : PMF (ZMod q)) (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
     ((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
@@ -584,15 +565,16 @@ theorem succProb_rerandomizeLWESolver_ge {n m q width : ℕ} [NeZero q]
   have hreal_eq : (PMF.pi fun _ : Fin m => discreteLWESample q s χ).bind (fun X =>
         ProbComp.eval (rerandomizeLWESolver n q width W
           (List.ofFn fun i => lweSampleToList (X i)))) =
-      (ProbComp.eval (OracleComp.replicate n (ProbComp.sampleModNat width q))).bind cont := by
-    simp only [rerandomizeLWESolver, cont, ProbComp.eval_bind, ProbComp.eval_pure]
+      (ProbComp.eval (OracleComp.replicate n (ProbComp.sampleModIndex width q))).bind cont := by
+    simp only [rerandomizeLWESolver, cont, ProbComp.eval_bind, ProbComp.eval_pure,
+      ← sampleModIndex_eq_sampleModNat width (NeZero.pos q)]
     rw [PMF.bind_comm]
     congr 1
-  have hclose := ((closeTo_eval_replicate_sampleModNat_zmod n width q).bind_left cont).mono
+  have hclose := ((closeTo_replicate_sampleModIndex n width q).bind_left cont).mono
     (δ := ENNReal.ofReal ((n : ℝ) * (q : ℝ) / (2 : ℝ) ^ width)) (by
-      rw [mul_div_assoc, ENNReal.ofReal_mul (Nat.cast_nonneg n), ENNReal.ofReal_natCast,
-        ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
-        ENNReal.ofReal_pow two_pos.le, ENNReal.ofReal_ofNat])
+      rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_mul (Nat.cast_nonneg n),
+        ENNReal.ofReal_pow two_pos.le]
+      norm_cast)
   have hdiff := hclose.abs_toReal_sub_le (by positivity)
     {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s j}
   have hexact := ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
@@ -604,11 +586,11 @@ theorem succProb_rerandomizeLWESolver_ge {n m q width : ℕ} [NeZero q]
           (ProbComp.eval (W (shiftLWESamples q (List.ofFn fun j => (u j).val)
             (List.ofFn fun i => lweSampleToList (X i))))).map fun guess =>
               List.ofFn fun j : Fin n => guess.getD j.val 0 - ((u j).val : ℤ) := by
-    refine (PMF.bind_map _ _ _).trans (congrArg _ (funext fun u => ?_))
+    rw [PMF.bind_map]
+    refine congrArg _ (funext fun u => ?_)
     dsimp only [Function.comp_def, cont]
     refine congrArg _ (funext fun X => congrArg (PMF.map · _) (funext fun guess => ?_))
-    refine List.ext_getElem (by simp) fun j hj _ => ?_
-    simp [show j < n by simpa using hj]
+    exact List.ext_getElem (by simp) fun j hj _ => by simp [show j < n by simpa using hj]
   rw [hreal_eq]
   rw [hid_eq] at hdiff
   linarith [(abs_le.mp hdiff).2]
@@ -754,20 +736,6 @@ theorem abs_transpose_mulVec_le {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (e : 
   rw [← hinner, mul_comm]
   exact abs_real_inner_le_norm (WithLp.toLp 2 e) (intCol B j)
 
-/-- Any round count `K` satisfying `2 * M * d < q ^ K` (with `‖intCol B j‖ ≤ M` and `‖e‖ ≤ d`)
-discharges `QAdicLift`'s final-rounding smallness premise for `(intLattice B)*`. -/
-theorem abs_transpose_mulVec_div_pow_lt_half {n q K : ℕ} (hq : 0 < q)
-    (B : Matrix (Fin n) (Fin n) ℤ) (e : Fin n → ℝ) {M d : ℝ}
-    (hM : ∀ j, ‖intCol B j‖ ≤ M) (he : ‖WithLp.toLp 2 e‖ ≤ d)
-    (hK : 2 * M * d < (q : ℝ) ^ K) (j : Fin n) :
-    |((matR B)ᵀ *ᵥ e) j| / (q : ℝ) ^ K < 1 / 2 := by
-  have hqK : (0 : ℝ) < (q : ℝ) ^ K := pow_pos (Nat.cast_pos.mpr hq) K
-  have hprod : |((matR B)ᵀ *ᵥ e) j| ≤ M * d :=
-    (abs_transpose_mulVec_le B e j).trans
-      (mul_le_mul (hM j) he (norm_nonneg _) ((norm_nonneg _).trans (hM j)))
-  rw [div_lt_div_iff₀ hqK two_pos]
-  linarith
-
 private theorem col_norm_sq_le_intTableFrobSq {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (j : Fin n) :
     ‖intCol B j‖ ^ 2 ≤ (intTableFrobSq (RowTable.ofMatrix B) : ℝ) := by
   have hfrob : intTableFrobSq (RowTable.ofMatrix B) =
@@ -828,6 +796,8 @@ def bddFromLWE (q m : ℕ) (samp : List ℚ → ProbComp (List ℕ × ℕ))
 /-! ### 5. Unconditional Strict-PPT Certificates -/
 
 section PPTCertificates
+
+open scoped QAdicLiftInput
 
 attribute [local irreducible] encRat encIntBin encNat encUnary
   IntTable.enc RatTable.enc BDDInput.enc QAdicLiftInput.enc
