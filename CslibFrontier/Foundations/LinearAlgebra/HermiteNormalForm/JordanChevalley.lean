@@ -12,6 +12,7 @@ public import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
 
 import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.JordanCanonicalForm
 import Mathlib.Dynamics.Newton
+import Mathlib.LinearAlgebra.Eigenspace.Minpoly
 import Mathlib.LinearAlgebra.Eigenspace.Semisimple
 
 /-!
@@ -234,26 +235,16 @@ theorem jordan_chevalley_exists_poly
   have hP_sep : P_sep.Separable :=
     (Polynomial.separable_prod_X_sub_C_iff' (f := id)).mpr (Set.injOn_id _)
   have hchar_dvd : A.charpoly ∣ P_sep ^ n := by
-    rw [hsplit.eq_prod_roots_of_monic (Matrix.charpoly_monic A)]
-    have hprod_dvd : (A.charpoly.roots.map fun μ => Polynomial.X - Polynomial.C μ).prod ∣
-        P_sep ^ A.charpoly.roots.card := by
-      have hgen : ∀ s : Multiset K, (∀ μ ∈ s, μ ∈ R_set) →
-          (s.map fun μ => Polynomial.X - Polynomial.C μ).prod ∣ P_sep ^ s.card := by
-        intro s
-        induction s using Multiset.induction with
-        | empty => simp
-        | cons μ t ih =>
-          intro hmem
-          rw [Multiset.map_cons, Multiset.prod_cons, Multiset.card_cons, pow_succ']
-          exact mul_dvd_mul
-            (Finset.dvd_prod_of_mem _ (hmem μ (Multiset.mem_cons_self μ t)))
-            (ih fun ν hν => hmem ν (Multiset.mem_cons_of_mem hν))
-      exact hgen A.charpoly.roots fun μ hμ => Multiset.mem_toFinset.mpr hμ
-    have hcard_le : A.charpoly.roots.card ≤ n := by
-      calc A.charpoly.roots.card
-          ≤ A.charpoly.natDegree := Polynomial.card_roots' A.charpoly
-        _ = n := by simp [Matrix.charpoly_natDegree_eq_dim]
-    exact hprod_dvd.trans (pow_dvd_pow P_sep hcard_le)
+    rw [hsplit.eq_prod_roots_of_monic (Matrix.charpoly_monic A),
+      Polynomial.prod_multiset_root_eq_finset_root]
+    dsimp only [P_sep, R_set]
+    rw [← Finset.prod_pow]
+    refine Finset.prod_dvd_prod_of_dvd _ _ fun μ _ => pow_dvd_pow _ ?_
+    calc A.charpoly.rootMultiplicity μ
+        = A.charpoly.roots.count μ := (Polynomial.count_roots A.charpoly).symm
+      _ ≤ A.charpoly.roots.card := Multiset.count_le_card μ A.charpoly.roots
+      _ ≤ A.charpoly.natDegree := Polynomial.card_roots' A.charpoly
+      _ = n := by simp [Matrix.charpoly_natDegree_eq_dim]
   have hmin_dvd : minpoly K A ∣ P_sep ^ n := (Matrix.minpoly_dvd_charpoly A).trans hchar_dvd
   -- Apply Mathlib's Newton–Raphson lifting inside the commutative subalgebra `K[A]`.
   let AA : Algebra.adjoin K ({A} : Set _) := ⟨A, Algebra.self_mem_adjoin_singleton K A⟩
@@ -306,44 +297,22 @@ theorem jordan_chevalley_exists_poly
   obtain ⟨P, hP0, hPA⟩ : ∃ P : Polynomial K, P.coeff 0 = 0 ∧ Polynomial.aeval A P = S := by
     by_cases hc : (minpoly K A).coeff 0 = 0
     · refine ⟨P₀, ?_, hP₀⟩
-      have hX_dvd_min : Polynomial.X ∣ minpoly K A := Polynomial.X_dvd_iff.mpr hc
-      rcases hX_dvd_min with ⟨M, hM⟩
-      have hMne : M ≠ 0 := fun hm =>
-        (minpoly.monic (Matrix.isIntegral A)).ne_zero (by rw [hM, hm, mul_zero])
-      have hM_ne : Polynomial.aeval A M ≠ 0 := fun h0 => by
-        have hle := Polynomial.natDegree_le_of_dvd (minpoly.dvd K A h0) hMne
-        rw [hM, Polynomial.natDegree_X_mul hMne] at hle
-        omega
-      -- Pick a nonzero column `v` of `M(A)`, which satisfies `A *ᵥ v = 0`.
-      have hv_ex : ∃ v : Fin n → K, v ≠ 0 ∧ A.mulVec v = 0 := by
-        have hex : ∃ i j : Fin n, Polynomial.aeval A M i j ≠ 0 := by
-          by_contra hall
-          push Not at hall
-          exact hM_ne (Matrix.ext fun i j => hall i j)
-        rcases hex with ⟨i, j, hij⟩
-        refine ⟨fun r => Polynomial.aeval A M r j, fun hv0 => hij (congrFun hv0 i), ?_⟩
-        ext r
-        have hAM : A * Polynomial.aeval A M = 0 := by
-          have h1 := minpoly.aeval K A
-          rw [hM, map_mul, Polynomial.aeval_X] at h1
-          exact h1
-        have h1 := congrFun (congrFun hAM r) j
-        simpa only [Matrix.mul_apply, Matrix.mulVec, dotProduct, Matrix.zero_apply,
-          Pi.zero_apply] using h1
-      rcases hv_ex with ⟨v, hv_ne, hAv⟩
-      have hX_dvd_sub : Polynomial.X ∣ P₀ - Polynomial.C (P₀.coeff 0) :=
-        Polynomial.X_dvd_iff.mpr (by simp)
-      rcases hX_dvd_sub with ⟨R, hR⟩
-      have hP₀_eq : P₀ = Polynomial.C (P₀.coeff 0) + R * Polynomial.X := by linear_combination hR
-      have hSv : S.mulVec v = (P₀.coeff 0) • v := by
-        conv_lhs => rw [← hP₀, hP₀_eq]
-        rw [map_add, map_mul, Polynomial.aeval_C, Polynomial.aeval_X,
-          Algebra.algebraMap_eq_smul_one, Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
-          ← Matrix.mulVec_mulVec, hAv, Matrix.mulVec_zero, add_zero]
-      have hNv : N.mulVec v = (-P₀.coeff 0) • v := by
-        simp only [N, Matrix.sub_mulVec, hAv, hSv, zero_sub, neg_smul]
+      have hroot : (minpoly K A.mulVecLin).IsRoot 0 := by
+        rw [Matrix.minpoly_mulVecLin, Polynomial.IsRoot, ← Polynomial.coeff_zero_eq_eval_zero, hc]
+      obtain ⟨v, hv⟩ := (Module.End.hasEigenvalue_of_isRoot hroot).exists_hasEigenvector
+      have hAv : Matrix.toLinAlgEquiv' A v = 0 := by
+        simpa only [Matrix.toLinAlgEquiv'_apply, Matrix.mulVecLin_apply, zero_smul] using
+          hv.apply_eq_smul
+      have hSv : Matrix.toLinAlgEquiv' S v = P₀.coeff 0 • v := by
+        have h := Module.End.aeval_apply_of_hasEigenvector (p := P₀) hv
+        change Polynomial.aeval ((Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).toAlgHom A) P₀ v =
+          P₀.eval 0 • v at h
+        rw [Polynomial.aeval_algHom_apply, hP₀, ← Polynomial.coeff_zero_eq_eval_zero] at h
+        exact h
+      have hNv : Matrix.toLinAlgEquiv' N v = (-P₀.coeff 0) • v := by
+        simp only [N, map_sub, LinearMap.sub_apply, hAv, hSv, zero_sub, neg_smul]
       have heig : Module.End.HasEigenvalue (Matrix.toLinAlgEquiv' N) (-P₀.coeff 0) :=
-        Module.End.hasEigenvalue_of_hasEigenvector ⟨Module.End.mem_eigenspace_iff.mpr hNv, hv_ne⟩
+        Module.End.hasEigenvalue_of_hasEigenvector ⟨Module.End.mem_eigenspace_iff.mpr hNv, hv.2⟩
       have hN_end_nil : IsNilpotent (Matrix.toLinAlgEquiv' N : Module.End K (Fin n → K)) :=
         hN_nil.map (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).toRingHom
       exact neg_eq_zero.mp (heig.isNilpotent_of_isNilpotent hN_end_nil).eq_zero
