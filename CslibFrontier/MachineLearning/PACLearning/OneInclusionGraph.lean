@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Data.Fintype.Pi
-import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
-import Mathlib.Tactic.Ring
 
 /-!
 # The One-Inclusion Graph Predictor and Transductive Error Bound
@@ -42,6 +37,7 @@ realizes on the `m + 1` observed and test points):
 4. **Expected generalization error and `O(d / (ε δ))` PAC learning**
    (`lintegral_error_oneInclusionLearner_le`, `isPACLearnerFor_oneInclusionLearner`,
    `sampleComplexity_realizableDistributions_le_div_vcDim`):
+   on countable domains with measurable singletons (`[Countable α] [MeasurableSingletonClass α]`),
    by exchangeability of `D ^ (m + 1)`, `oneInclusionLearner C` achieves expected true error at
    most `d / (m + 1)` (with exact constant `1` and no logarithmic factors), yielding an `(ε, δ)`-PAC
    learner whenever `d ≤ ε δ (m + 1)`. At fixed confidence `δ`, this achieves the optimal `O(d / ε)`
@@ -65,7 +61,8 @@ realizes on the `m + 1` observed and test points):
   exact sample-consistency on realizable training data and unanimous-extension characterization.
 - `card_leaveOneOut_mistakes_le`: on any realizable `(m + 1)`-sample, `oneInclusionLearner C` errs
   on at most `d` of the `m + 1` leave-one-out folds.
-- `lintegral_error_oneInclusionLearner_le`: `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`.
+- `lintegral_error_oneInclusionLearner_le`: `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`
+  on countable domains with measurable singletons.
 - `isPACLearnerFor_oneInclusionLearner`, `sampleComplexity_realizableDistributions_le_div_vcDim`:
   realizable `(ε, δ)`-PAC learning for `d ≤ ε δ (m + 1)` and sample complexity at most
   `⌈vcDim C / (ε δ)⌉₊` on countable domains with measurable singletons.
@@ -501,36 +498,33 @@ private theorem mul_lintegral_error_oneInclusionLearner_le {C : ConceptClass α 
           exact_mod_cast card_leaveOneOut_mistakes_le hC hZ
     _ = d := by rw [lintegral_const, measure_univ, mul_one]
 
-/-- **Haussler–Littlestone–Warmuth Expected Error Bound**
-[HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no finite set of
-more than `d` points, `oneInclusionLearner C` is jointly measurable, and `D` is realizable by `C`,
-then on `m` i.i.d. examples from `D`, `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`. -/
-theorem lintegral_error_oneInclusionLearner_le {C : ConceptClass α Bool} {d m : ℕ}
+/-- **Haussler–Littlestone–Warmuth Expected Error Bound** on a countable domain with measurable
+singletons [HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no
+finite set of more than `d` points and `D` is realizable by `C`, then on `m` i.i.d. examples from
+`D`, `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`. -/
+theorem lintegral_error_oneInclusionLearner_le [Countable α] [MeasurableSingletonClass α]
+    {C : ConceptClass α Bool} {d m : ℕ}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
-    (hmeas : Measurable fun p : LabeledSample α Bool m × α => oneInclusionLearner C p.1 p.2)
     {D : Measure (α × Bool)} [IsProbabilityMeasure D] (hD : IsRealizableBy D C) :
     ∫⁻ S, error D (oneInclusionLearner C S) ∂Measure.pi (fun _ : Fin m => D) ≤
       (d : ℝ≥0∞) / (m + 1) := by
   rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by simp)), mul_comm]
-  exact mul_lintegral_error_oneInclusionLearner_le hC hmeas hD
+  exact mul_lintegral_error_oneInclusionLearner_le hC (measurable_of_countable _) hD
 
-/-- **Haussler–Littlestone–Warmuth PAC Sample-Size Theorem**
-[HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no finite set of
-more than `d` points and `oneInclusionLearner C` is jointly measurable at sample size `m`, then
-`oneInclusionLearner C` is an `(ε, δ)`-PAC learner over `realizableDistributions C` whenever
-`d ≤ ε δ (m + 1)`. -/
-theorem isPACLearnerFor_oneInclusionLearner {C : ConceptClass α Bool} {d m : ℕ}
+/-- **Haussler–Littlestone–Warmuth PAC Sample-Size Theorem** on a countable domain with measurable
+singletons [HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no
+finite set of more than `d` points, then `oneInclusionLearner C` is an `(ε, δ)`-PAC learner over
+`realizableDistributions C` whenever `d ≤ ε δ (m + 1)`. -/
+theorem isPACLearnerFor_oneInclusionLearner [Countable α] [MeasurableSingletonClass α]
+    {C : ConceptClass α Bool} {d m : ℕ}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
-    (hmeas : Measurable fun p : LabeledSample α Bool m × α => oneInclusionLearner C p.1 p.2)
     {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hm : (d : ℝ≥0) ≤ ε.val * δ.val * (m + 1)) :
     IsPACLearnerFor m ε δ C (realizableDistributions C) := by
   refine ⟨oneInclusionLearner C, fun D _ hD => ?_⟩
   rw [IsRealizableBy.optimalError_eq_zero hD, zero_add]
   have hε : (ε.val : ℝ≥0∞) ≠ 0 := by simpa using ε.property.1.ne'
   have hmeas_err : Measurable fun S : LabeledSample α Bool m => error D (oneInclusionLearner C S) :=
-    measurable_measure_prodMk_left (measurableSet_eq_fun
-      (hmeas.comp (measurable_fst.prodMk (measurable_fst.comp measurable_snd)))
-      (measurable_snd.comp measurable_snd)).compl
+    measurable_of_countable _
   calc Measure.pi (fun _ : Fin m => D)
           {S | (ε.val : ℝ≥0∞) < error D (oneInclusionLearner C S)}
       ≤ Measure.pi (fun _ : Fin m => D)
@@ -539,7 +533,7 @@ theorem isPACLearnerFor_oneInclusionLearner {C : ConceptClass α Bool} {d m : �
     _ ≤ (∫⁻ S, error D (oneInclusionLearner C S) ∂Measure.pi (fun _ : Fin m => D)) / ε.val :=
         meas_ge_le_lintegral_div hmeas_err.aemeasurable hε ENNReal.coe_ne_top
     _ ≤ ((d : ℝ≥0∞) / (m + 1)) / ε.val :=
-        ENNReal.div_le_div_right (lintegral_error_oneInclusionLearner_le hC hmeas hD) _
+        ENNReal.div_le_div_right (lintegral_error_oneInclusionLearner_le hC hD) _
     _ ≤ δ.val := by
         rw [ENNReal.div_le_iff hε ENNReal.coe_ne_top,
           ENNReal.div_le_iff (by positivity) (by simp)]
@@ -555,8 +549,7 @@ theorem sampleComplexity_realizableDistributions_le_div_vcDim
     (hC : HasFiniteVCDim C) (ε δ : Set.Ioo (0 : ℝ≥0) 1) :
     sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ≤
       ⌈(vcDim C : ℝ≥0) / (ε.val * δ.val)⌉₊ := by
-  refine Nat.sInf_le <| isPACLearnerFor_oneInclusionLearner (fun _ hW => hW.card_le_vcDim hC)
-    (measurable_of_countable _) ?_
+  refine Nat.sInf_le <| isPACLearnerFor_oneInclusionLearner (fun _ hW => hW.card_le_vcDim hC) ?_
   have h := Nat.le_ceil ((vcDim C : ℝ≥0) / (ε.val * δ.val))
   rw [div_le_iff₀' (mul_pos ε.property.1 δ.property.1)] at h
   exact h.trans (mul_le_mul_of_nonneg_left le_self_add (by positivity))
