@@ -283,7 +283,7 @@ structure ValPermLayout (w totalBits : ℕ) (e : ValPermEnv) (s : Memory.State) 
 private theorem slotDecodeLayout_w_bounds {w totalBits : ℕ} {dec : SlotDecodeCfg} {s : Memory.State}
     (hdl : SlotDecodeLayout w totalBits dec s) :
     0 < w ∧ 2 < 2 ^ w ∧ w < 2 ^ w ∧ 0 < totalBits :=
-  ⟨Nat.lt_of_lt_of_le (by decide : 0 < 5) hdl.five_le_w, rootPool_two_lt_pow hdl.pool_valid,
+  ⟨lt_of_lt_of_le hdl.descFieldBits_pos hdl.descFieldBits_le, rootPool_two_lt_pow hdl.pool_valid,
     Nat.lt_two_pow_self, Nat.lt_of_le_of_lt (Nat.zero_le _) hdl.pool_valid.hval_pos⟩
 
 /-- Preserve `ValPermLayout` across any state with frontier at least `s.frontier`. -/
@@ -419,22 +419,25 @@ private theorem poolSlotValid_and_decode_congr {p : RootPoolEnv} {u1 s : ℕ} {m
     PoolSlotValid p u1 s mem' ∧
       decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
   obtain ⟨hs_tc, hsl_tc, hslab, htail⟩ := hpv
-  have hj := Nat.lt_succ_of_le (Nat.div_le_div_right (c := p.slabSize) hs_tc)
+  have hj : s / p.slabSize < maxRootSlabs p := by
+    rw [maxRootSlabs, max_eq_left hss]
+    exact Nat.lt_succ_of_le (Nat.div_le_div_right hs_tc)
   have hqb := hdir _ (dir_slabCnt_lt_poolDirFields hru)
   have hoff_eq : decodePoolSlotOff p u1 s mem' = decodePoolSlotOff p u1 s mem := by
     dsimp only [decodePoolSlotOff, poolSlotOf]
     rw [hqb]
     by_cases hlt : s < readDirField p mem (dirSlabCntIdx u1) * p.slabSize
-    · rw [ite_eq_left hlt, ite_eq_left hlt, hdir _ (dirRootSlabIdx_lt hss hru hj)]
-    · rw [ite_eq_right hlt, ite_eq_right hlt, hdir _ (dirRootTailIdx_lt hss hru (htail hlt).1)]
+    · rw [ite_eq_left hlt, ite_eq_left hlt, hdir _ (dirRootSlabIdx_lt_poolDirFields hru hj)]
+    · rw [ite_eq_right hlt, ite_eq_right hlt,
+        hdir _ (dirRootTailPosIdx_lt_poolDirFields hru (htail hlt).1)]
   refine ⟨?_, hoff_eq⟩
   dsimp only [PoolSlotValid]
   rw [hqb]
   refine ⟨hs_tc, hsl_tc, fun hlt => ?_, fun hlt => ?_⟩
-  · rw [hdir _ (dirRootSlabIdx_lt hss hru hj)]
+  · rw [hdir _ (dirRootSlabIdx_lt_poolDirFields hru hj)]
     exact hslab hlt
   · obtain ⟨hord, ht_lt⟩ := htail hlt
-    rw [hdir _ (dirRootTailIdx_lt hss hru hord)]
+    rw [hdir _ (dirRootTailPosIdx_lt_poolDirFields hru hord)]
     exact ⟨hord, ht_lt⟩
 
 private theorem levelDescPure_eq_of_desc {dec : SlotDecodeCfg} {mem mem' : ℕ → ℕ}
