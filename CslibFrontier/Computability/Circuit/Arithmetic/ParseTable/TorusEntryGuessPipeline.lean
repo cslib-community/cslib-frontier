@@ -61,7 +61,6 @@ theorem exists_torusEntry_guess_pipeline :
     let post := fun z : Data (2 + (11 + r)) => ∀ j, j < dst ∨ dst + S ≤ j → z.mem j = x.mem j
     x.regs (FrameHeader.ptr (11 + r)) = addr →
     Block.HoldsList (addr + 3) [dst, table, n] x.mem →
-    Fits w (addr + 3 + 2) → Fits w (dst + 1 + n) →
     table + 2 * n ≤ dst → Loop.Table x.mem table pins →
     (∀ a, Pin.read a ∈ pins → a < dst ∨ dst + n < a) →
     choiceCount pins = R →
@@ -80,10 +79,12 @@ theorem exists_torusEntry_guess_pipeline :
   let g : Fin 11 ↪ Fin (11 + r) := ⟨Fin.castAdd r, Fin.castAdd_injective ..⟩
   let b : Fin r ↪ Fin (11 + r) := ⟨Fin.natAdd 11, Fin.natAdd_injective ..⟩
   refine ⟨r, (code 3 g).seq (pipe b 6), Fin.natAdd 2 (b out), T, sd, se, U, ht, hs, he, hu, ?_⟩
-  intro w addr dst table cfg R pins x entry n S post hp header hf room sep ht read count image
+  intro w addr dst table cfg R pins x entry n S post hp header sep ht read count image
     below ptr safe stored space
   subst R
-  refine law_and_depth_seq g pins x hp header hf room sep ht read (pipe b 6) post
+  refine law_and_depth_seq g pins x hp header
+    (space.of_le (by omega)) (space.of_le (by unfold S entryReservation; omega))
+    sep ht read (pipe b 6) post
     (fun z => decide (z.regs (Fin.natAdd 2 (b out)) = 1))
     (fun bits => (entry bits).raw.accepts) ?_
   intro bits y hy fy
