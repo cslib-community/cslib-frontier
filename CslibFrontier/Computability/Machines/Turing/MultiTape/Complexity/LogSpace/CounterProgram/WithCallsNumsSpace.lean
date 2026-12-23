@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCalls
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsNums
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Tactic.Space
 
@@ -43,18 +41,11 @@ such passes. Pairing and unpairing use the binary arithmetic and the floor squar
   `inSpace_of_pair`, `inSpace_of_unpair`: primitives that compute them are in space.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.CounterProgram.WithCalls.Nums
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
-
-private theorem length_encNat_eq (n : ℕ) : (encNat n).length = n.size := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-
-private theorem idNat : ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat
-    (fun n => (encNat n).length) :=
-  of_inO (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl)
 
 /-! ### Primitives of the arguments -/
 
@@ -64,13 +55,10 @@ theorem inSpace_of_args {α : Type} {q : Prim} {G : List ℕ → ℕ}
     (hG : ComputableInSpaceWithOutput G (encList encNat) encNat fun l => (encList encNat l).length)
     (hq : ∀ z, q.f z = G z.1) (encA : α ↪ List Bool) : q.InSpace encA := by
   unfold Prim.InSpace
-  have h := hG.comp_logSpace (f := fun z : List ℕ × α => z.1)
-    (ComputableInLogSpace.fst (encList encNat) encA)
   simp only [hq]
-  exact h.weaken ⟨3, fun z => by
-    have := log2_length_encProd_le (encList encNat) encA z
-    dsimp only
-    omega⟩
+  exact hG.comp_logSpace_context (S := fun a => Nat.log2 (encA a).length)
+    (ComputableInLogSpace.fst (encList encNat) encA) (.of_le fun _ => Nat.le_add_right _ _)
+    fun _ => le_rfl
 
 /-- A primitive that is a function of its first two arguments, computed in space linear in
 them, is computed on the words of every encoding. -/
@@ -79,20 +67,15 @@ theorem inSpace_of_two {α : Type} {q : Prim} {F : ℕ × ℕ → ℕ}
       fun p => (encProd encNat encNat p).length)
     (hq : ∀ z, q.f z = F (z.1.getD 0 0, z.1.getD 1 0)) (encA : α ↪ List Bool) :
     q.InSpace encA := by
-  have hid : ComputableInSpaceWithOutput (fun l : List ℕ => l) (encList encNat) (encList encNat)
-      fun l => (encList encNat l).length :=
-    of_inO (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl)
-  exact inSpace_of_args (budget_comp_linear hF (budget_prod (budget_getD hid (budget_const 0))
-    (budget_getD hid (budget_const 1)))) hq encA
+  exact inSpace_of_args (budget_comp_linear hF (budget_prod
+    (budget_getD (budget_id (.refl _)) (budget_const 0))
+    (budget_getD (budget_id (.refl _)) (budget_const 1)))) hq encA
 
 /-! ### Pairing -/
 
-/-- The budget of a function of two numbers: their encoded pair. -/
-abbrev pairBudget : ℕ × ℕ → ℕ := fun p => (encProd encNat encNat p).length
-
 /-- Pairing in space linear in the two numbers. -/
 theorem pair_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-    (encProd encNat encNat) encNat pairBudget := by
+    (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   have h1 := fst encNat encNat
   have h2 := snd encNat encNat
   convert budget_ite (budget_natLt h1 h2) (budget_natAdd (budget_natMul h2 h2) h1)
@@ -103,7 +86,7 @@ theorem pair_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Nat.pa
 /-- A component of unpairing, chosen by the second number, in linear space. -/
 theorem unpair_inSpace : ComputableInSpaceWithOutput
     (fun p : ℕ × ℕ => if p.2 = 0 then (Nat.unpair p.1).1 else (Nat.unpair p.1).2)
-    (encProd encNat encNat) encNat pairBudget := by
+    (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   have h1 := fst encNat encNat
   have h2 := snd encNat encNat
   have hs := budget_comp_linear natSqrt h1
@@ -115,14 +98,14 @@ theorem unpair_inSpace : ComputableInSpaceWithOutput
   simp only [Nat.unpair, decide_eq_true_eq]
   split_ifs <;> rfl
 
-/-- **A pairing primitive is computed in linear space**: one whose value is `Nat.pair` of its
+/-- **A pairing primitive is in space** (`Prim.InSpace`): one whose value is `Nat.pair` of its
 first two arguments. -/
 theorem inSpace_of_pair {α : Type} {q : Prim}
     (hq : ∀ z, q.f z = Nat.pair (z.1.getD 0 0) (z.1.getD 1 0)) (encA : α ↪ List Bool) :
     q.InSpace encA :=
   inSpace_of_two pair_inSpace hq encA
 
-/-- **An unpairing primitive is computed in linear space**: one whose value is the first
+/-- **An unpairing primitive is in space** (`Prim.InSpace`): one whose value is the first
 component of `Nat.unpair` of its first argument if its second argument is `0`, and else the
 second component. -/
 theorem inSpace_of_unpair {α : Type} {q : Prim}
@@ -133,9 +116,6 @@ theorem inSpace_of_unpair {α : Type} {q : Prim}
 
 /-! ### The code of a number -/
 
-private theorem size_eq_div {v : ℕ} (hv : v ≠ 0) : Nat.size v = Nat.size (v / 2) + 1 := by
-  conv_lhs => rw [← Nat.bit_bodd_div2 v]
-  rw [Nat.size_bit (by rwa [Nat.bit_bodd_div2]), Nat.div2_val]
 
 
 private theorem size_lt_four_pow {a k : ℕ} (h : a < 4 ^ k) : a.size ≤ 2 * k :=
@@ -156,7 +136,7 @@ private theorem codeStep_iterate (v acc p : ℕ) :
   | _ v ih =>
     rcases Nat.eq_zero_or_pos v with rfl | hv
     · simp [code_zero]
-    · rw [size_eq_div hv.ne', Function.iterate_succ_apply]
+    · rw [(Nat.size_div_two_add_one hv.ne').symm, Function.iterate_succ_apply]
       simp only [codeStep]
       rw [ih (v / 2) (by omega), code_pos hv.ne']
       ring
@@ -181,13 +161,14 @@ theorem code_inSpace :
   have hit : ComputableInSpaceWithOutput (fun v => codeStep^[Nat.size v] (v, 0, 1)) encNat
       (encProd encNat (encProd encNat encNat)) fun v => (encNat v).length :=
     budget_iterate (B := fun v => 8 * ((encNat v).length + 1)) natSize
-      (budget_prod idNat (budget_prod (budget_const 0) (budget_const 1))) (by space [codeStep])
+      (budget_prod (budget_id (.refl _)) (budget_prod (budget_const 0) (budget_const 1)))
+      (by space [codeStep])
       (fun v k hk => by
         obtain ⟨h1, h2, h3⟩ := codeStep_bound v k
         have e1 : (v / 2 ^ k).size ≤ v.size := Nat.size_le_size (Nat.div_le_self _ _)
         have e2 := size_lt_four_pow h2
         have e3 := size_four_pow k
-        simp only [length_encProd, length_encNat_eq, h1, h3]
+        simp only [length_encProd, length_encNat_eq_size, h1, h3]
         omega)
       (linear_mul 8)
   convert fst' (snd' hit) using 1
@@ -197,12 +178,12 @@ theorem code_inSpace :
 
 /-- A number in front of an encoded list, in linear space. -/
 theorem cons_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => cons p.1 p.2)
-    (encProd encNat encNat) encNat pairBudget := by
+    (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   have h1 := fst encNat encNat
   have h2 := snd encNat encNat
   have hpow := budget_natPow_constBase 4 (budget_comp_linear natSize h1)
     (.of_le_linear 1 0 fun p => by
-      simp only [length_encProd, length_encNat_eq]
+      simp only [length_encProd, length_encNat_eq_size]
       omega)
   convert budget_natAdd (budget_comp_linear code_inSpace h1)
     (budget_natMul hpow (budget_natAdd (budget_const 1)
@@ -210,7 +191,7 @@ theorem cons_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => cons p
   funext p
   simp [cons]
 
-/-- **A `cons` primitive is computed in linear space**: one whose value is `cons` of its first
+/-- **A `cons` primitive is in space** (`Prim.InSpace`): one whose value is `cons` of its first
 two arguments. -/
 theorem inSpace_of_cons {α : Type} {q : Prim}
     (hq : ∀ z, q.f z = cons (z.1.getD 0 0) (z.1.getD 1 0)) (encA : α ↪ List Bool) :
@@ -294,7 +275,7 @@ private theorem hdRun_inSpace :
     encNat (encProd encNat (encProd encNat (encProd encNat encBool)))
     fun E => (encNat E).length :=
   budget_iterate (B := fun E => 16 * ((encNat E).length + 1)) (budget_natSucc natSize)
-    (budget_prod idNat (budget_prod (budget_const 0) (budget_prod (budget_const 1)
+    (budget_prod (budget_id (.refl _)) (budget_prod (budget_const 0) (budget_prod (budget_const 1)
       (budget_const false)))) (by space [hdStep])
     (fun E k hk => by
       obtain ⟨h1, h2, h3⟩ := hdStep_bound E k
@@ -303,7 +284,7 @@ private theorem hdRun_inSpace :
         Nat.size_le.mpr (by rw [pow_succ]; omega)
       have e2 : (hdStep^[k] (E, 0, 1, false)).2.1.size ≤ k + 1 :=
         (Nat.size_le_size h2.le).trans e3
-      simp only [length_encProd, length_encNat_eq, encBool_apply, List.length_singleton]
+      simp only [length_encProd, length_encNat_eq_size, encBool_apply, List.length_singleton]
       omega)
     (linear_mul 16)
 
@@ -331,10 +312,10 @@ private theorem drop_eq (j E : ℕ) : drop j E = tl^[j] E := by
 
 /-- An encoded list without its first `j` numbers in linear space. -/
 theorem drop_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => drop p.1 p.2)
-    (encProd encNat encNat) encNat pairBudget := by
+    (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   convert budget_iterate (B := fun p : ℕ × ℕ => (encNat p.2).length) (fst encNat encNat)
     (snd encNat encNat) tl_inSpace (fun p k _ => by
-      rw [length_encNat_eq, length_encNat_eq]
+      rw [length_encNat_eq_size, length_encNat_eq_size]
       refine Nat.size_le_size ?_
       clear * -
       induction k with
@@ -346,17 +327,17 @@ theorem drop_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => drop p
 
 /-- The number `j` of an encoded list in linear space. -/
 theorem nth_inSpace : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => nth p.1 p.2)
-    (encProd encNat encNat) encNat pairBudget :=
+    (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   budget_comp_linear hd_inSpace drop_inSpace
 
-/-- **A `drop` primitive is computed in linear space**: one whose value is `drop` of its first
+/-- **A `drop` primitive is in space** (`Prim.InSpace`): one whose value is `drop` of its first
 two arguments. -/
 theorem inSpace_of_drop {α : Type} {q : Prim}
     (hq : ∀ z, q.f z = drop (z.1.getD 0 0) (z.1.getD 1 0)) (encA : α ↪ List Bool) :
     q.InSpace encA :=
   inSpace_of_two drop_inSpace hq encA
 
-/-- **An `nth` primitive is computed in linear space**: one whose value is `nth` of its first
+/-- **An `nth` primitive is in space** (`Prim.InSpace`): one whose value is `nth` of its first
 two arguments. -/
 theorem inSpace_of_nth {α : Type} {q : Prim}
     (hq : ∀ z, q.f z = nth (z.1.getD 0 0) (z.1.getD 1 0)) (encA : α ↪ List Bool) :
