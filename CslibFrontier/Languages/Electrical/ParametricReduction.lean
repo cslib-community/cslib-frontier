@@ -170,21 +170,15 @@ private theorem eval_addParTerm (t : ParTerm) (P : ParPoly) (p : ℕ → ℝ) (z
       ring
 
 /-- A monomial at the point `pt z q`: the powers of `s = z`, then the parameters. -/
-private theorem prod_pt (z : ℂ) (q : ℕ → ℂ) : ∀ vs : List ℕ,
+private theorem prod_pt (z : ℂ) (q : ℕ → ℂ) (vs : List ℕ) :
     (vs.map (Electrical.ParamNetlist.pt z q)).prod =
-      z ^ (vs.count 0) * (((vs.filter (· != 0)).map (· - 1)).map q).prod
-  | [] => by simp
-  | v :: vs => by
-    cases v with
-    | zero =>
-      simp only [List.map_cons, List.prod_cons, prod_pt z q vs, List.count_cons_self,
-        List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, pow_succ]
-      simp only [Electrical.ParamNetlist.pt]
-      ring
-    | succ k =>
-      simp only [List.map_cons, List.prod_cons, prod_pt z q vs, List.filter_cons]
-      simp [Electrical.ParamNetlist.pt]
-      ring
+      z ^ (vs.count 0) * (((vs.filter (· != 0)).map (· - 1)).map q).prod := by
+  have h : Electrical.ParamNetlist.pt z q = fun v => if v = 0 then z else q (v - 1) := by
+    funext v
+    cases v <;> rfl
+  rw [h, List.prod_map_ite, List.map_const', List.prod_replicate, List.count_eq_length_filter,
+    List.map_map]
+  simp [Function.comp_def, bne, beq_eq_decide]
 
 /-- **`toParPoly` keeps the value**: the `ParPoly` at real parameter values `p` and `s = z` is the
 `SymPoly` at the point `(z, p)`. -/
