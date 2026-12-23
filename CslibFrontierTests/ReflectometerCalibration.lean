@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Languages.Electrical.ReflectometerCalibration
 import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Drift
-import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Tactic.Linarith
 
 /-! # Exact reflectometer calibration over the Gaussian rationals

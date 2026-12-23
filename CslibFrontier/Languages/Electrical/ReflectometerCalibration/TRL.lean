@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
-import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 

@@ -9,8 +9,6 @@ module
 
 import CslibFrontier.Languages.Electrical.Scattering
 import CslibFrontier.Languages.Electrical.ScatteringMargins
-import Mathlib.Algebra.QuadraticAlgebra.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Exact two-port scattering cascades and interval-arithmetic margin regressions
