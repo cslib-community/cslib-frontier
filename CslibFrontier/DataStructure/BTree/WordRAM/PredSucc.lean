@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.DataStructure.BTree.PredSucc
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
-import CslibFrontier.DataStructure.BTree.WordRAM.Lookup
+import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -27,6 +27,8 @@ with the loop of `lookupCode`, records the neighboring entry of that node as the
 descends; a candidate found lower in the tree replaces one found above it. Memory is unchanged.
 The result is returned in `rFound`, `rKey` and `rVal`, so the query key is overwritten.
 
+Both programs are instances of one descent, so their specifications share one proof.
+
 ## Main definitions
 
 * `Cslib.DataStructure.BTree.WordRAM.predCode`, `Cslib.DataStructure.BTree.WordRAM.succCode`:
@@ -37,11 +39,6 @@ The result is returned in `rFound`, `rKey` and `rVal`, so the query key is overw
 
 ## Main results
 
-* `Cslib.DataStructure.BTree.WordRAM.pred?_readTree_zero`,
-  `Cslib.DataStructure.BTree.WordRAM.pred?_readTree_succ`,
-  `Cslib.DataStructure.BTree.WordRAM.succ?_readTree_zero`,
-  `Cslib.DataStructure.BTree.WordRAM.succ?_readTree_succ`: `BTree.pred?` and `BTree.succ?` at a
-  decoded node, in terms of the slot that separates its keys around the query.
 * `Cslib.DataStructure.BTree.WordRAM.predCode_spec`: `predCode` computes `BTree.pred? k tr` in at
   most `(16 * t + 27) * tr.height + 17` instructions.
 * `Cslib.DataStructure.BTree.WordRAM.succCode_spec`: `succCode` computes `BTree.succ? k tr` in at
@@ -52,6 +49,20 @@ The result is returned in `rFound`, `rKey` and `rVal`, so the query key is overw
 * `Cslib.DataStructure.BTree.WordRAM.predProgram_spec`,
   `Cslib.DataStructure.BTree.WordRAM.succProgram_spec`: halting specifications of the flat
   programs.
+* `Cslib.DataStructure.BTree.WordRAM.not_readsWidth_predCode`,
+  `Cslib.DataStructure.BTree.WordRAM.isRandFree_predCode`,
+  `Cslib.DataStructure.BTree.WordRAM.not_readsWidth_succCode`,
+  `Cslib.DataStructure.BTree.WordRAM.isRandFree_succCode`,
+  `Cslib.DataStructure.BTree.WordRAM.not_readsWidth_predProgram`,
+  `Cslib.DataStructure.BTree.WordRAM.isRandFree_predProgram`,
+  `Cslib.DataStructure.BTree.WordRAM.not_readsWidth_succProgram`,
+  `Cslib.DataStructure.BTree.WordRAM.isRandFree_succProgram`:
+  width-independence and determinism (`rand`-freedom) certificates.
+
+## References
+
+* [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*,
+  Section 18.2, Exercise 18.2-3][CLRS2009]
 -/
 
 public section
@@ -65,7 +76,7 @@ open Reg
 
 /-- At a sorted leaf whose first `slot` keys are below `k` and whose other keys are at least `k`,
 the strict predecessor of `k` is the entry before `slot`, if there is one. -/
-theorem pred?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
+private theorem pred?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     (hs : SortedNode 0 base t mem u) (hslot : slot ≤ numKeys base t mem u)
     (hlt : ∀ i < slot, keyAt base t mem u i < k)
     (hge : ∀ i, slot ≤ i → i < numKeys base t mem u → k ≤ keyAt base t mem u i) :
@@ -82,7 +93,7 @@ theorem pred?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     rcases Nat.lt_or_eq_of_le (Nat.le_sub_one_of_lt his) with h | h
     · exact (hs.keys_strict h (by omega)).le
     · exact h ▸ le_rfl
-  · rw [BTree.pred?_eq_of_isSortedAssoc hsort, SortedAssoc.pred?_eq_none_iff]
+  · simp only [BTree.pred?_eq_none_iff_of_isSortedAssoc hsort, BTree.mem_def]
     intro q hq
     obtain ⟨i, hi, rfl⟩ := (mem_toList_readTree_zero ..).mp hq
     exact hge i (by omega) hi
@@ -90,7 +101,7 @@ theorem pred?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
 /-- At a sorted interior node whose first `slot` keys are below `k` and whose other keys are at
 least `k`, the strict predecessor of `k` is that of child `slot`, and otherwise the entry before
 `slot`, if there is one. -/
-theorem pred?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
+private theorem pred?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     (hs : SortedNode (l + 1) base t mem u) (hslot : slot ≤ numKeys base t mem u)
     (hlt : ∀ i < slot, keyAt base t mem u i < k)
     (hge : ∀ i, slot ≤ i → i < numKeys base t mem u → k ≤ keyAt base t mem u i) :
@@ -122,7 +133,7 @@ theorem pred?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
   | none =>
     rw [Option.none_or]
     have hnone : ∀ q ∈ (readTree l base t mem (childAt base t mem u slot)).toList, k ≤ q.1 := by
-      rwa [BTree.pred?_eq_of_isSortedAssoc hsort_c, SortedAssoc.pred?_eq_none_iff] at hres
+      simpa only [BTree.pred?_eq_none_iff_of_isSortedAssoc hsort_c, BTree.mem_def] using hres
     split_ifs with h0
     · rw [BTree.pred?_eq_some_iff_of_isSortedAssoc hsort_u]
       refine ⟨(mem_toList_readTree_succ ..).mpr (Or.inl ⟨slot - 1, by omega, rfl⟩),
@@ -136,7 +147,7 @@ theorem pred?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
         · exact (hs.child_lt_key (Nat.le_sub_one_of_lt hjs) (by omega) hqj).le
         · exact absurd (hnone q hqj) (not_le.mpr hqk)
         · exact absurd (hbeyond hjs hj hqj) (not_lt.mpr hqk.le)
-    · rw [BTree.pred?_eq_of_isSortedAssoc hsort_u, SortedAssoc.pred?_eq_none_iff]
+    · simp only [BTree.pred?_eq_none_iff_of_isSortedAssoc hsort_u, BTree.mem_def]
       obtain rfl : slot = 0 := by omega
       intro q hq
       rcases (mem_toList_readTree_succ ..).mp hq with ⟨i, hi, rfl⟩ | ⟨j, hj, hqj⟩
@@ -147,8 +158,8 @@ theorem pred?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
 
 /-- At a sorted leaf whose first `slot` keys are at most `k` and whose other keys are above `k`,
 the strict successor of `k` is the entry at `slot`, if there is one. -/
-theorem succ?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
-    (hs : SortedNode 0 base t mem u) (hslot : slot ≤ numKeys base t mem u)
+private theorem succ?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
+    (hs : SortedNode 0 base t mem u)
     (hle : ∀ i < slot, keyAt base t mem u i ≤ k)
     (hgt : ∀ i, slot ≤ i → i < numKeys base t mem u → k < keyAt base t mem u i) :
     BTree.succ? k (readTree 0 base t mem u) =
@@ -165,7 +176,7 @@ theorem succ?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     rcases Nat.lt_or_eq_of_le his with h | h
     · exact (hs.keys_strict h hi).le
     · exact h ▸ le_rfl
-  · rw [BTree.succ?_eq_of_isSortedAssoc hsort, SortedAssoc.succ?_eq_none_iff]
+  · simp only [BTree.succ?_eq_none_iff_of_isSortedAssoc hsort, BTree.mem_def]
     intro q hq
     obtain ⟨i, hi, rfl⟩ := (mem_toList_readTree_zero ..).mp hq
     exact hle i (by omega)
@@ -173,7 +184,7 @@ theorem succ?_readTree_zero {base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
 /-- At a sorted interior node whose first `slot` keys are at most `k` and whose other keys are
 above `k`, the strict successor of `k` is that of child `slot`, and otherwise the entry at
 `slot`, if there is one. -/
-theorem succ?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
+private theorem succ?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     (hs : SortedNode (l + 1) base t mem u) (hslot : slot ≤ numKeys base t mem u)
     (hle : ∀ i < slot, keyAt base t mem u i ≤ k)
     (hgt : ∀ i, slot ≤ i → i < numKeys base t mem u → k < keyAt base t mem u i) :
@@ -206,7 +217,7 @@ theorem succ?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
   | none =>
     rw [Option.none_or]
     have hnone : ∀ q ∈ (readTree l base t mem (childAt base t mem u slot)).toList, q.1 ≤ k := by
-      rwa [BTree.succ?_eq_of_isSortedAssoc hsort_c, SortedAssoc.succ?_eq_none_iff] at hres
+      simpa only [BTree.succ?_eq_none_iff_of_isSortedAssoc hsort_c, BTree.mem_def] using hres
     split_ifs with hm
     · rw [BTree.succ?_eq_some_iff_of_isSortedAssoc hsort_u]
       refine ⟨(mem_toList_readTree_succ ..).mpr (Or.inl ⟨slot, hm, rfl⟩), hgt slot le_rfl hm,
@@ -220,7 +231,7 @@ theorem succ?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
         · exact absurd (hbefore hjs hqj) (not_lt.mpr hqk.le)
         · exact absurd (hnone q hqj) (not_le.mpr hqk)
         · exact (hs.key_lt_child hm hjs hj hqj).le
-    · rw [BTree.succ?_eq_of_isSortedAssoc hsort_u, SortedAssoc.succ?_eq_none_iff]
+    · simp only [BTree.succ?_eq_none_iff_of_isSortedAssoc hsort_u, BTree.mem_def]
       intro q hq
       rcases (mem_toList_readTree_succ ..).mp hq with ⟨i, hi, rfl⟩ | ⟨j, hj, hqj⟩
       · exact hle i (by omega)
@@ -234,6 +245,208 @@ theorem succ?_readTree_succ {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ
 private def Cand (c : Option (ℕ × ℕ)) (x : Data 20) : Prop :=
   x.regs rFound = (if c.isSome then 1 else 0) ∧
     x.regs rChild = (c.map Prod.fst).getD 0 ∧ x.regs rVal = (c.map Prod.snd).getD 0
+
+/-- Recording entry `e` when `p` holds, and leaving the candidate registers alone otherwise,
+replaces the candidate by `e` exactly when `p` holds. -/
+private theorem Cand.update {c : Option (ℕ × ℕ)} {x y : Data 20} {p : Prop} [Decidable p]
+    {e : ℕ × ℕ} (hc : Cand c x)
+    (h : if p then y.regs rFound = 1 ∧ y.regs rChild = e.1 ∧ y.regs rVal = e.2
+      else y.regs rFound = x.regs rFound ∧ y.regs rChild = x.regs rChild ∧
+        y.regs rVal = x.regs rVal) :
+    Cand ((if p then some e else none).or c) y := by
+  split_ifs at h ⊢ with hp
+  · exact ⟨by simp [h.1], by simp [h.2.1], by simp [h.2.2]⟩
+  · exact ⟨h.1.trans hc.1, h.2.1.trans hc.2.1, h.2.2.trans hc.2.2⟩
+
+/-! ## Descent with a candidate
+
+Both queries walk from the root to a leaf. At each node `stp` records the neighboring entry of
+that node as the candidate and descends to child `slot`. -/
+
+/-- `stp` handles one node in `T t` instructions: it replaces the candidate by `cand` when that
+is an entry, and descends to child `slot` or stops at a leaf. The query `q` at a node is `q` at
+child `slot`, and otherwise `cand`. -/
+private structure CandSpec (stp : Code .standard 20) (T : ℕ → ℕ)
+    (q : ℕ → BTree ℕ ℕ → Option (ℕ × ℕ)) (slot : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → ℕ)
+    (cand : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → Option (ℕ × ℕ)) : Prop where
+  q_leaf : ∀ k, q k .leaf = none
+  slot_le : ∀ base t k mem u, slot base t k mem u ≤ numKeys base t mem u
+  q_zero : ∀ {base t k : ℕ} {mem : ℕ → ℕ} {u : ℕ}, SortedNode 0 base t mem u →
+    q k (readTree 0 base t mem u) = cand base t k mem u
+  q_succ : ∀ {l base t k : ℕ} {mem : ℕ → ℕ} {u : ℕ}, SortedNode (l + 1) base t mem u →
+    q k (readTree (l + 1) base t mem u) =
+      (q k (readTree l base t mem (childAt base t mem u (slot base t k mem u)))).or
+        (cand base t k mem u)
+  exec : ∀ {w base capNodes t u k : ℕ} {x : Data 20}, 2 ≤ t → u < capNodes →
+    numKeys base t x.mem u ≤ 2 * t - 1 → x.Bounded w → Fits w (base + arenaWords t capNodes) →
+    x.regs rZero = 0 → x.regs rOne = 1 → x.regs rBase = base → x.regs rDeg = t →
+    x.regs rStride = 6 * t → x.regs rKey = k → x.regs rCur = u →
+    ∃ y, ExecWithin w stp x y (T t) ∧
+      y.Bounded w ∧ y.mem = x.mem ∧
+      y.regs rZero = 0 ∧ y.regs rOne = 1 ∧ y.regs rBase = base ∧ y.regs rDeg = t ∧
+      y.regs rStride = 6 * t ∧ y.regs rKey = k ∧
+      (∀ c, Cand c x → Cand ((cand base t k x.mem u).or c) y) ∧
+      (if leafFlag base t x.mem u = 0 then
+        y.regs rCur = childAt base t x.mem u (slot base t k x.mem u) ∧
+          y.regs rActive = x.regs rActive
+      else y.regs rActive = 0)
+
+private def candLoop (stp : Code .standard 20) : Code .standard 20 := ram[
+  while rZero < rActive do [⟪stp⟫] ]
+
+private def candCode (stp : Code .standard 20) : Code .standard 20 := ram[
+  ⟪loadRoot⟫;
+  rFound ← #0;
+  rChild ← #0;
+  rVal ← #0;
+  ⟪candLoop stp⟫;
+  rKey ← rChild ]
+
+variable {stp : Code .standard 20} {T : ℕ → ℕ} {q : ℕ → BTree ℕ ℕ → Option (ℕ × ℕ)}
+  {slot : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → ℕ} {cand : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → Option (ℕ × ℕ)}
+
+/-- With `rActive = 0` the descent loop exits at once. -/
+private theorem candLoop_exit {w : ℕ} {x : Data 20}
+    (hz : x.regs rZero = 0) (hact : x.regs rActive = 0) :
+    ∃ y, ExecWithin w (candLoop stp) x y 2 ∧ y = x :=
+  ⟨x, ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
+    not_false_eq_true]), rfl⟩
+
+private theorem candLoop_spec (h : CandSpec stp T q slot cand)
+    {l w base capNodes t u k : ℕ} {x : Data 20} {c : Option (ℕ × ℕ)}
+    (ht : 2 ≤ t) (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
+    (hv : ValidNode l base t x.mem u) (hs : SortedNode l base t x.mem u)
+    (hcap : readNodeSet l base t x.mem u ⊆ Finset.range capNodes)
+    (hz : x.regs rZero = 0) (ho : x.regs rOne = 1)
+    (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
+    (hstride : x.regs rStride = 6 * t) (hkey : x.regs rKey = k)
+    (hcur : x.regs rCur = u) (hact : x.regs rActive = 1) (hc : Cand c x) :
+    ∃ y, ExecWithin w (candLoop stp) x y ((T t + 2) * (l + 1) + 2) ∧
+      y.Bounded w ∧ y.mem = x.mem ∧
+      y.regs rBase = base ∧ y.regs rDeg = t ∧
+      Cand ((q k (readTree l base t x.mem u)).or c) y := by
+  induction l using Nat.strongRecOn generalizing u x c with
+  | ind l ih =>
+    have hu_cap : u < capNodes :=
+      Finset.mem_range.mp (hcap (self_mem_readNodeSet l base t x.mem u))
+    obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
+      h.exec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
+    have hgo : (Cond.lt rZero rActive).Holds x := by
+      simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one]
+    have hc₁ := hcand c hc
+    rcases l with _ | l
+    · simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
+      refine ⟨x₁, (hstep.loop_iter hgo (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz₁,
+        hbr, Nat.lt_irrefl, not_false_eq_true]))).mono (by omega), hb₁, hmem₁, hbase₁, hd₁, ?_⟩
+      rw [h.q_zero hs]
+      exact hc₁
+    · simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
+      obtain ⟨hcur₁, hact₁⟩ := hbr
+      have hlt := Nat.lt_succ_of_le (h.slot_le base t k x.mem u)
+      obtain ⟨y, hy, hby, hmemy, hbasey, hdy, hcy⟩ :=
+        ih l (Nat.lt_succ_self l) hb₁ (hmem₁ ▸ hv.child_valid hlt) (hmem₁ ▸ hs.child_sorted hlt)
+          (hmem₁ ▸ (child_subset_readNodeSet l base t x.mem u _ hlt).trans hcap)
+          hz₁ ho₁ hbase₁ hd₁ hst₁ hk₁ hcur₁ (hact₁.trans hact) hc₁
+      rw [hmem₁] at hcy
+      refine ⟨y, (hstep.loop_iter hgo hy).mono (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby,
+        hmemy.trans hmem₁, hbasey, hdy, ?_⟩
+      rw [h.q_succ hs, Option.or_assoc]
+      exact hcy
+
+private theorem candCode_spec (h : CandSpec stp T q slot cand)
+    {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
+    (hr : Rep base capNodes t w tr x) (hkey : x.regs rKey = k) :
+    ∃ y, ExecWithin w (candCode stp) x y ((T t + 2) * tr.height + 17) ∧
+      Rep base capNodes t w tr y ∧
+      y.mem = x.mem ∧
+      y.regs rFound = (if (q k tr).isSome then 1 else 0) ∧
+      y.regs rKey = ((q k tr).map Prod.fst).getD 0 ∧
+      y.regs rVal = ((q k tr).map Prod.snd).getD 0 := by
+  have hbdd := hr.bounded
+  have ht := hr.two_le
+  have hfit := hr.fits_arena
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  unfold candCode
+  wram_call (loadRoot_spec hr) with x₁ ⟨hb₁, hmem₁, hz₁, ho₁, hcase, hreg₁⟩
+  have hbase₁ := hreg₁ rBase (by decide)
+  have hdeg₁ := hreg₁ rDeg (by decide)
+  have hkey₁ := (hreg₁ rKey (by decide)).trans hkey
+  rcases hcase with ⟨rfl, hact₁⟩ | ⟨hst₁, hcur₁, hact₁, l, rfl, hv, hs, hcap⟩
+  · wram_exec * (disch := nat_farkas_disch) []
+    wram_call (candLoop_exit (stp := stp)) with x₂ hx₂
+    subst hx₂
+    wram_exec * (disch := nat_farkas_disch) []
+    exact fun hb => ⟨by nat_farkas,
+      hr.of_frame hb (by simp only [Data.set_mem, hmem₁])
+        (by wram_simp (disch := nat_farkas_disch) [hbase₁])
+        (by wram_simp (disch := nat_farkas_disch) [hdeg₁]),
+      by simp only [Data.set_mem, hmem₁], by rw [h.q_leaf]; rfl, by rw [h.q_leaf]; rfl,
+      by rw [h.q_leaf]; rfl⟩
+  · have hbase₁' := hbase₁.trans hr.base_eq
+    have hdeg₁' := hdeg₁.trans hr.deg_eq
+    wram_exec * (disch := nat_farkas_disch) []
+    have hv₁ : ValidNode l base t (((x₁.set rFound 0).set rChild 0).set rVal 0).mem
+        (x.mem base) := hmem₁ ▸ hv
+    have hs₁ : SortedNode l base t (((x₁.set rFound 0).set rChild 0).set rVal 0).mem
+        (x.mem base) := hmem₁ ▸ hs
+    have hcap₁ : readNodeSet l base t (((x₁.set rFound 0).set rChild 0).set rVal 0).mem
+        (x.mem base) ⊆ Finset.range capNodes := hmem₁ ▸ hcap
+    wram_call (candLoop_spec h (capNodes := capNodes) (k := k) (c := none) ht (hv := hv₁)
+        (hs := hs₁) (hcap := hcap₁)) with x₂ ⟨hb₂, hmem₂, hbase₂, hd₂, hc₂⟩
+    case hbdd => wram_bounded <;> nat_farkas
+    case hc =>
+      unfold Cand
+      refine ⟨?_, ?_, ?_⟩ <;> wram_simp (disch := nat_farkas_disch) <;> rfl
+    simp only [Data.set_mem, hmem₁] at hmem₂ hc₂
+    rw [Option.or_none] at hc₂
+    obtain ⟨hf, hch, hvl⟩ := hc₂
+    rw [hv.balanced_and_height.2]
+    wram_exec * (disch := nat_farkas_disch) []
+    exact fun hb => ⟨by nat_farkas,
+      hr.of_frame hb (by simp only [Data.set_mem, hmem₂])
+        (by wram_simp (disch := nat_farkas_disch) [hbase₂, hr.base_eq])
+        (by wram_simp (disch := nat_farkas_disch) [hd₂, hr.deg_eq]),
+      by simp only [Data.set_mem, hmem₂], by wram_simp (disch := nat_farkas_disch) [hf],
+      by wram_simp (disch := nat_farkas_disch), by wram_simp (disch := nat_farkas_disch) [hvl]⟩
+
+private theorem candCode_log_spec (h : CandSpec stp T q slot cand)
+    {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
+    (hr : Rep base capNodes t w tr x) (hkey : x.regs rKey = k) :
+    ∃ y, ExecWithin w (candCode stp) x y
+        ((T t + 2) * (Nat.log t ((tr.size + 1) / 2) + 1) + 17) ∧
+      Rep base capNodes t w tr y ∧
+      y.mem = x.mem ∧
+      y.regs rFound = (if (q k tr).isSome then 1 else 0) ∧
+      y.regs rKey = ((q k tr).map Prod.fst).getD 0 ∧
+      y.regs rVal = ((q k tr).map Prod.snd).getD 0 := by
+  obtain ⟨y, he, hrest⟩ := candCode_spec h hr hkey
+  have hle := Nat.mul_le_mul_left (T t + 2) hr.height_le_log
+  exact ⟨y, he.mono (by nat_farkas), hrest⟩
+
+private theorem candProgram_spec (h : CandSpec stp T q slot cand)
+    {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
+    (hr : Rep base capNodes t w tr x) (hkey : x.regs rKey = k) :
+    ∃ y steps,
+      Runs w ((candCode stp).program rFound) ⟨0, x⟩ ⟨(candCode stp).size, y⟩ steps ∧
+      step w ((candCode stp).program rFound) ⟨(candCode stp).size, y⟩ =
+        .halt (if (q k tr).isSome then 1 else 0) ∧
+      steps + 1 ≤ (T t + 2) * (Nat.log t ((tr.size + 1) / 2) + 1) + 18 ∧
+      Rep base capNodes t w tr y ∧
+      y.mem = x.mem ∧
+      y.regs rFound = (if (q k tr).isSome then 1 else 0) ∧
+      y.regs rKey = ((q k tr).map Prod.fst).getD 0 ∧
+      y.regs rVal = ((q k tr).map Prod.snd).getD 0 := by
+  obtain ⟨y, he, hrep, hmem, hfnd, hk, hval⟩ := candCode_log_spec h hr hkey
+  obtain ⟨steps, hruns, hhalt, hle⟩ := runs_program_of_execWithin he rFound
+  exact ⟨y, steps, hruns, hfnd ▸ hhalt, hle, hrep, hmem, hfnd, hk, hval⟩
+
+private theorem not_readsWidth_candCode (hstp : ¬stp.ReadsWidth) :
+    ¬(candCode stp).ReadsWidth := by
+  simp [candCode, candLoop, Code.ReadsWidth, Op.ReadsWidth, not_readsWidth_loadRoot, hstp]
+
+private theorem isRandFree_candCode (hstp : stp.IsRandFree) : (candCode stp).IsRandFree := by
+  simp [candCode, candLoop, Code.IsRandFree, isRandFree_loadRoot, hstp]
 
 /-! ## Predecessor -/
 
@@ -327,85 +540,31 @@ private theorem predStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
   · exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
       by rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨hfndy, hchild, hvaly⟩, hdesc⟩
 
-private def predLoop : Code .standard 20 := ram[
-  while rZero < rActive do [⟪predStep⟫] ]
-
-private theorem predLoop_spec {l w base capNodes t u k : ℕ} {x : Data 20} {c : Option (ℕ × ℕ)}
-    (ht : 2 ≤ t) (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
-    (hv : ValidNode l base t x.mem u) (hs : SortedNode l base t x.mem u)
-    (hcap : readNodeSet l base t x.mem u ⊆ Finset.range capNodes)
-    (hz : x.regs rZero = 0) (ho : x.regs rOne = 1)
-    (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
-    (hstride : x.regs rStride = 6 * t) (hkey : x.regs rKey = k)
-    (hcur : x.regs rCur = u) (hact : x.regs rActive = 1) (hc : Cand c x) :
-    ∃ y, ExecWithin w predLoop x y ((16 * t + 27) * (l + 1) + 2) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧
-      y.regs rBase = base ∧ y.regs rDeg = t ∧
-      Cand ((BTree.pred? k (readTree l base t x.mem u)).or c) y := by
-  induction l generalizing u x c with
-  | zero =>
-    have hu_cap : u < capNodes :=
-      Finset.mem_range.mp (hcap (self_mem_readNodeSet 0 base t x.mem u))
-    obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
-      predStep_spec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    have hsc := slotCount_spec (k := k) (fun _ _ => hs.keys_strict) _ le_rfl
-    simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-    refine ⟨x₁, (hstep.loop_iter (by simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one])
-      (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz₁, hbr, Nat.lt_irrefl,
-        not_false_eq_true]))).mono (by omega), hb₁, hmem₁, hbase₁, hd₁, ?_⟩
-    rw [pred?_readTree_zero hs hsc.1 hsc.2.1 hsc.2.2]
-    split_ifs at hcand ⊢ with h0
-    · exact ⟨by simp [hcand.1], by simp [hcand.2.1], by simp [hcand.2.2]⟩
-    · exact ⟨hcand.1.trans hc.1, hcand.2.1.trans hc.2.1, hcand.2.2.trans hc.2.2⟩
-  | succ l ih =>
-    have hu_cap : u < capNodes :=
-      Finset.mem_range.mp (hcap (self_mem_readNodeSet (l + 1) base t x.mem u))
-    obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
-      predStep_spec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    have hsc := slotCount_spec (k := k) (fun _ _ => hs.keys_strict) _ le_rfl
-    simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
-    obtain ⟨hcur₁, hact₁⟩ := hbr
-    set slot := slotCount base t x.mem u k (numKeys base t x.mem u)
-    have hslot_lt1 : slot < numKeys base t x.mem u + 1 := Nat.lt_succ_of_le hsc.1
-    have hc₁ : Cand (if 0 < slot then
-        some (keyAt base t x.mem u (slot - 1), valAt base t x.mem u (slot - 1)) else c) x₁ := by
-      split_ifs at hcand ⊢ with h0
-      · exact ⟨by simp [hcand.1], by simp [hcand.2.1], by simp [hcand.2.2]⟩
-      · exact ⟨hcand.1.trans hc.1, hcand.2.1.trans hc.2.1, hcand.2.2.trans hc.2.2⟩
-    obtain ⟨y, hy, hby, hmemy, hbasey, hdy, hcy⟩ :=
-      ih hb₁ (hmem₁ ▸ hv.child_valid hslot_lt1) (hmem₁ ▸ hs.child_sorted hslot_lt1)
-        (hmem₁ ▸ (child_subset_readNodeSet l base t x.mem u slot hslot_lt1).trans hcap)
-        hz₁ ho₁ hbase₁ hd₁ hst₁ hk₁ hcur₁ (hact₁.trans hact) hc₁
-    rw [hmem₁] at hcy
-    refine ⟨y, (hstep.loop_iter (by simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one])
-      hy).mono (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby, hmemy.trans hmem₁, hbasey, hdy,
-      ?_⟩
-    rw [pred?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2, Option.or_assoc]
-    convert hcy using 2
-    split_ifs <;> simp
+private theorem predSpec :
+    CandSpec predStep (fun t => 16 * t + 25) BTree.pred?
+      (fun base t k mem u => slotCount base t mem u k (numKeys base t mem u))
+      (fun base t k mem u =>
+        if 0 < slotCount base t mem u k (numKeys base t mem u) then
+          some (keyAt base t mem u (slotCount base t mem u k (numKeys base t mem u) - 1),
+            valAt base t mem u (slotCount base t mem u k (numKeys base t mem u) - 1))
+        else none) where
+  q_leaf k := BTree.pred?_leaf k
+  slot_le base t k mem u := slotCount_le base t mem u k _
+  q_zero hs :=
+    have hsc := slotCount_spec (fun _ _ => hs.keys_strict) _ le_rfl
+    pred?_readTree_zero hs hsc.1 hsc.2.1 hsc.2.2
+  q_succ hs :=
+    have hsc := slotCount_spec (fun _ _ => hs.keys_strict) _ le_rfl
+    pred?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2
+  exec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur := by
+    obtain ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, hcand, hbr⟩ :=
+      predStep_spec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
+    exact ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, fun c hc => hc.update hcand, hbr⟩
 
 /-- Find the greatest entry with key strictly below `rKey` in the arena at `rBase` of minimum
 degree `rDeg`, setting `rFound` (`1`, or `0` when there is none), `rKey` and `rVal` (the entry,
 or `0`) without modifying memory. -/
-def predCode : Code .standard 20 := ram[
-  rZero ← #0;
-  rOne ← #1;
-  rFound ← #0;
-  rChild ← #0;
-  rVal ← #0;
-  rTmp1 ← rBase + rOne;
-  rCnt ← *rTmp1;
-  if rCnt = rZero then [
-    rZero ← #0
-  ] else [
-    rStride ← rDeg + rDeg;
-    rTmp1 ← rStride + rStride;
-    rStride ← rStride + rTmp1;
-    rCur ← *rBase;
-    rActive ← #1;
-    ⟪predLoop⟫
-  ];
-  rKey ← rChild ]
+def predCode : Code .standard 20 := candCode predStep
 
 /-- `predCode` evaluates `BTree.pred? k tr` in at most `(16 * t + 27) * tr.height + 17` standard
 Word-RAM instructions without modifying memory, preserving `Rep`. -/
@@ -416,48 +575,8 @@ theorem predCode_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data
       y.mem = x.mem ∧
       y.regs rFound = (if (BTree.pred? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.pred? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 := by
-  have ⟨hbdd, ht, hbase, hdeg, hfit, hcnt_le, hspec⟩ := hr
-  have h2 : 2 ≤ arenaWords t capNodes := Nat.le_add_right 2 _
-  apply WP.exists_execWithin
-  refine WP.bounded hbdd ?_
-  rcases hspec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-  · wram_exec * (disch := nat_farkas_disch) [predCode, hcnt0]
-    exact fun hb => ⟨by nat_farkas,
-      ⟨hb, ht, by regs_frame, by regs_frame, hfit, hcnt_le, Or.inl ⟨hcnt0, rfl⟩⟩,
-      rfl, by wram_simp (disch := nat_farkas_disch) [BTree.pred?_leaf]; rfl,
-      by wram_simp (disch := nat_farkas_disch) [BTree.pred?_leaf]; rfl,
-      by wram_simp (disch := nat_farkas_disch) [BTree.pred?_leaf]; rfl⟩
-  · have hst_le := stride_le_arena (base := base) (t := t) (by nat_farkas : 1 ≤ capNodes)
-    have hcap_sub : readNodeSet l base t x.mem (x.mem base) ⊆ Finset.range capNodes :=
-      hrange.trans (Finset.range_mono hcnt_le)
-    wram_exec * (disch := nat_farkas_disch) [predCode,
-      id (by nat_farkas : x.mem (base + 1) ≠ 0),
-      id (by nat_farkas : t + t + (t + t + (t + t)) = 6 * t)]
-    wram_call (predLoop_spec (l := l) (base := base) (capNodes := capNodes) (t := t)
-        (u := x.mem base) (k := k) (c := none) ht) with y ⟨hby, hmem_y, hb_y, hd_y, hc_y⟩
-    case hbdd =>
-      have := hbdd.2 (base + 1)
-      have := hbdd.2 base
-      wram_bounded <;> nat_farkas
-    case hc =>
-      unfold Cand
-      refine ⟨?_, ?_, ?_⟩ <;> wram_simp (disch := nat_farkas_disch) <;> rfl
-    simp only [Data.set_mem] at hmem_y hc_y
-    rw [Option.or_none] at hc_y
-    obtain ⟨hf, hch, hvl⟩ := hc_y
-    rw [hv.balanced_and_height.2]
-    wram_exec * (disch := nat_farkas_disch) []
-    refine fun hb => ⟨by nat_farkas,
-      ⟨hb, ht, ?_, ?_, hfit, ?_, ?_⟩, hmem_y, ?_, ?_, ?_⟩
-    · wram_simp (disch := nat_farkas_disch) [hb_y]
-    · wram_simp (disch := nat_farkas_disch) [hd_y]
-    · simpa only [Data.set_mem, hmem_y] using hcnt_le
-    · simp only [Data.set_mem, hmem_y]
-      exact Or.inr ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-    · wram_simp (disch := nat_farkas_disch) [hf]
-    · wram_simp (disch := nat_farkas_disch) [hch]
-    · wram_simp (disch := nat_farkas_disch) [hvl]
+      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 :=
+  candCode_spec predSpec hr hkey
 
 /-- Logarithmic Word-RAM instruction bound for `predCode`. -/
 theorem predCode_log_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
@@ -468,24 +587,24 @@ theorem predCode_log_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : 
       y.mem = x.mem ∧
       y.regs rFound = (if (BTree.pred? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.pred? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 := by
-  obtain ⟨y, he, hrep, hmem, hfnd, hk, hval⟩ := predCode_spec hr hkey
-  have hle := Nat.mul_le_mul_left (16 * t + 27) hr.height_le_log
-  exact ⟨y, he.mono (by nat_farkas), hrep, hmem, hfnd, hk, hval⟩
+      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 :=
+  candCode_log_spec predSpec hr hkey
 
 /-- Complete flat Word-RAM program for the strict predecessor (`predCode` followed by
 `halt rFound`). -/
 def predProgram : Program .standard 20 := predCode.program rFound
 
 /-- `predCode` does not read the runtime word width `w`. -/
-theorem not_readsWidth_predCode : ¬predCode.ReadsWidth := by
-  simp [predCode, predLoop, predStep, predCandidate, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
-    not_readsWidth_loadAndScan, not_readsWidth_lookupDescendOrStop]
+theorem not_readsWidth_predCode : ¬predCode.ReadsWidth :=
+  not_readsWidth_candCode (by
+    simp [predStep, predCandidate, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+      not_readsWidth_loadAndScan, not_readsWidth_lookupDescendOrStop])
 
 /-- `predCode` is deterministic (`rand`-free). -/
-theorem isRandFree_predCode : predCode.IsRandFree := by
-  simp [predCode, predLoop, predStep, predCandidate, Code.IsRandFree, isRandFree_loadAndScan,
-    isRandFree_lookupDescendOrStop]
+theorem isRandFree_predCode : predCode.IsRandFree :=
+  isRandFree_candCode (by
+    simp [predStep, predCandidate, Code.IsRandFree, isRandFree_loadAndScan,
+      isRandFree_lookupDescendOrStop])
 
 /-- `predProgram` does not read the runtime word width `w`. -/
 theorem not_readsWidth_predProgram : ¬predProgram.ReadsWidth :=
@@ -508,16 +627,10 @@ theorem predProgram_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : D
       steps + 1 ≤ (16 * t + 27) * (Nat.log t ((tr.size + 1) / 2) + 1) + 18 ∧
       Rep base capNodes t w tr y ∧
       y.mem = x.mem ∧
+      y.regs rFound = (if (BTree.pred? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.pred? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 := by
-  obtain ⟨y, ⟨steps, hle, hexec⟩, hrep, hmem, hfnd, hk, hval⟩ := predCode_log_spec hr hkey
-  have hhalt : step w predProgram ⟨0 + predCode.size, y⟩ = .halt (y.regs rFound) :=
-    step_halt (by simp [predProgram, Code.program])
-  rw [Nat.zero_add, hfnd] at hhalt
-  have hruns : Runs w predProgram ⟨0, x⟩ ⟨predCode.size, y⟩ steps := by
-    simpa only [Nat.zero_add] using
-      hexec.runs (pc := 0) (p := predProgram) (Program.Contains.self _).append_left
-  exact ⟨y, steps, hruns, hhalt, by nat_farkas, hrep, hmem, hk, hval⟩
+      y.regs rVal = ((BTree.pred? k tr).map Prod.snd).getD 0 :=
+  candProgram_spec predSpec hr hkey
 
 /-! ## Successor -/
 
@@ -543,10 +656,8 @@ private theorem succSlot_spec {base t : ℕ} {mem : ℕ → ℕ} {u k : ℕ}
       · exact (hlt i h').le
       · exact h' ▸ h.2.le
     · exact h.2 ▸ hkeys _ i hi him
-  · refine ⟨hle, fun i hi => (hlt i hi).le, fun i hi him => ?_⟩
-    rcases Nat.lt_or_eq_of_le hi with h' | h'
-    · exact (hge _ le_rfl (h'.trans him)).trans_lt (hkeys _ i h' him)
-    · exact lt_of_le_of_ne (hge i hi him) fun heq => h ⟨h' ▸ him, h' ▸ heq.symm⟩
+  · exact ⟨hle, fun i hi => (hlt i hi).le,
+      keyAt_gt_of_slotCount_not_hit (fun i j h₁ h₂ => hkeys i j h₁ h₂) h⟩
 
 /-- With `rSrc = nodeAddr u + 2`, `rNumK = numKeys u` and `rSlot` the number of keys below
 `rKey`, step `rSlot` past a key equal to `rKey`. -/
@@ -675,86 +786,31 @@ private theorem succStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
   · exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
       by rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨hfndy, hchild, hvaly⟩, hdesc⟩
 
-
-private def succLoop : Code .standard 20 := ram[
-  while rZero < rActive do [⟪succStep⟫] ]
-
-private theorem succLoop_spec {l w base capNodes t u k : ℕ} {x : Data 20} {c : Option (ℕ × ℕ)}
-    (ht : 2 ≤ t) (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
-    (hv : ValidNode l base t x.mem u) (hs : SortedNode l base t x.mem u)
-    (hcap : readNodeSet l base t x.mem u ⊆ Finset.range capNodes)
-    (hz : x.regs rZero = 0) (ho : x.regs rOne = 1)
-    (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
-    (hstride : x.regs rStride = 6 * t) (hkey : x.regs rKey = k)
-    (hcur : x.regs rCur = u) (hact : x.regs rActive = 1) (hc : Cand c x) :
-    ∃ y, ExecWithin w succLoop x y ((16 * t + 31) * (l + 1) + 2) ∧
-      y.Bounded w ∧ y.mem = x.mem ∧
-      y.regs rBase = base ∧ y.regs rDeg = t ∧
-      Cand ((BTree.succ? k (readTree l base t x.mem u)).or c) y := by
-  induction l generalizing u x c with
-  | zero =>
-    have hu_cap : u < capNodes :=
-      Finset.mem_range.mp (hcap (self_mem_readNodeSet 0 base t x.mem u))
-    obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
-      succStep_spec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    have hsc := succSlot_spec (k := k) (fun _ _ => hs.keys_strict)
-    simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-    refine ⟨x₁, (hstep.loop_iter (by simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one])
-      (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz₁, hbr, Nat.lt_irrefl,
-        not_false_eq_true]))).mono (by omega), hb₁, hmem₁, hbase₁, hd₁, ?_⟩
-    rw [succ?_readTree_zero hs hsc.1 hsc.2.1 hsc.2.2]
-    split_ifs at hcand ⊢ with h0
-    · exact ⟨by simp [hcand.1], by simp [hcand.2.1], by simp [hcand.2.2]⟩
-    · exact ⟨hcand.1.trans hc.1, hcand.2.1.trans hc.2.1, hcand.2.2.trans hc.2.2⟩
-  | succ l ih =>
-    have hu_cap : u < capNodes :=
-      Finset.mem_range.mp (hcap (self_mem_readNodeSet (l + 1) base t x.mem u))
-    obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
-      succStep_spec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    have hsc := succSlot_spec (k := k) (fun _ _ => hs.keys_strict)
-    simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
-    obtain ⟨hcur₁, hact₁⟩ := hbr
-    set slot := succSlot base t x.mem u k
-    have hslot_lt1 : slot < numKeys base t x.mem u + 1 := Nat.lt_succ_of_le hsc.1
-    have hc₁ : Cand (if slot < numKeys base t x.mem u then
-        some (keyAt base t x.mem u slot, valAt base t x.mem u slot) else c) x₁ := by
-      split_ifs at hcand ⊢ with h0
-      · exact ⟨by simp [hcand.1], by simp [hcand.2.1], by simp [hcand.2.2]⟩
-      · exact ⟨hcand.1.trans hc.1, hcand.2.1.trans hc.2.1, hcand.2.2.trans hc.2.2⟩
-    obtain ⟨y, hy, hby, hmemy, hbasey, hdy, hcy⟩ :=
-      ih hb₁ (hmem₁ ▸ hv.child_valid hslot_lt1) (hmem₁ ▸ hs.child_sorted hslot_lt1)
-        (hmem₁ ▸ (child_subset_readNodeSet l base t x.mem u slot hslot_lt1).trans hcap)
-        hz₁ ho₁ hbase₁ hd₁ hst₁ hk₁ hcur₁ (hact₁.trans hact) hc₁
-    rw [hmem₁] at hcy
-    refine ⟨y, (hstep.loop_iter (by simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one])
-      hy).mono (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby, hmemy.trans hmem₁, hbasey, hdy,
-      ?_⟩
-    rw [succ?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2, Option.or_assoc]
-    convert hcy using 2
-    split_ifs <;> simp
+private theorem succSpec :
+    CandSpec succStep (fun t => 16 * t + 29) BTree.succ?
+      (fun base t k mem u => succSlot base t mem u k)
+      (fun base t k mem u =>
+        if succSlot base t mem u k < numKeys base t mem u then
+          some (keyAt base t mem u (succSlot base t mem u k),
+            valAt base t mem u (succSlot base t mem u k))
+        else none) where
+  q_leaf k := BTree.succ?_leaf k
+  slot_le base t k mem u := succSlot_le base t mem u k
+  q_zero hs :=
+    have hsc := succSlot_spec (fun _ _ => hs.keys_strict)
+    succ?_readTree_zero hs hsc.2.1 hsc.2.2
+  q_succ hs :=
+    have hsc := succSlot_spec (fun _ _ => hs.keys_strict)
+    succ?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2
+  exec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur := by
+    obtain ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, hcand, hbr⟩ :=
+      succStep_spec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
+    exact ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, fun c hc => hc.update hcand, hbr⟩
 
 /-- Find the least entry with key strictly above `rKey` in the arena at `rBase` of minimum
 degree `rDeg`, setting `rFound` (`1`, or `0` when there is none), `rKey` and `rVal` (the entry,
 or `0`) without modifying memory. -/
-def succCode : Code .standard 20 := ram[
-  rZero ← #0;
-  rOne ← #1;
-  rFound ← #0;
-  rChild ← #0;
-  rVal ← #0;
-  rTmp1 ← rBase + rOne;
-  rCnt ← *rTmp1;
-  if rCnt = rZero then [
-    rZero ← #0
-  ] else [
-    rStride ← rDeg + rDeg;
-    rTmp1 ← rStride + rStride;
-    rStride ← rStride + rTmp1;
-    rCur ← *rBase;
-    rActive ← #1;
-    ⟪succLoop⟫
-  ];
-  rKey ← rChild ]
+def succCode : Code .standard 20 := candCode succStep
 
 /-- `succCode` evaluates `BTree.succ? k tr` in at most `(16 * t + 31) * tr.height + 17` standard
 Word-RAM instructions without modifying memory, preserving `Rep`. -/
@@ -765,48 +821,8 @@ theorem succCode_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data
       y.mem = x.mem ∧
       y.regs rFound = (if (BTree.succ? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.succ? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 := by
-  have ⟨hbdd, ht, hbase, hdeg, hfit, hcnt_le, hspec⟩ := hr
-  have h2 : 2 ≤ arenaWords t capNodes := Nat.le_add_right 2 _
-  apply WP.exists_execWithin
-  refine WP.bounded hbdd ?_
-  rcases hspec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-  · wram_exec * (disch := nat_farkas_disch) [succCode, hcnt0]
-    exact fun hb => ⟨by nat_farkas,
-      ⟨hb, ht, by regs_frame, by regs_frame, hfit, hcnt_le, Or.inl ⟨hcnt0, rfl⟩⟩,
-      rfl, by wram_simp (disch := nat_farkas_disch) [BTree.succ?_leaf]; rfl,
-      by wram_simp (disch := nat_farkas_disch) [BTree.succ?_leaf]; rfl,
-      by wram_simp (disch := nat_farkas_disch) [BTree.succ?_leaf]; rfl⟩
-  · have hst_le := stride_le_arena (base := base) (t := t) (by nat_farkas : 1 ≤ capNodes)
-    have hcap_sub : readNodeSet l base t x.mem (x.mem base) ⊆ Finset.range capNodes :=
-      hrange.trans (Finset.range_mono hcnt_le)
-    wram_exec * (disch := nat_farkas_disch) [succCode,
-      id (by nat_farkas : x.mem (base + 1) ≠ 0),
-      id (by nat_farkas : t + t + (t + t + (t + t)) = 6 * t)]
-    wram_call (succLoop_spec (l := l) (base := base) (capNodes := capNodes) (t := t)
-        (u := x.mem base) (k := k) (c := none) ht) with y ⟨hby, hmem_y, hb_y, hd_y, hc_y⟩
-    case hbdd =>
-      have := hbdd.2 (base + 1)
-      have := hbdd.2 base
-      wram_bounded <;> nat_farkas
-    case hc =>
-      unfold Cand
-      refine ⟨?_, ?_, ?_⟩ <;> wram_simp (disch := nat_farkas_disch) <;> rfl
-    simp only [Data.set_mem] at hmem_y hc_y
-    rw [Option.or_none] at hc_y
-    obtain ⟨hf, hch, hvl⟩ := hc_y
-    rw [hv.balanced_and_height.2]
-    wram_exec * (disch := nat_farkas_disch) []
-    refine fun hb => ⟨by nat_farkas,
-      ⟨hb, ht, ?_, ?_, hfit, ?_, ?_⟩, hmem_y, ?_, ?_, ?_⟩
-    · wram_simp (disch := nat_farkas_disch) [hb_y]
-    · wram_simp (disch := nat_farkas_disch) [hd_y]
-    · simpa only [Data.set_mem, hmem_y] using hcnt_le
-    · simp only [Data.set_mem, hmem_y]
-      exact Or.inr ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-    · wram_simp (disch := nat_farkas_disch) [hf]
-    · wram_simp (disch := nat_farkas_disch) [hch]
-    · wram_simp (disch := nat_farkas_disch) [hvl]
+      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 :=
+  candCode_spec succSpec hr hkey
 
 /-- Logarithmic Word-RAM instruction bound for `succCode`. -/
 theorem succCode_log_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
@@ -817,24 +833,24 @@ theorem succCode_log_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : 
       y.mem = x.mem ∧
       y.regs rFound = (if (BTree.succ? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.succ? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 := by
-  obtain ⟨y, he, hrep, hmem, hfnd, hk, hval⟩ := succCode_spec hr hkey
-  have hle := Nat.mul_le_mul_left (16 * t + 31) hr.height_le_log
-  exact ⟨y, he.mono (by nat_farkas), hrep, hmem, hfnd, hk, hval⟩
+      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 :=
+  candCode_log_spec succSpec hr hkey
 
 /-- Complete flat Word-RAM program for the strict successor (`succCode` followed by
 `halt rFound`). -/
 def succProgram : Program .standard 20 := succCode.program rFound
 
 /-- `succCode` does not read the runtime word width `w`. -/
-theorem not_readsWidth_succCode : ¬succCode.ReadsWidth := by
-  simp [succCode, succLoop, succStep, succAdjust, succCandidate, Code.ReadsWidth, Op.ReadsWidth,
-    Op.bin, not_readsWidth_loadAndScan, not_readsWidth_lookupDescendOrStop]
+theorem not_readsWidth_succCode : ¬succCode.ReadsWidth :=
+  not_readsWidth_candCode (by
+    simp [succStep, succAdjust, succCandidate, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+      not_readsWidth_loadAndScan, not_readsWidth_lookupDescendOrStop])
 
 /-- `succCode` is deterministic (`rand`-free). -/
-theorem isRandFree_succCode : succCode.IsRandFree := by
-  simp [succCode, succLoop, succStep, succAdjust, succCandidate, Code.IsRandFree,
-    isRandFree_loadAndScan, isRandFree_lookupDescendOrStop]
+theorem isRandFree_succCode : succCode.IsRandFree :=
+  isRandFree_candCode (by
+    simp [succStep, succAdjust, succCandidate, Code.IsRandFree, isRandFree_loadAndScan,
+      isRandFree_lookupDescendOrStop])
 
 /-- `succProgram` does not read the runtime word width `w`. -/
 theorem not_readsWidth_succProgram : ¬succProgram.ReadsWidth :=
@@ -857,15 +873,9 @@ theorem succProgram_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : D
       steps + 1 ≤ (16 * t + 31) * (Nat.log t ((tr.size + 1) / 2) + 1) + 18 ∧
       Rep base capNodes t w tr y ∧
       y.mem = x.mem ∧
+      y.regs rFound = (if (BTree.succ? k tr).isSome then 1 else 0) ∧
       y.regs rKey = ((BTree.succ? k tr).map Prod.fst).getD 0 ∧
-      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 := by
-  obtain ⟨y, ⟨steps, hle, hexec⟩, hrep, hmem, hfnd, hk, hval⟩ := succCode_log_spec hr hkey
-  have hhalt : step w succProgram ⟨0 + succCode.size, y⟩ = .halt (y.regs rFound) :=
-    step_halt (by simp [succProgram, Code.program])
-  rw [Nat.zero_add, hfnd] at hhalt
-  have hruns : Runs w succProgram ⟨0, x⟩ ⟨succCode.size, y⟩ steps := by
-    simpa only [Nat.zero_add] using
-      hexec.runs (pc := 0) (p := succProgram) (Program.Contains.self _).append_left
-  exact ⟨y, steps, hruns, hhalt, by nat_farkas, hrep, hmem, hk, hval⟩
+      y.regs rVal = ((BTree.succ? k tr).map Prod.snd).getD 0 :=
+  candProgram_spec succSpec hr hkey
 
 end Cslib.DataStructure.BTree.WordRAM

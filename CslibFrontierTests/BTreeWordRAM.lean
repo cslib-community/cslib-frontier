@@ -142,34 +142,19 @@ private def orderResult (c : Code .standard 20) (k : ℕ) : Option (ℕ × ℕ �
    some (1, 30, 300), some (1, 35, 350), some (1, 40, 4444), some (1, 50, 500),
    some (0, 0, 0), some (0, 0, 0)]
 
--- Memory is unchanged and the step counts are within the bounds at `t = 2`, height `2`:
+-- The step counts are within the bounds at `t = 2`, height `2`:
 -- `13 * 2 + 25`, `16 * 2 + 25`, `(16 * 2 + 27) * 2 + 17` and `(16 * 2 + 31) * 2 + 17`.
 #guard [(minCode, 51), (maxCode, 57), (predCode, 135), (succCode, 143)].map
     (fun cb => finalState?.bind fun y =>
       (runOrder cb.1 y 35).map fun r => decide (r.2.2.2 ≤ cb.2)) ==
   [some true, some true, some true, some true]
 
-/-- From `Rep`, the four order queries halt with the answers of the pure operations, and
-membership is read off `lookupCode`. -/
-example {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
-    (hr : Rep base capNodes t w tr x) (hkey : x.regs rKey = k) :
-    (∃ y steps, Runs w minProgram ⟨0, x⟩ ⟨minCode.size, y⟩ steps ∧
-      step w minProgram ⟨minCode.size, y⟩ = .halt (if (BTree.min? tr).isSome then 1 else 0)) ∧
-    (∃ y steps, Runs w maxProgram ⟨0, x⟩ ⟨maxCode.size, y⟩ steps ∧
-      step w maxProgram ⟨maxCode.size, y⟩ = .halt (if (BTree.max? tr).isSome then 1 else 0)) ∧
-    (∃ y steps, Runs w predProgram ⟨0, x⟩ ⟨predCode.size, y⟩ steps ∧
-      step w predProgram ⟨predCode.size, y⟩ =
-        .halt (if (BTree.pred? k tr).isSome then 1 else 0)) ∧
-    (∃ y steps, Runs w succProgram ⟨0, x⟩ ⟨succCode.size, y⟩ steps ∧
-      step w succProgram ⟨succCode.size, y⟩ =
-        .halt (if (BTree.succ? k tr).isSome then 1 else 0)) ∧
-    ∃ y : Data 20, y.regs rFound = (if BTree.contains k tr then 1 else 0) ∧ y.mem = x.mem := by
-  obtain ⟨y₁, s₁, h₁, g₁, -⟩ := minProgram_spec hr
-  obtain ⟨y₂, s₂, h₂, g₂, -⟩ := maxProgram_spec hr
-  obtain ⟨y₃, s₃, h₃, g₃, -⟩ := predProgram_spec hr hkey
-  obtain ⟨y₄, s₄, h₄, g₄, -⟩ := succProgram_spec hr hkey
-  obtain ⟨y₅, -, -, hm₅, hf₅⟩ := lookupCode_contains_spec hr hkey
-  exact ⟨⟨y₁, s₁, h₁, g₁⟩, ⟨y₂, s₂, h₂, g₂⟩, ⟨y₃, s₃, h₃, g₃⟩, ⟨y₄, s₄, h₄, g₄⟩, y₅, hf₅, hm₅⟩
+-- The queries leave memory alone: the sentinels and the root pointer are unchanged.
+#guard [minCode, maxCode, predCode, succCode].map
+    (fun c => finalState?.bind fun y =>
+      (c.eval 12 400 (y.set rKey 35)).map fun r =>
+        decide (r.1.mem 3 = 777 ∧ r.1.mem 150 = 888 ∧ r.1.mem 4 = y.mem 4)) ==
+  [some true, some true, some true, some true]
 
 /-! ## 3. Non-vacuity theorem chaining `Rep`, `ExecWithin`, `lookupProgram_spec`, and
 `insertProgram_spec` -/

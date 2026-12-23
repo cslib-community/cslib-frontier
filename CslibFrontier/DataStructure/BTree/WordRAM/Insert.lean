@@ -258,14 +258,8 @@ theorem insertProgram_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x
       tr'.toList = Cslib.SortedAssoc.insert k v tr.toList ∧
       allocCount base y ≤ allocCount base x + tr.height + 2 ∧
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
-  obtain ⟨y, tr', ⟨steps, hle, hexec⟩, hrep, htl, hcnt, hmod⟩ :=
-    insertCode_log_spec hr hkey hval hcap
-  have hruns : Runs w insertProgram ⟨0, x⟩ ⟨insertCode.size, y⟩ steps := by
-    simpa only [Nat.zero_add] using
-      hexec.runs (pc := 0) (p := insertProgram) (Program.Contains.self _).append_left
-  have hhalt : step w insertProgram ⟨0 + insertCode.size, y⟩ = .halt (y.regs rBase) :=
-    step_halt (by simp [insertProgram, Code.program])
-  rw [Nat.zero_add, hrep.base_eq] at hhalt
-  exact ⟨y, tr', steps, hruns, hhalt, by nat_farkas, hrep, htl, hcnt, hmod⟩
+  obtain ⟨y, tr', he, hrep, htl, hcnt, hmod⟩ := insertCode_log_spec hr hkey hval hcap
+  obtain ⟨steps, hruns, hhalt, hle⟩ := runs_program_of_execWithin he rBase
+  exact ⟨y, tr', steps, hruns, hrep.base_eq ▸ hhalt, hle, hrep, htl, hcnt, hmod⟩
 
 end Cslib.DataStructure.BTree.WordRAM
