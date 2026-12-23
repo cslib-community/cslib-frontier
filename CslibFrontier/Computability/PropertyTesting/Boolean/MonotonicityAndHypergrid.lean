@@ -813,10 +813,10 @@ theorem binSearchPivots_length_and_sep {m : ℕ} (x y : Fin m) (hxy : x < y) :
 
 /-- **1D binary-search distance theorem**
 ([Ergün et al., Section 2.1.2, Theorem 9][ErgunKannanKumarRubinfeldViswanathan2000])
-for all `m : ℕ` and any nonempty preorder `α` (generalizing the linear-order statement by testing
+for all `m : ℕ` and any preorder `α` (generalizing the linear-order statement by testing
 `¬ h x ≤ h p` / `¬ h p ≤ h x` so incomparable outputs are caught as violations). -/
 theorem distMonotoneLine_le_card_binSearchViol {m : ℕ} {α : Type*} [Preorder α] [DecidableLE α]
-    [Nonempty α] (h : Fin m → α) :
+    (h : Fin m → α) :
     PosetMonotonicity.distMonotonePoset h ≤ #{x : Fin m | BinSearchViol h x} := by
   let V : Finset (Fin m) := univ.filter (fun x => BinSearchViol h x)
   let U : Finset (Fin m) := univ.filter (fun x => x ∉ V)
@@ -838,7 +838,10 @@ theorem distMonotoneLine_le_card_binSearchViol {m : ℕ} {α : Type*} [Preorder 
       exact h1.trans h2
   have hex : ∃ g : Fin m → α, Monotone g ∧ ∀ z ∈ U, g z = h z := by
     rcases U.eq_empty_or_nonempty with hU | hU
-    · exact ⟨fun _ => Classical.arbitrary α, monotone_const, fun z hz => by simp [hU] at hz⟩
+    · rcases Nat.eq_zero_or_pos m with rfl | hm
+      · exact ⟨h, fun x => x.elim0, fun _ _ => rfl⟩
+      · exact ⟨fun _ => h ⟨0, hm⟩, monotone_const,
+          fun z hz => by simp only [hU, Finset.notMem_empty] at hz⟩
     · let u₀ : Fin m := U.min' hU
       let S : Fin m → Finset (Fin m) := fun z => U.filter (· ≤ z)
       let g : Fin m → α := fun z =>

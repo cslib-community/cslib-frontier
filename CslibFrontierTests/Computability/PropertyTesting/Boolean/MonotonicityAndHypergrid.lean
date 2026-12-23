@@ -19,11 +19,11 @@ Concrete non-vacuous witnesses for:
   `Fin 3 → Bool`.
 - `BitString`: sharp factor-`1` GGLRS attainment on anti-dictators `x ↦ !x i` (`Fin 3`, `Fin 4`)
   and `⌈n / ε⌉₊`-trial edge-tester soundness at `n = 4, ε = 1 / 2, k = 8`.
-- `HypergridMonotonicity`: binary-search pivot separation (`m = 8`), 1D `ℕ`-valued and non-linear
-  partial-order (`Fin 2 → Bool`) line bounds (exercising incomparable violations), linear-order
-  equivalence with strict reversal, computable `Decidable` acceptance on `hypergridMonoTest`, and
-  concrete completeness + soundness on `[4] ^ 2` (`k = 32`, `ε = 1 / 2`) with explicit
-  matching-certified distance `relDistMonotoneGrid`.
+- `HypergridMonotonicity`: binary-search pivot separation (`m = 8`), 1D `ℕ`-valued, non-linear
+  partial-order (`Fin 2 → Bool`, exercising incomparable violations), and empty-codomain (`PEmpty`)
+  line bounds, linear-order equivalence with strict reversal, computable `Decidable` acceptance on
+  `hypergridMonoTest`, and concrete completeness + soundness on `[4] ^ 2` (`k = 32`, `ε = 1 / 2`)
+  with explicit matching-certified distance `relDistMonotoneGrid`.
 -/
 
 set_option linter.privateModule false
@@ -154,6 +154,12 @@ example {m : ℕ} {α : Type*} [LinearOrder α] (h : Fin m → α) (x : Fin m) :
     BinSearchViol h x ↔
       ∃ p ∈ binSearchPivots m x, (x < p ∧ h p < h x) ∨ (p < x ∧ h x < h p) := by
   simp only [BinSearchViol, not_le]
+
+-- Empty codomain (`m = 0`, `α = PEmpty`): `distMonotoneLine_le_card_binSearchViol` needs no
+-- `[Nonempty α]` hypothesis.
+example (h : Fin 0 → PEmpty) :
+    distMonotonePoset h ≤ #{x : Fin 0 | BinSearchViol h x} :=
+  distMonotoneLine_le_card_binSearchViol h
 
 -- Computable `Decidable` acceptance on `hypergridMonoTest`.
 example (r : Fin 2 × (Fin 2 → Fin 4) × Fin (Nat.clog 2 4)) :
