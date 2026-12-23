@@ -23,7 +23,11 @@ Concrete non-vacuous witnesses exercising:
    * Explicit convex decomposition of `(2/3) • x* = (1/3, 1/3, 1/3)` with exact expectation
      identity `E[v(ω)] = (1 / α) * (v ⬝ᵥ x*)`, plus convex-hull membership via
      `scaled_mem_convexHull_of_integralityGap`.
-   * Non-vacuous instantiation of `exists_laviSwamyExPost_of_isCompact` on `P`.
+   * Non-vacuous instantiation of `exists_laviSwamyExPost_of_isCompact` on `P`, checking
+     `laviSwamyExPost` and its exact scaled fractional marginal `(1/3, 1/3, 1/3)` at the unit
+     diagonal profile, paired with a negative witness showing deterministic exact integral VCG on
+     `triangleEmbed` fails that exact fractional marginal.
+   * Positive and negative support-guard witnesses for `IsExPostIROn` and `IsExPostNPTOn`.
    * Negative boundary witnesses confirming `VerifiesIntegralityGap` rejects `α = 0`, `α = -1`,
      and `α = 1 < 3/2`.
 2. **Archer–Tardos & related-machine scheduling** (`RelatedScheduling`):
@@ -96,17 +100,10 @@ public theorem triangle_explicit_decomposition (v : Fin 3 → ℝ) :
   refine ⟨hx, p, hdecomp, ?_⟩
   rw [expect_dotProduct, hdecomp, dotProduct_smul, smul_eq_mul]
 
-/-- The triangle polytope satisfies `VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`
-and yields a non-vacuous instance of `exists_laviSwamyExPost_of_isCompact`. -/
-public theorem triangle_laviSwamy_nonvacuous :
-    VerifiesIntegralityGap trianglePolytope triangleEmbed (3 / 2) ∧
-      ∃ M : RandomizedLinearMechanism (Fin 3) (Option (Fin 3)) (Fin 3),
-        M.IsTruthfulInExpectationOn triangleEmbed nonnegValProfiles ∧
-        M.IsExPostIROn triangleEmbed nonnegValProfiles ∧
-        M.IsExPostNPTOn nonnegValProfiles ∧
-        ∀ b : Fin 3 → Fin 3 → ℝ, ∀ ω : Option (Fin 3),
-          (1 / (3 / 2 : ℝ)) * (∑ i : Fin 3, b i ⬝ᵥ triangleEmbed ω) ≤
-            M.expectedWelfare triangleEmbed b := by
+/-- The triangle polytope satisfies
+`VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`. -/
+public theorem triangle_verifiesIntegralityGap :
+    VerifiesIntegralityGap trianglePolytope triangleEmbed (3 / 2) := by
   have hdown : ∀ (ω : Option (Fin 3)) (S : Finset (Fin 3)), ∃ ω' : Option (Fin 3),
       ∀ k : Fin 3, triangleEmbed ω' k = if k ∈ S then triangleEmbed ω k else 0 := by
     intro ω S
@@ -124,28 +121,70 @@ public theorem triangle_laviSwamy_nonvacuous :
         by_cases hkj : k = j
         · subst hkj; simp only [hj, ↓reduceIte, triangleEmbed, Pi.zero_apply]
         · simp only [triangleEmbed, Pi.zero_apply, Pi.single_eq_of_ne hkj, ite_self]
-  have hgap : VerifiesIntegralityGap trianglePolytope triangleEmbed (3 / 2) := by
-    refine integralityGap_of_nonneg_approx (by norm_num) (fun _ hx => hx.1) hdown
-      fun u hu x hx => ?_
-    have hsum_le : x 0 + x 1 + x 2 ≤ 3 / 2 := by linarith [hx.2.1, hx.2.2.1, hx.2.2.2]
-    obtain ⟨k0, -, hk0⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin 3)) u
-      Finset.univ_nonempty
-    refine ⟨some k0, ?_⟩
-    have hdot_embed : u ⬝ᵥ triangleEmbed (some k0) = u k0 := by
-      simp only [dotProduct, triangleEmbed, Pi.single_apply, mul_ite, mul_one, mul_zero,
-        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    rw [hdot_embed]
-    have hdot_le : u ⬝ᵥ x ≤ u k0 * (x 0 + x 1 + x 2) := by
-      simp only [dotProduct, Fin.sum_univ_three]
-      have h0 : u 0 * x 0 ≤ u k0 * x 0 :=
-        mul_le_mul_of_nonneg_right (hk0 0 (Finset.mem_univ 0)) (hx.1 0)
-      have h1 : u 1 * x 1 ≤ u k0 * x 1 :=
-        mul_le_mul_of_nonneg_right (hk0 1 (Finset.mem_univ 1)) (hx.1 1)
-      have h2 : u 2 * x 2 ≤ u k0 * x 2 :=
-        mul_le_mul_of_nonneg_right (hk0 2 (Finset.mem_univ 2)) (hx.1 2)
-      linarith
-    have huk0_nonneg : 0 ≤ u k0 := hu k0
-    nlinarith
+  refine integralityGap_of_nonneg_approx (by norm_num) (fun _ hx => hx.1) hdown
+    fun u hu x hx => ?_
+  have hsum_le : x 0 + x 1 + x 2 ≤ 3 / 2 := by linarith [hx.2.1, hx.2.2.1, hx.2.2.2]
+  obtain ⟨k0, -, hk0⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin 3)) u
+    Finset.univ_nonempty
+  refine ⟨some k0, ?_⟩
+  have hdot_embed : u ⬝ᵥ triangleEmbed (some k0) = u k0 := by
+    simp only [dotProduct, triangleEmbed, Pi.single_apply, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [hdot_embed]
+  have hdot_le : u ⬝ᵥ x ≤ u k0 * (x 0 + x 1 + x 2) := by
+    simp only [dotProduct, Fin.sum_univ_three]
+    have h0 : u 0 * x 0 ≤ u k0 * x 0 :=
+      mul_le_mul_of_nonneg_right (hk0 0 (Finset.mem_univ 0)) (hx.1 0)
+    have h1 : u 1 * x 1 ≤ u k0 * x 1 :=
+      mul_le_mul_of_nonneg_right (hk0 1 (Finset.mem_univ 1)) (hx.1 1)
+    have h2 : u 2 * x 2 ≤ u k0 * x 2 :=
+      mul_le_mul_of_nonneg_right (hk0 2 (Finset.mem_univ 2)) (hx.1 2)
+    linarith
+  have huk0_nonneg : 0 ≤ u k0 := hu k0
+  nlinarith
+
+private theorem triangle_xStar_diag_eq
+    {xStar : (Fin 3 → Fin 3 → ℝ) → Fin 3 → ℝ}
+    (hx : IsFracWelfareMax trianglePolytope xStar) :
+    xStar (fun i : Fin 3 => Pi.single i (1 : ℝ)) = fun _ : Fin 3 => (1 / 2 : ℝ) := by
+  set b₀ : Fin 3 → Fin 3 → ℝ := fun i => Pi.single i 1
+  have hhalf : (fun _ : Fin 3 => (1 / 2 : ℝ)) ∈ trianglePolytope := by
+    refine ⟨fun _ => by norm_num, ?_, ?_, ?_⟩ <;> norm_num
+  have hmem := (hx b₀).1
+  have hmax := (hx b₀).2 (fun _ => (1 / 2 : ℝ)) hhalf
+  simp only [b₀, single_dotProduct, one_mul, Fin.sum_univ_three] at hmax
+  change 1 / 2 + 1 / 2 + 1 / 2 ≤ xStar b₀ 0 + xStar b₀ 1 + xStar b₀ 2 at hmax
+  funext k
+  rcases fin3_cases k with rfl | rfl | rfl <;>
+    linarith [hmem.2.1, hmem.2.2.1, hmem.2.2.2]
+
+/-- The triangle polytope satisfies `VerifiesIntegralityGap trianglePolytope triangleEmbed (3/2)`
+and yields a non-vacuous instance of `exists_laviSwamyExPost_of_isCompact` whose `laviSwamyExPost`
+mechanism realizes the exact scaled fractional marginal `(1/3, 1/3, 1/3)` at the unit diagonal
+profile `fun i => Pi.single i 1`. -/
+public theorem triangle_laviSwamy_nonvacuous :
+    VerifiesIntegralityGap trianglePolytope triangleEmbed (3 / 2) ∧
+      ∃ (xStar : (Fin 3 → Fin 3 → ℝ) → Fin 3 → ℝ)
+        (othersMax : Fin 3 → (Fin 3 → Fin 3 → ℝ) → Fin 3 → ℝ)
+        (hx : IsFracWelfareMax trianglePolytope xStar),
+        IsOthersFracWelfareMax trianglePolytope othersMax ∧
+        let M := laviSwamyExPost hx othersMax triangle_verifiesIntegralityGap
+        M.IsTruthfulInExpectationOn triangleEmbed nonnegValProfiles ∧
+        M.IsExPostIROn triangleEmbed nonnegValProfiles ∧
+        M.IsExPostNPTOn nonnegValProfiles ∧
+        (∀ b : Fin 3 → Fin 3 → ℝ,
+          ∑ ω : Option (Fin 3), (M.outcomeDist b ω).toReal • triangleEmbed ω =
+            (1 / (3 / 2 : ℝ)) • xStar b) ∧
+        (∀ b : Fin 3 → Fin 3 → ℝ,
+          M.expectedWelfare triangleEmbed b =
+            (1 / (3 / 2 : ℝ)) * ∑ i : Fin 3, b i ⬝ᵥ xStar b) ∧
+        (∀ b : Fin 3 → Fin 3 → ℝ, ∀ ω : Option (Fin 3),
+          (1 / (3 / 2 : ℝ)) * (∑ i : Fin 3, b i ⬝ᵥ triangleEmbed ω) ≤
+            M.expectedWelfare triangleEmbed b) ∧
+        ∑ ω : Option (Fin 3),
+            (M.outcomeDist (fun i : Fin 3 => Pi.single i (1 : ℝ)) ω).toReal •
+              triangleEmbed ω =
+          fun _ : Fin 3 => (1 / 3 : ℝ) := by
   have hP_closed : IsClosed trianglePolytope := by
     have h0 : IsClosed {x : Fin 3 → ℝ | ∀ k, 0 ≤ x k} := by
       rw [Set.ofPred_forall]
@@ -173,10 +212,117 @@ public theorem triangle_laviSwamy_nonvacuous :
       rcases fin3_cases j with rfl | rfl | rfl <;> refine ⟨fun k => ?_, ?_, ?_, ?_⟩
       all_goals try (rcases fin3_cases k with rfl | rfl | rfl <;> simp [triangleEmbed])
       all_goals simp [triangleEmbed]
-  obtain ⟨M, hTIE, hIR, hNPT, -, hApprox⟩ :=
+  obtain ⟨xStar, othersMax, hx, ho, hTIE, hIR, hNPT, hmarg, hwelf, -, hApprox⟩ :=
     exists_laviSwamyExPost_of_isCompact (ι := Fin 3) hP_compact
-      ⟨0, hembed none⟩ (fun x hx => hx.1) hembed hgap
-  exact ⟨hgap, M, hTIE, hIR, hNPT, hApprox⟩
+      ⟨0, hembed none⟩ (fun x hx => hx.1) hembed triangle_verifiesIntegralityGap
+  refine ⟨triangle_verifiesIntegralityGap, xStar, othersMax, hx, ho, hTIE, hIR, hNPT, hmarg,
+    hwelf, hApprox, ?_⟩
+  rw [hmarg, triangle_xStar_diag_eq hx]
+  funext _
+  norm_num
+
+/-- Deterministic exact integral VCG on `triangleEmbed`, outputting `PMF.pure` on an integral
+welfare maximizer with Clarke-pivot payments. -/
+@[expose] public noncomputable def triangleDetVCG :
+    RandomizedLinearMechanism (Fin 3) (Option (Fin 3)) (Fin 3) :=
+  let ωStar (b : Fin 3 → Fin 3 → ℝ) : Option (Fin 3) :=
+    (Finset.exists_max_image Finset.univ
+      (fun ω : Option (Fin 3) => ∑ i : Fin 3, b i ⬝ᵥ triangleEmbed ω)
+      Finset.univ_nonempty).choose
+  { outcomeDist := fun b => PMF.pure (ωStar b)
+    payment := fun b ω i =>
+      if ω = ωStar b then
+        (Finset.univ.sup' Finset.univ_nonempty fun ω' : Option (Fin 3) =>
+          ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ triangleEmbed ω') -
+        ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ triangleEmbed (ωStar b)
+      else 0 }
+
+/-- Negative witness separating `laviSwamyExPost` from deterministic exact VCG on `triangleEmbed`:
+`(1/3, 1/3, 1/3) ∉ Set.range triangleEmbed`, so `triangleDetVCG` cannot realize the scaled
+fractional marginal `(1 / (3/2)) • xStar b` for any
+`hx : IsFracWelfareMax trianglePolytope xStar`. -/
+public theorem triangle_detVCG_not_scaled_marginal :
+    (fun _ : Fin 3 => (1 / 3 : ℝ)) ∉ Set.range triangleEmbed ∧
+      ∀ {xStar : (Fin 3 → Fin 3 → ℝ) → Fin 3 → ℝ},
+        IsFracWelfareMax trianglePolytope xStar →
+        ¬ (∀ b : Fin 3 → Fin 3 → ℝ,
+          ∑ ω : Option (Fin 3), (triangleDetVCG.outcomeDist b ω).toReal • triangleEmbed ω =
+            (1 / (3 / 2 : ℝ)) • xStar b) := by
+  have hnot_range : (fun _ : Fin 3 => (1 / 3 : ℝ)) ∉ Set.range triangleEmbed := by
+    rintro ⟨none | k, hk⟩
+    · have h0 := congrFun hk 0
+      norm_num [triangleEmbed] at h0
+    · have hk' := congrFun hk k
+      norm_num [triangleEmbed] at hk'
+  refine ⟨hnot_range, fun {xStar} hx h => hnot_range ?_⟩
+  let b₀ : Fin 3 → Fin 3 → ℝ := fun i => Pi.single i 1
+  let ω₀ : Option (Fin 3) :=
+    (Finset.exists_max_image Finset.univ
+      (fun ω : Option (Fin 3) => ∑ i : Fin 3, b₀ i ⬝ᵥ triangleEmbed ω)
+      Finset.univ_nonempty).choose
+  refine ⟨ω₀, ?_⟩
+  have hout : triangleDetVCG.outcomeDist b₀ = PMF.pure ω₀ := rfl
+  have hpure : ∑ ω : Option (Fin 3), (triangleDetVCG.outcomeDist b₀ ω).toReal • triangleEmbed ω =
+      triangleEmbed ω₀ := by
+    rw [hout, Finset.sum_eq_single ω₀]
+    · simp only [PMF.pure_apply_self, ENNReal.toReal_one, one_smul]
+    · intro ω _ hne
+      simp only [PMF.pure_apply_of_ne _ _ hne, ENNReal.toReal_zero, zero_smul]
+    · intro hmem
+      exact absurd (Finset.mem_univ ω₀) hmem
+  have hrhs : (1 / (3 / 2 : ℝ)) • xStar b₀ = fun _ : Fin 3 => (1 / 3 : ℝ) := by
+    rw [triangle_xStar_diag_eq hx]
+    funext _
+    norm_num
+  exact hpure.symm.trans ((h b₀).trans hrhs)
+
+/-- Positive and negative witnesses for the `PMF.support` guard on `IsExPostIROn` and
+`IsExPostNPTOn`: a `PMF.pure`-supported mechanism whose utilities and payments are negative only on
+unrealized outcomes satisfies both `IsExPostIROn` and `IsExPostNPTOn` on `nonnegValProfiles`, while
+violating IR or NPT on a supported outcome refutes them. -/
+public theorem exPostIR_and_NPT_support_guard_witnesses :
+    let M_offSupp : RandomizedLinearMechanism (Fin 1) (Option (Fin 3)) (Fin 3) :=
+      { outcomeDist := fun _ => PMF.pure (some 0)
+        payment := fun b ω _ => if ω = some 0 then 0 else if ω = none then b 0 0 + 1 else -1 }
+    let M_badIR : RandomizedLinearMechanism (Fin 1) (Option (Fin 3)) (Fin 3) :=
+      { outcomeDist := fun _ => PMF.pure none
+        payment := fun _ _ _ => 1 }
+    let M_badNPT : RandomizedLinearMechanism (Fin 1) (Option (Fin 3)) (Fin 3) :=
+      { outcomeDist := fun _ => PMF.pure none
+        payment := fun _ _ _ => -1 }
+    M_offSupp.IsExPostIROn triangleEmbed nonnegValProfiles ∧
+      M_offSupp.IsExPostNPTOn nonnegValProfiles ∧
+      (∃ b ∈ (nonnegValProfiles : Set (Fin 1 → Fin 3 → ℝ)),
+        ∃ (i : Fin 1) (ω : Option (Fin 3)),
+          b i ⬝ᵥ triangleEmbed ω - M_offSupp.payment b ω i < 0) ∧
+      (∃ b ∈ (nonnegValProfiles : Set (Fin 1 → Fin 3 → ℝ)),
+        ∃ (i : Fin 1) (ω : Option (Fin 3)), M_offSupp.payment b ω i < 0) ∧
+      ¬ M_badIR.IsExPostIROn triangleEmbed nonnegValProfiles ∧
+      ¬ M_badNPT.IsExPostNPTOn nonnegValProfiles := by
+  intro M_offSupp M_badIR M_badNPT
+  have hb0 : (fun _ : Fin 1 => (0 : Fin 3 → ℝ)) ∈ nonnegValProfiles := fun _ _ => le_rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro b hb i ω hω
+    rw [show ω = some 0 from (PMF.mem_support_pure_iff _ _).mp hω]
+    fin_cases i
+    simp only [M_offSupp, ↓reduceIte, sub_zero, triangleEmbed, dotProduct_single, mul_one]
+    exact hb 0 0
+  · intro b _ _ ω hω
+    rw [show ω = some 0 from (PMF.mem_support_pure_iff _ _).mp hω]
+    simp only [M_offSupp, ↓reduceIte, le_rfl]
+  · refine ⟨fun _ => 0, hb0, 0, none, ?_⟩
+    norm_num [M_offSupp, triangleEmbed]
+  · refine ⟨fun _ => 0, hb0, 0, some 1, ?_⟩
+    have h10 : (some (1 : Fin 3) : Option (Fin 3)) ≠ some 0 := by decide
+    have h1n : (some (1 : Fin 3) : Option (Fin 3)) ≠ none := by decide
+    simp only [M_offSupp, h10, h1n, ↓reduceIte]
+    norm_num
+  · intro hIR
+    have hle := hIR (fun _ => 0) hb0 0 none ((PMF.mem_support_pure_iff _ _).mpr rfl)
+    norm_num [M_badIR, triangleEmbed] at hle
+  · intro hNPT
+    have hle := hNPT (fun _ => 0) hb0 0 none ((PMF.mem_support_pure_iff _ _).mpr rfl)
+    norm_num [M_badNPT] at hle
 
 /-- Exercise `scaled_mem_convexHull_of_integralityGap` on the triangle packing vertex
 `x* = (1/2, 1/2, 1/2)` with integrality gap `α = 3/2`. -/
