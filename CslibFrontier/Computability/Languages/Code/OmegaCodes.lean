@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Cslib.Foundations.Data.OmegaSequence.Flatten
+import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Order.KonigLemma
@@ -113,23 +114,10 @@ private theorem le_length_flatten_take {K : Set (List α)} (hK : [] ∉ K) {ls :
     rintro _ ⟨w, hw, rfl⟩
     exact List.length_pos_iff.mpr fun h0 => hK (h0 ▸ mem_of_mem_take hls n w hw))
 
-private theorem flatten_append {L : List (List α)} {s : ωSequence (List α)}
-    (hs : ∀ k, 0 < (s k).length) (hL : ∀ w ∈ L, w ≠ []) :
-    (L ++ω s).flatten = L.flatten ++ω s.flatten := by
-  have hpos : ∀ k, 0 < ((L ++ω s) k).length := by
-    intro k
-    rcases lt_or_ge k L.length with hk | hk
-    · rw [get_append_left _ _ _ hk]
-      exact List.length_pos_iff.mpr (hL _ (List.getElem_mem hk))
-    · rw [get_append_right' hk]
-      exact hs _
-  rw [← append_flatten hpos L.length, take_append_of_le_length (h := le_rfl), List.take_length,
-    drop_append_ωSequence]
-
 private theorem flatten_append_const {L : List (List α)} {v : List α} (hv : v ≠ [])
     (hL : ∀ w ∈ L, w ≠ []) :
     (L ++ω ωSequence.const v).flatten = L.flatten ++ω (ωSequence.const v).flatten :=
-  flatten_append (fun k => by simpa [get_const] using List.length_pos_iff.mpr hv) hL
+  flatten_appendωSequence hL fun _ => hv
 
 omit [Inhabited α] in
 private theorem forall_mem_append {K : Set (List α)} {L : List (List α)} {s : ωSequence (List α)}
@@ -363,7 +351,8 @@ private theorem injective_factorizations_of_ne {K : Set (List α)} (hK : [] ∉ 
     exact h₁ w (List.eq_of_mem_replicate hl ▸ hwl)
   have hcflat : c.flatten = (ωSequence.const L₁.flatten).flatten :=
     eq_flatten_const_of_eq_append hu (by
-      rw [← flatten_append (length_pos_of_forall_mem hK hcK) fun w hw => hnK w (h₁ w hw), ← hc])
+      rw [← flatten_appendωSequence (fun w hw => hnK w (h₁ w hw)) fun k h0 => hK (h0 ▸ hcK k),
+        ← hc])
   have hX : ∀ k, (L₂ ++ω c) k ∈ K := forall_mem_append h₂ hcK
   refine ⟨fun n n' heq => ?_, fun n => ⟨forall_mem_append (hRK n) hX, ?_⟩⟩
   · by_contra hnn
@@ -375,8 +364,8 @@ private theorem injective_factorizations_of_ne {K : Set (List α)} (hK : [] ∉ 
     have h' := (append_left_right_injective _ _ _ _ heq rfl).2
     rw [List.replicate_succ, List.flatten_cons, append_append_ωSequence] at h'
     exact hne (eq_of_append_eq_of_flatten_eq hK h₂ h₁ hflat.symm h').symm
-  · rw [flatten_append (length_pos_of_forall_mem hK hX) fun w hw => hnK w (hRK n w hw),
-      flatten_append (length_pos_of_forall_mem hK hcK) fun w hw => hnK w (h₂ w hw), hcflat,
+  · rw [flatten_appendωSequence (fun w hw => hnK w (hRK n w hw)) fun k h0 => hK (h0 ▸ hX k),
+      flatten_appendωSequence (fun w hw => hnK w (h₂ w hw)) fun k h0 => hK (h0 ▸ hcK k), hcflat,
       ← hflat, ← flatten_const_eq_append hu]
     have : (List.replicate n L₁).flatten.flatten = (List.replicate n L₁.flatten).flatten := by
       simp [List.flatten_flatten, List.map_replicate]
@@ -452,7 +441,8 @@ private theorem exists_periodic_cut {K : Set (List α)} (hK : [] ∉ K) {x v : L
       = (ls.drop j).flatten := (flatten_drop_eq_drop hK hls j).symm
     _ = B.flatten ++ω (x ++ω (ωSequence.const v).flatten).drop
           (ls.take (j + d)).flatten.length := by
-      rw [hD, flatten_append hX fun w hw => hnK w (hBK w hw), flatten_drop_eq_drop hK hls]
+      rw [hD, flatten_appendωSequence (fun w hw => hnK w (hBK w hw))
+        fun k => List.length_pos_iff.mp (hX k), flatten_drop_eq_drop hK hls]
     _ = _ := by
       rw [hPB, List.flatten_append, List.length_append, ht, Nat.mul_comm,
         drop_append_const_add_mul hv hpj]
@@ -707,6 +697,13 @@ theorem IsNegOmegaCode.isUniquelyDecodable {K : Set (List α)} (h : IsNegOmegaCo
 theorem IsSuffixFree.isNegOmegaCode {K : Set (List α)} (h : IsSuffixFree K) (hK : [] ∉ K) :
     IsNegOmegaCode K :=
   IsPrefixFree.isOmegaCode ((isSuffixFree_iff_isPrefixFree_reverse K).mp h) fun h0 => hK h0
+
+/-- **[JurgensenKonstantinidis1997, Example 3.1(2)]** Block codes, whose words all have the same
+positive length, are (−ω)-codes. -/
+theorem isNegOmegaCode_of_forall_length_eq {K : Set (List α)} {n : ℕ} (hn : 0 < n)
+    (hK : ∀ w ∈ K, w.length = n) : IsNegOmegaCode K :=
+  isOmegaCode_of_forall_length_eq hn fun w hw => by
+    simpa using hK _ (_root_.Language.mem_reverse.mp hw)
 
 /-- **[JurgensenKonstantinidis1997, Example 3.1(4)]** `{0, 01, 11}` is a (−ω)-code. -/
 theorem isNegOmegaCode_omegaCodeExample : IsNegOmegaCode omegaCodeExample :=
@@ -992,8 +989,8 @@ private theorem flatten_eq_flatten_const_of_shift {K : Set (List α)} (hK : [] �
         using this.symm
   have hfix : s.flatten = (List.replicate m v).flatten ++ω s.flatten := by
     conv_lhs => rw [hflat, hs',
-      flatten_append (fun k => List.length_pos_iff.mpr fun h0 => hK (h0 ▸ hs k))
-      (fun w hw => (List.eq_of_mem_replicate hw) ▸ hv)]
+      flatten_appendωSequence (fun w hw => (List.eq_of_mem_replicate hw) ▸ hv)
+        fun k h0 => hK (h0 ▸ hs k)]
   have hvm : (List.replicate m v).flatten ≠ [] := by
     simpa [List.flatten_eq_nil_iff, List.replicate_eq_nil_iff] using
       (⟨by omega, hv⟩ : m ≠ 0 ∧ v ≠ [])
@@ -1047,7 +1044,7 @@ private theorem zetaFlatten_reverse (φ : ℤ → List α) (i : ℤ) :
       rw [show -1 - Int.negSucc k = (k : ℤ) by omega]
 
 /-- Duality: the reversal of a ζ-code is a ζ-code. -/
-private theorem IsZetaCode.reverse {K : Set (List α)} (h : IsZetaCode K) :
+theorem IsZetaCode.reverse {K : Set (List α)} (h : IsZetaCode K) :
     IsZetaCode (Language.reverse K) := by
   refine ⟨fun h0 => h.1 h0, fun y φ hφ φ' hφ' => ?_⟩
   have hrev : ∀ ψ ∈ zetaFactorizations (Language.reverse K) y,
@@ -1133,7 +1130,7 @@ private theorem flatten_add_length {s : ωSequence (List α)} (hs : ∀ k, s k �
   simp [head]
 
 /-- Moving the origin of a bi-infinite concatenation by one word to the right. -/
-private theorem zetaFlatten_one_add {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (i : ℤ) :
+theorem zetaFlatten_one_add {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (i : ℤ) :
     zetaFlatten (fun i => φ (1 + i)) i = zetaFlatten φ ((φ 0).length + i) := by
   cases i with
   | ofNat n =>
@@ -1176,7 +1173,7 @@ private theorem zetaFlatten_one_add {φ : ℤ → List α} (hφ : ∀ i, φ i �
 
 /-- Every position `q` of a bi-infinite concatenation of nonempty words lies in some word
 `φ p`, at offset `r`: moving the origin to the start of `φ p` moves it to `q - r`. -/
-private theorem exists_shift_of_position {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (q : ℤ) :
+theorem exists_shift_of_position {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (q : ℤ) :
     ∃ p : ℤ, ∃ r : ℕ, r < (φ p).length ∧
       ∀ i, zetaFlatten (fun i => φ (p + i)) i = zetaFlatten φ (q - r + i) := by
   induction hn : q.natAbs using Nat.strong_induction_on generalizing φ q with
@@ -1217,7 +1214,7 @@ private theorem exists_shift_of_position {φ : ℤ → List α} (hφ : ∀ i, φ
 
 /-- Moving the origin of a bi-infinite concatenation of nonempty words to the start of any word
 `φ p` moves it to some position `c`. -/
-private theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
+theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
     ∃ c : ℤ, ∀ m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (c + m) := by
   induction p using Int.induction_on with
   | zero => exact ⟨0, fun m => by simp only [zero_add]⟩
@@ -1243,7 +1240,7 @@ private theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ
 
 /-- The symbols of a bi-infinite concatenation at the positions `0, 1, …` start with the word at
 index `0`. -/
-private theorem zetaFlatten_natCast {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) {m : ℕ}
+theorem zetaFlatten_natCast {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) {m : ℕ}
     (hm : m < (φ 0).length) : zetaFlatten φ m = (φ 0)[m] :=
   flatten_eq_getElem (s := ⟨fun k => φ k⟩) (fun k => hφ k) hm
 
@@ -1271,6 +1268,19 @@ private theorem eq_of_zetaFlatten_eq {K : Set (List α)} (hω : IsOmegaCode K)
   | ofNat n => exact congrArg (· n) hr
   | negSucc n => simpa using congrArg (· n) hl
 
+/-- Over a language that is both an ω-code and a (−ω)-code, two bi-infinite sequences of
+codewords whose concatenations agree once both are cut at a common cut point (the start of
+`φ p` and of `φ' p'`) differ only by a shift of the indices: a common cut point makes two
+ζ-factorizations equivalent ([JurgensenKonstantinidis1997, proof of Theorem 4.6]). -/
+theorem exists_shift_eq_of_zetaFlatten_eq {K : Set (List α)} (hω : IsOmegaCode K)
+    (hnω : IsNegOmegaCode K) {φ φ' : ℤ → List α} (hφ : ∀ i, φ i ∈ K) (hφ' : ∀ i, φ' i ∈ K)
+    {p p' : ℤ} (h : zetaFlatten (fun i => φ (p + i)) = zetaFlatten (fun i => φ' (p' + i))) :
+    ∃ n : ℤ, ∀ i, φ i = φ' (n + i) := by
+  have heq := eq_of_zetaFlatten_eq hω hnω (fun i => hφ (p + i)) (fun i => hφ' (p' + i)) h
+  refine ⟨p' - p, fun i => ?_⟩
+  have := congrFun heq (i - p)
+  rwa [show p + (i - p) = i by omega, show p' + (i - p) = p' - p + i by omega] at this
+
 /-- **[JurgensenKonstantinidis1997, Example 3.1(3)]** `{101, 01}` is a ζ-code. A factor `11` of
 a bi-infinite message over `{101, 01}` occurs exactly before an occurrence of the codeword `101`,
 so every factorization cuts the message there, and the two halves are factored uniquely since the
@@ -1286,7 +1296,7 @@ theorem isZetaCode_oneZeroOne_zeroOne :
   by_cases h11 : ∃ q, y q = true ∧ y (q + 1) = true
   · obtain ⟨q, hq, hq1⟩ := h11
     -- Every factorization has a cut between the positions `q` and `q + 1` of `y`.
-    have hcut : ∀ ψ ∈ zetaFactorizations K y, ∃ p : ℤ, (∀ i, (fun i => ψ (p + i)) i ∈ K) ∧
+    have hcut : ∀ ψ ∈ zetaFactorizations K y, ∃ p : ℤ,
         zetaFlatten (fun i => ψ (p + i)) = fun i => y (q + 1 + i) := by
       rintro ψ ⟨hψ, j, hj⟩
       obtain ⟨p, r, hr, hp⟩ := exists_shift_of_position (hne ψ hψ) (q + 1 - j)
@@ -1311,16 +1321,11 @@ theorem isZetaCode_oneZeroOne_zeroOne :
           · have := hs 0 (by omega); simp only [h0] at this
             rw [show q + 1 - ((1 : ℕ) : ℤ) + ((0 : ℕ) : ℤ) = q by omega, hq] at this
             simp at this
-      exact ⟨p, fun i => hψ _, funext fun i => by rw [hy, hr0]; simp⟩
-    obtain ⟨p, hpK, hp⟩ := hcut φ hφ
-    obtain ⟨p', hpK', hp'⟩ := hcut φ' hφ'
-    have hω : IsOmegaCode K := isOmegaCode_oneZeroOne_zeroOne
-    have heq := eq_of_zetaFlatten_eq hω isNegOmegaCode_oneZeroOne_zeroOne hpK hpK'
-      (hp.trans hp'.symm)
-    refine ⟨p' - p, fun i => ?_⟩
-    have := congrFun heq (i - p)
-    rw [show p + (i - p) = i by omega, show p' + (i - p) = p' - p + i by omega] at this
-    exact this
+      exact ⟨p, funext fun i => by rw [hy, hr0]; simp⟩
+    obtain ⟨p, hp⟩ := hcut φ hφ
+    obtain ⟨p', hp'⟩ := hcut φ' hφ'
+    exact exists_shift_eq_of_zetaFlatten_eq isOmegaCode_oneZeroOne_zeroOne
+      isNegOmegaCode_oneZeroOne_zeroOne hφ.1 hφ'.1 (hp.trans hp'.symm)
   · -- Without a factor `11`, every factorization is `⋯(01)(01)(01)⋯`.
     have hconst : ∀ ψ ∈ zetaFactorizations K y, ∀ i, ψ i = [false, true] := by
       rintro ψ ⟨hψ, j, hj⟩ i

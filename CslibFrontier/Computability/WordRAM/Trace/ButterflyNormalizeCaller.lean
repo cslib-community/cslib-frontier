@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalNo
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalHeader
 import CslibFrontier.Computability.WordRAM.CopyBankArgs
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
 
@@ -62,15 +63,9 @@ private theorem locate_exec {m s r k atWord : ℕ} (row endOffset : Fin s)
   have run : ExecWithin m (locate row endOffset) a
       (a.set (Fin.natAdd s wordEnd) (atWord + k)) 1 := by
     wram_exec [locate, a, Data.banks, Fin.addCases_left, hEnd, address]
-  have eq : a.set (Fin.natAdd s wordEnd) (atWord + k) =
-      x.banks (initial r k atWord (fun _ => 0) x.mem).regs := by
-    refine Data.ext (funext <| Fin.addCases (fun i => ?_) (fun i => ?_)) rfl
-    · simp only [a, Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd i wordEnd),
-        Data.banks, Fin.addCases_left]
-    · simp only [a, Data.set_regs, Function.update_apply, (Fin.natAdd_injective 31 s).eq_iff,
-        Data.banks, Fin.addCases_right]
-      fin_cases i <;> rfl
-  exact eq ▸ run
+  convert run using 1
+  simp only [a, Data.banks_set_update]
+  exact congrArg (Data.banks x) (funext fun i => by fin_cases i <;> rfl)
 
 private theorem column_read {h low r k w base : ℕ}
     (column : Column r) (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
@@ -141,16 +136,9 @@ theorem physical_exec {h low r k w base m s : ℕ} (cmp : RowAdjacency.Family) (
     · fin_cases j <;> first | rfl | exact (show False by revert hj; decide).elim
   obtain ⟨u, hu, hm, hb, hv⟩ := exec_column cmp z column atWord x.mem hk wide address
   rw [column_read (base := base) column v o fixedAt pre ticks x.mem out ho] at hv
-  let y := u.extend (Fin.natAdd s) (x.banks args.regs)
-  have run := ExecWithin.banks_right x args.regs (b := replay) (v := u)
-    (w := m) (T := 11 * k + 36) hu
-  have result : y.regs (verdict s) = u.regs Normalize.verdict :=
-    Data.extend_regs_of_eq (Fin.natAdd_injective 31 s) u _ _ _ rfl
   have locateRun := locate_exec (r := r) row endOffset x hEnd address
-  refine ⟨y, (locateRun.seq (load.seq run)).mono (by omega), hm,
-    Data.ext (funext fun i => ?_) hm, result ▸ hb, result ▸ hv⟩
-  rw [Data.comap_regs, Data.extend_regs_of_forall_ne u _ _
-    (fun j => (Fin.castAdd_ne_natAdd i j).symm)]
-  simp only [Data.banks, Fin.addCases_left]
+  have scan := hu.banks_right_of_mem_eq x rfl hm
+  refine ⟨_, (locateRun.seq (load.seq scan)).mono (by omega), rfl, x.comap_banks_left u.regs, ?_⟩
+  simpa only [verdict, Data.banks, Fin.addCases_right] using And.intro hb hv
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Normalize.Caller
