@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedCo
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBoundaryDescription
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 import CslibFrontier.Computability.WordRAM.Trace.ContiguousAdvice
-import Mathlib.Tactic.FinCases
 
 /-!
 # The diagonal verifier input and its advice image
@@ -27,6 +26,7 @@ budget covers every target, including the two length headers in the graph advice
 
 ## Main results
 
+* `polynomiallyBounded_diagonalVerifierBudget` lifts a polynomial allowance to the full input.
 * `diagonalStore_split` locates the extra words, seed and graph advice in the serialization.
 * `diagonalStore_inputs` produces ordered, word-sized advice writes whose memory agrees
   with the verifier input and is zero beyond it.
@@ -42,12 +42,19 @@ public noncomputable section
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeBoundary
 
 open WordRAM WordRAM.RegisterTrace.Compiler Cslib.WordRAM.RegisterTrace.Jobs
-open CartierRow
+open CartierRow Turing.MultiTapeTM Butterfly.Chronological.Fetch
 
 /-- Count the fixed verifier, normalized headers, public dimensions, both box indices,
 and the actual cut and arithmetic data. Extra typed verifier words use their own budget. -/
 @[expose] def diagonalVerifierBudget (length : ℕ) (extra : ℕ → ℕ) (M : ℕ) : ℕ :=
   5 * length + 15 + 2 * columnParameterBudget M + columnAdviceBudget M + extra M
+
+/-- A polynomial allowance for the extra words gives a polynomial total budget. -/
+@[fun_prop] theorem polynomiallyBounded_diagonalVerifierBudget (length : ℕ) {extra : ℕ → ℕ}
+    (hExtra : PolynomiallyBounded extra) :
+    PolynomiallyBounded (diagonalVerifierBudget length extra) := by
+  unfold diagonalVerifierBudget
+  fun_prop
 
 /-- The verifier's stored instruction list, public size fields, extra words,
 distinguished index, and effective graph advice. The generated initial advice writes
@@ -90,20 +97,17 @@ private theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype 
     ∀ x ∈ description D param target, Fits v x := by
   have hs : D.serialize.length = 3 + 4 * D.program.length + 2 * D.advice.length + D.fixed.length :=
     D.serialize_length
-  have hp : ∀ x ∈ D.programWords, Fits v x := by
-    intro x hx
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
-    let f := fields D.program[i.val / 4]?
-    obtain ⟨ha, hb, hc⟩ := fields_fit_of_maxOperand hOperands (i.val / 4)
-    let j : Fin 4 := ⟨i.val % 4, Nat.mod_lt _ (by decide)⟩
-    have ho : Fits v f.opcode :=
-      (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall)
-    have hWord (k : Fin 4) : Fits v (fieldWord f k) := by
-      fin_cases k <;> first | exact ho | exact ha | exact hb | exact hc
-    exact hWord j
+  have hp : InputFits v (ProgramTape.words D.program) := by
+    apply ProgramTape.words_fit _ (hSize.of_le (by omega))
+    intro ins hi
+    obtain ⟨pc, valid, rfl⟩ := List.mem_iff_getElem.mp hi
+    have fits := fields_fit_of_maxOperand hOperands pc
+    rw [List.getElem?_eq_getElem valid] at fits
+    exact ⟨(fields_opcode_lt _).trans_le
+      (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall), fits⟩
   have ha : D.adviceWords = [] := by simp [Stored.adviceWords, hAdvice]
   simp only [description, Stored.serialize, ha, List.nil_append, List.forall_mem_append]
-  refine ⟨⟨?_, hp, hFixed⟩, List.forall_mem_ofFn_iff.mpr ?_⟩
+  refine ⟨⟨?_, hp.2, hFixed⟩, List.forall_mem_ofFn_iff.mpr ?_⟩
   · intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> exact hSize.of_le (by omega)

@@ -114,18 +114,20 @@ private example :
 
 private local instance : Fact (Nat.Prime 7) := ⟨by norm_num⟩
 
-/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from `testHpkeKdfSHA256`,
-which is verified separately below). -/
-private def toyByteKdf : HPKEKDF where
-  nH := 4
+/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from
+`HKDF.byteKDFSHA256`, which is verified separately below). -/
+private def toyByteKdf : KDF.ByteKDF where
+  digestLen := 4
   extract salt ikm :=
     let acc : Byte := (salt ++ ikm).foldl xorByte 0x5a
     [acc, xorByte acc 0x01, xorByte acc 0x02, xorByte acc 0x03]
   expand prk info L :=
-    let seed : Byte := (prk ++ info).foldl xorByte 0xa5
-    (List.range L).map fun i => xorByte seed ⟨i % 256, Nat.mod_lt _ (by decide)⟩
+    if L ≤ 255 * 4 then
+      let seed : Byte := (prk ++ info).foldl xorByte 0xa5
+      some ((List.range L).map fun i => xorByte seed ⟨i % 256, Nat.mod_lt _ (by decide)⟩)
+    else none
   extract_length _ _ := rfl
-  expand_length _ _ _ := by simp
+  expand_length _ _ L := by split_ifs <;> simp
 
 /-- Toy byte-level authenticating AEAD that prepends an exact `(key, ad, nonce)` tag check so
 mismatched `"final"` AAD is rejected with `none` while matching `(k, ad, nonce)` decrypts. -/
@@ -177,11 +179,14 @@ private def testSuite : HPKESuiteParams where
   aeadId_lt := by decide
   kdf := toyByteKdf
   nH_lt := by decide
+  nH_le := by decide
   aead := taggedByteAead
   nK := 4
   nK_lt := by decide
+  nK_le := by decide
   nN := 4
   nN_lt := by decide
+  nN_le := by decide
 
 private def testDHKEM : DHKEMParams 7 (ZMod 7) where
   kemId := 0x0020
@@ -198,6 +203,7 @@ private def testDHKEM : DHKEMParams 7 (ZMod 7) where
   kdf := toyByteKdf
   nSecret := 4
   nSecret_lt := by decide
+  nSecret_le := by decide
 
 private def testHdr : OHTTPHeader :=
   OHTTPHeader.ofSuite 1 (by decide) testSuite
@@ -278,14 +284,6 @@ private example :
       (ctsBroken.take 1) = some [c₀] := by
   decide
 
-/-- Test-local RFC 5869 `HKDF-SHA256` packaged as an `HPKEKDF` (`Nh = 32`). -/
-private def testHpkeKdfSHA256 : HPKEKDF where
-  nH := 32
-  extract := Cslib.Crypto.HKDF.hkdfExtractSHA256
-  expand := Cslib.Crypto.HKDF.hkdfExpandSHA256
-  extract_length := Cslib.Crypto.HKDF.length_hkdfExtractSHA256
-  expand_length := Cslib.Crypto.HKDF.length_hkdfExpandSHA256
-
 /-- Symbolic RFC 5869 `HKDF-SHA256` `deriveResponseKeys` length verification confirming
 exact output lengths `(Nk = 16, Nn = 12)` via `deriveResponseKeys_isSome_iff` and
 `deriveResponseKeys_lengths`. -/
@@ -294,8 +292,10 @@ private theorem hkdfSHA256_deriveResponseKeys_lengths :
       { kemId := 0x0020, kemId_lt := by decide,
         kdfId := 0x0001, kdfId_lt := by decide,
         aeadId := 0x0001, aeadId_lt := by decide,
-        kdf := testHpkeKdfSHA256, nH_lt := by decide, aead := taggedByteAead,
-        nK := 16, nK_lt := by decide, nN := 12, nN_lt := by decide }
+        kdf := Cslib.Crypto.HKDF.byteKDFSHA256, nH_lt := by decide, nH_le := by decide,
+        aead := taggedByteAead,
+        nK := 16, nK_lt := by decide, nK_le := by decide,
+        nN := 12, nN_lt := by decide, nN_le := by decide }
     let ctx : HPKEContext :=
       { key := List.replicate 16 0x11,
         baseNonce := List.replicate 12 0x22,
