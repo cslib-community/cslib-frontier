@@ -225,15 +225,15 @@ private theorem isWord_of {w : List Char} (hne : w ≠ [])
     (h : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';' ∧ c ≠ '%') : IsWord w :=
   .inr ⟨hne, List.all_eq_true.2 fun c hc => by simp [(h c hc).1, (h c hc).2.1, (h c hc).2.2]⟩
 
-/-- The characters of a word are not newlines or `%`. -/
-private theorem ne_of_mem_isWord {w : List Char} (hw : IsWord w) {c : Char} (hc : c ∈ w) :
-    c ≠ '\n' ∧ c ≠ '%' := by
+/-- The characters of a word are not newlines. -/
+private theorem ne_newline_of_mem_isWord {w : List Char} (hw : IsWord w) {c : Char} (hc : c ∈ w) :
+    c ≠ '\n' := by
   rcases hw with rfl | ⟨-, hw⟩
   · cases List.mem_singleton.1 hc
     decide
   · have := List.all_eq_true.1 hw c hc
     simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at this
-    exact ⟨fun h => absurd (h ▸ this.1.1) (by decide), this.2⟩
+    exact fun h => absurd (h ▸ this.1.1) (by decide)
 
 /-- A run of characters other than whitespace and `;` joins the token in progress. -/
 private theorem lexLine_append {w rest cur : List Char}
@@ -262,12 +262,12 @@ private theorem lexLine_words {ws : List (List Char)} (rest : List Char)
       rw [lexLine_append hc]
       simp [lexLine_cons, flushToken_def, ih, hne]
 
-/-- The characters of words each followed by a space contain no newline or `%`. -/
-private theorem ne_newline_pct_of_flatMap_space {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
-    {c : Char} (hc : c ∈ ws.flatMap (· ++ [' '])) : c ≠ '\n' ∧ c ≠ '%' := by
+/-- The characters of words each followed by a space contain no newline. -/
+private theorem ne_newline_of_flatMap_space {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
+    {c : Char} (hc : c ∈ ws.flatMap (· ++ [' '])) : c ≠ '\n' := by
   obtain ⟨w, hw', hc⟩ := List.mem_flatMap.1 hc
   rcases List.mem_append.1 hc with hc | hc
-  · exact ne_of_mem_isWord (hw w hw') hc
+  · exact ne_newline_of_mem_isWord (hw w hw') hc
   · cases List.mem_singleton.1 hc
     decide
 
@@ -291,7 +291,7 @@ private theorem lines_render {L : List (List (List Char))} (hL : ∀ l ∈ L, �
   | nil => rfl
   | cons l L ih =>
     have hc : ∀ c ∈ l.flatMap (· ++ [' ']), (c == '\n') = false := fun c hc => by
-      simpa using (ne_newline_pct_of_flatMap_space (hL l List.mem_cons_self) hc).1
+      simpa using ne_newline_of_flatMap_space (hL l List.mem_cons_self) hc
     rw [List.flatMap_cons, renderLine, List.append_assoc, List.singleton_append,
       splitChars_append _ hc (by decide), List.map_cons, List.map_cons,
       plainTokens_render (hL l List.mem_cons_self),
@@ -326,12 +326,9 @@ private theorem int?_intToDecimal (a : ℤ) : int? (String.ofList (Int.toDecimal
   unfold Int.toDecimal
   split
   · rename_i h
-    cases hna : a.natAbs with
-    | zero => omega
-    | succ n =>
-      simp only [int?, dropChar?_ofList, show ('-' == '+') = false by decide, Bool.false_eq_true,
-        ↓reduceIte, show ('-' == '-') = true by decide, nat?_toDecimal, Option.some.injEq]
-      omega
+    simp only [int?, dropChar?_ofList, show ('-' == '+') = false by decide, Bool.false_eq_true,
+      ↓reduceIte, show ('-' == '-') = true by decide, nat?_toDecimal]
+    simp [Int.ofNat_natAbs_of_nonpos (le_of_lt h)]
   · rename_i h
     rw [int?_toDecimal, Int.natAbs_of_nonneg (not_lt.1 h)]
 
@@ -853,15 +850,11 @@ private theorem dimacsClauses_lit {V : ℕ} {l : Literal ℕ} (hl : l.1 < V) (ts
   have hne : l.toDIMACS ≠ 0 := by
     unfold Literal.toDIMACS
     split <;> omega
-  have habs : l.toDIMACS.natAbs ≤ V := by
-    rw [Literal.natAbs_toDIMACS]
-    omega
-  rw [dimacsClauses, Dimacs.litChars, int?_intToDecimal]
-  split
-  · simp at *
-  · exact absurd (Option.some.inj ‹_›) hne
-  · cases Option.some.inj ‹_›
-    simp only [habs, ↓reduceIte]
+  have hne0 : String.ofList l.toDIMACS.toDecimal ≠ "0" := fun h => by
+    have hi := congrArg int? h
+    rw [int?_intToDecimal] at hi
+    exact hne (Option.some.inj (hi.trans (by decide)))
+  simp [dimacsClauses, Dimacs.litChars, hne0, hne, Nat.not_le.2 hl]
 
 private theorem dimacsClauses_clause {V : ℕ} {cl : Clause ℕ} (hcl : ∀ l ∈ cl, l.1 < V)
     (ts : List String) (cur : List ℤ) :
@@ -869,7 +862,7 @@ private theorem dimacsClauses_clause {V : ℕ} {cl : Clause ℕ} (hcl : ∀ l �
       (dimacsClauses V ts []).map
         (Clause.ofDIMACS (cur.reverse ++ cl.map Literal.toDIMACS) :: ·) := by
   induction cl generalizing cur with
-  | nil => simp [dimacsClauses, show int? "0" = some 0 by decide]
+  | nil => simp [dimacsClauses]
   | cons l cl ih =>
     rw [List.map_cons, List.map_cons, List.cons_append,
       dimacsClauses_lit (hcl l List.mem_cons_self),
@@ -901,10 +894,10 @@ private theorem plain_toDecimal (n : ℕ) :
 private def clauseBody (cl : Clause ℕ) : List Char :=
   (cl.map Dimacs.litChars).flatMap (· ++ [' ']) ++ ['0']
 
-private theorem ne_newline_pct_clauseBody (cl : Clause ℕ) {c : Char} (hc : c ∈ clauseBody cl) :
-    c ≠ '\n' ∧ c ≠ '%' := by
+private theorem ne_newline_clauseBody (cl : Clause ℕ) {c : Char} (hc : c ∈ clauseBody cl) :
+    c ≠ '\n' := by
   rcases List.mem_append.1 hc with hc | hc
-  · exact ne_newline_pct_of_flatMap_space (List.forall_mem_map.2 fun l _ => isWord_dimacsLit l) hc
+  · exact ne_newline_of_flatMap_space (List.forall_mem_map.2 fun l _ => isWord_dimacsLit l) hc
   · cases List.mem_singleton.1 hc
     decide
 
@@ -916,7 +909,7 @@ private theorem splitChars_clauseChars (ψ : CNF ℕ) :
     have hcl : Dimacs.clauseChars cl = clauseBody cl ++ ['\n'] := by
       simp [Dimacs.clauseChars, clauseBody, List.flatMap_map]
     rw [List.flatMap_cons, hcl, List.append_assoc, List.singleton_append,
-      splitChars_append _ (fun c hc => by simpa using (ne_newline_pct_clauseBody cl hc).1)
+      splitChars_append _ (fun c hc => by simpa using ne_newline_clauseBody cl hc)
         (by decide), ih]
     rfl
 
@@ -968,16 +961,16 @@ theorem parseDIMACS_toDIMACS (φ : CNF ℕ) : parseDIMACS φ.toDIMACS = some φ 
   have hhdr : ∀ u ∈ hdr, IsWord u := by
     simp only [hdr, List.mem_cons, List.not_mem_nil, or_false]
     rintro u (rfl | rfl | rfl) <;> first | decide | exact isWord_toDecimal _
-  have hHc : ∀ c ∈ hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length, c ≠ '\n' ∧ c ≠ '%' :=
+  have hHc : ∀ c ∈ hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length, c ≠ '\n' :=
     fun _ hc => (List.mem_append.1 hc).elim
-      (ne_newline_pct_of_flatMap_space hhdr) (ne_of_mem_isWord (isWord_toDecimal _))
+      (ne_newline_of_flatMap_space hhdr) (ne_newline_of_mem_isWord (isWord_toDecimal _))
   unfold parseDIMACS dimacsTokenLines
   rw [CNF.toDIMACS, lines_eq_spec, String.toList_ofList,
     show Dimacs.headerChars V φ.length =
       (hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length) ++ '\n' :: [] by
         simp [Dimacs.headerChars, hdr],
     List.append_assoc, List.singleton_append,
-    splitChars_append _ (fun c hc => by simpa using (hHc c hc).1) (by decide),
+    splitChars_append _ (fun c hc => by simpa using hHc c hc) (by decide),
     splitChars_clauseChars]
   simp only [List.map_cons, List.map_append, List.map_map, Function.comp_def,
     plainTokens_clauseBody, List.map_nil]

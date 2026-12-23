@@ -45,9 +45,10 @@ namespace Cslib.Logic.PL.VeriPB.Text
 
 /-! The lexer works on the characters of a text, without `String.splitOn`, `String.toNat?` and
 the other `String` operations that the kernel cannot evaluate, so that `decide` can check concrete
-texts. It is one tail-recursive pass over the characters (`lexChars`, `linesAux`), linear in the
-text; the structurally recursive specification (`splitChars`, `lexLine`) computes the same tokens
-(`tokens_eq_spec`, `lines_eq_spec`). -/
+texts. Each lexer is one tail-recursive pass over the characters (`lexChars` for `tokens`,
+`lexPlainChars` for `plainTokens`, and `linesAux` for `lines`), linear in the text; the
+structurally recursive specifications (`splitChars`, `lexLine`) compute the same tokens
+(`tokens_eq_spec`, `plainTokens_eq_lexLine`, `lines_eq_spec`). -/
 
 /-- The pieces of a list of characters between the characters satisfying `p`. -/
 @[expose] def splitChars (p : Char → Bool) : List Char → List (List Char)
@@ -208,18 +209,11 @@ theorem plainTokens_eq_lexLine (s : String) : plainTokens s = lexLine s.toList [
 /-- `t` starts with the character `c`. -/
 @[expose] def startsWithChar (c : Char) (t : String) : Bool := t.toList.head? == some c
 
-/-- An integer, with an optional sign `+` or `-` for nonzero values (so signed zeros `+0` and
-`-0` are rejected). -/
+/-- An integer, with an optional sign `+` or `-`. -/
 @[expose] def int? (t : String) : Option ℤ :=
   match dropChar? '+' t, dropChar? '-' t with
-  | some r, _ =>
-    match nat? r with
-    | some (n + 1) => some ((n + 1 : ℕ) : ℤ)
-    | _ => none
-  | none, some r =>
-    match nat? r with
-    | some (n + 1) => some (-((n + 1 : ℕ) : ℤ))
-    | _ => none
+  | some r, _ => (nat? r).map Int.ofNat
+  | none, some r => (nat? r).map fun n => -(n : ℤ)
   | none, none => (nat? t).map Int.ofNat
 
 /-- A positive constraint number. -/
@@ -569,8 +563,8 @@ private example :
   decide
 
 private example :
-    int? "0" = some 0 ∧ int? "+1" = some 1 ∧ int? "-1" = some (-1) ∧
-    int? "-0" = none ∧ int? "+0" = none ∧ int? "-00" = none ∧ int? "+00" = none := by
+    int? "0" = some 0 ∧ int? "+0" = some 0 ∧ int? "-0" = some 0 ∧
+    int? "+1" = some 1 ∧ int? "-1" = some (-1) := by
   decide
 
 end Cslib.Logic.PL.VeriPB.Text
