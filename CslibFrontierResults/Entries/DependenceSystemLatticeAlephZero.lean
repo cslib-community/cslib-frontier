@@ -38,7 +38,16 @@ register_result "dependence-system-lattice-aleph-zero" where
     Cslib.Language.isLeast_compl_subset_iff,
     Cslib.Language.compl_ne_of_ssubset_compl_nDependenceCore
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21299 at commit \
+    7c3c8eead6 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 546, \
+    562–563 and 569–571 from rendered page images; scan SHA-256 10c9ada5…a83bab); it accepted \
+    reading ℵ₀ as ⊤ in ℕ∞ and matched isNDependenceSystem_top_iff to the p. 546 remark: \
+    https://github.com/cslib-community/cslib-frontier/pull/21299#issuecomment-7989586094 (failed \
+    on two registry text errors) and the delta re-check by claude-source-21299-delta at commit \
+    16ff2e3acc, which confirmed the fixes: \
+    https://github.com/cslib-community/cslib-frontier/pull/21299#issuecomment-7989656614; agent \
+    review, not human review."
   scope := "The bound n of IsNDependenceSystem n ranges over ℕ∞, and the chapter's ℵ₀ is ⊤: \
     isNDependenceSystem_top_iff identifies the ⊤-dependence systems with the dependence \
     systems of Definition 6.1 (IsDependenceSystem), as stated on p. 546. The lattice results \
