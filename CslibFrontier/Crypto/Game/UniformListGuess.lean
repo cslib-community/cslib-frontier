@@ -23,6 +23,8 @@ and a length-`n` target drawn from an auxiliary distribution.
 
 * `Cslib.Crypto.Game.succProbability_bind_uniformList_beq`: comparing a uniform `n`-bit word
   against a length-`n` target drawn from `μ` accepts with exact probability `(2 ^ n : ℝ≥0)⁻¹`.
+* `Cslib.Crypto.Game.uniformList_beq_true_le_half`: a uniform `m`-bit word equals any fixed
+  target word with probability at most `1 / 2` whenever `1 ≤ m`.
 * `Cslib.Crypto.Game.not_negligible_one_sub_inv_two_pow`: `1 - (2 ^ n : ℝ≥0)⁻¹` is not negligible.
 * `Cslib.Crypto.Game.not_indistinguishable_of_pure_true_uniformList`: any admissible adversary
   that outputs `true` with certainty in `real` while testing equality with an independent uniform
@@ -56,6 +58,23 @@ theorem succProbability_bind_uniformList_beq {α : Type*} (μ : PMF α) (n : ℕ
     · rw [(PMF.apply_eq_zero_iff μ x).mpr hx, zero_mul, zero_mul]
   simp_rw [hcongr]
   rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_coe]
+
+/-- A uniform `m`-bit string equals any fixed target word with probability at most `1 / 2` whenever
+`1 ≤ m`. -/
+theorem uniformList_beq_true_le_half {m : ℕ} (hm : 1 ≤ m) (target : List Bool) :
+    succProbability ((BitString.uniformList m).bind fun k => PMF.pure (target == k)) ≤ 1 / 2 := by
+  rw [succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  have hEq : ((BitString.uniformList m).bind fun k => PMF.pure (target == k)) true =
+      BitString.uniformList m target := by
+    rw [PMF.bind_apply, tsum_eq_single target]
+    · simp
+    · intro k hk; simp [beq_false_of_ne (Ne.symm hk)]
+  rw [hEq]
+  refine (BitString.uniformList_apply_le m target).trans ?_
+  have h2le : (2 : ℝ≥0∞) ≤ 2 ^ m := by
+    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0∞) ≤ 2) hm
+  simpa only [one_div, ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0),
+    ENNReal.coe_ofNat] using ENNReal.inv_le_inv.mpr h2le
 
 /-- Any sequence equal to `1 - (2 ^ n : ℝ≥0)⁻¹` is not negligible (`≥ 1 / 2` for all `n ≥ 1`). -/
 theorem not_negligible_one_sub_inv_two_pow {f : ℕ → ℝ≥0}
