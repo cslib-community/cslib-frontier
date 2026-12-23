@@ -33,7 +33,8 @@ scoring rules such as the quadratic (Brier) score and spherical score are strict
 entire closed simplex `probSimplex Ω`. For the logarithmic scoring rule, the extended-real
 formulation `elogScore : ExtendedScoringRule Ω` assigns `-∞` (`⊥ : EReal`) to zero-probability
 reports and is strictly proper on the entire closed simplex `probSimplex Ω`
-[GneitingRaftery2007], whereas its real-valued specialization `logScore`
+[GneitingRaftery2007, §3.1, Definition 2 and Example 3, pp. 362–363], whereas its real-valued
+specialization `logScore`
 (`ω ↦ Real.log (p ω)`) is strictly proper only on `openProbSimplex Ω` (and whenever
 `supp(q) ⊆ supp(p)`) because Lean's totalized `Real.log 0 = 0` makes `logScore` anti-proper on the
 boundary of `probSimplex Ω`.
@@ -89,9 +90,9 @@ directly implies propriety (respectively strict propriety) of `savageScoringRule
 * `Cslib.GameTheory.PredictionMarket.isStrictlyProper_elogScore`,
   `Cslib.GameTheory.PredictionMarket.isStrictlyProperOn_openProbSimplex_logScore`,
   `Cslib.GameTheory.PredictionMarket.logScore_expectedScore_lt`: strict propriety of the
-  extended-real logarithmic scoring rule on the full closed simplex `probSimplex Ω` and of its
-  real-valued specialization on `openProbSimplex Ω`
-  [FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007].
+  extended-real logarithmic scoring rule on the full closed simplex `probSimplex Ω`
+  [GneitingRaftery2007, §3.1, Definition 2 and Example 3, pp. 362–363] and of its real-valued
+  specialization on `openProbSimplex Ω` [FriedmanResnickSami2007, §27.4.2, pp. 686–687].
 * `Cslib.GameTheory.PredictionMarket.isStrictlyProper_sphericalScore`: strict propriety of the
   spherical scoring rule [GneitingRaftery2007].
 
@@ -261,9 +262,10 @@ end ScoringRule
 
 /-- An extended-real-valued scoring rule on a finite outcome space `Ω`, mapping a reported
 probability vector `p : Ω → ℝ` and realized outcome `ω : Ω` to an `EReal` score in `[-∞, +∞]`
-[GneitingRaftery2007]. Unlike real-valued `ScoringRule`, this admits `-∞` (`⊥`)
-penalties on zero-probability outcomes, allowing the logarithmic scoring rule `elogScore` to be
-strictly proper on the full closed simplex `probSimplex Ω`. -/
+[GneitingRaftery2007, §2.1, p. 360; §3.1, Definition 2 and Example 3, pp. 362–363]. Unlike
+real-valued `ScoringRule`, this admits `-∞` (`⊥`) penalties on zero-probability outcomes, allowing
+the logarithmic scoring rule `elogScore` to be strictly proper on the full closed simplex
+`probSimplex Ω`. -/
 @[ext]
 structure ExtendedScoringRule (Ω : Type*) where
   /-- The extended-real score awarded when reporting distribution `p` and outcome `ω` occurs. -/
@@ -274,7 +276,12 @@ namespace ExtendedScoringRule
 variable [Fintype Ω] (S : ExtendedScoringRule Ω)
 
 /-- The extended-real expected score `∑ ω, (q ω : EReal) * S.score p ω` under true belief `q` when
-reporting distribution `p` (using Mathlib's `0 * ⊥ = 0` convention). -/
+reporting distribution `p` (using Mathlib's `0 * ⊥ = 0` convention). Note that `EReal` addition
+totalizes mixed infinities via `⊤ + ⊥ = ⊥` (`EReal.bot_add`), whereas
+[GneitingRaftery2007, §2.1, p. 360] requires quasi-integrability (no simultaneous `+∞` and `-∞`
+terms on positive-mass outcomes); `expectedScore` matches ordinary extended-real expectations
+whenever `S` avoids `⊤` on positive-mass outcomes (or is quasi-integrable), which `elogScore`
+satisfies unconditionally since `elogScore` never takes `⊤`. -/
 noncomputable def expectedScore (q p : Ω → ℝ) : EReal :=
   ∑ ω, (q ω : EReal) * S.score p ω
 
@@ -284,13 +291,24 @@ theorem expectedScore_apply (q p : Ω → ℝ) :
   rfl
 
 /-- An extended-real scoring rule is *proper* on a set `P` of distributions if reporting one's true
-belief `q ∈ P` maximizes extended-real expected score among all reports `p ∈ P`. -/
+belief `q ∈ P` maximizes extended-real expected score among all reports `p ∈ P`
+[GneitingRaftery2007, §2.1, p. 360]. Because `expectedScore` uses `EReal` addition (`⊤ + ⊥ = ⊥`
+via `EReal.bot_add`), whereas [GneitingRaftery2007, §2.1, p. 360] requires quasi-integrability (no
+simultaneous `+∞` and `-∞` terms on positive-mass outcomes), propriety matches ordinary
+expected-score comparisons whenever `S` avoids `⊤` on positive-mass outcomes (or is
+quasi-integrable), which `elogScore` satisfies unconditionally since `elogScore` never takes
+`⊤`. -/
 def IsProperOn (P : Set (Ω → ℝ)) : Prop :=
   ∀ q ∈ P, ∀ p ∈ P, S.expectedScore q p ≤ S.expectedScore q q
 
 /-- An extended-real scoring rule is *strictly proper* on a set `P` of distributions if reporting
 one's true belief `q ∈ P` is the unique maximizer of extended-real expected score among all
-reports `p ∈ P` [FriedmanResnickSami2007, Definition 27.1, p. 686; GneitingRaftery2007]. -/
+reports `p ∈ P` [GneitingRaftery2007, §2.1, p. 360; FriedmanResnickSami2007, Definition 27.1,
+p. 686]. Because `expectedScore` uses `EReal` addition (`⊤ + ⊥ = ⊥` via `EReal.bot_add`), whereas
+[GneitingRaftery2007, §2.1, p. 360] requires quasi-integrability (no simultaneous `+∞` and `-∞`
+terms on positive-mass outcomes), strict propriety matches ordinary expected-score comparisons
+whenever `S` avoids `⊤` on positive-mass outcomes (or is quasi-integrable), which `elogScore`
+satisfies unconditionally since `elogScore` never takes `⊤`. -/
 def IsStrictlyProperOn (P : Set (Ω → ℝ)) : Prop :=
   ∀ q ∈ P, ∀ p ∈ P, p ≠ q → S.expectedScore q p < S.expectedScore q q
 
@@ -576,7 +594,8 @@ theorem isStrictlyProper_brierScore {Ω : Type*} [Fintype Ω] [DecidableEq Ω] :
 totalized `Real.log 0 = 0` yields an anti-proper score at zero-probability boundary reports, use
 `logScore` only on `openProbSimplex Ω` (or when `supp(q) ⊆ supp(p)`), and use `elogScore` for the
 extended-real logarithmic scoring rule on the full closed simplex `probSimplex Ω`
-[FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007]. -/
+[GneitingRaftery2007, §3.1, Definition 2 and Example 3, pp. 362–363; FriedmanResnickSami2007,
+§27.4.2, pp. 686–687]. -/
 noncomputable def logScore (Ω : Type*) : ScoringRule Ω where
   score p ω := Real.log (p ω)
 
@@ -624,17 +643,20 @@ theorem logScore_expectedScore_lt {Ω : Type*} [Fintype Ω] {q p : Ω → ℝ} (
   simp only [ScoringRule.expectedScore_apply, logScore_score]; linarith
 
 /-- **Strict propriety of the real-valued logarithmic scoring rule on `openProbSimplex Ω`**
-[FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007]. The restriction to the open
-simplex is essential because Lean's `Real.log 0 = 0` makes `logScore` anti-proper on the boundary
-of `probSimplex Ω`; for full closed-simplex strict propriety, see `isStrictlyProper_elogScore`. -/
+[FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007, §3.1, Definition 2 and
+Example 3, pp. 362–363]. The restriction to the open simplex is essential because Lean's
+`Real.log 0 = 0` makes `logScore` anti-proper on the boundary of `probSimplex Ω`; for full
+closed-simplex strict propriety, see `isStrictlyProper_elogScore`. -/
 theorem isStrictlyProperOn_openProbSimplex_logScore {Ω : Type*} [Fintype Ω] :
     (logScore Ω).IsStrictlyProperOn (openProbSimplex Ω) :=
   fun _ hq _ hp hpq => logScore_expectedScore_lt hq.1 hp.1 (fun ω _ => hp.2 ω) hpq
 
 /-- The extended-real **logarithmic scoring rule** on `Ω`: awards `(Real.log (p ω) : EReal)` when
-`0 < p ω` and `-∞` (`⊥`) when `p ω ≤ 0` [FriedmanResnickSami2007, §27.4.2, pp. 686–687;
-GneitingRaftery2007]. Unlike real-valued `logScore`, `elogScore` avoids Lean's
-`Real.log 0 = 0` boundary artifact and is strictly proper on all of `probSimplex Ω`. -/
+`0 < p ω` and `-∞` (`⊥`) when `p ω ≤ 0` [GneitingRaftery2007, §3.1, Definition 2 and Example 3,
+pp. 362–363; cf. FriedmanResnickSami2007, §27.4.2, pp. 686–687 for the scoring-rule definition and
+worked two-outcome example]. Unlike real-valued `logScore`, `elogScore` avoids Lean's
+`Real.log 0 = 0` boundary artifact, never takes `⊤` (so its expectations are unconditionally
+quasi-integrable), and is strictly proper on all of `probSimplex Ω`. -/
 noncomputable def elogScore (Ω : Type*) : ExtendedScoringRule Ω where
   score p ω := if 0 < p ω then (Real.log (p ω) : EReal) else ⊥
 
@@ -671,8 +693,9 @@ theorem elogScore_expectedScore_eq_bot {Ω : Type*} [Fintype Ω] {q p : Ω → �
   rw [hterm, EReal.bot_add]
 
 /-- **Strict propriety of the extended-real logarithmic scoring rule** on the full closed
-probability simplex `probSimplex Ω` [FriedmanResnickSami2007, §27.4.2, pp. 686–687;
-GneitingRaftery2007]. -/
+probability simplex `probSimplex Ω` [GneitingRaftery2007, §3.1, Definition 2 and Example 3,
+pp. 362–363; cf. FriedmanResnickSami2007, §27.4.2, pp. 686–687 for the scoring-rule definition and
+worked two-outcome example]. -/
 theorem isStrictlyProper_elogScore {Ω : Type*} [Fintype Ω] :
     (elogScore Ω).IsStrictlyProper := by
   intro q hq p hp hpq
