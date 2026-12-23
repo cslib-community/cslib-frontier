@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Set.Finite.List
@@ -35,6 +36,12 @@ identity: the graph has no cycle of length at most `2 s + 1`. A set `J` of at mo
 vertices in which every vertex had two neighbours shared with other vertices of `J` would contain
 such a cycle; hence some vertex of `J` has `d - 1` private neighbours, and the expansion follows by
 induction on `J`.
+
+## Main results
+
+* `Cslib.Bipartite.exists_isBiregular_isVertexExpander`: for all `d` and `s`, a finite `d`-regular
+  bipartite graph in which every set of at most `s` left vertices has at least `(d - 1) |S|`
+  neighbours.
 -/
 
 namespace Cslib.Bipartite
@@ -130,7 +137,7 @@ private theorem exists_reduced_walk {R : ℕ} {J : Finset (Equiv.Perm (Ball d R)
     (p₀ : {p : Equiv.Perm (Ball d R) × Fin d // p.1 ∈ J}) (n : ℕ) :
     ∃ L : List (Fin d × Bool), FreeGroup.IsReduced L ∧ L.length = 2 * n ∧
       FreeGroup.lift gen (FreeGroup.mk L) * p₀.val.1 = (f^[n] p₀).val.1 ∧
-      ∀ h ∈ L.head?, 1 ≤ n ∧ h = ((f^[n] p₀).val.2, false) := by
+      ∀ h ∈ L.head?, h = ((f^[n] p₀).val.2, false) := by
   induction n with
   | zero =>
     refine ⟨[], FreeGroup.IsReduced.nil, rfl, ?_, by simp⟩
@@ -144,7 +151,7 @@ private theorem exists_reduced_walk {R : ℕ} {J : Finset (Equiv.Perm (Ball d R)
       | nil => exact FreeGroup.IsReduced.singleton
       | cons y L =>
         refine FreeGroup.isReduced_cons_cons.2 ⟨fun h => ?_, hred⟩
-        obtain ⟨_, rfl⟩ := hhead y rfl
+        obtain rfl := hhead y rfl
         exact absurd h (hb₁ p)
     refine ⟨((f p).val.2, false) :: (b p, true) :: L,
       FreeGroup.isReduced_cons_cons.2 ⟨fun h => absurd h.symm (hb₂ p), hred'⟩,
@@ -159,7 +166,7 @@ private theorem exists_reduced_walk {R : ℕ} {J : Finset (Equiv.Perm (Ball d R)
         mul_assoc, mul_assoc, hact, hb₃ p, inv_mul_cancel_left]
     · intro h hh
       obtain rfl : ((f p).val.2, false) = h := by simpa using hh
-      exact ⟨by omega, rfl⟩
+      rfl
 
 /-- In the graph of the permutations `gen`, a nonempty set of at most `s` left vertices has a vertex
 with `d - 1` private neighbours, that is, neighbours of no other vertex of the set. -/
@@ -228,12 +235,12 @@ private theorem gen_injective (d s : ℕ) : Function.Injective (gen (d := d) (R 
   rw [h, h1 a', Subtype.mk.injEq] at this
   exact (FreeGroup.of_injective this).symm
 
-/-- The expansion of small sets, by induction on the size of the set. -/
-private theorem card_neighbors_ge {s n : ℕ} (e : Fin n ≃ Equiv.Perm (Ball d (2 * s + 1)))
-    (G : Fin n → Fin n → Bool) (hGiff : ∀ u v, G u v = true ↔ ∃ a : Fin d, e v = gen a * e u)
-    (m : ℕ) : ∀ S : Finset (Fin n), #S = m → m ≤ s →
-      d * m ≤ #(neighbors (fun u v => G u v = true) S) + m := by
-  classical
+open Classical in
+/-- The expansion of small sets of permutations, by induction on the size of the set: the graph in
+which `u` is adjacent to the `gen a * u`. -/
+private theorem card_neighbors_ge {s : ℕ} [Fintype (Ball d (2 * s + 1))] (m : ℕ) :
+    ∀ S : Finset (Equiv.Perm (Ball d (2 * s + 1))), #S = m → m ≤ s →
+      d * m ≤ #(neighbors (fun u v => ∃ a : Fin d, v = gen a * u) S) + m := by
   have hinj : ∀ u : Equiv.Perm (Ball d (2 * s + 1)),
       Function.Injective fun a : Fin d => gen a * u :=
     fun _ _ _ h => gen_injective d s (mul_right_cancel h)
@@ -241,27 +248,21 @@ private theorem card_neighbors_ge {s n : ℕ} (e : Fin n ≃ Equiv.Perm (Ball d 
   | zero => simp
   | succ m ih =>
     intro S hS hm
-    have hJ : #(S.map e.toEmbedding) = m + 1 := by rw [card_map, hS]
-    obtain ⟨u, hu, P, hP, hpriv⟩ := exists_private_neighbors (s := s)
-      (J := S.map e.toEmbedding) (card_pos.1 (by omega)) (by omega)
-    obtain ⟨u', hu', rfl⟩ := mem_map.1 hu
-    have herase := ih (S.erase u') (by rw [card_erase_of_mem hu', hS]; omega) (by omega)
-    set Q := P.image fun a => e.symm (gen a * e u') with hQ
-    have hQcard : #Q = #P :=
-      card_image_of_injective _ fun a a' h => hinj (e u') (e.symm.injective h)
-    have hdisj : Disjoint Q (neighbors (fun u v => G u v = true) (S.erase u')) := by
+    obtain ⟨u, hu, P, hP, hpriv⟩ := exists_private_neighbors (s := s) (J := S)
+      (card_pos.1 (by omega)) (by omega)
+    have herase := ih (S.erase u) (by rw [card_erase_of_mem hu, hS]; omega) (by omega)
+    set Q := P.image fun a => gen a * u with hQ
+    have hQcard : #Q = #P := card_image_of_injective _ (hinj u)
+    have hdisj : Disjoint Q (neighbors (fun u v => ∃ a : Fin d, v = gen a * u) (S.erase u)) := by
       refine disjoint_left.2 fun v hv hv' => ?_
       obtain ⟨a, ha, rfl⟩ := mem_image.1 hv
-      obtain ⟨w, hw, hwv⟩ := mem_neighbors.1 hv'
-      obtain ⟨c, hc⟩ := (hGiff _ _).1 hwv
-      rw [e.apply_symm_apply] at hc
-      have := hpriv a ha (e w) (mem_map_of_mem _ (mem_of_mem_erase hw)) c hc.symm
-      exact (mem_erase.1 hw).1 (e.injective this)
-    have hsub : Q ∪ neighbors (fun u v => G u v = true) (S.erase u') ⊆
-        neighbors (fun u v => G u v = true) S := by
+      obtain ⟨w, hw, c, hc⟩ := mem_neighbors.1 hv'
+      exact (mem_erase.1 hw).1 (hpriv a ha w (mem_of_mem_erase hw) c hc.symm)
+    have hsub : Q ∪ neighbors (fun u v => ∃ a : Fin d, v = gen a * u) (S.erase u) ⊆
+        neighbors (fun u v => ∃ a : Fin d, v = gen a * u) S := by
       refine union_subset (fun v hv => ?_) fun v hv => ?_
       · obtain ⟨a, -, rfl⟩ := mem_image.1 hv
-        exact mem_neighbors.2 ⟨u', hu', (hGiff _ _).2 ⟨a, e.apply_symm_apply _⟩⟩
+        exact mem_neighbors.2 ⟨u, hu, a, rfl⟩
       · obtain ⟨w, hw, hwv⟩ := mem_neighbors.1 hv
         exact mem_neighbors.2 ⟨w, mem_of_mem_erase hw, hwv⟩
     rw [Nat.mul_succ]
@@ -300,9 +301,15 @@ public theorem exists_isBiregular_isVertexExpander (d s : ℕ) :
         rw [Equiv.symm_apply_eq, inv_mul_eq_iff_eq_mul]
     rw [this, card_image_of_injective _ fun a a' h =>
       hgen (inv_injective (mul_right_cancel (e.symm.injective h))), card_univ, Fintype.card_fin]
-  have h := card_neighbors_ge e G hGiff _ S rfl hS
-  have h' : (d : ℝ) * #S ≤ #(neighbors (fun u v => G u v = true) S) + #S := mod_cast h
+  have hnb : (neighbors (fun u v => G u v = true) S).map e.toEmbedding =
+      neighbors (fun u v => ∃ a : Fin d, v = gen a * u) (S.map e.toEmbedding) := by
+    ext v
+    simp only [mem_map_equiv, mem_neighbors, hGiff, Equiv.apply_symm_apply]
+    exact ⟨fun ⟨u, hu, a, ha⟩ => ⟨e u, by simpa using hu, a, ha⟩,
+      fun ⟨w, hw, a, ha⟩ => ⟨e.symm w, hw, a, by simpa using ha⟩⟩
+  have h := card_neighbors_ge (d := d) (s := s) _ (S.map e.toEmbedding) (card_map _) hS
+  rw [← hnb, card_map] at h
   rw [sub_mul, one_mul]
-  linarith
+  cast_linarith [h]
 
 end Cslib.Bipartite

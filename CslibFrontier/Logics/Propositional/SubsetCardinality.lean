@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Graph
-public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.List.Sublists
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Subset cardinality formulas
@@ -65,10 +66,10 @@ variable {m n : ℕ}
     Clause {e : Fin m × Fin n // G e.1 e.2 = true} :=
   l.filterMap fun e => if h : G e.1 e.2 = true then some (⟨e, h⟩, false) else none
 
-/-- The **subset cardinality formula** `SC(G)` [Mikša and Nordström, Definition 5.5]
-[MiksaNordstrom2024]: at every left vertex of degree `d` some edge is true among any
-`⌊d / 2⌋ + 1` of them, and at every right vertex of degree `d` some edge is false among any
-`⌊d / 2⌋ + 1` of them. -/
+/-- The **subset cardinality formula** `SC(G)`
+[Mikša and Nordström, Definition 5.5][MiksaNordstrom2024]: at every left vertex of degree `d` some
+edge is true among any `⌊d / 2⌋ + 1` of them, and at every right vertex of degree `d` some edge is
+false among any `⌊d / 2⌋ + 1` of them. -/
 @[expose] def subsetCardinality (G : Fin m → Fin n → Bool) :
     CNF {e : Fin m × Fin n // G e.1 e.2 = true} :=
   ((List.finRange m).flatMap fun u =>
