@@ -86,5 +86,6 @@ register_result "code-dependence-systems-maximal-extension" where
     dropped. Over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α \
     rather than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every \
     language there is a 1-code. Theorem 6.1 is in the entry code-dependence-transitivity. \
-    ℵ₀-dependence beyond Definition 6.1 is not formalized. Dependence systems of further \
+    The bound n of Definition 6.2 ranges over ℕ∞; n = ℵ₀ is n = ⊤ (entry \
+    dependence-system-lattice-aleph-zero). Dependence systems of further \
     code classes of §6 are in the entry code-class-dependence-systems."
