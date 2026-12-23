@@ -7,7 +7,6 @@ Authors: Jesse Alama, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 import CslibFrontier.Computability.WordRAM.Notation
@@ -31,8 +30,8 @@ Internal infrastructure shared privately across the B-tree lookup, split, and in
   routine `loadAndScan` (`loadAndScan_spec`).
 * Shared pieces of the root-to-leaf queries: the root setup `loadRoot` (`loadRoot_spec`), the
   descend-or-stop step `lookupDescendOrStop` (`lookupDescendOrStop_spec`,
-  `lookupDescendOrStop_preserves`), the empty answer `Rep.query_none`, and the lift
-  `runs_program_of_execWithin` from structured code to its halting flat program.
+  `lookupDescendOrStop_preserves`), the descent loop `descendLoop` (`descendLoop_exit`,
+  `descendLoop_iter`), and the empty answer `Rep.query_none`.
 -/
 
 public section
@@ -437,20 +436,25 @@ theorem Rep.query_none {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x y : Dat
   subst hq
   exact ⟨hr.of_frame hb hmem hbase hdeg, hmem, hf, hk, hv⟩
 
-/-- A bounded execution of `c` runs the flat program `c.program out` to its final `halt`, which
-returns register `out`; the `halt` is charged as one more instruction. -/
-theorem runs_program_of_execWithin {w T : ℕ} {c : Code .standard 20} {x y : Data 20}
-    (he : ExecWithin w c x y T) (out : Fin 20) :
-    ∃ steps, Runs w (c.program out) ⟨0, x⟩ ⟨c.size, y⟩ steps ∧
-      step w (c.program out) ⟨c.size, y⟩ = .halt (y.regs out) ∧ steps + 1 ≤ T + 1 := by
-  obtain ⟨steps, hle, hexec⟩ := he
-  have hhalt : step w (c.program out) ⟨0 + c.size, y⟩ = .halt (y.regs out) :=
-    step_halt (by simp [Code.program])
-  rw [Nat.zero_add] at hhalt
-  have hruns : Runs w (c.program out) ⟨0, x⟩ ⟨c.size, y⟩ steps := by
-    simpa only [Nat.zero_add] using
-      hexec.runs (pc := 0) (p := c.program out) (Program.Contains.self _).append_left
-  exact ⟨steps, hruns, hhalt, Nat.succ_le_succ hle⟩
+/-- The root-to-leaf descent loop shared by lookup, insertion and the order queries: run `stp`
+while `rActive` is set (`while rZero < rActive`). -/
+@[expose] def descendLoop (stp : Code .standard 20) : Code .standard 20 := ram[
+  while rZero < rActive do [⟪stp⟫] ]
+
+/-- With `rActive = 0` the descent loop exits at once. -/
+theorem descendLoop_exit {w : ℕ} {stp : Code .standard 20} {x : Data 20}
+    (hz : x.regs rZero = 0) (hact : x.regs rActive = 0) :
+    ExecWithin w (descendLoop stp) x x 2 :=
+  ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
+    not_false_eq_true])
+
+/-- From `rActive = 1` the descent loop runs `stp` once and then the rest of the loop, for `2`
+more instructions. -/
+theorem descendLoop_iter {w T₁ T₂ : ℕ} {stp : Code .standard 20} {x y z : Data 20}
+    (hz : x.regs rZero = 0) (hact : x.regs rActive = 1) (hstep : ExecWithin w stp x y T₁)
+    (hrest : ExecWithin w (descendLoop stp) y z T₂) :
+    ExecWithin w (descendLoop stp) x z (T₁ + T₂ + 2) :=
+  hstep.loop_iter (by simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one]) hrest
 
 /-- `lookupDescendOrStop` does not read the runtime word width `w`. -/
 theorem not_readsWidth_lookupDescendOrStop : ¬lookupDescendOrStop.ReadsWidth := by decide

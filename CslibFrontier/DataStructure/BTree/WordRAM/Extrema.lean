@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 import CslibFrontier.DataStructure.BTree.WordRAM.Loops
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -111,16 +112,13 @@ private structure ExtremeSpec (stp fin : Code .standard 20) (T : ℕ)
       y.regs rKey = ((q (readTree l base t x.mem u)).map Prod.fst).getD 0 ∧
       y.regs rVal = ((q (readTree l base t x.mem u)).map Prod.snd).getD 0
 
-private def extremeLoop (stp : Code .standard 20) : Code .standard 20 := ram[
-  while rZero < rActive do [⟪stp⟫] ]
-
 private def extremeCode (stp fin : Code .standard 20) : Code .standard 20 := ram[
   ⟪loadRoot⟫;
   rFound ← #0;
   rKey ← #0;
   rVal ← #0;
   if rZero < rActive then [
-    ⟪extremeLoop stp⟫;
+    ⟪descendLoop stp⟫;
     ⟪fin⟫
   ] else [
     rZero ← #0
@@ -138,7 +136,7 @@ private theorem extremeLoop_spec (h : ExtremeSpec stp fin T q pick R)
     (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
     (hstride : x.regs rStride = 6 * t) (hcur : x.regs rCur = u)
     (hact : x.regs rActive = 1) :
-    ∃ y, ExecWithin w (extremeLoop stp) x y ((T + 2) * (l + 1) + 2) ∧
+    ∃ y, ExecWithin w (descendLoop stp) x y ((T + 2) * (l + 1) + 2) ∧
       y.Bounded w ∧ y.mem = x.mem ∧
       y.regs rOne = 1 ∧ y.regs rBase = base ∧ y.regs rDeg = t ∧
       y.regs rSrc = nodeAddr base t (descendLeaf (pick base t x.mem) l base t x.mem u) ∧
@@ -149,13 +147,10 @@ private theorem extremeLoop_spec (h : ExtremeSpec stp fin T q pick R)
       Finset.mem_range.mp (hcap (self_mem_readNodeSet l base t x.mem u))
     obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hsrc₁, hR₁, hbr⟩ :=
       h.step_exec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hcur
-    have hgo : (Cond.lt rZero rActive).Holds x := by
-      simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one]
     rcases l with _ | l
     · simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-      exact ⟨x₁, (hstep.loop_iter hgo (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz₁,
-        hbr, Nat.lt_irrefl, not_false_eq_true]))).mono (by omega), hb₁, hmem₁, ho₁, hbase₁, hd₁,
-        hsrc₁, hR₁⟩
+      exact ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hz₁ hbr)).mono (by omega),
+        hb₁, hmem₁, ho₁, hbase₁, hd₁, hsrc₁, hR₁⟩
     · simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
       obtain ⟨hcur₁, hact₁⟩ := hbr
       have hlt := Nat.lt_succ_of_le (h.pick_le base t x.mem u)
@@ -164,8 +159,9 @@ private theorem extremeLoop_spec (h : ExtremeSpec stp fin T q pick R)
           (hmem₁ ▸ (child_subset_readNodeSet l base t x.mem u _ hlt).trans hcap)
           hz₁ ho₁ hbase₁ hd₁ hst₁ hcur₁ (hact₁.trans hact)
       rw [hmem₁] at hsrcy hRy
-      exact ⟨y, (hstep.loop_iter hgo hy).mono (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby,
-        hmemy.trans hmem₁, hoy, hbasey, hdy, hsrcy, hRy⟩
+      exact ⟨y, (descendLoop_iter hz hact hstep hy).mono
+        (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby, hmemy.trans hmem₁, hoy, hbasey, hdy,
+        hsrcy, hRy⟩
 
 private theorem extremeCode_spec (h : ExtremeSpec stp fin T q pick R)
     {w base capNodes t : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
@@ -242,17 +238,18 @@ private theorem extremeProgram_spec (h : ExtremeSpec stp fin T q pick R)
       y.regs rKey = ((q tr).map Prod.fst).getD 0 ∧
       y.regs rVal = ((q tr).map Prod.snd).getD 0 := by
   obtain ⟨y, he, hrep, hmem, hfnd, hkey, hval⟩ := extremeCode_log_spec h hr
-  obtain ⟨steps, hruns, hhalt, hle⟩ := runs_program_of_execWithin he rFound
-  exact ⟨y, steps, hruns, hfnd ▸ hhalt, hle, hrep, hmem, hfnd, hkey, hval⟩
+  obtain ⟨steps, hle, hruns, -⟩ := he.to_program rFound
+  exact ⟨y, steps, hruns, hfnd ▸ (extremeCode stp fin).step_program_size rFound y,
+    Nat.succ_le_succ hle, hrep, hmem, hfnd, hkey, hval⟩
 
 private theorem not_readsWidth_extremeCode (hstep : ¬stp.ReadsWidth) (hfin : ¬fin.ReadsWidth) :
     ¬(extremeCode stp fin).ReadsWidth := by
-  simp [extremeCode, extremeLoop, Code.ReadsWidth, Op.ReadsWidth, not_readsWidth_loadRoot,
+  simp [extremeCode, descendLoop, Code.ReadsWidth, Op.ReadsWidth, not_readsWidth_loadRoot,
     hstep, hfin]
 
 private theorem isRandFree_extremeCode (hstep : stp.IsRandFree) (hfin : fin.IsRandFree) :
     (extremeCode stp fin).IsRandFree := by
-  simp [extremeCode, extremeLoop, Code.IsRandFree, isRandFree_loadRoot, hstep, hfin]
+  simp [extremeCode, descendLoop, Code.IsRandFree, isRandFree_loadRoot, hstep, hfin]
 
 /-! ## Minimum -/
 

@@ -81,9 +81,17 @@ Section 18.2:
 * `Cslib.DataStructure.BTree.WordRAM.minCode_spec`,
   `Cslib.DataStructure.BTree.WordRAM.maxCode_spec`,
   `Cslib.DataStructure.BTree.WordRAM.predCode_spec`,
-  `Cslib.DataStructure.BTree.WordRAM.succCode_spec`, with their `_log_spec` and `Program_spec`
-  forms: `O(tr.height)` instruction bounds for the minimum and the maximum, and `O(t * tr.height)`
-  bounds for the predecessor and the successor.
+  `Cslib.DataStructure.BTree.WordRAM.succCode_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.minCode_log_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.maxCode_log_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.predCode_log_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.succCode_log_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.minProgram_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.maxProgram_spec`,
+  `Cslib.DataStructure.BTree.WordRAM.predProgram_spec`,
+  and `Cslib.DataStructure.BTree.WordRAM.succProgram_spec`: `O(tr.height)` instruction bounds
+  for the minimum and the maximum, and `O(t * tr.height)` bounds for the predecessor and the
+  successor, with their `O(log_t n)` and `O(t log_t n)` forms and the halting flat programs.
 * `Cslib.DataStructure.BTree.WordRAM.insertCode_spec`,
   `Cslib.DataStructure.BTree.WordRAM.insertCode_log_spec`, and
   `Cslib.DataStructure.BTree.WordRAM.insertProgram_spec`: `O(t * (tr.height + 1))` and

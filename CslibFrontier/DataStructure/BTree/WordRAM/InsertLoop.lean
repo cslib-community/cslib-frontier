@@ -99,8 +99,7 @@ private def insertStep : Code .standard 20 := ram[
   ⟪insertBranch⟫ ]
 
 /-- Downward proactive-split insertion loop over non-full nodes (`while rZero < rActive`). -/
-def insertLoop : Code .standard 20 := ram[
-  while rZero < rActive do [⟪insertStep⟫] ]
+def insertLoop : Code .standard 20 := descendLoop insertStep
 
 private theorem insertDescendAfterSplit_spec {w base capNodes t u slot c cnt₁ k v : ℕ}
     {x : Data 20}
@@ -379,8 +378,7 @@ private theorem insertLoop_iter {w t l m T : ℕ} {x x₂ y z : Data 20} (ht : 2
 /-- The loop exits once `rActive = 0`. -/
 private theorem insertLoop_exit {w t l : ℕ} {y : Data 20} (hz : y.regs rZero = 0)
     (hact : y.regs rActive = 0) : ExecWithin w insertLoop y y ((91 * t + 160) * l + 2) :=
-  (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
-    not_false_eq_true])).mono (by nat_farkas)
+  (descendLoop_exit hz hact).mono (by nat_farkas)
 
 /-- `insertLoop_spec` with its memory postcondition bundled as `InsertEffect`, by induction on the
 height: each case runs one `insertStep` and composes the `InsertEffect` lemmas. -/
@@ -573,13 +571,13 @@ theorem insertLoop_spec {l w base capNodes t u cnt k v : ℕ} {x : Data 20}
   exact ⟨y, cnt', he, hby, hle, hcnt', hb0, hb1, hby_reg, hdy, hrest⟩
 
 theorem not_readsWidth_insertLoop : ¬insertLoop.ReadsWidth := by
-  simp [insertLoop, insertStep, insertBranch, insertDescendOrLeaf, insertDescendAfterSplit,
-    Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_readsWidth_loadAndScan,
+  simp [insertLoop, descendLoop, insertStep, insertBranch, insertDescendOrLeaf,
+    insertDescendAfterSplit, Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_readsWidth_loadAndScan,
     not_readsWidth_overwriteValCode, not_readsWidth_splitChildCode, not_readsWidth_leafInsertCode]
 
 theorem isRandFree_insertLoop : insertLoop.IsRandFree := by
-  simp [insertLoop, insertStep, insertBranch, insertDescendOrLeaf, insertDescendAfterSplit,
-    Code.IsRandFree, isRandFree_loadAndScan, isRandFree_overwriteValCode,
+  simp [insertLoop, descendLoop, insertStep, insertBranch, insertDescendOrLeaf,
+    insertDescendAfterSplit, Code.IsRandFree, isRandFree_loadAndScan, isRandFree_overwriteValCode,
     isRandFree_splitChildCode, isRandFree_leafInsertCode]
 
 end Cslib.DataStructure.BTree.WordRAM

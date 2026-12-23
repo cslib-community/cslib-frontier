@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.InsertLoop
 import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.DataStructure.BTree.WordRAM.SplitRoot
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
@@ -259,7 +260,8 @@ theorem insertProgram_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x
       allocCount base y ≤ allocCount base x + tr.height + 2 ∧
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
   obtain ⟨y, tr', he, hrep, htl, hcnt, hmod⟩ := insertCode_log_spec hr hkey hval hcap
-  obtain ⟨steps, hruns, hhalt, hle⟩ := runs_program_of_execWithin he rBase
-  exact ⟨y, tr', steps, hruns, hrep.base_eq ▸ hhalt, hle, hrep, htl, hcnt, hmod⟩
+  obtain ⟨steps, hle, hruns, -⟩ := he.to_program rBase
+  exact ⟨y, tr', steps, hruns, hrep.base_eq ▸ insertCode.step_program_size rBase y,
+    Nat.succ_le_succ hle, hrep, htl, hcnt, hmod⟩
 
 end Cslib.DataStructure.BTree.WordRAM

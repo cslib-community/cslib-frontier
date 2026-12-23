@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.DataStructure.BTree.PredSucc
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 import CslibFrontier.DataStructure.BTree.WordRAM.Loops
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -291,26 +292,16 @@ private structure CandSpec (stp : Code .standard 20) (T : ℕ → ℕ)
           y.regs rActive = x.regs rActive
       else y.regs rActive = 0)
 
-private def candLoop (stp : Code .standard 20) : Code .standard 20 := ram[
-  while rZero < rActive do [⟪stp⟫] ]
-
 private def candCode (stp : Code .standard 20) : Code .standard 20 := ram[
   ⟪loadRoot⟫;
   rFound ← #0;
   rChild ← #0;
   rVal ← #0;
-  ⟪candLoop stp⟫;
+  ⟪descendLoop stp⟫;
   rKey ← rChild ]
 
 variable {stp : Code .standard 20} {T : ℕ → ℕ} {q : ℕ → BTree ℕ ℕ → Option (ℕ × ℕ)}
   {slot : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → ℕ} {cand : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → Option (ℕ × ℕ)}
-
-/-- With `rActive = 0` the descent loop exits at once. -/
-private theorem candLoop_exit {w : ℕ} {x : Data 20}
-    (hz : x.regs rZero = 0) (hact : x.regs rActive = 0) :
-    ∃ y, ExecWithin w (candLoop stp) x y 2 ∧ y = x :=
-  ⟨x, ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
-    not_false_eq_true]), rfl⟩
 
 private theorem candLoop_spec (h : CandSpec stp T q slot cand)
     {l w base capNodes t u k : ℕ} {x : Data 20} {c : Option (ℕ × ℕ)}
@@ -321,7 +312,7 @@ private theorem candLoop_spec (h : CandSpec stp T q slot cand)
     (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
     (hstride : x.regs rStride = 6 * t) (hkey : x.regs rKey = k)
     (hcur : x.regs rCur = u) (hact : x.regs rActive = 1) (hc : Cand c x) :
-    ∃ y, ExecWithin w (candLoop stp) x y ((T t + 2) * (l + 1) + 2) ∧
+    ∃ y, ExecWithin w (descendLoop stp) x y ((T t + 2) * (l + 1) + 2) ∧
       y.Bounded w ∧ y.mem = x.mem ∧
       y.regs rBase = base ∧ y.regs rDeg = t ∧
       Cand ((q k (readTree l base t x.mem u)).or c) y := by
@@ -331,13 +322,11 @@ private theorem candLoop_spec (h : CandSpec stp T q slot cand)
       Finset.mem_range.mp (hcap (self_mem_readNodeSet l base t x.mem u))
     obtain ⟨x₁, hstep, hb₁, hmem₁, hz₁, ho₁, hbase₁, hd₁, hst₁, hk₁, hcand, hbr⟩ :=
       h.exec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    have hgo : (Cond.lt rZero rActive).Holds x := by
-      simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one]
     have hc₁ := hcand c hc
     rcases l with _ | l
     · simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-      refine ⟨x₁, (hstep.loop_iter hgo (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz₁,
-        hbr, Nat.lt_irrefl, not_false_eq_true]))).mono (by omega), hb₁, hmem₁, hbase₁, hd₁, ?_⟩
+      refine ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hz₁ hbr)).mono (by omega),
+        hb₁, hmem₁, hbase₁, hd₁, ?_⟩
       rw [h.q_zero hs]
       exact hc₁
     · simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
@@ -348,8 +337,8 @@ private theorem candLoop_spec (h : CandSpec stp T q slot cand)
           (hmem₁ ▸ (child_subset_readNodeSet l base t x.mem u _ hlt).trans hcap)
           hz₁ ho₁ hbase₁ hd₁ hst₁ hk₁ hcur₁ (hact₁.trans hact) hc₁
       rw [hmem₁] at hcy
-      refine ⟨y, (hstep.loop_iter hgo hy).mono (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby,
-        hmemy.trans hmem₁, hbasey, hdy, ?_⟩
+      refine ⟨y, (descendLoop_iter hz hact hstep hy).mono
+        (by rw [Nat.mul_succ _ (l + 1)]; nat_farkas), hby, hmemy.trans hmem₁, hbasey, hdy, ?_⟩
       rw [h.q_succ hs, Option.or_assoc]
       exact hcy
 
@@ -374,8 +363,7 @@ private theorem candCode_spec (h : CandSpec stp T q slot cand)
   have hkey₁ := (hreg₁ rKey (by decide)).trans hkey
   rcases hcase with ⟨rfl, hact₁⟩ | ⟨hst₁, hcur₁, hact₁, l, rfl, hv, hs, hcap⟩
   · wram_exec * (disch := nat_farkas_disch) []
-    wram_call (candLoop_exit (stp := stp)) with x₂ hx₂
-    subst hx₂
+    wram_call (descendLoop_exit (stp := stp))
     wram_exec * (disch := nat_farkas_disch) []
     exact fun hb => ⟨by nat_farkas, hr.query_none (h.q_leaf k) hb
       (by simp only [Data.set_mem, hmem₁])
@@ -436,15 +424,16 @@ private theorem candProgram_spec (h : CandSpec stp T q slot cand)
       y.regs rKey = ((q k tr).map Prod.fst).getD 0 ∧
       y.regs rVal = ((q k tr).map Prod.snd).getD 0 := by
   obtain ⟨y, he, hrep, hmem, hfnd, hk, hval⟩ := candCode_log_spec h hr hkey
-  obtain ⟨steps, hruns, hhalt, hle⟩ := runs_program_of_execWithin he rFound
-  exact ⟨y, steps, hruns, hfnd ▸ hhalt, hle, hrep, hmem, hfnd, hk, hval⟩
+  obtain ⟨steps, hle, hruns, -⟩ := he.to_program rFound
+  exact ⟨y, steps, hruns, hfnd ▸ (candCode stp).step_program_size rFound y,
+    Nat.succ_le_succ hle, hrep, hmem, hfnd, hk, hval⟩
 
 private theorem not_readsWidth_candCode (hstp : ¬stp.ReadsWidth) :
     ¬(candCode stp).ReadsWidth := by
-  simp [candCode, candLoop, Code.ReadsWidth, Op.ReadsWidth, not_readsWidth_loadRoot, hstp]
+  simp [candCode, descendLoop, Code.ReadsWidth, Op.ReadsWidth, not_readsWidth_loadRoot, hstp]
 
 private theorem isRandFree_candCode (hstp : stp.IsRandFree) : (candCode stp).IsRandFree := by
-  simp [candCode, candLoop, Code.IsRandFree, isRandFree_loadRoot, hstp]
+  simp [candCode, descendLoop, Code.IsRandFree, isRandFree_loadRoot, hstp]
 
 /-! ## Predecessor -/
 

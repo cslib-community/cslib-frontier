@@ -111,19 +111,6 @@ theorem Rep.allocCount_le_cap {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x 
     (hr : Rep base capNodes t w tr x) : allocCount base x ≤ capNodes :=
   hr.cnt_le_cap
 
-/-- Setting any register other than `rBase` and `rDeg` to a `w`-bit word preserves `Rep`. -/
-theorem Rep.set_of_ne {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
-    (hr : Rep base capNodes t w tr x) {r : Fin 20} (hb : r ≠ rBase) (hd : r ≠ rDeg)
-    {v : ℕ} (hv : Fits w v) :
-    Rep base capNodes t w tr (x.set r v) where
-  bounded := hr.bounded.set hv
-  two_le := hr.two_le
-  base_eq := (Data.set_regs_of_ne hb.symm v).trans hr.base_eq
-  deg_eq := (Data.set_regs_of_ne hd.symm v).trans hr.deg_eq
-  fits_arena := hr.fits_arena
-  cnt_le_cap := hr.cnt_le_cap
-  tree_spec := hr.tree_spec
-
 /-- `Rep` depends on the state only through its memory, `rBase`, `rDeg` and boundedness. -/
 theorem Rep.of_frame {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x y : Data 20}
     (hr : Rep base capNodes t w tr x) (hb : y.Bounded w) (hmem : y.mem = x.mem)
@@ -136,6 +123,14 @@ theorem Rep.of_frame {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x y : Data 
   fits_arena := hr.fits_arena
   cnt_le_cap := by rw [hmem]; exact hr.cnt_le_cap
   tree_spec := by rw [hmem]; exact hr.tree_spec
+
+/-- Setting any register other than `rBase` and `rDeg` to a `w`-bit word preserves `Rep`. -/
+theorem Rep.set_of_ne {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
+    (hr : Rep base capNodes t w tr x) {r : Fin 20} (hb : r ≠ rBase) (hd : r ≠ rDeg)
+    {v : ℕ} (hv : Fits w v) :
+    Rep base capNodes t w tr (x.set r v) :=
+  hr.of_frame (hr.bounded.set hv) rfl (Data.set_regs_of_ne hb.symm v)
+    (Data.set_regs_of_ne hd.symm v)
 
 /-- Setting `rKey` to a `w`-bit word preserves `Rep`. -/
 theorem Rep.setKey {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
