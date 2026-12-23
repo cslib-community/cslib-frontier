@@ -52,11 +52,13 @@ how the modules depend on each other and how the library has grown.
 | `Algorithms/` | [Algorithms, memory and data structures](algorithms-and-memory/index.md), including a [worked Dijkstra example](../CslibFrontierTests/Dijkstra.lean). |
 | `DataStructure/` | [Dictionaries and hashing](algorithms-and-memory/dictionaries-hashing-and-randomized.md), the [Count-Min sketch](../CslibFrontierTests/CountMin.lean) and its [accuracy bound](../CslibFrontier/DataStructure/CountMin/Probability.lean). |
 | `Crypto/` | [Cryptography](programs-crypto-and-probability/index.md), with examples of [probabilistic polynomial-time programs](../CslibFrontierTests/PPTTactic.lean) and [oracle reductions](../CslibFrontierTests/OraclePPT.lean). |
+| `Databases/` | Finite relations, natural join and semijoin, with [checked examples](../CslibFrontierTests/Databases/Relational.lean), and Yannakakis' algorithm on join trees, with [evaluated queries](../CslibFrontierTests/Databases/Yannakakis.lean). |
 | `Languages/`, `Probability/` | [Probabilistic programs and their semantics](programs-crypto-and-probability/programs-and-realization.md). The [SQL semantics](circuits-logic-and-other-models/sql-semantics.md) has [join-size examples](../CslibFrontierTests/Languages/SQL/JoinSize.lean). |
 | `Privacy/` | [Differential privacy](programs-crypto-and-probability/protocols-and-privacy.md). |
 | `Logics/` | [Proof complexity](circuits-logic-and-other-models/proof-systems.md) and [finite-model logic](circuits-logic-and-other-models/finite-model-logic.md), with [fixed-point and transitive-closure examples](../CslibFrontierTests/FOOperators.lean) and [Immerman–Vardi](../CslibFrontier/Computability/Complexity/ImmermanVardi.lean). |
 | `MachineLearning/` | [Learning and property testing](circuits-logic-and-other-models/learning-and-testing.md). |
 | `GameTheory/` | [Strategic games](algorithms-and-memory/strategic-games.md) and [mechanism design](algorithms-and-memory/mechanism-design.md). |
+| `Systems/` | Storage and crash recovery: a [single-byte transaction journal](../CslibFrontier/Systems/Storage/SingleByteJournal.lean), with [checked examples](../CslibFrontierTests/SingleByteJournal.lean). |
 | `Tactic/` | [Proof automation](design-and-assurance/automation.md). |
 | `Foundations/` | [General mathematics](../CslibFrontier/Foundations/) used by the other areas, including combinatorics, Boolean analysis and number theory. |
 

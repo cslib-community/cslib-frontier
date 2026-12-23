@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.SharedSeed
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.ByteEncoding
@@ -36,9 +37,8 @@ definitions:
 * Core decapsulation delegates directly to `MLKEMTransform.decapsWith`
   (`CslibFrontier.Crypto.Protocols.KEM.MLKEM`) over `toExplicitCoinPKE P`.
 * Concrete FIPS 203 hash/PRF/CBD helpers (`fipsMLKEMByteOracles`) reuse `Keccak.sha3512`,
-  `Keccak.byteSponge` (SHA3-256), `Keccak.shake256`, `Keccak.bytesToBitsLE`,
-  `Keccak.fixedBytesEquivBitsLE`, `SeedExpansion.prf`, `SeedExpansion.matrixAcceptedPrefix`, and
-  `Native.cbdResidues`.
+  `Keccak.sha3256`, `Keccak.shake256`, `Keccak.bytesToBitsLE`, `Keccak.fixedBytesEquivBitsLE`,
+  `SeedExpansion.prf`, `SeedExpansion.matrixAcceptedPrefix`, and `Native.cbdResidues`.
 
 ## Model boundary
 
@@ -191,6 +191,28 @@ private def split64ToSeed32Pair (bs : List Byte) (hlen : bs.length = 64) : Seed3
   let fb : FixedBytes 64 := FixedBytes.ofListExact bs hlen
   (fun i => fb (Fin.castAdd 32 i), fun i => fb (Fin.natAdd 32 i))
 
+private theorem split64ToSeed32Pair_toList (bs : List Byte) (hlen : bs.length = 64) :
+    (split64ToSeed32Pair bs hlen).1.toList = bs.take 32 ∧
+      (split64ToSeed32Pair bs hlen).2.toList = bs.drop 32 := by
+  have hcat : (split64ToSeed32Pair bs hlen).1.toList ++
+      (split64ToSeed32Pair bs hlen).2.toList = bs := by
+    calc (split64ToSeed32Pair bs hlen).1.toList ++ (split64ToSeed32Pair bs hlen).2.toList
+        = (FixedBytes.ofListExact bs hlen).toList := by
+          apply List.ext_getElem
+          · simp only [List.length_append, FixedBytes.length_toList]
+          · intro i hi1 hi2
+            simp only [split64ToSeed32Pair, FixedBytes.toList, List.getElem_append,
+              List.length_ofFn, List.getElem_ofFn]
+            split_ifs with hlt
+            · congr 1
+            · congr 1
+              ext
+              simp only [Fin.val_natAdd]
+              omega
+      _ = bs := FixedBytes.toList_ofListExact bs hlen
+  exact ⟨(List.take_left' (FixedBytes.length_toList _)).symm.trans (congrArg (List.take 32) hcat),
+    (List.drop_left' (FixedBytes.length_toList _)).symm.trans (congrArg (List.drop 32) hcat)⟩
+
 private theorem standard_k_lt_256 {P : Params} (h : P.IsStandard) : 2 * P.k + 1 < 256 := by
   rcases h with rfl | rfl | rfl <;> decide
 
@@ -208,25 +230,25 @@ private def cbdPolyFromPRF (P : Params) (eta : NoiseWidth) (seed : Seed32) (coun
 /-- Finite-prefix `SampleNTT` matrix expansion reading `bufBytes` SHAKE128 bytes per entry via
 `SeedExpansion.matrixAcceptedPrefix` (zero-padding if a finite prefix yields fewer than `P.n`
 accepted coefficients). -/
-def matrixFromSeedPrefix (bufBytes : ℕ) (P : Params) (h : P.IsStandard) (rho : Seed32) :
+@[expose] def matrixFromSeedPrefix (bufBytes : ℕ) (P : Params) (h : P.IsStandard) (rho : Seed32) :
     Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q) :=
   fun i j coeff =>
-    let row : Byte := ⟨i.val, by have := standard_k_lt_256 h; omega⟩
-    let col : Byte := ⟨j.val, by have := standard_k_lt_256 h; omega⟩
+    let row : Byte :=
+      ⟨i.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans i.isLt (by decide)⟩
+    let col : Byte :=
+      ⟨j.val, by rcases h with rfl | rfl | rfl <;> exact lt_trans j.isLt (by decide)⟩
     ((matrixAcceptedPrefix rho row col bufBytes).getD coeff.val 0 : ZMod P.q)
 
-/-- Canonical FIPS 203 byte-oracle instantiation wired directly to `Keccak.sha3512`, SHA3-256
-(`Keccak.byteSponge Keccak.shake256Layout [false, true] · 32`), `Keccak.shake256`,
-`SeedExpansion.prf`, and `Native.cbdResidues`, parameterized by `expandMatrix`. -/
+/-- Canonical FIPS 203 byte-oracle instantiation wired directly to `Keccak.sha3512`,
+`Keccak.sha3256`, `Keccak.shake256`, `SeedExpansion.prf`, and `Native.cbdResidues`, parameterized
+by `expandMatrix`. -/
 def fipsMLKEMByteOracles (P : Params) (h : P.IsStandard)
     (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) :
     MLKEMByteOracles P h where
   expandKeySeed d :=
     let kByte : Byte := ⟨P.k, by have := standard_k_lt_256 h; omega⟩
     split64ToSeed32Pair (Keccak.sha3512 (d.toList ++ [kByte])) (Keccak.length_sha3512 _)
-  hashEK ek :=
-    FixedBytes.ofListExact (Keccak.byteSponge Keccak.shake256Layout [false, true] ek 32)
-      (Keccak.length_byteSponge _ _ _ _)
+  hashEK ek := FixedBytes.ofListExact (Keccak.sha3256 ek) (Keccak.length_sha3256 ek)
   deriveKeyCoins m hEK :=
     split64ToSeed32Pair (Keccak.sha3512 (m.toList ++ hEK.toList)) (Keccak.length_sha3512 _)
   rejectKey z ct :=
@@ -244,6 +266,50 @@ def fipsMLKEMByteOracles (P : Params) (h : P.IsStandard)
         ⟨P.k + i.val, by have := standard_k_lt_256 h; omega⟩,
      cbdPolyFromPRF P (eta2NoiseWidth P h) rSeed
         ⟨2 * P.k, by have := standard_k_lt_256 h; omega⟩)
+
+/-- `fipsMLKEMByteOracles.expandKeySeed` splits `SHA3-512(d ‖ k)` into two 32-byte seeds. -/
+theorem fipsMLKEMByteOracles_expandKeySeed (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) (d : Seed32) :
+    let (rho, sigma) := (fipsMLKEMByteOracles P h expandMatrix).expandKeySeed d
+    let kByte : Byte := ⟨P.k, by rcases h with rfl | rfl | rfl <;> decide⟩
+    rho.toList = (Keccak.sha3512 (d.toList ++ [kByte])).take 32 ∧
+      sigma.toList = (Keccak.sha3512 (d.toList ++ [kByte])).drop 32 :=
+  split64ToSeed32Pair_toList _ _
+
+/-- `fipsMLKEMByteOracles.hashEK` computes FIPS 202 `SHA3-256` (`Keccak.sha3256`). -/
+@[simp, scoped grind =] theorem fipsMLKEMByteOracles_hashEK (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) (ek : List Byte) :
+    (fipsMLKEMByteOracles P h expandMatrix).hashEK ek =
+      FixedBytes.ofListExact (Keccak.sha3256 ek) (Keccak.length_sha3256 ek) := by
+  unfold fipsMLKEMByteOracles
+  rfl
+
+/-- `fipsMLKEMByteOracles.deriveKeyCoins` splits `SHA3-512(m ‖ h)` into 32-byte key and coin
+seeds. -/
+theorem fipsMLKEMByteOracles_deriveKeyCoins (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
+    (m hEK : Seed32) :
+    let (kSeed, rSeed) := (fipsMLKEMByteOracles P h expandMatrix).deriveKeyCoins m hEK
+    kSeed.toList = (Keccak.sha3512 (m.toList ++ hEK.toList)).take 32 ∧
+      rSeed.toList = (Keccak.sha3512 (m.toList ++ hEK.toList)).drop 32 :=
+  split64ToSeed32Pair_toList _ _
+
+/-- `fipsMLKEMByteOracles.rejectKey` computes 32-byte `SHAKE256(z ‖ ct)`. -/
+@[simp, scoped grind =] theorem fipsMLKEMByteOracles_rejectKey (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
+    (z : Seed32) (ct : List Byte) :
+    (fipsMLKEMByteOracles P h expandMatrix).rejectKey z ct =
+      FixedBytes.ofListExact (Keccak.shake256 (z.toList ++ ct) 32)
+        (Keccak.length_shake256 _ _) := by
+  unfold fipsMLKEMByteOracles
+  rfl
+
+/-- `fipsMLKEMByteOracles.expandMatrix` is the supplied matrix-expansion function. -/
+@[simp, scoped grind =] theorem fipsMLKEMByteOracles_expandMatrix (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) :
+    (fipsMLKEMByteOracles P h expandMatrix).expandMatrix = expandMatrix := by
+  unfold fipsMLKEMByteOracles
+  rfl
 
 /-! ### Byte-Level FIPS 203 Algorithms and `ComponentKEM` Instances -/
 
@@ -267,7 +333,7 @@ theorem length_of_mem_support_sampleUniformBytes {n : ℕ} {bs : List Byte}
 /-- `ML-KEM.KeyGen_internal(d, z)` ([NISTFIPS203], Algorithm 16): expand `d` into `(ρ, σ)`,
 derive `A = expandMatrix ρ` and `(s, e) = expandKeyNoise σ`, serialize `ek = ByteEncode_12(t) ‖ ρ`,
 and assemble the expanded `MLKEMTransform.DecapsKey`. -/
-def mlkemKeyGenInternal (seed : MLKEMSeed) :
+@[expose] def mlkemKeyGenInternal (seed : MLKEMSeed) :
     List Byte × MLKEMTransform.DecapsKey (PublicKey P) (SecretKey P) Seed32 Seed32 :=
   let keySeeds := O.expandKeySeed seed.d
   let A := O.expandMatrix keySeeds.1
@@ -282,16 +348,22 @@ def mlkemKeyGenInternal (seed : MLKEMSeed) :
     (mlkemKeyGenInternal O seed).1.length = ekByteLength P h := by
   simp only [mlkemKeyGenInternal, length_encodeEncapsKeyBytes]
 
-private theorem decodeEncapsKeyBytes_mlkemKeyGenInternal (seed : MLKEMSeed) :
+/-- Decoding the wire encapsulation key produced by `mlkemKeyGenInternal` recovers its public
+polynomial vector and matrix seed. -/
+@[simp, scoped grind =] theorem decodeEncapsKeyBytes_mlkemKeyGenInternal (seed : MLKEMSeed) :
     decodeEncapsKeyBytes h (mlkemKeyGenInternal O seed).1 =
       some ⟨(mlkemKeyGenInternal O seed).2.pk.2, (O.expandKeySeed seed.d).1⟩ := by
   simp only [mlkemKeyGenInternal, decodeEncapsKeyBytes_encode]
 
-private theorem pkHash_mlkemKeyGenInternal (seed : MLKEMSeed) :
+/-- The decapsulation key returned by `mlkemKeyGenInternal` stores `O.hashEK` of the wire
+encapsulation key. -/
+@[simp, scoped grind =] theorem pkHash_mlkemKeyGenInternal (seed : MLKEMSeed) :
     (mlkemKeyGenInternal O seed).2.pkHash = O.hashEK (mlkemKeyGenInternal O seed).1 := by
   simp only [mlkemKeyGenInternal]
 
-private theorem toPublicKey_mlkemKeyGenInternal (seed : MLKEMSeed) :
+/-- Lifting the decoded `EncapsKey` from `mlkemKeyGenInternal` via `O.expandMatrix` recovers the
+K-PKE `PublicKey` stored in the decapsulation key. -/
+@[simp, scoped grind =] theorem toPublicKey_mlkemKeyGenInternal (seed : MLKEMSeed) :
     (⟨(mlkemKeyGenInternal O seed).2.pk.2, (O.expandKeySeed seed.d).1⟩ : EncapsKey P).toPublicKey
         O.expandMatrix = (mlkemKeyGenInternal O seed).2.pk :=
   Prod.ext rfl rfl

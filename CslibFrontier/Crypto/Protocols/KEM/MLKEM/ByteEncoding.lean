@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.CiphertextEncoding
-public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 
 /-!
 # ML-KEM byte-level encapsulation-key serialization, FIPS 203 Section 7.2 checks, and seed framing
@@ -20,9 +19,8 @@ both a **type check** (`ek.length = 384 * k + 32`) and the **modulus check** (Eq
 `ByteEncode_12(ByteDecode_12(ek[0 : 384 * k])) = ek[0 : 384 * k]`, which holds if and only if
 every raw 12-bit coefficient field lies strictly below `q = 3329`.
 
-This module builds directly on `CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding`,
-`CslibFrontier.Crypto.Computational.SIS.MLKEM.CiphertextEncoding`, and
-`CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion` with zero parallel definitions:
+This module builds directly on `CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding` and
+`CslibFrontier.Crypto.Computational.SIS.MLKEM.CiphertextEncoding` with zero parallel definitions:
 
 * **Encapsulation-key wire format & FIPS 203 Section 7.2 modulus check**: `ekByteLength`,
   `EncapsKeyBytes`, `EncapsKey`, `ekPolySlice`, `ekRhoSlice`, `IsValidEncapsKeyFixed`,
@@ -38,7 +36,7 @@ This module builds directly on `CslibFrontier.Crypto.Computational.SIS.MLKEM.Enc
 * Polynomials in `EncapsKey` follow `CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE` in using
   coefficient form `Fin P.n → ZMod P.q` rather than the NTT domain; the byte layout
   `ByteEncode_12(t) ‖ ρ` and the Section 7.2 modulus check on 12-bit fields are identical.
-* `EncapsKey.toPublicKey` takes an explicit matrix-expansion function `Seed32 → Matrix …` so
+* `EncapsKey.toPublicKey` takes an explicit matrix-expansion function `FixedBytes 32 → Matrix …` so
   downstream callers can instantiate it with any `SampleNTT` model without duplicating `KPKE`.
 
 ## Main definitions
@@ -147,13 +145,13 @@ theorem mlkem1024_isStandard : mlkem1024.IsStandard := Or.inr (Or.inr rfl)
   /-- Public polynomial vector `t ∈ R_q^k`. -/
   t : Fin P.k → Fin P.n → ZMod P.q
   /-- 32-byte public matrix seed `ρ`. -/
-  rho : Seed32
+  rho : FixedBytes 32
   deriving DecidableEq
 
 /-- Lift an `EncapsKey` to a full K-PKE `PublicKey` `(A, t)` by expanding `ρ` via `expandMatrix`.
 -/
 @[expose] def EncapsKey.toPublicKey {P : Params}
-    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
+    (expandMatrix : FixedBytes 32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
     (ek : EncapsKey P) : PublicKey P :=
   (expandMatrix ek.rho, ek.t)
 
@@ -171,7 +169,8 @@ private def keyPolyEquiv (P : Params) (h : P.IsStandard) :
   B (Fin.castAdd 32 (finProdFinEquiv (i, r)))
 
 /-- Extract the trailing 32-byte seed `ρ` from `B : EncapsKeyBytes P h`. -/
-@[expose] def ekRhoSlice {P : Params} (h : P.IsStandard) (B : EncapsKeyBytes P h) : Seed32 :=
+@[expose] def ekRhoSlice {P : Params} (h : P.IsStandard) (B : EncapsKeyBytes P h) :
+    FixedBytes 32 :=
   fun r => B (Fin.natAdd (P.k * (32 * width12.val)) r)
 
 /-- FIPS 203 Section 7.2 encapsulation-key modulus check (Equation (7.1)): every one of the `k`
@@ -446,9 +445,9 @@ theorem encodeCiphertextBytes_injective {P : Params} (h : P.IsStandard) :
 Algorithm 16; [ConnollyBarnes2026], Section 3.2.1 `Nseed = 64`). -/
 @[ext] structure MLKEMSeed where
   /-- 32-byte key-generation randomness `d` (expanded via `G(d ‖ k)`). -/
-  d : Seed32
+  d : FixedBytes 32
   /-- 32-byte implicit-rejection seed `z`. -/
-  z : Seed32
+  z : FixedBytes 32
   deriving DecidableEq
 
 /-- Serialize `s : MLKEMSeed` into a 64-byte wire string `d ‖ z`. -/
