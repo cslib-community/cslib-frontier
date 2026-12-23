@@ -48,6 +48,23 @@ def code (p B : ℕ) (table : (RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) → ℕ
   (27 * (2 * (n * 2 ^ p * 2 ^ (p + r))) + 2) +
   ((NativeTableAdmission.time (2 ^ p) edges B + 41) * (n * 2 ^ r) + 2)
 
+/-- With the port parameters fixed, the admission scan has constant setup
+cost and a fixed charge for each base and suffix pair. -/
+theorem time_eq (n p r B edges : ℕ) :
+    time n p r B edges =
+      (85 * (2 ^ p * 2 ^ p) + NativeTableAdmission.time (2 ^ p) edges B + 54) *
+        (n * 2 ^ r) + 10 := by
+  simp only [time, NativeShape.time, pow_add]
+  ring
+
+/-- A positive number of copies of the reference budget covers any layout
+with at most that many copies of its regions. -/
+theorem time_le_mul {n r n' r' u : ℕ} (p B edges : ℕ) (hu : 0 < u)
+    (regions : n * 2 ^ r ≤ u * (n' * 2 ^ r')) :
+    time n p r B edges ≤ u * time n' p r' B edges := by
+  rw [time_eq, time_eq, Nat.mul_add, Nat.mul_left_comm u]
+  exact Nat.add_le_add (Nat.mul_le_mul_left _ regions) (Nat.le_mul_of_pos_left _ hu)
+
 /-- Verdict register in the last bank. -/
 abbrev result : Fin 114 := Fin.natAdd 46 NativeAdmissionLoop.verdict
 
@@ -137,5 +154,33 @@ theorem exec (idx : (plan L N).RawIndex S degree rate C I) (e : D ≃ Fin (Finty
   · rw [ext₂ _ (.inl (lo.trans_le (ref₁.trans ref₂))), low₁ _ lo]
   · rw [ext₂ _ (.inr hi), ext₁ _ (.inr (maxEnd.trans (ref₂.trans ((Nat.le_add_right ..).trans hi))))
       (.inr (copyEnd.trans ((Nat.le_add_right ..).trans hi)))]
+
+/-- A particular successful refresh selection is equivalent to reading its indices
+at the addresses used by the writer. Only the raw interval must survive admission. -/
+theorem read_iff_indices (idx : (plan L N).RawIndex S degree rate C I)
+    (e : D ≃ Fin (Fintype.card D)) (i : I)
+    {raw : ℕ} {mem after : ℕ → ℕ} {words : (Fin n × BitString r) → Fin (2 ^ p) × D → ℕ}
+    (rawAt : ∀ (x : Fin n × BitString r) j,
+      mem (raw + (regionNumber x.1 x.2).val * (2 ^ p * Fintype.card D) +
+        (arcOrder e j).val) = words x j)
+    (frame : ∀ a, raw ≤ a → a < raw + n * 2 ^ r * (2 ^ p * Fintype.card D) →
+      after a = mem a) :
+    (SelectionDecoder.refresh idx).read words = some i ↔
+      ∀ v g (port : Fin (2 ^ p)) (edge : D),
+        after (raw + ((regionNumber v g).val * (2 ^ p * Fintype.card D) +
+          (port.val * Fintype.card D + (e edge).val))) =
+            ((idx.rows i (v, g)).val (port, edge)) := by
+  have cell (v : Fin n) (g : BitString r) (port : Fin (2 ^ p)) (edge : D) :
+      after (raw + ((regionNumber v g).val * (2 ^ p * Fintype.card D) +
+        (port.val * Fintype.card D + (e edge).val))) = words (v, g) (port, edge) := by
+    rw [frame _ (Nat.le_add_right ..) (Nat.add_lt_add_left (index_lt v g port (e edge)) raw)]
+    simpa only [arcOrder, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+      Prod.map_apply, finProdFinEquiv_apply_val, Nat.mul_comm (Fintype.card D),
+      Nat.add_comm (e edge).val, Nat.add_assoc] using rawAt (v, g) (port, edge)
+  rw [(SelectionDecoder.refresh idx).correct i words]
+  simp only [cell]
+  constructor
+  · exact fun h v g port edge => (congrFun (congrFun h (v, g)) (port, edge)).symm
+  · exact fun h => funext fun x => funext fun j => (h x.1 x.2 j.1 j.2).symm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.NativeGraphAdmission
