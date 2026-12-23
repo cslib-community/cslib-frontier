@@ -476,6 +476,11 @@ private theorem nodup_cons_groverWires {q base : ℕ} (k : ℕ) (hq : q < base) 
     (q :: groverWires base k).Nodup :=
   List.nodup_cons.mpr ⟨not_mem_groverWires_of_lt hq, nodup_groverWires base k⟩
 
+private theorem not_mem_cons_groverWires {ctrls : List ℕ} {q base k : ℕ} (hq_mem : q ∉ ctrls)
+    (hctrls : ∀ c ∈ ctrls, c < base) : ∀ c ∈ ctrls, c ∉ q :: groverWires base k :=
+  fun c hc h => (List.mem_cons.mp h).elim (fun h => hq_mem (h ▸ hc))
+    (not_mem_groverWires_of_lt (hctrls c hc))
+
 private theorem length_zeroTestCodes (cs : List ℕ) (s : ℕ) :
     (zeroTestCodes cs s).length = 2 * cs.length + 1 := by
   have hand : ∀ (l : List ℕ) (w : ℕ), (andCodes l w).length = l.length + 1 := by
@@ -1518,9 +1523,7 @@ theorem eval_ctrlRealRotCodes_eq_self_of_inactive {ctrls : List ℕ} {q base k :
   have hscr : ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k →
       readBit x₀ i = false := fun i h1 h2 =>
     (readBit_eq_of_fiberKey hfk (by omega) (by omega) (by omega)).trans (hscr_y i h1 h2)
-  have hdisj : ∀ c ∈ ctrls, c ∉ q :: groverWires base k := fun c hc => by
-    simp only [List.mem_cons, mem_groverWires, not_or]
-    exact ⟨fun h => hq_mem (h ▸ hc), fun h => absurd (hctrls c hc) (by omega)⟩
+  have hdisj := not_mem_cons_groverWires (k := k) hq_mem hctrls
   have hact : ctrls.all (readBit x₀) = false := by
     rw [← all_readBit_eq_of_agree (zeros := q :: groverWires base k)
       (fun c hc => lt_of_lt_of_le (hctrls c hc) ((Nat.le_add_right _ _).trans hW)) hdisj
@@ -1631,9 +1634,7 @@ private theorem norm_eval_ctrlRealRotCodes_fiber_le {ctrls : List ℕ} {q base k
     supportedOn_add_smul (supportedOn_ket (p := p) hx₀) (supportedOn_ket (p := p) hx₁_fk) a b
   obtain ⟨hU_s, hU_eq⟩ := eval_ctrlRealRotCodes_fiber r rStar hq hctrls hW hx₀ hscr
     (u := u) (hpair_s c₀ c₁)
-  rw [all_mem_or_readBit_eq x₀ fun c hc => by
-    simp only [List.mem_cons, mem_groverWires, not_or]
-    exact ⟨fun h => hq_mem (h ▸ hc), fun h => absurd (hctrls c hc) (by omega)⟩] at hU_eq
+  rw [all_mem_or_readBit_eq x₀ (not_mem_cons_groverWires hq_mem hctrls)] at hU_eq
   simp only [realRotAncillas] at hW
   have hV_eq := ctrlRotY_pair_ket (q := qf) hq_mem hxq α c₀ c₁
   have hV_s : SupportedOn p (ctrlRotY ctrls qf (2 * α) u) := by
