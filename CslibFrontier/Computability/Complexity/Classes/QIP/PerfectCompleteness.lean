@@ -16,12 +16,13 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Intern
 # Single-Instance Finite-Dimensional Perfect Completeness for QIP Verifiers
 
 Single-instance finite-dimensional step toward `QIP = PSPACE` (`ROADMAP.md`) and uniform
-`QIP(m, a, b) ⊆ QIP(3, 1, ε)` (#12378); this module does not prove uniform gate compilation over
-`UniformInteractiveVerifier`, the uniform complexity-class statement `QIP(3) = QIP`, or
-`QIP ⊆ PSPACE`. It formalizes, for one fixed finite-dimensional verifier with arbitrary unitaries,
-the perfect-completeness step used in [Watrous2008] §VI.2 Theorem 12, following the
-`QIP(m, a, b)` model of [KitaevWatrous2000]. The gadget below is an elementary construction of
-this file, not a transcription of a specific construction from either source.
+`QIP(m, a, b) ⊆ QIP(3, 1, ε)` (related prior issue #12378, marked not planned on 2026-12-21);
+this module does not prove uniform gate compilation over `UniformInteractiveVerifier`, the
+uniform complexity-class statement `QIP(3) = QIP`, or `QIP ⊆ PSPACE`. It formalizes, for one
+fixed finite-dimensional verifier with arbitrary unitaries, the perfect-completeness step used in
+[Watrous2008] §VI.2 Theorem 12, following the `QIP(m, a, b)` model of [KitaevWatrous2000]. The
+gadget below is an elementary construction of this file, not a transcription of a specific
+construction from either source.
 
 For an `m`-message verifier `V` and a threshold `a ∈ [0, 1]`, `toPerfectCompleteness V a` is an
 `(m + 2)`-message verifier on private register `(A, Q, v)` and message register `(d, w, m)`:
