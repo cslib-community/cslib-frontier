@@ -15,8 +15,9 @@ public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 # Zero-Padding and Projective Norm-Graph Degree Bounds
 
 This module provides the matrix zero-padding construction (`zeroPadMatrix`) and degree bounds for
-Kollár–Rónyai–Szabó projective norm graphs [KollarRonyaiSzabo1996] used to instantiate the
-Zarankiewicz biclique-cover and depth-2/depth-3 `AltFormula` lower bounds in
+Alon–Rónyai–Szabó projective norm graphs [AlonRonyaiSzabo1999] (building on
+[KollarRonyaiSzabo1996]) used to instantiate the Zarankiewicz biclique-cover, two-level
+co-biclique cover, and explicit DNF (`AltFormula _ 2`) lower bounds in
 `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim`.
 
 ## Main definitions
@@ -47,7 +48,10 @@ Zarankiewicz biclique-cover and depth-2/depth-3 `AltFormula` lower bounds in
 
 ## References
 
-* [J. Kollár, L. Rónyai, T. Szabó, *Norm-Graphs and Bipartite Turán Numbers*][KollarRonyaiSzabo1996]
+* [N. Alon, L. Rónyai, T. Szabó, *Norm-Graphs: Variations and Applications*][AlonRonyaiSzabo1999],
+  Section 4, Theorem 5
+* [J. Kollár, L. Rónyai, T. Szabó, *Norm-Graphs and Bipartite Turán
+  Numbers*][KollarRonyaiSzabo1996], Theorem 3.3
 -/
 
 public section

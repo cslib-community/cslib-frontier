@@ -115,8 +115,8 @@ register_result "nisan-constructive-abp-minimization" where
     Awaits independent statement-to-source check."
 
 register_result "biclique-cover-and-star-cover-lower-bounds" where
-  title := "Zarankiewicz biclique-cover, projective norm-graph DNF and bounded-middle-fan-in \
-    depth-3 AltFormula lower bounds, and conditional star-cover reductions"
+  title := "Zarankiewicz biclique-cover, two-level co-biclique cover, explicit projective \
+    norm-graph DNF lower bounds, and conditional star-cover reductions"
   topic := "circuit complexity"
   sources := [
     { paper := Jukna2012,
@@ -144,11 +144,12 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
   theorems := [
     Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg,
     Cslib.boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree,
+    Cslib.boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree,
     Cslib.exists_bipartiteGraph_starCoverCost_ge,
     Cslib.Circuits.Boolean.bicliqueCoverNumber_le_altFormula_two_length,
-    Cslib.Circuits.Boolean.boolMatrixWeight_le_altFormula_three_of_bipartiteFree,
     Cslib.Circuits.Boolean.bicliqueCoverNumber_projectiveNormMatrix_ge,
-    Cslib.Circuits.Boolean.projectiveNormMatrix_altFormula_two_and_three_lb,
+    Cslib.Circuits.Boolean.bipartiteStarCover_length_projectiveNormMatrix_ge,
+    Cslib.Circuits.Boolean.projectiveNormMatrix_dnf_lb,
     Cslib.Circuits.Boolean.bipartiteStarCoverCost_add_one_le_altFormula_three_size,
     Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb,
     Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb
@@ -171,24 +172,27 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     pp. 6–7); paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are credited \
     in scope. That 2026-12-11 audit predates the updated/replaced theorems \
     (boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree, \
-    boolMatrixWeight_le_altFormula_three_of_bipartiteFree, \
-    projectiveNormMatrix_altFormula_two_and_three_lb), the new corollary \
-    (bicliqueCoverNumber_le_two_pow_compl), and ofSplitMatrix/zeroPadMatrix; awaits independent \
-    delta statement-to-source check."
-  scope := "Proves elementary degree-aware K_{s,t}-free biclique and co-biclique cover bounds \
-    (tightened via bicliqueCoverNumber H ≤ 2 ^ bicliqueCoverNumber (H.map (!·)) to the uniform \
-    degree-aware 2^d bound 2^d * max (s * maxRowWeight A) (t * maxColWeight A), strictly \
-    dominating both earlier 3^d and global-cardinality bounds and related to Jukna2006 Lemma \
-    4.2's monotone Σ₃ biclique-covering bound cc(G) ≤ s 2^r / r^s), counting existence of N × N \
-    matrices with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart \
-    of Jukna2006 §5 p. 12's cov(G) = Ω(√N) counting bound), unconditional non-monotone DNF and \
-    bounded-middle-fan-in depth-3 AltFormula lower bounds stated directly on the explicit \
-    zero-padded Alon–Rónyai–Szabó projective norm-graph matrix \
-    ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s)) (size p^s (p - 1), \
-    K_{s+1, s!+1}-free — no existential erasure of the matrix, and contrasting with Jukna2012 \
-    §13.6 Example 13.24's affine norm graphs over GF(q^t); general unrestricted depth-3 circuit \
-    lower bounds are not proved unconditionally here), and conditional reductions from \
-    bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
+    boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree, \
+    bipartiteStarCover_length_projectiveNormMatrix_ge, projectiveNormMatrix_dnf_lb), the new \
+    corollary (bicliqueCoverNumber_le_two_pow_compl), and ofSplitMatrix/zeroPadMatrix (replacing \
+    the earlier 3^d / global-cardinality co-biclique bounds, existential norm-graph headline, and \
+    vacuous bounded-middle-fan-in depth-3 AltFormula bound); awaits independent delta \
+    statement-to-source check."
+  scope := "Proves elementary degree-aware K_{s+1,t+1}-free biclique, co-biclique \
+    (2^d * max (s * maxRowWeight A) (t * maxColWeight A) via bicliqueCoverNumber H ≤ 2 ^ \
+    bicliqueCoverNumber (H.map (!·))), and bounded-clause-fan-in two-level co-biclique cover \
+    (IsBipartiteStarCover, non-vacuous for all d ≥ 2, related to Jukna2006 Lemma 4.2's monotone \
+    Σ₃ biclique-covering bound cc(G) ≤ s 2^r / r^s) bounds; counting existence of N × N matrices \
+    with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart of \
+    Jukna2006 §5 p. 12's cov(G) = Ω(√N) counting bound); unconditional biclique-cover and \
+    bounded-clause-fan-in two-level co-biclique cover lower bounds on Alon–Rónyai–Szabó \
+    projective norm-graph matrices projectiveNormMatrix p s (size p^s (p - 1), K_{s+1, s!+1}-free, \
+    contrasting with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t)); an \
+    unconditional non-monotone DNF (AltFormula (m + m) 2) lower bound stated directly on the \
+    explicit BooleanFunction (m + m) ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix \
+    p s)) whose splitMatrix is the zero-padded projective norm-graph matrix (no unconditional \
+    depth-3 AltFormula or general depth-3 circuit lower bounds are proved here); and conditional \
+    reductions from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
     DepthThreeStronglyExpForP (Magnification Lemma + Valiant depth-3 reduction). Historical \
     credits (paywalled/uninspected): Kollár–Rónyai–Szabó (1996), Valiant (1977), and \
     Paturi–Saks–Zane (2000; noted in Jukna2012 §11.1 p. 299 and Jukna2006 §1 p. 4)."

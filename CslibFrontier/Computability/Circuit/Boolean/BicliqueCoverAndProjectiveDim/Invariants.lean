@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.Slice
 public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
+public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Algebra.Module.Submodule.Lattice
@@ -21,7 +21,7 @@ import Mathlib.LinearAlgebra.Dimension.Constructions
 # Extremal Matrix Invariants: Biclique Covers, Star Covers, and Projective Dimension
 
 This module defines pure extremal-graph and linear-algebraic complexity measures on finite Boolean
-matrices together with their core Zarankiewicz rectangle/co-biclique bounds, general counting
+matrices together with their core rectangle and complement biclique-cover bounds, general counting
 upper bounds, and the bipartite truth-table bridge to Boolean functions and languages.
 
 ## Main definitions
@@ -78,7 +78,7 @@ namespace Cslib
 
 open Finset
 
-/-! ### Section 1: Monochromatic biclique covers and co-biclique atom bounds -/
+/-! ### Section 1: Monochromatic biclique covers and complement bounds -/
 
 section BicliqueCovers
 
