@@ -33,8 +33,17 @@ register_result "computable-samplez-discrete-gaussian-dp" where
     Cslib.Privacy.not_differentiallyPrivate_zero_addNoise_of_finite_support,
     Cslib.Privacy.not_renyiDifferentiallyPrivate_addNoise_of_finite_support
   ]
-  review := .recorded
-  reviewNote := "Pending separate-context 6-point statement and soundness audit."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point statement and soundness \
+    audit by tholop-source-computable-samplez-dp on 2026-12-23 at commit eadb57590c8f (not human \
+    review; full 6-point audit report recorded in PR description): SOURCE PASS. Library-original \
+    entry (original := true, sources := []); verified computableDiscreteGaussian, sampleZTVSlack, \
+    DifferentiallyPrivate.of_closeTo, all five registered theorems, and all five registered \
+    corollaries against opened definitions (DifferentiallyPrivate, ZeroConcentratedDP, zcdpDelta, \
+    RenyiDifferentiallyPrivate, Sensitivity, addNoise, sampleZ, IsPPTOn, CloseTo, \
+    ZLattice.discreteGaussianInt, Probability.PMF.renyiDiv, ProbComp.eval_support_finite), \
+    standard-3 axioms, hypothesis tightness, scope honesty, and concrete infinite-domain \
+    non-vacuous witnesses in CslibFrontierTests.DiscreteGaussian1D."
   scope := "Library-original composition (original := true, sources := []) coupling the \
     finite-parameter strict-PPT 1-D discrete Gaussian sampler Cslib.Probability.sampleZ \
     (CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D, after GPV08 §4.1 Lemmas \
