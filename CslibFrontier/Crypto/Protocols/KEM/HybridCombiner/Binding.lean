@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -32,9 +33,10 @@ Formalizes KEM binding (`LEAK-BIND-K-PK`, and full two-key + `sameKey` `CDM23` F
 `LEAK-BIND-K-CT`), the expanded-key vs. shared-seed model split, and cross-instantiation domain
 separation ([ConnollyBarnesGrubbs2026], `7f5e2c605c22`, PR `#130` `f66e61012992`, §§6.1.4, 6.2.2,
 6.4.2, 6.5.1), using a uniform-PPT keyed KDF (`H hk`, `CollisionResistant H`) in place of the
-draft's unkeyed `KDF`:
-* **Expanded-key (standard model)**: UG reduces to `CollisionResistant H` via
-  `encodeUniversalBytes_injective`; CG/CK reduce to `CollisionResistant H` + PQ binding via
+draft's unkeyed `KDF`. All theorems operate directly on byte-level combiner helpers without a
+formal equivalence bridge to `Frameworks.lean`'s `ugByteKEM`/`cgByteKEM`/`ckByteKEM` wrappers:
+* **Expanded-key (standard model)**: UG reduces to `CollisionResistant H` via wire-level framing
+  injectivity (`ugExpandedDecKDF_inj`); CG/CK reduce to `CollisionResistant H` + PQ binding via
   `encodeC2PRIBytes_injective`.
 * **Shared-seed model split (PR `#130`, §6.4.2)**: UG holds in the **standard model** under
   `CollisionResistant H` alone for any fixed polytime `prg`; CG/CK model `PRG` as a programmable
@@ -158,7 +160,8 @@ def DecapsWellFormed (F : ByteKEMFamily) : Prop := ∀ n sk ct ss,
 theorem WellFormed.decapsWellFormed {F : ByteKEMFamily} (h : F.WellFormed) :
     F.DecapsWellFormed := fun n dk ct ss hd =>
   ⟨((h n).decaps_lengths dk ct ss hd).2.1, ((h n).decaps_lengths dk ct ss hd).2.2⟩
-/-- Uniform strict polynomial-time efficiency for a `ByteKEMFamily`. -/
+/-- Uniform strict polynomial-time efficiency for a `ByteKEMFamily` (omits `encaps`, which binding
+reductions do not call). -/
 structure Efficient (F : ByteKEMFamily) : Prop where
   /-- Seed len. -/ nSeed_poly : ComputableInPolyTime (fun n => (F.sizes n).nSeed) encUnary encUnary
   /-- CT len. -/ nCT_poly : ComputableInPolyTime (fun n => (F.sizes n).nCT) encUnary encUnary
@@ -523,42 +526,25 @@ private theorem poly_c2priExpandedDecKDF (hPQ : pq.Efficient) (hT : T.Efficient)
   poly_wireDecKDF hPQ hT (by polytime [encodeC2PRIBytes])
 /-- **Joint wire-level injectivity of `ugExpandedDecKDF`** ([ConnollyBarnesGrubbs2026], §6.4.2). -/
 theorem ugExpandedDecKDF_inj (hPQWF : pq.DecapsWellFormed) (hGrpWF : grp.WellFormed) {n : ℕ}
-    {sk₁ sk₂ : ByteHybridSK} {ct₁ ct₂ b : List Byte} (hpk : sk₁.pkPQ.length = sk₂.pkPQ.length)
+    {sk₁ sk₂ : ByteHybridSK} {ct₁ ct₂ b : List Byte}
     (hb₁ : ugExpandedDecKDF pq grp label n sk₁ ct₁ = some b)
     (hb₂ : ugExpandedDecKDF pq grp label n sk₂ ct₂ = some b) :
     encodeHybridPublicKeyBytes sk₁.publicKey = encodeHybridPublicKeyBytes sk₂.publicKey ∧
       ct₁ = ct₂ := by
   simp only [ugExpandedDecKDF, wireDecKDF, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at hb₁ hb₂
-  obtain ⟨⟨c₁, hc₁, _, hp₁, _, ht₁, rfl⟩, ⟨c₂, hc₂, _, hp₂, _, ht₂, heq⟩⟩ := And.intro hb₁ hb₂
-  have ⟨hP, hG⟩ := And.intro (hPQWF n) (hGrpWF.toKEM n)
-  have hinp := encodeUniversalBytes_injective
-    (inp₁ := ⟨_, _, c₁.1, c₁.2, sk₁.pkPQ, sk₁.pkTrad, label n⟩)
-    (inp₂ := ⟨_, _, c₂.1, c₂.2, sk₂.pkPQ, sk₂.pkTrad, label n⟩) rfl
-    ((hP _ _ _ hp₁).2.trans (hP _ _ _ hp₂).2.symm) ((hG _ _ _ ht₁).2.trans (hG _ _ _ ht₂).2.symm)
-    ((hP _ _ _ hp₁).1.trans (hP _ _ _ hp₂).1.symm) ((hG _ _ _ ht₁).1.trans (hG _ _ _ ht₂).1.symm)
-    hpk heq.symm
-  exact ⟨congrArg₂ (· ++ ·) (congrArg QSFInput.pkPQ hinp) (congrArg QSFInput.pkTrad hinp),
-    (splitBytes_eq_some_iff.mp hc₁).2.2.symm.trans <| (congrArg₂ (· ++ ·)
-      (congrArg QSFInput.ctPQ hinp) (congrArg QSFInput.ctTrad hinp)).trans
-      (splitBytes_eq_some_iff.mp hc₂).2.2⟩
-private theorem ugExpandedDecKDF_ct_inj (hPQWF : pq.DecapsWellFormed) (hGrpWF : grp.WellFormed)
-    {n : ℕ} {sk₁ sk₂ : ByteHybridSK} {ct₁ ct₂ b : List Byte}
-    (hb₁ : ugExpandedDecKDF pq grp label n sk₁ ct₁ = some b)
-    (hb₂ : ugExpandedDecKDF pq grp label n sk₂ ct₂ = some b) : ct₁ = ct₂ := by
-  simp only [ugExpandedDecKDF, wireDecKDF, Option.bind_eq_some_iff,
-    Option.map_eq_some_iff] at hb₁ hb₂
   obtain ⟨⟨c₁, hc₁, s₁, hp₁, t₁, ht₁, rfl⟩, ⟨c₂, hc₂, s₂, hp₂, t₂, ht₂, heq⟩⟩ := And.intro hb₁ hb₂
   have ⟨⟨hcP₁, hsP₁⟩, ⟨hcP₂, hsP₂⟩⟩ := And.intro (hPQWF n _ _ _ hp₁) (hPQWF n _ _ _ hp₂)
   have ⟨⟨hcT₁, hsT₁⟩, ⟨hcT₂, hsT₂⟩⟩ :=
     And.intro (hGrpWF.toKEM n _ _ _ ht₁) (hGrpWF.toKEM n _ _ _ ht₂)
-  have heq' : ((s₁ ++ t₁) ++ (c₁.1 ++ c₁.2)) ++ (sk₁.pkPQ ++ sk₁.pkTrad ++ label n) =
-      ((s₂ ++ t₂) ++ (c₂.1 ++ c₂.2)) ++ (sk₂.pkPQ ++ sk₂.pkTrad ++ label n) := by
+  have heq' : ((s₁ ++ t₁) ++ (c₁.1 ++ c₁.2)) ++ ((sk₁.pkPQ ++ sk₁.pkTrad) ++ label n) =
+      ((s₂ ++ t₂) ++ (c₂.1 ++ c₂.2)) ++ ((sk₂.pkPQ ++ sk₂.pkTrad) ++ label n) := by
     simpa only [encodeUniversalBytes, List.append_assoc] using heq.symm
-  have hct := (List.append_inj (List.append_inj heq' (by simp [hsP₁, hsP₂, hsT₁, hsT₂, hcP₁, hcP₂,
-    hcT₁, hcT₂])).1 (by simp [hsP₁, hsP₂, hsT₁, hsT₂])).2
-  exact (splitBytes_eq_some_iff.mp hc₁).2.2.symm.trans <|
-    hct.trans (splitBytes_eq_some_iff.mp hc₂).2.2
+  have ⟨hpre, hpkLab⟩ := List.append_inj heq' (by simp [hsP₁, hsP₂, hsT₁, hsT₂, hcP₁, hcP₂,
+    hcT₁, hcT₂])
+  have hct := (List.append_inj hpre (by simp [hsP₁, hsP₂, hsT₁, hsT₂])).2
+  exact ⟨List.append_cancel_right hpkLab, (splitBytes_eq_some_iff.mp hc₁).2.2.symm.trans <|
+    hct.trans (splitBytes_eq_some_iff.mp hc₂).2.2⟩
 private theorem mem_support_expandedKeyGenPair_ek {n : ℕ}
     {keyGenT : ℕ → ProbComp (Option (List Byte × List Byte))} {ek : List Byte} {sk : ByteHybridSK}
     (h : some (ek, sk) ∈ (ProbComp.eval (expandedKeyGenPair pq keyGenT n)).support) :
@@ -568,14 +554,6 @@ private theorem mem_support_expandedKeyGenPair_ek {n : ℕ}
   obtain ⟨⟨_, _⟩, rfl, hpair⟩ := Option.map_eq_some_iff.mp h2
   exact (Prod.mk.inj hpair).1.symm.trans (congrArg (fun x => encodeHybridPublicKeyBytes x.publicKey)
     (Prod.mk.inj hpair).2)
-private theorem mem_support_expandedKeyGenPair_len {n : ℕ} (hPQWF : pq.WellFormed)
-    {keyGenT : ℕ → ProbComp (Option (List Byte × List Byte))} {ek : List Byte} {sk : ByteHybridSK}
-    (h : some (ek, sk) ∈ (ProbComp.eval (expandedKeyGenPair pq keyGenT n)).support) :
-    sk.pkPQ.length = (pq.sizes n).nEK := by
-  supp_cases h [expandedKeyGenPair] with ⟨_, hp?, _, _, hres⟩
-  obtain ⟨⟨ekP, skP⟩, rfl, h2⟩ := Option.bind_eq_some_iff.mp hres.symm
-  obtain ⟨⟨_, _⟩, rfl, hpair⟩ := Option.map_eq_some_iff.mp h2
-  exact (Prod.mk.inj hpair).2 ▸ ((hPQWF n).generate_lengths (ekP, skP) hp?).1
 private noncomputable def expandedC2PRIToPQ {Claim : Type} (T : ByteKEMFamily)
     (proj : ℕ → Claim → Claim) (bot : Claim)
     (A : List Bool × LeakBindInput ByteHybridSK → ProbComp Claim) :
@@ -660,7 +638,7 @@ variable (hCR : CollisionResistant H) (hPQE : pq.Efficient)
   (hLabel : ComputableInPolyTime label encUnary encByteList)
 include hCR hPQE hLabel
 /-- **Standard-model expanded-key UG `LEAK-BIND-K-PK`** ([ConnollyBarnesGrubbs2026], §6.4.2). -/
-theorem ugExpanded_leakBindKPK_of_collisionResistant (hPQWF : pq.WellFormed)
+theorem ugExpanded_leakBindKPK_of_collisionResistant (hPQWF : pq.DecapsWellFormed)
     (hGrpWF : grp.WellFormed) (hGrpE : grp.Efficient) (A : KeyedKPKAdv ByteHybridSK)
     (hA : IsPPTOn (encKeyedBindIn encHybridSK) encBindClaim A) : Negligible fun n =>
       Experiment.succProbability (keyedLeakBindKPKGame (expandedKeyGenPair pq grp.keyGen)
@@ -668,9 +646,7 @@ theorem ugExpanded_leakBindKPK_of_collisionResistant (hPQWF : pq.WellFormed)
   keyedBindKPK_of_cr hCR (poly_ugExpandedDecKDF hPQE hGrpE hLabel)
     (isPPTOn_expandedKeyGenPair hPQE hGrpE.toKEM) hA fun _ _ _ _ _ _ _ _ hk₁ hk₂ hne hb₁ hb₂ =>
     hne ((mem_support_expandedKeyGenPair_ek hk₁).trans <|
-      (ugExpandedDecKDF_inj hPQWF.decapsWellFormed hGrpWF
-        ((mem_support_expandedKeyGenPair_len hPQWF hk₁).trans
-          (mem_support_expandedKeyGenPair_len hPQWF hk₂).symm) hb₁ hb₂).1.trans
+      (ugExpandedDecKDF_inj hPQWF hGrpWF hb₁ hb₂).1.trans
         (mem_support_expandedKeyGenPair_ek hk₂).symm)
 /-- **Standard-model expanded-key UG `LEAK-BIND-K-CT`** ([ConnollyBarnesGrubbs2026], §6.4.2). -/
 theorem ugExpanded_leakBindKCT_of_collisionResistant (hPQWF : pq.DecapsWellFormed)
@@ -680,7 +656,7 @@ theorem ugExpanded_leakBindKCT_of_collisionResistant (hPQWF : pq.DecapsWellForme
         (ugExpandedDecKDF pq grp label) H A n) :=
   keyedBindKCT_of_cr hCR (poly_ugExpandedDecKDF hPQE hGrpE hLabel)
     (isPPTOn_expandedKeyGenPair hPQE hGrpE.toKEM) hA fun _ _ _ _ _ _ _ _ _ _ hne hb₁ hb₂ =>
-    hne (ugExpandedDecKDF_ct_inj hPQWF hGrpWF hb₁ hb₂)
+    hne (ugExpandedDecKDF_inj hPQWF hGrpWF hb₁ hb₂).2
 /-- **Standard-model expanded-key CK `LEAK-BIND-K-PK`** ([ConnollyBarnesGrubbs2026], §6.4.2). -/
 theorem ckExpanded_leakBindKPK (hPQWF : pq.DecapsWellFormed) (hPQBind : pq.LeakBindKPK)
     (hTWF : T.DecapsWellFormed) (hTE : T.Efficient) (A : KeyedKPKAdv ByteHybridSK)
@@ -799,7 +775,7 @@ variable (hCR : CollisionResistant H) (hGrpWF : grp.WellFormed)
   (hLabel : ComputableInPolyTime label encUnary encByteList)
 include hCR hGrpWF hSeed hLabel
 /-- **Standard-model shared-seed UG `LEAK-BIND-K-PK`** (PR `#130`, §6.4.2; any polytime `prg`). -/
-theorem ugSharedSeed_leakBindKPK_of_collisionResistant (hPQWF : pq.WellFormed)
+theorem ugSharedSeed_leakBindKPK_of_collisionResistant (hPQWF : pq.DecapsWellFormed)
     (A : KeyedKPKAdv (List Byte)) (hA : IsPPTOn (encKeyedBindIn encByteList) encBindClaim A) :
     Negligible fun n => Experiment.succProbability (keyedLeakBindKPKGame
       (ugSharedSeedKeyGen pq grp prg seedLen) (ugSharedSeedDecKDF pq grp prg label) H A n) := by
@@ -809,19 +785,18 @@ theorem ugSharedSeed_leakBindKPK_of_collisionResistant (hPQWF : pq.WellFormed)
   have hex {ek s ct b}
       (h : some (ek, s) ∈ (ProbComp.eval (ugSharedSeedKeyGen pq grp prg seedLen n)).support)
       (hb : ugSharedSeedDecKDF pq grp prg label n s ct = some b) : ∃ sk,
-        ek = encodeHybridPublicKeyBytes sk.publicKey ∧ sk.pkPQ.length = (pq.sizes n).nEK ∧
+        ek = encodeHybridPublicKeyBytes sk.publicKey ∧
         ugExpandedDecKDF pq grp label n sk ct = some b := by
     supp_cases h [ugSharedSeedKeyGen] with ⟨_, _, hmap⟩
     obtain ⟨⟨_, _⟩, hE, hpair⟩ := Option.map_eq_some_iff.mp hmap.symm
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
     simp only [ugSharedSeedDecKDF, hE, Option.bind_some] at hb
     simp only [expandFromPRGBits, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hE
-    obtain ⟨⟨sP, _⟩, _, _, hpq, _, _, hmk⟩ := hE
+    obtain ⟨_, _, _, _, _, _, hmk⟩ := hE
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hmk
-    exact ⟨_, rfl, ((hPQWF n).derive_lengths sP _ hpq).2.1, hb⟩
-  obtain ⟨⟨_, he₁, hl₁, hd₁⟩, ⟨_, he₂, hl₂, hd₂⟩⟩ := And.intro (hex hk₁ hb₁) (hex hk₂ hb₂)
-  exact hne (he₁.trans <| (ugExpandedDecKDF_inj hPQWF.decapsWellFormed hGrpWF
-    (hl₁.trans hl₂.symm) hd₁ hd₂).1.trans he₂.symm)
+    exact ⟨_, rfl, hb⟩
+  obtain ⟨⟨_, he₁, hd₁⟩, ⟨_, he₂, hd₂⟩⟩ := And.intro (hex hk₁ hb₁) (hex hk₂ hb₂)
+  exact hne (he₁.trans <| (ugExpandedDecKDF_inj hPQWF hGrpWF hd₁ hd₂).1.trans he₂.symm)
 /-- **Standard-model shared-seed UG `LEAK-BIND-K-CT`** (PR `#130`, §6.4.2; any polytime `prg`). -/
 theorem ugSharedSeed_leakBindKCT_of_collisionResistant (hPQWF : pq.DecapsWellFormed)
     (A : KeyedKCTAdv (List Byte)) (hA : IsPPTOn (encKeyedBindIn encByteList) encBindKCTClaim A) :
@@ -829,8 +804,8 @@ theorem ugSharedSeed_leakBindKCT_of_collisionResistant (hPQWF : pq.DecapsWellFor
       (ugSharedSeedKeyGen pq grp prg seedLen) (ugSharedSeedDecKDF pq grp prg label) H A n) :=
   keyedBindKCT_of_cr hCR (poly_ugSharedSeedDecKDF hPQE hGrpE hPRG hLabel)
     (isPPTOn_ugSharedSeedKeyGen hPQE hGrpE hPRG hSeed) hA fun _ _ _ _ _ _ _ _ _ _ hne hb₁ hb₂ =>
-      hne (ugExpandedDecKDF_ct_inj hPQWF hGrpWF (Option.bind_eq_some_iff.mp hb₁).choose_spec.2
-        (Option.bind_eq_some_iff.mp hb₂).choose_spec.2)
+      hne (ugExpandedDecKDF_inj hPQWF hGrpWF (Option.bind_eq_some_iff.mp hb₁).choose_spec.2
+        (Option.bind_eq_some_iff.mp hb₂).choose_spec.2).2
 end SharedSeedUG
 end ExpandedKeyProofs
 /-! #### 3B. Shared-Seed `CG` and `CK` in the Programmable `PRG` Random Oracle Model -/
@@ -1069,18 +1044,11 @@ private theorem sampleBytes_miss_le {m Q : ℕ} {c : ℝ≥0∞} (cache : ROCach
   let μ := ProbComp.eval (sampleBytes m)
   let hit : Set (List Byte) := {s | (cache.lookup (encByteList s)).isSome}
   have h1 : (μ.bind f) true ≤ (μ.bind g) true + c + μ.toOuterMeasure hit := by
-    have hmul : c = ∑' s, μ s * c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    rw [PMF.bind_apply, PMF.bind_apply, PMF.toOuterMeasure_apply, hmul, ← tsum_add, ← tsum_add]
-    refine tsum_le_tsum fun s => ?_
-    by_cases hs : s ∈ μ.support
-    · by_cases hhit : s ∈ hit
-      · rw [Set.indicator_of_mem hhit]
-        exact (mul_le_mul_right (PMF.coe_le_one _ _) _).trans
-          ((mul_one (μ s)).symm ▸ le_add_of_nonneg_left zero_le)
-      · rw [Set.indicator_of_notMem hhit, add_zero, ← mul_add]
-        exact mul_le_mul_right (hagree s (length_of_mem_support_sampleBytes hs)
-          (Option.not_isSome_iff_eq_none.mp hhit)) _
-    · simp [(PMF.apply_eq_zero_iff μ s).mpr hs]
+    simpa only [PMF.toOuterMeasure_apply_singleton] using
+      Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le μ f g {true} {true} hit c
+        fun s hs hhit => by
+          simpa only [PMF.toOuterMeasure_apply_singleton] using
+            hagree s (length_of_mem_support_sampleBytes hs) (Option.not_isSome_iff_eq_none.mp hhit)
   have hout : μ.toOuterMeasure hit ≤ (cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ (8 * m)) := by
     rw [show μ.toOuterMeasure hit = (μ.map encByteList).toOuterMeasure {w | (cache.lookup w).isSome}
       from (PMF.toOuterMeasure_map_apply encByteList μ {w | (cache.lookup w).isSome}).symm,
@@ -1495,4 +1463,115 @@ theorem succProbability_crossInstanceBindGame_constKDF_eq_one (n : ℕ) :
       (fun _ (_ _ : List Byte) => some [0x01]) constKDF (fun _ _ => pure ([], [], [], [])) n) = 1 :=
   succProb_eq_one <| by simp [crossInstanceBindGame, runBind, isKDFBindWin, constKDF, PMF.map,
     Function.comp_def, PMF.bind_const]
+/-- Non-vacuity of `SharedSeedROMAdv.IsPPT` for K-CT and K-PK claims with active PRG queries. -/
+private example :
+    (∃ A : SharedSeedROMAdv ROMBindIn ByteBindKCTClaim,
+      A.IsPPT (encKeyedBindIn encByteList) encBindKCTClaim ∧
+      ∀ n hk, ¬ (A.phase1 n hk).IsQueryBounded 0) ∧
+    (∃ A : SharedSeedROMAdv ROMBindIn ByteBindClaim,
+      A.IsPPT (encKeyedBindIn encByteList) encBindClaim ∧
+      ∀ n hk, ¬ (A.phase1 n hk).IsQueryBounded 0) := by
+  let q1 : ℕ → List Bool → FunctionOracleComp Unit (List Bool) := fun n hk =>
+    List.take n <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), hk)
+  have hq1 : IsOraclePPT encBits q1 :=
+    (IsOraclePPTOn.query_take () (request := Prod.snd) (limit := Prod.fst)
+      (by polytime) (by polytime)).isOraclePPT
+  have hnz : ∀ n hk, ¬ (q1 n hk).IsQueryBounded 0 := fun n hk h =>
+    Nat.not_succ_le_zero 0
+      (OracleComp.IsCostBounded.liftBind_iff.mp ((OracleComp.isCostBounded_map_iff ..).mp h)).1
+  let q2 : List Bool × ROMBindIn → FunctionOracleComp Unit (List Bool) := fun p =>
+    List.take p.2.2.secParam <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), p.1)
+  have hq2 : IsOraclePPTOn (encProd encBits (encKeyedBindIn encByteList)) encBits q2 :=
+    IsOraclePPTOn.query_take () (request := fun p : List Bool × ROMBindIn => p.1)
+      (limit := fun p : List Bool × ROMBindIn => p.2.2.secParam) (by polytime) (by polytime)
+  refine ⟨⟨⟨q1, fun st x => (fun r => ⟨decide (r = x.1), x.2.ek₁, x.2.ek₂⟩) <$> q2 (st, x)⟩,
+    ⟨hq1, hq2.map_with (by polytime)⟩, hnz⟩,
+    ⟨⟨q1, fun st x => (fun r => ⟨if r = x.1 then x.2.ek₁ else x.2.dk₁, x.2.ek₂⟩) <$> q2 (st, x)⟩,
+    ⟨hq1, hq2.map_with (by polytime)⟩, hnz⟩⟩
+/-- Non-vacuity of `ByteKEMFamily.Efficient`, `WellFormed`, and `IsSeedKeyed` jointly. -/
+private example : ∃ F : ByteKEMFamily, F.Efficient ∧ F.WellFormed ∧ F.IsSeedKeyed := by
+  let F : ByteKEMFamily :=
+    { kem n := ⟨(fun s => some (s, s)) <$> sampleBytes (n + 1),
+        fun s => if s.length = n + 1 then some (s, s) else none,
+        fun ek => if ek.length = n + 1 then pure (some (ek, ek)) else pure none,
+        fun dk ct => if dk.length = n + 1 then
+          if ct.length = n + 1 then some ct else none else none⟩
+      sizes n := ⟨n + 1, n + 1, n + 1, n + 1, n + 1⟩ }
+  refine ⟨F, ⟨by polytime, by polytime, by realize_ppt [F], ?_, ?_⟩, fun n => ⟨?_, ?_, ?_, ?_⟩,
+    ⟨fun n => ?_, fun n s ek dk ct h => ?_⟩⟩
+  · exact .ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+      (by polytime) (.const none)
+  · exact .ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+      (.ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+        (by polytime) (.const none)) (.const none)
+  · intro k hk
+    supp_cases hk [F] with ⟨s, hs, hEq⟩
+    obtain rfl := Option.some.inj hEq
+    exact ⟨length_of_mem_support_sampleBytes hs, length_of_mem_support_sampleBytes hs⟩
+  · intro s k h
+    simp only [F] at h
+    split_ifs at h with hl
+    cases h
+    exact ⟨hl, hl, hl⟩
+  · intro ek ct ss h
+    simp only [F] at h
+    split_ifs at h with hl
+    · supp_cases h
+      exact ⟨hl, hl, hl⟩
+    · simp at h
+  · intro dk ct ss h
+    simp only [F] at h
+    split_ifs at h with h1 h2
+    cases h
+    exact ⟨h1, h2, h2⟩
+  · simp only [F, ProbComp.eval_map, PMF.map]
+    exact PMF.bind_congr_on_support _ _ _ fun s hs => by
+      simp [length_of_mem_support_sampleBytes hs]
+  · simp only [F] at h
+    split_ifs at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    rfl
+/-- Non-vacuity of `ByteNominalGroupFamily.Efficient` and `WellFormed` jointly. -/
+private example : ∃ G : ByteNominalGroupFamily, G.Efficient ∧ G.WellFormed := by
+  let G : ByteNominalGroupFamily :=
+    { Elem _ := List Byte
+      group n :=
+        { generator := List.replicate (n + 1) 0x00
+          serializeElement := id
+          deserializeElement bs := if bs.length = n + 1 then some bs else none
+          expElem _ sk := sk
+          randomScalar s := if s.length = n + 1 then some s else none
+          sampleSeed := sampleBytes (n + 1)
+          sampleScalar := sampleBytes (n + 1)
+          elementToSharedSecret e := if e.length = n + 1 then some e else none
+          validScalar s := s.length = n + 1
+          validElem e := e.length = n + 1 }
+      sizes n := ⟨n + 1, n + 1, n + 1⟩ }
+  refine ⟨G, ⟨by polytime, by polytime, by realize_ppt [G], by polytime [NominalGroup.publicKey],
+    ?_, ?_⟩, fun n => ⟨fun _ h => h, ?_, ?_, ?_⟩⟩
+  · exact .ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+      (by polytime) (.const none)
+  · have heq : (fun p : ℕ × List Byte × List Byte => (G.group p.1).dhSharedSecret p.2.1 p.2.2) =
+        fun p => if p.2.1.length = p.1 + 1 then
+          if p.2.2.length = p.1 + 1 then some p.2.2 else none else none :=
+      funext fun ⟨n, e, sk⟩ => by
+        simp only [G, NominalGroup.dhSharedSecret, NominalGroup.expToElem]
+        split_ifs <;> simp_all
+    exact heq ▸ .ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+      (.ite_decide (.decide_eq' (.byteList_length' (by polytime)) (by polytime))
+        (by polytime) (.const none)) (.const none)
+  · intro bs _ h
+    dsimp only [G] at h
+    split_ifs at h with hl
+    exact hl
+  · intro s _ h
+    dsimp only [G] at h
+    split_ifs at h with hl
+    exact hl
+  · intro _ _ h
+    dsimp only [G] at h
+    split_ifs at h with hl
+    cases h
+    exact hl
 end Cslib.Crypto.Protocols.KEM.HybridCombiner
