@@ -438,7 +438,7 @@ and `Adj`-adjacent to the target, a `ρ`-zCDP mechanism for `Adj` satisfies `(k 
 for `dist x y ≤ k`. -/
 theorem dist_le {dist : D → D → ℕ}
     (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
-    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
+    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y = k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
     (h : ZeroConcentratedDP Adj M ρ) (k : ℕ) :
     ZeroConcentratedDP (fun x y => dist x y ≤ k) M ((k : ℝ) ^ 2 * ρ) := by
   induction k with
@@ -447,41 +447,47 @@ theorem dist_le {dist : D → D → ℕ}
     obtain rfl := h0 (Nat.le_zero.mp hxy)
     simp
   | succ k ih =>
-    rcases Nat.eq_zero_or_pos k with rfl | hkpos
-    · refine ⟨by simpa using h.nonneg, fun x y hxy α hα => ?_⟩
-      obtain ⟨z, hxz, hzy⟩ := hstep hxy
-      obtain rfl := h0 (Nat.le_zero.mp hxz)
-      simpa using h.bound hzy hα
-    · have hk1 : (1 : ℝ) < (k + 1 : ℕ) := by exact_mod_cast Nat.succ_lt_succ hkpos
-      have hρ : 0 ≤ ρ := h.nonneg
-      refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-      obtain ⟨z, hxz, hzy⟩ := hstep hxy
-      set m : ℝ := ((k + 1 : ℕ) : ℝ)
-      have hm_sub : m - 1 = (k : ℝ) := by dsimp [m]; push_cast; ring
-      have hmα : 1 < m * α := by nlinarith
-      have hmα1 : 0 < m * α - 1 := sub_pos.mpr hmα
-      have hm1 : 0 < m - 1 := sub_pos.mpr hk1
-      have hβ : 1 < (m * α - 1) / (m - 1) := (one_lt_div hm1).mpr (by nlinarith)
-      have hcoeff : 0 ≤ m * α / (m * α - 1) := div_nonneg (by positivity) hmα1.le
-      calc Probability.PMF.renyiDiv α (M x) (M y)
-          ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
-              Probability.PMF.renyiDiv ((m * α - 1) / (m - 1)) (M x) (M z) +
-              Probability.PMF.renyiDiv (m * α) (M z) (M y) :=
-            Probability.PMF.renyiDiv_le_mul_renyiDiv_add hα hk1 (M x) (M y) (M z)
-        _ ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
-              ENNReal.ofReal (((k : ℝ) ^ 2 * ρ) * ((m * α - 1) / (m - 1))) +
-              ENNReal.ofReal (ρ * (m * α)) :=
-            add_le_add (mul_le_mul_right (ih.bound hxz hβ) _) (h.bound hzy hmα)
-        _ = ENNReal.ofReal (m ^ 2 * ρ * α) := by
-            rw [← ENNReal.ofReal_mul hcoeff,
-              ← ENNReal.ofReal_add (mul_nonneg hcoeff (by positivity)) (by positivity)]
-            congr 1
-            rw [hm_sub]
-            have hk_ne : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hkpos.ne'
-            field_simp [hmα1.ne', hk_ne]
-            have hm_cast : m = (k : ℝ) + 1 := by dsimp [m]; push_cast; rfl
-            rw [hm_cast]
-            ring
+    have hρ : 0 ≤ ρ := h.nonneg
+    refine ⟨by positivity, fun x y hxy α hα => ?_⟩
+    rcases Nat.lt_or_eq_of_le hxy with hlt | heq
+    · refine (ih.bound (Nat.lt_succ_iff.mp hlt) hα).trans (ENNReal.ofReal_le_ofReal ?_)
+      have hsq : (k : ℝ) ^ 2 ≤ ((k + 1 : ℕ) : ℝ) ^ 2 := by
+        have hk_le : (k : ℝ) ≤ ((k + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ k
+        nlinarith
+      exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hsq hρ)
+        (zero_lt_one.trans hα).le
+    · rcases Nat.eq_zero_or_pos k with rfl | hkpos
+      · obtain ⟨z, hxz, hzy⟩ := hstep heq
+        obtain rfl := h0 (Nat.le_zero.mp hxz)
+        simpa using h.bound hzy hα
+      · have hk1 : (1 : ℝ) < (k + 1 : ℕ) := by exact_mod_cast Nat.succ_lt_succ hkpos
+        obtain ⟨z, hxz, hzy⟩ := hstep heq
+        set m : ℝ := ((k + 1 : ℕ) : ℝ)
+        have hm_sub : m - 1 = (k : ℝ) := by dsimp [m]; push_cast; ring
+        have hmα : 1 < m * α := by nlinarith
+        have hmα1 : 0 < m * α - 1 := sub_pos.mpr hmα
+        have hm1 : 0 < m - 1 := sub_pos.mpr hk1
+        have hβ : 1 < (m * α - 1) / (m - 1) := (one_lt_div hm1).mpr (by nlinarith)
+        have hcoeff : 0 ≤ m * α / (m * α - 1) := div_nonneg (by positivity) hmα1.le
+        calc Probability.PMF.renyiDiv α (M x) (M y)
+            ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
+                Probability.PMF.renyiDiv ((m * α - 1) / (m - 1)) (M x) (M z) +
+                Probability.PMF.renyiDiv (m * α) (M z) (M y) :=
+              Probability.PMF.renyiDiv_le_mul_renyiDiv_add hα hk1 (M x) (M y) (M z)
+          _ ≤ ENNReal.ofReal (m * α / (m * α - 1)) *
+                ENNReal.ofReal (((k : ℝ) ^ 2 * ρ) * ((m * α - 1) / (m - 1))) +
+                ENNReal.ofReal (ρ * (m * α)) :=
+              add_le_add (mul_le_mul_right (ih.bound hxz hβ) _) (h.bound hzy hmα)
+          _ = ENNReal.ofReal (m ^ 2 * ρ * α) := by
+              rw [← ENNReal.ofReal_mul hcoeff,
+                ← ENNReal.ofReal_add (mul_nonneg hcoeff (by positivity)) (by positivity)]
+              congr 1
+              rw [hm_sub]
+              have hk_ne : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hkpos.ne'
+              field_simp [hmα1.ne', hk_ne]
+              have hm_cast : m = (k : ℝ) + 1 := by dsimp [m]; push_cast; rfl
+              rw [hm_cast]
+              ring
 
 /-- **Group privacy for `ρ`-zCDP under Hamming distance** [BunSteinke2016, Definition 5.1,
 Proposition 1.9, and Proposition 5.3 at `ξ = 0`]: a `ρ`-zCDP mechanism for `HammingAdjacent`
@@ -491,7 +497,7 @@ theorem hammingDist_le {ι X : Type*} [Fintype ι] [DecidableEq X]
     (h : ZeroConcentratedDP HammingAdjacent M ρ) (k : ℕ) :
     ZeroConcentratedDP (fun x y => hammingDist x y ≤ k) M ((k : ℝ) ^ 2 * ρ) :=
   h.dist_le (fun _ _ hxy => hammingDist_eq_zero.mp hxy)
-    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy) k
+    (fun _ _ _ hxy => exists_hammingDist_le_and_hammingAdjacent hxy.le) k
 
 end GroupPrivacy
 

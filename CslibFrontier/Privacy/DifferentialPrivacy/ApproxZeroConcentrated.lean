@@ -108,7 +108,7 @@ public section
 
 namespace Cslib.Privacy
 
-universe u v w
+universe u v
 
 /-- A mechanism `M : D → PMF R` satisfies `δ`-approximate `ρ`-zero-concentrated differential
 privacy (`(ρ, δ)`-approx-zCDP) relative to `Adj` when `0 ≤ ρ` and, for every adjacent pair
@@ -143,7 +143,7 @@ namespace ApproxZeroConcentratedDP
 
 section Basic
 
-variable {D : Type u} {R : Type v} {R' : Type w} {Adj : D → D → Prop} {M : D → PMF R}
+variable {D : Type u} {R : Type v} {Adj : D → D → Prop} {M : D → PMF R}
   {ρ : ℝ} {δ : ℝ≥0∞}
 
 /-- Approximate zCDP is monotone in both `ρ` and `δ`. -/

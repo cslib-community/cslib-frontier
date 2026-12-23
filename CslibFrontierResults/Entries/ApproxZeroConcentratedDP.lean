@@ -96,14 +96,16 @@ register_result "bun-steinke-approx-zcdp" where
     (1 - δ) * p₀ ≤ M x and (1 - δ) * q₀ ≤ M y (vacuous at 1 ≤ δ for 0 ≤ ρ), proved equivalent for \
     δ < 1 to conditioning an extended joint law on R × Bool on an event of mass at least 1 - δ \
     (iff_exists_joint_filter). iff_zeroConcentratedDP_of_zero, \
-    DifferentiallyPrivate.approxZeroConcentratedDP, and the heterogeneous composition theorems \
-    adaptiveComposition_approxZCDP* require symmetric Adj. Adaptive composition tracks the exact \
-    multiplicative survival failure 1 - ∏ (1 - δ i) (matching δ₁ + δ₂ - δ₁ δ₂ on δ₁, δ₂ ≤ 1). \
-    Approximate-DP to approximate-zCDP (DifferentiallyPrivate.approxZeroConcentratedDP) holds for \
-    symmetric Adj and arbitrary ε : ℝ via equal-mass hockey-stick sub-probability decomposition \
-    rather than Lemma 8.6. Conversions back to approximate DP cover the CKS20 Corollary 13 infimum \
-    zcdpDelta (arbitrary ε : ℝ), the explicit ρ + 2 √(ρ log (1 / δ')) form (all 0 < δ' in both \
-    differentiallyPrivate and adaptiveComposition_approxZCDP), and the 1 / (1 + (ε - ρ) / (2 ρ)) \
+    DifferentiallyPrivate.approxZeroConcentratedDP, \
+    DifferentiallyPrivate.approxZeroConcentratedDP_adaptiveComposition, and the heterogeneous \
+    composition theorems adaptiveComposition_approxZCDP* require symmetric Adj. Adaptive \
+    composition tracks the exact multiplicative survival failure 1 - ∏ (1 - δ i) (matching \
+    δ₁ + δ₂ - δ₁ δ₂ on δ₁, δ₂ ≤ 1). Approximate-DP to approximate-zCDP \
+    (DifferentiallyPrivate.approxZeroConcentratedDP) holds for symmetric Adj and arbitrary ε : ℝ \
+    via equal-mass hockey-stick sub-probability decomposition rather than Lemma 8.6. Conversions \
+    back to approximate DP cover the CKS20 Corollary 13 infimum zcdpDelta (arbitrary ε : ℝ), the \
+    explicit ρ + 2 √(ρ log (1 / δ')) form (all 0 < δ' in both differentiallyPrivate and \
+    adaptiveComposition_approxZCDP), and the exp (-(ε - ρ)² / (4 ρ)) / (1 + (ε - ρ) / (2 ρ)) \
     third branch (of four) of Lemma 8.8 / Corollary 8.9 (second branch of Lemma 3.6, for \
     0 < ρ ≤ ε); the 3-parameter ξ ≠ 0 variant (Lemma 8.3, Corollary 8.7's intermediate (ε, 0)-zCDP \
     step, and the ρ = 0 (ξ, δ)-DP half of Lemma 8.8) and the √(π ρ) and Mills-ratio branches of \

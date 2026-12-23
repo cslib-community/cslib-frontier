@@ -589,7 +589,10 @@ theorem renyiDiv_le_mul_renyiDiv_add {α k : ℝ} (hα : 1 < α) (hk : 1 < k) (p
     ENNReal.ofReal_rpow_of_nonneg (Real.exp_pos _).le (by positivity),
     ← ENNReal.ofReal_mul (Real.rpow_nonneg (Real.exp_pos _).le _),
     ← Real.exp_mul, ← Real.exp_mul, ← Real.exp_add]
-  congr 2; dsimp only [pExp, qExp]; field_simp [hk1.ne', hkα1.ne', hα0.ne', hα1.ne']; ring
+  congr 2
+  dsimp only [pExp, qExp]
+  field_simp [hk1.ne', hkα1.ne', hα0.ne', hα1.ne']
+  ring
 
 /-- **Distribution-level sharp Rényi-to-hockey-stick bound** (distribution-level step toward
 [CanonneKamathSteinke2020, Proposition 12, eq. (12)]): if `1 < α`, `0 ≤ τ`, and
