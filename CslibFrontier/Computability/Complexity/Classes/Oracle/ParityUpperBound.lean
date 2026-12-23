@@ -113,22 +113,18 @@ theorem dropDelimited_blockWord (u : List Bool) :
     dropDelimited (blockWord u) = List.replicate u.length true :=
   dropDelimited_delimit_append _ _
 
-private theorem ofFn_eq_replicate_iff (N : ℕ) (v : Fin N → Bool) :
-    List.ofFn v = List.replicate N true ↔ v = fun _ => true := by
-  rw [← List.ofFn_const (n := N) true, List.ofFn_inj]
-
 /-- The spare certificate adds one to the count of the certificates that satisfy a property. -/
 private theorem card_filter_spare (N : ℕ) (P : List Bool → Prop) [DecidablePred P] :
     #{v : Fin N → Bool | List.ofFn v = List.replicate N true ∨ P (List.ofFn v)} =
       1 + #{v : Fin N → Bool | v ≠ (fun _ => true) ∧ P (List.ofFn v)} := by
   classical
-  have h := ofFn_eq_replicate_iff N
   have hset : (Finset.univ.filter fun v : Fin N → Bool =>
       List.ofFn v = List.replicate N true ∨ P (List.ofFn v)) =
       insert (fun _ => true) (Finset.univ.filter fun v : Fin N → Bool =>
         v ≠ (fun _ => true) ∧ P (List.ofFn v)) := by
     ext v
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, h]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, ← List.ofFn_const,
+      List.ofFn_inj]
     by_cases hv : v = fun _ => true <;> simp [hv]
   rw [hset, Finset.card_insert_of_notMem (by simp), add_comm]
 
@@ -225,7 +221,7 @@ theorem acceptCount_nextVerifier (B : Set (List Bool)) (m : ℕ) :
     have hq : nextQuery (m, List.ofFn z) = blockWord (List.ofFn z) := by
       simp [nextQuery, blockWord]
     simp only [nextVerifier, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
-      decide_eq_true_eq, hq, ofFn_eq_replicate_iff, ne_eq]
+      decide_eq_true_eq, hq, ← List.ofFn_const, List.ofFn_inj, ne_eq]
   rw [card_filter_levelWord m (fun w => blockWord w ∈ B)]
   simp only [acceptCount, hiff]
 
