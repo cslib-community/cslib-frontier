@@ -35,7 +35,7 @@ the hypothesis of the chapter (p. 534); for `m ≥ l` it fails.
   right-infinite word, described by prefixes, and its uniqueness.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -44,20 +44,6 @@ open Cslib.ωSequence
 variable {α : Type*}
 
 /-! ### Deleting from words -/
-
-/-- Deleting letters from a concatenation deletes them from both factors. A copy of the lemma
-`eraseFrom_append` of an open pull request. -/
-private theorem eraseFrom_append' (D : Set ℕ) :
-    ∀ (k : ℕ) (u w : List α),
-      eraseFrom D k (u ++ w) = eraseFrom D k u ++ eraseFrom D (k + u.length) w
-  | _, [], _ => by simp
-  | k, a :: u, w => by
-    have ih := eraseFrom_append' D (k + 1) u w
-    rw [show k + (a :: u).length = k + 1 + u.length by simp; omega]
-    by_cases hk : k ∈ D
-    · rw [List.cons_append, eraseFrom_cons_of_mem a _ hk, eraseFrom_cons_of_mem a _ hk, ih]
-    · rw [List.cons_append, eraseFrom_cons_of_notMem a _ hk, eraseFrom_cons_of_notMem a _ hk, ih,
-        List.cons_append]
 
 /-- Deleting with the positions shifted by `o`. -/
 theorem eraseFrom_preimage_add (D : Set ℕ) (o : ℕ) :
@@ -134,7 +120,7 @@ private theorem eraseFrom_take (D : Set ℕ) (s : ωSequence α) :
     ∀ M, eraseFrom D 0 (s.take M) = (keptLetters D s).take (Nat.count (· ∉ D) M)
   | 0 => rfl
   | M + 1 => by
-    rw [take_succ', eraseFrom_append', eraseFrom_take D s M, length_take, zero_add,
+    rw [take_succ', eraseFrom_append, eraseFrom_take D s M, length_take, zero_add,
       Nat.count_succ]
     by_cases hM : M ∈ D
     · simp [eraseFrom_cons_of_mem _ _ hM, hM]
@@ -195,7 +181,7 @@ theorem IsDeletion.unique {D : Set ℕ} :
     have key : ∀ {N N'}, N ≤ N' → (∀ k, N ≤ k → k ∈ D) →
         eraseFrom D 0 (s.take N') = eraseFrom D 0 (s.take N) := by
       intro N N' hNN' hN
-      rw [show N' = N + (N' - N) by omega, take_add, eraseFrom_append', length_take,
+      rw [show N' = N + (N' - N) by omega, take_add, eraseFrom_append, length_take,
         eraseFrom_eq_nil_iff (k := 0 + N) (w := (s.drop N).take (N' - N)) |>.mpr
           fun i hi _ => hN i (by omega), List.append_nil]
     refine congrArg _ (h₁.trans (h₂.trans ?_).symm)
@@ -237,7 +223,7 @@ theorem IsDeletion.fin_append {D₁ D₂ : Set ℕ} {x : List α} {y y' : WordSc
   have hy : ∀ z : List α, eraseFrom E x.length z = eraseFrom D₂ 0 z := fun z => by
     rw [← hpre, eraseFrom_preimage_add, zero_add]
   have happ : ∀ z : List α, eraseFrom E 0 (x ++ z) = eraseFrom D₁ 0 x ++ eraseFrom D₂ 0 z :=
-    fun z => by rw [eraseFrom_append', hx, zero_add, hy]
+    fun z => by rw [eraseFrom_append, hx, zero_add, hy]
   match y, y', h₂ with
   | .fin z, .fin z', h₂ => exact (congrArg _ h₂).trans (happ z).symm
   | .inf s, .fin z', ⟨N, hN, h₂⟩ =>
@@ -258,24 +244,23 @@ theorem IsDeletion.fin_append {D₁ D₂ : Set ℕ} {x : List α} {y y' : WordSc
 
 /-- Deletes from each factor of `L`, the first of which starts at position `k`, the letters at
 the positions in `D`. -/
-noncomputable def eraseFactors (D : Set ℕ) : ℕ → List (List α) → List (List α)
+private noncomputable def eraseFactors (D : Set ℕ) : ℕ → List (List α) → List (List α)
   | _, [] => []
   | k, x :: L => eraseFrom D k x :: eraseFactors D (k + x.length) L
 
-@[simp]
-theorem length_eraseFactors (D : Set ℕ) :
+private theorem length_eraseFactors (D : Set ℕ) :
     ∀ (k : ℕ) (L : List (List α)), (eraseFactors D k L).length = L.length
   | _, [] => rfl
   | k, x :: L => by simp [eraseFactors, length_eraseFactors D (k + x.length) L]
 
-theorem flatten_eraseFactors (D : Set ℕ) :
+private theorem flatten_eraseFactors (D : Set ℕ) :
     ∀ (k : ℕ) (L : List (List α)), (eraseFactors D k L).flatten = eraseFrom D k L.flatten
   | _, [] => rfl
   | k, x :: L => by
-    rw [eraseFactors, List.flatten_cons, List.flatten_cons, eraseFrom_append',
+    rw [eraseFactors, List.flatten_cons, List.flatten_cons, eraseFrom_append,
       flatten_eraseFactors D (k + x.length) L]
 
-theorem eraseFactors_append (D : Set ℕ) :
+private theorem eraseFactors_append (D : Set ℕ) :
     ∀ (k : ℕ) (L L' : List (List α)),
       eraseFactors D k (L ++ L') = eraseFactors D k L ++ eraseFactors D (k + L.flatten.length) L'
   | _, [], _ => by simp [eraseFactors]
@@ -283,14 +268,14 @@ theorem eraseFactors_append (D : Set ℕ) :
     simp only [List.cons_append, eraseFactors, eraseFactors_append D (k + x.length) L L',
       List.flatten_cons, List.length_append, Nat.add_assoc]
 
-theorem take_eraseFactors (D : Set ℕ) :
+private theorem take_eraseFactors (D : Set ℕ) :
     ∀ (k p : ℕ) (L : List (List α)), (eraseFactors D k L).take p = eraseFactors D k (L.take p)
   | _, 0, _ => by simp [eraseFactors]
   | _, _ + 1, [] => rfl
   | k, p + 1, x :: L => by
     simp only [eraseFactors, List.take_succ_cons, take_eraseFactors D (k + x.length) p L]
 
-theorem drop_eraseFactors (D : Set ℕ) :
+private theorem drop_eraseFactors (D : Set ℕ) :
     ∀ (k s : ℕ) (L : List (List α)),
       (eraseFactors D k L).drop s = eraseFactors D (k + (L.take s).flatten.length) (L.drop s)
   | _, 0, _ => by simp
@@ -299,7 +284,7 @@ theorem drop_eraseFactors (D : Set ℕ) :
     simp only [eraseFactors, List.drop_succ_cons, drop_eraseFactors D (k + x.length) s L,
       List.take_succ_cons, List.flatten_cons, List.length_append, Nat.add_assoc]
 
-theorem exists_of_mem_eraseFactors {D : Set ℕ} :
+private theorem exists_of_mem_eraseFactors {D : Set ℕ} :
     ∀ {k : ℕ} {L : List (List α)} {x' : List α}, x' ∈ eraseFactors D k L →
       ∃ x ∈ L, ∃ o, x' = eraseFrom D o x
   | _, [], _, h => by simp [eraseFactors] at h
@@ -311,14 +296,14 @@ theorem exists_of_mem_eraseFactors {D : Set ℕ} :
 
 /-- Deletes from each factor of `f` the letters at the positions in `D`, counting positions in
 the concatenation of `f`. -/
-noncomputable def eraseSeq (D : Set ℕ) (f : ωSequence (List α)) : ωSequence (List α) :=
+private noncomputable def eraseSeq (D : Set ℕ) (f : ωSequence (List α)) : ωSequence (List α) :=
   ⟨fun k => eraseFrom D (f.cumLen k) (f k)⟩
 
 private theorem length_flatten_take (f : ωSequence (List α)) (k : ℕ) :
     (f.take k).flatten.length = f.cumLen k := by
   rw [List.length_flatten, ← map_length_take_sum]
 
-theorem take_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) :
+private theorem take_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) :
     ∀ K, (eraseSeq D f).take K = eraseFactors D 0 (f.take K)
   | 0 => rfl
   | K + 1 => by
@@ -333,14 +318,14 @@ private theorem cumLen_add (f : ωSequence (List α)) (s : ℕ) :
     rw [← Nat.add_assoc, cumLen_succ, cumLen_succ, cumLen_add f s k, get_drop]
     omega
 
-theorem drop_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) (s : ℕ) :
+private theorem drop_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) (s : ℕ) :
     (eraseSeq D f).drop s = eraseSeq ((· + f.cumLen s) ⁻¹' D) (f.drop s) := by
   refine DFunLike.ext _ _ fun k => ?_
   change eraseFrom D (f.cumLen (k + s)) (f (k + s)) =
     eraseFrom ((· + f.cumLen s) ⁻¹' D) ((f.drop s).cumLen k) (f (k + s))
   rw [eraseFrom_preimage_add, Nat.add_comm k s, cumLen_add]
 
-theorem take_drop_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) (s p : ℕ) :
+private theorem take_drop_eraseSeq (D : Set ℕ) (f : ωSequence (List α)) (s p : ℕ) :
     ((eraseSeq D f).drop s).take p = eraseFactors D (f.cumLen s) ((f.drop s).take p) := by
   rw [take_drop, take_eraseSeq, drop_eraseFactors, take_take, min_eq_right (by omega),
     zero_add, ← take_drop, length_flatten_take]
@@ -361,7 +346,7 @@ private theorem flatten_take_nth (f : ωSequence (List α)) :
       exact congrArg (_ ++ List.flatten [·]) (congrArg f hn).symm
 
 /-- Deleting from the factors of a right-infinite word deletes from the word. -/
-theorem isDeletion_flatten_eraseSeq [Inhabited α] (D : Set ℕ) {f : ωSequence (List α)}
+private theorem isDeletion_flatten_eraseSeq [Inhabited α] (D : Set ℕ) {f : ωSequence (List α)}
     (hf : ∀ k, f k ≠ []) :
     IsDeletion D (.inf f.flatten) (WordSchema.flatten (.inf (eraseSeq D f))) := by
   classical
@@ -384,17 +369,7 @@ theorem isDeletion_flatten_eraseSeq [Inhabited α] (D : Set ℕ) {f : ωSequence
   rw [WordSchema.flatten]
   split_ifs with h
   · have hc := h.choose_spec
-    set c := h.choose
-    obtain ⟨N, hN⟩ := id h
-    refine ⟨f.cumLen (max c N), fun i hi => hcof N hN i ((hmono.monotone (le_max_right c N)).trans
-      hi), ?_⟩
-    have hnil : (((eraseSeq D f).drop c).take (max c N - c)).flatten = [] := by
-      refine List.flatten_eq_nil_iff.mpr fun x hx => ?_
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-      rw [take_get, get_drop]
-      exact hc _ (by omega)
-    rw [← htake, show max c N = c + (max c N - c) by omega, take_add, List.flatten_append, hnil,
-      List.append_nil]
+    exact ⟨f.cumLen h.choose, hcof _ hc, htake _⟩
   · refine isDeletion_inf_inf_iff.mpr ⟨fun hfin => h ?_, fun n => ?_⟩
     · obtain ⟨B, hB⟩ := hfin.bddAbove
       refine ⟨B + 1, fun k hk => eraseFrom_eq_nil_iff.mpr fun i hi _ => ?_⟩
@@ -414,7 +389,7 @@ theorem isDeletion_flatten_eraseSeq [Inhabited α] (D : Set ℕ) {f : ωSequence
 /-! ### `δ(m, l)` is a P-channel -/
 
 /-- Concatenation of word schemata is associative when the first factor is finite. -/
-theorem WordSchema.fin_append_assoc (u : List α) :
+private theorem WordSchema.fin_append_assoc (u : List α) :
     ∀ v w : WordSchema α, .fin u ++ v ++ w = .fin u ++ (v ++ w)
   | .fin x, .fin z => congrArg WordSchema.fin (List.append_assoc u x z)
   | .fin x, .inf t => congrArg WordSchema.inf (append_append_ωSequence u x t)
@@ -448,8 +423,8 @@ theorem hasAdmissibleFactorizations_deletion [Inhabited α] (m l : ℕ) :
     | inf _ => exact hDel.elim
     | fin w' =>
       change w' = eraseFrom D 0 L.flatten at hDel
-      refine ⟨.fin (eraseFactors D 0 L), fun x' hx' => ?_, ?_, by simp [WordSchema.SameIndex],
-        fun _ _ _ s p hb => ?_⟩
+      refine ⟨.fin (eraseFactors D 0 L), fun x' hx' => ?_, ?_,
+        by simp [WordSchema.SameIndex, length_eraseFactors], fun _ _ _ s p hb => ?_⟩
       · obtain ⟨x, hx, o, rfl⟩ := exists_of_mem_eraseFactors hx'
         exact hout x o (hφY x hx)
       · exact congrArg WordSchema.fin ((flatten_eraseFactors D 0 L).trans hDel.symm)
