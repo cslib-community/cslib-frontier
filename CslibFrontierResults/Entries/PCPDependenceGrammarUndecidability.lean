@@ -27,9 +27,10 @@ register_result "pcp-dependence-right-linear-undecidability" where
     Cslib.Language.PCPDependence.not_exists_computablePred_notMem_pcpDependence_language
   ]
   corollaries := [
-    Cslib.Language.PCPDependence.language_pcpLanguageGrammar,
-    Cslib.Language.PCPDependence.isRightLinear_pcpLanguageGrammar,
-    Cslib.Language.PCPDependence.primrec_pcpLanguageGrammar
+    Cslib.Language.PCPDependence.language_pcpDependenceGrammar_mem_pcpDependence_iff,
+    Cslib.Language.PCPDependence.language_pcpDependenceGrammar_subset,
+    Cslib.Language.PCPDependence.isRightLinear_pcpDependenceGrammar,
+    Cslib.Language.PCPDependence.primrec_pcpDependenceGrammar
   ]
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-21294 at commit \
@@ -51,12 +52,17 @@ register_result "pcp-dependence-right-linear-undecidability" where
     presentation is not proved here). Part (b) states \
     that no computable predicate `p` on grammars satisfies `p G ↔ L(G) ∉ D` for every \
     right-linear `G`; `p` may behave arbitrarily on grammars that are not right-linear. The \
-    proof builds, primitive recursively in the PCP instance, a right-linear grammar generating \
-    `L_{U,V}` and reduces from `not_computablePred_solvable`. The alphabet is `X = α ⊕ {¢, $, @}` \
-    for a finite `Primcodable` type `α` with two distinct letters (for `α = Bool` this is the \
-    proof's `X = {0, 1, ¢, $, @}`); finiteness is needed, since `L_{U,V}` contains all words \
-    over `α`. Part (a) is the computable membership of every finite set given as a list of \
-    words, stronger than the sets with fewer than `4` elements of the statement. The ambient \
+    proof reduces from `not_computablePred_solvable` through a right-linear grammar computed \
+    primitive recursively from the PCP instance. Deviation from the proof: the source reduces \
+    through `L_{U,V}` itself, while the grammar here generates the sub-language of `L_{U,V}` \
+    whose letters of `α` occur in the instance (`language_pcpDependenceGrammar_subset`); it \
+    contains the generating set of every solution, so it is `D`-dependent iff the instance is \
+    solvable (`language_pcpDependenceGrammar_mem_pcpDependence_iff`), and it has a finite \
+    grammar also when `α` is infinite. The alphabet is `X = α ⊕ {¢, $, @}` for a `Primcodable` \
+    type `α` with two distinct letters (for `α = Bool` this is the proof's \
+    `X = {0, 1, ¢, $, @}`); `α` need not be finite. Part (a) is the computable membership \
+    of every finite set given as a list of words, stronger than the sets with fewer than `4` \
+    elements of the statement. The ambient \
     set is `X*`, not the statement's `X⁺`, as in the proof. Not covered: other presentations of \
     regular languages (DFAs, regular expressions), which have no `Primcodable` encoding in the \
     library; any computable translation from such a presentation to right-linear grammars \
