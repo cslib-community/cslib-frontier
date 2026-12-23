@@ -158,7 +158,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
@@ -181,7 +180,8 @@ from reduction_witnesses_format import (  # noqa: E402
 BASELINE = ROOT / BASELINE_REL
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
-CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
+CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_security_premises.py",
+                           "scripts/check_reduction_witnesses.py",
                            "scripts/reduction_witnesses_format.py", BASELINE_REL})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
