@@ -15,7 +15,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Gr
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphOnto
 import CslibFrontier.Foundations.Combinatorics.Expander.CommonNeighbors
 import CslibFrontier.Foundations.Combinatorics.Hypercube
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DualEncoding
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
