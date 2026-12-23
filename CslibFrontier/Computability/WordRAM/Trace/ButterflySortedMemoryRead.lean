@@ -28,7 +28,7 @@ import Mathlib.Tactic.FinCases
 ## Main results
 
 * `exec` relates the verdict to the optional-predecessor memory predicate.
-  The first row can use its own payload as the unused predecessor.
+  Without a predecessor, the two preceding fields can contain arbitrary data.
 
 ## References
 
@@ -41,23 +41,6 @@ public section
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryRead
 
 open Layers SortedMemoryCheck
-
--- Retain both banks of decoded fields. The high-bank projection alone
--- would lose the results of all but the last scan.
-private theorem pair_exec {m r s T U : ℕ} {p : Code .exact r} {q : Code .exact s}
-    {a a' : Data r} {b b' : Data s}
-    (ha : ExecWithin m p a a' T) (hb : ExecWithin m q b b' U)
-    (hm : a.mem = b.mem) (hma : a'.mem = a.mem) (hmb : b'.mem = b.mem) :
-    ExecWithin m (p.followedBy q) (a.banks b.regs) (a'.banks b'.regs) (T + U) := by
-  have h : ExecWithin m q ⟨b.regs, a'.mem⟩ b' U := by rwa [hma, hm]
-  have frame : b'.extend (Fin.natAdd r) (a'.banks b.regs) = a'.banks b'.regs := by
-    refine Data.ext (funext <| Fin.addCases (fun i => ?_) fun i => ?_)
-      (hmb.trans (hma.trans hm).symm)
-    · rw [Data.extend_regs_of_forall_ne b' _ _ fun j => (Fin.castAdd_ne_natAdd i j).symm]
-      simp only [Data.banks, Fin.addCases_left]
-    · rw [Data.extend_regs_of_eq (Fin.natAdd_injective s r) _ _ i _ rfl]
-      simp only [Data.banks, Fin.addCases_right]
-  exact frame ▸ (ha.banks_left b.regs).seq (h.banks_right a' b.regs)
 
 private def scanFields : Code .exact 48 :=
   Code.followedBy PackedFieldScan.code <| Code.followedBy PackedFieldScan.code <|
@@ -106,14 +89,28 @@ private theorem initial_image {a w base : ℕ} (mem : ℕ → ℕ) (row : BitStr
     Nat.add_left_comm 1 a, Nat.add_left_comm 1 w, Nat.add_comm 1 j.val] using
       image (Fin.succ (Fin.natAdd a (Fin.natAdd w j)))
 
-private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields a w))
+private theorem bits_addr {a w : ℕ} (mem : ℕ → ℕ) (prev : ℕ) :
+    Memory.addr a w (PackedFieldScan.bits mem prev (Memory.fields a w)) =
+      PackedFieldScan.bits mem (prev + 1) a := by
+  funext j
+  simp only [Memory.addr, PackedFieldScan.bits, Fin.val_succ, Fin.val_castAdd,
+    Nat.add_comm j.val 1, Nat.add_assoc]
+
+private theorem bits_value {a w : ℕ} (mem : ℕ → ℕ) (prev : ℕ) :
+    Memory.value a w (PackedFieldScan.bits mem prev (Memory.fields a w)) =
+      PackedFieldScan.bits mem (prev + 1 + a) w := by
+  funext j
+  simp only [Memory.value, PackedFieldScan.bits, Fin.val_succ, Fin.val_natAdd, Fin.val_castAdd,
+    Nat.add_assoc, Nat.add_left_comm 1 a, Nat.add_comm 1 j.val]
+
+private theorem gather_exec {m a w cur prev : ℕ} (current : BitString (Memory.fields a w))
     (mem : ℕ → ℕ) (hCur : Fits m (cur + Memory.fields a w))
     (hPrev : Fits m (prev + 1 + a + w))
     (addrWidth : a ≤ m) (wordWidth : w ≤ m)
-    (hCurrent : ∀ j : Fin (Memory.fields a w), mem (cur + j.val) = (current j).toNat)
-    (hPrevious : ∀ j : Fin (Memory.fields a w), mem (prev + j.val) = (previous j).toNat) :
+    (hCurrent : ∀ j : Fin (Memory.fields a w), mem (cur + j.val) = (current j).toNat) :
     ∃ y, ExecWithin m scanFields (scanInput cur prev a w mem) y (22 * a + 33 * w + 23) ∧
-      y.mem = mem ∧ ∀ i, y.regs (outputs i) = decoded a w current previous i := by
+      y.mem = mem ∧ ∀ i, y.regs (outputs i) = decoded a w current
+        (PackedFieldScan.bits mem prev (Memory.fields a w)) i := by
   have hCur' : Fits m (cur + (a + (w + w) + 1)) := hCur
   have tagWidth : 1 ≤ m := by
     by_contra! h
@@ -131,14 +128,16 @@ private theorem gather_exec {m a w cur prev : ℕ} (current previous : BitString
   obtain ⟨x₃, run₃, mem₃, val₃, _⟩ := PackedFieldScan.exec_encoded (cur + 1 + a + w) mem
     (Memory.initial a w current) (hCur'.of_le (by omega)) wordWidth
       (initial_image mem current hCurrent)
-  obtain ⟨x₄, run₄, mem₄, val₄, _⟩ := PackedFieldScan.exec_encoded (prev + 1) mem
-    (Memory.addr a w previous) (hPrev.of_le (by omega)) addrWidth
-      (address_image mem previous hPrevious)
-  obtain ⟨x₅, run₅, mem₅, val₅, _⟩ := PackedFieldScan.exec_encoded (prev + 1 + a) mem
-    (Memory.value a w previous) hPrev wordWidth
-      (value_image mem previous hPrevious)
-  have run := pair_exec run₀ (pair_exec run₁ (pair_exec run₂ (pair_exec run₃
-    (pair_exec run₄ run₅ rfl mem₄ mem₅) rfl mem₃ mem₄) rfl mem₂ mem₃) rfl mem₁ mem₂) rfl mem₀ mem₁
+  obtain ⟨x₄, run₄, mem₄, val₄, _⟩ := PackedFieldScan.exec (prev + 1) a mem
+    (hPrev.of_le (by omega)) addrWidth
+  obtain ⟨x₅, run₅, mem₅, val₅, _⟩ := PackedFieldScan.exec (prev + 1 + a) w mem hPrev wordWidth
+  have h₄ := run₄.followedBy_banks run₅ mem₄.symm (mem₅.trans mem₄.symm)
+  have h₃ := run₃.followedBy_banks h₄ mem₃.symm (mem₄.trans mem₃.symm)
+  have h₂ := run₂.followedBy_banks h₃ mem₂.symm (mem₃.trans mem₂.symm)
+  have h₁ := run₁.followedBy_banks h₂ mem₁.symm (mem₂.trans mem₁.symm)
+  have run := run₀.followedBy_banks h₁ mem₀.symm (mem₁.trans mem₀.symm)
+  rw [← bits_addr (w := w)] at val₄
+  rw [← bits_value (a := a)] at val₅
   exact ⟨_, run.mono (by omega), mem₀, fun j => by
     fin_cases j
     exacts [val₀.trans (show _ = (current 0).toNat by cases current 0 <;> decide), val₁, val₂,
@@ -166,18 +165,21 @@ def code : Code .exact 58 :=
 abbrev verdict : Fin 58 := Fin.natAdd 48 SortedMemoryCheck.verdict
 
 /-- Read the actual six field images and check the sorted-memory predicate. On the first
-row, the unused predecessor input may point to the current row. -/
+row the previous address space must fit, but the cells may contain arbitrary words. -/
 theorem exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields a w))
     (hasPrevious : Bool) (mem : ℕ → ℕ) (hCur : Fits m (cur + Memory.fields a w))
     (hPrev : Fits m (prev + 1 + a + w))
     (addrWidth : a ≤ m) (wordWidth : w ≤ m)
     (hCurrent : ∀ j : Fin (Memory.fields a w), mem (cur + j.val) = (current j).toNat)
-    (hPrevious : ∀ j : Fin (Memory.fields a w), mem (prev + j.val) = (previous j).toNat) :
+    (hPrevious : hasPrevious = true →
+      PackedFieldScan.bits mem (prev + 1) a = Memory.addr a w previous ∧
+      PackedFieldScan.bits mem (prev + 1 + a) w = Memory.value a w previous) :
     ∃ y, ExecWithin m code (initial cur prev a w hasPrevious mem) y (22 * a + 33 * w + 39) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧ (y.regs verdict = 1 ↔
         Memory.check a w current (if hasPrevious then some previous else none)) := by
-  obtain ⟨x, hx, hxm, hRead⟩ := gather_exec current previous mem hCur hPrev addrWidth
-    wordWidth hCurrent hPrevious
+  obtain ⟨x, hx, hxm, hRead⟩ := gather_exec current mem hCur hPrev addrWidth
+    wordWidth hCurrent
+  let old := PackedFieldScan.bits mem prev (Memory.fields a w)
   let args := (SortedMemoryCheck.initial false hasPrevious 0 0 0 0 0 mem).regs
   let b := x.banks args
   have hCheckInj : checkBank.Injective := Fin.natAdd_injective _ _
@@ -188,7 +190,7 @@ theorem exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields
   obtain ⟨c, hc, hcm, hTransfer, hFrame⟩ := copyBank_exec (B := .exact)
     source destination (checkBank SortedMemoryCheck.verdict) hd
     (fun i j => Fin.castAdd_ne_natAdd (outputs i) (argument j)) m b
-  have ready : c.comap checkBank = payloadInitial a w current previous hasPrevious mem := by
+  have ready : c.comap checkBank = payloadInitial a w current old hasPrevious mem := by
     apply Data.ext
     · funext j
       by_cases hj : ∃ i : Fin 6, argument i = j
@@ -202,12 +204,18 @@ theorem exec {m a w cur prev : ℕ} (current previous : BitString (Memory.fields
     · exact hcm.trans hxm
   have hOne : Fits m 1 := hCur.of_le (by unfold Memory.fields; omega)
   obtain ⟨d, hdRun, hdm, hdb, hdv⟩ :=
-    payload_exec current previous hasPrevious mem hOne
+    payload_exec current old hasPrevious mem hOne
   let y := d.extend checkBank c
   have runY : ExecWithin m (SortedMemoryCheck.code.rename checkBank) c y 9 :=
     (ready.symm ▸ hdRun).rename hCheckInj
   have hv : y.regs verdict = d.regs SortedMemoryCheck.verdict :=
     Data.extend_regs_of_eq hCheckInj d c _ _ rfl
-  exact ⟨y, (runB.seq (hc.seq runY)).mono (by omega), hdm, hv ▸ hdb, hv ▸ hdv⟩
+  refine ⟨y, (runB.seq (hc.seq runY)).mono (by omega), hdm, hv ▸ hdb, ?_⟩
+  rw [hv, hdv]
+  cases hasPrevious with
+  | false => rfl
+  | true =>
+    obtain ⟨ha, hv⟩ := hPrevious rfl
+    simp only [Memory.check, old, bits_addr, bits_value, ha, hv, ite_true]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryRead
