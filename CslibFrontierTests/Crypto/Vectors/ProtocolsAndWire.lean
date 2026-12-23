@@ -43,11 +43,14 @@ domain-separation tags) with spec-derived multi-byte boundary and layout checks:
    Section 4.2.1 `compress` and `decompress` at `q = 3329` across `d ∈ {4, 5, 10, 11}`
    (complementing the `d = 1` checks in `CslibFrontierTests.Crypto.MLKEM`).
 4. **`draft-ietf-ppm-dap` & `draft-mouris-cfrg-mastic` (spec-derived DAP framing, anti-replay,
-   and depth-3 Mastic VIDPF vectors; locators not verified):**
+   depth-3 Mastic VIDPF, and closure/conservation vectors; locators not verified):**
    Role octets, `"dap-15 input share"` info separation, exact 25-byte `InputShareAad` framing and
    metadata distinction, `BatchSelector`/`acceptReport`/`acceptBatch` transitions under
-   `BatchPolicy.strict 2`, and depth-3 Mastic VIDPF incremental evaluation over all 24 `(x, level)`
-   pairs plus `vidpfVerify` honest acceptance and shared-`pub` tampered rejection.
+   `BatchPolicy.strict 2`, depth-3 Mastic VIDPF incremental evaluation over all 24 `(x, level)`
+   pairs plus `vidpfVerify` honest acceptance and shared-`pub` tampered rejection, and concrete
+   positive/negative vectors exercising `vidpfClosureQueries` and `vidpfConservationShare` (honest
+   constant-weight reports across levels `0..2`, Attack 1 tampered higher-level `outCW` rejection,
+   and Attack 2 partial level-`0` query rejection).
 -/
 
 public section
@@ -308,6 +311,91 @@ theorem mastic_vidpf_depth3_vectors :
         if vidpfPrefixBits x k = vidpfPrefixBits α k then β k else 0) ∧
     vidpfVerify prg hNode hProof ks.1 ks.2 qs = true ∧
     vidpfVerify prg hNode hProof ⟨ks.1.initSeed, pubBad⟩ ⟨ks.2.initSeed, pubBad⟩ qs = false := by
+  decide
+
+/-- `draft-mouris-cfrg-mastic` (locator not verified): concrete positive and negative/boundary
+tests for Mastic `vidpfClosureQueries` and `vidpfConservationShare` over `ZMod 7` (depth `3`):
+1. **Positive (honest Mastic report across levels `0..2`):** constant-weight keys pass closure
+   `vidpfVerify`, match `vidpfConservationShare`, and reconstruct the valid root weight across all
+   levels `0..2`.
+2. **Negative (Attack 1 — tampered `outCW` at level `k ≥ 1`):** keys with valid level-`0` weight
+   `1` and invalid level-`1`/`2` weight `2` still pass `vidpfVerify` (even on
+   `vidpfClosureQueries`) and root-weight validation, yet are rejected by `vidpfConservationShare`.
+3. **Negative (Attack 2 — partial level-`0` query omitting sibling):** a forged level-`0` CW with
+   equal control bits and divergent seeds on the unqueried `false` branch passes unclosed
+   `vidpfVerify` on `[⟨0, fun _ => true⟩]` and produces valid root sum `1` while releasing an
+   invalid weight (`∉ {0, 1}`) at `⟨0, fun _ => true⟩`, yet is rejected by `vidpfVerify` on
+   `vidpfClosureQueries`. -/
+theorem mastic_closure_and_conservation_vectors :
+    let prg : VIDPFPRG 4 :=
+      { tree :=
+          { toFun := fun s =>
+              ((![xor (s 0) (s 1), !(s 2), s 3, xor (s 0) true], xor (s 0) (s 3)),
+               (![s 2, xor (s 1) (s 3), !(s 0), s 1], xor (s 1) (s 2))) }
+        outPad := fun s => ![s 3, !(s 0), xor (s 1) (s 2), s 1]
+        proofPad := fun s => ![!(s 1), s 0, s 3, xor (s 2) (s 3)] }
+    let convVec : Cslib.BitString 4 → (Fin 1 → ZMod 7) :=
+      fun s _ => ((Cslib.BitString.equivFin 4 s).val : ZMod 7)
+    let hNode : VIDPFNodeHash 4 4 := fun pref o p =>
+      let b := pref.foldl xor false
+      fun i => xor (xor (o i) (p i)) (if i.val = 0 then b else false)
+    let hProof : List (Cslib.BitString 4) → Cslib.BitString 4 := fun xs => xs.foldl (· + ·) 0
+    let s₀ : Cslib.BitString 4 := ![true, false, true, false]
+    let s₁ : Cslib.BitString 4 := ![false, true, true, true]
+    let α : Fin 3 → Bool := ![true, false, true]
+    let wOk : Fin 1 → ZMod 7 := fun _ => 1
+    let wBad : Fin 1 → ZMod 7 := fun _ => 2
+    let qs : List (VIDPFQuery 3) :=
+      [⟨0, ![true, false, true]⟩, ⟨1, ![true, false, true]⟩, ⟨2, ![true, false, true]⟩,
+       ⟨0, ![false, false, false]⟩, ⟨1, ![true, true, false]⟩, ⟨2, ![true, false, false]⟩]
+    -- 1. Honest Mastic report (constant weight `wOk` across levels `0..2`)
+    let ksHonest := vidpfGenOfSeeds prg convVec hNode s₀ s₁ α (fun _ => wOk)
+    -- 2. Attack 1: valid level-0 weight `1`, invalid level-1/2 weights `2`
+    let ksAtk1 := vidpfGenOfSeeds prg convVec hNode s₀ s₁ α ![wOk, wBad, wBad]
+    -- 3. Attack 2: partial level-0 query `[⟨0, fun _ => true⟩]` with divergent unqueried sibling
+    let ((s0L, t0L), (_, t0R)) := prg.tree s₀
+    let ((s1L, t1L), (_, t1R)) := prg.tree s₁
+    let dpfCW0 : Cslib.Crypto.Protocols.MPC.DPFCW 4 := ⟨0, xor t0L t1L, !(xor t0R t1R)⟩
+    let st0R := Cslib.Crypto.Protocols.MPC.dpfStep prg.tree ⟨s₀, false⟩ dpfCW0 true
+    let st1R := Cslib.Crypto.Protocols.MPC.dpfStep prg.tree ⟨s₁, true⟩ dpfCW0 true
+    let delta : Fin 1 → ZMod 7 := convVec (prg.outPad s0L) - convVec (prg.outPad s1L)
+    let outCW0 := Cslib.Crypto.Protocols.MPC.dpfCWOut convVec
+      ⟨prg.outPad st0R.seed, st0R.ctrl⟩ ⟨prg.outPad st1R.seed, st1R.ctrl⟩ (wOk - delta)
+    let proofCW0 :=
+      hNode [true] (prg.outPad st0R.seed) (prg.proofPad st0R.seed) +
+      hNode [true] (prg.outPad st1R.seed) (prg.proofPad st1R.seed)
+    let pubAtk2 : VIDPFPublicShare 4 3 (Fin 1 → ZMod 7) 4 :=
+      ⟨fun i => if i = 0 then ⟨dpfCW0, outCW0, proofCW0⟩ else ksHonest.1.pub.levels i⟩
+    let k2₀ : VIDPFKey 4 3 (Fin 1 → ZMod 7) 4 := ⟨s₀, pubAtk2⟩
+    let k2₁ : VIDPFKey 4 3 (Fin 1 → ZMod 7) 4 := ⟨s₁, pubAtk2⟩
+    let qsPartial : List (VIDPFQuery 3) := [⟨0, fun _ => true⟩]
+    let outAtk2T :=
+      vidpfEvalLevel prg convVec false k2₀ (fun _ => true) 0 +
+      vidpfEvalLevel prg convVec true k2₁ (fun _ => true) 0
+    -- Positive checks across all levels 0..2
+    ((∀ (x : Fin 3 → Bool) (k : Fin 3),
+        vidpfEvalLevel prg convVec false ksHonest.1 x k +
+          vidpfEvalLevel prg convVec true ksHonest.2 x k =
+          if vidpfPrefixBits x k = vidpfPrefixBits α k then wOk else 0) ∧
+      vidpfVerify prg hNode hProof ksHonest.1 ksHonest.2 (vidpfClosureQueries qs) = true ∧
+      vidpfConservationShare prg convVec false ksHonest.1 qs =
+        vidpfConservationShare prg convVec true ksHonest.2 qs ∧
+      vidpfRootWeightShare prg convVec false ksHonest.1 +
+        vidpfRootWeightShare prg convVec true ksHonest.2 = wOk) ∧
+    -- Attack 1: fools unclosed & closed vidpfVerify + root weight, rejected by conservation
+    (vidpfVerify prg hNode hProof ksAtk1.1 ksAtk1.2 (vidpfClosureQueries qs) = true ∧
+      vidpfRootWeightShare prg convVec false ksAtk1.1 +
+        vidpfRootWeightShare prg convVec true ksAtk1.2 = wOk ∧
+      vidpfEvalLevel prg convVec false ksAtk1.1 α 1 +
+        vidpfEvalLevel prg convVec true ksAtk1.2 α 1 = wBad ∧
+      vidpfConservationShare prg convVec false ksAtk1.1 qs ≠
+        vidpfConservationShare prg convVec true ksAtk1.2 qs) ∧
+    -- Attack 2: fools unclosed vidpfVerify + root weight with invalid output, rejected by closure
+    (vidpfVerify prg hNode hProof k2₀ k2₁ qsPartial = true ∧
+      vidpfRootWeightShare prg convVec false k2₀ +
+        vidpfRootWeightShare prg convVec true k2₁ = wOk ∧
+      outAtk2T 0 ≠ 0 ∧ outAtk2T 0 ≠ 1 ∧
+      vidpfVerify prg hNode hProof k2₀ k2₁ (vidpfClosureQueries qsPartial) = false) := by
   decide
 
 end CslibFrontierTests.Crypto.Vectors.ProtocolsAndWire
