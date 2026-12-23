@@ -132,14 +132,6 @@ theorem edgeCorrupt_eq_empty_iff {n : ℕ} (C : Finset (Fin n)) (e : Fin (pairCo
   · rintro ⟨h0, h1⟩ r
     fin_cases r <;> simpa [mem_edgeCorrupt] using (by assumption)
 
-/-- `pairRoleOf i j = 0` when `i < j`. -/
-theorem pairRoleOf_of_lt {n : ℕ} {i j : Fin n} (h : i < j) : pairRoleOf i j = 0 := by
-  simp [pairRoleOf, h]
-
-/-- `pairRoleOf i j = 1` when `j < i`. -/
-theorem pairRoleOf_of_gt {n : ℕ} {i j : Fin n} (h : j < i) : pairRoleOf i j = 1 := by
-  simp [pairRoleOf, not_lt.mpr (le_of_lt h)]
-
 /-- On any edge between the pivot and another honest party, the pivot occupies role `0`. -/
 theorem pivot_role_eq_zero {n : ℕ} {C : Finset (Fin n)} (hH : (Finset.univ \ C).Nonempty)
     {e : Fin (pairCount n)} {r0 : Fin 2} (hr : edgeParty e r0 = pivot C hH)
@@ -158,10 +150,6 @@ theorem pairRoleOf_pivot_honest {n : ℕ} {C : Finset (Fin n)} (hH : (Finset.uni
     {h : Fin n} (hh : h ∉ C) (hne : h ≠ pivot C hH) :
     pairRoleOf (pivot C hH) h = 0 ∧ pairRoleOf h (pivot C hH) = 1 :=
   ⟨pairRoleOf_of_lt (pivot_lt hH hh hne), pairRoleOf_of_gt (pivot_lt hH hh hne)⟩
-
-/-- `1 - r ≠ r` on `Fin 2`. -/
-theorem fin2_one_sub_ne (r : Fin 2) : 1 - r ≠ r := by
-  fin_cases r <;> decide
 
 /-- Pack `(b0, bk)` into a `Bool × Bool` placing `b0` at `r0` and `bk` at `1 - r0`. -/
 @[expose] def mkRolePair (r0 : Fin 2) (b0 bk : Bool) : Bool × Bool :=
@@ -1065,11 +1053,15 @@ theorem pairMulShare_mkRealHM_of_ne_pivot (κ c : ℕ) (C : Finset (Fin n)) {h�
     pairMulShare (mkRealHMEdge κ c C h₀ s sF ω) i j hne mId = pairMulShare s.hm i j hne mId := by
   have hat := pairAt_findPair hne
   have h0 : h₀ ≠ pair0 (findPair i j hne) := by
-    dsimp only [pair0]; rw [hat]; dsimp only [orderedPair]; split_ifs <;>
-      first | exact hi.symm | exact hj.symm
+    dsimp only [pair0]
+    rw [hat]
+    dsimp only [orderedPair]
+    split_ifs <;> first | exact hi.symm | exact hj.symm
   have h1 : h₀ ≠ pair1 (findPair i j hne) := by
-    dsimp only [pair1]; rw [hat]; dsimp only [orderedPair]; split_ifs <;>
-      first | exact hi.symm | exact hj.symm
+    dsimp only [pair1]
+    rw [hat]
+    dsimp only [orderedPair]
+    split_ifs <;> first | exact hi.symm | exact hj.symm
   simp only [pairMulShare, mkRealHMEdge_of_not_incident κ c C s sF ω h0 h1]
 
 /-- `pairMulShare` on `mkRealHMEdge` for a non-pivot peer `k` toward `h₀` on a non-`input`,
@@ -1211,43 +1203,6 @@ theorem realPairBit0_mulOut (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
   dsimp only [realPairBit0]
   rw [decodePairSlot_encode (mulIdOutSlot_inBounds hm)]
   cases mid <;> rfl
-
-/-- `xorPeers` congruence on peers `j ≠ i`. -/
-theorem xorPeers_congr {i : Fin n} {f g : Fin n → Bool} (h : ∀ j, j ≠ i → f j = g j) :
-    xorPeers i f = xorPeers i g := by
-  rw [xorPeers_eq_parityOn, xorPeers_eq_parityOn]
-  exact parityOn_congr fun j hj => h j (Finset.mem_erase.mp hj).1
-
-/-- Shifting `f` at a single peer `k ≠ i` by `d` shifts `xorPeers i f` by `d`. -/
-theorem xorPeers_update_xor {i k : Fin n} (hki : k ≠ i) (f : Fin n → Bool) (d : Bool) :
-    xorPeers i (Function.update f k (f k ^^ d)) = (xorPeers i f ^^ d) := by
-  rw [xorPeers_eq_parityOn, xorPeers_eq_parityOn, parityOn_eq_sum, parityOn_eq_sum]
-  have hmem : k ∈ Finset.univ.erase i := Finset.mem_erase.mpr ⟨hki, Finset.mem_univ k⟩
-  rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ f hmem, Function.update_self]
-  have hrest : ∑ x ∈ (Finset.univ.erase i).erase k, Function.update f k (f k ^^ d) x =
-      ∑ x ∈ (Finset.univ.erase i).erase k, f x :=
-    Finset.sum_congr rfl fun x hx => Function.update_of_ne (Finset.mem_erase.mp hx).1 _ _
-  rw [hrest, Bool.add_eq_xor, Bool.add_eq_xor]
-  cases f k <;> cases d <;> cases ∑ x ∈ (Finset.univ.erase i).erase k, f x <;> rfl
-
-/-- `xorBits` is unchanged under write-once extension when all slots in `ids` are committed. -/
-theorem xorBits_eq_of_mono {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
-    (hall : ids.all (fun id => (b₁ id).isSome) = true)
-    (hmono : ∀ id v, b₁ id = some v → b₂ id = some v) :
-    xorBits b₂ ids = xorBits b₁ ids := by
-  have haux : ∀ (l : List ℕ) (acc : Bool),
-      (∀ id ∈ l, (b₁ id).isSome = true) →
-      l.foldl (fun a id => a ^^ (b₂ id).getD false) acc =
-        l.foldl (fun a id => a ^^ (b₁ id).getD false) acc := by
-    intro l
-    induction l with
-    | nil => intro _ _; rfl
-    | cons id rest ih =>
-      intro acc hl
-      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (hl id List.mem_cons_self)
-      simp only [List.foldl_cons, hv, hmono id v hv]
-      exact ih _ fun x hx => hl x (List.mem_cons_of_mem id hx)
-  exact haux ids false (List.all_eq_true.mp hall)
 
 /-- `canFinalizePure` holds iff `partyCanFinalizePure` holds for every party `i`. -/
 theorem canFinalizePure_eq_true_iff (κ c : ℕ) (C : Finset (Fin n))

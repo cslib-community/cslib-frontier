@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimKernel
-public import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
+import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -643,7 +644,7 @@ theorem Inv.ready_iff_pivot (hI : Inv κ c C hH s sF) {i : Fin n} (hi : i ∉ C)
     (s.st.party i).ready w = (s.st.party (pivot C hH)).ready w :=
   (hI.ideal.readyEq i hi w).trans (hI.ideal.readyEq _ (pivot_notMem hH) w).symm
 
-/-- Every non-pivot party has a committed `fMultiHCom` `.share` slot on every ready wire. -/
+/-- Every party has a committed `fMultiHCom` `.share` slot on every ready wire. -/
 theorem Inv.ready_mhShare_isSome (hI : Inv κ c C hH s sF) {w : ℕ}
     (hr : (s.st.party (pivot C hH)).ready w = true) (k : Fin n) :
     ((s.mh.bank k).bits (mpGMWMultiSlot n κ w .share)).isSome = true := by
