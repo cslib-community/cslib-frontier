@@ -325,8 +325,7 @@ theorem UniformCircuitFamily.exists_searchAmplify (F : UniformCircuitFamily)
     exists_reversibleXorFamily_param (enc := encUnary) (n := fun n => n + c n * F.width n)
       (m := id) (by polytime) id' hpost
   have hV (n : ℕ) : n + c n * F.width n + n ≤ wR n + 1 := (hwRle n).trans (Nat.le_succ _)
-  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := fun g hg =>
-    ⟨(hRcl n g hg).1, (hRcl n g hg).2.mono (Nat.le_succ _)⟩
+  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := (hRcl n).mono (Nat.le_succ _)
   have hG := F.computableInPolyTime_gates
   refine ⟨{ width := fun n => wR n + 1
             gates := fun n => SearchAmplify.codes n (F.width n) (c n) (F.gates n) (R n)

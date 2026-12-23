@@ -37,7 +37,8 @@ A last reversible computation and a CNOT gate leave the decision on qubit `0`.
 
 Every outcome of the earlier stages leads to a wrong answer of stage `j` with probability at most
 `δ` (`Cslib.Quantum.Circuit.measureProb_stage_le`), so by the union bound some stage answers
-wrongly with probability at most `T δ`, and otherwise the decision is right.
+wrongly with probability at most `T δ` (`Cslib.Quantum.measureProb_union_le`), and otherwise the
+decision is right (`Cslib.Quantum.acceptProb_of_le_measureProb_readBit`).
 
 ## Main definitions
 
@@ -90,12 +91,6 @@ private noncomputable def bad (ok : List Bool × List Bool → Bool)
     (q : List (List Bool) → List Bool) (o W L j V : ℕ) : Finset (Fin V → Bool) :=
   univ.filter fun Y => ∃ i < j, (∃ y, ok (q (outsAt o W L i Y), y) = true) ∧
     ok (q (outsAt o W L i Y), outAt o W L Y i) = false
-
-/-- **Union bound** for the outcome probabilities. -/
-private theorem measureProb_union_le {V : ℕ} (ψ : Qubits V) (S S' : Finset (Fin V → Bool)) :
-    measureProb ψ (S ∪ S') ≤ measureProb ψ S + measureProb ψ S' := by
-  rw [measureProb, measureProb, measureProb, ← sum_union_inter]
-  exact le_add_of_nonneg_right (sum_nonneg fun _ _ => by positivity)
 
 private theorem stagesCodes_succ (R : ℕ → List GateCode) (gs : List GateCode) (o W j : ℕ) :
     stagesCodes R gs o W (j + 1) = stagesCodes R gs o W j ++ (R j ++
@@ -257,16 +252,10 @@ private theorem bad_le (S : Setup Q n o W L T V gs R) {ok : List Bool × List Bo
           ofFn_readBit_glue_blockEmb_self _ z X S.hLW
         simp only [hout]
         by_cases hsol : ∃ y, ok (Q (x, outsAt o W L j X), y) = true
-        · set ψ' := Circuit.run (Circuit.ofCodes W gs) (inputState W (Q (x, outsAt o W L j X)))
-          set B := univ.filter fun Z : Fin W → Bool =>
-            ok (Q (x, outsAt o W L j X), List.ofFn fun k : Fin L => readBit Z k) = true
-          have h1 := hF _ hsol
-          have h2 := measureProb_compl ψ' B
-          rw [Circuit.norm_run, one_pow] at h2
-          refine le_trans (le_of_eq ?_) (show measureProb ψ' Bᶜ ≤ δ by linarith)
+        · refine le_trans (le_of_eq ?_) (measureProb_compl_le (Circuit.norm_run _ _) (hF _ hsol))
           rw [measureProb, ← sum_filter]
-          refine sum_congr (by ext z; simp [B, hsol]) fun z _ => ?_
-          simp [ψ', Circuit.run, Circuit.eval_ket_apply]
+          refine sum_congr (by ext z; simp [hsol]) fun z _ => ?_
+          simp [Circuit.run, Circuit.eval_ket_apply]
         · simp [hsol, hδ]
       · rw [measureProb_univ, Circuit.norm_run, one_pow, mul_one]
     · simp only [bad, mem_filter, mem_univ, true_and]
@@ -365,28 +354,6 @@ private theorem wellFormed_codes {Q : List Bool × List (List Bool) → List Boo
   · have := S.ho
     exact wellFormed_cnot (by omega) (by omega) (by omega)
 
-/-- A lower bound on reading `b` on qubit `0` bounds the acceptance probability. -/
-private theorem acceptProb_of_le {V : ℕ} (hV : 0 < V) (gs : List GateCode) (x : List Bool)
-    {b : Bool} {ε : ℝ} (h : 1 - ε ≤ measureProb (Circuit.run (Circuit.ofCodes V gs)
-      (inputState V x)) (univ.filter fun Y => readBit Y 0 = b)) :
-    (b = true → 1 - ε ≤ Quantum.acceptProb V gs x) ∧
-      (b = false → Quantum.acceptProb V gs x ≤ ε) := by
-  have hacc : accepting V = univ.filter fun Y => readBit Y 0 = true := by
-    ext Y
-    simp only [accepting, onesAt, mem_filter, mem_univ, true_and, List.mem_singleton,
-      forall_eq, readBit_of_lt _ hV]
-    exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hV, h⟩⟩
-  refine ⟨fun hb => ?_, fun hb => ?_⟩
-  · subst hb
-    rwa [Quantum.acceptProb, hacc]
-  · subst hb
-    have hc : univ.filter (fun Y : Fin V → Bool => readBit Y 0 = true) =
-        (univ.filter fun Y => readBit Y 0 = false)ᶜ := by
-      ext Y
-      simp
-    rw [Quantum.acceptProb, hacc, hc, measureProb_compl, Circuit.norm_run, one_pow]
-    linarith
-
 end AdaptiveSearch
 
 open Turing.MultiTapeTM ComputableInPolyTime AdaptiveSearch in
@@ -434,15 +401,13 @@ theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
       List.le_sum_of_mem (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
     simp only [hVdef]
     omega
-  have hcl {w W : ℕ} {C : List GateCode} (h : IsClassical w C) (hw : w ≤ W) :
-      IsClassical W C := fun g hg => ⟨(h g hg).1, (h g hg).2.mono hw⟩
   have hS (n : ℕ) : Setup Q n (n + 1) (Wf n) (L n) (T n) (V n) (F.gates (L n))
       (fun j => Rs (n, j)) :=
     { ho := rfl
       hgs := F.wellFormed _
       hLW := F.le_width _
       hV := by simp only [hVdef]; omega
-      hR := fun j hj => hcl (hRscl (n, j)) (hwsV n j hj)
+      hR := fun j hj => (hRscl (n, j)).mono (hwsV n j hj)
       hRrun := fun j hj => hRsrun (n, j) _ (hwsV n j hj) }
   have hG := F.computableInPolyTime_gates
   refine ⟨{ width := V
@@ -456,16 +421,17 @@ theorem UniformCircuitFamily.exists_adaptiveSearch (F : UniformCircuitFamily)
             le_width := fun n => by simp only [hVdef]; omega
             width_pos := fun n => by simp only [hVdef]; omega
             wellFormed := fun n => wellFormed_codes (hS n) (by simp only [hVdef]; omega)
-              (hcl (hRdcl n) (by simp only [hVdef]; omega)) }, fun ok x b δ hδ hF hb => ?_⟩
+              ((hRdcl n).mono (by simp only [hVdef]; omega)) }, fun ok x b δ hδ hF hb => ?_⟩
   have hF' (ys : List (List Bool)) (hs : ∃ y, ok (Q (x, ys), y) = true) :
       1 - δ ≤ measureProb (Circuit.run (Circuit.ofCodes (Wf x.length) (F.gates (L x.length)))
         (inputState (Wf x.length) (Q (x, ys)))) (univ.filter fun Z =>
           ok (Q (x, ys), List.ofFn fun k : Fin (L x.length) => readBit Z k) = true) := by
     have h := hF ys hs
     rwa [searchProb_eq F ok (hQlen x ys)] at h
-  exact acceptProb_of_le (by simp only [hVdef]; omega) _ _ (le_measureProb (hS x.length)
-    (by simp only [hVdef]; omega) (hcl (hRdcl _) (by simp only [hVdef]; omega))
-    (hRdrun _ _ (by simp only [hVdef]; omega)) rfl hδ hF' hb)
+  exact acceptProb_of_le_measureProb_readBit (by simp only [hVdef]; omega) _ _
+    (le_measureProb (hS x.length) (by simp only [hVdef]; omega)
+      ((hRdcl _).mono (by simp only [hVdef]; omega)) (hRdrun _ _ (by simp only [hVdef]; omega))
+      rfl hδ hF' hb)
 
 end Cslib.Quantum
 
@@ -486,7 +452,7 @@ theorem mem_BQP_of_adaptiveSearch {α : Type} {enc : α ↪ List Bool} (D : Deco
     (hQlen : ∀ a ys, (Q (a, ys)).length = L (enc a).length)
     {dec : α × List (List Bool) → Bool}
     (hdec : ComputableInPolyTime dec (encProd enc (encList encBits)) encBool)
-    {δ : ℕ → ℝ} (hδ : ∀ n, 0 ≤ δ n) (hTδ : ∀ n, T n * δ n ≤ 1 / 3)
+    {δ : ℕ → ℝ} (hTδ : ∀ n, T n * δ n ≤ 1 / 3)
     (hF : ∀ a ys, (∃ y, ok (Q (a, ys), y) = true) →
       1 - δ (enc a).length ≤ F.searchProb ok (Q (a, ys)))
     (hA : ∀ a ys, ys.length = T (enc a).length → (∀ y ∈ ys, y.length = L (enc a).length) →
@@ -505,12 +471,17 @@ theorem mem_BQP_of_adaptiveSearch {α : Type} {enc : α ↪ List Bool} (D : Deco
     simp only [Q', D.decode_enc, ← hQlen a ys, List.take_left']
   obtain ⟨G, hG⟩ := F.exists_adaptiveSearch hL hT hQ' (fun x ys => by simp [Q']) hdec'
   refine ⟨G, fun a => ?_⟩
-  have h := hG ok (enc a) (decide (a ∈ A)) _ (hδ _) (fun ys hs => by
-    simp only [hQ'a] at hs ⊢
-    exact hF a ys hs) (fun ys hl hy hv => by
+  have h := hG ok (enc a) (decide (a ∈ A)) (max (δ (enc a).length) 0) (le_max_right _ _)
+    (fun ys hs => by
+      simp only [hQ'a] at hs ⊢
+      exact (sub_le_sub_left (le_max_left _ _) 1).trans (hF a ys hs)) (fun ys hl hy hv => by
       simp only [hQ'a, D.decode_enc] at hv ⊢
       exact Bool.eq_iff_iff.mpr ((hA a ys hl hy hv).trans decide_eq_true_iff.symm))
-  have := hTδ (enc a).length
+  have : T (enc a).length * max (δ (enc a).length) 0 ≤ 1 / 3 := by
+    rcases le_total (δ (enc a).length) 0 with h0 | h0
+    · simp only [max_eq_right h0, mul_zero]
+      norm_num
+    · simpa only [max_eq_left h0] using hTδ (enc a).length
   refine ⟨fun ha => ?_, fun ha => ?_⟩
   · have := h.1 (decide_eq_true ha)
     linarith
