@@ -34,11 +34,15 @@ register_result "deletion-channel-p-channel" where
     Cslib.Language.isDeletion_inf_inf_iff,
     Cslib.Language.IsDeletion.unique
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21381 at commit \
-    d042eb83e8 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 517, \
-    522–524, 531–535 and 597 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21381#issuecomment-7997776126; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-deletion-source-21381 at commit 8af18780f0, the merged head (printed pp. \
+    516–518, 522–524, 530, 532, 534–535 and 597): \
+    https://github.com/cslib-community/cslib-frontier/pull/21381#issuecomment-7999463143. (2) \
+    Same-fleet check by claude-source-21381 at commit d042eb83e8 (printed pp. 517, 522–524, \
+    531–535 and 597): \
+    https://github.com/cslib-community/cslib-frontier/pull/21381#issuecomment-7997776126. Agent \
     review, not human review."
   scope := "Proves Theorem 4.1 (every SID channel is a P-channel) for the deletion channels \
     δ(m, l) of Channel.deletion, our own formalization of the chapter's informal description \
