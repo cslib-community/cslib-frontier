@@ -23,7 +23,9 @@ processor-network covering impossibility endpoints of `[Angluin1980b]`):
 * `CslibFrontier.Computability.Distributed.RingElection.Anonymous.Impossibility`: synchronous
   anonymous ring protocols (`AnonProtocol`) and synchronous/asynchronous symmetry impossibility
   steps (`AnonProtocol.not_electsUniqueLeader_sync_of_two_le`,
-  `AnonAsyncProtocol.exists_rotWave_trace_leaders_card_ne_one`).
+  `AnonAsyncProtocol.exists_rotWave_trace_leaders_card_ne_one`,
+  `AnonAsyncProtocol.exists_fair_maximal_rotWave_run`,
+  `AnonAsyncProtocol.not_electsUniqueLeaderFair_of_two_le`).
 
 ## Main definitions
 
@@ -41,8 +43,12 @@ processor-network covering impossibility endpoints of `[Angluin1980b]`):
   `Cslib.Distributed.RingElection.AnonProtocol.leaders_card_eq_zero_or_self`,
   `Cslib.Distributed.RingElection.AnonProtocol.not_electsUniqueLeader_sync_of_two_le`.
 * `Cslib.Distributed.RingElection.AnonAsyncProtocol.exec_shift_eq`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_clockwiseWave_uniform`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_counterWave_uniform`,
   `Cslib.Distributed.RingElection.AnonAsyncProtocol.mtr_rotWave_uniform`,
-  `Cslib.Distributed.RingElection.AnonAsyncProtocol.exists_rotWave_trace_leaders_card_ne_one`.
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.exists_rotWave_trace_leaders_card_ne_one`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.exists_fair_maximal_rotWave_run`,
+  `Cslib.Distributed.RingElection.AnonAsyncProtocol.not_electsUniqueLeaderFair_of_two_le`.
 
 ## References
 
