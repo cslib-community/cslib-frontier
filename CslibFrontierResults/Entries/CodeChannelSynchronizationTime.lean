@@ -30,7 +30,13 @@ register_result "channel-remark-4-1-time-limitation" where
     Cslib.Language.Channel.not_isContextIndependent_delayedOn,
     Cslib.Language.Channel.isRightDecodable_delayedOn
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21391-r2 at commit \
+    21671a8f74 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    522–524, 531 and 538 from rendered page images; scan SHA-256 10c9ada5…a83bab); earlier check \
+    at d43e86ac failed on a delay-0 witness, fixed since: \
+    https://github.com/cslib-community/cslib-frontier/pull/21391#issuecomment-7998876762; agent \
+    review, not human review."
   scope := "Original counterexample on the channel model of p-channels-error-correcting-codes \
     and the definitions of channel-synchronization-decodability (finite messages, η = *). \
     Remark 4.1 of the source (p. 538, no proof given) says that if K is right \
