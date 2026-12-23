@@ -20,7 +20,7 @@ a dependence system such that
 2. for every `L ∈ 𝓛_D` the syntactic morphism `σ_L` is non-erasing;
 
 then for any constructively given regular language `L ⊆ X⁺` it is decidable whether `L` is
-`D`-independent. The source derives it from Proposition 8.1 (p. 578), which is
+`D`-independent. The source derives it (p. 578) from Proposition 8.1 (pp. 568–569), which is
 `PointedPredicate.IsInvariant.decidableAccepts` in `RegularSyntacticMonoid.lean`.
 
 Here `L` is given by a finite DFA `M` with `[] ∉ M.accepts`, and "effectively" means that `P` is
