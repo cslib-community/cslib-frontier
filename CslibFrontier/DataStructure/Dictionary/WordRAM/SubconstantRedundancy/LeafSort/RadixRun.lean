@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.NatLog
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix.Env
@@ -22,11 +23,12 @@ import CslibFrontier.Tactic.StrideOmega
 /-!
 # In-Place Leaf-ID Radix Sorter (`sortLeavesByIdGenProg`)
 
-Realizes the in-place per-leaf compressed-ID sorter for level-1 subtree item buffers toward
-`#5349` ([LiLiangYuZhou2024], Section 5.5). Given a contiguous `ItemBufEnv` buffer slice
-ordered nondecreasingly by leaf index `f3 = nodeAt depth`, `sortLeavesByIdGenProg (tl, len)` scans
-maximal runs sharing the same leaf `f3` and sorts each run of length `> 1` in place by compressed
-leaf ID `f0 = idAt depth`:
+Original packed Word-RAM implementation of the in-place per-leaf compressed-ID sorter used toward
+subtree reconstruction in `#5349` ([LiLiangYuZhou2024], Section 5.5; Algorithm 4 in the paper
+specifies the reconstruction steps and aggregate cost without fixing this radix sorter). Given a
+contiguous `ItemBufEnv` buffer slice ordered nondecreasingly by leaf index `f3 = nodeAt depth`,
+`sortLeavesByIdGenProg (tl, len)` scans maximal runs sharing the same leaf `f3` and sorts each run
+of length `> 1` in place by compressed leaf ID `f0 = idAt depth`:
 
 1. **In-place single-slice sorter (`§1`)**: packs `(f0, k)` pairs into the scratch bitstream,
    sorts them via `pairRadixSortProg`, inverts the index permutation into packed target pointers,
@@ -587,21 +589,6 @@ private theorem sortLeafSlice_disj_chain {w : ℕ} {e : LeafSortSliceEnv}
   exact (hdisj' off wd (by omega)).trans ((hout₃ off wd (by omega)).trans
     ((hout₂ off wd (by omega)).trans (hout₁ off wd (by omega))))
 
-private theorem readItemTuple_eq_of_disj {e : ItemBufEnv} {w : ℕ} {mem' mem : ℕ → ℕ}
-    (hew : e.w = w) {idx : ℕ}
-    (h : ∀ f < 6, readBitsAt e.streamBase (itemSlotBitOff e idx + f * e.fieldBits) e.fieldBits w
-      mem' = readBitsAt e.streamBase (itemSlotBitOff e idx + f * e.fieldBits) e.fieldBits w mem) :
-    readItemTuple e mem' idx = readItemTuple e mem idx := by
-  dsimp only [readItemTuple]
-  rw [hew]
-  have f0 : readBitsAt e.streamBase (itemSlotBitOff e idx) e.fieldBits w mem' =
-      readBitsAt e.streamBase (itemSlotBitOff e idx) e.fieldBits w mem := by
-    simpa only [Nat.zero_mul, Nat.add_zero] using h 0 (by decide)
-  have f1 : readBitsAt e.streamBase (itemSlotBitOff e idx + e.fieldBits) e.fieldBits w mem' =
-      readBitsAt e.streamBase (itemSlotBitOff e idx + e.fieldBits) e.fieldBits w mem := by
-    simpa only [Nat.one_mul] using h 1 (by decide)
-  rw [f0, f1, h 2 (by decide), h 3 (by decide), h 4 (by decide), h 5 (by decide)]
-
 /-- Framed specification for `sortLeafSliceGenProg e`
 (`cost ≤ 40 * 2 ^ e.radBits + 250 * e.segLen`). -/
 private theorem sortLeafSlice_spec {w tb cap : ℕ} {e : LeafSortSliceEnv} {s₀ : Memory.State}
@@ -650,11 +637,11 @@ private theorem sortLeafSlice_spec {w tb cap : ℕ} {e : LeafSortSliceEnv} {s₀
     dsimp only [LeafSortSliceEnv.toRadix] at hout₂ hr_ft hs₂_eq
     have hitem₃ (j : ℕ) :
         readItemTuple e.buf s₃.mem (e.lo + j) = readItemTuple e.buf s₀.mem (e.lo + j) :=
-      readItemTuple_eq_of_disj hew fun f _ => by
-        have hlo_b : e.buf.itemsBitOff ≤ itemSlotBitOff e.buf (e.lo + j) + f * e.buf.fieldBits :=
-          (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-        exact (hpost₃.outside_eq _ _ (Or.inr (by omega))).trans
-          ((hout₂ _ _ (Or.inr (by omega))).trans (hpost₁.outside_eq _ _ (Or.inr (by omega))))
+      readItemTuple_congr fun off wd hlo_w _ => by
+        rw [hew]
+        have hlo_b : e.buf.itemsBitOff ≤ off := (Nat.le_add_right _ _).trans hlo_w
+        exact (hpost₃.outside_eq off wd (Or.inr (by omega))).trans
+          ((hout₂ off wd (Or.inr (by omega))).trans (hpost₁.outside_eq off wd (Or.inr (by omega))))
     refine ⟨⟨h1w, fun _ => ⟨hp_pre, hs₁_eq.symm ▸ hr_pre,
       hs₁_eq.symm ▸ hs₂_eq.symm ▸ hw_pre, hs₁_eq.symm ▸ hs₂_eq.symm ▸ hs₃_eq.symm ▸ hc_pre⟩⟩, ?_⟩
     rw [sortLeafSliceGenProg, ite_eq_left hgt]
@@ -812,37 +799,13 @@ private theorem realizes_leafSortScanLoop :
       rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
       omega
 
-private def embedSliceFun {len lo hi : ℕ} (hhi : hi ≤ len)
-    (f : Fin (hi - lo) → Fin (hi - lo)) (i : Fin len) : Fin len :=
-  if h : lo ≤ i.val ∧ i.val < hi then
-    ⟨lo + (f ⟨i.val - lo, by omega⟩).val, by
-      have := (f ⟨i.val - lo, by omega⟩).isLt
-      omega⟩
-  else i
-
-private theorem embedSliceFun_inv {len lo hi : ℕ} (hhi : hi ≤ len)
-    {f g : Fin (hi - lo) → Fin (hi - lo)} (hinv : Function.LeftInverse g f) (i : Fin len) :
-    embedSliceFun hhi g (embedSliceFun hhi f i) = i := by
-  by_cases h : lo ≤ i.val ∧ i.val < hi
-  · have hlt := (f ⟨i.val - lo, by omega⟩).isLt
-    dsimp only [embedSliceFun]
-    rw [dite_eq_left h, dite_eq_left ⟨Nat.le_add_right _ _, Nat.add_lt_of_lt_sub' hlt⟩]
-    apply Fin.ext
-    have hsub : (⟨lo + (f ⟨i.val - lo, by omega⟩).val - lo, by omega⟩ : Fin (hi - lo)) =
-        f ⟨i.val - lo, by omega⟩ := Fin.ext (Nat.add_sub_cancel_left _ _)
-    dsimp only
-    rw [congrArg (fun x => lo + (g x).val) hsub, hinv]
-    dsimp only
-    omega
-  · dsimp only [embedSliceFun]
-    rw [dite_eq_right h, dite_eq_right h]
-
-private def embedSlicePerm {len lo hi : ℕ} (hhi : hi ≤ len)
-    (σ : Equiv.Perm (Fin (hi - lo))) : Equiv.Perm (Fin len) where
-  toFun := embedSliceFun hhi σ
-  invFun := embedSliceFun hhi σ.symm
-  left_inv := embedSliceFun_inv hhi σ.left_inv
-  right_inv := embedSliceFun_inv hhi σ.right_inv
+private def sliceRangeEquiv {len lo hi : ℕ} (hhi : hi ≤ len) :
+    Fin (hi - lo) ≃ {k : Fin len // lo ≤ k.val ∧ k.val < hi} where
+  toFun j := ⟨⟨lo + j.val, Nat.lt_of_lt_of_le (Nat.add_lt_of_lt_sub' j.isLt) hhi⟩,
+    Nat.le_add_right _ _, Nat.add_lt_of_lt_sub' j.isLt⟩
+  invFun k := ⟨k.val.val - lo, Nat.sub_lt_sub_right k.property.1 k.property.2⟩
+  left_inv j := Fin.ext (Nat.add_sub_cancel_left lo j.val)
+  right_inv k := Subtype.ext (Fin.ext (Nat.add_sub_of_le k.property.1))
 
 private theorem card_image_range_run {nodeOf : ℕ → ℕ} {lo hi uCur : ℕ} (hlo : lo < hi)
     (hrun : ∀ i, lo ≤ i → i < hi → nodeOf i = uCur)
@@ -873,37 +836,34 @@ private theorem slice_flush_perm_props {len lo hi uCur : ℕ} {orig : Fin len �
     (σ : Equiv.Perm (Fin (hi - lo)))
     (hσ_sort : ∀ j₁ j₂ : Fin (hi - lo), j₁.val ≤ j₂.val →
       (orig ⟨lo + (σ j₁).val, by omega⟩).f0 ≤ (orig ⟨lo + (σ j₂).val, by omega⟩).f0) :
-    let ρ := embedSlicePerm hhi σ
+    let ρ := σ.extendDomain (sliceRangeEquiv hhi)
     let τ' : Equiv.Perm (Fin len) := ρ.trans τ
     (∀ i : Fin len, hi ≤ i.val → τ' i = i) ∧
     (∀ i : Fin len, nodeOf (τ' i).val = nodeOf i.val) ∧
     (∀ i₁ i₂ : Fin len, i₁.val ≤ i₂.val → i₂.val < hi →
       nodeOf i₁.val = nodeOf i₂.val → (orig (τ' i₁)).f0 ≤ (orig (τ' i₂)).f0) := by
   intro ρ τ'
-  have hρ_in (i : Fin len) (h : lo ≤ i.val ∧ i.val < hi) :
-      (ρ i).val = lo + (σ ⟨i.val - lo, by omega⟩).val := congrArg Fin.val (dite_eq_left h)
-  have hρ_out (i : Fin len) (h : ¬(lo ≤ i.val ∧ i.val < hi)) : ρ i = i := dite_eq_right h
+  let eR := sliceRangeEquiv (lo := lo) hhi
+  have hρ_in (i : Fin len) (h : lo ≤ i.val ∧ i.val < hi) : ρ i = (eR (σ (eR.symm ⟨i, h⟩))).val :=
+    σ.extendDomain_apply_subtype eR h
+  have hρ_out (i : Fin len) (h : ¬(lo ≤ i.val ∧ i.val < hi)) : ρ i = i :=
+    σ.extendDomain_apply_not_subtype eR h
   have hτ'_in (i : Fin len) (h : lo ≤ i.val ∧ i.val < hi) : τ' i = ρ i :=
-    hτ_fix (ρ i) (hρ_in i h ▸ Nat.le_add_right _ _)
-  have hτ'_out (i : Fin len) (h : ¬(lo ≤ i.val ∧ i.val < hi)) : τ' i = τ i := by
-    dsimp only [τ', Equiv.trans_apply]
-    rw [hρ_out i h]
+    hτ_fix (ρ i)
+      ((eR (σ (eR.symm ⟨i, h⟩))).property.1.trans_eq (congrArg Fin.val (hρ_in i h).symm))
+  have hτ'_out (i : Fin len) (h : ¬(lo ≤ i.val ∧ i.val < hi)) : τ' i = τ i :=
+    congrArg τ (hρ_out i h)
   refine ⟨fun i hi_ge => by rw [hτ'_out i (by omega), hτ_fix i (by omega)], fun i => ?_,
     fun i₁ i₂ h12 h2_hi heq => ?_⟩
   · by_cases h : lo ≤ i.val ∧ i.val < hi
-    · have hσ_lt := (σ ⟨i.val - lo, by omega⟩).isLt
-      have hρv := hρ_in i h
-      rw [hτ'_in i h, hrun (ρ i) (by omega) (by omega), hrun i h.1 h.2]
+    · have hp := (eR (σ (eR.symm ⟨i, h⟩))).property
+      rw [hτ'_in i h, hρ_in i h, hrun _ hp.1 hp.2, hrun i h.1 h.2]
     · rw [hτ'_out i h, hτ_node i]
   · by_cases h1 : lo ≤ i₁.val
-    · rw [hτ'_in i₁ ⟨h1, by omega⟩, hτ'_in i₂ ⟨by omega, h2_hi⟩]
-      have hs := hσ_sort ⟨i₁.val - lo, by omega⟩ ⟨i₂.val - lo, by omega⟩
-        (Nat.sub_le_sub_right h12 _)
-      have ha (i : Fin len) (hi' : lo ≤ i.val ∧ i.val < hi) :
-          (⟨lo + (σ ⟨i.val - lo, by omega⟩).val,
-            Nat.lt_of_lt_of_le (Nat.add_lt_of_lt_sub' (σ ⟨i.val - lo, by omega⟩).isLt) hhi⟩ :
-              Fin len) = ρ i := Fin.ext (hρ_in i hi').symm
-      rwa [ha i₁ ⟨h1, by omega⟩, ha i₂ ⟨by omega, h2_hi⟩] at hs
+    · have hi1 : lo ≤ i₁.val ∧ i₁.val < hi := ⟨h1, by omega⟩
+      have hi2 : lo ≤ i₂.val ∧ i₂.val < hi := ⟨by omega, h2_hi⟩
+      rw [hτ'_in i₁ hi1, hτ'_in i₂ hi2, hρ_in i₁ hi1, hρ_in i₂ hi2]
+      exact hσ_sort (eR.symm ⟨i₁, hi1⟩) (eR.symm ⟨i₂, hi2⟩) (Nat.sub_le_sub_right h12 _)
     · have h2_lt : i₂.val < lo := by
         by_contra hge
         have := hprev (by omega) i₁ (by omega)
@@ -971,38 +931,37 @@ private theorem slice_flush_step {w tb cap : ℕ} {e : LeafSortEnv}
   obtain ⟨hfix', hnode', hsort'⟩ := slice_flush_perm_props hlo_lt hhi_le hrun hprev hτ_fix hτ_node
     hτ_sort σ fun j₁ j₂ h12 => (le_of_eq (congrArg ItemTuple.f0 (hfix j₁)).symm).trans
       ((hσ_sort j₁ j₂ h12).trans (le_of_eq (congrArg ItemTuple.f0 (hfix j₂))))
+  let eR := sliceRangeEquiv (lo := lo) hhi_le
   refine ⟨card_image_range_run hlo_lt (fun i hi1 hi2 => hrun ⟨i, hi2.trans_le hhi_le⟩ hi1 hi2)
       (fun h i hi_lt => hprev h ⟨i, hi_lt.trans (hlo_lt.trans_le hhi_le)⟩ hi_lt),
     hfr', hwf', fun off wd hd => hout' off wd (hd.elim Or.inl fun h2 => Or.inr (Or.inr
       ((Nat.add_le_add_left (Nat.mul_le_mul_right e.buf.stride
         ((Nat.add_sub_of_le hlo_lt.le).symm ▸ hhi_le)) _).trans h2))),
-    (embedSlicePerm hhi_le σ).trans τ, hfix', hnode', fun i => ?_, hsort'⟩
+    (σ.extendDomain eR).trans τ, hfix', hnode', fun i => ?_, hsort'⟩
   by_cases h : lo ≤ i.val ∧ i.val < hi
-  · have hρ_eq : (embedSlicePerm hhi_le σ i).val =
-        lo + (σ ⟨i.val - lo, Nat.sub_lt_sub_right h.1 h.2⟩).val := congrArg Fin.val (dite_eq_left h)
-    rw [show (embedSlicePerm hhi_le σ).trans τ i = embedSlicePerm hhi_le σ i from
-      hτ_fix (embedSlicePerm hhi_le σ i) (hρ_eq ▸ Nat.le_add_right _ _)]
-    have hs := (hσ_mem ⟨i.val - lo, Nat.sub_lt_sub_right h.1 h.2⟩).trans
-      (hfix ⟨i.val - lo, Nat.sub_lt_sub_right h.1 h.2⟩)
-    rw [Nat.add_sub_of_le h.1] at hs
-    exact hs.trans (congrArg orig (Fin.ext hρ_eq.symm))
-  · have hfix_i : (embedSlicePerm hhi_le σ).trans τ i = τ i := by
-      dsimp only [Equiv.trans_apply]
-      rw [show embedSlicePerm hhi_le σ i = i from dite_eq_right h]
-    rw [hfix_i, ← hτ_mem i]
-    refine readItemTuple_eq_of_disj hew fun f hf => hout' _ _ ?_
-    rcases Nat.lt_or_ge i.val lo with hlt | hge
-    · refine Or.inr (Or.inl ⟨hcnt_buf.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
-        ?_⟩)
-      have hm1 : i.val * e.buf.stride + e.buf.stride ≤ lo * e.buf.stride :=
-        (Nat.succ_mul i.val e.buf.stride).symm.le.trans (Nat.mul_le_mul_right e.buf.stride hlt)
-      have hm2 : f * e.buf.fieldBits + e.buf.fieldBits ≤ 6 * e.buf.fieldBits :=
-        (Nat.succ_mul f e.buf.fieldBits).symm.le.trans (Nat.mul_le_mul_right e.buf.fieldBits hf)
-      dsimp only [itemSlotBitOff]
-      omega
-    · exact Or.inr (Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right e.buf.stride
-        ((Nat.add_sub_of_le hlo_lt.le).symm ▸ (Nat.le_of_not_lt fun hlt => h ⟨hge, hlt⟩)))
-        _).trans (Nat.le_add_right _ _)))
+  · let j : Fin (hi - lo) := eR.symm ⟨i, h⟩
+    have hρ_i : σ.extendDomain eR i = (eR (σ j)).val := σ.extendDomain_apply_subtype eR h
+    rw [show (σ.extendDomain eR).trans τ i = σ.extendDomain eR i from
+      hτ_fix (σ.extendDomain eR i)
+        ((eR (σ j)).property.1.trans_eq (congrArg Fin.val hρ_i.symm)), hρ_i]
+    have hj_val : lo + j.val = i.val := Nat.add_sub_of_le h.1
+    have hs := (hσ_mem j).trans (hfix j)
+    rw [hj_val] at hs
+    exact hs
+  · rw [show (σ.extendDomain eR).trans τ i = τ i from
+      congrArg τ (σ.extendDomain_apply_not_subtype eR h), ← hτ_mem i]
+    refine readItemTuple_congr fun off wd hlo_w hhi_w => by
+      rw [hew]
+      refine hout' off wd ?_
+      rcases Nat.lt_or_ge i.val lo with hlt | hge
+      · refine Or.inr (Or.inl ⟨hcnt_buf.trans ((Nat.le_add_right _ _).trans hlo_w), ?_⟩)
+        have hm1 : i.val * e.buf.stride + e.buf.stride ≤ lo * e.buf.stride :=
+          (Nat.succ_mul i.val e.buf.stride).symm.le.trans (Nat.mul_le_mul_right e.buf.stride hlt)
+        dsimp only [itemDoneBitOff, itemSlotBitOff] at hhi_w ⊢
+        omega
+      · exact Or.inr (Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right e.buf.stride
+          ((Nat.add_sub_of_le hlo_lt.le).symm ▸ (Nat.le_of_not_lt fun hlt => h ⟨hge, hlt⟩)))
+          _).trans hlo_w))
 
 /-- Loop invariant maintained across steps of `leafSortScanLoopProg`. -/
 private structure LeafScanInv (w : ℕ) (e : LeafSortEnv) (orig : Fin e.len → ItemTuple)
@@ -1089,6 +1048,7 @@ private theorem leafSortScanStep_spec {w tb cap k lo uCur : ℕ} {e : LeafSortEn
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     ((Finset.range lo).image nodeOf).card * (40 * 2 ^ e.radBits) + 250 * lo + memoryCost prog s ≤
       2 + ((Finset.range r₁.lo).image nodeOf).card * (40 * 2 ^ e.radBits) + 250 * r₁.lo ∧
+    Memory.Modifies (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords tb 1 w)) s s₁ ∧
     LeafScanInv w e orig nodeOf s₀ (k + 1) r₁ s₁ := by
   intro prog r₁ s₁
   obtain ⟨hw, hoff_lt, hfr, hprog_w⟩ := leafScanRead_bounds hbuf hlen_cap hk h3w
@@ -1142,14 +1102,15 @@ private theorem leafSortScanStep_spec {w tb cap k lo uCur : ℕ} {e : LeafSortEn
             perm_ok := hpost.perm_ok }⟩)).mono (by omega) fun _ _ h => h
         simp only [hpost.card_eq, Nat.add_mul, Nat.one_mul]
         omega
-  obtain ⟨hvh, hcost, _, hpot, hinv₁⟩ := framedTriple_iff_realization.mp hft
+  obtain ⟨hvh, hcost, hmod, hpot, hinv₁⟩ := framedTriple_iff_realization.mp hft
   exact ⟨⟨tb, cap, hbuf, hlen_cap, hk, hinv.lo_le, hfit_len, h3w, fun h0 _ =>
       (slice_flush_step hinv.wf hbuf hfits hlen_cap hcnt_buf hfit_len hid_lt (hinv.lo_lt h0) hk.le
         (hinv.run_eq h0) hinv.prev_lt hfix hnode hmem hsort).1⟩, hvh,
-    (Nat.add_le_add_left hcost _).trans hpot, hinv₁⟩
+    (Nat.add_le_add_left hcost _).trans hpot, hmod, hinv₁⟩
 
-/-- Potential-based specification for `leafSortScanLoopProg`: establishes `LeafSortScanLoopPre`,
-`ValidHistory`, amortized run-count cost bound, and `LeafScanInv` at `k + fuel = e.len`. -/
+/-- Potential-based specification for `leafSortScanLoopProg` via `iterate_potential_spec`:
+establishes `LeafSortScanLoopPre`, `ValidHistory`, amortized run-count cost bound, and
+`LeafScanInv` after scanning all `e.len` items. -/
 private theorem leafSortScanLoop_spec {w tb cap : ℕ} {e : LeafSortEnv}
     {orig : Fin e.len → ItemTuple} {nodeOf : ℕ → ℕ}
     (hnode_eq : ∀ i : Fin e.len, (orig i).f3 = nodeOf i.val)
@@ -1157,53 +1118,56 @@ private theorem leafSortScanLoop_spec {w tb cap : ℕ} {e : LeafSortEnv}
     (h3w : 3 < 2 ^ w) (hlen_cap : e.len ≤ cap)
     (hcnt_buf : e.cntBitOff + 2 ^ e.radBits * e.ptrBits ≤ e.buf.itemsBitOff)
     (hfit_len : Fits w e.len) (hid_lt : ∀ i : Fin e.len, (orig i).f0 < 2 ^ e.idBits)
-    (s₀ : Memory.State) (hbuf₀ : ItemBufValid w tb cap e.buf s₀)
+    (s₀ : Memory.State) (hwf₀ : Memory.WellFormed w s₀) (hbuf₀ : ItemBufValid w tb cap e.buf s₀)
+    (horig : ∀ i : Fin e.len, readItemTuple e.buf s₀.mem i.val = orig i)
     (hfits : ∀ s_t : Memory.State, s_t.frontier = s₀.frontier →
       ∀ sl, sl ≤ e.len → PairRadixValid w tb (e.slice 0 sl).toRadix s_t) :
-    ∀ fuel k lo uCur s, k + fuel = e.len →
-    LeafScanInv w e orig nodeOf s₀ k ⟨k, lo, uCur⟩ s →
-    let prog := leafSortScanLoopProg ((e, ⟨k, lo, uCur⟩), fuel)
-    LeafSortScanLoopPre w ((e, ⟨k, lo, uCur⟩), fuel) s ∧
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    ((Finset.range lo).image nodeOf).card * (40 * 2 ^ e.radBits) + 250 * lo +
-        memoryCost prog s ≤
-      2 * fuel + ((Finset.range ((Memory.spec 0).clientResult s prog).lo).image nodeOf).card *
-        (40 * 2 ^ e.radBits) + 250 * ((Memory.spec 0).clientResult s prog).lo ∧
-    LeafScanInv w e orig nodeOf s₀ e.len ((Memory.spec 0).clientResult s prog)
-      ((Memory.spec 0).clientState s prog) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro k lo uCur s hkf hinv
-    obtain rfl : k = e.len := by omega
-    refine ⟨trivial, trivial, ?_, hinv⟩
-    dsimp only [leafSortScanLoopProg, iterate]
-    rw [memoryCost_pure, StateTransitionSpec.clientResult_pure]
-    dsimp only
-    omega
-  | succ f ih =>
-    intro k lo uCur s hkf hinv
-    obtain ⟨hpre, hvh_s, hcost_s, hinv₁⟩ := leafSortScanStep_spec hnode_eq hnode_mono
-      (hfits s hinv.frontier_eq) (hbuf₀.of_frontier hinv.frontier_eq.symm.le) hlen_cap hcnt_buf
-      hfit_len h3w hid_lt (by omega) hinv
-    rcases hr_eq : (Memory.spec 0).clientResult s (leafSortScanStepProg (e, ⟨k, lo, uCur⟩))
-      with ⟨rk, lo₁, u₁⟩
-    obtain rfl : rk = k + 1 := by simpa only [hr_eq] using hinv₁.k_eq
-    rw [hr_eq] at hcost_s hinv₁
-    obtain ⟨is_f, vh_f, cost_f, inv_f⟩ := ih (k + 1) lo₁ u₁ _ (by omega) hinv₁
-    refine ⟨⟨hpre, ?_⟩, ?_, ?_, ?_⟩
-    · rw [hr_eq]
-      exact is_f
-    · dsimp only [leafSortScanLoopProg, iterate]
-      rw [validHistory_bind', clientState_width, clientResult_width, hr_eq]
-      exact ⟨hvh_s, vh_f⟩
-    · dsimp only [leafSortScanLoopProg, iterate] at cost_f ⊢
-      rw [memoryCost_bind', StateTransitionSpec.clientResult_bind, hr_eq]
-      dsimp only at hcost_s
-      omega
-    · dsimp only [leafSortScanLoopProg, iterate] at inv_f ⊢
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind, hr_eq]
-      exact inv_f
+    let prog := leafSortScanLoopProg ((e, ⟨0, 0, 0⟩), e.len)
+    LeafSortScanLoopPre w ((e, ⟨0, 0, 0⟩), e.len) s₀ ∧
+    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
+    memoryCost prog s₀ ≤
+      2 * e.len + ((Finset.range ((Memory.spec 0).clientResult s₀ prog).lo).image nodeOf).card *
+        (40 * 2 ^ e.radBits) + 250 * ((Memory.spec 0).clientResult s₀ prog).lo ∧
+    LeafScanInv w e orig nodeOf s₀ e.len ((Memory.spec 0).clientResult s₀ prog)
+      ((Memory.spec 0).clientState s₀ prog) := by
+  let totalPot :=
+    ((Finset.range e.len).image nodeOf).card * (40 * 2 ^ e.radBits) + 250 * e.len
+  let prefPot (lo : ℕ) :=
+    ((Finset.range lo).image nodeOf).card * (40 * 2 ^ e.radBits) + 250 * lo
+  have hpref_le {lo : ℕ} (hlo : lo ≤ e.len) : prefPot lo ≤ totalPot :=
+    Nat.add_le_add (Nat.mul_le_mul_right _
+      (Finset.card_le_card (Finset.image_subset_image (Finset.range_mono hlo))))
+      (Nat.mul_le_mul_left 250 hlo)
+  obtain ⟨hsafe, hvh, hpot, _, hinv₁⟩ := iterate_potential_spec
+    leafSortScanStepProg LeafSortScanStepPre w e 2 e.len
+    (fun k st s => LeafScanInv w e orig nodeOf s₀ k st s)
+    (fun _ st _ => totalPot - prefPot st.lo)
+    (Set.Ico e.buf.streamBase (e.buf.streamBase + packedWords tb 1 w))
+    (fun k hk st s hinv => by
+      rcases st with ⟨sk, lo, uCur⟩
+      obtain rfl : sk = k := hinv.k_eq
+      obtain ⟨hpre, hvh_s, hcost_s, hmod_s, hinv'⟩ := leafSortScanStep_spec hnode_eq hnode_mono
+        (hfits s hinv.frontier_eq) (hbuf₀.of_frontier hinv.frontier_eq.symm.le) hlen_cap hcnt_buf
+        hfit_len h3w hid_lt hk hinv
+      have hp0 := hpref_le (hinv.lo_le.trans hk.le)
+      have hp1 := hpref_le (hinv'.lo_le.trans hk)
+      dsimp only [prefPot] at hp0 hp1 ⊢
+      exact ⟨hpre, hvh_s, by omega, hmod_s, hinv'⟩)
+    ⟨0, 0, 0⟩ s₀
+    { k_eq := rfl, lo_le := le_rfl, lo_lt := fun h => absurd h (Nat.lt_irrefl 0)
+      run_eq := fun h => absurd h (Nat.lt_irrefl 0)
+      prev_lt := fun h => absurd h (Nat.lt_irrefl 0)
+      frontier_eq := rfl, wf := hwf₀, low_addr_eq := fun _ _ => rfl
+      outside_eq := fun _ _ _ => rfl, perm_ok := ⟨Equiv.refl _, fun _ _ => rfl, fun _ => rfl,
+        horig, fun _ _ _ h => absurd h (Nat.not_lt_zero _)⟩ }
+  have hp_end := hpref_le hinv₁.lo_le
+  have hp_zero : prefPot 0 = 0 := by
+    simp only [prefPot, Finset.range_zero, Finset.image_empty, Finset.card_empty, Nat.zero_mul,
+      Nat.mul_zero, Nat.add_zero]
+  rw [hp_zero, Nat.sub_zero] at hpot
+  dsimp only [leafSortScanLoopProg, LeafSortScanLoopPre]
+  dsimp only [prefPot] at hp_end hpot
+  exact ⟨hsafe, hvh, by omega, hinv₁⟩
 
 /-- Parameter-free program scanning an entire `e.len`-item monotonic-`f3` buffer in `e.buf` and
 sorting every constant-`f3` run in place by compressed leaf ID `f0`. -/
@@ -1299,14 +1263,8 @@ private theorem sortLeafRuns_spec {w tb cap : ℕ} {e : LeafSortEnv} {nodeOf : �
   intro prog s'
   by_cases hgt : 1 < e.len
   · obtain ⟨hlp_is, hlp_vh, hlp_mc, hinv₁⟩ :=
-      leafSortScanLoop_spec hnode_eq hnode_mono h3w hlen_cap hcnt_buf hfit_len hid_lt s₀ hbuf₀
-        hfits e.len 0 0 0 s₀ (Nat.zero_add e.len)
-        { k_eq := rfl, lo_le := le_rfl, lo_lt := fun h => absurd h (Nat.lt_irrefl 0)
-          run_eq := fun h => absurd h (Nat.lt_irrefl 0)
-          prev_lt := fun h => absurd h (Nat.lt_irrefl 0)
-          frontier_eq := rfl, wf := hwf₀, low_addr_eq := fun _ _ => rfl
-          outside_eq := fun _ _ _ => rfl, perm_ok := ⟨Equiv.refl _, fun _ _ => rfl, fun _ => rfl,
-            fun _ => rfl, fun _ _ _ h => absurd h (Nat.not_lt_zero _)⟩ }
+      leafSortScanLoop_spec hnode_eq hnode_mono h3w hlen_cap hcnt_buf hfit_len hid_lt s₀ hwf₀
+        hbuf₀ (fun _ => rfl) hfits
     set s₁ := (Memory.spec 0).clientState s₀ (leafSortScanLoopProg ((e, ⟨0, 0, 0⟩), e.len))
     obtain ⟨τ₁, hτ1_fix, hτ1_node, hτ1_mem, hτ1_sort⟩ := hinv₁.perm_ok
     obtain ⟨hfl_pre, hfl_ft⟩ := slice_flush_step hinv₁.wf
@@ -1324,8 +1282,6 @@ private theorem sortLeafRuns_spec {w tb cap : ℕ} {e : LeafSortEnv} {nodeOf : �
     have hs'_eq : s' = s_end :=
       (congrArg (fun p => (Memory.spec 0).clientState s₀ p) hprog_eq).trans
         ((StateTransitionSpec.clientState_bind _ _ _).trans hsend_eq)
-    rw [Finset.range_zero, Finset.image_empty, Finset.card_empty, Nat.zero_mul, Nat.mul_zero,
-      Nat.zero_add] at hlp_mc
     refine ⟨⟨by omega, fun _ => ⟨hfit_len, hlp_is, hinv₁.lo_le, hfl_pre⟩⟩, ?_, ?_,
       { frontier_eq := hs'_eq ▸ hpost.frontier_eq.trans hinv₁.frontier_eq, wf := hs'_eq ▸ hpost.wf
         low_addr_eq := fun a ha => hs'_eq ▸
@@ -1476,7 +1432,7 @@ private structure CanonicalIdBitsBounds {U V n R p_min q_min p_max q_max : ℕ}
   radBits_le : ((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4 ≤
     maxRadBitsOf (canonicalSchedule h)
   two_pow_radBits_le : 2 ^ (((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4) ≤
-    8 * (canonicalSchedule h).nFloor (canonicalSchedule h).depth
+    4 * (canonicalSchedule h).nFloor (canonicalSchedule h).depth
 
 private theorem canonical_idBits_depth_le_one {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
@@ -1490,26 +1446,18 @@ private theorem canonical_idBits_depth_le_one {U V n R p_min q_min p_max q_max :
   have hnf6 : 6 ≤ P.nFloor P.depth :=
     (canonicalSchedule_concentrationReady h).six_le_nFloor P.depth le_rfl
   set c := Nat.clog 2 (2 * max (P.nFloor P.depth) 1)
-  have hrad_c : (P.idBits P.depth + 3) / 4 ≤ c + 1 := by
+  have hrad_eq : (P.idBits P.depth + 3) / 4 = c := by
     rw [canonicalSchedule_idBits_eq h P.depth]
     dsimp only [idBits]
     rw [← canonicalSchedule_nFloor_eq h P.depth]
-    change (4 * c + 3) / 4 ≤ c + 1
+    change (4 * c + 3) / 4 = c
     omega
   have h2c : 2 ^ c ≤ 4 * P.nFloor P.depth := by
-    have hgt1 : 1 < 2 * max (P.nFloor P.depth) 1 := by omega
-    have hc1 : 1 ≤ c :=
-      (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by simpa only [pow_one] using hgt1)
-    have hlt : 2 ^ (c - 1) < 2 * max (P.nFloor P.depth) 1 :=
-      (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mp (by omega)
-    rw [max_eq_left (by omega : 1 ≤ P.nFloor P.depth)] at hlt
-    have hpow : 2 ^ c = 2 * 2 ^ (c - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hc1, pow_succ']
+    have hpow : 2 ^ c ≤ 2 * (2 * max (P.nFloor P.depth) 1) :=
+      Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
+    rw [max_eq_left (by omega : 1 ≤ P.nFloor P.depth)] at hpow
     omega
-  refine ⟨hid_le, hrad_le, ?_⟩
-  have hle := (Nat.pow_le_pow_right Nat.two_pos hrad_c).trans_eq (pow_succ' 2 c)
-  dsimp only [P] at hle h2c
-  omega
+  exact ⟨hid_le, hrad_le, hrad_eq ▸ h2c⟩
 
 private structure CanonicalLeafSortBounds
     {U V n R p_min q_min p_max q_max : ℕ}
@@ -1529,7 +1477,7 @@ private structure CanonicalLeafSortBounds
     (canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w ≤ s_fr
 
 private theorem canonical_leafSort_bounds {U V n R p_min q_min p_max q_max w base s_fr : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hfitU : Fits w U) (hfitV : Fits w V)
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ s_fr) :
     CanonicalLeafSortBounds h w base s_fr := by
   let P := canonicalSchedule h
@@ -1539,7 +1487,6 @@ private theorem canonical_leafSort_bounds {U V n R p_min q_min p_max q_max w bas
       Nat.lt_of_le_of_lt h.three_hundred_le_log_log (Nat.log_lt_self _ hlog_pos.ne')
     have h2n := h.two_le_n
     have h2U := h.two_mul_n_le_univ
-    have hU_lt : U < 2 ^ w := hfitU
     have hpow : 2 ^ Nat.log 2 n < 2 ^ w :=
       (Nat.pow_log_le_self 2 (by omega)).trans_lt (by omega)
     exact Nat.lt_of_lt_of_le h301
@@ -1551,7 +1498,7 @@ private theorem canonical_leafSort_bounds {U V n R p_min q_min p_max q_max w bas
       dsimp only [P] at h2 ⊢
       omega
     exact absurd ((Nat.pow_le_pow_right Nat.two_pos (by omega : w ≤ P.idBits P.depth)).trans_lt
-      hlt_U) (not_lt_of_ge hfitU.le)
+      hlt_U) (not_lt_of_ge hU)
   have h6m (m : ℕ) (hm : 13 ≤ m) : 6 * m + 1 < 2 ^ m := by
     induction m with
     | zero => omega
@@ -1562,18 +1509,14 @@ private theorem canonical_leafSort_bounds {U V n R p_min q_min p_max q_max w bas
       · have := ih (by omega)
         rw [pow_succ]
         omega
-  obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hfitU.le
-  obtain ⟨hpb1, hpbw⟩ := canonical_ptrBits_bounds h hfitU.le
-  obtain ⟨_, hfit_tb, _⟩ := fits_layoutTotalBits_and_space h hfitU.le hfitV.le
+  obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
+  obtain ⟨hpb1, hpbw⟩ := canonical_ptrBits_bounds h hU
+  obtain ⟨_, hfit_tb, _⟩ := fits_layoutTotalBits_and_space h hU hV
   have hwm_lt := workRadixArr_le_forest P
   have hf_lt := forestBitOff_lt_layoutTotalBits h
   have hwbc_lt : workBucketCntOffOf P < layoutTotalBits h := by
     have : workBucketCntOffOf P ≤ workRootPrefOffOf P := Nat.le_add_right _ _
     dsimp only [P] at hwm_lt hf_lt this ⊢
-    omega
-  have hst_eq : (canonicalTreeLayout h w base).mm.streamBase +
-      packedWords (layoutTotalBits h) 1 w = base + totalSpaceWords h w := by
-    dsimp only [canonicalTreeLayout, canonicalMinimapEnv, totalSpaceWords]
     omega
   dsimp only [P] at hid_lt_w
   exact
@@ -1585,7 +1528,8 @@ private theorem canonical_leafSort_bounds {U V n R p_min q_min p_max q_max w bas
       descFieldBits_pos := hfb1, descFieldBits_le := hfbw
       ptrBits_pos := hpb1, ptrBits_le := hpbw
       workMax_lt := canonical_workMax_lt_two_pow_ptrBits h
-      workBucketCnt_lt := hwbc_lt, fits_totalBits := hfit_tb, stream_le_frontier := hst_eq ▸ hfr }
+      workBucketCnt_lt := hwbc_lt, fits_totalBits := hfit_tb
+      stream_le_frontier := canonical_streamBase_add_eq h ▸ hfr }
 
 private theorem card_image_le_subtreeCount {P : TreeSchedule} {g : P.SeedAssignment}
     {lvl0 subRoot len : ℕ} (hlvl0_d : lvl0 ≤ P.depth) (hu₀ : subRoot < P.numNodes lvl0)
@@ -1605,7 +1549,7 @@ private theorem card_image_le_subtreeCount {P : TreeSchedule} {g : P.SeedAssignm
 
 private theorem sortLeavesById_mk_env_valid {U V n R p_min q_min p_max q_max w base len : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
-    (hfitU : Fits w U) (hfitV : Fits w V)
+    (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ s₀.frontier)
     (hlen_wm : len ≤ workMaxSubtreeItems (canonicalSchedule h)) :
     let P := canonicalSchedule h
@@ -1617,7 +1561,7 @@ private theorem sortLeavesById_mk_env_valid {U V n R p_min q_min p_max q_max w b
     (∀ s_t : Memory.State, s_t.frontier = s₀.frontier →
       ∀ sl, sl ≤ len → PairRadixValid w (layoutTotalBits h) (e.slice 0 sl).toRadix s_t) := by
   intro P tl e
-  have hb := canonical_leafSort_bounds h hfitU hfitV hfr
+  have hb := canonical_leafSort_bounds h hU hV hfr
   obtain ⟨hid_le, hrad_le, _⟩ := canonical_idBits_depth_le_one h
   have hib_eq : e.idBits = P.idBits P.depth := Nat.log_pow Nat.one_lt_two _
   have hrb_eq : e.radBits = (P.idBits P.depth + 3) / 4 := congrArg (fun x => (x + 3) / 4) hib_eq
@@ -1642,7 +1586,7 @@ private theorem sortLeavesById_mk_env_valid {U V n R p_min q_min p_max q_max w b
 private theorem sortLeavesById_cost_le {P : TreeSchedule} {lvl0 len radBits cost : ℕ}
     {nodeOf : ℕ → ℕ} (hlvl0_d : lvl0 ≤ P.depth) (hlen_hi : len ≤ 2 * P.nFloor lvl0)
     (hcard_le : ((Finset.range len).image nodeOf).card ≤ subtreeCount P lvl0 P.depth)
-    (h2rad_le : 2 ^ radBits ≤ 8 * P.nFloor P.depth)
+    (h2rad_le : 2 ^ radBits ≤ 4 * P.nFloor P.depth)
     (hcost : cost ≤ 252 * len + ((Finset.range len).image nodeOf).card * (40 * 2 ^ radBits)) :
     cost ≤ 1130 * ∑ j ∈ Finset.Icc lvl0 P.depth, subtreeCount P lvl0 j * P.nFloor j := by
   have h1 : subtreeCount P lvl0 lvl0 = 1 := by
@@ -1654,8 +1598,8 @@ private theorem sortLeavesById_cost_le {P : TreeSchedule} {lvl0 len radBits cost
   have hleaf_le := Finset.single_le_sum (f := fun j => subtreeCount P lvl0 j * P.nFloor j)
     (fun _ _ => Nat.zero_le _) (Finset.mem_Icc.mpr ⟨hlvl0_d, le_rfl⟩)
   have hmul : ((Finset.range len).image nodeOf).card * (40 * 2 ^ radBits) ≤
-      320 * (subtreeCount P lvl0 P.depth * P.nFloor P.depth) :=
-    (Nat.mul_le_mul hcard_le (by omega : 40 * 2 ^ radBits ≤ 320 * P.nFloor P.depth)).trans_eq
+      160 * (subtreeCount P lvl0 P.depth * P.nFloor P.depth) :=
+    (Nat.mul_le_mul hcard_le (by omega : 40 * 2 ^ radBits ≤ 160 * P.nFloor P.depth)).trans_eq
       (Nat.mul_left_comm _ _ _)
   omega
 
@@ -1668,7 +1612,7 @@ theorem sortLeavesById_spec
     {g : (canonicalSchedule h).SeedAssignment}
     {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
     {s₀ : Memory.State}
-    (hfitU : Fits w U) (hfitV : Fits w V)
+    (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ s₀.frontier)
     (hwf₀ : Memory.WellFormed w s₀)
     (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
@@ -1702,10 +1646,10 @@ theorem sortLeavesById_spec
     memoryCost prog s₀ ≤ 1130 * S_sum ∧
     SortLeavesByIdPost h w base len g xk s₀ s' := by
   intro P tl prog s' S_sum
-  have hb := canonical_leafSort_bounds h hfitU hfitV hfr
+  have hb := canonical_leafSort_bounds h hU hV hfr
   by_cases hgt : 1 < len
   · obtain ⟨hib_eq, hrb_eq, hcnt_buf, hfit_len, hbuf_v, hfits_fn⟩ :=
-      sortLeavesById_mk_env_valid hfitU hfitV hfr hlen_wm
+      sortLeavesById_mk_env_valid hU hV hfr hlen_wm
     let e := mkLeafSortEnv tl len
     let nodeOf (i : ℕ) := if hi : i < len then (g.nodeAt P.depth le_rfl (xk ⟨i, hi⟩)).val else 0
     have hnv (i : Fin len) : nodeOf i.val = (g.nodeAt _ le_rfl (xk i)).val := dite_eq_left i.isLt
