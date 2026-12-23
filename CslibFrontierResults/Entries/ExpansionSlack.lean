@@ -49,7 +49,12 @@ register_result "expansion-pseudo-reduction-slack" where
     compatibility, respectfulness, overlap at most ℓ ≥ 1, and, replacing the source's \
     satisfiability of the axioms of every set of at most s left clusters together with the \
     background, the weaker condition that 1 is outside the ideal of the background and the \
-    axioms of every such set (it follows from a common zero, one_notMem_ideal). The source's \
+    axioms of every such set (it follows from a common zero, one_notMem_ideal); over a field \
+    and for a finite set of variables the two are equivalent, since if the generators have no \
+    common zero then each point indicator of the cube is a multiple of a generator, and the sum \
+    of the indicators, 1, lies in the ideal of the ring of all functions on the cube. \
+    IsSlackExpander is the numerical part of Definition 4.8 (c |J| - ξ ≤ |∂J|); the \
+    respectfulness required there is the separate hypothesis IsRespectful. The source's \
     side condition |Vars(f)| ≤ (c s - 2 ξ)/(2 ℓ) on the polynomials is not needed, as in \
     expansion-pseudo-reduction. With slack a set of at most s clusters may have an empty \
     boundary, so the support of the empty set need not be empty; the proof reduces modulo its \

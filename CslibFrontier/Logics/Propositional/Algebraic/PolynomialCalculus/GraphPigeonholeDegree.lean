@@ -56,12 +56,12 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   and `Onto-PHP(G)` with the clause polynomials in the encoding of the source (equation `(2.2)`,
   `1` read as false); the forms for `toBoolPolys` (`1` read as true) have the same names without
   `_dual`, and the forms for `PCR` end in `_pcr`.
-* `Cslib.Logic.PL.PC.le_of_refutableInDegree_graphPigeonhole_dual`,
-  `Cslib.Logic.PL.PC.le_of_refutableInDegree_graphOntoPigeonhole_dual`: the same as lower bounds
-  on the degree of a refutation.
-* The example at the end of the module: the hypercube on `2 ^ 64` vertices as pigeons, with every
-  vertex but `0` as a hole, satisfies the hypotheses with `s = 5`, `c = 54`, `ξ = 0` and `K = 64`
-  (the width of every clause), so no refutation over `ZMod 2` has degree at most `64`.
+* The example at the end of the module, with positive slack: the vertices of the hypercube on
+  `2 ^ 64` vertices and one twin of the vertex `0` as pigeons, with every vertex but `0` as a hole,
+  satisfy the hypotheses with `s = 16`, `c = 32`, `ξ = 96` and `K = 64`, an upper bound on the
+  width of every clause, so no refutation over `ZMod 2` has degree at most `64`. The slack is
+  needed: the twin pigeons have the same holes, so the pair has no boundary hole, and a pair
+  already forces `ξ ≥ 2 c`.
 
 ## Implementation notes
 
@@ -71,6 +71,11 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   rounding of the same statement. It is the gap of
   `Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`; see the implementation
   notes of `ExpansionReduction.lean`.
+* **Coverage of the cited endpoint.** The hypotheses are the numerical part of the source's slack
+  expansion (Definition 4.8), `c |J| ≤ |∂J| + ξ` for the sets `J` of at most `s` pigeons, and the
+  matching; the respectfulness of the definition is proved for these formulas
+  (`graphPigeonholeCluster_isRespectful`). The source's graph has `|U| = n` and `|V| = n - 1`;
+  the statements here are for any graph.
 * The graph `G : Fin m → Fin n → Bool` is arbitrary: the source's `|U| = n`, `|V| = n - 1` and
   absence of isolated holes only make the formula unsatisfiable and are not used by the degree
   bound, except that an isolated hole is excluded for `Onto-PHP(G)` (its onto clause would be
@@ -214,14 +219,11 @@ section Respectful
 variable [Field 𝕜] {G : Fin m → Fin n → Bool} {H : Finset (Fin n)}
 
 /-- **The respectful assignment of the source**: for every edge `(u, v)`, putting `u` in `v` and
-no other pigeon in `v` falsifies the pigeon axiom of `u` and satisfies or does not touch every hole
-axiom and onto axiom. -/
+no other pigeon in `v` satisfies the pigeon clause of `u` (its polynomial becomes zero) and
+satisfies or does not touch every hole clause and onto clause. -/
 theorem graphPigeonholeCluster_isRespectful : (graphPigeonholeCluster G H 𝕜).IsRespectful := by
   intro u v hv
   have hGv : G u v = true := (mem_nbrs_graphPigeonholeCluster u v).1 hv
-  have hb : ∀ (a : Fin m) (w : Fin n) (h : G a w = true), w = v →
-      (fun e : {e : Fin m × Fin n // G e.1 e.2 = true} => decide (e.val = (u, v))) ⟨(a, w), h⟩ =
-        decide (a = u) := fun a w h hw => by simp [hw]
   refine ⟨fun e => decide (e.val = (u, v)), ?_, ?_⟩
   · rintro f rfl
     refine restrictOn_evalCubeHom_toBoolPoly_eq_zero fun x => ?_
@@ -267,10 +269,11 @@ private theorem not_refutableInDegree_core {H : Finset (Fin n)}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree (φ.toBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K := by
   intro h
+  have hξ : 0 ≤ ξ := by simpa using hexp ∅ (by simpa using zero_le_one.trans hs)
   exact (graphPigeonholeCluster G H 𝕜).one_notMem_cubeDerivableModulo_slack le_rfl
     card_clusters_graphPigeonholeCluster_le (graphPigeonholeCluster_isSlackExpander hexp) hξ hs
     graphPigeonholeCluster_isCompatible graphPigeonholeCluster_isRespectful (by simpa using hK)
@@ -293,10 +296,10 @@ theorem not_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphPigeonhole G).toBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K :=
-  not_refutableInDegree_core (H := ∅) (fun _ hc => Or.inl hc) (by simp) hexp hmatch hs hξ hK
+  not_refutableInDegree_core (H := ∅) (fun _ hc => Or.inl hc) (by simp) hexp hmatch hs hK
 
 /-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)`**: the bound of
 `not_refutableInDegree_graphPigeonhole` also holds for the onto version when no hole is isolated.
@@ -307,12 +310,12 @@ theorem not_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphOntoPigeonhole G).toBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K :=
   not_refutableInDegree_core (H := univ)
     (fun _ hc => (mem_graphOntoPigeonhole.1 hc).imp_right fun ⟨v, hv⟩ => ⟨v, mem_univ v, hv⟩)
-    (fun w _ => hhole w) hexp hmatch hs hξ hK
+    (fun w _ => hhole w) hexp hmatch hs hK
 
 /-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `PHP(G)` in the encoding of the source.** The
 clauses are encoded as in the source's equation `(2.2)`, with `1` read as false
@@ -325,10 +328,10 @@ theorem not_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphPigeonhole G).toDualBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K := fun h =>
-  not_refutableInDegree_graphPigeonhole hexp hmatch hs hξ hK
+  not_refutableInDegree_graphPigeonhole hexp hmatch hs hK
     (refutableInDegree_toDualBoolPolys_iff.1 h)
 
 /-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)` in the encoding of the
@@ -340,10 +343,10 @@ theorem not_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphOntoPigeonhole G).toDualBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K := fun h =>
-  not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ hK
+  not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hK
     (refutableInDegree_toDualBoolPolys_iff.1 h)
 
 /-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `PHP(G)` and `PCR`.** -/
@@ -352,9 +355,9 @@ theorem not_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphPigeonhole G).toPCRPolys 𝕜) K := fun h =>
-  not_refutableInDegree_graphPigeonhole hexp hmatch hs hξ hK
+  not_refutableInDegree_graphPigeonhole hexp hmatch hs hK
     (h.of_pcr fun _ hc => nodup_of_mem_graphPigeonhole hc)
 
 /-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)` and `PCR`.** -/
@@ -364,91 +367,10 @@ theorem not_refutableInDegree_graphOntoPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
     (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
+    (hs : 1 ≤ s) (hK : (K : ℝ) + 1 + ξ ≤ c * s / 2) :
     ¬ RefutableInDegree ((graphOntoPigeonhole G).toPCRPolys 𝕜) K := fun h =>
-  not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ hK
+  not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hK
     (h.of_pcr fun _ hc => nodup_of_mem_graphOntoPigeonhole hc)
-
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, as a lower bound.** Under the hypotheses of
-`not_refutableInDegree_graphPigeonhole`, every polynomial calculus refutation of `PHP(G)` has degree
-at least `D` when `D + ξ ≤ c s / 2`. -/
-theorem le_of_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {D e : ℕ}
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphPigeonhole G).toBoolPolys 𝕜 ++
-      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e := by
-  by_contra! hlt
-  refine not_refutableInDegree_graphPigeonhole hexp hmatch hs hξ (K := e) ?_ he
-  cast_linarith
-
-/-- The lower bound of `le_of_refutableInDegree_graphPigeonhole` for `PCR`. -/
-theorem le_of_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {D e : ℕ}
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphPigeonhole G).toPCRPolys 𝕜) e) : D ≤ e :=
-  le_of_refutableInDegree_graphPigeonhole hexp hmatch hs hξ hD
-    (he.of_pcr fun _ hc => nodup_of_mem_graphPigeonhole hc)
-
-/-- The lower bound of `not_refutableInDegree_graphOntoPigeonhole`. -/
-theorem le_of_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {D e : ℕ}
-    (hhole : ∀ w, ∃ u, G u w = true)
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphOntoPigeonhole G).toBoolPolys 𝕜 ++
-      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e := by
-  by_contra! hlt
-  refine not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ (K := e) ?_ he
-  cast_linarith
-
-/-- The lower bound of `not_refutableInDegree_graphOntoPigeonhole_pcr`. -/
-theorem le_of_refutableInDegree_graphOntoPigeonhole_pcr {s c ξ : ℝ} {D e : ℕ}
-    (hhole : ∀ w, ∃ u, G u w = true)
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphOntoPigeonhole G).toPCRPolys 𝕜) e) : D ≤ e :=
-  le_of_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ hD
-    (he.of_pcr fun _ hc => nodup_of_mem_graphOntoPigeonhole hc)
-
-/-- The lower bound of `not_refutableInDegree_graphPigeonhole_dual`: every polynomial calculus
-refutation of `PHP(G)` in the encoding of the source has degree at least `D` when
-`D + ξ ≤ c s / 2` (one degree weaker than the source's bound, as there). -/
-theorem le_of_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {D e : ℕ}
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphPigeonhole G).toDualBoolPolys 𝕜 ++
-      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e :=
-  le_of_refutableInDegree_graphPigeonhole hexp hmatch hs hξ hD
-    (refutableInDegree_toDualBoolPolys_iff.1 he)
-
-/-- The lower bound of `not_refutableInDegree_graphOntoPigeonhole_dual`: every polynomial calculus
-refutation of `Onto-PHP(G)` in the encoding of the source has degree at least `D` when
-`D + ξ ≤ c s / 2` (one degree weaker than the source's bound, as there). -/
-theorem le_of_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {D e : ℕ}
-    (hhole : ∀ w, ∃ u, G u w = true)
-    (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
-    (hmatch : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
-      ∃ f : Fin m → Fin n, (∀ u ∈ J, G u (f u) = true) ∧ Set.InjOn f J)
-    (hs : 1 ≤ s) (hξ : 0 ≤ ξ) (hD : (D : ℝ) + ξ ≤ c * s / 2)
-    (he : RefutableInDegree ((graphOntoPigeonhole G).toDualBoolPolys 𝕜 ++
-      boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) e) : D ≤ e :=
-  le_of_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hξ hD
-    (refutableInDegree_toDualBoolPolys_iff.1 he)
 
 end Degree
 
@@ -497,59 +419,186 @@ private theorem card_common_holes_le (u v : Fin (2 ^ 64)) (huv : u ≠ v) :
   (card_le_card_of_injOn holeVertex (fun w hw => by simpa [cubeGraph_iff] using hw)
     holeVertex_injective.injOn).trans (card_common_adj_le 64 u v huv)
 
-/-- Every set of at most five pigeons has at least as many neighbouring holes (Hall's condition). -/
-private theorem card_le_card_neighbors (T : Finset (Fin (2 ^ 64))) (hT : #T ≤ 5) :
-    #T ≤ #(neighbors (fun u w => cubeGraph u w = true) T) := by
+/-- Every nonempty set of at most sixteen pigeons of the hypercube has more neighbouring holes than
+pigeons. -/
+private theorem card_succ_le_card_neighbors (T : Finset (Fin (2 ^ 64))) (hT : #T ≤ 16)
+    (hne : T.Nonempty) : #T + 1 ≤ #(neighbors (fun u w => cubeGraph u w = true) T) := by
   have h := le_card_neighbors_of_card_common_le (G := fun u w => cubeGraph u w = true)
     (δ := 63) (t := 2) (fun u => le_card_holes u) (fun u v huv => card_common_holes_le u v huv) T
+  have h0 : 0 < #T := Finset.card_pos.2 hne
   generalize #T = k at *
   generalize #(neighbors (fun u w => cubeGraph u w = true) T) = N at *
   interval_cases k <;> omega
 
-/-- **A checked instance of Theorem 5.4 with all inputs available.** The pigeons are the `2 ^ 64`
-vertices of the hypercube `graph 64` and the holes are the other `2 ^ 64 - 1` vertices, so there is
-one pigeon too many and `Onto-PHP` of the graph is unsatisfiable. Every pigeon has `63` or `64`
-holes and two pigeons have at most two common holes, so every set `J` of at most `5` pigeons has at
-least `(2·63 - 2·4 - 64) |J| = 54 |J|` boundary holes (`le_card_uniqueNeighbors_of_card_common_le`)
-and can be matched (Hall's theorem, from `le_card_neighbors_of_card_common_le`). For `s = 5`,
-`c = 54`, `ξ = 0` and `K = 64` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`65 ≤ 135`), and `K`
-is the width of the pigeon and onto clauses, so no input is excluded by its degree: over `ZMod 2`,
-in the encoding of the source, no polynomial calculus refutation of the formula has degree at
-most `64`. -/
-example : ¬ RefutableInDegree ((graphOntoPigeonhole cubeGraph).toDualBoolPolys (ZMod 2) ++
-    boolAxioms {e : Fin (2 ^ 64) × Fin (2 ^ 64 - 1) // cubeGraph e.1 e.2 = true} (ZMod 2)) 64 := by
-  refine not_refutableInDegree_graphOntoPigeonhole_dual (s := 5) (c := 54) (ξ := 0) (K := 64)
-    (fun w => ?_) (fun J hJ => ?_) (fun J hJ => ?_) (by norm_num) le_rfl (by norm_num)
-  · exact ⟨flipBit 64 (holeVertex w) ⟨0, by norm_num⟩, cubeGraph_iff.2
-      ⟨⟨0, by norm_num⟩, (flipBit_flipBit 64 (holeVertex w) ⟨0, by norm_num⟩).symm⟩⟩
-  · have hJ' : #J ≤ 5 := by exact_mod_cast hJ
-    have h := le_card_uniqueNeighbors_of_card_common_le
-      (G := fun u w => cubeGraph u w = true) (c := 64) (δ := 63) (t := 2) (k := 5)
-      (fun u => card_holes_le u) (fun u => le_card_holes u)
-      (fun u v huv => card_common_holes_le u v huv) hJ'
-    push_cast at h
-    exact (le_of_eq (by norm_num)).trans (h.trans (add_zero _).ge)
-  · classical
-    have hJ' : #J ≤ 5 := by exact_mod_cast hJ
-    obtain ⟨f, hf, hmem⟩ := (Finset.all_card_le_biUnion_card_iff_exists_injective
-      (fun u : J => univ.filter fun w => cubeGraph u w = true)).1 fun S => by
-      refine (card_le_card_neighbors (S.map (Function.Embedding.subtype _))
-        ((card_map _).trans_le ((card_le_univ S).trans (by simpa using hJ')))).trans' ?_ |>.trans
-        (card_le_card fun w hw => ?_)
-      · simp
-      · obtain ⟨i, hi, hiw⟩ := mem_neighbors.1 hw
-        obtain ⟨a, ha, rfl⟩ := mem_map.1 hi
-        exact mem_biUnion.2 ⟨a, ha, mem_filter.2 ⟨mem_univ _, hiw⟩⟩
-    refine ⟨fun u => if h : u ∈ J then f ⟨u, h⟩ else ⟨0, by norm_num⟩, fun u hu => ?_,
-      fun a ha b hb hab => ?_⟩
-    · simpa [hu] using (mem_filter.1 (hmem ⟨u, hu⟩)).2
-    · have ha' : a ∈ J := ha
-      have hb' : b ∈ J := hb
-      simp only [ha', hb', dite_true] at hab
-      exact congrArg Subtype.val (hf hab)
+/-- The vertex of the hypercube of a pigeon: the pigeons are the `2 ^ 64` vertices and one more,
+the last pigeon, which is a twin of the vertex `0`. -/
+private def vertexOf (u : Fin (2 ^ 64 + 1)) : Fin (2 ^ 64) :=
+  if h : u.val < 2 ^ 64 then ⟨u.val, h⟩ else ⟨0, Nat.two_pow_pos 64⟩
 
-example : ¬ (graphOntoPigeonhole cubeGraph).Satisfiable :=
-  not_satisfiable_graphOntoPigeonhole cubeGraph (by norm_num)
+/-- The pigeon of a vertex of the hypercube. -/
+private def pigeonOf (v : Fin (2 ^ 64)) : Fin (2 ^ 64 + 1) := Fin.castSucc v
+
+/-- The graph of the twin example: a pigeon is adjacent to the holes of its vertex, so the last
+pigeon and the pigeon of the vertex `0` have the same holes. -/
+private def twinGraph (u : Fin (2 ^ 64 + 1)) (w : Fin (2 ^ 64 - 1)) : Bool :=
+  cubeGraph (vertexOf u) w
+
+private theorem vertexOf_val_of_lt {u : Fin (2 ^ 64 + 1)} (h : u.val < 2 ^ 64) :
+    (vertexOf u).val = u.val := by
+  rw [vertexOf]
+  split_ifs
+  rfl
+
+private theorem vertexOf_val_of_not_lt {u : Fin (2 ^ 64 + 1)} (h : ¬ u.val < 2 ^ 64) :
+    (vertexOf u).val = 0 := by
+  rw [vertexOf]
+  split_ifs
+  rfl
+
+private theorem vertexOf_pigeonOf (v : Fin (2 ^ 64)) : vertexOf (pigeonOf v) = v :=
+  Fin.ext (vertexOf_val_of_lt v.isLt)
+
+private theorem vertexOf_last : vertexOf (Fin.last (2 ^ 64)) = ⟨0, Nat.two_pow_pos 64⟩ :=
+  Fin.ext (vertexOf_val_of_not_lt (by rw [Fin.val_last]; exact lt_irrefl _))
+
+private theorem eq_pigeonOf {u : Fin (2 ^ 64 + 1)} {v : Fin (2 ^ 64)} (hv : v.val ≠ 0)
+    (h : vertexOf u = v) : u = pigeonOf v := by
+  by_cases hu : u.val < 2 ^ 64
+  · refine Fin.ext ?_
+    have := vertexOf_val_of_lt hu
+    rw [h] at this
+    exact this.symm
+  · exact absurd (by have := vertexOf_val_of_not_lt hu; rwa [h] at this) hv
+
+/-- Only the vertex `0` has two pigeons, so a set of pigeons has at most one more pigeon than
+vertices. -/
+private theorem card_le_card_image_vertexOf (J : Finset (Fin (2 ^ 64 + 1))) :
+    #J ≤ #(J.image vertexOf) + 1 := by
+  have h1 : J.erase (Fin.last _) ⊆ (J.image vertexOf).image pigeonOf := fun u hu => by
+    obtain ⟨hne, huJ⟩ := mem_erase.1 hu
+    refine mem_image.2 ⟨vertexOf u, mem_image_of_mem _ huJ, Fin.ext ?_⟩
+    have : u.val < 2 ^ 64 := lt_of_le_of_ne (Nat.lt_succ_iff.1 u.isLt) fun h => hne (Fin.ext h)
+    exact vertexOf_val_of_lt this
+  have h2 := card_le_card h1
+  have h3 : #((J.image vertexOf).image pigeonOf) ≤ #(J.image vertexOf) := card_image_le
+  have h4 := pred_card_le_card_erase (s := J) (a := Fin.last (2 ^ 64))
+  omega
+
+private theorem twin_hole (w : Fin (2 ^ 64 - 1)) : ∃ u, twinGraph u w = true :=
+  ⟨pigeonOf (finFlip (holeVertex w) ⟨0, by norm_num⟩), by
+    simpa [twinGraph, vertexOf_pigeonOf] using cubeGraph_iff.2
+      ⟨⟨0, by norm_num⟩, (finFlip_finFlip (holeVertex w) ⟨0, by norm_num⟩).symm⟩⟩
+
+/-- Every set of at most sixteen pigeons has at least `32 |J| - 96` boundary holes: the vertices
+of `J` have at least `32` boundary holes each, and the twin pigeons may lose those of the vertex
+`0` (at most `64`) and count twice. -/
+private theorem twin_expansion (J : Finset (Fin (2 ^ 64 + 1))) (hJ : #J ≤ 16) :
+    32 * #J ≤ #(uniqueNeighbors (fun u w => twinGraph u w = true) J) + 96 := by
+  have hJ' : #(J.image vertexOf) ≤ 16 := card_image_le.trans hJ
+  have hU := le_card_uniqueNeighbors_of_card_common_le
+    (G := fun u w => cubeGraph u w = true) (c := 64) (δ := 63) (t := 2) (k := 16)
+    (fun u => card_holes_le u) (fun u => le_card_holes u)
+    (fun u v huv => card_common_holes_le u v huv) (S := J.image vertexOf) (by exact_mod_cast hJ')
+  have hU' : 32 * #(J.image vertexOf) ≤
+      #(uniqueNeighbors (fun u w => cubeGraph u w = true) (J.image vertexOf)) := by
+    have : (32 : ℝ) * #(J.image vertexOf) ≤
+        #(uniqueNeighbors (fun u w => cubeGraph u w = true) (J.image vertexOf)) := by
+      push_cast at hU
+      exact (le_of_eq (by norm_num)).trans hU
+    exact_mod_cast this
+  set N₀ : Finset (Fin (2 ^ 64 - 1)) :=
+    univ.filter fun w => cubeGraph ⟨0, Nat.two_pow_pos 64⟩ w = true with hN₀
+  have hsub : uniqueNeighbors (fun u w => cubeGraph u w = true) (J.image vertexOf) \ N₀ ⊆
+      uniqueNeighbors (fun u w => twinGraph u w = true) J := fun w hw => by
+    obtain ⟨hw1, hw2⟩ := mem_sdiff.1 hw
+    obtain ⟨v, hv, hvw, huniq⟩ := mem_uniqueNeighbors_iff.1 hw1
+    obtain ⟨u, hu, rfl⟩ := mem_image.1 hv
+    have hv0 : (vertexOf u).val ≠ 0 := fun h0 => hw2 (by
+      rw [hN₀, mem_filter]
+      exact ⟨mem_univ _, by
+        have : vertexOf u = ⟨0, Nat.two_pow_pos 64⟩ := Fin.ext h0
+        simpa [this] using hvw⟩)
+    refine mem_uniqueNeighbors_iff.2 ⟨u, hu, hvw, fun u' hu' hu'w => ?_⟩
+    have := huniq _ (mem_image_of_mem _ hu') hu'w
+    exact (eq_pigeonOf hv0 this).trans (eq_pigeonOf hv0 rfl).symm
+  have hN : #N₀ ≤ 64 := card_holes_le _
+  have h1 := le_card_sdiff N₀ (uniqueNeighbors (fun u w => cubeGraph u w = true) (J.image vertexOf))
+  have h2 := card_le_card hsub
+  have h3 := card_le_card_image_vertexOf J
+  omega
+
+/-- Every set of at most sixteen pigeons can be matched into the holes. -/
+private theorem twin_match (J : Finset (Fin (2 ^ 64 + 1))) (hJ : #J ≤ 16) :
+    ∃ f : Fin (2 ^ 64 + 1) → Fin (2 ^ 64 - 1), (∀ u ∈ J, twinGraph u (f u) = true) ∧
+      Set.InjOn f J := by
+  classical
+  obtain ⟨f, hf, hmem⟩ := (Finset.all_card_le_biUnion_card_iff_exists_injective
+    (fun u : J => univ.filter fun w => twinGraph u w = true)).1 fun S => by
+    rcases S.eq_empty_or_nonempty with rfl | hS
+    · simp
+    have hS16 : #S ≤ 16 := (card_le_univ S).trans (by simpa using hJ)
+    set S₂ : Finset (Fin (2 ^ 64 + 1)) := S.map (Function.Embedding.subtype _) with hS₂
+    have hT : S₂.image vertexOf = S.image fun u => vertexOf u.val := by
+      ext v
+      simp [hS₂]
+    have hc := card_le_card_image_vertexOf S₂
+    rw [hT, hS₂, card_map] at hc
+    have hTne : (S.image fun u => vertexOf u.val).Nonempty := (hS.image _)
+    have hTle : #(S.image fun u => vertexOf u.val) ≤ 16 := card_image_le.trans hS16
+    have h1 := card_succ_le_card_neighbors _ hTle hTne
+    refine (hc.trans h1).trans (card_le_card fun w hw => ?_)
+    obtain ⟨v, hv, hvw⟩ := mem_neighbors.1 hw
+    obtain ⟨u, hu, rfl⟩ := mem_image.1 hv
+    exact mem_biUnion.2 ⟨u, hu, mem_filter.2 ⟨mem_univ _, hvw⟩⟩
+  refine ⟨fun u => if h : u ∈ J then f ⟨u, h⟩ else ⟨0, by norm_num⟩, fun u hu => ?_,
+    fun a ha b hb hab => ?_⟩
+  · simpa [hu] using (mem_filter.1 (hmem ⟨u, hu⟩)).2
+  · have ha' : a ∈ J := ha
+    have hb' : b ∈ J := hb
+    simp only [ha', hb', dite_true] at hab
+    exact congrArg Subtype.val (hf hab)
+
+/-- **A checked instance of Theorem 5.4 with positive slack, at a degree above every clause
+width.** The pigeons are the `2 ^ 64` vertices of the hypercube `graph 64` and one more pigeon, a
+twin of the vertex `0`; the holes are the other `2 ^ 64 - 1` vertices, and a pigeon is adjacent to
+the holes next to its vertex. There are two pigeons too many, so `Onto-PHP` of the graph is
+unsatisfiable. Every vertex has `63` or `64` holes, every two vertices have at most two holes in
+common, and every nonempty set of at most `16` vertices has more holes than vertices, so every set
+of at most `16` pigeons can be matched into the holes (Hall's theorem) and has at least
+`32 |J| - 96` boundary holes (`le_card_uniqueNeighbors_of_card_common_le`). Positive slack is
+necessary: the two twin pigeons have the same holes, so that set of two has no boundary hole (see
+the example below) and `c |J| ≤ |∂J| + ξ` forces `ξ ≥ 2 c`. For `s = 16`, `c = 32`, `ξ = 96`
+and `K = 64` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`161 ≤ 256`), and every clause has at
+most `64` literals (the pigeon and onto clauses have the most), so no input clause is excluded by
+its width: over `ZMod 2`, in the encoding of the source, no polynomial calculus refutation of the
+formula has degree at most `64`. -/
+example : ¬ RefutableInDegree ((graphOntoPigeonhole twinGraph).toDualBoolPolys (ZMod 2) ++
+    boolAxioms {e : Fin (2 ^ 64 + 1) × Fin (2 ^ 64 - 1) // twinGraph e.1 e.2 = true}
+      (ZMod 2)) 64 :=
+  not_refutableInDegree_graphOntoPigeonhole_dual (s := 16) (c := 32) (ξ := 96) (K := 64)
+    twin_hole (fun J hJ => by exact_mod_cast twin_expansion J (by exact_mod_cast hJ))
+    (fun J hJ => twin_match J (by exact_mod_cast hJ)) (by norm_num) (by norm_num)
+
+/-- The twin pigeons have the same holes, so no hole is adjacent to exactly one of them: the set of
+the two has no boundary hole, which is why the example needs positive slack. -/
+example : uniqueNeighbors (fun u w => twinGraph u w = true)
+    ({pigeonOf ⟨0, Nat.two_pow_pos 64⟩, Fin.last (2 ^ 64)} : Finset (Fin (2 ^ 64 + 1))) = ∅ := by
+  refine eq_empty_of_forall_notMem fun w hw => ?_
+  obtain ⟨i, hi, hiw, huniq⟩ := mem_uniqueNeighbors_iff.1 hw
+  have hne : pigeonOf ⟨0, Nat.two_pow_pos 64⟩ ≠ Fin.last (2 ^ 64) := fun h => by
+    have := congrArg Fin.val h
+    rw [Fin.val_last] at this
+    exact (Nat.two_pow_pos 64).ne this
+  have hsame : twinGraph (Fin.last (2 ^ 64)) w =
+      twinGraph (pigeonOf ⟨0, Nat.two_pow_pos 64⟩) w := by
+    rw [twinGraph, twinGraph, vertexOf_last, vertexOf_pigeonOf]
+  rcases mem_insert.1 hi with rfl | hi'
+  · exact hne (huniq _ (mem_insert_of_mem (mem_singleton_self _)) (hsame.trans hiw)).symm
+  · obtain rfl := mem_singleton.1 hi'
+    exact hne (huniq _ (mem_insert_self _ _) (hsame.symm.trans hiw))
+
+example : ¬ (graphOntoPigeonhole twinGraph).Satisfiable :=
+  not_satisfiable_graphOntoPigeonhole twinGraph (by norm_num)
 
 end Examples
 

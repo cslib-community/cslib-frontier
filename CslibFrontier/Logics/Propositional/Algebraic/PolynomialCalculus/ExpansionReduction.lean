@@ -101,7 +101,12 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   slack a set of at most `s` left vertices may have an empty boundary, so the support of the empty
   set need not be empty; instead of `support_empty` the degree bound
   (`one_notMem_cubeDerivableModulo_slack`) assumes, as Theorem 4.11 does by satisfiability, that
-  `1` lies in the ideal of no set of at most `s` left clusters together with the background.
+  `1` lies in the ideal of no set of at most `s` left clusters together with the background. For
+  a finite set of variables over a field this is the same as the source's condition: if the
+  background and the axioms have no common zero on the cube, each point indicator is a multiple of
+  one of them, and the indicators add up to `1`; a common zero keeps `1` out (`one_notMem_ideal`).
+  `IsSlackExpander` is the numerical part of Definition 4.8; its respectfulness condition is the
+  separate hypothesis `IsRespectful`.
 * The coefficients lie in any field, as in [MiksaNordstrom2024]; the report works over `𝔽₂`. The
   admissible order is arbitrary (`Cslib.BitString.AdmissibleOrder`).
 * The graph is given, and each axiom of `F_u` depends only on variables all of whose clusters are
