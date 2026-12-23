@@ -31,6 +31,11 @@ keeping all remaining hypotheses intact) makes the conclusion strictly `False`.
   * Drop `hε1 : ε ≤ 1`: `convToInt_exponent_drop_eps_le_one` (`ε = 8`, `D = 1`, `n = 2`).
   * Drop `hD : 1 ≤ D`: `convToInt_exponent_drop_D_ge_one` (`ε = 1`, `D = -1`, `n = 1`).
   * Drop `hn : 1 ≤ n`: `convToInt_exponent_drop_n_ge_one` (`ε = 1`, `D = 1`, `n = 1 / 2`).
+* `Cslib.Algorithms.ThreeSum.RealToInt.realToConv_exponent_transfer`:
+  * Unscaled `β = 1 / 8` schedule fails `≤ n ^ 2` at `D = 5` for every `n > 1`:
+    `realToConv_unscaled_beta_fails_at_D_five`.
+  * Zero-slack `α = δ * γ / 2` schedule fails the `⌈1 / γ⌉₊` scale-level bound at `ε = 99 / 100`:
+    `realToConv_zero_slack_ceil_fails`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.linearHash_triple_eq_const_le`:
   * Drop `hp : p.Prime`: `linearHash_triple_drop_prime` (`p = 255`, `U = 51`, `m = 255`).
   * Drop `hU : 4 * U < p`: `linearHash_triple_drop_universe_bound` (`p = 53`, `U = 53`, `m = 53`).
@@ -201,6 +206,51 @@ theorem convToInt_exponent_drop_n_ge_one :
   have hlt : (1 / 2 : ℝ) ^ (2 - α) < (1 / 2 : ℝ) ^ ((13 : ℝ) / 10 + 1 / 8) :=
     Real.rpow_lt_rpow_of_exponent_gt (by norm_num) (by norm_num) (by norm_num [α])
   linarith
+
+/-- Necessity of scaling `β` by `1 / D` in `realToConv_exponent_transfer`: under the unscaled
+`ε = 1` schedule (`γ = 1 / 100`, `δ = 4 * γ`, `β = 1 / 8`, `g = n ^ (1 - δ / 2)`), the degree-`D`
+Lemma 3.9 / LLL work term `n ^ (3 * γ) * (g * g ^ (2 * β * D))` equals `n ^ (447 / 200)` at
+`D = 5`, strictly exceeding `n ^ 2` for every `n > 1`. -/
+theorem realToConv_unscaled_beta_fails_at_D_five {n : ℝ} (hn : 1 < n) :
+    let γ : ℝ := 1 / 100
+    let δ : ℝ := 4 * γ
+    let β : ℝ := 1 / 8
+    let g : ℝ := n ^ (1 - δ / 2)
+    ¬ (n ^ (3 * γ) * (g * g ^ (2 * β * (5 : ℝ))) ≤ n ^ (2 : ℝ)) := by
+  intro γ δ β g hle
+  have hn0 : 0 ≤ n := by linarith
+  have hn_pos : 0 < n := by linarith
+  have hLHS : n ^ (3 * γ) * (g * g ^ (2 * β * (5 : ℝ))) = n ^ ((447 : ℝ) / 200) := by
+    dsimp only [g, γ, δ, β]
+    rw [← Real.rpow_mul hn0]
+    conv_lhs =>
+      rhs
+      lhs
+      rw [← Real.rpow_one (n ^ (1 - 4 * (1 / 100 : ℝ) / 2))]
+    rw [← Real.rpow_mul hn0, ← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
+    congr 1
+    norm_num
+  rw [hLHS] at hle
+  have hexp := (Real.rpow_le_rpow_left_iff hn).mp hle
+  norm_num at hexp
+
+/-- Necessity of the `δ * γ / 4` slack in `realToConv_exponent_transfer`: at `ε = 99 / 100`,
+`γ = 99 / 10000`, `δ = 4 * γ`, integer scale-level count `L = ⌈1 / γ⌉₊ = 102` satisfies
+`δ / (2 * 102) < δ * γ / 2`, so the zero-slack target `α = δ * γ / 2` fails at `n = 2`. -/
+theorem realToConv_zero_slack_ceil_fails :
+    let γ : ℝ := (99 / 100 : ℝ) / 100
+    let δ : ℝ := 4 * γ
+    let α : ℝ := δ * γ / 2
+    ¬ ((2 : ℝ) ^ (2 - δ / (2 * (⌈1 / γ⌉₊ : ℝ))) ≤ (2 : ℝ) ^ (2 - α)) := by
+  intro γ δ α hle
+  have hceil : ⌈1 / γ⌉₊ = 102 := by
+    rw [Nat.ceil_eq_iff (by norm_num)]
+    dsimp only [γ]
+    norm_num
+  rw [hceil] at hle
+  have hexp := (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hle
+  dsimp only [α, δ, γ] at hexp
+  norm_num at hexp
 
 end ConvToInt
 
