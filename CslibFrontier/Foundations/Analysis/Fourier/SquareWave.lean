@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-public import Mathlib.NumberTheory.ZetaValues
+public import Mathlib.Topology.Algebra.InfiniteSum.Defs
+import Mathlib.NumberTheory.ZetaValues
 
 /-!
 # The Fourier coefficients of the square wave, and `∑ 1 / (2k+1)² = π² / 8`
@@ -17,8 +18,8 @@ public import Mathlib.NumberTheory.ZetaValues
 The **square wave** `Cslib.Fourier.squareWave` is `+1` on `[0, π]` and `-1` on `(π, 2π]`, one
 period of a `2π`-periodic `±1` wave. Its Fourier sine coefficients
 `b_n = (1/π) ∫₀^{2π} s(t) sin (n t) dt` (`Cslib.Fourier.squareWaveSinCoeff`) are
-`2 (1 - (-1)ⁿ) / (π n)`, that is `4 / (π n)` for odd `n` and `0` for even `n ≠ 0`, and all its
-cosine coefficients, the mean included, vanish. The sum of the squares of the odd reciprocals is
+`2 (1 - (-1)ⁿ) / (π n)` for `n ≠ 0`, that is `4 / (π n)` for odd `n` and `0` for even `n`, and all
+its cosine coefficients, the mean included, vanish. The sum of the squares of the odd reciprocals is
 `∑_{k ≥ 0} 1 / (2k+1)² = π² / 8`, from the Basel sum `hasSum_zeta_two` with the even terms
 `π² / 24` removed.
 
@@ -97,8 +98,10 @@ theorem squareWaveSinCoeff_odd (k : ℕ) :
   push_cast
   norm_num
 
-/-- The even sine coefficients vanish: `b_{2k} = 0` for `k ≠ 0`. -/
-theorem squareWaveSinCoeff_even {k : ℕ} (hk : k ≠ 0) : squareWaveSinCoeff (2 * k) = 0 := by
+/-- The even sine coefficients vanish: `b_{2k} = 0`. -/
+theorem squareWaveSinCoeff_even (k : ℕ) : squareWaveSinCoeff (2 * k) = 0 := by
+  rcases eq_or_ne k 0 with rfl | hk
+  · simp [squareWaveSinCoeff]
   rw [squareWaveSinCoeff_eq (by omega), pow_mul]
   norm_num
 

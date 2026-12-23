@@ -16,7 +16,7 @@ import Mathlib.Analysis.Real.Pi.Bounds
 An ideal hard-switching mixer multiplies its input by the `2π`-periodic extension of the
 local-oscillator square wave `s(t) = ±1` (`Cslib.Fourier.squareWave`, taking `+1` on `[0, π]` and
 `-1` on `(π, 2π]`). That periodic extension has Fourier sine coefficients `b_n`
-(`Cslib.Fourier.squareWaveSinCoeff`, with `b_n = 4 / (π n)` for odd `n` and `0` for even `n ≠ 0`)
+(`Cslib.Fourier.squareWaveSinCoeff`, with `b_n = 4 / (π n)` for odd `n` and `0` for even `n`)
 and vanishing cosine coefficients (`Cslib.Fourier.integral_squareWave_mul_cos`), so away from its
 jump discontinuities at integer multiples of `π` it is represented by the Fourier sine series
 `∑ b_n sin (n t)` (at the jumps, e.g. `t = 0`, every sine term vanishes while `squareWave 0 = 1`).
@@ -95,13 +95,13 @@ private example :
   have := pi_pos
   constructor <;> nlinarith
 
-/-- Even harmonics give no response: `b_{2k} = 0` for `k ≥ 1`, so the weight `(b_{2k} / b_1)²` is
+/-- Even harmonics give no response: `b_{2k} = 0`, so the weight `(b_{2k} / b_1)²` is
 `0`; there is also no feedthrough of the input at its own frequency, since the mean of the
 square wave vanishes. -/
-private example (k : ℕ) (hk : k ≠ 0) :
+private example (k : ℕ) :
     (squareWaveSinCoeff (2 * k) / squareWaveSinCoeff 1) ^ 2 = 0 ∧
       ∫ t in (0 : ℝ)..2 * π, squareWave t * cos ((0 : ℕ) * t) = 0 := by
-  rw [squareWaveSinCoeff_even hk]
+  rw [squareWaveSinCoeff_even k]
   exact ⟨by simp, integral_squareWave_mul_cos 0⟩
 
 end Cslib.Electrical
