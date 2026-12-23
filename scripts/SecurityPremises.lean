@@ -254,7 +254,7 @@ def isGenerated (n : Name) : Bool :=
   let n := privateToUserName n
   let s := last n
   n.isInternalDetail || n.hasMacroScopes || numbered "match_" s || numbered "proof_" s ||
-    numbered "eq_" s ||
+    numbered "eq_" s || numbered "congr_eq_" s ||
     ["eq_def", "eq_unfold", "injEq", "inj", "induct", "induct_unfolding", "mutual_induct",
       "fun_cases", "fun_cases_unfolding", "congr_simp", "sizeOf_spec"].contains s
 
@@ -1104,8 +1104,8 @@ partial def securityConclusion (env : Env) (kinds : List String) (fuel : Nat) (e
       | _, _ => false
 
 /-- The declaration that owns `c`: `c` itself, or, for a declaration that Lean generates under
-another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`), the nearest prefix of its name that Lean
-does not generate. -/
+another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`, `foo.match_1.congr_eq_1`), the nearest
+prefix of its name that Lean does not generate. -/
 partial def ownerOf (c : Name) : Name :=
   if isGenerated c && !c.getPrefix.isAnonymous then ownerOf c.getPrefix else c
 

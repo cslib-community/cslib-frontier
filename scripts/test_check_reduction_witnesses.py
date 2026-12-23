@@ -1304,6 +1304,106 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(self.verdicts["scoped"].definitions,
                          ((PREFIX + "wrappedStep", CONSUMERS_PATH),))
 
+    def test_instance_scoped_ignores_materialized_match_congr_eq_theorems(self) -> None:
+        # An importing module simplifying a match-using reduction materializes public
+        # `*.match_N.congr_eq_M` theorems in its own `.olean`. `ownerOf` must strip
+        # `.congr_eq_M` -> `.match_N` back to the owning reduction so those generated lemmas
+        # are neither reported as unpinned outside referrers nor scanned as user theorems.
+        base_mod = "CslibFrontier.Crypto.MatchBase"
+        consumer_mod = "CslibFrontier.Crypto.MatchConsumer"
+        prefix = "Cslib.Crypto.MatchFixture."
+        base_src = """module
+public import Init
+public section
+
+structure PFunctor.FreeM (α : Type) where
+  run : Nat → α
+
+namespace Cslib.Crypto.MatchFixture
+
+abbrev ProbComp := PFunctor.FreeM
+abbrev Adversary := Nat → ProbComp Bool
+
+def IsPPT (_A : Adversary) : Prop := True
+def Negligible (_f : Nat → Nat) : Prop := True
+def advantage (_A : Adversary) (n : Nat) : Nat := n
+def schemeAdvantage (_A : Adversary) (n : Nat) : Nat := n
+
+@[expose] def matchStep (opt : Option Adversary) (A : Adversary) : Adversary :=
+  match opt with
+  | some B => B
+  | none => A
+
+theorem matchStep_le (A : Adversary) (n : Nat) :
+    schemeAdvantage A n ≤ advantage (matchStep none A) n := Nat.le_refl _
+
+@[expose] def stepProgram (A : Adversary) : Adversary := fun k => A k
+theorem isPPT_stepProgram {A : Adversary} (_h : IsPPT A) : IsPPT (stepProgram A) := trivial
+theorem eval_matchStep (A : Adversary) : stepProgram A = matchStep none A := rfl
+theorem stepHeadline {A : Adversary} (h : IsPPT A) :
+    Negligible fun n => advantage (stepProgram A) n :=
+  (fun _ => trivial) (isPPT_stepProgram h)
+
+end Cslib.Crypto.MatchFixture
+"""
+        consumer_src = """module
+public import CslibFrontier.Crypto.MatchBase
+public section
+
+namespace Cslib.Crypto.MatchFixture
+
+theorem consumerSome (B A : Adversary) : matchStep (some B) A = B := by
+  simp [matchStep]
+
+theorem consumerNone (A : Adversary) : matchStep none A = A := by
+  simp [matchStep]
+
+end Cslib.Crypto.MatchFixture
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build = root / "build"
+            lean = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
+                    str(build)]
+            for mod, text in ((base_mod, base_src), (consumer_mod, consumer_src)):
+                src = root / "src" / c.csp.module_path(mod)
+                olean = (build / c.csp.module_path(mod)).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text, encoding="utf-8")
+                subprocess.run([*lean, f"--root={root / 'src'}", "-o", str(olean), str(src)],
+                               cwd=c.ROOT, check=True, capture_output=True)
+            consumer_oleans = list((build / "CslibFrontier/Crypto").glob("MatchConsumer.olean*"))
+            self.assertTrue(
+                any(b"congr_eq_1" in path.read_bytes() for path in consumer_oleans),
+                "expected Lean to materialize `matchStep.match_1.congr_eq_1` in MatchConsumer",
+            )
+            via = "\t".join([
+                "via", prefix + "matchStep", base_mod,
+                prefix + "stepProgram", prefix + "isPPT_stepProgram",
+                prefix + "eval_matchStep", base_mod, prefix + "stepHeadline",
+                "instance",
+                "concrete:" + prefix + "consumerNone",
+                "concrete:" + prefix + "consumerSome",
+            ])
+            cmd = ["lake", "env", "lean", "--run", c.csp.TOOL, str(build)]
+            red_out = subprocess.run(
+                [*cmd, "--reductions"], cwd=c.ROOT,
+                input="\n".join([base_mod, consumer_mod, via]) + "\n",
+                capture_output=True, text=True, check=True,
+            ).stdout
+            verdict = c.parse_checks(red_out)[prefix + "matchStep"]
+            self.assertEqual(verdict.problems, ())
+            self.assertEqual(set(verdict.referrers),
+                             {prefix + "consumerNone", prefix + "consumerSome"})
+            prem_out = subprocess.run(
+                cmd, cwd=c.ROOT, input=f"{base_mod}\n{consumer_mod}\n",
+                capture_output=True, text=True, check=True,
+            ).stdout
+            hits, summary = c.csp.parse(prem_out)
+            self.assertEqual(hits, {})
+            self.assertEqual(summary["theorems"], 6)
+
 
 class GapRatchetTests(unittest.TestCase):
     """Pure-Python/git tests for `--check-gap-ratchet` (no Lean build outputs needed)."""
