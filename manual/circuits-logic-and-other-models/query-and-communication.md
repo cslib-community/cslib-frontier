@@ -835,6 +835,8 @@ The [converse examples](https://github.com/cslib-community/cslib-frontier/blob/1
 
 Run `scripts/build.sh --wfail --iofail CslibFrontierTests.BinarySymmetricChannel CslibFrontierTests.BinarySymmetricChannelConverse CslibFrontierTests.BinarySymmetricChannelStrongConverse`.
 
+## Gaussian channels
+
 For a real channel with additive Gaussian noise and feedback, import
 `CslibFrontier.Probability.Coding.GaussianChannel`. The converse
 `Cslib.Probability.GaussianChannel.measureReal_jointLaw_mul_log_le` bounds the probability that a
@@ -842,6 +844,11 @@ decoder finds the message after `n` uses with mean input energy at most `n P`. I
 it does not say that the bound is attained. If the energy is limited in every run,
 `Cslib.Probability.GaussianChannel.measureReal_jointLaw_le_sqrt` shows that success is exponentially
 unlikely above a rate that is larger than the capacity.
+
+For outputs `H x + z` with a real matrix `H`, for instance a filter over a window, import
+`CslibFrontier.Probability.Coding.LinearGaussianChannel`. The same two bounds hold with a sum over
+the eigenvalues of `H Hᵀ`, and `Cslib.Probability.GaussianChannel.sum_levelCost_le_log_det` bounds
+that sum by a determinant. These theorems do not cover feedback.
 
 ## Known Limitations
 
