@@ -13,15 +13,15 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 /-!
 # Storage-Independent Types and Lemmas for Two-Pass Value Permutation
 
-Defines the storage-independent building blocks shared by both the word-aligned value-permutation
-layer (`Cslib.DataStructure.Dictionary.WordRAM.ValPerm`) and the sub-word bitstream value-routing
-layer (`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm`):
+Defines the storage-independent building blocks shared with the word-aligned value-permutation
+layer (`Cslib.DataStructure.Dictionary.WordRAM.ValPerm`) and extracted for upcoming sub-word
+bitstream value-routing modules under
+`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm` (`#5349`):
 
 * Partial-bijection conflict graph predicate `ValPermGraph` and forward-edge injectivity
   `ValPermGraph.next_inj`.
 * Pass 1 and Pass 2 loop state records `ValPerm.OpenPathState` (`3` words) and
   `ValPerm.CycleState` (`6` words) with their faithful `WordEncoding` instances.
-* Pointwise `Fin`-filter cardinality increment lemma `ValPerm.card_filter_insert_one`.
 
 ## Main definitions
 
@@ -38,9 +38,6 @@ layer (`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm`):
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ValPermGraph.next_inj`: injectivity of forward conflict
   edges on their defined domain.
-* `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.card_filter_insert_one`: setting one non-`1`
-  entry of a `Fin len → ℕ` flag function to `1` increases the `{i | _ = 1}` filter cardinality by
-  `1`.
 -/
 
 public section
@@ -109,27 +106,6 @@ word_enc_structure encCycleState : CycleState where
   saved : wordWords
 
 instance : WordEncoding CycleState := ⟨6, encCycleState⟩
-
-/-- Setting one non-`1` entry `p a ≠ 1` to `q a = 1` while keeping all other entries unchanged
-increases the cardinality of the `{i | _ = 1}` filter by `1`. -/
-theorem card_filter_insert_one {len : ℕ} (p q : Fin len → ℕ) (a : Fin len)
-    (hpa : p a ≠ 1) (hqa : q a = 1) (hother : ∀ i ≠ a, q i = p i) :
-    ((Finset.univ : Finset (Fin len)).filter fun i => q i = 1).card =
-      ((Finset.univ : Finset (Fin len)).filter fun i => p i = 1).card + 1 := by
-  have heq : (Finset.univ.filter fun i => q i = 1) =
-      insert a (Finset.univ.filter fun i => p i = 1) := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    by_cases hi : i = a
-    · subst hi
-      exact ⟨fun _ => Or.inl rfl, fun _ => hqa⟩
-    · exact ⟨fun h => Or.inr (by
-        rw [← hother i hi]
-        exact h), fun h => h.elim (fun h' => absurd h' hi) fun h' => by
-        rw [hother i hi, h']⟩
-  rw [heq, Finset.card_insert_of_notMem]
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact hpa
 
 end ValPerm
 

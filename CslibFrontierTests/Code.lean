@@ -8,6 +8,9 @@ import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
+import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
+import CslibFrontier.Foundations.Data.Code.CRC
+import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -18,10 +21,11 @@ import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.HardDecision
 import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedMuller
-import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Transmission
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
 import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
@@ -64,6 +68,9 @@ instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-! ### Systematic transmission -/
 
+private theorem orderOf_three_mod_seven : orderOf (3 : ZMod 7) = 6 :=
+  (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+
 open Cslib.Code.SystematicCyclic in
 /-- A nonbinary register distinguishes both the sign and the order of parity symbols. -/
 example :
@@ -92,41 +99,41 @@ example : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
   rw [ofFn_encodeTransmission _ _ (by decide)]
   decide +kernel
 
-open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+open Cslib.Code.BerlekampMasseyBCHForney in
 /-- Three parity symbols protect two data symbols and a leading zero.
 The first data symbol is corrupted. The decoder uses only the first two roots. -/
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
-  let g : (ZMod 7)[X] := (X - C 3) * (X - C 2) * (X - C 6)
-  have mon : g.Monic := ((monic_X_sub_C _).mul (monic_X_sub_C _)).mul (monic_X_sub_C _)
-  have deg : g.degree = ↑(3 : ℕ) := by
-    unfold g
-    rw [degree_mul, degree_mul, degree_X_sub_C, degree_X_sub_C, degree_X_sub_C]
-    norm_num
-  have roots : ∀ j < 3, eval ((3 : ZMod 7) ^ (1 + j)) g = 0 := by
-    intro j hj
-    simp only [g, eval_mul, eval_sub, eval_X, eval_C]
-    interval_cases j <;> decide
-  have ord : orderOf (3 : ZMod 7) = 6 :=
-    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
-  refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
-    ![1, 2] (by decide) ord.ge ?_
-  have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
-    funext i
-    fin_cases i <;>
-      simp only [g, mul_sub, coeff_sub, coeff_X, coeff_C, coeff_mul_X, coeff_mul_X_zero,
-        coeff_mul_C] <;> decide
-  rw [taps]
-  have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+  refine SystematicReedSolomon.bmForneyDecode_message orderOf_three_mod_seven.ge ![1, 2]
+    (by decide : 2 * 1 ≤ 3) (by decide) ?_
+  have enc : SystematicReedSolomon.encode 6 (3 : ZMod 7) 3 ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    rw [← taps, encodeTransmission_eq_iff ord mon deg roots _ (by decide)]
+    rw [SystematicReedSolomon.encode_eq_iff (Or.inr orderOf_three_mod_seven) _ (by decide)]
     refine ⟨?_, by decide, by decide⟩
     apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
       (by decide +kernel) (by decide +kernel) _).mpr
     decide +kernel
   rw [enc]
   decide +kernel
+
+-- The empty word imposes no order condition, even for the element of order one.
+example : SystematicReedSolomon.encode 0 (1 : ZMod 7) 0 ![] = ![] := by
+  rw [SystematicReedSolomon.encode_eq_iff (Or.inl rfl) _ le_rfl]
+  refine ⟨?_, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
+  rw [Subsingleton.elim (![] : Fin 0 → ZMod 7) 0]
+  exact Submodule.zero_mem _
+
+-- Seven positions exceed the period six. One erasure leaves an allowance of one
+-- error for the first candidate when the second matches all remaining positions.
+example (a b : Fin 1 → ZMod 7) (w : Fin 7 → ZMod 7)
+    (ha : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 a)).card ≤ 1)
+    (hb : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 b)).card = 0) :
+    a = b := by
+  apply SystematicReedSolomon.eq_of_errors_and_erasures (α := 3) (r := 2)
+    (by rw [orderOf_three_mod_seven]; decide) (by decide) (w := w) (E := {5})
+  rw [Finset.card_singleton, hb, Nat.add_zero]
+  exact Nat.add_le_add_left ha 1
 
 /-! ### Minimum distance -/
 
@@ -445,6 +452,47 @@ example :
   simp only [Fin.sum_univ_two, Equiv.refl_apply, RingHom.id_apply, one_mul, pow_one] at h
   exact (by decide : (2 : ZMod 5) ^ (0 : Fin 2).val + 2 ^ (1 : Fin 2).val ≠ 0) h
 
+/-! ### Cyclic redundancy checks -/
+
+/-- The octets of the ASCII string `123456789`, most significant bit first. -/
+private def digits : List Bool :=
+  (List.range 9).flatMap fun i => List.ofFn fun j : Fin 8 => (BitVec.ofNat 8 (0x31 + i)).getMsbD j
+
+-- Generator `X ^ 16 + X ^ 12 + X ^ 5 + 1` with three choices of starting state and mask. The
+-- values were computed independently by integer long division.
+example : (CRC.mk 0x1021#16 0 0).checksum digits = 0x31c3#16 := by decide +kernel
+example : (CRC.mk 0x1021#16 0xffff#16 0).checksum digits = 0x29b1#16 := by decide +kernel
+example : (CRC.mk 0x1021#16 0 0xffff#16).checksum digits = 0xce3c#16 := by decide +kernel
+
+/-- The CRC-32 of zlib reverses each octet and the check value. -/
+example :
+    ((CRC.mk 0x04c11db7#32 0xffffffff#32 0xffffffff#32).checksum
+      ((List.range 9).flatMap fun i =>
+        List.ofFn fun j : Fin 8 => (BitVec.ofNat 8 (0x31 + i)).getLsbD j)).reverse =
+      0xcbf43926#32 := by decide +kernel
+
+/-- A burst across the boundary between message and check field is rejected. -/
+example (m : List Bool) (r : BitVec 16)
+    (h : ∀ i, i ∉ Set.Ico m.length (m.length + 16) →
+      (CRC.frame (m ++ [true]) r)[i]? =
+        (CRC.frame (m ++ [false]) ((CRC.mk 0x1021#16 0 0).checksum (m ++ [false])))[i]?) :
+    (CRC.mk 0x1021#16 0 0).checksum (m ++ [true]) ≠ r := fun hr => by
+  have := CRC.eq_of_burst _ (by decide) (by simp) h hr
+  simp at this
+
+/-- Without a constant term in the generator, a changed message bit can go unnoticed. -/
+example : (CRC.mk 0#1 0 0).checksum [true] = (CRC.mk 0#1 0 0).checksum [false] := by decide
+
+/-- Detection needs equal lengths: one appended zero can go unnoticed. -/
+example : CRC.frame [false] ((CRC.mk 1#1 0 0).checksum [false]) =
+    CRC.frame [] ((CRC.mk 1#1 0 0).checksum []) ++ [false] := by decide
+
+/-- One more bit than the width is too long a burst. For width one both `[false, false]` and
+`[true, true]` pass, and they differ in two bits. -/
+example :
+    CRC.frame [false] ((CRC.mk 1#1 0 0).checksum [false]) = [false, false] ∧
+      CRC.frame [true] ((CRC.mk 1#1 0 0).checksum [true]) = [true, true] := by decide
+
 /-! ### Weighted parity checks -/
 
 private def nonzero5 : Fin 4 → ZMod 5 := ![1, 2, 3, 4]
@@ -704,7 +752,86 @@ run_cmd do
   unless q.decodeConcatVectorAt loc inner dec 1 (concat inner ![0, 6, 5]) = some ![1] do
     throwError "expected correction of the first block"
 
+-- The systematic word checked above loses its leading zero and last parity symbol.
+private def shortened : ReedSolomonLayout 6 2 4 := ⟨3, by decide, by decide, by decide⟩
+private def powers (i : Fin 6) : ZMod 7 := 3 ^ i.rev.val
+
+example :
+    shortened.project (SystematicReedSolomon.encode 6 (3 : ZMod 7) shortened.parity ![1, 2]) =
+      ![1, 2, 5, 5] := by
+  rw [← shortened.encodeVectorAt_eq_project_encode (α := 3)
+    (by rw [orderOf_three_mod_seven]; decide)]
+  decide +kernel
+
+private def single (a : ZMod 7) (_ : Fin 1) := a
+
+private theorem single_distance (a b : ZMod 7) (h : a ≠ b) :
+    1 ≤ hammingDist (single a) (single b) := by
+  simp [single, hammingDist, h]
+
+private theorem single_nearest : Cslib.BitString.IsNearestDecoder single (fun w => w 0) := by
+  intro w a
+  have hw : single (w 0) = w := funext fun i => congrArg w (Subsingleton.elim _ i)
+  rw [hw, hammingDist_self]
+  exact Nat.zero_le _
+
+-- Seven positions repeat a locator, but the three active positions are distinct.
+private def padded : ReedSolomonLayout 7 1 3 := ⟨2, by decide, by decide, by decide⟩
+
+private theorem padded_encode (m : Fin 1 → ZMod 7) :
+    (padded.encodeVectorAt (fun i => 3 ^ i.rev.val) m).get =
+      padded.project (SystematicReedSolomon.encode 7 3 padded.parity m) :=
+  padded.encodeVectorAt_eq_project_encode (α := 3) (by rw [orderOf_three_mod_seven]; decide) m
+
+-- One error in the last position. The mathematical search omits the known zero prefix.
+example : padded.decodeConcat 3 single (fun w => w 0) 1 (concat single ![0, 0, 1]) =
+    some ![0] := by
+  rw [padded.decodeConcat_eq_some_iff (by rw [orderOf_three_mod_seven]; decide)
+    single_distance single_nearest, ← padded_encode]
+  decide +kernel
+
+-- The vector search sees the same locator twice and fails on that input.
+run_cmd do
+  unless padded.decodeConcatVectorAt (fun i => 3 ^ i.rev.val) single (fun w => w 0) 1
+      (concat single ![0, 0, 1]) = none do
+    throwError "expected rejection with a repeated locator"
+
+-- With all positions in one period the two threshold decoders agree even outside the radius.
+example (y : Fin 4 × Fin 1 → ZMod 7) :
+    shortened.decodeConcatVectorAt powers single (fun w => w 0) 1 y =
+      shortened.decodeConcat 3 single (fun w => w 0) 1 y :=
+  shortened.decodeConcatVectorAt_eq_decodeConcat orderOf_three_mod_seven.ge
+    single_distance single_nearest y
+
 end ShortenedLayout
+
+namespace ConsecutiveRoots
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+private def c : Fin 3 → ZMod 5 := fun i => if i.val = 2 then 1 else 2
+private def rx : Fin 3 → ZMod 5 := fun i => if i.val = 1 then 4 else c i.rev
+
+/-- The nonzero polynomial has roots 1 and 2. Its three coefficients are transmitted
+in descending order, with a single error in the middle. The locator period is four. -/
+example : bmForneyDecode (fun i : Fin 3 => (2 : ZMod 5) ^ i.rev.val) 0 1 rx =
+    fun i : Fin 3 => c i.rev := by
+  have hn : orderOf (2 : ZMod 5) = 4 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+  have roots : ∀ j < 2 * 1, eval₂ (RingHom.id (ZMod 5)) ((2 : ZMod 5) ^ (0 + j))
+      (wordToPolyF c) = 0 := by
+    simp only [wordToPolyF, eval₂_finsetSum, eval₂_monomial, RingHom.id_apply]
+    decide
+  exact bmForneyDecode_eq_of_mem_cyclicCodeOfGen_of_hammingDist_le
+    (RingHom.id _) Fin.revPerm (show 3 ≤ orderOf (2 : ZMod 5) by rw [hn]; decide)
+    (b := 0) (t := 1) (c := c) roots
+    ((mem_cyclicCodeOfGen_iff _ _).mpr dvd_rfl) (rx := rx) (by decide)
+
+/-- Empty words need no positive period. -/
+example : Function.Injective (fun i : Fin 0 => (1 : ℕ) ^ i.val) :=
+  IsPrimitiveRootOfOrder.injective_pow_fin (N := 0) ⟨pow_zero _, by simp⟩ le_rfl
+
+end ConsecutiveRoots
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
 
@@ -761,6 +888,16 @@ example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 7) (by de
 -- With only two repetitions, the word 01 is one flip from both encodings.
 example : ∀ m : BitVec 1, weight (equivBitVec.symm
     (1#(1 + Nat.log2 3) ^^^ encode (by decide : 3 ≠ 0) m)) = 1 := by decide +kernel
+
+-- In the repetition code, removing 001 from 110 recovers the all-ones word.
+example :
+    let w := 6#(1 + Nat.log2 7) ^^^ 1#(1 + Nat.log2 7)
+    encode (by decide : 7 ≠ 0) (w.extractLsb' (Nat.log2 7) 1) = w :=
+  (syndrome_eq_iff_encode_extract (k := 1) (by decide : 7 ≠ 0) 6 1).mp (by decide +kernel)
+
+-- With generator 1 every word is systematic, including at message width zero.
+example : encode (by decide : 1 ≠ 0) ((0#0 ^^^ 0#0).extractLsb' 0 0) = 0#0 ^^^ 0#0 :=
+  (syndrome_eq_iff_encode_extract (k := 0) (by decide : 1 ≠ 0) 0 0).mp rfl
 
 end BinaryPolynomial
 

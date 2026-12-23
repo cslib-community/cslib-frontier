@@ -65,7 +65,7 @@ theorem signals_current (family : PublicControl.Family) (alu : ExactArithmetic.F
     (signals family alu w p s x).current = s := rfl
 
 /-- The tapped packet and arithmetic outputs recover the complete compiled tick event. -/
-private theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
     let z := signals family alu w p s x
     z.action.event z.current (if z.fault then .fault else
@@ -78,7 +78,6 @@ private theorem signals_event (family : PublicControl.Family) (alu : ExactArithm
     split <;> rfl
   simp only [signals, tap, compiledEvent, outputEvent, hw]
   rfl
-
 
 /-- The decoded successor of the tapped signals is the successor of the compiled event. -/
 theorem signals_successor (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -122,11 +121,15 @@ theorem checks_iff (f : Family) {r : ℕ} (k : ℕ) (z : Signals r) (h : z.FitsB
       simpa [Signals.row, Nat.mod_eq_of_lt (h.2 c)] using ((hword c).mp (hg c)).symm,
     fun hy c => (hword c).mpr <| by simp [hy, Signals.row, Nat.mod_eq_of_lt (h.2 c)]⟩
 
+/-- Interpret the PC and register lanes of a guessed row as running inputs to the datapath. -/
+@[expose] def candidate {r k : ℕ} (y : Column r → Fin (2 ^ k)) : Registers r :=
+  ⟨(y .value).val, fun i => (y (.reg i)).val⟩
+
 /-- Interpret guessed words as the predecessor of the following physical comparison. -/
 @[expose] def readRow {r k : ℕ}
     (y : Column r → Fin (2 ^ k)) : Option (Result r) :=
   match (y .status).val with
-  | 0 => some (.next ⟨(y .value).val, fun i => (y (.reg i)).val⟩)
+  | 0 => some (.next (candidate y))
   | 1 => some (.halt (y .value).val)
   | 2 => some .fault
   | _ => none
@@ -137,7 +140,7 @@ theorem read_computed {r k : ℕ} (z : Signals r)
     readRow (z.row k) = z.successor := by
   have hv (c : Column r) : (z.row k c).val = c.observe z.successor := by
     simp [Signals.row, Nat.mod_eq_of_lt (h c)]
-  unfold readRow
+  unfold readRow candidate
   simp only [hv]
   cases z.successor with
   | none => rfl

@@ -7,23 +7,23 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PartitionLimit
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
-import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 
 /-!
 # Tests for the local learning coefficient and regular minima
 
-Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular` and
-`LearningCoefficient.Submersion`:
+Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
+`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder` and
+`LearningCoefficient.PartitionLimit`:
+* tied and distinct monomial exponents give different multiplicities and partition constants;
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -161,6 +161,127 @@ example :
     · simp [h, EReal.coe_inv]
     · have hp := hi.2
       norm_num [h] at hp
+
+-- Unequal weights are essential here. Equal quadratic weights would give 1.
+example : learningCoeff (fun x : Fin 2 → ℝ => x 0 ^ 2 + x 1 ^ 4) 0 =
+    ((3 / 4 : ℝ) : EReal) := by
+  have hp (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
+    by_cases h : x 0 = 0
+    · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
+      positivity
+    · positivity
+  rw [learningCoeff_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
+    (by norm_num) (by fun_prop) hp]
+  · norm_num [Fin.sum_univ_two]
+  · intro t ht x
+    norm_num [Real.rpow_ofNat]
+    ring
+
+private theorem norm_sq_dilation {ι : Type*} [Fintype ι] (t : ℝ) (ht : 0 < t) (x : ι → ℝ) :
+    ‖fun i => t ^ (1 : ℝ) * x i‖ ^ 2 = t ^ (2 : ℝ) * ‖x‖ ^ 2 := by
+  simp only [Real.rpow_one, Real.rpow_ofNat]
+  change ‖t • x‖ ^ 2 = _
+  rw [norm_smul, Real.norm_eq_abs, abs_of_pos ht, mul_pow]
+
+private theorem coeff_norm_sq (ι : Type*) [Fintype ι] :
+    learningCoeff (fun x : ι → ℝ => ‖x‖ ^ 2) 0 = ((Fintype.card ι / 2 : ℝ) : EReal) := by
+  simpa using learningCoeff_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
+    (wt := fun _ => 1) zero_lt_two (by fun_prop)
+    (fun x hx => by positivity) norm_sq_dilation
+
+example : learningCoeff (fun x : Fin 0 → ℝ => ‖x‖ ^ 2) 0 = 0 := by
+  rw [coeff_norm_sq]
+  simp
+
+example : learningCoeff (fun p : (Fin 1 → ℝ) × (Fin 1 → ℝ) => ‖p.1‖ ^ 2 * ‖p.2‖ ^ 2)
+    (0, 0) = ((1 / 2 : ℝ) : EReal) := by
+  rw [learningCoeff_mul_separate (K := fun x : Fin 1 → ℝ => ‖x‖ ^ 2)
+    (L := fun y : Fin 1 → ℝ => ‖y‖ ^ 2) (fun _ h => Metric.measure_ball_pos _ _ h)
+    (fun _ h => Metric.measure_ball_pos _ _ h) zero_lt_one
+    (Eventually.of_forall fun _ => sq_nonneg _), coeff_norm_sq, min_self]
+  simp
+
+example {ι : Type*} [Fintype ι] {r : ℝ} (hr : 0 < r) :
+    liminf (fun n : ℝ => (partitionIntegral (fun x : ι → ℝ => ‖x‖ ^ 2) 0 r n).log /
+      (Real.log n⁻¹ : EReal)) atTop = ((Fintype.card ι / 2 : ℝ) : EReal) := by
+  have hm : Measurable (fun x : ι → ℝ => ‖x‖ ^ 2) := by fun_prop
+  rw [liminf_log_partitionIntegral_eq_volumeExponent hm.aemeasurable
+    (Eventually.of_forall fun _ => sq_nonneg _) measure_ball_lt_top.ne, volumeExponent_eq]
+  simpa using (tendsto_log_sublevelVolume_of_weightedHomogeneous
+    (f := fun x : ι → ℝ => ‖x‖ ^ 2) (wt := fun _ => 1) zero_lt_two (by fun_prop)
+    (fun x hx => by positivity) norm_sq_dilation hr).liminf_eq
+
+-- The regular first factor gives equality for a second loss with no limit assumption.
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
+    [IsLocallyFiniteMeasure (volume : Measure E)] [SFinite (volume : Measure E)]
+    {L : E → ℝ} {v : E} (hL : ∀ᶠ y in 𝓝 v, 0 ≤ L y) :
+    learningCoeff (fun p : (Fin 2 → ℝ) × E => ‖p.1‖ ^ 2 + L p.2) (0, v) =
+      1 + learningCoeff L v := by
+  rw [learningCoeff_add_separate (K := fun x : Fin 2 → ℝ => ‖x‖ ^ 2)
+    (Eventually.of_forall fun _ => sq_nonneg _) hL, coeff_norm_sq]
+  · norm_num
+  apply Eventually.frequently
+  filter_upwards [self_mem_nhdsWithin] with r hr
+  have ht := tendsto_log_sublevelVolume_of_weightedHomogeneous
+    (f := fun x : Fin 2 → ℝ => ‖x‖ ^ 2) (wt := fun _ => 1)
+    zero_lt_two (by fun_prop) (fun x hx => by positivity)
+    norm_sq_dilation hr
+  rw [volumeExponent_eq, ht.liminf_eq]
+  exact ht
+
+private theorem tied_order : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 (2⁻¹) 2 := by
+  have h := hasVolumeOrder_absMonomial (a := fun _ : Fin 2 => 2)
+    (fun _ => by norm_num) (l := 2⁻¹) ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; exact le_rfl⟩
+  simpa using h
+
+example : HasVolumeOrder (absMonomial ![(2 : ℝ), 1]) 0 (2⁻¹) 1 := by
+  have h := hasVolumeOrder_absMonomial (a := ![(2 : ℝ), 1])
+    (by intro i; fin_cases i <;> norm_num) (l := 2⁻¹)
+    ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; fin_cases i <;> norm_num⟩
+  have he : ({i : Fin 2 | (![(2 : ℝ), 1] i)⁻¹ = (2 : ℝ)⁻¹} : Finset (Fin 2)) =
+      ({0} : Finset (Fin 2)) := by
+    ext i
+    fin_cases i <;> norm_num
+  rw [he] at h
+  exact h
+
+example {l : ℝ} {m : ℕ} (h : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 l m) :
+    l = 2⁻¹ ∧ m = 2 :=
+  h.unique tied_order
+
+open scoped Real
+
+example :
+    Tendsto (fun n : ℝ => n ^ (2⁻¹ : ℝ) *
+      (partitionIntegral (absMonomial (fun _ : Fin 2 => 2)) 0 1 n).toReal / Real.log n)
+      atTop (𝓝 (Real.sqrt π)) := by
+  have h := tendsto_absMonomial_partitionIntegral (a := fun _ : Fin 2 => 2)
+    (fun _ => by norm_num) (l := 2⁻¹) ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; exact le_rfl⟩
+    (r := 1) (by norm_num)
+  have hg := Real.Gamma_add_one (show (2 : ℝ)⁻¹ ≠ 0 by norm_num)
+  rw [show (2 : ℝ)⁻¹ = 1 / 2 by norm_num, Real.Gamma_one_half_eq] at hg
+  norm_num at h hg ⊢
+  rw [hg] at h
+  convert h using 2
+  ring
+
+example :
+    Tendsto (fun n : ℝ => n ^ (2⁻¹ : ℝ) *
+      (partitionIntegral (absMonomial ![(2 : ℝ), 1]) 0 1 n).toReal)
+      atTop (𝓝 (4 * Real.sqrt π)) := by
+  have h := tendsto_absMonomial_partitionIntegral (a := ![(2 : ℝ), 1])
+    (by intro i; fin_cases i <;> norm_num) (l := 2⁻¹)
+    ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; fin_cases i <;> norm_num⟩ (r := 1) (by norm_num)
+  have he : ({i : Fin 2 | (![(2 : ℝ), 1] i)⁻¹ = (2 : ℝ)⁻¹} : Finset (Fin 2)) = {0} := by
+    ext i
+    fin_cases i <;> norm_num
+  have hg := Real.Gamma_add_one (show (2 : ℝ)⁻¹ ≠ 0 by norm_num)
+  rw [show (2 : ℝ)⁻¹ = 1 / 2 by norm_num, Real.Gamma_one_half_eq] at hg
+  rw [he] at h
+  norm_num [Fin.prod_univ_two, Finset.prod_filter] at h hg ⊢
+  rw [hg] at h
+  convert h using 2
+  ring
 
 end CslibFrontierTests.LearningCoefficient
 

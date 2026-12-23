@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Common
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -1193,10 +1193,8 @@ private theorem mode1_doneCard_step {e : CyclePermEnv} {s s₂ : Memory.State} {
       readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
       readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) :
     doneCard e s₂.mem = doneCard e s.mem + 1 :=
-  WordRAM.ValPerm.card_filter_insert_one
-    (fun j : Fin e.len => readItemDone e.buf s.mem (e.lo + j.val))
-    (fun j : Fin e.len => readItemDone e.buf s₂.mem (e.lo + j.val))
-    cur (hd_cur ▸ Nat.zero_ne_one) hdone_cur (mode1_done_ne hne_cur)
+  Cslib.ForMathlib.Finset.card_filter_insert_of_off Finset.univ (Finset.mem_univ cur)
+    (hd_cur ▸ Nat.zero_ne_one) hdone_cur fun j _ hj => by rw [mode1_done_ne hne_cur j hj]
 
 private theorem mode1_close_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s s₂ : Memory.State}

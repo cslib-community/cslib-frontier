@@ -19,6 +19,7 @@ empty tape. Each choice has exactly one accepted encoding.
 ## Main results
 
 * `PayloadCodec.ofIndex_read_eq_some` characterizes the decoder by all eight words per row.
+* `PayloadCodec.ofIndex_read_comp` transports acceptance along demand-preserving row maps.
 * `SelectionDecoder.pair` uses the decoded prefix to choose a suffix decoder.
 * `PayloadCodec.append` splits the tape at its prescribed row boundary.
 -/
@@ -83,6 +84,46 @@ theorem ofIndex_read_eq_some {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
     (t : PayloadTape n) (child : I) :
     (ofIndex idx).read t = some child ↔ ∀ i, (idx.rows child i).val = t i :=
   ((ofIndex idx).correct child t).trans funext_iff
+
+/-- A complete payload decodes exactly when every numbered row is legal. -/
+theorem ofIndex_read_isSome_iff {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
+    (idx : S.GuessIndex n I) (t : PayloadTape n) :
+    ((ofIndex idx).read t).isSome ↔ ∀ i,
+      LegalPayload S.rate.num.toNat (-S.rate.num).toNat S.rate.den S.allowance
+        (SixPartyLayout.gridCopies (idx.demand i) S.resolution S.power) S.power
+        (S.shape (idx.direction i)).bound (idx.demand i) (t i) := by
+  rw [Option.isSome_iff_exists]
+  constructor
+  · rintro ⟨child, hit⟩ i
+    rw [← (ofIndex_read_eq_some idx t child).mp hit i]
+    exact (idx.rows child i).property
+  · intro ok
+    let rows := fun i => (⟨t i, ok i⟩ : {v // LegalPayload _ _ _ _ _ _ _ _ v})
+    exact ⟨idx.rows.symm rows, (ofIndex_read_eq_some idx t _).mpr fun i =>
+      congrArg (fun u => (u i).val) (idx.rows.apply_symm_apply rows)⟩
+
+/-- Pull an accepted tape back along a map preserving each row's demands.
+The selected child has the corresponding supply words, even if the map
+repeats or omits rows. -/
+theorem ofIndex_read_comp {K : Type*} {I J : Type} {S : ShrinkGrid K} {m n : ℕ}
+    (idx : S.GuessIndex m I) (idx' : S.GuessIndex n J) (σ : Fin n → Fin m)
+    (hd : ∀ i, idx'.demand i = idx.demand (σ i)) {t : PayloadTape m} {k : I}
+    (h : (ofIndex idx).read t = some k) :
+    ∃ k', (ofIndex idx').read (t ∘ σ) = some k' ∧
+      ∀ i, (idx'.rows k' i).val = (idx.rows k (σ i)).val := by
+  have accepted := (ofIndex_read_isSome_iff idx t).mp (Option.isSome_iff_exists.mpr ⟨k, h⟩)
+  have valid : ((ofIndex idx').read (t ∘ σ)).isSome := by
+    rw [ofIndex_read_isSome_iff]
+    intro i
+    have dir : idx'.direction i = idx.direction (σ i) := by
+      funext e
+      apply Fin.ext
+      rw [idx'.direction_eq, idx.direction_eq, hd]
+    rw [dir, hd]
+    exact accepted (σ i)
+  obtain ⟨k', hit⟩ := Option.isSome_iff_exists.mp valid
+  exact ⟨k', hit, fun i => ((ofIndex_read_eq_some _ _ _).mp hit i).trans
+    ((ofIndex_read_eq_some _ _ _).mp h (σ i)).symm⟩
 
 /-- Split the physical tape into the first level and the selected child's suffix. -/
 @[expose] def append {m n : ℕ} {I : Type*} {J : I → Type*} (a : PayloadCodec m I)

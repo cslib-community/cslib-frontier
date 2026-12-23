@@ -41,6 +41,12 @@ rules.
 * `Turing.CounterProgram.WithCalls.Triple.assign_of_small`,
   `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`: assignments from an exact start
   whose registers stay small, so that their width side conditions are bounds on the values.
+* `Turing.CounterProgram.WithCalls.Triple.load_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.prim_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.assign_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.assign_end`,
+  `Turing.CounterProgram.WithCalls.Triple.store_seq`: steps from an exact start to explicit
+  registers.
 * `Turing.CounterProgram.WithCalls.Triple.ite_of_lt`,
   `Turing.CounterProgram.WithCalls.Triple.ite_of_ge`: branches from an exact start.
 * `Turing.CounterProgram.WithCalls.Triple.withMoved`: the restore law: if the body restores the
@@ -59,21 +65,6 @@ open MultiTapeTM
 theorem width_le_of_le {r : List ℕ} {N W : ℕ} (h : ∀ v ∈ r, v ≤ N)
     (hW : r.length * (2 * (encNat N).length + 1) ≤ W) : width r ≤ W :=
   (length_encList_le encNat r fun v hv => length_encNat_mono (h v hv)).trans hW
-
-private theorem length_write (r : List ℕ) (i v : ℕ) :
-    (write r i v).length = max r.length (i + 1) := by
-  induction i generalizing r with
-  | zero => cases r <;> simp [write]
-  | succ i ih => cases r <;> simp [write, ih]
-
-private theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
-    (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by
-  induction i generalizing r with
-  | zero => cases r <;> simp_all [write]
-  | succ i ih =>
-    cases r with
-    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
-    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
 
 /-- At most `c` registers, each below `2 ^ s`. -/
 @[expose] def Small (c s : ℕ) (r : List ℕ) : Prop := r.length ≤ c ∧ ∀ v ∈ r, v < 2 ^ s
@@ -145,13 +136,6 @@ register `t` holds the global register while it is changed. -/
 
 end Stmt
 
-private theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
-  rw [getD_write]; simp
-
-private theorem getD_write_of_ne {r : List ℕ} {i j : ℕ} (v : ℕ) (h : j ≠ i) :
-    (write r i v).getD j 0 = r.getD j 0 := by
-  rw [getD_write]; simp [h]
-
 namespace Triple
 
 variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {pre : List ℕ × List ℕ → Prop} {s : Stmt}
@@ -210,7 +194,7 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
   · obtain ⟨g, r, h, -, he⟩ := h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     obtain ⟨-, -, h₁, h₃⟩ := hpre g r h
-    exact ⟨h₁, h₃, by rw [getD_write_of_ne _ haz, getD_write_self]⟩
+    exact ⟨h₁, h₃, by rw [getD_write_ne haz, getD_write_self]⟩
   · rintro ⟨g, r⟩ ⟨⟨hk', ha⟩, hz⟩
     obtain ⟨⟨g₁, r₁⟩, hr₁, hz₁, he, hfit₁, hI₁⟩ := hs k hk _ ⟨hk', hz, ha⟩
     have hr₂ : P.Runs w W G (.assign a e) (g₁, r₁) n (g₁, write r₁ a (acc (k + 1))) := by
@@ -218,8 +202,8 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
         (by rw [he]; exact hfit₁)
       rwa [he] at this
     refine ⟨_, .seq hr₁ hr₂, ?_, hI₁, ?_⟩
-    · rw [getD_write_of_ne _ (Ne.symm haz)]; exact hz₁
-    · rw [getD_write_of_ne _ haz, getD_write_self]
+    · rw [getD_write_ne (Ne.symm haz)]; exact hz₁
+    · rw [getD_write_ne haz, getD_write_self]
 
 /-- **The rule of the saturated count.** If the test `s` keeps the loop register and the count,
 and leaves in register `t` a value that is positive exactly if `T k` holds, the count ends with
@@ -343,18 +327,49 @@ theorem assign_of_small {c s : ℕ} {g r : List ℕ} {Q : List ℕ × List ℕ �
     cases h
     exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), k (hr.write hi hv)⟩
 
+/-! ### Steps with explicit registers
+
+Each rule is stated around the sequence, so that `refine` knows the start `(g, r)` before it
+elaborates the width side conditions. -/
+
+section Steps
+
+variable {g r g' r' : List ℕ} {Q : List ℕ × List ℕ → Prop} {st : Stmt}
+
+/-- A load from an exact start, followed by `st`. -/
+theorem load_seq {i j : ℕ} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (g.getD j 0) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.load i j) st) Q :=
+  seq (load fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+/-- An assignment from an exact start, followed by `st`. -/
+theorem assign_seq {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.assign i e) st) Q :=
+  seq (assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+/-- An assignment from an exact start. -/
+theorem assign_end {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : Q (g, r')) :
+    P.Triple w W G n (· = (g, r)) (.assign i e) Q :=
+  assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, k⟩
+
+/-- A primitive from an exact start, followed by `st`. -/
+theorem prim_seq {i k : ℕ} {args : List Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i ((P.prim k).f (args.map (·.eval r), w)) = r')
+    (c : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.prim i k args) st) Q :=
+  seq (prim fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) c
+
+/-- A store to a global register from an exact start, followed by `st`. -/
+theorem store_seq {j : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g', r))
+    (he : write g j (e.eval r) = g') (k : P.Triple w W G n (· = (g', r)) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.store j e) st) Q :=
+  seq (store fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+end Steps
+
 /-! ### Invertible moves of global registers -/
-
-private theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = write r i b := by
-  induction i generalizing r with
-  | zero => cases r <;> rfl
-  | succ i ih => cases r <;> simp [write, ih]
-
-private theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) :
-    write r i (r.getD i 0) = r := by
-  induction i generalizing r with
-  | zero => cases r <;> simp_all [write]
-  | succ i ih => cases r <;> simp_all [write]
 
 /-- **The restore law of `withMoved`.** Let `v` be the value of `e` once global register `j` is
 in register `t`. If the body, started with `v` added to global register `j`, ends with the same

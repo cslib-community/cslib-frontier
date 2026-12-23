@@ -11,6 +11,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Common
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -38,8 +39,9 @@ items for Pass 2 (`ValPerm.TwoPass`).
    precisely the items satisfying `ReachesSink nextFn`, so every conflict-cycle item stays undone
    with its original value intact).
 
-Note: this module shares the storage-independent `ValPermGraph`, `OpenPathState`, and
-`card_filter_insert_one` declarations via `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Common`,
+Note: this module shares the storage-independent `ValPermGraph` and `OpenPathState` declarations
+via `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Common` (and uses
+`Cslib.ForMathlib.Finset.card_filter_insert_of_off` from `Foundations.Data.Finset.CardFilter`),
 while paralleling the storage-specific routines in `Cslib.DataStructure.Dictionary.WordRAM.ValPerm`
 (`Basic.lean`, `OpenPath.lean`, `Realize.lean`). Unlike word-aligned `ValPermArrays`, every table
 here (`oldCode`, `newCode`, `next`, `prev`, `done`, `LevelDesc`, external slot table, root-pool
@@ -1521,9 +1523,11 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
   rcases hcp_p with ⟨hfr₁, hwf₁, hcp_dm, hmem₁, hframe₁⟩
   have hpr_eq := (valPermMetaLoaded_congr hl hmeta hframe₁ hg).prev_eq x
   have hpr := readPtr_framedTriple (valPermLayout_frontier_congr hl hfr₁.ge) x.isLt hl.prev_le
-  have hcard := card_filter_insert_one (fun j : Fin e.len => readDone e s.mem j.val)
-    (fun j : Fin e.len => readDone e s₁.mem j.val) x (hx0 ▸ Nat.zero_ne_one)
-    (by rw [hcp_dm x, ite_eq_left rfl]) (fun i hi => by rw [hcp_dm i, ite_eq_right hi])
+  have hcard := Cslib.ForMathlib.Finset.card_filter_insert_of_off Finset.univ (Finset.mem_univ x)
+    (p := fun j : Fin e.len => readDone e s.mem j.val = 1)
+    (q := fun j : Fin e.len => readDone e s₁.mem j.val = 1)
+    (hx0 ▸ Nat.zero_ne_one) (by rw [hcp_dm x, ite_eq_left rfl])
+    fun i _ hi => by rw [hcp_dm i, ite_eq_right hi]
   have hdk1' : readDone e s₁.mem k = 1 := by
     rw [hcp_dm ⟨k, hk⟩]
     split_ifs with hkx
