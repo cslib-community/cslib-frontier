@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Removal.Contraction
+public import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Foundations.CryptoNotes.LinearAlgebra.Estimates
 import CslibFrontier.Foundations.CryptoNotes.Probability.Bernoulli
-import CslibFrontier.Foundations.CryptoNotes.Probability.Divergence.Binary
 import CslibFrontier.Foundations.CryptoNotes.Probability.Divergence.KullbackLeibler
 import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Tactic.PositivityLemma
@@ -39,6 +39,32 @@ namespace Cslib.CryptoNotes
 namespace MonotoneMatching.Removal
 
 open Law _root_.Real Cslib.CryptoNotes.Real
+open Cslib.Probability (binaryKL binaryKL_eq_mul_log binaryKL_nonneg)
+
+/-- The divergence of a `p`-coin from a `q`-coin is the binary divergence. -/
+private theorem klDiv_coin {p q : ℝ} (p0 : 0 ≤ p) (p1 : p ≤ 1) (q0 : 0 < q) (q1 : q < 1) :
+    klDiv (coin p) (coin q) = binaryKL p q := by
+  rw [binaryKL_eq_mul_log q0 q1]
+  simp [klDiv_eq_sum, mass_coin p0 p1, mass_coin q0.le q1.le]
+
+private theorem term_bounds {p q : ℝ} (p0 : 0 ≤ p) (q0 : 0 < q) :
+    p - q ≤ p * log (p / q) ∧ p * log (p / q) ≤ p * (p / q - 1) := by
+  rcases p0.eq_or_lt with rfl | p0
+  · simpa using q0.le
+  refine ⟨?_, mul_le_mul_of_nonneg_left (log_le_sub_one_of_pos (div_pos p0 q0)) p0.le⟩
+  have := mul_le_mul_of_nonneg_left (one_sub_inv_le_log_of_pos (div_pos p0 q0)) p0.le
+  rwa [inv_div, mul_sub, mul_one, mul_div_cancel₀ _ p0.ne'] at this
+
+/-- The binary divergence is at most the binary `χ²` divergence. -/
+private theorem binaryKL_le_sq_div {p q : ℝ} (p0 : 0 ≤ p) (p1 : p ≤ 1) (q0 : 0 < q) (q1 : q < 1) :
+    binaryKL p q ≤ (p - q) ^ 2 / (q * (1 - q)) := by
+  rw [binaryKL_eq_mul_log q0 q1]
+  have := q0.ne'
+  have := (sub_pos.2 q1).ne'
+  refine (add_le_add (term_bounds p0 q0).2 (term_bounds (sub_nonneg.2 p1) (sub_pos.2
+      q1)).2).trans_eq ?_
+  field_simp
+  ring
 
 /-- The function `x log (x / u)` lies above its tangent at `u` by a quadratic margin. -/
 theorem tangent_add_sq_le_mul_log {x u M : ℝ} (hx : 0 ≤ x) (hu : 0 < u) (hxM : x + u ≤ M) (huM : 2
@@ -120,11 +146,13 @@ theorem contracts_and_coin : Contracts (unif Bool) (fun b =>
   refine contracts_of_coins fun q q0 q1 => ?_
   have loss := merging_loses (a := 53 / 100) (c := 47 / 100) (q :=
       1 - q) (by norm_num) (by norm_num) (by linarith) (by linarith)
-  have nonneg := binaryKL_nonneg q0 q1 (q := 1 / 2) (by norm_num) (by norm_num)
+  have nonneg := binaryKL_nonneg (p := 1 / 2) ⟨q0, q1⟩ ⟨by norm_num, by norm_num⟩
   have zero (q : ℝ) : 1 - 53 / 100 * q = 53 / 100 * (1 - q) + 47 / 100 := by ring
   rw [output q0 q1, output (by
       norm_num) (by norm_num), klDiv_coin (by linarith) (by linarith) (by norm_num) (by norm_num)]
-  simp only [binaryKL, zero, sub_sub_cancel, show (1 - 1 / 2 : ℝ) = 1 / 2 by norm_num,
+  simp only [binaryKL_eq_mul_log (p := 1 / 2) (by norm_num) (by norm_num),
+    binaryKL_eq_mul_log (p := 53 / 100 * (1 / 2)) (by norm_num) (by norm_num), zero, sub_sub_cancel,
+    show (1 - 1 / 2 : ℝ) = 1 / 2 by norm_num,
     mul_div_mul_left _ _ (show (53 / 100 : ℝ) ≠ 0 by norm_num)] at loss nonneg ⊢
   linarith
 
@@ -148,10 +176,11 @@ theorem contracts_biased_erase :
     rcases z with _ | _ | _ <;> simp <;> ring
   refine contracts_of_coins fun q q0 q1 => ?_
   have loss := merging_loses (a := 3 / 100) (c := 1 / 2) (by norm_num) (by norm_num) q0 q1
-  have nonneg := binaryKL_nonneg q0 q1 (q := 1 / 2) (by norm_num) (by norm_num)
+  have nonneg := binaryKL_nonneg (p := 1 / 2) ⟨q0, q1⟩ ⟨by norm_num, by norm_num⟩
   simp only [klDiv_eq_sum, Fintype.sum_option, Fintype.sum_bool, output q0 q1, output (q :=
       1 / 2) (by norm_num) (by norm_num)]
-  simp only [binaryKL, mul_div_mul_left _ _ (show (47 / 100 : ℝ) ≠ 0 by norm_num),
+  simp only [binaryKL_eq_mul_log (p := 1 / 2) (by norm_num) (by norm_num),
+    mul_div_mul_left _ _ (show (47 / 100 : ℝ) ≠ 0 by norm_num),
     mul_div_mul_left _ _ (show (1 / 2 : ℝ) ≠ 0 by norm_num)] at loss nonneg ⊢
   linarith
 

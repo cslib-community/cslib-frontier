@@ -8,19 +8,35 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Pigeons
-public import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.Margulis
-import Mathlib.Tactic.Positivity.Finset
+public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
+public import CslibFrontier.Foundations.Combinatorics.Expander.Power
+import CslibFrontier.Foundations.Combinatorics.Expander.CutRank
 
 /-!
 # The expander
 
-The pigeons and the holes are the points of a torus, and the edges are the walks of length eight in
-the Margulis–Gabber–Galil
-graph. The bound on the eigenvalues of that graph is proved in the shared library.
+The pigeons and the holes are the points of a torus, and the edges are the walks of length
+seventeen in the Gabber–Galil graph `Cslib.RotationMap.gabberGalil`. Its spectral expansion is at
+most `23 / 24` (`Cslib.RotationMap.spectralExpansion_gabberGalil_le`), so that of its seventeenth
+power is at most `(23 / 24) ^ 17 < 1 / 2` (`Cslib.RotationMap.spectralExpansion_pow_le`), and
+Tanner's estimate (`Cslib.RotationMap.card_mul_card_le_card_neighbors_mul`) gives every set of at
+most a ninth of the points three times as many neighbors.
+
+The note takes walks of length eight in a Margulis graph with a sharper eigenvalue bound. The
+argument uses only that the degree is a constant, so the library's graph serves as well.
+
+## Main definitions
+
+* `Cslib.CryptoNotes.MonotoneMatching.walk`: the permutation of the torus along a word of labels.
+
+## Main results
+
+* `Cslib.CryptoNotes.MonotoneMatching.expands_walk`: the walks of length seventeen make every
+  torus an expander.
 
 ## References
 
-* [Anthropic, *crypto-notes*, note 000153][AnthropicCryptoNotes2026MonotoneMatching]
+* [Anthropic, *crypto-notes*, note 000153][AnthropicCryptoNotes2026MonotoneMatching], Lemma 4.2
 -/
 
 @[expose] public noncomputable section
@@ -29,60 +45,100 @@ namespace Cslib.CryptoNotes
 
 namespace MonotoneMatching
 
-open _root_.Finset _root_.Equiv
+open _root_.Finset _root_.Equiv Cslib.RotationMap
 
-/-- The vertices of the Margulis–Gabber–Galil graph. -/
+/-- The points of the torus of side `q`, the vertices of the Gabber–Galil graph. -/
 abbrev Torus (q : ℕ) := ZMod q × ZMod q
 
-/-- A name for one of its four shears, or for the inverse of one. -/
-abbrev Generator := Fin 4 ⊕ Fin 4
+/-- A label of an edge of the Gabber–Galil graph: one of its four moves, taken forwards (`false`)
+or backwards (`true`). -/
+abbrev Generator := Fin 4 × Bool
 
-/-- The permutation of the torus that a word in the generators describes. -/
-def walk (q : ℕ) (word : List Generator) : Perm (Torus q) := (word.map (Margulis.family q)).prod
+/-- The permutation of the torus along the edges with a given label. -/
+def step (q : ℕ) (g : Generator) : Perm (Torus q) :=
+  bif g.2 then (gabberGalilMove q g.1).symm else gabberGalilMove q g.1
 
-@[simp] theorem walk_nil (q : ℕ) : walk q [] = 1 := rfl
+theorem step_apply (q : ℕ) (g : Generator) (v : Torus q) :
+    step q g v = (gabberGalil q).neighbor v g := by
+  obtain ⟨k, _ | _⟩ := g <;> rfl
 
-theorem walk_cons (q : ℕ) (g : Generator) (word : List Generator) : walk q (g :: word)
-    = Margulis.family q g * walk q word :=
+/-- The permutation of the torus that a word in the labels describes, the last letter first. -/
+def walk (q : ℕ) (word : List Generator) : Perm (Torus q) := (word.map (step q)).prod
+
+theorem walk_cons (q : ℕ) (g : Generator) (word : List Generator) :
+    walk q (g :: word) = step q g * walk q word :=
   List.prod_cons
 
 /-- The word that undoes a word. -/
-def backwards (word : List Generator) : List Generator := (word.map Sum.swap).reverse
+def backwards (word : List Generator) : List Generator :=
+  (word.map fun g => (g.1, !g.2)).reverse
 
-theorem walk_backwards (q : ℕ) (word : List Generator) : walk q (backwards word)
-    = (walk q word)⁻¹ := by
+theorem walk_backwards (q : ℕ) (word : List Generator) :
+    walk q (backwards word) = (walk q word)⁻¹ := by
   induction word with
   | nil => rfl
   | cons g word ih =>
-    have : Margulis.family q g.swap = (Margulis.family q g)⁻¹ := by cases g <;> rfl
+    have : step q (g.1, !g.2) = (step q g)⁻¹ := by obtain ⟨k, _ | _⟩ := g <;> rfl
     rw [walk_cons, mul_inv_rev, ← ih, ← this]
     simp [walk, backwards]
 
-/-- Tanner's bound: if the nontrivial singular values are at most half of the degree, then small
-sets have three times as many
-neighbors. -/
-theorem expands_of_isExpandingFamily {A P : Type} [Fintype A] [Nonempty A] [Fintype P] [DecidableEq
-    P] {π : A → Perm P}
-    (h : IsExpandingFamily π (1 / 2)) : Expands π := by
-  suffices ∀ π : A → Perm P, IsExpandingFamily π (1 / 2) → ∀ T : Finset P, 9 * #T ≤ Fintype.card P →
-      3 * #T ≤ #(T.biUnion fun p => univ.image fun i => π i p) from ⟨this _ h, this _ h.symm⟩
-  intro π h T small
-  have tanner := h.tanner (T := T) (N := T.biUnion fun p => univ.image fun i => π i p) fun i p hp =>
-    mem_biUnion.2 ⟨p, hp, mem_image_of_mem _ (mem_univ i)⟩
-  generalize #(T.biUnion fun p => univ.image fun i => π i p) = N at tanner ⊢
-  have density : (#T : ℝ) / Fintype.card P ≤ 1 / 9 := by
-    have : (9 * #T : ℝ) ≤ Fintype.card P := by exact_mod_cast small
-    exact div_le_of_le_mul₀ (Nat.cast_nonneg _) (by norm_num) (by linarith)
-  rw [mul_div_assoc] at tanner
-  have : (3 * #T : ℝ) ≤ N := by linarith [mul_le_mul_of_nonneg_left density (Nat.cast_nonneg N)]
+/-- Walking along a word read backwards is walking in a power of the Gabber–Galil graph. -/
+theorem walk_reverse_ofFn (q t : ℕ) (k : Fin t → Generator) (v : Torus q) :
+    walk q (List.ofFn k).reverse v = ((gabberGalil q).pow t).neighbor v k := by
+  induction t generalizing v with
+  | zero => rfl
+  | succ t ih =>
+    rw [List.ofFn_succ, List.reverse_cons, neighbor_pow_succ, ← ih (Fin.tail k), ← step_apply]
+    simp only [walk, List.map_append, List.map_reverse, List.map_ofFn, List.map_cons, List.map_nil,
+      List.prod_append, List.prod_cons, List.prod_nil, mul_one, Perm.coe_mul, Function.comp_apply]
+    rfl
+
+/-- In a power of the Gabber–Galil graph with spectral expansion at most `1 / 2`, every set of at
+most a ninth of the points has three times as many neighbors. -/
+private theorem three_mul_card_le (q t : ℕ) [NeZero q] (ht : (23 / 24 : ℝ) ^ t ≤ 1 / 2)
+    (T : Finset (Torus q)) (small : 9 * #T ≤ Fintype.card (Torus q)) :
+    3 * #T ≤ #(T.biUnion fun v => univ.image (((gabberGalil q).pow t).neighbor v)) := by
+  have tanner := ((gabberGalil q).pow t).card_mul_card_le_card_neighbors_mul T
+  have μ₀ := ((gabberGalil q).pow t).spectralExpansion_nonneg
+  have μ : ((gabberGalil q).pow t).spectralExpansion ≤ 1 / 2 :=
+    ((gabberGalil q).spectralExpansion_pow_le t).trans <| (pow_le_pow_left₀
+      (gabberGalil q).spectralExpansion_nonneg (spectralExpansion_gabberGalil_le q) t).trans ht
+  generalize ((gabberGalil q).pow t).spectralExpansion = μ' at tanner μ₀ μ
+  generalize #(T.biUnion fun v => univ.image (((gabberGalil q).pow t).neighbor v)) = N at tanner ⊢
+  have hT : (9 * #T : ℝ) ≤ Fintype.card (ZMod q × ZMod q) := by exact_mod_cast small
+  generalize (Fintype.card (ZMod q × ZMod q) : ℝ) = n at tanner hT
+  have N₀ : (0 : ℝ) ≤ N := Nat.cast_nonneg N
+  have T₀ : (0 : ℝ) ≤ #T := Nat.cast_nonneg _
+  have μsq : μ' ^ 2 ≤ 1 / 4 := by nlinarith
+  -- Tanner's bound with `μ² ≤ 1 / 4` reads `4 |T| n ≤ N (3 |T| + n) ≤ N (4 n / 3)`.
+  have : (#T : ℝ) * n ≤ N * (#T + (n - #T) / 4) :=
+    tanner.trans (mul_le_mul_of_nonneg_left (by
+      nlinarith [mul_le_mul_of_nonneg_right μsq (show 0 ≤ n - #T by linarith)]) N₀)
+  have : (3 * #T : ℝ) ≤ N := by
+    rcases T₀.eq_or_lt with h | h
+    · rw [← h]; simp
+    · have n₀ : 0 < n := by linarith
+      nlinarith [mul_nonneg N₀ (show 0 ≤ n - 9 * #T by linarith)]
   exact_mod_cast this
 
-/-- **Lemma 4.2.** The `8 ^ 8` words of length eight make every torus an expander. -/
-theorem expands_walk (q : ℕ) [NeZero q] : Expands fun word : Fin 8 → Generator =>
-    walk q (List.ofFn word) := by
-  simp only [walk, List.map_ofFn]
-  exact expands_of_isExpandingFamily (((Margulis.isExpandingFamily q).words 8).mono (by
-      norm_num) (by norm_num))
+/-- **Lemma 4.2.** The `8 ^ 17` walks of length seventeen make every torus an expander. -/
+theorem expands_walk (q : ℕ) [NeZero q] :
+    Expands fun word : Fin 17 → Generator => walk q (List.ofFn word).reverse := by
+  have ht : (23 / 24 : ℝ) ^ 17 ≤ 1 / 2 := by norm_num
+  -- The points with an edge to `h` are the neighbors of `h`.
+  have back (h : Torus q) : (univ.image fun k : Fin 17 → Generator =>
+      (walk q (List.ofFn k).reverse).symm h) =
+        univ.image (((gabberGalil q).pow 17).neighbor h) := by
+    ext v
+    simp only [mem_image, mem_univ, true_and, Equiv.symm_apply_eq, walk_reverse_ofFn]
+    constructor
+    · rintro ⟨k, rfl⟩
+      exact ⟨_, ((gabberGalil q).pow 17).neighbor_neighbor_rot v k⟩
+    · rintro ⟨j, rfl⟩
+      exact ⟨_, (((gabberGalil q).pow 17).neighbor_neighbor_rot h j).symm⟩
+  refine ⟨fun T small => ?_, fun T small => ?_⟩
+  · simpa only [walk_reverse_ofFn] using three_mul_card_le q 17 ht T small
+  · simpa only [back] using three_mul_card_le q 17 ht T small
 
 end MonotoneMatching
 

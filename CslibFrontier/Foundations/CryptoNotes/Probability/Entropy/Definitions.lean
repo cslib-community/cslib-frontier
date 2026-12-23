@@ -13,10 +13,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
-# Entropy and divergences
+# The Kullback–Leibler divergence of finitely supported laws
 
-Entropies and mutual information are in bits. Divergences are in nats; divide by `Real.log 2` for
-bits.
+Divergences are in nats; divide by `Real.log 2` for bits. The divergence of two coins is the
+library's `Cslib.Probability.binaryKL`.
 
 ## References
 
@@ -29,29 +29,16 @@ namespace Cslib.CryptoNotes
 
 variable {Ω α β γ : Type*}
 
-/-! ## Shannon entropy -/
-
-namespace Law
-
-/-! ## Min-entropy -/
-
-end Law
-
 /-! ## Divergences
 
-`klDiv` and `chiSq` are real numbers, and have their usual values when `μ.support ⊆ ν.support`,
-which is automatic
+`klDiv` is a real number, and has its usual value when `μ.support ⊆ ν.support`, which is automatic
 when `ν` is `unif α`. Otherwise the usual value is infinite, and the number here means nothing. So
-an upper bound on
-one of them has to be stated together with that inclusion, as in `KLAtMost` and `ChiSqAtMost`. -/
+an upper bound on it has to be stated together with that inclusion, as in `KLAtMost`. -/
 
 /-- The Kullback–Leibler divergence `D(μ ‖ ν)`, in nats, when `μ.support ⊆ ν.support`. -/
 def klDiv (μ ν : Law α) : ℝ := μ.ex fun a => Real.log (μ.mass a / ν.mass a)
 
 /-- `D(μ ‖ ν)` is finite, and at most `c` nats. -/
 def KLAtMost (μ ν : Law α) (c : ℝ) : Prop := μ.support ⊆ ν.support ∧ klDiv μ ν ≤ c
-
-/-- The divergence of a `p`-coin from a `q`-coin, in nats, for `0 ≤ p ≤ 1` and `0 < q < 1`. -/
-def binaryKL (p q : ℝ) : ℝ := p * Real.log (p / q) + (1 - p) * Real.log ((1 - p) / (1 - q))
 
 end Cslib.CryptoNotes

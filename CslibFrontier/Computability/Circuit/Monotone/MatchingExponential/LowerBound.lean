@@ -15,7 +15,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 /-!
 # Monotone circuits for perfect matching need exponential size
 
-1. The walks of length eight make every torus an expander (`expands_walk`).
+1. The walks of length seventeen make every torus an expander (`expands_walk`).
 2. When the nodes of an expander are replaced by blocks of a suitable constant size, the resulting
    graph is exponentially hard (`blowUp_hard`). This is the heart of the argument.
 3. These graphs have one finite description (`exists_blueprint`). It gives bipartite graphs of
@@ -77,10 +77,10 @@ theorem exists_hard_graph :
     ∃ Γ : ∀ n, BipartiteGraph (Fin n),
       (∀ n, DegreeAtMost (Γ n) 3) ∧ NeedsExponentialSize fun n C => C.Separates (Γ n) := by
   -- The size `t` of the blocks is chosen first, and does not depend on the torus.
-  obtain ⟨t, pos, m₀, hard⟩ := blowUp_hard (Fin 8 → Generator)
+  obtain ⟨t, pos, m₀, hard⟩ := blowUp_hard (Fin 17 → Generator)
   have : NeZero t := ⟨pos.ne'⟩
   obtain ⟨B, contains⟩ :=
-    exists_blueprint (fun word : Fin 8 → Generator => List.ofFn word) (Fin t)
+    exists_blueprint (fun word : Fin 17 → Generator => (List.ofFn word).reverse) (Fin t)
   refine ⟨B.graph, B.degreeAtMost_graph, B.needsExponentialSize (m₀ := m₀) fun q _ => ?_⟩
   rw [show q ^ 2 = Fintype.card (Torus q) by simp [sq]]
   exact fun large => contains q _ (hard (Torus q) _ (expands_walk q) large)
