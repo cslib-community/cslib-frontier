@@ -24,7 +24,7 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.SchnorrNIZK.P
 1. **Injective word-pair hash routing (`parseHashWord`)**: exercises canonical pair decoding,
    malformed-word isolation, and non-collision between malformed and encoded queries.
 2. **Verifier, resolver, and `Option` fork output (`schnorrNIZKWordSigma`, `schnorrForkResolve`,
-   `schnorrNIZKForkOption`)**: confirms valid/invalid transcripts, table-hit/cache-miss/programmed
+   `schnorrForkOption`)**: confirms valid/invalid transcripts, table-hit/cache-miss/programmed
    rejection, positive discrete-log witness extraction, and `none` vs witness `0` separation over
    `d23` and `p11`.
 3. **Certified `d`-aware asymptotic clients (`DiscreteLog.negligible_wordNIZKPokGame`)**: certifies
@@ -133,12 +133,12 @@ example :
 -- extracts `some (Nat.bits 3)` from two distinct accepting challenges, while fork failure returns
 -- `none` (distinguishing failure from witness `0 = some []`).
 example :
-    schnorrGroups.schnorrNIZKForkOption d23 [testChallenge] [[true, true, false]]
+    schnorrGroups.schnorrForkOption d23 [testChallenge] [[true, true, false]]
       (1, testChallenge, testResponse) (1, [true, true, false], Nat.bits 3) =
       some (Nat.bits 3) ∧
-    schnorrGroups.schnorrNIZKForkOption d23 [testChallenge] [testChallenge]
+    schnorrGroups.schnorrForkOption d23 [testChallenge] [testChallenge]
       (1, testChallenge, testResponse) (1, testChallenge, testResponse) = none ∧
-    schnorrGroups.schnorrNIZKForkOption d23 [testChallenge] [[true, true, false]]
+    schnorrGroups.schnorrForkOption d23 [testChallenge] [[true, true, false]]
       (0, testChallenge, testResponse) (0, [true, true, false], Nat.bits 3) = none := by
   decide
 

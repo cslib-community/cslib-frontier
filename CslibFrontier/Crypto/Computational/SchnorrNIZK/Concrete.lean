@@ -88,10 +88,10 @@ private theorem coe_nnreal_sqrt_mul (a b : ℝ≥0) :
   rw [Real.sqrt_eq_iff_eq_sq (by positivity) (NNReal.coe_nonneg _), ← NNReal.coe_pow,
     NNReal.sq_sqrt, NNReal.coe_mul]
 
-/-- Concrete single-parameter PoK error expression for `wordNIZKPokGame`:
-`(B + 1) / 2 ^ m + √((B + 1) * dlProb) + 1 / 2 ^ n`, where `B` is the saved-coin budget,
-`m = width n` is the challenge bitwidth, `n` is the security parameter, and `dlProb` is the
-discrete-logarithm success probability of the forking reduction. -/
+/-- Concrete single-parameter random-key direct-attack unforgeability error expression for
+`wordNIZKPokGame`: `(B + 1) / 2 ^ m + √((B + 1) * dlProb) + 1 / 2 ^ n`, where `B` is the
+saved-coin budget, `m = width n` is the challenge bitwidth, `n` is the security parameter, and
+`dlProb` is the discrete-logarithm success probability of the forking reduction. -/
 @[expose] noncomputable def schnorrNIZKPokConcreteError (B n m : ℕ) (dlProb : ℝ≥0) : ℝ≥0 :=
   (B + 1 : ℝ≥0) / 2 ^ m + NNReal.sqrt ((B + 1 : ℝ≥0) * dlProb) + 1 / 2 ^ n
 
@@ -121,7 +121,8 @@ private theorem sqrt_mul_lt_half {B : ℕ} {dlProb : ℝ≥0} (hdl : 4 * (B + 1 
     Real.sqrt_lt_sqrt (by positivity) hmul
 
 /-- Concrete `< 1` regime certificate for `schnorrNIZKPokConcreteError`: when `4 * (B + 1) ≤ 2 ^ m`,
-`4 ≤ 2 ^ n`, and `4 * (B + 1) * dlProb < 1`, the concrete PoK error is strictly below `1`. -/
+`4 ≤ 2 ^ n`, and `4 * (B + 1) * dlProb < 1`, the concrete random-key direct-attack error is
+strictly below `1`. -/
 theorem schnorrNIZKPokConcreteError_lt_one {B n m : ℕ} {dlProb : ℝ≥0}
     (hm : 4 * (B + 1) ≤ 2 ^ m) (hn : 4 ≤ 2 ^ n)
     (hdl : 4 * (B + 1 : ℝ) * dlProb < 1) :
