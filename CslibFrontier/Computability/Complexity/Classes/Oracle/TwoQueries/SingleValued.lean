@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Single-valued refinements and `NP = UP^(NP ∩ coNP)` from one query
@@ -35,9 +34,9 @@ say nothing about the collapse itself.
 
 ## Main results
 
-* `Cslib.Complexity.TwoQueries.NPMV_refinement`: `NPMV ⊆c NPSV` under the hypotheses.
-* `Cslib.Complexity.TwoQueries.iUnion_UPWithOracle_eq_NP`: `NP = UP^(NP ∩ coNP)` under the
-  hypotheses.
+* `Cslib.Complexity.TwoQueries.NPMV_refinement`: `NPMV ⊆c NPSV` under `PNPCollapse`.
+* `Cslib.Complexity.TwoQueries.iUnion_UPWithOracle_eq_NP`: `NP = UP^(NP ∩ coNP)` under
+  `PNPCollapse`.
 
 ## References
 
