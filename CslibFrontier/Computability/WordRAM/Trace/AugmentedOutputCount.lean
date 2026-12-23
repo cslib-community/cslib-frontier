@@ -154,16 +154,9 @@ theorem sum_augmented_writer {M : Type*} [AddCommMonoid M]
   intro W u start L bits mem value
   have hm : (start.attach mem).data.Bounded W :=
     ⟨writer_initial_fit h, writerMemory_fits h.writerInput_le _⟩
-  have hin : Fits (w + 1) (writerInput r (w + 1) t) := by
-    unfold WriterFits writerBase at h
-    fits
-  have hblank : mem (2 ^ W) = 0 := writerMemory_zero_at _ _ _ hin.le
-  have hcmd (s : Registers 40) : ∃ es, Jobs.emit (writerInstructions dst) s = some es := by
-    refine ⟨[], ?_⟩
-    rw [Jobs.emit, writerInstructions, List.getElem?_map]
-    cases (writerProgram dst)[s.pc]? <;> rfl
+  have hblank : mem (2 ^ W) = 0 := writerMemory_zero_at _ _ _ h.writerInput_fits.le
   rw [← sum_clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst)
-    hp hcmd u start mem hm hblank value]
+    hp (fun s => ⟨[], emit_map_native (writerProgram dst) s⟩) u start mem hm hblank value]
   refine Finset.sum_congr rfl fun slots _ => Finset.sum_congr rfl fun ys _ => ?_
   trans ∑ bs : BitString L,
       if ∃ m, clockHaltMemory emit addr sel cmp family alu W (writerInstructions dst) u start

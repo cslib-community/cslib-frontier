@@ -53,7 +53,7 @@ theorem observed_eq (emit : EventOutput.Family) (addr : AddressFamily) (sel : Se
   have hchecks := eval_circuitry_checks emit addr sel cmp family alu (word_le_busWidth r w s.pc t)
     p x
   have hmemory := eval_checkMemory_outputs advice run x
-  unfold observed
+  unfold observed graphCircuit graphInput
   dsimp only
   rw [hmemory, hchecks]
   refine if_ctx_congr Iff.rfl (fun hc => ?_) fun _ => rfl

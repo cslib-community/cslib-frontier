@@ -13,16 +13,14 @@ public import CslibFrontier.Computability.WordRAM.Trace.WriterVerdict
 /-!
 # The augmented public graph with fixed stream outputs
 
-The checked public clock is a circuit whose designated outputs include the physical
-command wires. The augmented graph runs it next to the clock of the fixed native writer.
+The checked public clock `graphCircuit` is a circuit whose designated outputs include the
+physical command wires. The augmented graph runs it next to the clock of the fixed native writer.
 The writer's source tape is filled from those command wires, and the final reads of the
 writer's reserved stream are exposed on fixed output pins. One memory verdict checks the
 writer's probes together with the final reads.
 
 ## Main definitions
 
-* `graphCircuit` and `graphInput`: the checked public clock and its input bits, whose
-  evaluation is `physicalOutputs`.
 * `writerReadAddress`: the address of each final stream read, counted from the writer's base.
 * `augmentedGraphCircuit`: both clocks with the writer's memory check and the read pins.
 * `augmentedReadOutputIndex`: the output pin of each final stream read.
@@ -48,23 +46,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 open Circuits Circuits.Boolean Jobs Jobs.Writer BinaryChoice RowAdjacency
 open OutputBuses PublicBuses PublicWiring PublicClock EventOutput Probe
 
-/-- The checked public clock, whose designated outputs are the retained public buses and
-the memory verdict. -/
-@[expose] def graphCircuit (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t : ℕ)
-    (s : Registers r) (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
-    Circuit signature (clockWidth (rowWidth r (busWidth r w s.pc t)) (w + 1) t)
-      (t * ((r + 2) * 1) + t * outputWidth w + 1) :=
-  EventOutput.checkMemory advice (EventOutput.circuitry emit addr sel cmp family alu w
-    (busWidth r w s.pc t) t (word_le_busWidth _ _ _ _) p)
-
-/-- The pinned initial row followed by the witnessed rows and slot bits of the public clock. -/
-@[expose] def graphInput {r w t : ℕ} (s : Registers r) (xs : Fin t → Slot w)
-    (y : BitString (t * rowWidth r (busWidth r w s.pc t))) :
-    BitString (clockWidth (rowWidth r (busWidth r w s.pc t)) (w + 1) t) :=
-  Fin.append (Fin.append (packedRow (initialRow (busWidth r w s.pc t) s)) y) (slotBits xs)
-
 /-- The writer fits the word once the word holds the writer's base followed by one scratch
 chunk past each possible job and a bound on the reserved stream. -/
 theorem writerFits_of_fits {r w n t : ℕ}
@@ -73,15 +54,6 @@ theorem writerFits_of_fits {r w n t : ℕ}
   have := StreamPipeline.bitCount_le w n t
   unfold WriterFits
   fits
-
-/-- The writer's source region ends within the word bound of the next width, as `writerSource`
-and `writerMemory` require. -/
-theorem WriterFits.writerInput_le {r w n t : ℕ} (h : WriterFits r w n t) :
-    writerInput r w t ≤ 2 ^ (w + 1) := by
-  have hin : Fits w (writerInput r w t) := by
-    unfold WriterFits writerBase at h
-    fits
-  exact (hin.mono (Nat.le_succ w)).le
 
 /-- The final reads of the reserved stream, at consecutive addresses from the writer's base. -/
 @[expose] def writerReadAddress (r w n t : ℕ) (h : WriterFits r w n t)
