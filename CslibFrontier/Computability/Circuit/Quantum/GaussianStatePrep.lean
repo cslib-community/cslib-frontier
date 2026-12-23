@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Computability.Circuit.Quantum.QFT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.GaussianTreeAngles
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
-public import CslibFrontier.Foundations.Probability.Gaussian.Int
 
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -22,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
+import CslibFrontier.Foundations.Probability.Gaussian.Int
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -212,7 +211,7 @@ private theorem eval_rotY_wire1_ket_false {W : ℕ} (t : Fin W) (θ : ℝ)
 
 /-- Single-qubit Pauli conjugation identity `X · R_y(-θ) · X = R_y(θ)` (after
 `[NielsenChuang2010]`). -/
-theorem not_mul_rotY_neg_mul_not (θ : ℝ) :
+private theorem not_mul_rotY_neg_mul_not (θ : ℝ) :
     Gate.not * Synthesis.rotY (-θ) * Gate.not = Synthesis.rotY θ := by
   have hnot (a b : Fin 1 → Bool) :
       (Gate.not : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) a b =
@@ -255,7 +254,7 @@ private theorem eval_place_wire1_comp {W : ℕ} (t : Fin W) (V U : Gate 1) (ψ :
   simp only [PlacedGate.eval, PlacedGate.matrix, ← unitaryEquiv_mul, ← map_mul]
 
 /-- Exact ket action of a single CNOT `DyadicGateCode` on control `c` and target `t`. -/
-theorem eval_dyadic_cnot_ket {W c t : ℕ} (hc : c < W) (ht : t < W) (hne : c ≠ t)
+private theorem eval_dyadic_cnot_ket {W c t : ℕ} (hc : c < W) (ht : t < W) (hne : c ≠ t)
     (x : Fin W → Bool) :
     Circuit.eval (Circuit.ofDyadicCodes W [.base ⟨false, ⟨false, t, [c]⟩⟩]) (ket x) =
       if x ⟨c, hc⟩ then ket (Function.update x ⟨t, ht⟩ (!x ⟨t, ht⟩)) else ket x := by
@@ -456,9 +455,10 @@ theorem length_groverRudolphCodes (d k logDen : ℕ) (oracles : ℕ → List Gat
   exact Finset.sum_congr rfl fun j _ => length_groverRudolphLevelCodes d k logDen j (oracles j)
 
 /-- Every gate in `groverRudolphCodes d k logDen oracles` is well formed on `W` qubits whenever
-`d + k ≤ W` and each level oracle is classical on `W` qubits. -/
+`d + k ≤ W` and every gate in each level oracle `oracles j` (`j < d`) is well formed on `W`
+qubits. -/
 theorem wellFormed_groverRudolphCodes {W d k logDen : ℕ} {oracles : ℕ → List GateCode}
-    (hW : d + k ≤ W) (hcls : ∀ j < d, GateCode.IsClassical W (oracles j)) :
+    (hW : d + k ≤ W) (horacles : ∀ j < d, ∀ g ∈ oracles j, g.WellFormed W) :
     ∀ g ∈ groverRudolphCodes d k logDen oracles, g.WellFormed W := by
   intro g hg
   obtain ⟨j, hj, hmem⟩ := List.mem_flatMap.mp hg
@@ -466,10 +466,10 @@ theorem wellFormed_groverRudolphCodes {W d k logDen : ℕ} {oracles : ℕ → Li
   rcases List.mem_append.mp hmem with h12 | h3
   · rcases List.mem_append.mp h12 with h1 | h2
     · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp h1
-      exact (hcls j hj' gc hgc).2
+      exact horacles j hj' gc hgc
     · exact wellFormed_regCtrlRotYCodes hW (by omega) (Or.inl hj') g h2
   · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp h3
-    exact (hcls j hj' gc hgc).2
+    exact horacles j hj' gc hgc
 
 /-- Recursive binary-tree amplitudes defined by per-level `(left, right)` branching factors
 `(c, s)`. -/
@@ -923,32 +923,32 @@ private theorem bitsToNatBE_snoc {k : ℕ} (u : BitString k) (b : Bool) :
     Cslib.BitString.binaryValue_snoc]
 
 /-- Node input at tree level `j` and prefix `u : BitString j`. -/
-@[expose] def gaussianNodeInput (inst : GaussianStatePrepInstance) (j : ℕ) (u : BitString j) :
+private def gaussianNodeInput (inst : GaussianStatePrepInstance) (j : ℕ) (u : BitString j) :
     GaussianTreeInput :=
   ⟨inst.sSq, inst.tail, inst.prec, inst.quadPoints, inst.depth, j, bitsToNatBE j u⟩
 
 /-- Exact Gaussian mass on the dyadic interval of `(j, u)`. -/
-@[expose] noncomputable def gaussianNodeMass (inst : GaussianStatePrepInstance) (j : ℕ)
+private noncomputable def gaussianNodeMass (inst : GaussianStatePrepInstance) (j : ℕ)
     (u : BitString j) : ℝ :=
   exactGaussianIntervalMass (inst.sSq : ℝ)
     (dyadicLeft (gaussianNodeInput inst j u)) (dyadicRight (gaussianNodeInput inst j u))
 
 /-- Ideal Grover–Rudolph left-branch amplitude `√(wL / (wL + wR))` at node `(j, u)`. -/
-@[expose] noncomputable def gaussianIdealCos (inst : GaussianStatePrepInstance) (j : ℕ)
+private noncomputable def gaussianIdealCos (inst : GaussianStatePrepInstance) (j : ℕ)
     (u : BitString j) : ℝ :=
   Real.sqrt (exactGaussianIntervalMass (inst.sSq : ℝ)
       (dyadicLeft (gaussianNodeInput inst j u)) (dyadicMid (gaussianNodeInput inst j u)) /
     gaussianNodeMass inst j u)
 
 /-- Ideal Grover–Rudolph right-branch amplitude `√(wR / (wL + wR))` at node `(j, u)`. -/
-@[expose] noncomputable def gaussianIdealSin (inst : GaussianStatePrepInstance) (j : ℕ)
+private noncomputable def gaussianIdealSin (inst : GaussianStatePrepInstance) (j : ℕ)
     (u : BitString j) : ℝ :=
   Real.sqrt (exactGaussianIntervalMass (inst.sSq : ℝ)
       (dyadicMid (gaussianNodeInput inst j u)) (dyadicRight (gaussianNodeInput inst j u)) /
     gaussianNodeMass inst j u)
 
 /-- Level-`j` dyadic prefixes whose interval overlaps the clipping window `(-R, R)`. -/
-@[expose] def gaussianOverlapNodes (inst : GaussianStatePrepInstance) (j : ℕ) :
+private def gaussianOverlapNodes (inst : GaussianStatePrepInstance) (j : ℕ) :
     Finset (BitString j) :=
   let R := gaussianClipRadius inst.sSq inst.tail
   Finset.univ.filter fun u : BitString j =>
@@ -1019,7 +1019,7 @@ private theorem branchingTreeAmp_ideal (inst : GaussianStatePrepInstance)
 
 /-- Exact Grover–Rudolph factorization: `truncatedGaussianState` equals the `d`-level branching
 tree state for the ideal conditional-mass ratios `(gaussianIdealCos, gaussianIdealSin)`. -/
-theorem truncatedGaussianState_eq_branchingTree (W : ℕ)
+private theorem truncatedGaussianState_eq_branchingTree (W : ℕ)
     (inst : GaussianStatePrepInstance) (hd : 1 ≤ inst.depth) :
     truncatedGaussianState W (inst.sSq : ℝ) inst.depth =
       ∑ x : BitString inst.depth,
@@ -1036,7 +1036,7 @@ theorem truncatedGaussianState_eq_branchingTree (W : ℕ)
 
 /-- Tail bound for any finite set `S : Finset ℤ` lying outside `(-B, B)` in terms of the full
 lattice Gaussian mass `ZLattice.gaussianMass ZLattice.intLatticeReal (Real.sqrt sSq) 0`. -/
-theorem sum_gaussianExp_outside_le_mass {sSq : ℝ} (hsSq : 0 < sSq) {B : ℝ} (hB : 0 ≤ B)
+private theorem sum_gaussianExp_outside_le_mass {sSq : ℝ} (hsSq : 0 < sSq) {B : ℝ} (hB : 0 ≤ B)
     (S : Finset ℤ) (hS : ∀ z ∈ S, B ≤ |(z : ℝ)|) :
     ∑ z ∈ S, Real.exp (-Real.pi * (z : ℝ) ^ 2 / sSq) ≤
       2 * Real.exp (-3 * Real.pi * B ^ 2 / (4 * sSq)) *
@@ -1078,7 +1078,7 @@ theorem sum_gaussianExp_outside_le_mass {sSq : ℝ} (hsSq : 0 < sSq) {B : ℝ} (
 
 /-- Whenever `0 < sSq`, `1 ≤ tail`, and `gaussianClipRadius sSq tail ≤ 2 ^ (d - 1)`, the truncated
 interval `[-2^(d - 1), 2^(d - 1))` captures at least half the full 1-D lattice Gaussian mass. -/
-theorem half_gaussianMass_le_gaussianRootMass {sSq : ℚ} (hsSq : 0 < sSq)
+private theorem half_gaussianMass_le_gaussianRootMass {sSq : ℚ} (hsSq : 0 < sSq)
     {tail d : ℕ} (htail : 1 ≤ tail) (hR : gaussianClipRadius sSq tail ≤ 2 ^ (d - 1)) :
     (1 / 2 : ℝ) * ZLattice.gaussianMass ZLattice.intLatticeReal (Real.sqrt (sSq : ℝ)) 0 ≤
       gaussianRootMass (sSq : ℝ) d := by
@@ -1144,7 +1144,7 @@ theorem half_gaussianMass_le_gaussianRootMass {sSq : ℚ} (hsSq : 0 < sSq)
 
 /-- Whenever `0 < sSq`, `1 ≤ tail`, and `gaussianClipRadius sSq tail ≤ 2 ^ (d - 1)`, the truncated
 Gaussian mass satisfies `(1 / 2) * √sSq ≤ gaussianRootMass sSq d`. -/
-theorem half_sqrt_le_gaussianRootMass {sSq : ℚ} (hsSq : 0 < sSq)
+private theorem half_sqrt_le_gaussianRootMass {sSq : ℚ} (hsSq : 0 < sSq)
     {tail d : ℕ} (htail : 1 ≤ tail) (hR : gaussianClipRadius sSq tail ≤ 2 ^ (d - 1)) :
     (1 / 2 : ℝ) * Real.sqrt (sSq : ℝ) ≤ gaussianRootMass (sSq : ℝ) d := by
   have hs : 0 < Real.sqrt (sSq : ℝ) := Real.sqrt_pos.mpr (by exact_mod_cast hsSq)
@@ -1253,7 +1253,7 @@ private theorem card_straddling_le_two (inst : GaussianStatePrepInstance) {j : �
 /-- Dyadic-clipping geometry bound: at any level `j < inst.depth`, the number of dyadic nodes
 overlapping `(-R, R)` times the clipped half-interval length `min (2 ^ (d - j - 1)) (2 * R)` is at
 most `min (2 ^ (d - 1)) (5 * R)`. -/
-theorem card_gaussianOverlapNodes_mul_min_le (inst : GaussianStatePrepInstance) {j : ℕ}
+private theorem card_gaussianOverlapNodes_mul_min_le (inst : GaussianStatePrepInstance) {j : ℕ}
     (hj : j < inst.depth) :
     let R := gaussianClipRadius inst.sSq inst.tail
     (gaussianOverlapNodes inst j).card * min (2 ^ (inst.depth - j - 1)) (2 * R) ≤
@@ -1310,7 +1310,7 @@ theorem card_gaussianOverlapNodes_mul_min_le (inst : GaussianStatePrepInstance) 
 
 /-- Per-node squared Euclidean branch error from
 `Cslib.GaussianTreeAngles.gaussianTreeAngle_spec`. -/
-theorem gaussianTreeAngle_err_sq_le (inst : GaussianStatePrepInstance)
+private theorem gaussianTreeAngle_err_sq_le (inst : GaussianStatePrepInstance)
     (hsSq : 1 ≤ inst.sSq) (htail : 1 ≤ inst.tail) (hquad : 1 ≤ inst.quadPoints)
     {j : ℕ} (hj : j < inst.depth) (u : BitString j) :
     let R := gaussianClipRadius inst.sSq inst.tail
@@ -1385,9 +1385,9 @@ theorem gaussianTreeAngle_err_sq_le (inst : GaussianStatePrepInstance)
   exact hsq.trans_eq (by ring)
 
 /-- Unconditional squared Euclidean branch-error bound
-`(cos φ - gaussianIdealCos)² + (sin φ - gaussianIdealSin)² ≤ 2` at any internal tree node. -/
-theorem gaussianTreeAngle_err_sq_le_two (inst : GaussianStatePrepInstance)
-    {j : ℕ} (hj : j < inst.depth) (u : BitString j) :
+`(cos φ - gaussianIdealCos)² + (sin φ - gaussianIdealSin)² ≤ 2` at any tree node. -/
+private theorem gaussianTreeAngle_err_sq_le_two (inst : GaussianStatePrepInstance)
+    {j : ℕ} (u : BitString j) :
     let φ := dyadicHalfPiAngle inst.prec (gaussianTreeAngle (gaussianNodeInput inst j u))
     (Real.cos φ - gaussianIdealCos inst j u) ^ 2 +
       (Real.sin φ - gaussianIdealSin inst j u) ^ 2 ≤ 2 := by
@@ -1400,9 +1400,11 @@ theorem gaussianTreeAngle_err_sq_le_two (inst : GaussianStatePrepInstance)
     dyadicHalfPiAngle_mem_Icc (gaussianTreeAngle_le (gaussianNodeInput inst j u))
   have ha0 : 0 ≤ a := Real.cos_nonneg_of_mem_Icc ⟨by linarith [Real.pi_pos, hφ.1], hφ.2⟩
   have hc0 : 0 ≤ c := Real.sin_nonneg_of_nonneg_of_le_pi hφ.1 (by linarith [Real.pi_pos, hφ.2])
-  have ham := dyadicLeft_lt_dyadicMid (inp := gaussianNodeInput inst j u) hj
-  have hmb := dyadicMid_lt_dyadicRight (inp := gaussianNodeInput inst j u) hj
-  have hw : 0 < gaussianNodeMass inst j u := exactGaussianIntervalMass_pos _ (ham.trans hmb)
+  have ham : dyadicLeft (gaussianNodeInput inst j u) < dyadicMid (gaussianNodeInput inst j u) :=
+    Int.lt_add_of_pos_right _ (by positivity)
+  have hmb : dyadicMid (gaussianNodeInput inst j u) ≤ dyadicRight (gaussianNodeInput inst j u) :=
+    Int.add_le_add_left (by exact_mod_cast Nat.pow_le_pow_right (by norm_num) (by omega)) _
+  have hw : 0 < gaussianNodeMass inst j u := exactGaussianIntervalMass_pos _ (ham.trans_le hmb)
   have hbd : b ^ 2 + d ^ 2 = 1 := by
     rw [show b ^ 2 = exactGaussianIntervalMass (inst.sSq : ℝ)
           (dyadicLeft (gaussianNodeInput inst j u)) (dyadicMid (gaussianNodeInput inst j u)) /
@@ -1412,7 +1414,7 @@ theorem gaussianTreeAngle_err_sq_le_two (inst : GaussianStatePrepInstance)
           (dyadicMid (gaussianNodeInput inst j u)) (dyadicRight (gaussianNodeInput inst j u)) /
           gaussianNodeMass inst j u from
         Real.sq_sqrt (div_nonneg (exactGaussianIntervalMass_nonneg _ _ _) hw.le),
-      ← add_div, exactGaussianIntervalMass_add (inst.sSq : ℝ) ham.le hmb.le]
+      ← add_div, exactGaussianIntervalMass_add (inst.sSq : ℝ) ham.le hmb]
     exact div_self hw.ne'
   have hac : a ^ 2 + c ^ 2 = 1 := Real.cos_sq_add_sin_sq φ
   have hab : 0 ≤ a * b := mul_nonneg ha0 (Real.sqrt_nonneg _)
@@ -1422,7 +1424,7 @@ theorem gaussianTreeAngle_err_sq_le_two (inst : GaussianStatePrepInstance)
   linarith
 
 /-- Clipped-node weighted squared branch-error bound at level `j`. -/
-theorem sum_gaussianTree_clip_err_sq_le (inst : GaussianStatePrepInstance)
+private theorem sum_gaussianTree_clip_err_sq_le (inst : GaussianStatePrepInstance)
     (hsSq : 1 ≤ inst.sSq) (htail : 1 ≤ inst.tail) (hquad : 1 ≤ inst.quadPoints)
     {j : ℕ} (hj : j < inst.depth) :
     let R := gaussianClipRadius inst.sSq inst.tail
@@ -1502,7 +1504,7 @@ theorem sum_gaussianTree_clip_err_sq_le (inst : GaussianStatePrepInstance)
 
 /-- Straddling-node tail contribution at level `j`: vanishes when `2 ^ (inst.depth - 1) ≤ R`, and
 is bounded by `128 * exp(-3π t² / 4)` otherwise (since at most two dyadic nodes straddle `±R`). -/
-theorem sum_gaussianTree_straddling_err_le (inst : GaussianStatePrepInstance)
+private theorem sum_gaussianTree_straddling_err_le (inst : GaussianStatePrepInstance)
     (hsSq : 1 ≤ inst.sSq) (htail : 1 ≤ inst.tail) {j : ℕ} (hj : j < inst.depth) :
     let R := gaussianClipRadius inst.sSq inst.tail
     let s := Real.sqrt (inst.sSq : ℝ)
@@ -1550,8 +1552,8 @@ theorem sum_gaussianTree_straddling_err_le (inst : GaussianStatePrepInstance)
 
 /-- Outside-node tail contribution at level `j`: vanishes when `2 ^ (inst.depth - 1) ≤ R`, and is
 bounded by `8 * exp(-3π t² / 4)` otherwise. -/
-theorem sum_gaussianTree_outside_err_sq_le (inst : GaussianStatePrepInstance)
-    (hsSq : 1 ≤ inst.sSq) (htail : 1 ≤ inst.tail) {j : ℕ} (hj : j < inst.depth) :
+private theorem sum_gaussianTree_outside_err_sq_le (inst : GaussianStatePrepInstance)
+    (hsSq : 0 < inst.sSq) (htail : 1 ≤ inst.tail) {j : ℕ} (hj : j < inst.depth) :
     let R := gaussianClipRadius inst.sSq inst.tail
     let φ (u : BitString j) :=
       dyadicHalfPiAngle inst.prec (gaussianTreeAngle (gaussianNodeInput inst j u))
@@ -1574,10 +1576,9 @@ theorem sum_gaussianTree_outside_err_sq_le (inst : GaussianStatePrepInstance)
   · rw [ite_eq_right hinside]
     set s := Real.sqrt (inst.sSq : ℝ)
     set Z := gaussianRootMass (inst.sSq : ℝ) inst.depth
-    have hsSq0 : 0 < inst.sSq := lt_of_lt_of_le zero_lt_one hsSq
-    have hsSq_r : (0 : ℝ) < (inst.sSq : ℝ) := by exact_mod_cast hsSq0
+    have hsSq_r : (0 : ℝ) < (inst.sSq : ℝ) := by exact_mod_cast hsSq
     have hZ : 0 < Z := gaussianRootMass_pos _ _
-    have hZ_mass := half_gaussianMass_le_gaussianRootMass hsSq0 htail
+    have hZ_mass := half_gaussianMass_le_gaussianRootMass hsSq htail
       (by omega : R ≤ 2 ^ (inst.depth - 1))
     have hout_mass : ∑ u ∈ O, gaussianNodeMass inst j u ≤
         2 * Real.exp (-3 * Real.pi * (inst.tail : ℝ) ^ 2 / 4) *
@@ -1589,7 +1590,7 @@ theorem sum_gaussianTree_outside_err_sq_le (inst : GaussianStatePrepInstance)
           ∑ z ∈ U, Real.exp (-Real.pi * (z : ℝ) ^ 2 / (inst.sSq : ℝ)) from
         (Finset.sum_biUnion fun _ _ _ _ huv => dyadicIco_disjoint inst huv).symm]
       have hR_gt : (inst.tail : ℝ) * s ≤ (R : ℝ) := by
-        linarith [lt_gaussianClipRadius_sub_one inst.sSq hsSq0 inst.tail]
+        linarith [lt_gaussianClipRadius_sub_one inst.sSq hsSq inst.tail]
       refine (sum_gaussianExp_outside_le_mass hsSq_r (B := (inst.tail : ℝ) * s)
         (by positivity) U fun z hz => ?_).trans_eq ?_
       · obtain ⟨u, hu, hzu⟩ := Finset.mem_biUnion.mp hz
@@ -1603,7 +1604,7 @@ theorem sum_gaussianTree_outside_err_sq_le (inst : GaussianStatePrepInstance)
     calc _ ≤ ∑ u ∈ O, (gaussianNodeMass inst j u / Z) * 2 := Finset.sum_le_sum fun u _ => by
           have hnm : 0 ≤ gaussianNodeMass inst j u := exactGaussianIntervalMass_nonneg _ _ _
           rw [branchingTreeAmp_ideal inst (by omega) hj.le u, Real.sq_sqrt (div_nonneg hnm hZ.le)]
-          exact mul_le_mul_of_nonneg_left (gaussianTreeAngle_err_sq_le_two inst hj u)
+          exact mul_le_mul_of_nonneg_left (gaussianTreeAngle_err_sq_le_two inst u)
             (div_nonneg hnm hZ.le)
       _ = 2 * (∑ u ∈ O, gaussianNodeMass inst j u) / Z := by
         rw [← Finset.sum_mul, ← Finset.sum_div]
@@ -1640,7 +1641,7 @@ theorem norm_gaussianTreeState_sub_le {W : ℕ} (inst : GaussianStatePrepInstanc
   rw [← Finset.sum_add_sum_compl (gaussianOverlapNodes inst j)]
   have h1 := sum_gaussianTree_clip_err_sq_le inst hsSq htail hquad hj'
   have h2 := sum_gaussianTree_straddling_err_le inst hsSq htail hj'
-  have h3 := sum_gaussianTree_outside_err_sq_le inst hsSq htail hj'
+  have h3 := sum_gaussianTree_outside_err_sq_le inst (lt_of_lt_of_le zero_lt_one hsSq) htail hj'
   dsimp only [φ, gaussianNodeInput] at h1 h2 h3 ⊢
   split_ifs at h1 h2 h3 ⊢ <;> linarith
 
@@ -1791,7 +1792,7 @@ theorem exists_gaussianStatePrepFamily :
   refine ⟨width, gates, polyWidth, polyGates, hwidth_pt, hgates_pt,
     fun inst => le_max_left _ _, hpolyWidth, hpolyGates, fun inst =>
       wellFormed_groverRudolphCodes (le_max_left _ _) fun j hj g hg =>
-        ⟨(hcls₀ (inst, j) g hg).1, (hcls₀ (inst, j) g hg).2.mono (hw_le inst hj)⟩,
+        (hcls₀ (inst, j) g hg).2.mono (hw_le inst hj),
     fun inst hsSq htail hquad hdepth => ?_⟩
   let angleBits : (j : ℕ) → BitString j → BitString (inst.prec + 1) := fun j u =>
     BitString.ofList (inst.prec + 1)
@@ -1883,7 +1884,7 @@ private example :
   intro oracles
   have hcls : ∀ j < 1, GateCode.IsClassical 3 (oracles j) := fun _ _ =>
     GateCode.IsClassical.cons.mpr ⟨⟨rfl, by simp [GateCode.WellFormed]⟩, fun _ h => by simp at h⟩
-  refine ⟨wellFormed_groverRudolphCodes (by omega) hcls, ?_, ?_⟩
+  refine ⟨wellFormed_groverRudolphCodes (by omega) fun j hj g hg => (hcls j hj g hg).2, ?_, ?_⟩
   · rw [length_groverRudolphCodes]
     simp [oracles]
   · let ang : (j : ℕ) → BitString j → BitString 2 := fun _ _ => ![false, true]
