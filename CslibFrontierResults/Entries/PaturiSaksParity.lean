@@ -42,11 +42,11 @@ register_result "paturi-saks-golden-ratio-parity" where
     depthWith thresholdCost ≤ D, unweighted depth ≤ D + 1, \
     totalFanIn ≤ 67 * D * m ^ (1 + 1 / (F_{D+1} - 1)), and size ≤ totalFanIn. In \
     WeightedThreshold.signature (all m : ℕ, compiling Layer-0 negations into ±1 per-slot weights \
-    and integer thresholds bounded by arity + 1), proves exact depth ≤ D, both totalFanIn and \
+    and integer thresholds t with |t| ≤ arity + 1), proves exact depth ≤ D, both totalFanIn and \
     active wireCount ≤ 66 * D * m ^ (1 + 1 / (F_{D+1} - 1)), and size ≤ totalFanIn + 2. \
     Deviations from Paturi–Saks Theorem 1: holds for all D ≥ 2 without a D = O(log log m) cutoff; \
     uses unweighted / ±1 per-slot weights with integer thresholds under ≥ threshold (note that \
-    duplicated nbWire/bWire slots merge to aggregated lineWeight = 2 in wireCount) rather than \
+    duplicated parallel wire slots merge to aggregated lineWeight = 2 in wireCount) rather than \
     O(log m)-bit integer weights under strict > 0 with a constant-1 source; retains an explicit \
     linear factor in D (67 * D / 66 * D) rather than absorbing it into O(·); and bounds \
     size ≤ totalFanIn (Threshold) or size ≤ totalFanIn + 2 (WeightedThreshold) rather than \

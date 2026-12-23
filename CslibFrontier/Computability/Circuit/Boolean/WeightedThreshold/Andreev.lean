@@ -585,42 +585,6 @@ theorem abs_weight_andreevTopOp_le (b m : ℕ) (j : Fin (2 * 4 ^ b + b * m * 2 ^
   dsimp only [andreevTopOp]
   exact_mod_cast abs_andreevTopWeightInt_le b m ((andreevBottomEquiv b m).symm j)
 
-private theorem exists_injective_outputs_pi_eq_gate {σ : Signature} {n m : ℕ}
-    (cs : Fin m → Circuit σ n 1) (h : ∀ j, ∃ g, (cs j).outputs 0 = .gate g) :
-    ∃ ws : Fin m → Fin (Circuit.pi cs).size,
-      Function.Injective ws ∧ ∀ j, (Circuit.pi cs).outputs j = .gate (ws j) := by
-  induction m with
-  | zero => exact ⟨Fin.elim0, fun a => a.elim0, fun j => j.elim0⟩
-  | succ m ih =>
-    obtain ⟨ws, hinj, hws⟩ := ih (fun i => cs i.castSucc) (fun i => h i.castSucc)
-    obtain ⟨g, hg⟩ := h (Fin.last m)
-    let ws' : Fin (m + 1) →
-        Fin ((Circuit.pi fun i => cs i.castSucc).size + (cs (Fin.last m)).size) :=
-      Fin.lastCases (Fin.natAdd _ g) (fun i => Fin.castAdd _ (ws i))
-    have hinj' : Function.Injective ws' := fun a b hab => by
-      induction a using Fin.lastCases <;> induction b using Fin.lastCases <;>
-        simp only [ws', Fin.lastCases_last, Fin.lastCases_castSucc] at hab
-      · rfl
-      · exact absurd (congrArg Fin.val hab) (by
-          simp only [Fin.val_natAdd, Fin.val_castAdd]
-          omega)
-      · exact absurd (congrArg Fin.val hab) (by
-          simp only [Fin.val_natAdd, Fin.val_castAdd]
-          omega)
-      · exact congrArg Fin.castSucc (hinj (Fin.castAdd_injective _ _ hab))
-    refine ⟨ws', hinj', fun j => ?_⟩
-    induction j using Fin.lastCases with
-    | last =>
-      change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
-        (Fin.natAdd m 0) = .gate (ws' (Fin.last m))
-      simp only [Circuit.outputs_append_natAdd, hg, ws', Fin.lastCases_last]
-      rfl
-    | cast j =>
-      change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
-        (Fin.castAdd 1 j) = .gate (ws' j.castSucc)
-      simp only [Circuit.outputs_append_castAdd, hws j, ws', Fin.lastCases_castSucc]
-      rfl
-
 /-- Gate by gate, every gate of `andreevCircuit b m` has injective wire connections and an integer
 threshold, and is either a bottom gate, reading only original inputs with integer weights of
 absolute value at most `2`, or a top gate, reading only gates with odd integer weights of absolute
@@ -635,43 +599,13 @@ theorem lines_andreevCircuit_bottom_or_top (b m : ℕ) (k : Fin (andreevCircuit 
       (∀ a, ∃ z : ℤ, Odd z ∧ |z| < 2 * ((2 ^ b + b * m : ℕ) : ℤ) ∧
         ((andreevCircuit b m).program.lines k).op.weight a = z) ∧
       (∃ t : ℤ, ((andreevCircuit b m).program.lines k).op.threshold = t)) := by
-  revert k
-  dsimp only [andreevCircuit, depthTwo]
-  intro k
-  refine Fin.addCases (fun k => ?_) (fun k => ?_) k
-  · obtain ⟨j, k', f, hi, -, hk⟩ := Circuit.exists_lines_pi _ k
-    obtain rfl : k' = Fin.last 0 := Fin.fin_one_eq_zero k'
-    have hline :
-        ((Circuit.oneGate (σ := signature) (andreevTopOp b m) id).comp
-            (Circuit.pi fun j =>
-              Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)).program.lines
-            (Fin.castAdd (Circuit.oneGate (σ := signature) (andreevTopOp b m) id).size k) =
-          ⟨andreevBottomOp b m j, fun a => .input a⟩ := by
-      refine (Program.lines_append_castAdd _ _ _ k).trans ?_
-      erw [hk, Program.lines_gate_last]
-      exact congrArg (Line.mk (σ := signature) (andreevBottomOp b m j))
-        (funext fun a => congrArg (Wire.castAdd _) (hi a))
-    rw [hline]
+  rcases lines_depthTwo_bottom_or_top (andreevTopOp b m) (andreevBottomOp b m) (fun _ => id) k with
+    ⟨j, hk⟩ | ⟨ws, hinj, hk⟩
+  · rw [show (andreevCircuit b m).program.lines k = _ from hk]
     exact .inl ⟨fun _ _ h => Wire.input.inj h, fun a => ⟨a, rfl⟩,
       fun a => ⟨_, abs_andreevStairWeightInt_le b m _ _ a, rfl⟩, ⟨_, rfl⟩⟩
-  · obtain rfl : k = Fin.last 0 := Fin.fin_one_eq_zero k
-    obtain ⟨ws, hinj, hws⟩ := exists_injective_outputs_pi_eq_gate
-      (fun j => Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)
-      (fun _ => ⟨Fin.last 0, rfl⟩)
-    have hline :
-        ((Circuit.oneGate (σ := signature) (andreevTopOp b m) id).comp
-            (Circuit.pi fun j =>
-              Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)).program.lines
-            (Fin.natAdd _ (Fin.last 0)) =
-          ⟨andreevTopOp b m, fun a => .gate (Fin.castAdd 1 (ws a))⟩ := by
-      refine (Program.lines_append_natAdd _ _ _ _).trans ?_
-      erw [Program.lines_gate_last]
-      exact congrArg (Line.mk (σ := signature) (andreevTopOp b m))
-        (funext fun a => (Program.appendedWire_input _ a).trans
-          (congrArg (Wire.castAdd 1) (hws a)))
-    rw [hline]
-    exact .inr ⟨fun _ _ h => hinj (Fin.castAdd_injective _ _ (Wire.gate.inj h)),
-      fun a => ⟨Fin.castAdd 1 (ws a), rfl⟩,
+  · rw [show (andreevCircuit b m).program.lines k = _ from hk]
+    exact .inr ⟨fun _ _ h => hinj (Wire.gate.inj h), fun a => ⟨ws a, rfl⟩,
       fun a => ⟨_,
         Int.odd_iff.mpr (Int.emod_two_ne_zero.mp (andreevTopWeightInt_emod_two_ne_zero b m _)),
         (abs_andreevTopWeightInt_le b m _).trans_lt (by push_cast; omega), rfl⟩,

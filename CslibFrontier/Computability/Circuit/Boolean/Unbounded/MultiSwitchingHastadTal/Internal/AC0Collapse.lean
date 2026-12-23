@@ -264,30 +264,19 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
       (Nat.pow_le_pow_right (by omega) (le_max_right 1 _))
   have hstage_le_ℓ (i : ℕ) (hie : i ≤ e) :
       stageDepth r b i + 4 * b ≤ n / (34 * (34 * m) ^ (i - 1)) := by
-    have h5e : 1 ≤ 5 ^ e := Nat.one_le_pow _ _ (by omega)
-    have hD_le : stageDepth r b i ≤ b * (5 ^ e * R) := by
-      have h1 := (stageDepth_le (b := b) r i).trans
-        (Nat.mul_le_mul ((Nat.sub_le _ _).trans (Nat.pow_le_pow_right (by omega) hie)) hrR)
-      exact h1.trans (Nat.le_mul_of_pos_left _ hb)
-    have h4b_le : 4 * b ≤ 4 * b * (5 ^ e * R) :=
-      Nat.le_mul_of_pos_right _ (Nat.mul_pos h5e hR)
+    have h5eR : 1 ≤ 5 ^ e * R := Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) hR
+    have hD := (stageDepth_le (b := b) r i).trans
+      (Nat.mul_le_mul ((Nat.sub_le _ _).trans (Nat.pow_le_pow_right (by omega) hie)) hrR)
     have hsum_le : stageDepth r b i + 4 * b ≤ 17 * m * (4 * 5 ^ e * R) := by
-      have h5 : stageDepth r b i + 4 * b ≤ 5 * (b * (5 ^ e * R)) := by
-        nlinarith only [hD_le, h4b_le]
-      have h136 : 17 * m * (4 * 5 ^ e * R) = 136 * (b * (5 ^ e * R)) := by
-        dsimp only [m]
-        ring
-      omega
+      dsimp only [m]
+      nlinarith only [hb, h5eR, hD]
     refine hsum_le.trans ((Nat.le_div_iff_mul_le (by positivity)).2 ?_)
-    have hpow_le : 34 * (34 * m) ^ (i - 1) ≤ 34 * (34 * m) ^ (e - 1) :=
-      Nat.mul_le_mul_left 34 (Nat.pow_le_pow_right (by omega : 1 ≤ 34 * m) (by omega))
     calc 17 * m * (4 * 5 ^ e * R) * (34 * (34 * m) ^ (i - 1))
-        ≤ 17 * m * (4 * 5 ^ e * R) * (34 * (34 * m) ^ (e - 1)) :=
-          Nat.mul_le_mul_left _ hpow_le
-      _ = 34 * (34 * (2 * b)) ^ (e - 1) * (17 * (2 * b)) * (4 * 5 ^ e * R) := by
+        ≤ 17 * m * (4 * 5 ^ e * R) * (34 * (34 * m) ^ (e - 1)) := by gcongr
+      _ = 68 * (340 * b) ^ e * R := by
+          rw [← mul_q_factor_eq (b := b) he R]
           dsimp only [m]
           ring
-      _ = 68 * (340 * b) ^ e * R := mul_q_factor_eq (b := b) he R
       _ ≤ n := hn
   induction j, hj1 using Nat.le_induction with
   | base =>
@@ -297,9 +286,8 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
       simp only [stageDepth, Nat.add_sub_cancel, m, a₁]
     have ha1_le : a₁ * (m + 1 - 1) ≤ n / 34 := by
       have h1 := hstage_le_ℓ 1 he
-      simp only [Nat.sub_self, pow_zero, mul_one] at h1
-      have hmul : a₁ * (m + 1 - 1) = stageDepth r b 1 + 2 * b := by
-        simp only [stageDepth, Nat.add_sub_cancel, m, a₁, Nat.add_mul, one_mul]
+      simp only [Nat.sub_self, pow_zero, mul_one, stageDepth, Nat.add_sub_cancel, m, a₁,
+        Nat.add_mul, one_mul] at h1 ⊢
       omega
     have hms := multiSwitch_leaf_step (k := 1) (m := m) (a := a₁) (ℓ' := n / 34) (j := 0) (p := p)
       (σ := PartialAssignment.empty) le_rfl hcard ha1_le
@@ -337,10 +325,8 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
     have hDcur_le : Dprev + ((Dprev + r) / b + 1) * (m + (m - 1) - 1) ≤ ℓcur := by
       have h1 := hstage_le_ℓ (j' + 2) hje
       rw [show j' + 2 - 1 = j' + 1 by omega] at h1
-      have hadd : Dprev + ((Dprev + r) / b + 1) * (m + (m - 1) - 1) =
-          stageDepth r b (j' + 2) + (m + (m - 1) - 1) := by
-        rw [hDcur_eq, Nat.add_mul, one_mul, Nat.add_assoc]
-      dsimp only [m] at hadd ⊢
+      rw [Nat.add_mul, one_mul, ← Nat.add_assoc, ← hDcur_eq]
+      dsimp only [ℓcur, m] at h1 ⊢
       omega
     exact multiSwitch_stage_step hb hM2b hcard hρ (not_not.1 hgood) hℓstep hDcur_le
 
@@ -470,7 +456,6 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
   set m := 2 * b
   set R := max 1 r
   have hb : 1 ≤ b := le_max_left 1 _
-  have hm : 2 ≤ m := by omega
   have hR : 1 ≤ R := le_max_left 1 _
   have hrR : r ≤ R := le_max_right 1 _
   have hcout : C.program.wireDepthsWith andOrCost (C.outputs 0) ≤ d :=
@@ -481,12 +466,11 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
     refine ⟨17, max 2 r, by omega, by omega, hsℓ, Nat.div_le_self n 17, by omega, ?_⟩
     have htop := two_pow_mul_card_filter_not_shallow_wire (m := 2) (s := max 2 r) (j := 0)
       (ℓ' := n / 17) (p := C.program) (σ := PartialAssignment.empty) le_rfl (by omega) hsℓ
-      (by
-        rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
-        exact Nat.mul_div_le n 17)
+      (by simpa only [PartialAssignment.free_empty, card_univ, Fintype.card_fin] using
+        Nat.mul_div_le n 17)
       (fun _ hop hi => (not_depthsWith_le_zero hop hi).elim) (C.outputs 0) hcout
-    rw [one_mul]
-    exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) (by omega))).trans htop
+    exact (Nat.one_mul _).symm ▸
+      (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) (by omega))).trans htop
   · set e := d - 1
     set Q := 34 * (34 * m) ^ (e - 1) * (17 * m)
     set ℓ := n / Q
@@ -496,26 +480,21 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
     have hQpos : 0 < Q := by positivity
     have hℓlower : 4 * 5 ^ e * R ≤ ℓ :=
       (Nat.le_div_iff_mul_le hQpos).2 (mul_comm _ Q ▸ hQeq.symm ▸ hn)
-    have h5pos : 5 ≤ 5 ^ e := Nat.le_self_pow (by omega : e ≠ 0) 5
+    have hsub : (5 ^ e - 1) * R + R = 5 ^ e * R :=
+      (Nat.add_one_mul _ _).symm.trans
+        (congrArg (· * R) (Nat.sub_add_cancel (Nat.one_le_pow e 5 (by decide))))
     have hs_bound : s ≤ 2 * 5 ^ e * R := by
-      have hDprev_le : Dprev ≤ (5 ^ e - 1) * R :=
-        (stageDepth_le r e).trans (Nat.mul_le_mul_left _ hrR)
-      have h1 : (5 ^ e - 1) * R + R = 5 ^ e * R := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
-      rw [mul_assoc]
-      omega
-    have h24 : 2 * (2 * 5 ^ e * R) = 4 * 5 ^ e * R := by ring
-    have hsℓ : s ≤ ℓ := by omega
-    have hmax : max 8 (2 * s) ≤ 4 * 5 ^ e * R := max_le (by
-      have := Nat.mul_le_mul h5pos hR
-      rw [mul_assoc]
-      omega) (by omega)
+      have hDprev := (stageDepth_le (b := b) r e).trans (Nat.mul_le_mul_left _ hrR)
+      have hmaxr : max 2 r ≤ 2 * R := by omega
+      dsimp only [s, Dprev]
+      nlinarith only [hDprev, hsub, hmaxr]
+    have hsℓ : s ≤ ℓ := by nlinarith only [hs_bound, hℓlower]
+    have hmax : max 8 (2 * s) ≤ 4 * 5 ^ e * R := max_le
+      (by nlinarith only [Nat.le_self_pow (by omega : e ≠ 0) 5, hR]) (by nlinarith only [hs_bound])
     have hQt : 2 * max 8 (2 * s) * Q ≤ 272 * (340 * b) ^ e * R := by
-      have h1 := Nat.mul_le_mul_right Q (Nat.mul_le_mul_left 2 hmax)
-      rw [show 2 * (4 * 5 ^ e * R) * Q = 2 * (Q * (4 * 5 ^ e * R)) by ring, hQeq] at h1
-      refine h1.trans ?_
-      rw [← mul_assoc, ← mul_assoc]
-      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+      have h1 : 2 * max 8 (2 * s) * Q ≤ 2 * (Q * (4 * 5 ^ e * R)) := by nlinarith only [hmax]
+      rw [hQeq, show 2 * (68 * (340 * b) ^ e * R) = 136 * (340 * b) ^ e * R by ring] at h1
+      exact h1.trans (Nat.mul_le_mul_right R (Nat.mul_le_mul_right _ (by decide : 136 ≤ 272)))
     refine ⟨Q, s, hQpos, by omega, hsℓ, Nat.div_le_self n Q, hQt, ?_⟩
     have hprev_stage := two_pow_mul_card_filter_not_goodDepthTree_le (p := C.program) hcard
       hn e (by omega) le_rfl
@@ -523,11 +502,11 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
     have hℓstep : (17 * m) * ℓ ≤ ℓprev :=
       (show ℓ = ℓprev / (17 * m) by simp only [ℓ, ℓprev, Q, ← Nat.div_div_eq_div_mul]) ▸
         Nat.mul_div_le ℓprev (17 * m)
-    refine PartialAssignment.mul_card_filter_withFree_le (H := 1)
-      ((Nat.le_mul_of_pos_left ℓ (by omega)).trans hℓstep) (Nat.div_le_self n _)
-      hprev_stage (fun ρ hρ hgood => ?_) (by omega)
-    rw [one_mul]
-    exact topGate_leaf_stitch_step C hm hρ (not_not.1 hgood) (by omega) hℓstep hsℓ
+    exact PartialAssignment.mul_card_filter_withFree_le (H := 1)
+      ((Nat.le_mul_of_pos_left ℓ (by omega)).trans hℓstep) (Nat.div_le_self n _) hprev_stage
+      (fun ρ hρ hgood => (Nat.one_mul _).symm ▸
+        topGate_leaf_stitch_step C (by omega) hρ (not_not.1 hgood) (by omega) hℓstep hsℓ)
+      (by omega)
 
 end Cslib.Circuits.Boolean.Unbounded.MultiSwitchingHastadTal.Internal
 

@@ -19,7 +19,7 @@ Builds the `r`-round canonical common decision tree `multiTree` for a family of 
 DNFs with variable-nodup terms, and proves the counting bound
 `card_filter_exists_not_shallow_multiTree_le`: under `(32 * k + 1) * ℓ ≤ #ρ₀.free`, at most a
 `2 * M ^ a / (2 ^ m) ^ a` fraction of `ρ₀.extensions ℓ` leave some input with a non-`m`-shallow
-DNF at its `multiTree` leaf.
+DNF at its `(a - 1)`-round `multiTree` leaf.
 
 ## References
 
@@ -495,88 +495,61 @@ theorem eval_multiTree_extends_and_fill (Fs : Fin M → DNF (Fin n)) (m r : ℕ)
       exact ⟨(ih _).1.trans (PartialAssignment.extends_assign hWsub x), (ih _).2⟩
     · exact ⟨PartialAssignment.Extends.refl σ, rfl⟩
 
+private def MultiEnc (Fs : Fin M → DNF (Fin n)) (m k r₀ : ℕ)
+    (σ : PartialAssignment (Fin n)) : Prop :=
+  ∃ (θ : PartialAssignment (Fin n)) (idxs : List (Fin M)) (code : List MultiSymbol),
+    θ.Extends σ ∧ idxs.length = r₀ ∧ r₀ * m ≤ code.length ∧ code.length ≤ r₀ * (m + k - 1) ∧
+    #θ.free + code.length = #σ.free ∧ (∀ e ∈ code, e.pos < k) ∧
+    ∀ Q, multiDecodeAux Fs m idxs θ Q code = σ.unassign Q
+
 private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (Fin n)) {m : ℕ}
     (hm : 1 ≤ m) (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k)
     (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup) (r : ℕ) (σ : PartialAssignment (Fin n))
     (x : BitString n)
     (hbad : ¬ ∀ i : Fin M,
       Shallow m ((multiTree Fs m r σ).eval (σ.fill x)) (fun z => (Fs i).eval z)) :
-    ∃ (θ : PartialAssignment (Fin n)) (idxs : List (Fin M)) (code : List MultiSymbol),
-      θ.Extends σ ∧ idxs.length = r + 1 ∧ (r + 1) * m ≤ code.length ∧
-      code.length ≤ (r + 1) * (m + k - 1) ∧
-      #θ.free + code.length = #σ.free ∧ (∀ e ∈ code, e.pos < k) ∧
-      ∀ Q, multiDecodeAux Fs m idxs θ Q code = σ.unassign Q := by
-  induction r generalizing σ with
-  | zero =>
-    have hex : ∃ i : Fin M, ∃ y : BitString n, m ≤ (Fs i).pathLength σ y := by
-      by_contra h
-      push Not at h
-      exact hbad fun i => DNF.complexity_lt_of_forall_pathLength_lt fun y => h i y
-    obtain ⟨i, y, hy⟩ := hex
+    MultiEnc Fs m k (r + 1) σ := by
+  have prepend {r₀ σ i y} (hy : m ≤ (Fs i).pathLength σ y)
+      (h₁ : MultiEnc Fs m k r₀ (σ.assign (termList (Fs i) m σ y).toFinset x)) :
+      MultiEnc Fs m k (r₀ + 1) σ := by
+    obtain ⟨θ₁, idxs₁, code₁, hext₁, hlen₁, hge₁, hle₁, hfree₁, hpos₁, hdec₁⟩ := h₁
     set tr := roundTrace (Fs i) m σ y
     set W := termList (Fs i) m σ y
-    have hWsub : W.toFinset ⊆ σ.free := toFinset_termList_subset_free (Fs i) m σ y
-    have hWle : W.length ≤ m + k - 1 := length_termList_le (hlen i) m σ y
+    have hWsub := toFinset_termList_subset_free (Fs i) m σ y
+    have hWle := length_termList_le (hlen i) m σ y
     obtain ⟨hWnd, hWge', htr⟩ := roundTrace_spec (hlen i) (hnd i) m σ y
-    have hWge : m ≤ W.length := hWge' hy
-    set θ₁ := σ.assign W.toFinset x
-    have hext_σ : θ₁.Extends σ := PartialAssignment.extends_assign hWsub x
+    have hWge := hWge' hy
+    have hext_σ := hext₁.trans (PartialAssignment.extends_assign hWsub x)
+    have hθW : ∀ v ∈ W.toFinset, θ₁ v = some (x v) :=
+      fun v hv => hext₁ v (x v) (PartialAssignment.assign_of_mem hv x)
     have hθfree : #(traceAssign tr θ₁).free = #θ₁.free :=
-      congrArg card (free_traceAssign_of_disjoint tr (θ := θ₁) (disjoint_left.2 fun v hv hvf => by
-        have hvθ : θ₁ v = some (x v) := PartialAssignment.assign_of_mem hv x
-        simp [PartialAssignment.mem_free.1 hvf] at hvθ))
-    have hcard_σ₁ : #θ₁.free + W.length = #σ.free := by
-      dsimp only [θ₁]
-      simpa only [PartialAssignment.free_assign] using
+      congrArg card (free_traceAssign_of_disjoint tr (disjoint_left.2 fun v hv hvf =>
+        Option.some_ne_none _ ((hθW v hv).symm.trans (PartialAssignment.mem_free.1 hvf))))
+    have hcard_σ₁ : #(σ.assign W.toFinset x).free + W.length = #σ.free :=
+      (PartialAssignment.free_assign σ W.toFinset x).symm ▸
         List.toFinset_card_of_nodup hWnd ▸ card_sdiff_add_card_eq_card hWsub
-    have hclen : (traceCode y x tr).length = W.length := length_traceCode tr y x
-    refine ⟨traceAssign tr θ₁, [i], traceCode y x tr,
-      traceAssign_extends tr hext_σ hWsub, rfl, by omega, by omega,
-      by omega, fun e he => pos_lt_of_mem_traceCode htr he, fun Q => ?_⟩
+    have hclen : (traceCode y x tr ++ code₁).length = W.length + code₁.length :=
+      (List.length_append ..).trans (congrArg (· + _) (length_traceCode tr y x))
+    refine ⟨traceAssign tr θ₁, i :: idxs₁, traceCode y x tr ++ code₁,
+      traceAssign_extends tr hext_σ hWsub, by simp [hlen₁], by nlinarith, by nlinarith, by omega,
+      fun e he => (List.mem_append.1 he).elim (pos_lt_of_mem_traceCode htr) (hpos₁ e), fun Q => ?_⟩
     simp only [multiDecodeAux]
-    rw [← List.append_nil (traceCode y x tr),
-      roundDecodeAux_roundCode (hnd i) hm (zero_add m) hy hext_σ Q []]
-    dsimp only [θ₁]
-    rw [PartialAssignment.assign_assign]
+    rw [roundDecodeAux_roundCode (hnd i) hm (zero_add m) hy hext_σ Q code₁,
+      PartialAssignment.assign_eq_self hθW, hdec₁ (Q ∪ W.toFinset)]
     exact PartialAssignment.unassign_union_assign hWsub x
+  induction r generalizing σ with
+  | zero =>
+    obtain ⟨i, y, hy⟩ : ∃ i : Fin M, ∃ y : BitString n, m ≤ (Fs i).pathLength σ y :=
+      by_contra fun h => hbad fun i =>
+        DNF.complexity_lt_of_forall_pathLength_lt fun y => lt_of_not_ge fun hy => h ⟨i, y, hy⟩
+    exact prepend hy ⟨_, [], [], .refl _, rfl, by simp, by simp, add_zero _, by simp, fun _ => rfl⟩
   | succ r ih =>
     unfold multiTree at hbad
     split_ifs at hbad with h
-    · set i := h.choose
-      set y := h.choose_spec.choose
-      have hy : m ≤ (Fs i).pathLength σ y := h.choose_spec.choose_spec
-      set tr := roundTrace (Fs i) m σ y
-      set W := termList (Fs i) m σ y
-      have hWsub : W.toFinset ⊆ σ.free := toFinset_termList_subset_free (Fs i) m σ y
-      have hWle : W.length ≤ m + k - 1 := length_termList_le (hlen i) m σ y
-      obtain ⟨hWnd, hWge', htr⟩ := roundTrace_spec (hlen i) (hnd i) m σ y
-      have hWge : m ≤ W.length := hWge' hy
+    · have hWsub := toFinset_termList_subset_free (Fs h.choose) m σ h.choose_spec.choose
       rw [eval_graft, assign_graft_eval_eq hWsub x,
         ← PartialAssignment.fill_assign hWsub (a := x) (x := x) fun _ _ => rfl] at hbad
-      obtain ⟨θ₁, idxs₁, code₁, hext₁, hlen₁, hge₁, hle₁, hfree₁, hpos₁, hdec₁⟩ :=
-        ih (σ.assign W.toFinset x) hbad
-      have hext_σ : θ₁.Extends σ := hext₁.trans (PartialAssignment.extends_assign hWsub x)
-      have hθfree : #(traceAssign tr θ₁).free = #θ₁.free :=
-        congrArg card (free_traceAssign_of_disjoint tr (θ := θ₁) (disjoint_left.2 fun v hv hvf => by
-          have hvθ := hext₁ v (x v) (PartialAssignment.assign_of_mem hv x)
-          simp [PartialAssignment.mem_free.1 hvf] at hvθ))
-      have hcard_σ₁ : #(σ.assign W.toFinset x).free + W.length = #σ.free := by
-        simpa only [PartialAssignment.free_assign] using
-          List.toFinset_card_of_nodup hWnd ▸ card_sdiff_add_card_eq_card hWsub
-      have hclen : (traceCode y x tr ++ code₁).length = W.length + code₁.length :=
-        (List.length_append ..).trans (congrArg (· + _) (length_traceCode tr y x))
-      have hm1 := Nat.add_one_mul (r + 1) m
-      have hm2 := Nat.add_one_mul (r + 1) (m + k - 1)
-      refine ⟨traceAssign tr θ₁, i :: idxs₁, traceCode y x tr ++ code₁,
-        traceAssign_extends tr hext_σ hWsub, by simp [hlen₁], by omega, by omega,
-        by omega, fun e he => (List.mem_append.1 he).elim (pos_lt_of_mem_traceCode htr) (hpos₁ e),
-        fun Q => ?_⟩
-      simp only [multiDecodeAux]
-      rw [roundDecodeAux_roundCode (hnd i) hm (zero_add m) hy hext_σ Q code₁,
-        PartialAssignment.assign_eq_self fun v hv =>
-          hext₁ v (x v) (PartialAssignment.assign_of_mem hv x),
-        hdec₁ (Q ∪ W.toFinset)]
-      exact PartialAssignment.unassign_union_assign hWsub x
+      exact prepend h.choose_spec.choose_spec (ih _ hbad)
     · exact absurd (fun i => DNF.complexity_lt_of_forall_pathLength_lt fun y =>
         lt_of_not_ge fun hge => h ⟨i, y, hge⟩) hbad
 
@@ -589,12 +562,18 @@ private theorem sum_two_pow_sub_le (L : ℕ) :
     simp only [Nat.succ_sub_succ_eq_sub]
     omega
 
-private theorem mem_image_ofFn_finset {α : Type*} [DecidableEq α] {S : Finset α} {L : ℕ}
-    {c : List α} (hc : c.length = L) (hmem : ∀ e ∈ c, e ∈ S) :
-    c ∈ (Fintype.piFinset fun _ : Fin L => S).image List.ofFn := by
+private def listPi {α : Type*} [DecidableEq α] (S : Finset α) (L : ℕ) : Finset (List α) :=
+  (Fintype.piFinset fun _ : Fin L => S).image List.ofFn
+
+private theorem mem_listPi {α : Type*} [DecidableEq α] {S : Finset α} {L : ℕ}
+    {c : List α} (hc : c.length = L) (hmem : ∀ e ∈ c, e ∈ S) : c ∈ listPi S L := by
   subst hc
   exact mem_image.2 ⟨fun i => c[i], Fintype.mem_piFinset.2 fun i => hmem _ (List.getElem_mem _),
     List.ofFn_getElem⟩
+
+private theorem card_listPi_le {α : Type*} [DecidableEq α] (S : Finset α) (L : ℕ) :
+    #(listPi S L) ≤ (#S) ^ L :=
+  card_image_le.trans_eq (by rw [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin])
 
 private theorem shallow_of_length_zero {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length ≤ 0)
     {m : ℕ} (hm : 0 < m) (σ : PartialAssignment (Fin n)) :
@@ -628,13 +607,10 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
   set Bad := (ρ₀.extensions ℓ).filter fun ρ => ∃ x : BitString n, ¬ ∀ i : Fin M,
     Shallow m ((multiTree Fs m (a - 1) ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)
   set L := a * (k - 1)
-  have hSmax : a * m + L = a * (m + k - 1) := by
-    rw [show m + k - 1 = m + (k - 1) by omega, mul_add]
+  have hSmax : a * m + L = a * (m + k - 1) := (mul_add ..).symm.trans (congrArg _ (by omega))
   set Piece : ℕ → Finset (PartialAssignment (Fin n)) := fun j =>
-    ((ρ₀.extensions (ℓ - (a * m + j)) ×ˢ
-      (((Fintype.piFinset fun _ : Fin a => (univ : Finset (Fin M))).image List.ofFn) ×ˢ
-        ((Fintype.piFinset fun _ : Fin (a * m + j) => symbolSet k).image List.ofFn))).image
-      fun ⟨θ, idxs, code⟩ => multiDecodeAux Fs m idxs θ ∅ code)
+    (ρ₀.extensions (ℓ - (a * m + j)) ×ˢ (listPi univ a ×ˢ listPi (symbolSet k) (a * m + j))).image
+      fun ⟨θ, idxs, code⟩ => multiDecodeAux Fs m idxs θ ∅ code
   have hBad_sub : Bad ⊆ (range (L + 1)).biUnion Piece := fun ρ hρ => by
     obtain ⟨hρext, x, hx⟩ := mem_filter.1 hρ
     obtain ⟨hext₀, hρfree⟩ := PartialAssignment.mem_extensions.1 hρext
@@ -642,44 +618,40 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
       exists_multiEncoding_of_not_forall_shallow Fs (Nat.pos_of_mul_pos_left ham) hlen hnd (a - 1)
         ρ x hx
     rw [ha1] at hilen hcge hcle
-    have hθmem : θ ∈ ρ₀.extensions (ℓ - (a * m + (code.length - a * m))) :=
-      PartialAssignment.mem_extensions.2 ⟨hextθ.trans hext₀, by omega⟩
-    exact mem_biUnion.2 ⟨code.length - a * m, mem_range.2 (by omega),
-      mem_image.2 ⟨(θ, (idxs, code)), mem_product.2 ⟨hθmem,
-        mem_product.2 ⟨mem_image_ofFn_finset hilen fun _ _ => mem_univ _,
-          mem_image_ofFn_finset (show code.length = a * m + (code.length - a * m) by omega)
-            fun e he => mem_symbolSet_of_lt (hpos e he)⟩⟩,
-        by simpa only [PartialAssignment.unassign_empty] using hdec ∅⟩⟩
+    exact mem_biUnion.2 ⟨code.length - a * m, mem_range.2 (by omega), mem_image.2 ⟨(θ, idxs, code),
+      mem_product.2 ⟨PartialAssignment.mem_extensions.2
+        ⟨hextθ.trans hext₀, show #θ.free = _ by omega⟩,
+        mem_product.2 ⟨mem_listPi hilen fun _ _ => mem_univ _,
+          mem_listPi (show code.length = _ by omega) fun e he => mem_symbolSet_of_lt (hpos e he)⟩⟩,
+      by simpa only [PartialAssignment.unassign_empty] using hdec ∅⟩⟩
   have hPiece_bound (j : ℕ) (hj : j ∈ range (L + 1)) :
       2 ^ (a * m + j) * #(Piece j) ≤ M ^ a * #(ρ₀.extensions ℓ) := by
     set S := a * m + j
-    have hjL := mem_range.1 hj
     have hcard_p : #(Piece j) ≤ #(ρ₀.extensions (ℓ - S)) * (M ^ a * (8 * k) ^ S) :=
-      card_image_le.trans (by
-        rw [card_product, card_product]
-        refine Nat.mul_le_mul_left _ (Nat.mul_le_mul (card_image_le.trans (by simp))
-          (card_image_le.trans ?_))
-        rw [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
-        exact Nat.pow_le_pow_left (card_symbolSet_le k) S)
+      (card_image_le.trans_eq (by rw [card_product, card_product])).trans <|
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul
+          ((card_listPi_le _ a).trans_eq (by rw [card_univ, Fintype.card_fin]))
+          ((card_listPi_le _ S).trans (Nat.pow_le_pow_left (card_symbolSet_le k) S)))
     have h8 := PartialAssignment.two_pow_mul_le_card_extensions (ρ := ρ₀) (k := 2 * k) (s := S)
-      (ℓ := ℓ) le_rfl (by omega) (by rwa [show 16 * (2 * k) + 1 = 32 * k + 1 by ring])
-    rw [show 4 * (2 * k) = 8 * k by ring] at h8
+      (ℓ := ℓ) le_rfl (by have := mem_range.1 hj; omega)
+      (by rwa [show 16 * (2 * k) + 1 = 32 * k + 1 by omega])
+    rw [show 4 * (2 * k) = 8 * k by omega] at h8
     linarith [Nat.mul_le_mul_left (2 ^ S) hcard_p, Nat.mul_le_mul_left (M ^ a) h8]
   rw [show (2 ^ m) ^ a = 2 ^ (a * m) by rw [← pow_mul, mul_comm]]
   refine Nat.le_of_mul_le_mul_left (c := 2 ^ L) ?_ (by positivity)
   calc 2 ^ L * (2 ^ (a * m) * #Bad)
-      ≤ ∑ j ∈ range (L + 1), 2 ^ (L - j) * (2 ^ (a * m + j) * #(Piece j)) := by
-        refine (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-          ((card_le_card hBad_sub).trans card_biUnion_le))).trans_eq ?_
-        rw [mul_sum, mul_sum]
-        refine sum_congr rfl fun j hj => by
-          rw [← mul_assoc, ← mul_assoc, ← pow_add, ← pow_add, add_left_comm,
-            Nat.sub_add_cancel (Nat.lt_succ_iff.1 (mem_range.1 hj)), add_comm]
+      ≤ ∑ j ∈ range (L + 1), 2 ^ (L - j) * (2 ^ (a * m + j) * #(Piece j)) :=
+        (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
+          ((card_le_card hBad_sub).trans card_biUnion_le))).trans_eq (by
+            rw [mul_sum, mul_sum]
+            exact sum_congr rfl fun j hj => by
+              rw [← mul_assoc, ← mul_assoc, ← pow_add, ← pow_add, add_left_comm,
+                Nat.sub_add_cancel (Nat.lt_succ_iff.1 (mem_range.1 hj)), add_comm])
     _ ≤ ∑ j ∈ range (L + 1), 2 ^ (L - j) * (M ^ a * #(ρ₀.extensions ℓ)) :=
         sum_le_sum fun j hj => Nat.mul_le_mul_left _ (hPiece_bound j hj)
-    _ ≤ 2 ^ L * (2 * M ^ a * #(ρ₀.extensions ℓ)) := by
-        rw [← sum_mul]
-        exact (Nat.mul_le_mul_right _ (sum_two_pow_sub_le L)).trans_eq (by ring)
+    _ ≤ 2 ^ L * (2 * M ^ a * #(ρ₀.extensions ℓ)) :=
+        (sum_mul (range (L + 1)) (fun j => 2 ^ (L - j)) _).symm ▸
+          (Nat.mul_le_mul_right _ (sum_two_pow_sub_le L)).trans_eq (by ring)
 
 end Cslib.Circuits.Boolean.Unbounded.MultiSwitchingHastadTal.Internal
 

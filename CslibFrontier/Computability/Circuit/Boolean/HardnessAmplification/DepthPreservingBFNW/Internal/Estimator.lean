@@ -30,8 +30,6 @@ import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Native `MultiTapeTM` deterministic BFNW `CAPP` estimator (internal)
@@ -495,14 +493,10 @@ theorem exists_bfnw_det_estimator {σ : Signature} {I : Interpretation σ Bool}
     set K := bfnwKOf E m
     have hnr_ge : D_pad * C_pad_coef + 2 * cF + 2 ≤ Nat.nthRoot E m :=
       (Nat.le_nthRoot_iff hE0).2 hm
-    have hK2 : K + 2 = Nat.nthRoot E m := by
-      dsimp only [K, bfnwKOf]
-      omega
-    have hm2E : 2 ^ E ≤ m :=
-      (Nat.pow_le_pow_left (by omega : 2 ≤ D_pad * C_pad_coef + 2 * cF + 2) E).trans hm
+    have hK2 : K + 2 = Nat.nthRoot E m := Nat.sub_add_cancel (by omega)
     have hm_succ : m + 1 ≤ (K + 3) ^ E := by
-      have := Nat.lt_pow_nthRoot_add_one hE0 m
-      rwa [← hK2] at this
+      rw [show K + 3 = Nat.nthRoot E m + 1 by omega]
+      exact Nat.lt_pow_nthRoot_add_one hE0 m
     have hnr_m : (K + 2) ^ (M + 1) ≤ Nat.nthRoot r m :=
       (Nat.le_nthRoot_iff (by omega : r ≠ 0)).2 <| by
         rw [← pow_mul, mul_comm (M + 1) r, hK2]
@@ -511,13 +505,10 @@ theorem exists_bfnw_det_estimator {σ : Signature} {I : Interpretation σ Bool}
       hclen.trans (Nat.mul_le_mul_left C_enc (Nat.pow_le_pow_left hm_succ d_enc))
     have hF_bd := (Nat.mul_le_mul_left C_pad
       (Nat.pow_le_pow_left (Nat.add_le_add_right hclen_K 1) D_pad)).trans (hcF K)
-    rw [show C_pad * 2 ^ (D_pad * bfnwPadExp c_E E m) *
-        ((Circuit.encCircuit encOp 1 ⟨m, c⟩).length + 1) ^ D_pad =
-        2 ^ (D_pad * bfnwPadExp c_E E m) *
-          (C_pad * ((Circuit.encCircuit encOp 1 ⟨m, c⟩).length + 1) ^ D_pad) by ring]
+    rw [mul_comm C_pad, mul_assoc]
     refine ((Nat.mul_le_mul_left _ hF_bd).trans_eq (pow_add _ _ _).symm).trans
       (Nat.pow_le_pow_right Nat.two_pos (le_trans ?_ hnr_m))
-    have hDpad := Nat.mul_le_mul_left D_pad (bfnwPadExp_le c_E E m hE1 hm2E)
+    have hDpad := Nat.mul_le_mul_left D_pad (bfnwPadExp_le c_E E m hE1)
     have hlog_pow : cF * Nat.log 2 (K + 2) + cF ≤ 2 * cF * (K + 2) ^ M := by
       have hlogK := Nat.log_lt_self 2 (show K + 2 ≠ 0 by omega)
       have hK2_pow : K + 2 ≤ (K + 2) ^ M := Nat.le_self_pow (by omega) _

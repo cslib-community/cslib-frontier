@@ -456,9 +456,10 @@ example :
 
 /-- Positive and negative soundness witnesses for `exists_depthTwo_computes_andreev` and
 `lines_andreevCircuit_bottom_or_top`: at `b = 2, m = 2`, the existential certifies injective wire
-maps, bounded integer weights, odd top weights, and integer thresholds; conversely, a positive real
-rescaling (`1 / 2`) fails the integer-weight predicate and a duplicated-wire map fails
-injectivity. -/
+maps, bounded integer weights, odd top weights, and integer thresholds, and every line of
+`andreevCircuit 2 2` has injective wire connections and an integer threshold; conversely, a
+half-integer weighted gate fails the integer-weight predicate and a line with duplicated input wires
+fails injectivity. -/
 example :
     (∃ (top : Op) (bottom : Fin top.arity → Op)
       (args : ∀ j, Fin (bottom j).arity → Fin (2 ^ 2 + 2 * 2)),
@@ -469,14 +470,16 @@ example :
       (∀ j, ∃ z : ℤ, Odd z ∧ |z| ≤ 15 ∧ top.weight j = z) ∧
       (∃ t : ℤ, top.threshold = t)) ∧
     (∀ k : Fin (andreevCircuit 2 2).size,
-      Function.Injective ((andreevCircuit 2 2).program.lines k).wires) ∧
-    (¬ ∃ z : ℤ, |z| ≤ 2 ∧ ((1 / 2 : ℝ) : ℝ) = z) ∧
-    (¬ Function.Injective (fun _ : Fin 2 => (0 : Fin 1))) := by
+      Function.Injective ((andreevCircuit 2 2).program.lines k).wires ∧
+      ∃ t : ℤ, ((andreevCircuit 2 2).program.lines k).op.threshold = t) ∧
+    (¬ ∃ z : ℤ, |z| ≤ 2 ∧ (⟨1, fun _ => (1 / 2 : ℝ), 0⟩ : Op).weight 0 = z) ∧
+    (¬ Function.Injective
+      (⟨⟨2, fun _ => (1 : ℝ), 0⟩, fun _ => .input 0⟩ : Line signature 1 0).wires) := by
   refine ⟨?_, fun k => ?_, ?_, ?_⟩
   · obtain ⟨top, bottom, args, harity, -, -, -, hinj, hbot, hbt, htop, htt⟩ :=
       exists_depthTwo_computes_andreev 2 2
     exact ⟨top, bottom, args, harity, hinj, hbot, hbt, htop, htt⟩
-  · rcases lines_andreevCircuit_bottom_or_top 2 2 k with h | h <;> exact h.1
+  · rcases lines_andreevCircuit_bottom_or_top 2 2 k with h | h <;> exact ⟨h.1, h.2.2.2⟩
   · rintro ⟨z, -, hz⟩
     have h2 : (2 : ℝ) * (z : ℝ) = 1 := by linarith
     have h2z : (2 : ℤ) * z = 1 := by exact_mod_cast h2

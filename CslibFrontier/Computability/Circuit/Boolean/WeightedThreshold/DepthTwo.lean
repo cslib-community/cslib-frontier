@@ -55,7 +55,7 @@ count `p.cost Op.arity`.
   `Cslib.Circuits.Boolean.WeightedThreshold.wireCount_depthTwo_le`: evaluation, gate count, depth,
   and wire count of `depthTwo`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.lines_depthTwo_bottom_or_top`: every gate of `depthTwo`
-  is a bottom gate reading only original inputs or the top gate reading only gates.
+  is a bottom gate reading only original inputs or the top gate reading distinct predecessor gates.
 * `Cslib.Circuits.Boolean.WeightedThreshold.negOnePow_mul_altLinear_add_sub_altLinear`,
   `Cslib.Circuits.Boolean.WeightedThreshold.sum_sub_mul_decide_le`: alternating linear shift
   identity and integer interval telescoping into threshold indicators.
@@ -225,12 +225,46 @@ theorem wireCount_depthTwo_le (top : Op) (bottom : Fin top.arity → Op)
   (depthTwo top bottom args).wireCount_le_cost_arity.trans_eq
     (cost_arity_depthTwo top bottom args)
 
+private theorem exists_injective_outputs_pi_eq_gate {σ : Signature} {n m : ℕ}
+    (cs : Fin m → Circuit σ n 1) (h : ∀ j, ∃ g, (cs j).outputs 0 = .gate g) :
+    ∃ ws : Fin m → Fin (Circuit.pi cs).size,
+      Function.Injective ws ∧ ∀ j, (Circuit.pi cs).outputs j = .gate (ws j) := by
+  induction m with
+  | zero => exact ⟨Fin.elim0, fun a => a.elim0, fun j => j.elim0⟩
+  | succ m ih =>
+    obtain ⟨ws, hinj, hws⟩ := ih (fun i => cs i.castSucc) (fun i => h i.castSucc)
+    obtain ⟨g, hg⟩ := h (Fin.last m)
+    let ws' : Fin (m + 1) →
+        Fin ((Circuit.pi fun i => cs i.castSucc).size + (cs (Fin.last m)).size) :=
+      Fin.lastCases (Fin.natAdd _ g) (fun i => Fin.castAdd _ (ws i))
+    refine ⟨ws', fun a b hab => ?_, fun j => ?_⟩
+    · induction a using Fin.lastCases <;> induction b using Fin.lastCases <;>
+        simp only [ws', Fin.lastCases_last, Fin.lastCases_castSucc] at hab
+      · rfl
+      · exact absurd (congrArg Fin.val hab)
+          (Nat.ne_of_gt (Nat.lt_of_lt_of_le (ws _).isLt (Nat.le_add_right _ _)))
+      · exact absurd (congrArg Fin.val hab)
+          (Nat.ne_of_lt (Nat.lt_of_lt_of_le (ws _).isLt (Nat.le_add_right _ _)))
+      · exact congrArg Fin.castSucc (hinj (Fin.castAdd_injective _ _ hab))
+    · induction j using Fin.lastCases with
+      | last =>
+        change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
+          (Fin.natAdd m 0) = .gate (ws' (Fin.last m))
+        simp only [Circuit.outputs_append_natAdd, hg, ws', Fin.lastCases_last]
+        rfl
+      | cast j =>
+        change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
+          (Fin.castAdd 1 j) = .gate (ws' j.castSucc)
+        simp only [Circuit.outputs_append_castAdd, hws j, ws', Fin.lastCases_castSucc]
+        rfl
+
 /-- Every gate of `depthTwo top bottom args` is either a bottom gate `bottom j`, reading the
-original inputs `args j`, or the top gate `top`, reading only gates. -/
+original inputs `args j`, or the top gate `top`, reading distinct predecessor gates. -/
 theorem lines_depthTwo_bottom_or_top (top : Op) (bottom : Fin top.arity → Op)
     (args : ∀ j, Fin (bottom j).arity → Fin n) (k : Fin (depthTwo top bottom args).size) :
     (∃ j, (depthTwo top bottom args).program.lines k = ⟨bottom j, fun a => .input (args j a)⟩) ∨
       ∃ ws : Fin top.arity → Fin (depthTwo top bottom args).size,
+        Function.Injective ws ∧
         (depthTwo top bottom args).program.lines k = ⟨top, fun a => .gate (ws a)⟩ := by
   refine Fin.addCases (fun k => ?_) (fun k => ?_) k
   · obtain ⟨j, k', f, hi, -, hk⟩ := Circuit.exists_lines_pi _ k
@@ -240,9 +274,10 @@ theorem lines_depthTwo_bottom_or_top (top : Op) (bottom : Fin top.arity → Op)
     exact congrArg (Line.mk (σ := signature) (bottom j))
       (funext fun a => congrArg (Wire.castAdd _) (hi (args j a)))
   · obtain rfl : k = Fin.last 0 := Fin.fin_one_eq_zero k
-    choose ws hws using Circuit.outputs_pi_eq_gate
+    obtain ⟨ws, hinj, hws⟩ := exists_injective_outputs_pi_eq_gate
       (fun j => Circuit.oneGate (σ := signature) (bottom j) (args j)) (fun _ => ⟨Fin.last 0, rfl⟩)
-    refine .inr ⟨fun a => Fin.castAdd 1 (ws a), (Program.lines_append_natAdd _ _ _ _).trans ?_⟩
+    refine .inr ⟨fun a => Fin.castAdd 1 (ws a), fun _ _ h => hinj (Fin.castAdd_injective _ _ h),
+      (Program.lines_append_natAdd _ _ _ _).trans ?_⟩
     erw [Program.lines_gate_last]
     exact congrArg (Line.mk (σ := signature) top)
       (funext fun a => (Program.appendedWire_input _ a).trans (congrArg (Wire.castAdd 1) (hws a)))
