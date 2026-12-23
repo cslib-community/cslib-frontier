@@ -41,7 +41,18 @@ register_result "vadhan2016-multiparty-local-dp" where
     Cslib.Privacy.LocalDifferentiallyPrivate.posteriorBit_mem_Ioo_one,
     Cslib.Privacy.LocalDifferentiallyPrivate.uniformTranscriptJoint_error_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author agent 6-point primary-source check (0 human reviews) \
+    by tholop-source-multiparty-dp on 2026-12-23 at commit \
+    8ac719f1cc862755097085ecb4202b7c156ccf36 against Vadhan2016 (August 9, 2016 tutorial \
+    manuscript, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692, \
+    §§9.1–9.2, printed pp. 73–75 / PDF pp. 74–76): verified source locators, opened definitions \
+    (BroadcastProtocol, PartyComplView, PartyMsgsView, PartyAdjacent, \
+    MultipartyDifferentiallyPrivate, LocalDifferentiallyPrivate, localRandomizedResponseProtocol, \
+    uniformTranscriptJoint, posteriorBit), all 6 primary theorems and 8 corollaries, deviation \
+    disclosures, formulas, and non-vacuous witnesses; Beimel–Nissim–Omri (2008) and \
+    Chan–Shi–Song (2012) were not inspected directly and are omitted from sources; agent review \
+    is not human review."
   scope := "Synchronous finite-round interactive multiparty broadcast protocols \
     (BroadcastProtocol ι In Rand Msg Out r) with arbitrary independent per-party discrete PMF \
     randomness (no finiteness assumption on In, Rand, Msg, or Out). Definition 9.1 is formalized \
