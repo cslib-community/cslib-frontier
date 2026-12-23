@@ -18,8 +18,8 @@ import CslibFrontier.Tactic.UniformRelabel
 # RFC 9497 OPRF, VOPRF, and POPRF protocol specification
 
 This module formalizes the three protocol modes of RFC 9497 (*Oblivious Pseudorandom Functions
-(OPRFs) Using Prime-Order Groups*, [DavidsonFazHernandezSullivanWood2023], Sections 2.1 and
-3.1–3.3) over an additive `ZMod q`-module `G` with generator `g : G`:
+(OPRFs) Using Prime-Order Groups*, [DavidsonFazHernandezSullivanWood2023], Sections 2.1, 3.1, and
+3.3) over an additive `ZMod q`-module `G` with generator `g : G`:
 
 * **Modes and canonical wire DSTs:** `Mode` (`oprf`, `voprf`, `poprf`) maps via `Mode.toByte` to
   the canonical `Cslib.Crypto.Byte` mode tags (`Wire.modeOPRF = 0x00`, `Wire.modeVOPRF = 0x01`,
@@ -98,7 +98,7 @@ emulation, programmable random-oracle reductions, and strict-PPT realizations ar
 
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
   (OPRFs) Using Prime-Order Groups*, IETF RFC 9497][DavidsonFazHernandezSullivanWood2023],
-  Sections 2.1 and 3.1–3.3.
+  Sections 2.1, 3.1, and 3.3.
 * [S. Jarecki, A. Kiayias, and H. Krawczyk, *Round-Optimal Password-Protected Secret Sharing and
   T-PAKE in the Password-Only Model*, ASIACRYPT 2014][JareckiKiayiasKrawczyk2014]
   (locator not verified).
@@ -161,9 +161,12 @@ variable {Input Info : Type*} {Output : Type}
 
 /-! #### Shared blinding and OPRF (`mode = 0x00`) -/
 
-/-- RFC 9497 `Blind` (shared across `OPRF`, `VOPRF`, and `POPRF`;
-[DavidsonFazHernandezSullivanWood2023], Sections 3.3.1–3.3.3): hash `x` to `H1 x`, reject the
-identity element `0` with `none`, and otherwise blind with the unit scalar `r : (ZMod q)ˣ`. -/
+/-- RFC 9497 `Blind(input)` for `OPRF` and `VOPRF` ([DavidsonFazHernandezSullivanWood2023],
+Sections 3.3.1–3.3.2): hash `x` to `H1 x`, reject the identity element `0` with `none`, and
+otherwise blind with the unit scalar `r : (ZMod q)ˣ`. In `POPRF` (Section 3.3.3), RFC 9497 defines
+a modified `Blind(input, info, pkS)` that additionally derives `tweakedKey = pkS + H3(info) • g`
+and rejects `tweakedKey = 0`; this module shares `blind` for the input-blinding step and factors
+the `tweakedPublicKey` derivation and `= 0` rejection into `poprfFinalize`. -/
 @[expose] def blind (H1 : Input → G) (x : Input) (r : (ZMod q)ˣ) : Option G :=
   if H1 x = 0 then none else some (r • H1 x)
 
@@ -408,10 +411,13 @@ attach a batched Chaum–Pedersen DLEQ proof with swapped roles `(evaluated, bli
     some ⟨evaluated, generateProof g hashes.challenge stmt (hashes.weights stmt) tk nonce⟩
 
 /-- RFC 9497 `POPRF.Finalize` (`mode = 0x02`; [DavidsonFazHernandezSullivanWood2023],
-Section 3.3.3; [TyagiCeliRistenpartSullivanTessaroWood2022], locator not verified): reject
-`blinded = 0`, `tweakedPublicKey = 0`, `resp.evaluatedElement = 0`, or an invalid swapped-role
-DLEQ proof on `(tweakedPK, [resp.evaluatedElement], [blinded])`, and otherwise unblind and apply
-`H2 x info (r⁻¹ • resp.evaluatedElement)`. -/
+Section 3.3.3; [TyagiCeliRistenpartSullivanTessaroWood2022], locator not verified): derive
+`tweakedPK = tweakedPublicKey g H3 pk info`, reject `blinded = 0`, `tweakedPK = 0`,
+`resp.evaluatedElement = 0`, or an invalid swapped-role DLEQ proof on
+`(tweakedPK, [resp.evaluatedElement], [blinded])`, and otherwise unblind and apply
+`H2 x info (r⁻¹ • resp.evaluatedElement)`. This function also models the client-side
+`tweakedPublicKey` derivation and `= 0` rejection that RFC 9497 Section 3.3.3 performs in
+`POPRF.Blind(input, info, pkS)` (factored out of `blind` above). -/
 @[expose] def poprfFinalize (g : G) (hashes : DLEQHashes q G) (H2 : Input → Info → G → Output)
     (H3 : Info → ZMod q) (pk : G) (x : Input) (info : Info) (r : (ZMod q)ˣ) (blinded : G)
     (resp : VerifiableEvaluation q G) : Option Output :=

@@ -44,9 +44,12 @@ directly to `BatchVerify.eval_batchCheckAdd_le_inv_q` and `BatchVerify.eval_batc
 ## Scope
 
 This module models group arithmetic, hash-derived weights/challenges as explicit functions, and
-exact finite-`PMF` laws over uniform weights, nonces, and challenges. Random-oracle programming,
-Fiat–Shamir forking reductions, and strict-PPT word-level realizations are out of scope here and
-tracked under `#17987` (Milestones 3–5).
+exact finite-`PMF` laws over uniform weights, nonces, and challenges. Note that `BatchedStatement`
+currently permits empty element lists (`Cs = Ds = []`), whereas RFC 9497 Sections 2.2.1–2.2.2
+require non-empty element lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated
+follow-up with `Protocol.lean` and `WordPPT.lean` (tracked under `#17987` and `#21329`).
+Random-oracle programming, Fiat–Shamir forking reductions, and strict-PPT word-level realizations
+are out of scope here and tracked under `#17987` (Milestones 3–5).
 
 ## Main definitions
 
@@ -228,7 +231,10 @@ theorem computeComposites_Z_eq_smul_M {stmt : BatchedStatement G} {sk : ZMod q}
 
 /-- Generate a batched Chaum–Pedersen DLEQ proof for `stmt` with weights `d`, secret key `sk`, and
 commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
-([DavidsonFazHernandezSullivanWood2023], Section 2.2.1). -/
+([DavidsonFazHernandezSullivanWood2023], Section 2.2.1). Note that `BatchedStatement` currently
+permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.1 requires non-empty element
+lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated follow-up with
+`Protocol.lean` and `WordPPT.lean` (`#17987`, `#21329`). -/
 @[expose] def generateProof (g : G) (H_chal : G → G → G → G → G → ZMod q)
     (stmt : BatchedStatement G) (d : Fin stmt.Cs.length → ZMod q) (sk r : ZMod q) :
     BatchedProof q :=
@@ -238,7 +244,10 @@ commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
 
 /-- Verify a batched Chaum–Pedersen DLEQ proof against `stmt` and weights `d` under RFC 9497's
 sign convention (`t2 = s • g + c • pk`, `t3 = s • M + c • Z`, checking
-`c = H_chal pk M Z t2 t3`; [DavidsonFazHernandezSullivanWood2023], Section 2.2.2). -/
+`c = H_chal pk M Z t2 t3`; [DavidsonFazHernandezSullivanWood2023], Section 2.2.2). Note that
+`BatchedStatement` currently permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.2
+requires non-empty element lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated
+follow-up with `Protocol.lean` and `WordPPT.lean` (`#17987`, `#21329`). -/
 @[expose] def verifyProof (g : G) (H_chal : G → G → G → G → G → ZMod q)
     (stmt : BatchedStatement G) (d : Fin stmt.Cs.length → ZMod q) (proof : BatchedProof q) :
     Bool :=

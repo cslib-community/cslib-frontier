@@ -730,7 +730,9 @@ private theorem pBl_toRaw : P256.toRaw pBl.val = some pRawBl := by
 private theorem pEv_toRaw : P256.toRaw pEv.val = some pRawEv := by
   rw [pEv, pTk_inv_eq, toRaw_sub_smul (by decide), pBl_toRaw]; decide +kernel
 /-- Official RFC 9497 Appendix A.3.3 [DavidsonFazHernandezSullivanWood2023]:
-`DeriveKeyPair`, `tweakedKey`, and `tweakedPublicKey` verification (`Wire.framedInfo "test info"`
+`DeriveKeyPair`, `tweakedKey`, and `tweakedPublicKey` verification (Appendix A.3.3 prints `skSm`
+and `pkSm` for `DeriveKeyPair`, `Info = "test info"` appears in Appendix A.3.3.1,
+`tweakedKey`/`tweakedPublicKey` are spec-derived intermediates, and `Wire.framedInfo "test info"`
 is already verified in `CslibFrontierTests.Crypto.Vectors.ProtocolsAndWire`). -/
 theorem rfc9497_a33_deriveKeyPair_and_tweak :
     hashToScalarP256 (Wire.dst .deriveKeyPair Wire.modePOPRF Wire.p256Sha256.suiteIDBytes)
