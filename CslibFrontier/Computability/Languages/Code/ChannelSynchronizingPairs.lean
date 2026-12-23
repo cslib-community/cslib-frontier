@@ -34,7 +34,8 @@ the module Channels.
 
 The admissibility of Definition 3.2 evaluates all blocks of a factorization at the times of the
 whole word, so blocks of different admissible factorizations of the same word can be chained;
-this gives the middle block `x y` in the proof of (a) ⇒ (b).
+this gives the middle block `x y` in the proof of (a) ⇒ (b), a step the printed proof
+leaves implicit.
 
 ## References
 
