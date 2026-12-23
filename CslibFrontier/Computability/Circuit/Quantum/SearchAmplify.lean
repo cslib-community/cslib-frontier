@@ -66,31 +66,31 @@ end UniformCircuitFamily
 namespace SearchAmplify
 
 /-- CNOT gates copying the qubits `0, …, n - 1` onto `o, …, o + n - 1`. -/
-def copyCodes (n o : ℕ) : List GateCode := (List.range n).map fun i => ⟨false, o + i, [i]⟩
+private def copyCodes (n o : ℕ) : List GateCode := (List.range n).map fun i => ⟨false, o + i, [i]⟩
 
 /-- Run `j`: the input copied to the block of `W` qubits from `n + j W` on, and `gs` run there. -/
-def stageCodes (n W : ℕ) (gs : List GateCode) (j : ℕ) : List GateCode :=
+private def stageCodes (n W : ℕ) (gs : List GateCode) (j : ℕ) : List GateCode :=
   copyCodes n (n + j * W) ++ gs.map (GateCode.shift (n + j * W))
 
 /-- The first `c` runs. -/
-def stagesCodes (n W c : ℕ) (gs : List GateCode) : List GateCode :=
+private def stagesCodes (n W c : ℕ) (gs : List GateCode) : List GateCode :=
   (List.range c).flatMap (stageCodes n W gs)
 
 /-- The output of run `j`: the first `n` bits of its block. -/
-def blockOut (n W j : ℕ) (bits : List Bool) : List Bool := (bits.drop (n + j * W)).take n
+private def blockOut (n W j : ℕ) (bits : List Bool) : List Bool := (bits.drop (n + j * W)).take n
 
 /-- The first output `y` of the `c` runs with `ok (x, y)` for the input `x`, the first `n` bits,
 padded or cut to `n` bits; `n` zeros when there is none. -/
-def select (ok : List Bool × List Bool → Bool) (n W c : ℕ) (bits : List Bool) : List Bool :=
+private def select (ok : List Bool × List Bool → Bool) (n W c : ℕ) (bits : List Bool) : List Bool :=
   ((((List.range c).map fun j => blockOut n W j bits).find? fun y => ok (bits.take n, y)).getD [] ++
     List.replicate n false).take n
 
-@[simp] theorem length_select (ok : List Bool × List Bool → Bool) (n W c : ℕ)
+private theorem length_select (ok : List Bool × List Bool → Bool) (n W c : ℕ)
     (bits : List Bool) : (select ok n W c bits).length = n := by
   simp [select]
 
 /-- The amplified codes: `c` runs, the reversible check `R`, and CNOT gates onto the input. -/
-def codes (n W c : ℕ) (gs R : List GateCode) : List GateCode :=
+private def codes (n W c : ℕ) (gs R : List GateCode) : List GateCode :=
   stagesCodes n W c gs ++ R ++ (List.range n).map fun i => ⟨false, i, [n + c * W + i]⟩
 
 /-- The CNOT copy writes the input onto a zero block. -/
