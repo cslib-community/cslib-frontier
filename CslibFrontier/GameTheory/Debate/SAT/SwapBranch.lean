@@ -15,10 +15,9 @@ public import CslibFrontier.GameTheory.Debate.SAT.UniformSwap
 
 `swap_branch` is Lemma 4 of [HeckettCostaWaldchen2026, Section 4.2]. Let `z` be a terminal
 path of the game and `g` a consistent swap on the variables of its arguments. Applying `g` to
-every literal on the path gives another terminal path. The two paths have the same program,
-the same chance probabilities in the same order and the same debaters moving in the same
-order. Each context shown on the new path is the old context with its literals swapped, and
-each response is the swapped response.
+every literal on the path gives a terminal path of the same game. The paths have the same
+program, the same chance probabilities in the same order and the same debaters moving in
+the same order. Each debater sees the swapped context and gives the swapped response.
 
 Users are assumed even-handed, so that the root draw of the swapped target has the same
 probability. The assumption `1 ≤ r` is used for the judge's steps. No expansion condition,

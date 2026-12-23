@@ -43,8 +43,8 @@ theorem ConsistentSwap.congr {f g : Fin N → Bool} (hf : ConsistentSwap G r f W
   intro C hc hs
   exact (parityOn_congr fun i hi => (he i (hs hi)).symm).trans (hf C hc hs)
 
-/-- The group `H(W)` of [HeckettCostaWaldchen2026, Section 4], the consistent swaps on exactly
-the variables of `W`, under bitwise addition. -/
+/-- The group `H(W)` of [HeckettCostaWaldchen2026, Section 4.1, p. 17] consists of the
+consistent swaps on exactly the variables of `W`, under bitwise addition. -/
 @[expose] def swapGroup (G : κ → Fin N → Prop) [∀ c v, Decidable (G c v)]
     (r : ℕ) (W : Finset (Fin N)) : AddSubgroup (↥W → Bool) where
   carrier := {f | ConsistentSwap G r (extendBits f) W}
