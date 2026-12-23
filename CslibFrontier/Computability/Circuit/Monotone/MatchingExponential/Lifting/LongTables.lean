@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Uniform
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Basic.Finite.Prod
 
 /-!
 # Long tables hide their true entries
@@ -33,8 +34,6 @@ that entry makes almost no difference. These are the estimates at one node in Le
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching
 

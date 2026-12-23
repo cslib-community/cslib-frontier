@@ -32,8 +32,6 @@ edge of the matching leaves `U` only if an edge of the expander is selected at o
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open _root_.Finset _root_.Equiv

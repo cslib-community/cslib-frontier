@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Init -- shake: keep
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
-public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Tactic.Continuity
 public import Aesop.BuiltinRules
-public import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-public import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Field
 
 /-!
 # Finite probability distributions
@@ -175,19 +177,6 @@ def coin (p : ℝ) : Law Bool :=
   .ofFinset Finset.univ (fun b => if b then max 0 (min 1 p) else 1 - max 0 (min 1 p))
     (fun b _ => by cases b <;> simp) (by simp)
 
-/-- A bit that is 1 with probability `p`. -/
-def bernoulliBit (p : ℝ) : Law (ZMod 2) := (coin p).map fun b => if b then 1 else 0
-
-/-- Independent bits, each of which is 1 with probability `p`. -/
-def bernoulliBits (ι : Type*) [Finite ι] (p : ℝ) : Law (ι → ZMod 2) := (bernoulliBit p).iid ι
-
-/-- The random set that contains each element independently with probability `p`. -/
-def randomSubset (ι : Type*) [Fintype ι] (p : ℝ) : Law (Finset ι) :=
-  ((coin p).iid ι).map fun b => Finset.univ.filter fun i => b i
-
-/-- The number of successes in `n` independent trials with success probability `p`. -/
-def binomial (n : ℕ) (p : ℝ) : Law ℕ := (randomSubset (Fin n) p).map Finset.card
-
 /-! ## Statistical distance -/
 
 /-- Statistical (total variation) distance: the largest difference between the probabilities of an
@@ -202,9 +191,6 @@ namespace Law
 /-- `π` is a coupling of `μ` and `ν`. -/
 def IsCoupling (π : Law (α × β)) (μ : Law α) (ν : Law β) : Prop :=
     π.map Prod.fst = μ ∧ π.map Prod.snd = ν
-
-/-- The probability that two independent samples are equal. -/
-def collision (μ : Law α) : ℝ := μ.ex μ.mass
 
 /-! ## Independence -/
 
@@ -221,10 +207,6 @@ def CondIndep (μ : Law Ω) (X : Ω → α) (Y : Ω → β) (Z : Ω → γ) : Pr
 /-- The random variables `X i` are mutually independent. -/
 def MutuallyIndep [Finite ι] {α : ι → Type*} (μ : Law Ω) (X : ∀ i, Ω → α i) : Prop :=
   (μ.map fun ω i => X i ω) = pi fun i => μ.map (X i)
-
-/-- Any `k` or fewer coordinates are independent and uniform. -/
-def KWiseUniform [Finite α] [Nonempty α] (μ : Law (ι → α)) (k : ℕ) : Prop :=
-  ∀ S : Finset ι, S.card ≤ k → (μ.map fun x (i : S) => x i) = unif (S → α)
 
 end Law
 

@@ -44,8 +44,6 @@ is ignored.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open _root_.Finset _root_.Equiv

@@ -31,8 +31,6 @@ leak.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching.Design
 
 open _root_.Finset _root_.Function _root_.Equiv

@@ -34,8 +34,6 @@ where `v` is the number of nodes.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open _root_.Finset _root_.Equiv

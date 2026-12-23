@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.CryptoNotes.Probability.Definitions
-public import Mathlib.Basic.Finite.Sum
 import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Algebra.Group.End
 
 /-! # Independent samples
 
@@ -23,8 +23,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace Law
 
@@ -57,10 +55,6 @@ theorem mass_prod (μ : Law α) (ν : Law β) (w : α × β) : (μ.prod ν).mass
   ext' fun φ => by simp only [ex_map, ex_prod, ex_const]
 @[simp] theorem prod_map_snd (μ : Law α) (ν : Law β) : (μ.prod ν).map Prod.snd = ν :=
   ext' fun φ => by simp only [ex_map, ex_prod, ex_const]
-theorem prod_map_swap (μ : Law α) (ν : Law β) : (μ.prod ν).map Prod.swap = ν.prod μ := ext' fun _ =>
-    μ.ex_prod' ν _
-theorem map_prod_map (μ : Law α) (ν : Law β) (f : α → γ) (g : β → δ) :
-    (μ.map f).prod (ν.map g) = (μ.prod ν).map fun w => (f w.1, g w.2) := rfl
 theorem prod_bind (μ : Law α) (ν : Law β) (f : α × β → Law γ) :
     (μ.prod ν).bind f = μ.bind fun a => ν.bind fun b => f (a, b) := rfl
 theorem bind_prod_left (ρ : Law γ) (μ : γ → Law α) (ν : Law β) :
@@ -105,19 +99,10 @@ theorem pr_pi_forall_mem [Finite ι] (μ : ∀ i, Law (A i)) (S : Finset ι) (E 
     ((pi μ).pr fun x => ∀ i ∈ S, E i (x i)) = ∏ i ∈ S, (μ i).pr (E i) := by
   classical
   simp only [pr_eq, ← ex_pi_prod_finset, Finset.prod_boole]
-theorem pr_pi_forall [Fintype ι] (μ : ∀ i, Law (A i)) (E : ∀ i, A i → Prop) :
-    ((pi μ).pr fun x => ∀ i, E i (x i)) = ∏ i, (μ i).pr (E i) := by
-  simpa using pr_pi_forall_mem μ Finset.univ E
-theorem pr_iid_forall [Fintype ι] (μ : Law α) (E : α → Prop) :
-    ((μ.iid ι).pr fun x => ∀ i, E (x i)) = μ.pr E ^ Fintype.card ι := by
-  simpa using pr_pi_forall (fun _ : ι => μ) fun _ => E
 theorem ex_pi_apply [Finite ι] (μ : ∀ i, Law (A i)) (i : ι) (φ : A i → ℝ) :
     ((pi μ).ex fun x => φ (x i)) = (μ i).ex φ := by
   classical
   simpa using ex_pi_prod_finset μ {i} (Function.update (fun _ _ => 0) i φ)
-theorem pr_pi_apply [Finite ι] (μ : ∀ i, Law (A i)) (i : ι) (E : A i → Prop) :
-    ((pi μ).pr fun x =>
-        E (x i)) = (μ i).pr E := open Classical in ex_pi_apply μ i fun a => if E a then 1 else 0
 @[simp] theorem pi_map_apply [Finite ι] (μ : ∀ i, Law (A i)) (i : ι) : ((pi μ).map fun x =>
     x i) = μ i :=
   ext' (ex_pi_apply μ i)
@@ -154,10 +139,6 @@ theorem pi_map_comp [Finite ι] [Finite κ] (μ : ∀ i,
   refine ⟨fun hx i hi => ?_, fun hx => funext fun k => (one k _).1 (hx (e k) (by simp))⟩
   obtain ⟨k, -, rfl⟩ := Finset.mem_map.1 hi
   exact (one k _).2 (congrFun hx k)
-/-- A family of independent pairs is a pair of independent families. -/
-theorem pi_prod [Finite ι] (μ : ∀ i, Law (A i)) (ν : ∀ i, Law (B i)) :
-    (pi fun i => (μ i).prod (ν i)) = ((pi μ).prod (pi ν)).map fun w i => (w.1 i, w.2 i) := by
-  simp only [prod, pi_bind, pi_map, bind_map, map_map]
 /-- Drawing some of the coordinates afresh leaves the law unchanged. -/
 theorem pi_resample [Finite ι] (μ : ∀ i, Law (A i)) (P : ι → Prop) [DecidablePred P] :
     ((pi μ).bind fun x => (pi μ).map fun y i => if P i then y i else x i) = pi μ := by
@@ -181,10 +162,6 @@ theorem pi_resample_one [Finite ι] [DecidableEq ι] (μ : ∀ i, Law (A i)) (i 
 theorem ex_pi_update [Finite ι] [DecidableEq ι] (μ : ∀ i, Law (A i)) (i : ι) (φ : (∀ i, A i) → ℝ) :
     (pi μ).ex φ = (pi μ).ex fun x => (μ i).ex fun a => φ (Function.update x i a) :=
   congrArg (·.ex φ) (pi_resample_one μ i).symm
-theorem pr_pi_update [Finite ι] [DecidableEq ι] (μ : ∀ i, Law (A i)) (i : ι) (E : (∀ i,
-    A i) → Prop) :
-    (pi μ).pr E = (pi μ).ex fun x =>
-        (μ i).pr fun a => E (Function.update x i a) := ex_pi_update μ i _
 theorem pi_of_isEmpty [Finite ι] [IsEmpty ι] (μ : ∀ i, Law (A i)) (x : ∀ i,
     A i) : pi μ = Law.pure x :=
   Subsingleton.elim _ _
@@ -201,30 +178,6 @@ theorem pi_finCons {n : ℕ} {A : Fin (n + 1) → Type*} (μ : ∀ i, Law (A i))
       μ i.succ)) fun w => by
     rw [mass_prod, mass_pi, mass_pi, Fin.prod_univ_succ]
     rfl
-/-- Draw the last coordinate after the others. -/
-theorem pi_finSnoc {n : ℕ} {A : Fin (n + 1) → Type*} (μ : ∀ i, Law (A i)) :
-    pi μ = (pi fun i : Fin n => μ i.castSucc).bind fun x => (μ (Fin.last n)).map (Fin.snoc x) :=
-  (eq_map_of_mass_equiv (Fin.snocEquiv A) (μ := (μ (Fin.last n)).prod (pi fun i : Fin n =>
-      μ i.castSucc)) fun w => by
-    rw [mass_prod, mass_pi, mass_pi, Fin.prod_univ_castSucc, mul_comm]
-    simp [Fin.snocEquiv]).trans (bind_comm (μ (Fin.last n)) _ fun a x => Law.pure (Fin.snoc x a))
-theorem pi_sumElim [Finite ι] [Finite κ] (μ : ι ⊕ κ → Law α) :
-    pi μ = (pi fun i => μ (.inl i)).bind fun x => (pi fun k => μ (.inr k)).map (Sum.elim x) := by
-  have := Fintype.ofFinite ι
-  have := Fintype.ofFinite κ
-  refine eq_map_of_mass_equiv (Equiv.sumArrowEquivProdArrow ι κ α).symm
-    (μ := (pi fun i => μ (.inl i)).prod (pi fun k => μ (.inr k))) fun w => ?_
-  rw [mass_prod, mass_pi, mass_pi, mass_pi, Fintype.prod_sum_type]
-  rfl
-/-- A table of independent entries may be drawn row by row. -/
-theorem pi_uncurry [Finite ι] [Finite κ] (μ : ι × κ → Law α) :
-    pi μ = (pi fun i => pi fun k => μ (i, k)).map fun x p => x p.1 p.2 := by
-  have := Fintype.ofFinite ι
-  have := Fintype.ofFinite κ
-  refine eq_map_of_mass_equiv (Equiv.curry ι κ α).symm fun x => ?_
-  simp only [mass_pi, Fintype.prod_prod_type]
-  rfl
-
 end Law
 
 end Cslib.CryptoNotes

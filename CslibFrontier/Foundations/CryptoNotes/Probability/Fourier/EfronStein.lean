@@ -14,6 +14,8 @@ import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Data.Finset.Piecewise
+public import Mathlib.Data.Fintype.Powerset
 
 /-!
 # The Efron–Stein decomposition
@@ -30,8 +32,6 @@ uniform law on a product, rewrite with `unif_pi` first.
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 open _root_.Finset
 
@@ -112,16 +112,6 @@ theorem component_singleton (i : ι) (x : ∀ i,
 theorem component_congr {S : Finset ι} {x y : ∀ i, A i} (h : ∀ i ∈ S, x i = y i) :
     component μ f S x = component μ f S y :=
   sum_congr rfl fun _ hT => congrArg _ (condEx_congr μ f fun i hi => h i (mem_powerset.1 hT hi))
-theorem component_add (S : Finset ι) (x : ∀ i, A i) :
-    component μ (fun y => f y + g y) S x = component μ f S x + component μ g S x := by
-  simp only [component, altSum, condEx, Law.ex_add, mul_add, sum_add_distrib]
-theorem component_const_mul (c : ℝ) (S : Finset ι) (x : ∀ i, A i) :
-    component μ (fun y => c * f y) S x = c * component μ f S x := by
-  simp only [component, altSum, condEx, Law.ex_const_mul, mul_sum, mul_left_comm c]
-theorem component_sum (s : Finset κ) (f : κ → (∀ i, A i) → ℝ) (S : Finset ι) (x : ∀ i, A i) :
-    component μ (fun y => ∑ k ∈ s, f k y) S x = ∑ k ∈ s, component μ (f k) S x := by
-  simp only [component, altSum, condEx, Law.ex_sum, mul_sum]
-  exact sum_comm
 theorem component_condEx (S U : Finset ι) (x : ∀ i, A i) :
     component μ (condEx μ f U) S x = if S ⊆ U then component μ f S x else 0 := by
   simp only [component, condEx_condEx]
@@ -137,9 +127,6 @@ theorem condEx_component (S U : Finset ι) (x : ∀ i, A i) :
   refine (Law.ex_sum _ _ _).trans (sum_congr rfl fun T _ =>
       (Law.ex_const_mul _ _ _).trans (congrArg _ ?_))
   exact (condEx_condEx μ f T U x).trans (inter_comm T U ▸ condEx_condEx μ f U T x).symm
-theorem ex_component_update {S : Finset ι} {i : ι} (h : i ∈ S) (x : ∀ i, A i) :
-    ((μ i).ex fun a => component μ f S (Function.update x i a)) = 0 := by
-  rw [← condEx_erase, condEx_component, ite_eq_right fun sub => notMem_erase i univ (sub h)]
 /-- Components of different sets are orthogonal. -/
 theorem ex_component_mul_component {S T : Finset ι} (h : S ≠ T) :
     ((Law.pi μ).ex fun x => component μ f S x * component μ g T x) = 0 := by
@@ -167,47 +154,12 @@ def weight (S : Finset ι) : ℝ := (Law.pi μ).ex fun x => component μ f S x ^
 theorem weight_nonneg (S : Finset ι) : 0 ≤ weight μ f S := Law.ex_nonneg _ _ fun _ => sq_nonneg _
 theorem parseval : ∑ S, weight μ f S = (Law.pi μ).ex fun x =>
     f x ^ 2 := by simp only [weight, sq, plancherel]
-theorem ex_condEx_sq (T : Finset ι) :
-    ((Law.pi μ).ex fun x => condEx μ f T x ^ 2) = ∑ S : Finset ι with S ⊆ T, weight μ f S := by
-  rw [← parseval, sum_filter]
-  exact sum_congr rfl fun S _ => by by_cases h : S ⊆ T <;> simp [weight, component_condEx, h]
 theorem variance_eq : (Law.pi μ).variance f = ∑ S ∈ univ.erase ∅, weight μ f S := by
   rw [Law.variance_eq, ← parseval, sum_erase_eq_sub (mem_univ ∅)]
   simp [weight]
 
 /-! ## The Efron–Stein inequality -/
 
-/-- The influence of a coordinate: the mean variance of `f` when only that coordinate is drawn
-afresh. -/
-def influence (i : ι) : ℝ := (Law.pi μ).ex fun x =>
-    (μ i).variance fun a => f (Function.update x i a)
-
-theorem influence_eq_sub (i : ι) : influence μ f i =
-    ((Law.pi μ).ex fun x => f x ^ 2) - (Law.pi μ).ex fun x => condEx μ f (univ.erase i) x ^ 2 := by
-  rw [Law.ex_pi_update μ i fun x => f x ^ 2]
-  simp only [influence, Law.variance_eq, Law.ex_sub, condEx_erase]
-theorem influence_eq_sum (i : ι) : influence μ f i = ∑ S : Finset ι with i ∈ S, weight μ f S := by
-  rw [influence_eq_sub, ex_condEx_sq, ← parseval, sum_filter, sum_filter, ← sum_sub_distrib]
-  exact sum_congr rfl fun S _ => by by_cases h : i ∈ S <;> simp [subset_erase, h]
-theorem influence_eq_half (i : ι) :
-    influence μ f i = ((Law.pi μ).ex fun x =>
-        (μ i).ex fun a => (f x - f (Function.update x i a)) ^ 2) / 2 := by
-  rw [Law.ex_pi_update μ i fun x =>
-      (μ i).ex fun a => (f x - f (Function.update x i a)) ^ 2, ← Law.ex_div_const]
-  refine Law.ex_congr _ fun x => ?_
-  simp only [Function.update_idem, Law.variance_eq, sub_sq, Law.ex_add, Law.ex_sub, Law.ex_const,
-      Law.ex_const_mul,
-    Law.ex_mul_const]
-  ring
-theorem sum_influence : ∑ i, influence μ f i = ∑ S : Finset ι, S.card * weight μ f S := by
-  simp only [influence_eq_sum, sum_filter]
-  rw [sum_comm]
-  simp
-theorem variance_le_sum_influence : (Law.pi μ).variance f ≤ ∑ i, influence μ f i := by
-  rw [variance_eq, sum_influence, ← sum_erase univ (a := ∅) (f := fun S : Finset ι =>
-      S.card * weight μ f S) (by simp)]
-  exact sum_le_sum fun S hS => le_mul_of_one_le_left (weight_nonneg μ f S)
-    (Nat.one_le_cast.2 (card_pos.2 (Finset.ne_empty_iff_nonempty.1 (ne_of_mem_erase hS))))
 /-- The variances explained by single coordinates add up to at most the whole variance. -/
 theorem sum_variance_condEx_le : ∑ i,
     (Law.pi μ).variance (condEx μ f {i}) ≤ (Law.pi μ).variance f := by
@@ -219,13 +171,5 @@ theorem sum_variance_condEx_le : ∑ i,
       simp)) fun S _ _ => weight_nonneg μ f S
 
 end EfronStein
-
-/-- The Efron–Stein inequality. -/
-theorem efron_stein {ι : Type*} [Fintype ι] [DecidableEq ι] {A : ι → Type*} (μ : ∀ i,
-    Law (A i)) (f : (∀ i, A i) → ℝ) :
-    (Law.pi μ).variance f ≤
-      (∑ i, (Law.pi μ).ex fun x =>
-          (μ i).ex fun a => (f x - f (Function.update x i a)) ^ 2) / 2 := by
-  simpa only [EfronStein.influence_eq_half, sum_div] using EfronStein.variance_le_sum_influence μ f
 
 end Cslib.CryptoNotes

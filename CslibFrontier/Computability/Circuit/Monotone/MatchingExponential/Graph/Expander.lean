@@ -27,8 +27,6 @@ graph. The bound on the eigenvalues of that graph is proved in the shared librar
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open _root_.Finset _root_.Equiv

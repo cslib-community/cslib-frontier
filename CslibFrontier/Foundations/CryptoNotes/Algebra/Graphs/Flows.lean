@@ -11,15 +11,18 @@ public import CslibFrontier.Init -- shake: keep
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Union
 public import Mathlib.Algebra.Order.Ring.Defs
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Finset.Max
-public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.AbsoluteValue.Basic
 import Mathlib.Tactic.Continuity.Init
 import Mathlib.Tactic.Measurability.Init
 import Mathlib.Tactic.Positivity.Finset
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.Linarith
+import Mathlib.Data.Finset.Max
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Rat.Cast.Order
+import Mathlib.Tactic.Linarith.Frontend
+import Mathlib.Tactic.NormNum.Abs
+import Mathlib.Tactic.NormNum.DivMod
+import Mathlib.Tactic.NormNum.OfScientific
 
 /-! # Flows and Hall's theorem
 
@@ -137,47 +140,6 @@ theorem exists_feasible {l u : E → K} {b : V → K} (hlu : ∀ e, l e ≤ u e)
       ⟨(h₁ e).1, (h₁ e).2.2⟩, fun v =>
       ((sum_eq_sum_iff_of_le (s := univ) fun v _ => le v).1 ?_ v (mem_univ _)).symm⟩
   simp [hb, sum_netOut, capacity]
-
-omit [Fintype V] in
-/-- No flow sends more out of a set than the capacity of its cut. -/
-theorem sum_netOut_le_capacity {f c : E → K} (h : ∀ e, 0 ≤ f e ∧ f e ≤ c e) (S : Finset V) :
-    ∑ v ∈ S, netOut tail head f v ≤ capacity tail head c S := by
-  rw [sum_netOut]
-  exact (sub_le_self _ (sum_nonneg fun e _ => (h e).1)).trans (sum_le_sum fun e _ => (h e).2)
-
-omit [Fintype V] in
-/-- If every cut between `s` and `t` has capacity at least `x`, then some flow sends `x` from `s` to
-`t`. -/
-theorem exists_flow_of_le_capacity [Finite V] {c : E → K} (hc : ∀ e,
-    0 ≤ c e) {s t : V} (hst : s ≠ t) {x : K} (hx : 0 ≤ x)
-    (h : ∀ S, s ∈ S → t ∉ S → x ≤ capacity tail head c S) :
-    ∃ f : E → K, (∀ e, 0 ≤ f e ∧ f e ≤ c e) ∧ (∀ v, v ≠ s → v ≠ t → netOut tail head f v = 0) ∧
-      netOut tail head f s = x ∧ netOut tail head f t = -x := by
-  have := Fintype.ofFinite V
-  obtain ⟨f, hf, hn⟩ := exists_feasible tail head (l := 0) (u := c)
-    (b := fun v =>
-        (if v = s then x else 0) - if v = t then x else 0) hc (by
-        simp [sum_sub_distrib]) fun S => by
-      have : 0 ≤ capacity tail head c S := sum_nonneg fun e _ => hc e
-      rw [sum_sub_distrib, sum_ite_eq', sum_ite_eq',
-          show capacity head tail (0 : E → K) S = 0 by simp [capacity]]
-      split_ifs with hs ht <;> first | linarith | linarith [h S hs ht]
-  exact ⟨f, hf, fun v hs ht => by simp [hn, hs, ht], by simp [hn, hst], by simp [hn, hst.symm]⟩
-
-omit [Fintype V] in
-/-- The max-flow min-cut theorem. -/
-theorem max_flow_min_cut [Finite V] {c : E → K} (hc : ∀ e, 0 ≤ c e) {s t : V} (hst : s ≠ t) :
-    ∃ (f : E → K) (S : Finset V), (∀ e, 0 ≤ f e ∧ f e ≤ c e) ∧ (∀ v,
-        v ≠ s → v ≠ t → netOut tail head f v = 0) ∧
-      s ∈ S ∧ t ∉ S ∧ netOut tail head f s = capacity tail head c S := by
-  have := Fintype.ofFinite V
-  obtain ⟨S, hS, least⟩ :=
-      exists_min_image {S : Finset V |
-      s ∈ S ∧ t ∉ S} (capacity tail head c) ⟨{s}, by simp [hst.symm]⟩
-  obtain ⟨f, h₁, h₂, h₃, -⟩ := exists_flow_of_le_capacity tail head hc hst (x :=
-      capacity tail head c S)
-    (sum_nonneg fun e _ => hc e) fun T hs ht => least T (by simp [hs, ht])
-  exact ⟨f, S, h₁, h₂, (mem_filter.1 hS).2.1, (mem_filter.1 hS).2.2, h₃⟩
 
 variable {L R : Type*} [Fintype L] [Fintype R] [DecidableEq R]
 

@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.Families
-import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.Multigraph
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
+public import Mathlib.Data.Fin.VecNotation
+public import Mathlib.Data.ZMod.Defs
+public import CslibFrontier.Init -- shake: keep
+import Mathlib.Combinatorics.SimpleGraph.Init
 
 /-! # The Margulis–Gabber–Galil expander
 
@@ -30,8 +33,6 @@ reward. A large frequency is damped by the translation.
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 open _root_.Finset
 
@@ -276,27 +277,6 @@ private theorem quadratic_le (f : ZMod n × ZMod n → ℝ) (hf : ∑ v, f v = 0
   refine (mul_le_mul_of_nonneg_left (abs_add_le _ _) hn.le).trans ?_
   simp only [Fintype.sum_prod_type, pow_two (x _ _), Fintype.card_fin, Nat.cast_ofNat]
   linarith
-
-/-- The Margulis–Gabber–Galil graph. The edge `(i, v)` joins `v` to its image under the generator
-`i`. -/
-def graph (n : ℕ) : Multigraph (ZMod n × ZMod n) (Fin 4 × ZMod n × ZMod n) :=
-    .ofPerms (generators n)
-
-theorem graph_regular (n : ℕ) [NeZero n] : (graph n).IsRegularOfDegree 8 :=
-    Multigraph.ofPerms_regular (generators n)
-
-theorem isSpectralExpander (n : ℕ) [NeZero n] : (graph n).IsSpectralExpander 8 (73 / 10) := by
-  refine ⟨graph_regular n, fun x hx => ?_⟩
-  have := abs_le.1 (quadratic_le x hx)
-  rw [Multigraph.dotProduct_adjMatrix_mulVec, sum_congr rfl (g := fun e =>
-      2 * (x e.2 * x (generators n e.1 e.2))) fun e _ => by
-    simp only [graph, Multigraph.ofPerms]; ring, ← mul_sum, Fintype.sum_prod_type, abs_le]
-  simp only [pow_two, dotProduct, Fintype.card_fin, Nat.cast_ofNat] at this ⊢
-  constructor <;> linarith [this.1, this.2]
-
-theorem isEdgeExpander (n : ℕ) [NeZero n] : (graph n).IsEdgeExpander (7 / 20) := by
-  rw [show (7 / 20 : ℝ) = ((8 : ℕ) - 73 / 10) / 2 by norm_num]
-  exact (isSpectralExpander n).hasSpectralGap.isEdgeExpander
 
 theorem isExpandingFamily (n : ℕ) [NeZero n] : IsExpandingFamily (family n) (73 / 80) :=
     .of_quadratic quadratic_le

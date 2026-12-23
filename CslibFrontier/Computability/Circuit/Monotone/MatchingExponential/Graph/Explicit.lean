@@ -31,8 +31,6 @@ steps: take the largest torus that fits, split the vertices into paths, and numb
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open _root_.Equiv

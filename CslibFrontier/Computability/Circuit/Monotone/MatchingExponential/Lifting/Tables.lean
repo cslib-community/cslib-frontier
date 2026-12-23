@@ -12,6 +12,8 @@ public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Tactic.DeriveFintype
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Basic.Finite.Prod
+public import Mathlib.Data.Fintype.Sum
 
 /-!
 # The two kinds of table
@@ -28,8 +30,6 @@ negative inputs, each entry is uniform in a set of one or two allowed values.
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching
 

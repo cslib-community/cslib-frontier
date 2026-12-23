@@ -33,8 +33,6 @@ sum less than 1.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
 open Law

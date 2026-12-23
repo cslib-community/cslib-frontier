@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Product
 import CslibFrontier.Foundations.CryptoNotes.Probability.Uniform
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Channels that contract relative entropy
@@ -35,8 +36,6 @@ coordinate independently. That is the case of part (b) in which the channels era
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching.Removal
 

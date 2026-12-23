@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Averaging and conical juntas
@@ -35,8 +36,6 @@ nodes have almost no weight.
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching
 

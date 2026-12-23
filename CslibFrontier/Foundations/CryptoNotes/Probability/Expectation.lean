@@ -22,8 +22,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace Law
 
 variable {α β γ ι : Type*}
@@ -48,8 +46,6 @@ theorem ex_add (μ : Law α) (φ ψ : α → ℝ) : (μ.ex fun a => φ a + ψ a)
   simp only [ex_eq_sum_support, mul_add, Finset.sum_add_distrib]
 theorem ex_sub (μ : Law α) (φ ψ : α → ℝ) : (μ.ex fun a => φ a - ψ a) = μ.ex φ - μ.ex ψ := by
   simp only [ex_eq_sum_support, mul_sub, Finset.sum_sub_distrib]
-theorem ex_neg (μ : Law α) (φ : α → ℝ) : (μ.ex fun a => -φ a) = -μ.ex φ := by
-  simp only [ex_eq_sum_support, mul_neg, Finset.sum_neg_distrib]
 theorem ex_const_mul (μ : Law α) (c : ℝ) (φ : α → ℝ) : (μ.ex fun a => c * φ a) = c * μ.ex φ := by
   simp only [ex_eq_sum_support, Finset.mul_sum, mul_left_comm c]
 theorem ex_mul_const (μ : Law α) (φ : α → ℝ) (c : ℝ) : (μ.ex fun a => φ a * c) = μ.ex φ * c := by
@@ -64,13 +60,6 @@ theorem ex_sum (μ : Law α) (s : Finset ι) (φ : ι → α → ℝ) :
 theorem ex_comm (μ : Law α) (ν : Law β) (f : α → β → ℝ) :
     (μ.ex fun a => ν.ex fun b => f a b) = ν.ex fun b => μ.ex fun a => f a b := by
   simp only [μ.ex_eq_sum_support, ex_sum, ex_const_mul]
-/-- An expectation, split according to the value of a statistic `c`. -/
-theorem ex_comp_mul [DecidableEq β] (μ : Law α) {c : α → β} {S : Finset β} (hc : ∀ a,
-    c a ∈ S) (h : β → ℝ)
-    (σ : α → ℝ) : (μ.ex fun a =>
-        h (c a) * σ a) = ∑ k ∈ S, h k * μ.ex fun a => if c a = k then σ a else 0 := by
-  simp only [← μ.ex_const_mul, ← μ.ex_sum, mul_ite, mul_zero, Finset.sum_ite_eq, hc, ite_true]
-
 /-! ## The support and the masses -/
 
 theorem pr_eq (μ : Law α) (E : α → Prop) [DecidablePred E] : μ.pr E = μ.ex fun a =>
@@ -92,17 +81,11 @@ theorem ex_eq_sum_of_subset (μ : Law α) {s : Finset α} (h : μ.support ⊆ s)
       by rw [mass_eq_zero ha, zero_mul])
 theorem ex_eq_sum_mass [Fintype α] (μ : Law α) (φ : α → ℝ) : μ.ex φ = ∑ a, μ.mass a * φ a :=
   μ.ex_eq_sum_of_subset (Finset.subset_univ _) φ
-theorem ex_eq_sum [Fintype α] (μ : Law α) (φ : α → ℝ) : μ.ex φ = ∑ a, μ.pr (· = a) * φ a :=
-    μ.ex_eq_sum_mass φ
 theorem sum_mass_of_subset (μ : Law α) {s : Finset α} (h : μ.support ⊆ s) : ∑ a ∈ s, μ.mass a = 1 :=
     by
   simpa using (μ.ex_eq_sum_of_subset h fun _ => 1).symm
 @[simp] theorem sum_mass [Fintype α] (μ : Law α) : ∑ a, μ.mass a = 1 :=
     μ.sum_mass_of_subset (Finset.subset_univ _)
-theorem sum_pr [Fintype α] (μ : Law α) : ∑ a, μ.pr (· = a) = 1 := μ.sum_mass
-theorem ex_sub_ex [Fintype α] (μ ν : Law α) (φ : α → ℝ) :
-    μ.ex φ - ν.ex φ = ∑ a, (μ.pr (· = a) - ν.pr (· = a)) * φ a := by
-  simp only [μ.ex_eq_sum φ, ν.ex_eq_sum φ, sub_mul, Finset.sum_sub_distrib]
 /-- A law is determined by its masses. -/
 theorem ext_mass {μ ν : Law α} (h : ∀ a, μ.mass a = ν.mass a) : μ = ν := by
   have : μ.support = ν.support := Finset.ext fun a => by rw [mem_support, mem_support, h]
@@ -136,13 +119,6 @@ theorem ex_mono_support (μ : Law α) {φ ψ : α → ℝ} (h : ∀ a ∈ μ.sup
     φ a ≤ ψ a) : μ.ex φ ≤ μ.ex ψ := by
   simp only [ex_eq_sum_support]
   exact Finset.sum_le_sum fun a ha => mul_le_mul_of_nonneg_left (h a ha) (μ.mass_nonneg a)
-theorem ex_lt_ex (μ : Law α) {φ ψ : α → ℝ} (h : ∀ a ∈ μ.support, φ a ≤ ψ a) (lt : ∃ a ∈ μ.support,
-    φ a < ψ a) :
-    μ.ex φ < μ.ex ψ := by
-  simp only [ex_eq_sum_support]
-  obtain ⟨a, ha, lt⟩ := lt
-  exact Finset.sum_lt_sum (fun a ha => mul_le_mul_of_nonneg_left (h a ha) (μ.mass_nonneg a))
-    ⟨a, ha, mul_lt_mul_of_pos_left lt (mass_pos ha)⟩
 @[gcongr] theorem ex_mono (μ : Law α) {φ ψ : α → ℝ} (h : ∀ a, φ a ≤ ψ a) : μ.ex φ ≤ μ.ex ψ :=
   μ.ex_mono_support fun a _ => h a
 theorem ex_le_const_support (μ : Law α) {φ : α → ℝ} {c : ℝ} (h : ∀ a ∈ μ.support,
@@ -156,7 +132,6 @@ theorem ex_le_const (μ : Law α) {φ : α → ℝ} {c : ℝ} (h : ∀ a, φ a �
 theorem const_le_ex (μ : Law α) {φ : α → ℝ} {c : ℝ} (h : ∀ a, c ≤ φ a) : c ≤ μ.ex φ :=
   μ.const_le_ex_support fun a _ => h a
 theorem ex_nonneg (μ : Law α) (φ : α → ℝ) (h : ∀ a, 0 ≤ φ a) : 0 ≤ μ.ex φ := μ.const_le_ex h
-theorem ex_one (μ : Law α) : (μ.ex fun _ => 1) = 1 := μ.ex_const 1
 theorem mass_mul_le_ex (μ : Law α) {φ : α → ℝ} (h : ∀ a,
     0 ≤ φ a) (a : α) : μ.mass a * φ a ≤ μ.ex φ := by
   classical
@@ -166,37 +141,12 @@ theorem mass_mul_le_ex (μ : Law α) {φ : α → ℝ} (h : ∀ a,
 theorem exists_mem_le_ex (μ : Law α) (φ : α → ℝ) : ∃ a ∈ μ.support, φ a ≤ μ.ex φ := by
   obtain ⟨a, ha, h⟩ := μ.support.exists_min_image φ μ.support_nonempty
   exact ⟨a, ha, μ.const_le_ex_support h⟩
-/-- Averaging: some possible outcome is at least the mean. -/
-theorem exists_mem_ex_le (μ : Law α) (φ : α → ℝ) : ∃ a ∈ μ.support, μ.ex φ ≤ φ a := by
-  obtain ⟨a, ha, h⟩ := μ.support.exists_max_image φ μ.support_nonempty
-  exact ⟨a, ha, μ.ex_le_const_support h⟩
-theorem exists_le_ex (μ : Law α) (φ : α → ℝ) : ∃ a, φ a ≤ μ.ex φ :=
-    (μ.exists_mem_le_ex φ).imp fun _ h => h.2
-theorem exists_ex_le (μ : Law α) (φ : α → ℝ) : ∃ a, μ.ex φ ≤ φ a :=
-    (μ.exists_mem_ex_le φ).imp fun _ h => h.2
-theorem ex_pos (μ : Law α) {φ : α → ℝ} (h : ∀ a, 0 < φ a) : 0 < μ.ex φ :=
-  (μ.exists_le_ex φ).elim fun a ha => (h a).trans_le ha
 theorem ex_eq_zero_iff (μ : Law α) {φ : α → ℝ} (h : ∀ a, 0 ≤ φ a) : μ.ex φ = 0 ↔ ∀ a ∈ μ.support,
     φ a = 0 := by
   refine ⟨fun e a ha => ?_, fun e => (μ.ex_congr_support e).trans (μ.ex_const 0)⟩
   by_contra ne
   exact ((mul_pos (mass_pos ha) (lt_of_le_of_ne (h a) (Ne.symm ne))).trans_le (μ.mass_mul_le_ex h
       a)).ne' e
-theorem abs_ex_le (μ : Law α) (φ : α → ℝ) : |μ.ex φ| ≤ μ.ex fun a => |φ a| := by
-  rw [abs_le, ← ex_neg]
-  exact ⟨μ.ex_mono fun a => neg_abs_le _, μ.ex_mono fun a => le_abs_self _⟩
-theorem abs_ex_le_const (μ : Law α) {φ : α → ℝ} {c : ℝ} (h : ∀ a, |φ a| ≤ c) : |μ.ex φ| ≤ c :=
-  (μ.abs_ex_le φ).trans (μ.ex_le_const h)
-theorem abs_ex_sub_le (μ : Law α) {φ ψ e : α → ℝ} (h : ∀ a,
-    |φ a - ψ a| ≤ e a) : |μ.ex φ - μ.ex ψ| ≤ μ.ex e :=
-  μ.ex_sub φ ψ ▸ (μ.abs_ex_le _).trans (μ.ex_mono h)
-theorem abs_ex_sub_le_const (μ : Law α) {φ ψ : α → ℝ} {c : ℝ} (h : ∀ a,
-    |φ a - ψ a| ≤ c) : |μ.ex φ - μ.ex ψ| ≤ c :=
-  μ.ex_const c ▸ μ.abs_ex_sub_le h
-theorem abs_ex_sub_const_le (μ : Law α) {φ : α → ℝ} {b c : ℝ} (h : ∀ a,
-    |φ a - b| ≤ c) : |μ.ex φ - b| ≤ c :=
-  μ.ex_const b ▸ μ.abs_ex_sub_le_const h
-
 /-! ## Second moments -/
 
 theorem variance_nonneg (μ : Law α) (X : α → ℝ) : 0 ≤ μ.variance X := μ.ex_nonneg _ fun _ =>
@@ -207,19 +157,6 @@ theorem variance_eq (μ : Law α) (X : α → ℝ) : μ.variance X = (μ.ex fun 
   ring
 theorem ex_sq_le (μ : Law α) (φ : α → ℝ) : μ.ex φ ^ 2 ≤ μ.ex fun a => φ a ^ 2 :=
   sub_nonneg.1 (μ.variance_eq φ ▸ μ.variance_nonneg φ)
-theorem ex_sub_ex_sq_le (μ : Law α) {u : α → ℝ} (hu : ∀ a, |u a| ≤ 1) : (μ.ex fun a =>
-    (u a - μ.ex u) ^ 2) ≤ 1 :=
-  (μ.variance_eq u).trans_le ((sub_le_self _ (sq_nonneg _)).trans
-    (μ.ex_le_const fun a => (sq_le_one_iff_abs_le_one _).2 (hu a)))
-/-- The Cauchy–Schwarz inequality. -/
-theorem ex_mul_sq_le (μ : Law α) (φ ψ : α → ℝ) :
-    (μ.ex fun a => φ a * ψ a) ^ 2 ≤ (μ.ex fun a => φ a ^ 2) * μ.ex fun a => ψ a ^ 2 := by
-  have h : 0 ≤ μ.ex fun a =>
-      μ.ex fun b => φ a ^ 2 * ψ b ^ 2 + ψ a ^ 2 * φ b ^ 2 - 2 * ((φ a * ψ a) * (φ b * ψ b)) :=
-    μ.ex_nonneg _ fun a => μ.ex_nonneg _ fun b => by linarith [sq_nonneg (φ a * ψ b - ψ a * φ b)]
-  simp only [ex_add, ex_sub, ex_const_mul, ex_mul_const] at h
-  linarith
-
 /-! ## Experiments -/
 
 @[simp] theorem ex_pure (a : α) (φ : α → ℝ) : (Law.pure a).ex φ = φ a := rfl

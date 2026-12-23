@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.Flows
 import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Algebra.BigOperators.Field
 
 /-! # Vertex covers and flows in a weighted bipartite graph
 

@@ -14,6 +14,8 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Foundations.CryptoNotes.Probability.Product
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import CslibFrontier.Foundations.CryptoNotes.Probability.Conditioning
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-! # Experiments in two steps, and Bayes' rule
 
@@ -25,8 +27,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching.Removal
 

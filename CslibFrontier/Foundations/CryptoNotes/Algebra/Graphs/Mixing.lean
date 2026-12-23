@@ -7,11 +7,14 @@ Authors: Anthropic, PBC
 module
 -- upstream: candidate
 
-public import Mathlib.Analysis.Real.Sqrt
-public import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.MultigraphDefs
-import CslibFrontier.Foundations.CryptoNotes.Algebra.Graphs.Multigraph
 import Mathlib.Tactic.Measurability.Init
 import Mathlib.Tactic.Positivity.Finset
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Matrix.Mul
+public import CslibFrontier.Init -- shake: keep
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Combinatorics.SimpleGraph.Init
+import Mathlib.Data.Sym.Sym2.Init
 
 /-! # The expander mixing lemma, and vertex and edge expansion from eigenvalues
 
@@ -26,8 +29,6 @@ directed graphs too.
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 open _root_.Finset
 
@@ -98,16 +99,6 @@ theorem sq_sub_le (h : Matrix.IsExpander A d μ) (x y : V → ℝ) :
         positivity)) (sq_nonneg _))) (sum_nonneg fun _ _ => sq_nonneg _)
   _ = _ := by ring
 
-/-- The expander mixing lemma: between any two sets there is about as much weight as in a random
-graph. -/
-theorem mixing (h : Matrix.IsExpander A d μ) (hμ : 0 ≤ μ) (S T : Finset V) :
-    |∑ v ∈ S, ∑ w ∈ T, A v w - d * #S * #T / Fintype.card V| ≤ μ * √(#S * #T) := by
-  classical
-  refine abs_le_of_sq_le_sq' ?_ (by positivity) |> abs_le.2
-  rw [mul_pow, Real.sq_sqrt (by positivity)]
-  simpa [mulVec, dotProduct] using h.sq_sub_le (fun v =>
-      if v ∈ S then 1 else 0) fun v => if v ∈ T then 1 else 0
-
 /-- Tanner's bound on the size of a set `N` that contains all the neighbors of `T`. -/
 theorem tanner (h : Matrix.IsExpander A d μ) {T N : Finset V} (hT : T.Nonempty) (hN : ∀ v ∉ N,
     ∀ w ∈ T, A v w = 0) :
@@ -127,27 +118,6 @@ theorem tanner (h : Matrix.IsExpander A d μ) {T N : Finset V} (hT : T.Nonempty)
   · by_cases hv : v ∈ N
     · simp [hv]
     · simp [hv, mulVec, dotProduct, x, sum_eq_zero (hN v hv)]
-
-protected theorem mul (h : Matrix.IsExpander A d μ) (k : Matrix.IsExpander B d' μ') :
-    Matrix.IsExpander (A * B) (d * d') (μ * μ') where
-  sum_row v := by
-      rw [Finset.sum_congr rfl fun w _ =>
-      Matrix.mul_apply]; rw [sum_comm]; simp only [← mul_sum, k.sum_row, ← sum_mul, h.sum_row]
-  sum_col w := by
-      rw [Finset.sum_congr rfl fun v _ =>
-      Matrix.mul_apply]; rw [sum_comm]; simp only [← mul_sum, k.sum_col, ← sum_mul, h.sum_col]
-  bound x hx := by
-    rw [← mulVec_mulVec, mul_pow, mul_assoc]
-    exact (h.bound _ (by
-        simp [k.sum_mulVec, hx])).trans (mul_le_mul_of_nonneg_left (k.bound x hx) (sq_nonneg _))
-
-protected theorem pow [DecidableEq V] (h : Matrix.IsExpander A d μ) : ∀ k : ℕ,
-    Matrix.IsExpander (A ^ k) (d ^ k) (μ ^ k)
-  | 0 =>
-      ⟨fun v => by rw [pow_zero, pow_zero, Finset.sum_congr rfl fun w _ => Matrix.one_apply]; simp,
-    fun w =>
-        by rw [pow_zero, pow_zero, Finset.sum_congr rfl fun v _ => Matrix.one_apply]; simp, by simp⟩
-  | k + 1 => by simpa only [pow_succ] using (h.pow k).mul h
 
 /-- For a symmetric matrix it is enough to bound the quadratic form. -/
 theorem of_symm (hs : Aᵀ = A) (hd : ∀ v, ∑ w, A v w = d)
@@ -175,52 +145,5 @@ theorem of_symm (hs : Aᵀ = A) (hd : ∀ v, ∑ w, A v w = d)
 
 end IsExpander
 end Matrix
-
-namespace Multigraph
-open _root_.Matrix Cslib.CryptoNotes.Matrix
-variable {V E : Type*} [Fintype V] [Fintype E] {G : Multigraph V E} {d : ℕ} {μ γ : ℝ}
-
-theorem IsSpectralExpander.isExpander (h : G.IsSpectralExpander d μ) : Matrix.IsExpander
-    (G.adjMatrix ℝ) d μ :=
-  .of_symm G.transpose_adjMatrix (fun v => by rw [sum_adjMatrix, h.regular]) h.bound
-
-/-- In a regular graph, the gap is the distance from the degree down to the second eigenvalue. -/
-theorem IsRegularOfDegree.hasSpectralGap_iff (h : G.IsRegularOfDegree d) :
-    G.HasSpectralGap (d - μ) ↔ ∀ x : V → ℝ, ∑ v, x v = 0 → x ⬝ᵥ G.adjMatrix ℝ *ᵥ x ≤ μ * (x ⬝ᵥ x) :=
-        by
-  refine forall_congr' fun x => imp_congr_right fun _ => ?_
-  simp only [sum_sq_sub, h _, ← Finset.mul_sum, show ∑ v, x v * x v = x ⬝ᵥ x from rfl]
-  constructor <;> intro <;> linarith
-
-theorem IsSpectralExpander.hasSpectralGap (h : G.IsSpectralExpander d μ) : G.HasSpectralGap (d - μ)
-    :=
-  h.regular.hasSpectralGap_iff.2 fun x hx => (le_abs_self _).trans (h.bound x hx)
-
-/-- The Poincaré inequality. -/
-theorem HasSpectralGap.variance_le (h : G.HasSpectralGap γ) (x : V → ℝ) :
-    γ * (∑ v, x v ^ 2 - (∑ v, x v) ^ 2 / Fintype.card V) ≤ ∑ e, (x (G.tail e) - x (G.head e)) ^ 2 :=
-        by
-  simpa only [dotProduct, ← pow_two, Fintype.sum_sq_sub_average,
-      sub_sub_sub_cancel_right] using h _ (Fintype.sum_sub_average x)
-
-theorem HasSpectralGap.le_card_cut (h : G.HasSpectralGap γ) (S : Finset V) :
-    γ * (#S - #S ^ 2 / Fintype.card V) ≤ #(G.cut S) := by
-  classical
-  refine le_trans (by simp) ((h.variance_le fun v => if v ∈ S then 1 else 0).trans ?_)
-  rw [card_cut, Nat.cast_sum]
-  exact sum_le_sum fun e _ => by by_cases G.tail e ∈ S <;> by_cases G.head e ∈ S <;> simp [*]
-
-/-- The easy half of Cheeger's inequality. -/
-theorem HasSpectralGap.isEdgeExpander (h : G.HasSpectralGap γ) : G.IsEdgeExpander (γ / 2) :=
-    fun S hS => by
-  have h₀ : (0 : ℝ) ≤ #S := Nat.cast_nonneg _
-  obtain hγ | hγ := le_total γ 0
-  · exact le_trans (by nlinarith) (Nat.cast_nonneg _)
-  have hS : (2 * #S : ℝ) ≤ Fintype.card V := by exact_mod_cast hS
-  have : (#S ^ 2 / Fintype.card V : ℝ) ≤ #S / 2 :=
-      div_le_of_le_mul₀ (by positivity) (by positivity) (by nlinarith)
-  nlinarith [h.le_card_cut S]
-
-end Multigraph
 
 end Cslib.CryptoNotes

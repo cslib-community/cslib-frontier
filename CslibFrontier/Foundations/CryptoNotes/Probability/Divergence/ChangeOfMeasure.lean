@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.CryptoNotes.Probability.Definitions
 import CslibFrontier.Foundations.CryptoNotes.Probability.Conditioning
 import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Foundations.CryptoNotes.Probability.Product
-import CslibFrontier.Foundations.CryptoNotes.Probability.Uniform
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
@@ -31,17 +30,11 @@ and the rules for the likelihood ratio `μ.mass a / ν.mass a`.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace Law
 
 variable {α β γ ι : Type*} {μ ν : Law α}
 
 /-! ## Inclusions of supports -/
-
-theorem support_subset_support_unif [Finite α] [Nonempty α] (μ : Law α) : μ.support ⊆ (unif
-    α).support :=
-  fun a _ => mem_support_unif a
 
 theorem support_subset_of_mass_le_mul {C : ℝ} (h : ∀ a,
     μ.mass a ≤ C * ν.mass a) : μ.support ⊆ ν.support :=
@@ -69,15 +62,6 @@ theorem support_pi_mono [Finite ι] {A : ι → Type*} {μ ν : ∀ i, Law (A i)
 theorem support_subset_support_bind (f : α → Law β) {a : α} (ha : a ∈ μ.support) :
     (f a).support ⊆ (μ.bind f).support :=
   fun _ hb => mem_support_bind.2 ⟨a, ha, hb⟩
-
-theorem support_subset_prod_marginals (μ : Law α) (X : α → β) (Y : α → γ) :
-    (μ.map fun a => (X a, Y a)).support ⊆ ((μ.map X).prod (μ.map Y)).support := fun w hw => by
-  obtain ⟨a, ha, rfl⟩ := mem_support_map.1 hw
-  exact mem_support_prod.2 ⟨mem_support_map.2 ⟨a, ha, rfl⟩, mem_support_map.2 ⟨a, ha, rfl⟩⟩
-
-theorem support_subset_pi_marginals [Finite ι] {A : ι → Type*} (μ : Law (∀ i, A i)) :
-    μ.support ⊆ (pi fun i => μ.map fun x => x i).support :=
-  fun x hx => mem_support_pi.2 fun _ => mem_support_map.2 ⟨x, hx, rfl⟩
 
 theorem pr_pos_of_support_subset (h : μ.support ⊆ ν.support) {E : α → Prop} (pos : 0 < μ.pr E) : 0
     < ν.pr E :=

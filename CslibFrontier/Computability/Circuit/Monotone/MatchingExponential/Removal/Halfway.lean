@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Independence
 import CslibFrontier.Foundations.CryptoNotes.Probability.Product
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import CslibFrontier.Foundations.CryptoNotes.Probability.Conditioning
 
 /-!
 # The removal lemma
@@ -42,11 +43,9 @@ such `Q` is not far from
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching.Removal
 
-open _root_.Finset Law _root_.Real Cslib.CryptoNotes.Real
+open _root_.Finset Law _root_.Real
 
 variable {X Y Z : Type} {μ : Law Y} {C : Y → Law X} {T : Y → X → Law Z} {α β ζ : ℝ}
 

@@ -22,8 +22,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace Law
 
 variable {α β ι : Type*}
@@ -72,9 +70,6 @@ theorem pr_or_le (μ : Law α) (E E' : α → Prop) : (μ.pr fun a => E a ∨ E'
 theorem pr_le_add (μ : Law α) {E F G : α → Prop} (h : ∀ a,
     E a → F a ∨ G a) : μ.pr E ≤ μ.pr F + μ.pr G :=
   (μ.pr_mono h).trans (μ.pr_or_le F G)
-theorem le_pr_and (μ : Law α) (E F : α → Prop) : μ.pr E + μ.pr F - 1 ≤ μ.pr fun a => E a ∧ F a := by
-  linarith [μ.pr_or_add_pr_and E F, μ.pr_le_one fun a => E a ∨ F a]
-
 theorem pr_eq_zero_iff {μ : Law α} {E : α → Prop} : μ.pr E = 0 ↔ ∀ a ∈ μ.support, ¬E a :=
   ⟨fun h _ ha hE => ((mass_pos ha).trans_le (μ.mass_le_pr hE)).ne' h,
     fun h => le_antisymm ((μ.pr_mono_support h).trans_eq μ.pr_false) (μ.pr_nonneg E)⟩
@@ -87,22 +82,6 @@ theorem pr_pos_iff {μ : Law α} {E : α → Prop} : 0 < μ.pr E ↔ ∃ a ∈ �
   exact h.ne' (pr_eq_zero_iff.2 fun a ha hE => none ⟨a, ha, hE⟩)
 theorem pr_eq_zero (μ : Law α) {E : α → Prop} (h : ∀ a, ¬E a) : μ.pr E = 0 :=
     pr_eq_zero_iff.2 fun a _ => h a
-theorem pr_eq_one (μ : Law α) {E : α → Prop} (h : ∀ a, E a) : μ.pr E = 1 :=
-    pr_eq_one_iff.2 fun a _ => h a
-theorem pr_or_of_disjoint (μ : Law α) {E F : α → Prop} (h : ∀ a, E a → ¬F a) :
-    (μ.pr fun a => E a ∨ F a) = μ.pr E + μ.pr F := by
-  rw [← pr_or_add_pr_and, μ.pr_eq_zero (E := fun a => E a ∧ F a) fun a e => h a e.1 e.2, add_zero]
-/-- The probabilistic method. -/
-theorem exists_of_pr_pos (μ : Law α) {E : α → Prop} (h : 0 < μ.pr E) : ∃ a, E a :=
-    (pr_pos_iff.1 h).imp fun _ h => h.2
-theorem exists_of_pr_lt (μ : Law α) {E F : α → Prop} (h : μ.pr F < μ.pr E) : ∃ a ∈ μ.support,
-    E a ∧ ¬F a := by
-  by_contra none
-  exact not_le.2 h (μ.pr_mono_support fun a ha hE => not_not.1 fun hF => none ⟨a, ha, hE, hF⟩)
-theorem exists_not_of_pr_lt_one (μ : Law α) {E : α → Prop} (h : μ.pr E < 1) : ∃ a ∈ μ.support,
-    ¬E a :=
-  pr_pos_iff.1 (μ.pr_not E ▸ sub_pos.2 h)
-
 @[simp] theorem mem_support_map {μ : Law α} {f : α → β} {b : β} : b ∈ (μ.map f).support
     ↔ ∃ a ∈ μ.support, f a = b := by
   rw [mem_support_iff_pos, mass_map, pr_pos_iff]
@@ -118,21 +97,9 @@ theorem exists_not_of_pr_lt_one (μ : Law α) {E : α → Prop} (h : μ.pr E < 1
 
 /-! ## Sums -/
 
-theorem pr_eq_sum_support (μ : Law α) (E : α → Prop) [DecidablePred E] : μ.pr E
-    = ∑ a ∈ μ.support.filter E, μ.mass a := by
-  simp only [pr_eq, ex_eq_sum_support, Finset.sum_filter, mul_ite, mul_one, mul_zero]
-theorem pr_eq_sum [Fintype α] (μ : Law α) (E : α → Prop) [DecidablePred E] :
-    μ.pr E = ∑ a ∈ Finset.univ.filter E, μ.mass a := by
-  simp only [pr_eq, ex_eq_sum_mass, Finset.sum_filter, mul_ite, mul_one, mul_zero]
 theorem pr_mem (μ : Law α) (s : Finset α) : μ.pr (· ∈ s) = ∑ a ∈ s, μ.mass a := by
   classical
   simp only [mass, pr_eq, ← ex_sum, Finset.sum_ite_eq]
-/-- An event, split according to the value of a statistic. -/
-theorem pr_eq_sum_fiber [Fintype β] (μ : Law α) (E : α → Prop) (X : α → β) :
-    μ.pr E = ∑ b, μ.pr fun a => X a = b ∧ E a := by
-  classical
-  simp only [pr_eq, ← ex_sum]
-  exact μ.ex_congr fun a => by by_cases h : E a <;> simp [h]
 theorem ex_ite (μ : Law α) (E : α → Prop) [DecidablePred E] (x y : ℝ) :
     (μ.ex fun a => if E a then x else y) = μ.pr E * x + (1 - μ.pr E) * y := by
   rw [← pr_not, pr_eq, pr_eq, ← ex_mul_const, ← ex_mul_const, ← ex_add]
@@ -155,19 +122,6 @@ theorem pr_ge_le (μ : Law α) {φ : α → ℝ} (h : ∀ a, 0 ≤ φ a) {c : �
 theorem pr_gt_le (μ : Law α) {φ : α → ℝ} (h : ∀ a, 0 ≤ φ a) {c : ℝ} (hc : 0 < c) :
     (μ.pr fun a => c < φ a) ≤ μ.ex φ / c :=
   (μ.pr_mono fun _ => le_of_lt).trans (μ.pr_ge_le h hc)
-/-- A variable that is at most 1, and at most `c` outside a bad event. -/
-theorem ex_le_add_pr (μ : Law α) {φ : α → ℝ} {bad : α → Prop} {c : ℝ} (nonneg : 0 ≤ c)
-    (one : ∀ a, φ a ≤ 1) (h : ∀ a, ¬bad a → φ a ≤ c) : μ.ex φ ≤ c + μ.pr bad := by
-  rw [pr, ← μ.ex_const c, ← ex_add]
-  exact μ.ex_mono fun a => by split_ifs with hb; exacts [by linarith [one a], by linarith [h a hb]]
-/-- Markov's inequality from above: a variable bounded by `M` is often not far below its mean. -/
-theorem ex_sub_le_mul_pr_gt (μ : Law α) {φ : α → ℝ} {M : ℝ} (h : ∀ a, φ a ≤ M) (c : ℝ) :
-    μ.ex φ - c ≤ (M - c) * μ.pr fun a => c < φ a := by
-  classical
-  have := μ.ex_mono (φ := φ) (ψ := fun a => if c < φ a then M else c) fun a => by
-    split_ifs with hc; exacts [h a, not_lt.1 hc]
-  rw [ex_ite] at this
-  linarith
 /-- The union bound. -/
 theorem pr_exists_mem_le (μ : Law α) (s : Finset ι) (E : ι → α → Prop) :
     (μ.pr fun a => ∃ i ∈ s, E i a) ≤ ∑ i ∈ s, μ.pr (E i) := by
@@ -179,18 +133,10 @@ theorem pr_exists_mem_le_card_mul (μ : Law α) (s : Finset ι) {E : ι → α
     → Prop} {p : ℝ} (h : ∀ i ∈ s, μ.pr (E i) ≤ p) :
     (μ.pr fun a => ∃ i ∈ s, E i a) ≤ s.card * p :=
   (μ.pr_exists_mem_le s E).trans ((Finset.sum_le_card_nsmul _ _ p h).trans_eq (nsmul_eq_mul _ _))
-theorem pr_exists_le [Fintype ι] (μ : Law α) (E : ι → α → Prop) : (μ.pr fun a =>
-    ∃ i, E i a) ≤ ∑ i, μ.pr (E i) := by
-  simpa using μ.pr_exists_mem_le Finset.univ E
 theorem pr_exists_le_card_mul_const [Fintype ι] (μ : Law α) {E : ι → α → Prop} {p : ℝ} (h : ∀ i,
     μ.pr (E i) ≤ p) :
     (μ.pr fun a => ∃ i, E i a) ≤ Fintype.card ι * p := by
   simpa using μ.pr_exists_mem_le_card_mul Finset.univ fun i _ => h i
-/-- If the probabilities of some events sum to less than one, some outcome avoids them all. -/
-theorem exists_forall_not [Fintype ι] (μ : Law α) {E : ι → α → Prop} (h : ∑ i,
-    μ.pr (E i) < 1) : ∃ ω, ∀ i, ¬E i ω :=
-  (μ.exists_not_of_pr_lt_one ((μ.pr_exists_le E).trans_lt h)).imp fun _ h => not_exists.1 h.2
-
 end Law
 
 end Cslib.CryptoNotes

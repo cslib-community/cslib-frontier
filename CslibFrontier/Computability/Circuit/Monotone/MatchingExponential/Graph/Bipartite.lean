@@ -113,14 +113,6 @@ theorem degreeAtMost_iff : DegreeAtMost Γ Δ ↔ (∀ u, {w |
   · simp only [Sum.forall, degree, row, column, Set.ncard_image_of_injective _ Sum.inl_injective,
       Set.ncard_image_of_injective _ Sum.inr_injective]
 
-/-- A graph of maximum degree `Δ` with `n` vertices on each side has at most `Δ n` edges. -/
-theorem DegreeAtMost.ncard_le {n : ℕ} {Γ : BipartiteGraph (Fin n)} (degree : DegreeAtMost Γ Δ) :
-    Γ.ncard ≤ Δ * n := calc
-  Γ.ncard = Nat.card (Σ u, {w | (u, w) ∈ Γ}) := Nat.card_congr (Equiv.setProdEquivSigma Γ)
-  _ = ∑ u, {w | (u, w) ∈ Γ}.ncard := Nat.card_sigma
-  _ ≤ ∑ _u : Fin n, Δ := Finset.sum_le_sum fun u _ => (degreeAtMost_iff.1 degree).1 u
-  _ = Δ * n := by simp [mul_comm]
-
 end MonotoneMatching
 
 end Cslib.CryptoNotes

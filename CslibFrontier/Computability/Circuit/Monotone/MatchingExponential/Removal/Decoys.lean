@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Product
 import CslibFrontier.Foundations.CryptoNotes.Probability.Uniform
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Algebra.BigOperators.Field
 
 /-!
 # Removal for tables with uniform decoys
@@ -37,11 +38,9 @@ length.
 
 namespace Cslib.CryptoNotes
 
-
-
 namespace MonotoneMatching
 
-open _root_.Finset Law _root_.Real Cslib.CryptoNotes.Real
+open _root_.Finset Law _root_.Real
 
 namespace Removal
 

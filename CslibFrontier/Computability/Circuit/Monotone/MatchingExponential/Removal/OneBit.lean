@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.CryptoNotes.Probability.Events
 import CslibFrontier.Tactic.PositivityLemma
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Two channels on a uniform bit
@@ -34,8 +35,6 @@ second derivative, and here it is bounded by the log-sum inequality with a remai
 @[expose] public noncomputable section
 
 namespace Cslib.CryptoNotes
-
-
 
 namespace MonotoneMatching.Removal
 
