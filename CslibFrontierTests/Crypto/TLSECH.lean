@@ -418,18 +418,17 @@ theorem ech_grease_length_parity_vector :
       | _ => none) = some true := by
   decide +kernel
 
-private def forgeOuterWithHeader (cs : HpkeSymmetricCipherSuite) (cid : Byte) :
-    Option TLSClientHelloBody := do
-  let info ← echHpkeInfo testSealConfig
+private def forgeOuterWithHeader (suite : HPKESuiteParams) (cfg : ECHConfig)
+    (cs : HpkeSymmetricCipherSuite) (cid : Byte) : Option TLSClientHelloBody := do
+  let info ← echHpkeInfo cfg
   let encodedInner ← encodeEncodedClientHelloInner testPlainInner 8
-  let (enc, ctx) ← setupBaseS testDHKEM testSuite testSealConfig.contents.keyConfig.publicKey
-    info skEUnit
+  let (enc, ctx) ← setupBaseS testDHKEM suite cfg.contents.keyConfig.publicKey info skEUnit
   let zeroPayload := List.replicate encodedInner.length (0x00 : Byte)
   let echPl ← encodeECHClientHello (.outer cs cid enc zeroPayload)
   let outerWithZero : TLSClientHelloBody :=
     { sampleOuterCH with extensions := sampleOuterCH.extensions ++ [⟨echVersion, echPl⟩] }
   let aad ← clientHelloOuterAAD outerWithZero
-  let (ct, _) ← ctx.seal testSuite aad encodedInner
+  let (ct, _) ← ctx.seal suite aad encodedInner
   let finalExts ← replaceOuterECHPayload outerWithZero.extensions ct
   return { outerWithZero with extensions := finalExts }
 
@@ -478,17 +477,17 @@ theorem ech_seal_open_reject_vectors :
       ((echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
           sampleOuterCH testPlainInner 8 0 skEUnit).bind
         (echOpenClientHello testDHKEM badSuite testSealConfig skRUnit) = none) ∧
-      ((forgeOuterWithHeader ⟨1, 1⟩ 0xff).isSome = true) ∧
-      ((forgeOuterWithHeader ⟨1, 1⟩ 0xff).bind
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨1, 1⟩ 0xff).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨1, 1⟩ 0xff).bind
         (echOpenClientHello testDHKEM testSuite testSealConfig skRUnit) = none) ∧
-      ((forgeOuterWithHeader ⟨0xdead, 0xbeef⟩ 0x07).isSome = true) ∧
-      ((forgeOuterWithHeader ⟨0xdead, 0xbeef⟩ 0x07).bind
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨0xdead, 0xbeef⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨0xdead, 0xbeef⟩ 0x07).bind
         (echOpenClientHello testDHKEM testSuite testSealConfig skRUnit) = none) ∧
-      ((forgeOuterWithHeader ⟨2, 2⟩ 0x07).isSome = true) ∧
-      ((forgeOuterWithHeader ⟨2, 2⟩ 0x07).bind
+      ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).bind
         (echOpenClientHello testDHKEM testSuite multiSuiteCfg skRUnit) = none) ∧
-      ((forgeOuterWithHeader ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
-      ((forgeOuterWithHeader ⟨1, echExportOnlyAeadId⟩ 0x07).bind
+      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).bind
         (echOpenClientHello testDHKEM exportSuite exportCfg skRUnit) = none) := by
   decide +kernel
 
@@ -870,8 +869,8 @@ theorem witness_echWordDowngrade_uniform_ppt :
     let H : List Bool → List Bool → List Bool := fun hk m => List.take hk.length (m ++ hk)
     (∀ hk m, (H hk m).length = hk.length) ∧
       growingWordMitm.IsPPT ∧
-      IsOraclePPT encBool (echWordConfirmDowngradeToPRF id id id growingWordMitm) ∧
-      (∀ n aux, (echWordConfirmDowngradeToPRF id id id growingWordMitm n aux).IsQueryBounded 2) ∧
+      IsOraclePPT encBool (echWordConfirmDowngradeToPRF H growingWordMitm) ∧
+      (∀ n aux, (echWordConfirmDowngradeToPRF H growingWordMitm n aux).IsQueryBounded 2) ∧
       IsPPT (encProd encBits encBits)
         (echWordKeyedToCRHF H (fun _ q => q) growingWordMitm) ∧
       KeyDerivation.Distinguisher.IsPPT encUnit encBits
@@ -891,9 +890,9 @@ theorem witness_echWordDowngrade_uniform_ppt :
       (encProd encBits encBits) encBits := by
     realize_ppt
   exact ⟨fun hk m => by simp, hM,
-    isOraclePPT_echWordConfirmDowngradeToPRF ComputableInPolyTime.id' ComputableInPolyTime.id'
-      ComputableInPolyTime.id' hM,
-    isQueryBounded_echWordConfirmDowngradeToPRF id id id growingWordMitm,
+    isOraclePPT_echWordConfirmDowngradeToPRF hH hM,
+    isQueryBounded_echWordConfirmDowngradeToPRF (fun hk m => List.take hk.length (m ++ hk))
+      growingWordMitm,
     isPPT_echWordKeyedToCRHF hH (by realize_ppt) hM,
     isPPT_echWordKeyedToExtractKDF hH (by realize_ppt) hM,
     isOraclePPT_echWordKeyedToExpandPRF hH ComputableInPolyTime.id' hM,

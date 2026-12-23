@@ -21,7 +21,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # TLS 1.3 ECH (RFC 9849) `accept_confirmation` Reductions and Word-Level Unforgeability
@@ -1186,7 +1188,7 @@ theorem isPPTOn_echFullDowngradeToMitm_phase1_fixedInstance {encSt₂ : St₂ �
 
 end DowngradeCerts
 
-/-! ### 6. Uniform `encUnary`-indexed asymptotic ECH `accept_confirmation` security -/
+/-! ### 6. Standalone word-level one-query confirmation-tag unforgeability -/
 
 /-- Uniform asymptotic active MitM adversary against word-level ECH `accept_confirmation`
 downgrade detection, receiving the unary security parameter `1^n` and public parameter `pub`
@@ -1296,49 +1298,53 @@ as an abstract monolithic PRF on `inner ++ shPre`), and `ech_required` / `retry_
     return false
 
 /-- **Uniform `encUnary`-indexed confirmation-PRF reduction (`OracleDistinguisher`):**
-makes at most `2` adaptive queries of width `innerLen n + shLen n` with replies capped at
-`tagLen n` bits. -/
-@[expose] noncomputable def echWordConfirmDowngradeToPRF (innerLen shLen tagLen : ℕ → ℕ)
+makes at most `2` adaptive queries, deriving the reply cap dynamically from
+`(confirmPRF (List.replicate n false) (inner ++ shPreS)).length` and aborting on empty replies so
+that neither `innerLen` nor `shLen` needs to be computable in polynomial time. -/
+@[expose] noncomputable def echWordConfirmDowngradeToPRF
+    (confirmPRF : List Bool → List Bool → List Bool)
     (M : ECHWordDowngradeMitm) : OracleDistinguisher :=
   fun n _ => do
     let (inner, shPreS, st) ← ProbOracleComp.sample (M.phase1 n [])
-    if inner.length = innerLen n ∧ shPreS.length = shLen n then
-      let tagS ← List.take (tagLen n) <$> ProbOracleComp.query ((), inner ++ shPreS)
+    let q1 := inner ++ shPreS
+    let cap := (confirmPRF (List.replicate n false) q1).length
+    let tagS ← List.take cap <$> ProbOracleComp.query ((), q1)
+    if tagS.isEmpty then
+      return false
+    else
       let shC ← ProbOracleComp.sample (M.phase2 n st ⟨shPreS, tagS⟩)
-      if shC.prefixBody.length = shLen n ∧ shC.prefixBody ≠ shPreS then
-        let tagC ← List.take (tagLen n) <$> ProbOracleComp.query ((), inner ++ shC.prefixBody)
+      if shC.prefixBody.length = shPreS.length ∧ shC.prefixBody ≠ shPreS then
+        let tagC ← List.take cap <$> ProbOracleComp.query ((), inner ++ shC.prefixBody)
         return decide (shC.tailTag = tagC)
       else
         return false
-    else
-      return false
 
 /-- `echWordConfirmDowngradeToPRF` issues at most **two** PRF oracle queries at every `(n, aux)`.
 -/
-theorem isQueryBounded_echWordConfirmDowngradeToPRF (innerLen shLen tagLen : ℕ → ℕ)
+theorem isQueryBounded_echWordConfirmDowngradeToPRF
+    (confirmPRF : List Bool → List Bool → List Bool)
     (M : ECHWordDowngradeMitm) (n : ℕ) (aux : List Bool) :
-    (echWordConfirmDowngradeToPRF innerLen shLen tagLen M n aux).IsQueryBounded 2 := by
+    (echWordConfirmDowngradeToPRF confirmPRF M n aux).IsQueryBounded 2 := by
   dsimp only [echWordConfirmDowngradeToPRF]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind (m := 2) fun _ => ?_
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind (m := 2) fun _ =>
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).bind (m := 1) fun _ => ?_
   split_ifs
-  · refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)).bind (m := 1) fun _ =>
-        (ProbOracleComp.IsQueryBounded.sample _).bind (m := 1) fun _ => ?_
+  · exact .pure _ 1
+  · refine (ProbOracleComp.IsQueryBounded.sample _).bind (m := 1) fun _ => ?_
     split_ifs
     · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
         (ProbOracleComp.IsQueryBounded.query _)).bind (m := 0) fun _ => .pure _ 0
     · exact .pure _ 1
-  · exact .pure _ 2
 
 /-- **Uniform strict oracle-PPT certificate for `echWordConfirmDowngradeToPRF`** across all
-security parameters `n` (via `encUnary`). -/
-theorem isOraclePPT_echWordConfirmDowngradeToPRF {innerLen shLen tagLen : ℕ → ℕ}
-    {M : ECHWordDowngradeMitm}
-    (hInnerLen : ComputableInPolyTime innerLen encUnary encUnary)
-    (hShLen : ComputableInPolyTime shLen encUnary encUnary)
-    (hTagLen : ComputableInPolyTime tagLen encUnary encUnary)
+security parameters `n` (via `encUnary`), requiring only poly-time `confirmPRF` and `M.IsPPT`. -/
+theorem isOraclePPT_echWordConfirmDowngradeToPRF
+    {confirmPRF : List Bool → List Bool → List Bool} {M : ECHWordDowngradeMitm}
+    (hConfirm : ComputableInPolyTime (fun p : List Bool × List Bool => confirmPRF p.1 p.2)
+      (encProd encBits encBits) encBits)
     (hM : M.IsPPT) :
-    IsOraclePPT encBool (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) := by
+    IsOraclePPT encBool (echWordConfirmDowngradeToPRF confirmPRF M) := by
   have := hM.1.on
   have := hM.2
   unfold echWordConfirmDowngradeToPRF
@@ -1354,65 +1360,68 @@ theorem succProbability_echWordConfirmDowngrade_le {innerLen shLen tagLen : ℕ 
     Experiment.succProbability (echWordConfirmDowngradeGame innerLen shLen confirmPRF M n) ≤
       Game.advantage
         (ProbComp.eval (prfRealGame (fun m => innerLen m + shLen m) confirmPRF
-          (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n))
+          (echWordConfirmDowngradeToPRF confirmPRF M) n))
         (ProbComp.eval (prfIdealGame (fun m => innerLen m + shLen m) tagLen
-          (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n)) +
+          (echWordConfirmDowngradeToPRF confirmPRF M) n)) +
       ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
-  have hreal :
-      ProbComp.eval (prfRealGame (fun m => innerLen m + shLen m) confirmPRF
-        (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n) =
-        ProbComp.eval (echWordConfirmDowngradeGame innerLen shLen confirmPRF M n) := by
-    simp only [prfRealGame, echWordConfirmDowngradeToPRF, echWordConfirmDowngradeGame,
+  by_cases hTag : tagLen n = 0
+  · rw [Experiment.succProbability, hTag, pow_zero, inv_one]
+    exact (Game.succProbability_le_one _).trans (le_add_of_nonneg_left zero_le)
+  let inLen (m : ℕ) := innerLen m + shLen m
+  let red := echWordConfirmDowngradeToPRF confirmPRF M
+  have hOut (k q : List Bool) (hk : k.length = n) (hq : q.length = inLen n) :
+      (confirmPRF k q).length = tagLen n := by
+    simpa only [hk] using hLen k q (by simpa only [hk] using hq)
+  have hne {l : List Bool} (hl : l.length = tagLen n) : l.isEmpty = false := by cases l <;> simp_all
+  have hreal : Game.succProbability
+        (ProbComp.eval (echWordConfirmDowngradeGame innerLen shLen confirmPRF M n)) ≤
+      Game.succProbability (ProbComp.eval (prfRealGame inLen confirmPRF red n)) := by
+    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+    simp only [prfRealGame, red, echWordConfirmDowngradeToPRF, echWordConfirmDowngradeGame,
       runWith_norm, pmf_norm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-    have hrLen : r.length = n :=
-      BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ hr)
-    peel_binds p₁
-    rcases p₁ with ⟨inner, shPreS, st⟩
-    split_ifs with h1
-    · have hq1 : (inner ++ shPreS).length = innerLen n + shLen n := by simp [h1.1, h1.2]
-      have ht1 : (confirmPRF r (inner ++ shPreS)).length = tagLen n := by
-        simpa only [hrLen] using hLen r (inner ++ shPreS) (by simpa only [hrLen] using hq1)
-      simp only [prfOracle, hq1, ↓reduceIte, List.take_of_length_le ht1.le, runWith_norm, pmf_norm]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun r hr => ?_
+    have hrLen := BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ hr)
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨inner, shPreS, st⟩ _ => ?_
+    dsimp only
+    by_cases h1 : inner.length = innerLen n ∧ shPreS.length = shLen n
+    · have hq1 : (inner ++ shPreS).length = inLen n := by simp [inLen, h1.1, h1.2]
+      have ht1 := hOut r (inner ++ shPreS) hrLen hq1
+      simp only [ite_eq_left h1, prfOracle, hq1, ↓reduceIte, hOut _ _ List.length_replicate hq1,
+        List.take_of_length_le ht1.le, hne ht1, Bool.false_eq_true, runWith_norm, pmf_norm]
+      refine le_of_eq (congrArg (fun g : Game => g true) ?_)
       peel_binds shC
       rcases shC with ⟨pre, tag⟩
       split_ifs with h2
-      · have hq2 : (inner ++ pre).length = innerLen n + shLen n := by simp [h1.1, h2.1]
-        have ht2 : (confirmPRF r (inner ++ pre)).length = tagLen n := by
-          simpa only [hrLen] using hLen r (inner ++ pre) (by simpa only [hrLen] using hq2)
-        simp [hq2, List.take_of_length_le ht2.le, h2.1, h2.2, runWith_norm]
-      · by_cases hpre : pre = shPreS
-        · subst hpre
-          by_cases htag : tag = confirmPRF r (inner ++ pre) <;> simp [htag, runWith_norm]
-        · have : pre.length ≠ shLen n := fun hl => h2 ⟨hl, hpre⟩
-          simp [this, runWith_norm]
-    · simp [runWith_norm]
-  have hideal :
-      Game.succProbability (ProbComp.eval (prfIdealGame (fun m => innerLen m + shLen m) tagLen
-        (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n)) ≤
-        ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
-    have hEq := succProb_wordPrfIdeal_twoQuery_le (S₁ := Unit)
-      (fun m => innerLen m + shLen m) tagLen
-      (fun m => (fun (i, s, st) => (i, s, st, ())) <$> M.phase1 m [])
-      (fun m st s t _ => M.phase2 m st ⟨s, t⟩)
-      (fun m i s _ => decide (i.length = innerLen m ∧ s.length = shLen m))
-      (fun _ i s _ => i ++ s)
-      (fun m _ s _ shC => decide (shC.prefixBody.length = shLen m ∧ shC.prefixBody ≠ s))
-      (fun _ i _ shC => i ++ shC.prefixBody)
-      (fun m i s _ _ _ h => by simp only [decide_eq_true_eq] at h; simp [h.1, h.2])
-      (fun m i s _ _ shC _ h1 h2 => by
-        simp only [decide_eq_true_eq] at h1 h2
-        exact ⟨by simp [h1.1, h2.1], fun heq => h2.2 (List.append_cancel_left heq)⟩) n
-    refine le_trans (le_of_eq (congrArg Game.succProbability ?_)) hEq
-    simp only [prfIdealGame, echWordConfirmDowngradeToPRF, decide_eq_true_eq, runWith_norm,
+      · have hq2 : (inner ++ pre).length = inLen n := by simp [inLen, h1.1, h1.2, h2.1]
+        simp [hq2, List.take_of_length_le (hOut r _ hrLen hq2).le, h1.2, h2.1, h2.2, runWith_norm]
+      · simp only [runWith_norm]
+        exact congrArg PMF.pure (decide_eq_false fun ⟨hl, hne', htag⟩ =>
+          h2 ⟨hl.trans h1.2.symm, fun hp => hne' (by cases hp; simp [htag])⟩)
+    · simp [h1]
+  have hideal : Game.succProbability (ProbComp.eval (prfIdealGame inLen tagLen red n)) ≤
+      ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
+    refine (le_of_eq (congrArg Game.succProbability ?_)).trans
+      (succProb_wordPrfIdeal_twoQuery_le (S₁ := Unit) inLen tagLen
+        (fun m => (fun (i, s, st) => (i, s, st, ())) <$> M.phase1 m [])
+        (fun m st s t _ => M.phase2 m st ⟨s, t⟩)
+        (fun m i s _ => decide ((i ++ s).length = inLen m)) (fun _ i s _ => i ++ s)
+        (fun _ _ s _ shC => decide (shC.prefixBody.length = s.length ∧ shC.prefixBody ≠ s))
+        (fun _ i _ shC => i ++ shC.prefixBody) (fun _ _ _ _ _ _ h => of_decide_eq_true h)
+        (fun _ i s _ _ shC _ h1 h2 => by
+          simp only [decide_eq_true_eq, List.length_append] at h1 h2 ⊢
+          exact ⟨by omega, fun heq => h2.2 (List.append_cancel_left heq)⟩) n)
+    simp only [prfIdealGame, red, echWordConfirmDowngradeToPRF, decide_eq_true_eq, runWith_norm,
       pmf_norm]
-  rw [Experiment.succProbability]
-  game_trans [
-    ProbComp.eval (prfRealGame (fun m => innerLen m + shLen m) confirmPRF
-      (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n),
-    ProbComp.eval (prfIdealGame (fun m => innerLen m + shLen m) tagLen
-      (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n)]
-    using [hreal, le_rfl, hideal]
+    peel_binds table p₁
+    rcases p₁ with ⟨inner, shPreS, st⟩
+    by_cases hq1 : (inner ++ shPreS).length = inLen n
+    · have htake (b : BitString (tagLen n)) := List.take_of_length_le (List.length_ofFn (f := b)).le
+      simp only [randomFunctionOracle, hq1, ↓reduceIte, hOut _ _ List.length_replicate hq1, htake,
+        hne List.length_ofFn, Bool.false_eq_true, runWith_norm, pmf_norm]
+    · simp only [randomFunctionOracle, hq1, ↓reduceIte, List.take_nil, List.isEmpty_nil,
+        runWith_norm]
+  refine hreal.trans (le_trans ?_ (add_le_add le_rfl hideal))
+  simpa only [Game.advantage_pure_false] using Game.advantage_triangle _ _ (PMF.pure false)
 
 /-- **Standalone word-level one-query confirmation-tag unforgeability (abstract `r`-keyed
 `confirmPRF`, growing tag width):** under `PseudorandomFunctionOver` for `confirmPRF` and
@@ -1428,22 +1437,15 @@ length-changing tampering, with `shLen n = 0` trivially unwinnable); and require
 theorem echWordConfirmDowngrade_indistinguishable {innerLen shLen tagLen : ℕ → ℕ}
     {confirmPRF : List Bool → List Bool → List Bool}
     (hPRF : PseudorandomFunctionOver (fun n => innerLen n + shLen n) tagLen confirmPRF)
-    (hInnerLen : ComputableInPolyTime innerLen encUnary encUnary)
-    (hShLen : ComputableInPolyTime shLen encUnary encUnary)
     (hTagNeg : Negligible fun n => ((2 : ℝ≥0) ^ tagLen n)⁻¹) :
     Game.Indistinguishable
       (fun M n => ProbComp.eval (echWordConfirmDowngradeGame innerLen shLen confirmPRF M n))
       (fun _ _ => PMF.pure false)
       ECHWordDowngradeMitm.IsPPT := by
   refine Game.Indistinguishable.of_negligible_succProbability fun M hM => ?_
-  have hSumLen : ComputableInPolyTime (fun n => innerLen n + shLen n) encUnary encUnary := by
-    realize_ppt
-  have hTagLen : ComputableInPolyTime tagLen encUnary encUnary :=
-    hPRF.outLen_polyTime hSumLen
-  have hPrfNeg := hPRF.secure (echWordConfirmDowngradeToPRF innerLen shLen tagLen M)
-    (isOraclePPT_echWordConfirmDowngradeToPRF hInnerLen hShLen hTagLen hM)
-  exact negligible_of_le (hPrfNeg.add hTagNeg)
-    (fun n => succProbability_echWordConfirmDowngrade_le hPRF.length_eq M n)
+  have hPrfNeg := hPRF.secure (echWordConfirmDowngradeToPRF confirmPRF M)
+    (isOraclePPT_echWordConfirmDowngradeToPRF hPRF.polyTime hM)
+  negligible using fun n => succProbability_echWordConfirmDowngrade_le hPRF.length_eq M n
 
 /-- **Standalone word-level one-query decoupled-transcript confirmation-tag game (falls short of
 RFC 9849 §7.2, tracked in `#18408`):** draws a public hash key `hk ← {0, 1}^n` and secret
@@ -1581,72 +1583,6 @@ theorem isOraclePPT_echWordKeyedToExpandPRF {H : List Bool → List Bool → Lis
   unfold echWordKeyedToExpandPRF
   realize_ppt
 
-private theorem succProb_echWordKeyed_kdfIdeal_le_crhf_add_prfReal {digestLen tagLen : ℕ → ℕ}
-    {H : List Bool → List Bool → List Bool} {expandConf : List Bool → List Bool → List Bool}
-    (hHLen : ∀ hk m, (H hk m).length = digestLen hk.length)
-    (hExpLen : ∀ key q, q.length = digestLen key.length →
-      (expandConf key q).length = tagLen key.length)
-    (M : ECHWordDowngradeMitm) (n : ℕ) :
-    Game.succProbability
-        (KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
-          (fun m => ProbComp.eval (BitString.sampleList m))
-          (echWordKeyedToExtractKDF H expandConf M) n) ≤
-      Game.succProbability (ProbComp.eval
-        (collisionGame H (fun _ _ => true) (echWordKeyedToCRHF H expandConf M) n)) +
-      Game.succProbability (ProbComp.eval
-        (prfRealGame digestLen expandConf (echWordKeyedToExpandPRF H tagLen M) n)) := by
-  let th (hk i s : List Bool) := H hk (encProd encBits encBits (i, s))
-  let prefixRun : ProbComp _ := do
-    let prk ← BitString.sampleList n
-    let hk ← BitString.sampleList n
-    let (inner, shPreS, st) ← M.phase1 n hk
-    let shC ← M.phase2 n st ⟨shPreS, expandConf prk (th hk inner shPreS)⟩
-    return (prk, hk, inner, shPreS, shC)
-  have hIdeal : KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m))
-        (fun _ => ()) (fun m => ProbComp.eval (BitString.sampleList m))
-        (echWordKeyedToExtractKDF H expandConf M) n =
-      (ProbComp.eval prefixRun).bind fun ⟨prk, hk, i, s, shC⟩ =>
-        PMF.pure (decide (shC ≠ ⟨s, expandConf prk (th hk i s)⟩ ∧
-          shC.tailTag = expandConf prk (th hk i shC.prefixBody))) := by
-    simp only [KeyDerivation.idealGame, KeyDerivation.idealOutput, PMF.bind_const,
-      echWordKeyedToExtractKDF, prefixRun, th, pmf_norm]
-  have hCRHF : ProbComp.eval (collisionGame H (fun _ _ => true)
-        (echWordKeyedToCRHF H expandConf M) n) =
-      (ProbComp.eval prefixRun).bind fun ⟨_, hk, i, s, shC⟩ =>
-        PMF.pure (isCollision H (fun _ _ => true) n hk
-          (encProd encBits encBits (i, shC.prefixBody)) (encProd encBits encBits (i, s))) := by
-    simp only [collisionGame, echWordKeyedToCRHF, prefixRun, th, pmf_norm]
-    rw [PMF.bind_comm]
-  have hPRFReal : ProbComp.eval (prfRealGame digestLen expandConf
-        (echWordKeyedToExpandPRF H tagLen M) n) =
-      (ProbComp.eval prefixRun).bind fun ⟨prk, hk, i, s, shC⟩ =>
-        PMF.pure (decide (th hk i shC.prefixBody ≠ th hk i s ∧
-          shC.tailTag = expandConf prk (th hk i shC.prefixBody))) := by
-    simp only [prfRealGame, echWordKeyedToExpandPRF, prefixRun, th, runWith_norm, pmf_norm]
-    peel_binds prk hk p₁
-    have hprk := BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ prk_mem)
-    have hhk := BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ hk_mem)
-    have hL (m : List Bool) : (H hk m).length = digestLen n ∧
-        (expandConf prk (H hk m)).length = tagLen n :=
-      ⟨by rw [hHLen, hhk], by rw [hExpLen _ _ (by rw [hHLen, hhk, hprk]), hprk]⟩
-    rcases p₁ with ⟨inner, shPreS, st⟩
-    simp only [prfOracle, (hL _).1, ↓reduceIte, List.take_of_length_le (hL _).2.le,
-      runWith_norm, pmf_norm]
-    peel_binds shC
-    split_ifs with hEq
-    · simp only [beq_iff_eq.mp hEq, ne_eq, not_true_eq_false, false_and, decide_false, runWith_norm]
-    · simp only [ne_eq, beq_iff_eq.not.mp hEq, not_false_eq_true, true_and, (hL _).1, ↓reduceIte,
-        runWith_norm, pmf_norm, List.take_of_length_le (hL _).2.le]
-  rw [hIdeal, hCRHF, hPRFReal]
-  refine Game.succProbability_bind_pure_le_add _ fun ⟨prk, hk, i, s, shC⟩ _ h => ?_
-  simp only [decide_eq_true_eq] at h
-  by_cases hh : th hk i shC.prefixBody = th hk i s
-  · refine Or.inl (isCollision_eq_true_iff.mpr ⟨rfl, rfl, fun heq => h.1 ?_, hh⟩)
-    rcases shC with ⟨pre, tag⟩
-    cases (Prod.mk.inj ((encProd encBits encBits).injective heq)).2
-    simpa only [ECHServerHello.mk.injEq, true_and] using h.2
-  · exact Or.inr (decide_eq_true ⟨hh, h.2⟩)
-
 /-- **Per-parameter concrete bound for standalone decoupled-transcript keyed-hash
 `echWordKeyedDowngradeGame` (falls short of RFC 9849 §7.2, tracked in `#18408`):** combines
 `Game.advantage (KeyDerivation.realGame ...) (KeyDerivation.idealGame ...)`, `collisionGame`,
@@ -1673,45 +1609,65 @@ theorem succProbability_echWordKeyedDowngrade_le_of_decoupled {digestLen tagLen 
         (ProbComp.eval (prfIdealGame digestLen tagLen
           (echWordKeyedToExpandPRF H tagLen M) n)) +
       ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
-  have hReal : ProbComp.eval (echWordKeyedDowngradeGame H extract expandConf M n) =
-      KeyDerivation.realGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
-        extract (echWordKeyedToExtractKDF H expandConf M) n := by
-    simp only [echWordKeyedDowngradeGame, KeyDerivation.realGame, KeyDerivation.realOutput,
+  let th (hk i s : List Bool) := H hk (encProd encBits encBits (i, s))
+  have hTri {g₁ g₂ : Game} : g₁.succProbability ≤ g₁.advantage g₂ + g₂.succProbability :=
+    (Game.succProbability_le_add_of_advantage_le le_rfl).trans_eq (add_comm _ _)
+  have hSampleLen {m : ℕ} {x} (hx : x ∈ (ProbComp.eval (BitString.sampleList m)).support) :=
+    BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList m ▸ hx)
+  rw [Experiment.succProbability, add_assoc, add_assoc]
+  refine ((le_of_eq (congrArg Game.succProbability ?_)).trans hTri).trans
+    (add_le_add le_rfl (le_trans ?_ (add_le_add le_rfl (hTri.trans (add_le_add le_rfl ?_)))))
+  · simp only [echWordKeyedDowngradeGame, KeyDerivation.realGame, KeyDerivation.realOutput,
       echWordKeyedToExtractKDF, pmf_norm]
     rw [PMF.bind_comm]
-  let step1 (m : ℕ) : ProbComp (List Bool × List Bool × List Bool × List Bool) :=
-    BitString.sampleList m >>= fun hk => (fun p => (p.1, p.2.1, p.2.2, hk)) <$> M.phase1 m hk
-  have hhkLen : ∀ m i s st hk, (i, s, st, hk) ∈ (ProbComp.eval (step1 m)).support →
-      hk.length = m := by
-    intro m i s st hk hmem
-    simp only [step1, ProbComp.eval_bind, ProbComp.eval_map, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-    obtain ⟨hk', hhk', ⟨_, _, _⟩, _, _, _, _, rfl⟩ := hmem
-    exact BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList m ▸ hhk')
-  have hideal : Game.succProbability (ProbComp.eval (prfIdealGame digestLen tagLen
-      (echWordKeyedToExpandPRF H tagLen M) n)) ≤ ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
-    have hEq := succProb_wordPrfIdeal_twoQuery_le (S₁ := List Bool) digestLen tagLen step1
-      (fun m st s t _ => M.phase2 m st ⟨s, t⟩) (fun _ _ _ _ => true)
-      (fun _ i s hk => H hk (encProd encBits encBits (i, s)))
-      (fun _ i s hk shC => !(H hk (encProd encBits encBits (i, shC.prefixBody)) ==
-        H hk (encProd encBits encBits (i, s))))
-      (fun _ i hk shC => H hk (encProd encBits encBits (i, shC.prefixBody)))
-      (fun m i s st hk hmem _ => by rw [hHLen, hhkLen m i s st hk hmem])
-      (fun m i s st hk shC hmem _ h2 => ⟨by rw [hHLen, hhkLen m i s st hk hmem],
-        by simpa only [Bool.not_eq_true', beq_eq_false_iff_ne] using h2⟩) n
-    refine le_trans (le_of_eq (congrArg Game.succProbability ?_)) hEq
-    simp only [prfIdealGame, echWordKeyedToExpandPRF, step1, ↓reduceIte, Bool.not_eq_true',
+  · refine (fun {g g₁ g₂ : Game} (hle : g true ≤ g₁ true + g₂ true) =>
+      (by ennreal_to_nnreal [Game.succProbability] using hle :
+        g.succProbability ≤ g₁.succProbability + g₂.succProbability)) ?_
+    simp only [KeyDerivation.idealGame, KeyDerivation.idealOutput, PMF.bind_const,
+      echWordKeyedToExtractKDF, collisionGame, echWordKeyedToCRHF, prfRealGame,
+      echWordKeyedToExpandPRF, runWith_norm, pmf_norm]
+    conv_rhs => lhs; rw [PMF.bind_comm]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun prk hprk =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun hk hhk => ?_
+    have hH' (m : List Bool) : (H hk m).length = digestLen n := by rw [hHLen, hSampleLen hhk]
+    have hE' (m : List Bool) : (expandConf prk (H hk m)).length = tagLen n := by
+      rw [hExpLen _ _ (by rw [hH', hSampleLen hprk]), hSampleLen hprk]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun ⟨i, s, st⟩ _ => ?_
+    simp only [prfOracle, hH', ↓reduceIte, List.take_of_length_le (hE' _).le, runWith_norm,
+      pmf_norm]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun shC _ => ?_
+    by_cases hwin : shC ≠ ⟨s, expandConf prk (H hk (encProd encBits encBits (i, s)))⟩ ∧
+        shC.tailTag = expandConf prk (H hk (encProd encBits encBits (i, shC.prefixBody)))
+    · by_cases hh : H hk (encProd encBits encBits (i, shC.prefixBody)) =
+          H hk (encProd encBits encBits (i, s))
+      · refine le_add_of_le_of_nonneg (le_of_eq (congrArg (fun b => PMF.pure b true) ?_)) zero_le
+        rw [decide_eq_true hwin, eq_comm, isCollision_eq_true_iff]
+        refine ⟨rfl, rfl, fun heq => hwin.1 ?_, hh⟩
+        rcases shC with ⟨pre, tag⟩
+        cases (Prod.mk.inj ((encProd encBits encBits).injective heq)).2
+        simpa only [ECHServerHello.mk.injEq, true_and] using hwin.2
+      · refine le_add_of_nonneg_of_le zero_le (le_of_eq ?_)
+        simp only [hwin.2, and_true, decide_eq_true hwin.1, beq_eq_false_iff_ne.mpr hh,
+          Bool.false_eq_true, ↓reduceIte, hH', List.take_of_length_le (hE' _).le, decide_true,
+          runWith_norm, pmf_norm]
+    · simp only [decide_eq_false hwin, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  · let step1 (m : ℕ) :=
+      BitString.sampleList m >>= fun hk => (fun p => (p.1, p.2.1, p.2.2, hk)) <$> M.phase1 m hk
+    have hhkLen {m i s st hk} (h : (i, s, st, hk) ∈ (ProbComp.eval (step1 m)).support) :
+        hk.length = m := by
+      supp_cases h [step1]
+      exact hSampleLen ‹_›
+    refine (le_of_eq (congrArg Game.succProbability ?_)).trans
+      (succProb_wordPrfIdeal_twoQuery_le (S₁ := List Bool) digestLen tagLen step1
+        (fun m st s t _ => M.phase2 m st ⟨s, t⟩) (fun _ _ _ _ => true)
+        (fun _ i s hk => th hk i s) (fun _ i s hk shC => !(th hk i shC.prefixBody == th hk i s))
+        (fun _ i hk shC => th hk i shC.prefixBody) (fun _ _ _ _ _ h _ => by rw [hHLen, hhkLen h])
+        (fun _ _ _ _ _ _ h _ h2 => ⟨by rw [hHLen, hhkLen h],
+          by simpa only [Bool.not_eq_true', beq_eq_false_iff_ne] using h2⟩) n)
+    simp only [prfIdealGame, echWordKeyedToExpandPRF, step1, th, ↓reduceIte, Bool.not_eq_true',
       runWith_norm, pmf_norm]
     peel_binds table hk p₁ shC
-    cases h : (H hk (encProd encBits encBits (p₁.1, shC.prefixBody)) ==
-      H hk (encProd encBits encBits (p₁.1, p₁.2.1))) <;> simp [runWith_norm]
-  have hTri (g₁ g₂ : Game) : Game.succProbability g₁ ≤ Game.advantage g₁ g₂ +
-      Game.succProbability g₂ := by
-    simpa only [Game.advantage_pure_false] using Game.advantage_triangle g₁ g₂ (PMF.pure false)
-  rw [Experiment.succProbability, hReal, add_assoc, add_assoc]
-  exact (hTri _ _).trans (add_le_add le_rfl
-    ((succProb_echWordKeyed_kdfIdeal_le_crhf_add_prfReal hHLen hExpLen M n).trans
-      (add_le_add le_rfl ((hTri _ _).trans (add_le_add le_rfl hideal)))))
+    cases h : (th hk p₁.1 shC.prefixBody == th hk p₁.1 p₁.2.1) <;> simp [runWith_norm]
 
 /-- **Standalone word-level one-query decoupled-transcript confirmation-tag unforgeability (falls
 short of RFC 9849 §7.2, tracked in `#18408`):** because `echWordKeyedDowngradeGame` omits `r` from
@@ -1754,7 +1710,7 @@ theorem echWordKeyedDowngrade_indistinguishable_of_decoupled {digestLen tagLen :
     (isPPT_echWordKeyedToCRHF hH hPRF.polyTime hM)
   have hPrfNeg := hPRF.secure (echWordKeyedToExpandPRF H tagLen M)
     (isOraclePPT_echWordKeyedToExpandPRF hH hTagLen hM)
-  exact negligible_of_le (((hKDFNeg.add hCRNeg).add hPrfNeg).add hTagNeg)
-    (fun n => succProbability_echWordKeyedDowngrade_le_of_decoupled hHLen hPRF.length_eq M n)
+  negligible using fun n =>
+    succProbability_echWordKeyedDowngrade_le_of_decoupled hHLen hPRF.length_eq M n
 
 end Cslib.Crypto.Protocols.Handshake.ECH

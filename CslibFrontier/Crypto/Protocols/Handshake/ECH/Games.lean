@@ -38,8 +38,8 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
    active MitM games modeling standalone `accept_confirmation` verification over RFC 8446 framed
    `ClientHelloInner || zeroed(ServerHello)` transcripts (RFC 9849 §§6.1.4, 7.2), both with an
    honest backend confirmation query (`shC ≠ shS`) and under ECH rejection / stripping (zero
-   honest backend queries, omitting `(enc, ct)`). Neither game models `ech_required`,
-   `retry_configs`, or TLS 1.3 `Finished` verification.
+   honest backend queries). Both games omit `(enc, ct)` from `ClientHelloOuter` and do not model
+   `ech_required`, `retry_configs`, or TLS 1.3 `Finished` verification.
 4. **Paired defensive missing-check counterexample theorems:**
    * `missing_transcript_binding_downgrade_tamper`: omitting `transcript_ech_conf` from
      `accept_confirmation` lets an active MitM transplant a genuine 8-byte confirmation tag onto a
@@ -411,7 +411,11 @@ structure ECHRejectMitm (Inner SHPre Tag : Type) where
 /-- **Active-downgrade tampering detection experiment (RFC 9849 §§6.1.4, 7.2, 10.1):**
 samples fresh `r ←$ R` (`ClientHelloInner.random`), runs `M.phase1`, lets the honest backend
 produce `shS := S.backendConfirm r inner shPreS`, runs `M.phase2`, and succeeds iff `M` delivers a
-modified `shC ≠ shS` that still passes `S.clientVerifyConf r inner shC`. -/
+modified `shC ≠ shS` that still passes `S.clientVerifyConf r inner shC`.
+
+Model boundary: omits `(enc, ct)` from `ClientHelloOuter` and models only standalone
+`accept_confirmation` verification (not `ech_required`, `retry_configs`, or TLS 1.3 `Finished`).
+-/
 @[expose] noncomputable def echDowngradeExperiment {R Inner SHPre K D Tag St : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
