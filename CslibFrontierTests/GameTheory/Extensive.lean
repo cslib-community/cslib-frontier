@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.GameTheory.Extensive.PerfectInfo
 import CslibFrontier.GameTheory.Extensive.Basic
-import CslibFrontier.GameTheory.Extensive.MappedNash
 import CslibFrontier.GameTheory.Extensive.SequenceForm
 import Mathlib.Data.Fin.VecNotation
 
@@ -743,15 +742,5 @@ theorem forgetfulGame_no_realizationEquiv_behavior :
       _ = 0 * 0 := by rw [← hft, ← htf]
       _ = 0 := by norm_num
   norm_num at hcontra
-
--- The identity preserves every mixture and every deviation payoff. This recovers the
--- ordinary behavioral Nash existence statement even for an infinite context type.
-example {ι : Type*} [Finite ι] [DecidableEq ι] {H : ι → Type*} {Act : ∀ i, H i → Type}
-    [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act}
-    (hp : ∀ i, T.PerfectRecall i) :
-    ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
-  obtain ⟨β, hβ⟩ := exists_isBehaviorNash_map hp (fun _ => id)
-    (fun _ _ _ _ _ _ h => h) (fun _ _ _ => rfl)
-  exact ⟨fun i => (β i).val, hβ⟩
 
 end CslibFrontierTests.GameTheory.Extensive

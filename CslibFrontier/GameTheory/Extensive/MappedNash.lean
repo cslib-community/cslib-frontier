@@ -1,13 +1,13 @@
 /-
-Copyright (c) 2026 Richard Dodson. All rights reserved.
+Copyright (c) 2026 Richard Dodson, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Richard Dodson
+Authors: Richard Dodson, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Extensive.BehaviorGame
+public import CslibFrontier.GameTheory.Extensive.SequenceForm
 import CslibFrontier.GameTheory.Strategic.Payoff
 import Mathlib.Analysis.Convex.Combination
 
@@ -24,6 +24,10 @@ range of `R` is a behavioral Nash equilibrium of the whole game.
 
 `R` need not be idempotent, and the context types need not be finite. With `R` the identity
 this is the existence of a behavioral Nash equilibrium under perfect recall.
+
+The bundled strategies `BehaviorStrategy` and the equilibrium predicate
+`ExtensiveTree.IsBehaviorNash` are shared with the strategic game and sequence-form
+results. The ordinary existence theorem in `SequenceFormLP` applies the identity case.
 
 ## The proof
 
@@ -43,6 +47,27 @@ open Finset
 noncomputable section
 
 universe u v
+
+section
+
+variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
+
+/-- A behavior strategy of player `i`, bundled: weights `β : ∀ h : H i, Act i h → ℝ` with
+`IsBehaviorStrategy β`. -/
+abbrev BehaviorStrategy (H : ι → Type*) (Act : ∀ i, H i → Type) [∀ i h, Fintype (Act i h)]
+    (i : ι) : Type _ :=
+  {β : ∀ h : H i, Act i h → ℝ // IsBehaviorStrategy β}
+
+/-- A behavioral strategy profile `β` is a **behavioral Nash equilibrium** if every player plays
+a valid behavior strategy and no unilateral deviation to another behavior strategy strictly
+increases expected payoff. -/
+@[expose] def ExtensiveTree.IsBehaviorNash [DecidableEq ι] [∀ i h, Fintype (Act i h)]
+    (T : ExtensiveTree ι H Act) (β : ∀ i, ∀ h : H i, Act i h → ℝ) : Prop :=
+  (∀ i, IsBehaviorStrategy (β i)) ∧
+    ∀ i (β' : ∀ h : H i, Act i h → ℝ), IsBehaviorStrategy β' →
+      T.evalBehavior (Function.update β i β') i ≤ T.evalBehavior β i
+
+end
 
 variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
   [DecidableEq ι] [∀ i h, Fintype (Act i h)] {j : ι} {T : ExtensiveTree ι H Act}
