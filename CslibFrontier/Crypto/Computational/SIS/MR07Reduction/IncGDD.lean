@@ -825,11 +825,17 @@ theorem mem_support_singleIncGDDCall_mem_intLattice
       (combineOutput_mem_intLattice B S hS hSB (P.q inp.secParam) hq V (fun c => (CY c).1) z)
       (Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ (z c) (CY c).2.property)
 
+private theorem mr07_rej_base_nonneg (tail : ℕ) :
+    0 ≤ 1 - 1 / (16 * (2 * (tail : ℝ) + 6)) := by
+  have hden : (1 : ℝ) ≤ 16 * (2 * (tail : ℝ) + 6) := by
+    linarith [Nat.cast_nonneg (α := ℝ) tail]
+  linarith [div_le_one_of_le₀ hden (by positivity : (0 : ℝ) ≤ 16 * (2 * (tail : ℝ) + 6))]
+
 /-- Nonnegativity of the single-call total-variation budget `mr07SingleCallErr`. -/
 theorem mr07SingleCallErr_nonneg (n m tail prec maxTrials extraBits : ℕ) {ε : ℝ}
     (hε0 : 0 ≤ ε) (hε_half : ε ≤ 1 / 2) :
     0 ≤ mr07SingleCallErr n m tail prec maxTrials extraBits ε := by
-  have hbase := sampleZ_rejectBase_nonneg tail
+  have hbase := mr07_rej_base_nonneg tail
   have h1me : 0 < 1 - ε := by linarith
   dsimp only [mr07SingleCallErr]
   positivity
@@ -1117,7 +1123,7 @@ theorem closeTo_eval_singleIncGDDCall_idealIncGDDStep
   have hqs1 := one_le_q_mul_s_of_dualMass hn hq B hB hs_pos hε_half hdual
   have hdual_int :=
     (gaussianMass_dual_intReal_le_of_intLattice_two_div hn hq B hB hs_pos).trans hdual
-  have hbase := sampleZ_rejectBase_nonneg inp.tail
+  have hbase := mr07_rej_base_nonneg inp.tail
   have h1me : 0 < 1 - ε := by linarith
   rw [eval_singleIncGDDCall_map_listToEuclidean_eq_idealIncGDDStep P F inp hn hm hβ hrSq
     B S hB hS hSB hB_eq hS_eq]
