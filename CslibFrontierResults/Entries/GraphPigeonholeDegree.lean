@@ -54,9 +54,11 @@ register_result "polynomial-calculus-graph-pigeonhole-degree" where
     K + 1 + ξ ≤ c s / 2, no refutation has degree K; so refutations have degree ≥ ⌊c s / 2 - ξ⌋ \
     and not >. This is one degree weaker than the source; it is the gap of \
     expansion-pseudo-reduction-slack, caused by derivability on the cube working with degree \
-    K + 1. The expansion hypothesis is the numerical part of Definition 4.8 (the slack \
-    expander); its respectfulness part is proved for these formulas \
-    (graphPigeonholeCluster_isRespectful). The graph sizes |U| = n and |V| = n - 1 (which make \
+    K + 1. EXPANSION: Definition 4.8 counts the respectful boundary of J and separately \
+    requires every right variable set to respect the background; Lean's hypothesis counts the \
+    ordinary boundary (the slack expander), and that every edge has a respectful assignment is \
+    proved for these formulas (graphPigeonholeCluster_isRespectful), which makes the ordinary \
+    boundary the respectful one. The graph sizes |U| = n and |V| = n - 1 (which make \
     the formula unsatisfiable) are not used, and PHP(G) needs no isolated-hole hypothesis; \
     Onto-PHP(G) needs no isolated hole, as in the source. The theorems are stated for PHP(G) \
     (CNF.graphPigeonhole) as well as for Onto-PHP(G) \
@@ -77,5 +79,6 @@ register_result "polynomial-calculus-graph-pigeonhole-degree" where
     have at most two holes in common, so every set of at most 16 pigeons has at least \
     32 |J| - 96 boundary holes and is matched by Hall's theorem (s = 16, c = 32, ξ = 96), \
     while the two twin pigeons have no boundary hole, so slack is necessary; the conclusion is \
-    that no refutation over ZMod 2 has degree at most 64, an upper bound on the width of every \
-    clause of the formula. The size lower bound for these formulas is not stated here."
+    that no refutation over ZMod 2 has degree at most 65, an upper bound on the width of every \
+    clause of the formula (the onto clause of a hole next to the vertex 0 has 65 literals: its 64 \
+    cube neighbours and the twin). The size lower bound for these formulas is not stated here."

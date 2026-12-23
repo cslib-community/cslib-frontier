@@ -105,8 +105,11 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   a finite set of variables over a field this is the same as the source's condition: if the
   background and the axioms have no common zero on the cube, each point indicator is a multiple of
   one of them, and the indicators add up to `1`; a common zero keeps `1` out (`one_notMem_ideal`).
-  `IsSlackExpander` is the numerical part of Definition 4.8; its respectfulness condition is the
-  separate hypothesis `IsRespectful`.
+  Definition 4.8 counts the *respectful* boundary of `J` and separately requires every right
+  variable set to respect the background (Definition 4.4). Here `IsSlackExpander` counts the
+  ordinary boundary, and respectfulness is the separate hypothesis `IsRespectful`, that every edge
+  has a respectful assignment; that hypothesis makes the ordinary boundary the respectful one,
+  which is the equality the graph applications use.
 * The coefficients lie in any field, as in [MiksaNordstrom2024]; the report works over `𝔽₂`. The
   admissible order is arbitrary (`Cslib.BitString.AdmissibleOrder`).
 * The graph is given, and each axiom of `F_u` depends only on variables all of whose clusters are
@@ -237,9 +240,11 @@ instance (u : L) (v : R) : Decidable (C.Adj u v) := inferInstanceAs (Decidable (
 @[expose] def IsBoundaryExpander (s c : ℝ) : Prop :=
   ∀ J : Finset L, (#J : ℝ) ≤ s → c * #J ≤ #(C.boundary J)
 
-/-- **`(s, c, ξ)`-boundary expansion with additive slack**
+/-- **`(s, c, ξ)`-boundary expansion with additive slack**, the ordinary-boundary form of
 [Mikša and Nordström, Definition 4.8][MiksaNordstrom2024]: every set `J` of at most `s` left
-vertices has at least `c |J| - ξ` boundary vertices. With `ξ = 0` this is `IsBoundaryExpander`. -/
+vertices has at least `c |J| - ξ` boundary vertices. The definition of the source counts the
+respectful boundary, which `IsRespectful` makes equal to this one. With `ξ = 0` this is
+`IsBoundaryExpander`. -/
 @[expose] def IsSlackExpander (s c ξ : ℝ) : Prop :=
   ∀ J : Finset L, (#J : ℝ) ≤ s → c * #J ≤ #(C.boundary J) + ξ
 
@@ -251,6 +256,10 @@ variable {C}
 /-- Boundary expansion is boundary expansion with slack `0`. -/
 theorem IsBoundaryExpander.isSlackExpander {s c : ℝ} (h : C.IsBoundaryExpander s c) :
     C.IsSlackExpander s c 0 := fun J hJ => by simpa using h J hJ
+
+/-- The slack is nonnegative when `s ≥ 0`: for `J = ∅` the expansion reads `0 ≤ ξ`. -/
+theorem IsSlackExpander.nonneg {s c ξ : ℝ} (h : C.IsSlackExpander s c ξ) (hs : 0 ≤ s) : 0 ≤ ξ := by
+  simpa [boundary] using h ∅ (by simpa using hs)
 
 omit [Fintype R] [DecidableEq R] in
 @[simp] theorem adj_iff {u : L} {v : R} : C.Adj u v ↔ v ∈ C.nbrs u :=
@@ -792,17 +801,18 @@ private theorem isPseudoReduction_expansionOperator_of_clusters_empty
 
 /-- **Lemma 5.3 with slack** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
 after [Mikša, Nordström, Theorem 3.8 and Definition 4.8][MiksaNordstrom2024]: on an
-`(s, c, ξ)`-boundary expander with `s ≥ 1`, `ξ ≥ 0` and `ℓ (K + 1) + ξ ≤ c s / 2`, for a
-compatible and respectful representation in which every variable lies in at most `ℓ ≥ 1` right
-clusters, the expansion operator is a degree-`K` pseudo-reduction operator for all the axioms,
-background and clusters, modulo the background. -/
+`(s, c, ξ)`-boundary expander with `s ≥ 1` (so `ξ ≥ 0`, `IsSlackExpander.nonneg`) and
+`ℓ (K + 1) + ξ ≤ c s / 2`, for a compatible and respectful representation in which every variable
+lies in at most `ℓ ≥ 1` right clusters, the expansion operator is a degree-`K` pseudo-reduction
+operator for all the axioms, background and clusters, modulo the background. -/
 theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
-    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ) (hξ : 0 ≤ ξ)
+    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
       (C.expansionOperator o s K) where
   map_axiom f hf q hq := by
+    have hξ := hexp.nonneg (zero_le_one.trans hs)
     rw [expansionOperator_apply, normalForm_congr hq]
     rcases hf with rfl | hf | hf
     · simp
@@ -810,6 +820,7 @@ theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
     exact reduction_axiom hℓ1 hℓ hexp hξ hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
       (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
   map_bitVal_mul p q i hq hp := by
+    have hξ := hexp.nonneg (zero_le_one.trans hs)
     have hc := pos_of_card_le hℓ1 hs hξ hK
     rw [expansionOperator_apply] at hp ⊢
     rw [normalForm_congr (monomial_singleton (R := 𝕜) i ▸ hq), ← normalForm_mul_normalForm le_rfl,
@@ -830,7 +841,7 @@ private theorem isPseudoReduction_expansionOperator_of_one_le {ℓ : ℕ} (hℓ1
     (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
       (C.expansionOperator o s K) :=
-  isPseudoReduction_expansionOperator_slack hℓ1 hℓ hexp.isSlackExpander le_rfl hs hcomp hresp
+  isPseudoReduction_expansionOperator_slack hℓ1 hℓ hexp.isSlackExpander hs hcomp hresp
     (by simpa using hK)
 
 /-- **Lemma 5.3** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], after
@@ -924,14 +935,19 @@ theorem one_notMem_cubeDerivableModulo [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
 
 omit [Fintype L] [DecidableEq L] in
 /-- **The degree lower bound with slack** [Mikša and Nordström, Theorem 4.11][MiksaNordstrom2024]:
-on an `(s, c, ξ)`-boundary expander with `s ≥ 1`, `ξ ≥ 0` and `ℓ (K + 1) + ξ ≤ c s / 2`, a
+on an `(s, c, ξ)`-boundary expander with `s ≥ 1` (so `ξ ≥ 0`) and `ℓ (K + 1) + ξ ≤ c s / 2`, a
 compatible and respectful representation in which every variable lies in at most `ℓ ≥ 1` right
 clusters, and in which no set of at most `s` left clusters refutes itself together with the
 background (`1` is outside the ideal of every such set), has no polynomial calculus refutation of
-degree at most `K` modulo the background. This is one degree weaker than the source's `>`
-`(c s - 2 ξ) / (2 ℓ)`; see the implementation notes. -/
+degree at most `K` modulo the background.
+
+This covers Theorem 4.11 only in part. The expansion hypothesis counts the ordinary boundary, with
+respectfulness of every edge as a separate hypothesis, where Definition 4.8 counts the respectful
+boundary; the premise on the sets of at most `s` left clusters is the source's common-zero premise
+in the form `1 ∉ ideal`, equivalent to it over a field on a finite cube; and the bound is one
+degree weaker than the source's `>` `(c s - 2 ξ) / (2 ℓ)` (see the implementation notes). -/
 theorem one_notMem_cubeDerivableModulo_slack [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
-    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ) (hξ : 0 ≤ ξ)
+    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2)
     (h1 : ∀ J : Finset L, (#J : ℝ) ≤ s → (1 : (V → Bool) → 𝕜) ∉ C.ideal J) :
@@ -939,7 +955,8 @@ theorem one_notMem_cubeDerivableModulo_slack [Finite L] {ℓ : ℕ} (hℓ1 : 1 �
       cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
   letI := Fintype.ofFinite L
   letI := Classical.decEq L
-  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ1 hℓ hexp hξ hs
+  have hξ := hexp.nonneg (zero_le_one.trans hs)
+  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ1 hℓ hexp hs
     hcomp hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
       (expansionOperator_one_slack K (h1 _ (support_spec hexp (pos_of_card_le hℓ1 hs hξ hK) hξ
         (A := ∅) (by

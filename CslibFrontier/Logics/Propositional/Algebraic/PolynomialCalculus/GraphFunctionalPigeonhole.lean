@@ -180,29 +180,22 @@ private theorem restrictOn_negPair_eq_zero {D : Finset V} {b : V → Bool} {e₁
     (h : (e₁ ∈ D ∧ b e₁ = false) ∨ (e₂ ∈ D ∧ b e₂ = false)) :
     restrictOn 𝕜 D b
         (evalCubeHom V 𝕜 (Clause.toBoolPoly 𝕜 ([(e₁, false), (e₂, false)] : Clause V))) =
-      0 := by
-  funext x
-  rw [restrictOn_apply, evalCubeHom_toBoolPoly_apply]
-  have : Clause.eval (D.piecewise b x) ([(e₁, false), (e₂, false)] : Clause V) = true := by
+      0 :=
+  restrictOn_evalCubeHom_toBoolPoly_eq_zero fun x => by
     rw [Clause.eval_eq_true_iff]
     rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
     · exact ⟨(e₁, false), by simp, by simp [Finset.piecewise_eq_of_mem _ _ _ h1, h2]⟩
     · exact ⟨(e₂, false), by simp, by simp [Finset.piecewise_eq_of_mem _ _ _ h1, h2]⟩
-  simp [this]
 
 /-- A restriction of variables outside a two-literal clause leaves it unchanged. -/
 private theorem restrictOn_negPair_eq_self {D : Finset V} {b : V → Bool} {e₁ e₂ : V}
     (h₁ : e₁ ∉ D) (h₂ : e₂ ∉ D) :
     restrictOn 𝕜 D b
         (evalCubeHom V 𝕜 (Clause.toBoolPoly 𝕜 ([(e₁, false), (e₂, false)] : Clause V))) =
-      evalCubeHom V 𝕜 (Clause.toBoolPoly 𝕜 ([(e₁, false), (e₂, false)] : Clause V)) := by
-  funext x
-  rw [restrictOn_apply, evalCubeHom_toBoolPoly_apply, evalCubeHom_toBoolPoly_apply]
-  have : Clause.eval (D.piecewise b x) ([(e₁, false), (e₂, false)] : Clause V) =
-      Clause.eval x ([(e₁, false), (e₂, false)] : Clause V) := by
+      evalCubeHom V 𝕜 (Clause.toBoolPoly 𝕜 ([(e₁, false), (e₂, false)] : Clause V)) :=
+  restrictOn_evalCubeHom_toBoolPoly_eq_self fun x => by
     simp [Clause.eval, Literal.eval, Finset.piecewise_eq_of_notMem _ _ _ h₁,
       Finset.piecewise_eq_of_notMem _ _ _ h₂]
-  rw [this]
 
 variable {G : Fin m → Fin n → Bool}
 
@@ -215,14 +208,10 @@ theorem graphFPHPCluster_isRespectful : (graphFPHPCluster G 𝕜).IsRespectful :
   have hGv : G u v = true := (mem_nbrs_graphFPHPCluster u v).1 hv
   refine ⟨fun e => decide (e.val = (u, v)), ?_, ?_⟩
   · rintro f rfl
-    funext x
-    rw [restrictOn_apply, evalCubeHom_toBoolPoly_apply]
-    have : (graphPigeonClause G u).eval ((graphFPHPCluster G 𝕜).vars v |>.piecewise
-        (fun e => decide (e.val = (u, v))) x) = true := by
-      refine (eval_graphPigeonClause G _ u).2 ⟨v, hGv, ?_⟩
-      rw [Finset.piecewise_eq_of_mem _ _ _ (by simpa using hGv)]
-      simp
-    simp [this]
+    refine restrictOn_evalCubeHom_toBoolPoly_eq_zero fun x => ?_
+    refine (eval_graphPigeonClause G _ u).2 ⟨v, hGv, ?_⟩
+    rw [Finset.piecewise_eq_of_mem _ _ _ (by simpa using hGv)]
+    simp
   · rintro g (⟨a, a', w, ha, ha', hne, rfl⟩ | ⟨a, w, w', hw, hw', hne, rfl⟩)
     · unfold graphHoleClause
       by_cases hwv : w = v

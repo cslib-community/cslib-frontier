@@ -45,16 +45,20 @@ register_result "expansion-pseudo-reduction-slack" where
     have degree ≥ ⌊(c s - 2 ξ)/(2 ℓ)⌋ and not >; this is the gap of expansion-pseudo-reduction, \
     caused by derivability on the cube working with degree K + 1. Hypotheses, as in \
     expansion-pseudo-reduction but with an (s, c, ξ)-boundary expander (IsSlackExpander: every \
-    set J of at most s left clusters has c |J| - ξ ≤ |∂J|, ξ ≥ 0, real s ≥ 1 and c): \
-    compatibility, respectfulness, overlap at most ℓ ≥ 1, and, replacing the source's \
+    set J of at most s left clusters has c |J| - ξ ≤ |∂J|, real s ≥ 1, which gives ξ ≥ 0, \
+    and c): compatibility, respectfulness, overlap at most ℓ ≥ 1, and, in place of the source's \
     satisfiability of the axioms of every set of at most s left clusters together with the \
-    background, the weaker condition that 1 is outside the ideal of the background and the \
-    axioms of every such set (it follows from a common zero, one_notMem_ideal); over a field \
-    and for a finite set of variables the two are equivalent, since if the generators have no \
+    background (a common zero), the condition that 1 is outside the ideal of the background and \
+    the axioms of every such set (a common zero gives it, one_notMem_ideal); over a field and \
+    for a finite set of variables the two are equivalent, since if the generators have no \
     common zero then each point indicator of the cube is a multiple of a generator, and the sum \
     of the indicators, 1, lies in the ideal of the ring of all functions on the cube. \
-    IsSlackExpander is the numerical part of Definition 4.8 (c |J| - ξ ≤ |∂J|); the \
-    respectfulness required there is the separate hypothesis IsRespectful. The source's \
+    EXPANSION: Definition 4.8 counts the respectful boundary of J and separately requires every \
+    right variable set to respect the background (Definition 4.4). Lean's IsSlackExpander \
+    counts the ordinary boundary (c |J| - ξ ≤ |∂J|), and respectfulness is the separate \
+    hypothesis IsRespectful, that every edge has a respectful assignment; that assumption makes \
+    the ordinary boundary the respectful one, the equality the graph applications use. The \
+    source's \
     side condition |Vars(f)| ≤ (c s - 2 ξ)/(2 ℓ) on the polynomials is not needed, as in \
     expansion-pseudo-reduction. With slack a set of at most s clusters may have an empty \
     boundary, so the support of the empty set need not be empty; the proof reduces modulo its \

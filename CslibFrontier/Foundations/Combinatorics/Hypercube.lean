@@ -39,9 +39,6 @@ def graph (m : ℕ) : SimpleGraph (Fin (2 ^ m)) where
   symm := ⟨fun u v ⟨i, h⟩ => ⟨i, by rw [h, finFlip_finFlip]⟩⟩
   loopless := ⟨fun u ⟨i, h⟩ => finFlip_ne u i h.symm⟩
 
-theorem adj_graph {m : ℕ} {u v : Fin (2 ^ m)} :
-    (graph m).Adj u v ↔ ∃ i, v = finFlip u i := Iff.rfl
-
 instance (m : ℕ) : DecidableRel (graph m).Adj := fun u v =>
   inferInstanceAs (Decidable (∃ i, v = finFlip u i))
 

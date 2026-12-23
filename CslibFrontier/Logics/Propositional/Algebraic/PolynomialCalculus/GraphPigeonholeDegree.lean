@@ -23,11 +23,12 @@ import Mathlib.Combinatorics.Hall.Basic
 /-!
 # Degree lower bounds for the graph pigeonhole principles with slack
 
-Theorem 5.4 of Mikša and Nordström [MiksaNordstrom2024]: for a bipartite graph `G` between
-pigeons and holes in which every small set of pigeons can be matched into the holes and has at
-least `c |J| - ξ` boundary holes (holes with exactly one neighbour in `J`), every polynomial
-calculus refutation of the graph pigeonhole formula `PHP(G)`, and of the onto version
-`Onto-PHP(G)` when no hole is isolated, has large degree. The additive slack `ξ` is the reason the
+A degree bound after Theorem 5.4 of Mikša and Nordström [MiksaNordstrom2024] (partial coverage
+of it, see the implementation notes): for a bipartite graph `G` between pigeons and holes in which
+every small set of pigeons can be matched into the holes and has at least `c |J| - ξ` boundary
+holes (holes with exactly one neighbour in `J`), every polynomial calculus refutation of the graph
+pigeonhole formula `PHP(G)`, and of the onto version `Onto-PHP(G)` when no hole is isolated, has
+large degree. The additive slack `ξ` is the reason the
 method needs the matching: with slack a small set of pigeons may have an empty boundary, and the
 matching shows that the axioms of such a set, together with the background, are satisfiable.
 
@@ -57,8 +58,9 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   `_dual`, and the forms for `PCR` end in `_pcr`.
 * The example at the end of the module, with positive slack: the vertices of the hypercube on
   `2 ^ 64` vertices and one twin of the vertex `0` as pigeons, with every vertex but `0` as a hole,
-  satisfy the hypotheses with `s = 16`, `c = 32`, `ξ = 96` and `K = 64`, an upper bound on the
-  width of every clause, so no refutation over `ZMod 2` has degree at most `64`. The slack is
+  satisfy the hypotheses with `s = 16`, `c = 32`, `ξ = 96` and `K = 65`, an upper bound on the
+  width of every clause (the onto clause of a hole next to `0` has `65` literals), so no
+  refutation over `ZMod 2` has degree at most `65`. The slack is
   needed: the twin pigeons have the same holes, so the pair has no boundary hole, and a pair
   already forces `ξ ≥ 2 c`.
 
@@ -70,11 +72,12 @@ degree bound of `ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`.
   rounding of the same statement. It is the gap of
   `Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_cubeDerivableModulo_slack`; see the implementation
   notes of `ExpansionReduction.lean`.
-* **Coverage of the cited endpoint.** The hypotheses are the numerical part of the source's slack
-  expansion (Definition 4.8), `c |J| ≤ |∂J| + ξ` for the sets `J` of at most `s` pigeons, and the
-  matching; the respectfulness of the definition is proved for these formulas
-  (`graphPigeonholeCluster_isRespectful`). The source's graph has `|U| = n` and `|V| = n - 1`;
-  the statements here are for any graph.
+* **Coverage of the cited endpoint.** Definition 4.8 counts the respectful boundary and separately
+  requires every right variable set to respect the background. The hypotheses here use the
+  ordinary boundary, `c |J| ≤ |∂J| + ξ` for the sets `J` of at most `s` pigeons, and the matching;
+  that every edge has a respectful assignment is proved for these formulas
+  (`graphPigeonholeCluster_isRespectful`), which makes the ordinary boundary the respectful one.
+  The source's graph has `|U| = n` and `|V| = n - 1`; the statements here are for any graph.
 * The graph `G : Fin m → Fin n → Bool` is arbitrary: the source's `|U| = n`, `|V| = n - 1` and
   absence of isolated holes only make the formula unsatisfiable and are not used by the degree
   bound, except that an isolated hole is excluded for `Onto-PHP(G)` (its onto clause would be
@@ -272,24 +275,24 @@ private theorem not_refutableInDegree_core {H : Finset (Fin n)}
     ¬ RefutableInDegree (φ.toBoolPolys 𝕜 ++
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K := by
   intro h
-  have hξ : 0 ≤ ξ := by simpa using hexp ∅ (by simpa using zero_le_one.trans hs)
   exact (graphPigeonholeCluster G H 𝕜).one_notMem_cubeDerivableModulo_slack le_rfl
-    card_clusters_graphPigeonholeCluster_le (graphPigeonholeCluster_isSlackExpander hexp) hξ hs
+    card_clusters_graphPigeonholeCluster_le (graphPigeonholeCluster_isSlackExpander hexp) hs
     graphPigeonholeCluster_isCompatible graphPigeonholeCluster_isRespectful (by simpa using hK)
     (fun J hJ => let ⟨_, hf, hinj⟩ := hmatch J hJ
       graphPigeonholeCluster_one_notMem_ideal hhole hf hinj)
     (cubeDerivable_le_cubeDerivableModulo (graphPigeonholeCluster_subset hφ)
       h.one_mem_cubeDerivable)
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `PHP(G)`.** Let `G` be a bipartite graph
-between `m` pigeons and `n` holes such that every set `J` of at most `s ≥ 1` pigeons can be matched
-into the holes (an injective map along edges) and has at least `c |J| - ξ` boundary holes, the holes
-with exactly one neighbour in `J`. If `K + 1 + ξ ≤ c s / 2`, no polynomial calculus refutation of
-`PHP(G)` has degree `K`.
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `PHP(G)`.** Let `G` be a
+bipartite graph between `m` pigeons and `n` holes such that every set `J` of at most `s ≥ 1`
+pigeons can be matched into the holes (an injective map along edges) and has at least `c |J| - ξ`
+boundary holes, the holes with exactly one neighbour in `J`. If `K + 1 + ξ ≤ c s / 2`, no formal
+polynomial calculus refutation of `PHP(G)` has degree `K`.
 
-**Deviation from the source:** the source's bound is `> c s / 2 - ξ`; this one is
-`≥ ⌊c s / 2 - ξ⌋`, one degree weaker (the gap of `one_notMem_cubeDerivableModulo_slack`; see the
-module documentation). -/
+**Partial coverage of the source.** The source states, for `Onto-PHP(G)`, degree
+`> c s / 2 - ξ` for multilinear refutations with the respectful boundary; this is formal degree
+`≥ ⌊c s / 2 - ξ⌋`, one degree weaker (the gap of `one_notMem_cubeDerivableModulo_slack`), with the
+ordinary boundary and respectfulness of every edge proved. See the module documentation. -/
 theorem not_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
@@ -300,9 +303,9 @@ theorem not_refutableInDegree_graphPigeonhole {s c ξ : ℝ} {K : ℕ}
       boolAxioms {e : Fin m × Fin n // G e.1 e.2 = true} 𝕜) K :=
   not_refutableInDegree_core (H := ∅) (fun _ hc => Or.inl hc) (by simp) hexp hmatch hs hK
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)`**: the bound of
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)`**: the bound of
 `not_refutableInDegree_graphPigeonhole` also holds for the onto version when no hole is isolated.
-The same deviation from the source applies. -/
+The same partial coverage of the source applies. -/
 theorem not_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -316,12 +319,12 @@ theorem not_refutableInDegree_graphOntoPigeonhole {s c ξ : ℝ} {K : ℕ}
     (fun _ hc => (mem_graphOntoPigeonhole.1 hc).imp_right fun ⟨v, hv⟩ => ⟨v, mem_univ v, hv⟩)
     (fun w _ => hhole w) hexp hmatch hs hK
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `PHP(G)` in the encoding of the source.** The
-clauses are encoded as in the source's equation `(2.2)`, with `1` read as false
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `PHP(G)` in the encoding of the
+source.** The clauses are encoded as in the source's equation `(2.2)`, with `1` read as false
 (`Cslib.Logic.PL.CNF.toDualBoolPolys`), together with the Boolean axioms. The statement is that of
 `not_refutableInDegree_graphPigeonhole`, which has `toBoolPolys`: the two systems are exchanged by
-`X v ↦ 1 - X v`, which preserves degrees. As there, the bound is one degree weaker than the
-source's. -/
+`X v ↦ 1 - X v`, which preserves degrees. The same partial coverage of the source applies; in
+particular the bound is one degree weaker than the source's. -/
 theorem not_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
@@ -333,9 +336,9 @@ theorem not_refutableInDegree_graphPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
   not_refutableInDegree_graphPigeonhole hexp hmatch hs hK
     (refutableInDegree_toDualBoolPolys_iff.1 h)
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)` in the encoding of the
-source**: the statement of `not_refutableInDegree_graphPigeonhole_dual` for the onto version when no
-hole is isolated. -/
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)` in the encoding of
+the source**: the statement of `not_refutableInDegree_graphPigeonhole_dual` for the onto version
+when no hole is isolated, the closest to the source's endpoint (the same partial coverage). -/
 theorem not_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -348,7 +351,8 @@ theorem not_refutableInDegree_graphOntoPigeonhole_dual {s c ξ : ℝ} {K : ℕ}
   not_refutableInDegree_graphOntoPigeonhole hhole hexp hmatch hs hK
     (refutableInDegree_toDualBoolPolys_iff.1 h)
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `PHP(G)` and `PCR`.** -/
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `PHP(G)` and `PCR`**, with the
+same partial coverage of the source. -/
 theorem not_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
       c * #J ≤ #(uniqueNeighbors (fun u v => G u v = true) J) + ξ)
@@ -359,7 +363,8 @@ theorem not_refutableInDegree_graphPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
   not_refutableInDegree_graphPigeonhole hexp hmatch hs hK
     (h.of_pcr fun _ hc => nodup_of_mem_graphPigeonhole hc)
 
-/-- **Theorem 5.4 of [MiksaNordstrom2024], degree, for `Onto-PHP(G)` and `PCR`.** -/
+/-- **A degree bound after Theorem 5.4 of [MiksaNordstrom2024], for `Onto-PHP(G)` and `PCR`**, with
+the same partial coverage of the source. -/
 theorem not_refutableInDegree_graphOntoPigeonhole_pcr {s c ξ : ℝ} {K : ℕ}
     (hhole : ∀ w, ∃ u, G u w = true)
     (hexp : ∀ J : Finset (Fin m), (#J : ℝ) ≤ s →
@@ -557,7 +562,7 @@ private theorem twin_match (J : Finset (Fin (2 ^ 64 + 1))) (hJ : #J ≤ 16) :
     simp only [ha', hb', dite_true] at hab
     exact congrArg Subtype.val (hf hab)
 
-/-- **A checked instance of Theorem 5.4 with positive slack, at a degree above every clause
+/-- **A checked instance of the degree bound with positive slack, at a degree above every clause
 width.** The pigeons are the `2 ^ 64` vertices of the hypercube `graph 64` and one more pigeon, a
 twin of the vertex `0`; the holes are the other `2 ^ 64 - 1` vertices, and a pigeon is adjacent to
 the holes next to its vertex. There are two pigeons too many, so `Onto-PHP` of the graph is
@@ -567,14 +572,15 @@ of at most `16` pigeons can be matched into the holes (Hall's theorem) and has a
 `32 |J| - 96` boundary holes (`le_card_uniqueNeighbors_of_card_common_le`). Positive slack is
 necessary: the two twin pigeons have the same holes, so that set of two has no boundary hole (see
 the example below) and `c |J| ≤ |∂J| + ξ` forces `ξ ≥ 2 c`. For `s = 16`, `c = 32`, `ξ = 96`
-and `K = 64` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`161 ≤ 256`), and every clause has at
-most `64` literals (the pigeon and onto clauses have the most), so no input clause is excluded by
-its width: over `ZMod 2`, in the encoding of the source, no polynomial calculus refutation of the
-formula has degree at most `64`. -/
+and `K = 65` the hypothesis `K + 1 + ξ ≤ c s / 2` holds (`162 ≤ 256`), and every clause has at
+most `65` literals (a pigeon clause has at most `64`; the onto clause of a hole next to the vertex
+`0` has `64` cube neighbours and the twin, `65` literals), so no input clause is excluded by its
+width: over `ZMod 2`, in the encoding of the source, no polynomial calculus refutation of the
+formula has degree at most `65`. -/
 example : ¬ RefutableInDegree ((graphOntoPigeonhole twinGraph).toDualBoolPolys (ZMod 2) ++
     boolAxioms {e : Fin (2 ^ 64 + 1) × Fin (2 ^ 64 - 1) // twinGraph e.1 e.2 = true}
-      (ZMod 2)) 64 :=
-  not_refutableInDegree_graphOntoPigeonhole_dual (s := 16) (c := 32) (ξ := 96) (K := 64)
+      (ZMod 2)) 65 :=
+  not_refutableInDegree_graphOntoPigeonhole_dual (s := 16) (c := 32) (ξ := 96) (K := 65)
     twin_hole (fun J hJ => by exact_mod_cast twin_expansion J (by exact_mod_cast hJ))
     (fun J hJ => twin_match J (by exact_mod_cast hJ)) (by norm_num) (by norm_num)
 
