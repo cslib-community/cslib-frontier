@@ -1026,7 +1026,7 @@ private theorem supportedOn_groverCodes {pos : List ℕ} {base k : ℕ} (r : ℕ
   rw [groverCodes, eval_ofCodes_replicate_flatten]
   induction r generalizing ψ with
   | zero => exact hψ
-  | succ r ih => exact ih (hstep ψ hψ)
+  | succ r ih => simpa only [Function.iterate_succ_apply] using ih (hstep ψ hψ)
 
 private theorem supportedOn_fiber_statePrepCodes {q base k : ℕ} (r rStar : ℕ)
     (hq : q < base) (hW : base + 4 * k + 1 < W) {x₀ : Fin W → Bool}
