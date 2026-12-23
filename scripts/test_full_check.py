@@ -1671,6 +1671,35 @@ def wired_test_modules(
             argv = argv[pos:]
             if not argv or not Path(argv[0]).name.startswith("python"):
                 continue
+            targets: list[str] = []
+            runner_idx = next(
+                (i for i, tok in enumerate(argv[1:], start=1) if tok.endswith("run_python_tests.py")),
+                None,
+            )
+            if runner_idx is not None:
+                runner_args = argv[runner_idx + 1:]
+                start_dir = "scripts"
+                i = 0
+                while i < len(runner_args):
+                    if runner_args[i] == "--start-dir" and i + 1 < len(runner_args):
+                        start_dir = runner_args[i + 1]
+                        i += 2
+                    elif runner_args[i] == "--modules":
+                        i += 1
+                        while i < len(runner_args) and not runner_args[i].startswith("-"):
+                            token = runner_args[i]
+                            if token.endswith(".py"):
+                                rel = Path(step.cwd, token) if step.cwd else Path(token)
+                                targets.append(rel.as_posix().lstrip("./"))
+                            else:
+                                mod_path = Path(start_dir, *token.split(".")).with_suffix(".py")
+                                targets.append(mod_path.as_posix().lstrip("./"))
+                            i += 1
+                    else:
+                        i += 1
+                for target in targets:
+                    wired.setdefault(target, []).append((index, step.name, env))
+                continue
             try:
                 m_idx = argv.index("-m")
             except ValueError:
@@ -1678,7 +1707,6 @@ def wired_test_modules(
             if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
                 continue
             args = argv[m_idx + 2:]
-            targets: list[str] = []
             if args and args[0] == "discover":
                 start_dir = step.cwd or "."
                 pattern = "test*.py"
