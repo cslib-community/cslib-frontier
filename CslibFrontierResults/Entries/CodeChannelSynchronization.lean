@@ -39,7 +39,12 @@ register_result "channel-synchronization-decodability" where
     Cslib.Language.Channel.ignoresTime_deletion,
     Cslib.Language.Channel.ignoresTime_noiseless
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21314 at commit \
+    79fccb17de against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    522–523 and 535–539 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/21314#issuecomment-7996351151; agent \
+    review, not human review."
   scope := "On the channel model of p-channels-error-correcting-codes (finite and right-infinite \
     word schemata), defines for finite messages (η = *) and arbitrary channels: admissibility of \
     a finite output factorization for a finite input factorization (Definition 3.2 together with \
@@ -47,7 +52,9 @@ register_result "channel-synchronization-decodability" where
     (γ, *)-synchronizing pairs (Definition 4.3) and right (γ, *)-decodability with delay d \
     (Definition 4.4). Unlike Definition 3.2, admissible factorizations may have empty factors, \
     since Definitions 4.2–4.4 apply admissibility to (u)(w')(v) with u, v possibly λ; [Inhabited \
-    α] is inherited from Channel.IsAdmissible. Delays are bounds, and the standing assumptions \
+    α] is inherited from Channel.IsAdmissible. A delay is any n for which the \
+    property holds, not necessarily the least; over a channel the property at one delay need \
+    not carry over to larger delays (pp. 535 and 538). The standing assumptions \
     that γ is a P-channel and K is (γ, *)-correcting are hypotheses where used, not part of the \
     definitions. For the noiseless channel the three notions are the existing noiseless ones \
     (uniformly-synchronous-codes, finite-deciphering-delay-omega-codes), as pp. 536 and 539 \
@@ -59,6 +66,7 @@ register_result "channel-synchronization-decodability" where
     deletion-channel-correcting-examples: {0001, 01011} is uniformly synchronous with delay 1 \
     for the noiseless channel and, for δ(1, 5), not uniformly (γ, *)-synchronous with any delay; \
     the source's witness u x v = (0011)(0111)ⁿ is checked, and that x v = (1011)ⁿ1 is not an \
-    output on any message is proved by counting ones and deleted positions. Not formalized: \
+    output on any message, which the source asserts without proof, is proved by an original \
+    argument counting ones and deleted positions. Not formalized: \
     η ≠ * (in particular Example 4.3, which uses η = ω), Theorem 4.3 over a channel, and the \
     claim of Example 4.2 that {0001, 01011} is (δ(1, 5), *)-correcting."
