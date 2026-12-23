@@ -8,9 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Leakage
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
@@ -40,11 +42,20 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
 * the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
   than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
   `vigenereScheme_perfectlySecret_iff`.
+* the Vigenère's coincidences: counts at a shift and collisions of `0101`; at a shift the period
+  does not divide, a cryptogram can lose the plaintext's coincidences, so
+  `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`; the count over all keys of period 2 on
+  `ZMod 2`; and under the uniform distribution `M_g` reaches the collision probability at every
+  shift, so the equality case of `sum_iid_mul_mutualIndex_eq_iff` can hold at a wrong shift.
 * the affine cipher: an evaluation of `affine` over `ZMod 26`, and the key `(3, 5)` recovered from
   two letters by `affineSolve`.
 * the Hill cipher: Stinson–Paterson's Example 2.5, `july` enciphered as `DELW`; and with blocks of
   no letters it is perfectly secret, so `0 < m` cannot be dropped from
   `hillScheme_not_perfectlySecret`.
+* what the classical ciphers leak: evaluations of `periodDiff`, `pattern` and `letterCounts`;
+  the Permutation Cipher over a one-letter alphabet leaks nothing; and
+  the Caesar cipher on uniform words of three letters over `ZMod 2` leaks exactly two bits, so the
+  Vigenère bound `(L - p) log₂ |G|` is reached and is not zero.
 -/
 
 set_option linter.privateModule false
@@ -420,6 +431,38 @@ example : (vigenereScheme Unit 2 1).PerfectlySecret := by
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
 
+/-! ### Coincidences of the Vigenère cipher -/
+
+/-- `0101` against itself shifted by two agrees in both columns, and shifted by one in none. -/
+example : coincidencesAt 2 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 ∧
+    coincidencesAt 1 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 0 := by
+  decide
+
+/-- Its collisions are its coincidences over the shifts 1, 2 and 3: `2 + 0 + 0`. -/
+example : collisionCount (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 := by
+  decide
+
+/-- Under the key `(0, 1)` the message `000` becomes `010`, with no coincidence at the shift 1
+against the message's two: at a shift the period does not divide, the plaintext's coincidences
+are not kept, so `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`. -/
+example : coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 ![0, 1] 0) = 0 ∧
+    coincidencesAt 1 (0 : Fin 3 → ZMod 2) = 2 := by
+  decide
+
+/-- Over the four keys of period 2 on `ZMod 2`, the message `000` has `(3 − 1) · 2 = 4`
+coincidences at the shift 1, as `sum_coincidencesAt_vigenereWord` says. -/
+example : ∑ k : Fin 2 → ZMod 2, coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 k 0) = 4 := by
+  decide
+
+/-- Under the uniform distribution on `ZMod 3` every shift `g` reaches the collision probability,
+so `M_g` can reach it at a wrong shift when `μ` has that symmetry. -/
+example (k g : ZMod 3) :
+    ∑ x, (iid (uniformOfFintype (ZMod 3)) 2 x).toReal *
+        mutualIndex (uniformOfFintype (ZMod 3)) (fun i => x i + k) g =
+      collisionProbability (uniformOfFintype (ZMod 3)) :=
+  (sum_iid_mul_mutualIndex_eq_iff _ two_pos k g).2 fun a => by
+    simp only [uniformOfFintype_apply]
+
 /-! ### The affine cipher -/
 
 /-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/
@@ -452,5 +495,34 @@ example : (hillScheme (ZMod 2) 0).PerfectlySecret := by
   rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
+
+/-! ### What the classical ciphers leak -/
+
+/-- The differences one step apart of `0 1 0` over `ZMod 3` are `1 − 0 = 1` and `0 − 1 = 2`. -/
+example : periodDiff (G := ZMod 3) (L := 3) 1 ![0, 1, 0] = ![1, 2] := by decide
+
+/-- In `0 1 0` the first and last positions carry the same letter, the first two do not. -/
+example : pattern (L := 3) ![(0 : Fin 2), 1, 0] 0 2 = true ∧
+    pattern (L := 3) ![(0 : Fin 2), 1, 0] 0 1 = false := by decide
+
+/-- `true false true` has the letter `true` twice and `false` once. -/
+example : (letterCounts (L := 3) ![true, false, true] true : ℕ) = 2 ∧
+    (letterCounts (L := 3) ![true, false, true] false : ℕ) = 1 := by decide
+
+/-- Over a one-letter alphabet every word has the same letter counts, so the Permutation Cipher
+leaks nothing, whatever the prior. -/
+example (msgDist : PMF (Fin 3 → Unit)) :
+    mutualInfo ((transpositionScheme Unit 3).jointDist msgDist) = 0 := by
+  refine le_antisymm ((transpositionScheme_mutualInfo_le_card msgDist).trans_eq ?_)
+    (mutualInfo_nonneg _)
+  rw [show (Finset.univ.image (letterCounts (α := Unit) (L := 3))).card = 1 by decide,
+    Nat.cast_one, Real.logb_one]
+
+/-- The Caesar cipher on uniformly random words of three letters over `ZMod 2` leaks exactly the
+two differences between consecutive letters, two bits: the leakage is not zero. -/
+example : mutualInfo ((vigenereScheme (ZMod 2) 3 1).jointDist
+    (uniformOfFintype (Fin 3 → ZMod 2))) = 2 := by
+  rw [caesar_mutualInfo_uniform, ZMod.card]
+  norm_num
 
 end CslibFrontierTests.Crypto.PerfectSecrecy
