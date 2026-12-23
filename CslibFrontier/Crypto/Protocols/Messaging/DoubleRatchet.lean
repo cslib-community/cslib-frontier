@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.UniformListGuess
 import CslibFrontier.Crypto.Protocols.Messaging.Common
-import CslibFrontier.Probability.BitString.UniformSplit -- shake: keep
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -63,16 +62,14 @@ message delivery.
 * `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordFSView`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordFSAdversary`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSRealGame`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSIdealGame`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSToRootExtractDistinguisher`: structured
-  passive 1-epoch Forward Secrecy view, adversary class, games, and oracle-PPT reduction.
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSIdealGame`: structured passive 1-epoch
+  Forward Secrecy view, adversary class, and games.
 * `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordPCSView`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordPCSAdversary`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSRealGame`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSIdealGame`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSToKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSToRootExtractDistinguisher`: structured
-  passive 1-epoch PCS healing view, adversary class, games, and PPT / oracle-PPT reductions.
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSToKEMDistinguisher`: structured passive
+  1-epoch PCS healing view, adversary class, games, and KEM PPT reduction.
 * `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.PCSLeakage`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.pcsKeyRecoveryExperiment`: typed 1-Epoch PCS
   key-recovery experiment.
@@ -88,13 +85,11 @@ message delivery.
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.eval_wordPCSRealGame_eq_run`: distributional
   bridges identifying `wordFSRealGame` and `wordPCSRealGame` with 1- and 2-epoch executions of
   `wordDoubleRatchet`.
-* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.isOraclePPT_wordFSToRootExtractDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_passiveOneEpochFS_step`:
-  certified oracle-PPT reduction and passive 1-epoch Forward Secrecy step of `wordDoubleRatchet`.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_passiveOneEpochFS_step`:
+  passive 1-epoch Forward Secrecy step of `wordDoubleRatchet`.
 * `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.isPPT_wordPCSToKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.isOraclePPT_wordPCSToRootExtractDistinguisher`,
   `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_passiveOneEpochPCS_step`:
-  certified PPT / oracle-PPT reductions and passive 1-epoch PCS healing step under
+  certified KEM PPT reduction and passive 1-epoch PCS healing step under
   `Encryption.KEMINDCPA`, right-keyed `Function.swap rootExtract` PRF, `expandKDF`, and `chainKDF`.
 
 ## References
@@ -841,31 +836,6 @@ private noncomputable def wordFSPost (useIdeal : Bool) (A : WordFSAdversary)
   else
     A n ⟨aux.pk0, aux.ct0, aux.pk1, aux.sk1, rk1, ck1, mk0⟩
 
-/-- Explicit single-query oracle-PPT reduction lifting a `WordFSAdversary` to a left-keyed
-`rootExtract` PRF distinguisher (querying the oracle once at `ckaKey0`). -/
-noncomputable def wordFSToRootExtractDistinguisher (useIdeal : Bool) (A : WordFSAdversary) :
-    OracleDistinguisher :=
-  singleQueryPRFOracleDistinguisher
-    (wordFSSampleQ keyGen encaps)
-    (wordFSPost expandKDF chainKDF useIdeal A)
-
-/-- `wordFSToRootExtractDistinguisher` is uniform strict oracle PPT. -/
-theorem isOraclePPT_wordFSToRootExtractDistinguisher {keyGen encaps expandKDF chainKDF}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hchainKDF : ComputableInPolyTime (fun p : List Bool × List Bool => chainKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (useIdeal : Bool) {A : WordFSAdversary} (hA : A.IsPPT) :
-    IsOraclePPT encBool
-      (wordFSToRootExtractDistinguisher keyGen encaps expandKDF chainKDF useIdeal A) := by
-  dsimp only [WordFSAdversary.IsPPT] at hA
-  refine isOraclePPT_singleQueryPRFOracleDistinguisher encWordFSAux ?_ ?_
-  · realize_ppt [wordFSSampleQ]
-  · realize_ppt [wordFSPost, wordChainKDF]
-
 private noncomputable def wordFSGame (useIdeal : Bool) (A : WordFSAdversary) (n : ℕ) :
     ProbComp Bool :=
   if useIdeal then wordFSIdealGame keyGen encaps rootExtract expandKDF chainKDF A n
@@ -1127,33 +1097,57 @@ private noncomputable def wordPCSExtractPost (useIdeal : Bool) (A : WordPCSAdver
     A n ⟨aux.pk0, aux.sk0, aux.rk0, expandKDF aux.rk0 [false, true], aux.ct0,
       aux.pk1, aux.ct1, aux.pk2, ck2, mk1⟩
 
-/-- Explicit single-query oracle-PPT reduction lifting a `WordPCSAdversary` to a right-keyed
-`Function.swap rootExtract` PRF distinguisher (querying the oracle once at `rk1`). -/
-noncomputable def wordPCSToRootExtractDistinguisher (useIdeal : Bool) (A : WordPCSAdversary) :
-    OracleDistinguisher :=
-  singleQueryPRFOracleDistinguisher
-    (wordPCSSampleQ keyGen encaps rootExtract expandKDF)
-    (wordPCSExtractPost expandKDF chainKDF useIdeal A)
+private def kemKeyLenDistinguisher : Distinguisher :=
+  fun n ch => pure ((undelimit (dropDelimited ch)).length == n)
 
-/-- `wordPCSToRootExtractDistinguisher` is uniform strict oracle PPT. -/
-theorem isOraclePPT_wordPCSToRootExtractDistinguisher
-    {keyGen encaps rootExtract expandKDF chainKDF}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hrootExtract : ComputableInPolyTime (fun p : List Bool × List Bool => rootExtract p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hchainKDF : ComputableInPolyTime (fun p : List Bool × List Bool => chainKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (useIdeal : Bool) {A : WordPCSAdversary} (hA : A.IsPPT) :
-    IsOraclePPT encBool (wordPCSToRootExtractDistinguisher keyGen encaps rootExtract expandKDF
-      chainKDF useIdeal A) := by
-  dsimp only [WordPCSAdversary.IsPPT] at hA
-  refine isOraclePPT_singleQueryPRFOracleDistinguisher encWordPCSAux ?_ ?_
-  · realize_ppt [wordPCSSampleQ, wordRootKDF]
-  · realize_ppt [wordPCSExtractPost, wordChainKDF]
+private theorem isPPT_kemKeyLenDistinguisher : IsPPT encBool kemKeyLenDistinguisher := by
+  realize_ppt [kemKeyLenDistinguisher]
+
+private theorem negligible_kem_keyLength_ne
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    (hkem : KEMINDCPA id keyGen encaps) :
+    Negligible fun n =>
+      Game.succProbability ((ProbComp.eval (keyGen n)).bind fun keys =>
+        (ProbComp.eval (encaps n keys.1)).bind fun enc =>
+          PMF.pure (decide (enc.1.length ≠ n))) := by
+  refine (hkem kemKeyLenDistinguisher isPPT_kemKeyLenDistinguisher).congr fun n => ?_
+  have hk : ((BitString.uniformList n).bind fun k => PMF.pure (k.length == n)) = PMF.pure true :=
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun k hk => by
+      simp [BitString.length_of_mem_support_uniformList hk]).trans (PMF.bind_const _ _)
+  have hnot (k : ℕ) : (!(k == n)) = decide (k ≠ n) := by by_cases h : k = n <;> simp [h]
+  dsimp only
+  rw [show ProbComp.eval (kemIdealGame id keyGen encaps kemKeyLenDistinguisher n) = PMF.pure true by
+      simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith, kemKeyLenDistinguisher,
+        encKEMChallenge, encProd_apply, encBits_apply, undelimit_delimit_append,
+        dropDelimited_delimit_append, id_eq, pmf_norm, BitString.eval_sampleList, hk,
+        PMF.bind_const],
+    Game.advantage_pure_true, ← Game.succProbability_not]
+  simp only [kemRealGame, kemRealGameWith, kemKeyLenDistinguisher, encKEMChallenge, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, pmf_norm, PMF.pure_map,
+    hnot]
+
+private theorem negligible_wordPCSSampleQ_badLen {keyGen encaps rootExtract expandKDF}
+    (hkem : KEMINDCPA id keyGen encaps)
+    (hrootLen : ∀ k q, q.length = k.length → (Function.swap rootExtract k q).length = k.length)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length) :
+    Negligible fun n =>
+      Game.succProbability
+        ((ProbComp.eval (wordPCSSampleQ keyGen encaps rootExtract expandKDF n)).bind fun p =>
+          PMF.pure (decide (p.2.length ≠ n))) := by
+  refine negligible_of_le (negligible_kem_keyLength_ne hkem) fun n =>
+    ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
+  simp only [wordPCSSampleQ, pmf_norm, BitString.eval_sampleList]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun keys0 _ => ?_
+  rw [PMF.bind_comm (BitString.uniformList n)]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun enc0 _ =>
+    Probability.PMF.bind_apply_le_on_support _ fun rk0 hrk0 => ?_
+  by_cases hcka : enc0.1.length = n
+  · have hprk : (rootExtract rk0 enc0.1).length = n := by
+      simpa only [Function.swap, hcka] using hrootLen enc0.1 rk0
+        ((BitString.length_of_mem_support_uniformList hrk0).trans hcka.symm)
+    simp [wordRootKDF, hexpandLen (rootExtract rk0 enc0.1) [false, false] rfl, hprk]
+  · exact (PMF.coe_le_one _ true).trans_eq (by simp [hcka])
 
 private noncomputable def wordPCSGame (useIdeal : Bool) (A : WordPCSAdversary) (n : ℕ) :
     ProbComp Bool :=
@@ -1296,8 +1290,6 @@ theorem wordDoubleRatchet_passiveOneEpochPCS_step {keyGen encaps rootExtract exp
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
-    (hEncLen : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (encaps n keys.1)).support, enc.1.length = n)
     (hkem : KEMINDCPA id keyGen encaps)
     (hrootExtractR : PseudorandomFunction (Function.swap rootExtract))
     (hexpandKDF : PseudorandomFunctionOver (fun _ => 2) id expandKDF)
@@ -1308,22 +1300,12 @@ theorem wordDoubleRatchet_passiveOneEpochPCS_step {keyGen encaps rootExtract exp
       WordPCSAdversary.IsPPT := by
   have _ := hexpandKDF.polyTime
   have _ := hchainKDF.polyTime
-  have hExtPoly := polyTime_of_swapPRF hrootExtractR
+  have hExtPoly := polyTime_of_swapPRF hrootExtractR.polyTime
   have hSampleQ : IsPPTOn encUnary (encProd encWordPCSAux encBits)
       (wordPCSSampleQ keyGen encaps rootExtract expandKDF) := by
     realize_ppt [wordPCSSampleQ, wordRootKDF]
-  have hQLen : ∀ n, ∀ p ∈ (ProbComp.eval
-      (wordPCSSampleQ keyGen encaps rootExtract expandKDF n)).support,
-      p.2.length = n := fun n p hp => by
-    supp_cases hp [wordPCSSampleQ] with
-      ⟨keys0, hkeys0, rk0, hrk0, enc0, henc0, _, _, _, _, _, _, rfl⟩
-    have hrkLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hrk0)
-    have hckaLen := hEncLen n keys0 hkeys0 enc0 henc0
-    have hprkLen : (rootExtract rk0 enc0.1).length = n := by
-      simpa only [Function.swap, hckaLen, id_eq] using
-        hrootExtractR.length_eq enc0.1 rk0 (hrkLen.trans hckaLen.symm)
-    simpa only [wordRootKDF, hprkLen, id_eq] using
-      hexpandKDF.length_eq (rootExtract rk0 enc0.1) [false, false] rfl
+  have hBadLen := negligible_wordPCSSampleQ_badLen hkem
+    (fun k q hq => by simpa only [id_eq] using hrootExtractR.length_eq k q hq) hexpandKDF.length_eq
   let G0 (b : Bool) (A : WordPCSAdversary) (n : ℕ) :=
     ProbComp.eval (wordPCSGame keyGen encaps rootExtract expandKDF chainKDF b A n)
   let G1 (b : Bool) (A : WordPCSAdversary) (n : ℕ) :=
@@ -1343,28 +1325,26 @@ theorem wordDoubleRatchet_passiveOneEpochPCS_step {keyGen encaps rootExtract exp
     have h1 : Game.Indistinguishable (G0 b) (G1 b) WordPCSAdversary.IsPPT := fun A hA =>
       (hkem _ (isPPT_wordPCSToKEMDistinguisher hkeyGen hencaps hExtPoly hexpandKDF.polyTime
         hchainKDF.polyTime b hA)).congr fun n => by
-          dsimp only [G0, G1]
-          rw [eval_kemRealGame_wordPCSToKEM]
+          simp only [G0, G1, eval_kemRealGame_wordPCSToKEM]
     have h2 : Game.Indistinguishable (G1 b) (G2 b) WordPCSAdversary.IsPPT := fun A hA => by
       dsimp only [WordPCSAdversary.IsPPT] at hA
-      exact (negligible_singleQueryExtractPRF encWordPCSAux
+      exact (negligible_singleQueryExtractPRF_of_badLen encWordPCSAux
         (post := wordPCSExtractPost expandKDF chainKDF b A) hrootExtractR hSampleQ
-        (by realize_ppt [wordPCSExtractPost, wordChainKDF]) hQLen).congr fun n => by
-          dsimp only [G1, G2]
-          rw [eval_kemIdealGame_wordPCSToKEM_eq_extractReal, eval_wordPCSExtractIdeal_eq_ckInitGen]
+        (by realize_ppt [wordPCSExtractPost, wordChainKDF]) hBadLen).congr fun n => by
+          simp only [G1, G2, eval_kemIdealGame_wordPCSToKEM_eq_extractReal,
+            eval_wordPCSExtractIdeal_eq_ckInitGen]
     have h3 : Game.Indistinguishable (G2 b) (G3 b) WordPCSAdversary.IsPPT := fun A hA =>
       (indistinguishable_twoBitPRF hexpandKDF false true _
         (isPPT_wordPCSCkInitPost hkeyGen hencaps hexpandKDF.polyTime hchainKDF.polyTime
           b hA)).congr fun n => by
-          dsimp only [G2, G3]
-          rw [eval_wordPCSCkInitUniform_eq_chainPRG keyGen encaps expandKDF hchainKDF.length_eq]
+          simp only [G2, G3,
+            eval_wordPCSCkInitUniform_eq_chainPRG keyGen encaps expandKDF hchainKDF.length_eq]
     exact ((h1.trans h2).trans h3).trans fun A hA =>
       indistinguishable_twoTwoBitPRF hchainKDF (by decide : (false, true) ≠ (true, false)) _
         (isPPT_wordPCSChainPost hkeyGen hencaps hexpandKDF.polyTime b hA)
   have hmid : Game.Indistinguishable (G4 false) (G4 true) WordPCSAdversary.IsPPT := fun A _ =>
     negligible_zero.congr fun n => by
-      dsimp only [G4]
-      rw [eval_wordPCSChainUniform_eq, Game.advantage_self]
+      simp only [G4, eval_wordPCSChainUniform_eq, Game.advantage_self]
   exact ((hstep false).trans hmid).trans (hstep true).symm
 
 end WordLevel

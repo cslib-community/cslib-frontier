@@ -67,9 +67,8 @@ adversary view, Welcome messages, and an active adversary / delivery service rem
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsTreeKEMPCSRealGame`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsTreeKEMPCSIdealGame`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsToTreeKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mlsToExtractPRFDistinguisher`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsPostTreeKEMToFSDistinguisher`: structured passive
-  TreeKEM + MLS PCS view, typed adversary class, games, and certified PPT / oracle-PPT reductions.
+  TreeKEM + MLS PCS view, typed adversary class, games, and certified PPT reductions.
 * `Cslib.Crypto.Protocols.Messaging.MLS.MLSContextSepView`,
   `Cslib.Crypto.Protocols.Messaging.MLS.MLSContextSepAdversary`,
   `Cslib.Crypto.Protocols.Messaging.MLS.mlsContextSepRealGame`,
@@ -87,10 +86,9 @@ adversary view, Welcome messages, and an active adversary / delivery service rem
 * `Cslib.Crypto.Protocols.Messaging.MLS.mls_singleEpochFS_step`: single-epoch passive MLS
   Forward Secrecy step under `PseudorandomFunctionOver`.
 * `Cslib.Crypto.Protocols.Messaging.MLS.isPPT_mlsToTreeKEMDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.isOraclePPT_mlsToExtractPRFDistinguisher`,
   `Cslib.Crypto.Protocols.Messaging.MLS.isPPT_mlsPostTreeKEMToFSDistinguisher`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mls_treeKEM_passivePCSHealing_step`: certified PPT and
-  oracle-PPT reductions and passive fixed-height-`m` TreeKEM + MLS PCS healing step.
+  `Cslib.Crypto.Protocols.Messaging.MLS.mls_treeKEM_passivePCSHealing_step`: certified PPT
+  reductions and passive fixed-height-`m` TreeKEM + MLS PCS healing step.
 * `Cslib.Crypto.Protocols.Messaging.MLS.mls_groupContext_twoContextSep_step`: passive two-context
   group-context domain separation step under `PseudorandomFunctionOver`.
 
@@ -687,41 +685,6 @@ private noncomputable def mlsExtractPost
     A n ⟨aux.prevInit, aux.oldLeaf, aux.oldCopathEntries, aux.newCopathEntries,
       confKey, nextInit, expandKDF epochSec [false, false]⟩
 
-/-- Explicit single-query oracle-PPT reduction lifting an `MLSPCSAdversary` to a right-keyed
-`Function.swap extractKDF` PRF distinguisher (querying the oracle once at `prevInit`). -/
-noncomputable def mlsToExtractPRFDistinguisher (m : ℕ)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → List Bool) (useIdeal : Bool) (A : MLSPCSAdversary) : OracleDistinguisher :=
-  singleQueryPRFOracleDistinguisher
-    (mlsExtractSampleQ m keyGen encaps treeKDF)
-    (mlsExtractPost ctxKDF expandKDF ctxBits useIdeal A)
-
-/-- `mlsToExtractPRFDistinguisher` is uniform strict oracle PPT. -/
-theorem isOraclePPT_mlsToExtractPRFDistinguisher (m : ℕ)
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool} {ctxBits : ℕ → List Bool}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hctxBits : ComputableInPolyTime ctxBits encUnary encBits)
-    (useIdeal : Bool) {A : MLSPCSAdversary} (hA : A.IsPPT) :
-    IsOraclePPT encBool (mlsToExtractPRFDistinguisher m keyGen encaps treeKDF ctxKDF expandKDF
-      ctxBits useIdeal A) := by
-  dsimp only [MLSPCSAdversary.IsPPT] at hA
-  have _ := isPPTOn_sampleCopathHealingPair hkeyGen hencaps htreeKDF 0 m
-  refine isOraclePPT_singleQueryPRFOracleDistinguisher encMLSExtractAux ?_ ?_
-  · realize_ppt [mlsExtractSampleQ]
-  · realize_ppt [mlsExtractPost]
-
 private noncomputable def mlsCtxPostproc (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
@@ -963,7 +926,7 @@ theorem mls_treeKEM_passivePCSHealing_step (m : ℕ)
       (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame m keyGen encaps treeKDF extractKDF ctxKDF
         expandKDF ctxBits A n))
       MLSPCSAdversary.IsPPT := by
-  have hExtPoly := polyTime_of_swapPRF hextractKDF
+  have hExtPoly := polyTime_of_swapPRF hextractKDF.polyTime
   have htk := treeKEM_passivePCSHealing_step m hkeyGen hencaps hkem htreeKDF
   have hctxPRG := indistinguishable_singleQueryPRF hctxKDF hctxBitsPoly hctxBitsLen
   have hSampleQ : IsPPTOn encUnary (encProd encMLSExtractAux encBits)

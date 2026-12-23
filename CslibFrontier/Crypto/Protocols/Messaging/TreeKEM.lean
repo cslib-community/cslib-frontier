@@ -616,17 +616,20 @@ theorem applyUpdatePathPublic_directNode (tree : PublicRatchetTree h PK)
       ⟨some (upd.pathPublicKeys k hk)⟩ := by
   simp [applyUpdatePathPublic]
 
+private theorem copathNode_ne_directNode (sender : LeafIndex h) (k : ℕ) (hk : k < h) :
+    copathNode sender k hk ≠ directNode sender k (Nat.le_of_lt hk) := fun heq => by
+  have hoff := congrArg NodePos.offset heq
+  simp only [copathNode_offset, directNode_offset, merkleSibling] at hoff
+  split_ifs at hoff <;> omega
+
 /-- `applyUpdatePathPublic` leaves every node on `upd.sender`'s copath unchanged. -/
 @[simp]
 theorem applyUpdatePathPublic_copathNode (tree : PublicRatchetTree h PK)
     (upd : UpdatePath h PK CT) (k : ℕ) (hk : k < h) :
     (applyUpdatePathPublic tree upd).node (copathNode upd.sender k hk) =
       tree.node (copathNode upd.sender k hk) := by
-  have hne : copathNode upd.sender k hk ≠ directNode upd.sender k (Nat.le_of_lt hk) := fun heq => by
-    have hoff := congrArg NodePos.offset heq
-    simp only [copathNode_offset, directNode_offset, merkleSibling] at hoff
-    split_ifs at hoff <;> omega
-  simp only [applyUpdatePathPublic, copathNode_level, ite_eq_right hne]
+  simp only [applyUpdatePathPublic, copathNode_level,
+    ite_eq_right (copathNode_ne_directNode upd.sender k hk)]
 
 section OpsDefs
 
@@ -654,11 +657,8 @@ theorem applyUpdatePublic_copathNode (tree : PublicRatchetTree h PK) (sender : L
     (s0 : Secret) (k : ℕ) (hk : k < h) :
     (applyUpdatePublic S tree sender s0).node (copathNode sender k hk) =
       tree.node (copathNode sender k hk) := by
-  have hne : copathNode sender k hk ≠ directNode sender k (Nat.le_of_lt hk) := fun heq => by
-    have hoff := congrArg NodePos.offset heq
-    simp only [copathNode_offset, directNode_offset, merkleSibling] at hoff
-    split_ifs at hoff <;> omega
-  simp only [applyUpdatePublic, copathNode_level, ite_eq_right hne]
+  simp only [applyUpdatePublic, copathNode_level,
+    ite_eq_right (copathNode_ne_directNode sender k hk)]
 
 /-- Fresh private direct-path state derived by `sender` from leaf secret `s0`. -/
 @[expose] def applyUpdateSenderPrivate (sender : LeafIndex h) (s0 : Secret) :

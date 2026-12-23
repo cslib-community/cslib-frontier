@@ -21,7 +21,8 @@ Domain-separation tag embeddings (`threeTwoBitTags`), PRF-to-PRG slicing
 indistinguishability (`indistinguishable_singleQueryPRF`, `indistinguishable_twoBitPRF`,
 `indistinguishable_iterate_twoBitPRF`), randomized-input single-query PRF extraction reductions
 (`singleQueryPRFOracleDistinguisher`, `isOraclePPT_singleQueryPRFOracleDistinguisher`,
-`negligible_singleQueryExtractPRF`), and shared concrete word-level KEM witnesses
+`negligible_singleQueryExtractPRF_of_badLen`, `negligible_singleQueryExtractPRF`), and shared
+concrete word-level KEM witnesses
 (`idealWordKeyGen`, `idealWordEncaps`, `brokenStaticKeyGen`, `brokenStaticEncaps`) reused across
 `DoubleRatchet`, `TreeKEM`, and `MLS`.
 
@@ -29,8 +30,9 @@ indistinguishability (`indistinguishable_singleQueryPRF`, `indistinguishable_two
 
 * `Cslib.Crypto.Protocols.Messaging.threeTwoBitTags`: three pairwise distinct 2-bit domain tags
   (`[false, false]`, `[false, true]`, `[true, false]`).
-* `Cslib.Crypto.Protocols.Messaging.singleQueryPRFOracleDistinguisher`: generic single-query
-  oracle-PPT PRF reduction for randomized `n`-bit queries.
+* `Cslib.Crypto.Protocols.Messaging.encSingleQueryPostInput`,
+  `Cslib.Crypto.Protocols.Messaging.singleQueryPRFOracleDistinguisher`: postprocessor input
+  encoding and generic single-query oracle-PPT PRF reduction for randomized `n`-bit queries.
 * `Cslib.Crypto.Protocols.Messaging.idealWordKeyGen`,
   `Cslib.Crypto.Protocols.Messaging.idealWordEncaps`: idealized word-level KEM samplers for
   non-vacuity witnesses.
@@ -51,8 +53,9 @@ indistinguishability (`indistinguishable_singleQueryPRF`, `indistinguishable_two
   2-bit-labeled PRF `d` times on a uniform `n`-bit seed is indistinguishable from uniform.
 * `Cslib.Crypto.Protocols.Messaging.polyTime_of_swapPRF`,
   `Cslib.Crypto.Protocols.Messaging.isOraclePPT_singleQueryPRFOracleDistinguisher`,
+  `Cslib.Crypto.Protocols.Messaging.negligible_singleQueryExtractPRF_of_badLen`,
   `Cslib.Crypto.Protocols.Messaging.negligible_singleQueryExtractPRF`: certified oracle-PPT
-  single-query randomized-input extraction PRF hop reused across `DoubleRatchet` and `MLS`.
+  single-query randomized-input extraction PRF hops reused across `DoubleRatchet` and `MLS`.
 -/
 
 public section
@@ -210,15 +213,97 @@ queries the PRF oracle once at `q` (capping the reply to `n` bits), and evaluate
     let y ← List.take n <$> ProbOracleComp.query ((), p.2)
     ProbOracleComp.sample (post n p.1 y)
 
+/-- Encoding of a single-query extraction postprocessor's input `(1ⁿ, (aux, y))`. -/
+abbrev encSingleQueryPostInput {Aux : Type} (encAux : Aux ↪ List Bool) :
+    ℕ × Aux × List Bool ↪ List Bool :=
+  encProd encUnary (encProd encAux encBits)
+
 /-- `singleQueryPRFOracleDistinguisher` is uniform strict oracle PPT whenever `sampleQ` and `post`
 are uniform strict PPT over `encAux`. -/
 theorem isOraclePPT_singleQueryPRFOracleDistinguisher {Aux : Type} (encAux : Aux ↪ List Bool)
     {sampleQ : ℕ → ProbComp (Aux × List Bool)} {post : ℕ → Aux → List Bool → ProbComp Bool}
     (hSample : IsPPTOn encUnary (encProd encAux encBits) sampleQ)
-    (hPost : IsPPTOn (encProd encUnary (encProd encAux encBits)) encBool
+    (hPost : IsPPTOn (encSingleQueryPostInput encAux) encBool
       (fun p => post p.1 p.2.1 p.2.2)) :
     IsOraclePPT encBool (singleQueryPRFOracleDistinguisher sampleQ post) := by
   realize_ppt [singleQueryPRFOracleDistinguisher]
+
+/-- Replacing a length-preserving PRF `F` evaluated on a fresh uniform `n`-bit key and a sampled
+query `q` whose probability of having length `≠ n` is negligible with an independent uniform
+`n`-bit string has negligible distinguishing advantage against any uniform strict PPT
+postprocessor. -/
+theorem negligible_singleQueryExtractPRF_of_badLen {Aux : Type} (encAux : Aux ↪ List Bool)
+    {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F)
+    {sampleQ : ℕ → ProbComp (Aux × List Bool)} {post : ℕ → Aux → List Bool → ProbComp Bool}
+    (hSample : IsPPTOn encUnary (encProd encAux encBits) sampleQ)
+    (hPost : IsPPTOn (encSingleQueryPostInput encAux) encBool
+      (fun p => post p.1 p.2.1 p.2.2))
+    (hBadLen : Negligible fun n =>
+      Game.succProbability ((ProbComp.eval (sampleQ n)).bind fun p =>
+        PMF.pure (decide (p.2.length ≠ n)))) :
+    Negligible fun n =>
+      Game.advantage
+        (ProbComp.eval (do
+          let p ← sampleQ n
+          let k ← BitString.sampleList n
+          post n p.1 (F k p.2)))
+        (ProbComp.eval (do
+          let p ← sampleQ n
+          let y ← BitString.sampleList n
+          post n p.1 y)) := by
+  have hprf := hF.secure (singleQueryPRFOracleDistinguisher sampleQ post)
+    (isOraclePPT_singleQueryPRFOracleDistinguisher encAux hSample hPost)
+  refine negligible_of_le ((hBadLen.add hprf).add hBadLen) fun n => ?_
+  have hReal : Game.advantage
+      (ProbComp.eval (do let p ← sampleQ n; let k ← BitString.sampleList n; post n p.1 (F k p.2)))
+      (ProbComp.eval (prfRealGame id F (singleQueryPRFOracleDistinguisher sampleQ post) n)) ≤
+      Game.succProbability ((ProbComp.eval (sampleQ n)).bind fun p =>
+        PMF.pure (decide (p.2.length ≠ n))) := by
+    simp only [prfRealGame, singleQueryPRFOracleDistinguisher, id_eq, runWith_norm, pmf_norm,
+      BitString.eval_sampleList]
+    rw [PMF.bind_comm (BitString.uniformList n)]
+    refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun p => ?_
+    by_cases hq : p.2.length = n
+    · have heq : ((BitString.uniformList n).bind fun k => ProbComp.eval (post n p.1 (F k p.2))) =
+          ((BitString.uniformList n).bind fun k =>
+            ProbComp.eval (post n p.1 ((prfOracle F n k p.2).take n))) :=
+        Probability.PMF.bind_congr_on_support _ _ _ fun k hk => by
+          have hkLen := BitString.length_of_mem_support_uniformList hk
+          have hout : (F k p.2).length = n := by
+            simpa only [hkLen, id_eq] using hF.length_eq k p.2 (hq.trans hkLen.symm)
+          simp only [prfOracle, hq, ↓reduceIte, List.take_of_length_le hout.le]
+      rw [heq]
+      exact ⟨le_self_add, le_self_add⟩
+    · simp only [ne_eq, hq, not_false_eq_true, decide_true, PMF.pure_apply_self]
+      exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
+  have hIdeal : Game.advantage
+      (ProbComp.eval (prfIdealGame id id (singleQueryPRFOracleDistinguisher sampleQ post) n))
+      (ProbComp.eval (do let p ← sampleQ n; let y ← BitString.sampleList n; post n p.1 y)) ≤
+      Game.succProbability ((ProbComp.eval (sampleQ n)).bind fun p =>
+        PMF.pure (decide (p.2.length ≠ n))) := by
+    simp only [prfIdealGame, singleQueryPRFOracleDistinguisher, id_eq, ProbComp.eval_uniform,
+      runWith_norm, pmf_norm, BitString.eval_sampleList]
+    rw [PMF.bind_comm (PMF.uniformOfFintype _)]
+    refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun p => ?_
+    by_cases hq : p.2.length = n
+    · have htake (t : BitString n → BitString n) :
+          (randomFunctionOracle n t p.2).take n = randomFunctionOracle n t p.2 := by
+        simp only [randomFunctionOracle, hq, ↓reduceIte,
+          List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
+            (List.ofFn (_ : BitString n)).length ≤ n)]
+      have heq :
+          ((PMF.uniformOfFintype (BitString n → BitString n)).bind fun t =>
+            ProbComp.eval (post n p.1 ((randomFunctionOracle n t p.2).take n))) =
+          ((BitString.uniformList n).bind fun y => ProbComp.eval (post n p.1 y)) := by
+        simp_rw [htake]
+        simp only [randomFunctionOracle, hq, ↓reduceIte, BitString.uniformList, PMF.bind_map]
+        exact PRF.eval_ideal_one (BitString.ofList n p.2) (fun v => post n p.1 (List.ofFn v))
+      rw [heq]
+      exact ⟨le_self_add, le_self_add⟩
+    · simp only [ne_eq, hq, not_false_eq_true, decide_true, PMF.pure_apply_self]
+      exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
+  exact (Game.advantage_triangle _ _ _).trans <|
+    add_le_add ((Game.advantage_triangle _ _ _).trans (add_le_add hReal le_rfl)) hIdeal
 
 /-- Replacing a length-preserving PRF `F` evaluated on a fresh uniform `n`-bit key and a sampled
 `n`-bit query `q` with an independent uniform `n`-bit string has negligible distinguishing
@@ -227,7 +312,7 @@ theorem negligible_singleQueryExtractPRF {Aux : Type} (encAux : Aux ↪ List Boo
     {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F)
     {sampleQ : ℕ → ProbComp (Aux × List Bool)} {post : ℕ → Aux → List Bool → ProbComp Bool}
     (hSample : IsPPTOn encUnary (encProd encAux encBits) sampleQ)
-    (hPost : IsPPTOn (encProd encUnary (encProd encAux encBits)) encBool
+    (hPost : IsPPTOn (encSingleQueryPostInput encAux) encBool
       (fun p => post p.1 p.2.1 p.2.2))
     (hQLen : ∀ n, ∀ p ∈ (ProbComp.eval (sampleQ n)).support, p.2.length = n) :
     Negligible fun n =>
@@ -239,53 +324,24 @@ theorem negligible_singleQueryExtractPRF {Aux : Type} (encAux : Aux ↪ List Boo
         (ProbComp.eval (do
           let p ← sampleQ n
           let y ← BitString.sampleList n
-          post n p.1 y)) := by
-  refine (hF.secure (singleQueryPRFOracleDistinguisher sampleQ post)
-    (isOraclePPT_singleQueryPRFOracleDistinguisher encAux hSample hPost)).congr fun n => ?_
-  have hReal : ProbComp.eval (prfRealGame id F (singleQueryPRFOracleDistinguisher sampleQ post) n) =
-      ProbComp.eval (do
-        let p ← sampleQ n
-        let k ← BitString.sampleList n
-        post n p.1 (F k p.2)) := by
-    simp only [prfRealGame, singleQueryPRFOracleDistinguisher, id_eq, runWith_norm, pmf_norm]
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    have hkLen : k.length = n :=
-      BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
-    have hqLen : p.2.length = n := hQLen n p hp
-    have hout : (F k p.2).length = n := by
-      simpa only [hkLen, id_eq] using hF.length_eq k p.2 (hqLen.trans hkLen.symm)
-    simp only [prfOracle, hqLen, ↓reduceIte, List.take_of_length_le hout.le]
-  have hIdeal :
-      ProbComp.eval (prfIdealGame id id (singleQueryPRFOracleDistinguisher sampleQ post) n) =
-      ProbComp.eval (do
-        let p ← sampleQ n
-        let y ← BitString.sampleList n
-        post n p.1 y) := by
-    simp only [prfIdealGame, singleQueryPRFOracleDistinguisher, id_eq, ProbComp.eval_uniform,
-      runWith_norm, pmf_norm]
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-    have hqLen : p.2.length = n := hQLen n p hp
-    have htake (t : BitString n → BitString n) :
-        (randomFunctionOracle n t p.2).take n = randomFunctionOracle n t p.2 := by
-      simp only [randomFunctionOracle, hqLen, ↓reduceIte,
-        List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
-          (List.ofFn (_ : BitString n)).length ≤ n)]
-    simp_rw [htake]
-    simp only [randomFunctionOracle, hqLen, ↓reduceIte, BitString.eval_sampleList,
-      BitString.uniformList, PMF.bind_map]
-    exact PRF.eval_ideal_one (BitString.ofList n p.2) (fun v => post n p.1 (List.ofFn v))
-  dsimp only
-  rw [hReal, hIdeal]
+          post n p.1 y)) :=
+  negligible_singleQueryExtractPRF_of_badLen encAux hF hSample hPost <|
+    negligible_zero.congr fun n => by
+      have hfalse : ((ProbComp.eval (sampleQ n)).bind fun p =>
+          PMF.pure (decide (p.2.length ≠ n))) = PMF.pure false :=
+        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun p hp => by
+          simp [hQLen n p hp]).trans (PMF.bind_const _ _)
+      rw [hfalse]
+      simp [Game.succProbability]
 
-/-- A right-keyed PRF `Function.swap F` is polynomial-time computable in its unswapped order. -/
+/-- Polynomial-time computability of `Function.swap F` transfers to the unswapped argument
+order. -/
 theorem polyTime_of_swapPRF {F : List Bool → List Bool → List Bool}
-    (hF : PseudorandomFunction (Function.swap F)) :
+    (hF : ComputableInPolyTime (fun p : List Bool × List Bool => Function.swap F p.1 p.2)
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => F p.1 p.2)
       (encProd encBits encBits) encBits :=
-  hF.polyTime.comp
+  hF.comp
     (show ComputableInPolyTime (fun p : List Bool × List Bool => (p.2, p.1))
       (encProd encBits encBits) (encProd encBits encBits) by realize_ppt)
 
