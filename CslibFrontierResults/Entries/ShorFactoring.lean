@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Quantum.Shor
+import CslibFrontier.Algorithms.Quantum.ShorDecision
 
 /-!
 # Collected results: Shor's factoring algorithm
@@ -54,5 +55,55 @@ register_result "shor-factoring" where
     not explicit; inputs are LSB-first numerals and may carry trailing false padding; the \
     classical post-processing (continued fractions, gcd, integer roots for prime powers) runs \
     inside the circuit via Bennett's reversible simulation; repetitions are 24 n parallel \
-    blocks with constant success probability 2/3. The BQP decision version and discrete \
+    blocks with constant success probability 2/3. The BQP decision version is the entry \
+    shor-factoring-bqp; discrete logarithms are not formalized here."
+
+register_result "shor-factoring-bqp" where
+  title := "Factoring as a decision problem is in BQP"
+  topic := "quantum complexity"
+  sources := [
+    { paper := Shor1997,
+      theorem := "§5 Prime factorization (no numbered theorem): polynomial-time quantum \
+        factoring with small probability of error, via order finding (pp. 18–19) and Miller's \
+        reduction (pp. 15–16); claim in the abstract p. 1 and §1 p. 4; BQP named in §2 p. 5. \
+        The decision version (a prime factor at most k) is the standard corollary, not stated \
+        in the source",
+      locator := "arXiv:quant-ph/9508027v2 (1996-01-25), abstract p. 1; §1 p. 4; §2 pp. 5, 8 \
+        (BQP, uniformity of gate arrays); §5 pp. 15–19" }
+  ]
+  theorems := [
+    Cslib.Complexity.FACTORING_mem_BQP
+  ]
+  review := .agentReviewed
+  reviewNote := "Agent primary-source review on 2026-12-23 (agent review, not human review), in \
+    a separate context from the author, of FACTORING_mem_BQP on branch feat/factoring-bqp \
+    (commit 50d469e7, issue 20506) against Shor1997 arXiv:quant-ph/9508027v2 \
+    (https://arxiv.org/pdf/quant-ph/9508027v2, 1996-01-25, 28 pp., SHA-256 96ba03bb…58838): \
+    abstract p. 1, §1 p. 4, §2 BQP p. 5 and uniformity p. 8, §5 Prime factorization pp. 15–19 \
+    (no numbered theorem; the source states the search problem, not a decision version). Opened \
+    BQP, UniformCircuitFamily, acceptProb, inputState, GateCode.WellFormed, encProd, delimit, \
+    encNat, FACTORING, factorOk, searchProb, AdaptiveSearch.Valid and the statements of \
+    mem_BQP_of_adaptiveSearch and exists_uniformCircuitFamily_factor_pow. Checked the gate set \
+    and uniformity, bounded error 2/3 against Shor's small probability of error, the binary pair \
+    encoding (linear in the digits of N and k), that 'N has a prime factor at most k' is a \
+    faithful decision version of factoring, and all (N, k) including N = 0 (member iff k ≥ 2), \
+    N = 1, k ≤ 1, primes, prime powers and even N. #print axioms gives only propext, \
+    Classical.choice and Quot.sound. After the review the instances moved from ℕ × ℕ to the \
+    structure FactoringInstance, whose encoding has the same words as encProd encNat encNat \
+    (checked by rfl); this delta was not re-reviewed. The SIAM J. Comput. 26(5) pagination, \
+    textbook statements of the decision problem and the proof of mem_BQP_of_adaptiveSearch were \
+    not inspected."
+  scope := "FACTORING is the set of FactoringInstance values (N, k) such that some prime p \
+    divides N and p ≤ k; every prime divides 0, so (0, k) is a member exactly when k ≥ 2. It is \
+    in BQP over encFactoringInstance (N in binary, least significant bit first and framed, then \
+    k in binary; words outside the image of the encoding are unconstrained): one \
+    UniformCircuitFamily over {H, NOT, CNOT, Toffoli}, generated in polynomial time from the \
+    unary input length, accepts members with probability at least 2/3 and others with \
+    probability at most 1/3. Deviations from Shor1997: the source gives factoring as a search \
+    problem with a small probability of error, and the decision version is its standard \
+    corollary; the search-to-decision equivalence is not formalized. The circuit factors N \
+    completely by 2n + 2 adaptive rounds of the search of shor-factoring with error \
+    (1/3)^(n + 2) each (mem_BQP_of_adaptiveSearch), measurements deferred and all classical \
+    processing inside the circuit; numbers the search does not split are 1 or prime, so no \
+    primality test is used. The polynomial bound on circuit size is existential. Discrete \
     logarithms are not formalized here."

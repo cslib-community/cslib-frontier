@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Algorithms.Quantum.Shor
 import CslibFrontier.Computability.Complexity.Classes.BQP.AdaptiveSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -43,7 +45,10 @@ the binary encoding of pairs `(N, k)`. Discrete logarithms are a follow-up.
 
 ## Main definitions
 
-* `Cslib.Complexity.FACTORING`: the pairs `(N, k)` such that `N` has a prime factor at most `k`.
+* `Cslib.Complexity.FactoringInstance`, `Cslib.Complexity.encFactoringInstance`: instances
+  `(N, k)` and their binary encoding.
+* `Cslib.Complexity.FACTORING`: the instances `(N, k)` such that `N` has a prime factor at most
+  `k`.
 
 ## Main results
 
@@ -59,9 +64,27 @@ public section
 
 namespace Cslib.Complexity
 
-/-- **Factoring as a decision problem**: the pairs `(N, k)` such that `N` has a prime factor at
-most `k`. -/
-def FACTORING : Set (ℕ × ℕ) := {a | ∃ p, p.Prime ∧ p ∣ a.1 ∧ p ≤ a.2}
+open Turing.MultiTapeTM
+
+/-- An instance of factoring as a decision problem: a number `N` and a bound `k`. -/
+structure FactoringInstance where
+  /-- The number to factor. -/
+  N : ℕ
+  /-- The bound on the prime factor. -/
+  k : ℕ
+
+/-- The binary encoding of factoring instances: `N` in binary, least significant bit first and
+framed, then `k` in binary (`encProd encNat encNat`), with its total polynomial-time decoder. -/
+dec_structure encFactoringInstance decFactoringInstance : FactoringInstance where
+  N : Decoder.nat,
+  k : Decoder.nat
+
+private example (x : FactoringInstance) :
+    encFactoringInstance x = encProd encNat encNat (x.N, x.k) := rfl
+
+/-- **Factoring as a decision problem**: the instances `(N, k)` such that `N` has a prime factor
+at most `k`. Every prime divides `0`, so `(0, k)` is a member exactly when `k ≥ 2`. -/
+def FACTORING : Set FactoringInstance := {x | ∃ p, p.Prime ∧ p ∣ x.N ∧ p ≤ x.k}
 
 end Cslib.Complexity
 
@@ -230,7 +253,7 @@ private theorem run_valid (a : ℕ × ℕ) (ys : List (List Bool))
 private theorem answer_eq_true_iff (a : ℕ × ℕ) (ys : List (List Bool))
     (hlen : ys.length = 2 * (encProd encNat encNat a).length + 2)
     (hv : AdaptiveSearch.Valid factorOk (query a) ys) :
-    answer a ys = true ↔ a ∈ Cslib.Complexity.FACTORING := by
+    answer a ys = true ↔ ⟨a.1, a.2⟩ ∈ Cslib.Complexity.FACTORING := by
   obtain ⟨N, k⟩ := a
   simp only [answer, Cslib.Complexity.FACTORING, Set.mem_ofPred_eq]
   split_ifs with hN
@@ -344,13 +367,18 @@ private theorem two_mul_add_two_mul_le (n : ℕ) :
 /-- **Factoring as a decision problem is in `BQP`**: a polynomial-time uniform family of quantum
 circuits over the Hadamard, NOT, CNOT and Toffoli gates decides with bounded error whether `N`
 has a prime factor at most `k`, for `N` and `k` in binary. -/
-theorem FACTORING_mem_BQP : FACTORING ∈ BQP (encProd encNat encNat) := by
+theorem FACTORING_mem_BQP : FACTORING ∈ BQP encFactoringInstance := by
   obtain ⟨F, hF⟩ := exists_uniformCircuitFamily_factor_pow (c := fun n => n + 2) (by polytime)
-  refine mem_BQP_of_adaptiveSearch (Turing.MultiTapeTM.Decoder.pair Turing.MultiTapeTM.Decoder.nat
-    Turing.MultiTapeTM.Decoder.nat) F (ok := factorOk) (L := id) (T := fun n => 2 * n + 2)
-    (δ := fun n => (1 / 3) ^ (n + 2)) (by polytime) (by polytime) computableInPolyTime_query
-    (fun a ys => by simp [query]) computableInPolyTime_answer (fun _ => by positivity)
-    two_mul_add_two_mul_le (fun a ys hs => ?_) fun a ys hl _ hv => answer_eq_true_iff a ys hl hv
+  have hpair : ComputableInPolyTime (fun p : FactoringInstance × List (List Bool) =>
+      ((p.1.N, p.1.k), p.2)) (encProd encFactoringInstance (encList encBits))
+      (encProd (encProd encNat encNat) (encList encBits)) := ComputableInPolyTime.of_eq fun _ => rfl
+  refine mem_BQP_of_adaptiveSearch decFactoringInstance F (ok := factorOk) (L := id)
+    (T := fun n => 2 * n + 2) (Q := fun p => query (p.1.N, p.1.k) p.2)
+    (dec := fun p => answer (p.1.N, p.1.k) p.2) (δ := fun n => (1 / 3) ^ (n + 2))
+    (by polytime) (by polytime) (computableInPolyTime_query.comp hpair)
+    (fun a ys => by simp [query]) (computableInPolyTime_answer.comp hpair)
+    (fun _ => by positivity) two_mul_add_two_mul_le (fun a ys hs => ?_)
+    fun a ys hl _ hv => answer_eq_true_iff (a.N, a.k) ys hl hv
   obtain ⟨y, hy⟩ := hs
   rw [factorOk_eq_true, Finset.mem_erase, Nat.mem_properDivisors] at hy
   obtain ⟨hy1, hdvd, hlt⟩ := hy
@@ -358,9 +386,10 @@ theorem FACTORING_mem_BQP : FACTORING ∈ BQP (encProd encNat encNat) := by
   have hpos : 0 < lsbValue y := Nat.pos_of_ne_zero fun h0 => by
     rw [h0, zero_dvd_iff] at hdvd
     omega
-  have hq := hF (query a ys) (by omega) fun hp =>
+  have hq := hF (query (a.N, a.k) ys) (by omega) fun hp =>
     ((hp.eq_one_or_self_of_dvd _ hdvd).resolve_left hy1).not_lt hlt
-  have hql : (query a ys).length = (encProd encNat encNat a).length := by simp [query]
+  have hql : (query (a.N, a.k) ys).length = (encFactoringInstance a).length := by
+    simp [query]
   rw [UniformCircuitFamily.searchProb_factorOk]
   simpa only [hql] using hq
 
