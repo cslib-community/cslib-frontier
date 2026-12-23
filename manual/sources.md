@@ -4044,9 +4044,10 @@ Also cited at topic level as background in [TrigonometricPositivity.lean](../Csl
 ## davidsonfazhernandezsullivanwood2023
 
 Alex Davidson, Armando Faz-Hernandez, Nick Sullivan, and Christopher A. Wood.
-*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023, https://doi.org/10.17487/RFC9497 , https://www.rfc-editor.org/rfc/rfc9497 (bibliography key `DavidsonFazHernandezSullivanWood2023`).
-Bibliographic metadata only (`references.bib`); the full RFC text was not inspected locally in this pass and no section or page locators are verified here.
-Cited in [BatchedDLEQ.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/BatchedDLEQ.lean) and [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) for RFC 9497 `OPRF`/`VOPRF`/`POPRF` modes, domain separation, and batched Chaum–Pedersen DLEQ proofs (`#17987`).
+*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023, https://doi.org/10.17487/RFC9497 , https://www.rfc-editor.org/rfc/rfc9497 , https://www.rfc-editor.org/rfc/rfc9497.txt (bibliography key `DavidsonFazHernandezSullivanWood2023`).
+Checked firsthand on 2026-12-23 UTC against the published RFC Editor plain text (December 2023, SHA-256 `95160517617374655fe23af2c6cec311eae326deb7689239f97641fd5a560432`): Section 1.2 (2-byte big-endian `I2OSP` length-prefixed framing), Section 2.1 (prime-order group API and `DeserializeElement` identity rejection), Sections 2.2.1–2.2.2 (batched Chaum–Pedersen DLEQ `GenerateProof`, `ComputeCompositesFast`, `VerifyProof`, and `ComputeComposites` over non-empty element lists `m ≥ 1`), Section 3.1 and Table 1 (mode identifiers `0x00`/`0x01`/`0x02` and `CreateContextString`), Section 3.2.1 (`DeriveKeyPair` and its DST), Sections 3.3.1–3.3.3 (`OPRF`, `VOPRF`, and `POPRF` online protocol operations, including `POPRF`'s modified `Blind(input, info, pkS)` tweaked-key derivation and `= 0` rejection), Sections 4.1–4.5 (the five ciphersuite identifiers, DST prefixes, and `Ne`/`Ns`/`Nh` parameters), and Appendix A.3 (A.3.1–A.3.3 `P256-SHA256` official test vectors).
+Verified locators are recorded in [BatchedDLEQ.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/BatchedDLEQ.lean) (noting that `BatchedStatement` currently permits empty lists, with non-emptiness enforcement tracked under `#17987` and `#21329`), [WireFormat.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/WireFormat.lean), [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) (noting that `POPRF`'s `tweakedPublicKey` derivation and `= 0` check are factored into `poprfFinalize`), and [RFC9497Oprf.lean](../CslibFrontierTests/Crypto/Vectors/RFC9497Oprf.lean).
+RFC 9497 locators in [WordPPT.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/WordPPT.lean) (and downstream protocol/vector callers) remain pending follow-up (`#17987`, `#21329`).
 
 <a id="dawargradelkullmannpago2025"></a>
 ## dawargradelkullmannpago2025
@@ -5125,6 +5126,25 @@ Theorem 18 assumes `P^{NP[1]} = P^{NP[2]}` and `NP ≠ coNP`; the first is used 
 (The preprint prints the `≠`; text extraction from its PDF drops the slash, and the LaTeX source at revision `0325a7f45061` has `\ne`.)
 The entries `fortnow-two-queries-gap-decoding` and `fortnow-two-queries-single-valued` of the result registry record the gap decoding and Theorem 19 with its two consequences.
 The entry `fortnow-two-queries-dichotomy` records the results of `Dichotomy.lean`.
+
+<a id="fortnow2026oracle"></a>
+## fortnow2026oracle
+
+Lance Fortnow.
+*Resolving the Open Oracle Questions of Worlds to Die Harder For*.
+Preprint, December 2026, https://github.com/fortnow/ai-papers/blob/main/oracle-questions-resolved.pdf (bibliography key `Fortnow2026Oracle`).
+The file states no licence.
+The preprint has not been peer reviewed, and by its own disclosure (pp. 60–61) the reduction of Section 4 to the correlation bound was found and written out by an AI system, Claude checked the reduction and wrote the exposition of Section 4, and the proof of the correlation bound itself was not checked in the preprint.
+Checked firsthand on 2026-12-23 UTC against `oracle-questions-resolved.pdf` as served from `github.com/fortnow/ai-papers` (66 pp., 712292 bytes, MD5 `814654fe02bb6c0a1d32edcd5c3d522b`, SHA-256 `6b537de989662723bb165a0213f74abc4021a9013c265790905dd53e66a113c2`); the same file is the blob `a1e09aa8cedcc1f6c6fde6969798c1dc84b9c902` of revision `50ed034c9c1a` of 15 December 2026, the only revision of the repository that touches it.
+Section 4 (Problem 5.5, pp. 18–22) was read in full: Theorem 4.1 (the correlation bound `corr(XMaj_{k,ℓ}, P) ≤ (4d/√ℓ)^k` for every field and every polynomial `P` of degree at most `d` with values in `{0,1}`, cited from Chattopadhyay, Hatami, Lee, Lovett, Tal and Viola, not reproved), Theorem 4.2, Lemmas 4.3 to 4.6, the construction of the oracle and Remark 4.7.
+[AnswerPolynomials.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/AnswerPolynomials.lean) formalizes the passage from a machine to a polynomial in the proof of Lemma 4.4 (the part "The whole computation", p. 20): a program that makes at most `T` requests, each answered by a polynomial of degree at most `s` in the cell variables, has any function of its result equal to a polynomial of degree at most `T * s` (`exists_mem_lowDegree_interpret`).
+The paper builds, for each random string, the transcript polynomials `P_σ = ∏ (p_{y_u} + b_u + 1)` over `F_2` and counts those that evaluate to `1`; the formalization runs one program and builds the polynomial by induction on the program, `x_q P_1 + (1 − x_q) P_0` at a request `q` with answer variable `x_q`, over an arbitrary commutative ring, which gives the same degree bound for one run.
+[CellOracle.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/CellOracle.lean) formalizes the oracle `A_a` that agrees with an assignment `a` on the set `V` of variables and with a fixed oracle elsewhere (p. 20), here for an injective map from variables to words, and the one-query step: a clocked oracle machine run against `A_a` accepts as a polynomial in `a` of degree at most its clock (`mem_lowDegree_accept_cellOracle`).
+The locality of an accepting run (`interpret_accept_congr_of_agree`), which the next step uses, and the monotonicity of the clock are in [ClockedMachine.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ClockedMachine.lean).
+[XorMajorityThreshold.lean](../CslibFrontier/Foundations/BooleanAnalysis/XorMajorityThreshold.lean) formalizes the step of Lemma 4.6 that uses Lemma 4.5 and Theorem 4.1 (p. 21): if `xorMajority k ℓ`, for `1 ≤ k` and odd `ℓ`, is true exactly where at least `θ` of `N` polynomials of degree at most `d` over a field are true, then `N (4 d / √ℓ)^k ≥ 1` (`not_forall_xorMajority_iff_threshold`).
+Lemma 4.5 allows any threshold `K` and any balanced function and gives a polynomial of correlation at least `1 / N`; the Lean statement takes any cutoff `θ` and `xorMajority k (2 m + 1)` as the balanced function, over any field, and gets the correlation from the discriminator lemma of the library (`sub_le_sum_sum_signVal_mul_of_threshold_eq`).
+The correlation bound that this step cites is the theorem of the module `PolynomialCorrelationAllField`; its source is the preprint of Chattopadhyay, Hatami, Lee, Lovett, Tal and Viola, bibliography key `CHLLTV2026` in `references.bib`.
+Sections 1 to 3 and 5 to 9 and the construction of the oracle (Section 4.5) are not formalized by these modules.
 
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
