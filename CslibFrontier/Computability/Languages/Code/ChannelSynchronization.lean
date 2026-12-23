@@ -18,12 +18,15 @@ synchronization, synchronizing pairs and right decodability of codes for a P-cha
 file formalizes these notions for finite messages (`η = *`) over the channel model of the module
 Channels, for arbitrary channels.
 
+## Main definitions
+
 * `Channel.IsAdmissibleFor γ xs ws`: the factorization `(x₁)⋯(x_k)` of an output is
   `γ`-admissible for the factorization `(w₁)⋯(w_k)` of an input (Definition 3.2, with the
   standing assumption that the output is an output of `γ` on the input).
 * `Channel.IsUniformlySynchronous γ K n`: Definition 4.2, `η = *`, with delay `n`.
 * `Channel.IsSynchronizingPair γ K x y`: Definition 4.3, `η = *`.
 * `Channel.IsRightDecodable γ K d`: Definition 4.4, `η = *`, with delay `d`.
+* `Channel.IgnoresTime γ`: the relation of `γ` does not depend on the times of instances.
 
 As in the noiseless versions (`Language.IsUniformlySynchronous`, `HasDecipheringDelay`), the
 delays are bounds, and the standing assumption of Definitions 4.2 and 4.4 that `K` is
@@ -41,95 +44,21 @@ delays are bounds, and the standing assumption of Definitions 4.2 and 4.4 that `
   of instances (`Channel.IgnoresTime`), such as `δ(m, l)` and the noiseless channel.
 * `Channel.not_isUniformlySynchronous_deletion_example42`: Example 4.2: `{0001, 01011}` is not
   uniformly `(δ(1, 5), *)`-synchronous for any delay, while it is uniformly
-  `(γ, *)`-synchronous with delay `1` for the noiseless channel `γ`
-  (`Channel.isUniformlySynchronous_noiseless_example42`).
+  `(γ, *)`-synchronous with delay `1` for the noiseless channel `γ`.
+
+## References
+
+* [JurgensenKonstantinidis1997] H. Jürgensen and S. Konstantinidis, *Codes*, in Handbook of
+  Formal Languages, Vol. 1, Ch. 8, §4.
 -/
 
 @[expose] public section
 
 namespace Cslib.Language
 
-open InformationTheory
 open scoped Computability
 
 variable {α : Type*}
-
-/-! ### Deleted positions -/
-
-/-- Deleting letters gives a sublist. -/
-theorem eraseFrom_sublist (D : Set ℕ) : ∀ (k : ℕ) (w : List α), (eraseFrom D k w).Sublist w
-  | _, [] => List.Sublist.slnil
-  | k, a :: w => by
-    by_cases hk : k ∈ D
-    · rw [eraseFrom_cons_of_mem a w hk]
-      exact (eraseFrom_sublist D (k + 1) w).cons a
-    · rw [eraseFrom_cons_of_notMem a w hk]
-      exact (eraseFrom_sublist D (k + 1) w).cons_cons a
-
-/-- Deleting letters from a concatenation deletes them from both factors. -/
-theorem eraseFrom_append (D : Set ℕ) :
-    ∀ (k : ℕ) (u w : List α), eraseFrom D k (u ++ w) = eraseFrom D k u ++
-      eraseFrom D (k + u.length) w
-  | _, [], _ => by simp
-  | k, a :: u, w => by
-    by_cases hk : k ∈ D
-    · rw [List.cons_append, eraseFrom_cons_of_mem a _ hk, eraseFrom_cons_of_mem a _ hk,
-        eraseFrom_append D (k + 1) u w, List.length_cons, Nat.add_assoc, Nat.add_comm 1]
-    · rw [List.cons_append, eraseFrom_cons_of_notMem a _ hk, eraseFrom_cons_of_notMem a _ hk,
-        eraseFrom_append D (k + 1) u w, List.length_cons, Nat.add_assoc, Nat.add_comm 1,
-        List.cons_append]
-
-/-- Deleting the letters at the positions of `D` shortens a word by the number of those
-positions. -/
-theorem length_eraseFrom_add_ncard (D : Set ℕ) : ∀ (k : ℕ) (w : List α),
-    (eraseFrom D k w).length + (D ∩ Set.Ico k (k + w.length)).ncard = w.length
-  | k, [] => by simp
-  | k, a :: w => by
-    have ih := length_eraseFrom_add_ncard D (k + 1) w
-    have hfin : (D ∩ Set.Ico (k + 1) (k + 1 + w.length)).Finite :=
-      (Set.finite_Ico _ _).subset Set.inter_subset_right
-    have hnot : k ∉ D ∩ Set.Ico (k + 1) (k + 1 + w.length) := fun h => by
-      simp only [Set.mem_inter_iff, Set.mem_Ico] at h; omega
-    by_cases hk : k ∈ D
-    · have hset : D ∩ Set.Ico k (k + (a :: w).length) =
-          insert k (D ∩ Set.Ico (k + 1) (k + 1 + w.length)) := by
-        ext i
-        simp only [Set.mem_inter_iff, Set.mem_Ico, Set.mem_insert_iff, List.length_cons]
-        constructor
-        · rintro ⟨hi, h₁, h₂⟩
-          rcases Nat.eq_or_lt_of_le h₁ with rfl | h₁
-          · exact .inl rfl
-          · exact .inr ⟨hi, h₁, by omega⟩
-        · rintro (rfl | ⟨hi, h₁, h₂⟩)
-          · exact ⟨hk, le_rfl, by omega⟩
-          · exact ⟨hi, by omega, by omega⟩
-      rw [eraseFrom_cons_of_mem a w hk, hset, Set.ncard_insert_of_notMem hnot hfin,
-        List.length_cons]
-      omega
-    · have hset : D ∩ Set.Ico k (k + (a :: w).length) =
-          D ∩ Set.Ico (k + 1) (k + 1 + w.length) := by
-        ext i
-        simp only [Set.mem_inter_iff, Set.mem_Ico, List.length_cons]
-        constructor
-        · rintro ⟨hi, h₁, h₂⟩
-          rcases Nat.eq_or_lt_of_le h₁ with rfl | h₁
-          · exact absurd hi hk
-          · exact ⟨hi, h₁, by omega⟩
-        · rintro ⟨hi, h₁, h₂⟩
-          exact ⟨hi, by omega, by omega⟩
-      rw [eraseFrom_cons_of_notMem a w hk, hset, List.length_cons, List.length_cons]
-      omega
-
-/-- A set of positions with at most `m` elements in any `l` consecutive positions has at most
-`m q` elements in `q l` consecutive positions. -/
-theorem IsWindowed.ncard_inter_Ico_le {m l : ℕ} {D : Set ℕ} (h : IsWindowed m l D) (a : ℕ) :
-    ∀ q : ℕ, (D ∩ Set.Ico a (a + l * q)).ncard ≤ m * q
-  | 0 => by simp
-  | q + 1 => by
-    rw [Nat.mul_succ, ← Nat.add_assoc, ← Set.Ico_union_Ico_eq_Ico (Nat.le_add_right a (l * q))
-      (Nat.le_add_right _ l), Set.inter_union_distrib_left, Nat.mul_succ]
-    exact (Set.ncard_union_le _ _).trans
-      (Nat.add_le_add (IsWindowed.ncard_inter_Ico_le h a q) (h (a + l * q)))
 
 namespace Channel
 
@@ -265,7 +194,8 @@ def IsSynchronizingPair [Inhabited α] (K : Set (List α)) (x y : List α) : Pro
 all codewords `u`, `u'` and every product `v` of `d` codewords, if `x w'` is an output of `γ`
 on `u' w`, `x y` is a prefix of `x w'` (that is, `y` is a prefix of `w'`), and `(x)(y)` is
 `γ`-admissible for `(u)(v)`, then `u = u'` and `w'` is an output of `γ` on `w`. The source
-assumes that `K` is `(γ, *)`-correcting; this is not part of the definition. -/
+assumes that `γ` is a P-channel and `K` is `(γ, *)`-correcting; neither is part of this
+definition. -/
 def IsRightDecodable [Inhabited α] (K : Set (List α)) (d : ℕ) : Prop :=
   ∀ w : List α, .fin w ∈ finMessages K → ∀ w' x y : List α, ∀ u ∈ K, ∀ u' ∈ K,
     ∀ v : List (List α), v.length = d → (∀ z ∈ v, z ∈ K) →
@@ -362,7 +292,7 @@ theorem IsUniformlySynchronous.isRightDecodable [Inhabited α] {K : Set (List α
   obtain ⟨z₁, z₂, h₁, h₂, h₃, hA₂⟩ := h v hv hvK y x t hy
     ⟨_, hmsg W hWK u' hu', by simpa using hxw⟩
   have hwhole := hcorr _ _ (hmsg W hWK u' hu') h₃ _ (by simpa using hxw)
-    (by simpa using hA₂.mem_outputs_segment (s := 0) (p := 3) (by simp) (by simp))
+    (by simpa using hA₂.1)
   have hz₁ : u = z₁ := List.append_cancel_right (hcorr _ _ (hmsg v hvK u hu) h₁ _
     (by simpa using hA.1)
     (by simpa using hA₂.mem_outputs_segment (s := 0) (p := 2) (by simp) (by simp)))
