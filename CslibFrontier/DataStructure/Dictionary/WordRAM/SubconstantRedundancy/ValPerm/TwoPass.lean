@@ -13,27 +13,25 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg.Cost
 
 /-!
 # Disjoint-Cycle Pass and Top-Level Two-Pass Value Permutation (`ValPerm.TwoPass`)
 
 Part 2 of the zero-extra-`V`-bit in-place value-routing layer toward `#5349` ([LiLiangYuZhou2024],
 [arXiv:2310.20536v1, Section 5](https://arxiv.org/html/2310.20536v1#S5)). Completes
-`ValPerm.OpenPath` by adding Pass 2 (`cycleStepProg`, `cycleLoopProg`) to rotate all remaining
-disjoint conflict cycles using a single buffered `saved` register in `3 * len` flat iterations
-(`cost ≤ 366 * len`), and assembling the top-level procedure `twoPassValPermProg` (`cost ≤ 618 *
-len`) from `done`-bitmap initialization (`SeedSampleBase.zeroBucketLoopProg`), Pass 1
-(`ValPerm.openPathLoopProg`), and Pass 2 (`cycleLoopProg`).
+`ValPerm.OpenPath` with the internal Pass 2 disjoint-cycle rotation (`3 * len` flat iterations,
+`cost ≤ 366 * len`, using a single buffered `saved` register) and assembles the top-level
+procedure `twoPassValPermProg` (`cost ≤ 618 * len`):
 
-1. **Pass 2 disjoint-cycle loop (`cycleStepProg`, `cycleLoopProg`)**: scans `k = 0 .. len - 1`
-   for undone cycle entries, copies self-loops directly via `copySlotDoneProg`, and rotates
-   multi-node cycles forward along `next` using `readOldSlotProg` and `writeNewAndDoneProg`
-   (`cost ≤ 122` per step), certified by `realizes_cycleStep`, `realizes_cycleLoop`, and
-   `cycleLoop_spec`.
-2. **Top-level two-pass permutation (`twoPassValPermProg`)**: clears `done[0 .. len - 1]`
-   (`cost ≤ 4 * len`), resolves open paths (`cost ≤ 248 * len`), and rotates disjoint cycles
-   (`cost ≤ 366 * len`), certified by `realizes_twoPassValPerm` (`Realizes .exact`, `work = 0`)
-   and `twoPassValPerm_spec` (`Memory.FramedTriple`, `cost ≤ 618 * len`).
+1. **`done`-bitmap initialization**: clears `done[0 .. len - 1]` via
+   `SeedSampleBase.zeroBucketLoopProg` (`cost ≤ 4 * len`).
+2. **Pass 1 open-path resolution**: resolves all acyclic chains backward via
+   `ValPerm.openPathLoopProg` (`cost ≤ 248 * len`).
+3. **Pass 2 disjoint-cycle rotation**: scans `k = 0 .. len - 1` for undone cycle entries, copies
+   self-loops directly via `copySlotDoneProg`, and rotates multi-node cycles forward along `next`
+   using `readOldSlotProg` and `writeNewAndDoneProg` (`cost ≤ 366 * len`).
 
 Note on parallel implementation: `Cslib.DataStructure.Dictionary.WordRAM.ValPerm.Cycle` proves
 Pass 2 and top-level composition over separate word-aligned `BitPackedArray`s. This module shares
@@ -43,22 +41,21 @@ slices packed inside a single shared bitstream `e.streamBase`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.cycleStepProg`,
-  `CycleStepPre`, `cycleLoopProg`: Pass 2 cycle-following step, safety domain, and `3 * len`-step
-  loop wrapper.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.CycleLoopPost`,
-  `TwoPassValPermPost`: postcondition bundles for Pass 2 and the complete two-pass permutation.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.twoPassValPermProg`,
-  `TwoPassValPermPre`: top-level zero-extra-`V`-bit in-place value permutation program and safety
-  precondition.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.twoPassValPermProg`:
+  top-level zero-extra-`V`-bit in-place value permutation program (`cost ≤ 618 * e.len`).
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.TwoPassValPermPre`:
+  realizability safety precondition for `twoPassValPermProg`, discharged by
+  `twoPassValPerm_spec`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.TwoPassValPermPost`:
+  postcondition bundle certifying frontier preservation, well-formedness, relocation of every
+  item's initial value to `newOff i`, and bitstream framing.
 
 ## Main results
 
-* `realizes_cycleStep`, `realizes_cycleLoop`, `cycleLoop_spec`: `Realizes .exact` (`work = 0`)
-  and `Memory.FramedTriple` (`cost ≤ 366 * e.len`) specifications for Pass 2.
-* `realizes_twoPassValPerm`, `twoPassValPerm_spec`: `Realizes .exact` (`work = 0`) and
-  `Memory.FramedTriple` (`cost ≤ 618 * e.len`) end-to-end correctness and framing specifications
+* `realizes_twoPassValPerm`: uniform parameter-free `Realizes .exact` (`work = 0`) certificate
   for `twoPassValPermProg`.
+* `twoPassValPerm_spec`: end-to-end `Memory.FramedTriple` (`cost ≤ 618 * e.len`) correctness and
+  framing specification for `twoPassValPermProg`.
 
 ## References
 
@@ -78,10 +75,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 
-/-! ## Section 1: Pass 2 Cycle-Following Loop (`cycleStepProg`, `cycleLoopProg`) -/
+/-! ## Section 1: Internal Pass 2 Cycle-Following Loop -/
 
-/-- Single flat iteration step of the disjoint-cycle pass (`cycleLoopProg`). -/
-@[expose] def cycleStepProg : ValPermEnv × CycleState → Memory.Prog CycleState
+private def cycleStepProg : ValPermEnv × CycleState → Memory.Prog CycleState
   | (e, st) =>
     if st.mode = 0 then
       if st.k < e.len then do
@@ -113,19 +109,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
       if nxtEnc = 0 then pure ⟨0, st.start + 1, st.start, st.cur, st.cur, tmp⟩
       else pure ⟨1, st.start, st.start, st.cur, nxtEnc - 1, tmp⟩
 
-/-- Safety precondition for `cycleStepProg`. -/
-@[expose] def CycleStepPre (w : ℕ) : ValPermEnv × CycleState → Memory.State → Prop
+private def CycleStepPre (w : ℕ) : ValPermEnv × CycleState → Memory.State → Prop
   | (e, st), s =>
     ∃ totalBits, ValPermLayout w totalBits e s ∧
       ValPermSlotsBounded w totalBits e s.mem ∧
       (st.mode = 0 → st.k ≤ e.len) ∧
       (st.mode ≠ 0 → st.start < e.len ∧ st.pending < e.len ∧ st.cur < e.len)
-
-private theorem elem_slice_end {base i len width : ℕ} (hi : i < len) :
-    base + i * width + width ≤ base + len * width := by
-  have hm := Nat.mul_le_mul_right width (Nat.succ_le_of_lt hi)
-  rw [Nat.succ_mul] at hm
-  omega
 
 private theorem cycleStep_coord_fits {w : ℕ} {e : ValPermEnv} {st : CycleState}
     (hwords : ∀ i, Fits w (WordEncoding.encode (e, st) i)) :
@@ -160,14 +149,13 @@ private theorem writeNewAndDone_fr {w tb idx val : ℕ} {e : ValPermEnv} {s : Me
 private theorem cycle_nextRead_pre {w tb idx : ℕ} {e : ValPermEnv} {s s' : Memory.State}
     (hl : ValPermLayout w tb e s) (hfr : s.frontier ≤ s'.frontier) (hlt : idx < e.len) :
     BitAccessPre w ⟨e.dec.pool.streamBase, e.nextBitOff + idx * e.ptrBits, e.ptrBits, w⟩ s' ∧
-    e.nextBitOff + idx * e.ptrBits + e.ptrBits ≤ tb := by
-  have hbd := (elem_slice_end (base := e.nextBitOff) (width := e.ptrBits) hlt).trans hl.next_le
-  have hw := lt_of_lt_of_le hl.decLayout.descFieldBits_pos hl.decLayout.descFieldBits_le
-  exact ⟨⟨tb, rfl, hw, hl.ptrBits_le, lt_of_lt_of_le (Nat.add_lt_add_left hl.ptrBits_pos _) hbd,
-    hl.decLayout.streamEnd_le_frontier.trans hfr⟩, hbd⟩
+    e.nextBitOff + idx * e.ptrBits + e.ptrBits ≤ tb :=
+  ⟨⟨tb, rfl, lt_of_lt_of_le hl.decLayout.descFieldBits_pos hl.decLayout.descFieldBits_le,
+    hl.ptrBits_le, by stride_omega [hl.next_le, hl.ptrBits_pos],
+    hl.decLayout.streamEnd_le_frontier.trans hfr⟩,
+    by stride_omega [hl.next_le]⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `cycleStepProg`. -/
-theorem realizes_cycleStep : Realizes .exact cycleStepProg
+private theorem realizes_cycleStep : Realizes .exact cycleStepProg
     (WordEncoding.encode (α := ValPermEnv × CycleState))
     (WordEncoding.encode (α := CycleState)) CycleStepPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_readOldSlot, realizes_writeNewAndDone,
@@ -229,33 +217,22 @@ theorem realizes_cycleStep : Realizes .exact cycleStepProg
          | fits [hbd, hdl.fit_totalBits, hl.fit_three_len, hnx_lt, hs, hp, hc, h1_lt, hw_lt,
              hlen_w, hpb_w, hnx_w, hdn_w, hsm_w, hsk_w, hss_w, hsp_w, hsc_w, hsv_w])
 
-/-- Flat `3 * len`-iteration disjoint-cycle pass wrapper. -/
-@[expose] def cycleLoopProg : (ValPermEnv × CycleState) × ℕ → Memory.Prog CycleState :=
+private def cycleLoopProg : (ValPermEnv × CycleState) × ℕ → Memory.Prog CycleState :=
   fun ((e, st), fuel) => iterate cycleStepProg e fuel st
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `cycleLoopProg`. -/
-theorem realizes_cycleLoop : Realizes .exact cycleLoopProg
+private theorem realizes_cycleLoop : Realizes .exact cycleLoopProg
     (WordEncoding.encode (α := (ValPermEnv × CycleState) × ℕ))
     (WordEncoding.encode (α := CycleState))
     (fun w ((e, st), fuel) s => iterationSafe cycleStepProg CycleStepPre w e fuel st s)
     (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := ValPermEnv))
     (WordEncoding.encode (α := CycleState)) realizes_cycleStep fun ⟨e, st⟩ s => by
+      have hwp := memoryCost_writeNewSlotProg_pos e st.pending st.saved s
+      have hrp := memoryCost_readOldSlotProg_pos e st.cur s
       dsimp only [cycleStepProg]
-      split_ifs
-      · rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-        omega
-      · rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-        omega
-      · dsimp only [writeNewAndDoneProg]
-        rw [memoryCost_bind', memoryCost_bind']
-        have := memoryCost_writeNewSlotProg_pos e st.pending st.saved s
-        omega
-      · rw [memoryCost_bind']
-        have := memoryCost_readOldSlotProg_pos e st.cur s
-        omega
+      split_ifs <;> prog_cost [writeNewAndDoneProg, memoryCost_readBitsAtGenProg]
 
-/-! ## Section 2: Pass 2 Loop Invariant, Step Proofs, and `cycleLoop_spec` -/
+/-! ## Section 2: Internal Pass 2 Loop Invariant and Correctness -/
 
 private structure CycleMode1 (e : ValPermEnv) (nextFn : Fin e.len → Option (Fin e.len))
     (origVal : Fin e.len → ℕ) (st : CycleState) (mem : ℕ → ℕ) : Prop where
@@ -368,8 +345,7 @@ private theorem readNext_ft {w totalBits : ℕ} {e : ValPermEnv} {s : Memory.Sta
       fun r t =>
         r = readBitsAt e.streamBase (e.nextBitOff + idx * e.ptrBits) e.ptrBits e.w s.mem ∧
         t = s :=
-  readBit_ft hl (lt_of_lt_of_le (Nat.add_lt_add_left hl.ptrBits_pos _)
-    ((elem_slice_end hlt).trans hl.next_le))
+  readBit_ft hl (by stride_omega [hl.next_le, hl.ptrBits_pos])
 
 private theorem nextFn_eq_some_of_undone {w totalBits : ℕ} {e : ValPermEnv}
     {oldCode newCode oldOff newOff : Fin e.len → ℕ}
@@ -554,19 +530,12 @@ private theorem cycleStep_mode1_ft {w totalBits start pending cur saved : ℕ} {
             next_eq_iff hg.graph hm.next_pending hij, hm.edges i j hij, or_left_comm]⟩
       (cyclePot_markDone le_rfl hwp.done_eq hm.pending_undone) hwp.frame
 
-/-- Postcondition bundle for `cycleLoop_spec`. -/
-structure CycleLoopPost (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → ℕ)
+private structure CycleLoopPost (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → ℕ)
     (origVal : Fin e.len → ℕ) (s₂ s₃ : Memory.State) : Prop where
-  /-- Preserves `s₂.frontier`. -/
   frontier_eq : s₃.frontier = s₂.frontier
-  /-- Preserves `Memory.WellFormed`. -/
   wf : Memory.WellFormed w s₃
-  /-- Marks every item `i` done (`done[i] = 1`). -/
-  all_done : ∀ i : Fin e.len, readDone e s₃.mem i.val = 1
-  /-- Writes every item's `valLowBits`-bit value `origVal i` into `newOff i`. -/
   new_ok : ∀ i : Fin e.len,
     readBitsAt e.streamBase (newOff i) e.valLowBits w s₃.mem = origVal i
-  /-- Preserves every bitstream slice satisfying `valPermFramePred e newOff`. -/
   frame : ∀ off width, valPermFramePred e newOff off width →
     readBitsAt e.streamBase off width w s₃.mem =
       readBitsAt e.streamBase off width w s₂.mem
@@ -579,12 +548,7 @@ private abbrev CycleLoopInv (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → �
   (∀ off width, valPermFramePred e newOff off width →
     readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s₂.mem)
 
-/-- Full Pass 2 specification for `cycleLoopProg ((e, ⟨0, 0, 0, 0, 0, 0⟩), 3 * e.len)` starting
-from the Pass 1 post-state (all open-path tails done and `done` synchronized along every forward
-conflict edge): rotates every remaining conflict cycle in place so all `e.len` items are done with
-`origVal i` stored at `newOff i`, preserving every slice disjoint from `done` and `newOff`, in
-`cost ≤ 366 * e.len`. -/
-theorem cycleLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
+private theorem cycleLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
     {oldCode newCode oldOff newOff : Fin e.len → ℕ}
     {nextFn prevFn : Fin e.len → Option (Fin e.len)} {origVal : Fin e.len → ℕ}
     {s₂ : Memory.State} (hwf₂ : Memory.WellFormed w s₂) (hl : ValPermLayout w totalBits e s₂)
@@ -623,7 +587,7 @@ theorem cycleLoop_spec {w totalBits : ℕ} {e : ValPermEnv}
       fun _ t ⟨hfr, hwf, hinv, hpot, hfm⟩ _ =>
         have hall := fun i : Fin e.len => hinv.done_lt_k i ((Classical.byContradiction fun hact =>
           Nat.not_lt_of_ge hpot (cyclePot_lt_of_active hinv hact)).2.symm ▸ i.isLt)
-        ⟨hfr, hwf, hall, fun i => hinv.mem_inv.new_ok i (hall i), hfm⟩)
+        ⟨hfr, hwf, fun i => hinv.mem_inv.new_ok i (hall i), hfm⟩)
 
 /-! ## Section 3: Top-Level Two-Pass Value Permutation (`twoPassValPermProg`) -/
 
@@ -632,8 +596,8 @@ private abbrev cDone (e : ValPermEnv) : BucketCntEnv :=
 
 /-- Complete zero-extra-`V`-bit in-place value permutation across open paths and disjoint cycles:
 zeros `done[0 .. len - 1]` (`len` steps via `SeedSampleBase.zeroBucketLoopProg`), resolves open
-paths backward (`2 * len` steps via `openPathLoopProg`), and rotates remaining disjoint cycles
-using `saved` (`3 * len` steps via `cycleLoopProg`). -/
+paths backward (`2 * len` steps via `openPathLoopProg`), and rotates remaining disjoint cycles in
+`3 * len` flat steps using a single buffered `saved` register. -/
 @[irreducible] def twoPassValPermProg (e : ValPermEnv) : Memory.Prog Unit := do
   let _ ← zeroBucketLoopProg ((cDone e, 0), e.len)
   let _ ← openPathLoopProg ((e, ⟨0, 0, 0⟩), 2 * e.len)
@@ -700,12 +664,8 @@ theorem twoPassValPerm_spec {w totalBits : ℕ} {e : ValPermEnv}
       TwoPassValPermPost w e newOff s₀ s' := by
   have hdl := hl.decLayout
   have hew : e.w = w := hdl.pool_valid.hw
-  have hw2 : 2 ≤ w := by
-    have h2 := rootPool_two_lt_pow hdl.pool_valid
-    by_contra hlt
-    have hpow := (Nat.pow_le_pow_right Nat.two_pos (show w ≤ 1 by omega)).trans_eq
-      (by decide : 2 ^ 1 = 2)
-    omega
+  have hw2 : 2 ≤ w :=
+    (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (rootPool_two_lt_pow hdl.pool_valid)
   have hc_val : BucketCntValid w totalBits (cDone e) s₀ :=
     ⟨hew, le_rfl, lt_of_lt_of_le hdl.descFieldBits_pos hdl.descFieldBits_le, hdl.fit_totalBits,
       by simpa only [cDone, Nat.mul_one] using hl.done_le, hdl.streamEnd_le_frontier⟩
