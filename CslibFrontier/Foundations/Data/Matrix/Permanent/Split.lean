@@ -43,10 +43,15 @@ the cycle-cover analysis of gadget constructions, such as those of Valiant's the
   columns.
 * `Cslib.ForMathlib.Matrix.permOn_split`: generalized Laplace expansion along a set of rows.
 * `Cslib.ForMathlib.Matrix.permOn_add`: the permanent sum of a sum of two matrices.
+* `Cslib.ForMathlib.Matrix.permOn_smul`: scaling a matrix pulls out a power of the scalar.
+* `Cslib.ForMathlib.Matrix.permOn_diagonal`: the permanent sum of a diagonal matrix.
+* `Cslib.ForMathlib.Matrix.permOn_transpose`: transposing swaps the row and column sets.
 * `Cslib.ForMathlib.Matrix.permOn_laplace`: expansion along one row.
 * `Cslib.ForMathlib.Matrix.permOn_map_map`: reindexing the rows and the columns along embeddings.
 * `Cslib.ForMathlib.Matrix.sum_perm_filter_eq_mul_permOn`: the permutations with prescribed images
   of a set of rows contribute the prescribed entries times a permanent sum of the other rows.
+* `Cslib.ForMathlib.Matrix.sum_perm_filter_prod_sdiff_eq_permOn`: the same sum omitting the
+  prescribed rows.
 * `Cslib.ForMathlib.Matrix.permOn_eq_permOnList`: `permOn` evaluated by `permOnList`.
 * `Cslib.ForMathlib.Matrix.permOn_eq_card`: for a 0/1 matrix, `permOn` counts the bijections along
   `1`-entries.
@@ -328,6 +333,100 @@ theorem sum_perm_filter_eq_mul_permOn (M : Matrix V V R) (Z : Finset V) (c : V �
   congr 1
   · exact prod_congr rfl fun z hz => by simp [N, hz]
   · exact permOn_congr fun i hi j _ => by simp [N, (mem_sdiff.1 hi).2]
+
+/-- Scaling a matrix multiplies the permanent sum by the corresponding power of the scalar. -/
+theorem permOn_smul (a : R) (M : Matrix V V R) (S T : Finset V) :
+    permOn (a • M) S T = a ^ S.card * permOn M S T := by
+  simp only [permOn, Matrix.smul_apply, smul_eq_mul, prod_mul_distrib, prod_const, ← mul_sum]
+
+/-- Transposing a matrix swaps the row and column sets of its permanent sum. -/
+theorem permOn_transpose (M : Matrix V V R) (S T : Finset V) :
+    permOn Mᵀ S T = permOn M T S := by
+  classical
+  let inv (A : Finset V) (f : V → V) (t : V) : V :=
+    if h : ∃ i ∈ A, f i = t then h.choose else t
+  have hmem (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
+      inv A f ∈ bijOn B A := by
+    obtain ⟨hm, hinj, hsurj, -⟩ := mem_bijOn.1 hf
+    refine mem_bijOn.2 ⟨fun t ht => ?_, fun t₁ ht₁ t₂ ht₂ he => ?_, fun i hi => ?_, fun t ht => ?_⟩
+    · have hex := hsurj t ht
+      simp only [inv, dite_eq_left hex]
+      exact hex.choose_spec.1
+    · have h1 := hsurj t₁ ht₁
+      have h2 := hsurj t₂ ht₂
+      simp only [inv, dite_eq_left h1, dite_eq_left h2] at he
+      exact h1.choose_spec.2.symm.trans (by rw [he]; exact h2.choose_spec.2)
+    · have hex : ∃ j ∈ A, f j = f i := ⟨i, hi, rfl⟩
+      exact ⟨f i, hm i hi, by
+        simp only [inv, dite_eq_left hex]
+        exact hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2⟩
+    · have hno : ¬∃ i ∈ A, f i = t := fun ⟨i, hi, he⟩ => ht (he ▸ hm i hi)
+      simp only [inv, dite_eq_right hno]
+  have hinv (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
+      inv B (inv A f) = f := by
+    obtain ⟨hm, hinj, hsurj, hout⟩ := mem_bijOn.1 hf
+    funext x
+    by_cases hx : x ∈ A
+    · have h1 : ∃ j ∈ A, f j = f x := ⟨x, hx, rfl⟩
+      have h2 : ∃ t ∈ B, inv A f t = x :=
+        ⟨f x, hm x hx, by
+          simp only [inv, dite_eq_left h1]
+          exact hinj h1.choose h1.choose_spec.1 x hx h1.choose_spec.2⟩
+      simp only [inv, dite_eq_left h2]
+      have h3 := hsurj h2.choose h2.choose_spec.1
+      have hspec := h2.choose_spec.2
+      simp only [inv, dite_eq_left h3] at hspec
+      exact h3.choose_spec.2.symm.trans (congrArg f hspec)
+    · have hno : ¬∃ t ∈ B, inv A f t = x := fun ⟨t, ht, he⟩ => by
+        have h1 := hsurj t ht
+        simp only [inv, dite_eq_left h1] at he
+        exact hx (he ▸ h1.choose_spec.1)
+      simp only [inv, dite_eq_right hno, hout x hx]
+  refine sum_nbij' (inv S) (inv T) (hmem S T) (hmem T S) (hinv S T) (hinv T S) fun f hf => ?_
+  obtain ⟨hm, hinj, hsurj, -⟩ := mem_bijOn.1 hf
+  refine prod_nbij' f (inv S f) hm
+    (fun t ht => by
+      have hex := hsurj t ht
+      simp only [inv, dite_eq_left hex]
+      exact hex.choose_spec.1)
+    (fun i hi => by
+      have hex : ∃ j ∈ S, f j = f i := ⟨i, hi, rfl⟩
+      simp only [inv, dite_eq_left hex]
+      exact hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2)
+    (fun t ht => by
+      have hex := hsurj t ht
+      simp only [inv, dite_eq_left hex]
+      exact hex.choose_spec.2)
+    fun i hi => ?_
+  have hex : ∃ j ∈ S, f j = f i := ⟨i, hi, rfl⟩
+  simp only [transpose_apply, inv, dite_eq_left hex]
+  exact congrArg (M (f i)) (hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2).symm
+
+/-- The permanent sum of a diagonal matrix vanishes unless row and column sets coincide. -/
+theorem permOn_diagonal (d : V → R) (S T : Finset V) :
+    permOn (diagonal d) S T = if S = T then ∏ i ∈ S, d i else 0 := by
+  have h := permOn_of_rows_single (diagonal d) id S Function.injective_id.injOn
+    (fun z _ j hj => diagonal_apply_ne d hj.symm) T
+  simp only [image_id, id_eq, diagonal_apply_eq, eq_comm (a := T)] at h
+  exact h
+
+/-- **Prescribing the images of a set of rows (omitting those rows from the product).** -/
+theorem sum_perm_filter_prod_sdiff_eq_permOn (M : Matrix V V R) (Z : Finset V) (c : V → V)
+    (hc : Set.InjOn c Z) :
+    ∑ σ : Equiv.Perm V with ∀ z ∈ Z, σ z = c z, ∏ i ∈ univ \ Z, M i (σ i) =
+      permOn M (univ \ Z) (univ \ Z.image c) := by
+  let N : Matrix V V R := of fun i j => if i ∈ Z then 1 else M i j
+  have h := sum_perm_filter_eq_mul_permOn N Z c hc
+  have h1 : ∏ z ∈ Z, N z (c z) = 1 := prod_eq_one fun z hz => by simp [N, hz]
+  have h2 : permOn N (univ \ Z) (univ \ Z.image c) = permOn M (univ \ Z) (univ \ Z.image c) :=
+    permOn_congr fun i hi j _ => by simp [N, (mem_sdiff.1 hi).2]
+  rw [h1, one_mul, h2] at h
+  rw [← h]
+  refine sum_congr rfl fun σ _ => ?_
+  rw [← prod_sdiff (subset_univ Z)]
+  have hZ : ∏ i ∈ Z, N i (σ i) = 1 := prod_eq_one fun i hi => by simp [N, hi]
+  rw [hZ, mul_one]
+  exact prod_congr rfl fun i hi => by simp [N, (mem_sdiff.1 hi).2]
 
 /-- Laplace expansion along explicit lists of rows and columns: the rows are expanded in list
 order, each matched to a remaining column. -/

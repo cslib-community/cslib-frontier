@@ -12,8 +12,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Projection
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Data.ENat.Lattice
 
 /-!
 # Determinantal complexity: universality, Grenet's upper bound and the Mignon–Ressayre lower bound
@@ -49,9 +47,12 @@ Hessian of the permanent has full rank `n²` at the Mignon–Ressayre point
 
 The general-field statement `sq_le_two_mul_determinantalComplexity_permanent` only assumes
 `(n - 1)! ≠ 0` in the field, that is, characteristic zero or a characteristic at least `n`.
-Mignon and Ressayre state characteristic zero; the extension of Cai, Chen and Li to every
-characteristic other than `2` is not formalized. To apply the bound to a concrete matrix, use the
-representation form `sq_le_two_mul_of_hasDeterminantalRepresentation_permanent` or
+Mignon and Ressayre state characteristic zero. For every field with `(2 : K) ≠ 0` and every `n`,
+`CslibFrontier/Computability/Circuit/Arithmetic/Determinant/CaiChenLi.lean` gives a
+library-original proof of `n² ≤ 2 · dc(perm_n)`
+(`sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero`), extending Mignon–Ressayre to
+all fields of characteristic other than two. To apply the Mignon–Ressayre bound to a concrete
+matrix, use the representation form `sq_le_two_mul_of_hasDeterminantalRepresentation_permanent` or
 `Matrix.card_mul_card_le_two_mul_card_of_permanent_eq_det`.
 
 ## Main definitions
@@ -198,6 +199,15 @@ theorem exists_hasDeterminantalRepresentation_eq_determinantalComplexity
   refine ⟨m, hm, hmin.trans ?_⟩
   simp only [determinantalComplexity, iInf_subtype]
 
+/-- If every determinantal representation of `f` has size `m` satisfying `a ≤ c * m`, then
+`(a : ℕ∞) ≤ (c : ℕ∞) * determinantalComplexity f`. -/
+theorem le_mul_determinantalComplexity {f : MvPolynomial σ K} {a c : ℕ}
+    (h : ∀ m, HasDeterminantalRepresentation f m → a ≤ c * m) :
+    (a : ℕ∞) ≤ (c : ℕ∞) * determinantalComplexity f := by
+  obtain ⟨m, hm, hmeq⟩ := exists_hasDeterminantalRepresentation_eq_determinantalComplexity f
+  rw [← hmeq]
+  exact_mod_cast h m hm
+
 /-- **Grenet's theorem** [Grenet][Grenet2011]: over every commutative ring, the generic `n × n`
 permanent is a projection of the generic `(2ⁿ - 1) × (2ⁿ - 1)` determinant, with every variable
 of the determinant sent to a variable of the permanent, to `0` or to `-1`. The matrix is
@@ -259,15 +269,9 @@ representation. -/
 theorem sq_le_two_mul_determinantalComplexity_permanent {n : ℕ}
     (hfact : ((n - 1).factorial : K) ≠ 0) :
     (n : ℕ∞) ^ 2 ≤ 2 * determinantalComplexity (genericMatrix K n).permanent := by
-  have hk : (((n ^ 2 + 1) / 2 : ℕ) : ℕ∞) ≤
-      determinantalComplexity (genericMatrix K n).permanent :=
-    le_determinantalComplexity_iff.2 fun m hm => by
-      have := sq_le_two_mul_of_hasDeterminantalRepresentation_permanent hfact hm
-      exact_mod_cast (show (n ^ 2 + 1) / 2 ≤ m by omega)
-  calc (n : ℕ∞) ^ 2 = ((n ^ 2 : ℕ) : ℕ∞) := by push_cast; rfl
-    _ ≤ ((2 * ((n ^ 2 + 1) / 2) : ℕ) : ℕ∞) := by exact_mod_cast (by omega)
-    _ = 2 * (((n ^ 2 + 1) / 2 : ℕ) : ℕ∞) := by push_cast; rfl
-    _ ≤ _ := by gcongr
+  simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+    le_mul_determinantalComplexity fun _ hm =>
+      sq_le_two_mul_of_hasDeterminantalRepresentation_permanent hfact hm
 
 /-- **Mignon–Ressayre theorem** [Mignon and Ressayre][MignonRessayre2004]: over a field of
 characteristic zero, the generic `n × n` permanent has determinantal complexity at least

@@ -28,6 +28,7 @@ affine polynomials has rank at most `2 · m` at every zero of the determinant
 
 ## Main results
 
+* `Cslib.ForMathlib.Matrix.gradient_sum_smul_prod_X`: the gradient of a permutation sum.
 * `Matrix.hessian_sum_smul_prod_X`: the Hessian of a permutation sum.
 * `Matrix.rank_hessian_det_mvPolynomialX_le`: the generic determinant's Hessian has rank at most
   `2 · m` at a singular matrix.
@@ -45,15 +46,34 @@ affine polynomials has rank at most `2 · m` at every zero of the determinant
 
 public section
 
+open _root_.MvPolynomial Equiv Finset
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- The gradient of a weighted permutation sum over any commutative semiring. -/
+theorem gradient_sum_smul_prod_X {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommSemiring R]
+    (w : Perm ι → R) (x : ι × ι → R) (a : ι × ι) :
+    gradient x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) R) a =
+      ∑ σ : Perm ι, if σ a.2 = a.1 then w σ * ∏ i ∈ univ.erase a.2, x (σ i, i) else 0 := by
+  obtain ⟨r, c⟩ := a
+  simp only [gradient, map_sum, Derivation.map_smul, _root_.Matrix.pderiv_prod_X,
+    mem_univ, true_and]
+  refine Finset.sum_congr rfl fun σ _ => ?_
+  split_ifs
+  · rw [MvPolynomial.smul_eq_C_mul, map_mul, eval_C, map_prod]
+    exact congrArg (w σ * ·) (Finset.prod_congr rfl fun _ _ => eval_X _)
+  · rw [smul_zero, map_zero]
+
+end Cslib.ForMathlib.Matrix
+
 namespace Matrix
 
-open MvPolynomial Equiv Finset
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] {K : Type*} [Field K]
-
-/-- The Hessian of a weighted permutation sum. -/
-theorem hessian_sum_smul_prod_X (w : Perm ι → K) (x : ι × ι → K) (a b : ι × ι) :
-    hessian x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) K) a b =
+/-- The Hessian of a weighted permutation sum over any commutative semiring. -/
+theorem hessian_sum_smul_prod_X {R : Type*} [CommSemiring R]
+    (w : Perm ι → R) (x : ι × ι → R) (a b : ι × ι) :
+    hessian x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) R) a b =
       ∑ σ : Perm ι, if a.2 ≠ b.2 ∧ σ a.2 = a.1 ∧ σ b.2 = b.1 then
         w σ * ∏ i ∈ (univ.erase b.2).erase a.2, x (σ i, i) else 0 := by
   obtain ⟨r, c⟩ := a
@@ -63,11 +83,15 @@ theorem hessian_sum_smul_prod_X (w : Perm ι → K) (x : ι × ι → K) (a b : 
   by_cases h' : σ c' = r'
   · simp only [mem_univ, h', and_self, ite_true, pderiv_prod_X, mem_erase]
     by_cases h : c ≠ c' ∧ σ c = r
-    · simp [h]
+    · simp only [h, ne_eq, not_false_eq_true, and_self, ite_true]
+      rw [MvPolynomial.smul_eq_C_mul, map_mul, eval_C, map_prod]
+      exact congrArg (w σ * ·) (Finset.prod_congr rfl fun _ _ => eval_X _)
     · rw [ite_eq_right_iff.2 fun h'' => absurd ⟨h''.1.1, h''.2⟩ h,
         ite_eq_right_iff.2 fun h'' => absurd ⟨h''.1, h''.2.1⟩ h]
-      simp
-  · simp [h']
+      simp only [smul_zero, map_zero]
+  · simp only [mem_univ, h', and_false, ite_false, map_zero, smul_zero]
+
+variable {K : Type*} [Field K]
 
 /-- If column `z` of `x` vanishes, the Hessian of the generic determinant at `x` vanishes off the
 rows and columns indexed by column `z`. -/
