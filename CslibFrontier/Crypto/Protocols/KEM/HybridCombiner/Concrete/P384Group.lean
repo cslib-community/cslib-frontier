@@ -11,36 +11,34 @@ public import CslibFrontier.Crypto.Primitives.Curves.P384
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.ShortWeierstrassGroup
 
 /-!
-# Concrete NIST P-384 `NominalGroup` Adapter and `EncodedGapDH` Bridge
+# Concrete NIST P-384 (`secp384r1`) `NominalGroup` Adapter and `EncodedGapDH` Bridge
 
 This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGroup`,
-`NominalGroup.Lawful`, `NominalGroup.ByteWellFormed`) and the `k = 2` `EncodedGapDH`
-`PreimageSpec` reduction for NIST P-384 (`secp384r1`), matching
-[ConnollyBarnes2026], Section 3.1.1 and [ConnollyBarnesGrubbs2026], PR `#130` Sections 4.2 and
-6.1.3:
+`NominalGroup.Lawful`, `NominalGroup.ByteWellFormed`) and the `k = 2` `x`-coordinate
+`EncodedGapDH` bridge for NIST P-384 (`secp384r1`), reusing `Cslib.Crypto.P384` and
+`CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.ShortWeierstrassGroup` directly
+([ConnollyBarnes2026], Section 3.1.1; [ConnollyBarnesGrubbs2026], PR `#130` Sections 4.2 and
+6.1.3; [NISTSP800186], Section 3.2.1.4):
 
-* **Byte-length constants (`p384Sizes`)**: `Nseed = 48`, `Nelem = 97`, `Nss = 48`.
-* **SEC 1 uncompressed wire format with `validElem := (· ≠ 0)`**: `p384NominalGroup` acts directly
-  on `P384.P384Subgroup` with `validElem e := e ≠ 0`, serialized via `P384.encodeUncompressed`
-  (`0x04 || x || y`, 97 bytes on non-identity points) and decoded via `deserializeP384Element`
-  (enforcing exact 97-byte uncompressed SEC 1 encoding, canonical coordinates `< p384P`, curve
-  equation, and non-identity; cofactor-1 membership is guaranteed by `P384.mem_zmultiples_G`).
-* **Rejection-sampling `RandomScalar`**: reuses `P384.randomScalarP384` (48-byte big-endian seed,
-  `sampleSeed := sampleFixedBytes 48`) and proves `closeTo_randomScalarP384`, showing statistical
-  distance at most `2 ^ (-192)` from uniform nonzero `ZMod P384.p384N` (`sampleNonzeroZMod`), ready
-  to plug directly into `closeTo_expandedKeyDistG`.
-* **`k = 2` `x`-coordinate `EncodedGapDH` bridge**: defines `p384SharedSecretEncoding` directly via
-  `SharedSecretEncoding.ofNominalGroup` over `P384.p384DecodableGroupFamily`, constructs
-  `p384PreimageSpec` via `SharedSecretEncoding.PreimageSpec.ofNegPair` (`maxPreimages = 2`), and
+* **Fixed sizes (`p384Sizes`)**: `Nseed = 48`, `Nelem = 97`, `Nss = 48`.
+* **Concrete `NominalGroup` (`p384NominalGroup`)**: acts directly on `P384.P384Subgroup` with
+  `validElem := (· ≠ 0)`, `sampleSeed := FixedBytes.sampleList 48`, SEC 1 uncompressed 97-byte
+  serialization (`P384.encodeUncompressed`), strict 97-byte non-identity SEC 1 decoding
+  (`deserializeP384Element`), 48-byte big-endian `x`-coordinate shared secrets
+  (`P384.encodeXCoord`), and 48-byte rejection-sampling `P384.randomScalarP384` proved `CloseTo`
+  uniform nonzero `ZMod P384.p384N` within `2 ^ (-192)` (`closeTo_randomScalarP384`).
+* **`k = 2` `EncodedGapDH` bridge**: lifts `p384NominalGroup` via
+  `SharedSecretEncoding.ofNominalGroup` onto `P384.p384DecodableGroupFamily`
+  (`p384SharedSecretEncoding`), builds `p384PreimageSpec` via
+  `SharedSecretEncoding.PreimageSpec.ofNegPair` over `p384LiftXCoord` (`maxPreimages = 2`), and
   derives `p384EncodedGapDH_of_gapCDH`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384Sizes`: fixed byte-length record
-  `⟨48, 97, 48⟩` ([ConnollyBarnes2026], Section 3.1.1).
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.deserializeP384Element`,
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384Sizes`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.deserializeP384Element`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384NominalGroup`: concrete NIST P-384
-  `NominalGroup` adapter directly over `P384.P384Subgroup`.
+  `NominalGroup` adapter ([ConnollyBarnes2026], Section 3.1.1).
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384SharedSecretEncoding`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384LiftXCoord`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384PreimageSpec`: `k = 2` `x`-coordinate
@@ -50,12 +48,12 @@ This module instantiates the CFRG Hybrid KEM nominal-group interface (`NominalGr
 
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384NominalGroup_lawful`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384NominalGroup_byteWellFormed`:
-  algebraic, serialization, and byte-length well-formedness for `p384NominalGroup`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_randomScalarP384`: statistical
-  closeness within `2 ^ (-192)` between `P384.randomScalarP384` on `p384NominalGroup.sampleSeed`
-  and `some <$> p384NominalGroup.sampleScalar`.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384EncodedGapDH_of_gapCDH`: lossless
-  `k = 2` reduction from `P384.p384DecodableGroupFamily.GapCDH` to `EncodedGapDH`.
+  algebraic lawfulness and fixed byte-length conformance.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_randomScalarP384`: `CloseTo`
+  closeness of `P384.randomScalarP384` to uniform nonzero scalars within `2 ^ (-192)`.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384PreimageSpec_maxPreimages`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.p384EncodedGapDH_of_gapCDH`: lossless `k = 2`
+  reduction from `P384.p384DecodableGroupFamily.GapCDH` to `EncodedGapDH`.
 
 ## References
 
@@ -72,11 +70,11 @@ public section
 
 namespace Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete
 
-open Cslib Cslib.Crypto Cslib.Crypto.P384 Cslib.Crypto.ShortWeierstrassRaw Probability
-open Turing.MultiTapeTM
-open scoped NNReal
+open Cslib Cslib.Crypto Cslib.Crypto.P384 Cslib.Crypto.ShortWeierstrassRaw
+open Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
-/-! ### NIST P-384 `NominalGroup` Adapter -/
+/-! ### Concrete NIST P-384 `NominalGroup` Adapter -/
 
 /-- Fixed byte-length constants of the NIST P-384 nominal group ([ConnollyBarnes2026],
 Section 3.1.1): `Nseed = 48`, `Nelem = 97`, `Nss = 48`. -/
@@ -99,8 +97,8 @@ shared secret, and 48-byte rejection-sampling `randomScalar`. -/
   deserializeElement := deserializeP384Element
   expElem e x := x • e
   randomScalar := P384.randomScalarP384
-  sampleSeed := sampleFixedBytes 48
-  sampleScalar := sampleNonzeroZMod P384.p384N P384.p384N_prime.one_lt
+  sampleSeed := FixedBytes.sampleList 48
+  sampleScalar := sampleNonzeroZMod P384.p384N
   elementToSharedSecret e := P384.encodeXCoord e.val
   validScalar x := x ≠ 0
   validElem e := e ≠ 0
@@ -126,6 +124,15 @@ theorem p384NominalGroup_byteWellFormed : p384NominalGroup.ByteWellFormed p384Si
     exact beq_iff_eq.mp hlen
   length_of_elementToSharedSecret_eq_some _ _ h := P384.length_encodeXCoord h
 
+private theorem eval_map_sampleList_congr {α : Type} {m : ℕ} {f g : List Byte → α}
+    (h : ∀ b : FixedBytes m, f b.toList = g b.toList) :
+    ProbComp.eval (f <$> FixedBytes.sampleList m) =
+      ProbComp.eval (g <$> FixedBytes.sampleList m) := by
+  simp only [FixedBytes.sampleList, ProbComp.eval_map, PMF.map_comp]
+  congr 1
+  funext b
+  exact h b
+
 /-- Statistical closeness of `P384.randomScalarP384` on `p384NominalGroup.sampleSeed` to
 `some <$> p384NominalGroup.sampleScalar` within `2 ^ (-192)` ([ConnollyBarnes2026],
 Section 3.1.1). -/
@@ -133,13 +140,19 @@ theorem closeTo_randomScalarP384 :
     CloseTo (ProbComp.eval (p384NominalGroup.randomScalar <$> p384NominalGroup.sampleSeed))
       (ProbComp.eval (some <$> p384NominalGroup.sampleScalar))
       (((2 : ℝ≥0) ^ 192)⁻¹ : ℝ≥0) := by
-  refine closeTo_oneChunkRejection (m := 48) (n := P384.p384N) P384.p384N_prime.one_lt
-    P384.p384N_lt_two_pow_384.le (fun b => by
-      simp only [p384NominalGroup, P384.randomScalarP384, FixedBytes.length_toList,
-        beq_self_eq_true, ↓reduceIte, tryScalarChunk]) ?_
+  have heq : ProbComp.eval (p384NominalGroup.randomScalar <$> p384NominalGroup.sampleSeed) =
+      ProbComp.eval (rejectSample 1 48 P384.p384N <$> FixedBytes.sampleList (1 * 48)) := by
+    rw [one_mul]
+    exact eval_map_sampleList_congr fun b => by
+      simp only [p384NominalGroup, rejectSample_one_apply (FixedBytes.length_toList b),
+        P384.randomScalarP384, FixedBytes.length_toList, beq_self_eq_true, ↓reduceIte,
+        tryScalarChunk]
+  rw [heq]
+  refine closeTo_rejectSample (k := 1) (m := 48) P384.p384N_prime.one_lt
+    P384.p384N_lt_two_pow_384.le ?_
   have hpow : (256 : ℕ) ^ 48 = 2 ^ 384 := by
     rw [show (384 : ℕ) = 8 * 48 from rfl, Nat.pow_mul]
-  rw [hpow]
+  rw [pow_one, hpow]
   have hlt := P384.randomScalarP384_failure_prob_lt
   rw [P384.randomScalarP384_pmf_none] at hlt
   exact le_of_lt hlt
@@ -166,9 +179,11 @@ point `(x, y) ∈ P384Subgroup` from a 384-bit big-endian `x`-coordinate. -/
       change (P384.decodeSubgroup () w).isSome = true
       rw [his]
       exact liftXCoordRaw_isOnShortWeierstrassRaw h)
-    (fun _ P z h =>
-      liftXCoordRaw_complete_shortWeierstrass P384.p384P_mod_four P384.p384P_lt_two_pow_384.le
-        P384.natCast_p384ANat.symm rfl (inferInstance : P384.p384Curve.IsElliptic) P z h)
+    (fun _ P z h => by
+      have _ : (⟨0, 0, 0, P384.p384A, P384.p384B⟩ : WeierstrassCurve Fp384).IsElliptic :=
+        inferInstanceAs P384.p384Curve.IsElliptic
+      exact liftXCoordRaw_complete_shortWeierstrass (b := P384.p384B) P384.p384P_mod_four
+        P384.p384P_lt_two_pow_384.le P384.natCast_p384ANat.symm rfl P z h)
     (fun _ Q z h =>
       liftXCoordRaw_sound_shortWeierstrass P384.p384P_lt_two_pow_384.le Q z h)
 

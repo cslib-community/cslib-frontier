@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassSEC1
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.EncodedGapDH
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Crypto.Primitives.ByteString.Uniform
-import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -26,17 +25,17 @@ This module provides curve-independent building blocks shared by the concrete NI
 NIST P-384 `NominalGroup` and `EncodedGapDH` adapters ([ConnollyBarnes2026], Section 3.1.1;
 [ConnollyBarnesGrubbs2026], PR `#130` Sections 4.2 and 6.1.3):
 
-* **Computable uniform byte and nonzero-scalar sampling**: `sampleFixedBytesComp`,
-  `sampleFixedBytes`, and `sampleNonzeroZMod` (avoiding `Fintype` enumeration on 256/384-bit
-  `ZMod` moduli).
-* **Rejection-sampling statistical-distance bounds**: `tryScalarChunk` (single-chunk big-endian
-  rejection sampling, used by P-384) and `rejectSample4` (four-chunk big-endian rejection sampling,
-  used by P-256), with exact failure probabilities and `CloseTo` closeness to
-  `some <$> sampleNonzeroZMod`.
-* **Cofactor-1 Hasse characterization and strict uncompressed SEC 1 decoding**:
-  `natCard_eq_of_hasse_cofactor_one`, `mem_zmultiples_of_natCard_eq`, `smul_ne_zero_of_prime`, and
-  `deserializeUncompressedSubgroup` for prime-order short-Weierstrass curves wired directly into
-  `NominalGroup` with `validElem := (· ≠ 0)` and `NominalGroup.Lawful.of_mulAction`.
+* **Computable uniform nonzero-scalar sampling**: `sampleNonzeroZMod` (avoiding `Fintype`
+  enumeration on 256/384-bit `ZMod` moduli), complementing `FixedBytes.sample` /
+  `FixedBytes.sampleList` in `CslibFrontier.Crypto.Primitives.ByteString.Uniform`.
+* **Unified `k`-chunk big-endian rejection sampling**: `tryScalarChunk`, `rejectSampleChunks`, and
+  `rejectSample k m n` (instantiated at `k = 1, m = 48` for P-384 and `k = 4, m = 32` for P-256),
+  with exact failure probability `((256 ^ m - (n - 1)) / 256 ^ m) ^ k` (`rejectSample_pmf_none`)
+  and `CloseTo` closeness to `some <$> sampleNonzeroZMod n` (`closeTo_rejectSample`).
+* **Strict uncompressed SEC 1 subgroup decoding and prime-order lawfulness**:
+  `deserializeUncompressedSubgroup` and `lawful_primeOrderNominalGroup` for prime-order
+  short-Weierstrass curves wired directly into `NominalGroup` with `validElem := (· ≠ 0)` and
+  `NominalGroup.Lawful.of_mulAction`.
 * **Polymorphic polynomial-time `x`-coordinate lifting**: `liftXCoordRaw` together with
   `computableInPolyTime_liftXCoordRaw`, `liftXCoordRaw_isOnShortWeierstrassRaw`,
   `liftXCoordRaw_complete_shortWeierstrass`, and `liftXCoordRaw_sound_shortWeierstrass` for
@@ -44,13 +43,12 @@ NIST P-384 `NominalGroup` and `EncodedGapDH` adapters ([ConnollyBarnes2026], Sec
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.sampleFixedBytesComp`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.sampleFixedBytes`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.sampleNonzeroZMod`: computable uniform byte
-  and nonzero `ZMod` samplers.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.sampleNonzeroZMod`: computable uniform
+  nonzero `ZMod` sampler.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.tryScalarChunk`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSample4`: single-chunk and four-chunk
-  big-endian rejection-sampling scalar derivation ([ConnollyBarnes2026], Section 3.1.1).
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSampleChunks`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSample`: `k`-chunk big-endian
+  rejection-sampling scalar derivation ([ConnollyBarnes2026], Section 3.1.1).
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.deserializeUncompressedSubgroup`: strict
   uncompressed SEC 1 non-identity decoder into a cofactor-1 subgroup.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.liftXCoordRaw`: polymorphic polynomial-time
@@ -58,20 +56,14 @@ NIST P-384 `NominalGroup` and `EncodedGapDH` adapters ([ConnollyBarnes2026], Sec
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.eval_sampleFixedBytes`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mem_support_sampleNonzeroZMod_iff`:
-  exact distribution and support laws for byte and nonzero-scalar sampling.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_oneChunkRejection`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSample4_pmf_none`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_rejectSample4`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.ratio_lt_inv_two_pow`: exact rejection
-  probability and `CloseTo` closeness to uniform nonzero scalars.
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.natCard_eq_of_hasse_cofactor_one`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mem_zmultiples_of_natCard_eq`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.smul_ne_zero_of_prime`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.lawful_primeOrderNominalGroup`: Hasse
-  cofactor-1 characterization, nonzero prime-order scalar action, and `NominalGroup.Lawful`
-  builder.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mem_support_sampleNonzeroZMod_iff`:
+  exact support law for nonzero-scalar sampling.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.rejectSample_pmf_none`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.closeTo_rejectSample`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.ratio_lt_inv_two_pow`: exact `k`-chunk
+  rejection probability and `CloseTo` closeness to uniform nonzero scalars.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.lawful_primeOrderNominalGroup`:
+  `NominalGroup.Lawful` builder for prime-order additive groups.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.computableInPolyTime_liftXCoordRaw`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.liftXCoordRaw_isOnShortWeierstrassRaw`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.liftXCoordRaw_complete_shortWeierstrass`,
@@ -95,77 +87,25 @@ open Cslib Cslib.Crypto Cslib.Crypto.ShortWeierstrassRaw Cslib.Crypto.ShortWeier
 open Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### Computable Uniform Byte and Nonzero-Scalar Samplers -/
-
-/-- Computable uniform sampler for fixed-length byte arrays `FixedBytes m`, built recursively from
-`ProbComp.unifFin 255`. -/
-@[expose] def sampleFixedBytesComp : (m : ℕ) → ProbComp (FixedBytes m)
-  | 0 => pure Fin.elim0
-  | m + 1 => do
-    let b ← ProbComp.unifFin 255
-    let rest ← sampleFixedBytesComp m
-    return Fin.cons b rest
-
-/-- Computable uniform sampler for `m`-byte lists. -/
-@[expose] def sampleFixedBytes (m : ℕ) : ProbComp (List Byte) :=
-  FixedBytes.toList <$> sampleFixedBytesComp m
-
-/-- `sampleFixedBytesComp m` denotes the exact uniform distribution on `FixedBytes m`. -/
-theorem eval_sampleFixedBytesComp (m : ℕ) :
-    ProbComp.eval (sampleFixedBytesComp m) = PMF.uniformOfFintype (FixedBytes m) := by
-  induction m with
-  | zero =>
-    ext x
-    have hx : x = Fin.elim0 := Subsingleton.elim x Fin.elim0
-    subst hx
-    simp [sampleFixedBytesComp]
-  | succ m ih =>
-    ext x
-    simp only [sampleFixedBytesComp, ProbComp.eval_bind, ProbComp.eval_unifFin, ih,
-      PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, FixedBytes.card]
-    rw [tsum_eq_single (x 0)]
-    · rw [tsum_eq_single (Fin.tail x)]
-      · have h256 : ((256 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by decide)
-        have htop : ((256 : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-        have hpow : 2 ^ (8 * (m + 1)) = 256 * 2 ^ (8 * m) := by
-          rw [mul_add, mul_one, pow_add, mul_comm]
-          rfl
-        simp only [Fin.cons_self_tail, ProbComp.eval_pure, PMF.pure_apply_self, mul_one,
-          show (255 + 1 : ℕ) = 256 from rfl, hpow, Nat.cast_mul,
-          ENNReal.mul_inv (Or.inl h256) (Or.inl htop)]
-      · intro r hr
-        have hne : x ≠ Fin.cons (x 0) r := fun heq => hr (by
-          have := congrArg Fin.tail heq
-          simpa only [Fin.tail_cons] using this.symm)
-        simp [hne]
-    · intro b hb
-      rw [tsum_eq_zero_iff.mpr fun r => ?_, mul_zero]
-      have hne : x ≠ Fin.cons b r := fun heq => hb (by
-        have := congrArg (fun f => f 0) heq
-        simpa only [Fin.cons_zero] using this.symm)
-      simp [hne]
-
-/-- `sampleFixedBytes m` denotes `FixedBytes.toList` applied to uniform `FixedBytes m`. -/
-theorem eval_sampleFixedBytes (m : ℕ) :
-    ProbComp.eval (sampleFixedBytes m) =
-      (PMF.uniformOfFintype (FixedBytes m)).map FixedBytes.toList := by
-  rw [sampleFixedBytes, ProbComp.eval_map, eval_sampleFixedBytesComp]
+/-! ### Computable Uniform Nonzero-Scalar Sampler -/
 
 /-- Computable uniform sampler for nonzero scalars in `ZMod n` (`1 ≤ k < n`), built directly from
 `ProbComp.unifFin (n - 2)` so large moduli never enumerate `ZMod.fintype`. -/
-@[expose] def sampleNonzeroZMod (n : ℕ) (_hn : 1 < n) : ProbComp (ZMod n) :=
+@[expose] def sampleNonzeroZMod (n : ℕ) : ProbComp (ZMod n) :=
   (fun i : Fin (n - 2 + 1) => ((i.val + 1 : ℕ) : ZMod n)) <$> ProbComp.unifFin (n - 2)
 
 private theorem natCast_succ_ne_zero {n : ℕ} {i : Fin (n - 2 + 1)} (hn : 1 < n) :
     ((i.val + 1 : ℕ) : ZMod n) ≠ 0 := by
+  have _ : NeZero n := ⟨by omega⟩
   intro hz
   have hval := congrArg ZMod.val hz
   rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hval
   omega
 
-private theorem eval_sampleNonzeroZMod_apply (n : ℕ) [NeZero n] (hn : 1 < n) (k : ZMod n) :
-    ProbComp.eval (sampleNonzeroZMod n hn) k =
+private theorem eval_sampleNonzeroZMod_apply {n : ℕ} (hn : 1 < n) (k : ZMod n) :
+    ProbComp.eval (sampleNonzeroZMod n) k =
       if k = 0 then 0 else ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have _ : NeZero n := ⟨by omega⟩
   simp only [sampleNonzeroZMod, ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply,
     PMF.uniformOfFintype_apply, Fintype.card_fin]
   split_ifs with hk
@@ -186,15 +126,16 @@ private theorem eval_sampleNonzeroZMod_apply (n : ℕ) [NeZero n] (hn : 1 < n) (
       dsimp only [i₀]
       omega
 
-/-- The support of `sampleNonzeroZMod n hn` consists of all nonzero elements of `ZMod n`. -/
-theorem mem_support_sampleNonzeroZMod_iff (n : ℕ) [NeZero n] (hn : 1 < n) (k : ZMod n) :
-    k ∈ (ProbComp.eval (sampleNonzeroZMod n hn)).support ↔ k ≠ 0 := by
-  rw [PMF.mem_support_iff, eval_sampleNonzeroZMod_apply]
+/-- The support of `sampleNonzeroZMod n` consists of all nonzero elements of `ZMod n`
+(for `1 < n`). -/
+theorem mem_support_sampleNonzeroZMod_iff {n : ℕ} (hn : 1 < n) (k : ZMod n) :
+    k ∈ (ProbComp.eval (sampleNonzeroZMod n)).support ↔ k ≠ 0 := by
+  rw [PMF.mem_support_iff, eval_sampleNonzeroZMod_apply hn]
   split_ifs with hk
   · simp [hk]
   · refine ⟨fun _ => hk, fun _ => ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)⟩
 
-/-! ### Big-Endian Rejection Sampling and `CloseTo` Bounds -/
+/-! ### Unified `k`-Chunk Big-Endian Rejection Sampling and `CloseTo` Bounds -/
 
 /-- Parse a byte chunk as a big-endian scalar in `ZMod n`, accepting iff `0 < os2ip chunk < n`. -/
 @[expose] def tryScalarChunk (n : ℕ) (chunk : List Byte) : Option (ZMod n) :=
@@ -207,6 +148,7 @@ theorem tryScalarChunk_ne_zero {n : ℕ} {chunk : List Byte} {k : ZMod n}
   dsimp only [tryScalarChunk] at h
   split_ifs at h with hr
   cases h
+  have _ : NeZero n := ⟨by omega⟩
   intro hz
   have hval := congrArg ZMod.val hz
   rw [ZMod.val_natCast_of_lt hr.2, ZMod.val_zero] at hval
@@ -218,10 +160,12 @@ theorem tryScalarChunk_ne_zero {n : ℕ} {chunk : List Byte} {k : ZMod n}
   dsimp only [tryScalarChunk]
   split_ifs with hr <;> simp <;> omega
 
-/-- Exact fiber characterization of `tryScalarChunk n` on `m`-byte fixed arrays (`n ≤ 256 ^ m`). -/
-theorem tryScalarChunk_fixedBytes_eq_some_iff {m n : ℕ} [NeZero n] (hle : n ≤ 256 ^ m)
+/-- Exact fiber characterization of `tryScalarChunk n` on `m`-byte fixed arrays (`1 < n ≤ 256 ^ m`).
+-/
+theorem tryScalarChunk_fixedBytes_eq_some_iff {m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m)
     (b : FixedBytes m) (k : ZMod n) :
     tryScalarChunk n b.toList = some k ↔ k ≠ 0 ∧ b = natToFixedBytesBE m k.val := by
+  have _ : NeZero n := ⟨by omega⟩
   constructor
   · intro h
     have hk := tryScalarChunk_ne_zero h
@@ -245,7 +189,7 @@ theorem tryScalarChunk_fixedBytes_eq_some_iff {m n : ℕ} [NeZero n] (hle : n �
 private theorem two_pow_eight_mul_eq (m : ℕ) : 2 ^ (8 * m) = 256 ^ m := by
   rw [Nat.pow_mul]
 
-private theorem pmf_tryScalarChunk_some {m n : ℕ} [NeZero n] (hle : n ≤ 256 ^ m) (k : ZMod n) :
+private theorem pmf_tryScalarChunk_some {m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m) (k : ZMod n) :
     ((PMF.uniformOfFintype (FixedBytes m)).map (fun b => tryScalarChunk n b.toList)) (some k) =
       if k = 0 then 0 else ((256 ^ m : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
@@ -258,13 +202,13 @@ private theorem pmf_tryScalarChunk_some {m n : ℕ} [NeZero n] (hle : n ≤ 256 
     exact absurd rfl (tryScalarChunk_ne_zero h.symm)
   · rw [tsum_eq_single (natToFixedBytesBE m k.val)]
     · have hself : some k = tryScalarChunk n (natToFixedBytesBE m k.val).toList :=
-        ((tryScalarChunk_fixedBytes_eq_some_iff hle _ k).mpr ⟨hk, rfl⟩).symm
+        ((tryScalarChunk_fixedBytes_eq_some_iff hn hle _ k).mpr ⟨hk, rfl⟩).symm
       simp only [hself, ↓reduceIte, PMF.uniformOfFintype_apply, FixedBytes.card,
         two_pow_eight_mul_eq]
     · intro b hb
       simp only [ite_eq_right_iff]
       intro h
-      exact absurd ((tryScalarChunk_fixedBytes_eq_some_iff hle b k).mp h.symm).2 hb
+      exact absurd ((tryScalarChunk_fixedBytes_eq_some_iff hn hle b k).mp h.symm).2 hb
 
 private theorem pmf_tryScalarChunk_none {m n : ℕ} (hle : n ≤ 256 ^ m) :
     ((PMF.uniformOfFintype (FixedBytes m)).map (fun b => tryScalarChunk n b.toList)) none =
@@ -281,108 +225,55 @@ private theorem pmf_tryScalarChunk_none {m n : ℕ} (hle : n ≤ 256 ^ m) :
   simp only [hunif, eq_comm (a := (none : Option (ZMod n)))]
   rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv, hcard]
 
-private theorem closeTo_of_le_some_and_none {n : ℕ} [NeZero n] (hn : 1 < n)
-    {μ : PMF (Option (ZMod n))} {ε : ℝ≥0}
-    (h0 : μ (some 0) = 0)
-    (hk : ∀ k : ZMod n, k ≠ 0 → μ (some k) ≤ ((n - 1 : ℕ) : ℝ≥0∞)⁻¹)
-    (hnone : μ none ≤ ε) :
-    CloseTo μ (ProbComp.eval (some <$> sampleNonzeroZMod n hn)) ε := by
-  have hle : ∀ a : Option (ZMod n), a ∉ ({none} : Set (Option (ZMod n))) →
-      μ a ≤ ProbComp.eval (some <$> sampleNonzeroZMod n hn) a := by
-    intro a ha
-    cases a with
-    | none => exact absurd rfl ha
-    | some k =>
-      have hmap : ProbComp.eval (some <$> sampleNonzeroZMod n hn) (some k) =
-          ProbComp.eval (sampleNonzeroZMod n hn) k := by
-        rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_single k]
-        · simp
-        · intro x hx
-          simp [Ne.symm hx]
-      rw [hmap, eval_sampleNonzeroZMod_apply]
-      split_ifs with hz
-      · subst hz
-        rw [h0]
-      · exact hk k hz
-  have hc := CloseTo.of_le_off_event (μ := μ)
-    (ν := ProbComp.eval (some <$> sampleNonzeroZMod n hn)) {none} hle
-  have hmeas : μ.toOuterMeasure {none} = μ none := by simp
-  rw [hmeas] at hc
-  exact hc.mono hnone
+/-- Recursive `k`-chunk big-endian rejection sampling over consecutive `m`-byte slices (without
+top-level length check; see `rejectSample`). -/
+@[expose] def rejectSampleChunks (k m n : ℕ) (seed : List Byte) : Option (ZMod n) :=
+  match k with
+  | 0 => none
+  | k + 1 =>
+    (tryScalarChunk n (seed.take m)).orElse fun _ => rejectSampleChunks k m n (seed.drop m)
 
-/-- Single-chunk big-endian rejection sampling on `m`-byte seeds is statistically close to
-`some <$> sampleNonzeroZMod n hn` within any `ε ≥ (256 ^ m - (n - 1)) / 256 ^ m`. -/
-theorem closeTo_oneChunkRejection {m n : ℕ} [NeZero n] (hn : 1 < n) (hle : n ≤ 256 ^ m)
-    {f : List Byte → Option (ZMod n)}
-    (hf : ∀ b : FixedBytes m, f b.toList = tryScalarChunk n b.toList)
-    {ε : ℝ≥0} (hε : ((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0) ≤ ε) :
-    CloseTo (ProbComp.eval (f <$> sampleFixedBytes m))
-      (ProbComp.eval (some <$> sampleNonzeroZMod n hn)) ε := by
-  have heq : ProbComp.eval (f <$> sampleFixedBytes m) =
-      (PMF.uniformOfFintype (FixedBytes m)).map (fun b => tryScalarChunk n b.toList) := by
-    rw [ProbComp.eval_map, eval_sampleFixedBytes, PMF.map_comp]
-    congr 1
-    funext b
-    exact hf b
-  rw [heq]
-  refine closeTo_of_le_some_and_none hn ?_ ?_ ?_
-  · simp [pmf_tryScalarChunk_some hle 0]
-  · intro k hk
-    rw [pmf_tryScalarChunk_some hle k, ite_eq_right_iff.mpr (fun h => absurd h hk)]
-    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (by omega))
-  · rw [pmf_tryScalarChunk_none hle]
-    have hcoe : ((256 ^ m - (n - 1) : ℕ) : ℝ≥0∞) / ((256 ^ m : ℕ) : ℝ≥0∞) =
-        (((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0) : ℝ≥0) := by
-      simp
-    rw [hcoe]
-    exact ENNReal.coe_le_coe.mpr hε
+/-- `k`-chunk big-endian rejection sampling from a `k * m`-byte seed into `ZMod n \ {0}`
+([ConnollyBarnes2026], Section 3.1.1: `k = 1, m = 48` for P-384; `k = 4, m = 32` for P-256).
+Tries the `k` consecutive `m`-byte chunks in order and returns the first scalar in `1 .. n - 1`,
+or `none` if all `k` fail or the seed length is not `k * m`. -/
+@[expose] def rejectSample (k m n : ℕ) (seed : List Byte) : Option (ZMod n) :=
+  if seed.length == k * m then rejectSampleChunks k m n seed else none
 
-/-- Four-chunk big-endian rejection sampling from a `4 * m`-byte seed into `ZMod n \ {0}`
-([ConnollyBarnes2026], Section 3.1.1 for P-256 with `m = 32`). Tries the four consecutive
-`m`-byte chunks in order and returns the first scalar in `1 .. n - 1`, or `none` if all four
-fail or the seed length is not `4 * m`. -/
-@[expose] def rejectSample4 (m n : ℕ) (seed : List Byte) : Option (ZMod n) :=
-  if seed.length == 4 * m then
-    (tryScalarChunk n (seed.take m)).orElse fun _ =>
-      (tryScalarChunk n ((seed.drop m).take m)).orElse fun _ =>
-        (tryScalarChunk n ((seed.drop (2 * m)).take m)).orElse fun _ =>
-          tryScalarChunk n (seed.drop (3 * m))
-  else none
-
-/-- Every scalar returned by `rejectSample4 m n` is nonzero in `ZMod n`. -/
-theorem rejectSample4_ne_zero {m n : ℕ} {seed : List Byte} {k : ZMod n}
-    (h : rejectSample4 m n seed = some k) : k ≠ 0 := by
-  dsimp only [rejectSample4] at h
-  split_ifs at h
-  cases h0 : tryScalarChunk n (seed.take m) with
-  | some a =>
-    rw [h0] at h
-    cases h
-    exact tryScalarChunk_ne_zero h0
-  | none =>
-    rw [h0] at h
-    cases h1 : tryScalarChunk n ((seed.drop m).take m) with
+private theorem rejectSampleChunks_ne_zero : ∀ {k m n : ℕ} {seed : List Byte} {x : ZMod n},
+    rejectSampleChunks k m n seed = some x → x ≠ 0
+  | 0, _, _, _, _, h => by cases h
+  | k + 1, m, n, seed, x, h => by
+    dsimp only [rejectSampleChunks] at h
+    cases h0 : tryScalarChunk n (seed.take m) with
     | some a =>
-      rw [h1] at h
+      rw [h0] at h
       cases h
-      exact tryScalarChunk_ne_zero h1
+      exact tryScalarChunk_ne_zero h0
     | none =>
-      rw [h1] at h
-      cases h2 : tryScalarChunk n ((seed.drop (2 * m)).take m) with
-      | some a =>
-        rw [h2] at h
-        cases h
-        exact tryScalarChunk_ne_zero h2
-      | none =>
-        rw [h2] at h
-        exact tryScalarChunk_ne_zero h
+      rw [h0] at h
+      exact rejectSampleChunks_ne_zero h
 
-/-- `rejectSample4 m n` accepts only seeds of exact length `4 * m`. -/
-theorem length_of_rejectSample4_eq_some {m n : ℕ} {seed : List Byte} {k : ZMod n}
-    (h : rejectSample4 m n seed = some k) : seed.length = 4 * m := by
-  dsimp only [rejectSample4] at h
+/-- Every scalar returned by `rejectSample k m n` is nonzero in `ZMod n`. -/
+theorem rejectSample_ne_zero {k m n : ℕ} {seed : List Byte} {x : ZMod n}
+    (h : rejectSample k m n seed = some x) : x ≠ 0 := by
+  dsimp only [rejectSample] at h
+  split_ifs at h
+  exact rejectSampleChunks_ne_zero h
+
+/-- `rejectSample k m n` accepts only seeds of exact length `k * m`. -/
+theorem length_of_rejectSample_eq_some {k m n : ℕ} {seed : List Byte} {x : ZMod n}
+    (h : rejectSample k m n seed = some x) : seed.length = k * m := by
+  dsimp only [rejectSample] at h
   split_ifs at h with hlen
   exact beq_iff_eq.mp hlen
+
+/-- Single-chunk `rejectSample 1 m n` agrees with `tryScalarChunk n` on `m`-byte seeds. -/
+theorem rejectSample_one_apply {m n : ℕ} {seed : List Byte} (hlen : seed.length = m) :
+    rejectSample 1 m n seed = tryScalarChunk n seed := by
+  simp only [rejectSample, one_mul, hlen, beq_self_eq_true, ↓reduceIte, rejectSampleChunks,
+    List.take_of_length_le hlen.le]
+  cases tryScalarChunk n seed <;> rfl
 
 private noncomputable def orElsePMF {α : Type*} (μ ν : PMF (Option α)) : PMF (Option α) :=
   μ.bind fun a => ν.map fun b => a.orElse fun _ => b
@@ -425,106 +316,92 @@ private theorem orElsePMF_some {α : Type*} (μ ν : PMF (Option α)) (x : α) :
     · simp only [h0, ↓reduceIte]
     · simp only [h0, ↓reduceIte, h1 a h0 ha]
 
-private theorem split4Equiv_right_inv (m : ℕ)
-    (q : FixedBytes m × FixedBytes m × FixedBytes m × FixedBytes m) :
-    let inv : Fin (4 * m) → Byte := fun i =>
-      if h0 : i.val < m then q.1 ⟨i.val, h0⟩
-      else if h1 : i.val < 2 * m then q.2.1 ⟨i.val - m, by omega⟩
-      else if h2 : i.val < 3 * m then q.2.2.1 ⟨i.val - 2 * m, by omega⟩
-      else q.2.2.2 ⟨i.val - 3 * m, by omega⟩
-    (fun i : Fin m => inv ⟨i.val, by omega⟩,
-     fun i : Fin m => inv ⟨m + i.val, by omega⟩,
-     fun i : Fin m => inv ⟨2 * m + i.val, by omega⟩,
-     fun i : Fin m => inv ⟨3 * m + i.val, by omega⟩) = q := by
-  intro inv
-  rcases q with ⟨q0, q1, q2, q3⟩
-  refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_))
-  · funext i
-    simp [inv, i.isLt]
-  · funext i
-    have h1 : ¬(m + i.val < m) := by omega
-    have h2 : m + i.val < 2 * m := by omega
-    simp only [inv, h1, ↓reduceDIte, h2]
-    congr 1
-    ext
-    dsimp
-    omega
-  · funext i
-    have h1 : ¬(2 * m + i.val < m) := by omega
-    have h2 : ¬(2 * m + i.val < 2 * m) := by omega
-    have h3 : 2 * m + i.val < 3 * m := by omega
-    simp only [inv, h1, h2, ↓reduceDIte, h3]
-    congr 1
-    ext
-    dsimp
-    omega
-  · funext i
-    have h1 : ¬(3 * m + i.val < m) := by omega
-    have h2 : ¬(3 * m + i.val < 2 * m) := by omega
-    have h3 : ¬(3 * m + i.val < 3 * m) := by omega
-    simp only [inv, h1, h2, h3, ↓reduceDIte]
-    congr 1
-    ext
-    dsimp
-    omega
-
-private def split4Equiv (m : ℕ) :
-    FixedBytes (4 * m) ≃ FixedBytes m × FixedBytes m × FixedBytes m × FixedBytes m where
-  toFun b :=
-    (fun i => b ⟨i.val, by omega⟩,
-     fun i => b ⟨m + i.val, by omega⟩,
-     fun i => b ⟨2 * m + i.val, by omega⟩,
-     fun i => b ⟨3 * m + i.val, by omega⟩)
-  invFun q := fun i =>
-    if h0 : i.val < m then q.1 ⟨i.val, h0⟩
-    else if h1 : i.val < 2 * m then q.2.1 ⟨i.val - m, by omega⟩
-    else if h2 : i.val < 3 * m then q.2.2.1 ⟨i.val - 2 * m, by omega⟩
-    else q.2.2.2 ⟨i.val - 3 * m, by omega⟩
+private def splitHeadEquiv (k m : ℕ) :
+    FixedBytes ((k + 1) * m) ≃ FixedBytes m × FixedBytes (k * m) where
+  toFun b := (fun i => b ⟨i.val, by nlinarith [i.isLt]⟩,
+    fun i => b ⟨m + i.val, by nlinarith [i.isLt]⟩)
+  invFun q i := if h : i.val < m then q.1 ⟨i.val, h⟩ else q.2 ⟨i.val - m, by
+    have hi : i.val < k * m + m := (Nat.succ_mul k m) ▸ i.isLt
+    omega⟩
   left_inv b := by
     funext i
     dsimp only
-    split_ifs <;> congr 1 <;> ext <;> dsimp <;> omega
-  right_inv := split4Equiv_right_inv m
+    split_ifs
+    · rfl
+    · congr 1
+      ext
+      dsimp
+      omega
+  right_inv := by
+    rintro ⟨q₁, q₂⟩
+    refine Prod.ext (funext fun i => by simp [i.isLt]) (funext fun i => ?_)
+    have hnot : ¬(m + i.val < m) := by omega
+    simp only [hnot, ↓reduceDIte]
+    congr 1
+    ext
+    dsimp
+    omega
 
-private theorem split4_chunks (m : ℕ) (b : FixedBytes (4 * m)) :
-    b.toList.take m = (split4Equiv m b).1.toList ∧
-    (b.toList.drop m).take m = (split4Equiv m b).2.1.toList ∧
-    (b.toList.drop (2 * m)).take m = (split4Equiv m b).2.2.1.toList ∧
-    b.toList.drop (3 * m) = (split4Equiv m b).2.2.2.toList := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · apply List.ext_getElem (by simp; omega)
-    intro i hi _
-    simp [FixedBytes.toList, split4Equiv]
-  · apply List.ext_getElem (by simp; omega)
-    intro i hi _
-    simp [FixedBytes.toList, split4Equiv]
-  · apply List.ext_getElem (by simp; omega)
-    intro i hi _
-    simp [FixedBytes.toList, split4Equiv]
-  · apply List.ext_getElem (by simp; omega)
-    intro i hi _
-    simp [FixedBytes.toList, split4Equiv]
+private theorem splitHead_chunks (k m : ℕ) (b : FixedBytes ((k + 1) * m)) :
+    b.toList.take m = (splitHeadEquiv k m b).1.toList ∧
+      b.toList.drop m = (splitHeadEquiv k m b).2.toList := by
+  refine ⟨List.ext_getElem
+      (by
+        simp only [List.length_take, FixedBytes.length_toList, inf_eq_left]
+        rw [Nat.succ_mul]
+        omega)
+      fun i hi _ => ?_,
+    List.ext_getElem
+      (by
+        simp only [List.length_drop, FixedBytes.length_toList]
+        rw [Nat.succ_mul]
+        omega)
+      fun i hi _ => ?_⟩
+  · simp [FixedBytes.toList, splitHeadEquiv]
+  · simp [FixedBytes.toList, splitHeadEquiv]
 
-private theorem eval_rejectSample4_eq_orElse (m n : ℕ) :
-    let μ₁ := (PMF.uniformOfFintype (FixedBytes m)).map (fun b => tryScalarChunk n b.toList)
-    ProbComp.eval (rejectSample4 m n <$> sampleFixedBytes (4 * m)) =
-      orElsePMF μ₁ (orElsePMF μ₁ (orElsePMF μ₁ μ₁)) := by
-  intro μ₁
-  rw [ProbComp.eval_map, eval_sampleFixedBytes, PMF.map_comp]
-  simp only [orElsePMF, μ₁, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-  relabel_uniform (split4Equiv m) with b
-  obtain ⟨h0, h1, h2, h3⟩ := split4_chunks m b
-  simp only [rejectSample4, FixedBytes.length_toList, beq_self_eq_true, ↓reduceIte, h0, h1, h2, h3]
+private noncomputable def iterOrElsePMF {α : Type*} (μ : PMF (Option α)) : ℕ → PMF (Option α)
+  | 0 => PMF.pure none
+  | k + 1 => orElsePMF μ (iterOrElsePMF μ k)
 
-/-- Exact rejection probability of four-chunk rejection sampling `rejectSample4 m n` on a uniform
-`4 * m`-byte seed: `((256 ^ m - (n - 1)) / 256 ^ m) ^ 4`. -/
-theorem rejectSample4_pmf_none {m n : ℕ} (hle : n ≤ 256 ^ m) :
-    ((ProbComp.eval (rejectSample4 m n <$> sampleFixedBytes (4 * m))) none).toNNReal =
-      (((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)) ^ 4 := by
-  rw [eval_rejectSample4_eq_orElse, orElsePMF_none, orElsePMF_none, orElsePMF_none,
-    pmf_tryScalarChunk_none hle]
+private theorem eval_rejectSample_eq_iter (k m n : ℕ) :
+    ProbComp.eval (rejectSample k m n <$> FixedBytes.sampleList (k * m)) =
+      iterOrElsePMF
+        ((PMF.uniformOfFintype (FixedBytes m)).map fun b => tryScalarChunk n b.toList) k := by
+  set μ₁ := (PMF.uniformOfFintype (FixedBytes m)).map fun b => tryScalarChunk n b.toList
+  have hchunks : ∀ k : ℕ,
+      (PMF.uniformOfFintype (FixedBytes (k * m))).map (fun b => rejectSampleChunks k m n b.toList) =
+        iterOrElsePMF μ₁ k := by
+    intro k
+    induction k with
+    | zero =>
+      ext x
+      simp [iterOrElsePMF, rejectSampleChunks, PMF.map_apply, PMF.uniformOfFintype_apply]
+    | succ k ih =>
+      dsimp only [iterOrElsePMF]
+      rw [← ih]
+      simp only [orElsePMF, μ₁, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+      relabel_uniform (splitHeadEquiv k m) with b
+      obtain ⟨htake, hdrop⟩ := splitHead_chunks k m b
+      simp only [rejectSampleChunks, htake, hdrop]
+  rw [ProbComp.eval_map, FixedBytes.eval_sampleList, PMF.map_comp, ← hchunks k]
+  congr 1
+  funext b
+  simp only [Function.comp_apply, rejectSample, FixedBytes.length_toList, beq_self_eq_true,
+    ↓reduceIte]
+
+private theorem iterOrElsePMF_none {α : Type*} (μ : PMF (Option α)) :
+    ∀ k : ℕ, iterOrElsePMF μ k none = (μ none) ^ k
+  | 0 => by simp [iterOrElsePMF]
+  | k + 1 => by rw [iterOrElsePMF, orElsePMF_none, iterOrElsePMF_none μ k, pow_succ']
+
+/-- Exact rejection probability of `k`-chunk rejection sampling `rejectSample k m n` on a uniform
+`k * m`-byte seed: `((256 ^ m - (n - 1)) / 256 ^ m) ^ k`. -/
+theorem rejectSample_pmf_none {k m n : ℕ} (hle : n ≤ 256 ^ m) :
+    ((ProbComp.eval (rejectSample k m n <$> FixedBytes.sampleList (k * m))) none).toNNReal =
+      (((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)) ^ k := by
+  rw [eval_rejectSample_eq_iter, iterOrElsePMF_none, pmf_tryScalarChunk_none hle]
   ennreal_to_nnreal
-  ring
 
 /-- If `a < 2 ^ (b - k)` with `k ≤ b`, then `a / 2 ^ b < 2 ^ (-k)` in `ℝ≥0`. -/
 theorem ratio_lt_inv_two_pow {a b k : ℕ} (hk : k ≤ b) (hlt : a < 2 ^ (b - k)) :
@@ -535,120 +412,67 @@ theorem ratio_lt_inv_two_pow {a b k : ℕ} (hk : k ≤ b) (hlt : a < 2 ^ (b - k)
   rw [div_lt_iff₀ (by positivity), hb, inv_mul_cancel_left₀ (by positivity)]
   simpa only [Nat.cast_pow, Nat.cast_ofNat] using (Nat.cast_lt (α := ℝ≥0)).mpr hlt
 
-private theorem four_chunk_some_le_inv {m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m) :
-    let p : ℝ≥0∞ := ((256 ^ m : ℕ) : ℝ≥0∞)⁻¹
-    let q : ℝ≥0∞ := ((256 ^ m - (n - 1) : ℕ) : ℝ≥0∞) / ((256 ^ m : ℕ) : ℝ≥0∞)
-    p + q * (p + q * (p + q * p)) ≤ ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  intro p q
-  let pR : ℝ≥0 := ((256 ^ m : ℕ) : ℝ≥0)⁻¹
-  let qR : ℝ≥0 := ((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)
-  have hp : p = (pR : ℝ≥0∞) := by simp [p, pR]
-  have hq : q = (qR : ℝ≥0∞) := by simp [q, qR]
-  have hinv : ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ = ((((n - 1 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    have hn1 : ((n - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    rw [ENNReal.coe_inv hn1, ENNReal.coe_natCast]
-  rw [hp, hq, hinv, ← ENNReal.coe_mul, ← ENNReal.coe_add, ← ENNReal.coe_mul, ← ENNReal.coe_add,
-    ← ENNReal.coe_mul, ← ENNReal.coe_add, ENNReal.coe_le_coe]
-  have hposN : (0 : ℝ≥0) < ((n - 1 : ℕ) : ℝ≥0) := by exact_mod_cast (show 0 < n - 1 by omega)
-  have hposM : ((256 ^ m : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by positivity)
-  rw [← one_div, le_div_iff₀ hposN]
-  have hsum : ((n - 1 : ℕ) : ℝ≥0) * pR + qR = 1 := by
-    dsimp only [pR, qR]
-    rw [← div_eq_mul_inv, ← add_div, ← Nat.cast_add, Nat.add_sub_of_le (by omega),
-      div_self hposM]
-  have h1 : (pR + qR * (pR + qR * (pR + qR * pR))) * ((n - 1 : ℕ) : ℝ≥0) + qR ^ 4 =
-      (((n - 1 : ℕ) : ℝ≥0) * pR + qR) * (1 + qR + qR ^ 2 + qR ^ 3) -
-        (qR + qR ^ 2 + qR ^ 3) := by
-    have hmul : (pR + qR * (pR + qR * (pR + qR * pR))) * ((n - 1 : ℕ) : ℝ≥0) =
-        (((n - 1 : ℕ) : ℝ≥0) * pR) * (1 + qR + qR ^ 2 + qR ^ 3) := by ring
-    rw [hmul]
-    have hsplit : (((n - 1 : ℕ) : ℝ≥0) * pR + qR) * (1 + qR + qR ^ 2 + qR ^ 3) =
-        (((n - 1 : ℕ) : ℝ≥0) * pR) * (1 + qR + qR ^ 2 + qR ^ 3) +
-          qR ^ 4 + (qR + qR ^ 2 + qR ^ 3) := by ring
-    rw [hsplit, add_tsub_cancel_right]
-  have h2 : (pR + qR * (pR + qR * (pR + qR * pR))) * ((n - 1 : ℕ) : ℝ≥0) + qR ^ 4 = 1 := by
-    have : (((n - 1 : ℕ) : ℝ≥0) * pR + qR) * (1 + qR + qR ^ 2 + qR ^ 3) =
-        1 + (qR + qR ^ 2 + qR ^ 3) := by
-      rw [hsum, one_mul]
-      ring
-    rw [h1, this, add_tsub_cancel_right]
-  exact le_trans le_self_add h2.le
+private theorem closeTo_of_le_some_and_none {n : ℕ} (hn : 1 < n)
+    {μ : PMF (Option (ZMod n))} {ε : ℝ≥0} (h0 : μ (some 0) = 0)
+    (hk : ∀ k : ZMod n, k ≠ 0 → μ (some k) ≤ ((n - 1 : ℕ) : ℝ≥0∞)⁻¹) (hnone : μ none ≤ ε) :
+    CloseTo μ (ProbComp.eval (some <$> sampleNonzeroZMod n)) ε := by
+  have hc := CloseTo.of_le_off_event (μ := μ)
+    (ν := ProbComp.eval (some <$> sampleNonzeroZMod n)) {none} fun a ha => by
+      cases a with
+      | none => exact absurd rfl ha
+      | some k =>
+        rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_single k (fun _ hx => by simp [Ne.symm hx])]
+        simp only [↓reduceIte, eval_sampleNonzeroZMod_apply hn]
+        split_ifs with hz
+        · subst hz; rw [h0]
+        · exact hk k hz
+  rw [PMF.toOuterMeasure_apply_singleton] at hc
+  exact hc.mono hnone
 
-/-- Four-chunk big-endian rejection sampling on `4 * m`-byte seeds is statistically close to
-`some <$> sampleNonzeroZMod n hn` within any `ε ≥ ((256 ^ m - (n - 1)) / 256 ^ m) ^ 4`. -/
-theorem closeTo_rejectSample4 {m n : ℕ} [NeZero n] (hn : 1 < n) (hle : n ≤ 256 ^ m)
-    {ε : ℝ≥0} (hε : (((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)) ^ 4 ≤ ε) :
-    CloseTo (ProbComp.eval (rejectSample4 m n <$> sampleFixedBytes (4 * m)))
-      (ProbComp.eval (some <$> sampleNonzeroZMod n hn)) ε := by
-  rw [eval_rejectSample4_eq_orElse]
-  refine closeTo_of_le_some_and_none hn ?_ ?_ ?_
-  · simp [orElsePMF_some, pmf_tryScalarChunk_some hle 0]
-  · intro k hk
-    simp only [orElsePMF_some, pmf_tryScalarChunk_some hle k,
-      ite_eq_right_iff.mpr (fun h => absurd h hk), pmf_tryScalarChunk_none hle]
-    exact four_chunk_some_le_inv hn hle
-  · simp only [orElsePMF_none, pmf_tryScalarChunk_none hle]
-    let qR : ℝ≥0 := ((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)
-    have hq : ((256 ^ m - (n - 1) : ℕ) : ℝ≥0∞) / ((256 ^ m : ℕ) : ℝ≥0∞) = (qR : ℝ≥0∞) := by
-      simp [qR]
-    rw [hq, ← ENNReal.coe_mul, ← ENNReal.coe_mul, ← ENNReal.coe_mul, ENNReal.coe_le_coe]
-    simpa only [qR, pow_succ, pow_zero, one_mul, mul_assoc] using hε
+private theorem chunk_step_eq_inv {m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m) :
+    ((256 ^ m : ℕ) : ℝ≥0∞)⁻¹ +
+      (((256 ^ m - (n - 1) : ℕ) : ℝ≥0∞) / ((256 ^ m : ℕ) : ℝ≥0∞)) *
+        ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ = ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have hm_ne : ((n - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have h256_ne : ((256 ^ m : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by positivity)
+  have hcast : ∀ a : ℕ, ((a : ℝ≥0∞)) = ((a : ℝ≥0) : ℝ≥0∞) := fun _ => rfl
+  rw [hcast (256 ^ m), hcast (256 ^ m - (n - 1)), hcast (n - 1), ← ENNReal.coe_inv h256_ne,
+    ← ENNReal.coe_div h256_ne, ← ENNReal.coe_inv hm_ne, ← ENNReal.coe_mul, ← ENNReal.coe_add,
+    ENNReal.coe_inj]
+  refine eq_inv_of_mul_eq_one_left ?_
+  rw [add_mul, mul_assoc, inv_mul_cancel₀ hm_ne, mul_one, mul_comm ((256 ^ m : ℕ) : ℝ≥0)⁻¹,
+    ← div_eq_mul_inv, ← add_div, ← Nat.cast_add, add_comm, Nat.sub_add_cancel (by omega),
+    div_self h256_ne]
 
-/-! ### Cofactor-1 Hasse Characterization and Nonzero Prime-Order Scalar Action -/
+/-- Unified `k`-chunk big-endian rejection sampling on `k * m`-byte seeds is statistically close
+to `some <$> sampleNonzeroZMod n` within any `ε ≥ ((256 ^ m - (n - 1)) / 256 ^ m) ^ k`. -/
+theorem closeTo_rejectSample {k m n : ℕ} (hn : 1 < n) (hle : n ≤ 256 ^ m)
+    {ε : ℝ≥0} (hε : (((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)) ^ k ≤ ε) :
+    CloseTo (ProbComp.eval (rejectSample k m n <$> FixedBytes.sampleList (k * m)))
+      (ProbComp.eval (some <$> sampleNonzeroZMod n)) ε := by
+  rw [eval_rejectSample_eq_iter]
+  set μ₁ := (PMF.uniformOfFintype (FixedBytes m)).map fun b => tryScalarChunk n b.toList
+  have h0 : ∀ j : ℕ, iterOrElsePMF μ₁ j (some 0) = 0 := fun j => by
+    induction j with
+    | zero => simp [iterOrElsePMF]
+    | succ j ih => simp [iterOrElsePMF, orElsePMF_some, ih, μ₁, pmf_tryScalarChunk_some hn hle 0]
+  have hle_some : ∀ (j : ℕ) (x : ZMod n), x ≠ 0 →
+      iterOrElsePMF μ₁ j (some x) ≤ ((n - 1 : ℕ) : ℝ≥0∞)⁻¹ := fun j => by
+    induction j with
+    | zero => intro _ _; simp [iterOrElsePMF]
+    | succ j ih =>
+      intro x hx
+      rw [iterOrElsePMF, orElsePMF_some, pmf_tryScalarChunk_some hn hle x,
+        ite_eq_right_iff.mpr (fun h => absurd h hx), pmf_tryScalarChunk_none hle]
+      exact (add_le_add_right (mul_le_mul_right (ih x hx) _) _).trans
+        (chunk_step_eq_inv hn hle).le
+  refine closeTo_of_le_some_and_none hn (h0 k) (hle_some k) ?_
+  rw [iterOrElsePMF_none, pmf_tryScalarChunk_none hle]
+  exact (show (((256 ^ m - (n - 1) : ℕ) : ℝ≥0∞) / ((256 ^ m : ℕ) : ℝ≥0∞)) ^ k =
+    (((((256 ^ m - (n - 1) : ℕ) : ℝ≥0) / ((256 ^ m : ℕ) : ℝ≥0)) ^ k : ℝ≥0) : ℝ≥0∞) by simp) ▸
+    ENNReal.coe_le_coe.mpr hε
 
-/-- Scaling a nonzero element of a prime-order `ZMod p`-module by a nonzero scalar stays nonzero.
--/
-theorem smul_ne_zero_of_prime {p : ℕ} [Fact p.Prime] {G : Type} [AddCommGroup G] [Module (ZMod p) G]
-    {x : ZMod p} {P : G} (hx : x ≠ 0) (hP : P ≠ 0) : x • P ≠ 0 := by
-  intro h0
-  have h1 := congrArg (x⁻¹ • ·) h0
-  rw [smul_smul, inv_mul_cancel₀ hx, one_smul, smul_zero] at h1
-  exact hP h1
-
-/-- Exact cofactor-1 group order via Hasse's bound
-(`Cslib.ForMathlib.WeierstrassCurve.hasse_bound`): if an elliptic curve `W` over `ZMod p` has a
-point `G ≠ 0` of prime order `n` and both `0` and `2 * n` violate Hasse's interval
-`[p + 1 - 2√p, p + 1 + 2√p]`, then `Nat.card W.toAffine.Point = n`. -/
-theorem natCard_eq_of_hasse_cofactor_one {p n : ℕ} [Fact p.Prime] [Fact n.Prime]
-    (W : WeierstrassCurve (ZMod p)) [W.IsElliptic] {G : W.toAffine.Point}
-    (hG : G ≠ 0) (hord : n • G = 0)
-    (h0 : 4 * (p : ℤ) < ((p : ℤ) + 1) ^ 2)
-    (hpos2 : (p : ℤ) + 1 ≤ ((n * 2 : ℕ) : ℤ))
-    (h2 : 4 * (p : ℤ) < (((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2) :
-    Nat.card W.toAffine.Point = n := by
-  have hdvd : n ∣ Nat.card W.toAffine.Point :=
-    addOrderOf_eq_prime hord hG ▸ addOrderOf_dvd_natCard G
-  obtain ⟨k, hk⟩ := hdvd
-  have hhasse := Cslib.ForMathlib.WeierstrassCurve.hasse_bound W
-  rw [ZMod.card, hk] at hhasse
-  rcases k with _ | _ | k'
-  · simp only [mul_zero, Nat.cast_zero, zero_sub, neg_sq] at hhasse
-    exact absurd hhasse (not_le_of_gt h0)
-  · simpa using hk
-  · exfalso
-    have hle : ((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1) ≤ ((n * (k' + 2) : ℕ) : ℤ) - ((p : ℤ) + 1) := by
-      have : n * 2 ≤ n * (k' + 2) := Nat.mul_le_mul_left n (by omega)
-      omega
-    have hsq : (((n * 2 : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2 ≤
-        (((n * (k' + 2) : ℕ) : ℤ) - ((p : ℤ) + 1)) ^ 2 :=
-      sq_le_sq.mpr (by rw [abs_of_nonneg (by omega), abs_of_nonneg (by omega)]; exact hle)
-    exact not_le_of_gt h2 (le_trans hsq hhasse)
-
-/-- If `G` generates a subgroup of order `n` (`n > 0`) inside an additive group of total
-cardinality `n`, then every element belongs to `AddSubgroup.zmultiples G`. -/
-theorem mem_zmultiples_of_natCard_eq {A : Type*} [AddCommGroup A] {G : A} {n : ℕ}
-    (hn : n ≠ 0) (hcardA : Nat.card A = n) (hcardG : Nat.card (AddSubgroup.zmultiples G) = n)
-    (P : A) : P ∈ AddSubgroup.zmultiples G := by
-  have _ : Finite A := Nat.finite_of_card_ne_zero (hcardA ▸ hn)
-  have _ : Fintype A := Fintype.ofFinite A
-  have _ : Fintype (AddSubgroup.zmultiples G) := Fintype.ofFinite _
-  have hbij : Function.Bijective (Subtype.val : AddSubgroup.zmultiples G → A) :=
-    (Fintype.bijective_iff_injective_and_card _).mpr ⟨Subtype.val_injective, by
-      rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, hcardG, hcardA]⟩
-  obtain ⟨⟨Q, hQ⟩, hQP⟩ := hbij.2 P
-  exact hQP ▸ hQ
-
-/-! ### Strict Uncompressed SEC 1 Subgroup Decoding -/
+/-! ### Strict Uncompressed SEC 1 Subgroup Decoding and Prime-Order Lawfulness -/
 
 /-- Strict `(2 * coordLen + 1)`-byte uncompressed SEC 1 decoder into a cofactor-1 subgroup
 `AddSubgroup.zmultiples G`: rejects wrong lengths (including `[0x00]` and compressed encodings),
@@ -714,7 +538,7 @@ theorem length_of_deserializeUncompressedSubgroup_eq_some {coordLen p : ℕ} [Fa
   exact beq_iff_eq.mp hlen
 
 /-- Construct `NominalGroup.Lawful` for a prime-order additive group `E` with `ZMod n` action,
-`validElem := (· ≠ 0)`, `validScalar := (· ≠ 0)`, and `sampleScalar := sampleNonzeroZMod`. -/
+`validElem := (· ≠ 0)`, `validScalar := (· ≠ 0)`, and `sampleScalar := sampleNonzeroZMod n`. -/
 theorem lawful_primeOrderNominalGroup {E : Type} {n : ℕ} [AddCommGroup E] [Fact n.Prime]
     [Module (ZMod n) E]
     {NG : NominalGroup E (ZMod n) (List Byte) (List Byte) (List Byte)}
@@ -722,7 +546,7 @@ theorem lawful_primeOrderNominalGroup {E : Type} {n : ℕ} [AddCommGroup E] [Fac
     (hdes_ser : ∀ e, e ≠ 0 → NG.deserializeElement (NG.serializeElement e) = some e)
     (hdes_ne : ∀ bs e, NG.deserializeElement bs = some e → e ≠ 0)
     (hexp : ∀ e x, NG.expElem e x = x • e)
-    (hsamp : NG.sampleScalar = sampleNonzeroZMod n (Fact.out : n.Prime).one_lt)
+    (hsamp : NG.sampleScalar = sampleNonzeroZMod n)
     (hrand : ∀ seed x, NG.randomScalar seed = some x → x ≠ 0)
     (hss_ne : ∀ e, e ≠ 0 → NG.elementToSharedSecret e ≠ none)
     (hvalS : ∀ x, NG.validScalar x ↔ x ≠ 0)
@@ -731,13 +555,13 @@ theorem lawful_primeOrderNominalGroup {E : Type} {n : ℕ} [AddCommGroup E] [Fac
   refine NominalGroup.Lawful.of_mulAction (R := ZMod n) hexp
     (fun e he => hdes_ser e ((hvalE e).mp he))
     (fun bs e h => (hvalE e).mpr (hdes_ne bs e h))
-    (fun _ hx => (hvalE _).mpr (smul_ne_zero_of_prime ((hvalS _).mp hx) hgen))
+    (fun _ hx => (hvalE _).mpr (smul_ne_zero ((hvalS _).mp hx) hgen))
     (fun x hx => (hvalS x).mpr
-      ((mem_support_sampleNonzeroZMod_iff n (Fact.out : n.Prime).one_lt x).mp (hsamp ▸ hx)))
+      ((mem_support_sampleNonzeroZMod_iff (Fact.out : n.Prime).one_lt x).mp (hsamp ▸ hx)))
     (fun seed x h => (hvalS x).mpr (hrand seed x h))
     (fun x y hx hy => ?_)
   have hne : (y * x) • NG.generator ≠ 0 :=
-    smul_ne_zero_of_prime (mul_ne_zero ((hvalS y).mp hy) ((hvalS x).mp hx)) hgen
+    smul_ne_zero (mul_ne_zero ((hvalS y).mp hy) ((hvalS x).mp hx)) hgen
   cases h : NG.elementToSharedSecret ((y * x) • NG.generator) with
   | none => exact absurd h (hss_ne _ hne)
   | some _ => rfl
@@ -778,7 +602,7 @@ private theorem liftXCoordRaw_eq_ite (byteLen p aNat bNat : ℕ) (q : Unit × Li
     else none) = _
   split_ifs <;> grind
 
-/-- `liftXCoordRaw` is computable in polynomial time whenever `0 < p`. -/
+/-- `liftXCoordRaw byteLen p aNat bNat` is computable in polynomial time whenever `0 < p`. -/
 theorem computableInPolyTime_liftXCoordRaw (byteLen : ℕ) {p : ℕ} (hp : 0 < p) (aNat bNat : ℕ) :
     ComputableInPolyTime (liftXCoordRaw byteLen p aNat bNat)
       (encProd encUnit encBits) (encSilentOption encBits) := by
@@ -831,46 +655,32 @@ theorem computableInPolyTime_liftXCoordRaw (byteLen : ℕ) {p : ℕ} (hp : 0 < p
   exact hres.of_enc_eq fun q =>
     congrArg (encSilentOption encBits) (liftXCoordRaw_eq_ite byteLen p aNat bNat q)
 
-/-- Characterization of `liftXCoordRaw byteLen p aNat bNat ((), z) = some w`. -/
+/-- Exact characterization of `liftXCoordRaw byteLen p aNat bNat ((), z) = some w`. -/
 theorem liftXCoordRaw_eq_some_iff {byteLen p aNat bNat : ℕ} {z w : List Bool} :
     liftXCoordRaw byteLen p aNat bNat ((), z) = some w ↔
       z.length = 8 * byteLen ∧
-        let x := Cslib.BitString.binaryValue z
-        let rhs := (x * x * x + aNat * x + bNat) % p
-        let y := Nat.powMod rhs (sqrtExp3Mod4 p) p
-        x < p ∧ y * y % p = rhs ∧ w = encRawPoint ℕ encNat (some ⟨x, y⟩) := by
+      Cslib.BitString.binaryValue z < p ∧
+      let x := Cslib.BitString.binaryValue z
+      let rhs := (x * x * x + aNat * x + bNat) % p
+      let y := Nat.powMod rhs (sqrtExp3Mod4 p) p
+      y * y % p = rhs ∧ w = encRawPoint ℕ encNat (some ⟨x, y⟩) := by
   rw [liftXCoordRaw_eq_ite]
   simp only [Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
     Option.some.injEq]
   grind
 
-/-- Big-endian bit serialization of a `byteLen`-byte coordinate `< 256 ^ byteLen` matches a bit
-string `z` iff `z` has length `8 * byteLen` and big-endian `binaryValue z = x`. -/
-theorem bytesToBitsBE_natToFixedBytesBE_eq_iff {byteLen x : ℕ} (hx : x < 256 ^ byteLen)
-    (z : List Bool) :
-    bytesToBitsBE (natToFixedBytesBE byteLen x).toList = z ↔
-      z.length = 8 * byteLen ∧ Cslib.BitString.binaryValue z = x := by
-  have hx2 : x < 2 ^ (8 * byteLen) := by simpa only [Nat.pow_mul] using hx
-  rw [bytesToBitsBE_natToFixedBytesBE, Nat.mod_eq_of_lt hx2]
-  constructor
-  · rintro rfl
-    exact ⟨Cslib.BitString.length_binaryWord hx2, Cslib.BitString.binaryValue_binaryWord _ _⟩
-  · rintro ⟨hlen, hval⟩
-    exact Cslib.BitString.binaryValue_injective_of_length_eq
-      ((Cslib.BitString.length_binaryWord hx2).trans hlen.symm)
-      ((Cslib.BitString.binaryValue_binaryWord _ _).trans hval.symm)
-
-/-- Every word returned by `liftXCoordRaw` passes `ShortWeierstrassRaw.isOnShortWeierstrassRaw`. -/
-theorem liftXCoordRaw_isOnShortWeierstrassRaw {byteLen p aNat bNat : ℕ} [Fact p.Prime]
+/-- Every word produced by `liftXCoordRaw` satisfies `isOnShortWeierstrassRaw`. -/
+theorem liftXCoordRaw_isOnShortWeierstrassRaw {byteLen p aNat bNat : ℕ}
     {z w : List Bool} (h : liftXCoordRaw byteLen p aNat bNat ((), z) = some w) :
     isOnShortWeierstrassRaw p aNat bNat ((), w) = true := by
   obtain ⟨_, hxlt, hyEq, rfl⟩ := liftXCoordRaw_eq_some_iff.mp h
-  set x := Cslib.BitString.binaryValue z
-  set rhs := (x * x * x + aNat * x + bNat) % p
-  set y := Nat.powMod rhs (sqrtExp3Mod4 p) p
-  have hylt : y < p := by
-    rw [show y = rhs ^ sqrtExp3Mod4 p % p from Nat.powMod_def ..]
-    exact Nat.mod_lt _ (Fact.out : p.Prime).pos
+  have hp : 0 < p := Nat.lt_of_le_of_lt (Nat.zero_le _) hxlt
+  have hylt : Nat.powMod
+      ((Cslib.BitString.binaryValue z * Cslib.BitString.binaryValue z *
+          Cslib.BitString.binaryValue z + aNat * Cslib.BitString.binaryValue z + bNat) % p)
+      (sqrtExp3Mod4 p) p < p := by
+    rw [Nat.powMod_def]
+    exact Nat.mod_lt _ hp
   simp only [isOnShortWeierstrassRaw, (decRawPoint Decoder.nat).decode_enc, beq_self_eq_true,
     Bool.true_and, decide_eq_true_eq]
   exact ⟨hxlt, hylt, hyEq⟩
@@ -880,7 +690,7 @@ theorem liftXCoordRaw_isOnShortWeierstrassRaw {byteLen p aNat bNat : ℕ} [Fact 
 theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fact p.Prime]
     (hp3 : p % 4 = 3) (hp_le : p ≤ 256 ^ byteLen) {a b : ZMod p}
     (ha : a = (aNat : ZMod p)) (hb : b = (bNat : ZMod p))
-    (hEll : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).IsElliptic)
+    [(⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).IsElliptic]
     {G : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).toAffine.Point}
     (P : AddSubgroup.zmultiples G) (z : List Bool)
     (h : (ShortWeierstrassSEC1.encodeXCoord byteLen P.val).map bytesToBitsBE = some z) :
@@ -889,7 +699,6 @@ theorem liftXCoordRaw_complete_shortWeierstrass {byteLen p aNat bNat : ℕ} [Fac
         some (encRawPoint ℕ encNat
           (ShortWeierstrassRaw.toRaw (W := ⟨0, 0, 0, a, b⟩) ZMod.val Q.val)) ∧
       (P = Q ∨ P = -Q) := by
-  have _ : (⟨0, 0, 0, a, b⟩ : WeierstrassCurve (ZMod p)).IsElliptic := hEll
   rcases P with ⟨pt, hPmem⟩
   cases pt with
   | zero => simp only [encodeXCoord, Option.map_none, reduceCtorEq] at h
