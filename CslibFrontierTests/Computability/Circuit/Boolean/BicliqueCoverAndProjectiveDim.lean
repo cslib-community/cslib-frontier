@@ -283,6 +283,8 @@ example :
     norm_num at hlb
     omega
 
+/-! ### 2. Explicit `projectiveNormMatrix 3 1` witnesses on `3 + 3` bits -/
+
 /-- Explicit `projectiveNormMatrix 3 1` DNF witness on `3 + 3` bits (`3 ^ 1 * (3 - 1) = 6 ≤ 2 ^ 3`):
 instantiates `projectiveNormMatrix_dnf_lb` directly on
 `ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))`, proving both existence of a DNF
@@ -372,7 +374,7 @@ example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
   · simp only [f, ofSplitMatrix, Fin.append_left, Fin.append_right, zeroPadMatrix_apply,
       hw, ↓reduceDIte]
 
-/-! ### 2. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
+/-! ### 3. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
 
 /-- Explicit `8`-node deterministic branching program for `IP₂(u, v) = (u₀ ∧ v₀) ⊕ (u₁ ∧ v₁)`. -/
 private def ip2BP : BranchingProgram (Fin (2 + 2)) Bool where

@@ -51,7 +51,7 @@ co-biclique cover, and explicit DNF (`AltFormula _ 2`) lower bounds in
 * [N. Alon, L. Rónyai, T. Szabó, *Norm-Graphs: Variations and Applications*][AlonRonyaiSzabo1999],
   Section 4, Theorem 5
 * [J. Kollár, L. Rónyai, T. Szabó, *Norm-Graphs and Bipartite Turán
-  Numbers*][KollarRonyaiSzabo1996], Theorem 3.3
+  Numbers*][KollarRonyaiSzabo1996]
 -/
 
 public section
