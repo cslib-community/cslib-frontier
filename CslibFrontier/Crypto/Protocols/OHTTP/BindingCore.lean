@@ -866,7 +866,7 @@ private theorem ohttpSharedExpBindingCrossOracle_polyTime
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (validResp : ℕ → List Bool → Bool)
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -877,7 +877,7 @@ private theorem ohttpSharedExpBindingCrossOracle_polyTime
       (fun p : (ℕ × List Bool × List Bool) × (Unit × List Bool) =>
         ohttpSharedExpBindingCrossOracle (respKdf p.1.1) (aead p.1.1) (validResp p.1.1)
           p.1.2.1 p.1.2.2 p.2)
-      (encProd encKeyPairInput (encProd encUnit encBits)) encBits := by
+      (encProd (encKeyedInput encBits) (encProd encUnit encBits)) encBits := by
   unfold ohttpSharedExpBindingCrossOracle
   realize_ppt
 
@@ -948,7 +948,7 @@ private theorem isPPTOn_ohttpSharedExpBindingCrossRun
     (validResp : ℕ → List Bool → Bool)
     (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -981,9 +981,9 @@ theorem isPPTOn_ohttpSelectiveBindingKemRed
     (infoStar honestResp : ℕ → List Bool)
     (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hExpKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => expKs p.1 p.2.1 p.2.2)
-      encKeyPairInput encBits)
+      (encKeyedInput encBits) encBits)
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1020,7 +1020,7 @@ theorem isOraclePPT_ohttpSelectiveBindingExpKdfRed
     (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => (E p.1).encaps p.2))
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)

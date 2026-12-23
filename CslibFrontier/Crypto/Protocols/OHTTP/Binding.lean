@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Protocols.OHTTP.BindingCore
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -45,7 +46,7 @@ This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exp
    In the fixed-length (`encLen`, `rnLen`) gateway model where the cross-request oracle calls
    `E.decaps keys.2 q.enc` to derive per-request `expKs ss' infoStar` but omits `enc` from `salt`
    (`salt := q.rn`), proves that for any non-ciphertext-binding KEM whose head-bit-flipped
-   encapsulation collides on the same shared secret (`E.decaps sk (ohttpFlipHeadBit enc*) =
+   encapsulation collides on the same shared secret (`E.decaps sk (flipHeadBit enc*) =
    some ss*`, with `1 ≤ encLen` and `1 ≤ rnLen`) and any correct AEAD, the 1-query valid-length
    splicing adversary `ohttpCrossRequestSpliceAdv` wins with exact probability `1`. This shows why
    RFC 9458 Section 4.4 binds `enc` into `salt = concat(enc, response_nonce)` as defense in depth
@@ -60,8 +61,7 @@ This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exp
   `Cslib.Crypto.Protocols.OHTTP.ohttpRespBindingSameCiRed`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpRespBindingFreshCiRed`: asymptotic response-layer binding game
   and explicit reductions to `PseudorandomFunctionOn` and `NonceCipher.CiphertextIntegrity`.
-* `Cslib.Crypto.Protocols.OHTTP.ohttpFlipHeadBit`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingCrossOracleNoEncInSalt`,
+* `Cslib.Crypto.Protocols.OHTTP.ohttpBindingCrossOracleNoEncInSalt`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpBindingNoEncInSaltExperiment`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpCrossRequestSpliceAdv`: fixed-length `E.decaps`-backed game
   omitting `enc` from `salt` and valid-length bit-flip cross-request splicing adversary.
@@ -872,24 +872,6 @@ theorem ohttpRespBinding_negligible_of_prf_intCtxt
 
 /-! ### 5. Defensive Missing-`enc`-in-Salt Counterexample -/
 
-/-- Flip the head bit of a bit string while preserving its exact length (identity on `[]`). -/
-@[expose] def ohttpFlipHeadBit : List Bool → List Bool
-  | [] => []
-  | b :: bs => (!b) :: bs
-
-private theorem length_ohttpFlipHeadBit (xs : List Bool) :
-    (ohttpFlipHeadBit xs).length = xs.length := by
-  cases xs <;> rfl
-
-private theorem ohttpFlipHeadBit_ne_self {xs : List Bool} (h : 1 ≤ xs.length) :
-    ohttpFlipHeadBit xs ≠ xs := by
-  cases xs with
-  | nil => simp at h
-  | cons b bs =>
-    intro heq
-    have hb : (!b) = b := congrArg (fun l => l.headD false) heq
-    cases b <;> cases hb
-
 /-- Gateway cross-request response oracle for the missing-`enc`-in-salt ablation: enforces fixed
 lengths `q.enc.length = encLen` and `q.rn.length = rnLen`, checks `q.enc ≠ encStar` and
 `validResp q.resp`, decapsulates `E.decaps sk q.enc` to derive per-request
@@ -948,9 +930,9 @@ instead of `concat(enc, rn)`. -/
 oracle with valid response `resp₀`, and replays the resulting `(rn', ct')` onto target `enc*`. -/
 @[expose] def ohttpCrossRequestSpliceAdv (resp₀ : List Bool)
     (inp : OHTTPBindingInput) : FunctionOracleComp Unit (Option OHTTPBindingForgery) := do
-  let rn' := ohttpFlipHeadBit inp.rnStar
+  let rn' := flipHeadBit inp.rnStar
   let raw ← ProbOracleComp.query
-    ((), encOHTTPBindingQuery ⟨ohttpFlipHeadBit inp.encStar, rn', resp₀⟩)
+    ((), encOHTTPBindingQuery ⟨flipHeadBit inp.encStar, rn', resp₀⟩)
   match (Decoder.option Decoder.bits).decode raw with
   | none => return none
   | some ct' => return some ⟨rn', ct'⟩
@@ -958,7 +940,7 @@ oracle with valid response `resp₀`, and replays the resulting `(rn', ct')` ont
 /-- **Defensive missing-`enc`-in-salt counterexample under a non-binding KEM:** in the fixed-length
 `E.decaps`-backed ablation `ohttpBindingNoEncInSaltExperiment` (where `salt := rn` omits `enc`),
 whenever `1 ≤ encLen`, `1 ≤ rnLen`, `E` produces `encLen`-bit ciphertexts whose head-bit flip
-decapsulates to the same shared secret `ss*` (`E.decaps sk (ohttpFlipHeadBit enc*) = some ss*`),
+decapsulates to the same shared secret `ss*` (`E.decaps sk (flipHeadBit enc*) = some ss*`),
 `sampleRN` produces `rnLen`-bit nonces, and `aead` is `Correct`, `ohttpCrossRequestSpliceAdv` wins
 with exact probability `1`. This shows why RFC 9458 Section 4.4 includes `enc` in `salt` as defense
 in depth against non-ciphertext-binding KEMs. -/
@@ -974,7 +956,7 @@ theorem ohttpBindingNoEncInSalt_broken_of_kemCollision
     (hRnLen : ∀ rn ∈ (ProbComp.eval sampleRN).support, rn.length = rnLen)
     (hKemCollide : ∀ keys ∈ (ProbComp.eval E.keyGen).support,
       ∀ encOut ∈ (ProbComp.eval (E.encaps keys.1)).support,
-        E.decaps keys.2 (ohttpFlipHeadBit encOut.1) = some encOut.2)
+        E.decaps keys.2 (flipHeadBit encOut.1) = some encOut.2)
     (validResp : List Bool → Bool) (infoStar honestResp resp₀ : List Bool)
     (hResp₀ : validResp resp₀ = true) :
     Game.succProbability (ProbComp.eval
@@ -990,16 +972,18 @@ theorem ohttpBindingNoEncInSalt_broken_of_kemCollision
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun rnStar hrn => ?_
     have heL : encOut.1.length = encLen := hEncLen keys hkeys encOut henc
     have hrL : rnStar.length = rnLen := hRnLen rnStar hrn
-    have hneEnc : (ohttpFlipHeadBit encOut.1 != encOut.1) = true :=
-      bne_iff_ne.mpr (ohttpFlipHeadBit_ne_self (by omega))
-    have hneRn : ohttpFlipHeadBit rnStar ≠ rnStar := ohttpFlipHeadBit_ne_self (by omega)
-    have hpairNe : ((ohttpFlipHeadBit rnStar,
-        aead.encrypt (respKdf (expKs encOut.2 infoStar) (ohttpFlipHeadBit rnStar)).1 resp₀ []
-          (respKdf (expKs encOut.2 infoStar) (ohttpFlipHeadBit rnStar)).2) !=
+    have hEncNeNil : encOut.1 ≠ [] := List.ne_nil_of_length_pos (by omega)
+    have hRnNeNil : rnStar ≠ [] := List.ne_nil_of_length_pos (by omega)
+    have hneEnc : (flipHeadBit encOut.1 != encOut.1) = true :=
+      bne_iff_ne.mpr (flipHeadBit_ne_self _)
+    have hpairNe : ((flipHeadBit rnStar,
+        aead.encrypt (respKdf (expKs encOut.2 infoStar) (flipHeadBit rnStar)).1 resp₀ []
+          (respKdf (expKs encOut.2 infoStar) (flipHeadBit rnStar)).2) !=
         (rnStar, aead.encrypt (respKdf (expKs encOut.2 infoStar) rnStar).1 honestResp []
           (respKdf (expKs encOut.2 infoStar) rnStar).2)) = true :=
-      bne_iff_ne.mpr fun h => hneRn (congrArg Prod.fst h)
-    simp only [length_ohttpFlipHeadBit, heL, hrL, beq_self_eq_true, hneEnc, hResp₀,
+      bne_iff_ne.mpr fun h => flipHeadBit_ne_self _ (congrArg Prod.fst h)
+    simp only [length_flipHeadBit_of_ne_nil hEncNeNil, length_flipHeadBit_of_ne_nil hRnNeNil,
+      heL, hrL, beq_self_eq_true, hneEnc, hResp₀,
       hKemCollide keys hkeys encOut henc, Bool.and_self, ↓reduceIte,
       (Decoder.option Decoder.bits).decode_enc, runWith_norm, pmf_norm, hpairNe]
     rw [hAeadCorr _ _ _ _]

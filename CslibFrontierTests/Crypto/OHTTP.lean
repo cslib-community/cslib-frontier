@@ -638,7 +638,7 @@ private theorem nonvacuity_target_anon :
    ohttpTargetAnon_broken_of_leaked_clientId _ _ _ (by decide) [] [] [false]⟩
 
 /-- Non-binding 2-bit word KEM whose decapsulation ignores the head bit (`decaps _ [_, b] =
-some [b]`), so `ohttpFlipHeadBit enc` collides on the exact same shared secret `ss` while
+some [b]`), so `flipHeadBit enc` collides on the exact same shared secret `ss` while
 preserving ciphertext length `2` and `KEM.Correct`. -/
 private noncomputable def collidingWordKEM :
     KEM (List Bool) (List Bool) (List Bool) (List Bool) where
@@ -664,7 +664,7 @@ private theorem collidingWordKEM_correct_and_collide :
     collidingWordKEM.Correct ∧
     (∀ keys ∈ (ProbComp.eval collidingWordKEM.keyGen).support,
       ∀ encOut ∈ (ProbComp.eval (collidingWordKEM.encaps keys.1)).support,
-        collidingWordKEM.decaps keys.2 (ohttpFlipHeadBit encOut.1) = some encOut.2) := by
+        collidingWordKEM.decaps keys.2 (flipHeadBit encOut.1) = some encOut.2) := by
   have hmem : ∀ keys ∈ (ProbComp.eval collidingWordKEM.keyGen).support,
       ∀ encOut ∈ (ProbComp.eval (collidingWordKEM.encaps keys.1)).support,
         ∃ a b, encOut = ([a, b], [b]) := by
@@ -1073,14 +1073,14 @@ private example :
         BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hc)
       match c, hlen with
       | [a, b], _ =>
-        have hlenFlip : ((ohttpFlipHeadBit [a, b]).length == 2) = true := by
+        have hlenFlip : ((flipHeadBit [a, b]).length == 2) = true := by
           cases a <;> cases b <;> decide
-        have hneFlip : (ohttpFlipHeadBit [a, b] != [a, b]) = true := by
+        have hneFlip : (flipHeadBit [a, b] != [a, b]) = true := by
           cases a <;> cases b <;> decide
-        have hrnFlip : ((ohttpFlipHeadBit [false]).length == 1) = true := by decide
+        have hrnFlip : ((flipHeadBit [false]).length == 1) = true := by decide
         simp only [hlenFlip, hneFlip, hrnFlip, Bool.and_self, ↓reduceIte,
           (Decoder.option Decoder.bits).decode_enc, runWith_norm, pmf_norm]
-        cases a <;> cases b <;> simp [ohttpFlipHeadBit, keyTaggedWordAead]
+        cases a <;> cases b <;> simp [flipHeadBit, keyTaggedWordAead]
     rw [hEval]
     simp [Game.succProbability]
 
@@ -1156,7 +1156,7 @@ private theorem uniformWordKEM_and_toyAead_ppt :
       (fun p => (uniformWordKEM p.1).encaps p.2) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (uniformWordKEM p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits) ∧
+      (encKeyedInput encBits) (encSilentOption encBits) ∧
     ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         toyWordAead.encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1229,7 +1229,7 @@ private example
   obtain ⟨hKG, hEncaps, hDecaps, _, _⟩ := uniformWordKEM_and_toyAead_ppt
   obtain ⟨hChoose, hGuess, _, _, hSRN, _⟩ := uniformRelayAndUnlinkAdv_ppt
   have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
-      encKeyPairInput encBool := by dsimp only [validEq]; realize_ppt
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
   refine ⟨?_, ?_, ?_⟩
   · exact isOraclePPT_ohttpRelayToHpkeBaseRed_choose E (fun n => BitString.sampleList n)
       (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ => validEq)
@@ -1309,7 +1309,7 @@ private example
   obtain ⟨hChoose, hGuess, _, _, hSRN, hSRKN⟩ := uniformRelayAndUnlinkAdv_ppt
   have hCap4 : ComputableInPolyTime (fun n => 4 * n + 8) encUnary encUnary := by realize_ppt
   have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
-      encKeyPairInput encBool := by dsimp only [validEq]; realize_ppt
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
   refine ⟨?_, ?_, ?_⟩
   · exact isOraclePPTOn_ohttpRelayKemRed (fun _ => testReqKs) (fun _ => testExpKs)
       (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => validEq)
@@ -1346,7 +1346,7 @@ private example
       (ohttpRelayReqAeadRed (uniformWordKEM n) testReqKs (sRKN n) (E n) (BitString.sampleList n)
         (BitString.sampleList n) (BitString.sampleList n) validEq 0
         (uniformRelayAdv n)).choose) ∧
-    IsOraclePPTOn encKeyPairInput encBool (fun p =>
+    IsOraclePPTOn Encryption.encGuessInput encBool (fun p =>
       (ohttpRelayReqAeadRed (uniformWordKEM p.1) testReqKs (sRKN p.1) (E p.1)
         (BitString.sampleList p.1) (BitString.sampleList p.1) (BitString.sampleList p.1)
         validEq 0 (uniformRelayAdv p.1)).guess p.2.1 p.2.2) ∧
@@ -1363,7 +1363,7 @@ private example
   obtain ⟨hKG, hEncaps, hDecaps, _, _⟩ := uniformWordKEM_and_toyAead_ppt
   obtain ⟨hChoose, hGuess, _, _, hSRN, hSRKN⟩ := uniformRelayAndUnlinkAdv_ppt
   have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
-      encKeyPairInput encBool := by dsimp only [validEq]; realize_ppt
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
   refine ⟨?_, ?_, ?_⟩
   · exact isPPTOn_ohttpRelayReqAeadRed_choose uniformWordKEM (fun _ => testReqKs) sRKN E
       (fun n => BitString.sampleList n) (fun n => BitString.sampleList n)
@@ -1543,12 +1543,12 @@ private example
     (by realize_ppt) (by realize_ppt) (.const true) (by realize_ppt)
     (fun _ _ hx => by simp [hx]) (fun _ _ _ _ => ⟨rfl, rfl⟩) hCt hAEAD
 
-/- Boundary witness (1) for the finalized-stream scope of `ohttpChunked_singleStream_cpa_ci_of_aead`:
-modifying any correct AEAD `E` to accept arbitrary ciphertexts whenever `ad = []` preserves
-`Correct` and leaves `ohttpChunkedCIGame` identically distributed at `nonceLen = 0` for every
-`sampleKey`, `validMsg`, and adversary `A` (since every admissible stream has length `1` and uses
-`chunkAADWord true`), while an online non-final receiver (`ad = chunkAADWord false = []`) accepts
-every arbitrary ciphertext. -/
+/- Boundary witness (1) for the finalized-stream scope of
+`ohttpChunked_singleStream_cpa_ci_of_aead`: modifying any correct AEAD `E` to accept arbitrary
+ciphertexts whenever `ad = []` preserves `Correct` and leaves `ohttpChunkedCIGame` identically
+distributed at `nonceLen = 0` for every `sampleKey`, `validMsg`, and adversary `A` (since every
+admissible stream has length `1` and uses `chunkAADWord true`), while an online non-final receiver
+(`ad = chunkAADWord false = []`) accepts every arbitrary ciphertext. -/
 private example
     {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     (hE : E.Correct) :

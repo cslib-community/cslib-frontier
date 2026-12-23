@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Protocols.OHTTP.RelaySecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -1209,9 +1210,9 @@ private theorem isPPTOn_relayPhase1
     (A : ℕ → OHTTPRelayAdv)
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hDec : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1257,9 +1258,9 @@ private theorem isPPTOn_ohttpLazyPhase2
     (A : ℕ → OHTTPRelayAdv)
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
     (hDec : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
@@ -1321,11 +1322,11 @@ theorem isOraclePPTOn_ohttpRelayKemRed
     (validReq validResp : ℕ → List Bool → List Bool → Bool) (ssLen : ℕ → ℕ)
     (A : ℕ → OHTTPRelayAdv)
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hExpKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => expKs p.1 p.2.1 p.2.2)
-      encKeyPairInput encBits)
+      (encKeyedInput encBits) encBits)
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1337,10 +1338,10 @@ theorem isOraclePPTOn_ohttpRelayKemRed
     (hSampleRN : IsPPTOn encUnary encBits sampleRN)
     (hValidReq : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validReq p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hValidResp : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hSsLen : ComputableInPolyTime ssLen encUnary encUnary)
     (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk))
     (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
@@ -1419,11 +1420,11 @@ theorem isOraclePPT_ohttpRelayHpkeKdfRed
       (fun p => (E p.1).encaps p.2))
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1435,10 +1436,10 @@ theorem isOraclePPT_ohttpRelayHpkeKdfRed
     (hSampleRN : IsPPTOn encUnary encBits sampleRN)
     (hValidReq : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validReq p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hValidResp : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hCombCap : ComputableInPolyTime combCap encUnary encUnary)
     (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk))
     (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
@@ -1499,9 +1500,9 @@ theorem isOraclePPT_ohttpRelayRespKdfRed
       (fun p => (E p.1).encaps p.2))
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
@@ -1514,10 +1515,10 @@ theorem isOraclePPT_ohttpRelayRespKdfRed
     (hSampleRN : IsPPTOn encUnary encBits sampleRN)
     (hValidReq : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validReq p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hValidResp : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hRespKnCap : ComputableInPolyTime respKnCap encUnary encUnary)
     (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk))
     (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
@@ -1545,9 +1546,9 @@ theorem isPPTOn_ohttpRelayReqAeadRed_choose
       (fun p => (E p.1).encaps p.2))
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1561,7 +1562,7 @@ theorem isPPTOn_ohttpRelayReqAeadRed_choose
     (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
     (hValidResp : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk)) :
     IsPPTOn encUnary encAEADChoice (fun n =>
       (ohttpRelayReqAeadRed (E n) (reqKs n) (sampleReqKN n) (aead n) (sampleRN n)
@@ -1583,9 +1584,9 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     (A : ℕ → OHTTPRelayAdv)
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
     (hDec : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
@@ -1594,7 +1595,7 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     (hPad : ComputableInPolyTime pad encUnary encUnary)
     (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
       (fun p => (A p.1).guess p.2)) :
-    IsOraclePPTOn encKeyPairInput encBool
+    IsOraclePPTOn Encryption.encGuessInput encBool
       (fun p => (ohttpRelayReqAeadRed (E p.1) (reqKs p.1) (sampleReqKN p.1) (aead p.1)
         (sampleRN p.1) (sampleRespKey p.1) (sampleRespNonce p.1) (validResp p.1) (pad p.1)
         (A p.1)).guess p.2.1 p.2.2) := by
@@ -1660,9 +1661,9 @@ theorem isOraclePPT_ohttpRelayRespCpaRed
       (fun p => (E p.1).encaps p.2))
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
-      encKeyPairInput (encSilentOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
-      encKeyPairInput (encProd encBits encBits))
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
@@ -1676,10 +1677,10 @@ theorem isOraclePPT_ohttpRelayRespCpaRed
     (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
     (hValidReq : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validReq p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hValidResp : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
-      encKeyPairInput encBool)
+      encValidPairInput encBool)
     (hCtPad : ComputableInPolyTime ctPad encUnary encUnary)
     (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk))
     (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
