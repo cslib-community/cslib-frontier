@@ -19,8 +19,12 @@ register_result "expansion-slack-cube-degree" where
   sources := [
     { paper := MiksaNordstrom2024,
       theorem := "Theorem 4.11 (degree lower bound when every set of at most s left clusters is \
-        satisfiable with the background), with Definition 4.8 for the slack",
-      locator := "J. ACM 71(6), Article 37, §4.2 Main Technical Results, printed pp. 37:22–37:23" }
+        satisfiable with the background) and Definition 4.8 (respectful boundary expansion with \
+        additive slack ξ), with Definition 4.1 (respectful assignments), Definition 4.4 (the \
+        incidence graph) and Definition 4.6 (the respectful boundary)",
+      locator := "J. ACM 71(6), Article 37: §4.1, printed pp. 37:19–37:22 (Definition 4.1 on \
+        37:19, Definition 4.4 on 37:20, Definition 4.6 on 37:21, Definition 4.8 on 37:22); §4.2 \
+        Main Technical Results, printed p. 37:23 (Theorem 4.11)" }
   ]
   theorems := [
     Cslib.Logic.PL.PC.ClusteredAxioms.one_notMem_cubeDerivableModulo_slack,
@@ -52,11 +56,16 @@ register_result "expansion-slack-cube-degree" where
     set; here 1 lies outside the ideal they generate. A common zero gives it \
     (one_notMem_ideal), and for a finite set of variables over a field the two are equivalent: \
     without a common zero each point indicator of the cube is a multiple of a generator and the \
-    indicators add up to 1. EXPANSION: Definition 4.8 counts the respectful boundary of J and \
-    separately requires every right variable set to respect the background (Definition 4.4). \
-    Lean's IsSlackExpander counts the ordinary boundary, and respectfulness is the separate \
-    hypothesis IsRespectful, that every edge has a respectful assignment, which makes the \
-    ordinary boundary the respectful one. The source's side condition |Vars(f)| ≤ (c s - 2 ξ)/(2 \
+    indicators add up to 1. EXPANSION: Definition 4.8 counts the respectful boundary of J \
+    (Definition 4.6: the unique \
+    neighbours whose edge in the incidence graph of Definition 4.4 is respectful, Definition \
+    4.1) and in addition requires every right variable set to be respectful for the \
+    background. Lean's IsSlackExpander counts the ordinary unique-neighbour boundary on a \
+    fixed graph, and respectfulness is the separate hypothesis IsRespectful, that every edge \
+    has a respectful assignment; with every edge respectful the two boundaries are equal. The \
+    source's requirement on the background also covers right vertices with no edge, whereas \
+    IsRespectful quantifies over edges only: such vertices lie in no boundary and the proof \
+    needs no assignment for them. The source's side condition |Vars(f)| ≤ (c s - 2 ξ)/(2 \
     ℓ) on the polynomials is not needed. A checked instance with positive slack (an example in \
     the module): two left vertices with the same two right neighbours, ξ = 2, whose \
     Sup_s(∅) is all of L."

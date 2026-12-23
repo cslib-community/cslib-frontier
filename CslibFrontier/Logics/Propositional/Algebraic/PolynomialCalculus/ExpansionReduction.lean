@@ -205,12 +205,6 @@ theorem axiom_mem_ideal {J : Finset L} {u : L} (hu : u ∈ J) {f : (V → Bool) 
     (hf : f ∈ C.axioms u) : f ∈ C.ideal J :=
   Ideal.subset_span (Or.inr (Set.mem_iUnion₂.2 ⟨u, hu, hf⟩))
 
-/-- If the background axioms have a common zero, `1` is not in the ideal they generate. -/
-theorem one_notMem_span_background [Nontrivial 𝕜] {x : V → Bool}
-    (hx : ∀ g ∈ C.background, g x = 0) :
-    (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := fun h =>
-  one_ne_zero <| (Ideal.span_le (I := RingHom.ker (Pi.evalRingHom (fun _ => 𝕜) x)).2 hx) h
-
 /-- If the background and the axioms of the clusters in `J` have a common zero, `1` is not in the
 ideal of `J`. -/
 theorem one_notMem_ideal [Nontrivial 𝕜] {J : Finset L} {x : V → Bool}
@@ -222,6 +216,13 @@ theorem one_notMem_ideal [Nontrivial 𝕜] {J : Finset L} {x : V → Bool}
       · exact hx g hg
       · obtain ⟨u, hu, hf⟩ := Set.mem_iUnion₂.1 hg
         exact hJ u hu g hf) h)
+
+/-- If the background axioms have a common zero, `1` is not in the ideal they generate. -/
+theorem one_notMem_span_background [Nontrivial 𝕜] {x : V → Bool}
+    (hx : ∀ g ∈ C.background, g x = 0) :
+    (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := by
+  rw [← ideal_empty]
+  exact one_notMem_ideal hx (by simp)
 
 end Ideals
 
@@ -930,15 +931,6 @@ theorem expansionOperator_monomial_eq_self {K : ℕ} {S : Finset V} (hS : #S ≤
   rw [expansionOperator_monomial hS hstd, hsupp, ideal_empty,
     normalForm_eq_self (monomial_mem_standardSpan hstd)]
 
-/-- The operator fixes the constant `1` when the background does not refute itself: the empty
-monomial is standard and has empty support. -/
-theorem expansionOperator_one (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) (K : ℕ)
-    (h1 : (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background) :
-    C.expansionOperator o s K ⟨1, one_mem_lowDegree K⟩ = 1 := by
-  simpa [monomial_empty] using expansionOperator_monomial_eq_self (C := C) (o := o) (s := s)
-    (K := K) (S := ∅) (by simp) (isStandard_empty h1)
-    (by simpa [touched] using support_empty hexp hc)
-
 /-- The operator fixes the constant `1` when `1` is not in the ideal of the support of the empty set
 (with slack, that support need not be empty). -/
 theorem expansionOperator_one_slack (K : ℕ)
@@ -951,6 +943,28 @@ theorem expansionOperator_one_slack (K : ℕ)
   rw [show C.touched ∅ = ∅ by simp [touched],
     normalForm_eq_self (monomial_mem_standardSpan (isStandard_empty h1))] at h
   simpa [monomial_empty] using h
+
+/-- The operator fixes the constant `1` when the background does not refute itself: the empty
+monomial is standard and has empty support. -/
+theorem expansionOperator_one (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) (K : ℕ)
+    (h1 : (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background) :
+    C.expansionOperator o s K ⟨1, one_mem_lowDegree K⟩ = 1 :=
+  expansionOperator_one_slack K (by rw [support_empty hexp hc, ideal_empty]; exact h1)
+
+/-- **The degree bound from the support ideal**: if `1` lies outside the ideal of the support of
+the empty set, the operator fixes `1` and so `1` is not derivable on the cube in degree `K`. The
+two degree bounds below differ in how they obtain that premise. -/
+private theorem one_notMem_cubeDerivableModulo_of_support {ℓ : ℕ}
+    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
+    (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2)
+    (h1 : (1 : (V → Bool) → 𝕜) ∉ C.ideal (C.support s ∅)) :
+    (1 : (V → Bool) → 𝕜) ∉
+      cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
+  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
+    hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
+      (expansionOperator_one_slack K h1).symm.trans
+        (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
 
 omit [Fintype L] [DecidableEq L] in
 /-- **The degree lower bound**: on an `(s, c)`-boundary expander with `s ≥ 1` and
@@ -967,10 +981,10 @@ theorem one_notMem_cubeDerivableModulo [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
       cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
   letI := Fintype.ofFinite L
   letI := Classical.decEq L
-  (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
-    hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
-      (expansionOperator_one hexp (pos_of_card_le hℓ1 hs le_rfl (by simpa using hK)) K
-        h1).symm.trans (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
+  one_notMem_cubeDerivableModulo_of_support hℓ hexp.isSlackExpander hs hcomp hresp
+    (by simpa using hK) (by
+      rw [support_empty hexp (pos_of_card_le hℓ1 hs le_rfl (by simpa using hK)), ideal_empty]
+      exact h1)
 
 omit [Fintype L] [DecidableEq L] in
 /-- **A degree lower bound with slack**, after [Mikša and Nordström, Theorem
@@ -997,13 +1011,10 @@ theorem one_notMem_cubeDerivableModulo_slack [Finite L] {ℓ : ℕ} (hℓ1 : 1 �
   letI := Fintype.ofFinite L
   letI := Classical.decEq L
   have hξ := hexp.nonneg (zero_le_one.trans hs)
-  (isPseudoReduction_expansionOperator_slack (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
-    hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
-      (expansionOperator_one_slack K (h1 _ (support_spec hexp (pos_of_card_le hℓ1 hs hξ hK) hξ
-        (A := ∅) (by
-          have : (0 : ℝ) ≤ ℓ * (K + 1) := by positivity
-          simpa using (by linarith : ξ ≤ c * s / 2))).1)).symm.trans
-        (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
+  one_notMem_cubeDerivableModulo_of_support hℓ hexp hs hcomp hresp hK
+    (h1 _ (support_spec hexp (pos_of_card_le hℓ1 hs hξ hK) hξ (A := ∅) (by
+      have : (0 : ℝ) ≤ ℓ * (K + 1) := by positivity
+      simpa using (by linarith : ξ ≤ c * s / 2))).1)
 
 /-! ### Non-vacuity witness: a single clause -/
 
