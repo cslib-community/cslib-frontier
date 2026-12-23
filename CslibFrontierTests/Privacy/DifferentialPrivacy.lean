@@ -1502,7 +1502,8 @@ example :
     let p : PMF (Fin 2) := PMF.pure 0
     let q : Fin 2 → ℝ := fun w => if w = 0 then 1 else 0
     (klDiv p.toMeasure
-        (mwUpdate h q ((1 / 2 : ℝ) / 8) (if queryMean q h < 1 then 1 else -1)).toMeasure).toReal +
+        (mwUpdate h q ((1 / 2 : ℝ) / 8)
+          (if Probability.PMF.expect h q < 1 then 1 else -1)).toMeasure).toReal +
       15 / 512 * (1 / 2 : ℝ) ^ 2 ≤ (klDiv p.toMeasure h.toMeasure).toReal ∧
     0 < (klDiv p.toMeasure h.toMeasure).toReal ∧ (0 : ℝ) < 15 / 512 * (1 / 2 : ℝ) ^ 2 := by
   let : MeasurableSpace (Fin 2) := ⊤
@@ -1512,10 +1513,10 @@ example :
     fin_cases w <;> simp [q]
   have hsupp : p.support ⊆ h.support := fun w _ =>
     Probability.PMF.mem_support_uniformOfFintype w
-  have hqp : queryMean q p = 1 := by
-    simp [queryMean, p, q]
-  have hqh : queryMean q h = 1 / 2 := by
-    simp [queryMean, h, q, Probability.PMF.uniformOfFintype_apply]
+  have hqp : Probability.PMF.expect p q = 1 := by
+    simp [Probability.PMF.expect, p, q]
+  have hqh : Probability.PMF.expect h q = 1 / 2 := by
+    simp [Probability.PMF.expect, h, q, Probability.PMF.uniformOfFintype_apply]
   have hkl_pos : 0 < (klDiv p.toMeasure h.toMeasure).toReal := by
     rw [Probability.PMF.toReal_klDiv_toMeasure hsupp, Fin.sum_univ_two]
     simp only [p, h, PMF.pure_apply, Probability.PMF.uniformOfFintype_apply, Fintype.card_fin]
