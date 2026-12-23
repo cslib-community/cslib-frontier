@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -129,92 +128,58 @@ theorem NPMV_refinement (HP : PNPCollapse) {R : Str → Str → Prop}
     (hR : R ∈ NPMVWithOracle (∅ : Set (List Bool)) encBits) :
     ∃ R' ∈ NPSVWithOracle (∅ : Set (List Bool)) encBits,
       (∀ a w, R' a w → R a w) ∧ ∀ a, (∃ w, R a w) → ∃ w, R' a w := by
-  obtain ⟨⟨p, hp⟩, hgraph⟩ := mem_NPMVWithOracle.1 hR
-  rw [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP (P_subset_NP empty_mem_P)
-    (P_subset_coNP empty_mem_P)] at hgraph
-  obtain ⟨q, V, hV, hqV⟩ := mem_NP.mp hgraph
+  obtain ⟨⟨p, hp⟩, -⟩ := mem_NPMVWithOracle.1 hR
   simp only [encBits_apply] at hp
-  -- a witness: a value `w`, framed, then a certificate `c`, framed, then padding to a fixed length
-  set ℓ : Polynomial ℕ := 2 * p + 2 * q.comp (2 * Polynomial.X + 1 + p) + 2 with hℓdef
-  let qn : Str × Str → ℕ := fun r => q.eval (encProd encBits encBits (r.1, undelimit r.2)).length
-  let W : Set (Str × Str) := {r | r.2.length = ℓ.eval r.1.length ∧
-    (undelimit r.2).length ≤ p.eval r.1.length ∧
-    (undelimit (dropDelimited r.2)).length = qn r ∧
-    V ((r.1, undelimit r.2), undelimit (dropDelimited r.2)) = true}
-  have hWP : W ∈ P (encProd encBits encBits) := by
-    have hpair : ComputableInPolyTime (fun r : Str × Str => (r.1, undelimit r.2))
-        (encProd encBits encBits) (encProd encBits encBits) := by fun_prop
-    have hqn : ComputableInPolyTime qn (encProd encBits encBits) encUnary :=
-      (unary_eval q).comp ((encoding_length (encProd encBits encBits)).comp hpair)
-    have hℓn := polyTime_eval_fst ℓ
-    have hpn := polyTime_eval_fst p
-    have h2 := hV
-    refine mem_P.mpr ⟨fun r => decide (r.2.length = ℓ.eval r.1.length) &&
-      decide ((undelimit r.2).length ≤ p.eval r.1.length) &&
-      decide ((undelimit (dropDelimited r.2)).length = qn r) &&
-      V ((r.1, undelimit r.2), undelimit (dropDelimited r.2)), ?_, fun r => ?_⟩
-    · polytime
-    · simp only [W, Set.mem_ofPred_eq, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-  have hWR : ∀ a y, (a, y) ∈ W → R a (undelimit y) := fun a y h =>
-    (hqV (a, undelimit y)).mpr ⟨undelimit (dropDelimited y), h.2.2.1, h.2.2.2⟩
-  have hWex : ∀ a w, R a w → ∃ y, (a, y) ∈ W := by
-    intro a w hw
-    obtain ⟨c, hc, hVc⟩ := (hqV (a, w)).mp hw
-    have hwp : w.length ≤ p.eval a.length := hp a w hw
-    have hcl : c.length ≤ q.eval (2 * a.length + 1 + p.eval a.length) := by
-      rw [hc]
-      refine q.eval_mono ?_
-      enc_len
-    have hbound : 2 * w.length + 1 + (2 * c.length + 1) ≤ ℓ.eval a.length := by
-      simp only [hℓdef, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_comp,
-        Polynomial.eval_ofNat, Polynomial.eval_X, Polynomial.eval_one]
-      omega
-    refine ⟨delimit w ++ (delimit c ++ List.replicate
-      (ℓ.eval a.length - (2 * w.length + 1 + (2 * c.length + 1))) false), ?_⟩
-    simp only [W, Set.mem_ofPred_eq, undelimit_delimit_append, dropDelimited_delimit_append,
-      List.length_append, length_delimit, List.length_replicate, qn]
-    refine ⟨by omega, hwp, hc, hVc⟩
-  obtain ⟨G, hGW, hGNP, hGco, hGu⟩ :=
-    exists_refinement HP hWP (ℓ := ℓ) fun x y hxy => hxy.1
-  refine ⟨fun a w => ∃ y, (a, y) ∈ G ∧ undelimit y = w, ⟨?_, ?_⟩, ?_, ?_⟩
+  -- `R` as a relation in `FNP` (a framed value and a certificate), padded to a fixed length
+  obtain ⟨T, hT, hTR, hTex⟩ := NPMVWithOracle.exists_FNPWithOracle hR
+  obtain ⟨hbal, hTP⟩ := mem_FNPWithOracle_iff.1 hT
+  rw [PWithOracle_eq_P empty_mem_P] at hTP
+  obtain ⟨q, hq⟩ := hbal.exists_polynomial
+  have hWP : padWitnesses encBits q (searchGraph T) ∈ P (encProd encBits encBits) :=
+    padWitnesses_mem_P hTP q
+  obtain ⟨G, hGW, hGNP, hGco, hGu⟩ := exists_refinement HP hWP (ℓ := q + 1)
+    fun x y hxy => by simpa [encBits_apply] using hxy.1
+  refine ⟨fun a w => ∃ y, (a, y) ∈ G ∧ undelimit (unpadWitness y) = w, ⟨?_, ?_⟩, ?_, ?_⟩
   · refine mem_NPMVWithOracle.2 ⟨⟨p, ?_⟩, ?_⟩
     · rintro a w ⟨y, hy, rfl⟩
-      simpa only [encBits_apply] using (hGW hy).2.1
+      simpa only [encBits_apply] using hp a _ (hTR a _ (hGW hy).2.2)
     · rw [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP (P_subset_NP empty_mem_P)
         (P_subset_coNP empty_mem_P)]
-      have hB : {t : (Str × Str) × Str | (t.1.1, t.2) ∈ G ∧ undelimit t.2 = t.1.2} ∈
+      have hB : {t : (Str × Str) × Str | (t.1.1, t.2) ∈ G ∧ undelimit (unpadWitness t.2) = t.1.2} ∈
           NP (encProd (encProd encBits encBits) encBits) := by
         have h1 : {t : (Str × Str) × Str | (t.1.1, t.2) ∈ G} ∈
             NP (encProd (encProd encBits encBits) encBits) :=
           PolyTimeReducible.mem_NP ⟨fun t => (t.1.1, t.2), by fun_prop, fun _ => Iff.rfl⟩ hGNP
-        have h2 : {t : (Str × Str) × Str | undelimit t.2 = t.1.2} ∈
+        have h2 : {t : (Str × Str) × Str | undelimit (unpadWitness t.2) = t.1.2} ∈
             NP (encProd (encProd encBits encBits) encBits) :=
-          P_subset_NP (mem_P.mpr ⟨fun t => decide (undelimit t.2 = t.1.2), by fun_prop,
-            fun _ => by simp⟩)
+          P_subset_NP (mem_P.mpr ⟨fun t => decide (undelimit (unpadWitness t.2) = t.1.2),
+            by fun_prop, fun _ => by simp⟩)
         exact inter_mem_NP h1 h2
-      have hex := mem_NP_setOf_exists_mem (enc := encProd encBits encBits) Decoder.bits hB ℓ
+      have hex := mem_NP_setOf_exists_mem (enc := encProd encBits encBits) Decoder.bits hB (q + 1)
       convert hex using 1
       ext ⟨a, w⟩
       simp only [searchGraph, Set.mem_ofPred_eq, encBits_apply]
       constructor
       · rintro ⟨y, hy, rfl⟩
         refine ⟨y, ?_, hy, rfl⟩
-        rw [(hGW hy).1]
-        refine ℓ.eval_mono ?_
-        have h2 := length_le_encProd_left encBits encBits (a, undelimit y)
-        simp only [encBits_apply] at h2
-        exact h2
+        rw [(hGW hy).1, Polynomial.eval_add, Polynomial.eval_one]
+        have h2 := length_le_encProd_left encBits encBits (a, undelimit (unpadWitness y))
+        simp only [encBits_apply] at h2 ⊢
+        have := q.eval_mono h2
+        omega
       · rintro ⟨y, -, hy, hyw⟩
         exact ⟨y, hy, hyw⟩
   · rintro a w w' ⟨y, hy, rfl⟩ ⟨y', hy', rfl⟩
     obtain ⟨y₀, -, hu⟩ := hGu a ⟨y, hGW hy⟩
     rw [hu y hy, hu y' hy']
   · rintro a w ⟨y, hy, rfl⟩
-    exact hWR a y (hGW hy)
-  · intro a ⟨w, hw⟩
-    obtain ⟨y, hy⟩ := hWex a w hw
+    exact hTR a _ (hGW hy).2.2
+  · rintro a ⟨w, hw⟩
+    obtain ⟨z, hz, rfl⟩ := hTex a w hw
+    obtain ⟨y, hy⟩ : ∃ y, (a, y) ∈ padWitnesses encBits q (searchGraph T) :=
+      ⟨_, mem_padWitnesses.2 ⟨z, hz, hq (a, z) hz, rfl⟩⟩
     obtain ⟨y₀, hy₀, -⟩ := hGu a ⟨y, hy⟩
-    exact ⟨undelimit y₀, y₀, hy₀, rfl⟩
+    exact ⟨undelimit (unpadWitness y₀), y₀, hy₀, rfl⟩
 
 end NPMV
 
