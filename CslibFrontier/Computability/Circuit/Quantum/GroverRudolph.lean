@@ -44,7 +44,8 @@ composed from two layers:
    level `j` computes the `k`-bit branching angle into the angle register, applies
    `regCtrlRotYCodes` onto qubit `j`, and uncomputes the angle register cleanly back to `|0⟩`,
    producing the exact branching-tree superposition `branchingTreeAmp` (`run_groverRudolphCodes`)
-   with a general `L²` tree-perturbation bound (`norm_branchingTreeState_sub_le`).
+   with a general `L²` tree-perturbation bound for sub-normalized trees
+   (`norm_branchingTreeState_sub_le`).
 
 **Scope.** Circuits are constructed over the unbounded-precision dyadic gate set `DyadicGateCode`,
 not compiled or approximated into a finite universal gate set (such as `{H, NOT, CNOT, Toffoli}`
@@ -177,29 +178,6 @@ private theorem eval_rotY_wire1_ket_false {W : ℕ} (t : Fin W) (θ : ℝ)
     · simp [hj]
   simp [Synthesis.rotY_apply, hxt, hupd]
 
-/-- Single-qubit Pauli conjugation identity `X · R_y(-θ) · X = R_y(θ)` (after
-`[NielsenChuang2010]`). -/
-private theorem not_mul_rotY_neg_mul_not (θ : ℝ) :
-    Gate.not * Synthesis.rotY (-θ) * Gate.not = Synthesis.rotY θ := by
-  have hnot (a b : Fin 1 → Bool) :
-      (Gate.not : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) a b =
-        if a 0 = !b 0 then 1 else 0 := by
-    unfold Gate.not Gate.ofInvolutive
-    rw [Gate.ofPerm_apply]
-    refine if_congr ⟨fun h => congrFun h 0, fun h => funext fun i => ?_⟩ rfl rfl
-    rw [Fin.eq_zero i]
-    exact h
-  have hmul (A B : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (y x : Fin 1 → Bool) :
-      (A * B) y x = A y (fun _ => true) * B (fun _ => true) x +
-        A y (fun _ => false) * B (fun _ => false) x := by
-    rw [Matrix.mul_apply, ← (Equiv.funUnique (Fin 1) Bool).symm.sum_comp, Fintype.sum_bool]
-    rfl
-  apply Subtype.ext
-  ext y x
-  simp only [Submonoid.coe_mul, hmul, hnot, Synthesis.rotY_apply, neg_div,
-    Real.cos_neg, Real.sin_neg, Complex.ofReal_neg]
-  cases y 0 <;> cases x 0 <;> simp
-
 private theorem eval_not_wire1_ket {W : ℕ} (t : Fin W) (x : Fin W → Bool) :
     (PlacedGate.mk 1 Gate.not (wire1 t)).eval (ket x) = ket (Function.update x t (!x t)) := by
   unfold Gate.not Gate.ofInvolutive
@@ -294,7 +272,7 @@ theorem eval_ctrlRotYCodes_ket {W c t : ℕ} {num : ℤ} {logDen : ℕ}
     rw [hstep, hx]
     have hmul : Gate.not * (Synthesis.rotY (-α) * (Gate.not * Synthesis.rotY α)) =
         Synthesis.rotY (dyadicAngle num logDen) := by
-      rw [← mul_assoc, ← mul_assoc, not_mul_rotY_neg_mul_not, Synthesis.rotY_eq_rotAxis,
+      rw [← mul_assoc, ← mul_assoc, Synthesis.not_mul_rotY_neg_mul_not, Synthesis.rotY_eq_rotAxis,
         ← Synthesis.rotAxis_add, ← Synthesis.rotY_eq_rotAxis]
       congr 1
       dsimp only [α, dyadicAngle]
@@ -488,22 +466,6 @@ theorem computableInPolyTime_groverRudolphCodes {γ : Type} {enc : γ ↪ List B
     branchingTreeAmp c s n (Fin.init u) *
       if u (Fin.last n) then s n (Fin.init u) else c n (Fin.init u)
 
-private def padPrefix {d s : ℕ} (u : BitString s) : BitString d :=
-  fun i => if h : i.val < s then u ⟨i.val, h⟩ else false
-
-private theorem inputState_ofFn_eq_append_zero {W d k : ℕ} (hW : d + k ≤ W) (x : BitString d) :
-    inputState W (List.ofFn x) = inputState W (List.ofFn x ++ List.ofFn (0 : BitString k)) := by
-  refine funext_readBit fun p => ?_
-  have hlen : (List.ofFn x).length ≤ W :=
-    (List.length_ofFn (f := x)).symm ▸ Nat.le_trans (by omega) hW
-  rw [readBit_inputState hlen, readBit_inputState_append hW, List.getD_eq_getElem?_getD]
-  split_ifs with h₁ h₂
-  · simp [h₁]
-  · rw [List.getElem?_eq_none (by simpa only [List.length_ofFn, not_lt] using h₁)]
-    rfl
-  · rw [List.getElem?_eq_none (by simpa only [List.length_ofFn, not_lt] using h₁)]
-    rfl
-
 private theorem update_inputState_append_left {W d k : ℕ} (hW : d + k ≤ W)
     (x : BitString d) (y : BitString k) (j : Fin d) (b : Bool) :
     Function.update (inputState W (List.ofFn x ++ List.ofFn y)) ⟨j.val, by omega⟩ b =
@@ -555,15 +517,16 @@ theorem eval_groverRudolphLevel_ket {W d k logDen j : ℕ}
   have hbit_j : inputState W (List.ofFn x ++ List.ofFn a) ⟨j, by omega⟩ = false := by
     rw [← readBit_fin (inputState W (List.ofFn x ++ List.ofFn a)), readBit_inputState_append hW]
     simp [hj, hxj]
+  have hz : List.ofFn (0 : BitString k) = List.replicate k false := List.ofFn_const k false
   rw [groverRudolphLevelCodes, Circuit.ofDyadicCodes_append, Circuit.ofDyadicCodes_append,
     Circuit.eval_append, Circuit.eval_append, Circuit.ofDyadicCodes_map_gateCode,
-    inputState_ofFn_eq_append_zero hW x, horacle x 0, zero_add,
+    ← inputState_append_replicate_false (n := k) (List.ofFn x), ← hz,
+    horacle x 0, zero_add,
     eval_regCtrlRotYCodes_ket hW (by omega) (Or.inl hj) hk, hang_bits,
     eval_rotY_wire1_ket_false ⟨j, by omega⟩ _ hbit_j,
     update_inputState_append_left hW x a ⟨j, hj⟩ true, map_add, map_smul, map_smul,
     horacle x a, horacle (Function.update x ⟨j, hj⟩ true) a, hpref_upd, BitString.add_self,
-    ← inputState_ofFn_eq_append_zero hW x,
-    ← inputState_ofFn_eq_append_zero hW (Function.update x ⟨j, hj⟩ true)]
+    hz, inputState_append_replicate_false, inputState_append_replicate_false]
 
 private theorem eval_groverRudolphPrefix {W d k logDen s : ℕ}
     (hW : d + k ≤ W) (hk : k ≤ logDen + 1) (hs : s ≤ d)
@@ -581,20 +544,15 @@ private theorem eval_groverRudolphPrefix {W d k logDen s : ℕ}
         (ket (inputState W [])) =
       ∑ u : BitString s,
         (branchingTreeAmp (fun j v => Real.cos (φ j v)) (fun j v => Real.sin (φ j v)) s u : ℂ) •
-          ket (inputState W (List.ofFn (padPrefix (d := d) u))) := by
+          ket (inputState W (List.ofFn (BitString.zeroExtend (d' := d) u))) := by
   intro φ
   induction s with
   | zero =>
-    have h0 (u : BitString 0) : inputState W (List.ofFn (padPrefix (d := d) u)) =
-        inputState W [] := by
-      refine funext_readBit fun p => ?_
-      have hlen : (List.ofFn (padPrefix (d := d) u)).length ≤ W :=
-        (List.length_ofFn (f := padPrefix (d := d) u)).symm ▸ Nat.le_trans (by omega) hW
-      rw [readBit_inputState hlen, readBit_inputState (by simp), List.getD_eq_getElem?_getD]
-      by_cases hp : p < d
-      · simp [padPrefix, hp]
-      · rw [List.getElem?_eq_none (by simpa only [List.length_ofFn, not_lt] using hp)]
-        rfl
+    have h0 (u : BitString 0) :
+        inputState W (List.ofFn (BitString.zeroExtend (d' := d) u)) = inputState W [] := by
+      rw [show BitString.zeroExtend (d' := d) u = fun _ => false from funext fun _ => rfl,
+        List.ofFn_const, ← List.nil_append (List.replicate d false),
+        inputState_append_replicate_false]
     simp [Circuit.ofDyadicCodes, branchingTreeAmp, h0]
   | succ s ih =>
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
@@ -602,23 +560,25 @@ private theorem eval_groverRudolphPrefix {W d k logDen s : ℕ}
       map_sum]
     have hstep (u : BitString s) :
         Circuit.eval (Circuit.ofDyadicCodes W (groverRudolphLevelCodes d k logDen s (oracles s)))
-          (ket (inputState W (List.ofFn (padPrefix (d := d) u)))) =
+          (ket (inputState W (List.ofFn (BitString.zeroExtend (d' := d) u)))) =
           (Real.cos (φ s u) : ℂ) •
-            ket (inputState W (List.ofFn (padPrefix (d := d) (Fin.snoc u false)))) +
+            ket (inputState W (List.ofFn (BitString.zeroExtend (d' := d) (Fin.snoc u false)))) +
           (Real.sin (φ s u) : ℂ) •
-            ket (inputState W (List.ofFn (padPrefix (d := d) (Fin.snoc u true)))) := by
-      have hfalse : padPrefix (d := d) u ⟨s, hs⟩ = false := by simp [padPrefix]
-      have hpref : (fun i : Fin s => padPrefix (d := d) u ⟨i.val, by omega⟩) = u := by
+            ket (inputState W (List.ofFn (BitString.zeroExtend (d' := d) (Fin.snoc u true)))) := by
+      have hfalse : BitString.zeroExtend (d' := d) u ⟨s, hs⟩ = false := by
+        simp [BitString.zeroExtend]
+      have hpref : (fun i : Fin s => BitString.zeroExtend (d' := d) u ⟨i.val, by omega⟩) = u := by
         funext i
-        simp [padPrefix, i.isLt]
-      have hsnoc0 : padPrefix (d := d) u = padPrefix (d := d) (Fin.snoc u false) := by
+        simp [BitString.zeroExtend, i.isLt]
+      have hsnoc0 : BitString.zeroExtend (d' := d) u =
+          BitString.zeroExtend (d' := d) (Fin.snoc u false) := by
         funext i
-        simp only [padPrefix, Fin.snoc, cast_eq]
+        simp only [BitString.zeroExtend, Fin.snoc, cast_eq]
         split_ifs <;> first | rfl | omega
-      have hsnoc1 : Function.update (padPrefix (d := d) u) ⟨s, hs⟩ true =
-          padPrefix (d := d) (Fin.snoc u true) := by
+      have hsnoc1 : Function.update (BitString.zeroExtend (d' := d) u) ⟨s, hs⟩ true =
+          BitString.zeroExtend (d' := d) (Fin.snoc u true) := by
         funext i
-        simp only [Function.update_apply, padPrefix, Fin.snoc, Fin.ext_iff, cast_eq]
+        simp only [Function.update_apply, BitString.zeroExtend, Fin.snoc, Fin.ext_iff, cast_eq]
         split_ifs <;> first | rfl | omega
       have hev := eval_groverRudolphLevel_ket hW hk hs (horacles s hs) hfalse
       rw [hpref] at hev
@@ -648,38 +608,17 @@ theorem run_groverRudolphCodes {W d k logDen : ℕ}
       ∑ x : BitString d,
         (branchingTreeAmp (fun j v => Real.cos (φ j v)) (fun j v => Real.sin (φ j v)) d x : ℂ) •
           ket (inputState W (List.ofFn x)) := by
-  have hpad (x : BitString d) : padPrefix (d := d) x = x :=
-    funext fun i => by simp [padPrefix, i.isLt]
-  simpa only [Circuit.run, groverRudolphCodes, hpad] using
+  simpa only [Circuit.run, groverRudolphCodes, BitString.zeroExtend_self] using
     eval_groverRudolphPrefix hW hk le_rfl horacles
 
-private theorem inputState_ofFn_inj {W d : ℕ} (hd : d ≤ W) :
-    Function.Injective (fun x : BitString d => inputState W (List.ofFn x)) := by
-  intro x₁ x₂ h
-  funext i
-  have hi := congrArg (fun z => readBit z i.val) h
-  have hlen1 : (List.ofFn x₁).length ≤ W := (List.length_ofFn (f := x₁)).symm ▸ hd
-  have hlen2 : (List.ofFn x₂).length ≤ W := (List.length_ofFn (f := x₂)).symm ▸ hd
-  rw [readBit_inputState hlen1, readBit_inputState hlen2,
-    List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD] at hi
-  simpa [i.isLt] using hi
-
-private theorem norm_sum_real_ket_inputState {W d : ℕ} (hd : d ≤ W) (f : BitString d → ℝ) :
-    ‖∑ x : BitString d, (f x : ℂ) • ket (inputState W (List.ofFn x))‖ =
-      Real.sqrt (∑ x : BitString d, f x ^ 2) := by
-  have horth : Orthonormal ℂ (fun x : BitString d => ket (inputState W (List.ofFn x))) :=
-    (EuclideanSpace.orthonormal_single (𝕜 := ℂ)).comp _ (inputState_ofFn_inj hd)
-  refine (Real.sqrt_sq (norm_nonneg _)).symm.trans (congrArg Real.sqrt ?_)
-  rw [← @inner_self_eq_norm_sq ℂ, Orthonormal.inner_sum horth _ _ Finset.univ, map_sum]
-  exact Finset.sum_congr rfl fun x _ => by simp [sq]
-
 /-- **General `L²` perturbation bound for coherent binary-tree state preparation**:
-whenever `(c₁, s₁)` is normalized at every internal node (`c₁² + s₁² = 1`), the Euclidean distance
-between the `d`-level branching-tree states for `(c₁, s₁)` and `(c₂, s₂)` is at most the sum over
-levels `j < d` of the `b_j`-weighted RMS branch error. -/
+whenever `(c₁, s₁)` is sub-normalized at every branching level `0 < j < d`
+(`c₁² + s₁² ≤ 1`), the Euclidean distance between the `d`-level branching-tree states for
+`(c₁, s₁)` and `(c₂, s₂)` is at most the sum over levels `j < d` of the `b_j`-weighted RMS branch
+error. -/
 theorem norm_branchingTreeState_sub_le {W d : ℕ} (hd : d ≤ W)
     (c₁ s₁ c₂ s₂ : (j : ℕ) → BitString j → ℝ)
-    (hunit : ∀ j < d, ∀ u : BitString j, c₁ j u ^ 2 + s₁ j u ^ 2 = 1) :
+    (hunit : ∀ j, 0 < j → j < d → ∀ u : BitString j, c₁ j u ^ 2 + s₁ j u ^ 2 ≤ 1) :
     ‖(∑ x : BitString d,
         (branchingTreeAmp c₁ s₁ d x : ℂ) • ket (inputState W (List.ofFn x))) -
       (∑ x : BitString d,
@@ -688,18 +627,11 @@ theorem norm_branchingTreeState_sub_le {W d : ℕ} (hd : d ≤ W)
         Real.sqrt (∑ u : BitString j,
           branchingTreeAmp c₂ s₂ j u ^ 2 *
             ((c₁ j u - c₂ j u) ^ 2 + (s₁ j u - s₂ j u) ^ 2)) := by
-  have hsub :
-      (∑ x : BitString d,
-          (branchingTreeAmp c₁ s₁ d x : ℂ) • ket (inputState W (List.ofFn x))) -
-        (∑ x : BitString d,
-          (branchingTreeAmp c₂ s₂ d x : ℂ) • ket (inputState W (List.ofFn x))) =
-      ∑ x : BitString d,
-        ((branchingTreeAmp c₁ s₁ d x - branchingTreeAmp c₂ s₂ d x : ℝ) : ℂ) •
-          ket (inputState W (List.ofFn x)) := by
-    rw [← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun x _ => by rw [← sub_smul, Complex.ofReal_sub]
-  rw [hsub, norm_sum_real_ket_inputState hd]
-  clear hsub
+  rw [← Finset.sum_sub_distrib]
+  simp_rw [← sub_smul, ← Complex.ofReal_sub]
+  rw [norm_sum_smul_ket_of_injOn (S := Finset.univ) fun _ _ _ _ h =>
+    List.ofFn_injective (inputState_inj (by simp) (by simp [hd]) h)]
+  simp only [Complex.norm_real, Real.norm_eq_abs, sq_abs]
   induction d with
   | zero => simp [branchingTreeAmp]
   | succ n ih =>
@@ -720,14 +652,19 @@ theorem norm_branchingTreeState_sub_le {W d : ℕ} (hd : d ≤ W)
       rw [← Fintype.sum_equiv (Fin.snocEquiv (fun _ : Fin (n + 1) => Bool)) _ _ fun _ => rfl,
         Fintype.sum_prod_type_right]
       exact Finset.sum_congr rfl fun u _ => Fintype.sum_bool _
-    have hAM : ‖A - M‖ = Real.sqrt (∑ u : BitString n,
+    have hAM : ‖A - M‖ ≤ Real.sqrt (∑ u : BitString n,
         (branchingTreeAmp c₁ s₁ n u - branchingTreeAmp c₂ s₂ n u) ^ 2) := by
       rw [hnorm, hsnoc]
-      refine congrArg Real.sqrt (Finset.sum_congr rfl fun u _ => ?_)
+      refine Real.sqrt_le_sqrt (Finset.sum_le_sum fun u _ => ?_)
       simp only [A, M, branchingTreeAmp, Fin.init_snoc, Fin.snoc_last, ↓reduceIte,
         Bool.false_eq_true]
-      linear_combination (branchingTreeAmp c₁ s₁ n u - branchingTreeAmp c₂ s₂ n u) ^ 2 *
-        hunit n (Nat.lt_succ_self n) u
+      rcases Nat.eq_zero_or_pos n with rfl | hn
+      · simp [branchingTreeAmp]
+      · rw [show (branchingTreeAmp c₁ s₁ n u * s₁ n u - branchingTreeAmp c₂ s₂ n u * s₁ n u) ^ 2 +
+            (branchingTreeAmp c₁ s₁ n u * c₁ n u - branchingTreeAmp c₂ s₂ n u * c₁ n u) ^ 2 =
+          (branchingTreeAmp c₁ s₁ n u - branchingTreeAmp c₂ s₂ n u) ^ 2 *
+            (c₁ n u ^ 2 + s₁ n u ^ 2) from by ring]
+        exact mul_le_of_le_one_right (sq_nonneg _) (hunit n hn (Nat.lt_succ_self n) u)
     have hMB : ‖M - B‖ = Real.sqrt (∑ u : BitString n,
         branchingTreeAmp c₂ s₂ n u ^ 2 * ((c₁ n u - c₂ n u) ^ 2 + (s₁ n u - s₂ n u) ^ 2)) := by
       rw [hnorm, hsnoc]
@@ -737,8 +674,8 @@ theorem norm_branchingTreeState_sub_le {W d : ℕ} (hd : d ≤ W)
       ring
     rw [Finset.sum_range_succ, ← hnorm A B]
     exact (norm_sub_le_norm_sub_add_norm_sub A M B).trans
-      (add_le_add (hAM ▸ ih (Nat.le_of_succ_le hd) fun j hj => hunit j (Nat.lt_succ_of_lt hj))
-        hMB.le)
+      (add_le_add (hAM.trans (ih (Nat.le_of_succ_le hd) fun j hj0 hj =>
+        hunit j hj0 (Nat.lt_succ_of_lt hj))) hMB.le)
 
 end Cslib.Quantum
 
@@ -920,7 +857,7 @@ private example :
         (branchingTreeAmp c₂ s₂ 1 x : ℂ) • ket (inputState 1 (List.ofFn x)))‖ ≤ Real.sqrt 2 := by
   intro c₁ s₁ c₂ s₂
   have hle := norm_branchingTreeState_sub_le (W := 1) (d := 1) le_rfl c₁ s₁ c₂ s₂
-    (fun _ _ _ => by simp [c₁, s₁])
+    (fun _ h0 h1 _ => by omega)
   simpa [Finset.range_one, branchingTreeAmp, c₁, s₁, c₂, s₂, one_add_one_eq_two] using hle
 
 end Cslib.Quantum
