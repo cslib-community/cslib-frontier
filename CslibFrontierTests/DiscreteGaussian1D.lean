@@ -156,7 +156,7 @@ example :
   have hsens : Sensitivity Adj (fun x : ℤ => ((id x : ℤ) : ℝ)) 1 := fun _ _ h => h
   have hdp_raw := differentiallyPrivate_computableDiscreteGaussian
     (Adj := Adj) (q := id) (Δ := 1) (sSq := 100) (tail := 2) (prec := 12) 640
-    (by norm_num) (by decide) (by decide) hsens 1
+    (by norm_num) (by decide) hsens 1
   have hzcdp_le : zcdpDelta (Real.pi * 1 ^ 2 / ((100 : ℚ) : ℝ)) 1 ≤ ENNReal.ofReal (1 / 4) := by
     refine (zcdpDelta_le one_lt_two _ 1).trans ?_
     have hexp_le : Real.exp ((2 - 1) * (2 * (Real.pi * 1 ^ 2 / ((100 : ℚ) : ℝ)) - 1)) ≤ 1 := by
@@ -183,8 +183,8 @@ example :
       rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]; norm_num))
   have hne : ∃ x y : ℤ, Adj x y ∧ id x ≠ id y := ⟨0, 1, by simp [Adj], by decide⟩
   exact ⟨hppt, hdp,
-    not_differentiallyPrivate_zero_computableDiscreteGaussian (by norm_num) 2 12 640 hne,
-    not_zeroConcentratedDP_computableDiscreteGaussian (by norm_num) 2 12 640 hne⟩
+    not_differentiallyPrivate_zero_computableDiscreteGaussian 100 2 12 640 hne,
+    not_zeroConcentratedDP_computableDiscreteGaussian 100 2 12 640 hne⟩
 
 /-- Non-vacuous accuracy (`Pr[10 ≤ |y - x|] ≤ 1 / 4 < 1`) and deterministic support bound
 (`|y - x| ≤ 23`) on the exact same named mechanism `computableDiscreteGaussian id 100 2 12 640`. -/
@@ -197,7 +197,7 @@ example :
   refine ⟨fun x => ?_, fun x y hy => ?_⟩
   · have h := toOuterMeasure_eval_computableDiscreteGaussian_abs_sub_le id
       (sSq := 100) (tail := 2) (prec := 12) 640 (by norm_num) (by decide)
-      (by decide) (r := 10) (by norm_num) x
+      (r := 10) (by norm_num) x
     have htail : 2 * Real.exp (-Real.pi * 10 ^ 2 / ((100 : ℚ) : ℝ)) ≤ 3 / 16 := by
       have hexp : Real.exp (-Real.pi * 10 ^ 2 / ((100 : ℚ) : ℝ)) ≤ Real.exp (-1) ^ 3 := by
         rw [← Real.exp_natCast_mul]

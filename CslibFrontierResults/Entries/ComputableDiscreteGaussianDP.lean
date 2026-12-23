@@ -46,10 +46,11 @@ register_result "computable-samplez-discrete-gaussian-dp" where
     q : D → ℤ), explicit (ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · sampleZTVSlack)-DP over \
     arbitrary (D, Adj), and two-sided accuracy 2 exp (-π r² / sSq) + sampleZTVSlack plus \
     deterministic support radius tail * √sSq + 3—are proved on the exact same named ProbComp \
-    mechanism computableDiscreteGaussian (for 1 ≤ sSq, 1 ≤ tail, 8 * (2 * tail + 6) ≤ 2 ^ prec; \
-    specializing the 1-D dual-mass bound at ρ_{1/√sSq}(ℤ* \\ {0}) ≤ 1 / 2). The separation \
-    theorems prove that any finite-support additive integer noise (and computableDiscreteGaussian \
-    for 0 < sSq in particular) has infinite order-α Rényi divergence on shifted supports whenever \
-    q distinguishes an adjacent pair, ruling out exact pure (ε, 0)-DP, RDP, and zCDP and \
-    witnessing why capped-trial PPT samplers require TV slack rather than unbounded-loop Las \
-    Vegas sampling."
+    mechanism computableDiscreteGaussian (for 1 ≤ sSq and 8 * (2 * tail + 6) ≤ 2 ^ prec, covering \
+    all tail : ℕ including tail = 0 where sampleZTVSlack ≥ 6 ≥ 1; specializing the 1-D dual-mass \
+    bound at ρ_{1/√sSq}(ℤ* \\ {0}) ≤ 1 / 2 for 1 ≤ sSq; deterministic support bound for 0 < sSq). \
+    The separation theorems prove that any finite-support additive integer noise (and \
+    computableDiscreteGaussian unconditionally via ProbComp.eval_support_finite) has infinite \
+    order-α Rényi divergence on shifted supports whenever q distinguishes an adjacent pair, ruling \
+    out exact pure (ε, 0)-DP, RDP, and zCDP and witnessing why capped-trial PPT samplers require \
+    TV slack rather than unbounded-loop Las Vegas sampling."

@@ -13,6 +13,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.PolyTime
@@ -39,10 +40,11 @@ mechanism:
 1. **Strict-PPT computability** (`isPPTOn_computableDiscreteGaussian`): whenever `q` is
    polynomial-time computable, `computableDiscreteGaussian` is uniformly strict-PPT (`IsPPTOn`).
 2. **Explicit approximate DP via TV-slack transfer**
-   (`differentiallyPrivate_computableDiscreteGaussian`): for `1 ≤ sSq`, `1 ≤ tail`,
+   (`differentiallyPrivate_computableDiscreteGaussian`): for `1 ≤ sSq`,
    `8 * (2 * tail + 6) ≤ 2 ^ prec`, sensitivity `Δ`, and any `ε : ℝ`, combining
-   `closeTo_eval_sampleZ_discreteGaussian` (at the unconditional 1-D dual-mass bound
-   `ρ_{1/√sSq}(ℤ* \ {0}) ≤ 1 / 2`), the ideal `(π Δ² / sSq)`-zCDP guarantee of `discreteGaussian`,
+   `closeTo_eval_sampleZ_discreteGaussian` (using the 1-D dual-mass bound
+   `ρ_{1/√sSq}(ℤ* \ {0}) ≤ 1 / 2` for `1 ≤ sSq`, and handling `tail = 0` directly from
+   `sampleZTVSlack ≥ 6 ≥ 1`), the ideal `(π Δ² / sSq)`-zCDP guarantee of `discreteGaussian`,
    `ZeroConcentratedDP.differentiallyPrivate_sharp`, and `DifferentiallyPrivate.of_closeTo` yields
    `(ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) * sampleZTVSlack tail prec maxTrials)`-DP.
 3. **Explicit accuracy and support bounds**
@@ -54,10 +56,10 @@ mechanism:
 
 Finally, a sharp **separation / impossibility theorem** shows why finite-trial PPT samplers
 intrinsically require additive TV slack: for any finite-support noise `ν : PMF ℤ` (and in
-particular `sampleZ` for `0 < sSq`), whenever adjacent datasets `x, y` satisfy `q x ≠ q y`, the
-shifted supports are not nested, so `renyiDiv α = ⊤` for all `1 < α`
-(`renyiDiv_addNoise_eq_top_of_finite_support`) and the mechanism satisfies neither pure `(ε, 0)`-DP
-nor `(α, τ)`-RDP nor `ρ`-zCDP for any parameters
+particular `sampleZ` for every `sSq : ℚ`, via `ProbComp.eval_support_finite`), whenever adjacent
+datasets `x, y` satisfy `q x ≠ q y`, the shifted supports are not nested, so `renyiDiv α = ⊤` for
+all `1 < α` (`renyiDiv_addNoise_eq_top_of_finite_support`) and the mechanism satisfies neither
+pure `(ε, 0)`-DP nor `(α, τ)`-RDP nor `ρ`-zCDP for any parameters
 (`not_differentiallyPrivate_zero_computableDiscreteGaussian`,
 `not_zeroConcentratedDP_computableDiscreteGaussian`). Achieving exact zCDP or pure DP requires
 unbounded-support (e.g., Las Vegas) sampling.
@@ -113,7 +115,7 @@ and trial cap `maxTrials`.
 
 Like `ProbComp` and `sampleZ`, this definition is `noncomputable` in Lean's logic; its uniform
 strict-PPT computability is certified by `isPPTOn_computableDiscreteGaussian`. -/
-noncomputable def computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
+@[expose] noncomputable def computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
     (tail prec maxTrials : ℕ) (x : D) : ProbComp ℤ :=
   (q x + ·) <$> Probability.sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩
 
@@ -133,8 +135,8 @@ theorem eval_computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
 
 /-- Explicit three-term total-variation slack between `sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩`
 and `ZLattice.discreteGaussianInt (√sSq) _ 0` for `1 ≤ sSq`, specializing
-`Cslib.Probability.closeTo_eval_sampleZ_discreteGaussian` at the unconditional 1-D dual-mass bound
-`ρ_{1/√sSq}(ℤ* \ {0}) ≤ 1 / 2`. -/
+`Cslib.Probability.closeTo_eval_sampleZ_discreteGaussian` at the 1-D dual-mass bound
+`ρ_{1/√sSq}(ℤ* \ {0}) ≤ 1 / 2` (for `1 ≤ sSq`). -/
 @[expose] noncomputable def sampleZTVSlack (tail prec maxTrials : ℕ) : ℝ :=
   (1 - 1 / (16 * (2 * (tail : ℝ) + 6))) ^ maxTrials
     + (8 * (tail : ℝ) + 24) / (2 : ℝ) ^ prec
@@ -204,16 +206,28 @@ private theorem addNoise_discreteGaussian_of_sSq_eq {D : Type*} (q : D → ℤ) 
   rw [addNoise_eq_map, discreteGaussian_map_add, zero_add, discreteGaussian_of_sSq_eq hsSq]
 
 /-- **Statistical-distance (`CloseTo`) bound** for `computableDiscreteGaussian` against the ideal
-1-D discrete Gaussian `ZLattice.discreteGaussianInt (√sSq) _ (q x)` for `1 ≤ sSq`, `1 ≤ tail`,
-and `8 * (2 * tail + 6) ≤ 2 ^ prec`. -/
+1-D discrete Gaussian `ZLattice.discreteGaussianInt (√sSq) _ (q x)` for `1 ≤ sSq` and
+`8 * (2 * tail + 6) ≤ 2 ^ prec` (all `tail : ℕ`; at `tail = 0` the slack is at least `6 ≥ 1`). -/
 theorem closeTo_eval_computableDiscreteGaussian {D : Type*} (q : D → ℤ) {sSq : ℚ}
-    {tail prec : ℕ} (maxTrials : ℕ) (hsSq : (1 : ℚ) ≤ sSq) (ht : 1 ≤ tail)
+    {tail prec : ℕ} (maxTrials : ℕ) (hsSq : (1 : ℚ) ≤ sSq)
     (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec) (x : D) :
     Probability.CloseTo
       (ProbComp.eval (computableDiscreteGaussian q sSq tail prec maxTrials x))
       (ZLattice.discreteGaussianInt (Real.sqrt (sSq : ℝ))
         (Real.sqrt_pos.mpr (by exact_mod_cast zero_lt_one.trans_le hsSq)) (q x : ℝ))
       (ENNReal.ofReal (sampleZTVSlack tail prec maxTrials)) := by
+  rcases Nat.eq_zero_or_pos tail with rfl | ht
+  · intro E
+    have h1 : (1 : ℝ) ≤ sampleZTVSlack 0 prec maxTrials := by
+      have hbase := Probability.sampleZ_rejectBase_nonneg 0
+      unfold sampleZTVSlack
+      have hterm1 : 0 ≤ (1 - 1 / (16 * (2 * ((0 : ℕ) : ℝ) + 6))) ^ maxTrials :=
+        pow_nonneg (by simpa only [Nat.cast_zero] using hbase) _
+      have hterm2 : 0 ≤ (8 * ((0 : ℕ) : ℝ) + 24) / (2 : ℝ) ^ prec := by positivity
+      simp only [Nat.cast_zero, zero_pow two_ne_zero, mul_zero, Real.exp_zero, mul_one] at *
+      linarith
+    exact (Probability.PMF.toOuterMeasure_le_one _ E).trans
+      ((ENNReal.one_le_ofReal.mpr h1).trans le_add_self)
   have hsSqPos : 0 < sSq := zero_lt_one.trans_le hsSq
   have hsSqR1 : (1 : ℝ) ≤ (sSq : ℝ) := by exact_mod_cast hsSq
   have hs1 : 1 ≤ Real.sqrt (sSq : ℝ) := by
@@ -236,13 +250,13 @@ theorem closeTo_eval_computableDiscreteGaussian {D : Type*} (q : D → ℤ) {sSq
   ring
 
 /-- **Approximate `(ε, δ)`-differential privacy** of `computableDiscreteGaussian` via zCDP and
-total-variation slack transfer: for `1 ≤ sSq`, `1 ≤ tail`, `8 * (2 * tail + 6) ≤ 2 ^ prec`,
-a query `q : D → ℤ` of sensitivity `Δ` relative to an arbitrary adjacency `Adj`, and any `ε : ℝ`,
-the mechanism is
-`(ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · sampleZTVSlack tail prec maxTrials)`-DP. -/
+total-variation slack transfer: for `1 ≤ sSq`, `8 * (2 * tail + 6) ≤ 2 ^ prec`, a query
+`q : D → ℤ` of sensitivity `Δ` relative to an arbitrary adjacency `Adj`, and any `ε : ℝ`, the
+mechanism is `(ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · sampleZTVSlack tail prec maxTrials)`-DP.
+-/
 theorem differentiallyPrivate_computableDiscreteGaussian {D : Type*} {Adj : D → D → Prop}
     {q : D → ℤ} {Δ : ℝ} {sSq : ℚ} {tail prec : ℕ} (maxTrials : ℕ)
-    (hsSq : (1 : ℚ) ≤ sSq) (ht : 1 ≤ tail) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
+    (hsSq : (1 : ℚ) ≤ sSq) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
     (hq : Sensitivity Adj (fun x => (q x : ℝ)) Δ) (ε : ℝ) :
     DifferentiallyPrivate Adj
       (fun x => ProbComp.eval (computableDiscreteGaussian q sSq tail prec maxTrials x))
@@ -260,22 +274,21 @@ theorem differentiallyPrivate_computableDiscreteGaussian {D : Type*} {Adj : D �
   rw [hρ] at hzcdp
   refine (hzcdp.differentiallyPrivate_sharp ε).of_closeTo fun x => ?_
   rw [addNoise_discreteGaussian_of_sSq_eq q hsSqPos x]
-  exact closeTo_eval_computableDiscreteGaussian q maxTrials hsSq ht hprec x
+  exact closeTo_eval_computableDiscreteGaussian q maxTrials hsSq hprec x
 
 /-- **Two-sided accuracy / tail bound** for `computableDiscreteGaussian`: for `1 ≤ sSq`,
-`1 ≤ tail`, `8 * (2 * tail + 6) ≤ 2 ^ prec`, and `0 ≤ r`, the additive error `|y - q x|` is at
-least `r` with probability at most
-`2 exp (-π r² / sSq) + sampleZTVSlack tail prec maxTrials`. -/
+`8 * (2 * tail + 6) ≤ 2 ^ prec`, and `0 ≤ r`, the additive error `|y - q x|` is at least `r` with
+probability at most `2 exp (-π r² / sSq) + sampleZTVSlack tail prec maxTrials`. -/
 theorem toOuterMeasure_eval_computableDiscreteGaussian_abs_sub_le {D : Type*}
     (q : D → ℤ) {sSq : ℚ} {tail prec : ℕ} (maxTrials : ℕ)
-    (hsSq : (1 : ℚ) ≤ sSq) (ht : 1 ≤ tail) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
+    (hsSq : (1 : ℚ) ≤ sSq) (hprec : 8 * (2 * tail + 6) ≤ 2 ^ prec)
     {r : ℝ} (hr : 0 ≤ r) (x : D) :
     (ProbComp.eval (computableDiscreteGaussian q sSq tail prec maxTrials x)).toOuterMeasure
         {y : ℤ | r ≤ |(y : ℝ) - (q x : ℝ)|} ≤
       ENNReal.ofReal (2 * Real.exp (-Real.pi * r ^ 2 / (sSq : ℝ))) +
         ENNReal.ofReal (sampleZTVSlack tail prec maxTrials) := by
   have hsSqPos : 0 < sSq := zero_lt_one.trans_le hsSq
-  have hclose := closeTo_eval_computableDiscreteGaussian q maxTrials hsSq ht hprec x
+  have hclose := closeTo_eval_computableDiscreteGaussian q maxTrials hsSq hprec x
     {y : ℤ | r ≤ |(y : ℝ) - (q x : ℝ)|}
   rw [← addNoise_discreteGaussian_of_sSq_eq q hsSqPos x] at hclose
   have htail :=
@@ -356,22 +369,11 @@ theorem not_renyiDifferentiallyPrivate_addNoise_of_finite_support {D : Type*}
   rw [renyiDiv_addNoise_eq_top_of_finite_support hfin hxy hrdp.order] at hle
   exact ENNReal.ofReal_ne_top (top_unique hle)
 
-private theorem finite_support_eval_sampleZ_zero {sSq : ℚ} (hsSq : 0 < sSq)
-    (tail prec maxTrials : ℕ) :
-    (ProbComp.eval (Probability.sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩)).support.Finite := by
-  set B : ℤ := ⌈(tail : ℝ) * Real.sqrt (sSq : ℝ) + 3⌉
-  refine (Set.finite_Icc (-B) B).subset fun z hz => ?_
-  have h := Probability.mem_support_sampleZ_abs_sub_le ⟨sSq, 0, tail, prec, maxTrials⟩ hsSq hz
-  simp only [Rat.cast_zero, sub_zero] at h
-  have hle : |(z : ℝ)| ≤ (B : ℝ) := h.trans (Int.le_ceil _)
-  rw [abs_le] at hle
-  exact ⟨by exact_mod_cast hle.1, by exact_mod_cast hle.2⟩
-
-/-- **Separation (pure DP):** because `sampleZ` has bounded support for `0 < sSq`,
-`computableDiscreteGaussian` cannot satisfy exact pure `(ε, 0)`-DP for any `ε : ℝ` whenever `q`
-distinguishes an adjacent pair. -/
+/-- **Separation (pure DP):** because `sampleZ` has finite support (`ProbComp.eval_support_finite`),
+`computableDiscreteGaussian` cannot satisfy exact pure `(ε, 0)`-DP for any `ε : ℝ` or any
+parameters `(sSq, tail, prec, maxTrials)` whenever `q` distinguishes an adjacent pair. -/
 theorem not_differentiallyPrivate_zero_computableDiscreteGaussian {D : Type*}
-    {Adj : D → D → Prop} {q : D → ℤ} {sSq : ℚ} (hsSq : 0 < sSq) (tail prec maxTrials : ℕ)
+    {Adj : D → D → Prop} {q : D → ℤ} (sSq : ℚ) (tail prec maxTrials : ℕ)
     (hne : ∃ x y, Adj x y ∧ q x ≠ q y) (ε : ℝ) :
     ¬ DifferentiallyPrivate Adj
       (fun x => ProbComp.eval (computableDiscreteGaussian q sSq tail prec maxTrials x)) ε 0 := by
@@ -380,14 +382,15 @@ theorem not_differentiallyPrivate_zero_computableDiscreteGaussian {D : Type*}
     funext fun x => eval_computableDiscreteGaussian q sSq tail prec maxTrials x
   rw [heq]
   exact not_differentiallyPrivate_zero_addNoise_of_finite_support
-    (finite_support_eval_sampleZ_zero hsSq tail prec maxTrials) hne ε
+    (ProbComp.eval_support_finite _) hne ε
 
-/-- **Separation (zCDP):** because `sampleZ` has bounded support for `0 < sSq`,
-`computableDiscreteGaussian` cannot satisfy exact `ρ`-zCDP for any `ρ : ℝ` whenever `q`
-distinguishes an adjacent pair (forcing the use of TV-slack approximate DP for finite-trial
-PPT samplers, or unbounded-support Las Vegas samplers for exact zCDP). -/
+/-- **Separation (zCDP):** because `sampleZ` has finite support (`ProbComp.eval_support_finite`),
+`computableDiscreteGaussian` cannot satisfy exact `ρ`-zCDP for any `ρ : ℝ` or any parameters
+`(sSq, tail, prec, maxTrials)` whenever `q` distinguishes an adjacent pair (forcing the use of
+TV-slack approximate DP for finite-trial PPT samplers, or unbounded-support Las Vegas samplers for
+exact zCDP). -/
 theorem not_zeroConcentratedDP_computableDiscreteGaussian {D : Type*}
-    {Adj : D → D → Prop} {q : D → ℤ} {sSq : ℚ} (hsSq : 0 < sSq) (tail prec maxTrials : ℕ)
+    {Adj : D → D → Prop} {q : D → ℤ} (sSq : ℚ) (tail prec maxTrials : ℕ)
     (hne : ∃ x y, Adj x y ∧ q x ≠ q y) (ρ : ℝ) :
     ¬ ZeroConcentratedDP Adj
       (fun x => ProbComp.eval (computableDiscreteGaussian q sSq tail prec maxTrials x)) ρ := by
@@ -397,8 +400,7 @@ theorem not_zeroConcentratedDP_computableDiscreteGaussian {D : Type*}
     funext fun x => eval_computableDiscreteGaussian q sSq tail prec maxTrials x
   rw [heq] at hzcdp
   exact not_renyiDifferentiallyPrivate_addNoise_of_finite_support
-    (finite_support_eval_sampleZ_zero hsSq tail prec maxTrials) hne 2 (ρ * 2)
-    (hzcdp.toRenyi one_lt_two)
+    (ProbComp.eval_support_finite _) hne 2 (ρ * 2) (hzcdp.toRenyi one_lt_two)
 
 end Separation
 
