@@ -36,6 +36,8 @@ time relative to an oracle is the output of some machine's run against that orac
 * `Cslib.Complexity.ClockedOracleMachine.clock`, `Cslib.Complexity.ClockedOracleMachine.run`,
   `Cslib.Complexity.ClockedOracleMachine.accept`: its clock, its run on a word with all coins
   `false`, and whether that run outputs the single symbol `true`.
+* `Cslib.Complexity.ClockedOracleMachine.acceptsWith`: whether it accepts a word when run against
+  the oracle language `A`.
 
 ## Main results
 
@@ -115,6 +117,12 @@ instructions; its result is the output word. -/
 @[expose] def accept (M : ClockedOracleMachine) (x : List Bool) : WordQueryComp Unit Bool :=
   (fun out => decide (out = [true])) <$> M.run x
 
+/-- Whether the clocked oracle machine accepts the word `u`, run against the oracle language
+`A`. -/
+@[expose] noncomputable def acceptsWith (N : ClockedOracleMachine) (A : Set (List Bool))
+    (u : List Bool) : Bool :=
+  OracleComp.interpret (m := Id) (languageOracle A) (N.accept u)
+
 /-- Testing the output makes no request: an accepting run asks what the run asks. -/
 @[simp] theorem queriesWith_accept (M : ClockedOracleMachine) (x : List Bool)
     (answer : Unit × List Bool → List Bool) :
@@ -182,7 +190,7 @@ theorem exists_interpret_run_eq {α β : Type} {input : α ↪ List Bool} {enc :
       OracleComp.interpret (m := Id) (languageOracle B) (M.run (input a)) = enc (f a) := by
   obtain ⟨program, hcertificate, hprogram⟩ := hf
   obtain ⟨M, hM⟩ := exists_run_eq hcertificate.isOraclePPTOn
-  exact ⟨M, fun a => (hM a _).trans (congrArg enc (hprogram a))⟩
+  exact ⟨M, fun a => (hM a _).trans (hprogram a)⟩
 
 /-- **A decider relative to `B` is a clocked machine**: some clocked machine, run against `B` on
 the input word of any argument, accepts exactly when the function is `true` there. -/
