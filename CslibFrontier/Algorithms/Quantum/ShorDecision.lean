@@ -84,7 +84,7 @@ private example (x : FactorBoundInstance) :
 
 /-- **Factoring as a decision problem**: the instances `(N, k)` such that `N` has a prime factor
 at most `k`. Every prime divides `0`, so `(0, k)` is a member exactly when `k ≥ 2`. -/
-def FACTORING : Set FactorBoundInstance := {x | ∃ p, p.Prime ∧ p ∣ x.N ∧ p ≤ x.k}
+@[expose] def FACTORING : Set FactorBoundInstance := {x | ∃ p, p.Prime ∧ p ∣ x.N ∧ p ≤ x.k}
 
 end Cslib.Complexity
 
@@ -377,7 +377,7 @@ theorem FACTORING_mem_BQP : FACTORING ∈ BQP encFactorBoundInstance := by
     (dec := fun p => answer (p.1.N, p.1.k) p.2) (δ := fun n => (1 / 3) ^ (n + 2))
     (by polytime) (by polytime) (computableInPolyTime_query.comp hpair)
     (fun a ys => by simp [query]) (computableInPolyTime_answer.comp hpair)
-    (fun _ => by positivity) two_mul_add_two_mul_le (fun a ys hs => ?_)
+    two_mul_add_two_mul_le (fun a ys hs => ?_)
     fun a ys hl _ hv => answer_eq_true_iff (a.N, a.k) ys hl hv
   obtain ⟨y, hy⟩ := hs
   rw [factorOk_eq_true, Finset.mem_erase, Nat.mem_properDivisors] at hy
