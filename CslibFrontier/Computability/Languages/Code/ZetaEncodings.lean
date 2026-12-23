@@ -62,7 +62,8 @@ theorem injective_flatten_map_reverse_iff {f : β → List α} (hf : ∀ b, f b 
 /-- An encoding `f : β → Y⁺` is *uniquely ζ-decodable* [JurgensenKonstantinidis1997,
 Definitions 5.1 and 5.3, η = ζ] if a bi-infinite word `y` over `α` is the `f`-encoding of at most
 one bi-infinite word over `β` up to equivalence: whenever `f ∘ x` and `f ∘ x'` are
-factorizations of `y` over the image of `f`, `x` and `x'` differ by a shift of the positions. -/
+factorizations of `y` over the image of `f`, `x` and `x'` differ by a shift of the positions.
+The definition is meant for `f : β → Y⁺`; the theorems below assume `∀ b, f b ≠ []`. -/
 def IsUniquelyZetaDecodable (f : β → List α) : Prop :=
   ∀ (y : ℤ → α) (x x' : ℤ → β), f ∘ x ∈ zetaFactorizations (Set.range f) y →
     f ∘ x' ∈ zetaFactorizations (Set.range f) y → ∃ n : ℤ, ∀ i, x i = x' (n + i)
