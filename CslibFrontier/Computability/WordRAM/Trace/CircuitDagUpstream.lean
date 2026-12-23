@@ -23,7 +23,10 @@ When the code of node `i` of a `Dag` is that of `C`, both can be read from the `
 building that code: `Dag.prevConsumerWith` finds the last consumer before `k` that reads wire `w`,
 and the descents `Dag.argDesc`, `Dag.gateDesc` and `Dag.outDesc` find consumer `k` and its wire.
 The search has a step budget and may answer `unknown`; the queries of this file then return `none`.
-Every `some` answer equals the pair sweep's value. The proofs state `PairSweep.upstream` as the
+Under the conditions of the soundness theorems below, every `some` answer equals the pair sweep's
+value. For `Dag.upstreamWith` this needs the cutoff `k` to be at most the consumer count: past the
+last consumer the sweep reads memory that `circuitConsumerMemory` leaves to its argument `rest`, and
+the two can disagree there. The proofs state `PairSweep.upstream` as the
 `listPrevIdx?` search over the wires the consumers read, which `Dag.prevConsumerWith_sound`
 describes. They identify those wires with `circuitWire` through `Dag.consumerWire_eq_allWires` and
 `Dag.consumerWire_eq_circuitWire`.
@@ -38,8 +41,10 @@ describes. They identify those wires with `circuitWire` through `Dag.consumerWir
 ## Main results
 
 * `Dag.upstreamWith_eq`, `Dag.terminalPortWith_eq`, `Dag.pairWordsWith_eq`: on a `Dag` whose
-  children precede their parents and whose wires are bounded, with a valid cache, every `some`
-  answer agrees with `PairSweep.upstream` or `PairSweep.pairWords` on `circuitConsumerMemory C`.
+  children precede their parents and whose wires are bounded, with a valid cache, at a node whose
+  code is that of `C` and with the search run on `D.allGates`, a `some` answer agrees with
+  `PairSweep.upstream` or `PairSweep.pairWords` on `circuitConsumerMemory C`; for
+  `Dag.upstreamWith_eq` the cutoff `k` must be at most `L.count`.
 -/
 
 @[expose] public section
