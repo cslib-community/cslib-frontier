@@ -20,18 +20,12 @@ register_result "fortnow-two-queries-dichotomy-collapse" where
       theorem := "Theorem 15, (b) implies (a): a pair of a SAT search algorithm and a scaled \
         proof system such that at every scale the algorithm does not miss or the system is \
         complete gives P^NP = P^{NP[1]}",
-      locator := "Preprint of December 2026, Section 7.1, p. 10 (proof of (b) implies (a))" }
+      locator := "Preprint of December 2026, revision 0325a7f45061 of fortnow/AI-Papers, \
+        Section 7.1, p. 10 (proof of (b) implies (a))" }
   ]
   theorems := [
     Cslib.Complexity.TwoQueries.Dichotomy.PWithOracle_subset_PWithOracleQueries_one,
     Cslib.Complexity.TwoQueries.Dichotomy.twoQueryHypothesis
-  ]
-  corollaries := [
-    Cslib.Complexity.TwoQueries.mem_PWithOracleQueries_one_of_xor,
-    Cslib.Complexity.TwoQueries.computableInPolyTime_oracleReplies,
-    Cslib.Complexity.TwoQueries.certified_mem_NP,
-    Cslib.Complexity.TwoQueries.eq_oracleReplies_of_certified,
-    Cslib.Complexity.TwoQueries.oracleReplies_mem_certified
   ]
   review := .recorded
   reviewNote := "Not yet checked against the source by a non-author. The source is an \
@@ -50,11 +44,9 @@ register_result "fortnow-two-queries-dichotomy-collapse" where
     (Sections 4 to 6), so the conclusion that P^{NP[1]} = P^{NP[2]} gives a pair is not \
     proved here. The proof follows the paper: the machine's \
     transcript of queries is answered by search at the scale given by the running time, which \
-    is polynomial-time computable (computableInPolyTime_oracleReplies); in NP one guesses a \
-    transcript certified at that scale, with a satisfying assignment for each positive reply \
-    and a proof for each negative reply (certified_mem_NP); a certified transcript is the true \
-    one (eq_oracleReplies_of_certified), and if the default transcript is wrong the search \
-    misses at that scale, so the proofs are complete there and the true transcript is \
-    certified (oracleReplies_mem_certified). The output is therefore the \
-    default output xor one NP question, which is one request to satisfiability \
-    (mem_PWithOracleQueries_one_of_xor)."
+    is polynomial-time computable (Turing.MultiTapePTM.computableInPolyTime_oracleReplies); in \
+    NP one guesses a transcript certified at that scale, with a satisfying assignment for each \
+    positive reply and a proof for each negative reply; a certified transcript is the true \
+    one, and if the default transcript is wrong the search misses at that scale, so the \
+    proofs are complete there and the true transcript is certified. The output is therefore \
+    the default output xor one NP question, which is one request to satisfiability."

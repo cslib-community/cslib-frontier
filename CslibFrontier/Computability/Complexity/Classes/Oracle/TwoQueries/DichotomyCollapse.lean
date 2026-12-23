@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Dichotomy
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Hypothesis
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
@@ -41,8 +40,6 @@ to `SAT`.
 * `Cslib.Complexity.TwoQueries.Dichotomy.PWithOracle_subset_PWithOracleQueries_one`:
   `P^NP ⊆ P^{NP[1]}` ([Fortnow2026, Theorem 15, (b) ⇒ (a)]).
 * `Cslib.Complexity.TwoQueries.Dichotomy.twoQueryHypothesis`: the two queries hypothesis.
-* `Cslib.Complexity.TwoQueries.mem_PWithOracleQueries_one_of_xor`: a decision `p ⊕ s ∘ q`
-  with `p` and `q` polynomial-time is decided with one request.
 
 ## References
 
@@ -62,8 +59,8 @@ local notation "𝒮" => (encCNF '' SAT : Set Str)
 open Classical in
 /-- **One request decides `p ⊕ s ∘ q`**: if the problem is `p (a)` xor whether `q (a)` is a
 satisfiable formula, for polynomial-time `p` and `q`, it is decided with one request to `SAT`.
-This is the converse of `Cslib.Complexity.TwoQueries.PNPCollapse.exists_xor_form`'s normal form. -/
-theorem mem_PWithOracleQueries_one_of_xor {α : Type} {enc : α ↪ List Bool} {L : Set α}
+This is the converse of the normal form `Cslib.Complexity.TwoQueries.exists_xor_form`. -/
+private theorem mem_PWithOracleQueries_one_of_xor {α : Type} {enc : α ↪ List Bool} {L : Set α}
     {p : α → Bool} {q : α → Str} (hp : ComputableInPolyTime p enc encBool)
     (hq : ComputableInPolyTime q enc encBits)
     (h : ∀ a, a ∈ L ↔ xor (p a) (decide (q a ∈ 𝒮)) = true) :
@@ -73,55 +70,6 @@ theorem mem_PWithOracleQueries_one_of_xor {α : Type} {enc : α ↪ List Bool} {
   refine ⟨_, (hpair.map (g := fun x : Bool × Bool => xor x.2 x.1) (by polytime)).mono
     (fun n => by simp), fun a => ?_⟩
   rw [h a, Bool.xor_comm]
-
-section Transcripts
-
-variable {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Control Operation : Type}
-  [DecidableEq Operation] [Finite Control] [Finite Operation]
-  (machine : _root_.Turing.MultiTapePTM k Bool Control Operation)
-
-/-- **The canonical transcript against a polynomial-time oracle is polynomial-time computable**,
-uniformly in a parameter `a` the oracle `g a` and the clock `T a` may depend on. -/
-theorem computableInPolyTime_oracleReplies {g : α → List Bool → Bool} {T : α → ℕ}
-    {input : α → List Bool}
-    (hg : ComputableInPolyTime (fun p : α × List Bool => g p.1 p.2) (encProd enc encBits) encBool)
-    (hin : ComputableInPolyTime input enc encBits) (hT : ComputableInPolyTime T enc encUnary) :
-    ComputableInPolyTime (fun a => machine.oracleReplies (g a) (T a) (input a)) enc encBits := by
-  let _ := Fintype.ofFinite Operation
-  have _ := machine.pendingQuery_pt
-  have _ := machine.pendingRequest_pt
-  have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control)) (encFinite _) encBool :=
-    .of_finite _
-  have hstep : ComputableInPolyTime
-      (fun p : α × List Bool => p.2 ++ [if (machine.pendingQuery
-          (machine.replayConfig (input p.1) p.2)).isSome then
-        g p.1 (machine.pendingRequest (machine.replayConfig (input p.1) p.2)) else false])
-      (encProd enc encBits) encBits := by
-    have := hg
-    have := hin
-    polytime
-  have hit := iterateWithInput_of_bounded_growth
-    (step := fun a s => s ++ [if (machine.pendingQuery (machine.replayConfig (input a) s)).isSome
-      then g a (machine.pendingRequest (machine.replayConfig (input a) s)) else false]) hT
-    (ComputableInPolyTime.const []) hstep (growth := fun _ => 1)
-    ⟨PolyBounded.of_forall_le 1 0 fun _ => by simp, fun a s => by simp⟩
-  have heq : ∀ a (n : ℕ),
-      (fun s : List Bool => s ++ [if (machine.pendingQuery
-          (machine.replayConfig (input a) s)).isSome then
-        g a (machine.pendingRequest (machine.replayConfig (input a) s)) else false])^[n] [] =
-        machine.oracleReplies (g a) n (input a) := by
-    intro a n
-    induction n with
-    | zero => rfl
-    | succ n ih => rw [Function.iterate_succ_apply', ih, machine.oracleReplies_succ]
-  simpa only [heq] using hit
-
-end Transcripts
-
-/-- A proposition equivalent to two booleans differing has the exclusive or as its truth value. -/
-private theorem decide_eq_xor_of_iff {P : Prop} [Decidable P] {u v : Bool} (h : P ↔ u ≠ v) :
-    decide P = xor u v := by
-  cases u <;> cases v <;> simp_all
 
 section Certified
 
@@ -133,7 +81,7 @@ variable {α : Type} {k : ℕ} {Control Operation : Type}
 instruction either the reply is `true` and the instruction is a query whose request is a
 satisfiable formula, or the reply is `false` and the instruction is no query or the request has a
 proof of unsatisfiability at scale `s a`. -/
-def Certified (enc : α ↪ List Bool) (d : Dichotomy) (s : α → ℕ) : Set (α × List Bool) :=
+private def Certified (enc : α ↪ List Bool) (d : Dichotomy) (s : α → ℕ) : Set (α × List Bool) :=
   {x | ∀ i < x.2.length,
     (x.2.getD i false = true ∧
       (machine.pendingQuery (machine.replayPrefix (enc x.1) x.2 i)).isSome = true ∧
@@ -145,7 +93,7 @@ def Certified (enc : α ↪ List Bool) (d : Dichotomy) (s : α → ℕ) : Set (�
 
 /-- **Certified transcripts are in `NP`**: each instruction is checked in `NP`, positive replies
 by a satisfying assignment and negative ones by a proof, and there are polynomially many. -/
-theorem certified_mem_NP (d : Dichotomy) (enc : α ↪ List Bool) {s : α → ℕ}
+private theorem certified_mem_NP (d : Dichotomy) (enc : α ↪ List Bool) {s : α → ℕ}
     (hs : ComputableInPolyTime s enc encUnary) :
     Certified machine enc d s ∈ NP (encProd enc encBits) := by
   have _ := machine.replayPrefix_isQuery_pt
@@ -184,8 +132,9 @@ omit [Finite Control] [Finite Operation] in
 open Classical in
 /-- **A certified transcript is the true one**: replies that are certified by assignments and
 proofs are replies of the oracle for satisfiability. -/
-theorem eq_oracleReplies_of_certified (d : Dichotomy) {enc : α ↪ List Bool} {s : α → ℕ} {a : α}
-    {ans : List Bool} (hlen : ans.length = s a) (hcert : (a, ans) ∈ Certified machine enc d s) :
+private theorem eq_oracleReplies_of_certified (d : Dichotomy) {enc : α ↪ List Bool}
+    {s : α → ℕ} {a : α} {ans : List Bool} (hlen : ans.length = s a)
+    (hcert : (a, ans) ∈ Certified machine enc d s) :
     ans = machine.oracleReplies (fun q => decide (q ∈ 𝒮)) (s a) (enc a) := by
   have hc := hcert
   simp only [Certified, Set.mem_ofPred_eq] at hc
@@ -210,8 +159,8 @@ omit [Finite Control] [Finite Operation] in
 open Classical in
 /-- **The true transcript is certified where the proofs are complete**: positive replies come
 with the satisfying assignments of the formulas, and negative ones with proofs. -/
-theorem oracleReplies_mem_certified (d : Dichotomy) (enc : α ↪ List Bool) (s : α → ℕ) (a : α)
-    (hcomplete : ∀ z, z ∉ (encCNF '' SAT : Set Str) → z.length ≤ s a →
+private theorem oracleReplies_mem_certified (d : Dichotomy) (enc : α ↪ List Bool) (s : α → ℕ)
+    (a : α) (hcomplete : ∀ z, z ∉ (encCNF '' SAT : Set Str) → z.length ≤ s a →
       ∃ w, d.verify (s a, z, w) = true) :
     (a, machine.oracleReplies (fun q => decide (q ∈ 𝒮)) (s a) (enc a)) ∈
       Certified machine enc d s := by
@@ -273,7 +222,7 @@ theorem PWithOracle_subset_PWithOracleQueries_one (d : Dichotomy) :
     have := hT
     polytime
   have hansD : ComputableInPolyTime ansD encBits encBits :=
-    computableInPolyTime_oracleReplies machine hgD (.of_eq fun _ => rfl) hT
+    machine.computableInPolyTime_oracleReplies hgD (.of_eq fun _ => rfl) hT
   have hb0 : ComputableInPolyTime b0 encBits encBool := by
     have := machine.computableInPolyTime_replayOutput
     have := hansD
@@ -328,11 +277,10 @@ theorem PWithOracle_subset_PWithOracleQueries_one (d : Dichotomy) :
   obtain ⟨q, hq, hqX⟩ := npComplete_image_SAT.2 encBits X hX
   refine mem_PWithOracleQueries_one_of_xor hb0 hq fun a => ?_
   rw [hL a]
-  have h2 := decide_eq_xor_of_iff ((hqX a).symm.trans (key a))
-  rw [h2]
-  generalize f a = u
-  generalize b0 a = v
-  cases u <;> cases v <;> decide
+  have h2 := (hqX a).symm.trans (key a)
+  generalize f a = u at h2 ⊢
+  generalize b0 a = v at h2 ⊢
+  cases u <;> cases v <;> simp_all
 
 /-- **The two queries hypothesis from a search algorithm and a proof system that cannot both
 fail** ([Fortnow2026, Theorem 15, (b) ⇒ (a)]): `P^{NP[2]} ⊆ P^{NP[1]}`. -/
