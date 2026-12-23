@@ -237,13 +237,47 @@ private theorem combine {F : Set (Pattern I d)} {a : Pattern I d} {q s : ℕ} (o
       simp [h] at hi⟩
 
 open scoped Classical in
+private theorem solves_entry_le_diag {F : Set (Pattern I d)} {a : Pattern I d} {n : ℕ}
+    {m : Pair I d → ℤ} (hm : Solves H F a n m) (hnn : ∀ u, 0 ≤ m u) (j k : Pattern I d) :
+    m (j, k) ≤ m (j, j) := by
+  let p (b : k.vars → Bool) : Pattern I d :=
+    ⟨k.vars, k.small, fun u => if h : u ∈ k.vars then b ⟨u, h⟩ else false⟩
+  let A : (Pair I d → ℤ) →+ ℤ :=
+    { toFun z := z (j, j) - ∑ b : k.vars → Bool, z (p b, j)
+      map_zero' := by simp
+      map_add' _ _ := by simp [sum_add_distrib, add_sub_add_comm] }
+  have hsum : m (j, j) = ∑ b : k.vars → Bool, m (p b, j) := by
+    refine sub_eq_zero.mp ((hm ⟨A, 0, k.vars ∪ j.vars, scope_le (k, j), fun m₁ m₂ eq => by
+      change m₁ (j, j) - ∑ b : k.vars → Bool, m₁ (p b, j) =
+        m₂ (j, j) - ∑ b : k.vars → Bool, m₂ (p b, j)
+      rw [eq (j, j) (by simp [scope])]
+      exact congrArg _ (sum_congr rfl fun b _ => eq (p b, j) Subset.rfl), fun x _ => by
+      change table x (j, j) - ∑ b : k.vars → Bool, table x (p b, j) = 0
+      rw [sub_eq_zero, sum_eq_single (fun u : k.vars => x u)]
+      · have hp : matchesOn (p fun u : k.vars => x u) x := fun u hu => by simp [p, hu]
+        by_cases hj : matchesOn j x <;> simp [table, both, hp, hj]
+      · intro b _ hne
+        have hnot : ¬ matchesOn (p b) x := fun hb => hne (funext fun u => by
+          simpa [p, u.property] using (hb u.val u.property).symm)
+        simp [table, both, hnot]
+      · simp⟩).trans (smul_zero _))
+  let bk : k.vars → Bool := fun u => k.bits u.val
+  have heq : m (j, k) = m (p bk, j) := hm.equal (j, k) (p bk, j)
+    (by simpa [scope, p, union_comm] using scope_le (k, j)) fun x _ => by
+      have hp : matchesOn (p bk) x ↔ matchesOn k x :=
+        forall₂_congr fun u hu => by simp [p, bk, hu]
+      simp only [both, hp, and_comm]
+  rw [heq, hsum]
+  exact single_le_sum (f := fun b => m (p b, j)) (fun b _ => hnn (p b, j)) (mem_univ bk)
+
+open scoped Classical in
 private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d))
     {q s : ℕ} (odd : Odd q)
     (data : ∀ a, P a → (∃ x, Gram H {i | ¬ P i} a (2 ^ s) x) ∧
       ∃ y, Gram H {i | ¬ P i} a (q ^ s) y) :
     ∃ n G, Gram H {i | ¬ P i} (empty I d) n G ∧
       ∀ a, a ∉ {i | ¬ P i} → ∃ z, Solves H {i | ¬ P i} a 1 z ∧
-        ∀ i, z (i, i) ≠ 0 → 0 < G (a, i) := by
+        ∀ j k, z (j, k) ≠ 0 → 0 < G (j, k) ∧ 0 < G (a, j) := by
   choose X hx using fun a : Subtype P => (data a a.property).1
   choose Y hy using fun a : Subtype P => (data a a.property).2
   let M (t : Subtype P × Bool) := if t.2 then Y t.1 else X t.1
@@ -253,6 +287,12 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
   let G (u : Pair I d) := ∑ t : Subtype P × Bool, M t u
   have pos (t : Subtype P × Bool) (u) (h : M t u ≠ 0) : 0 < G u :=
     sum_pos' (fun i _ => (hm i).2.2.1 u) ⟨t, mem_univ _, lt_of_le_of_ne ((hm t).2.2.1 u) h.symm⟩
+  have posPair (t : Subtype P × Bool) (j k) (h : M t (j, k) ≠ 0) :
+      0 < G (j, k) ∧ 0 < G (t.1.val, j) := by
+    have hlt : 0 < M t (j, k) := lt_of_le_of_ne ((hm t).2.2.1 (j, k)) h.symm
+    have hle : M t (j, k) ≤ M t (t.1.val, j) :=
+      (solves_entry_le_diag (hm t).2.2.2 (hm t).2.2.1 j k).trans_eq ((hm t).2.2.2.anchor j)
+    exact ⟨pos t (j, k) h, pos t (t.1.val, j) (by omega)⟩
   refine ⟨∑ t, N t, G,
       ⟨sum_pos' (fun _ _ => Nat.zero_le _) ⟨(⟨_, hn⟩, false), mem_univ _, (hm _).1⟩,
       fun c => by
@@ -265,9 +305,9 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
           map_sum, sum_smul] using sum_congr rfl fun t _ => ((hm t).2.2.2.forget Set.Subset.rfl) l⟩,
     fun a ha => (combine odd (hx ⟨a, Classical.byContradiction ha⟩).2.2.2
       (hy ⟨a, Classical.byContradiction ha⟩).2.2.2).elim fun z ⟨hz, hz'⟩ =>
-      ⟨z, hz, fun j hj => (hz' _ ((hz.anchor j) ▸ hj)).elim
-        (pos (⟨a, Classical.byContradiction ha⟩, false) _)
-        (pos (⟨a, Classical.byContradiction ha⟩, true) _)⟩⟩
+      ⟨z, hz, fun j k hjk => (hz' (j, k) hjk).elim
+        (posPair (⟨a, Classical.byContradiction ha⟩, false) j k)
+        (posPair (⟨a, Classical.byContradiction ha⟩, true) j k)⟩⟩
 
 private theorem passes {F : Set (Pattern I d)} {a : Pattern I d} (odd : Odd q)
     (bin : Nonempty (Model L 2 H F a)) (other : Nonempty (Model L q H F a)) : ¬ Reject H F a := by

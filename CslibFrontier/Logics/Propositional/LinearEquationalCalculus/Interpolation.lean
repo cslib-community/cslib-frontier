@@ -158,11 +158,10 @@ private theorem exists_search_ne [Fintype X] [Fintype R] (a : X → R) :
   exact ⟨i, hi, fun he => hne (by simp [f, he])⟩
 
 /-- **The communication complexity of a linear equation**
-[Krajíček, proof of Theorem 6.3][Krajicek1997]. Over a finite `R` and `n > 0` shared variables, the
+[Krajíček, proof of Theorem 6.3][Krajicek1997]. Over a finite `R` and `n` shared variables, the
 set of 0/1 solutions of an equation has communication complexity at most
-`(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉`; the source states `O(log n)` for a fixed finite field. With no
-shared variable, task 3 of Definition 4.3 has no possible answer, so `n > 0` is needed. -/
-theorem commComplexity_setOf_holds_le [Fintype X] [Nonempty X] [Fintype R]
+`(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉`; the source states `O(log n)` for a fixed finite field. -/
+theorem commComplexity_setOf_holds_le [Fintype X] [Fintype R]
     (E : LinearEquation R (X ⊕ (Y ⊕ Z))) :
     commComplexity {σ | E.Holds σ} ≤
       ((Nat.clog 2 (Fintype.card R) + 1) * max 1 (Nat.clog 2 (Fintype.card X)) : ℕ) := by
@@ -180,15 +179,14 @@ theorem commComplexity_setOf_holds_le [Fintype X] [Nonempty X] [Fintype R]
       (by rintro (_ | _ | _) <;> simp)
     exact iff_of_eq (congrArg (· = E.rhs) h)
   · obtain ⟨p, hd, hp⟩ := exists_search_ne fun x => E.coeff (.inl x)
-    refine (Protocol.ecomplexity_le_depth
-      (p := (p.map fun o => o.getD (Classical.arbitrary X)).comap Prod.fst Prod.fst) ?_).trans
+    refine (Protocol.ecomplexity_le_depth (p := p.comap Prod.fst Prod.fst) ?_).trans
       (Nat.cast_le.2 ?_)
     · intro a _ b _ h
       obtain ⟨i, hi, hne⟩ := hp a.1 b.1 fun he => h <| by
         change E.lhs (Sum.elim a.1 _) = E.rhs ↔ E.lhs (Sum.elim b.1 _) = E.rhs
         rw [E.lhs_sumElim a.1, E.lhs_sumElim b.1, he]
-      simpa [Option.mem_def.1 hi] using hne
-    · rw [Protocol.depth_comap, Protocol.depth_map]
+      exact ⟨i, by rwa [Protocol.run_comap], hne⟩
+    · rw [Protocol.depth_comap]
       exact hd.trans (by rw [mul_comm]; exact Nat.mul_le_mul_left _ (le_max_right _ _))
 
 end LinearEquation

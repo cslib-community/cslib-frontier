@@ -178,6 +178,6 @@ public theorem Joint.strong (h : Joint H d) : Strong H d := by
       let ⟨z, hz, hz'⟩ := signed a fun hmem => ha (vanish (hG.zero hmem))
       let ⟨hproj, hmass, hpin⟩ := signed_marginal hz
       ⟨fun i => z (i, i), hproj, hmass, hpin, fun i hi =>
-        hv a i ▸ div_pos (by exact_mod_cast hz' i hi) (by exact_mod_cast hn)⟩⟩
+        hv a i ▸ div_pos (by exact_mod_cast (hz' i i hi).2) (by exact_mod_cast hn)⟩⟩
 
 end Cslib.Logic.PL.CoupledFlow

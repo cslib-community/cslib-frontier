@@ -25,7 +25,8 @@ The tests act under those pins and any previously learned exclusions.
   coordinates of a positive matrix have one common positive denominator.
 * `Survives` excludes rejection of the empty pattern after any finite history.
 * `Joint` requires one positive matrix supporting separate signed solutions
-  for every assignment in its support.
+  for every assignment in its support, with every nonzero pair entry `(i, j)`
+  of each signed solution supported in both `G (i, j)` and `G (a, i)`.
 
 ## Main results
 
@@ -201,11 +202,14 @@ public inductive Reject (H : I → Finset J) (F : Set (Pattern I d)) (a : Patter
   | positive (failure : ¬ ∃ n G, Gram H F a n G)
   | integer (failure : ¬ ∃ z, Solves H F a 1 z)
 
-/-- All weights are written with one common positive denominator. -/
+/-- All weights are written with one common positive denominator, and every nonzero pair entry
+`(i, j)` of each conditioned signed solution lies in the positive support of `G` (`0 < G (i, j)`)
+and has positive anchor entry `0 < G (a, i)` (hence also `0 < G (a, j)` by `Solves.symm`). -/
 @[expose] public def Joint (H : I → Finset J) (d : ℕ) :=
   ∃ (bad : Set (Pattern I d)), ∃ n G, Gram H bad (empty I d) n G ∧
     (∀ i, 0 < G (i, i) ↔ i ∉ bad) ∧
-    ∀ a, a ∉ bad → ∃ z, Solves H bad a 1 z ∧ ∀ i, z (i, i) ≠ 0 → 0 < G (a, i)
+    ∀ a, a ∉ bad → ∃ z, Solves H bad a 1 z ∧
+      ∀ i j, z (i, j) ≠ 0 → 0 < G (i, j) ∧ 0 < G (a, i)
 
 /-- No finite history of discharging local probes yields rejection of the empty pattern. -/
 @[expose] public def Survives (H : I → Finset J) (d : ℕ) :=
