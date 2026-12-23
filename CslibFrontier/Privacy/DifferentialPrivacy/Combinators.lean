@@ -7,13 +7,10 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
-public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
-public import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
+public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 public import CslibFrontier.Probability.IID.Fintype
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # OpenDP-style combinator framework for differential privacy
@@ -25,34 +22,27 @@ dataset metrics (`DataMetric`), post-processing-invariant output privacy measure
 Lean formulation conceptually inspired by the OpenDP programming framework and its survey
 presentation [GaboardiHayVadhan2024, §§2.1–2.2] (building on PINQ and Fuzz), constructed directly
 over `Cslib.Privacy`'s existing `DifferentiallyPrivate`, `RenyiDifferentiallyPrivate`,
-`ZeroConcentratedDP`, `HammingAdjacent`, `HistogramAdjacent`, `Sensitivity`, and mechanism modules
-without introducing parallel privacy predicates.
+`ZeroConcentratedDP`, `HammingAdjacent`, and `HistogramAdjacent` abstractions without introducing
+parallel privacy predicates or importing leaf mechanism modules.
 
 ## Main definitions
 
 * `Cslib.Privacy.DataMetric`: preordered closeness relation on datasets or intermediate values,
-  instantiated by `adjMetric`, `hammingMetric`, `symmetricDistanceMetric`, `absDistMetric`,
-  `intAbsDistMetric`, and `lInfDistMetric`.
+  instantiated by `adjMetric`, `hammingMetric`, `symmetricDistanceMetric`, and `absDistMetric`.
 * `Cslib.Privacy.PrivacyMeasure`, `Cslib.Privacy.ComposablePrivacyMeasure`: monotone,
   post-processing-invariant (and adaptively composable) closeness relations on `PMF` output laws,
   instantiated by `pureDPMeasure`, `approxDPMeasure`, `renyiDPMeasure`, and `zcdpMeasure`.
 * `Cslib.Privacy.PrivacyMeasureMap`: sound privacy-measure conversions (`pureToApproxDP`,
-  `renyiToApproxDP`, `renyiToApproxDPSharp`, `renyiToApproxDPSharpEps`, `zcdpToRenyi`,
-  `zcdpToApproxDP`, `zcdpToApproxDPSharp`).
+  `renyiToApproxDP`, `zcdpToRenyi`, `zcdpToApproxDP`, `zcdpToApproxDPSharp`).
 * `Cslib.Privacy.Transformation`: deterministic map between `(Domain, DataMetric)` spaces with a
-  `stabilityMap`, including `Transformation.comp`, `rowCountTransformation`,
-  `mapRowsTransformation`, `clampTransformation`, `boundedMeanTransformation`,
-  `mapHistogramTransformation`, `filterHistogramTransformation`, `queryTransformation`, and
-  `pointwiseQueryTransformation`.
+  `stabilityMap`, including `Transformation.comp`, `rowCountTransformation`, `clampTransformation`,
+  `boundedMeanTransformation`, and `mapHistogramTransformation`.
 * `Cslib.Privacy.Measurement`: randomized mechanism `α → PMF β` with a `privacyMap`, including
   chaining (`Measurement.compTransformation`), post-processing (`Measurement.postProcess`,
-  `Measurement.bind`), measure conversion (`Measurement.mapMeasure`, `Measurement.toRenyiOfPure`,
-  `Measurement.toZCDPOfPure`), sequential composition (`Measurement.bindPair`, `Measurement.prod`,
-  `Measurement.composeFin`, `Measurement.adaptiveComposition`), disjoint-partition parallel
-  composition (`Measurement.parallelPartition`, `Measurement.parallelPartitionRowCount`), group
-  privacy (`Measurement.groupPrivacyPure`, `Measurement.groupPrivacyApprox`), and atomic
-  mechanisms (`discreteLaplaceMeasurement`, `exponentialMeasurement`,
-  `discreteLaplaceHistogramMeasurement`, `stabilityHistogramMeasurement`).
+  `Measurement.bind`), measure conversion (`Measurement.mapMeasure`, `Measurement.toZCDPOfPure`),
+  sequential composition (`Measurement.bindPair`, `Measurement.prod`, `Measurement.composeFin`,
+  `Measurement.adaptiveComposition`), and disjoint-partition parallel composition
+  (`Measurement.parallelPartition`, `Measurement.parallelPartitionRowCount`).
 * `Cslib.Privacy.filterHistogram`, `Cslib.Privacy.mapHistogram`: predicate filtering and record
   mapping on `Histogram X`.
 
@@ -82,7 +72,6 @@ without introducing parallel privacy predicates.
   Lower Bounds*][BunSteinke2016]
 * [C. L. Canonne, G. Kamath, and T. Steinke, *The Discrete Gaussian for Differential
   Privacy*][CanonneKamathSteinke2020]
-* [C. Dwork and A. Roth, *The Algorithmic Foundations of Differential Privacy*][DworkRoth2014]
 * [M. Gaboardi, M. Hay, and S. Vadhan, *Programming Frameworks for Differential
   Privacy*][GaboardiHayVadhan2024]
 * [I. Mironov, *Rényi differential privacy*][Mironov2017]
@@ -129,16 +118,6 @@ structure DataMetric (α : Type u₁) (Δ : Type u₂) [Preorder Δ] where
 @[expose] def absDistMetric : DataMetric ℝ ℝ where
   Close d x y := |x - y| ≤ d
   mono _ _ hle _ _ h := h.trans hle
-
-/-- Absolute distance metric `|(x : ℝ) - (y : ℝ)| ≤ d` on `ℤ`. -/
-@[expose] def intAbsDistMetric : DataMetric ℤ ℝ where
-  Close d x y := |(x : ℝ) - (y : ℝ)| ≤ d
-  mono _ _ hle _ _ h := h.trans hle
-
-/-- Pointwise `ℓ∞` distance metric `∀ r, |u r - v r| ≤ d` on score functions `R → ℝ`. -/
-@[expose] def lInfDistMetric (R : Type u₁) : DataMetric (R → ℝ) ℝ where
-  Close d u v := ∀ r, |u r - v r| ≤ d
-  mono _ _ hle _ _ h r := (h r).trans hle
 
 end Metrics
 
@@ -314,26 +293,6 @@ structure PrivacyMeasureMap {Γ₁ : Type u₁} {Γ₂ : Type u₂}
   map_close h :=
     (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top _ _ _).mpr
       (Probability.PMF.hockeyStick_le_of_renyiDiv_le hα h.1 hδ h.2)
-
-/-- Sharp conversion from `(α, ε)`-RDP to approximate DP at fixed target `ε'`
-[CanonneKamathSteinke2020, Proposition 12, eq. (12)]. -/
-@[expose] noncomputable def renyiToApproxDPSharp (α : ℝ) (hα : 1 < α) (ε' : ℝ) :
-    PrivacyMeasureMap (renyiDPMeasure α hα).toPrivacyMeasure approxDPMeasure.toPrivacyMeasure where
-  toFun ε := (ε', ENNReal.ofReal (Real.exp ((α - 1) * (ε - ε')) / (α - 1) * (1 - 1 / α) ^ α))
-  map_close h :=
-    (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top _ _ _).mpr
-      (Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp hα h.1 ε' h.2)
-
-/-- Sharp `ε`-form conversion from `(α, ε)`-RDP to approximate DP at target `δ > 0`
-[CanonneKamathSteinke2020, Proposition 12, eq. (13)]. -/
-@[expose] noncomputable def renyiToApproxDPSharpEps (α : ℝ) (hα : 1 < α) {δ : ℝ} (hδ : 0 < δ) :
-    PrivacyMeasureMap (renyiDPMeasure α hα).toPrivacyMeasure approxDPMeasure.toPrivacyMeasure where
-  toFun ε :=
-    (ε + (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) / (α - 1),
-      ENNReal.ofReal δ)
-  map_close h :=
-    (Probability.PMF.forall_toOuterMeasure_le_iff_hockeyStick_le ENNReal.ofReal_ne_top _ _ _).mpr
-      (Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps hα h.1 hδ h.2)
 
 /-- Specializing `ρ`-zCDP to `(α, ρ * α)`-RDP for a fixed order `1 < α`. -/
 @[expose] def zcdpToRenyi (α : ℝ) (hα : 1 < α) :
@@ -733,63 +692,9 @@ map `d ↦ (M.privacyMap d) ^ 2 / 2`. -/
     have hz := hdp.zeroConcentratedDP_of_pure fun _ _ hne => hne.symm
     exact ⟨hz.nonneg, fun _ hα => hz.bound Bool.false_ne_true hα⟩
 
-/-- **Pure-DP to RDP upgrade** [BunSteinke2016, Proposition 3.3]: any pure-DP `Measurement` over a
-symmetric input metric upgrades to `(α, α * (M.privacyMap d) ^ 2 / 2)`-RDP for every `1 < α`. -/
-@[expose] noncomputable def Measurement.toRenyiOfPure {D : Set α} {m : DataMetric α Δ}
-    (hsymm : ∀ ⦃d : Δ⦄ ⦃x y : α⦄, m.Close d x y → m.Close d y x)
-    (M : Measurement (β := β) D m pureDPMeasure.toPrivacyMeasure) (α₀ : ℝ) (hα : 1 < α₀) :
-    Measurement (β := β) D m (renyiDPMeasure α₀ hα).toPrivacyMeasure :=
-  (M.toZCDPOfPure hsymm).mapMeasure (zcdpToRenyi α₀ hα)
-
-/-- **Group privacy combinator (pure DP)** [DworkRoth2014, Theorem 2.2]: lifts a `1`-adjacent
-pure-DP measurement on an `ℕ`-valued metric with zero-distance equality and one-step interpolation
-to distance `k` with budget `k * ε`. -/
-@[expose] noncomputable def Measurement.groupPrivacyPure {Adj : α → α → Prop} {dist : α → α → ℕ}
-    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
-    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
-    (M : Measurement (β := β) Set.univ (adjMetric Adj) pureDPMeasure.toPrivacyMeasure) :
-    Measurement (β := β) Set.univ
-      ⟨fun k x y => dist x y ≤ k, fun _ _ hle _ _ h => h.trans hle⟩
-      pureDPMeasure.toPrivacyMeasure where
-  eval := M.eval
-  privacyMap k := (k : ℝ) * M.privacyMap ()
-  privacy k _ _ _ _ hxy S := by
-    have hdp := (M.differentiallyPrivate_of_pure ()).dist_le_of_pure h0 hstep k
-    simpa only [add_zero] using hdp hxy S
-
-/-- **Group privacy combinator (approximate DP)** [DworkRoth2014, Theorem 2.2]: lifts a `1`-adjacent
-approximate-DP measurement on an `ℕ`-valued metric with zero-distance equality and one-step
-interpolation to distance `k` with budget `(k * ε, ∑ i < k, exp (i * ε) * δ)`. -/
-@[expose] noncomputable def Measurement.groupPrivacyApprox {Adj : α → α → Prop} {dist : α → α → ℕ}
-    (h0 : ∀ ⦃x y⦄, dist x y = 0 → x = y)
-    (hstep : ∀ ⦃k : ℕ⦄ ⦃x y⦄, dist x y ≤ k + 1 → ∃ z, dist x z ≤ k ∧ Adj z y)
-    (M : Measurement (β := β) Set.univ (adjMetric Adj) approxDPMeasure.toPrivacyMeasure) :
-    Measurement (β := β) Set.univ
-      ⟨fun k x y => dist x y ≤ k, fun _ _ hle _ _ h => h.trans hle⟩
-      approxDPMeasure.toPrivacyMeasure where
-  eval := M.eval
-  privacyMap k :=
-    ((k : ℝ) * (M.privacyMap ()).1,
-      ∑ i ∈ Finset.range k, ENNReal.ofReal (Real.exp ((i : ℝ) * (M.privacyMap ()).1)) *
-        (M.privacyMap ()).2)
-  privacy k _ _ _ _ hxy := (M.differentiallyPrivate ()).dist_le h0 hstep k hxy
-
 end Bridges
 
 section ParallelComposition
-
-private theorem natDist_sum_le {ι : Type*} (s : Finset ι) (f g : ι → ℕ) :
-    Nat.dist (∑ i ∈ s, f i) (∑ i ∈ s, g i) ≤ ∑ i ∈ s, Nat.dist (f i) (g i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha, Finset.sum_insert ha]
-    have hadd : Nat.dist (f a + ∑ i ∈ s, f i) (g a + ∑ i ∈ s, g i) ≤
-        Nat.dist (f a) (g a) + Nat.dist (∑ i ∈ s, f i) (∑ i ∈ s, g i) := by
-      simp only [Nat.dist]
-      omega
-    exact hadd.trans (Nat.add_le_add_left ih _)
 
 /-- Restrict a histogram `h : Histogram X` to elements satisfying a decidable predicate `p`. -/
 @[expose] def filterHistogram {X : Type*} (p : X → Prop) [DecidablePred p]
@@ -819,7 +724,16 @@ theorem histogramL1Dist_mapHistogram_le {X Y : Type*} [Fintype X] [Fintype Y] [D
       = ∑ y : Y, Nat.dist (∑ x ∈ Finset.univ.filter (fun x => f x = y), h₁ x)
           (∑ x ∈ Finset.univ.filter (fun x => f x = y), h₂ x) := rfl
     _ ≤ ∑ y : Y, ∑ x ∈ Finset.univ.filter (fun x => f x = y), Nat.dist (h₁ x) (h₂ x) :=
-        Finset.sum_le_sum fun y _ => natDist_sum_le _ _ _
+        Finset.sum_le_sum fun y _ => Int.ofNat_le.mp <| by
+          have hcast (a b : ℕ) : (Nat.dist a b : ℤ) = |(a : ℤ) - (b : ℤ)| := by
+            rcases le_total a b with h | h
+            · rw [Nat.dist_eq_sub_of_le h, abs_of_nonpos (sub_nonpos.mpr (Int.ofNat_le.mpr h)),
+                neg_sub, Nat.cast_sub h]
+            · rw [Nat.dist_eq_sub_of_le_right h,
+                abs_of_nonneg (sub_nonneg.mpr (Int.ofNat_le.mpr h)), Nat.cast_sub h]
+          simpa only [hcast, Nat.cast_sum, ← Finset.sum_sub_distrib] using
+            Finset.abs_sum_le_sum_abs (fun x => (h₁ x : ℤ) - (h₂ x : ℤ))
+              (Finset.univ.filter fun x => f x = y)
     _ = ∑ x : X, Nat.dist (h₁ x) (h₂ x) :=
         Finset.sum_fiberwise_of_maps_to (fun x _ => Finset.mem_univ (f x)) _
 
@@ -1036,16 +950,6 @@ section Primitives
   stability _ x y _ _ hxy :=
     (histogramL1Dist_rowCount_le_two_mul_hammingDist x y).trans (Nat.mul_le_mul_left 2 hxy)
 
-/-- Row-wise map transformation `x ↦ f ∘ x` on tables `ι → X`, `1`-stable under `hammingMetric`
-[GaboardiHayVadhan2024, §2.1, eq. (1)]. -/
-@[expose] def mapRowsTransformation (ι : Type*) {X Y : Type*} [Fintype ι]
-    [DecidableEq X] [DecidableEq Y] (f : X → Y) :
-    Transformation Set.univ Set.univ (hammingMetric ι X) (hammingMetric ι Y) where
-  eval x i := f (x i)
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap d := d
-  stability _ _ _ _ _ hxy := (hammingDist_comp_le_hammingDist (fun _ => f)).trans hxy
-
 /-- Domain-narrowing clamp transformation `x i ↦ max a (min b (x i))` mapping `Set.univ` into the
 bounded-range domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`, `1`-stable under `hammingMetric`. -/
 @[expose] noncomputable def clampTransformation (ι : Type*) [Fintype ι]
@@ -1058,11 +962,11 @@ bounded-range domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`, `1`-stable under `h
   stability _ _ _ _ _ hxy :=
     (hammingDist_comp_le_hammingDist (fun _ r => max a (min b r))).trans hxy
 
-/-- Bounded empirical mean transformation on the clamped domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`:
-maps `hammingMetric ι ℝ` distance `d` to `absDistMetric` with stability `d * (b - a) / |ι|`,
-composing directly with `clampTransformation` and `mapRowsTransformation`. -/
+/-- Bounded empirical mean transformation on the clamped domain `{x | ∀ i, a ≤ x i ∧ x i ≤ b}`
+(`a ≤ b`): maps `hammingMetric ι ℝ` distance `d` to `absDistMetric` with stability
+`d * (b - a) / |ι|`, composing directly with `clampTransformation`. -/
 @[expose] noncomputable def boundedMeanTransformation (ι : Type*) [Fintype ι] [Nonempty ι]
-    (a b : ℝ) :
+    (a b : ℝ) (hab : a ≤ b) :
     Transformation {x : ι → ℝ | ∀ i, a ≤ x i ∧ x i ≤ b} Set.univ
       (hammingMetric ι ℝ) absDistMetric where
   eval x := (Fintype.card ι : ℝ)⁻¹ * ∑ i, x i
@@ -1071,8 +975,7 @@ composing directly with `clampTransformation` and `mapRowsTransformation`. -/
   stability d x y hx hy hxy := by
     classical
     have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    have hab : 0 ≤ b - a := sub_nonneg.mpr ((hx i₀).1.trans (hx i₀).2)
+    have hba : 0 ≤ b - a := sub_nonneg.mpr hab
     have hsub : ∑ i, (x i - y i) = ∑ i ∈ Finset.univ.filter (fun i => x i ≠ y i), (x i - y i) :=
       (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => by
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hi
@@ -1087,7 +990,7 @@ composing directly with `clampTransformation` and `mapRowsTransformation`. -/
                 ⟨by linarith [(hx i).2, (hy i).1], by linarith [(hy i).2, (hx i).1]⟩
         _ = (hammingDist x y : ℝ) * (b - a) := by
               rw [Finset.sum_const, nsmul_eq_mul]; rfl
-        _ ≤ (d : ℝ) * (b - a) := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hxy) hab
+        _ ≤ (d : ℝ) * (b - a) := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hxy) hba
     change |((Fintype.card ι : ℝ)⁻¹ * ∑ j, x j) - ((Fintype.card ι : ℝ)⁻¹ * ∑ j, y j)| ≤ _
     rw [← mul_sub, ← Finset.sum_sub_distrib, abs_mul, abs_inv, abs_of_pos hcard_pos,
       inv_mul_eq_div]
@@ -1102,114 +1005,6 @@ composing directly with `clampTransformation` and `mapRowsTransformation`. -/
   mapsTo _ _ := Set.mem_univ _
   stabilityMap d := d
   stability _ h₁ h₂ _ _ h := (histogramL1Dist_mapHistogram_le f h₁ h₂).trans h
-
-/-- Predicate-filtering transformation `filterHistogram p` on histograms, `1`-stable under
-`symmetricDistanceMetric`. -/
-@[expose] def filterHistogramTransformation {X : Type*} [Fintype X]
-    (p : X → Prop) [DecidablePred p] :
-    Transformation Set.univ Set.univ (symmetricDistanceMetric X) (symmetricDistanceMetric X) where
-  eval := filterHistogram p
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap d := d
-  stability _ h₁ h₂ _ _ h := (histogramL1Dist_filterHistogram_le p h₁ h₂).trans h
-
-/-- Lift a query `q : D → ℝ` with `Sensitivity Adj q Δ` into a `Transformation` into
-`absDistMetric`. -/
-@[expose] def queryTransformation {D : Type u₁} {Adj : D → D → Prop} {q : D → ℝ} {Δ : ℝ}
-    (hq : Sensitivity Adj q Δ) :
-    Transformation Set.univ Set.univ (adjMetric Adj) absDistMetric where
-  eval := q
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap _ := Δ
-  stability _ _ _ _ _ hxy := hq hxy
-
-/-- Lift a utility score `u : D → R → ℝ` with `PointwiseSensitivity Adj u Δ` into a
-`Transformation` into `lInfDistMetric R`. -/
-@[expose] def pointwiseQueryTransformation {D : Type u₁} {R : Type u₂} {Adj : D → D → Prop}
-    {u : D → R → ℝ} {Δ : ℝ} (hu : PointwiseSensitivity Adj u Δ) :
-    Transformation Set.univ Set.univ (adjMetric Adj) (lInfDistMetric R) where
-  eval := u
-  mapsTo _ _ := Set.mem_univ _
-  stabilityMap _ := Δ
-  stability _ _ _ _ _ hxy := hu hxy
-
-/-- Atomic discrete-Laplace noise-addition measurement on `ℤ` with scale `t > 0`
-[CanonneKamathSteinke2020, Lemma 29; GaboardiHayVadhan2024, §2.1]: maps `intAbsDistMetric` distance
-`d` to pure-DP budget `max 0 d / t`. Chain with any integer-valued `Transformation` via
-`Measurement.compTransformation`. -/
-@[expose] noncomputable def discreteLaplaceMeasurement (t : ℝ) (ht : 0 < t) :
-    Measurement (β := ℤ) Set.univ intAbsDistMetric pureDPMeasure.toPrivacyMeasure where
-  eval z := addNoise id (discreteLaplace t ht) z
-  privacyMap d := max 0 d / t
-  privacy d x y _ _ hxy S := by
-    by_cases hd : 0 < d
-    · have hε : 0 < d / t := div_pos hd ht
-      have hdp := differentiallyPrivate_addNoise_discreteLaplace
-        (Adj := fun a b : ℤ => |(a : ℝ) - (b : ℝ)| ≤ d) (q := id) hd (fun _ _ h => h) hε
-      have hscale : d / (d / t) = t := by field_simp [hd.ne', ht.ne']
-      simp only [max_eq_right hd.le]
-      simpa only [hscale, add_zero] using hdp hxy S
-    · have hle0 : |(x : ℝ) - (y : ℝ)| ≤ 0 := hxy.trans (not_lt.mp hd)
-      have heq : x = y := by
-        have hsub : (x : ℝ) - (y : ℝ) = 0 := abs_nonpos_iff.mp hle0
-        exact_mod_cast sub_eq_zero.mp hsub
-      subst heq
-      simp [max_eq_left (not_lt.mp hd)]
-
-/-- Atomic exponential-mechanism measurement on score functions `R → ℝ` with inverse-temperature
-`scale ≥ 0` [DworkRoth2014, Theorem 3.10]: maps `lInfDistMetric R` distance `d` to pure-DP budget
-`max 0 d * scale`. -/
-@[expose] noncomputable def exponentialMeasurement (R : Type v) [Fintype R] [Nonempty R]
-    (scale : ℝ) (hscale : 0 ≤ scale) :
-    Measurement (β := R) Set.univ (lInfDistMetric R) pureDPMeasure.toPrivacyMeasure where
-  eval := exponentialMechanism id 1 scale
-  privacyMap d := max 0 d * scale
-  privacy d u v _ _ huv S := by
-    by_cases hd : 0 < d
-    · have hdp := differentiallyPrivate_exponentialMechanism
-        (Adj := fun a b : R → ℝ => ∀ r, |a r - b r| ≤ d) (u := id) hd
-        (mul_nonneg hd.le hscale) (fun _ _ h => h)
-      have heq_mech : exponentialMechanism (id : (R → ℝ) → R → ℝ) d (d * scale) =
-          exponentialMechanism id 1 scale := by
-        funext w
-        ext r
-        simp only [exponentialMechanism_apply, id_eq]
-        have hr (r' : R) : d * scale * w r' / (2 * d) = scale * w r' / (2 * 1) := by
-          field_simp [hd.ne']
-        simp only [hr]
-      rw [heq_mech] at hdp
-      simp only [max_eq_right hd.le]
-      simpa only [add_zero] using hdp huv S
-    · have heq : u = v := funext fun r =>
-        sub_eq_zero.mp (abs_nonpos_iff.mp ((huv r).trans (not_lt.mp hd)))
-      subst heq
-      simp [max_eq_left (not_lt.mp hd)]
-
-/-- Discrete-Laplace histogram measurement with noise scale `t > 0`: maps `symmetricDistanceMetric`
-distance `d` to pure-DP budget `(d : ℝ) / t` (chain with `rowCountTransformation` to recover
-`(2 * d / t)`-DP under `hammingMetric`). -/
-@[expose] noncomputable def discreteLaplaceHistogramMeasurement (X : Type*) [Fintype X]
-    (t : ℝ) (ht : 0 < t) :
-    Measurement (β := X → ℤ) Set.univ (symmetricDistanceMetric X)
-      pureDPMeasure.toPrivacyMeasure where
-  eval := discreteLaplaceHistogram t ht
-  privacyMap d := (d : ℝ) / t
-  privacy d h₁ h₂ _ _ hdist S := by
-    have hdp := (differentiallyPrivate_discreteLaplaceHistogram (X := X)
-      (ε := 1 / t) (by positivity)).histogramL1Dist_le_of_pure d
-    have hinv : (1 : ℝ) / (1 / t) = t := one_div_one_div t
-    have h1 := hdp hdist S
-    simpa only [hinv, mul_one_div, add_zero] using h1
-
-/-- Stability-based (thresholded) discrete-Laplace histogram measurement
-(`noise_threshold`): `(ε, ofReal δ)`-DP under `HistogramAdjacent` for `ε > 0` and `δ > 0`. -/
-@[expose] noncomputable def stabilityHistogramMeasurement (X : Type*) [Fintype X]
-    (ε δ : ℝ) (hε : 0 < ε) (hδ : 0 < δ) :
-    Measurement (β := X → ℤ) Set.univ (adjMetric (HistogramAdjacent (X := X)))
-      approxDPMeasure.toPrivacyMeasure where
-  eval := stabilityHistogram (1 / ε) (by positivity) (1 + Real.log (1 / δ) / ε)
-  privacyMap _ := (ε, ENNReal.ofReal δ)
-  privacy _ _ _ _ _ hadj := differentiallyPrivate_stabilityHistogram hε hδ hadj
 
 end Primitives
 

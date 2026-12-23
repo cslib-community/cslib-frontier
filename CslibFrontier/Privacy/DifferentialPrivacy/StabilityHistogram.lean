@@ -267,12 +267,6 @@ private theorem hockeyStick_piFintype_le {E α : Type*} [Fintype E]
     (hockeyStick_piFin_le (fun i => μ (σ i)) (fun i => ν (σ i)) (fun i => ε (σ i))
       (fun i => δ (σ i)) fun i => h (σ i))
 
-private theorem piFintype_map_eval {E α : Type*} [Fintype E] (μ : E → PMF α) (y : E) :
-    (Probability.PMF.piFintype μ).map (fun w => w y) = μ y := by
-  let σ : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
-  rw [Probability.PMF.piFintype_eq_map_piFin μ σ, PMF.map_comp]
-  simpa [Function.comp_def] using Probability.PMF.piFin_map_eval (fun i => μ (σ i)) (σ.symm y)
-
 end ProductHelpers
 
 section Mechanism
@@ -524,7 +518,8 @@ theorem stabilityHistogram_accuracy {X : Type*} [Fintype X]
                 {a : X → ℤ | r < |(a y : ℝ) - (h y : ℝ)|} =
               (thresholdedDiscreteLaplace t ht τ (h y)).toOuterMeasure
                 {z : ℤ | r < |(z : ℝ) - (h y : ℝ)|} := by
-            rw [← piFintype_map_eval (fun b => thresholdedDiscreteLaplace t ht τ (h b)) y,
+            rw [← Probability.PMF.piFintype_map_eval
+              (fun b => thresholdedDiscreteLaplace t ht τ (h b)) y,
               PMF.toOuterMeasure_map_apply]
             rfl
           rw [hmarg]
