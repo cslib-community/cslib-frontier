@@ -237,15 +237,17 @@ theorem drop_enc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .s
     Nums.drop j (Nums.enc k.nums) ≤ D.pk root B k :=
   (Nums.drop_le _ _).trans (enc_le_pk hB hk)
 
-/-- The records of a node other than a start are at most its packing. -/
-theorem recEnc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .start j) :
-    recEnc k.records ≤ D.pk root B k := by
-  cases k with
-  | start j => exact absurd rfl (hk j)
-  | walk | chosen | pop =>
-    simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 3
-  | arrived => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 4
-  | done => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 1
+/-- The records of a node are at most its packing. -/
+theorem recEnc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} : recEnc k.records ≤ D.pk root B k := by
+  by_cases hk : ∀ j, k ≠ .start j
+  · cases k with
+    | start j => exact absurd rfl (hk j)
+    | walk | chosen | pop =>
+      simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 3
+    | arrived => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 4
+    | done => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 1
+  · obtain ⟨j, rfl⟩ := not_forall_not.mp hk
+    simp [Node.records, recEnc, recNums, Nums.enc]
 
 /-! ### The row procedures -/
 

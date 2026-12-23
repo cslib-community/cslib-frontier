@@ -35,10 +35,6 @@ namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 open Turing.CounterProgram Turing.CounterProgram.WithCalls Turing.CounterProgram.WithCalls.Tour
 
-attribute [-simp] List.getD_eq_getElem?_getD
-attribute [local simp] getD_write_self
-attribute [local simp] List.getD_cons_zero List.getD_cons_succ
-
 namespace PositionDescent
 
 variable {ρ σ : Type} (D : PositionDescent ρ σ) (root : ρ)
@@ -52,13 +48,6 @@ the tour in the global registers with value `1`, or no change and value `0`. -/
   (D.step root z).elim (y.1 = g ∧ y.2.getD 0 0 = 0) fun z' =>
     EdgeR Rb' node (D.pk root B) y.1 z' ∧ y.2.getD 0 0 = 1
 
-/-- With a unique cursor and an injective packing, the global registers hold at most one
-state. -/
-theorem edgeR_unique {Rb' : List ℕ → σ → Prop} {node B : ℕ} (hB : 7 ≤ B)
-    (hu : ∀ {g x x'}, Rb' g x → Rb' g x' → x = x') {g : List ℕ} {z z' : σ × Node}
-    (hR : EdgeR Rb' node (D.pk root B) g z) (hR' : EdgeR Rb' node (D.pk root B) g z') : z' = z :=
-  Prod.ext (hu hR'.1 hR.1) (pk_injective hB (hR'.2.symm.trans hR.2))
-
 /-- With a unique cursor and an injective packing, the end of the step procedure is the step of
 `Turing.CounterProgram.WithCalls.Tour.EdgeOK`. -/
 theorem StepPost.edgeOK {Rb' : List ℕ → σ → Prop} {node B : ℕ} (hB : 7 ≤ B)
@@ -67,9 +56,13 @@ theorem StepPost.edgeOK {Rb' : List ℕ → σ → Prop} {node B : ℕ} (hB : 7 
     (hR : EdgeR Rb' node (D.pk root B) g z) (h : D.StepPost root Rb' node B g z y) :
     EdgeOK (D.tour root) (EdgeR Rb' node (D.pk root B)) (EdgeRb Rb' node) start sink port' 0 0
       g y.1 (y.2.getD 0 0) := fun z' hR' => by
-  rwa [D.edgeR_unique root hB hu hR hR']
+  rwa [EdgeR.unique hu (pk_injective hB) hR' hR]
 
 section Step
+
+attribute [-simp] List.getD_eq_getElem?_getD
+attribute [local simp] getD_write_self
+attribute [local simp] List.getD_cons_zero List.getD_cons_succ
 
 variable {D root}
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop}
@@ -156,7 +149,7 @@ private theorem walk_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ o : 
   obtain ⟨-, c, hc, hℓ, ho⟩ := hz.2
   have hU : D.rowBnd c ℓ ≤ D.bnd root (.walk rs ℓ o) := by simp [bnd, bndAt, hc]
   have hE : recEnc rs ≤ D.pk root B (.walk rs ℓ o) :=
-    recEnc_le_pk (k := .walk rs ℓ o) hB (by simp)
+    recEnc_le_pk (k := .walk rs ℓ o) hB
   unfold walkStep
   refine tRead2 hW hnth hg hr hN h4 (lt_of_size_le (by omega)) (lt_of_size_le (by omega))
     fun hr₂ hN₂ => ?_
@@ -234,7 +227,7 @@ private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {
     simp [bnd, bndAt, hc]
   simp only [rowBnd] at hU
   have hE : recEnc rs ≤ D.pk root B (.chosen rs ℓ e) :=
-    recEnc_le_pk (k := .chosen rs ℓ e) hB (by simp)
+    recEnc_le_pk (k := .chosen rs ℓ e) hB
   have hcode : D.childCode (some l) ≤ D.bnd root (.chosen rs ℓ e) + 2 := by
     rcases hch : l.child with _ | ⟨c', q⟩
     · simp [childCode, hch]
@@ -400,7 +393,7 @@ private theorem pop_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ n : �
   simp only [rowBnd] at hU
   have htU := D.tokens_le_bnd root (.pop rs ℓ n)
   have hE : recEnc rs ≤ D.pk root B (.pop rs ℓ n) :=
-    recEnc_le_pk (k := .pop rs ℓ n) hB (by simp)
+    recEnc_le_pk (k := .pop rs ℓ n) hB
   have hnU : n < 2 ^ (2 * Nat.size (D.bnd root (.pop rs ℓ n)) + 3) :=
     lt_of_le_of_lt hnb (pair_lt_len (by omega) htU)
   unfold popStep
