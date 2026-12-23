@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 
 /-!
-# Tests for fine `NTIME` hierarchy, Lemma 5.1 universal simulation, and `ACC⁰` witness verifier
+# Tests for fine `NTIME` hierarchy, pointwise universal simulation, and `ACC⁰` witness verifier
 
 Concrete and non-vacuous checks for:
 * `CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime`;
@@ -49,7 +49,7 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SymAnd
 example : FineExpLazyDiagonal.certLen 1 4 = 2 := by decide
 example : FineExpLazyDiagonal.horizon 2 3 = 32 := by decide
 
-/-! ### 2. Lemma 5.1 universal simulation -/
+/-! ### 2. Pointwise universal simulation (Lemma 5.1 hardwiring step) -/
 
 /-- Two-input De Morgan XOR circuit. -/
 def xorCircuit : Circuit Boolean.signature 2 1 :=
@@ -179,12 +179,13 @@ theorem not_uniform_P_circuits_sq (d : ℕ → ℕ) :
     have hbits : BitString.ofList B (Circuit.encCode Unbounded.encExtOp (C' g₁).code) =
         BitString.ofList B (Circuit.encCode Unbounded.encExtOp (C' g₂).code) :=
       congrArg Prod.snd hEq
+    have hrec (w : List Bool) (hw : w.length ≤ B) :
+        (List.ofFn (BitString.ofList B w)).take w.length = w := by
+      simpa only [BitString.ofFn_ofList rfl] using
+        BitString.take_ofFn_ofList hw (BitString.ofList w.length w)
     have hw : Circuit.encCode Unbounded.encExtOp (C' g₁).code =
-        Circuit.encCode Unbounded.encExtOp (C' g₂).code :=
-      List.ext_getElem hlen fun i hi₁ hi₂ => by
-        have hget := congrFun hbits ⟨i, hi₁.trans_le (hC'l g₁)⟩
-        simpa only [BitString.ofList, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem hi₁, List.getElem?_eq_getElem hi₂, Option.getD_some] using hget
+        Circuit.encCode Unbounded.encExtOp (C' g₂).code := by
+      rw [← hrec _ (hC'l g₁), ← hrec _ (hC'l g₂), hlen, hbits]
     have hCeq : C' g₁ = C' g₂ := Circuit.code_injective ((Circuit.encCode _).injective hw)
     funext x
     have h1 := congrFun (hC'c g₁ x) 0
