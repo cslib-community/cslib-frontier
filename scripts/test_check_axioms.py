@@ -262,6 +262,269 @@ class CheckAxiomsTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
             self.assertIn("no Lean modules found", res.stderr)
 
+    @staticmethod
+    def _init_lake_repo(repo: Path, extra_libs: tuple[str, ...] = ()) -> Path:
+        (repo / "lean-toolchain").write_text(
+            (ROOT / "lean-toolchain").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        targets = [*extra_libs, "CslibFrontier"]
+        targets_toml = ", ".join(f'"{t}"' for t in targets)
+        lib_blocks = []
+        for lib in targets:
+            lib_blocks.append(
+                f'[[lean_lib]]\nname = "{lib}"\nroots = []\nglobs = ["{lib}.+"]\n'
+            )
+            (repo / lib).mkdir(parents=True, exist_ok=True)
+        (repo / "lakefile.toml").write_text(
+            'name = "ax_fixture"\n'
+            f"defaultTargets = [{targets_toml}]\n"
+            + "".join(lib_blocks),
+            encoding="utf-8",
+        )
+        return repo / ".lake" / "build" / "lib" / "lean"
+
+    @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
+    def test_lake_subsumes_info_shadowed_sorry_is_caught(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-shadow-") as tmp:
+            repo = Path(tmp)
+            build_dir = self._init_lake_repo(repo, extra_libs=("ExtDep",))
+
+            # `ShadowA` has `sorry` and `ShadowB` proves the exact same theorem with `rfl`.
+            # Lean's `subsumesInfo` overwrites `ShadowA`'s proof with `ShadowB`'s in `kenv`,
+            # so looking up only `kenv.find?` would silently pass.
+            (repo / "CslibFrontier" / "ShadowA.lean").write_text(
+                "module\npublic theorem DupShared.t : (1 : Nat) = 1 := sorry\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "ShadowB.lean").write_text(
+                "module\npublic theorem DupShared.t : (1 : Nat) = 1 := rfl\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "AxShadowA.lean").write_text(
+                "module\npublic axiom DupAx.t : (1 : Nat) = 1\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "AxShadowB.lean").write_text(
+                "module\npublic theorem DupAx.t : (1 : Nat) = 1 := rfl\n",
+                encoding="utf-8",
+            )
+            # Reverse poisoning check: `CleanDup` proves `DupExt.t := rfl` and is audited before
+            # `UsesExtDup`, while `ExtDep.SorryDup` provides `DupExt.t := sorry` in `kenv`.
+            # Auditing `CleanDup` must not mark `DupExt.t` clean in the `kenv` cache.
+            (repo / "ExtDep" / "SorryDup.lean").write_text(
+                "module\npublic theorem DupExt.t : (1 : Nat) = 1 := sorry\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "CleanDup.lean").write_text(
+                "module\npublic theorem DupExt.t : (1 : Nat) = 1 := rfl\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesExtDup.lean").write_text(
+                "module\npublic import ExtDep.SorryDup\n"
+                "public theorem usesExtDup : (1 : Nat) = 1 := DupExt.t\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            self.assertTrue((build_dir / "CslibFrontier" / "ShadowA.olean.private").is_file())
+            self.assertTrue((build_dir / "CslibFrontier" / "ShadowB.olean.private").is_file())
+
+            res_thm = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.ShadowA", "CslibFrontier.ShadowB"
+            )
+            self.assertEqual(res_thm.returncode, 1, res_thm.stdout + res_thm.stderr)
+            self.assertIn("DupShared.t", res_thm.stderr)
+            self.assertIn("CslibFrontier.ShadowA", res_thm.stderr)
+            self.assertIn("sorryAx", res_thm.stderr)
+
+            res_ax = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.AxShadowA", "CslibFrontier.AxShadowB"
+            )
+            self.assertEqual(res_ax.returncode, 1, res_ax.stdout + res_ax.stderr)
+            self.assertIn("DupAx.t", res_ax.stderr)
+            self.assertIn("CslibFrontier.AxShadowA", res_ax.stderr)
+
+            res_poison = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.CleanDup", "CslibFrontier.UsesExtDup"
+            )
+            self.assertEqual(res_poison.returncode, 1, res_poison.stdout + res_poison.stderr)
+            self.assertIn("usesExtDup", res_poison.stderr)
+            self.assertIn("sorryAx", res_poison.stderr)
+
+            # Auditing only the clean shadowing module still passes.
+            res_clean = self._run_check(repo, build_dir, "--modules", "CslibFrontier.ShadowB")
+            self.assertEqual(res_clean.returncode, 0, res_clean.stdout + res_clean.stderr)
+
+    @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
+    def test_lake_external_partial_def_sorry_is_caught(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-partial-") as tmp:
+            repo = Path(tmp)
+            build_dir = self._init_lake_repo(repo, extra_libs=("ExtDep",))
+
+            (repo / "ExtDep" / "Partial.lean").write_text(
+                "module\n"
+                "public partial def extBadPartial (n : Nat) : Nat :=\n"
+                "  if n = 0 then sorry else extBadPartial (n - 1)\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesPartial.lean").write_text(
+                "module\n"
+                "public import ExtDep.Partial\n"
+                "public def callExtPartial (n : Nat) : Nat := extBadPartial n\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            self.assertTrue((build_dir / "ExtDep" / "Partial.olean.private").is_file())
+
+            res = self._run_check(repo, build_dir)
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            self.assertIn("callExtPartial", res.stderr)
+            self.assertIn("sorryAx", res.stderr)
+
+    @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
+    def test_lake_external_implemented_by_and_init_sorry_are_caught(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-extattrs-") as tmp:
+            repo = Path(tmp)
+            build_dir = self._init_lake_repo(repo, extra_libs=("ExtDep",))
+
+            (repo / "ExtDep" / "Impl.lean").write_text(
+                "module\n"
+                "public unsafe def extBadImpl (n : Nat) : Nat := sorry\n"
+                "@[implemented_by extBadImpl]\n"
+                "public def extSpec (n : Nat) : Nat := n\n"
+                "public unsafe def extCleanUnsafeImpl (n : Nat) : Nat := unsafeCast n\n"
+                "@[implemented_by extCleanUnsafeImpl]\n"
+                "public def extCleanSpec (n : Nat) : Nat := n\n",
+                encoding="utf-8",
+            )
+            (repo / "ExtDep" / "InitHook.lean").write_text(
+                "module\n"
+                "public def extBadInitFn : IO Nat := sorry\n"
+                "@[init extBadInitFn]\n"
+                "public opaque extInitVal : Nat\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesExtImpl.lean").write_text(
+                "module\n"
+                "public import ExtDep.Impl\n"
+                "public def callExtSpec (n : Nat) : Nat := extSpec n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "LocalImplExt.lean").write_text(
+                "module\n"
+                "public import ExtDep.Impl\n"
+                "@[implemented_by extBadImpl]\n"
+                "public def localSpec (n : Nat) : Nat := n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesCleanExtImpl.lean").write_text(
+                "module\n"
+                "public import ExtDep.Impl\n"
+                "public def callCleanExtSpec (n : Nat) : Nat := extCleanSpec n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "LocalUnsafeCast.lean").write_text(
+                "module\n"
+                "public unsafe def localUnsafeCast (n : Nat) : Nat := unsafeCast n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "DirectExtInit.lean").write_text(
+                "module\n"
+                "public import ExtDep.InitHook\n"
+                "@[init extBadInitFn]\n"
+                "public opaque localInitVal : Nat\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesExtInit.lean").write_text(
+                "module\n"
+                "public import ExtDep.InitHook\n"
+                "public def readExtInit : Nat := extInitVal\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+
+            # 1. External `@[implemented_by]` `sorry` reached via an external function is caught.
+            res_ext_impl = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesExtImpl"
+            )
+            self.assertEqual(res_ext_impl.returncode, 1, res_ext_impl.stdout + res_ext_impl.stderr)
+            self.assertIn("callExtSpec", res_ext_impl.stderr)
+            self.assertIn("sorryAx", res_ext_impl.stderr)
+
+            # 2. In-root `@[implemented_by]` targeting an external `sorry` is caught.
+            res_local_impl = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.LocalImplExt"
+            )
+            self.assertEqual(
+                res_local_impl.returncode, 1, res_local_impl.stdout + res_local_impl.stderr
+            )
+            self.assertIn("localSpec", res_local_impl.stderr)
+            self.assertIn("sorryAx", res_local_impl.stderr)
+
+            # 3. External stdlib-style `unsafeCast` (`lcProof`) `@[implemented_by]` passes cleanly,
+            # while direct in-root `unsafeCast` (`lcProof`) remains rejected.
+            res_clean_impl = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesCleanExtImpl"
+            )
+            self.assertEqual(
+                res_clean_impl.returncode, 0, res_clean_impl.stdout + res_clean_impl.stderr
+            )
+            res_local_unsafe = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.LocalUnsafeCast"
+            )
+            self.assertEqual(
+                res_local_unsafe.returncode, 1, res_local_unsafe.stdout + res_local_unsafe.stderr
+            )
+            self.assertIn("lcProof", res_local_unsafe.stderr)
+
+            # 4. In-root `@[init]` targeting an external `sorry` is caught.
+            res_direct_init = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.DirectExtInit"
+            )
+            self.assertEqual(
+                res_direct_init.returncode, 1, res_direct_init.stdout + res_direct_init.stderr
+            )
+            self.assertIn("localInitVal", res_direct_init.stderr)
+            self.assertIn("sorryAx", res_direct_init.stderr)
+
+            # 5. Transitive external `@[init]` `sorry` on a referenced external opaque is caught.
+            res_trans_init = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesExtInit"
+            )
+            self.assertEqual(
+                res_trans_init.returncode, 1, res_trans_init.stdout + res_trans_init.stderr
+            )
+            self.assertIn("readExtInit", res_trans_init.stderr)
+            self.assertIn("sorryAx", res_trans_init.stderr)
+
+    @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
+    def test_lake_mutual_empty_inductive_disallowed_axiom_is_caught(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-mutind-") as tmp:
+            repo = Path(tmp)
+            build_dir = self._init_lake_repo(repo, extra_libs=("ExtDep",))
+
+            (repo / "ExtDep" / "MutInd.lean").write_text(
+                "module\n"
+                "public axiom extMutAxiom : Prop\n"
+                "mutual\n"
+                "  public inductive MutEmptyA : Type where\n"
+                "  public inductive MutEmptyB : extMutAxiom → Type where\n"
+                "end\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesMut.lean").write_text(
+                "module\n"
+                "public import ExtDep.MutInd\n"
+                "public def usesMutEmpty : Type := MutEmptyA\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+
+            res = self._run_check(repo, build_dir)
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            self.assertIn("usesMutEmpty", res.stderr)
+            self.assertIn("extMutAxiom", res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
