@@ -127,8 +127,9 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
         pp. 314–315)" },
     { paper := Jukna2006,
       theorem := "Section 1 Lemma 1.1 (Magnification Lemma), Valiant Σ₃ reduction & counting \
-        bound, Section 4 Lemma 4.2 (biclique-covering-number bound cc(G) ≤ s 2^r / r^s via \
-        co-biclique atom partition), and Section 5 Proposition 5.1",
+        bound, Section 4 Lemma 4.2 (2^r complement biclique-covering bound cc(G) ≤ s 2^r / r^s, \
+        obtained in Jukna by distributing the two rectangles of each complement), and Section 5 \
+        Proposition 5.1",
       locator := "author PDF graph.pdf (SHA-256 acdcb900), §1 pp. 2–4, §4 Lemma 4.2 p. 11, \
         §5 Prop. 5.1 & counting proof p. 12" },
     { paper := PudlakRodlSavicky1988,
@@ -137,8 +138,9 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
       locator := "author PDF graph-complexity.pdf (Acta Informatica 25(5):515–535, SHA-256 \
         5e32a56b), §3 printed pp. 523–524 (PDF pp. 9–10)" },
     { paper := AlonRonyaiSzabo1999,
-      theorem := "Section 4 Lemma 4 & Theorem 5 (projective norm graph H(q, t) is \
-        K_{t, (t-1)!+1}-free, prime-field case q = p)",
+      theorem := "Section 4 Lemma 4 & Theorem 5 (simple projective norm graph H(q, t) on distinct \
+        vertices for t > 2 is K_{t, (t-1)!+1}-free; prime-field q = p bipartite norm-equation \
+        matrix variant here allows same-label entries and includes s = 1 / t = 2)",
       locator := "author PDF norm7.pdf (SHA-256 d338bc51), §4 pp. 6–7" }
   ]
   theorems := [
@@ -180,22 +182,29 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     statement-to-source check."
   scope := "Proves elementary degree-aware K_{s+1,t+1}-free biclique, co-biclique \
     (2^d * max (s * maxRowWeight A) (t * maxColWeight A) via bicliqueCoverNumber H ≤ 2 ^ \
-    bicliqueCoverNumber (H.map (!·))), and bounded-clause-fan-in two-level co-biclique cover \
-    (IsBipartiteStarCover, non-vacuous for all d ≥ 2, related to Jukna2006 Lemma 4.2's monotone \
-    Σ₃ biclique-covering bound cc(G) ≤ s 2^r / r^s) bounds; counting existence of N × N matrices \
-    with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart of \
-    Jukna2006 §5 p. 12's cov(G) = Ω(√N) counting bound); unconditional biclique-cover and \
-    bounded-clause-fan-in two-level co-biclique cover lower bounds on Alon–Rónyai–Szabó \
-    projective norm-graph matrices projectiveNormMatrix p s (size p^s (p - 1), K_{s+1, s!+1}-free, \
-    contrasting with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t)); an \
+    bicliqueCoverNumber (H.map (!·)), proving the 2^r complement biclique-cover bound of \
+    Jukna2006 Section 4 Lemma 4.2 (p. 11) via Lean's row-membership-pattern indexing variant \
+    rather than Jukna's proof distributing the two rectangles of each complement), and \
+    bounded-clause-fan-in two-level co-biclique cover (IsBipartiteStarCover, non-vacuous for all \
+    d ≥ 2, related to Jukna2006 Lemma 4.2's monotone Σ₃ biclique-covering bound \
+    cc(G) ≤ s 2^r / r^s) bounds; counting existence of N × N matrices with \
+    bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart of Jukna2006 \
+    §5 p. 12's cov(G) = Ω(√N) counting bound); unconditional biclique-cover and \
+    bounded-clause-fan-in two-level co-biclique cover lower bounds on projectiveNormMatrix p s \
+    (a prime-field q = p bipartite norm-equation matrix variant of Alon–Rónyai–Szabó §4's simple \
+    projective norm graph H(q, t) on distinct vertices for t > 2: projectiveNormMatrix p s puts \
+    the norm equation on two copies of NormVertex p s of size p^s (p - 1), allows same-label \
+    entries such as base-field coordinate 1/2 with unit coordinate 1 at p = 3, s = 2, is \
+    K_{s+1, s!+1}-free, includes the extra boundary case s = 1 / t = 2 alongside s ≥ 2 / t > 2, \
+    and contrasts with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t)); an \
     unconditional non-monotone DNF (AltFormula (m + m) 2) lower bound stated directly on the \
     explicit BooleanFunction (m + m) ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix \
-    p s)) whose splitMatrix is the zero-padded projective norm-graph matrix (no unconditional \
-    depth-3 AltFormula or general depth-3 circuit lower bounds are proved here); and conditional \
-    reductions from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
-    DepthThreeStronglyExpForP (Magnification Lemma + Valiant depth-3 reduction). Historical \
-    credits (paywalled/uninspected): Kollár–Rónyai–Szabó (1996), Valiant (1977), and \
-    Paturi–Saks–Zane (2000; noted in Jukna2012 §11.1 p. 299 and Jukna2006 §1 p. 4)."
+    p s)) whose splitMatrix is the zero-padded bipartite projective norm-equation matrix (no \
+    unconditional depth-3 AltFormula or general depth-3 circuit lower bounds are proved here); \
+    and conditional reductions from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), \
+    O(log n)) over B₂ and DepthThreeStronglyExpForP (Magnification Lemma + Valiant depth-3 \
+    reduction). Historical credits (paywalled/uninspected): Kollár–Rónyai–Szabó (1996), Valiant \
+    (1977), and Paturi–Saks–Zane (2000; noted in Jukna2012 §11.1 p. 299 and Jukna2006 §1 p. 4)."
 
 register_result "pudlak-rodl-projective-dimension-branching-programs" where
   title := "Pudlák–Rödl projective-dimension branching-program lower bound, counting bound, and \

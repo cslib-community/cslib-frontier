@@ -39,8 +39,10 @@ theorems built on top of four modular submodules:
   inequalities, and the truth-table bridge (`splitMatrix`, `ofSplitMatrix`,
   `languageOfBipartiteFamily`).
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds`:
-  zero-padding (`zeroPadMatrix`) and degree bounds for Alon–Rónyai–Szabó projective norm graphs
-  [AlonRonyaiSzabo1999].
+  zero-padding (`zeroPadMatrix`) and degree bounds for the bipartite projective norm-equation
+  matrix `projectiveNormMatrix p s` (a prime-field bipartite variant of Alon–Rónyai–Szabó's simple
+  projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4, Theorem 5, allowing same-label
+  entries and including the extra `s = 1` / `t = 2` boundary case).
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions`:
   depth-3 unbounded DAG conversion to two-level star covers and selector-bit self-dualization.
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.ProjectiveDimension`:
@@ -160,10 +162,13 @@ theorem boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg
       max (s * maxRowWeight A) (t * maxColWeight A) :=
   boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg_of_le A A (fun _ _ h => h) hfree
 
-/-- Degree-aware `2 ^ d` co-biclique Zarankiewicz bound [PudlakRodlSavicky1988], [Jukna2012]:
-if `A` avoids `(s + 1) × (t + 1)` all-`true` submatrices, `H ≤ A`, and
-`bicliqueCoverNumber (H.map (!·)) ≤ d`, then
-`boolMatrixWeight H ≤ 2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A)`. -/
+/-- Degree-aware `2 ^ d` co-biclique Zarankiewicz bound ([Jukna2006], Section 4, Lemma 4.2, p. 11;
+[PudlakRodlSavicky1988], [Jukna2012]): if `A` avoids `(s + 1) × (t + 1)` all-`true` submatrices,
+`H ≤ A`, and `bicliqueCoverNumber (H.map (!·)) ≤ d`, then
+`boolMatrixWeight H ≤ 2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A)`.
+The `2 ^ d` factor follows from `bicliqueCoverNumber_le_two_pow_compl` via Lean's
+row-membership-pattern proof variant (whereas [Jukna2006] Lemma 4.2 obtains the `2 ^ r` factor by
+distributing the two rectangles of each complement). -/
 theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
     [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
     (hHA : ∀ u v, H u v = true → A u v = true)
@@ -176,13 +181,15 @@ theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
     Nat.mul_le_mul_right _ <|
       (bicliqueCoverNumber_le_two_pow_compl H).trans (Nat.pow_le_pow_right (by decide) hbc)
 
-/-- Degree-aware two-level co-biclique cover Zarankiewicz bound [PudlakRodlSavicky1988],
-[Jukna2006], [Jukna2012]: if `A` avoids `(s + 1) × (t + 1)` all-`true` submatrices and `terms` is
-a two-level co-biclique cover (`IsBipartiteStarCover A terms`) whose terms each have at most `d`
-clauses, then
+/-- Degree-aware two-level co-biclique cover Zarankiewicz bound ([PudlakRodlSavicky1988],
+[Jukna2006], Section 4, Lemma 4.2, p. 11; [Jukna2012]): if `A` avoids `(s + 1) × (t + 1)`
+all-`true` submatrices and `terms` is a two-level co-biclique cover
+(`IsBipartiteStarCover A terms`) whose terms each have at most `d` clauses, then
 `boolMatrixWeight A ≤ terms.length * (2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A))`.
-Non-vacuous for every `d ≥ 2`, since every finite Boolean matrix admits a row-star cover with
-clause fan-in `2`. -/
+The per-term `2 ^ d` bound matches [Jukna2006] Lemma 4.2 (where it is obtained by distributing the
+two rectangles of each complement), proved here via `bicliqueCoverNumber_le_two_pow_compl`'s
+row-membership-pattern variant. Non-vacuous for every `d ≥ 2`, since every finite Boolean matrix
+admits a row-star cover with clause fan-in `2`. -/
 theorem boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree
     [Fintype U] [Fintype V] (A : Matrix U V Bool) {s t d : ℕ}
     (terms : List (List (CoBicliqueClause U V)))
@@ -319,8 +326,14 @@ private theorem max_deg_bound_of_weights_le {U V : Type*} [Fintype U] [Fintype V
     max (s * Cslib.maxRowWeight M) (s.factorial * Cslib.maxColWeight M) ≤ s.factorial * w :=
   max_le (Nat.mul_le_mul (Nat.self_le_factorial s) hrow) (Nat.mul_le_mul_left _ hcol)
 
-/-- Unconditional Zarankiewicz biclique-cover lower bound on Alon–Rónyai–Szabó projective norm
-graphs ([AlonRonyaiSzabo1999], [KollarRonyaiSzabo1996]): for every prime `p` and `s ≠ 0`,
+/-- Unconditional Zarankiewicz biclique-cover lower bound on the bipartite projective norm-equation
+matrix `projectiveNormMatrix p s` (a prime-field `q = p` bipartite variant of Alon–Rónyai–Szabó's
+simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4, Theorem 5, building on
+[KollarRonyaiSzabo1996]): unlike [AlonRonyaiSzabo1999] §4, which defines a simple graph on distinct
+vertices for `t > 2`, `projectiveNormMatrix p s` places the norm equation on two copies of
+`NormVertex p s`, allows same-label entries (for instance at `p = 3, s = 2`, the label with
+base-field coordinate `1/2` and unit coordinate `1` satisfies the norm criterion against itself),
+and includes the extra boundary case `s = 1` (`t = 2`). For every prime `p` and `s ≠ 0`,
 `p ^ s * (p - 1) ≤ s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s)`. -/
 theorem bicliqueCoverNumber_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s : ℕ} (hs : s ≠ 0) :
     p ^ s * (p - 1) ≤ s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s) := by
@@ -339,10 +352,15 @@ theorem bicliqueCoverNumber_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s 
   exact Nat.le_of_mul_le_mul_right hmul
     (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
 
-/-- Unconditional bounded-clause-fan-in two-level co-biclique cover lower bound on
-Alon–Rónyai–Szabó projective norm graphs ([AlonRonyaiSzabo1999], [KollarRonyaiSzabo1996],
-[PudlakRodlSavicky1988], [Jukna2006]): for every prime `p`, `s ≠ 0`, and two-level co-biclique
-cover `terms` of `projectiveNormMatrix p s` whose terms each have at most `d` clauses,
+/-- Unconditional bounded-clause-fan-in two-level co-biclique cover lower bound on the bipartite
+projective norm-equation matrix `projectiveNormMatrix p s` (a prime-field `q = p` bipartite variant
+of Alon–Rónyai–Szabó's simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4,
+Theorem 5, building on [KollarRonyaiSzabo1996], combined with [PudlakRodlSavicky1988] and
+[Jukna2006], Section 4, Lemma 4.2, p. 11): unlike [AlonRonyaiSzabo1999] §4's simple graph on
+distinct vertices for `t > 2`, `projectiveNormMatrix p s` puts the norm equation on two copies of
+`NormVertex p s`, allows same-label entries, and includes the extra `s = 1` (`t = 2`) boundary
+case. For every prime `p`, `s ≠ 0`, and two-level co-biclique cover `terms` of
+`projectiveNormMatrix p s` whose terms each have at most `d` clauses,
 `p ^ s * (p - 1) ≤ terms.length * (2 ^ d * s.factorial)`. -/
 theorem bipartiteStarCover_length_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s d : ℕ}
     (hs : s ≠ 0)
@@ -366,11 +384,16 @@ theorem bipartiteStarCover_length_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prim
     (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
 
 /-- Unconditional non-monotone DNF (`AltFormula _ 2`) lower bound directly on the explicit
-zero-padded Alon–Rónyai–Szabó projective norm-graph function
-`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` ([AlonRonyaiSzabo1999],
-[KollarRonyaiSzabo1996]): for every prime `p`, `s ≠ 0`, bit-width `m` with
-`p ^ s * (p - 1) ≤ 2 ^ m`, and vertex/bitstring bijections `eV`, `eB`, every DNF `F₂` computing
-`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` satisfies
+zero-padded bipartite projective norm-equation function
+`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` (a prime-field `q = p` bipartite
+variant of Alon–Rónyai–Szabó's simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999],
+Section 4, Theorem 5, building on [KollarRonyaiSzabo1996]): unlike [AlonRonyaiSzabo1999] §4, which
+studies a simple graph on distinct vertices for `t > 2`, `projectiveNormMatrix p s` puts the norm
+equation on two copies of `NormVertex p s`, allows same-label entries (e.g., at `p = 3, s = 2`,
+base-field coordinate `1/2` with unit coordinate `1` satisfies the norm criterion against itself),
+and includes the extra `s = 1` (`t = 2`) boundary case. For every prime `p`, `s ≠ 0`, bit-width `m`
+with `p ^ s * (p - 1) ≤ 2 ^ m`, and vertex/bitstring bijections `eV`, `eB`, every DNF `F₂`
+computing `ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` satisfies
 `p ^ s * (p - 1) ≤ s.factorial * F₂.length`. -/
 theorem projectiveNormMatrix_dnf_lb (p : ℕ) [Fact p.Prime] {s m : ℕ}
     (hs : s ≠ 0) (hm : p ^ s * (p - 1) ≤ 2 ^ m)

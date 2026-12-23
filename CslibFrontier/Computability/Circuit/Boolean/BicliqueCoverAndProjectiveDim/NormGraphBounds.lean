@@ -15,9 +15,15 @@ public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 # Zero-Padding and Projective Norm-Graph Degree Bounds
 
 This module provides the matrix zero-padding construction (`zeroPadMatrix`) and degree bounds for
-Alon–Rónyai–Szabó projective norm graphs [AlonRonyaiSzabo1999] (building on
-[KollarRonyaiSzabo1996]) used to instantiate the Zarankiewicz biclique-cover, two-level
-co-biclique cover, and explicit DNF (`AltFormula _ 2`) lower bounds in
+the bipartite projective norm-equation matrix `projectiveNormMatrix p s` (a prime-field `q = p`
+bipartite variant of Alon–Rónyai–Szabó's simple projective norm graph `H(q, t)`
+[AlonRonyaiSzabo1999], Section 4, Theorem 5, building on [KollarRonyaiSzabo1996]). Whereas
+[AlonRonyaiSzabo1999] §4 studies a simple graph on distinct vertices for `t > 2`,
+`projectiveNormMatrix p s` puts the norm equation on two copies of `NormVertex p s`, allows
+same-label entries (for instance at `p = 3, s = 2`, the label with base-field coordinate `1/2` and
+unit coordinate `1` satisfies the norm criterion against itself), and includes the extra boundary
+case `s = 1` (`t = 2`) alongside `s ≥ 2` (`t > 2`). These bounds instantiate the Zarankiewicz
+biclique-cover, two-level co-biclique cover, and explicit DNF (`AltFormula _ 2`) lower bounds in
 `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim`.
 
 ## Main definitions
@@ -28,8 +34,10 @@ co-biclique cover, and explicit DNF (`AltFormula _ 2`) lower bounds in
 ## Main results
 
 * `Cslib.Circuits.Boolean.maxRowWeight_projectiveNormMatrix_le`,
-  `Cslib.Circuits.Boolean.maxColWeight_projectiveNormMatrix_le`: row and column weights of
-  `projectiveNormMatrix p s` are at most `p ^ s - 1`.
+  `Cslib.Circuits.Boolean.maxColWeight_projectiveNormMatrix_le`: row and column weights of the
+  bipartite projective norm-equation matrix `projectiveNormMatrix p s` (`s ≠ 0`, allowing
+  same-label entries and including the extra `s = 1` / `t = 2` boundary case) are at most
+  `p ^ s - 1`.
 * `Cslib.Circuits.Boolean.zeroPadMatrix_apply`,
   `Cslib.Circuits.Boolean.zeroPadMatrix_boolMatrixWeight`,
   `Cslib.Circuits.Boolean.zeroPadMatrix_maxRowWeight_le`,
@@ -62,7 +70,10 @@ open Finset Cslib.Circuits
 
 section ProjectiveNormDegree
 
-/-- Every row of `projectiveNormMatrix p s` (`s ≠ 0`) has at most `p ^ s - 1` `true` entries. -/
+/-- Every row of the bipartite projective norm-equation matrix `projectiveNormMatrix p s`
+(`s ≠ 0`, allowing same-label entries on two copies of `NormVertex p s` and including the extra
+`s = 1` / `t = 2` boundary case alongside [AlonRonyaiSzabo1999] §4's `t > 2` simple graph
+`H(q, t)`) has at most `p ^ s - 1` `true` entries. -/
 theorem maxRowWeight_projectiveNormMatrix_le (p : ℕ) [Fact p.Prime] {s : ℕ} (hs : s ≠ 0) :
     Cslib.maxRowWeight (projectiveNormMatrix p s) ≤ p ^ s - 1 :=
   Finset.sup_le fun u _ => (card_row_projectiveNormMatrix p hs u).le
@@ -72,7 +83,10 @@ private theorem projectiveNormMatrix_symm (p : ℕ) [Fact p.Prime] (s : ℕ) (u 
   rw [Bool.eq_iff_iff, projectiveNormMatrix_apply, projectiveNormMatrix_apply,
     add_comm u.coord v.coord, mul_comm u.unit v.unit]
 
-/-- Every column of `projectiveNormMatrix p s` (`s ≠ 0`) has at most `p ^ s - 1` `true` entries. -/
+/-- Every column of the bipartite projective norm-equation matrix `projectiveNormMatrix p s`
+(`s ≠ 0`, allowing same-label entries on two copies of `NormVertex p s` and including the extra
+`s = 1` / `t = 2` boundary case alongside [AlonRonyaiSzabo1999] §4's `t > 2` simple graph
+`H(q, t)`) has at most `p ^ s - 1` `true` entries. -/
 theorem maxColWeight_projectiveNormMatrix_le (p : ℕ) [Fact p.Prime] {s : ℕ} (hs : s ≠ 0) :
     Cslib.maxColWeight (projectiveNormMatrix p s) ≤ p ^ s - 1 := by
   refine Finset.sup_le fun v _ => ?_

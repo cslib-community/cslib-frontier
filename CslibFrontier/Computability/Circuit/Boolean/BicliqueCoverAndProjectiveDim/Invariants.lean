@@ -45,8 +45,10 @@ upper bounds, and the bipartite truth-table bridge to Boolean functions and lang
 * `Cslib.card_mul_le_max_deg_of_allTrue`: elementary `K_{s+1,t+1}`-free degree bound for a single
   monochromatic rectangle.
 * `Cslib.bicliqueCoverNumber_le_two_pow_compl`: every biclique cover of `H.map (!·)` of size `k`
-  induces a monochromatic biclique cover of `H` of size at most `2 ^ k` [PudlakRodlSavicky1988],
-  [Jukna2012].
+  induces a monochromatic biclique cover of `H` of size at most `2 ^ k` (the `2 ^ r` complement
+  bound of [Jukna2006], Section 4, Lemma 4.2, p. 11; cf. [PudlakRodlSavicky1988], [Jukna2012];
+  proved here via a row-membership-pattern variant rather than Jukna's proof distributing the two
+  rectangles of each complement).
 * `Cslib.two_pow_sq_le_of_forall_bipartiteStarCoverCost_le`: general counting inequality for
   two-level star covers [PudlakRodlSavicky1988].
 * `Cslib.two_pow_sq_le_of_forall_bipartiteProjDim_zmodTwo_le`: general counting inequality for
@@ -171,7 +173,10 @@ theorem card_mul_le_max_deg_of_allTrue [Fintype U] [Fintype V]
         (le_sup (f := fun v : V => #(univ.filter fun u : U => A u v = true)) (mem_univ v₀))
 
 /-- Every biclique cover of the complement `H.map (!·)` of size `k` induces a monochromatic
-biclique cover of `H` of size at most `2 ^ k` [PudlakRodlSavicky1988], [Jukna2012]. -/
+biclique cover of `H` of size at most `2 ^ k` (the `2 ^ r` complement bound of [Jukna2006],
+Section 4, Lemma 4.2, p. 11; cf. [PudlakRodlSavicky1988], [Jukna2012]). Whereas [Jukna2006]
+Lemma 4.2 obtains the `2 ^ r` factor by distributing the two rectangles of each complement, this
+Lean proof uses a row-membership-pattern indexing (`Fin k → Bool`) variant. -/
 theorem bicliqueCoverNumber_le_two_pow_compl [Finite U] (H : Matrix U V Bool) :
     bicliqueCoverNumber H ≤ 2 ^ bicliqueCoverNumber (H.map (!·)) := by
   classical
