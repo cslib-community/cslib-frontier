@@ -25,38 +25,58 @@ the secret (`Cslib.Probability.viewLaw_marginal`), and the Gaussian bound of
 components' signal-to-noise ratios (`Cslib.Probability.pairwiseClose_pi_gaussianMixture_gadget`).
 
 **DOM multipliers** (Gross, Mangard and Korak [GrossMangardKorak2016]), as used in masked AES
-S-boxes over `GF(2⁴)` and `GF(2²)`, here over any finite ring (the equidistribution holds over any
-ring):
-* **DOM-independent** (`domIndepView`): shares `(x₀, x - x₀)`, `(y₀, y - y₀)`, cross products
-  reshared by `z`; four components (the two domains with their inner products and stored reshared
-  cross terms, and the two cross-domain cones). Each view is a permutation of `(x₀, y₀, z)`
+S-boxes over `GF(2⁴)` and `GF(2²)`, here over any finite ring (both functional correctness and
+component-level equidistribution hold over any ring):
+* **DOM-independent** (`domIndepView`): mutually independent fresh shares `(x₀, x - x₀)`,
+  `(y₀, y - y₀)`, cross products reshared with opposite signs `+ z` and `- z` so the output shares
+  sum to `x y` over any ring (`Cslib.Probability.domIndepView₁_correct`); four components (the two
+  domains with their inner products and stored reshared cross terms, and the two cross-domain
+  cones). Each view is a permutation of `(x₀, y₀, z)`
   (`Cslib.Probability.domIndepView_equidistributed`).
-* **DOM-dependent**, the optimized version with blinding (`domDepView`): `y` blinded by `z₀`, the
-  correction terms `xᵢ z₀` reshared by `z₁`; six components (two blinding cones, two correction
-  cones, two calculation cones). Each view is a fixed shape of a permutation of `(x₀, y₀, z₀, z₁)`
-  (`Cslib.Probability.domDepView_equidistributed`).
+* **DOM-dependent**, the optimized version with blinding (`domDepView`, `domDepViewLaw`): `y`
+  blinded by `z₀`, and the correction terms `x₀ z₀ + z₁` and `x₁ z₀ - z₁` reshared with opposite
+  signs so the output shares sum to `x y` over any ring (`Cslib.Probability.domDepView₁_correct`);
+  six components (two blinding cones, two correction cones, two calculation cones). Given any
+  secret-indexed input-sharing family whose domain-0 marginal `(x₀, y₀)` and domain-1 marginal
+  `(x - x₀, y - y₀)` are each independent of the secret, paired with independent uniform internal
+  masks `(z₀, z₁)`, every component's view has a secret-independent marginal
+  (`Cslib.Probability.domDepView_equidistributed`, `Cslib.Probability.domDepViewLaw_marginal`).
+  This covers both mutually independent sharings and **same-domain-aligned** dependent sharings such
+  as `y₀ = x₀` or `yᵢ = L xᵢ` for an additive map `L`; cross-domain dependent sharings (such as
+  `y₀ = x - x₀` for `y = x`) violate domain-0 marginal independence because calculation cone 4
+  observes `(x₀, y₀)` jointly without an intervening register.
 The headlines are `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep` and
 `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domDep`; with the previous input fixed and its
 masks fresh, the current inputs are pairwise close with the same cost
 (`Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep_prev`).
 
-**Scope.** The input sharings are fresh and uniform (the multiplier stand-alone). In the S-box the
-inputs come from earlier stages and the randomness is partly reused across S-box instances; that
-composition is a separate step. The functional correctness of the gadgets (the output shares sum to
-`x y` in characteristic `2`) is not restated here. The statements and proofs are ours. Inline
-`private example`s at the end check the views over `GF(2)` in the kernel and instantiate the
-DOM-independent bound for leakage with values in `[0, 1]`.
+**Scope.** For DOM-independent, the input sharings are mutually independent and uniform (the
+multiplier stand-alone). For DOM-dependent, the input sharings may be dependent across the two
+multiplicands provided each share domain `(x₀, y₀)` and `(x₁, y₁)` separately has a
+secret-independent law (same-domain alignment), while the multiplier's own masks `(z₀, z₁)` are
+fresh and uniform. In an S-box where randomness is partly reused across S-box instances or multiple
+stages are composed, that composition is a separate step. Functional correctness over any ring is
+proved in `Cslib.Probability.domIndepView₁_correct` and `Cslib.Probability.domDepView₁_correct`.
+The statements and proofs are ours. Inline `private example`s at the end check the views over
+`GF(2)` (including same-domain dependent `y₀ = x₀` and cross-domain leakage `y₀ = x - x₀`) and over
+`ZMod 3` (including ring-general correctness and the failure of `+ z` / `+ z₁` in characteristic
+`≠ 2`), and instantiate the pairwise-close bounds.
 
 ## Main definitions
 
 * `Cslib.Probability.viewLaw`: the law of a gadget's component views.
 * `Cslib.Probability.domIndepView`, `Cslib.Probability.domDepView`: the multipliers' views.
+* `Cslib.Probability.domDepViewLaw`, `Cslib.Probability.domDepMarginal`: the DOM-dependent view law
+  and component marginals for secret-indexed input-sharing families.
 
 ## Main results
 
 * `Cslib.Probability.viewLaw_marginal`: equidistributed views have secret-independent marginals.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_gadget`: the gadget bound.
-* `Cslib.Probability.domIndepView_equidistributed`, `Cslib.Probability.domDepView_equidistributed`.
+* `Cslib.Probability.domIndepView₁_correct`, `Cslib.Probability.domDepView₁_correct`: functional
+  correctness of both multipliers over any ring.
+* `Cslib.Probability.domIndepView_equidistributed`, `Cslib.Probability.domDepView_equidistributed`,
+  `Cslib.Probability.domDepViewLaw_marginal`.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep`,
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domIndep_prev`,
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_domDep`.
@@ -187,16 +207,36 @@ variable {F : Type*} [Ring F]
 
 /-- **The views of a DOM-independent multiplier in one evaluation.** The secret is `(x, y)`, the
 randomness `(x₀, y₀, z)`: the shares are `(x₀, x - x₀)` and `(y₀, y - y₀)`, and `z` reshares the
-cross-domain products. The four leakage components (glitch-extended cones and the registers they
-feed, with their transitions) see:
+cross-domain products with opposite signs (`+ z` in domain 0 and `- z` in domain 1) so the output
+shares sum to `x y` over any ring (`domIndepView₁_correct`). The four leakage components
+(glitch-extended cones and the registers they feed, with their transitions) see:
 * domain 0: `(x₀, y₀, x₀ (y - y₀) + z)` — the inner product `x₀ y₀` is a function of the first two,
   and the stored cross term `x₀ y₁ + z` is the domain-0 output register;
-* domain 1: `(x₁, y₁, x₁ y₀ + z)`;
-* the cross-domain cone of `x₀ y₁ + z`: `(x₀, y₁, z)`; that of `x₁ y₀ + z`: `(x₁, y₀, z)`. -/
+* domain 1: `(x₁, y₁, x₁ y₀ - z)`;
+* the cross-domain cone of `x₀ y₁ + z`: `(x₀, y₁, z)`; that of `x₁ y₀ - z`: `(x₁, y₀, z)`. -/
 @[expose] def domIndepView₁ (s : F × F) : F × F × F → Fin 4 → F × F × F
   | (x₀, y₀, z) =>
-    ![(x₀, y₀, x₀ * (s.2 - y₀) + z), (s.1 - x₀, s.2 - y₀, (s.1 - x₀) * y₀ + z),
+    ![(x₀, y₀, x₀ * (s.2 - y₀) + z), (s.1 - x₀, s.2 - y₀, (s.1 - x₀) * y₀ - z),
       (x₀, s.2 - y₀, z), (s.1 - x₀, y₀, z)]
+
+/-- **Functional correctness of the DOM-independent multiplier over any ring.** Summing the
+domain-0 output share `a₀ * b₀ + r₀` (`x₀ y₀ + (x₀ y₁ + z)`) and the domain-1 output share
+`a₁ * b₁ + r₁` (`x₁ y₁ + (x₁ y₀ - z)`) reconstructs `s.1 * s.2`. -/
+theorem domIndepView₁_correct (s : F × F) (ω : F × F × F) :
+    let (a₀, b₀, r₀) := domIndepView₁ s ω 0
+    let (a₁, b₁, r₁) := domIndepView₁ s ω 1
+    (a₀ * b₀ + r₀) + (a₁ * b₁ + r₁) = s.1 * s.2 := by
+  rcases ω with ⟨x₀, y₀, z⟩
+  change (x₀ * y₀ + (x₀ * (s.2 - y₀) + z)) +
+    ((s.1 - x₀) * (s.2 - y₀) + ((s.1 - x₀) * y₀ - z)) = s.1 * s.2
+  have h0 : x₀ * y₀ + x₀ * (s.2 - y₀) = x₀ * s.2 := by rw [← mul_add, add_sub_cancel]
+  have h1 : (s.1 - x₀) * (s.2 - y₀) + (s.1 - x₀) * y₀ = (s.1 - x₀) * s.2 := by
+    rw [← mul_add, sub_add_cancel]
+  calc (x₀ * y₀ + (x₀ * (s.2 - y₀) + z)) +
+          ((s.1 - x₀) * (s.2 - y₀) + ((s.1 - x₀) * y₀ - z))
+      = (x₀ * y₀ + x₀ * (s.2 - y₀)) + ((s.1 - x₀) * (s.2 - y₀) + (s.1 - x₀) * y₀) := by abel
+    _ = x₀ * s.2 + (s.1 - x₀) * s.2 := by rw [h0, h1]
+    _ = s.1 * s.2 := by rw [← add_mul, add_sub_cancel]
 
 /-- **Two consecutive evaluations.** The secret is the pair of consecutive inputs and every
 component sees its views in both evaluations, which covers the transition `h (old, new)` of every
@@ -208,7 +248,7 @@ register and every glitch of a cone between the two evaluations' inputs. -/
 /-- The inverses of the views of one evaluation. -/
 private def domIndepInv₁ (s : F × F) : Fin 4 → F × F × F → F × F × F :=
   ![fun p => (p.1, p.2.1, p.2.2 - p.1 * (s.2 - p.2.1)),
-    fun p => (s.1 - p.1, s.2 - p.2.1, p.2.2 - p.1 * (s.2 - p.2.1)),
+    fun p => (s.1 - p.1, s.2 - p.2.1, p.1 * (s.2 - p.2.1) - p.2.2),
     fun p => (p.1, s.2 - p.2.1, p.2.2),
     fun p => (s.1 - p.1, p.2.1, p.2.2)]
 
@@ -231,18 +271,44 @@ variable {F : Type*} [Ring F]
 
 /-- **The views of a DOM-dependent multiplier in one evaluation** (the optimized version with
 blinding). The secret is `(x, y)`, the randomness `(x₀, y₀, z₀, z₁)`: the shares are `(x₀, x₁)`,
-`(y₀, y₁)`, `y` is blinded by `z₀` and the correction terms `xᵢ z₀` are reshared by `z₁`. The six
-leakage components (cones with the registers they feed, unused coordinates `0`) see:
+`(y₀, y₁)`, `y` is blinded by `z₀` and the correction terms `x₀ z₀ + z₁` and `x₁ z₀ - z₁` are
+reshared with opposite signs so the output shares sum to `x y` over any ring
+(`domDepView₁_correct`). The six leakage components (cones with the registers they feed, unused
+coordinates `0`) see:
 * the blinding cones `(y₀, z₀)` and `(y₁, z₀)`;
 * the correction cones `(x₀, z₀, z₁)` and `(x₁, z₀, z₁)`;
 * the two calculation cones, each combining its domain's shares with the other domain's blinded
   register and its own reshared correction: `(x₀, y₀, y₁ + z₀, x₀ z₀ + z₁)` and
-  `(x₁, y₁, y₀ + z₀, x₁ z₀ + z₁)`. -/
+  `(x₁, y₁, y₀ + z₀, x₁ z₀ - z₁)`.
+Because cones 4 and 5 expose `(x₀, y₀)` and `(x₁, y₁)` jointly, dependent input sharings must be
+**same-domain-aligned** (each domain's pair `(x₀, y₀)` and `(x₁, y₁)` separately secret-independent,
+such as `y₀ = x₀` or `yᵢ = L xᵢ`). -/
 @[expose] def domDepView₁ (s : F × F) : F × F × F × F → Fin 6 → F × F × F × F
   | (x₀, y₀, z₀, z₁) =>
     ![(y₀, z₀, 0, 0), (s.2 - y₀, z₀, 0, 0), (x₀, z₀, z₁, 0), (s.1 - x₀, z₀, z₁, 0),
       (x₀, y₀, s.2 - y₀ + z₀, x₀ * z₀ + z₁),
-      (s.1 - x₀, s.2 - y₀, y₀ + z₀, (s.1 - x₀) * z₀ + z₁)]
+      (s.1 - x₀, s.2 - y₀, y₀ + z₀, (s.1 - x₀) * z₀ - z₁)]
+
+/-- **Functional correctness of the DOM-dependent multiplier over any ring.** Summing the
+domain-0 output share `a₀ * (b₀ + c₀) - d₀` and the domain-1 output share `a₁ * (b₁ + c₁) - d₁`
+reconstructs `s.1 * s.2`. -/
+theorem domDepView₁_correct (s : F × F) (ω : F × F × F × F) :
+    let (a₀, b₀, c₀, d₀) := domDepView₁ s ω 4
+    let (a₁, b₁, c₁, d₁) := domDepView₁ s ω 5
+    (a₀ * (b₀ + c₀) - d₀) + (a₁ * (b₁ + c₁) - d₁) = s.1 * s.2 := by
+  rcases ω with ⟨x₀, y₀, z₀, z₁⟩
+  change (x₀ * (y₀ + (s.2 - y₀ + z₀)) - (x₀ * z₀ + z₁)) +
+    ((s.1 - x₀) * (s.2 - y₀ + (y₀ + z₀)) - ((s.1 - x₀) * z₀ - z₁)) = s.1 * s.2
+  have h0 : x₀ * (y₀ + (s.2 - y₀ + z₀)) = x₀ * s.2 + x₀ * z₀ := by
+    rw [← add_assoc, add_sub_cancel, mul_add]
+  have h1 : (s.1 - x₀) * (s.2 - y₀ + (y₀ + z₀)) = (s.1 - x₀) * s.2 + (s.1 - x₀) * z₀ := by
+    rw [← add_assoc, sub_add_cancel, mul_add]
+  calc (x₀ * (y₀ + (s.2 - y₀ + z₀)) - (x₀ * z₀ + z₁)) +
+          ((s.1 - x₀) * (s.2 - y₀ + (y₀ + z₀)) - ((s.1 - x₀) * z₀ - z₁))
+      = (x₀ * s.2 + x₀ * z₀ - (x₀ * z₀ + z₁)) +
+          ((s.1 - x₀) * s.2 + (s.1 - x₀) * z₀ - ((s.1 - x₀) * z₀ - z₁)) := by rw [h0, h1]
+    _ = x₀ * s.2 + (s.1 - x₀) * s.2 := by abel
+    _ = s.1 * s.2 := by rw [← add_mul, add_sub_cancel]
 
 /-- Two consecutive evaluations, as for `domIndepView`. -/
 @[expose] def domDepView (s : Fin 2 → F × F) (ω : Fin 2 → F × F × F × F) :
@@ -254,29 +320,68 @@ leakage components (cones with the registers they feed, unused coordinates `0`) 
   ![fun | (_, y₀, z₀, _) => (y₀, z₀, 0, 0), fun | (_, y₀, z₀, _) => (y₀, z₀, 0, 0),
     fun | (x₀, _, z₀, z₁) => (x₀, z₀, z₁, 0), fun | (x₀, _, z₀, z₁) => (x₀, z₀, z₁, 0), id, id]
 
-/-- The secret-dependent re-parametrization of the randomness behind each view. -/
-private def domDepRe (s : F × F) : Fin 6 → F × F × F × F → F × F × F × F :=
-  ![id, fun p => (p.1, s.2 - p.2.1, p.2.2), id, fun p => (s.1 - p.1, p.2),
-    fun p => (p.1, p.2.1, s.2 - p.2.1 + p.2.2.1, p.1 * p.2.2.1 + p.2.2.2),
-    fun p => (s.1 - p.1, s.2 - p.2.1, p.2.1 + p.2.2.1, (s.1 - p.1) * p.2.2.1 + p.2.2.2)]
+/-- For fixed secret `s` and domain-0 input shares `xy = (x₀, y₀)`, the internal-mask bijection
+`(z₀, z₁) ↦ w` expressing component `i` of `domDepView₁` through `domDepShape`. -/
+private def domDepMaskEquiv₁ (s xy : F × F) : Fin 6 → (F × F) ≃ (F × F)
+  | 0 => Equiv.refl _
+  | 1 => Equiv.refl _
+  | 2 => Equiv.refl _
+  | 3 => Equiv.refl _
+  | 4 => ⟨fun z => (s.2 - xy.2 + z.1, xy.1 * z.1 + z.2),
+      fun w => (w.1 - (s.2 - xy.2), w.2 - xy.1 * (w.1 - (s.2 - xy.2))),
+      fun ⟨_, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩
+  | 5 => ⟨fun z => (xy.2 + z.1, (s.1 - xy.1) * z.1 - z.2),
+      fun w => (w.1 - xy.2, (s.1 - xy.1) * (w.1 - xy.2) - w.2),
+      fun ⟨_, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩
 
-/-- Inverses of the re-parametrizations. -/
-private def domDepReInv (s : F × F) : Fin 6 → F × F × F × F → F × F × F × F :=
-  ![id, fun p => (p.1, s.2 - p.2.1, p.2.2), id, fun p => (s.1 - p.1, p.2),
-    fun p => (p.1, p.2.1, p.2.2.1 - (s.2 - p.2.1), p.2.2.2 - p.1 * (p.2.2.1 - (s.2 - p.2.1))),
-    fun p => (s.1 - p.1, s.2 - p.2.1, p.2.2.1 - (s.2 - p.2.1),
-      p.2.2.2 - p.1 * (p.2.2.1 - (s.2 - p.2.1)))]
+/-- Factoring `domDepView₁` into the active domain's share pair and the mask bijection
+`domDepMaskEquiv₁`. -/
+private theorem domDepView₁_eq_domDepShape (s xy z : F × F) (i : Fin 6) :
+    domDepView₁ s (xy.1, xy.2, z.1, z.2) i =
+      let xy' := if i.val % 2 = 0 then xy else (s.1 - xy.1, s.2 - xy.2)
+      let w := domDepMaskEquiv₁ s xy i z
+      domDepShape i (xy'.1, xy'.2, w.1, w.2) := by
+  fin_cases i <;> rfl
 
-/-- **Component-level first-order security of the DOM-dependent multiplier.** Over any ring, under
-glitches and register transitions across two evaluations, every component's view is a fixed shape
-of a permutation of the randomness, whatever the pair of secrets. -/
-theorem domDepView_equidistributed (s : Fin 2 → F × F) (i : Fin 6) :
-    ∃ e : (Fin 2 → F × F × F × F) ≃ (Fin 2 → F × F × F × F), ∀ ω,
-      domDepView s ω i = (fun ω e => domDepShape i (ω e)) (e ω) :=
-  ⟨Equiv.piCongrRight fun e => ⟨domDepRe (s e) i, domDepReInv (s e) i,
-    fun ⟨_, _, _, _⟩ => by fin_cases i <;> simp [domDepRe, domDepReInv],
-    fun ⟨_, _, _, _⟩ => by fin_cases i <;> simp [domDepRe, domDepReInv]⟩,
-    fun ω => funext fun e => match ω e with | (_, _, _, _) => by fin_cases i <;> rfl⟩
+/-- **Component-level first-order security of the DOM-dependent multiplier for aligned input
+sharings.** Over any ring, under glitches and register transitions across two evaluations, suppose
+the domain-0 input shares `share r` (`(x₀, y₀)`) are a permutation of a secret-independent shape
+`g₀` and the domain-1 input shares `(x - x₀, y - y₀)` are a permutation of a secret-independent
+shape `g₁` (covering both mutually independent sharings and same-domain-aligned dependent sharings
+such as `y₀ = x₀` or `yᵢ = L xᵢ`). Paired with independent internal masks `(z₀, z₁)`, every
+component's view is a fixed shape of a permutation of `(r, z₀, z₁)`. -/
+theorem domDepView_equidistributed {Ω₀ : Type*} (s : Fin 2 → F × F)
+    (share g₀ g₁ : Ω₀ → Fin 2 → F × F)
+    (h₀ : ∃ e₀ : Ω₀ ≃ Ω₀, ∀ r, share r = g₀ (e₀ r))
+    (h₁ : ∃ e₁ : Ω₀ ≃ Ω₀, ∀ r,
+      (fun k => ((s k).1 - (share r k).1, (s k).2 - (share r k).2)) = g₁ (e₁ r))
+    (i : Fin 6) :
+    ∃ e : (Ω₀ × (Fin 2 → F × F)) ≃ (Ω₀ × (Fin 2 → F × F)), ∀ ω,
+      domDepView s (fun k => ((share ω.1 k).1, (share ω.1 k).2, (ω.2 k).1, (ω.2 k).2)) i =
+        (fun ω' k => domDepShape i
+          (((if i.val % 2 = 0 then g₀ else g₁) ω'.1 k).1,
+           ((if i.val % 2 = 0 then g₀ else g₁) ω'.1 k).2,
+           (ω'.2 k).1, (ω'.2 k).2)) (e ω) := by
+  obtain ⟨e₀, he₀⟩ := h₀
+  obtain ⟨e₁, he₁⟩ := h₁
+  let eIn : Ω₀ ≃ Ω₀ := if i.val % 2 = 0 then e₀ else e₁
+  let φ (r : Ω₀) : (Fin 2 → F × F) ≃ (Fin 2 → F × F) :=
+    Equiv.piCongrRight fun k => domDepMaskEquiv₁ (s k) (share r k) i
+  refine ⟨⟨fun p => (eIn p.1, φ p.1 p.2),
+    fun q => (eIn.symm q.1, (φ (eIn.symm q.1)).symm q.2),
+    fun ⟨_, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩, fun ⟨r, z⟩ => funext fun k => ?_⟩
+  rw [domDepView, domDepView₁_eq_domDepShape]
+  split_ifs with h
+  · have h' := congrFun (he₀ r) k
+    dsimp only [eIn, φ]
+    simp only [h, ↓reduceIte, Equiv.coe_fn_mk, Equiv.piCongrRight_apply]
+    rw [← h']
+    rfl
+  · have h' := congrFun (he₁ r) k
+    dsimp only [eIn, φ]
+    simp only [h, ↓reduceIte, Equiv.coe_fn_mk, Equiv.piCongrRight_apply]
+    rw [← h']
+    rfl
 
 end DomDep
 
@@ -319,26 +424,176 @@ theorem pairwiseClose_pi_gaussianMixture_domIndep_prev
       (N * componentCost 3 A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) :=
   fun x x' B hB => pairwiseClose_pi_gaussianMixture_domIndep hσ hv hA hδ ![p, x] ![p, x'] B hB
 
-/-- **DOM-dependent multiplier traces are pairwise close**, as
-`pairwiseClose_pi_gaussianMixture_domIndep` for the six components of the optimized
-DOM-dependent multiplier; the averages are over the randomness through the views' shapes, and
-only views of those shapes (the ones that occur) are constrained. -/
-theorem pairwiseClose_pi_gaussianMixture_domDep
-    {ℓ : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → Fin d → ℝ} {A : Fin 6 → ℝ} (hσ : 0 < σsq)
-    (hv : σsq ≤ v)
-    (hA : ∀ j i (ω₀ : Fin 2 → F × F × F × F),
-      ∑ k, (ℓ j i (fun e => domDepShape i (ω₀ e)) k - (Fintype.card (Fin 2 → F × F × F × F) : ℝ)⁻¹ *
-        ∑ ω : Fin 2 → F × F × F × F, ℓ j i (fun e => domDepShape i (ω e)) k) ^ 2 ≤ A i ^ 2)
+/-- **The view law of a DOM-dependent multiplier with secret-indexed input sharings.** Under
+secret `s`, the unshared inputs across two consecutive evaluations are `input s`, the domain-0
+input shares `(x₀, y₀)` are drawn from `μ_in s`, and the multiplier's internal blinding and
+resharing masks `(z₀, z₁)` are drawn independently and uniformly on `Fin 2 → F × F`. -/
+@[expose] noncomputable def domDepViewLaw {S : Type*}
+    (input : S → Fin 2 → F × F) (μ_in : S → Measure (Fin 2 → F × F)) (s : S) :
+    Measure (Fin 6 → Fin 2 → F × F × F × F) :=
+  ∑ z : Fin 2 → F × F,
+    (Fintype.card (Fin 2 → F × F) : ℝ≥0∞)⁻¹ •
+      (μ_in s).map fun xy =>
+        domDepView (input s) fun e => ((xy e).1, (xy e).2, (z e).1, (z e).2)
+
+instance {S : Type*} (input : S → Fin 2 → F × F) (μ_in : S → Measure (Fin 2 → F × F)) (s : S)
+    [IsProbabilityMeasure (μ_in s)] : IsProbabilityMeasure (domDepViewLaw input μ_in s) := by
+  constructor
+  simp only [domDepViewLaw, FunLike.coe_sum, Finset.sum_apply, smul_apply,
+    Measure.map_apply (measurable_of_finite _) MeasurableSet.univ, Set.preimage_univ,
+    measure_univ, smul_eq_mul, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+    (ENNReal.natCast_ne_top _)
+
+/-- **Secret-independent component marginal of a DOM-dependent multiplier** whose domain-0 input
+shares `(x₀, y₀)` have law `π₀` and domain-1 input shares `(x - x₀, y - y₀)` have law `π₁`,
+paired with independent uniform internal masks `(z₀, z₁)`. -/
+@[expose] noncomputable def domDepMarginal (π₀ π₁ : (Fin 2 → F × F) → ℝ) (i : Fin 6)
+    (u : Fin 2 → F × F × F × F) : ℝ :=
+  open Classical in
+  ∑ xy : Fin 2 → F × F, (if i.val % 2 = 0 then π₀ xy else π₁ xy) *
+    ((Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ *
+      ∑ z : Fin 2 → F × F,
+        if (fun e => domDepShape i ((xy e).1, (xy e).2, (z e).1, (z e).2)) = u then 1 else 0)
+
+/-- **Secret-independent component marginals of the DOM-dependent multiplier.** If the domain-0
+input-share marginal `(x₀, y₀)` equals `π₀` and the domain-1 input-share marginal
+`(x - x₀, y - y₀)` equals `π₁` (both independent of the secret `s`), then every component `i` of
+`domDepViewLaw input μ_in s` has the secret-independent marginal `domDepMarginal π₀ π₁ i`. -/
+theorem domDepViewLaw_marginal {S : Type*} (input : S → Fin 2 → F × F)
+    (μ_in : S → Measure (Fin 2 → F × F)) [∀ s, IsProbabilityMeasure (μ_in s)]
+    {π₀ π₁ : (Fin 2 → F × F) → ℝ}
+    (h₀ : ∀ s (h : (Fin 2 → F × F) → ℝ), ∑ xy, (μ_in s).real {xy} * h xy = ∑ xy, π₀ xy * h xy)
+    (h₁ : ∀ s (h : (Fin 2 → F × F) → ℝ),
+      ∑ xy, (μ_in s).real {xy} *
+        h (fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)) =
+      ∑ xy, π₁ xy * h xy)
+    (s : S) (i : Fin 6) (h : (Fin 2 → F × F × F × F) → ℝ) :
+    ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) =
+      ∑ u, domDepMarginal π₀ π₁ i u * h u := by
+  classical
+  let pack (xy z : Fin 2 → F × F) : Fin 2 → F × F × F × F :=
+    fun e => ((xy e).1, (xy e).2, (z e).1, (z e).2)
+  let dom1 (xy : Fin 2 → F × F) : Fin 2 → F × F :=
+    fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)
+  let shape (xy z : Fin 2 → F × F) : Fin 2 → F × F × F × F :=
+    fun e => domDepShape i ((xy e).1, (xy e).2, (z e).1, (z e).2)
+  let H (xy : Fin 2 → F × F) : ℝ := (Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ * ∑ w, h (shape xy w)
+  have hreal (x : Fin 6 → Fin 2 → F × F × F × F) :
+      (domDepViewLaw input μ_in s).real {x} =
+        (Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ *
+          ∑ z, ∑ xy, if domDepView (input s) (pack xy z) = x then (μ_in s).real {xy} else 0 := by
+    simp only [measureReal_def, domDepViewLaw, FunLike.coe_sum, Finset.sum_apply, smul_apply,
+      smul_eq_mul]
+    rw [ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (by simp) (measure_ne_top _ _), mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      Measure.map_apply (measurable_of_finite _) (measurableSet_singleton x), ← measureReal_def]
+    have hpre : (fun xy => domDepView (input s) (pack xy z)) ⁻¹' {x} =
+        ((univ.filter fun xy => domDepView (input s) (pack xy z) = x) : Set (Fin 2 → F × F)) := by
+      ext xy; simp
+    exact congrArg _ (by rw [hpre, ← sum_measureReal_singleton, sum_filter]; rfl)
+  have hinner (xy : Fin 2 → F × F) :
+      ∑ z, h (domDepView (input s) (pack xy z) i) =
+        ∑ w, h (shape (if i.val % 2 = 0 then xy else dom1 xy) w) := by
+    let φ := Equiv.piCongrRight fun e => domDepMaskEquiv₁ (input s e) (xy e) i
+    refine (sum_congr rfl fun z _ => congrArg h <| funext fun e => ?_).trans
+      (φ.sum_comp fun w => h (shape (if i.val % 2 = 0 then xy else dom1 xy) w))
+    rw [domDepView, domDepView₁_eq_domDepShape]
+    split_ifs <;> rfl
+  have hlhs : ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) =
+      ∑ xy, (μ_in s).real {xy} *
+        ((Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ * ∑ z, h (domDepView (input s) (pack xy z) i)) := by
+    simp_rw [hreal, mul_sum, sum_mul, mul_assoc]
+    rw [sum_comm]
+    conv_lhs => arg 2; ext z; rw [sum_comm]
+    rw [sum_comm]
+    exact sum_congr rfl fun xy _ => sum_congr rfl fun z _ => by simp [mul_left_comm]
+  have hrhs : ∑ u, domDepMarginal π₀ π₁ i u * h u =
+      ∑ xy, (if i.val % 2 = 0 then π₀ xy else π₁ xy) * H xy := by
+    simp only [domDepMarginal, sum_mul]
+    rw [sum_comm]
+    refine sum_congr rfl fun xy _ => ?_
+    conv_lhs => arg 2; ext u; rw [mul_assoc]
+    rw [← mul_sum]
+    exact congrArg _ (sum_marginal_mul (shape xy) h)
+  rw [hlhs, hrhs]
+  simp_rw [hinner]
+  split_ifs with heven
+  · exact h₀ s H
+  · exact h₁ s H
+
+/-- **DOM-dependent multiplier traces are pairwise close for aligned input sharings.** A trace
+records two consecutive evaluations of the optimized DOM-dependent multiplier over the finite
+ring `F`, where under secret `s` the unshared inputs are `input s`, the domain-0 input shares
+`(x₀, y₀)` are drawn from `μ_in s`, and the internal blinding and resharing masks `(z₀, z₁)` are
+drawn independently and uniformly. Whenever the domain-0 share marginal `(x₀, y₀)` (`π₀`) and
+domain-1 share marginal `(x - x₀, y - y₀)` (`π₁`) are each independent of `s`—covering both
+mutually independent sharings and same-domain-aligned dependent sharings such as `y₀ = x₀` or
+`yᵢ = L xᵢ`—and every leakage vector of component `i` at a view `u` with positive marginal weight
+is within `A i` of its `domDepMarginal π₀ π₁ i`-mean, `N` traces with Gaussian noise of variance
+`v ≥ σsq > 0` are `(N c + log (1 / δ), δ)`-pairwise close with `c = componentCost 5 A σsq`.
+Leakage at views with zero marginal weight is unconstrained. -/
+theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
+    (input : S → Fin 2 → F × F) (μ_in : S → Measure (Fin 2 → F × F))
+    [∀ s, IsProbabilityMeasure (μ_in s)] {π₀ π₁ : (Fin 2 → F × F) → ℝ}
+    (h₀ : ∀ s (h : (Fin 2 → F × F) → ℝ), ∑ xy, (μ_in s).real {xy} * h xy = ∑ xy, π₀ xy * h xy)
+    (h₁ : ∀ s (h : (Fin 2 → F × F) → ℝ),
+      ∑ xy, (μ_in s).real {xy} *
+        h (fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)) =
+      ∑ xy, π₁ xy * h xy)
+    {ℓ : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → Fin d → ℝ} {A : Fin 6 → ℝ}
+    (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hA : ∀ j i u, domDepMarginal π₀ π₁ i u ≠ 0 →
+      ∑ k, (ℓ j i u k - ∑ u', domDepMarginal π₀ π₁ i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     (hδ : 0 < δ) :
-    Cslib.Privacy.PairwiseClose (fun s : Fin 2 → F × F => Measure.pi fun j =>
-        gaussianMixture (viewLaw domDepView s) (fun x => ∑ i, ℓ j i (x i)) v)
-      (N * componentCost 5 A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) :=
-  pairwiseClose_pi_gaussianMixture_gadget (n := 5) (V := domDepView)
-    (g := fun i ω e => domDepShape i (ω e)) (fun s i => domDepView_equidistributed s i) hσ hv hA hδ
+    Cslib.Privacy.PairwiseClose (fun s => Measure.pi fun j =>
+        gaussianMixture (domDepViewLaw input μ_in s) (fun x => ∑ i, ℓ j i (x i)) v)
+      (N * componentCost 5 A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
+  classical
+  let π := domDepMarginal π₀ π₁
+  let ℓ' : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → Fin d → ℝ := fun j i u =>
+    if π i u ≠ 0 then ℓ j i u else fun k => ∑ u', π i u' * ℓ j i u' k
+  have hmix (s : S) (j : Fin N) :
+      gaussianMixture (domDepViewLaw input μ_in s) (fun x => ∑ i, ℓ j i (x i)) v =
+        gaussianMixture (domDepViewLaw input μ_in s) (fun x => ∑ i, ℓ' j i (x i)) v := by
+    rw [gaussianMixture_eq_sum, gaussianMixture_eq_sum]
+    refine sum_congr rfl fun x _ => ?_
+    by_cases hx : domDepViewLaw input μ_in s {x} = 0
+    · simp [hx]
+    have hpos (i : Fin 6) : π i (x i) ≠ 0 := by
+      have hm := domDepViewLaw_marginal input μ_in h₀ h₁ s i (fun u => if u = x i then 1 else 0)
+      simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true] at hm
+      have hgt : 0 < (domDepViewLaw input μ_in s).real {x} :=
+        ENNReal.toReal_pos hx (measure_ne_top _ _)
+      have hle : (domDepViewLaw input μ_in s).real {x} ≤
+          ∑ y, if y i = x i then (domDepViewLaw input μ_in s).real {y} else 0 := by
+        simpa using single_le_sum
+          (f := fun y => if y i = x i then (domDepViewLaw input μ_in s).real {y} else 0)
+          (fun y _ => by split_ifs <;> [exact measureReal_nonneg; exact le_rfl]) (mem_univ x)
+      change domDepMarginal π₀ π₁ i (x i) ≠ 0
+      linarith
+    simp only [ℓ', hpos, ne_eq, not_false_eq_true, ↓reduceIte]
+  simp only [hmix]
+  have : ∀ s, IsProbabilityMeasure (domDepViewLaw input μ_in s) := fun _ => inferInstance
+  exact pairwiseClose_pi_gaussianMixture_components (U := fun _ => Fin 2 → F × F × F × F)
+    (domDepViewLaw input μ_in) π (domDepViewLaw_marginal input μ_in h₀ h₁) hσ hv
+    (fun j i u => by
+      have hmean (k : Fin d) : ∑ u', π i u' * ℓ' j i u' k = ∑ u', π i u' * ℓ j i u' k :=
+        sum_congr rfl fun u' _ => by
+          dsimp only [ℓ']
+          split_ifs with hu'
+          · rfl
+          · rw [not_ne_iff.mp hu', zero_mul, zero_mul]
+      simp_rw [hmean]
+      dsimp only [ℓ']
+      split_ifs with hu
+      · exact hA j i u hu
+      · simpa using sq_nonneg (A i)) hδ
 
 end Traces
 
-/-! ### Witnesses: kernel checks over `GF(2)` and a bounded-leakage instance -/
+/-! ### Witnesses: kernel checks over `GF(2)` and `ZMod 3`, and bounded-leakage instances -/
 
 /-- Kernel check: over `GF(2) = ZMod 2` every DOM-independent view of one evaluation is a
 bijection of the randomness. -/
@@ -347,11 +602,75 @@ private example :
   decide +kernel
 
 /-- Kernel check: over `GF(2)` every DOM-dependent view of one evaluation takes each value as
-often as its secret-independent shape does. -/
+often as its secret-independent shape does under mutually independent input sharings. -/
 private example :
     ∀ (s : ZMod 2 × ZMod 2) (i : Fin 6) (u : ZMod 2 × ZMod 2 × ZMod 2 × ZMod 2),
       (univ.filter fun ω => domDepView₁ s ω i = u).card =
         (univ.filter fun ω => domDepShape i ω = u).card := by
+  decide +kernel
+
+/-- Positive `GF(2)` witness for same-domain dependent sharing `y₀ = x₀` with `s = (x, x)`: every
+component of `domDepView₁` takes each value as often as the secret-independent same-domain shape
+does, independently of `x`. -/
+private example :
+    ∀ (x : ZMod 2) (i : Fin 6) (u : ZMod 2 × ZMod 2 × ZMod 2 × ZMod 2),
+      (univ.filter fun ω : ZMod 2 × ZMod 2 × ZMod 2 =>
+          domDepView₁ (x, x) (ω.1, ω.1, ω.2.1, ω.2.2) i = u).card =
+        (univ.filter fun ω : ZMod 2 × ZMod 2 × ZMod 2 =>
+          domDepShape i (ω.1, ω.1, ω.2.1, ω.2.2) = u).card := by
+  decide +kernel
+
+/-- Negative `GF(2)` witness for cross-domain dependent sharing `y₀ = x - x₀` with `s = (x, x)`:
+calculation cone 4 exposes `(x₀, x - x₀)` jointly, so the single-component leakage `u.1 + u.2.1`
+recovers `x` with probability `1` (giving disjoint distributions for `x = 0` vs `x = 1`). -/
+private example :
+    (∀ (x x₀ z₀ z₁ : ZMod 2),
+        let v := domDepView₁ (x, x) (x₀, x - x₀, z₀, z₁) 4
+        v.1 + v.2.1 = x) ∧
+      (univ.filter fun ω : ZMod 2 × ZMod 2 × ZMod 2 =>
+          let v := domDepView₁ (0, 0) (ω.1, 0 - ω.1, ω.2.1, ω.2.2) 4
+          v.1 + v.2.1 = 1).card = 0 ∧
+      (univ.filter fun ω : ZMod 2 × ZMod 2 × ZMod 2 =>
+          let v := domDepView₁ (1, 1) (ω.1, 1 - ω.1, ω.2.1, ω.2.2) 4
+          v.1 + v.2.1 = 1).card = 8 := by
+  decide +kernel
+
+/-- Positive `ZMod 3` witness: outside characteristic `2`, both `domIndepView₁` and `domDepView₁`
+reconstruct `s.1 * s.2` for all inputs and randomness, `domIndepView₁` is bijective in every
+component, and `domDepView₁` with same-domain sharing `y₀ = x₀` matches its secret-independent
+shape counts in every component. -/
+private example :
+    (∀ (s : ZMod 3 × ZMod 3) (ω : ZMod 3 × ZMod 3 × ZMod 3),
+        let (a₀, b₀, r₀) := domIndepView₁ s ω 0
+        let (a₁, b₁, r₁) := domIndepView₁ s ω 1
+        (a₀ * b₀ + r₀) + (a₁ * b₁ + r₁) = s.1 * s.2) ∧
+      (∀ (s : ZMod 3 × ZMod 3) (ω : ZMod 3 × ZMod 3 × ZMod 3 × ZMod 3),
+        let (a₀, b₀, c₀, d₀) := domDepView₁ s ω 4
+        let (a₁, b₁, c₁, d₁) := domDepView₁ s ω 5
+        (a₀ * (b₀ + c₀) - d₀) + (a₁ * (b₁ + c₁) - d₁) = s.1 * s.2) ∧
+      (∀ (s : ZMod 3 × ZMod 3) (i : Fin 4),
+        Function.Bijective fun ω => domIndepView₁ s ω i) ∧
+      (∀ (x : ZMod 3) (i : Fin 6) (u : ZMod 3 × ZMod 3 × ZMod 3 × ZMod 3),
+        (univ.filter fun ω : ZMod 3 × ZMod 3 × ZMod 3 =>
+            domDepView₁ (x, x) (ω.1, ω.1, ω.2.1, ω.2.2) i = u).card =
+          (univ.filter fun ω : ZMod 3 × ZMod 3 × ZMod 3 =>
+            domDepShape i (ω.1, ω.1, ω.2.1, ω.2.2) = u).card) := by
+  decide +kernel
+
+/-- Negative `ZMod 3` witness: using `+ z` instead of `- z` in domain 1 of DOM-independent (and
+`+ z₁` instead of `- z₁` in cone 5 of DOM-dependent) fails reconstruction at `s = (0, 0)`,
+`x₀ = y₀ = 0`, `z = 1` (resp. `z₀ = 0, z₁ = 1`). -/
+private example :
+    let s : ZMod 3 × ZMod 3 := (0, 0)
+    let x₀ : ZMod 3 := 0
+    let y₀ : ZMod 3 := 0
+    let z : ZMod 3 := 1
+    let z₀ : ZMod 3 := 0
+    let z₁ : ZMod 3 := 1
+    (x₀ * y₀ + (x₀ * (s.2 - y₀) + z)) + ((s.1 - x₀) * (s.2 - y₀) + ((s.1 - x₀) * y₀ + z)) ≠
+        s.1 * s.2 ∧
+      (x₀ * (y₀ + (s.2 - y₀ + z₀)) - (x₀ * z₀ + z₁)) +
+        ((s.1 - x₀) * (s.2 - y₀ + (y₀ + z₀)) - ((s.1 - x₀) * z₀ + z₁)) ≠ s.1 * s.2 := by
   decide +kernel
 
 /-- **A DOM-independent multiplier leaking `[0, 1]`-valued functions of its views** is pairwise
@@ -373,5 +692,73 @@ private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
           (sum_le_sum fun ω _ => (hℓ j i ω).2).trans_eq (by simp)
       simp only [Fin.sum_univ_one]
       nlinarith [hℓ j i u]) hδ
+
+/-- **A DOM-dependent multiplier with same-domain additive input sharing `yᵢ = L xᵢ`** (covering
+squaring `y₀ = x₀` when `L = AddMonoidHom.id F`) leaking `[0, 1]`-valued functions of its views is
+pairwise close with `A = 1`: the aligned-input hypotheses of
+`pairwiseClose_pi_gaussianMixture_domDep` are satisfiable for genuinely dependent sharings. -/
+private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
+    [MeasurableSingletonClass F] (L : F →+ F) {N : ℕ}
+    {ℓ : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → ℝ}
+    (hℓ : ∀ j i u, 0 ≤ ℓ j i u ∧ ℓ j i u ≤ 1) {v : ℝ≥0} (hv : (1 : ℝ) ≤ v) {δ : ℝ}
+    (hδ : 0 < δ) :
+    let μ_in : (Fin 2 → F) → Measure (Fin 2 → F × F) := fun _ =>
+      ∑ r : Fin 2 → F, (Fintype.card (Fin 2 → F) : ℝ≥0∞)⁻¹ •
+        Measure.dirac (fun e => (r e, L (r e)))
+    Cslib.Privacy.PairwiseClose (fun x : Fin 2 → F => Measure.pi fun j =>
+        gaussianMixture (domDepViewLaw (fun x e => (x e, L (x e))) μ_in x)
+          (fun w => ∑ i, (fun _ : Fin 1 => ℓ j i (w i))) v)
+      (N * componentCost 5 (fun _ => 1) 1 + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
+  intro μ_in
+  classical
+  let π_in : (Fin 2 → F × F) → ℝ := fun xy =>
+    (Fintype.card (Fin 2 → F) : ℝ)⁻¹ *
+      ∑ r : Fin 2 → F, if (fun e => (r e, L (r e))) = xy then 1 else 0
+  have hprob : ∀ x : Fin 2 → F, IsProbabilityMeasure (μ_in x) := fun _ => by
+    constructor
+    simp only [μ_in, FunLike.coe_sum, Finset.sum_apply, smul_apply, measure_univ, smul_eq_mul,
+      mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _)
+  have hreal (x : Fin 2 → F) (xy : Fin 2 → F × F) : (μ_in x).real {xy} = π_in xy := by
+    simp only [measureReal_def, μ_in, π_in, FunLike.coe_sum, Finset.sum_apply, smul_apply,
+      smul_eq_mul, mul_sum]
+    rw [ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (by simp) (measure_ne_top _ _)]
+    refine sum_congr rfl fun r _ => ?_
+    by_cases hr : (fun e => (r e, L (r e))) = xy <;>
+      simp [Measure.dirac_apply' _ (measurableSet_singleton xy), hr]
+  have h₀ (x : Fin 2 → F) (h : (Fin 2 → F × F) → ℝ) :
+      ∑ xy, (μ_in x).real {xy} * h xy = ∑ xy, π_in xy * h xy :=
+    sum_congr rfl fun xy _ => by rw [hreal x]
+  have h₁ (x : Fin 2 → F) (h : (Fin 2 → F × F) → ℝ) :
+      ∑ xy, (μ_in x).real {xy} * h (fun e => (x e - (xy e).1, L (x e) - (xy e).2)) =
+        ∑ xy, π_in xy * h xy := by
+    simp_rw [hreal x, π_in]
+    rw [sum_marginal_mul (fun (r : Fin 2 → F) e => (r e, L (r e)))
+          (fun xy => h fun e => (x e - (xy e).1, L (x e) - (xy e).2)),
+      sum_marginal_mul (fun (r : Fin 2 → F) e => (r e, L (r e))) h]
+    let eSub : (Fin 2 → F) ≃ (Fin 2 → F) := Equiv.piCongrRight fun k => Equiv.subLeft (x k)
+    rw [← eSub.sum_comp]
+    refine congrArg _ (sum_congr rfl fun r _ => congrArg h <| funext fun k => ?_)
+    simp [eSub, map_sub]
+  refine @pairwiseClose_pi_gaussianMixture_domDep F _ _ _ _ N 1 1 v δ (Fin 2 → F)
+    (fun x e => (x e, L (x e))) μ_in hprob π_in π_in h₀ h₁
+    (fun j i u _ => ℓ j i u) (fun _ => 1) one_pos hv (fun j i u _ => ?_) hδ
+  have hπ0 (u' : Fin 2 → F × F × F × F) : 0 ≤ domDepMarginal π_in π_in i u' := by
+    unfold domDepMarginal
+    refine sum_nonneg fun xy _ => mul_nonneg (by split_ifs <;> positivity)
+      (mul_nonneg (by positivity) (sum_nonneg fun z _ => by split_ifs <;> norm_num))
+  have hπ1 : ∑ u', domDepMarginal π_in π_in i u' = 1 := by
+    have := hprob 0
+    have hm := @domDepViewLaw_marginal F _ _ _ _ (Fin 2 → F) (fun x e => (x e, L (x e))) μ_in
+      hprob π_in π_in h₀ h₁ 0 i fun _ => 1
+    simp only [mul_one] at hm
+    rw [← hm, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  have h0 : 0 ≤ ∑ u', domDepMarginal π_in π_in i u' * ℓ j i u' :=
+    sum_nonneg fun u' _ => mul_nonneg (hπ0 u') (hℓ j i u').1
+  have h1 : ∑ u', domDepMarginal π_in π_in i u' * ℓ j i u' ≤ 1 :=
+    (sum_le_sum fun u' _ => mul_le_of_le_one_right (hπ0 u') (hℓ j i u').2).trans_eq hπ1
+  simp only [Fin.sum_univ_one]
+  nlinarith [hℓ j i u]
 
 end Cslib.Probability
