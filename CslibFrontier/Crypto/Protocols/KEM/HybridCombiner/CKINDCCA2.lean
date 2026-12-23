@@ -7,9 +7,8 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.INDCCA2
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.Linear
@@ -24,13 +23,14 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Computational `C2PRI` Puncturing Hop and Dual-Leg IND-CCA2 for CK and X-Wing
+# Computational `C2PRI` Puncturing Hop and Dual-Leg IND-CCA2 for CK and Two-KEM X-Wing
 
 This module closes the unconditional-binding gap tracked in `#18317` by proving full pre- and
-post-challenge `WordKEM.INDCCA2` security for CK (`ckWordKEM`) and X-Wing (`xWingWordKEM`) under
-**computational `WordKEM.C2PRI`** ([ConnollyBarnesGrubbs2026], Sections 5.6, 6.1.2, 6.2.1, and
-PR `#130` Section 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), covering compressing
-implicit-rejection KEMs such as ML-KEM:
+post-challenge `WordKEM.INDCCA2` security for the CK combiner (`ckWordKEM`) and its two-KEM
+X-Wing specialization (`xWingWordKEM`, requiring `kemTrad.INDCCA2 id`, as opposed to concrete
+Section 5.5 CG X-Wing over raw X25519 under ROM Gap-DH) under **computational `WordKEM.C2PRI`**
+([ConnollyBarnesGrubbs2026], Sections 5.6, 6.1.2, 6.2.1, and PR `#130` Section 6.4.1, commits
+`7f5e2c605c22` and `f66e61012992`):
 
 * On the random-function puncturing hop between `prfIdealGame true` and `prfIdealGame false` in
   `hybridToLeftPRF2`, any Phase-2 query `(ct₁*, ct₂)` with `ct₂ ≠ ct₂*` that collides with the
@@ -41,8 +41,36 @@ implicit-rejection KEMs such as ML-KEM:
   strict-PPT closed reduction `hybridToSecondC2PRI` using an association-list `Cslib.memoize`
   cache (`isPPTOn_hybridToSecondC2PRI`).
 * Component-swap symmetry (`eval_kemCCA2Game_swapHybridCCA2Adversary`) transfers this to the
-  traditional leg of CK and X-Wing, yielding `ckWordKEM_bestOfBothWorlds_indCCA2` and
-  `xWingWordKEM_bestOfBothWorlds_indCCA2`.
+  traditional-secure leg of CK and two-KEM X-Wing, yielding `ckWordKEM_bestOfBothWorlds_indCCA2`
+  and `xWingWordKEM_bestOfBothWorlds_indCCA2`. That traditional-secure leg omits `kemPQ.Correct`
+  and relies solely on `kemPQ.C2PRI`, covering compressing implicit-rejection KEMs such as ML-KEM
+  on the traditional leg; the PQ-secure leg assumes exact (`δ = 0`) correctness `kemPQ.Correct`
+  (nonzero decryption-failure `δ`-correctness is outside this module and tracked under `#20918`).
+
+## Model boundaries and formal-setting differences
+
+Compared with the draft specification ([ConnollyBarnesGrubbs2026], Sections 5.6, 6.1.2, 6.2.1, and
+PR `#130` Section 6.4.1):
+
+* **Two-KEM CK (§5.6) vs. concrete CG (§5.5) X-Wing**: `xWingWordKEM_bestOfBothWorlds_indCCA2`
+  specializes the two-KEM CK theorem to `xWingWordKEM` (requiring `kemTrad.INDCCA2 id`), rather
+  than concrete Section 5.5 CG X-Wing (`MLKEM768-X25519` over raw X25519 under ROM Gap-DH, split
+  into a follow-up module under `#20918`).
+* **Exact (`δ = 0`) correctness on the secure leg**: every IND-CCA2 leg assumes exact zero-failure
+  `WordKEM.Correct` on the IND-CCA2 component; the `WordKEM.C2PRI` / traditional-secure leg omits
+  `kemPQ.Correct`, while `δ`-correctness on the PQ-secure leg is tracked under `#20918`.
+* **Expanded-key format**: `ckWordKEM` / `xWingWordKEM` store expanded component secret keys rather
+  than the Section 5.2 shared-seed `DeriveKeyPair` representation (transferred in a follow-up
+  module under `#20918`).
+* **Equal `n`-bit shared secrets, infallible `keyGen`/`encaps`, and framed bit-string encodings**:
+  `WordKEM.WellFormed` fixes both component shared-secret lengths to `n` bits (arbitrary KDF output
+  length `outLen n`), `keyGen`/`encaps` return values without `Option` failure while `decaps` uses
+  explicit `none` rejection, and encodings use framed `List Bool` words with no formal bridge yet
+  to `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Frameworks`.
+* **Classical uniform strict-PPT, standard-model dual-PRF, leaked-key `C2PRI`, and `AdvCCA'`**:
+  adversaries are classical uniform strict (oracle-)PPT (not QPT), `kdfLeft`/`kdfRight` are
+  standard-model `PseudorandomFunctionOver`, the puncturing reduction targets leaked-key
+  `WordKEM.C2PRI`, and `WordKEM.INDCCA2` uses two-experiment `AdvCCA'`.
 
 ## Main definitions
 
@@ -59,7 +87,8 @@ implicit-rejection KEMs such as ML-KEM:
   5-term bound and asymptotic `WordKEM.INDCCA2` theorems using computational `WordKEM.C2PRI`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.ckWordKEM_bestOfBothWorlds_indCCA2`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.xWingWordKEM_bestOfBothWorlds_indCCA2`: full
-  pre+post-challenge dual-leg IND-CCA2 theorems for CK and X-Wing under computational `C2PRI`.
+  pre+post-challenge dual-leg IND-CCA2 theorems for CK and two-KEM X-Wing under computational
+  `C2PRI`.
 
 ## References
 
@@ -67,7 +96,7 @@ implicit-rejection KEMs such as ML-KEM:
   Mechanisms*][ConnollyBarnesGrubbs2026], Sections 5.6, 6.1.2, 6.2.1, and PR `#130` Section 6.4.1
   (commits `7f5e2c605c22` and `f66e61012992`).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Theorem 4.7.
+  Version 0.6][BonehShoup2023], Theorem 4.7 (Difference Lemma).
 -/
 
 public section
@@ -155,7 +184,8 @@ private noncomputable def c2priPhase2Run (kem₁ kem₂ : WordKEM) (kdf : KDFInp
 /-- Explicit uniform strict-PPT `C2PRI` reduction against `kem₂` extracted from a `KEMCCA2Adversary`
 against `hybridWordKEM kem₁ kem₂ kdf ctx`: given `⟨n, pk₂, sk₂, ct₂*, ss₂*⟩`, generates a fresh
 `kem₁` key pair, runs Phase 1 locally, encapsulates `ct₁*`, samples uniform `kStar`, simulates
-Phase 2 with `c2priLazyPRFHandler`, and outputs any colliding ciphertext `ct₂' ≠ ct₂*` found. -/
+Phase 2 with a lazy random-function cache handler, and outputs any colliding ciphertext
+`ct₂' ≠ ct₂*` found. -/
 noncomputable def hybridToSecondC2PRI (kem₁ kem₂ : WordKEM) (kdf : KDFInput → List Bool)
     (ctx : ContextInput → List Bool) (outLen : ℕ → ℕ) (A : KEMCCA2Adversary)
     (chal : C2PRIChallenge) : ProbComp (List Bool) := do
@@ -206,19 +236,21 @@ private theorem c2priLazyPRFHandler_growth {kem₁ kem₂ : WordKEM} {kdf : KDFI
     let ct := decHybridCiphertext.decode p.2
     (kem₂.decaps p.1.chal.secParam p.1.chal.sk ct.trad).elim [] fun ss₂ =>
       ss₂ ++ ctx ⟨p.1.chal.secParam, p.1.ct₁, ct.trad, p.1.pk₁, p.1.chal.pk⟩
-  have hqLen : PolyBounded
-      (fun p : C2PRICaller × List Bool => (encProd encC2PRICaller encBits p).length)
-      (fun p => (qWord p).length) := by
-    have hq : ComputableInPolyTime qWord (encProd encC2PRICaller encBits) encBits := by
-      realize_ppt [qWord]
-    simpa only [encBits_apply] using hq.polyBounded_length
+  have hq : ComputableInPolyTime qWord (encProd encC2PRICaller encBits) encBits := by
+    realize_ppt [qWord]
+  have hqLen := hq.polyBounded_length
+  simp only [encBits_apply] at hqLen
   refine ⟨fun c w => 2 * w.length + 4 * (qWord (c, w)).length + 2 * outLen c.chal.secParam + 6,
     by growth_poly, fun c req st res hres => ?_⟩
   dsimp only [c2priLazyPRFHandler] at hres
   split_ifs at hres with hbad hpq
-  · supp_cases hres; exact Nat.le_add_right _ _
+  · supp_cases hres
+    exact Nat.le_add_right _ _
   · cases hd : kem₂.decaps c.chal.secParam c.chal.sk (decHybridCiphertext.decode req.2).trad with
-    | none => simp only [hd] at hres; supp_cases hres; exact Nat.le_add_right _ _
+    | none =>
+      simp only [hd] at hres
+      supp_cases hres
+      exact Nat.le_add_right _ _
     | some ss₂ =>
       simp only [hd] at hres
       supp_cases hres with ⟨mres, hmres, rfl⟩
@@ -234,11 +266,13 @@ private theorem c2priLazyPRFHandler_growth {kem₁ kem₂ : WordKEM} {kdf : KDFI
            else st.found)).length ≤
             (encSilentOption encBits st.found).length + req.2.length + 1 := by
         split_ifs
-        · simp only [encSilentOption_some, encBits_apply, List.length_cons]; omega
+        · simp only [encSilentOption_some, encBits_apply, List.length_cons]
+          omega
         · omega
       simp only [encBits_apply] at hcache
       enc_len [encC2PRILazyState_apply, hfound, hcache]
-  · supp_cases hres; exact Nat.le_add_right _ _
+  · supp_cases hres
+    exact Nat.le_add_right _ _
 
 /-- **Uniform strict-PPT certificate** for `hybridToSecondC2PRI`. -/
 theorem isPPTOn_hybridToSecondC2PRI {kem₁ kem₂ : WordKEM} {kdf : KDFInput → List Bool}
@@ -431,23 +465,21 @@ private theorem eval_c2priFinderOracleProg_eager (n : ℕ)
     ← ProbOracleComp.runWith_map_fst_of_reply
       (fun q (u : Unit) => (PMF.pure (List.ofFn (table q))).map (·, u))
       (fun q => PMF.pure (List.ofFn (table q))) (fun _ _ => by simp) _ (),
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.eval_runState]
+    ProbOracleComp.eval_runState]
   simp only [PMF.monad_map_eq_map, PMF.map_comp]
-  have hsim := congrArg (PMF.map fun x : Bool × Option (List Bool) × Unit => x.2.1) <|
-    ProbOracleComp.runWith_map_state
+  have hsim := congrArg (PMF.map Prod.snd) <|
+    ProbOracleComp.runWith_run_interpret_map_state
+      (c2priFinderStep kem₁ kem₂ kdf ctx inLen n pk₁ sk₁ ct₁Star pk₂ sk₂ ct₂Star ss₂Star)
+      (fun q (u : Unit) => (PMF.pure (List.ofFn (table q))).map (·, u))
       (fun req s => ProbComp.eval (Game.finderPhase2Oracle
         (c2priStatelessOracle kem₁ kem₂ kdf ctx inLen outLen n
           pk₁ sk₁ ct₁Star pk₂ sk₂ ct₂Star table)
         (c2priBadQuery kem₁ kem₂ n sk₂ ct₁Star ct₂Star ss₂Star)
         (fun w => (decHybridCiphertext.decode w).trad) req s))
-      (fun req (st : Option (List Bool) × Unit) =>
-        (ProbOracleComp.runWith (fun q (u : Unit) => (PMF.pure (List.ofFn (table q))).map (·, u))
-          (c2priFinderStep kem₁ kem₂ kdf ctx inLen n pk₁ sk₁ ct₁Star pk₂ sk₂ ct₂Star ss₂Star
-            req st.1) st.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-      (fun s => (s, ()))
-      (fun req s => by
-        simp only [Game.finderPhase2Oracle, c2priStatelessOracle, c2priBadQuery, c2priFinderStep,
-          ProbComp.eval_pure]
+      (fun (s : Option (List Bool)) (_ : Unit) => s)
+      (fun req s _ => by
+        simp only [StateT.run, Game.finderPhase2Oracle, c2priStatelessOracle, c2priBadQuery,
+          c2priFinderStep, ProbComp.eval_pure]
         by_cases hbad : (req.2 == encHybridCiphertext ⟨ct₁Star, ct₂Star⟩ ||
             !(isCanonicalHybridCT req.2 && kem₁.ctSpace n (decHybridCiphertext.decode req.2).pq &&
               kem₂.ctSpace n (decHybridCiphertext.decode req.2).trad)) = true
@@ -468,8 +500,8 @@ private theorem eval_c2priFinderOracleProg_eager (n : ℕ)
           · simp only [hnotChal, Bool.not_false, hcan, hsp1, hsp2, hpq, Bool.and_self,
               Bool.true_and, Bool.false_and, Bool.not_true, Bool.false_or, Bool.false_eq_true,
               ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map])
-      prog none
-  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim.symm
+      prog none ()
+  simpa only [PMF.map_comp, Function.comp_def, StateT.run] using hsim
 
 private theorem eval_c2priLazyPRF_eq_memoize (hWF1 : kem₁.WellFormed) (hWF2 : kem₂.WellFormed)
     (hctxLen : CtxLenSpec kem₁ kem₂ ctx inLen) {n : ℕ}
@@ -490,23 +522,18 @@ private theorem eval_c2priLazyPRF_eq_memoize (hWF1 : kem₁.WellFormed) (hWF2 : 
         (c2priFinderOracleProg kem₁ kem₂ kdf ctx inLen n
           k1.1 k1.2 e1.2 k2.1 k2.2 ct₂Star ss₂Star prog)).run []).map Prod.fst := by
   rw [c2priFinderOracleProg, OracleComp.interpret_map, StateT.run_map,
-    ← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
+    ← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.eval_run_interpret_eq_runWith]
   simp only [PMF.monad_map_eq_map, PMF.map_comp]
-  have hsim := congrArg (PMF.map fun x : Bool × Option (List Bool) × List (List Bool × List Bool) =>
-      x.2.1) <|
-    ProbOracleComp.runWith_map_state
+  have hsim := congrArg (PMF.map fun r : Bool × C2PRILazyState => r.2.found) <|
+    ProbOracleComp.runWith_run_interpret_map_state
+      (c2priFinderStep kem₁ kem₂ kdf ctx inLen n k1.1 k1.2 e1.2 k2.1 k2.2 ct₂Star ss₂Star)
+      (fun q : BitString (inLen n) =>
+        Cslib.memoize (fun _ => BitString.uniformList (outLen n)) (List.ofFn q))
       (fun req st => ProbComp.eval (c2priLazyPRFHandler kem₁ kem₂ kdf ctx outLen n
         k1.1 k1.2 e1.2 k2.1 k2.2 ct₂Star ss₂Star req st))
-      (fun req (st : Option (List Bool) × List (List Bool × List Bool)) =>
-        (ProbOracleComp.runWith
-          (fun q : BitString (inLen n) =>
-            Cslib.memoize (fun _ => BitString.uniformList (outLen n)) (List.ofFn q))
-          (c2priFinderStep kem₁ kem₂ kdf ctx inLen n k1.1 k1.2 e1.2 k2.1 k2.2 ct₂Star ss₂Star
-            req st.1) st.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-      (fun st : C2PRILazyState => (st.found, st.cache))
-      (fun req st => by
-        simp only [c2priLazyPRFHandler, c2priFinderStep]
+      (fun found cache => (⟨found, cache⟩ : C2PRILazyState))
+      (fun req found cache => by
+        simp only [StateT.run, c2priLazyPRFHandler, c2priFinderStep]
         split_ifs with hbad hpq
         · simp only [ProbComp.eval_pure, PMF.pure_map, ProbOracleComp.runWith_pure]
         · obtain ⟨_, _, _, hsp2⟩ := hybrid_valid_of_not_bad hbad
@@ -522,8 +549,8 @@ private theorem eval_c2priLazyPRF_eq_memoize (hWF1 : kem₁.WellFormed) (hWF2 : 
               ProbOracleComp.runWith_pure, BitString.ofFn_ofList hqLen, PMF.map_bind,
               PMF.pure_map]
         · simp only [ProbComp.eval_pure, PMF.pure_map, ProbOracleComp.runWith_pure])
-      prog ⟨none, []⟩
-  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim
+      prog none []
+  simpa only [PMF.map_comp, Function.comp_def, StateT.run] using hsim.symm
 
 private theorem eval_prfIdealGame_hybridToLeftPRF2_eq_stateless
     (hWF1 : kem₁.WellFormed) (hWF2 : kem₂.WellFormed)
@@ -605,38 +632,22 @@ private theorem eval_c2priGame_hybridToSecondC2PRI_eq_eager
   simp only [c2priGame, hybridToSecondC2PRI, c2priPhase2Run, BitString.eval_sampleList,
     BitString.uniformList, pmf_norm]
   peel_binds k2 e2 k1 stA e1
-  let prog (y : BitString (outLen n)) := A.phase2 n stA (encKEMChallenge
+  rw [PMF.bind_comm (PMF.uniformOfFintype (BitString (inLen n) → BitString (outLen n)))]
+  peel_binds y
+  let prog := A.phase2 n stA (encKEMChallenge
     (encHybridPublicKey ⟨k1.1, k2.1⟩, (List.ofFn y, encHybridCiphertext ⟨e1.2, e2.2⟩)))
-  have hInner (y : BitString (outLen n)) :
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (c2priLazyPRFHandler kem₁ kem₂ kdf ctx outLen n
-            k1.1 k1.2 e1.2 k2.1 k2.2 e2.2 e2.1))
-        (prog y)).run ⟨none, []⟩)).bind
-        (fun x => PMF.pure (isC2PRIWin (kem₂.toKEM n) k2.2 e2.2 e2.1 (x.2.found.getD []))) =
-      (PMF.uniformOfFintype (BitString (inLen n) → BitString (outLen n))).bind fun table =>
-        (ProbComp.eval (((prog y).runState
-          (Game.finderPhase2Oracle
-            (c2priStatelessOracle kem₁ kem₂ kdf ctx inLen outLen n
-              k1.1 k1.2 e1.2 k2.1 k2.2 e2.2 table)
-            (c2priBadQuery kem₁ kem₂ n k2.2 e1.2 e2.2 e2.1)
-            (fun w => (decHybridCiphertext.decode w).trad))).run none)).bind fun out =>
-          PMF.pure (isC2PRIWin (kem₂.toKEM n) k2.2 e2.2 e2.1 (out.2.getD [])) := by
-    have hMemo := eval_c2priLazyPRF_eq_memoize (kdf := kdf) (outLen := outLen)
-      hWF1 hWF2 hctxLen k1_mem k2_mem e1_mem e2.2 e2.1 (prog y)
-    have hEager := RandomOracle.interpret_prob_eq_memoize_map
-      ⟨List.ofFn, List.ofFn_injective⟩ (List.ofFn : BitString (outLen n) → List Bool)
-      (fun _ : BitString (inLen n) => PMF.uniformOfFintype (BitString (outLen n)))
-      (fun _ : List Bool => BitString.uniformList (outLen n)) (fun _ => rfl)
-      (c2priFinderOracleProg kem₁ kem₂ kdf ctx inLen n k1.1 k1.2 e1.2 k2.1 k2.2 e2.2 e2.1 (prog y))
-    rw [PMF.pi_uniformOfFintype, PMF.monad_bind_eq_bind] at hEager
-    have hMap := congrArg (PMF.map fun f? : Option (List Bool) =>
-      isC2PRIWin (kem₂.toKEM n) k2.2 e2.2 e2.1 (f?.getD [])) (hMemo.trans hEager.symm)
-    simpa only [Function.comp_def, eval_c2priFinderOracleProg_eager, PMF.map, PMF.bind_bind,
-      PMF.pure_bind] using hMap
-  dsimp only [prog] at hInner
-  simp_rw [hInner]
-  pmf_swap
+  have hMemo := eval_c2priLazyPRF_eq_memoize (kdf := kdf) (outLen := outLen)
+    hWF1 hWF2 hctxLen k1_mem k2_mem e1_mem e2.2 e2.1 prog
+  have hEager := RandomOracle.interpret_prob_eq_memoize_map
+    ⟨List.ofFn, List.ofFn_injective⟩ (List.ofFn : BitString (outLen n) → List Bool)
+    (fun _ : BitString (inLen n) => PMF.uniformOfFintype (BitString (outLen n)))
+    (fun _ : List Bool => BitString.uniformList (outLen n)) (fun _ => rfl)
+    (c2priFinderOracleProg kem₁ kem₂ kdf ctx inLen n k1.1 k1.2 e1.2 k2.1 k2.2 e2.2 e2.1 prog)
+  rw [PMF.pi_uniformOfFintype, PMF.monad_bind_eq_bind] at hEager
+  have hMap := congrArg (PMF.map fun f? : Option (List Bool) =>
+    isC2PRIWin (kem₂.toKEM n) k2.2 e2.2 e2.1 (f?.getD [])) (hMemo.trans hEager.symm)
+  simpa only [prog, Function.comp_def, eval_c2priFinderOracleProg_eager, PMF.map, PMF.bind_bind,
+    PMF.pure_bind] using hMap
 
 private theorem advantage_prfIdealGame_hybridToLeftPRF2_c2pri_le
     (hWF1 : kem₁.WellFormed) (hWF2 : kem₂.WellFormed)
@@ -675,8 +686,7 @@ private theorem advantage_prfIdealGame_hybridToLeftPRF2_c2pri_le
       ((ProbComp.eval ((prog.runState (Game.finderPhase2Oracle (o table) bad
         (fun w => (decHybridCiphertext.decode w).trad))).run none)).bind fun out =>
         PMF.pure (win (out.2.getD []))) true := by
-    simp only [Game.runFinderOracle, PMF.bind_apply]
-    refine tsum_le_tsum fun out => mul_le_mul_of_nonneg_left ?_ zero_le
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun out _ => ?_
     cases out.2 with
     | none => simp only [Option.elim_none, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
     | some _ => simp only [Option.elim_some, Option.getD_some, le_rfl]
@@ -742,9 +752,10 @@ theorem advantage_hybridWordKEM_cca2_le_left_c2pri
       by rw [h65, Game.advantage_comm], by rw [Game.advantage_comm]]
 
 /-- **Asymptotic full pre+post-challenge IND-CCA2 security via computational `C2PRI`**
-([ConnollyBarnesGrubbs2026], Section 6.2.1): `kem₁.INDCCA2 id`, `kem₁.Correct`,
-`PseudorandomFunctionOver inLen outLen (kdfLeft kdf)`, and `kem₂.C2PRI` imply
-`(hybridWordKEM kem₁ kem₂ kdf ctx).INDCCA2 outLen` for any fixed-width context `ctx`. -/
+([ConnollyBarnesGrubbs2026], Section 6.2.1): `kem₁.INDCCA2 id`, exact (`δ = 0`) correctness
+`kem₁.Correct`, `PseudorandomFunctionOver inLen outLen (kdfLeft kdf)`, and `kem₂.C2PRI` (with
+no correctness assumption on `kem₂`) imply `(hybridWordKEM kem₁ kem₂ kdf ctx).INDCCA2 outLen` for
+any fixed-width context `ctx`. -/
 theorem hybridWordKEM_indCCA2_of_left_c2pri
     (hCCA₁ : kem₁.INDCCA2 id)
     (hPRF : PseudorandomFunctionOver inLen outLen (kdfLeft kdf))
@@ -770,7 +781,9 @@ theorem hybridWordKEM_indCCA2_of_left_c2pri
 
 /-- **Asymptotic full pre+post-challenge IND-CCA2 security (right/traditional-secure leg under
 computational `C2PRI`)**: derived by component-swap symmetry from
-`hybridWordKEM_indCCA2_of_left_c2pri` for any fixed-width context `ctx`. -/
+`hybridWordKEM_indCCA2_of_left_c2pri` for any fixed-width context `ctx`, requiring exact (`δ = 0`)
+correctness `kem₂.Correct` on `kem₂` and `kem₁.C2PRI` (with no correctness assumption on `kem₁`,
+covering compressing implicit-rejection PQ KEMs such as ML-KEM on this leg). -/
 theorem hybridWordKEM_indCCA2_of_right_c2pri
     (hCCA₂ : kem₂.INDCCA2 id)
     (hPRFRight : PseudorandomFunctionOver inLen outLen (kdfRight kdf))
@@ -807,9 +820,12 @@ end C2PRIHop
 /-- **Best-of-Both-Worlds Full Pre+Post-Challenge IND-CCA2 Security for CK**
 ([ConnollyBarnesGrubbs2026], Sections 5.6, 6.2.1, and PR `#130` Section 6.4.1):
 `ckWordKEM kemPQ kemTrad kdf label` achieves `WordKEM.INDCCA2 outLen` whenever **either** `kemPQ`
-is `WordKEM.INDCCA2`-secure + correct with `kdfLeft kdf` a PRF (even if `kemTrad` is broken),
-**or** `kemTrad` is `WordKEM.INDCCA2`-secure + correct with `kdfRight kdf` a PRF and `kemPQ`
-satisfies computational `WordKEM.C2PRI`. -/
+is `WordKEM.INDCCA2`-secure with exact (`δ = 0`) correctness (`kemPQ.Correct`) and `kdfLeft kdf`
+is a PRF (even if `kemTrad` is broken), **or** `kemTrad` is `WordKEM.INDCCA2`-secure with exact
+(`δ = 0`) correctness (`kemTrad.Correct`), `kdfRight kdf` is a PRF, and `kemPQ` satisfies
+computational `WordKEM.C2PRI` (omitting `kemPQ.Correct`, so compressing implicit-rejection KEMs
+such as ML-KEM are covered on the traditional leg; `δ`-correctness on the PQ leg is tracked under
+`#20918`). -/
 theorem ckWordKEM_bestOfBothWorlds_indCCA2
     {kemPQ kemTrad : WordKEM} {kdf : KDFInput → List Bool} {label : ℕ → List Bool}
     {outLen : ℕ → ℕ}
@@ -843,10 +859,12 @@ theorem ckWordKEM_bestOfBothWorlds_indCCA2
   · exact hybridWordKEM_indCCA2_of_right_c2pri hCCA hPRF hC2PRI hEff1 hEff2 hWF1 hWF2 hCorr
       hkdf hctx hctxLen
 
-/-- **Best-of-Both-Worlds Full Pre+Post-Challenge IND-CCA2 Security for X-Wing under
+/-- **Best-of-Both-Worlds Full Pre+Post-Challenge IND-CCA2 Security for Two-KEM X-Wing under
 Computational `C2PRI`** ([ConnollyBarnesGrubbs2026], Sections 5.6 and 6.2.1; supersedes the
 post-challenge unconditional-binding stand-in tracked in `#18317`): direct specialization of
-`ckWordKEM_bestOfBothWorlds_indCCA2` to the 6-byte X-Wing label `xWingLabelBits`. -/
+`ckWordKEM_bestOfBothWorlds_indCCA2` to the two-KEM CK specialization `xWingWordKEM` with 6-byte
+label `xWingLabelBits` (requiring `kemTrad.INDCCA2 id` and exact `δ = 0` correctness on the secure
+leg, as distinct from concrete Section 5.5 CG X-Wing over raw X25519 under ROM Gap-DH). -/
 theorem xWingWordKEM_bestOfBothWorlds_indCCA2
     {kemPQ kemTrad : WordKEM} {kdf : KDFInput → List Bool} {outLen : ℕ → ℕ}
     (hEff1 : kemPQ.Efficient) (hEff2 : kemTrad.Efficient)
