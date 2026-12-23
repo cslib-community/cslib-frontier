@@ -9992,10 +9992,13 @@ register_result "owf-iterate-not-one-way" where
   ]
   theorems := [Cslib.Crypto.exists_oneWay_not_oneWay_iterate_ceil_rpow,
     Cslib.Crypto.exists_oneWay_not_oneWay_iterate]
-  review := .agentReviewed
-  reviewNote := "Source check by independent_6278, relayed by codex-coord-20261111-1634. \
-    https://github.com/cslib-community/cslib-frontier/pull/6278#pullrequestreview-5947794435 \
-    Audit baseline commit d81d33cd8c0c."
+  review := .recorded
+  reviewNote := "Prior source check by independent_6278, relayed by codex-coord-20261111-1634, \
+    at commit d81d33cd8c0c in \
+    https://github.com/cslib-community/cslib-frontier/pull/6278#pullrequestreview-5947794435; \
+    reset to .recorded awaiting fresh non-author delta source review after strengthening both \
+    headlines to require a length-preserving witness, polynomial-time iterates, and an explicit \
+    uniform strict-PPT inverter."
   scope := "OneWay on List Bool: polynomial-time computable, with negligible inversion \
     probability for every uniform strict-PPT inverter given unary n and f x for uniform n-bit \
     x (any preimage accepted). If some OneWay function exists, one length-preserving OneWay f \

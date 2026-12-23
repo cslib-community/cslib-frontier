@@ -39,17 +39,17 @@ from a length-preserving one-way function `g` (`OneWay.exists_lengthPreserving`)
   `|x₁| = ⌊|x| / 2⌋` and `|x₂| = |x| - ⌊|x| / 2⌋ - 1`.
 
 Both branches have length `|x|`, and every image is low-zero, so `f^[j + 2] x = 0^|x|` for every
-`j` and `x`. Because `x ↦ f^[k |x|] x` agrees with `x ↦ 0^|x|` for all sufficiently long `x`
-(and coincides with a fixed constant iterate at each shorter length), the iterate is computable in
-polynomial time for every eventually-`≥ 2` count `k`, and the constant inverter answering `0^n`
-succeeds with probability `1` at every large length. Inverting `f` itself at length
-`2 m + 1 + even.toNat` reduces to inverting `g` at length `m` via `splitInverter`, up to the
-probability `2^-(⌊n / 2⌋)` of a low-zero input.
+`j` and `x`. Because `x ↦ f^[k |x|] x` agrees with `x ↦ 0^|x|` on all sufficiently long `x`
+(differing on at most finitely many shorter inputs), the iterate is computable in polynomial time
+for every eventually-`≥ 2` count `k` (without any computability assumption on `g` or `k`), and the
+constant inverter answering `0^n` succeeds with probability `1` at every large length. Inverting
+`f` itself at length `2 m + 1 + even.toNat` reduces to inverting `g` at length `m` via
+`splitInverter`, up to the probability `2^-(⌊n / 2⌋)` of a low-zero input.
 
 The file also retains the length-expanding variant `Cslib.Crypto.IterateCounterexample.collapse`
 (`|collapse g x| = |x| + 2 |g x| + 1`), which applies to any fixed-output-length `g` and is reused
-by downstream hash-chain separations; note that its super-logarithmic iterates have superpolynomial
-output length.
+by downstream hash-chain separations; note that when `|g x| = Ω(|x|)` (for example, when
+`|g x| ≥ |x|`), its super-logarithmic iterates have superpolynomial output length.
 
 ## Main definitions
 
@@ -100,8 +100,9 @@ namespace IterateCounterexample
 def lowZero (w : List Bool) : Bool :=
   decide (w.take (w.length / 2) = List.replicate (w.length / 2) false)
 
-/-- The length-preserving marked image of a value `w` after `half` leading zeros:
-`0^half ++ true :: w`. -/
+/-- The marked image of a value `w` after `half` leading zeros: `0^half ++ true :: w` (length
+`half + 1 + |w|`, matching `|x|` in `collapsePreserving` when `half = |x| / 2` and
+`|w| = |x| - |x| / 2 - 1`). -/
 def markPreserving (half : ℕ) (w : List Bool) : List Bool :=
   List.replicate half false ++ true :: w
 
@@ -112,8 +113,9 @@ def mark (n : ℕ) (w : List Bool) : List Bool :=
 
 /-- The length-expanding one-way function whose iterates collapse: on a low-zero input `x`, the
 all-zero word of the marked image's length `|x| + 2 |g x| + 1`; otherwise the marked image of
-`g x`. Super-logarithmic iterates of this variant have superpolynomial output length; see
-`collapsePreserving` for the length-preserving construction. -/
+`g x`. When `|g x| = Ω(|x|)` (for example, when `|g x| ≥ |x|`), super-logarithmic iterates of this
+variant have superpolynomial output length; see `collapsePreserving` for the length-preserving
+construction. -/
 def collapse (g : List Bool → List Bool) (x : List Bool) : List Bool :=
   if lowZero x then List.replicate (x.length + 2 * (g x).length + 1) false
   else mark x.length (g x)
@@ -187,29 +189,37 @@ theorem iterate_collapse_eq {g : List Bool → List Bool} {length : ℕ → ℕ}
     rw [collapse_of_lowZero g (lowZero_collapse g x), collapse_of_lowZero g (lowZero_collapse g y),
       hlen, hlen, hfirst])
 
+private theorem not_negligible_inversionGame_iterate_zero {f : List Bool → List Bool}
+    {k : ℕ → ℕ} (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n)
+    (hcollapse : ∀ j {x y : List Bool}, x.length = y.length → f^[j + 2] x = f^[j + 2] y) :
+    ¬ Negligible fun n =>
+      Game.succProbability (ProbComp.eval (inversionGame (fun x => f^[k x.length] x)
+        (fun n _ => pure (List.replicate n false)) n)) := by
+  intro hneg
+  refine not_negligible_const one_ne_zero (hneg.congr' ?_)
+  filter_upwards [hk] with n hn
+  obtain ⟨j, hj⟩ : ∃ j, k n = j + 2 := ⟨k n - 2, by omega⟩
+  have hgame : ProbComp.eval (inversionGame (fun x => f^[k x.length] x)
+      (fun n _ => pure (List.replicate n false)) n) = PMF.pure true := by
+    refine (by simp [inversionGame, inversionExperiment] : _ = (BitString.uniformList n).map
+      fun x => f^[k (List.replicate n false).length] (List.replicate n false) ==
+        f^[k x.length] x).trans
+      (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun x hx => ?_)
+    have hxn : x.length = n := BitString.length_of_mem_support_uniformList hx
+    rw [List.length_replicate, hxn, hj,
+      hcollapse j (x := List.replicate n false) (y := x) (by rw [List.length_replicate, hxn]),
+      beq_self_eq_true]
+  simp [Game.succProbability, hgame]
+
 /-- **Iterates of `collapse g` are not one-way.** For `g` of fixed output length and a count `k`
 with `k n ≥ 2` for all large `n`, the constant inverter answering `0^n` inverts
 `x ↦ (collapse g)^[k |x|] x` with probability one at every such length. -/
 theorem not_oneWay_iterate_collapse {g : List Bool → List Bool} {length : ℕ → ℕ}
     (hlen : ∀ input, (g input).length = length input.length) {k : ℕ → ℕ}
     (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n) :
-    ¬ OneWay (fun x => (collapse g)^[k x.length] x) := by
-  intro hf
-  refine not_negligible_const one_ne_zero
-    ((hf.inversion_negligible (fun n _ => pure (List.replicate n false)) (by realize_ppt)).congr'
-      ?_)
-  filter_upwards [hk] with n hn
-  obtain ⟨j, hj⟩ : ∃ j, k n = j + 2 := ⟨k n - 2, by omega⟩
-  have hgame : ProbComp.eval (inversionGame (fun x => (collapse g)^[k x.length] x)
-      (fun n _ => pure (List.replicate n false)) n) = PMF.pure true := by
-    refine (by simp [inversionGame, inversionExperiment] : _ = (BitString.uniformList n).map
-      fun x => (collapse g)^[k (List.replicate n false).length] (List.replicate n false) ==
-        (collapse g)^[k x.length] x).trans
-      (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun x hx => ?_)
-    have hxn : x.length = n := BitString.length_of_mem_support_uniformList hx
-    rw [List.length_replicate, hxn, hj, iterate_collapse_eq hlen j (x := List.replicate n false)
-      (y := x) (by rw [List.length_replicate, hxn]), beq_self_eq_true]
-  simp [Game.succProbability, hgame]
+    ¬ OneWay (fun x => (collapse g)^[k x.length] x) := fun hf =>
+  not_negligible_inversionGame_iterate_zero hk (iterate_collapse_eq hlen)
+    (hf.inversion_negligible _ (by realize_ppt))
 
 /-- The inverter for `g` built from an inverter for `collapse g`: mark the challenge. -/
 def markInverter (adversary : Inverter) : Inverter :=
@@ -312,76 +322,58 @@ theorem iterate_collapsePreserving {g : List Bool → List Bool}
       collapsePreserving_of_lowZero g (lowZero_replicate _), List.length_replicate]
 
 /-- **Every eventually-`≥ 2` iterate is polynomial-time computable.** Because
-`(collapsePreserving g)^[k |x|] x = 0^|x|` for all sufficiently long `x` and agrees with a fixed
-constant iterate of `collapsePreserving g` at each shorter length, the iterate is
-`ComputableInPolyTime` even when `k` itself carries no computability certificate. -/
+`(collapsePreserving g)^[k |x|] x = 0^|x|` for all sufficiently long `x`, it differs from
+`x ↦ 0^|x|` on only finitely many shorter inputs and is therefore `ComputableInPolyTime` for any
+length-preserving `g` and eventually-`≥ 2` count `k`, with no computability hypothesis on either. -/
 theorem computableInPolyTime_iterate_collapsePreserving {g : List Bool → List Bool}
-    (hg : ComputableInPolyTime g encBits encBits) (hlen : ∀ w, (g w).length = w.length)
-    {k : ℕ → ℕ} (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n) :
+    (hlen : ∀ w, (g w).length = w.length) {k : ℕ → ℕ} (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n) :
     ComputableInPolyTime (fun x => (collapsePreserving g)^[k x.length] x) encBits encBits := by
-  have hf : ComputableInPolyTime (collapsePreserving g) encBits encBits := by
-    realize_ppt [collapsePreserving, lowZero, markPreserving]
-  have hfixed : ∀ r : ℕ, ComputableInPolyTime (collapsePreserving g)^[r] encBits encBits := by
-    intro r
-    induction r with
-    | zero => exact ComputableInPolyTime.id'
-    | succ r ih => simpa only [Function.iterate_succ'] using hf.comp ih
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hk
-  suffices ∀ M (k' : ℕ → ℕ), (∀ n, M ≤ n → 2 ≤ k' n) →
-      ComputableInPolyTime (fun x => (collapsePreserving g)^[k' x.length] x) encBits encBits from
-    this N k hN
-  intro M
-  induction M with
-  | zero =>
-    intro k' hk'
-    have heq : (fun x : List Bool => (collapsePreserving g)^[k' x.length] x) =
-        fun x => List.replicate x.length false := funext fun x => by
-      obtain ⟨j, hj⟩ : ∃ j, k' x.length = j + 2 :=
-        ⟨k' x.length - 2, by have := hk' x.length (Nat.zero_le _); omega⟩
-      rw [hj, iterate_collapsePreserving hlen]
-    rw [heq]
+  have : Finite {w : List Bool // w.length ≤ N} :=
+    Finite.of_injective
+      (fun w : {w : List Bool // w.length ≤ N} =>
+        ((⟨w.val.length, Nat.lt_succ_of_le w.property⟩ : Fin (N + 1)),
+          fun i : Fin N => w.val.getD i.val false))
+      fun ⟨u, hu⟩ ⟨v, _⟩ h => Subtype.ext <| List.ext_getElem
+        (congrArg (fun p => p.fst.val) h) fun i hi₁ hi₂ => by
+          have hget := congrFun (congrArg Prod.snd h) ⟨i, lt_of_lt_of_le hi₁ hu⟩
+          simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using hget
+  let encShort : {w : List Bool // w.length ≤ N} ↪ List Bool :=
+    ⟨Subtype.val, Subtype.val_injective⟩
+  let clamp : List Bool → {w : List Bool // w.length ≤ N} :=
+    fun x => ⟨x.take N, List.length_take_le N x⟩
+  have htake : ComputableInPolyTime (fun x : List Bool => x.take N) encBits encBits := by
     realize_ppt
-  | succ M ih =>
-    intro k' hk'
-    let k'' : ℕ → ℕ := fun n => if n = M then 2 else k' n
-    have hk'' : ComputableInPolyTime (fun x => (collapsePreserving g)^[k'' x.length] x)
-        encBits encBits := ih k'' fun n hn => by
-      simp only [k'']
-      split
-      · exact le_rfl
-      · exact hk' n (by omega)
-    have hcond : ComputableInPolyTime (fun x : List Bool => x.length == M)
-        encBits encBool := by realize_ppt
-    have hite := ComputableInPolyTime.ite' hcond (hfixed (k' M)) hk''
-    convert hite using 1
-    funext x
-    by_cases hx : x.length = M
-    · simp [hx]
-    · simp [k'', hx]
+  have hclamp : ComputableInPolyTime clamp encBits encShort := htake.of_enc_eq fun _ => rfl
+  have hshort : ComputableInPolyTime
+      (fun x : List Bool => (collapsePreserving g)^[k (clamp x).val.length] (clamp x).val)
+      encBits encBits :=
+    (ComputableInPolyTime.of_finite (encIn := encShort) (encOut := encBits)
+      fun w => (collapsePreserving g)^[k w.val.length] w.val).comp hclamp
+  have hcond : ComputableInPolyTime (fun x : List Bool => decide (x.length < N))
+      encBits encBool := by realize_ppt
+  have hzero : ComputableInPolyTime (fun x : List Bool => List.replicate x.length false)
+      encBits encBits := by realize_ppt
+  convert ComputableInPolyTime.ite' hcond hshort hzero using 1
+  funext x
+  by_cases hx : x.length < N
+  · simp [clamp, hx, List.take_of_length_le (Nat.le_of_lt hx)]
+  · obtain ⟨j, hj⟩ : ∃ j, k x.length = j + 2 :=
+      ⟨k x.length - 2, by have := hN x.length (by omega); omega⟩
+    simp [hx, hj, iterate_collapsePreserving hlen]
 
 /-- **Explicit PPT inversion failure for iterates of `collapsePreserving g`.** For length-preserving
 `g` and any count `k` with `k n ≥ 2` for all large `n`, the constant inverter answering `0^n`
-inverts `x ↦ (collapsePreserving g)^[k |x|] x` with probability `1` at every such length. -/
+inverts `x ↦ (collapsePreserving g)^[k |x|] x` with probability `1` at every length with
+`k n ≥ 2`, and hence has non-negligible success probability. -/
 theorem not_negligible_inversionGame_iterate_collapsePreserving {g : List Bool → List Bool}
     (hlen : ∀ w, (g w).length = w.length) {k : ℕ → ℕ} (hk : ∀ᶠ n in Filter.atTop, 2 ≤ k n) :
     ¬ Negligible fun n =>
       Game.succProbability (ProbComp.eval (inversionGame
         (fun x => (collapsePreserving g)^[k x.length] x)
-        (fun n _ => pure (List.replicate n false)) n)) := by
-  intro hneg
-  refine not_negligible_const one_ne_zero (hneg.congr' ?_)
-  filter_upwards [hk] with n hn
-  obtain ⟨j, hj⟩ : ∃ j, k n = j + 2 := ⟨k n - 2, by omega⟩
-  have hgame : ProbComp.eval (inversionGame (fun x => (collapsePreserving g)^[k x.length] x)
-      (fun n _ => pure (List.replicate n false)) n) = PMF.pure true := by
-    refine (by simp [inversionGame, inversionExperiment] : _ = (BitString.uniformList n).map
-      fun x => (collapsePreserving g)^[k (List.replicate n false).length]
-        (List.replicate n false) == (collapsePreserving g)^[k x.length] x).trans
-      (Cslib.Probability.PMF.map_eq_pure_iff.mpr fun x hx => ?_)
-    have hxn : x.length = n := BitString.length_of_mem_support_uniformList hx
-    rw [List.length_replicate, hxn, hj, iterate_collapsePreserving hlen j,
-      iterate_collapsePreserving hlen j, List.length_replicate, hxn, beq_self_eq_true]
-  simp [Game.succProbability, hgame]
+        (fun n _ => pure (List.replicate n false)) n)) :=
+  not_negligible_inversionGame_iterate_zero hk fun j {x y} hxy => by
+    rw [iterate_collapsePreserving hlen, iterate_collapsePreserving hlen, hxy]
 
 /-- **Iterates of `collapsePreserving g` are not one-way.** -/
 theorem not_oneWay_iterate_collapsePreserving {g : List Bool → List Bool}
@@ -454,31 +446,34 @@ theorem oneWay_collapsePreserving {g : List Bool → List Bool} (hg : OneWay g) 
     Filter.tendsto_atTop_atTop.mpr fun M => ⟨2 * M + 1, fun n hn => by omega⟩
   have hbound : ∀ᶠ n : ℕ in Filter.atTop, n ≤ 2 * ((n - 1) / 2) + 2 :=
     Filter.Eventually.of_forall fun n => by omega
-  have hodd : Negligible fun n =>
+  have _ (even : Bool) : Negligible fun n =>
       Game.succProbability
-        (ProbComp.eval (inversionGame g (splitInverter false A) ((n - 1) / 2))) :=
-    (hg.inversion_negligible _ (isPPT_splitInverter false hA)).comp_of_polynomial_bound
+        (ProbComp.eval (inversionGame g (splitInverter even A) ((n - 1) / 2))) :=
+    (hg.inversion_negligible _ (isPPT_splitInverter even hA)).comp_of_polynomial_bound
       (bound := fun k => 2 * k + 2) hidx (by fun_prop) hbound
-  have heven : Negligible fun n =>
-      Game.succProbability
-        (ProbComp.eval (inversionGame g (splitInverter true A) ((n - 1) / 2))) :=
-    (hg.inversion_negligible _ (isPPT_splitInverter true hA)).comp_of_polynomial_bound
-      (bound := fun k => 2 * k + 2) hidx (by fun_prop) hbound
-  have hlow : Negligible fun n => ((1 / 2 : ℝ≥0) ^ (n / 2)) :=
-    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).div_const two_pos
-  refine negligible_of_eventually_le ((hodd.add heven).add hlow) ?_
-  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-  by_cases hpar : n % 2 = 0
-  · have hn' : 2 * ((n - 1) / 2) + 1 + true.toNat = n := by simp only [Bool.toNat_true]; omega
-    have hk' : (n - 1) / 2 + true.toNat = n / 2 := by simp only [Bool.toNat_true]; omega
-    have hle := succProbability_inversionGame_collapsePreserving_le g A true ((n - 1) / 2)
-    rw [hn', hk'] at hle
-    exact hle.trans (add_le_add (le_add_left le_rfl) le_rfl)
-  · have hn' : 2 * ((n - 1) / 2) + 1 + false.toNat = n := by simp only [Bool.toNat_false]; omega
-    have hk' : (n - 1) / 2 + false.toNat = n / 2 := by simp only [Bool.toNat_false]; omega
-    have hle := succProbability_inversionGame_collapsePreserving_le g A false ((n - 1) / 2)
-    rw [hn', hk'] at hle
-    exact hle.trans (add_le_add (le_add_right le_rfl) le_rfl)
+  have hle_ev : ∀ᶠ n : ℕ in Filter.atTop,
+      Game.succProbability (ProbComp.eval (inversionGame (collapsePreserving g) A n)) ≤
+        Game.succProbability
+          (ProbComp.eval (inversionGame g (splitInverter false A) ((n - 1) / 2))) +
+        Game.succProbability
+          (ProbComp.eval (inversionGame g (splitInverter true A) ((n - 1) / 2))) +
+        (1 / 2 : ℝ≥0) ^ (n / 2) := by
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    let even : Bool := decide (n % 2 = 0)
+    have hpar : 2 * ((n - 1) / 2) + 1 + even.toNat = n ∧ (n - 1) / 2 + even.toNat = n / 2 := by
+      cases he : even <;>
+        simp only [even, decide_eq_true_eq, decide_eq_false_iff_not,
+          Bool.toNat_false, Bool.toNat_true] at he ⊢ <;>
+        omega
+    have hle := succProbability_inversionGame_collapsePreserving_le g A even ((n - 1) / 2)
+    rw [hpar.1, hpar.2] at hle
+    refine hle.trans (add_le_add ?_ le_rfl)
+    by_cases h : even = true
+    · rw [h]
+      exact le_add_left le_rfl
+    · rw [Bool.eq_false_iff.mpr h]
+      exact le_add_right le_rfl
+  negligible eventually hle_ev
 
 end IterateCounterexample
 
@@ -501,7 +496,7 @@ theorem exists_oneWay_not_oneWay_iterate (h : ∃ g : List Bool → List Bool, O
   obtain ⟨g₀, hg₀⟩ := h
   obtain ⟨g, hg, hlen⟩ := hg₀.exists_lengthPreserving
   refine ⟨collapsePreserving g, oneWay_collapsePreserving hg, length_collapsePreserving hlen,
-    fun k hk => ⟨computableInPolyTime_iterate_collapsePreserving hg.polyTime hlen hk,
+    fun k hk => ⟨computableInPolyTime_iterate_collapsePreserving hlen hk,
       ⟨fun n _ => pure (List.replicate n false), by realize_ppt,
         not_negligible_inversionGame_iterate_collapsePreserving hlen hk⟩,
       not_oneWay_iterate_collapsePreserving hlen hk⟩⟩

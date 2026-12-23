@@ -254,7 +254,7 @@ example {g : List Bool → List Bool} (hg : OneWay g) (hlen : ∀ w, (g w).lengt
         (fun x => (collapsePreserving g)^[⌈(x.length : ℝ) ^ (1 / 2 : ℝ)⌉₊] x) encBits encBits ∧
       ¬ OneWay (fun x => (collapsePreserving g)^[2] x) :=
   ⟨oneWay_collapsePreserving hg, length_collapsePreserving hlen,
-    computableInPolyTime_iterate_collapsePreserving hg.polyTime hlen
+    computableInPolyTime_iterate_collapsePreserving hlen
       (by
         filter_upwards
           [((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).comp
