@@ -23,12 +23,9 @@ import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.Nat.Choose.Central
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Constant-depth Goldreich–Levin local list decoding and Nisan–Wigderson CSD
@@ -649,21 +646,20 @@ private theorem exists_dnfCoreExt (φ : extSignature.Hom σ)
 open scoped Classical in
 /-- **Constant-depth Nisan–Wigderson plus Goldreich–Levin `CSD` reconstructor**
 [NisanWigderson1994], [GoldreichLevin1989]: over any basis extending `Unbounded.extSignature` with
-majority gates, a circuit distinguisher `D : Circuit σ M 1` achieving advantage `ε ∈ (0, 1 / 2]`
-against the Nisan–Wigderson generator instantiated with `(x, r) ↦ f x ⬝ᵥ r` yields a circuit
-`Rec : Circuit σ n t` of depth at most `D.depth + 7` (counting all gates including constants and
-negations) and size at most `2 + t * ((2 ^ k - 1) * (S_nw + 1) + 1)` recovering `f x` on at least
-an `ε ^ 3 / (10 * t * M ^ 3)` fraction of inputs. -/
+majority gates, a circuit distinguisher `D : Circuit σ M 1` achieving two-sided advantage `ε > 0`
+(`Cslib.Crypto.PRG.Generator.advantage`) against the Nisan–Wigderson generator instantiated with
+`(x, r) ↦ f x ⬝ᵥ r` yields a circuit `Rec : Circuit σ n t` of depth at most `D.depth + 7` (counting
+all gates including constants and negations) and size at most
+`2 + t * ((2 ^ k - 1) * (S_nw + 1) + 1)` recovering `f x` on at least an
+`ε ^ 3 / (10 * t * M ^ 3)` fraction of inputs. -/
 theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretation σ Bool}
     (φ : extSignature.Hom σ) [φ.Preserves (extInterpretation Cslib.majority) I]
     {ℓ n t a M : ℕ} (ht : 1 ≤ t) (hM : 1 ≤ M) (des : Design ℓ (n + t) a M)
     (f : BitString n → BitString t) (D : Cslib.Circuits.Circuit σ M 1)
-    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2)
-    (hdist : ε ≤ ((generator des (fun z : BitString (n + t) =>
-        f (fun i => z (Fin.castAdd t i)) ⬝ᵥ (fun j => z (Fin.natAdd n j)))).realExperiment
-          (fun y => PMF.pure (D.eval I y 0)) true).toReal -
-      (Cslib.Crypto.PRG.Generator.idealExperiment
-        (fun y => PMF.pure (D.eval I y 0)) true).toReal) :
+    {ε : ℝ} (hε0 : 0 < ε)
+    (hdist : ε ≤ (generator des (fun z : BitString (n + t) =>
+        f (fun i => z (Fin.castAdd t i)) ⬝ᵥ (fun j => z (Fin.natAdd n j)))).advantage
+          (fun y => PMF.pure (D.eval I y 0))) :
     let k := Nat.clog 2 (Nat.ceil (2 * (t : ℝ) * (M : ℝ) ^ 2 / ε ^ 2) + 1)
     let S_nw := D.size + (n + t) + M * (2 ^ a + 1) + 2
     ∃ Rec : Cslib.Circuits.Circuit σ n t, Rec.depth ≤ D.depth + 7 ∧
@@ -673,8 +669,32 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
   intro k S_nw
   let g : BitString (n + t) → Bool := fun z =>
     f (fun i => z (Fin.castAdd t i)) ⬝ᵥ (fun j => z (Fin.natAdd n j))
+  let test : BitString M → Bool := fun y => D.eval I y 0
+  obtain ⟨flipT, hsigned⟩ : ∃ flipT : Bool,
+      ε ≤ ((generator des g).realExperiment
+            (fun y => PMF.pure (test y ^^ flipT)) true).toReal -
+          (Cslib.Crypto.PRG.Generator.idealExperiment
+            (fun y => PMF.pure (test y ^^ flipT)) true).toReal := by
+    rw [Cslib.Crypto.PRG.Generator.advantage] at hdist
+    rcases le_abs.1 hdist with hpos | hneg
+    · exact ⟨false, by simpa only [Bool.xor_false] using hpos⟩
+    · refine ⟨true, ?_⟩
+      have hflip (μ : PMF (BitString M)) :
+          ((μ.bind fun y => PMF.pure (!test y)) true).toReal =
+            1 - ((μ.bind fun y => PMF.pure (test y)) true).toReal := by
+        have hle := PMF.coe_le_one (μ.map test) true
+        rw [show (μ.bind fun y => PMF.pure (!test y)) = μ.map (fun y => !test y) from
+            PMF.bind_pure_comp _ _,
+          show (μ.bind fun y => PMF.pure (test y)) = μ.map test from PMF.bind_pure_comp _ _,
+          Cslib.Probability.PMF.map_not_true, ENNReal.toReal_sub_of_le hle ENNReal.one_ne_top,
+          ENNReal.toReal_one]
+      simp only [Bool.xor_true, Cslib.Crypto.PRG.Generator.realExperiment,
+        Cslib.Crypto.PRG.Generator.idealExperiment] at hneg ⊢
+      rw [hflip, hflip]
+      linarith
   obtain ⟨i, s, bit, r, u, hscard, hdep, hagree_nw⟩ :=
-    exists_dependsOn_half_add_div_le_card_nextBitGuess_eq des g (fun y => D.eval I y 0) hM hdist
+    exists_dependsOn_half_add_div_le_card_nextBitGuess_eq des g (fun y => test y ^^ flipT)
+      hM hsigned
   have : (φ.comp Unbounded.toExt).Preserves Unbounded.interpretation I :=
     Signature.Hom.Preserves.comp ‹_› (Unbounded.preserves_toExt Cslib.majority)
   have hinput (j : Fin M) :
@@ -692,26 +712,25 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
         (Unbounded.depth_constCircuit_le (φ := φ.comp Unbounded.toExt) _).trans (by decide)⟩
   choose inC hinC using hinput
   let Cnw : Circuit σ (n + t) 1 :=
-    (negIfExt φ (!r)).comp (D.comp ((Circuit.pi inC).comp (litLayerExt φ (n + t))))
+    (negIfExt φ (flipT ^^ !r)).comp (D.comp ((Circuit.pi inC).comp (litLayerExt φ (n + t))))
   have hCnw_eval (z : BitString (n + t)) :
       Cnw.eval I z 0 =
-        Cslib.Crypto.PRG.nextBitGuess (fun y => D.eval I y 0) i r u (fun j => bit j z) := by
+        Cslib.Crypto.PRG.nextBitGuess (fun y => test y ^^ flipT) i r u (fun j => bit j z) := by
     simp only [Cnw, Circuit.eval_comp, eval_negIfExt, Cslib.Crypto.PRG.nextBitGuess,
-      Circuit.eval_pi, fun j => (hinC j).1 z]
-    cases D.eval I _ 0 <;> cases r <;> rfl
+      Circuit.eval_pi, fun j => (hinC j).1 z, test]
+    cases D.eval I _ 0 <;> cases flipT <;> cases r <;> rfl
   have hCnw_size : Cnw.size ≤ S_nw := by
     have hsum : ∑ j : Fin M, (inC j).size ≤ M * (2 ^ a + 1) :=
       (sum_le_sum fun j _ => (hinC j).2.1).trans_eq (by simp)
-    have := size_negIfExt_le φ (!r)
+    have := size_negIfExt_le φ (flipT ^^ !r)
     simp only [circuit_simps, Cnw, S_nw, size_litLayerExt]
     omega
   have hCnw_depth : Cnw.depth ≤ D.depth + 4 := by
-    have := depth_negIfExt_le φ (!r)
+    have := depth_negIfExt_le φ (flipT ^^ !r)
     have := fun j => (hinC j).2.2
     have := depth_litLayerExt_le φ (n + t)
     circuit_bound [Cnw]
   have hη0 : 0 < ε / (M : ℝ) := by positivity
-  have hη1 : ε / (M : ℝ) ≤ 1 / 2 := (div_le_self hε0.le (by exact_mod_cast hM)).trans hε1
   have hpair_agree : 1 / 2 + ε / (M : ℝ) ≤
       ((univ.filter fun p : BitString n × BitString t =>
         Cnw.eval I (Fin.append p.fst p.snd) 0 = (f p.fst ⬝ᵥ p.snd)).card : ℝ) /
@@ -720,6 +739,20 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
     refine card_equiv (Fin.appendEquiv n t) fun p => ?_
     simp only [mem_filter, mem_univ, true_and, ← hCnw_eval, g, Fin.appendEquiv, Equiv.coe_fn_mk,
       Fin.append_left, Fin.append_right]
+  have hη1 : ε / (M : ℝ) ≤ 1 / 2 := by
+    have hcard_le : ((univ.filter fun p : BitString n × BitString t =>
+        Cnw.eval I (Fin.append p.fst p.snd) 0 = (f p.fst ⬝ᵥ p.snd)).card : ℝ) ≤
+        (2 : ℝ) ^ (n + t) := by
+      have h : (univ.filter fun p : BitString n × BitString t =>
+          Cnw.eval I (Fin.append p.fst p.snd) 0 = (f p.fst ⬝ᵥ p.snd)).card ≤ 2 ^ (n + t) := by
+        calc _ ≤ (univ : Finset (BitString n × BitString t)).card := card_filter_le _ _
+          _ = 2 ^ (n + t) := by simp [pow_add]
+      exact_mod_cast h
+    have hdiv_le : ((univ.filter fun p : BitString n × BitString t =>
+        Cnw.eval I (Fin.append p.fst p.snd) 0 = (f p.fst ⬝ᵥ p.snd)).card : ℝ) /
+        (2 : ℝ) ^ (n + t) ≤ 1 :=
+      (div_le_one (by positivity)).2 hcard_le
+    linarith
   obtain ⟨Rec, hRd, hRs, hRagree⟩ :=
     exists_glInverter_general (I := I) φ ht id f Cnw hη0 hη1 hpair_agree
   refine ⟨Rec, by omega, ?_, ?_⟩
@@ -732,6 +765,130 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
         (Nat.mul_le_mul_left _ (Nat.add_le_add_right hCnw_size 1)) 1)) 2
   · rwa [show (ε / (M : ℝ)) ^ 3 / (10 * (t : ℝ)) = ε ^ 3 / (10 * (t : ℝ) * (M : ℝ) ^ 3) by
       field_simp] at hRagree
+
+/-- Negative-bias and large-advantage (`ε = 3 / 4 > 1 / 2`) witnesses for
+`exists_constDepth_nw_gl_reconstructor`: (1) `D = Circuit.id` against the constant-false generator
+at `M = 1` has signed bias `-1 / 2 < 0` (failing any positive one-sided premise) yet two-sided
+advantage `1 / 2`, yielding a depth-`≤ 7` reconstructor; (2) `D(y) = !(y 0) && !(y 1)` at `M = 2`
+achieves positive bias `3 / 4 > 1 / 2` and also yields a reconstructor. -/
+private example :
+    (let des : Design 2 (1 + 1) 0 1 := ⟨fun _ => univ, fun _ => by decide,
+      fun {i j} h => (h (Subsingleton.elim i j)).elim⟩
+     let f : BitString 1 → BitString 1 := fun _ _ => false
+     let g : BitString (1 + 1) → Bool := fun z =>
+       f (fun i => z (Fin.castAdd 1 i)) ⬝ᵥ (fun j => z (Fin.natAdd 1 j))
+     let D : Circuit extSignature 1 1 := Circuit.id extSignature 1
+     let test : BitString 1 → PMF Bool :=
+       fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)
+     ((generator des g).realExperiment test true).toReal -
+       (Cslib.Crypto.PRG.Generator.idealExperiment test true).toReal = -1 / 2 ∧
+     ∃ Rec : Circuit extSignature 1 1, Rec.depth ≤ 7) ∧
+    (let f : BitString 1 → BitString 1 := fun _ _ => false
+     let D : Circuit extSignature 2 1 :=
+       (Circuit.oneGate (σ := extSignature) (.ac (.and 2)) id).comp
+         (Circuit.pi fun j : Fin 2 =>
+           Circuit.oneGate (σ := extSignature) (.ac .not) fun _ => j)
+     ∃ Rec : Circuit extSignature 1 1, Rec.depth ≤ D.depth + 7 ∧
+       (3 / 4 : ℝ) ^ 3 / (10 * (1 : ℝ) * (2 : ℝ) ^ 3) ≤
+         ((univ.filter fun x => Rec.eval (extInterpretation Cslib.majority) x = f x).card : ℝ) /
+           (2 : ℝ) ^ 1) := by
+  have hzero_dot (z : BitString (1 + 1)) :
+      ((fun _ _ => false : BitString 1 → BitString 1) (fun i => z (Fin.castAdd 1 i))) ⬝ᵥ
+        (fun j => z (Fin.natAdd 1 j)) = false := by
+    rw [dotProduct, Fin.sum_univ_one]
+    cases z (Fin.natAdd 1 0) <;> rfl
+  have hreal_const {ℓ M a : ℕ} (des : Design ℓ (1 + 1) a M) (b : Bool)
+      (T : BitString M → Bool) (hT : T (fun _ => false) = b) :
+      ((generator des (fun _ => false)).realExperiment (fun y => PMF.pure (T y)) true).toReal =
+        if b then 1 else 0 := by
+    have hreal : (generator des (fun _ => false)).realExperiment (fun y => PMF.pure (T y)) =
+        PMF.pure b := by
+      simp only [Cslib.Crypto.PRG.Generator.realExperiment, Cslib.Crypto.PRG.Generator.outputDist,
+        PMF.bind_map]
+      have hfun : (fun x : BitString ℓ => PMF.pure (T (generator des (fun _ => false) x))) =
+          fun _ => PMF.pure b := funext fun _ => congrArg PMF.pure hT
+      change (Cslib.Probability.PMF.uniformOfFintype (BitString ℓ)).bind
+          (fun x => PMF.pure (T (generator des (fun _ => false) x))) = PMF.pure b
+      rw [hfun, PMF.bind_const]
+    rw [hreal]
+    cases b <;> simp
+  have hideal_eq {M : ℕ} (T : BitString M → Bool) :
+      (Cslib.Crypto.PRG.Generator.idealExperiment (fun y => PMF.pure (T y)) true).toReal =
+        ((univ.filter fun y : BitString M => T y = true).card : ℝ) / (2 : ℝ) ^ M := by
+    change (((Cslib.Probability.PMF.uniformOfFintype (BitString M)).bind
+        (PMF.pure ∘ T)) true).toReal = _
+    rw [PMF.bind_pure_comp,
+      Cslib.Probability.PMF.toReal_uniformOfFintype_map_apply_true, Finset.dens_eq_card_div_card]
+    simp
+  constructor
+  · dsimp only
+    let des : Design 2 (1 + 1) 0 1 := ⟨fun _ => univ, fun _ => by decide,
+      fun {i j} h => (h (Subsingleton.elim i j)).elim⟩
+    let f : BitString 1 → BitString 1 := fun _ _ => false
+    let D : Circuit extSignature 1 1 := Circuit.id extSignature 1
+    have hg : (fun z : BitString (1 + 1) =>
+        f (fun i => z (Fin.castAdd 1 i)) ⬝ᵥ (fun j => z (Fin.natAdd 1 j))) = fun _ => false :=
+      funext hzero_dot
+    have hD_ev (y : BitString 1) : D.eval (extInterpretation Cslib.majority) y 0 = y 0 := rfl
+    have hreal : ((generator des (fun _ => false)).realExperiment
+        (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal = 0 := by
+      simpa using hreal_const des false _ rfl
+    have hideal : (Cslib.Crypto.PRG.Generator.idealExperiment
+        (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal =
+        1 / 2 := by
+      rw [hideal_eq]
+      have hcard : (univ.filter fun y : BitString 1 => y 0 = true).card = 1 := by decide
+      simp only [hD_ev, hcard]
+      norm_num
+    have hdiff : ((generator des (fun z : BitString (1 + 1) =>
+        f (fun i => z (Fin.castAdd 1 i)) ⬝ᵥ (fun j => z (Fin.natAdd 1 j)))).realExperiment
+          (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal -
+        (Cslib.Crypto.PRG.Generator.idealExperiment
+          (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal =
+        -1 / 2 := by
+      rw [hg, hreal, hideal]
+      norm_num
+    refine ⟨hdiff, ?_⟩
+    obtain ⟨Rec, hRd, -, -⟩ := exists_constDepth_nw_gl_reconstructor
+      (I := extInterpretation Cslib.majority) (Signature.Hom.id extSignature) le_rfl le_rfl des f D
+      (ε := 1 / 2) (by norm_num) (by
+        rw [Cslib.Crypto.PRG.Generator.advantage, hdiff]
+        norm_num)
+    exact ⟨Rec, by simpa [D] using hRd⟩
+  · dsimp only
+    let des : Design 4 (1 + 1) 0 2 :=
+      ⟨![{0, 1}, {2, 3}], fun i => by fin_cases i <;> decide,
+       fun {i j} h => by fin_cases i <;> fin_cases j <;> first | exact (h rfl).elim | decide⟩
+    let f : BitString 1 → BitString 1 := fun _ _ => false
+    let D : Circuit extSignature 2 1 :=
+      (Circuit.oneGate (σ := extSignature) (.ac (.and 2)) id).comp
+        (Circuit.pi fun j : Fin 2 =>
+          Circuit.oneGate (σ := extSignature) (.ac .not) fun _ => j)
+    have hg : (fun z : BitString (1 + 1) =>
+        f (fun i => z (Fin.castAdd 1 i)) ⬝ᵥ (fun j => z (Fin.natAdd 1 j))) = fun _ => false :=
+      funext hzero_dot
+    have hD_ev (y : BitString 2) :
+        D.eval (extInterpretation Cslib.majority) y 0 = (!y 0 && !y 1) := by
+      simp only [D, Circuit.eval_comp, Circuit.eval_oneGate, Circuit.eval_pi,
+        extInterpretation_ac, interpretation_and, interpretation_not, id_eq, Fin.forall_fin_two]
+      cases y 0 <;> cases y 1 <;> rfl
+    have hreal : ((generator des (fun _ => false)).realExperiment
+        (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal = 1 := by
+      simpa using hreal_const des true (fun y => D.eval (extInterpretation Cslib.majority) y 0)
+        (by rw [hD_ev]; decide)
+    have hideal : (Cslib.Crypto.PRG.Generator.idealExperiment
+        (fun y => PMF.pure (D.eval (extInterpretation Cslib.majority) y 0)) true).toReal =
+        1 / 4 := by
+      rw [hideal_eq]
+      have hcard : (univ.filter fun y : BitString 2 => (!y 0 && !y 1) = true).card = 1 := by decide
+      simp only [hD_ev, hcard]
+      norm_num
+    obtain ⟨Rec, hRd, -, hRag⟩ := exists_constDepth_nw_gl_reconstructor
+      (I := extInterpretation Cslib.majority) (Signature.Hom.id extSignature) le_rfl (by omega)
+      des f D (ε := 3 / 4) (by norm_num) (by
+        rw [Cslib.Crypto.PRG.Generator.advantage, hg, hreal, hideal]
+        norm_num)
+    exact ⟨Rec, hRd, by simpa [f] using hRag⟩
 
 end LocalGL
 

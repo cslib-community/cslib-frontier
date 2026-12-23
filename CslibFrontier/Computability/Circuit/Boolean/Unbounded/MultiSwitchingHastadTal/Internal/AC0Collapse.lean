@@ -50,12 +50,12 @@ private abbrev GoodDepthTree {n g : ℕ} (D m : ℕ) (p : Program signature n g)
 
 private def stageDepth (r b : ℕ) : ℕ → ℕ
   | 0 => 0
-  | 1 => ((r + b) / b) * (2 * b)
-  | j + 2 => stageDepth r b (j + 1) + ((stageDepth r b (j + 1) + r + b) / b) * (4 * b - 2)
+  | 1 => (r / b) * (2 * b)
+  | j + 2 => stageDepth r b (j + 1) + ((stageDepth r b (j + 1) + r) / b) * (4 * b - 2)
 
-private theorem le_div_mul_of_pos {a b : ℕ} (hb : 0 < b) : a + 1 ≤ ((a + b) / b) * b := by
-  have := Nat.div_add_mod (a + b) b
-  have := Nat.mod_lt (a + b) hb
+private theorem le_div_succ_mul_of_pos {a b : ℕ} (hb : 0 < b) : a + 1 ≤ (a / b + 1) * b := by
+  have := Nat.div_add_mod a b
+  have := Nat.mod_lt a hb
   nlinarith
 
 private theorem mul_le_of_mul_le_mul_of_mul_le {A B C E R : ℕ} (hA : 0 < A)
@@ -73,29 +73,29 @@ private theorem not_depthsWith_le_zero {n g : ℕ} {p : Program signature n g} {
   omega
 
 private theorem stageDepth_le {b : ℕ} (r j : ℕ) :
-    stageDepth r b j ≤ (5 ^ j - 1) * (r + 2 * b) := by
+    stageDepth r b j ≤ (5 ^ j - 1) * r := by
   induction j with
   | zero => simp [stageDepth]
   | succ j ih =>
     cases j with
     | zero =>
       simp only [stageDepth]
-      have hdiv := Nat.div_mul_le_self (r + b) b
-      have : (r + b) / b * (2 * b) = 2 * ((r + b) / b * b) := by ring
+      have hdiv := Nat.div_mul_le_self r b
+      have : r / b * (2 * b) = 2 * (r / b * b) := by ring
       omega
     | succ j =>
       simp only [stageDepth]
       set D := stageDepth r b (j + 1)
-      have h4 : (D + r + b) / b * (4 * b - 2) ≤ 4 * (D + r + b) :=
+      have h4 : (D + r) / b * (4 * b - 2) ≤ 4 * (D + r) :=
         ((Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans_eq (by ring)).trans
-          (Nat.mul_le_mul_left 4 (Nat.div_mul_le_self (D + r + b) b))
+          (Nat.mul_le_mul_left 4 (Nat.div_mul_le_self (D + r) b))
       have h5 : 1 ≤ 5 ^ (j + 1) := Nat.one_le_pow _ _ (by omega)
       have hstep : 5 * (5 ^ (j + 1) - 1) + 4 = 5 ^ (j + 2) - 1 := by
         conv_rhs => rw [pow_succ']
         omega
-      calc D + (D + r + b) / b * (4 * b - 2) ≤ 5 * D + 4 * (r + 2 * b) := by omega
-        _ ≤ 5 * ((5 ^ (j + 1) - 1) * (r + 2 * b)) + 4 * (r + 2 * b) := by gcongr
-        _ = (5 ^ (j + 2) - 1) * (r + 2 * b) := by
+      calc D + (D + r) / b * (4 * b - 2) ≤ 5 * D + 4 * r := by omega
+        _ ≤ 5 * ((5 ^ (j + 1) - 1) * r) + 4 * r := by gcongr
+        _ = (5 ^ (j + 2) - 1) * r := by
             rw [← hstep]
             ring
 
@@ -111,9 +111,9 @@ private theorem two_pow_mul_multiSwitch_le {b D a : ℕ} (hM : M ≤ 2 ^ b)
     _ = (2 ^ (2 * b)) ^ a := by
         rw [mul_comm a b, pow_mul, ← mul_pow, ← pow_add, two_mul]
 
-private theorem mul_q_factor_eq {b e : ℕ} (he : 1 ≤ e) (r : ℕ) :
-    34 * (34 * (2 * b)) ^ (e - 1) * (17 * (2 * b)) * (4 * 5 ^ e * (r + 2 * b)) =
-      68 * (340 * b) ^ e * (r + 2 * b) := by
+private theorem mul_q_factor_eq {b e : ℕ} (he : 1 ≤ e) (R : ℕ) :
+    34 * (34 * (2 * b)) ^ (e - 1) * (17 * (2 * b)) * (4 * 5 ^ e * R) =
+      68 * (340 * b) ^ e * R := by
   obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
   simp only [Nat.add_sub_cancel]
   rw [show 340 * b = 34 * (2 * b) * 5 by ring, mul_pow (34 * (2 * b)) 5,
@@ -129,7 +129,7 @@ private theorem multiSwitch_leaf_step {n g m a ℓ' j : ℕ} {p : Program signat
       Shallow (k + 1) σ fun z => p.eval interpretation z i)
     (hkm : k + 1 ≤ m) :
     (2 ^ m) ^ a * #{τ ∈ σ.extensions ℓ' |
-        ¬ GoodDepthTree (a * (m + k - 1)) m p (j + 1) τ} ≤
+        ¬ GoodDepthTree ((a - 1) * (m + k - 1)) m p (j + 1) τ} ≤
       2 * M ^ a * #(σ.extensions ℓ') := by
   set Gset := univ.filter fun i : Fin g => (p.lines i).op ≠ .not ∧ p.depthsWith andOrCost i = j + 1
   have hGcard : #Gset ≤ M :=
@@ -152,23 +152,23 @@ private theorem multiSwitch_leaf_step {n g m a ℓ' j : ℕ} {p : Program signat
   choose Fs bs hFprop hFeval using hgate_dnf
   have hlen : ∀ idx c, c ∈ Fs idx → c.length ≤ k := fun idx c hc => (hFprop idx c hc).1
   have hnd : ∀ idx c, c ∈ Fs idx → (c.map Prod.fst).Nodup := fun idx c hc => (hFprop idx c hc).2
-  have hsub : {τ ∈ σ.extensions ℓ' | ¬ GoodDepthTree (a * (m + k - 1)) m p (j + 1) τ} ⊆
+  have hsub : {τ ∈ σ.extensions ℓ' | ¬ GoodDepthTree ((a - 1) * (m + k - 1)) m p (j + 1) τ} ⊆
       {τ ∈ σ.extensions ℓ' | ∃ x : BitString n, ¬ ∀ idx : Fin #Gset,
-        Shallow m ((multiTree Fs m a τ).eval (τ.fill x)) fun z => (Fs idx).eval z} := by
+        Shallow m ((multiTree Fs m (a - 1) τ).eval (τ.fill x)) fun z => (Fs idx).eval z} := by
     intro τ hτ
     obtain ⟨hτext, hnotG⟩ := mem_filter.1 hτ
-    refine mem_filter.2 ⟨hτext, not_forall.1 fun hgood => hnotG ⟨⟨multiTree Fs m a τ,
-      depth_multiTree_le Fs hlen a τ,
-      fun x => (eval_multiTree_extends_and_fill Fs m a τ x).2, fun x i hop hdi => ?_⟩⟩⟩
-    have hextσ : ((multiTree Fs m a τ).eval (τ.fill x)).Extends σ :=
-      (eval_multiTree_extends_and_fill Fs m a τ x).1.trans
+    refine mem_filter.2 ⟨hτext, not_forall.1 fun hgood => hnotG ⟨⟨multiTree Fs m (a - 1) τ,
+      depth_multiTree_le Fs hlen (a - 1) τ,
+      fun x => (eval_multiTree_extends_and_fill Fs m (a - 1) τ x).2, fun x i hop hdi => ?_⟩⟩⟩
+    have hextσ : ((multiTree Fs m (a - 1) τ).eval (τ.fill x)).Extends σ :=
+      (eval_multiTree_extends_and_fill Fs m (a - 1) τ x).1.trans
         (PartialAssignment.mem_extensions.1 hτext).1
     by_cases hle : p.depthsWith andOrCost i ≤ j
     · exact ((hprev i hop hle).of_le hkm).mono hextσ
     · set idx := eqv ⟨i, mem_filter.2 ⟨mem_univ i, hop, by omega⟩⟩
-      have hfun : (fun y => (Fs idx).eval (((multiTree Fs m a τ).eval (τ.fill x)).fill y)) =
+      have hfun : (fun y => (Fs idx).eval (((multiTree Fs m (a - 1) τ).eval (τ.fill x)).fill y)) =
           (· != bs idx) ∘ fun y =>
-            p.eval interpretation (((multiTree Fs m a τ).eval (τ.fill x)).fill y) i :=
+            p.eval interpretation (((multiTree Fs m (a - 1) τ).eval (τ.fill x)).fill y) i :=
         funext fun y => by
           simp only [Function.comp_apply, hFeval idx, idx, Equiv.symm_apply_apply,
             PartialAssignment.fill_fill_of_extends hextσ]
@@ -186,14 +186,14 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
     (hρ : ρ ∈ PartialAssignment.withFree (Fin n) ℓprev)
     (hGρ : GoodDepthTree Dprev (2 * b) p (j + 1) ρ)
     (hℓstep : (34 * (2 * b)) * ℓcur ≤ ℓprev)
-    (hDcur_le_ℓ : Dprev + ((Dprev + r + b) / b) * (2 * b + (2 * b - 1) - 1) ≤ ℓcur) :
+    (hDcur_le_ℓ : Dprev + ((Dprev + r) / b + 1) * (2 * b + (2 * b - 1) - 1) ≤ ℓcur) :
     2 ^ r * #{ρ' ∈ ρ.extensions ℓcur |
-        ¬ GoodDepthTree (Dprev + ((Dprev + r + b) / b) * (2 * b + (2 * b - 1) - 1))
+        ¬ GoodDepthTree (Dprev + ((Dprev + r) / b) * (2 * b + (2 * b - 1) - 1))
           (2 * b) p (j + 2) ρ'} ≤
       #(ρ.extensions ℓcur) := by
   set m := 2 * b
-  set acur := (Dprev + r + b) / b
-  set Δ := acur * (m + (m - 1) - 1)
+  set acur := (Dprev + r) / b + 1
+  set Δ := (acur - 1) * (m + (m - 1) - 1)
   obtain ⟨⟨T, hTd, hTfill, hTsh⟩⟩ := hGρ
   have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓcur) (C_den := (2 ^ m) ^ acur) (C_num := 2 * M ^ acur)
@@ -233,18 +233,18 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
       exact multiSwitch_leaf_step (k := m - 1) (m := m) (a := acur) (ℓ' := ℓcur - #U)
         (j := j + 1) (p := p) (σ := T.eval (ρ.fill x₀)) (by omega) hcard (by omega)
         (mul_sub_le_free_of_leaf_extends (c := 32) (d := 2) (u := #U)
-          (hFcard.trans ((Nat.le_add_right Dprev Δ).trans
+          (hFcard.trans ((Nat.le_add_right Dprev (acur * (m + (m - 1) - 1))).trans
             (hDcur_le_ℓ.trans (Nat.le_mul_of_pos_left ℓcur (by omega)))))
           (by omega) (by omega) (hℓstep.trans_eq (PartialAssignment.mem_withFree.1 hρ).symm))
         (fun i hop hdi => (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm ▸ hTsh x₀ i hop hdi)
         (by omega))
   exact mul_le_of_mul_le_mul_of_mul_le (by positivity) htree
-    (two_pow_mul_multiSwitch_le hM2b (le_div_mul_of_pos (a := Dprev + r) (by omega)))
+    (two_pow_mul_multiSwitch_le hM2b (le_div_succ_mul_of_pos (a := Dprev + r) (by omega)))
 
 open scoped Classical in
 private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
     {p : Program signature n g} (hcard : #{i | (p.lines i).op ≠ .not} ≤ M)
-    (hn : 68 * (340 * max 1 (Nat.clog 2 M)) ^ e * (r + 2 * max 1 (Nat.clog 2 M)) ≤ n)
+    (hn : 68 * (340 * max 1 (Nat.clog 2 M)) ^ e * max 1 r ≤ n)
     (j : ℕ) (hj1 : 1 ≤ j) (hje : j ≤ e) :
     let b := max 1 (Nat.clog 2 M)
     let m := 2 * b
@@ -254,30 +254,55 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
       j * #(PartialAssignment.withFree (Fin n) ℓ) := by
   set b := max 1 (Nat.clog 2 M)
   set m := 2 * b
+  set R := max 1 r
   have hb : 1 ≤ b := le_max_left 1 _
+  have hR : 1 ≤ R := le_max_left 1 _
+  have hrR : r ≤ R := le_max_right 1 _
   have he : 1 ≤ e := hj1.trans hje
   have hM2b : M ≤ 2 ^ b :=
     (Nat.le_pow_clog (by norm_num : 1 < 2) M).trans
       (Nat.pow_le_pow_right (by omega) (le_max_right 1 _))
   have hstage_le_ℓ (i : ℕ) (hie : i ≤ e) :
-      stageDepth r b i ≤ n / (34 * (34 * m) ^ (i - 1)) := by
-    refine ((stageDepth_le r i).trans (Nat.mul_le_mul_right _
-      ((Nat.sub_le _ _).trans ((Nat.pow_le_pow_right (by omega) hie).trans
-        (Nat.le_mul_of_pos_left _ (by omega : 0 < 4)))))).trans
-      ((Nat.le_div_iff_mul_le (by positivity)).2 ?_)
-    refine (Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left 34
-      (Nat.pow_le_pow_right (by omega : 1 ≤ 34 * m) (by omega : i - 1 ≤ e - 1))).trans
-      (Nat.le_mul_of_pos_right _ (by omega : 0 < 17 * m)))).trans ?_
-    exact (mul_comm _ _).trans_le ((mul_q_factor_eq (b := b) he r).trans_le hn)
+      stageDepth r b i + 4 * b ≤ n / (34 * (34 * m) ^ (i - 1)) := by
+    have h5e : 1 ≤ 5 ^ e := Nat.one_le_pow _ _ (by omega)
+    have hD_le : stageDepth r b i ≤ b * (5 ^ e * R) := by
+      have h1 := (stageDepth_le (b := b) r i).trans
+        (Nat.mul_le_mul ((Nat.sub_le _ _).trans (Nat.pow_le_pow_right (by omega) hie)) hrR)
+      exact h1.trans (Nat.le_mul_of_pos_left _ hb)
+    have h4b_le : 4 * b ≤ 4 * b * (5 ^ e * R) :=
+      Nat.le_mul_of_pos_right _ (Nat.mul_pos h5e hR)
+    have hsum_le : stageDepth r b i + 4 * b ≤ 17 * m * (4 * 5 ^ e * R) := by
+      have h5 : stageDepth r b i + 4 * b ≤ 5 * (b * (5 ^ e * R)) := by
+        nlinarith only [hD_le, h4b_le]
+      have h136 : 17 * m * (4 * 5 ^ e * R) = 136 * (b * (5 ^ e * R)) := by
+        dsimp only [m]
+        ring
+      omega
+    refine hsum_le.trans ((Nat.le_div_iff_mul_le (by positivity)).2 ?_)
+    have hpow_le : 34 * (34 * m) ^ (i - 1) ≤ 34 * (34 * m) ^ (e - 1) :=
+      Nat.mul_le_mul_left 34 (Nat.pow_le_pow_right (by omega : 1 ≤ 34 * m) (by omega))
+    calc 17 * m * (4 * 5 ^ e * R) * (34 * (34 * m) ^ (i - 1))
+        ≤ 17 * m * (4 * 5 ^ e * R) * (34 * (34 * m) ^ (e - 1)) :=
+          Nat.mul_le_mul_left _ hpow_le
+      _ = 34 * (34 * (2 * b)) ^ (e - 1) * (17 * (2 * b)) * (4 * 5 ^ e * R) := by
+          dsimp only [m]
+          ring
+      _ = 68 * (340 * b) ^ e * R := mul_q_factor_eq (b := b) he R
+      _ ≤ n := hn
   induction j, hj1 using Nat.le_induction with
   | base =>
     simp only [Nat.sub_self, pow_zero, mul_one, one_mul]
-    set a₁ := (r + b) / b
-    have hD1_eq : stageDepth r b 1 = a₁ * (m + 1 - 1) := by
+    set a₁ := r / b + 1
+    have hD1_eq : stageDepth r b 1 = (a₁ - 1) * (m + 1 - 1) := by
       simp only [stageDepth, Nat.add_sub_cancel, m, a₁]
+    have ha1_le : a₁ * (m + 1 - 1) ≤ n / 34 := by
+      have h1 := hstage_le_ℓ 1 he
+      simp only [Nat.sub_self, pow_zero, mul_one] at h1
+      have hmul : a₁ * (m + 1 - 1) = stageDepth r b 1 + 2 * b := by
+        simp only [stageDepth, Nat.add_sub_cancel, m, a₁, Nat.add_mul, one_mul]
+      omega
     have hms := multiSwitch_leaf_step (k := 1) (m := m) (a := a₁) (ℓ' := n / 34) (j := 0) (p := p)
-      (σ := PartialAssignment.empty) le_rfl hcard
-      (hD1_eq ▸ by simpa only [Nat.sub_self, pow_zero, mul_one] using hstage_le_ℓ 1 he)
+      (σ := PartialAssignment.empty) le_rfl hcard ha1_le
       (by
         rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
         exact (Nat.mul_le_mul_right _ (by omega : 32 * 1 + 1 ≤ 34)).trans (Nat.mul_div_le n 34))
@@ -288,14 +313,14 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
         simpa only [PartialAssignment.withFree, zero_add] using hms)
       (by
         simpa only [pow_zero, one_mul] using two_pow_mul_multiSwitch_le (D := 0) hM2b
-          (by simpa only [zero_add] using le_div_mul_of_pos (a := r) (by omega : 0 < b)))
+          (by simpa only [zero_add] using le_div_succ_mul_of_pos (a := r) (by omega : 0 < b)))
   | succ j hj1 ih =>
     obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
     set ℓprev := n / (34 * (34 * m) ^ j')
     set ℓcur := n / (34 * (34 * m) ^ (j' + 1))
     set Dprev := stageDepth r b (j' + 1)
     have hDcur_eq : stageDepth r b (j' + 2) =
-        Dprev + ((Dprev + r + b) / b) * (m + (m - 1) - 1) := by
+        Dprev + ((Dprev + r) / b) * (m + (m - 1) - 1) := by
       simp only [stageDepth, Dprev, m]
       congr 2
       omega
@@ -309,11 +334,18 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
       ((Nat.le_mul_of_pos_left ℓcur (by omega)).trans hℓstep) (Nat.div_le_self n _) hih
       (fun ρ hρ hgood => ?_) le_rfl
     rw [hDcur_eq, one_mul]
-    exact multiSwitch_stage_step hb hM2b hcard hρ (not_not.1 hgood) hℓstep
-      (hDcur_eq ▸ hstage_le_ℓ (j' + 2) hje)
+    have hDcur_le : Dprev + ((Dprev + r) / b + 1) * (m + (m - 1) - 1) ≤ ℓcur := by
+      have h1 := hstage_le_ℓ (j' + 2) hje
+      rw [show j' + 2 - 1 = j' + 1 by omega] at h1
+      have hadd : Dprev + ((Dprev + r) / b + 1) * (m + (m - 1) - 1) =
+          stageDepth r b (j' + 2) + (m + (m - 1) - 1) := by
+        rw [hDcur_eq, Nat.add_mul, one_mul, Nat.add_assoc]
+      dsimp only [m] at hadd ⊢
+      omega
+    exact multiSwitch_stage_step hb hM2b hcard hρ (not_not.1 hgood) hℓstep hDcur_le
 
 private theorem two_pow_mul_card_filter_not_shallow_wire {n g m s j ℓ' : ℕ}
-    {p : Program signature n g} {σ : PartialAssignment (Fin n)} (hm : 2 ≤ m) (hms : m ≤ s)
+    {p : Program signature n g} {σ : PartialAssignment (Fin n)} (hm : 2 ≤ m) (hs2 : 2 ≤ s)
     (hsℓ' : s ≤ ℓ') (hfree : (16 * (m - 1) + 1) * ℓ' ≤ #σ.free)
     (hgood : ∀ i : Fin g, (p.lines i).op ≠ .not → p.depthsWith andOrCost i ≤ j →
       Shallow m σ fun z => p.eval interpretation z i)
@@ -326,7 +358,7 @@ private theorem two_pow_mul_card_filter_not_shallow_wire {n g m s j ℓ' : ℕ}
   · intro i _
     have h0 : {τ ∈ σ.extensions ℓ' | ¬ Shallow s τ fun z => p.trace interpretation z (.input i)} =
         ∅ := filter_eq_empty_iff.2 fun τ _ => not_not.2 (by
-      simpa only [Program.trace_input] using shallow_proj (by omega) τ i)
+      simpa only [Program.trace_input] using shallow_proj hs2 τ i)
     rw [h0, card_empty, mul_zero]
     exact Nat.zero_le _
   · intro i ih hi
@@ -343,12 +375,17 @@ private theorem two_pow_mul_card_filter_not_shallow_wire {n g m s j ℓ' : ℕ}
       obtain ⟨h1, h2⟩ := mem_filter.1 hτ
       exact mem_filter.2 ⟨h1, fun hsh => h2 (heq ▸ hsh.not)⟩
     · by_cases hlow : p.depthsWith andOrCost i ≤ j
-      · have h0 : {τ ∈ σ.extensions ℓ' |
-            ¬ Shallow s τ fun z => p.trace interpretation z (.gate i)} = ∅ :=
-          filter_eq_empty_iff.2 fun τ hτ => not_not.2
-            (((hgood i hop hlow).of_le hms).mono (PartialAssignment.mem_extensions.1 hτ).1)
-        rw [h0, card_empty, mul_zero]
-        exact Nat.zero_le _
+      · have hargs : ∀ _ : Fin 1, Shallow ((m - 1) + 1) σ fun z => p.eval interpretation z i :=
+          fun _ => (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm ▸ hgood i hop hlow
+        have htr : (fun z => p.trace interpretation z (.gate i)) = fun z =>
+            interpretation (.or 1) fun _ : Fin 1 => p.eval interpretation z i :=
+          funext fun z => by
+            change p.eval interpretation z i = _
+            simp only [interpretation_or]
+            cases p.eval interpretation z i <;> decide
+        rw [htr]
+        exact two_pow_mul_card_filter_not_shallow_le_of_ne_not (op := .or 1) (by decide) hargs
+          hsℓ' hfree
       · have hargs (a : Fin (p.lines i).op.arity) : Shallow ((m - 1) + 1) σ fun z =>
             p.trace interpretation z ((p.lines i).wires a) := by
           rw [Nat.sub_add_cancel (by omega)]
@@ -367,12 +404,12 @@ private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
     (hm : 2 ≤ m) (hρ : ρ ∈ PartialAssignment.withFree (Fin n) ℓprev)
     (hGρ : GoodDepthTree Dprev m C.program e ρ)
     (hcout : C.program.wireDepthsWith andOrCost (C.outputs 0) ≤ e + 1)
-    (hℓstep : (17 * m) * ℓ ≤ ℓprev) (hsℓ : 2 * Dprev + r + m ≤ ℓ) :
+    (hℓstep : (17 * m) * ℓ ≤ ℓprev) (hsℓ : 2 * Dprev + max 2 r ≤ ℓ) :
     2 ^ r * #{ρ' ∈ ρ.extensions ℓ |
-        ¬ Shallow (2 * Dprev + r + m) ρ' fun x => C.eval interpretation x 0} ≤
+        ¬ Shallow (2 * Dprev + max 2 r) ρ' fun x => C.eval interpretation x 0} ≤
       #(ρ.extensions ℓ) := by
-  set s := 2 * Dprev + r + m
-  set stop := Dprev + r + m
+  set s := 2 * Dprev + max 2 r
+  set stop := Dprev + max 2 r
   obtain ⟨⟨T, hTd, hTfill, hTsh⟩⟩ := hGρ
   have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓ) (C_den := 2 ^ stop) (C_num := 1)
@@ -422,24 +459,27 @@ LMN degree bound and the `d / 2 ^ r` deep-restriction fraction bound. -/
 theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1)
     (hd : 1 ≤ d) (hdepth : C.depthWith andOrCost ≤ d)
     (hcard : #(univ.filter fun g : Fin C.size => (C.program.lines g).op ≠ .not) ≤ M)
-    (hn : 68 * (340 * max 1 (Nat.clog 2 M)) ^ (d - 1) * (r + 2 * max 1 (Nat.clog 2 M)) ≤ n) :
+    (hn : 68 * (340 * max 1 (Nat.clog 2 M)) ^ (d - 1) * max 1 r ≤ n) :
     ∃ Q s : ℕ, 0 < Q ∧ r ≤ s ∧ s ≤ n / Q ∧ n / Q ≤ n ∧
       2 * max 8 (2 * s) * Q ≤
-        272 * (340 * max 1 (Nat.clog 2 M)) ^ (d - 1) * (r + 2 * max 1 (Nat.clog 2 M)) ∧
+        272 * (340 * max 1 (Nat.clog 2 M)) ^ (d - 1) * max 1 r ∧
       2 ^ r * #{ρ ∈ PartialAssignment.withFree (Fin n) (n / Q) |
           ¬ Shallow s ρ fun x => C.eval interpretation x 0} ≤
         d * #(PartialAssignment.withFree (Fin n) (n / Q)) := by
   set b := max 1 (Nat.clog 2 M)
   set m := 2 * b
+  set R := max 1 r
   have hb : 1 ≤ b := le_max_left 1 _
   have hm : 2 ≤ m := by omega
+  have hR : 1 ≤ R := le_max_left 1 _
+  have hrR : r ≤ R := le_max_right 1 _
   have hcout : C.program.wireDepthsWith andOrCost (C.outputs 0) ≤ d :=
     Nat.le_trans (C.wireDepthsWith_outputs_le_depthWith andOrCost 0) hdepth
   rcases eq_or_ne d 1 with rfl | hd1
   · simp only [Nat.sub_self, pow_zero, mul_one] at hn ⊢
-    have hsℓ : r + m ≤ n / 17 := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
-    refine ⟨17, r + m, by omega, by omega, hsℓ, Nat.div_le_self n 17, by omega, ?_⟩
-    have htop := two_pow_mul_card_filter_not_shallow_wire (m := 2) (s := r + m) (j := 0)
+    have hsℓ : max 2 r ≤ n / 17 := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+    refine ⟨17, max 2 r, by omega, by omega, hsℓ, Nat.div_le_self n 17, by omega, ?_⟩
+    have htop := two_pow_mul_card_filter_not_shallow_wire (m := 2) (s := max 2 r) (j := 0)
       (ℓ' := n / 17) (p := C.program) (σ := PartialAssignment.empty) le_rfl (by omega) hsℓ
       (by
         rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
@@ -451,27 +491,28 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
     set Q := 34 * (34 * m) ^ (e - 1) * (17 * m)
     set ℓ := n / Q
     set Dprev := stageDepth r b e
-    set s := 2 * Dprev + r + m
-    have hQeq := mul_q_factor_eq (b := b) (by omega : 1 ≤ e) r
+    set s := 2 * Dprev + max 2 r
+    have hQeq := mul_q_factor_eq (b := b) (by omega : 1 ≤ e) R
     have hQpos : 0 < Q := by positivity
-    have hℓlower : 4 * 5 ^ e * (r + m) ≤ ℓ :=
+    have hℓlower : 4 * 5 ^ e * R ≤ ℓ :=
       (Nat.le_div_iff_mul_le hQpos).2 (mul_comm _ Q ▸ hQeq.symm ▸ hn)
-    have h5pos : 1 ≤ 5 ^ e := Nat.one_le_pow _ _ (by omega)
-    have hs_bound : s ≤ 2 * 5 ^ e * (r + m) := by
-      have hDprev_le : Dprev ≤ (5 ^ e - 1) * (r + m) := stageDepth_le r e
-      have h1 : (5 ^ e - 1) * (r + m) + (r + m) = 5 ^ e * (r + m) := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel h5pos]
+    have h5pos : 5 ≤ 5 ^ e := Nat.le_self_pow (by omega : e ≠ 0) 5
+    have hs_bound : s ≤ 2 * 5 ^ e * R := by
+      have hDprev_le : Dprev ≤ (5 ^ e - 1) * R :=
+        (stageDepth_le r e).trans (Nat.mul_le_mul_left _ hrR)
+      have h1 : (5 ^ e - 1) * R + R = 5 ^ e * R := by
+        rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
       rw [mul_assoc]
       omega
-    have h24 : 2 * (2 * 5 ^ e * (r + m)) = 4 * 5 ^ e * (r + m) := by ring
+    have h24 : 2 * (2 * 5 ^ e * R) = 4 * 5 ^ e * R := by ring
     have hsℓ : s ≤ ℓ := by omega
-    have hmax : max 8 (2 * s) ≤ 4 * 5 ^ e * (r + m) := max_le (by
-      have := Nat.mul_le_mul h5pos (by omega : 2 ≤ r + m)
+    have hmax : max 8 (2 * s) ≤ 4 * 5 ^ e * R := max_le (by
+      have := Nat.mul_le_mul h5pos hR
       rw [mul_assoc]
       omega) (by omega)
-    have hQt : 2 * max 8 (2 * s) * Q ≤ 272 * (340 * b) ^ e * (r + m) := by
+    have hQt : 2 * max 8 (2 * s) * Q ≤ 272 * (340 * b) ^ e * R := by
       have h1 := Nat.mul_le_mul_right Q (Nat.mul_le_mul_left 2 hmax)
-      rw [show 2 * (4 * 5 ^ e * (r + m)) * Q = 2 * (Q * (4 * 5 ^ e * (r + m))) by ring, hQeq] at h1
+      rw [show 2 * (4 * 5 ^ e * R) * Q = 2 * (Q * (4 * 5 ^ e * R)) by ring, hQeq] at h1
       refine h1.trans ?_
       rw [← mul_assoc, ← mul_assoc]
       exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))

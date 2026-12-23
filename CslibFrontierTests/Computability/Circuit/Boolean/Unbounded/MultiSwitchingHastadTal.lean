@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Probability.SmallBias.Fooling
 
 /-!
@@ -146,7 +145,7 @@ private theorem sampleDNFs0_eval_badRestriction_update (j : Fin 11) :
     simp only [PartialAssignment.fill_of_eq_some hsome]
 
 private theorem not_multiShallow_badRestriction :
-    ¬ MultiShallow 8 3 badRestriction (fun i x => (sampleDNFs i).eval x) := by
+    ¬ MultiShallow 4 3 badRestriction (fun i x => (sampleDNFs i).eval x) := by
   rintro ⟨T, hTd, hT⟩
   set z₀ : BitString 715 := fun _ => false
   obtain ⟨-, hfill₀, hsh₀⟩ := hT z₀
@@ -189,13 +188,13 @@ private theorem not_multiShallow_badRestriction :
 -- Multi-round (`a = 2`), width-`2` (`k = 2`, `L = 2 > 0`) witness at `m = 3, M = 2, ℓ = 11,
 -- n = 715`: `sampleDNFs 0` has `11` disjoint width-`2` terms, `sampleDNFs 1` has `3` disjoint
 -- width-`2` terms, the bad filter is provably nonempty (`badRestriction` fails
--- `(8, 3)`-multi-shallowness), and the failure fraction is at most `8 / 64 = 1 / 8 < 1`.
+-- `(4, 3)`-multi-shallowness), and the failure fraction is at most `8 / 64 = 1 / 8 < 1`.
 open scoped Classical in
 example :
     0 < #(((PartialAssignment.empty : PartialAssignment (Fin 715)).extensions 11).filter fun ρ =>
-        ¬ MultiShallow 8 3 ρ (fun i x => (sampleDNFs i).eval x)) ∧
+        ¬ MultiShallow 4 3 ρ (fun i x => (sampleDNFs i).eval x)) ∧
       64 * #(((PartialAssignment.empty : PartialAssignment (Fin 715)).extensions 11).filter fun ρ =>
-          ¬ MultiShallow 8 3 ρ (fun i x => (sampleDNFs i).eval x)) ≤
+          ¬ MultiShallow 4 3 ρ (fun i x => (sampleDNFs i).eval x)) ≤
         8 * #((PartialAssignment.empty : PartialAssignment (Fin 715)).extensions 11) := by
   refine ⟨card_pos.2 ⟨badRestriction, mem_filter.2
     ⟨badRestriction_mem_extensions, not_multiShallow_badRestriction⟩⟩, ?_⟩
@@ -368,5 +367,72 @@ example :
       rfl)
     le_rfl (isKWiseIndependent_outputDist_evenParityGen K)
   simpa only [show (2 : ℝ) ^ 2 = 4 by norm_num] using h
+
+/-! ### 6. Optimal-threshold `d = 2` witnesses beyond `M = 2 ^ √n` and at `t = O(log M)` -/
+
+/-- Optimal-threshold `d = 2` witnesses confirming elimination of the `+ 2 * log₂ M` prefactor:
+(1) for `M = 2 ^ 1000000`, `n = 46240000000 < (log₂ M) ^ 2` (so `M > 2 ^ √n`), `r = 2`,
+`abs_expect_signVal_mul_parity_le_hastad2014` gives parity correlation `≤ 1 / 2`;
+(2) for `M = 2 ^ 1000000`, `r = 3`, `t = 277439999999` (`t + 1 = O(log₂ M) < (log₂ M) ^ 2`),
+`sum_fourierCoeff_sq_le_tal` gives Fourier tail weight `≤ 1 / 2`. -/
+example :
+    let mkC : ∀ (n : ℕ), 4 ≤ n → Circuit signature n 1 := fun n hn =>
+      { size := 3
+        program :=
+          (((Program.empty : Program signature n 0).gate
+              ⟨Op.and 2, fun a : Fin 2 => .input ⟨a.val, by omega⟩⟩).gate
+            ⟨Op.and 2, fun a : Fin 2 => .input ⟨a.val + 2, by omega⟩⟩).gate
+            ⟨Op.or 2, fun a : Fin 2 => .gate ⟨a.val, by omega⟩⟩
+        outputs := fun _ => .gate ⟨2, by omega⟩ }
+    let L := 1000000
+    46240000000 < L ^ 2 ∧
+      277439999999 + 1 < L ^ 2 ∧
+      |𝔼 x : BitString 46240000000,
+        signVal ((mkC 46240000000 (by omega)).eval interpretation x 0) *
+          signVal (Cslib.parity 46240000000 x)| ≤ (1 : ℝ) / 2 ∧
+      ∑ U with 277439999999 < #U,
+        fourierCoeff (fun x : BitString 277440000000 =>
+          signVal ((mkC 277440000000 (by omega)).eval interpretation x 0)) U ^ 2 ≤ (1 : ℝ) / 2 := by
+  dsimp only
+  let mkC : ∀ (n : ℕ), 4 ≤ n → Circuit signature n 1 := fun n hn =>
+    { size := 3
+      program :=
+        (((Program.empty : Program signature n 0).gate
+            ⟨Op.and 2, fun a : Fin 2 => .input ⟨a.val, by omega⟩⟩).gate
+          ⟨Op.and 2, fun a : Fin 2 => .input ⟨a.val + 2, by omega⟩⟩).gate
+          ⟨Op.or 2, fun a : Fin 2 => .gate ⟨a.val, by omega⟩⟩
+      outputs := fun _ => .gate ⟨2, by omega⟩ }
+  have hdepth (n : ℕ) (hn : 4 ≤ n) : (mkC n hn).depth ≤ 2 := by
+    rw [Circuit.depth_le_iff]
+    intro o
+    have ho : o = 0 := Subsingleton.elim o 0
+    subst ho
+    simp only [Circuit.outputDepths, Function.comp_apply, mkC, Program.wireDepths_gateWire]
+    have hd : (((((Program.empty : Program signature n 0).gate
+          ⟨Op.and 2, fun a : Fin 2 => Wire.input ⟨a.val, by omega⟩⟩).gate
+        ⟨Op.and 2, fun a : Fin 2 => Wire.input ⟨a.val + 2, by omega⟩⟩).gate
+        ⟨Op.or 2, fun a : Fin 2 => Wire.gate ⟨a.val, by omega⟩⟩).depths (Fin.last 2)) = 2 := by
+      rw [Program.depths_gate_last]
+      rfl
+    exact hd.le
+  have hpow3 (k : ℕ) (hk : 2 ≤ k) : 3 ≤ 2 ^ k :=
+    (by decide : 3 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right Nat.two_pos hk)
+  have h3le : 3 ≤ 2 ^ 1000000 := hpow3 1000000 (by omega)
+  refine ⟨by norm_num, by norm_num, ?_, ?_⟩
+  · have h := abs_expect_signVal_mul_parity_le_hastad2014 (n := 46240000000) (M := 2 ^ 1000000)
+      (d := 2) (r := 2) (mkC 46240000000 (by omega)) (by omega)
+      (((mkC 46240000000 (by omega)).depthWith_le_depth andOrCost_le_one).trans
+        (hdepth 46240000000 (by omega)))
+      (((card_filter_le _ _).trans (by rw [card_univ, Fintype.card_fin])).trans h3le)
+      (by rw [Nat.clog_pow 2 1000000 Nat.one_lt_two]; norm_num)
+    norm_num at h
+    exact h
+  · have h := sum_fourierCoeff_sq_le_tal (n := 277440000000) (M := 2 ^ 1000000) (d := 2) (r := 3)
+      (t := 277439999999) (mkC 277440000000 (by omega)) (by omega)
+      (((mkC 277440000000 (by omega)).depthWith_le_depth andOrCost_le_one).trans
+        (hdepth 277440000000 (by omega)))
+      h3le (by rw [Nat.clog_pow 2 1000000 Nat.one_lt_two]; norm_num)
+    norm_num at h
+    exact h
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal

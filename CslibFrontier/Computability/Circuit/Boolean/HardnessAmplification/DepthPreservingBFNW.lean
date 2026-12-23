@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Complexity.Classes.EXP
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Reconstruction
+import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
 # Depth-preserving BFNW hardness-to-`CAPP` transfers and deterministic `CAPP` predicates
@@ -59,7 +61,11 @@ by more than `1 / 12`, four depth-preserving stages reconstruct `f` exactly:
    in `BitString K`.
 
 Setting `m(K) = (K + 2) ^ (r * (max c_E 13 + 1))` evaluates the seed average deterministically with
-zero advice in time `O(2 ^ Nat.nthRoot r m)` on native `MultiTapeTM`.
+zero advice in time `O(2 ^ Nat.nthRoot r m)` on native `MultiTapeTM` for all sufficiently large
+arities (`∀ᶠ m in atTop`), while achieving `±1/12` accuracy at infinitely many arities
+(`∃ᶠ m in atTop`). In the class predicates `HasIOSubexpDetCAPPForPPoly`, `HasIOSubexpDetCAPPForNC`,
+and `HasIOSubexpDetCAPPForTC0`, both the estimator and the infinite set of accurate arities may
+depend on the class parameters (`d`, and `c_d` or `Δ`) and root `r`.
 
 ## Main definitions
 
@@ -97,7 +103,9 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Complexity.DepthPreservingBFNW.Internal
 
 /-- **Depth-preserving BFNW for `TC⁰`**: if `EXP ⊄ TC⁰`, then polynomial-fan-in `TC⁰` circuits
-admit zero-advice deterministic infinitely-often subexponential `±1/12`-`CAPP`. -/
+admit zero-advice deterministic `±1/12`-`CAPP` running in time `O(2 ^ Nat.nthRoot r m)` on all
+sufficiently large arities (`∀ᶠ m in atTop`) and succeeding at infinitely many arities
+(`∃ᶠ m in atTop`), with estimator and accurate-arity set allowed to depend on `d`, `Δ`, and `r`. -/
 theorem hasIOSubexpDetCAPP_TC0_of_not_EXP_subset_TC0
     (h : ¬ (∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ TC0)) :
     HasIOSubexpDetCAPPForTC0 := by
@@ -114,7 +122,10 @@ theorem hasIOSubexpDetCAPP_TC0_of_not_EXP_subset_TC0
     exact ⟨Cf, hCf_c, hCf_d.trans (le_max_right _ _), hCf_s⟩
 
 /-- **Depth-preserving BFNW for `NCᵏ` (`k ≥ 1`)**: if `EXP ⊄ NCᵏ`, then `NCᵏ` circuits admit
-zero-advice deterministic infinitely-often subexponential `±1/12`-`CAPP`. -/
+zero-advice deterministic `±1/12`-`CAPP` running in time `O(2 ^ Nat.nthRoot r m)` on all
+sufficiently large arities (`∀ᶠ m in atTop`) and succeeding at infinitely many arities
+(`∃ᶠ m in atTop`), with estimator and accurate-arity set allowed to depend on `d`, `c_d`, and
+`r`. -/
 theorem hasIOSubexpDetCAPP_NC_of_not_EXP_subset_NC {k : ℕ} (hk : 1 ≤ k)
     (h : ¬ (∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ NC k)) :
     HasIOSubexpDetCAPPForNC k := by
@@ -144,7 +155,9 @@ theorem hasIOSubexpDetCAPP_NC_of_not_EXP_subset_NC {k : ℕ} (hk : 1 ≤ k)
     exact ⟨Cf, hCf_c, (hCf_d.trans (Nat.le_add_left _ _)).trans (Nat.le_add_left _ _), hCf_s⟩
 
 /-- **Zero-advice BFNW for `P/poly`**: if `EXP ⊄ P/poly`, then polynomial-size De Morgan circuits
-admit zero-advice deterministic infinitely-often subexponential `±1/12`-`CAPP`. -/
+admit zero-advice deterministic `±1/12`-`CAPP` running in time `O(2 ^ Nat.nthRoot r m)` on all
+sufficiently large arities (`∀ᶠ m in atTop`) and succeeding at infinitely many arities
+(`∃ᶠ m in atTop`), with estimator and accurate-arity set allowed to depend on `d` and `r`. -/
 theorem hasIOSubexpDetCAPP_PPoly_of_not_EXP_subset_PPoly
     (h : ¬ (∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ PPoly)) :
     HasIOSubexpDetCAPPForPPoly := by
@@ -158,5 +171,79 @@ theorem hasIOSubexpDetCAPP_PPoly_of_not_EXP_subset_PPoly
     exact (complexity_le_of_computes Cf hCf_c).trans hCf_s
   · obtain ⟨Cf, hCf_c, _, hCf_s⟩ := (hrecon K).2 (by omega)
     exact (complexity_le_of_computes Cf hCf_c).trans hCf_s
+
+/-! ### Positive and negative runtime-scoping witnesses -/
+
+/-- Positive and negative witnesses for the lifted almost-everywhere runtime bound in
+`HasIOSubexpDetCAPPAt`: (1) the constant-`0` estimator satisfies `HasIOSubexpDetCAPPAt` globally
+with `T := 0` on the non-vacuous class of unsatisfiable De Morgan circuits (witnessed at every
+arity `m` by `Circuit.oneGate (.const false) Fin.elim0`); (2) a time function exceeding
+`2 ^ Nat.nthRoot 2 m` on all odd arities (`2 ^ (m + 1)` on odd `m`, `0` on even `m`) fails the
+lifted `∀ᶠ m in atTop` runtime bound on `c.size ≤ 1` for every constant `C₀`. -/
+private example :
+    (∀ m, ∃ c : Circuit Boolean.signature m 1, c.satCount Boolean.interpretation = 0) ∧
+    HasIOSubexpDetCAPPAt Boolean.interpretation Boolean.encOp
+      (fun _ c => c.satCount Boolean.interpretation = 0) ∧
+    ∀ C₀ : ℕ, ¬ (∀ᶠ m : ℕ in Filter.atTop, ∀ c : Circuit Boolean.signature m 1, c.size ≤ 1 →
+      (if m % 2 = 1 then 2 ^ (m + 1) else 0) ≤ C₀ * 2 ^ Nat.nthRoot 2 m + C₀) := by
+  have hfalse (m : ℕ) :
+      let c : Circuit Boolean.signature m 1 :=
+        Circuit.oneGate (σ := Boolean.signature) (.const false) Fin.elim0
+      c.size ≤ 1 ∧ c.satCount Boolean.interpretation = 0 := by
+    refine ⟨le_rfl, ?_⟩
+    rw [Circuit.satCount, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro x _
+    simp [Circuit.eval_oneGate, Boolean.interpretation]
+  refine ⟨fun m => ⟨_, (hfalse m).2⟩, fun r _ => ?_, fun C₀ h => ?_⟩
+  · obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const
+      (encIn := Circuit.encCircuit (σ := Boolean.signature) Boolean.encOp 1)
+      (encOut := encRat) (0 : ℚ)
+    let K := max c (encRat (0 : ℚ)).length
+    have hO : ComputableInOWithOutput (fun _ : Σ n, Circuit Boolean.signature n 1 => (0 : ℚ))
+        (Circuit.encCircuit (σ := Boolean.signature) Boolean.encOp 1) encRat
+        (fun _ => 0) (fun _ => 0) :=
+      ⟨K, hc.mono (fun _ => by dsimp only [K]; omega) (fun _ => Nat.zero_le _),
+        fun _ => by dsimp only [K]; omega⟩
+    refine ⟨fun _ => 0, fun _ => 0, fun _ => 0, 0, hO,
+      Filter.Eventually.of_forall fun _ _ _ => Nat.zero_le _,
+      (Filter.eventually_ge_atTop 0).frequently.mono fun m _ c hsat => ?_⟩
+    rw [hsat, Nat.cast_zero, zero_div, sub_zero, abs_zero]
+    norm_num
+  · rw [Filter.eventually_atTop] at h
+    obtain ⟨M₀, hM₀⟩ := h
+    set k := max (C₀ + 4) M₀
+    set m := 2 * k ^ 2 + 1
+    have hk4 : 4 ≤ k := by omega
+    have hm_ge : M₀ ≤ m := by
+      have hM0k : M₀ ≤ k := le_max_right _ _
+      dsimp only [m]
+      nlinarith
+    have hm_odd : m % 2 = 1 := by omega
+    have hbd := hM₀ m hm_ge (Circuit.oneGate (σ := Boolean.signature) (.const false) Fin.elim0)
+      (hfalse m).1
+    simp only [hm_odd, ↓reduceIte] at hbd
+    have hnr_le : Nat.nthRoot 2 m ≤ 2 * k := by
+      by_contra! hgt
+      have hsq : (2 * k + 1) ^ 2 ≤ m := (Nat.le_nthRoot_iff (by decide)).1 hgt
+      dsimp only [m] at hsq
+      nlinarith
+    have hpow_le : 2 ^ Nat.nthRoot 2 m ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right Nat.two_pos hnr_le
+    have hC0_le : C₀ + 1 ≤ 2 ^ k := by
+      have := Nat.lt_two_pow_self (n := k)
+      omega
+    have hupper : C₀ * 2 ^ Nat.nthRoot 2 m + C₀ ≤ 2 ^ (3 * k) := by
+      have hC0_le2 : C₀ ≤ 2 ^ (2 * k) :=
+        le_trans (by omega) (hC0_le.trans (Nat.pow_le_pow_right Nat.two_pos (by omega)))
+      have h1 : C₀ * 2 ^ Nat.nthRoot 2 m + C₀ ≤ (C₀ + 1) * 2 ^ (2 * k) := by
+        have hmul := Nat.mul_le_mul_left C₀ hpow_le
+        linarith
+      have h2 : (C₀ + 1) * 2 ^ (2 * k) ≤ 2 ^ k * 2 ^ (2 * k) :=
+        Nat.mul_le_mul_right _ hC0_le
+      have h3 : 2 ^ k * 2 ^ (2 * k) = 2 ^ (3 * k) := by
+        rw [← pow_add, show k + 2 * k = 3 * k by omega]
+      omega
+    have hlt : 2 ^ (3 * k) < 2 ^ (m + 1) :=
+      Nat.pow_lt_pow_right Nat.one_lt_two (by dsimp only [m]; nlinarith)
+    omega
 
 end Cslib.Complexity

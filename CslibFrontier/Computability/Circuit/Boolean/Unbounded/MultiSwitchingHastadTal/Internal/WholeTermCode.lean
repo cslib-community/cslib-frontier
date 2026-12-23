@@ -502,13 +502,43 @@ private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (
     (hbad : ¬ ∀ i : Fin M,
       Shallow m ((multiTree Fs m r σ).eval (σ.fill x)) (fun z => (Fs i).eval z)) :
     ∃ (θ : PartialAssignment (Fin n)) (idxs : List (Fin M)) (code : List MultiSymbol),
-      θ.Extends σ ∧ idxs.length = r ∧ r * m ≤ code.length ∧ code.length ≤ r * (m + k - 1) ∧
+      θ.Extends σ ∧ idxs.length = r + 1 ∧ (r + 1) * m ≤ code.length ∧
+      code.length ≤ (r + 1) * (m + k - 1) ∧
       #θ.free + code.length = #σ.free ∧ (∀ e ∈ code, e.pos < k) ∧
       ∀ Q, multiDecodeAux Fs m idxs θ Q code = σ.unassign Q := by
   induction r generalizing σ with
   | zero =>
-    exact ⟨σ, [], [], PartialAssignment.Extends.refl σ, rfl, by simp, by simp, by simp,
-      fun _ h => (List.not_mem_nil h).elim, fun _ => rfl⟩
+    have hex : ∃ i : Fin M, ∃ y : BitString n, m ≤ (Fs i).pathLength σ y := by
+      by_contra h
+      push Not at h
+      exact hbad fun i => DNF.complexity_lt_of_forall_pathLength_lt fun y => h i y
+    obtain ⟨i, y, hy⟩ := hex
+    set tr := roundTrace (Fs i) m σ y
+    set W := termList (Fs i) m σ y
+    have hWsub : W.toFinset ⊆ σ.free := toFinset_termList_subset_free (Fs i) m σ y
+    have hWle : W.length ≤ m + k - 1 := length_termList_le (hlen i) m σ y
+    obtain ⟨hWnd, hWge', htr⟩ := roundTrace_spec (hlen i) (hnd i) m σ y
+    have hWge : m ≤ W.length := hWge' hy
+    set θ₁ := σ.assign W.toFinset x
+    have hext_σ : θ₁.Extends σ := PartialAssignment.extends_assign hWsub x
+    have hθfree : #(traceAssign tr θ₁).free = #θ₁.free :=
+      congrArg card (free_traceAssign_of_disjoint tr (θ := θ₁) (disjoint_left.2 fun v hv hvf => by
+        have hvθ : θ₁ v = some (x v) := PartialAssignment.assign_of_mem hv x
+        simp [PartialAssignment.mem_free.1 hvf] at hvθ))
+    have hcard_σ₁ : #θ₁.free + W.length = #σ.free := by
+      dsimp only [θ₁]
+      simpa only [PartialAssignment.free_assign] using
+        List.toFinset_card_of_nodup hWnd ▸ card_sdiff_add_card_eq_card hWsub
+    have hclen : (traceCode y x tr).length = W.length := length_traceCode tr y x
+    refine ⟨traceAssign tr θ₁, [i], traceCode y x tr,
+      traceAssign_extends tr hext_σ hWsub, rfl, by omega, by omega,
+      by omega, fun e he => pos_lt_of_mem_traceCode htr he, fun Q => ?_⟩
+    simp only [multiDecodeAux]
+    rw [← List.append_nil (traceCode y x tr),
+      roundDecodeAux_roundCode (hnd i) hm (zero_add m) hy hext_σ Q []]
+    dsimp only [θ₁]
+    rw [PartialAssignment.assign_assign]
+    exact PartialAssignment.unassign_union_assign hWsub x
   | succ r ih =>
     unfold multiTree at hbad
     split_ifs at hbad with h
@@ -535,8 +565,8 @@ private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (
           List.toFinset_card_of_nodup hWnd ▸ card_sdiff_add_card_eq_card hWsub
       have hclen : (traceCode y x tr ++ code₁).length = W.length + code₁.length :=
         (List.length_append ..).trans (congrArg (· + _) (length_traceCode tr y x))
-      have hm1 := Nat.add_one_mul r m
-      have hm2 := Nat.add_one_mul r (m + k - 1)
+      have hm1 := Nat.add_one_mul (r + 1) m
+      have hm2 := Nat.add_one_mul (r + 1) (m + k - 1)
       refine ⟨traceAssign tr θ₁, i :: idxs₁, traceCode y x tr ++ code₁,
         traceAssign_extends tr hext_σ hWsub, by simp [hlen₁], by omega, by omega,
         by omega, fun e he => (List.mem_append.1 he).elim (pos_lt_of_mem_traceCode htr) (hpos₁ e),
@@ -577,14 +607,15 @@ private theorem shallow_of_length_zero {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.
 open scoped Classical in
 /-- Canonical-tree whole-term `8k`-alphabet multi-switching counting bound: among extensions in
 `ρ₀.extensions ℓ` under `(32 * k + 1) * ℓ ≤ #ρ₀.free`, at most a `2 * M ^ a / (2 ^ m) ^ a`
-fraction leave some input `x` with some `Fs i` not `m`-shallow at the leaf of `multiTree`. -/
+fraction leave some input `x` with some `Fs i` not `m`-shallow at the leaf of the `(a - 1)`-round
+`multiTree`. -/
 theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M → DNF (Fin n))
     (ρ₀ : PartialAssignment (Fin n))
     (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup)
     (haℓ : a * (m + k - 1) ≤ ℓ) (hfree : (32 * k + 1) * ℓ ≤ #ρ₀.free) :
     (2 ^ m) ^ a * #((ρ₀.extensions ℓ).filter fun ρ =>
       ∃ x : BitString n, ¬ ∀ i : Fin M,
-        Shallow m ((multiTree Fs m a ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)) ≤
+        Shallow m ((multiTree Fs m (a - 1) ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)) ≤
       2 * M ^ a * #(ρ₀.extensions ℓ) := by
   rcases Nat.eq_zero_or_pos M with rfl | hM
   · simp
@@ -593,8 +624,9 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
     exact (card_filter_le _ _).trans (Nat.le_mul_of_pos_left _ (by positivity))
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp [shallow_of_length_zero (hlen _) (Nat.pos_of_mul_pos_left ham)]
+  have ha1 : a - 1 + 1 = a := Nat.sub_add_cancel (Nat.pos_of_mul_pos_right ham)
   set Bad := (ρ₀.extensions ℓ).filter fun ρ => ∃ x : BitString n, ¬ ∀ i : Fin M,
-    Shallow m ((multiTree Fs m a ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)
+    Shallow m ((multiTree Fs m (a - 1) ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)
   set L := a * (k - 1)
   have hSmax : a * m + L = a * (m + k - 1) := by
     rw [show m + k - 1 = m + (k - 1) by omega, mul_add]
@@ -607,7 +639,9 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
     obtain ⟨hρext, x, hx⟩ := mem_filter.1 hρ
     obtain ⟨hext₀, hρfree⟩ := PartialAssignment.mem_extensions.1 hρext
     obtain ⟨θ, idxs, code, hextθ, hilen, hcge, hcle, hθfree, hpos, hdec⟩ :=
-      exists_multiEncoding_of_not_forall_shallow Fs (Nat.pos_of_mul_pos_left ham) hlen hnd a ρ x hx
+      exists_multiEncoding_of_not_forall_shallow Fs (Nat.pos_of_mul_pos_left ham) hlen hnd (a - 1)
+        ρ x hx
+    rw [ha1] at hilen hcge hcle
     have hθmem : θ ∈ ρ₀.extensions (ℓ - (a * m + (code.length - a * m))) :=
       PartialAssignment.mem_extensions.2 ⟨hextθ.trans hext₀, by omega⟩
     exact mem_biUnion.2 ⟨code.length - a * m, mem_range.2 (by omega),

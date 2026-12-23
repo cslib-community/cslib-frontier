@@ -84,11 +84,12 @@ The windowed circuits of `AndreevWindowed` reuse the same two staircase forms
   `Cslib.Circuits.Boolean.WeightedThreshold.abs_weight_andreevTopOp_le`: explicit bottom and top
   weight bounds.
 * `Cslib.Circuits.Boolean.WeightedThreshold.lines_andreevCircuit_bottom_or_top`: gate by gate, every
-  gate of `andreevCircuit b m` reads only original inputs with integer weights of absolute value at
-  most `2`, or reads only gates with odd integer weights of absolute value below
-  `2 * (2 ^ b + b * m)`.
+  gate of `andreevCircuit b m` has injective wire connections and integer threshold, and either
+  reads only original inputs with integer weights of absolute value at most `2`, or reads only gates
+  with odd integer weights of absolute value below `2 * (2 ^ b + b * m)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_depthTwo_computes_andreev`: the bundled
-  existence statement.
+  existence statement certifying injective bottom wire maps, integer weights in `{-2, -1, 0, 1, 2}`,
+  odd integer top weights bounded by `2 * (2 ^ b + b * m) - 1`, and integer thresholds.
 
 ## References
 
@@ -584,30 +585,103 @@ theorem abs_weight_andreevTopOp_le (b m : ℕ) (j : Fin (2 * 4 ^ b + b * m * 2 ^
   dsimp only [andreevTopOp]
   exact_mod_cast abs_andreevTopWeightInt_le b m ((andreevBottomEquiv b m).symm j)
 
-/-- Gate by gate, every gate of `andreevCircuit b m` is either a bottom gate, reading only original
-inputs with integer weights of absolute value at most `2`, or a top gate, reading only gates with
-odd integer weights of absolute value below `2 * (2 ^ b + b * m)`. -/
+private theorem exists_injective_outputs_pi_eq_gate {σ : Signature} {n m : ℕ}
+    (cs : Fin m → Circuit σ n 1) (h : ∀ j, ∃ g, (cs j).outputs 0 = .gate g) :
+    ∃ ws : Fin m → Fin (Circuit.pi cs).size,
+      Function.Injective ws ∧ ∀ j, (Circuit.pi cs).outputs j = .gate (ws j) := by
+  induction m with
+  | zero => exact ⟨Fin.elim0, fun a => a.elim0, fun j => j.elim0⟩
+  | succ m ih =>
+    obtain ⟨ws, hinj, hws⟩ := ih (fun i => cs i.castSucc) (fun i => h i.castSucc)
+    obtain ⟨g, hg⟩ := h (Fin.last m)
+    let ws' : Fin (m + 1) →
+        Fin ((Circuit.pi fun i => cs i.castSucc).size + (cs (Fin.last m)).size) :=
+      Fin.lastCases (Fin.natAdd _ g) (fun i => Fin.castAdd _ (ws i))
+    have hinj' : Function.Injective ws' := fun a b hab => by
+      induction a using Fin.lastCases <;> induction b using Fin.lastCases <;>
+        simp only [ws', Fin.lastCases_last, Fin.lastCases_castSucc] at hab
+      · rfl
+      · exact absurd (congrArg Fin.val hab) (by
+          simp only [Fin.val_natAdd, Fin.val_castAdd]
+          omega)
+      · exact absurd (congrArg Fin.val hab) (by
+          simp only [Fin.val_natAdd, Fin.val_castAdd]
+          omega)
+      · exact congrArg Fin.castSucc (hinj (Fin.castAdd_injective _ _ hab))
+    refine ⟨ws', hinj', fun j => ?_⟩
+    induction j using Fin.lastCases with
+    | last =>
+      change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
+        (Fin.natAdd m 0) = .gate (ws' (Fin.last m))
+      simp only [Circuit.outputs_append_natAdd, hg, ws', Fin.lastCases_last]
+      rfl
+    | cast j =>
+      change ((Circuit.pi fun i => cs i.castSucc).append (cs (Fin.last m))).outputs
+        (Fin.castAdd 1 j) = .gate (ws' j.castSucc)
+      simp only [Circuit.outputs_append_castAdd, hws j, ws', Fin.lastCases_castSucc]
+      rfl
+
+/-- Gate by gate, every gate of `andreevCircuit b m` has injective wire connections and an integer
+threshold, and is either a bottom gate, reading only original inputs with integer weights of
+absolute value at most `2`, or a top gate, reading only gates with odd integer weights of absolute
+value below `2 * (2 ^ b + b * m)`. -/
 theorem lines_andreevCircuit_bottom_or_top (b m : ℕ) (k : Fin (andreevCircuit b m).size) :
-    ((∀ a, ∃ i, ((andreevCircuit b m).program.lines k).wires a = .input i) ∧
-      ∀ a, ∃ z : ℤ, |z| ≤ 2 ∧ ((andreevCircuit b m).program.lines k).op.weight a = z) ∨
-    ((∀ a, ∃ g, ((andreevCircuit b m).program.lines k).wires a = .gate g) ∧
-      ∀ a, ∃ z : ℤ, Odd z ∧ |z| < 2 * ((2 ^ b + b * m : ℕ) : ℤ) ∧
-        ((andreevCircuit b m).program.lines k).op.weight a = z) := by
-  dsimp only [andreevCircuit]
-  rcases lines_depthTwo_bottom_or_top (andreevTopOp b m) (andreevBottomOp b m) (fun _ => id) k with
-    ⟨j, hj⟩ | ⟨ws, hws⟩
-  · rw [hj]
-    exact .inl ⟨fun a => ⟨a, rfl⟩, fun a => ⟨_, abs_andreevStairWeightInt_le b m _ _ a, rfl⟩⟩
-  · rw [hws]
-    exact .inr ⟨fun a => ⟨ws a, rfl⟩, fun a => ⟨_,
-      Int.odd_iff.mpr (Int.emod_two_ne_zero.mp (andreevTopWeightInt_emod_two_ne_zero b m _)),
-      (abs_andreevTopWeightInt_le b m _).trans_lt (by push_cast; omega), rfl⟩⟩
+    (Function.Injective ((andreevCircuit b m).program.lines k).wires ∧
+      (∀ a, ∃ i, ((andreevCircuit b m).program.lines k).wires a = .input i) ∧
+      (∀ a, ∃ z : ℤ, |z| ≤ 2 ∧ ((andreevCircuit b m).program.lines k).op.weight a = z) ∧
+      (∃ t : ℤ, ((andreevCircuit b m).program.lines k).op.threshold = t)) ∨
+    (Function.Injective ((andreevCircuit b m).program.lines k).wires ∧
+      (∀ a, ∃ g, ((andreevCircuit b m).program.lines k).wires a = .gate g) ∧
+      (∀ a, ∃ z : ℤ, Odd z ∧ |z| < 2 * ((2 ^ b + b * m : ℕ) : ℤ) ∧
+        ((andreevCircuit b m).program.lines k).op.weight a = z) ∧
+      (∃ t : ℤ, ((andreevCircuit b m).program.lines k).op.threshold = t)) := by
+  revert k
+  dsimp only [andreevCircuit, depthTwo]
+  intro k
+  refine Fin.addCases (fun k => ?_) (fun k => ?_) k
+  · obtain ⟨j, k', f, hi, -, hk⟩ := Circuit.exists_lines_pi _ k
+    obtain rfl : k' = Fin.last 0 := Fin.fin_one_eq_zero k'
+    have hline :
+        ((Circuit.oneGate (σ := signature) (andreevTopOp b m) id).comp
+            (Circuit.pi fun j =>
+              Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)).program.lines
+            (Fin.castAdd (Circuit.oneGate (σ := signature) (andreevTopOp b m) id).size k) =
+          ⟨andreevBottomOp b m j, fun a => .input a⟩ := by
+      refine (Program.lines_append_castAdd _ _ _ k).trans ?_
+      erw [hk, Program.lines_gate_last]
+      exact congrArg (Line.mk (σ := signature) (andreevBottomOp b m j))
+        (funext fun a => congrArg (Wire.castAdd _) (hi a))
+    rw [hline]
+    exact .inl ⟨fun _ _ h => Wire.input.inj h, fun a => ⟨a, rfl⟩,
+      fun a => ⟨_, abs_andreevStairWeightInt_le b m _ _ a, rfl⟩, ⟨_, rfl⟩⟩
+  · obtain rfl : k = Fin.last 0 := Fin.fin_one_eq_zero k
+    obtain ⟨ws, hinj, hws⟩ := exists_injective_outputs_pi_eq_gate
+      (fun j => Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)
+      (fun _ => ⟨Fin.last 0, rfl⟩)
+    have hline :
+        ((Circuit.oneGate (σ := signature) (andreevTopOp b m) id).comp
+            (Circuit.pi fun j =>
+              Circuit.oneGate (σ := signature) (andreevBottomOp b m j) id)).program.lines
+            (Fin.natAdd _ (Fin.last 0)) =
+          ⟨andreevTopOp b m, fun a => .gate (Fin.castAdd 1 (ws a))⟩ := by
+      refine (Program.lines_append_natAdd _ _ _ _).trans ?_
+      erw [Program.lines_gate_last]
+      exact congrArg (Line.mk (σ := signature) (andreevTopOp b m))
+        (funext fun a => (Program.appendedWire_input _ a).trans
+          (congrArg (Wire.castAdd 1) (hws a)))
+    rw [hline]
+    exact .inr ⟨fun _ _ h => hinj (Fin.castAdd_injective _ _ (Wire.gate.inj h)),
+      fun a => ⟨Fin.castAdd 1 (ws a), rfl⟩,
+      fun a => ⟨_,
+        Int.odd_iff.mpr (Int.emod_two_ne_zero.mp (andreevTopWeightInt_emod_two_ne_zero b m _)),
+        (abs_andreevTopWeightInt_le b m _).trans_lt (by push_cast; omega), rfl⟩,
+      ⟨_, rfl⟩⟩
 
 /-- **Exact quadratic depth-two threshold circuit upper bound for Andreev's function**:
 for all `b, m : ℕ`, there is a depth-two weighted threshold circuit with
-`2 * 4 ^ b + b * m * 2 ^ b` bottom gates computing `Boolean.andreev b m`, with bottom weights in
-`{-2, -1, 0, 1, 2}` and odd integer top weights of absolute value at most
-`2 * (2 ^ b + b * m) - 1`. -/
+`2 * 4 ^ b + b * m * 2 ^ b` bottom gates computing `Boolean.andreev b m`, with injective bottom
+wire maps, integer bottom weights in `{-2, -1, 0, 1, 2}`, odd integer top weights of absolute
+value at most `2 * (2 ^ b + b * m) - 1`, and integer thresholds. -/
 theorem exists_depthTwo_computes_andreev (b m : ℕ) :
     ∃ (top : Op) (bottom : Fin top.arity → Op)
       (args : ∀ j, Fin (bottom j).arity → Fin (2 ^ b + b * m)),
@@ -615,12 +689,20 @@ theorem exists_depthTwo_computes_andreev (b m : ℕ) :
       (depthTwo top bottom args).Computes interpretation (single (andreev b m)) ∧
       (depthTwo top bottom args).size = 2 * 4 ^ b + b * m * 2 ^ b + 1 ∧
       (depthTwo top bottom args).depth ≤ 2 ∧
-      (∀ j a, |(bottom j).weight a| ≤ 2) ∧
-      (∀ j, |(top.weight j)| ≤ 2 * (2 ^ b + b * m : ℝ) - 1) :=
+      (∀ j, Function.Injective (args j)) ∧
+      (∀ j a, ∃ z : ℤ, |z| ≤ 2 ∧ (bottom j).weight a = z) ∧
+      (∀ j, ∃ t : ℤ, (bottom j).threshold = t) ∧
+      (∀ j, ∃ z : ℤ, Odd z ∧ |z| ≤ 2 * (2 ^ b + b * m : ℤ) - 1 ∧ top.weight j = z) ∧
+      (∃ t : ℤ, top.threshold = t) :=
   ⟨andreevTopOp b m, andreevBottomOp b m, fun _ => id, rfl,
     computes_andreevCircuit b m, size_andreevCircuit b m, depth_andreevCircuit_le b m,
-    fun j a => abs_weight_andreevBottomOp_le b m j a,
-    fun j => abs_weight_andreevTopOp_le b m j⟩
+    fun _ => Function.injective_id,
+    fun _ a => ⟨_, abs_andreevStairWeightInt_le b m _ _ a, rfl⟩,
+    fun _ => ⟨_, rfl⟩,
+    fun _ => ⟨_,
+      Int.odd_iff.mpr (Int.emod_two_ne_zero.mp (andreevTopWeightInt_emod_two_ne_zero b m _)),
+      abs_andreevTopWeightInt_le b m _, rfl⟩,
+    ⟨_, rfl⟩⟩
 
 /-! ### Checked small-parameter example (`b = 2, m = 2`, `n = 8`) -/
 
