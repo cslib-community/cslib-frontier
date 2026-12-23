@@ -242,7 +242,7 @@ theorem HasSynchronizingPairs.isUniformlySynchronous [Inhabited α]
 uniformly `(γ, *)`-synchronous if and only if, for some `n`, every pair `(x, y)` with `(x)(y)`
 `γ`-admissible for `(w₁)(w₂)`, `w₁, w₂ ∈ S(Kⁿ)`, is `(γ, *)`-synchronizing. The source assumes
 that `γ` is a P-channel; the proof uses properties `𝒫₁` and `𝒫₃` and, in addition, that `γ`
-ignores the times of instances. -/
+ignores the times of instances, which the P-channel properties do not imply. -/
 theorem exists_isUniformlySynchronous_iff [Inhabited α] (hγ : γ.IgnoresTime)
     (h₁ : γ.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
     (hK : γ.IsCorrecting K) :

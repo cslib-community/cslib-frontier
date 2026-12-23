@@ -30,7 +30,12 @@ register_result "channel-synchronizing-pairs" where
   corollaries := [
     Cslib.Language.Channel.hasSynchronizingPairs_noiseless_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21373 at commit \
+    dc68d17539 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    522–523 and 531–537 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7996904960; agent \
+    review, not human review."
   scope := "On the channel model of p-channels-error-correcting-codes with Definitions 4.2 and \
     4.3 (η = *) from channel-synchronization-decodability: K is uniformly (γ, *)-synchronous for \
     some delay iff, for some n, every pair (x, y) with (x)(y) γ-admissible for (w₁)(w₂), \
