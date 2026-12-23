@@ -23,7 +23,8 @@ register_result "fortnow-two-queries-sampling" where
         equation (1) on p. 3 and Lemma 6 on pp. 4-5 are used" }
   ]
   theorems := [
-    Cslib.Complexity.TwoQueries.sampling
+    Cslib.Complexity.TwoQueries.sampling,
+    Cslib.Complexity.TwoQueries.sampling_corollary
   ]
   corollaries := [
     Cslib.Complexity.TwoQueries.sampling_decode,
@@ -52,9 +53,14 @@ register_result "fortnow-two-queries-sampling" where
     m, because encodings of CNF formulas cannot be padded to an exact length and only the lower \
     bound is used (Corollary 9 needs |z| at most m (|x|), at most the request length); and the \
     satisfiable CNF formulas stand for the satisfiable circuits, as in the entry for gap \
-    decoding. sampling_decode is Corollary 9 for any decoder V with the two properties of \
-    Lemma 6 (it accepts only satisfiable strings and is right on every string no longer than a \
-    gap), so it applies to the V of gap_decoding; its hypothesis that 3/8 of the requests are \
-    gaps is the conclusion of sampling where the paper assumes that neither T holds. The rest \
+    decoding. sampling_corollary is Corollary 9: under the two-queries hypothesis and \
+    PNPCollapse, for A in ZPPNP it takes the sound NP proof system E and the polynomial-time \
+    decoder V of gap_decoding, and the request function q and the predicates T of sampling, and \
+    says that (x, z, r) goes to V (q (x, r), z) in polynomial time and that, where neither T b \
+    holds, it rejects every unsatisfiable z of length at most m (|x|) at every r and accepts \
+    every satisfiable one at 3/8 of the random strings. sampling_decode is the counting step \
+    of it, for any decoder V with the two properties of Lemma 6 (it accepts only satisfiable \
+    strings and is right on every string no longer than a gap), from the 3/8 fraction of gaps, \
+    which is the conclusion of sampling where the paper assumes that neither T holds. The rest \
     of the paper (the win-win lemma, Theorem 1 and Section 7.1) is not formalized in this \
     entry."
