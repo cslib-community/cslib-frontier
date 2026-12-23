@@ -35,11 +35,11 @@ equations have `N = 45` unknowns (18 nodes, 27 branches); the four capacitances 
 
 Measured with `/usr/bin/time` on `lake env lean` (12 threads, 14 GiB cap; wall time and peak
 resident memory, one run each on a shared machine), on files with the same netlist and parse: the
-parse alone takes 4.0 s / 1.7 GB; adding `ladder_check` gives 11.3 s / 2.8 GB, so the reduced check
-costs about 7 s and 1 GB; this whole file takes 12.7 s / 2.8 GB. In a separate earlier run, the
-parse and the check of the dense `ParamCert` of the same netlist (the full `45 × 45` symbolic
-adjugate: 16 + 17 338 terms, from the same kind of generator, needing `maxHeartbeats 0` to
-elaborate) took 149.4 s / 15.1 GB, at the memory cap.
+parse alone takes 1.7 s / 2.0 GB; adding `ladder_check` gives 6.5 s / 2.7 GB, so the reduced check
+costs about 5 s and 0.7 GB; this whole file takes 8.1 s / 2.7 GB. In an earlier run, on an older
+toolchain and with a slower `SymPoly.normalize`, the parse and the check of the dense `ParamCert`
+of the same netlist (the full `45 × 45` symbolic adjugate: 16 + 17 338 terms, from the same kind of
+generator, needing `maxHeartbeats 0` to elaborate) took 149.4 s / 15.1 GB, at the memory cap.
 -/
 
 set_option linter.privateModule false
