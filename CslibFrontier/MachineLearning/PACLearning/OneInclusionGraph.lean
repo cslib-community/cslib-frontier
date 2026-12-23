@@ -34,14 +34,17 @@ realizes on the `m + 1` observed and test points):
    unlabeled test point, predicting toward edge heads (and reusing the observed label on duplicate
    points). On any realizable sample of length `m + 1`, `oneInclusionLearner C` errs on at most `d`
    of the `m + 1` leave-one-out folds.
-4. **Expected generalization error and `O(d / (ε δ))` PAC learning**
+4. **Countable-domain expected-error bound and derived Markov PAC tail consequence**
    (`lintegral_error_oneInclusionLearner_le`, `isPACLearnerFor_oneInclusionLearner`,
    `sampleComplexity_realizableDistributions_le_div_vcDim`):
    on countable domains with measurable singletons (`[Countable α] [MeasurableSingletonClass α]`),
-   by exchangeability of `D ^ (m + 1)`, `oneInclusionLearner C` achieves expected true error at
-   most `d / (m + 1)` (with exact constant `1` and no logarithmic factors), yielding an `(ε, δ)`-PAC
-   learner whenever `d ≤ ε δ (m + 1)`. At fixed confidence `δ`, this achieves the optimal `O(d / ε)`
-   dependence in `ε` matching Ehrenfeucht–Haussler–Kearns–Valiant [EHKV1989].
+   where measurability of `oneInclusionLearner C` is automatic (general joint measurability on
+   arbitrary measurable spaces has not been established for the choice-based orientation),
+   exchangeability of `D ^ (m + 1)` gives the expected true error bound
+   `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)` (with exact constant `1` and no logarithmic
+   factors), and Markov's inequality yields the derived `(ε, δ)`-PAC tail consequence whenever
+   `d ≤ ε δ (m + 1)`. At fixed confidence `δ`, this achieves `O(d / ε)` dependence in `ε`,
+   matching Ehrenfeucht–Haussler–Kearns–Valiant [EHKV1989].
 
 ## Main definitions
 
@@ -61,11 +64,12 @@ realizes on the `m + 1` observed and test points):
   exact sample-consistency on realizable training data and unanimous-extension characterization.
 - `card_leaveOneOut_mistakes_le`: on any realizable `(m + 1)`-sample, `oneInclusionLearner C` errs
   on at most `d` of the `m + 1` leave-one-out folds.
-- `lintegral_error_oneInclusionLearner_le`: `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`
-  on countable domains with measurable singletons.
+- `lintegral_error_oneInclusionLearner_le`: countable-domain (`[Countable α]
+  [MeasurableSingletonClass α]`) expected-error bound
+  `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)` for the one-inclusion graph predictor.
 - `isPACLearnerFor_oneInclusionLearner`, `sampleComplexity_realizableDistributions_le_div_vcDim`:
-  realizable `(ε, δ)`-PAC learning for `d ≤ ε δ (m + 1)` and sample complexity at most
-  `⌈vcDim C / (ε δ)⌉₊` on countable domains with measurable singletons.
+  derived Markov-inequality `(ε, δ)`-PAC tail consequence for `d ≤ ε δ (m + 1)` and sample
+  complexity bound `⌈vcDim C / (ε δ)⌉₊` on countable domains with measurable singletons.
 
 ## References
 
@@ -463,9 +467,8 @@ theorem lintegral_error_eq_leaveOneOut {m : ℕ} {A : Learner α Bool m}
   rw [hset, he.measure_preimage hF.nullMeasurableSet, Measure.prod_apply_symm hF]
   rfl
 
-/-- Multiplicative form of the Haussler–Littlestone–Warmuth expected error bound
-[HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]:
-`(m + 1) * ∫⁻ S, error D (oneInclusionLearner C S) ∂D^m ≤ d`. -/
+/-- Conditional multiplicative expected-error bound for `oneInclusionLearner C` assuming joint
+measurability: `(m + 1) * ∫⁻ S, error D (oneInclusionLearner C S) ∂D^m ≤ d`. -/
 private theorem mul_lintegral_error_oneInclusionLearner_le {C : ConceptClass α Bool} {d m : ℕ}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
     (hmeas : Measurable fun p : LabeledSample α Bool m × α => oneInclusionLearner C p.1 p.2)
@@ -498,10 +501,11 @@ private theorem mul_lintegral_error_oneInclusionLearner_le {C : ConceptClass α 
           exact_mod_cast card_leaveOneOut_mistakes_le hC hZ
     _ = d := by rw [lintegral_const, measure_univ, mul_one]
 
-/-- **Haussler–Littlestone–Warmuth Expected Error Bound** on a countable domain with measurable
-singletons [HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no
-finite set of more than `d` points and `D` is realizable by `C`, then on `m` i.i.d. examples from
-`D`, `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`. -/
+/-- Countable-domain (`[Countable α] [MeasurableSingletonClass α]`) expected-error bound for the
+one-inclusion graph prediction strategy of [HausslerLittlestoneWarmuth1994] (general joint
+measurability on arbitrary measurable spaces has not been established for this choice-based
+orientation): if `C` shatters no finite set of more than `d` points and `D` is realizable by `C`,
+then on `m` i.i.d. examples from `D`, `𝔼[error D (oneInclusionLearner C S)] ≤ d / (m + 1)`. -/
 theorem lintegral_error_oneInclusionLearner_le [Countable α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {d m : ℕ}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d)
@@ -511,9 +515,12 @@ theorem lintegral_error_oneInclusionLearner_le [Countable α] [MeasurableSinglet
   rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by simp)), mul_comm]
   exact mul_lintegral_error_oneInclusionLearner_le hC (measurable_of_countable _) hD
 
-/-- **Haussler–Littlestone–Warmuth PAC Sample-Size Theorem** on a countable domain with measurable
-singletons [HausslerLittlestoneWarmuth1994, Theorem 2.3 (locator unverified)]: if `C` shatters no
-finite set of more than `d` points, then `oneInclusionLearner C` is an `(ε, δ)`-PAC learner over
+/-- Derived Markov-inequality PAC tail consequence of `lintegral_error_oneInclusionLearner_le` on
+countable domains (`[Countable α] [MeasurableSingletonClass α]`) for the one-inclusion graph
+prediction strategy of [HausslerLittlestoneWarmuth1994] (general joint measurability on arbitrary
+measurable spaces has not been established for this choice-based orientation): applying Markov's
+inequality to the `d / (m + 1)` expected-error bound shows that if `C` shatters no finite set of
+more than `d` points, then `oneInclusionLearner C` is an `(ε, δ)`-PAC learner over
 `realizableDistributions C` whenever `d ≤ ε δ (m + 1)`. -/
 theorem isPACLearnerFor_oneInclusionLearner [Countable α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {d m : ℕ}
