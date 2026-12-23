@@ -23,13 +23,10 @@ import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
-import CslibFrontier.Logics.Propositional.CNF.ModelCount
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 
 /-!
 # Optimal correlated equilibria in succinct games: compact symmetric LP and `NP`-hardness
@@ -71,11 +68,19 @@ Theorem 2.7 (p. 49; originally Papadimitriou and Roughgarden, 2005):
 3. **`NP`-hardness of optimal correlated equilibrium in graphical games**
    ([Papadimitriou2007], Theorem 2.7, p. 49):
    * On an explicit binary-action graphical-game encoding `BinaryGraphicalGameCode`
-     (`encBinaryGraphicalGame`), deciding whether a graphical game admits a correlated equilibrium
-     with expected social welfare at least a binary threshold `welfareBound`
-     (`BinaryGraphicalHasCorrelatedWelfareGe`) is `NP`-hard under a native multi-tape Turing-machine
-     polynomial-time many-one reduction from `ThreeSATThree` via `SAT.toSparseIndependentSet`
-     (`BinaryGraphicalHasCorrelatedWelfareGe_npHard`).
+     (`encBinaryGraphicalGame`), well-formedness (`BinaryGraphicalGameCode.WellFormed`) requires
+     one explicit payoff table per player, duplicate-free in-bounds loopless symmetric neighbor
+     lists (whose lengths agree with `interactionGraph.degree` via
+     `BinaryGraphicalGameCode.WellFormed.neighbors_length_eq_degree`), and complete explicit
+     `2 ^ (1 + deg(i))`-entry local payoff tables (preventing exponential zero-padding compression).
+   * Deciding whether a well-formed graphical game admits a correlated equilibrium with expected
+     social welfare at least a binary threshold `welfareBound`
+     (`BinaryGraphicalHasCorrelatedWelfareGe`), and already its restriction to maximum degree at
+     most `4` with `{0, 1}` payoffs (`BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe`), are
+     `NP`-hard under a native multi-tape Turing-machine polynomial-time many-one reduction from
+     `ThreeSATThree` via `SAT.toSparseIndependentSet`
+     (`BinaryGraphicalHasCorrelatedWelfareGe_npHard`,
+     `BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe_npHard`).
    * Because every `ThreeSATThree` formula maps under `SAT.toSparseIndependentSet` to a graph of
      maximum degree at most `4`, every player's complete explicit `2 ^ (1 + deg(i))`-entry `{0, 1}`
      local payoff table has length at most `32`, certifying polynomial-time encoding size. Player
@@ -94,11 +99,13 @@ Theorem 2.7 (p. 49; originally Papadimitriou and Roughgarden, 2005):
   problem for explicit atomic congestion games.
 * `Cslib.GameTheory.Succinct.BinaryGraphicalGameCode`,
   `Cslib.GameTheory.Succinct.encBinaryGraphicalGame`,
+  `Cslib.GameTheory.Succinct.BinaryGraphicalGameCode.WellFormed`,
   `Cslib.GameTheory.Succinct.BinaryGraphicalGameCode.toGraphicalGame`,
   `Cslib.GameTheory.Succinct.BinaryGraphicalCorrelatedWelfareInstance`,
   `Cslib.GameTheory.Succinct.encBinaryGraphicalCorrelatedWelfareInstance`,
-  `Cslib.GameTheory.Succinct.BinaryGraphicalHasCorrelatedWelfareGe`: explicit binary-action
-  graphical games and their optimal-CE social-welfare decision problem.
+  `Cslib.GameTheory.Succinct.BinaryGraphicalHasCorrelatedWelfareGe`,
+  `Cslib.GameTheory.Succinct.BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe`: explicit
+  well-formed binary-action graphical games and their optimal-CE social-welfare decision problems.
 
 ## Main results
 
@@ -110,9 +117,11 @@ Theorem 2.7 (p. 49; originally Papadimitriou and Roughgarden, 2005):
   social-cost-optimal correlated equilibrium in atomic congestion games ([Papadimitriou2007],
   Theorem 2.7, p. 49).
 * `Cslib.GameTheory.Succinct.polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe`,
-  `Cslib.GameTheory.Succinct.BinaryGraphicalHasCorrelatedWelfareGe_npHard`: native `NP`-hardness of
-  social-welfare-optimal correlated equilibrium in graphical games, realized on degree-`≤ 4`
-  binary-action games with full explicit payoff tables ([Papadimitriou2007], Theorem 2.7, p. 49).
+  `Cslib.GameTheory.Succinct.BinaryGraphicalHasCorrelatedWelfareGe_npHard`,
+  `Cslib.GameTheory.Succinct.BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe_npHard`: native
+  `NP`-hardness of social-welfare-optimal correlated equilibrium in well-formed graphical games,
+  already for degree-`≤ 4` binary-action games with full explicit `{0, 1}` payoff tables
+  ([Papadimitriou2007], Theorem 2.7, p. 49).
 
 ## References
 
@@ -1094,11 +1103,62 @@ attribute [fun_prop] encBinaryGraphicalGame_neighbors_polyTime
 namespace BinaryGraphicalGameCode
 
 /-- Number of players in the graphical game code. -/
-def numPlayers (c : BinaryGraphicalGameCode) : ℕ := c.neighbors.length
+@[expose] def numPlayers (c : BinaryGraphicalGameCode) : ℕ := c.neighbors.length
 
 /-- The undirected interaction graph on `Fin c.numPlayers`, symmetrizing `neighbors`. -/
-def interactionGraph (c : BinaryGraphicalGameCode) : SimpleGraph (Fin c.numPlayers) :=
+@[expose] def interactionGraph (c : BinaryGraphicalGameCode) : SimpleGraph (Fin c.numPlayers) :=
   SimpleGraph.fromRel fun i j => j.val ∈ c.neighbors.getD i.val []
+
+/-- Computable decidability of adjacency in `c.interactionGraph`. -/
+instance instDecidableRelInteractionGraphAdj (c : BinaryGraphicalGameCode) :
+    DecidableRel c.interactionGraph.Adj := fun i j =>
+  inferInstanceAs (Decidable
+    (i ≠ j ∧ (j.val ∈ c.neighbors.getD i.val [] ∨ i.val ∈ c.neighbors.getD j.val [])))
+
+/-- **Well-formedness of an explicit binary graphical game code**: `payoffTables` has one entry per
+player, every listed neighborhood contains distinct in-bounds non-self player indices, adjacency
+lists are symmetric, and each player's local payoff table has complete explicit length
+`2 ^ (1 + (c.neighbors.getD i.val []).length)` (equivalently
+`2 ^ (1 + c.interactionGraph.degree i)`), ruling out exponential zero-padding compression and
+asymmetric degree blowup. -/
+@[expose] def WellFormed (c : BinaryGraphicalGameCode) : Prop :=
+  c.payoffTables.length = c.numPlayers ∧
+  ∀ i : Fin c.numPlayers,
+    (∀ k ∈ c.neighbors.getD i.val [], k < c.numPlayers ∧ k ≠ i.val) ∧
+    (c.neighbors.getD i.val []).Nodup ∧
+    (∀ j : Fin c.numPlayers,
+      j.val ∈ c.neighbors.getD i.val [] ↔ i.val ∈ c.neighbors.getD j.val []) ∧
+    (c.payoffTables.getD i.val []).length =
+      2 ^ (1 + (c.neighbors.getD i.val []).length)
+
+/-- On a well-formed graphical game code, player `i`'s listed neighborhood length equals its exact
+degree in the undirected interaction graph `c.interactionGraph`. -/
+theorem WellFormed.neighbors_length_eq_degree {c : BinaryGraphicalGameCode} (hc : c.WellFormed)
+    (i : Fin c.numPlayers) :
+    (c.neighbors.getD i.val []).length = c.interactionGraph.degree i := by
+  have hnodup := (hc.2 i).2.1
+  have hset : (c.neighbors.getD i.val []).toFinset =
+      (c.interactionGraph.neighborFinset i).map Fin.valEmbedding := by
+    ext k
+    simp only [List.mem_toFinset, mem_map, SimpleGraph.mem_neighborFinset, Fin.valEmbedding_apply]
+    simp only [interactionGraph, SimpleGraph.fromRel_adj]
+    constructor
+    · intro hk
+      obtain ⟨hklt, hkne⟩ := (hc.2 i).1 k hk
+      exact ⟨⟨k, hklt⟩, ⟨fun h => hkne (congrArg Fin.val h.symm), Or.inl hk⟩, rfl⟩
+    · rintro ⟨j, ⟨-, hdir | hrev⟩, rfl⟩
+      · exact hdir
+      · exact ((hc.2 i).2.2.1 j).2 hrev
+  rw [← List.toFinset_card_of_nodup hnodup, hset, card_map,
+    SimpleGraph.card_neighborFinset_eq_degree]
+
+/-- On a well-formed graphical game code, player `i`'s explicit payoff table has exact length
+`2 ^ (1 + c.interactionGraph.degree i)`. -/
+theorem WellFormed.payoffTable_length_eq_pow_degree {c : BinaryGraphicalGameCode}
+    (hc : c.WellFormed) (i : Fin c.numPlayers) :
+    (c.payoffTables.getD i.val []).length = 2 ^ (1 + c.interactionGraph.degree i) := by
+  rw [← hc.neighbors_length_eq_degree i]
+  exact (hc.2 i).2.2.2
 
 /-- The `Cslib.GameTheory.GraphicalGame` described by `c`: player `i`'s local payoff reads its own
 action and the actions of its listed in-range neighbors from `ClosedNeighborhood`, indexing
@@ -1164,16 +1224,29 @@ attribute [fun_prop] encBinaryGraphicalCorrelatedWelfareInstance_game_polyTime
   encBinaryGraphicalCorrelatedWelfareInstance_welfareBound_polyTime
   encBinaryGraphicalCorrelatedWelfareInstance_mk_polyTime
 
-/-- **Optimal correlated equilibrium (maximum social welfare) in binary graphical games**:
-instances `(c, W)` whose graphical game `c.toGraphicalGame` admits a correlated equilibrium with
-expected social welfare at least `W` ([Papadimitriou2007], Theorem 2.7, p. 49). -/
+/-- **Optimal correlated equilibrium (maximum social welfare) in well-formed binary graphical
+games**: instances `(c, W)` where `c` is well-formed (`BinaryGraphicalGameCode.WellFormed`, with
+symmetric duplicate-free neighborhoods and complete `2 ^ (1 + deg(i))`-entry payoff tables) and
+`c.toGraphicalGame` admits a correlated equilibrium with expected social welfare at least `W`
+([Papadimitriou2007], Theorem 2.7, p. 49). -/
 @[expose] def BinaryGraphicalHasCorrelatedWelfareGe :
     Set BinaryGraphicalCorrelatedWelfareInstance :=
-  {x | ∃ σ : Convexity.StdSimplex ℝ (Fin x.game.numPlayers → Bool),
-      x.game.toGraphicalGame.toCostGame.IsCorrelatedEquilibrium σ ∧
-      (x.welfareBound : ℝ) ≤
-        σ.weights.sum (fun s w =>
-          w * ∑ i : Fin x.game.numPlayers, x.game.toGraphicalGame.payoff i s)}
+  {x | x.game.WellFormed ∧
+      ∃ σ : Convexity.StdSimplex ℝ (Fin x.game.numPlayers → Bool),
+        x.game.toGraphicalGame.toCostGame.IsCorrelatedEquilibrium σ ∧
+        (x.welfareBound : ℝ) ≤
+          σ.weights.sum (fun s w =>
+            w * ∑ i : Fin x.game.numPlayers, x.game.toGraphicalGame.payoff i s)}
+
+/-- **Optimal correlated equilibrium in degree-`≤ 4` `{0, 1}`-payoff binary graphical games**:
+well-formed instances in `BinaryGraphicalHasCorrelatedWelfareGe` whose undirected interaction graph
+has maximum degree at most `4` and whose explicit payoff table entries all lie in `{0, 1}`
+([Papadimitriou2007], Theorem 2.7, p. 49). -/
+@[expose] def BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :
+    Set BinaryGraphicalCorrelatedWelfareInstance :=
+  {x | x ∈ BinaryGraphicalHasCorrelatedWelfareGe ∧
+      (∀ i : Fin x.game.numPlayers, x.game.interactionGraph.degree i ≤ 4) ∧
+      ∀ i : Fin x.game.numPlayers, ∀ v ∈ x.game.payoffTables.getD i.val [], v ≤ 1}
 
 /-- Fixed NO-instance for `BinaryGraphicalHasCorrelatedWelfareGe`: 1 player with zero payoffs and
 welfare threshold `1`. -/
@@ -1182,7 +1255,7 @@ private def graphicalNoInstance : BinaryGraphicalCorrelatedWelfareInstance :=
 
 private theorem graphicalNoInstance_notMem :
     graphicalNoInstance ∉ BinaryGraphicalHasCorrelatedWelfareGe := by
-  rintro ⟨σ, -, hge⟩
+  rintro ⟨-, σ, -, hge⟩
   have hzero : ∀ s : Fin graphicalNoInstance.game.numPlayers → Bool,
       ∑ i : Fin graphicalNoInstance.game.numPlayers,
         graphicalNoInstance.game.toGraphicalGame.payoff i s = 0 := by
@@ -1403,6 +1476,88 @@ theorem threeSATThreeToGraphicalCE_full_tables (φ : CNF ℕ)
       omega
     simp [hno, graphicalNoInstance, hi0]
 
+/-- The graphical game code emitted by `threeSATThreeToGraphicalCE φ` is always well-formed:
+symmetric, duplicate-free, loopless in-bounds neighborhoods with full explicit
+`2 ^ (1 + deg(i))`-entry local payoff tables. -/
+theorem threeSATThreeToGraphicalCE_wellFormed (φ : CNF ℕ) :
+    (threeSATThreeToGraphicalCE φ).game.WellFormed := by
+  by_cases hguard : ThreeSATThree.syntaxCheck φ = true
+  · set inst := SAT.toSparseIndependentSet φ
+    set G := inst.graph
+    set vs := G.distinctVertices
+    have hnum : (threeSATThreeToGraphicalCE φ).game.numPlayers = vs.length := by
+      simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers, inst, G, vs]
+    have hnbr (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
+        (threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val [] =
+          (List.range vs.length).filter fun j => G.adjBool (vs.getD i.val 0) (vs.getD j 0) := by
+      have hi : i.val < vs.length := hnum ▸ i.isLt
+      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
+    refine ⟨by simp [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers],
+        fun i => ⟨fun k hk => ?_, ?_, fun j => ?_,
+        (threeSATThreeToGraphicalCE_full_tables φ i).2⟩⟩
+    · rw [hnbr i, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff] at hk
+      refine ⟨hnum.symm ▸ hk.1, fun hki => hk.2.ne ?_⟩
+      rw [hki]
+    · rw [hnbr i]
+      exact List.nodup_range.filter _
+    · have hi : i.val < vs.length := hnum ▸ i.isLt
+      have hj : j.val < vs.length := hnum ▸ j.isLt
+      rw [hnbr i, hnbr j, List.mem_filter, List.mem_filter, List.mem_range, List.mem_range,
+        Graph.adjBool_eq_true_iff, Graph.adjBool_eq_true_iff]
+      exact ⟨fun h => ⟨hi, h.2.symm⟩, fun h => ⟨hj, h.2.symm⟩⟩
+  · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
+      simp [threeSATThreeToGraphicalCE, hguard]
+    refine ⟨by simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers], fun i => ?_⟩
+    have hi0 : i.val = 0 := by
+      have := i.isLt
+      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
+      omega
+    refine ⟨fun k hk => by simp [hno, graphicalNoInstance, hi0] at hk,
+      by simp [hno, graphicalNoInstance, hi0], fun j => ?_, by simp [hno, graphicalNoInstance, hi0]⟩
+    have hj0 : j.val = 0 := by
+      have := j.isLt
+      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
+      omega
+    simp [hno, graphicalNoInstance, hi0, hj0]
+
+/-- Every player in the undirected interaction graph of `threeSATThreeToGraphicalCE φ` has degree
+at most `4`. -/
+theorem threeSATThreeToGraphicalCE_degree_le_four (φ : CNF ℕ)
+    (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) :
+    (threeSATThreeToGraphicalCE φ).game.interactionGraph.degree i ≤ 4 := by
+  rw [← (threeSATThreeToGraphicalCE_wellFormed φ).neighbors_length_eq_degree i]
+  exact (threeSATThreeToGraphicalCE_full_tables φ i).1
+
+/-- Every entry of every local payoff table in `threeSATThreeToGraphicalCE φ` lies in `{0, 1}`. -/
+theorem threeSATThreeToGraphicalCE_payoffs_le_one (φ : CNF ℕ)
+    (i : Fin (threeSATThreeToGraphicalCE φ).game.numPlayers) {v : ℕ}
+    (hv : v ∈ (threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val []) :
+    v ≤ 1 := by
+  by_cases hguard : ThreeSATThree.syntaxCheck φ = true
+  · set inst := SAT.toSparseIndependentSet φ
+    set G := inst.graph
+    set vs := G.distinctVertices
+    have hi : i.val < vs.length := by
+      simpa [threeSATThreeToGraphicalCE, hguard, BinaryGraphicalGameCode.numPlayers, inst, G, vs]
+        using i.isLt
+    have htab : (threeSATThreeToGraphicalCE φ).game.payoffTables.getD i.val [] =
+        (List.range (tableSizeBounded
+          ((threeSATThreeToGraphicalCE φ).game.neighbors.getD i.val []).length)).map
+          fun k => if k = 1 then 1 else 0 := by
+      simp [threeSATThreeToGraphicalCE, hguard, inst, G, vs, hi]
+    rw [htab, List.mem_map] at hv
+    obtain ⟨k, -, rfl⟩ := hv
+    split_ifs <;> omega
+  · have hno : threeSATThreeToGraphicalCE φ = graphicalNoInstance := by
+      simp [threeSATThreeToGraphicalCE, hguard]
+    have hi0 : i.val = 0 := by
+      have := i.isLt
+      simp [hno, graphicalNoInstance, BinaryGraphicalGameCode.numPlayers] at this
+      omega
+    simp only [hno, graphicalNoInstance, hi0, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_zero, Option.getD_some, List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl <;> omega
+
 /-- Correctness of `threeSATThreeToGraphicalCE`:
 `φ ∈ ThreeSATThree ↔ threeSATThreeToGraphicalCE φ ∈ BinaryGraphicalHasCorrelatedWelfareGe`. -/
 theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
@@ -1476,8 +1631,7 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
               (y.game.neighbors.getD i.val []).map
                 (fun k => if hk : k < y.game.numPlayers then s ⟨k, hk⟩ else false) :=
             List.mem_map_of_mem hmem
-          have h1 := h _ hmap
-          simpa only [dite_eq_left j.isLt, Fin.eta] using h1
+          simpa only [dite_eq_left j.isLt, Fin.eta] using h _ hmap
         · intro h b hb
           obtain ⟨k, hk_mem, rfl⟩ := List.mem_map.1 hb
           rw [hnbrs i, List.mem_filter, List.mem_range, Graph.adjBool_eq_true_iff] at hk_mem
@@ -1493,7 +1647,7 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
     constructor
     · -- Soundness: any distribution with expected welfare ≥ `inst.m` has a profile with welfare ≥
       -- `inst.m`, whose earning vertices form an independent set of size ≥ `inst.m`.
-      rintro ⟨σ, -, hge⟩
+      rintro ⟨-, σ, -, hge⟩
       rw [hbound_eq] at hge
       obtain ⟨s, hs_ge⟩ := exists_ge_of_le_sum σ
         (fun s => ∑ i : Fin y.game.numPlayers, y.game.toGraphicalGame.payoff i s) hge
@@ -1549,7 +1703,8 @@ theorem threeSATThreeToGraphicalCE_mem_iff (φ : CNF ℕ) :
             rw [update_of_ne hij_ne] at this
             simp [s_max, j', hj] at this
           rw [ite_eq_right (fun h => hnot_all h.2)]
-      refine ⟨Convexity.StdSimplex.single s_max, hpure.isCorrelatedEquilibrium, ?_⟩
+      refine ⟨threeSATThreeToGraphicalCE_wellFormed φ, Convexity.StdSimplex.single s_max,
+        hpure.isCorrelatedEquilibrium, ?_⟩
       rw [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index (zero_mul _), one_mul,
         hbound_eq]
       simp_rw [hpay_smax]
@@ -1591,12 +1746,38 @@ theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe :
   ⟨threeSATThreeToGraphicalCE, computableInPolyTime_threeSATThreeToGraphicalCE,
     fun φ => (threeSATThreeToGraphicalCE_mem_iff φ).symm⟩
 
-/-- **Finding a maximum-social-welfare correlated equilibrium in graphical games is `NP`-hard**
-([Papadimitriou2007], Section 2.7.2, Theorem 2.7, p. 49), already for binary-action games of
-maximum degree at most `4` with full explicit `{0, 1}` payoff tables. -/
+/-- **Finding a maximum-social-welfare correlated equilibrium in well-formed graphical games is
+`NP`-hard** ([Papadimitriou2007], Section 2.7.2, Theorem 2.7, p. 49). -/
 theorem BinaryGraphicalHasCorrelatedWelfareGe_npHard :
     NPHard encBinaryGraphicalCorrelatedWelfareInstance BinaryGraphicalHasCorrelatedWelfareGe :=
   ThreeSATThree_npHard.trans polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe
+
+/-- Correctness of `threeSATThreeToGraphicalCE` into the restricted degree-`≤ 4` `{0, 1}`-payoff
+well-formed graphical-game class. -/
+theorem threeSATThreeToGraphicalCE_mem_degFourZeroOne_iff (φ : CNF ℕ) :
+    threeSATThreeToGraphicalCE φ ∈ BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe ↔
+      φ ∈ ThreeSATThree :=
+  ⟨fun h => (threeSATThreeToGraphicalCE_mem_iff φ).1 h.1,
+    fun h => ⟨(threeSATThreeToGraphicalCE_mem_iff φ).2 h,
+      threeSATThreeToGraphicalCE_degree_le_four φ,
+      fun i _ hv => threeSATThreeToGraphicalCE_payoffs_le_one φ i hv⟩⟩
+
+/-- Polynomial-time many-one reduction
+`ThreeSATThree ≤ₚ BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe`. -/
+theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :
+    PolyTimeReducible encCNF encBinaryGraphicalCorrelatedWelfareInstance
+      ThreeSATThree BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :=
+  ⟨threeSATThreeToGraphicalCE, computableInPolyTime_threeSATThreeToGraphicalCE,
+    fun φ => (threeSATThreeToGraphicalCE_mem_degFourZeroOne_iff φ).symm⟩
+
+/-- **Finding a maximum-social-welfare correlated equilibrium in degree-`≤ 4` `{0, 1}`-payoff
+well-formed binary graphical games is `NP`-hard** ([Papadimitriou2007], Section 2.7.2,
+Theorem 2.7, p. 49). -/
+theorem BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe_npHard :
+    NPHard encBinaryGraphicalCorrelatedWelfareInstance
+      BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :=
+  ThreeSATThree_npHard.trans
+    polyTimeReducible_ThreeSATThree_BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe
 
 end GraphicalHardness
 
