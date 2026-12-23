@@ -36,48 +36,63 @@ background context; locator not verified; tracking issue `#18410`):
      bound (`vidpf_treeConsistency_succProbability_le`) and the asymptotic theorem
      (`vidpf_treeConsistency_negligible_of_crhf`) assuming only standard `CollisionResistant hProof`
      and `CollisionResistant hNode`.
-2. **Mastic (`VIDPF + FLP`) Malformed-Input Robustness (`mastic_robustness_le`):**
-   - Composes Mastic's deterministic `H_proof` closure-tag check (`vidpfClosureQueries`),
-     parent-child additive weight-conservation check (`vidpfConservationShare`), and `VDAF.FLP`
-     soundness (`Cslib.Crypto.Protocols.VDAF.FLP.succProbability_verifyGame_le`) to prove
-     `(masticVDAF ...).IsRobust (masticValidReport prg convert flp) flp.soundnessError`: honest
-     aggregators disagree with probability `0`, any submission violating parent-child weight
+2. **Mastic (`VIDPF + FLP`) Level-`0` + Conservation Robustness
+   (`mastic_rootConservation_robustness_le`):**
+   - Composes `masticVDAF`'s library-specific parent-child additive weight-conservation check
+     (`vidpfConservationShare`) with `VDAF.FLP` soundness
+     (`Cslib.Crypto.Protocols.VDAF.FLP.succProbability_verifyGame_le`) to prove
+     `(masticVDAF ...).IsRobust (masticRootConservationValid prg convert flp) flp.soundnessError`:
+     honest aggregators disagree with probability `0`, any submission violating parent-child weight
      conservation on any queried ancestor edge is rejected with probability `1` (acceptance
      probability `0`), and any conservation-satisfying submission whose level-`0` root weight
      violates `flp.circuit.Valid` is accepted with probability at most `flp.soundnessError`
-     (`(2 * numMul) / (|F| - numMul)`).
-   - Proves the single-active-path corollary (`mastic_validReport_singleActivePath_outputs`): under
-     `masticValidReport` plus single-active-path off-path cancellation (at each checked sibling
-     pair at least one child evaluates to `0`), every queried output at every depth `0..n` is
-     either `0` or equal to the FLP-valid level-`0` root weight `w`.
-   - Provides the defensive counterexample (`level0OnlyMasticVDAF`,
-     `level0OnlyMastic_attack1_accept_prob_one`) proving that omitting the parent-child
+     (`(2 * numMul) / (|F| - numMul)`). This theorem is unconditional in `nodeHash`/`proofHash`
+     (it does not consume `tagOk = true`) and does not enforce off-path pad consistency or
+     single-active-path structure (full Mastic robustness is tracked under `#18410`).
+   - Proves the conditional algebraic output step
+     (`mastic_outputs_of_rootConservation_and_singleActivePath`) and its closure-wired corollary
+     (`mastic_outputs_of_rootConservation_and_closureConsistency`, via
+     `vidpf_closureQueries_offPath_zero`): whenever `masticRootConservationValid` holds together
+     with same-control-bit `outPad` consistency over `vidpfClosureQueries queries` and
+     at-most-one-active-sibling control bits at each checked pair, every queried output at every
+     depth `0..n` is either `0` or equal to the FLP-valid level-`0` root weight `w`.
+   - Includes a defensive ablation (`level0OnlyMasticVDAF`,
+     `level0OnlyMastic_higherLevel_invalid_accept_prob_one`) showing that omitting the parent-child
      conservation check allows probability-`1` acceptance (with zero hash collisions, even on
-     `vidpfClosureQueries`) while releasing an FLP-invalid output at any queried depth `k ≥ 1`.
+     `vidpfClosureQueries`) while releasing a differing weight `wBad ≠ wOk` at any queried depth
+     `k ≥ 1`.
 
 ## Scope
 
-This module proves the CRHF tree-consistency reduction for word-level VIDPF submissions and the
-single-report non-adaptive robustness of `masticVDAF`; single-server PRG privacy for VIDPF lives in
-`DAP.VIDPFPrivacy`, and end-to-end DAP confidentiality and anti-replay batch privacy live in
-`DAP.Security`.
+This module proves:
+- the CRHF tree-consistency reduction on the separate word-level `VIDPFWordSubmission` game
+  (`vidpf_treeConsistency_negligible_of_crhf`, not yet bridged to typed `masticVDAF` /
+  `vidpfClosureQueries`, tracked under `#18410`); and
+- single-report non-adaptive robustness of `masticVDAF` with respect to the information-theoretic
+  predicate `masticRootConservationValid` (`mastic_rootConservation_robustness_le`, unconditional in
+  `nodeHash`/`proofHash` — it does not consume `tagOk = true` — with full Mastic robustness tracked
+  under `#18410`).
 
-**Computational boundary (two-active-sibling splits):** `vidpf_treeConsistency_negligible_of_crhf`
-enforces off-path zero cancellation on every node in `vidpfClosureQueries` where `ctrl₀ = ctrl₁`
-under plain `CollisionResistant`. Ruling out a malicious client that activates *both* siblings of a
-node (`ctrl₀ ≠ ctrl₁` on both children, splitting a valid level-`0` weight `w = w_L + w_R` across
-two branches while preserving parent-child conservation) requires 4-XOR soundness of `H_node`,
-which is strictly stronger than plain `CollisionResistant`.
+Single-server PRG privacy for VIDPF lives in `DAP.VIDPFPrivacy`, and end-to-end DAP confidentiality
+and anti-replay batch privacy live in `DAP.Security`.
+
+**Computational boundary (two-active-sibling splits, `#18410`):** both `vidpfNodeProof` and
+`vidpfWordNodeProof` bind `st.ctrl` into the `nodeHash` domain (`prefix ++ [st.ctrl]`), so
+activating both siblings `L ≠ R` (`ctrl₀ ≠ ctrl₁` on both children of a node, splitting a valid
+level-`0` weight `w = w_L + w_R` across two branches while preserving parent-child conservation)
+produces four pairwise-distinct `nodeHash` inputs (`(L, false)`, `(L, true)`, `(R, false)`,
+`(R, true)`). Ruling out such two-active-sibling splits therefore reduces to 4-XOR soundness of
+`H_node`, which is strictly stronger than plain `CollisionResistant`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.DAP.vidpfProofHashCollisionRed`,
   `Cslib.Crypto.Protocols.DAP.vidpfNodeHashCollisionRed`: explicit CRHF collision extractors.
-* `Cslib.Crypto.Protocols.DAP.masticValidReport`: Mastic report validity predicate requiring both
-  level-`0` FLP validity (`flp.circuit.Valid` on `vidpfRootWeightShare`) and exact parent-child
-  additive weight conservation along every queried ancestor edge in `queries`.
+* `Cslib.Crypto.Protocols.DAP.masticRootConservationValid`: information-theoretic level-`0` FLP
+  validity plus additive parent-child weight-conservation predicate (does not enforce off-path pad
+  consistency or single-active-path structure; full Mastic robustness tracked under `#18410`).
 * `Cslib.Crypto.Protocols.DAP.level0OnlyMasticVDAF`: ablation of `masticVDAF` omitting the
-  parent-child conservation check, used for the Attack 1 defensive counterexample.
+  parent-child conservation check.
 
 ## Main results
 
@@ -86,15 +101,16 @@ which is strictly stronger than plain `CollisionResistant`.
   for both CRHF reductions.
 * `Cslib.Crypto.Protocols.DAP.vidpf_treeConsistency_succProbability_le`,
   `Cslib.Crypto.Protocols.DAP.vidpf_treeConsistency_negligible_of_crhf`: concrete and asymptotic
-  VIDPF tree-consistency reductions from standard `CollisionResistant`.
-* `Cslib.Crypto.Protocols.DAP.mastic_robustness_le`: Mastic (`VIDPF + FLP`) malformed-input
-  robustness (`VDAF.IsRobust`).
-* `Cslib.Crypto.Protocols.DAP.mastic_validReport_singleActivePath_outputs`: every queried output at
-  any depth `0..n` is `0` or equal to the FLP-valid root weight `w` under `masticValidReport` and
-  single-active-path off-path cancellation.
-* `Cslib.Crypto.Protocols.DAP.level0OnlyMastic_attack1_accept_prob_one`: checked negative witness
-  showing `level0OnlyMasticVDAF` accepts FLP-invalid level-`k` (`k ≥ 1`) outputs with probability
-  `1`, while `masticVDAF` rejects them with probability `1` (acceptance probability `0`).
+  word-level VIDPF tree-consistency reductions from standard `CollisionResistant`.
+* `Cslib.Crypto.Protocols.DAP.mastic_rootConservation_robustness_le`: information-theoretic
+  level-`0` FLP + parent-child conservation robustness (`VDAF.IsRobust` against
+  `masticRootConservationValid`, unconditional in `nodeHash`/`proofHash`; full Mastic robustness
+  tracked under `#18410`).
+* `Cslib.Crypto.Protocols.DAP.mastic_outputs_of_rootConservation_and_singleActivePath`,
+  `Cslib.Crypto.Protocols.DAP.mastic_outputs_of_rootConservation_and_closureConsistency`:
+  conditional algebraic and closure-consistency output consequences showing every queried output at
+  depth `0..n` is `0` or the FLP-valid level-`0` root weight `w` under `masticRootConservationValid`
+  plus off-path cancellation / closure pad consistency and single-active-path control bits.
 
 ## References
 
@@ -148,8 +164,10 @@ private def findNodeHashCollisionPair (gen : List Bool → List Bool) (κ : ℕ)
     let st₀ := vidpfWordEvalNode gen κ false sub.seed₀ sub.levels q
     let st₁ := vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q
     let pref := q.path.take q.depth
-    (encTripleBits (pref, vidpfWordOutPad gen κ st₀.seed, vidpfWordProofPad gen κ st₀.seed),
-     encTripleBits (pref, vidpfWordOutPad gen κ st₁.seed, vidpfWordProofPad gen κ st₁.seed))
+    (encTripleBits (pref ++ [st₀.ctrl], vidpfWordOutPad gen κ st₀.seed,
+       vidpfWordProofPad gen κ st₀.seed),
+     encTripleBits (pref ++ [st₁.ctrl], vidpfWordOutPad gen κ st₁.seed,
+       vidpfWordProofPad gen κ st₁.seed))
 
 /-- Explicit CRHF reduction extracting a colliding pair of framed `H_node` inputs from a VIDPF
 tree-consistency adversary `A`. -/
@@ -343,10 +361,12 @@ private theorem vidpfWordTreeInconsistent_implies_collision
     have hcwLen : (sub.levels.getD (q.depth - 1) defaultVIDPFWordLevelCW).proofCW.length = ν := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
       exact hwfCW _ (List.getElem_mem hlt)
-    set in0 := encTripleBits (q.path.take q.depth,
+    set in0 := encTripleBits (q.path.take q.depth ++
+        [(vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl],
       vidpfWordOutPad gen κ (vidpfWordEvalNode gen κ false sub.seed₀ sub.levels q).seed,
       vidpfWordProofPad gen κ (vidpfWordEvalNode gen κ false sub.seed₀ sub.levels q).seed)
-    set in1 := encTripleBits (q.path.take q.depth,
+    set in1 := encTripleBits (q.path.take q.depth ++
+        [(vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl],
       vidpfWordOutPad gen κ (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).seed,
       vidpfWordProofPad gen κ (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).seed)
     have hhashEq : hNode kNode in0 = hNode kNode in1 := by
@@ -359,7 +379,7 @@ private theorem vidpfWordTreeInconsistent_implies_collision
       let hpair := encTripleBits.injective heq
       hpadDiff.elim (fun h1 => h1 (congrArg (fun x => x.2.1) hpair))
         (fun h2 => h2 (congrArg (fun x => x.2.2) hpair))
-    simp only [findNodeHashCollisionPair, hfind, isCollision_eq_true_iff]
+    simp only [findNodeHashCollisionPair, hfind, hctrlEq, isCollision_eq_true_iff]
     exact ⟨trivial, trivial, hinNe, hhashEq⟩
 
 /-- **Concrete CRHF reduction bound for VIDPF tree consistency:** for every adversary `A` and
@@ -456,13 +476,17 @@ section MasticValidity
 
 variable {F : Type} [Ring F] {κ n inputLen numMul ν : ℕ}
 
-/-- Mastic report validity predicate for aggregation parameter `queries`: requires both
+/-- Information-theoretic level-`0` FLP validity plus additive parent-child weight-conservation
+predicate for `masticVDAF` on `queries`; this predicate does **not** enforce off-path pad
+consistency or single-active-path structure (full Mastic robustness is tracked in `#18410`).
+Specifically, it requires:
 1. the VIDPF-derived level-`0` weight vector `vidpfRootWeightShare false k₀ +
    vidpfRootWeightShare true k₁` satisfies the FLP validity circuit `flp.circuit.Valid`, and
 2. exact parent-child additive weight conservation holds at every ancestor edge along `queries`:
    for all `q ∈ queries` and `j < q.level` (with `k = j`, `k' = j + 1`),
    `E(child_false, k') + E(child_true, k') = E(q.path, k)`. -/
-@[expose] def masticValidReport (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+@[expose] def masticRootConservationValid (prg : VIDPFPRG κ)
+    (convert : BitString κ → (Fin inputLen → F))
     (flp : FLP F inputLen numMul)
     (queries : List (VIDPFQuery (n + 1)))
     (pubShare : MasticPublicShare F κ (n + 1) inputLen ν)
@@ -481,20 +505,19 @@ variable {F : Type} [Ring F] {κ n inputLen numMul ν : ℕ}
     vidpfEvalLevel prg convert false k₀ q.path k +
       vidpfEvalLevel prg convert true k₁ q.path k
 
-/-- **Single-active-path output validity corollary:** under `masticValidReport`, whenever
-off-path cancellation forces at least one child to evaluate to `0` at level `0` (`hroot`) and at
-every checked sibling pair along `queries` (`hsingle`), every queried output at every depth `0..n`
-is either `0` or equal to the FLP-valid level-`0` root weight `w`. (By
-`vidpf_offPath_zero_of_consistent`, off-path cancellation holds whenever one sibling has equal
-control bits and equal `outPad`s; ruling out two-active-sibling split-weight attacks requires
-4-XOR soundness of `H_node` beyond plain `CollisionResistant`.) -/
-theorem mastic_validReport_singleActivePath_outputs
+/-- **Conditional algebraic output step:** given `masticRootConservationValid` together with
+explicit off-path cancellation hypotheses forcing at least one child to evaluate to `0` at level `0`
+(`hroot`) and at every checked sibling pair along `queries` (`hsingle`), every queried output at
+every depth `0..n` is either `0` or equal to the FLP-valid level-`0` root weight `w`. This is a
+purely algebraic step — not an unqualified robustness theorem — since `hroot` and `hsingle` are
+supplied externally (full computational Mastic robustness is tracked in `#18410`). -/
+theorem mastic_outputs_of_rootConservation_and_singleActivePath
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (flp : FLP F inputLen numMul)
     (queries : List (VIDPFQuery (n + 1)))
     (pubShare : MasticPublicShare F κ (n + 1) inputLen ν)
     (inShares : Fin 2 → MasticInputShare F κ numMul)
-    (hvalid : masticValidReport prg convert flp queries pubShare inShares)
+    (hvalid : masticRootConservationValid prg convert flp queries pubShare inShares)
     (hroot :
       let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
         ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩
@@ -580,6 +603,69 @@ theorem mastic_validReport_singleActivePath_outputs
     · exact Or.inl hz
     · exact heq.symm ▸ ih (Nat.le_of_lt hm)
 
+/-- **Conditional closure-consistency output corollary:** wires `vidpf_closureQueries_offPath_zero`
+into `mastic_outputs_of_rootConservation_and_singleActivePath`. Under
+`masticRootConservationValid`, whenever same-control-bit `outPad` consistency holds across
+`vidpfClosureQueries queries` and at most one sibling is active (`ctrl₀ = ctrl₁` on at least one
+child) at level `0` and at every checked depth-`≥ 1` sibling pair, every queried output at depth
+`0..n` is either `0` or equal to the FLP-valid level-`0` root weight `w`. This remains a
+conditional corollary (not an unqualified robustness theorem): bridging `tagOk = true` to pad
+consistency and ruling out two-active-sibling splits via 4-XOR soundness of `H_node` are tracked
+under `#18410`. -/
+theorem mastic_outputs_of_rootConservation_and_closureConsistency
+    (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
+    (flp : FLP F inputLen numMul)
+    (queries : List (VIDPFQuery (n + 1)))
+    (pubShare : MasticPublicShare F κ (n + 1) inputLen ν)
+    (inShares : Fin 2 → MasticInputShare F κ numMul)
+    (hvalid : masticRootConservationValid prg convert flp queries pubShare inShares)
+    (hconsistent :
+      let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩
+      let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 1).vidpfSeed, pubShare.vidpfPub⟩
+      ∀ q ∈ vidpfClosureQueries queries,
+        (vidpfEvalNode prg false k₀ q.path q.level).ctrl =
+          (vidpfEvalNode prg true k₁ q.path q.level).ctrl →
+        prg.outPad (vidpfEvalNode prg false k₀ q.path q.level).seed =
+          prg.outPad (vidpfEvalNode prg true k₁ q.path q.level).seed)
+    (hrootCtrl :
+      let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩
+      let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 1).vidpfSeed, pubShare.vidpfPub⟩
+      (vidpfEvalNode prg false k₀ (fun _ => false) 0).ctrl =
+        (vidpfEvalNode prg true k₁ (fun _ => false) 0).ctrl ∨
+      (vidpfEvalNode prg false k₀ (fun _ => true) 0).ctrl =
+        (vidpfEvalNode prg true k₁ (fun _ => true) 0).ctrl)
+    (hsibCtrl :
+      let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩
+      let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+        ⟨(inShares 1).vidpfSeed, pubShare.vidpfPub⟩
+      ∀ q ∈ queries, ∀ j : Fin q.level.val,
+        let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
+        (vidpfEvalNode prg false k₀ (Function.update q.path k' false) k').ctrl =
+          (vidpfEvalNode prg true k₁ (Function.update q.path k' false) k').ctrl ∨
+        (vidpfEvalNode prg false k₀ (Function.update q.path k' true) k').ctrl =
+          (vidpfEvalNode prg true k₁ (Function.update q.path k' true) k').ctrl) :
+    let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+      ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩
+    let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν :=
+      ⟨(inShares 1).vidpfSeed, pubShare.vidpfPub⟩
+    let w := vidpfRootWeightShare prg convert false k₀ +
+      vidpfRootWeightShare prg convert true k₁
+    flp.circuit.Valid w ∧
+    ∀ q ∈ queries,
+      let out := vidpfEvalLevel prg convert false k₀ q.path q.level +
+        vidpfEvalLevel prg convert true k₁ q.path q.level
+      out = 0 ∨ out = w := by
+  obtain ⟨hroot, hsingle⟩ := vidpf_closureQueries_offPath_zero prg convert
+    ⟨(inShares 0).vidpfSeed, pubShare.vidpfPub⟩ ⟨(inShares 1).vidpfSeed, pubShare.vidpfPub⟩
+    rfl queries hconsistent hrootCtrl hsibCtrl
+  exact mastic_outputs_of_rootConservation_and_singleActivePath prg convert flp queries
+    pubShare inShares hvalid hroot hsingle
+
 end MasticValidity
 
 section MasticRobustness
@@ -587,21 +673,25 @@ section MasticRobustness
 variable {F Tag : Type} [Field F] [Fintype F] [DecidableEq F] [DecidableEq Tag]
 variable {κ n inputLen numMul ν : ℕ}
 
-/-- **Mastic (`VIDPF + FLP`) Malformed-Input Robustness (`VDAF.IsRobust`):**
-against any malicious client submitting arbitrary malformed `(pubShare, inShares)`:
-1. Honest aggregators never disagree (`disagreementGame` has success probability `0`).
-2. Whenever `masticValidReport` fails on `queries`:
+/-- **Information-theoretic level-`0` FLP + conservation robustness (`VDAF.IsRobust`):** proves
+`(masticVDAF ...).IsRobust (masticRootConservationValid prg convert flp) flp.soundnessError`
+unconditionally in `nodeHash` and `proofHash` (without consuming `tagOk = true`; does not enforce
+off-path pad consistency or single-active-path structure — full Mastic robustness is tracked in
+`#18410`). Against any malformed `(pubShare, inShares)`:
+1. Honest aggregators never disagree (`disagreementGame` has success probability
+   `0 ≤ flp.soundnessError`).
+2. Whenever `masticRootConservationValid` fails on `queries`:
    - if parent-child additive weight conservation fails on any queried ancestor edge, preparation
      rejects deterministically with acceptance probability `0 ≤ flp.soundnessError`;
    - if parent-child conservation holds and the level-`0` root weight violates `flp.circuit.Valid`,
      the probability over uniform `r ←$ flp.Challenge` that either honest aggregator accepts is at
      most `flp.soundnessError` (`(2 * numMul) / (|F| - numMul)`). -/
-theorem mastic_robustness_le
+theorem mastic_rootConservation_robustness_le
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
     (flp : FLP F inputLen numMul) :
     (masticVDAF (n := n) prg convert nodeHash proofHash flp).IsRobust
-      (masticValidReport prg convert flp) flp.soundnessError where
+      (masticRootConservationValid prg convert flp) flp.soundnessError where
   disagreement_le := by
     intro queries _ pub inShares
     have hconst : ∀ r : flp.Challenge,
@@ -640,19 +730,9 @@ theorem mastic_robustness_le
           inShares = PMF.pure false := by
         simp only [VDAF.invalidAcceptGame, pmf_norm, hpoint, hgate, Bool.false_and, PMF.bind_const]
       simp only [hgame, Game.succProbability_pure_false, zero_le]
-    · have hconsProp :
-          ∀ q ∈ queries, ∀ j : Fin q.level.val,
-            let k : Fin (n + 1) := ⟨j.val, Nat.lt_trans j.isLt q.level.isLt⟩
-            let k' : Fin (n + 1) := ⟨j.val + 1, Nat.lt_of_le_of_lt j.isLt q.level.isLt⟩
-            (vidpfEvalLevel prg convert false k₀ (Function.update q.path k' false) k' +
-              vidpfEvalLevel prg convert true k₁ (Function.update q.path k' false) k') +
-            (vidpfEvalLevel prg convert false k₀ (Function.update q.path k' true) k' +
-              vidpfEvalLevel prg convert true k₁ (Function.update q.path k' true) k') =
-            vidpfEvalLevel prg convert false k₀ q.path k +
-              vidpfEvalLevel prg convert true k₁ q.path k := by
-        have hconsTrue : consOk = true := (Bool.and_eq_true _ _ |>.mp hgate).2
-        exact (vidpf_conservationShare_eq_iff prg convert k₀ k₁ queries).mp
-          (of_decide_eq_true hconsTrue)
+    · have hconsProp :=
+        (vidpf_conservationShare_eq_iff prg convert k₀ k₁ queries).mp
+          (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hgate).2)
       have hwInvalid : ¬ flp.circuit.Valid w := fun hw => hinvalid ⟨hw, hconsProp⟩
       have hgame : (masticVDAF prg convert nodeHash proofHash flp).invalidAcceptGame queries () pub
           inShares = flp.verifyGame w π := by
@@ -680,42 +760,43 @@ block probability-`1` acceptance of FLP-invalid outputs at depth `k ≥ 1`. -/
       else
         .reject }
 
-/-- **Checked Negative Attack Witness (Attack 1 — Unchecked Higher-Level `outCW`):**
-for any depth `n + 2 ≥ 2`, any query list containing a query `qStar` at depth `≥ 1`, and any
-FLP-valid weight `wOk` paired with an FLP-invalid weight `wBad`, honest VIDPF keys generated with
-per-level payload `β 0 = wOk` and `β k = wBad` (`k ≥ 1`) plus an honest FLP proof for `wOk`:
-1. violate `masticValidReport`;
-2. reconstruct the FLP-invalid weight `wBad` at `qStar`;
+/-- **Defensive ablation witness (unchecked higher-level `outCW`):**
+for any depth `n + 1`, any query list containing a query `qStar` at depth `≥ 1`, and any
+FLP-valid level-`0` weight `wOk` paired with a distinct higher-level weight `wBad ≠ wOk`, honest
+VIDPF keys generated with per-level payload `β 0 = wOk` and `β k = wBad` (`k ≥ 1`) plus an honest
+FLP proof for `wOk`:
+1. violate `masticRootConservationValid`;
+2. reconstruct `wBad` at `qStar`;
 3. are accepted by `level0OnlyMasticVDAF` with exact probability `1` (zero hash collisions, even
    when `vidpfTreeTag` checks `vidpfClosureQueries`); and
 4. are rejected deterministically by `masticVDAF` (acceptance probability `0`). -/
-theorem level0OnlyMastic_attack1_accept_prob_one
+theorem level0OnlyMastic_higherLevel_invalid_accept_prob_one
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
     (nodeHash : VIDPFNodeHash κ ν) (proofHash : List (BitString ν) → Tag)
     (flp : FLP F inputLen numMul)
-    (queries : List (VIDPFQuery (n + 2)))
-    (qStar : VIDPFQuery (n + 2)) (hqMem : qStar ∈ queries) (hqLvl : 1 ≤ qStar.level.val)
+    (queries : List (VIDPFQuery (n + 1)))
+    (qStar : VIDPFQuery (n + 1)) (hqMem : qStar ∈ queries) (hqLvl : 1 ≤ qStar.level.val)
     (wOk wBad : Fin inputLen → F)
-    (hOk : flp.circuit.Valid wOk) (hBad : ¬ flp.circuit.Valid wBad) :
-    ∃ (pub : MasticPublicShare F κ (n + 2) inputLen ν)
+    (hOk : flp.circuit.Valid wOk) (hne : wBad ≠ wOk) :
+    ∃ (pub : MasticPublicShare F κ (n + 1) inputLen ν)
       (inShares : Fin 2 → MasticInputShare F κ numMul),
-      let k₀ : VIDPFKey κ (n + 2) (Fin inputLen → F) ν := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
-      let k₁ : VIDPFKey κ (n + 2) (Fin inputLen → F) ν := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
-      ¬ masticValidReport prg convert flp queries pub inShares ∧
+      let k₀ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
+      let k₁ : VIDPFKey κ (n + 1) (Fin inputLen → F) ν := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
+      ¬ masticRootConservationValid prg convert flp queries pub inShares ∧
       vidpfEvalLevel prg convert false k₀ qStar.path qStar.level +
         vidpfEvalLevel prg convert true k₁ qStar.path qStar.level = wBad ∧
       Game.succProbability
-        ((level0OnlyMasticVDAF (n := n + 1) prg convert nodeHash proofHash flp).invalidAcceptGame
+        ((level0OnlyMasticVDAF (n := n) prg convert nodeHash proofHash flp).invalidAcceptGame
           queries () pub inShares) = 1 ∧
       Game.succProbability
-        ((masticVDAF (n := n + 1) prg convert nodeHash proofHash flp).invalidAcceptGame
+        ((masticVDAF (n := n) prg convert nodeHash proofHash flp).invalidAcceptGame
           queries () pub inShares) = 0 := by
-  let β : Fin (n + 2) → (Fin inputLen → F) := fun i => if i.val = 0 then wOk else wBad
+  let β : Fin (n + 1) → (Fin inputLen → F) := fun i => if i.val = 0 then wOk else wBad
   let gen := vidpfGenOfSeeds prg convert nodeHash 0 0 qStar.path β
   obtain ⟨π, hπ⟩ := PMF.support_nonempty (ProbComp.eval (flp.prove wOk))
-  let pub : MasticPublicShare F κ (n + 2) inputLen ν := ⟨gen.1.pub⟩
+  let pub : MasticPublicShare F κ (n + 1) inputLen ν := ⟨gen.1.pub⟩
   let inShares : Fin 2 → MasticInputShare F κ numMul := fun j => ⟨0, if j = 0 then 0 else π⟩
-  have heval (x : Fin (n + 2) → Bool) (lvl : Fin (n + 2)) :
+  have heval (x : Fin (n + 1) → Bool) (lvl : Fin (n + 1)) :
       vidpfEvalLevel prg convert false ⟨0, pub.vidpfPub⟩ x lvl +
         vidpfEvalLevel prg convert true ⟨0, pub.vidpfPub⟩ x lvl =
         pointFn (vidpfPrefixBits qStar.path lvl) (β lvl) (vidpfPrefixBits x lvl) :=
@@ -729,9 +810,9 @@ theorem level0OnlyMastic_attack1_accept_prob_one
       vidpfTreeTag prg nodeHash proofHash true ⟨0, pub.vidpfPub⟩ (vidpfClosureQueries queries) :=
     of_decide_eq_true (vidpf_verify_honest prg convert nodeHash proofHash 0 0 qStar.path β
       (vidpfClosureQueries queries))
-  have hinvalid : ¬ masticValidReport prg convert flp queries pub inShares := by
+  have hinvalid : ¬ masticRootConservationValid prg convert flp queries pub inShares := by
     intro hvalid
-    let k1 : Fin (n + 2) := ⟨1, Nat.lt_of_le_of_lt hqLvl qStar.level.isLt⟩
+    let k1 : Fin (n + 1) := ⟨1, Nat.lt_of_le_of_lt hqLvl qStar.level.isLt⟩
     have hcons := hvalid.2 qStar hqMem ⟨0, hqLvl⟩
     dsimp only [inShares] at hcons
     rw [heval, heval, heval, pointFn_self] at hcons
@@ -744,8 +825,8 @@ theorem level0OnlyMastic_attack1_accept_prob_one
     dsimp only [k1] at hiff
     simp only [β, Nat.zero_add, Nat.one_ne_zero, ↓reduceIte, pointFn, hiff] at hcons
     cases hqb : qStar.path k1 <;>
-      exact hBad ((by simpa only [k1, hqb, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
-        add_zero, zero_add] using hcons : wBad = wOk) ▸ hOk)
+      exact hne (by simpa only [k1, hqb, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+        add_zero, zero_add] using hcons)
   have hconsNe : vidpfConservationShare prg convert false ⟨0, pub.vidpfPub⟩ queries ≠
       vidpfConservationShare prg convert true ⟨0, pub.vidpfPub⟩ queries := fun hc =>
     hinvalid ⟨hwOk.symm ▸ hOk,
@@ -788,9 +869,10 @@ private example {hProof : List Bool → List Bool → List Bool}
     (fun n k m hk => by simp [hk]; omega)
     (fun _ _ _ => pure ⟨[], [], [], []⟩) (by realize_ppt)
 
-/-- Concrete non-vacuity witness for `masticVDAF`, `mastic_correct`, `mastic_robustness_le`, and
-`level0OnlyMastic_attack1_accept_prob_one` on `ZMod 17` (`prio3CountCircuit`, `numMul = 1`, depth
-`2`, soundness error `2 / 16 = 1 / 8 < 1`, exhibiting Attack 1 with `wOk = 1` and `wBad = 2`). -/
+/-- Concrete non-vacuity witness for `masticVDAF`, `mastic_correct`,
+`mastic_rootConservation_robustness_le`, and `level0OnlyMastic_higherLevel_invalid_accept_prob_one`
+on `ZMod 17` (`prio3CountCircuit`, `numMul = 1`, depth `2`, soundness error `2 / 16 = 1 / 8 < 1`,
+exhibiting higher-level `outCW` tampering with `wOk = 1` and `wBad = 2`). -/
 private example (prg : VIDPFPRG 2) (convert : BitString 2 → (Fin 1 → ZMod 17))
     (nodeHash : VIDPFNodeHash 2 2) (proofHash : List (BitString 2) → BitString 2) :
     let flp : FLP (ZMod 17) 1 1 :=
@@ -802,13 +884,13 @@ private example (prg : VIDPFPRG 2) (convert : BitString 2 → (Fin 1 → ZMod 17
     (masticVDAF (n := 1) prg convert nodeHash proofHash flp).IsCorrect
       (fun _ m => flp.circuit.Valid m.weight) masticAggFn ∧
     (masticVDAF (n := 1) prg convert nodeHash proofHash flp).IsRobust
-      (masticValidReport prg convert flp) flp.soundnessError ∧
+      (masticRootConservationValid prg convert flp) flp.soundnessError ∧
     (flp.soundnessError : ℝ) < 1 ∧
     ∃ (pub : MasticPublicShare (ZMod 17) 2 2 1 2)
       (inShares : Fin 2 → MasticInputShare (ZMod 17) 2 1),
       let k₀ : VIDPFKey 2 2 (Fin 1 → ZMod 17) 2 := ⟨(inShares 0).vidpfSeed, pub.vidpfPub⟩
       let k₁ : VIDPFKey 2 2 (Fin 1 → ZMod 17) 2 := ⟨(inShares 1).vidpfSeed, pub.vidpfPub⟩
-      ¬ masticValidReport prg convert flp [qStar] pub inShares ∧
+      ¬ masticRootConservationValid prg convert flp [qStar] pub inShares ∧
       vidpfEvalLevel prg convert false k₀ qStar.path qStar.level +
         vidpfEvalLevel prg convert true k₁ qStar.path qStar.level = (fun _ => (2 : ZMod 17)) ∧
       Game.succProbability
@@ -821,22 +903,20 @@ private example (prg : VIDPFPRG 2) (convert : BitString 2 → (Fin 1 → ZMod 17
     { circuit := prio3CountCircuit (ZMod 17)
       pts := Fin.cases 0 (fun _ => 1)
       pts_injective := by decide }
-  have h2 : ¬ ((2 : ZMod 17) = 0 ∨ (2 : ZMod 17) = 1) := by decide
+  have h21 : (2 : ZMod 17) ≠ 1 := by decide
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   have hOk : flp.circuit.Valid (fun _ => (1 : ZMod 17)) :=
     (prio3CountCircuit_valid_iff _).mpr (Or.inr rfl)
-  have hBad : ¬ flp.circuit.Valid (fun _ => (2 : ZMod 17)) := by
-    dsimp only [flp]
-    rw [prio3CountCircuit_valid_iff]
-    exact h2
+  have hne : (fun _ : Fin 1 => (2 : ZMod 17)) ≠ (fun _ => 1) :=
+    fun h => h21 (congrFun h 0)
   have hlt : (flp.soundnessError : ℝ) < 1 := by
     rw [FLP.coe_soundnessError, ZMod.card 17]
     norm_num
   exact ⟨mastic_correct prg convert nodeHash proofHash flp,
-    mastic_robustness_le prg convert nodeHash proofHash flp,
+    mastic_rootConservation_robustness_le prg convert nodeHash proofHash flp,
     hlt,
-    level0OnlyMastic_attack1_accept_prob_one (n := 0) prg convert nodeHash proofHash flp
+    level0OnlyMastic_higherLevel_invalid_accept_prob_one (n := 1) prg convert nodeHash proofHash flp
       [⟨1, ![true, true]⟩] ⟨1, ![true, true]⟩ List.mem_cons_self (le_refl 1)
-      (fun _ => 1) (fun _ => 2) hOk hBad⟩
+      (fun _ => 1) (fun _ => 2) hOk hne⟩
 
 end Cslib.Crypto.Protocols.DAP
