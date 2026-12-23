@@ -128,14 +128,6 @@ theorem mem_no_promiseLazyProblem {β : List Bool → List Bool → ℕ} {L H : 
         3 * acceptCount (fun p => !promiseLazyVerifier β L H p) x (L (x.length + 1)) :=
   Iff.rfl
 
-private theorem acceptCount_congr_of_length {V W : List Bool × List Bool → Bool} {a b : List Bool}
-    {n : ℕ} (h : ∀ w : List Bool, w.length = n → V (a, w) = W (b, w)) :
-    acceptCount V a n = acceptCount W b n := by
-  simp only [acceptCount]
-  congr 1
-  ext w
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, h (List.ofFn w) List.length_ofFn]
-
 private theorem acceptCount_const_eq {V : List Bool × List Bool → Bool} {a : List Bool} {n : ℕ}
     {b : Bool} (h : ∀ w : List Bool, w.length = n → V (a, w) = b) :
     acceptCount V a n = if b then 2 ^ n else 0 := by
