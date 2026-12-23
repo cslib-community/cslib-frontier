@@ -456,72 +456,74 @@ paired with independent uniform internal masks `(z₀, z₁)`. -/
       ∑ z : Fin 2 → F × F,
         if (fun e => domDepShape i ((xy e).1, (xy e).2, (z e).1, (z e).2)) = u then 1 else 0)
 
-/-- **Secret-independent component marginals of the DOM-dependent multiplier.** If the domain-0
-input-share marginal `(x₀, y₀)` equals `π₀` and the domain-1 input-share marginal
-`(x - x₀, y - y₀)` equals `π₁` (both independent of the secret `s`), then every component `i` of
-`domDepViewLaw input μ_in s` has the secret-independent marginal `domDepMarginal π₀ π₁ i`. -/
+/-- **Component marginals of the DOM-dependent multiplier.** For a secret `s` and an arbitrary
+input-share measure `μ_in s`, if the domain-0 input-share marginal `(x₀, y₀)` equals `π₀` and the
+domain-1 input-share marginal `(x - x₀, y - y₀)` equals `π₁`, then every component `i` of
+`domDepViewLaw input μ_in s` has marginal `domDepMarginal π₀ π₁ i`. -/
 theorem domDepViewLaw_marginal {S : Type*} (input : S → Fin 2 → F × F)
-    (μ_in : S → Measure (Fin 2 → F × F)) [∀ s, IsProbabilityMeasure (μ_in s)]
-    {π₀ π₁ : (Fin 2 → F × F) → ℝ}
-    (h₀ : ∀ s (h : (Fin 2 → F × F) → ℝ), ∑ xy, (μ_in s).real {xy} * h xy = ∑ xy, π₀ xy * h xy)
-    (h₁ : ∀ s (h : (Fin 2 → F × F) → ℝ),
+    (μ_in : S → Measure (Fin 2 → F × F)) (s : S) {π₀ π₁ : (Fin 2 → F × F) → ℝ}
+    (h₀ : ∀ h : (Fin 2 → F × F) → ℝ, ∑ xy, (μ_in s).real {xy} * h xy = ∑ xy, π₀ xy * h xy)
+    (h₁ : ∀ h : (Fin 2 → F × F) → ℝ,
       ∑ xy, (μ_in s).real {xy} *
         h (fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)) =
       ∑ xy, π₁ xy * h xy)
-    (s : S) (i : Fin 6) (h : (Fin 2 → F × F × F × F) → ℝ) :
+    (i : Fin 6) (h : (Fin 2 → F × F × F × F) → ℝ) :
     ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) =
       ∑ u, domDepMarginal π₀ π₁ i u * h u := by
   classical
-  let pack (xy z : Fin 2 → F × F) : Fin 2 → F × F × F × F :=
-    fun e => ((xy e).1, (xy e).2, (z e).1, (z e).2)
-  let dom1 (xy : Fin 2 → F × F) : Fin 2 → F × F :=
-    fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)
+  let V (p : (Fin 2 → F × F) × (Fin 2 → F × F)) : Fin 6 → Fin 2 → F × F × F × F :=
+    domDepView (input s) fun e => ((p.1 e).1, (p.1 e).2, (p.2 e).1, (p.2 e).2)
+  let inv (x : Fin 6 → Fin 2 → F × F × F × F) : (Fin 2 → F × F) × (Fin 2 → F × F) :=
+    (fun e => ((x 2 e).1, (x 0 e).1), fun e => ((x 0 e).2.1, (x 2 e).2.2.1))
+  let dom1 (xy : Fin 2 → F × F) := fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)
   let shape (xy z : Fin 2 → F × F) : Fin 2 → F × F × F × F :=
     fun e => domDepShape i ((xy e).1, (xy e).2, (z e).1, (z e).2)
   let H (xy : Fin 2 → F × F) : ℝ := (Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ * ∑ w, h (shape xy w)
-  have hreal (x : Fin 6 → Fin 2 → F × F × F × F) :
-      (domDepViewLaw input μ_in s).real {x} =
-        (Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ *
-          ∑ z, ∑ xy, if domDepView (input s) (pack xy z) = x then (μ_in s).real {xy} else 0 := by
+  have hinv : ∀ p, inv (V p) = p := fun ⟨_, _⟩ => rfl
+  have hreal (x : Fin 6 → Fin 2 → F × F × F × F) : (domDepViewLaw input μ_in s).real {x} =
+      if V (inv x) = x then (Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ * (μ_in s).real {(inv x).1}
+      else 0 := by
+    have hpre (z : Fin 2 → F × F) : (fun xy : Fin 2 → F × F =>
+        domDepView (input s) fun e => ((xy e).1, (xy e).2, (z e).1, (z e).2)) ⁻¹' {x} =
+          if z = (inv x).2 ∧ V (inv x) = x then {(inv x).1} else ∅ := by
+      ext xy
+      split_ifs with hxz
+      · exact ⟨fun (hEq : V (xy, z) = x) => congrArg (fun y => (inv y).1) hEq,
+          fun (hEq : xy = (inv x).1) =>
+            (congrArg V (Prod.ext (x := (xy, z)) hEq hxz.1)).trans hxz.2⟩
+      · exact ⟨fun (hEq : V (xy, z) = x) =>
+          hxz ⟨congrArg (fun y => (inv y).2) hEq, (congrArg (V ∘ inv) hEq).symm.trans hEq⟩,
+          False.elim⟩
     simp only [measureReal_def, domDepViewLaw, FunLike.coe_sum, Finset.sum_apply, smul_apply,
-      smul_eq_mul]
-    rw [ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (by simp) (measure_ne_top _ _), mul_sum]
-    refine sum_congr rfl fun z _ => ?_
-    rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      Measure.map_apply (measurable_of_finite _) (measurableSet_singleton x), ← measureReal_def]
-    have hpre : (fun xy => domDepView (input s) (pack xy z)) ⁻¹' {x} =
-        ((univ.filter fun xy => domDepView (input s) (pack xy z) = x) : Set (Fin 2 → F × F)) := by
-      ext xy; simp
-    exact congrArg _ (by rw [hpre, ← sum_measureReal_singleton, sum_filter]; rfl)
+      smul_eq_mul, Measure.map_apply (measurable_of_finite _) (measurableSet_singleton _), hpre,
+      apply_ite (μ_in s), measure_empty, mul_ite, mul_zero, ite_and, sum_ite_eq', mem_univ,
+      ↓reduceIte]
+    split_ifs <;> simp only [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      ENNReal.toReal_zero]
   have hinner (xy : Fin 2 → F × F) :
-      ∑ z, h (domDepView (input s) (pack xy z) i) =
-        ∑ w, h (shape (if i.val % 2 = 0 then xy else dom1 xy) w) := by
+      ∑ z, h (V (xy, z) i) = ∑ w, h (shape (if i.val % 2 = 0 then xy else dom1 xy) w) := by
     let φ := Equiv.piCongrRight fun e => domDepMaskEquiv₁ (input s e) (xy e) i
     refine (sum_congr rfl fun z _ => congrArg h <| funext fun e => ?_).trans
       (φ.sum_comp fun w => h (shape (if i.val % 2 = 0 then xy else dom1 xy) w))
+    dsimp only [V]
     rw [domDepView, domDepView₁_eq_domDepShape]
     split_ifs <;> rfl
-  have hlhs : ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) =
-      ∑ xy, (μ_in s).real {xy} *
-        ((Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ * ∑ z, h (domDepView (input s) (pack xy z) i)) := by
-    simp_rw [hreal, mul_sum, sum_mul, mul_assoc]
-    rw [sum_comm]
-    conv_lhs => arg 2; ext z; rw [sum_comm]
-    rw [sum_comm]
-    exact sum_congr rfl fun xy _ => sum_congr rfl fun z _ => by simp [mul_left_comm]
-  have hrhs : ∑ u, domDepMarginal π₀ π₁ i u * h u =
-      ∑ xy, (if i.val % 2 = 0 then π₀ xy else π₁ xy) * H xy := by
-    simp only [domDepMarginal, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun xy _ => ?_
-    conv_lhs => arg 2; ext u; rw [mul_assoc]
-    rw [← mul_sum]
-    exact congrArg _ (sum_marginal_mul (shape xy) h)
-  rw [hlhs, hrhs]
-  simp_rw [hinner]
-  split_ifs with heven
-  · exact h₀ s H
-  · exact h₁ s H
+  rw [← sum_subset (subset_univ (univ.image V)) fun x _ hx => by
+    have hne : V (inv x) ≠ x := fun hEq => hx (mem_image.mpr ⟨inv x, mem_univ _, hEq⟩)
+    simp only [hreal, hne, ↓reduceIte, zero_mul]]
+  rw [sum_image fun _ _ _ _ hEq => Function.LeftInverse.injective hinv hEq, Fintype.sum_prod_type]
+  trans ∑ xy, (μ_in s).real {xy} * H (if i.val % 2 = 0 then xy else dom1 xy)
+  · refine sum_congr rfl fun xy _ => ?_
+    simp only [hreal, hinv, ↓reduceIte, mul_assoc, ← mul_sum, hinner, H]
+    rw [mul_left_comm]
+  · trans ∑ xy, (if i.val % 2 = 0 then π₀ xy else π₁ xy) * H xy
+    · split_ifs with heven
+      · exact h₀ H
+      · exact h₁ H
+    · simp only [domDepMarginal, sum_mul]
+      rw [sum_comm]
+      refine sum_congr rfl fun xy _ => ?_
+      rw [sum_congr rfl fun u _ => mul_assoc _ _ _, ← mul_sum, sum_marginal_mul (shape xy) h]
 
 /-- **DOM-dependent multiplier traces are pairwise close for aligned input sharings.** A trace
 records two consecutive evaluations of the optimized DOM-dependent multiplier over the finite
@@ -562,7 +564,8 @@ theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
     by_cases hx : domDepViewLaw input μ_in s {x} = 0
     · simp [hx]
     have hpos (i : Fin 6) : π i (x i) ≠ 0 := by
-      have hm := domDepViewLaw_marginal input μ_in h₀ h₁ s i (fun u => if u = x i then 1 else 0)
+      have hm := domDepViewLaw_marginal input μ_in s (h₀ s) (h₁ s) i
+        (fun u => if u = x i then 1 else 0)
       simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true] at hm
       have hgt : 0 < (domDepViewLaw input μ_in s).real {x} :=
         ENNReal.toReal_pos hx (measure_ne_top _ _)
@@ -577,7 +580,8 @@ theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
   simp only [hmix]
   have : ∀ s, IsProbabilityMeasure (domDepViewLaw input μ_in s) := fun _ => inferInstance
   exact pairwiseClose_pi_gaussianMixture_components (U := fun _ => Fin 2 → F × F × F × F)
-    (domDepViewLaw input μ_in) π (domDepViewLaw_marginal input μ_in h₀ h₁) hσ hv
+    (domDepViewLaw input μ_in) π (fun s => domDepViewLaw_marginal input μ_in s (h₀ s) (h₁ s))
+    hσ hv
     (fun j i u => by
       have hmean (k : Fin d) : ∑ u', π i u' * ℓ' j i u' k = ∑ u', π i u' * ℓ j i u' k :=
         sum_congr rfl fun u' _ => by
@@ -750,8 +754,8 @@ private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
       (mul_nonneg (by positivity) (sum_nonneg fun z _ => by split_ifs <;> norm_num))
   have hπ1 : ∑ u', domDepMarginal π_in π_in i u' = 1 := by
     have := hprob 0
-    have hm := @domDepViewLaw_marginal F _ _ _ _ (Fin 2 → F) (fun x e => (x e, L (x e))) μ_in
-      hprob π_in π_in h₀ h₁ 0 i fun _ => 1
+    have hm := domDepViewLaw_marginal (fun x e => (x e, L (x e))) μ_in 0 (h₀ 0) (h₁ 0) i
+      fun _ => 1
     simp only [mul_one] at hm
     rw [← hm, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
   have h0 : 0 ≤ ∑ u', domDepMarginal π_in π_in i u' * ℓ j i u' :=
