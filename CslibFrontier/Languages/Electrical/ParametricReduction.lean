@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.ParametricNetlist
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.PermRange
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
@@ -244,15 +245,19 @@ variable (R : ReducedParamCert) (c : ParamNetlist)
 @[expose] def keptRows : List (List SymPoly) :=
   (R.rows.take R.k).map fun i => R.cols.map (c.pencilEntry i)
 
+/-- The base entry `P` minus kept row `i` of `B` times column `j` of the sparse rational matrix `Y`,
+in normal form; zero entries of `Y` are skipped. -/
+@[expose] def rowUpdate (P : SymPoly) (i : ℕ) (Y : List (List (ℕ × ℚ))) (j : ℕ) : SymPoly :=
+  normalize (P ++ (List.range (R.r c)).flatMap fun a =>
+    let y := -sparseGet (Y.getD a []) j
+    if y = 0 then [] else scale y (entry (R.keptRows c) i (R.k + a)))
+
 /-- **The Schur complement** `A - B X`, by rows. -/
 @[expose] def schurRows : List (List SymPoly) :=
   (List.range R.k).map fun i => (List.range R.k).map (schurEntry i)
 where
   /-- Entry `(i, j)` of the Schur complement `A - B X`. -/
-  schurEntry (i j : ℕ) : SymPoly :=
-    normalize (entry (R.keptRows c) i j ++ (List.range (R.r c)).flatMap fun a =>
-      let x := -sparseGet (R.X.getD a []) j
-      if x = 0 then [] else scale x (entry (R.keptRows c) i (R.k + a)))
+  schurEntry (i j : ℕ) : SymPoly := R.rowUpdate c (entry (R.keptRows c) i j) i R.X j
 
 /-- **The numerator** from input `q` to probe `o`: entry `(o, q)` of
 `(H₁ - H₂ X) adj (G₁ - B W) + (H₂ W) den`, with the probe rows `H`, in normal form
@@ -266,10 +271,7 @@ where
 where
   /-- Entry `(i, q)` of the reduced input matrix `G₁ - B W`. -/
   inEntry (i q : ℕ) : SymPoly :=
-    normalize (const ((c.netlist.gRows.getD (R.rows.getD i 0) []).getD q 0) ++
-      (List.range (R.r c)).flatMap fun a =>
-        let w := -sparseGet (R.W.getD a []) q
-        if w = 0 then [] else scale w (entry (R.keptRows c) i (R.k + a)))
+    R.rowUpdate c (const ((c.netlist.gRows.getD (R.rows.getD i 0) []).getD q 0)) i R.W q
   /-- Entry `(o, j)` of the reduced output matrix `H₁ - H₂ X`, for rational rows `H`. -/
   outCoeff (H : List (List ℚ)) (o j : ℕ) : ℚ :=
     (H.getD o []).getD (R.cols.getD j 0) 0 - ((List.range (R.r c)).map fun a =>
@@ -339,10 +341,10 @@ private theorem spec (h : R.check c = true) : Spec R c := by
 /-- A list of distinct indices below `N`, of length `N`, lists a permutation of `Fin N`. -/
 private theorem exists_perm {N : ℕ} {l : List ℕ} (hl : l.length = N) (hlt : ∀ x ∈ l, x < N)
     (hnd : l.Nodup) : ∃ σ : Fin N ≃ Fin N, ∀ i, (σ i : ℕ) = l.getD i 0 := by
-  let f : Fin N → Fin N := fun i => ⟨l.getD i 0, hlt _ (List.getD_mem 0 (hl ▸ i.is_lt))⟩
-  have hf : Function.Injective f := fun i j hij => Fin.ext
-    (List.getD_inj_of_nodup hnd 0 (hl ▸ i.is_lt) (hl ▸ j.is_lt) (congrArg Fin.val hij))
-  exact ⟨Equiv.ofBijective f ⟨hf, Finite.surjective_of_injective hf⟩, fun _ => rfl⟩
+  have hp : l.Perm (List.range N) :=
+    (hnd.subperm fun x hx => List.mem_range.2 (hlt x hx)).perm_of_length_le (by simp [hl])
+  exact ⟨hp.finEquiv hl, fun i => by
+    rw [List.Perm.coe_finEquiv, List.getD_eq_getElem _ _ (hl ▸ i.is_lt)]⟩
 
 /-- An entry of a constant row of the pencil is `-F` at `p = 0`. -/
 private theorem eval_pencilEntry_const {K : Type*} [CommRing K] [Algebra ℚ K] (v : ℕ → K)
@@ -440,6 +442,21 @@ private theorem perm_toBlocks₂₁ (hS : Spec R c) {σ τ : Fin c.netlist.size 
     (lt_cols hS _ (by omega)), getD_map_nil _ rfl,
     sparseGet_loCols _ _ j.is_lt, sparseGet_elimRows hS a.is_lt (by omega), map_neg]
 
+private theorem eval_rowUpdate (hS : Spec R c) {σ τ : Fin c.netlist.size ≃ Fin c.netlist.size}
+    (hσ : ∀ i, (σ i : ℕ) = R.rows.getD i 0) (hτ : ∀ i, (τ i : ℕ) = R.cols.getD i 0)
+    (P : SymPoly) (Y : List (List (ℕ × ℚ))) {m : ℕ} (i : Fin R.k) (j : Fin m) :
+    eval v (R.rowUpdate c P i Y j) = eval v P -
+      ((perm v (hkr hS) σ τ).toBlocks₁₂ * (ofSparse (R.r c) m Y).map (algebraMap ℚ K)) i j := by
+  have hN := hkr hS
+  rw [rowUpdate, eval_normalize, eval_append, eval_flatMap, List.sum_map_range, Matrix.mul_apply,
+    sub_eq_add_neg, ← Finset.sum_neg_distrib]
+  congr 1
+  refine Finset.sum_congr rfl fun a _ => ?_
+  simp only [toBlocks₁₂, of_apply, submatrix_apply, map_apply, ofSparse_apply, evalRows]
+  rw [eval_ite_scale, map_neg, neg_mul, perm_inl hN hσ, perm_inr hN hτ,
+    entry_keptRows hS i.is_lt (by omega),
+    entry_pencilRows (lt_rows hS _ (by omega)) (lt_cols hS _ (by omega)), mul_comm]
+
 private theorem perm_schur (hS : Spec R c) {σ τ : Fin c.netlist.size ≃ Fin c.netlist.size}
     (hσ : ∀ i, (σ i : ℕ) = R.rows.getD i 0) (hτ : ∀ i, (τ i : ℕ) = R.cols.getD i 0) :
     (perm v (hkr hS) σ τ).toBlocks₁₁ -
@@ -449,16 +466,11 @@ private theorem perm_schur (hS : Spec R c) {σ τ : Fin c.netlist.size ≃ Fin c
   ext i j
   have hE : entry (R.schurRows c) i j = schurRows.schurEntry R c i j := by
     simp [entry, schurRows, List.getD_eq_getElem?_getD, i.is_lt, j.is_lt]
-  simp only [Matrix.sub_apply, Matrix.mul_apply, toBlocks₁₁, toBlocks₁₂, of_apply,
-    submatrix_apply, map_apply, ofSparse_apply, evalRows]
-  rw [hE, schurRows.schurEntry, eval_normalize, eval_append, eval_flatMap, List.sum_map_range,
-    perm_inl (hkr hS) hσ, perm_inl (hkr hS) hτ, entry_keptRows hS i.is_lt (by omega),
-    entry_pencilRows (lt_rows hS _ (by omega)) (lt_cols hS _ (by omega)), sub_eq_add_neg,
-    ← Finset.sum_neg_distrib]
-  congr 1
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [eval_ite_scale, map_neg, neg_mul, perm_inr (hkr hS) hτ, entry_keptRows hS i.is_lt (by omega),
-    entry_pencilRows (lt_rows hS _ (by omega)) (lt_cols hS _ (by omega)), mul_comm]
+  rw [evalRows, of_apply, hE, schurRows.schurEntry, eval_rowUpdate v hS hσ hτ, Matrix.sub_apply,
+    entry_keptRows hS i.is_lt (by omega)]
+  simp only [toBlocks₁₁, of_apply, submatrix_apply, evalRows]
+  rw [perm_inl hN hσ, perm_inl hN hτ,
+    entry_pencilRows (lt_rows hS _ (by omega)) (lt_cols hS _ (by omega))]
 
 private theorem perm_inRows₂ (hS : Spec R c) {σ : Fin c.netlist.size ≃ Fin c.netlist.size}
     (hσ : ∀ i, (σ i : ℕ) = R.rows.getD i 0) :
@@ -478,16 +490,11 @@ private theorem perm_inEntry (hS : Spec R c) {σ τ : Fin c.netlist.size ≃ Fin
       (perm v (hkr hS) σ τ).toBlocks₁₂ * (ofSparse (R.r c) c.netlist.inputs R.W).map
         (algebraMap ℚ K) =
         of fun (i : Fin R.k) (q : Fin c.netlist.inputs) => eval v (numer.inEntry R c i q) := by
-  have hN := hkr hS
   ext i q
-  simp only [Matrix.sub_apply, Matrix.mul_apply, toRows₁_apply, toBlocks₁₂, of_apply,
-    submatrix_apply, map_apply, ofSparse_apply, evalRows, id, ofLists_apply, ofList_apply]
-  rw [numer.inEntry, eval_normalize, eval_append, eval_const, eval_flatMap, List.sum_map_range,
-    perm_inl (hkr hS) hσ, sub_eq_add_neg, ← Finset.sum_neg_distrib]
-  congr 1
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [eval_ite_scale, map_neg, neg_mul, perm_inr (hkr hS) hτ, entry_keptRows hS i.is_lt (by omega),
-    entry_pencilRows (lt_rows hS _ (by omega)) (lt_cols hS _ (by omega)), mul_comm]
+  rw [Matrix.sub_apply, of_apply, numer.inEntry, eval_rowUpdate v hS hσ hτ, eval_const,
+    toRows₁_apply, submatrix_apply, map_apply, ofLists_apply, ofList_apply,
+    perm_inl (hkr hS) hσ]
+  rfl
 
 private theorem perm_out (hS : Spec R c) {τ : Fin c.netlist.size ≃ Fin c.netlist.size}
     (hτ : ∀ i, (τ i : ℕ) = R.cols.getD i 0) (H : List (List ℚ)) (a : ℕ) :
