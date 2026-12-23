@@ -1253,31 +1253,32 @@ structure BoxSpec where
   nu j := (B.vars.getD j ⟨0, 0⟩).coord
 
 /-- On a cell `[lo, hi]`, the box point `t` read in the cell's normalized frame coordinates `τ`. -/
-theorem BoxSpec.cell_val {B : BoxSpec} {lo hi : ℕ → ℚ} (hlh : ∀ i < B.m, lo i < hi i)
-    {t : ℕ → ℝ} (hx : ∀ i, (lo i : ℝ) ≤ (if i < B.m then t i else 0) ∧
-      (if i < B.m then t i else 0) ≤ hi i) :
+theorem BoxSpec.cell_val {B : BoxSpec} {lo hi : ℕ → ℚ} {t : ℕ → ℝ}
+    (ht : ∀ i < B.m, (lo i : ℝ) ≤ t i ∧ t i ≤ hi i) :
     ∃ τ : ℕ → ℝ, (∀ i, 0 ≤ τ i ∧ τ i ≤ 1) ∧ ∀ P : ParPoly,
       (∀ s ∈ P, ∀ j ∈ s.vars, (B.frame lo hi).nu j < B.m) → ∀ z : ℂ,
       P.eval ((B.frame lo hi).val τ) z = P.eval (B.val t) z := by
-  set x : ℕ → ℝ := fun i => if i < B.m then t i else 0
-  refine ⟨fun i => if i < B.m then (x i - lo i) / (hi i - lo i) else 0, fun i => ?_, ?_⟩
+  refine ⟨fun i => if i < B.m then (t i - lo i) / (hi i - lo i) else 0, fun i => ?_, ?_⟩
   · by_cases hi' : i < B.m
-    · have hl : (lo i : ℝ) < hi i := by exact_mod_cast hlh i hi'
+    · obtain ⟨h₁, h₂⟩ := ht i hi'
       simp only [hi', ite_true]
-      constructor
-      · exact div_nonneg (by linarith [(hx i).1]) (by linarith)
-      · rw [div_le_one (by linarith)]; linarith [(hx i).2]
+      exact ⟨div_nonneg (by linarith) (by linarith),
+        div_le_one_of_le₀ (by linarith) (by linarith)⟩
     · simp [hi']
   · intro P hP z
     apply ParPoly.eval_congr
     intro s hs j hj
     have hj' := hP s hs j hj
     simp only [BoxSpec.frame] at hj'
-    have hl : (lo (B.vars.getD j ⟨0, 0⟩).coord : ℝ) < hi (B.vars.getD j ⟨0, 0⟩).coord := by
-      exact_mod_cast hlh _ hj'
-    simp only [Frame.val, BoxSpec.frame, BoxSpec.val, x, hj', ite_true]
+    simp only [Frame.val, BoxSpec.frame, BoxSpec.val, hj', ite_true]
+    -- on a coordinate where the cell is one point, `t` is that point
+    have key : ((hi (B.vars.getD j ⟨0, 0⟩).coord : ℝ) - lo (B.vars.getD j ⟨0, 0⟩).coord) *
+        ((t (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord) /
+          (hi (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord)) =
+        t (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord :=
+      mul_div_cancel_of_imp' fun h => by linarith [ht _ hj']
     push_cast
-    field_simp
+    rw [mul_assoc, key]
     ring
 
 /-- The variables of a `ParPoly` have nonnegative anchors and coordinates below `m`. -/
@@ -1371,8 +1372,8 @@ theorem boxCheck_sound {B : BoxSpec} {X Y : ParPoly} {γ u0 : ℚ} {W : List Wei
       · simp [hi, ht i hi]
       · simp [hi]
   simp only [cellCheck, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨⟨⟨hlh, hXc⟩, hYc⟩, hcov⟩, hpcs⟩ := hc
-  obtain ⟨τ, hτ, hval⟩ := B.cell_val (fun i hi => hlh i (List.mem_range.2 hi)) hx
+  obtain ⟨⟨⟨⟨-, hXc⟩, hYc⟩, hcov⟩, hpcs⟩ := hc
+  obtain ⟨τ, hτ, hval⟩ := B.cell_val (t := t) fun i hi => by simpa [hi] using hx i
   have hXc' := varsOk_spec hXc
   have hYc' := varsOk_spec hYc
   obtain ⟨pc, hpc, hu⟩ := exists_piece hcov hω

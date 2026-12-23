@@ -42,7 +42,7 @@ Signs and circles become gain inequalities between real polynomials:
   `|D|² / k₋² < |N₀|²` (`gainKinds`) exclude crossovers (`‖L‖ ≠ 1`) from the band
   (`norm_ne_one_of_partCheck`). Physically this concerns frequencies where the quotient is defined
   (`D (i ω) ≠ 0`; at a pole `D (i ω) = 0`, Lean's totalized division returns `0`).
-* **Gain margin.** For `L = K N₀ / (s D′)` with `0 < K ≤ k₊`, the kinds `Im L < 0`, `Im L > 0`,
+* **Gain margin.** For `L = K N₀ / (s D′)` with `0 ≤ K ≤ k₊`, the kinds `Im L < 0`, `Im L > 0`,
   `Re L > 0` (independent of `K`) and `k₊² g² |N₀|² < |s D′|²` (`gmKinds`) show that at every
   phase crossover of the band (`Im L = 0`, `Re L < 0`) the gain is `‖L‖ < 1 / g`
   (`norm_lt_of_partCheck_gmKinds`).
@@ -106,24 +106,18 @@ theorem exists_piece_on {u0 u1 : ℚ} {ps : List PieceCert} (h : coversOn u0 u1 
     {x : ℝ} (hx0 : (u0 : ℝ) ≤ x) (hx1 : x ≤ u1) : ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi :=
   exists_piece_until h ⟨hx0, by simpa using hx1⟩
 
-/-- The kind read when an index is out of range (never by an accepted check). -/
-@[expose] def Kind.dflt : Kind := ⟨[], [], 0, []⟩
-
 /-- The check of a cell `[lo, hi]`: the tagged pieces cover `[u₀, u₁]` and each passes `pieceOk`
-for its kind. The tables of each kind are computed once per cell. -/
+for its kind; a tag that names no kind is rejected. The tables of each kind are computed once per
+cell. -/
 @[expose] def partCell (B : BoxSpec) (Ks : List Kind) (u0 u1 : ℚ) (pcs : List TaggedPiece)
     (lo hi : ℕ → ℚ) : Bool :=
   let F := B.frame lo hi
-  (List.range B.m).all (fun i => decide (lo i < hi i)) &&
   coversOn u0 u1 (pcs.map TaggedPiece.piece) &&
-  let Ts := Ks.map fun K => cellTables F K.X K.Y B.m
-  pcs.all fun q =>
-    let K := Ks.getD q.kind .dflt
-    decide (q.kind < Ks.length) && decide (0 ≤ K.γ) &&
-      varsOk F B.m K.X && varsOk F B.m K.Y &&
-      weightsOk K.W q.piece.ref K.X K.Y &&
-      pieceOk B.m (Ts.getD q.kind (cellTables F Kind.dflt.X Kind.dflt.Y B.m))
-        K.γ K.W q.piece
+  let KTs := Ks.map fun K => (K, cellTables F K.X K.Y B.m)
+  pcs.all fun q => match KTs[q.kind]? with
+    | none => false
+    | some (K, T) => decide (0 ≤ K.γ) && varsOk F B.m K.X && varsOk F B.m K.Y &&
+      weightsOk K.W q.piece.ref K.X K.Y && pieceOk B.m T K.γ K.W q.piece
 
 /-- **The partitioned check of a box** on the band `ω² ∈ [u₀, u₁]`. -/
 @[expose] def partCheck (B : BoxSpec) (Ks : List Kind) (u0 u1 : ℚ)
@@ -142,22 +136,18 @@ theorem partCheck_sound {B : BoxSpec} {Ks : List Kind} {u0 u1 : ℚ}
       by_cases hi : i < B.m
       · simp [hi, ht i hi]
       · simp [hi]
-  simp only [partCell, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨hlh, hcov⟩, hpcs⟩ := hc
-  obtain ⟨τ, hτ, hval⟩ := B.cell_val (fun i hi => hlh i (List.mem_range.2 hi)) hx
+  simp only [partCell, Bool.and_eq_true, List.all_eq_true] at hc
+  obtain ⟨hcov, hpcs⟩ := hc
+  obtain ⟨τ, hτ, hval⟩ := B.cell_val (t := t) fun i hi => by simpa [hi] using hx i
   obtain ⟨p, hp, hu⟩ := exists_piece_on hcov h0 h1
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨⟨⟨⟨⟨hlen, hγ⟩, hXv⟩, hYv⟩, hw⟩, hok⟩ := hpcs q hq
-  set K := Ks.getD q.kind .dflt
-  have hK : K ∈ Ks := by
-    simp only [K, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, Option.getD_some]
-    exact List.getElem_mem hlen
-  have hT : (Ks.map fun K => cellTables (B.frame lo hi) K.X K.Y B.m).getD q.kind
-      (cellTables (B.frame lo hi) Kind.dflt.X Kind.dflt.Y B.m) =
-      cellTables (B.frame lo hi) K.X K.Y B.m := by
-    simp only [K, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hlen,
-      Option.map_some, Option.getD_some]
-  rw [hT] at hok
+  have hq := hpcs q hq
+  rw [List.getElem?_map] at hq
+  rcases hKq : Ks[q.kind]? with _ | K
+  · simp [hKq] at hq
+  have hK : K ∈ Ks := List.mem_of_getElem? hKq
+  simp only [hKq, Option.map_some, Bool.and_eq_true, decide_eq_true_eq] at hq
+  obtain ⟨⟨⟨⟨hγ, hXv⟩, hYv⟩, hw⟩, hok⟩ := hq
   have hX := varsOk_spec hXv
   have hY := varsOk_spec hYv
   simp only [weightsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hw
@@ -314,8 +304,8 @@ theorem norm_ne_one_of_partCheck {B : BoxSpec} {N0 D : ParPoly} {kmin kmax : ℚ
 
 /-! ### Gain margin -/
 
-/-- The kinds of a gain-margin check of `L = K N₀ / (s D′)` with `0 < K ≤ k₊`: `Im L < 0`,
-`Im L > 0`, `Re L > 0` and `k₊² g² |N₀|² < |s D′|²` (`|L| < 1 / g`). -/
+/-- The kinds of a gain-margin check of `L = K N₀ / (s D′)` with `0 ≤ K ≤ k₊`: `Im L < 0`,
+`Im L > 0`, `Re L > 0` (for `K > 0` and `ω > 0`) and `k₊² g² |N₀|² < |s D′|²` (`|L| < 1 / g`). -/
 @[expose] def gmKinds (N0 Dp : ParPoly) (kmax g : ℚ) (wE wJ wF wH : List Weights) :
     List Kind :=
   [⟨N0 ++ Dp, N0 ++ (ParPoly.const (-1)).mul Dp, 1, wE⟩,
@@ -323,10 +313,9 @@ theorem norm_ne_one_of_partCheck {B : BoxSpec} {N0 D : ParPoly} {kmin kmax : ℚ
     ⟨N0 ++ ParPoly.sVar.mul Dp, N0 ++ (ParPoly.const (-1)).mul (ParPoly.sVar.mul Dp), 1, wF⟩,
     ⟨ParPoly.sVar.mul Dp, N0, (kmax * g) ^ 2, wH⟩]
 
-/-- `L = K N₀ / (i ω D′)` as `K / ω` times a quarter turn of `N₀ / D′`. -/
-private theorem im_re_loop {n dp : ℂ} {K ω : ℝ} (hω : ω ≠ 0) :
-    ((K : ℂ) * n / ((ω : ℂ) * I * dp)).im = -(K / ω) * (n / dp).re ∧
-      ((K : ℂ) * n / ((ω : ℂ) * I * dp)).re = (K / ω) * (n / dp).im := by
+/-- `L = K N₀ / (i ω D′)` is `K / ω` times a quarter turn of `N₀ / D′`. -/
+private theorem im_loop {n dp : ℂ} {K ω : ℝ} (hω : ω ≠ 0) :
+    ((K : ℂ) * n / ((ω : ℂ) * I * dp)).im = -(K / ω) * (n / dp).re := by
   have e : (K : ℂ) * n / ((ω : ℂ) * I * dp) = ((K / ω : ℝ) : ℂ) * (-I * (n / dp)) := by
     by_cases hd : dp = 0
     · simp [hd]
@@ -337,16 +326,16 @@ private theorem im_re_loop {n dp : ℂ} {K ω : ℝ} (hω : ω ≠ 0) :
     simp [I_sq]
   rw [e]
   simp only [mul_re, mul_im, ofReal_re, ofReal_im, neg_re, neg_im, I_re, I_im]
-  constructor <;> ring
+  ring
 
 /-- **Gain margin over the box.** If the partitioned check with `gmKinds` passes on `[u₀, u₁]`,
-then at every box point, every gain `0 < K ≤ k₊` and every `ω > 0` of the band where
+then at every box point, every gain `0 ≤ K ≤ k₊` and every `ω` of the band, of either sign, where
 `L = K N₀ / (i ω D′)` is a negative real number, `‖L‖ < 1 / g`. -/
 theorem norm_lt_of_partCheck_gmKinds {B : BoxSpec} {N0 Dp : ParPoly} {kmax g : ℚ}
     {wE wJ wF wH : List Weights} {u0 u1 : ℚ} {tree : BoxTree (List TaggedPiece)}
     (h : partCheck B (gmKinds N0 Dp kmax g wE wJ wF wH) u0 u1 tree = true) (hg : 0 < g)
-    {t : ℕ → ℝ} (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (hω : 0 < ω)
-    (h0 : (u0 : ℝ) ≤ ω ^ 2) (h1 : ω ^ 2 ≤ u1) {K : ℝ} (hK : 0 < K ∧ K ≤ kmax)
+    {t : ℕ → ℝ} (ht : ∀ i < B.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ}
+    (h0 : (u0 : ℝ) ≤ ω ^ 2) (h1 : ω ^ 2 ≤ u1) {K : ℝ} (hK : 0 ≤ K ∧ K ≤ kmax)
     (him : ((K : ℂ) * N0.eval (B.val t) ((ω : ℂ) * I) /
       ((ω : ℂ) * I * Dp.eval (B.val t) ((ω : ℂ) * I))).im = 0)
     (hre : ((K : ℂ) * N0.eval (B.val t) ((ω : ℂ) * I) /
@@ -356,21 +345,29 @@ theorem norm_lt_of_partCheck_gmKinds {B : BoxSpec} {N0 Dp : ParPoly} {kmax g : �
   obtain ⟨Kd, hKd, hk⟩ := partCheck_sound h ht h0 h1
   set n := N0.eval (B.val t) ((ω : ℂ) * I) with hn_def
   set dp := Dp.eval (B.val t) ((ω : ℂ) * I) with hdp_def
-  obtain ⟨hI, hR⟩ := im_re_loop (K := K) (n := n) (dp := dp) hω.ne'
-  have hKω : 0 < K / ω := div_pos hK.1 hω
+  -- `L ≠ 0` rules out `ω = 0` and `K = 0`, so `Im L = 0` is `Re (n / dp) = 0`
+  have hω : ω ≠ 0 := by
+    rintro rfl
+    simp at hre
+  have hK0 : K ≠ 0 := by
+    rintro rfl
+    simp at hre
+  have hre0 : (n / dp).re = 0 := by
+    rw [im_loop hω] at him
+    exact (mul_eq_zero.1 him).resolve_left (neg_ne_zero.2 (div_ne_zero hK0 hω))
   simp only [gmKinds, List.mem_cons, List.not_mem_nil, or_false] at hKd
   rcases hKd with rfl | rfl | rfl | rfl
   · simp only [ParPoly.eval_append, ParPoly.eval_const_mul] at hk
     rw [← hn_def, ← hdp_def] at hk
     have := (re_div_gt_of_normSq_lt (a := -1) (n := n) (d := dp)
       (by push_cast at hk ⊢; ring_nf at hk ⊢; linarith)).2
-    nlinarith
+    linarith
   · simp only [ParPoly.eval_append, ParPoly.eval_const_mul] at hk
     rw [← hn_def, ← hdp_def] at hk
     have := (re_div_gt_of_normSq_lt (a := -1) (n := n) (d := -dp)
       (by push_cast at hk ⊢; ring_nf at hk ⊢; linarith)).2
     rw [div_neg, neg_re] at this
-    nlinarith
+    linarith
   · simp only [ParPoly.eval_append, ParPoly.eval_mul, ParPoly.eval_const,
       ParPoly.eval_sVar] at hk
     rw [← hn_def, ← hdp_def] at hk
@@ -387,12 +384,12 @@ theorem norm_lt_of_partCheck_gmKinds {B : BoxSpec} {N0 Dp : ParPoly} {kmax g : �
     rw [normSq_eq_norm_sq, normSq_eq_norm_sq] at hk
     have hKg : (K * g) ^ 2 ≤ ((kmax : ℝ) * g) ^ 2 := by
       have : K * g ≤ (kmax : ℝ) * g := mul_le_mul_of_nonneg_right hK.2 hgpos.le
-      exact pow_le_pow_left₀ (mul_nonneg hK.1.le hgpos.le) this 2
+      exact pow_le_pow_left₀ (mul_nonneg hK.1 hgpos.le) this 2
     have h2 : (K * g * ‖n‖) ^ 2 < ‖d‖ ^ 2 := by nlinarith [sq_nonneg ‖n‖]
     have h3 : K * g * ‖n‖ < ‖d‖ := lt_of_pow_lt_pow_left₀ 2 (norm_nonneg _) h2
     have hd : 0 < ‖d‖ :=
-      lt_of_le_of_lt (mul_nonneg (mul_nonneg hK.1.le hgpos.le) (norm_nonneg _)) h3
-    rw [norm_div, norm_mul, norm_real, Real.norm_of_nonneg hK.1.le, div_lt_iff₀ hd]
+      lt_of_le_of_lt (mul_nonneg (mul_nonneg hK.1 hgpos.le) (norm_nonneg _)) h3
+    rw [norm_div, norm_mul, norm_real, Real.norm_of_nonneg hK.1, div_lt_iff₀ hd]
     calc K * ‖n‖ = K * g * ‖n‖ / g := by field_simp
       _ < ‖d‖ / g := by gcongr
       _ = 1 / g * ‖d‖ := by ring

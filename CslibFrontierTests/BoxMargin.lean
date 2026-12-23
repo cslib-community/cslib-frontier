@@ -124,8 +124,8 @@ private example {t : ℕ → ℝ} (ht : ∀ i < box.m, 0 ≤ t i ∧ t i ≤ 1) 
   exact this
 
 /-- At every phase crossover with `ω² ≤ 4`, `‖L‖ < 1/2`: a gain margin above `2`. -/
-private example {t : ℕ → ℝ} (ht : ∀ i < box.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ} (hω : 0 < ω)
-    (h1 : ω ^ 2 ≤ 4) {K : ℝ} (hK : 0 < K ∧ K ≤ 1 / 2)
+private example {t : ℕ → ℝ} (ht : ∀ i < box.m, 0 ≤ t i ∧ t i ≤ 1) {ω : ℝ}
+    (h1 : ω ^ 2 ≤ 4) {K : ℝ} (hK : 0 ≤ K ∧ K ≤ 1 / 2)
     (him : ((K : ℂ) * N0.eval (box.val t) ((ω : ℂ) * I) /
       ((ω : ℂ) * I * Dp.eval (box.val t) ((ω : ℂ) * I))).im = 0)
     (hre : ((K : ℂ) * N0.eval (box.val t) ((ω : ℂ) * I) /
@@ -134,7 +134,7 @@ private example {t : ℕ → ℝ} (ht : ∀ i < box.m, 0 ≤ t i ∧ t i ≤ 1) 
       ((ω : ℂ) * I * Dp.eval (box.val t) ((ω : ℂ) * I))‖ < 1 / 2 := by
   have := norm_lt_of_partCheck_gmKinds (kmax := 1 / 2) (g := 2) (u0 := 0) (u1 := 4)
     (by decide +kernel : partCheck box (gmKinds N0 Dp (1 / 2) 2 wGME wGME wGMF wA) 0 4 treeGM
-      = true) (by norm_num) ht hω (by simp only [Rat.cast_zero]; positivity)
+      = true) (by norm_num) ht (by simp only [Rat.cast_zero]; positivity)
     (by push_cast; linarith)
     (by push_cast; exact hK) him hre
   norm_num at this ⊢
