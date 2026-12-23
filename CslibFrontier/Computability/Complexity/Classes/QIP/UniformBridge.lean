@@ -621,8 +621,8 @@ theorem acceptProb_toUnitaryProver (V : UniformInteractiveVerifier) (x : List Bo
     (V.toUnitaryProver x strategy).acceptProb = V.acceptProb x strategy := by
   have hfinal := stateAfter_toUnitaryProver V x strategy _ le_rfl
   dsimp only at hfinal
-  rw [List.take_of_length_le (by simp only [List.length_ofFn]; omega),
-    dite_eq_right (by omega)] at hfinal
+  rw [List.take_of_length_le (List.length_ofFn.trans_le (by omega)), dite_eq_right (by omega)]
+    at hfinal
   change reindexVec _ (V.toUnitaryProver x strategy).finalState =
     (V.interaction x.length strategy).run _ at hfinal
   unfold UnitaryProver.acceptProb acceptProb acceptProbVec
