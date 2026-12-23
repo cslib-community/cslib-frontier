@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.PrevIdx
+import CslibFrontier.Foundations.Data.Option
 
 /-!
 # Budgeted searches for the last match before a cutoff
@@ -39,6 +40,8 @@ block, given as a callback, from the last block downward while its budget lasts.
 @[expose] public section
 
 namespace Cslib
+
+variable {α : Type*}
 
 /-! ### Sound three-valued previous-index result -/
 
@@ -75,7 +78,7 @@ theorem sound_ofOption (x : Option ℕ) : Sound (ofOption x) x := by
 /-- Search a concatenation with a cutoff. Either the right part is pruned
 (the cutoff lies in the left part, or the predicate misses on the right),
 or a right miss gives the left part one less unit of fallback budget. -/
-theorem sound_pred_append {off budget k : ℕ} {l r : List ℕ} {P : ℕ → Bool}
+theorem sound_pred_append {off budget k : ℕ} {l r : List α} {P : α → Bool}
     {left right : PrevResult} {skipRight skipLeft : Prop}
     [Decidable skipRight] [Decidable skipLeft] {fallback : ℕ → PrevResult}
     (hlen : l.length = off) (hshort : k ≤ off → skipRight)
@@ -141,7 +144,7 @@ def replicatePrevLoop (n Ac lo hi qLo : ℕ)
 
 /-- The loop over blocks is sound when the search inside each block is sound and the blocks
 below `qLo` contain no match. -/
-theorem replicatePrevLoop_sound {n Ac lo hi qLo qBound : ℕ} {B : ℕ → List ℕ} {Q : ℕ → Bool}
+theorem replicatePrevLoop_sound {n Ac lo hi qLo qBound : ℕ} {B : ℕ → List α} {Q : α → Bool}
     (hLen : ∀ q, (B q).length = Ac)
     (hlow : ∀ q < qLo, ∀ x ∈ B q, Q x = false)
     {search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult}
@@ -201,7 +204,7 @@ def replicatePrevSearch (n m Ac lo hi : ℕ) (search : ℕ → ℕ → ℕ → �
 
 /-- The search over blocks is sound when each block's search is sound and every block `q < m`
 with a match has `[q * n, (q + 1) * n)` meeting `[lo, hi)`. -/
-theorem replicatePrevSearch_sound {n m Ac lo hi : ℕ} {B : ℕ → List ℕ} {Q : ℕ → Bool}
+theorem replicatePrevSearch_sound {n m Ac lo hi : ℕ} {B : ℕ → List α} {Q : α → Bool}
     (hLen : ∀ q, (B q).length = Ac)
     (hout : ∀ q < m, ∀ x ∈ B q, Q x = true → lo < (q + 1) * n ∧ q * n < hi)
     {search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult}
@@ -242,7 +245,7 @@ theorem replicatePrevSearch_sound {n m Ac lo hi : ℕ} {B : ℕ → List ℕ} {Q
   -- Clip the blocks at the support and at the cutoff.
   have clip : listPrevIdx? ((List.range m).flatMap B) Q k =
       listPrevIdx? ((List.range (min qHi ((k - 1) / Ac + 1))).flatMap B) Q k := by
-    refine Option.eq_of_exists_mem_ge_iff fun a => ?_
+    refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
     rw [exists_mem_listPrevIdx?_flatMap_range_iff, exists_mem_listPrevIdx?_flatMap_range_iff]
     refine exists_congr fun q => ⟨fun h => ⟨?_, h.2⟩, fun h => ⟨by omega, h.2⟩⟩
     obtain ⟨hqm, i, hi', _⟩ := h

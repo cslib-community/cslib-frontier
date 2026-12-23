@@ -169,8 +169,8 @@ def childSupportImage (D : Dag WireExpr SubstExpr F) (K : DagCache) (c lo hi : �
 
 omit [DagCodeFamilySums F] in
 /-- Every output of node `c` that carries an input wire in `[lo, hi)` lies in the image. -/
-theorem childSupportImage_spec {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEarlier)
-    {K : DagCache} (hK : K.Valid D) {c lo hi o u : ℕ} (hco : (D.code c).2[o]? = some u)
+theorem childSupportImage_spec {D : Dag WireExpr SubstExpr F} {K : DagCache} (hK : K.Valid D)
+    {c lo hi o u : ℕ} (hco : (D.code c).2[o]? = some u)
     (hun : u < D.inputs c) (hlo : lo ≤ u) (hhi : u < hi) :
     (D.childSupportImage K c lo hi).1 ≤ o ∧ o < (D.childSupportImage K c lo hi).2 := by
   have ho := (List.getElem?_eq_some_iff.mp hco).1
@@ -180,13 +180,13 @@ theorem childSupportImage_spec {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEa
     exact ⟨Nat.zero_le _, ho⟩
   · cases x with
     | wire n m f =>
-      rw [hD.code_eq hxc] at ho hco
+      rw [D.code_of_getElem? hxc (by simp [DagNode.children])] at ho hco
       simp only [DagNode.eval, List.length_map, List.length_range] at ho
       simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, WireExpr.wire_eq_eval,
         Option.some.injEq] at hco
       exact f.inputImage_spec ho (hco ▸ hlo) (hco ▸ hhi)
     | subst n m ρ =>
-      rw [hD.code_eq hxc] at ho hco
+      rw [D.code_of_getElem? hxc (by simp [DagNode.children])] at ho hco
       rw [D.inputs_of_getElem? hxc] at hun
       simp only [DagNode.eval, List.length_map, List.length_range] at ho
       simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, SubstExpr.subst_eq_eval,
@@ -215,7 +215,7 @@ theorem childSupportImage_evalPred {D : Dag WireExpr SubstExpr F} (hD : D.Childr
   rw [hco] at hP
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hP
   have hw := hsup w hP.1 hP.2
-  exact childSupportImage_spec hD hK hco (hP.1.trans_le hn) hw.1 hw.2
+  exact childSupportImage_spec hK hco (hP.1.trans_le hn) hw.1 hw.2
 
 /-- A node whose outputs are all gates has no output below its input count, so an output step
 through it with such a limit fails. -/
