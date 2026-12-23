@@ -421,7 +421,7 @@ private theorem witness_detStrategy_not_isCompetitive_one :
     DetStrategy.not_isCompetitive_one_of_ge_three (by omega) _ 100,
     DetStrategy.not_isCompetitive_one (by omega) _ 100⟩
 
-/-! ### 6. Concrete `RandStrategy` Witnesses and Yao-Minimax Lower Bound Instantiations -/
+/-! ### 6. Concrete `RandStrategy` and `BehavioralStrategy` Witnesses and Lower Bounds -/
 
 /-- Uniform distribution on `Fin 3` used to form the tight `(2 / 3, 1 / 3)` mixture of
 `firstFitPacker 5` and `splitPacker5` on `binPackingProblem 5`. -/
@@ -572,6 +572,8 @@ private noncomputable def coinFlipBehavioralPacker (C : ℕ) :
 example :
     ¬ (coinFlipBehavioralPacker (sylvesterCap 2)).IsCompetitive
         ((1 : ENNReal) / (1 : ENNReal)) (100 : ENNReal) ∧
+      ¬ (coinFlipBehavioralPacker 12).IsCompetitive
+        ((1 : ENNReal) / (1 : ENNReal)) (100 : ENNReal) ∧
       ¬ (coinFlipBehavioralPacker 3).IsCompetitive
         ((5 : ENNReal) / (4 : ENNReal)) (100 : ENNReal) ∧
       ¬ (coinFlipBehavioralPacker 3).IsCompetitive 1 (100 : ENNReal) ∧
@@ -590,6 +592,13 @@ example :
       simpa only [Nat.cast_one] using
         BehavioralStrategy.not_isCompetitive_of_lt_sylvester (k := 2) (by decide)
           (coinFlipBehavioralPacker (sylvesterCap 2)) hlt (c_add := 100) (by norm_num),
+    by
+      have hlt : sylvesterDen 2 * 1 < sylvesterNum 2 * 1 := by
+        rw [sylvesterNum_two, sylvesterDen_two]
+        omega
+      simpa only [Nat.cast_one] using
+        BehavioralStrategy.not_isCompetitive_sylvester_of_ge_cap (k := 2) (C := 12) (by decide)
+          (by decide) (coinFlipBehavioralPacker 12) hlt (c_add := 100) (by norm_num),
     BehavioralStrategy.not_isCompetitive_of_lt_twoPhase (by omega : 3 ≤ 3)
       (coinFlipBehavioralPacker 3) (a := 5) (b := 4) (by decide) (c_add := 100) (by norm_num),
     BehavioralStrategy.not_isCompetitive_one_of_ge_three (by omega : 3 ≤ 3)

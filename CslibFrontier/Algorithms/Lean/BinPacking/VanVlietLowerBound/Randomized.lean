@@ -26,15 +26,12 @@ the parametric and concrete Sylvester / Brown–Liang / van Vliet randomized low
 
 ## Main results
 
-- `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.le_sum_mul_expectedCost_of_det`:
-  finite-horizon linear-weighted expected-cost lower bound for behavioural strategies.
 - `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_sylvester`,
   `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_sylvester_of_ge_cap`,
   `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_of_lt_sylvester`,
   `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_sylvester_of_ge_cap`:
   parametric `k`-phase Sylvester lower bounds for mixed and behavioural strategies.
-- `Cslib.Algorithms.Lean.BinPacking.twoPhase_weighted_bound`,
-  `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_twoPhase`,
+- `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_twoPhase`,
   `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_one_of_ge_three`,
   `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_of_lt_twoPhase`,
   `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_one_of_ge_three`,
@@ -80,12 +77,7 @@ private theorem le_sum_mul_expectedCost_of_det {P : Problem} {ι : Type*} (s : F
     Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)] at htsum
   exact le_trans htsum (le_of_eq (Finset.sum_congr rfl fun _ _ => ENNReal.tsum_mul_left))
 
-/-- Finite-horizon linear-weighted Yao-minimax lower bound for behavioural randomized strategies:
-if every deterministic strategy incurs weighted cost at least `N` on a finite family of request
-sequences `reqs`, then every `BehavioralStrategy P` incurs weighted expected cost at least `N`
-from any admissible initial state `s₀` (by finite-horizon Kuhn realization
-`exists_randStrategy_expectedCost_eq`). -/
-theorem BehavioralStrategy.le_sum_mul_expectedCost_of_det {P : Problem} {ι : Type*}
+private theorem BehavioralStrategy.le_sum_mul_expectedCost_of_det {P : Problem} {ι : Type*}
     (s : Finset ι) (w : ι → ℕ) {s₀ : P.State} (hs₀ : P.ValidInit s₀) (reqs : ι → List P.Req)
     (N : ℕ) (hdet : ∀ S : DetStrategy P, N ≤ ∑ i ∈ s, w i * S.cost s₀ (reqs i))
     (B : BehavioralStrategy P) :
@@ -286,10 +278,7 @@ private theorem sum_bins_le_add_countP {C : ℕ} (hC : 3 ≤ C) (bins : List (Li
     simp only [List.map_cons, List.sum_cons, List.length_cons, List.countP_cons, Nat.mul_succ]
     cases h1 : b.any (· == 1) <;> simp [h1] at hb ⊢ <;> omega
 
-/-- Weighted two-phase `(1, C - 1)` deterministic lower bound for any online bin packer at
-capacity `C ≥ 3`: the bin count after `C * r` items of size `1` plus `(C - 1)` times the bin count
-after appending `C * r` items of size `C - 1` is at least `C² * r`. -/
-theorem twoPhase_weighted_bound {C : ℕ} (hC : 3 ≤ C) (A : OnlinePacker C) (r : ℕ) :
+private theorem twoPhase_weighted_bound {C : ℕ} (hC : 3 ≤ C) (A : OnlinePacker C) (r : ℕ) :
     C * C * r ≤
       (A.run (List.replicate (C * r) 1)).length +
       (C - 1) * (A.run (List.replicate (C * r) 1 ++ List.replicate (C * r) (C - 1))).length := by
