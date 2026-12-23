@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Projection
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 
@@ -220,8 +221,7 @@ theorem HasDeterminantalRepresentation.exists_permanent_eq_det_map {L : Type*} [
   let f : MvPolynomial (Fin (n * n)) K →+* MvPolynomial (Fin n × Fin n) L :=
     (rename finProdFinEquiv.symm).toRingHom.comp (MvPolynomial.map φ)
   refine ⟨A.map f, fun i j => ?_, ?_⟩
-  · exact (totalDegree_rename_le _ _).trans
-      ((Finset.sup_mono (MvPolynomial.support_map_subset φ (A i j))).trans (hA i j))
+  · exact (totalDegree_rename_le _ _).trans ((totalDegree_map_le φ (A i j)).trans (hA i j))
   · have hdet' : (A.map f).det = f (genericMatrix K n).permanent := by
       rw [← hdet]
       exact (f.map_det A).symm
