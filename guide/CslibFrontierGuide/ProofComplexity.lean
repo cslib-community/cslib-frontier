@@ -161,11 +161,14 @@ example {s : ℕ} (h : (CNF.pigeonhole 721 720).RefutableInSize s) :
     (CNF.two_pow_le_of_refutableInSize_pigeonhole h)
 ```
 
-The proof follows Beame and Pitassi's simplification of Haken's argument. It shows that every
-refutation contains a clause that mentions many pigeon–hole pairs. Placing one well-chosen pigeon in a
-hole satisfies a fixed fraction of these large clauses, and leaves a refutation of a smaller
-pigeonhole formula. If there were few large clauses, repeating this would remove them all, although
-the smaller refutation still needs one.
+The proof follows Beame and Pitassi's simplification of Haken's argument. For each
+pigeon and hole, consider the partial assignment that puts that pigeon in that hole, and so keeps the
+pigeon out of the other holes and the other pigeons out of that hole. Call a clause _large_ if many of
+these assignments satisfy it; this is not the same as containing many literals. Every refutation
+contains a large clause. By averaging, some pair satisfies at least a fixed fraction of the large
+clauses. Making that assignment removes them, and leaves a refutation of a smaller pigeonhole formula.
+If there were few large clauses, repeating this would remove them all, although the smaller
+refutation still needs one.
 
 # Counting Makes It Easy
 %%%
