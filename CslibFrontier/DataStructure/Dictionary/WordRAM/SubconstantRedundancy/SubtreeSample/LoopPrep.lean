@@ -168,18 +168,6 @@ private theorem levelDescAccessPre_of_le {w sb off fb wb l₁ l₂ : ℕ} {s : M
     Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ hle)) _
   exact ⟨tb, hw, hfb_pos, hfb_w, hm.trans hbd, Fits.of_le hfit hm, hfr⟩
 
-private theorem levelDesc_access_of_le
-    {w wb sb off fb depth level totalBits : ℕ} {s : Memory.State}
-    (hw_eq : wb = w) (hfb_pos : 0 < fb) (hfb_w : fb ≤ w)
-    (hbd : off + (depth + 1) * (24 * fb) ≤ totalBits)
-    (hfit_tb : Fits w totalBits) (hfr : sb + packedWords totalBits 1 w ≤ s.frontier)
-    (hℓ : level ≤ depth) :
-    off + (level + 1) * (24 * fb) ≤ totalBits ∧
-    LevelDescAccessPre w ⟨sb, off, fb, wb, level⟩ s := by
-  have hm := Nat.mul_le_mul_right (24 * fb) (show level + 1 ≤ depth + 1 by omega)
-  have hbd_le : off + (level + 1) * (24 * fb) ≤ totalBits := by omega
-  exact ⟨hbd_le, ⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd_le, Fits.of_le hfit_tb hbd_le, hfr⟩⟩
-
 private theorem levelDescAccessPre_word_bounds {w sb off fb wb ℓ : ℕ} {s : Memory.State}
     (h : LevelDescAccessPre w ⟨sb, off, fb, wb, ℓ⟩ s) :
     wb = w ∧ 5 ≤ w ∧ Fits w (6 * fb + 1) ∧ Fits w ℓ ∧
@@ -208,18 +196,11 @@ private theorem levelDescAccessPre_word_bounds {w sb off fb wb ℓ : ℕ} {s : M
       dsimp only [Fits]
       omega,
     fun A hA => ?_⟩
-  by_cases hA0 : A = 0
-  · subst hA0
-    rw [Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)]
-    exact Fits.of_le hA (by omega)
-  · have hmul : A + w - 1 ≤ A * w := by
-      have h1 : w - 1 ≤ A * (w - 1) := Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hA0)
-      have h2 : A * w = A + A * (w - 1) :=
-        (congrArg (A * ·) (show w = 1 + (w - 1) by omega)).trans
-          (by rw [Nat.mul_add, Nat.mul_one])
-      omega
-    have hdiv : (A + w - 1) / w ≤ A := Nat.div_le_of_le_mul (Nat.mul_comm A w ▸ hmul)
-    exact Fits.of_le hA (by omega)
+  have hlt : (A + w - 1) / w < A + 1 := (Nat.div_lt_iff_lt_mul (by omega : 0 < w)).mpr (by
+    have hAw : A ≤ A * w := Nat.le_mul_of_pos_right A (by omega)
+    rw [Nat.succ_mul]
+    omega)
+  exact Fits.of_le hA (by omega)
 
 private theorem canonical_seedNode_bounds {P : TreeSchedule}
     {sb off fb w n_clmul totalBits j curNode useAlt : ℕ} {mem : ℕ → ℕ}
@@ -250,15 +231,9 @@ private theorem canonical_seedNode_bounds {P : TreeSchedule}
     rw [Finset.range_zero, Finset.sum_empty, add_zero] at hw0
     exact hw0 ▸ readBitsAt_lt _ _ _ _ _
   have hpow_fb : 2 ^ fb ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hfb_w
-  have hw5 : 5 ≤ w := by
-    by_contra hlt
-    have hpow : 2 ^ w ≤ 2 ^ 4 := Nat.pow_le_pow_right Nat.two_pos (by omega)
-    have h24 : 24 ≤ totalBits := by
-      have h1 : 1 * (24 * 1) ≤ (P.depth + 1) * (24 * fb) :=
-        Nat.mul_le_mul (Nat.succ_pos _) (Nat.mul_le_mul_left 24 hfb_pos)
-      omega
-    dsimp only [Fits] at hfit_tb
-    omega
+  obtain ⟨_, hacc0⟩ := levelDesc_access_of_le (s := ⟨mem, sb + packedWords totalBits 1 w⟩)
+    rfl hfb_pos hfb_w hdesc_bd hfit_tb le_rfl (Nat.zero_le _)
+  obtain ⟨_, hw5, _⟩ := levelDescAccessPre_word_bounds hacc0
   have hreg := seedRegion_le_waitRegion P
   have hsb_le : seedNodeBitOff P useAlt j curNode + P.nodeHashSeedBits j ≤ waitRegionOffOf P := by
     have hbd := (seedNodeBitOff_bounds P useAlt hjd curNode hcur).2
