@@ -88,22 +88,14 @@ def liftSlots {R : ℕ} (h : p ≤ R) : LinkerWords.Slot p n ↪ LinkerWords.Slo
   (Fin.castLEEmb h).prodMap (Function.Embedding.refl _)
 
 /-- The endpoints of `a` links followed by those of `b` further links, when no slot is an
-endpoint in both families. -/
+endpoint in both families. The link index is split by `finSumFinEquiv.symm` and the side index is
+distributed over the sum, which lands in the domain of `Sum.elim left right`. -/
 def appendEndpoints {a b : ℕ} (left : (Fin a × Fin 2) ↪ LinkerWords.Slot p n)
     (right : (Fin b × Fin 2) ↪ LinkerWords.Slot p n) (h : ∀ l r, left l ≠ right r) :
     (Fin (a + b) × Fin 2) ↪ LinkerWords.Slot p n where
-  toFun x := Fin.addCases (motive := fun _ => LinkerWords.Slot p n)
-    (fun i => left (i, x.2)) (fun i => right (i, x.2)) x.1
-  inj' := by
-    rintro ⟨i, j⟩ ⟨i', j'⟩ he
-    induction i using Fin.addCases <;> induction i' using Fin.addCases <;>
-      simp only [Fin.addCases_left, Fin.addCases_right] at he
-    · cases left.injective he
-      rfl
-    · exact (h _ _ he).elim
-    · exact (h _ _ he.symm).elim
-    · cases right.injective he
-      rfl
+  toFun := Sum.elim left right ∘
+    (finSumFinEquiv.symm.prodCongr (.refl _)).trans (.sumProdDistrib _ _ _)
+  inj' := (left.injective.sumElim right.injective h).comp (Equiv.injective _)
 
 variable {a b : ℕ} (left : (Fin a × Fin 2) ↪ LinkerWords.Slot p n)
   (right : (Fin b × Fin 2) ↪ LinkerWords.Slot p n) (h : ∀ l r, left l ≠ right r)
@@ -120,16 +112,9 @@ theorem appendEndpoints_right (i : Fin b) (j : Fin 2) :
 
 /-- The endpoints of the appended links are those of the two families. -/
 theorem range_appendEndpoints :
-    Set.range (appendEndpoints left right h) = Set.range left ∪ Set.range right := by
-  ext x
-  constructor
-  · rintro ⟨⟨i, j⟩, rfl⟩
-    induction i using Fin.addCases
-    · exact .inl ⟨_, (appendEndpoints_left left right h ..).symm⟩
-    · exact .inr ⟨_, (appendEndpoints_right left right h ..).symm⟩
-  · rintro (⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩)
-    · exact ⟨_, appendEndpoints_left left right h i j⟩
-    · exact ⟨_, appendEndpoints_right left right h i j⟩
+    Set.range (appendEndpoints left right h) = Set.range left ∪ Set.range right :=
+  ((finSumFinEquiv.symm.prodCongr (.refl _)).trans (.sumProdDistrib _ _ _)).surjective.range_comp
+    (Sum.elim left right) |>.trans (Set.Sum.elim_range left right)
 
 end Links
 
