@@ -15,10 +15,6 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Ring
 
 /-!
 # Truthful Makespan Scheduling on Unrelated Machines
@@ -82,8 +78,9 @@ deterministic results of Nisan and Ronen ([NisanRonen2001]):
 * `Cslib.GameTheory.Scheduling.schedulingVal`, `Cslib.GameTheory.Scheduling.schedulingProfile`,
   `Cslib.GameTheory.Scheduling.ofGeneralMechanism`: embedding into `Cslib.GameTheory.Mechanism`.
 * `Cslib.GameTheory.Scheduling.minWorkAlloc`,
-  `Cslib.GameTheory.Scheduling.secondLowestTime`, `Cslib.GameTheory.Scheduling.minWorkMechanism`:
-  Nisan–Ronen's `MinWork` VCG mechanism.
+  `Cslib.GameTheory.Scheduling.secondLowestTime`, `Cslib.GameTheory.Scheduling.minWorkMechanism`,
+  `Cslib.GameTheory.Scheduling.excludingPivot`: Nisan–Ronen's `MinWork` VCG mechanism and its
+  machine-excluding Clarke pivot.
 
 ## Main results
 
@@ -93,9 +90,10 @@ deterministic results of Nisan and Ronen ([NisanRonen2001]):
 * `Cslib.GameTheory.Scheduling.minWorkMechanism_isDSIC`,
   `Cslib.GameTheory.Scheduling.minWorkMechanism_isIR`: truthfulness (Claim 4.2) and individual
   rationality of `MinWork`.
-* `Cslib.GameTheory.Scheduling.groves_payment_schedulingProfile`,
+* `Cslib.GameTheory.Scheduling.excludingPivot_update`,
+  `Cslib.GameTheory.Scheduling.groves_payment_schedulingProfile`,
   `Cslib.GameTheory.Scheduling.exists_groves_eq_minWorkMechanism`: `MinWork` is a Groves VCG
-  mechanism on negated-load valuations with the machine-excluding Clarke pivot.
+  mechanism on negated-load valuations with the machine-excluding Clarke pivot `excludingPivot`.
 * `Cslib.GameTheory.Scheduling.makespan_minWorkAlloc_le_card_mul_optMakespan`,
   `Cslib.GameTheory.Scheduling.minWorkMechanism_hasApproxRatioOn_nonneg`,
   `Cslib.GameTheory.Scheduling.card_le_of_minWorkMechanism_hasApproxRatioOn`: `MinWork` is a tight
@@ -680,20 +678,31 @@ theorem minWorkMechanism_pay_nonneg [LinearOrder Machine] [Fintype Machine] [Non
 
 section MinWorkIsGroves
 
-variable [LinearOrder Machine] [Fintype Machine] [Nontrivial Machine] [Fintype Job]
-
 /-- Machine-excluding Clarke pivot on `Job → Machine`: the maximum welfare
 `max_{σ : Job → Finset.univ.erase i} ∑_{k ≠ i} B k σ` attainable by scheduling all jobs without
 machine `i`. -/
-private noncomputable def excludingPivot (i : Machine)
+@[expose] noncomputable def excludingPivot [Fintype Machine] [DecidableEq Machine]
+    [Nontrivial Machine] [Fintype Job] (i : Machine)
     (B : Machine → (Job → Machine) → ℝ) : ℝ :=
   letI := Classical.decEq Job
   have : Nonempty (Job → ↥(Finset.univ.erase i)) :=
-    have : Nonempty ↥(Finset.univ.erase i) := (erase_univ_nonempty i).coe_sort
-    inferInstance
+    let ⟨k, hk⟩ := exists_ne i
+    ⟨fun _ => ⟨k, Finset.mem_erase.mpr ⟨hk, Finset.mem_univ k⟩⟩⟩
   Finset.univ.sup' Finset.univ_nonempty
     fun σ : Job → ↥(Finset.univ.erase i) =>
       ∑ k ∈ Finset.univ.erase i, B k (fun j => (σ j).val)
+
+/-- The pivot term excluding `m` ignores `m`'s own bid. -/
+theorem excludingPivot_update [Fintype Machine] [DecidableEq Machine]
+    [Nontrivial Machine] [Fintype Job] (m : Machine) (B : Machine → (Job → Machine) → ℝ)
+    (v : (Job → Machine) → ℝ) :
+    excludingPivot m (Function.update B m v) = excludingPivot m B := by
+  unfold excludingPivot
+  exact Finset.sup'_congr _ rfl fun σ _ =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase m Finset.univ)
+      (fun _ (bid : (Job → Machine) → ℝ) => bid fun j => (σ j).val) B v
+
+variable [LinearOrder Machine] [Fintype Machine] [Nontrivial Machine] [Fintype Job]
 
 omit [Nontrivial Machine] in
 private theorem sum_other_schedulingProfile (t : Machine → Job → ℝ) (i : Machine)
@@ -736,14 +745,6 @@ private theorem excludingPivot_schedulingProfile (t : Machine → Job → ℝ) (
     rw [sum_other_schedulingProfile, hall]
     simp [hval]
 
-/-- The pivot term excluding `m` ignores `m`'s own bid. -/
-private theorem excludingPivot_update (m : Machine) (B : Machine → (Job → Machine) → ℝ)
-    (v : (Job → Machine) → ℝ) : excludingPivot m (Function.update B m v) = excludingPivot m B := by
-  unfold excludingPivot
-  exact Finset.sup'_congr _ rfl fun σ _ =>
-    Finset.sum_apply_update_of_notMem (Finset.notMem_erase m Finset.univ)
-      (fun _ (bid : (Job → Machine) → ℝ) => bid fun j => (σ j).val) B v
-
 omit [Nontrivial Machine] in
 /-- Splitting `∑ j, secondLowestTime t i j` along a schedule `σ` that pays the second-lowest
 time on every job it does not give to `i`. -/
@@ -756,18 +757,15 @@ private theorem sum_secondLowestTime_eq {t : Machine → Job → ℝ} {i : Machi
   exact Finset.sum_congr rfl fun j hj => h j (Finset.mem_filter.mp hj).2
 
 /-- **Groves / VCG payment formula on `schedulingProfile`**: for every welfare-maximizing outcome
-rule `f` on `Job → Machine`, the Groves mechanism with the machine-excluding Clarke pivot charges
-machine `i` `-∑_{f(B) j = i} secondLowestTime t i j` (i.e., pays compensation equal to the sum of
-second-lowest processing times on the jobs won by `i`, matching [NisanRonen2001], Section 4). -/
+rule `f` on `Job → Machine`, the Groves mechanism with the machine-excluding Clarke pivot
+`excludingPivot` charges machine `i` `-∑_{f(B) j = i} secondLowestTime t i j` (i.e., pays
+compensation equal to the sum of second-lowest processing times on the jobs won by `i`, matching
+[NisanRonen2001], Section 4). -/
 theorem groves_payment_schedulingProfile
     {f : (Machine → (Job → Machine) → ℝ) → (Job → Machine)}
     (hf : GameTheory.Mechanism.IsWelfareMaximizing f) (t : Machine → Job → ℝ) (i : Machine) :
-    ∃ h : Machine → (Machine → (Job → Machine) → ℝ) → ℝ,
-      (∀ m B v, h m (Function.update B m v) = h m B) ∧
-        -(GameTheory.Mechanism.groves f h).payment (schedulingProfile t) i =
-          ∑ j with f (schedulingProfile t) j = i, secondLowestTime t i j := by
-  classical
-  refine ⟨excludingPivot, excludingPivot_update, ?_⟩
+    -(GameTheory.Mechanism.groves f excludingPivot).payment (schedulingProfile t) i =
+      ∑ j with f (schedulingProfile t) j = i, secondLowestTime t i j := by
   simp only [GameTheory.Mechanism.groves, excludingPivot_schedulingProfile,
     sum_other_schedulingProfile]
   set σ := f (schedulingProfile t)
@@ -829,11 +827,9 @@ theorem exists_groves_eq_minWorkMechanism :
       exact hf₀ B σ
   refine ⟨f, excludingPivot, hf_max, excludingPivot_update, ?_⟩
   unfold ofGeneralMechanism minWorkMechanism
-  simp only [Mechanism.mk.injEq, GameTheory.Mechanism.groves]
-  refine ⟨funext hf_sched, funext fun t => funext fun i => ?_⟩
-  rw [excludingPivot_schedulingProfile, hf_sched t, sum_other_schedulingProfile]
-  linarith [sum_secondLowestTime_eq (i := i) (σ := minWorkAlloc t) fun j hne =>
-    secondLowestTime_eq_of_minWorkAlloc_ne hne]
+  simp only [Mechanism.mk.injEq]
+  exact ⟨funext hf_sched, funext fun t => funext fun i => by
+    rw [groves_payment_schedulingProfile hf_max t i, hf_sched t]⟩
 
 end MinWorkIsGroves
 
