@@ -52,8 +52,8 @@ bitstream `e.streamBase`, so separation and framing are stated over bit interval
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.BitSliceDisj`,
-  `stridedSpan`, `encodeOptFin`, `valPermFramePred`: ordered bit-interval separation, strided array
-  span, option-index encoding, and shared Pass 1/Pass 2 preservation predicate.
+  `stridedSpan`, `valPermFramePred`: ordered bit-interval separation, strided array span, and
+  shared Pass 1/Pass 2 preservation predicate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.ValPermEnv`,
   `encValPermEnv`, `readOldCode`, `readNewCode`, `readOldSlotVal`, `readNext`, `readPrev`,
   `readDone`: runtime descriptor (`35` words) and pure bitstream accessors.
@@ -149,11 +149,6 @@ private theorem slice_elem_disj {base i j width : ℕ} (hne : i ≠ j) :
     right
     omega
 
-/-- Packed natural encoding of `Option (Fin n)`: `0` for `none` and `j.val + 1` for `some j`. -/
-@[expose] def encodeOptFin {n : ℕ} : Option (Fin n) → ℕ
-  | none => 0
-  | some j => j.val + 1
-
 /-- Tight bit-span covering `len` strided `kw`-bit slices at offsets `i * stride` (`i < len`). -/
 @[expose] def stridedSpan (len kw stride : ℕ) : ℕ :=
   if len = 0 then 0 else (len - 1) * stride + kw
@@ -166,12 +161,6 @@ private theorem strided_elem_bounds {base i len kw stride : ℕ} (hi : i < len) 
   dsimp only [stridedSpan]
   rw [ite_eq_right hne]
   exact ⟨Nat.le_add_right _ _, by omega⟩
-
-private theorem rba_wba_disj {base off k off' k' w v : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hd : BitSliceDisj off' k' off k) :
-    readBitsAt base off' k' w (writeBitsAt base off k w mem v) =
-      readBitsAt base off' k' w mem :=
-  readBitsAt_writeBitsAt_of_disjoint hw hd.symm mem v
 
 /-! ## Section 2: `ValPermEnv`, Readers, Layout, Graph, and Invariants -/
 
@@ -362,8 +351,10 @@ structure ValPermGraph (e : ValPermEnv) (oldCode oldOff newOff : Fin e.len → �
     nextFn i ≠ some j → BitSliceDisj (newOff i) e.valLowBits (oldOff j) e.valLowBits
 
 /-- `ReachesSink nextFn i` holds iff following `nextFn` from `i` reaches a terminal item
-(`nextFn t = none`) in finitely many steps (equivalently, `i` lies on an open path rather than
-a conflict cycle). -/
+(`nextFn t = none`) in finitely many steps. Under the partial-bijection hypothesis (`ValPermGraph`),
+this is equivalent to `i` lying on an open path rather than a conflict cycle (for an arbitrary
+function `nextFn : Fin len → Option (Fin len)`, e.g. `0 → 1 → 1`, a non-sink-reaching vertex need
+not itself lie on a cycle). -/
 inductive ReachesSink {len : ℕ} (nextFn : Fin len → Option (Fin len)) : Fin len → Prop where
   /-- A terminal item (`nextFn i = none`) reaches a sink immediately. -/
   | tail {i : Fin len} (h : nextFn i = none) : ReachesSink nextFn i
@@ -383,10 +374,10 @@ structure ValPermMetaLoaded (w totalBits : ℕ) (e : ValPermEnv)
   oldCode_eq : ∀ i : Fin e.len, readOldCode e mem i.val = oldCode i
   /-- `newCode` entries read from `mem` match `newCode`. -/
   newCode_eq : ∀ i : Fin e.len, readNewCode e mem i.val = newCode i
-  /-- `next` entries encode `nextFn`. -/
-  next_eq : ∀ i : Fin e.len, readNext e mem i.val = encodeOptFin (nextFn i)
-  /-- `prev` entries encode `prevFn`. -/
-  prev_eq : ∀ i : Fin e.len, readPrev e mem i.val = encodeOptFin (prevFn i)
+  /-- `next` entries encode `nextFn` via `finSuccEquiv` (`0` = `none`, `j + 1` = `some j`). -/
+  next_eq : ∀ i : Fin e.len, readNext e mem i.val = ((finSuccEquiv e.len).symm (nextFn i)).val
+  /-- `prev` entries encode `prevFn` via `finSuccEquiv` (`0` = `none`, `j + 1` = `some j`). -/
+  prev_eq : ∀ i : Fin e.len, readPrev e mem i.val = ((finSuccEquiv e.len).symm (prevFn i)).val
   /-- Active old slot codes satisfy `ValidActiveSlotCode` and decode to `oldOff`. -/
   oldSlot_eq : ∀ i : Fin e.len, slotCodeLevel e.dec.shiftBits (oldCode i) ≠ 0 →
     ValidActiveSlotCode w totalBits e.dec mem (oldCode i) ∧
@@ -422,18 +413,6 @@ structure ValPermMemInv (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → ℕ)
   old_ok : ∀ j : Fin e.len, (∀ i : Fin e.len, nextFn i = some j → readDone e mem i.val = 0) →
     readOldSlotVal e mem j.val = origVal j
 
-private theorem readLevelDescPure_congr {loc : LevelDescLoc} {mem₁ mem₂ : ℕ → ℕ}
-    (heq : ∀ k < 24,
-      readBitsAt loc.streamBase
-        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k * loc.fieldBits)
-        loc.fieldBits loc.wordBits mem₁ =
-      readBitsAt loc.streamBase
-        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k * loc.fieldBits)
-        loc.fieldBits loc.wordBits mem₂) :
-    readLevelDescPure loc mem₁ = readLevelDescPure loc mem₂ := by
-  dsimp only [readLevelDescPure]
-  congr 1 <;> exact heq _ (by decide)
-
 private theorem poolSlotValid_and_decode_congr {p : RootPoolEnv} {u1 s : ℕ} {mem mem' : ℕ → ℕ}
     (hdir : ∀ idx < poolDirFields p, readDirField p mem' idx = readDirField p mem idx)
     (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hpv : PoolSlotValid p u1 s mem) :
@@ -467,13 +446,13 @@ private theorem levelDescPure_eq_of_desc {dec : SlotDecodeCfg} {mem mem' : ℕ �
     {ℓ : ℕ} (hℓ : ℓ ≤ dec.depth) :
     readLevelDescPure ⟨dec.streamBase, dec.descBaseOff, dec.descFieldBits, dec.w, ℓ⟩ mem' =
       readLevelDescPure ⟨dec.streamBase, dec.descBaseOff, dec.descFieldBits, dec.w, ℓ⟩ mem :=
-  readLevelDescPure_congr fun k hk => by
+  readLevelDescPure_eq_of_fields fun k hk => by
     have hm := Nat.mul_le_mul_right 24 (Nat.succ_le_succ hℓ)
     rw [Nat.succ_mul] at hm
     have hmul : ℓ * (24 * dec.descFieldBits) + k * dec.descFieldBits =
         (ℓ * 24 + k) * dec.descFieldBits := by
       rw [← Nat.mul_assoc, ← Nat.add_mul]
-    rw [Nat.add_assoc, hmul]
+    rw [LevelDesc.field_readLevelDescPure _ _ hk, Nat.add_assoc, hmul]
     exact hdesc (ℓ * 24 + k) (by omega)
 
 private theorem extSlot_eq_of_ext {dec : SlotDecodeCfg} {mem mem' : ℕ → ℕ}
@@ -1018,8 +997,9 @@ private theorem readDone_writeNewAndDone {w : ℕ} {e : ValPermEnv}
     have hd_jx : BitSliceDisj (e.doneBitOff + j.val) 1 (e.doneBitOff + x.val) 1 := by
       simpa only [Nat.mul_one] using
         slice_elem_disj (base := e.doneBitOff) (width := 1) (fun h => hjx (Fin.ext h))
-    have hd_jn := bitSliceDisj_sub_left (done_elem_bounds j.isLt) (hg.new_done_disj x).symm
-    exact (rba_wba_disj hw hd_jx).trans (rba_wba_disj hw hd_jn)
+    have hd_jn := bitSliceDisj_sub_right (done_elem_bounds j.isLt) (hg.new_done_disj x)
+    exact (readBitsAt_writeBitsAt_of_disjoint hw hd_jx.symm m1 1).trans
+      (readBitsAt_writeBitsAt_of_disjoint hw hd_jn mem val)
 
 private theorem valPermMemInv_writeNewAndDone {w totalBits : ℕ} {e : ValPermEnv}
     {oldCode newCode oldOff newOff : Fin e.len → ℕ}
@@ -1049,13 +1029,14 @@ private theorem valPermMemInv_writeNewAndDone {w totalBits : ℕ} {e : ValPermEn
   · rw [hdm j] at hj1
     by_cases hjx : j = x
     · subst hjx
-      rw [rba_wba_disj hw (bitSliceDisj_sub_right (done_elem_bounds j.isLt)
-          (hg.new_done_disj j)),
+      rw [readBitsAt_writeBitsAt_of_disjoint hw
+            (bitSliceDisj_sub_right (done_elem_bounds j.isLt) (hg.new_done_disj j)).symm _ 1,
         readBitsAt_writeBitsAt_self _ _ _ w _ hval_lt, hval_eq]
     · rw [ite_eq_right hjx] at hj1
-      exact (rba_wba_disj hw (bitSliceDisj_sub_right (done_elem_bounds x.isLt)
-        (hg.new_done_disj j))).trans
-          ((rba_wba_disj hw (hg.new_pairwise_disj j x hjx)).trans (hmem.new_ok j hj1))
+      exact (readBitsAt_writeBitsAt_of_disjoint hw
+          (bitSliceDisj_sub_right (done_elem_bounds x.isLt) (hg.new_done_disj j)).symm _ 1).trans
+        ((readBitsAt_writeBitsAt_of_disjoint hw
+            (hg.new_pairwise_disj x j (Ne.symm hjx)) s.mem val).trans (hmem.new_ok j hj1))
   · have hold_s : readOldSlotVal e s.mem j.val = origVal j := by
       refine hmem.old_ok j fun i hi => ?_
       have h0 := hall i hi
@@ -1077,9 +1058,10 @@ private theorem valPermMemInv_writeNewAndDone {w totalBits : ℕ} {e : ValPermEn
         have h0 := hall x hedge
         rw [hdm x, ite_eq_left rfl] at h0
         omega
-      exact (rba_wba_disj hw (bitSliceDisj_sub_right (done_elem_bounds x.isLt)
-        (hg.old_done_disj j hz))).trans
-          ((rba_wba_disj hw (hg.new_old_disj x j hz hnot_edge).symm).trans hold_s)
+      exact (readBitsAt_writeBitsAt_of_disjoint hw
+          (bitSliceDisj_sub_right (done_elem_bounds x.isLt) (hg.old_done_disj j hz)).symm _ 1).trans
+        ((readBitsAt_writeBitsAt_of_disjoint hw
+          (hg.new_old_disj x j hz hnot_edge) s.mem val).trans hold_s)
 
 /-- Postcondition bundle shared by `writeNewAndDone_spec` and `copySlotDone_spec`. -/
 structure ValPermWritePost (w : ℕ) (e : ValPermEnv) (newOff : Fin e.len → ℕ)
@@ -1126,8 +1108,9 @@ theorem writeNewAndDone_spec {w totalBits : ℕ} {e : ValPermEnv}
         (writeBitsAt e.streamBase (e.doneBitOff + x.val) 1 w
           (writeBitsAt e.streamBase (newOff x) e.valLowBits w s.mem val) 1) =
         readBitsAt e.streamBase off width w s.mem := fun off width hf =>
-    (rba_wba_disj hw (bitSliceDisj_sub_right (done_elem_bounds x.isLt) hf.1)).trans
-      (rba_wba_disj hw (hf.2 x))
+    (readBitsAt_writeBitsAt_of_disjoint hw
+      (bitSliceDisj_sub_right (done_elem_bounds x.isLt) hf.1).symm _ 1).trans
+      (readBitsAt_writeBitsAt_of_disjoint hw (hf.2 x).symm s.mem val)
   exact ⟨rfl, (hwf.writeBitsAt hl.valLowBits_le val).writeBitsAt (by omega) 1,
     readDone_writeNewAndDone hew hw hg x s.mem val,
     valPermMemInv_writeNewAndDone x hw hl hg hmeta hval_eq hval_lt hmem hframe, hframe⟩
@@ -1546,14 +1529,14 @@ private theorem openPathCopyAndStep_ft {w totalBits mode k cur₀ : ℕ} {e : Va
     fun h => absurd h.2 hk.ne
   cases hpf : prevFn x with
   | none =>
-    rw [hpf, readPrev, encodeOptFin] at hpr_eq
+    rw [hpf, readPrev, finSuccEquiv_symm_none, Fin.val_zero] at hpr_eq
     have hinv' := openPathInv_copyAndStep_none (cur₀ := cur₀) x hk hg hmem₁ hcp_dm htails hdone_r₁
       hdk1' hx_out hedges_other hpf
     have hpot' : ¬((⟨mode, k, cur₀⟩ : OpenPathState).mode = 0 ∧ k = e.len) → _ :=
       fun _ => hpot_inc 0 (k + 1) cur₀ (Nat.le_succ k)
     framed_triple [ite_eq_left hpr_eq]
   | some p =>
-    rw [hpf, readPrev, encodeOptFin] at hpr_eq
+    rw [hpf, readPrev, finSuccEquiv_symm_some, Fin.val_succ] at hpr_eq
     have hinv' := openPathInv_copyAndStep_some x p hk hg hmem hmem₁ hcp_dm htails hdone_r₁ hx0
       hdk1' hx_out hedges_other hpf
     have hpot' : ¬((⟨mode, k, cur₀⟩ : OpenPathState).mode = 0 ∧ k = e.len) → _ :=
@@ -1608,7 +1591,7 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
       have hnx_eq := hmeta.next_eq ⟨k, hk⟩
       cases hnf : nextFn ⟨k, hk⟩ with
       | none =>
-        rw [hnf, readNext, encodeOptFin] at hnx_eq
+        rw [hnf, readNext, finSuccEquiv_symm_none, Fin.val_zero] at hnx_eq
         have hold_k := hinv.mem_inv.old_ok ⟨k, hk⟩ fun i hi =>
           (hinv.mem_inv.done_bit i).resolve_right fun h1 =>
             absurd (((hinv.mode0_edges rfl i ⟨k, hk⟩ hi).mp h1).symm.trans hd0) Nat.one_ne_zero
@@ -1618,7 +1601,7 @@ private theorem openPathStep_mode0_ft {w totalBits : ℕ} {e : ValPermEnv}
           fun i j hij _ => hinv.mode0_edges rfl i j hij
         framed_triple [ite_eq_right hd_ne, ite_eq_left hnx_eq]
       | some nxt =>
-        rw [hnf, readNext, encodeOptFin] at hnx_eq
+        rw [hnf, readNext, finSuccEquiv_symm_some, Fin.val_succ] at hnx_eq
         framed_triple [ite_eq_right hd_ne,
           ite_eq_right fun h => Nat.succ_ne_zero nxt.val (hnx_eq.symm.trans h)]
         exact ⟨rfl, hwf, openPathInv_mode0_skip hk hinv (fun h => by cases hnf.symm.trans h),

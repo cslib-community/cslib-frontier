@@ -30,8 +30,9 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 ## Main definitions
 
-* `LevelDesc`, `encLevelDesc`, `LevelDesc.FieldsLt`: `24`-field `V`-independent runtime level
-  descriptor, its faithful register encoding, and per-field bit-width predicate.
+* `LevelDesc`, `encLevelDesc`, `LevelDesc.FieldsLt`, `LevelDesc.field`: `24`-field `V`-independent
+  runtime level descriptor, its faithful register encoding, per-field bit-width predicate, and
+  indexed field accessor.
 * `LevelDescLoc`, `encLevelDescLoc`, `LevelDescAccessPre`: `5`-word bitstream table locator and
   safety domain shared by `readLevelDescGenProg` and `writeLevelDescGenProg`.
 * `readLevelDescPure`, `readLevelDescGenProg`, `writeLevelDescGenProg`: pure descriptor extractor
@@ -49,6 +50,8 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
 
 ## Main results
 
+* `LevelDesc.field_readLevelDescPure`, `readLevelDescPure_eq_of_fields`: field-wise extractor and
+  characterization for `readLevelDescPure`.
 * `readLevelDesc_state_and_cost`, `readLevelDesc_framedTriple`, `realizes_readLevelDescGen`:
   exact state, cost, `Memory.FramedTriple`, and `Realizes .exact` specs for `readLevelDescGenProg`.
 * `writeLevelDesc_framedTriple`, `realizes_writeLevelDescGen`: `Memory.FramedTriple` (including
@@ -157,6 +160,17 @@ instance : WordEncoding LevelDesc := ⟨24, encLevelDesc⟩
   d.seedBaseOff < 2 ^ fb ∧ d.waitBaseOff < 2 ^ fb ∧ d.tableCap < 2 ^ fb ∧
   d.metaBaseOff < 2 ^ fb ∧ d.cumPayloadQuotBits < 2 ^ fb ∧ d.cumPayloadSlots < 2 ^ fb ∧
   d.sub3RelOff < 2 ^ fb
+
+/-- Indexed accessor returning field `k` (`0 ≤ k < 24`) of `d : LevelDesc` in table order. -/
+@[expose] def LevelDesc.field (d : LevelDesc) (k : ℕ) : ℕ :=
+  match k with
+  | 0 => d.cumBranchBits | 1 => d.branchBits | 2 => d.nLow | 3 => d.nHigh
+  | 4 => d.idBits | 5 => d.remBits | 6 => d.cumRemFrom3 | 7 => d.quotBits
+  | 8 => d.nodeHashSeedBits | 9 => d.idSeedBits | 10 => d.usesDoubleTab | 11 => d.dtCharBits
+  | 12 => d.triRouterCeff | 13 => d.triRouterHalfLimbs | 14 => d.triRouterKdeg
+  | 15 => d.triIdCeff | 16 => d.triIdHalfLimbs | 17 => d.seedBaseOff | 18 => d.waitBaseOff
+  | 19 => d.tableCap | 20 => d.metaBaseOff | 21 => d.cumPayloadQuotBits
+  | 22 => d.cumPayloadSlots | _ => d.sub3RelOff
 
 /-- Register locator record `(streamBase, descBaseOff, fieldBits, wordBits, level)` for
 `readLevelDescGenProg` and `writeLevelDescGenProg`. -/
@@ -395,6 +409,30 @@ private theorem writeFieldOctet_ft {w totalBits streamBase off pos fb : ℕ} {o 
     loc.wordBits mem
   ⟨r 0, r 1, r 2, r 3, r 4, r 5, r 6, r 7, r 8, r 9, r 10, r 11,
    r 12, r 13, r 14, r 15, r 16, r 17, r 18, r 19, r 20, r 21, r 22, r 23⟩
+
+/-- Field `k < 24` of `readLevelDescPure loc mem` equals the `k`-th `loc.fieldBits`-wide slice at
+`loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k * loc.fieldBits`. -/
+theorem LevelDesc.field_readLevelDescPure (loc : LevelDescLoc) (mem : ℕ → ℕ) {k : ℕ}
+    (hk : k < 24) :
+    (readLevelDescPure loc mem).field k =
+      readBitsAt loc.streamBase
+        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k * loc.fieldBits)
+        loc.fieldBits loc.wordBits mem := by
+  rcases k with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ |
+    _ | _ | _ | _ | k
+  all_goals first | rfl | omega
+
+/-- Pointwise field characterization of `readLevelDescPure`: if all `24` packed slices match
+`d.field k`, then `readLevelDescPure loc mem = d`. -/
+theorem readLevelDescPure_eq_of_fields {loc : LevelDescLoc} {mem : ℕ → ℕ} {d : LevelDesc}
+    (h : ∀ k < 24,
+      readBitsAt loc.streamBase
+        (loc.descBaseOff + loc.level * (24 * loc.fieldBits) + k * loc.fieldBits)
+        loc.fieldBits loc.wordBits mem = d.field k) :
+    readLevelDescPure loc mem = d := by
+  cases d
+  dsimp only [readLevelDescPure]
+  congr 1 <;> exact h _ (by decide)
 
 private theorem readLevelDescPure_eq_octets (loc : LevelDescLoc) (mem : ℕ → ℕ) :
     readLevelDescPure loc mem =
