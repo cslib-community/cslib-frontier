@@ -9998,12 +9998,13 @@ register_result "owf-iterate-not-one-way" where
     Audit baseline commit d81d33cd8c0c."
   scope := "OneWay on List Bool: polynomial-time computable, with negligible inversion \
     probability for every uniform strict-PPT inverter given unary n and f x for uniform n-bit \
-    x (any preimage accepted). If some OneWay function exists, one OneWay f with a single \
-    polynomial-time output length m(n) per input length (Definition 10.1's family) has \
-    x ↦ f^[⌈|x| ^ c⌉] x not OneWay for every real c > 0, and more generally for every count \
-    that is at least 2 for all large n. The draft's parametric Definition 10.1 is read \
-    asymptotically; the draft's hint only asks for a counterexample, and the construction is \
-    the library's own."
+    x (any preimage accepted). If some OneWay function exists, one length-preserving OneWay f \
+    (∀ x, (f x).length = x.length) has every iterate x ↦ f^[⌈|x| ^ c⌉] x (for every real c > 0, \
+    and more generally x ↦ f^[k |x|] x for every count k with k n ≥ 2 for all large n) \
+    polynomial-time computable (ComputableInPolyTime), inverted with non-negligible probability \
+    by a uniform strict-PPT inverter, and hence not OneWay. The draft's parametric Definition \
+    10.1 is read asymptotically; the draft's hint only asks for a counterexample, and the \
+    construction is the library's own."
 
 register_result "mpda-well-nested-reachability" where
   title := "Inductive saturation characterizes well-nested reachability"
