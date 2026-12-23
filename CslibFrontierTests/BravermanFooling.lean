@@ -6,7 +6,7 @@ Authors: Karn Seth
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW
+import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Predicates
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas

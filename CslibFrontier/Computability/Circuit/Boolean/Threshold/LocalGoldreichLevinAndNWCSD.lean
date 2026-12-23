@@ -23,7 +23,7 @@ import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.Nat.Choose.Central
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.SmallBias.DeterministicPRG
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -670,31 +670,10 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
   let g : BitString (n + t) → Bool := fun z =>
     f (fun i => z (Fin.castAdd t i)) ⬝ᵥ (fun j => z (Fin.natAdd n j))
   let test : BitString M → Bool := fun y => D.eval I y 0
-  obtain ⟨flipT, hsigned⟩ : ∃ flipT : Bool,
-      ε ≤ ((generator des g).realExperiment
-            (fun y => PMF.pure (test y ^^ flipT)) true).toReal -
-          (Cslib.Crypto.PRG.Generator.idealExperiment
-            (fun y => PMF.pure (test y ^^ flipT)) true).toReal := by
-    rw [Cslib.Crypto.PRG.Generator.advantage] at hdist
-    rcases le_abs.1 hdist with hpos | hneg
-    · exact ⟨false, by simpa only [Bool.xor_false] using hpos⟩
-    · refine ⟨true, ?_⟩
-      have hflip (μ : PMF (BitString M)) :
-          ((μ.bind fun y => PMF.pure (!test y)) true).toReal =
-            1 - ((μ.bind fun y => PMF.pure (test y)) true).toReal := by
-        have hle := PMF.coe_le_one (μ.map test) true
-        rw [show (μ.bind fun y => PMF.pure (!test y)) = μ.map (fun y => !test y) from
-            PMF.bind_pure_comp _ _,
-          show (μ.bind fun y => PMF.pure (test y)) = μ.map test from PMF.bind_pure_comp _ _,
-          Cslib.Probability.PMF.map_not_true, ENNReal.toReal_sub_of_le hle ENNReal.one_ne_top,
-          ENNReal.toReal_one]
-      simp only [Bool.xor_true, Cslib.Crypto.PRG.Generator.realExperiment,
-        Cslib.Crypto.PRG.Generator.idealExperiment] at hneg ⊢
-      rw [hflip, hflip]
-      linarith
+  obtain ⟨flipT, hflip⟩ := (generator des g).exists_xor_advantage_pure_eq test
   obtain ⟨i, s, bit, r, u, hscard, hdep, hagree_nw⟩ :=
     exists_dependsOn_half_add_div_le_card_nextBitGuess_eq des g (fun y => test y ^^ flipT)
-      hM hsigned
+      hM (hdist.trans_eq hflip)
   have : (φ.comp Unbounded.toExt).Preserves Unbounded.interpretation I :=
     Signature.Hom.Preserves.comp ‹_› (Unbounded.preserves_toExt Cslib.majority)
   have hinput (j : Fin M) :

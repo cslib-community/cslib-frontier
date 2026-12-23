@@ -53,11 +53,6 @@ private def stageDepth (r b : ℕ) : ℕ → ℕ
   | 1 => (r / b) * (2 * b)
   | j + 2 => stageDepth r b (j + 1) + ((stageDepth r b (j + 1) + r) / b) * (4 * b - 2)
 
-private theorem le_div_succ_mul_of_pos {a b : ℕ} (hb : 0 < b) : a + 1 ≤ (a / b + 1) * b := by
-  have := Nat.div_add_mod a b
-  have := Nat.mod_lt a hb
-  nlinarith
-
 private theorem mul_le_of_mul_le_mul_of_mul_le {A B C E R : ℕ} (hA : 0 < A)
     (h1 : A * B ≤ C * E) (h2 : R * C ≤ A) : R * B ≤ E := by
   refine Nat.le_of_mul_le_mul_left ?_ hA
@@ -239,7 +234,8 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
         (fun i hop hdi => (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm ▸ hTsh x₀ i hop hdi)
         (by omega))
   exact mul_le_of_mul_le_mul_of_mul_le (by positivity) htree
-    (two_pow_mul_multiSwitch_le hM2b (le_div_succ_mul_of_pos (a := Dprev + r) (by omega)))
+    (two_pow_mul_multiSwitch_le hM2b
+      (Nat.mul_comm b acur ▸ Nat.lt_mul_div_succ (Dprev + r) (by omega)))
 
 open scoped Classical in
 private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
@@ -300,8 +296,10 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
         rw [hD1_eq]
         simpa only [PartialAssignment.withFree, zero_add] using hms)
       (by
-        simpa only [pow_zero, one_mul] using two_pow_mul_multiSwitch_le (D := 0) hM2b
-          (by simpa only [zero_add] using le_div_succ_mul_of_pos (a := r) (by omega : 0 < b)))
+        have hr : 0 + r + 1 ≤ a₁ * b := by
+          rw [zero_add]
+          exact Nat.mul_comm b a₁ ▸ Nat.lt_mul_div_succ r (by omega)
+        simpa only [pow_zero, one_mul] using two_pow_mul_multiSwitch_le (D := 0) hM2b hr)
   | succ j hj1 ih =>
     obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
     set ℓprev := n / (34 * (34 * m) ^ j')
@@ -360,29 +358,17 @@ private theorem two_pow_mul_card_filter_not_shallow_wire {n g m s j ℓ' : ℕ}
       refine (Nat.mul_le_mul_left _ (card_le_card fun τ hτ => ?_)).trans (ih _ hle)
       obtain ⟨h1, h2⟩ := mem_filter.1 hτ
       exact mem_filter.2 ⟨h1, fun hsh => h2 (heq ▸ hsh.not)⟩
-    · by_cases hlow : p.depthsWith andOrCost i ≤ j
-      · have hargs : ∀ _ : Fin 1, Shallow ((m - 1) + 1) σ fun z => p.eval interpretation z i :=
-          fun _ => (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm ▸ hgood i hop hlow
-        have htr : (fun z => p.trace interpretation z (.gate i)) = fun z =>
-            interpretation (.or 1) fun _ : Fin 1 => p.eval interpretation z i :=
-          funext fun z => by
-            change p.eval interpretation z i = _
-            simp only [interpretation_or]
-            cases p.eval interpretation z i <;> decide
-        rw [htr]
-        exact two_pow_mul_card_filter_not_shallow_le_of_ne_not (op := .or 1) (by decide) hargs
-          hsℓ' hfree
-      · have hargs (a : Fin (p.lines i).op.arity) : Shallow ((m - 1) + 1) σ fun z =>
-            p.trace interpretation z ((p.lines i).wires a) := by
-          rw [Nat.sub_add_cancel (by omega)]
-          have hlt := p.wireDepthsWith_lines_add_le andOrCost i a
-          rw [andOrCost_eq_one_of_ne_not hop] at hlt
-          have hdi : p.depthsWith andOrCost i ≤ j + 1 := hi
-          exact shallow_trace_of_forall_ne_not hm hgood _ (by omega)
-        rw [show (fun z => p.trace interpretation z (.gate i)) = fun z =>
-          interpretation (p.lines i).op fun a => p.trace interpretation z ((p.lines i).wires a) from
-          funext fun z => p.trace_gate interpretation z i]
-        exact two_pow_mul_card_filter_not_shallow_le_of_ne_not hop hargs hsℓ' hfree
+    · have hargs (a : Fin (p.lines i).op.arity) : Shallow ((m - 1) + 1) σ fun z =>
+          p.trace interpretation z ((p.lines i).wires a) := by
+        rw [Nat.sub_add_cancel (by omega)]
+        have hlt := p.wireDepthsWith_lines_add_le andOrCost i a
+        rw [andOrCost_eq_one_of_ne_not hop] at hlt
+        have hdi : p.depthsWith andOrCost i ≤ j + 1 := hi
+        exact shallow_trace_of_forall_ne_not hm hgood _ (by omega)
+      rw [show (fun z => p.trace interpretation z (.gate i)) = fun z =>
+        interpretation (p.lines i).op fun a => p.trace interpretation z ((p.lines i).wires a) from
+        funext fun z => p.trace_gate interpretation z i]
+      exact two_pow_mul_card_filter_not_shallow_le_of_ne_not hop hargs hsℓ' hfree
 
 open scoped Classical in
 private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
