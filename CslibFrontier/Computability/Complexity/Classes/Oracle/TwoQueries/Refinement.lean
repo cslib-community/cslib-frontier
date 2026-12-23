@@ -263,8 +263,9 @@ theorem exists_refinement (HP : PNPCollapse)
     have h2 : (lam x).getD j false = (lam x)[j] := by simp [List.getD_eq_getElem?_getD, hj']
     rw [← h1, ← h2, hbit]
     exact eq_of_bit_cert _ _ (fun h => hEA _ h.2 h.1) ((hZmem x y j).mp (hZy j (hℓ x y hy ▸ hj)))
-  exact exists_refinement_of_selector hW hℓ hfound hphi hphi_mem hCert fun x hex hx =>
-    ⟨lam x, ⟨hlam_mem x hex, hcert_lam x hex hx⟩, fun y hy => hcert_unique x y hy.1 hy.2⟩
+  exact exists_refinement_of_selector hW (fun x y h => (hℓ x y h).le) hfound hphi hphi_mem hCert
+    fun x hex hx => ⟨lam x, ⟨hlam_mem x hex, hcert_lam x hex hx⟩,
+      fun y hy => hcert_unique x y hy.1 hy.2⟩
 
 end Main
 

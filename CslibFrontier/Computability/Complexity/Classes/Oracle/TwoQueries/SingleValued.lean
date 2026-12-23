@@ -53,12 +53,6 @@ open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 section UP
 
-/-- The length `p (|x|)` for the first component `x`, in unary, is computed in polynomial time. -/
-private theorem polyTime_eval_fst (p : Polynomial ℕ) :
-    ComputableInPolyTime (fun r : Str × Str => p.eval r.1.length)
-      (encProd encBits encBits) encUnary := by
-  polytime
-
 open Classical in
 /-- **[Fortnow2026, Theorem 19]**, `NP = UP^(NP ∩ coNP)`. Under `PNPCollapse`
 (equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), the union over the oracles in
@@ -71,17 +65,9 @@ theorem iUnion_UPWithOracle_eq_NP (HP : PNPCollapse) :
   refine Set.Subset.antisymm (Set.iUnion₂_subset fun A hA L hL => ?_) fun L hL => ?_
   · have h := UPWithOracle_subset_NPWithOracle A encBits hL
     rwa [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP hA.1 hA.2] at h
-  obtain ⟨q, V, hV, hLV⟩ := mem_NP.mp hL
-  simp only [encBits_apply] at hLV
-  let W : Set (Str × Str) := {r | r.2.length = q.eval r.1.length ∧ V r = true}
-  have hWP : W ∈ P (encProd encBits encBits) := by
-    refine mem_P.mpr ⟨fun r => decide (r.2.length = q.eval r.1.length) && V r, ?_, fun r => ?_⟩
-    · have h1 := polyTime_eval_fst q
-      have h2 := hV
-      polytime
-    · simp [W]
+  obtain ⟨q, W, hWP, hlen, hLW⟩ := mem_NP_iff_exists_length_eq.mp hL
   obtain ⟨G, hGW, hGNP, hGco, hGu⟩ :=
-    exists_refinement HP hWP (ℓ := q) fun x y hxy => hxy.1
+    exists_refinement HP hWP (ℓ := q) fun x y hxy => by simpa [encBits_apply] using hlen _ hxy
   let D : Decoder (encProd encBits encBits) := Decoder.bits.pair Decoder.bits
   refine Set.mem_iUnion₂.mpr ⟨_, ⟨mem_NP_image D hGNP, mem_coNP_image D hGco⟩, ?_⟩
   let Vo : Str × Str → Bool := fun r => decide (encProd encBits encBits r ∈
@@ -94,25 +80,25 @@ theorem iUnion_UPWithOracle_eq_NP (HP : PNPCollapse) :
     simp only [Vo, decide_eq_true_eq]
     exact ⟨fun ⟨r', hr', h⟩ => (encProd encBits encBits).injective h ▸ hr',
       fun h => ⟨r, h, rfl⟩⟩
-  have hle : ∀ a, acceptCount Vo a (q.eval a.length) ≤ 1 := fun a =>
+  have hle : ∀ a, acceptCount Vo a (q.eval (encBits a).length) ≤ 1 := fun a =>
     acceptCount_le_one fun y y' hy hy' h h' => by
       have hxy := hGW ((hVoG _).mp h)
       obtain ⟨y₀, -, hu⟩ := hGu a ⟨y, hxy⟩
       exact (hu y ((hVoG _).mp h)).trans (hu y' ((hVoG _).mp h')).symm
-  refine ⟨fun a => acceptCount Vo a (q.eval a.length), ⟨q, Vo, hVo, fun a => by
-    rw [encBits_apply]⟩, hle, fun a => ?_⟩
-  rw [hLV a]
+  refine mem_UPWithOracle.mpr ⟨q, Vo, hVo, hle, fun a => ?_⟩
+  have hmem : a ∈ L ↔ ∃ w, (a, w) ∈ W := by
+    rw [← hLW]
+    exact ⟨fun ⟨⟨x, w⟩, hr, h⟩ => ⟨w, h ▸ hr⟩, fun ⟨w, hw⟩ => ⟨(a, w), hw, rfl⟩⟩
+  rw [hmem]
   constructor
-  · rintro ⟨w, hw, hVw⟩
-    obtain ⟨y₀, hy₀, -⟩ := hGu a ⟨w, hw, hVw⟩
-    have hpos : 0 < acceptCount Vo a (q.eval a.length) :=
-      acceptCount_pos_iff.mpr ⟨y₀, (hGW hy₀).1, (hVoG _).mpr hy₀⟩
-    exact le_antisymm (hle a) hpos
+  · rintro ⟨w, hw⟩
+    obtain ⟨y₀, hy₀, -⟩ := hGu a ⟨w, hw⟩
+    exact le_antisymm (hle a)
+      (acceptCount_pos_iff.mpr ⟨y₀, hlen _ (hGW hy₀), (hVoG _).mpr hy₀⟩)
   · intro h
-    have h' : acceptCount Vo a (q.eval a.length) = 1 := h
-    have hpos : 0 < acceptCount Vo a (q.eval a.length) := by omega
-    obtain ⟨y, hy, hVy⟩ := acceptCount_pos_iff.mp hpos
-    exact ⟨y, hy, (hGW ((hVoG _).mp hVy)).2⟩
+    have hpos : 0 < acceptCount Vo a (q.eval (encBits a).length) := by omega
+    obtain ⟨y, -, hVy⟩ := acceptCount_pos_iff.mp hpos
+    exact ⟨y, hGW ((hVoG _).mp hVy)⟩
 
 end UP
 

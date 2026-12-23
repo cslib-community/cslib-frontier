@@ -47,10 +47,10 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-/-- **A sub-relation of a polynomial-time relation `W` with exactly one `y` for each `x` that has a
-witness is in `coNP` when it is in `NP`**, for witnesses of the length at most `ℓ (|x|)` of a
-polynomial, and `W` in `coNP`. The complement of `G` is `Wᶜ`, or a pair `(x, y)` for which some
-other `y'` has `(x, y') ∈ G`. -/
+/-- **A sub-relation of a relation `W` in `coNP` with exactly one `y` for each `x` that has a
+witness is in `coNP` when it is in `NP`**, for witnesses of length at most `ℓ (|x|)` for a
+polynomial `ℓ`. The complement of `G` is `Wᶜ`, or a pair `(x, y)` for which some other `y'` has
+`(x, y') ∈ G`. -/
 theorem mem_coNP_of_unique {W G : Set (List Bool × List Bool)} {ℓ : Polynomial ℕ}
     (hW : W ∈ coNP (encProd encBits encBits))
     (hℓ : ∀ x y, (x, y) ∈ G → y.length ≤ ℓ.eval x.length) (hGW : G ⊆ W)
@@ -92,7 +92,7 @@ theorem mem_coNP_of_unique {W G : Set (List Bool × List Bool)} {ℓ : Polynomia
   exact union_mem_NP hW hex
 
 /-- **A single-valued sub-relation in `NP ∩ coNP` from a selector and a certificate.** Let `W` be a
-polynomial-time relation whose witnesses have the length `ℓ (|x|)`. Suppose that polynomial-time
+polynomial-time relation whose witnesses have length at most `ℓ (|x|)`. Suppose that polynomial-time
 `found` and `phi` give a witness `phi x` for the `x` with `found x = true`, and that for the `x`
 with a witness and `found x = false` there is exactly one witness that satisfies a certificate
 relation `C` in `NP`. Then a sub-relation `G ⊆ W` in `NP ∩ coNP` has exactly one `y` for each `x`
@@ -100,7 +100,7 @@ with a witness: `phi x` where `found x`, and the certified witness for the other
 theorem exists_refinement_of_selector {W C : Set (List Bool × List Bool)} {ℓ : Polynomial ℕ}
     {found : List Bool → Bool} {phi : List Bool → List Bool}
     (hW : W ∈ P (encProd encBits encBits))
-    (hℓ : ∀ x y, (x, y) ∈ W → y.length = ℓ.eval x.length)
+    (hℓ : ∀ x y, (x, y) ∈ W → y.length ≤ ℓ.eval x.length)
     (hfound : ComputableInPolyTime found encBits encBool)
     (hphi : ComputableInPolyTime phi encBits encBits)
     (hphi_mem : ∀ x, found x = true → (x, phi x) ∈ W) (hC : C ∈ NP (encProd encBits encBits))
@@ -130,6 +130,6 @@ theorem exists_refinement_of_selector {W C : Set (List Bool × List Bool)} {ℓ 
       (inter_mem_NP (P_subset_NP ⟨fun r => !found r.1, by polytime, by simp⟩)
         (inter_mem_NP (P_subset_NP hW) hC))
   exact ⟨G, hGW, hGNP, mem_coNP_of_unique (P_subset_coNP hW)
-    (fun x y hy => (hℓ x y (hGW hy)).le) hGW hGNP hunique, hunique⟩
+    (fun x y hy => hℓ x y (hGW hy)) hGW hGNP hunique, hunique⟩
 
 end Cslib.Complexity

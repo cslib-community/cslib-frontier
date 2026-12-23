@@ -89,20 +89,7 @@ problem in `coNP` on words, when the encoding has a decoder: the complement of t
 image of the complement together with the words that encode nothing, which form a problem in `P`. -/
 theorem mem_coNP_image {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B : Set β}
     (hB : B ∈ coNP encB) : encB '' B ∈ coNP encBits := by
-  rw [mem_coNP]
-  have hcompl : (encB '' B)ᶜ = encB '' Bᶜ ∪ (encB '' Set.univ)ᶜ := by
-    ext z
-    simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_image, Set.mem_univ, true_and]
-    constructor
-    · intro hz
-      by_cases hzr : ∃ r, encB r = z
-      · obtain ⟨r, rfl⟩ := hzr
-        exact Or.inl ⟨r, fun hr => hz ⟨r, hr, rfl⟩, rfl⟩
-      · exact Or.inr hzr
-    · rintro (⟨r, hr, rfl⟩ | hz) ⟨r', hr', hrr'⟩
-      · exact hr (encB.injective hrr' ▸ hr')
-      · exact hz ⟨r', hrr'⟩
-  rw [hcompl]
+  rw [mem_coNP, encB.injective.compl_image_eq, ← Set.image_univ]
   exact union_mem_NP (mem_NP_image D hB) (P_subset_NP (compl_mem_P (mem_P_image D univ_mem_P)))
 
 /-- The encodings of the satisfiable formulas form a problem in `NP` on words. -/
