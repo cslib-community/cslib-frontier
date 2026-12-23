@@ -996,23 +996,25 @@ theorem exists_withinStageEnvControlTime_witness :
   obtain ⟨_, budget, _, _, hpoly, hcap, haux, hrun⟩ := exists_headTrigger_schedule
   choose Z' hQtot hQ hTM hEq using fun κ =>
     exists_queryBounded_stageControl_of_withinEnv (hrun κ).1 le_rfl
-  refine ⟨budget, Z', hpoly, hcap, haux, hQtot, hQ, hTM, fun κ => ?_, fun κ => ?_⟩
-  · have hz : (true :: List.replicate κ true).length ≤ (budget κ).auxLen := by
+  have hadv (κ : ℕ) (bit : Bool) :
+      Game.advantage
+        (exec silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (bit :: List.replicate κ true)).eval
+        (exec (dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (bit :: List.replicate κ true)).eval =
+        if bit then (1 : ℝ≥0) / 2 else 0 := by
+    have hz : (bit :: List.replicate κ true).length ≤ (budget κ).auxLen := by
       simpa only [List.length_cons, List.length_replicate] using haux κ
     have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto ∅ κ _ (budget κ).replyCap (hcap κ)
       (hEq κ _ hz)
     have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto 1 1) ∅ κ _ (budget κ).replyCap
       (hcap κ) (hEq κ _ hz)
     rw [← hR, ← hI, eval_exec_silentCoinProto, eval_exec_dyadicCoinProto]
-    simpa only [↓reduceIte, Nat.cast_one, pow_one] using
-      advantage_dyadicCoinProto_lt (b := 1) (num := 1) (by omega)
-  · have hz : (false :: List.replicate κ true).length ≤ (budget κ).auxLen := by
-      simpa only [List.length_cons, List.length_replicate] using haux κ
-    have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto ∅ κ _ (budget κ).replyCap (hcap κ)
-      (hEq κ _ hz)
-    have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto 1 1) ∅ κ _ (budget κ).replyCap
-      (hcap κ) (hEq κ _ hz)
-    rw [← hR, ← hI, eval_exec_silentCoinProto, eval_exec_dyadicCoinProto]
-    simp only [Bool.false_eq_true, ↓reduceIte, Game.advantage_self]
+    cases bit
+    · simp only [Bool.false_eq_true, ↓reduceIte, Game.advantage_self]
+    · simpa only [↓reduceIte, Nat.cast_one, pow_one] using
+        advantage_dyadicCoinProto_lt (b := 1) (num := 1) (by omega)
+  exact ⟨budget, Z', hpoly, hcap, haux, hQtot, hQ, hTM,
+    fun κ => hadv κ true, fun κ => hadv κ false⟩
 
 end Cslib.Crypto.Protocols.UC.Computational

@@ -1388,20 +1388,18 @@ replies to `r`. -/
       | .inr (.inl _) => pure (.inr (.inl ()))
       | .inr (.inr (.inl (i, _))) =>
         if i ∈ C then
-          StateT.lift (do
-            let r ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
-              (RoutedNetR Bool Bool)) (.inr ())
-            match r with
-            | .inr b => return .inr (.inr (.inl (some b)))
-            | .inl o => return .inr (.inr (.inl o)))
+          StateT.lift ((fun
+            | .inr b => .inr (.inr (.inl (some b)))
+            | .inl o => .inr (.inr (.inl o))) <$>
+            ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
+              (RoutedNetR Bool Bool)) (.inr ()))
         else pure (.inr (.inr (.inl none)))
       | .inr (.inr (.inr _)) =>
-        StateT.lift (do
-          let r ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
-            (RoutedNetR Bool Bool)) (.inr ())
-          match r with
-          | .inr b => return .inr (.inr (.inr b))
-          | .inl _ => return .inr (.inr (.inr false))) }
+        StateT.lift ((fun
+          | .inr b => .inr (.inr (.inr b))
+          | .inl _ => .inr (.inr (.inr false))) <$>
+          ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
+            (RoutedNetR Bool Bool)) (.inr ())) }
 
 /-- `localCoinSim` makes at most `1` call per activation. -/
 theorem localCoinSim_polyBounded : localCoinSim.PolyBounded 1 := fun _ C => by
@@ -1412,18 +1410,9 @@ theorem localCoinSim_polyBounded : localCoinSim.PolyBounded 1 := fun _ C => by
   · exact OracleComp.IsCostBounded.pure _ 1
   · dsimp only [localCoinSim]
     split_ifs
-    · erw [StateT.run_lift, bind_pure_comp]
-      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      simp only [ProbOracleComp.query]
-      refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 0) fun r => ?_
-      cases r <;> exact OracleComp.IsCostBounded.pure _ 0
+    · exact ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s
     · exact OracleComp.IsCostBounded.pure _ 1
-  · dsimp only [localCoinSim]
-    erw [StateT.run_lift, bind_pure_comp]
-    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    simp only [ProbOracleComp.query]
-    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 0) fun r => ?_
-    cases r <;> exact OracleComp.IsCostBounded.pure _ 0
+  · exact ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s
 
 private theorem eval_run_map_state {ιE : Type} {E : ιE → Type}
     (M₁ M₂ : Machine OracleSpec.empty E) (f : M₂.State → M₁.State)
