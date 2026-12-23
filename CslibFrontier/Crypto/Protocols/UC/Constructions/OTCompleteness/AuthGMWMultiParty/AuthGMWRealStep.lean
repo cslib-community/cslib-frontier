@@ -180,17 +180,6 @@ theorem closeEval_real_subNet_pair {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C :
 
 /-! ### Characterization lemmas for pure peer folds and `applyPairPeers` -/
 
-/-- `findPair i j` is injective in `j` for fixed `i`. -/
-private theorem findPair_right_inj {n : ℕ} {i j₁ j₂ : Fin n} (h₁ : i ≠ j₁) (h₂ : i ≠ j₂)
-    (heq : findPair i j₁ h₁ = findPair i j₂ h₂) : j₁ = j₂ := by
-  have hat := congrArg pairAt heq
-  simp only [pairAt_findPair, orderedPair] at hat
-  split_ifs at hat with a b
-  · exact (Prod.mk.inj hat).2
-  · exact absurd (Prod.mk.inj hat).1 h₂
-  · exact absurd (Prod.mk.inj hat).1.symm h₁
-  · exact (Prod.mk.inj hat).1
-
 private theorem foldl_updPair_list {n : ℕ} (i : Fin n)
     (g : Fin 2 → Fin n → HComMulState → HComMulState) :
     ∀ (l : List (Fin n)), l.Nodup → ∀ (hm : PairMap n) (e : Fin (pairCount n)),
@@ -494,7 +483,7 @@ theorem collectPeerCross_spec {n : ℕ} (hm : PairMap n) (i : Fin n) (m1 m2 : �
 /-- Bank characterization of `mhCommitCrossAll` when all `.cross j` slots (`j ≠ i`) are fresh. -/
 theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n → Bool)
     (mh : MultiHComState n)
-    (hlt : ∀ j, mpGMWMultiSlot n κ w (.cross j) < (mh.bank i).cap)
+    (hlt : ∀ j, i ≠ j → mpGMWMultiSlot n κ w (.cross j) < (mh.bank i).cap)
     (hnone : ∀ j, i ≠ j → (mh.bank i).bits (mpGMWMultiSlot n κ w (.cross j)) = none) :
     (∀ k ≠ i, (mhCommitCrossAll κ w i cross mh).bank k = mh.bank k) ∧
     ((mhCommitCrossAll κ w i cross mh).bank i).cap = (mh.bank i).cap ∧
@@ -507,7 +496,7 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
     (∀ id, (∀ j, i ≠ j → id ≠ mpGMWMultiSlot n κ w (.cross j)) →
       ((mhCommitCrossAll κ w i cross mh).bank i).bits id = (mh.bank i).bits id) := by
   have haux : ∀ (l : List (Fin n)), l.Nodup → ∀ (m : MultiHComState n),
-      (∀ j, mpGMWMultiSlot n κ w (.cross j) < (m.bank i).cap) →
+      (∀ j, i ≠ j → mpGMWMultiSlot n κ w (.cross j) < (m.bank i).cap) →
       (∀ j ∈ l, i ≠ j → (m.bank i).bits (mpGMWMultiSlot n κ w (.cross j)) = none) →
       let m' := l.foldl (fun acc j =>
         if i ≠ j then mhCommit acc i (mpGMWMultiSlot n κ w (.cross j)) (cross j) else acc) m
@@ -532,7 +521,7 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
         let idj := mpGMWMultiSlot n κ w (.cross j)
         let bk' := { m.bank i with bits := Function.update (m.bank i).bits idj (some (cross j)) }
         have hstep : mhCommit m i idj (cross j) = { bank := Function.update m.bank i bk' } := by
-          simp [mhCommit, MultiHComState.stepInput, idj, bk', hmlt j,
+          simp [mhCommit, MultiHComState.stepInput, idj, bk', hmlt j hij,
             hmn j List.mem_cons_self hij]
         rw [hstep]
         have hne_of : ∀ k ∈ rest,

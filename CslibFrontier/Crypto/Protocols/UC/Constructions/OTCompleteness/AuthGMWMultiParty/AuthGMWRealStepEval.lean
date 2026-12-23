@@ -42,6 +42,8 @@ namespace Cslib.Crypto.Protocols.UC.AuthGMWSim
 
 section RunSub
 
+open MultiHComState (stepInput_queryCommit_snd stepInput_queryOpen_snd)
+
 variable {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
 
 private abbrev RSub := hetSessionRouter C fun j => authGMWSubFamily n cap j κ C
@@ -100,43 +102,16 @@ private theorem runSub_sample_bind {α β : Type} (p : ProbComp α)
     map_eq_bind_pure_comp, bind_assoc]
   simp only [Function.comp_apply, pure_bind]
 
-private theorem mh_queryCommit_snd (mh : MultiHComState n) (i s : Fin n) (id : ℕ) :
-    (mh.stepInput i (.queryCommit s id)).2 = mh := by
-  dsimp only [MultiHComState.stepInput]
-  split_ifs <;> rfl
-
-private theorem mh_queryOpen_snd (mh : MultiHComState n) (i s : Fin n) (ids : List ℕ) :
-    (mh.stepInput i (.queryOpen s ids)).2 = mh := by
-  dsimp only [MultiHComState.stepInput]
-  split_ifs <;> rfl
-
-private theorem hm_query_snd (s : HComMulState) (role : Fin 2) (x : HComMulInput)
-    (hx : (∃ id, x = .queryCommit id) ∨ (∃ ids, x = .queryOpen ids) ∨
-      (∃ a b d, x = .queryAnd a b d) ∨ (∃ m, x = .queryMul m)) :
-    (s.stepInput role x).2 = s := by
-  rcases hx with ⟨id, rfl⟩ | ⟨ids, rfl⟩ | ⟨a, b, d, rfl⟩ | ⟨m, rfl⟩
-  · dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-    split_ifs <;> rfl
-  · dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-    split_ifs <;> rfl
-  · dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-    split_ifs <;> try rfl
-    all_goals (cases s.hcomAnd.andSlots (1 - role) d <;> dsimp only; split_ifs <;> rfl)
-  · dsimp only [HComMulState.stepInput]
-    split_ifs <;> try rfl
-    all_goals (cases (s.mulSlots m).shares <;> rfl)
-
-private theorem runSub_qPair_ro {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) (x : HComMulInput)
-    (hx : (∃ id, x = .queryCommit id) ∨ (∃ ids, x = .queryOpen ids) ∨
-      (∃ a b d, x = .queryAnd a b d) ∨ (∃ m, x = .queryMul m))
-    (mh : MultiHComState n) (hm : PairMap n) :
+private theorem runSub_qPair_ro {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C) {x : HComMulInput}
+    {mh : MultiHComState n} {hm : PairMap n}
+    (hpres : ((hm (findPair i j hne)).stepInput (pairRoleOf i j) x).2 = hm (findPair i j hne)) :
     (RSub cap κ C).runFrom (liftHetMultiParty (authGMWQueryPair i j hne x))
         (subOf cap κ C mh hm) =
       pure (pairReply hm i j hne x, subOf cap κ C mh hm) := by
   rw [runSub_qPair cap κ C hne hi x mh hm]
   have hu : updPair i j hne (fun role => hmStep role x) hm = hm := by
     dsimp only [updPair, hmStep]
-    rw [hm_query_snd _ _ x hx, Function.update_eq_self]
+    rw [hpres, Function.update_eq_self]
   rw [hu]
 
 private theorem runSub_foldlM_ro {β : Type} (l : List (Fin n))
@@ -218,7 +193,7 @@ private theorem runSub_collectPeerMHOpen {i : Fin n} (hi : i ∉ C) (ids : List 
   refine runSub_foldlM_ro cap κ C (List.finRange n) _ _ mh hm (fun acc j => ?_) (some false)
   by_cases h : i ≠ j
   · simp only [ite_eq_left h, dite_eq_left h, runSub_bind, runSub_qMH cap κ C hi,
-      mh_queryOpen_snd, pure_bind, runSub_pure, mhReply]
+      MultiHComState.stepInput_queryOpen_snd, pure_bind, runSub_pure, mhReply]
     cases acc <;> cases authGMWExtractMultiOpened _ _ _ <;> rfl
   · simp only [ite_eq_right h, dite_eq_right h, runSub_pure]
 
@@ -295,7 +270,7 @@ private theorem runSub_finishInput {i : Fin n} (hi : i ∉ C) (w : ℕ) (r : Rea
               else acc) r.mh r.hm (fun acc j => by
                 by_cases h : i ≠ j
                 · simp only [dite_eq_left h, runSub_bind,
-                    runSub_qPair_ro cap κ C h hi _ (.inr (.inr (.inr ⟨_, rfl⟩))),
+                    runSub_qPair_ro cap κ C h hi (HComMulState.stepInput_queryMul_snd _ _ _),
                     pure_bind, runSub_pure]
                   cases acc <;> cases authGMWExtractMulShare _ <;> rfl
                 · simp only [dite_eq_right h, runSub_pure]),
@@ -309,7 +284,8 @@ private theorem runSub_finishInput {i : Fin n} (hi : i ∉ C) (w : ℕ) (r : Rea
             rw [runSub_bind, runSub_qMH cap κ C hi, pure_bind, runSub_bind,
               runSub_qPairAllPeers cap κ C hi, pure_bind, runSub_pure]
             rfl
-        · rw [runSub_bind, runSub_qPair_ro cap κ C hio hi _ (.inr (.inr (.inr ⟨_, rfl⟩))),
+        · rw [runSub_bind,
+            runSub_qPair_ro cap κ C hio hi (HComMulState.stepInput_queryMul_snd _ _ _),
             pure_bind]
           cases authGMWExtractMulShare _ with
           | none => exact runSub_pure cap κ C _ _ _
@@ -345,7 +321,7 @@ private theorem runSub_finishAnd {i : Fin n} (hi : i ∉ C) (w : ℕ) (r : RealS
     rw [runSub_bind, runSub_foldlM_ro cap κ C (List.finRange n) _ g r.mh r.hm (fun acc j => by
         by_cases h : i ≠ j
         · simp only [g, dite_eq_left h, runSub_bind,
-            runSub_qPair_ro cap κ C h hi _ (.inr (.inr (.inr ⟨_, rfl⟩))),
+            runSub_qPair_ro cap κ C h hi (HComMulState.stepInput_queryMul_snd _ _ _),
             pure_bind, runSub_pure]
           cases authGMWExtractMulShare _ <;> cases authGMWExtractMulShare _ <;> rfl
         · simp only [g, dite_eq_right h, runSub_pure]),
@@ -467,7 +443,7 @@ private theorem evalSub_sacStartProd {i : Fin n} (hi : i ∉ C) (q : AuthGMWNetQ
       rw [runSub_bind, runSub_foldlM_ro cap κ C (List.finRange n) _ g r.mh r.hm (fun acc j => by
           by_cases h : i ≠ j
           · simp only [g, dite_eq_left h, runSub_bind,
-              runSub_qPair_ro cap κ C h hi _ (.inr (.inr (.inr ⟨_, rfl⟩))),
+              runSub_qPair_ro cap κ C h hi (HComMulState.stepInput_queryMul_snd _ _ _),
               pure_bind, runSub_pure]
             cases acc <;> cases authGMWExtractMulShare _ <;>
               cases authGMWExtractMulShare _ <;> rfl
@@ -504,13 +480,12 @@ private theorem evalSub_sacCoin {i : Fin n} (hi : i ∉ C) (q : AuthGMWNetQ n)
       refine runSub_foldlM_ro cap κ C (List.finRange n) _ _ r.mh r.hm (fun ok j => ?_) true
       by_cases h : i ≠ j
       · simp only [ite_eq_left h, dite_eq_left h, runSub_bind, runSub_qMH cap κ C hi,
-          mh_queryCommit_snd, pure_bind, runSub_pure, mhReply, Bool.and_assoc]
+          stepInput_queryCommit_snd, pure_bind, runSub_pure, mhReply, Bool.and_assoc]
         rfl
       · simp only [ite_eq_right h, dite_eq_right h, runSub_pure]
     split_ifs with hg hok
     · rcases (r.st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
       all_goals try exact evalSub_sac_pure cap κ C (runSub_pure ..)
-      dsimp only
       refine evalSub_sac_sample cap κ C ?_
       rw [runSub_bind, hfold, pure_bind, ite_eq_left hok, runSub_sample_bind]
       refine bind_congr fun eBit => ?_
@@ -518,7 +493,6 @@ private theorem evalSub_sacCoin {i : Fin n} (hi : i ∉ C) (q : AuthGMWNetQ n)
       rfl
     · rcases (r.st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
       all_goals try exact evalSub_sac_pure cap κ C (runSub_pure ..)
-      dsimp only
       refine evalSub_sac_pure cap κ C ?_
       rw [runSub_bind, hfold, pure_bind, ite_eq_right hok, runSub_pure]
     · exact evalSub_sac_pure cap κ C (runSub_pure ..)
@@ -535,7 +509,7 @@ private theorem evalSub_sacCoin {i : Fin n} (hi : i ∉ C) (q : AuthGMWNetQ n)
         refine runSub_foldlM_ro cap κ C (List.finRange n) _ _ r.mh r.hm (fun ok j => ?_) true
         by_cases h : i ≠ j
         · simp only [ite_eq_left h, dite_eq_left h, runSub_bind, runSub_qMH cap κ C hi,
-            mh_queryCommit_snd, pure_bind, runSub_pure, mhReply]
+            MultiHComState.stepInput_queryCommit_snd, pure_bind, runSub_pure, mhReply]
           rfl
         · simp only [ite_eq_right h, dite_eq_right h, runSub_pure]
       by_cases hok : sacOpenCoinOk κ w t i r.mh = true
@@ -561,27 +535,22 @@ private theorem evalSub_sacOpenVerify {i : Fin n} (hi : i ∉ C) (q : AuthGMWNet
     dsimp only [authGMWHandleSacOpenVerify, realSacStep]
     split_ifs
     · rcases (r.st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨w₁, w₂⟩))
-      all_goals try
-        rw [PMF.pure_map]
-        exact evalSub_of_pure cap κ C (runSub_pure ..)
+      all_goals try with_reducible exact evalSub_sac_pure cap κ C (runSub_pure ..)
       dsimp only
       cases hc : collectPeerMHOpen r.mh i _ with
       | none =>
-        rw [PMF.pure_map]
-        refine evalSub_of_pure cap κ C ?_
+        refine evalSub_sac_pure cap κ C ?_
         rw [runSub_bind, runSub_collectPeerMHOpen cap κ C hi, hc, pure_bind, runSub_pure]
       | some pv =>
         dsimp only
         first
-        | (rw [PMF.pure_map]
-           refine evalSub_of_pure cap κ C ?_
-           rw [runSub_bind, runSub_collectPeerMHOpen cap κ C hi, hc, pure_bind, runSub_bind,
-             runSub_qMH cap κ C hi, pure_bind, runSub_pure])
-        | (split_ifs with hv <;> rw [PMF.pure_map] <;> refine evalSub_of_pure cap κ C ?_ <;>
+        | (split_ifs with hv <;> refine evalSub_sac_pure cap κ C ?_ <;>
            rw [runSub_bind, runSub_collectPeerMHOpen cap κ C hi, hc, pure_bind] <;>
            simp only [hv, ↓reduceIte, Bool.false_eq_true, runSub_pure])
-    · rw [PMF.pure_map]
-      exact evalSub_of_pure cap κ C (runSub_pure ..)
+        | (refine evalSub_sac_pure cap κ C ?_
+           rw [runSub_bind, runSub_collectPeerMHOpen cap κ C hi, hc, pure_bind, runSub_bind,
+             runSub_qMH cap κ C hi, pure_bind, runSub_pure])
+    · exact evalSub_sac_pure cap κ C (runSub_pure ..)
 
 private theorem evalSub_syncResp (sk : AuthGMWSyncKey n) (zCorrupt : Bool) (r : RealSnap n) :
     (evalSub cap κ C (authGMWHandleSync κ (cap κ) C (.syncRespond sk zCorrupt) r.st) r.mh r.hm).map
@@ -589,30 +558,15 @@ private theorem evalSub_syncResp (sk : AuthGMWSyncKey n) (zCorrupt : Bool) (r : 
       (realSyncStep κ (cap κ) C (.syncRespond sk zCorrupt) r).map
         fun p => (p.1, p.2.st, subOf cap κ C p.2.mh p.2.hm) := by
   dsimp only [authGMWHandleSync, realSyncStep]
-  by_cases hne : sk.sender ≠ sk.verifier
-  · rw [dite_eq_left hne, dite_eq_left hne]
-    by_cases hg : (sk.valid κ (cap κ) && (r.st.pub.syncResponse sk).isNone) = true
-    · rw [ite_eq_left hg, ite_eq_left hg]
-      cases r.st.pub.syncChallenge sk with
-      | none => exact evalSub_of_pure cap κ C (runSub_pure ..)
-      | some ch =>
-        dsimp only
-        by_cases hs : sk.sender ∈ C
-        · rw [ite_eq_left hs, ite_eq_left hs]
-          exact evalSub_of_pure cap κ C (runSub_pure ..)
-        · rw [ite_eq_right hs, ite_eq_right hs]
-          by_cases hr : (authGMWSyncSlotReady (r.st.party sk.sender) sk.wire sk.kind &&
-              (r.st.party sk.sender).syncMaskCommitted sk) = true
-          · rw [ite_eq_left hr, ite_eq_left hr]
-            refine evalSub_of_pure cap κ C ?_
-            rw [runSub_bind, runSub_qMH cap κ C hs, pure_bind, runSub_bind,
-              runSub_qPair cap κ C hne hs, pure_bind, runSub_pure]
-          · rw [ite_eq_right hr, ite_eq_right hr]
-            exact evalSub_of_pure cap κ C (runSub_pure ..)
-    · rw [ite_eq_right hg, ite_eq_right hg]
-      exact evalSub_of_pure cap κ C (runSub_pure ..)
-  · rw [dite_eq_right hne, dite_eq_right hne]
-    exact evalSub_of_pure cap κ C (runSub_pure ..)
+  cases r.st.pub.syncChallenge sk with
+  | none => split_ifs <;> exact evalSub_of_pure cap κ C (runSub_pure ..)
+  | some ch =>
+    dsimp only
+    split_ifs with hne hg hs hr
+    all_goals try exact evalSub_of_pure cap κ C (runSub_pure ..)
+    refine evalSub_of_pure cap κ C ?_
+    rw [runSub_bind, runSub_qMH cap κ C hs, pure_bind, runSub_bind,
+      runSub_qPair cap κ C hne hs, pure_bind, runSub_pure]
 
 private theorem evalSub_syncVer (sk : AuthGMWSyncKey n) (r : RealSnap n) :
     (evalSub cap κ C (authGMWHandleSync κ (cap κ) C (.syncVerify sk) r.st) r.mh r.hm).map
@@ -620,95 +574,62 @@ private theorem evalSub_syncVer (sk : AuthGMWSyncKey n) (r : RealSnap n) :
       (realSyncStep κ (cap κ) C (.syncVerify sk) r).map
         fun p => (p.1, p.2.st, subOf cap κ C p.2.mh p.2.hm) := by
   dsimp only [authGMWHandleSync, realSyncStep]
-  by_cases hne : sk.verifier ≠ sk.sender
-  · rw [dite_eq_left hne, dite_eq_left hne]
-    by_cases hg : (decide (sk.verifier ∉ C) && sk.valid κ (cap κ) &&
-        !(r.st.party sk.verifier).syncVerified sk) = true
-    · rw [ite_eq_left hg, ite_eq_left hg]
-      have hv : sk.verifier ∉ C := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
-        exact hg.1.1
-      cases r.st.pub.syncChallenge sk with
-      | none => exact evalSub_of_pure cap κ C (runSub_pure ..)
-      | some ch =>
-        cases r.st.pub.syncResponse sk with
-        | none => exact evalSub_of_pure cap κ C (runSub_pure ..)
-        | some z =>
-          dsimp only
-          by_cases hvr : syncVerReady κ sk hne ch z r.mh r.hm = true
-          all_goals
-            first | rw [ite_eq_left hvr] | rw [ite_eq_right hvr]
-            refine evalSub_of_pure cap κ C ?_
-            simp only [runSub_bind, runSub_qMH cap κ C hv, mh_queryOpen_snd,
-              runSub_qPair_ro cap κ C hne hv _ (.inr (.inl ⟨_, rfl⟩)), pure_bind]
-            change (RSub cap κ C).runFrom (liftHetMultiParty
-              (if syncVerReady κ sk hne ch z r.mh r.hm then _ else _)) _ = _
-            first | rw [ite_eq_left hvr, runSub_pure] | rw [ite_eq_right hvr, runSub_pure]
-    · rw [ite_eq_right hg, ite_eq_right hg]
-      exact evalSub_of_pure cap κ C (runSub_pure ..)
-  · rw [dite_eq_right hne, dite_eq_right hne]
-    exact evalSub_of_pure cap κ C (runSub_pure ..)
+  split_ifs with hne hg
+  all_goals try exact evalSub_of_pure cap κ C (runSub_pure ..)
+  have hv : sk.verifier ∉ C := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
+    exact hg.1.1
+  cases r.st.pub.syncChallenge sk with
+  | none => exact evalSub_of_pure cap κ C (runSub_pure ..)
+  | some ch =>
+    cases r.st.pub.syncResponse sk with
+    | none => exact evalSub_of_pure cap κ C (runSub_pure ..)
+    | some z =>
+      dsimp only
+      by_cases hvr : syncVerReady κ sk hne ch z r.mh r.hm = true
+      all_goals
+        first | rw [ite_eq_left hvr] | rw [ite_eq_right hvr]
+        refine evalSub_of_pure cap κ C ?_
+        simp only [runSub_bind, runSub_qMH cap κ C hv, MultiHComState.stepInput_queryOpen_snd,
+          runSub_qPair_ro cap κ C hne hv (HComMulState.stepInput_queryOpen_snd _ _ _), pure_bind]
+        change (RSub cap κ C).runFrom (liftHetMultiParty
+          (if syncVerReady κ sk hne ch z r.mh r.hm then _ else _)) _ = _
+        first | rw [ite_eq_left hvr, runSub_pure] | rw [ite_eq_right hvr, runSub_pure]
 
-private theorem evalSub_sync (q : AuthGMWNetQ n) (r : RealSnap n) :
+private theorem evalSub_sync (q : AuthGMWNetQ n)
+    (hq : (∃ sk, q = .syncCommitMask sk) ∨ (∃ sk c, q = .syncChallenge sk c)) (r : RealSnap n) :
     (evalSub cap κ C (authGMWHandleSync κ (cap κ) C q r.st) r.mh r.hm).map
         (fun x => (x.1.1, x.1.2, x.2)) =
       (realSyncStep κ (cap κ) C q r).map
         fun p => (p.1, p.2.st, subOf cap κ C p.2.mh p.2.hm) := by
-  cases q with
-  | syncCommitMask sk =>
-    dsimp only [authGMWHandleSync, realSyncStep]
-    by_cases hne : sk.sender ≠ sk.verifier
-    · rw [dite_eq_left hne, dite_eq_left hne]
-      by_cases hg : (decide (sk.sender ∉ C) && sk.valid κ (cap κ) &&
-          authGMWSyncSlotReady (r.st.party sk.sender) sk.wire sk.kind &&
-          !(r.st.party sk.sender).syncMaskCommitted sk) = true
-      · rw [ite_eq_left hg, ite_eq_left hg]
-        have hs : sk.sender ∉ C := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
-          exact hg.1.1.1
-        refine evalSub_of_sample cap κ C ?_
-        rw [runSub_sample_bind]
-        refine bind_congr fun mb => ?_
-        rw [runSub_bind, runSub_qMH cap κ C hs, pure_bind, runSub_bind,
-          runSub_qPair cap κ C hne hs, pure_bind, runSub_pure]
-        rfl
-      · rw [ite_eq_right hg, ite_eq_right hg]
-        exact evalSub_of_pure cap κ C (runSub_pure ..)
-    · rw [dite_eq_right hne, dite_eq_right hne]
+  rcases hq with ⟨sk, rfl⟩ | ⟨sk, cCorrupt, rfl⟩
+  · dsimp only [authGMWHandleSync, realSyncStep]
+    split_ifs with hne hg
+    all_goals try exact evalSub_of_pure cap κ C (runSub_pure ..)
+    have hs : sk.sender ∉ C := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
+      exact hg.1.1.1
+    refine evalSub_of_sample cap κ C ?_
+    rw [runSub_sample_bind]
+    refine bind_congr fun mb => ?_
+    rw [runSub_bind, runSub_qMH cap κ C hs, pure_bind, runSub_bind,
+      runSub_qPair cap κ C hne hs, pure_bind, runSub_pure]
+    rfl
+  · dsimp only [authGMWHandleSync, realSyncStep]
+    split_ifs with hne hg hv hcr
+    all_goals try exact evalSub_of_pure cap κ C (runSub_pure ..)
+    all_goals
+      dsimp only [evalSub]
+      simp only [runSub_bind, runSub_qMH cap κ C hv, MultiHComState.stepInput_queryCommit_snd,
+        runSub_qPair_ro cap κ C hne hv (HComMulState.stepInput_queryCommit_snd _ _ _), pure_bind]
+      change (evalSub cap κ C (if syncChalReady κ sk hne r.mh r.hm then _ else _)
+        r.mh r.hm).map _ = _
+    · rw [ite_eq_left hcr]
+      refine evalSub_of_sample cap κ C ?_
+      rw [runSub_sample_bind]
+      exact bind_congr fun ch => runSub_pure cap κ C _ _ _
+    · rw [ite_eq_right hcr]
       exact evalSub_of_pure cap κ C (runSub_pure ..)
-  | syncChallenge sk cCorrupt =>
-    dsimp only [authGMWHandleSync, realSyncStep]
-    by_cases hne : sk.verifier ≠ sk.sender
-    · rw [dite_eq_left hne, dite_eq_left hne]
-      by_cases hg : (sk.valid κ (cap κ) && (r.st.pub.syncChallenge sk).isNone) = true
-      · rw [ite_eq_left hg, ite_eq_left hg]
-        by_cases hv : sk.verifier ∈ C
-        · rw [ite_eq_left hv, ite_eq_left hv]
-          exact evalSub_of_pure cap κ C (runSub_pure ..)
-        · rw [ite_eq_right hv, ite_eq_right hv]
-          by_cases hcr : syncChalReady κ sk hne r.mh r.hm = true
-          · rw [ite_eq_left hcr]
-            refine evalSub_of_sample cap κ C ?_
-            simp only [runSub_bind, runSub_qMH cap κ C hv, mh_queryCommit_snd,
-              runSub_qPair_ro cap κ C hne hv _ (.inl ⟨_, rfl⟩), pure_bind]
-            change (RSub cap κ C).runFrom (liftHetMultiParty
-              (if syncChalReady κ sk hne r.mh r.hm then _ else _)) _ = _
-            rw [ite_eq_left hcr, runSub_sample_bind]
-            exact bind_congr fun ch => runSub_pure cap κ C _ _ _
-          · rw [ite_eq_right hcr]
-            refine evalSub_of_pure cap κ C ?_
-            simp only [runSub_bind, runSub_qMH cap κ C hv, mh_queryCommit_snd,
-              runSub_qPair_ro cap κ C hne hv _ (.inl ⟨_, rfl⟩), pure_bind]
-            change (RSub cap κ C).runFrom (liftHetMultiParty
-              (if syncChalReady κ sk hne r.mh r.hm then _ else _)) _ = _
-            rw [ite_eq_right hcr, runSub_pure]
-      · rw [ite_eq_right hg, ite_eq_right hg]
-        exact evalSub_of_pure cap κ C (runSub_pure ..)
-    · rw [dite_eq_right hne, dite_eq_right hne]
-      exact evalSub_of_pure cap κ C (runSub_pure ..)
-  | syncRespond sk z => exact evalSub_syncResp cap κ C sk z r
-  | syncVerify sk => exact evalSub_syncVer cap κ C sk r
-  | _ => exact evalSub_of_pure cap κ C (runSub_pure ..)
 
 private theorem runSub_checkPeerWire {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C)
     (p : AuthGMWPartyState n) (w : ℕ) (op : AuthGMWWireOp n)
@@ -724,10 +645,11 @@ private theorem runSub_checkPeerWire {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C
     cases op with
     | input owner =>
       dsimp only
-      rw [runSub_bind, runSub_qMH cap κ C hi, mh_queryCommit_snd, pure_bind]
+      rw [runSub_bind, runSub_qMH cap κ C hi, MultiHComState.stepInput_queryCommit_snd, pure_bind]
       by_cases hio : i = owner
       · rw [ite_eq_left hio, ite_eq_left hio, runSub_bind,
-          runSub_qPair_ro cap κ C hne hi _ (.inr (.inl ⟨_, rfl⟩)), pure_bind, runSub_pure]
+          runSub_qPair_ro cap κ C hne hi (HComMulState.stepInput_queryOpen_snd _ _ _),
+          pure_bind, runSub_pure]
         rfl
       · rw [ite_eq_right hio, ite_eq_right hio]
         exact runSub_pure cap κ C _ _ _
@@ -739,15 +661,17 @@ private theorem runSub_checkPeerWire {i j : Fin n} (hne : i ≠ j) (hi : i ∉ C
             authGMWAllSyncVerified κ p j i .cross w) = true
         · rw [ite_eq_left ha, ite_eq_left ha]
           simp only [runSub_bind,
-            runSub_qPair_ro cap κ C hne hi _ (.inr (.inr (.inl ⟨_, _, _, rfl⟩))),
-            runSub_qPair_ro cap κ C hne hi _ (.inr (.inl ⟨_, rfl⟩)),
-            runSub_qMH cap κ C hi, mh_queryOpen_snd, pure_bind, runSub_pure, mhReply]
+            runSub_qPair_ro cap κ C hne hi (HComMulState.stepInput_queryAnd_snd _ _ _ _ _),
+            runSub_qPair_ro cap κ C hne hi (HComMulState.stepInput_queryOpen_snd _ _ _),
+            runSub_qMH cap κ C hi, MultiHComState.stepInput_queryOpen_snd,
+            pure_bind, runSub_pure, mhReply]
           rfl
         · rw [ite_eq_right ha, ite_eq_right ha]
           exact runSub_pure cap κ C _ _ _
       | const _ | not _ | xor _ _ =>
         dsimp only [mpGMWGateOpen]
-        rw [runSub_bind, runSub_qMH cap κ C hi, mh_queryOpen_snd, pure_bind, runSub_pure]
+        rw [runSub_bind, runSub_qMH cap κ C hi, MultiHComState.stepInput_queryOpen_snd,
+          pure_bind, runSub_pure]
         rfl
 
 private theorem runSub_canFinalize (w : ℕ) (op : AuthGMWWireOp n) (r : RealSnap n) :
@@ -805,7 +729,8 @@ private theorem runSub_open (q : AuthGMWNetQ n)
   · dsimp only [authGMWNetHandle, realOpenStep]
     split_ifs with hne hs hg
     all_goals try exact runSub_pure cap κ C _ _ _
-    rw [runSub_bind, runSub_qPair_ro cap κ C hne hs _ (.inr (.inr (.inr ⟨_, rfl⟩))), pure_bind]
+    rw [runSub_bind, runSub_qPair_ro cap κ C hne hs (HComMulState.stepInput_queryMul_snd _ _ _),
+      pure_bind]
     cases authGMWExtractMulShare _ with
     | none => exact runSub_pure cap κ C _ _ _
     | some _ =>
@@ -830,8 +755,9 @@ private theorem runSub_open (q : AuthGMWNetQ n)
     rw [runSub_bind, runSub_foldlM_ro cap κ C (List.finRange n) _ g r.mh r.hm (fun acc j => by
         by_cases h : recp ≠ j
         · simp only [g, dite_eq_left h, runSub_bind,
-            runSub_qPair_ro cap κ C h hr _ (.inr (.inr (.inr ⟨_, rfl⟩))),
-            runSub_qPair_ro cap κ C h hr _ (.inr (.inl ⟨_, rfl⟩)), pure_bind, runSub_pure]
+            runSub_qPair_ro cap κ C h hr (HComMulState.stepInput_queryMul_snd _ _ _),
+            runSub_qPair_ro cap κ C h hr (HComMulState.stepInput_queryOpen_snd _ _ _),
+            pure_bind, runSub_pure]
           cases acc <;> cases authGMWExtractMulShare _ <;>
             cases authGMWExtractPairOpened _ _ <;> rfl
         · simp only [g, dite_eq_right h, runSub_pure]),
@@ -844,8 +770,8 @@ private theorem evalSub_net (q : AuthGMWNetQ n) (r : RealSnap n) :
       (realNetStep κ (cap κ) C q r).map
         fun p => (p.1, p.2.st, subOf cap κ C p.2.mh p.2.hm) := by
   cases q with
-  | syncCommitMask sk => exact evalSub_sync cap κ C (.syncCommitMask sk) r
-  | syncChallenge sk c => exact evalSub_sync cap κ C (.syncChallenge sk c) r
+  | syncCommitMask sk => exact evalSub_sync cap κ C _ (.inl ⟨sk, rfl⟩) r
+  | syncChallenge sk c => exact evalSub_sync cap κ C _ (.inr ⟨sk, c, rfl⟩) r
   | syncRespond sk z => exact evalSub_syncResp cap κ C sk z r
   | syncVerify sk => exact evalSub_syncVer cap κ C sk r
   | finalizeWire w op =>
@@ -912,18 +838,6 @@ open AuthGMWSim
 
 section AllCorrupt
 
-private theorem hm_stepInput_corrupt (hs : HComMulState) (role : Fin 2) (x : HComMulInput) :
-    (hs.stepInput role x).2.corrupt = hs.corrupt := by
-  cases x with
-  | commit _ _ | openLin _ | proveAnd _ _ _ => rfl
-  | queryCommit _ | queryOpen _ | queryAnd _ _ _ | reqMul _ _ =>
-    dsimp only [HComMulState.stepInput]
-    split_ifs <;> rfl
-  | queryMul mId =>
-    dsimp only [HComMulState.stepInput]
-    split_ifs <;> try rfl
-    all_goals (cases (hs.mulSlots mId).shares <;> rfl)
-
 private theorem simPairBackdoor_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin n))
     (e : Fin (pairCount n)) (bq : HComMulBackdoor) (hs : HComMulState) (hne : hs.corrupt ≠ ∅) :
     simPairBackdoor κ C e bq hs = hs.stepBackdoor bq ∧
@@ -953,7 +867,7 @@ private theorem simPairRouted_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin n
     split_ifs
     · cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
       | none => exact ⟨_, rfl, rfl, rfl⟩
-      | some role => exact ⟨_, rfl, rfl, hm_stepInput_corrupt hs role x⟩
+      | some role => exact ⟨_, rfl, rfl, hs.stepInput_corrupt role x⟩
     · exact ⟨_, rfl, rfl, rfl⟩
   · obtain ⟨heq, ⟨r, hs'⟩, hp, hcor⟩ := simPairBackdoor_of_corrupt κ C e bq hs hne
     refine ⟨(.inr r, hs'), ?_, ?_, hcor⟩
