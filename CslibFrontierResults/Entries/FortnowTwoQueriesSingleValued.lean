@@ -7,7 +7,6 @@ Authors: Olivia Daniels
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Classes.NP.BoundedForall
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Refinement
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Search
@@ -41,35 +40,34 @@ register_result "fortnow-two-queries-single-valued" where
     Cslib.Complexity.TwoQueries.srch_mem,
     Cslib.Complexity.TwoQueries.srch_polyTime,
     Cslib.Complexity.TwoQueries.cand_mem,
-    Cslib.Complexity.TwoQueries.mem_coNP_of_unique,
-    Cslib.Complexity.mem_NP_forall_lt
+    Cslib.Complexity.TwoQueries.mem_coNP_of_unique
   ]
   review := .recorded
   reviewNote := "Not yet checked against the source by a non-author. The source is an \
     unrefereed preprint of December 2026 (AI-assisted by its own account)."
-  scope := "These theorems are conditional on two named hypotheses and say nothing about \
-    whether either holds. TwoQueryHypothesis is P^{NP[2]} ⊆ P^{NP[1]} for the oracle \
-    encCNF '' SAT, and PNPCollapse is P^NP ⊆ P^{NP[1]} for that oracle: the paper obtains it \
-    from P^{NP[1]} = P^{NP[2]} by its Theorem 2 (due to Buhrman and Fortnow), which is cited \
-    and not proved here, so the statements are the paper's Theorem 19 with that theorem as a \
-    hypothesis, not a proof from P^{NP[1]} = P^{NP[2]} alone. exists_refinement is the first \
-    claim: for a polynomial-time relation W with witnesses of the length of a polynomial, a \
-    G ⊆ W in NP ∩ coNP with exactly one y for every x that has a witness (and none for the \
-    others, since G ⊆ W). The proof follows the paper: a witness is found bit by bit against \
-    the satisfiability oracle (srch), its bits are computed with one request each by \
+  scope := "These theorems are conditional on a named hypothesis and say nothing about whether it \
+    holds. PNPCollapse is P^NP ⊆ P^{NP[1]} for the oracle encCNF '' SAT: the paper obtains it from \
+    the two-queries hypothesis P^{NP[1]} = P^{NP[2]} by its Theorem 2 (due to Buhrman and \
+    Fortnow), which is cited and not proved here, so the statements are the paper's Theorem 19 \
+    with the conclusion of that theorem as a hypothesis, not a proof from P^{NP[1]} = P^{NP[2]} \
+    alone. Conversely PNPCollapse gives the two-queries hypothesis \
+    (PNPCollapse.twoQueryHypothesis), which the gap decoder needs, so nothing else is assumed. \
+    exists_refinement is the first claim: for a polynomial-time relation W with witnesses of the \
+    length of a polynomial, a G ⊆ W in NP ∩ coNP with exactly one y for every x that has a witness \
+    (and none for the others, since G ⊆ W). The proof follows the paper: a witness is found bit by \
+    bit against the satisfiability oracle (srch), its bits are computed with one request each by \
     PNPCollapse in the form p ⊕ s ∘ q (PNPCollapse.exists_xor_form), the requests are padded \
     (exists_pad) beyond the formulas of the search, and the search is run again with the gap \
     decoder of gap_decoding in place of the oracle (cand): where the requests have a gap \
-    (unsatisfiable, outside R) the decoder answers correctly (cand_mem) and the search \
-    succeeds, and otherwise every request is certified, in NP by the proof system R for the \
-    unsatisfiable and by satisfiability for the others (mem_NP_forall_lt), which fixes the \
-    witness. G lists the result of the first successful search, or else the certified \
-    witness, and is in coNP because its fibres are single (mem_coNP_of_unique). The paper \
-    works with circuits; here the satisfiable CNF formulas (encCNF '' SAT) stand for them, \
+    (unsatisfiable, outside R) the decoder answers correctly (cand_mem) and the search succeeds, \
+    and otherwise every request is certified, in NP by the proof system R for the unsatisfiable \
+    and by satisfiability for the others (NP is closed under conjunctive truth-table reductions), \
+    which fixes the witness. G lists the result of the first successful search, or else the \
+    certified witness, and is in coNP because its fibres are single (mem_coNP_of_unique). The \
+    paper works with circuits; here the satisfiable CNF formulas (encCNF '' SAT) stand for them, \
     as in the entry for gap decoding, and strings are binary words. NPMV_refinement and \
-    iUnion_UPWithOracle_eq_NP are the two consequences the paper states: NPMV and NPSV are \
-    the classes relative to the empty oracle, over binary strings, and the oracle of the \
-    second is the set of encoded pairs of G. The union over the oracles in NP ∩ coNP of UP \
-    relative to the oracle is NP, the inclusion UP^A ⊆ NP^A = NP being unconditional. The \
-    rest of the paper (Sections 4 to 6 and the other results of Section 7) is not formalized \
-    in this entry."
+    iUnion_UPWithOracle_eq_NP are the two consequences the paper states: NPMV and NPSV are the \
+    classes relative to the empty oracle, over binary strings, and the oracle of the second is the \
+    set of encoded pairs of G. The union over the oracles in NP ∩ coNP of UP relative to the \
+    oracle is NP, the inclusion UP^A ⊆ NP^A = NP being unconditional. The rest of the paper \
+    (Sections 4 to 6 and the other results of Section 7) is not formalized in this entry."

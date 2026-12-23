@@ -94,12 +94,12 @@ private theorem acceptCount_le_one {V : Str × Str → Bool} {a : Str} {n : ℕ}
     (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2)
 
 open Classical in
-/-- **[Fortnow2026, Theorem 19]**, `NP ⊆ UP^(NP ∩ coNP)`. Under `P^{NP[1]} = P^{NP[2]}`,
-through `TwoQueryHypothesis` and `PNPCollapse` (the latter by [Fortnow2026, Theorem 2]), every
+/-- **[Fortnow2026, Theorem 19]**, `NP ⊆ UP^(NP ∩ coNP)`. Under `P^{NP} ⊆ P^{NP[1]}`
+(`PNPCollapse`, equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), every
 language in `NP` is in `UP` relative to an oracle in `NP ∩ coNP`: the oracle is the graph of the
 single-valued refinement `exists_refinement` of a verifier of the language, and the unambiguous
 machine guesses the witness and checks it with a query. -/
-theorem NP_subset_iUnion_UPWithOracle (H : TwoQueryHypothesis) (HP : PNPCollapse) :
+theorem NP_subset_iUnion_UPWithOracle (HP : PNPCollapse) :
     NP encBits ⊆ ⋃ A ∈ NP encBits ∩ coNP encBits, UPWithOracle A encBits := by
   intro L hL
   obtain ⟨q, V, hV, hLV⟩ := mem_NP.mp hL
@@ -112,7 +112,7 @@ theorem NP_subset_iUnion_UPWithOracle (H : TwoQueryHypothesis) (HP : PNPCollapse
       polytime
     · simp [W]
   obtain ⟨G, hGW, hGNP, hGco, hGu⟩ :=
-    exists_refinement H HP hWP (ℓ := q) fun x y hxy => hxy.1
+    exists_refinement HP hWP (ℓ := q) fun x y hxy => hxy.1
   refine Set.mem_iUnion₂.mpr ⟨_, pairs_mem hGNP hGco, ?_⟩
   let Vo : Str × Str → Bool := fun r => decide (encProd encBits encBits r ∈
     (encProd encBits encBits) '' G)
@@ -144,28 +144,29 @@ theorem NP_subset_iUnion_UPWithOracle (H : TwoQueryHypothesis) (HP : PNPCollapse
     obtain ⟨y, hy, hVy⟩ := acceptCount_pos_iff.mp hpos
     exact ⟨y, hy, (hGW ((hVoG _).mp hVy)).2⟩
 
-/-- **[Fortnow2026, Theorem 19]**, `NP = UP^(NP ∩ coNP)`. Under `TwoQueryHypothesis` and
-`PNPCollapse` (the latter by [Fortnow2026, Theorem 2]), the union over the oracles in `NP ∩ coNP` of
-`UP` relative to the oracle is `NP`. The inclusion `UP^A ⊆ NP^A = NP` holds unconditionally. -/
-theorem iUnion_UPWithOracle_eq_NP (H : TwoQueryHypothesis) (HP : PNPCollapse) :
+/-- **[Fortnow2026, Theorem 19]**, `NP = UP^(NP ∩ coNP)`. Under `PNPCollapse`
+(equivalent to `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), the union over the oracles in
+`NP ∩ coNP` of `UP` relative to the oracle is `NP`. The inclusion `UP^A ⊆ NP^A = NP` holds
+unconditionally. -/
+theorem iUnion_UPWithOracle_eq_NP (HP : PNPCollapse) :
     (⋃ A ∈ NP encBits ∩ coNP encBits, UPWithOracle A encBits) = NP encBits :=
   Set.Subset.antisymm
     (Set.iUnion₂_subset fun A hA L hL => by
       have h := UPWithOracle_subset_NPWithOracle A encBits hL
       rwa [NPWithOracle_eq_NP_of_mem_NP_of_mem_coNP hA.1 hA.2] at h)
-    (NP_subset_iUnion_UPWithOracle H HP)
+    (NP_subset_iUnion_UPWithOracle HP)
 
 end UP
 
 section NPMV
 
-/-- **[Fortnow2026, Theorem 19]**, `NPMV ⊆c NPSV`. Under `TwoQueryHypothesis` and `PNPCollapse`
-(the latter by [Fortnow2026, Theorem 2]), every `NPMV` function `R` (a relation with polynomially
-bounded values whose graph is in `NP`) has a refinement in `NPSV` (a single-valued function of
-the same kind): it has at most one value at each instance, every value is a value of `R`, and it
-has a value wherever `R` has one. Plain `NPMV` and `NPSV` are the classes relative to the empty
-oracle. -/
-theorem NPMV_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse) {R : Str → Str → Prop}
+/-- **[Fortnow2026, Theorem 19]**, `NPMV ⊆c NPSV`. Under `PNPCollapse` (equivalent to
+`P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2]), every `NPMV` function `R` (a relation with
+polynomially bounded values whose graph is in `NP`) has a refinement in `NPSV` (a single-valued
+function of the same kind): it has at most one value at each instance, every value is a value of
+`R`, and it has a value wherever `R` has one. Plain `NPMV` and `NPSV` are the classes relative to
+the empty oracle. -/
+theorem NPMV_refinement (HP : PNPCollapse) {R : Str → Str → Prop}
     (hR : R ∈ NPMVWithOracle (∅ : Set (List Bool)) encBits) :
     ∃ R' ∈ NPSVWithOracle (∅ : Set (List Bool)) encBits,
       (∀ a w, R' a w → R a w) ∧ ∀ a, (∃ w, R a w) → ∃ w, R' a w := by
@@ -215,7 +216,7 @@ theorem NPMV_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse) {R : Str →
       List.length_append, length_delimit, List.length_replicate, qn]
     refine ⟨by omega, hwp, hc, hVc⟩
   obtain ⟨G, hGW, hGNP, hGco, hGu⟩ :=
-    exists_refinement H HP hWP (ℓ := ℓ) fun x y hxy => hxy.1
+    exists_refinement HP hWP (ℓ := ℓ) fun x y hxy => hxy.1
   refine ⟨fun a w => ∃ y, (a, y) ∈ G ∧ undelimit y = w, ⟨?_, ?_⟩, ?_, ?_⟩
   · refine mem_NPMVWithOracle.2 ⟨⟨p, ?_⟩, ?_⟩
     · rintro a w ⟨y, hy, rfl⟩

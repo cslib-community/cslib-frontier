@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Search
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.Classes.NP.BoundedForall
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
+import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
@@ -40,11 +40,14 @@ assignment or an `R`-proof, from which `y` is recovered.
 ## Main definitions
 
 * `Cslib.Complexity.TwoQueries.PNPCollapse`: `P^{NP} ⊆ P^{NP[1]}`, a consequence of the two-queries
-  hypothesis by [Fortnow2026, Theorem 2].
+  hypothesis by [Fortnow2026, Theorem 2], and conversely
+  (`Cslib.Complexity.TwoQueries.PNPCollapse.twoQueryHypothesis`).
 
 ## Main results
 
 * `Cslib.Complexity.TwoQueries.exists_refinement`: [Fortnow2026, Theorem 19], first claim.
+* `Cslib.Complexity.TwoQueries.PNPCollapse.exists_xor_form`: Equation (1) of [Fortnow2026] for
+  every language of `P^{NP}` under `PNPCollapse`.
 * `Cslib.Complexity.TwoQueries.mem_coNP_of_unique`: a single-valued sub-relation in `NP` is in
   `coNP`, the step that puts the refinement in `NP ∩ coNP`.
 
@@ -62,9 +65,15 @@ open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- **`P^{NP} ⊆ P^{NP[1]}`**: every language decided in polynomial time with adaptive requests to
 the satisfiable formulas is decided with one request. By [Fortnow2026, Theorem 2], due to
-Buhrman and Fortnow, this follows from `TwoQueryHypothesis`, and conversely. -/
+Buhrman and Fortnow, this follows from `TwoQueryHypothesis`, which is not proved here; the converse
+is `Cslib.Complexity.TwoQueries.PNPCollapse.twoQueryHypothesis`. -/
 def PNPCollapse : Prop :=
   PWithOracle (encCNF '' SAT) encBits ⊆ PWithOracleQueries (encCNF '' SAT) (fun _ => 1) encBits
+
+/-- `P^{NP} ⊆ P^{NP[1]}` gives the two-queries hypothesis `P^{NP[2]} ⊆ P^{NP[1]}`: two requests are
+in particular polynomially many. -/
+theorem PNPCollapse.twoQueryHypothesis (HP : PNPCollapse) : TwoQueryHypothesis :=
+  fun _ hL => HP (PWithOracleQueries_subset_PWithOracle hL)
 
 open Classical in
 /-- Under `P^{NP} ⊆ P^{NP[1]}`, a problem decided in polynomial time with requests to the
@@ -172,11 +181,12 @@ private theorem eq_of_bit_cert {s e : Prop} [Decidable s] (p y : Bool) (hse : ¬
     cases p <;> cases y <;> simp_all
 
 /-- **A sub-relation of a polynomial-time relation `W` with exactly one `y` for each `x` that has a
-witness is in `coNP` when it is in `NP`**, for witnesses of the length `ℓ (|x|)` of a polynomial.
-The complement of `G` is `Wᶜ`, or a pair `(x, y)` for which some other `y'` has `(x, y') ∈ G`. -/
+witness is in `coNP` when it is in `NP`**, for witnesses of the length at most `ℓ (|x|)` of a
+polynomial, and `W` in `coNP`. The complement of `G` is `Wᶜ`, or a pair `(x, y)` for which some
+other `y'` has `(x, y') ∈ G`. -/
 theorem mem_coNP_of_unique {W G : Set (Str × Str)} {ℓ : Polynomial ℕ}
-    (hW : W ∈ P (encProd encBits encBits))
-    (hℓ : ∀ x y, (x, y) ∈ W → y.length = ℓ.eval x.length) (hGW : G ⊆ W)
+    (hW : W ∈ coNP (encProd encBits encBits))
+    (hℓ : ∀ x y, (x, y) ∈ G → y.length ≤ ℓ.eval x.length) (hGW : G ⊆ W)
     (hGNP : G ∈ NP (encProd encBits encBits))
     (hunique : ∀ x, (∃ y, (x, y) ∈ W) → ∃! y, (x, y) ∈ G) :
     G ∈ coNP (encProd encBits encBits) := by
@@ -201,10 +211,10 @@ theorem mem_coNP_of_unique {W G : Set (Str × Str)} {ℓ : Polynomial ℕ}
       · right
         obtain ⟨y₀, hy₀, -⟩ := hunique x ⟨y, hxy⟩
         refine ⟨y₀, ?_, fun h => hnG (h ▸ hy₀), hy₀⟩
-        rw [encBits_apply, hℓ x y₀ (hGW hy₀)]
         have h2 := length_le_encProd_left encBits encBits (x, y)
         simp only [encBits_apply] at h2
-        exact ℓ.eval_mono h2
+        rw [encBits_apply]
+        exact (hℓ x y₀ hy₀).trans (ℓ.eval_mono h2)
       · exact Or.inl hxy
     · rintro (hxy | ⟨y', -, hne, hy'⟩) hG'
       · exact hxy (hGW hG')
@@ -212,21 +222,21 @@ theorem mem_coNP_of_unique {W G : Set (Str × Str)} {ℓ : Polynomial ℕ}
         exact hne ((hu y' hy').trans (hu y hG').symm)
   change Gᶜ ∈ NP _
   rw [hcompl]
-  exact union_mem_NP (P_subset_NP (compl_mem_P hW)) hex
+  exact union_mem_NP hW hex
 
 open Classical in
-/-- **[Fortnow2026, Theorem 19]**, the first claim. Assume `P^{NP[1]} = P^{NP[2]}`, through the
-two-queries hypothesis and `P^{NP} ⊆ P^{NP[1]}` (the latter follows from the former by
-[Fortnow2026, Theorem 2] and is not proved here). For every polynomial-time relation `W (x, y)`
+/-- **[Fortnow2026, Theorem 19]**, the first claim. Assume `P^{NP} ⊆ P^{NP[1]}`, which is
+equivalent to the two-queries hypothesis `P^{NP[1]} = P^{NP[2]}` by [Fortnow2026, Theorem 2] (the
+direction from the hypothesis is not proved here). For every polynomial-time relation `W (x, y)`
 whose witnesses have the length `ℓ (|x|)` of a polynomial there is a sub-relation `G ⊆ W` in
 `NP ∩ coNP` with exactly one `y` for every `x` that has a witness (and none for the others, as
 `G ⊆ W`). -/
-theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
+theorem exists_refinement (HP : PNPCollapse)
     {W : Set (Str × Str)} (hW : W ∈ P (encProd encBits encBits)) {ℓ : Polynomial ℕ}
     (hℓ : ∀ x y, (x, y) ∈ W → y.length = ℓ.eval x.length) :
     ∃ G : Set (Str × Str), G ⊆ W ∧ G ∈ NP (encProd encBits encBits) ∧
       G ∈ coNP (encProd encBits encBits) ∧ ∀ x, (∃ y, (x, y) ∈ W) → ∃! y, (x, y) ∈ G := by
-  obtain ⟨E, V, hE, hEA, hV, hVs, hVc⟩ := gap_decoding H
+  obtain ⟨E, V, hE, hEA, hV, -, hVc⟩ := gap_decoding HP.twoQueryHypothesis
   obtain ⟨f, N, hf, hfA, hfN⟩ := exists_reduction hW hℓ
   obtain ⟨c, hc, hcW⟩ := mem_P.mp hW
   -- the witness found by the self-reduction against the oracle `SAT`, and its bits
@@ -285,8 +295,8 @@ theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
   have hZ : Z ∈ NP (encProd (encProd encBits encBits) encUnary) := ite_mem_NP hgd hZA hZE
   have hCert : {r : Str × Str | ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z} ∈
       NP (encProd encBits encBits) :=
-    mem_NP_forall_lt hZ (n := fun r : Str × Str => ℓ.eval r.1.length)
-      ((unary_eval ℓ).comp ((encoding_length encBits).comp (ComputableInPolyTime.fst _ _)))
+    PolyTimeCTTReducible.mem_NP
+      ⟨fun r : Str × Str => ℓ.eval r.1.length, id, ⟨by polytime, by polytime⟩, fun _ => Iff.rfl⟩ hZ
   have hZmem : ∀ x y j, ((x, y), j) ∈ Z ↔
       (u (x, j) ∈ 𝒮 ∧ xor (p (x, j)) (y.getD j false) = true) ∨
         (u (x, j) ∈ E ∧ ¬ xor (p (x, j)) (y.getD j false) = true) := fun _ _ _ => Iff.rfl
@@ -327,7 +337,8 @@ theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
       (P_subset_NP ⟨fun r => found r.1 && decide (r.2 = phi r.1), by polytime, by simp⟩)
       (inter_mem_NP (P_subset_NP ⟨fun r => !found r.1, by polytime, by simp⟩)
         (inter_mem_NP (P_subset_NP hW) hCert))
-  have hGco := mem_coNP_of_unique hW hℓ hGW hGNP hunique
+  have hGco := mem_coNP_of_unique (P_subset_coNP hW) (fun x y hy => (hℓ x y (hGW hy)).le) hGW
+    hGNP hunique
   exact ⟨G, hGW, hGNP, hGco, hunique⟩
 
 end Main
