@@ -165,14 +165,18 @@ theorem IsInfixFree.eq_of_occursAt (hi : IsInfixFree K) (ho : IsOverlapFree K) {
 §11, pp. 585–586], up to equivalence, given by the positions of its codewords: a set `D` of
 pairs `(a, k)` of a codeword `k ∈ K` occurring in `y` at position `a`, no two of them
 overlapping, such that every occurrence of a word of `K` in `y` meets one of them, so that no
-segment between the codewords of `D` contains a word of `K` as an infix. -/
+segment between the codewords of `D` contains a word of `K` as an infix. `D` is taken relative
+to the fixed representative `y`: each `D` determines one decomposition class, and for periodic `y`
+one class can correspond to several sets `D`, so uniqueness of `D` is at least as strong as the
+chapter's uniqueness up to equivalence. -/
 def IsZetaErrorDecomposition (K : Set (List α)) (y : ℤ → α) (D : Set (ℤ × List α)) : Prop :=
   (∀ p ∈ D, p.2 ∈ K ∧ OccursAt y p.1 p.2) ∧
     (∀ p ∈ D, ∀ p' ∈ D, p.1 < p'.1 + p'.2.length → p'.1 < p.1 + p.2.length → p = p') ∧
     ∀ a v, v ∈ K → OccursAt y a v → ∃ p ∈ D, a < p.1 + p.2.length ∧ p.1 < a + v.length
 
 /-- **Jürgensen–Konstantinidis, Theorem 11.2 (η = ζ).** Over a solid code, every bi-infinite word
-has exactly one error decomposition up to equivalence: the set of all occurrences of codewords. -/
+has exactly one error decomposition up to equivalence: the set of all occurrences of codewords.
+The proof is our own positional argument, not the chapter's alternating-factorization proof. -/
 theorem IsSolid.existsUnique_zetaErrorDecomposition (hK : IsSolid K) (y : ℤ → α) :
     ∃! D, IsZetaErrorDecomposition K y D := by
   have hne : ∀ v ∈ K, 0 < v.length := fun v hv =>

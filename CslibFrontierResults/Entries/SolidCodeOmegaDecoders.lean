@@ -27,7 +27,14 @@ register_result "solid-codes-state-invariant-omega-decoders" where
   corollaries := [
     Cslib.Language.IsStateInvariantDecoder.omegaOutputs
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21296 at commit \
+    950d341fbf against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    516–519 and 585–590 from rendered page images; scan SHA-256 10c9ada5…a83bab); it matched \
+    OmegaOutputs to the p. 588 formula and accepted that finite outputs on infinite inputs are not \
+    modelled: \
+    https://github.com/cslib-community/cslib-frontier/pull/21296#issuecomment-7989250869; agent \
+    review, not human review."
   scope := "Decoders are CSLib sequential transducers, as in the entry \
     solid-codes-state-invariant-decoders. Definition 11.1 only constrains the outputs on the \
     finite words f x and their proper prefixes, so for ϑ = ω it defines the same transducers \

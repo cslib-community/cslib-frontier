@@ -33,7 +33,14 @@ register_result "solid-codes-zeta-error-decompositions" where
     Cslib.Language.IsSolid.reverse,
     Cslib.Language.avoidsInfixes_reverse_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21296 at commit \
+    950d341fbf against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    516–519 and 585–590 from rendered page images; scan SHA-256 10c9ada5…a83bab); it confirmed \
+    that the positional description is equivalent to the chapter's error decompositions and that \
+    uniqueness of D is at least as strong as uniqueness up to equivalence: \
+    https://github.com/cslib-community/cslib-frontier/pull/21296#issuecomment-7989250869; agent \
+    review, not human review."
   scope := "Over an arbitrary alphabet (with an Inhabited instance where ωSequence.flatten or \
     zetaFlatten is used), for a solid code K : Set (List α). η = ζ: a bi-infinite word is a map \
     y : ℤ → α; an error decomposition up to equivalence (shift of indices) is described by the \
