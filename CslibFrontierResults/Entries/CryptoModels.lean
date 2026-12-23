@@ -134,23 +134,21 @@ register_result "agm-srs-poly-relation-qsdh-reduction" where
   theorems := [
     isValidSRSPolyRel_iff_groupMsmWord_zero,
     isPPT_agmSRSPolyRelToQSDH,
-    succProbability_agmSRSPolyRelGame_le_qsdhGame,
-    negligible_agmSRSPolyRelGame_of_qsdhHard
+    succProbability_agmSRSPolyRelGame_le_qsdhGame
   ]
   scope := "Library-original uniform strict-PPT formalization over `PairingGroupFamily` \
     (background: Fuchsbauer–Kiltz–Loss 2018, ePrint 2017/620; primary PDF unavailable without \
-    paywall or anti-bot challenge, and the reduction rests on `BonehBoyenSig.QSDHHard`, which is \
-    classified as a library-novel assumption in `assumptions.md`). Characterizes non-trivial \
-    structured-reference-string (SRS) polynomial relations in `G₀` \
-    (`isValidSRSPolyRel_iff_groupMsmWord_zero`) and reduces any uniform strict-PPT \
-    `AGMSRSPolyRelAdversary` against a polynomially bounded degree schedule `deg` to \
-    `BonehBoyenSig.QSDHHard` via `agmSRSPolyRelToQSDH`, proving the concrete bound \
-    `succProbability (agmSRSPolyRelGame ...) ≤ succProbability (qsdhGame ... \
-    (agmSRSPolyRelToQSDH P A)) + deg n * succProbability (qsdhGame ... (qsdhGuessGen P)) + \
-    1 / 2 ^ n` (`succProbability_agmSRSPolyRelGame_le_qsdhGame`) and the asymptotic lift \
-    `negligible_agmSRSPolyRelGame_of_qsdhHard`. Relies on the library's `BonehBoyenSig.QSDHHard` \
-    assumption (which shifts a `sampleExp` challenge with `1 / 2 ^ n` statistical loss) and is \
-    exercised in `CslibFrontierTests/Crypto/BonehBoyenSigSecurity.lean`."
+    paywall or anti-bot challenge). Characterizes non-trivial structured-reference-string (SRS) \
+    polynomial relations in `G₀` (`isValidSRSPolyRel_iff_groupMsmWord_zero`) and reduces any \
+    uniform strict-PPT `AGMSRSPolyRelAdversary` against a degree schedule `deg` to \
+    `BonehBoyenSig.qsdhGame` via `agmSRSPolyRelToQSDH` (`isPPT_agmSRSPolyRelToQSDH`), proving \
+    the unconditional concrete bound `succProbability (agmSRSPolyRelGame ...) ≤ succProbability \
+    (qsdhGame ... (agmSRSPolyRelToQSDH P A)) + deg n * succProbability (qsdhGame ... \
+    (qsdhGuessGen P)) + 1 / 2 ^ n` (`succProbability_agmSRSPolyRelGame_le_qsdhGame`, shifting a \
+    `sampleExp` challenge with `1 / 2 ^ n` statistical loss). The asymptotic lift \
+    `negligible_agmSRSPolyRelGame_of_qsdhHard` stays documented in `AGM.lean` rather than \
+    registered here because `BonehBoyenSig.QSDHHard` is classified `novel` in `assumptions.md`. \
+    Exercised in `CslibFrontierTests/Crypto/BonehBoyenSigSecurity.lean`."
   review := .recorded
 
 end
@@ -277,36 +275,40 @@ register_result "constructive-cryptography-composition-and-uc-adapters" where
     Constructs.refl,
     Constructs.comp_serial,
     Constructs.comp_parallel,
-    ucEmulatesWithin_to_ccConstructs,
-    ucEmulatesDummyWithin_to_ccConstructs,
     emulatesDummyWithin_of_routed_distAdvantage_le,
     emulatesWithin_of_routed_distAdvantage_le
   ]
   scope := "Library-original Constructive Cryptography algebra and call-bounded statistical UC \
-    adapters built over `UC.Machine`, `SSP.par`, and `Crypto.Game` (tracking #18300; primary \
-    background PDFs checked: Maurer–Renner ICS 2011 Theorem 1 p. 11 & Theorem 2 p. 15, and \
-    Maurer TOSCA 2011 / LNCS 6993 Definition 3 printed p. 48 / PDF p. 16 & Theorem 1 printed \
-    pp. 49–50 / PDF pp. 17–18). Proves left/right converter attachment associativity \
+    reverse-transfer adapters built over `UC.Machine`, `SSP.par`, and `Crypto.Game` (tracking \
+    #18300; primary background PDFs checked: Maurer–Renner ICS 2011 Theorem 1 p. 11 & Theorem 2 \
+    p. 15, and Maurer TOSCA 2011 / LNCS 6993 Definition 3 printed p. 48 / PDF p. 16 & Theorem 1 \
+    printed pp. 49–50 / PDF pp. 17–18). Proves left/right converter attachment associativity \
     (`exec_attachLeft_attachRight`), reflexivity plus serial and parallel composition for both \
-    class-restricted `ConstructsWith` and unrestricted `Constructs`, forward pointwise adapters \
-    from call-bounded static-corruption statistical `UC.EmulatesWithin` / `UC.EmulatesDummyWithin` \
-    to `ConstructsWith` at fixed `(pZ, C, κ)` with `Converter.id`, and reverse transfers from \
-    uniform call-bounded converter families and routed `distAdvantage` bounds back to \
-    `UC.EmulatesDummyWithin` / `UC.EmulatesWithin`. Kept `original := true` because Maurer \
-    (TOSCA 2011) Definition 3 and Theorem 1 require three interfaces `{A, B, E}` and both \
-    Condition 1 (honest-only availability `d(π₁^A π₂^B ⊥^E R, ⊥^E S) ≤ ε`) and Condition 2 \
-    (indistinguishability security), whereas `ConstructsWith` models only Condition 2 on two \
-    interfaces `{H, E}` in `ℝ≥0` (no honest-only availability clause, no asymptotic \
-    security-parameter family, and no strict-PPT computational UC bridge)."
+    class-restricted `ConstructsWith` and unrestricted `Constructs`, and unconditional reverse \
+    transfers from uniform call-bounded converter families and routed `distAdvantage` bounds to \
+    `UC.EmulatesDummyWithin` / `UC.EmulatesWithin` \
+    (`emulatesDummyWithin_of_routed_distAdvantage_le`, \
+    `emulatesWithin_of_routed_distAdvantage_le`). The two forward pointwise adapters \
+    (`ucEmulatesWithin_to_ccConstructs`, `ucEmulatesDummyWithin_to_ccConstructs`) stay documented \
+    in `ConstructiveCrypto.lean` rather than registered here because `Protocols.UC.EmulatesWithin` \
+    and `Protocols.UC.EmulatesDummyWithin` are classified `novel` in `assumptions.md`. Kept \
+    `original := true` because Maurer (TOSCA 2011) Definition 3 and Theorem 1 require three \
+    interfaces `{A, B, E}` and both Condition 1 (honest-only availability `d(π₁^A π₂^B ⊥^E R, \
+    ⊥^E S) ≤ ε`) and Condition 2 (indistinguishability security), whereas `ConstructsWith` models \
+    only Condition 2 on two interfaces `{H, E}` in `ℝ≥0` (no honest-only availability clause, no \
+    asymptotic security-parameter family, and no strict-PPT computational UC bridge)."
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
     5d3d6379e7 against Maurer2012 (https://crypto.ethz.ch/publications/files/Maurer11.pdf, \
     24 pp., SHA-256 4852a406: Section 5.1 Def. 3 printed p. 48 / PDF p. 16 & Section 5.2 Thm. 1 \
     printed pp. 49–50 / PDF pp. 17–18) and MaurerRenner2011 (https://crypto.ethz.ch/\
     publications/files/MauRen11.pdf, 21 pp., SHA-256 9cf1d916: Thm. 1 p. 11 & Thm. 2 p. 15). \
-    Opened ConstructsWith, Constructs, and all 11 theorems in ConstructiveCrypto.lean; confirmed \
-    omission of Condition 1 (availability) and 3-interface `{A, B, E}` structure, so `original := \
-    true, sources := []` is required."
+    Opened ConstructsWith, Constructs, and all 9 listed theorems in ConstructiveCrypto.lean (the \
+    2 forward adapters `ucEmulatesWithin_to_ccConstructs` and \
+    `ucEmulatesDummyWithin_to_ccConstructs` remain in `ConstructiveCrypto.lean` because \
+    `Protocols.UC.EmulatesWithin` and `Protocols.UC.EmulatesDummyWithin` are classified `novel` \
+    in `assumptions.md`); confirmed omission of Condition 1 (availability) and 3-interface \
+    `{A, B, E}` structure, so `original := true, sources := []` is required."
 
 register_result "constructive-cryptography-otp-and-channel-separations" where
   title := "Constructive Cryptography one-time pad realization and channel separation witnesses"
