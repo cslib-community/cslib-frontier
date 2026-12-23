@@ -325,7 +325,7 @@ private theorem candLoop_spec (h : CandSpec stp T q slot cand)
     have hc₁ := hcand c hc
     rcases l with _ | l
     · simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-      refine ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hz₁ hbr)).mono (by omega),
+      refine ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hbr)).mono (by omega),
         hb₁, hmem₁, hbase₁, hd₁, ?_⟩
       rw [h.q_zero hs]
       exact hc₁

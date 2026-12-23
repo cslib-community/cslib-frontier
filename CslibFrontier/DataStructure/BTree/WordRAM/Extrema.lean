@@ -149,7 +149,7 @@ private theorem extremeLoop_spec (h : ExtremeSpec stp fin T q pick R)
       h.step_exec ht hu_cap hv.numKeys_le hbdd hfit hz ho hbase hdeg hstride hcur
     rcases l with _ | l
     · simp only [hv.leafFlag_eq, Nat.one_ne_zero, ↓reduceIte] at hbr
-      exact ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hz₁ hbr)).mono (by omega),
+      exact ⟨x₁, (descendLoop_iter hz hact hstep (descendLoop_exit hbr)).mono (by omega),
         hb₁, hmem₁, ho₁, hbase₁, hd₁, hsrc₁, hR₁⟩
     · simp only [hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
       obtain ⟨hcur₁, hact₁⟩ := hbr
