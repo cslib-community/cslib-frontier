@@ -55,9 +55,9 @@ security theorem instantiated from named hardness assumptions in
 `manual/programs-crypto-and-probability/assumptions.md` (which do not yet include asymptotic
 versions of `HPKE.kemIndCcaExperiment`, pair-output `HPKE.kdfPrfExperiment`, or
 `HPKE.aeadIndCcaExperiment`). Every explicit reduction carries a uniform `n : ℕ`-indexed strict-PPT
-/ strict oracle-PPT certificate (`IsPPTOn` / `IsOraclePPT` on unary `n`, with
-`ComputableInPolyTime · encUnary encUnary` length caps), avoiding `encUnit`-collapsed constant
-clocks; `isOraclePPT_ohttpRelayRespCpaRed` directly discharges `NonceCipher.INDCPAAD`.
+/ strict oracle-PPT certificate (`IsPPTOn` / `IsOraclePPTOn` / `IsOraclePPT` on unary `n`, with
+`ComputableInPolyTime · encUnary encUnary` runtime length caps), avoiding `encUnit`-collapsed
+constant clocks; `isOraclePPT_ohttpRelayRespCpaRed` directly discharges `NonceCipher.INDCPAAD`.
 
 ## Main definitions
 
@@ -1254,16 +1254,13 @@ private theorem isPPTOn_ohttpLazyPhase2
     (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
     (sampleReqKN : ℕ → ProbComp (List Bool × List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    {reqKnCap : ℕ → ℕ} (A : ℕ → OHTTPRelayAdv)
+    (A : ℕ → OHTTPRelayAdv)
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
       encKeyPairInput (encSilentOption encBits))
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
       encKeyPairInput (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
-    (hReqKnCap : ComputableInPolyTime reqKnCap encUnary encUnary)
-    (hReqKnSupp : ∀ n, ∀ kn ∈ (ProbComp.eval (sampleReqKN n)).support,
-      (encProd encBits encBits kn).length ≤ reqKnCap n)
     (hDec : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1273,7 +1270,7 @@ private theorem isPPTOn_ohttpLazyPhase2
     IsPPTOn (encProd encUnary encLazyPhase2Ctx) encBool
       (fun p => ohttpLazyPhase2 (E p.1) (reqKs p.1) (sampleReqKN p.1) (aead p.1) (A p.1) p.2) := by
   have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
-  have hReqKnPoly := hReqKnCap.polyBounded
+  obtain ⟨cKN, dKN, hReqKnLen⟩ := hSampleReqKN.length_le
   have hSampleEnc : IsPPTOn encUnary encBits (fun n => encProd encBits encBits <$> sampleReqKN n) :=
     hSampleReqKN.map (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
   have hHandler : IsPPTOn
@@ -1298,7 +1295,7 @@ private theorem isPPTOn_ohttpLazyPhase2
         lazyPhase2Handler (E p.1) (reqKs p.1) (sampleReqKN p.1) (aead p.1) p.2 req cache)
       (prepare := fun p : ℕ × LazyPhase2Ctx =>
         (p.1, ⟨p.2.advState, p.2.encStar, p.2.ctReq, p.2.rn, p.2.ctResp⟩))
-      (entryBound := fun p w => 2 * w.length + 1 + reqKnCap p.1)
+      (entryBound := fun p w => 2 * w.length + 1 + cKN * (p.1 + 1) ^ dKN)
       (by realize_ppt) hHandler (.const []) (by growth_poly) ?_
     intro p req cache result hres
     dsimp only [lazyPhase2Handler] at hres
@@ -1307,7 +1304,8 @@ private theorem isPPTOn_ohttpLazyPhase2
     · supp_cases hres; exact Or.inl rfl
     · simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hres
       supp_cases hres with ⟨res, hmemC, rfl⟩
-      exact cachedReqKNCache_cons_le (res := res) (hReqKnSupp p.1) hmemC
+      exact cachedReqKNCache_cons_le (res := res)
+        (fun kn hkn => by simpa [encUnary_apply] using hReqKnLen p.1 kn hkn) hmemC
     · supp_cases hres; exact Or.inl rfl
   unfold ohttpLazyPhase2
   exact hRun.map (.fst encBool _)
@@ -1356,7 +1354,9 @@ theorem isOraclePPTOn_ohttpRelayKemRed
       (fun p : (((ℕ × List Bool) × List Bool) × Option HPKEBaseQuery) × (Unit × List Bool) =>
         relayKemRedHandler (reqKs p.1.1.1.1) (aead p.1.1.1.1) (ssLen p.1.1.1.1)
           p.1.1.1.2 p.1.1.2 p.1.2 p.2) := by
-    dsimp only [encStatelessHandlerCall, encH]; unfold relayKemRedHandler; realize_ppt
+    dsimp only [encStatelessHandlerCall, encH]
+    unfold relayKemRedHandler
+    realize_ppt
   have hPhase1 : IsOraclePPTOn (encProd encUnary encKEMChallengeBits) encOHTTPRelayChoice
       (fun p => OracleComp.interpret
         (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
@@ -1455,7 +1455,9 @@ theorem isOraclePPT_ohttpRelayHpkeKdfRed
           (Unit × List Bool) =>
         relayHpkeKdfPhase2Handler (E p.1.1.1.1.1.1) (reqKs p.1.1.1.1.1.1) (aead p.1.1.1.1.1.1)
           (combCap p.1.1.1.1.1.1) p.1.1.1.1.1.2 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2) := by
-    dsimp only [encStatelessHandlerCall, encH]; unfold relayHpkeKdfPhase2Handler; realize_ppt
+    dsimp only [encStatelessHandlerCall, encH]
+    unfold relayHpkeKdfPhase2Handler
+    realize_ppt
   let encP2 := encProd (encProd (encProd (encProd
     (encProd (encProd encUnary encBits) encOHTTPRelayChoice) encBits) encBits) encBits) encBits
   have hPhase2 : IsOraclePPTOn encP2 encBool
@@ -1490,7 +1492,7 @@ theorem isOraclePPT_ohttpRelayRespKdfRed
     (sampleReqKN : ℕ → ProbComp (List Bool × List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN : ℕ → ProbComp (List Bool))
-    (validReq validResp : ℕ → List Bool → List Bool → Bool) {reqKnCap : ℕ → ℕ} (respKnCap : ℕ → ℕ)
+    (validReq validResp : ℕ → List Bool → List Bool → Bool) (respKnCap : ℕ → ℕ)
     (A : ℕ → OHTTPRelayAdv)
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
     (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -1501,9 +1503,6 @@ theorem isOraclePPT_ohttpRelayRespKdfRed
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
       encKeyPairInput (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
-    (hReqKnCap : ComputableInPolyTime reqKnCap encUnary encUnary)
-    (hReqKnSupp : ∀ n, ∀ kn ∈ (ProbComp.eval (sampleReqKN n)).support,
-      (encProd encBits encBits kn).length ≤ reqKnCap n)
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1528,7 +1527,7 @@ theorem isOraclePPT_ohttpRelayRespKdfRed
         (validReq n) (validResp n) (respKnCap n) (A n)) := by
   have hPhase1 := isPPTOn_relayPhase1 E reqKs aead A hDecaps hReqKs hDec hChoose
   have hPhase2 := isPPTOn_ohttpLazyPhase2 E reqKs sampleReqKN aead A
-    hDecaps hReqKs hSampleReqKN hReqKnCap hReqKnSupp hDec hGuess
+    hDecaps hReqKs hSampleReqKN hDec hGuess
   unfold ohttpRelayRespKdfRed
   realize_ppt
 
@@ -1580,7 +1579,7 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     (sampleReqKN : ℕ → ProbComp (List Bool × List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
-    (validResp : ℕ → List Bool → List Bool → Bool) {reqKnCap : ℕ → ℕ} (pad : ℕ → ℕ)
+    (validResp : ℕ → List Bool → List Bool → Bool) (pad : ℕ → ℕ)
     (A : ℕ → OHTTPRelayAdv)
     (hDecaps : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
@@ -1588,9 +1587,6 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
       encKeyPairInput (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
-    (hReqKnCap : ComputableInPolyTime reqKnCap encUnary encUnary)
-    (hReqKnSupp : ∀ n, ∀ kn ∈ (ProbComp.eval (sampleReqKN n)).support,
-      (encProd encBits encBits kn).length ≤ reqKnCap n)
     (hDec : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1603,7 +1599,7 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
         (sampleRN p.1) (sampleRespKey p.1) (sampleRespNonce p.1) (validResp p.1) (pad p.1)
         (A p.1)).guess p.2.1 p.2.2) := by
   have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
-  have hReqKnPoly := hReqKnCap.polyBounded
+  obtain ⟨cKN, dKN, hReqKnLen⟩ := hSampleReqKN.length_le
   have hSampleEnc : IsPPTOn encUnary encBits (fun n => encProd encBits encBits <$> sampleReqKN n) :=
     hSampleReqKN.map (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
   let encCaller := encProd (encProd encUnary encRelayReqAeadState) encBits
@@ -1613,7 +1609,9 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
       (fun ⟨caller, req, cache⟩ =>
         relayReqAeadPhase2Handler (E caller.1.1) (reqKs caller.1.1) (sampleReqKN caller.1.1)
           (aead caller.1.1) (pad caller.1.1) caller.1.2 caller.2 req cache) := by
-    dsimp only [encHandlerCall, encCaller]; unfold relayReqAeadPhase2Handler; realize_ppt
+    dsimp only [encHandlerCall, encCaller]
+    unfold relayReqAeadPhase2Handler
+    realize_ppt
   have hRun : IsOraclePPTOn encCaller (encProd encBool (encList (encProd encBits encBits)))
       (fun p =>
         (OracleComp.interpret
@@ -1629,7 +1627,7 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
           (aead caller.1.1) (pad caller.1.1) caller.1.2 caller.2 req cache)
       (prepare := fun p : (ℕ × RelayReqAeadState) × List Bool =>
         (p.1.1, ⟨p.1.2.advState, p.1.2.encStar, p.2, p.1.2.rn, p.1.2.ctResp⟩))
-      (entryBound := fun p w => 2 * w.length + 1 + reqKnCap p.1.1)
+      (entryBound := fun p w => 2 * w.length + 1 + cKN * (p.1.1 + 1) ^ dKN)
       (by dsimp only [encCaller]; realize_ppt) hHandler (.const []) (by growth_poly) ?_
     intro caller req cache result hres
     dsimp only [relayReqAeadPhase2Handler] at hres
@@ -1639,7 +1637,8 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     · supp_cases hres with ⟨res, hmemC, rfl⟩
       change res ∈ OracleComp.support (ProbOracleComp.sample _) at hmemC
       rw [ProbOracleComp.support_sample] at hmemC
-      exact cachedReqKNCache_cons_le (res := res) (hReqKnSupp caller.1.1) hmemC
+      exact cachedReqKNCache_cons_le (res := res)
+        (fun kn hkn => by simpa [encUnary_apply] using hReqKnLen caller.1.1 kn hkn) hmemC
     · supp_cases hres; exact Or.inl rfl
   dsimp only [encCaller] at hRun
   unfold ohttpRelayReqAeadRed
@@ -1654,7 +1653,7 @@ theorem isOraclePPT_ohttpRelayRespCpaRed
     (sampleReqKN : ℕ → ProbComp (List Bool × List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespNonce : ℕ → ProbComp (List Bool))
-    (validReq validResp : ℕ → List Bool → List Bool → Bool) {reqKnCap : ℕ → ℕ} (ctPad : ℕ → ℕ)
+    (validReq validResp : ℕ → List Bool → List Bool → Bool) (ctPad : ℕ → ℕ)
     (A : ℕ → OHTTPRelayAdv)
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
     (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -1665,9 +1664,6 @@ theorem isOraclePPT_ohttpRelayRespCpaRed
     (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
       encKeyPairInput (encProd encBits encBits))
     (hSampleReqKN : IsPPTOn encUnary (encProd encBits encBits) sampleReqKN)
-    (hReqKnCap : ComputableInPolyTime reqKnCap encUnary encUnary)
-    (hReqKnSupp : ∀ n, ∀ kn ∈ (ProbComp.eval (sampleReqKN n)).support,
-      (encProd encBits encBits kn).length ≤ reqKnCap n)
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
         (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
@@ -1693,7 +1689,7 @@ theorem isOraclePPT_ohttpRelayRespCpaRed
         (sampleRespNonce n) (validReq n) (validResp n) (ctPad n) (A n)) := by
   have hPhase1 := isPPTOn_relayPhase1 E reqKs aead A hDecaps hReqKs hDec hChoose
   have hPhase2 := isPPTOn_ohttpLazyPhase2 E reqKs sampleReqKN aead A
-    hDecaps hReqKs hSampleReqKN hReqKnCap hReqKnSupp hDec hGuess
+    hDecaps hReqKs hSampleReqKN hDec hGuess
   unfold ohttpRelayRespCpaRed
   realize_ppt
 

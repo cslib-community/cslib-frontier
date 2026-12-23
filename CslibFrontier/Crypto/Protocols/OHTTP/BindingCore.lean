@@ -884,7 +884,7 @@ private theorem ohttpSharedExpBindingCrossOracle_polyTime
 private theorem isPPTOn_runLazyCross
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
-    (validResp : ℕ → List Bool → Bool) {respKnCap : ℕ → ℕ}
+    (validResp : ℕ → List Bool → Bool)
     (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hEnc : ComputableInPolyTime
       (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
@@ -892,10 +892,6 @@ private theorem isPPTOn_runLazyCross
       (encProd encUnary encAEADInputBits) encBits)
     (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
     (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
-    (hRespKnCap : ComputableInPolyTime respKnCap encUnary encUnary)
-    (hRespKnSupp : ∀ n, ∀ k ∈ (ProbComp.eval (sampleRespKey n)).support,
-      ∀ r ∈ (ProbComp.eval (sampleRespNonce n)).support,
-      (encProd encBits encBits (k, r)).length ≤ respKnCap n)
     (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
@@ -903,12 +899,12 @@ private theorem isPPTOn_runLazyCross
     IsPPTOn (encProd encUnary encOHTTPBindingInput) (encSilentOption encOHTTPBindingForgery)
       (fun p => runLazyCross (aead p.1) (sampleRespKey p.1) (sampleRespNonce p.1)
         (validResp p.1) (A p.1) p.2) := by
-  have hRespKnPoly := hRespKnCap.polyBounded
   have hSampleKN : IsPPTOn encUnary encBits
       (fun n => encProd encBits encBits <$>
         ohttpSampleRespKN (sampleRespKey n) (sampleRespNonce n)) := by
     unfold ohttpSampleRespKN
     realize_ppt
+  obtain ⟨cKN, dKN, hKNLen⟩ := hSampleKN.length_le
   unfold runLazyCross
   refine (hA.run_interpret_preprocess_of_cons_le
     (input := encProd encUnary encOHTTPBindingInput) (operationEncoding := encUnit)
@@ -916,9 +912,12 @@ private theorem isPPTOn_runLazyCross
     (handler := fun p req cache =>
       lazyCrossOracleHandler (aead p.1) (sampleRespKey p.1) (sampleRespNonce p.1)
         (validResp p.1) p.2.encStar req cache)
-    (prepare := id) (entryBound := fun p w => 6 * w.length + 10 + respKnCap p.1)
+    (prepare := id) (entryBound := fun p w => 6 * w.length + 10 + cKN * (p.1 + 1) ^ dKN)
     (by realize_ppt)
-    (by dsimp only [encHandlerCall]; unfold lazyCrossOracleHandler; realize_ppt)
+    (by
+      dsimp only [encHandlerCall]
+      unfold lazyCrossOracleHandler
+      realize_ppt)
     (.const []) (by growth_poly) ?_).map (.fst (encSilentOption encOHTTPBindingForgery) _)
   intro p req cache result hres
   dsimp only [lazyCrossOracleHandler] at hres
@@ -928,16 +927,17 @@ private theorem isPPTOn_runLazyCross
     rcases cachedSamplerOracle_cache_of_mem_support hmemC with heq | ⟨_, hfresh, heq⟩
     · exact Or.inl heq
     · simp only [eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
-        hfresh, ohttpSampleRespKN, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-        pmf_norm] at hmemC
-      supp_cases hmemC with ⟨k, hk, r, hr, rfl⟩
-      set w := encProd encBits encBits (k, r)
+        hfresh, pmf_norm] at hmemC
+      supp_cases hmemC with ⟨kn, hkn, rfl⟩
+      set w := encProd encBits encBits kn
       set q := decOHTTPBindingQuery.decode req.2
       refine Or.inr ⟨(encProd encBits encBits (q.enc, q.rn), w), rfl, ?_⟩
       have hqEnc : q.enc.length ≤ req.2.length := Cslib.Encoding.length_undelimit_le _
       have hqRn : q.rn.length ≤ req.2.length :=
         (Cslib.Encoding.length_undelimit_le _).trans (Cslib.Encoding.length_dropDelimited_le _)
-      have hwLe : w.length ≤ respKnCap p.1 := hRespKnSupp p.1 k hk r hr
+      have hwLe : w.length ≤ cKN * (p.1 + 1) ^ dKN := by
+        simpa [encBits_apply, encUnary_apply] using hKNLen p.1 w
+          ((ProbComp.eval_map _ _).symm ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨kn, hkn, rfl⟩)
       enc_len [hqEnc, hqRn, hwLe]
   · supp_cases hres
     exact Or.inl rfl
@@ -1118,8 +1118,7 @@ theorem isOraclePPT_ohttpSelectiveBindingSameCiRed
     (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
-    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool)
-    {respKnCap : ℕ → ℕ} (ctCap : ℕ → ℕ)
+    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool) (ctCap : ℕ → ℕ)
     (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
     (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -1131,10 +1130,6 @@ theorem isOraclePPT_ohttpSelectiveBindingSameCiRed
     (hSampleRN : IsPPTOn encUnary encBits sampleRN)
     (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
     (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
-    (hRespKnCap : ComputableInPolyTime respKnCap encUnary encUnary)
-    (hRespKnSupp : ∀ n, ∀ k ∈ (ProbComp.eval (sampleRespKey n)).support,
-      ∀ r ∈ (ProbComp.eval (sampleRespNonce n)).support,
-      (encProd encBits encBits (k, r)).length ≤ respKnCap n)
     (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
@@ -1145,7 +1140,7 @@ theorem isOraclePPT_ohttpSelectiveBindingSameCiRed
       ohttpSelectiveBindingSameCiRed (E n) (aead n) (sampleRN n) (sampleRespKey n)
         (sampleRespNonce n) (validResp n) (honestResp n) (ctCap n) (A n)) := by
   have hLazy := isPPTOn_runLazyCross aead sampleRespKey sampleRespNonce validResp A
-    hEnc hSampleRespKey hSampleRespNonce hRespKnCap hRespKnSupp hValidResp hA
+    hEnc hSampleRespKey hSampleRespNonce hValidResp hA
   unfold ohttpSelectiveBindingSameCiRed
   realize_ppt
 
@@ -1156,7 +1151,7 @@ theorem isOraclePPT_ohttpSelectiveBindingFreshCiRed
     (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
-    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool) {respKnCap : ℕ → ℕ}
+    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool)
     (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
     (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -1168,10 +1163,6 @@ theorem isOraclePPT_ohttpSelectiveBindingFreshCiRed
     (hSampleRN : IsPPTOn encUnary encBits sampleRN)
     (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
     (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
-    (hRespKnCap : ComputableInPolyTime respKnCap encUnary encUnary)
-    (hRespKnSupp : ∀ n, ∀ k ∈ (ProbComp.eval (sampleRespKey n)).support,
-      ∀ r ∈ (ProbComp.eval (sampleRespNonce n)).support,
-      (encProd encBits encBits (k, r)).length ≤ respKnCap n)
     (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
@@ -1181,7 +1172,7 @@ theorem isOraclePPT_ohttpSelectiveBindingFreshCiRed
       ohttpSelectiveBindingFreshCiRed (E n) (aead n) (sampleRN n) (sampleRespKey n)
         (sampleRespNonce n) (validResp n) (honestResp n) (A n)) := by
   have hLazy := isPPTOn_runLazyCross aead sampleRespKey sampleRespNonce validResp A
-    hEnc hSampleRespKey hSampleRespNonce hRespKnCap hRespKnSupp hValidResp hA
+    hEnc hSampleRespKey hSampleRespNonce hValidResp hA
   unfold ohttpSelectiveBindingFreshCiRed
   realize_ppt
 

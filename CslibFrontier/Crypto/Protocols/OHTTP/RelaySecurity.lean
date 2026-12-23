@@ -57,10 +57,11 @@ and 8; locator not verified), composing `CslibFrontier.Crypto.Protocols.HPKE.Bas
 The Relay-Obliviousness and Unlinkability advantage inequalities (`ohttpRelayIndepResp_adv_le`,
 `ohttpRelayUnlink_adv_le`) are fixed-instance concrete reduction bounds (`Experiment.advantage ...
 ≤ ...`) over word-level `KEM`, KDF, and `NonceCipher` abstractions (matching
-`CslibFrontier/Crypto/Protocols/HPKE/BaseSecurity.lean`). All seven explicit reductions carry
-uniform `n : ℕ`-indexed strict oracle-PPT certificates (`IsOraclePPT` / `IsOraclePPTOn` on unary
-`n`), avoiding `encUnit`-collapsed constant clocks and composing directly with uniform asymptotic
-assumptions such as `NonceCipher.INDCPAAD`. Request-response binding
+`CslibFrontier/Crypto/Protocols/HPKE/BaseSecurity.lean`). All four explicit reductions carry seven
+uniform `n : ℕ`-indexed strict oracle-PPT phase certificates (`choose`/`guess` for each of the three
+two-phase reductions plus `ohttpRelayToRespCpaRed`, concluding `IsOraclePPT` / `IsOraclePPTOn` on
+unary `n`), avoiding `encUnit`-collapsed constant clocks and composing directly with uniform
+asymptotic assumptions such as `NonceCipher.INDCPAAD`. Request-response binding
 (`CslibFrontier/Crypto/Protocols/OHTTP/Binding.lean`), coupled RFC 9458 Relay reductions
 (`CslibFrontier/Crypto/Protocols/OHTTP/RelayCoupled.lean`), and single-stream AEAD-layer Chunked
 OHTTP security (`CslibFrontier/Crypto/Protocols/OHTTP/ChunkedSecurity.lean`) live in sibling
