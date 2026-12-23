@@ -7,8 +7,9 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.AnswerPolynomials
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Computability.Complexity.Classes.Oracle.AnswerPolynomials
 
 /-!
 # Oracle languages with free cells
@@ -28,10 +29,15 @@ polynomial of degree at most its clock in `x`
 
 ## Main results
 
+* `Cslib.Complexity.mem_lowDegree_accept_of_answers`: acceptance of a clocked machine against
+  answers that are polynomials of degree `s` is a polynomial of degree `s` times the clock.
 * `Cslib.Complexity.mem_lowDegree_accept_cellOracle`: acceptance of a clocked machine is a
   polynomial in the cells of degree at most its clock.
-* `Cslib.Complexity.ClockedOracleMachine.interpret_accept_congr_of_agree`: locality of an accepting
-  run.
+
+## References
+
+* [L. Fortnow, *Resolving the Open Oracle Questions of Worlds to Die Harder
+  For*][Fortnow2026Oracle], Section 4.3 (p. 20), the oracle `A_a` of Lemma 4.4
 -/
 
 @[expose] public section
@@ -70,7 +76,6 @@ a variable for a cell, a constant otherwise. -/
 theorem mem_lowDegree_bitVal_cellOracle {R : Type*} [CommRing R] (hcell : Function.Injective cell)
     (C : Set (List Bool)) (w : List Bool) :
     (fun x => bitVal R (decide (w ∈ cellOracle cell C x))) ∈ lowDegree R ι 1 := by
-  classical
   by_cases hw : w ∈ Set.range cell
   · obtain ⟨c, rfl⟩ := hw
     have : (fun x : ι → Bool => bitVal R (decide (cell c ∈ cellOracle cell C x))) =
@@ -103,11 +108,10 @@ theorem mem_lowDegree_accept_of_answers {R : Type*} [CommRing R] (B : (ι → Bo
       (fun x => bitVal R (decide (y ∈ B x))) ∈ lowDegree R ι s) :
     (fun x => bitVal R (interpret (m := Id) (languageOracle (B x)) (M.accept u))) ∈
       lowDegree R ι (M.clock u.length * s) := by
-  classical
   obtain ⟨P, hP, hagree⟩ := exists_mem_lowDegree_interpret (R := R) (ι := ι)
     (spec := fun _ : Unit × List Bool => List Bool) (fun _ b => [b])
     (fun x q => decide (q.2 ∈ B x)) (fun q => q.2.length ≤ M.clock u.length) s
-    (fun q hq => hB q.2 hq) (fun out => decide (out = [true]))
+    (fun q hq => hB q.2 hq) (fun out => bitVal R (decide (out = [true])))
     (M.run u) (M.clock u.length) Set.univ fun x _ =>
       ⟨M.length_queriesWith_run_le u _, fun q hq => M.length_le_of_mem_queriesWith_run u _ q hq⟩
   have hfun : (fun x => bitVal R (interpret (m := Id) (languageOracle (B x)) (M.accept u))) =
@@ -128,29 +132,5 @@ theorem mem_lowDegree_accept_cellOracle {R : Type*} [CommRing R] (hcell : Functi
       lowDegree R ι (M.clock u.length) := by
   simpa using mem_lowDegree_accept_of_answers (R := R) (cellOracle cell C) M u
     (s := 1) fun y _ => mem_lowDegree_bitVal_cellOracle hcell C y
-
-namespace ClockedOracleMachine
-
-/-- The clock of a machine is monotone in the length of the input. -/
-theorem clock_mono (M : ClockedOracleMachine) {m n : ℕ} (h : m ≤ n) : M.clock m ≤ M.clock n :=
-  Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-
-/-- **Locality of a run.** Languages that agree on the words of length at most the clock of a
-machine give the same run of the machine on a word. -/
-theorem interpret_run_congr_of_agree (M : ClockedOracleMachine) (x : List Bool)
-    {A B : Set (List Bool)} (h : ∀ w : List Bool, w.length ≤ M.clock x.length → (w ∈ A ↔ w ∈ B)) :
-    interpret (m := Id) (languageOracle B) (M.run x) =
-      interpret (m := Id) (languageOracle A) (M.run x) :=
-  (interpret_languageOracle_congr (M.run x) fun q hq =>
-    (h q.2 (M.length_le_of_mem_queriesWith_run x _ q hq)).symm).1
-
-/-- Locality of an accepting run: see `ClockedOracleMachine.interpret_run_congr_of_agree`. -/
-theorem interpret_accept_congr_of_agree (M : ClockedOracleMachine) (x : List Bool)
-    {A B : Set (List Bool)} (h : ∀ w : List Bool, w.length ≤ M.clock x.length → (w ∈ A ↔ w ∈ B)) :
-    interpret (m := Id) (languageOracle B) (M.accept x) =
-      interpret (m := Id) (languageOracle A) (M.accept x) := by
-  rw [accept, interpret_map, interpret_map, interpret_run_congr_of_agree M x h]
-
-end ClockedOracleMachine
 
 end Cslib.Complexity
