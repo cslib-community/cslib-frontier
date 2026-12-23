@@ -53,7 +53,7 @@ register_result "raz-shpilka-noncommutative-pit" where
   corollaries := [
     Cslib.Circuits.Formula.polynomial_toGeneralNoncommABP
   ]
-  review := .recorded
+  review := .agentReviewed
   reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
     (not human review) against Amir Shpilka's author copy \
     (https://www.cs.tau.ac.il/~shpilka/publications/RazShpilka_PIT.pdf, 16 pp., SHA-256 \
@@ -73,11 +73,19 @@ register_result "raz-shpilka-noncommutative-pit" where
     pp. 5–6, §2.2 Thm. 4 p. 9, and §1 equivalence pp. 2–3; \
     https://github.com/cslib-community/cslib-frontier/pull/20841#issuecomment-7959260679); the \
     publisher page confirms the April 2005 journal reference and DOI 10.1007/s00037-005-0188-8, \
-    while the subscription PDF and its pagination were outside the check. The newly added \
-    rational non-commutative formula endpoints (noncommFormulaPITRat_mem_P and \
-    noncommFormulaEquivRat_mem_P) were not part of the 2026-12-11, 2026-12-20, or 2026-12-22 \
-    checks and await an independent statement-to-source check, so the entry review tier is set \
-    to .recorded pending that check."
+    while the subscription PDF and its pagination were outside the check. Independent \
+    outside-authoring-fleet agent primary-source check (SOURCE PASS; agent review, not human \
+    review) of the rational formula endpoints (noncommFormulaPITRat_mem_P and \
+    noncommFormulaEquivRat_mem_P) by codex-source-21458 (under edemaine) on 2026-12-23 at commit \
+    7a3e95a844777fde3ef4917b6424459cbb7f8a59 against the same 16-page author copy (SHA-256 \
+    382f34452360c0e9e3082f16aba93feb6d50e5724d49c8495fefc7d1687a720f, §1 p. 2, §2.1 Def. 1 p. 4, \
+    Lemma 2 pp. 5–6, §2.2 p. 7, Thm. 4 p. 9, and Thm. 5 p. 10; \
+    https://github.com/cslib-community/cslib-frontier/pull/21458#issuecomment-8004499446); the \
+    later NoncommFormulaRatPair record for equivalence instances keeps the checked fields \
+    (shared variable count, left and right formulas) and encoded words. Entry review tier is \
+    .agentReviewed (weakest tier across all 18 headline theorems: 2026-12-11 authoring-fleet \
+    audit of the original 12 theorems; 2026-12-20, 2026-12-22, and 2026-12-23 outside-fleet \
+    agent checks of the 6 rational endpoints; 0 human reviews)."
   scope := "Over any field [Field K] [DecidableEq K], razShpilkaIsZero, razShpilkaEquiv, \
     razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \

@@ -47,9 +47,9 @@ widths and least size over arbitrary fields (`RazShpilkaPIT.Minimization`):
   sharing variable count and homogeneous degree, `GeneralNoncommABPEquivRat` decides equivalence
   for well-formed general (unlayered, non-homogeneous) rational ABP pairs sharing variable count,
   and `NoncommFormulaEquivRat` decides equivalence for rational non-commutative arithmetic formula
-  pairs sharing variable count. These theorems certify `∈ Cslib.Complexity.P` without explicit
-  polynomial arithmetic operation-count bounds from [RazShpilka2005] or binary structural
-  encodings.
+  pairs (`NoncommFormulaRatPair`: shared `numVars`, formulas `lhs` and `rhs`). These theorems
+  certify `∈ Cslib.Complexity.P` without explicit polynomial arithmetic operation-count bounds from
+  [RazShpilka2005] or binary structural encodings.
 * **Minimization scope (`minimizeNoncommABP_*`)**: correctness and [Nisan1991NonCommutative]
   optimality are proved over arbitrary fields; no running-time or `P` complexity certificate is
   proved for minimization.
@@ -285,14 +285,14 @@ theorem noncommFormulaPITRat_mem_P :
 
 /-- **Complexity certification for rational non-commutative formula equivalence**:
 `NoncommFormulaEquivRat ∈ Cslib.Complexity.P encNoncommFormulaRatPair` for rational
-non-commutative formula pairs sharing variable count, with unary variable counts and RPN structural
-tags (`encUnary`) and binary rational constants (`encRat`). -/
+non-commutative formula pairs `NoncommFormulaRatPair` sharing variable count, with unary variable
+counts and RPN structural tags (`encUnary`) and binary rational constants (`encRat`). -/
 theorem noncommFormulaEquivRat_mem_P :
     NoncommFormulaEquivRat ∈ Cslib.Complexity.P encNoncommFormulaRatPair := by
   rw [Cslib.Complexity.mem_P]
-  exact ⟨fun ⟨n, f, g⟩ => razShpilkaFormulaRatDataEquiv (n, (f.toRPN, g.toRPN)),
+  exact ⟨fun x => razShpilkaFormulaRatDataEquiv (x.numVars, (x.lhs.toRPN, x.rhs.toRPN)),
     razShpilkaFormulaRatEquiv_polyTime,
-    fun ⟨n, f, g⟩ => (razShpilkaFormulaRatDataEquiv_eq_true_iff n f g).symm⟩
+    fun x => (razShpilkaFormulaRatDataEquiv_eq_true_iff x).symm⟩
 
 end RatPolyTimeHeadlines
 

@@ -340,13 +340,13 @@ abbrev encFormulaRPNInputWith (R : Type) (encR : R ↪ List Bool) :
 
 /-- Framed encoding of a pair of RPN formula token lists over `R` (`encUnary` token `ℕ` fields;
 `encR` scalars). -/
-abbrev encFormulaRPNPairWith (R : Type) (encR : R ↪ List Bool) :
+private abbrev encFormulaRPNPairWith (R : Type) (encR : R ↪ List Bool) :
     (List (NoncommFormulaToken R) × List (NoncommFormulaToken R)) ↪ List Bool :=
   encProd (encNoncommFormulaRPNWith R encR) (encNoncommFormulaRPNWith R encR)
 
 /-- Framed encoding of a unary variable bound paired with two RPN formula token lists over `R`
 (`encUnary` structural `ℕ` fields; `encR` scalars). -/
-abbrev encFormulaPairRPNInputWith (R : Type) (encR : R ↪ List Bool) :
+private abbrev encFormulaPairRPNInputWith (R : Type) (encR : R ↪ List Bool) :
     (ℕ × (List (NoncommFormulaToken R) × List (NoncommFormulaToken R))) ↪ List Bool :=
   encProd encUnary (encFormulaRPNPairWith R encR)
 
@@ -639,27 +639,27 @@ private theorem toRPN_foldl_rpnDataStep {R : Type*} [CommSemiring R] {n : ℕ}
           GeneralNoncommABP.polynomial_mul, hp1, hp2, Cslib.Circuits.Formula.noncommPolynomial_mul]
 
 /-- Correctness of `razShpilkaFormulaDataIsZeroOf isZero` whenever `isZero` decides general ABP PIT
-over a commutative semiring `R`. -/
+on well-formed data over a commutative semiring `R` (the RPN fold only passes well-formed ABPs). -/
 theorem razShpilkaFormulaDataIsZeroOf_eq_true_iff {R : Type*} [CommSemiring R]
     {isZero : GeneralNoncommABPData R → Bool}
-    (his : ∀ G : GeneralNoncommABPData R,
-      isZero G = true ↔ G.WellFormed ∧ G.toGeneralNoncommABP.polynomial = 0)
+    (his : ∀ G : GeneralNoncommABPData R, G.WellFormed →
+      (isZero G = true ↔ G.toGeneralNoncommABP.polynomial = 0))
     (n : ℕ) (f : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature R) n) :
     razShpilkaFormulaDataIsZeroOf isZero (n, f.toRPN) = true ↔ f.noncommPolynomial = 0 := by
   obtain ⟨i, c, v, hfold, hok, hpoly⟩ := toRPN_foldl_rpnDataStep f []
   dsimp only [razShpilkaFormulaDataIsZeroOf, evalRPN]
   rw [hfold]
   dsimp only [List.headD_cons]
-  rw [his, hpoly]
-  exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hok, h⟩⟩
+  rw [his _ hok, hpoly]
 
 /-- Correctness of `razShpilkaFormulaDataEquivOf isEquiv` whenever `isEquiv` decides general ABP
-equivalence over a commutative semiring `R`. -/
+equivalence on well-formed pairs over a commutative semiring `R` (the RPN fold only passes
+well-formed ABPs). -/
 theorem razShpilkaFormulaDataEquivOf_eq_true_iff {R : Type*} [CommSemiring R]
     {isEquiv : GeneralNoncommABPPairData R → Bool}
-    (heq : ∀ P : GeneralNoncommABPPairData R,
-      isEquiv P = true ↔ P.lhs.WellFormed ∧ P.rhs.WellFormed ∧
-        P.lhs.toGeneralNoncommABP.polynomial = P.rhs.toGeneralNoncommABP.polynomial)
+    (heq : ∀ P : GeneralNoncommABPPairData R, P.lhs.WellFormed → P.rhs.WellFormed →
+      (isEquiv P = true ↔
+        P.lhs.toGeneralNoncommABP.polynomial = P.rhs.toGeneralNoncommABP.polynomial))
     (n : ℕ) (f g : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature R) n) :
     razShpilkaFormulaDataEquivOf isEquiv (n, (f.toRPN, g.toRPN)) = true ↔
       f.noncommPolynomial = g.noncommPolynomial := by
@@ -668,10 +668,9 @@ theorem razShpilkaFormulaDataEquivOf_eq_true_iff {R : Type*} [CommSemiring R]
   dsimp only [razShpilkaFormulaDataEquivOf, evalRPN]
   rw [hfold1, hfold2]
   dsimp only [List.headD_cons]
-  rw [heq]
+  rw [heq _ hok1 hok2]
   dsimp only [GeneralNoncommABPPairData.lhs, GeneralNoncommABPPairData.rhs]
   rw [hp1, hp2]
-  exact ⟨fun ⟨_, _, h⟩ => h, fun h => ⟨hok1, hok2, h⟩⟩
 
 /-- Correctness of the RPN formula PIT decider `razShpilkaFormulaDataIsZero` over `ZMod p`. -/
 theorem razShpilkaFormulaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (n : ℕ)
@@ -680,7 +679,8 @@ theorem razShpilkaFormulaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (n : �
       (⟨n, f⟩ : Sigma fun m =>
         Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) m) ∈
           NoncommFormulaPIT p :=
-  razShpilkaFormulaDataIsZeroOf_eq_true_iff razShpilkaGeneralDataIsZero_eq_true_iff n f
+  razShpilkaFormulaDataIsZeroOf_eq_true_iff
+    (fun G hG => (razShpilkaGeneralDataIsZero_eq_true_iff G).trans (and_iff_right hG)) n f
 
 /-- Correctness of the RPN formula equivalence decider `razShpilkaFormulaDataEquiv` over
 `ZMod p`. -/
@@ -691,7 +691,9 @@ theorem razShpilkaFormulaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (n : ℕ
         Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) m ×
         Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) m) ∈
           NoncommFormulaEquiv p :=
-  razShpilkaFormulaDataEquivOf_eq_true_iff razShpilkaGeneralDataEquiv_eq_true_iff n f g
+  razShpilkaFormulaDataEquivOf_eq_true_iff (fun P h1 h2 =>
+    (razShpilkaGeneralDataEquiv_eq_true_iff P).trans ((and_iff_right h1).trans (and_iff_right h2)))
+    n f g
 
 end FormulaCorrectness
 
@@ -779,17 +781,6 @@ private theorem sum_sq_le_sq_sum (l : List ℕ) : (l.map (fun k => k ^ 2)).sum �
         rw [add_sq]
         omega
 
-private theorem list_enc_sum_le {α : Type*} (e : α ↪ List Bool) (f : α → ℕ) (l : List α)
-    (hf : ∀ a ∈ l, 2 * (e a).length + 1 ≤ f a) :
-    (encList e l).length ≤ (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
-    have ha := hf a (by simp)
-    have iht := ih (fun x hx => hf x (by simp [hx]))
-    omega
-
 /-- Stack invariant preserved across `rpnDataStep`: every ABP on the stack is well-formed over
 `n` variables, and the total vertex count grows by at most `2` per token. -/
 structure RPNStackInv {R : Type*} [Zero R] (n m : ℕ)
@@ -853,13 +844,15 @@ theorem rpnDataStep_invariant_step {R : Type*} [AddZeroClass R] [One R] {m n : �
 private theorem length_encMatWith_le {R : Type} [Zero R] (encR : R ↪ List Bool) {m B : ℕ}
     {M : List (List R)} (hM : UpperTriMat m M) (hB : ∀ r ∈ M, ∀ x ∈ r, (encR x).length ≤ B) :
     (encList (encList encR) M).length ≤ (4 * B + 3) * m ^ 2 := by
-  have hmat := list_enc_sum_le (encList encR) (fun _ => 2 * (m * (2 * B + 1)) + 1) M fun r hr => by
-    have hrow := list_enc_sum_le encR (fun _ => 2 * B + 1) r fun x hx => by
-      have := hB r hr x hx
-      omega
-    rw [List.map_const', List.sum_replicate, smul_eq_mul, hM.row_length_eq r hr] at hrow
-    omega
+  have hrow : ∀ r ∈ M, (encList encR r).length ≤ m * (2 * B + 1) := fun r hr => by
+    have hs := List.sum_le_sum (f := fun x => (encR x).length) (g := fun _ => B) (hB r hr)
+    rw [List.map_const', List.sum_replicate, smul_eq_mul, hM.row_length_eq r hr] at hs
+    rw [Cslib.Encoding.length_encList, hM.row_length_eq r hr]
+    linarith
+  have hmat := List.sum_le_sum (f := fun r => (encList encR r).length)
+    (g := fun _ => m * (2 * B + 1)) hrow
   rw [List.map_const', List.sum_replicate, smul_eq_mul, hM.length_eq] at hmat
+  rw [Cslib.Encoding.length_encList, hM.length_eq]
   have h1 : m ≤ m ^ 2 := Nat.le_self_pow (by omega : 2 ≠ 0) m
   nlinarith
 
@@ -875,13 +868,13 @@ private theorem length_encGeneralNoncommABPDataWith_le {R : Type} [Zero R] (encR
     length_encMatWith_le encR hG.constRows_upperTri hcB
   have hvLen : (encList (encList (encList encR)) G.varMats).length ≤
       n * ((2 * cm + 1) * m ^ 2) := by
-    have hvsum := list_enc_sum_le (encList (encList encR)) (fun _ => (2 * cm + 1) * m ^ 2)
-      G.varMats fun M hM => by
-        have hMl : (encList (encList encR) M).length ≤ cm * m ^ 2 :=
-          length_encMatWith_le encR (hG.varMats_upperTri M hM) (hvB M hM)
-        have hm1 : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m (by omega)
-        nlinarith
-    simpa [List.map_const', hG.varMats_length, hn] using hvsum
+    have hvsum := List.sum_le_sum (f := fun M => (encList (encList encR) M).length)
+      (g := fun _ => cm * m ^ 2) fun M hM =>
+        length_encMatWith_le encR (hG.varMats_upperTri M hM) (hvB M hM)
+    rw [List.map_const', List.sum_replicate, smul_eq_mul, hG.varMats_length, hn] at hvsum
+    rw [Cslib.Encoding.length_encList, hG.varMats_length, hn]
+    have hm1 : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m (by omega)
+    nlinarith
   rw [encGeneralNoncommABPDataWith_apply]
   simp only [length_encProd, encUnary_apply, List.length_replicate, hn]
   have hm_ge : G.inner ≤ m := by omega
@@ -916,26 +909,16 @@ theorem length_encABPListWith_le {R : Type} [Zero R] (encR : R ↪ List Bool)
     have h2 : (stk.map fun G => G.inner + 2).sum ^ 2 ≤ (2 * M) ^ 2 :=
       Nat.pow_le_pow_left hsum 2
     nlinarith
-  have hbound := list_enc_sum_le (encGeneralNoncommABPDataWith R encR)
-    (fun G => 2 * (K * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4) + 1)
-    stk fun G hG => by
+  have hbound := List.sum_le_sum (f := fun G => (encGeneralNoncommABPDataWith R encR G).length)
+    (g := fun G => K * (n + 1) * (G.inner + 2) ^ 2 + (2 * (n + 1) + 4)) fun G hG => by
       have hGL : (encGeneralNoncommABPDataWith R encR G).length ≤
           K * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4 :=
         length_encGeneralNoncommABPDataWith_le encR
           (hstk.wellFormed G hG) (hstk.numVars_eq G hG) (hB G hG).1 (hB G hG).2
       omega
-  have hsplit :
-      (stk.map fun G =>
-        2 * (K * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4) + 1).sum =
-        2 * K * (n + 1) * (stk.map fun G => (G.inner + 2) ^ 2).sum +
-          (4 * (n + 1) + 9) * stk.length := by
-    clear hbound hsum hstkLen hsqSum hstk hB
-    induction stk with
-    | nil => simp
-    | cons G t ih =>
-      simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
-      ring
-  rw [hsplit] at hbound
+  rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate,
+    smul_eq_mul] at hbound
+  rw [Cslib.Encoding.length_encList]
   have hmul1 := Nat.mul_le_mul_left (2 * K * (n + 1)) hsqSum
   have hmul2 := Nat.mul_le_mul_left (4 * (n + 1) + 9) hstkLen
   nlinarith

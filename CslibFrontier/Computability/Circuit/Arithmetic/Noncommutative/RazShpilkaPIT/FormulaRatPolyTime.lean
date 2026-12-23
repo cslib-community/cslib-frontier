@@ -37,13 +37,13 @@ testing and equivalence over the rational numbers `ℚ` for non-commutative arit
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.encNoncommFormulaRatToken`,
-  `Cslib.Circuits.Arithmetic.encNoncommFormulaRatRPN`,
-  `Cslib.Circuits.Arithmetic.encNoncommFormulaRatAt`,
-  `Cslib.Circuits.Arithmetic.encNoncommFormulaRat`,
+* `Cslib.Circuits.Arithmetic.NoncommFormulaRatPair`: equivalence instances, recording a shared
+  variable count `numVars` with a left formula `lhs` and a right formula `rhs` over `ℚ`.
+* `Cslib.Circuits.Arithmetic.encNoncommFormulaRat`,
   `Cslib.Circuits.Arithmetic.encNoncommFormulaRatPair`: specializations of the parametric RPN
   formula encodings to `ℚ` via `encRat` (unary structural `ℕ` fields via `encUnary`; binary
-  rational constants via `encRat`).
+  rational constants via `encRat`); the pair encoding transports
+  `encNoncommFormulaPairWith ℚ encRat` along the field layout `(numVars, (lhs, rhs))`.
 * `Cslib.Circuits.Arithmetic.NoncommFormulaPITRat`,
   `Cslib.Circuits.Arithmetic.NoncommFormulaEquivRat`,
   `Cslib.Circuits.Arithmetic.razShpilkaFormulaRatDataIsZero`,
@@ -81,20 +81,13 @@ section FormulaRat
 
 /-- Encoding of a postfix formula token `NoncommFormulaToken ℚ` (`kind` and `varIdx` in unary via
 `encUnary`; `coeff` in binary via `encRat`). -/
-abbrev encNoncommFormulaRatToken : NoncommFormulaToken ℚ ↪ List Bool :=
+private abbrev encNoncommFormulaRatToken : NoncommFormulaToken ℚ ↪ List Bool :=
   encNoncommFormulaTokenWith ℚ encRat
 
 /-- Encoding of a reverse-Polish-notation token sequence for formulas over `ℚ` (`kind` and `varIdx`
 in unary via `encUnary`; `coeff` in binary via `encRat`). -/
-abbrev encNoncommFormulaRatRPN : List (NoncommFormulaToken ℚ) ↪ List Bool :=
+private abbrev encNoncommFormulaRatRPN : List (NoncommFormulaToken ℚ) ↪ List Bool :=
   encNoncommFormulaRPNWith ℚ encRat
-
-/-- Framed encoding of a single `n`-variable non-commutative arithmetic formula over `ℚ` via its
-injective reverse-Polish token stream (`kind` and `varIdx` in unary via `encUnary`; `coeff` in
-binary via `encRat`). -/
-abbrev encNoncommFormulaRatAt (n : ℕ) :
-    Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n ↪ List Bool :=
-  encNoncommFormulaAtWith ℚ encRat n
 
 /-- Framed encoding of a non-commutative arithmetic formula `(n, f)` over `ℚ` (`n` and token
 structural `ℕ` fields in unary via `encUnary`; `ℚ` scalars in binary via `encRat`). -/
@@ -102,14 +95,30 @@ abbrev encNoncommFormulaRat :
     (Σ n : ℕ, Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n) ↪ List Bool :=
   encNoncommFormulaWith ℚ encRat
 
-/-- Framed encoding of a pair `(n, (f, g))` of `n`-variable non-commutative arithmetic formulas
-over `ℚ` (`n` and token structural `ℕ` fields in unary via `encUnary`; `ℚ` scalars in binary via
-`encRat`). -/
-abbrev encNoncommFormulaRatPair :
-    (Σ n : ℕ,
-      Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n ×
-      Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n) ↪ List Bool :=
-  encNoncommFormulaPairWith ℚ encRat
+/-- An instance of rational non-commutative formula equivalence: two formulas over `ℚ` in the same
+`numVars` variables. -/
+structure NoncommFormulaRatPair where
+  /-- Number of variables shared by both formulas. -/
+  numVars : ℕ
+  /-- Left-hand formula. -/
+  lhs : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) numVars
+  /-- Right-hand formula. -/
+  rhs : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) numVars
+
+/-- Framed encoding of a rational formula pair `⟨numVars, lhs, rhs⟩`, laid out as
+`encNoncommFormulaPairWith ℚ encRat ⟨numVars, (lhs, rhs)⟩` (`numVars` and token structural `ℕ`
+fields in unary via `encUnary`; `ℚ` scalars in binary via `encRat`). -/
+@[expose] def encNoncommFormulaRatPair : NoncommFormulaRatPair ↪ List Bool :=
+  encOfEquiv
+    ⟨fun x => ⟨x.numVars, x.lhs, x.rhs⟩, fun ⟨n, f, g⟩ => ⟨n, f, g⟩, fun _ => rfl,
+      fun ⟨_, _, _⟩ => rfl⟩
+    (encNoncommFormulaPairWith ℚ encRat)
+
+/-- Unfolding `encNoncommFormulaRatPair` to the field layout `(numVars, (lhs, rhs))`. -/
+@[simp]
+theorem encNoncommFormulaRatPair_apply (x : NoncommFormulaRatPair) :
+    encNoncommFormulaRatPair x = encNoncommFormulaPairWith ℚ encRat ⟨x.numVars, x.lhs, x.rhs⟩ :=
+  rfl
 
 /-- Language of non-commutative arithmetic formulas `(n, f)` over `ℚ` whose polynomial is
 identically zero in `FreeAlgebra ℚ (Fin n)`. -/
@@ -117,13 +126,10 @@ identically zero in `FreeAlgebra ℚ (Fin n)`. -/
     Set (Σ n : ℕ, Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n) :=
   { x | x.2.noncommPolynomial = 0 }
 
-/-- Language of pairs `(n, (f, g))` of `n`-variable non-commutative arithmetic formulas over `ℚ`
-computing the same non-commutative polynomial in `FreeAlgebra ℚ (Fin n)`. -/
-@[expose] def NoncommFormulaEquivRat :
-    Set (Σ n : ℕ,
-      Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n ×
-      Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n) :=
-  { x | match x with | ⟨_, f, g⟩ => f.noncommPolynomial = g.noncommPolynomial }
+/-- Language of rational formula pairs `⟨n, f, g⟩` whose two formulas compute the same
+non-commutative polynomial in `FreeAlgebra ℚ (Fin n)`. -/
+@[expose] def NoncommFormulaEquivRat : Set NoncommFormulaRatPair :=
+  { x | x.lhs.noncommPolynomial = x.rhs.noncommPolynomial }
 
 /-- Deterministic polynomial-time PIT decider for rational non-commutative formulas on RPN token
 streams. -/
@@ -143,17 +149,17 @@ theorem razShpilkaFormulaRatDataIsZero_eq_true_iff (n : ℕ)
     razShpilkaFormulaRatDataIsZero (n, f.toRPN) = true ↔
       (⟨n, f⟩ : Sigma fun m =>
         Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) m) ∈ NoncommFormulaPITRat :=
-  razShpilkaFormulaDataIsZeroOf_eq_true_iff razShpilkaGeneralRatDataIsZero_eq_true_iff n f
+  razShpilkaFormulaDataIsZeroOf_eq_true_iff
+    (fun G hG => (razShpilkaGeneralRatDataIsZero_eq_true_iff G).trans (and_iff_right hG)) n f
 
 /-- Correctness of `razShpilkaFormulaRatDataEquiv`: returns `true` iff
-`⟨n, (f, g)⟩ ∈ NoncommFormulaEquivRat`. -/
-theorem razShpilkaFormulaRatDataEquiv_eq_true_iff (n : ℕ)
-    (f g : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n) :
-    razShpilkaFormulaRatDataEquiv (n, (f.toRPN, g.toRPN)) = true ↔
-      (⟨n, (f, g)⟩ : Sigma fun m =>
-        Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) m ×
-        Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) m) ∈ NoncommFormulaEquivRat :=
-  razShpilkaFormulaDataEquivOf_eq_true_iff razShpilkaGeneralRatDataEquiv_eq_true_iff n f g
+`x ∈ NoncommFormulaEquivRat`. -/
+theorem razShpilkaFormulaRatDataEquiv_eq_true_iff (x : NoncommFormulaRatPair) :
+    razShpilkaFormulaRatDataEquiv (x.numVars, (x.lhs.toRPN, x.rhs.toRPN)) = true ↔
+      x ∈ NoncommFormulaEquivRat :=
+  razShpilkaFormulaDataEquivOf_eq_true_iff (fun P h1 h2 =>
+    (razShpilkaGeneralRatDataEquiv_eq_true_iff P).trans
+      ((and_iff_right h1).trans (and_iff_right h2))) x.numVars x.lhs x.rhs
 
 /-! ### Rational entry-size invariant for RPN stack evaluation -/
 
@@ -198,26 +204,18 @@ private theorem ratEntryBound_mono {D₁ D₂ M₁ M₂ : ℕ} {q : ℚ}
     (hD : D₁ ∣ D₂) (hM : M₁ ≤ M₂) (hq : RatEntryBound D₁ M₁ q) : RatEntryBound D₂ M₂ q :=
   ⟨hq.1.trans hD, hq.2.trans (Nat.mul_le_mul_right _ hM)⟩
 
-private theorem abs_rat_eq_div (q : ℚ) : |q| = (q.num.natAbs : ℚ) / (q.den : ℚ) := by
-  have hden0 : (0 : ℚ) ≤ q.den := Nat.cast_nonneg q.den
-  rw [Nat.cast_natAbs, Int.cast_abs, ← abs_of_nonneg hden0, ← abs_div, Rat.num_div_den]
-
 private theorem ratEntryBound_add {D₁ D₂ M₁ M₂ : ℕ} {a b : ℚ}
     (ha : RatEntryBound D₁ M₁ a) (hb : RatEntryBound D₂ M₂ b) :
     RatEntryBound (D₁ * D₂) (M₁ + M₂) (a + b) := by
-  refine ⟨?_, ?_⟩
-  · have hden : (a + b).den ∣ a.den * b.den := by
-      rw [Rat.add_def', Rat.mkRat_eq_divInt]
-      exact Int.ofNat_dvd.mp (Rat.den_dvd _ _)
-    exact hden.trans (Nat.mul_dvd_mul ha.1 hb.1)
-  · have hq : ∀ {q : ℚ} {M : ℕ}, q.num.natAbs ≤ M * q.den → |q| ≤ (M : ℚ) := fun {q M} h => by
-      rw [abs_rat_eq_div, div_le_iff₀ (Nat.cast_pos.mpr q.pos)]
-      exact_mod_cast h
-    have hab : |a + b| ≤ ((M₁ + M₂ : ℕ) : ℚ) := by
-      rw [Nat.cast_add]
-      exact (abs_add_le a b).trans (add_le_add (hq ha.2) (hq hb.2))
-    rw [abs_rat_eq_div, div_le_iff₀ (Nat.cast_pos.mpr (a + b).pos)] at hab
-    exact_mod_cast hab
+  refine ⟨(Rat.add_den_dvd a b).trans (Nat.mul_dvd_mul ha.1 hb.1), ?_⟩
+  have hq : ∀ {q : ℚ} {M : ℕ}, q.num.natAbs ≤ M * q.den → |q| ≤ (M : ℚ) := fun {q M} h => by
+    rw [Rat.abs_def, Rat.divInt_eq_div, div_le_iff₀ (by exact_mod_cast q.pos)]
+    exact_mod_cast h
+  have hab : |a + b| ≤ ((M₁ + M₂ : ℕ) : ℚ) := by
+    rw [Nat.cast_add]
+    exact (abs_add_le a b).trans (add_le_add (hq ha.2) (hq hb.2))
+  rw [Rat.abs_def, Rat.divInt_eq_div, div_le_iff₀ (by exact_mod_cast (a + b).pos)] at hab
+  exact_mod_cast hab
 
 private theorem ofConst_entryProp (n : ℕ) (c : ℚ) :
     ABPEntryProp (RatEntryBound c.den c.num.natAbs) (GeneralNoncommABPData.ofConst n c) := by
@@ -374,32 +372,6 @@ private theorem ratStackInv_step {n : ℕ} {consumed : List (NoncommFormulaToken
   · exact hnoop
   · exact hnoop
 
-private theorem tok_den_prod_pos :
-    ∀ l : List (NoncommFormulaToken ℚ), 0 < (l.map fun t => t.coeff.den).prod
-  | [] => Nat.one_pos
-  | t :: ts => Nat.mul_pos t.coeff.pos (tok_den_prod_pos ts)
-
-private theorem tok_den_prod_le {L : ℕ} :
-    ∀ l : List (NoncommFormulaToken ℚ), (∀ t ∈ l, (encRat t.coeff).length ≤ L) →
-      (l.map fun t => t.coeff.den).prod ≤ (2 ^ L) ^ l.length
-  | [], _ => by simp
-  | t :: ts, h => by
-    simp only [List.map_cons, List.prod_cons, List.length_cons, pow_succ']
-    exact Nat.mul_le_mul (num_den_le_of_length_encRat_le (h t (by simp))).2
-      (tok_den_prod_le ts fun u hu => h u (by simp [hu]))
-
-private theorem tok_mag_sum_le {L : ℕ} :
-    ∀ l : List (NoncommFormulaToken ℚ), (∀ t ∈ l, (encRat t.coeff).length ≤ L) →
-      (l.map fun t => t.coeff.num.natAbs + 1).sum ≤ l.length * 2 ^ L
-  | [], _ => by simp
-  | t :: ts, h => by
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
-    have ht : t.coeff.num.natAbs + 1 ≤ 2 ^ L :=
-      Nat.succ_le_of_lt ((natAbs_num_lt_two_pow_length_encRat t.coeff).trans_le
-        (Nat.pow_le_pow_right zero_lt_two (h t (by simp))))
-    have hts := tok_mag_sum_le ts fun u hu => h u (by simp [hu])
-    omega
-
 private theorem ratEntryBound_encRat_len {D M L : ℕ} {q : ℚ} (hDpos : 0 < D)
     (hD : D ≤ 2 ^ (L ^ 2)) (hM : M ≤ 2 ^ (2 * L)) (hq : RatEntryBound D M q) :
     (encRat q).length ≤ 3 * L ^ 2 + 4 * L + 6 := by
@@ -437,15 +409,25 @@ private theorem ratStackInv_entry_len_le {n : ℕ} {toks consumed : List (Noncom
   have hcons_le : consumed.length ≤ L :=
     hpref.length_le.trans ((length_le_length_encList _ toks).trans
       (length_le_encProd_right encUnary encNoncommFormulaRatRPN (n, toks)))
+  have hden_pos : 0 < (consumed.map fun t => t.coeff.den).prod :=
+    List.prod_pos (List.forall_mem_map.2 fun t _ => t.coeff.pos)
+  have hden_le := List.prod_le_pow_length (consumed.map fun t => t.coeff.den) (2 ^ L)
+    (List.forall_mem_map.2 fun t ht => (num_den_le_of_length_encRat_le (htok_len t ht)).2)
+  have hmag_le := List.sum_le_length_nsmul (consumed.map fun t => t.coeff.num.natAbs + 1) (2 ^ L)
+    (List.forall_mem_map.2 fun t ht => Nat.succ_le_of_lt
+      ((natAbs_num_lt_two_pow_length_encRat t.coeff).trans_le
+        (Nat.pow_le_pow_right zero_lt_two (htok_len t ht))))
+  rw [List.length_map] at hden_le
+  rw [List.length_map, smul_eq_mul] at hmag_le
   have hp1_le : p.1 ≤ 2 ^ (L ^ 2) :=
-    ((Nat.le_of_dvd (tok_den_prod_pos consumed)
+    ((Nat.le_of_dvd hden_pos
         ((List.dvd_prod (List.mem_map_of_mem (f := Prod.fst) hp_mem)).trans hprod)).trans
-      (tok_den_prod_le consumed htok_len)).trans <| by
+      hden_le).trans <| by
         rw [← pow_mul, sq]
         exact Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left L hcons_le)
   have hp2_le : p.2 ≤ 2 ^ (2 * L) :=
     (((List.le_sum_of_mem (List.mem_map_of_mem (f := Prod.snd) hp_mem)).trans hsum).trans
-      (tok_mag_sum_le consumed htok_len)).trans <| by
+      hmag_le).trans <| by
         rw [two_mul, pow_add]
         exact (Nat.mul_le_mul_right _ hcons_le).trans
           (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
@@ -504,10 +486,16 @@ theorem razShpilkaFormulaRatIsZero_polyTime :
 `encNoncommFormulaRatPair`. -/
 theorem razShpilkaFormulaRatEquiv_polyTime :
     ComputableInPolyTime
-      (fun ⟨n, f, g⟩ => razShpilkaFormulaRatDataEquiv (n, (f.toRPN, g.toRPN)))
+      (fun x : NoncommFormulaRatPair =>
+        razShpilkaFormulaRatDataEquiv (x.numVars, (x.lhs.toRPN, x.rhs.toRPN)))
       encNoncommFormulaRatPair encBool :=
-  razShpilkaFormulaEquivOf_polyTime encRat evalRPN_rat_polyTime
-    razShpilkaGeneralRatDataEquiv_polyTime
+  (razShpilkaFormulaEquivOf_polyTime encRat evalRPN_rat_polyTime
+    razShpilkaGeneralRatDataEquiv_polyTime).comp'
+      (ComputableInPolyTime.of_eq (f := fun x : NoncommFormulaRatPair =>
+        (⟨x.numVars, x.lhs, x.rhs⟩ : Σ n : ℕ,
+          Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n ×
+          Cslib.Circuits.Formula (Cslib.Circuits.arithSignature ℚ) n))
+        (encOut := encNoncommFormulaPairWith ℚ encRat) fun _ => rfl)
 
 end FormulaRat
 

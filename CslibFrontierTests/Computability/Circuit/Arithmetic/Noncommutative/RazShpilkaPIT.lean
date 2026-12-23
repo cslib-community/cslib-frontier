@@ -632,12 +632,12 @@ private theorem ratFormulaDist_eq :
 example :
     (⟨2, ratFormulaZero⟩ ∈ NoncommFormulaPITRat) ∧
       (⟨2, ratFormulaCommutator⟩ ∉ NoncommFormulaPITRat) ∧
-      (⟨2, (ratFormulaDistL, ratFormulaDistR)⟩ ∈ NoncommFormulaEquivRat) ∧
-      (⟨2, (ratFormulaX0X1, ratFormulaX1X0)⟩ ∉ NoncommFormulaEquivRat) ∧
+      ((⟨2, ratFormulaDistL, ratFormulaDistR⟩ : NoncommFormulaRatPair) ∈ NoncommFormulaEquivRat) ∧
+      ((⟨2, ratFormulaX0X1, ratFormulaX1X0⟩ : NoncommFormulaRatPair) ∉ NoncommFormulaEquivRat) ∧
       (⟨0, ratConst (0 : ℚ)⟩ ∈ NoncommFormulaPITRat) ∧
       (⟨0, ratConst (1 / 2 : ℚ)⟩ ∉ NoncommFormulaPITRat) ∧
-      (⟨0, (.gate .add ![ratConst (1 / 3), ratConst (1 / 6)], ratConst (1 / 2))⟩ ∈
-        NoncommFormulaEquivRat) ∧
+      ((⟨0, .gate .add ![ratConst (1 / 3), ratConst (1 / 6)], ratConst (1 / 2)⟩ :
+        NoncommFormulaRatPair) ∈ NoncommFormulaEquivRat) ∧
       razShpilkaFormulaRatDataIsZero (2, ratFormulaZero.toRPN) = true ∧
       razShpilkaFormulaRatDataIsZero (2, ratFormulaCommutator.toRPN) = false ∧
       razShpilkaFormulaRatDataIsZero (0, (ratConst (n := 0) (1 / 2 : ℚ)).toRPN) = false ∧
@@ -650,13 +650,11 @@ example :
   have hpitNZ : (⟨2, ratFormulaCommutator⟩ : Σ n, Formula (arithSignature ℚ) n) ∉
       NoncommFormulaPITRat :=
     ratFormulaCommutator_ne_zero
-  have heqPos : (⟨2, (ratFormulaDistL, ratFormulaDistR)⟩ :
-      Σ n, Formula (arithSignature ℚ) n × Formula (arithSignature ℚ) n) ∈
-        NoncommFormulaEquivRat :=
+  have heqPos : (⟨2, ratFormulaDistL, ratFormulaDistR⟩ : NoncommFormulaRatPair) ∈
+      NoncommFormulaEquivRat :=
     ratFormulaDist_eq
-  have heqNeg : (⟨2, (ratFormulaX0X1, ratFormulaX1X0)⟩ :
-      Σ n, Formula (arithSignature ℚ) n × Formula (arithSignature ℚ) n) ∉
-        NoncommFormulaEquivRat := by
+  have heqNeg : (⟨2, ratFormulaX0X1, ratFormulaX1X0⟩ : NoncommFormulaRatPair) ∉
+      NoncommFormulaEquivRat := by
     intro h
     have hx : ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) =
         ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
@@ -675,9 +673,8 @@ example :
     simp only [ratConst, Formula.noncommPolynomial_const, FreeAlgebra.coeff_algebraMap,
       Finsupp.single_eq_same, map_zero] at hc
     norm_num at hc
-  have h0Eq : (⟨0, (.gate .add ![ratConst (1 / 3), ratConst (1 / 6)], ratConst (1 / 2))⟩ :
-      Σ n, Formula (arithSignature ℚ) n × Formula (arithSignature ℚ) n) ∈
-        NoncommFormulaEquivRat := by
+  have h0Eq : (⟨0, .gate .add ![ratConst (1 / 3), ratConst (1 / 6)], ratConst (1 / 2)⟩ :
+      NoncommFormulaRatPair) ∈ NoncommFormulaEquivRat := by
     simp only [NoncommFormulaEquivRat, Set.mem_ofPred_eq, ratConst,
       Formula.noncommPolynomial_add, Formula.noncommPolynomial_const, Matrix.cons_val_zero,
       Matrix.cons_val_one, ← map_add]
@@ -686,8 +683,15 @@ example :
     (razShpilkaFormulaRatDataIsZero_eq_true_iff 2 ratFormulaZero).mpr hpitZ,
     Bool.eq_false_iff.mpr (mt (razShpilkaFormulaRatDataIsZero_eq_true_iff 2 _).mp hpitNZ),
     Bool.eq_false_iff.mpr (mt (razShpilkaFormulaRatDataIsZero_eq_true_iff 0 _).mp h0NZ),
-    (razShpilkaFormulaRatDataEquiv_eq_true_iff 2 ratFormulaDistL ratFormulaDistR).mpr heqPos,
-    Bool.eq_false_iff.mpr (mt (razShpilkaFormulaRatDataEquiv_eq_true_iff 2 _ _).mp heqNeg),
+    (razShpilkaFormulaRatDataEquiv_eq_true_iff ⟨2, ratFormulaDistL, ratFormulaDistR⟩).mpr heqPos,
+    Bool.eq_false_iff.mpr (mt (razShpilkaFormulaRatDataEquiv_eq_true_iff ⟨2, _, _⟩).mp heqNeg),
     noncommFormulaPITRat_mem_P, noncommFormulaEquivRat_mem_P⟩
+
+-- The rational formula-pair record encodes with the dependent-pair layout `(numVars, (lhs, rhs))`.
+example :
+    encNoncommFormulaRatPair ⟨2, ratFormulaDistL, ratFormulaDistR⟩ =
+      encNoncommFormulaPairWith ℚ Turing.MultiTapeTM.encRat
+        ⟨2, ratFormulaDistL, ratFormulaDistR⟩ :=
+  encNoncommFormulaRatPair_apply _
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
