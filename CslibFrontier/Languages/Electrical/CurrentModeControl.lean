@@ -12,21 +12,25 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Analysis.Complex.Polynomial.Basic
 
 /-!
-# Peak current-mode control: Ridley's sampled-data model of a boost converter
+# Trailing-edge peak current-mode control: Ridley's sampled-data model of a boost converter
 
 The averaged model of a peak current-mode converter treats the current loop as an ideal current
 source and is trusted only well below the switching frequency `f_s = 1 / T_s`. Ridley's model
-([Ridley1990], [Ridley1991]) keeps the sampling of the inductor current: the current feedback
-carries the **sampling gain**
+([Ridley1990], [Ridley1991]) keeps the sampling of the inductor current. This file states it for
+**continuous conduction and constant-frequency control with trailing-edge modulation**: a clock
+turns the switch on, and the sensed peak current turns it off. Leading-edge, constant on-time and
+constant off-time control have other modulator and feedforward gains and are not covered; with
+leading-edge modulation and no ramp, for instance, duty cycles below `1/2` are the unstable ones.
+The current feedback carries the **sampling gain**
 
   `H_e (s) = 1 + s / (ω_n Q_z) + s² / ω_n²`,  `ω_n = π / T_s`,  `Q_z = -2 / π`
 
-(`Cslib.Electrical.CurrentMode.samplingGain`, i.e. `1 - s T_s / 2 + s² T_s² / π²`), the
-second-order approximation of the exact `s T_s / (e^{s T_s} - 1)`. The modulator gain is
+(`Cslib.Electrical.CurrentMode.samplingGain`, i.e. `1 - s T_s / 2 + s² T_s² / π²`), the quadratic
+that agrees with the exact `s T_s / (e^{s T_s} - 1)` at DC and at `f_s / 2`. The modulator gain is
 `F_m = 1 / (m_c S_n T_s)` with the on-slope `S_n = R_i V_in / L` of the sensed current and
-`m_c = 1 + S_e / S_n` for an external ramp of slope `S_e`, and the output voltage feeds forward
-with `k_r = R_i T_s D'² / (2 L)` for the boost (`D' = 1 - D = V_in / V_out`). The model is meant up
-to `f_s / 2`.
+`m_c = 1 + S_e / S_n` for an external ramp of slope `S_e`, and the output voltage feeds forward with
+`k_r = R_i T_s D'² / (2 L)` for the boost (`D' = 1 - D = V_in / V_out`). The model is meant up to
+`f_s / 2`.
 
 ## The boost's output admittance
 
@@ -48,27 +52,31 @@ they imply
 
 and the current-programmed output conductance
 `G_i (s) = (I_out / V_out) (1 - s T_s D / 2 + s² T_s² / π²) + (T_s / L) D'³ (m_c - 1/2)`.
-So the converter is a source admittance `Y = F_h (G_i + G_c (D' / R_i) (1 - s / ω_z))` with the
-sampling double pole `F_h = 1 / F_d` at `ω_n = π f_s`, of quality factor
-`Q = 1 / (π (m_c D' - 1/2))` when `m_c D' ≠ 1/2`, on top of the averaged model's right-half-plane
-zero `ω_z = V_in² / (V_out L I_out)` when `I_out ≠ 0`. This closed form is an algebraic consequence
-of the model equations and is not stated in the references, which give the output impedance of the
-buck converter.
+So where `F_d ≠ 0` the converter is a source admittance
+`Y = F_h (G_i + G_c (D' / R_i) (1 - s / ω_z))`. Here `F_h = 1 / F_d` is a second-order factor of
+natural angular frequency `ω_n = π f_s` and, when `m_c D' ≠ 1/2`, quality factor
+`Q = 1 / (π (m_c D' - 1/2))`; its two poles are complex or real and coincide only when the
+discriminant of `F_d` vanishes. The factor `1 - s / ω_z`, `ω_z = V_in² / (V_out L I_out)` for
+`I_out ≠ 0`, belongs to the contribution of `G_c`: it is the averaged model's zero, in the right
+half-plane for `I_out > 0` and positive `V_in`, `V_out`, `L`. It is not in general a zero of `Y`,
+whose numerator also contains `G_i`. This closed form is an algebraic consequence of the model
+equations and is not stated in the references, which give the output impedance of the buck
+converter.
 
-The sign of `k_r` follows from the steady state. The average inductor current of a trailing-edge
-peak controller is `R_i I_L = V_c - (S_e + S_n / 2) D T_s`, whose derivative in `V_out`, at fixed
-`V_in` and `V_c`, is `R_i i_L = -(m_c - 1/2) (R_i T_s D'² / L) v`; the examples check this and that
-it solves the equations at `s = 0`.
+The sign of `k_r` follows from the steady state. The average inductor current is
+`R_i I_L = V_c - (S_e + S_n / 2) D T_s`, whose derivative in `V_out`, at fixed `V_in` and `V_c`, is
+`R_i i_L = -(m_c - 1/2) (R_i T_s D'² / L) v`; the examples check this and that it solves the
+equations at `s = 0`.
 
 ## Subharmonic stability
 
-For `T_s > 0` the current loop, with the input and output voltages held, is stable iff
-`m_c D' > 1/2`: then `F_d` has no zero with `re s ≥ 0` (`currentLoopDen_ne_zero`); if
-`m_c D' < 1/2` it has one with `re s > 0` (`exists_currentLoopDen_eq_zero`), the subharmonic
-instability; and at `m_c D' = 1/2` it vanishes at `s = i π / T_s`, i.e. at `f_s / 2`
-(`currentLoopDen_half`). In particular a boost with duty cycle `D < 1/2` (`D' > 1/2`) has a stable
-current loop for every ramp `S_e ≥ 0` (`m_c ≥ 1`). This says nothing about the outer voltage loop:
-into a load impedance `Z` its characteristic equation is
+For `T_s > 0` the current loop of this model (trailing-edge modulation), with the input and output
+voltages held, is stable iff `m_c D' > 1/2`: then `F_d` has no zero with `re s ≥ 0`
+(`currentLoopDen_ne_zero`); if `m_c D' < 1/2` it has one with `re s > 0`
+(`exists_currentLoopDen_eq_zero`), the subharmonic instability; and at `m_c D' = 1/2` it vanishes at
+`s = i π / T_s`, i.e. at `f_s / 2` (`currentLoopDen_half`). In particular a boost with duty cycle
+`D < 1/2` (`D' > 1/2`) has a stable current loop for every ramp `S_e ≥ 0` (`m_c ≥ 1`). This says
+nothing about the outer voltage loop: into a load impedance `Z` its characteristic equation is
 `F_d + Z (G_i + G_c (D' / R_i) (1 - s / ω_z)) = 0`, which depends on `Z` and `G_c`.
 
 ## Main definitions
@@ -86,10 +94,13 @@ into a load impedance `Z` its characteristic equation is
 ## References
 
 * [R. B. Ridley, *A New Small-Signal Model for Current-Mode Control*][Ridley1990], for the model:
-  Eq. (4.1), p. 75 (exact sampling gain); Fig. 4.6, p. 85 (block diagram, `k_r` summed with a plus
-  sign); Eq. (4.6a), p. 86 (steady-state average current); Table 4.3, p. 95 (`k_r` of the boost);
-  Eqs. (5.11)–(5.12), p. 123, and p. 124 (the double pole, the same for every power stage under
-  constant-frequency control); Table A.1, p. 172 (`F_m` and the polynomial `H_e`).
+  Eq. (4.1), p. 75 (exact sampling gain); Eqs. (4.3)–(4.5), p. 79 (its quadratic approximation);
+  Fig. 4.5, p. 84 (block diagram, `k_r v_o` summed with a plus sign); Eq. (4.6a), p. 86
+  (steady-state average current); Table 4.3, p. 95 (`k_r` of the boost, constant frequency and
+  trailing edge); Eqs. (5.11)–(5.12), p. 123, and p. 124 (the pole pair `F_h`, the same for every
+  power stage under constant-frequency control with the clock initiating the on-time); p. 125 (its
+  motion with the duty cycle and the ramp, and the leading-edge case); Table A.1, p. 172, first
+  column (`F_m` and `H_e`, trailing edge).
 * [R. B. Ridley, *A New, Continuous-Time Model for Current-Mode Control*][Ridley1991], the journal
   version of the model. Its text was not consulted; the locators above are the dissertation's.
 -/
@@ -100,7 +111,7 @@ open Complex
 
 namespace Cslib.Electrical.CurrentMode
 
-/-- Ridley's sampling gain `H_e (s) = 1 - s T_s / 2 + s² T_s² / π²`, the second-order
+/-- Ridley's sampling gain `H_e (s) = 1 - s T_s / 2 + s² T_s² / π²`, the quadratic
 approximation of `s T_s / (e^{s T_s} - 1)`. -/
 noncomputable def samplingGain (Ts : ℝ) (s : ℂ) : ℂ :=
   1 - s * Ts / 2 + s ^ 2 * Ts ^ 2 / (Real.pi : ℂ) ^ 2
