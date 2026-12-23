@@ -428,6 +428,37 @@ private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪
   have _ := machine.computableInPolyTime_replayOutput
   realize_ppt
 
+open Classical in
+/-- The two facts about the coin-fixed run of the machine of a query-bounded program that let a
+list of answers replace the oracle: the run receives at most `r` answers from `A`, and replaying
+the replies of `A` gives the output `f a`. -/
+private theorem run_facts {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)} {r : ℕ → ℕ}
+    {program : α → WordQueryComp Unit Bool} {f : α → Bool}
+    (machine : MultiTapePTM k Bool Control Unit) {cm dm : ℕ}
+    (hrun : ∀ a (σ : Type) (step : Unit × List Bool → σ → List Bool × σ) (s : σ),
+      (OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+        (machine.run (pure false) (fun op word => OracleComp.query (op, word))
+          (cm * ((enc a).length + 1) ^ dm) (enc a))).run s =
+        Prod.map encBool id ((OracleComp.interpret (m := StateM σ)
+          (fun q => (step q : StateM σ _)) (program a)).run s))
+    (hprog : ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a ∧
+      (OracleComp.queriesWith (languageOracle A) (program a)).length ≤ r (enc a).length) (a : α) :
+    (queryAnswersFrom machine (fun q => decide (q ∈ A)) (.init machine.initial (enc a))
+        (cm * ((enc a).length + 1) ^ dm)).length ≤ r (enc a).length ∧
+      machine.replayOutput (enc a) (machine.oracleReplies (fun w => decide (w ∈ A))
+        (cm * ((enc a).length + 1) ^ dm) (enc a)) = encBool (f a) := by
+  refine ⟨?_, ?_⟩
+  · have hcnt := congrArg Prod.snd (hrun a ℕ (fun q cnt => (languageOracle A q, cnt + 1)) 0)
+    erw [countStep_run machine (fun q => decide (q ∈ A)), Prod.map_snd, id_eq, countStep_freeM]
+      at hcnt
+    exact (by simpa using hcnt : (queryAnswersFrom machine (fun q => decide (q ∈ A))
+      (.init machine.initial (enc a)) (cm * ((enc a).length + 1) ^ dm)).length = _).le.trans
+        (hprog a).2
+  · rw [machine.replayOutput_oracleReplies]
+    erw [← fst_run_interpret_unit (languageOracle A)]
+    rw [congrArg Prod.fst (hrun a Unit (fun q _ => (languageOracle A q, ())) ()),
+      Prod.map_fst, fst_run_interpret_unit, (hprog a).1]
+
 private theorem mem_yesList_iff {qs : List (List Bool)} {p : List Bool → Bool} {w : List Bool}
     (hw : w ∈ qs) :
     w ∈ ((qs.zip (qs.map p)).filter Prod.snd).map Prod.fst ↔ p w = true := by
@@ -462,11 +493,8 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   set ℓ := (((gen a).zip ((gen a).map fun q => decide (q ∈ A))).filter Prod.snd).map Prod.fst
   set trueAns :=
     queryAnswersFrom machine (fun q => decide (q ∈ A)) (.init machine.initial (enc a)) (T a)
-  have hlen_ans : trueAns.length ≤ c * Nat.log 2 (enc a).length + c := by
-    have hcnt := congrArg Prod.snd (hrun a ℕ (fun q cnt => (languageOracle A q, cnt + 1)) 0)
-    erw [countStep_run machine (fun q => decide (q ∈ A)), Prod.map_snd, id_eq, countStep_freeM]
-      at hcnt
-    exact (by simpa using hcnt : trueAns.length = _).le.trans (hprog a).2
+  have hfacts := run_facts (r := fun n => c * Nat.log 2 n + c) machine hrun hprog a
+  have hlen_ans : trueAns.length ≤ c * Nat.log 2 (enc a).length + c := hfacts.1
   have hj₀_lt : trueAns.foldr Nat.bit 1 < P.eval (enc a).length := by
     have hlog : 2 ^ Nat.log 2 (enc a).length ≤ (enc a).length + 1 :=
       if hn : (enc a).length = 0 then by simp [hn]
@@ -491,11 +519,8 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
         ⟨trueAns.foldr Nat.bit 1, List.mem_range.2 hj₀_lt, htrace_eq ▸ hw⟩)).trans
           decide_eq_true_iff
   have hout_true : machine.replayOutput (enc a)
-      (machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a)) = encBool (f a) := by
-    rw [machine.replayOutput_oracleReplies]
-    erw [← fst_run_interpret_unit (languageOracle A)]
-    rw [congrArg Prod.fst (hrun a Unit (fun q _ => (languageOracle A q, ())) ()),
-      Prod.map_fst, fst_run_interpret_unit, (hprog a).1]
+      (machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a)) = encBool (f a) :=
+    hfacts.2
   dsimp only
   rw [machine.iterate_listReplyStep, hrep_eq, hout_true]
   cases f a <;> simp [encBool_apply]
@@ -524,26 +549,18 @@ private theorem head?_queryWordsFrom_congr (machine : MultiTapePTM k Bool Contro
     · simp only [hq, Bool.false_eq_true, ↓reduceIte, machine.answerStep_bit]
       exact ih _
 
-private theorem queryAnswersFrom_false (machine : MultiTapePTM k Bool Control Operation)
-    (fuel : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) :
-    ∀ b ∈ queryAnswersFrom machine (fun _ => false) cfg fuel, b = false := by
-  induction fuel generalizing cfg with
+private theorem getD_queryAnswersFrom_false (machine : MultiTapePTM k Bool Control Operation)
+    (fuel : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (i : ℕ) :
+    (queryAnswersFrom machine (fun _ => false) cfg fuel).getD i false = false := by
+  induction fuel generalizing cfg i with
   | zero => simp [queryAnswersFrom]
   | succ fuel ih =>
     simp only [queryAnswersFrom]
     split_ifs
-    · intro b hb
-      rcases List.mem_cons.1 hb with rfl | hb
-      · rfl
-      · exact ih _ b hb
-    · exact ih _
-
-private theorem eq_singleton_of_mem_of_length_le_one {α : Type} {l : List α} {w : α}
-    (hl : l.length ≤ 1) (hw : w ∈ l) : l = [w] := by
-  rcases l with _ | ⟨x, _ | ⟨y, t⟩⟩
-  · exact absurd hw List.not_mem_nil
-  · rw [List.mem_singleton.1 hw]
-  · simp at hl
+    · cases i with
+      | zero => rfl
+      | succ i => exact ih _ i
+    · exact ih _ i
 
 open Classical in
 /-- **One request.** A problem decided in polynomial time with a single request to an oracle
@@ -573,44 +590,21 @@ theorem exists_request_of_mem_PWithOracleQueries_one {α : Type} {enc : α ↪ L
         (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst))^[T x.1] []) = [true])
   have hdec1 : ComputableInPolyTime dec1 (encProd enc encBits) encBool :=
     computableInPolyTime_listReplayDecider machine hgen cm dm
-  have hreq : ComputableInPolyTime (fun a => (gen a).headD []) enc encBits := by
-    have _ := hgen
-    realize_ppt
-  have hdec : ComputableInPolyTime (fun x : α × Bool => dec1 (x.1, [x.2]))
-      (encProd enc encBool) encBool := by
-    have _ := hdec1
-    realize_ppt
-  refine ⟨fun a => (gen a).headD [], fun x => dec1 (x.1, [x.2]), hreq, hdec, fun a => ?_⟩
+  refine ⟨fun a => (gen a).headD [], fun x => dec1 (x.1, [x.2]),
+    by have _ := hgen; realize_ppt, by have _ := hdec1; realize_ppt, fun a => ?_⟩
   -- the words queried by the run against `A`, and by the run against the all-false oracle
   set W := queryWordsFrom machine (fun q => decide (q ∈ A)) (.init machine.initial (enc a))
     (T a) with hW
   set W0 := queryWordsFrom machine (fun _ => false) (.init machine.initial (enc a)) (T a)
-    with hW0
+  have hfacts := run_facts (r := fun _ => 1) machine hrun hprog a
   have hlenW : W.length ≤ 1 := by
-    have hcnt := congrArg Prod.snd (hrun a ℕ (fun q cnt => (languageOracle A q, cnt + 1)) 0)
-    erw [countStep_run machine (fun q => decide (q ∈ A)), Prod.map_snd, id_eq, countStep_freeM]
-      at hcnt
-    have hl : (queryAnswersFrom machine (fun q => decide (q ∈ A)) (.init machine.initial (enc a))
-        (T a)).length ≤ 1 :=
-      (by simpa using hcnt : (queryAnswersFrom machine (fun q => decide (q ∈ A))
-        (.init machine.initial (enc a)) (T a)).length = _).le.trans (hprog a).2
     rw [hW, length_queryWordsFrom]
-    exact hl
-  have hs0 : ∀ i < (queryAnswersFrom machine (fun _ => false)
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)) (T a)).length,
-      (Nat.bits 0).getD i false = (queryAnswersFrom machine (fun _ => false)
-        (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)) (T a)).getD i false := by
-    intro i hi
-    have hall := queryAnswersFrom_false machine (T a) (.init machine.initial (enc a))
-    have h1 : (queryAnswersFrom machine (fun _ => false)
-        (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)) (T a)).getD i false =
-        false := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-      exact hall _ (List.getElem_mem hi)
-    rw [h1, Nat.zero_bits, List.getD_nil]
+    exact hfacts.1
   have htrace : traceQ (a, 0) = W0 := by
     simpa only [traceQ, List.nil_append] using popTraceStep_iterate_eq_queryWords machine
-      (fun _ => false) (T a) _ (Nat.bits 0) [] hs0
+      (fun _ => false) (T a) _ (Nat.bits 0) [] fun i _ => by
+        rw [getD_queryAnswersFrom_false]
+        simp
   have hhead : W.head? = W0.head? := head?_queryWordsFrom_congr machine _ _ _ _
   -- the words queried against `A` are at most the first request
   have hrep_eq : machine.oracleReplies
@@ -618,23 +612,18 @@ theorem exists_request_of_mem_PWithOracleQueries_one {α : Type} {enc : α ↪ L
         Prod.snd).map Prod.fst)) (T a) (enc a) =
       machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a) :=
     oracleRepliesFrom_congr_of_queryWords machine fun w hw => by
-      have hWw : W = [w] := eq_singleton_of_mem_of_length_le_one hlenW hw
-      have h0 : W0.head? = some w := by rw [← hhead, hWw]; rfl
+      obtain ⟨x, hx⟩ := List.length_eq_one_iff.1 (le_antisymm hlenW (List.length_pos_of_mem hw))
+      obtain rfl : w = x := List.mem_singleton.1 (hx ▸ hw)
+      have h0 : W0.head? = some w := by rw [← hhead, hx]; rfl
       have hg : gen a = [w] := by
         obtain ⟨t, ht⟩ := List.head?_eq_some_iff.1 h0
         simp only [gen, htrace, ht, List.take_succ_cons, List.take_zero]
       rw [decide_eq_decide, hg]
       by_cases hwA : w ∈ A <;> simp [hwA]
-  have hout_true : machine.replayOutput (enc a)
-      (machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a)) = encBool (f a) := by
-    rw [machine.replayOutput_oracleReplies]
-    erw [← fst_run_interpret_unit (languageOracle A)]
-    rw [congrArg Prod.fst (hrun a Unit (fun q _ => (languageOracle A q, ())) ()),
-      Prod.map_fst, fst_run_interpret_unit, (hprog a).1]
   rw [hfL a]
   change f a = true ↔ dec1 (a, [decide ((gen a).headD [] ∈ A)]) = true
   simp only [dec1]
-  rw [machine.iterate_listReplyStep, hrep_eq, hout_true]
+  rw [machine.iterate_listReplyStep, hrep_eq, hfacts.2]
   cases f a <;> simp [encBool_apply]
 
 end LogToParallel

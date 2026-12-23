@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Instance
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
-import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Adaptive
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -136,22 +135,28 @@ private theorem M_mem_PWithOracleQueries_two (hT : T.IsPoly) :
   have h1 : ComputableInPolyTime (fun w : Str => (argDecoder.decode w).u) encBits encBits := by
     have _ := hdec
     polytime
-  have h2 : ComputableInPolyTime
-      (fun x : Str × Bool => if x.2 then T.sub (argDecoder.decode x.1).u
-        (argDecoder.decode x.1).y else (argDecoder.decode x.1).z)
-      (encProd encBits encBool) encBits := by
-    have _ := hdec
-    have _ := hT
-    polytime
-  have hp : ComputableInPolyTime
-      (fun x : (Str × Bool) × Bool => if x.1.2 then xor x.2 (argDecoder.decode x.1.1).b else x.2)
-      (encProd (encProd encBits encBool) encBool) encBool := by
-    have _ := hdec
-    polytime
-  refine ⟨_, computableInPolyTimeWithOracleQueries_query_query h1 h2 hp (encCNF '' SAT),
-    fun w => ?_⟩
-  simp only [Set.mem_ofPred_eq, TreeSystem.M, hT.s_eq_decide]
-  cases decide ((argDecoder.decode w).u ∈ encCNF '' SAT) <;> simp
+  obtain ⟨req₂, h2, hreq₂⟩ : ∃ req₂ : Str × Bool → Str,
+      ComputableInPolyTime req₂ (encProd encBits encBool) encBits ∧ ∀ x,
+        req₂ x = if x.2 then T.sub (argDecoder.decode x.1).u (argDecoder.decode x.1).y
+          else (argDecoder.decode x.1).z :=
+    ⟨_, by have _ := hdec; have _ := hT; polytime, fun _ => rfl⟩
+  obtain ⟨post, hp, hpost⟩ : ∃ post : (Str × Bool) × Bool → Bool,
+      ComputableInPolyTime post (encProd (encProd encBits encBool) encBool) encBool ∧ ∀ x,
+        post x = if x.1.2 then xor x.2 (argDecoder.decode x.1.1).b else x.2 :=
+    ⟨_, by have _ := hdec; polytime, fun _ => rfl⟩
+  set A : Set (List Bool) := encCNF '' SAT
+  have hid : ComputableInPolyTime (fun x : Str × Bool => x) (encProd encBits encBool)
+      (encProd encBits encBool) := by polytime
+  have hsecond := ((hid.computableInPolyTimeWithOracleQueries A (fun _ => 0)).prod
+    (computableInPolyTimeWithOracleQueries_query h2 A)).map hp
+  have hcomb := ComputableInPolyTimeWithOracleQueries.bind_with
+    (g := fun w c₁ => post ((w, c₁), decide (req₂ (w, c₁) ∈ A))) (r₁ := fun _ => 1)
+    (r₂ := fun _ => 0 + 1) (midLen := fun n => 2 * n + 2)
+    (computableInPolyTimeWithOracleQueries_query h1 A) hsecond (fun _ _ _ => le_rfl)
+    fun w => by simp
+  refine ⟨_, hcomb.mono fun n => by simp, fun w => ?_⟩
+  simp only [Set.mem_ofPred_eq, TreeSystem.M, hT.s_eq_decide, hreq₂, hpost]
+  cases decide ((argDecoder.decode w).u ∈ A) <;> simp [A]
 
 open Classical in
 /-- **Equation (1) of [Fortnow2026].** A problem decided with one request to the satisfiable
