@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.MonotoneTest
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
-import CslibFrontier.Computability.Circuit.MapOp
 
 /-!
 # Zero-NOT tests as monotone circuits

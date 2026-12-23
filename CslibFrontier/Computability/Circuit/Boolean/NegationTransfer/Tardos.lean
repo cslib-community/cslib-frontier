@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.NegationTransfer.Transfer
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Sqrt
 
 /-!
 # An adjacent negation separation from Tardos's language
