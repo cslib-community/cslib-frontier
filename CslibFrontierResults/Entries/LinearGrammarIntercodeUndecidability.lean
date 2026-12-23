@@ -15,12 +15,13 @@ import CslibFrontier.Computability.Languages.Code.PCPIntercode
 
 register_result "linear-grammar-intercode-undecidability" where
   title := "Being an intercode of index n (n ≥ 1), or an intercode, is undecidable for linear \
-    grammars"
+    grammars generating languages in X⁺"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Table 9.1 (rows L_inter_n and L_inter, L linear)",
-      locator := "Vol. 1, Ch. 8, §9, p. 576; classes defined on p. 554" }
+      theorem := "Table 9.1 (rows L_inter_n and L_inter, L linear), for a language L ⊆ X⁺ given \
+        constructively as in §9",
+      locator := "Vol. 1, Ch. 8, §9, pp. 575–576 (footnote 40); classes defined on p. 554" }
   ]
   theorems := [
     Cslib.Language.ListGrammar.not_exists_computablePred_isIntercode_language,
@@ -40,11 +41,16 @@ register_result "linear-grammar-intercode-undecidability" where
     review, not human review."
   scope := "Table 9.1 states, citing [61] without proof, that it is undecidable whether a \
     linear language is an intercode of index n, and whether it is an intercode (an intercode of \
-    some index, p. 554). Here, for every fixed n ≥ 1, no computable predicate p on grammars \
-    satisfies p G ↔ IsIntercode n (language G) for every linear G, and likewise for \
-    ∃ n, IsIntercode n (language G) (allowing n = 0 changes nothing, since an intercode of \
-    index 0 is one of index 1). IsIntercode n is condition C_inter_n of p. 554 with \
-    [] ∉ K. Same input form and alphabet as linear-grammar-code-undecidability: grammars \
+    some index, p. 554). Section 9 (p. 575, footnote 40) poses the question for a language \
+    L ⊆ X⁺ given constructively, e.g. by a grammar. Here, in this promise form, for every fixed \
+    n ≥ 1 no computable predicate p on grammars satisfies p G ↔ IsIntercode n (language G) for \
+    every linear G with [] ∉ language G (p may behave arbitrarily on other grammars), and \
+    likewise for ∃ n, IsIntercode n (language G) (allowing n = 0 changes nothing, since an \
+    intercode of index 0 is one of index 1). The constructed grammars generate languages \
+    without the empty word (language_pcpIntercodeGrammar, nil_notMem_pcpIntercodeLanguage). \
+    IsIntercode n K says [] ∉ K and negates the dependence condition C_inter_n of p. 554 (no \
+    u₁⋯uₙ₊₁ = w₁v₁⋯vₙw₂ with uᵢ, vᵢ ∈ K and nonempty w₁, w₂). \
+    Same input form and alphabet as linear-grammar-code-undecidability: grammars \
     ListGrammar (α ⊕ Mark) with linearity as a hypothesis, over α ⊕ Mark for any Primcodable α \
     with two distinct letters; the marker-free variant over every fixed alphabet with two \
     letters is not formalized. The reduction is original ([61] was not consulted): for a PCP \
