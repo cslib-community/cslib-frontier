@@ -91,7 +91,7 @@ theorem isNCode_two_accepts_iff :
 variable [DecidablePred (· ∈ M.accept)]
 
 /-- **[JurgensenKonstantinidis1997, Table 9.1]** It is decidable whether a regular language is a
-`2`-code. -/
+`2`-code. The table cites [48]; this procedure is our own. -/
 instance instDecidableIsNCodeTwoAccepts : Decidable (IsNCode 2 (M.accepts : Set (List α))) :=
   decidable_of_iff _ (isNCode_two_accepts_iff M).symm
 

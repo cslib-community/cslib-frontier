@@ -27,7 +27,13 @@ register_result "regular-two-code-decidability" where
   corollaries := [
     Cslib.Language.isNCode_two_iff_wordPow
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21285 at commit \
+    9ebcfb88b8 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 522, \
+    546–549 and 576 from rendered page images; scan SHA-256 10c9ada5…a83bab); the decision \
+    procedure is original (the table cites [48], not consulted): \
+    https://github.com/cslib-community/cslib-frontier/pull/21285#issuecomment-7988643135; agent \
+    review, not human review."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable instance \
     Cslib.Language.instDecidableIsNCodeTwoAccepts decides IsNCode 2 M.accepts (condition \
