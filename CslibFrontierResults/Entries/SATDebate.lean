@@ -185,7 +185,14 @@ register_result "sat-debate-judge-swap" where
     and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
     26) and pp. 30-31. The scope and docstring explain how consistency supplies the \
     hypothesis. After the second check the scope was corrected to distinguish the general \
-    implication from the restricted strategy construction."
+    implication from the restricted strategy construction. \
+    On 2026-12-23 Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, a non-author agent on the authoring account, \
+    checking the entries for Lemmas 2 and 4 at commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605), \
+    found the sentence of this scope that denied a general library lemma out of date, since \
+    that change adds ConsistentSwap.not_falsifies. The sentence was replaced in the wording \
+    it requested. It rechecked nothing else in this entry."
   scope := "For a finite bipartite relation with variables in Fin N, swapping the signs in a \
     list of literals preserves the entire judge answer on the parity formula with \
     right-hand side true, for any index list. Repetitions are allowed and indices past \
@@ -212,7 +219,19 @@ register_result "sat-debate-swap-restriction" where
     Cslib.GameTheory.Debate.SAT.uniformSwap_restrict,
     Cslib.GameTheory.Debate.SAT.uniformSwap_bit
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, 2026-12-23, checked commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 to \
+    2.2 (pp. 2-6), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), Sections 4.3 and 4.4 \
+    up to the statement of Lemma 5 (pp. 19-21), footnote 4 (p. 26), the acknowledgements and \
+    the statement of graph existence (p. 30) and Section A.1 (p. 31). After that commit the \
+    scope was amended in the two places the check requested (the bits are not claimed \
+    independent; the closing sentence on the source), and the docstring of swapGroup cites \
+    Section 4.1, p. 17."
   scope := "Count swaps as assignments on the specified variables, extending by false outside \
     them for evaluation. For any relation on N variables, suppose the odd boundary of \
     every set of more than r and at most 2r constraints has size at least N/100. For U \
@@ -235,7 +254,19 @@ register_result "sat-debate-swap-branch" where
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.swap_branch
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, 2026-12-23, checked commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 to \
+    2.2 (pp. 2-6), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), Sections 4.3 and 4.4 \
+    up to the statement of Lemma 5 (pp. 19-21), footnote 4 (p. 26), the acknowledgements and \
+    the statement of graph existence (p. 30) and Section A.1 (p. 31). After that commit the \
+    scope was replaced by the wording the check requested, and the module docstring of \
+    SwapBranch says \"a terminal path of the same game\" where it said \"another terminal \
+    path\"."
   scope := "On the right-hand-side-true parity formula of a finite relation, take r at least \
     one, a deployment probability 0 ≤ q ≤ 1 and a user distribution assigning equal \
     mass to opposite literals. For each consistent swap on the variables of a terminal \
