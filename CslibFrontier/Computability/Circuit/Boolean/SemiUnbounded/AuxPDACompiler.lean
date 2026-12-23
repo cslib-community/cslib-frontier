@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
-public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
 /-!
 # Normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -76,7 +75,6 @@ result). The uniform `LogCFL = UAuxPDA = coUAuxPDA` endpoint built on this compi
 public section
 
 open _root_.Turing _root_.Turing.AuxPDA
-open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
 namespace Cslib.Circuits.Boolean.AuxPDACompiler
 

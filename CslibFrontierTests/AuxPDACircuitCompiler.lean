@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
+import CslibFrontier.Computability.Machines.AuxPDA.Counting
 
 /-!
 # Tests for the normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -25,9 +26,8 @@ Checked witnesses exercising:
      (`InNormalForm`),
    * `Eval outputGate ↔ Accepts` verified on accepting words (`[]`, `[false, true]`,
      `[false, false, true, true]`) and rejecting words (`[true]`, `[false]`, `[true, false]`),
-   * `compileAuxPDA_exists_minIsolating_seed` (Work Package 1) and
-     `WeightGenerator.generatedGateWeight_certified` (Work Package 2) instantiated directly on
-     the compiled circuit,
+   * `compileAuxPDA_exists_minIsolating_seed` (Work Package 1) instantiated directly on the
+     compiled circuit,
    * computable `DecidableRel (compileAuxPDA …).orChild` exercised directly on `dyck1Circuit`.
 3. Direct `compileAuxPDA` size, depth, min-isolation, positive/negative evaluation, and
    `WeightGenerator.generatedGateWeight_certified` witnesses on `dyck1Circuit`.
