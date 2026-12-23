@@ -22,10 +22,11 @@ Concrete finite non-vacuity witnesses for
    every non-monotone DNF `F : AltFormula (3 + 3) 2` computing the `8 × 8` zero-padded Fano
    function.
 2. Explicit `2 ^ d` co-biclique depth-3 `AltFormula` witness on `paddedFanoFn` (at `d = 1`,
-   `4 ≤ F₃.length`, strictly tighter than the previous `3 ^ 1` bound `3 ≤ F₃.length`) and explicit
+   `4 ≤ F₃.length`, strictly tighter than the previous `3 ^ 1` bound `3 ≤ F₃.length`), explicit
    `projectiveNormMatrix 3 1` DNF / bounded-middle-fan-in depth-3 witness on `3 + 3` bits
    (`6 ≤ F₂.length` and `3 ≤ F₃.length` at `d = 1`, with zero existential erasure of
-   `projectiveNormMatrix`).
+   `projectiveNormMatrix`), and downstream `module`-system entry evaluation via
+   `zeroPadMatrix_apply` without `import all`.
 3. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
    verified `Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one` over
    `ZMod 2`.
@@ -239,6 +240,30 @@ example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
   have h := h3 1 F₃ hmid hF₃
   norm_num at h
   omega
+
+/-- Downstream `module`-system entry evaluation of `zeroPadMatrix` via `@[simp] zeroPadMatrix_apply`
+(without `import all`): in-range entries recover the source matrix and out-of-range entries evaluate
+to `false`. -/
+example :
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 0 1 = true ∧
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 7 0 = false ∧
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 0 7 = false := by
+  simp [fanoMatrix]
+
+/-- Downstream evaluation of `ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))`
+using `zeroPadMatrix_apply` on both in-range and zero-padded inputs (without `import all`). -/
+example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
+    (eB : BitString 3 ≃ Fin (2 ^ 3)) (u v w : BitString 3)
+    (hu : (eB u).val < Fintype.card (NormVertex 3 1))
+    (hv : (eB v).val < Fintype.card (NormVertex 3 1))
+    (hw : ¬ (eB w).val < Fintype.card (NormVertex 3 1)) :
+    let f := ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))
+    f (Fin.append u v) =
+      projectiveNormMatrix 3 1 (eV.symm ⟨(eB u).val, hu⟩) (eV.symm ⟨(eB v).val, hv⟩) ∧
+    f (Fin.append w v) = false := by
+  have : Fact (Nat.Prime 3) := ⟨by decide⟩
+  simp only [ofSplitMatrix, Fin.append_left, Fin.append_right, zeroPadMatrix_apply, hu, hv, hw,
+    ↓reduceDIte, and_self]
 
 /-! ### 2. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
 

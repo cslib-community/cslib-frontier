@@ -57,9 +57,14 @@ Re-exported from
 * `Cslib.IsBipartiteProjRep`, `Cslib.bipartiteProjDim`: Pudlák–Rödl subspace-intersection
   representations and projective dimension `pd_K(A)`.
 * `Cslib.Circuits.Boolean.splitMatrix`, `Cslib.Circuits.Boolean.ofSplitMatrix`,
-  `Cslib.Circuits.Boolean.zeroPadMatrix`, `Cslib.Circuits.Boolean.languageOfBipartiteFamily`:
-  bipartite truth-table matrix of a Boolean function, its inverse, matrix zero-padding, and
-  all-length language of a bipartite matrix family.
+  `Cslib.Circuits.Boolean.languageOfBipartiteFamily`: bipartite truth-table matrix of a Boolean
+  function, its inverse, and all-length language of a bipartite matrix family.
+
+Re-exported from
+`CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds`:
+
+* `Cslib.Circuits.Boolean.zeroPadMatrix`: zero-padding a square Boolean matrix along index
+  equivalences `eV : U₀ ≃ Fin N` and `eB : U ≃ Fin M`.
 
 ## Main results
 

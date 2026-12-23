@@ -156,10 +156,10 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
   corollaries := [
     Cslib.bicliqueCoverNumber_le_two_pow_compl
   ]
-  review := .agentReviewed
-  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-wave2b on 2026-12-11 at \
-    commit 8af21ca6d5a (not human review). Checked all 10 theorems and opened definitions \
-    (bicliqueCoverNumber, bipartiteStarCoverCost, DepthThreeStronglyExpForP) in \
+  review := .recorded
+  reviewNote := "Baseline agent source and faithfulness audit by reviewer-t1-1c-wave2b on \
+    2026-12-11 at commit 8af21ca6d5a (not human review) checked the prior 10 theorems and opened \
+    definitions (bicliqueCoverNumber, bipartiteStarCoverCost, DepthThreeStronglyExpForP) in \
     BicliqueCoverAndProjectiveDim.lean against Jukna2012 \
     (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §1.7 pp. 40–44, \
     §11.1 pp. 298–299, §11.6 pp. 307–308), Jukna2006 \
@@ -168,8 +168,13 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     (https://users.math.cas.cz/~pudlak/graph-complexity.pdf, 21 pp., SHA-256 5e32a56b, §3 \
     bipartite representation p. 523 & Prop. 3.1 p. 524 / PDF pp. 9–10), and AlonRonyaiSzabo1999 \
     (https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf, 10 pp., SHA-256 d338bc51, §4 \
-    pp. 6–7). Paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are \
-    credited in scope."
+    pp. 6–7); paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are credited \
+    in scope. That 2026-12-11 audit predates the updated/replaced theorems \
+    (boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree, \
+    boolMatrixWeight_le_altFormula_three_of_bipartiteFree, \
+    projectiveNormMatrix_altFormula_two_and_three_lb), the new corollary \
+    (bicliqueCoverNumber_le_two_pow_compl), and ofSplitMatrix/zeroPadMatrix; awaits independent \
+    delta statement-to-source check."
   scope := "Proves elementary degree-aware K_{s,t}-free biclique and co-biclique cover bounds \
     (tightened via bicliqueCoverNumber H ≤ 2 ^ bicliqueCoverNumber (H.map (!·)) to the uniform \
     degree-aware 2^d bound 2^d * max (s * maxRowWeight A) (t * maxColWeight A), strictly \

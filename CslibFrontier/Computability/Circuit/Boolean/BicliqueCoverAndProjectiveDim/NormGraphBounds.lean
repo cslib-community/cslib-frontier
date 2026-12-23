@@ -29,11 +29,13 @@ Zarankiewicz biclique-cover and depth-2/depth-3 `AltFormula` lower bounds in
 * `Cslib.Circuits.Boolean.maxRowWeight_projectiveNormMatrix_le`,
   `Cslib.Circuits.Boolean.maxColWeight_projectiveNormMatrix_le`: row and column weights of
   `projectiveNormMatrix p s` are at most `p ^ s - 1`.
-* `Cslib.Circuits.Boolean.zeroPadMatrix_boolMatrixWeight`,
+* `Cslib.Circuits.Boolean.zeroPadMatrix_apply`,
+  `Cslib.Circuits.Boolean.zeroPadMatrix_boolMatrixWeight`,
   `Cslib.Circuits.Boolean.zeroPadMatrix_maxRowWeight_le`,
   `Cslib.Circuits.Boolean.zeroPadMatrix_maxColWeight_le`,
-  `Cslib.Circuits.Boolean.zeroPadMatrix_bipartiteFree`: zero-padding preserves total matrix weight
-  (for `N ≤ M`), bounds row/column weights above, and preserves `K_{s,t}`-freeness.
+  `Cslib.Circuits.Boolean.zeroPadMatrix_bipartiteFree`: entry characterization of `zeroPadMatrix`
+  and proof that zero-padding preserves total matrix weight (for `N ≤ M`), bounds row/column
+  weights above, and preserves `K_{s,t}`-freeness.
 
 ## Implementation notes
 
@@ -85,7 +87,7 @@ variable {U₀ U : Type*} {N M : ℕ}
 
 /-- Zero-padding a matrix `A : Matrix U₀ U₀ Bool` into `Matrix U U Bool` via index bijections
 `eV : U₀ ≃ Fin N` and `eB : U ≃ Fin M` (`N ≤ M`). -/
-def zeroPadMatrix (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
+@[expose] def zeroPadMatrix (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
     (A : Matrix U₀ U₀ Bool) : Matrix U U Bool :=
   Matrix.of fun u v =>
     if ha : (eB u).val < N then
@@ -93,10 +95,20 @@ def zeroPadMatrix (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
       else false
     else false
 
+/-- Entry characterization of `zeroPadMatrix`. -/
+@[simp] theorem zeroPadMatrix_apply (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
+    (A : Matrix U₀ U₀ Bool) (u v : U) :
+    zeroPadMatrix eV eB A u v =
+      if ha : (eB u).val < N then
+        if hb : (eB v).val < N then A (eV.symm ⟨(eB u).val, ha⟩) (eV.symm ⟨(eB v).val, hb⟩)
+        else false
+      else false :=
+  rfl
+
 private theorem lt_of_zeroPadMatrix_eq_true (eV : U₀ ≃ Fin N) (eB : U ≃ Fin M)
     (A : Matrix U₀ U₀ Bool) {u v : U} (ht : zeroPadMatrix eV eB A u v = true) :
     (eB u).val < N ∧ (eB v).val < N := by
-  dsimp only [zeroPadMatrix, Matrix.of_apply] at ht
+  rw [zeroPadMatrix_apply] at ht
   split_ifs at ht with ha hb
   exact ⟨ha, hb⟩
 
@@ -111,7 +123,7 @@ theorem zeroPadMatrix_boolMatrixWeight [Fintype U₀] [Fintype U]
       (eV.symm ⟨(eB q.1).val, hlt.1⟩, eV.symm ⟨(eB q.2).val, hlt.2⟩))
     (fun q hq => by
       have ht : zeroPadMatrix eV eB A q.1 q.2 = true := (mem_filter.mp hq).2
-      dsimp only [zeroPadMatrix, Matrix.of_apply] at ht
+      rw [zeroPadMatrix_apply] at ht
       split_ifs at ht with ha hb
       exact mem_filter.mpr ⟨mem_univ _, ht⟩)
     (fun q₁ _ q₂ _ heq => by
@@ -121,7 +133,7 @@ theorem zeroPadMatrix_boolMatrixWeight [Fintype U₀] [Fintype U]
       let u := eB.symm ⟨(eV w.1).val, (eV w.1).isLt.trans_le hNM⟩
       let v := eB.symm ⟨(eV w.2).val, (eV w.2).isLt.trans_le hNM⟩
       refine ⟨(u, v), mem_filter.mpr ⟨mem_univ _, ?_⟩, ?_⟩
-      · simp only [zeroPadMatrix, Matrix.of_apply, u, v, Equiv.apply_symm_apply]
+      · simp only [zeroPadMatrix_apply, u, v, Equiv.apply_symm_apply]
         simp only [(eV w.1).isLt, (eV w.2).isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
         exact (mem_filter.mp hw).2
       · simp [u, v])
@@ -140,7 +152,7 @@ theorem zeroPadMatrix_maxRowWeight_le [Fintype U₀] [Fintype U]
         (fun v hv => by
           have ht := (mem_filter.mp hv).2
           have hb := (lt_of_zeroPadMatrix_eq_true eV eB A ht).2
-          simp only [zeroPadMatrix, Matrix.of_apply, ha, hb, ↓reduceDIte] at ht
+          simp only [zeroPadMatrix_apply, ha, hb, ↓reduceDIte] at ht
           simp only [mem_coe, mem_filter, mem_univ, true_and, hb, ↓reduceDIte, ht])
         (fun v₁ hv₁ v₂ hv₂ heq => by
           have hb₁ := (lt_of_zeroPadMatrix_eq_true eV eB A (mem_filter.mp hv₁).2).2
@@ -150,7 +162,7 @@ theorem zeroPadMatrix_maxRowWeight_le [Fintype U₀] [Fintype U]
     exact hle.trans (le_sup (f := fun w : U₀ => #(univ.filter fun v => A w v = true)) (mem_univ _))
   · have hempty : (univ.filter fun v : U => zeroPadMatrix eV eB A u v = true) = ∅ := by
       ext v
-      simp [zeroPadMatrix, ha]
+      simp [ha]
     rw [hempty]
     exact Nat.zero_le _
 
@@ -160,7 +172,7 @@ theorem zeroPadMatrix_maxColWeight_le [Fintype U₀] [Fintype U]
     Cslib.maxColWeight (zeroPadMatrix eV eB A) ≤ Cslib.maxColWeight A := by
   have htr : (zeroPadMatrix eV eB A).transpose = zeroPadMatrix eV eB A.transpose := by
     ext u v
-    simp only [Matrix.transpose_apply, zeroPadMatrix, Matrix.of_apply]
+    simp only [Matrix.transpose_apply, zeroPadMatrix_apply]
     split_ifs <;> rfl
   change Cslib.maxRowWeight (zeroPadMatrix eV eB A).transpose ≤ Cslib.maxRowWeight A.transpose
   rw [htr]
@@ -196,7 +208,7 @@ theorem zeroPadMatrix_bipartiteFree {s t : ℕ}
   obtain ⟨u, hu, rfl⟩ := mem_image.mp hu'
   obtain ⟨v, hv, rfl⟩ := mem_image.mp hv'
   have ht' := hall u hu v hv
-  simpa only [zeroPadMatrix, Matrix.of_apply, gMap, hIlt u hu, hJlt v hv, ↓reduceDIte] using ht'
+  simpa only [zeroPadMatrix_apply, gMap, hIlt u hu, hJlt v hv, ↓reduceDIte] using ht'
 
 end ZeroPad
 
