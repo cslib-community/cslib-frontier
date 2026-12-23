@@ -12,13 +12,26 @@ import CslibFrontier.GameTheory.Strategic.Payoff
 import Mathlib.Analysis.Convex.Combination
 
 /-!
-# Equilibria in the image of a strategy map
+# Equilibria in the range of a strategy map
 
-In a perfect recall game, only finitely many contexts occur on terminal paths.
-Keep just the pure choices on those contexts and apply the strategy map before computing
-payoffs. A mixed equilibrium of this finite game yields the desired behavior profile via
-sequence form. The map need only preserve realization mixtures and the payoff of a single
-player facing opponents in the image.
+`exists_isBehaviorNash_map`: in a game with perfect recall for every player, finitely many
+players and finite nonempty action sets, let `R` send each player's behavior strategies to
+behavior strategies. Suppose that `R` preserves finite mixtures: if `σ` has the realization
+probabilities of a mixture of strategies `a s`, then `R σ` has those of the same mixture of
+the strategies `R (a s)`. Suppose also that, against opponents in the range of `R`, a
+deviation `σ` earns the deviating player exactly what `R σ` earns. Then some profile in the
+range of `R` is a behavioral Nash equilibrium of the whole game.
+
+`R` need not be idempotent, and the context types need not be finite. With `R` the identity
+this is the existence of a behavioral Nash equilibrium under perfect recall.
+
+## The proof
+
+Only finitely many contexts of a player occur on terminal paths. The pure strategies on those
+contexts, each followed by `R`, are the strategies of a finite game, which has a mixed
+equilibrium. By perfect recall each mixture is realized by a behavior strategy
+(`ExtensiveTree.RealizesMixture`), `R` carries it to a realization of the mixed equilibrium,
+and the payoff condition turns any deviation into one inside the range of `R`.
 -/
 
 public section
@@ -139,7 +152,7 @@ end
 /-- A perfect recall game has a behavioral Nash equilibrium in the image of a
 playerwise map if it preserves mixtures of realization plans and, against mapped
 opponents, mapping any deviation preserves its payoff. No finiteness of contexts is needed. -/
-theorem exists_isBehaviorNash_of_projection [Finite ι]
+theorem exists_isBehaviorNash_map [Finite ι]
     (hp : ∀ j, T.PerfectRecall j)
     (R : ∀ j : ι, BehaviorStrategy H Act j → BehaviorStrategy H Act j)
     (hm : ∀ (j : ι) (U : Type v) [Fintype U] (σ : BehaviorStrategy H Act j)
