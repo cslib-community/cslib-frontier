@@ -86,6 +86,24 @@ namespace Cslib.Quantum
 open Finset _root_.Matrix
 open scoped Kronecker Matrix
 
+/-- Coordinates of `unitaryLeft U ψ`: `U` acts on each private-register slice. -/
+private theorem unitaryLeft_ofLp {ι κ τ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+    [DecidableEq κ] [Fintype τ] [DecidableEq τ] (U : unitaryGroup (ι × κ) ℂ)
+    (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) (vm : ι × κ) (q : τ) :
+    (unitaryEquiv (unitaryLeft (τ := τ) U) ψ).ofLp (vm, q) =
+      ((U : Matrix (ι × κ) (ι × κ) ℂ) *ᵥ fun i => ψ.ofLp (i, q)) vm :=
+  Matrix.kronecker_one_mulVec_apply _ ψ.ofLp (vm, q)
+
+/-- Coordinates of `unitaryRight U ψ`: `U` acts on each verifier-register slice. -/
+private theorem unitaryRight_ofLp {ι κ τ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+    [DecidableEq κ] [Fintype τ] [DecidableEq τ] (U : unitaryGroup (κ × τ) ℂ)
+    (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) (v : ι) (k : κ) (q : τ) :
+    (unitaryEquiv (unitaryRight (ι := ι) U) ψ).ofLp ((v, k), q) =
+      ((U : Matrix (κ × τ) (κ × τ) ℂ) *ᵥ fun j => ψ.ofLp ((v, j.1), j.2)) (k, q) := by
+  rw [unitaryRight, unitaryEquiv_reindexUnitary, reindexVec_apply, unitaryEquiv_apply,
+    kronUnitary_coe, OneMemClass.coe_one, Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply]
+  rfl
+
 /-! ### Optimal prover attainment for finite-dimensional verifiers -/
 
 section Attainment
@@ -93,32 +111,25 @@ section Attainment
 variable {m : ℕ} {VReg MReg : Type*}
   [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
 
-/-- State evolution parameterized directly by initial state vector and prover turn unitaries
-on `Fin (D + 1)` with fixed `p0 = 0`. -/
-private noncomputable def stateAfterOfData (V : QIPVerifier m VReg MReg) (D : ℕ)
-    (init : EuclideanSpace ℂ (MReg × Fin (D + 1)))
-    (turns : Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ) :
-    (t : ℕ) → t ≤ m / 2 → EuclideanSpace ℂ ((VReg × MReg) × Fin (D + 1))
-  | 0, _ =>
-      unitaryEquiv (unitaryLeft (V.step ⟨0, Nat.succ_pos _⟩))
-        (if m % 2 = 1 then
-          reindexVec (Equiv.prodAssoc VReg MReg (Fin (D + 1))).symm (prodState (ket V.v0) init)
-        else
-          ket ((V.v0, V.m0), (0 : Fin (D + 1))))
-  | t + 1, ht =>
-      unitaryEquiv (unitaryLeft (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩))
-        (unitaryEquiv (unitaryRight (turns ⟨t, ht⟩))
-          (stateAfterOfData V D init turns t (Nat.le_of_succ_le ht)))
+/-- The unitary prover on `Fin (D + 1)` with `p0 = 0`, the given unit initial state, and the given
+turn unitaries. -/
+private noncomputable def proverOfData (V : QIPVerifier m VReg MReg) (D : ℕ)
+    (x : Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1 ×
+      (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ)) :
+    UnitaryProver V (Fin (D + 1)) where
+  p0 := 0
+  initState := x.1
+  norm_initState := norm_eq_of_mem_sphere x.1
+  turn := x.2
 
-private theorem stateAfterOfData_eq_stateAfter {D : ℕ} {V : QIPVerifier m VReg MReg}
+private theorem proverOfData_eq {V : QIPVerifier m VReg MReg} {D : ℕ}
     (P : UnitaryProver V (Fin (D + 1))) (hp0 : P.p0 = 0) :
-    ∀ (t : ℕ) (ht : t ≤ m / 2),
-      stateAfterOfData V D P.initState P.turn t ht = P.stateAfter t ht
-  | 0, _ => by
-      simp only [stateAfterOfData, UnitaryProver.stateAfter, UnitaryProver.initVec, hp0]
-  | t + 1, ht => by
-      simp only [stateAfterOfData, UnitaryProver.stateAfter,
-        stateAfterOfData_eq_stateAfter P hp0 t (Nat.le_of_succ_le ht)]
+    proverOfData V D (⟨P.initState, mem_sphere_zero_iff_norm.mpr P.norm_initState⟩, P.turn) =
+      P := by
+  obtain ⟨p0, init, hinit, turn⟩ := P
+  dsimp only at hp0
+  subst hp0
+  rfl
 
 private theorem continuous_unitaryEquiv_coord {X ι : Type*} [TopologicalSpace X]
     [Fintype ι] [DecidableEq ι] (U : unitaryGroup ι ℂ) {f : X → EuclideanSpace ℂ ι}
@@ -130,48 +141,31 @@ private theorem continuous_unitaryEquiv_coord {X ι : Type*} [TopologicalSpace X
   rw [h]
   exact continuous_finsetSum _ fun j _ => continuous_const.mul (hf j)
 
-private theorem continuous_stateAfterOfData_coord (V : QIPVerifier m VReg MReg) (D : ℕ) :
+private theorem continuous_stateAfter_proverOfData (V : QIPVerifier m VReg MReg) (D : ℕ) :
     ∀ (t : ℕ) (ht : t ≤ m / 2) (idx : (VReg × MReg) × Fin (D + 1)),
-      Continuous fun x : EuclideanSpace ℂ (MReg × Fin (D + 1)) ×
-          (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ) =>
-        (stateAfterOfData V D x.1 x.2 t ht).ofLp idx
+      Continuous fun x => ((proverOfData V D x).stateAfter t ht).ofLp idx
   | 0, _, idx => by
-      refine continuous_unitaryEquiv_coord (unitaryLeft (V.step ⟨0, Nat.succ_pos _⟩)) (fun j => ?_)
-        idx
+      simp only [UnitaryProver.stateAfter]
+      refine continuous_unitaryEquiv_coord _ (fun j => ?_) idx
       by_cases hm : m % 2 = 1
-      · simp only [hm, ↓reduceIte, reindexVec_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-          prodState_apply]
+      · simp only [UnitaryProver.initVec, hm, ↓reduceIte, reindexVec_apply, Equiv.symm_symm,
+          Equiv.prodAssoc_apply, prodState_apply]
+        have hS : Continuous fun s : Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1 =>
+            (s : EuclideanSpace ℂ (MReg × Fin (D + 1))) := continuous_subtypeVal
         exact continuous_const.mul ((continuous_apply (j.1.2, j.2)).comp
-          ((PiLp.continuous_ofLp 2 _).comp continuous_fst))
-      · simp only [hm, ↓reduceIte]
+          ((PiLp.continuous_ofLp 2 _).comp (hS.comp continuous_fst)))
+      · simp only [UnitaryProver.initVec, hm, ↓reduceIte, proverOfData]
         exact continuous_const
   | t + 1, ht, idx => by
-      refine continuous_unitaryEquiv_coord (unitaryLeft (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩))
-        (fun ⟨⟨v, m₁⟩, q⟩ => ?_) idx
-      have hcoord :
-          (fun x : EuclideanSpace ℂ (MReg × Fin (D + 1)) ×
-              (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ) =>
-            (unitaryEquiv (unitaryRight (ι := VReg) (x.2 ⟨t, ht⟩))
-              (stateAfterOfData V D x.1 x.2 t (Nat.le_of_succ_le ht))).ofLp ((v, m₁), q)) =
-          fun x => ∑ m' : MReg, ∑ q' : Fin (D + 1),
-            (x.2 ⟨t, ht⟩ : Matrix _ _ ℂ) (m₁, q) (m', q') *
-              (stateAfterOfData V D x.1 x.2 t (Nat.le_of_succ_le ht)).ofLp ((v, m'), q') := by
-        funext ⟨init, turns⟩
-        simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
-          OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
-          kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ite_mul,
-          one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte]
-      rw [hcoord]
-      have hU_val : Continuous fun U : unitaryGroup (MReg × Fin (D + 1)) ℂ =>
-          (U : Matrix (MReg × Fin (D + 1)) (MReg × Fin (D + 1)) ℂ) :=
-        continuous_subtypeVal
-      refine continuous_finsetSum _ fun m' _ => continuous_finsetSum _ fun q' _ => ?_
-      have hU : Continuous fun x : EuclideanSpace ℂ (MReg × Fin (D + 1)) ×
-          (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ) =>
-          (x.2 ⟨t, ht⟩ : Matrix _ _ ℂ) (m₁, q) (m', q') :=
-        ((continuous_apply (m', q')).comp (continuous_apply (m₁, q))).comp
-          (hU_val.comp ((continuous_apply (⟨t, ht⟩ : Fin (m / 2))).comp continuous_snd))
-      exact hU.mul (continuous_stateAfterOfData_coord V D t (Nat.le_of_succ_le ht) ((v, m'), q'))
+      simp only [UnitaryProver.stateAfter]
+      refine continuous_unitaryEquiv_coord _ (fun ⟨⟨v, m₁⟩, q⟩ => ?_) idx
+      simp only [unitaryRight_ofLp, mulVec, dotProduct, proverOfData]
+      refine continuous_finsetSum _ fun k _ => Continuous.mul ?_
+        (continuous_stateAfter_proverOfData V D t (Nat.le_of_succ_le ht) _)
+      have hT : Continuous fun x : Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1 ×
+          (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ) => x.2 ⟨t, ht⟩ :=
+        (continuous_apply _).comp continuous_snd
+      exact (continuous_subtypeVal.comp hT).matrix_elem (m₁, q) k
 
 /-- **Attainment of the optimal QIP value** ([KitaevWatrous2000], [Watrous2008]): every
 finite-dimensional verifier `V` admits a bounded-workspace unitary prover on
@@ -181,43 +175,25 @@ theorem exists_optimal_unitaryProver (V : QIPVerifier m VReg MReg) :
   let D := boundedProverDim V
   have : CompactSpace (unitaryGroup (MReg × Fin (D + 1)) ℂ) :=
     Cslib.Matrix.ClosedSubgroup.compactSpace_unitaryGroup _
-  let K : Set (EuclideanSpace ℂ (MReg × Fin (D + 1)) ×
-      (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ)) :=
-    Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1 ×ˢ Set.univ
-  have hK_compact : IsCompact K := (isCompact_sphere 0 1).prod isCompact_univ
-  have hK_nonempty : K.Nonempty :=
-    ⟨(ket (V.m0, (0 : Fin (D + 1))), fun _ => 1),
-      Metric.mem_sphere.mpr (by rw [dist_zero_right, norm_ket]), trivial⟩
-  let f (x : EuclideanSpace ℂ (MReg × Fin (D + 1)) ×
+  have : CompactSpace (Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1) :=
+    isCompact_iff_compactSpace.mp (isCompact_sphere 0 1)
+  let f (x : Metric.sphere (0 : EuclideanSpace ℂ (MReg × Fin (D + 1))) 1 ×
       (Fin (m / 2) → unitaryGroup (MReg × Fin (D + 1)) ℂ)) : ℝ :=
-    acceptProbVec V.acc (stateAfterOfData V D x.1 x.2 (m / 2) le_rfl)
+    (proverOfData V D x).acceptProb
   have hf_cont : Continuous f := by
-    unfold f acceptProbVec measureProb
+    unfold f UnitaryProver.acceptProb UnitaryProver.finalState acceptProbVec measureProb
     exact continuous_finsetSum _ fun idx _ =>
-      ((continuous_stateAfterOfData_coord V D (m / 2) le_rfl idx).norm).pow 2
-  obtain ⟨⟨init, turns⟩, hmem, hmax⟩ := hK_compact.exists_isMaxOn hK_nonempty hf_cont.continuousOn
-  let P : UnitaryProver V (Fin (D + 1)) :=
-    { p0 := 0
-      initState := init
-      norm_initState := by simpa [K, Metric.mem_sphere, dist_zero_right] using hmem.1
-      turn := turns }
-  refine ⟨P, le_antisymm (acceptProb_le_qipUnitaryValue V P) ?_⟩
+      ((continuous_stateAfter_proverOfData V D (m / 2) le_rfl idx).norm).pow 2
+  obtain ⟨x, -, hmax⟩ := isCompact_univ.exists_isMaxOn
+    ⟨(⟨ket (V.m0, 0), mem_sphere_zero_iff_norm.mpr (norm_ket _)⟩, fun _ => 1), trivial⟩
+    hf_cont.continuousOn
+  refine ⟨proverOfData V D x, le_antisymm (acceptProb_le_qipUnitaryValue V _) ?_⟩
   rw [qipUnitaryValue, unitaryAcceptProbs_eq_bounded V]
-  refine csSup_le ⟨P.acceptProb, P, rfl⟩ ?_
+  refine csSup_le ⟨_, proverOfData V D x, rfl⟩ ?_
   rintro _ ⟨Q, rfl⟩
-  let Q' := Q.reindex (Equiv.swap Q.p0 0)
-  have hQ'_p0 : Q'.p0 = 0 := Equiv.swap_apply_left Q.p0 0
-  have hQ'_mem : (Q'.initState, Q'.turn) ∈ K :=
-    ⟨Metric.mem_sphere.mpr (by rw [dist_zero_right, Q'.norm_initState]), trivial⟩
-  have hQ_eq : Q.acceptProb = f (Q'.initState, Q'.turn) := by
-    rw [← Q.acceptProb_reindex (Equiv.swap Q.p0 0)]
-    change acceptProbVec V.acc (Q'.stateAfter (m / 2) le_rfl) = _
-    rw [← stateAfterOfData_eq_stateAfter Q' hQ'_p0]
-  have hP_eq : P.acceptProb = f (init, turns) := by
-    change acceptProbVec V.acc (P.stateAfter (m / 2) le_rfl) = _
-    rw [← stateAfterOfData_eq_stateAfter P rfl]
-  rw [hQ_eq, hP_eq]
-  exact hmax hQ'_mem
+  rw [← Q.acceptProb_reindex (Equiv.swap Q.p0 0),
+    ← proverOfData_eq (Q.reindex (Equiv.swap Q.p0 0)) (Equiv.swap_apply_left Q.p0 0)]
+  exact hmax (Set.mem_univ _)
 
 end Attainment
 
@@ -309,17 +285,11 @@ private theorem unitaryLeft_extendVec (e : PReg ↪ PReg')
     unitaryEquiv (unitaryLeft (τ := PReg') U) (extendVec e ψ) =
       extendVec e (unitaryEquiv (unitaryLeft (τ := PReg) U) ψ) := by
   ext ⟨vm, q⟩
-  simp only [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
-    Matrix.mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-    mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
+  rw [unitaryLeft_ofLp]
   by_cases hq : q ∈ Set.range e
   · obtain ⟨a, rfl⟩ := hq
-    simp only [extendVec_apply_emb, unitaryEquiv_apply, kronUnitary_coe, OneMemClass.coe_one,
-      Matrix.mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-      mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
-  · rw [extendVec_apply_not_mem e _ vm hq]
-    exact Finset.sum_eq_zero fun v' _ => Finset.sum_eq_zero fun m' _ => by
-      rw [extendVec_apply_not_mem e ψ (v', m') hq, mul_zero]
+    simp only [extendVec_apply_emb, unitaryLeft_ofLp]
+  · simp [extendVec_apply_not_mem e _ _ hq, mulVec, dotProduct]
 
 private theorem unitaryRight_embedUnitary_extendVec (e : PReg ↪ PReg')
     (U : unitaryGroup (MReg × PReg) ℂ) (ψ : EuclideanSpace ℂ ((VReg × MReg) × PReg)) :
@@ -329,34 +299,17 @@ private theorem unitaryRight_embedUnitary_extendVec (e : PReg ↪ PReg')
       extendVec e (unitaryEquiv (unitaryRight (ι := VReg) U) ψ) := by
   let f : MReg × PReg ↪ MReg × PReg' := Function.Embedding.prodMap (.refl MReg) e
   ext ⟨⟨v, m₁⟩, q⟩
-  simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe,
-    OneMemClass.coe_one, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply,
-    kroneckerMap_apply, Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ite_mul,
-    one_mul, zero_mul, sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte]
-  have hsum :
-      (∑ m' : MReg, ∑ q' : PReg',
-          (embedUnitary f U : Matrix _ _ ℂ) (m₁, q) (m', q') *
-            (extendVec e ψ).ofLp ((v, m'), q')) =
-        ∑ m' : MReg, ∑ a' : PReg,
-          (embedUnitary f U : Matrix _ _ ℂ) (m₁, q) (f (m', a')) * ψ.ofLp ((v, m'), a') := by
-    refine sum_congr rfl fun m' _ => ?_
-    rw [sum_extend_range e _ fun q' hq' => by
-      rw [extendVec_apply_not_mem e ψ (v, m') hq', mul_zero]]
-    exact sum_congr rfl fun a' _ => by simp [f, extendVec_apply_emb]
-  rw [hsum]
+  rw [unitaryRight_ofLp, mulVec, dotProduct, sum_extend_range f _ fun k hk => by
+    rw [extendVec_apply_not_mem e ψ _ fun ⟨a, ha⟩ => hk ⟨(k.1, a), Prod.ext rfl ha⟩, mul_zero]]
   by_cases hq : q ∈ Set.range e
   · obtain ⟨a, rfl⟩ := hq
-    rw [extendVec_apply_emb]
-    simp only [unitaryEquiv_apply, reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one,
-      Matrix.mulVec, dotProduct, Fintype.sum_prod_type, submatrix_apply, kroneckerMap_apply,
-      Matrix.one_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ite_mul, one_mul, zero_mul,
-      sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ↓reduceIte]
-    exact sum_congr rfl fun m' _ => sum_congr rfl fun a' _ => by
+    rw [extendVec_apply_emb, unitaryRight_ofLp, mulVec, dotProduct]
+    exact sum_congr rfl fun k _ => by
       rw [show (m₁, e a) = f (m₁, a) from rfl, embedUnitary_apply_emb]
+      exact congrArg _ (extendVec_apply_emb e ψ (v, k.1) k.2)
   · rw [extendVec_apply_not_mem e _ (v, m₁) hq]
     have hnot : (m₁, q) ∉ Set.range f := fun ⟨⟨_, a⟩, h⟩ => hq ⟨a, congrArg Prod.snd h⟩
-    exact Finset.sum_eq_zero fun m' _ => Finset.sum_eq_zero fun a' _ => by
-      rw [embedUnitary_apply_not_mem_left f U hnot (m', a'), zero_mul]
+    exact sum_eq_zero fun k _ => by rw [embedUnitary_apply_not_mem_left f U hnot k, zero_mul]
 
 /-- Embed a unitary prover into a larger private register `PReg'` along `e : PReg ↪ PReg'`. -/
 private noncomputable def embedUnitaryProver {V : QIPVerifier m VReg MReg}
@@ -607,12 +560,6 @@ private theorem jointEquiv_inputState (V : UniformInteractiveVerifier) (x : List
       List.getElem?_eq_none (by omega : x.length ≤ V.privateWidth x.length +
         V.messageWidth x.length + c.val)]
 
-private theorem reindexVec_ket_eq {ι κ : Type*} [Fintype ι] [Fintype κ]
-    [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ) (i : ι) :
-    reindexVec e (ket i) = ket (e i) := by
-  ext k
-  simp [reindexVec_apply, ket_apply, Equiv.symm_apply_eq]
-
 private theorem toQIPVerifier_step_eq (V : UniformInteractiveVerifier) (x : List Bool)
     (i : Fin (2 * (V.exchangeTurns x.length).length / 2 + 1)) :
     (V.toQIPVerifier x).step i =
@@ -647,7 +594,7 @@ private theorem stateAfter_toUnitaryProver (V : UniformInteractiveVerifier) (x :
         ket (inputState (V.privateWidth n + V.messageWidth n + p) x) := by
     have hmod : (2 * (V.exchangeTurns x.length).length) % 2 ≠ 1 := by omega
     rw [UnitaryProver.initVec, ite_eq_right hmod, toQIPVerifier_v0, toQIPVerifier_m0,
-      toUnitaryProver_p0, reindexVec_ket_eq, jointEquiv_inputState]
+      toUnitaryProver_p0, reindexVec_ket, jointEquiv_inputState]
   induction t with
   | zero =>
     rw [UnitaryProver.stateAfter, toQIPVerifier_step_eq, List.take_zero, List.flatten_nil,
@@ -672,31 +619,22 @@ private theorem stateAfter_toUnitaryProver (V : UniformInteractiveVerifier) (x :
 theorem acceptProb_toUnitaryProver (V : UniformInteractiveVerifier) (x : List Bool) {p : ℕ}
     (strategy : V.Strategy x.length p) :
     (V.toUnitaryProver x strategy).acceptProb = V.acceptProb x strategy := by
-  have hr : 2 * (V.exchangeTurns x.length).length / 2 = (V.exchangeTurns x.length).length :=
-    Nat.mul_div_right _ two_pos
   have hfinal := stateAfter_toUnitaryProver V x strategy _ le_rfl
   dsimp only at hfinal
-  rw [List.take_of_length_le (by simp [hr]), dite_eq_right (by omega)] at hfinal
-  have hstate :
-      reindexVec (jointEquiv (V.privateWidth x.length) (V.messageWidth x.length) p)
-          (V.toUnitaryProver x strategy).finalState =
-        (V.interaction x.length strategy).run
-          (inputState (V.privateWidth x.length + V.messageWidth x.length + p) x) := hfinal
+  rw [List.take_of_length_le (by simp only [List.length_ofFn]; omega),
+    dite_eq_right (by omega)] at hfinal
+  change reindexVec _ (V.toUnitaryProver x strategy).finalState =
+    (V.interaction x.length strategy).run _ at hfinal
   unfold UnitaryProver.acceptProb acceptProb acceptProbVec
-  rw [← hstate, measureProb, measureProb, Finset.sum_filter,
-    ← Finset.univ_inter (accepting _), ← Finset.sum_ite_mem,
-    ← (jointEquiv (V.privateWidth x.length) (V.messageWidth x.length) p).sum_comp]
-  refine sum_congr rfl fun ⟨⟨a, b⟩, c⟩ _ => ?_
+  rw [← hfinal, ← filter_univ_mem (accepting _), measureProb_reindexVec]
+  refine congrArg _ (filter_congr fun ⟨⟨a, b⟩, c⟩ _ => ?_)
   have hv : 0 < V.privateWidth x.length := V.privateWidth_pos x.length
-  have hacc :
-      jointEquiv (V.privateWidth x.length) (V.messageWidth x.length) p ((a, b), c) ∈
-        accepting (V.privateWidth x.length + V.messageWidth x.length + p) ↔
-      a ∈ (V.toQIPVerifier x).acc := by
-    rw [toQIPVerifier_acc, mem_accepting (by omega), mem_accepting hv,
-      show (⟨0, by omega⟩ : Fin (V.privateWidth x.length + V.messageWidth x.length + p)) =
-        Fin.castAdd p (Fin.castAdd (V.messageWidth x.length) ⟨0, hv⟩) from rfl,
-      jointEquiv_apply, Fin.append_left, Fin.append_left]
-  simp only [reindexVec_apply, Equiv.symm_apply_apply, hacc]
+  rw [toQIPVerifier_acc]
+  change a ∈ accepting _ ↔ _
+  rw [mem_accepting hv, mem_accepting (by omega),
+    show (⟨0, by omega⟩ : Fin (V.privateWidth x.length + V.messageWidth x.length + p)) =
+      Fin.castAdd p (Fin.castAdd (V.messageWidth x.length) ⟨0, hv⟩) from rfl,
+    jointEquiv_apply, Fin.append_left, Fin.append_left]
 
 /-- Two unitary provers for an even-message verifier with identical `p0` and `turn`s have the
 exact same acceptance probability. -/
