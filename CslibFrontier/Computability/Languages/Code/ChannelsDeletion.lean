@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Channels
 public import Mathlib.Data.Set.Card
+import Mathlib.Order.Interval.Set.Nat
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -37,7 +38,8 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
   `(δ(1, 6), *)`-correcting, so the hypothesis `|K| > 1` of Proposition 4.1 is needed.
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
   `Channel.emptyToEmpty_deletion`, `Channel.mem_outputs_deletion_self`: `δ(m, l)` is stationary,
-  satisfies `𝒫₀` and `𝒫₃`, and accepts every input. That every SID channel is a P-channel
+  satisfies `𝒫₃`, accepts every input, and satisfies `𝒫₀` when `m < l`; for `m ≥ l` it can
+  delete every letter of an infinite word from some point on. That every SID channel is a P-channel
   (Theorem 4.1) is proved in [59] and not here.
 -/
 
@@ -62,11 +64,14 @@ noncomputable def eraseFrom (D : Set ℕ) : ℕ → List α → List α
   | _, [] => []
   | k, a :: w => if k ∈ D then eraseFrom D (k + 1) w else a :: eraseFrom D (k + 1) w
 
-/-- `y'` is `y` with the letters at the positions in `D` deleted. -/
+/-- `y'` is `y` with the letters at the positions in `D` deleted. If `y` is infinite and `D` is
+cofinite, the remaining word is finite: all positions from some `N` on are deleted, and `y'` is
+what remains of the first `N` letters. -/
 def IsDeletion (D : Set ℕ) : WordSchema α → WordSchema α → Prop
   | .fin w, .fin w' => w' = eraseFrom D 0 w
+  | .fin _, .inf _ => False
+  | .inf s, .fin w' => ∃ N, (∀ k, N ≤ k → k ∈ D) ∧ w' = eraseFrom D 0 (s.take N)
   | .inf s, .inf s' => ∃ g : ℕ → ℕ, StrictMono g ∧ Set.range g = Dᶜ ∧ ∀ k, s' k = s (g k)
-  | _, _ => False
 
 @[simp]
 theorem eraseFrom_nil (D : Set ℕ) (k : ℕ) : eraseFrom D k ([] : List α) = [] := rfl
@@ -139,11 +144,24 @@ theorem mem_outputs_deletion {m l : ℕ} {y y' : WordSchema α} :
 theorem isStationary_deletion (m l : ℕ) : (deletion m l : Channel α).IsStationary :=
   fun _ _ _ _ => by simp [deletion]
 
-theorem preservesFiniteness_deletion (m l : ℕ) :
+/-- `δ(m, l)` satisfies `𝒫₀` when `m < l`: a window of `l` consecutive deleted positions would
+contain more than `m` deletions, so an infinite input keeps infinitely many letters. -/
+theorem preservesFiniteness_deletion {m l : ℕ} (hml : m < l) :
     (deletion m l : Channel α).PreservesFiniteness := by
   intro y y' h
-  obtain ⟨D, -, hD⟩ := mem_outputs_deletion.mp h
-  cases y <;> cases y' <;> simp_all [IsDeletion, WordSchema.IsFin]
+  obtain ⟨D, hD, hDel⟩ := mem_outputs_deletion.mp h
+  cases y with
+  | fin w => cases y' <;> simp_all [IsDeletion, WordSchema.IsFin]
+  | inf s =>
+    cases y' with
+    | inf s' => simp [WordSchema.IsFin]
+    | fin w' =>
+      obtain ⟨N, hN, -⟩ := hDel
+      have hsub : D ∩ Set.Ico N (N + l) = Set.Ico N (N + l) :=
+        Set.inter_eq_right.mpr fun k hk => hN k hk.1
+      have := hD N
+      rw [hsub, Set.ncard_Ico_nat] at this
+      omega
 
 theorem emptyToEmpty_deletion (m l : ℕ) : (deletion m l : Channel α).EmptyToEmpty :=
   fun _ _ => ⟨∅, fun _ => by simp, rfl⟩

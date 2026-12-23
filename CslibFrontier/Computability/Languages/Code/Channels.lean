@@ -135,6 +135,25 @@ noncomputable def flatten [Inhabited α] : WordSchema (List α) → WordSchema �
     if h : ∃ N, ∀ k, N ≤ k → f k = [] then fin ((f.take h.choose).flatten)
     else inf (ωSequence.flatten fun k => f (Nat.nth (fun k => f k ≠ []) k))
 
+/-- An ω-sequence of nonempty words concatenates to Cslib's `ωSequence.flatten`. -/
+theorem flatten_inf_of_forall_ne_nil [Inhabited α] {f : ωSequence (List α)}
+    (hf : ∀ k, f k ≠ []) : flatten (inf f) = inf (ωSequence.flatten f) := by
+  have hne : ¬∃ N, ∀ k, N ≤ k → f k = [] := fun ⟨N, hN⟩ => hf N (hN N le_rfl)
+  rw [flatten, dite_eq_right hne]
+  congr 2
+  exact ωSequence.ext fun k => by
+    change f (Nat.nth (fun k => f k ≠ []) k) = f k
+    rw [Nat.nth_of_forall fun n _ => hf n]
+
+/-- An ω-sequence of empty words concatenates to the empty word. -/
+theorem flatten_inf_const_nil [Inhabited α] :
+    flatten (inf (ωSequence.const ([] : List α))) = fin [] := by
+  have hex : ∃ N, ∀ k, N ≤ k → ωSequence.const ([] : List α) k = [] := ⟨0, fun _ _ => rfl⟩
+  rw [flatten, dite_eq_left hex]
+  refine congrArg fin (List.flatten_eq_nil_iff.mpr fun l hl => ?_)
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hl
+  simp [ωSequence.take_get]
+
 end WordSchema
 
 /-- An instance `[w, n]` of a word schema in `S(X^{≤ω})` [JurgensenKonstantinidis1997, §2,
@@ -158,8 +177,6 @@ def atTime : WordSchema α → ℤ → WordInstance α
 @[simp]
 theorem schema_atTime (w : WordSchema α) (n : ℤ) : (w.atTime n).schema = w := by
   rcases w with ((_ | ⟨a, w⟩) | s) <;> rfl
-
-theorem nil_atTime (n m : ℤ) : (fin [] : WordSchema α).atTime n = (fin []).atTime m := rfl
 
 theorem atTime_eq_atTime_iff {w w' : WordSchema α} {n n' : ℤ} :
     w'.atTime n' = w.atTime n ↔ w' = w ∧ (w = fin [] ∨ n' = n) := by

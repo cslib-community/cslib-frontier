@@ -103,7 +103,8 @@ register_result "deletion-channel-correcting-examples" where
     confirm that windows extend beyond the word ends. Proves Example 4.1(1) ({01, 10} is not \
     (δ(1, 4), *)-correcting), the counterexample of Example 4.1(2), and the remark after \
     Proposition 4.1 ({000000} is (δ(1, 6), ω)- but not (δ(1, 6), *)-correcting, so |K| > 1 is \
-    needed). δ(m, l) is shown stationary, to satisfy P0 and P3, and to accept every input. \
+    needed). δ(m, l) is shown stationary, to satisfy P3 and to accept every input, and to \
+    satisfy P0 when m < l (for m ≥ l it can delete a whole infinite tail). \
     Not formalized: insertion and substitution channels and their combinations, Theorems 4.1 \
     [59] and 4.2 [70], P1 and P2 for δ(m, l), the disjointness claim of Example 4.1(2), the \
     positive claims of Example 4.1(3) (K is (γ, ω)- and (γ, ζ)-correcting) and Example \
