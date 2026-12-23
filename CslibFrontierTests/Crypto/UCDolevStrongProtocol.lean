@@ -187,6 +187,33 @@ theorem forgery_rejected_witness :
       resAccept.1 = .injected true ∧ resAccept.2.injected 0 = [ch] := by
   decide
 
+/-! ### 7. Honest `sendRound` provenance (relay + corrupt-forge / unreceived-prefix rejection) -/
+
+theorem honest_sendRound_provenance_witness :
+    let st0Hon : SyncSigState 2 ℕ := { corrupt := ∅ }
+    let st0After0 :=
+      (st0Hon.onInput (0 : Fin 2) 2 0 (.sendRound 0 [{ msg := 42, signers := [0] }])).2
+    let st0After1 := (st0After0.onInput (0 : Fin 2) 2 1 (.sendRound 0 [])).2
+    let st1Hon := (st0After1.onBackdoor (0 : Fin 2) 2 .advanceRound).2
+    let st1Relay :=
+      (st1Hon.onInput (0 : Fin 2) 2 1 (.sendRound 1 [{ msg := 42, signers := [0, 1] }])).2
+    let st0Cor : SyncSigState 2 ℕ := { corrupt := ({0} : Finset (Fin 2)) }
+    let stCorForge :=
+      (st0Cor.onInput (0 : Fin 2) 2 1 (.sendRound 0 [{ msg := 99, signers := [0] }])).2
+    let stCorR1 := (stCorForge.onBackdoor (0 : Fin 2) 2 .advanceRound).2
+    let stCorInbox := (stCorR1.onInput (0 : Fin 2) 2 1 .readInbox).1
+    let stCorUnrec :=
+      (stCorR1.onInput (0 : Fin 2) 2 1 (.sendRound 1 [{ msg := 99, signers := [0, 1] }])).2
+    st0After0.outbox 0 = [{ msg := 42, signers := [0] }] ∧
+      st1Relay.outbox 1 = [{ msg := 42, signers := [0, 1] }] ∧
+      st1Relay.signed 1 = [42] ∧
+      stCorForge.outbox 1 = [] ∧
+      stCorForge.signed 1 = [] ∧
+      stCorInbox = some (.inbox 1 []) ∧
+      stCorUnrec.outbox 1 = [] ∧
+      stCorUnrec.signed 1 = [] := by
+  decide
+
 end CslibFrontierTests.Crypto.UCDolevStrongProtocol
 
 /-!
@@ -603,8 +630,9 @@ example (κ : ℕ) (z : List Bool) :
       closeEval_corruptRouter_step F κ (hr (.inr .advanceRound) _) _,
       closeEval_corruptRouter_step F κ (hl 1 .readInbox _) _,
       Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [F, C, fsyncSig, SyncSigState.onInput, SyncSigState.onBackdoor, SyncSigChain.isValid,
-      honestOutboxChains, routedPure_inr, List.finRange_succ, List.finRange_zero]
+    simp [F, C, fsyncSig, SyncSigState.onInput, SyncSigState.onBackdoor, SyncSigState.canSendChain,
+      SyncSigChain.isValid, honestOutboxChains, routedPure_inr, List.finRange_succ,
+      List.finRange_zero]
   exact ⟨congrArg ProbComp.eval
     (exec_fsyncSigMonitor_eq 0 1 (dummyAdversary 2 _ _) C honestEnv κ z) |>.trans heval, heval⟩
 
