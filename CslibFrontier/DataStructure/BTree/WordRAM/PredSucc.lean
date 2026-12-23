@@ -377,12 +377,10 @@ private theorem candCode_spec (h : CandSpec stp T q slot cand)
     wram_call (candLoop_exit (stp := stp)) with x₂ hx₂
     subst hx₂
     wram_exec * (disch := nat_farkas_disch) []
-    exact fun hb => ⟨by nat_farkas,
-      hr.of_frame hb (by simp only [Data.set_mem, hmem₁])
-        (by wram_simp (disch := nat_farkas_disch) [hbase₁])
-        (by wram_simp (disch := nat_farkas_disch) [hdeg₁]),
-      by simp only [Data.set_mem, hmem₁], by rw [h.q_leaf]; rfl, by rw [h.q_leaf]; rfl,
-      by rw [h.q_leaf]; rfl⟩
+    exact fun hb => ⟨by nat_farkas, hr.query_none (h.q_leaf k) hb
+      (by simp only [Data.set_mem, hmem₁])
+      (by wram_simp (disch := nat_farkas_disch) [hbase₁])
+      (by wram_simp (disch := nat_farkas_disch) [hdeg₁]) rfl rfl rfl⟩
   · have hbase₁' := hbase₁.trans hr.base_eq
     have hdeg₁' := hdeg₁.trans hr.deg_eq
     wram_exec * (disch := nat_farkas_disch) []
@@ -487,12 +485,9 @@ private theorem predStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
       y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
       y.regs rBase = base ∧ y.regs rDeg = t ∧
       y.regs rStride = 6 * t ∧ y.regs rKey = k ∧
-      (if 0 < slot then
-        y.regs rFound = 1 ∧ y.regs rChild = keyAt base t x.mem u (slot - 1) ∧
-          y.regs rVal = valAt base t x.mem u (slot - 1)
-      else
-        y.regs rFound = x.regs rFound ∧ y.regs rChild = x.regs rChild ∧
-          y.regs rVal = x.regs rVal) ∧
+      (∀ c, Cand c x → Cand ((if 0 < slot then
+        some (keyAt base t x.mem u (slot - 1), valAt base t x.mem u (slot - 1))
+        else none).or c) y) ∧
       (if leafFlag base t x.mem u = 0 then
         y.regs rCur = childAt base t x.mem u slot ∧ y.regs rActive = x.regs rActive
       else y.regs rActive = 0) := by
@@ -502,7 +497,6 @@ private theorem predStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
   have hslot_le := slotCount_le base t x.mem u k m
   have hslot_le2 : slot ≤ 2 * t - 1 := by nat_farkas
   have hslot_le3 : slotCount base t x.mem u k (numKeys base t x.mem u) ≤ 2 * t - 1 := hslot_le2
-  have hm_le' : numKeys base t x.mem u ≤ 2 * t - 1 := hm_le
   have hfk := hbdd.2 (nodeAddr base t u + 1 + slotCount base t x.mem u k (numKeys base t x.mem u))
   have hfv :=
     hbdd.2 (nodeAddr base t u + 2 * t + slotCount base t x.mem u k (numKeys base t x.mem u))
@@ -535,10 +529,13 @@ private theorem predStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
       congr 1
       omega
     exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
-      by rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-         exact ⟨hfndy, hchild.trans hk1.symm, hvaly.trans hv1.symm⟩, hdesc⟩
+      fun c hcx => hcx.update (by
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+        exact ⟨hfndy, hchild.trans hk1.symm, hvaly.trans hv1.symm⟩), hdesc⟩
   · exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
-      by rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨hfndy, hchild, hvaly⟩, hdesc⟩
+      fun c hcx => hcx.update (by
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+        exact ⟨hfndy, hchild, hvaly⟩), hdesc⟩
 
 private theorem predSpec :
     CandSpec predStep (fun t => 16 * t + 25) BTree.pred?
@@ -556,10 +553,7 @@ private theorem predSpec :
   q_succ hs :=
     have hsc := slotCount_spec (fun _ _ => hs.keys_strict) _ le_rfl
     pred?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2
-  exec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur := by
-    obtain ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, hcand, hbr⟩ :=
-      predStep_spec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    exact ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, fun c hc => hc.update hcand, hbr⟩
+  exec := predStep_spec
 
 /-- Find the greatest entry with key strictly below `rKey` in the arena at `rBase` of minimum
 degree `rDeg`, setting `rFound` (`1`, or `0` when there is none), `rKey` and `rVal` (the entry,
@@ -740,12 +734,10 @@ private theorem succStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
       y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
       y.regs rBase = base ∧ y.regs rDeg = t ∧
       y.regs rStride = 6 * t ∧ y.regs rKey = k ∧
-      (if succSlot base t x.mem u k < numKeys base t x.mem u then
-        y.regs rFound = 1 ∧ y.regs rChild = keyAt base t x.mem u (succSlot base t x.mem u k) ∧
-          y.regs rVal = valAt base t x.mem u (succSlot base t x.mem u k)
-      else
-        y.regs rFound = x.regs rFound ∧ y.regs rChild = x.regs rChild ∧
-          y.regs rVal = x.regs rVal) ∧
+      (∀ c, Cand c x → Cand ((if succSlot base t x.mem u k < numKeys base t x.mem u then
+        some (keyAt base t x.mem u (succSlot base t x.mem u k),
+          valAt base t x.mem u (succSlot base t x.mem u k))
+        else none).or c) y) ∧
       (if leafFlag base t x.mem u = 0 then
         y.regs rCur = childAt base t x.mem u (succSlot base t x.mem u k) ∧
           y.regs rActive = x.regs rActive
@@ -782,9 +774,13 @@ private theorem succStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
     wram_simp (disch := nat_farkas_disch)
       [hreg₃, hb₂_reg, hst₂, hk₂, hreg₂] at hby_r hsty hky hfndy hvaly hchild hdesc
   · exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
-      by rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]; exact ⟨hfndy, hchild, hvaly⟩, hdesc⟩
+      fun c hcx => hcx.update (by
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+        exact ⟨hfndy, hchild, hvaly⟩), hdesc⟩
   · exact fun _ => ⟨by nat_farkas, hby, hmemy, hzy, hoy, hby_r, hdy, hsty, hky,
-      by rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨hfndy, hchild, hvaly⟩, hdesc⟩
+      fun c hcx => hcx.update (by
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+        exact ⟨hfndy, hchild, hvaly⟩), hdesc⟩
 
 private theorem succSpec :
     CandSpec succStep (fun t => 16 * t + 29) BTree.succ?
@@ -802,10 +798,7 @@ private theorem succSpec :
   q_succ hs :=
     have hsc := succSlot_spec (fun _ _ => hs.keys_strict)
     succ?_readTree_succ hs hsc.1 hsc.2.1 hsc.2.2
-  exec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur := by
-    obtain ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, hcand, hbr⟩ :=
-      succStep_spec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-    exact ⟨y, he, hb, hmem, hzy, hoy, hby, hdy, hsty, hky, fun c hc => hc.update hcand, hbr⟩
+  exec := succStep_spec
 
 /-- Find the least entry with key strictly above `rKey` in the arena at `rBase` of minimum
 degree `rDeg`, setting `rFound` (`1`, or `0` when there is none), `rKey` and `rVal` (the entry,

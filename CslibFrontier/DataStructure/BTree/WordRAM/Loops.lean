@@ -31,8 +31,8 @@ Internal infrastructure shared privately across the B-tree lookup, split, and in
   routine `loadAndScan` (`loadAndScan_spec`).
 * Shared pieces of the root-to-leaf queries: the root setup `loadRoot` (`loadRoot_spec`), the
   descend-or-stop step `lookupDescendOrStop` (`lookupDescendOrStop_spec`,
-  `lookupDescendOrStop_preserves`), and the lift `runs_program_of_execWithin` from structured
-  code to its halting flat program.
+  `lookupDescendOrStop_preserves`), the empty answer `Rep.query_none`, and the lift
+  `runs_program_of_execWithin` from structured code to its halting flat program.
 -/
 
 public section
@@ -423,6 +423,19 @@ theorem loadRoot_spec {w base capNodes t : ℕ} {tr : BTree ℕ ℕ} {x : Data 2
     refine fun hb => ⟨by nat_farkas, fun hkeep => ⟨hb, rfl, ?_, ?_, Or.inr ⟨?_, ?_, ?_, l, rfl,
       hv, hs, hrange.trans (Finset.range_mono hcnt_le)⟩, hkeep⟩⟩
     all_goals regs_frame
+
+/-- The outcome of an order query with no answer: `Rep` and memory are kept, and the result
+registers `rFound`, `rKey` and `rVal` are `0`. -/
+theorem Rep.query_none {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x y : Data 20}
+    {q : Option (ℕ × ℕ)} (hr : Rep base capNodes t w tr x) (hq : q = none)
+    (hb : y.Bounded w) (hmem : y.mem = x.mem)
+    (hbase : y.regs rBase = x.regs rBase) (hdeg : y.regs rDeg = x.regs rDeg)
+    (hf : y.regs rFound = 0) (hk : y.regs rKey = 0) (hv : y.regs rVal = 0) :
+    Rep base capNodes t w tr y ∧ y.mem = x.mem ∧
+      y.regs rFound = (if q.isSome then 1 else 0) ∧
+      y.regs rKey = (q.map Prod.fst).getD 0 ∧ y.regs rVal = (q.map Prod.snd).getD 0 := by
+  subst hq
+  exact ⟨hr.of_frame hb hmem hbase hdeg, hmem, hf, hk, hv⟩
 
 /-- A bounded execution of `c` runs the flat program `c.program out` to its final `halt`, which
 returns register `out`; the `halt` is charged as one more instruction. -/

@@ -187,12 +187,9 @@ private theorem extremeCode_spec (h : ExtremeSpec stp fin T q pick R)
   have hdeg₁ := hreg₁ rDeg (by decide)
   rcases hcase with ⟨rfl, hact₁⟩ | ⟨hst₁, hcur₁, hact₁, l, rfl, hv, hs, hcap⟩
   · wram_exec * (disch := nat_farkas_disch) []
-    exact fun hb => ⟨by nat_farkas,
-      hr.of_frame hb (by simp only [Data.set_mem, hmem₁])
-        (by wram_simp (disch := nat_farkas_disch) [hbase₁])
-        (by wram_simp (disch := nat_farkas_disch) [hdeg₁]),
-      by simp only [Data.set_mem, hmem₁], by rw [h.q_leaf]; rfl, by rw [h.q_leaf]; rfl,
-      by rw [h.q_leaf]; rfl⟩
+    exact fun hb => ⟨by nat_farkas, hr.query_none h.q_leaf hb (by simp only [Data.set_mem, hmem₁])
+      (by wram_simp (disch := nat_farkas_disch) [hbase₁])
+      (by wram_simp (disch := nat_farkas_disch) [hdeg₁]) rfl rfl rfl⟩
   · have hbase₁' := hbase₁.trans hr.base_eq
     have hdeg₁' := hdeg₁.trans hr.deg_eq
     wram_exec * (disch := nat_farkas_disch) []
