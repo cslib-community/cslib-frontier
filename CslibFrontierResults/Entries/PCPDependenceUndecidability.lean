@@ -64,4 +64,5 @@ register_result "pcp-dependence-system-undecidability" where
     statement says `X⁺`, but `L_{U,V}` and the generating sets of the proof may contain the \
     empty word. Not covered: Theorem 9.1(b) as stated, with a regular language given by an \
     effective presentation as input; this needs such a presentation and a computable map from \
-    PCP instances to presentations of `L_{U,V}`."
+    PCP instances to presentations of `L_{U,V}`. Theorem 9.1(b) with regular languages given \
+    by right-linear grammars is entry `pcp-dependence-right-linear-undecidability`."
