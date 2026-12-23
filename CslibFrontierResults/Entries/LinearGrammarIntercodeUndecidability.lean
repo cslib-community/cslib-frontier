@@ -32,12 +32,18 @@ register_result "linear-grammar-intercode-undecidability" where
     Cslib.Language.PCPCode.language_pcpIntercodeGrammar,
     Cslib.Language.PCPCode.isLinear_pcpIntercodeGrammar
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21367 at commit \
+    6c41248685 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    522, 528–529, 554 and 575–576 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7996188375; agent \
+    review, not human review."
   scope := "Table 9.1 states, citing [61] without proof, that it is undecidable whether a \
     linear language is an intercode of index n, and whether it is an intercode (an intercode of \
     some index, p. 554). Here, for every fixed n ≥ 1, no computable predicate p on grammars \
     satisfies p G ↔ IsIntercode n (language G) for every linear G, and likewise for \
-    ∃ n, IsIntercode n (language G). IsIntercode n is condition C_inter_n of p. 554 with \
+    ∃ n, IsIntercode n (language G) (allowing n = 0 changes nothing, since an intercode of \
+    index 0 is one of index 1). IsIntercode n is condition C_inter_n of p. 554 with \
     [] ∉ K. Same input form and alphabet as linear-grammar-code-undecidability: grammars \
     ListGrammar (α ⊕ Mark) with linearity as a hypothesis, over α ⊕ Mark for any Primcodable α \
     with two distinct letters; the marker-free variant over every fixed alphabet with two \

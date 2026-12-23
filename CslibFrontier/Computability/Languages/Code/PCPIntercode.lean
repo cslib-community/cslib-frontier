@@ -18,7 +18,8 @@ Table 9.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §9, p.
 of index `n` (row `𝓛_{inter_n}`), and whether it is an intercode (row `𝓛_{inter}`). The chapter
 gives no proof, and [61] was not consulted; the reduction below is original. It reuses the PCP
 bodies `β(i_{m-1})¢ ⋯ β(i_0)¢ s_{i_0} ⋯ s_{i_{m-1}}` of the proof of Theorem 3.3
-(`CslibFrontier.Computability.Languages.Code.PCPCode`).
+(`CslibFrontier.Computability.Languages.Code.PCPCode`), where, as there, the index `i` is
+encoded in unary as `0^i ¢` instead of the binary `β(i)¢`.
 
 For a PCP instance `P`, `pcpIntercodeLanguage P` consists of the words `# s $ %` for the top
 bodies `s` and `% # t $` for the bottom bodies `t`.
@@ -74,7 +75,8 @@ variable {α : Type*} {P : List (Domino α)}
 
 /-- The language of the words `# s $ %` for the top bodies
 `s = β(i_{m-1})¢ ⋯ β(i_0)¢ u_{i_0} ⋯ u_{i_{m-1}}` and `% # t $` for the bottom bodies
-`t = β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}}` (`m ≥ 1`) of a PCP instance. -/
+`t = β(i_{m-1})¢ ⋯ β(i_0)¢ v_{i_0} ⋯ v_{i_{m-1}}` (`m ≥ 1`) of a PCP instance, with each
+index `β(i)¢` encoded in unary as `0^i ¢` (`PCPCode.idx`). -/
 def pcpIntercodeLanguage (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
   {w | (∃ is, is ≠ [] ∧ w = [.inr .hash] ++ body P tops is ++ [.inr .dollar, .inr .percent]) ∨
     ∃ is, is ≠ [] ∧ w = [.inr .percent, .inr .hash] ++ body P bottoms is ++ [.inr .dollar]}
