@@ -219,12 +219,13 @@ private theorem useKernel_apply {n : ℕ} {x : α × (Fin n → ℝ) → ℝ} (h
     Kernel.const_apply, Measure.dirac_prod, Measure.map_map measurable_add (by fun_prop)]
   exact (gaussianReal_map_const_add (x p)).trans (by rw [zero_add])
 
-private theorem jointLaw_succ (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
-    (n : ℕ) : jointLaw π v X (n + 1) = (jointLaw π v X n ⊗ₘ useKernel v _ (hX n)).map
+private theorem jointLaw_succ {n : ℕ}
+    (hX : Measurable fun p : α × (Fin n → ℝ) => X n p.1 p.2) :
+    jointLaw π v X (n + 1) = (jointLaw π v X n ⊗ₘ useKernel v _ hX).map
       fun p => (p.1.1, Fin.snoc (α := fun _ => ℝ) p.1.2 p.2) := by
   have hm : Measurable fun p : (α × (Fin n → ℝ)) × ℝ => (p.1, X n p.1.1 p.1.2 + p.2) :=
-    measurable_fst.prodMk (((hX n).comp measurable_fst).add measurable_snd)
-  have h : jointLaw π v X n ⊗ₘ useKernel v _ (hX n) =
+    measurable_fst.prodMk ((hX.comp measurable_fst).add measurable_snd)
+  have h : jointLaw π v X n ⊗ₘ useKernel v _ hX =
       ((jointLaw π v X n).prod (gaussianReal 0 v)).map
         fun p => (p.1, X n p.1.1 p.1.2 + p.2) := by
     ext s hs
@@ -237,8 +238,8 @@ private theorem jointLaw_succ (hX : ∀ i, Measurable fun p : α × (Fin i → �
   rfl
 
 /-- Integration over the first `n + 1` outputs, the last one first. -/
-private theorem lintegral_jointLaw_succ
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) (n : ℕ)
+private theorem lintegral_jointLaw_succ {n : ℕ}
+    (hX : Measurable fun p : α × (Fin n → ℝ) => X n p.1 p.2)
     {F : α × (Fin (n + 1) → ℝ) → ℝ≥0∞} (hF : Measurable F) :
     ∫⁻ p, F p ∂jointLaw π v X (n + 1) = ∫⁻ p, ∫⁻ z, F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z)
       ∂gaussianReal (X n p.1 p.2) v ∂jointLaw π v X n := by
@@ -252,11 +253,11 @@ private theorem lintegral_jointLaw_succ
 The comparison law `π.prod (Measure.pi fun i => 𝓝(0, w i))` has the same message law, and
 independent outputs that say nothing about the message. -/
 
-private theorem lintegral_prod_pi_succ (w : ℕ → ℝ≥0) (n : ℕ)
+private theorem lintegral_prod_pi_succ {n : ℕ} (w : Fin (n + 1) → ℝ≥0)
     {F : α × (Fin (n + 1) → ℝ) → ℝ≥0∞} (hF : Measurable F) :
-    ∫⁻ p, F p ∂π.prod (Measure.pi fun i : Fin (n + 1) => gaussianReal 0 (w i)) =
-      ∫⁻ p, ∫⁻ z, F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ∂gaussianReal 0 (w n)
-        ∂π.prod (Measure.pi fun i : Fin n => gaussianReal 0 (w i)) := by
+    ∫⁻ p, F p ∂π.prod (Measure.pi fun i => gaussianReal 0 (w i)) =
+      ∫⁻ p, ∫⁻ z, F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ∂gaussianReal 0 (w (Fin.last n))
+        ∂π.prod (Measure.pi fun i : Fin n => gaussianReal 0 (w i.castSucc)) := by
   rw [prod_pi_succ, lintegral_map hF measurable_append]
   exact lintegral_prod _ (hF.comp measurable_append).aemeasurable
 
@@ -282,10 +283,11 @@ private theorem klDiv_gaussianReal_zero (hv : v ≠ 0) (hw : w ≠ 0) (x : ℝ) 
   congr 1
   ring
 
-private theorem measurable_input (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
-    {n : ℕ} (i : Fin n) : Measurable fun p : α × (Fin n → ℝ) =>
+private theorem measurable_input {n : ℕ}
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) (i : Fin n) :
+    Measurable fun p : α × (Fin n → ℝ) =>
       X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j) :=
-  (hX i).comp (by fun_prop : Measurable fun p : α × (Fin n → ℝ) =>
+  (hX i i.isLt).comp (by fun_prop : Measurable fun p : α × (Fin n → ℝ) =>
     (p.1, fun j => p.2 (Fin.castLE i.isLt.le j)))
 
 omit [MeasurableSpace α] in
@@ -298,31 +300,33 @@ private theorem input_snoc {n : ℕ} (p : α × (Fin n → ℝ)) (z : ℝ) {i : 
   exact Fin.snoc_castSucc (α := fun _ => ℝ) (x := z) (p := p.2) (Fin.castLE hi j)
 
 /-- The divergence from the comparison law is at most a sum over the uses. -/
-private theorem klDiv_jointLaw_le (hv : v ≠ 0) {w : ℕ → ℝ≥0} (hw : ∀ i, w i ≠ 0)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) : ∀ n,
+private theorem klDiv_jointLaw_le (hv : v ≠ 0) : ∀ {n : ℕ} {w : Fin n → ℝ≥0},
+    (∀ i, w i ≠ 0) → (∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) →
     klDiv (jointLaw π v X n) (π.prod (Measure.pi fun i : Fin n => gaussianReal 0 (w i))) ≤
       ∑ i : Fin n, ENNReal.ofReal (base v (w i)) + ∫⁻ p, ∑ i : Fin n,
         ‖X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)‖ₑ ^ 2 / (2 * w i) ∂jointLaw π v X n
-  | 0 => by rw [jointLaw_zero fun i : Fin 0 => gaussianReal 0 (w i), klDiv_self]; exact zero_le
-  | n + 1 => by
-    have hm {k : ℕ} (i : Fin k) : Measurable fun p : α × (Fin k → ℝ) =>
+  | 0, w, _, _ => by rw [jointLaw_zero fun i => gaussianReal 0 (w i), klDiv_self]; exact zero_le
+  | n + 1, w, hw, hX => by
+    have hXn := hX n n.lt_succ_self
+    have hm (i : Fin (n + 1)) : Measurable fun p : α × (Fin (n + 1) → ℝ) =>
         ‖X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)‖ₑ ^ 2 / (2 * w i : ℝ≥0∞) :=
       ((measurable_input hX i).eNorm.pow_const 2).div_const _
-    have hx : Measurable fun p : α × (Fin n → ℝ) => ‖X n p.1 p.2‖ₑ ^ 2 / (2 * w n : ℝ≥0∞) :=
-      ((hX n).eNorm.pow_const 2).div_const _
-    rw [lintegral_jointLaw_succ hX n (Finset.measurable_sum _ fun i _ => hm i)]
+    have hx : Measurable fun p : α × (Fin n → ℝ) =>
+        ‖X n p.1 p.2‖ₑ ^ 2 / (2 * w (Fin.last n) : ℝ≥0∞) :=
+      (hXn.eNorm.pow_const 2).div_const _
+    rw [lintegral_jointLaw_succ hXn (Finset.measurable_sum _ fun i _ => hm i)]
     simp only [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last]
     have hlast (p : α × (Fin n → ℝ)) (z : ℝ) := input_snoc (X := X) p z le_rfl
     simp only [Fin.castLE_rfl, id] at hlast
     simp only [fun (p : α × (Fin n → ℝ)) z (i : Fin n) => input_snoc (X := X) p z i.isLt.le, hlast,
       lintegral_const, measure_univ, mul_one]
-    rw [lintegral_add_right _ hx, jointLaw_succ hX, prod_pi_succ, ← Measure.compProd_const]
+    rw [lintegral_add_right _ hx, jointLaw_succ hXn, prod_pi_succ, ← Measure.compProd_const]
     refine (klDiv_map_le _ _ measurable_append).trans ?_
     rw [klDiv_compProd_eq_add, klDiv_compProd_right_eq_lintegral]
-    simp only [useKernel_apply, Kernel.const_apply, Fin.val_last, Fin.val_castSucc,
-      klDiv_gaussianReal_zero hv (hw n)]
+    simp only [useKernel_apply, Kernel.const_apply, klDiv_gaussianReal_zero hv (hw _)]
     rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one]
-    refine (add_le_add_left (klDiv_jointLaw_le hv hw hX n) _).trans_eq ?_
+    refine (add_le_add_left (klDiv_jointLaw_le hv (fun i => hw i.castSucc)
+      fun i hi => hX i (hi.trans n.lt_succ_self)) _).trans_eq ?_
     exact add_add_add_comm _ _ _ _
 
 /-! ### The converse in Fano's form -/
@@ -353,8 +357,8 @@ a message, one for each use. If the mean of `∑ i, (X i m y)² / (2 w i)` is at
 `p log (M / |W|) ≤ ∑ i, (log (w i / v) + v / w i - 1) / 2 + Q + log 2`. The choice of the `w i` is
 free; `measureReal_jointLaw_mul_log_le` takes them all equal. -/
 theorem measureReal_jointLaw_mul_log_le_sum [MeasurableEq α] {W : Type*} [Fintype W]
-    [MeasurableSpace W] (hv : v ≠ 0) {w : ℕ → ℝ≥0} (hw : ∀ i, w i ≠ 0) (n : ℕ)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) {Q : ℝ} (hQ0 : 0 ≤ Q)
+    [MeasurableSpace W] (hv : v ≠ 0) {n : ℕ} {w : Fin n → ℝ≥0} (hw : ∀ i, w i ≠ 0)
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) {Q : ℝ} (hQ0 : 0 ≤ Q)
     (hQ : ∫⁻ p, ∑ i : Fin n, ‖X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)‖ₑ ^ 2 / (2 * w i)
       ∂jointLaw π v X n ≤ ENNReal.ofReal Q)
     {s : α → (Fin n → ℝ) → W} (hs : Measurable fun p : α × (Fin n → ℝ) => s p.1 p.2)
@@ -372,7 +376,7 @@ theorem measureReal_jointLaw_mul_log_le_sum [MeasurableEq α] {W : Type*} [Finty
     rw [ENNReal.ofReal_add hb hQ0,
       ENNReal.ofReal_sum_of_nonneg (f := fun i : Fin n => base v (w i))
         fun i _ => base_nonneg hv (hw i)]
-    exact (klDiv_jointLaw_le hv hw hX n).trans (add_le_add_right hQ _)
+    exact (klDiv_jointLaw_le hv hw hX).trans (add_le_add_right hQ _)
   have h := measureReal_mul_log_one_div_le (hkl.trans_lt ENNReal.ofReal_lt_top).ne
     (measurableSet_success hs hg) (by positivity) (measureReal_success_le _ hs hg hπ)
   rw [one_div_div] at h
@@ -385,7 +389,7 @@ the message and on all outputs. If it finds the message with probability `p`, th
 `p log (M / |W|) ≤ n / 2 · log (1 + P / v) + log 2`. -/
 theorem measureReal_jointLaw_mul_log_le [MeasurableEq α] {W : Type*} [Fintype W]
     [MeasurableSpace W] (hv : v ≠ 0) {P : ℝ≥0} (n : ℕ)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
     (hP : ∫⁻ p, energy X n p.1 p.2 ∂jointLaw π v X n ≤ n * P)
     {s : α → (Fin n → ℝ) → W} (hs : Measurable fun p : α × (Fin n → ℝ) => s p.1 p.2)
     {g : (Fin n → ℝ) → W → α} (hg : Measurable fun p : (Fin n → ℝ) × W => g p.1 p.2)
@@ -394,7 +398,7 @@ theorem measureReal_jointLaw_mul_log_le [MeasurableEq α] {W : Type*} [Fintype W
       n / 2 * log (1 + P / v) + log 2 := by
   have hv' : (0 : ℝ) < v := by positivity
   have hw' : (0 : ℝ) < v + P := by positivity
-  refine (measureReal_jointLaw_mul_log_le_sum hv (w := fun _ => v + P) (fun _ => by positivity) n hX
+  refine (measureReal_jointLaw_mul_log_le_sum hv (w := fun _ => v + P) (fun _ => by positivity) hX
     (Q := n * P / (2 * (v + P))) (by positivity) ?_ hs hg hM hπ).trans_eq ?_
   · simp only [div_eq_mul_inv, ← Finset.sum_mul]
     rw [lintegral_mul_const' _ _ (by simp [hv]), ← div_eq_mul_inv]
@@ -410,21 +414,21 @@ theorem measureReal_jointLaw_mul_log_le [MeasurableEq α] {W : Type*} [Fintype W
 /-! ### The exponential bound -/
 
 /-- The factor `exp (-x² / (2 u i))` for each of the first `n` inputs `x`. -/
-private noncomputable def discount (u : ℕ → ℝ) (X : Encoder α) (n : ℕ) (p : α × (Fin n → ℝ)) :
-    ℝ≥0∞ :=
+private noncomputable def discount {n : ℕ} (u : Fin n → ℝ) (X : Encoder α)
+    (p : α × (Fin n → ℝ)) : ℝ≥0∞ :=
   ∏ i : Fin n, ENNReal.ofReal
     (Real.exp (-(X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)) ^ 2 / (2 * u i)))
 
-private theorem measurable_discount (u : ℕ → ℝ)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) (n : ℕ) :
-    Measurable (discount u X n) :=
+private theorem measurable_discount {n : ℕ} (u : Fin n → ℝ)
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) :
+    Measurable (discount u X) :=
   Finset.measurable_prod _ fun i _ =>
     (((measurable_input hX i).pow_const 2).neg.div_const _).exp.ennreal_ofReal
 
 omit [MeasurableSpace α] in
-private theorem discount_snoc (u : ℕ → ℝ) (n : ℕ) (p : α × (Fin n → ℝ)) (z : ℝ) :
-    discount u X (n + 1) (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) =
-      discount u X n p * ENNReal.ofReal (Real.exp (-(X n p.1 p.2) ^ 2 / (2 * u n))) := by
+private theorem discount_snoc {n : ℕ} (u : Fin (n + 1) → ℝ) (p : α × (Fin n → ℝ)) (z : ℝ) :
+    discount u X (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) = discount (u ∘ Fin.castSucc) X p *
+      ENNReal.ofReal (Real.exp (-(X n p.1 p.2) ^ 2 / (2 * u (Fin.last n)))) := by
   have hlast := input_snoc (X := X) p z le_rfl
   simp only [Fin.castLE_rfl, id] at hlast
   rw [discount, Fin.prod_univ_castSucc]
@@ -433,14 +437,14 @@ private theorem discount_snoc (u : ℕ → ℝ) (n : ℕ) (p : α × (Fin n → 
   rfl
 
 /-- One use: the last output is integrated out. -/
-private theorem discount_mul_lintegral_le (hv : v ≠ 0) (hw : w ≠ 0) (hvw : v < 2 * w) (x : ℝ)
-    {F : ℝ → ℝ≥0∞} (hF : Measurable F) :
+private theorem discount_mul_lintegral_le (hv : v ≠ 0) (hvw : v < 2 * w) (x : ℝ)
+    (F : ℝ → ℝ≥0∞) :
     ENNReal.ofReal (Real.exp (-x ^ 2 / (2 * (2 * w - v)))) * ∫⁻ z, F z ∂gaussianReal x v ≤
       (ENNReal.ofReal (w / √(v * (2 * w - v))) * ∫⁻ z, F z ^ 2 ∂gaussianReal 0 w) ^
         (2⁻¹ : ℝ) := by
   rw [ENNReal.le_rpow_inv_iff two_pos, ENNReal.rpow_two, mul_pow,
     ← ENNReal.ofReal_pow (Real.exp_pos _).le, ← Real.exp_natCast_mul]
-  refine (mul_le_mul_right (sq_lintegral_gaussianReal_le hv hw hvw x hF) _).trans_eq ?_
+  refine (mul_le_mul_right (sq_lintegral_gaussianReal_le hv hvw x F) _).trans_eq ?_
   rw [ENNReal.ofReal_mul (Real.exp_pos _).le, ← mul_assoc, ← mul_assoc,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
   generalize 2 * (w : ℝ) - v = u
@@ -448,13 +452,13 @@ private theorem discount_mul_lintegral_le (hv : v ≠ 0) (hw : w ≠ 0) (hvw : v
     ENNReal.ofReal_one, one_mul]
 
 /-- A discounted mean under the joint law, bounded by a mean square under a comparison law. -/
-private theorem sq_lintegral_discount_le (hv : v ≠ 0) {w : ℕ → ℝ≥0} (hw : ∀ i, w i ≠ 0)
-    (hvw : ∀ i, v < 2 * w i) (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) :
-    ∀ (n : ℕ) {F : α × (Fin n → ℝ) → ℝ≥0∞}, Measurable F →
-    (∫⁻ p, discount (fun i => 2 * w i - v) X n p * F p ∂jointLaw π v X n) ^ 2 ≤
-      (∏ i : Fin n, ENNReal.ofReal (w i / √(v * (2 * w i - v)))) *
-        ∫⁻ p, F p ^ 2 ∂π.prod (Measure.pi fun i : Fin n => gaussianReal 0 (w i))
-  | 0, F, hF => by
+private theorem sq_lintegral_discount_le (hv : v ≠ 0) : ∀ {n : ℕ} {w : Fin n → ℝ≥0},
+    (∀ i, v < 2 * w i) → (∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) →
+    ∀ {F : α × (Fin n → ℝ) → ℝ≥0∞}, Measurable F →
+    (∫⁻ p, discount (fun i => 2 * w i - v) X p * F p ∂jointLaw π v X n) ^ 2 ≤
+      (∏ i, ENNReal.ofReal (w i / √(v * (2 * w i - v)))) *
+        ∫⁻ p, F p ^ 2 ∂π.prod (Measure.pi fun i => gaussianReal 0 (w i))
+  | 0, w, _, _, F, hF => by
     have h := ENNReal.lintegral_mul_le_Lp_mul_Lq (jointLaw π v X 0) Real.HolderConjugate.two_two
       hF.aemeasurable (g := 1) aemeasurable_const
     simp only [mul_one, Pi.one_apply, ENNReal.one_rpow, lintegral_const, measure_univ,
@@ -463,36 +467,38 @@ private theorem sq_lintegral_discount_le (hv : v ≠ 0) {w : ℕ → ℝ≥0} (h
     rw [ENNReal.le_rpow_inv_iff two_pos, ENNReal.rpow_two] at h
     rw [← jointLaw_zero (v := v) (X := X)]
     simpa [discount] using h
-  | n + 1, F, hF => by
-    set c := ENNReal.ofReal (w n / √(v * (2 * w n - v)))
+  | n + 1, w, hvw, hX, F, hF => by
+    have hXn := hX n n.lt_succ_self
+    have hX' (i : ℕ) (hi : i < n) := hX i (hi.trans n.lt_succ_self)
+    set c := ENNReal.ofReal (w (Fin.last n) / √(v * (2 * w (Fin.last n) - v)))
     have hFz (p : α × (Fin n → ℝ)) :
         Measurable fun z => F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) :=
       hF.comp (measurable_append.comp measurable_prodMk_left)
     have hI : Measurable fun p : α × (Fin n → ℝ) =>
-        ∫⁻ z, F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ^ 2 ∂gaussianReal 0 (w n) :=
+        ∫⁻ z, F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ^ 2 ∂gaussianReal 0 (w (Fin.last n)) :=
       ((hF.comp measurable_append).pow_const 2).lintegral_prod_right'
-    rw [lintegral_jointLaw_succ (F := fun p => _ * _) hX n ((measurable_discount _ hX _).mul hF),
-      lintegral_prod_pi_succ w n (hF.pow_const 2)]
+    rw [lintegral_jointLaw_succ (F := fun p => _ * _) hXn ((measurable_discount _ hX).mul hF),
+      lintegral_prod_pi_succ w (hF.pow_const 2)]
     refine (pow_le_pow_left₀ zero_le (lintegral_mono
-      (g := fun p => discount (fun i => 2 * w i - v) X n p * (c * ∫⁻ z,
-        F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ^ 2 ∂gaussianReal 0 (w n)) ^ (2⁻¹ : ℝ))
+      (g := fun p => discount (fun i : Fin n => 2 * w i.castSucc - v) X p * (c * ∫⁻ z,
+        F (p.1, Fin.snoc (α := fun _ => ℝ) p.2 z) ^ 2 ∂gaussianReal 0 (w (Fin.last n))) ^
+          (2⁻¹ : ℝ))
       fun p => ?_) 2).trans ?_
     · simp only [discount_snoc, mul_assoc]
       rw [lintegral_const_mul _ ((hFz p).const_mul _), lintegral_const_mul _ (hFz p)]
-      gcongr
-      exact discount_mul_lintegral_le hv (hw n) (hvw n) _ (hFz p)
-    · refine (sq_lintegral_discount_le hv hw hvw hX n ((hI.const_mul c).pow_const _)).trans_eq ?_
+      exact mul_le_mul_right (discount_mul_lintegral_le hv (hvw _) _ _) _
+    · refine (sq_lintegral_discount_le hv (fun i => hvw i.castSucc) hX'
+        ((hI.const_mul c).pow_const _)).trans_eq ?_
       have h2 (a : ℝ≥0∞) : (a ^ (2⁻¹ : ℝ)) ^ 2 = a := by
         rw [← ENNReal.rpow_two, ENNReal.rpow_inv_rpow two_ne_zero]
       simp only [h2]
       rw [lintegral_const_mul _ hI, Fin.prod_univ_castSucc, mul_assoc]
-      rfl
 
 omit [MeasurableSpace α] in
 /-- A limit on the inputs gives back what the discount takes away. -/
-private theorem one_le_mul_discount {u : ℕ → ℝ} {n : ℕ} {p : α × (Fin n → ℝ)} {Q : ℝ}
+private theorem one_le_mul_discount {n : ℕ} {u : Fin n → ℝ} {p : α × (Fin n → ℝ)} {Q : ℝ}
     (hQ : ∑ i : Fin n, (X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)) ^ 2 / u i ≤ Q) :
-    1 ≤ ENNReal.ofReal (Real.exp (Q / 2)) * discount u X n p := by
+    1 ≤ ENNReal.ofReal (Real.exp (Q / 2)) * discount u X p := by
   rw [discount, ← ENNReal.ofReal_prod_of_nonneg fun i _ => (Real.exp_pos _).le, ← Real.exp_sum,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, ENNReal.one_le_ofReal,
     Real.one_le_exp_iff]
@@ -503,9 +509,10 @@ private theorem one_le_mul_discount {u : ℕ → ℝ} {n : ℕ} {p : α × (Fin 
   rw [← Finset.sum_div, Finset.sum_neg_distrib]
   linarith
 
-private theorem div_sqrt_eq_exp (hv : v ≠ 0) (hw : w ≠ 0) (hvw : v < 2 * w) :
+private theorem div_sqrt_eq_exp (hv : v ≠ 0) (hvw : v < 2 * w) :
     (w : ℝ) / √(v * (2 * w - v)) =
       Real.exp (log (w / v) - log (2 * (w / v) - 1) / 2) := by
+  have hw : w ≠ 0 := fun h => by simp [h] at hvw
   have hv' : (0 : ℝ) < v := by positivity
   have hw' : (0 : ℝ) < w := by positivity
   have hvw' : (v : ℝ) < 2 * w := by exact_mod_cast hvw
@@ -522,8 +529,8 @@ without a message, one for each use, with `v < 2 w i`. If `∑ i, (X i m y)² / 
 surely, then `p ≤ √(|W| / M · exp (∑ i, (log (w i / v) - log (2 w i / v - 1) / 2) + Q))`. The choice
 of the `w i` is free; `measureReal_jointLaw_le_sqrt` takes them all equal. -/
 theorem measureReal_jointLaw_le_sqrt_sum [MeasurableEq α] {W : Type*} [Fintype W]
-    [MeasurableSpace W] (hv : v ≠ 0) {w : ℕ → ℝ≥0} (hvw : ∀ i, v < 2 * w i) (n : ℕ)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) {Q : ℝ}
+    [MeasurableSpace W] (hv : v ≠ 0) {n : ℕ} {w : Fin n → ℝ≥0} (hvw : ∀ i, v < 2 * w i)
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2) {Q : ℝ}
     (hQ : ∀ᵐ p ∂jointLaw π v X n, ∑ i : Fin n,
       (X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)) ^ 2 / (2 * w i - v) ≤ Q)
     {s : α → (Fin n → ℝ) → W} (hs : Measurable fun p : α × (Fin n → ℝ) => s p.1 p.2)
@@ -533,23 +540,22 @@ theorem measureReal_jointLaw_le_sqrt_sum [MeasurableEq α] {W : Type*} [Fintype 
       (∑ i : Fin n, (log (w i / v) - log (2 * (w i / v) - 1) / 2) + Q)) := by
   have hA := measurableSet_success hs hg
   have hq := measureReal_success_le (Measure.pi fun i : Fin n => gaussianReal 0 (w i)) hs hg hπ
-  have hw (i : ℕ) : w i ≠ 0 := fun h => by simpa [h] using hvw i
   set A := {p : α × (Fin n → ℝ) | g p.2 (s p.1 p.2) = p.1}
-  have h := sq_lintegral_discount_le (F := A.indicator 1) (π := π) hv hw hvw hX n
+  have h := sq_lintegral_discount_le (F := A.indicator 1) (π := π) hv hvw hX
     (measurable_one.indicator hA)
   have hsq : ∀ p, (A.indicator 1 p : ℝ≥0∞) ^ 2 = A.indicator 1 p := fun p => by
     by_cases hp : p ∈ A <;> simp [hp]
   simp only [hsq] at h
   rw [lintegral_indicator_one hA] at h
   have hJ : jointLaw π v X n A ≤ ENNReal.ofReal (Real.exp (Q / 2)) *
-      ∫⁻ p, discount (fun i => 2 * w i - v) X n p * A.indicator 1 p ∂jointLaw π v X n := by
+      ∫⁻ p, discount (fun i => 2 * w i - v) X p * A.indicator 1 p ∂jointLaw π v X n := by
     rw [← lintegral_indicator_one hA, ← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
     refine lintegral_mono_ae (hQ.mono fun p hp => ?_)
     rw [← mul_assoc]
     exact le_mul_of_one_le_left' (one_le_mul_discount hp)
   have h2 := (pow_le_pow_left₀ zero_le hJ 2).trans
     ((mul_pow _ _ 2).trans_le (mul_le_mul_right h _))
-  simp only [div_sqrt_eq_exp hv (hw _) (hvw _)] at h2
+  simp only [div_sqrt_eq_exp hv (hvw _)] at h2
   rw [← ENNReal.ofReal_prod_of_nonneg fun i _ => (Real.exp_pos _).le, ← Real.exp_sum, ← mul_assoc,
     ← ENNReal.ofReal_pow (Real.exp_pos _).le, ← ENNReal.ofReal_mul (by positivity),
     ← Real.exp_natCast_mul, ← Real.exp_add] at h2
@@ -595,7 +601,7 @@ larger than the capacity `1 / 2 · log (1 + P / v)` for `P > 0`, so this is not 
 converse. -/
 theorem measureReal_jointLaw_le_sqrt [MeasurableEq α] {W : Type*} [Fintype W]
     [MeasurableSpace W] (hv : v ≠ 0) {P : ℝ≥0} (n : ℕ)
-    (hX : ∀ i, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
+    (hX : ∀ i < n, Measurable fun p : α × (Fin i → ℝ) => X i p.1 p.2)
     (hP : ∀ᵐ p ∂jointLaw π v X n, energy X n p.1 p.2 ≤ n * P)
     {s : α → (Fin n → ℝ) → W} (hs : Measurable fun p : α × (Fin n → ℝ) => s p.1 p.2)
     {g : (Fin n → ℝ) → W → α} (hg : Measurable fun p : (Fin n → ℝ) × W => g p.1 p.2)
@@ -608,7 +614,7 @@ theorem measureReal_jointLaw_le_sqrt [MeasurableEq α] {W : Type*} [Fintype W]
     rw [mul_add, two_mul v, add_assoc]
     exact lt_add_of_pos_right v (add_pos_of_pos_of_nonneg this zero_le)
   have hu : 2 * ((v + P : ℝ≥0) : ℝ) - v = v + 2 * P := by push_cast; ring
-  refine (measureReal_jointLaw_le_sqrt_sum hv (w := fun _ => v + P) (fun _ => hvw) n hX
+  refine (measureReal_jointLaw_le_sqrt_sum hv (w := fun _ => v + P) (fun _ => hvw) hX
     (Q := n * P / (v + 2 * P)) (hP.mono fun p hp => ?_) hs hg hπ).trans_eq ?_
   · simp only [hu, ← Finset.sum_div]
     refine div_le_div_of_nonneg_right ((ENNReal.ofReal_le_ofReal_iff (by positivity)).1 ?_)
@@ -644,7 +650,8 @@ private example {g : (Fin 1 → ℝ) → Unit → Fin 16}
     (hg : Measurable fun p : (Fin 1 → ℝ) × Unit => g p.1 p.2) :
     (jointLaw (uniformOn Set.univ) 1 signs 1).real {p | g p.2 () = p.1} ≤ 3 / 8 := by
   have h := measureReal_jointLaw_mul_log_le (v := 1) (P := 1) (M := 16) one_ne_zero 1
-    measurable_signs (by simp [energy_signs]) (s := fun _ _ => ()) measurable_const hg (by norm_num)
+    (fun i _ => measurable_signs i) (by simp [energy_signs]) (s := fun _ _ => ())
+    measurable_const hg (by norm_num)
     uniformOn_real_singleton
   have h2 : 0 < log 2 := Real.log_pos one_lt_two
   have e : log 16 = 4 * log 2 := by
@@ -656,7 +663,8 @@ private example {g : (Fin 1 → ℝ) → Unit → Fin 16}
     (hg : Measurable fun p : (Fin 1 → ℝ) × Unit => g p.1 p.2) :
     (jointLaw (uniformOn Set.univ) 1 signs 1).real {p | g p.2 () = p.1} ≤ 1 / 3 := by
   have h := measureReal_jointLaw_le_sqrt (v := 1) (P := 1) (M := 16) one_ne_zero 1
-    measurable_signs (by simp [energy_signs]) (s := fun _ _ => ()) measurable_const hg
+    (fun i _ => measurable_signs i) (by simp [energy_signs]) (s := fun _ _ => ())
+    measurable_const hg
     uniformOn_real_singleton
   refine h.trans (Real.sqrt_le_iff.2 ⟨by norm_num, ?_⟩)
   have h1 : converseExponent 1 1 ≤ log (16 / 9) := by
