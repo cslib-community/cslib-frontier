@@ -68,10 +68,13 @@ register_result "lazy-epoch-matching-stability" where
     Split from truncated_hk_approx so the verified Gupta–Peng lemma is tracked independently of \
     paywalled HopcroftKarp1973."
   scope := "Pure combinatorial matching-approximation stability bound over arbitrary finite \
-    bipartite graphs: deleting edges from an initial (a / b)-approximate matching M₀ across \
-    insertions and matching deletions each separately bounded by d ≤ |M₀| / R (rather than their \
-    sum; R ≥ 2) preserves a (R * a + b) / ((R - 1) * b) approximation ratio. Does not formalize \
-    core-subgraph trimming or a dynamic maintenance data structure."
+    bipartite graphs: starting from a matching M₀ of G₀ with A * |M'| ≤ B * |M₀| for every \
+    matching M' of G₀, lazily pruning deleted edges via M_curr := M₀ ∩ edgeSet G_curr across \
+    edge deletions |E(G₀) \\ E(G_curr)| ≤ d and edge insertions |E(G_curr) \\ E(G₀)| ≤ d each \
+    separately bounded by d ≤ |M₀| / R (rather than their sum; R ≥ 2) yields a valid matching \
+    IsMatching G_curr M_curr preserving A * (R - 1) * |M'| ≤ (R * B + A) * |M_curr| for every \
+    matching M' of G_curr. Does not formalize core-subgraph trimming or a dynamic maintenance \
+    data structure."
 
 register_result "truncated-hopcroft-karp-matching-approx" where
   title := "Truncated Hopcroft–Karp (K + 1)/K bipartite matching approximation"

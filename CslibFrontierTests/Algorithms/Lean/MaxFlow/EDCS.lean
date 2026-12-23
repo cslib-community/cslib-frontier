@@ -74,26 +74,31 @@ theorem truncated_hk_witness :
 
 /-- Concrete lazy-epoch witness: starting from a tight `3/2`-approximate matching `M₀` of size `4`
 on a `6`-edge matching graph `G₀` (`Fin 7 × Fin 7`), applying either `d = 1` edge insertion
-(`G_ins`, inserting `(6, 6)`) or `d = 1` edge deletion (`G_del`, deleting `(3, 3)` and updating
-`M₀` to `M_del` of size `3`) with `epochR = 4` preserves `6 * |M'| ≤ 14 * |M_curr|`. -/
+(`G_ins`, inserting `(6, 6)`) or `d = 1` edge deletion (`G_del`, deleting `(3, 3)` so
+`M₀ ∩ edgeSet G_del = M_del` has size `3`) with `epochR = 4` certifies both
+`IsMatching G_curr (M₀ ∩ edgeSet G_curr)` and `6 * |M'| ≤ 14 * |M₀ ∩ edgeSet G_curr|`. -/
 theorem epoch_approx_witness :
     let G₀ : Fin 7 × Fin 7 → Bool := fun ⟨u, v⟩ => decide (u = v ∧ u.val < 6)
     let M₀ : Finset (Fin 7 × Fin 7) := {(0, 0), (1, 1), (2, 2), (3, 3)}
     let G_ins : Fin 7 × Fin 7 → Bool := fun p => G₀ p || decide (p = (6, 6))
     let G_del : Fin 7 × Fin 7 → Bool := fun p => G₀ p && decide (p ≠ (3, 3))
     let M_del : Finset (Fin 7 × Fin 7) := {(0, 0), (1, 1), (2, 2)}
-    IsMatching G_ins M₀ ∧
+    M₀ ∩ edgeSet G_ins = M₀ ∧
+      IsMatching G_ins (M₀ ∩ edgeSet G_ins) ∧
       (edgeSet G_ins \ edgeSet G₀).card = 1 ∧ (edgeSet G₀ \ edgeSet G_ins).card = 0 ∧
       (∀ M' : Finset (Fin 7 × Fin 7), IsMatching G_ins M' →
         2 * (4 - 1) * M'.card ≤ (4 * 3 + 2) * M₀.card) ∧
-    IsMatching G_del M_del ∧
+    M₀ ∩ edgeSet G_del = M_del ∧
+      IsMatching G_del (M₀ ∩ edgeSet G_del) ∧
       (edgeSet G_del \ edgeSet G₀).card = 0 ∧ (edgeSet G₀ \ edgeSet G_del).card = 1 ∧
       (∀ M' : Finset (Fin 7 × Fin 7), IsMatching G_del M' →
         2 * (4 - 1) * M'.card ≤ (4 * 3 + 2) * M_del.card) := by
   intro G₀ M₀ G_ins G_del M_del
+  have hM0 : IsMatching G₀ M₀ := by decide
   have hM0_card : M₀.card = 4 := by decide
-  have hMd_card : M_del.card = 3 := by decide
   have hG0_card : (edgeSet G₀).card = 6 := by decide
+  have hIns_eq : M₀ ∩ edgeSet G_ins = M₀ := by decide
+  have hDel_eq : M₀ ∩ edgeSet G_del = M_del := by decide
   have hIns_add : (edgeSet G_ins \ edgeSet G₀).card = 1 := by decide
   have hIns_del : (edgeSet G₀ \ edgeSet G_ins).card = 0 := by decide
   have hDel_add : (edgeSet G_del \ edgeSet G₀).card = 0 := by decide
@@ -104,14 +109,44 @@ theorem epoch_approx_witness :
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM''.1 e he⟩
     have hle := Finset.card_le_card hsub
     omega
-  refine ⟨by decide, hIns_add, hIns_del, fun M' hM' => ?_,
-    by decide, hDel_add, hDel_del, fun M' hM' => ?_⟩
-  · exact epoch_approx_preserved (G₀ := G₀) (G_curr := G_ins) (M₀ := M₀) (M_curr := M₀)
-      (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) (by omega) (by omega)
-      (by omega) hEp0 hM'
-  · exact epoch_approx_preserved (G₀ := G₀) (G_curr := G_del) (M₀ := M₀) (M_curr := M_del)
-      (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) (by omega) (by omega)
-      (by omega) hEp0 hM'
+  obtain ⟨hMins, hAins⟩ := epoch_approx_preserved (G₀ := G₀) (G_curr := G_ins) (M₀ := M₀)
+    (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) hM0 (by omega) (by omega) (by omega) hEp0
+  obtain ⟨hMdel, hAdel⟩ := epoch_approx_preserved (G₀ := G₀) (G_curr := G_del) (M₀ := M₀)
+    (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) hM0 (by omega) (by omega) (by omega) hEp0
+  exact ⟨hIns_eq, hMins, hIns_add, hIns_del, fun M' hM' => hIns_eq ▸ hAins M' hM',
+    hDel_eq, hMdel, hDel_add, hDel_del, fun M' hM' => hDel_eq ▸ hAdel M' hM'⟩
+
+/-- Hypothesis-tightness witness for `hM₀ : IsMatching G₀ M₀` in `epoch_approx_preserved` at
+`d = 0`, `epochR = 2`:
+1. Without vertex-disjointness (`M_bad ⊆ edgeSet G₁` sharing left vertex `0`), lazy pruning
+   `M_bad ∩ edgeSet G₁` fails `IsMatching G₁`.
+2. Without graph membership (`M_off` vertex-disjoint of size `2` outside `edgeSet G₂`, where `G₂`
+   has a single edge `(0, 0)`), every initial-epoch hypothesis holds yet `M_off ∩ edgeSet G₂ = ∅`
+   violates the preserved approximation bound against `M' = {(0, 0)}`. -/
+theorem not_epoch_approx_without_isMatching :
+    let G₁ : Fin 2 × Fin 2 → Bool := fun ⟨u, _⟩ => decide (u = 0)
+    let M_bad : Finset (Fin 2 × Fin 2) := {(0, 0), (0, 1)}
+    let G₂ : Fin 3 × Fin 3 → Bool := fun p => decide (p = (0, 0))
+    let M_off : Finset (Fin 3 × Fin 3) := {(1, 1), (2, 2)}
+    let M' : Finset (Fin 3 × Fin 3) := {(0, 0)}
+    (M_bad ⊆ edgeSet G₁ ∧
+       (∀ M'' : Finset (Fin 2 × Fin 2), IsMatching G₁ M'' → 1 * M''.card ≤ 1 * M_bad.card) ∧
+       ¬ IsMatching G₁ (M_bad ∩ edgeSet G₁)) ∧
+    ((∀ M'' : Finset (Fin 3 × Fin 3), IsMatching G₂ M'' → 2 * M''.card ≤ 1 * M_off.card) ∧
+       IsMatching G₂ M' ∧
+       ¬ (2 * (2 - 1) * M'.card ≤ (2 * 1 + 2) * (M_off ∩ edgeSet G₂).card)) := by
+  intro G₁ M_bad G₂ M_off M'
+  refine ⟨⟨by decide, fun M'' hM'' => ?_, by decide⟩, ⟨fun M'' hM'' => ?_, by decide, by decide⟩⟩
+  · have hle := hM''.card_le_card_left
+    have hcard : M_bad.card = 2 := by decide
+    have hfin : Fintype.card (Fin 2) = 2 := by decide
+    omega
+  · have hsub : M'' ⊆ edgeSet G₂ := fun e he =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM''.1 e he⟩
+    have hle := Finset.card_le_card hsub
+    have hG2 : (edgeSet G₂).card = 1 := by decide
+    have hMoff : M_off.card = 2 := by decide
+    omega
 
 end
 
