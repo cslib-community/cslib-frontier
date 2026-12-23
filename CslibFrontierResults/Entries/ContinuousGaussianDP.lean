@@ -111,7 +111,7 @@ register_result "measure-dp-rdp-zcdp" where
       locator := "arXiv:1605.02065v1, §§1.1–1.2.3, 2.1, 3.2, pp. 4, 6–7, 12, 15" },
     { paper := CanonneKamathSteinke2020,
       theorem := "Section 2, Definition 3, Section 2.3 Proposition 12 (eqs. (12)–(13)), and \
-        Corollary 13 (eqs. (15)–(16))",
+        Corollary 13 (eq. (15))",
       locator := "arXiv:2004.00010v5 / arXiv:2004.00010v6, §§2, 2.3, pp. 6, 13–14" },
     { paper := BalleWang2018,
       theorem := "Theorem 5 (eq. (3), privacy-loss threshold characterization)",
@@ -155,7 +155,7 @@ register_result "measure-dp-rdp-zcdp" where
     Props. 1, 3, pp. 2–5), BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7: Def. 1.1, \
     Prop. 1.3, Lems. 1.7–1.8, 2.3, 3.5, pp. 4, 6–7, 12, 15), CanonneKamathSteinke2020 \
     arXiv:2004.00010v5/v6 (SHA-256 c399f914 / cee36ece: §2 Def. 3, §2.3 Prop. 12 eqs. (12)–(13), \
-    Cor. 13 eqs. (15)–(16), pp. 6, 13–14), and BalleWang2018 arXiv:1805.06530v2 (SHA-256 \
+    Cor. 13 eq. (15), pp. 6, 13–14), and BalleWang2018 arXiv:1805.06530v2 (SHA-256 \
     4bf85a0e: §3 Thm. 5 eq. (3), App. A.2, pp. 4, 17–18). Verified all 18 theorems, 8 corollaries, \
     shared helper zcdpDelta_add_two_sqrt_le, scope caveats, and standard axioms only."
   scope := "Measure-valued randomized mechanisms M : D → Measure Ω over arbitrary (D, Adj) and \
@@ -163,8 +163,9 @@ register_result "measure-dp-rdp-zcdp" where
     MeasureRenyiDP and 1-parameter MeasureZeroConcentratedDP quantify over finite orders 1 < α \
     (matching discrete RenyiDifferentiallyPrivate and ZeroConcentratedDP via the exact \
     PMF.toMeasure bridges). Adaptive composition (compProd) uses Markov kernels on \
-    CountableOrCountablyGenerated spaces; pure-DP to zCDP (Bun–Steinke Prop. 3.3) is already \
-    formalized in discrete form in ZeroConcentrated.lean and is not duplicated here. The \
+    CountableOrCountablyGenerated spaces; pure-DP to zCDP (Bun–Steinke Prop. 3.3) and CKS20 \
+    Corollary 13 eq. (16) (zcdpDelta_le_exp_sq) are already formalized and registered in \
+    ZeroConcentrated.lean / bun-steinke-cks20-zcdp and are not duplicated here. The \
     Neyman–Pearson characterization (Balle–Wang Theorem 5) is proved in \
     measure_apply_le_iff_of_withDensity for arbitrary measurable densities f : Ω → ℝ≥0∞ with \
     [IsFiniteMeasure ν] (and in real-difference form measure_apply_le_ofReal_iff_of_withDensity \

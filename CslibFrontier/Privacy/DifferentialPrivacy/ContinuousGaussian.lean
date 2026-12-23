@@ -27,10 +27,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Continuous Gaussian Rényi DP, zCDP, and the analytic Gaussian mechanism
 
-This module formalizes the all-order Rényi divergence, zero-concentrated differential privacy
-(zCDP), and exact `(ε, δ)`-differential privacy characterization of the continuous Gaussian
-mechanism over `ProbabilityTheory.gaussianReal` and its finite-dimensional isotropic products
-`Measure.pi`.
+This module formalizes zero-concentrated differential privacy (zCDP) and the exact
+`(ε, δ)`-differential privacy characterization of the continuous Gaussian mechanism over
+`ProbabilityTheory.gaussianReal` and its finite-dimensional isotropic products `Measure.pi`.
 
 * **Gaussian zCDP:** Using the exact all-order Gaussian Rényi divergence formulas from
   `CslibFrontier.Probability.Divergence.Renyi.Gaussian` (`Probability.renyiDiv_gaussianReal`,
@@ -675,7 +674,6 @@ theorem measureDifferentiallyPrivate_pi_gaussianReal_iff_analyticGaussianDelta_l
 `0 < σ`, `analyticGaussianDelta 0 D σ ≤ D / (2 * σ)`. -/
 theorem analyticGaussianDelta_zero_le {D σ : ℝ} (hD : 0 < D) (hσ : 0 < σ) :
     analyticGaussianDelta 0 D σ ≤ D / (2 * σ) := by
-  have ht : 0 < D / (2 * σ) := div_pos hD (by positivity)
   have hcdf : analyticGaussianDelta 0 D σ =
       cdf (gaussianReal 0 1) (D / (2 * σ)) - cdf (gaussianReal 0 1) (-(D / (2 * σ))) := by
     simp [analyticGaussianDelta, neg_div]

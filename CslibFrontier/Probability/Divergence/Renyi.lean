@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.HockeyStick
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.Probability.Kernel.Composition.IntegralCompProd
 import Mathlib.Probability.Kernel.Composition.RadonNikodym

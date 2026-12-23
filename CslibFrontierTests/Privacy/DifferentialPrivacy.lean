@@ -1899,10 +1899,8 @@ example :
     one_pos one_pos (fun x y _ => by cases x <;> cases y <;> simp) ?_, ?_⟩
   · have hmono : cdf (gaussianReal 0 1) (1 / (2 * 1) - 1 * 1 / 1) ≤ cdf (gaussianReal 0 1) 0 :=
       (monotone_cdf (gaussianReal 0 1)) (by norm_num)
-    have hzero : cdf (gaussianReal 0 1) 0 = 1 / 2 := by
-      have hsym := ProbabilityTheory.cdf_gaussianReal_neg (v := 1) one_ne_zero (0 : ℝ)
-      norm_num at hsym
-      linarith
+    have hzero : cdf (gaussianReal 0 1) 0 = 2⁻¹ :=
+      ProbabilityTheory.cdf_gaussianReal_zero_zero one_ne_zero
     have hnn : 0 ≤ Real.exp 1 * cdf (gaussianReal 0 1) (-1 / (2 * 1) - 1 * 1 / 1) :=
       mul_nonneg (Real.exp_pos 1).le (cdf_nonneg _ _)
     unfold analyticGaussianDelta
