@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -29,8 +30,8 @@ import CslibFrontier.Tactic.SuppCases
 # OHTTP Request-Response Binding: Asymptotic Security and Missing-`enc`-in-Salt Counterexample
 
 This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exported via
-`public import`, which formalizes the tight five-hop concrete full-stack reduction
-`ohttpBinding_succProb_le`) to establish:
+`public import`, which formalizes the intermediate selective shared-exporter-secret concrete step
+`ohttpSelectiveSharedExpBinding_succProb_le`) to establish:
 
 1. **Asymptotic Response-Layer Binding (`ohttpRespBindingGame`,
    `ohttpRespBinding_negligible_of_prf_intCtxt`):**
@@ -40,10 +41,16 @@ This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exp
    certificates for `ohttpRespBindingToPrfRed`, `ohttpRespBindingSameCiRed`, and
    `ohttpRespBindingFreshCiRed`.
 2. **Defensive Missing-`enc`-in-Salt Counterexample (`ohttpBindingNoEncInSaltExperiment`,
-   `ohttpCrossRequestSpliceAdv`, `ohttpBinding_broken_without_enc_in_salt`):**
-   Proves that omitting `enc` from `salt` (`salt := rn`) lets an explicit 1-query cross-request
-   splicing adversary win with exact probability `1` for every correct AEAD, demonstrating why
-   RFC 9458 Section 4.4 mandates `salt = concat(enc, response_nonce)`.
+   `ohttpCrossRequestSpliceAdv`, `ohttpBindingNoEncInSalt_broken_of_kemCollision`):**
+   In the fixed-length (`encLen`, `rnLen`) gateway model where the cross-request oracle calls
+   `E.decaps keys.2 q.enc` to derive per-request `expKs ss' infoStar` but omits `enc` from `salt`
+   (`salt := q.rn`), proves that for any non-ciphertext-binding KEM whose head-bit-flipped
+   encapsulation collides on the same shared secret (`E.decaps sk (ohttpFlipHeadBit enc*) =
+   some ss*`, with `1 ≤ encLen` and `1 ≤ rnLen`) and any correct AEAD, the 1-query valid-length
+   splicing adversary `ohttpCrossRequestSpliceAdv` wins with exact probability `1`. This shows why
+   RFC 9458 Section 4.4 binds `enc` into `salt = concat(enc, response_nonce)` as defense in depth
+   against non-binding KEMs (whereas a ciphertext-binding KEM whose `E.decaps` yields distinct
+   shared secrets blocks the splice even without `enc` in `salt`).
 
 ## Main definitions
 
@@ -53,9 +60,11 @@ This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exp
   `Cslib.Crypto.Protocols.OHTTP.ohttpRespBindingSameCiRed`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpRespBindingFreshCiRed`: asymptotic response-layer binding game
   and explicit reductions to `PseudorandomFunctionOn` and `NonceCipher.CiphertextIntegrity`.
-* `Cslib.Crypto.Protocols.OHTTP.ohttpBindingNoEncInSaltExperiment`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpCrossRequestSpliceAdv`: broken game omitting `enc` from `salt`
-  and explicit 1-query cross-request splicing adversary.
+* `Cslib.Crypto.Protocols.OHTTP.ohttpFlipHeadBit`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingCrossOracleNoEncInSalt`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingNoEncInSaltExperiment`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpCrossRequestSpliceAdv`: fixed-length `E.decaps`-backed game
+  omitting `enc` from `salt` and valid-length bit-flip cross-request splicing adversary.
 
 ## Main results
 
@@ -65,8 +74,9 @@ This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.BindingCore` (re-exp
   certificates for the response-layer reductions.
 * `Cslib.Crypto.Protocols.OHTTP.ohttpRespBinding_negligible_of_prf_intCtxt`: asymptotic
   Request-Response Binding from `PseudorandomFunctionOn` and `NonceCipher.CiphertextIntegrity`.
-* `Cslib.Crypto.Protocols.OHTTP.ohttpBinding_broken_without_enc_in_salt`: exact probability-1
-  cross-request splicing counterexample when `enc` is omitted from `salt`.
+* `Cslib.Crypto.Protocols.OHTTP.ohttpBindingNoEncInSalt_broken_of_kemCollision`: exact probability-1
+  valid-length cross-request splicing counterexample when `enc` is omitted from `salt` and the KEM
+  has a head-bit-flip shared-secret collision.
 
 ## References
 
@@ -862,27 +872,56 @@ theorem ohttpRespBinding_negligible_of_prf_intCtxt
 
 /-! ### 5. Defensive Missing-`enc`-in-Salt Counterexample -/
 
-/-- Broken variant of `ohttpBindingCrossOracle` that omits `enc` from `salt` (`salt := q.rn`
-instead of `encProd encBits encBits (q.enc, q.rn)`). -/
+/-- Flip the head bit of a bit string while preserving its exact length (identity on `[]`). -/
+@[expose] def ohttpFlipHeadBit : List Bool → List Bool
+  | [] => []
+  | b :: bs => (!b) :: bs
+
+private theorem length_ohttpFlipHeadBit (xs : List Bool) :
+    (ohttpFlipHeadBit xs).length = xs.length := by
+  cases xs <;> rfl
+
+private theorem ohttpFlipHeadBit_ne_self {xs : List Bool} (h : 1 ≤ xs.length) :
+    ohttpFlipHeadBit xs ≠ xs := by
+  cases xs with
+  | nil => simp at h
+  | cons b bs =>
+    intro heq
+    have hb : (!b) = b := congrArg (fun l => l.headD false) heq
+    cases b <;> cases hb
+
+/-- Gateway cross-request response oracle for the missing-`enc`-in-salt ablation: enforces fixed
+lengths `q.enc.length = encLen` and `q.rn.length = rnLen`, checks `q.enc ≠ encStar` and
+`validResp q.resp`, decapsulates `E.decaps sk q.enc` to derive per-request
+`expSec' := expKs ss' infoStar`, and derives response keys using only `salt := q.rn` (omitting
+`q.enc`). -/
 @[expose] def ohttpBindingCrossOracleNoEncInSalt
+    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (expKs : List Bool → List Bool → List Bool)
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (validResp : List Bool → Bool) (expSec encStar : List Bool)
+    (encLen rnLen : ℕ) (validResp : List Bool → Bool) (sk infoStar encStar : List Bool)
     (req : Unit × List Bool) : List Bool :=
   let q := decOHTTPBindingQuery.decode req.2
-  if q.enc != encStar && validResp q.resp then
-    let kn := respKdf expSec q.rn
-    encSilentOption encBits (some (aead.encrypt kn.1 q.resp [] kn.2))
+  if q.enc.length == encLen && q.rn.length == rnLen && q.enc != encStar && validResp q.resp then
+    match E.decaps sk q.enc with
+    | none => []
+    | some ss' =>
+      let kn := respKdf (expKs ss' infoStar) q.rn
+      encSilentOption encBits (some (aead.encrypt kn.1 q.resp [] kn.2))
   else
     []
 
-/-- Broken Request-Response Binding experiment omitting `enc` from the response HKDF `salt`. -/
+/-- Fixed-length `E.decaps`-backed Request-Response Binding ablation omitting `enc` from response
+HKDF `salt`: enforces `q.enc.length = encLen`, `q.rn.length = rnLen`, and `cand.rn.length = rnLen`
+and decapsulates each cross-request query with `E.decaps keys.2 q.enc`, while using `salt := rn`
+instead of `concat(enc, rn)`. -/
 @[expose] noncomputable def ohttpBindingNoEncInSaltExperiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (expKs : List Bool → List Bool → List Bool)
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
+    (sampleRN : ProbComp (List Bool)) (encLen rnLen : ℕ) (validResp : List Bool → Bool)
     (infoStar honestResp : List Bool)
     (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
     Experiment := do
@@ -893,74 +932,78 @@ instead of `encProd encBits encBits (q.enc, q.rn)`). -/
   let respKN := respKdf expSec rnStar
   let ctHonest := aead.encrypt respKN.1 honestResp [] respKN.2
   let out ← (A ⟨keys.1, encOut.1, rnStar, ctHonest⟩).run fun req =>
-    pure (ohttpBindingCrossOracleNoEncInSalt respKdf aead validResp expSec encOut.1 req)
+    pure (ohttpBindingCrossOracleNoEncInSalt E expKs respKdf aead encLen rnLen validResp
+      keys.2 infoStar encOut.1 req)
   match out with
   | none => return false
   | some cand =>
-    if (cand.rn, cand.ct) == (rnStar, ctHonest) then
-      return false
-    else
+    if cand.rn.length == rnLen && (cand.rn, cand.ct) != (rnStar, ctHonest) then
       let kn := respKdf expSec cand.rn
       return (aead.decrypt kn.1 cand.ct [] kn.2).isSome
+    else
+      return false
 
-/-- Explicit 1-query cross-request splicing adversary: queries a distinct encapsulation
-`enc' := true :: inp.encStar` with a fresh response nonce `rn' := true :: inp.rnStar` and valid
-response `resp₀`, then replays the resulting `(rn', ct')` directly onto target `enc*`. -/
+/-- Explicit 1-query valid-length cross-request splicing adversary: flips the head bit of both
+`inp.encStar` and `inp.rnStar` (preserving lengths `encLen` and `rnLen`), queries the cross-request
+oracle with valid response `resp₀`, and replays the resulting `(rn', ct')` onto target `enc*`. -/
 @[expose] def ohttpCrossRequestSpliceAdv (resp₀ : List Bool)
     (inp : OHTTPBindingInput) : FunctionOracleComp Unit (Option OHTTPBindingForgery) := do
-  let rn' := true :: inp.rnStar
+  let rn' := ohttpFlipHeadBit inp.rnStar
   let raw ← ProbOracleComp.query
-    ((), encOHTTPBindingQuery ⟨true :: inp.encStar, rn', resp₀⟩)
+    ((), encOHTTPBindingQuery ⟨ohttpFlipHeadBit inp.encStar, rn', resp₀⟩)
   match (Decoder.option Decoder.bits).decode raw with
   | none => return none
   | some ct' => return some ⟨rn', ct'⟩
 
-/-- **Defensive missing-`enc`-in-salt counterexample:** omitting `enc` from RFC 9458 Section 4.4's
-response `salt = concat(enc, response_nonce)` completely breaks Request-Response Binding: for EVERY
-KEM, exporter KDF, response KDF, and correct `NonceCipher`, `ohttpCrossRequestSpliceAdv` wins
-`ohttpBindingNoEncInSaltExperiment` with exact probability `1`. -/
-theorem ohttpBinding_broken_without_enc_in_salt
+/-- **Defensive missing-`enc`-in-salt counterexample under a non-binding KEM:** in the fixed-length
+`E.decaps`-backed ablation `ohttpBindingNoEncInSaltExperiment` (where `salt := rn` omits `enc`),
+whenever `1 ≤ encLen`, `1 ≤ rnLen`, `E` produces `encLen`-bit ciphertexts whose head-bit flip
+decapsulates to the same shared secret `ss*` (`E.decaps sk (ohttpFlipHeadBit enc*) = some ss*`),
+`sampleRN` produces `rnLen`-bit nonces, and `aead` is `Correct`, `ohttpCrossRequestSpliceAdv` wins
+with exact probability `1`. This shows why RFC 9458 Section 4.4 includes `enc` in `salt` as defense
+in depth against non-ciphertext-binding KEMs. -/
+theorem ohttpBindingNoEncInSalt_broken_of_kemCollision
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (expKs : List Bool → List Bool → List Bool)
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (hAeadCorr : aead.Correct) (sampleRN : ProbComp (List Bool))
+    (encLen rnLen : ℕ) (hEncPos : 1 ≤ encLen) (hRnPos : 1 ≤ rnLen)
+    (hEncLen : ∀ keys ∈ (ProbComp.eval E.keyGen).support,
+      ∀ encOut ∈ (ProbComp.eval (E.encaps keys.1)).support, encOut.1.length = encLen)
+    (hRnLen : ∀ rn ∈ (ProbComp.eval sampleRN).support, rn.length = rnLen)
+    (hKemCollide : ∀ keys ∈ (ProbComp.eval E.keyGen).support,
+      ∀ encOut ∈ (ProbComp.eval (E.encaps keys.1)).support,
+        E.decaps keys.2 (ohttpFlipHeadBit encOut.1) = some encOut.2)
     (validResp : List Bool → Bool) (infoStar honestResp resp₀ : List Bool)
     (hResp₀ : validResp resp₀ = true) :
     Game.succProbability (ProbComp.eval
-      (ohttpBindingNoEncInSaltExperiment E expKs respKdf aead sampleRN validResp
+      (ohttpBindingNoEncInSaltExperiment E expKs respKdf aead sampleRN encLen rnLen validResp
         infoStar honestResp (ohttpCrossRequestSpliceAdv resp₀))) = 1 := by
   have heval : ProbComp.eval
-      (ohttpBindingNoEncInSaltExperiment E expKs respKdf aead sampleRN validResp
+      (ohttpBindingNoEncInSaltExperiment E expKs respKdf aead sampleRN encLen rnLen validResp
         infoStar honestResp (ohttpCrossRequestSpliceAdv resp₀)) = PMF.pure true := by
     simp only [ohttpBindingNoEncInSaltExperiment, ohttpCrossRequestSpliceAdv,
       ohttpBindingCrossOracleNoEncInSalt, decOHTTPBindingQuery.decode_enc, runWith_norm, pmf_norm]
-    trans ((ProbComp.eval E.keyGen).bind fun keys =>
-      (ProbComp.eval (E.encaps keys.1)).bind fun _ =>
-        (ProbComp.eval sampleRN).bind fun _ => PMF.pure true)
-    · refine congrArg (PMF.bind _) (funext fun keys =>
-        congrArg (PMF.bind _) (funext fun encOut =>
-          congrArg (PMF.bind _) (funext fun rnStar => ?_)))
-      have hneEnc : (true :: encOut.1 != encOut.1) = true := by
-        simp only [bne_iff_ne, ne_eq]
-        intro h
-        have := congrArg List.length h
-        simp at this
-      have hneRn : true :: rnStar ≠ rnStar := fun h => by
-        have := congrArg List.length h
-        simp at this
-      have hpairNe : ((true :: rnStar,
-          aead.encrypt (respKdf (expKs encOut.2 infoStar) (true :: rnStar)).1 resp₀ []
-            (respKdf (expKs encOut.2 infoStar) (true :: rnStar)).2) ==
-          (rnStar, aead.encrypt (respKdf (expKs encOut.2 infoStar) rnStar).1 honestResp []
-            (respKdf (expKs encOut.2 infoStar) rnStar).2)) = false :=
-        beq_eq_false_iff_ne.mpr fun h => hneRn (congrArg Prod.fst h)
-      simp only [hneEnc, hResp₀, Bool.and_self, ↓reduceIte,
-        (Decoder.option Decoder.bits).decode_enc, runWith_norm, pmf_norm, hpairNe,
-        Bool.false_eq_true]
-      rw [hAeadCorr _ _ _ _]
-      rfl
-    · simp only [PMF.bind_const]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun encOut henc => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun rnStar hrn => ?_
+    have heL : encOut.1.length = encLen := hEncLen keys hkeys encOut henc
+    have hrL : rnStar.length = rnLen := hRnLen rnStar hrn
+    have hneEnc : (ohttpFlipHeadBit encOut.1 != encOut.1) = true :=
+      bne_iff_ne.mpr (ohttpFlipHeadBit_ne_self (by omega))
+    have hneRn : ohttpFlipHeadBit rnStar ≠ rnStar := ohttpFlipHeadBit_ne_self (by omega)
+    have hpairNe : ((ohttpFlipHeadBit rnStar,
+        aead.encrypt (respKdf (expKs encOut.2 infoStar) (ohttpFlipHeadBit rnStar)).1 resp₀ []
+          (respKdf (expKs encOut.2 infoStar) (ohttpFlipHeadBit rnStar)).2) !=
+        (rnStar, aead.encrypt (respKdf (expKs encOut.2 infoStar) rnStar).1 honestResp []
+          (respKdf (expKs encOut.2 infoStar) rnStar).2)) = true :=
+      bne_iff_ne.mpr fun h => hneRn (congrArg Prod.fst h)
+    simp only [length_ohttpFlipHeadBit, heL, hrL, beq_self_eq_true, hneEnc, hResp₀,
+      hKemCollide keys hkeys encOut henc, Bool.and_self, ↓reduceIte,
+      (Decoder.option Decoder.bits).decode_enc, runWith_norm, pmf_norm, hpairNe]
+    rw [hAeadCorr _ _ _ _]
+    rfl
   rw [heval, Game.succProbability_pure_true]
 
 end Cslib.Crypto.Protocols.OHTTP
