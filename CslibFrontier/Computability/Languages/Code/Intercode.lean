@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.CommaFree
 public import CslibFrontier.Computability.Languages.Code.DependenceHierarchy
 public import CslibFrontier.Computability.Languages.Code.Synchronization
 
-import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.List.AppendCons
 import Mathlib.Tactic.IntervalCases
 
 /-!

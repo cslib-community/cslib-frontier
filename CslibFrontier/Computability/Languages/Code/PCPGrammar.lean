@@ -62,7 +62,7 @@ equivalence is not formalized here).
   `pcpInfixGrammar`, `pcpSolidGrammar`: the linear grammars of a PCP instance.
 * `Cslib.Language.PCPCode.pcpWrapGrammar`: the linear grammar with start rules `0 → a 1 b` and
   `0 → c 2 d`, for reductions in other files (`language_pcpWrapGrammar`, `isLinear_pcpWrapGrammar`,
-  `not_exists_computablePred_of_pcpWrapGrammar_iff`).
+  `nil_notMem_language_pcpWrapGrammar`, `not_exists_computablePred_of_pcpWrapGrammar_iff`).
 
 ## Main results
 
@@ -589,7 +589,7 @@ def pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) : ListG
 
 /-- The grammar `pcpWrapGrammar a b c d P` generates the words `a s b` and `c t d`, where `s` and
 `t` range over the top and the bottom bodies `β(i_{m-1})¢ ⋯ β(i_0)¢ s_{i_0} ⋯ s_{i_{m-1}}`
-(`m ≥ 1`). -/
+(`m ≥ 1`), with each index `i` written in unary as `β(i)¢ = 0^i ¢` (`idx`). -/
 theorem language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
     (pcpWrapGrammar a b c d P).toGrammar.language =
       {w | (∃ is, is ≠ [] ∧ w = a ++ body P tops is ++ b) ∨
@@ -608,20 +608,29 @@ theorem isLinear_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino
     (pcpWrapGrammar a b c d P).toGrammar.IsLinear :=
   isLinear_pcpGrammar (by simp [isLinear_linRule]) P
 
-/-- If the languages of `pcpWrapGrammar a b c d P` do not contain the empty word, and a property
-`Q` of them holds exactly when `P` has no solution, then no computable predicate on grammars
-agrees with `Q` on the language of every linear grammar whose language does not contain the empty
-word (the promise that the language lies in `X⁺`). -/
+/-- The language of `pcpWrapGrammar a b c d P` does not contain the empty word: every body has a
+nonempty index block. -/
+theorem nil_notMem_language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    [] ∉ (pcpWrapGrammar a b c d P).toGrammar.language := by
+  rw [language_pcpWrapGrammar]
+  rintro (⟨is, his, h⟩ | ⟨is, his, h⟩) <;>
+    obtain ⟨i, is, rfl⟩ := List.exists_cons_of_ne_nil his <;>
+    simp [body, indexBlock, idx] at h
+
+/-- If a property `Q` of the language of `pcpWrapGrammar a b c d P` holds exactly when `P` has
+no solution, then no computable predicate on grammars agrees with `Q` on the language of every
+linear grammar whose language does not contain the empty word (the promise that the language
+lies in `X⁺`). -/
 theorem not_exists_computablePred_of_pcpWrapGrammar_iff [Primcodable α] {x y : α} (hxy : x ≠ y)
     {Q : _root_.Language (α ⊕ Mark) → Prop} {a b c d : List (α ⊕ Mark)}
-    (hnil : ∀ P, [] ∉ (pcpWrapGrammar a b c d P).toGrammar.language)
     (hQ : ∀ P, Q (pcpWrapGrammar a b c d P).toGrammar.language ↔ ¬Solvable P) :
     ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
       ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear → [] ∉ G.toGrammar.language →
         (p G ↔ Q G.toGrammar.language) := by
   rintro ⟨p, hp, hpQ⟩
   have h : Solvable = fun P : List (Domino α) => ¬p (pcpWrapGrammar a b c d P) := funext fun P =>
-    propext <| by rw [hpQ _ (isLinear_pcpWrapGrammar a b c d P) (hnil P), hQ, not_not]
+    propext <| by rw [hpQ _ (isLinear_pcpWrapGrammar a b c d P)
+      (nil_notMem_language_pcpWrapGrammar a b c d P), hQ, not_not]
   exact not_computablePred_solvable hxy
     (h ▸ (ComputablePred.comp hp (primrec_pcpGrammar _).to_comp).not)
 

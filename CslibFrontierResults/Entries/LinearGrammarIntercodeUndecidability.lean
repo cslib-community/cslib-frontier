@@ -50,7 +50,7 @@ register_result "linear-grammar-intercode-undecidability" where
     every linear G with [] ∉ language G (p may behave arbitrarily on other grammars), and \
     likewise for ∃ n, IsIntercode n (language G) (allowing n = 0 changes nothing, since an \
     intercode of index 0 is one of index 1). The constructed grammars generate languages \
-    without the empty word (language_pcpIntercodeGrammar, nil_notMem_pcpIntercodeLanguage). \
+    without the empty word (nil_notMem_language_pcpWrapGrammar). \
     IsIntercode n K says [] ∉ K and negates the dependence condition C_inter_n of p. 554 (no \
     u₁⋯uₙ₊₁ = w₁v₁⋯vₙw₂ with uᵢ, vᵢ ∈ K and nonempty w₁, w₂). \
     Same input form and alphabet as linear-grammar-code-undecidability: grammars \
