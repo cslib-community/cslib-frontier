@@ -974,7 +974,7 @@ theorem rfc9807_wrong_password_aborts_via_envelope_tag :
         serverEphSk = some ke2Res ∧
       generateKE3 opR255Sha256ScalarMapParams ke1Res.state (some clientId) (some serverId)
         ke2Res.ke2 = none := by
-  obtain ⟨ke1Res, ke2Res, hke1, hke2, _, hcr, _, _⟩ :=
+  obtain ⟨ke1Res, ke2Res, hke1, hke2, _, _, _, _⟩ :=
     ke1_ke2_exists h1Wrong_ne_zero oprfKey_ne_zero
   refine ⟨ke1Res, ke2Res, hke1, hke2, ?_⟩
   have hunmasked : (-opR255Sha256ScalarMapParams.deriveMaskingPad
@@ -1173,24 +1173,9 @@ theorem rfc9807_tampered_maskedResponse_rejections :
     refine generateKE3_of_recoverEnvelope_none opR255Sha256ScalarMapParams ke1Res.state
       (some clientId) (some serverId) _ eOprfOut serverPk _ hoprfGood hdec40 ?_
     rw [op_envelope_eq, rpwd_eq]
-    have htagEq : (⟨eAuthTag, by decide⟩ : Bytes 32) =
-        (createEnvelope epR255Sha256Harness eRpwd serverPk (some serverId) (some clientId)
-          envNonce).envelope.authTag := Bytes.ext (by
-      simpa only [regOut, idealRegistrationOutput, oprfOut_eq, rpwd_eq, op_envelope_eq] using
-        regOut_authTag_eq.symm)
-    rw [htagEq, recoverEnvelope_fixedTag_eq_none_iff]
-    intro inp inp' h
-    have hd := congrArg Bytes.data h
-    simp only [inp, inp', envelopeMacInput, ep_mac_data, createCleartextCredentials_serverPublicKey,
-      createCleartextCredentials_serverIdentity, createCleartextCredentials_clientIdentity,
-      Option.getD_some, serverPk_encode] at hd
-    rw [show HMAC.hmacSHA256Bytes (epR255Sha256Harness.deriveAuthKey eRpwd envNonce) _ =
-        eAuthTag from by
-      simpa only [regOut, idealRegistrationOutput, oprfOut_eq, rpwd_eq, op_envelope_eq,
-        createEnvelope_authTag, ep_mac_data, createCleartextCredentials_serverPublicKey,
-        createCleartextCredentials_serverIdentity, createCleartextCredentials_clientIdentity,
-        Option.getD_some, serverPk_encode] using regOut_authTag_eq] at hd
-    exact absurd hd (by decide +kernel)
+    refine recoverEnvelope_none_of_tag_data_ne ?_
+    simp only [Option.getD_some, serverPk_encode]
+    decide +kernel
 
 /-- Mismatched `credential_identifier` (`"user-bob-1@example.org"`) aborts in `generateKE3` on
 `opR255Sha256ScalarMapParams`, and `offlineVerifyRecord` returns `true` for registered `pwGood`
@@ -1259,9 +1244,7 @@ theorem rfc9807_wrong_credId_and_offline_verify :
     intro h
     have hd := congrArg Bytes.data h
     have hgood : (expectedEnvelopeTag epR255Sha256Harness eRpwd serverPk envNonce
-        (some serverId) (some clientId)).data = eAuthTag := by
-      simpa only [regOut, idealRegistrationOutput, oprfOut_eq, rpwd_eq, op_envelope_eq,
-        createEnvelope_authTag, expectedEnvelopeTag] using regOut_authTag_eq
+        (some serverId) (some clientId)).data = eAuthTag := createEnvelope_authTag_eq
     rw [wrongOprfOut_eq, wrongRpwd_eq, oprfOut_eq, rpwd_eq, op_envelope_eq, hgood,
       expectedEnvelopeTag, ep_mac_data] at hd
     simp only [createCleartextCredentials_serverPublicKey,

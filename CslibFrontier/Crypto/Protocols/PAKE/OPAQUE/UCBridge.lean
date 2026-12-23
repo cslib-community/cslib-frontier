@@ -889,9 +889,10 @@ private theorem opaqueUC_mismatch_ke1_ke2 [Fact q.Prime] [DecidableEq G]
 
 /-- **Deterministic single-execution non-collision wrong-password abort step bridged to `fapake`
 (a deterministic step toward wrong-password abort emulation, not a computational/ROM security
-proof):** when the client runs login with `pwClient ≠ pw` and the single concrete execution
-satisfies `WrongPasswordNoCollision` (constraining only the actual unmasked tuple reached by
-`generateKE3`, rather than global injectivity), the pull-based OPAQUE-3DH exchange
+proof):** when the client runs login with `pwClient` against a registered password `pw` and the
+single concrete execution satisfies `WrongPasswordNoCollision` (which entails `pwClient ≠ pw` when
+`generator ≠ 0` and constrains only the actual unmasked tuple reached by `generateKE3`, rather than
+global injectivity), the pull-based OPAQUE-3DH exchange
 (`deliverKE1` → `deliverKE2` → `deliverKE3`) deterministically delivers
 `(some .abort, some .abort)`, matching `fapake_honest_mismatch_aborts` identically for every
 `sampleKey` and every ghost password map `pwOf` with `pwOf uid = pw`. Full computational/ROM
@@ -903,7 +904,6 @@ theorem opaqueUC_mismatch_aborts_matches_fapake_of_noCollision [Fact q.Prime] [D
     (hpwOf : pwOf uid = pw) (sampleKey : ℕ → ProbComp Key) (chosen₁ chosen₂ : Option Key)
     (hg : cfg.params.envelope.generator ≠ 0) (hpw : cfg.params.oprfH1 pw ≠ 0)
     (hkey : cfg.params.deriveOprfKey cfg.setup.oprfSeed uid ≠ 0)
-    (hne : pwClient ≠ pw)
     (hNoColl : WrongPasswordNoCollision cfg.params cfg.setup pw pwClient uid cfg.serverId?
       (cfg.clientIdOf uid) (cfg.regEnvNonce uid) (cfg.maskingNonce sid) (cfg.clientNonce sid)
       (cfg.serverNonce sid) (cfg.loginBlind sid) (cfg.clientEphSk sid) (cfg.serverEphSk sid)) :
@@ -948,6 +948,28 @@ theorem opaqueUC_mismatch_aborts_matches_fapake_of_noCollision [Fact q.Prime] [D
       simp [s₆, s₅, s₄, opaqueUCOnNet, deliverSessionStep, hs₃S0, hs₃S1, hs₃File, hke2, hke3None,
         opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₃Cor0, hs₃Cor1,
         show (1 : Fin 2) ≠ 0 by decide, show (0 : Fin 2) ≠ 1 by decide]
+  have hne : pwClient ≠ pw := by
+    rintro rfl
+    let oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid
+    let serverPk := cfg.setup.serverPublicKey cfg.params.envelope.generator
+    let regOut := idealRegistrationOutput cfg.params oprfKey pwClient serverPk cfg.serverId?
+      (cfg.clientIdOf uid) (cfg.regEnvNonce uid)
+    let rpwd := cfg.params.deriveRandomizedPwd
+      (cfg.params.oprfH2 pwClient (oprfKey • cfg.params.oprfH1 pwClient))
+    have hdec : cfg.params.decodeMasked
+        (-cfg.params.deriveMaskingPad (cfg.params.envelope.deriveMaskingKey rpwd)
+            (cfg.maskingNonce sid) +
+          (cfg.params.deriveMaskingPad regOut.record.maskingKey (cfg.maskingNonce sid) +
+            cfg.params.encodeMasked serverPk regOut.record.envelope)) =
+        some (serverPk, regOut.record.envelope) := by
+      simp only [regOut, idealRegistrationOutput, createEnvelope_maskingKey, neg_add_cancel_left,
+        OPAQUEParams.decodeMasked_encodeMasked, rpwd]
+    have hrec := recoverEnvelope_createEnvelope cfg.params.envelope rpwd serverPk cfg.serverId?
+      (cfg.clientIdOf uid) (cfg.regEnvNonce uid)
+    have hsk := (hNoColl serverPk regOut.record.envelope _ hdec
+      ((smul_ne_zero_iff_ne _).mpr hg) hrec).1
+    simp only [regOut, idealRegistrationOutput, createEnvelope_envelopeNonce] at hsk
+    exact hsk rfl
   have hfapake := fapake_honest_mismatch_aborts sampleKey (s₃.toAPAKEState pwOf) sid uid
     (compromised := false) hne 0 hs₃Cor0 hs₃Cor1
     (by simp [OPAQUEUCState.toAPAKEState_getFile, hs₃File, OPAQUEUCFileRecord.toAPAKEFile, hpwOf])
@@ -1254,8 +1276,7 @@ theorem opaqueUC_unrestricted_net_preserves_uncompromised [DecidableEq G] [Decid
 (`s₀.serverCorrupt = false`), environment-driven breach `compromiseFile uid₁` for `uid₁ ≠ uid₂`
 commutes with `toAPAKEState pwOf`, preserves `uid₂`'s uncompromised flag across every routed
 execution of `opaqueUCProtocol` satisfying `opaqueNoCompromiseInput uid₂` (with unrestricted
-network queries), gates `stealRecord uid₂` and `offlineCheck uid₂ pwGuess` off (while `stealRecord
-uid₁` returns `uid₁`'s compromised record and `oprfKey`), and matches
+network queries), gates `stealRecord uid₂` and `offlineCheck uid₂ pwGuess` off, and matches
 `fapake_compromise_isolation sampleKey` on `s₀.toAPAKEState pwOf`. This proves state-flag gating of
 `stealRecord` and `offlineCheck` only, not password secrecy from online `KE1`/`KE2`/`KE3` wire
 transcripts (`#18437`). -/

@@ -51,7 +51,7 @@ finite-dictionary envelope-tag collision-freeness (`Set.InjOn` of `expectedEnvel
   idealized input-less oracle steps (fixing arbitrary constants `(oprfKey, envNonce)`, giving the
   adversary black-box access only to `offlineVerifyRecord` without exposing `regOut.record`, and
   requiring `expectedEnvelopeTag` to be injective on the finite dictionary `D`, which is
-  satisfiable by compressing fixed-output-length MACs without global MAC injectivity). Full
+  satisfiable by compressing MACs (when `|D| ≤ |Tag|`) without global MAC injectivity). Full
   computational / random-oracle-model salted post-compromise security against adversaries inspecting
   raw compromised records remains open (`#18437`).
 * `cross_user_compromise_isolation` proves coordinate independence for independently sampled
@@ -389,9 +389,9 @@ probabilistic adversary `A : ProbOracleComp (offlineSpec PW) α` making at most 
 queries (`A.IsQueryBounded Q`, private coins free) to `offlineVerifyRecord` without receiving
 `regOut.record`, when `pw` is drawn uniformly from a nonempty finite dictionary `D` on which
 `expectedEnvelopeTag` is collision-free (`Set.InjOn` on `D`, requiring neither global MAC
-injectivity nor collision-freeness outside `D`), the probability of hitting a matching tag in any
-query is at most `Q / |D|`. Full computational/ROM post-compromise resistance against adversaries
-inspecting raw compromised records remains open (`#18437`). -/
+injectivity nor collision-freeness outside `D`), the probability of `offlineVerifyRecord`
+returning `true` on any query is at most `Q / |D|`. Full computational/ROM post-compromise
+resistance against adversaries inspecting raw compromised records remains open (`#18437`). -/
 theorem opaque_idealOfflineOracle_dictionary_bound {q : ℕ}
     {G CredId Nonce Mask Key Tag Id α : Type}
     [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask]
@@ -468,9 +468,9 @@ post-compromise security proof):** in the same input-less black-box `offlineVeri
 model as `opaque_idealOfflineOracle_dictionary_bound`, assuming `expectedEnvelopeTag` is
 collision-free on the finite dictionary `D` (`Set.InjOn` on `D`), allowing an additional
 unverified final password output `pwOut` after at most `Q` oracle checks yields probability at most
-`(Q + 1) / |D|` of either hitting a matching tag in a check or outputting `pwOut = pw`. Full
-computational/ROM post-compromise resistance against adversaries inspecting raw compromised records
-remains open (`#18437`). -/
+`(Q + 1) / |D|` of either `offlineVerifyRecord` returning `true` in a check or outputting
+`pwOut = pw`. Full computational/ROM post-compromise resistance against adversaries inspecting raw
+compromised records remains open (`#18437`). -/
 theorem opaque_idealOfflineOracle_recovery_bound {q : ℕ}
     {G CredId Nonce Mask Key Tag Id : Type}
     [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask]
@@ -500,14 +500,11 @@ theorem opaque_idealOfflineOracle_recovery_bound {q : ℕ}
   refine le_trans ?_ (uniform_offlineOracle_hit_le D hD tagFn hTagInj
     (fun pw g => decide (tagFn g = tagFn pw)) (fun _ _ _ hne => decide_eq_false hne) A' hQ')
   simp only [PMF.bind_apply]
-  refine tsum_le_tsum fun pw => ?_
-  by_cases hpw : pw ∈ D
-  · exact mul_le_mul_of_nonneg_left
-      (runWith_offlineOracle_recovery_le tagFn (fun g hne =>
-        offlineVerifyRecord_eq_false_of_expectedTag_ne p oprfKey pw g serverPk serverId? clientId?
-          envNonce hne) A)
-      zero_le
-  · simp [PMF.uniformOfFinset_apply, hpw]
+  exact tsum_le_tsum fun pw => mul_le_mul_of_nonneg_left
+    (runWith_offlineOracle_recovery_le tagFn (fun g hne =>
+      offlineVerifyRecord_eq_false_of_expectedTag_ne p oprfKey pw g serverPk serverId? clientId?
+        envNonce hne) A)
+    zero_le
 
 end OfflineDictionary
 

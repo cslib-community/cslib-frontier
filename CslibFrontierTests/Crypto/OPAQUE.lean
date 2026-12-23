@@ -15,11 +15,11 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete positive and negative/boundary witnesses over the prime-order group `ZMod 7` (`g = 1`)
 with a compressing fixed-length tag (`Tag7 = ZMod 7`, `|Tag7| = |Key| = 7 < 7^5 =
-|EnvelopeMacInput|`) and transcript-dependent KDF/MACs covering every layer of
+|Key × Nonce × CleartextCredentials|`) and transcript-dependent KDF/MACs covering every layer of
 `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE`:
 
 1. **Salted authenticated envelope (`Envelope.lean`):** exact round-trip recovery, fixed-tag
-   tampering rejection (`recoverEnvelope_fixedTag_eq_none_iff`) on a compressing MAC, and a
+   tampering rejection (`recoverEnvelope_eq_none_iff`) on a compressing MAC, and a
    negative MAC-collision witness where fixed-tag recovery succeeds on tampered credentials and on
    a wrong `randomizedPwd`.
 2. **RFC 9497 OPRF + OPAQUE-3DH registration and login (`Protocol.lean`):** concrete honest
@@ -69,8 +69,8 @@ private def unit5 : (ZMod 7)ˣ := ⟨5, 3, by decide, by decide⟩
 private def unit2 : (ZMod 7)ˣ := ⟨2, 4, by decide, by decide⟩
 private def unit4 : (ZMod 7)ˣ := ⟨4, 2, by decide, by decide⟩
 
-/-- Compressing `EnvelopeParams` over `ZMod 7` (`|Tag7| = 7 < 7^5 = |EnvelopeMacInput|`) with
-nonce-dependent `deriveClientSk`. -/
+/-- Compressing `EnvelopeParams` over `ZMod 7` (`|Tag7| = 7 < 7^5 =
+|Key × Nonce × CleartextCredentials|`) with nonce-dependent `deriveClientSk`. -/
 private def ep7 : EnvelopeParams 7 (ZMod 7) (ZMod 7) (ZMod 7) Tag7 (ZMod 7) where
   generator := 1
   encodePk := id
@@ -140,8 +140,8 @@ private example :
   rfl
 
 /-- Positive witness on compressing `ep7`: tampering with `serverPk`, `authTag`, `envelopeNonce`,
-`serverIdentity`, `clientIdentity`, or `randomizedPwd` aborts via
-`recoverEnvelope_fixedTag_eq_none_iff` whenever the recomputed tag differs. -/
+`serverIdentity`, `clientIdentity`, or `randomizedPwd` aborts via `recoverEnvelope_eq_none_iff`
+whenever the recomputed tag differs. -/
 private example :
     let out := createEnvelope ep7 (4 : ZMod 7) (3 : ZMod 7) (some 1) (some 2) (5 : ZMod 7)
     recoverEnvelope ep7 (4 : ZMod 7) (5 : ZMod 7) out.envelope (some 1) (some 2) = none ∧
@@ -152,18 +152,8 @@ private example :
     recoverEnvelope ep7 (4 : ZMod 7) (3 : ZMod 7) out.envelope (some 6) (some 2) = none ∧
     recoverEnvelope ep7 (4 : ZMod 7) (3 : ZMod 7) out.envelope (some 1) (some 6) = none ∧
     recoverEnvelope ep7 (5 : ZMod 7) (3 : ZMod 7) out.envelope (some 1) (some 2) = none := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact (recoverEnvelope_fixedTag_eq_none_iff ep7 4 4 3 5 (some 1) (some 1) (some 2) (some 2)
-      5 5).mpr (by decide)
-  · exact (recoverEnvelope_eq_none_iff ..).mpr (by decide)
-  · exact (recoverEnvelope_fixedTag_eq_none_iff ep7 4 4 3 3 (some 1) (some 1) (some 2) (some 2)
-      5 6).mpr (by decide)
-  · exact (recoverEnvelope_fixedTag_eq_none_iff ep7 4 4 3 3 (some 1) (some 6) (some 2) (some 2)
-      5 5).mpr (by decide)
-  · exact (recoverEnvelope_fixedTag_eq_none_iff ep7 4 4 3 3 (some 1) (some 1) (some 2) (some 6)
-      5 5).mpr (by decide)
-  · exact (recoverEnvelope_fixedTag_eq_none_iff ep7 4 5 3 3 (some 1) (some 1) (some 2) (some 2)
-      5 5).mpr (by decide)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    exact (recoverEnvelope_eq_none_iff ..).mpr (by decide)
 
 /-- Negative witness for `Envelope.lean`: on compressing `ep7`, a concrete `ep7.mac` collision
 allows fixed-tag `recoverEnvelope` to succeed (`isSome`) both on tampered credentials
@@ -175,13 +165,8 @@ private example :
     (recoverEnvelope ep7 (4 : ZMod 7) (5 : ZMod 7) out₁.envelope (some 3) (some 2)).isSome ∧
     (recoverEnvelope ep7 (2 : ZMod 7) (3 : ZMod 7) out₂.envelope (some 1) none).isSome := by
   intro out₁ out₂
-  constructor
-  · exact Option.isSome_iff_ne_none.mpr
-      ((recoverEnvelope_fixedTag_eq_none_iff ep7 4 4 3 5 (some 1) (some 3) (some 2) (some 2)
-        5 5).not.mpr (by decide))
-  · exact Option.isSome_iff_ne_none.mpr
-      ((recoverEnvelope_fixedTag_eq_none_iff ep7 4 2 3 3 (some 1) (some 1) none none
-        5 5).not.mpr (by decide))
+  constructor <;>
+    exact Option.isSome_iff_ne_none.mpr ((recoverEnvelope_eq_none_iff ..).not.mpr (by decide))
 
 /-! ### 2. RFC 9497 OPRF + OPAQUE-3DH registration, key agreement, and wrong-password witnesses -/
 
@@ -328,8 +313,8 @@ private example :
     exact ⟨ke1Res, ke2Res, clientOut, hke1, hke2, hke3⟩
 
 /-- `offlineVerifyRecord` on compressing `params7`: accepts registered `pw = 2`, rejects
-non-colliding wrong password `3` via `offlineVerifyRecord_eq_true_iff`, and accepts colliding
-wrong password `3 ≠ 6` when `clientId? = none, envNonce = 5`. -/
+non-colliding wrong password `3` via `offlineVerifyRecord_eq_false_of_expectedTag_ne`, and accepts
+colliding wrong password `3 ≠ 6` when `clientId? = none, envNonce = 5`. -/
 private example :
     let regOut := idealRegistrationOutput params7 (3 : ZMod 7) (2 : ZMod 7) (3 : ZMod 7)
       (some 1) (some 2) (4 : ZMod 7)
@@ -377,9 +362,9 @@ private example :
   exact cross_user_compromise_isolation params7 (3 : ZMod 7) (some 1) (fun _ => some 2) (fun _ => 2)
     S hnotmem viewFn
 
-/-- Positive witness on compressing `Tag7 = ZMod 7` (`|Tag7| = 7 < 7^5 = |EnvelopeMacInput|`):
-for a 4-password collision-free dictionary `D`, any 1-query adaptive offline adversary hits with
-probability `≤ 1 / 4 < 1`. -/
+/-- Positive witness on compressing `Tag7 = ZMod 7` (`|Tag7| = 7 < 7^5 =
+|Key × Nonce × CleartextCredentials|`): for a 4-password collision-free dictionary `D`, any 1-query
+adaptive offline adversary hits with probability `≤ 1 / 4 < 1`. -/
 private example (A : ProbOracleComp (offlineSpec (ZMod 7)) PUnit) (hQ : A.IsQueryBounded 1) :
     let D : Finset (ZMod 7) := {1, 2, 3, 4}
     have hD : D.Nonempty := ⟨1, by simp [D]⟩
@@ -589,7 +574,7 @@ private example (sampleKey : ℕ → ProbComp (ZMod 7)) :
       return ((fapakeOnInput 0 (.poll sid0) f₂).1,
         (fapakeOnInput 1 (.poll sid0) f₂).1)).eval :=
   opaqueUC_mismatch_aborts_matches_fapake_of_noCollision cfgUC7 1 uidAlice sid0 pwGood pwBad
-    ghostPwOf rfl sampleKey none none (by decide) (by decide) (by decide) (by decide) (by
+    ghostPwOf rfl sampleKey none none (by decide) (by decide) (by decide) (by
       intro serverPk' env' rec hdec _ hrec
       simp only [cfgUC7, paramsUC7, ep7, decodeMasked7, Option.some.injEq, Prod.mk.injEq] at hdec
       rcases hdec with ⟨rfl, rfl⟩

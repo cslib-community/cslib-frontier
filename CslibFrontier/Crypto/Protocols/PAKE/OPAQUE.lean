@@ -20,8 +20,9 @@ the merged RFC 9497 `OPRF` specification (`CslibFrontier.Crypto.Protocols.OPRF.R
 the pull-based UC `fapake` bridge (`CslibFrontier.Crypto.Protocols.UC.Functionality.APAKE`):
 
 * `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Envelope`: salted authenticated `Envelope` and
-  `CleartextCredentials` (RFC 9807, Section 4), round-trip recovery, and exact fixed-tag
-  tampering characterization / MAC-collision extraction.
+  `CleartextCredentials` (RFC 9807, Section 4), round-trip recovery, and exact tag-mismatch
+  authentication-abort characterizations (`recoverEnvelope_eq_none_iff`,
+  `recoverEnvelope_eq_some_iff`).
 * `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Protocol`: registration (Section 5) and OPAQUE-3DH
   online AKE with explicit key confirmation (Section 6) directly consuming `RFC9497.blind`,
   `RFC9497.blindEvaluate`, `RFC9497.finalize`, `RFC9497.evaluate`, and

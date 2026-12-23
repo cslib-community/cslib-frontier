@@ -50,7 +50,7 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   and `-pad + maskedResponse`), generalizing RFC 9807's bytewise XOR (where `-pad = pad`).
 * Server static public keys are derived as `serverPk = serverPrivateKey • g` in `G`.
 * Wrong-password abort (`generateKE3_wrong_password_aborts_of_noCollision`) and offline-verification
-  rejection (`offlineVerifyRecord_eq_false_of_expectedTag_ne`, `offlineVerifyRecord_eq_true_iff`)
+  rejection (`offlineVerifyRecord_eq_false_of_expectedTag_ne`)
   are deterministic single-execution non-collision steps (constraining only the concrete unmasked
   tuple or `expectedEnvelopeTag` values evaluated in that execution, never global injectivity).
   Computational / random-oracle-model KDF-PRF and MAC-unforgeability abort proofs for RFC 9807
@@ -113,9 +113,9 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   wrong-password abort step.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_honest_eq_true`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_honest_eq_true_iff`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_false_of_expectedTag_ne`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_true_iff`: offline verification
-  correctness, exact tag-equality characterization, and pointwise tag-inequality rejection.
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_false_of_expectedTag_ne`: offline
+  verification correctness, exact tag-equality characterization, and pointwise tag-inequality
+  rejection.
 
 ## References
 
@@ -1081,31 +1081,6 @@ theorem offlineVerifyRecord_eq_false_of_expectedTag_ne [DecidableEq G] [Decidabl
         serverId? clientId? pwGuess = false :=
   Bool.eq_false_iff.mpr fun h =>
     htag ((offlineVerifyRecord_honest_eq_true_iff ..).mp h).2
-
-/-- Pointwise password characterization of `offlineVerifyRecord` on an honest registration record:
-when `p.oprfH1 pw ≠ 0` and `pwGuess ≠ pw` implies distinct `expectedEnvelopeTag` values,
-`offlineVerifyRecord` returns `true` for `pwGuess` if and only if `pwGuess = pw`. -/
-theorem offlineVerifyRecord_eq_true_iff [DecidableEq G] [DecidableEq Tag]
-    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (oprfKey : ZMod q) (pw pwGuess : PW)
-    (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
-    (hpw : p.oprfH1 pw ≠ 0)
-    (htag : pwGuess ≠ pw →
-      expectedEnvelopeTag p.envelope
-          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
-          serverPk envNonce serverId? clientId? ≠
-        expectedEnvelopeTag p.envelope
-          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
-          serverPk envNonce serverId? clientId?) :
-    offlineVerifyRecord p oprfKey serverPk
-        (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
-        serverId? clientId? pwGuess = true ↔ pwGuess = pw := by
-  constructor
-  · intro h
-    by_contra hne
-    exact htag hne ((offlineVerifyRecord_honest_eq_true_iff ..).mp h).2
-  · rintro rfl
-    exact offlineVerifyRecord_honest_eq_true p oprfKey pwGuess serverPk serverId? clientId?
-      envNonce hpw
 
 end Protocol
 
