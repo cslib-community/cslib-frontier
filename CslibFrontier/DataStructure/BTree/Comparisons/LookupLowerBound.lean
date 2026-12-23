@@ -42,8 +42,8 @@ comparisons, stated in the shape of the rank bound of
 2. **`2 * n + 1` positions instead of `n + 1`.** The query key can sit in any of the `n + 1` gaps
    between the stored keys or be tied with any of the `n` stored keys, and a `≤` comparison has
    two answers, so telling the `2 * n + 1` positions apart takes `⌈log₂(2 * n + 1)⌉` comparisons.
-   This is about one comparison more than the rank bound: finding the gap does not settle
-   whether the key is present.
+   For `n ≥ 1` this is exactly one comparison more than the rank bound: finding the gap does not
+   settle whether the key is present.
 
 The proof counts comparison paths, not results, since the results need not be distinct (for a set
 there are only two). Given a tree of size `n` with distinct keys `xs` and a fresh key `k ∉ xs`,
@@ -212,7 +212,7 @@ theorem lookup_lowerBound_infinite [Infinite α]
           by_contra hne
           exact hmono a b c c₁ c' hbetween hne (hno a b hab)
       have h₁ := heval c₁ hc₁
-      have h₀ := heval c (by have := c.isLt; omega)
+      have h₀ := heval c c.is_le
       rw [hagree] at h₁
       have hiff := h₁.symm.trans h₀
       omega
