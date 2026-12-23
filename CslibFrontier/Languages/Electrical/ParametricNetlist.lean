@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamResolvent
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorTransferFunction
+import CslibFrontier.Languages.Electrical.PencilTransferFunction
 
 /-!
 # Netlists with symbolic component values and their transfer functions
@@ -89,8 +90,8 @@ copied.
 * `Cslib.Electrical.ParamNetlist.transferFunction_eq_of_pencil`,
   `Cslib.Electrical.ParamNetlist.sparseRealization_transferFunction_eq_of_pencil`: wherever the
   symbolic pencil is invertible at a rational parameter vector, every index-one realization of
-  the netlist there has the transfer function `H (s E (p) - F (p))⁻¹ G`, read on the symbolic
-  pencil; both checks (`ParamCert` here and the reduced check of
+  the netlist there has the AC response `H (s E (p) - F (p))⁻¹ G` of the symbolic pencil as its
+  transfer function; both checks (`ParamCert` here and the reduced check of
   `CslibFrontier.Languages.Electrical.ParametricReduction`) go through them.
 * `Cslib.Electrical.ParamCert.transferFunction_pencil`,
   `Cslib.Electrical.ParamCert.transferFunction_eq`,
@@ -302,6 +303,15 @@ theorem pencil_inst (p : ℕ → ℚ) (s : ℂ) :
   simp [pt]
   ring
 
+/-- **The AC response** of a parametric netlist at the point `v` of a commutative `ℚ`-algebra
+(with `s` in variable `0` and the parameters after it, `ParamNetlist.pt`): entry `(o, k)` of
+`H (s E - F)⁻¹ G` for the symbolic pencil, the probe rows `H` and the input matrix `G`. -/
+@[expose] noncomputable def acResponse {K : Type*} [CommRing K] [Algebra ℚ K] (c : ParamNetlist)
+    (probes : List Probe) (v : ℕ → K) (o : Fin probes.length) (k : Fin c.netlist.inputs) : K :=
+  ((ofLists probes.length c.netlist.size (c.netlist.probeRows probes)).map (algebraMap ℚ K) *
+      (evalRows v c.netlist.size c.netlist.size c.pencilRows)⁻¹ *
+    (ofLists c.netlist.size c.netlist.inputs c.netlist.gRows).map (algebraMap ℚ K)) o k
+
 end ParamNetlist
 
 /-- An untrusted certificate for a parametric netlist: a polynomial `den` and the rows `adj` of
@@ -330,30 +340,15 @@ variable {cert c}
 
 /-- **The transfer function of the symbolic pencil.** If the check accepts, then at every point
 `v` of any field of characteristic zero with `den (v) ≠ 0`, the symbolic
-pencil is invertible and entry `(o, k)` of
-`H (s E - F)⁻¹ G` is `numer / den` at `v`. At `v = pt s p` with rational `p`, the symbolic pencil
+pencil is invertible and the AC response from input `k` to probe `o`, entry `(o, k)` of
+`H (s E - F)⁻¹ G`, is `numer / den` at `v`. At `v = pt s p` with rational `p`, the symbolic pencil
 equals the pencil of `(c.inst p).mna` (`ParamNetlist.pencil_inst`). -/
 theorem transferFunction_pencil {K : Type*} [Field K] [Algebra ℚ K] (h : cert.check c = true)
     {v : ℕ → K} (hD : eval v cert.den ≠ 0) (probes : List Probe) (o : Fin probes.length)
     (k : Fin c.netlist.inputs) :
     IsUnit (evalRows v c.netlist.size c.netlist.size c.pencilRows) ∧
-      ((ofLists probes.length c.netlist.size (c.netlist.probeRows probes)).map
-          (algebraMap ℚ K) * (evalRows v c.netlist.size c.netlist.size c.pencilRows)⁻¹ *
-        (ofLists c.netlist.size c.netlist.inputs c.netlist.gRows).map (algebraMap ℚ K)) o k =
-        eval v (cert.numer c probes o k) / eval v cert.den :=
+      c.acResponse probes v o k = eval v (cert.numer c probes o k) / eval v cert.den :=
   ⟨(adjCheck_inv h hD).1, adjCheck_sandwich h hD _ _ o k⟩
-
-private theorem probeRows_inst (p : ℕ → ℚ) (probes : List Probe) :
-    (c.inst p).probeRows probes = c.netlist.probeRows probes := by
-  simp only [Netlist.probeRows, ParamNetlist.size_inst]
-  rfl
-
-private theorem gRows_inst (p : ℕ → ℚ) : (c.inst p).gRows = c.netlist.gRows := by
-  simp only [Netlist.gRows, ParamNetlist.size_inst]
-  congr 1
-  funext r q
-  simp only [Netlist.gEntry, (ParamNetlist.ports_branch_inst p _).2.2.2.2]
-  rfl
 
 end ParamCert
 
@@ -361,28 +356,46 @@ namespace ParamNetlist
 
 variable {c : ParamNetlist}
 
+private theorem probeRows_inst (p : ℕ → ℚ) (probes : List Probe) :
+    (c.inst p).probeRows probes = c.netlist.probeRows probes := by
+  simp only [Netlist.probeRows, size_inst]
+  rfl
+
+private theorem gRows_inst (p : ℕ → ℚ) : (c.inst p).gRows = c.netlist.gRows := by
+  simp only [Netlist.gRows, size_inst]
+  congr 1
+  funext r q
+  simp only [Netlist.gEntry, (ports_branch_inst p _).2.2.2.2]
+  rfl
+
+private theorem isUnit_pencil_inst {p : ℕ → ℚ} {s : ℂ}
+    (hU : IsUnit (evalRows (pt s fun k => (p k : ℂ)) c.netlist.size c.netlist.size c.pencilRows)) :
+    IsUnit (pencil (c.inst p).mna s) := by
+  rw [pencil_inst, size_inst]
+  exact hU
+
+/-- `H (s E - F)⁻¹ G` of the netlist at a rational `p`, read on the symbolic pencil. -/
+private theorem pencil_transfer_eq_acResponse (p : ℕ → ℚ) (probes : List Probe) (s : ℂ)
+    (o : Fin probes.length) (k : Fin c.netlist.inputs) :
+    ((realOfRows probes.length (c.inst p).size ((c.inst p).probeRows probes)).map
+        (algebraMap ℝ ℂ) * (pencil (c.inst p).mna s)⁻¹ *
+      (c.inst p).mna.G.map (algebraMap ℝ ℂ)) o k =
+      c.acResponse probes (pt s fun k => (p k : ℂ)) o k := by
+  rw [pencil_inst, acResponse, ← size_inst p, ← probeRows_inst p, ← gRows_inst p]
+  congr 3
+
 /-- **From the symbolic pencil to the realizations.** If the symbolic pencil is invertible at
 `(s, p)` for a rational `p`, then for every index-one decoupling `D` of the modified nodal
 equations of `c.inst p`, the transfer function of the realization of `D` from input `k` to probe
-`o` is entry `(o, k)` of `H (s E (p) - F (p))⁻¹ G`, read on the symbolic pencil. -/
+`o` is the AC response of the symbolic netlist at `(s, p)`. -/
 theorem transferFunction_eq_of_pencil (p : ℕ → ℚ) {κ ρ : Type*} [Fintype κ] [Fintype ρ]
     [DecidableEq κ] [DecidableEq ρ] (D : (c.inst p).mna.IndexOneDecoupling κ ρ)
     (probes : List Probe) {s : ℂ}
     (hU : IsUnit (evalRows (pt s fun k => (p k : ℂ)) c.netlist.size c.netlist.size c.pencilRows))
     (o : Fin probes.length) (k : Fin c.netlist.inputs) :
     (D.realization (realOfRows probes.length (c.inst p).size ((c.inst p).probeRows probes))
-        ).transferFunction s o k =
-      ((ofLists probes.length c.netlist.size (c.netlist.probeRows probes)).map
-          (algebraMap ℚ ℂ) *
-        (evalRows (pt s fun k => (p k : ℂ)) c.netlist.size c.netlist.size c.pencilRows)⁻¹ *
-        (ofLists c.netlist.size c.netlist.inputs c.netlist.gRows).map (algebraMap ℚ ℂ)) o k := by
-  have hM : IsUnit (evalRows (pt s fun k => (p k : ℂ)) (c.inst p).size (c.inst p).size
-      c.pencilRows) := by
-    rw [size_inst]; exact hU
-  rw [← pencil_inst] at hM
-  rw [transferFunction_realization D _ hM, pencil_inst, ← size_inst p,
-    ← ParamCert.probeRows_inst p, ← ParamCert.gRows_inst p]
-  congr 3
+        ).transferFunction s o k = c.acResponse probes (pt s fun k => (p k : ℂ)) o k := by
+  rw [transferFunction_realization D _ (isUnit_pencil_inst hU), pencil_transfer_eq_acResponse]
 
 /-- `transferFunction_eq_of_pencil` for the checked realization `Netlist.sparseRealization` of
 accepted structured certificates `d` and `e` of `c.inst p`. -/
@@ -395,15 +408,9 @@ theorem sparseRealization_transferFunction_eq_of_pencil (p : ℕ → ℚ)
     (hU : IsUnit (evalRows (pt s fun k => (p k : ℂ)) c.netlist.size c.netlist.size c.pencilRows))
     (o : Fin probes.length) (k : Fin c.netlist.inputs) :
     ((c.inst p).sparseRealization d e probes).transferFunction s o k =
-      ((ofLists probes.length c.netlist.size (c.netlist.probeRows probes)).map
-          (algebraMap ℚ ℂ) *
-        (evalRows (pt s fun k => (p k : ℂ)) c.netlist.size c.netlist.size c.pencilRows)⁻¹ *
-        (ofLists c.netlist.size c.netlist.inputs c.netlist.gRows).map (algebraMap ℚ ℂ)) o k := by
-  rw [← transferFunction_eq_of_pencil p (SparseDecouplingCert.toDecoupling Netlist.mna_E_eq
-    Netlist.mna_F_eq hd) probes hU, ← realOfSparse_sparseOfRows,
-    SparseRealizationCert.realization_toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
-      Netlist.mna_G_eq hd he]
-  rfl
+      c.acResponse probes (pt s fun k => (p k : ℂ)) o k := by
+  rw [Netlist.sparseRealization_transferFunction_eq hd he probes (isUnit_pencil_inst hU),
+    pencil_transfer_eq_acResponse]
 
 end ParamNetlist
 

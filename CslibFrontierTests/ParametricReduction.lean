@@ -22,7 +22,8 @@ equations have `N = 45` unknowns (18 nodes, 27 branches); the four capacitances 
 
 * `ladder_check`: the reduced certificate is accepted. Its 41 constant rows (all but the four
   capacitor rows) are eliminated through sparse `LU` factors and sparse solutions `X`, `W`; the
-  Schur complement is `4 × 4`, with a determinant of 16 terms and an adjugate of 104 terms.
+  Schur complement `S` is `4 × 4`; the witnesses `den` and `adj` of `S adj = den I` have 16 and
+  104 terms.
 * `ladder_transferFunction`: for every rational `(C1, C2, C3, C4)`, every checked realization of
   the netlist at those values has the transfer function `numer / den` wherever `den ≠ 0`.
 * `ladder_stopband`: for every capacitor vector within `1 %` of `(2, 1/2, 2, 1/2)` (real values)
@@ -32,13 +33,13 @@ equations have `N = 45` unknowns (18 nodes, 27 branches); the four capacitances 
 
 ## Kernel cost against the dense check
 
-Measured on 2026-12-22 with `/usr/bin/time -v` on `lake env lean` (12 threads, 14 GiB cap;
-wall time and peak resident memory, one run each on a shared machine), on three files with the
-same netlist and parse: the parse alone takes 7.9 s / 2.8 GB; adding `ladder_check` gives
-16.2 s / 3.8 GB, so the reduced check costs about 8 s and 1 GB; adding instead the check of the
-dense `ParamCert` of the same netlist (the full `45 × 45` symbolic adjugate: 16 + 17 338 terms,
-from the same kind of generator, needing `maxHeartbeats 0` to elaborate) gives 151.8 s /
-16.3 GB, at the memory cap. This whole file takes 12.9 s / 2.7 GB.
+Measured with `/usr/bin/time` on `lake env lean` (12 threads, 14 GiB cap; wall time and peak
+resident memory, one run each on a shared machine), on files with the same netlist and parse: the
+parse alone takes 4.0 s / 1.7 GB; adding `ladder_check` gives 11.3 s / 2.8 GB, so the reduced check
+costs about 7 s and 1 GB; this whole file takes 12.7 s / 2.8 GB. In a separate earlier run, the
+parse and the check of the dense `ParamCert` of the same netlist (the full `45 × 45` symbolic
+adjugate: 16 + 17 338 terms, from the same kind of generator, needing `maxHeartbeats 0` to
+elaborate) took 149.4 s / 15.1 GB, at the memory cap.
 -/
 
 set_option linter.privateModule false
@@ -420,9 +421,9 @@ def ladderWeights : List Weights := [
   { x := [(2063/500 : ℚ), (121/400000 : ℚ), (4501/1000 : ℚ), (1699/5000000 : ℚ), (4501/500 : ℚ),
       (4951/100 : ℚ), (363/100000 : ℚ), (1871/500000 : ℚ), (549/2000000000 : ℚ), (1013/100 : ℚ),
       108, (1021/125000 : ℚ), (557/5 : ℚ), (1021/125000 : ℚ), 243, (3751/10000 : ℚ)],
-    y := [(1841/2000000000000000 : ℚ), (767/2500000000000000 : ℚ), (1023/10000000000 : ℚ),
-        (767/2500000000000000 : ℚ), (1023/10000000000000000 : ℚ), (3409/100000000000 : ℚ),
-        (1023/10000000000 : ℚ), (3409/100000000000 : ℚ), (71/6250 : ℚ)] }]
+    y := [(3409/100000000000 : ℚ), (3409/100000000000 : ℚ), (1023/10000000000 : ℚ),
+        (1023/10000000000000000 : ℚ), (1023/10000000000 : ℚ), (767/2500000000000000 : ℚ),
+        (767/2500000000000000 : ℚ), (1841/2000000000000000 : ℚ), (71/6250 : ℚ)] }]
 
 def ladderTree : BoxTree (List PieceCert) := .leaf [
     { lo := 9, hi := none, ref := 0, lam := [(749/500000 : ℚ), (289/250000 : ℚ),
@@ -449,12 +450,9 @@ theorem ladder_stopband {t : ℕ → ℝ} (ht : ∀ i < ladderBox.m, 0 ≤ t i �
     IsUnit (evalRows (ParamNetlist.pt ((ω : ℂ) * Complex.I) fun j => (ladderBox.val t j : ℂ))
         ladder.netlist.size ladder.netlist.size ladder.pencilRows) ∧
       ((277000000 : ℚ) : ℝ) * Complex.normSq
-        (((ofLists 1 ladder.netlist.size
-          (ladder.netlist.probeRows ladderParsed.parsed.probes)).map (algebraMap ℚ ℂ) *
-        (evalRows (ParamNetlist.pt ((ω : ℂ) * Complex.I) fun j => (ladderBox.val t j : ℂ))
-          ladder.netlist.size ladder.netlist.size ladder.pencilRows)⁻¹ *
-        (ofLists ladder.netlist.size 1 ladder.netlist.gRows).map (algebraMap ℚ ℂ))
-          0 0) < 1 :=
+        (ladder.acResponse ladderParsed.parsed.probes
+          (ParamNetlist.pt ((ω : ℂ) * Complex.I) fun j => (ladderBox.val t j : ℂ))
+          ⟨0, by decide⟩ ⟨0, by decide⟩) < 1 :=
   ladderCert.normSq_lt_of_boxCheck ladder_check ladderParsed.parsed.probes ⟨0, by decide⟩
     ⟨0, by decide⟩ ladder_boxCheck ht (by exact_mod_cast hω)
 
