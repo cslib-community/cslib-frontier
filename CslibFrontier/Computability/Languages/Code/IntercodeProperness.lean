@@ -149,7 +149,8 @@ theorem isIntercode_iff_isBiprefix_isUniformlySynchronous :
 /-- [JurgensenKonstantinidis1997, §6, p. 555]: `𝓛_{inter} = 𝓛_b ∩ 𝓛_{unif-synch} ∩ Q`, with
 `𝓛_{unif-synch}` the uniformly synchronous codes for the noiseless channel and `η = *`. The
 chapter states that `𝓛_{inter}` is a proper subclass; for this notion of uniform synchronization
-the two classes coincide. -/
+the two classes coincide. The condition `Q` (only primitive words) is redundant, since every
+intercode consists of primitive words. -/
 theorem exists_isIntercode_iff :
     (∃ n, IsIntercode n K) ↔ [] ∉ K ∧ IsBiprefix K ∧ (∃ n, IsUniformlySynchronous K n) ∧
       ∀ w ∈ K, Combinatorics.Words.IsPrimitive w := by
