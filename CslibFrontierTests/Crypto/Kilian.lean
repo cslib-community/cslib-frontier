@@ -766,9 +766,25 @@ private theorem mixedVerifier_easy_passes {k : List Bool} (hk : k.length = 1) :
   · cases kb <;> decide
   · simp at hk
 
+private theorem toyVerifier_allTrue_passes {k : List Bool} (hk : k.length = 1) (b : Bool) :
+    kilianTablePassesFrac toyVerifier 1 2
+      { stmt := [b], root := k,
+        table := kilianExtractTableFromRuns constHash toyVerifier k [b] k
+          [ { challenges := [[false]], response := [[⟨true, [k]⟩]] },
+            { challenges := [[true]], response := [[⟨true, [k]⟩]] } ] } = true := by
+  obtain ⟨kb, rfl⟩ := List.length_eq_one_iff.mp hk
+  cases kb <;> cases b <;> decide
+
+private theorem mixedVerifier_hard_verify {k ρ : List Bool} (hk : k.length = 1)
+    (hρ : ρ.length = 1) :
+    kilianVerify constHash mixedVerifier k [true] k [ρ] [[⟨ρ.headD false, [k]⟩]] = true := by
+  obtain ⟨kb, rfl⟩ := List.length_eq_one_iff.mp hk
+  obtain ⟨rb, rfl⟩ := List.length_eq_one_iff.mp hρ
+  cases kb <;> cases rb <;> decide
+
 -- Mixed-statement positive coupled extraction witness: `mixedHonestProver` commits to both
--- `xEasy = [false]` and `xHard = [true]` in support, and `kilianCoupledExtractFailGame` fails
--- with probability `0` (extraction succeeds on both statements including `xHard`).
+-- `[false]` and `[true]` in support, and `kilianCoupledExtractFailGame` fails with
+-- probability `0` (extraction succeeds on both statements under `toyVerifier`).
 example :
     (∃ cm ∈ (ProbComp.eval (mixedHonestProver.commit 1 [true])).support, cm.stmt = [false]) ∧
     (∃ cm ∈ (ProbComp.eval (mixedHonestProver.commit 1 [true])).support, cm.stmt = [true]) ∧
@@ -781,17 +797,6 @@ example :
       PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and]
     exact ⟨b, by simp⟩
   refine ⟨⟨_, hsupp false, rfl⟩, ⟨_, hsupp true, rfl⟩, ?_⟩
-  have hcol : ∀ k : List Bool, k.length = 1 → ∀ b : Bool,
-      kilianTablePassesFrac toyVerifier 1 2
-        { stmt := [b], root := k,
-          table := kilianExtractTableFromRuns constHash toyVerifier k [b] k
-            [ { challenges := [[false]], response := [[⟨true, [k]⟩]] },
-              { challenges := [[true]], response := [[⟨true, [k]⟩]] } ] } = true := by
-    intro k hk b
-    rcases k with _ | ⟨kb, _ | _⟩
-    · simp at hk
-    · cases kb <;> cases b <;> decide
-    · simp at hk
   rw [PMF.apply_eq_zero_iff]
   intro hmem
   supp_cases hmem [kilianCoupledExtractFailGame, BitString.sampleList]
@@ -802,7 +807,8 @@ example :
     (fun _ => [[⟨true, [[a]]⟩]]) (fun _ => by simp [mixedHonestProver]),
     PMF.mem_support_pure_iff] at hruns
   subst hruns
-  have hp := (kilianTablePassesFrac_eq_true_iff toyVerifier 1 2 _).mp (hcol [a] rfl b)
+  have hp := (kilianTablePassesFrac_eq_true_iff toyVerifier 1 2 _).mp
+    (toyVerifier_allTrue_passes (k := [a]) rfl b)
   dsimp only at hp htrue
   simp only [hp, decide_true, Bool.not_true, Bool.and_false] at htrue
   exact Bool.noConfusion htrue
@@ -810,19 +816,6 @@ example :
 private theorem eval_kilianCoupledExtractFailGame_mixedCheat :
     ProbComp.eval (kilianCoupledExtractFailGame constHash mixedVerifier mixedCheatProver
       (fun _ => 1) 1 2 1) = PMF.uniformOfFintype Bool := by
-  have hhard_ver : ∀ k ρ : List Bool, k.length = 1 → ρ.length = 1 →
-      kilianVerify constHash mixedVerifier k [true] k [ρ] [[⟨ρ.headD false, [k]⟩]] = true := by
-    intro k ρ hk hρ
-    rcases k with _ | ⟨kb, _ | _⟩ <;> rcases ρ with _ | ⟨rb, _ | _⟩
-    · simp at hk
-    · simp at hk
-    · simp at hk
-    · simp at hρ
-    · cases kb <;> cases rb <;> decide
-    · simp at hρ
-    · simp at hk
-    · simp at hk
-    · simp at hk
   have hc : ∀ k ∈ (ProbComp.eval (BitString.sampleList 1)).support,
       (ProbComp.eval (mixedCheatProver.commit 1 k)).bind (fun cm =>
         (ProbComp.eval (kilianChallenges mixedVerifier 1 cm.stmt)).bind fun ρs =>
@@ -857,24 +850,22 @@ private theorem eval_kilianCoupledExtractFailGame_mixedCheat :
       refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ρs hρs => ?_).trans
         (PMF.bind_const _ _)
       simp only [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs
-      rcases ρs with _ | ⟨ρ, _ | _⟩
-      · simp at hρs
-      · have hρl : ρ.length = 1 :=
-          BitString.length_of_mem_support_uniformList
-            (by simpa [mixedVerifier] using hρs.2 ρ List.mem_cons_self)
-        have hv := hhard_ver k ρ hkl hρl
-        rw [show mixedCheatProver.answer 1 (true :: k) [ρ] =
-          pure [[⟨ρ.headD false, [k]⟩]] from rfl]
-        simp only [ProbComp.eval_pure, PMF.pure_bind]
-        refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun runs _ => ?_).trans
-          (PMF.bind_const _ _)
-        have hnp : ¬ (1 * 2 ^ mixedVerifier.coins [true] < 2 * mixedVerifier.acceptCount [true]
-            (mixedVerifier.proofOfTable [true]
-              (kilianExtractTableFromRuns constHash mixedVerifier k [true] k runs))) := by
-          rw [← kilianTablePassesFrac_eq_true_iff (ext := ⟨[true], k, _⟩)]
-          simp [mixedVerifier_not_passes_hard]
-        simp only [hv, hnp, decide_false, Bool.not_false, Bool.and_self]
-      · simp at hρs
+      obtain ⟨ρ, rfl⟩ := List.length_eq_one_iff.mp hρs.1
+      have hρl : ρ.length = 1 :=
+        BitString.length_of_mem_support_uniformList
+          (by simpa [mixedVerifier] using hρs.2 ρ List.mem_cons_self)
+      have hv := mixedVerifier_hard_verify hkl hρl
+      rw [show mixedCheatProver.answer 1 (true :: k) [ρ] =
+        pure [[⟨ρ.headD false, [k]⟩]] from rfl]
+      simp only [ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun runs _ => ?_).trans
+        (PMF.bind_const _ _)
+      have hnp : ¬ (1 * 2 ^ mixedVerifier.coins [true] < 2 * mixedVerifier.acceptCount [true]
+          (mixedVerifier.proofOfTable [true]
+            (kilianExtractTableFromRuns constHash mixedVerifier k [true] k runs))) := by
+        rw [← kilianTablePassesFrac_eq_true_iff (ext := ⟨[true], k, _⟩)]
+        simp [mixedVerifier_not_passes_hard]
+      simp only [hv, hnp, decide_false, Bool.not_false, Bool.and_self]
   rw [kilianCoupledExtractFailGame]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   exact (PMF.bind_congr_on_support _ _ (fun _ => PMF.uniformOfFintype Bool) hc).trans
@@ -964,6 +955,91 @@ example :
       norm_num
     rw [hfrac] at hamp
     linarith
+
+/-- Raw cheating prover committing to `xHard = [true]` and returning the encoded coin-echoing
+response under `constHash`, passing `kilianVerifyRawBounded` while no fixed table passes more
+than `1 / 2` of coins for `mixedVerifier`. -/
+private def rawHardCheatProver : KilianRawProver (List Bool) where
+  commit _ k := pure { stmt := [true], rawRoot := k, state := k }
+  answer _ k ρs := pure (encKilianResponse (ρs.map fun ρ => [⟨ρ.headD false, [k]⟩]))
+
+/-- Honest raw prover picking `[false]` or `[true]` uniformly and returning the encoded all-`true`
+response for `toyVerifier` under `constHash`, matching `mixedHonestProver`. -/
+private noncomputable def rawMixedHonestProver : KilianRawProver (List Bool) where
+  commit _ k := do
+    let b ← ProbComp.uniform Bool
+    pure { stmt := [b], rawRoot := k, state := k }
+  answer _ k ρs := pure (encKilianResponse (ρs.map fun _ => [⟨true, [k]⟩]))
+
+-- Concrete raw coupled extraction witnesses for `kilianRawCoupledExtractFailGame`:
+-- (1) cheating witness: `rawHardCheatProver` passes `kilianVerifyRawBounded` (including
+-- `encProd encBits encBits` framing and `kilianRawProverCap`) on `xHard = [true]` while
+-- extraction always fails, achieving probability `1`;
+-- (2) valid witness: `rawMixedHonestProver` succeeds on both statements under `toyVerifier`,
+-- achieving probability `0` via `succProbability_kilianRawCoupledExtractFailGame_le`.
+example :
+    ProbComp.eval (kilianRawCoupledExtractFailGame constHash mixedVerifier rawHardCheatProver
+      (fun _ => 1) 1 2 1) true = 1 ∧
+    ProbComp.eval (kilianRawCoupledExtractFailGame constHash toyVerifier rawMixedHonestProver
+      (fun _ => 1) 1 2 1) true = 0 := by
+  refine ⟨?_, ?_⟩
+  · have hcheat : ProbComp.eval (kilianRawCoupledExtractFailGame constHash mixedVerifier
+        rawHardCheatProver (fun _ => 1) 1 2 1) = PMF.pure true := by
+      rw [kilianRawCoupledExtractFailGame]
+      simp only [rawHardCheatProver, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun k hk => ?_).trans
+        (PMF.bind_const _ _)
+      have hkl : k.length = 1 := BitString.length_of_mem_support_uniformList (by simpa using hk)
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ρs hρs => ?_).trans
+        (PMF.bind_const _ _)
+      simp only [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs
+      obtain ⟨ρ, rfl⟩ := List.length_eq_one_iff.mp hρs.1
+      have hρl : ρ.length = 1 :=
+        BitString.length_of_mem_support_uniformList
+          (by simpa [mixedVerifier] using hρs.2 ρ List.mem_cons_self)
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun runs _ => ?_).trans
+        (PMF.bind_const _ _)
+      have hraw : encProd encBits encBits (k, encKilianResponse [[⟨ρ.headD false, [k]⟩]]) =
+          encProd encBits encKilianResponse (k, [[⟨ρ.headD false, [k]⟩]]) := rfl
+      have hv : kilianVerifyRawBounded constHash mixedVerifier ⟨k, [true], [ρ]⟩
+          (encProd encBits encBits (k, encKilianResponse [[⟨ρ.headD false, [k]⟩]])) = true := by
+        rw [hraw, kilianVerifyRawBounded_enc_eq_of_root_le constHash mixedVerifier ⟨k, [true], [ρ]⟩
+          k [[⟨ρ.headD false, [k]⟩]] le_rfl]
+        exact mixedVerifier_hard_verify hkl hρl
+      have hnp : ¬ (1 * 2 ^ mixedVerifier.coins [true] < 2 * mixedVerifier.acceptCount [true]
+          (mixedVerifier.proofOfTable [true]
+            (kilianExtractTableFromRuns constHash mixedVerifier k [true] k runs))) := by
+        rw [← kilianTablePassesFrac_eq_true_iff (ext := ⟨[true], k, _⟩)]
+        simp only [mixedVerifier_not_passes_hard, Bool.false_eq_true, not_false_eq_true]
+      simp only [List.map_cons, List.map_nil, hv, hnp, decide_false, Bool.not_false, Bool.and_self]
+    rw [hcheat, PMF.pure_apply_self]
+  · have hstr : ProbComp.eval (kilianCoupledExtractFailGame constHash toyVerifier
+        rawMixedHonestProver.toKilianProver (fun _ => 1) 1 2 1) true = 0 := by
+      rw [PMF.apply_eq_zero_iff]
+      intro hmem
+      supp_cases hmem [kilianCoupledExtractFailGame, BitString.sampleList]
+        with ⟨k, hk, cm, hcm, ρs, _, resp, _, runs, hruns, htrue⟩
+      rcases hk with ⟨a, rfl⟩
+      supp_cases hcm [KilianRawProver.toKilianProver, rawMixedHonestProver] with ⟨cm₀, hcm₀, rfl⟩
+      rcases hcm₀ with ⟨b, rfl⟩
+      rw [eval_kilianCollectRuns_one_pure toyVerifier rawMixedHonestProver.toKilianProver _ rfl
+        (fun _ => [[⟨true, [[a]]⟩]])
+        (fun _ => by
+          simp only [KilianRawProver.toKilianProver, rawMixedHonestProver, ProbComp.eval_bind,
+            ProbComp.eval_pure, PMF.pure_bind, kilianResponseDecoder.decode_enc, List.map_cons,
+            List.map_nil]),
+        PMF.mem_support_pure_iff] at hruns
+      subst hruns
+      have hp := (kilianTablePassesFrac_eq_true_iff toyVerifier 1 2 _).mp
+        (toyVerifier_allTrue_passes (k := [a]) rfl b)
+      dsimp only at hp htrue
+      simp only [hp, decide_true, Bool.not_true, Bool.and_false] at htrue
+      exact Bool.noConfusion htrue
+    have hle := succProbability_kilianRawCoupledExtractFailGame_le constHash toyVerifier
+      rawMixedHonestProver (fun _ => 1) 1 2 1
+    simp only [Game.succProbability, hstr, ENNReal.toNNReal_zero, nonpos_iff_eq_zero,
+      ENNReal.toNNReal_eq_zero_iff, PMF.apply_ne_top, or_false] at hle
+    exact hle
 
 end CslibFrontierTests.Crypto.KilianKnowledge
 

@@ -89,12 +89,12 @@ theorem succProbability_kilianCoupledExtractFailGame_le_calibrated {α : Type}
     (p num den n κ mBits : ℕ) (hden : 0 < den)
     (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
       V.coins cm.stmt ≤ mBits) :
-    (ProbComp.eval (kilianCoupledExtractFailGame H V P
-        (fun _ => kilianRewindAttempts p n κ mBits) num den n) true).toReal ≤
+    (Game.succProbability (ProbComp.eval (kilianCoupledExtractFailGame H V P
+        (fun _ => kilianRewindAttempts p n κ mBits) num den n)) : ℝ) ≤
       ((num : ℝ) / den) ^ n + (p + 1 : ℝ)⁻¹ + (1 / 2 : ℝ) ^ κ +
-        (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
           (kilianExtractorBindingAdversary H V P (fun _ => kilianRewindAttempts p n κ mBits))
-          n) true).toReal := by
+          n)) : ℝ) := by
   let θ : ℝ := ((n * (p + 1) + 1 : ℕ) : ℝ)⁻¹
   have hθ0 : 0 ≤ θ := by positivity
   have hθ1 : θ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ n * (p + 1) + 1))
@@ -131,25 +131,19 @@ theorem succProbability_kilianRawCoupledExtractFailGame_le_calibrated {α : Type
     (p num den n κ mBits : ℕ) (hden : 0 < den)
     (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
       V.coins cm.stmt ≤ mBits) :
-    (ProbComp.eval (kilianRawCoupledExtractFailGame H V P
-        (fun _ => kilianRewindAttempts p n κ mBits) num den n) true).toReal ≤
+    (Game.succProbability (ProbComp.eval (kilianRawCoupledExtractFailGame H V P
+        (fun _ => kilianRewindAttempts p n κ mBits) num den n)) : ℝ) ≤
       ((num : ℝ) / den) ^ n + (p + 1 : ℝ)⁻¹ + (1 / 2 : ℝ) ^ κ +
-        (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
           (kilianExtractorBindingAdversary H V P.toKilianProver
-            (fun _ => kilianRewindAttempts p n κ mBits)) n) true).toReal := by
+            (fun _ => kilianRewindAttempts p n κ mBits)) n)) : ℝ) := by
   have hM' : ∀ k : List Bool, k.length = n →
       ∀ cm ∈ (ProbComp.eval (P.toKilianProver.commit n k)).support, V.coins cm.stmt ≤ mBits := by
     intro k hk cm hcm
     supp_cases hcm [KilianRawProver.toKilianProver] with ⟨cm₀, hcm₀, rfl⟩
     exact hM k hk cm₀ hcm₀
-  have hraw : (ProbComp.eval (kilianRawCoupledExtractFailGame H V P
-        (fun _ => kilianRewindAttempts p n κ mBits) num den n) true).toReal ≤
-      (ProbComp.eval (kilianCoupledExtractFailGame H V P.toKilianProver
-        (fun _ => kilianRewindAttempts p n κ mBits) num den n) true).toReal := by
-    have hle := succProbability_kilianRawCoupledExtractFailGame_le H V P
-      (fun _ => kilianRewindAttempts p n κ mBits) num den n
-    simpa only [Game.succProbability, ← ENNReal.coe_toNNReal_eq_toReal] using
-      NNReal.coe_le_coe.mpr hle
+  have hraw := NNReal.coe_le_coe.mpr (succProbability_kilianRawCoupledExtractFailGame_le H V P
+    (fun _ => kilianRewindAttempts p n κ mBits) num den n)
   exact hraw.trans (succProbability_kilianCoupledExtractFailGame_le_calibrated
     p num den n κ mBits hden hM')
 
@@ -172,9 +166,9 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
           num den n) true).toReal := by
   have hsplit := NNReal.coe_le_coe.mpr (succProbability_kilianAcceptGame_le_coupled_add H V P
     (fun _ => kilianRewindAttempts p n κ mBits) num den n)
-  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit
   have hc := succProbability_kilianCoupledExtractFailGame_le_calibrated
     (H := H) (V := V) (P := P) p num den n κ mBits hden hM
+  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit hc
   linarith
 
 /-- Uncoupled marginal corollary of `succProbability_kilianAcceptGame_le_calibrated` (raw provers):

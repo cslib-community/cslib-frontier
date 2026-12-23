@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
@@ -70,16 +69,17 @@ Fiat–Shamir challenge queries:
    inverts the left or right child of an existing Merkle query, or hits an earlier Fiat-Shamir root
    `rt` (`micaliExtractProof_cons_of_ne`), while private coin draws leave the ROM state unchanged
    and cost `0` on both oracle channels. Bounding this joint bad event across `Q_MT` Merkle queries
-   and `t_FS + 1` Fiat-Shamir queries (the prover's `t_FS` queries plus the verifier's evaluation
-   query) yields Micali's unconditional ROM soundness bound:
+   and `t_FS + 1` Fiat–Shamir queries (the prover's `t_FS` queries plus the verifier's evaluation
+   query) yields the unconditional ROM soundness bound for this unsalted two-channel variant:
    `micaliSoundnessGame V L P σ m true ≤`
    `(t_FS + 1) * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + (t_FS + 1)) * (1 / 2 ^ σ))`.
-4. **CS proofs for NP relations and languages (`exists_micaliCSProof_of_npRelation`,
-   `exists_micaliCSProof_of_mem_NP`).** Combining Micali's construction with the PCP theorem and
-   its witness compiler (`exists_pcpVerifier_of_npRelation`) gives unconditional non-interactive
-   random-oracle CS proofs with polylogarithmic proof size for any NP relation `R : NPRelation enc`
-   and every language `L ∈ NP`, with a polynomial-time map `compile` sending arbitrary `R`-witnesses
-   to accepted compact PCP tables (`V.tableVerifier`).
+4. **Unsalted two-channel CS proofs for NP relations and languages
+   (`exists_micaliCSProof_of_npRelation`, `exists_micaliCSProof_of_mem_NP`).** Combining this
+   unsalted two-channel Micali construction with the PCP theorem and its witness compiler
+   (`exists_pcpVerifier_of_npRelation`) gives unconditional non-interactive random-oracle CS proofs
+   with polylogarithmic proof size for any NP relation `R : NPRelation enc` and every language
+   `L ∈ NP`, with a polynomial-time map `compile` sending arbitrary `R`-witnesses to accepted
+   compact PCP tables (`V.tableVerifier`).
 
 The cited construction includes privacy parameters and a salt in the Fiat-Shamir query; here
 that query is `(x, root)`. Part 2's auxiliary single-channel / two-stage lemmas operate on
@@ -121,13 +121,14 @@ runtime and truncation of oversized proofs are established in
 * `Cslib.Crypto.micaliExtractProof_cons_of_ne`: invariance of extracted PCP proofs under
   non-inverting Merkle trace extensions.
 * `Cslib.Crypto.micaliSoundness_bound`, `Cslib.Crypto.micaliSoundness_bound_of_prover_verifier`:
-  Micali's explicit ROM soundness theorem for adaptive two-channel cheating provers.
+  explicit ROM soundness bounds for the unsalted two-channel variant against adaptive randomized
+  cheating provers.
 * `Cslib.Crypto.micaliProofBits_micaliProvePure_le`,
   `Cslib.Crypto.micaliProofBits_micaliProvePure_le_log`: succinctness of honest Micali proofs.
 * `Cslib.Crypto.exists_micaliCSProof_of_npRelation`,
-  `Cslib.Crypto.exists_micaliCSProof_of_mem_NP`: every NP relation and language in `NP` has a
-  Micali CS proof system in the random oracle model, with polynomial-time witness compilation from
-  arbitrary NP witnesses.
+  `Cslib.Crypto.exists_micaliCSProof_of_mem_NP`: every NP relation and language in `NP` has an
+  unsalted two-channel Micali CS proof system in the random oracle model, with polynomial-time
+  witness compilation from arbitrary NP witnesses.
 
 ## References
 
@@ -787,11 +788,12 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
       (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS))
 
-/-- **Micali's ROM Soundness Theorem (separate prover/verifier Merkle budgets)**: if the randomized
-cheating prover `P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)` makes at most `t_MT` Merkle
-hash queries and at most `t_FS` Fiat-Shamir queries, and `micaliVerify V x proof` makes at most
-`q_V` Merkle hash queries for outputs in `P.support`, then `micaliSoundnessGame` accepts a false
-statement with probability at most
+/-- **Adaptive ROM soundness for the unsalted two-channel variant (separate prover/verifier Merkle
+budgets)** (compare [Micali2000]; [ChiesaYogev2024], Theorem 21.2.1, printed pp. 241–242): if the
+randomized cheating prover `P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)` makes at most
+`t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and `micaliVerify V x proof`
+makes at most `q_V` Merkle hash queries for outputs in `P.support`, then `micaliSoundnessGame`
+accepts a false statement with probability at most
 `(t_FS + 1) * (1 / 2) ^ m + (t_MT + q_V) * ((3 * (t_MT + q_V) + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliSoundness_bound_of_prover_verifier [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (σ m : ℕ)
@@ -876,16 +878,16 @@ theorem micaliProofBits_micaliProvePure_le_log {enc : α ↪ List Bool} {c : ℕ
   nlinarith [Nat.mul_le_mul_left q hmℓ,
     Nat.mul_le_mul_left (q * c) (Nat.mul_le_mul_right ℓ hms), Nat.mul_le_mul_left (q * L) h₄]
 
-/-- **Micali's CS Proofs for arbitrary NP relations in the Random Oracle Model**
-([Micali2000]; compare [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every NP relation
-`R : NPRelation enc` has a polynomial-time PCP verifier `V` with `O(log n)` random bits and at most
-`d` queries per random string together with a polynomial-time witness compiler
+/-- **Unsalted two-channel Micali CS proofs for arbitrary NP relations in the Random Oracle
+Model** (compare [Micali2000]; [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every
+NP relation `R : NPRelation enc` has a polynomial-time PCP verifier `V` with `O(log n)` random bits
+and at most `d` queries per random string together with a polynomial-time witness compiler
 `compile : α × List Bool → List Bool` such that:
 * `compile` turns every `R`-witness into a table accepted by `V.tableVerifier`, and the honest
-  Micali ROM protocol accepts `compile (x, w)` with probability `1` for every `R.IsWitness x w`
-  (`micaliHonestGame_eq_pure_true`),
+  unsalted two-channel Micali ROM protocol accepts `compile (x, w)` with probability `1` for every
+  `R.IsWitness x w` (`micaliHonestGame_eq_pure_true`),
 * the protocol satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any
-  cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
+  randomized cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
 * honest proofs have `O((σ + m + 1)² · (log₂ |enc x| + 1))` payload bits. -/
 theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List Bool}
     (R : NPRelation enc) :
@@ -921,15 +923,15 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       micaliProofBits_micaliProvePure_le_log hlen hm hρs (fun ρ hρ => hq x ρ hρ)
         (hpcp.coins_le x)⟩
 
-/-- **Micali's CS Proofs for `NP` in the Random Oracle Model**
-([Micali2000]; compare [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every language
-`L ∈ NP` has a polynomial-time PCP verifier `V` with `O(log n)` random bits and a constant number
-of queries whose accepted compact tables (`V.tableVerifier`) characterize `L`, such that Micali's
-non-interactive ROM protocol over `V`:
+/-- **Unsalted two-channel Micali CS proofs for `NP` in the Random Oracle Model** (compare
+[Micali2000]; [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every language `L ∈ NP`
+has a polynomial-time PCP verifier `V` with `O(log n)` random bits and a constant number of queries
+whose accepted compact tables (`V.tableVerifier`) characterize `L`, such that the unsalted
+two-channel non-interactive ROM protocol over `V`:
 * accepts the honest prover with probability `1` on every accepted compact table
   (`micaliHonestGame_eq_pure_true`),
-* satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any cheating
-  prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
+* satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any randomized
+  cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
 * produces honest proofs of `O((σ + m + 1)² · (log₂ |enc x| + 1))` payload bits. -/
 theorem exists_micaliCSProof_of_mem_NP [DecidableEq α] {enc : α ↪ List Bool} {L : Set α}
     (hL : L ∈ NP enc) :

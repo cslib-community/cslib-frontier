@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
@@ -347,26 +348,14 @@ theorem length_of_mem_support_kilianCollectRuns {V : PCPVerifier α} {P : Kilian
   rw [ProbComp.mem_support_mapM_iff] at hnested
   have hflat : ∀ {β : Type} (ls : List (List β)) (m : ℕ),
       (∀ l ∈ ls, l.length = m) → ls.flatten.length = ls.length * m := fun ls m h => by
-    induction ls with
-    | nil => simp
-    | cons l ls ih =>
-      simp [h l (.head _), ih fun l' hl' => h l' (.tail _ hl'), Nat.succ_mul, Nat.add_comm]
-  have hmem : ∀ {γ δ : Type} {R : γ → δ → Prop} {l₁ : List γ} {l₂ : List δ},
-      List.Forall₂ R l₁ l₂ → ∀ b ∈ l₂, ∃ a ∈ l₁, R a b := fun h => by
-    induction h with
-    | nil => simp
-    | cons hab _ ih =>
-      intro b hb
-      rcases List.mem_cons.mp hb with rfl | hb
-      · exact ⟨_, .head _, hab⟩
-      · obtain ⟨a, ha, hr⟩ := ih b hb
-        exact ⟨a, .tail _ ha, hr⟩
+    rw [List.length_flatten, List.map_congr_left h, List.map_const', List.sum_replicate,
+      smul_eq_mul]
   have hmid : ∀ x ∈ nested, x.length = n ∧ ∀ y ∈ x, y.length = T n := by
     intro x hx
-    obtain ⟨_, _, hxmem⟩ := hmem hnested x hx
+    obtain ⟨_, _, hxmem⟩ := hnested.flip.exists_mem_of_mem hx
     rw [ProbComp.mem_support_mapM_iff] at hxmem
     refine ⟨by rw [← hxmem.length_eq, List.length_range], fun y hy => ?_⟩
-    obtain ⟨_, _, hymem⟩ := hmem hxmem y hy
+    obtain ⟨_, _, hymem⟩ := hxmem.flip.exists_mem_of_mem hy
     exact ((ProbComp.mem_support_replicate_iff _ _ _).mp hymem).1
   rw [hflat nested.flatten (T n) fun y hy => by
       obtain ⟨x, hx, hyx⟩ := List.mem_flatten.mp hy
@@ -733,17 +722,6 @@ private theorem kilianCollectRuns_cover_failure_le
   exact_mod_cast (List.toFinset_card_le good).trans
     ((List.length_filter_le _ _).trans (by simpa [BitString.length_enumList] using hM))
 
-private theorem pmf_bind_and_true {β γ : Type} (μ : PMF β) (ν : PMF γ)
-    (p : β → Bool) (q : γ → Bool) :
-    (μ.bind fun a => ν.bind fun b => PMF.pure (p a && q b)) true =
-      μ.toOuterMeasure {a | p a = true} * ν.toOuterMeasure {b | q b = true} := by
-  rw [PMF.bind_apply, ← Probability.PMF.map_apply_eq_toOuterMeasure μ p true,
-    ← Probability.PMF.map_apply_eq_toOuterMeasure ν q true]
-  simp only [PMF.map, PMF.bind_apply, PMF.pure_apply]
-  rw [← ENNReal.tsum_mul_right]
-  refine tsum_congr fun a => ?_
-  cases hpa : p a <;> simp [hpa]
-
 private theorem eval_kilianCoupledExtractFailGame_true
     (H : List Bool → List Bool → List Bool) (V : PCPVerifier α) (P : KilianProver α)
     (T : ℕ → ℕ) (num den n : ℕ) :
@@ -760,11 +738,13 @@ private theorem eval_kilianCoupledExtractFailGame_true
   refine tsum_congr fun k => congrArg (_ * ·) ?_
   rw [ProbComp.eval_bind, PMF.bind_apply]
   refine tsum_congr fun cm => congrArg (_ * ·) ?_
-  have hinner := pmf_bind_and_true (ProbComp.eval (kilianSingleRun V P n cm))
+  have hinner := Probability.PMF.bind_and_apply_true (ProbComp.eval (kilianSingleRun V P n cm))
     (ProbComp.eval (kilianCollectRuns V P T n cm))
     (fun run => kilianVerify H V k cm.stmt cm.root run.challenges run.response)
     (fun runs => !decide (num * 2 ^ V.coins cm.stmt < den * V.acceptCount cm.stmt
       (V.proofOfTable cm.stmt (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))))
+  rw [Probability.PMF.map_apply_eq_toOuterMeasure,
+    Probability.PMF.map_apply_eq_toOuterMeasure] at hinner
   simp only [kilianSingleRun, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind] at hinner ⊢
   simpa only [Set.compl_def, Set.mem_ofPred_eq, Bool.not_eq_true',
@@ -783,10 +763,10 @@ theorem succProbability_kilianCoupledExtractFailGame_le
     (hden : 0 < den) (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1)
     (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
       2 ^ V.coins cm.stmt ≤ M) :
-    (ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true).toReal ≤
+    (Game.succProbability (ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n)) : ℝ) ≤
       ((num : ℝ) / den) ^ n + (n : ℝ) * θ + (M : ℝ) * (1 - θ) ^ T n +
-        (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
-          (kilianExtractorBindingAdversary H V P T) n) true).toReal := by
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+          (kilianExtractorBindingAdversary H V P T) n)) : ℝ) := by
   classical
   have hden0 : (den : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hden.ne'
   let errConst : ℝ≥0∞ := ((num : ℝ≥0∞) / den) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ +
@@ -799,6 +779,7 @@ theorem succProbability_kilianCoupledExtractFailGame_le
         (kilianExtractorBindingAdversary H V P T) n) true by
     have h1θ : 0 ≤ (1 - θ) ^ T n := pow_nonneg (sub_nonneg.mpr hθ1) _
     dsimp only [errConst] at hENN
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
     ennreal_to_real using hENN
   calc ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true
       = _ := eval_kilianCoupledExtractFailGame_true H V P T num den n
@@ -905,9 +886,9 @@ theorem succProbability_kilianAcceptGame_le_extracted
         (ProbComp.eval (kilianExtractionFracGame H V P T num den n) true).toReal := by
   have hsplit := NNReal.coe_le_coe.mpr
     (succProbability_kilianAcceptGame_le_coupled_add H V P T num den n)
-  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit
   have hc := succProbability_kilianCoupledExtractFailGame_le (H := H) (V := V) (P := P)
     T num den n M hden hθ0 hθ1 hM
+  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit hc
   linarith
 
 end Bound

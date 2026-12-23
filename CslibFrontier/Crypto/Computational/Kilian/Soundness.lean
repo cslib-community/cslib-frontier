@@ -642,7 +642,7 @@ private theorem exists_monotone_polyBound {f : ℕ → ℕ} (hf : PolynomiallyBo
 /-- **Machine-level verifier runtime and space against strict PPT provers**: under a
 polynomial-time hash with `n`-bit digests and a polynomial-time PCP verifier using `O(log |enc x|)`
 random bits, there is one fixed binary multi-tape Turing machine (independent of the prover `P`)
-computing `kilianVerify` on every `KilianView α` in monotone polynomial time and space in the
+computing `kilianVerify` on every `KilianView α` in polynomial time and space in the
 encoded view, whose time and space on every transcript supported in `kilianSoundnessGame` against
 any uniform strict PPT prover `P` are bounded by polynomially bounded functions of `n`. -/
 theorem computableInTimeAndSpace_kilianVerify_of_isPPT {enc : α ↪ List Bool} {c : ℕ}
