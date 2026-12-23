@@ -79,8 +79,7 @@ def freeTreeFindGenProg : FreeTreeParams × ℕ → Memory.Prog ℕ :=
 theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     RealizesBounded .exact (freeTreeFindAtGenProg h)
       (appendWords freeTreeParamsWords wordWords) (WordEncoding.encode (α := ℕ))
-      (fun w (p, nodeIdx) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (nodeIdx + 1) * p.B ^ (h + 1) ≤ (p.maxNodeIdx + 1) * p.B)
+      (fun w (p, _) s => p.frp.w = w ∧ p.Valid s.frontier)
       (fun _ _ => 0)
   | 0, hh => by
     change RealizesBounded .exact
@@ -90,7 +89,7 @@ theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     all_goals
       rcases d with ⟨p, nodeIdx⟩
       dsimp only at *
-      obtain ⟨rfl, hv, hbd⟩ := h
+      obtain ⟨rfl, hv⟩ := h
       first | exact rfl | exact hv
   | k + 1, hh => by
     change RealizesBounded .exact
@@ -101,9 +100,8 @@ theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     all_goals (
       rcases d with ⟨p, nodeIdx⟩
       dsimp only at *
-      obtain ⟨rfl, hv, hbd⟩ := h
+      obtain ⟨rfl, hv⟩ := h
       have ha := valid_arith hv
-      have hnd := node_le_maxNodeIdx hv.B_pos hbd
       obtain ⟨hp5, hp6, h26⟩ := freeTreeAt_w_bounds hv hh
       try simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w] at *
       try unfold Fits)
@@ -111,17 +109,15 @@ theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
       | exact hv | exact hv.of_le (Memory.frontier_le_clientState _ _)
       | exact ha.1 | exact hp5
       | exact (by omega : k + 1 < 6).trans h26
-      | exact (child_le_maxNodeIdx hv.B_pos (by assumption) hbd).trans_lt
-          (Nat.lt_of_succ_lt ha.2.2.2.2.1)
-      | exact child_bd_le (p := p) (h := k) ⟨_, by assumption⟩ hbd
-      | stride_omega [show p.B ^ (k + 2) = p.B * p.B ^ (k + 1) from Nat.pow_succ']
+      | stride_omega [hv.maxNode_fit, Nat.add_one_mul nodeIdx p.B,
+          Nat.add_one_mul p.maxNodeIdx p.B,
+          show p.B ^ (k + 2) = p.B * p.B ^ (k + 1) from Nat.pow_succ']
 
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `freeTreeFindGenProg`. -/
 theorem realizesBounded_freeTreeFindGen :
     RealizesBounded .exact freeTreeFindGenProg
       (appendWords freeTreeParamsWords wordWords) (WordEncoding.encode (α := ℕ))
-      (fun w (p, treeIdx) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B)
+      (fun w (p, _) s => p.frp.w = w ∧ p.Valid s.frontier)
       (fun _ _ => 0) :=
   realizesBounded_freeTreeFindAt 5 (by decide)
 
@@ -137,7 +133,7 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     have hnd := node_le_maxNodeIdx hv.B_pos hbd
     unfold freeTreeFindAtGenProg
     simp only [hnd, ↓reduceIte]
-    refine (nodeFirstZero_framedTriple (lvl := 0) (nodeIdx := nodeIdx) hv hrep hh hnd).2.mono
+    refine (nodeFirstZero_framedTriple (lvl := 0) (nodeIdx := nodeIdx) hv hrep hh hnd).mono
       (by omega) fun _ _ h => ⟨h.1, ?_⟩
     rw [h.2, firstZeroNodePure_eq_head?, Nat.pow_one]
     simp only [extractFreeTreeAt, FreeSlotTree.findFree?, Nat.zero_mul, Nat.add_zero]
@@ -148,7 +144,7 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
       (Q' := fun res t => res = p.B ^ (h + 1) ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
     set c := firstZeroNodePure p (h + 1) nodeIdx p.B s.mem
     have hnfz := (nodeFirstZero_framedTriple (lvl := h + 1) (nodeIdx := nodeIdx)
-      hv hrep hh hnd).2.mono (Q' := fun res t => res = c ∧ t = s)
+      hv hrep hh hnd).mono (Q' := fun res t => res = c ∧ t = s)
       le_rfl fun _ _ h => ⟨h.2, h.1⟩
     set f : Fin p.B → Bool := fun i =>
       !memBit (p.frp.base + p.offTree + (h + 1) * p.regWords) p.frp.w s.mem (nodeIdx * p.B + i.val)
@@ -258,7 +254,7 @@ theorem realizesBounded_freeTreeFindInRangeGen :
     try simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w,
       clientState_readBitSliceGenProg] at *)
   all_goals first
-    | exact hv.frp_valid | exact hv | exact htree
+    | exact hv.frp_valid | exact hv
     | (have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt (by assumption)
        refine ⟨ha.1, rfl, ?_, Nat.mod_lt _ ha.1, binSlice_in_bounds hv htree hbs⟩
        split_ifs <;> omega)

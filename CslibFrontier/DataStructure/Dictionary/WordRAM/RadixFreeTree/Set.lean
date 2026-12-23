@@ -278,7 +278,7 @@ private theorem framedTriple_freeTreeSetAt : ∀ h : ℕ, h < 6 →
     have hpow := (powLitProg_framedTriple p.frp.w (h + 1) p.B s).mono
       (Q' := fun res t => res = p.B ^ (h + 1) ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
     have hnfz := (nodeFirstZero_framedTriple (lvl := h)
-      (nodeIdx := nodeIdx * p.B + slot / p.B ^ (h + 1)) hv₁ hrep₁ (by omega) hch).2.mono
+      (nodeIdx := nodeIdx * p.B + slot / p.B ^ (h + 1)) hv₁ hrep₁ (by omega) hch).mono
       (Q' := fun res t => res =
         firstZeroNodePure p h (nodeIdx * p.B + slot / p.B ^ (h + 1)) p.B s₁.mem ∧ t = s₁)
       le_rfl fun _ _ h => ⟨h.2, h.1⟩

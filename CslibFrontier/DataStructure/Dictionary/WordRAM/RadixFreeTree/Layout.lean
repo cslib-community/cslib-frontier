@@ -568,33 +568,24 @@ private theorem nodeFirstZeroStep_framedTriple {p : FreeTreeParams} {s : Memory.
     unfold nodeFirstZeroStepProg
     framed_triple [hc, hlvl, hnd, hcB, pure_bind]
 
-/-- `Memory.FramedTriple` and `iterationSafe` specification for `nodeFirstZeroProg`. -/
+/-- `Memory.FramedTriple` specification for `nodeFirstZeroProg`. -/
 theorem nodeFirstZero_framedTriple {p : FreeTreeParams} {s : Memory.State}
     {lvl nodeIdx : ℕ} (hv : p.Valid s.frontier) (hrep : FRTablesRep p.frp s.mem)
     (hlvl : lvl < 6) (hnd : nodeIdx ≤ p.maxNodeIdx) :
-    (iterationSafe nodeFirstZeroStepProg NodeFirstZeroSafe
-        p.frp.w ((p, lvl), nodeIdx) p.nodeChunks (0, p.B) s ∧
-      p.frp.w = p.frp.w ∧ p.Valid s.frontier) ∧
-      Memory.FramedTriple p.frp.w s (nodeFirstZeroProg ((p, lvl), nodeIdx))
-        (5 * p.nodeChunks) ∅ fun res t =>
-          t = s ∧ res = firstZeroNodePure p lvl nodeIdx p.B s.mem := by
-  have hit := Memory.FramedTriple.iterate (w := p.frp.w) (S := ∅) (c := 5)
-    (body := nodeFirstZeroStepProg) (safe := NodeFirstZeroSafe) (d := ((p, lvl), nodeIdx))
-    (n := p.nodeChunks) (a₀ := (0, p.B))
-    (Q := fun (st : ℕ × ℕ) (t : Memory.State) =>
-      t = s ∧ st.2 = firstZeroNodePure p lvl nodeIdx p.B s.mem)
-    (fun (c : ℕ) (st : ℕ × ℕ) (t : Memory.State) =>
-      t = s ∧ st.1 = c ∧ st.2 = firstZeroNodePure p lvl nodeIdx (c * p.frp.b) s.mem)
-    ⟨rfl, rfl, by simp [firstZeroNodePure]⟩
-    (by
-      rintro c hc ⟨c', best⟩ t ⟨rfl, rfl, hst2⟩ _
-      exact ⟨⟨rfl, hv⟩, nodeFirstZeroStep_framedTriple hv hrep hlvl hnd hc hst2⟩)
-    (fun _ _ ⟨ht, _, hst2⟩ _ => ⟨ht, by
-      simp [hst2, firstZeroNodePure, Nat.min_eq_right hv.B_le_chunks]⟩)
-  refine ⟨⟨hit.1, rfl, hv⟩, ?_⟩
-  obtain ⟨res, t, -, -, hiter', -, ht, hst2⟩ := hit.2.exists_eq
-  unfold nodeFirstZeroProg
-  framed_triple
+    Memory.FramedTriple p.frp.w s (nodeFirstZeroProg ((p, lvl), nodeIdx))
+      (5 * p.nodeChunks) ∅ fun res t =>
+        t = s ∧ res = firstZeroNodePure p lvl nodeIdx p.B s.mem :=
+  Memory.FramedTriple.bind_same (c₂ := 0)
+    ((Memory.FramedTriple.iterate (safe := NodeFirstZeroSafe)
+      (fun c st t => t = s ∧ st.1 = c ∧ st.2 = firstZeroNodePure p lvl nodeIdx (c * p.frp.b) s.mem)
+      ⟨rfl, rfl, by simp only [firstZeroNodePure, Nat.zero_mul, Nat.zero_min, List.range_zero,
+        List.find?_nil]⟩
+      (by
+        rintro c hc ⟨_, _⟩ t ⟨rfl, rfl, hst2⟩ _
+        exact ⟨⟨rfl, hv⟩, nodeFirstZeroStep_framedTriple hv hrep hlvl hnd hc hst2⟩)
+      (fun _ _ ⟨ht, _, hst2⟩ _ => ⟨ht, by
+        simp only [hst2, firstZeroNodePure, Nat.min_eq_right hv.B_le_chunks, Nat.min_self]⟩)).2.mono
+      le_rfl fun _ _ h => Memory.FramedTriple.pure h)
 
 /-- Express `firstZeroNodePure` via `(BitString.positions ...).head?`. -/
 theorem firstZeroNodePure_eq_head? {p : FreeTreeParams}
