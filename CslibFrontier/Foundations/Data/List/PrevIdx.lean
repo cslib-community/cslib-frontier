@@ -23,6 +23,10 @@ searches for multiple keys.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
+* `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
+  through a renaming.
+* `listPrevIdx?_beq_eq_foldr_max` searches for a key whose positions are listed, and
+  `listPrevIdx?_flatMap_range_map_beq` for a key read by a single block of renamed lists.
 -/
 
 @[expose] public section
@@ -230,5 +234,70 @@ theorem listPrevIdx?_flatMap_range_single {B : ℕ → List α} {k t : ℕ} (ht 
       (listPrevIdx? (B t) P (bound - off)).map (off + ·) := by
   rw [listPrevIdx?_flatMap_range B k P bound [t] (by simpa using hother)]
   simp [ht]
+
+/-! ### Searching for a key -/
+
+section BEq
+
+variable [BEq α] [LawfulBEq α]
+
+/-- A key that does not occur in the list has no previous occurrence. -/
+theorem listPrevIdx?_beq_eq_none {l : List α} {w : α} {k : ℕ} (h : w ∉ l) :
+    listPrevIdx? l (· == w) k = none :=
+  listPrevIdx?_eq_none_of_forall fun _ hx => beq_eq_false_iff_ne.mpr fun e => h (e ▸ hx)
+
+/-- A key that does not occur in the right part is searched for in the left part, with the
+cutoff clipped to its length. -/
+theorem listPrevIdx?_append_beq {l r : List α} {w : α} {k : ℕ} (h : w ∉ r) :
+    listPrevIdx? (l ++ r) (· == w) k = listPrevIdx? l (· == w) (min k l.length) := by
+  rw [listPrevIdx?_append]
+  split
+  · rw [Nat.min_eq_left ‹_›]
+  · rw [listPrevIdx?_beq_eq_none h, Nat.min_eq_right (by omega)]
+
+/-- Searching a mapped list for a key whose only preimage among the members is `u` is searching
+the original list for `u`. -/
+theorem listPrevIdx?_map_beq {β : Type*} [BEq β] [LawfulBEq β] {f : α → β} {l : List α} {w : β}
+    {u : α} {k : ℕ} (h : ∀ x ∈ l, f x = w ↔ x = u) :
+    listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
+  rw [listPrevIdx?_map]
+  exact listPrevIdx?_congr fun x hx => by rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
+
+/-- If `os` lists the positions of the key `w` in `l`, the last occurrence of `w` before the
+cutoff is the largest listed position below it. -/
+theorem listPrevIdx?_beq_eq_foldr_max {l : List α} {w : α} {os : List ℕ} (k : ℕ)
+    (hos : ∀ o, o ∈ os ↔ o < l.length ∧ l[o]? = some w) :
+    listPrevIdx? l (· == w) k = ((os.filter (· < k)).map some).foldr max none := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  rw [exists_mem_listPrevIdx?_iff, exists_mem_foldr_max_map_iff]
+  simp only [List.mem_filter, hos, decide_eq_true_eq, Option.mem_def, Option.some.injEq,
+    exists_eq_left', beq_iff_eq, exists_eq_right]
+  exact exists_congr fun j =>
+    ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨⟨⟨(List.getElem?_eq_some_iff.mp h₃).1, h₃⟩, h₂⟩, h₁⟩,
+      fun ⟨⟨⟨_, h₃⟩, h₂⟩, h₁⟩ => ⟨h₁, h₂, h₃⟩⟩
+
+/-- If, among the blocks `t < m` of `L t` renamed by `f t`, only block `q` reads the key `w`, and
+it reads `w` only as `u`, the search for `w` is the search of `L q` for `u`, translated past the
+earlier blocks. -/
+theorem listPrevIdx?_flatMap_range_map_beq {β : Type*} [BEq β] [LawfulBEq β] {L : ℕ → List β}
+    {f : ℕ → β → α} {m q : ℕ} {w : α} {u : β} (k : ℕ)
+    (h : ∀ t < m, ∀ x ∈ L t, f t x = w ↔ t = q ∧ x = u) :
+    listPrevIdx? ((List.range m).flatMap fun t => (L t).map (f t)) (· == w) k =
+      if q < m then
+        let off := ((List.range q).flatMap fun t => (L t).map (f t)).length
+        (listPrevIdx? (L q) (· == u) (k - off)).map (off + ·)
+      else none := by
+  have other (t : ℕ) (ht : t < m) (hne : t ≠ q) : ∀ x ∈ (L t).map (f t), (x == w) = false := by
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    exact beq_eq_false_iff_ne.mpr fun e => hne ((h t ht y hy).mp e).1
+  split
+  · rw [listPrevIdx?_flatMap_range_single ‹q < m› _ k other,
+      listPrevIdx?_map_beq fun x hx => by simpa using h q ‹q < m› x hx]
+  · refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+    obtain ⟨t, ht, hx⟩ := List.mem_flatMap.mp hx
+    exact other t (List.mem_range.mp ht) (by grind) x hx
+
+end BEq
 
 end Cslib

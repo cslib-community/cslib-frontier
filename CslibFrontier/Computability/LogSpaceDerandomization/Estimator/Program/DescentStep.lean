@@ -237,6 +237,18 @@ theorem drop_enc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .s
     Nums.drop j (Nums.enc k.nums) ≤ D.pk root B k :=
   (Nums.drop_le _ _).trans (enc_le_pk hB hk)
 
+/-- The records of a node are at most its packing. -/
+theorem recEnc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} : recEnc k.records ≤ D.pk root B k := by
+  by_cases hk : ∀ j, k ≠ .start j
+  · cases k with
+    | start j => exact absurd rfl (hk j)
+    | walk | chosen | pop =>
+      simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 3
+    | arrived => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 4
+    | done => simpa [Node.nums, Node.records, Nums.enc, recEnc] using drop_enc_le_pk hB hk 1
+  · obtain ⟨j, rfl⟩ := not_forall_not.mp hk
+    simp [Node.records, recEnc, recNums, Nums.enc]
+
 /-! ### The row procedures -/
 
 variable (D root)
@@ -262,13 +274,6 @@ the value is `0`. -/
 def Moved (Rb' : List ℕ → σ → Prop) (node : ℕ) (g g' : List ℕ) (v : ℕ) : Option (ℕ × σ) → Prop
   | none => g' = g ∧ v = 0
   | some (u, y) => Rb' g' y ∧ g'.getD node 0 = g.getD node 0 ∧ v = u + 1
-
-/-- A call of procedure `p` on the arguments `args` meets the specification `S` within the
-budget `n`, and its postcondition gives `Q`. -/
-def Call (S : Spec) (P : WithCalls) (w : List Bool) (W G p : ℕ) (g args : List ℕ) (n : ℕ)
-    (Q : List ℕ → ℕ → Prop) : Prop :=
-  S.HoldsAt P w W G p g args ∧ S.pre p g args ∧ S.need p g args ≤ n ∧
-    ∀ g' v, S.post p g args g' v → Q g' v
 
 /-- The numbers of the procedures and primitives that the step and predecessor procedures use. -/
 structure DescentIdx extends EdgeIdx where
@@ -297,27 +302,28 @@ gets only the numbers of the node that name its group and line. It reads the rec
 node register itself, and restores that register: it meets its specification `S` within the
 budget `nRow rs ℓ` at the records `rs` of its row and the group code `ℓ`, and ends as the descent
 says: the start test, the route, the child of a line, the move of a line and the final map with
-the terminal test. The start test reads no record, so it may be called with any node register. -/
+the terminal test. The start test reads no record, so it may be called with any node register,
+at a port of the root, with global registers that fit. -/
 structure RowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
     (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
-  admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x →
-    Call S P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
+  admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x → i < D.ports → width g ≤ G →
+    S.Call P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
   route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o) → D.Legal root Lb (x, .walk rs ℓ o) →
-    Call S P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = routeCode ((D.row root rs).bind fun c => D.route c x ℓ o)
   child {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = D.childCode (D.lineAt root rs ℓ e)
   up {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
       Moved Rb' a.node g g' v ((D.lineAt root rs ℓ e).bind fun l => l.move.up l.port x)
   close {g : List ℕ} {x : σ} {rs : List Record} {r : Record} {k : Node} :
     k = .arrived rs r ∨ k = .done (r :: rs) → EdgeR Rb' a.node (D.pk root B) g (x, k) →
     D.Legal root Lb (x, k) →
-    Call S P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
+    S.Call P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
       Moved Rb' a.node g g' v (((D.lineAt root rs r.code r.term).bind fun l =>
         (l.post x).filter l.fits).map ((0, ·)))
 
@@ -611,7 +617,7 @@ theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : PrimComput
 the larger `s'`. -/
 theorem tCallC {S : Spec} {s' : ℕ} (hW : 16 * (2 * s' + 1) ≤ W) (hs : s ≤ s') {i p : ℕ}
     {args : List Expr} {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 s r) (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
     (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s' ∧
       (Small 16 s' (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
@@ -672,14 +678,13 @@ register. -/
 theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (2 * sB + 1) ≤ W)
     (hs : s ≤ sB) (hdrop : PrimComputes P a.drop Nums.drop) {i p : ℕ} {args : List Expr}
     {vals : List ℕ} (hargs : args.map (·.eval (cleared r)) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 sB r) (hN : NodeRegs B (g.getD a.node 0) s r)
     (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16) (hi1 : i ≠ 1) (hi2 : i ≠ 2) (hi4 : i ≠ 4)
     (k : ∀ g' v, R g' v → g'.getD a.node 0 = g.getD a.node 0 ∧ width g' ≤ G ∧ v < 2 ^ sB ∧
       (Small 16 sB (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
     P.Triple w W G n (· = (g, r)) (.seq (rowCall a B i p args) st) Q := by
   obtain ⟨e1, e2, e4, hl, hs0⟩ := hN
-  have hp := Nat.two_pow_pos sB
   refine Triple.seq (mid := fun x => ∃ g' v, R g' v ∧ x = (g', write r i v)) ?_ ?_
   swap
   · rintro x ⟨g', v, hR, rfl⟩
@@ -789,6 +794,58 @@ theorem build_bound {vs : List Expr} {base : Expr} {r : List ℕ} {t b : ℕ}
 
 end Exact
 
+/-! ### Storing the next node -/
+
+section Store
+
+variable {D root}
+variable {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Prop} {Rb' : List ℕ → σ → Prop}
+  {a : DescentIdx} {B : ℕ}
+
+/-- Storing a node in the global registers of a cursor. -/
+theorem store_next (hRbw : ∀ {g x v}, Rb' g x → Rb' (write g a.node v) x) {g : List ℕ} {y : σ}
+    {k : Node} (hb : Rb' g y) :
+    EdgeR Rb' a.node (D.pk root B) (write g a.node (D.pk root B k)) (y, k) :=
+  ⟨hRbw hb, by simp⟩
+
+/-- **Store the node** `k` at the legal cursor `y` of the global registers `g'`, and return `1`:
+the numbers `vs` in front of `base`, with the code `c`, the index `i` and the finality `f`, with
+the local registers bounded by `s`. -/
+theorem tStore (hcons : PrimComputes P a.cons Nums.cons)
+    (hRbw : ∀ {g x v}, Rb' g x → Rb' (write g a.node v) x)
+    (hfit : ∀ {g z}, EdgeR Rb' a.node (D.pk root B) g z → D.Legal root Lb z → width g ≤ G)
+    {g' r : List ℕ} {y : σ} {k : Node} {n s t b : ℕ} {vs : List Expr}
+    {base c i f : Expr} {Q : List ℕ × List ℕ → Prop} (hWs : 16 * (2 * s + 1) ≤ W) (hs0 : 0 < s)
+    (hz : D.Legal root Lb (y, k)) (hb' : Rb' g' y) (hg' : width g' ≤ G) (hr : Small 16 s r)
+    (h9 : ∀ e ∈ c :: i :: f :: vs, No9 e r) (hvs : ∀ v ∈ vs, v.eval r < 2 ^ t)
+    (hE : base.eval r < 2 ^ b) (hs : b + vs.length * (2 * t + 3) ≤ s)
+    (hpk : c.eval r + B * (i.eval r + B * (f.eval r + 2 * (B *
+      consAll (vs.map (·.eval r)) (base.eval r)))) = D.pk root B k)
+    (hQ : ∀ r' : List ℕ, r'.getD 0 0 = 1 → Q (write g' a.node (D.pk root B k), r')) :
+    P.Triple w W G n (· = (g', r)) (build a B vs base c i f) Q :=
+  tBuild hWs hs0 hcons hg' hr (fun e he => h9 e (by simp [he])) (h9 c (by simp)) (h9 i (by simp))
+    (h9 f (by simp)) (build_bound hvs hE hs) hpk (hfit (store_next hRbw hb') hz) (hQ _ (by simp))
+
+/-- The local registers after a procedure read a node other than a start, from the registers `l`
+of values at most `7`. -/
+theorem nodeRegs_init (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .start j) {pkv s : ℕ}
+    {l : List ℕ} (hp : pkv = D.pk root B k) (hs : 3 ≤ s) (hl : ∀ j, l.getD j 0 ≤ 7) :
+    NodeRegs B pkv s (write (write (write (write l 1 (D.pk root B k)) 2
+      (Nums.enc k.nums)) 3 (Nums.nth 0 (Nums.enc k.nums))) 4 (Nums.drop 1 (Nums.enc k.nums))) := by
+  subst hp
+  obtain ⟨-, hdiv⟩ := pk_mod_div (D := D) (root := root) hB hk
+  have h8 : 2 ^ 3 ≤ 2 ^ s := Nat.pow_le_pow_right (by omega) hs
+  have htag : Nums.nth 0 (Nums.enc k.nums) ≤ 5 := by cases k <;> simp [Node.nums, Nums.enc]
+  refine ⟨by simp [getD_write], by simp [getD_write, hdiv], by simp [getD_write],
+    by simp only [length_write]; omega, fun j h1 h2 h4 => ?_⟩
+  simp only [getD_write, h1, h2, h4, ite_false]
+  split_ifs
+  · omega
+  · have := hl j
+    omega
+
+end Store
+
 theorem bigE_eval (m : Expr) (r : List ℕ) :
     (bigE m).eval r = if 2 ≤ m.eval r then 1 else 0 := by
   simp only [bigE, Expr.eval]
@@ -825,25 +882,8 @@ theorem pk_lt {B : ℕ} (hB : 7 ≤ B) (k : Node) :
     have h3 : 0 < 2 * B * B * B := by positivity
     nlinarith
   · push Not at hs
-    have hc : nc k + 1 < B := by
-      have : nc k ≤ 5 := by cases k <;> simp [nc]
-      omega
-    have hi := idx_lt (D := D) (root := root) hB k
-    have hf := Bool.toNat_le ((D.tour root).final k)
-    rw [pk_eq hs rfl rfl rfl]
-    set E := Nums.enc k.nums
-    set i := idx k
-    set f := ((D.tour root).final k).toNat
-    have hlow : nc k + 1 + B * i + B * B * f < 2 * B * B * B := by
-      have h1 := Nat.mul_le_mul_left B (show i + 1 ≤ B from hi)
-      rw [mul_add, mul_one] at h1
-      have h2 : B * B * f ≤ B * B * 1 := Nat.mul_le_mul_left (B * B) hf
-      have h3 : 2 * (B * B) ≤ 2 * B * B * B := by nlinarith
-      omega
-    have : nc k + 1 + B * (i + B * (f + 2 * (B * E))) =
-        (nc k + 1 + B * i + B * B * f) + 2 * B * B * B * E := by ring
-    rw [this, mul_add, mul_one]
-    omega
+    have h := Nat.lt_mul_div_succ (D.pk root B k) (show 0 < 2 * B * B * B by positivity)
+    rwa [(pk_mod_div hB hs).2] at h
 
 end Size
 

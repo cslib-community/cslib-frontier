@@ -16,8 +16,10 @@ public import CslibFrontier.Computability.Distributed.Transactions.Protocols
 # Distributed Transactions, Adya Isolation Hierarchy, SSI, and 2PC + S2PL
 
 This barrel module re-exports the intermediate transactional isolation and concurrency-control
-formalization under `Cslib.Distributed.Transactions` (pending primary-source verification for the
-cited database papers; locators not verified):
+formalization under `Cslib.Distributed.Transactions` ([Adya1999], Ch. 3-4: §3.1.2 pp. 35-36,
+§3.1.4 pp. 40-43, §3.2 pp. 46-53, §4.1 p. 69, §4.3.1 pp. 80-82, Fig. 4-16 p. 93, and
+[BerensonEtAl1995], §4.1-§4.2 pp. 6-9, Table 4 p. 10 verified; [AdyaLiskovONeil2000],
+[FeketeEtAl2005], and [Gray1978] locators not verified):
 
 * `Transactions.History`: multi-version transactional histories (`Version`, `TxnEvent`,
   `TxnHistory`), event predicates (`Committed`, `Aborted`, `WritesKey`, `ReadsVersion`,
@@ -33,7 +35,8 @@ cited database papers; locators not verified):
   `IsSnapshotIsolation.toReadCommitted`, `IsSnapshotIsolation.toNoGSingle`,
   `IsReadCommitted.toReadUncommitted`).
 * `Transactions.Anomalies`: finite well-formed separation counterexamples across the hierarchy —
-  Lost Update (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
+  Dirty Write (`exists_g1c_not_hasG2Item`), Lost Update
+  (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
   (`exists_snapshotIsolation_not_serializable_writeSkew`), Fekete's Read-Only Anomaly
   (`exists_snapshotIsolation_readOnlyAnomaly`), and non-strict item-level serializability
   (`exists_serializable_not_strictSerializable`).
