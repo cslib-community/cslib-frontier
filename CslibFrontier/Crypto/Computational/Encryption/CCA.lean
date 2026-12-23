@@ -154,9 +154,6 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
   decryption-query bounds for 1CCA adversaries.
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.query_bounds`: polynomial query and saved-state
   length bounds for strict oracle PPT 1CCA adversaries.
-* `Cslib.Crypto.Encryption.cca2Phase1Oracle_congr`,
-  `Cslib.Crypto.Encryption.cca2Phase2Oracle_congr`: pointwise decryption congruence for Phase 1
-  and Phase 2 decryption oracles.
 * `Cslib.Crypto.Encryption.isPPTOn_run_cca2Phase1Oracle`,
   `Cslib.Crypto.Encryption.isPPTOn_run_cca2Phase2Oracle`,
   `Cslib.Crypto.Encryption.isPPTOn_cca2GameOn`,
@@ -320,12 +317,15 @@ theorem cca2Phase1Oracle_congr {Out : Type} (encOut : Out ↪ List Bool)
   funext req s; simp [cca2Phase1Oracle, h]
 
 /-- `cca2Phase2Oracle` depends on `(decrypt, sk)` only through the pointwise decryption function
-`decrypt n sk`. -/
+`decrypt n sk` on ciphertexts other than the challenge `ct`. -/
 theorem cca2Phase2Oracle_congr {Out : Type} (encOut : Out ↪ List Bool)
     {d₁ d₂ : ℕ → List Bool → List Bool → Option Out} {n : ℕ} {sk₁ sk₂ ct : List Bool}
-    (h : ∀ q, d₁ n sk₁ q = d₂ n sk₂ q) :
+    (h : ∀ q, q ≠ ct → d₁ n sk₁ q = d₂ n sk₂ q) :
     cca2Phase2Oracle encOut d₁ n sk₁ ct = cca2Phase2Oracle encOut d₂ n sk₂ ct := by
-  funext req s; simp [cca2Phase2Oracle, h]
+  funext req s
+  by_cases hq : req.2 = ct
+  · simp [cca2Phase2Oracle, hq]
+  · simp [cca2Phase2Oracle, hq, h req.2 hq]
 
 /-- Single-challenge 1CCA experiment ([BonehShoup2023], Section 12.1, Attack Game 12.1 and
 Definition 12.2, printed pp. 467–468) with challenge-pair admissibility predicate

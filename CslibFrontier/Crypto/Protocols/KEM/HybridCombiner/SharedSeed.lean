@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Basic
-public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Framing
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.NominalGroup
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -68,9 +67,9 @@ PR `#130` Section 6.4.1 bridges the two formats in two steps:
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.DeriveKeyPairDistEq`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.RandomScalarDistEq`: exact (`ε = 0`)
   distribution-equivalence hypotheses ([ConnollyBarnesGrubbs2026], PR `#130` Section 4.1).
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.encOptKeyPair`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.splitSeedBits`: canonical optional key-pair encoding
-  and fixed-width bit-string seed splitter for word-level shared-seed expansion.
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.encOptWordPair`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.splitSeedBits`: canonical optional bit-string pair
+  encoding and fixed-width bit-string seed splitter for word-level shared-seed expansion.
 
 ## Main results
 
@@ -559,9 +558,9 @@ private theorem eval_expandedKeyDistG_indep (sampleSeed₁ : ProbComp Seed₁)
 /-- **Post-PRG statistical-distance key-derivation bound (`UG`/`CG`)**
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
 replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
-reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
-`Group_T.RandomScalar` (such as rejection-sampling error for P-256 / P-384) add to bound the
-statistical distance to `generateExpandedKeyPairG`. -/
+reductions are provided in the sibling `SharedSeedROMCCA2` module), `CloseTo` bounds on
+`KEM_PQ.DeriveKeyPair` and `Group_T.RandomScalar` (such as rejection-sampling error for P-256 /
+P-384) add to bound the statistical distance to `generateExpandedKeyPairG`. -/
 theorem closeTo_expandedKeyDistG
     (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     {εPQ εGrp : ℝ≥0}
@@ -637,8 +636,9 @@ private theorem eval_expandedKeyDistK_indep (sampleSeed₁ : ProbComp Seed₁)
 /-- **Post-PRG statistical-distance key-derivation bound (`UK`/`CK`)**
 ([ConnollyBarnesGrubbs2026], PR `#130` Section 6.4.1, Step 2): after the computational `PRG` hop
 replaces the shared seed with independent component seeds `(s₁, s₂)` (word-level PPT-certified
-reductions deferred to Milestone 2B), `CloseTo` bounds on `KEM_PQ.DeriveKeyPair` and
-`KEM_T.DeriveKeyPair` add to bound the statistical distance to `generateExpandedKeyPairK`. -/
+reductions are provided in the sibling `SharedSeedCCA2` module), `CloseTo` bounds on
+`KEM_PQ.DeriveKeyPair` and `KEM_T.DeriveKeyPair` add to bound the statistical distance to
+`generateExpandedKeyPairK`. -/
 theorem closeTo_expandedKeyDistK
     (sampleSeed₁ : ProbComp Seed₁) (sampleSeed₂ : ProbComp Seed₂)
     {εPQ εTrad : ℝ≥0}
@@ -681,8 +681,11 @@ section WordLevelSharedSeed
 
 open Turing.MultiTapeTM
 
-/-- Named encoding for optional `(pk, sk)` word pairs used across shared-seed derivation APIs. -/
-abbrev encOptKeyPair : Option (List Bool × List Bool) ↪ List Bool :=
+/-- Framed optional bit-string pair encoding via `encSilentOption (encProd encBits encBits)`
+(`none ↦ []`, `some (a, b) ↦ true :: encProd encBits encBits (a, b)`, with first word `a` then
+second word `b` both length-framed by `encProd`), used across shared-seed derivation and seed-split
+APIs. -/
+abbrev encOptWordPair : Option (List Bool × List Bool) ↪ List Bool :=
   encSilentOption (encProd encBits encBits)
 
 /-- Split a bit string `w` of exact length `n₁ + n₂` into `(w.take n₁, w.drop n₁)`, returning
@@ -697,7 +700,7 @@ theorem computableInPolyTime_splitSeedBits {α : Type} {enc : α ↪ List Bool}
     (h₁ : ComputableInPolyTime n₁ enc encUnary)
     (h₂ : ComputableInPolyTime n₂ enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => splitSeedBits (n₁ a) (n₂ a) (w a)) enc encOptKeyPair := by
+    ComputableInPolyTime (fun a => splitSeedBits (n₁ a) (n₂ a) (w a)) enc encOptWordPair := by
   unfold splitSeedBits
   realize_ppt
 
@@ -720,19 +723,20 @@ theorem map_splitSeedBits_uniformList (n₁ n₂ : ℕ) :
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
 
 /-- Exact `DeriveKeyPairDistEq` implies `ComputationallyIndistinguishable` on the encoded optional
-key-pair ensembles. -/
-theorem deriveKeyPair_indistinguishable_of_exact (E : WordKEM) (sLen : ℕ → ℕ)
+key-pair ensembles for any family of word-keyed `KEM`s. -/
+theorem deriveKeyPair_indistinguishable_of_exact {CT SS : Type}
+    (E : ℕ → KEM (List Bool) (List Bool) CT SS) (sLen : ℕ → ℕ)
     (der : ℕ → List Bool → Option (List Bool × List Bool))
-    (hEx : ∀ n, DeriveKeyPairDistEq ((E.toKEM n).toComponentKEM (der n))
+    (hEx : ∀ n, DeriveKeyPairDistEq ((E n).toComponentKEM (der n))
       (BitString.sampleList (sLen n))) :
     ComputationallyIndistinguishable
-      (fun n => (BitString.uniformList (sLen n)).map fun s => encOptKeyPair (der n s))
-      (fun n => (ProbComp.eval (E.keyGen n)).map fun k => encOptKeyPair (some k)) := by
-  have heq : (fun n => (BitString.uniformList (sLen n)).map fun s => encOptKeyPair (der n s)) =
-      (fun n => (ProbComp.eval (E.keyGen n)).map fun k => encOptKeyPair (some k)) := by
+      (fun n => (BitString.uniformList (sLen n)).map fun s => encOptWordPair (der n s))
+      (fun n => (ProbComp.eval (E n).keyGen).map fun k => encOptWordPair (some k)) := by
+  have heq : (fun n => (BitString.uniformList (sLen n)).map fun s => encOptWordPair (der n s)) =
+      (fun n => (ProbComp.eval (E n).keyGen).map fun k => encOptWordPair (some k)) := by
     funext n
-    have h := congrArg (PMF.map encOptKeyPair) (hEx n)
-    simpa only [KEM.toComponentKEM, WordKEM.toKEM, ProbComp.eval_map, BitString.eval_sampleList,
+    have h := congrArg (PMF.map encOptWordPair) (hEx n)
+    simpa only [KEM.toComponentKEM, ProbComp.eval_map, BitString.eval_sampleList,
       PMF.map_comp, Function.comp_def] using h
   rw [heq]
   exact ComputationallyIndistinguishable.refl _
