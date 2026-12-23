@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.Negligible
 
@@ -485,14 +484,9 @@ theorem succProbability_cmt1GameFor_le_cmt4GameFor {Param : Type} (setup : ℕ �
     (validKey validNonce : ℕ → List Bool → Bool)
     (adversary : CMTAdversaryFor Param) (n : ℕ) :
     Game.succProbability (cmt1GameFor setup E validKey validNonce adversary n) ≤
-      Game.succProbability (cmt4GameFor setup E validKey validNonce adversary n) := by
-  refine Game.succProbability_mono ?_
-  refine Probability.PMF.bind_apply_mono_on_support (setup n) true fun d _ => ?_
-  simp only [cmt1Experiment, cmt4Experiment, ProbComp.eval_map]
-  refine Probability.PMF.map_true_mono _ fun col _ hcol => ?_
-  rw [isCMT1CollisionBool_eq_true_iff] at hcol
-  exact (isCMT4CollisionBool_eq_true_iff (E n d) (validKey n) (validNonce n) col).mpr
-    hcol.isCMT4Collision
+      Game.succProbability (cmt4GameFor setup E validKey validNonce adversary n) :=
+  Game.succProbability_bind_mono_on_support (setup n) fun d _ =>
+    succProbability_cmt1Experiment_le_cmt4 (E n d) (validKey n) (validNonce n) (adversary n d)
 
 /-- Setup-parameterized full context-and-message commitment (`CMT4For`) implies key commitment
 (`CMT1For`). -/

@@ -8,11 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.AEADLimits
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.AESGCMSIVEfficiency
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.Attacks
 import CslibFrontier.Crypto.Protocols.AEAD.Committing.CTXAndDNDKGCM
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -445,9 +446,9 @@ theorem not_collisionResistantForOn_unit_bounded_ctxInput (L : ℕ)
   simp [collisionGameFor, Game.withSetup, collisionExperiment, A, htrue,
     ProbComp.eval_pure, Game.succProbability]
 
-/-- **Unkeyed `Param = Unit` fixed-width `deriveKC` impossibility**: any compressing fixed-width
-`deriveKC` (modeled here by truncating `(k ++ n₀)` to 256 bits on 256-bit keys and 96-bit nonces)
-fails `CollisionResistantForOn encUnit (fun _ => PMF.pure ())` via a constant PPT finder. -/
+/-- **Unkeyed `Param = Unit` fixed-width `deriveKC` impossibility**: truncating `(k ++ n₀)` to
+256 bits on 256-bit keys and 96-bit nonces fails
+`CollisionResistantForOn encUnit (fun _ => PMF.pure ())` via a constant PPT finder. -/
 theorem not_collisionResistantForOn_unit_fixedWidth_deriveKC :
     let deriveKC : List Bool → List Bool → List Bool := fun k n₀ => (k ++ n₀).take 256
     let validKC : ℕ → Unit → List Bool → Bool := fun _ _ w =>
@@ -510,8 +511,7 @@ theorem witness_cmt4For_ctxWordCipher_injective :
     (by realize_ppt [trivialSplitTagAEAD]) (fun _ _ _ _ _ _ _ _ _ => rfl)
 
 /-- **Positive keyed-`HashFamily` witness for `CTX`**: instantiates
-`cmt4For_ctxWordCipher_of_hashFamily` and `cmt3For_ctxWordCipher_of_hashFamily` on any compressing
-`HashFamily H`. -/
+`cmt4For_ctxWordCipher_of_hashFamily` (and `CMT4For.cmt3For`) on any compressing `HashFamily H`. -/
 theorem witness_cmt4For_ctxWordCipher_hashFamily {H : List Bool → List Bool → List Bool}
     (hH : HashFamily H) :
     CMT4For encBits (fun n => ProbComp.eval (BitString.sampleList n))
@@ -520,14 +520,14 @@ theorem witness_cmt4For_ctxWordCipher_hashFamily {H : List Bool → List Bool �
       CMT3For encBits (fun n => ProbComp.eval (BitString.sampleList n))
         (fun _ d => ctxWordCipher trivialSplitTagAEAD (H d))
         (fun _ _ => true) (fun _ _ => true) :=
-  ⟨cmt4For_ctxWordCipher_of_hashFamily hH (by realize_ppt [trivialSplitTagAEAD]),
-    cmt3For_ctxWordCipher_of_hashFamily hH (by realize_ppt [trivialSplitTagAEAD])⟩
+  let h4 := cmt4For_ctxWordCipher_of_hashFamily hH (by realize_ppt [trivialSplitTagAEAD])
+  ⟨h4, CMT4For.cmt3For h4⟩
 
 /-- **Positive keyed-`HashFamily` and guarded-`validHash` witness for `DNDK-GCM`**: shows that
 two compressing `HashFamily`s `H_KC` and `H_ctx` satisfy BOTH the standalone `CMT1For` headline
 AND the strictly length-guarded `hValidH` shape of `cmt4For_dndkWordCipher_of_indepSetups` (where
-`validHash n dH` accepts only `encCtxInput ⟨kc, n₁, ad, []⟩` with `kc.length = n` and
-`n₁.length = n`, rejecting unguarded inputs). -/
+`validHash n dH` checks that the extracted `(kc, n₁, t)` fields satisfy `kc.length = n`,
+`n₁.length = n`, and `t = []`, rejecting unguarded inputs). -/
 theorem witness_cmt4For_dndkWordCipher_guardedValidH
     {H_KC H_ctx : List Bool → List Bool → List Bool}
     (hKC : HashFamily H_KC) (hH : HashFamily H_ctx) :
@@ -612,11 +612,10 @@ theorem witness_isOraclePPTOn_mraeKdfReductionWord_growing
         (fun m => m.length ≤ n) (fun nv => nv.length == n) n (A n)) :=
   isOraclePPTOn_mraeKdfReductionWord
     (fun _ => echoNonceCipher (List Bool)) (fun n m => m.length ≤ n) (fun n nv => nv.length == n)
-    (fun n => n) (fun _ l => l) (fun _ l => l)
+    (fun n => n)
     (by realize_ppt [echoNonceCipher, encWordCipherInput])
     (by realize_ppt [echoNonceCipher, encWordCipherInput])
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun _ _ _ _ _ _ => le_rfl) (fun _ _ _ _ _ _ _ h => by cases h; exact le_rfl) hA
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hA
 
 /-- **Positive growing-parameter witness for `isOraclePPTOn_mraeSingleNonceHybridWord`**:
 instantiates at `α = ℕ` (`encUnary`) with growing schedule size `u n = n + 1`, growing key space
@@ -648,36 +647,7 @@ theorem witness_isOraclePPTOn_mraeSingleNonceHybridWord_growing
     (by realize_ppt)
     (by realize_ppt [echoNonceCipher, encDepCipherInput])
     (by realize_ppt [echoNonceCipher, encDepCipherInput])
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun _ _ _ _ _ => le_rfl)
-    (fun _ m ct h => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-      rw [h])
-    (fun _ _ _ _ _ _ h => by cases h; exact le_rfl) hA
-
-private theorem exists_poly_lt_two_pow (c d : ℕ) : ∃ n : ℕ, c * (n + 1) ^ d < 2 ^ n := by
-  have hev := (negligible_inv_two_pow (d + 1)).eventually
-    (gt_mem_nhds (zero_lt_one : (0 : NNReal) < 1))
-  rw [Filter.eventually_atTop] at hev
-  obtain ⟨N, hN⟩ := hev
-  let n : ℕ := max N (max 2 (c * 2 ^ d + 1))
-  have hnN : N ≤ n := le_max_left _ _
-  have hn2 : 2 ≤ n := (le_max_left _ _).trans (le_max_right _ _)
-  have hnc : c * 2 ^ d + 1 ≤ n := (le_max_right _ _).trans (le_max_right _ _)
-  have hlt : (n : ℝ) ^ (d + 1) * ((2 : ℝ) ^ n)⁻¹ < 1 := by
-    simpa [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_inv] using NNReal.coe_lt_coe.mpr (hN n hnN)
-  have hpow : (n : ℝ) ^ (d + 1) < (2 : ℝ) ^ n := by
-    have h2 : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-    calc (n : ℝ) ^ (d + 1) = ((n : ℝ) ^ (d + 1) * ((2 : ℝ) ^ n)⁻¹) * (2 : ℝ) ^ n := by
-          rw [mul_assoc, inv_mul_cancel₀ h2.ne', mul_one]
-      _ < 1 * (2 : ℝ) ^ n := mul_lt_mul_of_pos_right hlt h2
-      _ = (2 : ℝ) ^ n := one_mul _
-  have hnat : n ^ (d + 1) < 2 ^ n := by exact_mod_cast hpow
-  refine ⟨n, lt_of_le_of_lt ?_ hnat⟩
-  calc c * (n + 1) ^ d ≤ c * (2 * n) ^ d := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-    _ = (c * 2 ^ d) * n ^ d := by rw [Nat.mul_pow]; ring
-    _ ≤ n * n ^ d := Nat.mul_le_mul_right _ (by omega)
-    _ = n ^ (d + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hA
 
 /-- **Negative/boundary check for eager-sampling `mraeSingleNonceHybrid`**: exponential
 `u n = 2 ^ n` is neither unary polynomial-time (`hu` fails) nor admits an `IsPPTOn` eager uniform
@@ -690,13 +660,15 @@ theorem not_eagerUniformFinFun_two_pow :
   constructor
   · intro h
     obtain ⟨c, d, hbd⟩ := h.polyBounded_length.exists_le
-    obtain ⟨n, hn⟩ := exists_poly_lt_two_pow c d
+    obtain ⟨n, hn⟩ :=
+      (show PolynomiallyBounded fun n => c * (n + 1) ^ d by fun_prop).eventually_lt_two_pow.exists
     have hle := hbd n
     simp only [encUnary_apply, List.length_replicate] at hle
     omega
   · intro h
     obtain ⟨c, d, hbd⟩ := h.length_le
-    obtain ⟨n, hn⟩ := exists_poly_lt_two_pow c d
+    obtain ⟨n, hn⟩ :=
+      (show PolynomiallyBounded fun n => c * (n + 1) ^ d by fun_prop).eventually_lt_two_pow.exists
     have hmem : (⟨n, fun _ => false⟩ : Σ k, Fin (2 ^ k) → Bool) ∈
         (ProbComp.eval ((⟨n, ·⟩ : (Fin (2 ^ n) → Bool) → Σ k, Fin (2 ^ k) → Bool) <$>
           ProbComp.uniform (Fin (2 ^ n) → Bool))).support := by
