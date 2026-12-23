@@ -198,11 +198,11 @@ def anchors(text: str) -> set[str]:
     active = prose(text)
     found = set(re.findall(r'<a\s+(?:[^>]*?\s)?id=["\']([^"\']+)', active))
     counts: dict[str, int] = {}
-    # Code in a heading is part of its ID; its brackets are not a link or an HTML tag.
-    unfenced = "\n".join(
-        CODE_SPAN.sub(lambda span: re.sub(r"[`<>\[\]()]", "", span[0]), line)
-        for _, line, fenced in fenced_lines(text) if not fenced)
+    # Match headings before removing code: a prose line may start with code such as `## Name`.
+    unfenced = "\n".join(line for _, line, fenced in fenced_lines(text) if not fenced)
     for heading in re.findall(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", unfenced, re.M):
+        # Code in a heading is part of its ID; its brackets are not a link, HTML tag or entity.
+        heading = CODE_SPAN.sub(lambda span: re.sub(r"[`<>\[\]()&]", "", span[0]), heading)
         heading = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", heading)
         heading = re.sub(r"<[^>]+>", "", html.unescape(heading)).lower()
         slug = re.sub(r"[^\w\-\s]", "", heading).replace(" ", "-")
@@ -623,7 +623,8 @@ def check_document_links(repo: Path) -> tuple[int, list[str]]:
     """Count the local links in the results pages and area guides, and list the broken ones.
 
     Separate from `check`, which `build_operator_manual.py` also runs: these pages are not in the
-    manuals, so a broken link in one must not stop the PDFs.
+    manuals, so a broken link in one does not stop that script. The PDF workflow runs this file's
+    command first, so it does fail there.
     """
     repo = repo.resolve()
     heading_ids = cache(lambda path: anchors(path.read_text()))

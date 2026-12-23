@@ -16,7 +16,7 @@ import build_operator_manual
 from build_operator_manual import main as build_main
 from check_operator_manual import (LABEL_LOCATOR, LIST_AFTER_PARAGRAPH, MISNAMED_SOURCE_ANCHOR,
                                    SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, book_input_errors,
-                                   check, check_document_links, comment_depths,
+                                   anchors, check, check_document_links, comment_depths,
                                    fix_anchors, frozen,
                                    lists_after_paragraphs, main as check_main, source_anchor_error)
 import sources_format
@@ -593,6 +593,10 @@ class DocumentLinks(unittest.TestCase):
             "results/book.md: missing Markdown anchor: README.md#registered---and--sets",
             "results/book.md: missing Markdown anchor: README.md#fenced",
         ])
+
+    def test_prose_starting_with_code_is_not_a_heading(self):
+        text = "`## Inline` starts a prose line.\n\n## Inline\n\n## Using `&lt;T&gt;`\n"
+        self.assertEqual(anchors(text), {"inline", "using-lttgt"})
 
     def test_broken_links_name_the_document(self):
         self.write("results/book.md", "[a](README.md#old-heading)\n")
