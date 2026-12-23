@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityCells
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityUpperBound
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityWindow
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.AcceptCountLength
+import CslibFrontier.Computability.Complexity.AcceptCount.Length
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Finsupp.Encodable
 
 /-!
@@ -35,10 +35,22 @@ stage chooses a level `m'` so large that the window step
 (`Cslib.Complexity.exists_assignment_not_majority`) applies, and fills its cells with the assignment
 that it provides.
 
+## Main definitions
+
+* `Cslib.Complexity.ParityClaim`: the machines and certificate lengths that a membership of the
+  tally language in `PP^B`, with `B ∈ ⊕P^A`, provides.
+* `Cslib.Complexity.ParityClaim.Holds`: the claim holds for an oracle `A`.
+
+## Main results
+
+* `Cslib.Complexity.ParityClaim.exists_stage`: one stage of the diagonalization.
+* `Cslib.Complexity.exists_oracle_not_holds`: some oracle refutes every claim.
+* `Cslib.Complexity.exists_parityClaim_holds`: a relativized containment provides a claim.
+
 ## References
 
 * [L. Fortnow, *Resolving the Open Oracle Questions of Worlds to Die Harder
-  For*][Fortnow2026Oracle], Problem 5.5
+  For*][Fortnow2026Oracle], Section 4.5
 -/
 
 @[expose] public section
@@ -113,16 +125,16 @@ def Holds (A : Set (List Bool)) : Prop :=
     2 ^ D.p.eval m < 2 * ppCount D.M (parityLanguage D.Q D.r A) m (D.p.eval m)
 
 /-- The longest request of `M` on level `m`. -/
-def reachM (m : ℕ) : ℕ := D.M.clock (2 * m + 1 + D.p.eval m)
+private def reachM (m : ℕ) : ℕ := D.M.clock (2 * m + 1 + D.p.eval m)
 
 /-- The longest request of `Q` to the oracle `A` on level `m`. -/
-def reachQ (m : ℕ) : ℕ := D.Q.clock (2 * D.reachM m + 1 + D.r.eval (D.reachM m))
+private def reachQ (m : ℕ) : ℕ := D.Q.clock (2 * D.reachM m + 1 + D.r.eval (D.reachM m))
 
-@[fun_prop] theorem polynomiallyBounded_reachM : PolynomiallyBounded D.reachM := by
+@[local fun_prop] private theorem polynomiallyBounded_reachM : PolynomiallyBounded D.reachM := by
   unfold reachM
   fun_prop
 
-@[fun_prop] theorem polynomiallyBounded_reachQ : PolynomiallyBounded D.reachQ := by
+@[local fun_prop] private theorem polynomiallyBounded_reachQ : PolynomiallyBounded D.reachQ := by
   unfold reachQ
   fun_prop
 
@@ -131,31 +143,20 @@ levels, since the clocks are polynomial and the number of cells in a block is ex
 private theorem eventually_small : ∀ᶠ m in atTop,
     (2 : ℝ) ^ D.p.eval m *
       (4 * ((D.reachM m * D.reachQ m : ℕ) : ℝ) / √((levelSize m : ℕ) : ℝ)) ^ levelSize m < 1 := by
-  have h1 : ∀ᶠ m in atTop, 64 * (D.reachM m * D.reachQ m) ^ 2 < 2 ^ m := by
-    have : PolynomiallyBounded fun m => 64 * (D.reachM m * D.reachQ m) ^ 2 := by fun_prop
-    exact this.eventually_lt_two_pow
-  have h2 : ∀ᶠ m in atTop, D.p.eval m + 1 < 2 ^ m := by
-    have : PolynomiallyBounded fun m => D.p.eval m + 1 := by fun_prop
-    exact this.eventually_lt_two_pow
-  filter_upwards [h1, h2] with m h1 h2
+  filter_upwards [(by fun_prop : PolynomiallyBounded
+      fun m => 64 * (D.reachM m * D.reachQ m) ^ 2).eventually_lt_two_pow,
+    (by fun_prop : PolynomiallyBounded fun m => D.p.eval m + 1).eventually_lt_two_pow] with m h1 h2
   set d : ℝ := ((D.reachM m * D.reachQ m : ℕ) : ℝ) with hd
   have hK : 2 ^ m ≤ levelSize m := by
     have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
     change 2 ^ m ≤ 2 * (2 ^ m - 1) + 1
     omega
-  have hKpos : (0 : ℝ) < (levelSize m : ℕ) := by
-    have : 1 ≤ levelSize m := by omega
-    exact_mod_cast this
+  have hK' : (2 : ℝ) ^ m ≤ (levelSize m : ℕ) := by exact_mod_cast hK
+  have hsqrt : 0 < √((levelSize m : ℕ) : ℝ) := Real.sqrt_pos.2 (lt_of_lt_of_le (by positivity) hK')
   have hsq : 8 * d ≤ √((levelSize m : ℕ) : ℝ) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    have h1' : (64 * d ^ 2 : ℝ) < 2 ^ m := by
-      rw [hd]
-      exact_mod_cast h1
-    have h3 : (2 : ℝ) ^ m ≤ (levelSize m : ℕ) := by exact_mod_cast hK
-    calc (8 * d) ^ 2 = 64 * d ^ 2 := by ring
-      _ ≤ _ := by linarith
-  have hsqrt : 0 < √((levelSize m : ℕ) : ℝ) := Real.sqrt_pos.2 hKpos
-  have hd0 : 0 ≤ d := by positivity
+    refine Real.le_sqrt_of_sq_le (le_trans ?_ hK')
+    rw [hd]
+    cast_nlinarith [h1]
   have hle : 4 * d / √((levelSize m : ℕ) : ℝ) ≤ 1 / 2 := by
     rw [div_le_iff₀ hsqrt]
     linarith
@@ -198,11 +199,8 @@ theorem exists_stage (A₀ : Set (List Bool)) (m₀ : ℕ) (hA₀ : ∀ w ∈ A�
     have hm := hHolds m
     have hfun : (fun c => decide (cellWord m c ∈ A)) = a := funext fun c => by
       have h1 := hA (cellWord m c) (by rw [hlen]; exact le_max_left _ _)
-      have h2 := cell_mem_cellOracle (cellWord_injective m) A₀ a c
-      by_cases hc : a c = true
-      · simp [h1.mpr (h2.mpr hc), hc]
-      · have : cellWord m c ∉ A := fun hm' => hc (h2.mp (h1.mp hm'))
-        simp [this, hc]
+      exact Bool.eq_iff_iff.2
+        (by simpa using h1.trans (cell_mem_cellOracle (cellWord_injective m) A₀ a c))
     have hxor : m ∈ xorMajorityLanguage A ↔ xorMajority (levelSize m) (levelSize m) a = true := by
       simp only [xorMajorityLanguage, Set.mem_ofPred_eq]
       rw [hfun]

@@ -7,7 +7,11 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityStage
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityCells
+public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityStage
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityUpperBound
 
 /-!
 # An oracle where `⊕P^{PP}` is not contained in `PP^{⊕P}`
@@ -38,6 +42,10 @@ of majorities (`Cslib.BitString.not_forall_xorMajority_iff_threshold`).
 
 ## Main results
 
+* `Cslib.Complexity.xorMajorityLanguage_mem_ParityPWithPPOracle`: the tally language of cells is in
+  `⊕P^{PP^A}` for every oracle `A`.
+* `Cslib.Complexity.exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle`: for some oracle
+  `A` the tally language is in `⊕P^{PP^A}` but not in `PP^{⊕P^A}`.
 * `Cslib.Complexity.exists_oracle_parityPWithPPOracle_not_subset`: some oracle `A` has
   `⊕P^{PP^A} ⊄ PP^{⊕P^A}`.
 
@@ -55,7 +63,7 @@ no relativized polynomial space combinators.
 ## References
 
 * [L. Fortnow, *Resolving the Open Oracle Questions of Worlds to Die Harder
-  For*][Fortnow2026Oracle], Problem 5.5
+  For*][Fortnow2026Oracle], Section 4 (Theorem 4.2)
 * [L. A. Hemaspaandra, A. Ramachandran, M. Zimand, *Worlds to Die
   For*][HemaspaandraRamachandranZimand1995]
 * [E. Chattopadhyay, P. Hatami, C. H. Lee, S. Lovett, A. Tal, E. Viola, *Exponential Correlation
@@ -78,11 +86,13 @@ time, with an oracle in `PP^A`. -/
 def ParityPWithPPOracle {α : Type} (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ B ∈ PPWithOracle A encBits, ParityPWithOracle B enc
 
+/-- Membership in `PP^{⊕P^A}`: a language is decided by majority with an oracle in `⊕P^A`. -/
 theorem mem_PPWithParityPOracle {α : Type} {A : Set (List Bool)} {enc : α ↪ List Bool}
     {L : Set α} :
     L ∈ PPWithParityPOracle A enc ↔ ∃ B ∈ ParityPWithOracle A encBits, L ∈ PPWithOracle B enc := by
   simp only [PPWithParityPOracle, Set.mem_iUnion, exists_prop]
 
+/-- Membership in `⊕P^{PP^A}`: a language is decided by parity with an oracle in `PP^A`. -/
 theorem mem_ParityPWithPPOracle {α : Type} {A : Set (List Bool)} {enc : α ↪ List Bool}
     {L : Set α} :
     L ∈ ParityPWithPPOracle A enc ↔ ∃ B ∈ PPWithOracle A encBits, L ∈ ParityPWithOracle B enc := by
@@ -94,7 +104,7 @@ theorem xorMajorityLanguage_mem_ParityPWithPPOracle (A : Set (List Bool)) :
   mem_ParityPWithPPOracle.2 (xorMajorityLanguage_mem_parityP_ppOracle A)
 
 /-- **Fortnow's oracle.** Some oracle `A` has a tally language in `⊕P^{PP^A}` that is not in
-`PP^{⊕P^A}` [Fortnow2026Oracle, Problem 5.5]. -/
+`PP^{⊕P^A}` [Fortnow2026Oracle, Theorem 4.2]. -/
 theorem exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle :
     ∃ A : Set (List Bool), xorMajorityLanguage A ∈ ParityPWithPPOracle A encUnary ∧
       xorMajorityLanguage A ∉ PPWithParityPOracle A encUnary := by
@@ -104,7 +114,8 @@ theorem exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle :
   obtain ⟨D, hD⟩ := exists_parityClaim_holds hL hB
   exact hA D hD
 
-/-- **`⊕P^{PP}` is not contained in `PP^{⊕P}` relative to some oracle.** -/
+/-- **`⊕P^{PP}` is not contained in `PP^{⊕P}` relative to some oracle**, for languages of unary
+encodings of numbers (tally languages). -/
 theorem exists_oracle_parityPWithPPOracle_not_subset :
     ∃ A : Set (List Bool), ¬ ParityPWithPPOracle A encUnary ⊆ PPWithParityPOracle A encUnary := by
   obtain ⟨A, hmem, hnot⟩ := exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle

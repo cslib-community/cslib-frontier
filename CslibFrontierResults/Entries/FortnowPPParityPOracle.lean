@@ -8,6 +8,8 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PPParityP
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityStage
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ParityUpperBound
 import CslibFrontier.Foundations.BooleanAnalysis.XorMajorityThreshold
 
 /-! # Collected results: an oracle where `⊕P^{PP}` is not contained in `PP^{⊕P}` -/
@@ -50,8 +52,8 @@ register_result "fortnow-pp-parityp-oracle" where
     verifier decides with one spare accepted certificate. The proof follows the paper: a PP \
     machine with a ⊕P oracle, run on one level, is a threshold of ZMod 2 polynomials in the \
     cells of degree at most (its clock) times (the clock of the ⊕P machine) \
-    (mem_lowDegree_accept_of_answers, mem_lowDegree_parityLanguage); a threshold of fewer than \
-    2^t such polynomials does not compute the xor of majorities of the blocks \
+    (mem_lowDegree_accept_of_answers, mem_lowDegree_parityLanguage); a threshold of 2^t such \
+    polynomials does not compute the xor of majorities of the blocks \
     (not_forall_xorMajority_iff_threshold, from the correlation bound of Chattopadhyay, \
     Hatami, Lee, Lovett, Tal and Viola already in the library), so some assignment of the \
     cells defeats the machine (exists_assignment_not_majority), and ParityClaim.exists_stage \
