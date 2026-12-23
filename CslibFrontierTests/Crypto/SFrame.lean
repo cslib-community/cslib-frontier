@@ -134,6 +134,31 @@ theorem rfc9605_c2_suite0003 :
     ctrHmacDecrypt 4 c2Key c2Nonce c2AAD c2CT_32 = some c2PT := by
   decide +kernel
 
+/-- RFC 9605 Section 4.5.1 tag byte-0 tamper rejection: mutating byte `0` of the truncated HMAC
+tag (offset `21`, immediately after the 21-byte inner ciphertext) is rejected across all three
+CTR+HMAC suites (`0x0001`, `0x0002`, `0x0003`). -/
+theorem rfc9605_c2_tag_byte0_tamper_rejected :
+    ctrHmacDecrypt 10 c2Key c2Nonce c2AAD (c2CT_80.set 21 0xf1) = none ∧
+    ctrHmacDecrypt 8 c2Key c2Nonce c2AAD (c2CT_64.set 21 0x6f) = none ∧
+    ctrHmacDecrypt 4 c2Key c2Nonce c2AAD (c2CT_32.set 21 0x08) = none := by
+  decide +kernel
+
+/-- Client check for `ctrHmacDecrypt_sound` and `ctrHmacDecrypt_eq_none_of_tag_ne`: accepting
+`c2CT_32` certifies its exact 4-byte tag (including byte `0`), and mutating tag byte `0` is
+rejected via `ctrHmacDecrypt_eq_none_of_tag_ne`. -/
+theorem rfc9605_ctrHmacDecrypt_sound_client :
+    (∃ expectedTag,
+      computeCtrHmacTag 4 (deriveCtrHmacSubkeys c2Key).2 c2Nonce c2AAD
+        (c2CT_32.take (c2CT_32.length - 4)) = some expectedTag ∧
+      c2CT_32.drop (c2CT_32.length - 4) = expectedTag) ∧
+    ctrHmacDecrypt 4 c2Key c2Nonce c2AAD (c2CT_32.set 21 0x08) = none := by
+  obtain ⟨-, -, -, -, expectedTag, htag, heq, -⟩ := ctrHmacDecrypt_sound rfc9605_c2_suite0003.2
+  have htake : (c2CT_32.set 21 0x08).take ((c2CT_32.set 21 0x08).length - 4) =
+      c2CT_32.take (c2CT_32.length - 4) := by decide
+  refine ⟨⟨expectedTag, htag, heq⟩, ctrHmacDecrypt_eq_none_of_tag_ne (htake ▸ htag) ?_⟩
+  rw [← heq]
+  decide
+
 /-! ## Appendix C.3: End-to-End SFrame Encryption/Decryption Vectors (RFC 9605) -/
 
 private def c3BaseKey : List Byte := byteRange 0x00 16
@@ -230,12 +255,16 @@ theorem rfc9605_c3_suite0002 :
       (fun k => if k == 0x123 then some c3BaseKey else none) c3Metadata c3CT0002 = some c3PT := by
   decide +kernel
 
-/-- RFC 9605 Appendix C.3 (`0x0003`, 32-bit tag): full end-to-end encryption and decryption. -/
+/-- RFC 9605 Appendix C.3 (`0x0003`, 32-bit tag): full end-to-end encryption, decryption, and
+byte-0 tag tamper rejection (offset `26` = 5-byte header + 21-byte inner ciphertext). -/
 theorem rfc9605_c3_suite0003 :
     sframeCtrHmacEncrypt .aes128CtrHmacSha256_32 c3BaseKey c3Header c3Metadata c3PT =
       some c3CT0003 ∧
     sframeCtrHmacDecrypt .aes128CtrHmacSha256_32
-      (fun k => if k == 0x123 then some c3BaseKey else none) c3Metadata c3CT0003 = some c3PT := by
+      (fun k => if k == 0x123 then some c3BaseKey else none) c3Metadata c3CT0003 = some c3PT ∧
+    sframeCtrHmacDecrypt .aes128CtrHmacSha256_32
+      (fun k => if k == 0x123 then some c3BaseKey else none) c3Metadata
+      (c3CT0003.set 26 0xaf) = none := by
   decide +kernel
 
 /-- RFC 9605 Appendix C.3 (`0x0004` and `0x0005`, GCM suites): exact HKDF-SHA-256 / HKDF-SHA-512
@@ -300,22 +329,22 @@ hypotheses are jointly satisfiable. -/
 theorem nonvacuity_muTruncTag_rfc9605_32 :
     Experiment.succProbability
         (muTruncTagGame witnessEtMScheme (ProbComp.uniform (BitVec 8)) witnessVerAdversary) ≤
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.extract
         (muTruncTagToExtract witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessVerAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.expand
         (muTruncTagToExpand witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessVerAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessEtMScheme.fullMac
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessEtMScheme.fullMac
         (muTruncTagToMAC witnessEtMScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 256)) j witnessVerAdversary)) +
       (1 : ℝ≥0) / (2 ^ 32 : ℝ≥0) := by
   have hAuthInj : ∀ s : BitVec 8,
-      Function.Injective fun ((ctr, aad, ct) : BitVec 8 × BitVec 8 × BitVec 8) =>
-        witnessEtMScheme.authInput (witnessEtMScheme.deriveNonce s ctr) aad ct := by
-    intro s ⟨c₁, a₁, t₁⟩ ⟨c₂, a₂, t₂⟩ h
+      Set.InjOn (fun ((ctr, aad, ct) : BitVec 8 × BitVec 8 × BitVec 8) =>
+        witnessEtMScheme.authInput (witnessEtMScheme.deriveNonce s ctr) aad ct) Set.univ := by
+    intro s ⟨c₁, a₁, t₁⟩ _ ⟨c₂, a₂, t₂⟩ _ h
     simp only [witnessEtMScheme, Prod.mk.injEq] at h
     have hc : c₁ = c₂ := by
       have h' := congrArg (s ^^^ ·) h.1
@@ -336,6 +365,7 @@ theorem nonvacuity_muTruncTag_rfc9605_32 :
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
       (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 256)) hV
+      (ProbOracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> simp) _)
 
 private def witnessNonceCipher :
     NonceCipher (BitVec 8) (BitVec 8) (BitVec 8) (BitVec 8) (BitVec 8) where
@@ -391,10 +421,10 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
           witnessCpaAdversary))
         (ProbComp.eval (sframeMuIndDollarIdeal witnessAeadScheme
           (fun _ => ProbComp.uniform (BitVec 8)) witnessCpaAdversary)) ≤
-      (∑ j : Fin 2, PRF.advantage witnessAeadScheme.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessAeadScheme.extract
         (sframeMuCpaToExtract witnessAeadScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j witnessCpaAdversary)) +
-      (∑ j : Fin 2, PRF.advantage witnessAeadScheme.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessAeadScheme.expand
         (sframeMuCpaToExpand witnessAeadScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8)) j
           witnessCpaAdversary)) +
@@ -410,8 +440,8 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
           (fun _ => true) (fun _ => true) (indDollarToAE witnessBaseAdversary)))
         (ProbComp.eval (NonceCipher.aeIdealExperiment (fun _ => ProbComp.uniform (BitVec 8))
           (fun _ => true) (fun _ => true) (indDollarToAE witnessBaseAdversary)))) := by
-  have hNonceInj : ∀ s : BitVec 8, Function.Injective (witnessAeadScheme.deriveNonce s) := by
-    intro s c₁ c₂ h
+  have hNonceInj : ∀ s : BitVec 8, Set.InjOn (witnessAeadScheme.deriveNonce s) Set.univ := by
+    intro s c₁ _ c₂ _ h
     have h' := congrArg (s ^^^ ·) h
     simpa only [witnessAeadScheme, ← BitVec.xor_assoc, BitVec.xor_self, BitVec.zero_xor] using h'
   refine ⟨witnessNonceCipher_correct, ?_, baseIndDollarAdv_eq_aeAdv _ _ _ _ _⟩
@@ -420,7 +450,8 @@ theorem nonvacuity_sframeMuIndDollar_and_ae :
     (by simp [witnessAeadScheme, PMF.map_id]) (by simp [witnessAeadScheme, PMF.map_id]) hNonceInj
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
-    (fun _ => ProbComp.uniform (BitVec 8)) witnessCpaAdversary
+    (fun _ => ProbComp.uniform (BitVec 8))
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
 
 /-- Concrete non-vacuity witness for `advantage_sframeRatchetFS_le` over 2 ratcheted epochs with
 post-compromise key disclosure. -/
@@ -430,10 +461,10 @@ theorem nonvacuity_sframeRatchetFS :
           (fun _ => witnessCpaAdversary)))
         (ProbComp.eval (sframeRatchetFSIdeal witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (fun _ => ProbComp.uniform (BitVec 8)) (fun _ => witnessCpaAdversary))) ≤
-      (∑ j : Fin 2, PRF.advantage witnessRatchetScheme.aead.extract
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessRatchetScheme.aead.extract
         (sframeRatchetToExtract witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) +
-      (∑ j : Fin 2, PRF.advantage witnessRatchetScheme.aead.expand
+      (∑ j : Fin 2, PRF.prfAdvantage (ProbComp.uniform (BitVec 8)) witnessRatchetScheme.aead.expand
         (sframeRatchetToExpand witnessRatchetScheme (ProbComp.uniform (BitVec 8))
           (ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) +
       (∑ j : Fin 2, baseIndDollarAdv witnessRatchetScheme.aead.baseAead
@@ -443,8 +474,8 @@ theorem nonvacuity_sframeRatchetFS :
           (ProbComp.uniform (BitVec 8)) (ProbComp.uniform (BitVec 8))
           (fun _ => ProbComp.uniform (BitVec 8)) j (fun _ => witnessCpaAdversary))) := by
   have hNonceInj :
-      ∀ s : BitVec 8, Function.Injective (witnessRatchetScheme.aead.deriveNonce s) := by
-    intro s c₁ c₂ h
+      ∀ s : BitVec 8, Set.InjOn (witnessRatchetScheme.aead.deriveNonce s) Set.univ := by
+    intro s c₁ _ c₂ _ h
     have h' := congrArg (s ^^^ ·) h
     simpa only [witnessRatchetScheme, witnessAeadScheme, ← BitVec.xor_assoc, BitVec.xor_self,
       BitVec.zero_xor] using h'
@@ -457,7 +488,8 @@ theorem nonvacuity_sframeRatchetFS :
     (by simp [witnessRatchetScheme, PMF.map_id]) hNonceInj
     (ProbComp.eval_uniform (BitVec 8)) (ProbComp.eval_uniform (BitVec 8))
     (ProbComp.eval_uniform (BitVec 8))
-    (fun _ => ProbComp.uniform (BitVec 8)) (fun _ => witnessCpaAdversary)
+    (fun _ => ProbComp.uniform (BitVec 8))
+    (fun _ => ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
 
 /-- Concrete non-vacuity witness for the KID-collision and RFC 9605 short-tag forgery
 counterexamples (`m = 128`, `τ ∈ {32, 64, 80}`). -/
