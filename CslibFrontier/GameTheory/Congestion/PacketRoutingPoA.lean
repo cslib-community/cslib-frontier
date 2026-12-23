@@ -7,7 +7,8 @@ Authors: Sebastian Senge
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Congestion.PacketRoutingTight
+public import CslibFrontier.GameTheory.Congestion.PacketRouting
+import CslibFrontier.GameTheory.Congestion.PacketRoutingTight
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.Fintype.Lattice
