@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
+import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
@@ -673,6 +674,7 @@ namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.UniformBridge
 
 open Cslib Cslib.Quantum Cslib.Complexity Finset Matrix
 open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open Cslib.Quantum.Parallelization.Internal (permUnitary unitaryEquiv_permUnitary_apply)
 open scoped Kronecker
 
 /-- A `0`-exchange uniform verifier with `n + 1` private qubits, `0` message qubits, and empty
@@ -910,19 +912,6 @@ example :
   exact ⟨by simpa using messageCopyVerifier_acceptProb_of_gate 1 false (unitaryEquiv_one _), hact,
     hval, (qipValue_channel_eq_unitary _).trans hval⟩
 
-/-- The permutation unitary `|x⟩ ↦ |σ x⟩`. -/
-private noncomputable def permU {ι : Type*} [Fintype ι] [DecidableEq ι] (σ : Equiv.Perm ι) :
-    unitaryGroup ι ℂ :=
-  ⟨σ⁻¹.permMatrix ℂ, by
-    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix, ← permMatrix_mul,
-      inv_mul_cancel, permMatrix_one]⟩
-
-private theorem unitaryEquiv_permU_ket {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (σ : Equiv.Perm ι) (x : ι) : unitaryEquiv (permU σ) (ket x) = ket (σ x) := by
-  ext y
-  simp only [unitaryEquiv_apply, permU, permMatrix_mulVec, Function.comp_apply, ket_apply]
-  exact if_congr Equiv.Perm.inv_eq_iff_eq rfl rfl
-
 /-- Controlled bit flip on `(Fin 1 → Bool) × Fin 3`: flips the message qubit iff the private
 `Fin 3` register is `1`. -/
 private def ctrlFlip :
@@ -931,20 +920,22 @@ private def ctrlFlip :
     fun x => Prod.ext (funext fun i => by simp) rfl
 
 /-- The `Fin 3`-register unitary prover with private basis state `p0 = q` and controlled turn
-`permU ctrlFlip` is accepted with probability `1` iff `q = 1`, and the non-power-of-two register
-with `p0 = 1` is simulated by a `2`-qubit strategy (`3 ≤ 2 ^ 2`). -/
+`permUnitary ctrlFlip` is accepted with probability `1` iff `q = 1`, and the non-power-of-two
+register with `p0 = 1` is simulated by a `2`-qubit strategy (`3 ≤ 2 ^ 2`). -/
 example :
     (∀ q : Fin 3, (UnitaryProver.mk (V := messageCopyVerifier.toQIPVerifier []) q
-      (ket (fun _ => false, q)) (norm_ket _) fun _ => permU ctrlFlip).acceptProb =
+      (ket (fun _ => false, q)) (norm_ket _) fun _ => permUnitary ctrlFlip).acceptProb =
         if q = 1 then 1 else 0) ∧
     ∃ strategy : messageCopyVerifier.Strategy 0 2,
       messageCopyVerifier.acceptProb [] strategy = 1 := by
   let P (q : Fin 3) : UnitaryProver (messageCopyVerifier.toQIPVerifier []) (Fin 3) :=
-    ⟨q, ket (fun _ => false, q), norm_ket _, fun _ => permU ctrlFlip⟩
+    ⟨q, ket (fun _ => false, q), norm_ket _, fun _ => permUnitary ctrlFlip⟩
   have hP (q : Fin 3) : (P q).acceptProb = if q = 1 then 1 else 0 := by
-    have hW : unitaryEquiv (permU ctrlFlip) (ket (fun _ => false, q)) =
-        ket (fun _ => decide (q = 1), q) :=
-      (unitaryEquiv_permU_ket _ _).trans (congrArg ket (by simp [ctrlFlip]))
+    have hW : unitaryEquiv (permUnitary ctrlFlip) (ket (fun _ => false, q)) =
+        ket (fun _ => decide (q = 1), q) := by
+      ext y
+      rw [unitaryEquiv_permUnitary_apply, ket_apply, ket_apply]
+      exact if_congr (ctrlFlip.symm_apply_eq.trans (by simp [ctrlFlip])) rfl rfl
     rw [UnitaryProver.acceptProb, messageCopyVerifier_finalState (P q) _ (fun _ => rfl) hW,
       acceptProbVec_ket_bit]
     simp

@@ -221,28 +221,22 @@ private theorem rangeComplEquiv_symm_of_not_mem {ι κ : Type*} (f : ι ↪ κ)
 private noncomputable def embedUnitary {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (f : ι ↪ κ) (U : unitaryGroup ι ℂ) : unitaryGroup κ ℂ :=
   open scoped Classical in
-  reindexUnitary (rangeComplEquiv f)
-    ⟨Matrix.fromBlocks (U : Matrix ι ι ℂ) 0 0 1, by
-      rw [mem_unitaryGroup_iff', star_eq_conjTranspose]
-      have hU : (U : Matrix ι ι ℂ)ᴴ * (U : Matrix ι ι ℂ) = 1 :=
-        mem_unitaryGroup_iff'.mp U.property
-      simp only [fromBlocks_conjTranspose, conjTranspose_zero, conjTranspose_one,
-        fromBlocks_multiply, hU, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add,
-        Matrix.one_mul, fromBlocks_one]⟩
+  embedBlockUnitary (rangeComplEquiv f) U
 
 private theorem embedUnitary_apply_emb {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (f : ι ↪ κ) (U : unitaryGroup ι ℂ) (i j : ι) :
     (embedUnitary f U : Matrix κ κ ℂ) (f i) (f j) = (U : Matrix ι ι ℂ) i j := by
   classical
-  simp [embedUnitary, reindexUnitary_coe, rangeComplEquiv_symm_apply]
+  rw [embedUnitary, embedBlockUnitary_coe]
+  simp [rangeComplEquiv_symm_apply]
 
 private theorem embedUnitary_apply_not_mem_left {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (f : ι ↪ κ) (U : unitaryGroup ι ℂ)
     {y : κ} (hy : y ∉ Set.range f) (j : ι) :
     (embedUnitary f U : Matrix κ κ ℂ) y (f j) = 0 := by
   classical
-  simp [embedUnitary, reindexUnitary_coe, rangeComplEquiv_symm_apply,
-    rangeComplEquiv_symm_of_not_mem f hy]
+  rw [embedUnitary, embedBlockUnitary_coe]
+  simp [rangeComplEquiv_symm_apply, rangeComplEquiv_symm_of_not_mem f hy]
 
 /-- Zero-pad a vector along an embedding on the second coordinate. -/
 private noncomputable def extendVec {α PReg PReg' : Type*} (e : PReg ↪ PReg')
@@ -259,20 +253,14 @@ private theorem extendVec_apply_not_mem {α PReg PReg' : Type*} (e : PReg ↪ PR
     (extendVec e ψ).ofLp (x, q) = 0 :=
   Function.extend_apply' (fun a => ψ.ofLp (x, a)) (fun _ => 0) q hq
 
-private theorem sum_extend_range {PReg PReg' R : Type*} [Fintype PReg] [Fintype PReg']
-    [AddCommMonoid R] (e : PReg ↪ PReg') (g : PReg' → R) (hg : ∀ q ∉ Set.range e, g q = 0) :
-    ∑ q : PReg', g q = ∑ a : PReg, g (e a) := by
-  rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.map e)) fun q _ hq =>
-      hg q fun ⟨a, ha⟩ => hq (Finset.mem_map.mpr ⟨a, mem_univ a, ha⟩),
-    Finset.sum_map]
-
 private theorem norm_extendVec {α PReg PReg' : Type*} [Fintype α] [Fintype PReg] [Fintype PReg']
     (e : PReg ↪ PReg') (ψ : EuclideanSpace ℂ (α × PReg)) : ‖extendVec e ψ‖ = ‖ψ‖ := by
   have hsq : ‖extendVec e ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
     rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
       Fintype.sum_prod_type, Fintype.sum_prod_type]
     refine sum_congr rfl fun x _ => ?_
-    rw [sum_extend_range e _ fun q hq => by simp [extendVec_apply_not_mem e ψ x hq]]
+    rw [← Fintype.sum_of_injective e e.injective _ _ (h := fun _ => rfl) fun q hq => by
+      simp [extendVec_apply_not_mem e ψ x hq]]
     exact sum_congr rfl fun a _ => by simp [extendVec_apply_emb]
   exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
 
@@ -299,8 +287,9 @@ private theorem unitaryRight_embedUnitary_extendVec (e : PReg ↪ PReg')
       extendVec e (unitaryEquiv (unitaryRight (ι := VReg) U) ψ) := by
   let f : MReg × PReg ↪ MReg × PReg' := Function.Embedding.prodMap (.refl MReg) e
   ext ⟨⟨v, m₁⟩, q⟩
-  rw [unitaryRight_ofLp, mulVec, dotProduct, sum_extend_range f _ fun k hk => by
-    rw [extendVec_apply_not_mem e ψ _ fun ⟨a, ha⟩ => hk ⟨(k.1, a), Prod.ext rfl ha⟩, mul_zero]]
+  rw [unitaryRight_ofLp, mulVec, dotProduct,
+    ← Fintype.sum_of_injective f f.injective _ _ (h := fun _ => rfl) fun k hk => by
+      rw [extendVec_apply_not_mem e ψ _ fun ⟨a, ha⟩ => hk ⟨(k.1, a), Prod.ext rfl ha⟩, mul_zero]]
   by_cases hq : q ∈ Set.range e
   · obtain ⟨a, rfl⟩ := hq
     rw [extendVec_apply_emb, unitaryRight_ofLp, mulVec, dotProduct]
@@ -356,7 +345,8 @@ private theorem acceptProb_embedUnitaryProver {V : QIPVerifier m VReg MReg}
   conv_lhs => rw [Fintype.sum_prod_type]
   conv_rhs => rw [Fintype.sum_prod_type]
   refine sum_congr rfl fun vm _ => ?_
-  rw [sum_extend_range (R := ℝ) e _ fun q hq => by simp [extendVec_apply_not_mem e _ vm hq]]
+  rw [← Fintype.sum_of_injective (M := ℝ) e e.injective _ _ (h := fun _ => rfl) fun q hq => by
+    simp [extendVec_apply_not_mem e _ vm hq]]
   exact sum_congr rfl fun a _ => by simp [extendVec_apply_emb]
 
 end EmbedUnitaryProver
