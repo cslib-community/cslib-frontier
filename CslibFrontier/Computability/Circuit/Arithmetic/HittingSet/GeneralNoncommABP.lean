@@ -25,8 +25,8 @@ computable generator `genNoncommABPHittingSet n d W` hit, over a field of charac
 every nonzero polynomial computed by a homogeneous layered non-commutative ABP of degree `d` and
 width at most `W` (`exists_mem_noncommABPHittingSet_lift_ne_zero`,
 `exists_mem_genNoncommABPHittingSet_lift_ne_zero`). This file shows that the same tuples, with no
-new generator, also hit every polynomial `f` that has a nonzero coefficient at a word of length at
-most `d` and whose Nisan matrices `M_{i,j}(f)` with `i + j ≤ d` have rank at most `W`
+new generator, also hit every polynomial `f` that has a nonzero coefficient at a word `w` of
+length at most `d` and whose Nisan matrices `M_{i,j}(f)` with `i + j = |w|` have rank at most `W`
 (`exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le`). Such polynomials need not be
 homogeneous. In particular:
 
@@ -47,8 +47,8 @@ entry `(i, j)` of the image of a polynomial only if `j = i + |w|` (`lift_apply_e
 be a word of length `k ≤ d` with nonzero coefficient in `f`, and `g` the homogeneous component of
 degree `k` of `f`.
 
-* If `k = 0`, the entry `(0, 0)` of the image of `f` at every tuple is the constant term of `f`
-  (`exists_mem_noncommABPHittingSet_lift_ne_zero_of_coeff_one`).
+* If `k = 0`, every diagonal entry of the image of `f` at `superdiagPoint a` is the constant term
+  of `f` (`lift_superdiagPoint_apply_self`, with `noncommABPHittingSet_nonempty`).
 * If `k ≥ 1`, then `n ≥ 1`, and the variable `x₀` is sent to the matrix with `1` on the
   superdiagonal, as `a i ^ 0 = 1`. Hence `G = x₀ ^ (d - k) * g` is sent to a matrix whose entry
   `(0, d)` is the entry `(d - k, d)` of the image of `g`, which is that of `f`. The polynomial `G`
@@ -87,11 +87,6 @@ constant in the exponent of the running time.
   non-commutative formulas.
 * `Cslib.Circuits.Arithmetic.exists_computableInO_genNoncommABPHittingSet_sub_one`: the running
   time of the generator for general ABPs with `s` vertices.
-* `Cslib.Circuits.Arithmetic.rank_nisanMatrix_ι_pow_mul_le`: the Nisan ranks of `x ^ m * g` are
-  bounded by those of `g`, or by `1`.
-* `Cslib.Circuits.Arithmetic.noncommABPHittingSet_nonempty`,
-  `Cslib.Circuits.Arithmetic.exists_mem_noncommABPHittingSet_lift_ne_zero_of_coeff_one`: over any
-  field, the set is nonempty and hits every polynomial with a nonzero constant term.
 
 ## References
 
@@ -105,58 +100,9 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open FreeAlgebra Cslib.BranchingPrograms
+open FreeAlgebra Cslib.ForMathlib.FreeAlgebra Cslib.BranchingPrograms
 
 variable {F : Type*} [Field F] {n : ℕ}
-
-/-! ### Homogeneous components -/
-
-/-- The words satisfying `p`, with their coefficients. -/
-private noncomputable def wordFilter (p : FreeMonoid (Fin n) → Prop) [DecidablePred p] :
-    FreeAlgebra F (Fin n) →ₗ[F] FreeAlgebra F (Fin n) :=
-  (basisFreeMonoid F (Fin n)).constr F fun w =>
-    if p w then basisFreeMonoid F (Fin n) w else 0
-
-private theorem coeff_wordFilter (p : FreeMonoid (Fin n) → Prop) [DecidablePred p]
-    (w : FreeMonoid (Fin n)) (f : FreeAlgebra F (Fin n)) :
-    coeff w (wordFilter p f) = if p w then coeff w f else 0 := by
-  have hb (v : FreeMonoid (Fin n)) : coeff w (wordFilter p (basisFreeMonoid F (Fin n) v)) =
-      if p w then coeff w (basisFreeMonoid F (Fin n) v) else 0 := by
-    rw [wordFilter, Module.Basis.constr_basis, basisFreeMonoid_apply]
-    by_cases hv : p v <;> by_cases hw : p w
-    · simp [hv, hw]
-    · simp [hv, hw, coeff_lift_ι, Finsupp.single_eq_of_ne fun h : w = v => hw (h ▸ hv)]
-    · simp [hv, hw, coeff_lift_ι, Finsupp.single_eq_of_ne fun h : w = v => hv (h ▸ hw)]
-    · simp [hv, hw]
-  by_cases hw : p w
-  · simpa [hw] using DFunLike.congr_fun ((basisFreeMonoid F (Fin n)).ext
-      (f₁ := coeff w ∘ₗ wordFilter p) (f₂ := coeff w) fun v => by simpa [hw] using hb v) f
-  · simpa [hw] using DFunLike.congr_fun ((basisFreeMonoid F (Fin n)).ext
-      (f₁ := coeff w ∘ₗ wordFilter p) (f₂ := 0) fun v => by simpa [hw] using hb v) f
-
-/-- The homogeneous component of degree `k`: the words of length `k`, with their coefficients. -/
-private noncomputable abbrev homComponent (k : ℕ) :
-    FreeAlgebra F (Fin n) →ₗ[F] FreeAlgebra F (Fin n) :=
-  wordFilter fun w => w.toList.length = k
-
-private theorem coeff_homComponent (k : ℕ) (w : FreeMonoid (Fin n)) (f : FreeAlgebra F (Fin n)) :
-    coeff w (homComponent k f) = if w.toList.length = k then coeff w f else 0 :=
-  coeff_wordFilter _ w f
-
-private theorem isHomogeneous_homComponent (k : ℕ) (f : FreeAlgebra F (Fin n)) :
-    (homComponent k f).IsHomogeneous k := fun w hw =>
-  by_contra fun h => hw (by rw [coeff_homComponent, ite_eq_right h])
-
-private theorem isHomogeneous_ι_pow {X : Type*} (x : X) (m : ℕ) :
-    (ι F x ^ m).IsHomogeneous m := by
-  induction m with
-  | zero => simpa using isHomogeneous_one
-  | succ m ih => simpa [pow_succ] using ih.mul (isHomogeneous_ι x)
-
-private theorem coeff_of_pow_ι_pow {X : Type*} (x : X) (m : ℕ) :
-    coeff (FreeMonoid.of x ^ m) (ι F x ^ m) = 1 := by
-  rw [show ι F x ^ m = FreeMonoid.lift (ι F) (FreeMonoid.of x ^ m) by
-    rw [map_pow, FreeMonoid.lift_eval_of], coeff_lift_ι, Finsupp.single_eq_same]
 
 /-! ### Entries of the images under superdiagonal tuples -/
 
@@ -197,7 +143,7 @@ private theorem lift_apply_eq_zero {d : ℕ} {M : Fin n → Matrix (Fin (d + 1))
   have hΦ : Matrix.entryLinearMap F F i j ∘ₗ (lift F M).toLinearMap ∘ₗ wordFilter p = 0 :=
     (basisFreeMonoid F (Fin n)).ext fun w => by
       simp only [LinearMap.comp_apply]
-      rw [wordFilter, Module.Basis.constr_basis]
+      rw [wordFilter_basisFreeMonoid]
       by_cases hw : p w
       · simp [hw, basisFreeMonoid_apply, lift_lift_ι_apply_eq_zero hM w (i := i) (j := j) hw]
       · simp [hw]
@@ -226,72 +172,7 @@ private theorem superdiagPoint_pow_apply {d : ℕ} (a : Fin d → F) (hn : 0 < n
     · rw [Finset.sum_eq_zero fun l _ => ite_eq_right fun h => absurd l.isLt (by omega),
         ite_eq_right (by omega)]
 
-/-! ### Nisan ranks of `x ^ m * g` -/
-
-/-- **Nisan ranks of `x ^ m * g`.** If every Nisan matrix `M_{i',j'}(g)` with `i' + j' = k` has
-rank at most `W ≥ 1`, then so does every Nisan matrix `M_{i,j}(x ^ m * g)` with `i + j = m + k`:
-each of its rows is a multiple of a row of `M_{i - m, j}(g)` (for `i > m`) or of one fixed row
-(for `i ≤ m`). -/
-theorem rank_nisanMatrix_ι_pow_mul_le {g : FreeAlgebra F (Fin n)} {k m W : ℕ} (hW : 1 ≤ W)
-    (hr : ∀ i j, i + j = k → (nisanMatrix i j g).rank ≤ W) (x : Fin n) {i j : ℕ}
-    (hij : i + j = m + k) : (nisanMatrix i j (ι F x ^ m * g)).rank ≤ W := by
-  rw [← Matrix.finrank_span_range_row]
-  rcases le_or_gt i m with him | hmi
-  · let e : (Fin j → Fin n) → F := fun v => coeff (FreeMonoid.ofFn v) (ι F x ^ (m - i) * g)
-    refine (Submodule.finrank_mono (t := F ∙ e) (Submodule.span_le.2 ?_)).trans
-      ((finrank_span_le_card ({e} : Set _)).trans (by simpa using hW))
-    rintro _ ⟨u, rfl⟩
-    have hrow : (nisanMatrix i j (ι F x ^ m * g)).row u =
-        coeff (FreeMonoid.ofFn u) (ι F x ^ i) • e := by
-      funext v
-      rw [Matrix.row_apply, nisanMatrix_apply, Pi.smul_apply, smul_eq_mul,
-        show ι F x ^ m = ι F x ^ i * ι F x ^ (m - i) by rw [← pow_add, Nat.add_sub_cancel' him],
-        mul_assoc, coeff_mul_mul_of_isHomogeneous _ _ _
-          (by simpa using isHomogeneous_ι_pow (F := F) x i)]
-    rw [hrow]
-    exact Submodule.smul_mem _ _ (Submodule.mem_span_singleton_self e)
-  · refine (Submodule.finrank_mono (Submodule.span_le.2 ?_)).trans
-      ((Matrix.finrank_span_range_row _).trans_le (hr (i - m) j (by omega)))
-    rintro _ ⟨u, rfl⟩
-    obtain ⟨u₂, hu₂⟩ := FreeMonoid.exists_ofFn_eq (k := i - m)
-      (FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.drop m)) (by simp)
-    obtain ⟨w₁, hu, hw₁⟩ : ∃ w₁, FreeMonoid.ofFn u = w₁ * FreeMonoid.ofFn u₂ ∧
-        w₁.toList.length = m :=
-      ⟨FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.take m), by
-        rw [hu₂, ← FreeMonoid.ofList_append, List.take_append_drop, FreeMonoid.ofList_toList],
-        by simpa using hmi.le⟩
-    have hrow : (nisanMatrix i j (ι F x ^ m * g)).row u =
-        coeff w₁ (ι F x ^ m) • (nisanMatrix (i - m) j g).row u₂ := by
-      funext v
-      simp only [Pi.smul_apply, Matrix.row_apply, nisanMatrix_apply, smul_eq_mul]
-      rw [hu, mul_assoc, coeff_mul_mul_of_isHomogeneous _ _ _
-        ((congrArg (IsHomogeneous (ι F x ^ m)) hw₁).mpr (isHomogeneous_ι_pow x m))]
-    rw [hrow]
-    exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨u₂, rfl⟩)
-
 /-! ### The hitting theorem for general polynomials -/
-
-/-- The tuples of `noncommABPHittingSet F n d W` form a nonempty set. -/
-theorem noncommABPHittingSet_nonempty (n d W : ℕ) :
-    (noncommABPHittingSet F n d W).Nonempty := by
-  obtain ⟨v, hv⟩ : (roabpHittingSet F d W (n - 1)).Nonempty :=
-    ⟨_, mem_roabpHittingSet.2 ⟨[], by simp, by simp, 0, Nat.succ_pos _, rfl⟩⟩
-  exact ⟨_, mem_noncommABPHittingSet.2 ⟨v, hv, rfl⟩⟩
-
-/-- **Nonzero constant terms.** Over any field, every tuple of `noncommABPHittingSet F n d W`
-sends a polynomial `f` to a matrix whose entry `(0, 0)` is the constant term of `f`, so a
-polynomial with a nonzero constant term is sent to a nonzero matrix by some tuple. -/
-theorem exists_mem_noncommABPHittingSet_lift_ne_zero_of_coeff_one {d W : ℕ}
-    {f : FreeAlgebra F (Fin n)} (hf : coeff 1 f ≠ 0) :
-    ∃ P ∈ noncommABPHittingSet F n d W, lift F P f ≠ 0 := by
-  obtain ⟨P, hP⟩ := noncommABPHittingSet_nonempty (F := F) n d W
-  obtain ⟨a, -, rfl⟩ := mem_noncommABPHittingSet.1 hP
-  refine ⟨_, hP, fun h => hf ?_⟩
-  have h0 := lift_apply_eq_zero (superdiagPoint_ne_zero a)
-    (f := f - algebraMap F _ (coeff 1 f)) (i := 0) (j := 0) fun v hv hv0 => hv ?_
-  · simpa [h, Matrix.algebraMap_matrix_apply] using h0
-  · obtain rfl : v = 1 := FreeMonoid.ext (List.length_eq_zero_iff.1 (by simpa using hv0))
-    simp [coeff_algebraMap]
 
 /-- The degree-`k` case for `1 ≤ k ≤ d`: if the tuple `superdiagPoint a` sends
 `x₀ ^ (d - k) * g` to a nonzero matrix, where `g` is homogeneous of degree `k` and has the
@@ -327,21 +208,22 @@ private theorem lift_ne_zero_of_lift_pow_mul_ne_zero {d k : ℕ} (hkd : k ≤ d)
   · exact lift_apply_eq_zero (superdiagPoint_ne_zero a) fun v hv => by rwa [hG v hv]
 
 /-- **Matrix hitting sets for polynomials of bounded Nisan rank.** Over a field of characteristic
-zero, let `f` have a nonzero coefficient at a word of length at most `d`, and let every Nisan
-matrix `M_{i,j}(f)` with `i + j ≤ d` have rank at most `W`. Then some tuple of
+zero, let `w` be a word of length at most `d` with nonzero coefficient in `f`, and let every Nisan
+matrix `M_{i,j}(f)` with `i + j = |w|` have rank at most `W`. Then some tuple of
 `noncommABPHittingSet F n d W` sends `f` to a nonzero matrix. -/
 theorem exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le [CharZero F] {d W : ℕ}
-    {f : FreeAlgebra F (Fin n)}
-    (hf : ∃ w : FreeMonoid (Fin n), coeff w f ≠ 0 ∧ w.toList.length ≤ d)
-    (hW : ∀ i j, i + j ≤ d → (nisanMatrix i j f).rank ≤ W) :
+    {f : FreeAlgebra F (Fin n)} (w : FreeMonoid (Fin n)) (hw : coeff w f ≠ 0)
+    (hwd : w.toList.length ≤ d)
+    (hW : ∀ i j, i + j = w.toList.length → (nisanMatrix i j f).rank ≤ W) :
     ∃ P ∈ noncommABPHittingSet F n d W, lift F P f ≠ 0 := by
-  obtain ⟨w, hw, hwd⟩ := hf
   rcases Nat.eq_zero_or_pos w.toList.length with hk0 | hk0
   · obtain rfl : w = 1 := FreeMonoid.ext (List.length_eq_zero_iff.1 hk0)
-    exact exists_mem_noncommABPHittingSet_lift_ne_zero_of_coeff_one hw
+    obtain ⟨P, hP⟩ := noncommABPHittingSet_nonempty (F := F) n d W
+    obtain ⟨a, -, rfl⟩ := mem_noncommABPHittingSet.1 hP
+    exact ⟨_, hP, fun h => hw (by simpa [h] using (lift_superdiagPoint_apply_self a f 0).symm)⟩
   have hn : 0 < n := (List.exists_mem_of_length_pos hk0).elim fun x _ => x.pos
   set k := w.toList.length
-  set g := homComponent k f
+  set g := homComponent (R := F) k f
   have hg : g.IsHomogeneous k := isHomogeneous_homComponent k f
   have hgw : coeff w g = coeff w f := by rw [coeff_homComponent, ite_eq_left rfl]
   have hfg (i j : ℕ) (hij : i + j = k) : nisanMatrix i j g = nisanMatrix i j f := by
@@ -352,19 +234,20 @@ theorem exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le [CharZero F] {d 
     simpa [Nat.sub_add_cancel hwd] using (isHomogeneous_ι_pow (⟨0, hn⟩ : Fin n) (d - k)).mul hg
   have hG0 : G ≠ 0 := fun h0 => hw (by
     have h1 := congrArg (coeff (FreeMonoid.of (⟨0, hn⟩ : Fin n) ^ (d - k) * w)) h0
-    rwa [coeff_mul_mul_of_isHomogeneous _ _ _ ?_, coeff_of_pow_ι_pow, one_mul, hgw,
-      map_zero] at h1
-    have := isHomogeneous_ι_pow (F := F) (⟨0, hn⟩ : Fin n) (d - k)
-      (FreeMonoid.of (⟨0, hn⟩ : Fin n) ^ (d - k)) (by simp [coeff_of_pow_ι_pow])
-    rw [this]
-    exact isHomogeneous_ι_pow _ _)
+    rwa [coeff_mul_mul_of_isHomogeneous _ _ _ (by
+      simpa using isHomogeneous_ι_pow (R := F) (⟨0, hn⟩ : Fin n) (d - k)),
+      coeff_of_pow_ι_pow, one_mul, hgw, map_zero] at h1)
   have hW1 : 1 ≤ W := (one_le_rank_nisanMatrix (k := 0) (m := k) (by simpa using hg)
     (fun h0 => hw (by rw [← hgw, h0, map_zero]))).trans
-      ((hfg 0 k (Nat.zero_add k)).symm ▸ hW 0 k (by omega))
+      ((hfg 0 k (Nat.zero_add k)).symm ▸ hW 0 k (Nat.zero_add k))
   obtain ⟨A, hA, hAw⟩ := NoncommABP.exists_width_eq_rank hG hG0 (by omega)
-  obtain ⟨P, hP, hne⟩ := exists_mem_noncommABPHittingSet_lift_ne_zero A (W := W)
-    (fun i hi => (hAw i (d - i) (by omega)).trans_le (rank_nisanMatrix_ι_pow_mul_le hW1
-      (fun i j hij => (hfg i j hij).symm ▸ hW i j (by omega)) _ (by omega))) (hA ▸ hG0)
+  obtain ⟨P, hP, hne⟩ := exists_mem_noncommABPHittingSet_lift_ne_zero A (W := W) (fun i hi => by
+    refine (hAw i (d - i) (by omega)).trans_le
+      ((rank_nisanMatrix_ι_pow_mul_le (⟨0, hn⟩ : Fin n) (d - k) i (d - i) g).trans ?_)
+    split_ifs with him
+    · exact hW1
+    · rw [hfg (i - (d - k)) (d - i) (by omega)]
+      exact hW (i - (d - k)) (d - i) (by omega)) (hA ▸ hG0)
   rw [hA] at hne
   obtain ⟨a, -, rfl⟩ := mem_noncommABPHittingSet.1 hP
   exact ⟨_, hP, lift_ne_zero_of_lift_pow_mul_ne_zero hwd hn a
@@ -373,36 +256,15 @@ theorem exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le [CharZero F] {d 
 /-- The same for the generator: some tuple emitted by `genNoncommABPHittingSet n d W` sends `f`
 to a nonzero matrix. -/
 theorem exists_mem_genNoncommABPHittingSet_lift_ne_zero_of_rank_le [CharZero F] {d W : ℕ}
-    {f : FreeAlgebra F (Fin n)}
-    (hf : ∃ w : FreeMonoid (Fin n), coeff w f ≠ 0 ∧ w.toList.length ≤ d)
-    (hW : ∀ i j, i + j ≤ d → (nisanMatrix i j f).rank ≤ W) :
+    {f : FreeAlgebra F (Fin n)} (w : FreeMonoid (Fin n)) (hw : coeff w f ≠ 0)
+    (hwd : w.toList.length ≤ d)
+    (hW : ∀ i j, i + j = w.toList.length → (nisanMatrix i j f).rank ≤ W) :
     ∃ T ∈ genNoncommABPHittingSet n d W, lift F (tupleToMatrices F n d T) f ≠ 0 := by
-  obtain ⟨P, hP, hne⟩ := exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le hf hW
+  obtain ⟨P, hP, hne⟩ := exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le w hw hwd hW
   obtain ⟨T, hT, rfl⟩ := mem_noncommABPHittingSet_iff_exists_mem_genNoncommABPHittingSet.1 hP
   exact ⟨T, hT, hne⟩
 
 /-! ### Degree bounds -/
-
-/-- The words of a product are no longer than the sum of the longest words of the factors. -/
-private theorem length_le_of_coeff_mul_ne_zero {X : Type*} {a b : FreeAlgebra F X} {p q : ℕ}
-    (ha : ∀ w, coeff w a ≠ 0 → w.toList.length ≤ p)
-    (hb : ∀ w, coeff w b ≠ 0 → w.toList.length ≤ q) {w : FreeMonoid X}
-    (hw : coeff w (a * b) ≠ 0) : w.toList.length ≤ p + q := by
-  obtain ⟨i, hi, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero (coeff_mul w a b ▸ hw)
-  have h1 := ha _ (left_ne_zero_of_mul hne)
-  have h2 := hb _ (right_ne_zero_of_mul hne)
-  simp only [Finset.mem_range, List.length_take, List.length_drop] at hi h1 h2
-  omega
-
-private theorem eq_one_of_coeff_algebraMap_ne_zero {X : Type*} {c : F} {w : FreeMonoid X}
-    (hw : coeff w (algebraMap F (FreeAlgebra F X) c) ≠ 0) : w = 1 := by
-  by_contra h
-  exact hw (by rw [coeff_algebraMap, Finsupp.single_eq_of_ne h])
-
-private theorem eq_of_coeff_ι_ne_zero {X : Type*} {x : X} {w : FreeMonoid X}
-    (hw : coeff w (ι F x) ≠ 0) : w = FreeMonoid.of x := by
-  by_contra h
-  exact hw (by rw [coeff_ι, Finsupp.single_eq_of_ne h])
 
 /-- The words of an affine form have length at most `1`. -/
 private theorem length_le_of_coeff_value_ne_zero {X : Type*} [Fintype X]
@@ -486,9 +348,8 @@ theorem exists_mem_noncommABPHittingSet_lift_value_ne_zero [CharZero F] {s : ℕ
     (hP : P.value NoncommAffineForm.value ≠ 0) :
     ∃ M ∈ noncommABPHittingSet F n (s - 1) s, lift F M (P.value NoncommAffineForm.value) ≠ 0 := by
   obtain ⟨w, hw⟩ := exists_coeff_ne_zero hP
-  exact exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le
-    ⟨w, hw, (length_le_of_coeff_sums_ne_zero P P.source w hw).trans
-      (Nat.le_sub_one_of_lt P.source.isLt)⟩
+  exact exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le w hw
+    ((length_le_of_coeff_sums_ne_zero P P.source w hw).trans (Nat.le_sub_one_of_lt P.source.isLt))
     fun i j _ => P.rank_nisanMatrix_value_le i j
 
 /-- The same for the generator `genNoncommABPHittingSet n (s - 1) s`. -/
@@ -498,9 +359,8 @@ theorem exists_mem_genNoncommABPHittingSet_lift_value_ne_zero [CharZero F] {s : 
     ∃ T ∈ genNoncommABPHittingSet n (s - 1) s,
       lift F (tupleToMatrices F n (s - 1) T) (P.value NoncommAffineForm.value) ≠ 0 := by
   obtain ⟨w, hw⟩ := exists_coeff_ne_zero hP
-  exact exists_mem_genNoncommABPHittingSet_lift_ne_zero_of_rank_le
-    ⟨w, hw, (length_le_of_coeff_sums_ne_zero P P.source w hw).trans
-      (Nat.le_sub_one_of_lt P.source.isLt)⟩
+  exact exists_mem_genNoncommABPHittingSet_lift_ne_zero_of_rank_le w hw
+    ((length_le_of_coeff_sums_ne_zero P P.source w hw).trans (Nat.le_sub_one_of_lt P.source.isLt))
     fun i j _ => P.rank_nisanMatrix_value_le i j
 
 /-- **Matrix hitting sets for non-commutative formulas.** Over a field of characteristic zero, the
@@ -511,8 +371,8 @@ theorem exists_mem_noncommABPHittingSet_lift_noncommPolynomial_ne_zero [CharZero
     ∃ M ∈ noncommABPHittingSet F n φ.leafSize (2 * φ.leafCount),
       lift F M φ.noncommPolynomial ≠ 0 := by
   obtain ⟨w, hw⟩ := exists_coeff_ne_zero hφ
-  exact exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le
-    ⟨w, hw, length_le_leafSize_of_coeff_ne_zero φ w hw⟩
+  exact exists_mem_noncommABPHittingSet_lift_ne_zero_of_rank_le w hw
+    (length_le_leafSize_of_coeff_ne_zero φ w hw)
     fun i j _ => Formula.rank_nisanMatrix_le_two_mul_leafCount φ i j
 
 /-- The same for the generator `genNoncommABPHittingSet n ℓ' (2 * ℓ)`. -/
@@ -521,8 +381,8 @@ theorem exists_mem_genNoncommABPHittingSet_lift_noncommPolynomial_ne_zero [CharZ
     ∃ T ∈ genNoncommABPHittingSet n φ.leafSize (2 * φ.leafCount),
       lift F (tupleToMatrices F n φ.leafSize T) φ.noncommPolynomial ≠ 0 := by
   obtain ⟨w, hw⟩ := exists_coeff_ne_zero hφ
-  exact exists_mem_genNoncommABPHittingSet_lift_ne_zero_of_rank_le
-    ⟨w, hw, length_le_leafSize_of_coeff_ne_zero φ w hw⟩
+  exact exists_mem_genNoncommABPHittingSet_lift_ne_zero_of_rank_le w hw
+    (length_le_leafSize_of_coeff_ne_zero φ w hw)
     fun i j _ => Formula.rank_nisanMatrix_le_two_mul_leafCount φ i j
 
 /-! ### Native running time for general ABPs -/
