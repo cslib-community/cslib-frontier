@@ -40,18 +40,20 @@ register_result "vadhan2016-pmw" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check (not \
-    human review) by tholop-source-pmw on 2026-12-23 at commit \
-    1ce15c93d163a0ac51c0eb8ca123399402dc4bb4 against Vadhan2016 (August 9, 2016 tutorial \
-    manuscript PDF, SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; \
-    §4.2 Theorem 4.3 and Claim 4.4, printed pp. 29–32 / PDF pp. 30–33). Verified all opened \
-    definitions, all 7 primary theorems and 6 corollaries, all disclosed deviations (discrete \
-    Laplace/grid noise, Hoeffding KL drop 15/512 · α², explicit natural-log constants 34 and 41 \
-    under ε ≤ 8 · ln (1 / δ), [0, 1]-valued linear queries with online prefix-causality on fixed \
-    query sequences, and unmodeled runtime), Hardt–Rothblum (FOCS 2010, proceedings PDF not \
-    inspected directly) credited in prose only and excluded from sources, all 3 non-vacuous \
-    witnesses in CslibFrontierTests.Privacy.PrivateMultiplicativeWeights, standard axioms only, \
-    and manual/sources.md (#vadhan2016) (6-point check PASS; full 6-point report recorded in the \
-    creating PR for branch feat/vadhan-pmw-mwem)."
+    human review) by tholop-source-21343 on 2026-12-23 at commit \
+    b4a99606ab5c5f5c8c93cb99b9ebca68ab44d247 on PR #21343 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21343; see PR body and Round-2 reply \
+    comment) against Vadhan2016 (August 9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692; §4.2 Theorem 4.3 and \
+    Claim 4.4, printed pp. 29–32 / PDF pp. 30–33). Verified all 6 points of policy/statements.md, \
+    all opened definitions (including Probability.PMF.expect and expect_empiricalDist), all 7 \
+    primary theorems and 6 corollaries (with tightened Round-2 hypotheses), all 5 disclosed \
+    deviations (discrete Laplace/grid noise, Hoeffding KL drop 15/512 · α², explicit natural-log \
+    constants 34 and 41 under ε ≤ 8 · ln (1 / δ), [0, 1]-valued linear queries with online \
+    prefix-causality on fixed query sequences, and unmodeled runtime), Hardt–Rothblum (FOCS 2010, \
+    proceedings PDF not inspected directly) credited in prose only and excluded from sources, \
+    all 3 non-vacuous witnesses in CslibFrontierTests.Privacy.PrivateMultiplicativeWeights, \
+    standard axioms only, and manual/sources.md (#vadhan2016): SOURCE PASS."
   scope := "Private Multiplicative Weights (PMW) for releasing [0, 1]-valued linear/statistical \
     queries q : X → ℝ on finite nonempty domains X and datasets x : ι → X under HammingAdjacent \
     (originally Hardt–Rothblum, FOCS 2010, whose proceedings PDF was not inspected directly; \
