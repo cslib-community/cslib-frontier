@@ -5144,7 +5144,12 @@ The paper's machine guesses the block and asks one question; the formalization w
 The inclusion `⊕P^{PP^A} ⊆ PSPACE^A` of the same lemma, and the one of Section 4.1, are not formalized.
 [ParityWindow.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityWindow.lean) formalizes the window step of Lemmas 4.4 to 4.6 (pp. 20–21) for a verifier `Q` of the `⊕P` language and a clocked majority machine `M`: the number of random strings that `M` accepts is a threshold at half of `2^t` polynomials over `F_2`, one for each random string, each of degree at most `T * s`, where `T` bounds the clock of `M`; and by Lemma 4.5 and Theorem 4.1 for `F = F_2` (in the all-field form of the correlation entry) some assignment of a large enough window of cells defeats `M`.
 The paper bounds the number of polynomials by `2^(2t)` through the transcripts of `M` and states Lemma 4.5 for any threshold; here the polynomials are one for each random string and the cutoff is the strict majority `2^t / 2 + 1` of them.
-The staging of the windows over the levels, the diagonalization against all pairs `(M, Q)`, the construction of the oracle (Section 4.5) and Sections 1 to 3 and 5 to 9 are not formalized by these modules.
+[ParityStage.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityStage.lean) formalizes one stage of the construction of the oracle (Section 4.5, pp. 21–22).
+A `ParityClaim` is a pair of machines `(M, Q)` with certificate lengths that decide the tally language in `PP^B` for some `B` in `⊕P^A`, and `ParityClaim.exists_stage` extends an oracle that is fixed up to a length to one such that every oracle that agrees with it up to some longer length refutes the claim: it takes a level large enough for the window step and fills its cells with the assignment that the window step provides.
+The paper builds the oracle level by level; the formalization obtains it by choice from these stages, as in the diagonalization of Baker, Gill and Solovay (`exists_oracle_not_holds`), with the same cells and block sizes as in the earlier modules.
+[PPParityP.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/PPParityP.lean) defines `PP^{⊕P^A}` and `⊕P^{PP^A}` for an oracle `A` and proves the separation of Theorem 4.2: some oracle `A` has a tally language in `⊕P^{PP^A}` that is not in `PP^{⊕P^A}` (`exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle`, `exists_oracle_parityPWithPPOracle_not_subset`).
+The registry entry `fortnow-pp-parityp-oracle` records it, with review status `.recorded`.
+Not formalized by these modules: the inclusions `PP^{⊕P^A} ⊆ PSPACE^A` and `⊕P^{PP^A} ⊆ PSPACE^A` (Section 4.1 and Lemma 4.3), which turn the separation into the strict containment of `PP^{⊕P^A}` in `PSPACE^A`, the paper's own language (the cells are a variant, see above), and Sections 1 to 3 and 5 to 9.
 
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
@@ -6454,6 +6459,14 @@ Edith Hemaspaandra, Lane A. Hemaspaandra, Holger Spakowski and Osamu Watanabe.
 *43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 51:1–51:14, 2018 (bibliography key `HemaspaandraEtAl2018`). https://doi.org/10.4230/LIPIcs.MFCS.2018.51 ; full version arXiv:1711.01250v2 (April 23, 2018), https://arxiv.org/pdf/1711.01250v2 . Checked against arXiv:1711.01250v2 (title page and §§2 and 5) on 2026-11-29 UTC: Definition 2.6 (`r-LWPP`), Definition 2.8 (`C=P` via accepting path counts), Theorem 2.9 (`C=P` via `GapP` zero sets), Theorem 2.10 (`r-LWPP ⊆ coC=P` for arbitrary `r`), Definition 5.1 (`Exp-LWPP`), Theorem 5.2 (`coC=P = Exp-LWPP`, p. 12), and Corollary 5.3 (`NP ⊆ Exp-LWPP`, p. 12).
 Published MFCS 2018 pagination comes from `references.bib`.
 Cited by [CeqP/Robustness.lean](../CslibFrontier/Computability/Complexity/Classes/CeqP/Robustness.lean), which generalizes the binary-word classes to arbitrary injective encodings `enc : α ↪ List Bool` (recovering `Σ*` at `encBits`) with verifier-based `SharpP`/`GapP` functions, unary input length `(enc a).length`, and binary target index `1 ≤ i ≤ r (enc a).length` (requiring total `f : ℕ × ℕ → ℤ` to be nonzero at `i = 0` as well, which is equivalent because `0` is excluded from the accepted range).
+
+<a id="hemaspaandraramachandranzimand1995"></a>
+## hemaspaandraramachandranzimand1995
+
+Lane A. Hemaspaandra, Ajit Ramachandran and Marius Zimand.
+"Worlds to Die For."
+*ACM SIGACT News* 26(4), 5–15, 1995 (bibliography key `HemaspaandraRamachandranZimand1995`). https://doi.org/10.1145/219817.219822 . Bibliographic data from Crossref metadata (checked 2026-12-23) and the reference list of [Fortnow2026Oracle]; the article itself was not inspected in this pass.
+Cited by [PPParityP.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/PPParityP.lean) as the origin, through the survey *Worlds to Die Harder For*, of the question (Problem 5.5 of the survey) whose separation half is formalized there; the attribution is that of the preprint [Fortnow2026Oracle], which writes that Problems 5.1 to 5.7 of the survey come from this article.
 
 <a id="hendlershavityerushalmi2004"></a>
 ## hendlershavityerushalmi2004

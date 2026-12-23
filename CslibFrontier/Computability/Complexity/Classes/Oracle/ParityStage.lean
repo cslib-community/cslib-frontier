@@ -49,7 +49,7 @@ open Turing.MultiTapeTM Cslib.BitString Filter
 /-- **Locality of the count of `M`**: languages that agree on the words of length at most `s`
 give the same count of certificates, when `s` bounds the requests of `Q` to the oracle on the
 words that `M` asks about. -/
-theorem ppCount_congr_of_agree (M Q : ClockedOracleMachine) (r : Polynomial ℕ) (n t T s : ℕ)
+private theorem ppCount_congr_of_agree (M Q : ClockedOracleMachine) (r : Polynomial ℕ) (n t T s : ℕ)
     (hT : M.clock (2 * n + 1 + t) ≤ T) (hs : Q.clock (2 * T + 1 + r.eval T) ≤ s)
     {A A' : Set (List Bool)} (h : ∀ v : List Bool, v.length ≤ s → (v ∈ A ↔ v ∈ A')) :
     ppCount M (parityLanguage Q r A) n t = ppCount M (parityLanguage Q r A') n t := by
@@ -127,7 +127,7 @@ def reachQ (m : ℕ) : ℕ := D.Q.clock (2 * D.reachM m + 1 + D.r.eval (D.reachM
 
 /-- **The window is large enough eventually**: the bound of the window step holds for all large
 levels, since the clocks are polynomial and the number of cells in a block is exponential. -/
-theorem eventually_small : ∀ᶠ m in atTop,
+private theorem eventually_small : ∀ᶠ m in atTop,
     (2 : ℝ) ^ D.p.eval m *
       (4 * ((D.reachM m * D.reachQ m : ℕ) : ℝ) / √((levelSize m : ℕ) : ℝ)) ^ levelSize m < 1 := by
   have h1 : ∀ᶠ m in atTop, 64 * (D.reachM m * D.reachQ m) ^ 2 < 2 ^ m := by
