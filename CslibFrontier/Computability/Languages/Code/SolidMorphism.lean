@@ -30,10 +30,13 @@ a product of codewords is one of the factors (`IsSolid.exists_eq_take_of_flatten
 * `Cslib.Language.IsSolid.image`: the image of a solid code under a morphism that is injective
   on letters and maps the letters to a solid code is a solid code.
 * `Cslib.Language.forall_isSolid_image_iff`: Theorem 11.6 (second part), for every morphism.
-* `Cslib.Language.IsSolid.isPrefixFree_image_iff`, `…isSuffixFree_image_iff`,
-  `…isInfixFree_image_iff`, `…isUniquelyDecodable_image_iff`, `…isSolid_image_iff`: a morphism that
-  is injective on letters with a solid code of letter images preserves and reflects these code
-  properties.
+* `Cslib.Language.IsSolid.isInfixFree_image_iff`, `Cslib.Language.IsSolid.isSolid_image_iff`: a
+  morphism that is injective on letters with a solid code of letter images preserves and reflects
+  infix-freeness and solidity. The corresponding statements for unique decodability, prefix- and
+  suffix-freeness need weaker hypotheses
+  (`Cslib.Language.isUniquelyDecodable_image_languageHom_iff`,
+  `Cslib.Language.isPrefixFree_image_languageHom_iff`,
+  `Cslib.Language.isSuffixFree_image_languageHom_iff`).
 
 ## References
 
@@ -124,27 +127,6 @@ private theorem IsSolid.infix_of_apply_infix (hinj : Function.Injective fun a =>
     (⟨y, by rw [hdrop, _root_.Language.Hom.map_cons, List.append_assoc]⟩ : f (a :: u') <+: _)
   exact ⟨v.take i, w, by rw [List.append_assoc, hw, List.take_append_drop]⟩
 
-/-- Suffix reflection for a morphism that is injective on letters with a solid code of letter
-images. -/
-private theorem IsSolid.suffix_of_apply_suffix (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) {u v : List α} (h : f u <:+ f v) : u <:+ v := by
-  obtain ⟨x, hxv⟩ := h
-  rcases u with _ | ⟨a, u'⟩
-  · exact List.nil_suffix
-  obtain ⟨i, -, hdrop⟩ := hC.exists_eq_take_of_apply_eq (v := v) (a := a) (x := x)
-    (y := f u') (by rw [← hxv, _root_.Language.Hom.map_cons, List.append_assoc])
-  have hf : Function.Injective f :=
-    injective_languageHom_iff.mpr ⟨hinj, hC.isUniquelyDecodable⟩
-  rw [← _root_.Language.Hom.map_cons] at hdrop
-  exact ⟨v.take i, by rw [← hf hdrop, List.take_append_drop]⟩
-
-/-- The infix part of `IsSolid.image`. -/
-private theorem IsSolid.eq_of_infix_apply (hK : IsSolid K)
-    (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) {u v : List α} (hu : u ∈ K) (hv : v ∈ K)
-    (h : f u <:+: f v) : u = v :=
-  hK.2.1 _ hu _ hv (hC.infix_of_apply_infix hinj h)
-
 /-- The overlap part of `IsSolid.image`, when the first codeword of the second word fits in the
 overlap. -/
 private theorem IsSolid.not_overlap_apply_of_le (hK : IsSolid K)
@@ -222,7 +204,7 @@ theorem IsSolid.image (hK : IsSolid K) (hinj : Function.Injective fun a => f [a]
     rw [_root_.Language.Hom.map_cons, List.append_eq_nil_iff] at h
     exact hC.1 ⟨a, h.1⟩
   · rintro _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ h
-    rw [hK.eq_of_infix_apply hinj hC hu hv h]
+    rw [hK.2.1 _ hu _ hv (hC.infix_of_apply_infix hinj h)]
   · intro p s t hp hs ht ⟨u, hu, hpu⟩ ⟨v, hv, hsv⟩
     obtain ⟨b, v', rfl⟩ := List.exists_cons_of_ne_nil fun h => hK.1 (h ▸ hv)
     rcases le_or_gt (f [b]).length s.length with hle | hlt
@@ -231,56 +213,16 @@ theorem IsSolid.image (hK : IsSolid K) (hinj : Function.Injective fun a => f [a]
 
 /-! ### Code properties of images under a solid code of letter images -/
 
-/-- If a morphism `f` is injective and the relation `R` between images under `f` is the relation
-`R'` between preimages, then the `R`-freeness of `f '' K` is the `R'`-freeness of `K`. -/
-private theorem forall_image_iff (hf : Function.Injective f) {R : List β → List β → Prop}
-    {R' : List α → List α → Prop} (hR : ∀ x y, R (f x) (f y) ↔ R' x y) :
-    (∀ x ∈ f '' K, ∀ y ∈ f '' K, R x y → x = y) ↔ ∀ x ∈ K, ∀ y ∈ K, R' x y → x = y := by
-  constructor
-  · exact fun h x hx y hy hxy => hf (h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ ((hR x y).2 hxy))
-  · rintro h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
-    exact congrArg f (h x hx y hy ((hR x y).1 hxy))
-
-/-- A morphism that is injective on letters with a solid code of letter images preserves and
-reflects prefix-freeness. -/
-theorem IsSolid.isPrefixFree_image_iff (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) : IsPrefixFree (f '' K) ↔ IsPrefixFree K :=
-  forall_image_iff (injective_languageHom_iff.mpr ⟨hinj, hC.isUniquelyDecodable⟩) fun _ _ =>
-    ⟨hC.prefix_of_apply_prefix hinj, fun ⟨t, ht⟩ =>
-      ⟨f t, by rw [← _root_.Language.Hom.map_append, ht]⟩⟩
-
-/-- A morphism that is injective on letters with a solid code of letter images preserves and
-reflects suffix-freeness. -/
-theorem IsSolid.isSuffixFree_image_iff (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) : IsSuffixFree (f '' K) ↔ IsSuffixFree K :=
-  forall_image_iff (injective_languageHom_iff.mpr ⟨hinj, hC.isUniquelyDecodable⟩) fun _ _ =>
-    ⟨hC.suffix_of_apply_suffix hinj, fun ⟨t, ht⟩ =>
-      ⟨f t, by rw [← _root_.Language.Hom.map_append, ht]⟩⟩
-
 /-- A morphism that is injective on letters with a solid code of letter images preserves and
 reflects infix-freeness. -/
 theorem IsSolid.isInfixFree_image_iff (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) : IsInfixFree (f '' K) ↔ IsInfixFree K :=
-  forall_image_iff (injective_languageHom_iff.mpr ⟨hinj, hC.isUniquelyDecodable⟩) fun _ _ =>
-    ⟨hC.infix_of_apply_infix hinj, fun ⟨s, t, hst⟩ =>
-      ⟨f s, f t, by rw [← _root_.Language.Hom.map_append, ← _root_.Language.Hom.map_append, hst]⟩⟩
-
-/-- A morphism that is injective on letters with a solid code of letter images preserves and
-reflects unique decodability. -/
-theorem IsSolid.isUniquelyDecodable_image_iff (hinj : Function.Injective fun a => f [a])
-    (hC : IsSolid (Set.range fun a => f [a])) :
-    IsUniquelyDecodable (f '' K) ↔ IsUniquelyDecodable K := by
+    (hC : IsSolid (Set.range fun a => f [a])) : IsInfixFree (f '' K) ↔ IsInfixFree K := by
   have hf : Function.Injective f := injective_languageHom_iff.mpr ⟨hinj, hC.isUniquelyDecodable⟩
-  have hflat (L : List (List α)) : (L.map f).flatten = f L.flatten := by
-    induction L with
-    | nil => exact (_root_.Language.Hom.map_nil f).symm
-    | cons w L ih => rw [List.map_cons, List.flatten_cons, List.flatten_cons, ih,
-        _root_.Language.Hom.map_append]
-  refine ⟨fun h L₁ L₂ h₁ h₂ heq => List.map_injective_iff.mpr hf (h _ _ ?_ ?_ ?_),
-    fun h => isUniquelyDecodable_image_languageHom h hf⟩
-  · exact fun w hw => by obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw; exact ⟨u, h₁ u hu, rfl⟩
-  · exact fun w hw => by obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw; exact ⟨u, h₂ u hu, rfl⟩
-  · rw [hflat, hflat, heq]
+  constructor
+  · refine fun h x hx y hy ⟨s, t, hst⟩ => hf (h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ ⟨f s, f t, ?_⟩)
+    rw [← _root_.Language.Hom.map_append, ← _root_.Language.Hom.map_append, hst]
+  · rintro h _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
+    exact congrArg f (h x hx y hy (hC.infix_of_apply_infix hinj hxy))
 
 /-- A morphism that is injective on letters with a solid code of letter images preserves and
 reflects solidity. -/

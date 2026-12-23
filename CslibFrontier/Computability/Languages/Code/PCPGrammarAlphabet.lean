@@ -7,7 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.PCPGrammar
+public import CslibFrontier.Computability.Languages.Code.PSCodes
+public import CslibFrontier.Computability.Languages.Code.Solid
+public import CslibFrontier.Computability.Languages.LinearGrammar
+public import Mathlib.Computability.RE
+import CslibFrontier.Computability.Languages.Code.PCPGrammar
 import CslibFrontier.Computability.Languages.Code.SolidFourBlocks
 import CslibFrontier.Computability.Languages.Code.SolidMorphism
 import CslibFrontier.Computability.Languages.LanguageHom
@@ -30,12 +34,15 @@ alphabet `β` with two distinct letters `a ≠ b`, for example `Bool`.
 `fourBlockCode a b (2 r₁ + 3 r₂) (⌊r₁ / 2⌋ + 1)` of [JurgensenKonstantinidis1997, Example 12.1,
 p. 598] (`isSolid_fourBlockCode`), with `r₁ = 2` and `r₂ = encode c + 2` for the letter `c`. A
 morphism that is injective on letters with a solid code of letter images preserves and reflects
-each of the code properties (`IsSolid.isUniquelyDecodable_image_iff` and its siblings in
-`CslibFrontier.Computability.Languages.Code.SolidMorphism`). Linear grammars are closed under
-morphic images, computably in the grammar (`ListGrammar.mapHom`, `ListGrammar.language_mapHom`,
-`ListGrammar.isLinear_mapHom`, `ListGrammar.primrec_mapHom`). A computable predicate deciding a
-code property for linear grammars over `β` therefore yields one for linear grammars over
-`Bool ⊕ Mark`, which `PCPGrammar` rules out.
+each of the code properties: unique decodability by injectivity
+(`isUniquelyDecodable_image_languageHom_iff`), prefix- and suffix-freeness because solid codes
+are prefix- and suffix-free (`isPrefixFree_image_languageHom_iff`,
+`isSuffixFree_image_languageHom_iff`), and infix-freeness and solidity by the synchronization of
+solid codes (`IsSolid.isInfixFree_image_iff`, `IsSolid.isSolid_image_iff`). Linear grammars are
+closed under morphic images, computably in the grammar (`ListGrammar.mapHom`,
+`ListGrammar.language_mapHom`, `ListGrammar.isLinear_mapHom`, `ListGrammar.primrec_mapHom`). A
+computable predicate deciding a code property for linear grammars over `β` therefore yields one
+for linear grammars over `Bool ⊕ Mark`, which `PCPGrammar` rules out.
 
 **Statement form.** As in `PCPGrammar`: grammars are input as `Cslib.Language.ListGrammar β`
 through its `Primcodable` instance, linearity is a hypothesis on general grammars, and each
@@ -97,6 +104,21 @@ private theorem isSolid_range_markerCode {a b : β} (hab : a ≠ b) :
       rintro _ ⟨c, rfl⟩
       exact ⟨2, Encodable.encode c + 2, le_rfl, by omega, (markerCode_singleton a b c).symm⟩
 
+private theorem injective_markerCode {a b : β} (hab : a ≠ b) :
+    Function.Injective (markerCode a b) :=
+  injective_languageHom_iff.mpr
+    ⟨injective_markerCode_singleton a b, (isSolid_range_markerCode hab).isUniquelyDecodable⟩
+
+private theorem isPrefixFree_image_markerCode_iff {a b : β} (hab : a ≠ b)
+    {K : Set (List (Bool ⊕ Mark))} : IsPrefixFree (markerCode a b '' K) ↔ IsPrefixFree K :=
+  isPrefixFree_image_languageHom_iff (injective_markerCode_singleton a b)
+    (isSolid_range_markerCode hab).2.1.isBiprefix.1 (isSolid_range_markerCode hab).1
+
+private theorem isSuffixFree_image_markerCode_iff {a b : β} (hab : a ≠ b)
+    {K : Set (List (Bool ⊕ Mark))} : IsSuffixFree (markerCode a b '' K) ↔ IsSuffixFree K :=
+  isSuffixFree_image_languageHom_iff (injective_markerCode_singleton a b)
+    (isSolid_range_markerCode hab).2.1.isBiprefix.2 (isSolid_range_markerCode hab).1
+
 /-- `[]` is in the image of `K` under `markerCode a b` iff it is in `K`. -/
 private theorem nil_mem_image_markerCode_iff {a b : β} (hab : a ≠ b)
     {K : Set (List (Bool ⊕ Mark))} : [] ∈ markerCode a b '' K ↔ [] ∈ K := by
@@ -151,8 +173,7 @@ theorem not_exists_computablePred_isUniquelyDecodable_language_markerFree (hab :
       ∀ G : ListGrammar β, G.toGrammar.IsLinear →
         (p G ↔ IsUniquelyDecodable (G.toGrammar.language : Set (List β))) :=
   not_exists_computablePred_of_image_iff
-    (fun _ => (isSolid_range_markerCode hab).isUniquelyDecodable_image_iff
-      (injective_markerCode_singleton a b))
+    (fun _ => isUniquelyDecodable_image_languageHom_iff (injective_markerCode hab))
     (not_exists_computablePred_isUniquelyDecodable_language Bool.false_ne_true)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, prefix codes], over a fixed alphabet** There is no
@@ -166,8 +187,7 @@ theorem not_exists_computablePred_isPrefixFree_language_markerFree (hab : a ≠ 
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List β)) ∧
           IsPrefixFree (G.toGrammar.language : Set (List β))) :=
   not_exists_computablePred_nil_notMem_and_of_image_iff hab
-    (fun _ => (isSolid_range_markerCode hab).isPrefixFree_image_iff
-      (injective_markerCode_singleton a b))
+    (fun _ => isPrefixFree_image_markerCode_iff hab)
     (not_exists_computablePred_isPrefixFree_language Bool.false_ne_true)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, suffix codes], over a fixed alphabet** There is no
@@ -181,8 +201,7 @@ theorem not_exists_computablePred_isSuffixFree_language_markerFree (hab : a ≠ 
         (p G ↔ [] ∉ (G.toGrammar.language : Set (List β)) ∧
           IsSuffixFree (G.toGrammar.language : Set (List β))) :=
   not_exists_computablePred_nil_notMem_and_of_image_iff hab
-    (fun _ => (isSolid_range_markerCode hab).isSuffixFree_image_iff
-      (injective_markerCode_singleton a b))
+    (fun _ => isSuffixFree_image_markerCode_iff hab)
     (not_exists_computablePred_isSuffixFree_language Bool.false_ne_true)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, bifix codes], over a fixed alphabet** There is no
@@ -197,8 +216,7 @@ theorem not_exists_computablePred_isBiprefix_language_markerFree (hab : a ≠ b)
           IsBiprefix (G.toGrammar.language : Set (List β))) :=
   not_exists_computablePred_nil_notMem_and_of_image_iff hab
     (fun _ => and_congr
-      ((isSolid_range_markerCode hab).isPrefixFree_image_iff (injective_markerCode_singleton a b))
-      ((isSolid_range_markerCode hab).isSuffixFree_image_iff (injective_markerCode_singleton a b)))
+      (isPrefixFree_image_markerCode_iff hab) (isSuffixFree_image_markerCode_iff hab))
     (not_exists_computablePred_isBiprefix_language Bool.false_ne_true)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, `4`-ps-codes], over a fixed alphabet** There is no
@@ -216,9 +234,7 @@ theorem not_exists_computablePred_isNPSCode_four_language_markerFree (hab : a �
     (fun _ => by
       rw [isNPSCode_iff_of_four_le le_rfl, isNPSCode_iff_of_four_le le_rfl]
       exact or_congr
-        ((isSolid_range_markerCode hab).isPrefixFree_image_iff (injective_markerCode_singleton a b))
-        ((isSolid_range_markerCode hab).isSuffixFree_image_iff
-          (injective_markerCode_singleton a b)))
+        (isPrefixFree_image_markerCode_iff hab) (isSuffixFree_image_markerCode_iff hab))
     (not_exists_computablePred_isNPSCode_four_language Bool.false_ne_true)
 
 /-- **[JurgensenKonstantinidis1997, Theorem 9.5, infix codes], over a fixed alphabet** There is no

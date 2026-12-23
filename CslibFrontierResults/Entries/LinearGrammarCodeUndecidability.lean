@@ -47,7 +47,7 @@ register_result "linear-grammar-code-undecidability" where
     no computable predicate `p` on grammars satisfies `p G ↔ IsUniquelyDecodable (language G)` \
     for every linear `G`. The alphabet is `α ⊕ Mark` for any `Primcodable` `α` with two distinct \
     letters, matching the source's `Y = X ∪ {0, 1, #, $, ¢}` built from the PCP alphabet `X`; \
-    undecidability over every fixed alphabet with two letters is the separate entry \
+    undecidability over every fixed alphabet with at least two letters is the separate entry \
     `linear-grammar-code-undecidability-fixed-alphabet`. The proof follows S. Yu's \
     construction on p. 529 with the index `i` in unary (`0^i ¢`) instead of binary `β(i)` (the \
     source defines `β(i)` only for `i ≥ 1` but also uses `i = 0`; the source's letter `1` is \
@@ -161,5 +161,8 @@ register_result "linear-grammar-code-undecidability-fixed-alphabet" where
     letter `c` of `Bool ⊕ Mark` as the word `a^{3 r₂ + 4} b^{r₂} a^2 b^2` with \
     `r₂ = encode c + 2` of the solid code of Example 12.1 (p. 598, `isSolid_fourBlockCode`). \
     A morphism that is injective on letters with a solid code of letter images preserves and \
-    reflects each property (`IsSolid.…_image_iff`), and the morphic image of a linear grammar \
+    reflects each property (`isUniquelyDecodable_image_languageHom_iff`, \
+    `isPrefixFree_image_languageHom_iff`, `isSuffixFree_image_languageHom_iff`, \
+    `IsSolid.isInfixFree_image_iff`, `IsSolid.isSolid_image_iff`), and the morphic image of a \
+    linear grammar \
     is a linear grammar computed primitive recursively from it (`ListGrammar.mapHom`)."
