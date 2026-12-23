@@ -149,8 +149,10 @@ theorem Dominates.trans {x y z : List α} (hxy : Dominates L x y) (hyz : Dominat
     Dominates L x z :=
   fun c h => hyz c (hxy c h)
 
-/-- Marcus's grammatical category `G(X)` [Marcus1997, p. 221]: `X` together with all strings
-dominated by every string of `X`. -/
+/-- Marcus's grammatical category `G(X)` [Marcus1997, pp. 220–221]: `X` together with all strings
+dominated by every string of `X`. Here `∀ x ∈ X` formalizes the universal reading of the definition
+on p. 220 ("dominated by any string in `X`"), supported by the graph formulation on p. 221 ("each
+string in `X` dominates each string in `Y`"). -/
 @[expose] def grammaticalCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
   X ∪ {y | ∀ x ∈ X, Dominates L x y}
 
