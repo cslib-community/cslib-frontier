@@ -34,7 +34,8 @@ total at most (`Cslib.BitString.PivotRelations.pick_spec`).
 
 * `Cslib.BitString.PivotRelations.suffix`: the vector with a given list as its coordinates from `t`.
 * `Cslib.BitString.PivotRelations.Cons`: a suffix is consistent with the free-pivot constraints.
-* `Cslib.BitString.PivotRelations.cnt`: the number of consistent completions, scaled by `2 ^ T`.
+* `Cslib.BitString.PivotRelations.cnt`: the number of completions of a suffix that meet the
+  free-pivot constraints.
 * `Cslib.BitString.PivotRelations.pick`: the greedy choice.
 
 ## Main results
@@ -43,6 +44,10 @@ total at most (`Cslib.BitString.PivotRelations.pick_spec`).
   free pivots and `L` has fewer than `2 ^ (D + 1)` candidates, the greedy mask `pick` violates the
   free-pivot constraints of every candidate. By `redVec_eq_false_of_const` it is then nonconstant
   on every candidate.
+
+## References
+
+* [L. Leitmeir, *Functional NP Query Compression Is Equivalent to P = NP*][Leitmeir2026]
 -/
 
 @[expose] public section
@@ -127,7 +132,7 @@ def Cons (T : ℕ) (P : ℕ → Bool) (K : ℕ → ℕ → Bool) (t : ℕ) (σ :
   ∀ p, t ≤ p → p < T → P p = true → 0 < p → redVec T P K (suffix t σ) p = false
 
 open Classical in
-/-- The number of completions of the suffix `σ` (scaled by `2 ^ T`) that satisfy the constraints:
+/-- The number of completions of the suffix `σ` that satisfy the constraints:
 `2 ^ (t - freeCount)` when the suffix is consistent, and `0` otherwise. -/
 noncomputable def cnt (T : ℕ) (P : ℕ → Bool) (K : ℕ → ℕ → Bool) (t : ℕ) (σ : List Bool) : ℕ :=
   if Cons T P K t σ then 2 ^ (t - freeCount T P t) else 0

@@ -27,7 +27,19 @@ A tuple with `rho c` independent points cannot be extended, so it spans the poin
 (`Cslib.BitString.PivotRelations.IsMax.span`): the column dependencies of the tuple are those of
 `S`, and its pivots and relations (computable from the tuple alone) are those of `S`.
 
+## Main definitions
+
+* `Cslib.BitString.PivotRelations.QRank`, `Cslib.BitString.PivotRelations.QPiv`,
+  `Cslib.BitString.PivotRelations.QRel`: the three kinds of existence queries.
+* `Cslib.BitString.PivotRelations.rho`: the largest number of independent points of `S` on the
+  columns `≤ c` (below `T`).
+* `Cslib.BitString.PivotRelations.IsMax`: a tuple of `rho` independent points of `S`.
+* `Cslib.BitString.PivotRelations.pivQ`, `Cslib.BitString.PivotRelations.relQ`: the pivots and the
+  relations read from the answers at the maximal size.
+
 ## Main results
+
+* `Cslib.BitString.PivotRelations.IsMax.span`: a maximal tuple spans the points of `S`.
 
 * `Cslib.BitString.PivotRelations.isPivotData_pivQ_relQ`: the answers to `QPiv` and `QRel` at the
   maximal size `rho` are pivot data of `S`.
@@ -100,14 +112,14 @@ theorem exists_isMax : ∃ X, IsMax S T c X := by
 
 /-- A maximal tuple cannot be extended by any point. -/
 theorem IsMax.not_snoc (hc : c < T) {X : ℕ → ℕ → Bool} (hX : IsMax S T c X) {s : ℕ → Bool}
-    (hs : s ∈ S) : ¬ IndepOn (c + 1) (rho S T c + 1) (snoc X (rho S T c) s) := by
+    (hs : s ∈ S) : ¬ IndepOn (c + 1) (rho S T c + 1) (Function.update X (rho S T c) s) := by
   intro hind
   have hq : QRank S (c + 1) (rho S T c + 1) := by
-    refine ⟨snoc X (rho S T c) s, fun i hi => ?_, hind⟩
+    refine ⟨Function.update X (rho S T c) s, fun i hi => ?_, hind⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hir | rfl
-    · rw [snoc_of_ne (by omega)]
+    · rw [Function.update_of_ne (by omega)]
       exact hX.1 i hir
-    · rw [snoc_self]
+    · rw [Function.update_self]
       exact hs
   have hle : rho S T c + 1 ≤ c + 1 := hind.card_le
   have := le_rho (T := T) hq (by omega)

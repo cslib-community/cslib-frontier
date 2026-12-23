@@ -15,16 +15,28 @@ import Mathlib.Algebra.BigOperators.Fin
 
 Tuples of vectors over `𝔽₂` (rows `X 0, X 1, …` as functions `ℕ → Bool`), independent on the first
 `n` columns when no row is a combination of the rows before it (`IndepOn`). The facts about them
-that the pivot relations of a set of points need, in the Boolean ring and without rank theory:
+that the pivot relations of a set of points need, in the Boolean ring and without rank theory: an
+independent tuple has at most as many rows as columns (counting the `2 ^ r` combinations), an
+independent tuple of points of `S` that no point of `S` extends spans `S` on the first `n` columns,
+and a dependent column is a combination of earlier pivot columns, in a unique way.
 
-* an independent tuple has at most as many rows as columns (`IndepOn.card_le`, counting the
-  `2 ^ r` combinations);
-* an independent tuple of points of `S` that no point of `S` extends spans `S` on the first `n`
-  columns (`exists_comb_of_maximal`), so the relations among its columns are those of `S`
-  (`transfer_rel`);
-* every set of vectors has pivot data (`exists_pivotData`), a dependent column is a combination of
-  earlier pivot columns (`exists_pivot_supported`), and that combination is unique
-  (`unique_pivot_relation`).
+## Main definitions
+
+* `Cslib.BitString.PivotRelations.RowDep`: a row is a combination of the earlier rows.
+* `Cslib.BitString.PivotRelations.IndepOn`: the first `r` rows are independent on the first `n`
+  columns.
+
+## Main results
+
+* `Cslib.BitString.PivotRelations.IndepOn.card_le`: an independent tuple has at most as many rows
+  as columns.
+* `Cslib.BitString.PivotRelations.exists_comb_of_maximal`: a maximal independent tuple of points
+  of `S` spans `S` on the first `n` columns.
+* `Cslib.BitString.PivotRelations.transfer_rel`: the relations among the columns of a spanning
+  tuple are those of `S`.
+* `Cslib.BitString.PivotRelations.exists_pivot_supported`: a dependent column is a combination of
+  earlier pivot columns.
+* `Cslib.BitString.PivotRelations.unique_pivot_relation`: that combination is unique.
 
 ## References
 
@@ -47,9 +59,10 @@ the rows before it. -/
 def IndepOn (n r : ℕ) (X : ℕ → ℕ → Bool) : Prop := ∀ i < r, ¬ RowDep n X i
 
 /-- Extending a function on `Fin r` by `false`. -/
-def extFin {r : ℕ} (μ : Fin r → Bool) (i : ℕ) : Bool := if hi : i < r then μ ⟨i, hi⟩ else false
+private def extFin {r : ℕ} (μ : Fin r → Bool) (i : ℕ) : Bool :=
+  if hi : i < r then μ ⟨i, hi⟩ else false
 
-theorem sum_fin_eq_sum_range {r : ℕ} (μ : Fin r → Bool) (g : ℕ → Bool) :
+private theorem sum_fin_eq_sum_range {r : ℕ} (μ : Fin r → Bool) (g : ℕ → Bool) :
     ∑ i : Fin r, μ i * g i = ∑ i ∈ range r, extFin μ i * g i := by
   rw [← Fin.sum_univ_eq_sum_range (fun i => extFin μ i * g i) r]
   refine sum_congr rfl fun i _ => ?_
@@ -104,36 +117,27 @@ theorem IndepOn.card_le {n r : ℕ} {X : ℕ → ℕ → Bool} (h : IndepOn n r 
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at this
   exact (Nat.pow_le_pow_iff_right (by norm_num)).1 this
 
-/-- `X` with row `r` set to `v`. -/
-def snoc (X : ℕ → ℕ → Bool) (r : ℕ) (v : ℕ → Bool) : ℕ → ℕ → Bool :=
-  fun i => if i = r then v else X i
-
-theorem snoc_of_ne {X : ℕ → ℕ → Bool} {r k : ℕ} {v : ℕ → Bool} (h : k ≠ r) :
-    snoc X r v k = X k := by simp [snoc, h]
-
-theorem snoc_self {X : ℕ → ℕ → Bool} {r : ℕ} {v : ℕ → Bool} : snoc X r v r = v := by
-  simp [snoc]
-
 /-- A vector outside the span of an independent tuple extends it. -/
 theorem IndepOn.snoc {n r : ℕ} {X : ℕ → ℕ → Bool} {v : ℕ → Bool} (h : IndepOn n r X)
     (hv : ¬ ∃ μ : ℕ → Bool, ∀ l < n, v l = ∑ k ∈ range r, μ k * X k l) :
-    IndepOn n (r + 1) (snoc X r v) := by
+    IndepOn n (r + 1) (Function.update X r v) := by
   intro i hi ⟨μ, hμ⟩
   rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hir | rfl
   · refine h i hir ⟨μ, fun l hl => ?_⟩
     have := hμ l hl
-    rw [snoc_of_ne (by omega : i ≠ r)] at this
+    rw [Function.update_of_ne (by omega : i ≠ r)] at this
     rw [this]
-    exact sum_congr rfl fun k hk' => by rw [snoc_of_ne (by simp at hk'; omega : k ≠ r)]
+    exact sum_congr rfl fun k hk' => by
+      rw [Function.update_of_ne (by simp at hk'; omega : k ≠ r)]
   · refine hv ⟨μ, fun l hl => ?_⟩
     have := hμ l hl
-    rw [snoc_self] at this
+    rw [Function.update_self] at this
     rw [this]
-    exact sum_congr rfl fun k hk' => by rw [snoc_of_ne (by simp at hk'; omega : k ≠ i)]
+    exact sum_congr rfl fun k hk' => by rw [Function.update_of_ne (by simp at hk'; omega : k ≠ i)]
 
 /-- **A maximal independent tuple spans.** -/
 theorem exists_comb_of_maximal {S : Set (ℕ → Bool)} {n r : ℕ} {X : ℕ → ℕ → Bool}
-    (hX : IndepOn n r X) (hmax : ∀ s ∈ S, ¬ IndepOn n (r + 1) (snoc X r s)) :
+    (hX : IndepOn n r X) (hmax : ∀ s ∈ S, ¬ IndepOn n (r + 1) (Function.update X r s)) :
     ∀ s ∈ S, ∃ μ : ℕ → Bool, ∀ l < n, s l = ∑ k ∈ range r, μ k * X k l := by
   intro s hs
   by_contra hcon
@@ -157,57 +161,6 @@ theorem transfer_rel {S : Set (ℕ → Bool)} {X : ℕ → ℕ → Bool} {n r j 
   exact sum_congr rfl fun k hk => by rw [← hy k (mem_range.1 hk)]
 
 
-open Classical in
-/-- The first-fit pivot indicator of `S`: a column is a pivot when it is not a combination of the
-earlier columns. -/
-noncomputable def pivInd (S : Set (ℕ → Bool)) (j : ℕ) : Bool := decide (¬ ColDep S j)
-
-theorem pivInd_eq_true {S : Set (ℕ → Bool)} {j : ℕ} : pivInd S j = true ↔ ¬ ColDep S j := by
-  classical
-  simp [pivInd]
-
-theorem pivInd_eq_false {S : Set (ℕ → Bool)} {j : ℕ} : pivInd S j = false ↔ ColDep S j := by
-  classical
-  simp [pivInd]
-
-/-- **Pivot data exists for every set of vectors.** -/
-theorem exists_pivotData (S : Set (ℕ → Bool)) (T : ℕ) :
-    ∃ K, IsPivotData S T (pivInd S) K := by
-  induction T with
-  | zero =>
-    exact ⟨fun _ _ => false, ⟨fun q hq => absurd hq (Nat.not_lt_zero _),
-      fun c hc => absurd hc (Nat.not_lt_zero _), fun c hc => absurd hc (Nat.not_lt_zero _)⟩⟩
-  | succ T ih =>
-    obtain ⟨K, hK⟩ := ih
-    by_cases hdep : ColDep S T
-    · obtain ⟨y0, hy0⟩ := hdep
-      refine ⟨fun c => if c = T then reduced T (pivInd S) K y0 else K c,
-        ⟨fun q _ hP => pivInd_eq_true.1 hP, fun c hc hPc s hs => ?_, fun c hc q hq => ?_⟩⟩
-      · by_cases hcT : c = T
-        · subst hcT
-          simp only [ite_true]
-          exact (hy0 s hs).trans (dotTo_eq_red hK.supp (relHolds_of_mem hK hs) y0)
-        · simp only [hcT, ite_false]
-          exact hK.rel c (by omega) hPc s hs
-      · by_cases hcT : c = T
-        · subst hcT
-          simp only [ite_true] at hq
-          exact reduced_supp hq
-        · simp only [hcT, ite_false] at hq
-          exact hK.supp c (by omega) q hq
-    · refine ⟨fun c => if c = T then fun _ => false else K c,
-        ⟨fun q _ hP => pivInd_eq_true.1 hP, fun c hc hPc s hs => ?_, fun c hc q hq => ?_⟩⟩
-      · by_cases hcT : c = T
-        · subst hcT
-          exact absurd (pivInd_eq_false.1 hPc) hdep
-        · simp only [hcT, ite_false]
-          exact hK.rel c (by omega) hPc s hs
-      · by_cases hcT : c = T
-        · subst hcT
-          simp at hq
-        · simp only [hcT, ite_false] at hq
-          exact hK.supp c (by omega) q hq
-
 /-- **A dependent column is a combination of earlier pivot columns.** -/
 theorem exists_pivot_supported {S : Set (ℕ → Bool)} {j : ℕ} (hdep : ColDep S j) :
     ∃ y : ℕ → Bool, (∀ q, y q = true → q < j ∧ ¬ ColDep S q) ∧
@@ -218,19 +171,6 @@ theorem exists_pivot_supported {S : Set (ℕ → Bool)} {j : ℕ} (hdep : ColDep
   · obtain ⟨hP, hqj⟩ := reduced_supp hq
     exact ⟨hqj, pivInd_eq_true.1 hP⟩
   · exact (hy0 s hs).trans (dotTo_eq_red hK.supp (relHolds_of_mem hK hs) y0)
-
-/-- A relation supported on pivot columns that vanishes on `S` is zero. -/
-theorem eq_false_of_pivot_supported {S : Set (ℕ → Bool)} {c : ℕ} {d : ℕ → Bool}
-    (hd : ∀ q, d q = true → q < c ∧ ¬ ColDep S q) (h : ∀ s ∈ S, dotTo c d s = false) :
-    ∀ q, d q = false := by
-  by_contra hcon
-  have hex : ∃ p, d p = true := by
-    by_contra hne
-    refine hcon fun p => ?_
-    by_contra hp
-    exact hne ⟨p, by simpa using hp⟩
-  obtain ⟨q, hq, hlast⟩ := exists_last (fun p hp => (hd p hp).1) hex
-  exact (hd q hq).2 (colDep_of_last (hd q hq).1 hq hlast h)
 
 /-- **The relation of a dependent column on pivot columns is unique.** -/
 theorem unique_pivot_relation {S : Set (ℕ → Bool)} {c : ℕ} {y y' : ℕ → Bool}
