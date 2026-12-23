@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Algebra.BigOperators.Fin
