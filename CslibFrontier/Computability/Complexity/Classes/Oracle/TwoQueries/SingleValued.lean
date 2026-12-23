@@ -79,6 +79,12 @@ private theorem pairs_mem {G : Set (Str × Str)} (hG : G ∈ NP (encProd encBits
   exact union_mem_NP (mem_NP_image D hGc)
     (P_subset_NP (compl_mem_P (mem_P_image D huniv)))
 
+/-- The length `p (|x|)` for the first component `x`, in unary, is computed in polynomial time. -/
+private theorem polyTime_eval_fst (p : Polynomial ℕ) :
+    ComputableInPolyTime (fun r : Str × Str => p.eval r.1.length)
+      (encProd encBits encBits) encUnary :=
+  (unary_eval p).comp ((encoding_length encBits).comp (fst encBits encBits))
+
 private theorem acceptCount_le_one {V : Str × Str → Bool} {a : Str} {n : ℕ}
     (h : ∀ y y' : Str, y.length = n → y'.length = n → V (a, y) = true → V (a, y') = true →
       y = y') : acceptCount V a n ≤ 1 := by
@@ -101,9 +107,7 @@ theorem NP_subset_iUnion_UPWithOracle (H : TwoQueryHypothesis) (HP : PNPCollapse
   let W : Set (Str × Str) := {r | r.2.length = q.eval r.1.length ∧ V r = true}
   have hWP : W ∈ P (encProd encBits encBits) := by
     refine mem_P.mpr ⟨fun r => decide (r.2.length = q.eval r.1.length) && V r, ?_, fun r => ?_⟩
-    · have h1 : ComputableInPolyTime (fun r : Str × Str => q.eval r.1.length)
-          (encProd encBits encBits) encUnary :=
-        (unary_eval q).comp ((encoding_length encBits).comp (fst encBits encBits))
+    · have h1 := polyTime_eval_fst q
       have h2 := hV
       polytime
     · simp [W]
@@ -182,12 +186,8 @@ theorem NPMV_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse) {R : Str →
         (encProd encBits encBits) (encProd encBits encBits) := by fun_prop
     have hqn : ComputableInPolyTime qn (encProd encBits encBits) encUnary :=
       (unary_eval q).comp ((encoding_length (encProd encBits encBits)).comp hpair)
-    have hℓn : ComputableInPolyTime (fun r : Str × Str => ℓ.eval r.1.length)
-        (encProd encBits encBits) encUnary :=
-      (unary_eval ℓ).comp ((encoding_length encBits).comp (fst encBits encBits))
-    have hpn : ComputableInPolyTime (fun r : Str × Str => p.eval r.1.length)
-        (encProd encBits encBits) encUnary :=
-      (unary_eval p).comp ((encoding_length encBits).comp (fst encBits encBits))
+    have hℓn := polyTime_eval_fst ℓ
+    have hpn := polyTime_eval_fst p
     have h2 := hV
     refine mem_P.mpr ⟨fun r => decide (r.2.length = ℓ.eval r.1.length) &&
       decide ((undelimit r.2).length ≤ p.eval r.1.length) &&
