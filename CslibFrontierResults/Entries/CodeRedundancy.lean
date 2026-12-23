@@ -20,7 +20,8 @@ register_result "code-redundancy-and-markov-prefix-codes" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Definition of the redundancy ϱ_κ (p. 590) and the properties of the \
-        languages K(i, n), K(n) stated after Theorem 11.5 (p. 591)",
+        languages K(i, n), K(n) stated after Theorem 11.5 (p. 591); overlap-freeness for every n \
+        (the source uses it for n = 2 only)",
       locator := "Section 11, pp. 590–591" }
   ]
   theorems := [
@@ -30,8 +31,16 @@ register_result "code-redundancy-and-markov-prefix-codes" where
     Cslib.Language.MarkovLayer.length_eq,
     Cslib.Language.MarkovLayer.count_true
   ]
-  review := .recorded
-  scope := "Defines the redundancy ϱ_κ(i) = |κ(i)| - ⌊log_r i⌋ - 1 of a mapping κ : ℕ → X* \
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21298 at commit \
+    a06c498264 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    519 and 588–592 from rendered page images; scan SHA-256 10c9ada5…a83bab); it confirmed that \
+    the printed ℕ-valued redundancy can be negative and that the literal prefix claim for K(n) is \
+    false, and matched the K(i, n) recursion: \
+    https://github.com/cslib-community/cslib-frontier/pull/21298#issuecomment-7989331458; agent \
+    review, not human review."
+  scope := "The chapter proves none of these facts; all proofs are our own. Defines the \
+    redundancy ϱ_κ(i) = |κ(i)| - ⌊log_r i⌋ - 1 of a mapping κ : ℕ → X* \
     (r = |X|, integer-valued; the source says ℕ-valued and leaves i = 0 undefined) and proves \
     that it is nonnegative when κ is injective and length-monotonic and κ(ℕ) is a prefix code \
     (via Kraft's inequality; without the prefix condition it can be -1). Defines Markov's \
