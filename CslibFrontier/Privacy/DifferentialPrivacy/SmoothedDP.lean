@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Pointwise
 
