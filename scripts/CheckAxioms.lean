@@ -20,17 +20,24 @@ Because `CslibFrontier` is built from a Lake `.submodules` glob (`roots = []`,
 `Lean.forEachModuleInDir` (matching `Lake.Glob.submodules` and `scripts/ExportResults.lean`) in
 deterministic sorted order and loads their compiled `.olean` outputs directly.
 
-Traversal seeds each declaration directly from its module's `data.constants` entry (preventing
-`subsumesInfo` theorem shadowing across modules) and walks transitive dependencies via
-`kenv.find?` across all 8 `ConstantInfo` cases with `env.setExporting false` and a shared
-`CleanCache` memoizing every closed clean `kenv` subgraph, visiting each constant in the
+Traversal collects all cross-module duplicate declarations across every loaded module via
+`Lean.ImportedConsts.collectDuplicates` (with a `data.constNames`/`data.constants` fallback when
+`constTrie?` is absent), seeds each in-root declaration directly from its module's `data.constants`
+entry, and expands every duplicate `ConstantInfo` on transitive lookups (preventing in-root,
+out-of-root, and cyclic private-`import` `subsumesInfo` shadowing). Transitive dependencies are
+walked via `kenv.find?` across all 8 `ConstantInfo` cases with `env.setExporting false` and a
+shared `CleanCache` memoizing every closed clean subgraph, visiting each constant in the
 environment at most once per mode (`O(V + E)` time without `loadExts`). Traversal also follows
-`partial def` `._unsafe_rec` bodies, mutual inductive siblings (`v.all`), and raw
-`Lean.Compiler.implementedByAttr` / `Lean.regularInitAttr` extension entries.
+`._unsafe_rec` bodies on both `.defnInfo` and `.opaqueInfo`, mutual inductive siblings (`v.all`),
+and typed `getModuleEntries` on `Lean.Compiler.implementedByAttr`, `Lean.regularInitAttr`,
+`Lean.builtinInitAttr`, and `Lean.Compiler.CSimp.ext`.
 
 The audit trusts compiled Lean artifacts; it is not an independent kernel checker. Allowing
 `Classical.choice` does not establish computability. Examples and commands that leave no stored
-declaration are outside its scope, as are the test modules themselves.
+declaration are outside its scope, as are the test modules themselves. External `@[extern]` and
+`@[export]` bindings, unreferenced external anonymous `IO Unit` `initialize` hooks, and
+`noncomputable partial def` (which emit no `._unsafe_rec` runtime code) remain outside this
+audit's scope.
 -/
 
 namespace CslibFrontierScripts.CheckAxioms
@@ -38,15 +45,18 @@ namespace CslibFrontierScripts.CheckAxioms
 open Lean
 
 /-- Memoized closed clean subgraphs for strict (kernel / in-root) and external-`@[implemented_by]`
-reachability. Any constant proven clean in `strict` is also clean in `extImpl`. -/
+reachability. A constant `c` enters `strict` only when every loaded `ConstantInfo` for `c` (all
+entries in `dupInfos[c]` if duplicated, or `kenv.find? c` otherwise) and its transitive closure
+verified clean in strict mode; any constant proven clean in `strict` is also clean in `extImpl`. -/
 private structure CleanCache where
   strict : NameHashSet := {}
   extImpl : NameHashSet := {}
 
-/-- Runtime redirect edges extracted from raw `ModuleData.entries` without enabling `loadExts`. -/
+/-- Runtime redirect edges extracted via typed `getModuleEntries` without enabling `loadExts`. -/
 private structure RuntimeDeps where
-  /-- Redirects audited under the strict axiom set: in-root `@[implemented_by]` and non-anonymous
-  `@[init fn]` hooks. -/
+  /-- Redirects audited under the strict axiom set (even if reached through an external
+  `@[implemented_by]` body): in-root `@[implemented_by]`, non-anonymous `@[init fn]` and
+  `@[builtin_init fn]` hooks, and `@[csimp]` theorem/replacement targets. -/
   strict : Std.HashMap Name (List Name) := {}
   /-- External `@[implemented_by]` redirects declared outside `rootName`, whose `unsafe` runtime
   overrides (e.g. `Init`/`Std`/`Mathlib` `unsafeCast` implementations) may legitimately use
@@ -90,9 +100,57 @@ private structure ReachState where
     st := pushConst cache inExtImpl c st
   return st
 
-/-- Collect `(declName, target)` runtime redirect edges from `Lean.Compiler.implementedByAttr` and
-non-anonymous `Lean.regularInitAttr` across all loaded modules without enabling `loadExts`. -/
-private unsafe def collectRuntimeDeps (env : Environment) (rootName : Name) : RuntimeDeps := Id.run do
+/-- Collect all constant names declared in more than one loaded module along with every
+`ConstantInfo` for each duplicate name, across both in-root and external modules. Uses
+`Lean.ImportedConsts.collectDuplicates` over `data.constTrie?` when available, falling back to
+scanning `data.constNames`/`data.constants` otherwise. -/
+private def collectDupInfos (env : Environment) :
+    Std.HashMap Name (Array ConstantInfo) := Id.run do
+  let moduleData := env.header.moduleData
+  let mut trees : Array (Nat × ConstTrie ConstantInfo) := .mkEmpty moduleData.size
+  let mut allHaveTries := true
+  for h : modIdx in *...moduleData.size do
+    match moduleData[modIdx].constTrie? with
+    | some t => trees := trees.push (modIdx, t)
+    | none =>
+      allHaveTries := false
+      break
+  if allHaveTries then
+    let dups := Lean.ImportedConsts.collectDuplicates trees #[]
+    let mut dupInfos : Std.HashMap Name (Array ConstantInfo) := .emptyWithCapacity dups.size
+    for dup in dups do
+      dupInfos := dupInfos.insert dup.name (dup.entries.map (·.1))
+    return dupInfos
+  let mut first : Std.HashMap Name ConstantInfo := {}
+  let mut dupInfos : Std.HashMap Name (Array ConstantInfo) := {}
+  for data in moduleData do
+    if hEq : data.constNames.size = data.constants.size then
+      let mut i : Nat := 0
+      while h : i < data.constNames.size do
+        let name := data.constNames[i]
+        let cinfo := data.constants[i]'(hEq ▸ h)
+        i := i + 1
+        if let some infos := dupInfos[name]? then
+          dupInfos := dupInfos.insert name (infos.push cinfo)
+        else if let some prev := first[name]? then
+          dupInfos := dupInfos.insert name #[prev, cinfo]
+        else
+          first := first.insert name cinfo
+    else
+      for cinfo in data.constants do
+        let name := cinfo.name
+        if let some infos := dupInfos[name]? then
+          dupInfos := dupInfos.insert name (infos.push cinfo)
+        else if let some prev := first[name]? then
+          dupInfos := dupInfos.insert name #[prev, cinfo]
+        else
+          first := first.insert name cinfo
+  return dupInfos
+
+/-- Collect `(declName, target)` runtime redirect edges from typed `getModuleEntries` on
+`Lean.Compiler.implementedByAttr`, `Lean.regularInitAttr`, `Lean.builtinInitAttr`, and
+`Lean.Compiler.CSimp.ext` across all loaded modules without enabling `loadExts`. -/
+private def collectRuntimeDeps (env : Environment) (rootName : Name) : RuntimeDeps := Id.run do
   let mut strict : Std.HashMap Name (List Name) := {}
   let mut extImpl : Std.HashMap Name (List Name) := {}
   let addEdge (m : Std.HashMap Name (List Name)) (src dst : Name) :
@@ -100,37 +158,31 @@ private unsafe def collectRuntimeDeps (env : Environment) (rootName : Name) : Ru
     match m[src]? with
     | none => m.insert src [dst]
     | some dsts => if dsts.contains dst then m else m.insert src (dst :: dsts)
-  for (moduleName, data) in env.header.moduleNames.zip env.header.moduleData do
-    let inRoot := rootName.isPrefixOf moduleName
-    for (ext, es) in data.entries do
-      if ext == `Lean.Compiler.implementedByAttr then
-        for e in es do
-          let (declName, implName) := (unsafeCast e : Name × Name)
-          if inRoot then
-            strict := addEdge strict declName implName
-          else
-            extImpl := addEdge extImpl declName implName
-      else if ext == `Lean.regularInitAttr then
-        for e in es do
-          let (declName, initFn) := (unsafeCast e : Name × Name)
-          if !initFn.isAnonymous then
-            strict := addEdge strict declName initFn
+  let moduleNames := env.header.moduleNames
+  for h : modIdx in *...moduleNames.size do
+    let inRoot := rootName.isPrefixOf moduleNames[modIdx]
+    for (declName, implName) in Lean.Compiler.implementedByAttr.ext.getModuleEntries env modIdx do
+      if inRoot then
+        strict := addEdge strict declName implName
+      else
+        extImpl := addEdge extImpl declName implName
+    for (declName, initFn) in Lean.regularInitAttr.ext.getModuleEntries env modIdx do
+      if !initFn.isAnonymous then
+        strict := addEdge strict declName initFn
+    for (declName, initFn) in Lean.builtinInitAttr.ext.getModuleEntries env modIdx do
+      if !initFn.isAnonymous then
+        strict := addEdge strict declName initFn
+    for entry in Lean.Compiler.CSimp.ext.ext.getModuleEntries env modIdx do
+      let e := match entry with
+        | .global e => e
+        | .scoped _ e => e
+      strict := addEdge strict e.fromDeclName e.thmName
+      strict := addEdge strict e.fromDeclName e.toDeclName
   return { strict, extImpl }
 
-/-- Collect `(declName, initFnName)` pairs from `Lean.regularInitAttr` in a module's raw
-extension entries without enabling `loadExts`. -/
-private unsafe def regularInitEntries
-    (entries : Array (Name × Array EnvExtensionEntry)) : Array (Name × Name) := Id.run do
-  let mut out : Array (Name × Name) := #[]
-  for (ext, es) in entries do
-    if ext == `Lean.regularInitAttr then
-      for e in es do
-        let pair := (unsafeCast e : Name × Name)
-        out := out.push pair
-  return out
-
 /-- Expand one `ConstantInfo` into `st` and `disallowed`, covering all 8 `ConstantInfo` cases,
-`partial def` `._unsafe_rec` bodies, mutual inductive siblings (`v.all`), and runtime redirects. -/
+`._unsafe_rec` bodies on `.defnInfo` and `.opaqueInfo`, mutual inductive siblings (`v.all`), and
+runtime redirects. -/
 @[inline] private def expandConstInfo (kenv : @& Kernel.Environment)
     (runtimeDeps : @& RuntimeDeps) (allowedStrict allowedExtImpl : @& List Name)
     (cache : @& CleanCache) (inExtImpl : Bool) (c : Name) (ci : ConstantInfo)
@@ -139,7 +191,7 @@ private unsafe def regularInitEntries
   let mut disallowed := disallowed
   if let some deps := runtimeDeps.strict[c]? then
     for dep in deps do
-      st := pushConst cache inExtImpl dep st
+      st := pushStrict cache dep st
   if let some deps := runtimeDeps.extImpl[c]? then
     for dep in deps do
       st := pushExtImpl cache dep st
@@ -151,13 +203,18 @@ private unsafe def regularInitEntries
     st := pushExpr cache inExtImpl v.type st
   | .defnInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
+    if (Lean.Compiler.isUnsafeRecName? c).isNone then
+      let unsafeRec := Lean.Compiler.mkUnsafeRecName c
+      if (kenv.find? unsafeRec).isSome then
+        st := pushConst cache inExtImpl unsafeRec st
   | .thmInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
   | .opaqueInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
-    let unsafeRec := Lean.Compiler.mkUnsafeRecName c
-    if (kenv.find? unsafeRec).isSome then
-      st := pushConst cache inExtImpl unsafeRec st
+    if (Lean.Compiler.isUnsafeRecName? c).isNone then
+      let unsafeRec := Lean.Compiler.mkUnsafeRecName c
+      if (kenv.find? unsafeRec).isSome then
+        st := pushConst cache inExtImpl unsafeRec st
   | .quotInfo _ => pure ()
   | .ctorInfo v =>
     st := pushExpr cache inExtImpl v.type st
@@ -170,34 +227,55 @@ private unsafe def regularInitEntries
     st := v.all.foldl (fun st ind => if ind == c then st else pushConst cache inExtImpl ind st) st
   return (st, disallowed)
 
-/-- Drain the strict worklist first and then the external-`@[implemented_by]` worklist via
-`kenv.find?`, failing closed on any missing constant. -/
+/-- Drain both the strict and external-`@[implemented_by]` worklists until both are empty,
+expanding every loaded `ConstantInfo` for cross-module duplicates and failing closed on any
+missing constant. -/
 private def drainReachQueues (kenv : @& Kernel.Environment)
+    (dupInfos : @& Std.HashMap Name (Array ConstantInfo))
     (runtimeDeps : @& RuntimeDeps) (allowedStrict allowedExtImpl : @& List Name)
     (cache : @& CleanCache) (st : ReachState) (disallowed : NameSet) :
     ReachState × NameSet := Id.run do
   let mut st := st
   let mut disallowed := disallowed
   let mut strictIdx : Nat := 0
-  while h : strictIdx < st.strictQueue.size do
-    let c := st.strictQueue[strictIdx]
-    strictIdx := strictIdx + 1
-    match kenv.find? c with
-    | some ci =>
-      (st, disallowed) :=
-        expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache false c ci st disallowed
-    | none =>
-      disallowed := disallowed.insert (`missingConstant ++ c)
   let mut extIdx : Nat := 0
-  while h : extIdx < st.extImplQueue.size do
-    let c := st.extImplQueue[extIdx]
-    extIdx := extIdx + 1
-    match kenv.find? c with
-    | some ci =>
-      (st, disallowed) :=
-        expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache true c ci st disallowed
-    | none =>
-      disallowed := disallowed.insert (`missingConstant ++ c)
+  while strictIdx < st.strictQueue.size || extIdx < st.extImplQueue.size do
+    while h : strictIdx < st.strictQueue.size do
+      let c := st.strictQueue[strictIdx]
+      strictIdx := strictIdx + 1
+      match kenv.find? c with
+      | some ci =>
+        match dupInfos[c]? with
+        | some infos =>
+          for dci in infos do
+            (st, disallowed) :=
+              expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache false c dci st
+                disallowed
+        | none =>
+          (st, disallowed) :=
+            expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache false c ci st
+              disallowed
+      | none =>
+        disallowed := disallowed.insert (`missingConstant ++ c)
+    while h : extIdx < st.extImplQueue.size do
+      let c := st.extImplQueue[extIdx]
+      extIdx := extIdx + 1
+      if st.strictSeen.contains c then
+        continue
+      match kenv.find? c with
+      | some ci =>
+        match dupInfos[c]? with
+        | some infos =>
+          for dci in infos do
+            (st, disallowed) :=
+              expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache true c dci st
+                disallowed
+        | none =>
+          (st, disallowed) :=
+            expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache true c ci st
+              disallowed
+      | none =>
+        disallowed := disallowed.insert (`missingConstant ++ c)
   return (st, disallowed)
 
 /-- Record newly verified clean constants into `cache`. -/
@@ -207,34 +285,44 @@ private def drainReachQueues (kenv : @& Kernel.Environment)
     strict := strict.insert u
   let mut extImpl := cache.extImpl
   for u in st.extImplQueue do
-    extImpl := extImpl.insert u
+    if !strict.contains u then
+      extImpl := extImpl.insert u
   return { strict, extImpl }
 
 /-- Check that every axiom transitively reachable from a module's own `(rootName, rootInfo)`
 belongs to `allowedStrict` (with `lcProof` permitted only inside external `@[implemented_by]`
 implementations).
 
-Seeds directly from `rootInfo` without short-circuiting on `cache` (so theorem shadowing via
-`subsumesInfo` cannot hide a disallowed proof in an earlier module), and memoizes only constants
-actually expanded via `kenv.find?` so every `kenv` constant is visited at most once per mode
-(`O(V + E)` total). -/
+Non-duplicate declarations short-circuit on and commit to `cache.strict`; cross-module duplicates
+seed directly from `rootInfo` without short-circuiting or adding `rootName` to `cache.strict`
+unless `drainReachQueues` expands every entry in `dupInfos[rootName]`. -/
 private def checkConstInfoAxioms (kenv : @& Kernel.Environment)
+    (dupInfos : @& Std.HashMap Name (Array ConstantInfo))
     (runtimeDeps : @& RuntimeDeps) (allowedStrict allowedExtImpl : @& List Name)
     (cache : CleanCache) (rootName : Name) (rootInfo : ConstantInfo) :
     CleanCache × Array Name := Id.run do
+  let isDup := dupInfos.contains rootName
+  if !isDup && cache.strict.contains rootName then
+    return (cache, #[])
+  let st0 : ReachState :=
+    if isDup then {}
+    else { strictSeen := ({} : NameHashSet).insert rootName }
   let (st, disallowed) :=
     expandConstInfo kenv runtimeDeps allowedStrict allowedExtImpl cache false rootName rootInfo
-      {} {}
+      st0 {}
   let (st, disallowed) :=
-    drainReachQueues kenv runtimeDeps allowedStrict allowedExtImpl cache st disallowed
+    drainReachQueues kenv dupInfos runtimeDeps allowedStrict allowedExtImpl cache st disallowed
   if disallowed.isEmpty then
-    return (commitClean cache st, #[])
+    let cache := commitClean cache st
+    let cache := if isDup then cache else { cache with strict := cache.strict.insert rootName }
+    return (cache, #[])
   else
     return (cache, disallowed.toArray.qsort Name.lt)
 
 /-- Check that every axiom transitively reachable from `root` in `kenv` belongs to the allowed
 set. -/
 private def checkDeclarationAxioms (kenv : @& Kernel.Environment)
+    (dupInfos : @& Std.HashMap Name (Array ConstantInfo))
     (runtimeDeps : @& RuntimeDeps) (allowedStrict allowedExtImpl : @& List Name)
     (cache : CleanCache) (root : Name) : CleanCache × Array Name := Id.run do
   if cache.strict.contains root then
@@ -244,7 +332,7 @@ private def checkDeclarationAxioms (kenv : @& Kernel.Environment)
     strictSeen := ({} : NameHashSet).insert root
   }
   let (st, disallowed) :=
-    drainReachQueues kenv runtimeDeps allowedStrict allowedExtImpl cache st {}
+    drainReachQueues kenv dupInfos runtimeDeps allowedStrict allowedExtImpl cache st {}
   if disallowed.isEmpty then
     return (commitClean cache st, #[])
   else
@@ -340,10 +428,11 @@ private def loadExplicitModules (cfg : Config) : IO (Array Name) := do
   return mods
 
 /-- Audit every declaration in `env` belonging to modules under `rootName`. -/
-private unsafe def auditEnvironment (env : Environment) (rootName : Name) (expectedModules : Nat)
+private def auditEnvironment (env : Environment) (rootName : Name) (expectedModules : Nat)
     (requiredModules : Option (Array Name) := none) : IO UInt32 := do
   let env := env.setExporting false
   let kenv := env.toKernelEnv
+  let dupInfos := collectDupInfos env
   let runtimeDeps := collectRuntimeDeps env rootName
   let allowedStrict : List Name := [``propext, ``Classical.choice, ``Quot.sound]
   let allowedExtImpl : List Name := [``propext, ``Classical.choice, ``Quot.sound, ``lcProof]
@@ -352,41 +441,79 @@ private unsafe def auditEnvironment (env : Environment) (rootName : Name) (expec
   let mut auditedModules : NameHashSet := {}
   let mut cache : CleanCache := {}
   let mut failures : Array String := #[]
-  for (moduleName, data) in env.header.moduleNames.zip env.header.moduleData do
+  let moduleNames := env.header.moduleNames
+  let moduleData := env.header.moduleData
+  for hMod : modIdx in *...moduleNames.size do
+    let moduleName := moduleNames[modIdx]
     if rootName.isPrefixOf moduleName then
       moduleCount := moduleCount + 1
       auditedModules := auditedModules.insert moduleName
-      if hEq : data.constNames.size = data.constants.size then
-        let mut i : Nat := 0
-        while h : i < data.constNames.size do
-          let name := data.constNames[i]
-          let cinfo := data.constants[i]'(hEq ▸ h)
-          i := i + 1
-          declarationCount := declarationCount + 1
-          unless cinfo.name == name do
-            failures := failures.push s!"axiom audit: mismatched declaration entry {name} ({cinfo.name}) in {moduleName}"
-            continue
-          unless (kenv.find? name).isSome do
-            failures := failures.push s!"axiom audit: declaration {name} from {moduleName} is unavailable"
-            continue
-          let (cache', disallowed) :=
-            checkConstInfoAxioms kenv runtimeDeps allowedStrict allowedExtImpl cache name cinfo
-          cache := cache'
-          unless disallowed.isEmpty do
-            failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
-        for (initDecl, initFn) in regularInitEntries data.entries do
-          let target := if initFn.isAnonymous then initDecl else initFn
-          unless data.constNames.contains initDecl do
-            unless (kenv.find? target).isSome do
-              failures := failures.push s!"axiom audit: init target {target} (for {initDecl}) from {moduleName} is unavailable"
+      if hData : modIdx < moduleData.size then
+        let data := moduleData[modIdx]
+        if hEq : data.constNames.size = data.constants.size then
+          let mut i : Nat := 0
+          while h : i < data.constNames.size do
+            let name := data.constNames[i]
+            let cinfo := data.constants[i]'(hEq ▸ h)
+            i := i + 1
+            declarationCount := declarationCount + 1
+            unless cinfo.name == name do
+              failures := failures.push s!"axiom audit: mismatched declaration entry {name} ({cinfo.name}) in {moduleName}"
+              continue
+            unless (kenv.find? name).isSome do
+              failures := failures.push s!"axiom audit: declaration {name} from {moduleName} is unavailable"
               continue
             let (cache', disallowed) :=
-              checkDeclarationAxioms kenv runtimeDeps allowedStrict allowedExtImpl cache target
+              checkConstInfoAxioms kenv dupInfos runtimeDeps allowedStrict allowedExtImpl cache name
+                cinfo
             cache := cache'
             unless disallowed.isEmpty do
-              failures := failures.push s!"axiom audit: {initDecl} [init {target}] from {moduleName} depends on {disallowed}"
+              failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
+          let initAttrs : Array (String × Array (Name × Name)) := #[
+            ("init", Lean.regularInitAttr.ext.getModuleEntries env modIdx),
+            ("builtin_init", Lean.builtinInitAttr.ext.getModuleEntries env modIdx)
+          ]
+          for (attrLabel, initEntries) in initAttrs do
+            for (initDecl, initFn) in initEntries do
+              let target := if initFn.isAnonymous then initDecl else initFn
+              unless data.constNames.contains initDecl do
+                unless (kenv.find? target).isSome do
+                  failures := failures.push s!"axiom audit: {attrLabel} target {target} (for {initDecl}) from {moduleName} is unavailable"
+                  continue
+                let (cache', disallowed) :=
+                  checkDeclarationAxioms kenv dupInfos runtimeDeps allowedStrict allowedExtImpl
+                    cache target
+                cache := cache'
+                unless disallowed.isEmpty do
+                  failures := failures.push s!"axiom audit: {initDecl} [{attrLabel} {target}] from {moduleName} depends on {disallowed}"
+          for entry in Lean.Compiler.CSimp.ext.ext.getModuleEntries env modIdx do
+            let e := match entry with
+              | .global e => e
+              | .scoped _ e => e
+            unless data.constNames.contains e.thmName do
+              unless (kenv.find? e.thmName).isSome do
+                failures := failures.push s!"axiom audit: csimp theorem {e.thmName} (for {e.fromDeclName}) from {moduleName} is unavailable"
+                continue
+              let (cache', disallowed) :=
+                checkDeclarationAxioms kenv dupInfos runtimeDeps allowedStrict allowedExtImpl
+                  cache e.thmName
+              cache := cache'
+              unless disallowed.isEmpty do
+                failures := failures.push s!"axiom audit: {e.fromDeclName} [csimp {e.thmName}] from {moduleName} depends on {disallowed}"
+              unless (kenv.find? e.toDeclName).isSome do
+                failures := failures.push s!"axiom audit: csimp target {e.toDeclName} (for {e.fromDeclName}) from {moduleName} is unavailable"
+                continue
+              let (cache', disallowed) :=
+                checkDeclarationAxioms kenv dupInfos runtimeDeps allowedStrict allowedExtImpl
+                  cache e.toDeclName
+              cache := cache'
+              unless disallowed.isEmpty do
+                failures := failures.push s!"axiom audit: {e.fromDeclName} [csimp -> {e.toDeclName}] from {moduleName} depends on {disallowed}"
+        else
+          failures := failures.push s!"axiom audit: malformed declaration table for {moduleName}"
+          continue
       else
-        failures := failures.push s!"axiom audit: malformed declaration table for {moduleName}"
+        failures := failures.push s!"axiom audit: missing module data for {moduleName}"
         continue
   match requiredModules with
   | none =>
