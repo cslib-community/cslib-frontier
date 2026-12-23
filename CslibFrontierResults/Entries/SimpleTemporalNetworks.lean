@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 
@@ -122,3 +123,87 @@ register_result "morris-stn-dispatchability" where
     when there is a cycle of zero-weight arcs; the module has an example, and its proof goes \
     from (i) to (iv) directly. No running-time claim, and nothing about making a network \
     dispatchable."
+
+register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
+  title := "Without fixed distances, removing the dominated edges gives a minimum dispatchable \
+    network (after Muscettola, Morris and Tsamardinos 1998)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := MuscettolaMorrisTsamardinos1998,
+      theorem := "After Theorems 2 and 4 with the triangle rule of Theorem 3, and the minimality \
+        claim of Section 5, without fixed distances",
+      locator := "Abstract, p. 444; dispatchability, p. 446; Theorem 2, p. 446; Definition 1 and \
+        Theorems 3 and 4, p. 447; Sections 4 and 5, pp. 448-449; proofs, pp. 449-452" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_removeDominated,
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_removeDominated_iff,
+    Cslib.Algorithms.TemporalNetworks.eq_removeDominated_of_isDispatchable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ncard_removeDominated_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 465f23b4de1a32029f3780cfb7962185f5d4bf92, recorded on \
+    #21449 (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003059985). \
+    It read a scan of all of the source, and Morris (2016), pp. 244-249, and worked the examples \
+    by hand. It did not check the proofs. The later changes to the definition of domination and \
+    to the assumptions were checked by another such agent at commit \
+    bd4dd6022625a478c27748889f311710b67bfef5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003823727)."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source uses the reals and a connected network). No two \
+    time-points may be at a fixed distance from each other, so tasks of fixed duration are not \
+    covered. The source has no such condition; Morris (2016), p. 246, notes that its algorithm \
+    can then give a network that is not equivalent, and the module has examples. Only the \
+    lower bound allows fixed distances. It needs a nontrivial G. That the schedules stay the \
+    same also holds in linearly ordered cancellative commutative monoids. Dispatchability is \
+    that of Morris (2016), not the controller of the source, and domination is the triangle \
+    rule of Theorem 3, not Definition 1; that they agree is not proved. Theorems 2 and 4 are \
+    not stated separately. The proof uses vee-paths. No running-time claim."
+
+register_result "tsamardinos-muscettola-morris-minimal-form" where
+  title := "A minimum dispatchable network for plans with fixed distances (after Tsamardinos, \
+    Muscettola and Morris 1998)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := TsamardinosMuscettolaMorris1998,
+      theorem := "The network that steps 2 and 3 of Figure 3 describe, with Lemma 1 and Theorem 8, \
+        and the claim that it has the minimum number of edges",
+      locator := "Abstract, p. 254; Theorem 1, pp. 255-256; Figure 3, p. 256; rigid components, \
+        pp. 258-259; Lemma 1 and Theorem 8, p. 259" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_minimalForm_iff,
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_minimalForm,
+    Cslib.Algorithms.TemporalNetworks.ncard_minimalForm_le
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.minimalForm_eq_removeDominated
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 191507ec5dd8cc0067b2904b7d74423d25dc64e3, \
+    recorded on #21477 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21477#issuecomment-8005458468). \
+    It read all of the source and worked Figure 1 by hand. It did not review the proofs \
+    line by line. The later change to the hypotheses of the corollary was checked by the \
+    same agent at commit d426ad1b186e7d77968dd730c7aa2ed0f177687d \
+    (https://github.com/cslib-community/cslib-frontier/pull/21477#issuecomment-8006147063)."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source names no number type). No two time-points may \
+    be forced to be simultaneous (both distances 0). The source assumes this for Theorem \
+    8 and collapses such time-points before; collapsing is not covered, and examples \
+    show that without the hypothesis the schedules can change and the result can have \
+    too many entries. The source joins time-points at fixed distances in a doubly-linked \
+    chain without stating the order; here it is the order of the times. That no \
+    equivalent dispatchable network has fewer entries needs a nontrivial G. The source \
+    claims this without a separate proof for fixed distances, and the proof here is not \
+    from the source. The result is defined on the closed matrix. The algorithm of the \
+    source, which works on the input graph, is not formalized, and there is no claim \
+    about its time or space. Its method for the smallest maximum outdegree is not \
+    covered. Lemma 1 and Theorem 8 are not stated separately. Domination is defined by \
+    the triangle rule of Theorem 1; that this agrees with the source's notion of \
+    subsumed propagations is not proved. Dispatchability is that of Morris (2016), not \
+    the controller of the source, and the proof uses vee-paths."

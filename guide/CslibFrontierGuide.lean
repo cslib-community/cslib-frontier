@@ -16,6 +16,7 @@ import CslibFrontierGuide.Streaming
 import CslibFrontierGuide.BooleanAnalysis
 import CslibFrontierGuide.GameTheoryAndLearning
 import CslibFrontierGuide.FirstOrderOperators
+import CslibFrontierGuide.ProofComplexity
 import CslibFrontierGuide.SQL
 import CslibFrontierGuide.Databases
 
@@ -45,7 +46,8 @@ After *First Steps*, the chapters follow four threads:
   (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory),
   *Universal Composability* (interactive machines, ideal functionalities, dummy adversary and
   composition, strict-PPT emulation, global setup and auditing UC theorems), and *Differential
-  Privacy* (neighboring datasets, randomized response and noisy counts).
+  Privacy* (neighboring datasets, randomized response, noisy counts, composition,
+  private selection and reconstruction).
 * *Algorithms and data structures:* *Verified Algorithms* (pure executable algorithms, exact `FreeM`
   query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
   Matching*, and *Streaming and Sketching* (the Count-Min sketch).
@@ -54,8 +56,9 @@ After *First Steps*, the chapters follow four threads:
   and *Game Theory and Learning* (Nash equilibria, VCG and Myerson mechanisms, selfish routing
   Price of Anarchy, VC dimension and the Fundamental Theorem of PAC Learning).
 * *Logic and programming languages:* *First-Order Logic with Operators* (FO(LFP), FO(TC) and the
-  Immerman–Vardi theorem), *SQL Query Semantics* (three-valued bag semantics, equijoins and
-  verified query rewrites) and *Finite Relational Queries* (joins, semijoins and Yannakakis'
+  Immerman–Vardi theorem), *Proof Complexity* (resolution, cutting planes and the pigeonhole
+  principle), *SQL Query Semantics* (three-valued bag semantics, equijoins and verified query
+  rewrites) and *Finite Relational Queries* (joins, semijoins and Yannakakis'
   algorithm on join trees).
 
 Names in the examples link to the [API documentation][api], which lists every declaration with its
@@ -98,6 +101,8 @@ type, docstring and source. Other entry points:
 {include 1 CslibFrontierGuide.GameTheoryAndLearning}
 
 {include 1 CslibFrontierGuide.FirstOrderOperators}
+
+{include 1 CslibFrontierGuide.ProofComplexity}
 
 {include 1 CslibFrontierGuide.SQL}
 
