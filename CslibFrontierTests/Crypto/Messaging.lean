@@ -276,6 +276,9 @@ theorem toyTreeKEM_agreement_instantiated (s0 : ℕ)
 
 /-! ## 2. Concrete RFC 5869 HKDF-SHA256 MLS Key-Schedule Instantiation -/
 
+private def hkdfExpand32 (prk info : List Byte) : List Byte :=
+  (hkdfExpandSHA256 prk info 32).get ((hkdfExpandSHA256_isSome_iff ..).mpr (by decide))
+
 /-- Toy RFC 5869 `HKDF-SHA256` instantiation of `MLSSchedule` using unframed byte concatenation
 for `GroupContext` and single-byte expansion labels (`0x01`/`0x02`/`0x03`); this is a minimal
 unframed test encoding, not the RFC 9420 `ExpandWithLabel`/`KDFLabel` wire format. -/
@@ -285,10 +288,10 @@ private def hkdfMLSSchedule :
   extractEpoch joiner ctx :=
     let info := ctx.groupId ++ [⟨ctx.epoch % 256, Nat.mod_lt _ (by decide)⟩] ++
       ctx.treeHash ++ ctx.confirmedTranscriptHash
-    hkdfExpandSHA256 joiner info 32
-  deriveApplication epochSec := hkdfExpandSHA256 epochSec [0x01] 32
-  deriveConfirmation epochSec := hkdfExpandSHA256 epochSec [0x02] 32
-  deriveNextInit epochSec := hkdfExpandSHA256 epochSec [0x03] 32
+    hkdfExpand32 joiner info
+  deriveApplication epochSec := hkdfExpand32 epochSec [0x01]
+  deriveConfirmation epochSec := hkdfExpand32 epochSec [0x02]
+  deriveNextInit epochSec := hkdfExpand32 epochSec [0x03]
 
 /-- Kernel-verified concrete RFC 5869 `HKDF-SHA256` MLS key-schedule witness (under the toy
 unframed `hkdfMLSSchedule` encoding): `joinerSecret` has 32 bytes, differs from bytewise XOR of
