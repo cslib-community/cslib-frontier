@@ -126,7 +126,7 @@ private theorem capDescent_bounded (root : DescentRow P) :
 
 /-- The descent with its starts below `K` is valid on the cursors below `P`: the starts do not
 change the routes, the lines or the start test. -/
-theorem capDescent_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
+theorem capDescent_valid (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P) :
@@ -140,7 +140,7 @@ theorem capDescent_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
 
 /-- **The tour of the descent meets the facts used by the search of its predecessors**, with
 cursors below `P`, starts at the ports below `K` and the end of the root row as the sink. -/
-theorem capDescent_hyp [NeZero N] (hbaseV : base.Valid tokens (· < P))
+theorem capDescent_hyp (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P) :
@@ -255,7 +255,7 @@ noncomputable abbrev expHeight (root : DescentRow P) : ℕ :=
 
 include hbaseV hlowV hN in
 /-- The tour of the exposed ports of a row meets `Tour.Hyp`. -/
-theorem expTour_hyp [NeZero N] (root : DescentRow P) :
+theorem expTour_hyp (root : DescentRow P) :
     (expTour (precision := precision) (K := K) (read := read) (p := p) (N := N)
       (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (base := base) (low := low)
       (M₀ := M₀) (tokens := tokens) root).Hyp
@@ -280,7 +280,7 @@ private theorem capCut_eq_some {τ : RowTask P concreteParams} {M : ℕ} {σ : E
 
 include hfix hbase hlow hbaseV hlowV hN in
 /-- **The starts in the tree of the end at `y` are the exposed ports with final position `y`.** -/
-theorem mem_expTour_marks_iff [NeZero N] {root : DescentRow P} (hroot : root.budget ≤ M₀)
+theorem mem_expTour_marks_iff {root : DescentRow P} (hroot : root.budget ≤ M₀)
     (hK : compatibleCapacity concreteParams.K 1 0 ≤ K) {y : ZMod P}
     {z : ℕ × PositionDescent.Node} :
     z ∈ (expTour (precision := precision) (K := K) (read := read) (p := p) (N := N)
@@ -325,7 +325,7 @@ open Classical in
 include hfix hbase hlow hbaseV hlowV hN in
 /-- **The number of starts in the tree of the end at `y` is the count of exposed ports of
 `cappedPos`.** -/
-theorem expTour_marks_length [NeZero N] {root : DescentRow P} (hroot : root.budget ≤ M₀)
+theorem expTour_marks_length {root : DescentRow P} (hroot : root.budget ≤ M₀)
     (hK : compatibleCapacity concreteParams.K 1 0 ≤ K) (y : ZMod P) :
     ((expTour (precision := precision) (K := K) (read := read) (p := p) (N := N)
       (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (base := base) (low := low)
@@ -361,7 +361,7 @@ open Classical in
 include hfix hbase hlow hbaseV hlowV hN in
 /-- **The capped move of the tour of a row of correction kind is `cappedPos`**: the port `i`
 moves the source `x` to `y` with some token exactly when `cappedPos` of the row is `y`. -/
-theorem capMove_up_iff_cappedPos [NeZero N] {root : DescentRow P} (hroot : root.budget ≤ M₀)
+theorem capMove_up_iff_cappedPos {root : DescentRow P} (hroot : root.budget ≤ M₀)
     (hK : compatibleCapacity concreteParams.K 1 0 ≤ K)
     (hcorr : root.task.kind.isCorrection = true) {x y : ZMod P} {i : Fin N} :
     (∃ q, ((expTour (precision := precision) (K := K) (read := read) (p := p) (N := N)
@@ -448,7 +448,7 @@ private theorem expTour_capMove_up {root : DescentRow P} {p' x q y : ℕ}
 include hbaseV hlowV hN in
 /-- **The capped move of the tour of a row is valid** for every token bound above `K`: its steps
 use only the ports and tokens below `K`. -/
-theorem expTour_capMove_valid [NeZero N] {root : DescentRow P} {K' : ℕ} (hK' : K ≤ K') :
+theorem expTour_capMove_valid {root : DescentRow P} {K' : ℕ} (hK' : K ≤ K') :
     ((expTour (precision := precision) (K := K) (read := read) (p := p) (N := N)
       (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (base := base) (low := low)
       (M₀ := M₀) (tokens := tokens) root).capMove
@@ -461,7 +461,8 @@ theorem expTour_capMove_valid [NeZero N] {root : DescentRow P} {K' : ℕ} (hK' :
   refine ⟨fun {p' q x y} _ hx hu => ?_, fun {p' q x y} _ hy hd => ?_⟩
   · obtain ⟨ha, ⟨m, hm⟩, -, -, -, u, v, hl, -, -⟩ := expTour_capMove_up hu
     have hy : y < P := (hH.sound.legal_stepN (⟨hx, trivial, root, rfl,
-      (capDescent_valid hbaseV hlowV hN (fun _ _ => capAdmits_lt) root).admits ha⟩ :
+      Nat.succ_pos _,
+      (DescentRow.cap_group_zero root ▸ capAdmits_lt ha : p' < root.cap (root.group 0))⟩ :
         (expDescent (precision := precision) (K := K) (read := read) (p := p) (N := N)
           (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (base := base)
           (low := low) (M₀ := M₀) (tokens := tokens) root).Legal root (· < P)
@@ -516,7 +517,7 @@ variable {read p N ζBits ηBits c margin precision K base tokens}
 /-- **The capped moves of the rows are valid and are the positions read**: by induction on the
 budget, the capped move of a row is valid on cursors below `P`, and for a row of correction kind
 the reads of its positions follow it. -/
-theorem capLow_spec [NeZero N]
+theorem capLow_spec
     (hfix : ∀ q, read.position q = cappedPositionRead P read p N ζBits ηBits c margin precision K q)
     (hbase : ∀ x q, read.basePort x q = (base.up q x).map Prod.snd)
     (hbaseV : base.Valid tokens (· < P)) (hN : N ≤ tokens)
