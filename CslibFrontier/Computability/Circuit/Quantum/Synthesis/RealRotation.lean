@@ -146,14 +146,8 @@ private theorem abs_piApprox_sub_le (k : ℕ) :
   rw [hmul]
   exact (mul_le_mul_of_nonneg_left h h2.le).trans_eq (mul_one_div_cancel h2.ne')
 
-private theorem piApprox_le_four_mul (k : ℕ) : FixedPointExp.piApprox k ≤ 4 * 2 ^ k := by
-  have hlt : (FixedPointExp.piApprox k : ℝ) < 4 * (2 : ℝ) ^ k + 1 := by
-    nlinarith [(abs_le.mp (abs_piApprox_sub_le k)).2,
-      one_le_pow₀ (n := k) (by norm_num : (1 : ℝ) ≤ 2), Real.pi_lt_d2]
-  exact Nat.lt_succ_iff.mp (by exact_mod_cast hlt)
-
 private theorem groverQuarterRounds_le (k : ℕ) : groverQuarterRounds k ≤ 2 ^ k := by
-  have := piApprox_le_four_mul k
+  have := FixedPointExp.piApprox_le_four_mul k
   simp only [groverQuarterRounds]
   omega
 
@@ -166,7 +160,7 @@ private theorem dyadicRotRounds_lt (k : ℕ) (num : ℤ) (logDen : ℕ) :
   refine Nat.div_lt_of_lt_mul ?_
   calc (num % ((2 ^ logDen : ℕ) : ℤ)).toNat * FixedPointExp.piApprox k
       ≤ (num % ((2 ^ logDen : ℕ) : ℤ)).toNat * (4 * 2 ^ k) :=
-        Nat.mul_le_mul_left _ (piApprox_le_four_mul k)
+        Nat.mul_le_mul_left _ (FixedPointExp.piApprox_le_four_mul k)
     _ < 2 ^ logDen * (4 * 2 ^ k) := Nat.mul_lt_mul_of_pos_right hrem (by positivity)
     _ = 2 ^ (logDen + 1) * (2 * 2 ^ k) := by
         rw [pow_succ]
@@ -312,18 +306,19 @@ theorem length_dyadicRealRotCodes_invEps_le (ctrls : List ℕ) (q base : ℕ) {i
 /-- `dyadicRealRotCodes` acts as the exact identity on inactive control branches whenever the
 scratch ancillas are zero. -/
 theorem eval_dyadicRealRotCodes_eq_self_of_inactive {ctrls : List ℕ} {q base k : ℕ}
-    (num : ℤ) (logDen : ℕ) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (num : ℤ) (logDen : ℕ) (hq_mem : q ∉ ctrls) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     {ψ : Qubits W}
     (hψ : ∀ y, ψ.ofLp y ≠ 0 → ctrls.all (readBit y) = false ∧
       ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k → readBit y i = false) :
     Circuit.eval (Circuit.ofCodes W (dyadicRealRotCodes ctrls q base k num logDen)) ψ = ψ :=
-  eval_ctrlRealRotCodes_eq_self_of_inactive _ _ hnd hq_mem hq hctrls hW hψ
+  eval_ctrlRealRotCodes_eq_self_of_inactive _ _ hq_mem hq hctrls hW hψ
 
 /-- `dyadicRealRotCodes` acts as the exact identity for every full-turn dyadic angle
-(`2 ^ logDen ∣ num`, in particular `num = 0`) whenever the scratch ancillas are zero. -/
+(`2 ^ logDen ∣ num`, in particular `num = 0`) whenever the scratch ancillas are zero (for
+arbitrary `ctrls`, which may repeat wires or contain `q`). -/
 theorem eval_dyadicRealRotCodes_of_dvd {ctrls : List ℕ} {q base k : ℕ} {num : ℤ} {logDen : ℕ}
-    (hdvd : ((2 ^ logDen : ℕ) : ℤ) ∣ num) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (hdvd : ((2 ^ logDen : ℕ) : ℤ) ∣ num) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     {ψ : Qubits W}
     (hψ : ∀ y, ψ.ofLp y ≠ 0 →
@@ -333,14 +328,14 @@ theorem eval_dyadicRealRotCodes_of_dvd {ctrls : List ℕ} {q base k : ℕ} {num 
     rw [dyadicRotRounds, Int.emod_eq_zero_of_dvd hdvd]
     simp
   rw [dyadicRealRotCodes, hr0]
-  exact eval_ctrlRealRotCodes_zero _ hnd hq_mem hq hctrls hW hψ
+  exact eval_ctrlRealRotCodes_zero _ hq hctrls hW hψ
 
 /-- **Explicit `14 / 2 ^ k` error bound for `dyadicRealRotCodes`**: on any `W`-qubit state `ψ`
 whose ancilla block `[base, base + realRotAncillas ctrls.length k)` is zero, `dyadicRealRotCodes`
 approximates `ctrlRotY ctrls q (2 * dyadicAngle num logDen)` within `(14 / 2 ^ k) * ‖ψ‖` in `ℓ²`
 norm, for all `k : ℕ`, `num : ℤ`, and `logDen : ℕ`. -/
 theorem norm_eval_dyadicRealRotCodes_sub_le {ctrls : List ℕ} {q base k : ℕ}
-    (num : ℤ) (logDen : ℕ) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (num : ℤ) (logDen : ℕ) (hq_mem : q ∉ ctrls) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     (ψ : Qubits W)
     (hψ : ∀ y, ψ.ofLp y ≠ 0 →
@@ -370,7 +365,7 @@ theorem norm_eval_dyadicRealRotCodes_sub_le {ctrls : List ℕ} {q base k : ℕ}
       rw [hper, rotY_two_mul_add_int_mul_two_pi]
     rw [hrot]
     refine (norm_eval_ctrlRealRotCodes_sub_le _ _ (dyadicAngle (num % M) logDen)
-      hnd hq_mem hq hctrls hW ψ hψ).trans (mul_le_mul_of_nonneg_right ?_ (norm_nonneg ψ))
+      hq_mem hq hctrls hW ψ hψ).trans (mul_le_mul_of_nonneg_right ?_ (norm_nonneg ψ))
     have h1 := abs_groverQuarterRounds_err hk
     have h2 : |4 * (dyadicRotRounds k num logDen : ℝ) * Real.arcsin (1 / (2 : ℝ) ^ k) -
         dyadicAngle (num % M) logDen| ≤ 6 / (2 : ℝ) ^ k := abs_dyadicRotRounds_err hk num logDen
@@ -394,7 +389,7 @@ private theorem fourteen_div_two_pow_clog_le {invEps : ℕ} {ε : ℝ} (hN : 1 �
 `k = Nat.clog 2 invEps + 4` gives `ℓ²` error at most `ε * ‖ψ‖`. -/
 theorem norm_eval_dyadicRealRotCodes_invEps_sub_le {ctrls : List ℕ} {q base invEps : ℕ}
     {ε : ℝ} (hN : 1 ≤ (invEps : ℝ) * ε) (num : ℤ) (logDen : ℕ)
-    (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base) (hctrls : ∀ c ∈ ctrls, c < base)
+    (hq_mem : q ∉ ctrls) (hq : q < base) (hctrls : ∀ c ∈ ctrls, c < base)
     (hW : base + realRotAncillas ctrls.length (Nat.clog 2 invEps + 4) ≤ W) (ψ : Qubits W)
     (hψ : ∀ y, ψ.ofLp y ≠ 0 → ∀ i, base ≤ i →
       i < base + realRotAncillas ctrls.length (Nat.clog 2 invEps + 4) → readBit y i = false) :
@@ -402,7 +397,7 @@ theorem norm_eval_dyadicRealRotCodes_invEps_sub_le {ctrls : List ℕ} {q base in
         (dyadicRealRotCodes ctrls q base (Nat.clog 2 invEps + 4) num logDen)) ψ -
       ctrlRotY ctrls ⟨q, lt_of_lt_of_le hq ((Nat.le_add_right _ _).trans hW)⟩
         (2 * dyadicAngle num logDen) ψ‖ ≤ ε * ‖ψ‖ :=
-  (norm_eval_dyadicRealRotCodes_sub_le num logDen hnd hq_mem hq hctrls hW ψ hψ).trans
+  (norm_eval_dyadicRealRotCodes_sub_le num logDen hq_mem hq hctrls hW ψ hψ).trans
     (mul_le_mul_of_nonneg_right (fourteen_div_two_pow_clog_le hN) (norm_nonneg ψ))
 
 /-- **Arbitrary real-angle `ε`-approximation**: for every `α : ℝ` and `ε > 0`, at precision
@@ -413,7 +408,7 @@ theorem exists_ctrlRealRotCodes_approx (α : ℝ) {ε : ℝ} (hε : 0 < ε) :
     let k := Nat.clog 2 ⌈1 / ε⌉₊ + 4
     ∃ r rStar : ℕ, r < 2 * 2 ^ k ∧ rStar ≤ 2 ^ k ∧
       ∀ {W : ℕ} {ctrls : List ℕ} {q base : ℕ}
-        (_hnd : ctrls.Nodup) (_hq_mem : q ∉ ctrls) (hq : q < base)
+        (_hq_mem : q ∉ ctrls) (hq : q < base)
         (_hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
         (ψ : Qubits W),
         (∀ y, ψ.ofLp y ≠ 0 →
@@ -445,14 +440,14 @@ theorem exists_ctrlRealRotCodes_approx (α : ℝ) {ε : ℝ} (hε : 0 < ε) :
     have h3 : (r : ℝ) < 2 * (2 : ℝ) ^ k := by nlinarith [Real.pi_lt_four]
     exact_mod_cast h3
   refine ⟨r, groverQuarterRounds k, hr_lt, groverQuarterRounds_le k, ?_⟩
-  intro W ctrls q base hnd hq_mem hq hctrls hW ψ hψ
+  intro W ctrls q base hq_mem hq hctrls hW ψ hψ
   have hrot : ctrlRotY ctrls ⟨q, lt_of_lt_of_le hq ((Nat.le_add_right _ _).trans hW)⟩ (2 * α) =
       ctrlRotY ctrls ⟨q, lt_of_lt_of_le hq ((Nat.le_add_right _ _).trans hW)⟩ (2 * α₀) := by
     dsimp only [ctrlRotY]
     rw [show α = α₀ + (n : ℝ) * (2 * Real.pi) by ring, rotY_two_mul_add_int_mul_two_pi]
   rw [hrot]
   refine (norm_eval_ctrlRealRotCodes_sub_le r (groverQuarterRounds k) α₀
-    hnd hq_mem hq hctrls hW ψ hψ).trans (mul_le_mul_of_nonneg_right ?_ (norm_nonneg ψ))
+    hq_mem hq hctrls hW ψ hψ).trans (mul_le_mul_of_nonneg_right ?_ (norm_nonneg ψ))
   have ht2 : t ^ 2 ≤ 1 / 4 := by nlinarith
   have ht3 : t ^ 3 ≤ (1 / 4) * t := by nlinarith [show t ^ 3 = t ^ 2 * t by ring]
   have hr_err : |4 * (r : ℝ) * γ - α₀| ≤ 5 * t := abs_le.mpr ⟨by linarith, by linarith⟩
@@ -545,7 +540,7 @@ private example :
     (length_dyadicRealRotCodes_le [] 0 1 8 1 4).trans (by norm_num), ?_,
     wellFormed_dyadicRealRotCodes 1 4 (by omega) (by simp) (by decide)⟩
   have h := norm_eval_dyadicRealRotCodes_sub_le (W := 35) (ctrls := []) (q := 0) (base := 1)
-    (k := 8) 1 4 List.nodup_nil (by simp) (by omega) (by simp) (by decide)
+    (k := 8) 1 4 (by simp) (by omega) (by simp) (by decide)
     (ket (inputState 35 [])) (fun _ hy _ _ _ => readBit_of_ket_inputState hy (by simp))
   have hang : 2 * dyadicAngle 1 4 = Real.pi / 4 := by
     simp only [dyadicAngle, Int.cast_one]
@@ -575,7 +570,7 @@ private example :
     norm_num
   · have h := norm_eval_dyadicRealRotCodes_invEps_sub_le (W := 37) (ctrls := [0]) (q := 1)
       (base := 2) (invEps := 10) (ε := 1 / 10) (by norm_num) (-1) 3
-      (List.nodup_singleton 0) (by simp) (by omega) (by simp) hW
+      (by simp) (by omega) (by simp) hW
       (ket (inputState 37 [true, false])) (fun _ hy _ h1 _ =>
         readBit_of_ket_inputState hy (by simpa using h1))
     have hang : 2 * dyadicAngle (-1) 3 = -(Real.pi / 2) := by
@@ -588,7 +583,7 @@ private example :
       ctrlRotY_singleton (c := (0 : Fin 37)) (q := (1 : Fin 37)) (by decide) _ _
     rw [hang, hcs, norm_ket, mul_one] at h
     exact h
-  · exact eval_dyadicRealRotCodes_eq_self_of_inactive (-1) 3 (List.nodup_singleton 0)
+  · exact eval_dyadicRealRotCodes_eq_self_of_inactive (-1) 3
       (by simp) (by omega) (by simp) hW fun y hy => by
         have hy' : y = inputState 37 [false, true] := by
           by_contra hne
@@ -609,7 +604,6 @@ private example :
       Circuit.eval (Circuit.ofCodes 39 gs) ψ₁₀ = ψ₁₀ ∧
       Circuit.eval (Circuit.ofCodes 39 (dyadicRealRotCodes [0, 1] 2 3 8 0 4)) ψ₁₁ = ψ₁₁ ∧
       Circuit.eval (Circuit.ofCodes 39 (dyadicRealRotCodes [0, 1] 2 3 8 16 4)) ψ₁₁ = ψ₁₁ := by
-  have hnd : ([0, 1] : List ℕ).Nodup := by decide
   have hqm : (2 : ℕ) ∉ ([0, 1] : List ℕ) := by decide
   have hc : ∀ c ∈ ([0, 1] : List ℕ), c < 3 := by decide
   have hW : 3 + realRotAncillas ([0, 1] : List ℕ).length 8 ≤ 39 := by decide
@@ -617,15 +611,15 @@ private example :
       (hy : (ket (inputState 39 xs)).ofLp y ≠ 0) (i : ℕ) (hi : 3 ≤ i) : readBit y i = false :=
     readBit_of_ket_inputState hy (hxs.trans hi)
   refine ⟨wellFormed_dyadicRealRotCodes 3 4 (by omega) hc hW, ?_, ?_,
-    eval_dyadicRealRotCodes_of_dvd (dvd_zero _) hnd hqm (by omega) hc hW
+    eval_dyadicRealRotCodes_of_dvd (dvd_zero _) (by omega) hc hW
       (fun y hy i h1 _ => hz _ (by simp) y hy i (by omega)),
-    eval_dyadicRealRotCodes_of_dvd (by decide) hnd hqm (by omega) hc hW
+    eval_dyadicRealRotCodes_of_dvd (by decide) (by omega) hc hW
       (fun y hy i h1 _ => hz _ (by simp) y hy i (by omega))⟩
-  · have h := norm_eval_dyadicRealRotCodes_sub_le 3 4 hnd hqm (by omega) hc hW
+  · have h := norm_eval_dyadicRealRotCodes_sub_le 3 4 hqm (by omega) hc hW
       (ket (inputState 39 [true, true, false])) (fun y hy i h1 _ => hz _ (by simp) y hy i h1)
     rw [norm_ket, mul_one] at h
     exact lt_of_le_of_lt h (by norm_num)
-  · exact eval_dyadicRealRotCodes_eq_self_of_inactive 3 4 hnd hqm (by omega) hc hW fun y hy => by
+  · exact eval_dyadicRealRotCodes_eq_self_of_inactive 3 4 hqm (by omega) hc hW fun y hy => by
       have hy' : y = inputState 39 [true, false, true] := by
         by_contra hne
         exact hy (by simp [hne])
@@ -654,7 +648,7 @@ private example :
   rw [hk] at hr hrs hbound
   refine ⟨r, rStar, by omega, by omega, ?_⟩
   have h := hbound (W := 35) (ctrls := []) (q := 0) (base := 1)
-    List.nodup_nil (by simp) (by omega) (by simp) (by decide)
+    (by simp) (by omega) (by simp) (by decide)
     (ket (inputState 35 [])) (fun _ hy _ _ _ => readBit_of_ket_inputState hy (by simp))
   simpa [ctrlRotY_nil, norm_ket] using h
 

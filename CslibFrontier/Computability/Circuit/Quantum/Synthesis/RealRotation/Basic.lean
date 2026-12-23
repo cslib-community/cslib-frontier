@@ -40,7 +40,7 @@ Computable dyadic round-count selection and `ε`-accuracy corollaries live in
 
 ## Construction
 
-For target `q < base`, duplicate-free controls `ctrls` below `base` avoiding `q`, and precision
+For target `q < base`, controls `ctrls` below `base` avoiding `q`, and precision
 `k : ℕ`, the ancilla block `[base, base + realRotAncillas ctrls.length k)` holds `2 * k` Grover
 ancillas `[base, base + 2 * k)` and `2 * k + ctrls.length + 2` zeroed scratch ancillas starting at
 `s = base + 2 * k` for `Cslib.Quantum.GateCode.zeroTestCodes` and
@@ -467,12 +467,14 @@ private theorem lt_scratch_append_grover {pos : List ℕ} {base k : ℕ} (hpos :
   · exact lt_of_lt_of_le (hpos c hc) (Nat.le_add_right _ _)
   · exact (mem_groverWires.mp hc).2
 
-private theorem nodup_append_grover {pos : List ℕ} {base k : ℕ} (hnd : pos.Nodup)
-    (hpos : ∀ c ∈ pos, c < base) : (pos ++ groverWires base k).Nodup :=
-  List.nodup_append.mpr ⟨hnd, nodup_groverWires base k, fun a ha b hb h => by
-    have := hpos a ha
-    have := (mem_groverWires.mp hb).1
-    omega⟩
+private theorem not_mem_groverWires_of_lt {base k c : ℕ} (hc : c < base) :
+    c ∉ groverWires base k := fun h => by
+  have := (mem_groverWires.mp h).1
+  omega
+
+private theorem nodup_cons_groverWires {q base : ℕ} (k : ℕ) (hq : q < base) :
+    (q :: groverWires base k).Nodup :=
+  List.nodup_cons.mpr ⟨not_mem_groverWires_of_lt hq, nodup_groverWires base k⟩
 
 private theorem length_zeroTestCodes (cs : List ℕ) (s : ℕ) :
     (zeroTestCodes cs s).length = 2 * cs.length + 1 := by
@@ -827,33 +829,58 @@ private theorem all_readBit_eq_of_agree {pos zeros : List ℕ} {y x : Fin W → 
   rw [readBit_of_lt y (hposW c hc), hag ⟨c, hposW c hc⟩ (hdisj c hc),
     ← readBit_of_lt x (hposW c hc)]
 
+private theorem readBit_classicalRun_flipCodes_parity {S : List ℕ} (hvalid : ∀ j ∈ S, j < W)
+    (x : Fin W → Bool) (c : ℕ) :
+    readBit (classicalRun (flipCodes S) x) c = (readBit x c ^^ decide (S.count c % 2 = 1)) := by
+  induction S generalizing x with
+  | nil => simp [flipCodes]
+  | cons a S ih =>
+    rw [show flipCodes (a :: S) = ⟨false, a, []⟩ :: flipCodes S from rfl, classicalRun_cons,
+      ih (fun j hj => hvalid j (List.mem_cons_of_mem a hj)), readBit_classicalStep,
+      List.count_cons]
+    by_cases hca : c = a
+    · subst hca
+      rcases Nat.mod_two_eq_zero_or_one (S.count c) with h | h <;>
+        simp [hvalid c List.mem_cons_self, Nat.add_mod, h]
+    · simp [hca, Ne.symm hca]
+
+private theorem all_mem_or_readBit_eq {pos zeros : List ℕ} (x : Fin W → Bool)
+    (hdisj : ∀ c ∈ pos, c ∉ zeros) :
+    pos.all (fun c => decide (c ∈ zeros) || readBit x c) = pos.all (readBit x) := by
+  rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+  exact forall₂_congr fun c hc => by simp [hdisj c hc]
+
 private theorem eval_ctrlReflectZeroCodes_apply {pos zeros : List ℕ} {s : ℕ}
-    (hnd : (pos ++ zeros).Nodup) (hlt : ∀ c ∈ pos ++ zeros, c < s)
+    (hnd : zeros.Nodup) (hlt : ∀ c ∈ pos ++ zeros, c < s)
     (hs : s + (pos.length + zeros.length) < W) (ψ : Qubits W) (y : Fin W → Bool)
     (hy : ∀ i, s ≤ i → i ≤ s + (pos.length + zeros.length) → readBit y i = false) :
     (Circuit.eval (Circuit.ofCodes W (ctrlReflectZeroCodes pos zeros s)) ψ).ofLp y =
-      (if pos.all (readBit y) && zeros.all (fun c => !readBit y c) then -1 else 1) *
-        ψ.ofLp y := by
-  rw [ctrlReflectZeroCodes, Circuit.eval_ofCodes_phaseOracleCodes
-    (isClassical_ctrlReflectInner hlt hs) (by omega), classicalRun_append]
-  obtain ⟨hnd_pos, _, hdisj⟩ := List.nodup_append.mp hnd
-  have hflip := readBit_classicalRun_flipCodes hnd_pos
-    (fun c hc => lt_trans (hlt c (List.mem_append_left _ hc)) (by omega)) y
-  rw [readBit_classicalRun_zeroTestCodes hnd hlt (by simpa [List.length_append] using hs) _
-    fun i h1 h2 => by
-      rw [List.length_append] at h2
-      rw [hflip, hy i h1 h2, Bool.false_xor, decide_eq_false_iff_not]
-      exact fun hi => absurd (hlt i (List.mem_append_left _ hi)) (by omega)]
-  have hall : (pos ++ zeros).all (fun c => !readBit (classicalRun (flipCodes pos) y) c) =
-      (pos.all (readBit y) && zeros.all (fun c => !readBit y c)) := by
-    rw [List.all_append]
+      (if pos.all (fun c => readBit y c ^^ decide (c ∈ zeros)) &&
+          zeros.all (fun c => !readBit y c) then -1 else 1) * ψ.ofLp y := by
+  have hltW : ∀ c ∈ pos ++ zeros, c < W := fun c hc => lt_trans (hlt c hc) (by omega)
+  have hflip : ∀ c, readBit (classicalRun (flipCodes (pos ++ zeros))
+      (classicalRun (flipCodes pos) y)) c = (readBit y c ^^ decide (c ∈ zeros)) := fun c => by
+    rw [readBit_classicalRun_flipCodes_parity hltW, readBit_classicalRun_flipCodes_parity
+      (fun c hc => hltW c (List.mem_append_left _ hc)), List.count_append, Bool.xor_assoc]
     congr 1
-    · rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-      exact forall₂_congr fun c hc => by simp [hflip, hc]
-    · rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-      exact forall₂_congr fun c hc => by
-        simp [hflip, show c ∉ pos from fun hp => hdisj c hp c hc rfl]
-  rw [hall]
+    by_cases hc : c ∈ zeros
+    · rw [List.count_eq_one_of_mem hnd hc]
+      rcases Nat.mod_two_eq_zero_or_one (pos.count c) with h | h <;> simp [Nat.add_mod, h, hc]
+    · rw [List.count_eq_zero_of_not_mem hc]
+      simp [hc]
+  rw [ctrlReflectZeroCodes, Circuit.eval_ofCodes_phaseOracleCodes
+    (isClassical_ctrlReflectInner hlt hs) (by omega), classicalRun_append, zeroTestCodes,
+    classicalRun_append, readBit_classicalRun_andCodes hlt
+      (by simpa [List.length_append] using hs) _ fun i h1 h2 => by
+        rw [List.length_append] at h2
+        rw [hflip, hy i h1 h2, Bool.false_xor, decide_eq_false_iff_not]
+        exact fun hi => absurd (hlt i (List.mem_append_right _ hi)) (by omega)]
+  have hz : zeros.all (fun c => readBit y c ^^ decide (c ∈ zeros)) =
+      zeros.all (fun c => !readBit y c) := by
+    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+    exact forall₂_congr fun c hc => by simp [hc]
+  rw [show readBit (classicalRun (flipCodes (pos ++ zeros)) (classicalRun (flipCodes pos) y)) =
+      fun c => readBit y c ^^ decide (c ∈ zeros) from funext hflip, List.all_append, hz]
 
 private theorem supportedOn_ctrlReflectZeroCodes {p : (Fin W → Bool) → Prop}
     {pos zeros : List ℕ} {s : ℕ} (hlt : ∀ c ∈ pos ++ zeros, c < s)
@@ -865,14 +892,14 @@ private theorem supportedOn_ctrlReflectZeroCodes {p : (Fin W → Bool) → Prop}
     exact hψ y (right_ne_zero_of_mul hy)
 
 private theorem eval_ctrlReflectZeroCodes_on_fiber {pos zeros : List ℕ} {s : ℕ}
-    (hnd : (pos ++ zeros).Nodup) (hlt : ∀ c ∈ pos ++ zeros, c < s)
+    (hnd : zeros.Nodup) (hlt : ∀ c ∈ pos ++ zeros, c < s)
     (hs : s + (pos.length + zeros.length) < W) {x : Fin W → Bool}
     (hzeros : ∀ z ∈ zeros, readBit x z = false)
     (hscr : ∀ i, s ≤ i → i ≤ s + (pos.length + zeros.length) → readBit x i = false)
     {ψ : Qubits W} (hψ : SupportedOn (fun y => ∀ j : Fin W, j.val ∉ zeros → y j = x j) ψ) :
     Circuit.eval (Circuit.ofCodes W (ctrlReflectZeroCodes pos zeros s)) ψ =
-      if pos.all (readBit x) then householder (ket x) ψ else ψ := by
-  have hdisj := (List.nodup_append.mp hnd).2.2
+      if pos.all (fun c => decide (c ∈ zeros) || readBit x c) then householder (ket x) ψ
+      else ψ := by
   ext y
   by_cases hy0 : ψ.ofLp y = 0
   · rw [ctrlReflectZeroCodes,
@@ -890,27 +917,33 @@ private theorem eval_ctrlReflectZeroCodes_on_fiber {pos zeros : List ℕ} {s : �
         have hnz : i ∉ zeros := fun hz => absurd (hlt i (List.mem_append_right _ hz)) (by omega)
         rw [readBit_of_lt y (by omega), hag ⟨i, by omega⟩ hnz, ← readBit_of_lt x (by omega)]
         exact hscr i h1 h2
-    have hy_pos : pos.all (readBit y) = pos.all (readBit x) :=
-      all_readBit_eq_of_agree (fun c hc => lt_trans (hlt c (List.mem_append_left _ hc)) (by omega))
-        (fun c hc hz => hdisj c hc c hz rfl) hag
-    rw [eval_ctrlReflectZeroCodes_apply hnd hlt hs ψ y hy_scr, hy_pos]
-    cases pos.all (readBit x)
-    · simp
-    · have hz_iff : zeros.all (fun c => !readBit y c) = true ↔ y = x := by
-        rw [List.all_eq_true]
-        refine ⟨fun hz => funext fun j => ?_, fun h c hc => by simp [h, hzeros c hc]⟩
-        by_cases hj : j.val ∈ zeros
-        · have hyj : y j = false := by simpa using hz j.val hj
-          have hxj : x j = false := by simpa using hzeros j.val hj
-          exact hyj.trans hxj.symm
-        · exact hag j hj
-      simp only [Bool.true_and, ↓reduceIte, householder, WithLp.ofLp_sub, WithLp.ofLp_smul,
-        Pi.sub_apply, Pi.smul_apply, smul_eq_mul, inner_ket_left, ket_apply]
-      by_cases hyx : y = x
-      · rw [ite_eq_left (hz_iff.mpr hyx), ite_eq_left hyx, hyx]
+    have hz_iff : zeros.all (fun c => !readBit y c) = true ↔ y = x := by
+      rw [List.all_eq_true]
+      refine ⟨fun hz => funext fun j => ?_, fun h c hc => by simp [h, hzeros c hc]⟩
+      by_cases hj : j.val ∈ zeros
+      · have hyj : y j = false := by simpa using hz j.val hj
+        have hxj : x j = false := by simpa using hzeros j.val hj
+        exact hyj.trans hxj.symm
+      · exact hag j hj
+    rw [eval_ctrlReflectZeroCodes_apply hnd hlt hs ψ y hy_scr]
+    by_cases hyx : y = x
+    · have hp : pos.all (fun c => readBit y c ^^ decide (c ∈ zeros)) =
+          pos.all (fun c => decide (c ∈ zeros) || readBit x c) := by
+        rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+        refine forall₂_congr fun c _ => ?_
+        by_cases hc : c ∈ zeros <;> simp [hc, hyx, hzeros c]
+      rw [hz_iff.mpr hyx, Bool.and_true, hp]
+      split_ifs
+      · simp only [householder, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.sub_apply, Pi.smul_apply,
+          smul_eq_mul, inner_ket_left, ket_apply, hyx, ↓reduceIte]
         ring
-      · rw [ite_eq_right (mt hz_iff.mp hyx), ite_eq_right hyx]
-        ring
+      · simp
+    · rw [show zeros.all (fun c => !readBit y c) = false from
+        Bool.eq_false_iff.mpr (mt hz_iff.mp hyx), Bool.and_false]
+      simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
+      split_ifs
+      · simp [householder, ket_apply, hyx]
+      · rfl
 
 private theorem classicalRun_flipIfNonzeroCodes {q base k : ℕ} (hq : q < base)
     (hW : base + 4 * k < W) (x : Fin W → Bool)
@@ -1151,7 +1184,7 @@ private theorem hadamard_ket_eq_grover {base k : ℕ} (hk : 1 ≤ k) (hW : base 
   exact ⟨hdecomp, horth, hnorm, hsupp⟩
 
 private theorem eval_groverCodes_eq_self {pos : List ℕ} {base k : ℕ} (r : ℕ)
-    (hnd : pos.Nodup) (hpos : ∀ c ∈ pos, c < base) (hW : base + 4 * k + pos.length < W)
+    (hpos : ∀ c ∈ pos, c < base) (hW : base + 4 * k + pos.length < W)
     {x : Fin W → Bool} (hinact : pos.all (readBit x) = false)
     (hx0 : ∀ i, base ≤ i → i ≤ base + 4 * k + pos.length → readBit x i = false) :
     Circuit.eval (Circuit.ofCodes W (groverCodes pos base k r)) (ket x) = ket x := by
@@ -1162,13 +1195,14 @@ private theorem eval_groverCodes_eq_self {pos : List ℕ} {base k : ℕ} (r : �
   have hr0_id : ∀ φ, SupportedOn p φ →
       Circuit.eval (Circuit.ofCodes W
         (ctrlReflectZeroCodes pos (groverWires base k) (base + 2 * k))) φ = φ := fun φ hφ => by
-    rw [eval_ctrlReflectZeroCodes_on_fiber (nodup_append_grover hnd hpos)
+    rw [eval_ctrlReflectZeroCodes_on_fiber (nodup_groverWires base k)
       (lt_scratch_append_grover hpos) hs
       (fun z hz => hx0 z (mem_groverWires.mp hz).1
         (le_trans (mem_groverWires.mp hz).2.le (by omega)))
       (fun i h1 h2 => hx0 i (by omega) (by
         rw [length_groverWires] at h2
-        omega)) hφ, hinact]
+        omega)) hφ, all_mem_or_readBit_eq x fun c hc => not_mem_groverWires_of_lt (hpos c hc),
+      hinact]
     simp
   have hkx : SupportedOn p (ket x) := supportedOn_ket fun _ _ => rfl
   have hHwf := wellFormed_hadamardCodes (W := W) (o := base) (p := 2 * k) (by omega)
@@ -1180,7 +1214,7 @@ private theorem eval_groverCodes_eq_self {pos : List ℕ} {base k : ℕ} (r : �
   exact Function.IsFixedPt.iterate hstep r
 
 private theorem eval_groverCodes_ket {pos : List ℕ} {base k : ℕ} (r : ℕ)
-    (hk : 1 ≤ k) (hnd : pos.Nodup) (hpos : ∀ c ∈ pos, c < base)
+    (hk : 1 ≤ k) (hpos : ∀ c ∈ pos, c < base)
     (hW : base + 4 * k + pos.length < W) {x : Fin W → Bool} (hact : pos.all (readBit x) = true)
     (hx0 : ∀ i, base ≤ i → i ≤ base + 4 * k + pos.length → readBit x i = false) :
     Circuit.eval (Circuit.ofCodes W (groverCodes pos base k r)) (ket x) =
@@ -1198,13 +1232,14 @@ private theorem eval_groverCodes_ket {pos : List ℕ} {base k : ℕ} (r : ℕ)
     rw [length_groverWires]
     omega
   have hRa : ∀ φ, SupportedOn p φ → Ra φ = householder (ket x) φ := fun φ hφ => by
-    have := eval_ctrlReflectZeroCodes_on_fiber (nodup_append_grover hnd hpos)
+    have := eval_ctrlReflectZeroCodes_on_fiber (nodup_groverWires base k)
       (lt_scratch_append_grover hpos) hs
       (fun z hz => hx0 z (mem_groverWires.mp hz).1
         (le_trans (mem_groverWires.mp hz).2.le (by omega)))
       (fun i h1 h2 => hx0 i (by omega) (by
         rw [length_groverWires] at h2
         omega)) hφ
+    rw [all_mem_or_readBit_eq x fun c hc => not_mem_groverWires_of_lt (hpos c hc)] at this
     simpa [Ra, r0, hact] using this
   have hHwf := wellFormed_hadamardCodes (W := W) (o := base) (p := 2 * k) (by omega)
   have hRb : ∀ φ, SupportedOn p φ → Rb φ = householder (H (ket x)) φ := fun φ hφ => by
@@ -1308,7 +1343,7 @@ private theorem eval_statePrep_tail_a0 {q base k : ℕ} (rStar : ℕ) (hq : q < 
     Circuit.eval (Circuit.ofCodes W ((groverCodes [q] base k rStar).reverse ++
       (if rStar % 2 == 1 then zCodes q else []))) (ket x₀) = ket x₀ := by
   have hwf := wellFormed_groverCodes (W := W) (pos := [q]) rStar (by simpa using hq) hW
-  have hfix := eval_groverCodes_eq_self (W := W) (pos := [q]) rStar (List.nodup_singleton q)
+  have hfix := eval_groverCodes_eq_self (W := W) (pos := [q]) rStar
     (by simpa using hq) hW (by simp [readBit_of_lt x₀ (by omega : q < W), hxq]) hx0
   rw [Circuit.ofCodes_append, Circuit.eval_append, eval_ofCodes_reverse_eq_symm hwf,
     (Circuit.eval _).symm_apply_eq.mpr hfix.symm, eval_signFix_ket (by omega), hxq]
@@ -1327,7 +1362,7 @@ private theorem norm_eval_statePrepCodes_sub_le {q base k : ℕ} (r rStar : ℕ)
   have hW0 : base + 4 * k < W := by omega
   set x₁ := Function.update x₀ ⟨q, hqW⟩ true
   set tail := (groverCodes [q] base k rStar).reverse ++ (if rStar % 2 == 1 then zCodes q else [])
-  have hgr := eval_groverCodes_ket (W := W) (pos := []) r hk List.nodup_nil (by simp)
+  have hgr := eval_groverCodes_ket (W := W) (pos := []) r hk (by simp)
     (by simpa using hW0) rfl (fun i h1 h2 => hx0 i h1 (by
       simp only [List.length_nil, add_zero] at h2
       omega))
@@ -1353,7 +1388,7 @@ private theorem norm_eval_statePrepCodes_sub_le {q base k : ℕ} (r rStar : ℕ)
     rw [map_smul, eval_signFix_ket hqW, show x₁ ⟨q, hqW⟩ = true by simp [x₁], ite_eq_left rfl,
       smul_smul, ← mul_pow, show (-1 : ℂ) * (-1 : ℂ) = 1 by norm_num, one_pow, one_smul]
   have hwf := wellFormed_groverCodes (W := W) (pos := [q]) rStar (by simpa using hq) hW
-  have hgs := eval_groverCodes_ket (W := W) (pos := [q]) rStar hk (List.nodup_singleton q)
+  have hgs := eval_groverCodes_ket (W := W) (pos := [q]) rStar hk
     (by simpa using hq) hW (by simp [x₁, readBit_of_lt _ hqW]) hx₁0
   obtain ⟨_, horth₁, he₁_norm, _⟩ :=
     hadamard_ket_eq_grover hk (by omega) (fun i h1 h2 => hx₁0 i h1 (by omega))
@@ -1375,7 +1410,7 @@ private theorem norm_eval_statePrepCodes_sub_le {q base k : ℕ} (r rStar : ℕ)
     (one_mul _)
 
 private theorem eval_ctrlRealRotCodes_fiber {ctrls : List ℕ} {q base k : ℕ} (r rStar : ℕ)
-    (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base) (hctrls : ∀ c ∈ ctrls, c < base)
+    (hq : q < base) (hctrls : ∀ c ∈ ctrls, c < base)
     (hW : base + realRotAncillas ctrls.length k ≤ W) {x₀ : Fin W → Bool}
     (hx₀ : fiberKey q base k x₀ = x₀)
     (hscr : ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k →
@@ -1384,7 +1419,7 @@ private theorem eval_ctrlRealRotCodes_fiber {ctrls : List ℕ} {q base k : ℕ} 
     SupportedOn (fun y => fiberKey q base k y = x₀)
         (Circuit.eval (Circuit.ofCodes W (ctrlRealRotCodes ctrls q base k r rStar)) u) ∧
       Circuit.eval (Circuit.ofCodes W (ctrlRealRotCodes ctrls q base k r rStar)) u =
-        if ctrls.all (readBit x₀) then
+        if ctrls.all (fun c => decide (c ∈ q :: groverWires base k) || readBit x₀ c) then
           householder (Circuit.eval (Circuit.ofCodes W (statePrepCodes q base k r rStar)) (ket x₀))
             (householder (ket x₀) u)
         else u := by
@@ -1395,10 +1430,6 @@ private theorem eval_ctrlRealRotCodes_fiber {ctrls : List ℕ} {q base k : ℕ} 
   let prep := statePrepCodes q base k r rStar
   have hpos_lt : ∀ c ∈ ctrls ++ [q], c < base := fun c hc =>
     (List.mem_append.mp hc).elim (hctrls c) (fun h => List.mem_singleton.mp h ▸ hq)
-  have hnd' : (ctrls ++ q :: groverWires base k).Nodup := by
-    have hcq : (ctrls ++ [q]).Nodup := List.nodup_append.mpr ⟨hnd, List.nodup_singleton q,
-      fun a ha b hb h => hq_mem (List.mem_singleton.mp hb ▸ h ▸ ha)⟩
-    simpa [List.append_assoc] using nodup_append_grover (k := k) hcq hpos_lt
   have hlt : ∀ c ∈ ctrls ++ q :: groverWires base k, c < base + 2 * k := by
     simpa [List.append_assoc] using lt_scratch_append_grover (k := k) hpos_lt
   have hs : base + 2 * k + (ctrls.length + (q :: groverWires base k).length) < W := by
@@ -1418,8 +1449,9 @@ private theorem eval_ctrlRealRotCodes_fiber {ctrls : List ℕ} {q base k : ℕ} 
     · rw [readBit_of_lt x₀ (by omega), hxq]
     · exact hx0 z (mem_groverWires.mp hz).1 (le_trans (mem_groverWires.mp hz).2.le (by omega))
   have hr_eq : ∀ φ, SupportedOn p φ → Circuit.eval (Circuit.ofCodes W rAll) φ =
-      if ctrls.all (readBit x₀) then householder (ket x₀) φ else φ := fun φ hφ =>
-    eval_ctrlReflectZeroCodes_on_fiber hnd' hlt hs hzeros
+      if ctrls.all (fun c => decide (c ∈ q :: groverWires base k) || readBit x₀ c) then
+        householder (ket x₀) φ else φ := fun φ hφ =>
+    eval_ctrlReflectZeroCodes_on_fiber (nodup_cons_groverWires k hq) hlt hs hzeros
       (fun i h1 h2 => hscr i h1 (by
         simp only [List.length_cons, length_groverWires] at h2
         omega)) (fun y hy => (fiberKey_eq_iff hx₀).mp (hφ y hy))
@@ -1427,7 +1459,7 @@ private theorem eval_ctrlRealRotCodes_fiber {ctrls : List ℕ} {q base k : ℕ} 
   refine ⟨hprep_s _ (hrAll_s _ (hprep_rs _ (hrAll_s _ hu))), ?_⟩
   have h1 := hr_eq u hu
   have h2 := hr_eq _ (hprep_rs _ (hrAll_s _ hu))
-  cases hact : ctrls.all (readBit x₀)
+  cases hact : ctrls.all (fun c => decide (c ∈ q :: groverWires base k) || readBit x₀ c)
   · simp only [hact, Bool.false_eq_true, ↓reduceIte] at h1 h2 ⊢
     rw [h2, h1, Circuit.eval_ofCodes_of_reverse hprep_wf]
   · simp only [hact, ↓reduceIte] at h1 h2 ⊢
@@ -1470,7 +1502,7 @@ has at least one control wire in `ctrls` reading `false` and all scratch ancilla
 `[base + 2 * k, base + realRotAncillas ctrls.length k)` reading `false`, `ctrlRealRotCodes` leaves
 `ψ` unchanged (even without requiring the Grover ancillas to be zero). -/
 theorem eval_ctrlRealRotCodes_eq_self_of_inactive {ctrls : List ℕ} {q base k : ℕ}
-    (r rStar : ℕ) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (r rStar : ℕ) (hq_mem : q ∉ ctrls) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     {ψ : Qubits W}
     (hψ : ∀ y, ψ.ofLp y ≠ 0 → ctrls.all (readBit y) = false ∧
@@ -1486,22 +1518,23 @@ theorem eval_ctrlRealRotCodes_eq_self_of_inactive {ctrls : List ℕ} {q base k :
   have hscr : ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k →
       readBit x₀ i = false := fun i h1 h2 =>
     (readBit_eq_of_fiberKey hfk (by omega) (by omega) (by omega)).trans (hscr_y i h1 h2)
+  have hdisj : ∀ c ∈ ctrls, c ∉ q :: groverWires base k := fun c hc => by
+    simp only [List.mem_cons, mem_groverWires, not_or]
+    exact ⟨fun h => hq_mem (h ▸ hc), fun h => absurd (hctrls c hc) (by omega)⟩
   have hact : ctrls.all (readBit x₀) = false := by
     rw [← all_readBit_eq_of_agree (zeros := q :: groverWires base k)
-      (fun c hc => lt_of_lt_of_le (hctrls c hc) ((Nat.le_add_right _ _).trans hW))
-      (fun c hc => by
-        simp only [List.mem_cons, mem_groverWires, not_or]
-        exact ⟨fun h => hq_mem (h ▸ hc), fun h => absurd (hctrls c hc) (by omega)⟩)
+      (fun c hc => lt_of_lt_of_le (hctrls c hc) ((Nat.le_add_right _ _).trans hW)) hdisj
       ((fiberKey_eq_iff hx₀).mp hfk), hinact]
-  rw [(eval_ctrlRealRotCodes_fiber r rStar hnd hq_mem hq hctrls hW hx₀ hscr
-    (supportedOn_projOutcomes _ ψ)).2, hact]
+  rw [(eval_ctrlRealRotCodes_fiber r rStar hq hctrls hW hx₀ hscr
+    (supportedOn_projOutcomes _ ψ)).2, all_mem_or_readBit_eq x₀ hdisj, hact]
   simp
 
 /-- **Exact identity at zero rotation rounds (`r = 0`)**: whenever the scratch ancillas
 `[base + 2 * k, base + realRotAncillas ctrls.length k)` are zero on the support of `ψ`,
-`ctrlRealRotCodes ctrls q base k 0 rStar` leaves `ψ` unchanged for every `rStar` and `k`. -/
+`ctrlRealRotCodes ctrls q base k 0 rStar` leaves `ψ` unchanged for every `rStar` and `k` (for
+arbitrary `ctrls`, which may repeat wires or contain `q`). -/
 theorem eval_ctrlRealRotCodes_zero {ctrls : List ℕ} {q base k : ℕ}
-    (rStar : ℕ) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (rStar : ℕ) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     {ψ : Qubits W}
     (hψ : ∀ y, ψ.ofLp y ≠ 0 →
@@ -1516,7 +1549,7 @@ theorem eval_ctrlRealRotCodes_zero {ctrls : List ℕ} {q base k : ℕ}
   have hscr : ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k →
       readBit x₀ i = false := fun i h1 h2 =>
     (readBit_eq_of_fiberKey hfk (by omega) (by omega) (by omega)).trans (hψ y hy i h1 h2)
-  rw [(eval_ctrlRealRotCodes_fiber 0 rStar hnd hq_mem hq hctrls hW hx₀ hscr
+  rw [(eval_ctrlRealRotCodes_fiber 0 rStar hq hctrls hW hx₀ hscr
     (supportedOn_projOutcomes _ ψ)).2]
   split_ifs
   · obtain ⟨hxq, hx0⟩ := readBit_zero_of_fiberKey_self hq hW hx₀ hscr
@@ -1575,7 +1608,7 @@ private theorem fiberProj_eq_pair {q base k L : ℕ} (hq : q < base)
       · exact h2 (by rw [hzeq, hzq])
 
 private theorem norm_eval_ctrlRealRotCodes_fiber_le {ctrls : List ℕ} {q base k : ℕ}
-    (r rStar : ℕ) (α : ℝ) (hk : 1 ≤ k) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (r rStar : ℕ) (α : ℝ) (hk : 1 ≤ k) (hq_mem : q ∉ ctrls) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     {x₀ : Fin W → Bool} (hx₀ : fiberKey q base k x₀ = x₀)
     (hscr : ∀ i, base + 2 * k ≤ i → i < base + realRotAncillas ctrls.length k →
@@ -1596,8 +1629,11 @@ private theorem norm_eval_ctrlRealRotCodes_fiber_le {ctrls : List ℕ} {q base k
   let p : (Fin W → Bool) → Prop := fun y => fiberKey q base k y = x₀
   have hpair_s (a b : ℂ) : SupportedOn p (a • ket x₀ + b • ket x₁) :=
     supportedOn_add_smul (supportedOn_ket (p := p) hx₀) (supportedOn_ket (p := p) hx₁_fk) a b
-  obtain ⟨hU_s, hU_eq⟩ := eval_ctrlRealRotCodes_fiber r rStar hnd hq_mem hq hctrls hW hx₀ hscr
+  obtain ⟨hU_s, hU_eq⟩ := eval_ctrlRealRotCodes_fiber r rStar hq hctrls hW hx₀ hscr
     (u := u) (hpair_s c₀ c₁)
+  rw [all_mem_or_readBit_eq x₀ fun c hc => by
+    simp only [List.mem_cons, mem_groverWires, not_or]
+    exact ⟨fun h => hq_mem (h ▸ hc), fun h => absurd (hctrls c hc) (by omega)⟩] at hU_eq
   simp only [realRotAncillas] at hW
   have hV_eq := ctrlRotY_pair_ket (q := qf) hq_mem hxq α c₀ c₁
   have hV_s : SupportedOn p (ctrlRotY ctrls qf (2 * α) u) := by
@@ -1654,7 +1690,7 @@ block `[base, base + realRotAncillas ctrls.length k)` is zero, `ctrlRealRotCodes
 `ctrlRotY ctrls q (2 * α)` with zero global phase (leaving spectator qubits intact and returning
 the ancillas to zero up to the stated error). Holds for all `k : ℕ`, including `k = 0`. -/
 theorem norm_eval_ctrlRealRotCodes_sub_le {ctrls : List ℕ} {q base k : ℕ}
-    (r rStar : ℕ) (α : ℝ) (hnd : ctrls.Nodup) (hq_mem : q ∉ ctrls) (hq : q < base)
+    (r rStar : ℕ) (α : ℝ) (hq_mem : q ∉ ctrls) (hq : q < base)
     (hctrls : ∀ c ∈ ctrls, c < base) (hW : base + realRotAncillas ctrls.length k ≤ W)
     (ψ : Qubits W)
     (hψ : ∀ y, ψ.ofLp y ≠ 0 →
@@ -1703,7 +1739,7 @@ theorem norm_eval_ctrlRealRotCodes_sub_le {ctrls : List ℕ} {q base k : ℕ}
         (readBit_eq_of_fiberKey hfk (by omega) (by omega) (by omega)).trans
           (hψ y hy i (by omega) h2)
       have hfp := fiberProj_eq_pair hq hW hψ hx₀
-      simpa only [d, fp, hfp] using norm_eval_ctrlRealRotCodes_fiber_le r rStar α hk hnd hq_mem hq
+      simpa only [d, fp, hfp] using norm_eval_ctrlRealRotCodes_fiber_le r rStar α hk hq_mem hq
         hctrls hW hx₀ hscr (ψ.ofLp x₀) (ψ.ofLp (Function.update x₀ qf true))
     refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
     change ‖_‖ ^ 2 ≤ (err * ‖ψ‖) ^ 2
@@ -1787,7 +1823,7 @@ private example :
   refine ⟨wellFormed_ctrlRealRotCodes 0 1 (by omega) (by simp) (by decide),
     (length_ctrlRealRotCodes_le [] 0 1 0 0 1).trans (by norm_num),
     fun g hg u hu => ?_,
-    eval_ctrlRealRotCodes_zero 1 List.nodup_nil (by simp) (by omega) (by simp) (by decide)
+    eval_ctrlRealRotCodes_zero 1 (by omega) (by simp) (by decide)
       (fun _ hy _ h1 _ => eq_of_ket_ne_zero hy ▸ readBit_inputState_of_le (by simpa using h1))⟩
   rcases mem_qubits_ctrlRealRotCodes hg hu with h0 | rfl | ⟨_, h2⟩
   · cases h0
