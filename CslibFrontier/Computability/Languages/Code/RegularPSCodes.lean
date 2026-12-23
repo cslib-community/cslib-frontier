@@ -79,7 +79,8 @@ theorem reachesFrom_iterateDFA_iff (f : σ → σ) (s p : σ) (P : σ → Prop) 
   · rintro ⟨k, hk⟩
     exact ⟨List.replicate k (), by rwa [h, List.length_replicate]⟩
 
-private theorem evalFrom_wordPow (M : DFA α σ) (s : σ) (t : List α) (k : ℕ) :
+/-- Reading the power `tᵏ` from `s` applies the state map of `t` to `s` `k` times. -/
+theorem evalFrom_wordPow (M : DFA α σ) (s : σ) (t : List α) (k : ℕ) :
     M.evalFrom s (Combinatorics.Words.wordPow t k) = (fun q => M.evalFrom q t)^[k] s := by
   induction k with
   | zero => rfl
