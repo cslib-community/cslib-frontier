@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
@@ -57,7 +58,7 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
     {S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J}
-    {Z : Environment (kdfDDHProbFamily Gs F H c) {1}}
+    {Z : Environment (kdfDDHProbFamily Gs F H c) (fun n => ProbComp.eval (setup n)) {1}}
     (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
     (hev : ComputableInPolyTime (fun (f, x) => Gs.ev f x) (encProd encFn encBits) encBits)
@@ -71,31 +72,44 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encComposedReductionState F.encDesc) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z) where
   choose := by
-    have hchoose {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {d : γ → F.Desc}
-        (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-        IsPPTOn enc (encProd (encPi encBits) encBits) (fun a =>
-          (fun ch => ((fun i : Fin 2 =>
-            (kdfDDHProbEncoding Gs F H c).input.rep (n a) (d a) i (ch.inputs i) :
-              Fin 2 → List Bool), ch.state)) <$> Z.choose (n a) (d a)) :=
-      hZ.choose.preprocess (hn.prod hd)
-    clear hZ
-    have hprog : IsPPTOn (encProd encUnary encUnit)
-        (encProd (encQuery Fn encFn) (encComposedReductionState F.encDesc))
-        (fun (n, _) => do
-          let d ← setup n
-          let (inp, envState) : (Fin 2 → List Bool) × List Bool ←
-            (fun ch => ((fun i : Fin 2 =>
-              (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
-              ch.state)) <$> Z.choose n d
-          let x := inp 0 ++ inp 1
-          return (⟨(c n).fn, x⟩, ⟨d, envState, inp 1, Gs.ev (c n).fn x⟩)) := by
+    let E := kdfDDHProbEncoding Gs F H c
+    let s := fun n => ProbComp.eval (setup n)
+    have hval : ComputableInPolyTime (fun p : SupportedDesc (kdfDDHProbFamily Gs F H c) s => p.val)
+        (encSupportedDesc E s) (encProd encUnary F.encDesc) :=
+      ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl
+    have hx0 : ComputableInPolyTime (fun f : (i : Fin 2) → E.input.Rep i => (f 0 : List Bool))
+        (encDPi E.input.enc) encBits :=
+      (ComputableInPolyTime.dpi_apply E.input.enc 0).of_enc_eq fun _ => rfl
+    have hx1 : ComputableInPolyTime (fun f : (i : Fin 2) → E.input.Rep i => (f 1 : List Bool))
+        (encDPi E.input.enc) encBits :=
+      (ComputableInPolyTime.dpi_apply E.input.enc 1).of_enc_eq fun _ => rfl
+    have hfin : ComputableInPolyTime
+        (fun p : SupportedDesc (kdfDDHProbFamily Gs F H c) s ×
+            (((i : Fin 2) → E.input.Rep i) × List Bool) =>
+          (Query.mk (c p.fst.val.fst).fn (List.append (p.snd.fst 0) (p.snd.fst 1)),
+            ComposedReductionState.mk p.fst.val.snd p.snd.snd (p.snd.fst 1)
+              (Gs.ev (c p.fst.val.fst).fn (List.append (p.snd.fst 0) (p.snd.fst 1)))))
+        (encProd (encSupportedDesc E s) (encProd (encDPi E.input.enc) encBits))
+        (encProd (encQuery Fn encFn) (encComposedReductionState F.encDesc)) := by
       have := @encQuery_mk_polyTime
       have := @encComposedReductionState_mk_polyTime
       have := @encParams_fn_polyTime
       realize_ppt
-    exact hprog.congr fun (n, _) => by
-      simp only [kdfDDHProbEnvToPrvSim, pmf_norm]
-      rfl
+    have hstep : IsPPTOn (encSupportedDesc E s)
+        (encProd (encQuery Fn encFn) (encComposedReductionState F.encDesc))
+        fun p => do
+          let ch ← Z.choose p.val.fst p.val.snd p.property
+          return (⟨(c p.val.fst).fn, circuitInput ch.inputs⟩,
+            ⟨p.val.snd, ch.state, List.ofFn (ch.inputs 1),
+              Gs.ev (c p.val.fst).fn (circuitInput ch.inputs)⟩) :=
+      (hZ.choose.map_pair hfin).congr fun p => by
+        simp only [circuitInput, pmf_norm]
+        rfl
+    exact ((isPPTOn_bind_supportedDesc (E := E) setup hsetup _ hstep
+      fun n d => return (⟨(c n).fn, List.replicate (Gs.inLen (c n).fn) false⟩, ⟨d, [], [], []⟩)
+      ).preprocess (input := encProd encUnary encUnit) (prepare := Prod.fst)
+        (by polytime)).congr fun (n, _) => by
+        simp only [kdfDDHProbEnvToPrvSim]
   guess := by
     let E := kdfDDHProbEncoding Gs F H c
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply E)

@@ -29,8 +29,8 @@ The implementation is organized across three companion submodules under
 * `DrawnTransfer.PrvSim`: proves the uniform strict-PPT certificate
   `Yao.isPPT_kdfDDHProbEnvToPrvSim` for the `prv.sim` adversary `Yao.kdfDDHProbEnvToPrvSim`.
 * `DrawnTransfer.PPT`: proves uniform strict-PPT certificates
-  (`Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
-  `Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`) and provides the
+  (`Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`,
+  `Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`) and provides the
   `DrawnTransfer.Internal` word-level step model shared with
   `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/Factor.lean`.
 
@@ -46,8 +46,8 @@ Asymptotic security applying `F.DDH`, `F.SecureKDF`, and `prv.sim` security of `
 
 * `Cslib.Crypto.Protocols.MPC.Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul`
 * `Cslib.Crypto.Protocols.MPC.Yao.isPPT_kdfDDHProbEnvToPrvSim`
-* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`
-* `Cslib.Crypto.Protocols.MPC.Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`
+* `Cslib.Crypto.Protocols.MPC.Yao.exists_ppt_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv`
+* `Cslib.Crypto.Protocols.MPC.Yao.exists_ppt_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv`
 
 ## References
 

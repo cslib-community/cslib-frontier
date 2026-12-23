@@ -473,14 +473,16 @@ advantage at most `2 / 2 ^ n` between the fair-coin real game and the ideal game
 from the simulator's `bBits` draw, while the sender's five raw bit strings are drawn from the exact
 same law in both games). -/
 theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
-    (Z : Environment F.ddhOTProbFamily {0}) (n : ℕ) :
+    (Z : Environment F.ddhOTProbFamily setup {0}) (n : ℕ) :
     Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {0} Z n)
       (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {0}
         F.ddhOTSenderSimProb Z n) ≤ 2 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, ddhOTProbProtocol,
     evalWith_ddhOTProtocolWith, Protocol.realJoint, eval_idealJoint, otFunctionality,
     Functionality.ofDeterministic, ddhOTSenderSimProb, pmf_norm, Prod.map, id, restrict_singleton]
-  peel_binds d c
+  peel_binds d
+  simp only [d_mem, ↓reduceDIte]
+  peel_binds c
   let q := F.order d
   let g := F.generator d
   let realMid : Game :=
@@ -537,12 +539,12 @@ with `ddhOTReceiverSimProb` at most the DDH advantage of `ddhOTReceiverToDDHDist
 `14 / 2 ^ n` (`9 / 2 ^ n` from `advantage_ddhOTReceiverGame_le` plus `5 / 2 ^ n` from
 `advantage_bind_ddhOTReceiverSimProb_le`, with zero loss on the receiver's raw coin bit string). -/
 theorem advantage_ddhOTProbReceiverGame_le (setup : ℕ → PMF F.Desc)
-    (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
+    (Z : Environment F.ddhOTProbFamily setup {1}) (n : ℕ) :
     Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
         (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
           F.ddhOTReceiverSimProb Z n) ≤
-      Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
-        (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 14 / 2 ^ n := by
+      Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n)
+        (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n) + 14 / 2 ^ n := by
   refine ((Game.advantage_triangle _ _ _).trans (add_le_add
     (F.advantage_ddhOTReceiverGame_le setup Z n)
     (ProtocolFamily.advantage_idealGame_le
@@ -575,7 +577,21 @@ theorem DDH.ddhOTProbFamily_semiHonestSecure {F : PrimeOrderGroupFamily} {setup 
       (SimulatorFamily.isPPT_empty _) F.idealJoint_ddhOTProb_empty
   · exact F.ddhOTProbFamily_semiHonestSecure_sender setup
   · refine ⟨F.ddhOTReceiverSimProb, F.isPPT_ddhOTReceiverSimProb, fun Z hZ => ?_⟩
-    have hB := hDDH _ (F.isPPT_ddhOTReceiverToDDHDistinguisher hZ)
+    obtain ⟨D, hDPPT, hDeq⟩ := F.exists_ppt_ddhOTReceiverToDDHDistinguisher hZ
+    have hreal (n : ℕ) : F.ddhRealGame setup D n =
+        F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n := by
+      simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment]
+      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hDeq n d hd]
+    have hrand (n : ℕ) : F.ddhRandomGame setup D n =
+        F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n := by
+      simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment]
+      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hDeq n d hd]
+    have hB : Negligible fun n =>
+        Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n)
+          (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher setup Z) n) :=
+      (hDDH D hDPPT).congr fun n => by rw [hreal n, hrand n]
     negligible using F.advantage_ddhOTProbReceiverGame_le setup Z
   · exact ProtocolFamily.SemiHonestSecure.of_perfect
       F.isPPT_ddhOTFullSimProb F.idealJoint_ddhOTProb_univ
@@ -646,16 +662,16 @@ theorem semiHonestAdvantage_ddhOTProb_sender_le (F : PrimeOrderGroupFamily) (n :
     semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))
       {0} (F.ddhOTSenderSimProb n d) x D ≤ 2 / 2 ^ n := by
   classical
-  let Z : Environment F.ddhOTProbFamily {0} :=
-    { choose := fun _ d' =>
-        if h : d' = d then pure ⟨h ▸ x, []⟩
-        else pure ⟨Fin.cases (motive := fun i => OTIn (F.Carrier d') i)
-          (0, 0) (fun _ => false), []⟩
+  let Z : Environment F.ddhOTProbFamily (fun _ => PMF.pure d) {0} :=
+    { choose := fun _ d' hd' =>
+        have h : d' = d := (PMF.mem_support_pure_iff _ _).mp hd'
+        pure ⟨h ▸ x, []⟩
       guess := fun _ d' _ r =>
         if h : d' = d then D (h ▸ r) else pure false }
   have h := F.advantage_ddhOTProbSenderGame_le (fun _ => PMF.pure d) Z n
   rw [Game.advantage_comm] at h
   simpa only [ProtocolFamily.realGame, ProtocolFamily.idealGame,
-    PrimeOrderGroupFamily.ddhOTProbFamily, semiHonestAdvantage, Z, pmf_norm, ↓reduceDIte] using h
+    PrimeOrderGroupFamily.ddhOTProbFamily, semiHonestAdvantage, Z, pmf_norm,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte] using h
 
 end Cslib.Crypto.PrimeOrderGroupFamily
