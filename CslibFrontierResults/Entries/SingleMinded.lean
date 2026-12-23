@@ -64,5 +64,7 @@ register_result "blumrosen-nisan-los-sqrt-m-approx" where
     The companion LOS greedy mechanism properties (losWinners_isCompatible, \
     losWinners_isMonotone, losPayment_eq_criticalValue, losPayment_eq_first_blocked, \
     losMechanism_isDSIC, losMechanism_isIR) establish the non-computational parts of Theorem 11.8 \
-    (p. 273) with Figure 11.1's printed payment typo repaired (restoring k ∈ W); the \
-    polynomial-time clause of Theorem 11.8 is not formalized here and remains open under #7789."
+    (p. 273) with both Figure 11.1 printed payment omissions repaired relative to \
+    Lehmann–O'Callaghan–Shoham (JACM 2002, §10, Definition 10.1, p. 594): restricting earlier \
+    comparisons to granted winners k ∈ W and requiring j ≠ i (equivalently j > i in sorted order); \
+    the polynomial-time clause of Theorem 11.8 is not formalized here and remains open under #7789."

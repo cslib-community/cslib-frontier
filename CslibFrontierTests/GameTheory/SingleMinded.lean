@@ -193,11 +193,15 @@ example : losPayment traceBids 2 = 7 := by
     · exact hnd (by decide)
     · exact hki rfl
 
-/-- In contrast to the corrected payment `7`, NRTV's literal text in Figure 11.1 (p. 274) omits
-the winner restriction `k ∈ W` and asks for `∀ k < j, k ≠ i, S_k* ∩ S_j* = ∅`. For `traceBids`
-and winner `i = 2`, bidder `3` fails that literal condition because the **losing** bidder `1`
-overlaps `3` on item `1`. A mechanism imposing the literal payment condition assigns `payment = 0`
-to `2`, enabling a bidder with true bid `⟨{2}, 6⟩` to strictly profit by overbidding `⟨{2}, 8⟩`. -/
+/-- In contrast to the corrected payment `7`, NRTV's printed Figure 11.1 (p. 274) omits two
+conditions compared to Lehmann–O'Callaghan–Shoham (JACM 2002, §10, Definition 10.1, p. 594): both
+the winner restriction `k ∈ W` and the requirement `j ≠ i` (equivalently `j > i` in sorted order).
+This four-bidder test isolates the missing winner restriction `k ∈ W`: for `traceBids` and winner
+`i = 2`, bidder `3` fails the condition `∀ k < j, k ≠ i, S_k* ∩ S_j* = ∅` because the **losing**
+bidder `1` overlaps `3` on item `1`. The test mechanism `literalFig11_1` below already excludes
+`j = i` (and delegates to `losPayment` when the remaining test passes), so assigning `payment = 0`
+to `2` when `k ∈ W` is dropped enables a bidder with true bid `⟨{2}, 6⟩` to strictly profit by
+overbidding `⟨{2}, 8⟩`. -/
 example :
     ∃ (k : Fin 4), k ≠ 2 ∧ losLt traceBids k 3 ∧ k ∉ losWinners traceBids ∧
       ¬ Disjoint (traceBids k).bundle (traceBids 3).bundle := by

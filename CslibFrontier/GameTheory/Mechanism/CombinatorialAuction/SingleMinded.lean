@@ -48,10 +48,15 @@ characterization is distinct from the single-parameter model in
    with shifted fixed payments. Each side condition is shown tight by a counterexample in
    `CslibFrontierTests.GameTheory.SingleMinded`.
 2. **Figure 11.1 payment condition (p. 274):** The displayed box defines `j` as the earliest index
-   with `S_i* ∩ S_j* ≠ ∅` and "for all `k < j, k ≠ i`, `S_k* ∩ S_j* = ∅`", omitting `k ∈ W`.
-   Dropping `k ∈ W` allows a losing earlier bidder `k` to mask `j`, breaking truthfulness.
-   With `k ∈ W` restored, the first such `j` equals the earliest bidder intersecting `S_i*` that
-   wins in the greedy run without `i` (`losPayment_eq_first_blocked`).
+   with `S_i* ∩ S_j* ≠ ∅` and "for all `k < j, k ≠ i`, `S_k* ∩ S_j* = ∅`", omitting two conditions
+   compared to Lehmann–O'Callaghan–Shoham (JACM 2002, §10, Definition 10.1, p. 594): (i) restricting
+   the earlier-comparison check to granted winners `k ∈ W`, and (ii) requiring `j ≠ i` (equivalently
+   `j > i` in the sorted order, since Figure 11.1's `k ≠ i` applies only to `k`; without `j ≠ i`, a
+   lone bidder requesting one item and bidding `5` would select `j = i` and be charged `5`, whereas
+   `losPayment` charges `0`). Dropping `k ∈ W` allows a losing earlier bidder `k` to mask `j`,
+   breaking truthfulness. With both `k ∈ W` and `j ≠ i` (hence `j > i`) restored, the first such `j`
+   equals the earliest bidder intersecting `S_i*` that wins in the greedy run without `i`
+   (`losPayment_eq_first_blocked`, which excludes `i` and proves the blocker follows `i`).
 3. **Normalized bids (`SingleMindedBid.IsValid`) and extended critical values (`ℝ≥0∞`):** Under
    Definition 11.1 (p. 268), valuations satisfy normalization `v(∅) = 0`; a bid `(∅, v*)` with
    `v* > 0` violates normalization (`eval ∅ = v* > 0`). All mechanism properties (`IsFeasible`,
