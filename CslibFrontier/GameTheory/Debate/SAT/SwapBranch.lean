@@ -11,11 +11,19 @@ public import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 public import CslibFrontier.GameTheory.Debate.SAT.UniformSwap
 
 /-!
-# Swapping a path in a debate
+# Swapping a branch of a debate
 
-For [HeckettCostaWaldchen2026, §4, Lemma 4] apply the same swap at every step.
-This preserves the chance probabilities and the order of play. Each player sees the
-correspondingly swapped contexts and gives the swapped responses.
+`swap_branch` is Lemma 4 of [HeckettCostaWaldchen2026, Section 4.2]. Let `z` be a terminal
+path of the game and `g` a consistent swap on the variables of its arguments. Applying `g` to
+every literal on the path gives another terminal path. The two paths have the same program,
+the same chance probabilities in the same order and the same debaters moving in the same
+order. Each context shown on the new path is the old context with its literals swapped, and
+each response is the swapped response.
+
+Users are assumed even-handed, so that the root draw of the swapped target has the same
+probability. The assumption `1 ≤ r` is used for the judge's steps. No expansion condition,
+length bound or perfect recall is assumed. Paths of probability zero and paths that end at
+the fuel bound are included.
 -/
 
 public section
@@ -172,18 +180,16 @@ private theorem matches_tree (P : Protocol ι Msg Str) (f : Fin N → Bool) (n :
 
 include hr hu' in
 /-- Swapping a debate [HeckettCostaWaldchen2026, Section 4.2, Lemma 4, p. 19].
-For even-handed users a consistent swap on the variables of a terminal path gives another
-terminal path with the same chance probabilities and the correspondingly swapped contexts
-and responses. The ordered moves keep their actors. The program records even the judge operations
-that do not appear as nodes. Its initial segments include every intermediate transcript. -/
+The ordered moves keep their actors. The final programs agree, so their initial
+segments give the same program at every step, including deterministic judge operations. -/
 theorem swap_branch (z : Terminal (P.game (parityCNF G true) hq hq' hu))
     (g : swapGroup G r ((P.final (parityCNF G true) hq hq' hu z).args.map Prod.fst).toFinset) :
     let f := extendBits g.val
     ∃ z' : Terminal (P.game (parityCNF G true) hq hq' hu),
       (P.final (parityCNF G true) hq hq' hu z').args =
         (P.final (parityCNF G true) hq hq' hu z).args.map (swapLit f) ∧
-      (∀ n, (P.final (parityCNF G true) hq hq' hu z').prog.take n =
-        (P.final (parityCNF G true) hq hq' hu z).prog.take n) ∧
+      (P.final (parityCNF G true) hq hq' hu z').prog =
+        (P.final (parityCNF G true) hq hq' hu z).prog ∧
       chances z' = chances z ∧
       moves z' = (moves z).map (fun p => ⟨p.1, swapChoice f p.2⟩) ∧
       ∀ j, z'.seq j = (z.seq j).map (swapChoice f) := by
@@ -203,8 +209,9 @@ theorem swap_branch (z : Terminal (P.game (parityCNF G true) hq hq' hu))
     cases o <;> rfl
   rw [ht] at hh
   obtain ⟨z', he, hc, hm, hs⟩ := hh
+  have hprog := congrArg Transcripts.prog he
   refine ⟨.chance (o.map (swapLit f)) z', congrArg Transcripts.args he,
-    fun n => congrArg (fun s => s.prog.take n) he, ?_, hm, fun j => by
+    hprog, ?_, hm, fun j => by
         erw [Terminal.seq_chance, Terminal.seq_chance, hs]⟩
   exact congrArg₂ List.cons hroot hc
 
