@@ -103,6 +103,9 @@ formalized in `CslibFrontier.Probability.AlmostEntropicCone`.
 * `Cslib.Probability.PMF.vamos4Vec_not_mem_almostEntropic`,
   `Cslib.Probability.PMF.almostEntropicCone_ne_polymatroids`: strict separation
   `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4`.
+* `Cslib.Probability.PMF.isClosed_isPolymatroid`: the Shannon polymatroid cone `Γ_n` is closed.
+* `Cslib.Probability.PMF.pairSepExpr_le_zero_of_mem_closure`: `pairSepExpr ≤ 0` on
+  `closure (pairProj '' EntropicRegion 5)`.
 * `Cslib.Probability.PMF.closure_pairProj_entropicRegion_subset_polymatroids`,
   `Cslib.Probability.PMF.closure_pairProj_entropicRegion_ssubset_polymatroids_five`:
   every limit of singleton-and-pair entropic vectors extends to a Shannon polymatroid, and on five
@@ -1309,21 +1312,17 @@ abbrev PairCoord (n : ℕ) := {S : Finset (Fin n) // S.card = 1 ∨ S.card = 2}
 private theorem isPolymatroid_le_sum_singletons {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : IsPolymatroid h) (S : Finset (Fin n)) :
     h S ≤ ∑ v ∈ S, h {v} := by
-  classical
   induction S using Finset.induction_on with
   | empty => simp [hh.empty_eq]
   | @insert a S ha ih =>
     have hsub := hh.submod {a} S
-    have hdisj : ({a} : Finset (Fin n)) ∩ S = ∅ := by
-      ext x
-      simp only [Finset.mem_inter, Finset.mem_singleton, Finset.notMem_empty, iff_false, not_and]
-      rintro rfl
-      exact ha
-    rw [hdisj, hh.empty_eq, add_zero, Finset.singleton_union] at hsub
+    rw [Finset.singleton_union] at hsub
     rw [Finset.sum_insert ha]
-    linarith
+    linarith [hh.nonneg ({a} ∩ S)]
 
-private theorem isClosed_isPolymatroid_set (n : ℕ) :
+/-- The Shannon polymatroid cone `{h : Finset (Fin n) → ℝ | IsPolymatroid h}` is closed as an
+intersection of one hyperplane (`h ∅ = 0`) and finitely many closed half-spaces. -/
+theorem isClosed_isPolymatroid (n : ℕ) :
     IsClosed {h : Finset (Fin n) → ℝ | IsPolymatroid h} := by
   have heq : {h : Finset (Fin n) → ℝ | IsPolymatroid h} =
       {h | h ∅ = 0} ∩
@@ -1352,7 +1351,7 @@ theorem closure_pairProj_entropicRegion_subset_polymatroids (n : ℕ) :
   let K : Set (Finset (Fin n) → ℝ) :=
     Set.pi Set.univ (fun _ : Finset (Fin n) => Set.Icc (0 : ℝ) B) ∩ {h | IsPolymatroid h}
   have hK_compact : IsCompact K :=
-    (isCompact_univ_pi fun _ => isCompact_Icc).inter_right (isClosed_isPolymatroid_set n)
+    (isCompact_univ_pi fun _ => isCompact_Icc).inter_right (isClosed_isPolymatroid n)
   have hcont : Continuous (pairProj (n := n)) := continuous_pi fun S => continuous_apply S.val
   have hPK_closed : IsClosed (pairProj '' K) := (hK_compact.image hcont).isClosed
   let U : Set (PairCoord n → ℝ) :=
@@ -1464,14 +1463,15 @@ theorem pairSepExpr_vamos5PairVec : pairSepExpr (pairProj vamos5PairVec) = 1 := 
     eval {2, 4} 3 (by decide), eval {3, 4} 3 (by decide)]
   norm_num
 
-/-- `pairProj vamos5PairVec` does not lie in the closure of `pairProj '' EntropicRegion 5`. -/
-theorem vamos5PairVec_not_mem_closure_pairProj :
-    pairProj vamos5PairVec ∉ closure (pairProj '' EntropicRegion 5) := by
+/-- Every point in `closure (pairProj '' EntropicRegion 5)` satisfies `pairSepExpr y ≤ 0`. -/
+theorem pairSepExpr_le_zero_of_mem_closure {y : PairCoord 5 → ℝ}
+    (hy : y ∈ closure (pairProj '' EntropicRegion 5)) :
+    pairSepExpr y ≤ 0 := by
   have hcont : Continuous pairSepExpr := by
     have ca (c : PairCoord 5) : Continuous (fun y : PairCoord 5 → ℝ => y c) := continuous_apply c
     unfold pairSepExpr
     dsimp only
-    exact ((((((((((ca _).add ((continuous_const.mul (ca _)))).add
+    exact ((((((((((ca _).add (continuous_const.mul (ca _))).add
       (continuous_const.mul (ca _))).sub (continuous_const.mul (ca _))).add (ca _)).add
       (continuous_const.mul (((((ca _).add (ca _)).add (ca _)).sub (ca _)).sub (ca _)))).add
       (((((ca _).add (ca _)).add (ca _)).sub (ca _)).sub (ca _))).sub
@@ -1485,28 +1485,31 @@ theorem vamos5PairVec_not_mem_closure_pairProj :
     let _ := hfin
     change pairSepExpr (pairProj (entVec P)) ≤ 0
     linarith [pairSepExpr_le_neg_zhangYeung (entVec_isPolymatroid P)]
-  intro hmem
-  have hle : pairSepExpr (pairProj vamos5PairVec) ≤ 0 := closure_minimal hsub hclosed hmem
-  linarith [pairSepExpr_vamos5PairVec]
+  exact closure_minimal hsub hclosed hy
 
-/-- **Strict separation from singletons and pairs on five variables:** the closure of the
-singleton-and-pair projection of `EntropicRegion 5` is strictly contained in the singleton-and-pair
-projection of the five-variable Shannon polymatroid cone. This answers the complete-graph case of
-Fritz and Chaves, *Entropic Inequalities and Marginal Problems* (arXiv:1112.4788, §8, Question 3)
-at five variables. -/
+/-- `pairProj vamos5PairVec` does not lie in the closure of `pairProj '' EntropicRegion 5`. -/
+theorem vamos5PairVec_not_mem_closure_pairProj :
+    pairProj vamos5PairVec ∉ closure (pairProj '' EntropicRegion 5) := fun hmem => by
+  linarith [pairSepExpr_le_zero_of_mem_closure hmem, pairSepExpr_vamos5PairVec]
+
+/-- **Strict separation from singletons and pairs on five variables (finite-alphabet scope):**
+the closure of the singleton-and-pair projection of `EntropicRegion 5` (finite-alphabet random
+variables) is strictly contained in the singleton-and-pair projection of the five-variable Shannon
+polymatroid cone.
+
+This gives the finite-alphabet version of the complete-graph case of Fritz and Chaves,
+*Entropic Inequalities and Marginal Problems* (arXiv:1112.4788v2, §II p. 4 and §8 Question 3, p. 23)
+at five variables. Note that Fritz and Chaves allow discrete random variables with convergent
+Shannon entropy (both measured in bits); by coarsening each alphabet to growing finite subsets plus
+a single tail symbol, each singleton and pair entropy is bounded below by the retained atoms
+(tending to the original entropy) and above by the original entropy (by coarsening), so discrete
+projected vectors lie in the same closure (this discrete-to-finite step is not formalized here). -/
 theorem closure_pairProj_entropicRegion_ssubset_polymatroids_five :
     closure (pairProj '' EntropicRegion 5) ⊂ pairProj '' {h | IsPolymatroid h} :=
   Set.ssubset_iff_subset_ne.mpr
     ⟨closure_pairProj_entropicRegion_subset_polymatroids 5, fun heq =>
       vamos5PairVec_not_mem_closure_pairProj
         (heq.symm ▸ ⟨vamos5PairVec, vamos5PairVec_isPolymatroid, rfl⟩)⟩
-
-/-- Boundary witness: `pairProj vamos5PairVec` is realized by a Shannon polymatroid while
-violating `pairSepExpr ≤ 0` by exactly `1`. -/
-private example :
-    pairProj vamos5PairVec ∈ pairProj '' {h | IsPolymatroid h} ∧
-      pairSepExpr (pairProj vamos5PairVec) = 1 :=
-  ⟨⟨vamos5PairVec, vamos5PairVec_isPolymatroid, rfl⟩, pairSepExpr_vamos5PairVec⟩
 
 end PairProjection
 
