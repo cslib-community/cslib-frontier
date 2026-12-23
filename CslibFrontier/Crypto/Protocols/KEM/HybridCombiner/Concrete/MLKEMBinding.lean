@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational `C2PRI` and `LEAK-BIND` Reductions for `MLKEMTransform`
@@ -61,6 +62,12 @@ negative attack witness under a constant hash function.
   and `dk`, giving a standalone `WordKEM` satisfying `WordKEM.C2PRI` and `WordKEM.C2PRIOracle` in
   the uniform PPT model; `mlkemKeyedWordKEM` keeps `hk` as a shared public system parameter across
   all keys (required for two-key `LEAK-BIND-K-CT` and `LEAK-BIND-K-PK`).
+* Both constructions take the underlying PKE public-key bit-length schedule `pkLen : ℕ → ℕ`,
+  enforce exact ciphertext length `ctSpace n ct := decide (ct.length = P.ctLen n)` and `n`-bit
+  hash keys, and satisfy the full fixed-width `WordKEM.WellFormed` contract
+  (`mlkemKeyedWordKEM_wellFormed`, `mlkemSaltedWordKEM_wellFormed`) whenever `P` is fixed-width
+  (`keys.1.length = pkLen n`, `(P.encDet n pk m r).length = P.ctLen n`) and `H` is length-
+  preserving (`(H k x).length = k.length`, matching `HashFamily.length_eq`).
 
 ## Main definitions
 
@@ -96,6 +103,9 @@ negative attack witness under a constant hash function.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemKeyedWordKEM_wellFormed`,
+  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemSaltedWordKEM_wellFormed`: fixed-width
+  `WordKEM.WellFormed` certificates for fixed-width PKEs and length-preserving hashes.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemSaltedWordKEM_efficient`: uniform
   strict-PPT efficiency of `mlkemSaltedWordKEM`.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.isPPT_mlkemSaltedC2PRIToCollisionFinder`,
@@ -118,12 +128,15 @@ negative attack witness under a constant hash function.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemKeyedWordKEM_sharedSeed_reject_eq`:
   explicit `MAL-BIND-K-PK` separation showing shared implicit-rejection seeds collide on rejecting
   ciphertexts.
+
+## Negative witnesses
+
 * `succProbability_c2priGame_mlkemSalted_constHash_eq_one`,
   `not_mlkemSaltedWordKEM_c2pri_constHash`,
   `succProbability_mlkemKeyedC2PRIGame_constHash_eq_one`, `not_mlkemKeyedC2PRI_constHash`,
   `succProbability_mlkemLeakBindKCTGame_constHash_eq_one`, `not_mlkemLeakBindKCT_constHash`,
   `succProbability_mlkemLeakBindKPKGame_constHash_eq_half`, `not_mlkemLeakBindKPK_constHash`:
-  checked negative witnesses under a constant hash function.
+  checked constant-hash refutations on a `WordKEM.WellFormed` fixed-width `oneBitPKWordPKE` witness.
 
 ## References
 
@@ -271,37 +284,52 @@ private theorem mlkemWordHashInput_eq_iff_same_ct_or_pkHash_eq (P : WordPKE)
   · rw [h0, h1] at hEq
     exact Or.inr (Prod.mk.inj ((encProd encBits encBits).injective (List.append_cancel_left hEq)))
 
+private theorem length_of_mem_support_sampleList {n : ℕ} {w : List Bool}
+    (hw : w ∈ (ProbComp.eval (BitString.sampleList n)).support) : w.length = n := by
+  simp only [BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hw
+  obtain ⟨bits, -, rfl⟩ := hw
+  exact List.length_ofFn
+
+private theorem length_encMLKEMSaltedPK (s : MLKEMSaltedPK) :
+    (encMLKEMSaltedPK s).length = 2 * s.hashKey.length + 1 + s.pk.length := by
+  simp only [encMLKEMSaltedPK_apply, encMLKEMSaltedPKFields, length_encProd, encBits_apply]
+
 /-- Shared-key word-level `MLKEMTransform` `WordKEM` parameterized by a public hash key `hk`,
-explicit-coin `WordPKE` `P`, collision-resistant hash `H`, and coin derivation `deriveCoins`. -/
-noncomputable def mlkemKeyedWordKEM (P : WordPKE) (H : List Bool → List Bool → List Bool)
+explicit-coin `WordPKE` `P`, public-key bit-length schedule `pkLen`, collision-resistant hash `H`,
+and coin derivation `deriveCoins`. Enforces exact ciphertext bit-length `P.ctLen n` and `n`-bit
+hash keys so fixed-width instantiations satisfy `WordKEM.WellFormed`. -/
+noncomputable def mlkemKeyedWordKEM (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (hk : List Bool) : WordKEM where
-  pkLen n := n
+  pkLen n := pkLen n
   ctLen n := P.ctLen n
-  ctSpace n ct := decide (ct.length ≤ P.ctLen n)
+  ctSpace n ct := decide (ct.length = P.ctLen n)
   keyGen n := do
     let keys ← P.keyGen n
     let z ← BitString.sampleList n
     return (keys.1, encMLKEMWordDecapsKey ⟨keys.2, keys.1, H hk (mlkemTagH ++ keys.1), z⟩)
   encaps n pk := do
     let m ← BitString.sampleList (P.msgLen n)
-    let hPk := H hk (mlkemTagH ++ pk)
-    let ss := H hk (mlkemTagG ++ encProd encBits encBits (m, hPk))
-    let ct := P.encDet n pk m (deriveCoins n hk m hPk)
+    let hk' := if hk.length = n then hk else List.replicate n false
+    let hPk := H hk' (mlkemTagH ++ pk)
+    let ss := H hk' (mlkemTagG ++ encProd encBits encBits (m, hPk))
+    let ct := P.encDet n pk m (deriveCoins n hk' m hPk)
     return (ss, ct)
   decaps n dkWord ct :=
-    if ct.length ≤ P.ctLen n then
+    if ct.length = P.ctLen n ∧ hk.length = n then
       some (H hk (mlkemWordHashInput P deriveCoins n hk (decMLKEMWordDecapsKey.decode dkWord) ct))
     else none
 
 /-- Standalone per-key-salted word-level `MLKEMTransform` `WordKEM`: samples a fresh `n`-bit hash
 key `hk` during `keyGen n` and stores it alongside `pk` and `dk`, matching the unparameterized
-`WordKEM.C2PRI` and `WordKEM.C2PRIOracle` interfaces. -/
-noncomputable def mlkemSaltedWordKEM (P : WordPKE) (H : List Bool → List Bool → List Bool)
+`WordKEM.C2PRI`, `WordKEM.C2PRIOracle`, and `WordKEM.WellFormed` interfaces. -/
+noncomputable def mlkemSaltedWordKEM (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool) : WordKEM where
-  pkLen n := n
+  pkLen n := (encMLKEMSaltedPK ⟨List.replicate n false, List.replicate (pkLen n) false⟩).length
   ctLen n := P.ctLen n
-  ctSpace n ct := decide (ct.length ≤ P.ctLen n)
+  ctSpace n ct := decide (ct.length = P.ctLen n)
   keyGen n := do
     let hk ← BitString.sampleList n
     let keys ← P.keyGen n
@@ -311,15 +339,82 @@ noncomputable def mlkemSaltedWordKEM (P : WordPKE) (H : List Bool → List Bool 
   encaps n pkWord := do
     let spk := decMLKEMSaltedPK.decode pkWord
     let m ← BitString.sampleList (P.msgLen n)
-    let hPk := H spk.hashKey (mlkemTagH ++ spk.pk)
-    let ss := H spk.hashKey (mlkemTagG ++ encProd encBits encBits (m, hPk))
-    let ct := P.encDet n spk.pk m (deriveCoins n spk.hashKey m hPk)
+    let hk := if spk.hashKey.length = n then spk.hashKey else List.replicate n false
+    let hPk := H hk (mlkemTagH ++ spk.pk)
+    let ss := H hk (mlkemTagG ++ encProd encBits encBits (m, hPk))
+    let ct := P.encDet n spk.pk m (deriveCoins n hk m hPk)
     return (ss, ct)
   decaps n dkWord ct :=
     let sdk := decMLKEMSaltedDK.decode dkWord
-    if ct.length ≤ P.ctLen n then
+    if ct.length = P.ctLen n ∧ sdk.hashKey.length = n then
       some (H sdk.hashKey (mlkemWordHashInput P deriveCoins n sdk.hashKey sdk.dk ct))
     else none
+
+private theorem mlkemEncaps_length_aux {P : WordPKE} {H : List Bool → List Bool → List Bool}
+    {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool} {n : ℕ}
+    {rawHK pk : List Bool} {kc : List Bool × List Bool}
+    (hCTLen : ∀ m r, m.length = P.msgLen n → (P.encDet n pk m r).length = P.ctLen n)
+    (hHLen : ∀ k x, (H k x).length = k.length)
+    (hkc : kc ∈ (ProbComp.eval (do
+      let m ← BitString.sampleList (P.msgLen n)
+      let hk := if rawHK.length = n then rawHK else List.replicate n false
+      let hPk := H hk (mlkemTagH ++ pk)
+      let ss := H hk (mlkemTagG ++ encProd encBits encBits (m, hPk))
+      let ct := P.encDet n pk m (deriveCoins n hk m hPk)
+      return (ss, ct))).support) :
+    kc.1.length = n ∧ kc.2.length = P.ctLen n := by
+  supp_cases hkc with ⟨m, hm, rfl⟩
+  refine ⟨?_, hCTLen m _ (length_of_mem_support_sampleList hm)⟩
+  rw [hHLen]
+  split_ifs with hlen
+  · exact hlen
+  · exact List.length_replicate
+
+private theorem mlkemDecaps_length_aux {P : WordPKE} {H : List Bool → List Bool → List Bool}
+    {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool} {n : ℕ}
+    {hk ct k : List Bool} {dk : MLKEMWordDecapsKey}
+    (hHLen : ∀ k x, (H k x).length = k.length)
+    (hdec : (if ct.length = P.ctLen n ∧ hk.length = n then
+      some (H hk (mlkemWordHashInput P deriveCoins n hk dk ct)) else none) = some k) :
+    k.length = n := by
+  split_ifs at hdec with hcond
+  cases hdec
+  rw [hHLen, hcond.2]
+
+/-- **Fixed-width `WordKEM.WellFormed` certificate** for `mlkemKeyedWordKEM`: holds whenever
+`P.keyGen n` produces `pkLen n`-bit public keys, `P.encDet n` produces `P.ctLen n`-bit ciphertexts
+on `P.msgLen n`-bit messages, and `H` is length-preserving (`(H k x).length = k.length`). -/
+theorem mlkemKeyedWordKEM_wellFormed {P : WordPKE} {pkLen : ℕ → ℕ}
+    {H : List Bool → List Bool → List Bool}
+    {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool} {hk : List Bool}
+    (hPKLen : ∀ n keys, keys ∈ (ProbComp.eval (P.keyGen n)).support → keys.1.length = pkLen n)
+    (hCTLen : ∀ n pk m r, m.length = P.msgLen n → (P.encDet n pk m r).length = P.ctLen n)
+    (hHLen : ∀ k x, (H k x).length = k.length) :
+    (mlkemKeyedWordKEM P pkLen H deriveCoins hk).WellFormed where
+  pk_length n keys hkeys := by
+    supp_cases hkeys [mlkemKeyedWordKEM] with ⟨kp, hkp, z, -, rfl⟩
+    exact hPKLen n kp hkp
+  encaps_length n pk _ _ hkc := mlkemEncaps_length_aux (hCTLen n pk) hHLen hkc
+  ctSpace_length _ _ hct := decide_eq_true_eq.mp hct
+  decaps_length _ _ _ _ hkDec := mlkemDecaps_length_aux hHLen hkDec
+
+/-- **Fixed-width `WordKEM.WellFormed` certificate** for `mlkemSaltedWordKEM`: holds whenever
+`P.keyGen n` produces `pkLen n`-bit public keys, `P.encDet n` produces `P.ctLen n`-bit ciphertexts
+on `P.msgLen n`-bit messages, and `H` is length-preserving (`(H k x).length = k.length`). -/
+theorem mlkemSaltedWordKEM_wellFormed {P : WordPKE} {pkLen : ℕ → ℕ}
+    {H : List Bool → List Bool → List Bool}
+    {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
+    (hPKLen : ∀ n keys, keys ∈ (ProbComp.eval (P.keyGen n)).support → keys.1.length = pkLen n)
+    (hCTLen : ∀ n pk m r, m.length = P.msgLen n → (P.encDet n pk m r).length = P.ctLen n)
+    (hHLen : ∀ k x, (H k x).length = k.length) :
+    (mlkemSaltedWordKEM P pkLen H deriveCoins).WellFormed where
+  pk_length n keys hkeys := by
+    supp_cases hkeys [mlkemSaltedWordKEM] with ⟨hk, hhk, kp, hkp, z, -, rfl⟩
+    simp only [mlkemSaltedWordKEM, length_encMLKEMSaltedPK, List.length_replicate,
+      length_of_mem_support_sampleList hhk, hPKLen n kp hkp]
+  encaps_length n _ _ _ hkc := mlkemEncaps_length_aux (hCTLen n _) hHLen hkc
+  ctSpace_length _ _ hct := decide_eq_true_eq.mp hct
+  decaps_length _ _ _ _ hkDec := mlkemDecaps_length_aux hHLen hkDec
 
 private abbrev encWordHashInputCall :
     ℕ × List Bool × MLKEMWordDecapsKey × List Bool ↪ List Bool :=
@@ -338,17 +433,26 @@ private theorem computableInPolyTime_mlkemWordHashInput {P : WordPKE}
   realize_ppt [mlkemWordHashInput, mlkemTagG, mlkemTagJ]
 
 /-- **Uniform strict-PPT efficiency certificate** for `mlkemSaltedWordKEM`. -/
-theorem mlkemSaltedWordKEM_efficient {P : WordPKE} {H : List Bool → List Bool → List Bool}
+theorem mlkemSaltedWordKEM_efficient {P : WordPKE} {pkLen : ℕ → ℕ}
+    {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hP : P.IsEfficient)
+    (hPKLen : ComputableInPolyTime pkLen encUnary encUnary)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    (mlkemSaltedWordKEM P H deriveCoins).Efficient := by
+    (mlkemSaltedWordKEM P pkLen H deriveCoins).Efficient := by
   have ⟨_, _, _, _, _, _⟩ := hP
   have _ := computableInPolyTime_mlkemWordHashInput hP hCoins
-  exact ⟨by realize_ppt [mlkemSaltedWordKEM],
+  have hPKPoly : ComputableInPolyTime (mlkemSaltedWordKEM P pkLen H deriveCoins).pkLen
+      encUnary encUnary := by
+    have hEq : (mlkemSaltedWordKEM P pkLen H deriveCoins).pkLen = fun n => 2 * n + 1 + pkLen n := by
+      funext n
+      simp only [mlkemSaltedWordKEM, length_encMLKEMSaltedPK, List.length_replicate]
+    rw [hEq]
+    realize_ppt
+  exact ⟨hPKPoly,
     by realize_ppt [mlkemSaltedWordKEM],
     by realize_ppt [mlkemSaltedWordKEM],
     by realize_ppt [mlkemSaltedWordKEM, mlkemTagH],
@@ -395,9 +499,10 @@ theorem isPPT_mlkemSaltedC2PRIToCollisionFinder {P : WordPKE}
 
 private theorem mlkemC2PRI_bind_le (P : WordPKE) (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool) (n : ℕ)
-    (Q : List Bool → (List Bool × List Bool) → List Bool → List Bool → PMF (List Bool))
+    (Q₁ Q₂ : List Bool → (List Bool × List Bool) → List Bool → List Bool → PMF (List Bool))
     (W : List Bool → (List Bool × List Bool) → List Bool → List Bool → List Bool → Bool)
-    (hW : ∀ hk keys z m ct',
+    (hQ : ∀ hk keys z m, hk.length = n → Q₁ hk keys z m = Q₂ hk keys z m)
+    (hW : ∀ hk keys z m ct', hk.length = n →
       let hPk := H hk (mlkemTagH ++ keys.1)
       let dk : MLKEMWordDecapsKey := ⟨keys.2, keys.1, hPk, z⟩
       W hk keys z m ct' = true →
@@ -408,26 +513,28 @@ private theorem mlkemC2PRI_bind_le (P : WordPKE) (H : List Bool → List Bool �
       (P.keyGen n).eval.bind fun keys =>
       (BitString.sampleList n).eval.bind fun z =>
       (BitString.sampleList (P.msgLen n)).eval.bind fun m =>
-      (Q hk keys z m).bind fun ct' => PMF.pure (W hk keys z m ct')) true ≤
+      (Q₁ hk keys z m).bind fun ct' => PMF.pure (W hk keys z m ct')) true ≤
     ((BitString.sampleList n).eval.bind fun hk =>
       (P.keyGen n).eval.bind fun keys =>
       (BitString.sampleList n).eval.bind fun z =>
       (BitString.sampleList (P.msgLen n)).eval.bind fun m =>
-      (Q hk keys z m).bind fun ct' =>
+      (Q₂ hk keys z m).bind fun ct' =>
         let hPk := H hk (mlkemTagH ++ keys.1)
         let dk : MLKEMWordDecapsKey := ⟨keys.2, keys.1, hPk, z⟩
         PMF.pure (isCollision H (fun _ _ => true) n hk
           (mlkemTagG ++ encProd encBits encBits (m, hPk))
           (mlkemWordHashInput P deriveCoins n hk dk ct'))) true := by
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun hk _ =>
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun hk hhk =>
     Probability.PMF.bind_apply_mono_on_support _ true fun keys _ =>
     Probability.PMF.bind_apply_mono_on_support _ true fun z _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun m _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun ct' _ => ?_
+    Probability.PMF.bind_apply_mono_on_support _ true fun m _ => ?_
+  have hlenHK : hk.length = n := length_of_mem_support_sampleList hhk
+  rw [hQ hk keys z m hlenHK]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun ct' _ => ?_
   cases hval : W hk keys z m ct' with
   | false => simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
   | true =>
-    obtain ⟨hne, hEq⟩ := hW hk keys z m ct' hval
+    obtain ⟨hne, hEq⟩ := hW hk keys z m ct' hlenHK hval
     have hcol : isCollision H (fun _ _ => true) n hk
         (mlkemTagG ++ encProd encBits encBits (m, H hk (mlkemTagH ++ keys.1)))
         (mlkemWordHashInput P deriveCoins n hk
@@ -440,17 +547,21 @@ private theorem mlkemC2PRI_bind_le (P : WordPKE) (H : List Bool → List Bool �
 
 /-- **Exact zero-loss concrete `C2PRI` bound** for `mlkemSaltedWordKEM`: every `C2PRI` win
 directly yields a collision in `H`, with zero decryption-correctness assumption on `P`. -/
-theorem succProbability_c2priGame_mlkemSalted_le (P : WordPKE)
+theorem succProbability_c2priGame_mlkemSalted_le (P : WordPKE) (pkLen : ℕ → ℕ)
     (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : C2PRIChallenge → ProbComp (List Bool)) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (c2priGame (mlkemSaltedWordKEM P H deriveCoins) A n)) ≤
+    Game.succProbability
+        (ProbComp.eval (c2priGame (mlkemSaltedWordKEM P pkLen H deriveCoins) A n)) ≤
       Game.succProbability (ProbComp.eval (collisionGame H (fun _ _ => true)
         (mlkemSaltedC2PRIToCollisionFinder P H deriveCoins A) n)) := by
   apply Game.succProbability_mono
   simp only [c2priGame, collisionGame, mlkemSaltedWordKEM, mlkemSaltedC2PRIToCollisionFinder,
     Decoder.decode_enc, pmf_norm]
-  refine mlkemC2PRI_bind_le P H deriveCoins n _ _ fun hk keys z m ct' hwin => ?_
+  refine mlkemC2PRI_bind_le P H deriveCoins n _ _ _
+    (fun hk _ _ _ hlen => by simp only [hlen, ↓reduceIte])
+    fun hk keys z m ct' hlenHK hwin => ?_
+  simp only [hlenHK, ↓reduceIte] at hwin
   obtain ⟨hne, hdec⟩ := isC2PRIWin_eq_true_iff.mp hwin
   simp only [WordKEM.toKEM, Decoder.decode_enc, decide_eq_true_eq] at hdec
   split_ifs at hdec with hlen
@@ -458,7 +569,7 @@ theorem succProbability_c2priGame_mlkemSalted_le (P : WordPKE)
 
 /-- **Asymptotic `WordKEM.C2PRI` security of `MLKEMTransform`** ([ConnollyBarnesGrubbs2026],
 Section 6.1.2): under `CollisionResistant H`, `mlkemSaltedWordKEM` satisfies `WordKEM.C2PRI`. -/
-theorem mlkemSaltedWordKEM_c2pri_of_collisionResistant {P : WordPKE}
+theorem mlkemSaltedWordKEM_c2pri_of_collisionResistant {P : WordPKE} {pkLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hCR : CollisionResistant H) (hP : P.IsEfficient)
@@ -466,24 +577,25 @@ theorem mlkemSaltedWordKEM_c2pri_of_collisionResistant {P : WordPKE}
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    (mlkemSaltedWordKEM P H deriveCoins).C2PRI := fun A hA =>
+    (mlkemSaltedWordKEM P pkLen H deriveCoins).C2PRI := fun A hA =>
   negligible_of_le
     (hCR.negligible _ (isPPT_mlkemSaltedC2PRIToCollisionFinder hP hH hCoins hA))
-    (succProbability_c2priGame_mlkemSalted_le P H deriveCoins A)
+    (succProbability_c2priGame_mlkemSalted_le P pkLen H deriveCoins A)
 
 /-- **Asymptotic `WordKEM.C2PRIOracle` security of `MLKEMTransform`**: follows immediately from
 `mlkemSaltedWordKEM_c2pri_of_collisionResistant` and `WordKEM.C2PRI.toOracle`. -/
-theorem mlkemSaltedWordKEM_c2priOracle_of_collisionResistant {P : WordPKE}
+theorem mlkemSaltedWordKEM_c2priOracle_of_collisionResistant {P : WordPKE} {pkLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hCR : CollisionResistant H) (hP : P.IsEfficient)
+    (hPKLen : ComputableInPolyTime pkLen encUnary encUnary)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    (mlkemSaltedWordKEM P H deriveCoins).C2PRIOracle :=
+    (mlkemSaltedWordKEM P pkLen H deriveCoins).C2PRIOracle :=
   (mlkemSaltedWordKEM_c2pri_of_collisionResistant hCR hP hH hCoins).toOracle
-    (mlkemSaltedWordKEM_efficient hP hH hCoins)
+    (mlkemSaltedWordKEM_efficient hP hPKLen hH hCoins)
 
 /-- Input challenge `(1^n, hk, pk, dk, ct*, ss*)` to a shared-key `C2PRI` adversary against
 `mlkemKeyedWordKEM`. -/
@@ -507,21 +619,22 @@ enc_structure encMLKEMKeyedC2PRIChallenge : MLKEMKeyedC2PRIChallenge where
   secParam : encUnary, hashKey : encBits, pk : encBits, dk : encBits, ct : encBits, ss : encBits
 
 /-- Shared-key `C2PRI` game for `mlkemKeyedWordKEM`: sample `hk ← {0,1}^n` and run `c2priGame`
-under `mlkemKeyedWordKEM P H deriveCoins hk`. -/
-noncomputable def mlkemKeyedC2PRIGame (P : WordPKE) (H : List Bool → List Bool → List Bool)
+under `mlkemKeyedWordKEM P pkLen H deriveCoins hk`. -/
+noncomputable def mlkemKeyedC2PRIGame (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMKeyedC2PRIChallenge → ProbComp (List Bool)) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
-  c2priGame (mlkemKeyedWordKEM P H deriveCoins hk)
+  c2priGame (mlkemKeyedWordKEM P pkLen H deriveCoins hk)
     (fun chal => A ⟨chal.secParam, hk, chal.pk, chal.sk, chal.ct, chal.ss⟩) n
 
 /-- Shared-key computational `C2PRI` security predicate for `mlkemKeyedWordKEM`. -/
-def MLKEMKeyedC2PRI (P : WordPKE) (H : List Bool → List Bool → List Bool)
+def MLKEMKeyedC2PRI (P : WordPKE) (pkLen : ℕ → ℕ) (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool) : Prop :=
   ∀ A : MLKEMKeyedC2PRIChallenge → ProbComp (List Bool),
     IsPPTOn encMLKEMKeyedC2PRIChallenge encBits A →
       Negligible fun n =>
-        Game.succProbability (ProbComp.eval (mlkemKeyedC2PRIGame P H deriveCoins A n))
+        Game.succProbability (ProbComp.eval (mlkemKeyedC2PRIGame P pkLen H deriveCoins A n))
 
 /-- Explicit collision-finder reduction from `mlkemKeyedC2PRIGame` to `CollisionResistant H`. -/
 noncomputable def mlkemKeyedC2PRIToCollisionFinder (P : WordPKE)
@@ -558,17 +671,20 @@ theorem isPPT_mlkemKeyedC2PRIToCollisionFinder {P : WordPKE}
   realize_ppt [mlkemKeyedC2PRIToCollisionFinder, mlkemTagH, mlkemTagG]
 
 /-- **Exact zero-loss concrete shared-key `C2PRI` bound** for `mlkemKeyedWordKEM`. -/
-theorem succProbability_mlkemKeyedC2PRIGame_le (P : WordPKE)
+theorem succProbability_mlkemKeyedC2PRIGame_le (P : WordPKE) (pkLen : ℕ → ℕ)
     (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMKeyedC2PRIChallenge → ProbComp (List Bool)) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (mlkemKeyedC2PRIGame P H deriveCoins A n)) ≤
+    Game.succProbability (ProbComp.eval (mlkemKeyedC2PRIGame P pkLen H deriveCoins A n)) ≤
       Game.succProbability (ProbComp.eval (collisionGame H (fun _ _ => true)
         (mlkemKeyedC2PRIToCollisionFinder P H deriveCoins A) n)) := by
   apply Game.succProbability_mono
   simp only [mlkemKeyedC2PRIGame, c2priGame, collisionGame, mlkemKeyedWordKEM,
     mlkemKeyedC2PRIToCollisionFinder, pmf_norm]
-  refine mlkemC2PRI_bind_le P H deriveCoins n _ _ fun hk keys z m ct' hwin => ?_
+  refine mlkemC2PRI_bind_le P H deriveCoins n _ _ _
+    (fun hk _ _ _ hlen => by simp only [hlen, ↓reduceIte])
+    fun hk keys z m ct' hlenHK hwin => ?_
+  simp only [hlenHK, ↓reduceIte] at hwin
   obtain ⟨hne, hdec⟩ := isC2PRIWin_eq_true_iff.mp hwin
   simp only [WordKEM.toKEM, Decoder.decode_enc, decide_eq_true_eq] at hdec
   split_ifs at hdec with hlen
@@ -576,7 +692,7 @@ theorem succProbability_mlkemKeyedC2PRIGame_le (P : WordPKE)
 
 /-- **Asymptotic shared-key `C2PRI` security** for `mlkemKeyedWordKEM` from `CollisionResistant H`.
 -/
-theorem mlkemKeyedWordKEM_c2pri_of_collisionResistant {P : WordPKE}
+theorem mlkemKeyedWordKEM_c2pri_of_collisionResistant {P : WordPKE} {pkLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hCR : CollisionResistant H) (hP : P.IsEfficient)
@@ -584,10 +700,10 @@ theorem mlkemKeyedWordKEM_c2pri_of_collisionResistant {P : WordPKE}
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    MLKEMKeyedC2PRI P H deriveCoins := fun A hA =>
+    MLKEMKeyedC2PRI P pkLen H deriveCoins := fun A hA =>
   negligible_of_le
     (hCR.negligible _ (isPPT_mlkemKeyedC2PRIToCollisionFinder hP hH hCoins hA))
-    (succProbability_mlkemKeyedC2PRIGame_le P H deriveCoins A)
+    (succProbability_mlkemKeyedC2PRIGame_le P pkLen H deriveCoins A)
 
 /-! ### Section 3: Certified `LEAK-BIND-K-CT` and `LEAK-BIND-K-PK` Reductions -/
 
@@ -673,43 +789,45 @@ def isMLKEMLeakBindKPKWin (E : WordKEM) (n : ℕ) (pk₀ dk₀ pk₁ dk₁ ct₀
 
 /-- Shared-key `LEAK-BIND-K-CT` experiment for `mlkemKeyedWordKEM`
 ([ConnollyBarnesGrubbs2026], Section 6.1.4). -/
-noncomputable def mlkemLeakBindKCTGame (P : WordPKE) (H : List Bool → List Bool → List Bool)
+noncomputable def mlkemLeakBindKCTGame (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMLeakBindChallenge → ProbComp MLKEMLeakBindClaim) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
-  let E := mlkemKeyedWordKEM P H deriveCoins hk
+  let E := mlkemKeyedWordKEM P pkLen H deriveCoins hk
   let kp₀ ← E.keyGen n
   let kp₁ ← E.keyGen n
   let claim ← A ⟨n, hk, kp₀.1, kp₀.2, kp₁.1, kp₁.2⟩
   return isMLKEMLeakBindKCTWin E n kp₀.2 kp₁.2 claim
 
 /-- `LEAK-BIND-K-CT` security predicate for `mlkemKeyedWordKEM`. -/
-def MLKEMLeakBindKCT (P : WordPKE) (H : List Bool → List Bool → List Bool)
+def MLKEMLeakBindKCT (P : WordPKE) (pkLen : ℕ → ℕ) (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool) : Prop :=
   ∀ A : MLKEMLeakBindChallenge → ProbComp MLKEMLeakBindClaim,
     IsPPTOn encMLKEMLeakBindChallenge encMLKEMLeakBindClaim A →
       Negligible fun n =>
-        Game.succProbability (ProbComp.eval (mlkemLeakBindKCTGame P H deriveCoins A n))
+        Game.succProbability (ProbComp.eval (mlkemLeakBindKCTGame P pkLen H deriveCoins A n))
 
 /-- Shared-key `LEAK-BIND-K-PK` experiment for `mlkemKeyedWordKEM`
 ([ConnollyBarnesGrubbs2026], Section 6.1.4). -/
-noncomputable def mlkemLeakBindKPKGame (P : WordPKE) (H : List Bool → List Bool → List Bool)
+noncomputable def mlkemLeakBindKPKGame (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMLeakBindChallenge → ProbComp (List Bool × List Bool)) (n : ℕ) : ProbComp Bool := do
   let hk ← BitString.sampleList n
-  let E := mlkemKeyedWordKEM P H deriveCoins hk
+  let E := mlkemKeyedWordKEM P pkLen H deriveCoins hk
   let kp₀ ← E.keyGen n
   let kp₁ ← E.keyGen n
   let cts ← A ⟨n, hk, kp₀.1, kp₀.2, kp₁.1, kp₁.2⟩
   return isMLKEMLeakBindKPKWin E n kp₀.1 kp₀.2 kp₁.1 kp₁.2 cts.1 cts.2
 
 /-- `LEAK-BIND-K-PK` security predicate for `mlkemKeyedWordKEM`. -/
-def MLKEMLeakBindKPK (P : WordPKE) (H : List Bool → List Bool → List Bool)
+def MLKEMLeakBindKPK (P : WordPKE) (pkLen : ℕ → ℕ) (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool) : Prop :=
   ∀ A : MLKEMLeakBindChallenge → ProbComp (List Bool × List Bool),
     IsPPTOn encMLKEMLeakBindChallenge (encProd encBits encBits) A →
       Negligible fun n =>
-        Game.succProbability (ProbComp.eval (mlkemLeakBindKPKGame P H deriveCoins A n))
+        Game.succProbability (ProbComp.eval (mlkemLeakBindKPKGame P pkLen H deriveCoins A n))
 
 /-- Extract the colliding pair of `H`-inputs from two honest decapsulation keys and ciphertexts:
 returns `(x₀, x₁)` whenever their `G`/`J` hash inputs differ, and falls back to the public-key
@@ -780,11 +898,11 @@ private theorem extractBindingCollision_of_ct_ne (P : WordPKE)
     · exact absurd hctEq hne
 
 /-- **Exact zero-loss concrete `LEAK-BIND-K-CT` bound** for `mlkemKeyedWordKEM`. -/
-theorem succProbability_mlkemLeakBindKCTGame_le (P : WordPKE)
+theorem succProbability_mlkemLeakBindKCTGame_le (P : WordPKE) (pkLen : ℕ → ℕ)
     (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMLeakBindChallenge → ProbComp MLKEMLeakBindClaim) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (mlkemLeakBindKCTGame P H deriveCoins A n)) ≤
+    Game.succProbability (ProbComp.eval (mlkemLeakBindKCTGame P pkLen H deriveCoins A n)) ≤
       Game.succProbability (ProbComp.eval (collisionGame H (fun _ _ => true)
         (mlkemLeakBindKCTToCollisionFinder P H deriveCoins A) n)) := by
   apply Game.succProbability_mono
@@ -798,11 +916,11 @@ theorem succProbability_mlkemLeakBindKCTGame_le (P : WordPKE)
     Probability.PMF.bind_apply_mono_on_support _ true fun claim _ => ?_
   set dk0 : MLKEMWordDecapsKey := ⟨k0.2, k0.1, H hk (mlkemTagH ++ k0.1), z0⟩
   set dk1 : MLKEMWordDecapsKey := ⟨k1.2, k1.1, H hk (mlkemTagH ++ k1.1), z1⟩
-  by_cases hwin : isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P H deriveCoins hk) n
+  by_cases hwin : isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P pkLen H deriveCoins hk) n
       (encMLKEMWordDecapsKey dk0) (encMLKEMWordDecapsKey dk1) claim = true
   · obtain ⟨hne, ss, hd0, hd1⟩ := isMLKEMLeakBindKCTWin_eq_true_iff.mp hwin
     have hdec {b : Bool} {ct : List Bool}
-        (hd : ((mlkemKeyedWordKEM P H deriveCoins hk).toKEM n).decaps
+        (hd : ((mlkemKeyedWordKEM P pkLen H deriveCoins hk).toKEM n).decaps
           (if b then encMLKEMWordDecapsKey dk1 else encMLKEMWordDecapsKey dk0) ct = some ss) :
         H hk (mlkemWordHashInput P deriveCoins n hk (if b then dk1 else dk0) ct) = ss := by
       cases b <;>
@@ -816,17 +934,17 @@ theorem succProbability_mlkemLeakBindKCTGame_le (P : WordPKE)
         H hk (mlkemTagH ++ (if b then dk1 else dk0).pk) := by cases b <;> rfl
     have hcol := extractBindingCollision_of_ct_ne P H deriveCoins (hhh claim.useSecond₀)
       (hhh claim.useSecond₁) hne ((hdec hd0).trans (hdec hd1).symm)
-    change PMF.pure (isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P H deriveCoins hk) n
+    change PMF.pure (isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P pkLen H deriveCoins hk) n
       (encMLKEMWordDecapsKey dk0) (encMLKEMWordDecapsKey dk1) claim) true ≤ _
     rw [hwin, hcol]
-  · change PMF.pure (isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P H deriveCoins hk) n
+  · change PMF.pure (isMLKEMLeakBindKCTWin (mlkemKeyedWordKEM P pkLen H deriveCoins hk) n
       (encMLKEMWordDecapsKey dk0) (encMLKEMWordDecapsKey dk1) claim) true ≤ _
     rw [Bool.eq_false_iff.mpr hwin]
     simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
 /-- **Asymptotic `LEAK-BIND-K-CT` security of `MLKEMTransform`** ([ConnollyBarnesGrubbs2026],
 Section 6.1.4): follows from `CollisionResistant H` with zero correctness assumption on `P`. -/
-theorem mlkemKeyedWordKEM_leakBindKCT_of_collisionResistant {P : WordPKE}
+theorem mlkemKeyedWordKEM_leakBindKCT_of_collisionResistant {P : WordPKE} {pkLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hCR : CollisionResistant H) (hP : P.IsEfficient)
@@ -834,10 +952,10 @@ theorem mlkemKeyedWordKEM_leakBindKCT_of_collisionResistant {P : WordPKE}
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    MLKEMLeakBindKCT P H deriveCoins := fun A hA =>
+    MLKEMLeakBindKCT P pkLen H deriveCoins := fun A hA =>
   negligible_of_le
     (hCR.negligible _ (isPPT_mlkemLeakBindKCTToCollisionFinder hP hH hCoins hA))
-    (succProbability_mlkemLeakBindKCTGame_le P H deriveCoins A)
+    (succProbability_mlkemLeakBindKCTGame_le P pkLen H deriveCoins A)
 
 /-- Explicit collision-finder reduction from `mlkemLeakBindKPKGame` to `CollisionResistant H`. -/
 noncomputable def mlkemLeakBindKPKToCollisionFinder (P : WordPKE)
@@ -914,7 +1032,8 @@ private theorem uniformList_decide_eq_apply_true {n : ℕ} {z0 : List Bool}
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] at h1
   rw [h1, ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
 
-private theorem leakBindKPK_inner_bound (P : WordPKE) (H : List Bool → List Bool → List Bool)
+private theorem leakBindKPK_inner_bound (P : WordPKE) (pkLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMLeakBindChallenge → ProbComp (List Bool × List Bool))
     (n : ℕ) (hk : List Bool) (k0 k1 : List Bool × List Bool)
@@ -923,7 +1042,8 @@ private theorem leakBindKPK_inner_bound (P : WordPKE) (H : List Bool → List Bo
     ((BitString.sampleList n).eval.bind fun z1 =>
       let dk1 : MLKEMWordDecapsKey := ⟨k1.2, k1.1, H hk (mlkemTagH ++ k1.1), z1⟩
       (A ⟨n, hk, k0.1, encMLKEMWordDecapsKey dk0, k1.1, encMLKEMWordDecapsKey dk1⟩).eval.bind
-        fun cts => PMF.pure (isMLKEMLeakBindKPKWin (mlkemKeyedWordKEM P H deriveCoins hk) n k0.1
+        fun cts => PMF.pure (isMLKEMLeakBindKPKWin
+          (mlkemKeyedWordKEM P pkLen H deriveCoins hk) n k0.1
           (encMLKEMWordDecapsKey dk0) k1.1 (encMLKEMWordDecapsKey dk1) cts.1 cts.2)) true ≤
       ((BitString.sampleList n).eval.bind fun z1 =>
         let dk1 : MLKEMWordDecapsKey := ⟨k1.2, k1.1, H hk (mlkemTagH ++ k1.1), z1⟩
@@ -942,7 +1062,7 @@ private theorem leakBindKPK_inner_bound (P : WordPKE) (H : List Bool → List Bo
     exact (PMF.coe_le_one _ _).trans le_add_self
   · refine le_trans (Probability.PMF.bind_apply_mono_on_support _ true fun cts _ => ?_) le_self_add
     set dk1 : MLKEMWordDecapsKey := ⟨k1.2, k1.1, H hk (mlkemTagH ++ k1.1), z1⟩
-    by_cases hwin : isMLKEMLeakBindKPKWin (mlkemKeyedWordKEM P H deriveCoins hk) n k0.1
+    by_cases hwin : isMLKEMLeakBindKPKWin (mlkemKeyedWordKEM P pkLen H deriveCoins hk) n k0.1
         (encMLKEMWordDecapsKey dk0) k1.1 (encMLKEMWordDecapsKey dk1) cts.1 cts.2 = true
     · obtain ⟨hnePK, ss, hd0, hd1⟩ := isMLKEMLeakBindKPKWin_eq_true_iff.mp hwin
       simp only [WordKEM.toKEM, mlkemKeyedWordKEM, Decoder.decode_enc,
@@ -957,15 +1077,15 @@ private theorem leakBindKPK_inner_bound (P : WordPKE) (H : List Bool → List Bo
 /-- **Exact concrete `LEAK-BIND-K-PK` bound** for `mlkemKeyedWordKEM`
 ([ConnollyBarnesGrubbs2026], Section 6.1.4): any win either yields a collision in `H` or hits the
 independent implicit-rejection seed collision `z₀ = z₁` (probability `(2 ^ n)⁻¹`). -/
-theorem succProbability_mlkemLeakBindKPKGame_le (P : WordPKE)
+theorem succProbability_mlkemLeakBindKPKGame_le (P : WordPKE) (pkLen : ℕ → ℕ)
     (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : MLKEMLeakBindChallenge → ProbComp (List Bool × List Bool)) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (mlkemLeakBindKPKGame P H deriveCoins A n)) ≤
+    Game.succProbability (ProbComp.eval (mlkemLeakBindKPKGame P pkLen H deriveCoins A n)) ≤
       Game.succProbability (ProbComp.eval (collisionGame H (fun _ _ => true)
         (mlkemLeakBindKPKToCollisionFinder P H deriveCoins A) n)) + ((2 : ℝ≥0) ^ n)⁻¹ := by
   have hbound :
-      ProbComp.eval (mlkemLeakBindKPKGame P H deriveCoins A n) true ≤
+      ProbComp.eval (mlkemLeakBindKPKGame P pkLen H deriveCoins A n) true ≤
         ProbComp.eval (collisionGame H (fun _ _ => true)
           (mlkemLeakBindKPKToCollisionFinder P H deriveCoins A) n) true + ((2 : ℝ≥0∞) ^ n)⁻¹ := by
     simp only [mlkemLeakBindKPKGame, collisionGame, mlkemKeyedWordKEM,
@@ -974,15 +1094,14 @@ theorem succProbability_mlkemLeakBindKPKGame_le (P : WordPKE)
       Probability.PMF.bind_apply_le_add_const_on_support _ true fun k0 _ =>
       Probability.PMF.bind_apply_le_add_const_on_support _ true fun z0 hz0 =>
       Probability.PMF.bind_apply_le_add_const_on_support _ true fun k1 _ => ?_
-    simp only [BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hz0
-    obtain ⟨bits, -, rfl⟩ := hz0
-    exact leakBindKPK_inner_bound P H deriveCoins A n hk k0 k1 List.length_ofFn
+    exact leakBindKPK_inner_bound P pkLen H deriveCoins A n hk k0 k1
+      (length_of_mem_support_sampleList hz0)
   ennreal_to_nnreal [Game.succProbability] using hbound
 
 /-- **Asymptotic `LEAK-BIND-K-PK` security of `MLKEMTransform`** ([ConnollyBarnesGrubbs2026],
 Section 6.1.4; Cremers–Dax–Medinger, CCS 2024): under `CollisionResistant H`,
 `mlkemKeyedWordKEM` satisfies `LEAK-BIND-K-PK`. -/
-theorem mlkemKeyedWordKEM_leakBindKPK_of_collisionResistant {P : WordPKE}
+theorem mlkemKeyedWordKEM_leakBindKPK_of_collisionResistant {P : WordPKE} {pkLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool}
     {deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool}
     (hCR : CollisionResistant H) (hP : P.IsEfficient)
@@ -990,28 +1109,30 @@ theorem mlkemKeyedWordKEM_leakBindKPK_of_collisionResistant {P : WordPKE}
       (encProd encBits encBits) encBits)
     (hCoins : ComputableInPolyTime (fun (n, hk, m, hPk) => deriveCoins n hk m hPk)
       encEncDetInput encBits) :
-    MLKEMLeakBindKPK P H deriveCoins := fun A hA => by
+    MLKEMLeakBindKPK P pkLen H deriveCoins := fun A hA => by
   have _ := hCR.negligible _ (isPPT_mlkemLeakBindKPKToCollisionFinder hP hH hCoins hA)
   have _ : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by
     simpa only [inv_pow] using negligible_geometric (by norm_num : (2 : ℝ≥0)⁻¹ < 1)
-  negligible using succProbability_mlkemLeakBindKPKGame_le P H deriveCoins A
+  negligible using succProbability_mlkemLeakBindKPKGame_le P pkLen H deriveCoins A
 
 /-- **Explicit `MAL-BIND-K-PK` separation** (Cremers–Dax–Medinger, CCS 2024): if two maliciously
 constructed decapsulation keys share the same implicit-rejection seed `dk₀.seed = dk₁.seed`, any
 valid-length ciphertext failing re-encryption under both keys yields the exact same shared secret
 `J(z, ct)` even when `dk₀.pk ≠ dk₁.pk` — demonstrating why honest independent seeds in
 `LEAK-BIND-K-PK` are essential. -/
-theorem mlkemKeyedWordKEM_sharedSeed_reject_eq (P : WordPKE)
+theorem mlkemKeyedWordKEM_sharedSeed_reject_eq (P : WordPKE) (pkLen : ℕ → ℕ)
     (H : List Bool → List Bool → List Bool)
     (deriveCoins : ℕ → List Bool → List Bool → List Bool → List Bool)
     (n : ℕ) (hk : List Bool) (dk₀ dk₁ : MLKEMWordDecapsKey) (ct : List Bool)
-    (hct : ct.length ≤ P.ctLen n) (hseed : dk₀.seed = dk₁.seed)
+    (hct : ct.length = P.ctLen n) (hhk : hk.length = n) (hseed : dk₀.seed = dk₁.seed)
     (hrej0 : ∀ m, P.dec n dk₀.sk ct = some m → m.length = P.msgLen n →
       P.encDet n dk₀.pk m (deriveCoins n hk m dk₀.pkHash) ≠ ct)
     (hrej1 : ∀ m, P.dec n dk₁.sk ct = some m → m.length = P.msgLen n →
       P.encDet n dk₁.pk m (deriveCoins n hk m dk₁.pkHash) ≠ ct) :
-    ((mlkemKeyedWordKEM P H deriveCoins hk).toKEM n).decaps (encMLKEMWordDecapsKey dk₀) ct =
-      ((mlkemKeyedWordKEM P H deriveCoins hk).toKEM n).decaps (encMLKEMWordDecapsKey dk₁) ct := by
+    ((mlkemKeyedWordKEM P pkLen H deriveCoins hk).toKEM n).decaps
+        (encMLKEMWordDecapsKey dk₀) ct =
+      ((mlkemKeyedWordKEM P pkLen H deriveCoins hk).toKEM n).decaps
+        (encMLKEMWordDecapsKey dk₁) ct := by
   have h0 : mlkemWordHashInput P deriveCoins n hk dk₀ ct =
       mlkemTagJ ++ encProd encBits encBits (dk₀.seed, ct) := by
     rcases mlkemWordHashInput_cases P deriveCoins n hk dk₀ ct with
@@ -1024,20 +1145,22 @@ theorem mlkemKeyedWordKEM_sharedSeed_reject_eq (P : WordPKE)
       ⟨m, hdec, hlen, henc, _⟩ | hEq
     · exact absurd henc (hrej1 m hdec hlen)
     · exact hEq
-  simp only [WordKEM.toKEM, mlkemKeyedWordKEM, Decoder.decode_enc, decide_eq_true_eq, hct,
-    ↓reduceIte, h0, h1, hseed]
+  simp only [WordKEM.toKEM, mlkemKeyedWordKEM, Decoder.decode_enc, decide_eq_true_eq, hct, hhk,
+    and_self, ↓reduceIte, h0, h1, hseed]
 
-/-! ### Section 4: Checked Negative Attack Witnesses (Constant Hash Refutations) -/
+/-! ### Section 4: Checked Negative Attack Witnesses & `WordKEM.WellFormed` Checks -/
 
 section NegativeWitnesses
 
-/-- Constant hash function used in negative attack witnesses. -/
-def constWordHash (_ _ : List Bool) : List Bool := []
+/-- Length-preserving constant hash function (`(constWordHash hk x).length = hk.length`) used in
+negative attack witnesses and concrete `WordKEM.WellFormed` checks. -/
+def constWordHash (hk _ : List Bool) : List Bool := List.replicate hk.length false
 
 /-- Constant coin-derivation function used in negative attack witnesses. -/
 def constDeriveCoins (_ : ℕ) (_ _ _ : List Bool) : List Bool := []
 
-/-- Minimal 1-bit-public-key `WordPKE` witness (`pk ∈ {[false], [true]}`, `ctLen = 1`). -/
+/-- Minimal fixed-width 1-bit-public-key, 1-bit-ciphertext `WordPKE` witness
+(`pk ∈ {[false], [true]}`, `ct = [false]`, `ctLen = 1`). -/
 noncomputable def oneBitPKWordPKE : WordPKE where
   msgLen _ := 0
   coinLen _ := 0
@@ -1045,7 +1168,7 @@ noncomputable def oneBitPKWordPKE : WordPKE where
   keyGen _ := do
     let b ← ProbComp.uniform Bool
     return ([b], [])
-  encDet _ _ _ _ := []
+  encDet _ _ _ _ := [false]
   dec _ _ _ := some []
 
 /-- Constant-output `C2PRI` attacker against `mlkemSaltedWordKEM` under `constWordHash`. -/
@@ -1060,12 +1183,12 @@ def constHashKeyedC2PRIAttack (_ : MLKEMKeyedC2PRIChallenge) : ProbComp (List Bo
 /-- Constant-output `LEAK-BIND-K-CT` attacker under `constWordHash`. -/
 def constHashLeakBindKCTAttack (_ : MLKEMLeakBindChallenge) :
     ProbComp MLKEMLeakBindClaim :=
-  pure ⟨false, [], false, [true]⟩
+  pure ⟨false, [false], false, [true]⟩
 
 /-- Constant-output `LEAK-BIND-K-PK` attacker under `constWordHash`. -/
 def constHashLeakBindKPKAttack (_ : MLKEMLeakBindChallenge) :
     ProbComp (List Bool × List Bool) :=
-  pure ([], [])
+  pure ([false], [false])
 
 private theorem isPPTOn_constHashC2PRIAttack :
     IsPPTOn encC2PRIChallenge encBits constHashC2PRIAttack := by
@@ -1083,25 +1206,42 @@ private theorem isPPTOn_constHashLeakBindKPKAttack :
     IsPPTOn encMLKEMLeakBindChallenge (encProd encBits encBits) constHashLeakBindKPKAttack := by
   realize_ppt [constHashLeakBindKPKAttack]
 
+private example (hk : List Bool) :
+    (mlkemSaltedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins).WellFormed ∧
+    (mlkemKeyedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins
+      hk).WellFormed := by
+  have hPK : ∀ n keys, keys ∈ (ProbComp.eval (oneBitPKWordPKE.keyGen n)).support →
+      keys.1.length = 1 := by
+    intro n keys hkeys
+    supp_cases hkeys [oneBitPKWordPKE] with ⟨b, -, rfl⟩
+    rfl
+  exact ⟨mlkemSaltedWordKEM_wellFormed hPK (fun _ _ _ _ _ => rfl)
+      (fun _ _ => List.length_replicate),
+    mlkemKeyedWordKEM_wellFormed hPK (fun _ _ _ _ _ => rfl) (fun _ _ => List.length_replicate)⟩
+
 /-- **Checked negative witness for `c2priGame` on `mlkemSaltedWordKEM` (probability `= 1`)**. -/
 theorem succProbability_c2priGame_mlkemSalted_constHash_eq_one (n : ℕ) :
     Game.succProbability (ProbComp.eval
-      (c2priGame (mlkemSaltedWordKEM oneBitPKWordPKE constWordHash constDeriveCoins)
+      (c2priGame (mlkemSaltedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins)
         constHashC2PRIAttack n)) = 1 := by
   have hEval : ProbComp.eval (c2priGame
-      (mlkemSaltedWordKEM oneBitPKWordPKE constWordHash constDeriveCoins)
+      (mlkemSaltedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins)
       constHashC2PRIAttack n) = PMF.pure true := by
     simp only [c2priGame, mlkemSaltedWordKEM, oneBitPKWordPKE, constWordHash, constDeriveCoins,
-      constHashC2PRIAttack, BitString.sampleList, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun z _ => ?_
-    congr 1
+      constHashC2PRIAttack, Decoder.decode_enc, pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
+    have hhkLen : hk.length = n := length_of_mem_support_sampleList hhk
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun z _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun m _ => ?_
+    simp only [isC2PRIWin, WordKEM.toKEM, Decoder.decode_enc, hhkLen, ↓reduceIte,
+      List.length_singleton, decide_true, Bool.true_and, ne_eq, List.cons.injEq,
+      Bool.true_eq_false, and_true, not_false_eq_true, and_self, beq_self_eq_true]
   simp only [hEval, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Checked refutation of `WordKEM.C2PRI`** for `mlkemSaltedWordKEM` under a constant hash. -/
 theorem not_mlkemSaltedWordKEM_c2pri_constHash :
-    ¬ (mlkemSaltedWordKEM oneBitPKWordPKE constWordHash constDeriveCoins).C2PRI := by
+    ¬ (mlkemSaltedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins).C2PRI := by
   intro hSec
   have hneg := hSec constHashC2PRIAttack isPPTOn_constHashC2PRIAttack
   simp only [succProbability_c2priGame_mlkemSalted_constHash_eq_one] at hneg
@@ -1110,21 +1250,25 @@ theorem not_mlkemSaltedWordKEM_c2pri_constHash :
 /-- **Checked negative witness for `mlkemKeyedC2PRIGame` (probability `= 1`)**. -/
 theorem succProbability_mlkemKeyedC2PRIGame_constHash_eq_one (n : ℕ) :
     Game.succProbability (ProbComp.eval
-      (mlkemKeyedC2PRIGame oneBitPKWordPKE constWordHash constDeriveCoins
+      (mlkemKeyedC2PRIGame oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins
         constHashKeyedC2PRIAttack n)) = 1 := by
-  have hEval : ProbComp.eval (mlkemKeyedC2PRIGame oneBitPKWordPKE constWordHash constDeriveCoins
-      constHashKeyedC2PRIAttack n) = PMF.pure true := by
+  have hEval : ProbComp.eval (mlkemKeyedC2PRIGame oneBitPKWordPKE (fun _ => 1) constWordHash
+      constDeriveCoins constHashKeyedC2PRIAttack n) = PMF.pure true := by
     simp only [mlkemKeyedC2PRIGame, c2priGame, mlkemKeyedWordKEM, oneBitPKWordPKE, constWordHash,
-      constDeriveCoins, constHashKeyedC2PRIAttack, BitString.sampleList, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun z _ => ?_
-    congr 1
+      constDeriveCoins, constHashKeyedC2PRIAttack, pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
+    have hhkLen : hk.length = n := length_of_mem_support_sampleList hhk
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun z _ =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun m _ => ?_
+    simp only [isC2PRIWin, WordKEM.toKEM, hhkLen, ↓reduceIte, List.length_singleton, decide_true,
+      Bool.true_and, ne_eq, List.cons.injEq, Bool.true_eq_false, and_true, not_false_eq_true,
+      beq_self_eq_true]
   simp only [hEval, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Checked refutation of `MLKEMKeyedC2PRI`** under a constant hash. -/
 theorem not_mlkemKeyedC2PRI_constHash :
-    ¬ MLKEMKeyedC2PRI oneBitPKWordPKE constWordHash constDeriveCoins := by
+    ¬ MLKEMKeyedC2PRI oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins := by
   intro hSec
   have hneg := hSec constHashKeyedC2PRIAttack isPPTOn_constHashKeyedC2PRIAttack
   simp only [succProbability_mlkemKeyedC2PRIGame_constHash_eq_one] at hneg
@@ -1133,23 +1277,26 @@ theorem not_mlkemKeyedC2PRI_constHash :
 /-- **Checked negative witness for `mlkemLeakBindKCTGame` (probability `= 1`)**. -/
 theorem succProbability_mlkemLeakBindKCTGame_constHash_eq_one (n : ℕ) :
     Game.succProbability (ProbComp.eval
-      (mlkemLeakBindKCTGame oneBitPKWordPKE constWordHash constDeriveCoins
+      (mlkemLeakBindKCTGame oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins
         constHashLeakBindKCTAttack n)) = 1 := by
-  have hEval : ProbComp.eval (mlkemLeakBindKCTGame oneBitPKWordPKE constWordHash constDeriveCoins
-      constHashLeakBindKCTAttack n) = PMF.pure true := by
+  have hEval : ProbComp.eval (mlkemLeakBindKCTGame oneBitPKWordPKE (fun _ => 1) constWordHash
+      constDeriveCoins constHashLeakBindKCTAttack n) = PMF.pure true := by
     simp only [mlkemLeakBindKCTGame, mlkemKeyedWordKEM, oneBitPKWordPKE, constWordHash,
       constDeriveCoins, constHashLeakBindKCTAttack, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun b0 _ =>
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun hk hhk => ?_
+    have hhkLen : hk.length = n := length_of_mem_support_sampleList hhk
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun b0 _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun z0 _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun b1 _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun z1 _ => ?_
-    congr 1
+    simp only [isMLKEMLeakBindKCTWin, WordKEM.toKEM, hhkLen, Bool.false_eq_true, ↓reduceIte,
+      List.length_singleton, decide_true, Bool.true_and, ne_eq, List.cons.injEq,
+      and_true, not_false_eq_true]
   simp only [hEval, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Checked refutation of `MLKEMLeakBindKCT`** under a constant hash. -/
 theorem not_mlkemLeakBindKCT_constHash :
-    ¬ MLKEMLeakBindKCT oneBitPKWordPKE constWordHash constDeriveCoins := by
+    ¬ MLKEMLeakBindKCT oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins := by
   intro hSec
   have hneg := hSec constHashLeakBindKCTAttack isPPTOn_constHashLeakBindKCTAttack
   simp only [succProbability_mlkemLeakBindKCTGame_constHash_eq_one] at hneg
@@ -1158,26 +1305,42 @@ theorem not_mlkemLeakBindKCT_constHash :
 /-- **Checked negative witness for `mlkemLeakBindKPKGame` (probability `= 1 / 2`)**. -/
 theorem succProbability_mlkemLeakBindKPKGame_constHash_eq_half (n : ℕ) :
     Game.succProbability (ProbComp.eval
-      (mlkemLeakBindKPKGame oneBitPKWordPKE constWordHash constDeriveCoins
+      (mlkemLeakBindKPKGame oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins
         constHashLeakBindKPKAttack n)) = 1 / 2 := by
-  have hEval : ProbComp.eval (mlkemLeakBindKPKGame oneBitPKWordPKE constWordHash constDeriveCoins
-      constHashLeakBindKPKAttack n) =
+  have hEval : ProbComp.eval (mlkemLeakBindKPKGame oneBitPKWordPKE (fun _ => 1) constWordHash
+      constDeriveCoins constHashLeakBindKPKAttack n) =
       (PMF.uniformOfFintype Bool).bind fun b0 =>
         (PMF.uniformOfFintype Bool).map fun b1 => decide (b0 ≠ b1) := by
-    have hwin (hk : List Bool) (b0 b1 : Bool) (z0 z1 : List Bool) :
-        isMLKEMLeakBindKPKWin (mlkemKeyedWordKEM oneBitPKWordPKE constWordHash constDeriveCoins hk)
-          n [b0] (encMLKEMWordDecapsKey ⟨[], [b0], [], z0⟩) [b1]
-          (encMLKEMWordDecapsKey ⟨[], [b1], [], z1⟩) [] [] = decide (b0 ≠ b1) := by
-      cases b0 <;> cases b1 <;> rfl
+    have hwin {hk : List Bool} (hhk : hk.length = n) (b0 b1 : Bool) (z0 z1 : List Bool) :
+        isMLKEMLeakBindKPKWin
+          (mlkemKeyedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins hk)
+          n [b0] (encMLKEMWordDecapsKey ⟨[], [b0], List.replicate hk.length false, z0⟩) [b1]
+          (encMLKEMWordDecapsKey ⟨[], [b1], List.replicate hk.length false, z1⟩) [false] [false] =
+          decide (b0 ≠ b1) := by
+      simp only [isMLKEMLeakBindKPKWin, WordKEM.toKEM, mlkemKeyedWordKEM, oneBitPKWordPKE,
+        constWordHash, hhk, List.length_singleton, ↓reduceIte, decide_true, Bool.and_true,
+        ne_eq, List.cons.injEq, and_true]
     have hkg (hk : List Bool) :
-        ((mlkemKeyedWordKEM oneBitPKWordPKE constWordHash constDeriveCoins hk).keyGen n).eval =
+        ((mlkemKeyedWordKEM oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins hk).keyGen
+          n).eval =
           (PMF.uniformOfFintype Bool).bind fun b =>
             (BitString.sampleList n).eval.bind fun z =>
-              PMF.pure ([b], encMLKEMWordDecapsKey ⟨[], [b], [], z⟩) := by
+              PMF.pure ([b],
+                encMLKEMWordDecapsKey ⟨[], [b], List.replicate hk.length false, z⟩) := by
       simp only [mlkemKeyedWordKEM, oneBitPKWordPKE, constWordHash, pmf_norm, ProbComp.eval_uniform]
     simp only [mlkemLeakBindKPKGame, constHashLeakBindKPKAttack, pmf_norm]
-    simp_rw [hkg, PMF.bind_bind, PMF.pure_bind, hwin, PMF.bind_const]
-    rfl
+    simp_rw [hkg, PMF.bind_bind, PMF.pure_bind]
+    set target : PMF Bool := (PMF.uniformOfFintype Bool).bind fun b0 =>
+      (PMF.uniformOfFintype Bool).map fun b1 => decide (b0 ≠ b1)
+    ext x
+    rw [PMF.bind_apply, ← one_mul (target x), ← PMF.tsum_coe (BitString.sampleList n).eval,
+      ← ENNReal.tsum_mul_right]
+    refine tsum_congr fun hk => ?_
+    by_cases hhk : hk ∈ (BitString.sampleList n).eval.support
+    · simp_rw [hwin (length_of_mem_support_sampleList hhk), PMF.bind_const]
+      rfl
+    · simp only [PMF.mem_support_iff, not_not] at hhk
+      simp only [hhk, zero_mul]
   rw [hEval]
   have htrue : ((PMF.uniformOfFintype Bool).bind fun b0 =>
       (PMF.uniformOfFintype Bool).map fun b1 => decide (b0 ≠ b1)) true = (2 : ℝ≥0∞)⁻¹ := by
@@ -1190,7 +1353,7 @@ theorem succProbability_mlkemLeakBindKPKGame_constHash_eq_half (n : ℕ) :
 
 /-- **Checked refutation of `MLKEMLeakBindKPK`** under a constant hash. -/
 theorem not_mlkemLeakBindKPK_constHash :
-    ¬ MLKEMLeakBindKPK oneBitPKWordPKE constWordHash constDeriveCoins := by
+    ¬ MLKEMLeakBindKPK oneBitPKWordPKE (fun _ => 1) constWordHash constDeriveCoins := by
   intro hSec
   have hneg := hSec constHashLeakBindKPKAttack isPPTOn_constHashLeakBindKPKAttack
   simp only [succProbability_mlkemLeakBindKPKGame_constHash_eq_half] at hneg

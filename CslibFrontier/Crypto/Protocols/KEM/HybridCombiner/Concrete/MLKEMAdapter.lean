@@ -7,10 +7,10 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.SharedSeed
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.ByteEncoding
+import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -82,9 +82,6 @@ definitions:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemByteSizes_mlkem768`,
-  `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemByteSizes_mlkem1024`: exact CFRG
-  Section 3.2.1 length identities.
 * `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkemByteComponentKEM_byteWellFormed`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkem768ComponentKEM_byteWellFormed`,
   `Cslib.Crypto.Protocols.KEM.HybridCombiner.Concrete.mlkem1024ComponentKEM_byteWellFormed`:
