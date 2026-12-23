@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
-import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Card
@@ -36,7 +36,7 @@ deadline has passed.
 [Hunsberger2016][Hunsberger2016], Theorem 9, states the equivalence of (1) dynamic controllability,
 (2) the absence of semi-reducible negative loops, and two conditions, (3) and (4), on shortest
 semi-reducible paths. The theorem here is the equivalence of (1) and (2). See `Basic` for the
-definitions and how they differ.
+definitions and how they differ, and `InstantaneousReaction` for an agent that reacts at once.
 
 The proof that a network without such loops is controllable differs from that of Theorem 8.
 
@@ -657,9 +657,9 @@ private theorem isDynamic_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.
   have obs : ∀ k, N.strategy B ω₁ (N.tgt k) < t ∨ N.strategy B ω₂ (N.tgt k) < t →
       ω₁ k = ω₂ k := by
     rintro k (h | h)
-    · have := hist ▸ (hv.mem_history h₁).mpr ⟨h, rfl⟩
+    · have := hist ▸ (hv.mem_history h₁).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
       exact ((hv.mem_history h₂).mp this).2.symm
-    · have := hist.symm ▸ (hv.mem_history h₂).mpr ⟨h, rfl⟩
+    · have := hist.symm ▸ (hv.mem_history h₂).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
       exact ((hv.mem_history h₁).mp this).2
   have key : ∀ n ≤ Nat.card V, N.run B ω₁ n = N.run B ω₂ n ∨
       (x ∈ (N.run B ω₂ n).done ∧ (N.run B ω₂ n).time x = t) := by
@@ -678,15 +678,10 @@ private theorem isDynamic_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.
   · rw [ht, strategy, strategy, h]
   · exact h.symm
 
-/-- **The fundamental theorem of simple temporal networks with uncertainty**
-([Hunsberger2016][Hunsberger2016], Theorem 9, (1) ⇔ (2)): a well-formed network with finitely
-many time-points is dynamically controllable if and only if it has no semi-reducible negative
-loop. Times may lie in any linearly ordered commutative group. -/
-theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellFormed) :
-    N.IsDynamicallyControllable ↔ ¬ N.HasSRNLoop := by
+/-- A well-formed network with derived bounds is dynamically controllable. -/
+theorem IsDerivedBound.isDynamicallyControllable [Finite V] (hB : N.IsDerivedBound B)
+    (hN : N.WellFormed) : N.IsDynamicallyControllable := by
   have := Finite.of_injective N.tgt hN.tgt_injective
-  refine ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop hN h' h, fun h => ?_⟩
-  obtain ⟨B, hB⟩ := exists_isDerivedBound hN h
   rcases subsingleton_or_nontrivial G with hG | hG
   · refine ⟨fun _ _ => 0, ⟨fun _ _ _ => Subsingleton.elim _ _, fun _ _ i j => ?_⟩,
       fun _ _ _ _ _ _ _ => rfl⟩
@@ -694,6 +689,16 @@ theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellForm
     | top => simp
     | coe w => rw [Subsingleton.elim w 0]; simp
   · exact ⟨N.strategy B, isViable_strategy hB hN, isDynamic_strategy hB hN⟩
+
+/-- **The fundamental theorem of simple temporal networks with uncertainty**
+([Hunsberger2016][Hunsberger2016], Theorem 9, (1) ⇔ (2)): a well-formed network with finitely
+many time-points is dynamically controllable if and only if it has no semi-reducible negative
+loop. Times may lie in any linearly ordered commutative group. -/
+theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellFormed) :
+    N.IsDynamicallyControllable ↔ ¬ N.HasSRNLoop := by
+  refine ⟨fun h h' => not_isDynamicallyControllable_of_hasSRNLoop hN h' h, fun h => ?_⟩
+  obtain ⟨B, hB⟩ := exists_isDerivedBound hN h
+  exact hB.isDynamicallyControllable hN
 
 /-! ### Examples
 
@@ -736,7 +741,7 @@ private example : ¬ (follow 0).IsDynamicallyControllable := by
       rfl, .lower (N := follow 0) (), rfl, .requirement (by simp [follow]), rfl⟩,
     ⟨[⟨2, .ordinary, 0, 1⟩, ⟨1, .upper (), -3, 0⟩, ⟨0, .ordinary, 1 + 0, 2⟩],
       .single ⟨[_, _], ⟨[_, _], [_]⟩, [],
-        ⟨_, rfl, .lowerCase _ _ _ _ _ _ le_rfl (by decide)⟩, rfl, rfl⟩, by simp⟩, ?_⟩
+        ⟨_, rfl, .lowerCase _ _ _ _ _ _ le_rfl fun _ => by decide⟩, rfl, rfl⟩, by simp⟩, ?_⟩
   simp [ArcGraph.walkWeight, edgeGraph]
 
 /-- A link may start at the end of another, and its bounds may agree: `1` comes one unit after `0`,
