@@ -35,11 +35,13 @@ register_result "vadhan2016-partial-discrepancy-spectral" where
     Cslib.Combinatorics.Discrepancy.singularValues_mul_sqrt_le_partialDiscrepancy,
     Cslib.Combinatorics.Discrepancy.singularValues_submatrix_le_partialDiscrepancy
   ]
-  review := .recorded
-  reviewNote := "Pending separate-context 6-point primary-source audit against Vadhan2016 \
-    August 9, 2016 tutorial manuscript PDF (SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 (printed pp. 35, \
-    38–39 / PDF pp. 36, 39–40)."
+  review := .agentReviewed
+  reviewNote := "Separate-context 6-point primary-source audit (checker \
+    tholop-source-vadhan-discrepancy-dp, 2026-12-23, commit bad92f80bb2d, verdict SOURCE PASS, \
+    not human review): verified firsthand against Vadhan2016 August 9, 2016 tutorial manuscript \
+    PDF (SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 \
+    (printed pp. 35, 38–39 / PDF pp. 36, 39–40); full 6-point audit report recorded in PR \
+    description of branch feat/vadhan-discrepancy-lower-bounds."
   scope := "Finite real matrices A : Matrix m n ℝ with partialDiscrepancy returning 0 when n is \
     empty, hereditaryPartialDiscrepancy as the Finset.univ supremum over column subsets J : Finset \
     n, and singular values via Cslib.ForMathlib.Matrix.singularValues. In Proposition 5.11(1), \
@@ -76,11 +78,13 @@ register_result "vadhan2016-discrepancy-lower-bounds" where
     Cslib.Privacy.DifferentiallyPrivate.singularValues_lower_bound_of_countingQueryVec,
     Cslib.Privacy.DifferentiallyPrivate.vcDim_lower_bound_of_countingQueryVec
   ]
-  review := .recorded
-  reviewNote := "Pending separate-context 6-point primary-source audit against Vadhan2016 \
-    August 9, 2016 tutorial manuscript PDF (SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 (printed pp. 33–39 / \
-    PDF pp. 34–40)."
+  review := .agentReviewed
+  reviewNote := "Separate-context 6-point primary-source audit (checker \
+    tholop-source-vadhan-discrepancy-dp, 2026-12-23, commit bad92f80bb2d, verdict SOURCE PASS, \
+    not human review): verified firsthand against Vadhan2016 August 9, 2016 tutorial manuscript \
+    PDF (SHA-256 f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 \
+    (printed pp. 33–39 / PDF pp. 34–40); full 6-point audit report recorded in PR description of \
+    branch feat/vadhan-discrepancy-lower-bounds."
   scope := "Discrete mechanisms M : (ι → X) → PMF R on fixed-size datasets ι → X under \
     HammingAdjacent. Definition 5.1 (BlatantlyNonPrivate) and its DP impossibility \
     (sum_sum_toOuterMeasure_apply_eq_le, not_blatantlyNonPrivate, \
