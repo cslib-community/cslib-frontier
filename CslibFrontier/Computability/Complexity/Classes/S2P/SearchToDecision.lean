@@ -20,11 +20,11 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleTranscript
+import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # Search versus Decision for `S₂P`: Equivalence with `TFNP^NP`
@@ -842,19 +842,17 @@ theorem FPSearchWithOracle_subset_ZPPSearchWithOracle (O : Set (List Bool)) (enc
     (hf.preprocess (fst enc encBits)).map (optionSome (encSilentOption encBits)), fun a =>
     ⟨fun _ o ho => Option.some.inj ho ▸ hsolve a, by simp [acceptCount]⟩⟩
 
-/-- Pulling back a search solver along a search reduction `(f, g)`. -/
+/-- Pulling back a single correct search answer along a search reduction `(f, g)`. -/
 private theorem solvesSearch_map_of_reduction {R : α → List Bool → Prop} {S : β → List Bool → Prop}
-    {f : α → β} {g : α × List Bool → List Bool} {s : β → Option (List Bool)}
-    (hdom : ∀ a, a ∈ searchDomain R → f a ∈ searchDomain S)
-    (hsol : ∀ a w, S (f a) w → R a (g (a, w))) (hsolve : SolvesSearch S s) :
-    SolvesSearch R fun a => (s (f a)).map fun w => g (a, w) := fun a => by
-  cases hsa : s (f a) with
-  | none =>
-    exact ⟨fun _ h => by simp [hsa] at h, fun _ ha => hsolve.notMem hsa (hdom a ha)⟩
-  | some w =>
-    refine ⟨fun w' hw' => ?_, fun h => by simp [hsa] at h⟩
-    simp only [hsa, Option.map_some, Option.some.injEq] at hw'
-    exact hw' ▸ hsol a w (hsolve.rel hsa)
+    {f : α → β} {g : α × List Bool → List Bool} {a : α} {o : Option (List Bool)}
+    (hdom : a ∈ searchDomain R → f a ∈ searchDomain S)
+    (hsol : ∀ w, S (f a) w → R a (g (a, w)))
+    (hok : (∀ w, o = some w → S (f a) w) ∧ (o = none → f a ∉ searchDomain S)) :
+    (∀ w, o.map (fun v => g (a, v)) = some w → R a w) ∧
+      (o.map (fun v => g (a, v)) = none → a ∉ searchDomain R) := by
+  cases o with
+  | none => exact ⟨fun _ hw => (by cases hw), fun _ ha => hok.2 rfl (hdom ha)⟩
+  | some v => exact ⟨fun _ hw => Option.some.inj hw ▸ hsol v (hok.1 v rfl), fun h => (by cases h)⟩
 
 /-- `ZPPSearchWithOracle O` is closed backwards under polynomial-time search reductions. -/
 theorem SearchReducible.mem_ZPPSearchWithOracle {O : Set (List Bool)}
@@ -884,31 +882,12 @@ theorem SearchReducible.mem_ZPPSearchWithOracle {O : Set (List Bool)}
         List.ofFn u = (List.ofFn r).take (p.eval (encB (f a)).length) :=
       ⟨fun i => r ⟨i.val, Nat.lt_of_lt_of_le i.isLt hlen⟩,
         List.ext_getElem (by simp [hlen]) (by simp)⟩
-    have hok := (hsolve (f a)).1 u o' (by simpa only [hu] using ho')
-    cases o' with
-    | none =>
-      exact ⟨fun _ hw => (by cases hw), fun _ ha => hok.2 rfl (hdom a ha)⟩
-    | some v =>
-      exact ⟨fun w hw => Option.some.inj hw ▸ hsol a v (hok.1 v rfl), fun h => (by cases h)⟩
-  · have htake : acceptCount
-        (fun x => ((V (f x.1, x.2.take (p.eval (encB (f x.1)).length))).map
-          (Option.map fun w => g (x.1, w))).isSome) a
-        (P₁.eval (encA a).length) =
-        2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-          acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length) := by
-      simpa only [acceptCount, Option.isSome_map] using
-        BitString.card_filter_take hlen (fun w => (V (f a, w)).isSome = true)
-    rw [htake]
-    calc 2 ^ P₁.eval (encA a).length
-        = 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length +
-            p.eval (encB (f a)).length) := by rw [Nat.sub_add_cancel hlen]
-      _ = 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            2 ^ p.eval (encB (f a)).length := pow_add _ _ _
-      _ ≤ 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            (2 * acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length)) :=
-          Nat.mul_le_mul_left _ (hsolve (f a)).2
-      _ = 2 * (2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length)) := by ring
+    exact solvesSearch_map_of_reduction (hdom a) (hsol a)
+      ((hsolve (f a)).1 u o' (by simpa only [hu] using ho'))
+  · simpa only [Nat.one_mul, acceptCount, Option.isSome_map] using
+      BitString.mul_two_pow_le_mul_card_filter_take (c := 1) (d := 2) hlen
+        (fun w => (V (f a, w)).isSome = true)
+        (by simpa only [Nat.one_mul, acceptCount] using (hsolve (f a)).2)
 
 /-- `ZPPSearchNP` is closed backwards under polynomial-time search reductions. -/
 theorem SearchReducible.mem_ZPPSearchNP {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -989,18 +968,7 @@ theorem searchDomain_mem_ZPPWithOracle_of_searchSum_mem_ZPPSearchWithOracle
       (encSilentOption (encSilentOption encBits)) (encSilentOption encBool)),
     fun a => ⟨fun r b hb => ?_, ?_⟩⟩
   · obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hb
-    have hok := (hsolve a).1 r o ho
-    cases o with
-    | none =>
-      have hnot : a ∉ searchDomain R₁ ∪ searchDomain R₂ :=
-        searchDomain_searchSum ▸ hok.2 rfl
-      exact iff_of_false Bool.false_ne_true fun ha => hnot (.inl ha)
-    | some w =>
-      have hrel := hok.1 w rfl
-      rcases w with _ | ⟨_ | _, u⟩
-      · exact hrel.elim
-      · exact ⟨Bool.noConfusion, fun h => (Set.disjoint_left.1 hdisj h ⟨u, hrel⟩).elim⟩
-      · exact ⟨fun _ => ⟨u, hrel⟩, fun _ => rfl⟩
+    exact (mem_searchDomain_iff_headD_of_searchSum ((hsolve a).1 r o ho) hdisj).symm
   · simpa only [acceptCount, Option.isSome_map] using (hsolve a).2
 
 /-- **Fortnow's Corollary 5 (`S₂P`-Search reduces to `S₂P` decision `⇒ Σ₂P ∩ Π₂P ⊆ ZPP^NP`)**
@@ -1015,7 +983,8 @@ theorem SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_reduces_to_S2P
   obtain ⟨S, hS, f, g, hf, hg, hdom, hsol⟩ :=
     exists_mem_S2PSearch_searchReducible_of_mem_TFNPNP hRS
   obtain ⟨O, hO, s, hs, hsolve⟩ := hred S hS
-  have hsolve' := solvesSearch_map_of_reduction hdom hsol hsolve
+  have hsolve' : SolvesSearch (searchSum R₁ R₂) fun a => (s (f a)).map fun w => g (a, w) :=
+    fun a => solvesSearch_map_of_reduction (hdom a) (hsol a) (hsolve (f a))
   have hLO : L ∈ PWithOracle O enc := by
     rw [← hR₁]
     refine ⟨fun a => (((s (f a)).map (fun w => g (a, w))).getD []).headD false,
