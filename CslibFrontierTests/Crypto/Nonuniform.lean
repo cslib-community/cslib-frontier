@@ -500,7 +500,24 @@ example {α : Type} {enc : α ↪ List Bool} {f : List Bool → List Bool} (hf :
   let ⟨zk, hw, _, hzk⟩ := hf.exists_zkProof_of_npRelation R
   ⟨zk.mono one_third_pow_succ_le, hw, hzk⟩
 
-/-! Concrete finite-control `< 1` regime check and separation/refutation witnesses
+/-- Positive witness for `ZKProof.polyBalanced_isWitness`: from any `ZKProof` returned by
+`NonuniformOneWay.exists_zkProof_of_mem_NP`, every polynomially bounded family of yes-instances
+admits a polynomially bounded family of valid witnesses via
+`ZKProof.exists_polynomiallyBounded_witness`. -/
+example {α : Type} {enc : α ↪ List Bool} {A : Set α} {f : List Bool → List Bool}
+    (hf : NonuniformOneWay f) (hA : A ∈ Complexity.NP enc) :
+    ∃ zk : ZKProof enc A (fun n => (1 / 3 : ENNReal) ^ (n + 1)),
+      zk.NegligibleSoundness ∧ zk.AuxiliaryInputZeroKnowledge ∧
+      ∀ (a : ℕ → α), (∀ n, a n ∈ A) →
+        PolynomiallyBounded (fun n => (enc (a n)).length) →
+        ∃ w : ℕ → List Bool,
+          PolynomiallyBounded (fun n => (w n).length) ∧
+          ∀ n, zk.isWitness (a n) (w n) = true := by
+  obtain ⟨zk, hneg, hzk⟩ := hf.exists_zkProof_of_mem_NP hA
+  exact ⟨zk, hneg, hzk, fun _ ha_mem ha_poly =>
+    zk.exists_polynomiallyBounded_witness ha_mem ha_poly⟩
+
+/-! Concrete finite-control hoisted-overhead `< 1` witnesses and separation/refutation witnesses
 (`Nonuniform/Concrete.lean`). -/
 
 section ConcreteNonuniform
@@ -508,10 +525,106 @@ section ConcreteNonuniform
 open Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
-example (budget : TwoStageControlBudget) :
-    FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) (fun _ _ _ _ => 1 / 4)
-      1 1 1 1 2 budget < 1 := by
+/-- Positive witness for hoisted overhead in `twoStage_randomToRandom_word_indistinguishableWithin`:
+one existential tuple `(t₀, s₀, c₀, d₀)` is obtained before choosing a finite-horizon state cutoff
+`S > s₀ + budget.guess.states` and error surface `err`, yielding a `< 1` concrete two-stage bound
+for `xorFamily`. -/
+example :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      ∀ (outLen : ℕ → ℕ) (budget : TwoStageControlBudget),
+        let S := s₀ + budget.guess.states + 1
+        let err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0 :=
+          fun _ _ _ B => if B.states ≤ S then 1 / 4 else 1
+        Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval ((xorFamily outLen).randomToRandomRealGame outLen A n))
+          (fun A n => ProbComp.eval (FunctionFamily.randomToRandomIdealGame outLen A n))
+          (TwoStageControlWithin encUnit encBits encBits encBool encBits)
+          (FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀) ∧
+        FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀ 2 budget <
+          1 := by
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, htransfer⟩ :=
+    FunctionFamily.twoStage_randomToRandom_word_indistinguishableWithin
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun outLen budget => ?_⟩
+  dsimp only
+  have hxor : (xorFamily outLen).NonuniformRandomToRandomWithin encBits outLen (fun _ => 1 / 4)
+      (fun _ _ _ B => if B.states ≤ s₀ + budget.guess.states + 1 then 1 / 4 else 1) := by
+    intro n idxLen advLen B idx hidx adv hadv test htest
+    have h0 := xorFamily_nonuniformRandomToRandomWithin outLen n idxLen advLen B idx hidx adv hadv
+      test htest
+    exact h0.trans (by simp)
+  have hstates :
+      (FunctionFamily.polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess).states ≤
+        s₀ + budget.guess.states + 1 := by
+    simp only [FunctionFamily.polyPrepControlProfile, prepareControlProfile]
+    omega
+  refine ⟨htransfer hxor, ?_⟩
   unfold FunctionFamily.randomToRandomConcreteError
+  simp only [hstates, ↓reduceIte]
+  norm_num
+
+/-- Positive witness for hoisted overhead in
+`twoStage_randomToRandom_typed_indistinguishableWithin`: one existential tuple `(t₀, s₀, c₀, d₀)`
+for `encBits` is obtained before choosing a finite-horizon state cutoff
+`S > s₀ + budget.guess.states`, yielding a `< 1` concrete two-stage bound. -/
+example :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      ∀ (outLen : ℕ → ℕ) (budget : TwoStageControlBudget),
+        let S := s₀ + budget.guess.states + 1
+        let err : ℕ → ℕ → ℕ → ControlProfile → ℝ≥0 :=
+          fun _ _ _ B => if B.states ≤ S then 1 / 4 else 1
+        Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval ((xorFamily outLen).randomToRandomRealGame outLen A n))
+          (fun A n => ProbComp.eval (FunctionFamily.randomToRandomIdealGame outLen A n))
+          (TwoStageControlWithin encUnit encBits encBits encBool encBits)
+          (FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀) ∧
+        FunctionFamily.randomToRandomConcreteError (fun _ => 1 / 4) err t₀ s₀ c₀ d₀ 2 budget <
+          1 := by
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, htransfer⟩ :=
+    FunctionFamily.twoStage_randomToRandom_typed_indistinguishableWithin encBits
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun outLen budget => ?_⟩
+  dsimp only
+  have hxor : (xorFamily outLen).NonuniformRandomToRandomTypedWithin encBits outLen (fun _ => 1 / 4)
+      encBits (fun _ _ _ B => if B.states ≤ s₀ + budget.guess.states + 1 then 1 / 4 else 1) := by
+    intro n idxLen advLen B idx hidx adv hadv test htest
+    have h0 := xorFamily_nonuniformRandomToRandomWithin outLen n idxLen advLen B idx hidx adv hadv
+      test htest
+    exact h0.trans (by simp)
+  have hstates :
+      (FunctionFamily.polyPrepControlProfile t₀ s₀ c₀ d₀ budget.guess).states ≤
+        s₀ + budget.guess.states + 1 := by
+    simp only [FunctionFamily.polyPrepControlProfile, prepareControlProfile]
+    omega
+  refine ⟨htransfer hxor, ?_⟩
+  unfold FunctionFamily.randomToRandomConcreteError
+  simp only [hstates, ↓reduceIte]
+  norm_num
+
+/-- Positive witness for hoisted overhead in `advicePRGWithin_encBits_of_nonuniformPRGWithin`:
+one existential tuple `(t₀, s₀, c₀, d₀)` is obtained before choosing `S > s₀ + B.states` and a
+finite-horizon error surface `ε`, giving a `< 1` concrete `AdvicePRGWithin` error bound at `B`. -/
+example :
+    ∃ t₀ s₀ c₀ d₀ : ℕ, 1 ≤ c₀ ∧ 1 ≤ d₀ ∧
+      ∀ (B : ControlProfile),
+        let S := s₀ + B.states + 1
+        let ε : ℕ → ℕ → ControlProfile → ℝ≥0 :=
+          fun _ _ B' => if B'.states ≤ S then 1 / 4 else 1
+        (∀ {generator : List Bool → List Bool} {length : ℕ → ℕ},
+          NonuniformPRGWithin generator length ε →
+          AdvicePRGWithin encBits generator length
+            (fun n aLen wLen zLen B' =>
+              ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2)
+                (prepareControlProfile t₀ s₀ c₀ d₀ B'))) ∧
+        ∀ n aLen wLen zLen,
+          ε (n + 7) (2 * aLen + 2 * wLen + zLen + 2) (prepareControlProfile t₀ s₀ c₀ d₀ B) <
+            1 := by
+  obtain ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, hlift⟩ := advicePRGWithin_encBits_of_nonuniformPRGWithin
+  refine ⟨t₀, s₀, c₀, d₀, hc₀, hd₀, fun B => ?_⟩
+  dsimp only
+  have hstates : (prepareControlProfile t₀ s₀ c₀ d₀ B).states ≤ s₀ + B.states + 1 := by
+    simp only [prepareControlProfile]
+    omega
+  refine ⟨fun h => hlift h, fun _ _ _ _ => ?_⟩
+  simp only [hstates, ↓reduceIte]
   norm_num
 
 example (n : ℕ) :
