@@ -39,9 +39,8 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   recall for both players, mixed Nash equilibria of `T.toCostGame` and behavioral Nash equilibria
   (`IsBehaviorNash`) match bilinear sequence-form equilibria (`IsSeqNash`) without requiring
   positive chance probabilities. Under perfect recall, behavioral Nash equilibria exist for
-  finitely many players and information-set types of any size (`exists_isBehaviorNash`): the
-  occurring information sets are finite, and restricting to them preserves the equilibria
-  (`ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`).
+  finitely many players and information-set types of any size (`exists_isBehaviorNash`). This
+  is the identity case of `exists_isBehaviorNash_map`.
 * **Two-player zero-sum sequence-form LP minimax theorem**
   (`ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`, [vonStengel2007], Theorem 3.13, Section 3.11,
   p. 73): in a two-player zero-sum extensive-form game with perfect recall, applying
@@ -398,14 +397,15 @@ theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
   · rw [← T.evalBehavior_restrictInfoSet hP, ← T.evalBehavior_restrictInfoSet hP, hupd]
     exact hN.2 i _ fun h => hγ h.val
 
-/-- Every finite game with perfect recall and finite nonempty action sets has a behavioral
-Nash equilibrium, even when the information-set types are infinite. This is the identity
-case of `exists_isBehaviorNash_map`. -/
+/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect
+recall, for information-set types of any size. This is `exists_isBehaviorNash_map` for the
+identity map. The proof uses Nash's theorem on a finite game of pure strategies on the
+information sets that occur on terminal paths, and Kuhn's theorem. -/
 theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Act i h)]
     [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
   obtain ⟨β, hβ⟩ := exists_isBehaviorNash_map hpr (fun _ => id)
-    (fun _ _ _ _ _ _ h => h) (fun _ _ _ => rfl)
+    (fun _ _ _ _ _ _ _ h => h) (fun _ _ _ => le_rfl)
   exact ⟨fun i => (β i).val, hβ⟩
 
 end BehaviorNash

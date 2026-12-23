@@ -89,5 +89,6 @@ register_result "extensive-sequence-form-lp-minimax" where
     source, which treats two players only ([vonStengel2007] §3.1, p. 53) and states no \
     existence theorem for general-sum extensive games: the theorem follows from Nash's \
     existence theorem for finite games (nash-existence, [Nash1951] Theorem 1) applied to \
-    T.toCostGame and Kuhn's theorem ([vonStengel2007] Corollary 3.12, p. 71), not from \
+    a finite game of pure strategies on the information sets occurring on terminal paths of \
+    T and Kuhn's theorem ([vonStengel2007] Corollary 3.12, p. 71), not from \
     Theorems 3.13–3.14. Lemke's LCP pivoting algorithm remains open in #7789."

@@ -14,20 +14,21 @@ import Mathlib.Analysis.Convex.Combination
 /-!
 # Equilibria in the range of a strategy map
 
-`exists_isBehaviorNash_map`: in a game with perfect recall for every player, finitely many
-players and finite nonempty action sets, let `R` send each player's behavior strategies to
-behavior strategies. Suppose that `R` preserves finite mixtures: if `σ` has the realization
-probabilities of a mixture of strategies `a s`, then `R σ` has those of the same mixture of
-the strategies `R (a s)`. Suppose also that, against opponents in the range of `R`, a
-deviation `σ` earns the deviating player exactly what `R σ` earns. Then some profile in the
-range of `R` is a behavioral Nash equilibrium of the whole game.
+`exists_isBehaviorNash_map` applies in a game with perfect recall for every player, finitely
+many players and finite nonempty action types. Let `R` send each player's behavior strategies
+to behavior strategies. Suppose that `R` preserves finite mixtures. If `σ` has the realization
+probabilities of the mixture of strategies `a s` with weights `w`
+(`ExtensiveTree.RealizesMixture`), then `R σ` has those of the mixture of the strategies `R (a
+s)` with the same weights. Suppose also that, against opponents in the range of `R`, `R σ`
+earns the deviating player at least what a deviation `σ` earns. Then some profile in the range
+of `R` is a behavioral Nash equilibrium of the whole game.
 
 `R` need not be idempotent, and the context types need not be finite. With `R` the identity
-this is the existence of a behavioral Nash equilibrium under perfect recall.
+this is the existence of a behavioral Nash equilibrium under perfect recall, and
+`exists_isBehaviorNash` in `SequenceFormLP` is proved that way.
 
-The bundled strategies `BehaviorStrategy` and the equilibrium predicate
-`ExtensiveTree.IsBehaviorNash` are shared with the strategic game and sequence-form
-results. The ordinary existence theorem in `SequenceFormLP` applies the identity case.
+`BehaviorStrategy` and `ExtensiveTree.IsBehaviorNash` are defined in this file because
+`SequenceFormLP` and `BehaviorGame` both use them.
 
 ## The proof
 
@@ -73,9 +74,13 @@ variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
   [DecidableEq ι] [∀ i h, Fintype (Act i h)] {j : ι} {T : ExtensiveTree ι H Act}
   [∀ i h, Nonempty (Act i h)]
 
-/-- The probability assigned to each sequence by the strategy is the weighted sum of
-the corresponding probabilities for the component strategies. -/
-@[expose] def ExtensiveTree.RealizesMixture {S : Type v} [Fintype S] (T : ExtensiveTree ι H Act)
+/-- `T.RealizesMixture σ w a` says that for every sequence `e` of player `j`'s choices that is
+a prefix of the player's sequence on some terminal path of `T`, the realization probability of
+`e` under `σ` is `∑ s, w s *` its realization probability under `a s`. When `w` is a mixed
+strategy, against fixed opponents `σ` gives every terminal path the same probability as the
+mixture of the strategies `a s` with weights `w`. The definition itself puts no condition on
+`w`. -/
+@[expose] def ExtensiveTree.RealizesMixture {S : Type*} [Fintype S] (T : ExtensiveTree ι H Act)
     (σ : BehaviorStrategy H Act j) (w : S → ℝ) (a : S → BehaviorStrategy H Act j) : Prop :=
   ∀ e : Seq H Act j, (∃ z : Terminal T, e <+: z.seq j) →
     realizationProbBehavior σ.val e = ∑ s, w s * realizationProbBehavior (a s).val e
@@ -174,17 +179,20 @@ private theorem reward_mix [Fintype ι] (a : ∀ i, S i → BehaviorStrategy H A
 
 end
 
-/-- A perfect recall game has a behavioral Nash equilibrium in the image of a
-playerwise map if it preserves mixtures of realization plans and, against mapped
-opponents, mapping any deviation preserves its payoff. No finiteness of contexts is needed. -/
+/-- Let `T` have perfect recall for every player, finitely many players and finite nonempty
+action types, and let `R j` send behavior strategies of player `j` to behavior strategies. If
+`R` preserves finite mixtures (`hm`) and, against opponents in the range of `R`, `R j σ` earns
+player `j` at least what `σ` earns (`he`), then there is a profile `β` for which `fun i => R i
+(β i)` is a behavioral Nash equilibrium of `T`. The context types `H i` may be infinite and
+`R` need not be idempotent. -/
 theorem exists_isBehaviorNash_map [Finite ι]
     (hp : ∀ j, T.PerfectRecall j)
     (R : ∀ j : ι, BehaviorStrategy H Act j → BehaviorStrategy H Act j)
     (hm : ∀ (j : ι) (U : Type v) [Fintype U] (σ : BehaviorStrategy H Act j)
-      (w : U → ℝ) (a : U → BehaviorStrategy H Act j),
+      (w : U → ℝ) (a : U → BehaviorStrategy H Act j), IsMixedStrategy w →
       T.RealizesMixture σ w a → T.RealizesMixture (R j σ) w (fun s => R j (a s)))
     (he : ∀ (β : ∀ j, BehaviorStrategy H Act j) (j : ι) (σ : BehaviorStrategy H Act j),
-      T.evalBehavior (Function.update (fun i => (R i (β i)).val) j σ.val) j =
+      T.evalBehavior (Function.update (fun i => (R i (β i)).val) j σ.val) j ≤
         T.evalBehavior (Function.update (fun i => (R i (β i)).val) j (R j σ).val) j) :
     ∃ β : ∀ j, BehaviorStrategy H Act j, T.IsBehaviorNash (fun i => (R i (β i)).val) := by
   classical
@@ -193,7 +201,7 @@ theorem exists_isBehaviorNash_map [Finite ι]
   let b := fun i s => R i (a i s)
   obtain ⟨w, hw⟩ := CostGame.exists_isMixedNash (G := (rewardGame T b).toCostGame)
   choose β hb using fun i => mixture (hp i) (a i) (hw.1 i)
-  have hβ (i : ι) : T.RealizesMixture (R i (β i)) (w i) (b i) := hm i _ _ _ _ (hb i)
+  have hβ (i : ι) : T.RealizesMixture (R i (β i)) (w i) (b i) := hm i _ _ _ _ (hw.1 i) (hb i)
   refine ⟨β, fun i => (R i (β i)).property, fun j σ hσ => ?_⟩
   let τ : BehaviorStrategy H Act j := ⟨σ, hσ⟩
   obtain ⟨v, hv, ht⟩ := ha j τ
@@ -201,14 +209,14 @@ theorem exists_isBehaviorNash_map [Finite ι]
       (Function.update w j v i) (b i) := by
     by_cases hi : i = j
     · subst i
-      simpa only [Function.update_self] using hm j _ _ _ _ ht
+      simpa only [Function.update_self] using hm j _ _ _ _ hv ht
     · simpa only [Function.update_of_ne hi] using hβ i
   have hcost := hw.expectedCost_le_update j hv
-  have hv : (fun i => (Function.update (fun i => R i (β i)) j (R j τ) i).val) =
+  have hup : (fun i => (Function.update (fun i => R i (β i)) j (R j τ) i).val) =
       Function.update (fun i => (R i (β i)).val) j (R j τ).val :=
     funext fun i => Function.apply_update (fun _ x => x.val) (fun i => R i (β i)) j (R j τ) i
-  rw [reward_mix b _ _ hβ, reward_mix b _ _ hd, hv, neg_le_neg_iff] at hcost
-  exact (he β j τ).le.trans hcost
+  rw [reward_mix b _ _ hβ, reward_mix b _ _ hd, hup, neg_le_neg_iff] at hcost
+  exact (he β j τ).trans hcost
 
 end
 
