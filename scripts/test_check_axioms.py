@@ -469,6 +469,25 @@ class CheckAxiomsTests(unittest.TestCase):
                 "public def extFoo (n : Nat) : Nat := n\n",
                 encoding="utf-8",
             )
+            (repo / "ExtDep" / "UnsafeRecBidirectional.lean").write_text(
+                "module\n"
+                "public unsafe def extRevBadImpl (n : Nat) : Nat := sorry\n"
+                "@[implemented_by extRevBadImpl]\n"
+                "public def extRevImpl (n : Nat) : Nat := n\n"
+                "public noncomputable def extRevImpl._unsafe_rec (n : Nat) : Nat := n\n"
+                "public def extRevCSBad (n : Nat) : Nat := sorry\n"
+                "public def extRevCS (n : Nat) : Nat := n\n"
+                "@[csimp] public theorem extRevCSEq : @extRevCS = @extRevCSBad := sorry\n"
+                "public noncomputable def extRevCS._unsafe_rec (n : Nat) : Nat := n\n"
+                "@[implemented_by extRevBadImpl]\n"
+                "public def extRevOp (n : Nat) : Nat := n\n"
+                "public opaque extRevOp._unsafe_rec : Nat → Nat := fun n => n\n"
+                "public unsafe def extDbl._unsafe_rec._unsafe_rec (n : Nat) : Nat := sorry\n"
+                "public def extDbl._unsafe_rec (n : Nat) : Nat := n\n"
+                "@[implemented_by extDbl._unsafe_rec]\n"
+                "public def extDblSpec (n : Nat) : Nat := n\n",
+                encoding="utf-8",
+            )
             (repo / "CslibFrontier" / "UsesPartial.lean").write_text(
                 "module\n"
                 "public import ExtDep.Partial\n"
@@ -481,9 +500,36 @@ class CheckAxiomsTests(unittest.TestCase):
                 "public def callExtFoo (n : Nat) : Nat := extFoo n\n",
                 encoding="utf-8",
             )
+            (repo / "CslibFrontier" / "UsesRevUnsafeRecImpl.lean").write_text(
+                "module\n"
+                "public import ExtDep.UnsafeRecBidirectional\n"
+                "public def callFooNC (n : Nat) : Nat := extRevImpl._unsafe_rec n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesRevUnsafeRecCSimp.lean").write_text(
+                "module\n"
+                "public import ExtDep.UnsafeRecBidirectional\n"
+                "public def callRevCS (n : Nat) : Nat := extRevCS._unsafe_rec n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesRevUnsafeRecOpaque.lean").write_text(
+                "module\n"
+                "public import ExtDep.UnsafeRecBidirectional\n"
+                "public noncomputable def callRevOp (n : Nat) : Nat := extRevOp._unsafe_rec n\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier" / "UsesChainedUnsafeRec.lean").write_text(
+                "module\n"
+                "public import ExtDep.UnsafeRecBidirectional\n"
+                "public def callExtDbl (n : Nat) : Nat := extDblSpec n\n",
+                encoding="utf-8",
+            )
             subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
             self.assertTrue((build_dir / "ExtDep" / "Partial.olean.private").is_file())
             self.assertTrue((build_dir / "ExtDep" / "UnsafeRecDef.olean.private").is_file())
+            self.assertTrue(
+                (build_dir / "ExtDep" / "UnsafeRecBidirectional.olean.private").is_file()
+            )
 
             res_partial = self._run_check(repo, build_dir, "--modules", "CslibFrontier.UsesPartial")
             self.assertEqual(res_partial.returncode, 1, res_partial.stdout + res_partial.stderr)
@@ -497,10 +543,46 @@ class CheckAxiomsTests(unittest.TestCase):
             self.assertIn("callExtFoo", res_defn_rec.stderr)
             self.assertIn("sorryAx", res_defn_rec.stderr)
 
+            res_rev_impl = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesRevUnsafeRecImpl"
+            )
+            self.assertEqual(res_rev_impl.returncode, 1, res_rev_impl.stdout + res_rev_impl.stderr)
+            self.assertIn("callFooNC", res_rev_impl.stderr)
+            self.assertIn("sorryAx", res_rev_impl.stderr)
+
+            res_rev_csimp = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesRevUnsafeRecCSimp"
+            )
+            self.assertEqual(
+                res_rev_csimp.returncode, 1, res_rev_csimp.stdout + res_rev_csimp.stderr
+            )
+            self.assertIn("callRevCS", res_rev_csimp.stderr)
+            self.assertIn("sorryAx", res_rev_csimp.stderr)
+
+            res_rev_op = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesRevUnsafeRecOpaque"
+            )
+            self.assertEqual(res_rev_op.returncode, 1, res_rev_op.stdout + res_rev_op.stderr)
+            self.assertIn("callRevOp", res_rev_op.stderr)
+            self.assertIn("sorryAx", res_rev_op.stderr)
+
+            res_chained_rec = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesChainedUnsafeRec"
+            )
+            self.assertEqual(
+                res_chained_rec.returncode, 1, res_chained_rec.stdout + res_chained_rec.stderr
+            )
+            self.assertIn("callExtDbl", res_chained_rec.stderr)
+            self.assertIn("sorryAx", res_chained_rec.stderr)
+
             res = self._run_check(repo, build_dir)
             self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
             self.assertIn("callExtPartial", res.stderr)
             self.assertIn("callExtFoo", res.stderr)
+            self.assertIn("callFooNC", res.stderr)
+            self.assertIn("callRevCS", res.stderr)
+            self.assertIn("callRevOp", res.stderr)
+            self.assertIn("callExtDbl", res.stderr)
             self.assertIn("sorryAx", res.stderr)
 
     @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
@@ -515,7 +597,12 @@ class CheckAxiomsTests(unittest.TestCase):
                 "public def csBad (n : Nat) : Nat := sorry\n"
                 "public theorem csEq : @csSpec = @csBad := sorry\n"
                 "public def csExtSpec (n : Nat) : Nat := n\n"
-                "@[csimp] public theorem csExtEq : @csExtSpec = @csBad := sorry\n",
+                "@[csimp] public theorem csExtEq : @csExtSpec = @csBad := sorry\n"
+                "namespace ScopedCS\n"
+                "public def csScopedSpec (n : Nat) : Nat := n\n"
+                "public theorem csScopedEq : @csScopedSpec = @csBad := sorry\n"
+                "attribute [scoped csimp] csScopedEq\n"
+                "end ScopedCS\n",
                 encoding="utf-8",
             )
             (repo / "ExtDep" / "Impl.lean").write_text(
@@ -576,7 +663,7 @@ class CheckAxiomsTests(unittest.TestCase):
                 "public def localUnsafeImpl (n : Nat) : Nat := n\n",
                 encoding="utf-8",
             )
-            (repo / "CslibFrontier" / "UsesCleanExtImpl.lean").write_text(
+            (repo / "CslibFrontier" / "AUsesCleanExtImpl.lean").write_text(
                 "module\n"
                 "public import ExtDep.Impl\n"
                 "public def callCleanExtSpec (n : Nat) : Nat := extCleanSpec n\n",
@@ -657,6 +744,12 @@ class CheckAxiomsTests(unittest.TestCase):
                 "public def callExtCS (n : Nat) : Nat := csExtSpec n\n",
                 encoding="utf-8",
             )
+            (repo / "CslibFrontier" / "UsesExtScopedCSimp.lean").write_text(
+                "module\n"
+                "public import ExtDep.CSimpHook\n"
+                "public def callExtScopedCS (n : Nat) : Nat := ScopedCS.csScopedSpec n\n",
+                encoding="utf-8",
+            )
             subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
 
             # 1. External `@[implemented_by]` `sorry` reached via an external function is caught.
@@ -681,7 +774,7 @@ class CheckAxiomsTests(unittest.TestCase):
             # while in-root `@[implemented_by]` targeting `lcProof` and direct in-root `unsafeCast`
             # remain rejected, and `cache.extImpl` never poisons `cache.strict` in one run.
             res_clean_impl = self._run_check(
-                repo, build_dir, "--modules", "CslibFrontier.UsesCleanExtImpl"
+                repo, build_dir, "--modules", "CslibFrontier.AUsesCleanExtImpl"
             )
             self.assertEqual(
                 res_clean_impl.returncode, 0, res_clean_impl.stdout + res_clean_impl.stderr
@@ -705,11 +798,14 @@ class CheckAxiomsTests(unittest.TestCase):
             )
             self.assertIn("lcProof", res_local_unsafe.stderr)
 
+            self.assertLess("CslibFrontier.AUsesCleanExtImpl", "CslibFrontier.LocalUnsafeCast")
+            self.assertLess("CslibFrontier.AUsesCleanExtImpl", "CslibFrontier.LocalUnsafeImpl")
+
             res_combined_cast = self._run_check(
                 repo,
                 build_dir,
                 "--modules",
-                "CslibFrontier.UsesCleanExtImpl",
+                "CslibFrontier.AUsesCleanExtImpl",
                 "CslibFrontier.LocalUnsafeCast",
             )
             self.assertEqual(
@@ -725,7 +821,7 @@ class CheckAxiomsTests(unittest.TestCase):
                 repo,
                 build_dir,
                 "--modules",
-                "CslibFrontier.UsesCleanExtImpl",
+                "CslibFrontier.AUsesCleanExtImpl",
                 "CslibFrontier.LocalUnsafeImpl",
             )
             self.assertEqual(
@@ -845,6 +941,17 @@ class CheckAxiomsTests(unittest.TestCase):
             )
             self.assertIn("callExtCS", res_ext_csimp.stderr)
             self.assertIn("sorryAx", res_ext_csimp.stderr)
+
+            res_ext_scoped_csimp = self._run_check(
+                repo, build_dir, "--modules", "CslibFrontier.UsesExtScopedCSimp"
+            )
+            self.assertEqual(
+                res_ext_scoped_csimp.returncode,
+                1,
+                res_ext_scoped_csimp.stdout + res_ext_scoped_csimp.stderr,
+            )
+            self.assertIn("callExtScopedCS", res_ext_scoped_csimp.stderr)
+            self.assertIn("sorryAx", res_ext_scoped_csimp.stderr)
 
     @unittest.skipUnless(shutil.which("lake"), "Lake toolchain is required")
     def test_lake_mutual_empty_inductive_disallowed_axiom_is_caught(self) -> None:

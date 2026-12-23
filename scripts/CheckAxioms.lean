@@ -28,16 +28,20 @@ out-of-root, and cyclic private-`import` `subsumesInfo` shadowing). Transitive d
 walked via `kenv.find?` across all 8 `ConstantInfo` cases with `env.setExporting false` and a
 shared `CleanCache` memoizing every closed clean subgraph, visiting each constant in the
 environment at most once per mode (`O(V + E)` time without `loadExts`). Traversal also follows
-`._unsafe_rec` bodies on both `.defnInfo` and `.opaqueInfo`, mutual inductive siblings (`v.all`),
-and typed `getModuleEntries` on `Lean.Compiler.implementedByAttr`, `Lean.regularInitAttr`,
-`Lean.builtinInitAttr`, and `Lean.Compiler.CSimp.ext`.
+bidirectional `._unsafe_rec` links (`f` <-> `f._unsafe_rec`, including chains) on both `.defnInfo`
+and `.opaqueInfo`, mutual inductive siblings (`v.all`), and typed `getModuleEntries` on
+`Lean.Compiler.implementedByAttr`, `Lean.regularInitAttr`, `Lean.builtinInitAttr`, and
+`Lean.Compiler.CSimp.ext`.
 
 The audit trusts compiled Lean artifacts; it is not an independent kernel checker. Allowing
 `Classical.choice` does not establish computability. Examples and commands that leave no stored
-declaration are outside its scope, as are the test modules themselves. External `@[extern]` and
-`@[export]` bindings, unreferenced external anonymous `IO Unit` `initialize` hooks, and
-`noncomputable partial def` (which emit no `._unsafe_rec` runtime code) remain outside this
-audit's scope.
+declaration are outside its scope, as are the test modules themselves. Unpersisted `local csimp`
+(`attribute [local csimp]` / `@[local csimp]` entries are not persisted into `.olean.private`),
+`@[extern]` and `@[export]` bindings (both in-root and external), unreferenced external `@[init]`
+and `@[builtin_init]` hooks (named or anonymous `initialize` hooks never referenced from the
+audited root), compiler-hook extensions `@[cpass]` (`Lean.Compiler.LCNF.passManagerExt`) and
+`Lean.Compiler.LCNF.Simp.ConstantFold.folderExt`, and `noncomputable partial def` (which Lean
+marks noncomputable rather than compiling via `._unsafe_rec`) remain outside this audit's scope.
 -/
 
 namespace CslibFrontierScripts.CheckAxioms
@@ -160,6 +164,8 @@ private def collectRuntimeDeps (env : Environment) (rootName : Name) : RuntimeDe
     | some dsts => if dsts.contains dst then m else m.insert src (dst :: dsts)
   let moduleNames := env.header.moduleNames
   for h : modIdx in *...moduleNames.size do
+    unless modIdx < env.header.moduleData.size do
+      continue
     let inRoot := rootName.isPrefixOf moduleNames[modIdx]
     for (declName, implName) in Lean.Compiler.implementedByAttr.ext.getModuleEntries env modIdx do
       if inRoot then
@@ -181,8 +187,8 @@ private def collectRuntimeDeps (env : Environment) (rootName : Name) : RuntimeDe
   return { strict, extImpl }
 
 /-- Expand one `ConstantInfo` into `st` and `disallowed`, covering all 8 `ConstantInfo` cases,
-`._unsafe_rec` bodies on `.defnInfo` and `.opaqueInfo`, mutual inductive siblings (`v.all`), and
-runtime redirects. -/
+bidirectional `._unsafe_rec` links on `.defnInfo` and `.opaqueInfo`, mutual inductive siblings
+(`v.all`), and runtime redirects. -/
 @[inline] private def expandConstInfo (kenv : @& Kernel.Environment)
     (runtimeDeps : @& RuntimeDeps) (allowedStrict allowedExtImpl : @& List Name)
     (cache : @& CleanCache) (inExtImpl : Bool) (c : Name) (ci : ConstantInfo)
@@ -203,18 +209,22 @@ runtime redirects. -/
     st := pushExpr cache inExtImpl v.type st
   | .defnInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
-    if (Lean.Compiler.isUnsafeRecName? c).isNone then
-      let unsafeRec := Lean.Compiler.mkUnsafeRecName c
-      if (kenv.find? unsafeRec).isSome then
-        st := pushConst cache inExtImpl unsafeRec st
+    let unsafeRec := Lean.Compiler.mkUnsafeRecName c
+    if (kenv.find? unsafeRec).isSome then
+      st := pushConst cache inExtImpl unsafeRec st
+    if let some safeName := Lean.Compiler.isUnsafeRecName? c then
+      if (kenv.find? safeName).isSome then
+        st := pushConst cache inExtImpl safeName st
   | .thmInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
   | .opaqueInfo v =>
     st := pushExpr cache inExtImpl v.value (pushExpr cache inExtImpl v.type st)
-    if (Lean.Compiler.isUnsafeRecName? c).isNone then
-      let unsafeRec := Lean.Compiler.mkUnsafeRecName c
-      if (kenv.find? unsafeRec).isSome then
-        st := pushConst cache inExtImpl unsafeRec st
+    let unsafeRec := Lean.Compiler.mkUnsafeRecName c
+    if (kenv.find? unsafeRec).isSome then
+      st := pushConst cache inExtImpl unsafeRec st
+    if let some safeName := Lean.Compiler.isUnsafeRecName? c then
+      if (kenv.find? safeName).isSome then
+        st := pushConst cache inExtImpl safeName st
   | .quotInfo _ => pure ()
   | .ctorInfo v =>
     st := pushExpr cache inExtImpl v.type st
