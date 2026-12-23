@@ -19,44 +19,52 @@ dictionary tracked by `#3167` and `#5356`. All definitions and theorems in this 
 **original**, motivated by [Bender, Farach-Colton, J. Kuszmaul, and W. Kuszmaul, SOSA 2024,
 Sections 5–6][BenderFarachColtonKuszmaulKuszmaul2024].
 
-1. **Band-stable initialization transfer (`PageUnpermBandInit`, `valid_pageUnperm_of_band`,
-   `snap_band_of_drift`):**
-   Certifies `PageUnpermState.Valid` and identity virtual-to-physical translation on side `false`
-   for any `cleanPhase = 0` state (in particular `extractPageUnperm L mem`) whose tail count
-   `r_cur` stays inside the hysteresis band `5 * B ≤ 4 * r_cur ≤ 11 * B` (`0 < q₀`) despite
-   concurrent user drift `|n_cur - n₀| ≤ B / 8`.
+1. **Band-stable initialization transfer (`PageUnpermBandInit`, `PageUnpermBandPost`,
+   `valid_pageUnperm_of_band`, `snapFullPages`, `snap_band_of_drift`):**
+   Certifies `PageUnpermState.Valid`, exact virtual lengths, and identity virtual-to-physical
+   translation on side `false` for any `PageUnpermState` satisfying `PageUnpermBandInit` —
+   namely `cleanPhase = 0`, `cleanOff = 0`, idle `job`, an empty side `true`, the identity
+   full-page directory (`pageOf`, `ownerSide`, `ownerVp`) and circular tail metadata (`tailRes`,
+   `tailOwnerSide`, `tailOwnerRing`) on side `false`, and the hysteresis band
+   `5 * B ≤ 4 * r_cur ≤ 11 * B` (`0 < q₀`). Shares the snapshot full-page selector
+   `snapFullPages` with `PageArenaInitProg.pageInitTailQbMod` and proves that concurrent user
+   drift `|n_cur - n₀| ≤ B / 8` preserves the hysteresis band.
 2. **Lyapunov `unpermRank` bounds (`unpermRank_le_of_inv`, `unpermRank_eq_zero_iff`,
    `unpermRank_appendSlot_le`, `unpermRank_popBackSlot_le`):**
-   Bounds the initial `PageUnpermState.unpermRank` under `InvWithSlack`, characterizes rank zero as
+   Bounds `PageUnpermState.unpermRank` under `InvWithSlack`, characterizes rank zero as
    `cleanPhase = 4` (reusing `PageUnpermState.runUnpermSteps_rank_le`), and proves that concurrent
    `appendSlot true` and `popBackSlot true` raise `unpermRank` by at most `64` (reusing
-   `PagePairState.tick_job_progress` and `PagePairState.maybeStartJob_jobPot_le`).
+   `PagePairState.rawAppend_valid_spec`, `PagePairState.rawPopBack_valid_spec`,
+   `PagePairState.tick_job_progress`, and `PagePairState.maybeStartJob_jobPot_le`).
 3. **Batched tick budget (`itemBatchWhp`, `calcUnpermTicks`, `unperm_rank_reaches_zero`):**
-   Proves that `calcUnpermTicks nRef pgB` rounds of net rank drop `itemBatchWhp - 64 = 960` drive
-   any initial rank `r₀ ≤ 4 * nRef + 66 * pgB + 512` to `0`.
+   Defines the natural-number tick budget `calcUnpermTicks nRef pgB` and proves that this many
+   rounds of assumed net rank drop `itemBatchWhp - 64 = 960` reduce any initial rank in the
+   envelope `r₀ ≤ 4 * nRef + 66 * pgB + 512` to `0`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageUnpermBandInit`,
   `PageUnpermBandPost`: band-stable initialization precondition and validity/identity postcondition
   for `PageUnpermState`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.snapFullPages`: snapshot full-page
+  count selector shared with `PageArenaInitProg.pageInitTailQbMod`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.itemBatchWhp`, `calcUnpermTicks`:
-  per-operation unpermutation batch size (`1024`) and tick-count budget.
+  per-operation unpermutation batch size (`1024`) and natural-number tick-count budget.
 
 ## Main results
 
 * `valid_pageUnperm_of_band`: transfers `PageUnpermBandInit` to `PageUnpermBandPost` (`u.Valid`,
   exact virtual lengths, and identity `u.toPhys false idx = idx`).
-* `snap_band_of_drift`: `|n_cur - n₀| ≤ pgB / 8` keeps `n_cur - q₀ * pgB` inside the hysteresis
-  band `5 * pgB ≤ 4 * r_cur ≤ 11 * pgB` (`0 < q₀`).
+* `snap_band_of_drift`: `|n_cur - n₀| ≤ pgB / 8` keeps `n_cur - snapFullPages pgB n₀ * pgB` inside
+  the hysteresis band `5 * pgB ≤ 4 * r_cur ≤ 11 * pgB` (`0 < snapFullPages pgB n₀`).
 * `unpermRank_le_of_inv`: `u.unpermRank ≤ 2 * u.st.virtLen true + 66 * u.st.pageSize + 200` under
   `u.InvWithSlack slack`.
 * `unpermRank_eq_zero_iff`: `u.unpermRank = 0 ↔ u.cleanPhase = 4` under `u.InvWithSlack slack` and
   `0 < u.cleanPhase`.
 * `unpermRank_appendSlot_le`, `unpermRank_popBackSlot_le`: concurrent `appendSlot true` and
   `popBackSlot true` raise `unpermRank` by at most `64`.
-* `unperm_rank_reaches_zero`: `calcUnpermTicks nRef pgB` rounds of `itemBatchWhp - 64` reduce any
-  `r₀ ≤ 4 * nRef + 66 * pgB + 512` to `0`.
+* `unperm_rank_reaches_zero`: `calcUnpermTicks nRef pgB` rounds of assumed net rank drop
+  `itemBatchWhp - 64` reduce any `r₀ ≤ 4 * nRef + 66 * pgB + 512` to `0`.
 
 ## References
 
@@ -250,17 +258,21 @@ theorem valid_pageUnperm_of_band {u : PageUnpermState} {B q₀ r_cur : ℕ}
   · rw [h.tailPhys_false (by omega)]
     omega
 
-/-- Choosing `q₀` at snapshot `n₀` and shifting `n_cur` by `|n_cur - n₀| ≤ pgB / 8` keeps
-`r_cur = n_cur - q₀ * pgB` inside the hysteresis band `5 * pgB ≤ 4 * r_cur ≤ 11 * pgB`
-(`0 < q₀`) for every `2 ≤ pgB`. -/
+/-- Snapshot full-page count chosen for page size `pgB` and snapshot item count `n₀`, targeting
+the initial tail count near `3 * pgB / 2` (shared with `PageArenaInitProg.pageInitTailQbMod`). -/
+@[expose] def snapFullPages (pgB n₀ : ℕ) : ℕ :=
+  if n₀ < pgB + (pgB + pgB / 2) then 0 else (n₀ - (pgB + pgB / 2)) / pgB
+
+/-- Choosing `q₀ = snapFullPages pgB n₀` at snapshot `n₀` and shifting `n_cur` by
+`|n_cur - n₀| ≤ pgB / 8` keeps `r_cur = n_cur - q₀ * pgB` inside the hysteresis band
+`5 * pgB ≤ 4 * r_cur ≤ 11 * pgB` (`0 < q₀`) for every `2 ≤ pgB`. -/
 theorem snap_band_of_drift {pgB n₀ n_cur : ℕ} (hB2 : 2 ≤ pgB)
     (hlo : n₀ ≤ n_cur + pgB / 8) (hhi : n_cur ≤ n₀ + pgB / 8) :
-    let base_r := pgB + pgB / 2
-    let q₀ := if n₀ < pgB + base_r then 0 else (n₀ - base_r) / pgB
+    let q₀ := snapFullPages pgB n₀
     q₀ * pgB ≤ n_cur ∧
     4 * (n_cur - q₀ * pgB) ≤ 11 * pgB ∧
     (0 < q₀ → 5 * pgB ≤ 4 * (n_cur - q₀ * pgB)) := by
-  dsimp only
+  dsimp only [snapFullPages]
   split_ifs with hsm
   · exact ⟨by omega, by omega, fun h => absurd h (Nat.lt_irrefl 0)⟩
   · have hbase : n₀ - (pgB + pgB / 2) =
@@ -327,15 +339,11 @@ theorem unpermRank_eq_zero_iff {u : PageUnpermState} {slack : ℕ}
     simp only [PageUnpermState.unpermRank, h4, le_rfl, or_true, ↓reduceIte]
 
 private theorem jobPot_le_add_sixteen {st st' : PagePairState}
-    (hps : st'.pageSize = st.pageSize) (hfp : st'.fullPages = st.fullPages)
-    (htf : st'.tailCount false = st.tailCount false)
-    (htt1 : st'.tailCount true ≤ st.tailCount true + 1)
-    (htt2 : st.tailCount true ≤ st'.tailCount true + 1)
-    (hjob : st'.job = st.job) :
+    (hphi : st'.phi ≤ st.phi + 1) (hps : st'.pageSize = st.pageSize) (hjob : st'.job = st.job) :
     st'.jobPot ≤ st.jobPot + 16 := by
-  unfold PagePairState.jobPot PagePairState.phi PagePairState.remTicks PagePairState.dev
-  rw [hps, hfp, htf, hjob]
-  cases st.job <;> dsimp only <;> split_ifs <;> omega
+  unfold PagePairState.jobPot PagePairState.remTicks
+  rw [hps, hjob]
+  omega
 
 private theorem unpermTailPot_iterTicks_le (vp k : ℕ) {st : PagePairState} {slack : ℕ}
     (hd : PagePairState.DriftInv st slack) :
@@ -426,39 +434,29 @@ private theorem unpermRank_rawOp_le {u : PageUnpermState} {slack : ℕ} {stRaw s
 `u.InvWithSlack slack`. -/
 theorem unpermRank_appendSlot_le {u : PageUnpermState} {slack : ℕ} (hi : u.InvWithSlack slack) :
     (u.appendSlot true).1.unpermRank ≤ u.unpermRank + 64 := by
-  have hraw_eq := PagePairState.rawAppend_eq u.st true
-  have hps_raw : (u.st.rawAppend true).pageSize = u.st.pageSize := by rw [hraw_eq]
-  have hfp_raw : (u.st.rawAppend true).fullPages = u.st.fullPages := by rw [hraw_eq]
-  have htf_raw : (u.st.rawAppend true).tailCount false = u.st.tailCount false := by
-    rw [hraw_eq]
-    dsimp only
-    exact Function.update_of_ne (by decide : false ≠ true) ..
-  have htt_raw : (u.st.rawAppend true).tailCount true = u.st.tailCount true + 1 := by
-    rw [hraw_eq]
-    dsimp only
-    exact Function.update_self ..
-  have hjob_raw : (u.st.rawAppend true).job = u.st.job := by rw [hraw_eq]
-  have hjp_raw : (u.st.rawAppend true).jobPot ≤ u.st.jobPot + 16 :=
-    jobPot_le_add_sixteen hps_raw hfp_raw htf_raw htt_raw.le (by omega) hjob_raw
   rw [PageUnpermState.appendSlot_def]
   dsimp only
   by_cases h0 : u.cleanPhase = 0
   · simp only [h0, ↓reduceIte, PageUnpermState.unpermRank, true_or, Nat.zero_le]
   · simp only [h0, ↓reduceIte]
-    by_cases hstep : u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
-    · simp only [hstep, ↓reduceIte]
-      have hwb : u.st.WellBalanced := hi.wb_boundary (by rcases hstep with h1 | h2 <;> omega)
-      obtain ⟨hps_r, hpot_r⟩ :=
-        unpermTailPot_iterTicks_le u.cleanVp 16 (PagePairState.rawAppend_driftInv hwb true).1
-      have hst' : (u.st.stepAppend true).1 =
-          (iterSwaps PagePairState.tick 16 (u.st.rawAppend true).maybeStartJob).1 := by
-        rw [PagePairState.stepAppend_eq]
-      rw [← hst'] at hps_r hpot_r
-      exact unpermRank_rawOp_le hi hstep hps_raw (congrFun hfp_raw true) hjp_raw hps_r hpot_r
-    · simp only [hstep, ↓reduceIte]
-      by_cases h4 : 4 ≤ u.cleanPhase
-      · simp only [PageUnpermState.unpermRank, h4, or_true, ↓reduceIte, Nat.zero_le]
-      · by_cases h3 : u.cleanPhase = 3
+    by_cases h4 : 4 ≤ u.cleanPhase
+    · have hnot : ¬(u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)) := by omega
+      simp only [hnot, ↓reduceIte, PageUnpermState.unpermRank, h4, or_true, Nat.zero_le]
+    · obtain ⟨_, hphi_raw, hps_raw, hfp_raw, htt_raw, _, _, hjob_raw, _, _, _, _, _⟩ :=
+        PagePairState.rawAppend_valid_spec hi.valid (hi.tailCount_succ_lt (by omega) true)
+      have hjp_raw := jobPot_le_add_sixteen hphi_raw hps_raw hjob_raw
+      by_cases hstep : u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
+      · simp only [hstep, ↓reduceIte]
+        have hwb : u.st.WellBalanced := hi.wb_boundary (by rcases hstep with h1 | h2 <;> omega)
+        obtain ⟨hps_r, hpot_r⟩ :=
+          unpermTailPot_iterTicks_le u.cleanVp 16 (PagePairState.rawAppend_driftInv hwb true).1
+        have hst' : (u.st.stepAppend true).1 =
+            (iterSwaps PagePairState.tick 16 (u.st.rawAppend true).maybeStartJob).1 := by
+          rw [PagePairState.stepAppend_eq]
+        rw [← hst'] at hps_r hpot_r
+        exact unpermRank_rawOp_le hi hstep hps_raw (congrFun hfp_raw true) hjp_raw hps_r hpot_r
+      · simp only [hstep, ↓reduceIte]
+        by_cases h3 : u.cleanPhase = 3
         · simp only [PageUnpermState.unpermRank, h3, Nat.reduceEqDiff, Nat.reduceLeDiff,
             or_self, ↓reduceIte, htt_raw]
           omega
@@ -472,50 +470,30 @@ theorem unpermRank_appendSlot_le {u : PageUnpermState} {slack : ℕ} (hi : u.Inv
 theorem unpermRank_popBackSlot_le {u : PageUnpermState} {slack : ℕ}
     (hi : u.InvWithSlack slack) (hpos : 0 < u.st.virtLen true) :
     (u.popBackSlot true).1.unpermRank ≤ u.unpermRank + 64 := by
-  have hraw_eq := PagePairState.rawPopBack_eq u.st true
-  set stSw := (u.st.swapTailSlots (u.st.tailPhys true (u.st.tailCount true - 1))
-    (u.st.totalItems - 1)).1
-  obtain ⟨hps_sw, hfp_sw, htc_sw, _, _, _, _, hjob_sw⟩ :=
-    PagePairState.swapTailSlots_meta_eq u.st
-      (u.st.tailPhys true (u.st.tailCount true - 1)) (u.st.totalItems - 1)
-  have hraw_fst : (u.st.rawPopBack true).1 =
-      { stSw with tailCount := Function.update stSw.tailCount true (u.st.tailCount true - 1) } :=
-    congrArg Prod.fst hraw_eq
-  have hps_raw : (u.st.rawPopBack true).1.pageSize = u.st.pageSize :=
-    (congrArg PagePairState.pageSize hraw_fst).trans hps_sw
-  have hfp_raw : (u.st.rawPopBack true).1.fullPages = u.st.fullPages :=
-    (congrArg PagePairState.fullPages hraw_fst).trans hfp_sw
-  have htf_raw : (u.st.rawPopBack true).1.tailCount false = u.st.tailCount false := by
-    rw [hraw_fst]
-    dsimp only
-    rw [Function.update_of_ne (by decide : false ≠ true), htc_sw]
-  have htt_raw : (u.st.rawPopBack true).1.tailCount true = u.st.tailCount true - 1 := by
-    rw [hraw_fst]
-    dsimp only
-    exact Function.update_self ..
-  have hjob_raw : (u.st.rawPopBack true).1.job = u.st.job :=
-    (congrArg PagePairState.job hraw_fst).trans hjob_sw
-  have hjp_raw : (u.st.rawPopBack true).1.jobPot ≤ u.st.jobPot + 16 :=
-    jobPot_le_add_sixteen hps_raw hfp_raw htf_raw (by omega) (by omega) hjob_raw
   rw [PageUnpermState.popBackSlot_def]
   dsimp only
   by_cases h0 : u.cleanPhase = 0
   · simp only [h0, ↓reduceIte, PageUnpermState.unpermRank, true_or, Nat.zero_le]
   · simp only [h0, ↓reduceIte]
-    by_cases hstep : u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
-    · simp only [hstep, ↓reduceIte]
-      have hwb : u.st.WellBalanced := hi.wb_boundary (by rcases hstep with h1 | h2 <;> omega)
-      obtain ⟨hps_r, hpot_r⟩ :=
-        unpermTailPot_iterTicks_le u.cleanVp 16 (PagePairState.rawPopBack_driftInv.{0} hwb hpos).1
-      have hst' : (u.st.stepPopBack true).1 =
-          (iterSwaps PagePairState.tick 16 (u.st.rawPopBack true).1.maybeStartJob).1 := by
-        rw [PagePairState.stepPopBack_eq]
-      rw [← hst'] at hps_r hpot_r
-      exact unpermRank_rawOp_le hi hstep hps_raw (congrFun hfp_raw true) hjp_raw hps_r hpot_r
-    · simp only [hstep, ↓reduceIte]
-      by_cases h4 : 4 ≤ u.cleanPhase
-      · simp only [PageUnpermState.unpermRank, h4, or_true, ↓reduceIte, Nat.zero_le]
-      · by_cases hp2 : u.cleanPhase = 2
+    by_cases h4 : 4 ≤ u.cleanPhase
+    · have hnot : ¬(u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)) := by omega
+      simp only [hnot, ↓reduceIte, PageUnpermState.unpermRank, h4, or_true, Nat.zero_le]
+    · obtain ⟨_, hphi_raw, hps_raw, hfp_raw, htt_raw, _, _, _, hjob_raw, _, _, _, _, _, _, _⟩ :=
+        PagePairState.rawPopBack_valid_spec.{0} hi.valid
+          (hi.tailCount_pos_of_virtLen (by omega) hpos)
+      have hjp_raw := jobPot_le_add_sixteen hphi_raw hps_raw hjob_raw
+      by_cases hstep : u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0)
+      · simp only [hstep, ↓reduceIte]
+        have hwb : u.st.WellBalanced := hi.wb_boundary (by rcases hstep with h1 | h2 <;> omega)
+        obtain ⟨hps_r, hpot_r⟩ :=
+          unpermTailPot_iterTicks_le u.cleanVp 16 (PagePairState.rawPopBack_driftInv.{0} hwb hpos).1
+        have hst' : (u.st.stepPopBack true).1 =
+            (iterSwaps PagePairState.tick 16 (u.st.rawPopBack true).1.maybeStartJob).1 := by
+          rw [PagePairState.stepPopBack_eq]
+        rw [← hst'] at hps_r hpot_r
+        exact unpermRank_rawOp_le hi hstep hps_raw (congrFun hfp_raw true) hjp_raw hps_r hpot_r
+      · simp only [hstep, ↓reduceIte]
+        by_cases hp2 : u.cleanPhase = 2
         · simp only [PageUnpermState.unpermRank, hp2, Nat.reduceEqDiff, Nat.reduceLeDiff,
             or_self, ↓reduceIte, hps_raw, hfp_raw]
           omega
@@ -529,14 +507,14 @@ theorem unpermRank_popBackSlot_le {u : PageUnpermState} {slack : ℕ}
 /-- Per-operation item and unpermutation batch size (`1024` steps per tick). -/
 @[expose] def itemBatchWhp : ℕ := 1024
 
-/-- Overflow-free upper bound on deterministic unpermutation ticks needed to reach `cleanPhase = 4`
-after migration ends (`unpermRank ≤ 4 * nRef + 66 * pgB + 512`, dropping by
-`itemBatchWhp - 64 = 960` net rank per tick). -/
+/-- Natural-number tick budget guaranteeing that any initial rank in the envelope
+`r₀ ≤ 4 * nRef + 66 * pgB + 512` reaches `0` under an assumed net rank drop of
+`itemBatchWhp - 64 = 960` per round. -/
 @[expose] def calcUnpermTicks (nRef pgB : ℕ) : ℕ :=
   nRef / 240 + pgB / 8 + 4
 
-/-- Any initial unpermutation rank `r₀ ≤ 4 * nRef + 66 * pgB + 512` drops to `0` within
-`calcUnpermTicks nRef pgB` ticks of net rank drop `itemBatchWhp - 64`. -/
+/-- Any initial natural-number rank `r₀ ≤ 4 * nRef + 66 * pgB + 512` reaches `0` after
+`calcUnpermTicks nRef pgB` rounds of assumed net rank drop `itemBatchWhp - 64`. -/
 theorem unperm_rank_reaches_zero {nRef pgB r₀ : ℕ}
     (hr : r₀ ≤ 4 * nRef + 66 * pgB + 512) :
     r₀ - calcUnpermTicks nRef pgB * (itemBatchWhp - 64) = 0 := by
@@ -553,7 +531,7 @@ private example :
   have hband := snap_band_of_drift (pgB := 32) (n₀ := 100) (n_cur := 104)
     (by decide) (by decide) (by decide)
   dsimp only at hband
-  have hq : (if 100 < 32 + (32 + 32 / 2) then 0 else (100 - (32 + 32 / 2)) / 32) = 1 := by decide
+  have hq : snapFullPages 32 100 = 1 := by decide
   rw [hq] at hband
   obtain ⟨_, hband_hi, hband_lo⟩ := hband
   let u : PageUnpermState :=
