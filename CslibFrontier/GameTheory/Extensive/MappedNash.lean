@@ -16,10 +16,10 @@ import Mathlib.Analysis.Convex.Combination
 
 `exists_isBehaviorNash_map` applies in a game with perfect recall for every player, finitely
 many players and finite nonempty action types. Let `R` send each player's behavior strategies
-to behavior strategies. Suppose that `R` preserves finite mixtures. If `σ` has the realization
-probabilities of the mixture of strategies `a s` with weights `w`
-(`ExtensiveTree.RealizesMixture`), then `R σ` has those of the mixture of the strategies `R (a
-s)` with the same weights. Suppose also that, against opponents in the range of `R`, `R σ`
+to behavior strategies. Suppose that `R` preserves finite mixtures, meaning that if `σ` has the
+realization probabilities of the mixture of strategies `a s` with weights `w`
+(`ExtensiveTree.RealizesMixture`), then `R σ` has those of the mixture of the strategies
+`R (a s)` with the same weights. Suppose also that, against opponents in the range of `R`, `R σ`
 earns the deviating player at least what a deviation `σ` earns. Then some profile in the range
 of `R` is a behavioral Nash equilibrium of the whole game.
 
@@ -182,9 +182,9 @@ end
 /-- Let `T` have perfect recall for every player, finitely many players and finite nonempty
 action types, and let `R j` send behavior strategies of player `j` to behavior strategies. If
 `R` preserves finite mixtures (`hm`) and, against opponents in the range of `R`, `R j σ` earns
-player `j` at least what `σ` earns (`he`), then there is a profile `β` for which `fun i => R i
-(β i)` is a behavioral Nash equilibrium of `T`. The context types `H i` may be infinite and
-`R` need not be idempotent. -/
+player `j` at least what `σ` earns (`he`), then there is a profile `β` for which
+`fun i => R i (β i)` is a behavioral Nash equilibrium of `T`. The context types `H i` may be
+infinite and `R` need not be idempotent. -/
 theorem exists_isBehaviorNash_map [Finite ι]
     (hp : ∀ j, T.PerfectRecall j)
     (R : ∀ j : ι, BehaviorStrategy H Act j → BehaviorStrategy H Act j)
