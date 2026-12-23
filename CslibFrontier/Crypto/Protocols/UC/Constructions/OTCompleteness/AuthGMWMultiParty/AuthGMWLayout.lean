@@ -197,7 +197,8 @@ private theorem syncKind_toNat_inj {k₁ k₂ : AuthGMWSyncKind} (h : k₁.toNat
   cases k₁ <;> cases k₂ <;> simp only [AuthGMWSyncKind.toNat] at h <;>
     first | rfl | exact congrArg AuthGMWSyncKind.sacMask (by omega) | omega
 
-private theorem syncKind_toNat_lt {κ : ℕ} {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
+/-- Canonical index `k.toNat` is bounded by `κ + 4` whenever `k.inBounds κ`. -/
+theorem syncKind_toNat_lt {κ : ℕ} {k : AuthGMWSyncKind} (hk : k.inBounds κ) :
     k.toNat < κ + 4 := by
   cases k with
   | share | locAnd | cross => simp [AuthGMWSyncKind.toNat]
