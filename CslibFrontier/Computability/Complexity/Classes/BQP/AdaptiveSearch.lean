@@ -61,7 +61,7 @@ namespace AdaptiveSearch
 
 /-- The answers `ys` to the questions `query (ys.take j)` are **valid** for the search problem
 `ok` when every question that has an answer gets one. -/
-def Valid (ok : List Bool × List Bool → Bool) (query : List (List Bool) → List Bool)
+@[expose] def Valid (ok : List Bool × List Bool → Bool) (query : List (List Bool) → List Bool)
     (ys : List (List Bool)) : Prop :=
   ∀ j (hj : j < ys.length), (∃ y, ok (query (ys.take j), y) = true) →
     ok (query (ys.take j), ys[j]) = true
