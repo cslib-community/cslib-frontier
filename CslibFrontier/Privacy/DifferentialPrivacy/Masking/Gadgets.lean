@@ -345,43 +345,33 @@ private theorem domDepView₁_eq_domDepShape (s xy z : F × F) (i : Fin 6) :
 
 /-- **Component-level first-order security of the DOM-dependent multiplier for aligned input
 sharings.** Over any ring, under glitches and register transitions across two evaluations, suppose
-the domain-0 input shares `share r` (`(x₀, y₀)`) are a permutation of a secret-independent shape
-`g₀` and the domain-1 input shares `(x - x₀, y - y₀)` are a permutation of a secret-independent
-shape `g₁` (covering both mutually independent sharings and same-domain-aligned dependent sharings
-such as `y₀ = x₀` or `yᵢ = L xᵢ`). Paired with independent internal masks `(z₀, z₁)`, every
-component's view is a fixed shape of a permutation of `(r, z₀, z₁)`. -/
+for a fixed component `i` the active domain's input shares—domain-0 shares `share r` (`(x₀, y₀)`)
+when `i.val % 2 = 0`, or domain-1 shares `(x - x₀, y - y₀)` when `i.val % 2 ≠ 0`—are a permutation
+of a secret-independent shape `g` (covering both mutually independent sharings and
+same-domain-aligned dependent sharings such as `y₀ = x₀` or `yᵢ = L xᵢ`). Paired with independent
+internal masks `(z₀, z₁)`, component `i`'s view is a fixed shape of a permutation of
+`(r, z₀, z₁)`. -/
 theorem domDepView_equidistributed {Ω₀ : Type*} (s : Fin 2 → F × F)
-    (share g₀ g₁ : Ω₀ → Fin 2 → F × F)
-    (h₀ : ∃ e₀ : Ω₀ ≃ Ω₀, ∀ r, share r = g₀ (e₀ r))
-    (h₁ : ∃ e₁ : Ω₀ ≃ Ω₀, ∀ r,
-      (fun k => ((s k).1 - (share r k).1, (s k).2 - (share r k).2)) = g₁ (e₁ r))
-    (i : Fin 6) :
+    (share g : Ω₀ → Fin 2 → F × F) (i : Fin 6)
+    (h : ∃ e : Ω₀ ≃ Ω₀, ∀ r,
+      (if i.val % 2 = 0 then share r
+        else fun k => ((s k).1 - (share r k).1, (s k).2 - (share r k).2)) = g (e r)) :
     ∃ e : (Ω₀ × (Fin 2 → F × F)) ≃ (Ω₀ × (Fin 2 → F × F)), ∀ ω,
       domDepView s (fun k => ((share ω.1 k).1, (share ω.1 k).2, (ω.2 k).1, (ω.2 k).2)) i =
         (fun ω' k => domDepShape i
-          (((if i.val % 2 = 0 then g₀ else g₁) ω'.1 k).1,
-           ((if i.val % 2 = 0 then g₀ else g₁) ω'.1 k).2,
-           (ω'.2 k).1, (ω'.2 k).2)) (e ω) := by
-  obtain ⟨e₀, he₀⟩ := h₀
-  obtain ⟨e₁, he₁⟩ := h₁
-  let eIn : Ω₀ ≃ Ω₀ := if i.val % 2 = 0 then e₀ else e₁
+          ((g ω'.1 k).1, (g ω'.1 k).2, (ω'.2 k).1, (ω'.2 k).2)) (e ω) := by
+  obtain ⟨eIn, heIn⟩ := h
   let φ (r : Ω₀) : (Fin 2 → F × F) ≃ (Fin 2 → F × F) :=
     Equiv.piCongrRight fun k => domDepMaskEquiv₁ (s k) (share r k) i
   refine ⟨⟨fun p => (eIn p.1, φ p.1 p.2),
     fun q => (eIn.symm q.1, (φ (eIn.symm q.1)).symm q.2),
     fun ⟨_, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩, fun ⟨r, z⟩ => funext fun k => ?_⟩
   rw [domDepView, domDepView₁_eq_domDepShape]
-  split_ifs with h
-  · have h' := congrFun (he₀ r) k
-    dsimp only [eIn, φ]
-    simp only [h, ↓reduceIte, Equiv.coe_fn_mk, Equiv.piCongrRight_apply]
-    rw [← h']
-    rfl
-  · have h' := congrFun (he₁ r) k
-    dsimp only [eIn, φ]
-    simp only [h, ↓reduceIte, Equiv.coe_fn_mk, Equiv.piCongrRight_apply]
-    rw [← h']
-    rfl
+  have h' : (if i.val % 2 = 0 then share r k
+      else ((s k).1 - (share r k).1, (s k).2 - (share r k).2)) = g (eIn r) k := by
+    simpa only [apply_ite (fun f : Fin 2 → F × F => f k)] using congrFun (heIn r) k
+  rw [h']
+  rfl
 
 end DomDep
 
@@ -445,31 +435,36 @@ instance {S : Type*} (input : S → Fin 2 → F × F) (μ_in : S → Measure (Fi
   exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
     (ENNReal.natCast_ne_top _)
 
-/-- **Secret-independent component marginal of a DOM-dependent multiplier** whose domain-0 input
-shares `(x₀, y₀)` have law `π₀` and domain-1 input shares `(x - x₀, y - y₀)` have law `π₁`,
-paired with independent uniform internal masks `(z₀, z₁)`. -/
-@[expose] noncomputable def domDepMarginal (π₀ π₁ : (Fin 2 → F × F) → ℝ) (i : Fin 6)
+/-- **Component marginal of a DOM-dependent multiplier** induced by active-domain input-share
+weights `π` (domain-0 shares `(x₀, y₀)` when `i.val % 2 = 0`, domain-1 shares `(x - x₀, y - y₀)`
+when `i.val % 2 ≠ 0`), paired with independent uniform internal masks `(z₀, z₁)`. -/
+@[expose] noncomputable def domDepMarginal (π : (Fin 2 → F × F) → ℝ) (i : Fin 6)
     (u : Fin 2 → F × F × F × F) : ℝ :=
   open Classical in
-  ∑ xy : Fin 2 → F × F, (if i.val % 2 = 0 then π₀ xy else π₁ xy) *
+  ∑ xy : Fin 2 → F × F, π xy *
     ((Fintype.card (Fin 2 → F × F) : ℝ)⁻¹ *
       ∑ z : Fin 2 → F × F,
         if (fun e => domDepShape i ((xy e).1, (xy e).2, (z e).1, (z e).2)) = u then 1 else 0)
 
-/-- **Component marginals of the DOM-dependent multiplier.** For a secret `s` and an arbitrary
-input-share measure `μ_in s`, if the domain-0 input-share marginal `(x₀, y₀)` equals `π₀` and the
-domain-1 input-share marginal `(x - x₀, y - y₀)` equals `π₁`, then every component `i` of
-`domDepViewLaw input μ_in s` has marginal `domDepMarginal π₀ π₁ i`. -/
+/-- **Component marginals of the DOM-dependent multiplier.** For a secret `s`, component `i`, and
+arbitrary input-share measure `μ_in s`, if the active domain's real singleton weights match `π`
+(domain-0 shares `(x₀, y₀)` when `i.val % 2 = 0`, or domain-1 shares `(x - x₀, y - y₀)` when
+`i.val % 2 ≠ 0`), then the sum of real singleton weights
+`∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i)` equals `∑ u, domDepMarginal π i u * h u`.
+Because `Measure.real` sends `⊤` to `0`, any infinite singleton atoms of `μ_in s` contribute `0` on
+both sides; whenever `μ_in s` is finite (in particular, for probability measures as in
+`pairwiseClose_pi_gaussianMixture_domDep`), this sum agrees with the ordinary pushed-forward
+component marginal. -/
 theorem domDepViewLaw_marginal {S : Type*} (input : S → Fin 2 → F × F)
-    (μ_in : S → Measure (Fin 2 → F × F)) (s : S) {π₀ π₁ : (Fin 2 → F × F) → ℝ}
-    (h₀ : ∀ h : (Fin 2 → F × F) → ℝ, ∑ xy, (μ_in s).real {xy} * h xy = ∑ xy, π₀ xy * h xy)
-    (h₁ : ∀ h : (Fin 2 → F × F) → ℝ,
+    (μ_in : S → Measure (Fin 2 → F × F)) (s : S) {π : (Fin 2 → F × F) → ℝ} (i : Fin 6)
+    (hπ : ∀ h : (Fin 2 → F × F) → ℝ,
       ∑ xy, (μ_in s).real {xy} *
-        h (fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)) =
-      ∑ xy, π₁ xy * h xy)
-    (i : Fin 6) (h : (Fin 2 → F × F × F × F) → ℝ) :
+        h (if i.val % 2 = 0 then xy
+          else fun e => ((input s e).1 - (xy e).1, (input s e).2 - (xy e).2)) =
+      ∑ xy, π xy * h xy)
+    (h : (Fin 2 → F × F × F × F) → ℝ) :
     ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) =
-      ∑ u, domDepMarginal π₀ π₁ i u * h u := by
+      ∑ u, domDepMarginal π i u * h u := by
   classical
   let V (p : (Fin 2 → F × F) × (Fin 2 → F × F)) : Fin 6 → Fin 2 → F × F × F × F :=
     domDepView (input s) fun e => ((p.1 e).1, (p.1 e).2, (p.2 e).1, (p.2 e).2)
@@ -516,14 +511,11 @@ theorem domDepViewLaw_marginal {S : Type*} (input : S → Fin 2 → F × F)
   · refine sum_congr rfl fun xy _ => ?_
     simp only [hreal, hinv, ↓reduceIte, mul_assoc, ← mul_sum, hinner, H]
     rw [mul_left_comm]
-  · trans ∑ xy, (if i.val % 2 = 0 then π₀ xy else π₁ xy) * H xy
-    · split_ifs with heven
-      · exact h₀ H
-      · exact h₁ H
-    · simp only [domDepMarginal, sum_mul]
-      rw [sum_comm]
-      refine sum_congr rfl fun xy _ => ?_
-      rw [sum_congr rfl fun u _ => mul_assoc _ _ _, ← mul_sum, sum_marginal_mul (shape xy) h]
+  · rw [hπ H]
+    simp only [domDepMarginal, sum_mul]
+    rw [sum_comm]
+    refine sum_congr rfl fun xy _ => ?_
+    rw [sum_congr rfl fun u _ => mul_assoc _ _ _, ← mul_sum, sum_marginal_mul (shape xy) h]
 
 /-- **DOM-dependent multiplier traces are pairwise close for aligned input sharings.** A trace
 records two consecutive evaluations of the optimized DOM-dependent multiplier over the finite
@@ -533,9 +525,9 @@ drawn independently and uniformly. Whenever the domain-0 share marginal `(x₀, 
 domain-1 share marginal `(x - x₀, y - y₀)` (`π₁`) are each independent of `s`—covering both
 mutually independent sharings and same-domain-aligned dependent sharings such as `y₀ = x₀` or
 `yᵢ = L xᵢ`—and every leakage vector of component `i` at a view `u` with positive marginal weight
-is within `A i` of its `domDepMarginal π₀ π₁ i`-mean, `N` traces with Gaussian noise of variance
-`v ≥ σsq > 0` are `(N c + log (1 / δ), δ)`-pairwise close with `c = componentCost 5 A σsq`.
-Leakage at views with zero marginal weight is unconstrained. -/
+is within `A i` of its `domDepMarginal (if i.val % 2 = 0 then π₀ else π₁) i`-mean, `N` traces
+with Gaussian noise of variance `v ≥ σsq > 0` are `(N c + log (1 / δ), δ)`-pairwise close with
+`c = componentCost 5 A σsq`. Leakage at views with zero marginal weight is unconstrained. -/
 theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
     (input : S → Fin 2 → F × F) (μ_in : S → Measure (Fin 2 → F × F))
     [∀ s, IsProbabilityMeasure (μ_in s)] {π₀ π₁ : (Fin 2 → F × F) → ℝ}
@@ -546,14 +538,22 @@ theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
       ∑ xy, π₁ xy * h xy)
     {ℓ : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → Fin d → ℝ} {A : Fin 6 → ℝ}
     (hσ : 0 < σsq) (hv : σsq ≤ v)
-    (hA : ∀ j i u, domDepMarginal π₀ π₁ i u ≠ 0 →
-      ∑ k, (ℓ j i u k - ∑ u', domDepMarginal π₀ π₁ i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (hA : ∀ j i u, domDepMarginal (if i.val % 2 = 0 then π₀ else π₁) i u ≠ 0 →
+      ∑ k, (ℓ j i u k -
+        ∑ u', domDepMarginal (if i.val % 2 = 0 then π₀ else π₁) i u' * ℓ j i u' k) ^ 2 ≤
+      A i ^ 2)
     (hδ : 0 < δ) :
     Cslib.Privacy.PairwiseClose (fun s => Measure.pi fun j =>
         gaussianMixture (domDepViewLaw input μ_in s) (fun x => ∑ i, ℓ j i (x i)) v)
       (N * componentCost 5 A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
   classical
-  let π := domDepMarginal π₀ π₁
+  let π (i : Fin 6) := domDepMarginal (if i.val % 2 = 0 then π₀ else π₁) i
+  have hmarg (s : S) (i : Fin 6) (h : (Fin 2 → F × F × F × F) → ℝ) :
+      ∑ x, (domDepViewLaw input μ_in s).real {x} * h (x i) = ∑ u, π i u * h u :=
+    domDepViewLaw_marginal input μ_in s i (fun f => by
+      split_ifs
+      · exact h₀ s f
+      · exact h₁ s f) h
   let ℓ' : Fin N → Fin 6 → (Fin 2 → F × F × F × F) → Fin d → ℝ := fun j i u =>
     if π i u ≠ 0 then ℓ j i u else fun k => ∑ u', π i u' * ℓ j i u' k
   have hmix (s : S) (j : Fin N) :
@@ -564,8 +564,7 @@ theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
     by_cases hx : domDepViewLaw input μ_in s {x} = 0
     · simp [hx]
     have hpos (i : Fin 6) : π i (x i) ≠ 0 := by
-      have hm := domDepViewLaw_marginal input μ_in s (h₀ s) (h₁ s) i
-        (fun u => if u = x i then 1 else 0)
+      have hm := hmarg s i (fun u => if u = x i then 1 else 0)
       simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true] at hm
       have hgt : 0 < (domDepViewLaw input μ_in s).real {x} :=
         ENNReal.toReal_pos hx (measure_ne_top _ _)
@@ -574,14 +573,12 @@ theorem pairwiseClose_pi_gaussianMixture_domDep {S : Type*}
         simpa using single_le_sum
           (f := fun y => if y i = x i then (domDepViewLaw input μ_in s).real {y} else 0)
           (fun y _ => by split_ifs <;> [exact measureReal_nonneg; exact le_rfl]) (mem_univ x)
-      change domDepMarginal π₀ π₁ i (x i) ≠ 0
       linarith
     simp only [ℓ', hpos, ne_eq, not_false_eq_true, ↓reduceIte]
   simp only [hmix]
   have : ∀ s, IsProbabilityMeasure (domDepViewLaw input μ_in s) := fun _ => inferInstance
   exact pairwiseClose_pi_gaussianMixture_components (U := fun _ => Fin 2 → F × F × F × F)
-    (domDepViewLaw input μ_in) π (fun s => domDepViewLaw_marginal input μ_in s (h₀ s) (h₁ s))
-    hσ hv
+    (domDepViewLaw input μ_in) π hmarg hσ hv
     (fun j i u => by
       have hmean (k : Fin d) : ∑ u', π i u' * ℓ' j i u' k = ∑ u', π i u' * ℓ j i u' k :=
         sum_congr rfl fun u' _ => by
@@ -718,7 +715,7 @@ private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
   let π_in : (Fin 2 → F × F) → ℝ := fun xy =>
     (Fintype.card (Fin 2 → F) : ℝ)⁻¹ *
       ∑ r : Fin 2 → F, if (fun e => (r e, L (r e))) = xy then 1 else 0
-  have hprob : ∀ x : Fin 2 → F, IsProbabilityMeasure (μ_in x) := fun _ => by
+  have : IsProbabilityMeasure (μ_in 0) := by
     constructor
     simp only [μ_in, FunLike.coe_sum, Finset.sum_apply, smul_apply, measure_univ, smul_eq_mul,
       mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
@@ -745,22 +742,25 @@ private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
     rw [← eSub.sum_comp]
     refine congrArg _ (sum_congr rfl fun r _ => congrArg h <| funext fun k => ?_)
     simp [eSub, map_sub]
-  refine @pairwiseClose_pi_gaussianMixture_domDep F _ _ _ _ N 1 1 v δ (Fin 2 → F)
-    (fun x e => (x e, L (x e))) μ_in hprob π_in π_in h₀ h₁
-    (fun j i u _ => ℓ j i u) (fun _ => 1) one_pos hv (fun j i u _ => ?_) hδ
-  have hπ0 (u' : Fin 2 → F × F × F × F) : 0 ≤ domDepMarginal π_in π_in i u' := by
+  refine pairwiseClose_pi_gaussianMixture_domDep (fun (x : Fin 2 → F) e => (x e, L (x e)))
+    μ_in h₀ h₁ (ℓ := fun j i u _ => ℓ j i u) (A := fun _ => 1) one_pos hv
+    (fun j i u _ => ?_) hδ
+  simp only [ite_self]
+  have hπ0 (u' : Fin 2 → F × F × F × F) : 0 ≤ domDepMarginal π_in i u' := by
     unfold domDepMarginal
-    refine sum_nonneg fun xy _ => mul_nonneg (by split_ifs <;> positivity)
+    refine sum_nonneg fun xy _ => mul_nonneg (by positivity)
       (mul_nonneg (by positivity) (sum_nonneg fun z _ => by split_ifs <;> norm_num))
-  have hπ1 : ∑ u', domDepMarginal π_in π_in i u' = 1 := by
-    have := hprob 0
-    have hm := domDepViewLaw_marginal (fun x e => (x e, L (x e))) μ_in 0 (h₀ 0) (h₁ 0) i
-      fun _ => 1
+  have hπ1 : ∑ u', domDepMarginal π_in i u' = 1 := by
+    have hm := domDepViewLaw_marginal (fun x e => (x e, L (x e))) μ_in 0 i
+      (fun f => by
+        split_ifs
+        · exact h₀ 0 f
+        · exact h₁ 0 f) fun _ => 1
     simp only [mul_one] at hm
     rw [← hm, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-  have h0 : 0 ≤ ∑ u', domDepMarginal π_in π_in i u' * ℓ j i u' :=
+  have h0 : 0 ≤ ∑ u', domDepMarginal π_in i u' * ℓ j i u' :=
     sum_nonneg fun u' _ => mul_nonneg (hπ0 u') (hℓ j i u').1
-  have h1 : ∑ u', domDepMarginal π_in π_in i u' * ℓ j i u' ≤ 1 :=
+  have h1 : ∑ u', domDepMarginal π_in i u' * ℓ j i u' ≤ 1 :=
     (sum_le_sum fun u' _ => mul_le_of_le_one_right (hπ0 u') (hℓ j i u').2).trans_eq hπ1
   simp only [Fin.sum_univ_one]
   nlinarith [hℓ j i u]
