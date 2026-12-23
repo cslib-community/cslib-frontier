@@ -52,7 +52,8 @@ open CartierRow
 
 /-- The packed entry at any bit base fits `budget`: both address widths, the basis size `a`,
 the caller's bit frame, the native guess count, the scratch reservation and the clock of the
-entry procedure with clock `T_entry` and workspaces `sd`, `se` and `U_c`. -/
+entry procedure with clock `T_entry` and workspaces `sd`, `se` and `U_c`. The clock allows
+three more steps for the caller's call into the entry procedure. -/
 @[expose] def DiagonalEntryRoom {p : ℕ} [Fact p.Prime]
     {F_e : Type*} [Field F_e] [Finite F_e] [CharP F_e p]
     [Algebra (ZMod p) F_e] {n sz h a H u S b_e : ℕ}
@@ -71,7 +72,7 @@ entry procedure with clock `T_entry` and workspaces `sd`, `se` and `U_c`. -/
     let nGuess := ((addr.layout axis b_e (Nat.clog 2 p)).nativePins fixed
       torusReadOrDraw).length
     let res := entryReservation nGuess (sd nGuess) (U_c nGuess) (se (U_c nGuess))
-    let entryT := 17 * bitLen + 14 + (14 * nGuess + 17 + (3 + T_entry nGuess))
+    let entryT := cartierEntryClock (fun m => 3 + T_entry m) bitLen nGuess
     I_e ≤ budget ∧ M_e ≤ budget ∧ a ≤ budget ∧ bitLen ≤ budget ∧ nGuess ≤ budget ∧
       res ≤ budget ∧ entryT ≤ budget
 
@@ -101,17 +102,25 @@ entry procedure with clock `T_entry` and workspaces `sd`, `se` and `U_c`. -/
     Nat.clog 2 p ≤ columnPrimeBits M →
     a ≤ columnGridWidth M →
     p ^ u ≤ 2 ^ V_col →
-    b_e ≤ K_col + V_col + Nat.clog 2 (S + 1) →
     W_e ≤ K_col + V_col + Nat.clog 2 (S + 1) →
     (Circuit.encCode (ArithOp.encoding Turing.MultiTapeTM.encNat) circuit).length ≤
       graphTorusCodeBound F_e p u S n s h b_e →
     DiagonalEntryRoom T_entry sd se U_c W_e I_e M_e limit B_e axes V_e seed circuit
 
 private theorem clog_two_le_add_of_le_mul_pow {x c k : ℕ} (hx : x ≤ c * 2 ^ k) :
-    Nat.clog 2 x ≤ c + k := by
-  apply (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-  rw [pow_add]
-  exact hx.trans (Nat.mul_le_mul_right (2 ^ k) (Nat.lt_two_pow_self (n := c)).le)
+    Nat.clog 2 x ≤ c + k :=
+  (Nat.clog_mono_right 2 hx).trans <| (Nat.clog_mul_le 2 c _).trans <|
+    Nat.add_le_add (Nat.clog_le_self 2 c) (Nat.clog_pow 2 k Nat.one_lt_two).le
+
+/-- A basis of `E` over `ZMod p` gives `Nat.card E = p ^ b`, and `2 ≤ p`, so the basis has at
+most `Nat.clog 2 (Nat.card E)` vectors. -/
+private theorem le_clog_card_of_basis {p b : ℕ} [Fact p.Prime] {E : Type*} [AddCommGroup E]
+    [Module (ZMod p) E] (V : Module.Basis (Fin b) (ZMod p) E) : b ≤ Nat.clog 2 (Nat.card E) := by
+  have hcard : Nat.card E = p ^ b := by
+    rw [Nat.card_congr V.equivFun.toEquiv, Nat.card_fun, Nat.card_zmod, Nat.card_fin]
+  refine (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp <|
+    (Nat.pow_le_pow_left (Fact.out : p.Prime).two_le b).trans ?_
+  exact hcard.symm.le.trans (Nat.le_pow_clog Nat.one_lt_two _)
 
 /-! The budget polynomials at `M = s + n + wc`, one for each width the entry depends on. -/
 
@@ -126,29 +135,18 @@ private def valueBound (M : ℕ) : ℕ :=
 private def basisBound (M : ℕ) : ℕ := (1 + columnGridWidth M) + valueBound M + (degreeBound M + 1)
 
 private def codeBound (M : ℕ) : ℕ :=
-  let h := columnParameterBudget M
-  let b := basisBound M
-  let m := 2 * M
-  let A := 2 + m + M * ((M + 1) * (2 * m + 3 * M * (M + 1) ^ 2)) + (3 * h + 12)
-  let T := 6 + h * (A + 1) + (2 * valueBound M + 2) + (h + 1) * (4 * b + 4)
-  let G := T * (b * (1 + 4 * b ^ 2))
-  let X := ((h + 1) * (b + 1) + 1) * b + G + 1
-  let P := columnPrimeBits M + 2
-  2 * (G * (2 * (2 * P + 1 + 2 * (2 * X + 1)) + 1)) + 1 + b * (2 * X + 1)
+  torusCodeLayout M M (columnParameterBudget M) (basisBound M) (basisBound M)
+    (2 * valueBound M + 2) (columnPrimeBits M) id
 
 private def boxBound (M : ℕ) : ℕ :=
   13 * ((degreeBound M + 4) + (basisBound M + indexBound M) + 1) + 6
 
 private def bitBound (M : ℕ) : ℕ :=
-  2 * columnGridWidth M + (columnParameterBudget M + 1) * (2 * indexBound M + M)
+  TorusEntryInput.span (columnParameterBudget M + 1) (indexBound M) M (columnGridWidth M)
 
 private def guessBound (M : ℕ) : ℕ :=
-  let h := columnParameterBudget M
-  let a := columnGridWidth M
-  let C := basisBound M * (2 * columnPrimeBits M + 1)
-  let A := (h + 1) * (2 * (boxBound M + 4 * indexBound M + 2 * M + C + 1) + 1)
-  11 + 3 * columnPrimeBits M + 2 * basisBound M + 2 * A + 2 * C + 4 * (a * (2 * C + 1)) +
-    4 * a + 2 * codeBound M
+  publicTorusEntryBound (columnParameterBudget M + 1) (columnGridWidth M) (columnGridWidth M)
+    (columnPrimeBits M) (basisBound M) (basisBound M) (boxBound M) (indexBound M) M (codeBound M)
 
 /-- The address widths, the exponent bound and the basis widths at a seed are bounded by
 the budget polynomials. -/
@@ -207,8 +205,7 @@ private theorem graphTorusCodeBound_le {F : Type*} [Field F] {p : ℕ} [Fact p.P
       (Nat.mul_le_mul_left 2 ((Nat.log2_lt h0).mpr ((Nat.sub_lt
         (pow_pos (Fact.out : p.Prime).pos u) (by decide)).trans_le hpow)).le).trans
         (Nat.le_add_right ..)
-  dsimp only [graphTorusCodeBound, codeBound]
-  have h2n : n * 2 ≤ 2 * M := (Nat.mul_comm ..).trans_le (Nat.mul_le_mul_left _ hnM)
+  dsimp only [graphTorusCodeBound, codeBound, torusCodeLayout, id_eq]
   -- The code budget replaces each logarithmic address width by its argument.
   gcongr <;> apply (Nat.clog_le_self 2 _).trans <;> gcongr
 
@@ -250,11 +247,11 @@ theorem exists_cartier_poly_budget
   let cost (M : ℕ) := c * (guessBound M + 1) ^ d
   refine ⟨fun M => indexBound M + M + columnGridWidth M + 18 * bitBound M +
     15 * guessBound M + cost M + 34, ?_, ?_⟩
-  · simp only [cost, guessBound, bitBound, boxBound, codeBound, basisBound, valueBound,
-      indexBound, degreeBound]
+  · simp only [cost, guessBound, publicTorusEntryBound, bitBound, TorusEntryInput.span, boxBound,
+      codeBound, torusCodeLayout, id_eq, basisBound, valueBound, indexBound, degreeBound]
     fun_prop
   intro n s wc limit hlimit p _ R h a u S b_e F_e _ _ _ _ B_e axes V_e seed circuit
-    M D colL H I_e M_e W_e K_col V_col hL hS hp ha hu hb hW hCode
+    M D colL H I_e M_e W_e K_col V_col hL hS hp ha hu hW hCode
     bitBase bitLen addr axis fixed nGuess res entryT
   replace hlimit : indexBound M + M + columnGridWidth M + 18 * bitBound M +
     15 * guessBound M + cost M + 34 ≤ limit := hlimit
@@ -270,11 +267,11 @@ theorem exists_cartier_poly_budget
   replace hIe_le : I_e ≤ indexBound M := hIe_le
   replace hMe_le : M_e ≤ M := hMe_le
   have hpow : p ^ u ≤ 2 ^ valueBound M := hu.trans (Nat.pow_le_pow_right (by decide) hV_le)
-  have hb_le := hb.trans hwidth
   have hWe_le := hW.trans hwidth
+  have hb_le : b_e ≤ basisBound M := (le_clog_card_of_basis V_e).trans hWe_le
   have hClogA : Nat.clog 2 a ≤ columnGridWidth M := (Nat.clog_le_self 2 _).trans ha
   have hBit_le : bitLen ≤ bitBound M := by
-    dsimp only [bitLen, TorusEntryInput.span, bitBound]
+    dsimp only [bitLen, bitBound, TorusEntryInput.span]
     gcongr
   have hBox := box_le (H := H) (colL := colL)
     (N := Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) hpow hS_le
@@ -291,12 +288,12 @@ theorem exists_cartier_poly_budget
         (length_entryCoordinateOfIndices_le (p ^ u) S
           (Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) H colL seed seed
           (fun _ => 0) l (Nat.zero_le _)).trans hBox)).trans ?_
-    dsimp only [guessBound]
+    dsimp only [guessBound, publicTorusEntryBound]
     gcongr
   have hClock : max (T_entry nGuess) res ≤ cost M :=
     (hcd nGuess).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hNG_le) d))
   obtain ⟨hTime, hRes⟩ := max_le_iff.mp hClock
-  dsimp only [entryT]
+  dsimp only [entryT, cartierEntryClock]
   omega
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

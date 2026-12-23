@@ -26,19 +26,25 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 open Cslib.ForMathlib.FiniteField.Laurent
 open CartierRow
 
+/-- Encoded size of the projected torus circuit as a function of its numeric parameters: the
+input order `n`, the circuit size `s`, the parameter count `h`, the basis size `b`, the field
+word width `W`, the size `pow` of the power circuit and the prime width `P`. The function
+`width` gives the word width of the constant table. -/
+@[expose] def torusCodeLayout (n s h b W pow P : ℕ) (width : ℕ → ℕ) : ℕ :=
+  let m := n * 2
+  let A := 2 + m + n * ((s + 1) * (2 * m + 3 * n * (s + 1) ^ 2)) + (3 * h + 12)
+  let T := 6 + h * (A + 1) + pow + (h + 1) * (4 * W + 4)
+  let G := T * (b * (1 + 4 * b ^ 2))
+  let X := width (((h + 1) * (W + 1) + 1) * b + G + 1)
+  2 * (G * (2 * (2 * (P + 2) + 1 + 2 * (2 * X + 1)) + 1)) + 1 + b * (2 * X + 1)
+
 /-- Encoded size bound for the projected torus circuit, including its outputs. -/
 @[expose] noncomputable def graphTorusCodeBound (k : Type*) [Field k]
     (p : ℕ) [Fact p.Prime] [CharP k p]
     (u S n s h b : ℕ) : ℕ :=
   let E := EvaluationField k p ((p ^ u - 1) * S)
-  let W := Nat.clog 2 (Nat.card E)
-  let m := n * 2
-  let A := 2 + m + n * ((s + 1) * (2 * m + 3 * n * (s + 1) ^ 2)) + (3 * h + 12)
-  let T := 6 + h * (A + 1) + (binaryPowerCircuit (1 : E) (p ^ u - 1)).size + (h + 1) * (4 * W + 4)
-  let G := T * (b * (1 + 4 * b ^ 2))
-  let X := Nat.clog 2 (((h + 1) * (W + 1) + 1) * b + G + 1)
-  let P := Nat.clog 2 p + 2
-  2 * (G * (2 * (2 * P + 1 + 2 * (2 * X + 1)) + 1)) + 1 + b * (2 * X + 1)
+  torusCodeLayout n s h b (Nat.clog 2 (Nat.card E)) (binaryPowerCircuit (1 : E) (p ^ u - 1)).size
+    (Nat.clog 2 p) (Nat.clog 2)
 
 namespace NativeBoundary
 
@@ -89,7 +95,7 @@ theorem exists_diagonal_entry_code {F : Type} [Field F] [Finite F]
   simp only [hcard] at hM
   refine ⟨axes, b, V', code, hV, hb, (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hC,
     hcode.trans ?_, hc⟩
-  dsimp [graphTorusCodeBound]
+  dsimp [graphTorusCodeBound, torusCodeLayout]
   gcongr
 
 end NativeBoundary
