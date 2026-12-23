@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.ConsumerIngress
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 public import CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 public import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
@@ -19,14 +18,19 @@ import Mathlib.Tactic.FinCases
 
 The native verifier reserves a rectangle of processor words. Its first rows hold the packed
 checker words of a Boolean circuit's checker graph, and the remaining rows hold the private
-processor's chunks. This file assembles the wiring diagram that the linker installs over the
-whole rectangle.
+processor's chunks. This file assembles the canonical wiring diagram over the whole rectangle.
+It is determined by the circuit `C` and the rectangle's layout alone.
 
-The diagram has two kinds of links. The internal links are the pairs emitted by the native pair
-sweep, in the checker rows. The stream links join the exterior copy port of each reserved output
-to one payload slot of a private chunk. The checker's exterior ports are never endpoints of an
-internal link, so the two families do not collide, and the whole wiring is one injective
-endpoint map.
+The diagram has two kinds of links. The internal links are the pairs that the native pair sweep
+matches on the canonical consumer rows of `C`: main's
+`Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.circuitConsumerMemory`, with zero outside the
+rows. The stream links join the exterior copy port of each reserved output to one payload slot
+of a private chunk. The checker's exterior ports are never endpoints of an internal link, so the
+two families do not collide, and the whole wiring is one injective endpoint map.
+
+Nothing here is about a particular run of the verifier. A caller that relates the diagram to an
+actual run must show that the run's consumer table is the canonical one, for example from the
+normalized circuit source.
 
 The free slots are what the verifier must control. A third port of a checker vertex is free
 exactly when it is the terminal port of an original wire after the fan-out sweep, and such a
@@ -37,7 +41,7 @@ terminal port is never linked.
 * `Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.checkerCircuitBase`: the base of the circuit
   source rows.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.writtenCheckerDiagram`: the internal links over the
-  checker rows, with the checker words as literals.
+  checker rows, from the canonical consumer rows, with the checker words as literals.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.checkerBoundary`: the exterior input and output ports of
   the checker graph.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.rectangleDiagram`: the internal links followed by the
@@ -131,30 +135,24 @@ end Links
 
 variable {a o : ℕ} (C : Circuit signature a o) (checker processor : Desc)
 
-/-- The consumer memory after the ingress of the circuit's source rows. The native pair sweep
-runs on it. -/
-def consumersAfterRows (N : NativeLayout) (description : ℕ → ℕ) : ℕ → ℕ :=
-  (ConsumerIngress.afterRows (C.size + o)
-    (ConsumerIngress.initial N.rows N.consumers a (C.size + o) description)).mem
-
 /-- The literal bit at row `s.1` and offset `s.2` of the checker words, with the exterior and
 linker positions blank. -/
 def checkerLiteral (n : ℕ) (s : ℕ × ℕ) : Bool :=
   ((((checkerWords checker n (checkerRecords C)).map
     (List.map (Sum.elim id fun _ => false)))[s.1]?).bind fun word => word[s.2]?).getD false
 
-/-- The internal links of the checker rows: the pairs of the native pair sweep on the consumer
-memory, with the checker words as literals. -/
+/-- The internal links of the checker rows: the pairs of the native pair sweep on the canonical
+consumer rows of `C` (`circuitConsumerMemory`, zero elsewhere), with the checker words as
+literals. The diagram depends only on `C` and the layout. -/
 def writtenCheckerDiagram (src n : ℕ) (hn : 24 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (description : ℕ → ℕ) :
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) :
     LinkerWords.Diagram (checkerWordCount C n) n
       (2 * (consumerLayout C
         (nativeLayout C (checkerCircuitBase checker processor src n)).consumers).count) :=
   let N := nativeLayout C (checkerCircuitBase checker processor src n)
   let G := consumerLayout C N.consumers
-  let after := consumersAfterRows C N description
-  LinkerWords.packedDiagram G (circuitConsumerMemory C G (consumerOrder C) after)
-    (circuitConsumerMemory_valid C G (consumerOrder C) after le_rfl) checker n hn hh
+  LinkerWords.packedDiagram G (circuitConsumerMemory C G (consumerOrder C) fun _ => 0)
+    (circuitConsumerMemory_valid C G (consumerOrder C) (fun _ => 0) le_rfl) checker n hn hh
     fun s => checkerLiteral C checker n (s.1.val, s.2.val)
 
 /-- The exterior ports of the checker graph: port `0` of each input vertex and port `1` of each
@@ -207,10 +205,9 @@ private theorem pairWords_ne_boundary (base : ℕ) (rest : ℕ → ℕ)
 
 /-- No exterior port is an endpoint of an internal link. -/
 theorem checkerBoundary_not_linked (src n : ℕ) (hn : 24 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (description : ℕ → ℕ)
-    (q : Fin a ⊕ Fin o) :
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (q : Fin a ⊕ Fin o) :
     checkerBoundary C checker n hn hh q ∉
-      Set.range (writtenCheckerDiagram C checker processor src n hn hh description).endpoint := by
+      Set.range (writtenCheckerDiagram C checker processor src n hn hh).endpoint := by
   rintro ⟨u, hu⟩
   unfold writtenCheckerDiagram checkerBoundary at hu
   dsimp only [LinkerWords.packedDiagram, matchedPackedPorts, Function.Embedding.trans_apply] at hu
@@ -269,13 +266,12 @@ def rectangleDiagram (src n R count : ℕ) (hn : 4096 ≤ n)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
     (hp : 16 * (eDesc processor).length + 64 ≤ n)
     (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
     (hcap : checkerWordCount C n + count ≤ R) :
     LinkerWords.Diagram R n (2 * (consumerLayout C
       (nativeLayout C (checkerCircuitBase checker processor src n)).consumers).count +
         count * (n / 8)) where
   endpoint := appendEndpoints
-    ((writtenCheckerDiagram C checker processor src n (by omega) hh description).endpoint.trans
+    ((writtenCheckerDiagram C checker processor src n (by omega) hh).endpoint.trans
       (liftSlots ((Nat.le_add_right ..).trans hcap)))
     (streamEndpoints C checker processor n count R hn hh hp pins hpin hcap) (
     -- An internal link stays in the checker rows and avoids the exterior ports. A stream link
@@ -283,28 +279,28 @@ def rectangleDiagram (src n R count : ℕ) (hn : 4096 ≤ n)
     fun x y he => by
       obtain ⟨i, j⟩ := y
       fin_cases j
-      · refine checkerBoundary_not_linked C checker processor src n (by omega) hh description
-          (.inr (pins i)) ⟨x, (liftSlots ((Nat.le_add_right ..).trans hcap)).injective ?_⟩
+      · refine checkerBoundary_not_linked C checker processor src n (by omega) hh (.inr (pins i))
+          ⟨x, (liftSlots ((Nat.le_add_right ..).trans hcap)).injective ?_⟩
         exact he.trans (Prod.ext (Fin.ext rfl) (Fin.ext rfl))
       · have hb := (finalStreamLink_bounds C checker processor n count hn hh hp pins i).2.1
-        have hrow := ((writtenCheckerDiagram C checker processor src n (by omega) hh
-          description).endpoint x).1.isLt
-        have hpos : ((writtenCheckerDiagram C checker processor src n (by omega) hh
-            description).endpoint x).1.val =
+        have hrow := ((writtenCheckerDiagram C checker processor src n (by omega) hh).endpoint
+          x).1.isLt
+        have hpos : ((writtenCheckerDiagram C checker processor src n (by omega) hh).endpoint
+            x).1.val =
             (finalStreamLink C checker processor n count (by omega) hh pins i).privateProcessor :=
           congrArg (fun s : LinkerWords.Slot R n => s.1.val) he
         omega)
   literal := rectangleLiteral C checker processor (checkerWordCount C n)
 
-/-- The terminal port of every original wire after the fan-out sweep, in the full rectangle. -/
+/-- The terminal port of every original wire after the fan-out sweep on the canonical consumer
+rows of `C`, in the full rectangle. -/
 def rectangleTerminalPorts (src n R : ℕ) (hn : 24 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (description : ℕ → ℕ)
-    (hR : checkerWordCount C n ≤ R) :
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (hR : checkerWordCount C n ≤ R) :
     Fin (a + C.size + o) ↪ LinkerWords.Slot R n :=
   let N := nativeLayout C (checkerCircuitBase checker processor src n)
   let G := consumerLayout C N.consumers
-  (packedTerminalFanoutPorts G (circuitConsumerMemory C G (consumerOrder C)
-    (consumersAfterRows C N description)) checker n hn hh).trans (liftSlots hR)
+  (packedTerminalFanoutPorts G (circuitConsumerMemory C G (consumerOrder C) fun _ => 0) checker n
+    hn hh).trans (liftSlots hR)
 
 /-- The third port of checker vertex `v`, in the full rectangle. -/
 def rectangleThirdPort (n R : ℕ) (hn : 24 ≤ n)
@@ -318,20 +314,18 @@ theorem rectangleDiagram_unmatched_third_iff (src n R count : ℕ) (hn : 4096 �
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
     (hp : 16 * (eDesc processor).length + 64 ≤ n)
     (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : checkerWordCount C n + count ≤ R)
-    (v : Fin (checkerVertexCount C)) :
+    (hcap : checkerWordCount C n + count ≤ R) (v : Fin (checkerVertexCount C)) :
     let hR := (Nat.le_add_right ..).trans hcap
     rectangleThirdPort C checker n R (by omega) hh hR v ∉
         Set.range (rectangleDiagram C checker processor src n R count hn hh hp pins hpin
-          description hcap).endpoint ↔
-      ∃ w, rectangleTerminalPorts C checker processor src n R (by omega) hh description hR w =
+          hcap).endpoint ↔
+      ∃ w, rectangleTerminalPorts C checker processor src n R (by omega) hh hR w =
         rectangleThirdPort C checker n R (by omega) hh hR v := by
   intro hR
   let N := nativeLayout C (checkerCircuitBase checker processor src n)
   let G := consumerLayout C N.consumers
-  let left := (writtenCheckerDiagram C checker processor src n (by omega) hh
-    description).endpoint.trans (liftSlots hR)
+  let left := (writtenCheckerDiagram C checker processor src n (by omega) hh).endpoint.trans
+    (liftSlots hR)
   let right := streamEndpoints C checker processor n count R hn hh hp pins hpin hcap
   let place := packedIncidenceSlot checker n (G.wireCount + G.count) (by omega) hh
   have hright : liftSlots hR (place (v, 2)) ∉ Set.range right := by
@@ -344,16 +338,15 @@ theorem rectangleDiagram_unmatched_third_iff (src n R count : ℕ) (hn : 4096 �
       exact (place (v, 2)).1.isLt.not_ge
         (congrArg (fun s : LinkerWords.Slot R n => s.1.val) hj ▸ hb)
   have hsplit : liftSlots hR (place (v, 2)) ∈ Set.range (rectangleDiagram C checker processor
-      src n R count hn hh hp pins hpin description hcap).endpoint ↔
+      src n R count hn hh hp pins hpin hcap).endpoint ↔
       liftSlots hR (place (v, 2)) ∈ Set.range left ∨
         liftSlots hR (place (v, 2)) ∈ Set.range right := by
     dsimp only [rectangleDiagram]
     rw [range_appendEndpoints, Set.mem_union]
   change liftSlots hR (place (v, 2)) ∉ _ ↔ ∃ w, _ = liftSlots hR (place (v, 2))
   rw [hsplit, or_iff_left hright]
-  let m := circuitConsumerMemory C G (consumerOrder C) (consumersAfterRows C N description)
-  let table := circuitConsumerMemory_valid C G (consumerOrder C) (consumersAfterRows C N
-    description) le_rfl
+  let m := circuitConsumerMemory C G (consumerOrder C) fun _ => 0
+  let table := circuitConsumerMemory_valid C G (consumerOrder C) (fun _ => 0) le_rfl
   let E := matchedPackedPorts G m table checker n (by omega) hh
   let e := LinkerWords.endpointOrder G.count
   have hleft : liftSlots hR (place (v, 2)) ∈ Set.range left ↔ place (v, 2) ∈ Set.range E :=
@@ -367,23 +360,21 @@ theorem rectangleTerminalPorts_not_linked (src n R count : ℕ) (hn : 4096 ≤ n
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
     (hp : 16 * (eDesc processor).length + 64 ≤ n)
     (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : checkerWordCount C n + count ≤ R)
-    (w : Fin (a + C.size + o)) :
-    rectangleTerminalPorts C checker processor src n R (by omega) hh description
+    (hcap : checkerWordCount C n + count ≤ R) (w : Fin (a + C.size + o)) :
+    rectangleTerminalPorts C checker processor src n R (by omega) hh
         ((Nat.le_add_right ..).trans hcap) w ∉
       Set.range (rectangleDiagram C checker processor src n R count hn hh hp pins hpin
-        description hcap).endpoint := by
+        hcap).endpoint := by
   let hR := (Nat.le_add_right ..).trans hcap
   let N := nativeLayout C (checkerCircuitBase checker processor src n)
   let G := consumerLayout C N.consumers
-  let m := circuitConsumerMemory C G (consumerOrder C) (consumersAfterRows C N description)
+  let m := circuitConsumerMemory C G (consumerOrder C) fun _ => 0
   obtain ⟨v, hv⟩ := packedTerminalFanoutPorts_third G m checker n (by omega) hh w
-  have he : rectangleTerminalPorts C checker processor src n R (by omega) hh description hR w =
+  have he : rectangleTerminalPorts C checker processor src n R (by omega) hh hR w =
       rectangleThirdPort C checker n R (by omega) hh hR v :=
     congrArg (liftSlots hR) hv
   exact he ▸ (rectangleDiagram_unmatched_third_iff C checker processor src n R count hn hh hp
-    pins hpin description hcap v).mpr ⟨w, he⟩
+    pins hpin hcap v).mpr ⟨w, he⟩
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
