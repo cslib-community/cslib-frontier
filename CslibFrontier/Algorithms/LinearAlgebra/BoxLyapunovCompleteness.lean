@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
-import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Completeness of box certificates under subdivision
@@ -47,6 +46,8 @@ possible, which the statement does not express. Nothing is computed.
 
 ## Main results
 
+* `Cslib.ForMathlib.ParametricLoop.exists_isLyapunov_of_isHurwitz`: the certificate conditions can
+  be met at one stable gain vector.
 * `Cslib.ForMathlib.ParametricLoop.exists_rat_isLyapunov_of_isCompact`: one radius for a compact set
   of stable gain vectors.
 * `Cslib.ForMathlib.ParametricLoop.IsLyapunov.isExponentiallyStable`: the closed loop is
@@ -71,19 +72,21 @@ namespace Cslib.ForMathlib.ParametricLoop
 variable {n m : Type*} [Fintype n] [Fintype m] [DecidableEq n] [DecidableEq m]
   {L : ParametricLoop n m} {h : m → ℝ}
 
-/-- At one stable gain, the Lyapunov matrix of the closed loop and a large multiplier satisfy the
-strict inequality for the range that consists of that gain. -/
-private theorem exists_decayForm_neg (hu : IsUnit (1 - diagonal h * L.signal.D))
+/-- **At one stable gain vector the certificate conditions can be met**, for the range that consists
+of that vector: with the Lyapunov matrix of the closed loop, `l = 0` and one large multiplier. -/
+theorem exists_isLyapunov_of_isHurwitz (hu : IsUnit (1 - diagonal h * L.signal.D))
     (hA : IsHurwitz (L.closedLoop h hu).A) :
-    ∃ P : Matrix n n ℝ, P.PosDef ∧ ∃ τ : ℝ, 0 ≤ τ ∧ ∀ x w, x ≠ 0 ∨ w ≠ 0 →
-      L.decayForm h h P 0 (fun _ => τ) x w < 0 := by
+    ∃ (P : Matrix n n ℝ) (τ : ℝ), 0 ≤ τ ∧ L.IsLyapunov h h P 0 fun _ => τ := by
   obtain ⟨P, ⟨hP, hlyap⟩, -⟩ := hA.existsUnique_posDef_lyapunov_eq PosDef.one
   have hdet := (Matrix.isUnit_iff_isUnit_det _).1 hu
   set N := (1 - diagonal h * L.signal.D)⁻¹ with hN
   set Acl := (L.closedLoop h hu).A with hAcl
   -- `P x` paired with the input matrix of the defect `u = w - h z`
   obtain ⟨K, hK, hKle⟩ := (Pᵀ * (L.B * N)).exists_pos_forall_div_le_norm
-  refine ⟨P, hP, 2 * K ^ 2 + 1, by positivity, fun x w hxw => ?_⟩
+  have hPt : Pᵀ = P := (conjTranspose_eq_transpose_of_trivial P).symm.trans hP.1
+  refine ⟨P, 2 * K ^ 2 + 1, by positivity, hPt, fun _ => by positivity, by simp, fun x hx => ?_,
+    fun x w hxw => ?_⟩
+  · simpa [energyForm, storageBound, dotProduct_comm] using hP.dotProduct_mulVec_pos hx
   set u := w - diagonal h *ᵥ (L.signal.C *ᵥ x + L.signal.D *ᵥ w) with hu'
   have hw : w = N *ᵥ (diagonal h *ᵥ (L.signal.C *ᵥ x)) + N *ᵥ u := by
     have h1 : (1 - diagonal h * L.signal.D) *ᵥ w = diagonal h *ᵥ (L.signal.C *ᵥ x) + u := by
@@ -101,9 +104,6 @@ private theorem exists_decayForm_neg (hu : IsUnit (1 - diagonal h * L.signal.D))
     simp only [Pi.zero_apply, mul_zero, zero_mul, zero_sub, Finset.sum_neg_distrib, dotProduct,
       ← Finset.mul_sum, hu', Pi.sub_apply, mulVec_diagonal]
     ring
-  have hPt : Pᵀ = P := by
-    have := hP.1
-    rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial] at this
   have hq : 2 * (P *ᵥ x ⬝ᵥ Acl *ᵥ x) = -(x ⬝ᵥ x) := by
     have h1 := congrArg (fun M => x ⬝ᵥ M *ᵥ x) hlyap
     simp only [add_mulVec, dotProduct_add, neg_mulVec, one_mulVec, dotProduct_neg,
@@ -135,15 +135,25 @@ private theorem exists_decayForm_neg (hu : IsUnit (1 - diagonal h * L.signal.D))
   simp only [mulVec_zero, add_zero] at hw
   exact hxw.elim (· hx) (· hw)
 
+/-- A function that is homogeneous of degree two and negative on the unit sphere is negative off
+`0`. -/
+private theorem neg_of_forall_sphere {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {f : E → ℝ} (hf : ∀ (c : ℝ) u, f (c • u) = c ^ 2 * f u)
+    (h : ∀ u ∈ Metric.sphere (0 : E) 1, f u < 0) {u : E} (hu : u ≠ 0) : f u < 0 := by
+  have h1 := h (‖u‖⁻¹ • u) (mem_sphere_zero_iff_norm.2 (norm_smul_inv_norm (𝕜 := ℝ) hu))
+  rw [hf] at h1
+  have : 0 < ‖u‖ := norm_pos_iff.2 hu
+  exact (pos_iff_neg_of_mul_neg h1).1 (by positivity)
+
 /-- **Near one stable gain, one rational Lyapunov matrix with one multiplier serves every small
 range.** -/
 private theorem exists_rat_isLyapunov (hu : IsUnit (1 - diagonal h * L.signal.D))
     (hA : IsHurwitz (L.closedLoop h hu).A) :
     ∃ (P : Matrix n n ℚ) (τ : ℚ), ∀ᶠ q : (m → ℝ) × (m → ℝ) in 𝓝 (h, h),
       L.IsLyapunov q.1 q.2 (P.map (↑)) 0 fun _ => (τ : ℝ) := by
-  obtain ⟨P, hP, τ, hτ, hneg⟩ := exists_decayForm_neg hu hA
+  obtain ⟨P, τ, hτ, H⟩ := exists_isLyapunov_of_isHurwitz hu hA
   -- the strict inequalities persist near `P`, `τ` and the point range, on the unit spheres
-  have hopen : ∀ᶠ q : ((Matrix n n ℝ) × ℝ) × ((m → ℝ) × (m → ℝ)) in 𝓝 ((P, τ), (h, h)),
+  have hdecay : ∀ᶠ q : ((Matrix n n ℝ) × ℝ) × ((m → ℝ) × (m → ℝ)) in 𝓝 ((P, τ), (h, h)),
       ∀ y ∈ Metric.sphere (0 : (n → ℝ) × (m → ℝ)) 1,
         L.decayForm q.2.1 q.2.2 q.1.1 0 (fun _ => q.1.2) y.1 y.2 < 0 := by
     refine (isCompact_sphere _ _).eventually_forall_of_forall_eventually fun y hy => ?_
@@ -152,51 +162,43 @@ private theorem exists_rat_isLyapunov (hu : IsUnit (1 - diagonal h * L.signal.D)
         L.decayForm z.1.2.1 z.1.2.2 z.1.1.1 0 (fun _ => z.1.1.2) z.2.1 z.2.2 := by
       simp only [decayForm, Pi.zero_apply, mul_zero, zero_mul, zero_sub]
       fun_prop
-    refine (hc.continuousAt (x := (((P, τ), (h, h)), y))).eventually_lt continuousAt_const ?_
-    refine hneg _ _ ?_
+    refine (hc.continuousAt (x := (((P, τ), (h, h)), y))).eventually_lt continuousAt_const
+      (H.decay _ _ ?_)
     by_contra! h0
-    have : y = 0 := Prod.ext h0.1 h0.2
-    simp [this] at hy
-  have hpos : ∀ᶠ Q : Matrix n n ℝ in 𝓝 P, ∀ x ∈ Metric.sphere (0 : n → ℝ) 1, 0 < Q *ᵥ x ⬝ᵥ x := by
+    simp [show y = 0 from Prod.ext h0.1 h0.2] at hy
+  have henergy : ∀ᶠ R : Matrix n n ℝ in 𝓝 P,
+      ∀ x ∈ Metric.sphere (0 : n → ℝ) 1, -(R *ᵥ x ⬝ᵥ x) < 0 := by
     refine (isCompact_sphere _ _).eventually_forall_of_forall_eventually fun x hx => ?_
-    have hc : Continuous fun z : Matrix n n ℝ × (n → ℝ) => z.1 *ᵥ z.2 ⬝ᵥ z.2 := by fun_prop
-    refine continuousAt_const.eventually_lt (hc.continuousAt (x := (P, x))) ?_
-    have := hP.dotProduct_mulVec_pos (x := x) (by rintro rfl; simp at hx)
-    rwa [star_trivial, dotProduct_comm] at this
-  -- rational data
-  choose u _ _ hut using fun i j => Real.exists_seq_rat_strictAnti_tendsto (P i j)
-  obtain ⟨v, -, hv, hvt⟩ := Real.exists_seq_rat_strictAnti_tendsto τ
-  have hPt : Pᵀ = P := by
-    have := hP.1
-    rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial] at this
-  let R : ℕ → Matrix n n ℚ := fun N => of fun i j => (u i j N + u j i N) / 2
-  have hR : Tendsto (fun N => (R N).map ((↑) : ℚ → ℝ)) atTop (𝓝 P) := by
-    refine tendsto_pi_nhds.2 fun i => tendsto_pi_nhds.2 fun j => ?_
-    have := ((hut i j).add (hut j i)).div_const 2
-    rw [show P j i = P i j from congrFun (congrFun hPt i) j, add_self_div_two] at this
-    simpa [R] using this
-  obtain ⟨N, hN₁, hN₂⟩ := ((hR.eventually hpos).and
-    ((hR.prodMk_nhds hvt).eventually hopen.curry_nhds)).exists
-  refine ⟨R N, v N, hN₂.mono fun q hq => ⟨?_, fun _ => (hτ.trans (hv N).le), by simp, ?_, ?_⟩⟩
-  · ext i j
-    simp [R, add_comm]
-  · intro x hx
-    have hn : 0 < ‖x‖ := norm_pos_iff.2 hx
-    have h1 := hN₁ (‖x‖⁻¹ • x) (by simp [norm_smul, hn.ne'])
-    rw [mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul, smul_eq_mul] at h1
-    have h2 : 0 < (R N).map ((↑) : ℚ → ℝ) *ᵥ x ⬝ᵥ x := by
-      have hi : 0 < ‖x‖⁻¹ := by positivity
-      exact pos_of_mul_pos_right (pos_of_mul_pos_right h1 hi.le) hi.le
-    simpa [energyForm, storageBound] using h2
-  · intro x w hxw
-    have hy : ((x, w) : (n → ℝ) × (m → ℝ)) ≠ 0 := by
-      rw [Ne, Prod.mk_eq_zero]
-      tauto
-    have hn := norm_pos_iff.2 hy
-    have h1 := hq (‖(x, w)‖⁻¹ • (x, w)) (by
-      rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ hn.ne'])
-    rw [Prod.smul_mk, IsLyapunov.decayForm_smul] at h1
-    exact (pos_iff_neg_of_mul_neg h1).1 (by positivity)
+    have hc : Continuous fun z : Matrix n n ℝ × (n → ℝ) => -(z.1 *ᵥ z.2 ⬝ᵥ z.2) := by fun_prop
+    refine (hc.continuousAt (x := (P, x))).eventually_lt continuousAt_const ?_
+    simpa [energyForm, storageBound] using H.energy x (by rintro rfl; simp at hx)
+  -- a rational matrix near `P`, made symmetric, and a rational multiplier near `τ`
+  let σ : Matrix n n ℝ × ℝ → Matrix n n ℝ × ℝ := fun R => ((2⁻¹ : ℝ) • (R.1 + R.1ᵀ), |R.2|)
+  have hσ : Tendsto σ (𝓝 (P, τ)) (𝓝 (P, τ)) := by
+    have hc : Continuous σ := by fun_prop
+    have h0 : σ (P, τ) = (P, τ) :=
+      Prod.ext (by simp [σ, H.symm, ← two_smul ℝ P, smul_smul]) (abs_of_nonneg hτ)
+    simpa only [h0] using hc.tendsto (P, τ)
+  have hd : DenseRange (Prod.map (fun R : Matrix n n ℚ => R.map ((↑) : ℚ → ℝ)) ((↑) : ℚ → ℝ)) :=
+    (DenseRange.piMap fun _ => DenseRange.piMap fun _ => Rat.denseRange_cast).prodMap
+      Rat.denseRange_cast
+  obtain ⟨⟨R, v⟩, hE, hD⟩ := hd.mem_nhds ((hσ.eventually (henergy.prod_inl_nhds τ)).and
+    (hσ.eventually hdecay.curry_nhds))
+  have hR : ((2⁻¹ : ℚ) • (R + Rᵀ)).map ((↑) : ℚ → ℝ) =
+      (2⁻¹ : ℝ) • (R.map ((↑) : ℚ → ℝ) + (R.map (↑))ᵀ) := by
+    ext
+    simp [mul_add]
+  refine ⟨(2⁻¹ : ℚ) • (R + Rᵀ), |v|, hD.mono fun q hq => ?_⟩
+  rw [hR, Rat.cast_abs]
+  refine ⟨by simp [add_comm], fun _ => abs_nonneg _, by simp, fun x hx => ?_, fun x w hxw => ?_⟩
+  · have := neg_lt_zero.1 (neg_of_forall_sphere (fun c u => by
+      simp only [mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul]
+      ring) hE hx)
+    simpa only [energyForm, storageBound, Pi.zero_apply, zero_mul, min_self, Finset.sum_const_zero,
+      add_zero, σ, Prod.map] using this
+  · exact neg_of_forall_sphere (E := (n → ℝ) × (m → ℝ)) (u := (x, w))
+      (fun c u => IsLyapunov.decayForm_smul c u.1 u.2) hq
+      (by rw [Ne, Prod.mk_eq_zero]; tauto)
 
 /-- **One radius for a compact set of stable gains.** If the loop is solvable and Hurwitz at every
 gain vector of a compact set `K`, there is `δ > 0` such that around each `h` in `K` some rational
@@ -272,36 +274,36 @@ private theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) �
           have habj := hab j
           rw [pow_succ] at hj
           set c := (a j + b j) / 2 with hc
-          obtain ⟨t₁, h₁⟩ := ihp a (fun k => if k = j then c else b k) ha
-            (fun k => by
-              by_cases hk : k = j
-              · subst hk; simp only [↓reduceIte]; linarith
-              · simpa only [hk, ↓reduceIte] using hab k)
-            (fun k => by
-              by_cases hk : k = j
-              · subst hk; simp only [↓reduceIte]; linarith [hb k]
-              · simpa only [hk, ↓reduceIte] using hb k)
-            (fun i hi hji => by
-              simpa only [show i ≠ j by omega, ↓reduceIte] using hw i hi hji)
-            (by simp only [↓reduceIte]; linarith)
-          obtain ⟨t₂, h₂⟩ := ihp (fun k => if k = j then c else a k) b
-            (fun k => by
-              by_cases hk : k = j
-              · subst hk; simp only [↓reduceIte]; linarith [ha k]
-              · simpa only [hk, ↓reduceIte] using ha k)
-            (fun k => by
-              by_cases hk : k = j
-              · subst hk; simp only [↓reduceIte]; linarith
-              · simpa only [hk, ↓reduceIte] using hab k)
-            hb
-            (fun i hi hji => by
-              simpa only [show i ≠ j by omega, ↓reduceIte] using hw i hi hji)
-            (by simp only [↓reduceIte]; linarith)
-          exact ⟨.split j c t₁ t₂, by rw [BoxTree.check, h₁, h₂]; rfl⟩
+          have hac : a j ≤ c := by linarith
+          have hcb : c ≤ b j := by linarith
+          have hup : ∀ x : ℕ → ℚ, (fun k => if k = j then c else x k) = Function.update x j c :=
+            fun x => by ext; simp [Function.update_apply]
+          obtain ⟨t₁, h₁⟩ := ihp a (Function.update b j c) ha
+            (le_update_iff.2 ⟨hac, fun k _ => hab k⟩)
+            (update_le_iff.2 ⟨hcb.trans (hb j), fun k _ => hb k⟩)
+            (fun i hi hji => by simpa only [Function.update_of_ne (show i ≠ j by omega)] using
+              hw i hi hji) (by rw [Function.update_self]; linarith)
+          obtain ⟨t₂, h₂⟩ := ihp (Function.update a j c) b
+            (le_update_iff.2 ⟨(ha j).trans hac, fun k _ => ha k⟩)
+            (update_le_iff.2 ⟨hcb, fun k _ => hab k⟩) hb
+            (fun i hi hji => by simpa only [Function.update_of_ne (show i ≠ j by omega)] using
+              hw i hi hji) (by rw [Function.update_self]; linarith)
+          exact ⟨.split j c t₁ t₂, by rw [BoxTree.check, hup, hup, h₁, h₂]; rfl⟩
       intro a b ha hab hb hw
       obtain ⟨p, hp⟩ := pow_unbounded_of_one_lt ((b j - a j) / δ) (one_lt_two (α := ℚ))
       exact halve p a b ha hab hb hw ((div_lt_iff₀ hδ).1 hp)
   exact key m lo hi le_rfl hbox le_rfl fun i hi hmi => absurd hi (not_lt.2 hmi)
+
+/-- The check of a tree depends only on the coordinates that its cells read. -/
+private theorem check_congr {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
+    (hcell : ∀ d a b a' b', (∀ k < m, a k = a' k ∧ b k = b' k) → cell d a b = cell d a' b')
+    (t : BoxTree α) {lo hi lo' hi' : ℕ → ℚ} (h : ∀ k < m, lo k = lo' k ∧ hi k = hi' k) :
+    t.check cell lo hi = t.check cell lo' hi' := by
+  induction t generalizing lo hi lo' hi' with
+  | leaf d => exact hcell d _ _ _ _ h
+  | split i c l r ihl ihr =>
+    exact congrArg₂ (· && ·) (ihl fun k hk => ⟨(h k hk).1, by simp only [(h k hk).2]⟩)
+      (ihr fun k hk => ⟨by simp only [(h k hk).1], (h k hk).2⟩)
 
 namespace BoxLyapunovCert
 
@@ -322,22 +324,34 @@ private theorem exists_check_of_isLyapunov {G : RatLTI n m m} {R : List GainRang
   rwa [h₁, h₂]
 
 /-- **Soundness and completeness of subdivided certificates.** For a rational system `G` and a
-rational box, some tree of sub-boxes with accepted certificates exists exactly when, at every real
-gain vector `h` of the box, the algebraic loop is solvable (`hu`) and the closed loop is Hurwitz.
-The number of sub-boxes is not bounded. -/
+nonempty rational box, some tree of sub-boxes with accepted certificates exists exactly when, at
+every real gain vector `h` of the box, the algebraic loop is solvable (`hu`) and the closed loop is
+Hurwitz. The number of sub-boxes is not bounded. For an empty box the right-hand side holds
+trivially and says nothing about certificates, hence `hbox`. -/
 theorem exists_boxTree_check_iff {G : RatLTI n m m} {rate : Fin m → Bool} {lo hi : ℕ → ℚ}
-    (hbox : lo ≤ hi) :
+    (hbox : ∀ k < m, lo k ≤ hi k) :
     (∃ t : BoxTree BoxLyapunovCert,
         t.check (fun c a b => c.check G (boxRanges rate a b)) lo hi = true) ↔
       ∀ h : Fin m → ℝ, (∀ k : Fin m, (lo k : ℝ) ≤ h k ∧ h k ≤ hi k) →
         ∃ hu, IsHurwitz (({ G.toSystem with rate } : ParametricLoop _ _).closedLoop h hu).A := by
+  -- the coordinates from `m` on do not matter
+  wlog hbox' : lo ≤ hi generalizing lo hi
+  · have hbox₀ : ∀ k, (if k < m then lo k else 0) ≤ if k < m then hi k else 0 := fun k => by
+      split_ifs with hk
+      exacts [hbox k hk, le_rfl]
+    have key := this (fun k _ => hbox₀ k) hbox₀
+    simp only [Fin.is_lt, ↓reduceIte] at key
+    rw [← key]
+    refine exists_congr fun t => Bool.eq_iff_iff.1 (check_congr (m := m) (fun c a b a' b' h => ?_) t
+      fun k hk => by simp [hk])
+    simp only [boxRanges, h _ (Fin.is_lt _)]
   constructor
   · rintro ⟨t, ht⟩ h hh
     obtain ⟨c, a, b, hc, hab⟩ := t.exists_leaf ht
       (x := fun i => if hi' : i < m then h ⟨i, hi'⟩ else lo i) fun i => by
         by_cases hi' : i < m
         · simpa only [hi', ↓reduceDIte] using hh ⟨i, hi'⟩
-        · simpa only [hi', ↓reduceDIte, le_refl, true_and] using Rat.cast_le.2 (hbox i)
+        · simpa only [hi', ↓reduceDIte, le_refl, true_and] using Rat.cast_le.2 (hbox' i)
     have H := c.isLyapunov_of_check hc
     rw [RatLTI.parametricLoop_boxRanges] at H
     exact ⟨_, isHurwitz_of_isExponentiallyStable
@@ -349,7 +363,7 @@ theorem exists_boxTree_check_iff {G : RatLTI n m m} {rate : Fin m → Bool} {lo 
       (K := Icc (fun k : Fin m => (lo k : ℝ)) fun k => (hi k : ℝ)) isCompact_Icc
       fun h hh => hs h fun k => ⟨hh.1 k, hh.2 k⟩
     obtain ⟨ε, hε, hεδ⟩ := exists_rat_btwn hδ
-    refine exists_boxTree_check (m := m) (Rat.cast_pos.1 hε) hbox fun a b ha hab hb hw => ?_
+    refine exists_boxTree_check (m := m) (Rat.cast_pos.1 hε) hbox' fun a b ha hab hb hw => ?_
     have hla : ∀ i, (lo i : ℝ) ≤ a i := fun i => Rat.cast_le.2 (ha i)
     have hah : ∀ i, (a i : ℝ) ≤ hi i := fun i => Rat.cast_le.2 ((hab i).trans (hb i))
     obtain ⟨P, τ, H⟩ := hsmall (fun k => (a k : ℝ)) ⟨fun k => hla k, fun k => hah k⟩
