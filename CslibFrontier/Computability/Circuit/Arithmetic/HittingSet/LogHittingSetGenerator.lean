@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -30,45 +28,45 @@ over any field of characteristic zero ([BhardwajEtAl2026]).
 
 ## Relation to the literature
 
-This delivers an intermediate step toward #891, certifying the deterministic polynomial-time
-rational hitting-set generator for small partial-derivative spaces and sums of powers of linear
-forms (`isHittingSet_logHittingSet`, `isHittingSet_sum_pow` in
+This delivers an intermediate step toward #21415 (following #891), certifying the deterministic
+polynomial-time rational hitting-set generator for small partial-derivative spaces and sums of
+powers of linear forms (`isHittingSet_logHittingSet`, `isHittingSet_sum_pow` in
 `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Basic.lean`, after [BhardwajEtAl2026]).
-Primary-source locator verification and `CslibFrontierResults` registration remain open under #891.
+Primary-source locator checks and `CslibFrontierResults` registration remain open under #21415.
 
 ## Construction and encoding
 
-Input parameters `(n, r, d)` are encoded in **unary** (`encLogHittingSetParams`): the cardinality
+Input parameters `(n, r, d)` are encoded in **unary** (`encUnaryTriple` from
+`CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`): the cardinality
 `d * (n * r ^ 2 + r) + 1` of `logHittingSet F n r d` grows polynomially in `(n, r, d)`, so unary
 `(n, r, d)` is the natural parametrization under which full enumeration runs in deterministic
 polynomial time on a multi-tape Turing machine.
 
 1. **Truncated logarithmic curve evaluation (`evalLogCurve`):** evaluates
    `∑_{m = 0}^{B - 2} (-1) ^ m * ((i + 1) * k) ^ (m + 1) / (m + 1) ∈ ℚ` directly with positive
-   denominators `m + 1 ≥ 1`. Casting into any `[Field F] [CharZero F]` recovers
+   denominators `m + 1 ≥ 1` (`evalLogCurve_eq`). Casting into any `[Field F] [CharZero F]` recovers
    `(logCurve F n B i).eval (k : F)` verbatim (`evalLogCurve_cast`), and evaluating `evalLogCurve`
-   from unary `(B, i, k)` to binary `encRat` runs in polynomial time
+   from unary `(B, i, k)` (`encUnaryTriple`) to binary `encRat` runs in polynomial time
    (`computableInPolyTime_evalLogCurve`, via `Turing.MultiTapeTM.ComputableInPolyTime.rat_sum`).
 2. **Hitting-set enumeration (`genLogHittingSet`, `ratPointToVec`):** maps `evalLogCurve B i k` over
    `i < n` and `k ≤ d * B` for `B = n * r ^ 2 + r`, producing `d * (n * r ^ 2 + r) + 1` rational
    points of length `n` in `List (List ℚ)`. Casting coordinates into any `[Field F] [CharZero F]`
-   reproduces `logHittingSet F n r d` verbatim (`toFinset_map_genLogHittingSet`), transferring both
-   `isHittingSet_logHittingSet` (`isHittingSet_genLogHittingSet`,
-   `exists_mem_genLogHittingSet_eval_ne_zero`) and `isHittingSet_sum_pow`
-   (`isHittingSet_genLogHittingSet_sum_pow`).
+   via `Cslib.Circuits.Arithmetic.ratPointToVec` reproduces `logHittingSet F n r d` verbatim
+   (`toFinset_map_genLogHittingSet`), transferring both `isHittingSet_logHittingSet`
+   (`isHittingSet_genLogHittingSet`, `exists_mem_genLogHittingSet_eval_ne_zero`) and
+   `isHittingSet_sum_pow` (`isHittingSet_genLogHittingSet_sum_pow`).
 3. **Native polynomial-time certificate (`computableInPolyTime_genLogHittingSet`):** certifies
-   `genLogHittingSet` from unary `(n, r, d)` to binary `encList (encList encRat)` directly in
-   `Turing.MultiTapeTM.ComputableInPolyTime`.
+   `genLogHittingSet` from unary `(n, r, d)` (`encUnaryTriple`) to binary `encRatPointList`
+   directly in `Turing.MultiTapeTM.ComputableInPolyTime`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.encLogHittingSetParams`: unary encoding of a parameter triple
-  `(n, r, d)`.
 * `Cslib.Circuits.Arithmetic.evalLogCurve`: computable rational evaluation of `logCurve F n B i`
-  at `t = k`.
+  at `t = k` (with defining-equation lemma `Cslib.Circuits.Arithmetic.evalLogCurve_eq`).
 * `Cslib.Circuits.Arithmetic.genLogHittingSet`: computable rational hitting-set point list matching
-  `logHittingSet F n r d`.
-* `Cslib.Circuits.Arithmetic.ratPointToVec`: casts a generated `List ℚ` point into `Fin n → F`.
+  `logHittingSet F n r d` (reusing `Cslib.Circuits.Arithmetic.encUnaryTriple`,
+  `Cslib.Circuits.Arithmetic.encRatPointList`, and `Cslib.Circuits.Arithmetic.ratPointToVec` from
+  `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`).
 
 ## Main results
 
@@ -99,12 +97,7 @@ namespace Cslib.Circuits.Arithmetic
 
 open Turing.MultiTapeTM
 
-/-! ### Encodings and computable generator definitions -/
-
-/-- Unary encoding of a parameter triple `(n, r, d)` as a right-nested `encProd` of `encUnary`
-encodings (`n` and `r` framed, `d` unframed). -/
-abbrev encLogHittingSetParams : (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encProd encUnary (encProd encUnary encUnary)
+/-! ### Computable generator definitions -/
 
 /-- Computable rational evaluation of the `i`-th coordinate of the truncated logarithmic curve
 `logCurve F n B i` at `t = k`: sums `(-1) ^ m * ((i + 1) * k) ^ (m + 1) / (m + 1)` over
@@ -112,6 +105,13 @@ abbrev encLogHittingSetParams : (ℕ × ℕ × ℕ) ↪ List Bool :=
 def evalLogCurve (B i k : ℕ) : ℚ :=
   ((List.range (B - 1)).map fun m =>
     (-1 : ℚ) ^ m * ((((i + 1) * k : ℕ) : ℚ) ^ (m + 1)) / ((m + 1 : ℕ) : ℚ)).sum
+
+/-- Defining equation for `evalLogCurve`. -/
+theorem evalLogCurve_eq (B i k : ℕ) :
+    evalLogCurve B i k =
+      ((List.range (B - 1)).map fun m =>
+        (-1 : ℚ) ^ m * ((((i + 1) * k : ℕ) : ℚ) ^ (m + 1)) / ((m + 1 : ℕ) : ℚ)).sum := by
+  rw [evalLogCurve]
 
 /-- A single `n`-coordinate hitting-set point `(evalLogCurve B i k)_{i < n}` in `ℚ ^ n`. -/
 private def genLogHittingPoint (n B k : ℕ) : List ℚ :=
@@ -122,12 +122,6 @@ points matching `logHittingSet F n r d` at `t = 0, 1, …, d * (n * r ^ 2 + r)`.
 def genLogHittingSet (n r d : ℕ) : List (List ℚ) :=
   let B := n * r ^ 2 + r
   (List.range (d * B + 1)).map fun k => genLogHittingPoint n B k
-
-/-- Cast a generated `List ℚ` point to a vector `Fin n → F` over any type with `[RatCast F]`
-(zero-padding out-of-range coordinates). -/
-@[expose]
-def ratPointToVec (F : Type*) [RatCast F] (n : ℕ) (pt : List ℚ) : Fin n → F :=
-  fun i => (pt.getD i.val 0 : F)
 
 /-! ### Length properties and exact bridge to `logHittingSet` -/
 
@@ -250,18 +244,18 @@ runs in deterministic polynomial time on a multi-tape Turing machine. -/
 @[fun_prop]
 theorem computableInPolyTime_evalLogCurve :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => evalLogCurve p.1 p.2.1 p.2.2)
-      encLogHittingSetParams encRat := by
+      encUnaryTriple encRat := by
   have hterm : ComputableInPolyTime
       (fun x : (ℕ × ℕ × ℕ) × ℕ =>
         (-1 : ℚ) ^ x.2 * ((((x.1.2.1 + 1) * x.1.2.2 : ℕ) : ℚ) ^ (x.2 + 1)) /
           ((x.2 + 1 : ℕ) : ℚ))
-      (encProd encLogHittingSetParams encUnary) encRat := by
+      (encProd encUnaryTriple encUnary) encRat := by
     polytime
   have hlist : ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ =>
         (List.range (p.1 - 1)).map fun m =>
           (-1 : ℚ) ^ m * ((((p.2.1 + 1) * p.2.2 : ℕ) : ℚ) ^ (m + 1)) / ((m + 1 : ℕ) : ℚ))
-      encLogHittingSetParams (encList encRat) :=
+      encUnaryTriple (encList encRat) :=
     ComputableInPolyTime.mapWith hterm .id' (by polytime)
   exact ComputableInPolyTime.rat_sum.comp hlist
 
@@ -271,7 +265,7 @@ private theorem computableInPolyTime_genLogHittingPoint :
       (encProd (encProd encUnary encUnary) encUnary) (encList encRat) := by
   have harg : ComputableInPolyTime
       (fun y : ((ℕ × ℕ) × ℕ) × ℕ => (y.1.1.2, y.2, y.1.2))
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encLogHittingSetParams := by
+      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnaryTriple := by
     polytime
   have hcoord : ComputableInPolyTime
       (fun y : ((ℕ × ℕ) × ℕ) × ℕ => evalLogCurve y.1.1.2 y.2 y.1.2)
@@ -280,24 +274,24 @@ private theorem computableInPolyTime_genLogHittingPoint :
   exact ComputableInPolyTime.mapWith hcoord .id' (by polytime)
 
 /-- **Deterministic polynomial-time truncated logarithmic hitting-set generator:** on unary
-`(n, r, d)` (`encLogHittingSetParams`), `genLogHittingSet n r d` is computable in deterministic
+`(n, r, d)` (`encUnaryTriple`), `genLogHittingSet n r d` is computable in deterministic
 polynomial time on a multi-tape Turing machine, producing binary-encoded rational points
-(`encList (encList encRat)`). -/
+(`encRatPointList`). -/
 @[fun_prop]
 theorem computableInPolyTime_genLogHittingSet :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => genLogHittingSet p.1 p.2.1 p.2.2)
-      encLogHittingSetParams (encList (encList encRat)) := by
+      encUnaryTriple encRatPointList := by
   have hB : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1 * p.2.1 ^ 2 + p.2.1)
-      encLogHittingSetParams encUnary :=
+      encUnaryTriple encUnary :=
     (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1 * (p.2.1 * p.2.1) + p.2.1)
-      encLogHittingSetParams encUnary).of_enc_eq fun p => congrArg encUnary (by rw [sq])
+      encUnaryTriple encUnary).of_enc_eq fun p => congrArg encUnary (by rw [sq])
   have hpar : ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ => (p.1, p.1 * p.2.1 ^ 2 + p.2.1))
-      encLogHittingSetParams (encProd encUnary encUnary) := by
+      encUnaryTriple (encProd encUnary encUnary) := by
     polytime
   have hrange : ComputableInPolyTime
       (fun p : ℕ × ℕ × ℕ => List.range (p.2.2 * (p.1 * p.2.1 ^ 2 + p.2.1) + 1))
-      encLogHittingSetParams (encList encUnary) := by
+      encUnaryTriple (encList encUnary) := by
     polytime
   exact ComputableInPolyTime.mapWith computableInPolyTime_genLogHittingPoint hpar hrange
 
@@ -317,18 +311,18 @@ private example (r d : ℕ) :
 -- Boundary check (`r = 0`): `B = 0`, so `genLogHittingSet n 0 d` emits the single zero vector.
 private example (n d : ℕ) :
     genLogHittingSet n 0 d = [List.replicate n 0] := by
-  simp [genLogHittingSet, genLogHittingPoint, evalLogCurve]
+  simp [genLogHittingSet, genLogHittingPoint, evalLogCurve_eq]
 
 -- Boundary check (`d = 0`): only `k = 0` is evaluated, emitting the single zero vector.
 private example (n r : ℕ) :
     genLogHittingSet n r 0 = [List.replicate n 0] := by
   have h0 (B i : ℕ) : evalLogCurve B i 0 = 0 := by
-    simp [evalLogCurve]
+    simp [evalLogCurve_eq]
   simp [genLogHittingSet, genLogHittingPoint, h0]
 
 -- Non-integer rational coordinate check: `evalLogCurve 3 0 1 = 1 - 1 / 2 = 1 / 2`.
 private example : evalLogCurve 3 0 1 = 1 / 2 := by
-  norm_num [evalLogCurve, List.range_succ]
+  norm_num [evalLogCurve_eq, List.range_succ]
 
 -- Non-vacuity check (`n = 1, r = 2, d = 1` over `ℚ`): `genLogHittingSet 1 2 1` hits the nonzero
 -- linear polynomial `X 0 - 1` lying in the 2-dimensional derivative-closed space `span {1, X 0}`.
