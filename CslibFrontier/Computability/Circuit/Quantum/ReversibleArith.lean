@@ -539,7 +539,7 @@ theorem eval_uncompute_of_inverse {ℓ m w : ℕ} {F G : Circuit w}
   rw [eval_compose_reversibleXor_ket hF hG x, hinv, BitString.add_self]
 
 /-- Euclidean norm of a linear combination of kets indexed by a map injective on `S`. -/
-private theorem norm_sum_smul_ket_of_injOn {ι : Type*} {w : ℕ}
+theorem norm_sum_smul_ket_of_injOn {ι : Type*} {w : ℕ}
     {S : Finset ι} {b : ι → BitString w} (hb : Set.InjOn b S) (α : ι → ℂ) :
     ‖∑ x ∈ S, α x • ket (b x)‖ = Real.sqrt (∑ x ∈ S, ‖α x‖ ^ 2) := by
   have horth : Orthonormal ℂ (fun x : S => ket (b x.val)) :=
