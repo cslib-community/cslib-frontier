@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Base
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Subtree Slot-Code Packing and Runtime Bit-Offset Decoding (`decodeSlotProg`)
@@ -334,20 +333,6 @@ private theorem dirRootTailPosIdx_eq {p : RootPoolEnv} (hss : 1 ≤ p.slabSize) 
   rw [max_eq_left hss]
   omega
 
-private theorem poolDir_aux_lt {p : RootPoolEnv} (hu_pos : 0 < p.numRoots) (hK : 1 ≤ p.slabSize) :
-    p.tableCap1 / p.slabSize + 1 < poolDirFields p ∧
-    p.poolCap / p.slabSize + 1 < poolDirFields p ∧
-    2 + p.numRoots + p.numRoots * (p.tableCap1 / p.slabSize + 1) +
-      2 * (p.poolCap / p.slabSize + 1) < poolDirFields p ∧
-    2 * p.slabSize < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hK
-  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, maxRootSlabs, maxPoolSlabs,
-    tailDirCap]
-  rw [hmax, Nat.add_assoc (2 + p.numRoots + p.numRoots * (p.tableCap1 / p.slabSize + 1)),
-    ← Nat.two_mul]
-  refine ⟨?_, by omega, by stride_omega, ?_⟩ <;> stride_omega
-
 /-- Decode logical slot `s` of root `u1` in `p` into its physical bit offset (`4` memory ops). -/
 @[irreducible] def decodePoolSlotProg : (RootPoolEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((p, u1), s) => do
@@ -408,7 +393,7 @@ theorem realizes_decodePoolSlot : Realizes .exact decodePoolSlotProg
     obtain ⟨h3, h4, htc_w, hpc_w, h7, h9, hu_w⟩ := poolSlot_coord_fits hwords
     have hcnt := dir_slabCnt_lt_poolDirFields hru
     obtain ⟨hmrs_lt, hmps_lt, hoffTail_lt, htw_lt⟩ :=
-      poolDir_aux_lt (Nat.lt_of_le_of_lt (Nat.zero_le u1) hru) hv.hslab
+      poolLocate_aux_bounds (Nat.lt_of_le_of_lt (Nat.zero_le u1) hru) hv.hslab
     repeat rw [clientState_readDirFieldGenProg] at *
     repeat rw [clientResult_readDirFieldGenProg] at *
     dsimp only [ReadDirFieldPre, dirSlabCntIdx, dirSlabCntOff] at *
