@@ -406,8 +406,10 @@ private theorem card_holes_le (u : Fin (2 ^ 64)) :
 
 private theorem le_card_holes (u : Fin (2 ^ 64)) :
     63 ≤ #(univ.filter fun w => cubeGraph u w = true) := by
-  have h := pred_card_le_card_erase (s := univ.filter ((graph 64).Adj u))
-    (a := (⟨0, Nat.two_pow_pos 64⟩ : Fin (2 ^ 64)))
+  have h : #(univ.filter ((graph 64).Adj u)) - 1 ≤
+      #((univ.filter ((graph 64).Adj u)).erase (⟨0, Nat.two_pow_pos 64⟩ : Fin (2 ^ 64))) := by
+    rw [card_erase_eq_ite]
+    split_ifs <;> omega
   rw [card_filter_adj] at h
   refine (show 63 ≤ 64 - 1 from le_rfl).trans (h.trans ?_)
   refine (card_le_card (t := (univ.filter fun w => cubeGraph u w = true).image holeVertex)
@@ -487,7 +489,9 @@ private theorem card_le_card_image_vertexOf (J : Finset (Fin (2 ^ 64 + 1))) :
     exact vertexOf_val_of_lt this
   have h2 := card_le_card h1
   have h3 : #((J.image vertexOf).image pigeonOf) ≤ #(J.image vertexOf) := card_image_le
-  have h4 := pred_card_le_card_erase (s := J) (a := Fin.last (2 ^ 64))
+  have h4 : #J - 1 ≤ #(J.erase (Fin.last (2 ^ 64))) := by
+    rw [card_erase_eq_ite]
+    split_ifs <;> omega
   omega
 
 private theorem twin_hole (w : Fin (2 ^ 64 - 1)) : ∃ u, twinGraph u w = true :=
