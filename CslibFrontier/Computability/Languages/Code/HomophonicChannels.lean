@@ -212,14 +212,6 @@ theorem IsEncoding.isFin_iff (hf : ∀ a, [] ∉ f a) {x : WordSchema α} {y : W
     obtain ⟨κ, -, rfl⟩ := (isEncoding_inf_iff hf).mp h
     exact iff_of_false id id
 
-omit [Inhabited β] in
-theorem substWord_flatten (f : α → Language β) (C : List (List α)) :
-    Language.substWord f C.flatten = Language.substWord (Language.substWord f) C := by
-  induction C with
-  | nil => rfl
-  | cons l C ih => rw [List.flatten_cons, Language.substWord_append, ih,
-      Language.substWord_cons]
-
 /-- The encodings of a concatenation `[χ]` are the concatenations of encodings of the factors of
 `χ`. -/
 theorem isEncoding_flatten_iff [Inhabited α] (hf : ∀ a, [] ∉ f a) {χ : WordSchema (List α)}
@@ -228,7 +220,7 @@ theorem isEncoding_flatten_iff [Inhabited α] (hf : ∀ a, [] ∉ f a) {χ : Wor
       ∃ φ, χ.Forall₂ (fun l w => w ∈ Language.substWord f l) φ ∧ φ.flatten = y := by
   rcases χ with C | c
   · change IsEncoding f (fin C.flatten) y ↔ _
-    rw [isEncoding_fin_iff, substWord_flatten]
+    rw [isEncoding_fin_iff, ForMathlib.Language.substWord_flatten]
     constructor
     · rintro ⟨w, hw, rfl⟩
       obtain ⟨Φ, hΦ, rfl⟩ := Language.mem_substWord_iff.mp hw
@@ -301,6 +293,65 @@ theorem IsEncoding.append (hf : ∀ a, [] ∉ f a) {x x' : WordSchema α} {y y' 
     subst hw'
     simpa using h
 
+/-! ### Encodings by a map -/
+
+section Singleton
+
+variable {g : α → List β}
+
+/-- A source message whose `g`-encoding is finite is finite, if `g` is non-erasing. -/
+theorem exists_fin_of_isEncoding_singleton (hg0 : ∀ a, g a ≠ []) {x : WordSchema α}
+    {w : List β} (h : IsEncoding (fun a => {g a}) x (fin w)) :
+    ∃ z : List α, x = fin z ∧ w = (z.map g).flatten := by
+  rcases x with z | x
+  · obtain ⟨w', hw', hww'⟩ := isEncoding_fin_iff.mp h
+    cases hww'
+    exact ⟨z, rfl, ForMathlib.Language.mem_substWord_singleton_iff.mp hw'⟩
+  · obtain ⟨κ, -, h⟩ := (isEncoding_inf_iff fun a h0 => hg0 a (h0 : [] = g a).symm).mp h
+    cases h
+
+/-- The `g`-encoding of a right-infinite message, if `g` is non-erasing. -/
+theorem isEncoding_singleton_inf_iff (hg0 : ∀ a, g a ≠ []) {x : ωSequence α}
+    {y : WordSchema β} : IsEncoding (fun a => {g a}) (inf x) y ↔ y = inf (x.map g).flatten := by
+  rw [isEncoding_inf_iff fun a h0 => hg0 a (h0 : [] = g a).symm]
+  refine ⟨fun ⟨κ, hκ, hy⟩ => ?_, fun hy => ⟨x.map g, fun k => rfl, hy⟩⟩
+  rw [hy, show κ = x.map g from ωSequence.ext fun k => hκ k]
+
+/-- A source message whose `g`-encoding is right-infinite is right-infinite. -/
+theorem exists_inf_of_isEncoding_singleton (hg0 : ∀ a, g a ≠ []) {x : WordSchema α}
+    {s : ωSequence β} (h : IsEncoding (fun a => {g a}) x (inf s)) :
+    ∃ x' : ωSequence α, x = inf x' ∧ s = (x'.map g).flatten := by
+  rcases x with z | x
+  · obtain ⟨w', -, h⟩ := isEncoding_fin_iff.mp h
+    cases h
+  · refine ⟨x, rfl, ?_⟩
+    injection (isEncoding_singleton_inf_iff hg0).mp h
+
+/-- Two messages with the same encoding over an ω-code have the same code words letter by
+letter. -/
+theorem forall₂_of_isEncoding_singleton (hK : IsOmegaCode (Set.range g)) {x x' : WordSchema α}
+    {y : WordSchema β} (h : IsEncoding (fun a => {g a}) x y)
+    (h' : IsEncoding (fun a => {g a}) x' y) : x.Forall₂ (fun a b => g a = g b) x' := by
+  have hg0 : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hK.1 ⟨a, (h0 : [] = g a).symm⟩
+  rcases x with x | x <;> rcases x' with x' | x'
+  · obtain ⟨w, hw, rfl⟩ := isEncoding_fin_iff.mp h
+    obtain ⟨w', hw', hww'⟩ := isEncoding_fin_iff.mp h'
+    rw [ForMathlib.Language.mem_substWord_singleton_iff] at hw hw'
+    cases hww'
+    have := hK.isUniquelyDecodable _ _ (by simp) (by simp) (hw.symm.trans hw')
+    have h₂ : List.Forall₂ (· = ·) (x.map g) (x'.map g) := this ▸ List.forall₂_same.mpr fun _ _ =>
+      rfl
+    exact List.forall₂_map_right_iff.mp (List.forall₂_map_left_iff.mp h₂)
+  · exact ((h'.isFin_iff hg0).mp ((h.isFin_iff hg0).mpr trivial)).elim
+  · exact ((h.isFin_iff hg0).mp ((h'.isFin_iff hg0).mpr trivial)).elim
+  · obtain ⟨κ, hκ, rfl⟩ := (isEncoding_inf_iff hg0).mp h
+    obtain ⟨κ', hκ', hκκ'⟩ := (isEncoding_inf_iff hg0).mp h'
+    injection hκκ' with hκκ'
+    have := hK.2 κ κ' (fun k => ⟨_, (hκ k).symm⟩) (fun k => ⟨_, (hκ' k).symm⟩) hκκ'
+    exact fun k => ((hκ k : κ k = _).symm.trans (congrArg (· k) this)).trans (hκ' k : κ' k = _)
+
+end Singleton
+
 end WordSchema
 
 namespace Channel
@@ -340,7 +391,7 @@ theorem HasAdmissibleFactorizations.onInputs [Inhabited α]
 
 theorem IsContextIndependent.onInputs (h : γ.IsContextIndependent) :
     γ.IsContextIndependentOnInputs :=
-  fun u v v' w n n' hvw _ _ _ => h u v v' w n n'  hvw
+  fun u v v' w n n' hvw _ _ _ => h u v v' w n n' hvw
 
 /-! ### The channel `γ_{g,f}` -/
 
@@ -370,66 +421,6 @@ theorem mem_inputs_generated {y : WordSchema β} :
       ∃ x : WordSchema α, IsEncoding (fun a => {g a}) x y ∧ ∃ y', IsEncoding f x y' := by
   refine ⟨fun ⟨_, y', x, hx, hx'⟩ => ⟨x, by simpa using hx, _, hx'⟩,
     fun ⟨x, hx, y', hx'⟩ => ⟨0, y'.atTime 0, x, by simpa using hx, by simpa using hx'⟩⟩
-
-omit [Inhabited β] in
-theorem mem_substWord_singleton_iff {x : List α} {w : List β} :
-    w ∈ Language.substWord (fun a => {g a}) x ↔ w = (x.map g).flatten := by
-  induction x generalizing w with
-  | nil => simp [Language.mem_one]
-  | cons a x ih =>
-    simp only [Language.substWord_cons, Language.mem_mul, ih,
-      List.map_cons, List.flatten_cons]
-    exact ⟨fun ⟨_, h₁, _, h₂, h⟩ => h₁ ▸ h₂ ▸ h.symm, fun h => ⟨_, rfl, _, rfl, h.symm⟩⟩
-
-/-- A source message whose `g`-encoding is finite is finite, if `g` is non-erasing. -/
-theorem exists_fin_of_isEncoding_singleton (hg0 : ∀ a, g a ≠ []) {x : WordSchema α}
-    {w : List β} (h : IsEncoding (fun a => {g a}) x (fin w)) :
-    ∃ z : List α, x = fin z ∧ w = (z.map g).flatten := by
-  rcases x with z | x
-  · obtain ⟨w', hw', hww'⟩ := isEncoding_fin_iff.mp h
-    cases hww'
-    exact ⟨z, rfl, mem_substWord_singleton_iff.mp hw'⟩
-  · obtain ⟨κ, -, h⟩ := (isEncoding_inf_iff fun a h0 => hg0 a (h0 : [] = g a).symm).mp h
-    cases h
-
-/-- The `g`-encoding of a right-infinite message, if `g` is non-erasing. -/
-theorem isEncoding_singleton_inf_iff (hg0 : ∀ a, g a ≠ []) {x : ωSequence α}
-    {y : WordSchema β} : IsEncoding (fun a => {g a}) (inf x) y ↔ y = inf (x.map g).flatten := by
-  rw [isEncoding_inf_iff fun a h0 => hg0 a (h0 : [] = g a).symm]
-  refine ⟨fun ⟨κ, hκ, hy⟩ => ?_, fun hy => ⟨x.map g, fun k => rfl, hy⟩⟩
-  rw [hy, show κ = x.map g from ωSequence.ext fun k => hκ k]
-
-/-- A source message whose `g`-encoding is right-infinite is right-infinite. -/
-theorem exists_inf_of_isEncoding_singleton (hg0 : ∀ a, g a ≠ []) {x : WordSchema α}
-    {s : ωSequence β} (h : IsEncoding (fun a => {g a}) x (inf s)) :
-    ∃ x' : ωSequence α, x = inf x' ∧ inf s = inf (x'.map g).flatten := by
-  rcases x with z | x
-  · obtain ⟨w', -, h⟩ := isEncoding_fin_iff.mp h
-    cases h
-  · exact ⟨x, rfl, (isEncoding_singleton_inf_iff hg0).mp h⟩
-
-/-- Two messages with the same encoding over an ω-code have the same code words letter by
-letter. -/
-theorem forall₂_of_isEncoding_singleton (hK : IsOmegaCode (Set.range g)) {x x' : WordSchema α}
-    {y : WordSchema β} (h : IsEncoding (fun a => {g a}) x y)
-    (h' : IsEncoding (fun a => {g a}) x' y) : x.Forall₂ (fun a b => g a = g b) x' := by
-  have hg0 : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hK.1 ⟨a, (h0 : [] = g a).symm⟩
-  rcases x with x | x <;> rcases x' with x' | x'
-  · obtain ⟨w, hw, rfl⟩ := isEncoding_fin_iff.mp h
-    obtain ⟨w', hw', hww'⟩ := isEncoding_fin_iff.mp h'
-    rw [mem_substWord_singleton_iff] at hw hw'
-    cases hww'
-    have := hK.isUniquelyDecodable _ _ (by simp) (by simp) (hw.symm.trans hw')
-    have h₂ : List.Forall₂ (· = ·) (x.map g) (x'.map g) := this ▸ List.forall₂_same.mpr fun _ _ =>
-      rfl
-    exact List.forall₂_map_right_iff.mp (List.forall₂_map_left_iff.mp h₂)
-  · exact ((h'.isFin_iff hg0).mp ((h.isFin_iff hg0).mpr trivial)).elim
-  · exact ((h.isFin_iff hg0).mp ((h'.isFin_iff hg0).mpr trivial)).elim
-  · obtain ⟨κ, hκ, rfl⟩ := (isEncoding_inf_iff hg0).mp h
-    obtain ⟨κ', hκ', hκκ'⟩ := (isEncoding_inf_iff hg0).mp h'
-    injection hκκ' with hκκ'
-    have := hK.2 κ κ' (fun k => ⟨_, (hκ k).symm⟩) (fun k => ⟨_, (hκ' k).symm⟩) hκκ'
-    exact fun k => ((hκ k : κ k = _).symm.trans (congrArg (· k) this)).trans (hκ' k : κ' k = _)
 
 /-- The letters with the same code word as `a`, as one-letter words. -/
 private def sameCode (g : α → List β) (a : α) : Language α := {w | ∃ b, g b = g a ∧ w = [b]}
@@ -488,12 +479,9 @@ private theorem exists_of_fin_mem_inputs (hg : ∀ a, g a ≠ []) {w : List β}
     ∃ z : List α, w ∈ Language.substWord (fun a => {g a}) z := by
   obtain ⟨x, hx, -⟩ := mem_inputs_generated.mp hw
   obtain ⟨z, -, rfl⟩ := exists_fin_of_isEncoding_singleton hg hx
-  exact ⟨z, mem_substWord_singleton_iff.mpr rfl⟩
+  exact ⟨z, ForMathlib.Language.mem_substWord_singleton_iff.mpr rfl⟩
 
-/-- [JurgensenKonstantinidis1997, Proposition 5.1] `γ_{g,f}` satisfies `𝒫₁` (in the form of
-p. 523) if `g(X)` is an ω-code and `f` is non-erasing. The source assumes that `g` is a bijection
-onto a `ζ`-code `K`; injectivity of `g` is not needed, and every `ζ`-code is an ω-code. -/
-theorem hasAdmissibleFactorizationsOnInputs_generated [Inhabited α]
+private theorem hasAdmissibleFactorizationsOnInputs_generated_aux [Inhabited α]
     (hK : IsOmegaCode (Set.range g)) (hf : ∀ a, [] ∉ f a) :
     (generated g f).HasAdmissibleFactorizationsOnInputs := by
   have hg0 : ∀ a, g a ≠ [] := fun a h0 => hK.1 ⟨a, h0⟩
@@ -515,7 +503,7 @@ theorem hasAdmissibleFactorizationsOnInputs_generated [Inhabited α]
     (isEncoding_sameCode hrel)
   have hχφ : χ.Forall₂ (fun z w => w ∈ Language.substWord (fun a => {g a}) z) φ :=
     (hχχ.flip_comp hχφ₀).imp fun l w ⟨l₀, hl, hw⟩ => by
-      rw [mem_substWord_singleton_iff] at hw ⊢
+      rw [ForMathlib.Language.mem_substWord_singleton_iff] at hw ⊢
       exact hw.trans (sameCode_flatten hl).1.symm
   have hχne : χ.Forall (· ≠ []) := hχχ.forall_right (p := (· ≠ [])) (q := (· ≠ []))
     (fun l l' hl hne h0 => hne (List.length_eq_zero_iff.mp ((sameCode_flatten hl).2.symm.trans
@@ -529,6 +517,26 @@ theorem hasAdmissibleFactorizationsOnInputs_generated [Inhabited α]
   have hseg := hχne.segment s q
   exact generated_atTime.mpr ⟨_, (isEncoding_flatten_iff hgS hseg).mpr ⟨_, hχφ.segment s q, rfl⟩,
     (isEncoding_flatten_iff hf hseg).mpr ⟨_, hχφ'.segment s q, rfl⟩⟩
+
+/-- [JurgensenKonstantinidis1997, Proposition 5.1] `γ_{g,f}` satisfies `𝒫₁` (in the form of
+p. 523) if `g(X)` is an ω-code and `f` is non-erasing. The source assumes that `g` is a bijection
+onto a `ζ`-code `K`; injectivity of `g` is not needed, and every `ζ`-code is an ω-code. -/
+theorem hasAdmissibleFactorizationsOnInputs_generated (hK : IsOmegaCode (Set.range g))
+    (hf : ∀ a, [] ∉ f a) : (generated g f).HasAdmissibleFactorizationsOnInputs := by
+  rcases isEmpty_or_nonempty α with hα | hα
+  · intro y y' _ Y hY hYin φ hφY hφ0 _
+    have key : ∀ w ∈ Y, False := fun w hw => by
+      obtain ⟨z, hz⟩ := exists_of_fin_mem_inputs (fun a => isEmptyElim a) (hYin w hw)
+      rcases z with _ | ⟨a, _⟩
+      · rw [Language.substWord_nil, Language.mem_one] at hz
+        exact hY (hz ▸ hw)
+      · exact isEmptyElim a
+    rcases φ with L | ψ
+    · obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil L fun h => hφ0 (h ▸ rfl)
+      exact (key w (hφY w hw)).elim
+    · exact (key _ (hφY 0)).elim
+  · let : Inhabited α := Classical.inhabited_of_nonempty hα
+    exact hasAdmissibleFactorizationsOnInputs_generated_aux hK hf
 
 /-- [JurgensenKonstantinidis1997, Proposition 5.1] `γ_{g,f}` satisfies `𝒫₂` (in the form of
 p. 523) if `g ⊆ f` and `f` is non-erasing. -/
@@ -626,7 +634,7 @@ theorem isUniquelyDecodable_of_isCorrecting (hg : Function.Injective g)
     fun x => ⟨x.map g, by simp, rfl⟩
   have hout : ∀ x, y ∈ Language.substWord f x → fin y ∈ (generated g f).outputs
       (fin (x.map g).flatten) := fun x hx => mem_outputs_generated.mpr ⟨fin x,
-    isEncoding_fin_iff.mpr ⟨_, mem_substWord_singleton_iff.mpr rfl, rfl⟩,
+    isEncoding_fin_iff.mpr ⟨_, ForMathlib.Language.mem_substWord_singleton_iff.mpr rfl, rfl⟩,
     isEncoding_fin_iff.mpr ⟨y, hx, rfl⟩⟩
   by_contra hne
   have hne' : (fin (x₁.map g).flatten : WordSchema β) ≠ fin (x₂.map g).flatten := fun heq =>
@@ -717,9 +725,6 @@ def example51List : Fin 2 → List (List (Fin 2)) :=
 /-- The relation `f` of [JurgensenKonstantinidis1997, Example 5.1]. -/
 def example51 (a : Fin 2) : Language (Fin 2) := {w | w ∈ example51List a}
 
-theorem mem_example51 {a : Fin 2} {w : List (Fin 2)} : w ∈ example51 a ↔ w ∈ example51List a :=
-  Iff.rfl
-
 /-- The encoding `g(0) = 111`, `g(1) = 000` of Example 5.1. -/
 def example51One : Fin 2 → List (Fin 2) := ![[1, 1, 1], [0, 0, 0]]
 
@@ -733,7 +738,7 @@ theorem example51_mem_iff (a : Fin 2) (w : List (Fin 2)) :
     w ∈ example51 a ↔
       w.length = 3 ∧
         ∃ i : Fin 3, ∀ j : Fin 3, j ≠ i → w[(j : ℕ)]? = (example51One a)[(j : ℕ)]? := by
-  rw [mem_example51]
+  rw [show (w ∈ example51 a) = (w ∈ example51List a) from rfl]
   by_cases hlen : w.length = 3
   · rcases w with _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, w⟩⟩⟩⟩ <;> simp only [List.length_cons,
       List.length_nil] at hlen <;> try omega
@@ -746,7 +751,7 @@ theorem example51_mem_iff (a : Fin 2) (w : List (Fin 2)) :
 theorem example51_generated_one (n n' : ℤ) :
     generated example51One example51 ((fin [1, 1, 0]).atTime n') ((fin [1, 1, 1]).atTime n) :=
   generated_atTime.mpr ⟨fin [0], isEncoding_fin_iff.mpr ⟨_, rfl, rfl⟩,
-    isEncoding_fin_iff.mpr ⟨_, mem_example51.mpr (by decide), rfl⟩⟩
+    isEncoding_fin_iff.mpr ⟨_, show ([1, 1, 0] : List (Fin 2)) ∈ example51List 0 by decide, rfl⟩⟩
 
 /-- With `g(0) = 111` and `g(1) = 000`, `(111 | 000)` is not a possible channel behaviour. -/
 theorem example51_not_generated_one (n n' : ℤ) :
@@ -761,7 +766,7 @@ theorem example51_not_generated_one (n n' : ℤ) :
   · simp at hz
   · fin_cases a
     · simp [example51One] at hz
-    · exact absurd (mem_example51.mp hw) (by decide)
+    · exact (show ([1, 1, 1] : List (Fin 2)) ∉ example51List 1 by decide) hw
   · fin_cases a <;> fin_cases b <;> simp [example51One] at hz
 
 /-- [JurgensenKonstantinidis1997, Example 5.1] With `g(0) = 000` and `g(1) = 111`,
@@ -769,7 +774,7 @@ theorem example51_not_generated_one (n n' : ℤ) :
 theorem example51_generated_two (n n' : ℤ) :
     generated example51Two example51 ((fin [1, 1, 1]).atTime n') ((fin [0, 0, 0]).atTime n) :=
   generated_atTime.mpr ⟨fin [0], isEncoding_fin_iff.mpr ⟨_, rfl, rfl⟩,
-    isEncoding_fin_iff.mpr ⟨_, mem_example51.mpr (by decide), rfl⟩⟩
+    isEncoding_fin_iff.mpr ⟨_, show ([1, 1, 1] : List (Fin 2)) ∈ example51List 0 by decide, rfl⟩⟩
 
 end Channel
 

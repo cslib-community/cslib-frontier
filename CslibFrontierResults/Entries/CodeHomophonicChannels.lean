@@ -61,7 +61,7 @@ register_result "homophonic-channel-correcting" where
     non-erasing) and P1 (g(X) an ω-code, f non-erasing). The source assumes a ζ-code K with a \
     bijection g; every ζ-code is an ω-code and injectivity of g is not used. P1 and P2 are \
     proved in the form of p. 523, for factorizations over, and contexts from, the inputs \
-    S(π₂(γ)); the entry above states them for channels that accept every input, which \
+    S(π₂(γ)); that entry states them for channels that accept every input, which \
     γ_{g,f} does not. Theorem 5.2 for η = * (f with nonempty images) and η = ω (f with \
     nonempty images and f ⊆ X × Y⁺), both directions and the second statement (any g ⊆ f \
     works). Example 5.1: f(a) is the set of words of length 3 at most one substitution away \
