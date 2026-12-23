@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -23,10 +24,8 @@ separated from the adversary's view.
 
 * `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype_decide_eq`: exact success probability
   `(Fintype.card α)⁻¹` of guessing a uniform secret from an independent view.
-* `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype`,
-  `Cslib.Crypto.Game.succProbability_bind_uniform_le_inv_add`: express `succProbability` of a
-  uniform `Fintype` mixture as an average and split out an exceptional point `a₀` at cost
-  `(Fintype.card α)⁻¹`.
+* `Cslib.Crypto.Game.succProbability_bind_uniform_le_inv_add`: split out an exceptional point `a₀`
+  from a uniform `Fintype` game mixture at cost `(Fintype.card α)⁻¹`.
 * `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist`,
   `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq`: exact distinguishing advantage
   between a single-draw equality test and an independent two-draw equality test on `α`.
@@ -104,20 +103,6 @@ theorem advantage_uniformOfFintype_single_vs_pair_eq {α : Type*} [Fintype α] [
   simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, Nat.cast_sub hc, Nat.cast_one]
   field_simp [hc0]
 
-/-- Express `succProbability` of a uniform `Fintype` mixture as the average of pointwise
-success probabilities. -/
-theorem succProbability_bind_uniformOfFintype {α : Type*} [Fintype α] [Nonempty α] (g : α → Game) :
-    succProbability ((PMF.uniformOfFintype α).bind g) =
-      (Fintype.card α : ℝ≥0)⁻¹ * ∑ b : α, succProbability (g b) := by
-  have hcard : (Fintype.card α : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [← ENNReal.coe_inj, succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_mul, ENNReal.coe_inv hcard, ENNReal.coe_natCast, PMF.bind_apply, tsum_fintype]
-  push_cast
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun b _ => by
-    simp only [PMF.uniformOfFintype_apply, succProbability,
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-
 /-- Split a uniform `Fintype` game-success expectation into an exceptional point `a₀`
 (contributing at most `(Fintype.card α)⁻¹`) plus a pointwise `ℝ≥0` bound on all other elements. -/
 theorem succProbability_bind_uniform_le_inv_add {α : Type*} [Fintype α] [Nonempty α] (a₀ : α)
@@ -126,7 +111,7 @@ theorem succProbability_bind_uniform_le_inv_add {α : Type*} [Fintype α] [Nonem
     succProbability ((PMF.uniformOfFintype α).bind g) ≤
       (Fintype.card α : ℝ≥0)⁻¹ + (Fintype.card α : ℝ≥0)⁻¹ * ∑ b : α, bound b := by
   classical
-  rw [succProbability_bind_uniformOfFintype, ← mul_one_add,
+  rw [succProbability_uniform, div_eq_inv_mul, ← mul_one_add,
     ← Finset.sum_erase_add _ _ (Finset.mem_univ a₀)]
   refine mul_le_mul_of_nonneg_left ?_ zero_le
   rw [add_comm]

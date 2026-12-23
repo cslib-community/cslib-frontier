@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.INDCCA2
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.ROMINDCCA2
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.UGROMINDCCA2
@@ -29,8 +28,8 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the traditional-leg pre- and post-challenge random-oracle IND-CCA2 security
 theorem for the compact nominal-group hybrid KEM combiner CG (`c2priWordContext label`) under
 `EncodedGapDH` of the traditional group family and computational `C2PRI` of the post-quantum KEM
-([ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, 6.1.3, 6.2.1, and PR `#130` Sections 5.7, 6.1.3,
-and 6.4.1).
+([ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, and 6.2.1, and PR `#130` Sections 5.7, 6.1.3
+(`EncodedGapDH`), and 6.4.1).
 
 Unlike UG (`qsfWordContext`), CG omits `ct_PQ` from the KDF context and therefore permits a
 Phase-2 decapsulation query `(ct_PQ', ct_T*)` with `ct_PQ' ≠ ct_PQ*` to collide with the challenge
@@ -46,8 +45,8 @@ challenge-query hit into three mutually covering events:
 
 ## Formal-setting deviations from [ConnollyBarnesGrubbs2026]
 
-Relative to [ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, 6.1.3, 6.2.1, and PR `#130`
-Section 6.4.1:
+Relative to [ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, and 6.2.1, and PR `#130` Sections
+6.1.3 and 6.4.1:
 * **Classical ROM, prime-order group, and approximate scalars:** works in the classical lazy ROM
   (not QROM) over a prime-order `DecodablePrimeOrderGroupFamily`, with honest exponents sampled via
   `F.sampleExp` (within `1 / 2 ^ n` of uniform on `ZMod (F.order d)`, including `0`).
@@ -714,7 +713,8 @@ private theorem cg_fixed_db_bad_le {F : DecodablePrimeOrderGroupFamily}
         cg_pointwise_bad_le outLen helem_eq hNonzero hBind A n d a hb kPQ ePQ
 
 /-- **Traditional-leg pre+post-challenge ROM IND-CCA2 security for CG**
-([ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, 6.1.3, 6.2.1, and PR `#130` Section 6.4.1):
+([ConnollyBarnesGrubbs2026], Sections 5.5, 6.1.2, and 6.2.1, and PR `#130` Sections 6.1.3 and
+6.4.1):
 whenever `F` and `E` satisfy `EncodedGapDH F E setup` (with efficiently sampleable `setupProb`,
 efficiently computable `elemToSS` defined on non-identity elements) and `kemPQ` is efficient and
 computationally `WordKEM.C2PRI`-secure, the compact nominal-group hybrid combiner using

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -32,8 +31,6 @@ prefix of each reply is a specialization.
 * `Cslib.Probability.IsOraclePPTOn.findSomeM?With`: certify a short-circuiting `List.findSomeM?`
   scan whose selector can read the original input, without an explicit output-length bound or
   fallback element.
-* `Cslib.ProbOracleComp.eval_run_findSomeM?_eq_find?`: evaluate `(t.findSomeM? select).run O` to
-  `PMF.pure ((t.find? pred).map extract)` when every element of `t` evaluates deterministically.
 -/
 
 public section
@@ -233,26 +230,3 @@ theorem IsOraclePPTOn.findSomeM?With {item : Item ↪ List Bool} {output : Resul
       hloop.map (ComputableInPolyTime.snd (encList item) (encSilentOption output))
 
 end Cslib.Probability
-
-namespace Cslib.ProbOracleComp
-
-/-- Running `t.findSomeM? select` against an oracle `O` returns
-`PMF.pure ((t.find? pred).map extract)` whenever every element `e ∈ t` evaluates `(select e).run O`
-to `PMF.pure (if pred e then some (extract e) else none)`. -/
-theorem eval_run_findSomeM?_eq_find? {Query Item Result : Type} {spec : Query → Type}
-    (O : (q : Query) → ProbComp (spec q))
-    (select : Item → ProbOracleComp spec (Option Result))
-    (pred : Item → Bool) (extract : Item → Result) (t : List Item)
-    (hsel : ∀ e ∈ t,
-      ProbComp.eval ((select e).run O) =
-        PMF.pure (if pred e then some (extract e) else none)) :
-    ProbComp.eval ((t.findSomeM? select).run O) =
-      PMF.pure ((t.find? pred).map extract) := by
-  induction t with
-  | nil => simp [List.findSomeM?_nil]
-  | cons e rest ih =>
-    simp only [List.findSomeM?_cons, ProbOracleComp.run_bind, ProbComp.eval_bind,
-      hsel e List.mem_cons_self, PMF.pure_bind]
-    cases h : pred e <;> simp [h, ih fun e' he' => hsel e' (List.mem_cons_of_mem e he')]
-
-end Cslib.ProbOracleComp

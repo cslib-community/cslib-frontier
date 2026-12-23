@@ -17,15 +17,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.UniformGuess
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -38,8 +38,8 @@ import CslibFrontier.Tactic.SuppCases
 
 This module defines the full pre- and post-challenge KDF random-oracle IND-CCA2 security games
 (`hybridROMCCA2RealGame`, `hybridROMCCA2IdealGame`, `HybridROMINDCCA2`) for nominal-group hybrid
-KEM combiners (UG and CG of [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Sections 5.7
-and 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), together with:
+KEM combiners (UG and CG of [ConnollyBarnesGrubbs2026], Sections 6.2.1 and PR `#130` Sections 5.7,
+6.1.3 (`EncodedGapDH`), and 6.4.1, commits `7f5e2c605c22` and `f66e61012992`), together with:
 
 1. **Canonical KDF-input framing decoder (`decKDFInputWord`)**: exact polynomial-time partial
    inverse of `encKDFInput`.
@@ -850,7 +850,9 @@ theorem advantage_hybridROMCCA2_of_reduction_le {F : DecodablePrimeOrderGroupFam
       (hFixed d hd)).trans_eq
       (c := Game.succProbability (encodedGapDHWordGame F E (fun _ => PMF.pure d) R n) +
         Game.succProbability (eAt d) + (c + 1) * (F.order d : ℝ≥0)⁻¹) (by
-        simp only [Finset.sum_add_distrib, mul_add, ← Game.succProbability_bind_uniformOfFintype]
+        simp only [Finset.sum_add_distrib, mul_add]
+        rw [← div_eq_inv_mul, ← Game.succProbability_uniform,
+          ← div_eq_inv_mul, ← Game.succProbability_uniform]
         simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ZMod.card, ← mul_assoc,
           inv_mul_cancel₀ hqne, one_mul, add_mul]
         rw [show ((μ d).bind fun b => (μ d).bind fun a => _) =
@@ -1649,7 +1651,7 @@ theorem not_hybridROMINDCCA2_constEncoding {F : DecodablePrimeOrderGroupFamily}
                 (PMF.bind_const _ _)
               pmf_swap
               simp only [Prod.map_apply, List.take_of_length_le List.length_ofFn.le, beq_eq_decide,
-                List.ofFn_injective.eq_iff, eq_comm] ).trans (PMF.bind_const _ _)).trans
+                List.ofFn_injective.eq_iff, eq_comm]).trans (PMF.bind_const _ _)).trans
             (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
     rw [hReal, hIdeal, Game.advantage_pure_true_left, Game.failProbability_eq,
       Game.succProbability_bind_uniformOfFintype_decide_eq]

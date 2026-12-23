@@ -9,19 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.ROMINDCCA2
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.SupportEval
+import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Traditional-Leg ROM IND-CCA2 Security for the Universal Nominal-Group Combiner (UG)
@@ -29,8 +28,8 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the table-to-cache simulation for `hybridROMSimHandler` (`ROMINDCCA2.lean`),
 the shared Phase-1/Phase-2 bad-event decomposition, and the traditional-leg KDF random-oracle
 pre+post-challenge IND-CCA2 theorem for the universal nominal-group hybrid KEM combiner UG
-(`qsfWordContext`) of [ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, 6.2.1, and PR `#130`
-Sections 5.7 and 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`):
+(`qsfWordContext`) of [ConnollyBarnesGrubbs2026], Sections 5.3 and 6.2.1, and PR `#130`
+Sections 5.7, 6.1.3 (`EncodedGapDH`), and 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`):
 
 1. **Context-binding and table-to-cache simulation (`simTableToCache`,
    `run_romSim_map_cache`)**: whenever `ctx` binds `ct_T` on admissible PQ ciphertexts
@@ -51,7 +50,8 @@ Sections 5.7 and 6.4.1 (commits `7f5e2c605c22` and `f66e61012992`):
 
 ## Formal-setting deviations from [ConnollyBarnesGrubbs2026]
 
-Relative to [ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, 6.2.1, and PR `#130` Section 6.4.1:
+Relative to [ConnollyBarnesGrubbs2026], Sections 5.3 and 6.2.1, and PR `#130` Sections 6.1.3 and
+6.4.1:
 * **Classical ROM, prime-order group, and approximate scalars:** works in the classical lazy ROM
   (not QROM) over a prime-order `DecodablePrimeOrderGroupFamily`, with honest exponents sampled via
   `F.sampleExp` (within `1 / 2 ^ n` of uniform on `ZMod (F.order d)`, including `0`).
@@ -59,11 +59,13 @@ Relative to [ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, 6.2.1, and PR `#130
   group-parameter distribution `setup : ℕ → PMF F.Desc` together with an explicit polynomial
   support-length bound `hDescBound` (rather than requiring a PPT setup sampler `setupProb`) so the
   uniform strict oracle-PPT Phase-1 query bound applies uniformly across `(setup n).support`.
-* **Encodings, key format, and game conventions:** uses expanded `(pk, sk)` keys, framed bit-string
-  encodings (`encKDFInput`, `encHybridCiphertext`), an infallible closed `WordKEM` `kemPQ`, returns
-  `PMF.pure false` when `E.toSharedSecret d ((a * b) • F.generator d) = none`, states two-experiment
-  advantage (`Adv_CCA' = 2 * Adv_CCA`), leaves correctness/efficiency unbundled, and provides no
-  bridge to `Frameworks.lean`.
+* **Encodings, key format, `n`-bit `ss_PQ`, and game conventions:** uses expanded `(pk, sk)` keys,
+  framed bit-string encodings (`encKDFInput`, `encHybridCiphertext`), an infallible closed `WordKEM`
+  `kemPQ` whose `hWF : kemPQ.WellFormed` premise fixes `kemPQ`'s shared-secret length to `n` bits
+  (matching `INDCCA2.lean` and `CKINDCCA2.lean`), returns `PMF.pure false` when
+  `E.toSharedSecret d ((a * b) • F.generator d) = none`, states two-experiment advantage
+  (`Adv_CCA' = 2 * Adv_CCA`), leaves correctness/efficiency unbundled, and provides no bridge to
+  `Frameworks.lean`.
 
 ## Main definitions
 
@@ -936,19 +938,20 @@ private theorem ug_fixed_db_bad_le {F : DecodablePrimeOrderGroupFamily}
       (eval_hybridROMToEncodedGapDH_eq_runWith A n d a b).symm
 
 /-- **Traditional-leg pre+post-challenge ROM IND-CCA2 security for UG**
-([ConnollyBarnesGrubbs2026], Sections 5.3, 6.1.3, 6.2.1, and PR `#130` Section 6.4.1): whenever
-`F` and `E` satisfy `EncodedGapDH F E setup` (with efficiently computable `elemToSS` defined on
-non-identity elements and polynomial description-length support bound `hDescBound`) and `kemPQ` is
-efficient and well-formed, the universal nominal-group hybrid combiner using `qsfWordContext label`
-achieves full pre- and post-challenge `HybridROMINDCCA2` security — with no `C2PRI` or binding
-assumption on `kemPQ`.
+([ConnollyBarnesGrubbs2026], Sections 5.3 and 6.2.1, and PR `#130` Sections 6.1.3 and 6.4.1):
+whenever `F` and `E` satisfy `EncodedGapDH F E setup` (with efficiently computable `elemToSS`
+defined on non-identity elements and polynomial description-length support bound `hDescBound`) and
+`kemPQ` is efficient and well-formed, the universal nominal-group hybrid combiner using
+`qsfWordContext label` achieves full pre- and post-challenge `HybridROMINDCCA2` security — with no
+`C2PRI` or binding assumption on `kemPQ`.
 
 Formal-setting notes: classical lazy ROM (not QROM), prime-order `DecodablePrimeOrderGroupFamily`,
 `F.sampleExp` approximate scalars (within `1 / 2 ^ n` of uniform on `ZMod (F.order d)`, including
 `0`), arbitrary `setup` with explicit `hDescBound` (avoiding a PPT `setupProb` assumption),
-expanded `(pk, sk)` keys, framed bit-string encodings, infallible closed `kemPQ`, `PMF.pure false`
-when `E.toSharedSecret = none`, two-experiment advantage (`Adv_CCA' = 2 * Adv_CCA`), unbundled
-correctness/efficiency, and no bridge to `Frameworks.lean`. -/
+expanded `(pk, sk)` keys, framed bit-string encodings, infallible closed `kemPQ` (where
+`hWF : kemPQ.WellFormed` fixes `kemPQ`'s shared-secret length to `n` bits, matching `INDCCA2.lean`
+and `CKINDCCA2.lean`), `PMF.pure false` when `E.toSharedSecret = none`, two-experiment advantage
+(`Adv_CCA' = 2 * Adv_CCA`), unbundled correctness/efficiency, and no bridge to `Frameworks.lean`. -/
 theorem EncodedGapDH.ugROMINDCCA2 {F : DecodablePrimeOrderGroupFamily}
     {E : SharedSecretEncoding F} {setup : ℕ → PMF F.Desc}
     (hEGDH : EncodedGapDH F E setup)
