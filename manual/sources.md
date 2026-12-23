@@ -5134,7 +5134,16 @@ The paper builds, for each random string, the transcript polynomials `P_σ = ∏
 [XorMajorityThreshold.lean](../CslibFrontier/Foundations/BooleanAnalysis/XorMajorityThreshold.lean) formalizes the step of Lemma 4.6 that uses Lemma 4.5 and Theorem 4.1 (p. 21): if `xorMajority k ℓ` is true exactly where more than half of `N` polynomials of degree at most `d` are true, then `2 N (4 d / √ℓ)^k ≥ 1` (`not_forall_xorMajority_iff_threshold`).
 Lemma 4.5 itself allows any threshold `K` and any balanced function; the Lean statement has the threshold at half of the family, which is the case of one polynomial for each random string of the probabilistic machine, and `xorMajority k (2 m + 1)` as the balanced function, over any field.
 The correlation bound that this step cites is the theorem of the module `PolynomialCorrelationAllField`, and its source is the entry for Chattopadhyay, Hatami, Lee, Lovett, Tal and Viola.
-Sections 1 to 3 and 5 to 9 and the construction of the oracle (Section 4.5) are not formalized by these modules.
+[ParityCells.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityCells.lean) formalizes a variant of the test language of Section 4.2 (p. 19).
+The paper takes `m = 2⌊n/2⌋`, `k = m − 1` and `ℓ = m + 1`, and identifies the first `kℓ` strings of length `n`, in lexicographic order, with the pairs `(i, j)`.
+The formalization takes as cells the words `delimit u ++ v` for words `u` and `v` of length `m + 1` that are not all `true`, so that a level has `2^(m+1) − 1` blocks of `2^(m+1) − 1` cells and a machine reads the block of a cell off its delimited first word without a lexicographic rank.
+The shape is the paper's (the parity of the majorities of the blocks of one level, each block an odd number of cells) and the block sizes are not, so Theorem 4.2 is proved by these modules for this language; the paper's own language is not formalized.
+[ParityUpperBound.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityUpperBound.lean) formalizes Lemma 4.3 (p. 20) for that language: the language of the blocks with a majority of cells in `A` is in `PP^A`, and the tally language is in `⊕P^{PP^A}`.
+The paper's machine guesses the block and asks one question; the formalization writes the count of the blocks with a majority as the number of accepted certificates of a verifier with the block language as oracle.
+The inclusion `⊕P^{PP^A} ⊆ PSPACE^A` of the same lemma, and the one of Section 4.1, are not formalized.
+[ParityWindow.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityWindow.lean) formalizes the window step of Lemmas 4.4 to 4.6 (pp. 20–21) for a verifier `Q` of the `⊕P` language and a clocked majority machine `M`: the number of random strings that `M` accepts is a threshold at half of `2^t` polynomials over `F_2`, one for each random string, each of degree at most `t·s`; and by Lemma 4.5 and Theorem 4.1 for `F = F_2` (in the all-field form of the correlation entry) some assignment of a large enough window of cells defeats `M`.
+The paper bounds the number of polynomials by `2^(2t)` through the transcripts of `M` and states Lemma 4.5 for any threshold; here the threshold is at half and the polynomials are one for each random string, as in the entry for the first modules.
+The staging of the windows over the levels, the diagonalization against all pairs `(M, Q)`, the construction of the oracle (Section 4.5) and Sections 1 to 3 and 5 to 9 are not formalized by these modules.
 
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
