@@ -484,7 +484,7 @@ theorem qip3FpPrecision_le (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
 
 /-- Exponential-precision sufficiency bounds satisfied by `qip3FpPrecision`. -/
 theorem qip3FpPrecision_exp_bounds (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
-    [Nonempty VReg] [Nonempty MReg] {c s : ℚ} (hsc : s < c) :
+    {c s : ℚ} (hsc : s < c) :
     let p := qip3FpPrecision VReg MReg c s
     let T := qip3FpRounds VReg MReg c s
     let R := qip3FpRadius VReg MReg c s
@@ -566,7 +566,7 @@ private theorem inv_two_pow_clog_gapInv_sq {c s : ℚ} (hsc : s < c) :
 
 /-- Matrix-sign and contraction precision sufficiency bounds satisfied by `qip3FpPrecision`. -/
 theorem qip3FpPrecision_sign_bounds (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
-    [Nonempty VReg] [Nonempty MReg] {c s : ℚ} (hsc : s < c) :
+    {c s : ℚ} (hsc : s < c) :
     let p := qip3FpPrecision VReg MReg c s
     let m' := qip3FpSignIters VReg c s
     let sShr := qip3FpShrinkBits c s
@@ -581,18 +581,19 @@ theorem qip3FpPrecision_sign_bounds (VReg MReg : Type*) [Fintype VReg] [Fintype 
   have hp1 : 3 * m' + lBits + sShr + 7 ≤ p := le_max_left _ _
   have hdBits : (Fintype.card VReg : ℝ) * (Fintype.card MReg : ℝ) ^ 2 ≤ (2 : ℝ) ^ lBits := by
     exact_mod_cast Nat.le_pow_clog one_lt_two (Fintype.card VReg * Fintype.card MReg ^ 2)
-  have hdV_le : (Fintype.card VReg : ℝ) ≤ (2 : ℝ) ^ lBits := by
-    have hnat : Fintype.card VReg ≤ Fintype.card VReg * Fintype.card MReg ^ 2 :=
-      Nat.le_mul_of_pos_right _ (pow_pos (Fintype.card_pos (α := MReg)) 2)
-    exact (by exact_mod_cast hnat :
-      (Fintype.card VReg : ℝ) ≤ (Fintype.card VReg : ℝ) * (Fintype.card MReg : ℝ) ^ 2).trans hdBits
+  have hlV : Nat.clog 2 (Fintype.card VReg + 1) ≤ 3 * m' := by
+    change _ ≤ 3 * qip3FpSignIters VReg c s
+    unfold qip3FpSignIters
+    omega
+  have hdV_le : (Fintype.card VReg : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (Fintype.card VReg + 1) := by
+    exact_mod_cast (Nat.le_succ _).trans (Nat.le_pow_clog one_lt_two _)
   have hpow {a b : ℕ} (hab : a ≤ b) : (2 : ℝ) ^ a ≤ (2 : ℝ) ^ b := pow_le_pow_right₀ one_le_two hab
   refine ⟨?_, ?_, ?_⟩
   · rw [div_le_iff₀ h2p,
       show ((2 : ℝ) ^ sShr)⁻¹ / 4 * (2 : ℝ) ^ p = (2 : ℝ) ^ p / ((2 : ℝ) ^ sShr * 4) by ring,
       le_div_iff₀ (by positivity)]
     exact (show 2 * (Fintype.card VReg : ℝ) * ((2 : ℝ) ^ sShr * 4) ≤
-      (2 : ℝ) ^ (lBits + sShr + 3) by
+      (2 : ℝ) ^ (Nat.clog 2 (Fintype.card VReg + 1) + sShr + 3) by
         rw [pow_add, pow_add]
         nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) sShr]).trans (hpow (by omega))
   · rw [mul_div_assoc', div_le_iff₀ h2p,
@@ -622,7 +623,7 @@ theorem qip3FpPrecision_sign_bounds (VReg MReg : Type*) [Fintype VReg] [Fintype 
 
 /-- Scalar readout precision sufficiency bound satisfied by `qip3FpPrecision`. -/
 theorem qip3FpPrecision_readout_bounds (VReg MReg : Type*) [Fintype VReg] [Fintype MReg]
-    [Nonempty VReg] [Nonempty MReg] {c s : ℚ} (hsc : s < c) :
+    {c s : ℚ} (hsc : s < c) :
     let p := qip3FpPrecision VReg MReg c s
     (26 * ((Fintype.card VReg : ℝ) * (Fintype.card MReg : ℝ)) ^ 2 + 1) / (2 : ℝ) ^ p ≤
       ((c : ℝ) - (s : ℝ)) ^ 2 / 256 := by

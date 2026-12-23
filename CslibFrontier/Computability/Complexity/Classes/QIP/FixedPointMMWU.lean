@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Params
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussianDyadic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -722,8 +723,6 @@ private theorem qip3FpExp_approx {κ : Type*} [Fintype κ] [DecidableEq κ]
     {δV ηT : ℝ} (hsc : s < c) (ht : t < qip3FpRounds VReg MReg c s)
     (hcard : 2 * (Fintype.card κ : ℝ) / (2 : ℝ) ^ p ≤ δV)
     (hS : ‖fpMatDecode p S - S_ex‖ ≤ (t : ℝ) * (6 * δV))
-    (hH_herm : (fpMatDiv (((c - s) ^ 2 / 2048 : ℚ).den : ℤ)
-      (((c - s) ^ 2 / 2048 : ℚ).num • S)).IsHermitian)
     (hHex : ‖(((c : ℝ) - (s : ℝ)) ^ 2 / 2048) • S_ex‖ ≤ (R : ℝ))
     (hR : ((c : ℝ) - (s : ℝ)) ^ 2 / 2048 * (qip3FpRounds VReg MReg c s : ℝ) ≤ (R : ℝ))
     (hsmall : (6 * (R : ℝ) + 1) * δV ≤ 1)
@@ -770,7 +769,7 @@ private theorem qip3FpExp_approx {κ : Type*} [Fintype κ] [DecidableEq κ]
     linarith [norm_sub_norm_le (fpMatDecode p H) ((((c : ℝ) - (s : ℝ)) ^ 2 / 2048) • S_ex)]
   have hexp_fp : ‖fpMatDecode p (fpExpTrunc p K H) - expTrunc K (fpMatDecode p H)‖ ≤
       (K : ℝ) * δV * Real.exp ((R : ℝ) + 1) :=
-    (l2_opNorm_fpExpTrunc_sub_le p K hH_herm hHn).trans
+    (l2_opNorm_fpExpTrunc_sub_le p K hHn).trans
       (mul_le_mul_of_nonneg_right
         (mul_le_mul_of_nonneg_left hcard (Nat.cast_nonneg K)) (Real.exp_nonneg _))
   have hlip := (l2_opNorm_expTrunc_sub_expTrunc_le K (by linarith : ‖_‖ ≤ (R : ℝ) + 1) hHn).trans
@@ -1141,11 +1140,11 @@ private theorem qip3FpRound_inv (inp : QIP3FixedPointInput VReg MReg)
         (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr ht.le) hε0.le)
       have hhh := qip3FpAcc_and_round_isHermitian inp c s t
       obtain ⟨hLP1, hw1⟩ := qip3FpExp_approx (VReg := VReg) (MReg := MReg) hsc ht
-        (by simp [Fintype.card_prod]) hS1 hhh.2.2.1
+        (by simp [Fintype.card_prod]) hS1
         (hH1_t.trans (qip3FpRadius_bounds VReg MReg c s).1)
         (qip3FpRadius_bounds VReg MReg c s).1 h6R1 hwt_bd
       obtain ⟨hLP2, hw2⟩ := qip3FpExp_approx (VReg := VReg) (MReg := MReg) hsc ht
-        hdM hS2 hhh.2.2.2.1 (hH2_t.trans (qip3FpRadius_bounds VReg MReg c s).1)
+        hdM hS2 (hH2_t.trans (qip3FpRadius_bounds VReg MReg c s).1)
         (qip3FpRadius_bounds VReg MReg c s).1 h6R1 hwt_bd
       have ht1 := l2_opNorm_expTrunc_order_le hH1_t (half_pos hη0) hK
       have ht2 := l2_opNorm_expTrunc_order_le hH2_t (half_pos hη0) hK
@@ -1271,7 +1270,7 @@ private theorem natAbs_both_le_of_l2_opNorm {κ : Type*} [Fintype κ] [Decidable
 
 private theorem fpExpState_entry_bound {κ : Type*} [Fintype κ] [DecidableEq κ]
     {p R K k : ℕ} {H : Matrix κ κ GaussianInt}
-    (hHh : H.IsHermitian) (hHn : ‖fpMatDecode p H‖ ≤ (R : ℝ) + 1)
+    (hHn : ‖fpMatDecode p H‖ ≤ (R : ℝ) + 1)
     (hδ1 : 2 * (Fintype.card κ : ℝ) / (2 : ℝ) ^ p ≤ 1)
     (hKδ : (K : ℝ) * (2 * (Fintype.card κ : ℝ) / (2 : ℝ) ^ p) ≤ 1)
     (hexpR1 : Real.exp ((R : ℝ) + 1) ≤ (2 : ℝ) ^ (2 * R + 2)) (hk : k ≤ K) :
@@ -1281,7 +1280,7 @@ private theorem fpExpState_entry_bound {κ : Type*} [Fintype κ] [DecidableEq κ
     (∀ i j, (st.acc i j).re.natAbs ≤ 2 ^ (p + 2 * R + 3) ∧
       (st.acc i j).im.natAbs ≤ 2 ^ (p + 2 * R + 3)) := by
   intro st
-  obtain ⟨hterm, hacc⟩ := l2_opNorm_fpExpTrunc_state_le p k hHh hHn
+  obtain ⟨hterm, hacc⟩ := l2_opNorm_fpExpTrunc_state_le p k hHn
   have hkδ : (k : ℝ) * (2 * (Fintype.card κ : ℝ) / (2 : ℝ) ^ p) ≤ 1 := by
     have hkK : (k : ℝ) ≤ (K : ℝ) := Nat.cast_le.mpr hk
     have hδ0 : 0 ≤ 2 * (Fintype.card κ : ℝ) / (2 : ℝ) ^ p := by positivity
@@ -1379,7 +1378,6 @@ theorem qip3FpSolver_entry_bounds (inp : QIP3FixedPointInput VReg MReg)
   obtain ⟨hδ1, hK6R1, _, hexpR1⟩ := qip3FpPrecision_exp_bounds VReg MReg hsc
   have hinv := qip3FpRound_inv inp V hsc happrox
   obtain ⟨hLP1, hLP2, _, _, hpd1, hpd2, hobs_n⟩ := hinv t ht
-  have hhh := qip3FpAcc_and_round_isHermitian inp c s t
   obtain ⟨hS1_err, hS2_err⟩ := qip3FpAcc_approx inp V happrox hδ1 t
     (fun u hu => (hinv u (hu.trans ht)).2.2.2.2.2.2)
   have hδ0 : 0 ≤ 2 * (Fintype.card VReg * Fintype.card MReg : ℝ) / (2 : ℝ) ^ p := by positivity
@@ -1398,9 +1396,9 @@ theorem qip3FpSolver_entry_bounds (inp : QIP3FixedPointInput VReg MReg)
     natAbs_both_le_of_l2_opNorm (B := R + 1) (by simpa [Nat.cast_add, Nat.cast_one] using hLP1),
     natAbs_both_le_of_l2_opNorm (B := R + 1) (by simpa [Nat.cast_add, Nat.cast_one] using hLP2),
     fun k hk =>
-      let e1 := fpExpState_entry_bound hhh.2.2.1 hLP1 (by simpa [Fintype.card_prod] using hδ1)
+      let e1 := fpExpState_entry_bound hLP1 (by simpa [Fintype.card_prod] using hδ1)
         (by simpa [Fintype.card_prod] using hKδ) hexpR1 hk
-      let e2 := fpExpState_entry_bound hhh.2.2.2.1 hLP2 (hdM.trans hδ1)
+      let e2 := fpExpState_entry_bound hLP2 (hdM.trans hδ1)
         ((mul_le_mul_of_nonneg_left hdM (Nat.cast_nonneg K)).trans hKδ) hexpR1 hk
       ⟨e1.1, e1.2, e2.1, e2.2⟩,
     fpState_entry_bound hpd1 hδ1 hξ_err,

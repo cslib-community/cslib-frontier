@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MMWU
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.MatrixSign
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
+public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.NumberTheory.Zsqrtd.GaussianInt
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import Mathlib.Tactic.FieldSimp
@@ -193,11 +193,15 @@ theorem re_trace_fpMatDecode [Fintype ι] (p : ℕ) (A : Matrix ι ι GaussianIn
   rw [fpMatDecode, Matrix.trace_smul, hmap, Complex.real_smul, Complex.re_ofReal_mul,
     GaussianInt.intCast_re]
 
-/-- If every entry of a square complex matrix has norm at most `b ≥ 0`, its `L2Operator` norm is at
+/-- If every entry of a square complex matrix has norm at most `b`, its `L2Operator` norm is at
 most `|ι| * b`. -/
-theorem l2_opNorm_le_card_mul_of_entry_le [Fintype ι] [DecidableEq ι]
-    {A : Matrix ι ι ℂ} {b : ℝ} (hb : 0 ≤ b) (h : ∀ i j, ‖A i j‖ ≤ b) :
+private theorem l2_opNorm_le_card_mul_of_entry_le [Fintype ι] [DecidableEq ι]
+    {A : Matrix ι ι ℂ} {b : ℝ} (h : ∀ i j, ‖A i j‖ ≤ b) :
     ‖A‖ ≤ (Fintype.card ι : ℝ) * b := by
+  rcases isEmpty_or_nonempty ι with hι | ⟨⟨i⟩⟩
+  · have hA : A = 0 := Matrix.ext fun i => isEmptyElim i
+    simp [hA]
+  have hb : 0 ≤ b := (norm_nonneg _).trans (h i i)
   have h1 := Matrix.l2_opNorm_le_sqrt_card_mul_norm A
   have hsq : Real.sqrt ((Fintype.card ι : ℝ) * (Fintype.card ι : ℝ)) = (Fintype.card ι : ℝ) :=
     Real.sqrt_mul_self (Nat.cast_nonneg _)
@@ -236,10 +240,7 @@ theorem natAbs_im_le_of_l2_opNorm [Fintype m] [Fintype n] [DecidableEq n]
 theorem l2_opNorm_partialTraceRight_le [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
     (E : Matrix (ι × κ) (ι × κ) ℂ) :
     ‖partialTraceRight E‖ ≤ (Fintype.card κ : ℝ) * ‖E‖ := by
-  have heq : partialTraceRight E = ∑ k : κ, E.submatrix (fun i => (i, k)) (fun j => (j, k)) := by
-    ext i j
-    simp [partialTraceRight_apply, Matrix.sum_apply]
-  rw [heq]
+  rw [partialTraceRight_eq_sum_submatrix]
   refine (norm_sum_le _ _).trans ?_
   have hsub (k : κ) : ‖E.submatrix (fun i => (i, k)) (fun j => (j, k))‖ ≤ ‖E‖ :=
     l2_opNorm_submatrix_le_of_injective (Prod.mk_left_injective k) (Prod.mk_left_injective k) E
@@ -281,7 +282,7 @@ theorem isHermitian_fpMatDiv (d : ℤ) {A : Matrix ι ι GaussianInt} (hA : A.Is
 
 /-- Truncation-toward-zero division `a.tdiv d` lies within `1` of exact division `a / d` for
 every positive integer `d`. -/
-theorem abs_int_tdiv_sub_div_le_one (a : ℤ) {d : ℤ} (hd : 0 < d) :
+private theorem abs_int_tdiv_sub_div_le_one (a : ℤ) {d : ℤ} (hd : 0 < d) :
     |((a.tdiv d : ℤ) : ℝ) - (a : ℝ) / (d : ℝ)| ≤ 1 := by
   have hdR : (0 : ℝ) < (d : ℝ) := Int.cast_pos.mpr hd
   have hlo : -((d : ℝ)) ≤ (a.tmod d : ℝ) := by
@@ -342,7 +343,7 @@ theorem l2_opNorm_fpMatDiv_sub_le [Fintype ι] [DecidableEq ι] (p : ℕ) {d : �
       2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p := by
   have h := l2_opNorm_le_card_mul_of_entry_le
     (A := fpMatDecode p (fpMatDiv d A) - ((d : ℝ)⁻¹ : ℝ) • fpMatDecode p A)
-    (b := 2 / (2 : ℝ) ^ p) (by positivity) fun i j => ?_
+    (b := 2 / (2 : ℝ) ^ p) fun i j => ?_
   · exact h.trans_eq (by ring)
   · have hentry : (fpMatDecode p (fpMatDiv d A) - ((d : ℝ)⁻¹ : ℝ) • fpMatDecode p A) i j =
         ((2 : ℝ) ^ p)⁻¹ • ((gTdiv (A i j) d : ℂ) - ((d : ℝ)⁻¹ : ℝ) • (A i j : ℂ)) := by
@@ -362,7 +363,7 @@ theorem l2_opNorm_fpRoundMatrix_sub_le [Fintype ι] [DecidableEq ι] (p : ℕ) (
     ‖fpMatDecode p (fpRoundMatrix p A) - A‖ ≤ 2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p := by
   have h2p : (0 : ℝ) < (2 : ℝ) ^ p := by positivity
   have h := l2_opNorm_le_card_mul_of_entry_le (A := fpMatDecode p (fpRoundMatrix p A) - A)
-    (b := 2 / (2 : ℝ) ^ p) (by positivity) fun i j => ?_
+    (b := 2 / (2 : ℝ) ^ p) fun i j => ?_
   · exact h.trans_eq (by ring)
   · have hfl (x : ℝ) : |((2 : ℝ) ^ p)⁻¹ * (⌊x * (2 : ℝ) ^ p⌋ : ℝ) - x| ≤ 1 / (2 : ℝ) ^ p := by
       have h1 : (⌊x * (2 : ℝ) ^ p⌋ : ℝ) ≤ x * (2 : ℝ) ^ p := Int.floor_le _
@@ -393,14 +394,10 @@ section Algorithms
 
 variable {ι : Type*}
 
-/-- Integer scalar multiplication preserves Hermiticity of a `GaussianInt` matrix. -/
-theorem isHermitian_zsmul {A : Matrix ι ι GaussianInt} (k : ℤ) (hA : A.IsHermitian) :
-    (k • A).IsHermitian := by
-  refine Matrix.ext fun i j => ?_
-  have hk : star (k : GaussianInt) = (k : GaussianInt) :=
-    GaussianInt.toComplex_injective (by simp)
-  simp only [conjTranspose_apply, Matrix.smul_apply, zsmul_eq_mul, star_mul', hk]
-  rw [show star (A j i) = A i j from congr_fun (congr_fun hA.eq i) j, mul_comm]
+/-- Integer scalar multiplication preserves Hermiticity. -/
+theorem isHermitian_zsmul {R : Type*} [AddGroup R] [StarAddMonoid R] {A : Matrix ι ι R} (k : ℤ)
+    (hA : A.IsHermitian) : (k • A).IsHermitian := by
+  rw [IsHermitian, conjTranspose_zsmul, hA.eq]
 
 /-- Computable `p`-bit trace normalization of a `GaussianInt` matrix: returns `0` when
 `W.trace.re ≤ 0`, and otherwise divides `2^p • W` entrywise by `W.trace.re` via `fpMatDiv`. -/
@@ -556,32 +553,41 @@ private theorem fpExpTruncStep_next_err [Fintype ι] [DecidableEq ι] (p k : ℕ
   linarith [norm_sub_le_norm_sub_add_norm_sub (fpMatDecode p (fpMatDiv d (H * T + T * H)))
     (((d : ℝ)⁻¹ : ℝ) • fpMatDecode p (H * T + T * H)) ((((k + 1).factorial : ℝ)⁻¹) • H' ^ (k + 1))]
 
+private theorem fpExpTruncStep_isHermitian [Fintype ι] [DecidableEq ι] (p : ℕ)
+    {H : Matrix ι ι GaussianInt} (hHh : H.IsHermitian) :
+    ∀ k : ℕ,
+      let st := (fpExpTruncStep p H)^[k] (fpExpTruncInit p)
+      st.term.IsHermitian ∧ st.acc.IsHermitian
+  | 0 => ⟨isHermitian_zsmul _ isHermitian_one, Matrix.isHermitian_zero⟩
+  | k + 1 => by
+      obtain ⟨hth, hah⟩ := fpExpTruncStep_isHermitian p hHh k
+      rw [Function.iterate_succ_apply']
+      refine ⟨isHermitian_fpMatDiv _ ?_, hah.add hth⟩
+      rw [IsHermitian, conjTranspose_add, conjTranspose_mul, conjTranspose_mul, hHh.eq, hth.eq,
+        add_comm]
+
 private theorem fpExpTruncStep_inv [Fintype ι] [DecidableEq ι] (p : ℕ)
-    {H : Matrix ι ι GaussianInt} {r : ℝ} (hHh : H.IsHermitian) (hHr : ‖fpMatDecode p H‖ ≤ r) :
+    {H : Matrix ι ι GaussianInt} {r : ℝ} (hHr : ‖fpMatDecode p H‖ ≤ r) :
     let H' := fpMatDecode p H
     let δ := 2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p
     ∀ k : ℕ,
       let st := (fpExpTruncStep p H)^[k] (fpExpTruncInit p)
-      st.idx = k ∧ st.term.IsHermitian ∧ st.acc.IsHermitian ∧
+      st.idx = k ∧
         ‖fpMatDecode p st.term - ((k.factorial : ℝ)⁻¹ • H' ^ k)‖ ≤ δ * expErrSum r k ∧
         ‖fpMatDecode p st.acc - expTrunc k H'‖ ≤ (k : ℝ) * δ * Real.exp r
   | 0 => by
       simp only [Function.iterate_zero, id_eq, fpExpTruncInit, Nat.factorial_zero, Nat.cast_one,
         inv_one, pow_zero, one_smul, fpMatDecode_scale_one, sub_self, norm_zero,
         fpMatDecode_zero, expTrunc, Finset.range_zero, Finset.sum_empty, Nat.cast_zero, zero_mul]
-      exact ⟨trivial, isHermitian_zsmul _ isHermitian_one, Matrix.isHermitian_zero,
-        by simp [expErrSum], le_rfl⟩
+      exact ⟨trivial, by simp [expErrSum], le_rfl⟩
   | k + 1 => by
       have hr0 : 0 ≤ r := (norm_nonneg _).trans hHr
       have hδ0 : 0 ≤ 2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p := by positivity
-      obtain ⟨hidx, hth, hah, hte, hae⟩ := fpExpTruncStep_inv p hHh hHr k
+      obtain ⟨hidx, hte, hae⟩ := fpExpTruncStep_inv p hHr k
       set st := (fpExpTruncStep p H)^[k] (fpExpTruncInit p)
       rw [Function.iterate_succ_apply']
       dsimp only [fpExpTruncStep]
       rw [hidx]
-      have hsymm : (H * st.term + st.term * H).IsHermitian := by
-        rw [IsHermitian, conjTranspose_add, conjTranspose_mul, conjTranspose_mul, hHh.eq, hth.eq,
-          add_comm]
       have hnext := fpExpTruncStep_next_err p k (T := st.term) hHr
       have hnext_le : ‖fpMatDecode p (fpMatDiv (2 * ((k + 1 : ℕ) : ℤ) * ((2 : ℕ) ^ p : ℤ))
             (H * st.term + st.term * H)) -
@@ -604,26 +610,26 @@ private theorem fpExpTruncStep_inv [Fintype ι] [DecidableEq ι] (p : ℕ)
           (fpMatDecode p st.term - ((k.factorial : ℝ)⁻¹ • (fpMatDecode p H) ^ k))
         rw [Nat.cast_add, Nat.cast_one]
         linarith
-      exact ⟨rfl, isHermitian_fpMatDiv _ hsymm, hah.add hth, hnext_le, hacc_le⟩
+      exact ⟨rfl, hnext_le, hacc_le⟩
 
 /-- `fpExpTrunc p K H` is Hermitian whenever `H` is Hermitian. -/
 theorem isHermitian_fpExpTrunc [Fintype ι] [DecidableEq ι] (p K : ℕ)
     {H : Matrix ι ι GaussianInt} (hH : H.IsHermitian) :
     (fpExpTrunc p K H).IsHermitian :=
-  (fpExpTruncStep_inv p hH le_rfl K).2.2.1
+  (fpExpTruncStep_isHermitian p hH K).2
 
 /-- `L2Operator`-norm error bound for `fpExpTrunc p K H` relative to `expTrunc K (fpMatDecode p H)`
-when `H` is Hermitian and `‖fpMatDecode p H‖ ≤ r`. -/
+whenever `‖fpMatDecode p H‖ ≤ r`. -/
 theorem l2_opNorm_fpExpTrunc_sub_le [Fintype ι] [DecidableEq ι] (p K : ℕ)
-    {H : Matrix ι ι GaussianInt} {r : ℝ} (hH : H.IsHermitian) (hHr : ‖fpMatDecode p H‖ ≤ r) :
+    {H : Matrix ι ι GaussianInt} {r : ℝ} (hHr : ‖fpMatDecode p H‖ ≤ r) :
     ‖fpMatDecode p (fpExpTrunc p K H) - expTrunc K (fpMatDecode p H)‖ ≤
       (K : ℝ) * (2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p) * Real.exp r :=
-  (fpExpTruncStep_inv p hH hHr K).2.2.2.2
+  (fpExpTruncStep_inv p hHr K).2.2
 
 /-- Intermediate-state `L2Operator`-norm bounds for every step `k` of `fpExpTrunc`: both the
 running Taylor term and partial sum remain bounded by `(1 + max 1 k * δ) * Real.exp r`. -/
 theorem l2_opNorm_fpExpTrunc_state_le [Fintype ι] [DecidableEq ι] (p k : ℕ)
-    {H : Matrix ι ι GaussianInt} {r : ℝ} (hH : H.IsHermitian) (hHr : ‖fpMatDecode p H‖ ≤ r) :
+    {H : Matrix ι ι GaussianInt} {r : ℝ} (hHr : ‖fpMatDecode p H‖ ≤ r) :
     let st := (fpExpTruncStep p H)^[k] (fpExpTruncInit p)
     let δ := 2 * (Fintype.card ι : ℝ) / (2 : ℝ) ^ p
     ‖fpMatDecode p st.term‖ ≤ (1 + δ) * Real.exp r ∧
@@ -631,7 +637,7 @@ theorem l2_opNorm_fpExpTrunc_state_le [Fintype ι] [DecidableEq ι] (p k : ℕ)
   intro st δ
   have hr0 : 0 ≤ r := (norm_nonneg _).trans hHr
   have hδ0 : 0 ≤ δ := by positivity
-  obtain ⟨_, _, _, hte, hae⟩ := fpExpTruncStep_inv p hH hHr k
+  obtain ⟨_, hte, hae⟩ := fpExpTruncStep_inv p hHr k
   have hterm_exact : ‖((k.factorial : ℝ)⁻¹ : ℝ) • (fpMatDecode p H) ^ k‖ ≤ Real.exp r := by
     rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity), inv_mul_eq_div]
     refine (div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)).trans
