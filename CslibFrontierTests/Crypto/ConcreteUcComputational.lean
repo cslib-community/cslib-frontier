@@ -716,18 +716,6 @@ example :
   exact (hb.runtime_poly.env_poly.steps_poly.mul
     (hb.adv_poly.steps_poly.add (.const 1))).negligible_div_two_pow
 
-private def allBitStrings : ℕ → List (List Bool)
-  | 0 => [[]]
-  | n + 1 => (allBitStrings n).map (false :: ·) ++ (allBitStrings n).map (true :: ·)
-
-private theorem mem_allBitStrings : ∀ {n : ℕ} {s : List Bool}, s.length = n → s ∈ allBitStrings n
-  | 0, [], _ => by simp only [allBitStrings, List.mem_singleton]
-  | n + 1, b :: t, hs => by
-    have ht : t ∈ allBitStrings n := mem_allBitStrings (Nat.succ.inj hs)
-    cases b with
-    | false => exact List.mem_append_left _ (List.mem_map_of_mem ht)
-    | true => exact List.mem_append_right _ (List.mem_map_of_mem ht)
-
 private def queryAll :
     List (List Bool) →
       ProbOracleComp (netSpec (RoutedNetQ 1 Unit (List Bool)) (RoutedNetR Bool Unit)) Unit
@@ -765,15 +753,14 @@ private def bruteAdv (κ₀ : ℕ) : ExecAdversary 1 Unit Bool (List Bool) Unit 
     { State := Unit
       init := pure ()
       handle := fun () () =>
-        if κ = κ₀ then (fun _ => ((), ())) <$> queryAll (allBitStrings κ₀) else pure ((), ()) }
+        if κ = κ₀ then (fun _ => ((), ())) <$> queryAll (BitString.enumList κ₀) else pure ((), ()) }
 
 private theorem isPPT_bruteAdv (κ₀ : ℕ) :
     (bruteAdv κ₀).IsPPT crackedNetPort UCSharpnessInternal.unitPort := by
   let encCall := encHandlerCall (encPPTParam 1)
     (encFinite (WordInterface.net UCSharpnessInternal.unitPort).Channel) encBits
   refine ⟨{
-    codec := fun _ _ =>
-      { enc := encUnit, decode := Decoder.unit.decode, decode_enc := fun _ => rfl }
+    codec := fun _ _ => punitWordCodec
     init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => rfl
     handle := ?_
     normalize := ComputableInPolyTime.const ([] : List Bool)
@@ -794,12 +781,12 @@ private theorem isPPT_bruteAdv (κ₀ : ℕ) :
     exact ComputableInPolyTime.decide_eq' hsec (ComputableInPolyTime.const κ₀)
   have hprog : OracleComp.QueriesSatisfy (Sum.elim (· = 1) (fun _ => True))
       ((fun _ => (UCSharpnessInternal.unitPort.reply (), encUnit ())) <$>
-        queryAll (allBitStrings κ₀)) :=
-    (OracleComp.queriesSatisfy_map_iff _ _).mpr (queriesSatisfy_queryAll (allBitStrings κ₀))
+        queryAll (BitString.enumList κ₀)) :=
+    (OracleComp.queriesSatisfy_map_iff _ _).mpr (queriesSatisfy_queryAll (BitString.enumList κ₀))
   have hyes : IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encBits)
       (fun x => ProbOracleComp.lowerWith (WordInterface.net crackedNetPort) x.1.replyBound
         ((fun _ => (UCSharpnessInternal.unitPort.reply (), encUnit ())) <$>
-          queryAll (allBitStrings κ₀))) :=
+          queryAll (BitString.enumList κ₀))) :=
     (crackedNetPort.isOraclePPTOn_lowerWith_of_fairCoins (out := encProd encBits encBits) _
       hprog).preprocess (by polytime [encCall, encHandlerCall])
   have hno : IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encBits)
@@ -893,15 +880,15 @@ private theorem exec_crackedProto_bruteAdv (κ₀ : ℕ) (z : List Bool) :
   uc_norm! [hinit]
   refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_).trans
     (PMF.bind_const _ _)
-  have hmem : s ∈ allBitStrings κ₀ :=
-    mem_allBitStrings (BitString.length_of_mem_support_uniformList hs)
+  have hmem : s ∈ BitString.enumList κ₀ :=
+    BitString.mem_enumList.mpr (BitString.length_of_mem_support_uniformList hs)
   let s₀ : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).State := ((), (s, false))
   let s₁ : (execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).State := ((), (s, true))
   have h1 : Machine.closeEval (((execMachine crackedProto (bruteAdv κ₀) κ₀ ∅).handle
       (.inr ())).run s₀) = PMF.pure ((), s₁) := by
     rw [execMachine_handle_inr, Machine.closeEval_map]
     have hstep : ((bruteAdv κ₀ κ₀ ∅).handle ()).run s₀.1 =
-        (fun _ => ((), ())) <$> queryAll (allBitStrings κ₀) := by
+        (fun _ => ((), ())) <$> queryAll (BitString.enumList κ₀) := by
       simp only [s₀, bruteAdv, StateT.run, ↓reduceIte]
     rw [hstep]
     uc_norm! [liftNet, s₀, s₁, closeEval_runFrom_crackedProto_queryAll, hmem]

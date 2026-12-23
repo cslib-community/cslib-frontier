@@ -986,9 +986,13 @@ theorem ConcreteWitness.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ 
 not the adversary `A`, this applies to fixed/uniformly-bounded-adversary profiles or
 `A`-independent statistical bounds (not computational or query-bounded protocols on `Profile.all`,
 which require adversary-budgeted `ConcreteProfile.ofFullRuntime` in `RuntimeConcrete.lean` with
-`minCap` or the profile `p` also covering `execMachine` control replies at
-`WordInterface.exec party control`, e.g., bounded-reply control ports or reply-capped
-profiles). -/
+`minCap κ` uniformly (independently of `A`) bounding encoded `execMachine` replies at
+`WordInterface.exec party control` in both real and ideal executions, covering control replies
+alongside party and routed-network replies across all `p`-admitted tests (e.g., control ports
+whose encoded replies fit in `minCap κ`, or profiles `p` enforcing a uniform `≤ minCap κ` bound
+such as `ExecReplyBoundedOn ... (minCap κ)`; existential per-`(A, C, Z)` `ReplyCap` profiles such
+as `Profile.withAdversaryCap` and `Profile.execCut` do not suffice over unbounded-reply control
+ports). -/
 theorem ConcreteEmulates.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}

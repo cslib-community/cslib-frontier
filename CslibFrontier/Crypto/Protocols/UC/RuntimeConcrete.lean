@@ -50,8 +50,13 @@ multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
   statistical bounds).
 * `ConcreteProfile.ofFullRuntime`, `ConcreteWitness.toWitness_fullRuntime`,
   `ConcreteEmulates.toEmulatesOn_fullRuntime`: adversary-budgeted runtime-indexed profiles and
-  asymptotic recovery over strict-PPT adversary classes such as `Profile.all` when `minCap` (or
-  the profile `p`) also covers `execMachine` control replies at `WordInterface.exec party control`.
+  asymptotic recovery over strict-PPT adversary classes such as `Profile.all` when `minCap κ`
+  uniformly (independently of `A`) bounds encoded `execMachine` replies (both real
+  `execMachine X A` and ideal `execMachine F S`, covering control replies alongside party and
+  routed-network replies) across all `p`-admitted tests (e.g., bounded-reply control ports or
+  profiles enforcing a uniform `≤ minCap κ` bound such as `ExecReplyBoundedOn ... (minCap κ)`;
+  existential per-`(A, C, Z)` `ReplyCap` profiles such as `Profile.withAdversaryCap` and
+  `Profile.execCut` do not suffice over unbounded-reply control ports).
 * `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` exact-sharpness and input-reading
   non-vacuity witness (with `budget` uniform over `(b, num)`) matching upper bound
   `(num : ℝ≥0) / 2 ^ b < 1` against refutations of every strictly tighter `ConcreteWitness` /
@@ -74,11 +79,16 @@ uniformly adversary-bounded profiles or `A`-independent statistical bounds (such
 query-count-independent protocols). For computational or query-bounded protocols over unrestricted
 strict-PPT adversary classes such as `Profile.all`, use `FullRuntimeBudget`,
 `ConcreteProfile.ofFullRuntime`, and `ConcreteEmulates.toEmulatesOn_fullRuntime` so the error
-surface depends on `A`'s finite-control runtime budget as well as `(Z, draw)`, provided `minCap`
-(or the profile `p`) also covers `execMachine` control replies at
-`WordInterface.exec party control` (e.g., bounded-reply control ports or reply-capped profiles);
-because `minCap` is `A`-independent, an unbounded-reply control port over `Profile.all` still
-allows replies longer than `b.replyCap` unless `p` bounds them.
+surface depends on `A`'s finite-control runtime budget as well as `(Z, draw)`, provided
+`minCap κ` uniformly (independently of `A`) bounds encoded `execMachine` replies at
+`WordInterface.exec party control` (in both real `execMachine X A` and ideal `execMachine F S`
+executions, covering control replies alongside party and routed-network replies) across all
+`p`-admitted tests (e.g., control ports whose encoded replies fit in `minCap κ`, or profiles
+`p` enforcing a uniform `≤ minCap κ` bound such as `ExecReplyBoundedOn ... (minCap κ)`). Because
+`p.tester` does not receive `b.replyCap` and `ofFullRuntime.tester` enforces only
+`minCap κ ≤ b.replyCap`, `p` cannot substitute for `minCap`; over unbounded-reply control ports,
+existential per-`(A, C, Z)` `ReplyCap` profiles (`Profile.withAdversaryCap`, `Profile.execCut`)
+do not suffice.
 
 ## Main definitions
 
@@ -111,11 +121,13 @@ allows replies longer than `b.replyCap` unless `p` bounds them.
   schedule extraction over `RuntimeBudget.IsPolynomial` and `FullRuntimeBudget.IsPolynomial`.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_stageControl_of_withinEnv`,
   `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_equiv_of_withinEnvControlTime`,
-  `Cslib.Crypto.Protocols.UC.Computational.exists_queryAndReqBounded_equiv_of_withinEnvControlTime`,
   `Cslib.Crypto.Protocols.UC.Computational.WithinAdvControlTime.exists_queryBounded_step`,
   `Cslib.Crypto.Protocols.UC.Computational.exists_queryBounded_exec_of_withinFullRuntime`:
-  concrete halting-step to query-bounded and request-length-bounded equivalent extraction for
-  environments, adversaries, and full executions.
+  concrete halting-step to query-bounded equivalent extraction for environments, adversaries, and
+  full executions.
+* `Cslib.Crypto.Protocols.UC.Computational.exists_queryAndReqBounded_equiv_of_withinEnvControlTime`:
+  concrete halting-step to query-bounded and normalized request-length-bounded equivalent
+  extraction for environments.
 * `Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_runtime`,
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates.toEmulatesOn_runtime`,
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_fullRuntime`,
@@ -1020,8 +1032,12 @@ Note: `RuntimeBudget` and `WithinRuntime` bound only `(Z, draw)` and do not cons
 adversary `A` by the concrete budget. Consequently, `ConcreteEmulates` on `ofRuntime` with a single
 `A`-independent negligible error surface applies only to fixed-adversary or uniformly
 adversary-bounded profiles or `A`-independent statistical bounds (not computational or
-query-bounded protocols over `Profile.all`; use `ConcreteProfile.ofFullRuntime` when `minCap` or
-the profile `p` also covers `execMachine` control replies at `WordInterface.exec party control`). -/
+query-bounded protocols over `Profile.all`; use `ConcreteProfile.ofFullRuntime` when `minCap κ`
+uniformly (independently of `A`) bounds encoded `execMachine` replies at
+`WordInterface.exec party control` in both real and ideal executions, covering control replies
+alongside party and routed-network replies across all `p`-admitted tests; existential
+per-`(A, C, Z)` `ReplyCap` profiles such as `Profile.withAdversaryCap` and `Profile.execCut` do
+not suffice over unbounded-reply control ports). -/
 @[expose] def ConcreteProfile.ofRuntime
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
     (p : Profile n I O NQ NR Q R) (minCap : ℕ → ℕ) :
@@ -1062,9 +1078,14 @@ require an `A`-independent error surface `ε` and are satisfiable only for fixed
 adversary profiles or `A`-independent statistical bounds (e.g., zero-error or query-independent
 protocols). For computational or query-bounded protocols over unrestricted strict-PPT adversary
 classes such as `Profile.all`, use `ConcreteProfile.ofFullRuntime` and
-`ConcreteEmulates.toEmulatesOn_fullRuntime` when `minCap₁` (or `p`) also covers `execMachine`
-control replies at `WordInterface.exec party control` (e.g., bounded-reply control ports or
-reply-capped profiles). -/
+`ConcreteEmulates.toEmulatesOn_fullRuntime` when `minCap₁ κ` uniformly (independently of `A`)
+bounds encoded `execMachine` replies at `WordInterface.exec party control` (both real
+`execMachine X A` and ideal `execMachine F S`, covering control replies alongside party and
+routed-network replies) across all `p`-admitted tests (e.g., control ports whose encoded replies
+fit in `minCap₁ κ`, or profiles `p` enforcing a uniform `≤ minCap₁ κ` bound such as
+`ExecReplyBoundedOn ... (minCap₁ κ)`; existential per-`(A, C, Z)` `ReplyCap` profiles such as
+`Profile.withAdversaryCap` and `Profile.execCut` do not suffice over unbounded-reply control
+ports). -/
 theorem ConcreteEmulates.toEmulatesOn_runtime
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
@@ -1088,11 +1109,15 @@ theorem ConcreteEmulates.toEmulatesOn_runtime
 `FullRuntimeBudget`-indexed `ConcreteProfile` enforcing finite-control runtime budgets on the
 adversary `A` (`WithinAdvControlTime`) alongside `(Z, draw)` (`WithinRuntime`). Use this profile
 constructor (and `ConcreteEmulates.toEmulatesOn_fullRuntime`) for computational or query-bounded
-protocols over strict-PPT adversary classes such as `Profile.all` when `minCap` (or the profile
-`p`) also covers `execMachine` control replies at `WordInterface.exec party control` (e.g.,
-bounded-reply control ports or reply-capped profiles); since `minCap` is `A`-independent,
-unbounded-reply control ports over `Profile.all` are not covered without an additional reply bound
-in `p`. -/
+protocols over strict-PPT adversary classes such as `Profile.all` when `minCap κ` uniformly
+(independently of `A`) bounds encoded `execMachine` replies at
+`WordInterface.exec party control` (in both real and ideal executions, covering control replies
+alongside party and routed-network replies) across all `p`-admitted tests (e.g., control ports
+whose encoded replies fit in `minCap κ`, or profiles `p` enforcing a uniform `≤ minCap κ` bound
+such as `ExecReplyBoundedOn ... (minCap κ)`). Because `p.tester` does not receive `b.replyCap`
+and `ofFullRuntime.tester` enforces only `minCap κ ≤ b.replyCap`, `p` cannot substitute for
+`minCap`; over unbounded-reply control ports, existential per-`(A, C, Z)` `ReplyCap` profiles
+(`Profile.withAdversaryCap`, `Profile.execCut`) do not suffice. -/
 @[expose] def ConcreteProfile.ofFullRuntime
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
     (p : Profile n I O NQ NR Q R) (minCap : ℕ → ℕ) :
@@ -1130,10 +1155,16 @@ theorem ConcreteWitness.toWitness_fullRuntime
 /-- **Concrete-to-asymptotic recovery for `FullRuntimeBudget` (`ConcreteEmulates`):** lifts a
 `ConcreteEmulates` on `ConcreteProfile.ofFullRuntime` to asymptotic `UC.Computational.EmulatesOn`,
 applying `ConcreteWitness.toWitness_fullRuntime` to each eligible adversary `A`'s concrete
-witness. Satisfiability of the concrete premise over unrestricted classes such as `Profile.all`
-additionally requires `minCap₁` (or `p`) to cover `execMachine` control replies at
-`WordInterface.exec party control` (e.g., bounded-reply control ports or reply-capped
-profiles). -/
+witness. For computational or query-bounded protocols with negligible `ε` (as opposed to
+zero-error or `A`-independent statistical bounds, which stay satisfiable at `minCap₁ = 0`),
+satisfiability of the concrete premise over unrestricted classes such as `Profile.all`
+additionally requires `minCap₁ κ` to uniformly (independently of `A`) bound encoded `execMachine`
+replies at `WordInterface.exec party control` (both real `execMachine X A` and ideal
+`execMachine F S`, covering control replies alongside party and routed-network replies) across
+all `p`-admitted tests (e.g., control ports whose encoded replies fit in `minCap₁ κ`, or profiles
+`p` enforcing a uniform `≤ minCap₁ κ` bound such as `ExecReplyBoundedOn ... (minCap₁ κ)`);
+existential per-`(A, C, Z)` `ReplyCap` profiles (`Profile.withAdversaryCap`, `Profile.execCut`)
+do not suffice over unbounded-reply control ports. -/
 theorem ConcreteEmulates.toEmulatesOn_fullRuntime
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
