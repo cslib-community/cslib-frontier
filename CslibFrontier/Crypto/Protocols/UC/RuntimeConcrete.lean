@@ -50,7 +50,8 @@ multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
   statistical bounds).
 * `ConcreteProfile.ofFullRuntime`, `ConcreteWitness.toWitness_fullRuntime`,
   `ConcreteEmulates.toEmulatesOn_fullRuntime`: adversary-budgeted runtime-indexed profiles and
-  asymptotic recovery over general strict-PPT adversary classes such as `Profile.all`.
+  asymptotic recovery over strict-PPT adversary classes such as `Profile.all` when `minCap` (or
+  the profile `p`) also covers `execMachine` control replies at `WordInterface.exec party control`.
 * `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` exact-sharpness and input-reading
   non-vacuity witness (with `budget` uniform over `(b, num)`) matching upper bound
   `(num : ℝ≥0) / 2 ^ b < 1` against refutations of every strictly tighter `ConcreteWitness` /
@@ -70,10 +71,14 @@ only the environment and auxiliary-input sampler `(Z, draw)` and do not constrai
 by the concrete budget. Consequently, `ConcreteEmulates` over `ConcreteProfile.ofRuntime` with a
 single `A`-independent negligible error surface `ε` is satisfiable only for fixed-adversary or
 uniformly adversary-bounded profiles or `A`-independent statistical bounds (such as zero-error or
-query-count-independent protocols); for computational or query-bounded protocols over unrestricted
+query-count-independent protocols). For computational or query-bounded protocols over unrestricted
 strict-PPT adversary classes such as `Profile.all`, use `FullRuntimeBudget`,
 `ConcreteProfile.ofFullRuntime`, and `ConcreteEmulates.toEmulatesOn_fullRuntime` so the error
-surface depends on `A`'s finite-control runtime budget as well as `(Z, draw)`.
+surface depends on `A`'s finite-control runtime budget as well as `(Z, draw)`, provided `minCap`
+(or the profile `p`) also covers `execMachine` control replies at
+`WordInterface.exec party control` (e.g., bounded-reply control ports or reply-capped profiles);
+because `minCap` is `A`-independent, an unbounded-reply control port over `Profile.all` still
+allows replies longer than `b.replyCap` unless `p` bounds them.
 
 ## Main definitions
 
@@ -773,8 +778,7 @@ theorem WithinAdvControlTime.exists_queryBounded_step
     exact (M.query_bounds_runOracle b.steps _).1.interpret fun
       | .inl m => .query (Sum.inl m)
       | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query (Sum.inr _))
-  · let inp := enc (⟨κ, rc, C⟩, ((), w), (codec κ C).enc sA)
-    obtain ⟨hlaw, hhalt⟩ :=
+  · obtain ⟨hlaw, hhalt⟩ :=
       hM ⟨κ, rc, C⟩ ((), w) ((codec κ C).enc sA) σ (iNet.encodeOracle oracle) sP
     have hpad := MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M
       (iNet.encodeOracle oracle) (M.initialConfig _) (hHandleLe rc hrc C () w _ hw hst) sP hhalt
@@ -831,20 +835,31 @@ private theorem eval_run_map_link {ιJ ιE α β : Type} {J : ιJ → Type} {E :
   exact congrArg (PMF.bind _) (funext fun _ => by uc_norm)
 
 private theorem mem_support_execMachine_handle_inv {n : ℕ} {I O NQ NR Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)}
+    {net : WordPort (RoutedNetQ n I NQ) (RoutedNetR O NR)} {control : WordPort Q R}
     {π : Protocol n I O NQ NR} {A : ExecAdversary n I O NQ NR Q R}
-    {κ : ℕ} {C : Finset (Fin n)} {invP : (π κ C).State → Prop}
+    {κ rc : ℕ} {C : Finset (Fin n)} {invP : (π κ C).State → Prop}
     (hstepP : ∀ q s, invP s →
-      ∀ x ∈ (Machine.closeEval (((corruptRouter C (π κ C)).handle q).run s)).support, invP x.2)
-    {q : (Fin n × I) ⊕ Q} {s : (execMachine π A κ C).State} (hsP : invP s.2)
-    {r : execSpec n I O Q R q} {st' : (execMachine π A κ C).State}
-    (hx : (r, st') ∈ (Machine.closeEval (((execMachine π A κ C).handle q).run s)).support) :
-    invP st'.2 := by
-  obtain ⟨⟨a, sP₁⟩, hmem, heq⟩ :=
-    (PMF.mem_support_map_iff _ _ _).mp (Machine.closeEval_map _ _ ▸ hx)
-  have hsPeq : st'.2 = sP₁ := (congrArg (fun (_, (_, p)) => p) heq).symm
-  exact hsPeq ▸ ProbOracleComp.runWith_invariant _ invP
-    (fun q' st hst a' s' h => hstepP q' st hst (a', s') h) _ s.2 hsP a sP₁
-    (Machine.closeEval_runFrom _ _ _ ▸ hmem)
+      ∀ x ∈ (Machine.closeEval (((corruptRouter C (π κ C)).handle q).run s)).support,
+        ((WordInterface.exec party net).reply q x.1).length ≤ rc ∧ invP x.2)
+    (hstepCtrl : ∀ qA sA sP, invP sP →
+      ∀ x ∈ (Machine.closeEval (((execMachine π A κ C).handle (.inr qA)).run (sA, sP))).support,
+        (control.reply x.1).length ≤ rc)
+    (q : (Fin n × I) ⊕ Q) (s : (execMachine π A κ C).State) (hsP : invP s.2)
+    (x : execSpec n I O Q R q × (execMachine π A κ C).State)
+    (hx : x ∈ (Machine.closeEval (((execMachine π A κ C).handle q).run s)).support) :
+    ((WordInterface.exec party control).reply q x.1).length ≤ rc ∧ invP x.2.2 := by
+  rcases q with p | qA
+  · uc_norm [execMachine, liftAdversary, Machine.comp, Machine.liftRight, StateT.run,
+      StateT.lift, Equiv.prodAssoc, Equiv.coe_fn_mk] at hx
+    obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+    exact hstepP (.inl p) s.2 hsP y hy
+  · refine ⟨hstepCtrl qA s.1 s.2 hsP x hx, ?_⟩
+    obtain ⟨⟨a, sP₁⟩, hmem, rfl⟩ :=
+      (PMF.mem_support_map_iff _ _ _).mp (Machine.closeEval_map _ _ ▸ hx)
+    exact ProbOracleComp.runWith_invariant _ invP
+      (fun q' st hst a' s' h => (hstepP q' st hst (a', s') h).2) _ s.2 hsP a sP₁
+      (Machine.closeEval_runFrom _ _ _ ▸ hmem)
 
 private theorem wordAdvMachine_step_inl {n : ℕ} {I O NQ NR Q R : Type}
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
@@ -907,44 +922,49 @@ private theorem wordAdvMachine_step_inr {n : ℕ} {I O NQ NR Q R : Type}
     WordInterface.exec, WordInterface.sum, WordInterface.net, StateT.run,
     closeEval_runFrom_liftNet, Equiv.prodAssoc, Equiv.coe_fn_mk, heqA]
 
-/-- **Concrete full-runtime execution extraction:** from `WithinFullRuntime` at `(κ, b)` and
-`rc ≤ b.replyCap`, for every auxiliary word `z.length ≤ b.auxLen` and static corruption set `C`,
-extract one `(b.env.steps * (b.adv.steps + 1))`-query-bounded absorbed program `Z_abs` against
+/-- **Concrete full-runtime execution extraction:** from `WithinEnvControlTime` at
+`(κ, replyCap, auxLen, bEnv)` and `WithinAdvControlTime` at
+`(κ, replyCap, bEnv.steps, bEnv.steps, bAdv)` with `rc ≤ replyCap`, for every auxiliary word
+`z.length ≤ auxLen` and static corruption set `C`, extract one
+`(bEnv.steps * (bAdv.steps + 1))`-query-bounded absorbed program `Z_abs` against
 `corruptRouter C (π κ C)` whose output distribution equals `(exec π A C Z κ z).eval` for EVERY
-protocol `π` whose execution replies (at `WordInterface.exec party control`) and routed-protocol
-replies (at `WordInterface.exec party net`) stay within `rc` bits under an invariant. -/
+protocol `π` whose routed-protocol replies (at `WordInterface.exec party net`) and adversary
+control replies (at `control` on `execMachine` `.inr` queries) stay within `rc` bits under an
+invariant. -/
 theorem exists_queryBounded_exec_of_withinFullRuntime
     {n : ℕ} {I O NQ NR Q R : Type}
     {party : WordPort (Fin n × I) (Option O)}
     {net : WordPort (RoutedNetQ n I NQ) (RoutedNetR O NR)} {control : WordPort Q R}
-    {κ rc : ℕ} {b : FullRuntimeBudget}
+    {κ replyCap auxLen rc : ℕ} {bEnv bAdv : StageControlBudget}
     {A : ExecAdversary n I O NQ NR Q R} {C : Finset (Fin n)}
-    {Z : Environment n I O Q R} {draw : Sampler}
-    (hFull : WithinFullRuntime party net control κ b A Z draw)
-    (hrc : rc ≤ b.replyCap) :
-    ∀ z : List Bool, z.length ≤ b.auxLen →
+    {Z : Environment n I O Q R}
+    (hZ : WithinEnvControlTime party control κ replyCap auxLen bEnv Z)
+    (hA : WithinAdvControlTime net control κ replyCap bEnv.steps bEnv.steps bAdv A)
+    (hrc : rc ≤ replyCap) :
+    ∀ z : List Bool, z.length ≤ auxLen →
       ∃ Z_abs : ProbOracleComp (execSpec n I O (RoutedNetQ n I NQ) (RoutedNetR O NR)) Bool,
-        ProbOracleComp.IsQueryBounded Z_abs (b.env.steps * (b.adv.steps + 1)) ∧
+        ProbOracleComp.IsQueryBounded Z_abs (bEnv.steps * (bAdv.steps + 1)) ∧
         ∀ (π : Protocol n I O NQ NR) (invP : (π κ C).State → Prop),
           (∀ s ∈ (π κ C).init.eval.support, invP s) →
           (∀ q s, invP s →
             ∀ x ∈ (Machine.closeEval (((corruptRouter C (π κ C)).handle q).run s)).support,
               ((WordInterface.exec party net).reply q x.1).length ≤ rc ∧ invP x.2) →
-          (∀ q sA sP, invP sP →
-            ∀ x ∈ (Machine.closeEval (((execMachine π A κ C).handle q).run (sA, sP))).support,
-              ((WordInterface.exec party control).reply q x.1).length ≤ rc) →
+          (∀ qA sA sP, invP sP →
+            ∀ x ∈ (Machine.closeEval
+                (((execMachine π A κ C).handle (.inr qA)).run (sA, sP))).support,
+              (control.reply x.1).length ≤ rc) →
           (exec π A C Z κ z).eval = ((corruptRouter C (π κ C)).run Z_abs).eval := by
-  obtain ⟨⟨⟨T, kZ, ControlZ, _, MZ, _, _, hTle, hMZ⟩, _, _⟩, hAdv⟩ := hFull
+  obtain ⟨T, kZ, ControlZ, _, MZ, _, _, hTle, hMZ⟩ := hZ
   obtain ⟨codec, initCap, growthCap, step', hInitLen, hStepQ, hStepEq⟩ :=
-    hAdv.exists_queryBounded_step hrc
+    hA.exists_queryBounded_step hrc
   let iface := WordInterface.exec party control
   let M_adv := wordAdvMachine party control A κ C (step' C)
   intro z hz
-  let progZ := MZ.runOracle b.env.steps (encEnvParam ⟨κ, rc, z⟩)
+  let progZ := MZ.runOracle bEnv.steps (encEnvParam ⟨κ, rc, z⟩)
   refine ⟨Decoder.bool.decode <$> M_adv.link progZ, ?_, fun π invP hinitP hstepP hstepExec => ?_⟩
   · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (Nat.mul_comm (b.adv.steps + 1) b.env.steps ▸
-        Machine.isExtQueryBounded_link ?_ (MZ.query_bounds_runOracle b.env.steps _).1)
+      (Nat.mul_comm (bAdv.steps + 1) bEnv.steps ▸
+        Machine.isExtQueryBounded_link ?_ (MZ.query_bounds_runOracle bEnv.steps _).1)
     rintro ⟨_ | _, w⟩ sA
     · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
         (ProbOracleComp.IsQueryBounded.query _)).mono (by omega)
@@ -960,10 +980,7 @@ theorem exists_queryBounded_exec_of_withinFullRuntime
     obtain ⟨hsA', hsP'⟩ := mem_support_execMachine_init hinit
     rw [Machine.closeEval_runFrom, PMF.map_comp,
       runWith_runOracle_eq_of_withinEnv (hTle rc hrc z hz) (hMZ ⟨κ, rc, z⟩ _) oExec (invP ·.2)
-        (fun q s hs ⟨_, _⟩ hx => ⟨hstepExec q s.1 s.2 hs _ hx,
-          mem_support_execMachine_handle_inv (fun q' st hst y hy => (hstepP q' st hst y hy).2)
-            hs hx⟩)
-        s (hinitP _ hsP')]
+        (mem_support_execMachine_handle_inv hstepP hstepExec) s (hinitP _ hsP')]
     refine congrArg (PMF.map _) ((?hbisim : ProbOracleComp.runWith (iface.encodeOracle oExec)
         progZ s = ProbOracleComp.runWith oSim progZ s).trans
       (Machine.closeEval_runFrom (M_adv.comp (corruptRouter C (π κ C))) progZ s).symm)
@@ -971,8 +988,8 @@ theorem exists_queryBounded_exec_of_withinFullRuntime
     refine ProbOracleComp.runWith_map_state_of_budget_invariant _ _ id
       (fun k (st : (execMachine π A κ C).State) =>
         ((codec κ C).enc st.1).length ≤ initCap + k * growthCap ∧ invP st.2)
-      (·.2.length ≤ b.env.steps) b.env.steps (fun k ⟨ch, w⟩ s₁ hk hw ⟨hlen, hinvP⟩ => ?_)
-      (MZ.query_bounds_runOracle b.env.steps _).1 (MZ.query_bounds_runOracle b.env.steps _).2
+      (·.2.length ≤ bEnv.steps) bEnv.steps (fun k ⟨ch, w⟩ s₁ hk hw ⟨hlen, hinvP⟩ => ?_)
+      (MZ.query_bounds_runOracle bEnv.steps _).1 (MZ.query_bounds_runOracle bEnv.steps _).2
       (k := 0) (by omega) ⟨by simpa only [Nat.zero_mul, add_zero] using hInitLen C _ hsA',
         hinitP _ hsP'⟩
     rw [Prod.map_id, PMF.map_id]
@@ -1003,7 +1020,8 @@ Note: `RuntimeBudget` and `WithinRuntime` bound only `(Z, draw)` and do not cons
 adversary `A` by the concrete budget. Consequently, `ConcreteEmulates` on `ofRuntime` with a single
 `A`-independent negligible error surface applies only to fixed-adversary or uniformly
 adversary-bounded profiles or `A`-independent statistical bounds (not computational or
-query-bounded protocols over `Profile.all`; use `ConcreteProfile.ofFullRuntime` for those). -/
+query-bounded protocols over `Profile.all`; use `ConcreteProfile.ofFullRuntime` when `minCap` or
+the profile `p` also covers `execMachine` control replies at `WordInterface.exec party control`). -/
 @[expose] def ConcreteProfile.ofRuntime
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
     (p : Profile n I O NQ NR Q R) (minCap : ℕ → ℕ) :
@@ -1044,7 +1062,9 @@ require an `A`-independent error surface `ε` and are satisfiable only for fixed
 adversary profiles or `A`-independent statistical bounds (e.g., zero-error or query-independent
 protocols). For computational or query-bounded protocols over unrestricted strict-PPT adversary
 classes such as `Profile.all`, use `ConcreteProfile.ofFullRuntime` and
-`ConcreteEmulates.toEmulatesOn_fullRuntime`. -/
+`ConcreteEmulates.toEmulatesOn_fullRuntime` when `minCap₁` (or `p`) also covers `execMachine`
+control replies at `WordInterface.exec party control` (e.g., bounded-reply control ports or
+reply-capped profiles). -/
 theorem ConcreteEmulates.toEmulatesOn_runtime
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
@@ -1068,7 +1088,11 @@ theorem ConcreteEmulates.toEmulatesOn_runtime
 `FullRuntimeBudget`-indexed `ConcreteProfile` enforcing finite-control runtime budgets on the
 adversary `A` (`WithinAdvControlTime`) alongside `(Z, draw)` (`WithinRuntime`). Use this profile
 constructor (and `ConcreteEmulates.toEmulatesOn_fullRuntime`) for computational or query-bounded
-protocols over unrestricted strict-PPT adversary classes such as `Profile.all`. -/
+protocols over strict-PPT adversary classes such as `Profile.all` when `minCap` (or the profile
+`p`) also covers `execMachine` control replies at `WordInterface.exec party control` (e.g.,
+bounded-reply control ports or reply-capped profiles); since `minCap` is `A`-independent,
+unbounded-reply control ports over `Profile.all` are not covered without an additional reply bound
+in `p`. -/
 @[expose] def ConcreteProfile.ofFullRuntime
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
     (p : Profile n I O NQ NR Q R) (minCap : ℕ → ℕ) :
@@ -1106,7 +1130,10 @@ theorem ConcreteWitness.toWitness_fullRuntime
 /-- **Concrete-to-asymptotic recovery for `FullRuntimeBudget` (`ConcreteEmulates`):** lifts a
 `ConcreteEmulates` on `ConcreteProfile.ofFullRuntime` to asymptotic `UC.Computational.EmulatesOn`,
 applying `ConcreteWitness.toWitness_fullRuntime` to each eligible adversary `A`'s concrete
-witness. -/
+witness. Satisfiability of the concrete premise over unrestricted classes such as `Profile.all`
+additionally requires `minCap₁` (or `p`) to cover `execMachine` control replies at
+`WordInterface.exec party control` (e.g., bounded-reply control ports or reply-capped
+profiles). -/
 theorem ConcreteEmulates.toEmulatesOn_fullRuntime
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}

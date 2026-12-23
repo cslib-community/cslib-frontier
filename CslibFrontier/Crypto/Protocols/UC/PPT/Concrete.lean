@@ -985,7 +985,10 @@ theorem ConcreteWitness.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ 
 `ConcreteProfile.ofRuntime`. Because both `ofPPTBudget` and `ofRuntime` bound only `(Z, draw)` and
 not the adversary `A`, this applies to fixed/uniformly-bounded-adversary profiles or
 `A`-independent statistical bounds (not computational or query-bounded protocols on `Profile.all`,
-which require adversary-budgeted `ConcreteProfile.ofFullRuntime` in `RuntimeConcrete.lean`). -/
+which require adversary-budgeted `ConcreteProfile.ofFullRuntime` in `RuntimeConcrete.lean` with
+`minCap` or the profile `p` also covering `execMachine` control replies at
+`WordInterface.exec party control`, e.g., bounded-reply control ports or reply-capped
+profiles). -/
 theorem ConcreteEmulates.of_pptBudget_runtime {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
     {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}

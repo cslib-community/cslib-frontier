@@ -34,7 +34,8 @@ parameterized `< 1` sharpness bounds from `exists_sampled_exec_sharpness`,
 `< 1` `ROCommitment` runtime bound check, and a positive/negative separation witness comparing
 adversary-budgeted `ConcreteProfile.ofFullRuntime` / `toWitness_fullRuntime` /
 `toEmulatesOn_fullRuntime` against environment-only `ConcreteProfile.ofRuntime` on an
-unconditional query-bounded secret-guessing protocol over `Profile.all`.
+unconditional query-bounded secret-guessing protocol over `Profile.all` with bounded-reply control
+port `unitPort`.
 -/
 
 namespace ConcreteUcComputationalTests
@@ -578,16 +579,6 @@ private theorem length_crackedNet_reply_le
     | .inl (some true) => decide
     | .inr () => decide
 
-private theorem length_crackedCtrl_reply_le (q : (Fin 1 × Unit) ⊕ Unit)
-    (r : execSpec 1 Unit Bool Unit Unit q) :
-    ((WordInterface.exec unitPartyPort UCSharpnessInternal.unitPort).reply q r).length ≤ 3 := by
-  rcases q with _ | _
-  · change (unitPartyPort.reply r).length ≤ 3
-    rcases r with _ | _ | _ <;> decide
-  · change (UCSharpnessInternal.unitPort.reply r).length ≤ 3
-    cases r
-    decide
-
 private theorem closeTo_cracked_runFrom (κ : ℕ) :
     ∀ {N : ℕ}
       (prog : ProbOracleComp
@@ -668,19 +659,19 @@ private theorem concreteWitness_crackedProto_fullRuntime
       (fun κ b => ((b.env.steps * (b.adv.steps + 1) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) := by
   intro p
   refine ⟨hA, fun _ _ _ _ _ ht => ht, fun κ b C Z draw ht => ?_⟩
-  obtain ⟨_, hcapB, ⟨hE, hS, haux⟩, hAdv⟩ := ht
+  obtain ⟨_, hcapB, ⟨hE, _, haux⟩, hAdv⟩ := ht
   by_cases hC : C = ∅
   · subst hC
     rw [← Game.closeTo_iff_advantage_le, sampled, sampled]
     refine (CloseTo.bind (CloseTo.refl _) fun z hz => ?_).mono (by rw [zero_add])
     obtain ⟨Z_abs, hQ, hEq⟩ := exists_queryBounded_exec_of_withinFullRuntime
-      ⟨⟨hE, hS, haux⟩, hAdv⟩ hcapB z (haux z hz)
+      hE hAdv hcapB z (haux z hz)
     rw [hEq crackedProto (fun _ => True) (fun _ _ => trivial)
         (fun q _ _ x _ => ⟨length_crackedNet_reply_le q x.1, trivial⟩)
-        (fun q _ _ _ x _ => length_crackedCtrl_reply_le q x.1),
+        (fun _ _ _ _ _ _ => Nat.zero_le _),
       hEq silentCrackedProto (fun _ => True) (fun _ _ => trivial)
         (fun q _ _ x _ => ⟨length_crackedNet_reply_le q x.1, trivial⟩)
-        (fun q _ _ _ x _ => length_crackedCtrl_reply_le q x.1),
+        (fun _ _ _ _ _ _ => Nat.zero_le _),
       Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
     have hinit : (corruptRouter ∅ (crackedProto κ ∅)).init.eval =
         (BitString.uniformList κ).map
@@ -701,9 +692,9 @@ private theorem concreteWitness_crackedProto_fullRuntime
     simp only [sampled, hrun, Game.advantage_self, zero_le]
 
 /-- Positive witness: `WithinAdvControlTime` rejects zero control states, `crackedProto` satisfies
-`ConcreteEmulates` on adversary-budgeted `ConcreteProfile.ofFullRuntime` with `< 1` concrete error,
-and `ConcreteEmulates.toEmulatesOn_fullRuntime` recovers asymptotic `EmulatesOn` over
-`Profile.all`. -/
+`ConcreteEmulates` on adversary-budgeted `ConcreteProfile.ofFullRuntime` (with bounded-reply
+control port `unitPort`) with `< 1` concrete error, and `ConcreteEmulates.toEmulatesOn_fullRuntime`
+recovers asymptotic `EmulatesOn` over `Profile.all`. -/
 example :
     (∀ A : ExecAdversary 1 Unit Bool (List Bool) Unit Unit Unit,
       ¬ WithinAdvControlTime crackedNetPort UCSharpnessInternal.unitPort 0 3 4 4 ⟨1, 0, 10⟩ A) ∧
