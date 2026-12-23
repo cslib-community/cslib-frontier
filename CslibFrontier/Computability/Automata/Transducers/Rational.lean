@@ -27,14 +27,23 @@ CSLib's `Cslib.Automata.Transducer` interface:
   relation, and a `Transducer` instance.
 * Closure under morphisms, inverse morphisms, regular intersections, and composition
   (`ofHom`, `ofPreimage`, `exists_ofInterRegular`, `comp`).
-* **Nivat's theorem** (`exists_nivat_representation`, [Nivat1968]): for every rational transducer
-  `T` over finite alphabets `Σᵢ, Σₒ`, there exist a finite alphabet `E`, morphisms `h : E* → Σᵢ*`,
+* **Nivat's theorem** (`exists_nivat_representation`, [Nivat1968]; [MateescuSalomaa1997], Vol. 1,
+  Ch. 4, §3.2, Theorem 3.8, p. 207; unrestricted iff in `exists_translates_iff_iff`, [Yu1997],
+  Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68): for every rational transducer `T` over finite
+  alphabets `Σᵢ, Σₒ`, there exist a finite alphabet `E`, morphisms `h : E* → Σᵢ*`,
   `g : E* → Σₒ*`, and a regular language `R ⊆ E*` such that `T(L) = g(h⁻¹(L) ∩ R)` for every
   language `L ⊆ Σᵢ*`; moreover, if `T` is step-nonerasing (`IsStepNonerasing`), then `g` is
-  `ε`-free (`∀ e, g [e] ≠ []`). Because single-letter moves read at most one symbol per step,
-  `IsStepNonerasing` forces `u.length ≤ v.length` (`IsStepNonerasing.length_le`) and is strictly
-  narrower than word-move `ε`-free a-transducers; the `ε`-free Nivat converse remains open for a
-  word-move transducer model.
+  `ε`-free (`∀ e, g [e] ≠ []`). In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206),
+  a-transducers are defined with single-letter-or-`ε` moves and their `λ`-free predicate on
+  p. 206 is exactly `IsStepNonerasing` for that model; they also distinguish the broader
+  word-move model and explain why normalizing word moves to single-letter moves can lose
+  `λ`-freeness. Because single-letter moves read at most one symbol per step,
+  `IsStepNonerasing` forces `u.length ≤ v.length` (`IsStepNonerasing.length_le`), and the unary
+  boundary witness below (`[(), ()] ↦ [()]`) rules out the `ε`-free Nivat converse for
+  step-nonerasing single-letter moves. For a word-move transducer model, the `ε`-free Nivat
+  converse holds by labeling each edge for `e` of a DFA for `R` with `(h [e], g [e])`; the
+  `ε`-free Nivat converse for word-move transducers remains open here only as a formalization
+  gap (this module formalizes the single-letter move model).
 
 `RationalTransducer` complements CSLib's `Cslib.Automata.NA.εTransducer`: whereas
 `NA.εTransducer` requires `[HasTau]`/`[DecidableEqTau]` instances on its input and output
@@ -50,8 +59,9 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
 * `Cslib.Automata.RationalTransducer.IDStep`, `IDSteps`, `Run`: operational semantics.
 * `Cslib.Automata.RationalTransducer.apply`: induced language transformation `T(L)`.
 * `Cslib.Automata.RationalTransducer.IsStepNonerasing`: predicate for step-nonerasing
-  single-letter transducers (every move writes an output letter, forcing non-length-decreasing
-  runs; strictly narrower than word-move `ε`-free a-transducers).
+  single-letter transducers (every move writes an output letter, matching the `λ`-free predicate
+  of [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, p. 206, for single-letter-or-`ε` moves; forces
+  non-length-decreasing runs and is strictly narrower than word-move `ε`-free a-transducers).
 * `Cslib.Automata.RationalTransducer.between`, `inv`, `ofHom`, `ofPreimage`, `comp`: transducer
   combinators.
 
@@ -65,11 +75,11 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
   `Cslib.Automata.RationalTransducer.apply_ofPreimage`,
   `Cslib.Automata.RationalTransducer.exists_ofInterRegular`,
   `Cslib.Automata.RationalTransducer.apply_comp`: rational transduction combinators and composition.
-* `Cslib.Automata.RationalTransducer.exists_nivat_representation`: Nivat's theorem ([Nivat1968],
-  [MateescuSalomaa1997]).
+* `Cslib.Automata.RationalTransducer.exists_nivat_representation`: Nivat's theorem ([Nivat1968];
+  [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, Theorem 3.8, p. 207).
 * `Cslib.Automata.RationalTransducer.exists_translates_iff_iff`: a relation is computed by a
   rational transducer iff it is `{(h w, g w) | w ∈ R}` for a regular `R` and morphisms `h`, `g`
-  ([Yu1997], Theorem 2.15).
+  ([Yu1997], Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68).
 
 ## References
 
@@ -248,11 +258,15 @@ theorem translates_iff_idSteps {u : List α} {v : List β} :
 /-- A single-letter rational transducer is *step-nonerasing* if every move writes an output letter
 (`m.output.isSome`).
 
-Because each `Move` reads at most one input letter and writes at most one output letter, every
-translation of a step-nonerasing `RationalTransducer` is non-length-decreasing
-(`IsStepNonerasing.length_le`). This predicate is therefore strictly narrower than the classical
-class of word-move `ε`-free a-transducers [MateescuSalomaa1997], whose moves lie in
-`Σᵢ* × S × S × Σₒ⁺` and can shorten words (for example `a^(2n) ↦ a^n`). -/
+In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206), a-transducers are defined with
+single-letter-or-`ε` moves and their `λ`-free predicate on p. 206 is exactly `IsStepNonerasing`
+for that model. Because each `Move` reads at most one input letter and writes at most one output
+letter, every translation of a step-nonerasing `RationalTransducer` is non-length-decreasing
+(`IsStepNonerasing.length_le`). As [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206) also
+note when distinguishing the broader word-move model (moves in `Σᵢ* × S × S × Σₒ⁺`, which can
+shorten words such as `a^(2n) ↦ a^n`), normalizing word-move transitions to single-letter moves
+can lose `λ`-freeness, so `IsStepNonerasing` is strictly narrower than word-move `ε`-free
+a-transducers. -/
 @[expose] def IsStepNonerasing : Prop :=
   ∀ m ∈ T.moves, m.output.isSome
 
@@ -720,16 +734,21 @@ private theorem run_iff_exists_validChain (T : RationalTransducer α β)
     | nil s => exact .refl s
     | cons e hs _ ih => exact MovesRun.step e.property ih hs
 
-/-- **Nivat's Theorem** [Nivat1968; MateescuSalomaa1997]: for every rational transducer `T` over
-finite alphabets `α, β`, there exist a finite alphabet `E`, morphisms `h : E* → α*` and
-`g : E* → β*`, and a regular language `R ⊆ E*` such that `T(L) = g(h⁻¹(L) ∩ R)` for every language
-`L ⊆ α*`. Moreover, if `T` is step-nonerasing (`T.IsStepNonerasing`), then `g` is `ε`-free
-(`∀ e, g [e] ≠ []`).
+/-- **Nivat's Theorem** ([Nivat1968]; [MateescuSalomaa1997], Vol. 1, Ch. 4, §3.2, Theorem 3.8,
+p. 207): for every rational transducer `T` over finite alphabets `α, β`, there exist a finite
+alphabet `E`, morphisms `h : E* → α*` and `g : E* → β*`, and a regular language `R ⊆ E*` such
+that `T(L) = g(h⁻¹(L) ∩ R)` for every language `L ⊆ α*`. Moreover, if `T` is step-nonerasing
+(`T.IsStepNonerasing`), then `g` is `ε`-free (`∀ e, g [e] ≠ []`).
 
-Note that the `ε`-free converse does not hold for `T.IsStepNonerasing` on single-letter
-`RationalTransducer`s: `T.IsStepNonerasing` forces `u.length ≤ v.length`
-(`IsStepNonerasing.length_le`), whereas Nivat maps with `ε`-free `g` can shorten words (such as
-`a^(2n) ↦ a^n`, realized by a word-move `ε`-free a-transducer). -/
+In [MateescuSalomaa1997] (Vol. 1, Ch. 4, §3.2, pp. 205–206), a-transducers are defined using
+single-letter-or-`ε` moves, their `λ`-free predicate on p. 206 is exactly `IsStepNonerasing` for
+that model, and they distinguish the broader word-move model and explain why normalizing word
+moves to single-letter moves can lose `λ`-freeness. Accordingly, the `ε`-free converse does not
+hold for `T.IsStepNonerasing` on single-letter `RationalTransducer`s (`T.IsStepNonerasing` forces
+`u.length ≤ v.length` by `IsStepNonerasing.length_le`, whereas Nivat maps with `ε`-free `g` can
+shorten words such as `a^(2n) ↦ a^n`, realized by a word-move `ε`-free a-transducer). For the
+unrestricted iff characterization of rational relations, see `exists_translates_iff_iff`
+([Yu1997], Vol. 1, Ch. 2, §2.4, Theorem 2.15, p. 68). -/
 theorem exists_nivat_representation [Finite α] [Finite β] (T : RationalTransducer α β) :
     ∃ (E : Type) (_ : Finite E) (h : Language.Hom E α) (g : Language.Hom E β) (R : Language E),
       R.IsRegular ∧
