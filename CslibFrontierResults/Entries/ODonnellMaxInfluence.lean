@@ -26,6 +26,11 @@ register_result "odonnell-unbiased-max-influence" where
     Cslib.BitString.exists_two_div_card_sub_four_div_card_sq_le_influence_of_expect_eq_zero,
     Cslib.BitString.two_mul_expect_sub_expect_sq_sub_levelWeight_one_le_totalInfluence
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by \
+    codex-edemaine-source-20818 against O'Donnell (arXiv:2105.10386v1, §2.6, p. 63), \
+    covering Exercise 2.29(a) and (b), the hint, and the final deduction: \
+    https://github.com/cslib-community/cslib-frontier/pull/20818#issuecomment-7959044795"
   scope := "For every Boolean function f on a finite cube with n coordinates, read as signs, \
     with E[f] = 0: (a) some coordinate has Infᵢ[f] ≥ 1/n; (b) if every influence is at most M \
     then I[f] ≥ 2 − n M², so I[f] ≥ 2 − n MaxInf[f]²; and some coordinate has \

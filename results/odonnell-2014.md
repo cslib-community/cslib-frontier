@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 66 | 0 | 39 | 0 | 220 | **20.3%** | 15.0% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **311** | **4** | **158** | **0** | **354** | **38.1%** | **30.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 67 | 0 | 39 | 0 | 219 | **20.6%** | 15.2% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **312** | **4** | **158** | **0** | **353** | **38.2%** | **30.4%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 67 | 0 | 17 | 22 | **63.2%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 68 | 0 | 17 | 21 | **64.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **67 covered** (63.2% of formalizable; 67 direct, 0 source corrected), 17 partial, 22 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **68 covered** (64.2% of formalizable; 68 direct, 0 source corrected), 17 partial, 21 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
