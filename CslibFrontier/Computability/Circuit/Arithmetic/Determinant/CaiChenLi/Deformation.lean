@@ -373,14 +373,19 @@ lemma cclD_ne_zero {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) : cclD K n ≠
   rw [h0, Polynomial.coeff_zero] at hc
   exact RatFunc.X_ne_zero hc.symm
 
+/-- `cclD K n` is a unit in `PowerSeries (RatFunc K)` for `4 ≤ n`. -/
+lemma cclD_ps_isUnit {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
+    IsUnit (Polynomial.coeToPowerSeries.ringHom (cclD K n)) :=
+  PowerSeries.isUnit_iff_constantCoeff.2 (isUnit_iff_ne_zero.2 (by
+    rw [← PowerSeries.coeff_zero_eq_constantCoeff]
+    change PowerSeries.coeff 0 (cclD K n : PowerSeries (RatFunc K)) ≠ 0
+    rw [Polynomial.coeff_coe, cclD_coeff_zero hn]
+    exact RatFunc.X_ne_zero))
+
 /-- Defining power-series relation `cclAPS K n * cclD K n = -cclQ K n`. -/
 lemma cclAPS_mul_cclD {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
     cclAPS K n * (cclD K n : PowerSeries (RatFunc K)) = -(cclQ K n : PowerSeries (RatFunc K)) := by
-  have hunit : IsUnit (cclD K n : PowerSeries (RatFunc K)) :=
-    PowerSeries.isUnit_iff_constantCoeff.2 (isUnit_iff_ne_zero.2 (by
-      rw [← PowerSeries.coeff_zero_eq_constantCoeff, Polynomial.coeff_coe, cclD_coeff_zero hn]
-      exact RatFunc.X_ne_zero))
-  rw [cclAPS, mul_assoc, Ring.inverse_mul_cancel _ hunit, mul_one]
+  rw [cclAPS, mul_assoc, Ring.inverse_mul_cancel _ (cclD_ps_isUnit hn), mul_one]
 
 /-- Constant coefficient of `cclAPS K n`. -/
 lemma cclAPS_coeff_zero {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
@@ -430,6 +435,20 @@ lemma cclA_ne_zero_of_sub_one_eq_zero {K : Type*} [Field K] {n : ℕ} (hn : 4 �
 
 /-! ### Parameterized minors and unified reduction to `cclBlock` -/
 
+/-- Mapping `cclGenPoint` along a ring homomorphism commutes with its base map and `(0, 0)`
+entry. -/
+lemma cclGenPoint_map {K R₁ R₂ : Type*} [Field K] [CommRing R₁] [CommRing R₂] {n : ℕ}
+    (f : R₁ →+* R₂) (φ : Polynomial (RatFunc K) →+* R₁) (ψ : Polynomial (RatFunc K) →+* R₂)
+    (a : R₁) (b : R₂) (hφ : ∀ r, f (φ r) = ψ r) (ha : f a = b) :
+    f ∘ cclGenPoint (n := n) φ a = cclGenPoint (n := n) ψ b := funext fun p => by
+  dsimp only [Function.comp_apply, cclGenPoint]
+  split_ifs
+  · exact ha
+  · exact map_one f
+  · exact hφ _
+  · exact map_one f
+  · exact hφ _
+
 /-- Minor of `cclGenPoint φ a` obtained by deleting row set `R` and column set `C`. -/
 noncomputable def cclGenMinor {K R₀ : Type*} [Field K] [CommRing R₀] {n : ℕ}
     (φ : Polynomial (RatFunc K) →+* R₀) (a : R₀) (R C : Finset (Fin n)) : R₀ :=
@@ -477,15 +496,14 @@ private lemma cclGenMinor_mem_both {K R₀ : Type*} [Field K] [CommRing R₀] {n
     (φ : Polynomial (RatFunc K) →+* R₀) (a : R₀)
     {R C : Finset (Fin n)} (hR : cclZ0 hn ∈ R) (hC : cclZ0 hn ∈ C) :
     cclGenMinor φ a R C = φ (cclBlock K (R.erase (cclZ0 hn)) (C.erase (cclZ0 hn))) := by
-  rw [cclGenMinor, cclUniv_sdiff_eq_cclS hn hR, cclUniv_sdiff_eq_cclS hn hC, cclBlock]
-  simp only [Cslib.ForMathlib.Matrix.permOn, map_sum, map_prod]
-  refine Finset.sum_congr rfl fun f hf => Finset.prod_congr rfl fun i hi => ?_
-  have hj := (Cslib.ForMathlib.Matrix.mem_bijOn.1 hf).1 i hi
-  rw [Matrix.of_apply, cclGenPoint_block_entry φ a (Finset.mem_sdiff.1 hi).1
-    (Finset.mem_sdiff.1 hj).1]
+  rw [cclGenMinor, cclUniv_sdiff_eq_cclS hn hR, cclUniv_sdiff_eq_cclS hn hC, cclBlock,
+    Cslib.ForMathlib.Matrix.map_permOn]
+  refine Cslib.ForMathlib.Matrix.permOn_congr fun i hi j hj => ?_
+  rw [Matrix.of_apply, Matrix.map_apply,
+    cclGenPoint_block_entry φ a (Finset.mem_sdiff.1 hi).1 (Finset.mem_sdiff.1 hj).1]
   refine congrArg φ ?_
-  by_cases hij : i = f i
-  · rw [← hij]; simp only [Matrix.add_apply, Matrix.diagonal_apply_eq, Matrix.smul_apply,
+  by_cases hij : i = j
+  · subst hij; simp only [Matrix.add_apply, Matrix.diagonal_apply_eq, Matrix.smul_apply,
       Matrix.of_apply, smul_eq_mul, ↓reduceIte, mul_zero, add_zero]
   · simp only [Matrix.add_apply, Matrix.diagonal_apply_ne _ hij, Matrix.smul_apply,
       Matrix.of_apply, smul_eq_mul, hij, ↓reduceIte, mul_one, zero_add]
@@ -745,7 +763,8 @@ private lemma cclCard_sdiff_singleton_ne {n : ℕ} {r c : Fin n} (hrc : r ≠ c)
   rw [Finset.sdiff_singleton_eq_erase,
     Finset.erase_eq_of_notMem (Finset.notMem_singleton.2 (Ne.symm hrc)), Finset.card_singleton]
 
-private lemma cclZ1Idx_mem_pair_iff {n : ℕ} (hn : 4 ≤ n) (x y : Fin n) :
+/-- Membership of `cclZ1Idx hn` in a pair `{x, y}`. -/
+lemma cclZ1Idx_mem_pair_iff {n : ℕ} (hn : 4 ≤ n) (x y : Fin n) :
     cclZ1Idx hn ∈ ({x, y} : Finset (Fin n)) ↔ x.val = 1 ∨ y.val = 1 := by
   simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, cclZ1Idx]
   exact or_congr eq_comm eq_comm
@@ -1079,64 +1098,71 @@ theorem cclH_zero_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a b : Fi
   intro s D
   obtain ⟨r, c⟩ := a
   obtain ⟨r', c'⟩ := b
-  rw [cclH_eq_minor]
   by_cases h12 : r = r' ∨ c = c'
-  · simp only [h12, ↓reduceIte]
-  · rw [ite_eq_right h12, ite_eq_right h12]
+  · rw [cclH_eq_minor, ite_eq_left h12, ite_eq_left h12]
+  · rw [ite_eq_right h12]
     push Not at h12; obtain ⟨hrr, hcc⟩ := h12
-    have hboth (x y : Fin n) (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
-        PowerSeries.coeff 0
-          (cclGenMinor Polynomial.coeToPowerSeries.ringHom (cclAPS K n)
-            {cclZ0 hn, x} {cclZ0 hn, y}) = if x = y then s / D y else 0 := by
+    have h00 {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
+        cclH K n 0 (cclZ0 hn, cclZ0 hn) (x, y) = if x = y then s / D y else 0 := by
+      rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hx (congrArg Fin.val e.symm),
+        fun e => hy (congrArg Fin.val e.symm)⟩)]
       have hm := (cclH_mem_both_coeff (K := K) hn hx hy).1
       dsimp only at hm
       rw [hm, cclElem_zero_eq_div hn {y}, Finset.prod_singleton]
-    have hleft (x y z : Fin n) (hx : x.val ≠ 0) (hy : y.val ≠ 0) (hz : z.val ≠ 0) (hyz : y ≠ z) :
-        PowerSeries.coeff 0
-          (cclGenMinor Polynomial.coeToPowerSeries.ringHom (cclAPS K n)
-            {cclZ0 hn, x} {y, z}) = if x = y ∨ x = z then s / (D y * D z) else 0 := by
-      have hm := (cclMinor_mem_left_coeff (K := K) hn hx hy hz hyz).1
+    have h0_0 {x y : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) :
+        cclH K n 0 (cclZ0 hn, x) (y, cclZ0 hn) = if y = x then s / D x else 0 := by
+      have hswap : cclH K n 0 (cclZ0 hn, x) (y, cclZ0 hn) =
+          cclH K n 0 (cclZ0 hn, cclZ0 hn) (y, x) := by
+        rw [cclH_eq_minor, cclH_eq_minor,
+          ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm),
+            fun e => hx (congrArg Fin.val e)⟩),
+          ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm),
+            fun e => hx (congrArg Fin.val e.symm)⟩), Finset.pair_comm x (cclZ0 hn)]
+      rw [hswap, h00 hy hx]
+    have h0_row {x y z : Fin n} (hx : x.val ≠ 0) (hy : y.val ≠ 0) (hz : z.val ≠ 0) (hxz : x ≠ z) :
+        cclH K n 0 (cclZ0 hn, x) (y, z) = if y = z ∨ y = x then s / (D x * D z) else 0 := by
+      rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨fun e => hy (congrArg Fin.val e.symm), hxz⟩)]
+      have hm := (cclMinor_mem_left_coeff (K := K) hn hy hx hz hxz).1
       dsimp only at hm
-      rw [hm, cclElem_zero_eq_div hn {y, z}, Finset.prod_pair hyz]
-    dsimp only
+      rw [hm, cclElem_zero_eq_div hn {x, z}, Finset.prod_pair hxz]
+      exact if_congr or_comm rfl rfl
     by_cases hr0 : r.val = 0
-    · have hr'0 : r'.val ≠ 0 := fun h => hrr (Fin.ext (hr0.trans h.symm))
-      rw [show r = cclZ0 hn from Fin.ext hr0]
+    · obtain rfl : r = cclZ0 hn := Fin.ext hr0
+      have hr'0 : r'.val ≠ 0 := fun h => hrr (Fin.ext h.symm)
       by_cases hc0 : c.val = 0
-      · rw [show c = cclZ0 hn from Fin.ext hc0]
-        have hc'0 : c'.val ≠ 0 := fun h => hcc (Fin.ext (hc0.trans h.symm))
-        simpa only [cclZ0, and_self, ↓reduceIte] using hboth r' c' hr'0 hc'0
+      · obtain rfl : c = cclZ0 hn := Fin.ext hc0
+        simpa only [cclZ0, and_self, ↓reduceIte] using h00 hr'0 (fun h => hcc (Fin.ext h.symm))
       · by_cases hc'0 : c'.val = 0
-        · rw [show c' = cclZ0 hn from Fin.ext hc'0, Finset.pair_comm c (cclZ0 hn),
-            hboth r' c hr'0 hc0]
-          simp only [cclZ0, hc0, hr'0, and_self, and_false, false_and, ↓reduceIte]
-        · rw [hleft r' c c' hr'0 hc0 hc'0 hcc]
-          simp only [cclZ0, hc0, hr'0, hc'0, and_false, ↓reduceIte, or_comm, eq_comm (a := r')]
+        · obtain rfl : c' = cclZ0 hn := Fin.ext hc'0
+          simpa only [cclZ0, hc0, hr'0, and_self, and_false, false_and, ↓reduceIte] using
+            h0_0 hc0 hr'0
+        · simpa only [cclZ0, hc0, hr'0, hc'0, and_false, ↓reduceIte] using h0_row hc0 hr'0 hc'0 hcc
     · by_cases hr'0 : r'.val = 0
-      · rw [show r' = cclZ0 hn from Fin.ext hr'0, Finset.pair_comm r (cclZ0 hn)]
-        by_cases hc0 : c.val = 0
-        · have hc'0 : c'.val ≠ 0 := fun h => hcc (Fin.ext (hc0.trans h.symm))
-          rw [show c = cclZ0 hn from Fin.ext hc0, hboth r c' hr0 hc'0]
-          simp only [cclZ0, hr0, hc'0, and_self, and_false, false_and, ↓reduceIte,
-            eq_comm (a := r)]
-          split_ifs with h <;> [rw [h]; rfl]
-        · by_cases hc'0 : c'.val = 0
-          · rw [show c' = cclZ0 hn from Fin.ext hc'0, Finset.pair_comm c (cclZ0 hn)]
-            simpa only [cclZ0, hr0, hc0, and_self, ↓reduceIte] using hboth r c hr0 hc0
-          · rw [hleft r c c' hr0 hc0 hc'0 hcc]
-            simp only [cclZ0, hr0, hc0, hc'0, and_false, false_and, ↓reduceIte,
-              mul_comm (D c)]
+      · obtain rfl : r' = cclZ0 hn := Fin.ext hr'0
+        by_cases hc'0 : c'.val = 0
+        · obtain rfl : c' = cclZ0 hn := Fin.ext hc'0
+          have hc0 : c.val ≠ 0 := fun h => hcc (Fin.ext h)
+          rw [cclH_symm]
+          simpa only [cclZ0, hr0, hc0, and_self, and_false, false_and, ↓reduceIte] using h00 hr0 hc0
+        · by_cases hc0 : c.val = 0
+          · obtain rfl : c = cclZ0 hn := Fin.ext hc0
+            rw [← cclH_transpose]
+            simpa only [cclZ0, hr0, hc'0, and_self, and_false, false_and, ↓reduceIte] using
+              h0_0 hr0 hc'0
+          · rw [cclH_symm]
+            simpa only [cclZ0, hr0, hc0, hc'0, and_false, false_and, ↓reduceIte] using
+              h0_row hc'0 hr0 hc0 hcc.symm
       · by_cases hc0 : c.val = 0
-        · have hc'0 : c'.val ≠ 0 := fun h => hcc (Fin.ext (hc0.trans h.symm))
-          rw [show c = cclZ0 hn from Fin.ext hc0, cclGenMinor_swap, hleft c' r r' hc'0 hr0 hr'0 hrr]
-          simp only [cclZ0, hr0, hr'0, hc'0, and_false, false_and, ↓reduceIte,
-            eq_comm (a := c'), or_comm]
+        · obtain rfl : c = cclZ0 hn := Fin.ext hc0
+          have hc'0 : c'.val ≠ 0 := fun h => hcc (Fin.ext h.symm)
+          rw [← cclH_transpose, h0_row hr0 hc'0 hr'0 hrr]
+          simp only [cclZ0, hr0, hr'0, hc'0, and_false, false_and, ↓reduceIte, eq_comm (a := c')]
         · by_cases hc'0 : c'.val = 0
-          · rw [show c' = cclZ0 hn from Fin.ext hc'0, Finset.pair_comm c (cclZ0 hn),
-              cclGenMinor_swap, hleft c r r' hc0 hr0 hr'0 hrr]
-            simp only [cclZ0, hr0, hc0, hr'0, and_false, false_and, ↓reduceIte,
-              eq_comm (a := c), mul_comm (D r)]
-          · simp only [hr0, hr'0, hc0, hc'0, false_and, ↓reduceIte]
+          · obtain rfl : c' = cclZ0 hn := Fin.ext hc'0
+            rw [cclH_symm, ← cclH_transpose, h0_row hr'0 hc0 hr0 hrr.symm]
+            simp only [cclZ0, hr0, hc0, hr'0, and_false, false_and, ↓reduceIte, eq_comm (a := c)]
+          · rw [cclH_eq_minor, ite_eq_right (not_or.2 ⟨hrr, hcc⟩)]
+            simp only [hr0, hr'0, hc0, hc'0, false_and, ↓reduceIte]
             exact cclH_zero_pos hn hr0 hc0 hr'0 hc'0 hrr hcc
 
 private lemma cclG_one_row0 {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)

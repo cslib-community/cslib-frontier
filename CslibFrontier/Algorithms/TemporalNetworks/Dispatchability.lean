@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import CslibFrontier.Foundations.Algebra.Order.WithTop
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (`IsOrderedAddMonoid ℤ`, by instance search)
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Order
@@ -67,7 +69,8 @@ of `x`, `y` and `H` differs from the source's, for the reason given below.
   not be, and (iii) need not imply the other conditions: an example at the end of this file
   satisfies it but is not dispatchable. The proof here goes from (i) to (iv) directly.
 
-There is no claim about running time, or about making a network dispatchable.
+There is no claim about running time, or about making a network dispatchable. For networks with
+uncertain durations, `Uncertainty.DispatchableForm` does the latter.
 
 ## Main definitions
 
@@ -80,6 +83,9 @@ There is no claim about running time, or about making a network dispatchable.
 
 * `Cslib.Algorithms.TemporalNetworks.isDispatchable_iff_hasVeePaths`: a network is dispatchable
   exactly when it has vee-paths.
+* `Cslib.Algorithms.TemporalNetworks.hasVeePaths_of_merge`: a local criterion for vee-paths.
+* `Cslib.Algorithms.TemporalNetworks.IsDispatchable.exists_isExecution_ge`: in a dispatchable
+  network it does no harm to wait until the next deadline.
 
 ## References
 
@@ -91,7 +97,31 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks
 
-open Cslib.Algorithms.ShortestPaths
+/-- Sequences that can always take one more step, without changing the times so far, can be
+completed. -/
+theorem exists_complete_of_exists_concat {V G : Type*} [Finite V] {P : (V → G) → List V → Prop}
+    (hnd : ∀ {s l}, P s l → l.Nodup)
+    (hstep : ∀ {s l v}, P s l → v ∉ l → ∃ s' a, (∀ i ∈ l, s' i = s i) ∧ P s' (l ++ [a]))
+    {s : V → G} {l : List V} (h : P s l) :
+    ∃ s' r, (∀ i ∈ l, s' i = s i) ∧ P s' (l ++ r) ∧ ∀ v, v ∈ l ++ r := by
+  have := Fintype.ofFinite V
+  obtain ⟨n, hn⟩ : ∃ n, Fintype.card V ≤ l.length + n := ⟨_, Nat.le_add_left _ _⟩
+  induction n generalizing s l with
+  | zero =>
+    exact ⟨s, [], fun _ _ => rfl, by simpa using h, fun v => by
+      simpa using (hnd h).mem_of_subset_of_card_le_length (fun _ _ => Finset.mem_univ _) hn
+        (Finset.mem_univ v)⟩
+  | succ n ih =>
+    by_cases hall : ∀ v, v ∈ l
+    · exact ⟨s, [], fun _ _ => rfl, by simpa using h, by simpa using hall⟩
+    · push Not at hall
+      obtain ⟨v, hv⟩ := hall
+      obtain ⟨s₁, a, hs₁, h₁⟩ := hstep h hv
+      obtain ⟨s', r, hs', hr, hmem⟩ := ih h₁ (by simp; omega)
+      exact ⟨s', a :: r, fun i hi => (hs' i (by simp [hi])).trans (hs₁ i hi), by simpa using hr,
+        by simpa using hmem⟩
+
+open Cslib.Algorithms.ShortestPaths Cslib.ForMathlib.WithTop
 
 variable {V G : Type*}
 
@@ -144,6 +174,103 @@ Either part may be empty. -/
 
 end Definitions
 
+/-! ### Steps, prefixes and waiting -/
+
+section Steps
+
+variable [AddCommMonoid G] [LinearOrder G] {D : V → V → WithTop G} {s : V → G} {l : List V}
+
+/-- Executing `a` next, at a time `e` that meets all deadlines, turns an execution sequence into a
+dispatch sequence. -/
+theorem IsExecution.concat [DecidableEq V] [IsOrderedAddMonoid G] (h : IsExecution D s l) {a : V}
+    (ha : a ∉ l) (hpred : ∀ j, D a j < 0 → j ∈ l) {e : G}
+    (hnow : ∀ i ∈ l, s i ≤ e) (hout : ∀ j ∈ l, (s j : WithTop G) ≤ e + D a j)
+    (hin : ∀ x ∉ l, (∀ j, D x j < 0 → j ∈ l) → ∀ i ∈ l, (e : WithTop G) ≤ s i + D i x) :
+    IsDispatch D (Function.update s a e) (l ++ [a]) := by
+  have hs : ∀ i ∈ l, Function.update s a e i = s i := fun i hi =>
+    Function.update_of_ne (fun h : i = a => ha (h ▸ hi)) _ _
+  have hse : Function.update s a e a = e := Function.update_self _ _ _
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
+  · exact List.nodup_append.mpr ⟨h.nodup, List.nodup_singleton a,
+      fun i hi j hj hij => ha (List.mem_singleton.mp hj ▸ hij ▸ hi)⟩
+  · refine List.pairwise_append.mpr ⟨h.monotone.imp_of_mem fun hi hj hij => ?_,
+      List.pairwise_singleton _ _, fun i hi j hj => ?_⟩
+    · rwa [hs _ hi, hs _ hj]
+    · rw [List.mem_singleton.mp hj, hs i hi, hse]
+      exact hnow i hi
+  · intro i hi j hj
+    rcases List.mem_append.mp hi with hi | hi <;> rcases List.mem_append.mp hj with hj | hj
+    · rw [hs i hi, hs j hj]
+      exact h.le_add i hi j hj
+    · rw [List.mem_singleton.mp hj, hs i hi, hse]
+      exact hin a ha hpred i hi
+    · rw [List.mem_singleton.mp hi, hs j hj, hse]
+      exact hout j hj
+    · rw [List.mem_singleton.mp hi, List.mem_singleton.mp hj]
+      exact le_add_of_nonneg_right (not_lt.mp fun h => ha (hpred a h))
+  · intro i hi j hij
+    rcases List.mem_append.mp hi with hi | hi
+    · exact List.mem_append_left _ (h.mem_of_neg i hi j hij)
+    · exact List.mem_append_left _ (hpred j (List.mem_singleton.mp hi ▸ hij))
+  · intro l' b hl x hx hen i hi
+    obtain ⟨rfl, hb⟩ := List.append_inj' hl rfl
+    obtain rfl : a = b := by simpa using hb
+    rw [hs i hi, hse]
+    exact hin x hx hen i hi
+
+variable [IsOrderedCancelAddMonoid G]
+
+/-- A dispatch sequence without its last time-point is a dispatch sequence. -/
+theorem IsDispatch.of_concat {a : V} (h : IsDispatch D s (l ++ [a])) : IsDispatch D s l := by
+  have hm := List.pairwise_append.mp h.monotone
+  refine ⟨⟨(List.nodup_append.mp h.nodup).1, hm.1, fun i hi j hj =>
+    h.le_add i (List.mem_append_left _ hi) j (List.mem_append_left _ hj), fun i hi j hij => ?_⟩, ?_⟩
+  · refine (List.mem_append.mp (h.mem_of_neg i (List.mem_append_left _ hi) j hij)).resolve_right
+      fun hj => ?_
+    have := h.le_add i (List.mem_append_left _ hi) j (List.mem_append_right _ hj)
+    exact (nonneg_of_coe_le_coe_add this (hm.2.2 i hi j hj)).not_gt hij
+  · rintro l' b rfl x hx hen i hi
+    by_cases hxb : x = b
+    · subst hxb
+      exact h.le_add i (by simp [hi]) x (by simp)
+    · refine le_trans (by exact_mod_cast hm.2.2 b (by simp) a (by simp)) (h.le_deadline _ a rfl x
+        (by simp [hx, hxb]) (fun j hj => List.mem_append_left _ (hen j hj)) i (by simp [hi]))
+
+/-- In a dispatchable network it does no harm to wait: a dispatch sequence can be completed from any
+time `t` on that is not past the deadline of an enabled time-point. -/
+theorem IsDispatchable.exists_isExecution_ge (hD : IsDispatchable D) (h : IsDispatch D s l) {t : G}
+    (ht : ∀ x ∉ l, (∀ j, D x j < 0 → j ∈ l) → ∀ i ∈ l, (t : WithTop G) ≤ s i + D i x) :
+    ∃ s' r, (∀ i ∈ l, s' i = s i) ∧ IsExecution D s' (l ++ r) ∧ (∀ v, v ∈ l ++ r) ∧
+      ∀ v ∈ r, t ≤ s' v := by
+  classical
+  obtain ⟨s', r, hs', he, hall⟩ := hD s l h
+  cases r with
+  | nil => exact ⟨s', [], hs', he, hall, by simp⟩
+  | cons j r =>
+  have hm := List.pairwise_append.mp he.monotone
+  have hfirst : ∀ v ∈ j :: r, s' j ≤ s' v := by
+    simpa using (List.pairwise_cons.mp hm.2.1).1
+  by_cases hj : t ≤ s' j
+  · exact ⟨s', _, hs', he, hall, fun v hv => hj.trans (hfirst v hv)⟩
+  have hjl : j ∉ l := fun hl => (List.nodup_append.mp he.nodup).2.2 j hl j (by simp) rfl
+  have hle : ∀ i k, (s' k : WithTop G) ≤ s' i + D i k := fun i k =>
+    he.le_add i (hall i) k (hall k)
+  have h₁ := h.toIsExecution.concat hjl (fun p hp => (List.mem_append.mp (hall p)).resolve_right
+      fun hpr => (nonneg_of_coe_le_coe_add (hle j p) (hfirst p hpr)).not_gt hp)
+    (fun i hi => hs' i hi ▸ (hm.2.2 i hi j (by simp)).trans (not_le.mp hj).le)
+    (fun i hi => hs' i hi ▸ (hle j i).trans
+      (add_le_add_left (by exact_mod_cast (not_le.mp hj).le) _)) ht
+  obtain ⟨s₂, r₂, hs₂, he₂, hall₂⟩ := hD _ _ h₁
+  have hj₂ : s₂ j = t := by rw [hs₂ j (by simp), Function.update_self]
+  refine ⟨s₂, j :: r₂, fun i hi => ?_, by simpa using he₂, by simpa using hall₂, ?_⟩
+  · rw [hs₂ i (by simp [hi]), Function.update_of_ne (fun e : i = j => hjl (e ▸ hi))]
+  · intro v hv
+    rcases List.mem_cons.mp hv with rfl | hv
+    · exact hj₂.ge
+    · exact hj₂ ▸ (List.pairwise_append.mp he₂.monotone).2.2 j (by simp) v hv
+
+end Steps
+
 variable [AddCommGroup G] [LinearOrder G]
 
 /-! ### Shortest distances -/
@@ -162,11 +289,6 @@ private def Vee (D d : V → V → WithTop G) (x y : V) : Prop :=
     (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
     ((distanceGraph D).walkWeight (p ++ q) : WithTop G) = d x y
 
-omit [AddCommGroup G] [LinearOrder G] in
-private theorem coe_weight (D : V → V → WithTop G) (e : {e : V × V // D e.1 e.2 ≠ ⊤}) :
-    ((distanceGraph D).weight e : WithTop G) = D e.val.1 e.val.2 :=
-  WithTop.coe_untop _ _
-
 private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
     (hd : IsDist D d) {y : V} : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
       d x y ≤ ((distanceGraph D).walkWeight p : G)
@@ -175,7 +297,7 @@ private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → W
     simp [hd.self]
   | _, a :: p, ⟨h, _, hp⟩ => by
     subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_weight]
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
     exact (hd.tri _ _ _).trans (add_le_add (hd.le _ _) (hd.le_walkWeight hp))
 
 private theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
@@ -227,13 +349,13 @@ private theorem exists_mem_of_neg {s : V → G} {l : List V} (h : IsExecution D 
   | [], u, hu, hw, _ => ⟨u, hu, rfl, hw, by simp⟩
   | a :: p, _, hu, ⟨rfl, _, hw⟩, hp => by
     have ha : D a.val.1 a.val.2 < 0 := by
-      rw [← coe_weight D a]
+      rw [← coe_distanceGraph_weight D a]
       exact_mod_cast hp a List.mem_cons_self
     have hm := h.mem_of_neg _ hu _ ha
     obtain ⟨z, hz, huz, hzw, hle⟩ := exists_mem_of_neg h hm hw fun b hb => hp b (.tail _ hb)
     refine ⟨z, hz, ⟨rfl, trivial, huz⟩, hzw, hle.trans ?_⟩
     have : (s a.val.2 : WithTop G) ≤ s a.val.1 + D a.val.1 a.val.2 := h.le_add _ hu _ hm
-    rw [← coe_weight D a] at this
+    rw [← coe_distanceGraph_weight D a] at this
     rw [ArcGraph.walkWeight_cons, ← add_assoc]
     exact add_le_add_left (by exact_mod_cast this) _
 
@@ -266,7 +388,7 @@ private theorem timeOrNow_le_of_nonneg (hd : IsDist D d) {s : V → G} {l' : Lis
     rw [← hc]
     simpa [timeOrNow, hz] using (by exact_mod_cast hs : (s z : WithTop G) ≤ s x + c)
   | b :: q, _, c, hz, hdz, hs, ⟨rfl, _, hw⟩, hq, hc => by
-    have hb := coe_weight D b
+    have hb := coe_distanceGraph_weight D b
     set e := (distanceGraph D).weight b
     have he : 0 ≤ e := hq b List.mem_cons_self
     have hq' : ∀ b ∈ q, 0 ≤ (distanceGraph D).weight b := fun b hb => hq b (.tail _ hb)
@@ -361,51 +483,12 @@ private theorem exists_earliest (now : G) (t : V → G) (E : V → WithTop G) : 
         | top => exact le_top
         | coe b => exact_mod_cast sub_le_iff_le_add.mpr (by exact_mod_cast this)
 
-/-- Executing `a` next, at time `e`. -/
-private theorem IsExecution.concat [DecidableEq V] {s : V → G} {l : List V}
-    (h : IsExecution D s l) {a : V}
-    (ha : a ∉ l) (hpred : ∀ j, D a j < 0 → j ∈ l) (haa : 0 ≤ D a a) {e : G}
-    (hnow : ∀ i ∈ l, s i ≤ e) (hout : ∀ j ∈ l, (s j : WithTop G) ≤ e + D a j)
-    (hin : ∀ x ∉ l, (∀ j, D x j < 0 → j ∈ l) → ∀ i ∈ l, (e : WithTop G) ≤ s i + D i x) :
-    IsDispatch D (Function.update s a e) (l ++ [a]) := by
-  have hs : ∀ i ∈ l, Function.update s a e i = s i := fun i hi =>
-    Function.update_of_ne (fun h : i = a => ha (h ▸ hi)) _ _
-  have hse : Function.update s a e a = e := Function.update_self _ _ _
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
-  · exact List.nodup_append.mpr ⟨h.nodup, List.nodup_singleton a,
-      fun i hi j hj hij => ha (List.mem_singleton.mp hj ▸ hij ▸ hi)⟩
-  · refine List.pairwise_append.mpr ⟨h.monotone.imp_of_mem fun hi hj hij => ?_,
-      List.pairwise_singleton _ _, fun i hi j hj => ?_⟩
-    · rwa [hs _ hi, hs _ hj]
-    · rw [List.mem_singleton.mp hj, hs i hi, hse]
-      exact hnow i hi
-  · intro i hi j hj
-    rcases List.mem_append.mp hi with hi | hi <;> rcases List.mem_append.mp hj with hj | hj
-    · rw [hs i hi, hs j hj]
-      exact h.le_add i hi j hj
-    · rw [List.mem_singleton.mp hj, hs i hi, hse]
-      exact hin a ha hpred i hi
-    · rw [List.mem_singleton.mp hi, hs j hj, hse]
-      exact hout j hj
-    · rw [List.mem_singleton.mp hi, List.mem_singleton.mp hj]
-      exact le_add_of_nonneg_right haa
-  · intro i hi j hij
-    rcases List.mem_append.mp hi with hi | hi
-    · exact List.mem_append_left _ (h.mem_of_neg i hi j hij)
-    · exact List.mem_append_left _ (hpred j (List.mem_singleton.mp hi ▸ hij))
-  · intro l' b hl x hx hen i hi
-    obtain ⟨rfl, hb⟩ := List.append_inj' hl rfl
-    obtain rfl : a = b := by simpa using hb
-    rw [hs i hi, hse]
-    exact hin x hx hen i hi
-
 /-- With vee-paths, a dispatch sequence that is not complete can go on. -/
 private theorem exists_concat [Finite V] (hd : IsDist D d) (hv : ∀ i j, d i j ≠ ⊤ → Vee D d i j)
     {π : V → G} (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) {s : V → G} {l : List V}
     (h : IsDispatch D s l) {v : V} (hvl : v ∉ l) :
     ∃ s' a, (∀ i ∈ l, s' i = s i) ∧ IsDispatch D s' (l ++ [a]) := by
   classical
-  have haa : ∀ i, 0 ≤ D i i := fun i => hd.self i ▸ hd.le i i
   have hready : {x | x ∉ l ∧ ∀ j, D x j < 0 → j ∈ l}.Nonempty := by
     obtain ⟨x, hx, hmin⟩ := Set.exists_min_image {x | x ∉ l} π (Set.toFinite _) ⟨v, hvl⟩
     refine ⟨x, hx, fun j hj => by_contra fun hjl => ?_⟩
@@ -419,11 +502,11 @@ private theorem exists_concat [Finite V] (hd : IsDist D d) (hv : ∀ i j, d i j 
     fun {a} _ ha i hi => Function.update_of_ne (fun h : i = a => ha (h ▸ hi)) _ _
   rcases List.eq_nil_or_concat' l with rfl | ⟨l', b, rfl⟩
   · obtain ⟨a, ha, hen⟩ := hready
-    exact ⟨_, a, hup ha, h.concat ha hen (haa a) (e := 0) (by simp) (by simp) (by simp)⟩
+    exact ⟨_, a, hup ha, h.concat ha hen (e := 0) (by simp) (by simp) (by simp)⟩
   · have key := fun x hx y => timeOrNow_le_add hd hv h (x := x) hx y
     choose e hnow hout hleast using fun x => exists_earliest (s b) s (D x) (l' ++ [b])
     obtain ⟨a, ⟨ha, hen⟩, hmin⟩ := Set.exists_min_image _ e (Set.toFinite _) hready
-    refine ⟨_, a, hup ha, h.concat ha hen (haa a) (e := e a) (fun i hi => ?_) (hout a) ?_⟩
+    refine ⟨_, a, hup ha, h.concat ha hen (e := e a) (fun i hi => ?_) (hout a) ?_⟩
     · refine le_trans ?_ (hnow a)
       simpa [timeOrNow, hi] using timeOrNow_le h.toIsExecution i
     · intro x hx hxen i hi
@@ -436,32 +519,6 @@ private theorem exists_concat [Finite V] (hd : IsDist D d) (hv : ∀ i j, d i j 
         rw [add_assoc]
         exact this.trans (add_le_add_right
           ((hd.tri i j x).trans (add_le_add (hd.le _ _) (hd.le _ _))) _)
-
-private theorem exists_complete [Fintype V] (hd : IsDist D d)
-    (hv : ∀ i j, d i j ≠ ⊤ → Vee D d i j)
-    {π : V → G} (hπ : ∀ i j, (π j : WithTop G) ≤ π i + D i j) :
-    ∀ (n : ℕ) {s : V → G} {l : List V}, IsDispatch D s l → Fintype.card V ≤ l.length + n →
-      ∃ s' r, (∀ i ∈ l, s' i = s i) ∧ IsExecution D s' (l ++ r) ∧ ∀ v, v ∈ l ++ r := by
-  classical
-  intro n
-  induction n with
-  | zero =>
-    intro s l h hn
-    refine ⟨s, [], fun _ _ => rfl, by simpa using h.toIsExecution, fun v => ?_⟩
-    have : l.toFinset = Finset.univ := Finset.eq_univ_of_card _
-      (le_antisymm (Finset.card_le_univ _) (by rwa [List.toFinset_card_of_nodup h.nodup]))
-    simpa [← this] using Finset.mem_univ v
-  | succ n ih =>
-    intro s l h hn
-    by_cases hall : ∀ v, v ∈ l
-    · exact ⟨s, [], fun _ _ => rfl, by simpa using h.toIsExecution, by simpa using hall⟩
-    · push Not at hall
-      obtain ⟨v, hvl⟩ := hall
-      obtain ⟨s₁, a, hs₁, h₁⟩ := exists_concat hd hv hπ h hvl
-      obtain ⟨s', r, hs', hr, hmem⟩ := ih h₁ (by simp; omega)
-      refine ⟨s', a :: r, fun i hi => (hs' i (by simp [hi])).trans (hs₁ i hi), ?_, ?_⟩
-      · simpa using hr
-      · simpa using hmem
 
 end Sufficient
 
@@ -476,7 +533,7 @@ private theorem vee_cons {x x' y : V} (hneg : D x x' < 0)
     (hv : Vee D d x' y) (h : D x x' + d x' y = d x y) : Vee D d x y := by
   obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
   let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(x, x'), (hneg.trans_le le_top).ne⟩
-  have ha := coe_weight D a
+  have ha := coe_distanceGraph_weight D a
   refine ⟨a :: p, q, ⟨rfl, trivial, hw⟩, ?_, hq, ?_⟩
   · intro b hb
     rcases List.mem_cons.mp hb with rfl | hb
@@ -489,7 +546,7 @@ private theorem vee_concat {x z y : V} (htop : D z y ≠ ⊤)
     (hnonneg : 0 ≤ D z y) (hv : Vee D d x z) (h : d x z + D z y = d x y) : Vee D d x y := by
   obtain ⟨p, q, hw, hp, hq, hpq⟩ := hv
   let a : {e : V × V // D e.1 e.2 ≠ ⊤} := ⟨(z, y), htop⟩
-  have ha := coe_weight D a
+  have ha := coe_distanceGraph_weight D a
   refine ⟨p, q ++ [a], ?_, hp, ?_, ?_⟩
   · rw [← List.append_assoc]
     exact hw.append ⟨rfl, trivial, rfl⟩
@@ -830,7 +887,160 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
       refine ⟨p, q, hpq, hp, hq, le_antisymm ?_ (hd.le_walkWeight hpq)⟩
       rw [← hw]
       exact_mod_cast (hmin r hr).trans_eq hrw
-    exact fun s l hl => exists_complete hd hv hπ (Fintype.card V) hl (Nat.le_add_left _ _)
+    intro s l hl
+    obtain ⟨s', r, h₁, h₂, h₃⟩ := exists_complete_of_exists_concat (P := IsDispatch D)
+      (fun h => h.nodup) (fun h hvl => exists_concat hd hv hπ h hvl) hl
+    exact ⟨s', r, h₁, h₂.toIsExecution, h₃⟩
+
+/-! ### Merging arcs -/
+
+section Merge
+
+variable [IsOrderedAddMonoid G] {D : V → V → WithTop G}
+
+/-- A nonnegative arc before a negative one can be replaced by a single arc, or by nothing. -/
+private def Merges (D : V → V → WithTop G) : Prop :=
+  ∀ a b : {e : V × V // D e.1 e.2 ≠ ⊤}, a.val.2 = b.val.1 → 0 ≤ (distanceGraph D).weight a →
+    (distanceGraph D).weight b < 0 → ∃ m,
+      (distanceGraph D).IsWalk (fun _ => True) a.val.1 b.val.2 m ∧ m.length ≤ 1 ∧
+        (distanceGraph D).walkWeight m ≤
+          (distanceGraph D).weight a + (distanceGraph D).weight b
+
+/-- Merging turns a walk into a vee-path that is no longer. -/
+private theorem Merges.exists_vee (hD : Merges D) {j : V} :
+    ∀ {r : List {e : V × V // D e.1 e.2 ≠ ⊤}} {i : V},
+      (distanceGraph D).IsWalk (fun _ => True) i j r →
+      ∃ p q, (distanceGraph D).IsWalk (fun _ => True) i j (p ++ q) ∧
+        (∀ a ∈ p, (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) ∧
+        (p ++ q).length ≤ r.length ∧
+        (distanceGraph D).walkWeight (p ++ q) ≤ (distanceGraph D).walkWeight r := by
+  have cons : ∀ p q : List {e : V × V // D e.1 e.2 ≠ ⊤}, ∀ a : {e : V × V // D e.1 e.2 ≠ ⊤},
+      (distanceGraph D).IsWalk (fun _ => True) a.val.2 j (p ++ q) →
+      (∀ a ∈ p, (distanceGraph D).weight a < 0) → (∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) →
+      ∃ p' q', (distanceGraph D).IsWalk (fun _ => True) a.val.1 j (p' ++ q') ∧
+        (∀ a ∈ p', (distanceGraph D).weight a < 0) ∧ (∀ a ∈ q', 0 ≤ (distanceGraph D).weight a) ∧
+        (p' ++ q').length ≤ (p ++ q).length + 1 ∧ (distanceGraph D).walkWeight (p' ++ q') ≤
+          (distanceGraph D).weight a + (distanceGraph D).walkWeight (p ++ q) := by
+    intro p q
+    induction p with
+    | nil =>
+      intro a hw _ hq
+      rcases lt_or_ge ((distanceGraph D).weight a) 0 with ha | ha
+      · exact ⟨[a], q, ⟨rfl, trivial, hw⟩, by simpa using ha, hq, by simp, by simp⟩
+      · exact ⟨[], a :: q, ⟨rfl, trivial, hw⟩, by simp,
+          List.forall_mem_cons.mpr ⟨ha, hq⟩, by simp, by simp⟩
+    | cons b p ih =>
+      intro a hw hp hq
+      rcases lt_or_ge ((distanceGraph D).weight a) 0 with ha | ha
+      · exact ⟨a :: b :: p, q, ⟨rfl, trivial, hw⟩, by simpa using ⟨ha, by simpa using hp⟩, hq,
+          by simp, by simp⟩
+      obtain ⟨hab, -, hw⟩ := hw
+      obtain ⟨hb, hp⟩ := List.forall_mem_cons.mp hp
+      obtain ⟨m, hm, hl, hle⟩ := hD a b hab.symm ha hb
+      match m, hl with
+      | [], _ =>
+        change a.val.1 = b.val.2 at hm
+        refine ⟨p, q, by rw [hm]; exact hw, hp, hq, by simp; omega, ?_⟩
+        rw [List.cons_append, ArcGraph.walkWeight_cons, ← add_assoc]
+        exact le_add_of_nonneg_left (by simpa using hle)
+      | [c], _ =>
+        obtain ⟨hc, -, hcb⟩ := hm
+        obtain hcb : c.val.2 = b.val.2 := hcb
+        obtain hc : c.val.1 = a.val.1 := hc
+        obtain ⟨p', q', h₁, h₂, h₃, h₄, h₅⟩ := ih c (by rw [hcb]; exact hw) hp hq
+        refine ⟨p', q', hc ▸ h₁, h₂, h₃, h₄.trans (by simp), h₅.trans ?_⟩
+        rw [List.cons_append, ArcGraph.walkWeight_cons, ← add_assoc]
+        exact add_le_add_left (by simpa using hle) _
+  intro r
+  induction r with
+  | nil => exact fun h => ⟨[], [], h, by simp, by simp, by simp, by simp⟩
+  | cons a r ih =>
+    rintro i ⟨rfl, -, h⟩
+    obtain ⟨p, q, h₁, h₂, h₃, h₄, h₅⟩ := ih h
+    obtain ⟨p', q', h₁', h₂', h₃', h₄', h₅'⟩ := cons p q a h₁ h₂ h₃
+    refine ⟨p', q', h₁', h₂', h₃', h₄'.trans (by simpa using h₄), h₅'.trans ?_⟩
+    rw [ArcGraph.walkWeight_cons]
+    gcongr
+
+/-- Merging leaves no negative closed walk if negative arcs lead to a higher rank. -/
+private theorem Merges.walkWeight_nonneg (hD : Merges D) {rank : V → ℕ}
+    (hr : ∀ u v, D u v < 0 → rank u < rank v) : ∀ (n : ℕ) {i : V}
+      {r : List {e : V × V // D e.1 e.2 ≠ ⊤}}, r.length ≤ n →
+      (distanceGraph D).IsWalk (fun _ => True) i i r → 0 ≤ (distanceGraph D).walkWeight r := by
+  have up : ∀ (p : List {e : V × V // D e.1 e.2 ≠ ⊤}) {i j : V},
+      (distanceGraph D).IsWalk (fun _ => True) i j p →
+      (∀ a ∈ p, (distanceGraph D).weight a < 0) → rank i ≤ rank j ∧ (p ≠ [] → rank i < rank j) := by
+    intro p
+    induction p with
+    | nil => rintro i _ rfl -; simp
+    | cons a p ih =>
+      rintro _ j ⟨rfl, -, h⟩ hp
+      obtain ⟨ha, hp⟩ := List.forall_mem_cons.mp hp
+      have := hr a.val.1 a.val.2 (by rw [← coe_distanceGraph_weight D a]; exact_mod_cast ha)
+      have := this.trans_le (ih h hp).1
+      exact ⟨this.le, fun _ => this⟩
+  intro n
+  induction n with
+  | zero =>
+    intro i r hn _
+    simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hn)]
+  | succ n ih =>
+    intro i r hn hw
+    obtain ⟨p, q, hpq, hp, hq, hl, hle⟩ := hD.exists_vee hw
+    refine le_trans ?_ hle
+    obtain ⟨k, h₁, h₂⟩ := ArcGraph.isWalk_append.mp hpq
+    rcases p with _ | ⟨b, p⟩
+    · refine List.sum_nonneg fun w hw => ?_
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hw
+      exact hq a ha
+    rcases q.eq_nil_or_concat with rfl | ⟨q, a, rfl⟩
+    · obtain rfl : k = i := h₂
+      exact absurd ((up _ h₁ hp).2 (by simp)) (lt_irrefl _)
+    rw [List.concat_eq_append] at *
+    obtain ⟨x, h₃, rfl, -, h₄⟩ := ArcGraph.isWalk_append.mp h₂
+    obtain ⟨hb, -, h₁⟩ := h₁
+    obtain ⟨m, hm, hm', hmw⟩ := hD a b (Eq.trans h₄ hb.symm) (hq a (by simp)) (hp b (.head _))
+    have := ih (r := q ++ (m ++ p)) (by simp at hl ⊢; omega) (h₃.append (hm.append h₁))
+    simp only [ArcGraph.walkWeight_append, ArcGraph.walkWeight_cons,
+      ArcGraph.walkWeight_nil] at this ⊢
+    grind
+
+/-- **A local criterion for vee-paths.** A network has vee-paths if a nonnegative entry followed by
+a negative one is never shorter than the direct entry, or leads back at a nonnegative length, and
+negative entries form no cycle. -/
+theorem hasVeePaths_of_merge [Finite V] {rank : V → ℕ} (hr : ∀ u v, D u v < 0 → rank u < rank v)
+    (hD : ∀ u v x, ∀ c e : G, D u v = c → D v x = e → 0 ≤ c → e < 0 →
+      D u x ≤ (c + e : G) ∨ u = x ∧ 0 ≤ c + e) : HasVeePaths D := by
+  classical
+  have := Fintype.ofFinite V
+  have hM : Merges D := by
+    rintro ⟨⟨u, v⟩, ha⟩ ⟨⟨v', x⟩, hb⟩ (rfl : v = v') h₁ h₂
+    rcases hD u v x _ _ (WithTop.coe_untop _ ha).symm (WithTop.coe_untop _ hb).symm h₁ h₂ with
+      h | ⟨rfl, h⟩
+    · have hne := ne_top_of_le_ne_top WithTop.coe_ne_top h
+      refine ⟨[⟨(u, x), hne⟩], ⟨rfl, trivial, rfl⟩, by simp, ?_⟩
+      simpa [distanceGraph, ArcGraph.walkWeight] using (WithTop.untop_le_iff hne).mpr h
+    · exact ⟨[], rfl, by simp, h⟩
+  obtain ⟨π, hπ⟩ : ∃ π : V → G, ∀ i j, (π j : WithTop G) ≤ π i + D i j := by
+    cases hc : close D Finset.univ.toList with
+    | inl k =>
+      obtain ⟨c, hcw, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
+      exact absurd (hM.walkWeight_nonneg hr _ le_rfl hcw) (not_le.mpr hneg)
+    | inr D' =>
+      exact ⟨_, isFeasiblePotential_distanceGraph_iff.mp
+        (isFeasiblePotential_schedule (by simp) hc)⟩
+  obtain ⟨d, hd⟩ := exists_isDist hπ
+  rintro i j ⟨r, hr⟩
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp
+    (ne_top_of_le_ne_top WithTop.coe_ne_top (hd.le_walkWeight hr))
+  obtain ⟨r, hr, hrw⟩ := hd.walk i j w hw.symm
+  obtain ⟨p, q, hpq, hp, hq, -, hle⟩ := hM.exists_vee hr
+  refine ⟨p, q, hpq, hp, hq, fun r' hr' => ?_⟩
+  have := hd.le_walkWeight hr'
+  rw [← hw] at this
+  exact hle.trans (hrw.trans_le (by exact_mod_cast this))
+
+end Merge
 
 /-! ### Boundary cases
 

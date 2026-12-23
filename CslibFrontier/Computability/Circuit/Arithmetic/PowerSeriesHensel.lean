@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.RingTheory.PowerSeries.Basic
 
 /-!
 # Power-series matrix-rank lower-semicontinuity and smooth-zero Hensel lifting

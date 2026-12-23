@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.RingTheory.PowerSeries.Inverse
-import Mathlib.RingTheory.PowerSeries.NoZeroDivisors
 
 /-!
 # A quadratic determinantal complexity lower bound for the permanent in characteristic ≠ 2
@@ -179,38 +178,25 @@ private theorem exists_mul_zero_row_col {κ L : Type*} [Fintype κ] [DecidableEq
     (M : Matrix κ κ L) (hM : M.det = 0) :
     ∃ P Q : Matrix κ κ L, P.det ≠ 0 ∧ Q.det ≠ 0 ∧
       ∃ z : κ, (∀ i, (P * M * Q) i z = 0) ∧ (∀ j, (P * M * Q) z j = 0) := by
-  obtain ⟨v, hv0, hv⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hM
-  obtain ⟨z, hz⟩ : ∃ z, v z ≠ 0 := Function.ne_iff.mp hv0
-  let Q : Matrix κ κ L := (1 : Matrix κ κ L).updateCol z v
-  have hQ : Q.det ≠ 0 := by
-    rwa [show Q.det = v z by simpa [Q, Matrix.one_apply] using
-      Matrix.det_updateCol_sum (1 : Matrix κ κ L) z v]
+  obtain ⟨Q, hQ, z, hMQ_col⟩ := Cslib.ForMathlib.Matrix.exists_mul_zero_col hM
   have hMQ_det : (M * Q).transpose.det = 0 := by
     rw [Matrix.det_transpose, Matrix.det_mul, hM, zero_mul]
-  have hMQ_col (i : κ) : (M * Q) i z = 0 := by
-    simpa only [Q, Matrix.mul_apply, Matrix.updateCol_self, Matrix.mulVec, dotProduct,
-      Pi.zero_apply] using congrFun hv i
-  obtain ⟨u, hu0, hu⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hMQ_det
-  obtain ⟨w, hw⟩ : ∃ w, u w ≠ 0 := Function.ne_iff.mp hu0
-  let P₀ : Matrix κ κ L := ((1 : Matrix κ κ L).updateCol w u).transpose
-  have hP₀ : P₀.det ≠ 0 := by
-    rw [Matrix.det_transpose]
-    rwa [show ((1 : Matrix κ κ L).updateCol w u).det = u w by
-      simpa [Matrix.one_apply] using Matrix.det_updateCol_sum (1 : Matrix κ κ L) w u]
-  let P : Matrix κ κ L := P₀.submatrix (Equiv.swap w z) id
+  obtain ⟨P₀, hP₀, w, hP₀_col⟩ := Cslib.ForMathlib.Matrix.exists_mul_zero_col hMQ_det
+  let P : Matrix κ κ L := P₀.transpose.submatrix (Equiv.swap w z) id
   have hP : P.det ≠ 0 := by
-    rw [show P = P₀.submatrix (Equiv.swap w z) id from rfl, Matrix.det_permute]
+    rw [show P = P₀.transpose.submatrix (Equiv.swap w z) id from rfl, Matrix.det_permute,
+      Matrix.det_transpose]
     refine mul_ne_zero ?_ hP₀
     rcases Int.units_eq_one_or (Equiv.Perm.sign (Equiv.swap w z)) with h | h <;> simp [h]
   refine ⟨P, Q, hP, hQ, z, fun i => ?_, fun j => ?_⟩
   · rw [Matrix.mul_assoc, Matrix.mul_apply]
     exact Finset.sum_eq_zero fun k _ => by rw [hMQ_col k, mul_zero]
-  · rw [Matrix.mul_assoc, Matrix.mul_apply]
-    have hw_row : (P₀ * (M * Q)) w j = 0 := by
-      simpa only [P₀, Matrix.mul_apply, Matrix.transpose_apply, Matrix.updateCol_self,
-        Matrix.mulVec, dotProduct, mul_comm, Pi.zero_apply] using congrFun hu j
-    simpa only [P, Matrix.submatrix_apply, Equiv.swap_apply_right, id_eq,
-      Matrix.mul_apply] using hw_row
+  · rw [Matrix.mul_assoc]
+    have hw_row : (P₀.transpose * (M * Q)) w j = 0 := by
+      rw [← Matrix.transpose_transpose (M * Q), ← Matrix.transpose_mul]
+      exact hP₀_col j
+    simpa only [P, Matrix.mul_apply, Matrix.submatrix_apply, Equiv.swap_apply_right, id_eq] using
+      hw_row
 
 /-- Rank bound `≤ 2 * card κ - 2` when column `(z, z)` of `Bᵀ` vanishes and `H` is supported on
 row `z`, column `z`, and `(z, z)`. -/
@@ -652,34 +638,30 @@ private lemma cclPS_ker_gradient_coeff_zero {K : Type*} [Field K] {n : ℕ} (hn 
   have h2_rf : (2 : RatFunc K) ≠ 0 := ccl_two_ne_zero h2
   have hs1 : s + 1 ≠ 0 := ccl_X_add_one_ne_zero
   obtain ⟨c, hu0_eq, hrow⟩ := cclPS_schur_coeff_eq hn h2 u lam hu
-  let α : RatFunc K := (2 * s * (s + 1) - 4) / (s + 1)
-  have hα_ne : α ≠ 0 := div_ne_zero
-    ((show (2 * s * (s + 1) - 4 : RatFunc K) = 2 * (s - 1) * (s + 2) by ring) ▸
-      mul_ne_zero (mul_ne_zero h2_rf ccl_X_sub_one_ne_zero) ccl_X_add_two_ne_zero) hs1
   let γ : RatFunc K := -(∑ k : {k : Fin n // 2 ≤ k.val}, c k)
   have hc_const (j : {k : Fin n // 2 ≤ k.val}) : c j = γ := by
     have hj := hrow j
     simp only [hn_rf, sub_self, mul_zero, zero_div] at hj
-    have heq : α * (c j - γ) = 0 := by
-      dsimp only [α, γ, s] at hj hs1 ⊢
-      field_simp [hs1] at hj ⊢
-      linear_combination hj
-    exact sub_eq_zero.mp ((mul_eq_zero.mp heq).resolve_left hα_ne)
+    have hα : (2 * s * (s + 1) - 4) / (s + 1) ≠ 0 := div_ne_zero
+      ((show (2 * s * (s + 1) - 4 : RatFunc K) = 2 * (s - 1) * (s + 2) by ring) ▸
+        mul_ne_zero (mul_ne_zero h2_rf ccl_X_sub_one_ne_zero) ccl_X_add_two_ne_zero) hs1
+    refine sub_eq_zero.mp ((mul_eq_zero.mp
+      (show ((2 * s * (s + 1) - 4) / (s + 1)) * (c j - γ) = 0 by
+        dsimp only [γ, s] at hj hs1 ⊢; field_simp [hs1] at hj ⊢
+        linear_combination hj)).resolve_left hα)
   have hu0_γ : (fun p => PowerSeries.coeff 0 (u p)) =
       PowerSeries.coeff 0 lam • cclZ K n +
         γ • (fun p => PowerSeries.coeff 0 (cclPSPoint K n p)) := by
     rw [hu0_eq, ← ccl_sum_cclV_eq_coeff_zero hn hn1, Finset.smul_sum]
     exact congrArg (_ + ·) (Finset.sum_congr rfl fun k _ => by rw [hc_const k])
   let u' := u - PowerSeries.C γ • cclPSPoint K n
-  have hgu' : dotProduct (gradient (cclPSPoint K n)
-      (Matrix.mvPolynomialX (Fin n) (Fin n) (PowerSeries (RatFunc K))).permanent) u' = 0 := by
+  let permPS := (Matrix.mvPolynomialX (Fin n) (Fin n) (PowerSeries (RatFunc K))).permanent
+  have hgu' : dotProduct (gradient (cclPSPoint K n) permPS) u' = 0 := by
     rw [dotProduct_sub, dotProduct_smul, smul_eq_mul, hgu,
       dotProduct_gradient isHomogeneous_permanent_mvPolynomialX,
       eval_permanent_cclPSPoint hn, mul_zero, mul_zero, sub_self]
-  have hu' : (hessian (cclPSPoint K n)
-      (Matrix.mvPolynomialX (Fin n) (Fin n) (PowerSeries (RatFunc K))).permanent).mulVec u' =
-        lam • gradient (cclPSPoint K n)
-          (Matrix.mvPolynomialX (Fin n) (Fin n) (PowerSeries (RatFunc K))).permanent := by
+  have hu' : (hessian (cclPSPoint K n) permPS).mulVec u' =
+      lam • gradient (cclPSPoint K n) permPS := by
     rw [Matrix.mulVec_sub, Matrix.mulVec_smul, hu,
       ccl_hessian_mulVec_self_eq_zero (PowerSeries.C.comp (algebraMap K (RatFunc K))) hn hn1 _,
       smul_zero, sub_zero]
@@ -687,14 +669,13 @@ private lemma cclPS_ker_gradient_coeff_zero {K : Type*} [Field K] {n : ℕ} (hn 
   let u'1 := fun p => PowerSeries.coeff 1 (u' p)
   let l0 := PowerSeries.coeff 0 lam
   let l1 := PowerSeries.coeff 1 lam
-  have hu'0_eq : (fun p => PowerSeries.coeff 0 (u' p)) = l0 • cclZ K n := funext fun p =>
-    by simpa only [u', Pi.sub_apply, Pi.smul_apply, smul_eq_mul, map_sub,
+  have hu'0_eq : (fun p => PowerSeries.coeff 0 (u' p)) = l0 • cclZ K n := funext fun p => by
+    simpa only [u', Pi.sub_apply, Pi.smul_apply, smul_eq_mul, map_sub,
       PowerSeries.coeff_C_mul] using sub_eq_of_eq_add (congrFun hu0_γ p)
   have hu'1_H0 : (cclH K n 0).mulVec u'1 =
       l0 • (cclH K n 0).mulVec (cclZ1 K n) + l1 • cclG K n 0 := by
     rw [hu'0_eq, Matrix.mulVec_smul] at hu'_eq1
-    rw [eq_sub_of_add_eq hu'_eq1, cclH_zero_mulVec_cclZ1 hn, smul_sub]
-    abel
+    rw [eq_sub_of_add_eq hu'_eq1, cclH_zero_mulVec_cclZ1 hn, smul_sub]; abel
   have hu'2_H0 : (cclH K n 0).mulVec (fun p => PowerSeries.coeff 2 (u' p)) =
       l0 • cclG K n 2 + l1 • cclG K n 1 + PowerSeries.coeff 2 lam • cclG K n 0 -
         (cclH K n 1).mulVec u'1 - l0 • (cclH K n 2).mulVec (cclZ K n) := by
@@ -741,21 +722,11 @@ private lemma cclPS_ker_gradient_coeff_zero {K : Type*} [Field K] {n : ℕ} (hn 
     refine (mul_eq_zero.mp hp.symm).resolve_right ?_
     simp only [cclPSPoint, cclGenPoint, and_self, ↓reduceIte, cclAPS_coeff_zero hn, hn_rf]
     rw [show -((1 : RatFunc K) - 2) - RatFunc.X⁻¹ = (s - 1) / s by
-      dsimp only [s]
-      field_simp [RatFunc.X_ne_zero (K := K)]
-      ring]
+      dsimp only [s]; field_simp [RatFunc.X_ne_zero (K := K)]; ring]
     exact div_ne_zero ccl_X_sub_one_ne_zero RatFunc.X_ne_zero
   intro p
   simpa only [show PowerSeries.coeff 0 lam = 0 from hlam0_zero, hγ_zero,
     zero_smul, zero_add, Pi.zero_apply] using congrFun hu0_γ p
-
-private lemma cclD_ps_isUnit {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
-    IsUnit (Polynomial.coeToPowerSeries.ringHom (cclD K n)) :=
-  PowerSeries.isUnit_iff_constantCoeff.2 (isUnit_iff_ne_zero.2 (by
-    rw [← PowerSeries.coeff_zero_eq_constantCoeff]
-    change PowerSeries.coeff 0 (cclD K n : PowerSeries (RatFunc K)) ≠ 0
-    rw [Polynomial.coeff_coe, cclD_coeff_zero hn]
-    exact RatFunc.X_ne_zero))
 
 /-- Transfer polynomial linear relations at `cclPoint K n` to `cclPSPoint K n` via
 `Localization.Away (cclD K n)`. -/
@@ -793,36 +764,23 @@ private lemma ccl_lift_rels_to_ps.{u} {K : Type u} [Field K] {n : ℕ} (hn : 4 �
         ((hfF_ιS x).symm.trans (h.trans (hfF_ιS y))))⟩
   let cclSPoint : Fin n × Fin n → S :=
     cclGenPoint ιS (ιS (-cclQ K n) * IsLocalization.Away.invSelf (cclD K n))
-  have hfF_pt : fF ∘ cclSPoint = cclPoint K n := funext fun p => by
-    have hinv : fF (IsLocalization.Away.invSelf (cclD K n)) = (ι (cclD K n))⁻¹ :=
-      eq_inv_of_mul_eq_one_right (by
-        have h1 : fF (ιS (cclD K n) * IsLocalization.Away.invSelf (cclD K n)) = 1 := by
-          rw [IsLocalization.Away.mul_invSelf, map_one]
-        rwa [map_mul, hfF_ιS] at h1)
-    change fF (cclGenPoint ιS _ p) = cclGenPoint ι (cclA K n) p
-    dsimp only [cclGenPoint]
-    split_ifs
-    · rw [map_mul, hfF_ιS, hinv, map_neg, ← div_eq_mul_inv]
-      rfl
-    · exact map_one fF
-    · rw [hfF_ιS]
-    · exact map_one fF
-    · rw [hfF_ιS]
-  have hfPS_pt : fPS ∘ cclSPoint = cclPSPoint K n := funext fun p => by
-    have hinv : φ (cclD K n) * fPS (IsLocalization.Away.invSelf (cclD K n)) = 1 := by
-      have h1 : fPS (ιS (cclD K n) * IsLocalization.Away.invSelf (cclD K n)) = 1 := by
-        rw [IsLocalization.Away.mul_invSelf, map_one]
-      rwa [map_mul, hfPS_ιS] at h1
-    change fPS (cclGenPoint ιS _ p) = cclGenPoint φ (cclAPS K n) p
-    dsimp only [cclGenPoint]
-    split_ifs
-    · rw [map_mul, hfPS_ιS, map_neg,
+  have hfF_pt : fF ∘ cclSPoint = cclPoint K n :=
+    cclGenPoint_map fF ιS ι _ (cclA K n) hfF_ιS <| by
+      have hinv : fF (IsLocalization.Away.invSelf (cclD K n)) = (ι (cclD K n))⁻¹ :=
+        eq_inv_of_mul_eq_one_right (by
+          have h1 := congrArg fF (IsLocalization.Away.mul_invSelf (cclD K n))
+          rw [map_mul, map_one] at h1
+          rwa [show fF (algebraMap _ S (cclD K n)) = _ from hfF_ιS _] at h1)
+      rw [map_mul, hfF_ιS, hinv, map_neg, ← div_eq_mul_inv]; rfl
+  have hfPS_pt : fPS ∘ cclSPoint = cclPSPoint K n :=
+    cclGenPoint_map fPS ιS φ _ (cclAPS K n) hfPS_ιS <| by
+      have hinv : φ (cclD K n) * fPS (IsLocalization.Away.invSelf (cclD K n)) = 1 := by
+        have h1 := congrArg fPS (IsLocalization.Away.mul_invSelf (cclD K n))
+        rw [map_mul, map_one] at h1
+        rwa [show fPS (algebraMap _ S (cclD K n)) = _ from hfPS_ιS _] at h1
+      rw [map_mul, hfPS_ιS, map_neg,
         show -φ (cclQ K n) = cclAPS K n * φ (cclD K n) from (cclAPS_mul_cclD hn).symm,
         mul_assoc, hinv, mul_one]
-    · exact map_one fPS
-    · rw [hfPS_ιS]
-    · exact map_one fPS
-    · rw [hfPS_ιS]
   let permS := (Matrix.mvPolynomialX (Fin n) (Fin n) S).permanent
   let gS := gradient cclSPoint permS
   let HS := hessian cclSPoint permS
@@ -831,34 +789,28 @@ private lemma ccl_lift_rels_to_ps.{u} {K : Type u} [Field K] {n : ℕ} (hn : 4 �
     rw [RingHom.map_permanent]
     congr 1; ext i j
     simp only [Matrix.map_apply, Matrix.mvPolynomialX_apply, MvPolynomial.map_X]
-  have hgrad_F (a) : fF (gS a) = gF a := by
-    simpa only [Function.comp_apply, hfF_pt, hperm_map fF] using
-      congrFun (gradient_map_eq fF cclSPoint permS) a
-  have hgrad_PS (a) : fPS (gS a) = gPS a := by
-    simpa only [Function.comp_apply, hfPS_pt, hperm_map fPS] using
-      congrFun (gradient_map_eq fPS cclSPoint permS) a
-  have hhess_F (a b) : fF (HS a b) = HF a b := by
-    simpa only [Matrix.map_apply, hfF_pt, hperm_map fF] using
-      congrFun (congrFun (hessian_map_eq fF cclSPoint permS) a) b
-  have hhess_PS (a b) : fPS (HS a b) = HPS a b := by
-    simpa only [Matrix.map_apply, hfPS_pt, hperm_map fPS] using
-      congrFun (congrFun (hessian_map_eq fPS cclSPoint permS) a) b
+  have hgrad_F : fF ∘ gS = gF := by
+    simpa only [hfF_pt, hperm_map fF] using gradient_map_eq fF cclSPoint permS
+  have hgrad_PS : fPS ∘ gS = gPS := by
+    simpa only [hfPS_pt, hperm_map fPS] using gradient_map_eq fPS cclSPoint permS
+  have hhess_F : HS.map fF = HF := by
+    simpa only [hfF_pt, hperm_map fF] using hessian_map_eq fF cclSPoint permS
+  have hhess_PS : HS.map fPS = HPS := by
+    simpa only [hfPS_pt, hperm_map fPS] using hessian_map_eq fPS cclSPoint permS
+  have hvF : fF ∘ (ιS ∘ vR) = ι ∘ vR := funext fun p => hfF_ιS (vR p)
+  have hvPS : fPS ∘ (ιS ∘ vR) = φ ∘ vR := funext fun p => hfPS_ιS (vR p)
   refine ⟨fun hdot => ?_, fun hmul => ?_⟩
-  · have hdot_S : dotProduct gS (fun p => ιS (vR p)) = 0 := hfF_inj (by
-      rw [map_zero, dotProduct, map_sum, ← hdot, dotProduct]
-      exact Finset.sum_congr rfl fun p _ => by rw [map_mul, hgrad_F p, hfF_ιS]; rfl)
-    have h := congrArg fPS hdot_S
-    rw [map_zero, dotProduct, map_sum] at h
-    rw [dotProduct, ← h]
-    exact Finset.sum_congr rfl fun p _ => by rw [map_mul, hgrad_PS p, hfPS_ιS]; rfl
-  · have hmul_S : HS.mulVec (fun p => ιS (vR p)) = ιS lamR • gS := funext fun a => hfF_inj (by
-      have ha := congrFun hmul a
-      simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, map_sum, map_mul] at ha ⊢
-      simpa only [hfF_ιS, hgrad_F a, hhess_F a, Function.comp_apply] using ha)
+  · have hdot_S : dotProduct gS (ιS ∘ vR) = 0 :=
+      hfF_inj (by rw [map_zero, RingHom.map_dotProduct, hgrad_F, hvF, hdot])
+    rw [← hgrad_PS, ← hvPS, ← RingHom.map_dotProduct, hdot_S, map_zero]
+  · have hmul_S : HS.mulVec (ιS ∘ vR) = ιS lamR • gS := funext fun a => hfF_inj (by
+      rw [RingHom.map_mulVec, hhess_F, hvF, hmul]
+      simp only [Pi.smul_apply, smul_eq_mul, map_mul, hfF_ιS, ← hgrad_F, Function.comp_apply])
     exact funext fun a => by
       have ha := congrArg fPS (congrFun hmul_S a)
-      simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, map_sum, map_mul] at ha ⊢
-      simpa only [hfPS_ιS, hgrad_PS a, hhess_PS a, Function.comp_apply] using ha
+      rw [RingHom.map_mulVec, hhess_PS, hvPS] at ha
+      simpa only [Pi.smul_apply, smul_eq_mul, map_mul, hfPS_ιS, ← hgrad_PS,
+        Function.comp_apply] using ha
 
 /-- Factor out the minimum trailing power of `Polynomial.X` from a nonzero polynomial vector. -/
 private lemma ccl_poly_min_trailing_shift {K α : Type*} [Field K] [Finite α]

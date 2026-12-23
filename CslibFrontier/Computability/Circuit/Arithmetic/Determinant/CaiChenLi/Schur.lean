@@ -109,9 +109,9 @@ private lemma cclW_scaled_entries {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     (∀ i ∈ (cclT n).erase k, ∀ j ∈ (cclT n).erase k, u' (i, j) = 0) ∧
     (∀ x : Fin n, ∑ q : Fin n, u' (x, q) = row x) := by
   intro s m D u' row
-  have hs : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
-  have hs1 : (RatFunc.X : RatFunc K) + 1 ≠ 0 := ccl_X_add_one_ne_zero
-  have h2rf : (2 : RatFunc K) ≠ 0 := ccl_two_ne_zero h2
+  have hden : (2 : RatFunc K) ≠ 0 ∧ (RatFunc.X : RatFunc K) ≠ 0 ∧
+      (RatFunc.X : RatFunc K) + 1 ≠ 0 :=
+    ⟨ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero⟩
   have hk0 : k.val ≠ 0 := by omega
   have hk1 : k.val ≠ 1 := by omega
   obtain ⟨h00, h01, h0k, h1k, h11, hkk, h0i, h1i, hki, hij⟩ := cclW_entries (K := K) hn hk
@@ -123,12 +123,12 @@ private lemma cclW_scaled_entries {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     simp only [u', h00, hD0, mul_one, div_one, m, s]
   have hu'_01 : u' (cclZ0 hn, cclZ1Idx hn) = (m + 1) / (s * (s + 1)) := by
     simp only [u', D, h01, cclD_of_ne_one hZ0, cclD_one_eq hn, one_mul, m, s]
-    field_simp [hs, hs1]
+    field_simp [hden.2.1, hden.2.2]
   have hu'_0k : u' (cclZ0 hn, k) = -((m - 1) * s + (m + 3)) / (2 * (s + 1)) := by
     simp only [u', h0k, hD0, hDk, mul_one, div_one, m, s]
   have hu'_1k : u' (cclZ1Idx hn, k) = (s - 1) / (s * (s + 1)) := by
     simp only [u', D, h1k, cclD_one_eq hn, cclD_of_ne_one hk1, mul_one, s]
-    field_simp [hs, hs1]
+    field_simp [hden.2.1, hden.2.2]
   have hu'_0i : ∀ i ∈ (cclT n).erase k, u' (cclZ0 hn, i) = (s - 1) / (2 * (s + 1)) := fun i hi => by
     have hi2 := (Finset.mem_filter.1 (Finset.mem_erase.1 hi).2).2
     simp only [u', D, h0i i hi, cclD_of_ne_one hZ0,
@@ -136,7 +136,7 @@ private lemma cclW_scaled_entries {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
   have hu'_1i : ∀ i ∈ (cclT n).erase k, u' (cclZ1Idx hn, i) = 1 / (s + 1) := fun i hi => by
     have hi2 := (Finset.mem_filter.1 (Finset.mem_erase.1 hi).2).2
     simp only [u', D, h1i i hi, cclD_one_eq hn, cclD_of_ne_one (by omega : i.val ≠ 1), mul_one, s]
-    field_simp [hs, hs1]
+    field_simp [hden.2.1, hden.2.2]
   have hu'_ki : ∀ i ∈ (cclT n).erase k, u' (k, i) = -(1 / 2) := fun i hi => by
     have hi2 := (Finset.mem_filter.1 (Finset.mem_erase.1 hi).2).2
     simp only [u', D, hki i hi, cclD_of_ne_one hk1,
@@ -149,16 +149,14 @@ private lemma cclW_scaled_entries {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     rw [sum_fin_split3 hn hk, hu'_00, hu'_01, hu'_0k,
       Finset.sum_congr rfl hu'_0i, sum_cclT_erase_const hn hk]
     simp only [row, cclZ0, ↓reduceIte, m, s]
-    field_simp [h2rf, hs, hs1]
-    ring
+    field_simp [hden.1, hden.2.1, hden.2.2]; ring
   · by_cases hx1 : x.val = 1
     · obtain rfl : x = cclZ1Idx hn := Fin.ext hx1
       rw [sum_fin_split3 hn hk, hu'_sym (cclZ0 hn, cclZ1Idx hn), hu'_01,
         show u' (cclZ1Idx hn, cclZ1Idx hn) = 0 by simp only [u', h11, zero_div],
         hu'_1k, Finset.sum_congr rfl hu'_1i, sum_cclT_erase_const hn hk]
       simp only [row, cclZ1Idx, one_ne_zero, ↓reduceIte, m, s]
-      field_simp [h2rf, hs, hs1]
-      ring
+      field_simp [hden.1, hden.2.1, hden.2.2]; ring
     · by_cases hxk : x = k
       · subst x
         rw [sum_fin_split3 hn hk, hu'_sym (cclZ0 hn, k), hu'_0k,
@@ -166,16 +164,14 @@ private lemma cclW_scaled_entries {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
           show u' (k, k) = 0 by simp only [u', hkk, zero_div],
           Finset.sum_congr rfl hu'_ki, sum_cclT_erase_const hn hk]
         simp only [row, hk0, hk1, ↓reduceIte, m, s]
-        field_simp [h2rf, hs, hs1]
-        ring
+        field_simp [hden.1, hden.2.1, hden.2.2]; ring
       · have hxT : x ∈ (cclT n).erase k :=
           Finset.mem_erase.2 ⟨hxk, cclFin_mem_cclT_of_ge (by omega)⟩
         rw [sum_fin_split3 hn hk, hu'_sym (cclZ0 hn, x), hu'_0i x hxT,
           hu'_sym (cclZ1Idx hn, x), hu'_1i x hxT, hu'_sym (k, x), hu'_ki x hxT,
           Finset.sum_eq_zero (hu'_ij x hxT)]
         simp only [row, hx0, hx1, hxk, ↓reduceIte, s]
-        field_simp [h2rf, hs, hs1]
-        ring
+        field_simp [hden.1, hden.2.1, hden.2.2]; ring
 
 /-- Explicit preimage `H₀ *ᵥ w_k = H₁ *ᵥ v_k` for `2 ≤ k.val` when `2 ≠ 0`. -/
 theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 : K) ≠ 0)
@@ -188,9 +184,6 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
     else if x.val = 1 then m / s
     else if x = k then -((m - 1) * s + 1) / s
     else 0
-  have hs : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
-  have hs1 : (RatFunc.X : RatFunc K) + 1 ≠ 0 := ccl_X_add_one_ne_zero
-  have h2rf : (2 : RatFunc K) ≠ 0 := ccl_two_ne_zero h2
   have hk0 : k.val ≠ 0 := by omega
   have hk1 : k.val ≠ 1 := by omega
   obtain ⟨hu'_1k, hu'_1i, hu'_ki, hu'_ij, hrow⟩ := cclW_scaled_entries hn h2 hk
@@ -202,19 +195,18 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
       have hi2 := (Finset.mem_filter.1 hiT).2
       simp only [row, show i.val ≠ 0 by omega, show i.val ≠ 1 by omega, hik, ↓reduceIte]]
     simp only [row, cclZ0, cclZ1Idx, one_ne_zero, hk0, hk1, ↓reduceIte, add_zero, m, s]
-    field_simp [hs]
-    ring
+    field_simp [RatFunc.X_ne_zero (K := K)]; ring
   · simp only [cclH_one_mulVec_cclV_apply hn hk, cclZ0, and_self, ↓reduceIte]
   · intro x hx
     by_cases hx1 : x.val = 1
     · simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ0, hx1,
         one_ne_zero, zero_ne_one, and_false, and_self, true_or, ↓reduceIte, m, s]
-      field_simp [hs]
+      field_simp [RatFunc.X_ne_zero (K := K)]
     · by_cases hxk : x = k
       · subst x
         simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ0, hk0, hk1,
           and_false, or_self, and_self, true_or, ↓reduceIte, m, s]
-        field_simp [hs]
+        field_simp [RatFunc.X_ne_zero (K := K)]
       · simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ0, hx, hx1, hxk, zero_ne_one,
           show (⟨0, by omega⟩ : Fin n) ≠ k from fun e => hk0 (congrArg Fin.val e.symm),
           and_false, false_and, or_self, and_self, ↓reduceIte, mul_zero]
@@ -224,12 +216,12 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
       rw [cclD_one_eq hn]
       simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ1Idx, one_ne_zero,
         and_false, false_and, or_self, and_self, ↓reduceIte, m, s]
-      field_simp [hs]
+      field_simp [RatFunc.X_ne_zero (K := K)]
     · by_cases hxk : x = k
       · subst x
         simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclD_of_ne_one hk1, hk0, hk1,
           and_false, false_and, or_self, and_self, ↓reduceIte, m, s]
-        field_simp [hs]
+        field_simp [RatFunc.X_ne_zero (K := K)]
       · simp only [row, cclH_one_mulVec_cclV_apply hn hk, hx, hx1, hxk,
           and_false, false_and, or_self, ↓reduceIte, mul_zero]
   · intro i j hi hj hlt
@@ -244,15 +236,13 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
         simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ1Idx, one_ne_zero, hk0, hk1,
           show (⟨1, by omega⟩ : Fin n) ≠ k from fun e => hk1 (congrArg Fin.val e.symm),
           and_false, false_and, or_self, and_self, true_or, ↓reduceIte, m, s]
-        field_simp [h2rf, hs, hs1]
-        ring
+        field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]; ring
       · rw [hu'_1i j (Finset.mem_erase.2 ⟨hjk, cclFin_mem_cclT_of_ge hj2⟩), cclD_one_eq hn,
           cclD_of_ne_one (by omega : j.val ≠ 1)]
         simp only [row, cclH_one_mulVec_cclV_apply hn hk, cclZ1Idx, one_ne_zero, hj,
           show j.val ≠ 1 by omega, hj2, hjk,
           and_false, or_self, and_self, true_or, ↓reduceIte, m, s]
-        field_simp [h2rf, hs, hs1]
-        ring
+        field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]; ring
     · have hi2 : 2 ≤ i.val := by omega
       have hj2 : 2 ≤ j.val := by omega
       by_cases hik : i = k
@@ -262,8 +252,7 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
         simp only [row, cclH_one_mulVec_cclV_apply hn hk, hk0, hk1, hj,
           show j.val ≠ 1 by omega, hj2, hij.symm,
           and_false, false_and, or_self, and_self, or_true, ↓reduceIte, m, s]
-        field_simp [h2rf, hs, hs1]
-        ring
+        field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]; ring
       · have hiT : i ∈ (cclT n).erase k := Finset.mem_erase.2 ⟨hik, cclFin_mem_cclT_of_ge hi2⟩
         by_cases hjk : j = k
         · subst j
@@ -271,14 +260,12 @@ theorem cclH_zero_mulVec_cclW {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2
             cclD_of_ne_one hi1, cclD_of_ne_one hk1]
           simp only [row, cclH_one_mulVec_cclV_apply hn hk, hi, hi1, hi2, hk0, hk1, hik,
             and_false, false_and, or_self, and_self, true_or, ↓reduceIte, m, s]
-          field_simp [h2rf, hs, hs1]
-          ring
+          field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]; ring
         · rw [hu'_ij i hiT j (Finset.mem_erase.2 ⟨hjk, cclFin_mem_cclT_of_ge hj2⟩),
             cclD_of_ne_one hi1, cclD_of_ne_one (by omega : j.val ≠ 1)]
           simp only [row, cclH_one_mulVec_cclV_apply hn hk, hi, hi1, hj, show j.val ≠ 1 by omega,
             hik, hjk, and_false, false_and, or_self, ↓reduceIte, mul_zero]
-          field_simp [h2rf, hs, hs1]
-          ring
+          field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]; ring
 
 /-! ### Uniform Schur complement entry -/
 
@@ -297,38 +284,25 @@ private lemma dotProduct_cclW_symm {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n
             (s / (s + 1)) * F (cclZ1Idx hn, i) +
             (-(1 / 2)) * F (k, i)) := by
   intro s m
-  rw [dotProduct, Fintype.sum_prod_type, sum_fin_split3 hn hk]
-  simp_rw [sum_fin_split3 hn hk]
   obtain ⟨_, h01, h0k, h1k, h11, hkk, h0i, h1i, hki, hij⟩ := cclW_entries (K := K) hn hk
-  have hs0 : (∑ i ∈ (cclT n).erase k, cclW K n k (cclZ0 hn, i) * F (cclZ0 hn, i)) =
-      ∑ i ∈ (cclT n).erase k, ((s - 1) / (2 * (s + 1))) * F (cclZ0 hn, i) :=
-    Finset.sum_congr rfl fun i hi => by rw [h0i i hi]
-  have hs1 : (∑ i ∈ (cclT n).erase k, cclW K n k (cclZ1Idx hn, i) * F (cclZ1Idx hn, i)) =
-      ∑ i ∈ (cclT n).erase k, (s / (s + 1)) * F (cclZ1Idx hn, i) :=
-    Finset.sum_congr rfl fun i hi => by rw [h1i i hi]
-  have hsk : (∑ i ∈ (cclT n).erase k, cclW K n k (k, i) * F (k, i)) =
-      ∑ i ∈ (cclT n).erase k, (-(1 / 2)) * F (k, i) :=
-    Finset.sum_congr rfl fun i hi => by rw [hki i hi]
-  have hsT : (∑ i ∈ (cclT n).erase k,
-        (cclW K n k (i, cclZ0 hn) * F (i, cclZ0 hn) +
-          cclW K n k (i, cclZ1Idx hn) * F (i, cclZ1Idx hn) +
-          cclW K n k (i, k) * F (i, k) +
-          ∑ j ∈ (cclT n).erase k, cclW K n k (i, j) * F (i, j))) =
-      ∑ i ∈ (cclT n).erase k,
-        (((s - 1) / (2 * (s + 1))) * F (cclZ0 hn, i) +
-          (s / (s + 1)) * F (cclZ1Idx hn, i) + (-(1 / 2)) * F (k, i)) :=
-    Finset.sum_congr rfl fun i hi => by
-      rw [Finset.sum_eq_zero fun j hj => by rw [hij i hi j hj, zero_mul], add_zero,
-        cclW_transpose k (cclZ0 hn, i), h0i i hi,
-        cclW_transpose k (cclZ1Idx hn, i), h1i i hi,
-        cclW_transpose k (k, i), hki i hi,
-        hF (cclZ0 hn, i), hF (cclZ1Idx hn, i), hF (k, i)]
+  let B : Finset (Fin n) := {cclZ0 hn, cclZ1Idx hn, k}
+  have hBc : Bᶜ = (cclT n).erase k := by
+    ext i
+    simp only [B, cclT, Finset.mem_compl, Finset.mem_insert, Finset.mem_singleton, Finset.mem_erase,
+      Finset.mem_filter, Finset.mem_univ, true_and, not_or, Fin.ext_iff, cclZ0, cclZ1Idx]
+    omega
+  have h0B : cclZ0 hn ∉ ({cclZ1Idx hn, k} : Finset (Fin n)) := by
+    simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, cclZ0, cclZ1Idx]; omega
+  have h1k_ne : cclZ1Idx hn ≠ k := fun e => by
+    have := congrArg Fin.val e; dsimp [cclZ1Idx] at this; omega
+  rw [dotProduct_symm_of_support_block B (cclW_transpose k) hF (by simpa only [hBc] using hij), hBc]
+  simp only [B, Finset.sum_insert h0B, Finset.sum_pair h1k_ne]
   rw [h01, h0k, h1k, h11, hkk,
     cclW_transpose k (cclZ0 hn, cclZ1Idx hn), h01,
     cclW_transpose k (cclZ0 hn, k), h0k,
     cclW_transpose k (cclZ1Idx hn, k), h1k,
     hF (cclZ0 hn, cclZ1Idx hn), hF (cclZ0 hn, k), hF (cclZ1Idx hn, k),
-    hs0, hs1, hsk, hsT, Finset.sum_add_distrib, Finset.sum_add_distrib]
+    Finset.sum_congr rfl fun i hi => by rw [h0i i hi, h1i i hi, hki i hi, ← add_assoc]]
   ring
 
 private lemma cclW_dot_cclH_one_cclV {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
@@ -411,9 +385,6 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
       else (2 * s * (s + 1) - 4 * (n : RatFunc K)) / (s + 1) := by
   intro s
   let m : RatFunc K := (n : RatFunc K) - 2
-  have hs : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
-  have hs1 : (RatFunc.X : RatFunc K) + 1 ≠ 0 := ccl_X_add_one_ne_zero
-  have h2rf : (2 : RatFunc K) ≠ 0 := ccl_two_ne_zero h2
   have hj0 : j.val ≠ 0 := by omega
   have hj1 : j.val ≠ 1 := by omega
   have hk0 : k.val ≠ 0 := by omega
@@ -454,8 +425,8 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
       true_or, or_true, ↓reduceIte, mul_zero, add_zero, sub_zero,
       show (n : RatFunc K) - 3 = m - 1 by dsimp only [m]; ring,
       show (n : RatFunc K) + 1 = m + 3 by dsimp only [m]; ring]
-    dsimp only [s, m] at hs hs1 ⊢
-    field_simp [h2rf, hs, hs1]
+    dsimp only [s, m]
+    field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]
     linear_combination -2 * s * (s - 2) * (s + 1) * h2c
   · rw [cclH_two_0x hn hj0 hk0 hk0 hjk,
       cclH_symm (cclZ0 hn, k) (j, j), cclH_two_0x hn hk0 hj0 hj0 (Ne.symm hjk),
@@ -466,8 +437,8 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
       show (⟨1, by omega⟩ : Fin n) ≠ k from h1k, show k ≠ (⟨1, by omega⟩ : Fin n) from h1k.symm,
       or_self, true_or, or_true, ↓reduceIte, mul_zero, add_zero, sub_zero,
       show (n : RatFunc K) = m + 2 by dsimp only [m]; ring]
-    dsimp only [s, m] at hs hs1 ⊢
-    field_simp [h2rf, hs, hs1]
+    dsimp only [s, m]
+    field_simp [ccl_two_ne_zero h2, RatFunc.X_ne_zero, ccl_X_add_one_ne_zero]
     linear_combination 4 * s * (s + 1) * h2c
 
 end Cslib.Circuits.Arithmetic.CaiChenLi.Internal

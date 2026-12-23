@@ -60,7 +60,7 @@ lemma cclCard_ge2 {n : ℕ} (hn : 4 ≤ n) : Fintype.card {k : Fin n // 2 ≤ k.
   exact heq.trans (cclT_card hn)
 
 /-- Distinctness `cclZ0 hn ≠ cclZ1Idx hn`. -/
-private lemma cclZ0_ne_cclZ1Idx {n : ℕ} (hn : 4 ≤ n) : cclZ0 hn ≠ cclZ1Idx hn := fun h =>
+lemma cclZ0_ne_cclZ1Idx {n : ℕ} (hn : 4 ≤ n) : cclZ0 hn ≠ cclZ1Idx hn := fun h =>
   Nat.zero_ne_one (congrArg Fin.val h)
 
 /-- `cclZ0 hn ∉ cclT n`. -/
@@ -290,27 +290,73 @@ lemma cclD_of_ne_one {K : Type*} [Field K] {n : ℕ} {i : Fin n} (hi : i.val ≠
     cclDiagWeight K i = 1 := by
   simp only [cclDiagWeight, hi, ↓reduceIte]
 
-private lemma cclV_support {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) {k : Fin n}
-    {p : Fin n × Fin n}
-    (hp : p ≠ (cclZ0 hn, cclZ0 hn) ∧ p ≠ (cclZ0 hn, cclZ1Idx hn) ∧
-      p ≠ (cclZ1Idx hn, cclZ0 hn) ∧ p ≠ (cclZ1Idx hn, cclZ1Idx hn) ∧
-      p ≠ (cclZ0 hn, k) ∧ p ≠ (k, cclZ0 hn) ∧ p ≠ (k, k)) :
-    cclV K n k p = 0 := by
-  obtain ⟨r, c⟩ := p
-  have hne : ∀ (a b : Fin n), (r, c) ≠ (a, b) → ¬(r = a ∧ c = b) := fun a b h ⟨h1, h2⟩ =>
-    h (Prod.ext h1 h2)
-  dsimp only [cclV]
-  rw [ite_eq_right fun ⟨h1, h2⟩ => hne _ _ hp.1 ⟨Fin.ext h1, Fin.ext h2⟩,
-    ite_eq_right fun h => h.elim (fun ⟨h1, h2⟩ => hne _ _ hp.2.1 ⟨Fin.ext h1, Fin.ext h2⟩)
-      (fun ⟨h1, h2⟩ => hne _ _ hp.2.2.1 ⟨Fin.ext h1, Fin.ext h2⟩),
-    ite_eq_right fun ⟨h1, h2⟩ => hne _ _ hp.2.2.2.1 ⟨Fin.ext h1, Fin.ext h2⟩,
-    ite_eq_right fun h => h.elim (fun ⟨h1, h2⟩ => hne _ _ hp.2.2.2.2.1 ⟨Fin.ext h1, h2⟩)
-      (fun h => h.elim (fun ⟨h1, h2⟩ => hne _ _ hp.2.2.2.2.2.1 ⟨h1, Fin.ext h2⟩)
-        (hne _ _ hp.2.2.2.2.2.2))]
+/-- If `u` and `F` are transpose-symmetric on `ι × ι` and `u` vanishes on `Bᶜ × Bᶜ`, then
+`dotProduct u F` splits into the `B × B` block plus twice the `B × Bᶜ` cross terms. -/
+lemma dotProduct_symm_of_support_block {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommRing R]
+    (B : Finset ι) {u F : ι × ι → R}
+    (hu : ∀ p, u (p.2, p.1) = u p) (hF : ∀ p, F (p.2, p.1) = F p)
+    (hzero : ∀ i ∈ Bᶜ, ∀ j ∈ Bᶜ, u (i, j) = 0) :
+    dotProduct u F =
+      (∑ i ∈ B, ∑ j ∈ B, u (i, j) * F (i, j)) +
+        2 * ∑ i ∈ Bᶜ, ∑ j ∈ B, u (j, i) * F (j, i) := by
+  rw [dotProduct, Fintype.sum_prod_type, ← Finset.sum_add_sum_compl B]
+  simp_rw [← Finset.sum_add_sum_compl B]
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
+  have hcc : ∑ i ∈ Bᶜ, ∑ j ∈ Bᶜ, u (i, j) * F (i, j) = 0 :=
+    Finset.sum_eq_zero fun i hi => Finset.sum_eq_zero fun j hj => by
+      rw [hzero i hi j hj, zero_mul]
+  have hswap : ∑ i ∈ Bᶜ, ∑ j ∈ B, u (i, j) * F (i, j) =
+      ∑ i ∈ Bᶜ, ∑ j ∈ B, u (j, i) * F (j, i) :=
+    Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
+      rw [hu (j, i), hF (j, i)]
+  rw [hcc, add_zero, hswap, Finset.sum_comm (s := B) (t := Bᶜ), two_mul, add_assoc]
 
-private lemma cclProd_ne {n : ℕ} {a b c d : Fin n} (h : a.val ≠ c.val ∨ b.val ≠ d.val) :
-    (a, b) ≠ (c, d) := fun e =>
-  h.elim (fun h => h (congrArg (fun p => p.1.val) e)) (fun h => h (congrArg (fun p => p.2.val) e))
+private lemma cclZ_eq_single {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
+    cclZ K n =
+      Pi.single (cclZ0 hn, cclZ0 hn) (-RatFunc.X⁻¹) +
+        Pi.single (cclZ0 hn, cclZ1Idx hn) 1 +
+        Pi.single (cclZ1Idx hn, cclZ0 hn) 1 +
+        Pi.single (cclZ1Idx hn, cclZ1Idx hn) RatFunc.X := by
+  ext ⟨r, c⟩
+  simp only [cclZ, Pi.add_apply, Pi.single_apply, Prod.mk.injEq, Fin.ext_iff, cclZ0, cclZ1Idx]
+  by_cases hr0 : r.val = 0 <;> by_cases hc0 : c.val = 0 <;>
+    by_cases hr1 : r.val = 1 <;> by_cases hc1 : c.val = 1 <;>
+    simp_all
+
+private lemma cclV_eq_single {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
+    {k : Fin n} (hk : 2 ≤ k.val) :
+    cclV K n k =
+      -cclZ K n - Pi.single (cclZ0 hn, cclZ0 hn) 1 +
+        Pi.single (cclZ0 hn, k) 1 + Pi.single (k, cclZ0 hn) 1 + Pi.single (k, k) 1 := by
+  have hs : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
+  have hk0 : k.val ≠ 0 := by omega
+  have hk1 : k.val ≠ 1 := by omega
+  ext ⟨r, c⟩
+  simp only [cclV, cclZ, Pi.add_apply, Pi.sub_apply, Pi.neg_apply, Pi.single_apply, Prod.mk.injEq,
+    Fin.ext_iff, cclZ0]
+  by_cases h00 : r.val = 0 ∧ c.val = 0
+  · simp only [h00, hk0.symm, and_self, and_false, false_and, ↓reduceIte, neg_neg, add_zero]
+    field_simp [hs]
+  · by_cases h01 : (r.val = 0 ∧ c.val = 1) ∨ (r.val = 1 ∧ c.val = 0)
+    · rcases h01 with ⟨hr, hc⟩ | ⟨hr, hc⟩ <;> simp [hr, hc, hk0.symm, hk1.symm]
+    · by_cases h11 : r.val = 1 ∧ c.val = 1
+      · simp [h11.1, h11.2, hk1.symm]
+      · by_cases h0k : r.val = 0 ∧ c.val = k.val
+        · simp [h0k.1, h0k.2, hk0, hk0.symm, hk1]
+        · by_cases hk0' : r.val = k.val ∧ c.val = 0
+          · simp [hk0'.1, hk0'.2, hk0, hk0.symm, hk1]
+          · by_cases hkk : r.val = k.val ∧ c.val = k.val
+            · simp [hkk.1, hkk.2, hk0, hk1]
+            · simp [h00, h01, h11, h0k, hk0', hkk]
+
+private lemma dotProduct_cclZ_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
+    (f : Fin n × Fin n → RatFunc K) :
+    dotProduct (cclZ K n) f =
+      -RatFunc.X⁻¹ * f (cclZ0 hn, cclZ0 hn) + f (cclZ0 hn, cclZ1Idx hn) +
+        f (cclZ1Idx hn, cclZ0 hn) + RatFunc.X * f (cclZ1Idx hn, cclZ1Idx hn) := by
+  rw [cclZ_eq_single hn, add_dotProduct, add_dotProduct, add_dotProduct,
+    single_dotProduct, single_dotProduct, single_dotProduct, single_dotProduct]
+  ring
 
 private lemma dotProduct_cclV_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     {k : Fin n} (hk : 2 ≤ k.val) (f : Fin n × Fin n → RatFunc K) :
@@ -319,54 +365,11 @@ private lemma dotProduct_cclV_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ 
         f (cclZ0 hn, cclZ1Idx hn) - f (cclZ1Idx hn, cclZ0 hn) -
         RatFunc.X * f (cclZ1Idx hn, cclZ1Idx hn) +
         f (cclZ0 hn, k) + f (k, cclZ0 hn) + f (k, k) := by
-  let S : Finset (Fin n × Fin n) :=
-    {(cclZ0 hn, cclZ0 hn), (cclZ0 hn, cclZ1Idx hn), (cclZ1Idx hn, cclZ0 hn),
-      (cclZ1Idx hn, cclZ1Idx hn), (cclZ0 hn, k), (k, cclZ0 hn), (k, k)}
-  have hk0 : k.val ≠ 0 := by omega
-  have hk1 : k.val ≠ 1 := by omega
-  rw [dotProduct, ← Finset.sum_subset (Finset.subset_univ S)]
-  · dsimp only [S]
-    rw [Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inr zero_ne_one), cclProd_ne (Or.inl zero_ne_one),
-            cclProd_ne (Or.inl zero_ne_one), cclProd_ne (Or.inr (Ne.symm hk0)),
-            cclProd_ne (Or.inl (Ne.symm hk0)), cclProd_ne (Or.inl (Ne.symm hk0))⟩),
-      Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inl zero_ne_one), cclProd_ne (Or.inl zero_ne_one),
-            cclProd_ne (Or.inr (Ne.symm hk1)), cclProd_ne (Or.inl (Ne.symm hk0)),
-            cclProd_ne (Or.inl (Ne.symm hk0))⟩),
-      Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inr zero_ne_one), cclProd_ne (Or.inl one_ne_zero),
-            cclProd_ne (Or.inl (Ne.symm hk1)), cclProd_ne (Or.inl (Ne.symm hk1))⟩),
-      Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inl one_ne_zero), cclProd_ne (Or.inr one_ne_zero),
-            cclProd_ne (Or.inl (Ne.symm hk1))⟩),
-      Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inl (Ne.symm hk0)), cclProd_ne (Or.inl (Ne.symm hk0))⟩),
-      Finset.sum_insert (by
-        simp only [Finset.mem_singleton]
-        exact cclProd_ne (Or.inr (Ne.symm hk0))),
-      Finset.sum_singleton]
-    have h00 : cclV K n k (cclZ0 hn, cclZ0 hn) = (1 - RatFunc.X) / RatFunc.X := by
-      simp only [cclV, cclZ0, and_self, ↓reduceIte]
-    have h01 : cclV K n k (cclZ0 hn, cclZ1Idx hn) = -1 := by
-      simp only [cclV, cclZ0, cclZ1Idx, one_ne_zero, and_false, and_self, true_or, ↓reduceIte]
-    have h10 : cclV K n k (cclZ1Idx hn, cclZ0 hn) = -1 := by
-      rw [cclV_transpose k (cclZ0 hn, cclZ1Idx hn), h01]
-    have h11 : cclV K n k (cclZ1Idx hn, cclZ1Idx hn) = -RatFunc.X := by
-      simp only [cclV, cclZ1Idx, one_ne_zero, and_false, or_self, and_self,
-        false_and, ↓reduceIte]
-    have h0k : cclV K n k (cclZ0 hn, k) = 1 := by
-      simp only [cclV, cclZ0, hk0, hk1, and_false, or_self, and_self,
-        true_or, ↓reduceIte]
-    have hk0v : cclV K n k (k, cclZ0 hn) = 1 := by
-      rw [cclV_transpose k (cclZ0 hn, k), h0k]
-    have hkk : cclV K n k (k, k) = 1 := by
-      simp only [cclV, hk0, hk1, and_false, false_and, or_self, and_self, or_true, ↓reduceIte]
-    rw [h00, h01, h10, h11, h0k, hk0v, hkk]; ring
-  · intro p _ hp
-    simp only [S, Finset.mem_insert, Finset.mem_singleton, not_or] at hp
-    rw [cclV_support hn ⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2.1,
-      hp.2.2.2.2.2.1, hp.2.2.2.2.2.2⟩, zero_mul]
+  rw [cclV_eq_single hn hk, add_dotProduct, add_dotProduct, add_dotProduct, sub_dotProduct,
+    neg_dotProduct, dotProduct_cclZ_apply hn, single_dotProduct, single_dotProduct,
+    single_dotProduct, single_dotProduct]
+  field_simp [RatFunc.X_ne_zero (K := K)]
+  ring
 
 /-- Symmetric dot product of `cclV K n k` with a transpose-invariant vector. -/
 lemma dotProduct_cclV_symm {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
@@ -388,42 +391,6 @@ lemma mulVec_cclV_eq {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n)
         cclH K n d a (cclZ0 hn, k) + cclH K n d a (k, cclZ0 hn) + cclH K n d a (k, k) := by
   change dotProduct (cclH K n d a) (cclV K n k) = _
   rw [dotProduct_comm, dotProduct_cclV_apply hn hk]
-
-private lemma dotProduct_cclZ_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
-    (f : Fin n × Fin n → RatFunc K) :
-    dotProduct (cclZ K n) f =
-      -RatFunc.X⁻¹ * f (cclZ0 hn, cclZ0 hn) + f (cclZ0 hn, cclZ1Idx hn) +
-        f (cclZ1Idx hn, cclZ0 hn) + RatFunc.X * f (cclZ1Idx hn, cclZ1Idx hn) := by
-  let S : Finset (Fin n × Fin n) :=
-    {(cclZ0 hn, cclZ0 hn), (cclZ0 hn, cclZ1Idx hn), (cclZ1Idx hn, cclZ0 hn),
-      (cclZ1Idx hn, cclZ1Idx hn)}
-  rw [dotProduct, ← Finset.sum_subset (Finset.subset_univ S)]
-  · dsimp only [S]
-    rw [Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inr zero_ne_one), cclProd_ne (Or.inl zero_ne_one),
-            cclProd_ne (Or.inl zero_ne_one)⟩),
-      Finset.sum_insert (by simp only [Finset.mem_insert, Finset.mem_singleton, not_or]; exact
-          ⟨cclProd_ne (Or.inl zero_ne_one), cclProd_ne (Or.inl zero_ne_one)⟩),
-      Finset.sum_insert (by
-        simp only [Finset.mem_singleton]
-        exact cclProd_ne (Or.inr zero_ne_one)),
-      Finset.sum_singleton]
-    have h00 : cclZ K n (cclZ0 hn, cclZ0 hn) = -RatFunc.X⁻¹ := by
-      simp only [cclZ, cclZ0, and_self, ↓reduceIte]
-    have h01 : cclZ K n (cclZ0 hn, cclZ1Idx hn) = 1 := by
-      simp only [cclZ, cclZ0, cclZ1Idx, one_ne_zero, and_false, and_self, true_or, ↓reduceIte]
-    have h10 : cclZ K n (cclZ1Idx hn, cclZ0 hn) = 1 := by
-      rw [cclZ_transpose (cclZ0 hn, cclZ1Idx hn), h01]
-    have h11 : cclZ K n (cclZ1Idx hn, cclZ1Idx hn) = RatFunc.X := by
-      simp only [cclZ, cclZ1Idx, one_ne_zero, and_false, or_self, and_self,
-        false_and, ↓reduceIte]
-    rw [h00, h01, h10, h11]; ring
-  · intro ⟨r, c⟩ _ hp
-    simp only [S, Finset.mem_insert, Finset.mem_singleton, not_or, Prod.mk.injEq,
-      Fin.ext_iff, cclZ0, cclZ1Idx] at hp
-    have h01 : ¬((r.val = 0 ∧ c.val = 1) ∨ (r.val = 1 ∧ c.val = 0)) := fun h =>
-      h.elim hp.2.1 hp.2.2.1
-    simp only [cclZ, hp.1, h01, hp.2.2.2, ↓reduceIte, zero_mul]
 
 /-- Symmetric dot product of `cclZ K n` with a transpose-invariant vector. -/
 lemma dotProduct_cclZ_symm {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
@@ -649,12 +616,6 @@ private lemma cclH_zero_mulVec_off_scaled {K : Type*} [Field K] {n : ℕ} (hn : 
     · intro h; exact (h (Finset.mem_univ _)).elim
   rw [h1, h2, h3]
 
-/-- Subtracting a single term from a total sum over `Finset.univ`. -/
-private lemma sum_univ_erase_eq_sub {α M : Type*} [Fintype α] [DecidableEq α] [AddCommGroup M]
-    (f : α → M) (a : α) {c : M} (h : ∑ x : α, f x = c) :
-    ∑ x ∈ Finset.univ.erase a, f x = c - f a :=
-  eq_sub_of_add_eq' (by rwa [Finset.add_sum_erase Finset.univ f (Finset.mem_univ a)])
-
 /-- For a symmetric matrix `u'` with `u' (x, x) = 0`, summing over `(p, q)` avoiding `x` equals
 the full sum minus twice the `x`-row sum. -/
 private lemma sum_erase_sum_erase_of_symm {α M : Type*} [Fintype α] [DecidableEq α] [AddCommGroup M]
@@ -691,9 +652,9 @@ private lemma cclH_zero_mulVec_off_of_sums {K : Type*} [Field K] {n : ℕ} (hn :
         (s / D j) * (ccol - u' (j, i)) +
         (s / D i) * (crow - u' (j, i)) := by
   intro s D u'
-  rw [cclH_zero_mulVec_off_scaled hn hi hj hij u hdiag]
-  rw [sum_univ_erase_eq_sub (fun p => u' (p, i)) j hcol,
-    sum_univ_erase_eq_sub (fun q => u' (j, q)) i hrow]
+  rw [cclH_zero_mulVec_off_scaled hn hi hj hij u hdiag,
+    Finset.sum_erase_eq_sub (Finset.mem_univ j), Finset.sum_erase_eq_sub (Finset.mem_univ i),
+    hcol, hrow]
 
 /-- Scaled formula for `(cclH K n 0).mulVec u (x, x)` (`x ∈ S`). -/
 private lemma cclH_zero_mulVec_diag_scaled {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)

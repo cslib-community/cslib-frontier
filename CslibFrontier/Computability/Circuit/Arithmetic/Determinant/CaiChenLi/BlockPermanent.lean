@@ -136,44 +136,39 @@ theorem cclElem_eq_ite {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (j : ℕ)
       else (U.card.choose (j + 1) : RatFunc K) := by
   rw [cclElem]
   by_cases h1 : cclZ1Idx hn ∈ U
-  · rw [ite_eq_left h1, ← Finset.sum_filter_add_sum_filter_not (U.powersetCard (j + 1))
-      (fun p => cclZ1Idx hn ∈ p)]
-    have hA : ∑ p ∈ (U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∈ p),
-        ∏ u ∈ U \ p, cclDiagWeight K u = ((U.card - 1).choose j : RatFunc K) := by
-      have h1' : ∀ p ∈ (U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∈ p),
-          ∏ u ∈ U \ p, cclDiagWeight K u = 1 := fun p hp => by
-        rw [cclProd_eq hn, ite_eq_right (by simp only [Finset.mem_sdiff, not_and, not_not]; exact
-          fun _ => (Finset.mem_filter.1 hp).2)]
-      rw [Finset.sum_congr rfl h1', Finset.sum_const, nsmul_eq_mul, mul_one]
-      have hcard : ((U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∈ p)).card =
-          ((U.erase (cclZ1Idx hn)).powersetCard j).card := by
-        refine Finset.card_nbij (fun p => p.erase (cclZ1Idx hn)) ?_ ?_ ?_
-        · intro p hp
-          simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_powersetCard] at hp
-          exact Finset.mem_coe.2 (Finset.mem_powersetCard.2 ⟨Finset.erase_subset_erase _ hp.1.1,
-            by rw [Finset.card_erase_of_mem hp.2, hp.1.2]; rfl⟩)
-        · intro p₁ hp₁ p₂ hp₂ heq
-          have h := congrArg (insert (cclZ1Idx hn)) heq
-          simpa only [Finset.insert_erase (Finset.mem_filter.1 hp₁).2,
-            Finset.insert_erase (Finset.mem_filter.1 hp₂).2] using h
-        · intro q hq
-          simp only [Finset.mem_coe, Finset.mem_powersetCard, Finset.subset_erase] at hq
-          exact ⟨insert (cclZ1Idx hn) q, by
-            simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_powersetCard]
-            exact ⟨⟨Finset.insert_subset h1 hq.1.1, by
-              rw [Finset.card_insert_of_notMem hq.1.2, hq.2]⟩, Finset.mem_insert_self _ _⟩,
-            Finset.erase_insert hq.1.2⟩
-      rw [hcard, Finset.card_powersetCard, Finset.card_erase_of_mem h1]
-    have hB : ∑ p ∈ (U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∉ p),
-        ∏ u ∈ U \ p, cclDiagWeight K u = ((U.card - 1).choose (j + 1) : RatFunc K) * RatFunc.X := by
-      have h1' : ∀ p ∈ (U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∉ p),
-          ∏ u ∈ U \ p, cclDiagWeight K u = RatFunc.X := fun p hp => by
-        rw [cclProd_eq hn, ite_eq_left (Finset.mem_sdiff.2 ⟨h1, (Finset.mem_filter.1 hp).2⟩)]
-      rw [Finset.sum_congr rfl h1', Finset.sum_const, nsmul_eq_mul]
-      have hfilt : (U.powersetCard (j + 1)).filter (fun p => cclZ1Idx hn ∉ p) =
-          (U.erase (cclZ1Idx hn)).powersetCard (j + 1) := by
-        ext p; simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_erase]; tauto
-      rw [hfilt, Finset.card_powersetCard, Finset.card_erase_of_mem h1]
+  · rw [ite_eq_left h1]
+    have hnot : cclZ1Idx hn ∉ U.erase (cclZ1Idx hn) := Finset.notMem_erase _ U
+    have hpc : U.powersetCard (j + 1) = (U.erase (cclZ1Idx hn)).powersetCard (j + 1) ∪
+        ((U.erase (cclZ1Idx hn)).powersetCard j).image (insert (cclZ1Idx hn)) := by
+      rw [← Finset.powersetCard_succ_insert hnot j, Finset.insert_erase h1]
+    have hdisj : Disjoint ((U.erase (cclZ1Idx hn)).powersetCard (j + 1))
+        (((U.erase (cclZ1Idx hn)).powersetCard j).image (insert (cclZ1Idx hn))) :=
+      Finset.disjoint_left.2 fun p hp1 hp2 => by
+        obtain ⟨q, _, rfl⟩ := Finset.mem_image.1 hp2
+        exact hnot ((Finset.mem_powersetCard.1 hp1).1 (Finset.mem_insert_self _ _))
+    have hinj : Set.InjOn (insert (cclZ1Idx hn))
+        ((U.erase (cclZ1Idx hn)).powersetCard j : Set (Finset (Fin n))) :=
+      fun p₁ hp₁ p₂ hp₂ heq => by
+        have h1' : cclZ1Idx hn ∉ p₁ := fun h => hnot ((Finset.mem_powersetCard.1 hp₁).1 h)
+        have h2' : cclZ1Idx hn ∉ p₂ := fun h => hnot ((Finset.mem_powersetCard.1 hp₂).1 h)
+        have h := congrArg (fun s => s.erase (cclZ1Idx hn)) heq
+        rwa [Finset.erase_insert h1', Finset.erase_insert h2'] at h
+    rw [hpc, Finset.sum_union hdisj, Finset.sum_image hinj, add_comm]
+    have hA : ∑ p ∈ (U.erase (cclZ1Idx hn)).powersetCard j,
+        ∏ u ∈ U \ insert (cclZ1Idx hn) p, cclDiagWeight K u =
+        ((U.card - 1).choose j : RatFunc K) := by
+      rw [Finset.sum_congr rfl fun p _ => by
+          rw [cclProd_eq hn, ite_eq_right fun h =>
+            (Finset.mem_sdiff.1 h).2 (Finset.mem_insert_self _ _)],
+        Finset.sum_const, Finset.card_powersetCard, Finset.card_erase_of_mem h1,
+        nsmul_eq_mul, mul_one]
+    have hB : ∑ p ∈ (U.erase (cclZ1Idx hn)).powersetCard (j + 1),
+        ∏ u ∈ U \ p, cclDiagWeight K u =
+        ((U.card - 1).choose (j + 1) : RatFunc K) * RatFunc.X := by
+      rw [Finset.sum_congr rfl fun p hp => by
+          rw [cclProd_eq hn, ite_eq_left (Finset.mem_sdiff.2 ⟨h1,
+            fun h => hnot ((Finset.mem_powersetCard.1 hp).1 h)⟩)],
+        Finset.sum_const, Finset.card_powersetCard, Finset.card_erase_of_mem h1, nsmul_eq_mul]
     rw [hA, hB]
   · rw [ite_eq_right h1]
     have h1' : ∀ p ∈ U.powersetCard (j + 1), ∏ u ∈ U \ p, cclDiagWeight K u = 1 := fun p _ => by
@@ -222,9 +217,10 @@ private lemma cclBlock_coeff_eq {K : Type*} [Field K] {n : ℕ} (d : ℕ)
       Cslib.ForMathlib.Matrix.permOn
         (Matrix.of fun i j => if i = j then (0 : Polynomial (RatFunc K)) else 1) A B =
         Polynomial.C (Cslib.ForMathlib.Matrix.permOn (cclOffDiag K n) A B) := by
-    simp only [Cslib.ForMathlib.Matrix.permOn, cclOffDiag, map_sum, map_prod, Matrix.of_apply]
-    refine Finset.sum_congr rfl fun _ _ => Finset.prod_congr rfl fun _ _ => ?_
-    split_ifs <;> simp only [map_zero, map_one]
+    rw [Cslib.ForMathlib.Matrix.map_permOn]
+    exact Cslib.ForMathlib.Matrix.permOn_congr fun i _ j _ => by
+      simp only [Matrix.map_apply, cclOffDiag, Matrix.of_apply]
+      split_ifs <;> simp only [map_zero, map_one]
   have hexp : cclBlock K R C =
       ∑ S' ∈ U.powerset,
         Polynomial.C ((∏ u ∈ S', cclDiagWeight K u) *
@@ -377,26 +373,18 @@ theorem cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
       have ha_mem := ha ▸ Finset.mem_singleton_self a
       have hb_mem := hb ▸ Finset.mem_singleton_self b
       have hab : a ≠ b := fun h => (Finset.mem_sdiff.1 ha_mem).2 (h ▸ (Finset.mem_sdiff.1 hb_mem).1)
-      symm
-      refine Finset.sum_nbij (fun u => ({u} : Finset (Fin n)))
-        (fun u hu => Finset.mem_powersetCard.2
-          ⟨Finset.singleton_subset_iff.2 hu, Finset.card_singleton u⟩)
-        (fun _ _ _ _ h => Finset.singleton_injective h)
-        (fun Q hQ => by
-          obtain ⟨u, rfl⟩ := Finset.card_eq_one.1 (Finset.mem_powersetCard.1 hQ).2
-          exact ⟨u, Finset.mem_coe.2
-            ((Finset.mem_powersetCard.1 (Finset.mem_coe.1 hQ)).1 (Finset.mem_singleton_self u)),
-            rfl⟩)
-        fun u hu => by
-          have hua : a ≠ u := fun h => (Finset.mem_sdiff.1 hu).2
-            (Finset.mem_union_left _ (h ▸ (Finset.mem_sdiff.1 ha_mem).1))
-          have hub : b ≠ u := fun h => (Finset.mem_sdiff.1 hu).2
-            (Finset.mem_union_right _ (h ▸ (Finset.mem_sdiff.1 hb_mem).1))
-          have hpair (x : Fin n) : ({x} : Finset (Fin n)) ∪ {u} = {x, u} := by
-            ext z; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
-          rw [ha, hb, hpair a, hpair b, Finset.sdiff_singleton_eq_erase,
-            permOn_cclOffDiag_pair hua hub]
-          simp only [hab, hua, hub.symm, ↓reduceIte, mul_zero, mul_one, zero_add]
+      rw [Finset.powersetCard_one, Finset.sum_map]
+      refine Finset.sum_congr rfl fun u hu => ?_
+      dsimp only [Function.Embedding.coeFn_mk]
+      have hua : a ≠ u := fun h => (Finset.mem_sdiff.1 hu).2
+        (Finset.mem_union_left _ (h ▸ (Finset.mem_sdiff.1 ha_mem).1))
+      have hub : b ≠ u := fun h => (Finset.mem_sdiff.1 hu).2
+        (Finset.mem_union_right _ (h ▸ (Finset.mem_sdiff.1 hb_mem).1))
+      have hpair (x : Fin n) : ({x} : Finset (Fin n)) ∪ {u} = {x, u} := by
+        ext z; simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton]
+      rw [ha, hb, hpair a, hpair b, Finset.sdiff_singleton_eq_erase,
+        permOn_cclOffDiag_pair hua hub]
+      simp only [hab, hua, hub.symm, ↓reduceIte, mul_zero, mul_one, zero_add]
     · by_cases h2 : (R \ C).card = 2
       · simp only [h2, Nat.le_refl, ↓reduceIte, Nat.sub_self, Finset.powersetCard_zero,
           Finset.sum_singleton, Finset.sdiff_empty, Nat.reduceEqDiff]
@@ -445,33 +433,43 @@ private lemma card_sdiff_add_one {n : ℕ} {R C : Finset (Fin n)} (hcard : C.car
     (C \ R).card = (R \ C).card + 1 := by
   finset_card
 
+private lemma sum_cclBlock_coeff_of_formula {K : Type*} [Field K] {n : ℕ} (d : ℕ)
+    (F : ℕ → Finset (Fin n) → RatFunc K)
+    (hF : ∀ {R' C' : Finset (Fin n)}, R' ⊆ cclS n → C' ⊆ cclS n → R'.card = C'.card →
+      (cclBlock K R' C').coeff d = F (R' \ C').card (cclS n \ (R' ∪ C')))
+    {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : C.card = R.card + 1) :
+    ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) C).coeff d =
+      (((R \ C).card + 1 : ℕ) : RatFunc K) * F (R \ C).card (cclS n \ (R ∪ C)) +
+        ∑ r ∈ cclS n \ (R ∪ C), F ((R \ C).card + 1) ((cclS n \ (R ∪ C)).erase r) := by
+  rw [sum_cclBlock_split d hC]
+  have hci {r : Fin n} (hr : r ∈ cclS n \ R) : (insert r R).card = C.card := by
+    rw [Finset.card_insert_of_notMem (Finset.mem_sdiff.1 hr).2, hcard]
+  have h1 : ∀ r ∈ C \ R, (cclBlock K (insert r R) C).coeff d =
+      F (R \ C).card (cclS n \ (R ∪ C)) := fun r hr => by
+    have ⟨hRC, hU⟩ := insert_sdiff_of_mem (R := R) (Finset.mem_sdiff.1 hr).1
+    rw [hF (Finset.insert_subset (hC (Finset.mem_sdiff.1 hr).1) hR) hC
+      (hci (Finset.mem_sdiff.2 ⟨hC (Finset.mem_sdiff.1 hr).1, (Finset.mem_sdiff.1 hr).2⟩)),
+      hRC, hU]
+  have h2 : ∀ r ∈ cclS n \ (R ∪ C), (cclBlock K (insert r R) C).coeff d =
+      F ((R \ C).card + 1) ((cclS n \ (R ∪ C)).erase r) := fun r hr => by
+    have ⟨hrS, hrRC⟩ := Finset.mem_sdiff.1 hr
+    have hrR : r ∉ R := fun h => hrRC (Finset.mem_union_left _ h)
+    have hrC : r ∉ C := fun h => hrRC (Finset.mem_union_right _ h)
+    have ⟨_, hkc, hU⟩ := insert_sdiff_of_notMem (S := cclS n) hrR hrC
+    rw [hF (Finset.insert_subset hrS hR) hC (hci (Finset.mem_sdiff.2 ⟨hrS, hrR⟩)), hkc, hU]
+  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, card_sdiff_add_one hcard,
+    Finset.sum_congr rfl h2]
+
 /-- Single-row sum of constant terms (`t ^ 0`) of `cclBlock K (insert r R) C`. -/
 theorem sum_cclBlock_coeff_zero {K : Type*} [Field K] {n : ℕ}
     {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : C.card = R.card + 1) :
     ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) C).coeff 0 =
       if (R \ C).card = 0 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_cclBlock_split 0 hC]
-  have hci {r : Fin n} (hr : r ∈ cclS n \ R) : (insert r R).card = C.card := by
-    rw [Finset.card_insert_of_notMem (Finset.mem_sdiff.1 hr).2, hcard]
-  have h1 : ∀ r ∈ C \ R, (cclBlock K (insert r R) C).coeff 0 =
-      if (R \ C).card = 0 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun r hr => by
-    have ⟨hRC, hU⟩ := insert_sdiff_of_mem (R := R) (Finset.mem_sdiff.1 hr).1
-    rw [cclBlock_coeff_zero (Finset.insert_subset (hC (Finset.mem_sdiff.1 hr).1) hR) hC
-      (hci (Finset.mem_sdiff.2 ⟨hC (Finset.mem_sdiff.1 hr).1, (Finset.mem_sdiff.1 hr).2⟩)),
-      hRC, hU]
-  have h2 : ∑ r ∈ cclS n \ (R ∪ C), (cclBlock K (insert r R) C).coeff 0 = 0 :=
-    Finset.sum_eq_zero fun r hr => by
-      have ⟨hrS, hrRC⟩ := Finset.mem_sdiff.1 hr
-      have hrR : r ∉ R := fun h => hrRC (Finset.mem_union_left _ h)
-      have hrC : r ∉ C := fun h => hrRC (Finset.mem_union_right _ h)
-      have ⟨_, hkc, _⟩ := insert_sdiff_of_notMem (S := cclS n) hrR hrC
-      rw [cclBlock_coeff_zero (Finset.insert_subset hrS hR) hC
-        (hci (Finset.mem_sdiff.2 ⟨hrS, hrR⟩)), hkc, ite_eq_right (by omega)]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, h2, add_zero]
-  have hCR := card_sdiff_add_one hcard
-  split_ifs with h0
-  · rw [show (C \ R).card = 1 by omega, Nat.cast_one, one_mul]
-  · rw [mul_zero]
+  rw [sum_cclBlock_coeff_of_formula 0 (fun k U => if k = 0 then cclElem K 0 U else 0)
+    (fun hR' hC' hc' => cclBlock_coeff_zero hR' hC' hc') hR hC hcard]
+  by_cases h0 : (R \ C).card = 0
+  · simp [h0]
+  · simp [h0]
 
 /-- Single-row sum of linear terms (`t ^ 1`) of `cclBlock K (insert r R) C`. -/
 theorem sum_cclBlock_coeff_one {K : Type*} [Field K] {n : ℕ}
@@ -479,33 +477,16 @@ theorem sum_cclBlock_coeff_one {K : Type*} [Field K] {n : ℕ}
     ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) C).coeff 1 =
       if (R \ C).card = 0 then cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 1 then 2 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_cclBlock_split 1 hC]
-  have hci {r : Fin n} (hr : r ∈ cclS n \ R) : (insert r R).card = C.card := by
-    rw [Finset.card_insert_of_notMem (Finset.mem_sdiff.1 hr).2, hcard]
-  have h1 : ∀ r ∈ C \ R, (cclBlock K (insert r R) C).coeff 1 =
-      if (R \ C).card = 1 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun r hr => by
-    have ⟨hRC, hU⟩ := insert_sdiff_of_mem (R := R) (Finset.mem_sdiff.1 hr).1
-    rw [cclBlock_coeff_one (Finset.insert_subset (hC (Finset.mem_sdiff.1 hr).1) hR) hC
-      (hci (Finset.mem_sdiff.2 ⟨hC (Finset.mem_sdiff.1 hr).1, (Finset.mem_sdiff.1 hr).2⟩)),
-      hRC, hU]
-  have h2 : ∀ r ∈ cclS n \ (R ∪ C), (cclBlock K (insert r R) C).coeff 1 =
-      if (R \ C).card = 0 then cclElem K 0 ((cclS n \ (R ∪ C)).erase r) else 0 := fun r hr => by
-    have ⟨hrS, hrRC⟩ := Finset.mem_sdiff.1 hr
-    have hrR : r ∉ R := fun h => hrRC (Finset.mem_union_left _ h)
-    have hrC : r ∉ C := fun h => hrRC (Finset.mem_union_right _ h)
-    have ⟨_, hkc, hU⟩ := insert_sdiff_of_notMem (S := cclS n) hrR hrC
-    rw [cclBlock_coeff_one (Finset.insert_subset hrS hR) hC (hci (Finset.mem_sdiff.2 ⟨hrS, hrR⟩)),
-      hkc, hU]
-    exact if_congr (by omega) rfl rfl
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
-  have hCR := card_sdiff_add_one hcard
+  rw [sum_cclBlock_coeff_of_formula 1 (fun k U => if k = 1 then cclElem K 0 U else 0)
+    (fun hR' hC' hc' => cclBlock_coeff_one hR' hC' hc') hR hC hcard]
   have he0 := sum_cclElem_erase (K := K) 0 (cclS n \ (R ∪ C)); norm_num at he0
   by_cases h0 : (R \ C).card = 0
-  · simp only [h0, ↓reduceIte, Nat.zero_ne_one, mul_zero, zero_add, he0]
-  · by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.one_ne_zero, ↓reduceIte, Finset.sum_const_zero, add_zero]
-      rw [show (C \ R).card = 2 by omega, Nat.cast_ofNat]
-    · simp only [h0, h1', ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
+  · simp only [h0, zero_add, Nat.zero_ne_one, ↓reduceIte, mul_zero, zero_add, he0]
+  · by_cases h1 : (R \ C).card = 1
+    · simp only [h1, Nat.one_ne_zero, Nat.reduceAdd, Nat.reduceEqDiff, ↓reduceIte,
+        Finset.sum_const_zero, add_zero, Nat.cast_ofNat]
+    · have hne1 : (R \ C).card + 1 ≠ 1 := by omega
+      simp only [h0, h1, hne1, ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
 
 /-- Single-row sum of quadratic terms (`t ^ 2`) of `cclBlock K (insert r R) C`. -/
 theorem sum_cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
@@ -514,50 +495,26 @@ theorem sum_cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
       if (R \ C).card = 0 then 3 * cclElem K 2 (cclS n \ (R ∪ C))
       else if (R \ C).card = 1 then 4 * cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 2 then 6 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_cclBlock_split 2 hC]
-  have hci {r : Fin n} (hr : r ∈ cclS n \ R) : (insert r R).card = C.card := by
-    rw [Finset.card_insert_of_notMem (Finset.mem_sdiff.1 hr).2, hcard]
-  have h1 : ∀ r ∈ C \ R, (cclBlock K (insert r R) C).coeff 2 =
-      if (R \ C).card = 0 then cclElem K 2 (cclS n \ (R ∪ C))
-      else if (R \ C).card = 1 then cclElem K 1 (cclS n \ (R ∪ C))
-      else if (R \ C).card = 2 then 2 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun r hr => by
-    have ⟨hRC, hU⟩ := insert_sdiff_of_mem (R := R) (Finset.mem_sdiff.1 hr).1
-    rw [cclBlock_coeff_two (Finset.insert_subset (hC (Finset.mem_sdiff.1 hr).1) hR) hC
-      (hci (Finset.mem_sdiff.2 ⟨hC (Finset.mem_sdiff.1 hr).1, (Finset.mem_sdiff.1 hr).2⟩)),
-      hRC, hU]
-  have h2 : ∀ r ∈ cclS n \ (R ∪ C), (cclBlock K (insert r R) C).coeff 2 =
-      if (R \ C).card = 0 then cclElem K 1 ((cclS n \ (R ∪ C)).erase r)
-      else if (R \ C).card = 1 then 2 * cclElem K 0 ((cclS n \ (R ∪ C)).erase r)
-      else 0 := fun r hr => by
-    have ⟨hrS, hrRC⟩ := Finset.mem_sdiff.1 hr
-    have hrR : r ∉ R := fun h => hrRC (Finset.mem_union_left _ h)
-    have hrC : r ∉ C := fun h => hrRC (Finset.mem_union_right _ h)
-    have ⟨_, hkc, hU⟩ := insert_sdiff_of_notMem (S := cclS n) hrR hrC
-    rw [cclBlock_coeff_two (Finset.insert_subset hrS hR) hC (hci (Finset.mem_sdiff.2 ⟨hrS, hrR⟩)),
-      hkc, hU]
-    by_cases h0 : (R \ C).card = 0
-    · simp only [h0, zero_add, Nat.one_ne_zero, ↓reduceIte]
-    · by_cases h1' : (R \ C).card = 1
-      · simp only [Nat.reduceEqDiff, ↓reduceIte]
-      · have hne0 : (R \ C).card + 1 ≠ 0 := by omega
-        have hne1 : (R \ C).card + 1 ≠ 1 := by omega
-        have hne2 : (R \ C).card + 1 ≠ 2 := by omega
-        simp only [h0, h1', hne0, hne1, hne2, ↓reduceIte]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
-  have hCR := card_sdiff_add_one hcard
+  rw [sum_cclBlock_coeff_of_formula 2
+    (fun k U => if k = 0 then cclElem K 2 U else if k = 1 then cclElem K 1 U
+      else if k = 2 then 2 * cclElem K 0 U else 0)
+    (fun hR' hC' hc' => cclBlock_coeff_two hR' hC' hc') hR hC hcard]
   have he1 := sum_cclElem_erase (K := K) 1 (cclS n \ (R ∪ C))
   have he0 := sum_cclElem_erase (K := K) 0 (cclS n \ (R ∪ C))
   norm_num at he1 he0
   by_cases h0 : (R \ C).card = 0
-  · simp only [h0, ↓reduceIte,
-      show (C \ R).card = 1 by omega, Nat.cast_one, one_mul, he1]; ring
-  · by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.one_ne_zero, ↓reduceIte,
-        show (C \ R).card = 2 by omega, Nat.cast_ofNat, ← Finset.mul_sum, he0]; ring
-    · by_cases h2' : (R \ C).card = 2
-      · simp only [h2', Nat.reduceEqDiff, ↓reduceIte, Finset.sum_const_zero,
-          add_zero, show (C \ R).card = 3 by omega, Nat.cast_ofNat]; ring
-      · simp only [h0, h1', h2', ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
+  · simp only [h0, zero_add, Nat.one_ne_zero, ↓reduceIte, Nat.cast_one, one_mul, he1]; ring
+  · by_cases h1 : (R \ C).card = 1
+    · simp only [h1, Nat.one_ne_zero, Nat.reduceAdd, Nat.reduceEqDiff, ↓reduceIte,
+        Nat.cast_ofNat, ← Finset.mul_sum, he0]; ring
+    · by_cases h2 : (R \ C).card = 2
+      · simp only [h2, Nat.reduceAdd, Nat.reduceEqDiff, ↓reduceIte, Finset.sum_const_zero,
+          add_zero, Nat.cast_ofNat]; ring
+      · have hne0 : (R \ C).card + 1 ≠ 0 := by omega
+        have hne1 : (R \ C).card + 1 ≠ 1 := by omega
+        have hne2 : (R \ C).card + 1 ≠ 2 := by omega
+        simp only [h0, h1, h2, hne0, hne1, hne2, ↓reduceIte, Finset.sum_const_zero,
+          mul_zero, add_zero]
 
 private lemma sum_dbl_cclBlock_split {K : Type*} [Field K] {n : ℕ} (d : ℕ)
     {R C : Finset (Fin n)} (hR : R ⊆ cclS n) :
@@ -589,38 +546,49 @@ private lemma sdiff_insert_cases {α : Type*} [DecidableEq α] {S R C : Finset �
           Finset.erase_eq_of_notMem fun h => hcR (Finset.mem_sdiff.1 h).1],
         by rw [Finset.union_insert, Finset.sdiff_insert]⟩⟩
 
+private lemma sum_sum_cclBlock_coeff_of_formula {K : Type*} [Field K] {n : ℕ} (d : ℕ)
+    (G : ℕ → Finset (Fin n) → RatFunc K)
+    (hG : ∀ {R' C' : Finset (Fin n)}, R' ⊆ cclS n → C' ⊆ cclS n → C'.card = R'.card + 1 →
+      ∑ r ∈ cclS n \ R', (cclBlock K (insert r R') C').coeff d =
+        G (R' \ C').card (cclS n \ (R' ∪ C')))
+    {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : R.card = C.card) :
+    ∑ r ∈ cclS n \ R, ∑ c ∈ cclS n \ C, (cclBlock K (insert r R) (insert c C)).coeff d =
+      ((R \ C).card : RatFunc K) * G ((R \ C).card - 1) (cclS n \ (R ∪ C)) +
+        ∑ c ∈ cclS n \ (R ∪ C), G (R \ C).card ((cclS n \ (R ∪ C)).erase c) := by
+  rw [sum_dbl_cclBlock_split d hR]
+  have h1 : ∀ c ∈ R \ C, ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff d =
+      G ((R \ C).card - 1) (cclS n \ (R ∪ C)) := fun c hc => by
+    have ⟨hcR, hcC⟩ := Finset.mem_sdiff.1 hc
+    obtain ⟨_, hkc, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).1 hcR hcC
+    rw [hG hR (Finset.insert_subset (hR hcR) hC)
+      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hkc, hU]
+  have h2 : ∀ c ∈ cclS n \ (R ∪ C),
+      ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff d =
+      G (R \ C).card ((cclS n \ (R ∪ C)).erase c) := fun c hc => by
+    have ⟨hcS, hcRC⟩ := Finset.mem_sdiff.1 hc
+    have hcR : c ∉ R := fun h => hcRC (Finset.mem_union_left _ h)
+    have hcC : c ∉ C := fun h => hcRC (Finset.mem_union_right _ h)
+    obtain ⟨hRC, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).2 hcR
+    rw [hG hR (Finset.insert_subset hcS hC)
+      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hRC, hU]
+  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
+
 /-- Double row/column sum of constant terms (`t ^ 0`) of `cclBlock K (insert r R) (insert c C)`. -/
 theorem sum_sum_cclBlock_coeff_zero {K : Type*} [Field K] {n : ℕ}
     {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : R.card = C.card) :
     ∑ r ∈ cclS n \ R, ∑ c ∈ cclS n \ C, (cclBlock K (insert r R) (insert c C)).coeff 0 =
       if (R \ C).card = 0 then cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 1 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_dbl_cclBlock_split 0 hR]
-  have h1 : ∀ c ∈ R \ C, ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 0 =
-      if (R \ C).card = 1 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun c hc => by
-    have ⟨hcR, hcC⟩ := Finset.mem_sdiff.1 hc
-    obtain ⟨hRC, hkc, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).1 hcR hcC
-    have hpos : 0 < (R \ C).card := Finset.card_pos.2 ⟨c, hc⟩
-    rw [sum_cclBlock_coeff_zero hR (Finset.insert_subset (hR hcR) hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hkc, hU]
-    exact if_congr (by omega) rfl rfl
-  have h2 : ∀ c ∈ cclS n \ (R ∪ C),
-      ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 0 =
-      if (R \ C).card = 0 then cclElem K 0 ((cclS n \ (R ∪ C)).erase c) else 0 := fun c hc => by
-    have ⟨hcS, hcRC⟩ := Finset.mem_sdiff.1 hc
-    have hcR : c ∉ R := fun h => hcRC (Finset.mem_union_left _ h)
-    have hcC : c ∉ C := fun h => hcRC (Finset.mem_union_right _ h)
-    obtain ⟨hRC, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).2 hcR
-    rw [sum_cclBlock_coeff_zero hR (Finset.insert_subset hcS hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hRC, hU]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
+  rw [sum_sum_cclBlock_coeff_of_formula 0 (fun k U => if k = 0 then cclElem K 0 U else 0)
+    (fun hR' hC' hc' => sum_cclBlock_coeff_zero hR' hC' hc') hR hC hcard]
   have he0 := sum_cclElem_erase (K := K) 0 (cclS n \ (R ∪ C)); norm_num at he0
   by_cases h0 : (R \ C).card = 0
-  · simp only [h0, ↓reduceIte, Nat.zero_ne_one, Nat.cast_zero, zero_mul, zero_add, he0]
-  · by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.one_ne_zero, ↓reduceIte, Nat.cast_one, one_mul,
+  · simp only [h0, ↓reduceIte, Nat.cast_zero, zero_mul, zero_add, he0]
+  · by_cases h1 : (R \ C).card = 1
+    · simp only [h1, Nat.one_ne_zero, Nat.sub_self, ↓reduceIte, Nat.cast_one, one_mul,
         Finset.sum_const_zero, add_zero]
-    · simp only [h0, h1', ↓reduceIte, mul_zero, Finset.sum_const_zero, add_zero]
+    · have hs0 : (R \ C).card - 1 ≠ 0 := by omega
+      simp only [h0, h1, hs0, ↓reduceIte, mul_zero, Finset.sum_const_zero, add_zero]
 
 /-- Double row/column sum of linear terms (`t ^ 1`) of `cclBlock K (insert r R) (insert c C)`. -/
 theorem sum_sum_cclBlock_coeff_one {K : Type*} [Field K] {n : ℕ}
@@ -629,46 +597,22 @@ theorem sum_sum_cclBlock_coeff_one {K : Type*} [Field K] {n : ℕ}
       if (R \ C).card = 0 then 2 * cclElem K 2 (cclS n \ (R ∪ C))
       else if (R \ C).card = 1 then 3 * cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 2 then 4 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_dbl_cclBlock_split 1 hR]
-  have h1 : ∀ c ∈ R \ C, ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 1 =
-      if (R \ C).card = 1 then cclElem K 1 (cclS n \ (R ∪ C))
-      else if (R \ C).card = 2 then 2 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun c hc => by
-    have ⟨hcR, hcC⟩ := Finset.mem_sdiff.1 hc
-    obtain ⟨_, hkc, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).1 hcR hcC
-    have hpos : 0 < (R \ C).card := Finset.card_pos.2 ⟨c, hc⟩
-    rw [sum_cclBlock_coeff_one hR (Finset.insert_subset (hR hcR) hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hkc, hU]
-    by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.sub_self, ↓reduceIte]
-    · by_cases h2' : (R \ C).card = 2
-      · simp only [h2', Nat.reduceSub, Nat.one_ne_zero, Nat.reduceEqDiff, ↓reduceIte]
-      · have hs0 : (R \ C).card - 1 ≠ 0 := by omega
-        have hs1 : (R \ C).card - 1 ≠ 1 := by omega
-        simp only [h1', h2', hs0, hs1, ↓reduceIte]
-  have h2 : ∀ c ∈ cclS n \ (R ∪ C),
-      ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 1 =
-      if (R \ C).card = 0 then cclElem K 1 ((cclS n \ (R ∪ C)).erase c)
-      else if (R \ C).card = 1 then 2 * cclElem K 0 ((cclS n \ (R ∪ C)).erase c)
-      else 0 := fun c hc => by
-    have ⟨hcS, hcRC⟩ := Finset.mem_sdiff.1 hc
-    have hcR : c ∉ R := fun h => hcRC (Finset.mem_union_left _ h)
-    have hcC : c ∉ C := fun h => hcRC (Finset.mem_union_right _ h)
-    obtain ⟨hRC, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).2 hcR
-    rw [sum_cclBlock_coeff_one hR (Finset.insert_subset hcS hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hRC, hU]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
+  rw [sum_sum_cclBlock_coeff_of_formula 1
+    (fun k U => if k = 0 then cclElem K 1 U else if k = 1 then 2 * cclElem K 0 U else 0)
+    (fun hR' hC' hc' => sum_cclBlock_coeff_one hR' hC' hc') hR hC hcard]
   have he1 := sum_cclElem_erase (K := K) 1 (cclS n \ (R ∪ C))
   have he0 := sum_cclElem_erase (K := K) 0 (cclS n \ (R ∪ C)); norm_num at he1 he0
   by_cases h0 : (R \ C).card = 0
-  · simp only [h0, ↓reduceIte, Nat.zero_ne_one, Nat.reduceEqDiff, Nat.cast_zero, mul_zero,
-      zero_add, he1]
-  · by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.one_ne_zero, ↓reduceIte, Nat.cast_one, one_mul,
+  · simp only [h0, ↓reduceIte, Nat.cast_zero, zero_mul, zero_add, he1]
+  · by_cases h1 : (R \ C).card = 1
+    · simp only [h1, Nat.one_ne_zero, Nat.sub_self, ↓reduceIte, Nat.cast_one, one_mul,
         ← Finset.mul_sum, he0]; ring
-    · by_cases h2' : (R \ C).card = 2
-      · simp only [h2', Nat.reduceEqDiff, ↓reduceIte, Finset.sum_const_zero,
-          add_zero, Nat.cast_ofNat]; ring
-      · simp only [h0, h1', h2', ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
+    · by_cases h2 : (R \ C).card = 2
+      · simp only [h2, Nat.reduceSub, Nat.one_ne_zero, Nat.reduceEqDiff, ↓reduceIte,
+          Finset.sum_const_zero, add_zero, Nat.cast_ofNat]; ring
+      · have hs0 : (R \ C).card - 1 ≠ 0 := by omega
+        have hs1 : (R \ C).card - 1 ≠ 1 := by omega
+        simp only [h0, h1, h2, hs0, hs1, ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
 
 /-- Double row/column sum of quadratic terms (`t ^ 2`) of `cclBlock K (insert r R) (insert c C)`. -/
 theorem sum_sum_cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
@@ -678,56 +622,30 @@ theorem sum_sum_cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
       else if (R \ C).card = 1 then 11 * cclElem K 2 (cclS n \ (R ∪ C))
       else if (R \ C).card = 2 then 14 * cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 3 then 18 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  rw [sum_dbl_cclBlock_split 2 hR]
-  have h1 : ∀ c ∈ R \ C, ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 2 =
-      if (R \ C).card = 1 then 3 * cclElem K 2 (cclS n \ (R ∪ C))
-      else if (R \ C).card = 2 then 4 * cclElem K 1 (cclS n \ (R ∪ C))
-      else if (R \ C).card = 3 then 6 * cclElem K 0 (cclS n \ (R ∪ C)) else 0 := fun c hc => by
-    have ⟨hcR, hcC⟩ := Finset.mem_sdiff.1 hc
-    obtain ⟨_, hkc, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).1 hcR hcC
-    have hpos : 0 < (R \ C).card := Finset.card_pos.2 ⟨c, hc⟩
-    rw [sum_cclBlock_coeff_two hR (Finset.insert_subset (hR hcR) hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hkc, hU]
-    by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.sub_self, ↓reduceIte]
-    · by_cases h2' : (R \ C).card = 2
-      · simp only [h2', Nat.reduceSub, Nat.one_ne_zero, Nat.reduceEqDiff, ↓reduceIte]
-      · by_cases h3' : (R \ C).card = 3
-        · simp only [h3', Nat.reduceSub, Nat.reduceEqDiff, ↓reduceIte]
-        · have hs0 : (R \ C).card - 1 ≠ 0 := by omega
-          have hs1 : (R \ C).card - 1 ≠ 1 := by omega
-          have hs2 : (R \ C).card - 1 ≠ 2 := by omega
-          simp only [h1', h2', h3', hs0, hs1, hs2, ↓reduceIte]
-  have h2 : ∀ c ∈ cclS n \ (R ∪ C),
-      ∑ r ∈ cclS n \ R, (cclBlock K (insert r R) (insert c C)).coeff 2 =
-      if (R \ C).card = 0 then 3 * cclElem K 2 ((cclS n \ (R ∪ C)).erase c)
-      else if (R \ C).card = 1 then 4 * cclElem K 1 ((cclS n \ (R ∪ C)).erase c)
-      else if (R \ C).card = 2 then 6 * cclElem K 0 ((cclS n \ (R ∪ C)).erase c)
-      else 0 := fun c hc => by
-    have ⟨hcS, hcRC⟩ := Finset.mem_sdiff.1 hc
-    have hcR : c ∉ R := fun h => hcRC (Finset.mem_union_left _ h)
-    have hcC : c ∉ C := fun h => hcRC (Finset.mem_union_right _ h)
-    obtain ⟨hRC, hU⟩ := (sdiff_insert_cases (S := cclS n) (R := R) (C := C)).2 hcR
-    rw [sum_cclBlock_coeff_two hR (Finset.insert_subset hcS hC)
-      (by rw [Finset.card_insert_of_notMem hcC, hcard]), hRC, hU]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, Finset.sum_congr rfl h2]
+  rw [sum_sum_cclBlock_coeff_of_formula 2
+    (fun k U => if k = 0 then 3 * cclElem K 2 U else if k = 1 then 4 * cclElem K 1 U
+      else if k = 2 then 6 * cclElem K 0 U else 0)
+    (fun hR' hC' hc' => sum_cclBlock_coeff_two hR' hC' hc') hR hC hcard]
   have he2 := sum_cclElem_erase (K := K) 2 (cclS n \ (R ∪ C))
   have he1 := sum_cclElem_erase (K := K) 1 (cclS n \ (R ∪ C))
   have he0 := sum_cclElem_erase (K := K) 0 (cclS n \ (R ∪ C))
   norm_num at he2 he1 he0
   by_cases h0 : (R \ C).card = 0
-  · simp only [h0, ↓reduceIte, Nat.zero_ne_one, Nat.reduceEqDiff, Nat.cast_zero, mul_zero,
-      zero_add, ← Finset.mul_sum, he2]; ring
-  · by_cases h1' : (R \ C).card = 1
-    · simp only [h1', Nat.one_ne_zero, ↓reduceIte, Nat.cast_one, one_mul,
+  · simp only [h0, ↓reduceIte, Nat.cast_zero, zero_mul, zero_add, ← Finset.mul_sum, he2]; ring
+  · by_cases h1 : (R \ C).card = 1
+    · simp only [h1, Nat.one_ne_zero, Nat.sub_self, ↓reduceIte, Nat.cast_one, one_mul,
         ← Finset.mul_sum, he1]; ring
-    · by_cases h2' : (R \ C).card = 2
-      · simp only [h2', Nat.reduceEqDiff, ↓reduceIte, Nat.cast_ofNat,
-          ← Finset.mul_sum, he0]; ring
-      · by_cases h3' : (R \ C).card = 3
-        · simp only [h3', Nat.reduceEqDiff, ↓reduceIte, Finset.sum_const_zero,
+    · by_cases h2 : (R \ C).card = 2
+      · simp only [h2, Nat.reduceSub, Nat.one_ne_zero, Nat.reduceEqDiff, ↓reduceIte,
+          Nat.cast_ofNat, ← Finset.mul_sum, he0]; ring
+      · by_cases h3 : (R \ C).card = 3
+        · simp only [h3, Nat.reduceSub, Nat.reduceEqDiff, ↓reduceIte, Finset.sum_const_zero,
             add_zero, Nat.cast_ofNat]; ring
-        · simp only [h0, h1', h2', h3', ↓reduceIte, Finset.sum_const_zero, mul_zero, add_zero]
+        · have hs0 : (R \ C).card - 1 ≠ 0 := by omega
+          have hs1 : (R \ C).card - 1 ≠ 1 := by omega
+          have hs2 : (R \ C).card - 1 ≠ 2 := by omega
+          simp only [h0, h1, h2, h3, hs0, hs1, hs2, ↓reduceIte, Finset.sum_const_zero,
+            mul_zero, add_zero]
 
 /-- Symmetry of the block permanent under swapping deleted row and column sets. -/
 theorem cclBlock_swap {K : Type*} [Field K] {n : ℕ} (R C : Finset (Fin n)) :

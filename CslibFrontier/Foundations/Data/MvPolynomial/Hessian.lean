@@ -128,9 +128,8 @@ theorem hessian_map_eq {S : Type*} [CommSemiring S] (φ : R →+* S) (x : ι →
     (p : MvPolynomial ι R) :
     (hessian x p).map φ = hessian (φ ∘ x) (map φ p) := by
   ext i j
-  simp only [Matrix.map_apply, hessian, pderiv_map, eval_map]
-  simpa only [RingHom.comp_id, eval₂_id, Function.comp_def] using
-    hom_eval₂ (pderiv i (pderiv j p)) (RingHom.id R) φ x
+  simpa only [Matrix.map_apply, hessian, pderiv_map, Function.comp_apply, gradient] using
+    congrFun (gradient_map_eq φ x (pderiv j p)) i
 
 /-- Euler's homogeneous function identity for the gradient: `∇p(x) · x = d · p(x)`. -/
 theorem IsHomogeneous.dotProduct_gradient [Fintype ι] {d : ℕ} {p : MvPolynomial ι R}
