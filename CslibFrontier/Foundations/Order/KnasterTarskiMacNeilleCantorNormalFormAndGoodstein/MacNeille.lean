@@ -78,7 +78,7 @@ private def toDedekindIso (P : Type u) [Preorder P] : MacNeilleCut P ≃o Dedeki
   invFun D := ⟨D.left, D.right, D.lowerBounds_right.symm, D.upperBounds_left.symm⟩
   left_inv _ := rfl
   right_inv _ := rfl
-  map_rel_iff' := DedekindCut.left_subset_left_iff
+  map_rel_iff' := DedekindCut.left_subset_left_iff.symm
 
 /-- Order on `MacNeilleCut P` is antitone inclusion of upper cuts. -/
 theorem macNeilleCut_le_iff_upper {P : Type u} [Preorder P]
@@ -180,14 +180,10 @@ def macNeilleUniversalOrderIso (e : P → L) (he : IsMacNeilleCompletion e) :
       upper_eq := Set.ext fun y => ⟨fun hy ⦃x⦄ hx => (he.1 x y).mp (hx.trans hy),
         fun h => he.2.1 z ▸ sSup_le (by rintro _ ⟨x, hx, rfl⟩; exact (he.1 x y).mpr (h hx))⟩ }
   left_inv C := MacNeilleCut.ext_lower <| Set.ext fun x => by
-    let fac := (toDedekindIso P).toOrderEmbedding.trans
-      (DedekindCut.factorEmbedding (OrderEmbedding.ofMapLEIff e he.1))
-    have hx : fac (macNeillePrincipal x) = e x := by
-      change DedekindCut.factorEmbedding _ (toDedekindIso P (macNeillePrincipal x)) = e x
-      rw [toDedekindIso_principal, DedekindCut.factorEmbedding_principal]
-      rfl
-    change e x ≤ fac C ↔ x ∈ C.lower
-    rw [← hx, fac.map_rel_iff, macNeillePrincipal_le_cut_iff]
+    let f := OrderEmbedding.ofMapLEIff e he.1
+    change f x ≤ DedekindCut.factorEmbedding f (toDedekindIso P C) ↔ x ∈ (toDedekindIso P C).left
+    rw [← DedekindCut.factorEmbedding_principal f x, (DedekindCut.factorEmbedding f).map_rel_iff,
+      DedekindCut.principal_le_iff]
   right_inv z := (he.2.1 z).symm
   map_rel_iff' := ((toDedekindIso P).toOrderEmbedding.trans
     (DedekindCut.factorEmbedding (OrderEmbedding.ofMapLEIff e he.1))).map_rel_iff

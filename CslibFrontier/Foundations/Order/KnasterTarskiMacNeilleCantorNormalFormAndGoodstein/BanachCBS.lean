@@ -158,6 +158,7 @@ theorem cantor_bernstein_schroeder_of_knasterTarski {α : Type u} {β : Type v}
   · have : IsEmpty α := Function.isEmpty f
     exact ⟨f, ⟨fun x => (IsEmpty.false x).elim, fun y => (IsEmpty.false y).elim⟩,
       fun x => (IsEmpty.false x).elim, fun x => (IsEmpty.false x).elim⟩
+  -- `Set.piecewise` construction adapts Mathlib's `Function.Embedding.schroeder_bernstein_of_rel`.
   set A := banachPartSet f g
   have hns : g '' (f '' A)ᶜ = Aᶜ := (banach_set_decomposition f g).1
   have g'g : Function.LeftInverse (Function.invFun g) g := Function.leftInverse_invFun hg

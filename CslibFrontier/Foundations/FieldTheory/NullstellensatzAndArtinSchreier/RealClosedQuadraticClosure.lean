@@ -17,6 +17,7 @@ public import Mathlib.FieldTheory.IsRealClosed.Basic
 import Mathlib.Algebra.Order.Ring.Cone
 import Mathlib.Algebra.Order.Ring.Ordering.Basic
 import Mathlib.Algebra.Ring.Semireal.Basic
+import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.MvPolynomial.Symmetric.FundamentalTheorem
 import Mathlib.RingTheory.Polynomial.Vieta

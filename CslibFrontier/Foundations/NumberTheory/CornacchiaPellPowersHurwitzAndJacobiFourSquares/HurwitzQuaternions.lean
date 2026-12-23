@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Int.Interval
 
 import Mathlib.Algebra.Quaternion
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Hurwitz Integer Quaternions
@@ -621,9 +624,8 @@ theorem hurwitzQuat_left_div (a : HurwitzQuat) {b : HurwitzQuat} (hb : b ≠ 0) 
 
 private def hurwitzUnitCoordsBox : Finset (ℤ × ℤ × ℤ × ℤ) :=
   let B := Finset.Icc (-2 : ℤ) 2
-  (((B ×ˢ B) ×ˢ (B ×ˢ B)).filter fun ((s, x), (y, z)) =>
-    s % 2 = x % 2 ∧ s % 2 = y % 2 ∧ s % 2 = z % 2 ∧ s ^ 2 + x ^ 2 + y ^ 2 + z ^ 2 = 4).image
-    fun ((s, x), (y, z)) => (s, x, y, z)
+  (B ×ˢ B ×ˢ B ×ˢ B).filter fun (s, x, y, z) =>
+    s % 2 = x % 2 ∧ s % 2 = y % 2 ∧ s % 2 = z % 2 ∧ s ^ 2 + x ^ 2 + y ^ 2 + z ^ 2 = 4
 
 /-- Exact cardinality (`24`) and norm-`1` characterization of `hurwitzUnits`. -/
 theorem card_hurwitzUnits_and_mem :
@@ -636,15 +638,15 @@ theorem card_hurwitzUnits_and_mem :
     simpa only [hnorm, Nat.cast_one, mul_one] using (four_mul_hurwitzNorm u).symm
   have hmemB : ∀ t : ℤ, t ^ 2 ≤ 4 → t ∈ Finset.Icc (-2 : ℤ) 2 := fun t ht =>
     Finset.mem_Icc.mpr ⟨by nlinarith, by nlinarith⟩
-  have hbox : (u.s, u.x, u.y, u.z) ∈ hurwitzUnitCoordsBox := Finset.mem_image.mpr
-    ⟨((u.s, u.x), (u.y, u.z)), Finset.mem_filter.mpr
-      ⟨Finset.mem_product.mpr ⟨Finset.mem_product.mpr
-        ⟨hmemB _ (by nlinarith [sq_nonneg u.x, sq_nonneg u.y, sq_nonneg u.z]),
-         hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.y, sq_nonneg u.z])⟩,
-        Finset.mem_product.mpr
-        ⟨hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.z]),
-         hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.y])⟩⟩,
-       u.hx, u.hy, u.hz, h4⟩, rfl⟩
+  have hbox : (u.s, u.x, u.y, u.z) ∈ hurwitzUnitCoordsBox := Finset.mem_filter.mpr
+    ⟨Finset.mem_product.mpr
+      ⟨hmemB _ (by nlinarith [sq_nonneg u.x, sq_nonneg u.y, sq_nonneg u.z]),
+       Finset.mem_product.mpr
+        ⟨hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.y, sq_nonneg u.z]),
+         Finset.mem_product.mpr
+          ⟨hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.z]),
+           hmemB _ (by nlinarith [sq_nonneg u.s, sq_nonneg u.x, sq_nonneg u.y])⟩⟩⟩,
+     u.hx, u.hy, u.hz, h4⟩
   rcases Finset.mem_image.mp (hbox_sub hbox) with ⟨v, hv, hcoords⟩
   simp only [Prod.mk.injEq] at hcoords
   exact HurwitzQuat.ext hcoords.1.symm hcoords.2.1.symm hcoords.2.2.1.symm hcoords.2.2.2.symm ▸ hv

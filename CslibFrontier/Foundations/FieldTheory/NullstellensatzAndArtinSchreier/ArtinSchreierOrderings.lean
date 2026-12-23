@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init  -- shake: keep
 public import Mathlib.Algebra.Order.Ring.Ordering.Defs
-public import Mathlib.Algebra.Ring.IsFormallyReal
 public import Mathlib.Algebra.Ring.Semireal.Defs
 public import Mathlib.Algebra.Ring.Subsemiring.Order
 public import Mathlib.FieldTheory.RatFunc.Basic
@@ -29,8 +28,6 @@ sum-of-squares theorem, and concrete ordering/positivity results on `ℚ` and `R
 
 ## Main results
 
-* `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isFormallyReal_iff_isSemireal`: equivalence
-  of `IsFormallyReal K` and `IsSemireal K` for every field `K`.
 * `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.exists_le_isOrdering_of_isPreordering`:
   Zorn extension of every field preordering to a field ordering.
 * `Cslib.FieldTheory.NullstellensatzAndArtinSchreier.artin_schreier_exists_isOrdering_iff`:
@@ -59,12 +56,6 @@ assert_not_exists Complex
 namespace Cslib.FieldTheory.NullstellensatzAndArtinSchreier
 
 universe u
-
-/-- For any field `K`, being formally real (`¬ IsSumNonzeroSq 0`) is equivalent to being semireal
-(`-1` is not a sum of squares). -/
-theorem isFormallyReal_iff_isSemireal (K : Type u) [Field K] :
-    IsFormallyReal K ↔ IsSemireal K :=
-  _root_.isFormallyReal_iff_isSemireal
 
 private theorem isOrdering_of_isPreordering_of_isSpanning {K : Type u} [Field K]
     {P : Subsemiring K} (hP : P.IsPreordering) (hS : P.IsSpanning) : P.IsOrdering :=

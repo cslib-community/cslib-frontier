@@ -198,8 +198,8 @@ private theorem card_dvd_of_subset {G : Type u} [AddCommGroup G]
     {K L : Finset G} : IsFinAddSubgrp K → IsFinAddSubgrp L → K ⊆ L → #K ∣ #L
   | ⟨HK, hHK⟩, ⟨HL, hHL⟩, hsub => by
     have hle : HK ≤ HL := SetLike.coe_subset_coe.mp (hHK ▸ hHL ▸ coe_subset.mpr hsub)
-    simpa only [Nat.subtype_card K fun x => by rw [← mem_coe, hHK, SetLike.mem_coe],
-      Nat.subtype_card L fun x => by rw [← mem_coe, hHL, SetLike.mem_coe]] using
+    simpa only [Nat.subtype_card K fun _ => IsFinAddSubgrp.mem_iff hHK,
+      Nat.subtype_card L fun _ => IsFinAddSubgrp.mem_iff hHL] using
       AddSubgroup.card_dvd_of_le hle
 
 /-- Any nonempty finite set `S` is invariant under adding `sumsetStabilizer S`, whose cardinality
