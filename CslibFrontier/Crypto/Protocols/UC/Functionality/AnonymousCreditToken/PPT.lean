@@ -50,7 +50,9 @@ Every numeric credit quantity (`amt`, `debit`, `refund`, `credit`, `totalGranted
   halving `debit` (`16× -> 8×`) pays for `totalSpent` (`2×`), while `sid` and `refund` come from
   the input word `req` and pay for `totalGranted` (`2×`) and the undelivered replacement note in
   `notes`; conflicting `.pending` entries shrink to `.finalized none`. On `deliverSpend`,
-  `decided -> finalized` shrinks `phase` and flipping `delivered : Bool` adds `0` bits.
+  `decided -> finalized` drops `ctx` and `debit` and halves `refund` framing while the fresh handle
+  `2 * sid + 1` is paid for by `sid` in the input word `req` (as with `2 * reqId` on
+  `deliverIssue`), and flipping `delivered : Bool` adds `0` bits.
   Consequently, `24 * req.length + 4 * n + 128` bounds the **increase in encoded state length per
   activation**, independent of the current state `s` (it is neither a runtime formula nor a
   reply-length bound).

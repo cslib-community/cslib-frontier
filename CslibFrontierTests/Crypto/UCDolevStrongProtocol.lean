@@ -19,7 +19,7 @@ import Mathlib.Tactic.NormNum
 /-!
 ## Concrete Executable Tests for `fbc`, `fsyncSig`, and the Dolev–Strong UC Protocol
 
-Six kernel-checked concrete traces exercising `fbc`, `fsyncSig`, and `dsHybrid`/`dsProtocol`:
+Seven kernel-checked concrete traces exercising `fbc`, `fsyncSig`, and `dsHybrid`/`dsProtocol`:
 
 1. **3-party dishonest majority (`n = 3, t = 2, C = {1, 2}`, honest `sender = 0`)**: honest sender
    broadcasts `42`; forged injections of unsigned `99` are rejected; party `0` finishes with
@@ -41,6 +41,10 @@ Six kernel-checked concrete traces exercising `fbc`, `fsyncSig`, and `dsHybrid`/
    length-matching (`signers.length = 2`), `Nodup`, sender-rooted chain `[0, 1]` that
    `fsyncSig.onBackdoor (.inject …)` rejects the chain when honest party `0` has not signed `99`
    and accepts the exact same chain once `0` has signed `99`.
+7. **Honest `sendRound` provenance (relay + corrupt-forge / unreceived-prefix rejection)**:
+   honest sender `0` broadcasts `42` in round `0` and honest party `1` relays `[0, 1]` in round
+   `1`, whereas under `C = {0}` honest party `1` cannot forge a round-0 chain rooted at `0` or
+   relay an unreceived `[0, 1]` chain in round `1` (both `outbox 1` and `signed 1` stay empty).
 -/
 
 namespace CslibFrontierTests.Crypto.UCDolevStrongProtocol

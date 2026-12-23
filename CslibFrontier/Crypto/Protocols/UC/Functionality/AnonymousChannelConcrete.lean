@@ -275,37 +275,24 @@ private theorem anonClientEqExcept_set {C : Finset (Fin (n + 1))} {h k : ℕ}
       obtain ⟨e₂', he₂', hr⟩ := hR.2.2.2 e₁' he₁'
       exact ⟨e₂', by rwa [List.getElem?_set_ne hkh], hr⟩
 
-private theorem anonClientEqExcept_entries_same {C : Finset (Fin (n + 1))} {h : ℕ}
+private theorem anonClientEqExcept_mapClients_zero {C : Finset (Fin (n + 1))} {h : ℕ}
     {s₁ s₂ : AnonState n} (hR : AnonClientEqExcept C h s₁ s₂) :
-    s₁.nextDeliveredReq = s₂.nextDeliveredReq ∧
-    s₁.pendingReqs = s₂.pendingReqs ∧ s₁.pendingReplies = s₂.pendingReplies := by
-  let proj (e : AnonEntry n) := (e.req, e.reqDelivered, e.reply, e.replyDelivered)
-  have hlist : s₁.entries.map proj = s₂.entries.map proj := List.ext_getElem? fun k => by
-    simp only [List.getElem?_map]
-    by_cases hkh : k = h
-    · subst hkh
-      cases h1 : s₁.entries[k]? with
-      | none => rw [List.getElem?_eq_none (hR.2.1 ▸ List.getElem?_eq_none_iff.mp h1)]
-      | some e₁ =>
-        obtain ⟨e₂, h2, _, _, hreq, hrd, hrep, hrepd⟩ := hR.2.2.2 e₁ h1
-        simp [proj, h2, hreq, hrd, hrep, hrepd]
-    · rw [hR.2.2.1 k hkh]
-  have hz := congrArg List.zipIdx hlist
-  have hnd (s : AnonState n) : s.nextDeliveredReq =
-      ((s.entries.map proj).zipIdx.find? fun p => p.1.2.1 && !p.1.2.2.1.isSome).map
-        fun p => (p.2, p.1.1) := by
-    simp [AnonState.nextDeliveredReq, proj, List.zipIdx_map, List.find?_map, Option.map_map,
-      Function.comp_def]
-  have hpr (s : AnonState n) : s.pendingReqs =
-      ((s.entries.map proj).zipIdx.filter fun p => !p.1.2.1).map fun p => (p.2, p.1.1) := by
-    simp [AnonState.pendingReqs, proj, List.zipIdx_map, List.filter_map, List.map_map,
-      Function.comp_def]
-  have hpp (s : AnonState n) : s.pendingReplies =
-      ((s.entries.map proj).zipIdx.filter fun p => p.1.2.2.1.isSome && !p.1.2.2.2).map
-        fun p => (p.2, p.1.2.2.1.getD []) := by
-    simp [AnonState.pendingReplies, proj, List.zipIdx_map, List.filter_map, List.map_map,
-      Function.comp_def]
-  exact ⟨by rw [hnd s₁, hnd s₂, hz], by rw [hpr s₁, hpr s₂, hz], by rw [hpp s₁, hpp s₂, hz]⟩
+    s₁.mapClients (fun _ => 0) = s₂.mapClients (fun _ => 0) := by
+  rcases s₁ with ⟨κ₁, es₁⟩
+  rcases s₂ with ⟨κ₂, es₂⟩
+  obtain ⟨rfl, hlen, hne, hat⟩ := hR
+  simp only [AnonState.mapClients, AnonState.mk.injEq, true_and]
+  refine List.ext_getElem? fun k => ?_
+  simp only [List.getElem?_map]
+  by_cases hkh : k = h
+  · subst hkh
+    cases h1 : es₁[k]? with
+    | none => rw [List.getElem?_eq_none (hlen ▸ List.getElem?_eq_none_iff.mp h1)]
+    | some e₁ =>
+      obtain ⟨e₂, h2, _, _, hreq, hrd, hrep, hrepd⟩ := hat e₁ h1
+      simp only [h2, Option.map_some, Option.some.injEq]
+      cases e₁; cases e₂; simp_all
+  · rw [hne k hkh]
 
 private theorem anonClientEqExcept_updateEntry {α : Type} {C : Finset (Fin (n + 1))} {h : ℕ}
     {s₁ s₂ : AnonState n} (hR : AnonClientEqExcept C h s₁ s₂) (k : ℕ) (out : α)
@@ -354,8 +341,9 @@ private theorem anonClientEqExcept_onBackdoor {C : Finset (Fin (n + 1))} {h : �
       AnonClientEqExcept C h (fanonOnBackdoor q s₁).2 (fanonOnBackdoor q s₂).2 := by
   cases q with
   | poll =>
-    obtain ⟨_, hp1, hp2⟩ := anonClientEqExcept_entries_same hR
-    exact ⟨by simp [fanonOnBackdoor, hp1, hp2], hR⟩
+    have h1 := congrArg Prod.fst (fanonOnBackdoor_mapClients (fun _ => 0) .poll s₁)
+    have h2 := congrArg Prod.fst (fanonOnBackdoor_mapClients (fun _ => 0) .poll s₂)
+    exact ⟨by rw [← h1, anonClientEqExcept_mapClients_zero hR, h2], hR⟩
   | deliverReq k =>
     exact anonClientEqExcept_updateEntry hR k AnonBackR.ack (fun e => !e.reqDelivered)
       (fun e => { e with reqDelivered := true }) (fun _ _ _ hrd _ _ => by rw [hrd])
@@ -376,7 +364,12 @@ private theorem anonClientEqExcept_onInput {reqDom repDom : ℕ → List Bool �
   by_cases hi0 : i = 0
   · subst hi0
     cases x with
-    | pollReq => exact ⟨by simp [fanonOnInput, (anonClientEqExcept_entries_same hR).1], hR⟩
+    | pollReq =>
+      have h1 := congrArg Prod.fst
+        (fanonOnInput_zero_mapClients reqDom repDom (fun _ => 0) .pollReq s₁)
+      have h2 := congrArg Prod.fst
+        (fanonOnInput_zero_mapClients reqDom repDom (fun _ => 0) .pollReq s₂)
+      exact ⟨by rw [← h1, anonClientEqExcept_mapClients_zero hR, h2], hR⟩
     | sendReply k rep =>
       have hdom : repDom s₁.secParam rep = repDom s₂.secParam rep := congrArg (repDom · rep) hR.1
       simp only [fanonOnInput, ↓reduceIte, hdom]
@@ -834,12 +827,10 @@ theorem pseudoAnon_clientPerm_indistinguishableWithin {AdvQ AdvR : Type}
       have hidx : (s.entries.map fun e' => { e' with client := σ e'.client }).findIdx
           (fun e' => e'.client == σ e.client) =
           s.entries.findIdx (fun e' => e'.client == e.client) := by
-        induction s.entries with
-        | nil => rfl
-        | cons a tl ih =>
-          have hbeq : (σ a.client == σ e.client) = (a.client == e.client) := by
-            by_cases he : a.client = e.client <;> simp [he]
-          simp [List.findIdx_cons, hbeq, ih]
+        rw [List.findIdx_map]
+        congr 1
+        funext a
+        by_cases he : a.client = e.client <;> simp [he]
       dsimp only [Function.comp_def]
       rw [hidx]
     have hrep : (s.mapClients σ).pendingReplies = s.pendingReplies := by

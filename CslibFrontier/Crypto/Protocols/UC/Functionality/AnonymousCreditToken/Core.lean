@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Foundations.Data.List.ZipIdxFind
 
 /-!
 # Core Ideal UC Anonymous Credit Token Functionality (`fact`)
@@ -153,8 +154,9 @@ delivery:
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
 theorem mentioning `fact` depends on `ACTSpendResult`, `ACTInput`, `ACTOutput`, `ACTIssueView`,
 `ACTSpendView`, `ACTBackQ`, `ACTBackR`, `ACTNote`, `ACTState`, `actOwnerOf`, `ACTNote.canSpend`,
-`ACTState.noteOf`, `resolveConflictingSpends`, `ACTState.settleIssue`, `ACTState.acceptSpend`,
-`ACTState.settleSpend`, `factOnInput`, `factOnBackdoor`, and `fact` below (plus
+`findACTNoteIdx`, `findUndeliveredACTNoteIdx`, `ACTState.noteOf`, `resolveConflictingSpends`,
+`ACTState.settleIssue`, `ACTState.acceptSpend`, `ACTState.settleSpend`, `factOnInput`,
+`factOnBackdoor`, and `fact` below (plus
 `CslibFrontier/Crypto/Protocols/UC/Functionality/AnonymousCreditToken/PPT.lean` for word ports and
 strict-PPT bounds), together with any realizing theorem's `Profile` and companion completeness
 guarantee.
@@ -169,8 +171,8 @@ guarantee.
   `Cslib.Crypto.Protocols.UC.ACTSpendPhase`, `Cslib.Crypto.Protocols.UC.ACTSpendEntry`,
   `Cslib.Crypto.Protocols.UC.ACTNote`, `Cslib.Crypto.Protocols.UC.ACTState`: state types,
   per-credential note helpers (`actOwnerOf`, `ACTNote.balance`, `ACTNote.InRange`,
-  `ACTNote.canSpend`, `findACTNoteIdx`, `ACTState.noteOf`, `ACTState.totalOutstanding`), and
-  `ACTState.Inv`.
+  `ACTNote.canSpend`, `findACTNoteIdx`, `findUndeliveredACTNoteIdx`, `ACTState.noteOf`,
+  `ACTState.totalOutstanding`), and `ACTState.Inv`.
 * `Cslib.Crypto.Protocols.UC.resolveConflictingSpends`,
   `Cslib.Crypto.Protocols.UC.ACTState.settleIssue`,
   `Cslib.Crypto.Protocols.UC.ACTState.acceptSpend`,
@@ -360,8 +362,9 @@ structure ACTState (n : ℕ) : Type where
   issueReqs : List (ACTIssueEntry n) := []
   /-- Spend entries indexed by `sid : ℕ`. -/
   spendReqs : List (ACTSpendEntry n) := []
-  /-- Live (unspent) credentials per honest client (`some i`) and pooled corrupt bucket
-  (`none`). -/
+  /-- Live (unspent) credentials (`delivered = true`) and pre-minted undelivered spend-change notes
+  (`delivered = false`, awaiting `deliverSpend`) per honest client (`some i`) and pooled corrupt
+  bucket (`none`). -/
   notes : List (ACTNote n) := []
   deriving DecidableEq
 
@@ -403,12 +406,10 @@ theorem findACTNoteIdx_eq_some_spec {n : ℕ} {notes : List (ACTNote n)} {noteId
     (h : findACTNoteIdx notes noteId owner ctx = some (old, idx)) :
     notes[idx]? = some old ∧ old.delivered = true ∧ old.id = noteId ∧
       old.owner = owner ∧ old.ctx = ctx := by
-  unfold findACTNoteIdx at h
-  have hmem := List.mem_of_find?_eq_some h
-  have hpred := List.find?_some h
-  obtain ⟨_, hlt, hget⟩ := List.mem_zipIdx hmem
-  simp only [Nat.zero_add, Nat.sub_zero, Bool.and_eq_true, beq_iff_eq] at hlt hget hpred
-  exact ⟨by rw [List.getElem?_eq_getElem hlt, ← hget], hpred.1.1.1, hpred.1.1.2, hpred.1.2, hpred.2⟩
+  obtain ⟨hlt, hget, hpred⟩ := Cslib.List.spec_of_find?_zipIdx_eq_some h
+  simp only [Bool.and_eq_true, beq_iff_eq] at hpred
+  exact ⟨List.getElem?_eq_some_iff.2 ⟨hlt, hget⟩,
+    hpred.1.1.1, hpred.1.1.2, hpred.1.2, hpred.2⟩
 
 /-- Look up an undelivered spend-replacement change note with handle `noteId` together with its
 index in `notes`. -/
@@ -422,13 +423,9 @@ theorem findUndeliveredACTNoteIdx_eq_some_spec {n : ℕ} {notes : List (ACTNote 
     {chg : ACTNote n} {idx : ℕ}
     (h : findUndeliveredACTNoteIdx notes noteId = some (chg, idx)) :
     notes[idx]? = some chg ∧ chg.delivered = false ∧ chg.id = noteId := by
-  unfold findUndeliveredACTNoteIdx at h
-  have hmem := List.mem_of_find?_eq_some h
-  have hpred := List.find?_some h
-  obtain ⟨_, hlt, hget⟩ := List.mem_zipIdx hmem
-  simp only [Nat.zero_add, Nat.sub_zero, Bool.and_eq_true, Bool.not_eq_true',
-    beq_iff_eq] at hlt hget hpred
-  exact ⟨by rw [List.getElem?_eq_getElem hlt, ← hget], hpred.1, hpred.2⟩
+  obtain ⟨hlt, hget, hpred⟩ := Cslib.List.spec_of_find?_zipIdx_eq_some h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hpred
+  exact ⟨List.getElem?_eq_some_iff.2 ⟨hlt, hget⟩, hpred.1, hpred.2⟩
 
 /-- Immediately reject every remaining `.pending` spend entry targeting a consumed `noteId` to
 `.finalized none`, leaving all other entries untouched. -/
@@ -692,28 +689,22 @@ private theorem getElem?_append_of_eq_some {α : Type} {l xs : List α} {idx : �
   rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1]
   exact h
 
-private theorem finalized_preserved_of_set {α β : Type} {l : List α} {idx : ℕ} {e₀ e₁ : α}
-    {isFin : α → β → Prop} (hget : l[idx]? = some e₀) (hnot : ∀ b, ¬ isFin e₀ b)
-    {k : ℕ} (hfin : ∃ e b, l[k]? = some e ∧ isFin e b) :
-    ∃ e b, (l.set idx e₁)[k]? = some e ∧ isFin e b := by
-  obtain ⟨e, b, he, hb⟩ := hfin
-  have hne : k ≠ idx := by
-    rintro rfl
-    rw [hget] at he
-    cases he
-    exact hnot b hb
-  exact ⟨e, b, by rw [List.getElem?_set_ne (Ne.symm hne)]; exact he, hb⟩
+private theorem entry_prop_preserved_of_set {α : Type*} {P : α → Prop} {l : List α} {idx k : ℕ}
+    {e₀ e₁ : α} (hget : l[idx]? = some e₀) (hnot : ¬ P e₀)
+    (hfin : ∃ e, l[k]? = some e ∧ P e) :
+    ∃ e, (l.set idx e₁)[k]? = some e ∧ P e := by
+  obtain ⟨e, he, hP⟩ := hfin
+  have hne : idx ≠ k := fun h => hnot ((Option.some.inj (hget.symm.trans (h ▸ he))) ▸ hP)
+  exact ⟨e, by rwa [List.getElem?_set_ne hne], hP⟩
 
-private theorem not_mem_of_not_finalized {α β : Type} {l : List α} {idx : ℕ} {e₀ : α}
-    {isFin : α → β → Prop} {m : ℕ} {ids : List ℕ}
-    (hget : l[idx]? = some e₀) (hnot : ∀ b, ¬ isFin e₀ b)
-    (hinv : m ∈ ids → ∃ e b, l[idx]? = some e ∧ isFin e b) : m ∉ ids := fun hm => by
-  obtain ⟨e', b', he', hb'⟩ := hinv hm
-  rw [hget] at he'
-  cases he'
-  exact hnot b' hb'
+private theorem not_mem_of_entry_not {α : Type*} {P : α → Prop} {l : List α} {idx : ℕ}
+    {e₀ : α} {m : ℕ} {ids : List ℕ} (hget : l[idx]? = some e₀) (hnot : ¬ P e₀)
+    (hinv : m ∈ ids → ∃ e, l[idx]? = some e ∧ P e) : m ∉ ids := fun hm => by
+  obtain ⟨e', he', hP⟩ := hinv hm
+  exact hnot ((Option.some.inj (hget.symm.trans he')) ▸ hP)
 
-private theorem notPending_resolveConflictingSpends {n : ℕ} (reqs : List (ACTSpendEntry n))
+/-- `resolveConflictingSpends` leaves every non-pending spend entry at index `k` unchanged. -/
+theorem notPending_resolveConflictingSpends {n : ℕ} (reqs : List (ACTSpendEntry n))
     (noteId k : ℕ) {e : ACTSpendEntry n} (hk : reqs[k]? = some e)
     (hnp : ∀ nid c d, e.phase ≠ .pending nid c d) :
     (resolveConflictingSpends reqs noteId)[k]? = some e := by
@@ -721,19 +712,6 @@ private theorem notPending_resolveConflictingSpends {n : ℕ} (reqs : List (ACTS
   · exact (hnp nid c d rfl).elim
   · simp [resolveConflictingSpends, hk]
   · simp [resolveConflictingSpends, hk]
-
-private theorem notPending_preserved_of_set {n : ℕ} {l : List (ACTSpendEntry n)} {idx k : ℕ}
-    {e₀ e₁ : ACTSpendEntry n} (hget : l[idx]? = some e₀)
-    (hpend : ∃ nid c d, e₀.phase = .pending nid c d)
-    (hnp : ∃ e, l[k]? = some e ∧ ∀ nid c d, e.phase ≠ .pending nid c d) :
-    ∃ e, (l.set idx e₁)[k]? = some e ∧ ∀ nid c d, e.phase ≠ .pending nid c d := by
-  obtain ⟨e, he, hne⟩ := hnp
-  have hk : k ≠ idx := by
-    rintro rfl
-    obtain ⟨nid, c, d, hp⟩ := hpend
-    exact hne nid c d
-      ((congrArg ACTSpendEntry.phase (Option.some.inj (he.symm.trans hget))).trans hp)
-  exact ⟨e, by rw [List.getElem?_set_ne (Ne.symm hk)]; exact he, hne⟩
 
 /-- Case characterization of the successor state produced by `factOnInput`: either the state is
 unchanged, or one of the targeted transitions occurs (issuer `issueDecide`, issuer `spendRefund`
@@ -906,24 +884,23 @@ private theorem inv_set_openIssue {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTSt
     (hreq : s.issueReqs[rid]? = some e₀) (hopen : ∀ nid?, e₀.phase ≠ .finalized nid?) :
     ({ s with issueReqs := s.issueReqs.set rid e₁ } : ACTState n).Inv maxCredit :=
   ⟨h.conserves, h.bounded, h.nodupIds,
-    fun r hr => finalized_preserved_of_set hreq hopen (h.issuedFinalized r hr), h.changeNotPending⟩
+    fun r hr =>
+      let ⟨e, nid?, he, hph⟩ := h.issuedFinalized r hr
+      let ⟨e', he', nid'?, hph'⟩ := entry_prop_preserved_of_set
+        (P := fun e : ACTIssueEntry n => ∃ nid?, e.phase = .finalized nid?)
+        hreq (fun ⟨nid?, hc⟩ => hopen nid? hc) ⟨e, he, nid?, hph⟩
+      ⟨e', nid'?, he', hph'⟩,
+    h.changeNotPending⟩
 
 private theorem inv_set_pendingSpend {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTState n}
     (h : s.Inv maxCredit) {sid : ℕ} {e₀ e₁ : ACTSpendEntry n}
     (hreq : s.spendReqs[sid]? = some e₀) (hpend : ∃ nid c d, e₀.phase = .pending nid c d) :
     ({ s with spendReqs := s.spendReqs.set sid e₁ } : ACTState n).Inv maxCredit :=
   ⟨h.conserves, h.bounded, h.nodupIds, h.issuedFinalized,
-    fun sid' hsid' => notPending_preserved_of_set hreq hpend (h.changeNotPending sid' hsid')⟩
-
-private theorem not_mem_of_pending {n : ℕ} {l : List (ACTSpendEntry n)} {sid : ℕ}
-    {e₀ : ACTSpendEntry n} {m : ℕ} {ids : List ℕ}
-    (hget : l[sid]? = some e₀) (hpend : ∃ nid c d, e₀.phase = .pending nid c d)
-    (hinv : m ∈ ids → ∃ e, l[sid]? = some e ∧ ∀ nid c d, e.phase ≠ .pending nid c d) :
-    m ∉ ids := fun hm => by
-  obtain ⟨e', he', hne⟩ := hinv hm
-  obtain ⟨nid, c, d, hp⟩ := hpend
-  exact hne nid c d
-    ((congrArg ACTSpendEntry.phase (Option.some.inj (he'.symm.trans hget))).trans hp)
+    fun sid' hsid' =>
+      let ⟨nid, c, d, hp⟩ := hpend
+      entry_prop_preserved_of_set hreq (fun hnp => hnp nid c d hp)
+        (h.changeNotPending sid' hsid')⟩
 
 /-- Every party-port activation preserves `ACTState.Inv`, including atomic note replacement and
 conflicting-spend resolution on issuer `spendRefund`. -/
@@ -941,7 +918,7 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
     have hlt := (List.getElem?_eq_some_iff.mp he).1
     simp only [ACTNote.canSpend, decide_eq_true_eq] at hcan
     refine ⟨?_, ?_, List.map_set ▸ h.nodupIds.set
-        (not_mem_of_pending he ⟨nid, ctx, d, rfl⟩ (h.changeNotPending sid)),
+        (not_mem_of_entry_not he (fun hnp => hnp nid ctx d rfl) (h.changeNotPending sid)),
       fun r' hr' => (List.mem_or_eq_of_mem_set (List.map_set ▸ hr')).elim
         (h.issuedFinalized r')
         (fun heq => absurd (show 2 * r' = 2 * sid + 1 from heq) (by omega)), ?_⟩
@@ -959,8 +936,8 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
       · exact ⟨hcan.2.2.2.2, hr⟩
     · intro sid' hsid'
       rcases List.mem_or_eq_of_mem_set (List.map_set ▸ hsid') with hold | heq
-      · obtain ⟨e', he', hnp'⟩ :=
-          notPending_preserved_of_set he ⟨nid, ctx, d, rfl⟩ (h.changeNotPending sid' hold)
+      · obtain ⟨e', he', hnp'⟩ := entry_prop_preserved_of_set he
+          (fun hnp => hnp nid ctx d rfl) (h.changeNotPending sid' hold)
         exact ⟨e', notPending_resolveConflictingSpends _ nid sid' he' hnp', hnp'⟩
       · obtain rfl : sid' = sid := Nat.mul_left_cancel two_pos (Nat.add_right_cancel heq)
         have hself : (s.spendReqs.set sid' ⟨.decided (some r) ctx d, cl⟩)[sid']? =
@@ -977,14 +954,14 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
         ⟨e, getElem?_append_of_eq_some he, hnp⟩⟩
 
 /-- Marking a note at index `idx` delivered preserves `notes.map ACTNote.id`. -/
-theorem map_id_set_delivered {n : ℕ} {notes : List (ACTNote n)} {idx : ℕ} {chg : ACTNote n}
+theorem ACTNote.map_id_set_delivered {n : ℕ} {notes : List (ACTNote n)} {idx : ℕ} {chg : ACTNote n}
     (hget : notes[idx]? = some chg) :
     (notes.set idx { chg with delivered := true }).map ACTNote.id = notes.map ACTNote.id := by
-  refine List.ext_getElem? fun k => ?_
-  simp only [List.getElem?_map]
-  rcases eq_or_ne k idx with rfl | hne
-  · rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 hget).1, hget]; rfl
-  · rw [List.getElem?_set_ne (Ne.symm hne)]
+  obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hget
+  have hlen : idx < (notes.map ACTNote.id).length := by simpa only [List.length_map] using hlt
+  have hself := List.set_getElem_self hlen
+  rw [List.getElem_map] at hself
+  simpa only [List.map_set] using hself
 
 /-- Every backdoor activation preserves `ACTState.Inv` (exact conservation, separate `(V4)` note
 range bounds, handle uniqueness, and non-pending change-note tracking). -/
@@ -999,8 +976,12 @@ theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTStat
   · exact hs.symm ▸ h
   · rw [hs]
     have hlt := (List.getElem?_eq_some_iff.mp he).1
-    refine ⟨?_, ?_, List.nodup_cons.2 ⟨not_mem_of_not_finalized he (fun _ hc => nomatch hc)
-        (h.issuedFinalized reqId), h.nodupIds⟩, ?_, fun sid hsid =>
+    refine ⟨?_, ?_, List.nodup_cons.2 ⟨not_mem_of_entry_not
+        (P := fun e : ACTIssueEntry n => ∃ nid?, e.phase = .finalized nid?) he
+        (fun ⟨_, hc⟩ => nomatch hc) (fun hm =>
+          let ⟨e, nid?, h1, h2⟩ := h.issuedFinalized reqId hm
+          ⟨e, h1, nid?, h2⟩),
+        h.nodupIds⟩, ?_, fun sid hsid =>
         (List.mem_cons.1 (by simpa only [List.map_cons] using hsid)).elim
           (fun heq => absurd heq (by omega)) (h.changeNotPending sid)⟩
     · have hcon := h.conserves
@@ -1015,11 +996,15 @@ theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTStat
       rcases List.mem_cons.1 (List.map_cons ▸ hr) with heq | hold
       · obtain rfl : r = reqId := Nat.mul_left_cancel two_pos heq
         exact ⟨_, some (2 * r), by rw [List.getElem?_set_self hlt], rfl⟩
-      · exact finalized_preserved_of_set he (fun _ hc => nomatch hc) (h.issuedFinalized r hold)
+      · obtain ⟨e, nid?, h1, h2⟩ := h.issuedFinalized r hold
+        obtain ⟨e', h1', nid'?, h2'⟩ := entry_prop_preserved_of_set
+          (P := fun e : ACTIssueEntry n => ∃ nid?, e.phase = .finalized nid?) he
+          (fun ⟨_, hc⟩ => nomatch hc) ⟨e, h1, nid?, h2⟩
+        exact ⟨e', nid'?, h1', h2'⟩
   · exact hs.symm ▸ inv_set_openIssue h he (fun _ hc => nomatch hc)
   · rw [hs]
     obtain ⟨hget, _, _⟩ := findUndeliveredACTNoteIdx_eq_some_spec hf
-    have hmapId := map_id_set_delivered hget
+    have hmapId := ACTNote.map_id_set_delivered hget
     have hlt := (List.getElem?_eq_some_iff.mp he).1
     refine ⟨?_, ?_, hmapId ▸ h.nodupIds, hmapId ▸ h.issuedFinalized, fun sid' hsid' => ?_⟩
     · have hsum := sum_map_set ACTNote.balance s.notes (new := { chg with delivered := true }) hget
@@ -1075,7 +1060,7 @@ theorem ACTState.Inv.spendRefund_consumes_note {n : ℕ} {maxCredit ctxBound : �
         ACTNote.id := by
     rw [hsEq, List.map_set]
     exact not_mem_set_of_nodup h.nodupIds hgetMap fun heq =>
-      not_mem_of_pending hreq ⟨noteId, ctx, debit, rfl⟩ (h.changeNotPending sid)
+      not_mem_of_entry_not hreq (fun hnp => hnp noteId ctx debit rfl) (h.changeNotPending sid)
         ((show 2 * sid + 1 = noteId from heq) ▸ List.mem_of_getElem? hgetMap)
   refine ⟨hnotMem, fun i c => ?_, fun e he c d hph => ?_, by rw [hsEq]⟩
   · cases hf : findACTNoteIdx

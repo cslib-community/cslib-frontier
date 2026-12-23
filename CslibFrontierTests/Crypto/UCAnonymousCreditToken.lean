@@ -553,9 +553,9 @@ private theorem fnizk_concurrent_verify_interleaved_and_unread_persistence :
   have hlv3 := NIZKState.settled_partyVerify_onBackdoor eqRel b b hlv2 (.deliverVerify 0 none)
   exact ⟨rfl, rfl, rfl, rfl, hv3, hlv3, rfl, rfl, rfl, rfl⟩
 
-/-- Negative witness against cross-party handle covert channels: party `1`'s handle counter is
-invariant to an intervening `.verify [] []` (or `.prove`) by party `0`, and party `1` cannot read
-party `2`'s delivered proof through any local handle. -/
+/-- Negative witness against cross-party handle covert channels: party `1`'s verify handle counter
+is invariant to an intervening `.verify [] []` by party `0`, and party `1` cannot read party `2`'s
+delivered proof via `pollProof 0`. -/
 private example :
     let b := fun κ => κ + 4
     let s0 : NIZKState 2 := { secParam := 2 }

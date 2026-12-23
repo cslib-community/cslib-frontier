@@ -58,7 +58,7 @@ word-port UC model for the local, non-executing platform quote-signing functiona
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and computational
   closeness.
-* Background context: R. Pass, E. Shi, and F. Tramer, *Formal Abstractions for Attested Execution
+* Background context: R. Pass, E. Shi, and F. Tramèr, *Formal Abstractions for Attested Execution
   Secure Processors*, EUROCRYPT 2017.
 -/
 

@@ -472,16 +472,6 @@ private theorem doubleSpendSidOk_of_notes {n : ℕ} {noteId : ℕ} {c : Fin (n +
   · exact hSid
   · exact ⟨hSid.1, fun hm => hSid.2 (hnotes hm)⟩
 
-private theorem resolveConflictingSpends_preserves_notPending {n : ℕ}
-    {reqs : List (ACTSpendEntry n)} {nid k : ℕ}
-    (h : ∃ e, reqs[k]? = some e ∧ ∀ u c d, e.phase ≠ .pending u c d) :
-    ∃ e, (resolveConflictingSpends reqs nid)[k]? = some e ∧ ∀ u c d, e.phase ≠ .pending u c d := by
-  obtain ⟨e, he, hnp⟩ := h
-  cases hph : e.phase with
-  | pending u c d => exact (hnp u c d hph).elim
-  | decided _ _ _ | finalized _ =>
-    exact ⟨e, by simp [resolveConflictingSpends, he, hph], hnp⟩
-
 private theorem doubleSpendTrack_set_pending_nonPending {n : ℕ} {maxCredit : ℕ → ℕ}
     {noteId sid₁ sid nd db : ℕ} {ct : List Bool} {c cl : Fin (n + 1)} {ph : ACTSpendPhase}
     {s : ACTState n} (hInv : ({ s with spendReqs := s.spendReqs.set sid ⟨ph, cl⟩ }).Inv maxCredit)
@@ -544,8 +534,8 @@ private theorem doubleSpendTrack_onInput {n : ℕ} {maxCredit ctxBound : ℕ →
   · exact ⟨hInv.onInput j x, h.symm ▸ fun r hr => set_preserves_fin he (hIssFin r hr) (by simp),
       h.symm ▸ hChgNP, h.symm ▸ hSid⟩
   · refine ⟨hInv.onInput _ _, h.symm ▸ hIssFin, h.symm ▸ fun k hk =>
-      resolveConflictingSpends_preserves_notPending
-        (set_preserves_fin he (hChgNP k hk) fun hnp => hnp nd ct db rfl), h.symm ▸ ?_⟩
+      let ⟨e, hke, hnp⟩ := set_preserves_fin he (hChgNP k hk) fun hnp => hnp nd ct db rfl
+      ⟨e, notPending_resolveConflictingSpends _ nd k hke hnp, hnp⟩, h.symm ▸ ?_⟩
     rcases eq_or_ne sid sid₁ with rfl | hne
     · obtain ⟨rfl, rfl⟩ := by simpa only [he, DoubleSpendSidOk] using hSid
       have hcons := (hInv.spendRefund_consumes_note (ctxBound := ctxBound) he hf hcan hr).1
@@ -599,7 +589,7 @@ private theorem doubleSpendTrack_onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ}
           cases (congrArg ACTIssueEntry.phase (Option.some.inj (he.symm.trans hre))).trans hph) id⟩
   · exact ⟨hInv.onBackdoor q, h.symm ▸ fun r hr => set_preserves_fin he (hIssFin r hr) (by simp),
       h.symm ▸ hChgNP, h.symm ▸ hSid⟩
-  · have hmapId := map_id_set_delivered (findUndeliveredACTNoteIdx_eq_some_spec hf).1
+  · have hmapId := ACTNote.map_id_set_delivered (findUndeliveredACTNoteIdx_eq_some_spec hf).1
     exact doubleSpendTrack_set_finalized (hInv.onBackdoor q) (by rw [h]) (by rw [h])
       (by simpa only [h] using hmapId) hIssFin hChgNP hSid he fun hEq => by
         simpa only [← hEq, he, h, DoubleSpendSidOk, hmapId] using hSid

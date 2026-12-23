@@ -98,9 +98,10 @@ certification functionality is not established here.
 
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
 theorem mentioning `fsyncSig` depends on `SyncSigChain`, `SyncSigChain.isValid`, `SyncSigIn`,
-`SyncSigOut`, `SyncSigBackQ`, `SyncSigBackR`, `SyncSigState`, `honestOutboxChains`,
-`SyncSigState.onInput`, `SyncSigState.onBackdoor`, `SyncSigState.stepRouted`, and `fsyncSig` below,
-together with any realizing theorem's `Profile` and companion completeness guarantee.
+`SyncSigOut`, `SyncSigBackQ`, `SyncSigBackR`, `SyncSigState`, `SyncSigState.canSendChain`,
+`honestOutboxChains`, `SyncSigState.onInput`, `SyncSigState.onBackdoor`,
+`SyncSigState.stepRouted`, and `fsyncSig` below, together with any realizing theorem's `Profile`
+and companion completeness guarantee.
 
 ## Main definitions
 
@@ -119,9 +120,8 @@ together with any realizing theorem's `Profile` and companion completeness guara
   `C.card ≤ t`.
 * `Cslib.Crypto.Protocols.UC.SyncSigChain.sender_signed_of_isValid`: any valid chain with an
   honest sender requires `sender` to have authentically signed `msg`.
-* `Cslib.Crypto.Protocols.UC.SyncSigState.canSendChain_iff`,
-  `Cslib.Crypto.Protocols.UC.SyncSigState.isValid_of_canSendChain`: characterization of honest
-  sender/receipt provenance and derived `SyncSigChain.isValid` preservation.
+* `Cslib.Crypto.Protocols.UC.SyncSigState.isValid_of_canSendChain`: derived `SyncSigChain.isValid`
+  preservation from honest sender/receipt provenance.
 * `Cslib.Crypto.Protocols.UC.fsyncSig_polyBounded`: `fsyncSig` has polynomial call budget `0`.
 
 ## References

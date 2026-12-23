@@ -85,7 +85,7 @@ corruption exposing `keys.sk` remain tracked in #5293 and #8377.
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and emulation.
-* Background context: R. Pass, E. Shi, and F. Tramer, *Formal Abstractions for Attested Execution
+* Background context: R. Pass, E. Shi, and F. Tramèr, *Formal Abstractions for Attested Execution
   Secure Processors*, EUROCRYPT 2017.
 -/
 

@@ -45,7 +45,7 @@ fixed-`(n + 1)`-party, static-corruption, pull-only UC port model** (`#6043`, `#
    `fact_spendOrderSwap_indistinguishableWithin` shows that, from any state `s₀` with no
    pre-existing `.pending` spends targeting `nid₁` or `nid₂` (`hfresh`), the two submission orders
    of any two spend requests are indistinguishable with error `0` under `FactPollSpendOnly` suffixes
-   (`pollPendingSpend`, `spendRefund`, and backdoor `.poll`) via the `SpendSwapRel` state
+   (`pollPendingSpend`, `spendRefund`, and backdoor `.poll`) via a note-swap state
    bisimulation against arbitrary resource predicates `Within`.
 4. **Sharp UC realizability separations (`advantage = 1`, `¬ Game.IndistinguishableWithin`):**
    `advantage_voleACT_vs_fact_immediateIssue_eq_one` and
@@ -895,21 +895,25 @@ private def canAcceptSpendAt {n : ℕ} (maxCredit : ℕ → ℕ) (s : ACTState n
   | some (old, _) => old.canSpend (maxCredit s.secParam) d
   | none => false
 
+private def SpendSwapEntryRel {n : ℕ} (maxCredit : ℕ → ℕ) (nid₁ nid₂ : ℕ)
+    (s₁ s₂ : ACTState n) (e₁ e₂ : Option (ACTSpendEntry n)) : Prop :=
+  match e₁, e₂ with
+  | some (ACTSpendEntry.mk (.pending u₁ c₁ d₁) cl₁),
+    some (ACTSpendEntry.mk (.pending u₂ c₂ d₂) cl₂) =>
+    c₁ = c₂ ∧ d₁ = d₂ ∧ u₂ = Equiv.swap nid₁ nid₂ u₁ ∧
+    canAcceptSpendAt maxCredit s₁ cl₁ u₁ c₁ d₁ = canAcceptSpendAt maxCredit s₂ cl₂ u₂ c₂ d₂
+  | some (ACTSpendEntry.mk (.decided r₁ c₁ d₁) _),
+    some (ACTSpendEntry.mk (.decided r₂ c₂ d₂) _) =>
+    r₁ = r₂ ∧ c₁ = c₂ ∧ d₁ = d₂
+  | some (ACTSpendEntry.mk (.finalized _) _), some (ACTSpendEntry.mk (.finalized _) _) => True
+  | none, none => True
+  | _, _ => False
+
 private def SpendSwapRel {n : ℕ} (maxCredit : ℕ → ℕ) (nid₁ nid₂ : ℕ)
     (s₁ s₂ : ACTState n) : Prop :=
   s₁.secParam = s₂.secParam ∧ s₁.corrupt = s₂.corrupt ∧
   s₁.issueReqs = s₂.issueReqs ∧ s₁.spendReqs.length = s₂.spendReqs.length ∧
-  ∀ k : ℕ, match s₁.spendReqs[k]?, s₂.spendReqs[k]? with
-    | some (ACTSpendEntry.mk (.pending u₁ c₁ d₁) cl₁),
-      some (ACTSpendEntry.mk (.pending u₂ c₂ d₂) cl₂) =>
-      c₁ = c₂ ∧ d₁ = d₂ ∧ u₂ = Equiv.swap nid₁ nid₂ u₁ ∧
-      canAcceptSpendAt maxCredit s₁ cl₁ u₁ c₁ d₁ = canAcceptSpendAt maxCredit s₂ cl₂ u₂ c₂ d₂
-    | some (ACTSpendEntry.mk (.decided r₁ c₁ d₁) _),
-      some (ACTSpendEntry.mk (.decided r₂ c₂ d₂) _) =>
-      r₁ = r₂ ∧ c₁ = c₂ ∧ d₁ = d₂
-    | some (ACTSpendEntry.mk (.finalized _) _), some (ACTSpendEntry.mk (.finalized _) _) => True
-    | none, none => True
-    | _, _ => False
+  ∀ k : ℕ, SpendSwapEntryRel maxCredit nid₁ nid₂ s₁ s₂ s₁.spendReqs[k]? s₂.spendReqs[k]?
 
 private theorem find?_zipIdx_set_of_false {α : Type*} (p : α → Bool) (l : List α)
     {idx m : ℕ} {old new : α} (hget : l[idx]? = some old)
@@ -950,7 +954,7 @@ private theorem spendSwapRel_views_eq {n : ℕ} {maxCredit : ℕ → ℕ} {nid�
     have hk := hR.2.2.2.2 k
     rcases h1 : s₁.spendReqs[k]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;>
       rcases h2 : s₂.spendReqs[k]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;>
-      simp_all [proj]
+      simp_all [proj, SpendSwapEntryRel]
   have hz := congrArg List.zipIdx hmap
   have hov (s : ACTState n) : s.openSpendViews =
       (s.spendReqs.map proj).zipIdx.filterMap fun p =>
@@ -983,6 +987,7 @@ private theorem spendSwapRel_set_nonPending {n : ℕ} {maxCredit : ℕ → ℕ}
   refine ⟨hsec, hcor, hiss, by simp [hlen], fun k => ?_⟩
   rcases eq_or_ne k sid with rfl | hne
   · rw [List.getElem?_set_self hlt, List.getElem?_set_self (hlen ▸ hlt)]
+    dsimp only [SpendSwapEntryRel]
     rcases e₁ with ⟨⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;>
       rcases e₂ with ⟨⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;>
       first | exact hmatch | exact hmatch.elim
@@ -995,33 +1000,16 @@ private theorem spendSwapRel_resolve_at_ne {n : ℕ} (maxCredit : ℕ → ℕ)
     (hg1 : s₁.notes[idx₁]? = some old₁) (hg2 : s₂.notes[idx₂]? = some old₂)
     (hi1 : old₁.id = u₁) (hi2 : old₂.id = Equiv.swap nid₁ nid₂ u₁)
     (hd1 : new₁.delivered = false) (hd2 : new₂.delivered = false)
-    (hk : match e₁, e₂ with
-      | some (ACTSpendEntry.mk (.pending v₁ c₁ d₁) a₁),
-        some (ACTSpendEntry.mk (.pending v₂ c₂ d₂) a₂) =>
-        c₁ = c₂ ∧ d₁ = d₂ ∧ v₂ = Equiv.swap nid₁ nid₂ v₁ ∧
-        canAcceptSpendAt maxCredit s₁ a₁ v₁ c₁ d₁ = canAcceptSpendAt maxCredit s₂ a₂ v₂ c₂ d₂
-      | some (ACTSpendEntry.mk (.decided r₁ c₁ d₁) _),
-        some (ACTSpendEntry.mk (.decided r₂ c₂ d₂) _) => r₁ = r₂ ∧ c₁ = c₂ ∧ d₁ = d₂
-      | some (ACTSpendEntry.mk (.finalized _) _), some (ACTSpendEntry.mk (.finalized _) _) => True
-      | none, none => True
-      | _, _ => False) :
+    (hk : SpendSwapEntryRel maxCredit nid₁ nid₂ s₁ s₂ e₁ e₂) :
     let fn (u : ℕ) (e : ACTSpendEntry n) := match e.phase with
       | .pending nid _ _ => if nid == u then ⟨.finalized none, e.client⟩ else e
       | _ => e
-    match e₁.map (fn u₁), e₂.map (fn (Equiv.swap nid₁ nid₂ u₁)) with
-      | some (ACTSpendEntry.mk (.pending v₁ c₁ d₁) a₁),
-        some (ACTSpendEntry.mk (.pending v₂ c₂ d₂) a₂) =>
-        c₁ = c₂ ∧ d₁ = d₂ ∧ v₂ = Equiv.swap nid₁ nid₂ v₁ ∧
-        canAcceptSpendAt maxCredit { s₁ with notes := s₁.notes.set idx₁ new₁ } a₁ v₁ c₁ d₁ =
-        canAcceptSpendAt maxCredit { s₂ with notes := s₂.notes.set idx₂ new₂ } a₂ v₂ c₂ d₂
-      | some (ACTSpendEntry.mk (.decided r₁ c₁ d₁) _),
-        some (ACTSpendEntry.mk (.decided r₂ c₂ d₂) _) => r₁ = r₂ ∧ c₁ = c₂ ∧ d₁ = d₂
-      | some (ACTSpendEntry.mk (.finalized _) _), some (ACTSpendEntry.mk (.finalized _) _) => True
-      | none, none => True
-      | _, _ => False := by
+    SpendSwapEntryRel maxCredit nid₁ nid₂
+      { s₁ with notes := s₁.notes.set idx₁ new₁ } { s₂ with notes := s₂.notes.set idx₂ new₂ }
+      (e₁.map (fn u₁)) (e₂.map (fn (Equiv.swap nid₁ nid₂ u₁))) := by
   rcases e₁ with _ | ⟨⟨v₁, cv, dv⟩ | ⟨_, _, _⟩ | ⟨_⟩, clv₁⟩ <;>
     rcases e₂ with _ | ⟨⟨v₂, cv', dv'⟩ | ⟨_, _, _⟩ | ⟨_⟩, clv₂⟩ <;>
-    simp only [Option.map_none, Option.map_some] at hk ⊢ <;>
+    simp only [SpendSwapEntryRel, Option.map_none, Option.map_some] at hk ⊢ <;>
     try exact hk
   obtain ⟨rfl, rfl, rfl, hck⟩ := hk
   rw [show (Equiv.swap nid₁ nid₂ v₁ == Equiv.swap nid₁ nid₂ u₁) = (v₁ == u₁) by
@@ -1038,7 +1026,6 @@ private theorem spendSwapRel_acceptSpend {n : ℕ} (maxCredit : ℕ → ℕ)
     {nid₁ nid₂ sid u₁ d : ℕ} {c : List Bool} {cl₁ cl₂ : Fin (n + 1)} {r? : Option ℕ}
     {s₁ s₂ : ACTState n} (hR : SpendSwapRel maxCredit nid₁ nid₂ s₁ s₂)
     (h1 : s₁.spendReqs[sid]? = some ⟨.pending u₁ c d, cl₁⟩)
-    (h2 : s₂.spendReqs[sid]? = some ⟨.pending (Equiv.swap nid₁ nid₂ u₁) c d, cl₂⟩)
     (hcanEq : canAcceptSpendAt maxCredit s₁ cl₁ u₁ c d =
       canAcceptSpendAt maxCredit s₂ cl₂ (Equiv.swap nid₁ nid₂ u₁) c d) :
     SpendSwapRel maxCredit nid₁ nid₂
@@ -1067,7 +1054,8 @@ private theorem spendSwapRel_acceptSpend {n : ℕ} (maxCredit : ℕ → ℕ)
         obtain ⟨hg2, -, hi2, -, -⟩ := findACTNoteIdx_eq_some_spec hf2
         refine ⟨hR.1, hR.2.1, hR.2.2.1, by simp [resolveConflictingSpends, hR.2.2.2.1], fun k => ?_⟩
         rcases eq_or_ne k sid with rfl | hne
-        · rw [resolveConflictingSpends, resolveConflictingSpends, List.getElem?_map,
+        · dsimp only [SpendSwapEntryRel]
+          rw [resolveConflictingSpends, resolveConflictingSpends, List.getElem?_map,
             List.getElem?_map, List.getElem?_set_self hlt₁,
             List.getElem?_set_self (hR.2.2.2.1 ▸ hlt₁)]
           exact ⟨rfl, rfl, rfl⟩
@@ -1085,13 +1073,13 @@ private theorem spendSwapRel_spendRefund {n : ℕ} (maxCredit ctxBound : ℕ →
   have hAt := hR.2.2.2.2 sid
   rcases h1 : s₁.spendReqs[sid]? with _ | ⟨⟨u₁, c₁, d₁⟩ | ⟨_, _, _⟩ | ⟨_⟩, cl₁⟩ <;>
     rcases h2 : s₂.spendReqs[sid]? with _ | ⟨⟨u₂, c₂, d₂⟩ | ⟨_, _, _⟩ | ⟨_⟩, cl₂⟩ <;>
-    simp only [h1, h2] at hAt <;> cases r? <;>
+    simp only [SpendSwapEntryRel, h1, h2] at hAt <;> cases r? <;>
     simp only [factOnInput, ↓reduceIte, h1, h2, hR.1] <;>
     (try split_ifs) <;> try exact hR
   · obtain ⟨rfl, rfl, rfl, hcanEq⟩ := hAt
-    exact spendSwapRel_acceptSpend maxCredit hR h1 h2 hcanEq
+    exact spendSwapRel_acceptSpend maxCredit hR h1 hcanEq
   · obtain ⟨rfl, rfl, rfl, hcanEq⟩ := hAt
-    exact spendSwapRel_acceptSpend maxCredit hR h1 h2 hcanEq
+    exact spendSwapRel_acceptSpend maxCredit hR h1 hcanEq
 
 private theorem fact_spendOrder_prog_eq (maxCredit ctxBound : ℕ → ℕ) {n κ : ℕ}
     (C : Finset (Fin (n + 1))) {nid₁ nid₂ : ℕ} (s₁₂ s₂₁ : ACTState n)
@@ -1241,6 +1229,7 @@ theorem fact_spendOrderSwap_indistinguishableWithin (maxCredit ctxBound : ℕ �
         (fact_spendOrder_prog_eq maxCredit ctxBound C (nid₁ := nid₁) (nid₂ := nid₂) _ _ ?_
           (prog κ z) (honly κ r prog hw))
       refine ⟨rfl, rfl, rfl, by simp, fun k => ?_⟩
+      dsimp only [SpendSwapEntryRel]
       by_cases hlt : k < s₀.spendReqs.length
       · simp only [List.append_assoc, List.getElem?_append_left hlt]
         rcases hk : s₀.spendReqs[k]? with _ | ⟨⟨u, c, d⟩ | ⟨_, _, _⟩ | ⟨_⟩, cl⟩

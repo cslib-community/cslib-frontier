@@ -23,11 +23,11 @@ write-once enclave-tag registry, and monotonic-counter sealed-storage ideal func
 `fplatQuote := fplatQuoteWith true` and its rollback-vulnerable non-monotonic variant
 `fplatQuoteNoCounter := fplatQuoteWith false`.
 
-## Scope and deviations from Pass-Shi-Tramer (EUROCRYPT 2017) `G_att`
+## Scope and deviations from Pass-Shi-Tramèr (EUROCRYPT 2017) `G_att`
 
 This is an original library construction in `cslib-frontier`'s pull-based, static-corruption UC
 execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`), inspired by the remote
-attestation background of Rafael Pass, Elaine Shi, and Florian Tramer (*Formal Abstractions for
+attestation background of Rafael Pass, Elaine Shi, and Florian Tramèr (*Formal Abstractions for
 Attested Execution Secure Processors*, EUROCRYPT 2017) together with monotonic-counter sealed
 storage. It is **not** a formalization of PST17's global attested-execution setup `G_att`, and
 departs from it in three material ways:
@@ -130,7 +130,7 @@ secret-key exposure remain tracked in #5293 and #8377.
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC ideal functionalities.
-* Background context: R. Pass, E. Shi, and F. Tramer, *Formal Abstractions for Attested Execution
+* Background context: R. Pass, E. Shi, and F. Tramèr, *Formal Abstractions for Attested Execution
   Secure Processors*, EUROCRYPT 2017.
 -/
 
