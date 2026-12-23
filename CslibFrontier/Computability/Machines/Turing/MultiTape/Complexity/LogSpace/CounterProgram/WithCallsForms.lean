@@ -39,8 +39,12 @@ rules.
   `Turing.CounterProgram.WithCalls.Triple.search`: the rules of the loops, with an invariant
   indexed by the loop counter.
 * `Turing.CounterProgram.WithCalls.Triple.assign_of_small`,
-  `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`: assignments from an exact start
-  whose registers stay small, so that their width side conditions are bounds on the values.
+  `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.prim_seq_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.load_seq_of_small`,
+  `Turing.CounterProgram.WithCalls.Triple.store_seq_of_small`: assignments, primitives, loads and
+  stores from an exact start whose registers stay small, so that their width side conditions are
+  bounds on the values.
 * `Turing.CounterProgram.WithCalls.Triple.load_seq`,
   `Turing.CounterProgram.WithCalls.Triple.prim_seq`,
   `Turing.CounterProgram.WithCalls.Triple.assign_seq`,
@@ -73,6 +77,10 @@ theorem width_le_of_le {r : List ℕ} {N W : ℕ} (h : ∀ v ∈ r, v ≤ N)
 theorem Small.write {c s : ℕ} {r : List ℕ} {i v : ℕ} (h : Small c s r) (hi : i < c)
     (hv : v < 2 ^ s) : Small c s (CounterProgram.write r i v) :=
   ⟨by rw [length_write]; exact max_le h.1 hi, forall_mem_write h.2 (Nat.two_pow_pos s) hv⟩
+
+/-- Small registers stay small for a larger bound. -/
+theorem Small.mono {c s s' : ℕ} {r : List ℕ} (h : Small c s r) (hs : s ≤ s') : Small c s' r :=
+  ⟨h.1, fun v hv => lt_of_lt_of_le (h.2 v hv) (Nat.pow_le_pow_right (by omega) hs)⟩
 
 /-- Small registers have width at most `c * (2 * s + 1)`. -/
 theorem Small.width_le {c s : ℕ} {r : List ℕ} (h : Small c s r) : width r ≤ c * (2 * s + 1) :=
@@ -136,10 +144,6 @@ register `t` holds the global register while it is changed. -/
 
 end Stmt
 
-private theorem getD_write_of_ne {r : List ℕ} {i j : ℕ} (v : ℕ) (h : j ≠ i) :
-    (write r i v).getD j 0 = r.getD j 0 := by
-  rw [getD_write]; simp [h]
-
 namespace Triple
 
 variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {pre : List ℕ × List ℕ → Prop} {s : Stmt}
@@ -198,7 +202,7 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
   · obtain ⟨g, r, h, -, he⟩ := h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     obtain ⟨-, -, h₁, h₃⟩ := hpre g r h
-    exact ⟨h₁, h₃, by rw [getD_write_of_ne _ haz, getD_write_self]⟩
+    exact ⟨h₁, h₃, by rw [getD_write_ne haz, getD_write_self]⟩
   · rintro ⟨g, r⟩ ⟨⟨hk', ha⟩, hz⟩
     obtain ⟨⟨g₁, r₁⟩, hr₁, hz₁, he, hfit₁, hI₁⟩ := hs k hk _ ⟨hk', hz, ha⟩
     have hr₂ : P.Runs w W G (.assign a e) (g₁, r₁) n (g₁, write r₁ a (acc (k + 1))) := by
@@ -206,8 +210,8 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
         (by rw [he]; exact hfit₁)
       rwa [he] at this
     refine ⟨_, .seq hr₁ hr₂, ?_, hI₁, ?_⟩
-    · rw [getD_write_of_ne _ (Ne.symm haz)]; exact hz₁
-    · rw [getD_write_of_ne _ haz, getD_write_self]
+    · rw [getD_write_ne (Ne.symm haz)]; exact hz₁
+    · rw [getD_write_ne haz, getD_write_self]
 
 /-- **The rule of the saturated count.** If the test `s` keeps the loop register and the count,
 and leaves in register `t` a value that is positive exactly if `T k` holds, the count ends with
@@ -330,6 +334,38 @@ theorem assign_of_small {c s : ℕ} {g r : List ℕ} {Q : List ℕ × List ℕ �
   assign fun _ _ h => by
     cases h
     exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), k (hr.write hi hv)⟩
+
+/-- A primitive from an exact start with bounded local registers, followed by `st`. -/
+theorem prim_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {i q : ℕ} {args : List Expr} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G)
+    (hr : Small c s r) (hi : i < c) (hv : (P.prim q).f (args.map (·.eval r), w) < 2 ^ s)
+    (k : Small c s (write r i ((P.prim q).f (args.map (·.eval r), w))) →
+      P.Triple w W G n (· = (g, write r i ((P.prim q).f (args.map (·.eval r), w)))) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.prim i q args) st) Q :=
+  seq (prim fun _ _ h => by
+    cases h
+    exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), rfl⟩) (k (hr.write hi hv))
+
+/-- A load from an exact start with bounded local registers, followed by `st`. -/
+theorem load_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {i j : ℕ} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G) (hr : Small c s r) (hi : i < c)
+    (hv : g.getD j 0 < 2 ^ s)
+    (k : Small c s (write r i (g.getD j 0)) →
+      P.Triple w W G n (· = (g, write r i (g.getD j 0))) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.load i j) st) Q :=
+  seq (load fun _ _ h => by
+    cases h
+    exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), rfl⟩) (k (hr.write hi hv))
+
+/-- A store from an exact start with bounded local registers, followed by `st`. -/
+theorem store_seq_of_small {c s : ℕ} {st : Stmt} {g r : List ℕ} {Q : List ℕ × List ℕ → Prop}
+    {j : ℕ} {e : Expr} (hW : c * (2 * s + 1) ≤ W) (hg : width g ≤ G)
+    (hg' : width (write g j (e.eval r)) ≤ G) (hr : Small c s r)
+    (k : P.Triple w W G n (· = (write g j (e.eval r), r)) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.store j e) st) Q :=
+  seq (store fun _ _ h => by
+    cases h
+    exact ⟨fits_of_small hW hg hr, fits_of_small hW hg' hr, rfl⟩) k
 
 /-! ### Steps with explicit registers
 

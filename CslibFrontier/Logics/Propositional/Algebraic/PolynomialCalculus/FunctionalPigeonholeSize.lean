@@ -148,6 +148,7 @@ private theorem aeval_edgeSubst_pigeonClause (u : Fin m) :
       by_cases h : G u j = true
       · simp [Clause.toBoolPoly_cons, ih, Literal.truthPoly, edgeSubst, h]
       · simp [Clause.toBoolPoly_cons, ih, Literal.truthPoly, edgeSubst, h]
+  rw [graphPigeonClause_eq]
   exact key (List.finRange n)
 
 /-- Under the substitution, every input of `FPHP^m_n` is `0` or an input of `FPHP(G)`. -/
@@ -288,9 +289,9 @@ private theorem toPCRPoly_graphPigeonClause (u : Fin m) :
           exact hL.1 ha
         simp only [List.filterMap_cons, h, ↓reduceDIte, List.map_cons, List.prod_cons]
         rw [Clause.toPCRPoly_cons_of_not_mem hnot, ih hL.2]
-        simp [edgeSubstTwin, h, Std.Sat.Literal.negate]
+        simp [edgeSubstTwin, h, Std.Internal.Sat.Literal.negate]
       · simp [h, ih hL.2, edgeSubstTwin]
-  rw [Fin.prod_univ_def]
+  rw [Fin.prod_univ_def, graphPigeonClause_eq]
   exact key _ (List.nodup_finRange n)
 
 /-- Under the twin substitution, every input of `FPHP^m_n` is `0` or an input of `FPHP(G)`. -/
