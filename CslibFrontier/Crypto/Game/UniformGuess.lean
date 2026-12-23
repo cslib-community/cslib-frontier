@@ -25,7 +25,8 @@ separated from the adversary's view.
   `(Fintype.card α)⁻¹` of guessing a uniform secret from an independent view.
 * `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype`,
   `Cslib.Crypto.Game.succProbability_bind_uniform_le_inv_add`: express `succProbability` of a
-  uniform `Fintype` mixture as an average and split out the `0` term at cost `(Fintype.card α)⁻¹`.
+  uniform `Fintype` mixture as an average and split out an exceptional point `a₀` at cost
+  `(Fintype.card α)⁻¹`.
 * `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist`,
   `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq`: exact distinguishing advantage
   between a single-draw equality test and an independent two-draw equality test on `α`.
@@ -117,17 +118,16 @@ theorem succProbability_bind_uniformOfFintype {α : Type*} [Fintype α] [Nonempt
     simp only [PMF.uniformOfFintype_apply, succProbability,
       ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
 
-/-- Split a uniform `Fintype` game-success expectation into the `0` term (`≤ card⁻¹`) plus a
-pointwise `ℝ≥0` bound on the nonzero elements. -/
-theorem succProbability_bind_uniform_le_inv_add {α : Type*} [Fintype α] [Zero α]
+/-- Split a uniform `Fintype` game-success expectation into an exceptional point `a₀`
+(contributing at most `(Fintype.card α)⁻¹`) plus a pointwise `ℝ≥0` bound on all other elements. -/
+theorem succProbability_bind_uniform_le_inv_add {α : Type*} [Fintype α] [Nonempty α] (a₀ : α)
     (g : α → Game) (bound : α → ℝ≥0)
-    (hrest : ∀ b : α, b ≠ 0 → succProbability (g b) ≤ bound b) :
+    (hrest : ∀ b : α, b ≠ a₀ → succProbability (g b) ≤ bound b) :
     succProbability ((PMF.uniformOfFintype α).bind g) ≤
       (Fintype.card α : ℝ≥0)⁻¹ + (Fintype.card α : ℝ≥0)⁻¹ * ∑ b : α, bound b := by
   classical
-  have : Nonempty α := ⟨0⟩
   rw [succProbability_bind_uniformOfFintype, ← mul_one_add,
-    ← Finset.sum_erase_add _ _ (Finset.mem_univ 0)]
+    ← Finset.sum_erase_add _ _ (Finset.mem_univ a₀)]
   refine mul_le_mul_of_nonneg_left ?_ zero_le
   rw [add_comm]
   exact add_le_add (succProbability_le_one _)
