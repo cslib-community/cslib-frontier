@@ -25,26 +25,16 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.Shorten
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
-import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option -- shake: keep
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair -- shake: keep
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.Lattice.BasisExtract
-import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Foundations.Probability.Gaussian.DistanceAndSubspace
 import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
@@ -59,8 +49,8 @@ import Mathlib.Data.List.GetD
 # Strict-PPT `SIVP` and `GIVP` from `DGS` (Finite-Parameter Step toward `#1213`)
 
 This module defines the irrational-free structured multi-tape Turing-machine input `DGSInput` for
-discrete Gaussian sampling (`DGS`) on full-rank integer lattices `intLattice B` and provides a
-finite-parameter strict probabilistic polynomial-time (`IsPPTOn`) intermediate step toward
+discrete Gaussian sampling (`DGS`) on full-rank integer lattices `intLattice B` and provides an
+independent finite-parameter strict probabilistic polynomial-time (`IsPPTOn`) formulation toward
 `ROADMAP.md` line 45 / `#1213` (not a registered asymptotic cited endpoint): extracting `GIVP` and
 `SIVP` solutions from an approximate `DGS` sampler `S : DGSInput → ProbComp (List ℤ)`.
 
@@ -127,13 +117,15 @@ finite-parameter strict probabilistic polynomial-time (`IsPPTOn`) intermediate s
 
 ## Main results
 
-* `Cslib.Crypto.isPPTOn_basisOfDGS`: unconditional strict-PPT certificate for `basisOfDGS`.
+* `Cslib.Crypto.isPPTOn_basisOfDGS`: strict-PPT certificate for `basisOfDGS` given a strict-PPT
+  `DGS` sampler `S` and polytime unary block-count schedule `m`.
 * `Cslib.Crypto.basisOfDGS_isSolution_givp_prob_ge`: single-width `GIVP` success-probability lower
   bound from a `δ`-approximate `DGS` sampler.
 * `Cslib.Crypto.basisOfDGS_isSolution_sivp_prob_ge`: single-width `SIVP` specialization.
 * `Cslib.Crypto.computableInPolyTime_sivpGridLen`: strict polynomial-time unary certificate for
   `sivpGridLen` from binary `scaleSq`, binary `invEps`, and `basisB`.
-* `Cslib.Crypto.isPPTOn_sivpGridOfDGS`: unconditional strict-PPT certificate for `sivpGridOfDGS`.
+* `Cslib.Crypto.isPPTOn_sivpGridOfDGS`: strict-PPT certificate for `sivpGridOfDGS` given a
+  strict-PPT `DGS` sampler `S` and polytime schedules `loSq`, `gridLen`, and `m`.
 * `Cslib.Crypto.sivpGridOfDGS_isSolution_givp_prob_ge`: unknown-threshold dyadic-grid `GIVP`
   success-probability lower bound (no union-bound loss in `gridLen`, no oracle assumption outside
   `[r*, √2 · r*)`).
@@ -146,11 +138,10 @@ finite-parameter strict probabilistic polynomial-time (`IsPPTOn`) intermediate s
   Measures*][MicciancioRegev2007]: Definition 2.1 (half-`L¹` statistical distance, pp. 5–6),
   Definition 2.6 (`GIVP^φ_γ`, §2, p. 7), Definition 3.1 (smoothing parameter, p. 10), and Lemma 3.3
   (`η_ε(Λ) ≤ √(ln(2 n (1 + 1 / ε)) / π) · λ_n(Λ)`, pp. 11–12), per `manual/sources.md`.
-* [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009]: cited as general background on the `SIVP` / `GIVP` to `DGS` reduction
-  (internal section/lemma locators for `DGS` and basis extraction were not separately re-inspected
-  against the primary PDF here; see the docstrings of `DistanceAndSubspace.lean`,
-  `CenteredTail.lean`, and `BasisExtract.lean`).
+* The single-width extraction and dyadic squared-width grid search (`basisOfDGS`, `sivpGridLen`,
+  `sivpGridOfDGS`) are presented as an independent finite-parameter formulation on full-rank
+  integer lattices building on the cited Micciancio–Regev definitions/Lemma 3.3 and existing
+  library modules (`BasisExtract.lean`, `DistanceAndSubspace.lean`, `CenteredTail.lean`).
 -/
 
 namespace Cslib.Crypto
@@ -221,7 +212,7 @@ noncomputable def basisOfDGS (S : DGSInput → ProbComp (List ℤ)) (m : ℕ)
   Lattice.extractBasisTable inp.basisB.numRows <$>
     OracleComp.replicate (m * inp.basisB.numRows) (S inp)
 
-/-- Unconditional strict-PPT certificate for `basisOfDGS` from any strict-PPT `DGS` sampler `S` and
+/-- Strict-PPT certificate for `basisOfDGS` from any strict-PPT `DGS` sampler `S` and
 polytime unary block-count schedule `m`. -/
 theorem isPPTOn_basisOfDGS {S : DGSInput → ProbComp (List ℤ)}
     (hS : IsPPTOn DGSInput.enc (encList encIntBin) S)
@@ -381,19 +372,12 @@ theorem basisOfDGS_isSolution_givp_prob_ge
   rw [← PMF.toOuterMeasure_map_apply] at hcompl
   linarith
 
-private theorem intLattice_ne_bot {n : ℕ} (hn : 0 < n)
-    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
-    intLattice B ≠ ⊥ :=
-  (Submodule.ne_bot_iff _).mpr
-    ⟨intCol B ⟨0, hn⟩, Submodule.subset_span ⟨⟨0, hn⟩, rfl⟩, fun h0 =>
-      hB (Matrix.det_eq_zero_of_column_eq_zero ⟨0, hn⟩ fun i =>
-        Int.cast_eq_zero.mp (congrArg (fun x : EuclideanSpace ℝ (Fin n) => x i) h0))⟩
-
 private theorem one_le_successiveMinimum_intLattice {n : ℕ} (hn : 0 < n)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
     1 ≤ ZLattice.successiveMinimum (intLattice B) n := by
   have _ : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  have hLne : intLattice B ≠ ⊥ := intLattice_ne_bot hn B hB
+  have _ : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  have hLne : intLattice B ≠ ⊥ := ZLattice.ne_bot (intLattice B)
   have hmin : 1 ≤ ZLattice.minimum (intLattice B) := by
     refine (ZLattice.le_minimum_iff hLne).mpr fun v hv hv0 => ?_
     obtain ⟨k, rfl⟩ := (mem_intLattice_iff B v).mp hv
@@ -475,20 +459,13 @@ private def isMemIntLatticeTable (basisB : IntTable) (v : List ℤ) : Bool :=
   (ratSolve ⟨basisB.map (Int.cast : ℤ → ℚ), v.map Int.cast⟩).solution.elim false fun x =>
     decide (x.length = basisB.numCols) && x.all fun q => decide (q.den = 1)
 
-/-- Column `j` of a row-major `IntTable` (mirrors the unexposed `MR07.intTableCol`). -/
-private def tableCol (T : IntTable) (j : ℕ) : List ℤ :=
-  (List.range T.numRows).map fun i => T.entry i j
-
 /-- Exact check that `cand` is a well-formed `n × n` `IntTable` (with `n = basisB.numRows`) whose
 columns are linearly independent (`det ≠ 0`) and each lie in `intLattice basisB`. -/
 private def isValidBasisCandidate (basisB cand : IntTable) : Bool :=
   let n := basisB.numRows
-  decide (cand.numRows = n) &&
-  decide (cand.numCols = n) &&
-  decide (cand.rows.length = n) &&
-  (cand.rows.all fun row => decide (row.length = n)) &&
+  intTableIsSquareWF n cand &&
   !decide (Cslib.Circuits.Rational.detRows cand.rows = 0) &&
-  (List.range n).all fun j => isMemIntLatticeTable basisB (tableCol cand j)
+  (List.range n).all fun j => isMemIntLatticeTable basisB (intTableCol cand j)
 
 /-- Deterministic selection of the verified candidate in `cands` with minimum
 `intTableMaxColSqNorm`, initialized with `basisB`. -/
@@ -590,11 +567,13 @@ private theorem intTableColSqNorm_ofMatrix_cast {n : ℕ} (U : Matrix (Fin n) (F
   ext i
   exact congrArg (Int.cast : ℤ → ℝ) (RowTable.entry_ofMatrix_of_lt U i.isLt j.isLt)
 
-private theorem intCol_eq_toVecℤ_ofList_tableCol {n : ℕ} (U : Matrix (Fin n) (Fin n) ℤ)
+private theorem intCol_eq_toVecℤ_ofList_intTableCol {n : ℕ} (U : Matrix (Fin n) (Fin n) ℤ)
     (j : Fin n) :
-    intCol U j = toVecℤ (ofList n (tableCol (RowTable.ofMatrix U) j.val)) := by
+    intCol U j = toVecℤ (ofList n (intTableCol (RowTable.ofMatrix U) j.val)) := by
   ext i
-  simp [intCol, tableCol, i.isLt, j.isLt, RowTable.entry_ofMatrix_of_lt]
+  simp only [intCol, WithLp.ofLp_toLp, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [intTableCol_getD (RowTable.ofMatrix U) j.val (by simp),
+    RowTable.entry_ofMatrix_of_lt U i.isLt j.isLt]
 
 private theorem isValidBasisCandidate_of_ofMatrix {n : ℕ} {B U : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (hU : U.det ≠ 0) (hmem : ∀ j : Fin n, intCol U j ∈ intLattice B) :
@@ -604,12 +583,11 @@ private theorem isValidBasisCandidate_of_ofMatrix {n : ℕ} {B U : Matrix (Fin n
     Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry U hwf.1 fun i j =>
       RowTable.entry_ofMatrix_of_lt U i.isLt j.isLt
   unfold isValidBasisCandidate
-  simp only [RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix, hwf.1, decide_true,
-    Bool.true_and, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
-    decide_eq_false_iff_not, List.mem_range, hdet, hU, not_false_eq_true, and_true]
-  exact ⟨fun row hrow => decide_eq_true (hwf.2 row hrow), fun j hj =>
-    (isMemIntLatticeTable_iff hB).mpr <| by
-      simpa only [← intCol_eq_toVecℤ_ofList_tableCol U ⟨j, hj⟩] using hmem ⟨j, hj⟩⟩
+  simp only [RowTable.numRows_ofMatrix, Bool.and_eq_true, intTableIsSquareWF_eq_true_iff,
+    RowTable.numCols_ofMatrix, hwf, and_self, true_and, Bool.not_eq_true',
+    decide_eq_false_iff_not, hdet, hU, not_false_eq_true, List.all_eq_true, List.mem_range]
+  exact fun j hj => (isMemIntLatticeTable_iff hB).mpr <| by
+    simpa only [← intCol_eq_toVecℤ_ofList_intTableCol U ⟨j, hj⟩] using hmem ⟨j, hj⟩
 
 private theorem of_isValidBasisCandidate {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) {cand : IntTable}
@@ -617,22 +595,16 @@ private theorem of_isValidBasisCandidate {n : ℕ} {B : Matrix (Fin n) (Fin n) �
     ∃ U : Matrix (Fin n) (Fin n) ℤ,
       cand = RowTable.ofMatrix U ∧ U.det ≠ 0 ∧ ∀ j : Fin n, intCol U j ∈ intLattice B := by
   unfold isValidBasisCandidate at hval
-  simp only [RowTable.numRows_ofMatrix, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
-    decide_eq_false_iff_not, List.mem_range] at hval
-  obtain ⟨⟨⟨⟨⟨hr0, hc0⟩, hrl0⟩, hcl0⟩, hdet⟩, hmem⟩ := hval
-  have hr : cand.numRows = n := of_decide_eq_true hr0
-  have hc : cand.numCols = n := of_decide_eq_true hc0
-  have hrl : cand.rows.length = n := of_decide_eq_true hrl0
-  have hcl : ∀ r ∈ cand.rows, r.length = n := fun r h => of_decide_eq_true (hcl0 r h)
+  simp only [RowTable.numRows_ofMatrix, Bool.and_eq_true, intTableIsSquareWF_eq_true_iff,
+    Bool.not_eq_true', decide_eq_false_iff_not, List.all_eq_true, List.mem_range] at hval
+  obtain ⟨⟨⟨hr, hc, hwf⟩, hdet⟩, hmem⟩ := hval
   let U : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j : Fin n => cand.entry i.val j.val
-  have heq : cand = RowTable.ofMatrix U :=
-    intTable_eq_ofMatrix_of_wellFormed cand hr hc
-      ⟨hrl.trans hr.symm, fun r h => (hcl r h).trans hc.symm⟩
+  have heq : cand = RowTable.ofMatrix U := intTable_eq_ofMatrix_of_wellFormed cand hr hc hwf
   have hUdet : U.det ≠ 0 := by
-    have h := Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry U hrl fun i j => rfl
+    have h := Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry U (hwf.1.trans hr) fun _ _ => rfl
     exact h ▸ hdet
   refine ⟨U, heq, hUdet, fun j => ?_⟩
-  rw [intCol_eq_toVecℤ_ofList_tableCol U j, ← heq]
+  rw [intCol_eq_toVecℤ_ofList_intTableCol U j, ← heq]
   exact (isMemIntLatticeTable_iff hB).mp (hmem j.val j.isLt)
 
 private theorem pickBestBasis_spec_step {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
@@ -764,8 +736,10 @@ private theorem computableInPolyTime_isMemIntLatticeTable :
 private theorem computableInPolyTime_isValidBasisCandidate :
     ComputableInPolyTime (fun p : IntTable × IntTable => isValidBasisCandidate p.1 p.2)
       (encProd IntTable.enc IntTable.enc) encBool := by
+  have _ := computableInPolyTime_intTableIsSquareWF
+  have _ := computableInPolyTime_intTableCol
   have _ := Cslib.Circuits.Rational.detRows_polytime
-  polytime [isValidBasisCandidate, tableCol]
+  polytime [isValidBasisCandidate]
 
 private theorem computableInPolyTime_pickBestBasis :
     ComputableInPolyTime (fun p : IntTable × List IntTable => pickBestBasis p.1 p.2)
@@ -802,9 +776,9 @@ end
 
 public section
 
-/-- Finite-parameter step toward `#1213`: unconditional strict-PPT certificate for `sivpGridOfDGS`
-from any strict-PPT `DGS` sampler `S`, binary rational starting width `loSq`, unary grid length
-`gridLen`, and unary block count `m`. -/
+/-- Finite-parameter step toward `#1213`: strict-PPT certificate for `sivpGridOfDGS` from any
+strict-PPT `DGS` sampler `S`, binary rational starting width `loSq`, unary grid length `gridLen`,
+and unary block count `m`. -/
 theorem isPPTOn_sivpGridOfDGS {S : DGSInput → ProbComp (List ℤ)}
     (hS : IsPPTOn DGSInput.enc (encList encIntBin) S)
     {loSq : GIVPInput → ℚ} (hlo : ComputableInPolyTime loSq GIVPInput.enc encRat)
@@ -1133,7 +1107,7 @@ private noncomputable def witnessSamplerZ2 (inp : DGSInput) : ProbComp (List ℤ
   let t := Nat.clog 2 (100 + 1) + 2
   let prec := Nat.clog 2 (100 * (8 * t + 24) + 1) + 4
   let maxTrials := 16 * (2 * t + 6) * t
-  (fun p => (List.range inp.basisB.numRows).map fun i => p.2.getD i 0) <$>
+  Prod.snd <$>
     sampleGridGaussian
       ⟨inp.basisB.numRows, 1, inp.basisB, inp.widthSq,
         List.replicate inp.basisB.numRows 0, t, prec, maxTrials⟩
@@ -1152,7 +1126,7 @@ private theorem isPPTOn_witnessSamplerZ2 :
     GridSampleInput.enc_mk_polyTime hn (const 1) hB
       (DGSInput.enc_widthSq_polyTime (id' (encIn := DGSInput.enc)))
       (ComputableInPolyTime.replicate hn (const 0)) (const _) (const _) (const _)
-  exact (isPPTOn_sampleGridGaussian.preprocess hprep).map_with (by polytime)
+  exact (isPPTOn_sampleGridGaussian.preprocess hprep).map (snd _ _)
 
 private theorem gridLattice_two_one_eq_intLattice_one :
     gridLattice 2 1 = intLattice (1 : Matrix (Fin 2) (Fin 2) ℤ) := by
@@ -1160,46 +1134,31 @@ private theorem gridLattice_two_one_eq_intLattice_one :
   simp only [mem_gridLattice_iff, mem_intLattice_iff, Nat.cast_one, inv_one, one_smul,
     Matrix.one_mulVec]
 
-private def takeSndCoords (n : ℕ) (p : List ℤ × List ℤ) : List ℤ :=
-  (List.range n).map fun i => p.2.getD i 0
-
 private theorem map_snd_idealGridSample_one_two {s : ℝ} (hs : 0 < s)
     (hB : (1 : Matrix (Fin 2) (Fin 2) ℤ).det ≠ 0) :
-    (idealGridSample (1 : Matrix (Fin 2) (Fin 2) ℤ) hB 1 one_pos s hs 0).map
-        (takeSndCoords 2 ∘ gridPairToLists) =
+    ((idealGridSample (1 : Matrix (Fin 2) (Fin 2) ℤ) hB 1 one_pos s hs 0).map
+        gridPairToLists).map Prod.snd =
       (ZLattice.discreteGaussian (intLattice (1 : Matrix (Fin 2) (Fin 2) ℤ)) s hs 0).map
         intLatticeCoords := by
   let B : Matrix (Fin 2) (Fin 2) ℤ := 1
-  rw [idealGridSample_eq_map B hB 1 one_pos s hs 0 (gridSplit B hB 1 one_pos)
-    (gridSplit_fst_toVec B hB 1 one_pos) (gridSplit_snd_val B hB 1 one_pos), PMF.map_comp]
+  rw [map_gridPairToLists_idealGridSample_eq B hB 1 one_pos s hs 0, PMF.map_comp]
   have hB1 : B = 1 := rfl
   let e : gridLattice 2 1 ≃ intLattice B :=
     Equiv.subtypeEquivRight fun x => by
       rw [hB1, gridLattice_two_one_eq_intLattice_one]
   have hsplit : ∀ r : gridLattice 2 1,
-      takeSndCoords 2 (gridPairToLists (gridSplit B hB 1 one_pos r)) =
-        intLatticeCoords (e r) := fun r => by
+      (gridPairToLists (gridSplit B hB 1 one_pos r)).2 = intLatticeCoords (e r) := fun r => by
     have hrmem : r.val ∈ intLattice B := (e r).property
-    set gs := gridSplit B hB 1 one_pos r
-    have hmod : gs.1.toVec = 0 := by
-      rw [show gs.1.toVec = (gridSplit B hB 1 one_pos r).1.toVec from rfl, gridSplit_fst_toVec]
+    have hmod : (gridSplit B hB 1 one_pos r).1.toVec = 0 := by
+      rw [gridSplit_fst_toVec]
       simpa only [zero_add, modParallelepiped_zero] using
         modParallelepiped_add_mem hB (x := 0) (Submodule.neg_mem _ hrmem)
-    have hy : (gs.2 : EuclideanSpace ℝ (Fin 2)) = r.val := by
-      rw [show gs.2 = (gridSplit B hB 1 one_pos r).2 from rfl, gridSplit_snd_val, hmod, add_zero]
-    refine List.ext_getElem (by simp [takeSndCoords, intLatticeCoords]) fun i hi _ => ?_
-    have hi2 : i < 2 := by simpa [takeSndCoords] using hi
-    have hget := gridPairToLists_snd_getD gs ⟨i, hi2⟩
-    rw [hy] at hget
-    obtain ⟨k, hk⟩ := (mem_intLattice_iff B r.val).mp hrmem
-    have hri : r.val ⟨i, hi2⟩ = ((B *ᵥ k) ⟨i, hi2⟩ : ℝ) :=
-      congrArg (fun x : EuclideanSpace ℝ (Fin 2) => x ⟨i, hi2⟩) hk
-    have hint : (gridPairToLists gs).2.getD i 0 = (B *ᵥ k) ⟨i, hi2⟩ :=
-      Int.cast_injective (hget.trans hri)
-    simp only [takeSndCoords, intLatticeCoords, List.getElem_map, List.getElem_range,
-      List.getElem_ofFn, hint, e, Equiv.subtypeEquivRight_apply_coe, hri, Int.floor_intCast]
+    have hy : ((gridSplit B hB 1 one_pos r).2 : EuclideanSpace ℝ (Fin 2)) = r.val := by
+      rw [gridSplit_snd_val, hmod, add_zero]
+    rw [gridPairToLists_snd, intLatticeCoords, hy]
+    rfl
   ext l
-  rw [show (takeSndCoords 2 ∘ gridPairToLists) ∘ gridSplit B hB 1 one_pos =
+  rw [show (Prod.snd ∘ gridPairToLists ∘ gridSplit B hB 1 one_pos) =
     intLatticeCoords ∘ e from funext hsplit]
   simp only [PMF.map_apply, Function.comp_apply]
   rw [← e.tsum_eq]
@@ -1243,8 +1202,8 @@ private theorem witnessSamplerZ2_closeTo (κ : ℕ) {w : ℚ} (hw : 8 ≤ Real.s
     rw [Nat.cast_one, one_mul]
     exact (ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 9).trans
       ((Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩).trans hw)
-  have hgs := closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le gsInp B
-    rfl rfl (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hw_pos one_pos
+  have hgs := closeTo_eval_sampleGridGaussian_lists_of_smoothingParameter_le
+    gsInp B rfl rfl (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hw_pos one_pos
     hs1 ht1 (by positivity) (by norm_num : (1 / 2 : ℝ) ^ (9 : ℕ) ≤ 1 / 2)
     hη (sampleGridGaussian_hprec_ok (W := 100) (by decide))
   have ht0 :
@@ -1257,26 +1216,11 @@ private theorem witnessSamplerZ2_closeTo (κ : ℕ) {w : ℚ} (hw : 8 ≤ Real.s
       rw [← ENNReal.ofReal_coe_nnreal]
       refine ENNReal.ofReal_le_ofReal ?_
       dsimp only [gsInp]
-      cast_linarith)).map (takeSndCoords 2 ∘ gridPairToLists (B := B) (q := 1))
-  have hlhs : ((ProbComp.eval (sampleGridGaussian gsInp)).map (decodeGridPair B 1)).map
-      (takeSndCoords 2 ∘ gridPairToLists) =
-      ProbComp.eval (witnessSamplerZ2 ⟨κ, RowTable.ofMatrix B, w⟩) := by
-    rw [witnessSamplerZ2, RowTable.numRows_ofMatrix, ProbComp.eval_map, PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun p hp => ?_
-    obtain ⟨gy, hlist, hdec⟩ := mem_support_sampleGridGaussian_exists_gridRep gsInp B rfl rfl
-      (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB one_pos hp
-    change takeSndCoords 2 (gridPairToLists (decodeGridPair B 1 p)) = takeSndCoords 2 p
-    change decodeGridPair B 1 p = gy at hdec
-    rw [hdec, hlist]
-  have hmap' : CloseTo
-      (((ProbComp.eval (sampleGridGaussian gsInp)).map (decodeGridPair B 1)).map
-        (takeSndCoords 2 ∘ gridPairToLists))
-      ((idealGridSample B hB 1 one_pos s hs
-        (WithLp.toLp 2 fun i : Fin 2 => ((List.replicate 2 (0 : ℚ)).getD i.val 0 : ℝ))).map
-        (takeSndCoords 2 ∘ gridPairToLists))
-      ((3 / 200 : ℝ≥0) : ℝ≥0∞) := hmap
-  rw [hlhs, ht0, map_snd_idealGridSample_one_two hs hB] at hmap'
-  exact hmap'
+      cast_linarith)).map Prod.snd
+  dsimp only [B, gsInp] at hmap
+  rw [witnessSamplerZ2, RowTable.numRows_ofMatrix, ProbComp.eval_map]
+  rw [ht0, map_snd_idealGridSample_one_two (s := Real.sqrt (w : ℝ)) hs hB] at hmap
+  exact hmap
 
 private theorem one_le_two_mul_smoothing_Z2 :
     (1 / 2 : ℝ) ≤
@@ -1285,44 +1229,31 @@ private theorem one_le_two_mul_smoothing_Z2 :
   have _ : IsZLattice ℝ L := isZLattice_intLattice (by simp)
   set D := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 2))) L
   have _ : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule L
-  set η := ZLattice.smoothingParameter L (1 / 10)
-  have hη : 0 < η := ZLattice.smoothingParameter_pos L (by norm_num)
+  have _ : IsZLattice ℝ D := ZLattice.isZLattice_dualSubmodule L
   let e₀ : EuclideanSpace ℝ (Fin 2) := EuclideanSpace.basisFun (Fin 2) ℝ 0
   have he₀_mem : e₀ ∈ D := fun v hv => by
     obtain ⟨k, rfl⟩ := (mem_intLattice_iff _ v).mp hv
     exact Submodule.mem_one.mpr ⟨k 0, by
       simp [e₀, innerₗ_apply_apply, PiLp.inner_apply, EuclideanSpace.basisFun_apply]⟩
-  have he₀_ne : (⟨e₀, he₀_mem⟩ : D) ≠ 0 := by
-    intro h
-    have := congrArg (fun x : D => (x : EuclideanSpace ℝ (Fin 2)) 0) h
-    simp [e₀] at this
-  have hmass := ZLattice.gaussianMass_dual_smoothingParameter L (by norm_num : (0 : ℝ) < 1 / 10)
-  rw [ZLattice.gaussianMass_zero_sub_one_eq_tsum D (1 / η) (one_div_pos.mpr hη)] at hmass
-  have hsumD : Summable (fun w : D =>
-      ProbabilityTheory.gaussianWeight (1 / η) (w : EuclideanSpace ℝ (Fin 2))) := by
-    simpa only [sub_zero] using
-      ZLattice.summable_gaussianWeight D (1 / η) (one_div_pos.mpr hη) 0
-  have hterm : ProbabilityTheory.gaussianWeight (1 / η) e₀ ≤ 1 / 10 := by
-    rw [← hmass]
-    exact Summable.le_tsum (f := fun w : {w : D | w ≠ 0} =>
-        ProbabilityTheory.gaussianWeight (1 / η) (w.val : EuclideanSpace ℝ (Fin 2)))
-      (hsumD.subtype _) ⟨⟨e₀, he₀_mem⟩, he₀_ne⟩
-      fun _ _ => (ProbabilityTheory.gaussianWeight_pos _ _).le
-  have hexp_eq : ProbabilityTheory.gaussianWeight (1 / η) e₀ = Real.exp (-Real.pi * η ^ 2) := by
-    have hn : ‖e₀‖ = 1 := (EuclideanSpace.basisFun (Fin 2) ℝ).orthonormal.1 0
-    simp only [ProbabilityTheory.gaussianWeight, hn, one_pow, mul_one, one_div, inv_pow,
-      div_inv_eq_mul]
-  rw [hexp_eq] at hterm
-  have hlt : (1 / 10 : ℝ) < Real.exp (-Real.pi / 2) := by
-    have he2 : Real.exp 2 < 10 := by
-      rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
-      nlinarith [Real.exp_one_lt_d9, Real.exp_pos 1]
-    have h1 : (1 / 10 : ℝ) < Real.exp (-2) := by
-      rw [Real.exp_neg, one_div]
-      exact inv_strictAnti₀ (Real.exp_pos 2) he2
-    exact h1.trans (Real.exp_lt_exp.mpr (by linarith [Real.pi_lt_four]))
-  have hpi := Real.exp_lt_exp.mp (hterm.trans_lt hlt)
-  nlinarith [Real.pi_pos]
+  have hmin_le : ZLattice.minimum D ≤ 1 :=
+    (ZLattice.minimum_le_norm he₀_mem
+      ((EuclideanSpace.basisFun (Fin 2) ℝ).orthonormal.ne_zero 0)).trans_eq
+      ((EuclideanSpace.basisFun (Fin 2) ℝ).orthonormal.1 0)
+  have hmin_pos : 0 < ZLattice.minimum D := ZLattice.minimum_pos (ZLattice.ne_bot D)
+  have hlog : 4 * Real.log 2 ≤ Real.log (2 / (1 / 10 : ℝ)) := by
+    simpa only [Real.log_pow, Nat.cast_ofNat] using
+      Real.log_le_log (by positivity) (show (2 : ℝ) ^ (4 : ℕ) ≤ 2 / (1 / 10 : ℝ) by norm_num)
+  have hhalf : (1 / 2 : ℝ) ≤ Real.log (2 / (1 / 10 : ℝ)) / Real.pi := by
+    rw [div_le_div_iff₀ (by norm_num) Real.pi_pos]
+    nlinarith [hlog, Real.log_two_gt_d9, Real.pi_lt_four]
+  have hη := ZLattice.sqrt_log_div_minimum_dual_le_smoothingParameter (L := L)
+    (by norm_num : (0 : ℝ) < 1 / 10)
+  have hle : Real.sqrt (Real.log (2 / (1 / 10 : ℝ)) / Real.pi) ≤
+      ZLattice.smoothingParameter L (1 / 10) :=
+    ((le_div_iff₀ hmin_pos).mpr
+      (mul_le_of_le_one_right (Real.sqrt_nonneg _) hmin_le)).trans hη
+  exact hhalf.trans <| (Real.sq_sqrt (by linarith)).symm.trans_le
+    (pow_le_pow_left₀ (Real.sqrt_nonneg _) hle 2)
 
 /-- Unconditional strict-PPT witness for both `basisOfDGS` and `sivpGridOfDGS`. -/
 private example :
@@ -1380,13 +1311,11 @@ private example :
   push_cast at hbase
   nlinarith
 
-/-- Unconditional non-vacuous witness (`P > 2 / 3`) for `sivpGridOfDGS` on `ℤ²` using a sampler
-that returns `[]` on every width below `64` and `witnessSamplerZ2` for `widthSq ≥ 64`. -/
+/-- Unconditional non-vacuous witness (`P > 2 / 3`) for `sivpGridOfDGS` on `ℤ²` using the same
+strict-PPT sampler `witnessSamplerZ2` certified above (only requiring `CloseTo` for `√w ≥ 8`). -/
 private example :
-    let S : DGSInput → ProbComp (List ℤ) :=
-      fun inp => if inp.widthSq < 64 then pure [] else witnessSamplerZ2 inp
     (2 / 3 : ℝ) <
-      ((ProbComp.eval (sivpGridOfDGS S 1
+      ((ProbComp.eval (sivpGridOfDGS witnessSamplerZ2 1
           (sivpGridLen 256 10 (RowTable.ofMatrix (1 : Matrix (Fin 2) (Fin 2) ℤ))) 2
           ⟨0, RowTable.ofMatrix (1 : Matrix (Fin 2) (Fin 2) ℤ)⟩)).toOuterMeasure
         {T | ∃ U : Matrix (Fin 2) (Fin 2) ℤ, T = RowTable.ofMatrix U ∧
@@ -1395,10 +1324,9 @@ private example :
               Real.sqrt (Real.log (2 * ((2 : ℕ) : ℝ) * (1 + 1 / (1 / 10 : ℝ))) / Real.pi))
             (intLattice (1 : Matrix (Fin 2) (Fin 2) ℤ))
             (intColCast (1 : Matrix (Fin 2) (Fin 2) ℤ) U (by simp))}).toReal := by
-  intro S
   have hsq16 : Real.sqrt ((256 : ℕ) : ℝ) = 16 := by
     rw [show ((256 : ℕ) : ℝ) = 16 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  have hbase := sivpGridOfDGS_isSolution_sivp_prob_ge S 256 10 2 0
+  have hbase := sivpGridOfDGS_isSolution_sivp_prob_ge witnessSamplerZ2 256 10 2 0
     (1 : Matrix (Fin 2) (Fin 2) ℤ) (by simp) (by decide)
     (ε := 1 / 10) (by norm_num) le_rfl (3 / 200 : ℝ≥0) fun w _ hw_lo _ => by
       have hw8 : 8 ≤ Real.sqrt (w : ℝ) := by
@@ -1409,11 +1337,7 @@ private example :
           nlinarith [one_le_two_mul_smoothing_Z2]
         exact (le_of_sq_le_sq hsq (mul_nonneg (Real.sqrt_nonneg _)
           (ZLattice.smoothingParameter_nonneg _ _))).trans hw_lo
-      have hnotlt : ¬ w < 64 := fun hlt => by
-        have hltR : (w : ℝ) < 8 ^ 2 := by exact_mod_cast hlt
-        have := (Real.sqrt_lt' (by norm_num : (0 : ℝ) < 8)).mpr hltR
-        linarith
-      simpa only [S, hnotlt, ↓reduceIte] using witnessSamplerZ2_closeTo 0 hw8
+      exact witnessSamplerZ2_closeTo 0 hw8
   rw [hsq16] at hbase ⊢
   push_cast at hbase
   norm_num at hbase ⊢
