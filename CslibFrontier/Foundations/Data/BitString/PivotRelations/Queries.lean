@@ -117,7 +117,7 @@ theorem IsMax.not_snoc (hc : c < T) {X : ℕ → ℕ → Bool} (hX : IsMax S T c
   have hq : QRank S (c + 1) (rho S T c + 1) := by
     refine ⟨Function.update X (rho S T c) s, fun i hi => ?_, hind⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hir | rfl
-    · rw [Function.update_of_ne (by omega)]
+    · rw [Function.update_of_ne hir.ne]
       exact hX.1 i hir
     · rw [Function.update_self]
       exact hs

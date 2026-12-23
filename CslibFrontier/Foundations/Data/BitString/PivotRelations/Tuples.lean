@@ -122,18 +122,18 @@ theorem IndepOn.snoc {n r : ℕ} {X : ℕ → ℕ → Bool} {v : ℕ → Bool} (
     (hv : ¬ ∃ μ : ℕ → Bool, ∀ l < n, v l = ∑ k ∈ range r, μ k * X k l) :
     IndepOn n (r + 1) (Function.update X r v) := by
   intro i hi ⟨μ, hμ⟩
+  have hup : ∀ k < r, Function.update X r v k = X k := fun k hk => Function.update_of_ne hk.ne _ _
   rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hir | rfl
   · refine h i hir ⟨μ, fun l hl => ?_⟩
     have := hμ l hl
-    rw [Function.update_of_ne (by omega : i ≠ r)] at this
+    rw [hup i hir] at this
     rw [this]
-    exact sum_congr rfl fun k hk' => by
-      rw [Function.update_of_ne (by simp at hk'; omega : k ≠ r)]
+    exact sum_congr rfl fun k hk' => by rw [hup k (lt_trans (mem_range.1 hk') hir)]
   · refine hv ⟨μ, fun l hl => ?_⟩
     have := hμ l hl
     rw [Function.update_self] at this
     rw [this]
-    exact sum_congr rfl fun k hk' => by rw [Function.update_of_ne (by simp at hk'; omega : k ≠ i)]
+    exact sum_congr rfl fun k hk' => by rw [hup k (mem_range.1 hk')]
 
 /-- **A maximal independent tuple spans.** -/
 theorem exists_comb_of_maximal {S : Set (ℕ → Bool)} {n r : ℕ} {X : ℕ → ℕ → Bool}
