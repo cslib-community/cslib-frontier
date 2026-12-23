@@ -583,27 +583,23 @@ private theorem approxZeroConcentratedDP_of_nonneg
   have hm0 : m ≠ 0 := (lt_of_lt_of_le (tsub_pos_of_lt hδ1) h1δ_le).ne'
   have hmtop : m ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hpM).trans (M x).tsum_coe.le)
-  let p₀ : PMF R := ⟨fun r => p r / m, CompleteLattice.summable.hasSum_iff.mpr (by
-    simp_rw [div_eq_mul_inv]
-    rw [ENNReal.tsum_mul_right, ← div_eq_mul_inv, ENNReal.div_self hm0 hmtop])⟩
-  let q₀ : PMF R := ⟨fun r => q r / m, CompleteLattice.summable.hasSum_iff.mpr (by
-    simp_rw [div_eq_mul_inv]
-    rw [ENNReal.tsum_mul_right, ← hsum, ← div_eq_mul_inv, ENNReal.div_self hm0 hmtop])⟩
+  let p₀ : PMF R := PMF.normalize p hm0 hmtop
+  let q₀ : PMF R := PMF.normalize q (hsum ▸ hm0) (hsum ▸ hmtop)
   have hpm (r : R) : (1 - δ) * p₀ r ≤ M x r := by
+    rw [PMF.normalize_apply, ← div_eq_mul_inv]
     calc (1 - δ) * (p r / m) ≤ m * (p r / m) := mul_le_mul' h1δ_le le_rfl
       _ = p r := ENNReal.mul_div_cancel hm0 hmtop
       _ ≤ M x r := hpM r
   have hqm (r : R) : (1 - δ) * q₀ r ≤ M y r := by
+    rw [PMF.normalize_apply, ← hsum, ← div_eq_mul_inv]
     calc (1 - δ) * (q r / m) ≤ m * (q r / m) := mul_le_mul' h1δ_le le_rfl
       _ = q r := ENNReal.mul_div_cancel hm0 hmtop
       _ ≤ M y r := hqM r
   have hp₀q₀ (r : R) : p₀ r ≤ ENNReal.ofReal (Real.exp ε) * q₀ r := by
-    change p r / m ≤ ENNReal.ofReal (Real.exp ε) * (q r / m)
-    rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc]
+    rw [PMF.normalize_apply, PMF.normalize_apply, ← hsum, ← mul_assoc]
     exact mul_le_mul' (hpq r) le_rfl
   have hq₀p₀ (r : R) : q₀ r ≤ ENNReal.ofReal (Real.exp ε) * p₀ r := by
-    change q r / m ≤ ENNReal.ofReal (Real.exp ε) * (p r / m)
-    rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc]
+    rw [PMF.normalize_apply, PMF.normalize_apply, ← hsum, ← mul_assoc]
     exact mul_le_mul' (hqp r) le_rfl
   have hbound (α : ℝ) (hα : 1 < α) :
       ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2 ≤ ε ^ 2 / 2 * α := by
