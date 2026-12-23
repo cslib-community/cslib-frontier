@@ -30,7 +30,6 @@ order. `ParseTable/LocalDecodePolyTime` shows that `Recipe.evalOps` is polynomia
 
 * `Recipe.PostfixOp`, `Recipe.PostfixOp.step`, `Recipe.evalOps`: postfix recipe programs and
   their evaluation on a stack.
-* `Recipe.PostfixOp.Yields`: an operation that pushes a given recipe on every stack.
 -/
 
 @[expose] public section
@@ -66,20 +65,12 @@ def PostfixOp.step (stack : List LocalRecipe) : PostfixOp → List LocalRecipe
 def evalOps (ops : List PostfixOp) : LocalRecipe :=
   (ops.foldl PostfixOp.step []).headD .empty
 
-/-- An operation yields a recipe: it pushes the recipe on every stack. -/
-def PostfixOp.Yields (o : PostfixOp) (R : LocalRecipe) : Prop :=
-  ∀ stack, o.step stack = R :: stack
-
 /-- Leaves are pushed in order, so `append 1` composes the second leaf (on top) with the
 first. -/
 private example (route : LocalRecipe.Route) :
     evalOps [.identity 1 2, .identity 1 3, .append 1 route] =
       (LocalRecipe.identity 1 3).compose [LocalRecipe.identity 1 2] route :=
   rfl
-
-/-- A refresh leaf yields the recipe of its stage. -/
-private example (D : CopyStageData) : (PostfixOp.refresh D).Yields D.recipe :=
-  fun _ => rfl
 
 /-- A one-leaf program evaluates to the recipe of its leaf. -/
 private example (D : StageData) : evalOps [.shrink D] = D.recipe := rfl

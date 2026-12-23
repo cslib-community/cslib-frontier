@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CopyStageDataPolyTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeCompositionPolyTime
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeEncodingBounds
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.StageDataPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecode
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeEncodingBounds
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeRoutingPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Tactic.EncLen
