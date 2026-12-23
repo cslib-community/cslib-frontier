@@ -248,32 +248,9 @@ most three has a layout of width at most `(2 c₃ + η) β₁ + η |V| + C` (tha
 theorem layoutBound_switched : LayoutBound 3 (2 * Switched.switchedCoefficient) :=
   LayoutBound.of_cubic Switched.switchedCoefficient_pos.le Switched.cubicLayoutBound_switched
 
--- Positive witness: `layoutBound_switched` applies to a concrete finite, connected, loopless
--- subcubic multigraph (`K₂` on `Fin 2`, with `β₁ = 0`).
-private example {η : ℝ} (hη : 0 < η) :
-    ∃ C : ℝ,
-      let G : Multigraph (Fin 2) Unit := ⟨fun _ => 0, fun _ => 1⟩
-      G.cycleRank = 0 ∧
-      ∃ σ : Layout (Fin 2),
-        (G.width σ : ℝ) ≤
-          (2 * Switched.switchedCoefficient + η) * G.cycleRank + η * Nat.card (Fin 2) + C := by
-  let G : Multigraph (Fin 2) Unit := ⟨fun _ => 0, fun _ => 1⟩
-  have hloop : G.Loopless := fun _ => (by decide : (0 : Fin 2) ≠ 1)
-  have hadj : G.toSimpleGraph.Adj 0 1 := G.toSimpleGraph_adj.mpr ⟨by decide, (), rfl⟩
-  have hconn : G.toSimpleGraph.Connected :=
-    (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨0, fun v => by
-      fin_cases v
-      exacts [SimpleGraph.Reachable.refl _, hadj.reachable]⟩
-  have hdeg : G.MaxDegreeLE 3 := fun v => (Set.ncard_le_card _).trans (by simp)
-  have hrank : G.cycleRank = 0 := by
-    rw [G.cycleRank_eq_card_add_one_sub hconn]
-    simp
-  obtain ⟨C, hC⟩ := layoutBound_switched η hη
-  exact ⟨C, hrank, hC (Fin 2) Unit G hconn hloop hdeg⟩
-
--- Negative witness: omitting `+ η |V| + C` makes the claimed `(2 c₃ + ε) β₁` bound false even
--- for arbitrarily large finite, connected, loopless subcubic graphs (`P_{N₀+2}` has `|V| > N₀`,
--- `β₁ = 0`, yet `width ≥ 1` under every layout).
+-- Negative witness (and admissibility witness at `N₀ = 0`): omitting `+ η |V| + C` makes the
+-- claimed `(2 c₃ + ε) β₁` bound false even for arbitrarily large finite, connected, loopless
+-- subcubic graphs (`P_{N₀+2}` has `|V| > N₀`, `β₁ = 0`, yet `width ≥ 1` under every layout).
 private example (ε : ℝ) (N₀ : ℕ) :
     ∃ (V E : Type) (_ : Finite V) (_ : Finite E) (G : Multigraph V E),
       N₀ < Nat.card V ∧ G.toSimpleGraph.Connected ∧ G.Loopless ∧ G.MaxDegreeLE 3 ∧
@@ -286,10 +263,7 @@ private example (ε : ℝ) (N₀ : ℕ) :
     (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨0, fun ⟨k, hk⟩ => by
       induction k with
       | zero => exact SimpleGraph.Reachable.refl _
-      | succ k ih =>
-        have hadj : G.toSimpleGraph.Adj ⟨k, by omega⟩ ⟨k + 1, hk⟩ :=
-          G.toSimpleGraph_adj.mpr ⟨by simp [Fin.ext_iff], ⟨k, by omega⟩, rfl⟩
-        exact (ih (by omega)).trans hadj.reachable⟩
+      | succ k ih => exact (ih (by omega)).trans (G.reachable_src_tgt ⟨k, by omega⟩)⟩
   have hdeg : G.MaxDegreeLE 3 := fun v => by
     have hsub : G.incidenceSet v ⊆ {e | G.src e = v} ∪ {e | G.tgt e = v} := fun _ he => he
     have h1 : ({e | G.src e = v} : Set (Fin (N₀ + 1))).ncard ≤ 1 :=
@@ -305,21 +279,11 @@ private example (ε : ℝ) (N₀ : ℕ) :
     omega
   refine ⟨Fin (N₀ + 2), Fin (N₀ + 1), inferInstance, inferInstance, G,
     by rw [Nat.card_fin]; omega, hconn, hloop, hdeg, hrank, fun σ => ?_⟩
-  have hne : (G.frontier σ 1).Nonempty := by
-    by_contra hemp
-    rw [Set.not_nonempty_iff_eq_empty] at hemp
-    have hcl := G.edgeCut_eq_empty_iff.mp hemp
-    have hstep : ∀ k : ℕ, (hk : k < N₀ + 2) →
-        ((⟨k, hk⟩ : Fin (N₀ + 2)) ∈ σ.initial 1 ↔ (0 : Fin (N₀ + 2)) ∈ σ.initial 1) := by
-      intro k hk
-      induction k with
-      | zero => rfl
-      | succ k ih => exact (hcl ⟨k, by omega⟩).symm.trans (ih (by omega))
-    have h0 : σ.symm ⟨0, by rw [Nat.card_fin]; omega⟩ ∈ σ.initial 1 := by
-      simp [Layout.mem_initial]
-    have h1 : σ.symm ⟨1, by rw [Nat.card_fin]; omega⟩ ∉ σ.initial 1 := by
-      simp [Layout.mem_initial]
-    exact h1 (((hstep _ _).trans (hstep _ _).symm).mpr h0)
+  have hne : (G.frontier σ 1).Nonempty :=
+    Multigraph.edgeCut_nonempty hconn
+      (u := σ.symm ⟨0, by rw [Nat.card_fin]; omega⟩)
+      (v := σ.symm ⟨1, by rw [Nat.card_fin]; omega⟩)
+      (by simp [Layout.mem_initial]) (by simp [Layout.mem_initial])
   have hw : 1 ≤ G.width σ :=
     (Nat.succ_le_of_lt (Set.ncard_pos (Set.toFinite _) |>.mpr hne)).trans
       (G.ncard_frontier_le_width σ 1)
