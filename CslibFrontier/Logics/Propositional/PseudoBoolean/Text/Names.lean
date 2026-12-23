@@ -14,20 +14,23 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 /-!
 # Lexing and variable names for the VeriPB text front end
 
-Character-level lexing (`splitChars`, `lexLine`, `lexChars`, `tokens`, `lines`) and variable-name
-tables (`Names`, `opbNames`) for the OPB and VeriPB 3.0 text formats, separated from the compiled
-checker (`CslibFrontier.Logics.Propositional.PseudoBoolean.Fast`) so that the formula/proof
-parsers, printer, and graph readers depend only on lightweight text infrastructure.
+Character-level lexing (`splitChars`, `lexLine`, `lexChars`, `lexPlainChars`, `tokens`,
+`plainTokens`, `lines`) and variable-name tables (`Names`, `opbNames`) for the OPB and VeriPB 3.0
+text formats, separated from the compiled checker
+(`CslibFrontier.Logics.Propositional.PseudoBoolean.Fast`) so that the formula/proof parsers,
+printer, and graph readers depend only on lightweight text infrastructure.
 
 ## Main definitions
 
-* `Cslib.Logic.PL.VeriPB.Text.tokens`, `Cslib.Logic.PL.VeriPB.Text.lines`: linear-time lexers.
+* `Cslib.Logic.PL.VeriPB.Text.tokens`, `Cslib.Logic.PL.VeriPB.Text.plainTokens`,
+  `Cslib.Logic.PL.VeriPB.Text.lines`: linear-time lexers.
 * `Cslib.Logic.PL.VeriPB.Text.isOPBName`, `Cslib.Logic.PL.VeriPB.Text.isName`: valid variable names.
 * `Cslib.Logic.PL.VeriPB.Text.Names`, `Cslib.Logic.PL.VeriPB.Text.opbNames`: variable name tables.
 
 ## Main results
 
-* `Cslib.Logic.PL.VeriPB.Text.lines_eq_spec`, `Cslib.Logic.PL.VeriPB.Text.tokens_eq_spec`:
+* `Cslib.Logic.PL.VeriPB.Text.lines_eq_spec`, `Cslib.Logic.PL.VeriPB.Text.tokens_eq_spec`,
+  `Cslib.Logic.PL.VeriPB.Text.plainTokens_eq_lexLine`:
   agreement between the tail-recursive lexers and their structural specifications.
 * `Cslib.Logic.PL.VeriPB.Text.Names.name_injective`, `Cslib.Logic.PL.VeriPB.Text.Names.var?_name`,
   `Cslib.Logic.PL.VeriPB.Text.opbNames_wf`, `Cslib.Logic.PL.VeriPB.Text.opbNames_var?`:
@@ -100,6 +103,20 @@ theorem lexLine_cons (c : Char) (cs cur : List Char) :
 `%` on a line a comment. -/
 @[expose] def tokens (s : String) : List String := lexChars s.toList [] false []
 
+/-- The tokens of the characters `cs` without comment stripping, in one pass: whitespace-separated,
+with `;` a token of its own. `cur` is the token in progress, reversed, and `acc` holds the tokens
+so far, reversed. -/
+@[expose] def lexPlainChars : List Char → List Char → List String → List String
+  | [], cur, acc => (flushTo cur acc).reverse
+  | c :: cs, cur, acc =>
+    if c.isWhitespace then lexPlainChars cs [] (flushTo cur acc)
+    else if c == ';' then lexPlainChars cs [] (";" :: flushTo cur acc)
+    else lexPlainChars cs (c :: cur) acc
+
+/-- The tokens of a text without `%`-comment stripping: whitespace-separated, with `;` a token of
+its own. Used for OPB and DIMACS formula inputs, where `%` is not an end-of-line comment. -/
+@[expose] def plainTokens (s : String) : List String := lexPlainChars s.toList [] []
+
 /-- The lines of the characters `cs`, in one pass: `cur` is the line in progress, reversed, and
 `acc` holds the lines so far, reversed. -/
 @[expose] def linesAux : List Char → List Char → List String → List String
@@ -167,6 +184,18 @@ theorem tokens_eq_spec (s : String) :
   obtain ⟨l, ls, h⟩ := List.exists_cons_of_ne_nil (splitChars_ne_nil (· == '\n') s.toList)
   simp [tokens, (lexChars_eq _ [] []).1, h, lineTokens]
 
+private theorem lexPlainChars_eq (cs cur : List Char) (acc : List String) :
+    lexPlainChars cs cur acc = acc.reverse ++ lexLine cs cur := by
+  induction cs generalizing cur acc with
+  | nil => simp [lexPlainChars, lexLine, reverse_flushTo]
+  | cons c cs ih =>
+    simp only [lexPlainChars, lexLine]
+    split_ifs <;> simp_all [reverse_flushTo]
+
+/-- `plainTokens` agrees with the structural line lexer `lexLine`. -/
+theorem plainTokens_eq_lexLine (s : String) : plainTokens s = lexLine s.toList [] := by
+  simp [plainTokens, lexPlainChars_eq]
+
 /-- A natural number: one or more decimal digits (`Nat.ofDecimal?`). -/
 @[expose] def nat? (t : String) : Option ℕ := Nat.ofDecimal? t.toList
 
@@ -179,11 +208,18 @@ theorem tokens_eq_spec (s : String) :
 /-- `t` starts with the character `c`. -/
 @[expose] def startsWithChar (c : Char) (t : String) : Bool := t.toList.head? == some c
 
-/-- An integer, with an optional sign `+` or `-`. -/
+/-- An integer, with an optional sign `+` or `-` for nonzero values (so signed zeros `+0` and
+`-0` are rejected). -/
 @[expose] def int? (t : String) : Option ℤ :=
   match dropChar? '+' t, dropChar? '-' t with
-  | some r, _ => (nat? r).map Int.ofNat
-  | none, some r => (nat? r).map fun n => -(n : ℤ)
+  | some r, _ =>
+    match nat? r with
+    | some (n + 1) => some ((n + 1 : ℕ) : ℤ)
+    | _ => none
+  | none, some r =>
+    match nat? r with
+    | some (n + 1) => some (-((n + 1 : ℕ) : ℤ))
+    | _ => none
   | none, none => (nat? t).map Int.ofNat
 
 /-- A positive constraint number. -/
@@ -318,9 +354,10 @@ variable. -/
   ⟨addNew N.others ((ts.map bareName).filter fun t => isName t && (N.var? t).isNone), N.base⟩
 
 /-- The token lines of an OPB text, without the comment lines (starting with `*`) and the empty
-lines. -/
+lines. Uses `plainTokens` rather than the proof lexer `tokens` so `%` is not treated as an
+end-of-line comment in OPB instances. -/
 @[expose] def opbTokenLines (s : String) : List (List String) :=
-  ((lines s).map tokens).filter fun l =>
+  ((lines s).map plainTokens).filter fun l =>
     match l.head? with
     | none => false
     | some t => !startsWithChar '*' t
@@ -521,6 +558,20 @@ theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
       (.inr (List.mem_filter.2 ⟨hmem, by simp [isName_of_isOPBName hn, Names.var?, hv]⟩))
     obtain ⟨i, hi⟩ := Option.isSome_iff_exists.1 (List.isSome_idxOf?.2 hin)
     exact ⟨(opbNames s).base + i, by simp [Names.var?, hv, hi], by simp⟩
+
+/-! #### Regression checks -/
+
+private example :
+    opbTokenLines "+1 x1 >= 1;\n% +1 ~x1 >= 1;\n" =
+      [["+1", "x1", ">=", "1", ";"], ["%", "+1", "~x1", ">=", "1", ";"]] ∧
+    opbTokenLines "* % comment\n+1 x1 >= 1; % tail\n" =
+      [["+1", "x1", ">=", "1", ";", "%", "tail"]] := by
+  decide
+
+private example :
+    int? "0" = some 0 ∧ int? "+1" = some 1 ∧ int? "-1" = some (-1) ∧
+    int? "-0" = none ∧ int? "+0" = none ∧ int? "-00" = none ∧ int? "+00" = none := by
+  decide
 
 end Cslib.Logic.PL.VeriPB.Text
 
