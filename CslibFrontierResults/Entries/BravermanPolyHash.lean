@@ -40,13 +40,15 @@ register_result "braverman-explicit-polytime-polyhash-ac0-prg" where
     Cslib.Circuits.Boolean.Braverman.ac0Independence_le,
     Cslib.Circuits.Boolean.Braverman.computableInPolyTime_seedLen
   ]
-  review := .recorded
-  reviewNote := "Primary open-access ECCC TR09-011 PDF for Braverman2010 (SHA-256 6f28e9e9, \
-    matching Entries/MCSPAC0LowerBound.lean) and author-hosted published PDF for Vadhan2012 \
-    (SHA-256 bf2ce542, Section 3.5.5 printed p. 72 / PDF p. 75, matching results/vadhan-2012.md) \
-    recorded by author; published JACM 2010 pagination for Braverman2010 is unverified here \
-    (historical credit: WegmanCarter1981, paywalled JCSS 1981); awaits independent non-author \
-    6-point primary-source check."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent 6-point primary-source check at head \
+    2af866a86f3d8bcd0e587eb0eeeec25ce6384153 (not human review): verified against Braverman \
+    (Jan 30, 2009 ECCC TR09-011, SHA-256 prefix 6f28e9e9, §1.1 p. 1, §1.2 p. 2 Main Theorem & \
+    Cor. 2, §3 p. 9; published JACM 2010 pagination remains outside the verified locator) and \
+    Vadhan (2012 author-hosted published PDF, Dec 12, SHA-256 prefix bf2ce542, §3.5.5 Def. 3.31, \
+    Constr. 3.32, Prop. 3.33, printed p. 72 / PDF p. 75); historical credit: WegmanCarter1981 \
+    (paywalled JCSS 1981). Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/21030#issuecomment-7975305751."
   scope := "Packages the closed bit-level polynomial-hash AC⁰ PRG polyHashPRG d Δ m seed (length m \
     via length_polyHashPRG) with explicit seed length seedLen d Δ m = ac0Independence d Δ m * \
     ac0FieldWidth m, evaluating degree-< k polynomials over BinaryField (ac0FieldWidth m) via \
