@@ -327,16 +327,6 @@ lemma cclH_zero_col {K : Type*} [Field K] {n d : ℕ} {r c r' : Fin n} :
     cclH K n d (r, c) (r', c) = 0 := by
   rw [cclH_eq_minor, ite_eq_left (Or.inr rfl)]
 
-/-- Symmetry helper putting `(0, 0)` in the first argument of `cclH`. -/
-lemma cclH_symm_both {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n) (x y : Fin n) :
-    cclH K n d (x, y) (cclZ0 hn, cclZ0 hn) = cclH K n d (cclZ0 hn, cclZ0 hn) (x, y) :=
-  cclH_symm _ _
-
-/-- Symmetry helper putting `(0, c)` in the first argument of `cclH`. -/
-lemma cclH_symm_0x {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n) (c x y : Fin n) :
-    cclH K n d (x, y) (cclZ0 hn, c) = cclH K n d (cclZ0 hn, c) (x, y) :=
-  cclH_symm _ _
-
 /-- Symmetry and transpose helper putting `(c, 0)` in the first argument as `(0, c)`. -/
 lemma cclH_symm_x0 {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n) (c x y : Fin n) :
     cclH K n d (x, y) (c, cclZ0 hn) = cclH K n d (cclZ0 hn, c) (y, x) := by
@@ -518,7 +508,8 @@ private lemma cclH_one_mulVec_cclZ_apply {K : Type*} [Field K] {n : ℕ} (hn : 4
           ring
     · by_cases hr1 : r.val = 1
       · obtain rfl : r = cclZ1Idx hn := Fin.ext hr1
-        rw [cclH_symm_both, cclH_symm_0x, cclH_symm_x0]
+        rw [cclH_symm (cclZ0 hn, cclZ0 hn) (cclZ1Idx hn, c),
+          cclH_symm (cclZ0 hn, cclZ1Idx hn) (cclZ1Idx hn, c), cclH_symm_x0]
         simp only [cclH_zero_row, cclH_zero_col]
         by_cases hc1 : c.val = 1
         · obtain rfl : c = cclZ1Idx hn := Fin.ext hc1
@@ -537,8 +528,8 @@ private lemma cclH_one_mulVec_cclZ_apply {K : Type*} [Field K] {n : ℕ} (hn : 4
         have hc1 : c.val ≠ 1 := by omega
         have h1r : cclZ1Idx hn ≠ r := fun e => hr1 (congrArg Fin.val e.symm)
         have h1c : cclZ1Idx hn ≠ c := fun e => hc1 (congrArg Fin.val e.symm)
-        rw [cclH_symm_both, cclH_one_both hn hr0 hc0,
-          cclH_symm_0x, cclH_one_0x hn one_ne_zero hr0 hc0 h1c,
+        rw [cclH_symm (cclZ0 hn, cclZ0 hn) (r, c), cclH_one_both hn hr0 hc0,
+          cclH_symm (cclZ0 hn, cclZ1Idx hn) (r, c), cclH_one_0x hn one_ne_zero hr0 hc0 h1c,
           cclH_symm_x0, cclH_one_0x hn one_ne_zero hc0 hr0 h1r,
           cclH_one_pos hn hr0 one_ne_zero hc0 one_ne_zero h1r.symm h1c.symm]
         by_cases hrc : r = c
@@ -794,8 +785,9 @@ private lemma cclH_one_mulVec_cclV_nonk {K : Type*} [Field K] {n : ℕ} (hn : 4 
   have hs : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
   have hk0 : k.val ≠ 0 := by omega
   have hk1 : k.val ≠ 1 := by omega
-  rw [cclH_one_mulVec_cclV_eq_sub_z hn hk, cclH_one_mulVec_cclZ_apply hn, cclH_symm_both,
-    cclH_one_both hn hr0 hc0, cclH_symm_0x, cclH_one_0x hn hk0 hr0 hc0 (Ne.symm hck),
+  rw [cclH_one_mulVec_cclV_eq_sub_z hn hk, cclH_one_mulVec_cclZ_apply hn,
+    cclH_symm (cclZ0 hn, cclZ0 hn) (r, c), cclH_one_both hn hr0 hc0,
+    cclH_symm (cclZ0 hn, k) (r, c), cclH_one_0x hn hk0 hr0 hc0 (Ne.symm hck),
     cclH_symm_x0, cclH_one_0x hn hk0 hc0 hr0 (Ne.symm hrk),
     cclH_one_pos_diag hn hr0 hc0 hk0 hrk hck]
   by_cases hr1 : r.val = 1
@@ -862,8 +854,9 @@ lemma cclH_one_mulVec_cclV_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
     (if_congr (ccl_swap_pair_iff (2 ≤ ·.val) (· = k) r c) rfl rfl)))))))
   have hk_pos (c : Fin n) (hc0 : c.val ≠ 0) :
       (cclH K n 1).mulVec (cclV K n k) (k, c) = rhs k c := by
-    rw [cclH_one_mulVec_cclV_eq_sub_z hn hk, cclH_one_mulVec_cclZ_apply hn, cclH_symm_both,
-      cclH_one_both hn hk0 hc0, cclH_symm_0x, cclH_symm_x0]
+    rw [cclH_one_mulVec_cclV_eq_sub_z hn hk, cclH_one_mulVec_cclZ_apply hn,
+      cclH_symm (cclZ0 hn, cclZ0 hn) (k, c), cclH_one_both hn hk0 hc0,
+      cclH_symm (cclZ0 hn, k) (k, c), cclH_symm_x0]
     by_cases hck : c = k
     · subst c
       simp only [rhs, cclH_zero_row, cclH_zero_col, hk0, hk1, hk, and_false, false_and, or_self,
@@ -1135,11 +1128,12 @@ theorem ccl_case2_vr {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       mulVec_cclZ_eq hn (j, j)]
     simp only [cclH_zero_row, cclH_zero_col]
     rw [cclH_two_both hn one_ne_zero one_ne_zero, cclH_two_both_swap hn one_ne_zero one_ne_zero,
-      cclH_symm_both, cclH_two_both hn one_ne_zero one_ne_zero,
+      cclH_symm (cclZ0 hn, cclZ0 hn) (cclZ1Idx hn, cclZ1Idx hn),
+      cclH_two_both hn one_ne_zero one_ne_zero,
       cclH_two_both_swap hn hj0 one_ne_zero,
       cclH_two_0x hn hj0 one_ne_zero one_ne_zero h1j.symm,
-      cclH_symm_both, cclH_two_both hn hj0 hj0,
-      cclH_symm_0x, cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
+      cclH_symm (cclZ0 hn, cclZ0 hn) (j, j), cclH_two_both hn hj0 hj0,
+      cclH_symm (cclZ0 hn, cclZ1Idx hn) (j, j), cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
       cclH_symm_x0, cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
       cclH_two_diag_pair hn hj0 one_ne_zero h1j.symm]
     simp only [cclZ1Idx, hj1, show j ≠ (⟨1, by omega⟩ : Fin n) from h1j.symm,
@@ -1152,7 +1146,8 @@ theorem ccl_case2_vr {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
         2 * (m - 1) * (s / (s + 1)) * (m - 2) := by
     let F := (cclH K n 1).mulVec (cclV K n j)
     have hF := fun r c => cclH_one_mulVec_cclV_apply (K := K) hn hj (r, c)
-    rw [cclH_dot_symm, dotProduct_cclZ1_symm hn (cclH_mulVec_transpose (cclV_transpose j)),
+    rw [cclH_isSymm.dotProduct_mulVec_comm,
+      dotProduct_cclZ1_symm hn (cclH_mulVec_transpose (cclV_transpose j)),
       ← Finset.add_sum_erase (cclT n) _ (cclFin_mem_cclT_of_ge hj)]
     have hT : ∑ i ∈ (cclT n).erase j,
         ((-1 / (s + 1)) * F (cclZ0 hn, i) + (s / (s + 1)) * F (cclZ1Idx hn, i)) =

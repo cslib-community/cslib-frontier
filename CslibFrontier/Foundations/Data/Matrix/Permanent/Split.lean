@@ -343,64 +343,47 @@ theorem permOn_smul (a : R) (M : Matrix V V R) (S T : Finset V) :
 theorem permOn_transpose (M : Matrix V V R) (S T : Finset V) :
     permOn Mᵀ S T = permOn M T S := by
   classical
-  let inv (A : Finset V) (f : V → V) (t : V) : V :=
-    if h : ∃ i ∈ A, f i = t then h.choose else t
-  have hmem (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
-      inv A f ∈ bijOn B A := by
+  let inv (A B : Finset V) (f : V → V) : V → V :=
+    if h : Set.BijOn f A B then
+      fun t => if ht : t ∈ B then ((h.equiv f).symm ⟨t, ht⟩ : V) else t
+    else f
+  have hbij {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) : Set.BijOn f A B := by
     obtain ⟨hm, hinj, hsurj, -⟩ := mem_bijOn.1 hf
+    exact ⟨hm, hinj, hsurj⟩
+  have hinv_apply {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {t : V} (ht : t ∈ B) :
+      inv A B f t = ((hbij hf).equiv f).symm ⟨t, ht⟩ := by
+    simp only [inv, hbij hf, ht, ↓reduceDIte]
+  have hinv_left {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {i : V} (hi : i ∈ A) :
+      inv A B f (f i) = i := by
+    have hfi : f i ∈ B := (mem_bijOn.1 hf).1 i hi
+    rw [hinv_apply hf hfi]
+    exact congrArg Subtype.val (((hbij hf).equiv f).symm_apply_apply ⟨i, hi⟩)
+  have hinv_right {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {t : V} (ht : t ∈ B) :
+      f (inv A B f t) = t := by
+    rw [hinv_apply hf ht]
+    exact congrArg Subtype.val (((hbij hf).equiv f).apply_symm_apply ⟨t, ht⟩)
+  have hmem (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
+      inv A B f ∈ bijOn B A := by
     refine mem_bijOn.2 ⟨fun t ht => ?_, fun t₁ ht₁ t₂ ht₂ he => ?_, fun i hi => ?_, fun t ht => ?_⟩
-    · have hex := hsurj t ht
-      simp only [inv, dite_eq_left hex]
-      exact hex.choose_spec.1
-    · have h1 := hsurj t₁ ht₁
-      have h2 := hsurj t₂ ht₂
-      simp only [inv, dite_eq_left h1, dite_eq_left h2] at he
-      exact h1.choose_spec.2.symm.trans (by rw [he]; exact h2.choose_spec.2)
-    · have hex : ∃ j ∈ A, f j = f i := ⟨i, hi, rfl⟩
-      exact ⟨f i, hm i hi, by
-        simp only [inv, dite_eq_left hex]
-        exact hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2⟩
-    · have hno : ¬∃ i ∈ A, f i = t := fun ⟨i, hi, he⟩ => ht (he ▸ hm i hi)
-      simp only [inv, dite_eq_right hno]
+    · rw [hinv_apply hf ht]; exact (((hbij hf).equiv f).symm ⟨t, ht⟩).property
+    · rw [← hinv_right hf ht₁, ← hinv_right hf ht₂, he]
+    · exact ⟨f i, (mem_bijOn.1 hf).1 i hi, hinv_left hf hi⟩
+    · simp only [inv, hbij hf, ht, ↓reduceDIte]
   have hinv (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
-      inv B (inv A f) = f := by
-    obtain ⟨hm, hinj, hsurj, hout⟩ := mem_bijOn.1 hf
+      inv B A (inv A B f) = f := by
     funext x
     by_cases hx : x ∈ A
-    · have h1 : ∃ j ∈ A, f j = f x := ⟨x, hx, rfl⟩
-      have h2 : ∃ t ∈ B, inv A f t = x :=
-        ⟨f x, hm x hx, by
-          simp only [inv, dite_eq_left h1]
-          exact hinj h1.choose h1.choose_spec.1 x hx h1.choose_spec.2⟩
-      simp only [inv, dite_eq_left h2]
-      have h3 := hsurj h2.choose h2.choose_spec.1
-      have hspec := h2.choose_spec.2
-      simp only [inv, dite_eq_left h3] at hspec
-      exact h3.choose_spec.2.symm.trans (congrArg f hspec)
-    · have hno : ¬∃ t ∈ B, inv A f t = x := fun ⟨t, ht, he⟩ => by
-        have h1 := hsurj t ht
-        simp only [inv, dite_eq_left h1] at he
-        exact hx (he ▸ h1.choose_spec.1)
-      simp only [inv, dite_eq_right hno, hout x hx]
-  refine sum_nbij' (inv S) (inv T) (hmem S T) (hmem T S) (hinv S T) (hinv T S) fun f hf => ?_
-  obtain ⟨hm, hinj, hsurj, -⟩ := mem_bijOn.1 hf
-  refine prod_nbij' f (inv S f) hm
-    (fun t ht => by
-      have hex := hsurj t ht
-      simp only [inv, dite_eq_left hex]
-      exact hex.choose_spec.1)
-    (fun i hi => by
-      have hex : ∃ j ∈ S, f j = f i := ⟨i, hi, rfl⟩
-      simp only [inv, dite_eq_left hex]
-      exact hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2)
-    (fun t ht => by
-      have hex := hsurj t ht
-      simp only [inv, dite_eq_left hex]
-      exact hex.choose_spec.2)
-    fun i hi => ?_
-  have hex : ∃ j ∈ S, f j = f i := ⟨i, hi, rfl⟩
-  simp only [transpose_apply, inv, dite_eq_left hex]
-  exact congrArg (M (f i)) (hinj hex.choose hex.choose_spec.1 i hi hex.choose_spec.2).symm
+    · have hfx : f x ∈ B := (mem_bijOn.1 hf).1 x hx
+      have h1 := hinv_left (hmem A B f hf) hfx
+      rwa [hinv_left hf hx] at h1
+    · have h2 : inv B A (inv A B f) x = x := by
+        simp only [inv, hbij (hmem A B f hf), hx, ↓reduceDIte]
+      exact h2.trans ((mem_bijOn.1 hf).2.2.2 x hx).symm
+  refine sum_nbij' (inv S T) (inv T S) (hmem S T) (hmem T S) (hinv S T) (hinv T S) fun f hf => ?_
+  refine prod_nbij' f (inv S T f) (fun i hi => (mem_bijOn.1 hf).1 i hi)
+    (fun t ht => (mem_bijOn.1 (hmem S T f hf)).1 t ht)
+    (fun i hi => hinv_left hf hi) (fun t ht => hinv_right hf ht) fun i hi => ?_
+  rw [transpose_apply, hinv_left hf hi]
 
 /-- The permanent sum of a diagonal matrix vanishes unless row and column sets coincide. -/
 theorem permOn_diagonal (d : V → R) (S T : Finset V) :

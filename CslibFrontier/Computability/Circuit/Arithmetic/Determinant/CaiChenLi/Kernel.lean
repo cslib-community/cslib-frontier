@@ -231,15 +231,6 @@ lemma cclH_mulVec_transpose {K : Type*} [Field K] {n d : ℕ}
   simp only [Equiv.prodComm_apply, Prod.swap_prod_mk]
   rw [cclH_transpose a (c, r), hv (c, r)]
 
-/-- Symmetry of the bilinear form defined by `cclH K n d`. -/
-lemma cclH_dot_symm {K : Type*} [Field K] {n d : ℕ}
-    (a b : Fin n × Fin n → RatFunc K) :
-    dotProduct a ((cclH K n d).mulVec b) = dotProduct b ((cclH K n d).mulVec a) := by
-  simp only [dotProduct, Matrix.mulVec, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => ?_
-  rw [show cclH K n d i j = cclH K n d j i from cclH_symm j i]; ring
-
 /-- Swap symmetry for symmetric disjunctions `(P c ∧ Q r) ∨ (Q c ∧ P r)`. -/
 lemma ccl_swap_pair_iff {α : Type*} (P Q : α → Prop) (r c : α) :
     (P c ∧ Q r) ∨ (Q c ∧ P r) ↔ (P r ∧ Q c) ∨ (Q r ∧ P c) :=

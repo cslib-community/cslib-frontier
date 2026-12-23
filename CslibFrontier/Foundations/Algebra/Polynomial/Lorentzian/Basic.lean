@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import Mathlib.RingTheory.MvPolynomial.EulerIdentity
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -397,14 +398,6 @@ lemma isHomogeneous_coeff_eq_zero [Fintype σ] {d : ℕ}
     (hα : (∑ i : σ, α i) ≠ d) : P.coeff α = 0 :=
   Classical.byContradiction fun hc => hα ((finsupp_weight_one_eq_sum α).symm.trans (hP hc))
 
-/-- Partial derivatives lower homogeneity degree by `1`. -/
-lemma isHomogeneous_pderiv [Finite σ] {d : ℕ}
-    {P : MvPolynomial σ ℝ} (hP : P.IsHomogeneous (d + 1)) (i : σ) :
-    (MvPolynomial.pderiv i P).IsHomogeneous d := fun α hα => by
-  have := Fintype.ofFinite σ
-  have := sum_eq_of_mem_support hP ((mem_support_pderiv_iff i α).mp (mem_support_iff.mpr hα))
-  grind [finsupp_weight_one_eq_sum]
-
 /-- Partial derivatives preserve coefficient nonnegativity. -/
 lemma isNonnegCoeff_pderiv {P : MvPolynomial σ ℝ}
     (hP : ∀ α, 0 ≤ P.coeff α) (i : σ) : ∀ α, 0 ≤ (MvPolynomial.pderiv i P).coeff α := fun α =>
@@ -420,7 +413,7 @@ lemma IsAllPosCoeff.coeff_nonneg [Fintype σ] {d : ℕ}
 lemma IsAllPosCoeff.pderiv [Fintype σ] {d : ℕ}
     {P : MvPolynomial σ ℝ} (hP : IsAllPosCoeff (d + 1) P) (i : σ) :
     IsAllPosCoeff d (MvPolynomial.pderiv i P) :=
-  ⟨isHomogeneous_pderiv hP.isHomogeneous i, fun α hα =>
+  ⟨hP.isHomogeneous.pderiv, fun α hα =>
     (coeff_pderiv (i := i) P α).symm ▸ mul_pos (hP.coeff_pos _ (by grind)) (by positivity)⟩
 
 end Helpers
@@ -611,14 +604,14 @@ lemma hessian_eq_zero_of_deg_le_one [Finite σ] {d : ℕ} {P : MvPolynomial σ �
     MvPolynomial.hessian x P = 0 := Matrix.ext fun i j => by
   rcases d with _ | _ | d
   · simp [MvPolynomial.hessian, pderiv_eq_zero_of_isHomogeneous_zero hP]
-  · simp [MvPolynomial.hessian, pderiv_eq_zero_of_isHomogeneous_zero (isHomogeneous_pderiv hP j)]
+  · simp [MvPolynomial.hessian, pderiv_eq_zero_of_isHomogeneous_zero (hP.pderiv (i := j))]
   · omega
 
 /-- The Hessian of a degree-`2` homogeneous polynomial is constant on `σ → ℝ`. -/
 lemma hessian_eq_zero_eval_of_deg_two [Finite σ] {P : MvPolynomial σ ℝ}
     (hP : P.IsHomogeneous 2) (x : σ → ℝ) :
-    MvPolynomial.hessian x P = MvPolynomial.hessian 0 P := Matrix.ext fun i j =>
-  eval_eq_eval_zero_of_isHomogeneous_zero (isHomogeneous_pderiv (isHomogeneous_pderiv hP j) i) x
+    MvPolynomial.hessian x P = MvPolynomial.hessian 0 P := Matrix.ext fun _ _ =>
+  eval_eq_eval_zero_of_isHomogeneous_zero hP.pderiv.pderiv x
 
 end Calculus
 
@@ -672,7 +665,7 @@ theorem IsLorentzian.pderiv
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian (d + 1) P) (i : σ) :
     IsLorentzian d (MvPolynomial.pderiv i P) := by
   classical
-  exact ⟨isHomogeneous_pderiv hP.isHomogeneous i, isNonnegCoeff_pderiv hP.coeff_nonneg i,
+  exact ⟨hP.isHomogeneous.pderiv, isNonnegCoeff_pderiv hP.coeff_nonneg i,
     fun α hα β hβ k hk =>
       let ⟨j, hj', hstep⟩ := hP.mConvexSupport _ ((mem_support_pderiv_iff i α).mp hα) _
         ((mem_support_pderiv_iff i β).mp hβ) k (by grind)

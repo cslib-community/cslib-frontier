@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.CaiChenLi.BlockPermanent
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
-public import Mathlib.LinearAlgebra.Matrix.Permanent
+public import Mathlib.LinearAlgebra.Matrix.Symmetric
 public import Mathlib.RingTheory.PowerSeries.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianDeterminant
 import CslibFrontier.Tactic.FinsetCard
@@ -168,34 +168,28 @@ lemma ccl_two_ne_zero {K : Type*} [Field K] (h2 : (2 : K) ≠ 0) :
     (2 : RatFunc K) ≠ 0 := by
   simpa only [map_ofNat, map_zero] using (algebraMap K (RatFunc K)).injective.ne h2
 
-private lemma ccl_X_add_C_ne_zero {K : Type*} [Field K] (c : K) (hc : c ≠ 0) :
-    (RatFunc.X + algebraMap K (RatFunc K) c : RatFunc K) ≠ 0 := by
-  intro h
-  have hpoly : (Polynomial.X + Polynomial.C c : Polynomial K) = 0 :=
-    RatFunc.algebraMap_injective K (by
-      simpa only [map_add, map_zero, RatFunc.algebraMap_X,
-        IsScalarTower.algebraMap_apply K (Polynomial K) (RatFunc K),
-        Polynomial.algebraMap_eq] using h)
-  have hev := congrArg (Polynomial.eval (0 : K)) hpoly
-  simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C,
-    Polynomial.eval_zero, zero_add] at hev
-  exact hc hev
+private lemma ccl_X_add_C_ne_zero {K : Type*} [Field K] (c : K) :
+    (RatFunc.X + algebraMap K (RatFunc K) c : RatFunc K) ≠ 0 := fun h =>
+  Polynomial.X_add_C_ne_zero c (RatFunc.algebraMap_injective K (by
+    simpa only [map_add, map_zero, RatFunc.algebraMap_X,
+      IsScalarTower.algebraMap_apply K (Polynomial K) (RatFunc K),
+      Polynomial.algebraMap_eq] using h))
 
 /-- `RatFunc.X + 1 ≠ 0` in `RatFunc K`. -/
 lemma ccl_X_add_one_ne_zero {K : Type*} [Field K] :
     (RatFunc.X + 1 : RatFunc K) ≠ 0 := by
-  simpa only [map_one] using ccl_X_add_C_ne_zero (K := K) 1 one_ne_zero
+  simpa only [map_one] using ccl_X_add_C_ne_zero (K := K) 1
 
 /-- `RatFunc.X - 1 ≠ 0` in `RatFunc K`. -/
 lemma ccl_X_sub_one_ne_zero {K : Type*} [Field K] :
     (RatFunc.X - 1 : RatFunc K) ≠ 0 := by
   rw [sub_eq_add_neg]
-  simpa only [map_neg, map_one] using ccl_X_add_C_ne_zero (K := K) (-1) (neg_ne_zero.2 one_ne_zero)
+  simpa only [map_neg, map_one] using ccl_X_add_C_ne_zero (K := K) (-1)
 
-/-- `RatFunc.X + 2 ≠ 0` in `RatFunc K` whenever `(2 : K) ≠ 0`. -/
-lemma ccl_X_add_two_ne_zero {K : Type*} [Field K] (h2 : (2 : K) ≠ 0) :
+/-- `RatFunc.X + 2 ≠ 0` in `RatFunc K`. -/
+lemma ccl_X_add_two_ne_zero {K : Type*} [Field K] :
     (RatFunc.X + 2 : RatFunc K) ≠ 0 := by
-  simpa only [map_ofNat] using ccl_X_add_C_ne_zero (K := K) 2 h2
+  simpa only [map_ofNat] using ccl_X_add_C_ne_zero (K := K) 2
 
 /-- Cast binomial identity `2 * choose m 2 = m * (m - 1)` in `RatFunc K`. -/
 lemma ccl_two_mul_choose_two {K : Type*} [Field K] (m : ℕ) :
@@ -292,19 +286,6 @@ lemma cclElem_succ_sdiff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (j : ℕ
       finset_card
 
 /-! ### Exact coefficients of `cclD`, `cclQ`, `cclAPS` -/
-
-/-- Power-series coefficient `0` of a product `a * b`. -/
-lemma cclCoeff_mul_zero {R : Type*} [Semiring R] (a b : PowerSeries R) :
-    PowerSeries.coeff 0 (a * b) = PowerSeries.coeff 0 a * PowerSeries.coeff 0 b := by
-  rw [PowerSeries.coeff_mul, Finset.Nat.antidiagonal_zero, Finset.sum_singleton]
-
-/-- Power-series coefficient `1` of a product `a * b`. -/
-lemma cclCoeff_mul_one {R : Type*} [Semiring R] (a b : PowerSeries R) :
-    PowerSeries.coeff 1 (a * b) =
-      PowerSeries.coeff 0 a * PowerSeries.coeff 1 b +
-        PowerSeries.coeff 1 a * PowerSeries.coeff 0 b := by
-  rw [PowerSeries.coeff_mul, show Finset.antidiagonal 1 = {(0, 1), (1, 0)} by decide,
-    Finset.sum_pair (by decide)]
 
 /-- Power-series coefficient `2` of a product `a * b`. -/
 lemma cclCoeff_mul_two {R : Type*} [Semiring R] (a b : PowerSeries R) :
@@ -405,7 +386,8 @@ lemma cclAPS_mul_cclD {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
 lemma cclAPS_coeff_zero {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
     PowerSeries.coeff 0 (cclAPS K n) = -((n : RatFunc K) - 2) - (RatFunc.X : RatFunc K)⁻¹ := by
   have h0 := congrArg (PowerSeries.coeff 0) (cclAPS_mul_cclD (K := K) hn)
-  rw [cclCoeff_mul_zero, map_neg, Polynomial.coeff_coe, Polynomial.coeff_coe,
+  rw [PowerSeries.coeff_zero_eq_constantCoeff, map_mul, ← PowerSeries.coeff_zero_eq_constantCoeff,
+    map_neg, Polynomial.coeff_coe, Polynomial.coeff_coe,
     cclD_coeff_zero hn, cclQ_coeff_zero hn] at h0
   have hx : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
   field_simp [hx] at h0 ⊢; linear_combination h0
@@ -416,8 +398,9 @@ lemma cclAPS_coeff_one {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
       -((n : RatFunc K) - 2) * ((n : RatFunc K) - 3) -
         2 * ((n : RatFunc K) - 2) * (RatFunc.X : RatFunc K)⁻¹ := by
   have h1 := congrArg (PowerSeries.coeff 1) (cclAPS_mul_cclD (K := K) hn)
-  rw [cclCoeff_mul_one, map_neg, Polynomial.coeff_coe, Polynomial.coeff_coe, Polynomial.coeff_coe,
-    cclD_coeff_zero hn, cclD_coeff_one, cclQ_coeff_one hn, mul_zero, zero_add] at h1
+  rw [PowerSeries.coeff_one_mul, ← PowerSeries.coeff_zero_eq_constantCoeff, map_neg,
+    Polynomial.coeff_coe, Polynomial.coeff_coe, Polynomial.coeff_coe, cclD_coeff_zero hn,
+    cclD_coeff_one, cclQ_coeff_one hn, zero_mul, add_zero] at h1
   have hx : (RatFunc.X : RatFunc K) ≠ 0 := RatFunc.X_ne_zero
   field_simp [hx] at h1 ⊢; linear_combination h1
 
@@ -507,11 +490,6 @@ private lemma cclGenMinor_mem_both {K R₀ : Type*} [Field K] [CommRing R₀] {n
   · simp only [Matrix.add_apply, Matrix.diagonal_apply_ne _ hij, Matrix.smul_apply,
       Matrix.of_apply, smul_eq_mul, hij, ↓reduceIte, mul_one, zero_add]
 
-private lemma cclUniv_sdiff_erase {n : ℕ} {A : Finset (Fin n)} {x : Fin n} :
-    (Finset.univ \ A).erase x = Finset.univ \ insert x A := by
-  ext y; simp only [Finset.mem_erase, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_insert,
-    true_and, not_or]
-
 private lemma cclGenMinor_mem_right {K R₀ : Type*} [Field K] [CommRing R₀] {n : ℕ} (hn : 4 ≤ n)
     (φ : Polynomial (RatFunc K) →+* R₀) (a : R₀)
     {R C : Finset (Fin n)} (hR : cclZ0 hn ∉ R) (hC : cclZ0 hn ∈ C) :
@@ -525,8 +503,8 @@ private lemma cclGenMinor_mem_right {K R₀ : Type*} [Field K] [CommRing R₀] {
   have hc0 : c.val ≠ 0 := (Finset.mem_filter.1 (Finset.mem_sdiff.1 hc).1).2
   have h1 : cclGenPoint φ a (cclZ0 hn, c) = 1 := by
     dsimp only [cclGenPoint, cclZ0]; simp only [hc0, and_false, true_or, ↓reduceIte]
-  rw [Matrix.of_apply, h1, one_mul, cclUniv_sdiff_erase, ← cclUniv_sdiff_eq_cclS hn hC,
-    cclUniv_sdiff_erase]
+  rw [Matrix.of_apply, h1, one_mul, ← Finset.sdiff_insert, ← cclUniv_sdiff_eq_cclS hn hC,
+    ← Finset.sdiff_insert]
   change cclGenMinor φ a (insert (cclZ0 hn) R) (insert c C) = _
   rw [cclGenMinor_mem_both hn φ a (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem hC),
     Finset.erase_insert hR, Finset.erase_insert_of_ne (fun h => hc0 (congrArg Fin.val h))]
@@ -556,7 +534,7 @@ private lemma cclGenMinor_split_zero {K R₀ : Type*} [Field K] [CommRing R₀] 
   congr 1
   · have h0 : cclGenPoint φ a (cclZ0 hn, cclZ0 hn) = a := by
       dsimp only [cclGenPoint, cclZ0]; simp only [and_self, ↓reduceIte]
-    rw [Matrix.of_apply, h0, cclUniv_sdiff_erase, cclUniv_sdiff_erase]
+    rw [Matrix.of_apply, h0, ← Finset.sdiff_insert, ← Finset.sdiff_insert]
     change a * cclGenMinor φ a (insert (cclZ0 hn) R) (insert (cclZ0 hn) C) = _
     rw [cclGenMinor_mem_both hn φ a (Finset.mem_insert_self _ _) (Finset.mem_insert_self _ _),
       Finset.erase_insert hR, Finset.erase_insert hC]
@@ -565,7 +543,7 @@ private lemma cclGenMinor_split_zero {K R₀ : Type*} [Field K] [CommRing R₀] 
     have hc0 : c.val ≠ 0 := (Finset.mem_filter.1 (Finset.mem_sdiff.1 hc).1).2
     have h1 : cclGenPoint φ a (cclZ0 hn, c) = 1 := by
       dsimp only [cclGenPoint, cclZ0]; simp only [hc0, and_false, true_or, ↓reduceIte]
-    rw [Matrix.of_apply, h1, one_mul, cclUniv_sdiff_erase, cclUniv_sdiff_erase]
+    rw [Matrix.of_apply, h1, one_mul, ← Finset.sdiff_insert, ← Finset.sdiff_insert]
     change cclGenMinor φ a (insert (cclZ0 hn) R) (insert c C) = _
     rw [cclGenMinor_mem_left hn φ a (Finset.mem_insert_self _ _)
         (fun h => (Finset.mem_insert.1 h).elim (fun he => hc0 (congrArg Fin.val he).symm) hC),
@@ -700,18 +678,18 @@ theorem cclH_symm {K : Type*} [Field K] {n d : ℕ} (a b : Fin n × Fin n) :
     cclH K n d b a = cclH K n d a b := by
   simp only [cclH, Matrix.of_apply, hessian, pderiv_comm]
 
-/-! ### Exact low-order coefficient formulas for `cclG` and `cclH` -/
+/-- `cclH K n d` is a symmetric matrix. -/
+theorem cclH_isSymm {K : Type*} [Field K] {n d : ℕ} : (cclH K n d).IsSymm :=
+  Matrix.ext fun a b => cclH_symm a b
 
-private lemma coeff_coeToPS {K : Type*} [Field K] (p : Polynomial (RatFunc K)) (d : ℕ) :
-    PowerSeries.coeff d (Polynomial.coeToPowerSeries.ringHom p) = p.coeff d :=
-  Polynomial.coeff_coe p d
+/-! ### Exact low-order coefficient formulas for `cclG` and `cclH` -/
 
 private lemma coeff_coe_sum {K α : Type*} [Field K] (s : Finset α)
     (f : α → Polynomial (RatFunc K)) (d : ℕ) :
     PowerSeries.coeff d (∑ x ∈ s, Polynomial.coeToPowerSeries.ringHom (f x)) =
       ∑ x ∈ s, (f x).coeff d := by
   rw [map_sum]
-  exact Finset.sum_congr rfl fun _ _ => coeff_coeToPS _ _
+  exact Finset.sum_congr rfl fun _ _ => Polynomial.coeff_coe _ _
 
 /-- Coefficient `d` of `cclGenMinor` over `PowerSeries` when `cclZ0` is deleted from both sides. -/
 private lemma cclPSMinor_coeff_mem_both {K : Type*} [Field K] {n d : ℕ} (hn : 4 ≤ n)
@@ -887,17 +865,26 @@ lemma cclMinor_none_coeff {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
       (({r, r'} : Finset (Fin n)) \ {c, c'}).card = 1 ∨
       (({r, r'} : Finset (Fin n)) \ {c, c'}).card = 2 := by omega
   refine ⟨?_, ?_, ?_⟩
-  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, cclCoeff_mul_zero, coeff_coeToPS,
-      cclBlock_coeff_zero hRS hCS hcard, sum_sum_cclBlock_coeff_zero hRS hCS hcard]
+  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, PowerSeries.coeff_zero_eq_constantCoeff,
+      map_mul, ← PowerSeries.coeff_zero_eq_constantCoeff]
+    change _ * PowerSeries.coeff 0 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) + _ = _
+    rw [Polynomial.coeff_coe, cclBlock_coeff_zero hRS hCS hcard,
+      sum_sum_cclBlock_coeff_zero hRS hCS hcard]
     rcases h012 with hk | hk | hk <;> rw [hk] <;> simp
-  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, cclCoeff_mul_one, coeff_coeToPS,
-      coeff_coeToPS, cclBlock_coeff_zero hRS hCS hcard, cclBlock_coeff_one hRS hCS hcard,
-      sum_sum_cclBlock_coeff_one hRS hCS hcard]
-    rcases h012 with hk | hk | hk <;> rw [hk] <;> simp
-  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, cclCoeff_mul_two, coeff_coeToPS,
-      coeff_coeToPS, coeff_coeToPS, cclBlock_coeff_zero hRS hCS hcard,
-      cclBlock_coeff_one hRS hCS hcard, cclBlock_coeff_two hRS hCS hcard,
-      sum_sum_cclBlock_coeff_two hRS hCS hcard]
+  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, PowerSeries.coeff_one_mul,
+      ← PowerSeries.coeff_zero_eq_constantCoeff]
+    change _ * PowerSeries.coeff 0 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) +
+      PowerSeries.coeff 1 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) * _ + _ = _
+    rw [Polynomial.coeff_coe, Polynomial.coeff_coe, cclBlock_coeff_zero hRS hCS hcard,
+      cclBlock_coeff_one hRS hCS hcard, sum_sum_cclBlock_coeff_one hRS hCS hcard]
+    rcases h012 with hk | hk | hk <;> rw [hk] <;> simp [mul_comm]
+  · dsimp only; rw [cclPSMinor_coeff_none hn hnotR hnotC, cclCoeff_mul_two]
+    change _ * PowerSeries.coeff 2 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) +
+      _ * PowerSeries.coeff 1 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) +
+      _ * PowerSeries.coeff 0 (cclBlock K {r, r'} {c, c'} : PowerSeries (RatFunc K)) + _ = _
+    rw [Polynomial.coeff_coe, Polynomial.coeff_coe, Polynomial.coeff_coe,
+      cclBlock_coeff_zero hRS hCS hcard, cclBlock_coeff_one hRS hCS hcard,
+      cclBlock_coeff_two hRS hCS hcard, sum_sum_cclBlock_coeff_two hRS hCS hcard]
     rcases h012 with hk | hk | hk <;> rw [hk] <;> simp <;> ring
 
 private lemma cclG_zero_row0 {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
@@ -945,7 +932,9 @@ theorem cclG_zero_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a : Fin 
     · have hrS := cclSingleton_sub_S hr; have hcS := cclSingleton_sub_S hc
       rw [ite_eq_right (fun h => hr h.1), ite_eq_right hr, ite_eq_right hc, cclG_eq_minor,
         cclPSMinor_coeff_none hn (cclZ0_notMem_singleton hn hr) (cclZ0_notMem_singleton hn hc),
-        cclCoeff_mul_zero, coeff_coeToPS, cclBlock_coeff_zero hrS hcS (by simp),
+        PowerSeries.coeff_zero_eq_constantCoeff, map_mul, ← PowerSeries.coeff_zero_eq_constantCoeff]
+      change _ * PowerSeries.coeff 0 (cclBlock K {r} {c} : PowerSeries (RatFunc K)) + _ = _
+      rw [Polynomial.coeff_coe, cclBlock_coeff_zero hrS hcS (by simp),
         sum_sum_cclBlock_coeff_zero hrS hcS (by simp), cclAPS_coeff_zero hn]
       by_cases hrc : r = c
       · subst hrc
@@ -1214,7 +1203,10 @@ theorem cclG_one_apply {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (a : Fin n
       have hcS := cclSingleton_sub_S hc
       rw [ite_eq_right (fun h => hr h.1), ite_eq_right hr, ite_eq_right hc, cclG_eq_minor,
         cclPSMinor_coeff_none hn (cclZ0_notMem_singleton hn hr) (cclZ0_notMem_singleton hn hc),
-        cclCoeff_mul_one, coeff_coeToPS, coeff_coeToPS, cclBlock_coeff_zero hrS hcS (by simp),
+        PowerSeries.coeff_one_mul, ← PowerSeries.coeff_zero_eq_constantCoeff]
+      change _ * PowerSeries.coeff 0 (cclBlock K {r} {c} : PowerSeries (RatFunc K)) +
+        PowerSeries.coeff 1 (cclBlock K {r} {c} : PowerSeries (RatFunc K)) * _ + _ = _
+      rw [Polynomial.coeff_coe, Polynomial.coeff_coe, cclBlock_coeff_zero hrS hcS (by simp),
         cclBlock_coeff_one hrS hcS (by simp), sum_sum_cclBlock_coeff_one hrS hcS (by simp),
         cclAPS_coeff_zero hn, cclAPS_coeff_one hn]
       by_cases hrc : r = c
@@ -1329,8 +1321,14 @@ theorem cclG_two_one_one {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) :
     Finset.singleton_subset_iff.2 (cclZ1Idx_mem_cclS hn)
   have hnot : cclZ0 hn ∉ ({cclZ1Idx hn} : Finset (Fin n)) := fun h =>
     one_ne_zero (congrArg Fin.val (Finset.mem_singleton.1 h).symm)
-  rw [cclG_eq_minor, cclPSMinor_coeff_none hn hnot hnot, cclCoeff_mul_two,
-    coeff_coeToPS, coeff_coeToPS, coeff_coeToPS,
+  rw [cclG_eq_minor, cclPSMinor_coeff_none hn hnot hnot, cclCoeff_mul_two]
+  change _ * PowerSeries.coeff 2
+      (cclBlock K {cclZ1Idx hn} {cclZ1Idx hn} : PowerSeries (RatFunc K)) +
+    _ * PowerSeries.coeff 1
+      (cclBlock K {cclZ1Idx hn} {cclZ1Idx hn} : PowerSeries (RatFunc K)) +
+    _ * PowerSeries.coeff 0
+      (cclBlock K {cclZ1Idx hn} {cclZ1Idx hn} : PowerSeries (RatFunc K)) + _ = _
+  rw [Polynomial.coeff_coe, Polynomial.coeff_coe, Polynomial.coeff_coe,
     cclBlock_coeff_zero h1S h1S rfl, cclBlock_coeff_one h1S h1S rfl,
     cclBlock_coeff_two h1S h1S rfl, sum_sum_cclBlock_coeff_two h1S h1S rfl]
   simp only [Finset.sdiff_self, Finset.card_empty, ↓reduceIte,
@@ -1351,8 +1349,11 @@ theorem cclG_two_diag_ge2 {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n)
         9 * (((n - 3).choose 3 : RatFunc K) * RatFunc.X + ((n - 3).choose 2 : RatFunc K)) := by
   obtain ⟨hkS, hnot, hne⟩ := ccl_singleton_props_ge2 hn hk
   have hmem : cclZ1Idx hn ∈ cclS n \ {k} := Finset.mem_sdiff.2 ⟨cclZ1Idx_mem_cclS hn, hne⟩
-  rw [cclG_eq_minor, cclPSMinor_coeff_none hn hnot hnot, cclCoeff_mul_two,
-    coeff_coeToPS, coeff_coeToPS, coeff_coeToPS,
+  rw [cclG_eq_minor, cclPSMinor_coeff_none hn hnot hnot, cclCoeff_mul_two]
+  change _ * PowerSeries.coeff 2 (cclBlock K {k} {k} : PowerSeries (RatFunc K)) +
+    _ * PowerSeries.coeff 1 (cclBlock K {k} {k} : PowerSeries (RatFunc K)) +
+    _ * PowerSeries.coeff 0 (cclBlock K {k} {k} : PowerSeries (RatFunc K)) + _ = _
+  rw [Polynomial.coeff_coe, Polynomial.coeff_coe, Polynomial.coeff_coe,
     cclBlock_coeff_zero hkS hkS rfl, cclBlock_coeff_one hkS hkS rfl,
     cclBlock_coeff_two hkS hkS rfl, sum_sum_cclBlock_coeff_two hkS hkS rfl]
   simp only [Finset.sdiff_self, Finset.card_empty, ↓reduceIte,

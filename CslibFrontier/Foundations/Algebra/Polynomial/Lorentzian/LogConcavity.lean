@@ -13,6 +13,7 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.RingTheory.MvPolynomial.EulerIdentity
 
 /-!
 # ALOV Local-to-Global Theorem and Log-Concavity of Lorentzian Polynomials
@@ -222,7 +223,7 @@ private lemma sum_hessian_pderiv_quad {m : ℕ} {P : MvPolynomial σ ℝ}
         rw [MvPolynomial.pderiv_comm k i, MvPolynomial.pderiv_comm j i]
         ring
   · simp_rw [fun j k =>
-      dotProduct_gradient (isHomogeneous_pderiv (isHomogeneous_pderiv hdeg k) j) w]
+      dotProduct_gradient (d := m) ((hdeg.pderiv (i := k)).pderiv (i := j)) w]
     sum_ring
 
 /-- ALOV local-to-global theorem: every Lorentzian polynomial has a Hessian with at most one
@@ -289,7 +290,7 @@ private lemma isLorentzian_hessian_posOrthant :
         rw [mul_sum, mul_sum]
         refine sum_le_sum fun i _ => ?_
         have hHi := isLorentzian_hessian_posOrthant (hP.pderiv ↑i) w hw
-        have hdeg' := isHomogeneous_pderiv hP.isHomogeneous ↑i
+        have hdeg' : (pderiv ↑i P).IsHomogeneous (d + 2) := hP.isHomogeneous.pderiv
         have hwHiw : dotProduct w ((hessian w (pderiv ↑i P)).mulVec w) = (d + 1 : ℝ) * p ↑i := by
           simpa [p, dotProduct_smul, dotProduct_comm w, dotProduct_gradient hdeg' w, add_assoc,
             one_add_one_eq_two] using congrArg (dotProduct w) (hessian_mulVec_self hdeg' w)

@@ -422,7 +422,7 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
   have h1k : cclZ1Idx hn ≠ k := fun e => hk1 (congrArg Fin.val e.symm)
   have h2c := cclTwo_mul_choose_two_m (K := K) hn
   dsimp only at h2c
-  rw [dotProduct_sub, cclH_dot_symm (cclV K n j) (cclW K n k),
+  rw [dotProduct_sub, cclH_isSymm.dotProduct_mulVec_comm (x := cclV K n j) (y := cclW K n k),
     cclW_dot_cclH_one_cclV hn hj hk,
     dotProduct_cclV_symm hn hj (cclH_mulVec_transpose (cclV_transpose k)),
     mulVec_cclV_eq hn hk (cclZ0 hn, cclZ0 hn),
@@ -434,15 +434,17 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
   rw [cclH_two_both hn one_ne_zero one_ne_zero, cclH_two_both hn hk0 hk0,
     cclH_two_both_swap hn one_ne_zero one_ne_zero,
     cclH_two_both_swap hn one_ne_zero hk0, cclH_two_0x hn one_ne_zero hk0 hk0 h1k,
-    cclH_symm_both, cclH_two_both hn one_ne_zero one_ne_zero,
-    cclH_symm_0x, cclH_two_0x hn hk0 one_ne_zero one_ne_zero h1k.symm,
+    cclH_symm (cclZ0 hn, cclZ0 hn) (cclZ1Idx hn, cclZ1Idx hn),
+    cclH_two_both hn one_ne_zero one_ne_zero,
+    cclH_symm (cclZ0 hn, k) (cclZ1Idx hn, cclZ1Idx hn),
+    cclH_two_0x hn hk0 one_ne_zero one_ne_zero h1k.symm,
     cclH_symm_x0, cclH_two_0x hn hk0 one_ne_zero one_ne_zero h1k.symm,
     cclH_two_diag_pair hn one_ne_zero hk0 h1k,
     cclH_two_both_swap hn hj0 one_ne_zero,
     cclH_two_0x hn hj0 one_ne_zero one_ne_zero h1j.symm,
     cclH_two_both_swap hn hj0 hk0,
-    cclH_symm_both, cclH_two_both hn hj0 hj0,
-    cclH_symm_0x, cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
+    cclH_symm (cclZ0 hn, cclZ0 hn) (j, j), cclH_two_both hn hj0 hj0,
+    cclH_symm (cclZ0 hn, cclZ1Idx hn) (j, j), cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
     cclH_symm_x0, cclH_two_0x hn one_ne_zero hj0 hj0 h1j,
     cclH_two_diag_pair hn hj0 one_ne_zero h1j.symm]
   by_cases hjk : j = k
@@ -456,7 +458,7 @@ theorem ccl_schur_entry {K : Type*} [Field K] {n : ℕ} (hn : 4 ≤ n) (h2 : (2 
     field_simp [h2rf, hs, hs1]
     linear_combination -2 * s * (s - 2) * (s + 1) * h2c
   · rw [cclH_two_0x hn hj0 hk0 hk0 hjk,
-      cclH_symm_0x, cclH_two_0x hn hk0 hj0 hj0 (Ne.symm hjk),
+      cclH_symm (cclZ0 hn, k) (j, j), cclH_two_0x hn hk0 hj0 hj0 (Ne.symm hjk),
       cclH_symm_x0, cclH_two_0x hn hk0 hj0 hj0 (Ne.symm hjk),
       cclH_two_diag_pair hn hj0 hk0 hjk]
     simp only [cclZ1Idx, hj1, hk1, hjk, Ne.symm hjk,

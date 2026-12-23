@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.RingTheory.MvPolynomial.EulerIdentity
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -345,7 +346,7 @@ private lemma finsupp_dist_dec {α γ : σ →₀ ℕ} {r j : σ}
 private lemma isStronglyLogConcave_pderiv
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsStronglyLogConcave (d + 1) P) (i : σ) :
     IsStronglyLogConcave d (MvPolynomial.pderiv i P) :=
-  ⟨isHomogeneous_pderiv hP.isHomogeneous i, isNonnegCoeff_pderiv hP.coeff_nonneg i, fun α => by
+  ⟨hP.isHomogeneous.pderiv, isNonnegCoeff_pderiv hP.coeff_nonneg i, fun α => by
     rw [iterPDeriv_pderiv, ← iterPDeriv_add_single]
     exact hP.concaveOn_log_iterPDeriv _⟩
 

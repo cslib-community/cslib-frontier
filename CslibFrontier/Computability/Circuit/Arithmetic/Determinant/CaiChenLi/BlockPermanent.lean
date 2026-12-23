@@ -207,10 +207,6 @@ private lemma permOn_cclOffDiag_pair {K : Type*} [Field K] {n : ℕ}
     Cslib.ForMathlib.Matrix.permOn_singleton, Cslib.ForMathlib.Matrix.permOn_singleton]
   rfl
 
-private lemma cclCard_diff_eq {n : ℕ} {R C : Finset (Fin n)} (hcard : R.card = C.card) :
-    (R \ C).card = (C \ R).card := by
-  finset_card
-
 private lemma cclBlock_coeff_eq {K : Type*} [Field K] {n : ℕ} (d : ℕ)
     {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : R.card = C.card) :
     (cclBlock K R C).coeff d =
@@ -257,7 +253,7 @@ private lemma cclBlock_coeff_eq {K : Type*} [Field K] {n : ℕ} (d : ℕ)
   change (Polynomial.lcoeff (RatFunc K) d) _ = _
   rw [map_sum]
   simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-  have hCR : (C \ R).card = (R \ C).card := (cclCard_diff_eq hcard).symm
+  have hCR : (C \ R).card = (R \ C).card := Finset.card_sdiff_comm hcard.symm
   have hbij :
       (∑ S' ∈ U.powerset,
         if d = ((cclS n \ R) \ S').card then
@@ -320,7 +316,7 @@ theorem cclBlock_coeff_zero {K : Type*} [Field K] {n : ℕ}
   · simp only [h0, Nat.zero_le, ↓reduceIte, Nat.sub_zero, Finset.powersetCard_zero,
       Finset.sum_singleton, Finset.sdiff_empty]
     rw [Finset.card_eq_zero.1 h0,
-      Finset.card_eq_zero.1 ((cclCard_diff_eq hcard).symm.trans h0),
+      Finset.card_eq_zero.1 ((Finset.card_sdiff_comm hcard.symm).trans h0),
       Finset.empty_union, Cslib.ForMathlib.Matrix.permOn_empty_left,
       ite_eq_left rfl, mul_one, cclElem, Finset.powersetCard_zero, Finset.sum_singleton,
       Finset.sdiff_empty]
@@ -331,7 +327,7 @@ theorem cclBlock_coeff_one {K : Type*} [Field K] {n : ℕ}
     {R C : Finset (Fin n)} (hR : R ⊆ cclS n) (hC : C ⊆ cclS n) (hcard : R.card = C.card) :
     (cclBlock K R C).coeff 1 =
       if (R \ C).card = 1 then cclElem K 0 (cclS n \ (R ∪ C)) else 0 := by
-  have hCR_card : (C \ R).card = (R \ C).card := (cclCard_diff_eq hcard).symm
+  have hCR_card : (C \ R).card = (R \ C).card := Finset.card_sdiff_comm hcard.symm
   rw [cclBlock_coeff_eq 1 hR hC hcard]
   by_cases h1 : (R \ C).card = 1
   · simp only [h1, show 1 ≤ 1 by omega, ↓reduceIte, Nat.sub_self, Finset.powersetCard_zero,
@@ -363,7 +359,7 @@ theorem cclBlock_coeff_two {K : Type*} [Field K] {n : ℕ}
       else if (R \ C).card = 1 then cclElem K 1 (cclS n \ (R ∪ C))
       else if (R \ C).card = 2 then 2 * cclElem K 0 (cclS n \ (R ∪ C))
       else 0 := by
-  have hCR_card : (C \ R).card = (R \ C).card := (cclCard_diff_eq hcard).symm
+  have hCR_card : (C \ R).card = (R \ C).card := Finset.card_sdiff_comm hcard.symm
   rw [cclBlock_coeff_eq 2 hR hC hcard]
   by_cases h0 : (R \ C).card = 0
   · simp only [h0, Nat.zero_le, ↓reduceIte, Nat.sub_zero]
