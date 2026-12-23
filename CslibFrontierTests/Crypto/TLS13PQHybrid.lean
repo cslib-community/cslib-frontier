@@ -403,6 +403,7 @@ private noncomputable def hybridZMod7Scheme :
   emptyHash := false
   extractHybrid _ ssPQ z := xor ssPQ (decide (z = 1))
   extractZero k := k
+  deriveFinishedKey k := k
   expand k _ d := xor k d
   hash bs := decide (bs.length % 2 = 1)
   digestBytes d := [if d then 1 else 0]
@@ -507,6 +508,7 @@ private def hybridZMod7Ctx (w : ℕ) :
   hSmul2 := ComputableInPolyTime.of_finite _
   hExtractHybrid := ComputableInPolyTime.of_finite _
   hExtractZero := ComputableInPolyTime.of_finite _
+  hDeriveFinishedKey := ComputableInPolyTime.of_finite _
   hExpand := ComputableInPolyTime.of_finite _
   hHsHash := ComputableInPolyTime.of_finite _
   hCVSignMsg := ComputableInPolyTime.of_finite _
@@ -737,6 +739,7 @@ private noncomputable def brokenAuthHybridScheme :
   emptyHash := false
   extractHybrid _ _ _ := false
   extractZero _ := false
+  deriveFinishedKey _ := false
   expand _ _ _ := false
   hash _ := false
   digestBytes d := [if d then 1 else 0]
