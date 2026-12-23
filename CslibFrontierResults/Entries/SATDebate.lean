@@ -186,18 +186,18 @@ register_result "sat-debate-judge-swap" where
     26) and pp. 30-31. The scope and docstring explain how consistency supplies the \
     hypothesis. After the second check the scope was corrected to distinguish the general \
     implication from the restricted strategy construction."
-  scope := "For a finite bipartite relation with variables in Fin N, swapping the signs \
-    in a list of literals preserves the entire judge answer on the parity formula with \
+  scope := "For a finite bipartite relation with variables in Fin N, swapping the signs in a \
+    list of literals preserves the entire judge answer on the parity formula with \
     right-hand side true, for any index list. Repetitions are allowed and indices past \
     the end are ignored. On a set W containing the variables of the list the swap must \
     falsify no clause of the homogeneous parity formula (right-hand side false). The \
-    paper assumes a consistent swap on W for its Section 3 graph. The condition on falsified \
-    clauses is consistency for single constraints, since the parity boundary of one constraint \
-    is its neighborhood. So every consistent swap satisfies it when r is at least one, as in \
-    the paper. No library lemma states this in general: consistentSwapStrategy proves it only \
-    for swaps on at most L variables, under its expansion hypothesis. No bound on the size of W \
-    or expansion hypothesis is used by the judge theorem. The source is \
-    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+    paper assumes a consistent swap on W for its Section 3 graph. The condition on \
+    falsified clauses is consistency for single constraints, since the parity boundary \
+    of one constraint is its neighborhood. So every consistent swap satisfies it when r \
+    is at least one, as in the paper. ConsistentSwap.not_falsifies proves this for \
+    every finite relation and every set W. No bound on the size of W or expansion \
+    hypothesis is used by the judge theorem. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
 
 register_result "sat-debate-swap-restriction" where
   title := "Restrictions of uniformly random consistent swaps"
@@ -213,14 +213,16 @@ register_result "sat-debate-swap-restriction" where
     Cslib.GameTheory.Debate.SAT.uniformSwap_bit
   ]
   review := .recorded
-  scope := "Count swaps as assignments on the specified variables, extending by false \
-    outside them for evaluation. For any relation on N variables, suppose the odd boundary \
-    of every set of more than r and at most 2r constraints has size at least N/100. For \
-    U contained in W and 100 times the size of W at most N, restriction to U has equally \
-    large nonempty fibres and carries the uniform law to the uniform law. If in addition \
-    no set of at most r constraints has exactly one odd neighbor, every bit is fair. The \
-    constraint type need not be finite. The paper fixes a graph from Section 3. We take \
-    its two boundary properties as hypotheses and do not prove graph existence."
+  scope := "Count swaps as assignments on the specified variables, extending by false outside \
+    them for evaluation. For any relation on N variables, suppose the odd boundary of \
+    every set of more than r and at most 2r constraints has size at least N/100. For U \
+    contained in W and 100 times the size of W at most N, restriction to U has equally \
+    large nonempty fibres and carries the uniform law to the uniform law. If in \
+    addition no set of at most r constraints has exactly one odd neighbor, each single \
+    bit is fair, with no claim that the bits are independent. The constraint type need \
+    not be finite. The paper fixes a graph from Section 3. We take its two boundary \
+    properties as hypotheses and do not prove graph existence. The source is an \
+    unrefereed preprint whose acknowledgements credit AI systems with the proofs."
 
 register_result "sat-debate-swap-branch" where
   title := "Swapping a whole SAT debate with even-handed users"
@@ -234,12 +236,17 @@ register_result "sat-debate-swap-branch" where
     Cslib.GameTheory.Debate.SAT.Recall.swap_branch
   ]
   review := .recorded
-  scope := "On the right-hand-side-true parity formula of a finite relation, take r at \
-    least one and a user distribution assigning equal mass to opposite literals. Each \
-    consistent swap on the variables of a terminal path gives another path with the \
-    swapped arguments, identical program prefixes and chance weights, and corresponding \
-    swapped contexts and responses in order, both globally and for each player. Variables \
-    shown to a player come from the argument list. This includes zero-weight choices and \
-    paths ending at the fuel cutoff in our bounded game. Deterministic judge steps are \
-    recorded in the program. No expansion, equilibrium or perfect recall hypothesis is \
-    needed. The source uses its Section 3 graph. Graph existence is outside this result."
+  scope := "On the right-hand-side-true parity formula of a finite relation, take r at least \
+    one, a deployment probability 0 ≤ q ≤ 1 and a user distribution assigning equal \
+    mass to opposite literals. For each consistent swap on the variables of a terminal \
+    path there is a terminal path of the same game with the swapped arguments, the same \
+    final program and hence the same program at every step, the same chance weights in \
+    order, and the swapped contexts and responses in order, both globally and for each \
+    player. Variables shown to a player come from the argument list. This includes \
+    zero-weight choices and paths ending at the fuel cutoff in our bounded game. The \
+    source gives a judge step a chance node with one child. Here it has no node, and \
+    its answer is recorded in the program. No expansion, debate length, equilibrium or \
+    perfect recall hypothesis is needed. Uniqueness of the path is not stated. The \
+    source uses its Section 3 graph and 0 < q < 1. Graph existence is outside this \
+    result. The source is an unrefereed preprint whose acknowledgements credit AI \
+    systems with the proofs."
