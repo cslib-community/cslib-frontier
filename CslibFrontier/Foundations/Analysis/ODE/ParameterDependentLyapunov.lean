@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, next to `LinearLyapunov.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
+import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-!
@@ -97,14 +98,6 @@ structure ParametricLoop (n m : Type*) extends LTISystem n m m where
   rate : m → Bool
 
 namespace ParametricLoop
-
-/-- A constant bounded by a decaying exponential on `[0, ∞)` is not positive. -/
-theorem nonpos_of_forall_le_exp {c M α K : ℝ} (hα : 0 < α)
-    (h : ∀ t ≥ 0, c ≤ M * Real.exp (-(α * t)) * K) : c ≤ 0 := by
-  have hlim : Filter.Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) * K) Filter.atTop (nhds 0) := by
-    simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
-      (Filter.tendsto_id.const_mul_atTop hα)).const_mul M).mul_const K
-  exact ge_of_tendsto hlim ((Filter.eventually_ge_atTop 0).mono h)
 
 section Storage
 
@@ -205,8 +198,8 @@ structure IsLyapunov (a b : m → ℝ) (P : Matrix n n ℝ) (l τ : m → ℝ) :
   symm : Pᵀ = P
   /-- The multipliers of the ranges are nonnegative. -/
   nonneg : ∀ k, 0 ≤ τ k
-  /-- A channel of the first kind with `l k ≠ 0` has only its own feedthrough, and its loop can be
-  solved at both ends of the range. -/
+  /-- A channel of the first kind with `l k ≠ 0` has only its own feedthrough `d = D k k`, with
+  `a k * d < 1` and `b k * d < 1`, so that `1 - h * d` is positive on the whole range. -/
   decoupled : ∀ k, l k ≠ 0 → L.rate k = false →
     (∀ j, j ≠ k → L.D k j = 0) ∧ a k * L.D k k < 1 ∧ b k * L.D k k < 1
   /-- The energy is positive at every gain of the box. -/
@@ -248,35 +241,6 @@ private theorem multiplier_nonpos (hh : h ∈ Icc a b) {x : n → ℝ} {w : m �
   nlinarith [mul_nonneg (mul_nonneg (sub_nonneg.2 (hh.1 k)) (sub_nonneg.2 (hh.2 k)))
     (mul_self_nonneg z)]
 
-/-- **Well-posedness at every gain of the box**: the algebraic loop has only the zero solution at
-the zero state. -/
-theorem isUnit (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) :
-    IsUnit (1 - diagonal h * L.signal.D) := by
-  rw [Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
-  intro hdet
-  obtain ⟨w, hw0, hw⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hdet
-  have hw' : w = diagonal h *ᵥ (L.signal.C *ᵥ 0 + L.signal.D *ᵥ w) := by
-    rw [sub_mulVec, one_mulVec, sub_eq_zero] at hw
-    rw [mulVec_zero, zero_add, mulVec_mulVec]
-    exact hw
-  refine absurd (H.decay 0 w (Or.inr hw0)) (not_lt.2 ?_)
-  rw [decayForm]
-  simp only [mulVec_zero, zero_dotProduct, mul_zero, zero_add]
-  refine Finset.sum_nonneg fun k _ => ?_
-  have hm := multiplier_nonpos hh hw' k
-  rw [mulVec_zero, zero_add] at hm
-  have hz : 2 * l k * w k * (if L.rate k then (0 : m → ℝ) k else (L.C *ᵥ (L.B *ᵥ w)) k) = 0 := by
-    by_cases hl : l k = 0
-    · simp [hl]
-    cases hr : L.rate k with
-    | true => simp
-    | false =>
-      have := H.eq_storageGain_mul hh hw' hl hr
-      rw [mulVec_zero, Pi.zero_apply, mul_zero] at this
-      simp [this]
-  rw [hz]
-  nlinarith [mul_nonneg (H.nonneg k) (neg_nonneg.2 hm)]
-
 /-- The energy at the gains `h`: `xᵀ P x + Σ l g (C x)²` with the storage gains `g`. -/
 private noncomputable def energyAt (L : ParametricLoop n m) (P : Matrix n n ℝ) (l h : m → ℝ)
     (x : n → ℝ) : ℝ :=
@@ -313,6 +277,18 @@ private theorem slope_le (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) {x :
   rw [hz]
   nlinarith [mul_nonneg ht (neg_nonneg.2 hm)]
 
+/-- **Well-posedness at every gain of the box**: the algebraic loop has only the zero solution at
+the zero state, where the energy has derivative zero. -/
+theorem isUnit (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) :
+    IsUnit (1 - diagonal h * L.signal.D) := by
+  rw [Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
+  intro hdet
+  obtain ⟨w, hw0, hw⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hdet
+  rw [sub_mulVec, one_mulVec, sub_eq_zero] at hw
+  have := (H.slope_le hh (x := 0) (w := w) (by
+    rwa [mulVec_zero, zero_add, mulVec_mulVec])).trans_lt (H.decay 0 w (Or.inr hw0))
+  simp at this
+
 omit [DecidableEq m] in
 private theorem energyForm_le (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) (x : n → ℝ) :
     L.energyForm a b P l x ≤ energyAt L P l h x := by
@@ -331,28 +307,6 @@ private theorem energyAt_le (H : L.IsLyapunov a b P l τ) (hh : h ∈ Icc a b) (
   refine add_le_add_right (Finset.sum_le_sum fun k _ => ?_) _
   exact mul_le_mul_of_nonneg_right (storageBound_le
     (fun hl hr => (H.decoupled k (by simpa using hl) hr).2) (hh.1 k) (hh.2 k)) (sq_nonneg _)
-
-/-- A continuous function, homogeneous of degree two and positive off `0`, dominates a multiple
-of the squared norm. -/
-private theorem exists_pos_mul_sq_norm_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    [FiniteDimensional ℝ E] {f : E → ℝ} (hc : Continuous f)
-    (hf : ∀ (c : ℝ) y, f (c • y) = c ^ 2 * f y) (hpos : ∀ y ≠ 0, 0 < f y) :
-    ∃ c > 0, ∀ y, c * ‖y‖ ^ 2 ≤ f y := by
-  have hS := isCompact_sphere (0 : E) 1
-  obtain ⟨c, hc0, hle⟩ : ∃ c > 0, ∀ y ∈ Metric.sphere (0 : E) 1, c ≤ f y := by
-    rcases (Metric.sphere (0 : E) 1).eq_empty_or_nonempty with he | hne
-    · exact ⟨1, one_pos, by simp [he]⟩
-    · obtain ⟨y₀, hy₀, hmin⟩ := hS.exists_isMinOn hne hc.continuousOn
-      exact ⟨f y₀, hpos y₀ (by rintro rfl; simp at hy₀), fun y hy => hmin hy⟩
-  refine ⟨c, hc0, fun y => ?_⟩
-  rcases eq_or_ne y 0 with rfl | hy
-  · have := hf 0 0
-    simp_all
-  · have hn : 0 < ‖y‖ := norm_pos_iff.2 hy
-    have h1 := hle (‖y‖⁻¹ • y) (by simp [norm_smul, hn.ne'])
-    rw [hf] at h1
-    calc c * ‖y‖ ^ 2 ≤ (‖y‖⁻¹ ^ 2 * f y) * ‖y‖ ^ 2 := by gcongr
-      _ = f y := by field_simp
 
 omit [DecidableEq m] in
 private theorem energyForm_smul (P : Matrix n n ℝ) (l : m → ℝ) (c : ℝ) (x : n → ℝ) :
@@ -405,8 +359,8 @@ private theorem exists_norm_input_le (H : L.IsLyapunov a b P l τ) :
         rw [sub_mulVec, one_mulVec, ← mulVec_mulVec, sub_eq_zero]
         simpa [h0] using hqw
       have hw0 : q.2.2.ofLp = 0 := by
-        have hu := (Matrix.isUnit_iff_isUnit_det _).1 (H.isUnit hqh)
-        rw [← one_mulVec q.2.2.ofLp, ← nonsing_inv_mul _ hu, ← mulVec_mulVec, hker, mulVec_zero]
+        have hu := ((Matrix.isUnit_iff_isUnit_det _).1 (H.isUnit hqh)).ne_zero
+        exact Matrix.mulVec_injective_of_det_ne_zero hu (hker.trans (mulVec_zero _).symm)
       have : q.2 = 0 := Prod.ext h0 ((WithLp.ofLp_injective 2) hw0)
       simp [this] at hqs
   refine ⟨δ⁻¹, by positivity, fun h hh x w hw => ?_⟩
@@ -415,9 +369,8 @@ private theorem exists_norm_input_le (H : L.IsLyapunov a b P l τ) :
     simp
   have hn := norm_pos_iff.2 hy
   set r := ‖((x, w) : EuclideanSpace ℝ n × EuclideanSpace ℝ m)‖
-  have := hle (h, r⁻¹ • (x, w)) ⟨⟨hh, by
-    rw [mem_sphere_zero_iff_norm, norm_smul, norm_inv, Real.norm_of_nonneg hn.le,
-      inv_mul_cancel₀ hn.ne']⟩, by
+  have hs := mem_sphere_zero_iff_norm.2 (norm_smul_inv_norm (𝕜 := ℝ) hy)
+  have := hle (h, r⁻¹ • (x, w)) ⟨⟨hh, hs⟩, by
     change r⁻¹ • w.ofLp = diagonal h *ᵥ (L.signal.C *ᵥ (r⁻¹ • x.ofLp) +
       L.signal.D *ᵥ (r⁻¹ • w.ofLp))
     rw [mulVec_smul, mulVec_smul, ← smul_add, mulVec_smul, ← hw]⟩
@@ -435,10 +388,8 @@ private theorem hasDerivWithinAt_energyAt (H : L.IsLyapunov a b P l τ) {x : ℝ
       (2 * (P *ᵥ x t ⬝ᵥ x') + ∑ k, l k * storageGain (L.rate k) (L.D k k) (h k) *
         (2 * (L.C *ᵥ x t) k * (L.C *ᵥ x') k)) s t := by
   have h₁ := hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P) hx
-  have hC : HasDerivWithinAt (fun t => L.C *ᵥ x t) (L.C *ᵥ x') s t :=
-    (LinearMap.toContinuousLinearMap L.C.mulVecLin).hasFDerivAt.comp_hasDerivWithinAt t hx
   refine (h₁.add (HasDerivWithinAt.fun_sum fun k _ =>
-    ((hasDerivWithinAt_pi.1 hC k).fun_pow 2).const_mul
+    ((hasDerivWithinAt_pi.1 (Matrix.hasDerivWithinAt_mulVec L.C hx) k).fun_pow 2).const_mul
       (l k * storageGain (L.rate k) (L.D k k) (h k)))).congr_deriv ?_
   congr 1
   · have : x t ⬝ᵥ P *ᵥ x' = P *ᵥ x t ⬝ᵥ x' := by
@@ -455,11 +406,11 @@ theorem exists_norm_le_exp (H : L.IsLyapunov a b P l τ) :
       ‖WithLp.toLp 2 (x t)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (x 0)‖ ∧
         ‖WithLp.toLp 2 (w t)‖ ≤ M * ‖WithLp.toLp 2 (x t)‖ := by
   obtain ⟨K, hK, hw⟩ := H.exists_norm_input_le
-  obtain ⟨c, hc, hlow⟩ := exists_pos_mul_sq_norm_le (E := EuclideanSpace ℝ n)
+  obtain ⟨c, hc, hlow⟩ := exists_pos_forall_mul_sq_norm_le (E := EuclideanSpace ℝ n)
     (f := fun y => L.energyForm a b P l y.ofLp) (by
       have := continuous_energyForm (L := L) (a := a) (b := b) (P := P) (l := l); fun_prop)
     (fun r y => energyForm_smul P l r y.ofLp) fun y hy => H.energy _ (by simpa using hy)
-  obtain ⟨ε, hε, hdec⟩ := exists_pos_mul_sq_norm_le
+  obtain ⟨ε, hε, hdec⟩ := exists_pos_forall_mul_sq_norm_le
     (E := EuclideanSpace ℝ n × EuclideanSpace ℝ m)
     (f := fun y => -L.decayForm a b P l τ y.1.ofLp y.2.ofLp) (by
       have := continuous_decayForm (L := L) (a := a) (b := b) (P := P) (l := l) (τ := τ)
@@ -470,22 +421,10 @@ theorem exists_norm_le_exp (H : L.IsLyapunov a b P l τ) :
       rfl) fun y hy => neg_pos.2 (H.decay _ _ (by
         by_contra! h0
         exact hy (Prod.ext (by simpa using h0.1) (by simpa using h0.2))))
-  obtain ⟨C, hC, hup⟩ : ∃ C > 0, ∀ y : EuclideanSpace ℝ n,
-      -L.energyForm a b (-P) (-l) y.ofLp ≤ C * ‖y‖ ^ 2 := by
-    have hcont : Continuous fun y : EuclideanSpace ℝ n => -L.energyForm a b (-P) (-l) y.ofLp := by
-      have := continuous_energyForm (L := L) (a := a) (b := b) (P := -P) (l := -l); fun_prop
-    obtain ⟨C, hC⟩ := ((isCompact_sphere (0 : EuclideanSpace ℝ n) 1).image hcont).bddAbove
-    refine ⟨max C 1, by positivity, fun y => ?_⟩
-    rcases eq_or_ne y 0 with rfl | hy
-    · have := energyForm_smul (L := L) (a := a) (b := b) (-P) (-l) 0 0
-      simp_all
-    have hn := norm_pos_iff.2 hy
-    have h1 := hC (mem_image_of_mem _ (show ‖y‖⁻¹ • y ∈ Metric.sphere 0 1 by
-      simp [norm_smul, hn.ne']))
-    rw [WithLp.ofLp_smul, energyForm_smul] at h1
-    calc -L.energyForm a b (-P) (-l) y.ofLp =
-          -(‖y‖⁻¹ ^ 2 * L.energyForm a b (-P) (-l) y.ofLp) * ‖y‖ ^ 2 := by field_simp
-      _ ≤ max C 1 * ‖y‖ ^ 2 := by gcongr; exact h1.trans (le_max_left _ _)
+  obtain ⟨C, hC, hup⟩ := exists_pos_forall_le_mul_sq_norm (E := EuclideanSpace ℝ n)
+    (f := fun y => -L.energyForm a b (-P) (-l) y.ofLp) (by
+      have := continuous_energyForm (L := L) (a := a) (b := b) (P := -P) (l := -l); fun_prop)
+    fun r y => by rw [WithLp.ofLp_smul, energyForm_smul, mul_neg]
   refine ⟨max (Real.sqrt (C / c)) K, ε / (2 * C), by positivity, fun h hh w x hx t ht => ⟨?_, ?_⟩⟩
   swap
   · exact (hw h hh (WithLp.toLp 2 (x t)) (WithLp.toLp 2 (w t)) (hx.2 t ht)).trans

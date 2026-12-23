@@ -51,15 +51,18 @@ variable {cert : ValueRangeCert} {c : Netlist} {rs : List ValueRange}
     rate := fun k => (c.branch (rs.getD k default).branch).elem.isReactive }
 
 /-- **Soundness and completeness of the subdivision, for a given reduction.** If the reduction is
-accepted and the ranges are nonempty, some tree of certificates is accepted exactly when, for all
-real values `v` in the ranges, the algebraic loop of the reduced system is solvable and its closed
-loop is Hurwitz. -/
-theorem exists_check_iff (hr : cert.checkReduction c rs = true) (hrs : ∀ r ∈ rs, r.lo ≤ r.hi) :
+accepted, some tree of certificates is accepted exactly when, for all real values `v` in the ranges,
+the algebraic loop of the reduced system is solvable and its closed loop is Hurwitz. -/
+theorem exists_check_iff (hr : cert.checkReduction c rs = true) :
     (∃ t, { cert with lyap := t }.check c rs = true) ↔
       ∀ v : Fin rs.length → ℝ,
         (∀ k, ((rs.get k).lo : ℝ) ≤ v k ∧ v k ≤ (rs.get k).hi) →
         ∃ hu, IsHurwitz
           ((cert.loop c rs).closedLoop (fun k => (c.value (rs.get k).branch : ℝ) - v k) hu).A := by
+  have hrs : ∀ r ∈ rs, r.lo ≤ r.hi := by
+    have := hr
+    simp only [checkReduction, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at this
+    exact fun r hr => (this.1.1.1.2 r hr).2
   have hget : ∀ k : Fin rs.length, rs.getD k default = rs.get k := fun k => by
     simp [List.getD_eq_getElem?_getD]
   have hgain : ∀ k : Fin rs.length, (c.gainRanges rs).getD k default =
