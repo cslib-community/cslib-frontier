@@ -30,7 +30,7 @@ J. Kuszmaul, and W. Kuszmaul, SOSA 2024, Sections 3–6][BenderFarachColtonKuszm
    draining batch of a prefix `evs`, with prefix monotonicity `WindowCovers.of_append` and
    canonical realization `windowCovers_windowOfEvents`.
 3. **Metadata ratio and padded `1 · OPT` dual-epoch space bounds (`dualPaddedWords`):**
-   Proves `epochMetaWordsWhp c w N ≤ N + 120` above `whpThreshold c` and bounds the worst-case
+   Proves `epochMetaWordsWhp c w N ≤ N + 120` whenever `N ≤ 2 ^ w` and bounds the worst-case
    dual-epoch padded footprint `dualPaddedWords c U V w nSrc nDst n_t` inside
    `Dynamic.succinctWords (whpResizableSpaceFactor c) whpResizableSpaceConst U V w n_t`.
 4. **Deterministic capacity hysteresis and trigger rules (`dualTriggerCap`, `DualIdleSafe`,
@@ -62,12 +62,11 @@ J. Kuszmaul, and W. Kuszmaul, SOSA 2024, Sections 3–6][BenderFarachColtonKuszm
   sub-epoch live-domain containment and key-universe containment along event prefixes.
 * `WindowCovers.of_append`, `windowCovers_windowOfEvents`: prefix monotonicity and canonical
   coverage of `EpochUpdate.windowOfEvents`.
-* `sixtyThousand_mul_ell_le_log`, `epochMetaWordsWhp_le_self`, `thirtyTwo_le_epochMetaWordsWhp`,
-  `dualPaddedWords_le_succinctWords`: metadata-width ratio bounds and `1 · OPT` padded dual-epoch
-  succinct word bound.
-* `log_add_two_le_div_1024`, `whpThreshold_ge_pow20`, `dualIdleSafe_empty`,
-  `dualIdleSafe_to_epochCapSafe`, `dualPostUpdateSafe_of_idle`, `active_rebuild_safe`:
-  hysteresis preservation and drift-tolerant active rebuild safety.
+* `sixtyThousand_mul_ell_le_log`, `epochMetaWordsWhp_le_self`, `dualPaddedWords_le_succinctWords`:
+  metadata-width ratio bounds and `1 · OPT` padded dual-epoch succinct word bound.
+* `whpThreshold_ge_pow20`, `dualIdleSafe_empty`, `dualIdleSafe_to_epochCapSafe`,
+  `dualPostUpdateSafe_of_idle`, `active_rebuild_safe`: hysteresis preservation and drift-tolerant
+  active rebuild safety.
 
 ## References
 
@@ -96,21 +95,12 @@ theorem four_le_qEpochWhp (N : ℕ) : 4 ≤ qEpochWhp N := by
 
 /-- Above the WHP threshold, `2 * qEpochWhp N ≤ N`. -/
 theorem two_mul_qEpochWhp_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
-    2 * qEpochWhp N ≤ N := by
-  have hlog : 320 * Dynamic.logLogFactor N ≤ bCharWhp N :=
-    (Nat.mul_le_mul_right _ (le_codeExpWhp c)).trans (codeExpWhp_mul_ell_le_bCharWhp hth)
-  have hln : 1280 * Dynamic.logLogFactor N ≤ Nat.log 2 N := by
-    unfold bCharWhp at hlog
-    omega
-  have hell : 1 ≤ Dynamic.logLogFactor N := Dynamic.one_le_logLogFactor N
-  have hN0 : N ≠ 0 := ((whpThreshold_pos c).trans_le hth).ne'
-  have hexp : 18 * Dynamic.logLogFactor N + 1 ≤ Nat.log 2 N := by omega
+    2 * qEpochWhp N ≤ N :=
   calc 2 * qEpochWhp N
-      = 2 * (2 ^ Dynamic.logLogFactor N) ^ 18 := rfl
-    _ = 2 ^ (18 * Dynamic.logLogFactor N + 1) := by
-        rw [← Nat.pow_mul, Nat.mul_comm (Dynamic.logLogFactor N) 18, Nat.pow_succ']
-    _ ≤ 2 ^ Nat.log 2 N := Nat.pow_le_pow_right (by decide) hexp
-    _ ≤ N := Nat.pow_log_le_self 2 hN0
+      ≤ slabScale N * (slabScale N) ^ 18 := Nat.mul_le_mul_right _ (two_le_slabScale N)
+    _ = (slabScale N) ^ 19 := (@Nat.pow_succ' (slabScale N) 18).symm
+    _ ≤ (slabScale N) ^ 96 := Nat.pow_le_pow_right (slabScale_pos N) (by decide)
+    _ ≤ N := slabScale_pow96_le hth
 
 /-- Basic epoch-level mutation event tracked for building `EpochWindowSpec`. -/
 inductive EpochUpdate (U V : ℕ) where
@@ -300,26 +290,51 @@ private theorem subStart_fresh_div {U V : ℕ} {evs : List (EpochUpdate U V)} {Q
     simp only [hex, ↓reduceDIte] at hi_lo
     omega
 
+private theorem freshCount_eq_of_length_le {U V : ℕ} (evs : List (EpochUpdate U V)) {k : ℕ}
+    (hk : evs.length ≤ k) : freshCount evs k = freshCount evs evs.length := by
+  unfold freshCount
+  congr 1
+  ext i
+  simp only [Finset.mem_filter, Finset.mem_range]
+  constructor
+  · rintro ⟨_, hf⟩
+    by_cases hi : i < evs.length
+    · exact ⟨hi, hf⟩
+    · unfold isFreshAt at hf
+      simp only [hi, ↓reduceDIte, Bool.false_eq_true] at hf
+  · rintro ⟨hi, hf⟩
+    exact ⟨lt_of_lt_of_le hi hk, hf⟩
+
 /-- Every live key after `k` updates was either already live at
 `subStart evs Q (freshCount evs k / Q)` or freshly inserted during sub-epoch
 `freshCount evs k / Q`. -/
 theorem liveDom_take_subset_subStart_union {U V : ℕ} (evs : List (EpochUpdate U V))
-    {Q k : ℕ} (hQ : 0 < Q) (hk : k ≤ evs.length) :
+    {Q k : ℕ} (hQ : 0 < Q) :
     liveDom (eval (evs.take k)) ⊆
       liveDom (eval (evs.take (subStart evs Q (freshCount evs k / Q)))) ∪
         freshBatch evs Q (freshCount evs k / Q) := by
-  set e := freshCount evs k / Q
+  have hnorm : evs.take k = evs.take (min k evs.length) ∧
+      freshCount evs k = freshCount evs (min k evs.length) := by
+    rcases le_total k evs.length with h | h
+    · rw [Nat.min_eq_left h]
+      exact ⟨rfl, rfl⟩
+    · rw [Nat.min_eq_right h, List.take_of_length_le h, List.take_of_length_le le_rfl,
+        freshCount_eq_of_length_le evs h]
+      exact ⟨rfl, rfl⟩
+  rw [hnorm.1, hnorm.2]
+  set k' := min k evs.length
+  have hk' : k' ≤ evs.length := Nat.min_le_right _ _
+  set e := freshCount evs k' / Q
   set s₀ := subStart evs Q e
-  have hs₀ : s₀ ≤ k := subStart_le_of_eq hk
+  have hs₀ : s₀ ≤ k' := subStart_le_of_eq hk'
   intro u hu
   rw [mem_liveDom_iff] at hu
-  have haux : ∀ j, s₀ ≤ j → j ≤ k → eval (evs.take j) u ≠ none →
+  have haux : ∀ j, s₀ ≤ j → j ≤ k' → eval (evs.take j) u ≠ none →
       u ∈ liveDom (eval (evs.take s₀)) ∪ freshBatch evs Q e := by
     intro j hj_lo hj_hi hne
     induction j with
     | zero =>
-      have hs0 : s₀ = 0 := by omega
-      rw [hs0]
+      rw [show s₀ = 0 by omega]
       exact Finset.mem_union_left _ ((mem_liveDom_iff _ _).mpr hne)
     | succ m ih =>
       by_cases hsm : s₀ = m + 1
@@ -329,68 +344,64 @@ theorem liveDom_take_subset_subStart_union {U V : ℕ} (evs : List (EpochUpdate 
         rw [eval_take_succ hm_lt] at hne
         cases hm_ev : evs[m] with
         | delete u' =>
-          rw [hm_ev] at hne
-          dsimp only [apply] at hne
+          simp only [hm_ev, apply] at hne
           by_cases heq : u = u'
           · subst heq
             simp only [Function.update_self, ne_eq, not_true_eq_false] at hne
           · rw [Function.update_of_ne heq] at hne
             exact ih (by omega) (by omega) hne
         | insert u' v' =>
-          rw [hm_ev] at hne
-          dsimp only [apply] at hne
+          simp only [hm_ev, apply] at hne
           by_cases heq : u = u'
           · subst heq
             by_cases hprev : eval (evs.take m) u = none
             · refine Finset.mem_union_right _ ?_
               unfold freshBatch
-              rw [Finset.mem_image]
-              have hdiv_le : freshCount evs m / Q ≤ e :=
-                Nat.div_le_div_right (freshCount_mono evs (by omega))
               have hfr_eq : isFreshAt evs m = true := by
                 unfold isFreshAt
                 simp only [hm_lt, ↓reduceDIte, hm_ev, hprev, decide_true]
-              refine ⟨⟨m, hm_lt⟩, ?_, by simp only [hm_ev, key]⟩
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-              exact ⟨hfr_eq, subStart_fresh_div hQ (by omega) hm_lt hdiv_le⟩
+              exact Finset.mem_image.mpr ⟨⟨m, hm_lt⟩, Finset.mem_filter.mpr
+                ⟨Finset.mem_univ _, hfr_eq, subStart_fresh_div hQ (by omega : s₀ ≤ m) hm_lt
+                  (Nat.div_le_div_right (freshCount_mono evs (by omega : m ≤ k')))⟩,
+                by simp only [hm_ev, key]⟩
             · exact ih (by omega) (by omega) hprev
           · rw [Function.update_of_ne heq] at hne
             exact ih (by omega) (by omega) hne
-  exact haux k hs₀ le_rfl hu
+  exact haux k' hs₀ le_rfl hu
 
-/-- Every key live after `k ≤ evs.length` steps appears as the key of some event in `evs`. -/
+/-- Every key live after `k` steps appears as the key of some event in `evs`. -/
 theorem eval_take_mem_allKeys {U V : ℕ} (evs : List (EpochUpdate U V))
-    {k : ℕ} (hk : k ≤ evs.length) {u : Fin U} (hu : eval (evs.take k) u ≠ none) :
+    {k : ℕ} {u : Fin U} (hu : eval (evs.take k) u ≠ none) :
     ∃ i : Fin evs.length, evs[i.val].key = u := by
   induction k with
   | zero => simp only [List.take_zero, eval_nil, ne_eq, not_true_eq_false] at hu
   | succ m ih =>
-    have hm : m < evs.length := by omega
-    rw [eval_take_succ hm] at hu
-    cases he : evs[m] with
-    | delete u' =>
-      rw [he] at hu
-      dsimp only [apply] at hu
-      by_cases heq : u = u'
-      · subst heq
-        simp only [Function.update_self, ne_eq, not_true_eq_false] at hu
-      · rw [Function.update_of_ne heq] at hu
-        exact ih (by omega) hu
-    | insert u' v' =>
-      rw [he] at hu
-      dsimp only [apply] at hu
-      by_cases heq : u = u'
-      · subst heq
-        exact ⟨⟨m, hm⟩, by simp only [he, key]⟩
-      · rw [Function.update_of_ne heq] at hu
-        exact ih (by omega) hu
+    by_cases hm : m < evs.length
+    · rw [eval_take_succ hm] at hu
+      cases he : evs[m] with
+      | delete u' =>
+        simp only [he, apply] at hu
+        by_cases heq : u = u'
+        · subst heq
+          simp only [Function.update_self, ne_eq, not_true_eq_false] at hu
+        · rw [Function.update_of_ne heq] at hu
+          exact ih hu
+      | insert u' v' =>
+        simp only [he, apply] at hu
+        by_cases heq : u = u'
+        · subst heq
+          exact ⟨⟨m, hm⟩, by simp only [he, key]⟩
+        · rw [Function.update_of_ne heq] at hu
+          exact ih hu
+    · rw [List.take_of_length_le (by omega : evs.length ≤ m + 1),
+        ← List.take_of_length_le (by omega : evs.length ≤ m)] at hu
+      exact ih hu
 
-private theorem liveDom_take_subset_allKeys {U V : ℕ} (evs : List (EpochUpdate U V))
-    {k : ℕ} (hk : k ≤ evs.length) :
+private theorem liveDom_take_subset_allKeys {U V : ℕ} (evs : List (EpochUpdate U V)) (k : ℕ) :
     liveDom (eval (evs.take k)) ⊆ Finset.univ.image (fun i : Fin evs.length => evs[i.val].key) := by
   intro u hu
   rw [mem_liveDom_iff] at hu
-  obtain ⟨i, hi⟩ := eval_take_mem_allKeys evs hk hu
+  obtain ⟨i, hi⟩ := eval_take_mem_allKeys evs hu
   exact Finset.mem_image.mpr ⟨i, Finset.mem_univ _, hi⟩
 
 private theorem freshBatch_subset_allKeys {U V : ℕ} (evs : List (EpochUpdate U V)) (Q e : ℕ) :
@@ -423,7 +434,7 @@ private theorem freshBatch_subset_allKeys {U V : ℕ} (evs : List (EpochUpdate U
         _ = evs.length := Fintype.card_fin _
         _ ≤ 8 * N := by omega
     numSnaps_le := by omega
-    snap_sub := fun t => by exact liveDom_take_subset_allKeys evs (Nat.lt_succ_iff.mp t.isLt)
+    snap_sub := fun t => by exact liveDom_take_subset_allKeys evs t.val
     card_snap_le := fun t => hcard t.val (Nat.lt_succ_iff.mp t.isLt)
     numSubs_le := by
       have hdiv : evs.length / Q ≤ evs.length / 4 :=
@@ -432,7 +443,7 @@ private theorem freshBatch_subset_allKeys {U V : ℕ} (evs : List (EpochUpdate U
       omega
     subUnion_sub := fun e => by
       refine Finset.union_subset
-        (Finset.union_subset (liveDom_take_subset_allKeys evs (subStart_le_len evs Q e.val))
+        (Finset.union_subset (liveDom_take_subset_allKeys evs (subStart evs Q e.val))
           (freshBatch_subset_allKeys evs Q e.val)) ?_
       split_ifs
       · exact Finset.empty_subset _
@@ -669,30 +680,28 @@ theorem sixtyThousand_mul_ell_le_log {c N : ℕ} (hth : whpThreshold c ≤ N) :
     have h60 : 60000 * k ≤ 180000 * (k - 1) := by omega
     omega
 
-/-- At every large capacity `whpThreshold c ≤ N < 2 ^ w`, `epochMetaWordsWhp c w N ≤ N + 120`. -/
-theorem epochMetaWordsWhp_le_self {c w N : ℕ} (hth : whpThreshold c ≤ N) (hNw : N < 2 ^ w) :
+/-- Whenever `N ≤ 2 ^ w`, `epochMetaWordsWhp c w N ≤ N + 120`. -/
+theorem epochMetaWordsWhp_le_self {c w N : ℕ} (hNw : N ≤ 2 ^ w) :
     epochMetaWordsWhp c w N ≤ N + 120 := by
-  have hbits := epochMetaWordsWhp_le_bits c w N
-  have hN_pos : 0 < N := lt_of_lt_of_le (whpThreshold_pos c) hth
-  have hw_gt : Nat.log 2 N < w := Nat.log_lt_of_lt_pow hN_pos.ne' hNw
-  have hratio := sixtyThousand_mul_ell_le_log hth
-  have hmul : 60000 * N * Dynamic.logLogFactor N ≤ N * w := by
-    calc 60000 * N * Dynamic.logLogFactor N
-        = N * (60000 * Dynamic.logLogFactor N) := by ring
-      _ ≤ N * Nat.log 2 N := Nat.mul_le_mul_left N hratio
-      _ ≤ N * w := Nat.mul_le_mul_left N hw_gt.le
-  have hdiv : (60000 * N * Dynamic.logLogFactor N + w - 1) / w ≤ N := by
-    have hw_pos : 0 < w := by omega
-    rw [Nat.div_le_iff_le_mul_add_pred hw_pos, Nat.mul_comm w N]
+  by_cases hth : whpThreshold c ≤ N
+  · have hbits := epochMetaWordsWhp_le_bits c w N
+    have hw_ge : Nat.log 2 N ≤ w := by
+      calc Nat.log 2 N ≤ Nat.log 2 (2 ^ w) := Nat.log_mono_right hNw
+        _ = w := Nat.log_pow Nat.one_lt_two w
+    have hratio := sixtyThousand_mul_ell_le_log hth
+    have hmul : 60000 * N * Dynamic.logLogFactor N ≤ N * w := by
+      calc 60000 * N * Dynamic.logLogFactor N
+          = N * (60000 * Dynamic.logLogFactor N) := by ring
+        _ ≤ N * Nat.log 2 N := Nat.mul_le_mul_left N hratio
+        _ ≤ N * w := Nat.mul_le_mul_left N hw_ge
+    have hdiv : (60000 * N * Dynamic.logLogFactor N + w - 1) / w ≤ N := by
+      have h1 : 1 ≤ Dynamic.logLogFactor N := Dynamic.one_le_logLogFactor N
+      have hw_pos : 0 < w := by omega
+      rw [Nat.div_le_iff_le_mul_add_pred hw_pos, Nat.mul_comm w N]
+      omega
     omega
-  omega
-
-/-- Lower bound `32 ≤ epochMetaWordsWhp c w N` whenever `whpThreshold c ≤ N`. -/
-theorem thirtyTwo_le_epochMetaWordsWhp {c w N : ℕ} (hth : whpThreshold c ≤ N) :
-    32 ≤ epochMetaWordsWhp c w N := by
-  unfold epochMetaWordsWhp
-  simp only [Nat.not_lt.mpr hth, ↓reduceIte]
-  omega
+  · unfold epochMetaWordsWhp
+    simp only [Nat.lt_of_not_ge hth, ↓reduceIte, Nat.zero_le]
 
 /-- Root control header size (`192` words) storing universe bounds, live counts, dual-epoch
 rebuild control words, small-epoch headers, and two 64-word epoch parameter tables. -/
@@ -774,26 +783,6 @@ theorem dualPaddedWords_le_succinctWords {c U V w nSrc nDst n_t : ℕ}
 
 /-! ## Section 4: Deterministic Dual-Epoch Hysteresis and Trigger Rules -/
 
-/-- Auxiliary `Nat.log 2 N + 2 ≤ N / 1024` for every `N ≥ 2 ^ 20`. -/
-theorem log_add_two_le_div_1024 {N : ℕ} (hN : 2 ^ 20 ≤ N) :
-    Nat.log 2 N + 2 ≤ N / 1024 := by
-  have h1 : ∀ k : ℕ, 20 ≤ k → 1024 * (k + 2) ≤ 2 ^ k := by
-    intro k hk
-    obtain ⟨d, rfl⟩ : ∃ d, k = d + 20 := ⟨k - 20, by omega⟩
-    induction d with
-    | zero => decide
-    | succ d ih =>
-      have hprev := ih (by omega)
-      rw [show d + 1 + 20 = (d + 20) + 1 by omega, Nat.pow_succ]
-      have : 1024 ≤ 2 ^ (d + 20) :=
-        calc 1024 ≤ 1024 * (d + 20 + 2) := Nat.le_mul_of_pos_right _ (by omega)
-          _ ≤ 2 ^ (d + 20) := hprev
-      omega
-  have hk_ge : 20 ≤ Nat.log 2 N := (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr hN
-  have hpow : 2 ^ Nat.log 2 N ≤ N := Nat.pow_log_le_self 2 (by omega)
-  have hm := (h1 _ hk_ge).trans hpow
-  omega
-
 /-- Deterministic resting-to-rebuild target capacity rule driven solely by `(c, U, nSrc, nLive,
 epochOps)` (completely independent of every hash seed). Returns `some nDst` when starting a new
 rebuild (`nDst = 0` = small target; `whpThreshold c ≤ nDst ≤ U` = large target). -/
@@ -816,7 +805,7 @@ rebuild (`nDst = 0` = small target; `whpThreshold c ≤ nDst ≤ U` = large targ
 enough to tolerate back-to-back rebuild drift of `±max (whpThreshold c) nSrc / 16`. -/
 @[expose] def DualIdleSafe (c U nSrc nLive : ℕ) : Prop :=
   if nSrc = 0 then
-    nLive ≤ U ∧ nLive < whpThreshold c + 1
+    nLive ≤ U ∧ nLive < whpThreshold c
   else
     whpThreshold c ≤ nSrc ∧ nSrc ≤ U ∧ nLive ≤ U ∧
     27 * nSrc ≤ 80 * nLive ∧
@@ -841,8 +830,7 @@ theorem whpThreshold_ge_pow20 (c : ℕ) : 2 ^ 20 ≤ whpThreshold c := by
 /-- The empty dictionary `(nSrc = 0, nLive = 0)` satisfies `DualIdleSafe`. -/
 theorem dualIdleSafe_empty (c U : ℕ) : DualIdleSafe c U 0 0 := by
   simp only [DualIdleSafe, ↓reduceIte]
-  have hpos := whpThreshold_pos c
-  exact ⟨Nat.zero_le U, by omega⟩
+  exact ⟨Nat.zero_le U, whpThreshold_pos c⟩
 
 private theorem epochCapSafe_of_pos {threshold U N n_t : ℕ} (hN : N ≠ 0)
     (hth : threshold ≤ N) (hnN : n_t ≤ N) (hN4 : N < 4 * n_t) (hNU : N ≤ U) :
@@ -856,7 +844,6 @@ theorem dualIdleSafe_to_epochCapSafe {c U nSrc nLive : ℕ} (h : DualIdleSafe c 
   by_cases h0 : nSrc = 0
   · subst h0
     simp only [DualIdleSafe, EpochCapSafe, ↓reduceIte] at h ⊢
-    have := whpThreshold_ge_pow20 c
     exact ⟨by omega, h.1⟩
   · simp only [DualIdleSafe, h0, ↓reduceIte] at h
     obtain ⟨hth, hNU, hnU, hlo, hhi⟩ := h
@@ -868,25 +855,16 @@ theorem dualIdleSafe_to_epochCapSafe {c U nSrc nLive : ℕ} (h : DualIdleSafe c 
       · omega
     exact epochCapSafe_of_pos h0 hth hnN (by omega) hNU
 
-/-- A single `±1` cardinality step from a resting `DualIdleSafe` state (where the small-regime
-trigger has not yet fired) lands in `DualPostUpdateSafe`. -/
+/-- A single `±1` cardinality step from a resting `DualIdleSafe` state lands in
+`DualPostUpdateSafe`. -/
 theorem dualPostUpdateSafe_of_idle {c U nSrc nLive nNext : ℕ}
-    (h : DualIdleSafe c U nSrc nLive) (hno : dualTriggerCap c U nSrc nLive 0 = none ∨ nSrc ≠ 0)
+    (h : DualIdleSafe c U nSrc nLive)
     (hstep : nNext ≤ nLive + 1 ∧ nLive ≤ nNext + 1) (hnextU : nNext ≤ U) :
     DualPostUpdateSafe c U nSrc nNext := by
   by_cases h0 : nSrc = 0
   · subst h0
     simp only [DualIdleSafe, DualPostUpdateSafe, ↓reduceIte] at h ⊢
-    refine ⟨hnextU, ?_⟩
-    rcases hno with ht | hne
-    · unfold dualTriggerCap at ht
-      simp only [↓reduceIte] at ht
-      by_cases hU : whpThreshold c ≤ U
-      · by_cases hn : whpThreshold c ≤ nLive
-        · simp only [hU, hn, and_self, ↓reduceIte, reduceCtorEq] at ht
-        · omega
-      · omega
-    · exact absurd rfl hne
+    exact ⟨hnextU, by omega⟩
   · simp only [DualIdleSafe, DualPostUpdateSafe, h0, ↓reduceIte] at h ⊢
     obtain ⟨hth, hNU, _, hlo, hhi⟩ := h
     refine ⟨hth, hNU, hnextU, by omega, fun hlt => ?_⟩
