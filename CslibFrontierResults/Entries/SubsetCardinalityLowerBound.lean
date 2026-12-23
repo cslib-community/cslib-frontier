@@ -1,0 +1,63 @@
+/-
+Copyright (c) 2026 Vincent Palma, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Palma, Olivia Daniels
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.Combinatorics.Expander.LargeGirth
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SubsetCardinality
+
+/-! # Collected results: polynomial calculus lower bounds for subset cardinality formulas -/
+
+register_result "polynomial-calculus-subset-cardinality" where
+  title := "Mikša–Nordström: polynomial calculus degree and size lower bounds for subset \
+    cardinality formulas over 4-regular bipartite expanders with one extra edge (Theorem 5.7)"
+  topic := "proof complexity"
+  sources := [
+    { paper := MiksaNordstrom2024,
+      theorem := "Definition 5.5 and Theorem 5.7",
+      locator := "J. ACM 71(6), Article 37, §5 Applications; Definition 5.5 (subset cardinality \
+        formulas) and Theorem 5.7 with its proof; the numbering agrees with the arXiv version \
+        1505.01358" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.PC.not_refutableInDegree_subsetCardinality,
+    Cslib.Logic.PL.PC.not_refutableInDegree_subsetCardinality_dual,
+    Cslib.Logic.PL.PC.not_refutableInDegree_subsetCardinality_pcr,
+    Cslib.Logic.PL.PC.exp_le_size_of_isProof_subsetCardinality,
+    Cslib.Logic.PL.PC.exp_le_size_of_isProof_subsetCardinality_pcr,
+    Cslib.Logic.PL.PC.exp_le_size_of_isProof_subsetCardinality_linear
+  ]
+  corollaries := [
+    Cslib.Logic.PL.CNF.not_satisfiable_subsetCardinality,
+    Cslib.Logic.PL.CNF.not_satisfiable_subsetCardinality_addEdge,
+    Cslib.Bipartite.exists_isBiregular_isVertexExpander
+  ]
+  review := .recorded
+  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
+    statements with the arXiv source (1505.01358): Definition 5.5, the bipartite expander \
+    definition, Theorem 5.7 and its proof sketch."
+  scope := "SOURCE: Theorem 5.7 states that for a 4-regular bipartite (κ n, 5/2 + δ)-expander G \
+    on n + n vertices with constants κ, δ > 0, and G' obtained by adding an edge between two \
+    unconnected vertices, refuting SC(G') needs polynomial calculus degree Ω(n) and hence PCR \
+    size exp(Ω(n)). LEAN: for a 4-biregular G in which every set of at most s left vertices has \
+    at least (5/2 + δ)|S| neighbours, no refutation of SC(G') has degree at most K when max(K, 3) \
+    + 2 ≤ δ s, over any field, in PC (1 read as true or, as in the source's equation (2.2), as \
+    false) and in PCR; every PC refutation has at least exp((D - 5)² / (4(4n + 1))) monomials and \
+    every PCR refutation at least exp((D - 5)² / (4(8n + 2))) when 5 ≤ D and D + 1 ≤ δ s; and \
+    with s = ⌊κ n⌋, 1 ≤ κ n and 17 ≤ δ κ n, every PCR refutation has at least exp((δ κ)² n / \
+    160) monomials. The degree estimate is one degree weaker than what the source's Theorem 4.11 \
+    would give (the gap of expansion-pseudo-reduction-slack), which does not change the Ω(n) of \
+    Theorem 5.7. The source takes a perfect matching, sets it and the added edge to true and the \
+    other edges at the degree-5 right vertex to false, and reduces to graph pigeonhole formulas; \
+    Lean follows this, deriving the remaining three-literal hole clauses, which are weakenings, \
+    from the binary hole clauses. The existence of expanders with linear-size expansion, which \
+    the source obtains by 'straightforward calculations', is not formalized. NON-VACUITY: for \
+    every d and s there is a d-regular bipartite graph whose sets of at most s left vertices \
+    expand by d - 1 (Cslib.Bipartite.exists_isBiregular_isVertexExpander, from permutations of \
+    a ball of the free group), so the hypotheses hold with δ = 1/2 and s = 10, and the module's \
+    example gets that no refutation of that formula over ZMod 2 has degree at most 3, its clause \
+    width. These graphs do not expand sets of linear size."
