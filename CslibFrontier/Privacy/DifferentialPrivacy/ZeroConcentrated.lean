@@ -231,6 +231,30 @@ theorem zcdpDelta_le_exp_sq {ρ ε : ℝ} (hρ : 0 < ρ) (hρε : ρ ≤ ε) :
   rw [hexp, div_eq_mul_one_div, mul_assoc]
   exact mul_le_of_le_one_right (Real.exp_pos _).le hfac
 
+/-- For `0 ≤ ρ` and `0 < δ`, `zcdpDelta ρ (ρ + 2 * √(ρ * log (1 / δ))) ≤ ofReal δ`
+[BunSteinke2016, Proposition 1.3 and Lemma 3.5]. -/
+theorem zcdpDelta_add_two_sqrt_le {ρ δ : ℝ} (hρ : 0 ≤ ρ) (hδ : 0 < δ) :
+    zcdpDelta ρ (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) ≤ ENNReal.ofReal δ := by
+  rcases hρ.eq_or_lt with rfl | hρ
+  · set α : ℝ := 1 + 1 / δ
+    have hα : 1 < α := by dsimp [α]; linarith [one_div_pos.mpr hδ]
+    have hα0 : 0 < α := zero_lt_one.trans hα
+    have h1α : 0 ≤ 1 - 1 / α := sub_nonneg.mpr ((div_le_one hα0).mpr hα.le)
+    refine (zcdpDelta_le hα 0 _).trans (ENNReal.ofReal_le_ofReal ?_)
+    have harg : (α - 1) * (α * 0 - (0 + 2 * Real.sqrt (0 * Real.log (1 / δ)))) = 0 := by simp
+    have hdiv : 1 / (α - 1) = δ := by dsimp [α]; field_simp [hδ.ne']; ring
+    rw [harg, Real.exp_zero, hdiv]
+    exact mul_le_of_le_one_right hδ.le
+      (Real.rpow_le_one h1α (sub_le_self 1 (by positivity)) hα0.le)
+  refine (zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
+    (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_))
+  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
+    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
+      fun h => h.trans (sq_nonneg _)
+  rw [one_div, Real.log_inv] at hsq ⊢
+  rw [neg_le, le_div_iff₀ (by positivity)]
+  nlinarith
+
 /-- The zCDP budget `ρ = (√(ε + log (1 / δ)) - √(log (1 / δ))) ^ 2` sufficient to guarantee
 `(ε, ofReal δ)`-differential privacy for `0 ≤ ε` and `0 < δ` (and matching exact inverse
 calibration on `0 < δ ≤ 1`) [BunSteinke2016, Lemma 3.5]. -/
@@ -407,20 +431,8 @@ theorem differentiallyPrivate_sharp (ε : ℝ) (h : ZeroConcentratedDP Adj M ρ)
 if `M` is `ρ`-zCDP, then for every `0 < δ`, `M` is
 `(ρ + 2 * √(ρ * log (1 / δ)), ofReal δ)`-differentially private. -/
 theorem differentiallyPrivate {δ : ℝ} (hδ : 0 < δ) (h : ZeroConcentratedDP Adj M ρ) :
-    DifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) := by
-  rcases h.nonneg.eq_or_lt with rfl | hρ
-  · refine DifferentiallyPrivate.iff_hockeyStick_le.mpr fun x y hxy => ?_
-    rw [h.eq_of_zero hxy]
-    simp [Probability.PMF.hockeyStick_self]
-  refine (h.differentiallyPrivate_sharp _).mono le_rfl
-    ((zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
-      (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_)))
-  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
-    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
-      fun h => h.trans (sq_nonneg _)
-  rw [one_div, Real.log_inv] at hsq ⊢
-  rw [neg_le, le_div_iff₀ (by positivity)]
-  nlinarith
+    DifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) :=
+  (h.differentiallyPrivate_sharp _).mono le_rfl (zcdpDelta_add_two_sqrt_le h.nonneg hδ)
 
 /-- **Inverse calibration from approximate DP to zCDP** [BunSteinke2016, Lemma 3.5]: for `0 ≤ ε`
 and `0 < δ`, any mechanism satisfying `zcdpBudgetOfApproxDP ε δ`-zCDP is

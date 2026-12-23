@@ -12,10 +12,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 public import CslibFrontier.Probability.Divergence.Renyi
 public import Mathlib.MeasureTheory.Group.Convolution
-public import Mathlib.Probability.Kernel.Composition.MeasureComp
 import CslibFrontier.Probability.Distinguishing.IndependentNoise
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Measure-valued differential privacy, Rényi DP, and zero-concentrated DP
@@ -525,22 +522,8 @@ Lemma 3.5]: if `M` is `ρ`-zCDP, then for every `0 < δ`, `M` is
 theorem measureDifferentiallyPrivate [∀ x, IsProbabilityMeasure (M x)] {δ : ℝ} (hδ : 0 < δ)
     (h : MeasureZeroConcentratedDP Adj M ρ) :
     MeasureDifferentiallyPrivate Adj M (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ)))
-      (ENNReal.ofReal δ) := by
-  rcases h.nonneg.eq_or_lt with rfl | hρ
-  · intro x y hxy A _
-    rw [h.eq_of_zero hxy]
-    simp only [zero_mul, Real.sqrt_zero, mul_zero, add_zero, Real.exp_zero, ENNReal.ofReal_one,
-      one_mul]
-    exact le_self_add
-  refine (h.measureDifferentiallyPrivate_sharp _).mono le_rfl
-    ((zcdpDelta_le_exp_sq hρ (by linarith [Real.sqrt_nonneg (ρ * Real.log (1 / δ))])).trans
-      (ENNReal.ofReal_le_ofReal ((Real.le_log_iff_exp_le hδ).mp ?_)))
-  have hsq : ρ * Real.log (1 / δ) ≤ Real.sqrt (ρ * Real.log (1 / δ)) ^ 2 :=
-    (le_total 0 (ρ * Real.log (1 / δ))).elim (fun h => (Real.sq_sqrt h).ge)
-      fun h => h.trans (sq_nonneg _)
-  rw [one_div, Real.log_inv] at hsq ⊢
-  rw [neg_le, le_div_iff₀ (by positivity)]
-  nlinarith
+      (ENNReal.ofReal δ) :=
+  (h.measureDifferentiallyPrivate_sharp _).mono le_rfl (zcdpDelta_add_two_sqrt_le h.nonneg hδ)
 
 /-- **Inverse calibration from approximate DP to measure-level zCDP** [BunSteinke2016, Lemma 3.5]:
 for `0 ≤ ε` and `0 < δ`, any mechanism satisfying `zcdpBudgetOfApproxDP ε δ`-zCDP is

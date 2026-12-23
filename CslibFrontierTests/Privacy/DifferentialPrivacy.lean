@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
@@ -21,6 +22,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
+import CslibFrontier.Probability.Divergence.Renyi.Gaussian
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -1750,7 +1752,7 @@ example :
         1 (ENNReal.ofReal (1 / 2)) ∧
       ENNReal.ofReal (1 / 2) < 1 := by
   refine ⟨measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le
-    one_pos one_pos (by norm_num) (fun x y _ => by cases x <;> cases y <;> simp) ?_, ?_⟩
+    one_pos one_pos (fun x y _ => by cases x <;> cases y <;> simp) ?_, ?_⟩
   · have hmono : cdf (gaussianReal 0 1) (1 / (2 * 1) - 1 * 1 / 1) ≤ cdf (gaussianReal 0 1) 0 :=
       (monotone_cdf (gaussianReal 0 1)) (by norm_num)
     have hzero : cdf (gaussianReal 0 1) 0 = 1 / 2 := by

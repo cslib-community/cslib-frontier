@@ -16,13 +16,10 @@ import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.HockeyStick
-import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.Probability.Kernel.Composition.IntegralCompProd
 import Mathlib.Probability.Kernel.Composition.RadonNikodym
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Measure-theoretic Rényi divergence
@@ -209,15 +206,6 @@ section Basic
 
 variable {Ω : Type*} [MeasurableSpace Ω]
 
-private theorem holderConjugate_of_one_lt {p : ℝ} (hp : 1 < p) :
-    Real.HolderConjugate p (p / (p - 1)) := by
-  have hp0 : 0 < p := zero_lt_one.trans hp
-  have hp1 : 0 < p - 1 := sub_pos.mpr hp
-  rw [Real.holderConjugate_iff]
-  refine ⟨hp, ?_⟩
-  field_simp [hp0.ne', hp1.ne']
-  ring
-
 /-- For `1 < α` and probability measures `μ, ν`, `1 ≤ measureRenyiMoment α μ ν`
 (nonnegativity of `measureRenyiDiv`, [Mironov2017, Proposition 8; BunSteinke2016, Lemma 2.2]). -/
 theorem one_le_measureRenyiMoment {α : ℝ} (hα : 1 < α) (μ ν : Measure Ω)
@@ -226,7 +214,7 @@ theorem one_le_measureRenyiMoment {α : ℝ} (hα : 1 < α) (μ ν : Measure Ω)
   by_cases hμν : μ ≪ ν
   swap; · simp [hμν]
   rw [measureRenyiMoment_of_ac α hμν]
-  have hconj := holderConjugate_of_one_lt hα
+  have hconj : Real.HolderConjugate α (α / (α - 1)) := Real.HolderConjugate.conjExponent hα
   have hα0 : 0 < α := zero_lt_one.trans hα
   have hhold := ENNReal.lintegral_mul_le_Lp_mul_Lq ν hconj
     (Measure.measurable_rnDeriv μ ν).aemeasurable aemeasurable_const (g := fun _ => (1 : ℝ≥0∞))
@@ -266,25 +254,15 @@ private theorem eq_one_of_rpow_eq_linear {α t : ℝ} (hα : 1 < α) (ht : 0 ≤
   have hα0 : 0 < α := zero_lt_one.trans hα
   have h1α : 0 < 1 / α := one_div_pos.mpr hα0
   have h1sub : 0 < 1 - 1 / α := sub_pos.mpr ((div_lt_one hα0).mpr hα)
-  let w : Bool → ℝ := fun b => if b then 1 / α else 1 - 1 / α
-  let z : Bool → ℝ := fun b => if b then t ^ α else 1
-  have hw_pos : ∀ b ∈ (Finset.univ : Finset Bool), 0 < w b := fun b _ => by
-    cases b
-    · exact h1sub
-    · exact h1α
-  have hw_sum : ∑ b : Bool, w b = 1 := by simp [w]
-  have hz_nn : ∀ b ∈ (Finset.univ : Finset Bool), 0 ≤ z b := fun b _ => by
-    cases b <;> simp [z, Real.rpow_nonneg ht]
-  have hprod_eq_sum : ∏ b : Bool, z b ^ w b = ∑ b : Bool, w b * z b := by
-    simp only [Fintype.prod_bool, Fintype.sum_bool, w, z, ↓reduceIte, Bool.false_eq_true,
-      Real.one_rpow, mul_one, ← Real.rpow_mul ht, mul_one_div_cancel hα0.ne', Real.rpow_one]
+  have hprod : (t ^ α) ^ (1 / α) * (1 : ℝ) ^ (1 - 1 / α) = 1 / α * t ^ α + (1 - 1 / α) * 1 := by
+    rw [← Real.rpow_mul ht, mul_one_div_cancel hα0.ne', Real.rpow_one, Real.one_rpow, mul_one,
+      mul_one]
     exact heq.symm
-  have hconst := (Real.geom_mean_eq_arith_mean_weighted_iff_of_pos Finset.univ w z hw_pos hw_sum
-    hz_nn).mp hprod_eq_sum
-  have htα : t ^ α = 1 := by
-    simpa [z] using hconst true (Finset.mem_univ true) false (Finset.mem_univ false)
-  have := congrArg (fun x : ℝ => x ^ (1 / α)) htα
-  rwa [← Real.rpow_mul ht, mul_one_div_cancel hα0.ne', Real.rpow_one, Real.one_rpow] at this
+  have htα : t ^ α = 1 :=
+    (Real.geom_mean_eq_arith_mean2_weighted_iff_of_pos h1α h1sub (Real.rpow_nonneg ht α)
+      zero_le_one (by ring)).mp hprod
+  have h := congrArg (fun x : ℝ => x ^ (1 / α)) htα
+  rwa [← Real.rpow_mul ht, mul_one_div_cancel hα0.ne', Real.rpow_one, Real.one_rpow] at h
 
 private theorem rnDeriv_rpow_ae_ofReal_and_integrable {α : ℝ} (hα0 : 0 < α)
     (μ ν : Measure Ω) [SigmaFinite μ]
@@ -379,7 +357,7 @@ theorem measureRenyiDiv_mono {α β : ℝ} (hα : 1 < α) (hαβ : α ≤ β) (�
   have hβ : 1 < β := hα.trans hlt
   set p := (β - 1) / (α - 1)
   have hp : 1 < p := (one_lt_div (sub_pos.mpr hα)).mpr (by linarith)
-  have hconj := holderConjugate_of_one_lt hp
+  have hconj := Real.HolderConjugate.conjExponent hp
   have hα1 : 0 < α - 1 := sub_pos.mpr hα
   have hβ1 : 0 < β - 1 := sub_pos.mpr hβ
   have hhold := ENNReal.lintegral_mul_le_Lp_mul_Lq μ hconj
@@ -539,24 +517,12 @@ theorem measureRenyiDiv_map_le {α : ℝ} (hα : 1 < α) (μ ν : Measure Ω)
   refine ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right ?_ (sub_pos.mpr hα).le)
   exact Real.log_le_log hpos₁ (ENNReal.toReal_mono htop hle)
 
-private theorem compProd_ac_of_ac {μ ν : Measure Ω} [SFinite μ] [SFinite ν] (hμν : μ ≪ ν)
-    {κ η : Kernel Ω Ω'} [IsSFiniteKernel κ] [IsSFiniteKernel η]
-    (hκη : ∀ x, κ x ≪ η x) : μ ⊗ₘ κ ≪ ν ⊗ₘ η := by
-  refine Measure.AbsolutelyContinuous.mk fun s hs h0 => ?_
-  rw [Measure.compProd_apply hs] at h0 ⊢
-  have hν : ∀ᵐ x ∂ν, η x (Prod.mk x ⁻¹' s) = 0 :=
-    (lintegral_eq_zero_iff (Kernel.measurable_kernel_prodMk_left hs)).mp h0
-  have hμ : ∀ᵐ x ∂μ, κ x (Prod.mk x ⁻¹' s) = 0 := by
-    filter_upwards [hμν.ae_le hν] with x hx
-    exact hκη x hx
-  exact (lintegral_eq_zero_iff (Kernel.measurable_kernel_prodMk_left hs)).mpr hμ
-
 /-- Appending the same Markov kernel `κ` to both measures preserves `measureRenyiMoment`. -/
 theorem measureRenyiMoment_compProd_left (α : ℝ) (μ ν : Measure Ω)
     [IsFiniteMeasure μ] [IsFiniteMeasure ν] (κ : Kernel Ω Ω') [IsMarkovKernel κ] :
     measureRenyiMoment α (μ ⊗ₘ κ) (ν ⊗ₘ κ) = measureRenyiMoment α μ ν := by
   by_cases hμν : μ ≪ ν
-  · have hac : μ ⊗ₘ κ ≪ ν ⊗ₘ κ := compProd_ac_of_ac hμν fun _ => Measure.AbsolutelyContinuous.rfl
+  · have hac : μ ⊗ₘ κ ≪ ν ⊗ₘ κ := hμν.compProd_left κ
     rw [measureRenyiMoment_of_ac α hac, measureRenyiMoment_of_ac α hμν]
     have hae : (fun p : Ω × Ω' => ((μ ⊗ₘ κ).rnDeriv (ν ⊗ₘ κ) p) ^ α) =ᵐ[ν ⊗ₘ κ]
         fun p => (μ.rnDeriv ν p.1) ^ α :=
@@ -564,11 +530,8 @@ theorem measureRenyiMoment_compProd_left (α : ℝ) (μ ν : Measure Ω)
     rw [lintegral_congr_ae hae, Measure.lintegral_compProd
       (f := fun p : Ω × Ω' => (μ.rnDeriv ν p.1) ^ α) (by fun_prop)]
     simp [measure_univ]
-  · have hnac : ¬ μ ⊗ₘ κ ≪ ν ⊗ₘ κ := by
-      intro hac
-      have hfst : (μ ⊗ₘ κ).fst ≪ (ν ⊗ₘ κ).fst := hac.map measurable_fst
-      rw [Measure.fst_compProd, Measure.fst_compProd] at hfst
-      exact hμν hfst
+  · have hnac : ¬ μ ⊗ₘ κ ≪ ν ⊗ₘ κ :=
+      (Measure.absolutelyContinuous_compProd_left_iff (μ := μ) (ν := ν) (κ := κ)).not.mpr hμν
     rw [measureRenyiMoment_of_not_ac α hnac, measureRenyiMoment_of_not_ac α hμν]
 
 /-- Appending the same Markov kernel `κ` to both measures preserves `measureRenyiDiv`. -/
@@ -607,7 +570,7 @@ theorem measureRenyiDiv_compProd_le [MeasurableSpace.CountableOrCountablyGenerat
   have hε₂ : 0 ≤ ε₂ := ENNReal.toReal_nonneg
   have hB_eq : B = ENNReal.ofReal ε₂ := (ENNReal.ofReal_toReal hB).symm
   rw [hB_eq] at hκη ⊢
-  obtain ⟨hμν, hfin⟩ := (measureRenyiMoment_ne_top_iff_ac_and_lintegral α μ ν).mp htop
+  obtain ⟨hμν, _⟩ := (measureRenyiMoment_ne_top_iff_ac_and_lintegral α μ ν).mp htop
   have hα0 : 0 < α := zero_lt_one.trans hα
   have ht : 0 < α - 1 := sub_pos.mpr hα
   have hmom_ker : ∀ x, measureRenyiMoment α (κ x) (η x) ≤
@@ -616,7 +579,7 @@ theorem measureRenyiDiv_compProd_le [MeasurableSpace.CountableOrCountablyGenerat
   have hac_ker : ∀ x, κ x ≪ η x := fun x =>
     ((measureRenyiMoment_ne_top_iff_ac_and_lintegral α (κ x) (η x)).mp
       (ne_top_of_le_ne_top ENNReal.ofReal_ne_top (hmom_ker x))).1
-  have hac_joint : μ ⊗ₘ κ ≪ ν ⊗ₘ η := compProd_ac_of_ac hμν hac_ker
+  have hac_joint : μ ⊗ₘ κ ≪ ν ⊗ₘ η := hμν.compProd (ae_of_all _ hac_ker)
   have hae : (fun p : Ω × Ω' => ((μ ⊗ₘ κ).rnDeriv (ν ⊗ₘ η) p) ^ α) =ᵐ[ν ⊗ₘ η]
       fun p => (μ.rnDeriv ν p.1) ^ α * (κ.rnDeriv η p.1 p.2) ^ α :=
     (rnDeriv_measure_compProd μ ν κ η).mono fun p hp => by
@@ -656,13 +619,6 @@ theorem measureRenyiDiv_compProd_le [MeasurableSpace.CountableOrCountablyGenerat
     rw [mul_add, Real.exp_add, mul_div_cancel₀ _ ht.ne', Real.exp_log (zero_lt_one.trans_le hM1_r)]
   rw [hexp, ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal htop]
 
-private theorem finset_prod_eq_top_of_mem {ι : Type*} (s : Finset ι)
-    {f : ι → ℝ≥0∞} {i₀ : ι} (hi₀ : i₀ ∈ s) (htop : f i₀ = ⊤) (hne : ∀ i ∈ s, f i ≠ 0) :
-    ∏ i ∈ s, f i = ⊤ := by
-  classical
-  rw [← Finset.mul_prod_erase s f hi₀, htop, ENNReal.top_mul]
-  exact Finset.prod_ne_zero_iff.mpr fun i hi => hne i (Finset.mem_of_mem_erase hi)
-
 /-- **Exact product tensorization of `measureRenyiMoment`** over a finite index type:
 `measureRenyiMoment α (Measure.pi μ) (Measure.pi ν) = ∏ i, measureRenyiMoment α (μ i) (ν i)`. -/
 theorem measureRenyiMoment_pi {ι : Type*} [Fintype ι] {X : ι → Type*}
@@ -700,9 +656,9 @@ theorem measureRenyiMoment_pi {ι : Type*} [Fintype ι] {X : ι → Type*}
       exact hi₀ heval
     rw [measureRenyiMoment_of_not_ac α hnac]
     symm
-    exact finset_prod_eq_top_of_mem Finset.univ (Finset.mem_univ i₀)
-      (measureRenyiMoment_of_not_ac α hi₀) fun i _ =>
-      (zero_lt_one.trans_le (one_le_measureRenyiMoment hα (μ i) (ν i))).ne'
+    exact WithTop.prod_eq_top (Finset.mem_univ i₀) (measureRenyiMoment_of_not_ac α hi₀) fun i _ =>
+      ((show (0 : ℝ≥0∞) < 1 from zero_lt_one).trans_le
+        (one_le_measureRenyiMoment hα (μ i) (ν i))).ne'
 
 /-- **Exact product tensorization of `measureRenyiDiv`** [BunSteinke2016, Lemma 2.2]: for `1 < α`
 and finitely many probability measures, `D_α(∏ᵢ μᵢ ‖ ∏ᵢ νᵢ) = ∑ᵢ D_α(μᵢ ‖ νᵢ)`. -/
@@ -718,8 +674,9 @@ theorem measureRenyiDiv_pi {ι : Type*} [Fintype ι] {X : ι → Type*}
   · obtain ⟨i₀, hi₀⟩ := htop
     have hpi_top : measureRenyiMoment α (Measure.pi μ) (Measure.pi ν) = ⊤ := by
       rw [measureRenyiMoment_pi hα μ ν]
-      exact finset_prod_eq_top_of_mem Finset.univ (Finset.mem_univ i₀) hi₀ fun i _ =>
-        (zero_lt_one.trans_le (one_le_measureRenyiMoment hα (μ i) (ν i))).ne'
+      exact WithTop.prod_eq_top (Finset.mem_univ i₀) hi₀ fun i _ =>
+        ((show (0 : ℝ≥0∞) < 1 from zero_lt_one).trans_le
+          (one_le_measureRenyiMoment hα (μ i) (ν i))).ne'
     rw [measureRenyiDiv_of_renyiMoment_eq_top α hpi_top]
     symm
     exact ENNReal.sum_eq_top.mpr ⟨i₀, Finset.mem_univ i₀,
@@ -757,7 +714,7 @@ theorem measure_le_rpow_of_measureRenyiDiv_le {α ε : ℝ} (hα : 1 < α) (hε 
       (ne_top_of_le_ne_top ENNReal.ofReal_ne_top hmom)).1
   have hα0 : 0 < α := zero_lt_one.trans hα
   have ht : 0 < α - 1 := sub_pos.mpr hα
-  have hconj := holderConjugate_of_one_lt hα
+  have hconj : Real.HolderConjugate α (α / (α - 1)) := Real.HolderConjugate.conjExponent hα
   obtain ⟨t, hAt, ht_meas, hνt⟩ : ∃ t, A ⊆ t ∧ MeasurableSet t ∧ ν t = ν A :=
     ⟨_, subset_toMeasurable ν A, measurableSet_toMeasurable ν A, measure_toMeasurable A⟩
   have hhold := ENNReal.lintegral_mul_le_Lp_mul_Lq ν hconj

@@ -7,16 +7,17 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Probability.Gaussian.CDF
 public import CslibFrontier.Privacy.DifferentialPrivacy.Measure
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
+public import Mathlib.Probability.CDF
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import CslibFrontier.Probability.Divergence.Gaussian
+import CslibFrontier.Probability.Divergence.Renyi.Gaussian
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.FieldSimp
@@ -31,27 +32,25 @@ This module formalizes the all-order Rényi divergence, zero-concentrated differ
 mechanism over `ProbabilityTheory.gaussianReal` and its finite-dimensional isotropic products
 `Measure.pi`.
 
-* **All-order Gaussian Rényi divergence and zCDP:** Using exponential tilting
-  (`Cslib.Probability.gaussianReal_tilted_mul`), the order-`α` Rényi divergence (`1 < α`) between
-  two 1-D real Gaussians of equal variance `v ≠ 0` is exact:
-  `D_α(N(m₀, v) ‖ N(m₁, v)) = α * (m₀ - m₁)² / (2 * v)` (`renyiDiv_gaussianReal`,
-  [Mironov2017, Proposition 7, p. 8; BunSteinke2016, Lemma 2.4, p. 13]). Product tensorization
-  (`measureRenyiDiv_pi`) extends this to weighted and isotropic multivariate Gaussians over any
-  `[Fintype ι]` (`renyiDiv_pi_gaussianReal`, `renyiDiv_pi_gaussianReal_const`, [BunSteinke2016,
-  Lemma 2.5, p. 13]). Consequently, releasing a query of sensitivity `Δ` with 1-D or isotropic
-  multivariate Gaussian noise of variance `v ≠ 0` satisfies `(Δ² / (2 * v))`-zCDP
-  (`measureZeroConcentratedDP_gaussianReal`, `measureZeroConcentratedDP_pi_gaussianReal`,
+* **Gaussian zCDP:** Using the exact all-order Gaussian Rényi divergence formulas from
+  `CslibFrontier.Probability.Divergence.Renyi.Gaussian` (`Probability.renyiDiv_gaussianReal`,
+  `Probability.renyiDiv_pi_gaussianReal`, `Probability.renyiDiv_pi_gaussianReal_const`,
+  [Mironov2017, Proposition 7, p. 8; BunSteinke2016, Lemmas 2.4–2.5, p. 13]), releasing a query of
+  sensitivity `Δ` with 1-D or isotropic multivariate Gaussian noise of variance `v ≠ 0` satisfies
+  `(Δ² / (2 * v))`-zCDP (`measureZeroConcentratedDP_gaussianReal`,
+  `measureZeroConcentratedDP_pi_gaussianReal`,
   `measureZeroConcentratedDP_pi_gaussianReal_isotropic`, [BunSteinke2016, Proposition 1.6 and
   Lemmas 2.4–2.5; Mironov2017, Corollary 3]), which in turn converts to `(ε, δ)`-DP for all `ε`
   via `MeasureZeroConcentratedDP.measureDifferentiallyPrivate_sharp` and
   `MeasureZeroConcentratedDP.measureDifferentiallyPrivate`.
 * **Analytic Gaussian mechanism ([BalleWang2018]):** For isotropic multivariate Gaussian outputs
   `N(m₀, v I)` and `N(m₁, v I)` (`v ≠ 0`), the affine log-likelihood ratio `gaussianLogLikelihood`
-  has exact law `N(η, 2η)` under `N(m₀, v I)` and `N(-η, 2η)` under `N(m₁, v I)` where
+  gives the exact Radon–Nikodym density (`pi_gaussianReal_eq_withDensity_logLikelihood`) and has
+  exact law `N(η, 2η)` under `N(m₀, v I)` and `N(-η, 2η)` under `N(m₁, v I)` where
   `η = ‖m₀ - m₁‖₂² / (2 * v)` (`map_gaussianLogLikelihood_left`, `map_gaussianLogLikelihood_right`,
   [BalleWang2018, Lemma 3, pp. 3, 16–17]), yielding the standard Gaussian CDF tail formulas
-  (`pi_gaussianReal_logLikelihood_ge`, `pi_gaussianReal_logLikelihood_le`, [BalleWang2018,
-  Lemma 6, eqs. (4)–(5)]). Combining the exact threshold characterization
+  (`pi_gaussianReal_logLikelihood_ge_left`, `pi_gaussianReal_logLikelihood_ge_right`,
+  [BalleWang2018, Lemma 6, eqs. (4)–(5)]). Combining the exact threshold characterization
   (`measure_apply_le_ofReal_iff_of_withDensity`, [BalleWang2018, Theorem 5]) with strict
   monotonicity of `analyticGaussianDelta ε D σ` on `D > 0`
   (`strictMonoOn_analyticGaussianDelta`, [BalleWang2018, Lemma 7]) gives both
@@ -77,18 +76,16 @@ implementations are not modelled here.
 
 ## Main results
 
-* `Cslib.Privacy.renyiDiv_gaussianReal`, `Cslib.Privacy.renyiDiv_pi_gaussianReal`,
-  `Cslib.Privacy.renyiDiv_pi_gaussianReal_const`: exact order-`α` (`1 < α`) Rényi divergence for
-  1-D and multivariate Gaussians [Mironov2017, Proposition 7; BunSteinke2016, Lemmas 2.4–2.5].
 * `Cslib.Privacy.measureZeroConcentratedDP_gaussianReal`,
   `Cslib.Privacy.measureZeroConcentratedDP_pi_gaussianReal`,
   `Cslib.Privacy.measureZeroConcentratedDP_pi_gaussianReal_isotropic`: 1-D, weighted, and isotropic
   multivariate continuous Gaussian zCDP mechanisms [BunSteinke2016, Proposition 1.6 and Lemmas
   2.4–2.5; Mironov2017, Corollary 3].
-* `Cslib.Privacy.map_gaussianLogLikelihood_left`, `Cslib.Privacy.map_gaussianLogLikelihood_right`,
-  `Cslib.Privacy.pi_gaussianReal_logLikelihood_ge`,
-  `Cslib.Privacy.pi_gaussianReal_logLikelihood_le`: privacy-loss law and CDF formulas
-  [BalleWang2018, Lemmas 3 and 6].
+* `Cslib.Privacy.pi_gaussianReal_eq_withDensity_logLikelihood`,
+  `Cslib.Privacy.map_gaussianLogLikelihood_left`, `Cslib.Privacy.map_gaussianLogLikelihood_right`,
+  `Cslib.Privacy.pi_gaussianReal_logLikelihood_ge_left`,
+  `Cslib.Privacy.pi_gaussianReal_logLikelihood_ge_right`: density link, privacy-loss law, and CDF
+  tail formulas [BalleWang2018, Lemmas 3 and 6].
 * `Cslib.Privacy.hasDerivAt_analyticGaussianDelta`,
   `Cslib.Privacy.strictMonoOn_analyticGaussianDelta`: derivative and strict monotonicity in
   distance `D > 0` [BalleWang2018, Lemma 7].
@@ -118,107 +115,6 @@ namespace Cslib.Privacy
 
 section GaussianRenyiZCDP
 
-private theorem gaussianReal_eq_withDensity_exp (m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    gaussianReal m₀ v = (gaussianReal m₁ v).withDensity fun x =>
-      ENNReal.ofReal
-        (Real.exp ((m₀ - m₁) / (v : ℝ) * (x - m₁) - (m₀ - m₁) ^ 2 / (2 * (v : ℝ)))) := by
-  have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
-  set t := (m₀ - m₁) / (v : ℝ)
-  have hT : gaussianReal m₀ v = (gaussianReal m₁ v).tilted (fun x => t * x) := by
-    rw [Cslib.Probability.gaussianReal_tilted_mul _ _ hv]
-    congr 1
-    dsimp [t]
-    field_simp [hv']
-    ring
-  have hmgf :
-      ∫ x, Real.exp (t * x) ∂gaussianReal m₁ v = Real.exp (m₁ * t + (v : ℝ) * t ^ 2 / 2) := by
-    simpa [mgf] using congrFun (mgf_id_gaussianReal (μ := m₁) (v := v)) t
-  rw [hT, Measure.tilted, hmgf]
-  congr 1
-  funext x
-  congr 1
-  rw [← Real.exp_sub]
-  congr 1
-  dsimp [t]
-  field_simp [hv']
-  ring
-
-/-- Exact order-`α` Rényi moment between two 1-D real Gaussians of equal variance `v ≠ 0`:
-`measureRenyiMoment α (gaussianReal m₀ v) (gaussianReal m₁ v)` equals
-`exp (α * (α - 1) * (m₀ - m₁)² / (2 * v))`. -/
-theorem measureRenyiMoment_gaussianReal (α m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Probability.measureRenyiMoment α (gaussianReal m₀ v) (gaussianReal m₁ v) =
-      ENNReal.ofReal (Real.exp (α * (α - 1) * (m₀ - m₁) ^ 2 / (2 * (v : ℝ)))) := by
-  have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
-  set t := (m₀ - m₁) / (v : ℝ)
-  set c := (m₀ - m₁) / (v : ℝ) * m₁ + (m₀ - m₁) ^ 2 / (2 * (v : ℝ))
-  have hwd : gaussianReal m₀ v = (gaussianReal m₁ v).withDensity fun x =>
-      ENNReal.ofReal (Real.exp (t * x - c)) := by
-    rw [gaussianReal_eq_withDensity_exp m₀ m₁ hv]
-    congr 1
-    funext x
-    congr 2
-    dsimp [t, c]
-    ring
-  rw [hwd, Probability.measureRenyiMoment_withDensity_left α (gaussianReal m₁ v) (by fun_prop)]
-  have hpt (x : ℝ) : (ENNReal.ofReal (Real.exp (t * x - c))) ^ α =
-      ENNReal.ofReal (Real.exp (α * t * x) * Real.exp (-(α * c))) := by
-    rw [ENNReal.ofReal_rpow_of_pos (Real.exp_pos _), ← Real.exp_mul, ← Real.exp_add]
-    congr 2
-    ring
-  simp_rw [hpt]
-  rw [← ofReal_integral_eq_lintegral_ofReal
-    ((integrable_exp_mul_gaussianReal (μ := m₁) (v := v) (α * t)).mul_const _)
-    (ae_of_all _ fun _ => by positivity), integral_mul_const]
-  have hmgf : ∫ x, Real.exp (α * t * x) ∂gaussianReal m₁ v =
-      Real.exp (m₁ * (α * t) + (v : ℝ) * (α * t) ^ 2 / 2) := by
-    simpa [mgf] using congrFun (mgf_id_gaussianReal (μ := m₁) (v := v)) (α * t)
-  rw [hmgf, ← Real.exp_add]
-  congr 2
-  dsimp [t, c]
-  field_simp [hv']
-  ring
-
-/-- **Exact order-`α` Rényi divergence between 1-D real Gaussians of equal variance `v ≠ 0`**
-[Mironov2017, Proposition 7, p. 8; BunSteinke2016, Lemma 2.4, p. 13]: for `1 < α`,
-`D_α(N(m₀, v) ‖ N(m₁, v)) = α * (m₀ - m₁)² / (2 * v)`. -/
-theorem renyiDiv_gaussianReal {α : ℝ} (hα : 1 < α) (m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Probability.measureRenyiDiv α (gaussianReal m₀ v) (gaussianReal m₁ v) =
-      ENNReal.ofReal (α * (m₀ - m₁) ^ 2 / (2 * (v : ℝ))) := by
-  have ht : α - 1 ≠ 0 := (sub_pos.mpr hα).ne'
-  rw [Probability.measureRenyiDiv_of_ne_top α
-      (by rw [measureRenyiMoment_gaussianReal α m₀ m₁ hv]; exact ENNReal.ofReal_ne_top),
-    measureRenyiMoment_gaussianReal α m₀ m₁ hv, ENNReal.toReal_ofReal (Real.exp_pos _).le,
-    Real.log_exp]
-  congr 1
-  have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
-  field_simp [ht, hv']
-
-/-- **Exact order-`α` Rényi divergence between independent product Gaussians with per-coordinate
-variances `v i ≠ 0`:**
-`D_α(∏ᵢ N(m₀ i, v i) ‖ ∏ᵢ N(m₁ i, v i)) = ∑ᵢ α * (m₀ i - m₁ i)² / (2 * v i)`. -/
-theorem renyiDiv_pi_gaussianReal {ι : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
-    (m₀ m₁ : ι → ℝ) {v : ι → ℝ≥0} (hv : ∀ i, v i ≠ 0) :
-    Probability.measureRenyiDiv α (Measure.pi fun i => gaussianReal (m₀ i) (v i))
-        (Measure.pi fun i => gaussianReal (m₁ i) (v i)) =
-      ENNReal.ofReal (∑ i, α * (m₀ i - m₁ i) ^ 2 / (2 * (v i : ℝ))) := by
-  have hα0 : 0 ≤ α := (zero_lt_one.trans hα).le
-  rw [Probability.measureRenyiDiv_pi hα,
-    ENNReal.ofReal_sum_of_nonneg fun i _ => by positivity]
-  exact Finset.sum_congr rfl fun i _ => renyiDiv_gaussianReal hα (m₀ i) (m₁ i) (hv i)
-
-/-- **Exact order-`α` Rényi divergence between isotropic multivariate Gaussians**
-[BunSteinke2016, Lemma 2.5, p. 13]: for `1 < α` and `v ≠ 0`,
-`D_α(N(m₀, v I) ‖ N(m₁, v I)) = α * (∑ i, (m₀ i - m₁ i)²) / (2 * v)`. -/
-theorem renyiDiv_pi_gaussianReal_const {ι : Type*} [Fintype ι] {α : ℝ} (hα : 1 < α)
-    (m₀ m₁ : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Probability.measureRenyiDiv α (Measure.pi fun i => gaussianReal (m₀ i) v)
-        (Measure.pi fun i => gaussianReal (m₁ i) v) =
-      ENNReal.ofReal (α * (∑ i, (m₀ i - m₁ i) ^ 2) / (2 * (v : ℝ))) := by
-  rw [renyiDiv_pi_gaussianReal hα m₀ m₁ fun _ => hv]
-  congr 1
-  rw [Finset.mul_sum, Finset.sum_div]
-
 /-- **1-D continuous Gaussian zCDP mechanism** [BunSteinke2016, Proposition 1.6, p. 7 and Lemma 2.4,
 p. 13; Mironov2017, Corollary 3, p. 8]: releasing `gaussianReal (q x) v` (`v ≠ 0`) for a query `q`
 of sensitivity at most `Δ` satisfies `(Δ² / (2 * v))`-zCDP (hence `(α, α * Δ² / (2 * v))`-RDP for
@@ -227,7 +123,7 @@ theorem measureZeroConcentratedDP_gaussianReal {D : Type*} {Adj : D → D → Pr
     {v : ℝ≥0} (hv : v ≠ 0) {Δ : ℝ} (hq : Sensitivity Adj q Δ) :
     MeasureZeroConcentratedDP Adj (fun x => gaussianReal (q x) v) (Δ ^ 2 / (2 * (v : ℝ))) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  rw [renyiDiv_gaussianReal hα (q x) (q y) hv]
+  rw [Probability.renyiDiv_gaussianReal hα (q x) (q y) hv]
   refine ENNReal.ofReal_le_ofReal ?_
   have hsq : (q x - q y) ^ 2 ≤ Δ ^ 2 := by
     rw [← sq_abs]
@@ -245,7 +141,7 @@ theorem measureZeroConcentratedDP_pi_gaussianReal {D ι : Type*} [Fintype ι] {A
     MeasureZeroConcentratedDP Adj (fun x => Measure.pi fun i => gaussianReal (q x i) (v i))
       (ε ^ 2 / 2) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  rw [renyiDiv_pi_gaussianReal hα (q x) (q y) hv]
+  rw [Probability.renyiDiv_pi_gaussianReal hα (q x) (q y) hv]
   refine ENNReal.ofReal_le_ofReal ?_
   have hsum : ∑ i : ι, α * (q x i - q y i) ^ 2 / (2 * (v i : ℝ)) =
       (∑ i : ι, (q x i - q y i) ^ 2 / (v i : ℝ)) / 2 * α := by
@@ -266,7 +162,7 @@ theorem measureZeroConcentratedDP_pi_gaussianReal_isotropic {D ι : Type*} [Fint
     MeasureZeroConcentratedDP Adj (fun x => Measure.pi fun i => gaussianReal (q x i) v)
       (Δ ^ 2 / (2 * (v : ℝ))) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  rw [renyiDiv_pi_gaussianReal_const hα (q x) (q y) hv]
+  rw [Probability.renyiDiv_pi_gaussianReal_const hα (q x) (q y) hv]
   refine ENNReal.ofReal_le_ofReal ?_
   have hα0 : 0 ≤ α := (zero_lt_one.trans hα).le
   rw [show Δ ^ 2 / (2 * (v : ℝ)) * α = α * Δ ^ 2 / (2 * (v : ℝ)) by ring]
@@ -289,12 +185,15 @@ Gaussian product measures `N(m₀, v I)` and `N(m₁, v I)` [BalleWang2018, §2.
   cdf (gaussianReal 0 1) (D / (2 * σ) - ε * σ / D) -
     Real.exp ε * cdf (gaussianReal 0 1) (-D / (2 * σ) - ε * σ / D)
 
-private theorem measurable_gaussianLogLikelihood {ι : Type*} [Fintype ι]
+/-- Measurability of the affine Gaussian log-likelihood ratio `gaussianLogLikelihood m₀ m₁ v`. -/
+@[fun_prop]
+theorem measurable_gaussianLogLikelihood {ι : Type*} [Fintype ι]
     (m₀ m₁ : ι → ℝ) (v : ℝ≥0) : Measurable (gaussianLogLikelihood m₀ m₁ v) := by
   unfold gaussianLogLikelihood
   exact Finset.measurable_sum _ fun i _ => by fun_prop
 
-private theorem gaussianLogLikelihood_swap {ι : Type*} [Fintype ι]
+/-- Swapping the two means negates the Gaussian log-likelihood ratio. -/
+theorem gaussianLogLikelihood_swap {ι : Type*} [Fintype ι]
     (m₀ m₁ : ι → ℝ) (v : ℝ≥0) (y : ι → ℝ) :
     gaussianLogLikelihood m₀ m₁ v y = -gaussianLogLikelihood m₁ m₀ v y := by
   unfold gaussianLogLikelihood
@@ -305,7 +204,10 @@ private theorem gaussianLogLikelihood_swap {ι : Type*} [Fintype ι]
   · field_simp [hv]
     ring
 
-private theorem pi_gaussianReal_eq_withDensity_logLikelihood {ι : Type*} [Fintype ι]
+/-- **Density representation of isotropic multivariate Gaussians** [BalleWang2018, §2.2]: for
+`v ≠ 0`, `N(m₀, v I)` has Radon–Nikodym density `exp (gaussianLogLikelihood m₀ m₁ v y)` with
+respect to `N(m₁, v I)`. -/
+theorem pi_gaussianReal_eq_withDensity_logLikelihood {ι : Type*} [Fintype ι]
     (m₀ m₁ : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     (Measure.pi fun i => gaussianReal (m₀ i) v) =
       (Measure.pi fun i => gaussianReal (m₁ i) v).withDensity
@@ -315,7 +217,7 @@ private theorem pi_gaussianReal_eq_withDensity_logLikelihood {ι : Type*} [Finty
       (m₀ i - m₁ i) ^ 2 / (2 * (v : ℝ))))
   have hf : ∀ i, Measurable (f i) := fun i => by dsimp [f]; fun_prop
   have hcoord (i : ι) : gaussianReal (m₀ i) v = (gaussianReal (m₁ i) v).withDensity (f i) :=
-    gaussianReal_eq_withDensity_exp (m₀ i) (m₁ i) hv
+    Probability.gaussianReal_eq_withDensity_exp (m₀ i) (m₁ i) hv
   have : ∀ i, SigmaFinite ((gaussianReal (m₁ i) v).withDensity (f i)) :=
     fun i => (hcoord i).symm ▸ inferInstance
   have hpi : Measure.pi (fun i => gaussianReal (m₀ i) v) =
@@ -332,17 +234,8 @@ private theorem pi_gaussianReal_eq_withDensity_logLikelihood {ι : Type*} [Finty
 private theorem pi_gaussianReal_eq_map_std {ι : Type*} [Fintype ι] (m : ι → ℝ) (v : ℝ≥0) :
     (Measure.pi fun i => gaussianReal (m i) v) =
       (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun z i => m i + √(v : ℝ) * z i) := by
-  have hmeas : Measurable (fun (z : ι → ℝ) (i : ι) => m i + √(v : ℝ) * z i) :=
-    measurable_pi_iff.mpr fun i => by fun_prop
-  refine Measure.pi_eq (μ := fun i => gaussianReal (m i) v) fun s hs => ?_
-  rw [Measure.map_apply hmeas (MeasurableSet.univ_pi hs)]
-  have hpre : (fun (z : ι → ℝ) (i : ι) => m i + √(v : ℝ) * z i) ⁻¹' Set.univ.pi s =
-      Set.univ.pi fun i => (fun t => m i + √(v : ℝ) * t) ⁻¹' s i := by
-    ext z
-    simp
-  rw [hpre, Measure.pi_pi]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  have h1 : gaussianReal (m i) v = (gaussianReal 0 1).map (fun t => m i + √(v : ℝ) * t) := by
+  have h1 (i : ι) :
+      gaussianReal (m i) v = (gaussianReal 0 1).map (fun t => m i + √(v : ℝ) * t) := by
     have hmul : (gaussianReal 0 1).map (fun t => √(v : ℝ) * t) = gaussianReal 0 v := by
       rw [gaussianReal_map_const_mul, mul_zero, mul_one]
       congr 1
@@ -352,7 +245,10 @@ private theorem pi_gaussianReal_eq_map_std {ι : Type*} [Fintype ι] (m : ι →
         (fun t => m i + t) ∘ (fun t => √(v : ℝ) * t) := rfl
     rw [hcomp, ← Measure.map_map (by fun_prop) (by fun_prop), hmul, gaussianReal_map_const_add,
       zero_add]
-  rw [h1, Measure.map_apply (by fun_prop) (hs i)]
+  have (i : ι) : SigmaFinite ((gaussianReal 0 1).map (fun t => m i + √(v : ℝ) * t)) :=
+    (h1 i).symm ▸ inferInstance
+  rw [Measure.pi_map_pi (f := fun i t => m i + √(v : ℝ) * t) fun i => by fun_prop]
+  exact congrArg Measure.pi (funext h1)
 
 /-- **Gaussian privacy-loss law** [BalleWang2018, Lemma 3, pp. 3, 16–17]: under
 `Y ~ N(m₀, v I)` (`v ≠ 0`), the log-likelihood ratio `gaussianLogLikelihood m₀ m₁ v Y` has law
@@ -471,7 +367,7 @@ private theorem pi_gaussianReal_logLikelihood_ge_aux {ι : Type*} [Fintype ι] {
 /-- **Privacy-loss tail formula under `N(m₀, v I)`** [BalleWang2018, Lemma 6, eq. (4)]: for `v ≠ 0`
 and `D = √(∑ i, (m₀ i - m₁ i)²) > 0`,
 `Pr_{Y ~ N(m₀, v I)}[L(Y) ≥ ε] = Φ(D / (2 √v) - ε √v / D)`. -/
-theorem pi_gaussianReal_logLikelihood_ge {ι : Type*} [Fintype ι] {m₀ m₁ : ι → ℝ} {v : ℝ≥0}
+theorem pi_gaussianReal_logLikelihood_ge_left {ι : Type*} [Fintype ι] {m₀ m₁ : ι → ℝ} {v : ℝ≥0}
     (hv : v ≠ 0) (hD : 0 < √(∑ i, (m₀ i - m₁ i) ^ 2)) (ε : ℝ) :
     (Measure.pi fun i => gaussianReal (m₀ i) v).real {y | ε ≤ gaussianLogLikelihood m₀ m₁ v y} =
       cdf (gaussianReal 0 1)
@@ -483,7 +379,7 @@ theorem pi_gaussianReal_logLikelihood_ge {ι : Type*} [Fintype ι] {m₀ m₁ : 
 /-- **Privacy-loss tail formula under `N(m₁, v I)`** [BalleWang2018, Lemma 6, eq. (5)]: for `v ≠ 0`
 and `D = √(∑ i, (m₀ i - m₁ i)²) > 0`,
 `Pr_{Y' ~ N(m₁, v I)}[L(Y') ≥ ε] = Φ(-D / (2 √v) - ε √v / D)`. -/
-theorem pi_gaussianReal_logLikelihood_le {ι : Type*} [Fintype ι] {m₀ m₁ : ι → ℝ} {v : ℝ≥0}
+theorem pi_gaussianReal_logLikelihood_ge_right {ι : Type*} [Fintype ι] {m₀ m₁ : ι → ℝ} {v : ℝ≥0}
     (hv : v ≠ 0) (hD : 0 < √(∑ i, (m₀ i - m₁ i) ^ 2)) (ε : ℝ) :
     (Measure.pi fun i => gaussianReal (m₁ i) v).real {y | ε ≤ gaussianLogLikelihood m₀ m₁ v y} =
       cdf (gaussianReal 0 1)
@@ -566,70 +462,100 @@ theorem pi_gaussianReal_apply_le_iff_analyticGaussianDelta_le {ι : Type*} [Fint
       {y | ε ≤ gaussianLogLikelihood m₀ m₁ v y} := by
     ext y
     simp only [mem_ofPred_eq, ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le, Real.exp_le_exp]
-  rw [hset, pi_gaussianReal_logLikelihood_ge hv hD ε, pi_gaussianReal_logLikelihood_le hv hD ε]
+  rw [hset, pi_gaussianReal_logLikelihood_ge_left hv hD ε,
+    pi_gaussianReal_logLikelihood_ge_right hv hD ε]
   rfl
 
-/-- Lower bound on `analyticGaussianDelta` for arbitrary `ε : ℝ`, `0 < D`, and `0 < σ`:
-`1 - exp ε ≤ analyticGaussianDelta ε D σ` (in particular, `analyticGaussianDelta ε D σ ≥ 0`
-whenever `ε ≤ 0`). -/
-theorem one_sub_exp_le_analyticGaussianDelta (ε : ℝ) {D σ : ℝ} (hD : 0 < D) (hσ : 0 < σ) :
-    1 - Real.exp ε ≤ analyticGaussianDelta ε D σ := by
-  set v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+private theorem analyticGaussianDelta_eq_sub_unit (ε : ℝ) {D σ : ℝ} (hD : 0 < D) (hσ : 0 < σ) :
+    let v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+    let m₀ : Unit → ℝ := fun _ => D
+    let m₁ : Unit → ℝ := fun _ => 0
+    let E := {y : Unit → ℝ | ε ≤ gaussianLogLikelihood m₀ m₁ v y}
+    analyticGaussianDelta ε D σ =
+      (Measure.pi fun i => gaussianReal (m₀ i) v).real E -
+        Real.exp ε * (Measure.pi fun i => gaussianReal (m₁ i) v).real E := by
+  intro v m₀ m₁ E
   have hv : v ≠ 0 := by
     intro h0
     have : (v : ℝ) = 0 := by exact_mod_cast h0
     exact (sq_pos_of_pos hσ).ne' this
   have hsqrt_v : √(v : ℝ) = σ := Real.sqrt_sq hσ.le
+  have hD_eq : √(∑ i : Unit, (m₀ i - m₁ i) ^ 2) = D := by
+    simp [m₀, m₁, Real.sqrt_sq hD.le]
+  have hge := pi_gaussianReal_logLikelihood_ge_left (m₀ := m₀) (m₁ := m₁) hv (hD_eq ▸ hD) ε
+  have hle := pi_gaussianReal_logLikelihood_ge_right (m₀ := m₀) (m₁ := m₁) hv (hD_eq ▸ hD) ε
+  rw [hD_eq, hsqrt_v] at hge hle
+  simp only [analyticGaussianDelta, ← hge, ← hle]
+  rfl
+
+/-- Nonnegativity of `analyticGaussianDelta` for arbitrary `ε : ℝ`, `0 < D`, and `0 < σ`. -/
+theorem analyticGaussianDelta_nonneg (ε : ℝ) {D σ : ℝ} (hD : 0 < D) (hσ : 0 < σ) :
+    0 ≤ analyticGaussianDelta ε D σ := by
+  set v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+  have hv : v ≠ 0 := by
+    intro h0
+    have : (v : ℝ) = 0 := by exact_mod_cast h0
+    exact (sq_pos_of_pos hσ).ne' this
   set m₀ : Unit → ℝ := fun _ => D
   set m₁ : Unit → ℝ := fun _ => 0
   set μ := Measure.pi fun i => gaussianReal (m₀ i) v
   set ν := Measure.pi fun i => gaussianReal (m₁ i) v
-  have hD_eq : √(∑ i : Unit, (m₀ i - m₁ i) ^ 2) = D := by
-    simp [m₀, m₁, Real.sqrt_sq hD.le]
   set E := {y : Unit → ℝ | ε ≤ gaussianLogLikelihood m₀ m₁ v y}
   have hE_meas : MeasurableSet E :=
     measurableSet_le measurable_const (measurable_gaussianLogLikelihood m₀ m₁ v)
-  have hdelta : analyticGaussianDelta ε D σ = μ.real E - Real.exp ε * ν.real E := by
-    have hge := pi_gaussianReal_logLikelihood_ge (m₀ := m₀) (m₁ := m₁) hv (hD_eq ▸ hD) ε
-    have hle := pi_gaussianReal_logLikelihood_le (m₀ := m₀) (m₁ := m₁) hv (hD_eq ▸ hD) ε
-    rw [hD_eq, hsqrt_v] at hge hle
-    simp only [analyticGaussianDelta, ← hge, ← hle]
-    rfl
-  have hcompl_le : μ.real Eᶜ ≤ Real.exp ε * ν.real Eᶜ := by
-    have hμE : μ Eᶜ ≤ ENNReal.ofReal (Real.exp ε) * ν Eᶜ := by
-      dsimp only [μ, ν]
-      rw [pi_gaussianReal_eq_withDensity_logLikelihood m₀ m₁ hv, withDensity_apply _ hE_meas.compl]
-      calc ∫⁻ y in Eᶜ, ENNReal.ofReal (Real.exp (gaussianLogLikelihood m₀ m₁ v y)) ∂ν
-          ≤ ∫⁻ _ in Eᶜ, ENNReal.ofReal (Real.exp ε) ∂ν := by
-            refine setLIntegral_mono' hE_meas.compl fun y hy => ?_
-            have hlt : gaussianLogLikelihood m₀ m₁ v y < ε := not_le.mp hy
-            exact ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr hlt.le)
-        _ = ENNReal.ofReal (Real.exp ε) * ν Eᶜ := by
+  have hle : ENNReal.ofReal (Real.exp ε) * ν E ≤ μ E := by
+    dsimp only [μ, ν]
+    rw [pi_gaussianReal_eq_withDensity_logLikelihood m₀ m₁ hv, withDensity_apply _ hE_meas]
+    calc ENNReal.ofReal (Real.exp ε) * ν E
+        = ∫⁻ _ in E, ENNReal.ofReal (Real.exp ε) ∂ν := by
             rw [lintegral_const, Measure.restrict_apply_univ]
-    have hto := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (measure_ne_top ν _))
-      hμE
-    rwa [ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hto
-  have hμ_sum : μ.real E + μ.real Eᶜ = 1 := by
-    rw [measureReal_add_measureReal_compl hE_meas, probReal_univ]
-  have hν_sum : ν.real E + ν.real Eᶜ = 1 := by
-    rw [measureReal_add_measureReal_compl hE_meas, probReal_univ]
-  have hμE : μ.real E = 1 - μ.real Eᶜ := by linarith
-  have hνE : ν.real E = 1 - ν.real Eᶜ := by linarith
-  rw [hdelta, hμE, hνE]
+      _ ≤ ∫⁻ y in E, ENNReal.ofReal (Real.exp (gaussianLogLikelihood m₀ m₁ v y)) ∂ν :=
+            setLIntegral_mono' hE_meas fun y hy =>
+              ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr hy)
+  have hto := ENNReal.toReal_mono (measure_ne_top μ _) hle
+  rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hto
+  rw [analyticGaussianDelta_eq_sub_unit ε hD hσ]
+  exact sub_nonneg.mpr hto
+
+/-- Lower bound on `analyticGaussianDelta` for arbitrary `ε : ℝ`, `0 < D`, and `0 < σ`:
+`1 - exp ε ≤ analyticGaussianDelta ε D σ`. -/
+theorem one_sub_exp_le_analyticGaussianDelta (ε : ℝ) {D σ : ℝ} (hD : 0 < D) (hσ : 0 < σ) :
+    1 - Real.exp ε ≤ analyticGaussianDelta ε D σ := by
+  have hnonneg := analyticGaussianDelta_nonneg ε hD hσ
+  let v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+  have hv : v ≠ 0 := by
+    intro h0
+    have : (v : ℝ) = 0 := by exact_mod_cast h0
+    exact (sq_pos_of_pos hσ).ne' this
+  have hD_eq : √(∑ _ : Unit, (D - (0 : ℝ)) ^ 2) = D := by simp [Real.sqrt_sq hD.le]
+  have hD_pos : 0 < √(∑ _ : Unit, (D - (0 : ℝ)) ^ 2) := by rwa [hD_eq]
+  have hsqrt_v : √(v : ℝ) = σ := Real.sqrt_sq hσ.le
+  have hle : analyticGaussianDelta ε (√(∑ _ : Unit, (D - (0 : ℝ)) ^ 2)) (√(v : ℝ)) ≤
+      analyticGaussianDelta ε D σ := by rw [hD_eq, hsqrt_v]
+  have huniv := (pi_gaussianReal_apply_le_iff_analyticGaussianDelta_le
+    (m₀ := fun _ : Unit => D) (m₁ := fun _ : Unit => (0 : ℝ)) hv hD_pos ε hnonneg).mpr hle
+    Set.univ MeasurableSet.univ
+  simp only [measure_univ, mul_one] at huniv
+  have hto := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top,
+    ENNReal.ofReal_ne_top⟩) huniv
+  rw [ENNReal.toReal_one, ENNReal.toReal_add ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top,
+    ENNReal.toReal_ofReal (Real.exp_pos ε).le, ENNReal.toReal_ofReal hnonneg] at hto
   linarith
 
 /-- **Analytic Gaussian mechanism (sufficiency)** [BalleWang2018, Theorem 8, eq. (6)]: if `0 < Δ`,
-`0 < σ`, `0 ≤ δ`, `q : D → ι → ℝ` has `ℓ₂`-sensitivity at most `Δ`, and
+`0 < σ`, `q : D → ι → ℝ` has `ℓ₂`-sensitivity at most `Δ`, and
 `analyticGaussianDelta ε Δ σ ≤ δ`, then releasing `Measure.pi fun i => gaussianReal (q x i) ⟨σ², _⟩`
-is `(ε, ofReal δ)`-differentially private (for arbitrary `ε : ℝ`). -/
+is `(ε, ofReal δ)`-differentially private (for arbitrary `ε : ℝ`; `0 ≤ δ` follows from
+`analyticGaussianDelta_nonneg`). -/
 theorem measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le
     {D ι : Type*} [Fintype ι] {Adj : D → D → Prop} {q : D → ι → ℝ}
-    {ε Δ σ δ : ℝ} (hΔ : 0 < Δ) (hσ : 0 < σ) (hδ : 0 ≤ δ)
+    {ε Δ σ δ : ℝ} (hΔ : 0 < Δ) (hσ : 0 < σ)
     (hq : ∀ ⦃x y⦄, Adj x y → ∑ i : ι, (q x i - q y i) ^ 2 ≤ Δ ^ 2)
     (hcal : analyticGaussianDelta ε Δ σ ≤ δ) :
     MeasureDifferentiallyPrivate Adj
       (fun x => Measure.pi fun i => gaussianReal (q x i) ⟨σ ^ 2, sq_nonneg σ⟩)
       ε (ENNReal.ofReal δ) := by
+  have hδ : 0 ≤ δ := (analyticGaussianDelta_nonneg ε hΔ hσ).trans hcal
   set v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
   have hv : v ≠ 0 := by
     intro h0
@@ -738,7 +664,7 @@ theorem measureDifferentiallyPrivate_pi_gaussianReal_iff_analyticGaussianDelta_l
       nlinarith
     exact hle_below _ ⟨hr1, hr2⟩
   · intro hcal
-    refine measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le hΔ hσ hδ
+    refine measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le hΔ hσ
       (fun x y hxy => ?_) hcal
     have hd_le : √(∑ i : ι, (q x i - q y i) ^ 2) ≤ Δ :=
       hsup ▸ le_csSup hbdd ⟨x, y, hxy, rfl⟩
@@ -778,7 +704,7 @@ theorem measureDifferentiallyPrivate_pi_gaussianReal_zero {D ι : Type*} [Fintyp
       0 (ENNReal.ofReal δ) := by
   have hσ : 0 < Δ / (2 * δ) := by positivity
   refine measureDifferentiallyPrivate_pi_gaussianReal_of_analyticGaussianDelta_le hΔ hσ
-    hδ.le hq ?_
+    hq ?_
   exact (analyticGaussianDelta_zero_le hΔ hσ).trans_eq (by field_simp [hΔ.ne', hδ.ne'])
 
 end AnalyticGaussian
