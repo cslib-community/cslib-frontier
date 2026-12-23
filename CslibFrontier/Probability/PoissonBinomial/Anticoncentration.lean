@@ -93,11 +93,9 @@ theorem poissonBinomial_replicate_half_le (m k : ℕ) :
       · simpa [Nat.mul_div_right _ two_pos] using heven j
       · have hcho : (2 : ℝ) * ((2 * j + 1).choose j : ℝ) =
             ((2 * (j + 1)).choose (j + 1) : ℝ) := by
-          have hsym : (2 * j + 1).choose (j + 1) = (2 * j + 1).choose j := by
-            simpa only [show 2 * j + 1 - j = j + 1 by omega] using
-              Nat.choose_symm (show j ≤ 2 * j + 1 by omega)
           exact_mod_cast (by
-            rw [show 2 * (j + 1) = (2 * j + 1) + 1 by omega, Nat.choose_succ_succ, hsym, two_mul])
+            rw [show 2 * (j + 1) = (2 * j + 1) + 1 by omega, Nat.choose_succ_succ,
+              Nat.choose_symm_half j, two_mul])
         have heq : ((2 * j + 1).choose ((2 * j + 1) / 2) : ℝ) / 2 ^ (2 * j + 1) =
             ((2 * (j + 1)).choose (j + 1) : ℝ) / 2 ^ (2 * (j + 1)) := by
           rw [show (2 * j + 1) / 2 = j by omega,
