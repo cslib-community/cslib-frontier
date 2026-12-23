@@ -38,6 +38,8 @@ decoder `Cslib.Complexity.TwoQueries.gap_decoding`, which is only right where it
   right on its questions.
 * `Cslib.Complexity.TwoQueries.srch_cipt`: the search is polynomial time relative to an oracle
   that answers the questions.
+* `Cslib.Complexity.TwoQueries.srch_polyTime`: the search is polynomial time when the decision
+  procedure is.
 
 ## References
 
