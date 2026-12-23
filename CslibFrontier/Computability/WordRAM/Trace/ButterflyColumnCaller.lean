@@ -65,7 +65,8 @@ def read {s : ℕ} (source : Fin 5 → Fin s) : Code .exact (s + 30) :=
 words from the packed predecessor without changing the calling bank or memory. -/
 theorem exec {m base r k w s : ℕ} (z : Signals r) (c : Column r)
     (dest result : ℕ) (before : BitString (tickWidth r k w)) (x : Data s) (source : Fin 5 → Fin s)
-    (indices : Fits m (r + 2)) (room : Fits m (base + (r + 2) * k)) (width : k ≤ m)
+    (indices : k = 0 → registerIndex c < r → Fits m c.index)
+    (room : Fits m (base + (r + 2) * k)) (width : k ≤ m)
     (image : PackedFieldScan.bits x.mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
@@ -92,14 +93,8 @@ theorem exec {m base r k w s : ℕ} (z : Signals r) (c : Column r)
       (initial_frame r k w base state pc dest result i x.mem)
   obtain ⟨u, run, hm, hpc, hOld, hNew⟩ :=
     exec_column z c dest result before x.mem indices room width image hc hALU
-  have runB := ExecWithin.banks_right x input.regs (b := FromRow.code) (w := m) (T := 11 * k + 25)
-    (v := u) run
-  let t := x.banks input.regs
-  have reg (j) := Data.extend_regs_of_eq (Fin.natAdd_injective 30 s) u t j (Fin.natAdd s j) rfl
-  refine ⟨_, (loadRun.seq runB).mono (by omega), hm, Data.ext (funext fun j => ?_) hm,
-    (reg _).trans hpc, (reg _).trans hOld, (reg _).trans hNew⟩
-  rw [Data.comap_regs,
-    Data.extend_regs_of_forall_ne _ _ _ (fun i => (Fin.castAdd_ne_natAdd j i).symm)]
-  simp only [Data.banks, Fin.addCases_left]
+  refine ⟨_, (loadRun.seq (run.banks_right_of_mem_eq x rfl hm)).mono (by omega), rfl,
+    x.comap_banks_left u.regs, ?_⟩
+  simpa only [Data.banks, Fin.addCases_right] using And.intro hpc (And.intro hOld hNew)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ColumnInput.FromRow.Caller
