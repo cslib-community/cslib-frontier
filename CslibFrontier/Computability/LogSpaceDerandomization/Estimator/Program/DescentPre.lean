@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepTriple
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStep
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
@@ -352,28 +352,33 @@ variable (D root) in
 /-- **The hypotheses on the row procedures of the predecessor step.** As for the step
 (`PositionDescent.RowHyp`), a row procedure is called at a legal state held in the global
 registers, with the node `k` in its register, gets only the numbers that name its group and line,
-and restores the node register. Its row is that of the records of `k`, except for the undone move
-of a line at the first walk node of a child row, whose row is that of the records below the top
-one: the undone move gets the number `d` of records to skip, a constant. Each meets its
-specification `S` within the budget `nRow rs ℓ` at the records `rs` of its row and the group code
-`ℓ`, and ends as the checks say: the procedures that may move the cursor move it only if the
-forward step from the moved cursor reproduces `x`. -/
+and restores the node register. Each is assumed only at the nodes and arguments that the
+predecessor procedure passes, which are numbers of the node or small constants. Its row is that of
+the records of `k`, except for the undone move of a line at the first walk node of a child row,
+whose row is that of the records below the top one: the undone move gets the number `d` of
+records to skip, a constant. Each meets its specification `S` within the budget `nRow rs ℓ` at the
+records `rs` of its row and the group code `ℓ`, and ends as the checks say: the procedures that
+may move the cursor move it only if the forward step from the moved cursor reproduces `x`. -/
 structure PreRowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
     (Rb' : List ℕ → σ → Prop) (a : PreIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
-  back {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ e u ch d : ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) → k.records.drop d = rs →
-    Call S P w W G a.back g [ℓ, e, u, ch, d] (nRow rs ℓ) fun g' v =>
-      Moved Rb' a.node g g' v ((D.backAt root rs ℓ e u ch x).map ((0, ·)))
+  back {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {rc : Record} {ch d : ℕ} :
+    (k = .arrived rs rc ∧ ch = 1 ∧ d = 0) ∨ (∃ o, k = .walk (rc :: rs) 0 o ∧ ch = o + 2 ∧ d = 1) →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
+    Call S P w W G a.back g [rc.code, rc.term, rc.token, ch, d] (nRow rs rc.code) fun g' v =>
+      Moved Rb' a.node g g' v ((D.backAt root rs rc.code rc.term rc.token ch x).map ((0, ·)))
   routeBack {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ : ℕ} {r : ℕ ⊕ ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) → k.records = rs →
+    (∃ o, k = .walk rs (ℓ + 1) o ∧ r = .inl o) ∨ (∃ e, k = .chosen rs ℓ e ∧ r = .inr e) →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
     Call S P w W G a.routeBack g [ℓ, routeCode (some r)] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = (D.routeBackAt root rs ℓ r x).elim 0 (· + 1)
-  popOk {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ n : ℕ} :
-    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) → k.records = rs →
-    Call S P w W G a.popOk g [ℓ, n] (nRow rs ℓ) fun g' v =>
-      g' = g ∧ v = (D.popOk root rs ℓ n).toNat
-  unclose {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ n : ℕ} {leaf : Bool} :
-    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) → k.records = rs →
+  popOk {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ m : ℕ} :
+    (k = .done rs ∧ ℓ = 0 ∧ m = 1) ∨ (∃ n b, b < 2 ∧ k = .pop rs ℓ n ∧ m = 2 * n + b) ∨
+      (∃ ℓ₀ n, n < 2 ∧ k = .pop rs ℓ₀ n ∧ ℓ = ℓ₀ + 1 ∧ m = 1) →
+    EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
+    Call S P w W G a.popOk g [ℓ, m] (nRow rs ℓ) fun g' v =>
+      g' = g ∧ v = (D.popOk root rs ℓ m).toNat
+  unclose {g : List ℕ} {x : σ} {rs : List Record} {ℓ n : ℕ} {leaf : Bool} :
+    EdgeR Rb' a.node (D.pk root B) g (x, .pop rs ℓ n) → D.Legal root Lb (x, .pop rs ℓ n) →
     Call S P w W G a.unclose g [ℓ, n, leaf.toNat] (nRow rs ℓ) fun g' v =>
       Moved Rb' a.node g g' v ((D.uncloseAt root rs ℓ n leaf x).map ((0, ·)))
 
@@ -534,7 +539,7 @@ theorem PrePost.edgeOK {Rb' : List ℕ → σ → Prop} {node B : ℕ} (hB : 7 �
     (hR : EdgeR Rb' node (D.pk root B) g z) (h : D.PrePost root Rb' node B g z i y) :
     EdgeOK (D.tour root) (EdgeR Rb' node (D.pk root B)) (EdgeRb Rb' node) start sink port' 1 i
       g y.1 (y.2.getD 0 0) := fun z' hR' => by
-  rwa [D.edgeR_unique root hB hu hR hR']
+  rwa [EdgeR.unique hu (pk_injective hB) hR' hR]
 
 
 /-! ### Bounds -/
@@ -651,7 +656,8 @@ private theorem preRoute_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {
     (hz : D.Legal root Lb (x, k)) (hi : i < nc k) (hr : Small 16 (D.szPre root B k) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre k) rr)
     (h5 : rr.getD 5 0 = ℓ) (hrE : rE.eval (cleared rr) = routeCode (some r))
-    (h4 : Nums.drop 2 (rr.getD 4 0) = recEnc rs) (hrs : k.records = rs)
+    (h4 : Nums.drop 2 (rr.getD 4 0) = recEnc rs)
+    (hk : (∃ o, k = .walk rs (ℓ + 1) o ∧ r = .inl o) ∨ (∃ e, k = .chosen rs ℓ e ∧ r = .inr e))
     (hpre : (D.tour root).pre (x, k) i = (D.routeBackAt root rs ℓ r x).map (x, .walk rs ℓ ·))
     (hneed : 16 * (2 * D.sPre k + 1) + 1 + nRow rs ℓ ≤ nS)
     (hob : ∀ o, D.routeBackAt root rs ℓ r x = some o → o ≤ D.bnd root k)
@@ -662,7 +668,7 @@ private theorem preRoute_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {
   have hg := hfit hR hz
   refine tCheck hdrop hfit hW (vals := [ℓ, routeCode (some r)]) hR hz
     (by simp only [List.map_cons, List.map_nil, hrE]; simp [cleared, getD_write, h5])
-    (hpr.routeBack hR hz hrs) hr hN hneed ?_
+    (hpr.routeBack hk hR hz) hr hN hneed ?_
   rintro g' v ⟨rfl, rfl⟩
   cases hrb : D.routeBackAt root rs ℓ r x with
   | none => exact Or.inl ⟨rfl, rfl, by rw [hpre, hrb]; rfl⟩
@@ -689,7 +695,9 @@ private theorem prePop_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {�
     (hi : i < nc k) (hr : Small 16 (D.szPre root B k) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre k) rr)
     (h5 : rr.getD 5 0 = ℓ) (h6 : rr.getD 6 0 = m)
-    (h4 : Nums.drop dc (rr.getD 4 0) = recEnc rs) (hrs : k.records = rs)
+    (h4 : Nums.drop dc (rr.getD 4 0) = recEnc rs)
+    (hk : (k = .done rs ∧ ℓ = 0 ∧ m = 1) ∨ (∃ n b, b < 2 ∧ k = .pop rs ℓ n ∧ m = 2 * n + b) ∨
+      (∃ ℓ₀ n, n < 2 ∧ k = .pop rs ℓ₀ n ∧ ℓ = ℓ₀ + 1 ∧ m = 1))
     (hpre : (D.tour root).pre (x, k) i =
       if D.popOk root rs ℓ m then some (x, .pop rs ℓ m) else none)
     (hneed : 16 * (2 * D.sPre k + 1) + 1 + nRow rs ℓ ≤ nS)
@@ -699,7 +707,7 @@ private theorem prePop_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {�
   have hsU := (szPre_bound (D := D) (root := root) (B := B) k).2
   have hg := hfit hR hz
   refine tCheck hdrop hfit hW (vals := [ℓ, m]) hR hz (by simp [cleared, getD_write, h5, h6])
-    (hpr.popOk hR hz hrs) hr hN hneed ?_
+    (hpr.popOk hk hR hz) hr hN hneed ?_
   rintro g' v ⟨rfl, rfl⟩
   cases hok : D.popOk root rs ℓ m with
   | false => exact Or.inl ⟨rfl, rfl, by rw [hpre, hok]; rfl⟩
@@ -727,7 +735,9 @@ private theorem preBack_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {r
     (hi : i < nc k) (hr : Small 16 (D.szPre root B k) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre k) rr)
     (h5 : rr.getD 5 0 = rc.code) (h6 : rr.getD 6 0 = rc.term) (h7 : rr.getD 7 0 = rc.token)
-    (h4 : Nums.drop dc (rr.getD 4 0) = recEnc rs) (hrs : k.records.drop d = rs)
+    (h4 : Nums.drop dc (rr.getD 4 0) = recEnc rs)
+    (hk : (k = .arrived rs rc ∧ chv = 1 ∧ d = 0) ∨
+      (∃ o, k = .walk (rc :: rs) 0 o ∧ chv = o + 2 ∧ d = 1))
     (hch : chE.eval (cleared rr) = chv)
     (hpre : (D.tour root).pre (x, k) i =
       (D.backAt root rs rc.code rc.term rc.token chv x).map (·, .chosen rs rc.code rc.term))
@@ -739,7 +749,7 @@ private theorem preBack_case {k : Node} {x : σ} {i : ℕ} {rs : List Record} {r
   have hsU := (szPre_bound (D := D) (root := root) (B := B) k).2
   refine tCheck hdrop hfit hW (vals := [rc.code, rc.term, rc.token, chv, d]) hR hz
     (by simp only [List.map_cons, List.map_nil, hch]; simp [cleared, getD_write, h5, h6, h7])
-    (hpr.back hR hz hrs) hr hN hneed fun g' v hm => ?_
+    (hpr.back hk hR hz) hr hN hneed fun g' v hm => ?_
   cases hb : D.backAt root rs rc.code rc.term rc.token chv x with
   | none =>
     simp only [hb, Option.map_none, Moved] at hm
@@ -793,7 +803,7 @@ private theorem preUnclose_case {k : Node} {x : σ} {i : ℕ} {rs : List Record}
     (hi : i < nc k) (hr : Small 16 (D.szPre root B k) rr)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre k) rr)
     (h0 : rr.getD 0 0 = i) (h5 : rr.getD 5 0 = ℓ) (h6 : rr.getD 6 0 = n)
-    (h4 : Nums.drop 2 (rr.getD 4 0) = recEnc rs) (hrs : k.records = rs)
+    (h4 : Nums.drop 2 (rr.getD 4 0) = recEnc rs) (hk : k = .pop rs ℓ n)
     (hpre : (D.tour root).pre (x, k) i = (D.uncloseAt root rs ℓ n leaf x).map
       (·, if leaf then .arrived rs (Record.unpack ℓ n) else .done (Record.unpack ℓ n :: rs)))
     (hneed : 16 * (2 * D.sPre k + 1) + 1 + nRow rs ℓ ≤ nS)
@@ -804,8 +814,8 @@ private theorem preUnclose_case {k : Node} {x : σ} {i : ℕ} {rs : List Record}
       v < 2 ^ D.szPre root B k :=
     lt_len_three h (by omega)
   refine tCheck hdrop hfit hW (vals := [ℓ, n, leaf.toNat]) hR hz
-    (by cases leaf <;> simp [cleared, getD_write, h0, h5, h6, hleaf]) (hpr.unclose hR hz hrs) hr
-    hN hneed fun g' v hm => ?_
+    (by cases leaf <;> simp [cleared, getD_write, h0, h5, h6, hleaf])
+    (hpr.unclose (hk ▸ hR) (hk ▸ hz)) hr hN hneed fun g' v hm => ?_
   cases hb : D.uncloseAt root rs ℓ n leaf x with
   | none =>
     simp only [hb, Option.map_none, Moved] at hm
@@ -919,7 +929,7 @@ private theorem preUndo_case {g rr : List ℕ} {x : σ} {rc : Record} {rs : List
     Nums.nth_succ_cons] at hr₇ ⊢
   refine preBack_case hv hpr hdrop hcons hRbw hfit hW (chv := o + 2) (dc := 5) (d := 1) hR hz
     (by simp [nc]) hr₇ ?_ (by simp [getD_write]) (by simp [getD_write]) (by simp)
-    (by simp [getD_write, h4']) (by simp [Node.records]) (by simp [cleared, getD_write, h12])
+    (by simp [getD_write, h4']) (Or.inr ⟨o, rfl, rfl, rfl⟩) (by simp [cleared, getD_write, h12])
     (pre_walk_cons hz.2) hneed (hmem _ (by simp [Node.nums, recNums]))
     (hmem _ (by simp [Node.nums, recNums])) ?_
   · exact ((hN.write (by omega) (by omega) (by omega) (lt_of_size_le (by omega))).write
@@ -988,8 +998,8 @@ private theorem pre_walk_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ
     refine preRoute_case hv hpr hdrop hcons hRbw hfit hW (r := .inl o) hR hz (by simp [nc]) hr₅'
       (by simpa [write_write, getD_write] using hN₅) (by simp [getD_write])
       (by simp [cleared, getD_write, routeCode]) (by simp [getD_write, h4])
-      (by simp [Node.records]) (pre_walk_succ hz.2) (by cases rs <;> exact hn) ?_ (by omega)
-      (recEnc_le_pk (D := D) (root := root) (k := .walk rs (ℓ + 1) o) hB (by simp))
+      (Or.inl ⟨o, rfl, rfl⟩) (pre_walk_succ hz.2) (by cases rs <;> exact hn) ?_ (by omega)
+      (recEnc_le_pk (D := D) (root := root) (k := .walk rs (ℓ + 1) o) hB)
     intro o' ho'
     obtain ⟨c, hc, hlt⟩ := routeBackAt_le ho'
     obtain ⟨-, c', hc', -, -⟩ := hz.2
@@ -1017,9 +1027,9 @@ private theorem pre_chosen_case {g rr : List ℕ} {x : σ} {rs : List Record} {�
     (lt_of_size_le (by omega)) fun hr₂ hN₂ => ?_
   refine preRoute_case hv hpr hdrop hcons hRbw hfit hW (r := .inr e) hR hz (by simp [nc]) hr₂ hN₂
     (by simp [getD_write]) (by simp [cleared, getD_write, routeCode]) (by simp [getD_write, h4])
-    (by simp [Node.records]) (pre_chosen hz.2) hn ?_
+    (Or.inr ⟨e, rfl, rfl⟩) (pre_chosen hz.2) hn ?_
     (le_pk_of_mem (D := D) (root := root) hB (by simp) (by simp [Node.nums]))
-    (recEnc_le_pk (D := D) (root := root) (k := .chosen rs ℓ e) hB (by simp))
+    (recEnc_le_pk (D := D) (root := root) (k := .chosen rs ℓ e) hB)
   intro o' ho'
   obtain ⟨c, hc, hlt⟩ := routeBackAt_le ho'
   simp only [bnd, bndAt, hc, Option.elim, rowBnd]
@@ -1050,9 +1060,9 @@ private theorem pre_arrived_case {g rr : List ℕ} {x : σ} {rs : List Record} {
   exact preBack_case hv hpr hdrop hcons hRbw hfit hW (chv := 1) (dc := 3) (d := 0) hR hz
     (by simp [nc]) hr₃ (hN₂.write (by omega) (by omega) (by omega) (lt_of_size_le (by omega)))
     (by simp [getD_write]) (by simp [getD_write]) (by simp) (by simp [getD_write, h4])
-    (by simp [Node.records]) (by simp) (pre_arrived hz.2) hn (hmem _ (by simp [Node.nums]))
+    (Or.inl ⟨rfl, rfl, rfl⟩) (by simp) (pre_arrived hz.2) hn (hmem _ (by simp [Node.nums]))
     (hmem _ (by simp [Node.nums]))
-    (recEnc_le_pk (D := D) (root := root) (k := .arrived rs rc) hB (by simp))
+    (recEnc_le_pk (D := D) (root := root) (k := .arrived rs rc) hB)
 
 include hv hpr hB hdrop hcons hRbw hfit in
 /-- **The predecessor at a done node**: the pop node of the first group with the digit string
@@ -1076,9 +1086,9 @@ private theorem pre_done_case {g rr : List ℕ} {x : σ} {rs : List Record}
   exact prePop_case hv hpr hdrop hcons hRbw hfit hW (dc := 0) hR hz (by simp [nc]) hr₆
     ((hN.write (j := 5) (v := 0) (by omega) (by omega) (by omega) (by simp)).write (j := 6)
       (v := 1) (by omega) (by omega) (by omega) h1)
-    (by simp [getD_write]) (by simp) (by simp [getD_write, h4]) (by simp [Node.records])
+    (by simp [getD_write]) (by simp) (by simp [getD_write, h4]) (Or.inl ⟨rfl, rfl, rfl⟩)
     (pre_done hz.2) hn (by omega) (by omega)
-    (recEnc_le_pk (D := D) (root := root) (k := .done rs) hB (by simp))
+    (recEnc_le_pk (D := D) (root := root) (k := .done rs) hB)
 
 include hv hpr hB hnth hdrop hcons hunpair hRbw hfit in
 /-- **The predecessor at a pop node** for the candidate `i`: a longer digit string (`0`, `1`), the
@@ -1099,7 +1109,7 @@ private theorem pre_pop_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ 
   obtain ⟨hℓb, hnb⟩ : ℓ ≤ D.pk root B (.pop rs ℓ n) ∧ n ≤ D.pk root B (.pop rs ℓ n) := by
     constructor <;> exact le_pk_of_mem hB (by simp) (by simp [Node.nums])
   have hrsb : recEnc rs ≤ D.pk root B (.pop rs ℓ n) :=
-    recEnc_le_pk (k := .pop rs ℓ n) hB (by simp)
+    recEnc_le_pk (k := .pop rs ℓ n) hB
   have hlt {v : ℕ} (h : v ≤ 2 * D.pk root B (.pop rs ℓ n) + 7) :
       v < 2 ^ D.szPre root B (.pop rs ℓ n) :=
     lt_len_three (U := D.pk root B (.pop rs ℓ n) + D.bnd root (.pop rs ℓ n)) (by omega) (by omega)
@@ -1117,7 +1127,7 @@ private theorem pre_pop_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ 
       (by simpa [getD_write, h0, write_write] using (hN₂.write (j := 6) (v := 2 * n + i)
         (by omega) (by omega) (by omega) (hlt2 (v := n) (by omega) (by omega))))
       (by simp [getD_write]) (by simp [getD_write, h0]) (by simp [getD_write, h4])
-      (by simp [Node.records]) (pre_pop_digit hz.2 hlo)
+      (Or.inr (Or.inl ⟨n, i, hlo, rfl, rfl⟩)) (pre_pop_digit hz.2 hlo)
       (by simpa [preNeed, show i ≠ 2 by omega] using hn)
       (by omega) (by omega) hrsb
   refine Triple.ite_of_ge (by simp [getD_write, h0]; omega) ?_
@@ -1139,7 +1149,8 @@ private theorem pre_pop_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ 
         (by omega) (by omega) (by omega) (hlt2 (v := ℓ) (by omega) (by omega))).write (j := 6)
           (v := 1) (by omega) (by omega) (by omega) (Nat.one_lt_two_pow (by omega))))
       (by simp [getD_write]) (by simp [getD_write]) (by simp [getD_write, h4])
-      (by simp [Node.records]) (by rw [hpre]; simp [hn2]) (by simpa [preNeed] using hn)
+      (Or.inr (Or.inr ⟨ℓ, n, hn2, rfl, rfl, rfl⟩)) (by rw [hpre]; simp [hn2])
+      (by simpa [preNeed] using hn)
       (by omega) (by omega) hrsb
   refine Triple.ite_of_ge (by simp [getD_write, h0]; omega) ?_
   have hleaf : i = if decide (i = 3) then 3 else 4 := by
@@ -1148,7 +1159,7 @@ private theorem pre_pop_case {g rr : List ℕ} {x : σ} {rs : List Record} {ℓ 
   rw [← hleaf] at hpre
   exact preUnclose_case hv hpr hdrop hcons hunpair hRbw hfit hW (decide (i = 3)) hleaf hR hz
     (by simpa [nc] using hi) hr₂ hN₂ (by simp [getD_write, h0]) (by simp [getD_write])
-    (by simp) (by simp [getD_write, h4]) (by simp [Node.records]) hpre
+    (by simp) (by simp [getD_write, h4]) rfl hpre
     (by simpa [preNeed, hi2] using hn) hℓb hnb hrsb
 
 include hv hrow hpr hB hnth hdrop hcons hunpair hRbw hfit in
