@@ -27,8 +27,12 @@ block per entry of an arc list, holding that arc's bits in the physical slot ord
 the block of its arc. The fixed word followed by the issued values is the public tape. Placed in
 the compact motif frame, the six references give the job's raw frame, which the shared cut
 assembler `Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput.frameWords` expands into the
-header, the literal words of the six fields and the claim. The encoded frame and its assembly
-cost are linear in the two tapes and the header and claim word counts.
+header, the literal words of the six fields and the claim. With header and claim words of at
+most `m` bits, public tape length `ext` and private tape length `hid`, the encoded frame and private
+tape take at most `2 * ext + hid + 2 * (head.length + claim.length) * (4 * (m + ext + hid) + 2)`
+bits plus a term linear in `m + ext + hid`. The word count is multiplied by `m + ext + hid`
+because the encoding gives every number of the frame, word or cut cursor, that common width. The
+assembly cost is linear in the encoded input.
 
 ## Main definitions
 
@@ -51,7 +55,8 @@ cost are linear in the two tapes and the header and claim word counts.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.read_arcRefs`: each port
   reference reads the bits of its arc, numbered by the physical slot order.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.rawFrame_encoding_length_le`:
-  the encoded frame and private tape are linear in the two tapes and the word counts.
+  the encoded frame and private tape are bounded by `2 * ext + hid`, plus twice the header and claim
+  word count times `4 * (m + ext + hid) + 2`, plus a term linear in `m + ext + hid`.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.rawFrame_cost_le`: the assembly
   cost is linear in the encoded input.
 
@@ -210,9 +215,11 @@ private theorem cuts_fits {portBits f c ext hid cap : ℕ} (D : PacketRefs portB
   have hi := (cuts_endpoint D i).trans h
   exact ⟨by fits, by fits, by fits⟩
 
-/-- The encoded frame followed by the private tape is linear in the two tape lengths and the
-header and claim word counts, once the header and claim words fit in `m` bits. A cut cursor
-needs at most the combined tape length in bits. -/
+/-- Once the header and claim words fit in `m` bits, the encoded frame followed by the private
+tape is at most `2 * ext + hid`, plus `2 * (head.length + claim.length)` times
+`4 * (m + ext + hid) + 2`, plus a term linear in `m + ext + hid`. The word count is multiplied
+by `m + ext + hid` because the encoding gives every number of the frame that common width: a word
+needs at most `m` bits and a cut cursor at most the combined tape length. -/
 theorem rawFrame_encoding_length_le {portBits f c ext hid m : ℕ} (head : List ℕ)
     (D : PacketRefs portBits f c ext hid) (pub : BitString ext) (claim : List ℕ)
     (guess : BitString hid) (hHead : ∀ x ∈ head, Fits m x)
