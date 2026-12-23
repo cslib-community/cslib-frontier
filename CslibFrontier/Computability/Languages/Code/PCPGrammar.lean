@@ -49,7 +49,9 @@ letters and shows it over every alphabet with two distinct letters.
 **Statement form.** Grammars are input as `Cslib.Language.ListGrammar (α ⊕ Mark)` (nonterminals
 `ℕ`, a list of rules) through its `Primcodable` instance. Linearity is a hypothesis on general
 grammars: each theorem states that no computable predicate `p` on grammars satisfies
-`p G ↔ Q (language G)` for every linear `G`, so `p` may behave arbitrarily on non-linear grammars.
+`p G ↔ Q (language G)` for every linear `G`, so `p` may behave arbitrarily on non-linear grammars
+(`not_exists_computablePred_of_pcpWrapGrammar_iff` requires agreement only on linear grammars
+whose language does not contain `[]`).
 Linearity of a `ListGrammar` is a computable syntactic test on its list of rules, so this is
 equivalent to the guarded form in which `p` must reject every non-linear grammar (this
 equivalence is not formalized here).

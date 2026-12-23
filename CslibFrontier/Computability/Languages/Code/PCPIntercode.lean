@@ -53,10 +53,11 @@ every alphabet with two distinct letters (as in `PCPGrammarAlphabet`) is not for
   `pcpIntercodeLanguage P` is an intercode of index `n` iff `P` has no solution, and it is an
   intercode (of some index) iff `P` has no solution.
 * `Cslib.Language.ListGrammar.not_exists_computablePred_isIntercode_language`: for every
-  `n ≥ 1`, no algorithm decides whether a linear grammar generates an intercode of index `n`
-  (Table 9.1, row `𝓛_{inter_n}`).
+  `n ≥ 1`, no algorithm decides whether a linear grammar generating a language in `X⁺` generates
+  an intercode of index `n` (Table 9.1, row `𝓛_{inter_n}`).
 * `Cslib.Language.ListGrammar.not_exists_computablePred_exists_isIntercode_language`: no algorithm
-  decides whether a linear grammar generates an intercode (Table 9.1, row `𝓛_{inter}`).
+  decides whether a linear grammar generating a language in `X⁺` generates an intercode
+  (Table 9.1, row `𝓛_{inter}`).
 
 ## References
 
