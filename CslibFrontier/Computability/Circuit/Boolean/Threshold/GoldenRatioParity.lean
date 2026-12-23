@@ -299,21 +299,6 @@ private theorem forall_op_appendLayer {σ : Signature} {n g k : ℕ} {P : σ.Op 
 
 end AppendLayer
 
-private theorem forall_op_append {σ : Signature} {n k g₁ g₂ : ℕ} {P : σ.Op → Prop}
-    (p : Program σ n g₁) (feed : Fin k → Wire n g₁) (q : Program σ k g₂)
-    (hp : ∀ i, P (p.lines i).op) (hq : ∀ i, P (q.lines i).op) (i : Fin (g₁ + g₂)) :
-    P ((p.append feed q).lines i).op := by
-  induction q with
-  | empty => exact hp i
-  | gate q line ih =>
-    induction i using Fin.lastCases with
-    | last =>
-      simpa only [Program.append, Program.lines_gate_last, Line.mapWires_op] using hq (Fin.last _)
-    | cast i =>
-      rw [Program.append, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact ih (fun j => by
-        simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hq j.castSucc) i
-
 /-! ### Zero-internal-`NOT` dual-rail positive-threshold parity network -/
 
 open Cslib.Circuits
@@ -730,9 +715,10 @@ private theorem mergeBlockStep_inv {m r k d : ℕ} (hk : 1 ≤ k) (B : BlockBund
         have := hN.offset_bound hk
         dsimp only [mergeBlockStep]
         omega
-      thresh_bound := forall_op_append
-        (P := fun op : Op => ∃ r j, op = .threshold r j ∧ j ≤ r + 1)
-        B.program (blockFeed B emb) N.program hB.thresh_bound hN.thresh_bound }
+      thresh_bound := fun g => by
+        induction g using Fin.addCases <;>
+          simp only [mergeBlockStep, Program.lines_append_castAdd, Program.lines_append_natAdd,
+            Line.mapWires_op, hB.thresh_bound, hN.thresh_bound] }
 
 private theorem buildBlockBundlePrefix_linCount (m b : ℕ) (subNet : ∀ s : ℕ, DualParityNet s) :
     ∀ (k : ℕ) (hk : k ≤ m ⌈/⌉ b),
