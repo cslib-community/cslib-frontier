@@ -24,13 +24,13 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# TLS 1.3 ECH (RFC 9849) `accept_confirmation` Active-Downgrade Reductions and Asymptotic Security
+# TLS 1.3 ECH (RFC 9849) `accept_confirmation` Reductions and Word-Level Unforgeability
 
 This module proves fixed-instance `accept_confirmation` active-downgrade reduction lemmas and
-uniform `encUnary`-indexed asymptotic security for TLS 1.3 Encrypted Client Hello (RFC 9849,
-Sections 6.1.4, 7.2, 10.1, and 10.9), stacking on `HPKE.BaseSecurity`, `TLS13Core`'s RFC 8446
-handshake transcript framing, `CollisionResistant`, `KeyDerivation`, `PseudorandomFunctionOver`,
-and finite `PRF`.
+uniform `encUnary`-indexed asymptotic unforgeability for standalone one-query word-level
+confirmation-tag games (after TLS 1.3 Encrypted Client Hello, RFC 9849, Sections 6.1.4, 7.2, 10.1,
+and 10.9), stacking on `HPKE.BaseSecurity`, `TLS13Core`'s RFC 8446 handshake transcript framing,
+`CollisionResistant`, `KeyDerivation`, `PseudorandomFunctionOver`, and finite `PRF`.
 
 ## Cryptographic structure and model boundaries
 
@@ -53,29 +53,30 @@ Because of this key-in-transcript structure, we separate two regimes:
      as a finite PRF keyed by `r` (requiring `S.encodeInner r` injectivity in `inner` when
      treating `S.confirmPRF` as a general PRF). These are fixed-instance reduction lemmas
      (`Adv(A) ≤ ...`), not asymptotic security theorems.
-   * Uniform asymptotic security for growing tag width (`echWordConfirmDowngradeGame`,
-     `echWordConfirmDowngrade_indistinguishable`): indexes by the unary security parameter
-     `encUnary`, proves uniform `IsOraclePPT` and `IsQueryBounded 2` for
+   * Standalone word-level one-query confirmation-tag unforgeability for growing tag width
+     (`echWordConfirmDowngradeGame`, `echWordConfirmDowngrade_indistinguishable`): indexes by the
+     unary security parameter `encUnary`, proves uniform `IsOraclePPT` and `IsQueryBounded 2` for
      `echWordConfirmDowngradeToPRF`, and derives `Game.Indistinguishable` against all uniform
      strict-PPT `ECHWordDowngradeMitm` adversaries under `PseudorandomFunctionOver` and
-     `Negligible (fun n => ((2 : ℝ≥0) ^ tagLen n)⁻¹)`.
+     `Negligible (fun n => ((2 : ℝ≥0) ^ tagLen n)⁻¹)` (subject to the Section 6 model boundaries
+     below).
 2. **Modular `CRHF + HKDF-Extract + HKDF-Expand` decomposition (`*_of_decoupled`, falls short of
    RFC 9849 §7.2):**
    * Both the fixed-instance `*_of_decoupled` lemmas (`ech_downgrade_crhf_union_le_of_decoupled`,
      `ech_downgrade_modular_adv_le_of_decoupled`,
      `ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled`,
      `ech_rejectDowngrade_modular_adv_le_of_decoupled`,
-     `ech_fullDowngrade_modular_adv_le_of_decoupled`) and the uniform keyed-hash asymptotic
+     `ech_fullDowngrade_modular_adv_le_of_decoupled`) and the uniform keyed-hash word-level
      theorem (`echWordKeyedDowngrade_indistinguishable_of_decoupled`) require the hashed
      transcript to omit `ClientHelloInner.random` (`hDecoupled : ∀ r₁ r₂ inner,
      S.encodeInner r₁ inner = S.encodeInner r₂ inner`).
-   * **RFC 9849 §7.2 gap (open):** `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner`
-     whenever `|R| ≥ 2` (since `ClientHelloInner` embeds `r` verbatim). In
+   * **RFC 9849 §7.2 gap (open, tracked in `#18408`):** `hDecoupled` is **false** for RFC 9849
+     §7.2 `ClientHelloInner` whenever `|R| ≥ 2` (since `ClientHelloInner` embeds `r` verbatim). In
      `ech_fullDowngrade_modular_adv_le_of_decoupled`, `encodeInnerBits` must remain distinct from
      `S.encodeInner` for the HPKE ciphertext to convey `r`. A modular `CRHF + HKDF-Extract +
      HKDF-Expand` proof for RFC 9849 §7.2 (e.g., in the ROM or under a related-input KDF-PRF)
-     remains explicitly open.
-   * Furthermore, the fixed-instance unkeyed `S.hash : List Byte → D` into `[Fintype D]` admits a
+     remains explicitly open (`#18408`).
+   * Furthermore, the fixed-instance unkeyed `S.hash : List Byte → D` into `[Finite D]` admits a
      constant zero-coin collision finder with probability `1`
      (`exists_const_collisionFinder_succProbability_eq_one`), so genuine CRHF security requires
      keyed `CollisionResistant H` (`echWordKeyedDowngrade_indistinguishable_of_decoupled`).
@@ -91,7 +92,24 @@ Because of this key-in-transcript structure, we separate two regimes:
   appending a `0x80` sentinel byte to byte-aligned `echHpkeInfo` (`#18314`).
 * The fixed-instance `*_fixedInstance` helpers on singleton `encUnit` or finite `K` certify only
   fixed-instance finite-time fair-coin realizability (a collapsed constant step bound), NOT uniform
-  polynomial runtime in a security parameter; uniform `encUnary` certificates live in Section 6.
+  polynomial runtime in a security parameter (tracked in `#18408` / `#5293`; uniform `encUnary`
+  certificates for the standalone word-level games live in Section 6).
+
+**Model boundaries for the Section 6 uniform word-level games:**
+* Neither `echWordConfirmDowngradeGame` nor `echWordKeyedDowngradeGame` gives `M` the
+  HPKE-encrypted `ClientHelloOuter` ciphertext `(enc, ct)` carrying `ClientHelloInner(r)`.
+* `echWordConfirmDowngradeGame` enforces fixed lengths `inner.length = innerLen n`,
+  `shPreS.length = shLen n`, and `shC.prefixBody.length = shLen n`, so length-changing
+  `ServerHello` tampering (e.g., adding or stripping a TLS extension) is rejected as `false` by the
+  game guard (and `shLen n = 0` makes the game trivially unwinnable).
+* Neither game bridges to `Spec.lean`'s `computeAcceptConfirmation` or `TLS13Core`'s RFC 8446
+  `frameHandshakeMessageBytes`: `echWordConfirmDowngradeGame` takes an abstract monolithic
+  `confirmPRF` on `inner ++ shPre` (not reduced to HKDF/hash when instantiated with
+  `r`-in-transcript), and `echWordKeyedDowngradeGame` hashes `encProd encBits encBits (inner,
+  shPre)` under a public random key `hk` (omitting `r`, tracked in `#18408`).
+* Both games cover only standalone one-query confirmation-tag unforgeability (no `ech_required`,
+  `retry_configs`, `public_name` check, or TLS 1.3 `Finished`) and require super-logarithmically
+  growing `tagLen n` via `hTagNeg`, which excludes RFC 9849 §7.2's fixed 8-byte (64-bit) tag.
 
 ## Main definitions
 
@@ -127,7 +145,7 @@ Because of this key-in-transcript structure, we separate two regimes:
   `ech_fullDowngrade_modular_adv_le_of_decoupled`: fixed-instance decoupled-transcript modular
   reduction lemmas (not applicable to RFC 9849 §7.2 `r`-embedded `ClientHelloInner`).
 * `Cslib.Crypto.Protocols.Handshake.ECH.exists_const_collisionFinder_succProbability_eq_one`:
-  pigeonhole refutation showing every unkeyed `ECHAcceptConfScheme` with `[Fintype D]` admits a
+  pigeonhole refutation showing every unkeyed `ECHAcceptConfScheme` with `[Finite D]` admits a
   constant zero-coin collision finder with probability `1`.
 * `Cslib.Crypto.Protocols.Handshake.ECH.ech_fullDowngrade_adv_le`,
   `ech_fullDowngrade_hpke_adv_le`: fixed-instance intermediate HPKE + `accept_confirmation`
@@ -135,11 +153,14 @@ Because of this key-in-transcript structure, we separate two regimes:
 * Explicit query-count bounds (`isQueryBounded_echDowngradeToConfirmPRF`,
   `isQueryBounded_echRejectToConfirmPRF`, `isQueryBounded_echDowngradeToExpandPRF`,
   `isQueryBounded_echRejectToExpandPRF`, `isQueryBounded_echFullDowngradeToHpkeAdv_choose`,
-  `isQueryBounded_echFullDowngradeToHpkeAdv_guess`) and fixed-instance realizability helpers.
+  `isQueryBounded_echFullDowngradeToHpkeAdv_guess`, `isQueryBounded_echWordConfirmDowngradeToPRF`,
+  `isQueryBounded_echWordKeyedToExpandPRF`) and fixed-instance realizability helpers (`#18408` /
+  `#5293`).
 * `Cslib.Crypto.Protocols.Handshake.ECH.echWordConfirmDowngrade_indistinguishable`,
   `echWordKeyedDowngrade_indistinguishable_of_decoupled`: uniform `encUnary`-indexed asymptotic
-  `Game.Indistinguishable` security theorems for growing tag width with uniform `IsPPT` /
-  `IsOraclePPT` reduction witnesses.
+  `Game.Indistinguishable` standalone word-level one-query confirmation-tag unforgeability theorems
+  for growing tag width with uniform `IsPPT` / `IsOraclePPT` reduction witnesses (the decoupled
+  transcript gap against RFC 9849 §7.2 is tracked in `#18408`).
 -/
 
 public section
@@ -225,9 +246,10 @@ theorem ech_acceptConf_dichotomy {R Inner SHPre K D Tag : Type}
 
 /-- `ClientHelloInner.random`-keyed `accept_confirmation` function (after RFC 9849 §7.2):
 maps `(r, (inner, shPre))` to `S.expandConf (S.extract r) (S.transcriptHash r inner shPre)`.
-Note: treating `S.confirmPRF` as a general PRF requires `S.encodeInner r` to be injective in
-`inner` (otherwise distinct `inner` values with equal encodings distinguish it from random with
-advantage `1 - (Fintype.card Tag)⁻¹`). -/
+Note: treating `S.confirmPRF` as a general PRF requires `S.encodeInner r` not to collide across
+distinct `inner` values (when two distinct `inner` values satisfy `S.encodeInner r inner₁ =
+S.encodeInner r inner₂` for all `r`, they distinguish `confirmPRF` from random with advantage
+`1 - (Fintype.card Tag)⁻¹`). -/
 @[expose] def ECHAcceptConfScheme.confirmPRF {R Inner SHPre K D Tag : Type}
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag) (r : R) (x : Inner × SHPre) : Tag :=
   S.expandConf (S.extract r) (S.transcriptHash r x.1 x.2)
@@ -446,23 +468,19 @@ theorem exists_const_collisionFinder_succProbability_eq_one {R Inner SHPre K D T
     ∃ x y : List Byte,
       IsPPTOn encUnit (encProd encByteList encByteList) (fun _ => pure (x, y)) ∧
       Experiment.succProbability (echTranscriptCollisionExperiment S (pure (x, y))) = 1 := by
-  have : Fintype D := Fintype.ofFinite D
-  have hlt : Fintype.card D < Fintype.card (Fin (Fintype.card D + 1)) := by simp
   obtain ⟨i, j, hij, hEq⟩ :=
-    Fintype.exists_ne_map_eq_of_card_lt (fun k : Fin (Fintype.card D + 1) =>
-      S.hash (List.replicate k.val (0 : Byte))) hlt
-  have hne : List.replicate i.val (0 : Byte) ≠ List.replicate j.val (0 : Byte) := fun h =>
-    hij (Fin.ext (by simpa only [List.length_replicate] using congrArg List.length h))
-  refine ⟨List.replicate i.val 0, List.replicate j.val 0, ?_, ?_⟩
-  · realize_ppt
-  · simp [Experiment.succProbability, echTranscriptCollisionExperiment, Game.succProbability,
-      hne, hEq]
+    Finite.exists_ne_map_eq_of_infinite (fun k : ℕ => S.hash (List.replicate k (0 : Byte)))
+  have hne : List.replicate i (0 : Byte) ≠ List.replicate j (0 : Byte) := fun h =>
+    hij (by simpa only [List.length_replicate] using congrArg List.length h)
+  refine ⟨List.replicate i 0, List.replicate j 0, by realize_ppt, ?_⟩
+  simp [Experiment.succProbability, echTranscriptCollisionExperiment, Game.succProbability,
+    hne, hEq]
 
 /-- **Decoupled-transcript CRHF dichotomy union step (falls short of RFC 9849 §7.2):**
 `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner` (which embeds
 `ClientHelloInner.random` verbatim whenever `|R| ≥ 2`); this intermediate step applies only to a
 modified transcript omitting `r`, leaving a modular `CRHF + HKDF-Extract + HKDF-Expand` proof for
-RFC 9849 §7.2 explicitly open. Any active downgrade either collides under `S.hash`
+RFC 9849 §7.2 explicitly open (`#18408`). Any active downgrade either collides under `S.hash`
 (`echDowngradeToCRHF`) or triggers the fresh-digest forgery event of `echDowngradeToExtractKDF`. -/
 theorem ech_downgrade_crhf_union_le_of_decoupled {R Inner SHPre K D Tag St : Type}
     [Fintype R] [Nonempty R] [DecidableEq D] [DecidableEq SHPre] [DecidableEq Tag]
@@ -513,9 +531,10 @@ theorem ech_downgrade_crhf_union_le_of_decoupled {R Inner SHPre K D Tag St : Typ
 §7.2):** `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner` (which embeds
 `ClientHelloInner.random` verbatim whenever `|R| ≥ 2`), so this lemma applies only to a modified
 transcript omitting `r` (leaving a modular `CRHF + HKDF-Extract + HKDF-Expand` proof for RFC 9849
-§7.2 explicitly open) and is a fixed-instance concrete bound rather than an asymptotic security
-theorem. Decomposes standalone `accept_confirmation` forgery into transcript CRHF, `HKDF-Extract`
-key derivation (`aux = ()`), `HKDF-Expand` PRF, and `(Fintype.card Tag)⁻¹`. -/
+§7.2 explicitly open under `#18408`) and is a fixed-instance concrete bound rather than an
+asymptotic security theorem. Decomposes standalone `accept_confirmation` forgery into transcript
+CRHF, `HKDF-Extract` key derivation (`aux = ()`), `HKDF-Expand` PRF, and `(Fintype.card Tag)⁻¹`.
+-/
 theorem ech_downgrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag St : Type}
     [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq D]
     [DecidableEq SHPre] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
@@ -557,7 +576,7 @@ theorem ech_downgrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag St : Ty
 /-- **Decoupled-transcript `FixedBytes 8` modular reduction lemma (falls short of RFC 9849
 §7.2):** `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner` (which embeds
 `ClientHelloInner.random` verbatim), so this lemma applies only to a modified transcript omitting
-`r` (leaving a modular RFC 9849 §7.2 proof open); specializes
+`r` (leaving a modular RFC 9849 §7.2 proof open under `#18408`); specializes
 `ech_downgrade_modular_adv_le_of_decoupled` to `Tag = FixedBytes 8` (`2⁻⁶⁴` floor). -/
 theorem ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled {R Inner SHPre K D St : Type}
     [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq D]
@@ -579,8 +598,8 @@ theorem ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled {R Inner SHPre K D
 `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner` (which embeds
 `ClientHelloInner.random` verbatim), so this fixed-instance lemma applies only to a modified
 transcript omitting `r` (and omits `(enc, ct)`, `ech_required`, and TLS 1.3 `Finished`, leaving a
-modular RFC 9849 §7.2 proof open). Decomposes standalone forgery probability into `HKDF-Extract`
-KDF + `HKDF-Expand` PRF + `(Fintype.card Tag)⁻¹`. -/
+modular RFC 9849 §7.2 proof open under `#18408`). Decomposes standalone forgery probability into
+`HKDF-Extract` KDF + `HKDF-Expand` PRF + `(Fintype.card Tag)⁻¹`. -/
 theorem ech_rejectDowngrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag : Type}
     [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq D]
     [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
@@ -876,9 +895,9 @@ theorem ech_fullDowngrade_hpke_adv_le {R Inner SHPre K D Tag St₂ : Type}
 /-- **Decoupled-transcript fixed-instance HPKE + modular `accept_confirmation` reduction lemma
 (falls short of RFC 9849 §7.2):** `hDecoupled` is **false** for RFC 9849 §7.2 `ClientHelloInner`
 (which embeds `ClientHelloInner.random` verbatim), so this lemma applies only to a modified
-transcript omitting `r` (leaving a modular RFC 9849 §7.2 proof open), and `encodeInnerBits` must
-remain distinct from `S.encodeInner` for the HPKE ciphertext to convey `r`; also inherits the
-model boundaries of `echFullDowngradeExperiment`. -/
+transcript omitting `r` (leaving a modular RFC 9849 §7.2 proof open under `#18408`), and
+`encodeInnerBits` must remain distinct from `S.encodeInner` for the HPKE ciphertext to convey `r`;
+also inherits the model boundaries of `echFullDowngradeExperiment`. -/
 theorem ech_fullDowngrade_modular_adv_le_of_decoupled {R Inner SHPre K D Tag St₂ : Type}
     [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq D]
     [DecidableEq SHPre] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
@@ -968,7 +987,8 @@ variable {R Inner SHPre K D Tag St St₂ : Type} [Fintype R] [Nonempty R]
 /-- Fixed-instance finite-time fair-coin realizability helper for `echDowngradeToConfirmPRF` via
 `OracleCodec.toWord`: falls short of a uniform security-parameter PPT certificate because the
 singleton domain `encUnit` collapses the step bound to a fixed constant for one frozen instance
-(see `isOraclePPT_echWordConfirmDowngradeToPRF` for the uniform `encUnary` certificate). -/
+(tracked in `#18408` / `#5293`; see `isOraclePPT_echWordConfirmDowngradeToPRF` for the uniform
+`encUnary` certificate). -/
 theorem isOraclePPTOn_echDowngradeToConfirmPRF_fixedInstance [DecidableEq SHPre] [DecidableEq Tag]
     {encSt : St ↪ List Bool} (M : ECHDowngradeMitm Inner SHPre Tag St)
     (hP1 : IsPPTOn encUnit (encECHPhase1Out ctx.encInner ctx.encSHPre encSt) (fun _ => M.phase1))
@@ -990,7 +1010,8 @@ theorem isOraclePPTOn_echDowngradeToConfirmPRF_fixedInstance [DecidableEq SHPre]
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echRejectToConfirmPRF` via
 `OracleCodec.toWord`: falls short of a uniform security-parameter PPT certificate because `encUnit`
-collapses the step bound to a fixed constant for one frozen instance. -/
+collapses the step bound to a fixed constant for one frozen instance (tracked in `#18408` /
+`#5293`). -/
 theorem isOraclePPTOn_echRejectToConfirmPRF_fixedInstance [DecidableEq Tag]
     (M : ECHRejectMitm Inner SHPre Tag)
     (hForge : IsPPTOn encUnit
@@ -1010,8 +1031,9 @@ theorem isOraclePPTOn_echRejectToConfirmPRF_fixedInstance [DecidableEq Tag]
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echDowngradeToCRHF`: falls short
 of a uniform security-parameter PPT certificate because `encUnit` collapses the step bound to a
-fixed constant for one frozen instance (see `isPPT_echWordKeyedToCRHF` for the uniform `encUnary`
-certificate over keyed `CollisionResistant`). -/
+fixed constant for one frozen instance (tracked in `#18408` / `#5293`; see
+`isPPT_echWordKeyedToCRHF` for the uniform `encUnary` certificate over keyed `CollisionResistant`).
+-/
 theorem isPPTOn_echDowngradeToCRHF_fixedInstance {encSt : St ↪ List Bool}
     (M : ECHDowngradeMitm Inner SHPre Tag St)
     (hP1 : IsPPTOn encUnit (encECHPhase1Out ctx.encInner ctx.encSHPre encSt) (fun _ => M.phase1))
@@ -1028,8 +1050,8 @@ theorem isPPTOn_echDowngradeToCRHF_fixedInstance {encSt : St ↪ List Bool}
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echDowngradeToExtractKDF`: falls
 short of a uniform security-parameter PPT certificate when `K` is finite (`[Fintype K]`), where
-`IsPPTOn ctx.encK` collapses to a constant step bound (see `isPPT_echWordKeyedToExtractKDF` for
-the uniform `encUnary` certificate). -/
+`IsPPTOn ctx.encK` collapses to a constant step bound (tracked in `#18408` / `#5293`; see
+`isPPT_echWordKeyedToExtractKDF` for the uniform `encUnary` certificate). -/
 theorem isPPTOn_echDowngradeToExtractKDF_fixedInstance [DecidableEq D] [DecidableEq Tag]
     {encSt : St ↪ List Bool} (r₀ : R) (M : ECHDowngradeMitm Inner SHPre Tag St)
     (hP1 : IsPPTOn encUnit (encECHPhase1Out ctx.encInner ctx.encSHPre encSt) (fun _ => M.phase1))
@@ -1043,8 +1065,8 @@ theorem isPPTOn_echDowngradeToExtractKDF_fixedInstance [DecidableEq D] [Decidabl
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echDowngradeToExpandPRF` via
 `OracleCodec.toWord`: falls short of a uniform security-parameter PPT certificate because `encUnit`
-collapses the step bound to a fixed constant for one frozen instance (see
-`isOraclePPT_echWordKeyedToExpandPRF` for the uniform `encUnary` certificate). -/
+collapses the step bound to a fixed constant for one frozen instance (tracked in `#18408` / `#5293`;
+see `isOraclePPT_echWordKeyedToExpandPRF` for the uniform `encUnary` certificate). -/
 theorem isOraclePPTOn_echDowngradeToExpandPRF_fixedInstance [DecidableEq D] [DecidableEq Tag]
     {encSt : St ↪ List Bool} (r₀ : R) (M : ECHDowngradeMitm Inner SHPre Tag St)
     (hP1 : IsPPTOn encUnit (encECHPhase1Out ctx.encInner ctx.encSHPre encSt) (fun _ => M.phase1))
@@ -1066,7 +1088,7 @@ theorem isOraclePPTOn_echDowngradeToExpandPRF_fixedInstance [DecidableEq D] [Dec
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echRejectToExtractKDF`: falls
 short of a uniform security-parameter PPT certificate when `K` is finite (`[Fintype K]`), where
-`IsPPTOn ctx.encK` collapses to a constant step bound. -/
+`IsPPTOn ctx.encK` collapses to a constant step bound (tracked in `#18408` / `#5293`). -/
 theorem isPPTOn_echRejectToExtractKDF_fixedInstance [DecidableEq Tag] (r₀ : R)
     (M : ECHRejectMitm Inner SHPre Tag)
     (hForge : IsPPTOn encUnit
@@ -1079,7 +1101,8 @@ theorem isPPTOn_echRejectToExtractKDF_fixedInstance [DecidableEq Tag] (r₀ : R)
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echRejectToExpandPRF` via
 `OracleCodec.toWord`: falls short of a uniform security-parameter PPT certificate because `encUnit`
-collapses the step bound to a fixed constant for one frozen instance. -/
+collapses the step bound to a fixed constant for one frozen instance (tracked in `#18408` /
+`#5293`). -/
 theorem isOraclePPTOn_echRejectToExpandPRF_fixedInstance [DecidableEq Tag] (r₀ : R)
     (M : ECHRejectMitm Inner SHPre Tag)
     (hForge : IsPPTOn encUnit
@@ -1135,7 +1158,7 @@ theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_guess [DecidableEq SHPre] [Decid
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echFullDowngradeToMitm.phase1`:
 falls short of a uniform security-parameter PPT certificate because `encUnit` collapses the step
-bound to a fixed constant for one frozen instance. -/
+bound to a fixed constant for one frozen instance (tracked in `#18408` / `#5293`). -/
 theorem isPPTOn_echFullDowngradeToMitm_phase1_fixedInstance {encSt₂ : St₂ ↪ List Bool}
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -1246,11 +1269,18 @@ private theorem succProb_wordPrfIdeal_twoQuery_le {S₁ : Type} (inLen tagLen : 
         simp only [Set.mem_ofPred_eq, decide_eq_true_eq] at ha hb
         exact List.ofFn_injective (ha.symm.trans hb)
 
-/-- **Uniform `encUnary`-indexed word-level ECH `accept_confirmation` game (direct `r`-keyed
-confirmation PRF, no decoupling needed):** draws `r ← {0, 1}^n`, runs `M.phase1 n []`, checks
+/-- **Standalone word-level one-query confirmation-tag unforgeability game (direct `r`-keyed
+abstract PRF, after RFC 9849 §7.2):** draws `r ← {0, 1}^n`, runs `M.phase1 n []`, checks fixed
 width validity `inner.length = innerLen n ∧ shPreS.length = shLen n`, issues one honest
 confirmation tag `confirmPRF r (inner ++ shPreS)`, runs `M.phase2`, and accepts iff `M` delivers
-a valid modified `shC ≠ shS` whose tail tag matches `confirmPRF r (inner ++ shC.prefixBody)`. -/
+a modified `shC ≠ shS` of fixed prefix length `shLen n` whose tail tag matches
+`confirmPRF r (inner ++ shC.prefixBody)`.
+
+Model boundaries: omits the HPKE-encrypted `ClientHelloOuter` ciphertext `(enc, ct)`, `Spec.lean`'s
+`computeAcceptConfirmation` / RFC 8446 `frameHandshakeMessageBytes` framing (treating `confirmPRF`
+as an abstract monolithic PRF on `inner ++ shPre`), and `ech_required` / `retry_configs` /
+`public_name` / TLS 1.3 `Finished`; rejects length-changing `ServerHello` tampering via the fixed
+`shLen n` guard (and is trivially unwinnable when `shLen n = 0`). -/
 @[expose] noncomputable def echWordConfirmDowngradeGame (innerLen shLen : ℕ → ℕ)
     (confirmPRF : List Bool → List Bool → List Bool)
     (M : ECHWordDowngradeMitm) (n : ℕ) : Experiment := do
@@ -1384,10 +1414,17 @@ theorem succProbability_echWordConfirmDowngrade_le {innerLen shLen tagLen : ℕ 
       (echWordConfirmDowngradeToPRF innerLen shLen tagLen M) n)]
     using [hreal, le_rfl, hideal]
 
-/-- **Uniform asymptotic ECH `accept_confirmation` active-downgrade security (direct `r`-keyed
-confirmation PRF, growing tag width):** under `PseudorandomFunctionOver` for `confirmPRF` and
+/-- **Standalone word-level one-query confirmation-tag unforgeability (abstract `r`-keyed
+`confirmPRF`, growing tag width):** under `PseudorandomFunctionOver` for `confirmPRF` and
 negligible guessing floor `2^(-tagLen n)`, every uniform strict-PPT `ECHWordDowngradeMitm`
-succeeds with negligible probability in `echWordConfirmDowngradeGame`. -/
+succeeds with negligible probability in `echWordConfirmDowngradeGame`.
+
+Model boundaries: standalone one-query confirmation-tag unforgeability only (omits `(enc, ct)`,
+`Spec.lean`'s `computeAcceptConfirmation` / RFC 8446 framing, and `ech_required` / `retry_configs`
+/ `public_name` / TLS 1.3 `Finished`); treats `confirmPRF` as an abstract monolithic PRF on
+`inner ++ shPre`; restricts `ServerHello` prefixes to fixed length `shLen n` (rejecting
+length-changing tampering, with `shLen n = 0` trivially unwinnable); and requires growing
+`tagLen n` via `hTagNeg` (excluding RFC 9849 §7.2's fixed 8-byte / 64-bit tag). -/
 theorem echWordConfirmDowngrade_indistinguishable {innerLen shLen tagLen : ℕ → ℕ}
     {confirmPRF : List Bool → List Bool → List Bool}
     (hPRF : PseudorandomFunctionOver (fun n => innerLen n + shLen n) tagLen confirmPRF)
@@ -1408,11 +1445,16 @@ theorem echWordConfirmDowngrade_indistinguishable {innerLen shLen tagLen : ℕ �
   exact negligible_of_le (hPrfNeg.add hTagNeg)
     (fun n => succProbability_echWordConfirmDowngrade_le hPRF.length_eq M n)
 
-/-- **Uniform `encUnary`-indexed keyed-hash decoupled-transcript `accept_confirmation` game
-(falls short of RFC 9849 §7.2):** draws a public hash key `hk ← {0, 1}^n` and secret
+/-- **Standalone word-level one-query decoupled-transcript confirmation-tag game (falls short of
+RFC 9849 §7.2, tracked in `#18408`):** draws a public hash key `hk ← {0, 1}^n` and secret
 `r ← {0, 1}^n`, hashes `encProd encBits encBits (inner, shPre)` (omitting `r`, unlike RFC 9849
 §7.2 `ClientHelloInner(r)`), derives `prk := extract r`, and computes tags via
-`expandConf prk (H hk (encProd encBits encBits (inner, shPre)))`. -/
+`expandConf prk (H hk (encProd encBits encBits (inner, shPre)))`.
+
+Model boundaries: standalone one-query confirmation-tag unforgeability only; omits `(enc, ct)`,
+`Spec.lean`'s `computeAcceptConfirmation` / RFC 8446 `frameHandshakeMessageBytes` framing,
+`ClientHelloInner.random` in the hashed transcript (`#18408`), and `ech_required` / `retry_configs`
+/ `public_name` / TLS 1.3 `Finished`. -/
 @[expose] noncomputable def echWordKeyedDowngradeGame
     (H : List Bool → List Bool → List Bool)
     (extract : List Bool → List Bool)
@@ -1428,24 +1470,25 @@ theorem echWordConfirmDowngrade_indistinguishable {innerLen shLen tagLen : ℕ �
     shC.tailTag = expandConf (extract r) (H hk (encProd encBits encBits (inner, shC.prefixBody))))
 
 /-- **Uniform `encUnary`-indexed keyed-CRHF collision finder (`CollisionFinder`):**
-given `(1^n, hk)`, runs one session of `echWordKeyedDowngradeGame` and outputs the two framed
-transcript words. -/
+given `(1^n, hk)`, samples a uniform `prk ← {0, 1}^n` (after the KDF hop), runs one session of
+`echWordKeyedDowngradeGame` under `prk`, and outputs the two framed transcript words. -/
 @[expose] noncomputable def echWordKeyedToCRHF
     (H : List Bool → List Bool → List Bool)
-    (extract : List Bool → List Bool)
     (expandConf : List Bool → List Bool → List Bool)
     (M : ECHWordDowngradeMitm) : CollisionFinder :=
   fun n hk => do
-    let r ← BitString.sampleList n
+    let prk ← BitString.sampleList n
     let (inner, shPreS, st) ← M.phase1 n hk
     let shS : ECHServerHello (List Bool) (List Bool) :=
-      ⟨shPreS, expandConf (extract r) (H hk (encProd encBits encBits (inner, shPreS)))⟩
+      ⟨shPreS, expandConf prk (H hk (encProd encBits encBits (inner, shPreS)))⟩
     let shC ← M.phase2 n st shS
     return (encProd encBits encBits (inner, shC.prefixBody),
       encProd encBits encBits (inner, shPreS))
 
 /-- **Uniform `encUnary`-indexed `HKDF-Extract` KDF distinguisher** for
-`echWordKeyedDowngradeGame`. -/
+`echWordKeyedDowngradeGame`: runs the full standalone confirmation-tag forgery check under the
+supplied candidate key `prk`, replacing `extract r` with uniform `prk ← {0, 1}^n` before splitting
+on keyed-hash collisions. -/
 @[expose] noncomputable def echWordKeyedToExtractKDF
     (H : List Bool → List Bool → List Bool)
     (expandConf : List Bool → List Bool → List Bool)
@@ -1453,13 +1496,15 @@ transcript words. -/
   fun n _ prk => do
     let hk ← BitString.sampleList n
     let (inner, shPreS, st) ← M.phase1 n hk
-    let thS := H hk (encProd encBits encBits (inner, shPreS))
-    let shC ← M.phase2 n st ⟨shPreS, expandConf prk thS⟩
-    let thC := H hk (encProd encBits encBits (inner, shC.prefixBody))
-    return decide (thC ≠ thS ∧ shC.tailTag = expandConf prk thC)
+    let shS : ECHServerHello (List Bool) (List Bool) :=
+      ⟨shPreS, expandConf prk (H hk (encProd encBits encBits (inner, shPreS)))⟩
+    let shC ← M.phase2 n st shS
+    return decide (shC ≠ shS ∧
+      shC.tailTag = expandConf prk (H hk (encProd encBits encBits (inner, shC.prefixBody))))
 
 /-- **Uniform `encUnary`-indexed `HKDF-Expand` PRF distinguisher (`OracleDistinguisher`)** for
-`echWordKeyedDowngradeGame` (makes at most `2` queries of width `digestLen n`). -/
+`echWordKeyedDowngradeGame` (issues at most `2` queries, whose width is `digestLen n` under
+`hHLen`). -/
 @[expose] noncomputable def echWordKeyedToExpandPRF
     (H : List Bool → List Bool → List Bool) (tagLen : ℕ → ℕ)
     (M : ECHWordDowngradeMitm) : OracleDistinguisher :=
@@ -1494,15 +1539,13 @@ theorem isQueryBounded_echWordKeyedToExpandPRF (H : List Bool → List Bool → 
 /-- **Uniform strict-PPT certificate for `echWordKeyedToCRHF`** across all `n` (via `encUnary`).
 -/
 theorem isPPT_echWordKeyedToCRHF {H : List Bool → List Bool → List Bool}
-    {extract : List Bool → List Bool} {expandConf : List Bool → List Bool → List Bool}
-    {M : ECHWordDowngradeMitm}
+    {expandConf : List Bool → List Bool → List Bool} {M : ECHWordDowngradeMitm}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
-    (hExt : ComputableInPolyTime extract encBits encBits)
     (hExp : ComputableInPolyTime (fun p : List Bool × List Bool => expandConf p.1 p.2)
       (encProd encBits encBits) encBits)
     (hM : M.IsPPT) :
-    IsPPT (encProd encBits encBits) (echWordKeyedToCRHF H extract expandConf M) := by
+    IsPPT (encProd encBits encBits) (echWordKeyedToCRHF H expandConf M) := by
   have := hM.1.on
   have := hM.2
   unfold echWordKeyedToCRHF
@@ -1538,97 +1581,76 @@ theorem isOraclePPT_echWordKeyedToExpandPRF {H : List Bool → List Bool → Lis
   unfold echWordKeyedToExpandPRF
   realize_ppt
 
-/-- **Decoupled-transcript keyed-hash CRHF + KDF union bound (falls short of RFC 9849 §7.2):**
-splits any winning forgery in `echWordKeyedDowngradeGame` into either a collision of the keyed
-hash `H hk` found by `echWordKeyedToCRHF` or a distinct-digest forgery checked by
-`echWordKeyedToExtractKDF`. -/
-theorem echWordKeyed_crhf_union_le_of_decoupled
-    (H : List Bool → List Bool → List Bool) (extract : List Bool → List Bool)
-    (expandConf : List Bool → List Bool → List Bool) (M : ECHWordDowngradeMitm) (n : ℕ) :
-    Experiment.succProbability (echWordKeyedDowngradeGame H extract expandConf M n) ≤
-      Game.succProbability (ProbComp.eval
-        (collisionGame H (fun _ _ => true) (echWordKeyedToCRHF H extract expandConf M) n)) +
-      Game.succProbability
-        (KeyDerivation.realGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
-          extract (echWordKeyedToExtractKDF H expandConf M) n) := by
-  let prefixRun : ProbComp (List Bool × List Bool × List Bool × List Bool ×
-      ECHServerHello (List Bool) (List Bool)) := do
-    let hk ← BitString.sampleList n
-    let r ← BitString.sampleList n
-    let (inner, shPreS, st) ← M.phase1 n hk
-    let shS : ECHServerHello (List Bool) (List Bool) :=
-      ⟨shPreS, expandConf (extract r) (H hk (encProd encBits encBits (inner, shPreS)))⟩
-    let shC ← M.phase2 n st shS
-    return (hk, r, inner, shPreS, shC)
-  have hMain : ProbComp.eval (echWordKeyedDowngradeGame H extract expandConf M n) =
-      (ProbComp.eval prefixRun).bind fun ⟨hk, r, inner, shPreS, shC⟩ =>
-        PMF.pure (decide (shC ≠ ⟨shPreS, expandConf (extract r)
-          (H hk (encProd encBits encBits (inner, shPreS)))⟩ ∧
-          shC.tailTag = expandConf (extract r)
-            (H hk (encProd encBits encBits (inner, shC.prefixBody))))) := by
-    simp only [echWordKeyedDowngradeGame, prefixRun, pmf_norm]
-  have hCRHF : ProbComp.eval (collisionGame H (fun _ _ => true)
-        (echWordKeyedToCRHF H extract expandConf M) n) =
-      (ProbComp.eval prefixRun).bind fun ⟨hk, _, inner, shPreS, shC⟩ =>
-        PMF.pure (isCollision H (fun _ _ => true) n hk
-          (encProd encBits encBits (inner, shC.prefixBody))
-          (encProd encBits encBits (inner, shPreS))) := by
-    simp only [collisionGame, echWordKeyedToCRHF, prefixRun, pmf_norm]
-  have hKDFReal : KeyDerivation.realGame (fun m => ProbComp.eval (BitString.sampleList m))
-        (fun _ => ()) extract (echWordKeyedToExtractKDF H expandConf M) n =
-      (ProbComp.eval prefixRun).bind fun ⟨hk, r, inner, shPreS, shC⟩ =>
-        PMF.pure (decide (H hk (encProd encBits encBits (inner, shC.prefixBody)) ≠
-          H hk (encProd encBits encBits (inner, shPreS)) ∧
-          shC.tailTag = expandConf (extract r)
-            (H hk (encProd encBits encBits (inner, shC.prefixBody))))) := by
-    simp only [KeyDerivation.realGame, KeyDerivation.realOutput, echWordKeyedToExtractKDF,
-      prefixRun, pmf_norm]
-    rw [PMF.bind_comm]
-  rw [Experiment.succProbability, hMain, hCRHF, hKDFReal]
-  refine Game.succProbability_bind_pure_le_add _ fun ⟨hk, r, inner, shPreS, shC⟩ _ h => ?_
-  simp only [decide_eq_true_eq] at h
-  by_cases hh : H hk (encProd encBits encBits (inner, shC.prefixBody)) =
-      H hk (encProd encBits encBits (inner, shPreS))
-  · refine Or.inl (isCollision_eq_true_iff.mpr ⟨rfl, rfl, fun heq => h.1 ?_, hh⟩)
-    rcases shC with ⟨pre, tag⟩
-    have hpre : pre = shPreS := (Prod.mk.inj ((encProd encBits encBits).injective heq)).2
-    subst hpre
-    simp only [ECHServerHello.mk.injEq, true_and]
-    exact h.2
-  · exact Or.inr (decide_eq_true ⟨hh, h.2⟩)
-
-private theorem eval_echWordKeyed_kdfIdeal_eq_prfReal {digestLen tagLen : ℕ → ℕ}
+private theorem succProb_echWordKeyed_kdfIdeal_le_crhf_add_prfReal {digestLen tagLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool} {expandConf : List Bool → List Bool → List Bool}
     (hHLen : ∀ hk m, (H hk m).length = digestLen hk.length)
     (hExpLen : ∀ key q, q.length = digestLen key.length →
       (expandConf key q).length = tagLen key.length)
     (M : ECHWordDowngradeMitm) (n : ℕ) :
-    KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
-        (fun m => ProbComp.eval (BitString.sampleList m))
+    Game.succProbability
+        (KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
+          (fun m => ProbComp.eval (BitString.sampleList m))
+          (echWordKeyedToExtractKDF H expandConf M) n) ≤
+      Game.succProbability (ProbComp.eval
+        (collisionGame H (fun _ _ => true) (echWordKeyedToCRHF H expandConf M) n)) +
+      Game.succProbability (ProbComp.eval
+        (prfRealGame digestLen expandConf (echWordKeyedToExpandPRF H tagLen M) n)) := by
+  let th (hk i s : List Bool) := H hk (encProd encBits encBits (i, s))
+  let prefixRun : ProbComp _ := do
+    let prk ← BitString.sampleList n
+    let hk ← BitString.sampleList n
+    let (inner, shPreS, st) ← M.phase1 n hk
+    let shC ← M.phase2 n st ⟨shPreS, expandConf prk (th hk inner shPreS)⟩
+    return (prk, hk, inner, shPreS, shC)
+  have hIdeal : KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m))
+        (fun _ => ()) (fun m => ProbComp.eval (BitString.sampleList m))
         (echWordKeyedToExtractKDF H expandConf M) n =
-      ProbComp.eval (prfRealGame digestLen expandConf (echWordKeyedToExpandPRF H tagLen M) n) := by
-  simp only [KeyDerivation.idealGame, KeyDerivation.idealOutput, PMF.bind_const,
-    echWordKeyedToExtractKDF, prfRealGame, echWordKeyedToExpandPRF, runWith_norm, pmf_norm]
-  peel_binds prk hk p₁
-  have hprkLen : prk.length = n :=
-    BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ prk_mem)
-  have hhkLen : hk.length = n :=
-    BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ hk_mem)
-  have hLen (m : List Bool) : (H hk m).length = digestLen n ∧
-      (expandConf prk (H hk m)).length = tagLen n :=
-    ⟨by rw [hHLen, hhkLen], by rw [hExpLen _ _ (by rw [hHLen, hhkLen, hprkLen]), hprkLen]⟩
-  rcases p₁ with ⟨inner, shPreS, st⟩
-  simp only [prfOracle, (hLen _).1, ↓reduceIte, List.take_of_length_le (hLen _).2.le,
-    runWith_norm, pmf_norm]
-  peel_binds shC
-  split_ifs with hEq
-  · simp only [beq_iff_eq.mp hEq, ne_eq, not_true_eq_false, false_and, decide_false, runWith_norm]
-  · simp only [ne_eq, beq_iff_eq.not.mp hEq, not_false_eq_true, true_and, (hLen _).1, ↓reduceIte,
-      runWith_norm, pmf_norm, List.take_of_length_le (hLen _).2.le]
+      (ProbComp.eval prefixRun).bind fun ⟨prk, hk, i, s, shC⟩ =>
+        PMF.pure (decide (shC ≠ ⟨s, expandConf prk (th hk i s)⟩ ∧
+          shC.tailTag = expandConf prk (th hk i shC.prefixBody))) := by
+    simp only [KeyDerivation.idealGame, KeyDerivation.idealOutput, PMF.bind_const,
+      echWordKeyedToExtractKDF, prefixRun, th, pmf_norm]
+  have hCRHF : ProbComp.eval (collisionGame H (fun _ _ => true)
+        (echWordKeyedToCRHF H expandConf M) n) =
+      (ProbComp.eval prefixRun).bind fun ⟨_, hk, i, s, shC⟩ =>
+        PMF.pure (isCollision H (fun _ _ => true) n hk
+          (encProd encBits encBits (i, shC.prefixBody)) (encProd encBits encBits (i, s))) := by
+    simp only [collisionGame, echWordKeyedToCRHF, prefixRun, th, pmf_norm]
+    rw [PMF.bind_comm]
+  have hPRFReal : ProbComp.eval (prfRealGame digestLen expandConf
+        (echWordKeyedToExpandPRF H tagLen M) n) =
+      (ProbComp.eval prefixRun).bind fun ⟨prk, hk, i, s, shC⟩ =>
+        PMF.pure (decide (th hk i shC.prefixBody ≠ th hk i s ∧
+          shC.tailTag = expandConf prk (th hk i shC.prefixBody))) := by
+    simp only [prfRealGame, echWordKeyedToExpandPRF, prefixRun, th, runWith_norm, pmf_norm]
+    peel_binds prk hk p₁
+    have hprk := BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ prk_mem)
+    have hhk := BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList n ▸ hk_mem)
+    have hL (m : List Bool) : (H hk m).length = digestLen n ∧
+        (expandConf prk (H hk m)).length = tagLen n :=
+      ⟨by rw [hHLen, hhk], by rw [hExpLen _ _ (by rw [hHLen, hhk, hprk]), hprk]⟩
+    rcases p₁ with ⟨inner, shPreS, st⟩
+    simp only [prfOracle, (hL _).1, ↓reduceIte, List.take_of_length_le (hL _).2.le,
+      runWith_norm, pmf_norm]
+    peel_binds shC
+    split_ifs with hEq
+    · simp only [beq_iff_eq.mp hEq, ne_eq, not_true_eq_false, false_and, decide_false, runWith_norm]
+    · simp only [ne_eq, beq_iff_eq.not.mp hEq, not_false_eq_true, true_and, (hL _).1, ↓reduceIte,
+        runWith_norm, pmf_norm, List.take_of_length_le (hL _).2.le]
+  rw [hIdeal, hCRHF, hPRFReal]
+  refine Game.succProbability_bind_pure_le_add _ fun ⟨prk, hk, i, s, shC⟩ _ h => ?_
+  simp only [decide_eq_true_eq] at h
+  by_cases hh : th hk i shC.prefixBody = th hk i s
+  · refine Or.inl (isCollision_eq_true_iff.mpr ⟨rfl, rfl, fun heq => h.1 ?_, hh⟩)
+    rcases shC with ⟨pre, tag⟩
+    cases (Prod.mk.inj ((encProd encBits encBits).injective heq)).2
+    simpa only [ECHServerHello.mk.injEq, true_and] using h.2
+  · exact Or.inr (decide_eq_true ⟨hh, h.2⟩)
 
-/-- **Per-parameter concrete bound for decoupled-transcript keyed-hash `echWordKeyedDowngradeGame`
-(falls short of RFC 9849 §7.2):** combines `collisionGame`, `KeyDerivation.advantage`,
-`prfRealGame`/`prfIdealGame`, and `2^(-tagLen n)`. -/
+/-- **Per-parameter concrete bound for standalone decoupled-transcript keyed-hash
+`echWordKeyedDowngradeGame` (falls short of RFC 9849 §7.2, tracked in `#18408`):** combines
+`Game.advantage (KeyDerivation.realGame ...) (KeyDerivation.idealGame ...)`, `collisionGame`,
+`prfRealGame`/`prfIdealGame`, and `2^(-tagLen n)` by ordering the KDF hop before the CRHF split. -/
 theorem succProbability_echWordKeyedDowngrade_le_of_decoupled {digestLen tagLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool} {extract : List Bool → List Bool}
     {expandConf : List Bool → List Bool → List Bool}
@@ -1637,20 +1659,26 @@ theorem succProbability_echWordKeyedDowngrade_le_of_decoupled {digestLen tagLen 
       (expandConf key q).length = tagLen key.length)
     (M : ECHWordDowngradeMitm) (n : ℕ) :
     Experiment.succProbability (echWordKeyedDowngradeGame H extract expandConf M n) ≤
-      Game.succProbability (ProbComp.eval
-        (collisionGame H (fun _ _ => true) (echWordKeyedToCRHF H extract expandConf M) n)) +
       Game.advantage
         (KeyDerivation.realGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
           extract (echWordKeyedToExtractKDF H expandConf M) n)
         (KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
           (fun m => ProbComp.eval (BitString.sampleList m))
           (echWordKeyedToExtractKDF H expandConf M) n) +
+      Game.succProbability (ProbComp.eval
+        (collisionGame H (fun _ _ => true) (echWordKeyedToCRHF H expandConf M) n)) +
       Game.advantage
         (ProbComp.eval (prfRealGame digestLen expandConf
           (echWordKeyedToExpandPRF H tagLen M) n))
         (ProbComp.eval (prfIdealGame digestLen tagLen
           (echWordKeyedToExpandPRF H tagLen M) n)) +
       ((2 : ℝ≥0) ^ tagLen n)⁻¹ := by
+  have hReal : ProbComp.eval (echWordKeyedDowngradeGame H extract expandConf M n) =
+      KeyDerivation.realGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
+        extract (echWordKeyedToExtractKDF H expandConf M) n := by
+    simp only [echWordKeyedDowngradeGame, KeyDerivation.realGame, KeyDerivation.realOutput,
+      echWordKeyedToExtractKDF, pmf_norm]
+    rw [PMF.bind_comm]
   let step1 (m : ℕ) : ProbComp (List Bool × List Bool × List Bool × List Bool) :=
     BitString.sampleList m >>= fun hk => (fun p => (p.1, p.2.1, p.2.2, hk)) <$> M.phase1 m hk
   have hhkLen : ∀ m i s st hk, (i, s, st, hk) ∈ (ProbComp.eval (step1 m)).support →
@@ -1677,24 +1705,28 @@ theorem succProbability_echWordKeyedDowngrade_le_of_decoupled {digestLen tagLen 
     peel_binds table hk p₁ shC
     cases h : (H hk (encProd encBits encBits (p₁.1, shC.prefixBody)) ==
       H hk (encProd encBits encBits (p₁.1, p₁.2.1))) <;> simp [runWith_norm]
-  refine (echWordKeyed_crhf_union_le_of_decoupled H extract expandConf M n).trans ?_
-  rw [add_assoc, add_assoc]
-  gcongr
-  game_trans [
-    KeyDerivation.idealGame (fun m => ProbComp.eval (BitString.sampleList m)) (fun _ => ())
-      (fun m => ProbComp.eval (BitString.sampleList m))
-      (echWordKeyedToExtractKDF H expandConf M) n,
-    ProbComp.eval (prfRealGame digestLen expandConf (echWordKeyedToExpandPRF H tagLen M) n),
-    ProbComp.eval (prfIdealGame digestLen tagLen (echWordKeyedToExpandPRF H tagLen M) n)]
-    using [le_rfl, eval_echWordKeyed_kdfIdeal_eq_prfReal hHLen hExpLen M n, le_rfl, hideal]
+  have hTri (g₁ g₂ : Game) : Game.succProbability g₁ ≤ Game.advantage g₁ g₂ +
+      Game.succProbability g₂ := by
+    simpa only [Game.advantage_pure_false] using Game.advantage_triangle g₁ g₂ (PMF.pure false)
+  rw [Experiment.succProbability, hReal, add_assoc, add_assoc]
+  exact (hTri _ _).trans (add_le_add le_rfl
+    ((succProb_echWordKeyed_kdfIdeal_le_crhf_add_prfReal hHLen hExpLen M n).trans
+      (add_le_add le_rfl ((hTri _ _).trans (add_le_add le_rfl hideal)))))
 
-/-- **Uniform asymptotic modular ECH `accept_confirmation` security for decoupled transcripts
-(falls short of RFC 9849 §7.2):** because `echWordKeyedDowngradeGame` omits `r` from the hashed
-transcript, this theorem applies only to a modified decoupled transcript (leaving a modular
-`CRHF + HKDF-Extract + HKDF-Expand` proof for RFC 9849 §7.2 `ClientHelloInner(r)` explicitly
-open). Under keyed `CollisionResistant H`, `KeyDerivation.SecureAgainstTarget` for `extract`,
-`PseudorandomFunctionOver digestLen tagLen expandConf`, and `Negligible (2^(-tagLen n))`, every
-uniform strict-PPT `ECHWordDowngradeMitm` succeeds with negligible probability. -/
+/-- **Standalone word-level one-query decoupled-transcript confirmation-tag unforgeability (falls
+short of RFC 9849 §7.2, tracked in `#18408`):** because `echWordKeyedDowngradeGame` omits `r` from
+the hashed transcript, this theorem applies only to a modified decoupled transcript (leaving a
+modular `CRHF + HKDF-Extract + HKDF-Expand` proof for RFC 9849 §7.2 `ClientHelloInner(r)`
+explicitly open under `#18408`). Under keyed `CollisionResistant H`,
+`KeyDerivation.SecureAgainstTarget` for `extract`, `PseudorandomFunctionOver digestLen tagLen
+expandConf`, poly-time `H` of digest width `digestLen`, and `Negligible (2^(-tagLen n))`, every
+uniform strict-PPT `ECHWordDowngradeMitm` succeeds with negligible probability.
+
+Model boundaries: standalone one-query confirmation-tag unforgeability only; omits `(enc, ct)`,
+`Spec.lean`'s `computeAcceptConfirmation` / RFC 8446 framing, `ClientHelloInner.random` in the
+hashed transcript (`#18408`), and `ech_required` / `retry_configs` / `public_name` / TLS 1.3
+`Finished`; and requires growing `tagLen n` via `hTagNeg` (excluding RFC 9849 §7.2's fixed 8-byte
+/ 64-bit tag). -/
 theorem echWordKeyedDowngrade_indistinguishable_of_decoupled {digestLen tagLen : ℕ → ℕ}
     {H : List Bool → List Bool → List Bool} {extract : List Bool → List Bool}
     {expandConf : List Bool → List Bool → List Bool}
@@ -1705,8 +1737,6 @@ theorem echWordKeyedDowngrade_indistinguishable_of_decoupled {digestLen tagLen :
     (hPRF : PseudorandomFunctionOver digestLen tagLen expandConf)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
-    (hExt : ComputableInPolyTime extract encBits encBits)
-    (hDigestLen : ComputableInPolyTime digestLen encUnary encUnary)
     (hHLen : ∀ hk m, (H hk m).length = digestLen hk.length)
     (hTagNeg : Negligible fun n => ((2 : ℝ≥0) ^ tagLen n)⁻¹) :
     Game.Indistinguishable
@@ -1714,14 +1744,17 @@ theorem echWordKeyedDowngrade_indistinguishable_of_decoupled {digestLen tagLen :
       (fun _ _ => PMF.pure false)
       ECHWordDowngradeMitm.IsPPT := by
   refine Game.Indistinguishable.of_negligible_succProbability fun M hM => ?_
+  have hDigestLen : ComputableInPolyTime digestLen encUnary encUnary := by
+    refine prfOutLen_polyTime_of_query hH (.const []) fun n => ?_
+    simpa only [List.length_replicate] using hHLen (List.replicate n false) []
   have hTagLen : ComputableInPolyTime tagLen encUnary encUnary := hPRF.outLen_polyTime hDigestLen
-  have hCRNeg := hCR.negligible (echWordKeyedToCRHF H extract expandConf M)
-    (isPPT_echWordKeyedToCRHF hH hExt hPRF.polyTime hM)
   have hKDFNeg := hKDF (echWordKeyedToExtractKDF H expandConf M)
     (isPPT_echWordKeyedToExtractKDF hH hPRF.polyTime hM)
+  have hCRNeg := hCR.negligible (echWordKeyedToCRHF H expandConf M)
+    (isPPT_echWordKeyedToCRHF hH hPRF.polyTime hM)
   have hPrfNeg := hPRF.secure (echWordKeyedToExpandPRF H tagLen M)
     (isOraclePPT_echWordKeyedToExpandPRF hH hTagLen hM)
-  exact negligible_of_le (((hCRNeg.add hKDFNeg).add hPrfNeg).add hTagNeg)
+  exact negligible_of_le (((hKDFNeg.add hCRNeg).add hPrfNeg).add hTagNeg)
     (fun n => succProbability_echWordKeyedDowngrade_le_of_decoupled hHLen hPRF.length_eq M n)
 
 end Cslib.Crypto.Protocols.Handshake.ECH

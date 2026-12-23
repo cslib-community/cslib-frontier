@@ -129,7 +129,7 @@ over `List Cslib.Crypto.Byte`, stacking directly on `Cslib.Crypto.Protocols.HPKE
 * E. Rescorla, *The Transport Layer Security (TLS) Protocol Version 1.3*, IETF RFC 8446, August
   2018, Sections 4.1.2, 4.2, 4.4.1, and 7.1 (locator not verified).
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 4–6 (locator not verified).
+  February 2022, Sections 4–6 and 7.3 (locator not verified).
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
   RFC 5869, May 2010][RFC5869], Sections 2.2--2.3.
 -/
@@ -152,8 +152,8 @@ open Cslib.Crypto.Protocols.OPRF.RFC9497
 /-- RFC 9849 Sections 5.1 and 11.1 `ech_outer_extensions` extension type (`0xfd00`). -/
 @[expose] def echOuterExtensionsType : ℕ := 0xfd00
 
-/-- RFC 9180 Section 7.3 / RFC 9849 Section 4 export-only HPKE AEAD identifier (`0xffff`),
-forbidden in ECH `HpkeSymmetricCipherSuite` selection. -/
+/-- Export-only HPKE AEAD identifier (`0xffff`, defined in RFC 9180 Section 7.3), excluded from
+RFC 9849 Section 4 `HpkeSymmetricCipherSuite` selection for encrypting `ClientHelloInner`. -/
 @[expose] def echExportOnlyAeadId : ℕ := 0xffff
 
 /-- RFC 9849 Sections 6.1 and 7.1 HPKE `info` domain-separation prefix `"tls ech" || 0x00`. -/
@@ -1035,7 +1035,10 @@ selected `(dhkem, suite, cfg, cs)`: verifies `cfg.version = echVersion`, `kem_id
 mandatory bit set (`ECHConfigExtension.isMandatory`, RFC 9849 Section 4.2), encapsulates
 `EncodedClientHelloInner` using HPKE Base mode (`setupBaseS` + `ctx.seal`) under
 `info = "tls ech\0" || ECHConfig` and `aad = ClientHelloOuterAAD`, and returns the completed
-`ClientHelloOuter` carrying `(enc, ct)`. -/
+`ClientHelloOuter` carrying `(enc, ct)`.
+
+Scope note: duplicate `ECHConfigExtension` types (RFC 9849 Section 4.2), `public_name` DNS syntax,
+and the inner `0xfe0d` marker in `inner.extensions` are not checked by this function. -/
 @[expose] def echSealClientHello {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (cfg : ECHConfig) (chosenSuite : HpkeSymmetricCipherSuite)
@@ -1067,7 +1070,11 @@ mandatory bit set (`ECHConfigExtension.isMandatory`, RFC 9849 Section 4.2), enca
 outer `encrypted_client_hello` extension from `ClientHelloOuter`, validates
 `echConfigSuiteValid dhkem suite cfg cs` and `cid = cfg.contents.keyConfig.configId`, computes
 `ClientHelloOuterAAD`, opens the ciphertext using HPKE Base mode (`openBase`) with
-`"tls ech\0" || ECHConfig`, and reconstructs `ClientHelloInner`. -/
+`"tls ech\0" || ECHConfig`, and reconstructs `ClientHelloInner`.
+
+Scope note: duplicate `ECHConfigExtension` types, `public_name` DNS syntax,
+`cfg.contents.keyConfig.publicKey == dhkem.pkOfSk skR`, and the inner `0xfe0d` marker are not
+checked by this function. -/
 @[expose] def echOpenClientHello {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (cfg : ECHConfig) (skR : (ZMod q)ˣ) (outer : TLSClientHelloBody) :

@@ -53,7 +53,8 @@ asymptotic security theorems. Dynamic-input certificates (`echSniToHpkeAdv`, `ec
 while holding scheme parameters fixed; the `encUnit`-domain helpers
 (`isOraclePPTOn_echGreaseKdfRed_fixedInstance`, `isPPTOn_echGreaseAeadRed_choose_fixedInstance`)
 certify only fixed-instance finite-time fair-coin realizability (not uniform polynomial runtime in
-a growing security parameter). All bounds inherit the model boundaries documented in
+a growing security parameter; uniform lifting is tracked in `#18408` / `#5293`). All bounds inherit
+the model boundaries documented in
 `CslibFrontier.Crypto.Protocols.Handshake.ECH.Games`: `outerAAD` is chosen prior to `E.encaps`;
 `echSniPrivacyExperiment` omits `ServerHello` and `accept_confirmation`; `echGreaseExperiment`
 omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
@@ -88,7 +89,8 @@ omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
 * `Cslib.Crypto.Protocols.Handshake.ECH.isQueryBounded_echGreaseKemRed`,
   `Cslib.Crypto.Protocols.Handshake.ECH.isQueryBounded_echGreaseKdfRed`: explicit query bounds
   (`0` and `1`) for the oracle-access GREASE reductions.
-* `Cslib.Crypto.Protocols.Handshake.ECH.isOraclePPTOn_echGreaseKemRed`,
+* `Cslib.Crypto.Protocols.Handshake.ECH.computableInPolyTime_echByteAlignedValid`,
+  `Cslib.Crypto.Protocols.Handshake.ECH.isOraclePPTOn_echGreaseKemRed`,
   `Cslib.Crypto.Protocols.Handshake.ECH.isOraclePPTOn_echGreaseKdfRed_fixedInstance`,
   `Cslib.Crypto.Protocols.Handshake.ECH.isPPTOn_echGreaseAeadRed_choose_fixedInstance`,
   `Cslib.Crypto.Protocols.Handshake.ECH.isPPTOn_echGreaseAeadRed_guess`,
@@ -207,7 +209,8 @@ theorem isQueryBounded_echSniToHpkeAdv_choose (echInfo : List Bool) (pad : ℕ) 
         OracleComp.isCostBounded_map_iff]
       exact ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
 
-/-- **Active ECH SNI privacy reduction to Base-mode HPKE `IND-CCA2`:** the SNI distinguishing
+/-- **Fixed-instance intermediate active ECH SNI reduction to Base-mode HPKE `IND-CCA2`**
+(same fixed-instance scope and model boundaries as `ech_sniPrivacy_adv_le`): the SNI distinguishing
 advantage of any active adversary `A` is bounded by the Base-mode HPKE `IND-CCA2` advantage of
 `echSniToHpkeAdv echInfo pad A`. -/
 theorem ech_sniPrivacy_adv_le_hpkeBase
@@ -595,6 +598,15 @@ theorem ech_grease_dhkem_adv_le {q : ℕ} [Fact q.Prime]
 
 /-! #### Dynamic-input and fixed-instance realizability helpers for the four GREASE reductions -/
 
+/-- Uniform polynomial-time certificate for `echByteAlignedValid`, discharging the `hValid`
+hypothesis of `isOraclePPTOn_echGreaseKemRed`, `isOraclePPTOn_echGreaseKdfRed_fixedInstance`, and
+`isPPTOn_echGreaseEncRed`. -/
+theorem computableInPolyTime_echByteAlignedValid :
+    ComputableInPolyTime (fun p : List Bool × List Bool => echByteAlignedValid p.1 p.2)
+      (encProd encBits encBits) encBool := by
+  unfold echByteAlignedValid
+  realize_ppt
+
 /-- Dynamic-input oracle-PPT helper for `echGreaseKemRed` (bounds runtime polynomially in the
 encoded `KEM.Challenge` word while holding fixed `ks`, `aead`, `echInfo`, and `valid` constant).
 -/
@@ -618,7 +630,8 @@ theorem isOraclePPTOn_echGreaseKemRed
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `echGreaseKdfRed`: falls short of
 a uniform security-parameter PPT certificate because the singleton domain `encUnit` collapses the
-polynomial step bound to a fixed constant for one frozen instance. -/
+polynomial step bound to a fixed constant for one frozen instance (tracked in `#18408` / `#5293`).
+-/
 theorem isOraclePPTOn_echGreaseKdfRed_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -639,7 +652,8 @@ theorem isOraclePPTOn_echGreaseKdfRed_fixedInstance
 
 /-- Fixed-instance finite-time fair-coin realizability helper for `(echGreaseAeadRed E A).choose`:
 falls short of a uniform security-parameter PPT certificate because the singleton domain `encUnit`
-collapses the polynomial step bound to a fixed constant for one frozen instance. -/
+collapses the polynomial step bound to a fixed constant for one frozen instance (tracked in
+`#18408` / `#5293`). -/
 theorem isPPTOn_echGreaseAeadRed_choose_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool)) (A : ECHGreaseAdv)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
