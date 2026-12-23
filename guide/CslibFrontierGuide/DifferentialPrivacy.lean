@@ -218,8 +218,8 @@ example {n : ℕ} {ε : ℝ} (hε : 0 < ε) :
     sensitivity_countYes hε
 ```
 
-The theorem applies to any integer-valued query: supply a proof of its sensitivity `Δ`, and use
-noise of scale `Δ / ε`.
+The theorem applies to any integer-valued query: for `Δ > 0` and `ε > 0`, supply a proof that the
+query has sensitivity `Δ`, and use noise of scale `Δ / ε`.
 
 The error can also be stated exactly. This is the probability that the published count is off by
 `m` or more:
@@ -258,14 +258,16 @@ The same definition supports the rest of the library's differential privacy deve
   {name}`Cslib.Privacy.exponentialMechanism` favors options with high scores
   ({name}`Cslib.Privacy.differentiallyPrivate_exponentialMechanism`).
 * *Many queries, few answers.*
-  {name}`Cslib.Privacy.differentiallyPrivate_aboveThreshold_discreteLaplace` finds the first query
-  whose noisy value exceeds a noisy threshold, at a cost that does not grow with the number of
-  queries.
+  {name}`Cslib.Privacy.differentiallyPrivate_aboveThreshold_discreteLaplace` reports the
+  first query whose noisy value meets or exceeds a noisy threshold, or `none` if there is no such
+  query. When all the queries have the same sensitivity bound, the privacy loss does not depend on
+  how many there are.
 * *Other measures of privacy loss.* {name}`Cslib.Privacy.RenyiDifferentiallyPrivate` and
   {name}`Cslib.Privacy.ZeroConcentratedDP` bound Rényi divergences between neighboring output
   distributions.
 * *Private learning.* {name}`Cslib.Privacy.isPrivatePACLearner_privateERM_of_finite` learns any
-  nonempty finite hypothesis class privately, given enough samples.
+  nonempty finite hypothesis class privately, given enough samples, provided that each hypothesis
+  has a measurable set of misclassified examples.
 * *What privacy rules out.* Answering every subset count too accurately lets an attacker rebuild
   most of the dataset ({name}`Cslib.Privacy.hammingDist_reconstruct_le`).
   {name}`Cslib.Privacy.DifferentiallyPrivate.log_two_mul_le_of_oneWayMarginals` and
