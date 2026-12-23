@@ -39,10 +39,11 @@ plan carries the block decisions, the private words with their fixed-grid certif
   `BlockTables.BlockSelection.FollowsFixedGrid`.
 * `BlockTables.BlockDecision`: the decision tree of a block, a shrinking decision tree followed by
   a raw refresh index at every branch.
-* `BlockTables.VertexIteration.MatchesWords` and `BlockTables.VertexIteration.MatchesGridWords`:
-  an iterated history consumes the given private words, with or without fixed-grid certificates.
-  `MatchesGridWords` is `BlockTables.VertexIteration.MatchesAnnotatedWords` with its flag set;
-  that definition asks every block for a fixed-grid certificate when a given proposition holds.
+* `BlockTables.VertexIteration.MatchesAnnotatedWords`: an iterated history consumes the given
+  private words, with a fixed-grid certificate for every block when a given proposition holds.
+  `BlockTables.VertexIteration.MatchesGridWords` and `BlockTables.VertexIteration.MatchesWords`
+  are its instances with and without the certificates, and
+  `BlockTables.VertexIteration.MatchesAnnotatedWords.matchesWords` forgets them.
 * `BlockTables.IterationDecision`: the decision tree of an iteration.
 * `BlockTables.WidthIteration` and `BlockTables.WidthIteration.Selects`: the data of an iterated
   expansion fixed by the input widths, and the statement that it expands every input network
@@ -284,17 +285,6 @@ theorem weighted_block_widthOnly [Nontrivial K] (v : B.Valid) {n r : ℕ}
     exact B.block_energy v.refreshNonneg v.quarter
       (by unfold WidthNetwork.energy; positivity) (energy i) (en i t)
 
-/-- Every block of the iteration consumes the private words supplied at its visit. -/
-def VertexIteration.MatchesWords (v : B.Valid) {r t n : ℕ}
-    {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
-    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
-    (history : VertexIteration B r t L F) : L.Network K → F.Network K → B.IterationTape r t n →
-      Prop :=
-  match history with
-  | .nil _ => fun N M _ => N = M
-  | .cons block rest => fun N M w => ∃ middle, ∃ sel : B.BlockSelection v block N middle,
-    sel.words B = w.1 ∧ rest.MatchesWords v middle M w.2
-
 /-- The private words of every block, each with a fixed-grid certificate when `requireGrid`
 holds. -/
 def VertexIteration.MatchesAnnotatedWords (requireGrid : Prop) (v : B.Valid) {r t n : ℕ}
@@ -311,7 +301,10 @@ def VertexIteration.MatchesAnnotatedWords (requireGrid : Prop) (v : B.Valid) {r 
 /-- The private words of every block, each with a fixed-grid certificate. -/
 abbrev VertexIteration.MatchesGridWords := VertexIteration.MatchesAnnotatedWords B True
 
-/-- Annotated words are in particular words. -/
+/-- Every block of the iteration consumes the private words supplied at its visit. -/
+abbrev VertexIteration.MatchesWords := VertexIteration.MatchesAnnotatedWords B False
+
+/-- Annotated words are in particular words: the fixed-grid certificates can be forgotten. -/
 theorem VertexIteration.MatchesAnnotatedWords.matchesWords {requireGrid : Prop}
     {v : B.Valid} {r t n : ℕ}
     {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
@@ -323,19 +316,6 @@ theorem VertexIteration.MatchesAnnotatedWords.matchesWords {requireGrid : Prop}
   | nil => exact h
   | cons _ _ ih =>
     obtain ⟨middle, selection, words, _, tail⟩ := h
-    exact ⟨middle, selection, words, ih tail⟩
-
-/-- Words are annotated words without fixed-grid certificates. -/
-theorem VertexIteration.MatchesWords.annotated {v : B.Valid} {r t n : ℕ}
-    {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
-    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
-    {history : VertexIteration B r t L F} {N : L.Network K} {M : F.Network K}
-    {w : B.IterationTape r t n} (h : history.MatchesWords B v N M w) :
-    history.MatchesAnnotatedWords B False v N M w := by
-  induction history with
-  | nil => exact h
-  | cons _ _ ih =>
-    obtain ⟨middle, selection, words, tail⟩ := h
     exact ⟨middle, selection, words, False.elim, ih tail⟩
 
 /-- The decision tree of an iteration: a block decision, followed at each of its branches by the
