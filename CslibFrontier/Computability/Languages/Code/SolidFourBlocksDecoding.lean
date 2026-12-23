@@ -314,7 +314,7 @@ private theorem isRightDecodable_deletion_of_subset_fourBlockCode [Inhabited α]
 
 /-- **[JurgensenKonstantinidis1997, Theorem 12.1, p. 598]**, decodability part, `η = *`: a set
 `K` of four-block words `a^{f(r)} b^{r₂} a^{r₁} b^{g(r)}` (`r₁, r₂ ≥ 2`) of length at most `l` is
-`(δ(1, l), *)`-correcting (Definition 4.1(b), p. 535), as Definition 4.4 presupposes, and right
+`(δ(1, l), *)`-correcting (Definition 4.1(b), p. 531), as Definition 4.4 presupposes, and right
 `(δ(1, l), *)`-decodable (Definition 4.4, p. 538) with every positive delay. The hypotheses are
 sufficient conditions: `f, g ≥ 2` keeps every block nonempty after one deletion, and the
 conditions on `f` (`f(r + eᵢ)` is not `f(r) - 1` or `f(r)`, and `f(r + e₁) ≠ f(r + e₂)`) make the

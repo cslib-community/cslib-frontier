@@ -30,7 +30,12 @@ register_result "four-block-codes-deletion-decodable" where
     Cslib.Language.Channel.isCorrecting_and_isRightDecodable_deletion_example,
     Cslib.Language.Channel.not_isRightDecodable_deletion_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21386 at commit \
+    c53d9f17c9 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    531, 534–535, 538 and 597–598 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/21386#issuecomment-7998313889; agent \
+    review, not human review."
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`), `K ⊆ {a^f(r) b^r₂ a^r₁ \
     b^g(r) | r = (r₁, r₂), r₁, r₂ ≥ 2}` and any `l` bounding the lengths of the words of `K`, \
     proves that `K` is (δ(1, l), *)-correcting (Definition 4.1(b), presupposed by Definition \
