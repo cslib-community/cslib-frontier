@@ -26,8 +26,9 @@ of `S`. This module defines bases (`IsDepBasis`) and proves their first properti
   are the languages that are not codes (`isMaximalCode_iff_isDepBasis`);
 * without transitivity (Definition 6.4) bases need not have equal cardinality: for the
   dependence system on `{0, 1, 2}` of the example after Lemma 6.1, p. 548, both `{0, 2}` and `{1}`
-  are bases (`isDepBasis_example`). The chapter introduces bases and dimension "in a meaningful
-  way" only for transitive dependence systems (p. 548).
+  are bases (`isDepBasis_example`). Definition 6.3 defines bases for every dependence system;
+  the chapter says only that bases and dimension behave "in a meaningful way" for transitive
+  ones (p. 548).
 
 Example 7.1, p. 565, also states that the `n`-codes are obtained as the class `𝓛_{n+1,𝕃}` for
 `𝕃 = {𝓛_code}` (`isNCode_iff_isMIndependent`); the `n`-ps-code half of Example 7.1 is
@@ -54,7 +55,8 @@ variable {S : Type*} {D : Set (Set S)} {X : Set S}
 @[expose] def IsDepBasis (D : Set (Set S)) (X : Set S) : Prop :=
   X ∉ D ∧ depSpan D X = Set.univ
 
-/-- A maximal independent set is a basis: every element outside it makes it dependent. -/
+/-- A maximal independent set is a basis: every element outside it makes it dependent. The
+chapter does not state this characterization of bases; it is our own. -/
 theorem Maximal.isDepBasis (h : Maximal (· ∉ D) X) : IsDepBasis D X := by
   refine ⟨h.1, Set.eq_univ_of_forall fun a => ?_⟩
   by_cases ha : a ∈ X
@@ -63,7 +65,7 @@ theorem Maximal.isDepBasis (h : Maximal (· ∉ D) X) : IsDepBasis D X := by
     exact ha (h.2 (y := insert a X) hins (Set.subset_insert _ _) (Set.mem_insert _ _))
 
 /-- For a family closed under supersets (in particular a dependence system), the bases are
-exactly the maximal independent sets. -/
+exactly the maximal independent sets. The chapter does not state this; it is our own result. -/
 theorem isDepBasis_iff_maximal (hD : IsUpperSet D) : IsDepBasis D X ↔ Maximal (· ∉ D) X := by
   refine ⟨fun ⟨hX, hspan⟩ => ⟨hX, fun Y hY hXY a haY => ?_⟩, Maximal.isDepBasis⟩
   rcases (hspan.symm ▸ Set.mem_univ a : a ∈ depSpan D X) with ha | ⟨X', hX', -, hdep⟩
@@ -71,7 +73,8 @@ theorem isDepBasis_iff_maximal (hD : IsUpperSet D) : IsDepBasis D X ↔ Maximal 
   · refine (hY (hD (Set.insert_subset haY (hX'.trans hXY)) hdep)).elim
 
 /-- Definition 6.3 with Theorem 10.4 [JurgensenKonstantinidis1997, pp. 547 and 584]: every
-independent set of a dependence system is contained in a basis. -/
+independent set of a dependence system is contained in a basis. Theorem 10.4 gives a maximal
+independent superset; that it is a basis is our own step (`Maximal.isDepBasis`). -/
 theorem exists_isDepBasis_superset (hD : IsDependenceSystem D) (hX : X ∉ D) :
     ∃ B, X ⊆ B ∧ IsDepBasis D B := by
   obtain ⟨B, hXB, hB⟩ := exists_maximal_independent hD hX
@@ -107,7 +110,7 @@ variable {α : Type*}
 
 /-- The maximal codes are the bases of the dependence system of Example 6.1
 [JurgensenKonstantinidis1997, pp. 546–547], whose dependent sets are the languages that are not
-codes. -/
+codes. The chapter does not state this; it is our own corollary. -/
 theorem isMaximalCode_iff_isDepBasis {C : Set (List α)} :
     IsMaximalCode C ↔ IsDepBasis {L | ¬ IsUniquelyDecodable L} C := by
   have hD : IsUpperSet {L : Set (List α) | ¬ IsUniquelyDecodable L} :=

@@ -19,9 +19,9 @@ register_result "dependence-system-bases" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definition 6.3 (bases), with Theorem 10.4 for their existence; the example \
-        after Lemma 6.1; and the n-code sentence of Example 7.1",
-      locator := "Vol. 1, Ch. 8, §6, pp. 547–548; §7, p. 565; §10, p. 584" }
+      theorem := "Definition 6.3 (bases), with Theorem 10.4 for their existence, and the n-code \
+        sentence of Example 7.1; the characterization of bases is our own",
+      locator := "Vol. 1, Ch. 8, §6, pp. 546–548; §7, p. 565; §10, p. 584" }
   ]
   theorems := [
     Cslib.Language.isDepBasis_iff_maximal,
@@ -35,13 +35,15 @@ register_result "dependence-system-bases" where
   ]
   review := .recorded
   scope := "A dependence system on S is its family D of dependent sets. IsDepBasis D X says \
-    that X is independent and its span depSpan D X is all of S (Definition 6.3). For every D \
-    closed under supersets the bases are the maximal independent sets; one direction needs no \
-    hypothesis. Existence of a basis containing a given independent set is Theorem 10.4 \
-    (exists_maximal_independent). The maximal codes (IsMaximalCode) are the bases of the \
-    non-code dependence system of Example 6.1. For the dependence system of the example after \
+    that X is independent and its span depSpan D X is all of S (Definition 6.3). Our own results, \
+    not stated in the chapter: for every D closed under supersets the bases are the maximal \
+    independent sets (one direction needs no hypothesis), so Theorem 10.4 \
+    (exists_maximal_independent) yields a basis containing any given independent set; and the \
+    maximal codes (IsMaximalCode) are the bases of the non-code dependence system of \
+    Example 6.1 (p. 546). For the dependence system of the example after \
     Lemma 6.1 (p. 548) both {0, 2} and {1} are bases; the chapter makes no claim about it, and \
     it only illustrates why the chapter restricts dimension to transitive dependences \
     (p. 548). Example 7.1's sentence that the n-codes are obtained from 𝕃 = {𝓛_code} is \
     proved with bound n + 1, matching the n-ps-code identity of the same example. Not \
-    covered: dimension of transitive dependence systems."
+    covered: dimension of transitive dependence systems, and the case n = ℵ₀ (codes \
+    themselves) of Example 7.1."
