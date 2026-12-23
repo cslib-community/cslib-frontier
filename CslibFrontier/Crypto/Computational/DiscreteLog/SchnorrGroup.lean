@@ -38,11 +38,6 @@ parameter bundles.
 * `Cslib.Crypto.SchnorrGroup.Desc`: parameter bundles carrying their validity proofs.
 * `Cslib.Crypto.schnorrGroups`: Schnorr groups as a `PrimeOrderGroupFamily`.
 
-## Main results
-
-* `Cslib.Crypto.SchnorrGroup.length_encode_le`: every encoded Schnorr group element has bit-length
-  at most `d.modulus.bits.length`.
-
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -144,12 +139,6 @@ def encode (d : Desc) (x : Carrier d) : List Bool :=
 theorem encode_injective (d : Desc) : Function.Injective (encode d) := fun _ _ h =>
   Additive.toMul.injective (Subtype.ext (Units.ext (ZMod.val_injective _
     (encNat.injective h))))
-
-/-- Every encoded Schnorr group element has bit-length at most `d.modulus.bits.length`. -/
-theorem length_encode_le (d : Desc) (x : Carrier d) :
-    (encode d x).length ≤ d.modulus.bits.length := by
-  rw [encode, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  exact Nat.size_le_size (ZMod.val_lt _).le
 
 /-- Multiplication modulo `p` of encoded residues. -/
 def add : Desc × List Bool × List Bool → List Bool

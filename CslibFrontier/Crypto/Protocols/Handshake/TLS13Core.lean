@@ -16,8 +16,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Primitives.ByteString.Ascii
-import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -1370,8 +1368,8 @@ traffic keys `(cATS, sATS)` is bounded in `ℝ≥0` by 1-time signature EUF-CMA,
 collision resistance, DDH, HKDF-Extract KDF advantage, HKDF-Expand PRF advantage (with every
 reduction drawing exponents via `sampleExp`), plus `6 * δ` statistical-distance transfer.
 Setting `sampleExp = $ᵗ ZMod q` and `δ = 0` recovers the exact fixed-group bound; instantiating
-`sampleExp` with `PrimeOrderGroupFamily.sampleExp` / `PrimeOrderGroupFamily.familySampleExp` yields
-a strict fair-coin PPT reduction on any odd prime-order group. -/
+`sampleExp` with `PrimeOrderGroupFamily.familySampleExp` yields a strict fair-coin PPT reduction on
+any odd prime-order group. -/
 theorem tls13_forwardSecrecy_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -1729,76 +1727,5 @@ private example :
       fun o ho => ?_).trans_eq (by simp [Game.succProbability])) zero_le
     rw [S.tls13_honest_agreement hsig o ho]
     simp [Game.succProbability]
-
-/-! ### 6. RFC 8446 §4.4.4 SHA-256 `finished_key` positive and negative instantiation checks -/
-
-private abbrev Bytes32 := { bs : List Byte // bs.length = 32 }
-
-private def toBytes32 (bs : List Byte) : Bytes32 :=
-  ⟨(bs ++ List.replicate 32 0).take 32, by simp⟩
-
-private def rfc8446ExpandLabelSHA256 (secret label context : List Byte) : List Byte :=
-  let fullLabel := asciiBytes "tls13 " ++ label
-  let info := (i2osp 2 32).getD [] ++ (i2osp 1 fullLabel.length).getD [] ++ fullLabel ++
-    (i2osp 1 context.length).getD [] ++ context
-  (HKDF.hkdfExpandSHA256 secret info 32).getD []
-
-private def tls13SHA256WitnessScheme :
-    TLS13Scheme (ZMod 7) 7 Unit Unit Bytes32 Bytes32 Unit Unit Unit where
-  g := 1
-  earlySecret := toBytes32 (HKDF.hkdfExtractSHA256 (List.replicate 32 0) (List.replicate 32 0))
-  emptyHash := toBytes32 (SHA2.sha256Bytes [])
-  extractDH salt z := toBytes32 (HKDF.hkdfExtractSHA256 salt.val [zmod7Byte z])
-  extractZero salt := toBytes32 (HKDF.hkdfExtractSHA256 salt.val (List.replicate 32 0))
-  deriveFinishedKey baseKey :=
-    toBytes32 (rfc8446ExpandLabelSHA256 baseKey.val (asciiBytes "finished") [])
-  expand secret lbl digest :=
-    let label := match lbl with
-      | .derived => asciiBytes "derived"
-      | .cHsTraffic => asciiBytes "c hs traffic"
-      | .sHsTraffic => asciiBytes "s hs traffic"
-      | .cApTraffic => asciiBytes "c ap traffic"
-      | .sApTraffic => asciiBytes "s ap traffic"
-    toBytes32 (rfc8446ExpandLabelSHA256 secret.val label digest.val)
-  hash bs := toBytes32 (SHA2.sha256Bytes bs)
-  digestBytes d := d.val
-  digestBytes_injective := Subtype.val_injective
-  mac fk d := toBytes32 (HMAC.hmacSHA256Bytes fk.val d.val)
-  sigKeyGen := pure ((), ())
-  sigSign _ _ := pure ()
-  sigVerify _ _ _ := true
-  serverEE := ()
-  serverCert := ()
-  wire :=
-    { encodeCH := fun ch => [zmod7Byte ch.ephemeralShare]
-      encodeSH := fun sh => [zmod7Byte sh.ephemeralShare]
-      encodeAux := fun _ => []
-      encodeSig := fun _ => []
-      encodeTag := fun k => k.val
-      encodeCH_injective := fun ⟨_, g₁⟩ ⟨_, g₂⟩ h =>
-        congrArg (TLS13ClientHello.mk ()) (zmod7Byte_injective (List.cons.inj h).1)
-      encodeSH_injective := fun ⟨_, g₁⟩ ⟨_, g₂⟩ h =>
-        congrArg (TLS13ServerHello.mk ()) (zmod7Byte_injective (List.cons.inj h).1)
-      encodeAux_injective := fun _ _ _ => rfl
-      encodeSig_injective := fun _ _ _ => rfl
-      encodeTag_injective := Subtype.val_injective
-      encodeCH_lt := fun _ => by simp
-      encodeSH_lt := fun _ => by simp
-      encodeAux_lt := fun _ => by simp
-      encodeSig_lt := fun _ => by simp
-      encodeTag_lt := fun k => by rw [k.property]; decide }
-
-/-- Positive and negative RFC 8446 §4.4.4 `finished_key` instantiation witness:
-`deriveKeySchedule.serverFinishedKey` matches `HKDF-Expand-Label(sHTS, "finished", "", 32)`
-with the 0-byte empty context `[]`, and strictly differs from passing `SHA256("")`. -/
-private example :
-    let thHs := toBytes32 (SHA2.sha256Bytes [0x01])
-    let thAp := toBytes32 (SHA2.sha256Bytes [0x02])
-    let ks := tls13SHA256WitnessScheme.deriveKeySchedule 1 thHs thAp
-    let sHTS := ks.serverHandshakeTrafficSecret.val
-    ks.serverFinishedKey.val = rfc8446ExpandLabelSHA256 sHTS (asciiBytes "finished") [] ∧
-    ks.serverFinishedKey.val ≠
-      rfc8446ExpandLabelSHA256 sHTS (asciiBytes "finished") (SHA2.sha256Bytes []) := by
-  decide +kernel
 
 end Cslib.Crypto.Protocols.Handshake

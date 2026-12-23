@@ -82,7 +82,7 @@ theorem IsOraclePPTOn.dbind {Op α γ : Type} [DecidableEq Op] {β : α → Type
 
 /-- Sample a dependent-fiber closed strict PPT program and bind into a strict oracle PPT
 continuation. -/
-theorem IsOraclePPTOn.dsample {Op α γ : Type} [DecidableEq Op] [Finite Op] {β : α → Type}
+theorem IsOraclePPTOn.dsample {Op α γ : Type} [DecidableEq Op] {β : α → Type}
     {encA : α ↪ List Bool} {encB : ∀ a, β a ↪ List Bool} {encC : γ ↪ List Bool}
     {first : ∀ a, ProbComp (β a)} {second : ∀ a, β a → FunctionOracleComp Op γ}
     (hfirst : IsPPTOn encA encBits (fun a => encB a <$> first a))
@@ -91,7 +91,10 @@ theorem IsOraclePPTOn.dsample {Op α γ : Type} [DecidableEq Op] [Finite Op] {β
       IsOraclePPTOn (encSigma encA encB) encC (fun x => second x.1 x.2)) :
     IsOraclePPTOn encA encC (fun a => ProbOracleComp.sample (first a) >>= second a) :=
   IsOraclePPTOn.dbind
-    (by simpa only [ProbOracleComp.sample_map] using hfirst.isOraclePPTOn (Operation := Op))
+    (by
+      have : Finite Op := (hsecond (ComputableInPolyTime.sigmaFst encA encB)
+        ComputableInPolyTime.sigmaSnd).finite_operations
+      simpa only [ProbOracleComp.sample_map] using hfirst.isOraclePPTOn (Operation := Op))
     hsecond
 
 /-- Branch on a dependent-fiber optional closed strict PPT program, retaining the caller's input. -/
@@ -120,7 +123,7 @@ theorem IsPPTOn.dbind_option {α γ : Type} {β : α → Type}
 
 /-- Sample and branch on a dependent-fiber optional closed strict PPT program inside a strict
 oracle PPT program, retaining the caller's input. -/
-theorem IsOraclePPTOn.dsample_option {Op α γ : Type} [DecidableEq Op] [Finite Op]
+theorem IsOraclePPTOn.dsample_option {Op α γ : Type} [DecidableEq Op]
     {β : α → Type} {encA : α ↪ List Bool} {encB : ∀ a, β a ↪ List Bool} {encC : γ ↪ List Bool}
     {first : ∀ a, ProbComp (Option (β a))}
     {onNone : α → FunctionOracleComp Op γ} {onSome : ∀ a, β a → FunctionOracleComp Op γ}

@@ -72,7 +72,6 @@ namespace Cslib.Crypto.Protocols.Handshake
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Turing.MultiTapeTM.ComputableInPolyTime (encProd_mk encProd_fst encProd_snd
   encSilentOption_none encSilentOption_some decide_eq_of_enc decide_ne_of_enc)
-open scoped ENNReal NNReal
 
 /-! ### 1. Structure/inductive encodings -/
 
@@ -222,7 +221,7 @@ attribute [local fun_prop] PrimeOrderGroupFamily.encDDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime
   PrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime
 
-private abbrev sparam {F : PrimeOrderGroupFamily}
+private theorem sparam {F : PrimeOrderGroupFamily}
     {V : HandshakeParam F → Type} {encV : ∀ p, V p ↪ List Bool} :
     ComputableInPolyTime (ParamInput.param (F := F) (V := V))
       (encParamInput F V encV) (encHandshakeParam F) :=
@@ -262,7 +261,7 @@ private theorem IsPPTOn.dbind_param {F : PrimeOrderGroupFamily} {α γ : Type}
   IsPPTOn.dbind (hfirst.preprocess hp) hsecond
 
 private theorem IsOraclePPTOn.dsample_param {F : PrimeOrderGroupFamily} {Op α γ : Type}
-    [DecidableEq Op] [Finite Op] {B : HandshakeParam F → Type} {encA : α ↪ List Bool}
+    [DecidableEq Op] {B : HandshakeParam F → Type} {encA : α ↪ List Bool}
     {encB : ∀ p, B p ↪ List Bool} {encC : γ ↪ List Bool} {p : α → HandshakeParam F}
     {first : ∀ p, ProbComp (B p)} {second : ∀ a, B (p a) → FunctionOracleComp Op γ}
     (hp : ComputableInPolyTime p encA (encHandshakeParam F))
@@ -527,15 +526,9 @@ variable {F : PrimeOrderGroupFamily}
 /-- Group-element encoding at `p` for `ctx`. -/
 abbrev TLS13EncCtx.encG (_ : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
   F.encodeEmbedding p.groupParameters
-/-- Scalar encoding at `p` for `ctx`. -/
-abbrev TLS13EncCtx.encExp (_ : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
-  F.encScalar p.groupParameters
 /-- `ClientHello` encoding at `p` for `ctx`. -/
 abbrev TLS13EncCtx.encCH (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
   encTLS13ClientHello (ctx.encG p) (ctx.encR p)
-/-- `ServerHello` encoding at `p` for `ctx`. -/
-abbrev TLS13EncCtx.encSH (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
-  encTLS13ServerHello (ctx.encG p) (ctx.encR p)
 /-- `ServerFlight` encoding at `p` for `ctx`. -/
 abbrev TLS13EncCtx.encFl (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
   encTLS13ServerFlight (ctx.encG p) (ctx.encR p) (ctx.encAux p) (ctx.encSig p) (ctx.encK p)
@@ -591,6 +584,12 @@ abbrev TLS13EncCtx.encSigQueryIn (_ : TLS13EncCtx F S St₁ St₂) :=
   encParamInput F (fun _ => List Byte) (fun _ => encByteList)
 
 /-! #### Private TLS 1.3 dependent helpers -/
+
+private abbrev TLS13EncCtx.encExp (_ : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  F.encScalar p.groupParameters
+
+private abbrev TLS13EncCtx.encSH (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13ServerHello (ctx.encG p) (ctx.encR p)
 
 private abbrev encStage (p : HandshakeParam F) :=
   encTLS13StageArgs (ctx.encG p) (ctx.encR p) (ctx.encK p) (ctx.encPK p) (ctx.encSK p)
