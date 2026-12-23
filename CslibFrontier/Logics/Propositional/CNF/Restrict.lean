@@ -573,16 +573,16 @@ private example :
 
 -- Keeping the same domain is insufficient when assignments disagree on a mixed clause.
 private example :
-    ([[(false, false), (true, true)]] : CNF Bool).restrictBy
+    CNF.restrictBy (V := Bool) [[(false, false), (true, true)]]
         (fun v => if v then none else some false) ≠
-      ([[(false, false), (true, true)]] : CNF Bool).restrictBy
+      CNF.restrictBy (V := Bool) [[(false, false), (true, true)]]
         (fun v => if v then none else some true) := by decide
 
 -- Without the satisfied-fully-assigned-clauses hypotheses, one restriction can retain an empty
 -- clause while the other deletes it.
 private example :
-    ([[(false, false)]] : CNF Bool).restrictBy (fun _ => some false) ≠
-      ([[(false, false)]] : CNF Bool).restrictBy (fun _ => some true) := by decide
+    CNF.restrictBy (V := Bool) [[(false, false)]] (fun _ => some false) ≠
+      CNF.restrictBy (V := Bool) [[(false, false)]] (fun _ => some true) := by decide
 
 omit [DecidableEq V] in
 /-- Partial-map restriction distributes over formula concatenation. -/
