@@ -7,10 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
+import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Cslib.Crypto.Protocols.PerfectSecrecy.OneTimePad
@@ -33,6 +37,14 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
   module; the Caesar shifts of `ZMod 3` are a pure system with distinct maps and
   cryptograms of positive probability, so Theorems 4 and 5 apply; and with a map written twice, a
   pure system fails Theorem 5's condition, so distinct maps cannot be dropped.
+* the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
+  than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
+  `vigenereScheme_perfectlySecret_iff`.
+* the affine cipher: an evaluation of `affine` over `ZMod 26`, and the key `(3, 5)` recovered from
+  two letters by `affineSolve`.
+* the Hill cipher: Stinson–Paterson's Example 2.5, `july` enciphered as `DELW`; and with blocks of
+  no letters it is perfectly secret, so `0 < m` cannot be dropped from
+  `hillScheme_not_perfectlySecret`.
 -/
 
 set_option linter.privateModule false
@@ -354,5 +366,91 @@ example : ∃ T : Fin 3 → Equiv.Perm Bool, IsPureSystem (uniformOfFintype (Fin
   have h3 : (3 : ENNReal) ≠ 0 := by norm_num
   rw [ENNReal.div_eq_div_iff h3 (by norm_num) h3 (by norm_num)] at h1
   norm_cast at h1
+
+/-- The Caesar shifts of `ZMod 3` have a single residue class, so by
+`EncScheme.mutualInfo_jointDist_ofEquiv_le` the ciphertext carries no information about the
+message, whatever the prior. -/
+example (msgDist : PMF (ZMod 3)) :
+    mutualInfo ((EncScheme.ofEquiv (uniformOfFintype (ZMod 3)) caesar3).jointDist msgDist) = 0 := by
+  have hT : IsPure caesar3 := isPure_iff.2 fun i j k => ⟨k - j + i, by ext x; simp; ring⟩
+  have hone : Nat.card (MulAction.orbitRel.Quotient (messageGroup hT) (ZMod 3)) = 1 := by
+    refine Nat.card_eq_one_iff_unique.2 ⟨⟨fun a b => Quotient.inductionOn₂ a b fun m m' =>
+      Quotient.sound ⟨⟨encDec caesar3 (m - m') 0, (mem_messageGroup hT).2 ⟨_, _, rfl⟩⟩, ?_⟩⟩,
+      ⟨Quotient.mk _ 0⟩⟩
+    change encDec caesar3 (m - m') 0 m' = m
+    rw [encDec_apply]
+    simp only [caesar3, Equiv.coe_addRight, Equiv.addRight_symm]
+    ring
+  refine le_antisymm ?_ (mutualInfo_nonneg _)
+  simpa [hone] using EncScheme.mutualInfo_jointDist_ofEquiv_le hT (by decide) msgDist
+
+/-- `cryptogramClass_eq_or_disjoint` takes its second branch: under the identity cipher on `Bool`
+the two cryptogram classes are disjoint. -/
+example : Disjoint (cryptogramClass (fun _ : Unit => Equiv.refl Bool) false)
+    (cryptogramClass (fun _ : Unit => Equiv.refl Bool) true) := by
+  refine ((cryptogramClass_eq_or_disjoint (T := fun _ : Unit => Equiv.refl Bool)
+    (isPure_iff.2 fun _ _ _ => ⟨(), by ext x; simp⟩) false true).resolve_left fun h => ?_)
+  have := h ▸ mem_cryptogramClass.2 ⟨(), rfl⟩
+  simp [mem_cryptogramClass] at this
+
+/-- The nonzero-leakage regime: the identity cipher on `Bool` has two residue classes, one per
+message, so by `EncScheme.conditionalEntropy_jointDist_swap_ofEquiv` the ciphertext leaves no
+uncertainty about the message, whatever the prior. -/
+example (msgDist : PMF Bool) : conditionalEntropy
+    (((EncScheme.ofEquiv (uniformOfFintype Unit) fun _ => Equiv.refl Bool).jointDist
+      msgDist).map Prod.swap) = 0 := by
+  have hT : IsPure (fun _ : Unit => Equiv.refl Bool) :=
+    isPure_iff.2 fun _ _ _ => ⟨(), by ext x; simp⟩
+  rw [EncScheme.conditionalEntropy_jointDist_swap_ofEquiv hT (fun _ _ _ => rfl),
+    entropy_map_of_injective _ fun m m' h => ?_, sub_self]
+  obtain ⟨⟨g, hg⟩, rfl⟩ := Quotient.exact h.symm
+  obtain ⟨i, j, rfl⟩ := (mem_messageGroup hT).1 hg
+  simp
+
+/-! ### The Vigenère cipher -/
+
+/-- The keyword `1 2` over `ZMod 3` on the all-zero message of three letters gives `1 2 1`: the
+keyword repeats from position `2`. -/
+example : vigenereWord (ZMod 3) 3 2 ![1, 2] 0 = ![1, 2, 1] := by decide
+
+/-- Over `Unit` there is only one message, so the Vigenère cipher with a keyword of one letter on
+two-letter messages is perfectly secret although `2 > 1`: `Nontrivial G` cannot be dropped. -/
+example : (vigenereScheme Unit 2 1).PerfectlySecret := by
+  rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
+  intro m₀ m₁
+  rw [Subsingleton.elim m₀ m₁]
+
+/-! ### The affine cipher -/
+
+/-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/
+example : affine (ZMod.unitOfCoprime 3 (by decide) : (ZMod 26)ˣ) 5 7 = 0 := by decide
+
+/-- The key `(3, 5)` takes `3` to `14` and `0` to `5`; the difference `3 − 0 = 3` is a unit
+(`3 · 9 = 27 = 1`), so the attack gives the key back. -/
+example : affineSolve (3 : ZMod 26) 14 5 (ZMod.unitOfCoprime 3 (by decide)) = (3, 5) := by
+  decide +kernel
+
+/-! ### The Hill cipher -/
+
+/-- The key of [StinsonPaterson2019], Example 2.5 (p. 29): `K = [[11, 8], [3, 7]]` over `ℤ₂₆`, with
+inverse `[[7, 18], [23, 11]]`. -/
+private def exampleKey : GL (Fin 2) (ZMod 26) where
+  val := !![11, 8; 3, 7]
+  inv := !![7, 18; 23, 11]
+  val_inv := by decide
+  inv_val := by decide
+
+/-- `ju = (9, 20)` is enciphered as `DE = (3, 4)` ([StinsonPaterson2019], Example 2.5). -/
+example : hillPerm exampleKey ![9, 20] = ![3, 4] := by decide
+
+/-- `ly = (11, 24)` is enciphered as `LW = (11, 22)` ([StinsonPaterson2019], Example 2.5). -/
+example : hillPerm exampleKey ![11, 24] = ![11, 22] := by decide
+
+/-- With blocks of no letters there is only one message, so the Hill cipher is perfectly secret:
+`0 < m` cannot be dropped from `hillScheme_not_perfectlySecret`. -/
+example : (hillScheme (ZMod 2) 0).PerfectlySecret := by
+  rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
+  intro m₀ m₁
+  rw [Subsingleton.elim m₀ m₁]
 
 end CslibFrontierTests.Crypto.PerfectSecrecy
