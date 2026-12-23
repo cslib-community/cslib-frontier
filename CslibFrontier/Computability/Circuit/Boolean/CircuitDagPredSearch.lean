@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
-public import CslibFrontier.Foundations.Data.List.PrevIdx
+public import CslibFrontier.Foundations.Data.List.PrevIdxSearch
 
 /-!
 # Budgeted predicate search for previous argument slots on a `Dag`
@@ -21,20 +21,19 @@ provides that second search.
 
 A search answers with a `PrevResult`: a hit, a certified miss, or `unknown` when its budget runs
 out. `PrevResult.Sound` relates the answer to `listPrevIdx?` over the argument wires of the node,
-so `unknown` is always sound. The predicate on input wires is first-order data, a list of
-`PredStep`s evaluated by `Dag.evalPred`, so that a recursive call into a child only extends the
-list: a parallel or replicated child shifts the wire, and the later part of a composition traces
-it through an output of the earlier part. An interval of input wires that contains every wire
-satisfying the predicate prunes the search, and `Dag.childSupportImage` carries this interval
-across a composition whose earlier part is a single wiring or substitution node.
+so `unknown` is always sound. At a replicated node the search runs `replicatePrevSearch` over the
+copies, with the search inside a copy as its callback. The predicate on input wires is
+first-order data, a list of `PredStep`s evaluated by `Dag.evalPred`, so that a recursive call
+into a child only extends the list: a parallel or replicated child shifts the wire, and the later
+part of a composition traces it through an output of the earlier part. An interval of input
+wires that contains every wire satisfying the predicate prunes the search, and
+`Dag.childSupportImage` carries this interval across a composition whose earlier part is a single
+wiring or substitution node.
 
 ## Main definitions
 
-* `PrevResult`, `PrevResult.Sound`: the three-valued answer of a budgeted search and its meaning.
 * `PredStep`, `Dag.evalPred`: first-order predicates on wires, traced through output descents.
 * `Dag.childSupportImage`: an interval of outputs of a node that carry wires of a given interval.
-* `replicatePrevLoop`, `replicatePrevSearch`: the budgeted search over equal-length blocks whose
-  matches lie in a stride-`n` interval, used for the copies of a replicated node.
 * `Dag.argPrevPredDesc`: the budgeted search for the largest argument slot before a cutoff that
   reads an input wire satisfying a predicate.
 
@@ -45,10 +44,6 @@ across a composition whose earlier part is a single wiring or substitution node.
   predicate supported in the input interval.
 * `Dag.evalPred_out_of_allGates`: an output step through a node whose outputs are all gates
   reaches no input wire.
-* `replicatePrevLoop_sound`, `replicatePrevSearch_sound`: the search over blocks is sound if each
-  block's search is.
-* `shiftCodeWire_lt_and`, `compCodeWire_lt_and`, `replicateWire_lt_and`: which wires of a
-  combined code are inputs satisfying a predicate, in terms of the wires of a part.
 * `Dag.argPrevPredDesc_sound`: every `hit` and `miss` of the search agrees with `listPrevIdx?`
   over the argument wires of node `i`, for every fuel. This holds on any `Dag` whose children
   precede their parents and whose arities agree, with a valid cache and the `Dag.allGates` table,
@@ -61,244 +56,6 @@ across a composition whose earlier part is a single wiring or substitution node.
 namespace Cslib.Circuits.Boolean
 
 open Circuit
-
-/-! ### Sound three-valued previous-index result -/
-
-/-- Result of a budgeted previous-consumer search: exact match `hit j`, certified absence `miss`,
-or `unknown` when a budget was exhausted. -/
-inductive PrevResult where
-  /-- The search found the index `j`. -/
-  | hit (j : ℕ)
-  /-- The search certified that there is no index. -/
-  | miss
-  /-- The search ran out of budget. -/
-  | unknown
-  deriving DecidableEq
-
-namespace PrevResult
-
-/-- Convert an exact `Option ℕ` to a `PrevResult`. -/
-def ofOption : Option ℕ → PrevResult
-  | some j => hit j
-  | none => miss
-
-/-- A `PrevResult` is sound for `target : Option ℕ` if `hit j` means `target = some j` and `miss`
-means `target = none`. -/
-def Sound (r : PrevResult) (target : Option ℕ) : Prop :=
-  match r with
-  | hit j => target = some j
-  | miss => target = none
-  | unknown => True
-
-/-- An exact answer is sound for itself. -/
-theorem sound_ofOption (x : Option ℕ) : Sound (ofOption x) x := by
-  cases x <;> rfl
-
-/-- Search a concatenation with a cutoff. Either the right part is pruned
-(the cutoff lies in the left part, or the predicate misses on the right),
-or a right miss gives the left part one less unit of fallback budget. -/
-private theorem sound_pred_append {off budget k : ℕ} {l r : List ℕ} {P : ℕ → Bool}
-    {left right : PrevResult} {skipRight skipLeft : Prop}
-    [Decidable skipRight] [Decidable skipLeft] {fallback : ℕ → PrevResult}
-    (hlen : l.length = off) (hshort : k ≤ off → skipRight)
-    (hprune : skipRight → off < k → listPrevIdx? r P (k - off) = none)
-    (hl : skipRight → left.Sound (listPrevIdx? l P k))
-    (hr : right.Sound (listPrevIdx? r P (k - off)))
-    (hs : skipLeft → listPrevIdx? l P off = none)
-    (hf : ∀ b, (fallback b).Sound (listPrevIdx? l P off)) :
-    (if skipRight then left else
-      match (generalizing := false) right with
-      | hit j => hit (off + j)
-      | unknown => unknown
-      | miss => if skipLeft then miss else match budget with
-        | 0 => unknown
-        | b + 1 => fallback b).Sound (listPrevIdx? (l ++ r) P k) := by
-  rw [listPrevIdx?_append, hlen]
-  by_cases hk : k ≤ off
-  · rw [ite_eq_left hk, ite_eq_left (hshort hk)]
-    exact hl (hshort hk)
-  rw [ite_eq_right hk]
-  by_cases h : skipRight
-  · rw [ite_eq_left h, hprune h (lt_of_not_ge hk)]
-    simpa only [listPrevIdx?_of_length_le (l := l) (k := k) (by omega), hlen] using hl h
-  rw [ite_eq_right h]
-  cases right <;> simp only [Sound] at hr
-  · rw [hr]
-    rfl
-  · rw [hr]
-    dsimp only
-    split
-    · exact hs ‹_›
-    · cases budget with | zero => trivial | succ b => exact hf b
-  · trivial
-
-end PrevResult
-
-/-- A predicate whose matches below `N` lie in an empty interval has no match. -/
-theorem listPrevIdx?_eq_none_of_support {l : List ℕ} {P : ℕ → Bool} {N lo hi : ℕ}
-    (support : ∀ u < N, P u = true → lo ≤ u ∧ u < hi) (empty : hi ≤ lo) (k : ℕ) :
-    listPrevIdx? l (fun u => decide (u < N) && P u) k = none := by
-  refine listPrevIdx?_eq_none_of_forall fun u _ => Bool.eq_false_iff.mpr fun hit => ?_
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
-  have := support u hit.1 hit.2
-  omega
-
-/-! ### Budgeted loop over the copies of a replicated node -/
-
-/-- Budgeted downward loop across copies `q, q - 1, …, qLo` of a `replicate` node. -/
-def replicatePrevLoop (n Ac lo hi qLo : ℕ)
-    (search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult) : ℕ → ℕ → ℕ → PrevResult
-  | budget, q, lim =>
-    let lo' := if q = qLo then lo - q * n else 0
-    let hi' := min n (hi - q * n)
-    match search budget q lo' hi' lim with
-    | .hit j => .hit (q * Ac + j)
-    | .unknown => .unknown
-    | .miss =>
-      if q ≤ qLo then .miss
-      else match budget with
-        | 0 => .unknown
-        | b' + 1 => replicatePrevLoop n Ac lo hi qLo search b' (q - 1) Ac
-
-/-- The loop over copies is sound when the search inside each copy is sound and the copies
-below `qLo` contain no match. -/
-theorem replicatePrevLoop_sound {n Ac lo hi qLo qBound : ℕ} {B : ℕ → List ℕ} {Q : ℕ → Bool}
-    (hLen : ∀ q, (B q).length = Ac)
-    (hlow : ∀ q < qLo, ∀ x ∈ B q, Q x = false)
-    {search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult}
-    (hsearch : ∀ b q lim, qLo ≤ q → q ≤ qBound → 0 < lim → lim ≤ Ac →
-      (search b q (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) lim).Sound
-        (listPrevIdx? (B q) Q lim)) :
-    ∀ budget q lim, qLo ≤ q → q ≤ qBound → 0 < lim → lim ≤ Ac →
-      (replicatePrevLoop n Ac lo hi qLo search budget q lim).Sound
-        (listPrevIdx? ((List.range (q + 1)).flatMap B) Q (q * Ac + lim))
-  | budget, q, lim, hqLo, hqHi, hlim0, hlimLe => by
-    unfold replicatePrevLoop
-    dsimp only
-    have hstep := hsearch budget q lim hqLo hqHi hlim0 hlimLe
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, listPrevIdx?_append,
-      show ((List.range q).flatMap B).length = q * Ac by simp [List.length_flatMap, hLen],
-      ite_eq_right (not_le_of_gt (Nat.lt_add_of_pos_right hlim0)), Nat.add_sub_cancel_left]
-    cases hr : search budget q (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) lim with
-    | unknown => trivial
-    | hit j =>
-      rw [hr] at hstep
-      change _ = some j at hstep
-      rw [hstep]
-      rfl
-    | miss =>
-      rw [hr] at hstep
-      simp only [PrevResult.Sound] at hstep
-      rw [hstep]
-      by_cases hle : q ≤ qLo
-      · rw [ite_eq_left hle]
-        exact listPrevIdx?_flatMap_range B _ Q _ [] fun s hs _ => hlow s (hs.trans_le hle)
-      rw [ite_eq_right hle]
-      cases budget with
-      | zero => trivial
-      | succ b =>
-        cases q with
-        | zero => omega
-        | succ q =>
-          rw [Nat.succ_mul]
-          exact replicatePrevLoop_sound hLen hlow hsearch b q Ac (by omega) (by omega)
-            (hlim0.trans_le hlimLe) le_rfl
-
-/-- Budgeted search for the last match before the cutoff `k` in `m` blocks of length `Ac`, whose
-matches lie in the stride-`n` support `[lo, hi)`: block `q` can only match when
-`[q * n, (q + 1) * n)` meets `[lo, hi)`. The search clips the blocks to this support and to the
-cutoff, then runs `replicatePrevLoop` downward from the last block left. -/
-def replicatePrevSearch (n m Ac lo hi : ℕ) (search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult)
-    (budget k : ℕ) : PrevResult :=
-  if Ac = 0 ∨ m = 0 ∨ n = 0 then .miss
-  else
-    let qLo := lo / n
-    let qHi := min m ((hi + n - 1) / n)
-    if qHi ≤ qLo then .miss
-    else
-      let qMax := min (qHi - 1) ((k - 1) / Ac)
-      if qMax < qLo then .miss
-      else replicatePrevLoop n Ac lo hi qLo search budget qMax (min Ac (k - qMax * Ac))
-
-/-- The search over blocks is sound for a positive cutoff when each block's search is sound and
-every block `q < m` with a match has `[q * n, (q + 1) * n)` meeting `[lo, hi)`. -/
-theorem replicatePrevSearch_sound {n m Ac lo hi : ℕ} {B : ℕ → List ℕ} {Q : ℕ → Bool}
-    (hLen : ∀ q, (B q).length = Ac)
-    (hout : ∀ q < m, ∀ x ∈ B q, Q x = true → lo < (q + 1) * n ∧ q * n < hi)
-    {search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult}
-    (hsearch : ∀ b q lim, q < m → 0 < lim → lim ≤ Ac →
-      (search b q (if q = lo / n then lo - q * n else 0) (min n (hi - q * n)) lim).Sound
-        (listPrevIdx? (B q) Q lim))
-    (budget : ℕ) {k : ℕ} (hk : 0 < k) :
-    (replicatePrevSearch n m Ac lo hi search budget k).Sound
-      (listPrevIdx? ((List.range m).flatMap B) Q k) := by
-  unfold replicatePrevSearch
-  by_cases hdeg : Ac = 0 ∨ m = 0 ∨ n = 0
-  · rw [ite_eq_left hdeg]
-    refine listPrevIdx?_eq_none_of_forall fun x hx => Bool.eq_false_iff.mpr fun hQ => ?_
-    obtain ⟨q, hqm, hxq⟩ := List.mem_flatMap.mp hx
-    have hqm := List.mem_range.mp hqm
-    have hq := hout q hqm x hxq hQ
-    rcases hdeg with h | h | h
-    · simp [List.length_eq_zero_iff.mp ((hLen q).trans h)] at hxq
-    · omega
-    · simp [h] at hq
-  rw [ite_eq_right hdeg]
-  have hAc : 0 < Ac := by omega
-  have hn : 0 < n := by omega
-  dsimp only
-  set qLo := lo / n
-  set qHi := min m ((hi + n - 1) / n)
-  have hqHi : qHi ≤ m := Nat.min_le_left ..
-  have outside (q) (hqm : q < m) (hq : q < qLo ∨ qHi ≤ q) (x) (hx : x ∈ B q) : Q x = false := by
-    refine Bool.eq_false_iff.mpr fun hQ => ?_
-    obtain ⟨hlo, hhi⟩ := hout q hqm x hx hQ
-    have hL := (Nat.div_lt_iff_lt_mul hn).2 hlo
-    have hR := (Nat.le_div_iff_mul_le hn).2 (show (q + 1) * n ≤ hi + n - 1 by
-      rw [Nat.add_mul, Nat.one_mul]
-      omega)
-    omega
-  -- Clip the blocks at the support and at the cutoff.
-  have clip : listPrevIdx? ((List.range m).flatMap B) Q k =
-      listPrevIdx? ((List.range (min qHi ((k - 1) / Ac + 1))).flatMap B) Q k := by
-    refine Option.eq_of_exists_mem_ge_iff fun a => ?_
-    rw [exists_mem_listPrevIdx?_flatMap_range_iff, exists_mem_listPrevIdx?_flatMap_range_iff]
-    refine exists_congr fun q => ⟨fun h => ⟨?_, h.2⟩, fun h => ⟨by omega, h.2⟩⟩
-    obtain ⟨hqm, i, hi', _⟩ := h
-    have hk : q * Ac < k := by
-      by_contra hle
-      simp [List.length_flatMap, hLen, Nat.sub_eq_zero_of_le (not_lt.mp hle)] at hi'
-    refine lt_min (lt_of_not_ge fun hq => ?_)
-      (Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hAc).2 (by omega)))
-    rw [listPrevIdx?_eq_none_of_forall (outside q hqm (.inr hq))] at hi'
-    cases hi'
-  rw [clip]
-  have empty (h : min qHi ((k - 1) / Ac + 1) ≤ qLo) :
-      listPrevIdx? ((List.range (min qHi ((k - 1) / Ac + 1))).flatMap B) Q k = none :=
-    listPrevIdx?_flatMap_range B _ Q k [] fun q hq _ => outside q (by omega) (.inl (by omega))
-  by_cases hqEmpty : qHi ≤ qLo
-  · rw [ite_eq_left hqEmpty]
-    exact empty (by omega)
-  rw [ite_eq_right hqEmpty]
-  set qMax := min (qHi - 1) ((k - 1) / Ac)
-  by_cases hqSmall : qMax < qLo
-  · rw [ite_eq_left hqSmall]
-    exact empty (by omega)
-  rw [ite_eq_right hqSmall]
-  set lim := min Ac (k - qMax * Ac)
-  have hqMaxMul : qMax * Ac < k := by
-    have := (Nat.le_div_iff_mul_le hAc).1 (show qMax ≤ (k - 1) / Ac from Nat.min_le_right ..)
-    omega
-  rw [show min qHi ((k - 1) / Ac + 1) = qMax + 1 by
-      rw [← Nat.add_min_add_right,
-        Nat.sub_add_cancel ((Nat.zero_le qLo).trans_lt (lt_of_not_ge hqEmpty))],
-    ← listPrevIdx?_min_length,
-    show min ((List.range (qMax + 1)).flatMap B).length k = qMax * Ac + lim by
-      simp [List.length_flatMap, hLen, Nat.succ_mul]
-      omega]
-  exact replicatePrevLoop_sound (qBound := qMax) hLen (fun q hq => outside q (by omega) (.inl hq))
-    (fun b q lim' _ hqLe => hsearch b q lim' (by omega)) budget qMax lim (by omega) le_rfl
-    (by omega) (Nat.min_le_left _ _)
 
 /-! ### First-order wire-trace predicates -/
 
@@ -315,7 +72,7 @@ inductive PredStep where
 
 /-- A shifted wire is an input below `N` satisfying `P` exactly when the wire is an input below
 `n` satisfying `P`, for any bound `n ≤ N ≤ n + off`. -/
-theorem shiftCodeWire_lt_and {n off N : ℕ} (P : ℕ → Bool) (h₁ : n ≤ N) (h₂ : N ≤ n + off)
+private theorem shiftCodeWire_lt_and {n off N : ℕ} (P : ℕ → Bool) (h₁ : n ≤ N) (h₂ : N ≤ n + off)
     (u : ℕ) :
     (decide (shiftCodeWire n off u < N) && P (shiftCodeWire n off u)) =
       (decide (u < n) && P u) := by
@@ -326,7 +83,7 @@ theorem shiftCodeWire_lt_and {n off N : ℕ} (P : ℕ → Bool) (h₁ : n ≤ N)
 
 /-- An input wire of the later part of a composition reads an input below `n` satisfying `P`
 exactly when it is an output of the earlier part that is such an input. -/
-theorem compCodeWire_lt_and {Op : Type*} {n : ℕ} (c : List (Op × List ℕ) × List ℕ)
+private theorem compCodeWire_lt_and {Op : Type*} {n : ℕ} (c : List (Op × List ℕ) × List ℕ)
     (P : ℕ → Bool) (u : ℕ) :
     (decide (compCodeWire n c u < n) && P (compCodeWire n c u)) =
       match c.2[u]? with
@@ -340,7 +97,7 @@ theorem compCodeWire_lt_and {Op : Type*} {n : ℕ} (c : List (Op × List ℕ) ×
 
 /-- In copy `q < m` of a replicated code, a wire reads an input below `m * n` satisfying `P`
 exactly when it is an input `u < n` of the copy and `P (q * n + u)` holds. -/
-theorem replicateWire_lt_and {n s m q : ℕ} (P : ℕ → Bool) (hq : q < m) (u : ℕ) :
+private theorem replicateWire_lt_and {n s m q : ℕ} (P : ℕ → Bool) (hq : q < m) (u : ℕ) :
     (decide (replicateWire n s m q u < m * n) && P (replicateWire n s m q u)) =
       (decide (u < n) && P (q * n + u)) := by
   unfold replicateWire
@@ -350,12 +107,6 @@ theorem replicateWire_lt_and {n s m q : ℕ} (P : ℕ → Bool) (hq : q < m) (u 
   · simp [hu, show ¬ m * n + q * s + (u - n) < m * n by omega]
 
 /-! ### Budgeted predicate search over input-reading argument slots -/
-
-/-- A valid cache counts the argument wires of each node. -/
-theorem DagCache.Valid.arity_eq {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
-    {D : Dag W S F} {K : DagCache} (hK : K.Valid D) (i : ℕ) :
-    K.arity i = (argWires (D.code i)).length := by
-  rw [(hK i).2.2, length_argSlots, length_argWires, dagArity]
 
 namespace Dag
 
@@ -676,7 +427,7 @@ theorem argPrevPredDesc_sound [DagCodeFamilyGates F] {D : Dag WireExpr SubstExpr
       dsimp +instances only [DagNode.inputs] at hsup ⊢
       simp only [DagNode.eval, argWires_replicateCode]
       refine replicatePrevSearch_sound (fun q => by simp [hK.arity_eq c]) ?_
-        (fun b q lim hqm _ _ => ?_) budget (by omega)
+        (fun b q lim hqm _ _ => ?_) budget k
       · intro q hqm x hx hQ
         obtain ⟨u, _, rfl⟩ := List.mem_map.mp hx
         have hQ' := (replicateWire_lt_and (D.evalPred K outFuel steps target) hqm u).symm.trans hQ

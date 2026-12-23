@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
+public import CslibFrontier.Foundations.Data.Option
 
 /-!
 # Last matching index before a cutoff
@@ -19,7 +20,6 @@ searches for multiple keys.
 ## Main results
 
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
-* `Option.eq_of_exists_mem_ge_iff` compares two answers through the lower bounds they reach.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
@@ -98,20 +98,6 @@ theorem exists_mem_listPrevIdx?_append_iff {l r : List α} {P : α → Bool} {k 
       exact ⟨i, hai, hi, w, (List.getElem?_append_left hlt).trans hw, hP⟩
     · refine ⟨l.length + i, by omega, by omega, w, ?_, hP⟩
       rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, hw]
-
-/-- An optional value in a partial order is determined by the lower bounds it reaches. -/
-theorem Option.eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
-    (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
-  cases x <;> cases y
-  · rfl
-  · rename_i j
-    simpa using h j
-  · rename_i i
-    simpa using h i
-  · rename_i i j
-    apply congrArg some
-    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
-      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
 
 /-- No position lies before the cutoff `0`. -/
 @[simp] theorem listPrevIdx?_zero (l : List α) (P : α → Bool) : listPrevIdx? l P 0 = none := by
