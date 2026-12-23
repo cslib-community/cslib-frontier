@@ -47,8 +47,9 @@ the lazy-ROM / DDH framework of `CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Sec
    with an empty initial cache, finding any first preimage whose digest satisfies
    `saePkCheckFingerprint` (`8 * sec` leading zero bits followed by a target `fpBits`-bit
    fingerprint) in `qMax` RO queries has probability at most `(qMax + 1) / 2 ^ (8 * sec + fpBits)`.
-3. **Standard SAE-PK offline modifier-dictionary vulnerability (`saepk_offline_modifier_test_true`,
-   `saepk_offline_modifier_recovery_ge`, `saepk_offline_modifier_recovery_negligible_fail`,
+3. **Standard SAE-PK offline modifier-dictionary vulnerability (`isPPTOn_saePkApConfirm`,
+   `saepk_offline_modifier_test_true`, `saepk_offline_modifier_recovery_ge`,
+   `saepk_offline_modifier_recovery_negligible_fail`,
    `saepk_offline_modifier_recovery_expectedFp_ge`):** Because standard SAE-PK sends `K_AP` and
    `KeyAuth` in plaintext in `SAEPKConfirmPayload`, a passive observer with zero online queries
    holding a finite dictionary of candidate *modifiers* `modOf : Dict → List Byte` (injective on
@@ -160,6 +161,28 @@ def SAEPKHashFamily.configAt {Param : Type} {bKek : ℕ} (fam : SAEPKHashFamily 
   modWrap := fam.modWrap
   bundleWrap := fam.bundleWrap
 
+/-- Dynamic runtime inputs to `saePkApConfirm`: session keys `(kck, kek)`, `sendConfirm` counter
+`scAP`, Dragonfly commits `(apMsg, staMsg)`, provisioned `modifier`, and AP key pair
+`(kAp, skAp)`. -/
+structure SAEPKApConfirmInput (q bKck bKek : ℕ) (G : Type) where
+  /-- Session Key Confirmation Key `KCK`. -/
+  kck : BitString bKck
+  /-- Session Key Encryption Key `KEK`. -/
+  kek : BitString bKek
+  /-- AP `sendConfirm` counter. -/
+  scAP : ℕ
+  /-- AP Dragonfly Commit message. -/
+  apMsg : CommitMsg q G
+  /-- STA Dragonfly Commit message. -/
+  staMsg : CommitMsg q G
+  /-- Provisioned secret modifier `M`. -/
+  modifier : List Byte
+  /-- Big-endian AP public verification key bytes `K_AP`. -/
+  kAp : List Byte
+  /-- AP secret signing key `sk_AP`. -/
+  skAp : List Bool
+  deriving DecidableEq
+
 section SAEPKEvilTwinEncodings
 
 variable {q bConfirm : ℕ} {G : Type}
@@ -199,6 +222,15 @@ framed public parameter `d`, framed AP public key `pkAp`, and big-endian `modifi
 abbrev encSAEPKEvilTwinInput {Param : Type} (encParam : Param ↪ List Bool) :
     (ℕ × Param × List Bool × List Byte) ↪ List Bool :=
   encProd encUnary (encProd encParam (encProd encBits encByteList))
+
+variable {bKck bKek : ℕ}
+
+/-- Framed tuple encoding of `SAEPKApConfirmInput q bKck bKek G`. -/
+enc_structure encSAEPKApConfirmInput (encZ : ZMod q ↪ List Bool) (encG : G ↪ List Bool) :
+    SAEPKApConfirmInput q bKck bKek G where
+  kck : (encBitString bKck), kek : (encBitString bKek), scAP : encNat,
+  apMsg : (encCommitMsg encZ encG), staMsg : (encCommitMsg encZ encG),
+  modifier : encByteList, kAp : encByteList, skAp : encBits
 
 end SAEPKEvilTwinEncodings
 
@@ -1304,6 +1336,30 @@ theorem saepk_offline_modifier_test_true (p : DragonflyParams q G)
   supp_cases hmem with ⟨sig, hsig, rfl⟩
   exact cfg.sigScheme.verify_sign n (bytesToBitsBE kAp) skAp hkey
     (saePkSigData p apMsg staMsg modifier kAp ctxSTA.peerMac ctxSTA.ownMac) sig hsig
+
+/-- Uniform strict `IsPPTOn` efficiency certificate for standard SAE-PK AP Confirm generation
+`saePkApConfirm` across all runtime inputs `(kck, kek, scAP, apMsg, staMsg, modifier, kAp, skAp)`,
+derived from `cfg.sigScheme.sign_ppt` together with polynomial-time `saeMakeConfirm`,
+`saePkSigData`, and `cfg.modWrap.wrap`. -/
+theorem isPPTOn_saePkApConfirm {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (cfg : SAEPKConfig bKek) (variant : SAEVariant) (ctxAP : SAESessionCtx)
+    (hConfirm : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G =>
+        saeMakeConfirm p ks variant ctxAP x.kck x.scAP x.apMsg x.staMsg)
+      (encSAEPKApConfirmInput encZ encG) (encBitString bConfirm))
+    (hSigData : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G =>
+        saePkSigData p x.apMsg x.staMsg x.modifier x.kAp ctxAP.ownMac ctxAP.peerMac)
+      (encSAEPKApConfirmInput encZ encG) encBits)
+    (hWrap : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G => cfg.modWrap.wrap x.kek x.modifier)
+      (encSAEPKApConfirmInput encZ encG) encByteList) :
+    IsPPTOn (encSAEPKApConfirmInput encZ encG) (encSAEPKConfirmPayload (bConfirm := bConfirm))
+      (fun x => saePkApConfirm p ks cfg variant ctxAP x.kck x.kek x.scAP x.apMsg x.staMsg
+        x.modifier x.kAp x.skAp) := by
+  have _ := cfg.sigScheme.sign_ppt
+  realize_ppt [saePkApConfirm]
 
 /-- Passive offline modifier-dictionary attacker against standard SAE-PK: scans a finite candidate
 *modifier* dictionary `dict : List Dict` (mapped via `modOf : Dict → List Byte`) offline using
