@@ -765,12 +765,7 @@ kernel. -/
 theorem fips202_sha3_256_empty_and_abc :
     Keccak.sha3256 [] = sha3256EmptyExpected ∧
     Keccak.sha3256 msgABC = sha3256ABCExpected := by
-  change Keccak.byteSponge shake256Layout [false, true] [] 32 = _ ∧
-    Keccak.byteSponge shake256Layout [false, true] msgABC 32 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 [] 32
-      (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABC 32
-      (by decide) (by decide) (by decide)]
+  rw [sha3256_eq_evalByteSpongeFast, sha3256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-- Spec-derived `SHA3-256` exact rate-boundary vectors (rate = 136 bytes):
@@ -781,12 +776,7 @@ theorem fips202_sha3_256_empty_and_abc :
 theorem fips202_sha3_256_rate_boundary_135_and_136 :
     Keccak.sha3256 (List.replicate 135 0x61) = sha3256Len135Expected ∧
     Keccak.sha3256 (List.replicate 136 0x61) = sha3256Len136Expected := by
-  change Keccak.byteSponge shake256Layout [false, true] (List.replicate 135 0x61) 32 = _ ∧
-    Keccak.byteSponge shake256Layout [false, true] (List.replicate 136 0x61) 32 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
-      (List.replicate 135 0x61) 32 (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
-      (List.replicate 136 0x61) 32 (by decide) (by decide) (by decide)]
+  rw [sha3256_eq_evalByteSpongeFast, sha3256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-! ### 3. Official NIST FIPS 202 `SHA3-384` vectors (`""` and `"abc"`) -/
@@ -878,9 +868,7 @@ squeezing permutation of canonical `Keccak.shake256`, distinct from the 1-block 
 check in `CslibFrontierTests.Crypto.Vectors.SymmetricAndHash`). -/
 theorem fips202_shake256_abc_multiblock_144 :
     Keccak.shake256 msgABC 144 = shake256ABC144Expected := by
-  change Keccak.byteSponge shake256Layout [true, true, true, true] msgABC 144 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [true, true, true, true] 0x1f msgABC 144
-    (by decide) (by decide) (by decide)]
+  rw [shake256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-! ### 6. FIPS 202 domain-separation (`SHA3-256` vs. `SHAKE256`) and 1-bit tamper check -/
@@ -902,9 +890,7 @@ theorem fips202_domain_separation_and_tamper :
   have hshake32 : Keccak.shake256 msgABC 32 = shake256ABC144Expected.take 32 := by
     rw [← take_shake256 msgABC (by decide : 32 ≤ 144), fips202_shake256_abc_multiblock_144]
   have hflip : Keccak.sha3256 msgABCFlipped = sha3256ABCFlippedExpected := by
-    change Keccak.byteSponge shake256Layout [false, true] msgABCFlipped 32 = _
-    rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABCFlipped 32
-      (by decide) (by decide) (by decide)]
+    rw [sha3256_eq_evalByteSpongeFast]
     decide +kernel
   refine ⟨?_, hflip, ?_⟩
   · rw [fips202_sha3_256_empty_and_abc.2, hshake32]

@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness
 import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.Profiles
 import CslibFrontierTests.Crypto.Vectors.FIPS202Sha3AndShake
 
@@ -43,6 +44,10 @@ from `CslibFrontierTests.Crypto.Vectors.FIPS202Sha3AndShake`):
 * **Negative, tamper, and domain-separation vectors**: wrong-length seed rejection, invalid P-256 /
   P-384 SEC 1 point rejection, X25519 all-zero DH rejection, 1-bit `ct_t` tamper avalanche on all
   three profiles, and cross-profile `C2PRICombiner` non-collision.
+* **Concrete pointwise bounded-noise correctness witnesses**: kernel-verified non-vacuity witnesses
+  for `mlkem768P256KEM_decaps_encaps_of_noise_le`, `mlkem768X25519KEM_decaps_encaps_of_noise_le`,
+  and `mlkem1024P384KEM_decaps_encaps_of_noise_le` directly over pinned `fipsMLKEMByteOracles` on
+  official vector `[0]` (`vec0Seed`, `vec0Msg`, `B = 830`).
 -/
 
 set_option linter.privateModule false
@@ -899,5 +904,1026 @@ theorem cfrg_concrete_hybrid_negative_tamper_and_domain_sep :
       rw [length_encodeC2PRIBytes]
       decide,
     by decide, by decide, by decide⟩
+
+/-! ### 5. Kernel-Verified Concrete Pointwise Bounded-Noise Correctness Witnesses -/
+
+section PointwiseCorrectnessWitnesses
+
+open Cslib.Crypto.MLKEM
+
+private def zeroMat (P : Params) : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q) :=
+  fun _ _ _ _ => 0
+
+private theorem list_getD_eq_getElem {α : Type*} (l : List α) (d : α) {i : ℕ}
+    (hi : i < l.length) : l.getD i d = l[i] := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+
+private def cbd2Nibble (x : ℕ) : ℕ :=
+  (3329 + (x % 2) + ((x / 2) % 2) - ((x / 4) % 2) - ((x / 8) % 2)) % 3329
+
+private def cbd2FromBytes : List Byte → List ℕ
+  | [] => []
+  | b :: bs => cbd2Nibble (b.val % 16) :: cbd2Nibble (b.val / 16) :: cbd2FromBytes bs
+
+private theorem length_cbd2FromBytes (bs : List Byte) :
+    (cbd2FromBytes bs).length = 2 * bs.length := by
+  induction bs with
+  | nil => rfl
+  | cons _ bs ih =>
+    simp only [cbd2FromBytes, List.length_cons, ih]
+    omega
+
+private theorem getD_cbd2FromBytes_lt (bs : List Byte) (i : ℕ) :
+    (cbd2FromBytes bs).getD i 0 < 3329 := by
+  induction bs generalizing i with
+  | nil => simp [cbd2FromBytes]
+  | cons _ bs ih =>
+    match i with
+    | 0 => exact Nat.mod_lt _ (by decide)
+    | 1 => exact Nat.mod_lt _ (by decide)
+    | k + 2 => exact ih k
+
+private theorem cbd2_byte_low (b : Byte) :
+    (cbdValue 2 ((Keccak.byteBitsLE b).take 4) % (3329 : ℤ)).toNat = cbd2Nibble (b.val % 16) := by
+  revert b
+  decide +kernel
+
+private theorem cbd2_byte_high (b : Byte) :
+    (cbdValue 2 ((Keccak.byteBitsLE b).drop 4) % (3329 : ℤ)).toNat = cbd2Nibble (b.val / 16) := by
+  revert b
+  decide +kernel
+
+private theorem getD_bytesToBitsLE (bs : List Byte) (k : ℕ) (hk : k < 8 * bs.length) :
+    (Keccak.bytesToBitsLE bs).getD k false =
+      (Keccak.byteBitsLE (bs[k / 8]'(by omega))).getD (k % 8) false := by
+  induction bs generalizing k with
+  | nil => simp at hk
+  | cons b bs ih =>
+    change (Keccak.byteBitsLE b ++ Keccak.bytesToBitsLE bs).getD k false = _
+    have hlen : (Keccak.byteBitsLE b).length = 8 := by simp [Keccak.byteBitsLE]
+    by_cases hlt : k < 8
+    · have hdiv : k / 8 = 0 := Nat.div_eq_of_lt hlt
+      have hmod : k % 8 = k := Nat.mod_eq_of_lt hlt
+      simp only [List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (by omega : k < (Keccak.byteBitsLE b).length),
+        hdiv, hmod, List.getElem_cons_zero]
+    · have hdiv : k / 8 = (k - 8) / 8 + 1 := by omega
+      have hmod : k % 8 = (k - 8) % 8 := by omega
+      have hge : (Keccak.byteBitsLE b).length ≤ k := by omega
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right hge, hlen,
+        ← List.getD_eq_getElem?_getD, ih (k - 8) (by simp at hk; omega)]
+      simp only [hdiv, hmod, List.getElem_cons_succ]
+
+private theorem listRow_4_bytesToBitsLE (bs : List Byte) (i : ℕ) (hi : i < 2 * bs.length) :
+    BitString.listRow 4 i (Keccak.bytesToBitsLE bs) =
+      if i % 2 = 0 then (Keccak.byteBitsLE (bs[i / 2]'(by omega))).take 4
+      else (Keccak.byteBitsLE (bs[i / 2]'(by omega))).drop 4 := by
+  have hbyteLen : (Keccak.byteBitsLE (bs[i / 2]'(by omega))).length = 8 := by
+    simp [Keccak.byteBitsLE]
+  apply List.ext_getElem
+  · split_ifs <;> simp [BitString.length_listRow, hbyteLen]
+  · intro r hr1 _
+    have hr : r < 4 := by simpa [BitString.length_listRow] using hr1
+    have hdrop : r < ((Keccak.bytesToBitsLE bs).drop (i * 4)).length := by
+      rw [List.length_drop, Keccak.length_bytesToBitsLE]
+      omega
+    have hl : (BitString.listRow 4 i (Keccak.bytesToBitsLE bs))[r] =
+        (Keccak.bytesToBitsLE bs).getD (4 * i + r) false := by
+      simp only [BitString.listRow, List.getElem_take, List.getElem_append_left hdrop,
+        List.getElem_drop, show i * 4 + r = 4 * i + r by omega]
+      rw [list_getD_eq_getElem _ _ (by rw [Keccak.length_bytesToBitsLE]; omega)]
+    rw [hl, getD_bytesToBitsLE bs (4 * i + r) (by omega)]
+    split_ifs with hev
+    · have hdiv : (4 * i + r) / 8 = i / 2 := by omega
+      have hmod : (4 * i + r) % 8 = r := by omega
+      simp only [hdiv, hmod, List.getElem_take, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by omega : r < (Keccak.byteBitsLE (bs[i / 2]'(by omega))).length),
+        Option.getD_some]
+    · have hdiv : (4 * i + r) / 8 = i / 2 := by omega
+      have hmod : (4 * i + r) % 8 = 4 + r := by omega
+      simp only [hdiv, hmod, List.getElem_drop, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem
+          (by omega : 4 + r < (Keccak.byteBitsLE (bs[i / 2]'(by omega))).length),
+        Option.getD_some]
+
+private theorem getD_cbd2FromBytes_eq (bs : List Byte) (i : ℕ) (hi : i < 2 * bs.length) :
+    (cbd2FromBytes bs).getD i 0 =
+      if i % 2 = 0 then cbd2Nibble ((bs[i / 2]'(by omega)).val % 16)
+      else cbd2Nibble ((bs[i / 2]'(by omega)).val / 16) := by
+  induction bs generalizing i with
+  | nil => simp at hi
+  | cons _ bs ih =>
+    match i with
+    | 0 => simp [cbd2FromBytes]
+    | 1 => simp [cbd2FromBytes]
+    | k + 2 =>
+      simp only [cbd2FromBytes, List.getD_cons_succ]
+      rw [ih k (by simp at hi; omega)]
+      have hmod : (k + 2) % 2 = k % 2 := by omega
+      have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
+      simp only [hmod, hdiv, List.getElem_cons_succ]
+
+private theorem cbdResidues_eq_cbd2FromBytes (bs : List Byte) (hlen : bs.length = 128) :
+    cbdResidues 256 3329 2 (Keccak.bytesToBitsLE bs) = cbd2FromBytes bs := by
+  apply List.ext_getElem
+  · simp only [cbdResidues, BitString.listRows, List.length_map, List.length_range,
+      length_cbd2FromBytes, hlen]
+  · intro i hi1 hi2
+    have hi : i < 256 := by
+      simpa only [cbdResidues, BitString.listRows, List.length_map, List.length_range] using hi1
+    have h1 : (cbdResidues 256 3329 2 (Keccak.bytesToBitsLE bs))[i]'hi1 =
+        (cbdValue 2 (BitString.listRow 4 i (Keccak.bytesToBitsLE bs)) % (3329 : ℤ)).toNat := by
+      simp only [cbdResidues, BitString.listRows, List.getElem_map, List.getElem_range]
+      rfl
+    rw [h1, listRow_4_bytesToBitsLE bs i (by omega),
+      ← list_getD_eq_getElem _ 0 hi2, getD_cbd2FromBytes_eq bs i (by omega)]
+    split_ifs
+    · exact cbd2_byte_low _
+    · exact cbd2_byte_high _
+
+private def pack12Pair : List ℕ → List Byte
+  | a :: b :: rest =>
+      ⟨a % 256, Nat.mod_lt _ (by decide)⟩ ::
+      ⟨((a / 256) % 16) + 16 * (b % 16), by omega⟩ ::
+      ⟨(b / 16) % 256, Nat.mod_lt _ (by decide)⟩ ::
+      pack12Pair rest
+  | _ => []
+
+private theorem length_pack12Pair : ∀ (xs : List ℕ), xs.length % 2 = 0 →
+    (pack12Pair xs).length = 3 * (xs.length / 2)
+  | [], _ => rfl
+  | [_], h => by simp at h
+  | _ :: _ :: rest, h => by
+    simp only [pack12Pair, List.length_cons]
+    have hrest : rest.length % 2 = 0 := by simp at h; omega
+    rw [length_pack12Pair rest hrest]
+    omega
+
+private theorem getD_pack12Pair_3 : ∀ (xs : List ℕ) (p : ℕ), 2 * p + 1 < xs.length →
+    (pack12Pair xs).getD (3 * p) 0 = ⟨xs.getD (2 * p) 0 % 256, Nat.mod_lt _ (by decide)⟩ ∧
+    (pack12Pair xs).getD (3 * p + 1) 0 =
+      ⟨(xs.getD (2 * p) 0 / 256) % 16 + 16 * (xs.getD (2 * p + 1) 0 % 16), by omega⟩ ∧
+    (pack12Pair xs).getD (3 * p + 2) 0 =
+      ⟨(xs.getD (2 * p + 1) 0 / 16) % 256, Nat.mod_lt _ (by decide)⟩
+  | [], _, hp => by simp at hp
+  | [_], _, hp => by simp at hp
+  | _ :: _ :: _, 0, _ => by simp [pack12Pair]
+  | _ :: _ :: rest, p + 1, hp => by
+    have ih := getD_pack12Pair_3 rest p (by simp at hp; omega)
+    have h0 : 3 * (p + 1) = 3 * p + 3 := by omega
+    have h1 : 3 * (p + 1) + 1 = 3 * p + 1 + 3 := by omega
+    have h2 : 3 * (p + 1) + 2 = 3 * p + 2 + 3 := by omega
+    have h3 : 2 * (p + 1) = 2 * p + 2 := by omega
+    have h4 : 2 * (p + 1) + 1 = 2 * p + 1 + 2 := by omega
+    refine ⟨?_, ?_, ?_⟩
+    · apply Fin.ext
+      dsimp only
+      rw [h0, h3]
+      simpa only [pack12Pair, List.getD_cons_succ] using congrArg Fin.val ih.1
+    · apply Fin.ext
+      dsimp only
+      rw [h1, h4, h3]
+      simpa only [pack12Pair, List.getD_cons_succ] using congrArg Fin.val ih.2.1
+    · apply Fin.ext
+      dsimp only
+      rw [h2, h4]
+      simpa only [pack12Pair, List.getD_cons_succ] using congrArg Fin.val ih.2.2
+
+private theorem testBit_pack12Pair_byte (xs : List ℕ) (hxs : xs.length = 256)
+    (j : Fin 256) (b : ℕ) (hb : b < 12) :
+    ((pack12Pair xs).getD ((12 * j.val + b) / 8) 0).val.testBit ((12 * j.val + b) % 8) =
+      (xs.getD j.val 0).testBit b := by
+  set p := j.val / 2
+  have hp : 2 * p + 1 < xs.length := by omega
+  obtain ⟨hb0, hb1, hb2⟩ := getD_pack12Pair_3 xs p hp
+  by_cases hev : j.val % 2 = 0
+  · have hj : j.val = 2 * p := by omega
+    rw [hj]
+    by_cases hb8 : b < 8
+    · have hd : (12 * (2 * p) + b) / 8 = 3 * p := by omega
+      have hm : (12 * (2 * p) + b) % 8 = b := by omega
+      rw [hd, hm, hb0]
+      dsimp only
+      rw [show (256 : ℕ) = 2 ^ 8 by decide, Nat.testBit_mod_two_pow,
+        decide_eq_true hb8, Bool.true_and]
+    · have hd : (12 * (2 * p) + b) / 8 = 3 * p + 1 := by omega
+      have hm : (12 * (2 * p) + b) % 8 = b - 8 := by omega
+      rw [hd, hm, hb1]
+      dsimp only
+      rw [show (16 : ℕ) = 2 ^ 4 by decide, Nat.add_comm,
+        Nat.testBit_two_pow_mul_add _ (Nat.mod_lt _ (by decide)),
+        ite_eq_left (by omega : b - 8 < 4), Nat.testBit_mod_two_pow,
+        decide_eq_true (by omega : b - 8 < 4), Bool.true_and,
+        show (256 : ℕ) = 2 ^ 8 by decide, Nat.testBit_div_two_pow,
+        show b - 8 + 8 = b by omega]
+  · have hj : j.val = 2 * p + 1 := by omega
+    rw [hj]
+    by_cases hb4 : b < 4
+    · have hd : (12 * (2 * p + 1) + b) / 8 = 3 * p + 1 := by omega
+      have hm : (12 * (2 * p + 1) + b) % 8 = 4 + b := by omega
+      rw [hd, hm, hb1]
+      dsimp only
+      rw [show (16 : ℕ) = 2 ^ 4 by decide, Nat.add_comm,
+        Nat.testBit_two_pow_mul_add _ (Nat.mod_lt _ (by decide)),
+        ite_eq_right (by omega : ¬ 4 + b < 4), show 4 + b - 4 = b by omega,
+        Nat.testBit_mod_two_pow, decide_eq_true hb4, Bool.true_and]
+    · have hd : (12 * (2 * p + 1) + b) / 8 = 3 * p + 2 := by omega
+      have hm : (12 * (2 * p + 1) + b) % 8 = b - 4 := by omega
+      rw [hd, hm, hb2]
+      dsimp only
+      rw [show (256 : ℕ) = 2 ^ 8 by decide, Nat.testBit_mod_two_pow,
+        decide_eq_true (by omega : b - 4 < 8), Bool.true_and, show (16 : ℕ) = 2 ^ 4 by decide,
+        Nat.testBit_div_two_pow, show b - 4 + 4 = b by omega]
+
+private theorem rawCoefficient_pack12Pair (xs : List ℕ) (hxs : xs.length = 256)
+    (hLt : ∀ k < 256, xs.getD k 0 < 3329) (hlen : (pack12Pair xs).length = 32 * width12.val)
+    (j : Fin 256) :
+    rawCoefficient width12 (FixedBytes.ofListExact (pack12Pair xs) hlen) j = xs.getD j.val 0 := by
+  apply Nat.eq_of_testBit_eq
+  intro b
+  by_cases hb : b < 12
+  · have ha : j.val * width12.val + b < (32 * width12.val) * 8 := by
+      change j.val * 12 + b < 32 * 12 * 8
+      omega
+    have hbyte : (j.val * 12 + b) / 8 < (pack12Pair xs).length := by
+      rw [hlen]
+      change (j.val * 12 + b) / 8 < 32 * 12
+      omega
+    rw [rawCoefficient, BitString.readPackedField,
+      Nat.testBit_ofBits_lt _ _ (by exact hb : b < width12.val),
+      BitString.readPackedBit_eq_word _ ha]
+    have hget : FixedBytes.ofListExact (pack12Pair xs) hlen ⟨(j.val * 12 + b) / 8, by omega⟩ =
+        (pack12Pair xs).getD ((12 * j.val + b) / 8) 0 := by
+      have hto := congrArg (fun l => l[(j.val * 12 + b) / 8]?)
+        (FixedBytes.toList_ofListExact (pack12Pair xs) hlen)
+      have hidx : (j.val * 12 + b) / 8 < 32 * width12.val := by
+        change (j.val * 12 + b) / 8 < 32 * 12
+        omega
+      simp only [FixedBytes.toList, List.getElem?_ofFn, hidx, ↓reduceDIte,
+        List.getElem?_eq_getElem hbyte, Option.some.injEq] at hto
+      rw [hto, show 12 * j.val = j.val * 12 by omega, list_getD_eq_getElem _ _ hbyte]
+    change (FixedBytes.ofListExact (pack12Pair xs) hlen
+        ⟨(j.val * 12 + b) / 8, by omega⟩).val.testBit ((j.val * 12 + b) % 8) = _
+    rw [hget, show j.val * 12 = 12 * j.val by omega]
+    exact testBit_pack12Pair_byte xs hxs j b hb
+  · rw [rawCoefficient, BitString.readPackedField,
+      Nat.testBit_ofBits_ge _ _ (show width12.val ≤ b by change 12 ≤ b; omega)]
+    symm
+    exact Nat.testBit_lt_two_pow ((hLt j.val j.isLt).trans_le
+      ((by decide : 3329 ≤ 2 ^ 12).trans (Nat.pow_le_pow_right (by decide) (by omega))))
+
+private theorem getElem_flatten_chunk384 (l : List (List Byte)) (hAll : ∀ x ∈ l, x.length = 384)
+    (a b : ℕ) (ha : a < l.length) (hb : b < 384) (hflt : a * 384 + b < l.flatten.length) :
+    l.flatten[a * 384 + b]'hflt =
+      (l[a]'ha)[b]'(by rw [hAll _ (List.getElem_mem ha)]; exact hb) := by
+  induction l generalizing a with
+  | nil => simp at ha
+  | cons hd tl ih =>
+    have hhd : hd.length = 384 := hAll hd (by simp)
+    cases a with
+    | zero =>
+      simp only [Nat.zero_mul, Nat.zero_add, List.flatten_cons, List.getElem_cons_zero]
+      rw [List.getElem_append_left (by omega)]
+    | succ a' =>
+      have hflt' : a' * 384 + b < tl.flatten.length := by
+        rw [List.flatten_cons, List.length_append, hhd, Nat.succ_mul, Nat.add_right_comm,
+          Nat.add_comm 384] at hflt
+        exact Nat.lt_of_add_lt_add_right hflt
+      have ha' : a' < tl.length := by simpa using ha
+      have hstep := ih (fun x hx => hAll x (by simp [hx])) a' ha' hflt'
+      simp only [List.flatten_cons, List.getElem_cons_succ]
+      rw [List.getElem_append_right (by rw [hhd, Nat.succ_mul]; omega)]
+      have heq : (a' + 1) * 384 + b - hd.length = a' * 384 + b := by
+        rw [hhd, Nat.succ_mul, Nat.add_right_comm, Nat.add_sub_cancel]
+      have hcongr : ∀ {m n : ℕ} (hm : m < tl.flatten.length) (hn : n < tl.flatten.length),
+          m = n → tl.flatten[m]'hm = tl.flatten[n]'hn := fun _ _ h => by
+        subst h
+        rfl
+      exact (hcongr _ hflt' heq).trans hstep
+
+private theorem fixedBytes_ofListExact_apply {n : ℕ} (bs : List Byte) (hbs : bs.length = n)
+    (idx : Fin n) : FixedBytes.ofListExact bs hbs idx = bs[idx.val]'(by omega) := by
+  have hto := congrArg (fun l => l[idx.val]?) (FixedBytes.toList_ofListExact bs hbs)
+  simp only [FixedBytes.toList, List.getElem?_ofFn, idx.isLt, ↓reduceDIte,
+    List.getElem?_eq_getElem (by omega : idx.val < bs.length), Option.some.injEq] at hto
+  exact hto
+
+private theorem encodeEncapsKeyBytes_pack12 {P : Params} (h : P.IsStandard)
+    (eList : Fin P.k → List ℕ) (hLen : ∀ i, (eList i).length = 256)
+    (hLt : ∀ i k, k < 256 → (eList i).getD k 0 < 3329) (rho : Seed32) :
+    encodeEncapsKeyBytes h
+        ⟨fun i l => ((eList i).getD l.val 0 : ZMod P.q), rho⟩ =
+      (List.ofFn fun i => pack12Pair (eList i)).flatten ++ rho.toList := by
+  set bs := (List.ofFn fun i => pack12Pair (eList i)).flatten ++ rho.toList
+  have hP384 : ∀ i : Fin P.k, (pack12Pair (eList i)).length = 32 * width12.val := fun i => by
+    rw [length_pack12Pair (eList i) (by rw [hLen i]), hLen i]
+    rfl
+  have hFlatLen : (List.ofFn fun i => pack12Pair (eList i)).flatten.length = P.k * 384 := by
+    rw [List.length_flatten, List.map_ofFn]
+    simp only [Function.comp_def, hP384, width12, List.sum_ofFn, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  have hbsLen : bs.length = ekByteLength P h := by
+    simp only [bs, List.length_append, hFlatLen, FixedBytes.length_toList, ekByteLength, width12]
+  have hSlice (i : Fin P.k) :
+      ekPolySlice h (FixedBytes.ofListExact bs hbsLen) i =
+        FixedBytes.ofListExact (pack12Pair (eList i)) (hP384 i) := by
+    funext r
+    have h1 := fixedBytes_ofListExact_apply bs hbsLen (Fin.castAdd 32 (finProdFinEquiv (i, r)))
+    have h2 := fixedBytes_ofListExact_apply (pack12Pair (eList i)) (hP384 i) r
+    rw [ekPolySlice, h1, h2]
+    have hpos : (Fin.castAdd 32 (finProdFinEquiv (i, r))).val = i.val * 384 + r.val := by
+      change r.val + 32 * 12 * i.val = i.val * 384 + r.val
+      omega
+    have hltFlat : i.val * 384 + r.val <
+        (List.ofFn fun j => pack12Pair (eList j)).flatten.length := by
+      rw [hFlatLen]
+      have : (i.val + 1) * 384 ≤ P.k * 384 := Nat.mul_le_mul_right 384 i.isLt
+      have : r.val < 384 := r.isLt
+      omega
+    have hmem := getElem_flatten_chunk384 (List.ofFn fun j => pack12Pair (eList j))
+      (fun x hx => by obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx; exact hP384 j)
+      i.val r.val (by simp) r.isLt hltFlat
+    simpa only [bs, hpos, List.getElem_append_left hltFlat, List.getElem_ofFn] using hmem
+  have hRho : ekRhoSlice h (FixedBytes.ofListExact bs hbsLen) = rho := by
+    funext r
+    have h1 := fixedBytes_ofListExact_apply bs hbsLen (Fin.natAdd (P.k * (32 * width12.val)) r)
+    rw [ekRhoSlice, h1]
+    have hge : (List.ofFn fun j => pack12Pair (eList j)).flatten.length ≤
+        (Fin.natAdd (P.k * (32 * width12.val)) r).val := by
+      rw [hFlatLen]
+      simp [width12]
+    dsimp only [bs]
+    rw [List.getElem_append_right hge]
+    simp only [hFlatLen, Fin.val_natAdd, width12,
+      show P.k * (32 * 12) + r.val - P.k * 384 = r.val by omega, FixedBytes.toList,
+      List.getElem_ofFn, Fin.eta]
+  have hRaw (i : Fin P.k) (j : Fin 256) :
+      rawCoefficient width12 (ekPolySlice h (FixedBytes.ofListExact bs hbsLen) i) j =
+        (((eList i).getD (j.cast h.bounds.1.symm).val 0 : ZMod P.q)).val := by
+    rw [hSlice i, rawCoefficient_pack12Pair (eList i) (hLen i) (hLt i) (hP384 i) j, Fin.val_cast]
+    have hq : P.q = 3329 := h.bounds.2.1
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (by have := hLt i j.val j.isLt; omega)]
+  exact encodeEncapsKeyBytes_of_decode
+    (decodeEncapsKeyBytes_eq_some_of_slices hbsLen
+      (ek := ⟨fun i l => ((eList i).getD l.val 0 : ZMod P.q), rho⟩) hRaw hRho)
+
+private def packBase32 : List ℕ → ℕ
+  | [] => 0
+  | c :: cs => c + 2 ^ 32 * packBase32 cs
+
+private def unpackBase32 : ℕ → ℕ → List ℕ
+  | 0, _ => []
+  | n + 1, x => (x % 2 ^ 32) :: unpackBase32 n (x / 2 ^ 32)
+
+private theorem length_unpackBase32 : ∀ (n x : ℕ), (unpackBase32 n x).length = n
+  | 0, _ => rfl
+  | n + 1, x => by simp [unpackBase32, length_unpackBase32 n]
+
+private theorem packBase32_eq_sum (xs : List ℕ) :
+    packBase32 xs = ∑ i : Fin xs.length, xs[i] * (2 ^ 32) ^ i.val := by
+  induction xs with
+  | nil => simp [packBase32]
+  | cons c cs ih =>
+    rw [packBase32, ih]
+    symm
+    simp only [List.length_cons]
+    rw [Fin.sum_univ_succ]
+    simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ', Finset.mul_sum]
+    congr 1
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have hcons : (c :: cs)[i.succ] = cs[i] := rfl
+    rw [hcons]
+    ring
+
+private theorem getD_unpackBase32 : ∀ (n x t : ℕ), t < n →
+    (unpackBase32 n x).getD t 0 = (x / (2 ^ 32) ^ t) % 2 ^ 32
+  | 0, _, _, ht => by omega
+  | _ + 1, _, 0, _ => by simp [unpackBase32]
+  | n + 1, x, t + 1, ht => by
+    simp only [unpackBase32, List.getD_cons_succ]
+    rw [getD_unpackBase32 n (x / 2 ^ 32) t (by omega), Nat.div_div_eq_div_mul, ← pow_succ']
+
+private theorem div_mod_sum_base {B : ℕ} (hB : 0 < B) :
+    ∀ (m : ℕ) (c : ℕ → ℕ), (∀ k < m, c k < B) →
+      ∀ t < m, ((∑ k ∈ Finset.range m, c k * B ^ k) / B ^ t) % B = c t
+  | 0, _, _, _, ht => by omega
+  | m + 1, c, hc, 0, _ => by
+    have hsplit : ∑ k ∈ Finset.range (m + 1), c k * B ^ k =
+        c 0 + B * ∑ k ∈ Finset.range m, c (k + 1) * B ^ k := by
+      rw [Finset.sum_range_succ', pow_zero, mul_one, add_comm, Finset.mul_sum]
+      congr 1
+      refine Finset.sum_congr rfl fun k _ => ?_
+      rw [pow_succ']
+      ring
+    rw [pow_zero, Nat.div_one, hsplit, Nat.add_mul_mod_self_left,
+      Nat.mod_eq_of_lt (hc 0 (by omega))]
+  | m + 1, c, hc, t + 1, ht => by
+    have hsplit : ∑ k ∈ Finset.range (m + 1), c k * B ^ k =
+        c 0 + B * ∑ k ∈ Finset.range m, c (k + 1) * B ^ k := by
+      rw [Finset.sum_range_succ', pow_zero, mul_one, add_comm, Finset.mul_sum]
+      congr 1
+      refine Finset.sum_congr rfl fun k _ => ?_
+      rw [pow_succ']
+      ring
+    rw [hsplit, pow_succ', ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ hB,
+      Nat.div_eq_of_lt (hc 0 (by omega)), zero_add]
+    exact div_mod_sum_base hB m (fun k => c (k + 1)) (fun k hk => hc (k + 1) (by omega)) t
+      (by omega)
+
+private def negMulFastZip (a b : List ℕ) : List ℕ :=
+  let prod := packBase32 a * packBase32 b
+  let lo := unpackBase32 256 prod
+  let hi := unpackBase32 256 (prod / (2 ^ 32) ^ 256)
+  List.zipWith (fun x y => (3329 + x % 3329 - y % 3329) % 3329) lo hi
+
+private theorem length_negMulFastZip (a b : List ℕ) : (negMulFastZip a b).length = 256 := by
+  simp [negMulFastZip, length_unpackBase32]
+
+private theorem sum_fin_eq_getD (xs : List ℕ) (hx : xs.length = 256) :
+    ∑ k : Fin xs.length, xs[k] * (2 ^ 32) ^ k.val =
+      ∑ k : Fin 256, xs.getD k.val 0 * (2 ^ 32) ^ k.val := by
+  refine Fintype.sum_equiv (finCongr hx) _ _ fun k => ?_
+  simp only [finCongr_apply, Fin.val_cast, list_getD_eq_getElem _ _ k.isLt]
+  rfl
+
+private theorem packBase32_mul_eq_conv (a b : List ℕ) (ha : a.length = 256) (hb : b.length = 256) :
+    packBase32 a * packBase32 b =
+      ∑ t ∈ Finset.range 512,
+        (∑ k : Fin 256, ∑ j : Fin 256,
+          if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0) * (2 ^ 32) ^ t := by
+  rw [packBase32_eq_sum, packBase32_eq_sum, sum_fin_eq_getD a ha, sum_fin_eq_getD b hb,
+    Finset.sum_mul]
+  simp_rw [Finset.mul_sum]
+  have h1 :
+      ∑ k : Fin 256, ∑ j : Fin 256, a.getD k.val 0 * (2 ^ 32) ^ k.val *
+          (b.getD j.val 0 * (2 ^ 32) ^ j.val) =
+      ∑ k : Fin 256, ∑ j : Fin 256, ∑ t ∈ Finset.range 512,
+          (if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0) * (2 ^ 32) ^ t := by
+    refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun j _ => ?_
+    rw [Finset.sum_eq_single (k.val + j.val)]
+    · simp only [↓reduceIte, pow_add]
+      ring
+    · intro t _ hne
+      simp [Ne.symm hne]
+    · intro hmem
+      exact absurd (Finset.mem_range.mpr (by omega)) hmem
+  rw [h1]
+  have h2 :
+      ∑ k : Fin 256, ∑ j : Fin 256, ∑ t ∈ Finset.range 512,
+          (if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0) * (2 ^ 32) ^ t =
+      ∑ t ∈ Finset.range 512, ∑ k : Fin 256, ∑ j : Fin 256,
+          (if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0) * (2 ^ 32) ^ t := by
+    trans ∑ k : Fin 256, ∑ t ∈ Finset.range 512, ∑ j : Fin 256,
+        (if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0) * (2 ^ 32) ^ t
+    · exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    · exact Finset.sum_comm
+  rw [h2]
+  refine Finset.sum_congr rfl fun _ _ => ?_
+  simp only [Finset.sum_mul]
+
+private def conv256 (a b : List ℕ) (t : ℕ) : ℕ :=
+  ∑ k : Fin 256, ∑ j : Fin 256, if k.val + j.val = t then a.getD k.val 0 * b.getD j.val 0 else 0
+
+private theorem conv256_lt (a b : List ℕ) (haLt : ∀ i < 256, a.getD i 0 < 3329)
+    (hbLt : ∀ i < 256, b.getD i 0 < 3329) (t : ℕ) : conv256 a b t < 2 ^ 32 := by
+  have hle : conv256 a b t ≤ ∑ _k : Fin 256, (3328 * 3328 : ℕ) := by
+    refine Finset.sum_le_sum fun k _ => ?_
+    by_cases h : ∃ j : Fin 256, k.val + j.val = t
+    · obtain ⟨j₀, hj₀⟩ := h
+      rw [Finset.sum_eq_single j₀]
+      · rw [ite_eq_left hj₀]
+        exact Nat.mul_le_mul (by have := haLt k.val k.isLt; omega)
+          (by have := hbLt j₀.val j₀.isLt; omega)
+      · intro j _ hne
+        rw [ite_eq_right (fun heq => hne (Fin.ext (by omega)))]
+      · intro hmem
+        exact absurd (Finset.mem_univ _) hmem
+    · push Not at h
+      simp [h]
+  exact (by simpa using hle : conv256 a b t ≤ 256 * (3328 * 3328)).trans_lt (by decide)
+
+private theorem conv256_cast_sub (a b : List ℕ) (i : Fin 256) :
+    (conv256 a b i.val : ZMod 3329) - (conv256 a b (256 + i.val) : ZMod 3329) =
+      negacyclicMul (fun k => (a.getD k.val 0 : ZMod 3329))
+        (fun k => (b.getD k.val 0 : ZMod 3329)) i := by
+  have hterm (t : ℕ) : (conv256 a b t : ZMod 3329) =
+      ∑ j : Fin 256, if h : j.val ≤ t ∧ t - j.val < 256 then
+        (a.getD (t - j.val) 0 : ZMod 3329) * (b.getD j.val 0 : ZMod 3329) else 0 := by
+    simp only [conv256, Nat.cast_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    by_cases h : j.val ≤ t ∧ t - j.val < 256
+    · rw [dite_eq_left h, Finset.sum_eq_single ⟨t - j.val, h.2⟩]
+      · simp [Nat.sub_add_cancel h.1]
+      · intro k _ hne
+        rw [ite_eq_right (fun heq => hne (Fin.ext (show k.val = t - j.val by omega))),
+          Nat.cast_zero]
+      · intro hmem
+        exact absurd (Finset.mem_univ _) hmem
+    · rw [dite_eq_right h]
+      exact Finset.sum_eq_zero fun k _ => by rw [ite_eq_right (by omega), Nat.cast_zero]
+  rw [hterm i.val, hterm (256 + i.val), ← Finset.sum_sub_distrib]
+  simp only [negacyclicMul, Matrix.mulVec, dotProduct, rotMatrix, Matrix.of_apply]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  by_cases hji : j.val ≤ i.val
+  · simp [hji, show i.val - j.val < 256 by omega, show ¬ (256 + i.val - j.val < 256) by omega]
+  · simp [hji, show j.val ≤ 256 + i.val by omega, show 256 + i.val - j.val < 256 by omega]
+
+private theorem negMulFastZip_eq (a b : List ℕ) (ha : a.length = 256) (hb : b.length = 256)
+    (haLt : ∀ i < 256, a.getD i 0 < 3329) (hbLt : ∀ i < 256, b.getD i 0 < 3329)
+    (i : Fin 256) :
+    ((negMulFastZip a b).getD i.val 0 : ZMod 3329) =
+      negacyclicMul (fun k => (a.getD k.val 0 : ZMod 3329))
+        (fun k => (b.getD k.val 0 : ZMod 3329)) i := by
+  have hprod : packBase32 a * packBase32 b =
+      ∑ t ∈ Finset.range 512, conv256 a b t * (2 ^ 32) ^ t :=
+    packBase32_mul_eq_conv a b ha hb
+  have hloD : (unpackBase32 256 (packBase32 a * packBase32 b)).getD i.val 0 =
+      conv256 a b i.val := by
+    rw [getD_unpackBase32 256 _ i.val i.isLt, hprod]
+    exact div_mod_sum_base (by decide) 512 _ (fun t _ => conv256_lt a b haLt hbLt t) i.val
+      (by omega)
+  have hhiD : (unpackBase32 256 (packBase32 a * packBase32 b / (2 ^ 32) ^ 256)).getD i.val 0 =
+      conv256 a b (256 + i.val) := by
+    rw [getD_unpackBase32 256 _ i.val i.isLt, Nat.div_div_eq_div_mul, ← pow_add, hprod]
+    exact div_mod_sum_base (by decide) 512 _ (fun t _ => conv256_lt a b haLt hbLt t) (256 + i.val)
+      (by omega)
+  have hget : (negMulFastZip a b).getD i.val 0 =
+      (3329 + conv256 a b i.val % 3329 - conv256 a b (256 + i.val) % 3329) % 3329 := by
+    rw [list_getD_eq_getElem _ _ (by rw [length_negMulFastZip]; exact i.isLt)]
+    simp only [negMulFastZip, List.getElem_zipWith]
+    rw [← list_getD_eq_getElem _ 0 (by rw [length_unpackBase32]; exact i.isLt),
+      ← list_getD_eq_getElem _ 0 (by rw [length_unpackBase32]; exact i.isLt), hloD, hhiD]
+  rw [hget]
+  have hlt2 : conv256 a b (256 + i.val) % 3329 ≤ 3329 + conv256 a b i.val % 3329 := by
+    have := Nat.mod_lt (conv256 a b (256 + i.val)) (by decide : 0 < 3329)
+    omega
+  rw [ZMod.natCast_mod, Nat.cast_sub hlt2, Nat.cast_add, ZMod.natCast_self, zero_add,
+    ZMod.natCast_mod, ZMod.natCast_mod]
+  exact conv256_cast_sub a b i
+
+private def addModZip (a b : List ℕ) : List ℕ :=
+  List.zipWith (fun x y => (x + y) % 3329) a b
+
+private def subModZip (a b : List ℕ) : List ℕ :=
+  List.zipWith (fun x y => (3329 + x % 3329 - y % 3329) % 3329) a b
+
+private def compDecompList (du : ℕ) (a : List ℕ) : List ℕ :=
+  a.map fun x => roundDiv (3329 * (roundDiv (2 ^ du * (x % 3329)) 3329 % 2 ^ du)) (2 ^ du) % 3329
+
+private theorem length_addModZip {a b : List ℕ} (ha : a.length = 256) (hb : b.length = 256) :
+    (addModZip a b).length = 256 := by
+  simp [addModZip, ha, hb]
+
+private theorem length_subModZip {a b : List ℕ} (ha : a.length = 256) (hb : b.length = 256) :
+    (subModZip a b).length = 256 := by
+  simp [subModZip, ha, hb]
+
+private theorem getD_addModZip {a b : List ℕ} (ha : a.length = 256) (hb : b.length = 256)
+    (i : Fin 256) :
+    ((addModZip a b).getD i.val 0 : ZMod 3329) =
+      (a.getD i.val 0 : ZMod 3329) + (b.getD i.val 0 : ZMod 3329) := by
+  rw [list_getD_eq_getElem _ _ (by rw [length_addModZip ha hb]; exact i.isLt)]
+  simp only [addModZip, List.getElem_zipWith, ZMod.natCast_mod, Nat.cast_add]
+  rw [list_getD_eq_getElem _ _ (by omega), list_getD_eq_getElem _ _ (by omega)]
+
+private theorem getD_subModZip {a b : List ℕ} (ha : a.length = 256) (hb : b.length = 256)
+    (i : Fin 256) :
+    ((subModZip a b).getD i.val 0 : ZMod 3329) =
+      (a.getD i.val 0 : ZMod 3329) - (b.getD i.val 0 : ZMod 3329) := by
+  rw [list_getD_eq_getElem _ _ (by rw [length_subModZip ha hb]; exact i.isLt)]
+  simp only [subModZip, List.getElem_zipWith]
+  have hlt : b[i.val]'(by omega) % 3329 ≤ 3329 + a[i.val]'(by omega) % 3329 := by
+    have := Nat.mod_lt (b[i.val]'(by omega)) (by decide : 0 < 3329)
+    omega
+  rw [ZMod.natCast_mod, Nat.cast_sub hlt, Nat.cast_add, ZMod.natCast_self, zero_add,
+    ZMod.natCast_mod, ZMod.natCast_mod, list_getD_eq_getElem _ _ (by omega),
+    list_getD_eq_getElem _ _ (by omega)]
+
+private theorem getD_compDecompList (du : ℕ) (a : List ℕ) (ha : a.length = 256) (i : Fin 256) :
+    ((compDecompList du a).getD i.val 0 : ZMod 3329) =
+      decompress 3329 du (compress 3329 du (a.getD i.val 0 : ZMod 3329)) := by
+  rw [list_getD_eq_getElem _ _ (by simp [compDecompList, ha]),
+    list_getD_eq_getElem _ _ (by omega)]
+  simp only [compDecompList, List.getElem_map, decompress, compress, ZMod.val_natCast,
+    ZMod.natCast_mod]
+
+private theorem natAbs_valMinAbs_of_lt_3329 {x : ℕ} (hx : x < 3329) :
+    ((x : ZMod 3329).valMinAbs).natAbs = min x (3329 - x) := by
+  have hv : (x : ZMod 3329).val = x := ZMod.val_natCast_of_lt hx
+  rw [ZMod.valMinAbs_def_pos, hv]
+  split_ifs with hle <;> omega
+
+private theorem coreNoise_zeroMat_eq {P : Params} (s e r e₁ : Fin P.k → Fin P.n → ZMod P.q)
+    (e₂ : Fin P.n → ZMod P.q) :
+    coreNoise P 0 s e r e₁ e₂ =
+      innerPoly e r -
+        innerPoly (fun j => decompressPoly P.q P.du (compressPoly P.q P.du (e₁ j))) s + e₂ := by
+  have hmap : moduleSISMap (0 : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) r = 0 := by
+    funext i
+    change innerPoly (0 : Fin P.k → Fin P.n → ZMod P.q) r = 0
+    exact innerPoly_zero_left r
+  have hvec : vectorCompressionError P 0 r e₁ =
+      (fun j => decompressPoly P.q P.du (compressPoly P.q P.du (e₁ j))) - e₁ := by
+    simp only [vectorCompressionError, Matrix.transpose_zero, hmap, zero_add]
+  funext i
+  rw [coreNoise, hvec, innerPoly_sub_left]
+  simp only [Pi.sub_apply, Pi.add_apply]
+  ring
+
+private def fastCBD2 (seed : List Byte) (ctr : Byte) : List ℕ :=
+  cbd2FromBytes (evalByteSpongeFast Keccak.shake256Layout 0x1f (seed ++ [ctr]) 128)
+
+private theorem length_fastCBD2 (seed : List Byte) (ctr : Byte) :
+    (fastCBD2 seed ctr).length = 256 := by
+  rw [fastCBD2, length_cbd2FromBytes, ← shake256_eq_evalByteSpongeFast, Keccak.length_shake256]
+
+private theorem fastCBD2_eq_prf (seed : Seed32) (ctr : Byte) :
+    cbdResidues 256 3329 2
+        (Keccak.bytesToBitsLE (prf ⟨2, by decide⟩ seed ctr)) =
+      fastCBD2 seed.toList ctr := by
+  have hprf : prf ⟨2, by decide⟩ seed ctr =
+      evalByteSpongeFast Keccak.shake256Layout 0x1f (seed.toList ++ [ctr]) 128 := by
+    have hin : (prfInput seed ctr).toList = seed.toList ++ [ctr] := by
+      apply List.ext_getElem
+      · simp
+      · intro i hi1 _
+        simp only [FixedBytes.length_toList] at hi1
+        simp only [FixedBytes.toList, List.getElem_ofFn, prfInput]
+        by_cases h32 : i < 32
+        · rw [List.getElem_append_left (by simp [h32]), List.getElem_ofFn]
+          exact Fin.append_left seed _ ⟨i, h32⟩
+        · have hi32 : i = 32 := by omega
+          subst hi32
+          rw [List.getElem_append_right (by simp)]
+          exact Fin.append_right seed _ ⟨0, by decide⟩
+    rw [prf, hin, shake256_eq_evalByteSpongeFast]
+    rfl
+  rw [hprf]
+  exact cbdResidues_eq_cbd2FromBytes _
+    (by rw [← shake256_eq_evalByteSpongeFast]; exact Keccak.length_shake256 _ _)
+
+private def sumModZip : List (List ℕ) → List ℕ
+  | [] => List.replicate 256 0
+  | x :: xs => addModZip x (sumModZip xs)
+
+private theorem length_sumModZip : ∀ (xs : List (List ℕ)), (∀ x ∈ xs, x.length = 256) →
+    (sumModZip xs).length = 256
+  | [], _ => by simp only [sumModZip, List.length_replicate]
+  | x :: xs, h => length_addModZip (h x (by simp))
+      (length_sumModZip xs fun y hy => h y (by simp [hy]))
+
+private theorem getD_sumModZip (xs : List (List ℕ)) (h : ∀ x ∈ xs, x.length = 256) (i : Fin 256) :
+    ((sumModZip xs).getD i.val 0 : ZMod 3329) =
+      (xs.map fun x => (x.getD i.val 0 : ZMod 3329)).sum := by
+  induction xs with
+  | nil =>
+    simp only [sumModZip,
+      list_getD_eq_getElem (List.replicate 256 0) 0 (by rw [List.length_replicate]; exact i.isLt),
+      List.getElem_replicate, Nat.cast_zero, List.map_nil, List.sum_nil]
+  | cons x xs ih =>
+    have hx : x.length = 256 := h x (by simp)
+    have hxs : ∀ y ∈ xs, y.length = 256 := fun y hy => h y (by simp [hy])
+    simp only [sumModZip, List.map_cons, List.sum_cons,
+      getD_addModZip hx (length_sumModZip xs hxs), ih hxs]
+
+private theorem zipWith_ofFn {α β γ : Type*} {n : ℕ} (f : α → β → γ) (g : Fin n → α)
+    (h : Fin n → β) :
+    List.zipWith f (List.ofFn g) (List.ofFn h) = List.ofFn fun i => f (g i) (h i) := by
+  apply List.ext_getElem
+  · simp
+  · intro i hi1 _
+    simp [List.getElem_zipWith]
+
+private def vec0PQSeed : MLKEMSeed :=
+  ⟨FixedBytes.ofListExact (vec0DkPQ.take 32) (by decide),
+   FixedBytes.ofListExact (vec0DkPQ.drop 32) (by decide)⟩
+
+private theorem encodeMLKEMSeed_vec0PQSeed : encodeMLKEMSeed vec0PQSeed = vec0DkPQ := by
+  simp only [encodeMLKEMSeed, vec0PQSeed, FixedBytes.toList_ofListExact, List.take_append_drop]
+
+private def vec0MsgSeed : Seed32 := FixedBytes.ofListExact vec0Msg (by decide)
+
+private def vec0Coins (k : ℕ) (hk : k ≤ 4) (rho sigma : List Byte) : List Byte :=
+  let ekBytes := (List.ofFn fun j : Fin k =>
+    pack12Pair (fastCBD2 sigma ⟨k + j.val, by omega⟩)).flatten ++ rho
+  let hEK := evalByteSpongeFast Keccak.shake256Layout 0x06 ekBytes 32
+  (evalByteSpongeFast Keccak.sha3512Layout 0x06 (vec0Msg ++ hEK) 64).drop 32
+
+private def vec0Core (k du : ℕ) (hk : k ≤ 4) (sigma coins : List Byte) : List ℕ :=
+  let sList := List.ofFn fun j : Fin k => fastCBD2 sigma ⟨j.val, by omega⟩
+  let eList := List.ofFn fun j : Fin k => fastCBD2 sigma ⟨k + j.val, by omega⟩
+  let rList := List.ofFn fun j : Fin k => fastCBD2 coins ⟨j.val, by omega⟩
+  let uList := List.ofFn fun j : Fin k =>
+    compDecompList du (fastCBD2 coins ⟨k + j.val, by omega⟩)
+  let e2p := fastCBD2 coins ⟨2 * k, by omega⟩
+  let er := sumModZip (List.zipWith negMulFastZip eList rList)
+  let us := sumModZip (List.zipWith negMulFastZip uList sList)
+  addModZip (subModZip er us) e2p
+
+private def vec0Rho768 : List Byte :=
+  [0x18, 0x9c, 0xff, 0x20, 0xd8, 0xb1, 0x20, 0xe0, 0xb3, 0xe7, 0x24, 0x72,
+   0xd1, 0xb0, 0x08, 0x68, 0x12, 0x20, 0x0f, 0xd3, 0x69, 0x8e, 0x23, 0xf0,
+   0x6e, 0x4f, 0x4e, 0x08, 0xbb, 0xb5, 0x4c, 0xc2]
+
+private def vec0Sigma768 : List Byte :=
+  [0x01, 0xc5, 0x75, 0x43, 0xd5, 0xf3, 0x70, 0x44, 0x2a, 0xac, 0x5f, 0xce,
+   0x4e, 0x4a, 0xa9, 0x22, 0x87, 0x86, 0xb8, 0xef, 0x90, 0xa6, 0xa2, 0x50,
+   0x35, 0xa6, 0x4f, 0x48, 0x72, 0xb3, 0x1d, 0x46]
+
+private def vec0Coins768 : List Byte :=
+  [0x60, 0x6b, 0x2f, 0x23, 0xa3, 0xeb, 0x39, 0x88, 0x31, 0xf9, 0xce, 0xaa,
+   0x00, 0xaf, 0x5e, 0x71, 0xf5, 0xc4, 0x7a, 0x67, 0xbc, 0xbb, 0x47, 0xb2,
+   0xdf, 0xe2, 0xef, 0xea, 0x6d, 0x48, 0xb9, 0x4f]
+
+private def vec0Rho1024 : List Byte :=
+  [0x7e, 0x26, 0x4d, 0x5e, 0x1d, 0xbb, 0xfe, 0x95, 0x61, 0xa5, 0x67, 0xd5,
+   0xc9, 0x10, 0x36, 0x73, 0xb4, 0x46, 0xb3, 0xcc, 0xea, 0x6c, 0x5f, 0x7f,
+   0x34, 0xf0, 0x93, 0x48, 0xa5, 0xd4, 0xa5, 0x8b]
+
+private def vec0Sigma1024 : List Byte :=
+  [0x69, 0xa9, 0x1f, 0xfb, 0xcf, 0x1d, 0x39, 0x96, 0x44, 0xa6, 0x79, 0xc3,
+   0xbb, 0x20, 0x0d, 0xf5, 0x1e, 0xd2, 0xdd, 0xa1, 0x04, 0x0d, 0x3a, 0x88,
+   0xd9, 0x41, 0xfe, 0x8e, 0x8d, 0x93, 0xee, 0xc4]
+
+private def vec0Coins1024 : List Byte :=
+  [0xdc, 0x56, 0x4d, 0xee, 0x7d, 0x88, 0x61, 0xe2, 0x4d, 0xdc, 0x34, 0x94,
+   0x52, 0x0f, 0x28, 0xde, 0x86, 0x32, 0xed, 0x6c, 0xcf, 0x17, 0x9c, 0x28,
+   0x09, 0xd3, 0x4c, 0xa3, 0x39, 0xe3, 0x4f, 0x63]
+
+private theorem vec0_768_g1_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06 (vec0DkPQ.take 32 ++ [0x03]) 64 =
+      vec0Rho768 ++ vec0Sigma768 := by
+  decide +kernel
+
+private theorem vec0_768_coins_eq :
+    vec0Coins 3 (by omega) vec0Rho768 vec0Sigma768 = vec0Coins768 := by
+  decide +kernel
+
+private theorem vec0Core768_all_le :
+    ((vec0Core 3 10 (by omega) vec0Sigma768 vec0Coins768).all fun x =>
+      decide (x < 3329 ∧ min x (3329 - x) ≤ 726)) = true := by
+  decide +kernel
+
+private theorem vec0_1024_g1_eq :
+    evalByteSpongeFast Keccak.sha3512Layout 0x06 (vec0DkPQ.take 32 ++ [0x04]) 64 =
+      vec0Rho1024 ++ vec0Sigma1024 := by
+  decide +kernel
+
+private theorem vec0_1024_coins_eq :
+    vec0Coins 4 (by omega) vec0Rho1024 vec0Sigma1024 = vec0Coins1024 := by
+  decide +kernel
+
+private theorem vec0Core1024_all_le :
+    ((vec0Core 4 11 (by omega) vec0Sigma1024 vec0Coins1024).all fun x =>
+      decide (x < 3329 ∧ min x (3329 - x) ≤ 778)) = true := by
+  decide +kernel
+
+private theorem decryptionNoise_le_of_coreNoise_list {k η₁ η₂ du dv T B : ℕ}
+    (hTB : T + scalarCompressionAllowance ⟨256, 3329, k, η₁, η₂, du, dv⟩ ≤ B)
+    (s e r e₁ : Fin k → Fin 256 → ZMod 3329) (e₂ : Fin 256 → ZMod 3329) (m : Fin 256 → Bool)
+    (coreList : List ℕ) (hLen : coreList.length = 256)
+    (hAll : (coreList.all fun x => decide (x < 3329 ∧ min x (3329 - x) ≤ T)) = true)
+    (hEq : ∀ i : Fin 256,
+      coreNoise ⟨256, 3329, k, η₁, η₂, du, dv⟩ 0 s e r e₁ e₂ i =
+        ((coreList.getD i.val 0 : ℕ) : ZMod 3329)) (i : Fin 256) :
+    (decryptionNoise ⟨256, 3329, k, η₁, η₂, du, dv⟩ 0 s e r e₁ e₂ m i).valMinAbs.natAbs ≤ B := by
+  let P : Params := ⟨256, 3329, k, η₁, η₂, du, dv⟩
+  have htri :
+      (decryptionNoise P 0 s e r e₁ e₂ m i).valMinAbs.natAbs ≤
+        (coreNoise P 0 s e r e₁ e₂ i).valMinAbs.natAbs + scalarCompressionAllowance P := by
+    rw [congrFun (decryptionNoise_eq_coreNoise_add_scalarCompressionError P 0 s e r e₁ e₂ m) i]
+    exact ((ZMod.natAbs_valMinAbs_add_le _ _).trans (Int.natAbs_add_le _ _)).trans
+      (Nat.add_le_add_left (scalarCompressionError_le P 0 s e r e₁ e₂ m i) _)
+  have hi256 : i.val < coreList.length := by rw [hLen]; exact i.isLt
+  have hmem := (List.all_eq_true.mp hAll) (coreList[i.val]'hi256) (List.getElem_mem hi256)
+  obtain ⟨hlt, hmin⟩ := decide_eq_true_eq.mp hmem
+  have hcore : (coreNoise P 0 s e r e₁ e₂ i).valMinAbs.natAbs ≤ T := by
+    rw [hEq i, list_getD_eq_getElem _ _ hi256, natAbs_valMinAbs_of_lt_3329 hlt]
+    exact hmin
+  exact htri.trans ((Nat.add_le_add_right hcore _).trans hTB)
+
+private theorem mlkem_vec0_noise_le {P : Params} (h : P.IsStandard)
+    (hP : P = mlkem768 ∨ P = mlkem1024) {T : ℕ}
+    (hTB : T + scalarCompressionAllowance P ≤ 830)
+    (rhoLit sigmaLit coinsLit : List Byte) (hRhoLen : rhoLit.length = 32)
+    (hG1Lit : evalByteSpongeFast Keccak.sha3512Layout 0x06
+      (vec0DkPQ.take 32 ++ [⟨P.k, by rcases hP with rfl | rfl <;> decide⟩]) 64 =
+      rhoLit ++ sigmaLit)
+    (hCoinsLit : vec0Coins P.k (by rcases hP with rfl | rfl <;> decide) rhoLit sigmaLit = coinsLit)
+    (hAll : ((vec0Core P.k P.du (by rcases hP with rfl | rfl <;> decide) sigmaLit coinsLit).all
+      fun x => decide (x < 3329 ∧ min x (3329 - x) ≤ T)) = true) :
+    let O := fipsMLKEMByteOracles P h (zeroMat P)
+    let (rho, sigma) := O.expandKeySeed vec0PQSeed.d
+    let A := O.expandMatrix rho
+    let (s, e) := O.expandKeyNoise sigma
+    let ekPQ := (mlkemKeyGenInternal O vec0PQSeed).1
+    let (_, coins) := O.deriveKeyCoins vec0MsgSeed (O.hashEK ekPQ)
+    let (r, e1, e2) := O.expandEncNoise coins
+    ∀ i, (decryptionNoise P A s e r e1 e2
+      (seed32ToMsgBits h vec0MsgSeed) i).valMinAbs.natAbs ≤ 830 := by
+  have hEqs : P.n = 256 ∧ P.q = 3329 ∧ P.η₁ = 2 ∧ P.η₂ = 2 ∧ P.k ≤ 4 := by
+    rcases hP with rfl | rfl <;> exact ⟨rfl, rfl, rfl, rfl, by decide⟩
+  cases P with | mk n q k η₁ η₂ du dv =>
+  obtain ⟨rfl, rfl, rfl, rfl, hk⟩ := hEqs
+  dsimp only at hk hG1Lit hCoinsLit hAll
+  dsimp only
+  set O := fipsMLKEMByteOracles ⟨256, 3329, k, 2, 2, du, dv⟩ h (zeroMat _)
+  have hdList : vec0PQSeed.d.toList = vec0DkPQ.take 32 := FixedBytes.toList_ofListExact _ _
+  have hmsgList : vec0MsgSeed.toList = vec0Msg := FixedBytes.toList_ofListExact _ _
+  have hG1 := fipsMLKEMByteOracles_expandKeySeed ⟨256, 3329, k, 2, 2, du, dv⟩ h (zeroMat _)
+    vec0PQSeed.d
+  dsimp only at hG1
+  rw [hdList, sha3512_eq_evalByteSpongeFast] at hG1
+  set rho := (O.expandKeySeed vec0PQSeed.d).1
+  set sigma := (O.expandKeySeed vec0PQSeed.d).2
+  have hrho : rho.toList = rhoLit :=
+    hG1.1.trans (by rw [hG1Lit, List.take_left' hRhoLen])
+  have hsigma : sigma.toList = sigmaLit :=
+    hG1.2.trans (by rw [hG1Lit, List.drop_left' hRhoLen])
+  have hA0 : O.expandMatrix rho = 0 :=
+    congrFun (fipsMLKEMByteOracles_expandMatrix _ h (zeroMat _)) rho
+  have hKN := fipsMLKEMByteOracles_expandKeyNoise _ h (zeroMat _) sigma
+  dsimp only at hKN
+  have hsEq (j : Fin k) (l : Fin 256) :
+      (O.expandKeyNoise sigma).1 j l =
+        ((fastCBD2 sigmaLit ⟨j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+    rw [congrFun (congrFun (congrArg Prod.fst hKN) j) l]
+    dsimp only
+    rw [fastCBD2_eq_prf, hsigma]
+  have heEq (j : Fin k) (l : Fin 256) :
+      (O.expandKeyNoise sigma).2 j l =
+        ((fastCBD2 sigmaLit ⟨k + j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+    rw [congrFun (congrFun (congrArg Prod.snd hKN) j) l]
+    dsimp only
+    rw [fastCBD2_eq_prf, hsigma]
+  have hek : (mlkemKeyGenInternal O vec0PQSeed).1 =
+      (List.ofFn fun j : Fin k => pack12Pair (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)).flatten ++
+        rhoLit := by
+    have hpk : (moduleLWEKeyGen (O.expandMatrix rho) (O.expandKeyNoise sigma).1
+        (O.expandKeyNoise sigma).2).2 =
+        fun (j : Fin k) l =>
+          ((fastCBD2 sigmaLit ⟨k + j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+      funext j l
+      simp only [moduleLWEKeyGen, hA0, Pi.add_apply]
+      have h0 : moduleSISMap (0 : Matrix (Fin k) (Fin k) (Fin 256 → ZMod 3329))
+          (O.expandKeyNoise sigma).1 j l = 0 := by
+        change innerPoly (0 : Fin k → Fin 256 → ZMod 3329) (O.expandKeyNoise sigma).1 l = 0
+        rw [innerPoly_zero_left]
+        rfl
+      rw [h0, zero_add]
+      exact heEq j l
+    simp only [mlkemKeyGenInternal]
+    rw [hpk, encodeEncapsKeyBytes_pack12 h _ (fun _ => length_fastCBD2 _ _)
+      (fun _ _ _ => getD_cbd2FromBytes_lt _ _) rho, hrho]
+  set coins := (O.deriveKeyCoins vec0MsgSeed (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1)).2
+  have hcoins : coins.toList = coinsLit := by
+    have hG2 := fipsMLKEMByteOracles_deriveKeyCoins ⟨256, 3329, k, 2, 2, du, dv⟩ h (zeroMat _)
+      vec0MsgSeed (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1)
+    have hHEK : (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1).toList =
+        evalByteSpongeFast Keccak.shake256Layout 0x06
+          ((List.ofFn fun j : Fin k =>
+            pack12Pair (fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)).flatten ++ rhoLit) 32 :=
+      (congrArg FixedBytes.toList (fipsMLKEMByteOracles_hashEK _ h (zeroMat _) _)).trans
+        (by rw [FixedBytes.toList_ofListExact, hek, sha3256_eq_evalByteSpongeFast])
+    refine hG2.2.trans ?_
+    rw [hmsgList, hHEK, sha3512_eq_evalByteSpongeFast]
+    exact hCoinsLit
+  have hEN := fipsMLKEMByteOracles_expandEncNoise _ h (zeroMat _) coins
+  dsimp only at hEN
+  have hrEq (j : Fin k) (l : Fin 256) :
+      (O.expandEncNoise coins).1 j l =
+        ((fastCBD2 coinsLit ⟨j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+    rw [congrFun (congrFun (congrArg Prod.fst hEN) j) l]
+    dsimp only
+    rw [fastCBD2_eq_prf, hcoins]
+  have he1Eq (j : Fin k) (l : Fin 256) :
+      (O.expandEncNoise coins).2.1 j l =
+        ((fastCBD2 coinsLit ⟨k + j.val, by omega⟩).getD l.val 0 : ZMod 3329) := by
+    rw [congrFun (congrFun (congrArg (fun p => p.2.1) hEN) j) l]
+    dsimp only
+    rw [fastCBD2_eq_prf, hcoins]
+  have he2Eq (l : Fin 256) :
+      (O.expandEncNoise coins).2.2 l =
+        ((fastCBD2 coinsLit ⟨2 * k, by omega⟩).getD l.val 0 : ZMod 3329) := by
+    rw [congrFun (congrArg (fun p => p.2.2) hEN) l]
+    dsimp only
+    rw [fastCBD2_eq_prf, hcoins]
+  have hLenER : ∀ x ∈ List.zipWith negMulFastZip
+      (List.ofFn fun j : Fin k => fastCBD2 sigmaLit ⟨k + j.val, by omega⟩)
+      (List.ofFn fun j : Fin k => fastCBD2 coinsLit ⟨j.val, by omega⟩), x.length = 256 := by
+    intro x hx
+    rw [zipWith_ofFn] at hx
+    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx
+    exact length_negMulFastZip _ _
+  have hLenUS : ∀ x ∈ List.zipWith negMulFastZip
+      (List.ofFn fun j : Fin k => compDecompList du (fastCBD2 coinsLit ⟨k + j.val, by omega⟩))
+      (List.ofFn fun j : Fin k => fastCBD2 sigmaLit ⟨j.val, by omega⟩), x.length = 256 := by
+    intro x hx
+    rw [zipWith_ofFn] at hx
+    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx
+    exact length_negMulFastZip _ _
+  have hCoreLen : (vec0Core k du hk sigmaLit coinsLit).length = 256 :=
+    length_addModZip (length_subModZip (length_sumModZip _ hLenER) (length_sumModZip _ hLenUS))
+      (length_fastCBD2 _ _)
+  rw [hA0]
+  intro i
+  refine decryptionNoise_le_of_coreNoise_list hTB _ _ _ _ _ _ (vec0Core k du hk sigmaLit coinsLit)
+    hCoreLen hAll ?_ i
+  intro l
+  rw [coreNoise_zeroMat_eq]
+  dsimp only [vec0Core]
+  rw [getD_addModZip (length_subModZip (length_sumModZip _ hLenER) (length_sumModZip _ hLenUS))
+      (length_fastCBD2 _ _),
+    getD_subModZip (length_sumModZip _ hLenER) (length_sumModZip _ hLenUS),
+    getD_sumModZip _ hLenER, getD_sumModZip _ hLenUS, zipWith_ofFn, zipWith_ofFn,
+    List.map_ofFn, List.map_ofFn, List.sum_ofFn, List.sum_ofFn]
+  simp only [Pi.add_apply, Pi.sub_apply, innerPoly, Finset.sum_apply, Function.comp_def, he2Eq l]
+  refine congrArg (· + _) (congrArg₂ (· - ·) ?_ ?_)
+  · refine Finset.sum_congr rfl fun j _ => ?_
+    rw [funext (heEq j), funext (hrEq j), ← negMulFastZip_eq _ _ (length_fastCBD2 _ _)
+      (length_fastCBD2 _ _) (fun _ _ => getD_cbd2FromBytes_lt _ _)
+      (fun _ _ => getD_cbd2FromBytes_lt _ _) l]
+  · refine Finset.sum_congr rfl fun j _ => ?_
+    have huEq : decompressPoly 3329 du (compressPoly 3329 du ((O.expandEncNoise coins).2.1 j)) =
+        fun x => ((compDecompList du (fastCBD2 coinsLit ⟨k + j.val, by omega⟩)).getD x.val 0 :
+          ZMod 3329) := funext fun x => by
+      simp only [decompressPoly_apply, compressPoly_apply, he1Eq j x]
+      exact (getD_compDecompList du _ (length_fastCBD2 _ _) x).symm
+    have huLen :
+        (compDecompList du (fastCBD2 coinsLit ⟨k + j.val, by omega⟩)).length = 256 := by
+      simp [compDecompList, length_fastCBD2]
+    have huLt : ∀ x < 256,
+        (compDecompList du (fastCBD2 coinsLit ⟨k + j.val, by omega⟩)).getD x 0 < 3329 :=
+      fun x hx => by
+        rw [list_getD_eq_getElem _ _ (by omega)]
+        simp only [compDecompList, List.getElem_map]
+        exact Nat.mod_lt _ (by decide)
+    rw [huEq, funext (hsEq j), ← negMulFastZip_eq _ _ huLen (length_fastCBD2 _ _) huLt
+      (fun _ _ => getD_cbd2FromBytes_lt _ _) l]
+
+/-- Kernel-verified non-vacuity witness for `mlkem768P256KEM_decaps_encaps_of_noise_le` on pinned
+`fipsMLKEMByteOracles` and official CFRG vector `[0]` (`vec0Seed`, `vec0Msg`, `p256RandT`,
+`B = 830`). -/
+theorem cfrg_mlkem768_p256_pointwise_correct :
+    ∃ ekBytes ctBytes ssBytes : List Byte,
+      (mlkem768P256KEM (zeroMat mlkem768)).deriveKeyPair vec0Seed = some (ekBytes, vec0Seed) ∧
+      some (ctBytes, ssBytes) ∈
+        (ProbComp.eval ((mlkem768P256KEM (zeroMat mlkem768)).encaps ekBytes)).support ∧
+      (mlkem768P256KEM (zeroMat mlkem768)).decaps vec0Seed ctBytes = some ssBytes := by
+  have hvec := cfrg_mlkem768_p256_vec0
+  have hprg : mlkem768P256ExpandSeed vec0Seed = some (encodeMLKEMSeed vec0PQSeed, p256SeedT) := by
+    rw [encodeMLKEMSeed_vec0PQSeed]
+    exact hvec.1
+  have hnoise := mlkem_vec0_noise_le mlkem768_isStandard (Or.inl rfl) (T := 726) (by decide)
+    vec0Rho768 vec0Sigma768 vec0Coins768 (by decide) vec0_768_g1_eq vec0_768_coins_eq
+    vec0Core768_all_le
+  have hres := mlkem768P256KEM_decaps_encaps_of_noise_le (zeroMat mlkem768) hprg hvec.2.1
+    vec0MsgSeed hvec.2.2.1 (B := 830) (by decide) hnoise
+  exact ⟨_, _, hres.2.choose, hres.1, hres.2.choose_spec.1, hres.2.choose_spec.2⟩
+
+/-- Kernel-verified non-vacuity witness for `mlkem768X25519KEM_decaps_encaps_of_noise_le` on pinned
+`fipsMLKEMByteOracles` and official CFRG vector `[0]` (`vec0Seed`, `vec0Msg`, `x25519RandT`,
+`B = 830`). -/
+theorem cfrg_mlkem768_x25519_pointwise_correct :
+    ∃ ekBytes ctBytes ssBytes : List Byte,
+      (mlkem768X25519KEM (zeroMat mlkem768)).deriveKeyPair vec0Seed = some (ekBytes, vec0Seed) ∧
+      some (ctBytes, ssBytes) ∈
+        (ProbComp.eval ((mlkem768X25519KEM (zeroMat mlkem768)).encaps ekBytes)).support ∧
+      (mlkem768X25519KEM (zeroMat mlkem768)).decaps vec0Seed ctBytes = some ssBytes := by
+  have hvec := cfrg_mlkem768_x25519_vec0
+  have hprg : mlkem768X25519ExpandSeed vec0Seed =
+      some (encodeMLKEMSeed vec0PQSeed, x25519SeedT) := by
+    rw [encodeMLKEMSeed_vec0PQSeed]
+    exact hvec.1
+  have hnoise := mlkem_vec0_noise_le mlkem768_isStandard (Or.inl rfl) (T := 726) (by decide)
+    vec0Rho768 vec0Sigma768 vec0Coins768 (by decide) vec0_768_g1_eq vec0_768_coins_eq
+    vec0Core768_all_le
+  have hres := mlkem768X25519KEM_decaps_encaps_of_noise_le (zeroMat mlkem768) hprg hvec.2.1
+    vec0MsgSeed hvec.2.2.1 (B := 830) (by decide) hnoise
+  exact ⟨_, _, hres.2.choose, hres.1, hres.2.choose_spec.1, hres.2.choose_spec.2⟩
+
+/-- Kernel-verified non-vacuity witness for `mlkem1024P384KEM_decaps_encaps_of_noise_le` on pinned
+`fipsMLKEMByteOracles` and official CFRG vector `[0]` (`vec0Seed`, `vec0Msg`, `p384RandT`,
+`B = 830`). -/
+theorem cfrg_mlkem1024_p384_pointwise_correct :
+    ∃ ekBytes ctBytes ssBytes : List Byte,
+      (mlkem1024P384KEM (zeroMat mlkem1024)).deriveKeyPair vec0Seed = some (ekBytes, vec0Seed) ∧
+      some (ctBytes, ssBytes) ∈
+        (ProbComp.eval ((mlkem1024P384KEM (zeroMat mlkem1024)).encaps ekBytes)).support ∧
+      (mlkem1024P384KEM (zeroMat mlkem1024)).decaps vec0Seed ctBytes = some ssBytes := by
+  have hvec := cfrg_mlkem1024_p384_vec0
+  have hprg : mlkem1024P384ExpandSeed vec0Seed =
+      some (encodeMLKEMSeed vec0PQSeed, p384SeedT) := by
+    rw [encodeMLKEMSeed_vec0PQSeed]
+    exact hvec.1
+  have hnoise := mlkem_vec0_noise_le mlkem1024_isStandard (Or.inr rfl) (T := 778) (by decide)
+    vec0Rho1024 vec0Sigma1024 vec0Coins1024 (by decide) vec0_1024_g1_eq vec0_1024_coins_eq
+    vec0Core1024_all_le
+  have hres := mlkem1024P384KEM_decaps_encaps_of_noise_le (zeroMat mlkem1024) hprg hvec.2.1
+    vec0MsgSeed hvec.2.2.1 (B := 830) (by decide) hnoise
+  exact ⟨_, _, hres.2.choose, hres.1, hres.2.choose_spec.1, hres.2.choose_spec.2⟩
+
+end PointwiseCorrectnessWitnesses
 
 end CslibFrontierTests.Crypto.Vectors.CFRGConcreteHybridKEMs
