@@ -364,22 +364,22 @@ structure PreRowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb :
   back {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {rc : Record} {ch d : ℕ} :
     (k = .arrived rs rc ∧ ch = 1 ∧ d = 0) ∨ (∃ o, k = .walk (rc :: rs) 0 o ∧ ch = o + 2 ∧ d = 1) →
     EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
-    Call S P w W G a.back g [rc.code, rc.term, rc.token, ch, d] (nRow rs rc.code) fun g' v =>
+    S.Call P w W G a.back g [rc.code, rc.term, rc.token, ch, d] (nRow rs rc.code) fun g' v =>
       Moved Rb' a.node g g' v ((D.backAt root rs rc.code rc.term rc.token ch x).map ((0, ·)))
   routeBack {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ : ℕ} {r : ℕ ⊕ ℕ} :
     (∃ o, k = .walk rs (ℓ + 1) o ∧ r = .inl o) ∨ (∃ e, k = .chosen rs ℓ e ∧ r = .inr e) →
     EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
-    Call S P w W G a.routeBack g [ℓ, routeCode (some r)] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.routeBack g [ℓ, routeCode (some r)] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = (D.routeBackAt root rs ℓ r x).elim 0 (· + 1)
   popOk {g : List ℕ} {x : σ} {k : Node} {rs : List Record} {ℓ m : ℕ} :
     (k = .done rs ∧ ℓ = 0 ∧ m = 1) ∨ (∃ n b, b < 2 ∧ k = .pop rs ℓ n ∧ m = 2 * n + b) ∨
       (∃ ℓ₀ n, n < 2 ∧ k = .pop rs ℓ₀ n ∧ ℓ = ℓ₀ + 1 ∧ m = 1) →
     EdgeR Rb' a.node (D.pk root B) g (x, k) → D.Legal root Lb (x, k) →
-    Call S P w W G a.popOk g [ℓ, m] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.popOk g [ℓ, m] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = (D.popOk root rs ℓ m).toNat
   unclose {g : List ℕ} {x : σ} {rs : List Record} {ℓ n : ℕ} {leaf : Bool} :
     EdgeR Rb' a.node (D.pk root B) g (x, .pop rs ℓ n) → D.Legal root Lb (x, .pop rs ℓ n) →
-    Call S P w W G a.unclose g [ℓ, n, leaf.toNat] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.unclose g [ℓ, n, leaf.toNat] (nRow rs ℓ) fun g' v =>
       Moved Rb' a.node g g' v ((D.uncloseAt root rs ℓ n leaf x).map ((0, ·)))
 
 /-- The binary digits of the numbers that the predecessor procedure passes to a row procedure at
@@ -604,7 +604,7 @@ private theorem tCheck {g r : List ℕ} {x : σ} {k : Node} {i p m : ℕ} {args 
     {R : List ℕ → ℕ → Prop} {st : Stmt} (hW : 16 * (2 * D.szPre root B k + 1) ≤ W)
     (hR : EdgeR Rb' a.node (D.pk root B) g (x, k))
     (hz : D.Legal root Lb (x, k)) (hargs : args.map (·.eval (cleared r)) = vals)
-    (hC : Call S P w W G p g vals m R) (hr : Small 16 (D.szPre root B k) r)
+    (hC : S.Call P w W G p g vals m R) (hr : Small 16 (D.szPre root B k) r)
     (hN : NodeRegs B (g.getD a.node 0) (D.sPre k) r)
     (hn : 16 * (2 * D.sPre k + 1) + 1 + m ≤ nS)
     (hk : ∀ g' v, R g' v → (g' = g ∧ v = 0 ∧ (D.tour root).pre (x, k) i = none) ∨
