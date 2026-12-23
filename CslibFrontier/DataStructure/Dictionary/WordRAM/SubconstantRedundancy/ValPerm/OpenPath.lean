@@ -446,14 +446,14 @@ private theorem levelDescPure_eq_of_desc {dec : SlotDecodeCfg} {mem mem' : ℕ �
     {ℓ : ℕ} (hℓ : ℓ ≤ dec.depth) :
     readLevelDescPure ⟨dec.streamBase, dec.descBaseOff, dec.descFieldBits, dec.w, ℓ⟩ mem' =
       readLevelDescPure ⟨dec.streamBase, dec.descBaseOff, dec.descFieldBits, dec.w, ℓ⟩ mem :=
-  readLevelDescPure_eq_of_fields fun k hk => by
+  readLevelDescPure_eq_of_enc fun k => by
     have hm := Nat.mul_le_mul_right 24 (Nat.succ_le_succ hℓ)
     rw [Nat.succ_mul] at hm
-    have hmul : ℓ * (24 * dec.descFieldBits) + k * dec.descFieldBits =
-        (ℓ * 24 + k) * dec.descFieldBits := by
+    have hmul : ℓ * (24 * dec.descFieldBits) + k.val * dec.descFieldBits =
+        (ℓ * 24 + k.val) * dec.descFieldBits := by
       rw [← Nat.mul_assoc, ← Nat.add_mul]
-    rw [LevelDesc.field_readLevelDescPure _ _ hk, Nat.add_assoc, hmul]
-    exact hdesc (ℓ * 24 + k) (by omega)
+    rw [encLevelDesc_readLevelDescPure _ _ k, Nat.add_assoc, hmul]
+    exact hdesc (ℓ * 24 + k.val) (by omega)
 
 private theorem extSlot_eq_of_ext {dec : SlotDecodeCfg} {mem mem' : ℕ → ℕ}
     (hext : ∀ k < dec.extTabCap * 4,

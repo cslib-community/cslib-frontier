@@ -1061,7 +1061,9 @@ private def stepLo : LayoutOffsets :=
   ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, 1⟩
 
 private def stepBaseMem (a : ℕ) : ℕ :=
-  if a < 120 then (mkCanonicalLevelDesc stepSched stepLo 1 (a / 24)).field (a % 24)
+  if a < 120 then
+    encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (a / 24))
+      ⟨a % 24, Nat.mod_lt _ (by decide)⟩
   else if a = 121 ∨ a = 122 then 1 else 0
 
 private theorem step_pk_le3 {W N k : ℕ} (h248 : 248 ≤ W) (h : N * k ≤ 42) :
@@ -1125,13 +1127,16 @@ private theorem step_readWord {B W : ℕ} (hBW : B < W) (hbd : ∀ a, stepBaseMe
 private theorem step_base_exists : ∃ (B W : ℕ), 123 + 2 ^ (sub3TotalBits stepSched 1 + 2) ≤ B ∧
     W = B + B + 2 ∧ sub3TotalBits stepSched 1 ≤ B ∧ ∀ a, stepBaseMem a ≤ B := by
   let B := 123 + 2 ^ (sub3TotalBits stepSched 1 + 2) + sub3TotalBits stepSched 1 +
-    ∑ k ∈ range 120, (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24)).field (k % 24)
+    ∑ k ∈ range 120,
+      encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24))
+        ⟨k % 24, Nat.mod_lt _ (by decide)⟩
   refine ⟨B, B + B + 2, (Nat.le_add_right _ _).trans (Nat.le_add_right _ _), rfl,
     (Nat.le_add_left _ _).trans (Nat.le_add_right _ _), fun a => ?_⟩
   dsimp only [stepBaseMem]
   split_ifs with ha
   · exact (single_le_sum (f := fun k =>
-      (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24)).field (k % 24))
+      encLevelDesc (mkCanonicalLevelDesc stepSched stepLo 1 (k / 24))
+        ⟨k % 24, Nat.mod_lt _ (by decide)⟩)
       (fun _ _ => Nat.zero_le _) (mem_range.mpr ha)).trans (Nat.le_add_left _ _)
   · exact (by decide : 1 ≤ 123).trans
       ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
@@ -1174,13 +1179,15 @@ theorem InitDfsTabValid3.exists_witness :
         (2 ^ stepSched.idBits stepSched.depth).choose (stepSched.nLow stepSched.depth) *
           2 ^ stepSched.idBits stepSched.depth = 2)).trans (Nat.add_mul 121 2 W).symm)
         (Nat.mul_le_mul_right W hB123),
-      fun ℓ hℓ => readLevelDescPure_eq_of_fields fun k hk => by
+      fun ℓ hℓ => readLevelDescPure_eq_of_enc fun k => by
         dsimp only [stepSched] at hℓ
         dsimp only [e, mkCanonicalDfsEnv, mkCanonicalScalars]
-        rw [show 0 + ℓ * (24 * W) + k * W = (24 * ℓ + k) * W by ring,
+        rw [show 0 + ℓ * (24 * W) + k.val * W = (24 * ℓ + k.val) * W by ring,
           step_readWord hBW hbd hs₀_eq (by omega), stepBaseMem,
-          ite_eq_left (by omega : 24 * ℓ + k < 120), Nat.mul_add_div (by decide),
-          Nat.div_eq_of_lt hk, Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt hk],
+          ite_eq_left (by omega : 24 * ℓ + k.val < 120), Nat.mul_add_div (by decide),
+          Nat.div_eq_of_lt k.isLt, Nat.add_zero]
+        exact congrArg (encLevelDesc _)
+          (Fin.ext ((Nat.mul_add_mod 24 ℓ k.val).trans (Nat.mod_eq_of_lt k.isLt))),
       fun subIdx u => by
         have hsu : subIdx.val = 0 := Nat.lt_one_iff.mp (subIdx.isLt.trans_eq (by decide))
         have hu2 : u.val < 2 := u.isLt
