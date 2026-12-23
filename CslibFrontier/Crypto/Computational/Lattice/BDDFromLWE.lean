@@ -562,14 +562,6 @@ theorem succProb_rerandomizeLWESolver_ge {n m q width : ℕ} [NeZero q]
       (ProbComp.eval (W (shiftLWESamples q u
         (List.ofFn fun i => lweSampleToList (X i))))).map fun guess =>
           (List.range n).map fun j => guess.getD j 0 - (u.getD j 0 : ℤ)
-  have hreal_eq : (PMF.pi fun _ : Fin m => discreteLWESample q s χ).bind (fun X =>
-        ProbComp.eval (rerandomizeLWESolver n q width W
-          (List.ofFn fun i => lweSampleToList (X i)))) =
-      (ProbComp.eval (OracleComp.replicate n (ProbComp.sampleModIndex width q))).bind cont := by
-    simp only [rerandomizeLWESolver, cont, ProbComp.eval_bind, ProbComp.eval_pure,
-      ← sampleModIndex_eq_sampleModNat width (NeZero.pos q)]
-    rw [PMF.bind_comm]
-    congr 1
   have hclose := ((closeTo_replicate_sampleModIndex n width q).bind_left cont).mono
     (δ := ENNReal.ofReal ((n : ℝ) * (q : ℝ) / (2 : ℝ) ^ width)) (by
       rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_mul (Nat.cast_nonneg n),
@@ -577,22 +569,19 @@ theorem succProb_rerandomizeLWESolver_ge {n m q width : ℕ} [NeZero q]
       norm_cast)
   have hdiff := hclose.abs_toReal_sub_le (by positivity)
     {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s j}
+  have hlist (guess : List ℤ) (u : Fin n → ZMod q) :
+      ((List.range n).map fun j =>
+        guess.getD j 0 - ((List.ofFn fun k => (u k).val).getD j 0 : ℤ)) =
+      List.ofFn fun j : Fin n => guess.getD j.val 0 - ((u j).val : ℤ) :=
+    List.ext_getElem (by simp) fun j hj _ => by simp [show j < n by simpa using hj]
+  rw [PMF.bind_map] at hdiff
+  simp_rw [Function.comp_def, cont, hlist] at hdiff
   have hexact := ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
     (exact_rerand_succProb_le (m := m) s χ W)
-  have hid_eq : (((PMF.uniformOfFintype (Fin n → ZMod q)).map fun u =>
-      List.ofFn fun j => (u j).val).bind cont) =
-      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun u =>
-        (PMF.pi fun _ : Fin m => discreteLWESample q s χ).bind fun X =>
-          (ProbComp.eval (W (shiftLWESamples q (List.ofFn fun j => (u j).val)
-            (List.ofFn fun i => lweSampleToList (X i))))).map fun guess =>
-              List.ofFn fun j : Fin n => guess.getD j.val 0 - ((u j).val : ℤ) := by
-    rw [PMF.bind_map]
-    refine congrArg _ (funext fun u => ?_)
-    dsimp only [Function.comp_def, cont]
-    refine congrArg _ (funext fun X => congrArg (PMF.map · _) (funext fun guess => ?_))
-    exact List.ext_getElem (by simp) fun j hj _ => by simp [show j < n by simpa using hj]
-  rw [hreal_eq]
-  rw [hid_eq] at hdiff
+  simp only [rerandomizeLWESolver, ProbComp.eval_bind, ProbComp.eval_pure,
+    ← sampleModIndex_eq_sampleModNat width (NeZero.pos q)]
+  rw [PMF.bind_comm]
+  simp only [PMF.map, Function.comp_def] at hdiff hexact hW
   linarith [(abs_le.mp hdiff).2]
 
 private theorem pi_discreteLWESample_eq_publicMatrix {n m q : ℕ} [NeZero q]
