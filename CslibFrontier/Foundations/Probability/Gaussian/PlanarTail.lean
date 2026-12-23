@@ -8,12 +8,13 @@ module
 -- upstream: candidate (Mathlib, a new file in `Mathlib/Probability/Distributions/Gaussian/`)
 
 public import CslibFrontier.Init
-public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
-public import Mathlib.Probability.Moments.CovarianceBilin
+public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Def
 import CslibFrontier.Foundations.Probability.Gaussian.Polar
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
+import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
+import Mathlib.Probability.Moments.CovarianceBilin
 import Mathlib.Topology.Order.IntermediateValue
 
 /-!

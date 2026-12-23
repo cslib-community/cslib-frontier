@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Sensitivity
-public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
+public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Def
 import CslibFrontier.Foundations.Probability.Gaussian.PlanarTail
 
 /-!
@@ -25,10 +25,16 @@ at most `Λᵢ`, that part is a single planar Gaussian, whose tail
 are bounded, not dropped, on the event that every `|εᵢ| ≤ rᵢ`
 (`measure_lt_norm_correct_oslSolve_sub_le`). Independence and the variances are declared inputs.
 
+The bounded event is that the solve is nonsingular (`oslDenom ≠ 0`) **and** the error exceeds the
+bound. The determinant condition belongs to the event and is not proved: with a zero error box,
+for instance, the solve is always singular, the corrected value is a value of totalized division,
+and its error can be large with probability one. The determinant is computed from the readings and
+the definitions, so a user can check it.
+
 ## Main results
 
 * `Cslib.Electrical.Reflectometer.measure_lt_norm_correct_oslSolve_sub_le`: the probability that
-  the corrected value is off by more than a computable bound.
+  the solve is nonsingular and the corrected value is off by more than a computable bound.
 
 The statement and its proof do not follow a source.
 -/
@@ -47,9 +53,11 @@ variable {Ω : Type*} {mΩ : MeasurableSpace Ω} {P : Measure Ω}
 /-- **OSL with Gaussian definition errors.** Three pairwise distinct standards `x` are defined as
 `x + ε` with independent centered Gaussian errors `εᵢ`, every projection of `εᵢ` onto a unit vector
 having variance at most `Λᵢ`, and a load `z` is read through the box `e` and corrected with the
-OSL solve. For any `t ≥ 0` and `rᵢ ≥ 0` with `∑ rᵢ |κᵢ(z)| < 1`, the solve is nonsingular and the
-corrected value off by more than `(t + ∑ r (i+1) r (i+2) |κᵢ(z)|) / (1 - ∑ rᵢ |κᵢ(z)|)` with
-probability at most `exp (-t² / (2 ∑ |ℓᵢ(z)|² Λᵢ)) + ∑ exp (-rᵢ² / (2 Λᵢ))`. -/
+OSL solve. For any `t ≥ 0` and `rᵢ ≥ 0` with `∑ rᵢ |κᵢ(z)| < 1`, the probability that **both** the
+solve is nonsingular (`oslDenom ≠ 0`) and the corrected value is off by more than
+`(t + ∑ r (i+1) r (i+2) |κᵢ(z)|) / (1 - ∑ rᵢ |κᵢ(z)|)` is at most
+`exp (-t² / (2 ∑ |ℓᵢ(z)|² Λᵢ)) + ∑ exp (-rᵢ² / (2 Λᵢ))`. Nothing is claimed about the error when the
+solve is singular. -/
 theorem measure_lt_norm_correct_oslSolve_sub_le {e : OnePortError ℂ} {x : Fin 3 → ℂ}
     (hx : x 0 ≠ x 1 ∧ x 1 ≠ x 2 ∧ x 2 ≠ x 0) (hS : ∀ i, 1 - e.S * x i ≠ 0) {z : ℂ}
     (hz : 1 - e.S * z ≠ 0) {ε : Fin 3 → Ω → ℂ} (hind : iIndepFun ε P)
@@ -76,9 +84,10 @@ theorem measure_lt_norm_correct_oslSolve_sub_le {e : OnePortError ℂ} {x : Fin 
   exact absurd (h ▸ hω.2) hb.not_gt
 
 /-- Synthetic values, not taken from a measurement: ideal short, open and load, defined with
-errors of projected variance `10⁻⁶`, and a load `1/2` read through any box. The corrected value is
-off by more than `0.0041` with probability at most `exp (-11) + 3 exp (-25/2)`, while the worst case
-over `|εᵢ| ≤ 0.005` (`norm_oslErr_le`) is above `0.006`. -/
+errors of projected variance at most `10⁻⁶`, and a load `1/2` read through any box. The probability
+that the solve is nonsingular and the corrected value is off by more than `0.0041` is at most
+`exp (-11) + 3 exp (-25/2)`, while the worst-case bound over `|εᵢ| ≤ 0.005` (`norm_oslErr_le`) is
+above `0.006`. -/
 private example {e : OnePortError ℂ} (hS : ∀ i, 1 - e.S * ![(-1 : ℂ), 1, 0] i ≠ 0)
     (hz : 1 - e.S * (1 / 2) ≠ 0) {ε : Fin 3 → Ω → ℂ} (hind : iIndepFun ε P)
     (hε : ∀ i, HasGaussianLaw (ε i) P) (hmean : ∀ i, P[ε i] = 0)
