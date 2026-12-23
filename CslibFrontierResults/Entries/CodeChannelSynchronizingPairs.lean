@@ -15,11 +15,11 @@ import CslibFrontier.Computability.Languages.Code.ChannelSynchronizingPairs
 
 register_result "channel-synchronizing-pairs" where
   title := "Uniform (γ, *)-synchronization via (γ, *)-synchronizing pairs over a channel \
-    (Theorem 4.3, η = *, time-independent channels)"
+    (Theorem 4.3, η = *)"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Theorem 4.3 (η = *), for channels that ignore the times of instances",
+      theorem := "Theorem 4.3 (η = *)",
       locator := "Section 4, pp. 536–537" }
   ]
   theorems := [
@@ -41,16 +41,16 @@ register_result "channel-synchronizing-pairs" where
     some delay iff, for some n, every pair (x, y) with (x)(y) γ-admissible for (w₁)(w₂), \
     w₁, w₂ ∈ S(Kⁿ), is (γ, *)-synchronizing (statement (b), Channel.HasSynchronizingPairs). \
     As in the source's proof, (a) with delay n gives (b) with the same n, and (b) with n gives \
-    (a) with delay 2n. Hypotheses: the source assumes a P-channel and a (γ, *)-correcting code. \
-    (a) ⇒ (b) is proved when different messages over K have disjoint sets of outputs and γ \
-    ignores the times of instances (Channel.IgnoresTime, as for Remark 4.1 in \
-    channel-synchronization-decodability): the source's proof shows that each block of \
-    (u)(xy)(v) is an output on the corresponding block of (z₁)(w₁w₂)(z₂), and for \
-    time-dependent channels the admissibility of Definition 3.2 also refers to the times of the \
-    block xy, which the argument does not control; whether (a) ⇒ (b) holds for time-dependent \
-    P-channels is not settled here. (b) ⇒ (a) is proved over any channel with property 𝒫₁ \
-    (and 𝒫₃, used only for n = 0) for K not containing the empty word. For the noiseless \
-    channel, statement (b) is the noiseless statement of uniformly-synchronous-codes \
+    (a) with delay 2n. Hypotheses: the source assumes a P-channel and a (γ, *)-correcting \
+    code; the proofs use less. (a) ⇒ (b) holds over any channel when different messages over K \
+    have disjoint sets of outputs, which (γ, *)-correction implies. For the middle block xy of \
+    (u)(xy)(v): xy is a block of the admissible factorization (u)(x)(y) of uxy, and uxy is a \
+    block of the admissible factorization (ux)(y)(v); since Definition 3.2 evaluates all \
+    blocks at the times of the whole word, the two can be chained. (b) ⇒ (a) holds over any \
+    channel with properties 𝒫₁ and 𝒫₃, for any K; 𝒫₃ gives the admissible factorization \
+    when w₁ or w₂ is empty. The iff assumes 𝒫₁, 𝒫₃ and \
+    disjoint outputs of different messages (every K, for the noiseless channel). For the \
+    noiseless channel, statement (b) is the noiseless statement of uniformly-synchronous-codes \
     (Cslib.Language.exists_isUniformlySynchronous_iff), and Definition 4.2 is noiseless uniform \
     synchronization (Channel.isUniformlySynchronous_noiseless_iff). Not formalized: \
     η ∈ {≤ω, ≤-ω, ≤ζ}."

@@ -24,19 +24,17 @@ the module Channels.
 
 ## Main results
 
-* `Channel.IsUniformlySynchronous.hasSynchronizingPairs`: (a) ⇒ (b) with the same delay, when
-  different messages have disjoint sets of outputs, over a channel that ignores the times of
-  instances (`Channel.IgnoresTime`).
+* `Channel.IsUniformlySynchronous.hasSynchronizingPairs`: (a) ⇒ (b) with the same delay, over any
+  channel, when different messages over `K` have disjoint sets of outputs.
 * `Channel.HasSynchronizingPairs.isUniformlySynchronous`: (b) with delay `n` ⇒ (a) with delay
-  `n + n`, over any channel with property `𝒫₁` (and `𝒫₃` for `n = 0`), for `[] ∉ K`.
+  `n + n`, over any channel with properties `𝒫₁` and `𝒫₃`.
 * `Channel.exists_isUniformlySynchronous_iff`: Theorem 4.3, `η = *`.
 * `Channel.hasSynchronizingPairs_noiseless_iff`: for the noiseless channel, statement (b) is the
   noiseless one of `Cslib.Language.exists_isUniformlySynchronous_iff`.
 
-The source's proof of (a) ⇒ (b) shows that each block of the factorization `(u)(xy)(v)` is an
-output on the corresponding block of `(z₁)(w₁w₂)(z₂)`, without tracking the times at which the
-blocks are sent and received; the hypothesis `Channel.IgnoresTime` makes this suffice, as for
-Remark 4.1 in the module ChannelSynchronization.
+The admissibility of Definition 3.2 evaluates all blocks of a factorization at the times of the
+whole word, so blocks of different admissible factorizations of the same word can be chained;
+this gives the middle block `x y` in the proof of (a) ⇒ (b).
 
 ## References
 
@@ -99,36 +97,86 @@ private theorem IsAdmissibleFor.mem_outputs_three [Inhabited α] {a b c p q r : 
   · simpa using h.mem_outputs_segment (s := 1) (p := 2) (by simp) (by simp)
   · simpa using h.1
 
-/-- For a channel that ignores times, a factorization with three factors is admissible when
-each block is an output on the corresponding block. -/
-private theorem IgnoresTime.isAdmissibleFor_three [Inhabited α] (hγ : γ.IgnoresTime)
-    {a b c p q r : List α} (ha : WordSchema.fin a ∈ γ.outputs (.fin p))
-    (hb : WordSchema.fin b ∈ γ.outputs (.fin q)) (hc : WordSchema.fin c ∈ γ.outputs (.fin r))
-    (hab : WordSchema.fin (a ++ b) ∈ γ.outputs (.fin (p ++ q)))
-    (hbc : WordSchema.fin (b ++ c) ∈ γ.outputs (.fin (q ++ r)))
-    (habc : WordSchema.fin (a ++ b ++ c) ∈ γ.outputs (.fin (p ++ q ++ r))) :
-    γ.IsAdmissibleFor [a, b, c] [p, q, r] := by
-  refine hγ.isAdmissibleFor_iff.mpr ⟨by simpa using habc, rfl, fun s k hk hsk => ?_⟩
+/-- The blocks of an admissible factorization with three factors, at the times of the whole
+word. -/
+private theorem IsAdmissibleFor.three_at [Inhabited α] {a b c p q r : List α}
+    (h : γ.IsAdmissibleFor [a, b, c] [p, q, r]) {m m' : ℤ}
+    (hm : γ ((WordSchema.fin (a ++ b ++ c)).atTime m') ((WordSchema.fin (p ++ q ++ r)).atTime m)) :
+    γ ((WordSchema.fin a).atTime m') ((WordSchema.fin p).atTime m) ∧
+      γ ((WordSchema.fin b).atTime m') ((WordSchema.fin q).atTime m) ∧
+      γ ((WordSchema.fin c).atTime m') ((WordSchema.fin r).atTime m) ∧
+      γ ((WordSchema.fin (a ++ b)).atTime m') ((WordSchema.fin (p ++ q)).atTime m) ∧
+      γ ((WordSchema.fin (b ++ c)).atTime m') ((WordSchema.fin (q ++ r)).atTime m) := by
+  have hb := h.2.2 m m' (by simpa using hm)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simpa [WordSchema.segment, WordSchema.flatten] using
+      hb 0 (some 1) (by simp [WordSchema.IsBlock])
+  · simpa [WordSchema.segment, WordSchema.flatten] using
+      hb 1 (some 1) (by simp [WordSchema.IsBlock])
+  · simpa [WordSchema.segment, WordSchema.flatten] using
+      hb 2 (some 1) (by simp [WordSchema.IsBlock])
+  · simpa [WordSchema.segment, WordSchema.flatten] using
+      hb 0 (some 2) (by simp [WordSchema.IsBlock])
+  · simpa [WordSchema.segment, WordSchema.flatten] using
+      hb 1 (some 2) (by simp [WordSchema.IsBlock])
+
+/-- A factorization with two factors is admissible when, at all times at which the whole word is
+received, each factor is received for the corresponding input factor. -/
+private theorem isAdmissibleFor_two_of [Inhabited α] {a b p q : List α}
+    (hout : WordSchema.fin (a ++ b) ∈ γ.outputs (.fin (p ++ q)))
+    (h : ∀ m m' : ℤ, γ ((WordSchema.fin (a ++ b)).atTime m') ((WordSchema.fin (p ++ q)).atTime m) →
+      γ ((WordSchema.fin a).atTime m') ((WordSchema.fin p).atTime m) ∧
+        γ ((WordSchema.fin b).atTime m') ((WordSchema.fin q).atTime m)) :
+    γ.IsAdmissibleFor [a, b] [p, q] := by
+  refine ⟨by simpa using hout, rfl, fun m m' hm s k hb => ?_⟩
+  rcases k with _ | k
+  · exact hb.elim
+  obtain ⟨hk, hsk⟩ := hb
   simp only [List.length_cons, List.length_nil] at hsk
+  have hm' : γ ((WordSchema.fin (a ++ b)).atTime m') ((WordSchema.fin (p ++ q)).atTime m) := by
+    simpa using hm
+  obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ : (s = 0 ∧ k = 1) ∨ (s = 1 ∧ k = 1) ∨
+      (s = 0 ∧ k = 2) := by omega
+  · simpa [WordSchema.segment, WordSchema.flatten] using (h m m' hm').1
+  · simpa [WordSchema.segment, WordSchema.flatten] using (h m m' hm').2
+  · simpa [WordSchema.segment, WordSchema.flatten] using hm'
+
+/-- A factorization with three factors is admissible when, at all times at which the whole word
+is received, each block is received for the corresponding input block. -/
+private theorem isAdmissibleFor_three_of [Inhabited α] {a b c p q r : List α}
+    (hout : WordSchema.fin (a ++ b ++ c) ∈ γ.outputs (.fin (p ++ q ++ r)))
+    (h : ∀ m m' : ℤ,
+      γ ((WordSchema.fin (a ++ b ++ c)).atTime m') ((WordSchema.fin (p ++ q ++ r)).atTime m) →
+      γ ((WordSchema.fin a).atTime m') ((WordSchema.fin p).atTime m) ∧
+        γ ((WordSchema.fin b).atTime m') ((WordSchema.fin q).atTime m) ∧
+        γ ((WordSchema.fin c).atTime m') ((WordSchema.fin r).atTime m) ∧
+        γ ((WordSchema.fin (a ++ b)).atTime m') ((WordSchema.fin (p ++ q)).atTime m) ∧
+        γ ((WordSchema.fin (b ++ c)).atTime m') ((WordSchema.fin (q ++ r)).atTime m)) :
+    γ.IsAdmissibleFor [a, b, c] [p, q, r] := by
+  refine ⟨by simpa using hout, rfl, fun m m' hm s k hb => ?_⟩
+  rcases k with _ | k
+  · exact hb.elim
+  obtain ⟨hk, hsk⟩ := hb
+  simp only [List.length_cons, List.length_nil] at hsk
+  have hm' : γ ((WordSchema.fin (a ++ b ++ c)).atTime m')
+      ((WordSchema.fin (p ++ q ++ r)).atTime m) := by simpa using hm
+  obtain ⟨ha, hb, hc, hab, hbc⟩ := h m m' hm'
   obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ :
       (s = 0 ∧ k = 1) ∨ (s = 1 ∧ k = 1) ∨ (s = 2 ∧ k = 1) ∨ (s = 0 ∧ k = 2) ∨
         (s = 1 ∧ k = 2) ∨ (s = 0 ∧ k = 3) := by omega
-  · simpa using ha
-  · simpa using hb
-  · simpa using hc
-  · simpa using hab
-  · simpa using hbc
-  · simpa using habc
+  · simpa [WordSchema.segment, WordSchema.flatten] using ha
+  · simpa [WordSchema.segment, WordSchema.flatten] using hb
+  · simpa [WordSchema.segment, WordSchema.flatten] using hc
+  · simpa [WordSchema.segment, WordSchema.flatten] using hab
+  · simpa [WordSchema.segment, WordSchema.flatten] using hbc
+  · simpa [WordSchema.segment, WordSchema.flatten] using hm'
 
 /-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, `η = *`, (a) ⇒ (b): if `K` is uniformly
 `(γ, *)`-synchronous with delay `n`, then every pair `(x, y)` with `(x)(y)` `γ`-admissible for
 `(w₁)(w₂)`, `w₁, w₂ ∈ S(Kⁿ)`, is `(γ, *)`-synchronizing. The source assumes a P-channel and a
-`(γ, *)`-correcting code; the proof uses only that different messages have disjoint sets of
-outputs (the second half of `Channel.IsCorrecting`) and that `γ` ignores the times of
-instances, so that admissibility reduces to blockwise outputs, as the source's argument
-implicitly does. -/
-theorem IsUniformlySynchronous.hasSynchronizingPairs [Inhabited α] (hγ : γ.IgnoresTime)
-    {K : Set (List α)} {n : ℕ}
+`(γ, *)`-correcting code; the proof works over any channel and uses only that different messages
+over `K` have disjoint sets of outputs, which `Channel.IsCorrecting` implies. -/
+theorem IsUniformlySynchronous.hasSynchronizingPairs [Inhabited α] {K : Set (List α)} {n : ℕ}
     (hK : ∀ u ∈ finMessages K, ∀ w ∈ finMessages K, u ≠ w →
       Disjoint (γ.outputs u) (γ.outputs w))
     (h : γ.IsUniformlySynchronous K n) :
@@ -154,8 +202,8 @@ theorem IsUniformlySynchronous.hasSynchronizingPairs [Inhabited α] (hγ : γ.Ig
     (by simpa only [List.append_assoc] using huv)
   obtain ⟨s₁, s₂, hs₁, hs₂, -, hA₂⟩ := h L₂ h₂ hK₂ y (u ++ x) v hy
     (by simpa only [List.append_assoc] using huv)
-  obtain ⟨hu, -, -, hux, hxyv, hall⟩ := hA₁.mem_outputs_three
-  obtain ⟨-, -, hv, huxy, hyv, -⟩ := hA₂.mem_outputs_three
+  obtain ⟨-, -, -, hux, hxyv, hall⟩ := hA₁.mem_outputs_three
+  obtain ⟨-, -, -, huxy, hyv, -⟩ := hA₂.mem_outputs_three
   -- Synchronizing at `x` inside `u x y` shows `s₁ = z₁ w₁`.
   obtain ⟨t₁, t₂, ht₁, ht₂, ht, hA₃⟩ := h L₁ h₁ hK₁ x u y hx ⟨_, hs₁, huxy⟩
   obtain ⟨-, -, -, hux', hxy', huxy'⟩ := hA₃.mem_outputs_three
@@ -176,39 +224,31 @@ theorem IsUniformlySynchronous.hasSynchronizingPairs [Inhabited α] (hγ : γ.Ig
     ((eq_of_mem_outputs hK hz₂ hr (by simpa only [List.append_assoc] using hxyv) hxyv').trans
       (List.append_assoc _ _ _))
   refine ⟨t₁, r₂, hz₁, hs₂, by simpa only [List.append_assoc] using hz, ?_⟩
-  exact hγ.isAdmissibleFor_three hu hxy hv (by simpa only [List.append_assoc] using huxy)
-    (by simpa only [List.append_assoc] using hxyv) (by simpa only [List.append_assoc] using hall)
+  -- At the times of the whole word, the middle block `x y` is a block of `(u)(x)(y)`, which in
+  -- turn is a block of `(u x)(y)(v)`.
+  refine isAdmissibleFor_three_of (by simpa only [List.append_assoc] using hall) fun m m' hm => ?_
+  obtain ⟨hu, -, -, -, hxyv⟩ := hA₁.three_at (by simpa only [List.append_assoc] using hm)
+  obtain ⟨-, -, hv, huxy, -⟩ := hA₂.three_at (by simpa only [List.append_assoc] using hm)
+  obtain ⟨-, -, -, -, hxy⟩ := hA₃.three_at huxy
+  exact ⟨hu, hxy, hv, by simpa only [List.append_assoc] using huxy,
+    by simpa only [List.append_assoc] using hxyv⟩
 
-/-- An output of `γ` on `w₁ w₂` with `w₁, w₂ ∈ S(Kⁿ)` has a factorization `(x)(y)` that is
-`γ`-admissible for `(w₁)(w₂)`: property `𝒫₁` for `n > 0`, property `𝒫₃` for `n = 0`. -/
+/-- Every output of `γ` on `w₁ w₂` has a factorization `(x)(y)` that is `γ`-admissible for
+`(w₁)(w₂)`: by property `𝒫₁` if `w₁` and `w₂` are nonempty, and by property `𝒫₃` otherwise. -/
 private theorem exists_isAdmissibleFor_pair [Inhabited α] (h₁ : γ.HasAdmissibleFactorizations)
-    (h₃ : γ.EmptyToEmpty) {K : Set (List α)} (hK : [] ∉ K) {n : ℕ} {L₁ L₂ : List (List α)}
-    (hL₁ : L₁.length = n) (hL₂ : L₂.length = n) (hK₁ : ∀ w ∈ L₁, w ∈ K)
-    (hK₂ : ∀ w ∈ L₂, w ∈ K) {w' : List α}
-    (hw' : WordSchema.fin w' ∈ γ.outputs (.fin (L₁.flatten ++ L₂.flatten))) :
-    ∃ x y : List α, w' = x ++ y ∧ γ.IsAdmissibleFor [x, y] [L₁.flatten, L₂.flatten] := by
-  rcases n.eq_zero_or_pos with rfl | hn
-  · obtain rfl := List.eq_nil_of_length_eq_zero hL₁
-    obtain rfl := List.eq_nil_of_length_eq_zero hL₂
-    refine ⟨w', [], by simp, by simpa using hw', rfl, fun m m' hm s p hb => ?_⟩
-    rcases p with _ | p
-    · exact hb.elim
-    obtain ⟨hp, hsp⟩ := hb
-    simp only [List.flatten_nil, List.length_cons, List.length_nil] at hsp
-    obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ : (s = 0 ∧ p = 1) ∨ (s = 1 ∧ p = 1) ∨
-        (s = 0 ∧ p = 2) := by omega
-    all_goals simp only [WordSchema.segment, WordSchema.flatten, List.drop_zero, List.drop_one,
-      List.tail_cons, List.take_succ_cons, List.take_zero, List.flatten_cons, List.flatten_nil,
-      List.append_nil]
-    · simpa using hm
-    · exact h₃ m m'
-    · simpa using hm
-  have hne : ∀ L : List (List α), L.length = n → (∀ w ∈ L, w ∈ K) → L.flatten ≠ [] := by
-    intro L hL hLK hnil
-    obtain ⟨w, hw⟩ := List.exists_mem_of_length_pos (hL ▸ hn : 0 < L.length)
-    exact hK (List.flatten_eq_nil_iff.mp hnil w hw ▸ hLK w hw)
-  obtain ⟨φ', -, hflat, hadm⟩ := h₁ _ _ hw' {L₁.flatten, L₂.flatten}
-    (by rintro (h | h) <;> exact hne _ ‹_› ‹_› h.symm) (.fin [L₁.flatten, L₂.flatten])
+    (h₃ : γ.EmptyToEmpty) {w₁ w₂ w' : List α}
+    (hw' : WordSchema.fin w' ∈ γ.outputs (.fin (w₁ ++ w₂))) :
+    ∃ x y : List α, w' = x ++ y ∧ γ.IsAdmissibleFor [x, y] [w₁, w₂] := by
+  by_cases e₁ : w₁ = []
+  · subst e₁
+    exact ⟨[], w', rfl, isAdmissibleFor_two_of (by simpa using hw')
+      fun m m' hm => ⟨h₃ m m', by simpa using hm⟩⟩
+  by_cases e₂ : w₂ = []
+  · subst e₂
+    exact ⟨w', [], by simp, isAdmissibleFor_two_of (by simpa using hw')
+      fun m m' hm => ⟨by simpa using hm, h₃ m m'⟩⟩
+  obtain ⟨φ', -, hflat, hadm⟩ := h₁ _ _ hw' {w₁, w₂}
+    (by rintro (h | h); exacts [e₁ h.symm, e₂ h.symm]) (.fin [w₁, w₂])
     (by simp [WordSchema.Forall]) (by simp) (by simp [WordSchema.flatten])
   rcases φ' with ((_ | ⟨x, _ | ⟨y, _ | ⟨_, _⟩⟩⟩) | f) <;>
     simp only [IsAdmissible, WordSchema.SameIndex, List.length_cons, List.length_nil] at hadm
@@ -220,17 +260,17 @@ private theorem exists_isAdmissibleFor_pair [Inhabited α] (h₁ : γ.HasAdmissi
 /-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, `η = *`, (b) ⇒ (a): if every pair `(x, y)`
 that is `γ`-admissible for a pair of products of `n` codewords is `(γ, *)`-synchronizing, then
 `K` is uniformly `(γ, *)`-synchronous with delay `n + n`. The source assumes a P-channel and a
-`(γ, *)`-correcting code; the proof uses property `𝒫₁` (and `𝒫₃` for `n = 0`) and `[] ∉ K`. -/
+`(γ, *)`-correcting code; the proof uses only properties `𝒫₁` and `𝒫₃`. -/
 theorem HasSynchronizingPairs.isUniformlySynchronous [Inhabited α]
-    (h₁ : γ.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)} (hK : [] ∉ K)
-    {n : ℕ} (h : γ.HasSynchronizingPairs K n) : γ.IsUniformlySynchronous K (n + n) := by
+    (h₁ : γ.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)} {n : ℕ}
+    (h : γ.HasSynchronizingPairs K n) : γ.IsUniformlySynchronous K (n + n) := by
   intro L hL hLK w' u v hw' huv
   have hK₁ : ∀ w ∈ L.take n, w ∈ K := fun w hw => hLK w (List.mem_of_mem_take hw)
   have hK₂ : ∀ w ∈ L.drop n, w ∈ K := fun w hw => hLK w (List.mem_of_mem_drop hw)
   have hl₁ : (L.take n).length = n := by simp [hL]
   have hl₂ : (L.drop n).length = n := by simp [hL]
   rw [← List.take_append_drop n L, List.flatten_append] at hw' ⊢
-  obtain ⟨x, y, rfl, hA⟩ := exists_isAdmissibleFor_pair h₁ h₃ hK hl₁ hl₂ hK₁ hK₂ hw'
+  obtain ⟨x, y, rfl, hA⟩ := exists_isAdmissibleFor_pair h₁ h₃ hw'
   obtain ⟨z₁, z₂, hz₁, hz₂, hz, hA'⟩ := (h _ _ hl₁ hl₂ hK₁ hK₂ x y hA).2 _ _ ⟨_, hK₁, rfl⟩
     ⟨_, hK₂, rfl⟩ hA u v (by simpa only [List.append_assoc] using huv)
   have hz₁' := append_mem_finMessages hz₁ ⟨_, hK₂, rfl⟩
@@ -238,17 +278,18 @@ theorem HasSynchronizingPairs.isUniformlySynchronous [Inhabited α]
   simp only [List.append_assoc] at hz hz₁' hz₂' ⊢
   exact ⟨z₁, z₂, hz₁', hz₂', hz, hA'⟩
 
-/-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, `η = *`: a `(γ, *)`-correcting code is
-uniformly `(γ, *)`-synchronous if and only if, for some `n`, every pair `(x, y)` with `(x)(y)`
-`γ`-admissible for `(w₁)(w₂)`, `w₁, w₂ ∈ S(Kⁿ)`, is `(γ, *)`-synchronizing. The source assumes
-that `γ` is a P-channel; the proof uses properties `𝒫₁` and `𝒫₃` and, in addition, that `γ`
-ignores the times of instances, which the P-channel properties do not imply. -/
-theorem exists_isUniformlySynchronous_iff [Inhabited α] (hγ : γ.IgnoresTime)
-    (h₁ : γ.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
-    (hK : γ.IsCorrecting K) :
+/-- **[JurgensenKonstantinidis1997, Theorem 4.3]**, `η = *`: if different messages over `K` have
+disjoint sets of outputs, as for every `(γ, *)`-correcting code (`Channel.IsCorrecting`), then
+`K` is uniformly `(γ, *)`-synchronous if and only if, for some `n`, every pair `(x, y)` with
+`(x)(y)` `γ`-admissible for `(w₁)(w₂)`, `w₁, w₂ ∈ S(Kⁿ)`, is `(γ, *)`-synchronizing. The source
+assumes that `γ` is a P-channel; the proof uses only properties `𝒫₁` and `𝒫₃`. -/
+theorem exists_isUniformlySynchronous_iff [Inhabited α] (h₁ : γ.HasAdmissibleFactorizations)
+    (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
+    (hK : ∀ u ∈ finMessages K, ∀ w ∈ finMessages K, u ≠ w →
+      Disjoint (γ.outputs u) (γ.outputs w)) :
     (∃ n, γ.IsUniformlySynchronous K n) ↔ ∃ n, γ.HasSynchronizingPairs K n :=
-  ⟨fun ⟨n, h⟩ => ⟨n, h.hasSynchronizingPairs hγ hK.2⟩,
-    fun ⟨n, h⟩ => ⟨n + n, h.isUniformlySynchronous h₁ h₃ hK.1.epsilon_notMem⟩⟩
+  ⟨fun ⟨n, h⟩ => ⟨n, h.hasSynchronizingPairs hK⟩,
+    fun ⟨n, h⟩ => ⟨n + n, h.isUniformlySynchronous h₁ h₃⟩⟩
 
 /-- For the noiseless channel, statement (b) of Theorem 4.3 is its noiseless form
 (`Cslib.Language.exists_isUniformlySynchronous_iff`): every pair of products of `n` codewords is
