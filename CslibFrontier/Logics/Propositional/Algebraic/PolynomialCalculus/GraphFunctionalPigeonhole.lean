@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeBase
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphFunctional
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
@@ -112,15 +113,10 @@ graph `G` [Mikša and Nordström, Theorem 5.8][MiksaNordstrom2024]. The variable
 functionality axioms; the variable `x_{u,v}` lies in the clusters of the neighbours of `u`, which
 is `V_v = {x_{u',v'} | u' ∈ N(v)}` for each hole `v`. Axioms are functions on the cube. -/
 @[expose] noncomputable def graphFPHPCluster (G : Fin m → Fin n → Bool) (𝕜 : Type*) [CommRing 𝕜] :
-    ClusteredAxioms 𝕜 {e : Fin m × Fin n // G e.1 e.2 = true} (Fin m) (Fin n) where
-  axioms u := {evalCubeHom _ 𝕜 ((graphPigeonClause G u).toBoolPoly 𝕜)}
-  background :=
-    {f | ∃ (a a' : Fin m) (w : Fin n) (ha : G a w = true) (ha' : G a' w = true), a ≠ a' ∧
-        f = evalCubeHom _ 𝕜 ((graphHoleClause G a a' w ha ha').toBoolPoly 𝕜)} ∪
+    ClusteredAxioms 𝕜 {e : Fin m × Fin n // G e.1 e.2 = true} (Fin m) (Fin n) :=
+  graphPigeonholeBase G 𝕜 (fun e => {v | G e.val.1 v = true})
     {f | ∃ (a : Fin m) (w w' : Fin n) (hw : G a w = true) (hw' : G a w' = true), w ≠ w' ∧
         f = evalCubeHom _ 𝕜 ((graphFunctionalClause G a w w' hw hw').toBoolPoly 𝕜)}
-  clusters e := {v | G e.val.1 v = true}
-  nbrs u := {v | G u v = true}
 
 variable {G : Fin m → Fin n → Bool}
 
@@ -140,21 +136,12 @@ theorem graphFPHPCluster_subset :
   rintro _ ⟨g, hg, rfl⟩
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hg
   rcases mem_graphFunctionalPigeonhole.1 hc with h | ⟨u, v, v', hv, hv', hlt, rfl⟩
-  · rcases mem_graphPigeonhole.1 h with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
-    · exact Or.inr (Set.mem_iUnion.2 ⟨u, rfl⟩)
-    · exact Or.inl (Or.inl ⟨u, u', v, hu, hu', hlt.ne, rfl⟩)
+  · exact evalCubeHom_mem_of_mem_graphPigeonhole h
   · exact Or.inl (Or.inr ⟨u, v, v', hv, hv', hlt.ne, rfl⟩)
 
 /-- The pigeon axioms depend only on the variables of their own pigeon. -/
-theorem graphFPHPCluster_isCompatible : (graphFPHPCluster G 𝕜).IsCompatible := by
-  intro u f hf x y hxy
-  obtain rfl := Set.mem_singleton_iff.1 hf
-  have key : ∀ v (h : G u v = true), x ⟨(u, v), h⟩ = y ⟨(u, v), h⟩ := fun v h =>
-    hxy ⟨(u, v), h⟩ (by simp [graphFPHPCluster])
-  have : (graphPigeonClause G u).eval x = (graphPigeonClause G u).eval y := by
-    rw [Bool.eq_iff_iff, eval_graphPigeonClause, eval_graphPigeonClause]
-    simp only [key]
-  rw [evalCubeHom_toBoolPoly_apply, evalCubeHom_toBoolPoly_apply, this]
+theorem graphFPHPCluster_isCompatible : (graphFPHPCluster G 𝕜).IsCompatible :=
+  graphPigeonholeBase_isCompatible fun _ _ hv => by simpa using hv
 
 /-- Boundary expansion of the graph `G` is boundary expansion of the clustered representation. -/
 theorem graphFPHPCluster_isBoundaryExpander {s c : ℝ}
@@ -163,10 +150,7 @@ theorem graphFPHPCluster_isBoundaryExpander {s c : ℝ}
     (graphFPHPCluster G 𝕜).IsBoundaryExpander s c := by
   intro J hJ
   have hbd : (graphFPHPCluster G 𝕜).boundary J =
-      uniqueNeighbors (fun u v => G u v = true) J := by
-    ext v
-    rw [ClusteredAxioms.boundary, mem_uniqueNeighbors_iff, mem_uniqueNeighbors_iff]
-    simp
+      uniqueNeighbors (fun u v => G u v = true) J := graphPigeonholeBase_boundary J
   rw [hbd]
   exact hexp J hJ
 
@@ -228,7 +212,7 @@ satisfies or does not touch every hole and functionality clause; the other edge 
 `V_v`, among them those of `u`, are set to `false`. -/
 theorem graphFPHPCluster_isRespectful : (graphFPHPCluster G 𝕜).IsRespectful := by
   intro u v hv
-  have hGv : G u v = true := by simpa [graphFPHPCluster] using hv
+  have hGv : G u v = true := (mem_nbrs_graphFPHPCluster u v).1 hv
   refine ⟨fun e => decide (e.val = (u, v)), ?_, ?_⟩
   · rintro f rfl
     funext x

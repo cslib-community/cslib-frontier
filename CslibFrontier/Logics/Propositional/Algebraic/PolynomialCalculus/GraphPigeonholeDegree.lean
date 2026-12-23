@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphFunctionalPigeonhole
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeBase
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphOnto
 import CslibFrontier.Foundations.Combinatorics.Expander.CommonNeighbors
 import CslibFrontier.Foundations.Combinatorics.Hypercube
@@ -110,14 +111,9 @@ background is the hole axioms and the onto axioms of the holes in `H`; the varia
 in the single right cluster `V_v` of the hole `v`. Axioms are functions on the cube. -/
 @[expose] noncomputable def graphPigeonholeCluster (G : Fin m → Fin n → Bool) (H : Finset (Fin n))
     (𝕜 : Type*) [CommRing 𝕜] :
-    ClusteredAxioms 𝕜 {e : Fin m × Fin n // G e.1 e.2 = true} (Fin m) (Fin n) where
-  axioms u := {evalCubeHom _ 𝕜 ((graphPigeonClause G u).toBoolPoly 𝕜)}
-  background :=
-    {f | ∃ (a a' : Fin m) (w : Fin n) (ha : G a w = true) (ha' : G a' w = true), a ≠ a' ∧
-        f = evalCubeHom _ 𝕜 ((graphHoleClause G a a' w ha ha').toBoolPoly 𝕜)} ∪
+    ClusteredAxioms 𝕜 {e : Fin m × Fin n // G e.1 e.2 = true} (Fin m) (Fin n) :=
+  graphPigeonholeBase G 𝕜 (fun e => {e.val.2})
     {f | ∃ w ∈ H, f = evalCubeHom _ 𝕜 ((graphOntoClause G w).toBoolPoly 𝕜)}
-  clusters e := {e.val.2}
-  nbrs u := {v | G u v = true}
 
 variable {G : Fin m → Fin n → Bool} {H : Finset (Fin n)}
 
@@ -128,7 +124,8 @@ variable {G : Fin m → Fin n → Bool} {H : Finset (Fin n)}
 @[simp] theorem mem_vars_graphPigeonholeCluster (v : Fin n)
     (e : {e : Fin m × Fin n // G e.1 e.2 = true}) :
     e ∈ (graphPigeonholeCluster G H 𝕜).vars v ↔ e.val.2 = v := by
-  simp only [ClusteredAxioms.mem_vars, graphPigeonholeCluster, Finset.mem_singleton]
+  simp only [ClusteredAxioms.mem_vars, graphPigeonholeCluster, graphPigeonholeBase_clusters,
+    Finset.mem_singleton]
   exact eq_comm
 
 /-- The functions of the clauses of a formula whose clauses are those of `PHP(G)` and onto clauses
@@ -141,21 +138,13 @@ theorem graphPigeonholeCluster_subset {φ : CNF {e : Fin m × Fin n // G e.1 e.2
   rintro _ ⟨g, hg, rfl⟩
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hg
   rcases hφ c hc with h | ⟨w, hw, rfl⟩
-  · rcases mem_graphPigeonhole.1 h with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
-    · exact Or.inr (Set.mem_iUnion.2 ⟨u, rfl⟩)
-    · exact Or.inl (Or.inl ⟨u, u', v, hu, hu', hlt.ne, rfl⟩)
+  · exact evalCubeHom_mem_of_mem_graphPigeonhole h
   · exact Or.inl (Or.inr ⟨w, hw, rfl⟩)
 
 /-- The pigeon axioms depend only on the variables of their own pigeon. -/
-theorem graphPigeonholeCluster_isCompatible : (graphPigeonholeCluster G H 𝕜).IsCompatible := by
-  intro u f hf x y hxy
-  obtain rfl := Set.mem_singleton_iff.1 hf
-  have key : ∀ v (h : G u v = true), x ⟨(u, v), h⟩ = y ⟨(u, v), h⟩ := fun v h =>
-    hxy ⟨(u, v), h⟩ (by simp [graphPigeonholeCluster, h])
-  have : (graphPigeonClause G u).eval x = (graphPigeonClause G u).eval y := by
-    rw [Bool.eq_iff_iff, eval_graphPigeonClause, eval_graphPigeonClause]
-    simp only [key]
-  rw [evalCubeHom_toBoolPoly_apply, evalCubeHom_toBoolPoly_apply, this]
+theorem graphPigeonholeCluster_isCompatible : (graphPigeonholeCluster G H 𝕜).IsCompatible :=
+  graphPigeonholeBase_isCompatible fun e v hv => by
+    simpa [← Finset.mem_singleton.1 hv] using e.property
 
 /-- Boundary expansion with slack of the graph `G` is that of the clustered representation. -/
 theorem graphPigeonholeCluster_isSlackExpander {s c ξ : ℝ}
@@ -164,10 +153,7 @@ theorem graphPigeonholeCluster_isSlackExpander {s c ξ : ℝ}
     (graphPigeonholeCluster G H 𝕜).IsSlackExpander s c ξ := by
   intro J hJ
   have hbd : (graphPigeonholeCluster G H 𝕜).boundary J =
-      uniqueNeighbors (fun u v => G u v = true) J := by
-    ext v
-    rw [ClusteredAxioms.boundary, mem_uniqueNeighbors_iff, mem_uniqueNeighbors_iff]
-    simp
+      uniqueNeighbors (fun u v => G u v = true) J := graphPigeonholeBase_boundary J
   rw [hbd]
   exact hexp J hJ
 
@@ -232,7 +218,7 @@ no other pigeon in `v` falsifies the pigeon axiom of `u` and satisfies or does n
 axiom and onto axiom. -/
 theorem graphPigeonholeCluster_isRespectful : (graphPigeonholeCluster G H 𝕜).IsRespectful := by
   intro u v hv
-  have hGv : G u v = true := by simpa using hv
+  have hGv : G u v = true := (mem_nbrs_graphPigeonholeCluster u v).1 hv
   have hb : ∀ (a : Fin m) (w : Fin n) (h : G a w = true), w = v →
       (fun e : {e : Fin m × Fin n // G e.1 e.2 = true} => decide (e.val = (u, v))) ⟨(a, w), h⟩ =
         decide (a = u) := fun a w h hw => by simp [hw]

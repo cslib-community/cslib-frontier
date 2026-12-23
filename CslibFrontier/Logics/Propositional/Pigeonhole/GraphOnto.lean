@@ -7,7 +7,7 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphFunctional
+public import CslibFrontier.Logics.Propositional.Pigeonhole.Graph
 
 /-!
 # The graph onto pigeonhole formula
@@ -31,9 +31,8 @@ is `Onto-PHP(G)` of their Section 5.
 * `Cslib.Logic.PL.CNF.eval_graphOntoClause`: semantics of the onto clause.
 * `Cslib.Logic.PL.CNF.not_satisfiable_graphOntoPigeonhole`: `Onto-PHP(G)` is unsatisfiable
   whenever there are more pigeons than holes.
-* `Cslib.Logic.PL.CNF.nodup_of_mem_graphPigeonhole`,
-  `Cslib.Logic.PL.CNF.nodup_of_mem_graphOntoPigeonhole`: the clauses of `PHP(G)` and of
-  `Onto-PHP(G)` have no repeated literal.
+* `Cslib.Logic.PL.CNF.nodup_of_mem_graphOntoPigeonhole`: the clauses of `Onto-PHP(G)` have no
+  repeated literal.
 
 ## References
 
@@ -50,8 +49,7 @@ variable {m n : ℕ}
 /-- The **onto clause** of hole `v` in `Onto-PHP(G)`: some pigeon adjacent to `v` sits in `v`. -/
 def graphOntoClause (G : Fin m → Fin n → Bool) (v : Fin n) :
     Clause {e : Fin m × Fin n // G e.1 e.2 = true} :=
-  (List.finRange m).filterMap fun u =>
-    if h : G u v = true then some (⟨(u, v), h⟩, true) else none
+  edgeClause G ((List.finRange m).map fun u => (u, v))
 
 /-- The **graph onto pigeonhole formula** `Onto-PHP(G)`: `PHP(G)` and the onto clause of every
 hole. -/
@@ -69,15 +67,13 @@ theorem mem_graphOntoPigeonhole {G : Fin m → Fin n → Bool}
 @[simp] theorem eval_graphOntoClause (G : Fin m → Fin n → Bool)
     (σ : {e : Fin m × Fin n // G e.1 e.2 = true} → Bool) (v : Fin n) :
     (graphOntoClause G v).eval σ = true ↔ ∃ u, ∃ h : G u v = true, σ ⟨(u, v), h⟩ = true := by
-  simp only [graphOntoClause, Clause.eval_eq_true_iff, List.mem_filterMap, List.mem_finRange,
-    true_and]
+  rw [graphOntoClause, eval_edgeClause]
+  simp only [List.mem_map, List.mem_finRange, true_and]
   constructor
-  · rintro ⟨l, ⟨u, hu⟩, hl⟩
-    split_ifs at hu with hG
-    obtain rfl := Option.some.inj hu
-    exact ⟨u, hG, hl⟩
+  · rintro ⟨e, ⟨u, rfl⟩, hG, hσ⟩
+    exact ⟨u, hG, hσ⟩
   · rintro ⟨u, hG, hσ⟩
-    exact ⟨(⟨(u, v), hG⟩, true), ⟨u, by simp [hG]⟩, hσ⟩
+    exact ⟨(u, v), ⟨u, rfl⟩, hG, hσ⟩
 
 /-- `Onto-PHP(G)` is unsatisfiable whenever there are more pigeons than holes. -/
 theorem not_satisfiable_graphOntoPigeonhole (G : Fin m → Fin n → Bool) (h : n < m) :
@@ -89,21 +85,8 @@ theorem not_satisfiable_graphOntoPigeonhole (G : Fin m → Fin n → Bool) (h : 
 
 /-- The onto clause of `v` has no repeated literal. -/
 theorem nodup_graphOntoClause (G : Fin m → Fin n → Bool) (v : Fin n) :
-    (graphOntoClause G v).Nodup := by
-  refine (List.nodup_finRange m).filterMap ?_
-  intro u u' l hu hu'
-  by_cases h : G u v = true <;> by_cases h' : G u' v = true
-  · simp only [h, h', dite_true, Option.mem_def, Option.some.injEq] at hu hu'
-    simpa using hu.trans hu'.symm
-  all_goals simp_all [Option.mem_def]
-
-/-- Every clause of `PHP(G)` has no repeated literal. -/
-theorem nodup_of_mem_graphPigeonhole {G : Fin m → Fin n → Bool}
-    {c : Clause {e : Fin m × Fin n // G e.1 e.2 = true}} (hc : c ∈ graphPigeonhole G) :
-    c.Nodup := by
-  rcases mem_graphPigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
-  · exact nodup_graphPigeonClause G u
-  · simp [graphHoleClause, hlt.ne]
+    (graphOntoClause G v).Nodup :=
+  nodup_edgeClause G ((List.nodup_finRange m).map fun _ _ h => (Prod.mk.inj h).1)
 
 /-- Every clause of `Onto-PHP(G)` has no repeated literal. -/
 theorem nodup_of_mem_graphOntoPigeonhole {G : Fin m → Fin n → Bool}
