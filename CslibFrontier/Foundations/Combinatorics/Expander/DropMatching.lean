@@ -19,11 +19,10 @@ import Mathlib.Tactic.Positivity
 Delete from a bipartite graph `G` the edges of a matching `M` (one edge `(u, M u)` for each left
 vertex `u`) and all edges at one right vertex `v₀`; the result is `Cslib.Bipartite.dropMatching`.
 Neighbourhoods and unique neighbourhoods shrink by at most `|J| + 1` for a set `J` of left
-vertices (`Cslib.Bipartite.card_neighbors_le_dropMatching`,
-`Cslib.Bipartite.card_uniqueNeighbors_le_dropMatching`).
+vertices (`Cslib.Bipartite.card_uniqueNeighbors_le_dropMatching`).
 
-For a graph with left degrees `4` whose small sets have `(5 / 2 + δ) |S|` neighbours, every set
-`J` of at most that size can still be matched into the remaining graph
+For a graph whose small sets have `(5 / 2 + δ) |S|` neighbours, every set `J` of at most that
+size can still be matched into the remaining graph
 (`Cslib.Bipartite.exists_injOn_dropMatching`): Hall's condition holds for the subsets of `J`
 because a vertex loses at most two neighbours and a larger set loses at most `|B| + 1`.
 
@@ -38,8 +37,7 @@ A regular bipartite graph with equally many vertices on both sides has a perfect
 
 * `Cslib.Bipartite.exists_matching_of_isBiregular`: a regular bipartite graph has a perfect
   matching.
-* `Cslib.Bipartite.card_neighbors_le_dropMatching`,
-  `Cslib.Bipartite.card_uniqueNeighbors_le_dropMatching`: the loss of neighbours.
+* `Cslib.Bipartite.card_uniqueNeighbors_le_dropMatching`: the loss of unique neighbours.
 * `Cslib.Bipartite.exists_injOn_dropMatching`: a small set of left vertices is matched into the
   remaining graph.
 
@@ -132,39 +130,33 @@ theorem card_uniqueNeighbors_le_dropMatching (J : Finset (Fin m)) :
       exact huniq u' hu' h'.1
   finset_card
 
-/-- Hall's condition for a set `B` of left vertices of a graph with left degrees `4` in which
-small sets have `(5 / 2 + δ) |B|` neighbours: it has at least `|B|` neighbours in the remaining
-graph. -/
+/-- Hall's condition for a set `B` of left vertices of a graph in which small sets have
+`(5 / 2 + δ) |B|` neighbours: it has at least `|B|` neighbours in the remaining graph. -/
 private theorem card_le_card_neighbors_dropMatching {G : Fin n → Fin n → Bool}
-    {M : Fin n → Fin n} {s : ℕ} {δ : ℝ} (hleft : ∀ u, #{v | G u v = true} = 4)
+    {M : Fin n → Fin n} {s : ℕ} {δ : ℝ}
     (hexp : IsVertexExpander (fun u v => G u v = true) s (5 / 2 + δ)) (hδ : 0 ≤ δ)
     {B : Finset (Fin n)} (hBs : #B ≤ s) :
     #B ≤ #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
   classical
+  have hexpB := hexp B hBs
+  have h' := card_neighbors_le_dropMatching (G := G) (M := M) (v₀ := v₀) B
   rcases Nat.lt_or_ge #B 2 with h2 | h2
   · rcases Nat.lt_or_ge #B 1 with h1 | h1
     · omega
-    obtain ⟨u, rfl⟩ := card_eq_one.1 (show #B = 1 by omega)
-    have hsub : univ.filter (fun v => G u v = true) ⊆
-        neighbors (fun u v => dropMatching G M v₀ u v = true) {u} ∪ {M u} ∪ {v₀} := by
-      intro v hv
-      have := neighbors_subset_dropMatching (G := G) (M := M) (v₀ := v₀) {u}
-        (mem_neighbors.2 ⟨u, mem_singleton_self u, (mem_filter.1 hv).2⟩)
-      rwa [image_singleton] at this
-    have h4 := hleft u
-    rw [card_singleton]
-    finset_card
-  · have hexpB := hexp B hBs
-    have h' := card_neighbors_le_dropMatching (G := G) (M := M) (v₀ := v₀) B
-    have : (#B : ℝ) ≤ #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
+    rw [show #B = 1 by omega, Nat.cast_one, mul_one] at hexpB
+    have : (0 : ℝ) < #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
+      cast_linarith [h', h1, h2]
+    have := Nat.cast_pos.1 this
+    omega
+  · have : (#B : ℝ) ≤ #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
       cast_nlinarith [h', h2, mul_nonneg hδ (show (0 : ℝ) ≤ #B by positivity)]
     exact_mod_cast this
 
-/-- A set `J` of at most `s` left vertices of a graph with left degrees `4` in which sets of at
-most `s` vertices have `(5 / 2 + δ) |S|` neighbours, for `0 ≤ δ`, can be matched injectively into
-the graph without a matching and without the edges at `v₀`. -/
+/-- A set `J` of at most `s` left vertices of a graph in which sets of at most `s` vertices have
+`(5 / 2 + δ) |S|` neighbours, for `0 ≤ δ`, can be matched injectively into the graph without a
+matching and without the edges at `v₀`. -/
 theorem exists_injOn_dropMatching {G : Fin n → Fin n → Bool} {M : Fin n → Fin n} {s : ℕ}
-    {δ : ℝ} (hleft : ∀ u, #{v | G u v = true} = 4)
+    {δ : ℝ}
     (hexp : IsVertexExpander (fun u v => G u v = true) s (5 / 2 + δ)) (hδ : 0 ≤ δ)
     {J : Finset (Fin n)} (hJ : #J ≤ s) :
     ∃ f : Fin n → Fin n, (∀ u ∈ J, dropMatching G M v₀ u (f u) = true) ∧ Set.InjOn f J := by
@@ -177,7 +169,7 @@ theorem exists_injOn_dropMatching {G : Fin n → Fin n → Bool} {M : Fin n → 
         obtain ⟨a, -, rfl⟩ := mem_image.1 hu
         exact a.property
       rw [hA]
-      refine (card_le_card_neighbors_dropMatching (M := M) (v₀ := v₀) hleft hexp hδ
+      refine (card_le_card_neighbors_dropMatching (M := M) (v₀ := v₀) hexp hδ
         ((card_le_card hBJ).trans hJ)).trans (card_le_card fun v hv => ?_)
       obtain ⟨u, hu, huv⟩ := mem_neighbors.1 hv
       obtain ⟨a, ha, rfl⟩ := mem_image.1 hu

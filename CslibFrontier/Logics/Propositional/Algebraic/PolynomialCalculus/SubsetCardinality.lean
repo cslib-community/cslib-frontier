@@ -114,7 +114,7 @@ theorem not_refutableInDegree_subsetCardinality
     have hU := hexp.le_card_uniqueNeighbors hG.isLeftBounded hJs
     have h' := card_uniqueNeighbors_le_dropMatching (G := G) (M := M) (v₀ := v₀) J
     cast_linarith [h']
-  · exact exists_injOn_dropMatching hleft hexp hδ.le (by exact_mod_cast hJ)
+  · exact exists_injOn_dropMatching hexp hδ.le (by exact_mod_cast hJ)
 
 /-- **Theorem 5.7 of [MiksaNordstrom2024], degree, in the encoding of the source**, where `1` is
 read as false (equation `(2.2)`). -/

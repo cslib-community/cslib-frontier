@@ -26,18 +26,19 @@ edges at `v₀` to false (`Cslib.Logic.PL.PC.restSubst`), turns the subset cardi
 matching and the edges at `v₀` (`Cslib.Bipartite.dropMatching`):
 
 * a clause of a left vertex becomes `0` if it contains an edge that is set to true, and otherwise
-  the pigeon clause of the three remaining holes of that vertex
-  (`Cslib.Logic.PL.PC.aeval_restSubst_leftClause_mem_derivable`);
-* a clause of a right vertex `v ≠ v₀` becomes `0`, a hole clause of `v` or a weakening of one
-  (`Cslib.Logic.PL.PC.aeval_restSubst_rightClause_mem_derivable`), and a clause of `v₀` becomes
-  `0` (`Cslib.Logic.PL.PC.exists_restSubst_eq_zero`);
-* the Boolean axioms map to Boolean axioms or to `0`
-  (`Cslib.Logic.PL.PC.aeval_restSubst_boolAxiom_mem_derivable`).
+  the pigeon clause of the three remaining holes of that vertex;
+* a clause of a right vertex `v ≠ v₀` becomes `0`, a hole clause of `v` or a weakening of one, and a
+  clause of `v₀` becomes `0`;
+* the Boolean axioms map to Boolean axioms or to `0`.
 
 So a polynomial calculus refutation of `SC(G')` of degree `d ≥ 3` gives one of `PHP(H)` of the same
-degree (`Cslib.Logic.PL.PC.refutableInDegree_dropMatching`). The substituted polynomials have
-degree at most one, so the substitution does not raise the degree
-(`Cslib.Logic.PL.PC.RefutableInDegree.aeval_of_totalDegree_le_one`).
+degree. The substituted polynomials have degree at most one, so the substitution does not raise the
+degree (`Cslib.Logic.PL.PC.RefutableInDegree.aeval_of_totalDegree_le_one`).
+
+## Main results
+
+* `Cslib.Logic.PL.PC.refutableInDegree_dropMatching`: a refutation of `SC(G')` of degree `d ≥ 3`
+  restricts to a refutation of `PHP(H)` of degree `d`.
 
 ## References
 
@@ -108,6 +109,24 @@ private theorem totalDegree_restSubst_le
   rw [restSubst]
   split_ifs <;> simp [totalDegree_X]
 
+/-- The edges of the remaining graph stay variables. -/
+private theorem restSubst_of_dropMatching {u v : Fin n} (h' : addEdge G u₀ v₀ u v = true)
+    (h : dropMatching G M v₀ u v = true) :
+    restSubst 𝕜 G M u₀ v₀ ⟨(u, v), h'⟩ = X ⟨(u, v), h⟩ := by
+  rw [restSubst, dite_eq_left h]
+
+/-- The matching edges and the new edge are set to true. -/
+private theorem restSubst_eq_one {u v : Fin n} (h' : addEdge G u₀ v₀ u v = true)
+    (h : ¬ dropMatching G M v₀ u v = true) (hc : v = M u ∨ (u, v) = (u₀, v₀)) :
+    restSubst 𝕜 G M u₀ v₀ ⟨(u, v), h'⟩ = 1 := by
+  rw [restSubst, dite_eq_right h, ite_eq_left hc]
+
+/-- The other edges that leave the graph are set to false. -/
+private theorem restSubst_eq_zero {u v : Fin n} (h' : addEdge G u₀ v₀ u v = true)
+    (h : ¬ dropMatching G M v₀ u v = true) (hc : ¬ (v = M u ∨ (u, v) = (u₀, v₀))) :
+    restSubst 𝕜 G M u₀ v₀ ⟨(u, v), h'⟩ = 0 := by
+  rw [restSubst, dite_eq_right h, ite_eq_right hc]
+
 /-- A Boolean axiom of `SC(G')` becomes the Boolean axiom of the remaining variable or `0`. -/
 private theorem aeval_restSubst_boolAxiom_mem_derivable {d : ℕ} (hd : 2 ≤ d)
     (e : {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true}) :
@@ -165,8 +184,7 @@ private theorem aeval_restSubst_leftClause_mem_derivable
     have hFv : F v = 0 := by
       rw [hF]
       simp only [hSmem v hv, ↓reduceDIte]
-      rw [restSubst, dite_eq_right hHv,
-        ite_eq_left (hv'.imp_right fun h => by simp [h.1, h.2]), sub_self]
+      rw [restSubst_eq_one _ hHv (hv'.imp_right fun h => by simp [h.1, h.2]), sub_self]
     rw [List.prod_eq_zero (List.mem_map.2 ⟨v, hv, hFv⟩)]
     exact zero_mem _
   · simp only [not_exists, not_and, not_or] at hex
@@ -188,17 +206,19 @@ private theorem aeval_restSubst_leftClause_mem_derivable
       obtain ⟨hvM, hvG⟩ := mem_erase.1 hv
       rw [mem_filter] at hvG
       have hG' : addEdge G u₀ v₀ u v = true := addEdge_eq_true.2 (.inl hvG.2)
-      simp only [hF, hP, hG', ↓reduceDIte, restSubst]
+      simp only [hF, hP, hG', ↓reduceDIte]
       by_cases hHv : H u v = true
-      · rw [dite_eq_left hHv, dite_eq_left hHv]
-      · rw [dite_eq_right hHv, dite_eq_right hHv, ite_eq_right, sub_zero]
+      · rw [dite_eq_left hHv, restSubst_of_dropMatching hG' hHv]
+      · rw [dite_eq_right hHv, restSubst_eq_zero hG' hHv, sub_zero]
         rintro (h | h)
         · exact hvM h
         · simp only [Prod.mk.injEq] at h
           rw [h.1, h.2, h₀] at hvG
           exact Bool.false_ne_true hvG.2
-    have hprod : (S.map F).prod = ∏ v, P v := by
-      rw [← List.prod_toFinset F hSnodup, hSN, prod_congr rfl hFP]
+    have hprod : (S.map F).prod = ∏ v ∈ N, P v := by
+      rw [← List.prod_toFinset F hSnodup, hSN]
+      exact prod_congr rfl hFP
+    have hNP : ∏ v ∈ N, P v = ∏ v, P v := by
       refine prod_subset (subset_univ _) fun v _ hv => ?_
       refine dite_eq_right fun hHv => hv ?_
       rw [hHdef, dropMatching_eq_true] at hHv
@@ -209,17 +229,15 @@ private theorem aeval_restSubst_leftClause_mem_derivable
       rw [aeval_X_left_apply, List.map_map] at this
       rw [graphPigeonClause, this, Fin.prod_univ_def]
       rfl
-    rw [hprod]
+    rw [hprod, hNP]
     refine mem_derivable_of_mem (List.mem_append_left _ (List.mem_map.2
       ⟨_, mem_graphPigeonhole.2 (.inl ⟨u, rfl⟩), hclause⟩)) ?_
-    rw [← hprod, ← List.prod_toFinset F hSnodup, hSN]
-    refine (totalDegree_finsetProd _ _).trans ((sum_le_card_nsmul N _ 1 fun v hv => ?_).trans
+    rw [← hNP]
+    refine (totalDegree_finsetProd _ _).trans ((sum_le_card_nsmul N _ 1 fun v _ => ?_).trans
       (by rw [hNcard]; simpa using hd))
-    rw [hFP v hv, hP]
+    rw [hP]
     dsimp only
-    split_ifs
-    · exact (totalDegree_sub _ _).trans (by simp [totalDegree_X])
-    · simp
+    split_ifs <;> total_degree
 
 /-- At `v₀` only the new edge and the edge of the matching stay true, so among three left
 vertices adjacent to `v₀` in `G'` one has its edge to `v₀` mapped to `0`. -/
@@ -233,11 +251,7 @@ private theorem exists_restSubst_eq_zero (hMinj : Function.Injective M) {T : Fin
     exact (card_insert_le _ _).trans_lt (by omega)
   obtain ⟨u, hu, hu'⟩ := exists_mem_notMem_of_card_lt_card hsmall
   rw [mem_insert, mem_filter, not_or] at hu'
-  have hHu : ¬ dropMatching G M v₀ u v₀ = true := by
-    rw [dropMatching_eq_true]
-    exact fun h => h.2.2 rfl
-  refine ⟨u, hu, hTmem u hu, ?_⟩
-  rw [restSubst, dite_eq_right hHu, ite_eq_right]
+  refine ⟨u, hu, hTmem u hu, restSubst_eq_zero _ (fun h => (dropMatching_eq_true.1 h).2.2 rfl) ?_⟩
   rintro (h | h)
   · exact hu'.2 ⟨mem_univ _, h.symm⟩
   · exact hu'.1 (congrArg Prod.fst h)
@@ -278,42 +292,28 @@ private theorem aeval_restSubst_rightClause_mem_derivable
       exact hz
     rw [List.prod_eq_zero (List.mem_map.2 ⟨u, List.mem_toFinset.1 hu, hFu⟩)]
     exact zero_mem _
-  set Q : Fin n → MvPolynomial {e : Fin n × Fin n // H e.1 e.2 = true} 𝕜 := fun u =>
-    if h : H u v = true then X ⟨(u, v), h⟩ else 1 with hQ
   have hGu : ∀ u ∈ T, G u v = true := fun u hu =>
     (addEdge_eq_true.1 (hTmem u hu)).resolve_right fun h => hv h.2
-  have hFQ : ∀ u ∈ T.toFinset, F u = Q u := by
-    intro u hu
-    have huT := List.mem_toFinset.1 hu
-    simp only [hF, hQ, hTmem u huT, ↓reduceDIte, restSubst]
-    by_cases hHu : H u v = true
-    · rw [dite_eq_left hHu, dite_eq_left hHu]
-    · rw [dite_eq_right hHu, dite_eq_right hHu, ite_eq_left]
-      refine .inl (by_contra fun h => hHu ?_)
-      rw [hHdef, dropMatching_eq_true]
-      exact ⟨hGu u huT, h, hv⟩
-  rw [← List.prod_toFinset F hTnodup, prod_congr rfl hFQ]
+  rw [← List.prod_toFinset F hTnodup]
   set T' := T.toFinset.filter fun u => M u ≠ v with hT'
-  have hprod : ∏ u ∈ T.toFinset, Q u = ∏ u ∈ T', Q u := by
-    refine (prod_subset (filter_subset _ _) fun u hu huT' => ?_).symm
-    refine dite_eq_right fun hHu => huT' (mem_filter.2 ⟨hu, ?_⟩)
-    rw [hHdef, dropMatching_eq_true] at hHu
-    exact hHu.2.1.symm
   have hmemH : ∀ u ∈ T', H u v = true := fun u hu => by
     obtain ⟨huT, huM⟩ := mem_filter.1 hu
     rw [hHdef, dropMatching_eq_true]
     exact ⟨hGu u (List.mem_toFinset.1 huT), huM.symm, hv⟩
+  have hprod : ∏ u ∈ T.toFinset, F u = ∏ u ∈ T', F u := by
+    refine (prod_subset (filter_subset _ _) fun u hu huT' => ?_).symm
+    have hMu : M u = v := not_not.1 fun h => huT' (mem_filter.2 ⟨hu, h⟩)
+    simp only [hF, hTmem u (List.mem_toFinset.1 hu), ↓reduceDIte]
+    exact restSubst_eq_one _ (fun h => (dropMatching_eq_true.1 h).2.1 hMu.symm) (.inl hMu.symm)
   have hT'card : 1 < #T' := by
     have h1 : #(T.toFinset.filter fun u => M u = v) ≤ 1 :=
       card_le_one.2 fun a ha b hb => hMinj ((mem_filter.1 ha).2.trans (mem_filter.1 hb).2.symm)
     have h2 := card_filter_add_card_filter_not (s := T.toFinset) (fun u => M u = v)
     simp only [hT', ne_eq]
     omega
-  obtain ⟨a, b, ha, hb, hab⟩ : ∃ a b, a ∈ T' ∧ b ∈ T' ∧ a < b := by
-    obtain ⟨a, ha, b, hb, hab⟩ := one_lt_card.1 hT'card
-    rcases lt_or_gt_of_ne hab with h | h
-    · exact ⟨a, b, ha, hb, h⟩
-    · exact ⟨b, a, hb, ha, h⟩
+  obtain ⟨a, b, ha, hb, hab⟩ : ∃ a b, a ∈ T' ∧ b ∈ T' ∧ a < b :=
+    ⟨_, _, T'.min'_mem (card_pos.1 (by omega)), T'.max'_mem (card_pos.1 (by omega)),
+      T'.min'_lt_max'_of_card hT'card⟩
   have hbmem : b ∈ T'.erase a := mem_erase.2 ⟨hab.ne', hb⟩
   set R := (T'.erase a).erase b with hR
   have hRcard : #R ≤ 1 := by
@@ -321,20 +321,26 @@ private theorem aeval_restSubst_rightClause_mem_derivable
     rw [hR]
     finset_card
   set c := graphHoleClause H a b v (hmemH a ha) (hmemH b hb) with hc'
-  have hQab : Q a * Q b = c.toBoolPoly 𝕜 := by
-    simp [hQ, hc', graphHoleClause, hmemH a ha, hmemH b hb, Literal.truthPoly]
-  have hQdeg : ∀ u, (Q u).totalDegree ≤ 1 := fun u => by
-    rw [hQ]
+  have hFX : ∀ u (hu : u ∈ T'), F u = X ⟨(u, v), hmemH u hu⟩ := fun u hu => by
+    simp only [hF, hTmem u (List.mem_toFinset.1 (mem_filter.1 hu).1), ↓reduceDIte]
+    exact restSubst_of_dropMatching _ _
+  have hFab : F a * F b = c.toBoolPoly 𝕜 := by
+    rw [hFX a ha, hFX b hb]
+    simp [hc', graphHoleClause, Literal.truthPoly]
+  have hFdeg : ∀ u, (F u).totalDegree ≤ 1 := fun u => by
+    rw [hF]
     dsimp only
-    split_ifs <;> simp [totalDegree_X]
+    split_ifs
+    · exact totalDegree_restSubst_le _
+    · simp
   have hcdeg : (c.toBoolPoly 𝕜).totalDegree ≤ 2 := Clause.totalDegree_toBoolPoly_le c
-  rw [hprod, ← mul_prod_erase T' Q ha, ← mul_prod_erase (T'.erase a) Q hbmem, ← hR, ← mul_assoc,
-    hQab, mul_comm]
+  rw [hprod, ← mul_prod_erase T' F ha, ← mul_prod_erase (T'.erase a) F hbmem, ← hR, ← mul_assoc,
+    hFab, mul_comm]
   refine mul_mem_derivable (mem_derivable_of_mem (List.mem_append_left _ (List.mem_map.2
     ⟨_, mem_graphPigeonhole.2 (.inr ⟨a, b, v, _, _, hab, rfl⟩), rfl⟩)) (hcdeg.trans (by omega)))
     ?_
-  have hRdeg : (∏ u ∈ R, Q u).totalDegree ≤ 1 :=
-    (totalDegree_finsetProd _ _).trans ((sum_le_card_nsmul R _ 1 fun u _ => hQdeg u).trans
+  have hRdeg : (∏ u ∈ R, F u).totalDegree ≤ 1 :=
+    (totalDegree_finsetProd _ _).trans ((sum_le_card_nsmul R _ 1 fun u _ => hFdeg u).trans
       (by simpa using hRcard))
   omega
 
