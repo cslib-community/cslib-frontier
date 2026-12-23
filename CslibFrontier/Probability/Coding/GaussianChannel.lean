@@ -305,7 +305,9 @@ private theorem klDiv_jointLaw_le (hv : v ≠ 0) : ∀ {n : ℕ} {w : Fin n → 
     klDiv (jointLaw π v X n) (π.prod (Measure.pi fun i : Fin n => gaussianReal 0 (w i))) ≤
       ∑ i : Fin n, ENNReal.ofReal (base v (w i)) + ∫⁻ p, ∑ i : Fin n,
         ‖X i p.1 fun j => p.2 (Fin.castLE i.isLt.le j)‖ₑ ^ 2 / (2 * w i) ∂jointLaw π v X n
-  | 0, w, _, _ => by rw [jointLaw_zero fun i => gaussianReal 0 (w i), klDiv_self]; exact zero_le
+  | 0, w, _, _ => by
+    rw [jointLaw_zero fun i => gaussianReal 0 (w i), klDiv_self]
+    exact zero_le
   | n + 1, w, hw, hX => by
     have hXn := hX n n.lt_succ_self
     have hm (i : Fin (n + 1)) : Measurable fun p : α × (Fin (n + 1) → ℝ) =>
