@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryPip
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryInput
 import CslibFrontier.Foundations.Data.Nat.Clog
+import CslibFrontier.Foundations.FieldTheory.Finite.BasisCard
 
 /-!
 # A common polynomial budget for the diagonal Cartier entry
@@ -102,7 +103,6 @@ three more steps for the caller's call into the entry procedure. -/
     Nat.clog 2 p ≤ columnPrimeBits M →
     a ≤ columnGridWidth M →
     p ^ u ≤ 2 ^ V_col →
-    W_e ≤ K_col + V_col + Nat.clog 2 (S + 1) →
     (Circuit.encCode (ArithOp.encoding Turing.MultiTapeTM.encNat) circuit).length ≤
       graphTorusCodeBound F_e p u S n s h b_e →
     DiagonalEntryRoom T_entry sd se U_c W_e I_e M_e limit B_e axes V_e seed circuit
@@ -111,16 +111,6 @@ private theorem clog_two_le_add_of_le_mul_pow {x c k : ℕ} (hx : x ≤ c * 2 ^ 
     Nat.clog 2 x ≤ c + k :=
   (Nat.clog_mono_right 2 hx).trans <| (Nat.clog_mul_le 2 c _).trans <|
     Nat.add_le_add (Nat.clog_le_self 2 c) (Nat.clog_pow 2 k Nat.one_lt_two).le
-
-/-- A basis of `E` over `ZMod p` gives `Nat.card E = p ^ b`, and `2 ≤ p`, so the basis has at
-most `Nat.clog 2 (Nat.card E)` vectors. -/
-private theorem le_clog_card_of_basis {p b : ℕ} [Fact p.Prime] {E : Type*} [AddCommGroup E]
-    [Module (ZMod p) E] (V : Module.Basis (Fin b) (ZMod p) E) : b ≤ Nat.clog 2 (Nat.card E) := by
-  have hcard : Nat.card E = p ^ b := by
-    rw [Nat.card_congr V.equivFun.toEquiv, Nat.card_fun, Nat.card_zmod, Nat.card_fin]
-  refine (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp <|
-    (Nat.pow_le_pow_left (Fact.out : p.Prime).two_le b).trans ?_
-  exact hcard.symm.le.trans (Nat.le_pow_clog Nat.one_lt_two _)
 
 /-! The budget polynomials at `M = s + n + wc`, one for each width the entry depends on. -/
 
@@ -132,7 +122,8 @@ private def valueBound (M : ℕ) : ℕ :=
   (1 + columnGridWidth M) + (columnParameterBudget M + 1) * (2 * M + 1) +
     ((columnParameterBudget M + 2) * (4 * (degreeBound M + 3)) + degreeBound M + 1 + M)
 
-private def basisBound (M : ℕ) : ℕ := (1 + columnGridWidth M) + valueBound M + (degreeBound M + 1)
+private def basisBound (M : ℕ) : ℕ :=
+  columnPrimeBits M * columnGridWidth M + (degreeBound M + 1 + valueBound M)
 
 private def codeBound (M : ℕ) : ℕ :=
   torusCodeLayout M M (columnParameterBudget M) (basisBound M) (basisBound M)
@@ -148,8 +139,8 @@ private def guessBound (M : ℕ) : ℕ :=
   publicTorusEntryBound (columnParameterBudget M + 1) (columnGridWidth M) (columnGridWidth M)
     (columnPrimeBits M) (basisBound M) (basisBound M) (boxBound M) (indexBound M) M (codeBound M)
 
-/-- The address widths, the exponent bound and the basis widths at a seed are bounded by
-the budget polynomials. -/
+/-- The address widths, the exponent bound and the exponent width at a seed are bounded by the
+budget polynomials. -/
 private theorem cartier_widths_le {M n s wc R h S p : ℕ} (hnM : n ≤ M) (hsM : s ≤ M)
     (hwcM : wc ≤ M) (hh : h ≤ columnParameterBudget M) (hL : R * (2 * n - 1) < 2 ^ wc)
     (hS : S ≤ h * (2 * n)) (hp : Nat.clog 2 p ≤ columnPrimeBits M) :
@@ -158,35 +149,27 @@ private theorem cartier_widths_le {M n s wc R h S p : ℕ} (hnM : n ≤ M) (hsM 
     let K := Nat.clog 2 p + Nat.clog 2 (max (graphDisplacementFieldBudget (n * 2) s n) 1)
     let V := K + (h + 1) * Nat.clog 2 (2 * n + 1) + Nat.clog 2 (max 1 ((h + 2) * H + S))
     S ≤ degreeBound M ∧ Nat.clog 2 (2 * H + 1) ≤ indexBound M ∧
-      Nat.clog 2 (colL + 1) ≤ M ∧ V ≤ valueBound M ∧
-      K + V + Nat.clog 2 (S + 1) ≤ basisBound M := by
+      Nat.clog 2 (colL + 1) ≤ M ∧ V ≤ valueBound M := by
   intro colL H K V
   have hS_le : S ≤ degreeBound M := hS.trans (Nat.mul_le_mul hh (Nat.mul_le_mul_left _ hnM))
   have hS_pow := hS_le.trans (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos wc))
   have hH_le : H + 1 ≤ 4 * (degreeBound M + 3) * 2 ^ wc := by
     rw [Nat.mul_assoc, Nat.add_mul]
     omega
-  have hI_le : Nat.clog 2 (2 * H + 1) ≤ indexBound M :=
-    (clog_two_le_add_of_le_mul_pow (by rw [Nat.mul_assoc] at hH_le ⊢; omega :
-      2 * H + 1 ≤ 8 * (degreeBound M + 3) * 2 ^ wc)).trans (Nat.add_le_add_left hwcM _)
   have hK_le : K ≤ 1 + columnGridWidth M := by
     have := clog_graphDisplacementFieldBudget_le (n * 2) s n
     have := signedColumn_gridBits_le hnM hsM
     omega
+  have := Nat.mul_le_mul (Nat.add_le_add_right hh 2) hH_le
   have hArgV : max 1 ((h + 2) * H + S) ≤
-      ((columnParameterBudget M + 2) * (4 * (degreeBound M + 3)) + degreeBound M + 1) *
-        2 ^ wc :=
-    max_le (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)) <|
-      (Nat.add_le_add (Nat.mul_le_mul (Nat.add_le_add_right hh 2) (Nat.le_of_succ_le hH_le))
-        hS_pow).trans <|
-        Nat.mul_assoc .. ▸ Nat.add_mul .. ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)
-  have hV_le : V ≤ valueBound M := Nat.add_le_add (Nat.add_le_add hK_le
-    (Nat.mul_le_mul (Nat.succ_le_succ hh)
-      ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ (Nat.mul_le_mul_left 2 hnM)))))
-    ((clog_two_le_add_of_le_mul_pow hArgV).trans (Nat.add_le_add_left hwcM _))
-  exact ⟨hS_le, hI_le, (Nat.clog_le_of_le_pow hL).trans hwcM, hV_le,
-    Nat.add_le_add (Nat.add_le_add hK_le hV_le)
-      ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ hS_le))⟩
+      ((columnParameterBudget M + 2) * (4 * (degreeBound M + 3)) + degreeBound M + 1) * 2 ^ wc :=
+    max_le (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)) (by linarith [Nat.two_pow_pos wc])
+  refine ⟨hS_le, (clog_two_le_add_of_le_mul_pow (by rw [Nat.mul_assoc] at hH_le ⊢; omega :
+      2 * H + 1 ≤ 8 * (degreeBound M + 3) * 2 ^ wc)).trans (Nat.add_le_add_left hwcM _),
+    (Nat.clog_le_of_le_pow hL).trans hwcM, Nat.add_le_add (Nat.add_le_add hK_le
+      (Nat.mul_le_mul (Nat.succ_le_succ hh)
+        ((Nat.clog_le_self 2 _).trans (Nat.succ_le_succ (Nat.mul_le_mul_left 2 hnM)))))
+      ((clog_two_le_add_of_le_mul_pow hArgV).trans (Nat.add_le_add_left hwcM _))⟩
 
 /-- The encoded torus circuit is bounded by the code budget polynomial. -/
 private theorem graphTorusCodeBound_le {F : Type*} [Field F] {p : ℕ} [Fact p.Prime] [CharP F p]
@@ -199,8 +182,7 @@ private theorem graphTorusCodeBound_le {F : Type*} [Field F] {p : ℕ} [Fact p.P
       (binaryPowerCircuit (1 : EvaluationField F p ((p ^ u - 1) * S)) (p ^ u - 1)).size ≤
         2 * valueBound M + 2 := by
     rcases eq_or_ne (p ^ u - 1) 0 with h0 | h0
-    · rw [h0, size_binaryPowerCircuit]
-      simp
+    · simp [h0]
     exact (size_binaryPowerCircuit_le _ (Nat.pos_of_ne_zero h0)).trans <|
       (Nat.mul_le_mul_left 2 ((Nat.log2_lt h0).mpr ((Nat.sub_lt
         (pow_pos (Fact.out : p.Prime).pos u) (by decide)).trans_le hpow)).le).trans
@@ -215,21 +197,15 @@ private theorem box_le {M p u S N H colL : ℕ} (hpow : p ^ u ≤ 2 ^ valueBound
     (hS : S ≤ degreeBound M) (hN : N ≤ 2 ^ basisBound M)
     (hI : Nat.clog 2 (2 * H + 1) ≤ indexBound M) (hL : Nat.clog 2 (colL + 1) ≤ M) :
     13 * (Nat.clog 2 (p ^ u + (p ^ u - 1) * S + N + 2 * H + colL) + 1) + 6 ≤ boxBound M := by
-  let E := basisBound M + indexBound M
-  have hV : valueBound M ≤ E := by simp only [E, basisBound]; omega
-  have hM : M ≤ E := by simp only [E, indexBound]; omega
-  have lePow {x y : ℕ} (h : x ≤ 2 ^ y) (hy : y ≤ E) : x ≤ 2 ^ E :=
-    h.trans (Nat.pow_le_pow_right (by decide) hy)
-  have h1 : p ^ u ≤ 2 ^ E := lePow hpow hV
-  have h2 : (p ^ u - 1) * S ≤ degreeBound M * 2 ^ E :=
-    Nat.mul_comm S _ ▸ Nat.mul_le_mul hS ((Nat.sub_le _ _).trans h1)
-  have h3 : N ≤ 2 ^ E := lePow hN (Nat.le_add_right ..)
-  have h4 := lePow ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hI) (Nat.le_add_left ..)
-  have h5 := lePow ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hL) hM
-  have hArg : p ^ u + (p ^ u - 1) * S + N + 2 * H + colL ≤ (degreeBound M + 4) * 2 ^ E := by
-    linarith
-  exact Nat.add_le_add_right
-    (Nat.mul_le_mul_left _ (Nat.succ_le_succ (clog_two_le_add_of_le_mul_pow hArg))) _
+  have lePow {x y : ℕ} (h : x ≤ 2 ^ y) (hy : y ≤ basisBound M + indexBound M) :
+      x ≤ 2 ^ (basisBound M + indexBound M) := h.trans (Nat.pow_le_pow_right (by decide) hy)
+  have h1 := lePow hpow (by simp only [basisBound]; omega)
+  have := Nat.mul_le_mul ((Nat.sub_le _ 1).trans h1) hS
+  have := lePow hN (Nat.le_add_right ..)
+  have := lePow ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hI) (Nat.le_add_left ..)
+  have := lePow ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hL) (by simp only [indexBound]; omega)
+  exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.succ_le_succ
+    (clog_two_le_add_of_le_mul_pow (by linarith)))) _
 
 /-- Single `PolynomiallyBounded` budget covering every Cartier frame length, scratch
 reservation and clock cost at `M = s + n + wc`. -/
@@ -251,7 +227,7 @@ theorem exists_cartier_poly_budget
       codeBound, torusCodeLayout, id_eq, basisBound, valueBound, indexBound, degreeBound]
     fun_prop
   intro n s wc limit hlimit p _ R h a u S b_e F_e _ _ _ _ B_e axes V_e seed circuit
-    M D colL H I_e M_e W_e K_col V_col hL hS hp ha hu hW hCode
+    M D colL H I_e M_e W_e K_col V_col hL hS hp ha hu hCode
     bitBase bitLen addr axis fixed nGuess res entryT
   replace hlimit : indexBound M + M + columnGridWidth M + 18 * bitBound M +
     15 * guessBound M + cost M + 34 ≤ limit := hlimit
@@ -262,22 +238,23 @@ theorem exists_cartier_poly_budget
     have hcard := Fintype.card_congr axes
     rw [Fintype.card_option, Fintype.card_fin, Nat.add_right_cancel_iff] at hcard
     exact hcard ▸ card_signedColumnParam_le hnM hsM
-  obtain ⟨hS_le, hIe_le, hMe_le, hV_le, hwidth⟩ :=
-    cartier_widths_le hnM hsM (Nat.le_add_left ..) hh hL hS hp
-  replace hIe_le : I_e ≤ indexBound M := hIe_le
-  replace hMe_le : M_e ≤ M := hMe_le
+  obtain ⟨hS_le, hIe_le, hMe_le, hV_le⟩ : S ≤ degreeBound M ∧ I_e ≤ indexBound M ∧ M_e ≤ M ∧
+      V_col ≤ valueBound M := cartier_widths_le hnM hsM (Nat.le_add_left ..) hh hL hS hp
   have hpow : p ^ u ≤ 2 ^ valueBound M := hu.trans (Nat.pow_le_pow_right (by decide) hV_le)
-  have hWe_le := hW.trans hwidth
-  have hb_le : b_e ≤ basisBound M := (le_clog_card_of_basis V_e).trans hWe_le
+  -- `F_e` has `p ^ a` elements and the evaluation field `(p ^ u - 1) * S + 1` times as many.
+  have hWe_le : W_e ≤ basisBound M := by
+    have := Nat.mul_le_mul ((Nat.sub_le _ 1).trans hpow) hS_le
+    refine (Nat.clog_mono_right 2 (evaluationField_card_bounds F_e p _).2).trans <|
+      (Nat.clog_mul_le 2 _ _).trans <| Nat.add_le_add ?_ (clog_two_le_add_of_le_mul_pow
+        (by linarith [Nat.one_le_two_pow (n := valueBound M)]))
+    rw [ForMathlib.Module.Basis.natCard_eq_pow B_e, Nat.clog_le_iff_le_pow Nat.one_lt_two, pow_mul]
+    exact (Nat.pow_le_pow_left ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hp) a).trans
+      (Nat.pow_le_pow_right (Nat.two_pow_pos _) ha)
+  have hb_le := (ForMathlib.Module.Basis.le_clog_two_natCard V_e).trans hWe_le
   have hClogA : Nat.clog 2 a ≤ columnGridWidth M := (Nat.clog_le_self 2 _).trans ha
   have hBit_le : bitLen ≤ bitBound M := by
     dsimp only [bitLen, bitBound, TorusEntryInput.span]
     gcongr
-  have hBox := box_le (H := H) (colL := colL)
-    (N := Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) hpow hS_le
-    (by rw [Nat.card_units]
-        exact (Nat.sub_le _ _).trans ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hWe_le))
-    hIe_le hMe_le
   have hCode_le := hCode.trans (graphTorusCodeBound_le hnM hsM hh hp hpow hb_le hWe_le)
   have hNG_le : nGuess ≤ guessBound M := by
     dsimp only [nGuess]
@@ -287,12 +264,14 @@ theorem exists_cartier_poly_budget
       seed seed (fun _ => 0) (fun _ _ _ => false) circuit (fun _ => false) (fun l =>
         (length_entryCoordinateOfIndices_le (p ^ u) S
           (Nat.card (EvaluationField F_e p ((p ^ u - 1) * S))ˣ) H colL seed seed
-          (fun _ => 0) l (Nat.zero_le _)).trans hBox)).trans ?_
+          (fun _ => 0) l (Nat.zero_le _)).trans (box_le hpow hS_le (by
+            rw [Nat.card_units]
+            exact (Nat.sub_le _ _).trans ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp hWe_le))
+            hIe_le hMe_le))).trans ?_
     dsimp only [guessBound, publicTorusEntryBound]
     gcongr
-  have hClock : max (T_entry nGuess) res ≤ cost M :=
+  have : max (T_entry nGuess) res ≤ cost M :=
     (hcd nGuess).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hNG_le) d))
-  obtain ⟨hTime, hRes⟩ := max_le_iff.mp hClock
   dsimp only [entryT, cartierEntryClock]
   omega
 
