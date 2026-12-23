@@ -3314,7 +3314,8 @@ register_result "gmw-zero-knowledge" where
   ]
   scope := "From any nonuniformly one-way function, every language L in NP and every \
     NPRelation R admits a sequentially amplified ZKProof system (adapted masked-3SAT \
-    protocol) with soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
+    protocol) with a polynomially balanced witness relation (ZKProof.polyBalanced_isWitness), \
+    soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
     knowledge in family-indexed, unbounded-auxiliary-input, and Goldreich instance-indexed \
     forms; the relation version preserves R's native witnesses via a Levin reduction. \
     Theorem 4.4.10 assumes a commitment scheme with nonuniform secrecy, which the remark after \
@@ -13685,8 +13686,8 @@ register_result "btree-rank-comparison-lower-bound" where
     general (BTree α β × α) inputs (IsRank.lowerBound_infinite), and over well-formed B-trees \
     WFInput α β t of minimum degree t ≥ 2 (IsRank.lowerBound_wfInput_infinite). Bounds \
     comparison queries in FreeM (LEQuery α) rather than machine instructions. The companion \
-    lookup bound is in the LookupLowerBound module, proved for trees with distinct values \
-    (IsLookup.lowerBound_wfInput_infinite assumes an infinite value type)."
+    lookup bound, ⌈log₂(2n + 1)⌉ for every value type, is in the LookupLowerBound module \
+    (IsLookup.lowerBound_wfInput_infinite)."
 
 register_result "nexp-bounded-acceptance-complete" where
   title := "Bounded nondeterministic acceptance is NEXP-complete, and its EXP membership \
