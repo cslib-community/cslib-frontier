@@ -52,13 +52,7 @@ register_result "ggm-ddh-lower-bound" where
     `GenericGroup.advantage_distGame_le` and bivariate degree-2 Schwartz–Zippel. Query-bounded \
     information-theoretic model (no runtime bound); non-vacuity and concrete `T`-query bounds are \
     checked in `CslibFrontierTests/Crypto/GenericGroup.lean`."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against Boneh–Shoup v0.6 (BonehShoup_0_6.pdf, 1,130 pp., SHA-256 67bc4507: \
-    Section 16.3 printed pp. 692–695 / PDF pp. 708–711 and Section 16.7 Exercise 16.5 printed \
-    p. 708 / PDF p. 724). Opened GGM.lean, GenericGroup/Basic.lean, ggmDdhRealGame, \
-    ggmDdhRandGame, and advantage_ggmDdh_le_choose; confirmed Chapter 16 has no numbered DDH \
-    theorem or exercise, so keeping `original := true, sources := []` is faithful."
+  review := .recorded
 
 register_result "ggm-to-agm-compiler-bridge" where
   title := "Online GGM-to-AGM linear representation compiler bridge"
@@ -162,10 +156,11 @@ register_result "airom-bit-fixing-presampling-engine" where
   original := false
   sources := [
     { paper := CorettiDodisGuoSteinberger2018,
-      theorem := "Lemma 1, Claims 2–3, and Theorems 5–6",
-      locator := "Sections 2.1–2.2 and Appendix A (Definition 1, Lemma 1, Claims 2–3, \
-        Theorems 5–6, Claims 25–26), printed pp. 10–16 and 40–41 / PDF pp. 11–17 and 41–42 \
-        (author full version)" }
+      theorem := "Claims 2-3 and Theorems 5-6 (single-stage non-interactive challenge-response \
+        specialization)",
+      locator := "Sections 2.1-2.2 and Appendix A (Definition 1, Claims 2-3, Theorems 5-6, \
+        Claims 25-26), printed pp. 10-16 and 40-41 / PDF pp. 11-17 and 41-42 (author full \
+        version)" }
   ]
   theorems := [
     dense_to_bitFixing_search,
@@ -179,6 +174,9 @@ register_result "airom-bit-fixing-presampling-engine" where
     airom_to_bfrom_distinguish_of_le,
     airom_to_bfrom_distinguish
   ]
+  corollaries := [
+    negligible_airom_distinguish
+  ]
   scope := "Information-theoretic query-bounded formalization of the bit-fixing presampling \
     technique of Coretti–Dodis–Guo–Steinberger (2018) (sharpening Unruh 2007, whose primary PDF \
     was not locally inspected due to paywall/anti-bot gating). Proves that `(P, δ)`-dense oracle \
@@ -191,21 +189,33 @@ register_result "airom-bit-fixing-presampling-engine" where
     (`exists_dense_decomposition_of_{mass_le,minEntropy}`, matching Claim 2 and Appendix A \
     Claims 25–26), and lifts `(P, T)`-`BF-ROM` search and distinguishing bounds to \
     `(S, T)`-`AI-ROM` adversaries (`airom_to_bfrom_{search,search_two,distinguish}`, matching \
-    Lemma 1 and Theorems 5–6). Deviations from CDGS18: information-theoretic `(S, T)`-attackers \
-    without the extra time/space parameter `p` of Section 5; deterministic offline preprocessing \
-    `preprocess : (D → R) → BitString S` (WLOG for maximizing info-theoretic success or \
-    distinguishing advantage); uniform per-fiber `δ = (S + slack) / P` with `slack = log₂(1/γ) \
-    > 0` removes Lemma 1's `T < P` hypothesis; two-game distinguishing advantage `|Pr[G₀] - \
-    Pr[G₁]|` incurs `2 * log 2` where CDGS18 Theorem 5 uses single-game `Adv = 2|Succ - 1/2|`."
+    Theorems 5–6, together with the asymptotic Theorem 5 distinguishing corollary \
+    `negligible_airom_distinguish` in `AIROM.lean`). Lemma 1's universal distinguisher-independent \
+    `{Y_z}` family is not exported as a standalone public theorem; instead its decomposition is \
+    inlined via uniform per-fiber `δ = (S + slack) / P` with `slack = log₂(1/γ) > 0` inside \
+    private `sum_advice_fiber_bound` (which also avoids Lemma 1's `T < P` hypothesis). Online \
+    adversaries `A.online : BitString S → γ → ProbOracleComp (fun _ : D => R) α` only query \
+    `D → R` and do not model interactive challenger-oracle queries (such as `q_prf` or `q_sig` in \
+    CDGS18 Section 2.2.1), so Theorems 5–6 are formalized for single-stage non-interactive \
+    challenge-response experiments `exp (A.online σ)`. The `_of_le` transfer theorems \
+    (`airom_to_bfrom_{search,distinguish_exp,distinguish}_of_le`) preserve arbitrary pointwise \
+    predicates `p` on `A.online` via `hbf`, while `bfromMaxSucc` and `bfromMaxAdvantage` \
+    specialize to information-theoretic `(S, T)`-attackers (`p = ∅`). Further deviations: \
+    deterministic offline preprocessing `preprocess : (D → R) → BitString S` (WLOG for maximizing \
+    info-theoretic success or distinguishing advantage) and two-game distinguishing advantage \
+    `|Pr[G₀] - Pr[G₁]|` incurring `2 * log 2` where CDGS18 Theorem 5 uses single-game `Adv = \
+    2|Succ - 1/2|`."
   review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against CorettiDodisGuoSteinberger2018 (https://cs.nyu.edu/~dodis/ps/\
-    presampling.pdf, 45 pp., SHA-256 4278c6c2: Section 2.1 Def. 1 & Lem. 1 printed p. 10 / PDF \
-    p. 11, Claims 2–3 printed pp. 11–12 / PDF pp. 12–13, Section 2.2 Thms. 5–6 printed pp. \
-    15–16 / PDF pp. 16–17, Appendix A Claims 25–26 printed pp. 40–41 / PDF pp. 41–42). Opened \
-    IsDenseOn, IsDense, BitFixingOracle, AIROMAdversary, and all 10 listed theorems in \
-    AIROM/Core.lean; verified exact correspondence up to the documented information-theoretic \
-    specialization, `δ` reparameterization, `slack = log₂(1/γ)`, and two-game `2 * log 2` factor."
+  reviewNote := "Independent separate-context agent source check \
+    source-check-crypto-models-20261223 (0 human reviews, not human review) on 2026-12-23 at \
+    commit 0b5094d8ee \
+    (https://github.com/cslib-community/cslib-frontier/pull/21233#issuecomment-7986653053) \
+    against CorettiDodisGuoSteinberger2018 (https://cs.nyu.edu/~dodis/ps/presampling.pdf, 45 pp., \
+    SHA-256 4278c6c2d7ca: Section 2.1 Def. 1 & Claims 2–3 printed pp. 10–12 / PDF pp. 11–13, \
+    Section 2.2 Thms. 5–6 printed pp. 15–16 / PDF pp. 16–17, Appendix A Claims 25–26 printed \
+    pp. 40–41 / PDF pp. 41–42). Trimmed standalone Lemma 1 from `sources`, documented inlined \
+    per-fiber `sum_advice_fiber_bound` and single-stage non-interactive `A.online` scope, and \
+    moved Theorem 5 asymptotic companion `negligible_airom_distinguish` into `corollaries`."
 
 register_result "airom-preimage-and-owf-inversion-bounds" where
   title := "AI-ROM and BF-ROM OWF inversion bounds, preimage search, and full-table tightness"
@@ -227,16 +237,15 @@ register_result "airom-preimage-and-owf-inversion-bounds" where
     bfrom_roPreimage_le,
     airom_roPreimage_le,
     succProbability_roInvertGame_fullTable,
-    negligible_airom_roPreimage,
-    negligible_airom_distinguish
+    negligible_airom_roPreimage
   ]
   scope := "Concrete and asymptotic formalization of Coretti–Dodis–Guo–Steinberger (2018) \
     Section 3.1 Theorem 7 for random-oracle one-way-function inversion in the `BF-ROM` and \
     `AI-ROM`, together with companion random-target preimage bounds, oracle update sensitivity, \
-    the zero-query full-table break, and asymptotic distinguishing lift (background: Unruh 2007, \
-    whose primary PDF was not locally inspected due to paywall/anti-bot gating). Proves the \
-    unconditional concrete `(P, T)`-`BF-ROM` inversion bound `(P + T + 1) / |D| + (P + T + 1) / \
-    |R|` (`bfrom_roInvert_le`, avoiding CDGS18's `P + T < N/2` hypothesis), the concrete \
+    and the zero-query full-table break (background: Unruh 2007, whose primary PDF was not \
+    locally inspected due to paywall/anti-bot gating). Proves the unconditional concrete \
+    `(P, T)`-`BF-ROM` inversion bound `(P + T + 1) / |D| + (P + T + 1) / |R|` \
+    (`bfrom_roInvert_le`, avoiding CDGS18's `P + T < N/2` hypothesis), the concrete \
     `(S, T)`-`AI-ROM` presampling lifts (`airom_roInvert_le`, `airom_roInvert_le_two` giving \
     `2 * ((P + T + 1)/|D| + (P + T + 1)/|R|) + 2^(-slack)` whenever `(S + slack) * (T + 2) ≤ P`, \
     recovering CDGS18's `Õ((ST + T)/min(N, M))` scaling), and the asymptotic `Negligible` lift \
@@ -245,17 +254,19 @@ register_result "airom-preimage-and-owf-inversion-bounds" where
     own output (`T_comb = T + 1`); information-theoretic `(S, T)`-attackers with deterministic \
     preprocessing. Companion corollaries record single-point sensitivity \
     (`pointUpdate_sensitivity_le`), random-target preimage bounds (`bfrom_roPreimage_le`, \
-    `airom_roPreimage_le`, `negligible_airom_roPreimage`), the full-table break \
-    `succProbability_roInvertGame_fullTable` (probability `1` when `|R → D| ≤ 2 ^ S`), and the \
-    asymptotic Theorem 5 distinguishing lift (`negligible_airom_distinguish`). Finite \
+    `airom_roPreimage_le`, `negligible_airom_roPreimage`), and the full-table break \
+    `succProbability_roInvertGame_fullTable` (probability `1` when `|R → D| ≤ 2 ^ S`). Finite \
     non-vacuity and tightness checks are embedded in `AIROM.lean`."
   review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against CorettiDodisGuoSteinberger2018 (https://cs.nyu.edu/~dodis/ps/\
-    presampling.pdf, 45 pp., SHA-256 4278c6c2: Section 3.1 Theorem 7, printed pp. 17–18 / PDF \
-    pp. 18–19). Opened roInvertGame, roPreimageGame, the 4 primary Theorem 7 inversion theorems, \
-    and all 6 companion corollaries in AIROM.lean; verified unconditional BF-ROM bound and \
-    explicit-constant AI-ROM lift (`T_exp = T + 2` vs CDGS18 `T_comb = T + 1`)."
+  reviewNote := "Independent separate-context agent source check \
+    source-check-crypto-models-20261223 (0 human reviews, not human review) on 2026-12-23 at \
+    commit 0b5094d8ee \
+    (https://github.com/cslib-community/cslib-frontier/pull/21233#issuecomment-7986653053) \
+    against CorettiDodisGuoSteinberger2018 (https://cs.nyu.edu/~dodis/ps/presampling.pdf, 45 pp., \
+    SHA-256 4278c6c2d7ca: Section 3.1 Theorem 7, printed pp. 17–18 / PDF pp. 18–19). Opened \
+    roInvertGame, roPreimageGame, the 4 primary Theorem 7 inversion theorems, and all 5 companion \
+    corollaries in AIROM.lean; verified unconditional BF-ROM bound and explicit-constant AI-ROM \
+    lift (`T_exp = T + 2` vs CDGS18 `T_comb = T + 1`)."
 
 end
 
@@ -297,18 +308,7 @@ register_result "constructive-cryptography-composition-and-uc-adapters" where
     ⊥^E S) ≤ ε`) and Condition 2 (indistinguishability security), whereas `ConstructsWith` models \
     only Condition 2 on two interfaces `{H, E}` in `ℝ≥0` (no honest-only availability clause, no \
     asymptotic security-parameter family, and no strict-PPT computational UC bridge)."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against Maurer2012 (https://crypto.ethz.ch/publications/files/Maurer11.pdf, \
-    24 pp., SHA-256 4852a406: Section 5.1 Def. 3 printed p. 48 / PDF p. 16 & Section 5.2 Thm. 1 \
-    printed pp. 49–50 / PDF pp. 17–18) and MaurerRenner2011 (https://crypto.ethz.ch/\
-    publications/files/MauRen11.pdf, 21 pp., SHA-256 9cf1d916: Thm. 1 p. 11 & Thm. 2 p. 15). \
-    Opened ConstructsWith, Constructs, and all 9 listed theorems in ConstructiveCrypto.lean (the \
-    2 forward adapters `ucEmulatesWithin_to_ccConstructs` and \
-    `ucEmulatesDummyWithin_to_ccConstructs` remain in `ConstructiveCrypto.lean` because \
-    `Protocols.UC.EmulatesWithin` and `Protocols.UC.EmulatesDummyWithin` are classified `novel` \
-    in `assumptions.md`); confirmed omission of Condition 1 (availability) and 3-interface \
-    `{A, B, E}` structure, so `original := true, sources := []` is required."
+  review := .recorded
 
 register_result "constructive-cryptography-otp-and-channel-separations" where
   title := "Constructive Cryptography one-time pad realization and channel separation witnesses"
@@ -340,13 +340,7 @@ register_result "constructive-cryptography-otp-and-channel-separations" where
     whereas Lean gives a concrete `UC.Machine` realization over a fixed finite abelian group `G` \
     leaking only a `Bool` `hasSent` flag in the two-interface single-clause model plus two \
     library-original impossibility witnesses."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against Maurer2012 (https://crypto.ethz.ch/publications/files/Maurer11.pdf, \
-    24 pp., SHA-256 4852a406: Sections 3.2–3.3 eq. (1) printed pp. 38–40 / PDF pp. 6–8). Opened \
-    otpConverter, confChannel, authChannel, keyResource, and all 6 theorems in \
-    ConstructiveCrypto.lean; confirmed concrete two-interface single-clause realization and \
-    library-original impossibility witnesses justify `original := true, sources := []`."
+  review := .recorded
 
 end
 
@@ -357,20 +351,8 @@ register_result "indifferentiability-single-stage-composition" where
   title := "Query-bounded single-stage indifferentiability composition with MD and Sponge \
     corollaries"
   topic := "cryptography"
-  original := false
-  sources := [
-    { paper := MaurerRennerHolenstein2004,
-      theorem := "Theorem 1 (forward information-theoretic direction)",
-      locator := "Section 4.2, Definition 3 and Theorem 1, PDF pp. 11–13 (ETH Zurich author \
-        copy of LNCS 2951, pp. 21–39)" },
-    { paper := CoronDodisMalinaudPuniya2005,
-      theorem := "Theorem 2.1 (query-bounded information-theoretic specialization)",
-      locator := "Section 2, Definition 2 and Theorem 2.1, printed p. 6 / PDF p. 7 (author full \
-        version, 4 September 2007)" },
-    { paper := RistenpartShachamShrimpton2011,
-      theorem := "Theorem 3.1 (query-bounded information-theoretic case)",
-      locator := "Section 3, Theorem 3.1, p. 8 (author full version, 22 June 2011)" }
-  ]
+  original := true
+  sources := []
   theorems := [
     singleStageRealGame_eq_indiffRealGame,
     singleStageIdealGame_composeSimulator_eq_indiffIdealGame,
@@ -388,43 +370,33 @@ register_result "indifferentiability-single-stage-composition" where
     singleStage_spongeRF_pad10star_succProbability_le,
     singleStage_spongeRP_pad10star_succProbability_le
   ]
-  scope := "Query-bounded information-theoretic single-stage indifferentiability composition \
-    theorem (forward `⇒` direction of Maurer–Renner–Holenstein 2004 Theorem 1, query-bounded \
-    specialization of Coron–Dodis–Malinaud–Puniya 2005 Theorem 2.1, and query-only part of \
-    Ristenpart–Shacham–Shrimpton 2011 Theorem 3.1), plus six end-to-end hash instantiation \
-    corollaries. Primary theorems prove exact distributional equivalences wrapping `(G, A)` as \
-    `G.toDistinguisher A` and composing `A` with simulator `S` \
+  scope := "Library-original query-bounded information-theoretic single-stage indifferentiability \
+    composition formalization and six end-to-end hash instantiation corollaries (tracking #5293; \
+    verified primary-source background comparisons: Maurer–Renner–Holenstein 2004 Section 4.2 \
+    Definition 3 & Theorem 1, PDF pp. 11–14; Coron–Dodis–Malinaud–Puniya 2005 Section 2 \
+    Definition 2 & Theorem 2.1, printed p. 6 / PDF p. 7; Ristenpart–Shacham–Shrimpton 2011 \
+    Section 3 Theorem 3.1, p. 8). Primary theorems prove exact distributional equivalences \
+    wrapping `(G, A)` as `G.toDistinguisher A` and composing `A` with simulator `S` \
     (`singleStageRealGame_eq_indiffRealGame`, \
     `singleStageIdealGame_composeSimulator_eq_indiffIdealGame`), explicit cost and query-budget \
     transfers (`toDistinguisher_costBounded`, `composeSimulator_queryBounded`, where \
     `S.QueryBounded qS` bounds ideal queries per `P`-call, yielding `qP * qS` total ideal \
-    queries matching RSS11 Theorem 3.1), and one-sided (`δ + ε`) and two-game (`δ + ε₁ + ε₂`) \
-    composition bounds (`singleStage_composition_succProbability_le`, \
-    `singleStage_composition_advantage_le`, `singleStage_composition_advantage_le_nnreal`). \
-    Deviations from MRH04/CDMP05/RSS11: proves only the forward (`⇒`) composition direction in a \
-    concrete fixed-parameter query-bounded `ProbOracleComp` model without `IsPPT` / `IsOraclePPT` \
-    runtime bounds (`t_A, t_S, t_D, t_G` of CDMP05 Theorem 2.1 and RSS11 Theorem 3.1 are not \
-    modeled). The six corollaries instantiate `singleStage_composition_succProbability_le` with \
-    prefix-free Merkle–Damgård (`stopBitEncode`, `Q² / |H|`) and fixed-output Sponge (`pad10star`, \
-    `Q² / |C|` over random transformations and `Q² / |C| + Q(Q - 1) / (2 |R| |C|)` over random \
-    permutations); CDMP05 Theorem 3.1 and Bertoni–Daemen–Peeters–Van Assche 2008 Theorems 1–2 \
-    are NOT claimed as fulfilled endpoints (tracked under #5293 because `simPrefixFreeMD` has no \
-    `t_S = ℓ · O(q²)` runtime bound and the formalized sponge is fixed-output rather than VOF \
-    with no `t_S = O(N²)` bound). Instantiation checks live in \
-    `CslibFrontierTests/Crypto/HashIndifferentiability.lean`."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against MaurerRennerHolenstein2004 (https://crypto.ethz.ch/publications/files/\
-    MaReHo04.pdf, 19 pp., SHA-256 310bc5f1: Section 4.2 Def. 3 & Thm. 1 PDF pp. 11–13), \
-    CoronDodisMalinaudPuniya2005 (https://cs.nyu.edu/~dodis/ps/merkle.pdf, 42 pp., SHA-256 \
-    713047fb: Section 2 Def. 2 & Thm. 2.1 printed p. 6 / PDF p. 7), and \
-    RistenpartShachamShrimpton2011 (https://hovav.net/ucsd/dist/revindiff.pdf, 30 pp., SHA-256 \
-    40b3adb3: Section 3 Thm. 3.1 p. 8); also checked BertoniDaemenPeetersVanAssche2008 \
-    (https://keccak.team/files/SpongeIndifferentiability.pdf, 17 pp., SHA-256 455643a0: Thms. \
-    1–2 pp. 13, 15) and CDMP05 Thm. 3.1 (printed p. 9 / PDF p. 10) to confirm the 6 MD/Sponge \
-    instantiations belong in `corollaries` without claiming CDMP05 Thm. 3.1 or BDPVA08 Thms. \
-    1–2 (#5293). Opened SingleStageGame, SingleStageAdversary, toDistinguisher, \
-    composeSimulator, all 7 primary theorems, and all 6 corollaries in SingleStage.lean."
+    queries), and one-sided (`δ + ε`) and two-game (`δ + ε₁ + ε₂`) composition bounds \
+    (`singleStage_composition_succProbability_le`, `singleStage_composition_advantage_le`, \
+    `singleStage_composition_advantage_le_nnreal`). Kept `original := true` (tracking #5293, \
+    aligning with `SingleStage.lean`'s own module and theorem docstrings) because the \
+    formalization omits all computational runtime bounds (`t_A, t_B, t_D, t_S, t_G`), omits \
+    MRH04 Theorem 1's converse (`⇐`) and asymptotic `Negligible` security-parameter family \
+    formulation, and restricts real systems to stateless `(C^P, P)` rather than arbitrary \
+    two-interface functionalities (`S` / `F₁`). The six corollaries instantiate \
+    `singleStage_composition_succProbability_le` with prefix-free Merkle–Damgård \
+    (`stopBitEncode`, `Q² / |H|`) and fixed-output Sponge (`pad10star`, `Q² / |C|` over random \
+    transformations and `Q² / |C| + Q(Q - 1) / (2 |R| |C|)` over random permutations); CDMP05 \
+    Theorem 3.1 and Bertoni–Daemen–Peeters–Van Assche 2008 Theorems 1–2 are NOT claimed as \
+    fulfilled endpoints (`#5293`: `simPrefixFreeMD` has no `t_S = ℓ · O(q²)` runtime bound and \
+    the formalized sponge is fixed-output rather than VOF with no `t_S = O(N²)` bound). \
+    Instantiation checks live in `CslibFrontierTests/Crypto/HashIndifferentiability.lean`."
+  review := .recorded
 
 register_result "indifferentiability-plain-md-mac-separation" where
   title := "Plain Merkle–Damgård secret-prefix MAC ideal-RO security and length-extension break"
@@ -455,26 +427,14 @@ register_result "indifferentiability-plain-md-mac-separation" where
     state or prove the quantitative ideal-RO bound `qF / |B| + 1 / |H|`. Query-bounded \
     `ProbOracleComp` model without computational runtime bounds; checked in \
     `Indifferentiability.lean` and `CslibFrontierTests/Crypto/HashIndifferentiability.lean`."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against CoronDodisMalinaudPuniya2005 (https://cs.nyu.edu/~dodis/ps/merkle.pdf, \
-    42 pp., SHA-256 713047fb: Section 1 printed p. 2 / PDF p. 3 and Section 3.2 printed pp. \
-    7–8 / PDF pp. 8–9). Opened secretPrefixMacGame, secretPrefixMacLenExtAdversary, and all 6 \
-    theorems in Indifferentiability.lean; confirmed CDMP05 treats secret-prefix MAC only as an \
-    unnumbered motivating example without proving the quantitative `qF / |B| + 1 / |H|` ideal-RO \
-    bound, so `original := true, sources := []` is faithful."
+  review := .recorded
 
 register_result "indifferentiability-multistage-prefix-compression-separation" where
   title := "Multi-stage prefix-compression counterexample separating indifferentiability from \
     multi-stage composition"
   topic := "cryptography"
-  original := false
-  sources := [
-    { paper := RistenpartShachamShrimpton2011,
-      theorem := "Theorem 4.1 and Section 4 (multi-stage CRP counterexample)",
-      locator := "Section 4, Figure 3 and Theorem 4.1, pp. 9–10 (author full version, 22 June \
-        2011)" }
-  ]
+  original := true
+  sources := []
   theorems := [
     twoStageCompressionMDAdversary_queryBounded,
     twoStageCompressionRealGame_prefixFreeMD_eq_pure_true,
@@ -482,31 +442,24 @@ register_result "indifferentiability-multistage-prefix-compression-separation" w
     succProbability_twoStageCompressionIdealGame_le,
     multiStage_composition_separation
   ]
-  scope := "Query-bounded formalization of the two-stage challenge-response property (`CRP`) \
-    ideal random-oracle bound and multi-stage composition counterexample of \
-    Ristenpart–Shacham–Shrimpton (2011) Section 4 (Figure 3 and Theorem 4.1, pp. 9–10). Proves \
+  scope := "Library-original query-bounded formalization of a two-stage prefix-compression \
+    counterexample separating single-stage indifferentiability from multi-stage composition \
+    (tracking #5293; verified primary-source background credit: Ristenpart–Shacham–Shrimpton \
+    2011 Section 4, Figure 3, and Theorem 4.1, pp. 9–10). Proves \
     `succProbability_twoStageCompressionIdealGame_le` (every `(q₁, q₂)`-query isolated two-stage \
     ideal adversary succeeds in `twoStageCompressionIdealGame` with probability at most \
-    `q₁ / 2^n + |H| * q₂ / (2^n)^L + 1 / |H|`, a strictly sharper `(q₁, q₂)`-split counterpart \
-    of RSS11 Theorem 4.1's `q / 2^{p-n} + 1 / 2^r + q / 2^s` at `p = L * n`, `s = n`, \
-    `|H| = 2^n = 2^r`) and `multiStage_composition_separation` (combining the proved \
-    indifferentiability of prefix-free Merkle–Damgård `stopBitEncode` with 1-query simulator \
-    `simPrefixFreeMD` and error `≤ Q² / |H|`, the probability-`1` `(L, 1)`-query real two-stage \
-    attack `pr_twoStageCompressionRealGame_prefixFreeMD_eq_one`, and the ideal-RO upper bound). \
-    Deviations from RSS11 Section 4: instantiates the online-computable hash break with \
-    prefix-free Merkle–Damgård (`stopBitEncode`) rather than RSS11's NMAC example (p. 10); \
-    specializes `p = L * n` and `s = n` while generalizing state and output spaces `{0,1}^n, \
-    {0,1}^r` to a single finite type `H`; information-theoretic query-bounded `ProbOracleComp` \
-    model (omitting the online-computability runtime requirement on p. 10). Concrete numeric \
-    separation regimes are checked in `Indifferentiability.lean` and \
+    `q₁ / 2^n + |H| * q₂ / (2^n)^L + 1 / |H|`) and `multiStage_composition_separation` \
+    (combining the proved indifferentiability of prefix-free Merkle–Damgård `stopBitEncode` with \
+    1-query simulator `simPrefixFreeMD` and error `≤ Q² / |H|`, the probability-`1` `(L, 1)`-query \
+    real two-stage attack `pr_twoStageCompressionRealGame_prefixFreeMD_eq_one`, and the ideal-RO \
+    upper bound). Kept `original := true` (tracking #5293) because it specializes RSS11 Theorem \
+    4.1's four independent bit-length parameters `(p, n, s, r)` on `{0,1}^*` to `p = L * n`, \
+    `s = n`, and `|Advice| = |Range| = |H|` on block lists (`{m : List (BitString n) // m ≠ []}`), \
+    and proves a concrete query-bounded `stopBitEncode` prefix-free Merkle–Damgård separation \
+    (with noncomputable simulator `simPrefixFreeMD`) without RSS11's runtime-bounded \
+    `OnlineComputable` definition, NMAC counterexample, or runtime-bounded simulator. Concrete \
+    numeric separation regimes are checked in `Indifferentiability.lean` and \
     `CslibFrontierTests/Crypto/HashIndifferentiability.lean`."
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews, not human review) on 2026-12-23 at commit \
-    5d3d6379e7 against RistenpartShachamShrimpton2011 (https://hovav.net/ucsd/dist/\
-    revindiff.pdf, 30 pp., SHA-256 40b3adb3: Section 4, Figure 3 and Theorem 4.1, pp. 9–10). \
-    Opened twoStageCompressionIdealGame, twoStageCompressionRealGame, \
-    twoStageCompressionMDAdversary, and all 5 listed theorems in Indifferentiability.lean; \
-    verified sharper `(q₁, q₂)`-split Theorem 4.1 bound and prefix-free MD online-computable \
-    real-world break."
+  review := .recorded
 
 end

@@ -59,7 +59,7 @@ Existing tests include [CslibFrontierTests/ProbabilisticComposition.lean](https:
 
 ## Idealized cryptographic models
 
-Added after the November 2026 survey baseline, `CslibFrontier/Crypto/Models/` collects five idealized-model families (indexed in [CryptoModels.lean](../../CslibFrontierResults/Entries/CryptoModels.lean) with primary-source-checked citations for AI-ROM presampling/OWF inversion, single-stage indifferentiability composition, and the multi-stage prefix-compression separation, and explicit library-original classification for the remaining entries):
+Added after the November 2026 survey baseline, `CslibFrontier/Crypto/Models/` collects five idealized-model families (indexed in [CryptoModels.lean](../../CslibFrontierResults/Entries/CryptoModels.lean) with primary-source-checked citations for the two AI-ROM entries—Claims 2–3 / Theorems 5–6 and Theorem 7—and explicit library-original (`original := true`) classification for the remaining nine entries, including query-bounded single-stage indifferentiability composition and the concrete prefix-free MD multi-stage separation tracked under `#5293`):
 
 | Model family | Modules | Model & resource convention | Headline theorems & starter tests |
 |---|---|---|---|
