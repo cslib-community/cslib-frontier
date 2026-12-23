@@ -227,13 +227,15 @@ register_result "neiman-solomon-dynamic-matching-wordram" where
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true) amortized O(√|E|) \
-    Word-RAM dynamic (3/2)-approximate matching theorems against NeimanSolomon2016 \
-    (https://arxiv.org/pdf/1207.1277v2.pdf, 14 pp., SHA-256 \
-    752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0: Section 2 printed p. 3 / \
-    PDF p. 4). Title and scope explicitly distinguish this amortized variant from Theorem 3.2 \
-    (worst-case O(√(n + m)) update time) and Theorem 5.1 (O(n + m) space)."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true) amortized O(√|E|) Word-RAM dynamic (3/2)-approximate matching theorems \
+    against background NeimanSolomon2016 (https://arxiv.org/pdf/1207.1277v2.pdf, 14 pp., \
+    SHA-256 752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0: Section 2 \
+    printed p. 3 / PDF p. 4). Title and scope explicitly distinguish this amortized variant \
+    from Theorem 3.2 (worst-case O(√(n + m)) update time) and Theorem 5.1 (O(n + m) space)."
   scope := "Library variant, without a claim of novelty. neimanSolomon_runsOps_amortized: from \
     zeroed memory and the empty graph on n vertices, any valid sequence of handle-addressed edge \
     insertions, deletions and queries runs, after at most 38 initialization instructions, within \

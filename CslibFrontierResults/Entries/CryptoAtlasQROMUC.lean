@@ -71,12 +71,15 @@ register_result "zhandry-compressed-standard-oracle-equivalence" where
     advice), uses an explicit `QromRange Y` witness rather than invoking Pontryagin duality, and \
     obtains tighter single-slot transition constant `6` vs. `CFHL2021` eq. (8)'s `10` (p. 12)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against CFHL2021 (https://arxiv.org/pdf/2010.11658v4.pdf, \
-    33 pp., SHA-256 56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section \
-    4.1 p. 9, Section 4.3 p. 11, Section 5.1 Lemma 5.6 & Remark 5.8 pp. 14–15, Section 5.2.1 \
-    Theorem 5.17 p. 17; printed = PDF pp.). Checked all five CompressedOracle theorems and \
-    sequential k = 1 QuantumOracleAlg scope."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against CFHL2021 \
+    (https://arxiv.org/pdf/2010.11658v4.pdf, 33 pp., SHA-256 \
+    56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section 4.1 p. 9, \
+    Section 4.3 p. 11, Section 5.1 Lemma 5.6 & Remark 5.8 pp. 14–15, Section 5.2.1 Theorem \
+    5.17 p. 17; printed = PDF pp.). Checked all five CompressedOracle theorems and sequential \
+    k = 1 QuantumOracleAlg scope."
 
 register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
   title := "Multi-slot purified oracle decompression unitaries and Zhandry's recording lemma"
@@ -104,11 +107,14 @@ register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
     amplitude bound on `{D (slotOf a) = some (valOf a)}`-supported states rather than `CFHL2021` \
     Lemma 4.1's `ℓ`-slot projection-difference bound `√(ℓ / |Y|)`)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against CFHL2021 (https://arxiv.org/pdf/2010.11658v4.pdf, \
-    33 pp., SHA-256 56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section \
-    4.2 Lemma 4.1 & Corollary 4.2 p. 10, Section 4.3 Comp extension p. 11; printed = PDF pp.). \
-    Checked all five CompressedOracleMulti theorems and single-slot ℓ = 1 mismatch scope."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against CFHL2021 \
+    (https://arxiv.org/pdf/2010.11658v4.pdf, 33 pp., SHA-256 \
+    56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section 4.2 Lemma 4.1 & \
+    Corollary 4.2 p. 10, Section 4.3 Comp extension p. 11; printed = PDF pp.). Checked all five \
+    CompressedOracleMulti theorems and single-slot ℓ = 1 mismatch scope."
 
 register_result "qrom-collision-resistance-cubic-bound" where
   title := "QROM O(q³/N) collision-resistance bound via Zhandry's compressed oracle"
@@ -133,12 +139,14 @@ register_result "qrom-collision-resistance-cubic-bound" where
     `scope` as historical credit); matching `O(|Y|^{1/3})` quantum collision-finding algorithm: \
     Brassard–Høyer–Tapp 1998."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against CFHL2021 (https://arxiv.org/pdf/2010.11658v4.pdf, \
-    33 pp., SHA-256 56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section \
-    5.2.3 Example 5.28 p. 20 and Theorem 5.29 p. 21; printed = PDF pp.). Checked \
-    qrom_collision_bound and qrom_collision_bound_cubic for sequential k = 1 QuantumOracleAlg \
-    adversaries."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against CFHL2021 \
+    (https://arxiv.org/pdf/2010.11658v4.pdf, 33 pp., SHA-256 \
+    56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section 5.2.3 Example \
+    5.28 p. 20 and Theorem 5.29 p. 21; printed = PDF pp.). Checked qrom_collision_bound and \
+    qrom_collision_bound_cubic for sequential k = 1 QuantumOracleAlg adversaries."
 
 register_result "qrom-multi-target-preimage-quadratic-bound" where
   title := "QROM multi-target preimage bound and bad/good database splitting reduction"
@@ -166,12 +174,15 @@ register_result "qrom-multi-target-preimage-quadratic-bound" where
     Section 4.1 Theorem 1 and Corollary 1, pp. 17–18, single-target `0^n` with `+1` final query; \
     kept in `scope` as historical credit)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against CFHL2021 (https://arxiv.org/pdf/2010.11658v4.pdf, \
-    33 pp., SHA-256 56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section \
-    2.3 pp. 4–5 and Section 5.2.1 Example 5.18 p. 17; printed = PDF pp.). Checked \
-    qrom_bad_good_split_bound, qrom_preimage_bound, and qrom_preimage_bound_quad for sequential \
-    k = 1 adversaries and arbitrary finite target sets T."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against CFHL2021 \
+    (https://arxiv.org/pdf/2010.11658v4.pdf, 33 pp., SHA-256 \
+    56d61bc03606feec8d76ec0ee65f1ea3d63e975a1ef4007cf8daeff23efa3fb1: Section 2.3 pp. 4–5 and \
+    Section 5.2.1 Example 5.18 p. 17; printed = PDF pp.). Checked qrom_bad_good_split_bound, \
+    qrom_preimage_bound, and qrom_preimage_bound_quad for sequential k = 1 adversaries and \
+    arbitrary finite target sets T."
 
 register_result "qrom-merkle-tree-position-binding-bound" where
   title := "Coherent QROM Merkle tree position-binding bound via sequential query augmentation"
@@ -194,10 +205,12 @@ register_result "qrom-merkle-tree-position-binding-bound" where
     partial left-inverse encodings (`hmt_leaf₁`, `hmt_leaf₂`, `hmt_node`), yielding the QROM \
     position-binding bound `6 * ((q + 2 * d) * √(q + 2 * d) + 2)² / 2 ^ lam`."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) coherent QROM Merkle-tree position-binding bounds \
-    (qrom_merkle_binding_bound, qrom_merkle_binding_run_bound) in \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) coherent QROM Merkle-tree \
+    position-binding bounds (qrom_merkle_binding_bound, qrom_merkle_binding_run_bound) in \
     CslibFrontier.Crypto.Quantum.QROM.MerkleQrom. Title and scope accurately state sequential \
     query augmentation and partial left-inverse encoding hypotheses."
 
@@ -331,25 +344,29 @@ register_result "private-quantum-channel-2n-bit-key-lower-bound" where
     two_mul_card_le_entropy_noAncilla
   ]
   scope := "Proves that any private quantum channel (`IsPrivateQuantumChannel`, AMTW Definition \
-    3.1, p. 549 / PDF p. 3, generalized to arbitrary finite key, register, and ancilla types) \
-    hiding all `n`-qubit pure states (even restricted to unentangled product states and allowing \
-    an arbitrary finite mixed ancilla `ρa`) requires at least `2n` bits of Shannon key entropy \
-    and at least `4^n` keys in its support: `logb_card_le_entropy_of_basis` (Theorem 5.3, \
-    pp. 551–552 / PDF pp. 5–6), `two_mul_card_le_entropy_of_unentangled` and \
-    `four_pow_card_le_of_unentangled` (Corollary 5.4, p. 552 / PDF p. 6), \
-    `two_mul_card_le_entropy_of_pureStates` (Corollary 5.5, p. 552 / PDF p. 6), and \
-    `two_mul_card_le_entropy_noAncilla` (Theorem 5.1, pp. 550–551 / PDF pp. 4–5, generalized to \
-    arbitrary fixed `ρ₀`). FOCS 2000 printed pagination is inferred 1-to-1 from the unnumbered \
-    7-page author-hosted `AMTW00.pdf` (the paywalled IEEE proceedings PDF was not directly \
-    inspected)."
+    3.1, PDF p. 3 / inferred FOCS p. 549, generalized to arbitrary finite key, register, and \
+    ancilla types) hiding all `n`-qubit pure states (even restricted to unentangled product \
+    states and allowing an arbitrary finite mixed ancilla `ρa`) requires at least `2n` bits of \
+    Shannon key entropy and at least `4^n` keys in its support: `logb_card_le_entropy_of_basis` \
+    (Theorem 5.3, statement PDF p. 5 / proof PDF pp. 5–6, inferred FOCS pp. 551–552), \
+    `two_mul_card_le_entropy_of_unentangled` and `four_pow_card_le_of_unentangled` (Corollary \
+    5.4, PDF p. 6 / inferred FOCS p. 552), `two_mul_card_le_entropy_of_pureStates` (Corollary \
+    5.5, PDF p. 6 / inferred FOCS p. 552), and `two_mul_card_le_entropy_noAncilla` (Theorem 5.1, \
+    statement PDF p. 4 / proof PDF pp. 4–5, inferred FOCS pp. 550–551, generalized to arbitrary \
+    fixed `ρ₀`). FOCS 2000 printed pagination is inferred 1-to-1 from the unnumbered 7-page \
+    author-hosted `AMTW00.pdf` (the paywalled IEEE proceedings PDF was not directly inspected)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against AmbainisMoscaTappdeWolf2000 \
-    (https://homepages.cwi.nl/~rdewolf/publ/qc/AMTW00.pdf, 7 unnumbered PDF pp., SHA-256 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against \
+    AmbainisMoscaTappdeWolf2000 (https://homepages.cwi.nl/~rdewolf/publ/qc/AMTW00.pdf, 7 \
+    unnumbered PDF pp., SHA-256 \
     d9b9626de1c7f3d9396d9696ce15b5a47b9b1ee95c17ce613591d9ceb00412c9: Definition 3.1 PDF p. 3; \
-    Section 5 Theorem 5.1 PDF pp. 4–5, Theorem 5.3 PDF pp. 5–6, Corollaries 5.4 and 5.5 PDF p. 6; \
-    paywalled FOCS 2000 IEEE proceedings PDF not directly inspected). Checked all five \
-    KeyLowerBound theorems and IsPrivateQuantumChannel."
+    Section 5 Theorem 5.1 statement PDF p. 4 / proof PDF pp. 4–5, Theorem 5.3 statement PDF \
+    p. 5 / proof PDF pp. 5–6, Corollaries 5.4 and 5.5 PDF p. 6; visually verified and reconciled \
+    with manual/sources.md; paywalled FOCS 2000 IEEE proceedings PDF not directly inspected). \
+    Checked all five KeyLowerBound theorems and IsPrivateQuantumChannel."
 
 register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
   title := "Correctness and entanglement-preserving secrecy of the 2n-bit quantum one-time pad"
@@ -373,18 +390,22 @@ register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
   scope := "Proves exact decryption correctness, key-averaged maximal mixing (`1 / 2^n`) via the \
     Pauli twirl over `2n`-bit keys `(a, b)` using `X^a Z^b` (equivalent to `{I, X, Y, Z}` up to \
     cancelled global phase under conjugation) for arbitrary density matrices (following from AMTW \
-    Definition 3.1, p. 549 / PDF p. 3, pure-state secrecy by linearity), and full \
+    Definition 3.1, PDF p. 3 / inferred FOCS p. 549, pure-state secrecy by linearity), and full \
     entanglement-preserving product decoupling `1 / 2^n ⊗ Tr_A ρ` against a reference system held \
-    by an eavesdropper (strengthening the proof remark in Theorem 4.1). FOCS 2000 printed \
-    pagination is inferred 1-to-1 from the unnumbered 7-page author-hosted `AMTW00.pdf` (the \
-    paywalled IEEE proceedings PDF was not directly inspected)."
+    by an eavesdropper (strengthening the proof remark in Theorem 4.1, PDF p. 3 / inferred FOCS \
+    p. 549). FOCS 2000 printed pagination is inferred 1-to-1 from the unnumbered 7-page \
+    author-hosted `AMTW00.pdf` (the paywalled IEEE proceedings PDF was not directly inspected)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against AmbainisMoscaTappdeWolf2000 \
-    (https://homepages.cwi.nl/~rdewolf/publ/qc/AMTW00.pdf, 7 unnumbered PDF pp., SHA-256 \
-    d9b9626de1c7f3d9396d9696ce15b5a47b9b1ee95c17ce613591d9ceb00412c9: Section 4 Theorem 4.1 \
-    PDF p. 3; paywalled FOCS 2000 IEEE proceedings PDF not directly inspected) and deWolf2019 \
-    (https://arxiv.org/pdf/1907.09415v6.pdf, 239 pp., SHA-256 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against \
+    AmbainisMoscaTappdeWolf2000 (https://homepages.cwi.nl/~rdewolf/publ/qc/AMTW00.pdf, 7 \
+    unnumbered PDF pp., SHA-256 \
+    d9b9626de1c7f3d9396d9696ce15b5a47b9b1ee95c17ce613591d9ceb00412c9: Definition 3.1 and \
+    Section 4 Theorem 4.1 both on PDF p. 3; visually verified and reconciled with \
+    manual/sources.md; paywalled FOCS 2000 IEEE proceedings PDF not directly inspected) and \
+    deWolf2019 (https://arxiv.org/pdf/1907.09415v6.pdf, 239 pp., SHA-256 \
     b797f4165555d28180438586412e7629fecadb94a7ea81c761de8bdfd37a1fc1: Chapter 18 Exercise \
     5(a)–(b), printed pp. 161–162 / PDF pp. 173–174). Checked all five OneTimePad theorems."
 
@@ -509,12 +530,15 @@ register_result "uc-local-ro-bit-commitment-realization" where
     pull-port model (`EmulatesWithin`/`Emulates`/`Realizes` bound oracle calls and private coins \
     only, leaving local computation unbounded; no PPT ITM claim)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) call-bounded statistical local-RO bit-commitment UC theorems \
-    (advantage_roCommitSim_le, emulatesDummyWithin_roCommit, realizesWithin_roCommit, \
-    realizes_roCommit) in CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment. Title and \
-    scope explicitly state call-bounded statistical model and local subroutine froDyadic."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) call-bounded statistical local-RO \
+    bit-commitment UC theorems (advantage_roCommitSim_le, emulatesDummyWithin_roCommit, \
+    realizesWithin_roCommit, realizes_roCommit) in \
+    CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment. Title and scope explicitly \
+    state call-bounded statistical model and local subroutine froDyadic."
 
 register_result "uc-pvw-dual-mode-ddh-ot-realization" where
   title := "Admissible-tester word-port UC emulation of dual-mode DDH 1-out-of-2 OT in F_crs \
@@ -639,11 +663,13 @@ register_result "uc-joint-state-signatures-computational-emulation" where
     adversaries against uncut simulator replies; removing this admissibility restriction is \
     tracked in #5293)."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) joint-state multi-session signature emulation theorems \
-    (isPPT_compSim_jucSigSim, jucSig_dummy_witness, jucSig_admissible_witness, \
-    jucSig_emulatesOn_admissible) in \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) joint-state multi-session signature \
+    emulation theorems (isPPT_compSim_jucSigSim, jucSig_dummy_witness, \
+    jucSig_admissible_witness, jucSig_emulatesOn_admissible) in \
     CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize. Title and scope \
     explicitly state fixed session count m ≥ 1 and JucSigAdversaryAdmissible."
 

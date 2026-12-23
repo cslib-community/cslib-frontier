@@ -92,8 +92,10 @@ register_result "gronlund-pettie-linear-decision-tree-3sum" where
     Cslib.Query.ThreeSum.hasSolution_iff_hasDistinctThreeSum_real
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against GronlundPettie2018 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against GronlundPettie2018 \
     (https://arxiv.org/pdf/1404.0799v3.pdf, June 2, 2014, 24 pp., SHA-256 \
     ff52ba97124b2502670287372bbe4c1bc9e89251d8ead1d1a5f1e3bec54333a3: Section 1.3 Theorem 1.1 \
     printed p. 5 / PDF p. 5 and Section 4 printed pp. 8–9 / PDF pp. 8–9; published JACM 65(4) \
@@ -123,8 +125,10 @@ register_result "gronlund-pettie-linear-decision-tree-conv3sum" where
     Cslib.Query.ThreeSum.convolution_iff_hasRealConvolution
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against GronlundPettie2018 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against GronlundPettie2018 \
     (https://arxiv.org/pdf/1404.0799v3.pdf, June 2, 2014, 24 pp., SHA-256 \
     ff52ba97124b2502670287372bbe4c1bc9e89251d8ead1d1a5f1e3bec54333a3: Section 1.3 Theorem 1.5 \
     printed p. 5 / PDF p. 5 and Section 7 printed p. 20 / PDF p. 20; published JACM 65(4) Art. 22 \

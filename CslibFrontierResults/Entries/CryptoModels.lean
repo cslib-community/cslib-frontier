@@ -53,11 +53,14 @@ register_result "ggm-ddh-lower-bound" where
     information-theoretic model (no runtime bound); non-vacuity and concrete `T`-query bounds are \
     checked in `CslibFrontierTests/Crypto/GenericGroup.lean`."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) Shoup-style Generic Group Model DDH lower-bound theorems \
-    (advantage_ggmDdh_le_choose, advantage_ggmDdh_le, le_of_half_le_advantage_ggmDdh, \
-    indistinguishableWithError_ggmDdh) in CslibFrontier.Crypto.Models.GGM."
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) Shoup-style Generic Group Model \
+    DDH lower-bound theorems (advantage_ggmDdh_le_choose, advantage_ggmDdh_le, \
+    le_of_half_le_advantage_ggmDdh, indistinguishableWithError_ggmDdh) in \
+    CslibFrontier.Crypto.Models.GGM."
 
 register_result "ggm-to-agm-compiler-bridge" where
   title := "Online GGM-to-AGM linear representation compiler bridge"
@@ -84,10 +87,12 @@ register_result "ggm-to-agm-compiler-bridge" where
     (`exists_some_isValidAlgebraicRep_of_mem_support_compileGGMToAGM`). Operates over the \
     unrandomized concrete group oracle `groupAnswer q g` rather than randomized handle encodings."
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) online GGM-to-AGM linear-representation compiler bridge theorems \
-    (map_fst_compileGGMToAGM_eq_runGroupOracle, \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) online GGM-to-AGM \
+    linear-representation compiler bridge theorems (map_fst_compileGGMToAGM_eq_runGroupOracle, \
     isValidAlgebraicRep_of_mem_support_compileGGMToAGM, \
     exists_some_isValidAlgebraicRep_of_mem_support_compileGGMToAGM) in \
     CslibFrontier.Crypto.Models.GGM."

@@ -139,10 +139,11 @@ register_result "regev-pke-ind-cpa-and-lor-cpa-from-lwe" where
   sources := [
     { paper := Regev2009,
       theorem := "Section 5 encryption scheme, Claim 5.3, and Lemma 5.4 (power-of-two modulus \
-        specialization)",
+        2^w, composite for w ≥ 2, and centered-binomial noise variant)",
       locator := "May 2, 2009 author PDF, Section 5, printed pp. 31–35 (PDF pp. 31–35)" },
     { paper := Peikert2016,
-      theorem := "Section 5.2.1 (Regev's LWE cryptosystem IND-CPA hybrid proof)",
+      theorem := "Section 5.2.1 (Regev's LWE cryptosystem IND-CPA hybrid proof; power-of-two \
+        modulus 2^w and centered-binomial noise specialization)",
       locator := "Feb. 17, 2016 author PDF, Section 5.2.1, printed pp. 35–37 (PDF pp. 37–39)" }
   ]
   theorems := [
@@ -153,20 +154,27 @@ register_result "regev-pke-ind-cpa-and-lor-cpa-from-lwe" where
     Cslib.Crypto.Regev.lorIndCPA_of_decisionLWE
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against Regev2009 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Regev2009 \
     (https://cims.nyu.edu/~regev/papers/qcrypto.pdf, May 2, 2009 author PDF, 37 pp., SHA-256 \
     15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656: Section 5 scheme pp. \
     31–32, Claim 5.3 p. 33, Lemma 5.4 pp. 34–35; printed = PDF pp.) and Peikert2016 \
     (https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf, Feb. 17, 2016 author PDF, \
     90 pp., SHA-256 1a9802b66031a2b863fd498a5de4a71cdb1bd46ac1d47dc1f4a67ae341357488: Section \
     5.2.1 printed pp. 35–37 / PDF pp. 37–39). Checked all five Regev IND-CPA and adaptive \
-    LoR-CPA theorems; scope discloses modulus 2^w and centered-binomial DecisionLWE."
-  scope := "For the serialized binary Regev encryption algorithms over modulus 2^w with leftover-\
-    hash margin (n + 1) * w + 2 * λ ≤ m, proves concrete and asymptotic single-challenge IND-CPA \
+    LoR-CPA theorems; sources and scope explicitly disclose composite power-of-two modulus 2^w \
+    (for w ≥ 2) and centered-binomial noise LWE.noiseLaw (w k) (η k)."
+  scope := "For the serialized binary Regev encryption algorithms over power-of-two modulus 2^w \
+    (composite for w ≥ 2, vs. Regev 2009 Section 5's prime p) with centered-binomial noise \
+    LWE.noiseLaw (w k) (η k) (rather than Regev 2009's rounded Gaussian Ψ̄_α or Peikert 2016's \
+    arbitrary error law χ; matching dual-regev-pke-ind-cpa-from-lwe below) and leftover-hash \
+    margin (n + 1) * w + 2 * λ ≤ m, proves concrete and asymptotic single-challenge IND-CPA \
     (loss 2 plus hidingError = √(2^((n+1)*w) / 2^m)) and adaptive Q-query left-or-right IND-CPA \
-    from DecisionLWE via certified uniform strict-PPT reductions: lorGameSerialized_advantage_le \
-    bounds by the sum of the false and true distinguisher advantages plus Q * hidingError, while \
+    from DecisionLWE with centered-binomial noise LWE.noiseLaw (w k) (η k) via certified uniform \
+    strict-PPT reductions: lorGameSerialized_advantage_le bounds by the sum of the false and \
+    true distinguisher advantages plus Q * hidingError, while \
     lorGameSerialized_advantage_le_two_mul gives the single-distinguisher factor-2 bound."
 
 register_result "dual-regev-pke-ind-cpa-from-lwe" where
@@ -204,8 +212,10 @@ register_result "prime-lwe-normal-form-reduction-step" where
     Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against Peikert2016 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Peikert2016 \
     (https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf, Feb. 17, 2016 author PDF, \
     90 pp., SHA-256 1a9802b66031a2b863fd498a5de4a71cdb1bd46ac1d47dc1f4a67ae341357488: Section \
     4.2.1 Normal form, printed p. 23 / PDF p. 25, with syntactic note on printed p. 24 / PDF \
@@ -236,8 +246,10 @@ register_result "prime-lwe-worst-case-search-to-decision-step" where
     Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_worstCaseSearch
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 against Regev2009 \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Regev2009 \
     (https://cims.nyu.edu/~regev/papers/qcrypto.pdf, May 2, 2009 author PDF, 37 pp., SHA-256 \
     15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656: Section 4 Lemmas 4.1 and \
     4.2, printed pp. 30–31 / PDF pp. 30–31). Checked all four PrimeLWE search-to-decision \
@@ -534,11 +546,14 @@ register_result "labrador-one-round-coordinate-star-extraction" where
     Cslib.Crypto.Protocols.Labrador.jlFailure_prob_le
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent check (0 human reviews; not human review) on \
-    2026-12-23 at commit 1f5ab85d71 of library-original (original := true; no external source \
-    locators claimed) 1-round LaBRADOR coordinate-star relaxed extraction and JL soundness \
-    theorems (extractCRound_sound, collideFoldBundles_sound, omega_bad_fraction_le, \
-    psi_bad_fraction_le, finalizeJL_sound, jlFailure_prob_le) and opened definitions in \
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) 1-round LaBRADOR coordinate-star \
+    relaxed extraction and JL soundness theorems (extractCRound_sound, \
+    collideFoldBundles_sound, omega_bad_fraction_le, psi_bad_fraction_le, finalizeJL_sound, \
+    jlFailure_prob_le) and opened definitions in \
     CslibFrontier.Crypto.Protocols.Labrador.Protocol. Title and scope accurately restrict to \
     generic 1-round non-ZK coordinate-star extraction."
   scope := "Library-original explicit-constant 1-round relaxed extraction for the non-ZK LaBRADOR \
