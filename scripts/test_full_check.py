@@ -1694,8 +1694,10 @@ def wired_test_modules(
                 except SystemExit:
                     continue
                 if parsed.modules is not None:
-                    default_root = (resolved_repo / step.cwd).resolve() if step.cwd else resolved_repo
-                    effective_root = parsed.root.resolve() if parsed.root is not None else default_root
+                    step_cwd = (resolved_repo / step.cwd).resolve() if step.cwd else resolved_repo
+                    effective_root = run_python_tests.resolve_root(
+                        parsed.root, default_root=resolved_repo, cwd=step_cwd
+                    )
                     start_dir = run_python_tests.resolve_start_dir(parsed.start_dir, effective_root)
                     selected, resolve_errors = run_python_tests.resolve_explicit_modules(
                         start_dir, parsed.modules, root=effective_root
@@ -1936,6 +1938,35 @@ class LeanTestCoverageParityTests(unittest.TestCase):
                 any("scripts/test_example.py: Lean/Lake-dependent" in p for p in problems),
                 problems,
             )
+
+            # A step running from a subdirectory (`cwd="subcwd"`) with no `--root` still defaults
+            # to the repository root, while a relative explicit `--root` resolves from `step.cwd`.
+            subcwd = root / "subcwd"
+            alt_pkg = subcwd / "alt_root" / "checks"
+            alt_pkg.mkdir(parents=True)
+            (alt_pkg / "test_alt.py").write_text(lean_body, encoding="utf-8")
+            cwd_steps = (
+                full.Step("lake build", ("lake build",)),
+                full.Step(
+                    "Subdir default root",
+                    (
+                        "python3 -B ../scripts/ci/run_python_tests.py "
+                        "--modules sub.test_example --start-dir checks",
+                    ),
+                    cwd="subcwd",
+                ),
+                full.Step(
+                    "Subdir relative root",
+                    (
+                        "python3 -B ../scripts/ci/run_python_tests.py "
+                        "--root alt_root --modules test_alt --start-dir checks",
+                    ),
+                    cwd="subcwd",
+                ),
+            )
+            wired_cwd = wired_test_modules(cwd_steps, repo_root=root)
+            self.assertIn("checks/sub/test_example.py", wired_cwd)
+            self.assertIn("subcwd/alt_root/checks/test_alt.py", wired_cwd)
 
 
 if __name__ == "__main__":

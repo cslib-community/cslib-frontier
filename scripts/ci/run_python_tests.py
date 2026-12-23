@@ -323,6 +323,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_root(
+    root_arg: Path | None,
+    *,
+    default_root: Path = ROOT,
+    cwd: Path | None = None,
+) -> Path:
+    if root_arg is None:
+        return default_root.resolve()
+    if root_arg.is_absolute():
+        return root_arg.resolve()
+    base = cwd.resolve() if cwd is not None else Path.cwd().resolve()
+    return (base / root_arg).resolve()
+
+
 def resolve_start_dir(start_dir_arg: str, root: Path) -> Path:
     start_dir = Path(start_dir_arg)
     if not start_dir.is_absolute():
@@ -335,7 +349,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be at least 1")
-    root = (args.root if args.root is not None else ROOT).resolve()
+    root = resolve_root(args.root)
     start_dir = resolve_start_dir(args.start_dir, root)
     return run_suite(
         start_dir,
