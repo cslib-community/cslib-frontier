@@ -89,13 +89,13 @@ register_result "shor-factoring-bqp" where
     faithful decision version of factoring, and all (N, k) including N = 0 (member iff k ≥ 2), \
     N = 1, k ≤ 1, primes, prime powers and even N. #print axioms gives only propext, \
     Classical.choice and Quot.sound. After the review the instances moved from ℕ × ℕ to the \
-    structure FactoringInstance, whose encoding has the same words as encProd encNat encNat \
+    structure FactorBoundInstance, whose encoding has the same words as encProd encNat encNat \
     (checked by rfl); this delta was not re-reviewed. The SIAM J. Comput. 26(5) pagination, \
     textbook statements of the decision problem and the proof of mem_BQP_of_adaptiveSearch were \
     not inspected."
-  scope := "FACTORING is the set of FactoringInstance values (N, k) such that some prime p \
+  scope := "FACTORING is the set of FactorBoundInstance values (N, k) such that some prime p \
     divides N and p ≤ k; every prime divides 0, so (0, k) is a member exactly when k ≥ 2. It is \
-    in BQP over encFactoringInstance (N in binary, least significant bit first and framed, then \
+    in BQP over encFactorBoundInstance (N in binary, least significant bit first and framed, then \
     k in binary; words outside the image of the encoding are unconstrained): one \
     UniformCircuitFamily over {H, NOT, CNOT, Toffoli}, generated in polynomial time from the \
     unary input length, accepts members with probability at least 2/3 and others with \
