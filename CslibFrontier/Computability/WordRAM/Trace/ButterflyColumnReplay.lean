@@ -76,7 +76,8 @@ theorem physical_exec {h low r k w base m : ℕ} (cmp : RowAdjacency.Family) (z 
     let a : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val⟩
     let state := (row .status).val
     let result := x.comap bank
-    Fits m (r + 2) → Fits m (L.previous o.val + (r + 2) * k) →
+    (k = 0 → ColumnInput.FromRow.registerIndex c < r → Fits m c.index) →
+    Fits m (L.previous o.val + (r + 2) * k) →
     Fits m (2 ^ k) → Fits m (L.current o.val + c.index * k + k) →
     (∀ b i, x.mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
     (∀ b i, x.mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
