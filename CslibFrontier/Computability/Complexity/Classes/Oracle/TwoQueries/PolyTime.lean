@@ -14,9 +14,9 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # The walk and the search of Lemma 6 run in polynomial time
 
-The walk `Decomp.walk` of `Cslib.Complexity.TwoQueries.Tree` descends one node per step, so it is
-an iteration of one step on a state recording the node, whether the walk has stopped and its
-output (`Decomp.walkStep`). The search `Decomp.assign` fixes one variable per step. Both are
+The walk `Decomp.walk` of the self-reduction tree descends one node per step, so it is an
+iteration of one step on a state recording the node, whether the walk has stopped and its output.
+The search `Decomp.assign` fixes one variable per step. Both are
 iterations of polynomial-time steps whose state grows by at most one bit, so they are polynomial
 time when `p`, `q` and the tree are [Fortnow2026, Lemma 6].
 
@@ -31,7 +31,7 @@ time when `p`, `q` and the tree are [Fortnow2026, Lemma 6].
   Query*][Fortnow2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.TwoQueries
 
@@ -161,7 +161,7 @@ variable {d}
 
 /-- `agr` with computed arguments. -/
 @[fun_prop]
-theorem agr_pt' (hd : d.IsPoly) {γ : Type} {enc : γ ↪ List Bool} {fu fz fy : γ → Str}
+theorem IsPoly.agr_pt' (hd : d.IsPoly) {γ : Type} {enc : γ ↪ List Bool} {fu fz fy : γ → Str}
     (hu : ComputableInPolyTime fu enc encBits) (hz : ComputableInPolyTime fz enc encBits)
     (hy : ComputableInPolyTime fy enc encBits) :
     ComputableInPolyTime (fun c => d.agr (fu c) (fz c) (fy c)) enc encBool := by
@@ -171,7 +171,7 @@ theorem agr_pt' (hd : d.IsPoly) {γ : Type} {enc : γ ↪ List Bool} {fu fz fy :
 
 /-- `prd` with computed arguments. -/
 @[fun_prop]
-theorem prd_pt' (hd : d.IsPoly) {γ : Type} {enc : γ ↪ List Bool} {fu fz fy : γ → Str}
+theorem IsPoly.prd_pt' (hd : d.IsPoly) {γ : Type} {enc : γ ↪ List Bool} {fu fz fy : γ → Str}
     (hu : ComputableInPolyTime fu enc encBits) (hz : ComputableInPolyTime fz enc encBits)
     (hy : ComputableInPolyTime fy enc encBits) :
     ComputableInPolyTime (fun c => d.prd (fu c) (fz c) (fy c)) enc encBool := by

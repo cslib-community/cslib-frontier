@@ -7,11 +7,12 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.PolyTime
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Hypothesis
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -32,6 +33,8 @@ every string whose self-reduction tree has nodes of length at most `t |u|`.
 
 ## Main results
 
+* `Cslib.Complexity.TwoQueries.Decomp.s_eq_false_of_mem_ER`: `R` is sound, its instances are
+  unsatisfiable.
 * `Cslib.Complexity.TwoQueries.Decomp.ER_mem_NP`: `ER` is in `NP`.
 * `Cslib.Complexity.TwoQueries.Decomp.gap_decoding`: **Lemma 6** [Fortnow2026], for a
   decomposition of `M`.
@@ -77,12 +80,12 @@ private theorem cert_iff (u z : Str) : d.Cert u z ↔ ∃ y, d.CertAt u z y := b
     | leaf y hy ha hp hs => exact ⟨y, Or.inr (Or.inr (Or.inl ⟨hy, ha, hp, hs⟩))⟩
     | node y hy ha ha0 ha1 hp hs hs0 hs1 =>
       exact ⟨y, Or.inr (Or.inr (Or.inr ⟨hy, ha, ha0, ha1, hp, hs, hs0, hs1⟩))⟩
-  · rintro ⟨y, h | h | h | h⟩
-    · exact .agree y h.1 h.2.1 h.2.2.1 h.2.2.2
-    · exact .root h.2.1 h.2.2.1 h.2.2.2
-    · exact .leaf y h.1 h.2.1 h.2.2.1 h.2.2.2
-    · exact .node y h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2.1 h.2.2.2.2.2.2.1
-        h.2.2.2.2.2.2.2
+  · rintro ⟨y, ⟨hy, ha, h0, h1⟩ | ⟨-, ha, hp, hs⟩ | ⟨hy, ha, hp, hs⟩ |
+      ⟨hy, ha, ha0, ha1, hp, hs, hs0, hs1⟩⟩
+    · exact .agree y hy ha h0 h1
+    · exact .root ha hp hs
+    · exact .leaf y hy ha hp hs
+    · exact .node y hy ha ha0 ha1 hp hs hs0 hs1
 
 /-- **The instances with a proof in `R`**: some string of length at most `t |u|` has a
 certificate for `u`. -/
@@ -104,34 +107,6 @@ private theorem CertAt.length_le {u z y : Str} (h : d.CertAt u z y) : y.length �
 section NP
 
 variable {d}
-
-/-- **A set of triples with polynomially bounded witnesses is in `NP`.** If the triples form a
-problem in `NP`, the instances with a pair of witnesses of polynomially bounded length do. -/
-private theorem mem_NP_exists_pair {Φ : Set (Str × Str × Str)}
-    (hΦ : Φ ∈ NP (encProd encBits (encProd encBits encBits))) (t s : Polynomial ℕ) :
-    {u : Str | ∃ z y : Str, z.length ≤ t.eval u.length ∧ y.length ≤ s.eval u.length ∧
-      (u, z, y) ∈ Φ} ∈ NP encBits := by
-  let Φ' : Set (Str × Str × Str) := {x | x.2.1.length ≤ t.eval x.1.length ∧
-    x.2.2.length ≤ s.eval x.1.length ∧ x ∈ Φ}
-  have hΦ' : Φ' ∈ NP (encProd encBits (encProd encBits encBits)) := by
-    refine mem_NP_of_guard (c := fun x => decide (x.2.1.length ≤ t.eval x.1.length) &&
-      decide (x.2.2.length ≤ s.eval x.1.length)) ?_ hΦ fun x => ?_
-    · have _ := unary_eval t
-      have _ := unary_eval s
-      polytime
-    · simp [Φ', and_assoc]
-  have h := mem_NP_setOf_exists_mem (enc := encBits) (encW := encProd encBits encBits)
-    (Decoder.pair Decoder.bits Decoder.bits) hΦ' (2 * t + s + 2)
-  convert h using 1
-  ext u
-  simp only [Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨z, y, hz, hy, hx⟩
-    refine ⟨(z, y), ?_, ⟨hz, hy, hx⟩⟩
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, encBits_apply]
-    enc_len
-  · rintro ⟨⟨z, y⟩, -, hz, hy, hx⟩
-    exact ⟨z, y, hz, hy, hx⟩
 
 /-- A satisfiable query at a computed node is an `NP` condition. -/
 private theorem query_mem_NP (hT : T.IsPoly) (hd : d.IsPoly) {fy : Str × Str × Str → Str}
@@ -158,57 +133,31 @@ private theorem hasSat_mem_NP (hT : T.IsPoly) (hd : d.IsPoly) {fy : Str × Str �
 private theorem certAt_mem_NP (hT : T.IsPoly) (hd : d.IsPoly) :
     {x : Str × Str × Str | d.CertAt x.1 x.2.1 x.2.2} ∈
       NP (encProd encBits (encProd encBits encBits)) := by
-  have hs := fun (fy : Str × Str × Str → Str) hfy b => query_mem_NP hT hd (fy := fy) hfy b
-  have hsat := fun (fy : Str × Str × Str → Str) hfy => hasSat_mem_NP hT hd (fy := fy) hfy
-  have hid : ComputableInPolyTime (fun x : Str × Str × Str => x.2.2)
-      (encProd encBits (encProd encBits encBits)) encBits := by polytime
-  have hy0 : ComputableInPolyTime (fun x : Str × Str × Str => x.2.2 ++ [false])
-      (encProd encBits (encProd encBits encBits)) encBits := by polytime
-  have hy1 : ComputableInPolyTime (fun x : Str × Str × Str => x.2.2 ++ [true])
-      (encProd encBits (encProd encBits encBits)) encBits := by polytime
-  have hnil : ComputableInPolyTime (fun _ : Str × Str × Str => ([] : Str))
-      (encProd encBits (encProd encBits encBits)) encBits := ComputableInPolyTime.const []
   have _ := hT
   have _ := hd
-  -- the four cases
-  have c1 : {x : Str × Str × Str | x.2.2.length ≤ T.depth x.1 ∧ d.agr x.1 x.2.1 x.2.2 = true ∧
-      T.s (d.q x.1 x.2.1 x.2.2 false) = true ∧ T.s (d.q x.1 x.2.1 x.2.2 true) = true} ∈
-        NP (encProd encBits (encProd encBits encBits)) := by
-    refine mem_NP_of_guard (c := fun x => decide (x.2.2.length ≤ T.depth x.1) &&
-      d.agr x.1 x.2.1 x.2.2) (by polytime) (inter_mem_NP (hs _ hid false) (hs _ hid true))
-      fun x => ?_
-    simp [and_assoc]
-  have c2 : {x : Str × Str × Str | x.2.2 = [] ∧ d.agr x.1 x.2.1 [] = false ∧
-      d.prd x.1 x.2.1 [] = false ∧ d.hasSat x.1 x.2.1 [] = true} ∈
-        NP (encProd encBits (encProd encBits encBits)) := by
-    refine mem_NP_of_guard (c := fun x => decide (x.2.2 = []) && !d.agr x.1 x.2.1 [] &&
-      !d.prd x.1 x.2.1 []) (by polytime) (hsat _ hnil) fun x => ?_
-    simp [and_assoc]
-  have c3 : {x : Str × Str × Str | x.2.2.length = T.depth x.1 ∧ d.agr x.1 x.2.1 x.2.2 = false ∧
-      d.prd x.1 x.2.1 x.2.2 ≠ T.leaf x.1 x.2.2 ∧ d.hasSat x.1 x.2.1 x.2.2 = true} ∈
-        NP (encProd encBits (encProd encBits encBits)) := by
-    refine mem_NP_of_guard (c := fun x => decide (x.2.2.length = T.depth x.1) &&
-      !d.agr x.1 x.2.1 x.2.2 && decide (d.prd x.1 x.2.1 x.2.2 ≠ T.leaf x.1 x.2.2))
-      (by polytime) (hsat _ hid) fun x => ?_
-    simp [and_assoc]
-  have c4 : {x : Str × Str × Str | x.2.2.length < T.depth x.1 ∧ d.agr x.1 x.2.1 x.2.2 = false ∧
-      d.agr x.1 x.2.1 (x.2.2 ++ [false]) = false ∧ d.agr x.1 x.2.1 (x.2.2 ++ [true]) = false ∧
-      d.prd x.1 x.2.1 x.2.2 ≠ (d.prd x.1 x.2.1 (x.2.2 ++ [false]) ||
-        d.prd x.1 x.2.1 (x.2.2 ++ [true])) ∧ d.hasSat x.1 x.2.1 x.2.2 = true ∧
-      d.hasSat x.1 x.2.1 (x.2.2 ++ [false]) = true ∧
-      d.hasSat x.1 x.2.1 (x.2.2 ++ [true]) = true} ∈
-        NP (encProd encBits (encProd encBits encBits)) := by
-    refine mem_NP_of_guard (c := fun x => decide (x.2.2.length < T.depth x.1) &&
-      !d.agr x.1 x.2.1 x.2.2 && !d.agr x.1 x.2.1 (x.2.2 ++ [false]) &&
-      !d.agr x.1 x.2.1 (x.2.2 ++ [true]) &&
+  have guard (c : Str × Str × Str → Bool)
+      (hc : ComputableInPolyTime c (encProd encBits (encProd encBits encBits)) encBool)
+      {S : Set (Str × Str × Str)} (hS : S ∈ NP (encProd encBits (encProd encBits encBits))) :
+      {x | c x = true ∧ x ∈ S} ∈ NP (encProd encBits (encProd encBits encBits)) :=
+    mem_NP_of_guard hc hS fun _ => Iff.rfl
+  have c1 := guard (fun x => decide (x.2.2.length ≤ T.depth x.1) && d.agr x.1 x.2.1 x.2.2)
+    (by polytime) (inter_mem_NP (query_mem_NP hT hd (fy := fun x => x.2.2) (by polytime) false)
+      (query_mem_NP hT hd (fy := fun x => x.2.2) (by polytime) true))
+  have c2 := guard (fun x => decide (x.2.2 = []) && !d.agr x.1 x.2.1 [] && !d.prd x.1 x.2.1 [])
+    (by polytime) (hasSat_mem_NP hT hd (fy := fun _ => []) (by polytime))
+  have c3 := guard (fun x => decide (x.2.2.length = T.depth x.1) && !d.agr x.1 x.2.1 x.2.2 &&
+      decide (d.prd x.1 x.2.1 x.2.2 ≠ T.leaf x.1 x.2.2))
+    (by polytime) (hasSat_mem_NP hT hd (fy := fun x => x.2.2) (by polytime))
+  have c4 := guard (fun x => decide (x.2.2.length < T.depth x.1) && !d.agr x.1 x.2.1 x.2.2 &&
+      !d.agr x.1 x.2.1 (x.2.2 ++ [false]) && !d.agr x.1 x.2.1 (x.2.2 ++ [true]) &&
       decide (d.prd x.1 x.2.1 x.2.2 ≠ (d.prd x.1 x.2.1 (x.2.2 ++ [false]) ||
         d.prd x.1 x.2.1 (x.2.2 ++ [true]))))
-      (by polytime) (inter_mem_NP (hsat _ hid) (inter_mem_NP (hsat _ hy0) (hsat _ hy1)))
-      fun x => ?_
-    simp [and_assoc]
+    (by polytime) (inter_mem_NP (hasSat_mem_NP hT hd (fy := fun x => x.2.2) (by polytime))
+      (inter_mem_NP (hasSat_mem_NP hT hd (fy := fun x => x.2.2 ++ [false]) (by polytime))
+        (hasSat_mem_NP hT hd (fy := fun x => x.2.2 ++ [true]) (by polytime))))
   convert union_mem_NP c1 (union_mem_NP c2 (union_mem_NP c3 c4)) using 1
   ext x
-  simp [CertAt]
+  simp [CertAt, and_assoc]
 
 /-- The length of the nodes of a bounded string. -/
 private theorem exists_node_bound (hT : T.IsPoly) :
@@ -234,13 +183,23 @@ theorem ER_mem_NP (hT : T.IsPoly) (hd : d.IsPoly) (t : Polynomial ℕ) :
     have := hs u
     simp only [Polynomial.eval_X, encBits_apply] at this
     exact le_trans (by simp [encUnary_apply]) this
-  convert mem_NP_exists_pair (certAt_mem_NP hT hd) t s using 1
+  have hB : {x : Str × Str × Str | x.2.1.length ≤ t.eval x.1.length ∧
+      d.CertAt x.1 x.2.1 x.2.2} ∈ NP (encProd encBits (encProd encBits encBits)) := by
+    have _ := unary_eval t
+    exact mem_NP_of_guard (c := fun x => decide (x.2.1.length ≤ t.eval x.1.length))
+      (by polytime) (certAt_mem_NP hT hd) fun _ => by simp
+  have h := mem_NP_setOf_exists_mem (enc := encBits) (encW := encProd encBits encBits)
+    (Decoder.pair Decoder.bits Decoder.bits) hB (2 * t + 2 * s + 2)
+  convert h using 1
   ext u
   simp only [ER, Set.mem_ofPred_eq, cert_iff]
   constructor
   · rintro ⟨z, hz, y, hy⟩
-    exact ⟨z, y, hz, (hy.length_le).trans (hdepth u), hy⟩
-  · rintro ⟨z, y, hz, -, hy⟩
+    refine ⟨(z, y), ?_, hz, hy⟩
+    have := (hy.length_le).trans (hdepth u)
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, encBits_apply]
+    enc_len
+  · rintro ⟨⟨z, y⟩, -, hz, hy⟩
     exact ⟨z, hz, y, hy⟩
 
 end NP

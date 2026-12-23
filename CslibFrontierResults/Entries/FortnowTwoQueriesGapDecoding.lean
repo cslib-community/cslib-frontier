@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 
 /-! # Collected results: gap decoding under the two-queries hypothesis -/
@@ -66,6 +67,6 @@ register_result "fortnow-two-queries-gap-decoding" where
     unsatisfiable string u outside ER, decides satisfiability of every string of length at \
     most |u|. The paper pads the witnesses of R to a fixed polynomial length; here ER t is the \
     set of strings with a certificate of length at most t(|u|), in NP for every polynomial t \
-    (ER_mem_NP), and gap_decoding takes t from the length of the nodes of the tree \
-    (exists_node_bound). The rest of the paper (Sections 4 to 7) is \
-    not formalized."
+    (ER_mem_NP), and gap_decoding takes t from a polynomial bound on the length of the nodes of \
+    the tree (the tree system is polynomial time). The rest of the paper (Sections 4 to 9) is \
+    not formalized in this entry."
