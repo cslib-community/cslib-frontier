@@ -19,7 +19,7 @@ searches for multiple keys.
 ## Main results
 
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
-* `eq_of_exists_mem_ge_iff` compares two answers through the lower bounds they reach.
+* `Option.eq_of_exists_mem_ge_iff` compares two answers through the lower bounds they reach.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
@@ -100,7 +100,7 @@ theorem exists_mem_listPrevIdx?_append_iff {l r : List α} {P : α → Bool} {k 
       rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, hw]
 
 /-- An optional value in a partial order is determined by the lower bounds it reaches. -/
-theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
+theorem Option.eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
     (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
   cases x <;> cases y
   · rfl
@@ -137,7 +137,7 @@ theorem listPrevIdx?_min_length (l : List α) (P : α → Bool) (k : ℕ) :
 /-- The search only depends on the predicate on members of the list. -/
 theorem listPrevIdx?_congr {l : List α} {P Q : α → Bool} {k : ℕ}
     (h : ∀ x ∈ l, P x = Q x) : listPrevIdx? l P k = listPrevIdx? l Q k := by
-  refine eq_of_exists_mem_ge_iff fun a => ?_
+  refine Option.eq_of_exists_mem_ge_iff fun a => ?_
   simp only [exists_mem_listPrevIdx?_iff]
   exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
     exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
@@ -145,7 +145,7 @@ theorem listPrevIdx?_congr {l : List α} {P Q : α → Bool} {k : ℕ}
 /-- Searching a mapped list is searching the original list for the pulled-back predicate. -/
 theorem listPrevIdx?_map {β : Type*} (f : α → β) (l : List α) (P : β → Bool) (k : ℕ) :
     listPrevIdx? (l.map f) P k = listPrevIdx? l (fun x => P (f x)) k := by
-  refine eq_of_exists_mem_ge_iff fun a => ?_
+  refine Option.eq_of_exists_mem_ge_iff fun a => ?_
   simp only [exists_mem_listPrevIdx?_iff, List.getElem?_map]
   refine exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ => ?_
   cases l[j]? <;> simp
@@ -157,7 +157,7 @@ theorem listPrevIdx?_append (l₁ l₂ : List α) (P : α → Bool) (k : ℕ) :
       else match listPrevIdx? l₂ P (k - l₁.length) with
         | some j => some (l₁.length + j)
         | none => listPrevIdx? l₁ P l₁.length := by
-  apply eq_of_exists_mem_ge_iff
+  apply Option.eq_of_exists_mem_ge_iff
   intro a
   rw [exists_mem_listPrevIdx?_append_iff]
   by_cases hk : k ≤ l₁.length
@@ -185,7 +185,7 @@ theorem listPrevIdx?_any_mem [DecidableEq α] (l : List α) (os : List α) (k : 
   | nil => simp [listPrevIdx?_eq_none_iff]
   | cons o os ih =>
     simp only [List.map_cons, List.foldr_cons, ← ih]
-    apply eq_of_exists_mem_ge_iff
+    apply Option.eq_of_exists_mem_ge_iff
     intro a
     simp only [exists_mem_max_iff, exists_mem_listPrevIdx?_iff, decide_eq_true_eq,
       List.mem_cons, and_or_left, exists_or]
@@ -221,7 +221,7 @@ theorem listPrevIdx?_flatMap_range (B : ℕ → List α) (k : ℕ) (P : α → B
       ((ts.filter (· < k)).map fun t =>
         let off := ((List.range t).flatMap B).length
         (listPrevIdx? (B t) P (bound - off)).map (off + ·)).foldr max none := by
-  refine eq_of_exists_mem_ge_iff fun a => ?_
+  refine Option.eq_of_exists_mem_ge_iff fun a => ?_
   rw [exists_mem_listPrevIdx?_flatMap_range_iff, exists_mem_foldr_max_map_iff]
   refine exists_congr fun t => ?_
   rw [List.mem_filter, decide_eq_true_eq]
