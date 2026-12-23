@@ -340,10 +340,8 @@ set (`while rZero < rActive`). -/
 
 /-- With `rActive = 0` the descent loop exits at once. -/
 theorem descendLoop_exit {w : ℕ} {stp : Code .standard 20} {x : Data 20}
-    (hz : x.regs rZero = 0) (hact : x.regs rActive = 0) :
-    ExecWithin w (descendLoop stp) x x 2 :=
-  ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
-    not_false_eq_true])
+    (hact : x.regs rActive = 0) : ExecWithin w (descendLoop stp) x x 2 :=
+  ExecWithin.loop_exit (by simp only [Cond.holds_lt, hact, Nat.not_lt_zero, not_false_eq_true])
 
 /-- From `rActive = 1` the descent loop runs `stp` once and then the rest of the loop, for `2`
 more instructions. -/

@@ -242,7 +242,7 @@ theorem exists_standard_init_program_state_from_words
   refine ⟨y, steps, ?_, ?_, hmem, hout, ?_⟩
   · simpa only [Nat.zero_add, State.init, code] using hr
   · rw [← hout i]
-    exact step_halt (by simp [prog, Code.program])
+    exact code.step_program_size _ y
   · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 
@@ -350,7 +350,7 @@ theorem exists_standard_basis_init_program_state_from_words
   refine ⟨y, steps, ?_, ?_, hmem, hout, ?_⟩
   · simpa only [Nat.zero_add, State.init, codeStd, code] using hr
   · rw [← hout i]
-    exact step_halt (by simp [prog, Code.program])
+    exact codeStd.step_program_size _ y
   · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 

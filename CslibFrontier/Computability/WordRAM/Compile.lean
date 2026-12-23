@@ -165,13 +165,18 @@ theorem Code.step_program_size (c : Code B r) (out : Fin r) (y : Data r) :
     step w (c.program out) ⟨c.size, y⟩ = .halt (y.regs out) :=
   step_halt (by simp [Code.program])
 
+/-- A structured execution is a run of the complete program `c.program out` from its first
+instruction to its final `halt`. -/
+theorem Exec.runs_program {c : Code B r} {y : Data r} {n : ℕ} (h : Exec w c x y n)
+    (out : Fin r) : Runs w (c.program out) ⟨0, x⟩ ⟨c.size, y⟩ n := by
+  simpa only [Nat.zero_add] using
+    h.runs (pc := 0) (p := c.program out) (Program.Contains.self _).append_left
+
 /-- A structured execution followed by `halt out` is a halting run of the complete program, with
 one more instruction. -/
 theorem Exec.executes {c : Code B r} {y : Data r} {n : ℕ} (h : Exec w c x y n) (out : Fin r) :
-    Executes w (c.program out) ⟨0, x⟩ (y.regs out) (n + 1) := by
-  have hr := h.runs (pc := 0) (p := c.program out) (Program.Contains.self _).append_left
-  rw [Nat.zero_add] at hr
-  exact Executes.of_runs hr (Executes.halt (c.step_program_size out y))
+    Executes w (c.program out) ⟨0, x⟩ (y.regs out) (n + 1) :=
+  Executes.of_runs (h.runs_program out) (Executes.halt (c.step_program_size out y))
 
 end Runs
 

@@ -184,11 +184,10 @@ private theorem lookupStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
 /-- A lookup step that clears `rActive` ends the descent loop after one iteration. -/
 private theorem lookupLoop_of_stop {w t l : ℕ} {x y : Data 20}
     (hstep : ExecWithin w lookupStep x y (16 * t + 19))
-    (hz : x.regs rZero = 0) (hact : x.regs rActive = 1)
-    (hz_y : y.regs rZero = 0) (hact_y : y.regs rActive = 0) :
+    (hz : x.regs rZero = 0) (hact : x.regs rActive = 1) (hact_y : y.regs rActive = 0) :
     ExecWithin w (descendLoop lookupStep) x y ((16 * t + 21) * (l + 1) + 2) := by
   have := Nat.le_mul_of_pos_right (16 * t + 21) (by nat_farkas : 0 < l + 1)
-  exact (descendLoop_iter hz hact hstep (descendLoop_exit hz_y hact_y)).mono (by nat_farkas)
+  exact (descendLoop_iter hz hact hstep (descendLoop_exit hact_y)).mono (by nat_farkas)
 
 private theorem lookupLoop_spec {l w base capNodes t u k : ℕ} {x : Data 20}
     (ht : 2 ≤ t) (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
@@ -218,7 +217,7 @@ private theorem lookupLoop_spec {l w base capNodes t u k : ℕ} {x : Data 20}
     · simp only [hhit] at hbr
       obtain ⟨hfnd₁, hval₁, hact₁⟩ := hbr
       have hlk := lookup_readTree_eq_some hs hhit.1 hhit.2
-      exact ⟨x₁, lookupLoop_of_stop hstep hz hact hz₁ hact₁, hmem₁, hb₁_reg, hd₁,
+      exact ⟨x₁, lookupLoop_of_stop hstep hz hact hact₁, hmem₁, hb₁_reg, hd₁,
         by simp only [hlk, hfnd₁, Option.isSome_some, ↓reduceIte],
         by simp only [hlk, hval₁, Option.getD_some]⟩
     · have hgt_all := keyAt_gt_of_slotCount_not_hit (fun _ _ => hs.keys_strict) hhit
@@ -227,7 +226,7 @@ private theorem lookupLoop_spec {l w base capNodes t u k : ℕ} {x : Data 20}
         obtain ⟨hact₁, hfnd₁, hval₁⟩ := hbr
         have hlk := lookup_readTree_leaf_none hs fun i hi =>
           (lt_or_ge i slot).elim (fun h => (hsc.2.1 i h).ne) fun h => (hgt_all i h hi).ne'
-        exact ⟨x₁, lookupLoop_of_stop hstep hz hact hz₁ hact₁, hmem₁, hb₁_reg, hd₁,
+        exact ⟨x₁, lookupLoop_of_stop hstep hz hact hact₁, hmem₁, hb₁_reg, hd₁,
           by simp [hlk, hfnd₁, hfound0], by simp [hlk, hval₁, hval0]⟩
       · simp only [hhit, hv.leafFlag_eq, Nat.succ_ne_zero, ↓reduceIte] at hbr
         obtain ⟨hcur₁, hact₁, hfnd₁, hval₁⟩ := hbr
