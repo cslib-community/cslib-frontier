@@ -46,9 +46,11 @@ Section 3.2, Lemma 3.1).
 * `Cslib.Algorithms.Lean.MaxFlow.EDCS.truncated_hk_approx`: `K`-phase Hopcroft–Karp produces a
   matching `M₀` satisfying `K * |M'| ≤ (K + 1) * |M₀|` for every matching `M'`.
 * `Cslib.Algorithms.Lean.MaxFlow.EDCS.isMatching_inter_edgeSet`,
-  `Cslib.Algorithms.Lean.MaxFlow.EDCS.epoch_approx_preserved`: lazy matching restriction to
-  `M₀ ∩ edgeSet G_curr` and preservation of both `IsMatching` and the matching approximation ratio
-  across `d ≤ ⌊|M₀| / R⌋` updates (`R ≥ 2`).
+  `Cslib.Algorithms.Lean.MaxFlow.EDCS.epoch_approx_preserved_of_subset`,
+  `Cslib.Algorithms.Lean.MaxFlow.EDCS.epoch_approx_preserved`: lazy matching restriction and
+  preservation of both `IsMatching` and the matching approximation ratio across `d ≤ ⌊|M₀| / R⌋`
+  updates (`R ≥ 2`), both for any lazily pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` and for the
+  two-graph snapshot `M₀ ∩ edgeSet G_curr`.
 
 ## References
 
@@ -541,28 +543,32 @@ theorem isMatching_inter_edgeSet {L R : Type*} [Fintype L] [Fintype R]
   · exact Finset.mem_union_right _
       (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM.1 e he⟩, h2⟩)
 
-/-- Lazy epoch preservation lemma ([GuptaPeng2013], Section 3.2, Lemma 3.1): if `M₀` is a matching
-of `G₀` satisfying `A * |M'| ≤ B * |M₀|` for all matchings `M'` of `G₀`, and at most
-`d ≤ |M₀| / epochR` (`epochR ≥ 2`) edge deletions and insertions occur
-(`|E(G₀) \ E(G_curr)| ≤ d` and `|E(G_curr) \ E(G₀)| ≤ d`), then the lazily pruned set
-`M_curr := M₀ ∩ edgeSet G_curr` is a valid matching of `G_curr` and every matching `M'` of
-`G_curr` satisfies `A * (epochR - 1) * |M'| ≤ (epochR * B + A) * |M_curr|`. -/
-theorem epoch_approx_preserved {L R : Type*} [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
-    {G₀ G_curr : L × R → Bool} {M₀ : Finset (L × R)} {A B epochR d : ℕ}
+/-- Dynamic lazy-epoch preservation lemma ([GuptaPeng2013], Section 3.2, Lemma 3.1): if `M₀` is a
+matching of `G₀` satisfying `A * |M'| ≤ B * |M₀|` for all matchings `M'` of `G₀`, and a lazily
+pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` loses at most `d ≤ |M₀| / epochR` (`epochR ≥ 2`)
+edges (`|M₀| ≤ |M_curr| + d`) while `|E(G_curr) \ E(G₀)| ≤ d`, then `M_curr` is a valid matching
+of `G_curr` and every matching `M'` of `G_curr` satisfies
+`A * (epochR - 1) * |M'| ≤ (epochR * B + A) * |M_curr|`. -/
+theorem epoch_approx_preserved_of_subset {L R : Type*} [Fintype L] [Fintype R]
+    [DecidableEq L] [DecidableEq R]
+    {G₀ G_curr : L × R → Bool} {M₀ M_curr : Finset (L × R)} {A B epochR d : ℕ}
     (hR : 2 ≤ epochR)
     (hM₀ : IsMatching G₀ M₀)
+    (hM_sub : M_curr ⊆ M₀ ∩ edgeSet G_curr)
     (hd_le : d * epochR ≤ M₀.card)
-    (hG_del : (edgeSet G₀ \ edgeSet G_curr).card ≤ d)
+    (hM_loss : M₀.card ≤ M_curr.card + d)
     (hG_add : (edgeSet G_curr \ edgeSet G₀).card ≤ d)
     (hEpoch0 : ∀ M' : Finset (L × R), IsMatching G₀ M' → A * M'.card ≤ B * M₀.card) :
-    let M_curr := M₀ ∩ edgeSet G_curr
     IsMatching G_curr M_curr ∧
       ∀ M' : Finset (L × R), IsMatching G_curr M' →
         A * (epochR - 1) * M'.card ≤ (epochR * B + A) * M_curr.card := by
-  obtain ⟨hM_curr, hsplit₀⟩ := isMatching_inter_edgeSet G_curr hM₀
-  have hM_loss : M₀.card ≤ (M₀ ∩ edgeSet G_curr).card + d :=
-    hsplit₀.trans (Nat.add_le_add_left hG_del _)
-  have hM0_curr : (epochR - 1) * M₀.card ≤ epochR * (M₀ ∩ edgeSet G_curr).card := by
+  have hM_curr : IsMatching G_curr M_curr :=
+    ⟨fun _ he => (Finset.mem_filter.mp (Finset.mem_inter.mp (hM_sub he)).2).2,
+     fun u v₁ v₂ h₁ h₂ => hM₀.2.1 u v₁ v₂
+       (Finset.mem_inter.mp (hM_sub h₁)).1 (Finset.mem_inter.mp (hM_sub h₂)).1,
+     fun u₁ u₂ v h₁ h₂ => hM₀.2.2 u₁ u₂ v
+       (Finset.mem_inter.mp (hM_sub h₁)).1 (Finset.mem_inter.mp (hM_sub h₂)).1⟩
+  have hM0_curr : (epochR - 1) * M₀.card ≤ epochR * M_curr.card := by
     have := (Nat.mul_le_mul_left epochR hM_loss).trans_eq
       (by rw [Nat.mul_add, Nat.mul_comm epochR d])
     have := (Nat.add_one_mul (epochR - 1) M₀.card).symm.trans
@@ -581,9 +587,29 @@ theorem epoch_approx_preserved {L R : Type*} [Fintype L] [Fintype R] [DecidableE
         Nat.add_le_add (Nat.mul_le_mul_left _ (hEpoch0 _ hM'_old))
           (Nat.mul_le_mul_left _ hd_le)
     _ = (epochR * B + A) * ((epochR - 1) * M₀.card) := by ring
-    _ ≤ (epochR * B + A) * (epochR * (M₀ ∩ edgeSet G_curr).card) :=
-        Nat.mul_le_mul_left _ hM0_curr
-    _ = epochR * ((epochR * B + A) * (M₀ ∩ edgeSet G_curr).card) := by ring
+    _ ≤ (epochR * B + A) * (epochR * M_curr.card) := Nat.mul_le_mul_left _ hM0_curr
+    _ = epochR * ((epochR * B + A) * M_curr.card) := by ring
+
+/-- Two-graph snapshot lazy-epoch preservation corollary ([GuptaPeng2013], Section 3.2,
+Lemma 3.1): specializing `epoch_approx_preserved_of_subset` to `M_curr := M₀ ∩ edgeSet G_curr`
+under `|E(G₀) \ E(G_curr)| ≤ d` and `|E(G_curr) \ E(G₀)| ≤ d` (`d ≤ |M₀| / epochR`, `epochR ≥ 2`)
+certifies both `IsMatching G_curr M_curr` and
+`A * (epochR - 1) * |M'| ≤ (epochR * B + A) * |M_curr|` for every matching `M'` of `G_curr`. -/
+theorem epoch_approx_preserved {L R : Type*} [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
+    {G₀ G_curr : L × R → Bool} {M₀ : Finset (L × R)} {A B epochR d : ℕ}
+    (hR : 2 ≤ epochR)
+    (hM₀ : IsMatching G₀ M₀)
+    (hd_le : d * epochR ≤ M₀.card)
+    (hG_del : (edgeSet G₀ \ edgeSet G_curr).card ≤ d)
+    (hG_add : (edgeSet G_curr \ edgeSet G₀).card ≤ d)
+    (hEpoch0 : ∀ M' : Finset (L × R), IsMatching G₀ M' → A * M'.card ≤ B * M₀.card) :
+    let M_curr := M₀ ∩ edgeSet G_curr
+    IsMatching G_curr M_curr ∧
+      ∀ M' : Finset (L × R), IsMatching G_curr M' →
+        A * (epochR - 1) * M'.card ≤ (epochR * B + A) * M_curr.card :=
+  epoch_approx_preserved_of_subset hR hM₀ Finset.Subset.rfl hd_le
+    ((isMatching_inter_edgeSet G_curr hM₀).2.trans (Nat.add_le_add_left hG_del _))
+    hG_add hEpoch0
 
 end Cslib.Algorithms.Lean.MaxFlow.EDCS
 
