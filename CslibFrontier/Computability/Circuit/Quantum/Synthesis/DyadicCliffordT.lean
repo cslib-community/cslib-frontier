@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
 public import CslibFrontier.Computability.Circuit.Quantum.QFT
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Circuit.Quantum.Approximation
 import CslibFrontier.Computability.Circuit.Quantum.Synthesis.SolovayKitaev
-import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -58,10 +58,10 @@ dyadic QFT circuits `Cslib.Quantum.qftCodes` and `Cslib.Quantum.qftNDCodes`
    Unitary approximation is stated up to a global phase `Complex.exp (Complex.I * φ)`. This phase
    factor is mathematically unavoidable in `{H, T, CNOT}` (for `m ≥ 4`, every `{H, T, CNOT}` circuit
    has determinant `1`, whereas `DyadicGateCode.ctrlPhase` need not). Measurement probabilities are
-   phase-invariant: `abs_measureProb_eval_sub_le_of_smul` converts any up-to-phase operator-norm
-   bound `‖U(C) - z • U(D)‖ ≤ ε` directly into an unconditional `ε` bound on
-   `|measureProb (C.eval ψ) S - measureProb (D.eval ψ) S|` for every subnormalized state `‖ψ‖ ≤ 1`
-   and every outcome set `S`.
+   phase-invariant: `Cslib.Quantum.Circuit.abs_measureProb_eval_sub_le_of_smul` converts any
+   up-to-phase operator-norm bound `‖U(C) - z • U(D)‖ ≤ ε` directly into a `‖ψ‖ ^ 2 * ε` bound
+   on `|measureProb (C.eval ψ) S - measureProb (D.eval ψ) S|` for every state `ψ` and every
+   outcome set `S`.
 
 ## Main definitions
 
@@ -83,10 +83,6 @@ dyadic QFT circuits `Cslib.Quantum.qftCodes` and `Cslib.Quantum.qftNDCodes`
   `Cslib.Quantum.Synthesis.length_compilePhaseCodes_le`,
   `Cslib.Quantum.Synthesis.matrix_compilePhaseCodes`: exact `{H, T, CNOT}` compilation of every
   `List PhaseGateCode` with at most `33 * gs.length` gates and zero error.
-* `Cslib.Quantum.Synthesis.norm_matrix_append_sub_smul_le`,
-  `Cslib.Quantum.Synthesis.norm_eval_sub_smul_eval_le`,
-  `Cslib.Quantum.Synthesis.abs_measureProb_eval_sub_le_of_smul`: global-phase hybrid composition,
-  statevector `ℓ²` perturbation, and phase-invariant measurement-probability transport.
 * `Cslib.Quantum.Synthesis.exists_cliffordT_approx_ctrlPhase`: existential polylogarithmic
   `{H, T, CNOT}` approximation of `place (wire2 c t hct) (Gate.controlled (Gate.phase θ))` for any
   real angle `θ`.
@@ -160,9 +156,7 @@ private lemma phase_zero : Gate.phase 0 = 1 := by
 private lemma phase_pi_div_four : Gate.phase (π / 4) = Gate.phaseT := by
   apply Subtype.ext
   ext y x
-  have hiff : (y = x) ↔ y 0 = x 0 :=
-    ⟨fun h => congrFun h 0, fun h => funext fun i => by rw [Fin.eq_zero i, h]⟩
-  simp [Gate.phase_apply, Gate.phaseT_apply, hiff]
+  simp [Gate.phase_apply, Gate.phaseT_apply, funext_iff, Fin.forall_fin_one]
 
 private lemma phaseT_pow_eq_phase (k : ℕ) :
     Gate.phaseT ^ k = Gate.phase ((k : ℝ) * (π / 4)) := by
@@ -304,31 +298,15 @@ private lemma eval_place_hadamard_ket {m : ℕ} (q : Fin m) (x : Fin m → Bool)
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) •
         (ket (Function.update x q false) +
           (if x q then (-1 : ℂ) else 1) • ket (Function.update x q true)) := by
-  ext y
-  rw [PlacedGate.eval_ket_apply, PlacedGate.matrix_apply, Gate.hadamard_apply]
-  simp only [WithLp.ofLp_smul, WithLp.ofLp_add, Pi.smul_apply, Pi.add_apply, ket_apply,
-    smul_eq_mul]
-  by_cases hoff : ∀ j, (¬∃ i : Fin 1, wire1 q i = j) → y j = x j
-  · rw [ite_eq_left hoff]
-    have hupd (b : Bool) : y = Function.update x q b ↔ y q = b := by
-      constructor
-      · intro h
-        rw [h, Function.update_self]
-      · intro h
-        funext j
-        by_cases hj : j = q
-        · subst hj
-          rw [Function.update_self, h]
-        · rw [Function.update_of_ne hj]
-          exact hoff j fun ⟨_, hi⟩ => hj hi.symm
-    simp only [hupd, Function.comp_apply, wire1_apply]
-    clear hupd hoff
-    by_cases hy : y q <;> by_cases hx : x q <;> simp [hy, hx]
-  · rw [ite_eq_right hoff]
-    have hne (b : Bool) : y ≠ Function.update x q b := fun h => hoff fun j hj => by
-      have hne' : j ≠ q := fun hq => hj ⟨0, hq.symm⟩
-      rw [h, Function.update_of_ne hne']
-    simp [hne]
+  have hwire : (⟨![q], fun i j _ => Subsingleton.elim i j⟩ : Fin 1 ↪ Fin m) = wire1 q :=
+    Function.Embedding.ext fun i => by rw [Fin.eq_zero i]; rfl
+  have hg : GateCode.toPlacedGate? m ⟨true, q.val, []⟩ =
+      some (PlacedGate.mk 1 Gate.hadamard (wire1 q)) := by
+    simp [GateCode.toPlacedGate?, q.isLt, ← hwire]
+  rw [GateCode.eval_toPlacedGate_hadamard_ket hg q.isLt x, Fintype.sum_bool]
+  simp only [Fin.eta, Bool.and_false, Bool.false_eq_true, ite_false, one_mul, Bool.and_true,
+    smul_add, smul_smul]
+  rw [mul_comm _ (((Real.sqrt 2)⁻¹ : ℝ) : ℂ), add_comm]
 
 private lemma inv_sqrt_two_mul_self :
     (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = 1 / 2 := by
@@ -718,35 +696,10 @@ theorem matrix_compilePhaseCodes (m : ℕ) (gs : List PhaseGateCode) :
       cases h : PhaseGateCode.toPlacedGate? m c <;> simp [Circuit.ofPhaseCodes, h]
     rw [hgate, hcons, Circuit.matrix_append]
 
-/-! ### 2. Global-phase hybrid error accumulation and measurement-probability transport -/
+/-! ### 2. Existential polylogarithmic `{H, T, CNOT}` compilation of `DyadicGateCode` circuits -/
 
-/-- **Hybrid argument with scalar phases**: composing two circuit approximations with scalar
-factors `z₁` (`‖z₁‖ ≤ 1`) and `z₂` adds their `ℓ²` operator-norm errors and multiplies the scalar
-factors. -/
-theorem norm_matrix_append_sub_smul_le {m : ℕ} (C₁ C₂ D₁ D₂ : Circuit m)
-    {z₁ : ℂ} (hz₁ : ‖z₁‖ ≤ 1) (z₂ : ℂ) :
-    ‖((Circuit.matrix (C₁ ++ C₂) : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-        (z₁ * z₂) • ((Circuit.matrix (D₁ ++ D₂) : Gate m) :
-          Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ ≤
-      ‖((Circuit.matrix C₁ : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-        z₁ • ((Circuit.matrix D₁ : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ +
-      ‖((Circuit.matrix C₂ : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-        z₂ • ((Circuit.matrix D₂ : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ := by
-  set U₁ : Matrix (Fin m → Bool) (Fin m → Bool) ℂ := (Circuit.matrix C₁).val
-  set U₂ : Matrix (Fin m → Bool) (Fin m → Bool) ℂ := (Circuit.matrix C₂).val
-  set V₁ : Matrix (Fin m → Bool) (Fin m → Bool) ℂ := (Circuit.matrix D₁).val
-  set V₂ : Matrix (Fin m → Bool) (Fin m → Bool) ℂ := (Circuit.matrix D₂).val
-  rw [Circuit.matrix_append, Circuit.matrix_append, Submonoid.coe_mul, Submonoid.coe_mul]
-  have hsplit : U₂ * U₁ - (z₁ * z₂) • (V₂ * V₁) =
-      U₂ * (U₁ - z₁ • V₁) + z₁ • ((U₂ - z₂ • V₂) * V₁) := by
-    simp only [mul_sub, sub_mul, Matrix.mul_smul, Matrix.smul_mul, smul_sub, smul_smul,
-      mul_comm z₁ z₂]
-    abel
-  rw [hsplit]
-  refine (norm_add_le _ _).trans (add_le_add ?_ ?_)
-  · rw [CStarRing.norm_mem_unitary_mul (U₁ - z₁ • V₁) (Circuit.matrix C₂).property]
-  · rw [norm_smul, CStarRing.norm_mul_mem_unitary (U₂ - z₂ • V₂) (Circuit.matrix D₁).property]
-    exact mul_le_of_le_one_left (norm_nonneg _) hz₁
+private lemma singleWireEmb_eq_wire1 {m : ℕ} (q : Fin m) : singleWireEmb q = wire1 q :=
+  Function.Embedding.ext fun i => by rw [singleWireEmb_apply, wire1_apply]
 
 private lemma norm_matrix_append_sub_exp_le {m : ℕ} (C₁ C₂ D₁ D₂ : Circuit m) (φ₁ φ₂ : ℝ) :
     ‖((Circuit.matrix (C₁ ++ C₂) : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
@@ -767,77 +720,8 @@ private lemma norm_matrix_append_sub_exp_le {m : ℕ} (C₁ C₂ D₁ D₂ : Cir
     push_cast
     ring
   rw [← hexp]
-  exact norm_matrix_append_sub_smul_le C₁ C₂ D₁ D₂ hnorm (Complex.exp (Complex.I * (φ₂ : ℂ)))
-
-/-- **Statevector `ℓ²` perturbation up to a scalar factor**:
-`‖C.eval ψ - z • D.eval ψ‖ ≤ ‖U(C) - z • U(D)‖ * ‖ψ‖`. -/
-theorem norm_eval_sub_smul_eval_le {m : ℕ} (C D : Circuit m) (z : ℂ) (ψ : Qubits m) :
-    ‖Circuit.eval C ψ - z • Circuit.eval D ψ‖ ≤
-      ‖((Circuit.matrix C : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-        z • ((Circuit.matrix D : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ * ‖ψ‖ := by
-  have heq : Circuit.eval C ψ - z • Circuit.eval D ψ =
-      (EuclideanSpace.equiv (Fin m → Bool) ℂ).symm
-        ((((Circuit.matrix C : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-          z • ((Circuit.matrix D : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)) *ᵥ
-            ψ.ofLp) := by
-    ext y
-    simp [Circuit.eval, sub_mulVec, smul_mulVec]
-  rw [heq]
-  exact l2_opNorm_mulVec _ ψ
-
-private lemma abs_measureProb_sub_le_norm_sub_smul {ι : Type*} [Fintype ι]
-    {ψ φ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) (hφ : ‖φ‖ = 1) (z : ℂ) (S : Finset ι) :
-    |measureProb ψ S - measureProb φ S| ≤ ‖ψ - z • φ‖ := by
-  have hov := norm_inner_sq_add_sq_measureProb_sub_le_one hψ hφ S
-  have hnorm : ‖ψ - z • φ‖ ^ 2 =
-      1 - 2 * RCLike.re (z * inner ℂ ψ φ) + ‖z‖ ^ 2 := by
-    rw [@norm_sub_sq ℂ, hψ, norm_smul, hφ, mul_one, inner_smul_right]
-    ring
-  have hre : RCLike.re (z * inner ℂ ψ φ) ≤ ‖z‖ * ‖inner ℂ ψ φ‖ :=
-    (RCLike.re_le_norm _).trans_eq (norm_mul z (inner ℂ ψ φ))
-  have hsq : (measureProb ψ S - measureProb φ S) ^ 2 ≤ ‖ψ - z • φ‖ ^ 2 := by
-    linarith [sq_nonneg (‖z‖ - ‖inner ℂ ψ φ‖),
-      show (‖z‖ - ‖inner ℂ ψ φ‖) ^ 2 =
-        ‖z‖ ^ 2 - 2 * (‖z‖ * ‖inner ℂ ψ φ‖) + ‖inner ℂ ψ φ‖ ^ 2 by ring]
-  exact abs_le_of_sq_le_sq hsq (norm_nonneg _)
-
-/-- **Phase-invariant measurement-probability transport**: for any subnormalized state `‖ψ‖ ≤ 1`,
-any scalar `z : ℂ` (in particular any global phase `Complex.exp (Complex.I * φ)`), and any set `S`
-of measurement outcomes, `|measureProb (C.eval ψ) S - measureProb (D.eval ψ) S|` is bounded by
-`‖U(C) - z • U(D)‖`. -/
-theorem abs_measureProb_eval_sub_le_of_smul {m : ℕ} (C D : Circuit m) (z : ℂ)
-    {ψ : Qubits m} (hψ : ‖ψ‖ ≤ 1) (S : Finset (Fin m → Bool)) :
-    |measureProb (Circuit.eval C ψ) S - measureProb (Circuit.eval D ψ) S| ≤
-      ‖((Circuit.matrix C : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-        z • ((Circuit.matrix D : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ := by
-  by_cases h0 : ‖ψ‖ = 0
-  · have hψ0 : ψ = 0 := norm_eq_zero.mp h0
-    simp [hψ0, measureProb]
-  · let r : ℂ := ((‖ψ‖⁻¹ : ℝ) : ℂ)
-    have hr : ‖r‖ = ‖ψ‖⁻¹ := by
-      simp [r]
-    have hunit : ‖r • ψ‖ = 1 := by
-      rw [norm_smul, hr, inv_mul_cancel₀ h0]
-    have h1 := abs_measureProb_sub_le_norm_sub_smul
-      (by rw [Circuit.norm_eval C, hunit]) (by rw [Circuit.norm_eval D, hunit]) z S
-    have h2 : ‖Circuit.eval C (r • ψ) - z • Circuit.eval D (r • ψ)‖ ≤
-        ‖((Circuit.matrix C : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ) -
-          z • ((Circuit.matrix D : Gate m) : Matrix (Fin m → Bool) (Fin m → Bool) ℂ)‖ := by
-      simpa [hunit] using norm_eval_sub_smul_eval_le C D z (r • ψ)
-    have h3 : |measureProb (Circuit.eval C (r • ψ)) S - measureProb (Circuit.eval D (r • ψ)) S| =
-        ‖ψ‖⁻¹ ^ 2 * |measureProb (Circuit.eval C ψ) S - measureProb (Circuit.eval D ψ) S| := by
-      rw [map_smul, map_smul, measureProb_smul, measureProb_smul, hr, ← mul_sub, abs_mul,
-        abs_of_nonneg (sq_nonneg _)]
-    rw [h3] at h1
-    have hmul := mul_le_mul_of_nonneg_left (h1.trans h2) (sq_nonneg ‖ψ‖)
-    rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ h0, one_pow, one_mul] at hmul
-    exact hmul.trans (mul_le_of_le_one_left (norm_nonneg _)
-      ((sq_le_one_iff_abs_le_one ‖ψ‖).mpr (by simpa [abs_of_nonneg (norm_nonneg ψ)] using hψ)))
-
-/-! ### 3. Existential polylogarithmic `{H, T, CNOT}` compilation of `DyadicGateCode` circuits -/
-
-private lemma singleWireEmb_eq_wire1 {m : ℕ} (q : Fin m) : singleWireEmb q = wire1 q :=
-  Function.Embedding.ext fun i => by rw [singleWireEmb_apply, wire1_apply]
+  exact Circuit.norm_matrix_append_sub_smul_le C₁ C₂ D₁ D₂ hnorm
+    (Complex.exp (Complex.I * (φ₂ : ℂ)))
 
 private lemma clog_ceil_three_div_le {δ : ℝ} (hδ : 0 < δ) :
     Nat.clog 2 ⌈3 / δ⌉₊ + 1 ≤ 3 * (Nat.clog 2 ⌈1 / δ⌉₊ + 1) := by
@@ -1026,8 +910,8 @@ There exists a universal constant `C : ℕ` such that for every register width `
 accuracy `ε > 0`, there exist a circuit `C_m : Circuit m` over `{H, T, CNOT}` and a global phase
 `φ : ℝ` with gate count at most `C * gs.length * (Nat.clog 2 ⌈gs.length / ε⌉₊ + 1) ^ 4` whose
 unitary approximates `Circuit.ofDyadicCodes m gs` up to `Complex.exp (Complex.I * φ)` within `ε`
-in `ℓ²` operator norm (and hence approximates every measurement probability within `ε` by
-`abs_measureProb_eval_sub_le_of_smul`). -/
+in `ℓ²` operator norm (and hence approximates every measurement probability within `‖ψ‖ ^ 2 * ε` by
+`Cslib.Quantum.Circuit.abs_measureProb_eval_sub_le_of_smul`). -/
 theorem exists_cliffordT_approx_ofDyadicCodes :
     ∃ C : ℕ, ∀ (m : ℕ) (gs : List DyadicGateCode) (ε : ℝ), 0 < ε →
       ∃ (C_m : Circuit m) (φ : ℝ),
@@ -1052,7 +936,7 @@ theorem exists_cliffordT_approx_ofDyadicCodes :
     rw [mul_div_cancel₀ ε hLpos.ne'] at hE
     exact ⟨C_m, φ, hO, hL, hE⟩
 
-/-! ### 4. Instantiation on 1-D and `n`-D Quantum Fourier Transform circuits -/
+/-! ### 3. Instantiation on 1-D and `n`-D Quantum Fourier Transform circuits -/
 
 private lemma polylog_length_mono {C a b : ℕ} {ε : ℝ} (hab : a ≤ b) (hε : 0 < ε) :
     C * a * (Nat.clog 2 ⌈(a : ℝ) / ε⌉₊ + 1) ^ 4 ≤
@@ -1128,7 +1012,7 @@ theorem exists_cliffordT_approx_qftND :
     exact Nat.mul_le_mul_left n (length_qftCodes_le k)
   exact ⟨C_nk, φ, hO, hL.trans (polylog_length_mono hlen hε), hE⟩
 
-/-! ### 5. Inline concrete non-vacuity witnesses -/
+/-! ### 4. Inline concrete non-vacuity witnesses -/
 
 /-- Exact `PhaseGateCode` compilation witness exercising `H`, `NOT`, `CNOT`, `Toffoli`, `S`,
 `S⁻¹`, `CS`, and `CS⁻¹` on `3` qubits. -/
@@ -1176,8 +1060,9 @@ private example :
   obtain ⟨_, hC⟩ := exists_cliffordT_approx_ofDyadicCodes
   obtain ⟨C_2, φ, hO, _, hE⟩ := hC 2 gs ((1 : ℝ) / 10) (by norm_num)
   refine ⟨C_2, hO, fun x S => ?_⟩
-  have hmeas := abs_measureProb_eval_sub_le_of_smul C_2 (Circuit.ofDyadicCodes 2 gs)
-    (Complex.exp (Complex.I * (φ : ℂ))) (by rw [norm_ket x]) S
+  have hmeas := Circuit.abs_measureProb_eval_sub_le_of_smul C_2 (Circuit.ofDyadicCodes 2 gs)
+    (Complex.exp (Complex.I * (φ : ℂ))) (ket x) S
+  rw [norm_ket, one_pow, one_mul] at hmeas
   exact hmeas.trans hE
 
 /-- Concrete 1-D and 2-D QFT Clifford+T witnesses at non-vacuous accuracy `ε = 1 / 8`, plus the
