@@ -23,8 +23,9 @@ import CslibFrontier.Tactic.PolyTime
 whose witnesses `y` have the length `ℓ (|x|)` of a polynomial has a sub-relation `G ⊆ W` in
 `NP ∩ coNP` with exactly one `y` for every `x` that has a witness. The proof uses Section 3 of the
 paper and `P^{NP} = P^{NP[1]}`, not the collapse of the hierarchy. The latter equality follows from
-the two-queries hypothesis by Buhrman and Fortnow, *Two queries* (J. Comput. Syst. Sci. 59,
-1999; Theorem 2 of the paper); here it is a hypothesis, `Cslib.Complexity.TwoQueries.PNPCollapse`.
+the two-queries hypothesis [Fortnow2026, Theorem 2], a result of Buhrman and Fortnow (*Two
+queries*, J. Comput. Syst. Sci. 59, 1999); here it is a hypothesis,
+`Cslib.Complexity.TwoQueries.PNPCollapse`.
 
 The bits of a witness found by self-reduction against `SAT` form a problem in `P^{NP}`, so by the
 hypothesis and Equation (1) the `j`th bit is `p_j(x) ⊕ s(q_j(x))` for polynomial-time `p_j` and
@@ -36,7 +37,8 @@ assignment or an `R`-proof, from which `y` is recovered.
 
 ## Main definitions
 
-* `Cslib.Complexity.TwoQueries.PNPCollapse`: `P^{NP} ⊆ P^{NP[1]}`, the hypothesis of Theorem 2.
+* `Cslib.Complexity.TwoQueries.PNPCollapse`: `P^{NP} ⊆ P^{NP[1]}`, a consequence of the two-queries
+  hypothesis by [Fortnow2026, Theorem 2].
 
 ## Main results
 
@@ -55,8 +57,8 @@ namespace Cslib.Complexity.TwoQueries
 open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- **`P^{NP} ⊆ P^{NP[1]}`**: every language decided in polynomial time with adaptive requests to
-the satisfiable formulas is decided with one request. By Buhrman and Fortnow (Theorem 2 of
-[Fortnow2026]) this follows from `TwoQueryHypothesis`, and conversely. -/
+the satisfiable formulas is decided with one request. By [Fortnow2026, Theorem 2], due to
+Buhrman and Fortnow, this follows from `TwoQueryHypothesis`, and conversely. -/
 def PNPCollapse : Prop :=
   PWithOracle (encCNF '' SAT) encBits ⊆ PWithOracleQueries (encCNF '' SAT) (fun _ => 1) encBits
 
@@ -210,8 +212,8 @@ private theorem compl_mem_NP_of_unique {W G : Set (Str × Str)} {ℓ : Polynomia
 open Classical in
 /-- **[Fortnow2026, Theorem 19]**, the first claim. Assume `P^{NP[1]} = P^{NP[2]}`, through the
 two-queries hypothesis and `P^{NP} ⊆ P^{NP[1]}` (the latter follows from the former by
-Buhrman and Fortnow, and is not proved here). For every polynomial-time relation `W (x, y)` whose
-witnesses have the length `ℓ (|x|)` of a polynomial there is a sub-relation `G ⊆ W` in
+[Fortnow2026, Theorem 2] and is not proved here). For every polynomial-time relation `W (x, y)`
+whose witnesses have the length `ℓ (|x|)` of a polynomial there is a sub-relation `G ⊆ W` in
 `NP ∩ coNP` with exactly one `y` for every `x` that has a witness (and none for the others, as
 `G ⊆ W`). -/
 theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
@@ -253,13 +255,11 @@ theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
     exact ⟨fun ⟨y, ⟨j, hj, hjy⟩, hy⟩ => ⟨j, hj, hjy ▸ hy⟩, fun ⟨j, hj, h⟩ => ⟨_, ⟨j, hj, rfl⟩, h⟩⟩
   have hphi_mem : ∀ x, found x = true → (x, phi x) ∈ W := by
     intro x hx
-    have hsome : ((candList ℓ f V u x).find? fun y => c (x, y)).isSome = true := by
-      rw [List.find?_isSome]
-      simpa [hfounddef] using hx
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hsome
-    have := List.find?_some hy
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp
+      (List.find?_isSome.mpr (by simpa [hfounddef] using hx) :
+        ((candList ℓ f V u x).find? fun y => c (x, y)).isSome = true)
     simp only [hphidef, hy, Option.getD_some]
-    exact (hcW _).mpr this
+    exact (hcW _).mpr (List.find?_some hy)
   -- no gap: every request of a failed search is certified
   have hnongap : ∀ x, (∃ y, (x, y) ∈ W) → found x = false → ∀ j < ℓ.eval x.length,
       u (x, j) ∈ 𝒮 ∨ u (x, j) ∈ E := by
@@ -290,8 +290,8 @@ theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
       (u (x, j) ∈ 𝒮 ∧ xor (p (x, j)) (y.getD j false) = true) ∨
         (u (x, j) ∈ E ∧ ¬ xor (p (x, j)) (y.getD j false) = true) := fun _ _ _ => Iff.rfl
   -- the relation `G`
-  let G : Set (Str × Str) := {r | (found r.1 = true ∧ r.2 = phi r.1) ∨
-      (found r.1 = false ∧ r ∈ W ∧ ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z)}
+  let G : Set (Str × Str) := {r | found r.1 = true ∧ r.2 = phi r.1} ∪
+    ({r | found r.1 = false} ∩ (W ∩ {r : Str × Str | ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z}))
   have hGW : G ⊆ W := by
     rintro ⟨x, y⟩ (⟨hx, hy⟩ | ⟨-, hW', -⟩)
     · have hy' : y = phi x := hy
@@ -328,18 +328,11 @@ theorem exists_refinement (H : TwoQueryHypothesis) (HP : PNPCollapse)
       · exact absurd h hx
       · exact hcert_unique x y hy hz
   -- `G` is in `NP`
-  have hGNP : G ∈ NP (encProd encBits encBits) := by
-    have hP1 : {r : Str × Str | found r.1 = true ∧ r.2 = phi r.1} ∈
-        P (encProd encBits encBits) :=
-      ⟨fun r => found r.1 && decide (r.2 = phi r.1), by polytime, by simp⟩
-    have hP2 : {r : Str × Str | found r.1 = false} ∈ P (encProd encBits encBits) :=
-      ⟨fun r => !found r.1, by polytime, by simp⟩
-    have hGeq : G = {r | found r.1 = true ∧ r.2 = phi r.1} ∪
-        ({r | found r.1 = false} ∩ (W ∩ {r : Str × Str | ∀ j < ℓ.eval r.1.length, (r, j) ∈ Z})) :=
-      rfl
-    rw [hGeq]
-    exact union_mem_NP (P_subset_NP hP1)
-      (inter_mem_NP (P_subset_NP hP2) (inter_mem_NP (P_subset_NP hW) hCert))
+  have hGNP : G ∈ NP (encProd encBits encBits) :=
+    union_mem_NP
+      (P_subset_NP ⟨fun r => found r.1 && decide (r.2 = phi r.1), by polytime, by simp⟩)
+      (inter_mem_NP (P_subset_NP ⟨fun r => !found r.1, by polytime, by simp⟩)
+        (inter_mem_NP (P_subset_NP hW) hCert))
   have hGco := compl_mem_NP_of_unique hW hℓ hGW hGNP hunique
   exact ⟨G, hGW, hGNP, hGco, hunique⟩
 
