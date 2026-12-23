@@ -24,8 +24,8 @@ which are not formalized here, it makes `PP^{⊕P^A}` strictly smaller than `PSP
 preprint's own account the reduction to the correlation bound was written out by an AI system. The
 separating language is a tally language, the levels `m` at which the xor of the majorities of the
 blocks of cells in `A` is true (`Cslib.Complexity.xorMajorityLanguage`). It lies in `⊕P^{PP^A}` for
-every oracle `A` (`Cslib.Complexity.xorMajorityLanguage_mem_parityP_ppOracle`), and for a suitable
-oracle no language in `⊕P^A` makes it a language in `PP^B`
+every oracle `A` (`Cslib.Complexity.xorMajorityLanguage_mem_ParityPWithPPOracle`), and for a
+suitable oracle no language in `⊕P^A` makes it a language in `PP^B`
 (`Cslib.Complexity.exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle`). The reason is the
 correlation bound of Chattopadhyay, Hatami, Lee, Lovett, Tal and Viola
 (`Cslib.BitString.abs_expect_signVal_xorMajority_mul_signVal_le_allField`): the answers of a `⊕P`
@@ -104,7 +104,7 @@ theorem xorMajorityLanguage_mem_ParityPWithPPOracle (A : Set (List Bool)) :
   mem_ParityPWithPPOracle.2 (xorMajorityLanguage_mem_parityP_ppOracle A)
 
 /-- **Fortnow's oracle.** Some oracle `A` has a tally language in `⊕P^{PP^A}` that is not in
-`PP^{⊕P^A}` [Fortnow2026Oracle, Theorem 4.2]. -/
+`PP^{⊕P^A}` [Fortnow2026Oracle, Theorem 4.2 and Remark 4.7]. -/
 theorem exists_oracle_xorMajorityLanguage_notMem_PPWithParityPOracle :
     ∃ A : Set (List Bool), xorMajorityLanguage A ∈ ParityPWithPPOracle A encUnary ∧
       xorMajorityLanguage A ∉ PPWithParityPOracle A encUnary := by

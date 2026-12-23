@@ -15,8 +15,8 @@ import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.AcceptCount.Length
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Polynomial.Countable
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Finsupp.Encodable
 
 /-!
 # One stage of the oracle where `⊕P^{PP}` is not contained in `PP^{⊕P}`
@@ -97,14 +97,6 @@ structure ParityClaim where
   p : Polynomial ℕ
   /-- The certificate length of `Q`. -/
   r : Polynomial ℕ
-
-private instance : Countable (Polynomial ℕ) :=
-  Function.Injective.countable (f := AddMonoidAlgebra.coeff (R := ℕ) (M := ℕ))
-    fun p q h => by
-      cases p
-      cases q
-      simp only at h
-      rw [h]
 
 instance : Countable ParityClaim :=
   Function.Injective.countable

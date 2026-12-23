@@ -22,10 +22,11 @@ public section
 
 namespace Cslib.Complexity
 
-variable {α : Type*}
+variable {α β : Type*}
 
 /-- Verifiers that agree on the certificates of length `n` accept as many of them. -/
-theorem acceptCount_congr_of_length {V W : α × List Bool → Bool} {a b : α} {n : ℕ}
+theorem acceptCount_congr_of_length {V : α × List Bool → Bool} {W : β × List Bool → Bool}
+    {a : α} {b : β} {n : ℕ}
     (h : ∀ w : List Bool, w.length = n → V (a, w) = W (b, w)) :
     acceptCount V a n = acceptCount W b n := by
   simp only [acceptCount]
