@@ -257,7 +257,7 @@ private theorem linearJointLaw_eq_map (hx : Measurable x) :
   have hH : Measurable fun p : α × (Fin n → ℝ) => (p.1, H *ᵥ x p.1 + p.2) :=
     measurable_fst.prodMk
       (((measurable_mulVec H).comp (hx.comp measurable_fst)).add measurable_snd)
-  rw [linearJointLaw, jointLaw_eq_map (measurable_rotated hx) n,
+  rw [linearJointLaw, jointLaw_eq_map fun i _ => measurable_rotated hx i,
     Measure.map_map (measurable_rotate H) (measurable_coordinates hx)]
   nth_rewrite 1 [h]
   rw [Measure.map_map hH (measurable_id.prodMap (measurable_mulVec _))]
@@ -274,7 +274,7 @@ private theorem linearJointLaw_eq_map (hx : Measurable x) :
 
 private theorem map_fst_jointLaw (hx : Measurable x) :
     (jointLaw π v (fun i m _ => rotated H x i m) n).map Prod.fst = π := by
-  rw [jointLaw_eq_map (measurable_rotated hx) n,
+  rw [jointLaw_eq_map fun i _ => measurable_rotated hx i,
     Measure.map_map measurable_fst (measurable_coordinates hx)]
   exact Measure.fst_prod
 
@@ -288,20 +288,16 @@ private theorem sum_rotated_sq_div_le {μ : ℝ} (hμ : 0 < μ) (m : α) :
   exact Finset.sum_congr rfl fun i _ => by simp [rotated]
 
 /-- The comparison variance of output `i` in rotated coordinates. -/
-private noncomputable def levelVariance (v : ℝ≥0) (μ : ℝ) (H : Matrix (Fin n) κ ℝ) (i : ℕ) :
+private noncomputable def levelVariance (v : ℝ≥0) (μ : ℝ) (H : Matrix (Fin n) κ ℝ) (i : Fin n) :
     ℝ≥0 :=
-  v * if h : i < n then (max 1 (μ / v * gain H ⟨i, h⟩)).toNNReal else 1
+  v * (max 1 (μ / v * gain H i)).toNNReal
 
 private theorem levelVariance_eq (μ : ℝ) (i : Fin n) :
     (levelVariance v μ H i : ℝ) = v * max 1 (μ / v * gain H i) := by
   simp [levelVariance]
 
-private theorem le_levelVariance (μ : ℝ) (i : ℕ) : v ≤ levelVariance v μ H i := by
-  unfold levelVariance
-  refine le_mul_of_one_le_right zero_le ?_
-  split_ifs
-  · exact Real.one_le_toNNReal.2 (le_max_left _ _)
-  · exact le_rfl
+private theorem le_levelVariance (μ : ℝ) (i : Fin n) : v ≤ levelVariance v μ H i :=
+  le_mul_of_one_le_right zero_le (Real.one_le_toNNReal.2 (le_max_left _ _))
 
 omit [MeasurableSpace α] in
 /-- The energy that the comparison variances leave. -/
@@ -342,13 +338,13 @@ theorem measureReal_linearJointLaw_mul_log_le [MeasurableEq α] {W : Type*} [Fin
     (linearJointLaw π v H x).real {p | g p.2 (s p.1 p.2) = p.1} * log (M / Fintype.card W) ≤
       ∑ i, levelCost (μ / v * gain H i) + E / (2 * μ) + log 2 := by
   have hv' : (0 : ℝ) < v := by positivity
-  have hw (i : ℕ) : levelVariance v μ H i ≠ 0 :=
+  have hw (i : Fin n) : levelVariance v μ H i ≠ 0 :=
     ((pos_iff_ne_zero.2 hv).trans_le (le_levelVariance μ i)).ne'
   have hr' : Measurable fun p : (Fin n → ℝ) × W => (rotation H *ᵥ p.1, p.2) :=
     ((measurable_mulVec _).comp measurable_fst).prodMk measurable_snd
   rw [measureReal_linearJointLaw_eq hx hs hg]
-  refine (measureReal_jointLaw_mul_log_le_sum hv hw n
-    (fun i => (measurable_rotated hx i).comp measurable_fst) (Q := E / (2 * μ)) (by positivity) ?_
+  refine (measureReal_jointLaw_mul_log_le_sum hv hw
+    (fun i _ => (measurable_rotated hx i).comp measurable_fst) (Q := E / (2 * μ)) (by positivity) ?_
     (s := fun m y => s m (rotation H *ᵥ y)) (hs.comp (measurable_rotate H))
     (g := fun y => g (rotation H *ᵥ y)) (hg.comp hr') hM hπ).trans_eq ?_
   · have hF : Measurable fun m => (∑ j, ‖x m j‖ₑ ^ 2) * ENNReal.ofReal (1 / (2 * μ)) :=
@@ -396,7 +392,7 @@ theorem measureReal_linearJointLaw_le_sqrt [MeasurableEq α] {W : Type*} [Fintyp
     (linearJointLaw π v H x).real {p | g p.2 (s p.1 p.2) = p.1} ≤ √(Fintype.card W / M *
       Real.exp (∑ i, levelExponent (μ / v * gain H i) + E / μ)) := by
   have hv' : (0 : ℝ) < v := by positivity
-  have hvw (i : ℕ) : v < 2 * levelVariance v μ H i := by
+  have hvw (i : Fin n) : v < 2 * levelVariance v μ H i := by
     have h1 := le_levelVariance (H := H) (v := v) μ i
     have h2 : 0 < v := pos_iff_ne_zero.2 hv
     rw [two_mul]
@@ -404,8 +400,8 @@ theorem measureReal_linearJointLaw_le_sqrt [MeasurableEq α] {W : Type*} [Fintyp
   have hr' : Measurable fun p : (Fin n → ℝ) × W => (rotation H *ᵥ p.1, p.2) :=
     ((measurable_mulVec _).comp measurable_fst).prodMk measurable_snd
   rw [measureReal_linearJointLaw_eq hx hs hg]
-  refine (measureReal_jointLaw_le_sqrt_sum hv hvw n
-    (fun i => (measurable_rotated hx i).comp measurable_fst) (Q := E / μ) ?_
+  refine (measureReal_jointLaw_le_sqrt_sum hv hvw
+    (fun i _ => (measurable_rotated hx i).comp measurable_fst) (Q := E / μ) ?_
     (s := fun m y => s m (rotation H *ᵥ y)) (hs.comp (measurable_rotate H))
     (g := fun y => g (rotation H *ᵥ y)) (hg.comp hr') hπ).trans_eq ?_
   · rw [← map_fst_jointLaw (π := π) (v := v) (H := H) hx] at hE
