@@ -293,7 +293,7 @@ open Classical in
 combines `red.unpopPairs`, bad-bucket pairs `red.badSet ω ×ˢ A` (under the Markov bound
 `#(red.badSet ω) * t ≤ 2 * (27 * 25 ^ 3) * (65 * c + 4) * g * s`), and `goodBuckets_to_realConv`
 (bridged via `oneArrayToSymmConv` into Stage-2 `HasSymmRealConv`) for `HasFinsetThreeSum A`. -/
-theorem modeledConvReduction_full_spec {g s c K t : ℕ} (hg : 1 ≤ g) (hs : 1 ≤ s)
+theorem modeledConvReduction_full_spec {g s c K t : ℕ}
     {A : Finset ℝ} {mod : RealModeling g s c A} {P : Finset ℝ}
     (red : ModeledConvReduction mod P K t) :
     let Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
@@ -320,14 +320,14 @@ theorem modeledConvReduction_full_spec {g s c K t : ℕ} (hg : 1 ≤ g) (hs : 1 
   · rintro (⟨⟨u, v⟩, _, hu, hv, hw⟩ | ⟨ω, ⟨u, hu, v, hv, hw⟩ | ⟨pA, pB, pC, hsym⟩⟩)
     · exact ⟨u, hu, v, hv, -(u + v), hw, by ring⟩
     · exact ⟨u, red.popSet_subset ((red.badSet_eq ω u).mp hu).1, v, hv, -(u + v), hw, by ring⟩
-    · exact (goodBuckets_to_realConv red hg ω).1 pA pB pC
+    · exact (goodBuckets_to_realConv red ω).1 pA pB pC
         ((hasRealConvolution_iff_hasSymmRealConv _).mpr hsym)
   · rintro ⟨a, ha, b, hb, c', hc', hsum⟩
     rcases red.solution_split ha hb hc' hsum with (hab | hba | hac) | ⟨haP, hbP, hcP⟩
     · exact Or.inl ⟨(a, b), hab, ha, hb, (show -(a + b) = c' by linarith) ▸ hc'⟩
     · exact Or.inl ⟨(b, a), hba, hb, ha, (show -(b + a) = c' by linarith) ▸ hc'⟩
     · exact Or.inl ⟨(a, c'), hac, ha, hc', (show -(a + c') = b by linarith) ▸ hb⟩
-    · refine Or.inr ((red.joint_good_seed hg hs haP hbP hcP hsum).trans
+    · refine Or.inr ((red.joint_good_seed haP hbP hcP hsum).trans
         (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_)))
       obtain ⟨hhash, hbad_le⟩ := (mem_filter.mp hω).2
       refine mem_filter.mpr ⟨mem_univ _, hbad_le, ?_⟩
@@ -338,7 +338,7 @@ theorem modeledConvReduction_full_spec {g s c K t : ℕ} (hg : 1 ≤ g) (hs : 1 
         · exact Or.inl ⟨c', hcB, a, ha, by rw [show -(c' + a) = b by linarith]; exact hb⟩
       · push Not at hbad
         refine Or.inr ?_
-        have hgood := (goodBuckets_to_realConv red hg ω).2
+        have hgood := (goodBuckets_to_realConv red ω).2
           a (mem_sdiff.mpr ⟨haP, hbad.1⟩) b (mem_sdiff.mpr ⟨hbP, hbad.2.1⟩)
           c' (mem_sdiff.mpr ⟨hcP, hbad.2.2⟩) hsum hhash
         refine hgood.trans (Nat.mul_le_mul_left _ (card_le_card fun t ht => ?_))
@@ -349,13 +349,13 @@ open Classical in
 /-- **Supporting Stage-1 Set-Based Decomposition Step for `modeledDecomp`**
 (a step of [FischerPolakSchmidt2026], Theorem 4.1, pp. 20–24; set-based combinatorial
 decomposition for the concrete `modeledDecomp` procedure, not a comparison-addition runtime
-decider): combines `modeledDecomp_spec`, `exists_modeled_conv_reduction`,
+decider): combines `modeledDecomp_threeSum_iff`, `exists_modeled_conv_reduction`,
 `modeledConvReduction_full_spec`, and `hasRealConvolution_iff_hasSymmRealConv` to decompose
 `HasFinsetThreeSum A` (`#A ≤ n`) across `dec := modeledDecomp M htLow hR hL hs hn ht0 A hA` into
 direct/unpopular/bad-bucket pair checks plus symmetric `HasSymmRealConv` instances of domain
 parameter `Mconv = 3 * (4 * (4 * (3 * (5 * n / tLow) + 1) + 1)) + 2`. -/
 theorem modeledDecomp_to_symmRealConv_spec {n tLow R L B s K t : ℕ} (M : ℕ)
-    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s) (hg : 1 ≤ 5 * n / tLow)
+    (htLow : 1 ≤ tLow) (hR : 1 ≤ R) (hL : 1 ≤ L) (hs : 2 ≤ s)
     (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s) {A : Finset ℝ} (hA : #A ≤ n) :
     let g := 5 * n / tLow
     let dec := modeledDecomp M htLow hR hL hs hn ht0 A hA
@@ -397,18 +397,16 @@ theorem modeledDecomp_to_symmRealConv_spec {n tLow R L B s K t : ℕ} (M : ℕ)
                           (goodBucketSeq (reds inst hinst) ω pA)
                           (goodBucketSeq (reds inst hinst) ω pB)
                           (goodBucketSeq (reds inst hinst) ω pC)))))))) := by
-  have hiff := (modeledDecomp_spec M htLow hR hL hs hn ht0 hA).2.1
+  have hiff := modeledDecomp_threeSum_iff M htLow hR hL hs hn ht0 hA
   refine ⟨fun inst _ => exists_modeled_conv_reduction inst.modeling, fun Ps reds => ⟨?_, ?_⟩⟩
   · rintro (hdir | ⟨inst, hinst, hbr⟩)
     · exact hiff.mpr (Or.inl hdir)
     · exact hiff.mpr
-        (Or.inr ⟨inst, hinst,
-          (modeledConvReduction_full_spec hg (by omega) (reds inst hinst)).1 hbr⟩)
+        (Or.inr ⟨inst, hinst, (modeledConvReduction_full_spec (reds inst hinst)).1 hbr⟩)
   · intro hsum
     rcases hiff.mp hsum with hdir | ⟨inst, hinst, hinst_sum⟩
     · exact Or.inl hdir
-    · exact Or.inr ⟨inst, hinst,
-        (modeledConvReduction_full_spec hg (by omega) (reds inst hinst)).2 hinst_sum⟩
+    · exact Or.inr ⟨inst, hinst, (modeledConvReduction_full_spec (reds inst hinst)).2 hinst_sum⟩
 
 /-- Helper: if an integer 3SUM instance `(X, Y, Z)` of sizes `≤ N` has at most `T` zero-sum
 triples, then `listThreeSumOut` driven by a `HasSolution` oracle lists every single zero-sum
@@ -810,7 +808,7 @@ private example :
                         (goodBucketSeq (reds inst hinst) ω pC))))))) := by
   intro A hA g dec Idx Pick Mconv
   have hspec := modeledDecomp_to_symmRealConv_spec (n := 3) (tLow := 1) (R := 1) (L := 1)
-    (B := 3) (s := 2) (K := 1) (t := 1) 1 le_rfl le_rfl le_rfl le_rfl (by decide) (by norm_num)
+    (B := 3) (s := 2) (K := 1) (t := 1) 1 le_rfl le_rfl le_rfl le_rfl (by norm_num)
     (by norm_num) hA
   exact ⟨hspec.1, fun Ps reds =>
     (hspec.2 Ps reds).2 ⟨-1, by simp [A], 0, by simp [A], 1, by simp [A], by norm_num⟩⟩

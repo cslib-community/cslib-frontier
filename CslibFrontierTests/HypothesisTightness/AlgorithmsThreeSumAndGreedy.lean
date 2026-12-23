@@ -16,8 +16,9 @@ import Mathlib.Tactic.NormNum.Prime
 # Hypothesis-Tightness Counterexamples: 3SUM Reductions and Double Greedy
 
 Kernel-checked necessity counterexamples showing that dropping each structural hypothesis of
-flagship theorems in `ConvToInt`, `LinearHash`, `ListingToDecision`, and `DoubleGreedy` (while
-keeping all remaining hypotheses intact) makes the conclusion strictly `False`.
+flagship theorems in `ConvToInt`, `ModeledReduction`, `LinearHash`, `ListingToDecision`, and
+`DoubleGreedy` (while keeping all remaining hypotheses intact) makes the conclusion strictly
+`False`.
 
 ## Mapping from flagship theorems to counterexamples
 
@@ -69,9 +70,9 @@ namespace CslibFrontierTests.HypothesisTightness
 
 open Finset
 
-/-! ### 1. Peeling Round Bound and Exponent Transfer (`ConvToInt.lean`) -/
+/-! ### 1. Peeling Round Bound and Exponent Transfers (`ConvToInt.lean`, `ModeledReduction.lean`) -/
 
-section ConvToInt
+section ConvToIntAndModeledReduction
 
 open Cslib.Algorithms.ThreeSum.RealToInt
 
@@ -222,11 +223,6 @@ theorem realToConv_unscaled_beta_fails_at_D_five {n : ℝ} (hn : 1 < n) :
   have hn_pos : 0 < n := by linarith
   have hLHS : n ^ (3 * γ) * (g * g ^ (2 * β * (5 : ℝ))) = n ^ ((447 : ℝ) / 200) := by
     dsimp only [g, γ, δ, β]
-    rw [← Real.rpow_mul hn0]
-    conv_lhs =>
-      rhs
-      lhs
-      rw [← Real.rpow_one (n ^ (1 - 4 * (1 / 100 : ℝ) / 2))]
     rw [← Real.rpow_mul hn0, ← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
     congr 1
     norm_num
@@ -252,7 +248,7 @@ theorem realToConv_zero_slack_ceil_fails :
   dsimp only [α, δ, γ] at hexp
   norm_num at hexp
 
-end ConvToInt
+end ConvToIntAndModeledReduction
 
 /-! ### 2. Almost-Additive Linear Hashing (`LinearHash.lean`) -/
 

@@ -36,7 +36,8 @@ comparison-addition or Real-RAM running time is proved here.
 
 ## Main results
 
-* `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.unpopPairs_card_le`,
+* `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.unpop_energy_le`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.unpopPairs_card_le`,
   `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.solution_split`,
   `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.completeness`,
   `Cslib.Algorithms.ThreeSum.RealToInt.ModeledConvReduction.expected_bad_le`,
@@ -174,9 +175,6 @@ structure ModeledConvReduction {g s c : ℕ} {A : Finset ℝ}
   popImg_subset : P ⊆ A.image mod.phi
   /-- Lemma 3.5 popularity of every `x ∈ P`. -/
   popImg_popular : ∀ x ∈ P, #(A.image mod.phi) ^ 2 ≤ 4 * K * approxRepTriple mod.delta P x
-  /-- Lemma 3.5 approximate additive energy bound on `U = (A.image mod.phi) \ P`. -/
-  unpop_energy_le :
-    K * approxEnergy mod.delta (A.image mod.phi) (A.image mod.phi \ P) ≤ #(A.image mod.phi) ^ 3
   /-- Strict Lemma 3.5 energy bound when `A.image mod.phi` is nonempty. -/
   unpop_energy_lt : (A.image mod.phi).Nonempty →
     K * approxEnergy mod.delta (A.image mod.phi) (A.image mod.phi \ P) < #(A.image mod.phi) ^ 3
@@ -226,6 +224,17 @@ theorem ModeledConvReduction.badSet_eq {g s c K t : ℕ} {A : Finset ℝ}
     a ∈ red.badSet ω ↔
       a ∈ red.popSet ∧ s * t ≤ #{b ∈ red.popSet | red.hashFn ω b = red.hashFn ω a} :=
   mem_filter
+
+/-- Lemma 3.5 approximate additive energy bound on `U = (A.image mod.phi) \ P`, derived from
+`unpop_energy_lt`. -/
+theorem ModeledConvReduction.unpop_energy_le {g s c K t : ℕ} {A : Finset ℝ}
+    {mod : RealModeling g s c A} {P : Finset ℝ} (red : ModeledConvReduction mod P K t) :
+    K * approxEnergy mod.delta (A.image mod.phi) (A.image mod.phi \ P) ≤
+      #(A.image mod.phi) ^ 3 := by
+  rcases (A.image mod.phi).eq_empty_or_nonempty with hemp | hne
+  · simp only [hemp, approxEnergy, empty_sdiff, empty_product, filter_empty, card_empty, mul_zero,
+      Nat.zero_le]
+  · exact (red.unpop_energy_lt hne).le
 
 /-- Count bound `K * (#red.unpopPairs) ^ 2 ≤ 81 * c * s ^ 4 * g ^ 4` via approximate energy. -/
 theorem ModeledConvReduction.unpopPairs_card_le {g s c K t : ℕ} {A : Finset ℝ}
@@ -285,9 +294,12 @@ theorem ModeledConvReduction.solution_split {g s c K t : ℕ} {A : Finset ℝ}
 /-- Range bound of `red.hashFn` on `red.popSet`. -/
 theorem ModeledConvReduction.hashFn_range {g s c K t : ℕ} {A : Finset ℝ}
     {mod : RealModeling g s c A} {P : Finset ℝ} (red : ModeledConvReduction mod P K t)
-    (hg : 1 ≤ g) (ω : red.hash.Seed) {a : ℝ} (ha : a ∈ red.popSet) :
+    (ω : red.hash.Seed) {a : ℝ} (ha : a ∈ red.popSet) :
     red.hashFn ω a ∈ Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1) :=
-  red.hash.eval_range hg ω (mem_filter.mp ha).2
+  red.hash.eval_range
+    ((card_pos.mpr ⟨mod.phi a, mem_image_of_mem _ (red.popSet_subset ha)⟩).trans_le
+      mod.image_card_le)
+    ω (mem_filter.mp ha).2
 
 /-- Completeness (i): every exact 3SUM triple in `red.popSet ^ 3` hashes to zero on at least a
 `1 / (27 * 25 ^ 3)` fraction of seeds `ω : red.hash.Seed`. -/
@@ -305,8 +317,7 @@ theorem ModeledConvReduction.completeness {g s c K t : ℕ} {A : Finset ℝ}
 /-- Expected bad-element bound (ii): average bad count over `red.hash.Seed` is at most
 `(65 * c + 4) * g * s / t`. -/
 theorem ModeledConvReduction.expected_bad_le {g s c K t : ℕ} {A : Finset ℝ}
-    {mod : RealModeling g s c A} {P : Finset ℝ} (red : ModeledConvReduction mod P K t)
-    (hg : 1 ≤ g) (hs : 1 ≤ s) :
+    {mod : RealModeling g s c A} {P : Finset ℝ} (red : ModeledConvReduction mod P K t) :
     t * ∑ ω : red.hash.Seed, #(red.badSet ω) ≤
       (65 * c + 4) * g * s * Fintype.card red.hash.Seed := by
   classical
@@ -318,7 +329,13 @@ theorem ModeledConvReduction.expected_bad_le {g s c K t : ℕ} {A : Finset ℝ}
         (mem_filter.mp ha).2⟩).trans (mod.fiber_card_le x (red.popImg_subset hx))).trans <| by
       simpa only [smul_eq_mul] using
         Nat.mul_le_mul_right s ((card_le_card red.popImg_subset).trans mod.image_card_le)
-  refine Nat.le_of_mul_le_mul_left (c := s) ?_ (by omega)
+  rcases red.popSet.eq_empty_or_nonempty with hemp | ⟨a₀, ha₀⟩
+  · simp only [ModeledConvReduction.badSet, hemp, filter_empty, card_empty,
+      Finset.sum_const_zero, mul_zero, Nat.zero_le]
+  have hgs_pos : 0 < g * s := (card_pos.mpr ⟨a₀, ha₀⟩).trans_le hpop_card
+  have hg : 1 ≤ g := Nat.pos_of_mul_pos_right hgs_pos
+  have hs : 1 ≤ s := Nat.pos_of_mul_pos_left hgs_pos
+  refine Nat.le_of_mul_le_mul_left (c := s) ?_ hs
   calc s * (t * ∑ ω : red.hash.Seed, #(red.badSet ω))
       = ∑ ω : red.hash.Seed, #(red.badSet ω) * (s * t) := by
         rw [← mul_assoc, Finset.mul_sum]
@@ -339,7 +356,6 @@ theorem ModeledConvReduction.expected_bad_le {g s c K t : ℕ} {A : Finset ℝ}
 /-- Simultaneous completeness + Markov bad-count bound on `red.hash.Seed`. -/
 theorem ModeledConvReduction.joint_good_seed {g s c K t : ℕ} {A : Finset ℝ}
     {mod : RealModeling g s c A} {P : Finset ℝ} (red : ModeledConvReduction mod P K t)
-    (hg : 1 ≤ g) (hs : 1 ≤ s)
     {a b c' : ℝ} (ha : a ∈ red.popSet) (hb : b ∈ red.popSet) (hc' : c' ∈ red.popSet)
     (hsum : a + b + c' = 0) :
     Fintype.card red.hash.Seed ≤ (2 * 27 * 25 ^ 3) *
@@ -348,7 +364,7 @@ theorem ModeledConvReduction.joint_good_seed {g s c K t : ℕ} {A : Finset ℝ}
         #(red.badSet ω) * t ≤ 2 * (27 * 25 ^ 3) * (65 * c + 4) * g * s) := by
   simpa only [mul_assoc] using markov_joint_hit_and_bound (fun ω => #(red.badSet ω))
     (C0 := 27 * 25 ^ 3) (B := (65 * c + 4) * g * s) (t := t)
-    (red.completeness ha hb hc' hsum) (red.expected_bad_le hg hs)
+    (red.completeness ha hb hc' hsum) red.expected_bad_le
 
 /-- Explicit upper bound on `Fintype.card red.hash.Seed` in terms of `g`, `c`, and `K`, combining
 the retained Lemma 3.9 `popHash_bound_le` bound with Bertrand's prime bound
@@ -389,8 +405,6 @@ theorem exists_modeled_conv_reduction_of_pop {g s c K t : ℕ}
     {A : Finset ℝ} (mod : RealModeling g s c A) {P : Finset ℝ}
     (hP_sub : P ⊆ A.image mod.phi)
     (hPop : ∀ x ∈ P, #(A.image mod.phi) ^ 2 ≤ 4 * K * approxRepTriple mod.delta P x)
-    (hE : K * approxEnergy mod.delta (A.image mod.phi) (A.image mod.phi \ P) ≤
-      #(A.image mod.phi) ^ 3)
     (hElt : (A.image mod.phi).Nonempty →
       K * approxEnergy mod.delta (A.image mod.phi) (A.image mod.phi \ P) <
         #(A.image mod.phi) ^ 3) :
@@ -401,7 +415,7 @@ theorem exists_modeled_conv_reduction_of_pop {g s c K t : ℕ}
       simpa only [Nat.cast_one, one_mul] using
         (Nat.pow_le_pow_left (card_le_card hP_sub) 2).trans (hPop x hx))
   obtain ⟨F⟩ := exists_linearHashFamily h₁.bound g
-  exact ⟨⟨hP_sub, hPop, hE, hElt, ⟨h₁, F⟩, hh₁_bound⟩⟩
+  exact ⟨⟨hP_sub, hPop, hElt, ⟨h₁, F⟩, hh₁_bound⟩⟩
 
 /-- **Modeled Real 3SUM to Real Convolution 3SUM Hashing Stage** (a step of
 [FischerPolakSchmidt2026], Lemma 4.4, pp. 22–23; set-based hashing stage, no comparison-addition
@@ -411,9 +425,9 @@ runtime is proved): combines Lemma 3.5 (`exists_popular_unpopular_decomp`) with
 theorem exists_modeled_conv_reduction {g s c K t : ℕ}
     {A : Finset ℝ} (mod : RealModeling g s c A) :
     ∃ P : Finset ℝ, Nonempty (ModeledConvReduction mod P K t) := by
-  obtain ⟨P, hP_sub, hPop, hE, hElt⟩ :=
+  obtain ⟨P, hP_sub, hPop, -, hElt⟩ :=
     exists_popular_unpopular_decomp mod.delta (A.image mod.phi) K
-  exact ⟨P, exists_modeled_conv_reduction_of_pop mod hP_sub hPop hE hElt⟩
+  exact ⟨P, exists_modeled_conv_reduction_of_pop mod hP_sub hPop hElt⟩
 
 open Classical in
 /-- Bucket-representative optional sequence built from a picker
@@ -439,7 +453,7 @@ into canonical `Cslib.Query.ThreeSum.HasRealConvolution` arrays of length `48 * 
    survives in at least a `1 / (s * t) ^ 3` fraction of picker triples `(pA, pB, pC)`. -/
 theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
     {mod : RealModeling g s c A} {P : Finset ℝ}
-    (red : ModeledConvReduction mod P K t) (hg : 1 ≤ g) (ω : red.hash.Seed) :
+    (red : ModeledConvReduction mod P K t) (ω : red.hash.Seed) :
     let Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
     let Pick := Idx → Fin (s * t)
     (∀ pA pB pC : Pick,
@@ -468,7 +482,7 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
       (hasSymmThreeRealConv_iff_hasRealConvolution (3 * g + 1) _ _ _).mpr hconv
     exact ⟨a, hmem_seq pA i a hu, b, hmem_seq pB j b hv, c', hmem_seq pC k c' hw, habc⟩
   · let mkIdx (x : ℝ) (hx : x ∈ good) : Idx :=
-      ⟨red.hashFn ω x, red.hashFn_range hg ω (mem_sdiff.mp hx).1⟩
+      ⟨red.hashFn ω x, red.hashFn_range ω (mem_sdiff.mp hx).1⟩
     have hpick : ∀ x (hx : x ∈ good), ∃ pos : Fin (s * t), ∀ p : Pick,
         p (mkIdx x hx) = pos → goodBucketSeq red ω p (red.hashFn ω x) = some x := fun x hx => by
       have hlt_st : #{u ∈ red.popSet | red.hashFn ω u = red.hashFn ω x} < s * t :=
@@ -484,7 +498,7 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
       refine ⟨⟨(B.sort (· ≤ ·)).idxOf x, hidx_B.trans hB_lt⟩, fun p hp => ?_⟩
       unfold goodBucketSeq
       dsimp only [mkIdx] at hp
-      simp only [red.hashFn_range hg ω (mem_sdiff.mp hx).1, ↓reduceDIte, hp]
+      simp only [red.hashFn_range ω (mem_sdiff.mp hx).1, ↓reduceDIte, hp]
       rw [List.getElem?_eq_getElem hidx_lt, List.getElem_idxOf]
     obtain ⟨posA, hposA⟩ := hpick a ha
     obtain ⟨posB, hposB⟩ := hpick b hb
