@@ -5145,7 +5145,7 @@ The correlation bound that this step cites is the theorem of the module `Polynom
 [ParityCells.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityCells.lean) formalizes a variant of the test language of Section 4.2 (p. 19).
 The paper takes `m = 2⌊n/2⌋`, `k = m − 1` and `ℓ = m + 1`, and identifies the first `kℓ` strings of length `n`, in lexicographic order, with the pairs `(i, j)`.
 The formalization takes as cells the words `delimit u ++ v` for words `u` and `v` of length `m + 1` that are not all `true`, so that a level has `2^(m+1) − 1` blocks of `2^(m+1) − 1` cells and a machine reads the block of a cell off its delimited first word without a lexicographic rank.
-The shape is the paper's (the parity of the majorities of the blocks of one level, each block an odd number of cells) and the block sizes are not, so Theorem 4.2 is proved by these modules for this language; the paper's own language is not formalized.
+The shape is the paper's (the parity of the majorities of the blocks of one level, each block an odd number of cells) and the block sizes are not, so these modules work with this language in place of the paper's own, which is not formalized.
 [ParityUpperBound.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/ParityUpperBound.lean) formalizes Lemma 4.3 (p. 20) for that language: the language of the blocks with a majority of cells in `A` is in `PP^A`, and the tally language is in `⊕P^{PP^A}`.
 The paper's machine guesses the block and asks one question; the formalization writes the count of the blocks with a majority as the number of accepted certificates of a verifier with the block language as oracle.
 The inclusion `⊕P^{PP^A} ⊆ PSPACE^A` of the same lemma, and the one of Section 4.1, are not formalized.

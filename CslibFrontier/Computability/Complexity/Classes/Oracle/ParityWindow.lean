@@ -119,7 +119,7 @@ most `T`. If `2 ^ t * (4 * T * s / √(2 * mm + 1)) ^ k < 1`, then some assignme
 cells defeats `M`: the number of certificates that `M` accepts, with the parity language of `Q`
 relative to that assignment as oracle, is above half of the `2 ^ t` certificates exactly when the
 xor of the majorities of the blocks is false. -/
-theorem exists_assignment_not_majority {k mm : ℕ} (hk : 1 ≤ k)
+theorem exists_assignment_not_majority {k mm : ℕ}
     {cell : Fin (k * (2 * mm + 1)) → List Bool} (hcell : Function.Injective cell)
     (A₀ : Set (List Bool)) (M Q : ClockedOracleMachine) (r : Polynomial ℕ) (n t T s : ℕ)
     (hT : M.clock (2 * n + 1 + t) ≤ T) (hs : Q.clock (2 * T + 1 + r.eval T) ≤ s)
@@ -128,6 +128,11 @@ theorem exists_assignment_not_majority {k mm : ℕ} (hk : 1 ≤ k)
       ¬ (xorMajority k (2 * mm + 1) a = true ↔
         2 ^ t < 2 * ppCount M (parityLanguage Q r (cellOracle cell A₀ a)) n t) := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hk : 1 ≤ k := by
+    by_contra h0
+    obtain rfl : k = 0 := by omega
+    rw [pow_zero, mul_one] at hsmall
+    exact absurd hsmall (not_lt.mpr (one_le_pow₀ (by norm_num)))
   by_contra hcon
   have h : ∀ a : BitString (k * (2 * mm + 1)), xorMajority k (2 * mm + 1) a = true ↔
       2 ^ t < 2 * ppCount M (parityLanguage Q r (cellOracle cell A₀ a)) n t := fun a =>
