@@ -28,9 +28,10 @@ checked by the kernel (`decide +kernel`).
 * **Rejections** of a box that names a source and of a certificate without multipliers.
 * **A subdivided box** (`rlcBox`): a series RLC circuit with ranges for `R`, `L` and `C`, covered by
   two certificates that meet at `R = 100 Ω`.
-* **Completeness for a given reduction**, in both directions: a certificate exists for a smaller RLC
-  box with a fixed inductance (`rlcSub_exists_check`), without computing it; and the box `wideBox`
-  contains real values at which the amplifier circuit is not stable (`wideBox_exists_not_stable`).
+* **Completeness for a given reduction**, for a stable and an unstable example: a certificate
+  exists for a smaller RLC box with a fixed inductance (`rlcSub_exists_check`), without computing
+  it; and the box `wideBox` contains real values at which the amplifier circuit is not stable
+  (`wideBox_exists_not_stable`).
 * **The criterion without a reduction**, for the same two boxes (`rlcSub_exists_cert`,
   `wideBox_exists_not_stable'`), and a circuit of index two, a capacitor across a voltage source,
   which has no certificate (`capSource_check_eq_false`).
@@ -766,19 +767,25 @@ abbrev rlcSub : ToleranceDecl :=
 /-- The instance that `rlcCert` reduces. -/
 abbrev rlcCentre : Netlist := (rlcBox.substitute rlcCert.centre rlcParsed).netlist
 
-/-- **A certificate exists for the smaller box**, with the same reduction: the circuit is stable at
-all its values, because `rlcCert` is accepted for the larger one. -/
-theorem rlcSub_exists_check : ∃ t, { rlcCert.toValueRangeCert with lyap := t }.check rlcCentre
-    (rlcSub.valueRanges rlcParsed) = true := by
-  refine (ValueRangeCert.exists_check_iff (by decide +kernel)).2 fun v hv => ?_
-  obtain ⟨M, α, hα, h⟩ := ValueRangeCert.exists_stable_of_check_real rlcBox_check
-  refine ⟨M, α, hα, h v fun r hr => ?_⟩
+/-- The smaller box lies in the larger one. -/
+theorem mem_rlcBox_of_mem_rlcSub {v : ℕ → ℝ} (hv : ∀ r ∈ rlcSub.valueRanges rlcParsed,
+    (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) :
+    ∀ r ∈ rlcBox.valueRanges rlcParsed, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi := by
+  intro r hr
   have hsub : ∀ r ∈ rlcBox.valueRanges rlcParsed, ∃ r' ∈ rlcSub.valueRanges rlcParsed,
       r'.branch = r.branch ∧ r.lo ≤ r'.lo ∧ r'.hi ≤ r.hi := by decide +kernel
   obtain ⟨r', hr', hb, hlo, hhi⟩ := hsub r hr
   have := hv r' hr'
   rw [hb] at this
   exact ⟨(Rat.cast_le.2 hlo).trans this.1, this.2.trans (Rat.cast_le.2 hhi)⟩
+
+/-- **A certificate exists for the smaller box**, with the same reduction: the circuit is stable at
+all its values, because `rlcCert` is accepted for the larger one. -/
+theorem rlcSub_exists_check : ∃ t, { rlcCert.toValueRangeCert with lyap := t }.check rlcCentre
+    (rlcSub.valueRanges rlcParsed) = true := by
+  refine (ValueRangeCert.exists_check_iff (by decide +kernel)).2 fun v hv => ?_
+  obtain ⟨M, α, hα, h⟩ := ValueRangeCert.exists_stable_of_check_real rlcBox_check
+  exact ⟨M, α, hα, h v (mem_rlcBox_of_mem_rlcSub hv)⟩
 
 /-- **The wider amplifier box contains real values at which the circuit is not stable**: otherwise
 some certificate would be accepted. -/
@@ -797,8 +804,13 @@ theorem wideBox_exists_not_stable :
   rw [NetlistBoxCert.check] at hf
   exact Bool.false_ne_true (hf.symm.trans ht)
 
-/-- A range with swapped ends has no accepted reduction. -/
-example : rlcCert.checkReduction rlcCentre [⟨1, 200, 50⟩] = false := by decide +kernel
+/-- **Swapped ends are rejected**: the ranges of `rlcBox` with only the ends of `R1` exchanged. With
+the ends in order the same reduction is accepted. -/
+example : rlcCert.checkReduction rlcCentre
+      [⟨1, 1000, 10⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = false ∧
+    rlcCert.checkReduction rlcCentre
+      [⟨1, 10, 1000⟩, ⟨2, 1/1000000, 1/100000⟩, ⟨3, 1/1000000000, 1/100000000⟩] = true := by
+  decide +kernel
 
 /-! ### The criterion without a reduction -/
 
@@ -806,13 +818,8 @@ example : rlcCert.checkReduction rlcCentre [⟨1, 200, 50⟩] = false := by deci
 theorem rlcSub_exists_cert : ∃ cert : NetlistBoxCert, cert.check rlcSub rlcParsed = true := by
   have hP : rlcParsed.netlist.check = true := by decide +kernel
   refine (NetlistBoxCert.exists_check_iff hP).2 ⟨by decide +kernel, fun v hv => ?_⟩
-  refine ((NetlistBoxCert.exists_check_iff hP).1 ⟨_, rlcBox_check⟩).2 v fun r hr => ?_
-  have hsub : ∀ r ∈ rlcBox.valueRanges rlcParsed, ∃ r' ∈ rlcSub.valueRanges rlcParsed,
-      r'.branch = r.branch ∧ r.lo ≤ r'.lo ∧ r'.hi ≤ r.hi := by decide +kernel
-  obtain ⟨r', hr', hb, hlo, hhi⟩ := hsub r hr
-  have := hv r' hr'
-  rw [hb] at this
-  exact ⟨(Rat.cast_le.2 hlo).trans this.1, this.2.trans (Rat.cast_le.2 hhi)⟩
+  exact ((NetlistBoxCert.exists_check_iff hP).1 ⟨_, rlcBox_check⟩).2 v
+    (mem_rlcBox_of_mem_rlcSub hv)
 
 /-- **The wider amplifier box contains real values at which the circuit is not stable from every
 differential state.** The statement mentions no certificate. -/
@@ -838,22 +845,26 @@ theorem capSource_check_eq_false (cert : ValueRangeCert) :
   by_contra h
   rw [Bool.not_eq_false] at h
   obtain ⟨-, -, hidx, -⟩ := ValueRangeCert.exists_check_iff_isStable.1 ⟨cert, h⟩
-  have hE : (capSource.mna.E : Matrix (Fin 3) (Fin 3) ℝ) = !![0, 0, 0; 0, 0, 0; 1, 0, 0] := by
-    have : ∀ i j : Fin 3, capSource.eEntry i j = !![0, 0, 0; 0, 0, 0; 1, 0, 0] i j := by
-      decide +kernel
+  set E : Matrix (Fin 3) (Fin 3) ℝ := !![0, 0, 0; 0, 0, 0; 1, 0, 0] with hE'
+  set F : Matrix (Fin 3) (Fin 3) ℝ := !![0, -1, -1; -1, 0, 0; 0, 0, 1] with hF'
+  have hE : capSource.mna.E = E := by
     ext i j
-    refine (Netlist.E_apply _ _).trans ((congrArg _ (this i j)).trans ?_)
-    fin_cases i <;> fin_cases j <;> simp
-  have hF : (capSource.mna.F : Matrix (Fin 3) (Fin 3) ℝ) = !![0, -1, -1; 1, 0, 0; 0, 0, 1] := by
-    have : ∀ i j : Fin 3, capSource.fEntry i j = !![0, -1, -1; 1, 0, 0; 0, 0, 1] i j := by
-      decide +kernel
+    refine (Netlist.E_apply _ _).trans ?_
+    fin_cases i <;> fin_cases j <;>
+      norm_num [Netlist.eEntry, Netlist.branch, Element.stamp, vrow, crow, hE']
+  have hF : capSource.mna.F = F := by
     ext i j
-    refine (Netlist.F_apply _ _).trans ((congrArg _ (this i j)).trans ?_)
-    fin_cases i <;> fin_cases j <;> simp
+    refine (Netlist.F_apply _ _).trans ?_
+    fin_cases i <;> fin_cases j <;>
+      norm_num [Netlist.fEntry, Netlist.branch, Element.stamp, vrow, crow, Branch.incidence, hF']
   -- no voltage, and a unit current from the source into the capacitor
-  have h0 := hidx (![0, -1, 1] : Fin 3 → ℝ) (![1, 0, 0] : Fin 3 → ℝ)
-    ((congrArg (· *ᵥ _) hE).trans (by simp))
-    ((congrArg (· *ᵥ _) hF).trans (Eq.trans (by simp) (congrArg (· *ᵥ _) hE).symm))
-  simpa using congrFun h0 (1 : Fin 3)
+  have h₁ : E.mulVec ![0, -1, 1] = 0 := by
+    ext i
+    fin_cases i <;> simp [Matrix.mulVec, dotProduct, Fin.sum_univ_three, hE']
+  have h₂ : F.mulVec ![0, -1, 1] = E.mulVec ![1, 0, 0] := by
+    ext i
+    fin_cases i <;> simp [Matrix.mulVec, dotProduct, Fin.sum_univ_three, hE', hF']
+  rw [Cslib.ForMathlib.DescriptorSystem.HasIndexLEOne, hE, hF] at hidx
+  simpa using congrFun (hidx _ _ h₁ h₂) (1 : Fin 3)
 
 end CslibFrontierTests.NetlistBoxStability

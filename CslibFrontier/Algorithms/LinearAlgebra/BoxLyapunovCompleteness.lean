@@ -37,12 +37,13 @@ recentring is needed, since the decay form is stated for ranges `[a, b]` that ne
 
 ## What it does not give
 
-There is **no bound on the number of sub-boxes**, and none that is polynomial in the size of the
-data should be expected: deciding stability for unknown constant gains is NP-hard ([Boyd, El
-Ghaoui, Feron and Balakrishnan][BoydElGhaouiFeronBalakrishnan1994], Notes and References of Chapter
-8, p. 128, for the system (8.16), p. 124). The certificates that the proof provides have `l = 0`, a
-Lyapunov function that does not depend on the gains within a leaf; the terms `l` make larger leaves
-possible, which the statement does not express. Nothing is computed.
+There is **no bound on the number of sub-boxes**. As background, deciding stability for unknown
+constant gains is NP-hard ([Boyd, El Ghaoui, Feron and
+Balakrishnan][BoydElGhaouiFeronBalakrishnan1994], Notes and References of Chapter 8, p. 128, for
+the system (8.16), p. 124); this alone says nothing about the number of sub-boxes. The certificates
+that the proof provides have `l = 0`, a Lyapunov function that does not depend on the gains within
+a leaf; the terms `l` make larger leaves possible, which the statement does not express. Nothing is
+computed.
 
 ## Main results
 
@@ -318,7 +319,7 @@ private theorem exists_check_of_isLyapunov {G : RatLTI n m m} {R : List GainRang
       (fun k => ((R.getD k default).hi : ℝ)) (P.map (↑)) 0 fun _ => (τ : ℝ)) :
     ∃ c : BoxLyapunovCert, c.check G R = true := by
   obtain ⟨rows, hrows, rfl⟩ := exists_isShape_ofLists_eq P
-  refine exists_check (l := []) (τ := List.replicate m τ) hrows ?_
+  refine (exists_check (l := []) (τ := List.replicate m τ) hrows ?_).imp fun _ h => h.1
   have h₁ : (fun k : Fin m => ((([] : List ℚ).getD k 0 : ℚ) : ℝ)) = 0 := by ext; simp
   have h₂ : (fun k : Fin m => (((List.replicate m τ).getD k 0 : ℚ) : ℝ)) = fun _ => (τ : ℝ) := by
     ext k

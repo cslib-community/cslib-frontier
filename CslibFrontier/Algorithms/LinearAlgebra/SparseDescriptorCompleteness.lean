@@ -237,16 +237,13 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
       ofSparse_sparseMul _ _ hX, mT, mU]
     ext i j
     simp [Matrix.mul_apply, σ]
-  have hlen : ∀ X, (sparseMul (sparseMul sT X) sU).length = N := fun X => by
-    rw [length_sparseMul, length_sparseMul, lT]
-  have hcol : ∀ X, ColsLt N (sparseMul (sparseMul sT X) sU) := fun X => cU.sparseMul _
   obtain ⟨hE₁₁, hE₁₂, hE₂₁, hE₂₂⟩ := fromBlocks_inj.1 ((hbar E hE).trans hTEU)
   obtain ⟨hF₁₁, hF₁₂, hF₂₁, hF₂₂⟩ := fromBlocks_inj.1 ((hbar F hF).trans hTFU)
   have hlo : ∀ X, (((sparseMul (sparseMul sT X) sU).take k).map (loCols k)).length ≤ k ∧
       (((sparseMul (sparseMul sT X) sU).take k).map (hiCols k)).length ≤ k ∧
       (((sparseMul (sparseMul sT X) sU).drop k).map (loCols k)).length ≤ r ∧
       (((sparseMul (sparseMul sT X) sU).drop k).map (hiCols k)).length ≤ r := fun X => by
-    simp only [List.length_map, List.length_take, List.length_drop, hlen]
+    simp only [List.length_map, List.length_take, List.length_drop, length_sparseMul, lT]
     omega
   have lA : rA.length = k := by
     simp only [isShape, Bool.and_eq_true, beq_iff_eq] at hA
@@ -256,11 +253,11 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
   simp only [SparseDecouplingCert.check, SparseDecouplingCert.bar, Bool.and_eq_true, beq_iff_eq,
     Nat.ble_eq, and_assoc]
   refine ⟨hN, hE, hF, lT, lU, lU', lK, lA, ?_, ?_,
-    isZeroSparse_of_ofSparse_eq (hlo E).2.1 (((hcol E).take k).map_hiCols hN.ge) hE₁₂,
+    isZeroSparse_of_ofSparse_eq (hlo E).2.1 (((cU.sparseMul _).take k).map_hiCols hN.ge) hE₁₂,
     isZeroSparse_of_ofSparse_eq (hlo E).2.2.1 (colsLt_map_loCols k _) hE₂₁,
-    isZeroSparse_of_ofSparse_eq (hlo E).2.2.2 (((hcol E).drop k).map_hiCols hN.ge) hE₂₂,
+    isZeroSparse_of_ofSparse_eq (hlo E).2.2.2 (((cU.sparseMul _).drop k).map_hiCols hN.ge) hE₂₂,
     isLUOf_oneSparse (hlo E).1 (colsLt_map_loCols k _) hE₁₁,
-    isLUOf_oneSparse (hlo F).2.2.2 (((hcol F).drop k).map_hiCols hN.ge) hF₂₂, ?_, ?_⟩
+    isLUOf_oneSparse (hlo F).2.2.2 (((cU.sparseMul _).drop k).map_hiCols hN.ge) hF₂₂, ?_, ?_⟩
   · refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul, lT']) h1N (cT.sparseMul _)
       (colsLt_oneSparse N) ?_
     rw [ofSparse_sparseMul _ _ lT.le, mT, mT', ofSparse_oneSparse, submatrix_mul_equiv, hT,
@@ -269,12 +266,13 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
       (colsLt_oneSparse N) ?_
     rw [ofSparse_sparseMul _ _ lU'.le, mU, mU', ofSparse_oneSparse, submatrix_mul_equiv, hU,
       submatrix_id_id]
-  · refine eqSparse_of_ofSparse_eq (by rw [length_sparseMul]; exact (hlo F).2.2.2) (hlo F).2.2.1
+  · refine eqSparse_of_ofSparse_eq ((length_sparseMul _ _).trans_le (hlo F).2.2.2) (hlo F).2.2.1
       (cK.sparseMul _) (colsLt_map_loCols k _) ?_
     rw [ofSparse_sparseMul _ _ lK.le, hF₂₂, Matrix.one_mul, mK]
     exact hF₂₁.symm
-  · refine eqSparse_of_ofSparse_eq (m := k) (n := k) (by rw [length_sparseMul]; exact (hlo E).1)
-      (by rw [length_subSparse, length_sparseMul]; exact max_le (hlo F).1 (hlo F).2.1)
+  · refine eqSparse_of_ofSparse_eq (m := k) (n := k) ((length_sparseMul _ _).trans_le (hlo E).1)
+      ((length_subSparse _ _).trans_le
+        (max_le (hlo F).1 ((length_sparseMul _ _).trans_le (hlo F).2.1)))
       ((colsLt_sparseOfRows hA).sparseMul _)
       ((colsLt_map_loCols k _).subSparse (cK.sparseMul _)) ?_
     rw [ofSparse_sparseMul _ _ (by rw [length_sparseOfRows, lA]), hE₁₁, ofSparse_sparseOfRows, mA,

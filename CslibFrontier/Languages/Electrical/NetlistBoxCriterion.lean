@@ -35,7 +35,7 @@ that is not positive, or values at which the circuit is not stable in this sense
 A certificate contains a reduction of one instance, the centre, and this exists exactly when the
 equations of the centre have index at most one
 (`Cslib.ForMathlib.DescriptorSystem.HasIndexLEOne`). For a centre in the box this follows from the
-second condition: a system of higher index is not solvable from every value of `E z`
+second condition: stability from every differential state implies index at most one
 (`IsStableFromEveryState.hasIndexLEOne`). The certificate of a tolerance declaration chooses its
 centre, for example all parameters at their lower ends.
 
@@ -49,7 +49,7 @@ lies in the box (`ValueRangeCert.exists_check_iff_of_value_mem`).
 * **Shared parameters.** The box is the product of the ranges of the declared branches. If each
   parameter sets one element, its points are the real parameter values. If a parameter sets several,
   the box also contains circuits in which these elements have unrelated values. Then the second
-  condition is stronger than stability at all parameter values, and a declaration can have only
+  condition asks for more than stability at all parameter values, and a declaration may have only
   stable instances and no certificate.
 * **Real values.** The second condition is about all real values, not only the rational ones that an
   instance of a declaration can have.
@@ -133,10 +133,14 @@ theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist} (h 
     have he := (hent hr).1 j
     by_cases hl : c.nodes ≤ r ∧ (r : ℕ) - c.nodes ∈ rs.map (·.branch)
     · have hv := hrs _ hl.2
-      simp only [mnaWithValues, of_apply, eEntryWithValues, eEntry, valueRow, h.nodes, hl,
-        true_and, not_lt.2 hl.1, hel _ (by simp only [size] at hr; omega) hl.2, ↓reduceIte] at he ⊢
-      cases hb : (c.branch (r - c.nodes)).elem <;>
-        simp_all [Element.withValue, Element.isReactive, Element.value?, Element.stamp]
+      have hb := hel _ (by simp only [size] at hr; omega) hl.2
+      clear he hent hel key
+      simp only [mnaWithValues, of_apply, eEntryWithValues, eEntry, valueRow, h.nodes, hb, hl,
+        true_and, not_lt.2 hl.1, ↓reduceIte]
+      cases he : (c.branch (r - c.nodes)).elem <;>
+        simp_all only [Element.withValue, Element.value?, Element.stamp, Element.isReactive,
+          Option.isSome_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_mul,
+          Rat.cast_zero, add_zero]
     · simp only [mnaWithValues, of_apply, eEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
         ↓reduceIte] at he ⊢
       exact he
@@ -144,10 +148,14 @@ theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist} (h 
     have he := (hent hr).2.1 j (j.is_lt.trans_eq hN)
     by_cases hl : c.nodes ≤ r ∧ (r : ℕ) - c.nodes ∈ rs.map (·.branch)
     · have hv := hrs _ hl.2
-      simp only [mnaWithValues, of_apply, fEntryWithValues, fEntry, h.nodes, hl,
-        true_and, not_lt.2 hl.1, hel _ (by simp only [size] at hr; omega) hl.2, ↓reduceIte] at he ⊢
-      cases hb : (c.branch (r - c.nodes)).elem <;>
-        simp_all [Element.withValue, Element.value?, Element.stamp]
+      have hb := hel _ (by simp only [size] at hr; omega) hl.2
+      clear he hent hel key
+      simp only [mnaWithValues, of_apply, fEntryWithValues, fEntry, h.nodes, hb, hl,
+        true_and, not_lt.2 hl.1, ↓reduceIte]
+      cases he : (c.branch (r - c.nodes)).elem <;>
+        simp_all only [Element.withValue, Element.value?, Element.stamp,
+          Option.isSome_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_mul,
+          add_zero]
     · simp only [mnaWithValues, of_apply, fEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
         ↓reduceIte] at he ⊢
       exact he

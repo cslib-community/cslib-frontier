@@ -54,7 +54,9 @@ certificate may use another centre.
 
 ## Limits
 
-* That every netlist with these properties has an accepted reduction is not proved here.
+* The reduction is fixed. That one exists for every centre of index at most one, and the resulting
+  criterion without a reduction, is proved in
+  `CslibFrontier.Languages.Electrical.NetlistBoxCriterion`.
 * There is no bound on the number of sub-boxes, and the proof computes none.
 * The values of a `ToleranceDecl` are treated as independent. If a parameter sets several elements,
   the box also contains circuits that the declaration does not admit, and one of these may be the
@@ -92,10 +94,7 @@ theorem exists_check_iff (hr : cert.checkReduction c rs = true) :
   obtain ⟨⟨⟨⟨-, hn⟩, hrs⟩, -⟩, -⟩ := hr'
   have hget : ∀ k : Fin rs.length, rs.getD k default = rs[k] := fun k => by
     simp [List.getD_eq_getElem?_getD]
-  have hgain : ∀ k : Fin rs.length, (c.gainRanges rs).getD k default =
-      ⟨(c.branch rs[k].branch).elem.isReactive, c.value rs[k].branch - rs[k].hi,
-        c.value rs[k].branch - rs[k].lo⟩ := fun k => by
-    simp [Netlist.gainRanges, List.getD_eq_getElem?_getD]
+  have hgain := fun k : Fin rs.length => hget k ▸ Netlist.gainRanges_getD (c := c) k
   obtain ⟨t, ht⟩ := (BoxLyapunovCert.exists_boxTree_check_iff (G := cert.system c rs)
     (rate := fun k : Fin rs.length => ((c.gainRanges rs).getD k default).rate)
     (lo := fun k => ((c.gainRanges rs).getD k default).lo)
