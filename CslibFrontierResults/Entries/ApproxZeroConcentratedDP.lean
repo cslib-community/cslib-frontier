@@ -32,19 +32,22 @@ register_result "bun-steinke-zcdp-group-privacy" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
-    tholop-source-zcdp-group-approx at commit 22105c57fc20eb1922182bd298633dfbdeeddde2 (meaning \
-    hash 80adaaf5a4c48d1a; not human review; full 6-point primary-source check recorded in the \
-    introducing PR description): SOURCE PASS against BunSteinke2016 arXiv:1605.02065v1 (SHA-256 \
-    dce7b0a7, §§1.2.4, 5, pp. 7, 18–19: Prop. 1.9, Def. 5.1, Lemma 5.2 eq. (5), Prop. 5.3 at \
-    ξ = 0); paywalled LNCS 9985 proceedings PDF not inspected."
+    tholop-source-21344-r2 on PR #21344 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21344) at commit \
+    033f89ffdd056f4e2b26b9bb5e094ac44add9c7a (meaning hash c6ec288b95bc7a91; not human review; \
+    full 6-point check in PR description and Round-1 update comment): SOURCE PASS against \
+    BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7, §§1.2.4, 5, pp. 7, 18–19: Prop. 1.9, \
+    Def. 5.1, Lemma 5.2 eq. (5), Prop. 5.3 at ξ = 0); paywalled LNCS 9985 proceedings PDF not \
+    inspected."
   scope := "1-parameter ρ-zCDP (ξ = 0 specialization of Proposition 5.3, matching Proposition 1.9) \
     for discrete mechanisms M : D → PMF R over finite orders 1 < α (no α → 1 KL limit or α = ∞ \
     max-divergence endpoint). dist_le covers any ℕ-valued distance with zero-distance equality and \
-    one-step Adj interpolation (no symmetry hypothesis on Adj), and hammingDist_le specializes it \
-    to HammingAdjacent on finite-index datasets. The underlying Rényi triangle-like inequality \
-    (Lemma 5.2, eq. (5)) holds for all 1 < α, 1 < k and arbitrary PMFs without [Fintype]; the \
-    two-parameter (ξ, ρ)-zCDP harmonic-number term ξ * k * ∑_{i=1}^k 1/i of Proposition 5.3 is \
-    not formalized because ZeroConcentratedDP models 1-parameter ρ-zCDP."
+    exact distance-(k + 1) one-step Adj interpolation (no symmetry or reflexivity hypothesis on \
+    Adj), and hammingDist_le specializes it to HammingAdjacent on finite-index datasets. The \
+    underlying Rényi triangle-like inequality (Lemma 5.2, eq. (5)) holds for all 1 < α, 1 < k and \
+    arbitrary PMFs without [Fintype]; the two-parameter (ξ, ρ)-zCDP harmonic-number term \
+    ξ * k * ∑_{i=1}^k 1/i of Proposition 5.3 is not formalized because ZeroConcentratedDP models \
+    1-parameter ρ-zCDP."
 
 register_result "bun-steinke-approx-zcdp" where
   title := "Approximate zero-concentrated differential privacy: conditioning equivalence, closure, \
@@ -83,12 +86,14 @@ register_result "bun-steinke-approx-zcdp" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
-    tholop-source-zcdp-group-approx at commit 22105c57fc20eb1922182bd298633dfbdeeddde2 (meaning \
-    hash 6036e4ccc8efa3a6; not human review; full 6-point primary-source check recorded in the \
-    introducing PR description): SOURCE PASS against BunSteinke2016 arXiv:1605.02065v1 (SHA-256 \
-    dce7b0a7, §§1.2.6, 3.2, 8–8.3, pp. 9, 15–16, 30–33: Def. 1.12, Prop. 1.13, Lemmas 3.5–3.6, \
-    Def. 8.1, Lemma 8.2, Cor. 8.7, Lemma 8.8, §8.3 Cor. 8.9; paywalled LNCS 9985 not inspected) \
-    and CanonneKamathSteinke2020 arXiv:2004.00010v5 (SHA-256 c399f914) / arXiv:2004.00010v6 \
+    tholop-source-zcdp-group-approx on PR #21344 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21344) at commit \
+    22105c57fc20eb1922182bd298633dfbdeeddde2 (meaning hash 6036e4ccc8efa3a6, confirmed unchanged \
+    at 033f89ffdd056f4e2b26b9bb5e094ac44add9c7a; not human review; full 6-point check in PR \
+    description): SOURCE PASS against BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7, \
+    §§1.2.6, 3.2, 8–8.3, pp. 9, 15–16, 30–33: Def. 1.12, Prop. 1.13, Lemmas 3.5–3.6, Def. 8.1, \
+    Lemma 8.2, Cor. 8.7, Lemma 8.8, §8.3 Cor. 8.9; paywalled LNCS 9985 not inspected) and \
+    CanonneKamathSteinke2020 arXiv:2004.00010v5 (SHA-256 c399f914) / arXiv:2004.00010v6 \
     (SHA-256 cee36ece, §2.3 Cor. 13 eq. (15), p. 14; NeurIPS 2020 not inspected)."
   scope := "2-parameter δ-approximate ρ-zCDP (ξ = 0 specialization of Definition 8.1, matching \
     Definition 1.12, with 0 ≤ ρ and δ : ℝ≥0∞) for discrete mechanisms M : D → PMF R over \
