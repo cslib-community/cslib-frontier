@@ -33,8 +33,9 @@ theorem), not the coercivity of an objective with compact sublevel sets used in
 
 * `isCoercive_of_forall_pos`: a positive definite continuous bilinear form on a
   finite-dimensional real normed space is `IsCoercive`.
-* `exists_pos_forall_mul_sq_norm_le`, `exists_pos_forall_le_mul_sq_norm`: the lower and the upper
-  bound for a continuous function that is homogeneous of degree two.
+* `Cslib.ForMathlib.exists_pos_forall_mul_sq_norm_le`,
+  `Cslib.ForMathlib.exists_pos_forall_le_mul_sq_norm`: the lower and the upper bound for a
+  continuous function that is homogeneous of degree two.
 -/
 
 public section
@@ -42,6 +43,8 @@ public section
 open Metric
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+namespace Cslib.ForMathlib
 
 /-- A bound on the unit sphere scales to the whole space, for a function that is homogeneous of
 degree two. -/
@@ -79,12 +82,14 @@ theorem exists_pos_forall_le_mul_sq_norm [FiniteDimensional ℝ E] {f : E → �
   exact ⟨max C 1, by positivity, le_mul_sq_norm_of_forall_sphere hf fun u hu =>
     (hC (Set.mem_image_of_mem _ hu)).trans (le_max_left _ _)⟩
 
+end Cslib.ForMathlib
+
 /-- In finite dimension, a continuous bilinear form that is positive on every nonzero vector is
 coercive: `B u u` is at least a positive multiple of `‖u‖ * ‖u‖`, the multiple being the minimum
 of `B v v` on the unit sphere. -/
 theorem isCoercive_of_forall_pos [FiniteDimensional ℝ E] {B : E →L[ℝ] E →L[ℝ] ℝ}
     (hB : ∀ v, v ≠ 0 → 0 < B v v) : IsCoercive B := by
-  obtain ⟨C, hC, h⟩ := exists_pos_forall_mul_sq_norm_le (f := fun v => B v v)
+  obtain ⟨C, hC, h⟩ := Cslib.ForMathlib.exists_pos_forall_mul_sq_norm_le (f := fun v => B v v)
     (B.continuous.clm_apply continuous_id)
     (fun c v => by simp only [map_smul, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul]; ring) hB
   exact ⟨C, hC, fun u => by simpa only [sq, mul_assoc] using h u⟩
