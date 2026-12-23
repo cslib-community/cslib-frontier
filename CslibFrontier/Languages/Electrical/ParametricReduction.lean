@@ -85,6 +85,7 @@ so each resistor or controlled source with a parameter adds one row to the kept 
 public section
 
 open Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.LinearAlgebra.SymPoly
+open Cslib.ForMathlib.List.Perm (coe_finEquiv finEquiv)
 
 namespace Cslib.LinearAlgebra
 
@@ -343,8 +344,8 @@ private theorem exists_perm {N : ℕ} {l : List ℕ} (hl : l.length = N) (hlt : 
     (hnd : l.Nodup) : ∃ σ : Fin N ≃ Fin N, ∀ i, (σ i : ℕ) = l.getD i 0 := by
   have hp : l.Perm (List.range N) :=
     (hnd.subperm fun x hx => List.mem_range.2 (hlt x hx)).perm_of_length_le (by simp [hl])
-  exact ⟨hp.finEquiv hl, fun i => by
-    rw [List.Perm.coe_finEquiv, List.getD_eq_getElem _ _ (hl ▸ i.is_lt)]⟩
+  exact ⟨finEquiv hp hl, fun i => by
+    rw [coe_finEquiv, List.getD_eq_getElem _ _ (hl ▸ i.is_lt)]⟩
 
 /-- An entry of a constant row of the pencil is `-F` at `p = 0`. -/
 private theorem eval_pencilEntry_const {K : Type*} [CommRing K] [Algebra ℚ K] (v : ℕ → K)

@@ -19,16 +19,16 @@ form.
 
 ## Main definitions
 
-* `List.Perm.finEquiv`: the bijection `Fin n ≃ Fin m` of a list of length `n`.
+* `Cslib.ForMathlib.List.Perm.finEquiv`: the bijection `Fin n ≃ Fin m` of a list of length `n`.
 
 ## Main results
 
-* `List.Perm.coe_finEquiv`: its values are the entries of the list.
+* `Cslib.ForMathlib.List.Perm.coe_finEquiv`: its values are the entries of the list.
 -/
 
 public section
 
-namespace List.Perm
+namespace Cslib.ForMathlib.List.Perm
 
 /-- The bijection `Fin n ≃ Fin m` read from a permutation of `[0, …, m - 1]` of length `n`. -/
 def finEquiv {l : List ℕ} {n m : ℕ} (h : l.Perm (List.range m)) (hn : l.length = n) :
@@ -38,7 +38,7 @@ def finEquiv {l : List ℕ} {n m : ℕ} (h : l.Perm (List.range m)) (hn : l.leng
 
 /-- The bijection sends position `k` to the entry at `k`. -/
 theorem coe_finEquiv {l : List ℕ} {n m : ℕ} (h : l.Perm (List.range m)) (hn : l.length = n)
-    (k : Fin n) : (h.finEquiv hn k : ℕ) = l[k.val]'(hn ▸ k.isLt) := by
+    (k : Fin n) : (finEquiv h hn k : ℕ) = l[k.val]'(hn ▸ k.isLt) := by
   rfl
 
-end List.Perm
+end Cslib.ForMathlib.List.Perm

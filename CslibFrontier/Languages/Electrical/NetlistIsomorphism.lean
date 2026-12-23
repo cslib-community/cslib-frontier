@@ -108,6 +108,7 @@ through `Netlist.IsTrajectoryOn` and probe readings transport through `isTraject
 public section
 
 open Set Matrix Finset Cslib.LinearAlgebra
+open Cslib.ForMathlib.List.Perm (coe_finEquiv finEquiv)
 
 namespace Cslib.Electrical
 
@@ -212,17 +213,17 @@ private theorem Facts.nodeMap_pos (hF : Facts σ c c') (k : ℕ) (hk : k < σ.no
 /-- The node bijection of an accepted isomorphism: node `k + 1` of `c` is node
 `nodeEquiv k + 1` of `c'`. -/
 noncomputable def nodeEquiv (h : σ.check c c' = true) : Fin c.nodes ≃ Fin c'.nodes :=
-  (facts h).nodeMap'.finEquiv (by simp [(facts h).nodeMap_length])
+  finEquiv (facts h).nodeMap' (by simp [(facts h).nodeMap_length])
 
 /-- The input bijection of an accepted isomorphism. -/
 noncomputable def inputEquiv (h : σ.check c c' = true) : Fin c.inputs ≃ Fin c'.inputs :=
-  (facts h).inputMap.finEquiv (by rw [(facts h).inputMap.length_eq, List.length_range,
+  finEquiv (facts h).inputMap (by rw [(facts h).inputMap.length_eq, List.length_range,
     (facts h).inputs])
 
 /-- The branch bijection of an accepted isomorphism, on positions. -/
 noncomputable def branchEquiv (h : σ.check c c' = true) :
     Fin c.branches.length ≃ Fin c'.branches.length :=
-  (facts h).branchMap.finEquiv (facts h).branchMap_length
+  finEquiv (facts h).branchMap (facts h).branchMap_length
 
 variable (h : σ.check c c' = true)
 include h
@@ -231,7 +232,7 @@ include h
 theorem nodeEquiv_val (k : Fin c.nodes) : (σ.nodeEquiv h k : ℕ) + 1 = σ.nodeMap.getD k 0 := by
   have hF := facts h
   have hk : (k : ℕ) < σ.nodeMap.length := by rw [hF.nodeMap_length]; exact k.isLt
-  simp only [nodeEquiv, List.Perm.coe_finEquiv, List.getElem_map, List.getD_eq_getElem?_getD,
+  simp only [nodeEquiv, coe_finEquiv, List.getElem_map, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hk, Option.getD_some]
   have := hF.nodeMap_pos k hk
   omega
@@ -240,14 +241,14 @@ theorem nodeEquiv_val (k : Fin c.nodes) : (σ.nodeEquiv h k : ℕ) + 1 = σ.node
 theorem inputEquiv_val (q : Fin c.inputs) : (σ.inputEquiv h q : ℕ) = σ.inputMap.getD q 0 := by
   have hq : (q : ℕ) < σ.inputMap.length := by
     rw [(facts h).inputMap.length_eq, List.length_range, ← (facts h).inputs]; exact q.isLt
-  simp [inputEquiv, List.Perm.coe_finEquiv, List.getD_eq_getElem?_getD,
+  simp [inputEquiv, coe_finEquiv, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hq]
 
 /-- The branch at position `b` of `c` is sent to position `branchMap[b]` of `c'`. -/
 theorem branchEquiv_val (b : Fin c.branches.length) :
     (σ.branchEquiv h b : ℕ) = σ.branchMap.getD b 0 := by
   have hb : (b : ℕ) < σ.branchMap.length := by rw [(facts h).branchMap_length]; exact b.isLt
-  simp [branchEquiv, List.Perm.coe_finEquiv, List.getD_eq_getElem?_getD,
+  simp [branchEquiv, coe_finEquiv, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hb]
 
 private theorem part_node (k : Fin c.nodes) :
