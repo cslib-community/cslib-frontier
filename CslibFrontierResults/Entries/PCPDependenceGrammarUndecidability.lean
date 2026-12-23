@@ -38,7 +38,9 @@ register_result "pcp-dependence-right-linear-undecidability" where
     522, 529, 546–548 and 576–578 from rendered page images; scan SHA-256 10c9ada5…a83bab); it \
     accepted right-linear grammars as the effective presentation of the input regular language, \
     the union dependence system with n = 4 and the alphabet α plus three markers: \
-    https://github.com/cslib-community/cslib-frontier/pull/21294#issuecomment-7989140905; agent \
+    https://github.com/cslib-community/cslib-frontier/pull/21294#issuecomment-7989140905; delta \
+    re-check by claude-source-21294-delta at commit 5b4de72e3f after dropping `[Finite α]`: \
+    https://github.com/cslib-community/cslib-frontier/pull/21294#issuecomment-7990137128; agent \
     review, not human review."
   scope := "Formalizes Theorem 9.1 with `n = 4` and the system `D = pcpDependence` of entry \
     `pcp-dependence-system-undecidability` (the union over all PCP instances of the systems \
@@ -60,7 +62,9 @@ register_result "pcp-dependence-right-linear-undecidability" where
     solvable (`language_pcpDependenceGrammar_mem_pcpDependence_iff`), and it has a finite \
     grammar also when `α` is infinite. The alphabet is `X = α ⊕ {¢, $, @}` for a `Primcodable` \
     type `α` with two distinct letters (for `α = Bool` this is the proof's \
-    `X = {0, 1, ¢, $, @}`); `α` need not be finite. Part (a) is the computable membership \
+    `X = {0, 1, ¢, $, @}`); `α` need not be finite (for infinite \
+    `α`, right-linear grammars reach only the regular languages over finitely many letters). \
+    Part (a) is the computable membership \
     of every finite set given as a list of words, stronger than the sets with fewer than `4` \
     elements of the statement. The ambient \
     set is `X*`, not the statement's `X⁺`, as in the proof. Not covered: other presentations of \
