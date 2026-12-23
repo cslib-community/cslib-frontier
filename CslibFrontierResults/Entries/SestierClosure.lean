@@ -50,8 +50,8 @@ register_result "string-context-galois-connection-sestier-closure" where
     general."
 
 register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
-  title := "Kunze categories equal Sestier closures, grammatical categories are contained in \
-    them, and every Sestier closure is a grammatical category"
+  title := "Kunze categories equal Sestier closures, grammatical categories of nonempty sets \
+    are contained in them, and every nonempty Sestier closure is a grammatical category"
   topic := "formal languages"
   sources := [
     { paper := Marcus1997,
