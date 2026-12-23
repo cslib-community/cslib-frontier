@@ -27,6 +27,11 @@ independent checks on the prefix and the remaining entries (`List.all_eq_true_of
   length `m` through their length-`n` prefix quantifies over words of length `n`.
 * `List.take_length_succ_beq`: reading a prefix one element longer than `u` decides equality with
   `u`.
+* `Cslib.ForMathlib.List.getElem?_of_forall_getElem?_add_cons`,
+  `Cslib.ForMathlib.List.forall_getElem?_add_of_cons_append_left`,
+  `Cslib.ForMathlib.List.forall_getElem?_add_of_cons_append_right`: if `t :: (l₁ ++ l₂)` occurs in a
+  list from position `pos` on, then `t` sits at `pos`, `l₁` occurs from `pos + 1` on and `l₂` from
+  `pos + 1 + l₁.length` on.
 -/
 
 public section
@@ -78,3 +83,37 @@ theorem take_append_cons_drop {α : Type*} {l : List α} {j : ℕ} {x : α} (h :
   rw [← drop_eq_getElem_cons hj, take_append_drop]
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+variable {α : Type*} {toks rest l₁ l₂ : List α} {t : α} {pos : ℕ}
+
+/-- If `t :: rest` occurs in `toks` from position `pos` on (that is, `t :: rest <+: toks.drop pos`),
+the entry of `toks` at `pos` is `t`. Only the first entry of the occurrence is read; the hypothesis
+is stated for the whole occurrence so that it matches the other two lemmas. -/
+theorem getElem?_of_forall_getElem?_add_cons
+    (h : ∀ k < (t :: rest).length, toks[pos + k]? = (t :: rest)[k]?) : toks[pos]? = some t := by
+  simpa using h 0 (by simp)
+
+/-- If `t :: (l₁ ++ l₂)` occurs in `toks` from position `pos` on (that is,
+`t :: (l₁ ++ l₂) <+: toks.drop pos`), then `l₁` occurs in `toks` from `pos + 1` on. -/
+theorem forall_getElem?_add_of_cons_append_left
+    (h : ∀ k < (t :: (l₁ ++ l₂)).length, toks[pos + k]? = (t :: (l₁ ++ l₂))[k]?) :
+    ∀ k < l₁.length, toks[(pos + 1) + k]? = l₁[k]? := by
+  intro k hk
+  have h1 := h (k + 1) (by simp; omega)
+  rw [show pos + (k + 1) = (pos + 1) + k by omega] at h1
+  rw [h1, List.getElem?_cons_succ, List.getElem?_append_left hk]
+
+/-- If `t :: (l₁ ++ l₂)` occurs in `toks` from position `pos` on (that is,
+`t :: (l₁ ++ l₂) <+: toks.drop pos`), then `l₂` occurs in `toks` from `pos + 1 + l₁.length` on. -/
+theorem forall_getElem?_add_of_cons_append_right
+    (h : ∀ k < (t :: (l₁ ++ l₂)).length, toks[pos + k]? = (t :: (l₁ ++ l₂))[k]?) :
+    ∀ k < l₂.length, toks[(pos + 1 + l₁.length) + k]? = l₂[k]? := by
+  intro k hk
+  have h1 := h (1 + l₁.length + k) (by simp; omega)
+  rw [show pos + (1 + l₁.length + k) = (pos + 1 + l₁.length) + k by omega] at h1
+  rw [h1, show 1 + l₁.length + k = (l₁.length + k) + 1 by omega, List.getElem?_cons_succ,
+    List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+
+end Cslib.ForMathlib.List
