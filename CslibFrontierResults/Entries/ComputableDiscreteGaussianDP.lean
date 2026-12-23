@@ -1,0 +1,55 @@
+/-
+Copyright (c) 2026 Pierre Tholoniat. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Pierre Tholoniat
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Privacy.DifferentialPrivacy.ComputableDiscreteGaussian
+
+/-!
+# Collected results: strict-PPT computable 1-D discrete Gaussian differential privacy mechanism
+-/
+
+register_result "computable-samplez-discrete-gaussian-dp" where
+  title := "Strict-PPT computable 1-D discrete Gaussian (ε, δ)-DP mechanism via TV-slack transfer \
+    and finite-support separation"
+  topic := "differential privacy"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Privacy.isPPTOn_computableDiscreteGaussian,
+    Cslib.Privacy.differentiallyPrivate_computableDiscreteGaussian,
+    Cslib.Privacy.toOuterMeasure_eval_computableDiscreteGaussian_abs_sub_le,
+    Cslib.Privacy.not_differentiallyPrivate_zero_computableDiscreteGaussian,
+    Cslib.Privacy.not_zeroConcentratedDP_computableDiscreteGaussian
+  ]
+  corollaries := [
+    Cslib.Privacy.closeTo_eval_computableDiscreteGaussian,
+    Cslib.Privacy.mem_support_eval_computableDiscreteGaussian_abs_sub_le,
+    Cslib.Privacy.renyiDiv_addNoise_eq_top_of_finite_support,
+    Cslib.Privacy.not_differentiallyPrivate_zero_addNoise_of_finite_support,
+    Cslib.Privacy.not_renyiDifferentiallyPrivate_addNoise_of_finite_support
+  ]
+  review := .recorded
+  reviewNote := "Pending separate-context 6-point statement and soundness audit."
+  scope := "Library-original composition (original := true, sources := []) coupling the \
+    finite-parameter strict-PPT 1-D discrete Gaussian sampler Cslib.Probability.sampleZ \
+    (CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D, after GPV08 §4.1 Lemmas \
+    4.2–4.3) \
+    with the ideal 1-D discrete Gaussian zCDP and sub-Gaussian tail bounds \
+    (CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian, after CKS20 Thm 4 / Cor 17) \
+    via pointwise statistical-distance transfer DifferentiallyPrivate.of_closeTo. All three \
+    positive guarantees—uniform strict-PPT computability (IsPPTOn for any poly-time integer query \
+    q : D → ℤ), explicit (ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · sampleZTVSlack)-DP over \
+    arbitrary (D, Adj), and two-sided accuracy 2 exp (-π r² / sSq) + sampleZTVSlack plus \
+    deterministic support radius tail * √sSq + 3—are proved on the exact same named ProbComp \
+    mechanism computableDiscreteGaussian (for 1 ≤ sSq, 1 ≤ tail, 8 * (2 * tail + 6) ≤ 2 ^ prec; \
+    specializing the 1-D dual-mass bound at ρ_{1/√sSq}(ℤ* \\ {0}) ≤ 1 / 2). The separation \
+    theorems prove that any finite-support additive integer noise (and computableDiscreteGaussian \
+    for 0 < sSq in particular) has infinite order-α Rényi divergence on shifted supports whenever \
+    q distinguishes an adjacent pair, ruling out exact pure (ε, 0)-DP, RDP, and zCDP and \
+    witnessing why capped-trial PPT samplers require TV slack rather than unbounded-loop Las \
+    Vegas sampling."
