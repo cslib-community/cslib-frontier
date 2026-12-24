@@ -15,13 +15,14 @@ import CslibFrontier.Probability.Minimax
 import Mathlib.Tactic.Ring
 
 /-!
-# Las Vegas randomized Fredman–Saks lower bound via two-budget Yao averaging
+# Amortized-update, single-query Las Vegas Fredman–Saks lower bound
 
-Lifts the deterministic amortized Fredman–Saks lower bound
+Lifts the deterministic amortized-update, single-query Fredman–Saks lower bound
 (`CslibFrontier/DataStructure/PrefixSums/CellProbe/FredmanSaksRandomized/Amortized.lean`) to
 zero-error (Las Vegas) randomized cell-probe schemes `Cslib.CellProbe.Randomized.Scheme` via
 cell-probe Yao averaging (`Cslib.CellProbe.Randomized.Scheme.runSeq_eq_indexedSchemeLaw_bind`,
-[Yao1977]) with simultaneous two-budget Markov coin fixing on update and query probes.
+[Yao1977]) with simultaneous two-budget Markov coin fixing on expected update probes across
+update-only sequences and unamortized expected single-query probes on post-update memories.
 
 ## Main definitions
 
@@ -30,11 +31,11 @@ cell-probe Yao averaging (`Cslib.CellProbe.Randomized.Scheme.runSeq_eq_indexedSc
 
 ## Main results
 
-* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_expectedProbes_of_randomized`: expected-probe
-  Las Vegas Fredman–Saks lower bound.
+* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_expectedProbes_of_randomized`: amortized-update,
+  average expected single-query Las Vegas Fredman–Saks lower bound.
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_randomized`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_randomized_word`: logarithmic Las Vegas
-  Fredman–Saks lower bounds on `Op n`.
+  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_randomized_word`: logarithmic
+  amortized-update, worst-case expected single-query Las Vegas Fredman–Saks lower bounds on `Op n`.
 
 ## References
 
@@ -95,10 +96,11 @@ private theorem fsAnswersOn_of_mem_indexedSchemeLaw {β L n S w : ℕ} (hβ : 0 
     Option.some.injEq] at hlast
   exact eq_of_heq (Sigma.ext_iff.mp hlast).2
 
-/-- **Las Vegas randomized Fredman–Saks lower bound (expected-probe form):**
-if `P : Randomized.Scheme (Op n) Result S w` answers all `(t, X, q)` instances with zero error,
-has `E[P.seqProbes (fsUpdates X)] ≤ β ^ L * Tu` on average over `X`, and has expected query
-probes `P.expectedStepProbes (fsPrefix X t) (.query q) ≤ tq` on average over `(X, t, q)`, then
+/-- **Amortized-update, average expected single-query Las Vegas Fredman–Saks lower bound
+(expected-probe form):** if `P : Randomized.Scheme (Op n) Result S w` answers all `(t, X, q)`
+instances with zero error, has `E[P.seqProbes (fsUpdates X)] ≤ β ^ L * Tu` on average over `X`,
+and has unamortized expected single-query probes
+`P.expectedStepProbes (fsPrefix X t) (.query q) ≤ tq` on average over `(X, t, q)`, then
 `L ≤ 2048 * tq`. -/
 theorem le_mul_expectedProbes_of_randomized {β L n S w Tu tq : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n)
     (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
@@ -159,8 +161,9 @@ theorem le_mul_expectedProbes_of_randomized {β L n S w Tu tq : ℕ} (hβ : 0 < 
         exact_mod_cast hD₂)).trans_eq (by ring)))
     (Nat.mul_pos Fintype.card_pos (pow_pos (pow_pos hβ L) 2))
 
-/-- Logarithmic Las Vegas Fredman–Saks lower bound assuming pointwise chronogram correctness and
-expected amortized update cost on `fsUpdates`. -/
+/-- Logarithmic amortized-update, worst-case expected single-query Las Vegas Fredman–Saks lower
+bound assuming pointwise chronogram correctness and expected amortized update cost on
+`fsUpdates`. -/
 theorem FredmanSaksInternal.log_le_of_randomized_fsUpdates {n S c w initPot tu tq : ℕ}
     (P : Randomized.Scheme (Op n) Result S w) (hS : S ≤ 2 ^ (c * w))
     (hP : ∀ {β L : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n) (t : Fin (β ^ L)) (X : FSInput β L)
@@ -186,13 +189,15 @@ theorem FredmanSaksInternal.log_le_of_randomized_fsUpdates {n S c w initPot tu t
           ring))
         hH
 
-/-- **Las Vegas randomized Fredman–Saks lower bound** [FredmanSaks1989] [Yao1977]:
-any zero-error randomized scheme `P : Randomized.Scheme (Op n) Result S w` with
-`S ≤ 2 ^ (c * w)` cells of `w` bits, expected amortized update probes
-`≤ initPot + ops.length * tu` on update-only sequences, and expected query probes
-`P.expectedStepProbes ops (.query i) ≤ tq` (averaged over `P.init` and all internal coins of
-`ops` and `.query i`) after every update-only sequence `ops` satisfies
-`Nat.log (max 32 (64 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. -/
+/-- **Amortized-update, worst-case expected single-query Las Vegas randomized Fredman–Saks lower
+bound** [FredmanSaks1989] [Yao1977]: any zero-error randomized scheme
+`P : Randomized.Scheme (Op n) Result S w` with `S ≤ 2 ^ (c * w)` cells of `w` bits, expected
+amortized update probes `≤ initPot + ops.length * tu` on update-only sequences, and unamortized
+expected single-query probes `P.expectedStepProbes ops (.query i) ≤ tq` (averaged over `P.init` and
+all internal coins of `ops` and `.query i`) after every update-only sequence `ops` satisfies
+`Nat.log (max 32 (64 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 2048 * tq`. Mutating
+amortized-query schemes spending update-saved potential are excluded; the public name is preserved
+for API stability. -/
 theorem log_le_of_randomized {n S c w initPot tu tq : ℕ}
     (P : Randomized.Scheme (Op n) Result S w) (hP : AnswersQueriesRandomized P)
     (hS : S ≤ 2 ^ (c * w))
@@ -210,9 +215,10 @@ theorem log_le_of_randomized {n S c w initPot tu tq : ℕ}
         htu (fsUpdates hβ hn X) (fun _ ho => mem_fsUpdates_isUpdate hβ hn X ho))
     htq
 
-/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) specialization of `log_le_of_randomized`,
-assuming expected query probes `P.expectedStepProbes ops (.query i) ≤ tq` (averaged over `P.init`
-and all internal coins) after every update-only sequence `ops`. -/
+/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) amortized-update, worst-case expected
+single-query specialization of `log_le_of_randomized`, assuming unamortized expected single-query
+probes `P.expectedStepProbes ops (.query i) ≤ tq` (averaged over `P.init` and all internal coins)
+after every update-only sequence `ops` (public name preserved for API stability). -/
 theorem log_le_of_randomized_word {n S w tu tq : ℕ}
     (P : Randomized.Scheme (Op n) Result S w) (hP : AnswersQueriesRandomized P)
     (hS : S ≤ 2 ^ w)

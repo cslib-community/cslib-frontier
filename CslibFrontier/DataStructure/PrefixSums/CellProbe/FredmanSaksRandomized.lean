@@ -13,21 +13,28 @@ public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandom
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized.SpecBridge
 
 /-!
-# Amortized and Las Vegas randomized Fredman–Saks lower bounds for dynamic prefix parity
+# Amortized-update, single-query Fredman–Saks lower bounds for dynamic prefix parity
 
 Barrel module extending `CslibFrontier/DataStructure/PrefixSums/CellProbe/LowerBound.lean` with
-the **Fredman–Saks (1989)** trade-off `t_q = Ω(log n / log (t_u (w + 1)))` [FredmanSaks1989] for:
+amortized-update, worst-case (expected) single-query **Fredman–Saks (1989)** lower bounds
+`t_q = Ω(log n / log (t_u (w + 1)))` [FredmanSaks1989] for:
 
-1. **Deterministic schemes with amortized updates** (`FredmanSaksRandomized.Amortized`):
-   step-indexed schemes `D : Cslib.CellProbe.IndexedScheme Op Result S w` bounded only in total
-   (amortized) update probes across the update sequence rather than worst-case per-update depth.
-2. **Las Vegas (zero-error) randomized schemes** (`FredmanSaksRandomized.Randomized`):
+1. **Deterministic schemes with amortized updates and worst-case single-query probes**
+   (`FredmanSaksRandomized.Amortized`): step-indexed schemes
+   `D : Cslib.CellProbe.IndexedScheme Op Result S w` bounded in total (amortized) update probes
+   across update-only sequences and in unamortized single-query probes on reachable post-update
+   memories.
+2. **Las Vegas (zero-error) randomized schemes with amortized expected updates and worst-case
+   expected single-query probes** (`FredmanSaksRandomized.Randomized`):
    `Cslib.CellProbe.Randomized.Scheme`, via cell-probe Yao averaging
    (`Cslib.CellProbe.Randomized.Scheme.runSeq_eq_indexedSchemeLaw_bind`, [Yao1977]) with
-   simultaneous two-budget coin fixing on update and query probes.
+   simultaneous two-budget coin fixing on update and single-query probes.
 3. **Certified `PrefixSums.spec (ZMod 2)` implementations** (`FredmanSaksRandomized.SpecBridge`):
-   bridges to deterministic `DataStructure.CellProbe.StateTransitionImpl`, randomized
-   `DataStructure.CellProbe.Randomized.StateTransitionImpl`, and `ObliviousSequenceImpl`.
+   amortized-update, worst-case (expected) single-query bridges to deterministic
+   `DataStructure.CellProbe.StateTransitionImpl`, randomized
+   `DataStructure.CellProbe.Randomized.StateTransitionImpl`, and `ObliviousSequenceImpl` (reading
+   `C.charge` only on `.add` and taking an unamortized post-update single-query `.sum` probe
+   bound).
 
 ## Main definitions
 
@@ -47,19 +54,22 @@ the **Fredman–Saks (1989)** trade-off `t_q = Ω(log n / log (t_u (w + 1)))` [F
 ## Main results
 
 * `Cslib.DataStructure.PrefixSums.CellProbe.card_fs_mul_le_sum_probes`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: sum-form and probe-depth
-  amortized Fredman–Saks bounds for step-indexed deterministic schemes.
+  `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: sum-form (amortized-update,
+  average single-query) and probe-depth (amortized-update, worst-case single-query) Fredman–Saks
+  bounds for step-indexed deterministic schemes.
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic amortized
-  Fredman–Saks lower bounds on `Op n`.
+  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic
+  amortized-update, worst-case single-query Fredman–Saks lower bounds on `Op n`.
 * `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_expectedProbes_of_randomized`,
   `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_randomized`,
   `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_randomized_word`: Las Vegas randomized
-  Fredman–Saks lower bounds via two-budget Yao averaging [Yao1977].
+  amortized-update, average/worst-case expected single-query Fredman–Saks lower bounds via
+  two-budget Yao averaging [Yao1977].
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_det_stateTransitionImpl`,
   `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_rand_stateTransitionImpl`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_obliviousSequenceImpl`: bridges
-  to certified `PrefixSums.spec (ZMod 2)` implementations.
+  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_prefixSums_obliviousSequenceImpl`:
+  amortized-update, worst-case (expected) single-query bridges to certified
+  `PrefixSums.spec (ZMod 2)` implementations (reading `C.charge` on `.add` only).
 
 ## Scope
 
@@ -69,12 +79,25 @@ the **Fredman–Saks (1989)** trade-off `t_q = Ω(log n / log (t_u (w + 1)))` [F
   randomized case), via the coarse bound `initPot ≤ β ^ L * initPot`. Consequently, the full
   asymptotic trade-off `t_q = Ω(log n / log (t_u (w + 1)))` applies when `initPot = O(tu)` (in
   particular `initPot = 0`), whereas `initPot = Θ(n)` makes `Nat.log β n` degenerate.
-* **Query-probe hypotheses:** the randomized logarithmic bounds assume expected query probes
-  `P.expectedStepProbes ops (.query i) ≤ tq` (or `P.expectedStepProbes ops (.sum len) ≤ tq`),
-  averaged over `P.init` and all internal coins of `ops` and the query, after every update-only
-  sequence `ops` (rather than worst-case over arbitrary or unreachable memories). Likewise, the
-  deterministic amortized bounds assume query probes are bounded on memories reachable after
-  update-only sequences `(D.runSeq ops).2` / `(P.runSeq ops).2`.
+* **Unamortized single-query probes (mutating amortized-query schemes excluded):** every theorem in
+  this directory amortizes only update-only sequences (`htu`), while bounding query probes per
+  single query (`htq`) on memories reachable after update-only sequences `ops`: worst-case
+  deterministic `(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` (or
+  `(P.step (.sum len)).probes (P.runSeq ops).2 ≤ tq`), and in the randomized case worst-case
+  expected `P.expectedStepProbes ops (.query i) ≤ tq` (or
+  `P.expectedStepProbes ops (.sum len) ≤ tq`) averaged over `P.init` and all internal coins of
+  `ops` and the query (rather than worst-case over arbitrary or unreachable memories). Mutating
+  amortized-query schemes that spend potential saved during updates to rebuild or flush a buffer
+  during a query are therefore excluded; see the buffered `StateTransitionImpl` scope witness in
+  the `FredmanSaksRandomized` test suite (`witness_buffered_sum_charge_lt_postUpdate_probes`).
+* **Unused `.sum` charges in `SpecBridge`:** all three bridges in
+  `FredmanSaksRandomized.SpecBridge` read `C.charge` only on in-bounds `.add` operations (`htu`)
+  and leave `C.charge` on `.sum` unused (`htq` bounds the single-query probe count directly, unlike
+  the fully amortized Pătraşcu–Demaine bridge in `InformationTransfer.lean`, which reads `C.charge`
+  on both `.add` and `.sum`).
+* **Preserved public names:** existing public theorem names (`le_mul_of_amortized`,
+  `log_le_of_amortized`, `log_le_of_amortized_word`, `log_le_of_randomized`, etc.) are retained for
+  API stability; all have the amortized-update, single-query scope documented above.
 
 ## References
 

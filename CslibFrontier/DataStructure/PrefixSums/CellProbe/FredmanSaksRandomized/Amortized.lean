@@ -20,22 +20,24 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Amortized Fredman–Saks lower bound for dynamic prefix parity
+# Amortized-update, worst-case single-query Fredman–Saks lower bound
 
 Extends `CslibFrontier/DataStructure/PrefixSums/CellProbe/LowerBound.lean` to deterministic
-step-indexed schemes `D : Cslib.CellProbe.IndexedScheme Op Result S w` bounded only in total
-(amortized) update probes across the bit-reversed chronogram update sequence `fsUpdates`
-[FredmanSaks1989].
+step-indexed schemes `D : Cslib.CellProbe.IndexedScheme Op Result S w` bounded in total
+(amortized) update probes across the bit-reversed chronogram update sequence `fsUpdates` and in
+unamortized single-query probes on reachable post-update memories [FredmanSaks1989]. Query probes
+are not amortized across mixed update/query sequences, so mutating amortized-query schemes spending
+update-saved potential are excluded.
 
 ## Main results
 
-* `Cslib.DataStructure.PrefixSums.CellProbe.card_fs_mul_le_sum_probes`: sum-form amortized
-  Fredman–Saks lower bound on `(X, t, q)`.
-* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: probe-depth amortized
-  Fredman–Saks lower bound.
+* `Cslib.DataStructure.PrefixSums.CellProbe.card_fs_mul_le_sum_probes`: sum-form amortized-update,
+  average single-query Fredman–Saks lower bound on `(X, t, q)`.
+* `Cslib.DataStructure.PrefixSums.CellProbe.le_mul_of_amortized`: probe-depth amortized-update,
+  worst-case single-query Fredman–Saks lower bound.
 * `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized`,
-  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic amortized
-  Fredman–Saks lower bounds on `Op n`.
+  `Cslib.DataStructure.PrefixSums.CellProbe.log_le_of_amortized_word`: logarithmic
+  amortized-update, worst-case single-query Fredman–Saks lower bounds on `Op n`.
 
 ## References
 
@@ -841,10 +843,11 @@ private theorem sum_card_fsBadSet_le_sum_probes (X : FSInput β L) (t : Fin (β 
           rw [runSeq_fsPrefix]
           rfl
 
-/-- **Amortized Fredman–Saks lower bound (sum form):** on the uniform distribution over
-`(X, t, q)`, any deterministic `IndexedScheme` answering all `(t, X, q)` instances of the
-amortized chronogram with average update probes `≤ β ^ L * tu` satisfies
-`#FSInput * (β ^ L) ^ 2 * L ≤ 1024 * ∑ X, ∑ t, ∑ q, queryProbes`. -/
+/-- **Amortized-update, average single-query Fredman–Saks lower bound (sum form):** on the uniform
+distribution over `(X, t, q)`, any deterministic `IndexedScheme` answering all `(t, X, q)`
+instances of the amortized chronogram with average update probes `≤ β ^ L * tu` satisfies
+`#FSInput * (β ^ L) ^ 2 * L ≤ 1024 * ∑ X, ∑ t, ∑ q, queryProbes`, where each query probe count is
+evaluated as a single unamortized post-prefix query after the update-only prefix `fsPrefix`. -/
 theorem card_fs_mul_le_sum_probes {tu : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : ∀ t X q, FSAnswersOn hβ hn D t X q)
     (htu : ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) ≤
@@ -874,7 +877,8 @@ end AmortizedLowerBound
 
 namespace FredmanSaksInternal
 
-/-- Depth-form amortized lower bound assuming only pointwise `FSAnswersOn` correctness. -/
+/-- Depth-form amortized-update, worst-case single-query lower bound assuming only pointwise
+`FSAnswersOn` correctness. -/
 theorem le_mul_of_query_probe_bound {β L n S w tu tq : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n)
     (D : IndexedScheme (Op n) Result S w) (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : ∀ t X q, FSAnswersOn hβ hn D t X q)
@@ -939,7 +943,10 @@ section PublicAmortized
 
 variable {β L n S w : ℕ} (hβ : 0 < β) (hn : β ^ L ≤ n) (D : IndexedScheme (Op n) Result S w)
 
-/-- **Amortized Fredman–Saks lower bound (probe-depth form).** -/
+/-- **Amortized-update, worst-case single-query Fredman–Saks lower bound (probe-depth form):**
+amortizes only update probes over `fsUpdates` (`htu`) while requiring an unamortized single-query
+bound (`htq`) on post-prefix memories (mutating amortized-query schemes spending update-saved
+potential are excluded; public name preserved for API stability). -/
 theorem le_mul_of_amortized {tu tq : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
     (hD : AnswersQueries D)
     (htu : ∑ X : FSInput β L, D.seqProbes (fsUpdates hβ hn X) ≤
@@ -953,12 +960,14 @@ theorem le_mul_of_amortized {tu tq : ℕ} (hβ32 : 32 ≤ β) (hβ2 : 2 ∣ β)
 
 end PublicAmortized
 
-/-- **Fredman–Saks amortized lower bound** [FredmanSaks1989] for dynamic prefix parity:
-any deterministic step-indexed scheme with `S ≤ 2 ^ (c * w)` cells of `w` bits answering prefix
-parity queries with amortized update cost `≤ initPot + ops.length * tu` on update-only sequences
-and query probes `(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable
-post-update memories satisfies
-`Nat.log (max 32 (32 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. -/
+/-- **Amortized-update, worst-case single-query Fredman–Saks lower bound** [FredmanSaks1989] for
+dynamic prefix parity: any deterministic step-indexed scheme with `S ≤ 2 ^ (c * w)` cells of `w`
+bits answering prefix parity queries with amortized update cost `≤ initPot + ops.length * tu` on
+update-only sequences and unamortized single-query probes
+`(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable post-update memories
+satisfies `Nat.log (max 32 (32 * (initPot + tu) * ((c + 1) * w + 1))) n ≤ 1024 * tq`. Mutating
+amortized-query schemes spending update-saved potential are excluded; the public name is preserved
+for API stability. -/
 theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
     (D : IndexedScheme (Op n) Result S w) (hD : AnswersQueries D)
     (hS : S ≤ 2 ^ (c * w))
@@ -982,9 +991,10 @@ theorem log_le_of_amortized {n S c w initPot tu tq : ℕ}
               (fsQueryIdx hn q))
         hH
 
-/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) specialization of `log_le_of_amortized`,
-assuming query probes `(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable
-post-update memories. -/
+/-- Word-sized (`S ≤ 2 ^ w`, zero initial potential) amortized-update, worst-case single-query
+specialization of `log_le_of_amortized`, assuming unamortized single-query probes
+`(D.step ops.length (.query i)).probes (D.runSeq ops).2 ≤ tq` on reachable post-update memories
+(public name preserved for API stability). -/
 theorem log_le_of_amortized_word {n S w tu tq : ℕ}
     (D : IndexedScheme (Op n) Result S w) (hD : AnswersQueries D)
     (hS : S ≤ 2 ^ w)
