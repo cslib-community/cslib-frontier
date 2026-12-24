@@ -26,11 +26,16 @@ a ball about zero in the sup norm. The integrand uses the complex power `z`.
 
 ## Main results
 
-`integral_absMonomial_cpow` evaluates the integral in its region of convergence.
+`integral_absMonomial_cpow` evaluates the integral when `-1 < a i * z.re` for every `i`.
+The ball of radius `r > 0` in the sup norm is the open cube about zero. With the same
+volume measure as in `sublevelVolume`, the integral at `z = 0` is `(2r)^|ι|`.
+
 `meromorphic_absMonomialZeta` gives the continuation on the plane, and
 `meromorphicOrderAt_absMonomialZeta` counts its order at every point for real exponents.
-For positive exponents, `absMonomialZeta_rightmost` relates the rightmost pole to the
-learning coefficient and the logarithmic multiplicity.
+For positive exponents with least reciprocal `l`, `absMonomialZeta_rightmost` gives
+convergence for `-l < z.re` and a pole at `-l` of order the number of minimizers.
+The volume calculation gives learning coefficient `l` and logarithmic multiplicity equal
+to this count.
 
 ## References
 
@@ -109,27 +114,45 @@ theorem integral_absMonomial_cpow (hr : 0 < r)
   refine ⟨Integrable.fintype_prod (f := f) (μ := μ) (fun i => (h i).1), ?_⟩
   exact (integral_fintype_prod_eq_prod (μ := μ) f).trans (prod_congr rfl fun i _ => (h i).2)
 
-private theorem zeta_numerator_analytic (hr : 0 < r) (b : ℝ) (z : ℂ) :
+private theorem zeta_numerator_analytic (hr : r ≠ 0) (b : ℝ) (z : ℂ) :
     AnalyticAt ℂ (fun w : ℂ => 2 * (r : ℂ) ^ (1 + (b : ℂ) * w)) z := by
   apply Differentiable.analyticAt
   apply Differentiable.mul (differentiable_const _)
-  apply Differentiable.const_cpow _ (Or.inl (Complex.ofReal_ne_zero.mpr hr.ne'))
+  apply Differentiable.const_cpow _ (Or.inl (Complex.ofReal_ne_zero.mpr hr))
   fun_prop
 
 private theorem zeta_denominator_analytic (b : ℝ) (z : ℂ) :
     AnalyticAt ℂ (fun w : ℂ => 1 + (b : ℂ) * w) z :=
   analyticAt_const.add (analyticAt_const.mul analyticAt_id)
 
-/-- The product for a ball of positive radius is meromorphic on the whole complex plane. -/
-theorem meromorphic_absMonomialZeta (a : ι → ℝ) (hr : 0 < r) :
+/-- The product is meromorphic for every real radius. For `r ≤ 0` this concerns the formula
+alone, while for `0 < r` the integral is given by `integral_absMonomial_cpow`. -/
+theorem meromorphic_absMonomialZeta (a : ι → ℝ) (r : ℝ) :
     Meromorphic (absMonomialZeta a r) := by
+  by_cases hr : r = 0
+  · subst r
+    cases isEmpty_or_nonempty ι with
+    | inl h =>
+      have he : absMonomialZeta a 0 = fun _ => 1 := by ext; simp [absMonomialZeta]
+      rw [he]
+      exact fun _ => analyticAt_const.meromorphicAt
+    | inr h =>
+      have he : absMonomialZeta a 0 = fun _ => 0 := by
+        funext z
+        obtain ⟨i⟩ := h
+        apply Finset.prod_eq_zero (mem_univ i)
+        by_cases hi : 1 + (a i : ℂ) * z = 0
+        · simp [hi]
+        · simp [Complex.zero_cpow hi]
+      rw [he]
+      exact fun _ => analyticAt_const.meromorphicAt
   intro z
   exact MeromorphicAt.fun_prod (F := fun i w =>
     2 * (r : ℂ) ^ (1 + (a i : ℂ) * w) / (1 + (a i : ℂ) * w))
     fun i _ => (zeta_numerator_analytic hr (a i) z).meromorphicAt.div
       (zeta_denominator_analytic (a i) z).meromorphicAt
 
-private theorem zeta_factor_order (hr : 0 < r) (b : ℝ) (z : ℂ) :
+private theorem zeta_factor_order (hr : r ≠ 0) (b : ℝ) (z : ℂ) :
     meromorphicOrderAt (fun w : ℂ =>
       2 * (r : ℂ) ^ (1 + (b : ℂ) * w) / (1 + (b : ℂ) * w)) z =
         if 1 + (b : ℂ) * z = 0 then (-1 : WithTop ℤ) else 0 := by
@@ -137,7 +160,7 @@ private theorem zeta_factor_order (hr : 0 < r) (b : ℝ) (z : ℂ) :
   have hd := zeta_denominator_analytic b z
   have hnz : 2 * (r : ℂ) ^ (1 + (b : ℂ) * z) ≠ 0 :=
     mul_ne_zero two_ne_zero (Complex.cpow_ne_zero_iff.mpr
-      (Or.inl (Complex.ofReal_ne_zero.mpr hr.ne')))
+      (Or.inl (Complex.ofReal_ne_zero.mpr hr)))
   change meromorphicOrderAt ((fun w : ℂ => 2 * (r : ℂ) ^ (1 + (b : ℂ) * w)) /
     (fun w => 1 + (b : ℂ) * w)) z = _
   rw [meromorphicOrderAt_div hn.meromorphicAt hd.meromorphicAt,
@@ -160,8 +183,9 @@ private theorem zeta_factor_order (hr : 0 < r) (b : ℝ) (z : ℂ) :
     simp
 
 /-- For arbitrary real exponents the order at `z` is minus the number of coordinates whose
-denominator vanishes at `z`. Thus tied poles contribute with their full multiplicity. -/
-theorem meromorphicOrderAt_absMonomialZeta (a : ι → ℝ) (hr : 0 < r)
+denominator vanishes at `z`. Radius zero is excluded because for a nonempty index type the
+product is then identically zero. -/
+theorem meromorphicOrderAt_absMonomialZeta (a : ι → ℝ) (hr : r ≠ 0)
     (z : ℂ) :
     meromorphicOrderAt (absMonomialZeta a r) z =
       ↑(-((#{i | 1 + (a i : ℂ) * z = 0} : ℕ) : ℤ)) := by
@@ -174,28 +198,39 @@ theorem meromorphicOrderAt_absMonomialZeta (a : ι → ℝ) (hr : 0 < r)
   simp only [f, zeta_factor_order hr, ← sum_filter, sum_const]
   simp
 
-/-- For positive exponents the pole at minus the least reciprocal exponent has order equal
-to the number of coordinates attaining the minimum. No pole has greater real part.
-The minimum is the learning coefficient by `learningCoeff_absMonomial`, and the count
-is the logarithmic multiplicity by `hasVolumeOrder_absMonomial`. A pole has negative
-meromorphic order. -/
+/-- For positive exponents and least reciprocal `l`, the zeta integral converges on
+`-l < z.re` and equals the product there. At `-l` the product has a pole of order the
+number of minimizers, with no pole farther right. Here `l` is the learning coefficient
+by `learningCoeff_absMonomial` and the count is the logarithmic multiplicity by
+`hasVolumeOrder_absMonomial`. A pole has negative meromorphic order. -/
 theorem absMonomialZeta_rightmost {l : ℝ} (ha : ∀ i, 0 < a i)
     (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
+    (∀ z : ℂ, -l < z.re →
+      IntegrableOn (fun x => (absMonomial a x : ℂ) ^ z) (ball (0 : ι → ℝ) r) ∧
+      (∫ x in ball (0 : ι → ℝ) r, (absMonomial a x : ℂ) ^ z) = absMonomialZeta a r z) ∧
     meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) =
       ↑(-((#{i | (a i)⁻¹ = l} : ℕ) : ℤ)) ∧
-      ∀ z : ℂ, -l < z.re → 0 ≤ meromorphicOrderAt (absMonomialZeta a r) z := by
+    0 < #{i | (a i)⁻¹ = l} ∧
+    ∀ z : ℂ, -l < z.re → 0 ≤ meromorphicOrderAt (absMonomialZeta a r) z := by
   have h (i : ι) (z : ℂ) : 1 + (a i : ℂ) * z = 0 ↔ z = -(((a i)⁻¹ : ℝ) : ℂ) := by
     rw [← neg_eq_iff_add_eq_zero, eq_comm, mul_comm,
       ← eq_div_iff (Complex.ofReal_ne_zero.mpr (ha i).ne'), neg_div, one_div, Complex.ofReal_inv]
-  constructor
-  · rw [meromorphicOrderAt_absMonomialZeta a hr]
+  have hlt (i : ι) (z : ℂ) (hz : -l < z.re) : -(a i)⁻¹ < z.re :=
+    lt_of_le_of_lt (neg_le_neg (hl.2 (Set.mem_range_self i))) hz
+  refine ⟨fun z hz => integral_absMonomial_cpow hr (fun i => ?_), ?_, ?_, ?_⟩
+  · rw [mul_comm, ← div_lt_iff₀ (ha i), neg_div, one_div]
+    exact hlt i z hz
+  · rw [meromorphicOrderAt_absMonomialZeta a hr.ne']
     simp only [h, neg_inj, Complex.ofReal_inj, eq_comm (a := l)]
+  · obtain ⟨i, hi⟩ := hl.1
+    exact card_pos.mpr ⟨i, mem_filter.mpr ⟨mem_univ _, hi⟩⟩
   · intro z hz
     have hn (i : ι) : 1 + (a i : ℂ) * z ≠ 0 := by
       intro he
-      rw [(h i z).mp he, Complex.neg_re, Complex.ofReal_re] at hz
-      exact (not_lt.mpr (hl.2 (Set.mem_range_self i))) (neg_lt_neg_iff.mp hz)
-    rw [meromorphicOrderAt_absMonomialZeta a hr]
+      have hzi := hlt i z hz
+      rw [(h i z).mp he, Complex.neg_re, Complex.ofReal_re] at hzi
+      exact lt_irrefl _ hzi
+    rw [meromorphicOrderAt_absMonomialZeta a hr.ne']
     simp [hn]
 
 end
