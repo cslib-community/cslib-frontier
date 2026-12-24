@@ -28,10 +28,11 @@ compiler emits (all but `.word`) have introduction rules, for single registers
 (`Recipe.RegHolds.emitReg_*`: constants, sums, balanced block sizes, linear combinations and grid
 copy counts) or for batches (`Recipe.RegHolds.emitFinRegs_*`: sums, balanced block sizes, grid copy
 counts, grid directions, linear combinations, products and truncated differences). Each states
-that a fresh register holds the uncapped value of its instruction, provided that value is at most
-`bound`. Within a batch, an instruction may read any
-register of the program it extends, so offsets of packed fields can be computed in one batch
-(`Recipe.getD_runCompactRegs_offsetsFrom`).
+that a fresh register holds the uncapped value of its instruction. Balanced block sizes and
+truncated differences never exceed a register they read, and every register is at most `bound`
+(`Recipe.RegHolds.le_bound`), so only the other rules take a hypothesis that the value is at most
+`bound`. Within a batch, an instruction may read any register of the program it extends, so
+offsets of packed fields can be computed in one batch (`Recipe.getD_runCompactRegs_offsetsFrom`).
 
 The second part bounds the encoded length of compact operations. `Recipe.CompactOp.Bounded M L`
 says that every natural in an operation is at most `M` and every list in it has length at most
@@ -153,6 +154,14 @@ theorem emitReg_bounded {M L B : ℕ} {prog : List CompactReg} {g : CompactReg}
     ∀ r ∈ (emitReg prog g).2, r.Bounded M L B :=
   List.forall_mem_append.mpr ⟨hp, List.forall_mem_singleton.mpr hg⟩
 
+/-- A balanced block size of `v` is at most `v`. -/
+private theorem balanced_le (v p i : ℕ) : v / p + (if i < v % p then 1 else 0) ≤ v := by
+  rcases Nat.eq_zero_or_pos p with rfl | hp
+  · split_ifs with h <;> simp only [Nat.div_zero, Nat.mod_zero] at h ⊢ <;> omega
+  · have := Nat.div_add_mod v p
+    have : v / p ≤ p * (v / p) := Nat.le_mul_of_pos_left _ hp
+    split_ifs <;> omega
+
 /-- Register `r` is in bounds in `prog` and holds value `v` under `runCompactRegs`. -/
 def RegHolds (bound : ℕ) (input : List Bool) (prog : List CompactReg) (r v : ℕ) : Prop :=
   r < prog.length ∧ (runCompactRegs bound input prog).getD r 0 = v
@@ -176,6 +185,10 @@ interpreter already caps each register, so no second size bound is needed. -/
 theorem regVal (hp : prog <+: prog') (h : RegHolds bound input prog r v) :
     Recipe.regVal bound (runCompactRegs bound input prog') r = v :=
   (regVal_runCompactRegs ..).trans (h.getD hp)
+
+/-- The value of a register is at most `bound`, since the interpreter caps every register. -/
+theorem le_bound (h : RegHolds bound input prog r v) : v ≤ bound :=
+  h.2 ▸ getD_runCompactRegs_le bound input prog r
 
 private theorem of_emitReg {g : CompactReg}
     (hv : g.evalRaw input (runCompactRegs bound input prog) = v) (hle : v ≤ bound) :
@@ -203,12 +216,11 @@ theorem emitReg_sum_pair {r₁ r₂ v₁ v₂ : ℕ}
   of_emitReg (by simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil, Nat.add_zero, h₁.2, h₂.2]) hle
 
-/-- An emitted balanced block size holds its value, if it is at most `bound`. -/
-theorem emitReg_balanced {p i : ℕ} (h : RegHolds bound input prog r v)
-    (hle : v / p + (if i < v % p then 1 else 0) ≤ bound) :
+/-- An emitted balanced block size holds its value. -/
+theorem emitReg_balanced {p i : ℕ} (h : RegHolds bound input prog r v) :
     RegHolds bound input (emitReg prog (.balanced r p i)).2
       (emitReg prog (.balanced r p i)).1 (v / p + if i < v % p then 1 else 0) :=
-  of_emitReg (by simp only [CompactReg.evalRaw, h.2]) hle
+  of_emitReg (by simp only [CompactReg.evalRaw, h.2]) ((balanced_le v p i).trans h.le_bound)
 
 /-- An emitted linear combination holds its value, if it is at most `bound`. -/
 theorem emitReg_linear {m a vm va c : ℕ}
@@ -387,14 +399,14 @@ theorem emitFinRegs_sum_ofFn {m k : ℕ} {reg val : Fin m → Fin k → ℕ}
   .of_emitFinRegs _ _ (fun i _ hrs =>
     CompactReg.evalRaw_sum_ofFn fun j => (hrs _ (h i j).1).trans (h i j).2) hle i
 
-/-- A batch of balanced block sizes holds their values, if each is at most `bound`. -/
+/-- A batch of balanced block sizes holds their values. -/
 theorem emitFinRegs_balanced {m : ℕ} {reg val p idx : Fin m → ℕ}
-    (h : ∀ i, RegHolds bound input prog (reg i) (val i))
-    (hle : ∀ i, val i / p i + (if idx i < val i % p i then 1 else 0) ≤ bound) (i : Fin m) :
+    (h : ∀ i, RegHolds bound input prog (reg i) (val i)) (i : Fin m) :
     let res := emitFinRegs (fun i => .balanced (reg i) (p i) (idx i)) prog
     RegHolds bound input res.2 (res.1 i) (val i / p i + if idx i < val i % p i then 1 else 0) :=
   .of_emitFinRegs _ _ (fun i _ hrs => by
-    simp only [CompactReg.evalRaw, (hrs _ (h i).1).trans (h i).2]) hle i
+    simp only [CompactReg.evalRaw, (hrs _ (h i).1).trans (h i).2])
+    (fun i => (balanced_le _ _ _).trans (h i).le_bound) i
 
 /-- A batch of grid copy counts of register pairs holds their values, if each is at most
 `bound`. -/
@@ -441,16 +453,15 @@ theorem emitFinRegs_mul {m : ℕ} {ra rb va vb : Fin m → ℕ}
     simp only [CompactReg.evalRaw, (hrs _ (ha i).1).trans (ha i).2,
       (hrs _ (hb i).1).trans (hb i).2]) hle i
 
-/-- A batch of truncated differences holds their values, if each is at most `bound`. -/
+/-- A batch of truncated differences holds their values. -/
 theorem emitFinRegs_sub {m : ℕ} {ra rb va vb : Fin m → ℕ}
     (ha : ∀ i, RegHolds bound input prog (ra i) (va i))
-    (hb : ∀ i, RegHolds bound input prog (rb i) (vb i))
-    (hle : ∀ i, va i - vb i ≤ bound) (i : Fin m) :
+    (hb : ∀ i, RegHolds bound input prog (rb i) (vb i)) (i : Fin m) :
     let res := emitFinRegs (fun i => .sub (ra i) (rb i)) prog
     RegHolds bound input res.2 (res.1 i) (va i - vb i) :=
   .of_emitFinRegs _ _ (fun i _ hrs => by
     simp only [CompactReg.evalRaw, (hrs _ (ha i).1).trans (ha i).2,
-      (hrs _ (hb i).1).trans (hb i).2]) hle i
+      (hrs _ (hb i).1).trans (hb i).2]) (fun i => (Nat.sub_le _ _).trans (ha i).le_bound) i
 
 end RegHolds
 
@@ -510,7 +521,7 @@ def CompactOp.Bounded (M L : ℕ) : CompactOp → Prop
   | .shrink s => s.Bounded M L
   | .refresh s => s.Bounded M L
   | .identity f w => f ≤ M ∧ w ≤ M
-  | .rekey r => r.length ≤ L ∧ ∀ o ∈ r, ∀ x, o = some x → x ≤ M
+  | .rekey r => r.length ≤ L ∧ ∀ x, some x ∈ r → x ≤ M
   | .append low r => low ≤ M ∧ r.Bounded M L
 
 private theorem length_eCompactPiece_le {M L : ℕ} {p : CompactPiece} (hp : p.Bounded M L) :
@@ -589,7 +600,7 @@ theorem length_eCompactOp_le {M L : ℕ} {op : CompactOp} (hop : op.Bounded M L)
       cases o with
       | none => simp [encOption]
       | some x =>
-        have := hop.2 (some x) ho x rfl
+        have := hop.2 x ho
         simp only [encOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
           encUnary_apply, List.length_replicate]
         omega) (by nlinarith)
