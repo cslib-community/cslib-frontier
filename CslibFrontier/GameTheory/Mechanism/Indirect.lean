@@ -63,8 +63,9 @@ choose actions `xᵢ ∈ Xᵢ`:
   `BayesianMechanism.revelation_integral_payment_eq`; see
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment` for all-types interim-payment
   slice integrability), derived from the general measure-theoretic integral-preservation steps
-  (`BayesianMechanism.revelation_interimTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
-  and `IndirectMechanism.revelation_interimTruthfulOn`).
+  (`BayesianMechanism.revelation_interimTruthful` and
+  `BayesianMechanism.revelation_interimPayment_eq`; valuation-domain simulation uses
+  `IndirectMechanism.revelation_interimTruthfulOn` and `IndirectMechanism.revelation_isBICOn`).
 
 ## Main definitions
 

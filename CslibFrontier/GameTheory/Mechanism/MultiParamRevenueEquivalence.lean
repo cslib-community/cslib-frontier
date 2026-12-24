@@ -54,14 +54,20 @@ This module completes the payment-uniqueness and revenue-equivalence results of 
    ex-post IR mechanism recovers the project cost on all built profiles
    (`not_publicProject_costRecovery_of_isIROn`).
 4. **Multi-parameter convex-domain Bayesian Revenue Equivalence** ([Nisan2007], §9.6.3,
-   Theorem 9.46, pp. 235–237): for two indirect `BayesianMechanism`s sharing independent priors and
-   valuations and implementing the same social choice function in Bayes–Nash equilibrium (with
-   integrable interim utilities and payments), if agent `i`'s valuation space
-   `Set.range (M₁.valuation i) ⊆ (Ω → ℝ)` is convex, then matching interim expected payment at a
-   single type `t₀ : T i` forces identical interim expected payments at every type `t : T i`
-   (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`), and under probability priors
-   with integrable ex-ante equilibrium payments yields identical ex-ante expected player payments
-   and total expected revenue (`BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
+   Theorem 9.46, pp. 235–237): at the measure-theoretic interim level (for arbitrary prior
+   measures without requiring `IsProbabilityMeasure`), any two direct `BayesianMechanism`s
+   satisfying `InterimTruthful` with integrable interim utilities and payments, shared priors,
+   valuations, and outcome rule, and a convex valuation space
+   `Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` have constant interim-payment difference across types
+   (`BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`). For two indirect
+   `BayesianMechanism`s sharing priors and valuations with `InterimOptimal` strategies realizing
+   the same social choice function (and integrable interim utilities and payments), matching
+   interim payment integrals at a single type `t₀ : T i` forces identical interim payment
+   integrals at every type `t : T i`
+   (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`), and under independent
+   probability priors with integrable ex-ante equilibrium payments yields identical ex-ante
+   expected player payments and total expected revenue
+   (`BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
    `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`). By reducing along convex
    segments to `SingleParameter.IsTruthfulOn.payment_eq`, this proves Theorem 9.46 without Nisan's
    auxiliary continuous-differentiability assumption (Assumption 2, p. 237) and without assuming `Ω`
@@ -96,8 +102,10 @@ No running-time or computability claim is made in this module.
   `Mechanism.publicProject_payment_le_vcg_of_isIROn`,
   `Mechanism.not_publicProject_costRecovery_of_isIROn`: **§9.3.5.5** and **§9.5.5 Corollary (iii)**
   ([Nisan2007], pp. 221, 231).
-* `BayesianMechanism.interimPayment_sub_eq_of_isTruthful`,
-  `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`,
+* `BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`: measure-theoretic interim form of
+  direct multi-parameter revenue equivalence on convex valuation domains (arbitrary prior measures
+  under `InterimTruthful` and integrable interim utilities/payments).
+* `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`,
   `BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
   `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`: **Theorem 9.46 (Multi-
   parameter Revenue Equivalence Principle)** ([Nisan2007], §9.6.3, pp. 235–237).
@@ -696,16 +704,19 @@ namespace BayesianMechanism
 variable {ι Ω : Type*} {T X₁ X₂ : ι → Type*} [Fintype ι] [DecidableEq ι]
   [∀ i, MeasurableSpace (T i)]
 
-/-- **Direct multi-parameter convex-domain Revenue Equivalence** ([Nisan2007], Theorem 9.46,
-§9.6.3, pp. 236–237): if two truthful direct `BayesianMechanism`s `D₁, D₂` share the same priors,
-valuations, and outcome rule, have integrable interim utilities and interim payments, and player
-`i`'s valuation space `Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` is convex, then
-`D₁.interimPayment id i t − D₂.interimPayment id i t` is independent of `t : T i`.
+/-- **Direct multi-parameter convex-domain Revenue Equivalence (measure-theoretic interim form)**
+([Nisan2007], Theorem 9.46, §9.6.3, pp. 236–237): for arbitrary prior measures (without assuming
+`IsProbabilityMeasure` or guarded `IsTruthful`), if two direct `BayesianMechanism`s `D₁, D₂` share
+the same priors, valuations, and outcome rule, satisfy `InterimTruthful` with integrable interim
+utilities and interim payments, and player `i`'s valuation space
+`Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` is convex, then
+`D₁.interimPayment (fun _ => id) i t − D₂.interimPayment (fun _ => id) i t` is independent of
+`t : T i`.
 
 Unlike the proof sketch on p. 237 of [Nisan2007], no differentiability of interim outcome
 probabilities (Assumption 2) and no finiteness of `Ω` are needed: restricting to the convex segment
 connecting `v₀` and `v₁` reduces directly to `SingleParameter.IsTruthfulOn.payment_eq`. -/
-theorem interimPayment_sub_eq_of_isTruthful {D₁ D₂ : BayesianMechanism ι T T Ω}
+theorem interimPayment_sub_eq_of_interimTruthful {D₁ D₂ : BayesianMechanism ι T T Ω}
     (hprior : D₁.prior = D₂.prior) (hval : D₁.valuation = D₂.valuation)
     (hout : D₁.outcome = D₂.outcome)
     (hintU₁ : D₁.toBayesianGame.HasIntegrableUtility (fun _ => id))
@@ -791,7 +802,7 @@ private theorem interimPayment_sub_eq_of_implementsInBayesNash
     M₁.interimPayment s₁ i (s₁ i t) - M₂.interimPayment s₂ i (s₂ i t) =
       M₁.interimPayment s₁ i (s₁ i t₀) - M₂.interimPayment s₂ i (s₂ i t₀) := by
   simpa only [revelation_interimPayment_eq] using
-    interimPayment_sub_eq_of_isTruthful (D₁ := M₁.revelation s₁) (D₂ := M₂.revelation s₂)
+    interimPayment_sub_eq_of_interimTruthful (D₁ := M₁.revelation s₁) (D₂ := M₂.revelation s₂)
       (by simp only [revelation_prior, hprior])
       (by simp only [revelation_valuation, hval])
       (funext fun u => by
