@@ -19,11 +19,14 @@ Exercises:
 1. Nonvacuity of `HermiteModuleSIS` (both zero-rank and modulus-bound instances).
 2. External `module` usability (without `import all`) of the exposed `ResponsePair.decode` on
    non-`encode` words (empty, malformed, out-of-range residues, and truncated lists).
-3. Concrete closed input-reading witnesses on `growingFamily` for both
-   `ResponseBindingFamily.Finder.IsPPT` (both via `Finder.ofWord` and directly as a typed
-   matrix-reading finder using exposed `ResponsePair.encode`) and
-   `ModuleSISParams.HermiteSolver.IsPPT` (via `isPPT_responseCollisionSolver`), plus headline
-   nonvacuity on a zero-row family where response-collision finding succeeds with probability `1`.
+3. Concrete closed input-reading witnesses on `growingFamily` in the non-trivial MSIS regime
+   (`growingFamily_nontrivialMSIS`) for both `ResponseBindingFamily.Finder.IsPPT` (via
+   `Finder.ofWord` and directly as a typed matrix-reading finder using exposed
+   `ResponsePair.encode`) and `ModuleSISParams.HermiteSolver.IsPPT` (via
+   `isPPT_responseCollisionSolver`), plus negative regime witnesses refuting
+   `HermiteModuleSIS F.msisParams` whenever `0 < k`, `0 < n`, and `q ≤ msisParams.β`
+   (`not_hermiteModuleSIS_of_q_le_β`, instantiated on `overBoundFamily`) and headline nonvacuity
+   on a zero-row family where response-collision finding succeeds with probability `1`.
 -/
 
 set_option linter.privateModule false
@@ -127,41 +130,53 @@ example :
 
 private abbrev growingParams (κ : ℕ) : Params where
   n := κ + 1
-  q := 12 * (κ + 1) + 1
+  q := 4 * (κ + 4) ^ 3 + 1
   k := κ + 1
   ℓ := κ + 1
   η := 1
-  γ₁ := 8 * (κ + 1)
+  γ₁ := κ + 3
   γ₂ := 2
   τ := 1
   β := 1
 
-/-- A growing-parameter family with `n = k = ℓ = κ + 1`, `q = 12 (κ + 1) + 1`, `γ₂ = 2`, `d = 2`. -/
+/-- A growing-parameter family in the non-trivial MSIS regime with `n = k = ℓ = κ + 1`,
+`q = 4 (κ + 4) ^ 3 + 1`, `γ₁ = κ + 3`, `γ₂ = 2`, `β = 1`, `d = 2`. -/
 private def growingFamily : ResponseBindingFamily where
   params := growingParams
   d _ := 2
   valid κ :=
+    have hcube : κ + 4 ≤ (κ + 4) ^ 3 := Nat.le_self_pow (by decide) _
     { one_lt_q := by dsimp [growingParams]; omega
       γ₂_pos := by dsimp [growingParams]; omega
-      two_mul_γ₂_dvd := ⟨3 * (κ + 1), by dsimp [growingParams]; omega⟩
+      two_mul_γ₂_dvd := ⟨(κ + 4) ^ 3, rfl⟩
       τ_mul_η_le_β := by dsimp [growingParams]; omega
       two_mul_β_lt_q := by dsimp [growingParams]; omega }
-  four_mul_γ₂_lt_q κ := by dsimp [growingParams]; omega
+  four_mul_γ₂_lt_q κ := by
+    have hcube : κ + 4 ≤ (κ + 4) ^ 3 := Nat.le_self_pow (by decide) _
+    dsimp [growingParams]; omega
 
 private theorem growingFamily_isPolyTime : growingFamily.IsPolyTime where
   n := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
   k := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
   ℓ := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
   q := by
-    change ComputableInPolyTime (fun κ : ℕ => 12 * (κ + 1) + 1) encUnary encNat
-    have hκ : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+    change ComputableInPolyTime (fun κ : ℕ => 4 * (κ + 4) ^ 3 + 1) encUnary encNat
+    have hκ : ComputableInPolyTime (fun κ : ℕ => κ + 4) encUnary encUnary :=
+      ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 4)
+    have hcube : ComputableInPolyTime (fun κ : ℕ => (κ + 4) ^ 3) encUnary encNat :=
+      ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.unary_pow 3).comp hκ)
     exact ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 12) hκ)
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 4) hcube)
       (ComputableInPolyTime.const 1)
   γ₂ := ComputableInPolyTime.const 2
   d := ComputableInPolyTime.const 2
+
+/-- Positive regime witness: `growingFamily` satisfies `ResponseBindingFamily.NontrivialMSIS`,
+with equation (8) radius `max (2 * κ + 4) 10 < 4 * (κ + 4) ^ 3 + 1 = q` at every `κ`. -/
+theorem growingFamily_nontrivialMSIS : growingFamily.NontrivialMSIS := fun κ => by
+  have hcube : κ + 4 ≤ (κ + 4) ^ 3 := Nat.le_self_pow (by decide) _
+  dsimp only [ResponseBindingFamily.msisParams, growingFamily, growingParams]
+  omega
 
 /-- Concrete input-reading word finder on `growingFamily` that echoes the encoded matrix word back
 through `ResponsePair.decode`. -/
@@ -169,7 +184,7 @@ private def growingWordFinder : growingFamily.Finder :=
   ResponseBindingFamily.Finder.ofWord growingFamily fun _ w => pure w
 
 /-- Concrete closed input-reading witness for `ResponseBindingFamily.Finder.IsPPT` across growing
-parameters (`n = k = ℓ = κ + 1`, `q = 12 (κ + 1) + 1`). -/
+parameters (`n = k = ℓ = κ + 1`, `q = 4 (κ + 4) ^ 3 + 1`). -/
 theorem growingWordFinder_isPPT : growingWordFinder.IsPPT :=
   ResponseBindingFamily.Finder.isPPT_ofWord growingFamily_isPolyTime
     (ComputableInPolyTime.snd encUnary encBits).isPPTOn
@@ -331,5 +346,121 @@ theorem not_hermiteModuleSIS_zeroRowFamily : ¬HermiteModuleSIS zeroRowFamily.ms
     exact not_negligible_const one_ne_zero
       ((negligible_responseCollisionGame_of_hermiteModuleSIS zeroRowFamily_isPolyTime hMSIS
         hfind).congr hwin)
+
+/-- `zeroRowFamily` fails `ResponseBindingFamily.NontrivialMSIS` because `k = 0`. -/
+theorem not_nontrivialMSIS_zeroRowFamily : ¬zeroRowFamily.NontrivialMSIS :=
+  fun h => absurd (h 0).1 (by decide)
+
+/-- Negative regime witness: for any polynomial-time `ResponseBindingFamily` with `0 < k`, `0 < n`,
+and `q ≤ msisParams.β` at every `κ`, the uniform strict-PPT solver returning `(q, 0, ..., 0)` wins
+`hermiteExperiment` with probability `1`, refuting `HermiteModuleSIS F.msisParams`. -/
+theorem not_hermiteModuleSIS_of_q_le_β {F : ResponseBindingFamily} (hF : F.IsPolyTime)
+    (hk : ∀ κ, 0 < (F.params κ).k) (hn : ∀ κ, 0 < (F.params κ).n)
+    (hqβ : ∀ κ, F.msisParams.q κ ≤ F.msisParams.β κ) :
+    ¬HermiteModuleSIS F.msisParams := fun hMSIS => by
+  let v (κ : ℕ) : Fin (F.msisParams.d κ + F.msisParams.k κ) → Fin (F.msisParams.n κ) → ℤ :=
+    unflattenPolyVec fun c => if c.val = 0 then (F.msisParams.q κ : ℤ) else 0
+  let S : F.msisParams.HermiteSolver := fun κ _ => pure (v κ)
+  have hpos (κ : ℕ) : 0 < (F.msisParams.d κ + F.msisParams.k κ) * F.msisParams.n κ :=
+    Nat.mul_pos (by have := hk κ; dsimp only [ResponseBindingFamily.msisParams]; omega) (hn κ)
+  have hwin (κ : ℕ) : ModuleSIS.hermiteAdvantage (F.msisParams.β κ) (S κ) = 1 := by
+    have hsol (A : Matrix (Fin (F.msisParams.d κ)) (Fin (F.msisParams.k κ))
+        (Fin (F.msisParams.n κ) → ZMod (F.msisParams.q κ))) :
+        ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix A) (F.msisParams.β κ) (v κ) := by
+      refine ⟨fun h0 => ?_, (ModuleSIS.forall_abs_flattenPolyVec_le_iff _).mp fun c => ?_, ?_⟩
+      · have hq := (F.valid κ).one_lt_q
+        have h00 := congrFun ((flattenPolyVec_eq_zero_iff _).mpr h0) ⟨0, hpos κ⟩
+        simp only [v, flattenPolyVec_unflattenPolyVec, ↓reduceIte, Pi.zero_apply,
+          ResponseBindingFamily.msisParams] at h00
+        omega
+      · simp only [v, flattenPolyVec_unflattenPolyVec]
+        split_ifs
+        · rw [abs_of_nonneg (Int.natCast_nonneg _)]
+          exact_mod_cast hqβ κ
+        · simp only [abs_zero, Nat.cast_nonneg]
+      · have hzero : (fun j s => ((v κ j s : ℤ) : ZMod (F.msisParams.q κ))) = 0 := by
+          funext j s
+          dsimp only [v, unflattenPolyVec]
+          split_ifs <;> simp only [Int.cast_natCast, ZMod.natCast_self, Int.cast_zero,
+            Pi.zero_apply]
+        rw [hzero, moduleSISMap_zero]
+    unfold ModuleSIS.hermiteAdvantage ModuleSIS.hermiteExperiment S
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  have hS : S.IsPPT := by
+    have hκ := ModuleSISParams.computableInPolyTime_secParam (M := F.msisParams)
+    have hlen := ComputableInPolyTime.unary_sub'
+      (ComputableInPolyTime.unary_mul'
+        (ComputableInPolyTime.unary_add' (hF.k.comp hκ) (hF.ℓ.comp hκ)) (hF.n.comp hκ))
+      (ComputableInPolyTime.const 1)
+    have hvec := (ComputableInPolyTime.cons encIntBin).comp
+      ((ComputableInPolyTime.intBin_natCast.comp (hF.q.comp hκ)).prod
+        (ComputableInPolyTime.replicate hlen (ComputableInPolyTime.const (0 : ℤ))))
+    refine hvec.encoding_comp.isPPTOn.congr fun x => ?_
+    dsimp only [S]
+    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.pure_bind,
+      Function.comp_apply, ModuleSIS.encodeVec, SIS.encodeVec]
+    refine congrArg PMF.pure (congrArg (encList encIntBin) ?_)
+    have hpx := hpos x.secParam
+    refine List.ext_getElem ?_ fun c _ _ => ?_
+    · simp only [List.length_cons, List.length_replicate, List.length_ofFn,
+        ResponseBindingFamily.msisParams] at hpx ⊢
+      omega
+    · cases c <;> simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.getElem_replicate,
+        List.getElem_ofFn, v, flattenPolyVec_unflattenPolyVec, ↓reduceIte, Nat.add_eq_zero_iff,
+        Nat.one_ne_zero, and_false, ResponseBindingFamily.msisParams]
+  exact not_negligible_const one_ne_zero ((hMSIS S hS).congr hwin)
+
+private abbrev overBoundParams (κ : ℕ) : Params where
+  n := κ + 1
+  q := 12 * (κ + 1) + 1
+  k := κ + 1
+  ℓ := κ + 1
+  η := 1
+  γ₁ := 8 * (κ + 1)
+  γ₂ := 2
+  τ := 1
+  β := 1
+
+/-- Growing family with `msisParams.β κ = 16 * κ + 14 > 12 * κ + 13 = q`, witnessing that
+`ResponseBindingFamily` alone does not enforce `msisParams.β < q`. -/
+private def overBoundFamily : ResponseBindingFamily where
+  params := overBoundParams
+  d _ := 2
+  valid κ :=
+    { one_lt_q := by dsimp [overBoundParams]; omega
+      γ₂_pos := by dsimp [overBoundParams]; omega
+      two_mul_γ₂_dvd := ⟨3 * (κ + 1), by dsimp [overBoundParams]; omega⟩
+      τ_mul_η_le_β := by dsimp [overBoundParams]; omega
+      two_mul_β_lt_q := by dsimp [overBoundParams]; omega }
+  four_mul_γ₂_lt_q κ := by dsimp [overBoundParams]; omega
+
+private theorem overBoundFamily_isPolyTime : overBoundFamily.IsPolyTime where
+  n := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
+  k := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
+  ℓ := ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
+  q := by
+    change ComputableInPolyTime (fun κ : ℕ => 12 * (κ + 1) + 1) encUnary encNat
+    have hκ : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encNat :=
+      ComputableInPolyTime.unary_to_binary.comp
+        (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+    exact ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 12) hκ)
+      (ComputableInPolyTime.const 1)
+  γ₂ := ComputableInPolyTime.const 2
+  d := ComputableInPolyTime.const 2
+
+/-- `overBoundFamily` violates `ResponseBindingFamily.NontrivialMSIS`. -/
+theorem not_nontrivialMSIS_overBoundFamily : ¬overBoundFamily.NontrivialMSIS := fun h => by
+  have hlt := (h 0).2.2
+  dsimp only [ResponseBindingFamily.msisParams, overBoundFamily, overBoundParams] at hlt
+  omega
+
+/-- Concrete over-bound negative witness: `HermiteModuleSIS overBoundFamily.msisParams` is false. -/
+theorem not_hermiteModuleSIS_overBoundFamily : ¬HermiteModuleSIS overBoundFamily.msisParams :=
+  not_hermiteModuleSIS_of_q_le_β overBoundFamily_isPolyTime
+    (fun κ => Nat.succ_pos κ) (fun κ => Nat.succ_pos κ) fun κ => by
+      dsimp only [ResponseBindingFamily.msisParams, overBoundFamily, overBoundParams]
+      omega
 
 end CslibFrontierTests.Crypto.MLDSAResponseBinding
