@@ -1439,7 +1439,7 @@ private example
       (Filter.Eventually.of_forall fun _ => Bool.false_ne_true)
       (fun D _ => D) (fun _ => True) ⟨consistencyCheck S, trivial, fun _ => rfl⟩⟩
 
--- Boundary witness: under uniform coins, the coin-ignoring XOR scheme (`enc _ m r = xor m r`,
+-- Boundary witness: under uniform coins, the XOR scheme (`enc _ m r = xor m r`,
 -- `dec _ ct = ct`) has `r = true` in the coin support and fails `CorrectWithError S 0`.
 private example :
     let S : SenderDeniableScheme Unit Unit Bool Bool Bool :=
