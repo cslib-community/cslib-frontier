@@ -10,12 +10,81 @@ import random
 import subprocess
 import sys
 
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, x25519
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV, ChaCha20Poly1305
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.poly1305 import Poly1305
+
+_POLYVAL_MOD = (1 << 128) | (1 << 127) | (1 << 126) | (1 << 121) | 1
+
+
+def _aes_ecb_block(key: bytes, block: bytes) -> bytes:
+    enc = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    return enc.update(block) + enc.finalize()
+
+
+def _polyval_mul(a: int, b: int) -> int:
+    """RFC 8452 Section 3 POLYVAL multiplication: a * b * x^(-128) mod (x^128+x^127+x^126+x^121+1)."""
+    prod = 0
+    for i in range(128):
+        if (a >> i) & 1:
+            prod ^= b << i
+    for _ in range(128):
+        if prod & 1:
+            prod ^= _POLYVAL_MOD
+        prod >>= 1
+    return prod
+
+
+def _polyval(h: bytes, data: bytes) -> bytes:
+    """RFC 8452 Section 3 POLYVAL over a sequence of 16-byte blocks."""
+    if len(h) != 16 or len(data) % 16 != 0:
+        raise ValueError("POLYVAL requires a 16-byte key and 16-byte-aligned input")
+    h_int = int.from_bytes(h, "little")
+    acc = 0
+    for off in range(0, len(data), 16):
+        blk = int.from_bytes(data[off : off + 16], "little")
+        acc = _polyval_mul(acc ^ blk, h_int)
+    return acc.to_bytes(16, "little")
+
+
+def aes_gcm_siv_encrypt(key: bytes, nonce: bytes, pt: bytes, aad: bytes) -> bytes:
+    """RFC 8452 AEAD_AES_{128,256}_GCM_SIV using AES-ECB (works on cryptography 41.0.7 / OpenSSL 3.0)."""
+    if len(key) not in (16, 32):
+        raise ValueError(f"unsupported AES-GCM-SIV key length: {len(key)}")
+    if len(nonce) != 12:
+        raise ValueError(f"unsupported AES-GCM-SIV nonce length: {len(nonce)}")
+    n_enc_halves = 2 if len(key) == 16 else 4
+    halves = [
+        _aes_ecb_block(key, ctr.to_bytes(4, "little") + nonce)[:8]
+        for ctr in range(2 + n_enc_halves)
+    ]
+    auth_key = halves[0] + halves[1]
+    enc_key = b"".join(halves[2:])
+
+    aad_pad = aad + bytes((-len(aad)) % 16)
+    pt_pad = pt + bytes((-len(pt)) % 16)
+    len_blk = (len(aad) * 8).to_bytes(8, "little") + (len(pt) * 8).to_bytes(8, "little")
+
+    s = bytearray(_polyval(auth_key, aad_pad + pt_pad + len_blk))
+    for i in range(12):
+        s[i] ^= nonce[i]
+    s[15] &= 0x7F
+    tag = _aes_ecb_block(enc_key, bytes(s))
+
+    ctr_init = int.from_bytes(tag[:4], "little")
+    tail12 = bytearray(tag[4:16])
+    tail12[11] |= 0x80
+    tail12_bytes = bytes(tail12)
+    ct = bytearray()
+    for blk_idx, off in enumerate(range(0, len(pt), 16)):
+        ctr_blk = ((ctr_init + blk_idx) & 0xFFFFFFFF).to_bytes(4, "little") + tail12_bytes
+        ks = _aes_ecb_block(enc_key, ctr_blk)
+        chunk = pt[off : off + 16]
+        ct.extend(a ^ b for a, b in zip(chunk, ks))
+    return bytes(ct) + tag
 
 rng = random.Random(20261223)
 
@@ -320,18 +389,18 @@ for i in range(40):
     cc20p1305_vecs.append({"id": f"r_{i}", "key": k.hex(), "nonce": n.hex(), "aad": aad.hex(), "pt": pt.hex(), "ct": out[:-16].hex(), "tag": out[-16:].hex()})
 vectors["chacha20_poly1305"] = cc20p1305_vecs
 
-# 16. AES-128-GCM-SIV and AES-256-GCM-SIV
+# 16. AES-128-GCM-SIV and AES-256-GCM-SIV (RFC 8452 via AES-ECB)
 for bits, name in [(128, "aes128_gcm_siv"), (256, "aes256_gcm_siv")]:
     vecs = []
     for idx, (al, ml) in enumerate([
         (0, 0), (0, 1), (1, 0), (15, 15), (16, 16), (17, 17), (31, 31), (32, 32), (33, 33), (48, 64), (65, 65),
     ]):
         k, n, aad, pt = rbytes(bits // 8), rbytes(12), rbytes(al), rbytes(ml)
-        out = AESGCMSIV(k).encrypt(n, pt, aad)
+        out = aes_gcm_siv_encrypt(k, n, pt, aad)
         vecs.append({"id": f"b_{idx}", "key": k.hex(), "nonce": n.hex(), "aad": aad.hex(), "pt": pt.hex(), "ct": out[:-16].hex(), "tag": out[-16:].hex()})
     for i in range(30):
         k, n, aad, pt = rbytes(bits // 8), rbytes(12), rbytes(rng.randint(0, 80)), rbytes(rng.randint(0, 160))
-        out = AESGCMSIV(k).encrypt(n, pt, aad)
+        out = aes_gcm_siv_encrypt(k, n, pt, aad)
         vecs.append({"id": f"r_{i}", "key": k.hex(), "nonce": n.hex(), "aad": aad.hex(), "pt": pt.hex(), "ct": out[:-16].hex(), "tag": out[-16:].hex()})
     vectors[name] = vecs
 
@@ -340,7 +409,7 @@ ed_vecs = []
 for idx, ml in enumerate([0, 1, 32, 63, 64, 65, 127, 128, 129, 256] + [rng.randint(0, 200) for _ in range(20)]):
     sk_bytes = rbytes(32)
     sk = ed25519.Ed25519PrivateKey.from_private_bytes(sk_bytes)
-    pk_bytes = sk.public_key().public_bytes_raw()
+    pk_bytes = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     msg = rbytes(ml)
     sig = sk.sign(msg)
     ed_vecs.append({"id": f"ed_{idx}", "sk": sk_bytes.hex(), "pk": pk_bytes.hex(), "msg": msg.hex(), "sig": sig.hex()})
@@ -352,8 +421,8 @@ for idx in range(50):
     a_bytes, b_bytes = rbytes(32), rbytes(32)
     a = x25519.X25519PrivateKey.from_private_bytes(a_bytes)
     b = x25519.X25519PrivateKey.from_private_bytes(b_bytes)
-    a_pub = a.public_key().public_bytes_raw()
-    b_pub = b.public_key().public_bytes_raw()
+    a_pub = a.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    b_pub = b.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     ss = a.exchange(b.public_key())
     assert ss == b.exchange(a.public_key())
     # Also test setting bit 255 on peer public key (must be masked by RFC 7748)

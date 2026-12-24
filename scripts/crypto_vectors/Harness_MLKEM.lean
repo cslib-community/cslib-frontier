@@ -33,6 +33,40 @@ def jArr (j : Json) (k : String) : Array Json :=
 def jStrArr (j : Json) (k : String) : List String :=
   (jArr j k).toList.filterMap fun x => x.getStr?.toOption
 
+def arrFB {n : Nat} (a : Array Byte) (ha : a.size = n) : FixedBytes n :=
+  fun i => a[i.val]'(ha ▸ i.isLt)
+
+private theorem arrFB_eq_ofListExact {n : Nat} (bs : List Byte) (hlen : bs.length = n) :
+    arrFB bs.toArray (by simp [hlen]) = FixedBytes.ofListExact bs hlen := by
+  funext i
+  have h := congrArg (fun l => l[i.val]?) (FixedBytes.toList_ofListExact bs hlen)
+  have hi : i.val < bs.length := hlen.symm ▸ i.isLt
+  rw [FixedBytes.toList, List.getElem?_ofFn, dite_eq_left i.isLt, List.getElem?_eq_getElem hi] at h
+  simpa [arrFB] using (Option.some.inj h).symm
+
+/-- Array-backed FIPS 203 Section 7.2 encapsulation-key check (kernel-proved equal to
+`checkEncapsKeyBytes`). -/
+def fastCheckEncapsKeyBytes {P : Params} (h : P.IsStandard) (bytes : List Byte) : Bool :=
+  if hlen : bytes.length = ekByteLength P h then
+    let B := arrFB bytes.toArray (by simp [hlen])
+    decide (∀ (i : Fin P.k) (j : Fin 256), rawCoefficient width12 (ekPolySlice h B i) j < 3329)
+  else false
+
+theorem fastCheckEncapsKeyBytes_eq {P : Params} (h : P.IsStandard) (bytes : List Byte) :
+    fastCheckEncapsKeyBytes h bytes = checkEncapsKeyBytes h bytes := by
+  unfold fastCheckEncapsKeyBytes checkEncapsKeyBytes decodeEncapsKeyBytes
+  split_ifs with hlen
+  · rw [arrFB_eq_ofListExact bytes hlen]
+    unfold byteDecodeEncapsKeyFixed
+    by_cases hv : IsValidEncapsKeyFixed h (FixedBytes.ofListExact bytes hlen)
+    · have hr := (isValidEncapsKeyFixed_iff_raw_lt h _).mp hv
+      simp [hv, hr]
+    · have hr : ¬ ∀ (i : Fin P.k) (j : Fin 256),
+          rawCoefficient width12 (ekPolySlice h (FixedBytes.ofListExact bytes hlen) i) j < 3329 :=
+        fun h' => hv ((isValidEncapsKeyFixed_iff_raw_lt h _).mpr h')
+      simp [hv, hr]
+  · rfl
+
 def runSuite (vdir fn prim : String) (P : Params) (hStd : P.IsStandard) : IO Json := do
   let t0 ← IO.monoMsNow
   let raw ← IO.FS.readFile s!"{vdir}/{fn}"
@@ -50,7 +84,7 @@ def runSuite (vdir fn prim : String) (P : Params) (hStd : P.IsStandard) : IO Jso
       let flags := jStrArr tv "flags"
       let ekBs := parseHex (jStr tv "ek")
       let cBs := parseHex (jStr tv "c")
-      let ekOk := checkEncapsKeyBytes hStd ekBs
+      let ekOk := fastCheckEncapsKeyBytes hStd ekBs
       runCnt := runCnt + 1
       if res == "valid" then
         let cOk := (decodeCiphertextBytes hStd cBs).isSome

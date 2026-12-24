@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -64,12 +66,13 @@ class CryptoVectorPinTests(unittest.TestCase):
             root = Path(td)
             repo = root / "wp"
             repo.mkdir()
-            env = {
+            env = os.environ.copy()
+            env.update({
                 "GIT_AUTHOR_NAME": "Test",
                 "GIT_AUTHOR_EMAIL": "t@example.invalid",
                 "GIT_COMMITTER_NAME": "Test",
                 "GIT_COMMITTER_EMAIL": "t@example.invalid",
-            }
+            })
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True, env=env)
             lic = b"Apache License 2.0\n"
             vec = b'{"testGroups": []}\n'
@@ -252,12 +255,13 @@ class CryptoVectorPinTests(unittest.TestCase):
             root = Path(td)
             repo = root / "repo"
             repo.mkdir()
-            env = {
+            env = os.environ.copy()
+            env.update({
                 "GIT_AUTHOR_NAME": "Test",
                 "GIT_AUTHOR_EMAIL": "t@example.invalid",
                 "GIT_COMMITTER_NAME": "Test",
                 "GIT_COMMITTER_EMAIL": "t@example.invalid",
-            }
+            })
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True, env=env)
             (repo / "LICENSE").write_text("root license\n", encoding="utf-8")
             (repo / "nested").mkdir()
@@ -320,11 +324,88 @@ class CryptoVectorPinTests(unittest.TestCase):
             self.assertIn("bad_row_1", md)
             self.assertEqual(fav.main(["summarize", "--results-dir", str(root), "--strict"]), 1)
 
+    def test_acvp_rfc_rejects_disallowed_file_suffixes(self):
+        with tempfile.TemporaryDirectory(prefix="crypto-vectors-suffix-") as td:
+            root = Path(td)
+            pin_file = root / "pin.json"
+            bad_pin = {
+                "repositories": {
+                    "C2SP/CCTV": {
+                        "url": "https://github.com/C2SP/CCTV.git",
+                        "commit_sha": "b88c4b206254ac543df240097e0f1fcc6a664821",
+                        "files": {
+                            "ed25519/ed25519vectors.json": "0" * 64,
+                            "ed25519/run.py": "1" * 64,
+                        },
+                    },
+                },
+                "rfc_documents": {},
+            }
+            pin_file.write_text(json.dumps(bad_pin), encoding="utf-8")
+            with mock.patch.dict(fav.GROUP_REPOS, {"all": frozenset({"C2SP/CCTV"})}):
+                with mock.patch.object(fav, "_clone_pinned_data_only") as clone_mock:
+                    with self.assertRaisesRegex(ValueError, "disallowed non-data pinned file"):
+                        fav.fetch_and_verify_acvp_rfc(
+                            pin_file, root / "acvp", root / "rfc", group="all", verify_only=False
+                        )
+                    clone_mock.assert_not_called()
+
     def test_gen_diff_fuzz_pbkdf2_dklen0_boundary(self):
         src = (CV_DIR / "gen_diff_fuzz.py").read_text(encoding="utf-8")
+        self.assertNotIn("AESGCMSIV", src)
         self.assertIn("valid = c > 0 and dl > 0", src)
         self.assertIn('"valid": valid', src)
         if importlib.util.find_spec("cryptography") is not None:
+            # Verify the self-contained RFC 8452 AES-GCM-SIV implementation against Appendix C.1 & C.2.
+            tree = ast.parse(src, filename=str(CV_DIR / "gen_diff_fuzz.py"))
+            helper_nodes = [
+                node for node in tree.body
+                if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef))
+                or (
+                    isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(t, ast.Name) and t.id == "_POLYVAL_MOD"
+                        for t in node.targets
+                    )
+                )
+            ]
+            ns: dict[str, object] = {}
+            exec(compile(ast.Module(body=helper_nodes, type_ignores=[]), "<gen_diff_fuzz>", "exec"), ns)
+            siv_encrypt = ns["aes_gcm_siv_encrypt"]
+            # RFC 8452 Appendix C.1 (AEAD_AES_128_GCM_SIV)
+            c1_k = bytes.fromhex("01" + "00" * 15)
+            c1_n = bytes.fromhex("03" + "00" * 11)
+            self.assertEqual(
+                siv_encrypt(c1_k, c1_n, b"", b"").hex(),
+                "dc20e2d83f25705bb49e439eca56de25",
+            )
+            self.assertEqual(
+                siv_encrypt(c1_k, c1_n, bytes.fromhex("0100000000000000"), b"").hex(),
+                "b5d839330ac7b786578782fff6013b815b287c22493a364c",
+            )
+            self.assertEqual(
+                siv_encrypt(
+                    c1_k, c1_n, bytes.fromhex("02" + "00" * 15 + "03" + "00" * 15), b"\x01"
+                ).hex(),
+                "620048ef3c1e73e57e02bb8562c416a319e73e4caac8e96a1ecb2933145a1d71e6af6a7f87287da059a71684ed3498e1",
+            )
+            # RFC 8452 Appendix C.2 (AEAD_AES_256_GCM_SIV)
+            c2_k = bytes.fromhex("01" + "00" * 31)
+            c2_n = bytes.fromhex("03" + "00" * 11)
+            self.assertEqual(
+                siv_encrypt(c2_k, c2_n, b"", b"").hex(),
+                "07f5f4169bbf55a8400cd47ea6fd400f",
+            )
+            self.assertEqual(
+                siv_encrypt(c2_k, c2_n, bytes.fromhex("0100000000000000"), b"").hex(),
+                "c2ef328e5c71c83b843122130f7364b761e0b97427e3df28",
+            )
+            self.assertEqual(
+                siv_encrypt(
+                    c2_k, c2_n, bytes.fromhex("02" + "00" * 15 + "03" + "00" * 15), b"\x01"
+                ).hex(),
+                "07dad364bfc2b9da89116d7bef6daaaf6f255510aa654f920ac81b94e8bad365aea1bad12702e1965604374aab96dbbc",
+            )
             with tempfile.TemporaryDirectory(prefix="crypto-vectors-df-") as td:
                 out_json = Path(td) / "diff_fuzz.json"
                 subprocess.run([sys.executable, "-B", str(CV_DIR / "gen_diff_fuzz.py"), str(out_json)], check=True)
@@ -355,6 +436,8 @@ class CryptoVectorPinTests(unittest.TestCase):
         self.assertNotIn("scripts/cache/ensure.sh", wf)
         self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", wf)
         self.assertIn("scripts/cache/get-missing.sh", wf)
+        self.assertIn("id: packages-cache", wf)
+        self.assertIn("steps.packages-cache.outputs.cache-hit == 'true'", wf)
         # Blocker 2: explicit if ! guard for python3-cryptography install.
         self.assertIn('if ! python3 -B -c "import cryptography" 2>/dev/null; then', wf)
         # Blocker 4: choice input + fail-fast validation on unrecognized suite.
@@ -390,11 +473,61 @@ class CryptoVectorPinTests(unittest.TestCase):
             self.assertNotIn("| _ => .ok", src, f"fail-open row parser in {fname}")
         sym_src = (CV_DIR / "SymmetricRunner.lean").read_text(encoding="utf-8")
         self.assertIn("decide (ValidScryptParams n r p dk)", sym_src)
+        wp_src = (CV_DIR / "Harness_Wycheproof.lean").read_text(encoding="utf-8")
+        self.assertIn("if vCof && vCfl && vStrict then", wp_src)
+        self.assertIn("if !vCof && !vCfl && !vStrict then", wp_src)
+        self.assertIn("let nomOk := hasZeroFlag == nomOut.isNone", wp_src)
+        self.assertIn("if out == sharedBs && nomOk then", wp_src)
         for lean_path in sorted(CV_DIR.glob("*.lean")):
             for lineno, line in enumerate(lean_path.read_text(encoding="utf-8").splitlines(), 1):
                 self.assertLessEqual(
                     len(line), 100, f"{lean_path.name}:{lineno} exceeds 100 cols ({len(line)})"
                 )
+
+    def test_extract_cobblestone_decompresses_ct_and_uses_wycheproof_fields(self):
+        import zlib
+        import extract_cobblestone as ec  # noqa: E402
+
+        with tempfile.TemporaryDirectory(prefix="crypto-vectors-cob-") as td:
+            root = Path(td)
+            salt = bytes(range(24))
+            ct_z = zlib.compress(salt + b"\xaa" * 55)
+            src = root / "cob.json"
+            dst = root / "cob.extracted.json"
+            src.write_text(
+                json.dumps({
+                    "testGroups": [{
+                        "aead": "AEAD_AES_128_GCM",
+                        "tests": [
+                            {
+                                "tcId": 1,
+                                "result": "valid",
+                                "key": "00" * 16,
+                                "ctx": "",
+                                "ct": ct_z.hex(),
+                                "aeadKey": "11" * 16,
+                                "baseNonce": "22" * 12,
+                            },
+                            {
+                                "tcId": 2,
+                                "result": "invalid",
+                                "flags": ["HeaderFailure"],
+                                "key": "00" * 16,
+                                "ctx": "",
+                                "ct": ct_z.hex(),
+                            },
+                        ],
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            self.assertEqual(ec.extract_file(src, dst), 2)
+            rows = json.loads(dst.read_text(encoding="utf-8"))
+            self.assertEqual(rows[0]["salt"], salt.hex())
+            self.assertEqual(rows[0]["aeadKey"], "11" * 16)
+            self.assertEqual(rows[0]["baseNonce"], "22" * 12)
+            self.assertEqual(rows[1]["aeadKey"], "")
+            self.assertEqual(rows[1]["baseNonce"], "")
 
 
 if __name__ == "__main__":

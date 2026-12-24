@@ -95,6 +95,13 @@ GROUP_RFCS: dict[str, frozenset[str]] = {
 }
 
 
+ALLOWED_DATA_SUFFIXES: tuple[str, ...] = (".json", ".txt", ".txt.gz", ".md")
+
+
+def _is_allowed_data_rel(rel: str) -> bool:
+    return rel.endswith(ALLOWED_DATA_SUFFIXES) or Path(rel).name == "LICENSE"
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -293,11 +300,11 @@ def fetch_and_verify_acvp_rfc(
             dest_name = ACVP_RFC_REPO_DEST[repo_key]
             dest = rfc_root / dest_name
             files_map = meta["files"]
-            # Keep sparse checkout restricted strictly to vector data files (never scripts/code).
-            data_rels = sorted(
-                rel for rel in files_map
-                if rel.endswith((".json", ".txt", ".txt.gz", ".md", "LICENSE"))
-            )
+            # Fail closed on any pinned entry that is not an allowed vector data file.
+            data_rels = sorted(files_map)
+            for rel in data_rels:
+                if not _is_allowed_data_rel(rel):
+                    raise ValueError(f"disallowed non-data pinned file {repo_key}:{rel}")
             if not verify_only:
                 _clone_pinned_data_only(url, commit, dest, sparse_paths=data_rels)
             head = subprocess.check_output(["git", "-C", str(dest), "rev-parse", "HEAD"], text=True).strip()

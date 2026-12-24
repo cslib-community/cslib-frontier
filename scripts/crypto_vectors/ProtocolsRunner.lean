@@ -1871,7 +1871,9 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       match Protocols.PrivacyPass.createTokenRequest h1 nonceB chalDig tokKeyId rP with
       | none => false
       | some bReq =>
-        match Protocols.PrivacyPass.issueToken fastP256Gen hashes skP bReq 77 with
+        let badTidOk :=
+          (Protocols.PrivacyPass.issueToken fastP256Gen hashes skP (tid + 1) bReq 77).isNone
+        match Protocols.PrivacyPass.issueToken fastP256Gen hashes skP tid bReq 77 with
         | none => false
         | some vResp =>
           match Protocols.PrivacyPass.finalizeToken
@@ -1879,6 +1881,7 @@ def evalRow (cols : List String) : Except FailureRecord String :=
           | none => false
           | some tokP =>
             let badTok := { tokP with authenticator := flipByteAt 0 tokP.authenticator }
+            badTidOk &&
             Protocols.PrivacyPass.verifyToken h1 h2 skP tokP &&
             Protocols.PrivacyPass.redeemToken h1 h2 skP chalDig tokKeyId tokP &&
             !Protocols.PrivacyPass.verifyToken h1 h2 skP badTok

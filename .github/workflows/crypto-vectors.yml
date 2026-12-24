@@ -93,6 +93,7 @@ jobs:
         run: scripts/ci/prepare-runner.sh
 
       - name: Restore .lake/packages from the Actions cache
+        id: packages-cache
         if: >-
           steps.filter.outputs.run == 'true' &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -117,9 +118,12 @@ jobs:
         if: steps.filter.outputs.run == 'true'
 
       - name: Restore Mathlib cache with retries
+        id: mathlib-cache
         if: >-
           steps.filter.outputs.run == 'true' &&
-          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          !(steps.packages-cache.outcome == 'success' &&
+            steps.packages-cache.outputs.cache-hit == 'true')
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
 

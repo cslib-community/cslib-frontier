@@ -488,6 +488,402 @@ def runHkdf (vdir fn prim decl : String)
   pure { rep with elapsedMs := t1 - t0 }
 
 /-! ### 6. PBKDF2-HMAC-SHA256 (`pbkdf2_hmacsha256_test.json`) -/
+
+private theorem length_xorBothPads (xs : List Byte) :
+    (HMAC.Internal.xorBothPads xs).1.length = xs.length ∧
+    (HMAC.Internal.xorBothPads xs).2.length = xs.length := by
+  induction xs with
+  | nil => simp [HMAC.Internal.xorBothPads]
+  | cons _ _ ih => simp [HMAC.Internal.xorBothPads, ih.1, ih.2]
+
+private theorem length_hmacSHA256Pads (pw : List Byte) :
+    (HMAC.Internal.xorBothPads
+      (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw)).1.length = 64 ∧
+    (HMAC.Internal.xorBothPads
+      (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw)).2.length = 64 := by
+  have hk : (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw).length = 64 := by
+    unfold HMAC.Internal.keyBlockList
+    split_ifs with hlt
+    · simp [SHA2.length_sha256Bytes]
+    · simp only [List.length_append, List.length_replicate]
+      omega
+  simpa [hk] using length_xorBothPads (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw)
+
+private theorem takeWords32Rev_append {n : Nat} {xs ys : List Byte} {acc : List Nat}
+    (hx : xs.length = 4 * n) :
+    SHA2.Internal.takeWords32Rev n (xs ++ ys) acc =
+      ((SHA2.Internal.takeWords32Rev n xs acc).1, ys) := by
+  induction n generalizing xs acc with
+  | zero =>
+    have : xs = [] := List.eq_nil_of_length_eq_zero hx
+    subst this
+    rfl
+  | succ n ih =>
+    match xs with
+    | b0 :: b1 :: b2 :: b3 :: rest =>
+      simp only [List.cons_append, SHA2.Internal.takeWords32Rev]
+      have hrest : rest.length = 4 * n := by
+        simp only [List.length_cons] at hx
+        omega
+      exact ih hrest
+    | [] | [_] | [_, _] | [_, _, _] =>
+      simp only [List.length_cons, List.length_nil] at hx
+      omega
+
+private theorem testBit_0xff (i : Nat) : (0xff : Nat).testBit i = decide (i < 8) := by
+  by_cases h : i < 8
+  · interval_cases i <;> decide
+  · simp only [h, decide_false]
+    exact Nat.testBit_lt_two_pow
+      (lt_of_lt_of_le (by decide : 0xff < 2 ^ 8) (Nat.pow_le_pow_right (by decide) (by omega)))
+
+private theorem byte_testBit_of_ge (b : Byte) {k : Nat} (hk : 8 ≤ k) :
+    b.val.testBit k = false :=
+  Nat.testBit_lt_two_pow (lt_of_lt_of_le b.isLt (Nat.pow_le_pow_right (by decide) hk))
+
+private theorem takeWords32Rev_word32ToBytes {n : Nat} {w : Nat} (hw : w < 2 ^ 32)
+    (rest : List Byte) (acc : List Nat) :
+    SHA2.Internal.takeWords32Rev (n + 1) (SHA2.Internal.word32ToBytes w ++ rest) acc =
+      SHA2.Internal.takeWords32Rev n rest (w :: acc) := by
+  have hrec :
+      (((SHA2.Internal.toByte (w >>> 24)).val <<< 24) |||
+       ((SHA2.Internal.toByte (w >>> 16)).val <<< 16) |||
+       ((SHA2.Internal.toByte (w >>> 8)).val <<< 8) |||
+       (SHA2.Internal.toByte w).val) = w := by
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [SHA2.Internal.toByte, Nat.testBit_or, Nat.testBit_shiftLeft,
+      Nat.testBit_and, Nat.testBit_shiftRight, testBit_0xff]
+    by_cases h1 : i < 8
+    · simp [h1, show ¬(8 ≤ i) by omega, show ¬(16 ≤ i) by omega, show ¬(24 ≤ i) by omega]
+    · by_cases h2 : i < 16
+      · simp [h1, show 8 ≤ i by omega, show i - 8 < 8 by omega,
+          show ¬(16 ≤ i) by omega, show ¬(24 ≤ i) by omega, show 8 + (i - 8) = i by omega]
+      · by_cases h3 : i < 24
+        · simp [h1, show 8 ≤ i by omega, show 16 ≤ i by omega,
+            show ¬(i - 8 < 8) by omega, show i - 16 < 8 by omega,
+            show ¬(24 ≤ i) by omega, show 16 + (i - 16) = i by omega]
+        · by_cases h4 : i < 32
+          · simp [h1, show 8 ≤ i by omega, show 16 ≤ i by omega,
+              show 24 ≤ i by omega, show ¬(i - 8 < 8) by omega, show ¬(i - 16 < 8) by omega,
+              show i - 24 < 8 by omega, show 24 + (i - 24) = i by omega]
+          · have hw' : w.testBit i = false := Nat.testBit_lt_two_pow
+              (lt_of_lt_of_le hw (Nat.pow_le_pow_right (by decide) (by omega)))
+            simp [hw', h1, show ¬(i - 8 < 8) by omega, show ¬(i - 16 < 8) by omega,
+              show ¬(i - 24 < 8) by omega]
+  simp only [SHA2.Internal.word32ToBytes, List.cons_append, List.nil_append,
+    SHA2.Internal.takeWords32Rev, hrec]
+
+private theorem word32ToBytes_xor (a b : Nat) :
+    xorBytes (SHA2.Internal.word32ToBytes a) (SHA2.Internal.word32ToBytes b) =
+      SHA2.Internal.word32ToBytes (a ^^^ b) := by
+  have hb : ∀ x y : Nat,
+      xorByte (SHA2.Internal.toByte x) (SHA2.Internal.toByte y) =
+        SHA2.Internal.toByte (x ^^^ y) := by
+    intro x y
+    apply Fin.ext
+    simp only [xorByte, SHA2.Internal.toByte]
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [Nat.testBit_xor, Nat.testBit_and]
+    cases (0xff : Nat).testBit i <;> simp
+  simp only [SHA2.Internal.word32ToBytes, xorBytes, List.zipWith_cons_cons, List.zipWith_nil_left,
+    Nat.shiftRight_xor_distrib, hb]
+
+private theorem pack4_roundtrip (b0 b1 b2 b3 : Byte) :
+    let w := (b0.val <<< 24) ||| (b1.val <<< 16) ||| (b2.val <<< 8) ||| b3.val
+    w < 2 ^ 32 ∧ SHA2.Internal.word32ToBytes w = [b0, b1, b2, b3] := by
+  have hb0 := b0.isLt
+  have hb1 := b1.isLt
+  have hb2 := b2.isLt
+  have hb3 := b3.isLt
+  have hw : ((b0.val <<< 24) ||| (b1.val <<< 16) ||| (b2.val <<< 8) ||| b3.val) < 2 ^ 32 := by
+    refine Nat.or_lt_two_pow (Nat.or_lt_two_pow (Nat.or_lt_two_pow ?_ ?_) ?_) (by omega)
+    · rw [Nat.shiftLeft_eq]
+      omega
+    · rw [Nat.shiftLeft_eq]
+      omega
+    · rw [Nat.shiftLeft_eq]
+      omega
+  refine ⟨hw, ?_⟩
+  simp only [SHA2.Internal.word32ToBytes, List.cons.injEq, and_true]
+  refine ⟨Fin.ext ?_, Fin.ext ?_, Fin.ext ?_, Fin.ext ?_⟩
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [SHA2.Internal.toByte, Nat.testBit_and, Nat.testBit_shiftRight,
+      Nat.testBit_or, Nat.testBit_shiftLeft, testBit_0xff]
+    by_cases hi : i < 8
+    · simp [hi, show 24 + i - 24 = i by omega,
+        byte_testBit_of_ge b1 (k := 24 + i - 16) (by omega),
+        byte_testBit_of_ge b2 (k := 24 + i - 8) (by omega),
+        byte_testBit_of_ge b3 (k := 24 + i) (by omega)]
+    · simp [hi, byte_testBit_of_ge b0 (k := i) (by omega)]
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [SHA2.Internal.toByte, Nat.testBit_and, Nat.testBit_shiftRight,
+      Nat.testBit_or, Nat.testBit_shiftLeft, testBit_0xff]
+    by_cases hi : i < 8
+    · simp [hi, show ¬(24 ≤ 16 + i) by omega, show 16 + i - 16 = i by omega,
+        byte_testBit_of_ge b2 (k := 16 + i - 8) (by omega),
+        byte_testBit_of_ge b3 (k := 16 + i) (by omega)]
+    · simp [hi, byte_testBit_of_ge b1 (k := i) (by omega)]
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [SHA2.Internal.toByte, Nat.testBit_and, Nat.testBit_shiftRight,
+      Nat.testBit_or, Nat.testBit_shiftLeft, testBit_0xff]
+    by_cases hi : i < 8
+    · simp [hi, show ¬(24 ≤ 8 + i) by omega, show ¬(16 ≤ 8 + i) by omega,
+        show 8 + i - 8 = i by omega, byte_testBit_of_ge b3 (k := 8 + i) (by omega)]
+    · simp [hi, byte_testBit_of_ge b2 (k := i) (by omega)]
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [SHA2.Internal.toByte, Nat.testBit_and, Nat.testBit_or,
+      Nat.testBit_shiftLeft, testBit_0xff]
+    by_cases hi : i < 8
+    · simp [hi, show ¬(24 ≤ i) by omega, show ¬(16 ≤ i) by omega, show ¬(8 ≤ i) by omega]
+    · simp [hi, byte_testBit_of_ge b3 (k := i) (by omega)]
+
+private theorem bytes32_roundtrip {bs : List Byte} (hlen : bs.length = 32) :
+    let ws := (SHA2.Internal.takeWords32Rev 8 bs []).1.reverse
+    ws.length = 8 ∧ (∀ w ∈ ws, w < 2 ^ 32) ∧ ws.flatMap SHA2.Internal.word32ToBytes = bs := by
+  have aux : ∀ (n : Nat) (xs : List Byte) (acc : List Nat),
+      xs.length = 4 * n → (∀ w ∈ acc, w < 2 ^ 32) →
+      let ws := (SHA2.Internal.takeWords32Rev n xs acc).1.reverse
+      ws.length = acc.length + n ∧ (∀ w ∈ ws, w < 2 ^ 32) ∧
+        ws.flatMap SHA2.Internal.word32ToBytes =
+          acc.reverse.flatMap SHA2.Internal.word32ToBytes ++ xs := by
+    intro n
+    induction n with
+    | zero =>
+      intro xs acc hx hacc
+      have : xs = [] := List.eq_nil_of_length_eq_zero hx
+      subst this
+      simpa [SHA2.Internal.takeWords32Rev] using hacc
+    | succ n ih =>
+      intro xs acc hx hacc
+      match xs with
+      | b0 :: b1 :: b2 :: b3 :: rest =>
+        simp only [SHA2.Internal.takeWords32Rev]
+        have ⟨hw, hwb⟩ := pack4_roundtrip b0 b1 b2 b3
+        set w := (b0.val <<< 24) ||| (b1.val <<< 16) ||| (b2.val <<< 8) ||| b3.val
+        have hrest : rest.length = 4 * n := by
+          simp only [List.length_cons] at hx
+          omega
+        have hmemAcc : ∀ w' ∈ w :: acc, w' < 2 ^ 32 := by
+          intro w' hmem
+          rcases List.mem_cons.mp hmem with rfl | h'
+          · exact hw
+          · exact hacc w' h'
+        have ⟨hl, hlt, hfm⟩ := ih rest (w :: acc) hrest hmemAcc
+        have hlen' : (SHA2.Internal.takeWords32Rev n rest (w :: acc)).1.reverse.length =
+            acc.length + (n + 1) := by
+          simp only [hl, List.length_cons]
+          omega
+        refine ⟨hlen', hlt, ?_⟩
+        simpa [List.reverse_cons, List.flatMap_append, List.flatMap_cons, hwb,
+          List.append_assoc] using hfm
+      | [] | [_] | [_, _] | [_, _, _] =>
+        simp only [List.length_cons, List.length_nil] at hx
+        omega
+  simpa using aux 8 bs [] hlen (by simp)
+
+private theorem sha256CompressNat_props (st w16rev : List Nat) (hst : st.length = 8)
+    (hlt : ∀ w ∈ st, w < 2 ^ 32) :
+    (SHA2.Internal.sha256CompressNat st w16rev).length = 8 ∧
+    (∀ w ∈ SHA2.Internal.sha256CompressNat st w16rev, w < 2 ^ 32) := by
+  have hm : ∀ x : Nat, (x &&& 0xffffffff) < 2 ^ 32 := fun x => by
+    have := Nat.and_le_right (n := x) (m := 0xffffffff)
+    omega
+  unfold SHA2.Internal.sha256CompressNat
+  split
+  · dsimp only
+    split
+    · refine ⟨rfl, ?_⟩
+      intro w hw
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+      rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact hm _
+    · exact ⟨hst, hlt⟩
+  · exact ⟨hst, hlt⟩
+
+private theorem sha256Bytes_pad_words {pad : List Byte} (hpad : pad.length = 64)
+    {m0 m1 m2 m3 m4 m5 m6 m7 : Nat}
+    (hm0 : m0 < 2 ^ 32) (hm1 : m1 < 2 ^ 32) (hm2 : m2 < 2 ^ 32) (hm3 : m3 < 2 ^ 32)
+    (hm4 : m4 < 2 ^ 32) (hm5 : m5 < 2 ^ 32) (hm6 : m6 < 2 ^ 32) (hm7 : m7 < 2 ^ 32) :
+    SHA2.sha256Bytes (pad ++ [m0, m1, m2, m3, m4, m5, m6, m7].flatMap SHA2.Internal.word32ToBytes) =
+      (SHA2.Internal.sha256CompressNat
+        (SHA2.Internal.sha256CompressNat SHA2.Internal.sha256InitNat
+          (SHA2.Internal.takeWords32Rev 16 pad []).1)
+        [0x300, 0, 0, 0, 0, 0, 0, 0x80000000, m7, m6, m5, m4, m3, m2, m1, m0]).flatMap
+        SHA2.Internal.word32ToBytes := by
+  have hwl : ∀ w : Nat, (SHA2.Internal.word32ToBytes w).length = 4 := fun _ => rfl
+  have hpadEq : SHA2.sha256Pad (pad ++ [m0, m1, m2, m3, m4, m5, m6, m7].flatMap
+      SHA2.Internal.word32ToBytes) =
+    pad ++ ([m0, m1, m2, m3, m4, m5, m6, m7].flatMap SHA2.Internal.word32ToBytes ++
+      ([0x80] ++ List.replicate 23 0 ++ SHA2.Internal.natBytesBE 8 768)) := by
+    simp [SHA2.sha256Pad, hpad, hwl, List.append_assoc]
+  have hlenDiv : (SHA2.sha256Pad (pad ++ [m0, m1, m2, m3, m4, m5, m6, m7].flatMap
+      SHA2.Internal.word32ToBytes)).length / 64 = 2 := by
+    rw [hpadEq]
+    simp [hpad, hwl, SHA2.Internal.natBytesBE, SHA2.Internal.natBytesBEAux]
+  have htail :
+      SHA2.Internal.takeWords32Rev 8 ([0x80] ++ (List.replicate 23 0 ++
+        SHA2.Internal.natBytesBE 8 768)) [m7, m6, m5, m4, m3, m2, m1, m0] =
+      ([0x300, 0, 0, 0, 0, 0, 0, 0x80000000, m7, m6, m5, m4, m3, m2, m1, m0], []) := rfl
+  unfold SHA2.sha256Bytes
+  dsimp only
+  rw [hlenDiv, hpadEq, SHA2.Internal.sha256BlocksLoop, takeWords32Rev_append hpad]
+  dsimp only
+  rw [SHA2.Internal.sha256BlocksLoop]
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
+  rw [takeWords32Rev_word32ToBytes hm0, takeWords32Rev_word32ToBytes hm1,
+    takeWords32Rev_word32ToBytes hm2, takeWords32Rev_word32ToBytes hm3,
+    takeWords32Rev_word32ToBytes hm4, takeWords32Rev_word32ToBytes hm5,
+    takeWords32Rev_word32ToBytes hm6, takeWords32Rev_word32ToBytes hm7, htail]
+  rfl
+
+/-- Precomputed inner and outer SHA-256 chaining states for an HMAC-SHA256 key. -/
+def hmacKeyStates (pw : List Byte) : List Nat × List Nat :=
+  let pads := HMAC.Internal.xorBothPads (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw)
+  let inSt := SHA2.Internal.sha256CompressNat SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.1 []).1
+  let outSt := SHA2.Internal.sha256CompressNat SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.2 []).1
+  (inSt, outSt)
+
+/-- One HMAC-SHA256 evaluation on an 8-word digest using precomputed inner/outer states. -/
+def fastHmacWords (innerSt outerSt : List Nat) : List Nat → List Nat
+  | [m0, m1, m2, m3, m4, m5, m6, m7] =>
+    let wIn := [0x300, 0, 0, 0, 0, 0, 0, 0x80000000, m7, m6, m5, m4, m3, m2, m1, m0]
+    match SHA2.Internal.sha256CompressNat innerSt wIn with
+    | [h0, h1, h2, h3, h4, h5, h6, h7] =>
+      let wOut := [0x300, 0, 0, 0, 0, 0, 0, 0x80000000, h7, h6, h5, h4, h3, h2, h1, h0]
+      SHA2.Internal.sha256CompressNat outerSt wOut
+    | st => st
+  | u => u
+
+private theorem fastHmacWords_eq (pw : List Byte) {u : List Nat}
+    (hu : u.length = 8) (hlt : ∀ w ∈ u, w < 2 ^ 32) :
+    let st := hmacKeyStates pw
+    let res := fastHmacWords st.1 st.2 u
+    res.length = 8 ∧ (∀ w ∈ res, w < 2 ^ 32) ∧
+      res.flatMap SHA2.Internal.word32ToBytes =
+        HMAC.hmacSHA256Bytes pw (u.flatMap SHA2.Internal.word32ToBytes) := by
+  dsimp only [hmacKeyStates]
+  have ⟨hip, hop⟩ := length_hmacSHA256Pads pw
+  have hinit : SHA2.Internal.sha256InitNat.length = 8 ∧
+      (∀ w ∈ SHA2.Internal.sha256InitNat, w < 2 ^ 32) := by decide
+  set pads := HMAC.Internal.xorBothPads (HMAC.Internal.keyBlockList SHA2.sha256Bytes 64 pw)
+  set inSt := SHA2.Internal.sha256CompressNat SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.1 []).1
+  set outSt := SHA2.Internal.sha256CompressNat SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.2 []).1
+  have hin := sha256CompressNat_props SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.1 []).1 hinit.1 hinit.2
+  have hout := sha256CompressNat_props SHA2.Internal.sha256InitNat
+    (SHA2.Internal.takeWords32Rev 16 pads.2 []).1 hinit.1 hinit.2
+  match u with
+  | [m0, m1, m2, m3, m4, m5, m6, m7] =>
+    dsimp only [fastHmacWords]
+    have h1 := sha256Bytes_pad_words hip (hlt m0 (by simp)) (hlt m1 (by simp))
+      (hlt m2 (by simp)) (hlt m3 (by simp)) (hlt m4 (by simp)) (hlt m5 (by simp))
+      (hlt m6 (by simp)) (hlt m7 (by simp))
+    set wIn := [0x300, 0, 0, 0, 0, 0, 0, 0x80000000, m7, m6, m5, m4, m3, m2, m1, m0]
+    have hmid := sha256CompressNat_props inSt wIn hin.1 hin.2
+    generalize hmc : SHA2.Internal.sha256CompressNat inSt wIn = mid at h1 hmid ⊢
+    match mid with
+    | [h0, h1w, h2, h3, h4, h5, h6, h7] =>
+      have h2eq := sha256Bytes_pad_words hop (hmid.2 h0 (by simp)) (hmid.2 h1w (by simp))
+        (hmid.2 h2 (by simp)) (hmid.2 h3 (by simp)) (hmid.2 h4 (by simp)) (hmid.2 h5 (by simp))
+        (hmid.2 h6 (by simp)) (hmid.2 h7 (by simp))
+      have hres := sha256CompressNat_props outSt
+        [0x300, 0, 0, 0, 0, 0, 0, 0x80000000, h7, h6, h5, h4, h3, h2, h1w, h0] hout.1 hout.2
+      refine ⟨hres.1, hres.2, ?_⟩
+      simp only [HMAC.hmacSHA256Bytes, HMAC.Internal.hmacOuterInput]
+      rw [h1]
+      exact h2eq.symm
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+    | [_, _, _, _, _, _, _] | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ =>
+      simp at hmid
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+  | [_, _, _, _, _, _, _] | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ =>
+    simp at hu
+
+def fastPbkdf2IterWords (inSt outSt : List Nat) : Nat → List Nat → List Nat → List Nat
+  | 0, _, acc => acc
+  | k + 1, u, acc =>
+    let uNext := fastHmacWords inSt outSt u
+    fastPbkdf2IterWords inSt outSt k uNext (List.zipWith (· ^^^ ·) acc uNext)
+
+private theorem flatMap_zipWith_xor {a b : List Nat} (hab : a.length = b.length) :
+    (List.zipWith (· ^^^ ·) a b).flatMap SHA2.Internal.word32ToBytes =
+      xorBytes (a.flatMap SHA2.Internal.word32ToBytes) (b.flatMap SHA2.Internal.word32ToBytes) := by
+  induction a generalizing b with
+  | nil =>
+    cases b with
+    | nil => rfl
+    | cons _ _ => simp at hab
+  | cons x xs ih =>
+    cases b with
+    | nil => simp at hab
+    | cons y ys =>
+      simp only [List.zipWith_cons_cons, List.flatMap_cons]
+      rw [← word32ToBytes_xor, ih (by simpa using hab)]
+      simp only [SHA2.Internal.word32ToBytes, xorBytes, List.cons_append, List.nil_append,
+        List.zipWith_cons_cons, List.zipWith_nil_left]
+
+private theorem fastPbkdf2IterWords_eq (pw : List Byte) :
+    ∀ (k : Nat) (u acc : List Nat),
+      u.length = 8 → (∀ w ∈ u, w < 2 ^ 32) → acc.length = 8 →
+      let st := hmacKeyStates pw
+      (fastPbkdf2IterWords st.1 st.2 k u acc).flatMap SHA2.Internal.word32ToBytes =
+        Protocols.Scrypt.pbkdf2BlockIter HMAC.hmacSHA256Bytes pw k
+          (u.flatMap SHA2.Internal.word32ToBytes) (acc.flatMap SHA2.Internal.word32ToBytes)
+  | 0, _, _, _, _, _ => rfl
+  | k + 1, u, acc, hu, hult, hacc => by
+    dsimp only [fastPbkdf2IterWords, Protocols.Scrypt.pbkdf2BlockIter]
+    have ⟨hnl, hnlt, hneq⟩ := fastHmacWords_eq pw hu hult
+    rw [← hneq, ← flatMap_zipWith_xor (by omega)]
+    exact fastPbkdf2IterWords_eq pw k _ _ hnl hnlt (by simp [hacc, hnl])
+
+/-- Precomputed-state PBKDF2-HMAC-SHA256 (kernel-proved equal to
+`Protocols.Scrypt.pbkdf2HMACSHA256`). -/
+def fastPbkdf2HMACSHA256 (pw salt : List Byte) (c dkLen : Nat) : Option (List Byte) :=
+  if Protocols.Scrypt.ValidPbkdf2Params 32 c dkLen then
+    let st := hmacKeyStates pw
+    let numBlocks := (dkLen + 31) / 32
+    let stream := (List.range numBlocks).flatMap fun i =>
+      match c with
+      | 0 => []
+      | c' + 1 =>
+        let u1 := HMAC.hmacSHA256Bytes pw (salt ++ (natToFixedBytesBE 4 (i + 1)).toList)
+        let u1w := (SHA2.Internal.takeWords32Rev 8 u1 []).1.reverse
+        (fastPbkdf2IterWords st.1 st.2 c' u1w u1w).flatMap SHA2.Internal.word32ToBytes
+    some (stream.take dkLen)
+  else none
+
+theorem fastPbkdf2HMACSHA256_eq (pw salt : List Byte) (c dkLen : Nat) :
+    fastPbkdf2HMACSHA256 pw salt c dkLen = Protocols.Scrypt.pbkdf2HMACSHA256 pw salt c dkLen := by
+  unfold fastPbkdf2HMACSHA256 Protocols.Scrypt.pbkdf2HMACSHA256 Protocols.Scrypt.pbkdf2With
+    Protocols.Scrypt.pbkdf2WithRaw
+  split_ifs with hv
+  · dsimp only
+    congr 1
+    have hceil : (dkLen + 31) / 32 = dkLen ⌈/⌉ 32 := by
+      rw [Nat.ceilDiv_eq_add_pred_div]
+      rfl
+    rw [hceil]
+    congr 1
+    refine List.flatMap_congr fun i _ => ?_
+    cases c with
+    | zero => rfl
+    | succ c' =>
+      simp only [Protocols.Scrypt.pbkdf2Block]
+      have ⟨hl, hlt, hrt⟩ := bytes32_roundtrip
+        (HMAC.length_hmacSHA256Bytes pw (salt ++ (natToFixedBytesBE 4 (i + 1)).toList))
+      have heq := fastPbkdf2IterWords_eq pw c' _ _ hl hlt hl
+      simpa [hrt] using heq
+  · rfl
+
 def runPbkdf2Sha256 (vdir : String) : IO SuiteReport := do
   let t0 ← IO.monoMsNow
   let j ← readJsonFile s!"{vdir}/pbkdf2_hmacsha256_test.json"
@@ -506,7 +902,7 @@ def runPbkdf2Sha256 (vdir : String) : IO SuiteReport := do
       let c := jNat tv "iterationCount"
       let dkLen := jNat tv "dkLen"
       let dkBs := parseHex (jStr tv "dk")
-      let out := Protocols.Scrypt.pbkdf2HMACSHA256 pwBs saltBs c dkLen
+      let out := fastPbkdf2HMACSHA256 pwBs saltBs c dkLen
       rep := { rep with vectorsRun := rep.vectorsRun + 1 }
       if res == "valid" then
         if out == some dkBs then rep := { rep with validPass := rep.validPass + 1 }
@@ -564,29 +960,29 @@ def runEd25519 (vdir : String) : IO SuiteReport := do
       if res == "valid" then
         if !vCfl then cflValidFail := cflValidFail + 1
         if !vStrict then strictValidFail := strictValidFail + 1
-        if vCof then
+        if vCof && vCfl && vStrict then
           rep := { rep with validPass := rep.validPass + 1 }
         else
           rep := { rep with failures := rep.failures.push {
             suite := rep.suite, tcId, result := res, flags, comment,
             leanFile := "CslibFrontier/Crypto/Primitives/Curves/Ed25519.lean",
-            leanDecl := "Cslib.Crypto.Ed25519.verify",
+            leanDecl := "Cslib.Crypto.Ed25519.verify / EdDSABUFF.{verifyCofactorless,verifyStrict}",
             inputSummary := s!"pk={toHex pkBs} msgLen={msgBs.length} sigLen={sigBs.length}",
-            expected := "true",
+            expected := "cof=true cfl=true strict=true",
             actual := s!"cof={vCof} cfl={vCfl} strict={vStrict} nonCanonS={vNC}"
           } }
       else if res == "invalid" then
         if vCfl then cflInvAccept := cflInvAccept + 1
         if vStrict then strictInvAccept := strictInvAccept + 1
-        if !vCof then
+        if !vCof && !vCfl && !vStrict then
           rep := { rep with invalidPass := rep.invalidPass + 1 }
         else
           rep := { rep with failures := rep.failures.push {
             suite := rep.suite, tcId, result := res, flags, comment,
             leanFile := "CslibFrontier/Crypto/Primitives/Curves/Ed25519.lean",
-            leanDecl := "Cslib.Crypto.Ed25519.verify",
+            leanDecl := "Cslib.Crypto.Ed25519.verify / EdDSABUFF.{verifyCofactorless,verifyStrict}",
             inputSummary := s!"pk={toHex pkBs} msgLen={msgBs.length} sig={toHex sigBs}",
-            expected := "false",
+            expected := "cof=false cfl=false strict=false",
             actual := s!"cof={vCof} cfl={vCfl} strict={vStrict} nonCanonS={vNC}"
           } }
       else
@@ -632,8 +1028,9 @@ def runX25519 (vdir : String) : IO SuiteReport := do
       if hasZeroFlag && nomOut.isNone then zeroRejectedByNominal := zeroRejectedByNominal + 1
       if !hasZeroFlag && nomOut.isNone then
         nonZeroRejectedByNominal := nonZeroRejectedByNominal + 1
+      let nomOk := hasZeroFlag == nomOut.isNone
       rep := { rep with vectorsRun := rep.vectorsRun + 1 }
-      if out == sharedBs then
+      if out == sharedBs && nomOk then
         if res == "valid" then rep := { rep with validPass := rep.validPass + 1 }
         else if res == "acceptable" then
           rep := { rep with acceptablePass := rep.acceptablePass + 1 }
@@ -641,10 +1038,15 @@ def runX25519 (vdir : String) : IO SuiteReport := do
       else
         rep := { rep with failures := rep.failures.push {
           suite := rep.suite, tcId, result := res, flags, comment,
-          leanFile := "CslibFrontier/Crypto/Primitives/Curves/Curve25519.lean",
-          leanDecl := "Cslib.Crypto.Curve25519.x25519",
+          leanFile :=
+            if out != sharedBs then "CslibFrontier/Crypto/Primitives/Curves/Curve25519.lean"
+            else "CslibFrontier/Crypto/Protocols/KEM/HybridCombiner/Concrete/X25519Group.lean",
+          leanDecl :=
+            if out != sharedBs then "Cslib.Crypto.Curve25519.x25519"
+            else "x25519NominalGroup.elementToSharedSecret",
           inputSummary := s!"priv={toHex privBs} pub={toHex pubBs}",
-          expected := toHex sharedBs, actual := toHex out
+          expected := s!"shared={toHex sharedBs} nomIsNone={hasZeroFlag}",
+          actual := s!"shared={toHex out} nomIsNone={nomOut.isNone}"
         } }
   let t1 ← IO.monoMsNow
   pure { rep with

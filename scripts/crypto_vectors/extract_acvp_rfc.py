@@ -23,10 +23,18 @@ import struct
 from collections import Counter
 
 
-def load_acvp(acvp_dir: str, alg: str) -> dict:
-    path = os.path.join(acvp_dir, alg, "internalProjection.json")
+def load_text(path: str) -> str:
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def load_json(path: str):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_acvp(acvp_dir: str, alg: str) -> dict:
+    return load_json(os.path.join(acvp_dir, alg, "internalProjection.json"))
 
 
 def h2b_bitstr(hex_str: str, bit_len: int) -> str:
@@ -224,7 +232,7 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
             ])
 
     # Parse RFC 5869 Appendix A Test Cases 1-3 directly from rfc5869.txt
-    rfc5869_txt = open(os.path.join(rfc_dir, "rfcs", "rfc5869.txt"), encoding="utf-8").read()
+    rfc5869_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc5869.txt"))
     for tc_num in (1, 2, 3):
         m = re.search(
             rf"A\.{tc_num}\.\s+Test Case {tc_num}\s+Basic test case with SHA-256|"
@@ -263,7 +271,7 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
     rows.append(["sp800_56c_rfc5869_hkdf", "hkdf_sha512_reject", "HKDF_SHA512_L16321_overflow", "00", "0b0b", "", "16321"])
 
     # 5. pbkdf2 (RFC 7914 §11 + multi-iteration, multi-block, >64B key, dkLen=0/c=0 boundary vectors)
-    rfc7914_txt = open(os.path.join(rfc_dir, "rfcs", "rfc7914.txt"), encoding="utf-8").read()
+    rfc7914_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc7914.txt"))
     sec11 = rfc7914_txt[rfc7914_txt.rfind("11.  Test Vectors for PBKDF2") : rfc7914_txt.rfind("12.  Test Vectors for scrypt")]
     m_c1 = re.search(r'P="passwd",\s*S="salt",\s*c=1,\s*dkLen=64\)\s*=\s*([0-9a-f\s]+?)\n\s*\n', sec11)
     assert m_c1 is not None
@@ -328,7 +336,7 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
             ])
 
     # Add official RFC 9180 AES-256-GCM AEAD vector + tampered-tag rejection
-    hpke_all = json.load(open(os.path.join(rfc_dir, "hpke", "test-vectors.json"), encoding="utf-8"))
+    hpke_all = load_json(os.path.join(rfc_dir, "hpke", "test-vectors.json"))
     hpke_gcm256 = next(tv for tv in hpke_all if tv.get("aead_id") == 2 and tv.get("encryptions"))
     e0_256 = hpke_gcm256["encryptions"][0]
     ct_tag_256 = bytes.fromhex(e0_256["ct"])
@@ -532,7 +540,7 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
                 ])
 
     # 8. rfc7693_blake2b (official BLAKE2/BLAKE2 blake2b-kat.txt + variable outLen)
-    kat_txt = open(os.path.join(rfc_dir, "blake2", "testvectors", "blake2b-kat.txt"), encoding="utf-8").read()
+    kat_txt = load_text(os.path.join(rfc_dir, "blake2", "testvectors", "blake2b-kat.txt"))
     entries = []
     cur: dict[str, str] = {}
     for line in kat_txt.splitlines():
@@ -572,7 +580,7 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
             rows.append(["rfc7693_blake2b", "blake2b", lbl, str(olen), k_bytes.hex(), msg_bytes.hex(), digest])
 
     # 9. rfc9106_argon2 (official RFC 9106 §§5.1-5.3 Argon2d, Argon2i, Argon2id 32-KiB vectors + Valid boundaries)
-    rfc9106_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9106.txt"), encoding="utf-8").read()
+    rfc9106_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9106.txt"))
     for sec_hdr, vname in [
         ("5.1.  Argon2d Test Vectors", "argon2d"),
         ("5.2.  Argon2i Test Vectors", "argon2i"),
@@ -649,7 +657,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
     rows: list[list[str]] = []
 
     # 15. rfc9605_sframe (official sframe-wg/sframe test-vectors.json)
-    sf = json.load(open(os.path.join(rfc_dir, "sframe", "test-vectors", "test-vectors.json"), encoding="utf-8"))
+    sf = load_json(os.path.join(rfc_dir, "sframe", "test-vectors", "test-vectors.json"))
     # Include all boundary headers + periodic sample (100 official header vectors) + 6 non-canonical rejections
     for idx, hv in enumerate(sf["header"]):
         if idx < 50 or idx % 5 == 0:
@@ -709,7 +717,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         ])
 
     # 16. rfc9381_ecvrf (RFC 9381 Examples 16-18 + tamper rejections + C2SP CCTV ed25519vectors.json)
-    rfc9381_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9381.txt"), encoding="utf-8").read()
+    rfc9381_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9381.txt"))
     tai_sec = rfc9381_txt[rfc9381_txt.rfind("ECVRF-EDWARDS25519-SHA512-TAI") :]
     for ex_num in (16, 17, 18):
         pos = tai_sec.find(f"Example {ex_num}:")
@@ -734,7 +742,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         rows.append(["rfc9381_ecvrf", "ecvrf_tai", f"RFC9381_Ex{ex_num}", sk_h, pk_h, alpha_h, h_h, pi_h, beta_h])
 
     # C2SP CCTV ed25519vectors.json (select 64 vectors covering all flag combinations!)
-    ed_vecs = json.load(open(os.path.join(rfc_dir, "cctv", "ed25519", "ed25519vectors.json"), encoding="utf-8"))
+    ed_vecs = load_json(os.path.join(rfc_dir, "cctv", "ed25519", "ed25519vectors.json"))
     seen_flag_sets: dict[str, int] = Counter()
     for v in ed_vecs:
         fset = ",".join(sorted(v.get("flags") or []))
@@ -751,7 +759,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
             ])
 
     # 17. rfc9380_hash_to_curve (Appendices J.1.1 RO, J.1.2 NU, K.1 SHA-256, K.2 SHA-512)
-    rfc9380_raw = open(os.path.join(rfc_dir, "rfcs", "rfc9380.txt"), encoding="utf-8").read()
+    rfc9380_raw = load_text(os.path.join(rfc_dir, "rfcs", "rfc9380.txt"))
     rfc9380_txt = "\n".join(
         l for l in rfc9380_raw.splitlines()
         if not re.search(r"RFC 9380|\[Page \d+\]|Faz-Hernandez, et al\.|\x0c", l)
@@ -796,7 +804,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
                 rows.append(["rfc9380_hash_to_curve", op, f"RFC9380_{op}_sub{sidx}_tc{cidx}_L{L}", dst_hex, msg_hex, str(L), ub_hex])
 
     # 18. rfc9496_ristretto255 (Appendices A.1 [0]B..[15]B, A.2 29 invalid encodings, A.3 from_uniform_bytes)
-    rfc9496_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9496.txt"), encoding="utf-8").read()
+    rfc9496_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9496.txt"))
     a1_blk = rfc9496_txt[rfc9496_txt.rfind("A.1.  Multiples of the Generator") : rfc9496_txt.rfind("A.2.  Invalid Encodings")]
     for m in re.finditer(r"B\[\s*(\d+)\]:\s*([0-9a-f\s]{64,90})", a1_blk):
         k_idx = int(m.group(1))
@@ -836,7 +844,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         rows.append(["rfc9496_ristretto255", "sqrt_ratio_m1", f"RFC9496_A4_sqrt_{idx}", uh, vh, "1" if ws == "TRUE" else "0", rh])
 
     # 19. rfc9591_frost (Appendices E.1 Ed25519, E.3 ristretto255, E.4 P-256)
-    rfc9591_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9591.txt"), encoding="utf-8").read()
+    rfc9591_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9591.txt"))
     for sec_hdr, next_hdr, suite_tag in [
         ("E.1.  FROST(Ed25519, SHA-512)", "E.2.  FROST(Ed448, SHAKE256)", "ed25519"),
         ("E.3.  FROST(ristretto255, SHA-512)", "E.4.  FROST(P-256, SHA-256)", "ristretto255"),
@@ -881,7 +889,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         ])
 
     # 20. rfc9807_opaque (Appendices C.1.2 ristretto255-SHA512 & C.1.6 P256-SHA256)
-    rfc9807_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9807.txt"), encoding="utf-8").read()
+    rfc9807_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9807.txt"))
     for sec_hdr, next_hdr, suite_tag in [
         ("C.1.2.1.  Configuration", "C.1.3.1.  Configuration", "ristretto255_sha512"),
         ("C.1.6.1.  Configuration", "C.2.1.1.  Configuration", "p256_sha256"),
@@ -928,7 +936,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         ])
 
     # 21. rfc9420_mls (mlswg/mls-implementations tree-math.json & key-schedule.json)
-    tm_d = json.load(open(os.path.join(rfc_dir, "mls", "test-vectors", "tree-math.json"), encoding="utf-8"))
+    tm_d = load_json(os.path.join(rfc_dir, "mls", "test-vectors", "tree-math.json"))
     for idx, tv in enumerate(tm_d):
         n_leaves = int(tv["n_leaves"])
         # Power-of-two trees map 1-1 onto height-h full binary TreeKEM NodePos
@@ -945,7 +953,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
                 ",".join("none" if x is None else str(x) for x in tv["sibling"]),
             ])
 
-    ks_d = json.load(open(os.path.join(rfc_dir, "mls", "test-vectors", "key-schedule.json"), encoding="utf-8"))
+    ks_d = load_json(os.path.join(rfc_dir, "mls", "test-vectors", "key-schedule.json"))
     for item in ks_d:
         cs = int(item["cipher_suite"])
         # Suites 1, 2, 3 use SHA-256; Suites 4, 5, 6 use SHA-512 (Suite 7 uses SHA-384, out of SHA2.lean scope)
@@ -976,7 +984,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
             prev_init = ep["init_secret"].lower()
 
     # 22. rfc9180_hpke (cfrg/draft-irtf-cfrg-hpke test-vectors.json: full suite cover across P-256/X25519 x SHA-256/512 x AES-128/256-GCM/ChaCha20Poly1305/ExportOnly & modes 0..3)
-    hpke_d = json.load(open(os.path.join(rfc_dir, "hpke", "test-vectors.json"), encoding="utf-8"))
+    hpke_d = load_json(os.path.join(rfc_dir, "hpke", "test-vectors.json"))
     seen_hpke_suite = set()
     seen_hpke_mode = set()
     for idx, tv in enumerate(hpke_d):
@@ -1055,7 +1063,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
     ])
 
     # 24. rfc9497_oprf (Appendices A.1 ristretto255-SHA512 & A.3 P256-SHA256 across OPRF, VOPRF, POPRF)
-    rfc9497_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9497.txt"), encoding="utf-8").read()
+    rfc9497_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9497.txt"))
     rfc9497_clean = "\n".join(
         l for l in rfc9497_txt.splitlines()
         if not re.search(r"RFC 9497|\[Page \d+\]|Davidson, et al\.", l)
@@ -1105,7 +1113,7 @@ def extract_protocols(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
                 ])
 
     # 25. rfc9578_privacy_pass (Appendix A.1 VOPRF(P-384, SHA-384) Test Vectors 1-5)
-    rfc9578_txt = open(os.path.join(rfc_dir, "rfcs", "rfc9578.txt"), encoding="utf-8").read()
+    rfc9578_txt = load_text(os.path.join(rfc_dir, "rfcs", "rfc9578.txt"))
     a1_9578 = rfc9578_txt[rfc9578_txt.rfind("A.1.  Issuance Protocol 1") : rfc9578_txt.rfind("A.2.  Issuance Protocol 2")]
     a1_9578_clean = "\n".join(
         l for l in a1_9578.splitlines()
