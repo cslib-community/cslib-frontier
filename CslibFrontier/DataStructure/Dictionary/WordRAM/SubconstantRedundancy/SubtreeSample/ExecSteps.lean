@@ -25,13 +25,10 @@ environment records produced by `SubtreeSample.LoopCanonical` with
 `base + totalSpaceWords h w ≤ frontier`), with exact per-level cost bounds stated in terms of
 `idCompressorCostBound`, `routerRoundCostBound`, and `checkNodeSeedCost`:
 
-1. **Primitive-ID projections and loop input (`§1`)**: `primXL`, `primXR` (with positive-level
-   upper bounds `primXL_lt`, `primXR_lt`) and the flat `24`-word `SubtreeSampleInput` record
-   carrying `RadixScratchBases` right after `SubtreeLoopCfg` to match `NodeSeedStepArgs`.
-2. **Coordinate congruence and seed-extraction framing (`§2`)**: level-wise specializations of
-   `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors` and `levelCoordEquiv_congr_ancestors`
-   (plus strict-`< j` quotient congruence `quotAt_congr_node`), and active-region bitstream frame
-   lemmas for `extractAllSeeds` under `U ≤ 2 ^ w` alone.
+1. **Primitive-ID projections (`§1`)**: `primXL` and `primXR`, with positive-level upper bounds
+   `primXL_lt` and `primXR_lt`.
+2. **Seed-extraction framing (`§2`)**: active-region bitstream frame lemmas for `extractAllSeeds`
+   under `U ≤ 2 ^ w` alone.
 3. **Canonical per-node step specs (`§3–§5`)**: discharges all canonical workspace, seed-slice,
    scratch, and word-width obligations for node-seed rejection sampling (`Code .standard`,
    `canonical_sampleNodeSeed_step`), inner-slice routing (`canonical_routeNodeSlice_step`), and
@@ -42,9 +39,6 @@ environment records produced by `SubtreeSample.LoopCanonical` with
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.primXL`, `primXR`:
   natural-number left and right coordinate projections of `TreeSchedule.PrimId j`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.SubtreeSampleInput`,
-  `encSubtreeSampleInput`: flat `24`-word register input bundle and `WordEncoding` for the
-  top-down subtree seed-sampling loop.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.canonicalItemBuf`,
   `canonicalRadixSortEnv`, `subtreeStepModSet`: canonical `ItemBufEnv`, key-only `RadixSortEnv`,
   and in-block word modification set (trinomial scratch plus unified bitstream).
@@ -61,8 +55,6 @@ environment records produced by `SubtreeSample.LoopCanonical` with
 ## Main results
 
 * `primXL_lt`, `primXR_lt`: positive-level (`1 ≤ j`) range bounds for `primXL` and `primXR`.
-* `primCoordAt_congr_lt`, `idAt_congr_node`, `primCoordAt_succ_congr_node`, `quotAt_congr_node`:
-  level-wise coordinate-congruence lemmas for `TreeSchedule.SeedAssignment`.
 * `extractAllSeeds_congr_nonseed`, `extractAllSeeds_step_node`: active-region preservation and
   single-node update lemmas for `extractAllSeeds` across `0 ≤ j ≤ depth` under `U ≤ 2 ^ w`.
 * `canonical_sampleNodeSeed_step`: existence of a width-free (`¬ReadsWidth`) `Code .standard`
@@ -102,7 +94,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
 open scoped ENNReal
 
-/-! ## Section 1: Primitive-ID Projections and `SubtreeSampleInput` -/
+/-! ## Section 1: Primitive-ID Projections -/
 
 /-- Left coordinate value of `P.PrimId j` (`< 2 ^ P.branchBits 0` at `j = 0`,
 `< 2 ^ P.idBits j` at `j ≥ 1`). -/
@@ -130,102 +122,7 @@ theorem primXR_lt {P : TreeSchedule} {j : ℕ} (h1 : 1 ≤ j) (p : P.PrimId j) :
   | zero => exact (Nat.not_succ_le_zero 0 h1).elim
   | succ _ => exact p.2.isLt
 
-/-- Flat `24`-word register input bundle for the compiled top-down subtree seed-sampling loop,
-sharing its leading `(cfg, rsBases)` prefix with `NodeSeedStepArgs`. -/
-structure SubtreeSampleInput where
-  /-- Subtree loop configuration (`17` words). -/
-  cfg : SubtreeLoopCfg
-  /-- External word-aligned radix-sort scratch bases (`3` words). -/
-  rsBases : RadixScratchBases
-  /-- Subtree root level `ℓ₀`. -/
-  lvl0 : ℕ
-  /-- Subtree root node index `u₀` at level `ℓ₀`. -/
-  rootNode : ℕ
-  /-- Total number of active items in the subtree buffer. -/
-  len : ℕ
-  /-- Seed-region selector (`0` for primary seeds, nonzero for alternate seeds). -/
-  useAlt : ℕ
-  deriving DecidableEq
-
-/-- Faithful `24`-word register encoding of `SubtreeSampleInput`. -/
-word_enc_structure encSubtreeSampleInput : SubtreeSampleInput where
-  cfg : encSubtreeLoopCfg, rsBases : encRadixScratchBases, lvl0 : wordWords,
-  rootNode : wordWords, len : wordWords, useAlt : wordWords
-
-instance : WordEncoding SubtreeSampleInput := ⟨24, encSubtreeSampleInput⟩
-
-/-! ## Section 2: Coordinate Congruence and Seed-Extraction Framing -/
-
-/-- `primCoordAt j` depends only on seeds at levels strictly below `j`. -/
-theorem primCoordAt_congr_lt {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment} {j : ℕ}
-    (hj : j ≤ P.depth)
-    (heq : ∀ (i : ℕ) (hi : i < j) (v : Fin (P.numNodes i)),
-      s₁.seed i (hi.le.trans hj) v = s₂.seed i (hi.le.trans hj) v)
-    (x : Fin P.paddedUniv) :
-    s₁.primCoordAt j hj x = s₂.primCoordAt j hj x :=
-  (s₁.primCoordAt_congr_ancestors hj (s₁.nodeAt j hj x) (fun i hi => heq i hi _) x).2 rfl
-
-/-- `idAt j` depends only on seeds at levels strictly below `j` and the seed at `x`'s own
-level-`j` node. -/
-theorem idAt_congr_node {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment} {j : ℕ}
-    (h1 : 1 ≤ j) (hj : j ≤ P.depth)
-    (heq_lt : ∀ (i : ℕ) (hi : i < j) (v : Fin (P.numNodes i)),
-      s₁.seed i (hi.le.trans hj) v = s₂.seed i (hi.le.trans hj) v)
-    (x : Fin P.paddedUniv)
-    (heq_self : s₁.seed j hj (s₁.nodeAt j hj x) = s₂.seed j hj (s₁.nodeAt j hj x)) :
-    s₁.idAt j h1 hj x = s₂.idAt j h1 hj x :=
-  congrArg TreeSchedule.LevelCoord.id <|
-    s₁.levelCoordEquiv_congr_ancestors h1 hj (s₁.nodeAt j hj x)
-      (fun i hi => by
-        rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-        · exact heq_lt i hlt _
-        · rwa [P.ancestorAt_refl]) x rfl
-
-/-- `primCoordAt (j + 1)` depends only on seeds at levels strictly below `j` and the seed at
-`x`'s own level-`j` node. -/
-theorem primCoordAt_succ_congr_node {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment} {j : ℕ}
-    (hj : j < P.depth)
-    (heq_lt : ∀ (i : ℕ) (hi : i < j) (v : Fin (P.numNodes i)),
-      s₁.seed i (hi.le.trans hj.le) v = s₂.seed i (hi.le.trans hj.le) v)
-    (x : Fin P.paddedUniv)
-    (heq_self : s₁.seed j hj.le (s₁.nodeAt j hj.le x) = s₂.seed j hj.le (s₁.nodeAt j hj.le x)) :
-    s₁.primCoordAt (j + 1) hj x = s₂.primCoordAt (j + 1) hj x :=
-  (s₁.primCoordAt_congr_ancestors hj (s₁.nodeAt (j + 1) hj x)
-    (fun i hi => by
-      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
-      · exact heq_lt i hlt _
-      · rwa [s₁.ancestorAt_nodeAt hi.le hj x]) x).2 rfl
-
-/-- `quotAt j` depends only on seeds at levels strictly below `j` (not on level-`j` seeds, since
-the level-`j` ID compressor transforms only the left coordinate of `primCoordAt j`). -/
-theorem quotAt_congr_node {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment} {j : ℕ}
-    (h1 : 1 ≤ j) (hj : j ≤ P.depth)
-    (heq_lt : ∀ (i : ℕ) (hi : i < j) (v : Fin (P.numNodes i)),
-      s₁.seed i (hi.le.trans hj) v = s₂.seed i (hi.le.trans hj) v)
-    (x : Fin P.paddedUniv) :
-    s₁.quotAt j h1 hj x = s₂.quotAt j h1 hj x := by
-  cases j with
-  | zero => exact (Nat.not_succ_le_zero 0 h1).elim
-  | succ k =>
-    have h1' := quotAt_succ_val_eq P s₁ hj x
-    have h2' := quotAt_succ_val_eq P s₂ hj x
-    have hp := primCoordAt_congr_lt hj heq_lt x
-    rcases hpc : s₁.primCoordAt (k + 1) hj x with ⟨_, _, _⟩
-    rw [hpc] at h1'
-    rw [← hp, hpc] at h2'
-    dsimp only at h1' h2'
-    apply Fin.ext
-    rw [h1', h2']
-    by_cases hk : 0 < k
-    · rw [dite_eq_left hk, dite_eq_left hk]
-      have hq : s₁.quotAt k hk (Nat.le_of_succ_le hj) x =
-          s₂.quotAt k hk (Nat.le_of_succ_le hj) x :=
-        congrArg TreeSchedule.LevelCoord.quot <|
-          s₁.levelCoordEquiv_congr_ancestors hk (Nat.le_of_succ_le hj)
-            (s₁.nodeAt k (Nat.le_of_succ_le hj) x)
-            (fun i hi => heq_lt i (Nat.lt_succ_of_le hi) _) x rfl
-      rw [hq]
-    · rw [dite_eq_right hk, dite_eq_right hk]
+/-! ## Section 2: Seed-Extraction Framing -/
 
 private theorem extractNodeSeed_canonical_congr
     {U V n R p_min q_min p_max q_max w streamBase ℓ nodeBitOff : ℕ}
@@ -1087,12 +984,11 @@ theorem canonical_compressLeaf_step
 /-! ## Section 6: Non-Vacuity Witness
 
 Unconditionally constructs a `ValidRegime` instance at `w = 2 * thresholdLogN 1 1 + 3` and
-witnesses: (a) `WordEncoding.width SubtreeSampleInput = 24`, (b) `RadixScratchValid` at
-`lenR = P.nLow 1` below a `w`-bit-bounded frontier `fr`, (c) `canonical_routeNodeSlice_step` and
-`canonical_compressLeaf_step` on `lenR = 1` slices in a `Memory.State` initialized via
-`initClmulTabGenProg` and `writeItemTupleGenProg` (using `extractAllSeeds_congr_nonseed`), and
-(d) existence of an `EmitNodeSeedSpec` emitter (without populating a full `P.nLow 1`-item buffer
-to invoke its sampling body). -/
+witnesses: (a) `RadixScratchValid` at `lenR = P.nLow 1` below a `w`-bit-bounded frontier `fr`,
+(b) `canonical_routeNodeSlice_step` and `canonical_compressLeaf_step` on `lenR = 1` slices in a
+`Memory.State` initialized via `initClmulTabGenProg` and `writeItemTupleGenProg` (using
+`extractAllSeeds_congr_nonseed`), and (c) existence of an `EmitNodeSeedSpec` emitter (without
+populating a full `P.nLow 1`-item buffer to invoke its sampling body). -/
 
 private theorem witness_regime :
     let L := thresholdLogN 1 1
@@ -1110,7 +1006,6 @@ private example :
     let w := 2 * L + 3
     let h := witness_regime
     let P := canonicalSchedule h
-    WordEncoding.width SubtreeSampleInput = 24 ∧
     (∃ (fr : ℕ) (rb : RadixScratchBases),
       Fits w fr ∧ RadixScratchValid h w 0 1 (P.nLow 1) fr rb) ∧
     ∃ (nTmp C : ℕ) (emit : ∀ {r : ℕ}, (frontier oneReg : Fin r) →
@@ -1151,7 +1046,7 @@ private example :
       Set.mem_Ico] at ha
     dsimp only [kw, cw] at ha ⊢
     omega
-  refine ⟨rfl, ⟨sp + kw + kw + cw, ⟨sp, sp + kw, sp + kw + kw⟩, ?_,
+  refine ⟨⟨sp + kw + kw + cw, ⟨sp, sp + kw, sp + kw + kw⟩, ?_,
       ⟨fun a ha => (hwork a ha).2, ?_,
         Set.disjoint_left.mpr fun a ha1 ha2 =>
           Nat.not_lt_of_ge (hwork a ha1).1 (ha2.2.trans_eq (Nat.zero_add sp))⟩⟩,
