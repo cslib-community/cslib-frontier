@@ -65,6 +65,8 @@ reductions (tracked in `#1213`).
 
 * `Cslib.Quantum.productGaussianInputState_eq_tensor`: exact tensor-product factorization of
   `productGaussianInputState`.
+* `Cslib.Quantum.productGaussianInputState_zero_depth`: zero-depth (`t = 0`) identity reducing
+  `productGaussianInputState` to the all-zero state `ket (inputState W [])`.
 * `Cslib.Quantum.norm_productGaussianPrep_sub_le`: `L²` preparation error bound via shared-ancilla
   unitary telescoping.
 * `Cslib.Quantum.exists_productGaussianPrepFamily`: uniform polynomial-time `2n`-fold discrete
@@ -97,17 +99,15 @@ open Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.ForMathlib.ZMod ProbabilityTheory
 private theorem flipMSB_injective (t : ℕ) : Function.Injective (flipMSB t) :=
   Function.LeftInverse.injective (flipMSB_flipMSB t)
 
-/-- `flipMSB t` as an involution on `BitString t`. -/
-@[expose] def flipMSBEquiv (t : ℕ) : Equiv.Perm (BitString t) where
-  toFun := flipMSB t
-  invFun := flipMSB t
-  left_inv := flipMSB_flipMSB t
-  right_inv := flipMSB_flipMSB t
-
 /-- Canonical bijection `BitString t ≃ ZMod (2 ^ t)` sending big-endian offset-binary `x` to
 the signed residue `dyadicInt t x (mod 2^t)` via MSB inversion followed by `bitsEquivZMod t`. -/
 @[expose] def dyadicBitEquivZMod (t : ℕ) : BitString t ≃ ZMod (2 ^ t) :=
-  (flipMSBEquiv t).trans (bitsEquivZMod t)
+  Equiv.trans
+    { toFun := flipMSB t
+      invFun := flipMSB t
+      left_inv := flipMSB_flipMSB t
+      right_inv := flipMSB_flipMSB t }
+    (bitsEquivZMod t)
 
 /-- `dyadicBitEquivZMod t x` equals the modular residue `(dyadicInt t x : ZMod (2 ^ t))`. -/
 theorem dyadicBitEquivZMod_apply (t : ℕ) (x : BitString t) :
@@ -560,23 +560,24 @@ private theorem blockWireEmb_not_lt {n t w W k : ℕ} (ht : 0 < t)
     omega
 
 /-- Every gate in `productGaussianPrepCodes n t gatesU gatesZ` is well formed on any register of
-width `W ≥ (n + n) * t + (w - t)` (and on any width `W` when `t = 0`), provided `gatesU` and
-`gatesZ` are well formed on `w`. -/
+width `W` satisfying `(n + n) * t + (w - t) ≤ W` when `1 ≤ t` (and on any width `W` when `t = 0`),
+provided `gatesU` and `gatesZ` are well formed on `w`. -/
 theorem wellFormed_productGaussianPrepCodes {n t w W : ℕ}
-    (hW : (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
+    (hW : 1 ≤ t → (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
     (hgatesU : ∀ g ∈ gatesU, g.WellFormed w) (hgatesZ : ∀ g ∈ gatesZ, g.WellFormed w) :
     ∀ g ∈ productGaussianPrepCodes n t gatesU gatesZ, g.WellFormed W := by
   intro g hg
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · simp [productGaussianPrepCodes] at hg
-  · rw [productGaussianPrepCodes, ite_eq_right ht.ne'] at hg
+  · have hW' := hW ht
+    rw [productGaussianPrepCodes, ite_eq_right ht.ne'] at hg
     obtain ⟨k, hk, hmap⟩ := List.mem_flatMap.mp hg
     obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hmap
     have hk' := List.mem_range.mp hk
     rcases List.mem_append.mp hg₀ with h | h
     · have hwf₀ : g₀.WellFormed w := by
         split_ifs at h <;> first | exact hgatesU g₀ h | exact hgatesZ g₀ h
-      exact hwf₀.relabel (blockWireEmb n hW hk') _ (fun _ => rfl)
+      exact hwf₀.relabel (blockWireEmb n hW' hk') _ (fun _ => rfl)
     · obtain rfl := List.mem_singleton.mp h
       have hkt := mul_add_le_mul (t := t) hk'
       refine ⟨by simp, List.nodup_singleton _, ?_⟩
@@ -782,8 +783,8 @@ private theorem prefix_productGaussianPrep_le {n t w W : ℕ} (ht : 1 ≤ t) (hw
 /-- **Shared-ancilla `L²` preparation error bound (`≤ n * εU + n * εZ`)**: running
 `productGaussianPrepCodes n t gatesU gatesZ` on `|0⟩` of width `W ≥ (n + n) * t + (w - t)`
 approximates `productGaussianInputState n t W T rZ` within `n * εU + n * εZ` via unitary
-telescoping across the `n + n` sequential blocks sharing one ancilla register (and holds trivially
-with the empty circuit at `t = 0`). -/
+telescoping across the `n + n` sequential blocks sharing one ancilla register (including `t = 0`,
+where the circuit is empty). -/
 theorem norm_productGaussianPrep_sub_le {n t w W : ℕ} (hw : t ≤ w)
     (hW : (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
     (hgatesU : ∀ g ∈ gatesU, g.WellFormed w) (hgatesZ : ∀ g ∈ gatesZ, g.WellFormed w)
@@ -935,7 +936,7 @@ theorem exists_productGaussianPrepFamily :
   refine ⟨width, gates, polyWidth, polyGates, hwidth_pt, hgates_pt,
     fun _ => Nat.le_add_right _ _, hpolyWidth, hpolyGates, fun inst => ?_,
     fun inst T rZ hT hrZ hsU hsZ htail hquad => ?_⟩
-  · exact wellFormed_productGaussianPrepCodes le_rfl
+  · exact wellFormed_productGaussianPrepCodes (fun _ => le_rfl)
       (fun g hg => (hwf₁ inst.instU g hg).mono (hwU_le inst))
       (fun g hg => (hwf₁ inst.instZ g hg).mono (hwZ_le inst))
   · rcases Nat.eq_zero_or_pos inst.depth with hd0 | hdpos
