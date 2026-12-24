@@ -33,7 +33,7 @@ than every fixed power of `h` once `h ^ d ≤ 2 ^ ℓ` with `d` large.
   Query*][Fortnow2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.TwoQueries
 
