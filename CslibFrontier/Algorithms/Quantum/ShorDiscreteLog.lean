@@ -39,7 +39,8 @@ over the Hadamard, NOT, CNOT and Toffoli gates computes discrete logarithms with
 (`Cslib.Quantum.exists_uniformCircuitFamily_discreteLog`). Let `N > 1`, let `g` be coprime to
 `N`, and let `h ≡ g ^ ℓ (mod N)` for some `ℓ`, all three below `2 ^ w`. On the input
 `N ‖ g ‖ h`, three binary numerals of `w` bits (least significant bit first), the circuit leaves
-on its first `3 w` qubits a number `ℓ'` with `g ^ ℓ' ≡ h (mod N)`, with probability at least
+on its first `3 w` qubits a number `ℓ'` with `g ^ ℓ' ≡ h (mod N)` (some logarithm of `h`, not
+necessarily the least), with probability at least
 `2 / 3`.
 
 The circuit is an instance of the repeat-and-select circuit
@@ -59,11 +60,14 @@ The circuit is an instance of the repeat-and-select circuit
 an explicit input encoding and success probability, and with no gate-approximation cost.
 
 **Deviations from [Shor][Shor1997].** Shor computes logarithms modulo a prime `p` to a
-generator `g`. Here `N` is any modulus, `g` any unit modulo `N`, and `h` any power of `g`. The
-logarithm is found modulo the order of `g`. Phase estimation is Kitaev's, with the phase gate `S`
-compiled exactly into Hadamard, NOT, CNOT and Toffoli gates by Aharonov's real encoding, in place
-of Shor's quantum Fourier transform over `ℤ / (p - 1)`. The polynomial bound on the circuit size
-is existential, not explicit. The classical post-processing runs inside the circuit.
+generator `g`. Here `N` is any modulus, `g` any unit modulo `N`, and `h` any power of `g`; the
+three numbers share one width `w`. The output `ℓ'` is some logarithm, determined modulo the order
+of `g`, not necessarily the least one. Phase estimation is Kitaev's, with the phase gate `S`
+compiled exactly into Hadamard, NOT, CNOT and Toffoli gates by Aharonov's real encoding. It
+replaces Shor's quantum Fourier transform `A_q` with `q` a power of `2` and `p < q < 2 p`, and
+his recovery of the logarithm modulo the prime powers dividing `p - 1` (pp. 22–23). The polynomial
+bound on the circuit size is existential, not explicit. The classical post-processing runs inside
+the circuit.
 
 ## Main results
 
@@ -73,7 +77,7 @@ is existential, not explicit. The classical post-processing runs inside the circ
 ## References
 
 * [P. W. Shor, *Polynomial-time algorithms for prime factorization and discrete logarithms on a
-  quantum computer*][Shor1997], §6 (arXiv:quant-ph/9508027v2, pp. 19–23)
+  quantum computer*][Shor1997], §6 (arXiv:quant-ph/9508027v2, pp. 19–24)
 * [Kitaev, Shen, Vyalyi, *Classical and Quantum Computation*][KitaevShenVyalyi2002], §13.5
 -/
 
