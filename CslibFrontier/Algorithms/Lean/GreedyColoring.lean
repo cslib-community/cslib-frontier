@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.Finset.FirstMissing
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 
+import CslibFrontier.Foundations.Data.List.LookupBEq
+
 /-!
 # Greedy coloring along a vertex order
 
@@ -61,8 +63,7 @@ variable {V : Type*} [DecidableEq V]
 
 /-- Color from the end of `order` to its beginning, choosing the smallest unused neighbor
 color at each vertex. Vertices outside `order` have color zero. The coloring table is
-materialized in a single bottom-up pass so queries run in `O(n²)` instead of recursing
-through unmemoized closures. -/
+materialized in a single bottom-up pass; no running-time bound is proved. -/
 @[expose] def greedy (adj : V → V → Bool) (order : List V) : V → ℕ :=
   let table : List (V × ℕ) :=
     order.reverse.foldl (init := []) fun acc v =>
@@ -129,27 +130,6 @@ private theorem find?_markSeen_eq_firstMissing (adj : V → V → Bool) (v : V) 
     (le_of_not_gt fun h => firstMissing_notMem le_rfl (mem_of_lt_firstMissing h))
     (le_of_not_gt fun h => firstMissing_notMem hcard (mem_of_lt_firstMissing h))
 
-private theorem find?_eq_some_of_nodup {l : List (V × ℕ)} (hnd : (l.map Prod.fst).Nodup)
-    {p : V × ℕ} (hp : p ∈ l) :
-    l.find? (fun q => decide (q.1 = p.1)) = some p := by
-  induction l with
-  | nil => simp at hp
-  | cons hd tl ih =>
-    obtain ⟨hnot, htl⟩ := List.nodup_cons.mp hnd
-    rcases List.mem_cons.mp hp with rfl | hmem
-    · simp
-    · have hne : hd.1 ≠ p.1 := fun h => hnot (h ▸ List.mem_map.mpr ⟨p, hmem, rfl⟩)
-      simp only [List.find?_cons, decide_eq_false hne]
-      exact ih htl hmem
-
-private theorem find?_filter_ne (l : List (V × ℕ)) {u v : V} (huv : u ≠ v) :
-    (l.filter fun p => decide (p.1 ≠ v)).find? (fun p => decide (p.1 = u)) =
-      l.find? (fun p => decide (p.1 = u)) := by
-  rw [List.find?_filter]
-  congr 1
-  funext p
-  by_cases hpu : p.1 = u <;> simp [hpu, huv]
-
 private theorem greedyTable_inv (adj : V → V → Bool) (order : List V) :
     let table : List (V × ℕ) :=
       order.reverse.foldl (init := []) fun acc v =>
@@ -179,7 +159,7 @@ theorem greedy_cons (adj : V → V → Bool) (v : V) (order : List V) :
   obtain ⟨hnd, hmem⟩ := hinv
   have hval {p} (hp : p ∈ table) : greedy adj order p.1 = p.2 := by
     change (table.find? fun q => decide (q.1 = p.1)).elim 0 Prod.snd = p.2
-    rw [find?_eq_some_of_nodup hnd hp]
+    rw [List.find?_eq_some_of_nodup_map hnd hp]
     rfl
   have hused :
       (((table.filter fun p => adj v p.1).map Prod.snd).toFinset : Finset ℕ) =
@@ -198,9 +178,11 @@ theorem greedy_cons (adj : V → V → Bool) (v : V) (order : List V) :
   by_cases huv : u = v
   · subst huv
     simp only [Function.update_self, List.find?_cons, decide_true, Option.elim_some]
-  · simp only [Function.update_of_ne huv, List.find?_cons, decide_eq_false (Ne.symm huv)]
-    rw [find?_filter_ne _ huv]
-    rfl
+  · simp only [Function.update_of_ne huv, List.find?_cons, decide_eq_false (Ne.symm huv),
+      List.find?_filter]
+    refine congrArg (Option.elim · 0 Prod.snd) (congrArg (List.find? · table) ?_)
+    funext p
+    by_cases hpu : p.1 = u <;> simp [hpu, huv]
 
 /-- Greedy coloring leaves vertices outside its input list at color zero. -/
 theorem greedy_eq_zero_of_notMem {adj : V → V → Bool} {order : List V} {v : V}
@@ -365,7 +347,7 @@ theorem lt_cliqueNum [Finite V] {order : List V}
     exact lt_of_lt_of_le Nat.zero_lt_one (by
       simpa using (show G.IsClique ({v} : Finset V) by simp).card_le_cliqueNum)
 
-/- Positive witnesses: `K_12` reverse-order coloring reduces in `O(n²)` without closure blowup,
+/- Positive witnesses: `K_12` reverse-order coloring evaluates via the materialized table,
 unlisted vertices keep color zero, and duplicate graph inputs match `order.dedup`. -/
 private example :
     let kAdj : ℕ → ℕ → Bool := fun u v => u != v
