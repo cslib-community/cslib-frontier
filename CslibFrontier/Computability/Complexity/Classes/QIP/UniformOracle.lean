@@ -957,16 +957,10 @@ private theorem lt_and_qip3FpGapInv_le {c s : ℚ} {q : ℕ}
   rw [← Rat.num_div_den (c - s), habs, div_mul_eq_mul_div, le_div_iff₀ hden_pos, one_mul] at h
   exact Nat.div_le_of_le_mul (by exact_mod_cast h)
 
-/-- **Promise-`PSPACE` containment for uniform `≤ 3`-message quantum interactive proofs with
-inverse-polynomial gap**: if a uniform verifier `V` exchanges at most `3` messages on every promise
-instance and separates `X` at polynomial-space computable rational thresholds `c, s` satisfying
-`1 ≤ (c a - s a) * q a` for a polynomially bounded `q` (which implies `s a < c a` and
-`1 / (c a - s a) ≤ q a` without division), then `X ∈ promiseClass (PSPACE enc)`.
-
-Thresholds outside `[0, 1]` are permitted and handled by clamping the oracle precision to
-`(2 / 3, 1 / 3)` while delegating the unclamped thresholds to
-`mem_promiseClass_PSPACE_of_qip3Oracle`. -/
-theorem mem_promiseClass_PSPACE_of_uniformQIP3 {α : Type} {enc : α ↪ List Bool}
+/-- Global-gap form of `mem_promiseClass_PSPACE_of_uniformQIP3`, kept as a separate declaration so
+that the off-promise gap clamping and the oracle construction each stay within the default
+heartbeat budget. -/
+private theorem mem_promiseClass_PSPACE_of_uniformQIP3_of_gap {α : Type} {enc : α ↪ List Bool}
     {X : PromiseProblem α} (V : UniformInteractiveVerifier)
     (hmsg : ∀ a ∈ X.promise, V.messageCount (enc a).length ≤ 3)
     {c s : α → ℚ} {q : α → ℕ}
@@ -1037,6 +1031,61 @@ theorem mem_promiseClass_PSPACE_of_uniformQIP3 {α : Type} {enc : α ↪ List Bo
   · exact (V.qipUnitaryValue_toQIP3Verifier (enc a) (hmsg a (Or.inr ha))).trans_le
       ((V.qipUnitaryValue_toQIPVerifier_le_iff (enc a)).mpr (hno a ha))
 
+/-- **Promise-`PSPACE` containment for uniform `≤ 3`-message quantum interactive proofs with
+inverse-polynomial gap**: if a uniform verifier `V` exchanges at most `3` messages on every promise
+instance and separates `X` at polynomial-space computable rational thresholds `c, s` satisfying
+`1 ≤ (c a - s a) * q a` on every promise instance `a ∈ X.promise` for a polynomially bounded `q`
+(which implies `s a < c a` and `1 / (c a - s a) ≤ q a` without division), then
+`X ∈ promiseClass (PSPACE enc)`.
+
+Off the promise the gap may fail (even `c a ≤ s a`): there `(c a, s a)` is replaced by
+`(2 / 3, 1 / 3)` whenever the polynomial-space test `1 ≤ (c a - s a) * Q a` fails for an explicit
+polynomial `Q ≥ q + 3`. Thresholds outside `[0, 1]` are permitted and handled by clamping the oracle
+precision to `(2 / 3, 1 / 3)` while delegating the unclamped thresholds to
+`mem_promiseClass_PSPACE_of_qip3Oracle`. -/
+theorem mem_promiseClass_PSPACE_of_uniformQIP3 {α : Type} {enc : α ↪ List Bool}
+    {X : PromiseProblem α} (V : UniformInteractiveVerifier)
+    (hmsg : ∀ a ∈ X.promise, V.messageCount (enc a).length ≤ 3)
+    {c s : α → ℚ} {q : α → ℕ}
+    (hc : ComputableInPolySpace c enc encRat) (hs : ComputableInPolySpace s enc encRat)
+    (hq : PolyBounded (fun a => (enc a).length) q)
+    (hgap : ∀ a ∈ X.promise, (1 : ℚ) ≤ (c a - s a) * (q a : ℚ))
+    (hyes : ∀ a ∈ X.yes, ∃ (p : ℕ) (strategy : V.Strategy (enc a).length p),
+      (c a : ℝ) ≤ V.acceptProb (enc a) strategy)
+    (hno : ∀ a ∈ X.no, ∀ (p : ℕ) (strategy : V.Strategy (enc a).length p),
+      V.acceptProb (enc a) strategy ≤ (s a : ℝ)) :
+    X ∈ promiseClass (PSPACE enc) := by
+  obtain ⟨C, d, hqC⟩ := hq.exists_le
+  let Q (a : α) : ℕ := C * ((enc a).length + 1) ^ d + 3
+  have hQ : ComputableInPolySpace (fun a => (Q a : ℚ)) enc encRat :=
+    .of_polyTime (ComputableInPolyTime.rat_natCast.comp (ComputableInPolyTime.unary_to_binary.comp
+      (((ComputableInPolyTime.unary_eval (.C C * (.X + 1) ^ d + 3)).comp
+        (.encoding_length enc)).of_enc_eq fun a => by simp)))
+  have hle : ComputableInPolyTime (fun p : ℚ × ℚ × ℚ => decide (1 ≤ (p.1 - p.2.1) * p.2.2))
+      (encProd encRat (encProd encRat encRat)) encBool :=
+    .rat_le' (.const 1) (.rat_mul' (.rat_sub' (.fst _ _) ((ComputableInPolyTime.fst _ _).comp
+      (.snd _ _))) ((ComputableInPolyTime.snd _ _).comp (.snd _ _)))
+  let ok (a : α) : Bool := decide ((1 : ℚ) ≤ (c a - s a) * (Q a : ℚ))
+  have hok : ComputableInPolySpace ok enc encBool :=
+    ((ComputableInPolySpace.of_polyTime hle).comp (hc.prod (hs.prod hQ)) :)
+  have hokP : ∀ a ∈ X.promise, ok a = true := fun a ha => by
+    have hcs := (lt_and_qip3FpGapInv_le (hgap a ha)).1
+    have hqQ : (q a : ℚ) ≤ Q a := by exact_mod_cast (hqC a).trans (Nat.le_add_right _ 3)
+    exact decide_eq_true ((hgap a ha).trans (mul_le_mul_of_nonneg_left hqQ (by linarith)))
+  refine mem_promiseClass_PSPACE_of_uniformQIP3_of_gap V hmsg
+    (c := fun a => if ok a then c a else 2 / 3) (s := fun a => if ok a then s a else 1 / 3)
+    (q := Q) (hok.ite hc (.of_polyTime (.const _))) (hok.ite hs (.of_polyTime (.const _)))
+    (.of_forall_le (C + 3) d fun a => ?_) (fun a => ?_) (fun a ha => ?_) (fun a ha => ?_)
+  · rw [add_mul]
+    exact Nat.add_le_add_left (Nat.le_mul_of_pos_right 3 (pow_pos (Nat.succ_pos _) d)) _
+  · cases h : ok a
+    · have h3 : (3 : ℚ) ≤ Q a := by exact_mod_cast Nat.le_add_left 3 _
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      linarith
+    · simpa only [↓reduceIte, ok, decide_eq_true_eq] using h
+  · simpa only [hokP a (Or.inl ha), ↓reduceIte] using hyes a ha
+  · simpa only [hokP a (Or.inr ha), ↓reduceIte] using hno a ha
+
 /-- **`PSPACE` containment for languages with uniform `≤ 3`-message quantum interactive proofs and
 inverse-polynomial gap**. -/
 theorem mem_PSPACE_of_uniformQIP3 {α : Type} {enc : α ↪ List Bool}
@@ -1053,7 +1102,7 @@ theorem mem_PSPACE_of_uniformQIP3 {α : Type} {enc : α ↪ List Bool}
     A ∈ PSPACE enc :=
   ofSet_mem_promiseClass.mp <|
     mem_promiseClass_PSPACE_of_uniformQIP3 (X := PromiseProblem.ofSet A) V
-      (fun a _ => hmsg a) hc hs hq hgap hyes hno
+      (fun a _ => hmsg a) hc hs hq (fun a _ => hgap a) hyes hno
 
 /-- **`PromiseQIP(3) ⊆ promiseClass (PSPACE enc)`**: every promise problem decided by a uniform
 quantum interactive proof with at most `3` messages lies in `promiseClass (PSPACE enc)`. -/
@@ -1063,7 +1112,7 @@ theorem PromiseQIPMessages_three_subset_promiseClass_PSPACE {α : Type} {enc : �
   refine mem_promiseClass_PSPACE_of_uniformQIP3 V (fun a _ => hmsg _)
     (c := fun _ => 2 / 3) (s := fun _ => 1 / 3) (q := fun _ => 3)
     (.of_polyTime (.const _)) (.of_polyTime (.const _)) (.const 3)
-    (fun _ => by norm_num) (fun a ha => ?_) (fun a ha p strat => ?_)
+    (fun _ _ => by norm_num) (fun a ha => ?_) (fun a ha p strat => ?_)
   · obtain ⟨p, strat, hstrat⟩ := hyes a ha
     exact ⟨p, strat, by simpa using hstrat⟩
   · simpa using hno a ha p strat
@@ -1397,7 +1446,7 @@ private example :
       (q := fun x => x.length + 2)
       (.of_polyTime hcPT) (.of_polyTime (.const (1 / 2 : ℚ)))
       ⟨fun n => n + 2, by fun_prop, fun _ => le_rfl⟩
-      (fun x => by
+      (fun x _ => by
         have hne : ((x.length + 2 : ℕ) : ℚ) ≠ 0 := by positivity
         rw [add_sub_cancel_left, inv_mul_cancel₀ hne])
       (fun x hx => ⟨0, fun _ => 1, by
@@ -1443,7 +1492,7 @@ private example :
   refine mem_promiseClass_PSPACE_of_uniformQIP3 V0 (fun _ _ => Nat.zero_le 3)
     (c := c) (s := s) (q := fun _ => 2)
     (.of_polyTime hc) (.of_polyTime hs) (.const 2)
-    (fun x => by
+    (fun x _ => by
       cases hx : x.headD false
       · have h1 : (1 : ℚ) ≤ ((2 ^ x.length : ℕ) : ℚ) := by exact_mod_cast Nat.one_le_two_pow
         simp only [c, s, hx, Bool.false_eq_true, ↓reduceIte, Nat.cast_ofNat]
@@ -1458,6 +1507,15 @@ private example :
       have hx' : x.headD false = false := Bool.eq_false_iff.mpr hx
       simp only [s, hx', Bool.false_eq_true, ↓reduceIte, Rat.cast_one]
       exact V0.acceptProb_le_one x strat)
+
+/-- Off-promise gap-violation boundary for `mem_promiseClass_PSPACE_of_uniformQIP3`: the gap is
+only required on `X.promise`, so equal thresholds `c = s = 0` are accepted off the promise. -/
+private example : (⟨∅, ∅, disjoint_bot_left⟩ : PromiseProblem (List Bool)) ∈
+    promiseClass (PSPACE encBits) :=
+  mem_promiseClass_PSPACE_of_uniformQIP3 (constTurnVerifier [] (by simp)) (fun _ _ => Nat.zero_le 3)
+    (c := fun _ => 0) (s := fun _ => 0) (q := fun _ => 1) (.of_polyTime (.const 0))
+    (.of_polyTime (.const 0)) (.const 1) (fun _ h => h.elim (·.elim) (·.elim)) (fun _ h => h.elim)
+    (fun _ h => h.elim)
 
 end Witnesses
 
