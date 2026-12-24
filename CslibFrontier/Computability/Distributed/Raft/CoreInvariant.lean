@@ -28,8 +28,10 @@ Internal Layer-4 commit invariant (`RaftCommitInv`), combined four-layer inducti
 
 * `Cslib.Distributed.Raft.raftInvariant_init`,
   `Cslib.Distributed.Raft.raftInvariant_of_mTr`: inductive soundness of `RaftInvariant`.
-* `Cslib.Distributed.Raft.shadow_mTr_mono`, `Cslib.Distributed.Raft.two_state_shadows`: multi-step
-  shadow monotonicity and two-state reachable shadow lifting for the Raft safety theorems.
+* `Cslib.Distributed.Raft.shadow_mTr_mono`,
+  `Cslib.Distributed.Raft.shadow_mTr_leaderLog_suffix`,
+  `Cslib.Distributed.Raft.two_state_shadows`: multi-step shadow monotonicity, leader-log suffix term
+  invariance, and two-state reachable shadow lifting for the Raft safety theorems.
 -/
 
 public section
@@ -59,8 +61,8 @@ structure RaftCommitInv (sh : RaftShadow P V) : Prop where
       i ≤ k ∧ sh.leaderLog t_c = some L_c ∧ (sh.state.servers p).log.take i = L_c.take i
   /-- Every `leaderCommit` advertised in an `AppendEntries` packet of term `t` agrees with some
   committed leader log from a term `t_c ≤ t`. -/
-  ae_commit_source : ∀ t leader prevIdx prevTerm entries leaderCommit L,
-    RaftMsg.appendEntries t leader prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs →
+  ae_commit_source : ∀ t leader dst prevIdx prevTerm entries leaderCommit L,
+    RaftMsg.appendEntries t leader dst prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs →
     sh.leaderLog t = some L →
     ∀ i, 1 ≤ i → i ≤ leaderCommit →
     ∃ t_c k L_c, t_c ≤ t ∧ TermCommitted sh t_c k ∧ i ≤ k ∧
@@ -146,7 +148,7 @@ private lemma recvAppendEntries_commit_accept {sh : RaftShadow P V}
     {p : P} {term : ℕ} {leader : P} {prevIdx prevTerm : ℕ}
     {entries : List (LogEntry V)} {leaderCommit : ℕ}
     (hen : p ≠ leader ∧
-      RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs)
+      RaftMsg.appendEntries term leader p prevIdx prevTerm entries leaderCommit ∈ sh.state.msgs)
     (hle : (sh.state.servers p).currentTerm ≤ term)
     (hmat : LogMatchAt (sh.state.servers p).log prevIdx prevTerm) :
     let log' := mergeLog (sh.state.servers p).log prevIdx entries
@@ -161,7 +163,7 @@ private lemma recvAppendEntries_commit_accept {sh : RaftShadow P V}
   intro log' matchIdx ci'
   set sv := sh.state.servers p
   obtain ⟨_, L_ae, hL_ae, hlen_ae, hpt_ae, hent_ae⟩ :=
-    hl.ae_msg_inv term leader prevIdx prevTerm entries leaderCommit hen.2
+    hl.ae_msg_inv term leader p prevIdx prevTerm entries leaderCommit hen.2
   have hprev_src : ∀ i, 1 ≤ i → i ≤ sv.commitIndex →
       i ≤ log'.length ∧ ∃ t_c k L_c, t_c ≤ term ∧
         TermCommitted (shadowStep sh (.recvAppendEntries p term leader prevIdx prevTerm entries
@@ -201,7 +203,7 @@ private lemma recvAppendEntries_commit_accept {sh : RaftShadow P V}
       dsimp only [ci', sv] at hici h2
       omega
     obtain ⟨t_c, k, L_c, htc_le, htc, hik, hLc, htk⟩ :=
-      hcm.ae_commit_source term leader prevIdx prevTerm entries leaderCommit L_ae hen.2 hL_ae i
+      hcm.ae_commit_source term leader p prevIdx prevTerm entries leaderCommit L_ae hen.2 hL_ae i
         hi1 (le_trans him (Nat.min_le_left _ _))
     obtain ⟨_, htake_m, _⟩ := (hl.server_goodLog p).1.mergeLog_dichotomy
       (hl.leader_goodLog term L_ae hL_ae).1 (hpt_ae ▸ hmat) hlen_ae hent_ae
@@ -287,16 +289,16 @@ private lemma commit_source_step {sh : RaftShadow P V}
 private lemma ae_commit_source_step {sh : RaftShadow P V}
     (ht : RaftTermInv sh) (hl : RaftLogInv sh) (hcm : RaftCommitInv sh)
     {act : RaftAction P V} (hen : raftEnabled sh.state act)
-    {t : ℕ} {l : P} {pi pt : ℕ} {es : List (LogEntry V)} {lc : ℕ} {L : List (LogEntry V)}
-    (hm : RaftMsg.appendEntries t l pi pt es lc ∈ (shadowStep sh act).state.msgs)
+    {t : ℕ} {l dst : P} {pi pt : ℕ} {es : List (LogEntry V)} {lc : ℕ} {L : List (LogEntry V)}
+    (hm : RaftMsg.appendEntries t l dst pi pt es lc ∈ (shadowStep sh act).state.msgs)
     (hL : (shadowStep sh act).leaderLog t = some L)
     {i : ℕ} (hi1 : 1 ≤ i) (hilc : i ≤ lc) :
     ∃ t_c k L_c, t_c ≤ t ∧ TermCommitted (shadowStep sh act) t_c k ∧ i ≤ k ∧
       (shadowStep sh act).leaderLog t_c = some L_c ∧ L.take i = L_c.take i := by
-  rcases shadowStep_mem_appendEntries hm with hold | ⟨dst, rfl, rfl, _, _, _, rfl⟩
-  · obtain ⟨_, L₀, hL₀, _, _, _⟩ := hl.ae_msg_inv t l pi pt es lc hold
+  rcases shadowStep_mem_appendEntries hm with hold | ⟨_, rfl, rfl, _, _, _, rfl⟩
+  · obtain ⟨_, L₀, hL₀, _, _, _⟩ := hl.ae_msg_inv t l dst pi pt es lc hold
     obtain ⟨t_c, k, L_c, h1, h2, h3, h4, h5⟩ :=
-      hcm.ae_commit_source t l pi pt es lc L₀ hold hL₀ i hi1 hilc
+      hcm.ae_commit_source t l dst pi pt es lc L₀ hold hL₀ i hi1 hilc
     obtain ⟨L_c', hL_c', ⟨r_c, hr_c⟩⟩ := shadowStep_leaderLog_mono ht hen h4
     obtain ⟨L', hL', ⟨r, hr⟩⟩ := shadowStep_leaderLog_mono ht hen hL₀
     have hEq : L = L₀ ++ r := (Option.some.inj (hL.symm.trans hL')).trans hr.symm
@@ -331,7 +333,7 @@ private lemma raftInvariant_step {sh : RaftShadow P V} (hinv : RaftInvariant sh)
    ⟨fun _ _ h1 h2 => matchIndex_inv_step hinv.commit hen h1 h2,
     fun q => (commit_source_step hinv.term hinv.log hinv.repl hinv.commit hen q).1,
     fun q => (commit_source_step hinv.term hinv.log hinv.repl hinv.commit hen q).2,
-    fun _ _ _ _ _ _ _ hm hL _ hi1 hilc =>
+    fun _ _ _ _ _ _ _ _ hm hL _ hi1 hilc =>
       ae_commit_source_step hinv.term hinv.log hinv.commit hen hm hL hi1 hilc⟩⟩
 
 /-- `RaftInvariant` holds at the end of every multi-step `shadowLts` execution starting from a state
@@ -365,6 +367,29 @@ theorem shadow_mTr_mono {sh₁ sh₂ : RaftShadow P V} {xl : List (RaftAction P 
     obtain ⟨L', hL', hp1⟩ := shadowStep_leaderLog_mono hinv₁.term hen hL
     obtain ⟨L'', hL'', hp2⟩ := hL2 t L' hL'
     exact ⟨L'', hL'', hp1.trans hp2⟩
+
+/-- Along any `shadowLts` execution preserving `RaftInvariant`, every entry appended to
+`leaderLog t` carries term `t`. -/
+theorem shadow_mTr_leaderLog_suffix {sh₁ sh₂ : RaftShadow P V} {xl : List (RaftAction P V)}
+    (hmtr : shadowLts.MTr sh₁ xl sh₂) (hinv₁ : RaftInvariant sh₁)
+    {t : ℕ} {L : List (LogEntry V)} (hL : sh₁.leaderLog t = some L) :
+    ∃ r, sh₂.leaderLog t = some (L ++ r) ∧ ∀ e ∈ r, e.term = t := by
+  induction hmtr generalizing L with
+  | refl => exact ⟨[], by simp [hL], by simp⟩
+  | @stepL sh a _ _ _ htr _ ih =>
+    obtain ⟨hen, rfl⟩ := htr
+    have hstep : ∃ r₁, (shadowStep sh a).leaderLog t = some (L ++ r₁) ∧ ∀ e ∈ r₁, e.term = t := by
+      rcases shadowStep_leaderLog_eq sh a t with
+        hll | ⟨p, rfl, rfl, _⟩ | ⟨p, cmd, rfl, rfl, hnew⟩
+      · exact ⟨[], by simp [hll, hL], by simp⟩
+      · obtain ⟨q, hq⟩ := hinv₁.term.leaderLog_elected _ L hL
+        cases (becomeLeader_elected_none hinv₁.term hen).symm.trans hq
+      · obtain rfl := Option.some.inj (hL.symm.trans (hinv₁.term.leader_log hen))
+        exact ⟨[⟨_, cmd⟩], hnew, by simp⟩
+    obtain ⟨r₁, hL₁, hr₁⟩ := hstep
+    obtain ⟨r₂, hL₂, hr₂⟩ := ih (raftInvariant_step hinv₁ hen) hL₁
+    exact ⟨r₁ ++ r₂, by simpa [List.append_assoc] using hL₂,
+      fun e he => (List.mem_append.mp he).elim (hr₁ e) (hr₂ e)⟩
 
 /-- Lifts any two reachable states `s₁ ⟶* s₂` along a `raftLts` execution to shadow states
 `sh₁, sh₂` satisfying `RaftInvariant` with matching server maps and monotone shadow history. -/
