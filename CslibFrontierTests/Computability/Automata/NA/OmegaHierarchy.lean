@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Languages.ExampleEventuallyZero
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Computability.Automata.Omega.LAR
+import CslibFrontier.Computability.Automata.DA.CoBuchi
 
 /-!
 # Client tests for `CslibFrontier.Computability.Automata.NA.OmegaHierarchy`
@@ -181,40 +182,31 @@ example :
     ∀ (Q : Type*) [Finite Q] (D : DA.Buchi Q Bool),
       language D ≠ language eventuallyTrueCoBuchi := by
   intro Q _ D hD
-  let C : NA.CoBuchi Q Bool :=
-    { Tr := fun q a q' => q' = D.tr q (!a)
-      start := {D.start}
-      safe := D.acceptᶜ }
-  have hrunC (xs : ωSequence Bool) (ss : ωSequence Q) :
-      C.Run xs ss ↔ ss = D.run ⟨fun k => !(xs k)⟩ :=
-    ⟨fun ⟨h0, htr⟩ => ωSequence.ext fun k => Nat.rec (by simpa only [C, Set.mem_singleton_iff,
-        DA.run_zero] using h0) (fun n ih => by
-          simpa only [C, DA.run_succ, ωSequence.get_fun, ih] using htr n) k,
-     fun h => h ▸ ⟨rfl, fun _ => rfl⟩⟩
-  have hrunE (xs ss : ωSequence Bool) :
-      eventuallyTrueCoBuchi.Run xs ss ↔
-        ss = ⟨fun k => match k with | 0 => false | k + 1 => xs k⟩ :=
-    ⟨fun ⟨h0, htr⟩ => ωSequence.ext fun k => by
-      cases k with
-      | zero => simpa only [eventuallyTrueCoBuchi, Set.mem_ofPred_eq, ωSequence.get_fun] using h0
-      | succ n => exact htr n,
-     fun h => h ▸ ⟨rfl, fun _ => rfl⟩⟩
+  let D' : DA.Buchi Q Bool :=
+    { tr := fun q a => D.tr q (!a)
+      start := D.start
+      accept := D.accept }
+  have hrun (xs : ωSequence Bool) : D'.run xs = D.run (xs.map (!·)) :=
+    ωSequence.ext fun k => by
+      induction k with
+      | zero => rfl
+      | succ n ih => simp only [D', DA.run_succ, ωSequence.get_map, ih]
   have hlangE : language eventuallyTrueCoBuchi = ⟨{xs | ∀ᶠ k in atTop, xs k = true}⟩ :=
-    ωLanguage.mem_ext fun xs => by
-      change (∃ ss, eventuallyTrueCoBuchi.Run xs ss ∧ ∀ᶠ k in atTop, ss k = true) ↔ _
-      simp only [hrunE, exists_eq_left, ωSequence.get_fun]
-      exact ⟨fun h => eventually_atTop.mpr <| let ⟨N, hN⟩ := eventually_atTop.mp h
-          ⟨N, fun k hk => hN (k + 1) (by omega)⟩,
-        fun h => eventually_atTop.mpr <| let ⟨N, hN⟩ := eventually_atTop.mp h
-          ⟨N + 1, fun k hk => by cases k with | zero => omega | succ n => exact hN n (by omega)⟩⟩
-  refine coBuchi_strict_separation.2 Q C (ωLanguage.mem_ext fun xs => ?_)
-  let xs' : ωSequence Bool := ⟨fun k => !(xs k)⟩
-  change (∃ ss, C.Run xs ss ∧ ∀ᶠ k in atTop, ss k ∉ D.accept) ↔ ∃ᶠ k in atTop, xs k = true
-  rw [show (∃ ss, C.Run xs ss ∧ ∀ᶠ k in atTop, ss k ∉ D.accept) ↔
-    ∀ᶠ k in atTop, D.run xs' k ∉ D.accept by simp only [hrunC, exists_eq_left, xs'],
-    ← Filter.not_frequently]
-  change xs' ∉ language D ↔ _
-  rw [hD, hlangE]
+    ωLanguage.mem_ext fun xs =>
+      ⟨fun ⟨ss, hrunE, hsafe⟩ => by
+        rw [← Filter.map_add_atTop_eq_nat 1, Filter.eventually_map] at hsafe
+        exact hsafe.mono fun k hk => (hrunE.trans k).symm.trans hk,
+       fun hsafe =>
+        ⟨⟨fun | 0 => false | k + 1 => xs k⟩, ⟨rfl, fun _ => rfl⟩, by
+          rw [← Filter.map_add_atTop_eq_nat 1, Filter.eventually_map]
+          exact hsafe⟩⟩
+  refine coBuchi_strict_separation.2 Q D'.compl.toNACoBuchi (ωLanguage.mem_ext fun xs => ?_)
+  rw [DA.CoBuchi.toNACoBuchi_language_eq, DA.Buchi.compl_language_eq, ωLanguage.mem_compl]
+  have hrel : xs ∈ language D' ↔ xs.map (!·) ∈ language D := by
+    change (∃ᶠ k in atTop, D'.run xs k ∈ D.accept) ↔
+      ∃ᶠ k in atTop, D.run (xs.map (!·)) k ∈ D.accept
+    rw [hrun]
+  rw [hrel, hD, hlangE]
   change (¬ ∀ᶠ k in atTop, !(xs k) = true) ↔ ∃ᶠ k in atTop, xs k = true
   rw [Filter.not_eventually]
   exact frequently_congr (.of_forall fun k => by cases xs k <;> decide)
