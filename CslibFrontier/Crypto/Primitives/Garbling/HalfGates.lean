@@ -309,7 +309,7 @@ private theorem getD_programWireArray_gate (init : Fin n → K × Bool)
 
 /-- Extract `(left.toNat, right.toNat)` for every gate of `p` in a single `O(s)` structural pass,
 avoiding `Program.lines` at runtime. -/
-def programArgWires : {s : ℕ} → Program signature n s → Array (ℕ × ℕ)
+private def programArgWires : {s : ℕ} → Program signature n s → Array (ℕ × ℕ)
   | 0, .empty => #[]
   | _, .gate p line =>
     (programArgWires p).push ((line.wires 0).toNat, (line.wires 1).toNat)
@@ -341,12 +341,14 @@ private theorem getD_programArgWires :
 
 /-- Compiler implementation of `garbleTable` that reads each gate's argument wire indices from an
 `O(C.size)` materialized array instead of invoking `Program.lines` on every slot lookup. -/
-def garbleTableImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
-    (W : Wire n C.size → K × Bool) (p : Slot C) : K × Bool :=
-  let (la, lb) := (programArgWires C.program).getD p.gate.val (0, 0)
-  let a := if h : la < n + C.size then W (Wire.ofNat la h) else 0
-  let b := if h : lb < n + C.size then W (Wire.ofNat lb h) else 0
-  if p.2 then evCt H Δ (tw p) a b else genCt H Δ (tw p) a b
+@[no_expose] def garbleTableImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
+    (W : Wire n C.size → K × Bool) : Slot C → K × Bool :=
+  let args := programArgWires C.program
+  fun p =>
+    let (la, lb) := args.getD p.gate.val (0, 0)
+    let a := if h : la < n + C.size then W (Wire.ofNat la h) else 0
+    let b := if h : lb < n + C.size then W (Wire.ofNat lb h) else 0
+    if p.2 then evCt H Δ (tw p) a b else genCt H Δ (tw p) a b
 
 /-- Proved compiler replacement of `garbleTable` by `garbleTableImpl`. -/
 @[csimp] theorem garbleTable_eq_garbleTableImpl : @garbleTable = @garbleTableImpl := by
@@ -359,13 +361,14 @@ def garbleTableImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ 
 
 /-- The zero labels: input zero labels `Z`, free XOR, and at each AND gate the evaluator's label on
 the zero labels of its arguments, materialized in topological order. -/
-def zeroLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
-    (Z : Fin n → K × Bool) (w : Wire n C.size) : K × Bool :=
-  (programWireArray C Z (fun g h a b =>
+@[macro_inline] def zeroLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
+    (Z : Fin n → K × Bool) : Wire n C.size → K × Bool :=
+  let arr := programWireArray C Z (fun g h a b =>
     let tg := tw (⟨g, h⟩, false)
     let te := tw (⟨g, h⟩, true)
     andEval H tg te (genCt H Δ tg a b) (evCt H Δ te a b) a b)
-    C.program le_rfl fun _ => rfl).getD w.toNat 0
+    C.program le_rfl fun _ => rfl
+  fun w => arr.getD w.toNat 0
 
 /-- The zero labels are fixed by one garbling round. -/
 theorem zeroLabels_isFixed (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
@@ -406,7 +409,7 @@ def garbleWith (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
 /-- Compiler implementation of `garbleWith` that materializes the wire zero-label array and gate
 argument-wire table once in `O(n + C.size)` time, so every `table` and `decoding` lookup runs in
 `O(1)`. -/
-def garbleWithImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
+@[no_expose] def garbleWithImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
     (Z : Fin n → K × Bool) : Garbled C K :=
   let Δ := CCR.offset R
   let arr := programWireArray C Z (fun g h a b =>
@@ -428,7 +431,7 @@ def garbleWithImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : 
   simp only [garbleWith, garbleWithImpl, zeroLabels]
   congr 1
   funext p
-  simp only [garbleTable, zeroLabels, getD_programArgWires, left, right]
+  simp only [garbleTable, getD_programArgWires, left, right]
 
 /-- Garble with a uniform offset key and uniform input zero labels. -/
 noncomputable def garble [Fintype K] [Nonempty K] (H : K × Bool → T → K × Bool)
@@ -438,12 +441,13 @@ noncomputable def garble [Fintype K] [Nonempty K] (H : K × Bool → T → K × 
   return garbleWith C H tw R Z
 
 /-- The evaluator's labels on all wires, materialized in topological order. -/
-def evalLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (ct : Slot C → K × Bool)
-    (X : Fin n → K × Bool) (w : Wire n C.size) : K × Bool :=
-  (programWireArray C X (fun g h a b =>
+@[macro_inline] def evalLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T)
+    (ct : Slot C → K × Bool) (X : Fin n → K × Bool) : Wire n C.size → K × Bool :=
+  let arr := programWireArray C X (fun g h a b =>
     andEval H (tw (⟨g, h⟩, false)) (tw (⟨g, h⟩, true)) (ct (⟨g, h⟩, false))
       (ct (⟨g, h⟩, true)) a b)
-    C.program le_rfl fun _ => rfl).getD w.toNat 0
+    C.program le_rfl fun _ => rfl
+  fun w => arr.getD w.toNat 0
 
 /-- The evaluator's labels are fixed by one evaluation round. -/
 theorem evalLabels_isFixed (H : K × Bool → T → K × Bool) (tw : Slot C → T)
@@ -466,14 +470,16 @@ theorem isLocal_evalStep_const (H : K × Bool → T → K × Bool) (tw : Slot C 
   isLocal_evalStep C H tw (fun _ => ct) X fun _ _ _ _ _ => rfl
 
 /-- Evaluate a garbled table on input labels: the labels of the output wires. -/
-def evaluate (H : K × Bool → T → K × Bool) (tw : Slot C → T) (ct : Slot C → K × Bool)
-    (X : Fin n → K × Bool) : Fin m → K × Bool :=
-  fun o => evalLabels C H tw ct X (C.outputs o)
+@[macro_inline] def evaluate (H : K × Bool → T → K × Bool) (tw : Slot C → T)
+    (ct : Slot C → K × Bool) (X : Fin n → K × Bool) : Fin m → K × Bool :=
+  let E := evalLabels C H tw ct X
+  fun o => E (C.outputs o)
 
 /-- Evaluate a garbled circuit on an input and decode: colour plus decoding bit. -/
-def Garbled.run {C : Circuit signature n m} (G : Garbled C K) (H : K × Bool → T → K × Bool)
-    (tw : Slot C → T) (x : Fin n → Bool) : Fin m → Bool :=
-  fun o => (evaluate C H tw G.table (fun i => G.encoding i (x i)) o).2 + G.decoding o
+@[macro_inline] def Garbled.run {C : Circuit signature n m} (G : Garbled C K)
+    (H : K × Bool → T → K × Bool) (tw : Slot C → T) (x : Fin n → Bool) : Fin m → Bool :=
+  let E := evaluate C H tw G.table (fun i => G.encoding i (x i))
+  fun o => (E o).2 + G.decoding o
 
 /-! ### Correctness -/
 

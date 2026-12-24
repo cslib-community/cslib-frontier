@@ -208,8 +208,12 @@ private def fanoutAndChainProg : (g : ℕ) → Program signature 2 g
 private def fanoutAndChain (g : ℕ) : Circuit signature 2 1 :=
   ⟨fanoutAndChainProg (g + 1), fun _ => Wire.gate (Fin.last g)⟩
 
--- A 9-AND-gate linear chain and a 9-AND-gate fanout-2 chain garble and evaluate directly by
--- computation (formerly exponential in gate count).
+/-- Linear chain of `g + 1` AND gates exposing every gate wire as an output (`m = g + 1`). -/
+private def multiOutAndChain (g : ℕ) : Circuit signature 2 (g + 1) :=
+  ⟨andChainProg (g + 1), fun o => Wire.gate o⟩
+
+-- A 9-AND-gate linear chain, a 9-AND-gate fanout-2 chain, and a 9-output 9-AND-gate chain garble
+-- and evaluate directly by computation (formerly exponential in gate count).
 example : ∀ x : Fin 2 → Bool,
     (garbleWith (andChain 8) (fun (a : Bool × Bool) (t : Slot (andChain 8)) => (a.1 != t.2, a.2))
       id true (fun i => (decide (i = 0), false))).run
@@ -221,6 +225,13 @@ example : ∀ x : Fin 2 → Bool,
       (fun (a : Bool × Bool) (t : Slot (fanoutAndChain 8)) => (a.1 != t.2, a.2))
       id true (fun i => (decide (i = 0), false))).run
       (fun a t => (a.1 != t.2, a.2)) id x = ![x 0 && x 1] := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    (garbleWith (multiOutAndChain 8)
+      (fun (a : Bool × Bool) (t : Slot (multiOutAndChain 8)) => (a.1 != t.2, a.2))
+      id true (fun i => (decide (i = 0), false))).run
+      (fun a t => (a.1 != t.2, a.2)) id x = fun _ => x 0 && x 1 := by
   decide
 
 end CslibFrontierTests.HalfGates
