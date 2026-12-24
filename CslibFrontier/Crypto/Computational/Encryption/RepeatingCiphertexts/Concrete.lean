@@ -11,10 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -43,7 +47,7 @@ Exercise 5.12, printed p. 211):
   `exists_keyLen_cpa_withinQueries_collapse`):
   under `Game.WithinQueries`, exhaustive key search over candidate keys forces large CPA advantage
   once the query budget exceeds the key length:
-  * for every `SymmetricCipher` whose supported keys at parameter `n` have length `keyLen n ≤ n`
+  * for every `SymmetricCipher` whose supported keys at parameter `n` have length `keyLen ≤ n`
     (every standard `n`-bit-key cipher) and every non-trivial query budget `2 ≤ q`, a `2`-query
     key-enumeration distinguisher forces `1 - 1 / 2 ^ n ≤ ε n q`, so `1 ≤ 2 * ε n q` for every
     `1 ≤ n` and `3 / 2 ≤ 2 * ε n q` for every `2 ≤ n`;
@@ -53,7 +57,7 @@ Exercise 5.12, printed p. 211):
     and `3 / 2 ≤ 2 * ε n q`.
   Consequently, the non-trivial (`< 1`) multi-query (`2 ≤ q`) regime of
   `repeatCiphertextGame_withinQueries_of_cpa` is strictly the information-theoretic long-key regime
-  (`1 ≤ n`, `2 ≤ q`, and `n * q < K n + 3`, requiring `keyLen n > n`).
+  (`1 ≤ n`, `2 ≤ q`, and `n * q < K n + 3`, requiring `keyLen > n`).
 * **Deterministic repeated-ciphertext attack** (`twoZeroRepeatAdversary`,
   `isQueryBounded_twoZeroRepeatAdversary`, `isOraclePPT_twoZeroRepeatAdversary`,
   `succProbability_repeatCiphertextGame_twoZeroRepeatAdversary`,
@@ -105,45 +109,29 @@ open scoped NNReal ENNReal
 section QueryBoundedReduction
 
 private theorem length_log_le_of_isQueryBounded {α : Type} (E : SymmetricCipher) (n : ℕ)
-    (k : List Bool) :
-    ∀ {p : FunctionOracleComp Unit α} {q : ℕ}, p.IsQueryBounded q →
-      ∀ (seen : List (List Bool)) (out : α × List (List Bool)),
-        out ∈ (ProbOracleComp.runWith (fun req s => ProbComp.eval (E.ciEncryptionOracle n k req s))
-          p seen).support → out.2.length ≤ seen.length + q := by
-  intro p q hq
-  induction hq with
-  | pure a m =>
-    intro seen out hout
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hout
-    subst hout
-    exact Nat.le_add_right _ _
-  | liftBind req cont m hcont ih =>
-    intro seen out hout
-    cases req with
-    | inl r =>
-      simp only [← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample_bind,
-        PMF.mem_support_bind_iff] at hout
-      obtain ⟨coin, -, hout'⟩ := hout
-      exact (ih coin seen out hout').trans (by simp)
-    | inr r =>
-      change out ∈ (ProbOracleComp.runWith
-        (fun req s => ProbComp.eval (E.ciEncryptionOracle n k req s))
-        (ProbOracleComp.query r >>= cont) seen).support at hout
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hout
-      obtain ⟨⟨ans, seen'⟩, hstep, hout'⟩ := hout
-      have hlen : seen'.length ≤ seen.length + 1 := by
-        unfold ciEncryptionOracle at hstep
-        split_ifs at hstep
-        · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-            PMF.mem_support_pure_iff] at hstep
-          obtain ⟨ct, -, hmk⟩ := hstep
-          cases hmk
-          simp
-        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-          cases hstep
-          exact Nat.le_succ _
-      exact (ih ans seen' out hout').trans (by simp only [Sum.elim_inr]; omega)
+    (k : List Bool) {p : FunctionOracleComp Unit α} {q : ℕ} (hq : p.IsQueryBounded q)
+    (seen : List (List Bool)) (out : α × List (List Bool))
+    (hout : out ∈ (ProbOracleComp.runWith
+      (fun req s => ProbComp.eval (E.ciEncryptionOracle n k req s)) p seen).support) :
+    out.2.length ≤ seen.length + q := by
+  have h := hq.run_interpret_invariant
+    (fun req s => ProbComp.eval (E.ciEncryptionOracle n k req s))
+    (fun rem s => s.length + rem ≤ seen.length + q)
+    (fun _ _ hr => by omega)
+    (fun rem req s hs ans s' hstep => by
+      unfold ciEncryptionOracle at hstep
+      split_ifs at hstep
+      · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+          PMF.mem_support_pure_iff] at hstep
+        obtain ⟨ct, -, hmk⟩ := hstep
+        cases hmk
+        simp only [List.length_cons]
+        omega
+      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
+        cases hstep
+        omega)
+    le_rfl out.1 out.2 (ProbOracleComp.runWith_eq_run_interpret _ p seen ▸ hout)
+  omega
 
 /-- Any adversary making at most `1` encryption oracle query logs at most one ciphertext and
 therefore wins `repeatCiphertextGame` with probability `0` (even at `n = 0`). -/
@@ -178,7 +166,7 @@ under `#5285`).
 
 For `q ≤ 1`, collision probability is `0` unconditionally. For `2 ≤ q`, `Game.WithinQueries` leaves
 running time and description size unbounded, so exhaustive key search collapses `2 * ε n q ≥ 1`
-for every short-key cipher (`keyLen n ≤ n`, `cpa_withinQueries_shortKey_collapse`) and
+for every short-key cipher (`keyLen ≤ n`, `cpa_withinQueries_shortKey_collapse`) and
 unconditionally for every `SymmetricCipher` once `K n + 3 ≤ n * q`
 (`exists_keyLen_cpa_withinQueries_collapse`). The non-trivial (`< 1`) multi-query regime is
 therefore strictly the information-theoretic long-key regime (`1 ≤ n`, `2 ≤ q`, `n * q < K n + 3`).
@@ -222,7 +210,8 @@ private theorem isQueryBounded_queryLeftMessages (n : ℕ) (ms : List (BitString
   | cons m ms ih =>
     unfold queryLeftMessages
     exact ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-      ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simp; omega)
+      ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
+      (by simp only [List.length_cons]; omega)
 
 /-- Time-unbounded `t n`-query Shannon key-enumeration CPA distinguisher over a finite candidate
 key set `keys n`: draws `t n` uniform `n`-bit plaintexts `ms`, queries `(ms i, 0^n)` for each `i`,
@@ -296,25 +285,6 @@ private theorem evalWith_queryLeftMessages_true (E : SymmetricCipher) (n : ℕ) 
       Bool.and_self, ↓reduceIte, ih]
     rfl
 
-private theorem uniform_vec_hit_finset_le {n t : ℕ}
-    (S : Finset (Fin t → BitString n)) (P : (Fin t → BitString n) → Bool)
-    (hP : ∀ ms, P ms = true → ms ∈ S) :
-    ((PMF.uniformOfFintype (Fin t → BitString n)).bind fun ms => PMF.pure (P ms)) true ≤
-      (S.card : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (n * t)) := by
-  classical
-  simp only [PMF.bind_apply, PMF.pure_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-    Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_bool,
-    ← pow_mul, Nat.cast_pow, Nat.cast_ofNat]
-  rw [← Finset.mul_sum]
-  refine (mul_le_mul_of_nonneg_left (c := (S.card : ℝ≥0∞)) ?_ zero_le).trans_eq ?_
-  · refine (Finset.sum_le_sum (g := fun ms : Fin t → BitString n =>
-        if ms ∈ S then (1 : ℝ≥0∞) else 0) fun ms _ => ?_).trans (by simp)
-    by_cases hp : true = P ms
-    · rw [ite_eq_left hp, ite_eq_left (hP ms hp.symm)]
-    · rw [ite_eq_right hp]
-      exact zero_le
-  · rw [mul_comm, ENNReal.div_eq_inv_mul, mul_comm]
-
 private theorem eval_cpaGame_false_cpaKeyEnumDist (E : SymmetricCipher)
     (keys : ℕ → Finset (List Bool)) (t : ℕ → ℕ) {n : ℕ}
     (hkeys : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k ∈ keys n) :
@@ -342,17 +312,21 @@ private theorem eval_cpaGame_true_cpaKeyEnumDist_true_le (E : SymmetricCipher)
   refine PMF.bind_apply_le_on_support _ fun k _ => ?_
   rw [PMF.bind_comm]
   refine PMF.bind_apply_le_on_support _ fun cts _ => ?_
+  rw [Probability.PMF.bind_pure_decide_apply_true, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  have hcard : Fintype.card (Fin (t n) → BitString n) = 2 ^ (n * t n) := by
+    simp only [Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      Fintype.card_bool, ← pow_mul]
+  rw [hcard, Nat.cast_pow, Nat.cast_ofNat, ← div_eq_mul_inv]
   let S : Finset (Fin (t n) → BitString n) :=
     (keys n).image fun kb =>
       fun i : Fin (t n) => BitString.ofList n ((E.decrypt n kb (cts.getD i.val [])).getD [])
-  refine (uniform_vec_hit_finset_le S _ fun ms hdec => ?_).trans ?_
-  · obtain ⟨-, kb, hkb, hmatch⟩ := of_decide_eq_true hdec
-    refine Finset.mem_image.mpr ⟨kb, hkb, ?_⟩
-    funext i
-    rw [hmatch i]
-    simp [BitString.ofList_ofFn]
-  · gcongr
-    exact_mod_cast Finset.card_image_le
+  gcongr
+  refine Nat.cast_le.mpr
+    ((Finset.card_le_card (t := S) fun ms hms => ?_).trans Finset.card_image_le)
+  obtain ⟨-, kb, hkb, hmatch⟩ := (Finset.mem_filter.mp hms).2
+  refine Finset.mem_image.mpr ⟨kb, hkb, funext fun i => ?_⟩
+  rw [hmatch i]
+  simp [BitString.ofList_ofFn]
 
 /-- Whenever every supported key of `E.keyGen n` lies in the finite set `keys n`, the `t n`-query
 Shannon key-enumeration distinguisher `cpaKeyEnumDist E keys t` achieves CPA advantage at least
@@ -371,30 +345,27 @@ theorem cpaKeyEnum_advantage_ge (E : SymmetricCipher) (keys : ℕ → Finset (Li
     eval_cpaGame_true_cpaKeyEnumDist_true_le E keys t n
 
 /-- **Short-key `2`-query collapse:** under `Game.WithinQueries`, for every `SymmetricCipher` `E`
-whose supported keys at parameter `n` have length `keyLen n ≤ n` and every non-trivial query budget
+whose supported keys at parameter `n` have length `keyLen ≤ n` and every non-trivial query budget
 `2 ≤ q`, `2`-query key enumeration forces `1 - 1 / 2 ^ n ≤ ε n q`, hence `1 ≤ 2 * ε n q` for every
 `1 ≤ n` and `(3 : ℝ≥0) / 2 ≤ 2 * ε n q` for every `2 ≤ n`. -/
-theorem cpa_withinQueries_shortKey_collapse (E : SymmetricCipher) (keyLen : ℕ → ℕ)
+theorem cpa_withinQueries_shortKey_collapse (E : SymmetricCipher) (keyLen : ℕ)
     {ε : ℕ → ℕ → ℝ≥0}
     (hcpa : Game.IndistinguishableWithin
       (fun B n => ProbComp.eval (E.cpaGame B false n))
       (fun B n => ProbComp.eval (E.cpaGame B true n))
       Game.WithinQueries ε)
     {n q : ℕ}
-    (hkey : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k.length = keyLen n)
-    (hlen : keyLen n ≤ n) (hq : 2 ≤ q) :
+    (hkey : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k.length = keyLen)
+    (hlen : keyLen ≤ n) (hq : 2 ≤ q) :
     1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ ε n q ∧
       (1 ≤ n → (1 : ℝ≥0) ≤ 2 * ε n q) ∧
       (2 ≤ n → (3 : ℝ≥0) / 2 ≤ 2 * ε n q) := by
-  classical
-  let keys : ℕ → Finset (List Bool) :=
-    fun m => (Finset.univ : Finset (BitString (keyLen m))).image List.ofFn
+  let keys : ℕ → Finset (List Bool) := fun _ => BitString.wordsOfLength keyLen
   have hmem : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k ∈ keys n := fun k hk =>
-    Finset.mem_image.mpr ⟨BitString.ofList (keyLen n) k, Finset.mem_univ _,
-      BitString.ofFn_ofList (hkey k hk)⟩
+    BitString.mem_wordsOfLength.mpr (hkey k hk)
   have hcard : ((keys n).card : ℝ≥0) ≤ (2 : ℝ≥0) ^ n := by
-    have hc : (keys n).card ≤ 2 ^ keyLen n := Finset.card_image_le.trans_eq (by simp)
-    exact_mod_cast hc.trans (Nat.pow_le_pow_right (by norm_num) hlen)
+    exact_mod_cast (BitString.card_wordsOfLength keyLen).le.trans
+      (Nat.pow_le_pow_right (by norm_num) hlen)
   have hdiv : ((keys n).card : ℝ≥0) / (2 : ℝ≥0) ^ (n * 2) ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
     rw [mul_two, pow_add, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
     exact mul_le_mul_of_nonneg_right hcard zero_le
@@ -418,21 +389,6 @@ theorem cpa_withinQueries_shortKey_collapse (E : SymmetricCipher) (keyLen : ℕ 
       norm_num
     exact h2.trans_le (hscale 2 hn2)
 
-private theorem card_sigma_bitString_le (K : ℕ) :
-    Fintype.card (Σ len : Fin (K + 1), BitString len.val) ≤ 2 ^ (K + 1) := by
-  rw [Fintype.card_sigma]
-  simp only [BitString.card]
-  have hsum : ∀ m : ℕ, (∑ len : Fin (m + 1), 2 ^ len.val) + 1 = 2 ^ (m + 1) := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [Fin.sum_univ_castSucc]
-      simp only [Fin.val_castSucc, Fin.val_last]
-      omega
-  have := hsum K
-  omega
-
 /-- **Unconditional Shannon key-length barrier for every `SymmetricCipher`:** with no assumption on
 key length, `E.keyGen_ppt` yields a polynomially bounded key-length cap `K : ℕ → ℕ` such that for
 every `n` and every query budget `q` with `K n + 3 ≤ n * q` (which implies `1 ≤ n`), key
@@ -446,21 +402,14 @@ theorem exists_keyLen_cpa_withinQueries_collapse (E : SymmetricCipher) {ε : ℕ
     ∃ K : ℕ → ℕ, PolynomiallyBounded K ∧
       ∀ {n q : ℕ}, K n + 3 ≤ n * q →
         (3 : ℝ≥0) / 4 ≤ ε n q ∧ (3 : ℝ≥0) / 2 ≤ 2 * ε n q := by
-  classical
   obtain ⟨c, d, hlen⟩ := E.keyGen_ppt.length_le
   let K : ℕ → ℕ := fun m => c * (m + 1) ^ d
   refine ⟨K, PolynomiallyBounded.of_forall_le c d fun _ => le_rfl, fun {n q} hqmul => ?_⟩
-  let keys : ℕ → Finset (List Bool) := fun m =>
-    (Finset.univ : Finset (Σ len : Fin (K m + 1), BitString len.val)).image fun p => List.ofFn p.2
-  have hmem : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k ∈ keys n := fun k hk => by
-    have hkLen : k.length ≤ K n := by simpa [encUnary_apply, encBits_apply] using hlen n k hk
-    exact Finset.mem_image.mpr
-      ⟨⟨⟨k.length, Nat.lt_succ_of_le hkLen⟩, BitString.ofList k.length k⟩,
-        Finset.mem_univ _, BitString.ofFn_ofList rfl⟩
+  let keys : ℕ → Finset (List Bool) := fun m => BitString.shortWords (K m)
+  have hmem : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k ∈ keys n := fun k hk =>
+    BitString.mem_shortWords.mpr (by simpa [encUnary_apply, encBits_apply] using hlen n k hk)
   have hcard : ((keys n).card : ℝ≥0) ≤ (2 : ℝ≥0) ^ (K n + 1) := by
-    have hc : (keys n).card ≤ 2 ^ (K n + 1) :=
-      Finset.card_image_le.trans (by simpa using card_sigma_bitString_le (K n))
-    exact_mod_cast hc
+    exact_mod_cast (BitString.card_shortWords_lt (K n)).le
   have hdiv : ((keys n).card : ℝ≥0) / (2 : ℝ≥0) ^ (n * q) ≤ 1 / 4 := by
     rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul]
     calc ((keys n).card : ℝ≥0) * 4

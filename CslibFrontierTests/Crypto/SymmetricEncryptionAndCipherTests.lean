@@ -1434,16 +1434,8 @@ private theorem eval_cpaGame_multiPadCipher_eq_lazy (b n : ℕ) (bit : Bool)
       (fun req cache => by
         dsimp only [unflagged, tableStep, multiPadLazyStep]
         by_cases hv : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
-        · simp only [hv, ↓reduceIte, PMF.map_bind, PMF.bind_bind, PMF.map_comp, Function.comp_def]
-          rw [show ((RandomOracle.complete dist cache).bind fun t =>
-              (PMF.uniformOfFintype (BitString b)).map fun r =>
-                (List.ofFn r ++ List.zipWith xor (List.ofFn (t r))
-                  (if bit then dropDelimited req.2 else undelimit req.2), t)) =
-              (PMF.uniformOfFintype (BitString b)).bind fun r =>
-                (RandomOracle.complete dist cache).map fun t =>
-                  (List.ofFn r ++ List.zipWith xor (List.ofFn (t r))
-                    (if bit then dropDelimited req.2 else undelimit req.2), t) from by
-            simpa only [PMF.map, Function.comp_def] using PMF.bind_comm _ _ _]
+        · simp only [hv, ↓reduceIte, PMF.bind_bind, PMF.map, Function.comp_def]
+          rw [PMF.bind_comm (RandomOracle.complete dist cache)]
           refine congrArg (PMF.bind _) (funext fun r => ?_)
           have hm := congrArg (PMF.map fun p : BitString n × (BitString b → BitString n) =>
               (List.ofFn r ++ List.zipWith xor (List.ofFn p.1)
@@ -1451,7 +1443,7 @@ private theorem eval_cpaGame_multiPadCipher_eq_lazy (b n : ℕ) (bit : Bool)
             (RandomOracle.answer_complete dist cache r)
           cases hcr : cache r <;>
             simpa [RandomOracle.answer, hcr, dist, PMF.monad_bind_eq_bind, PMF.map_bind,
-              PMF.bind_map, PMF.map_comp, Function.comp_def] using hm
+              PMF.bind_map, PMF.map, Function.comp_def] using hm
         · simp [hv, PMF.map, Function.comp_def]) (A n []) (fun _ => none))
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, RandomOracle.complete_empty,
     ProbOracleComp.runWith_readOnly] at hsim
@@ -1623,7 +1615,7 @@ example :
   · intro hcpa
     have hkey : ∀ k ∈ (ProbComp.eval (expandingOtpCipher.keyGen 1)).support, k.length = 1 :=
       fun k hk => BitString.length_of_mem_support_uniformList (BitString.eval_sampleList 1 ▸ hk)
-    have hcol := (cpa_withinQueries_shortKey_collapse expandingOtpCipher id hcpa
+    have hcol := (cpa_withinQueries_shortKey_collapse expandingOtpCipher 1 hcpa
       (n := 1) (q := 2) hkey le_rfl le_rfl).2.1 le_rfl
     exact absurd (NNReal.coe_le_coe.mpr hcol) (by norm_num)
   · obtain ⟨K, hpoly, hcol⟩ := exists_keyLen_cpa_withinQueries_collapse (multiPadCipher 4)
