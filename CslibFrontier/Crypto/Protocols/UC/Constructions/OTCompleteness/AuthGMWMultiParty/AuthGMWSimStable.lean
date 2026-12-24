@@ -19,7 +19,7 @@ asserting per-step couplings or UC realization):
 * `SubMono`: write-once extension of `s.mh` and `s.hm` (bits, `req`, `shares`, `delivered`),
   immutability of `sacDeltaZ`, `sacDeltaC`, `sacCoinSum`, and `pivotSacVVal` on locked rounds,
   and `syncSac_and_budget_of_mono`.
-* Exact unfolding and `MHSound` / `HMSound` preservation lemmas for `mhCommit`, `mhSetOpened`,
+* `MHSound` / `HMSound` preservation lemmas for `mhCommit`, `mhSetOpened`,
   `mhCommitCrossAll`, `hmStep`, `hmSetOpened`, `hmSimProveAnd`, `updPair`, and `applyPairPeers`.
 * `PivotStable`: single-pass stability of all ten reconstructed pivot values (`realReadyShare0`
   through `realSyncMask0`) and resulting `mkRealMH`, `mkRealHMEdge`, and `mkRealParty` update laws.
@@ -49,96 +49,7 @@ namespace Cslib.Crypto.Protocols.UC.AuthGMWSim
 
 open scoped ENNReal
 
-/-! ### Extensionality and primitive `fMultiHCom` / `fHComMul` update lemmas -/
-
-/-- Extensionality for `MulSlot`. -/
-theorem mulSlot_ext {a b : MulSlot} (h1 : a.req = b.req) (h2 : a.shares = b.shares)
-    (h3 : a.outCommitted = b.outCommitted) (h4 : a.delivered = b.delivered)
-    (h5 : a.aborted = b.aborted) : a = b := by
-  cases a with | mk _ _ _ _ _ => cases b with | mk _ _ _ _ _ =>
-    simp_all
-
-/-- Extensionality for `HComMulState`. -/
-theorem hmState_ext {a b : HComMulState} (hc : a.corrupt = b.corrupt)
-    (hb : ∀ r, a.hcomAnd.hcom.bank r = b.hcomAnd.hcom.bank r)
-    (ha : a.hcomAnd.andSlots = b.hcomAnd.andSlots)
-    (hm : ∀ mId, a.mulSlots mId = b.mulSlots mId) : a = b := by
-  rcases a with ⟨ca, ⟨⟨ba⟩, aa⟩, ma⟩
-  rcases b with ⟨cb, ⟨⟨bb⟩, ab⟩, mb⟩
-  have hbe : ba = bb := funext hb
-  have hme : ma = mb := funext hm
-  simp_all
-
-/-- Writing to an uncommitted `Option` slot is a write-once extension. -/
-theorem update_option_mono {α β : Type} [DecidableEq α] {f : α → Option β} {k : α} {v : β}
-    (hnone : f k = none) {x : α} {y : β} (hx : f x = some y) :
-    Function.update f k (some v) x = some y := by
-  have hne : x ≠ k := fun h => by
-    rw [h, hnone] at hx
-    cases hx
-  rwa [Function.update_of_ne hne]
-
-/-- Exact unfolding of `mhCommit` on a fresh in-bounds slot. -/
-theorem mhCommit_eq {n : ℕ} {mh : MultiHComState n} {i : Fin n} {id : ℕ} (b : Bool)
-    (hlt : id < (mh.bank i).cap) (hnone : (mh.bank i).bits id = none) :
-    mhCommit mh i id b =
-      { bank := Function.update mh.bank i
-          { mh.bank i with bits := Function.update (mh.bank i).bits id (some b) } } := by
-  simp [mhCommit, MultiHComState.stepInput, hlt, hnone]
-
-/-- Exact unfolding of `MultiHComState.stepInput i (.openLin ids)` when all slots are committed. -/
-theorem mhOpenLin_eq {n : ℕ} {mh : MultiHComState n} {i : Fin n} {ids : List ℕ} {v : Bool}
-    (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
-    (mh.stepInput i (.openLin ids)).2 = mhSetOpened mh i ids v := by
-  simp [MultiHComState.stepInput, hall, hv, mhSetOpened]
-
-/-- Exact unfolding of `hmStep role (.commit id b)` on a fresh in-bounds slot. -/
-theorem hmCommit_eq {hs : HComMulState} {role : Fin 2} {id : ℕ} (b : Bool)
-    (hlt : id < (hs.hcomAnd.hcom.bank role).cap)
-    (hnone : (hs.hcomAnd.hcom.bank role).bits id = none) :
-    hmStep role (.commit id b) hs = hs.setBankBit role id b := by
-  simp [hmStep, HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hlt, hnone, HComMulState.setBankBit]
-
-/-- Exact unfolding of `hmStep role (.openLin ids)` when all slots are committed. -/
-theorem hmOpenLin_eq {hs : HComMulState} {role : Fin 2} {ids : List ℕ} {v : Bool}
-    (hall : (hs.hcomAnd.hcom.bank role).allCommitted ids = true)
-    (hv : xorBits (hs.hcomAnd.hcom.bank role).bits ids = v) :
-    hmStep role (.openLin ids) hs = hmSetOpened hs role ids v := by
-  simp [hmStep, HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hall, hv, hmSetOpened]
-
-/-- Exact unfolding of `hmStep role (.proveAnd idA idB idD)` when `andHolds` holds. -/
-theorem hmProveAnd_eq {hs : HComMulState} {role : Fin 2} {idA idB idD : ℕ}
-    (hh : hs.hcomAnd.andHolds role idA idB idD = true) :
-    hmStep role (.proveAnd idA idB idD) hs = hmSimProveAnd role idA idB idD hs := by
-  dsimp only [hmStep, HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    hmSimProveAnd]
-  simp only [hh, Bool.and_true, decide_eq_true_eq]
-  split_ifs <;> rfl
-
-/-- Exact unfolding of `hmStep role (.reqMul mId sp)` on a fresh in-bounds request. -/
-theorem hmReqMul_eq {hs : HComMulState} {role : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hlt : mId < hs.cap) (hib : sp.inBounds hs.cap = true)
-    (hnone : (hs.mulSlots mId).req role = none) :
-    hmStep role (.reqMul mId sp) hs =
-      hs.setMul mId { hs.mulSlots mId with
-        req := Function.update (hs.mulSlots mId).req role (some sp) } := by
-  simp [hmStep, HComMulState.stepInput, hlt, hib, hnone]
-
-/-- `HComMulState.setBankBit` preserves `bits` at all other `(r, id')` and is write-once when
-`id` was `none`. -/
-theorem setBankBit_bits_mono {hs : HComMulState} {role : Fin 2} {id : ℕ} {b : Bool}
-    (hnone : (hs.hcomAnd.hcom.bank role).bits id = none)
-    {r : Fin 2} {id' : ℕ} {v : Bool}
-    (hv : (hs.hcomAnd.hcom.bank r).bits id' = some v) :
-    ((hs.setBankBit role id b).hcomAnd.hcom.bank r).bits id' = some v := by
-  dsimp only [HComMulState.setBankBit]
-  by_cases hr : r = role
-  · subst hr
-    rw [Function.update_self]
-    exact update_option_mono hnone hv
-  · rwa [Function.update_of_ne hr]
+/-! ### `MHSound` and `HMSound` preservation lemmas -/
 
 /-- `MHSound` is preserved by any `mhCommit`. -/
 theorem MHSound.commit {n κ c : ℕ} {h₀ : Fin n} {mh : MultiHComState n}
@@ -254,7 +165,7 @@ theorem HMEdgeSound.setBankBit {n κ c : ℕ} {C : Finset (Fin n)} {h₀ : Fin n
   obtain ⟨hcor, hcap, hcd, hop, hsh, hocs, hoc, hdel⟩ := h
   have hmono : ∀ r id' v, (hs.hcomAnd.hcom.bank r).bits id' = some v →
       ((hs.setBankBit role id b).hcomAnd.hcom.bank r).bits id' = some v :=
-    fun _ _ _ hv => setBankBit_bits_mono hnone hv
+    fun _ _ _ hv => HComMulState.setBankBit_bits_mono hnone hv
   have hmeta : ∀ r,
       ((hs.setBankBit role id b).hcomAnd.hcom.bank r).cap = (hs.hcomAnd.hcom.bank r).cap ∧
       ((hs.setBankBit role id b).hcomAnd.hcom.bank r).comDelivered =
@@ -285,7 +196,7 @@ theorem HMEdgeSound.commit {n κ c : ℕ} {C : Finset (Fin n)} {h₀ : Fin n}
     HMEdgeSound κ c C h₀ e (hmStep role (.commit id b) hs) := by
   by_cases hg : id < (hs.hcomAnd.hcom.bank role).cap ∧
       (hs.hcomAnd.hcom.bank role).bits id = none
-  · rw [hmCommit_eq b hg.1 hg.2]
+  · rw [hmStep, HComMulState.stepInput_commit_eq hg.1 hg.2]
     exact h.setBankBit b hg.2
   · have heq : hmStep role (.commit id b) hs = hs := by
       dsimp only [hmStep, HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
@@ -1359,8 +1270,9 @@ theorem PivotStable.mkRealHMEdge_eq_of_eq (hS : PivotStable κ c C (pivot C hH) 
   | none => exact he
   | some r0 =>
     have hr0 : edgeParty e r0 = pivot C hH := pairEmb_of_pairIndex_eq_some hpi
-    refine hmState_ext (by simp [he]) (fun r => ?_) (by simp [he]) (fun mId => ?_)
+    refine HComMulState.ext (by simp [he]) ?_ (funext fun mId => ?_)
     · dsimp only
+      refine congrArg₂ HComAndState.mk (congrArg HCom2State.mk (funext fun r => ?_)) (by simp [he])
       rw [he]
       by_cases hrr : r = r0
       · subst hrr
@@ -1377,7 +1289,7 @@ theorem PivotStable.mkRealHMEdge_eq_of_eq (hS : PivotStable κ c C (pivot C hH) 
             simpa [mkRealHMEdge, hpi, hrr, hkC] using hS.map_peerPairBit_eq hI hpi id)
             rfl rfl rfl rfl
     · dsimp only
-      refine mulSlot_ext (by simp [he]) ?_ (by simp [he]) (by simp [he]) (by simp [he])
+      refine MulSlot.ext (by simp [he]) ?_ (by simp [he]) (by simp [he]) (by simp [he])
       cases huv : ((s.hm e).mulSlots mId).shares with
       | none => simp [he, huv]
       | some uv =>
@@ -1432,8 +1344,10 @@ theorem PivotStable.mkRealHMEdge_of_bank_mul
   have hr0 : edgeParty e r0 = pivot C hH := pairEmb_of_pairIndex_eq_some hpi
   dsimp only [mkRealHMEdge]
   rw [hpi]
-  refine hmState_ext hcor (fun r => ?_) hand (fun mId => ?_)
-  · obtain ⟨hc, hcd, hop, hod, hab⟩ := hbkMeta r
+  refine HComMulState.ext hcor ?_ (funext fun mId => ?_)
+  · dsimp only
+    refine congrArg₂ HComAndState.mk (congrArg HCom2State.mk (funext fun r => ?_)) hand
+    obtain ⟨hc, hcd, hop, hod, hab⟩ := hbkMeta r
     by_cases hrr : r = r0
     · subst hrr
       simp only [↓reduceIte]
@@ -1446,7 +1360,7 @@ theorem PivotStable.mkRealHMEdge_of_bank_mul
       · simp only [hrr, hkC, ↓reduceIte]
         exact HComState.ext hc (funext fun id => by simpa [hkC] using hbits1 id) hcd hop hod hab
   · obtain ⟨hq, hoc, hd, ha⟩ := hmulMeta mId
-    refine mulSlot_ext hq ?_ hoc hd ha
+    refine MulSlot.ext hq ?_ hoc hd ha
     by_cases hse : ((s'.hm e).mulSlots mId).shares = ((s.hm e).mulSlots mId).shares
     · rw [hmulSh mId hse]
       dsimp only [mkRealHMEdge]
