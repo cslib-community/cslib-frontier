@@ -88,7 +88,8 @@ register_result "extensive-sequence-form-lp-minimax" where
     elements of H i label its decision nodes, and the equilibrium is a behavior strategy \
     for every player at every element of H i. This goes beyond the cited \
     source, which treats two players only ([vonStengel2007] §3.1, p. 53) and states no \
-    existence theorem for general-sum extensive games: the theorem follows from Nash's \
+    existence theorem for general-sum extensive games with imperfect information (for perfect \
+    information, p. 69 states existence in pure strategies): the theorem follows from Nash's \
     existence theorem for finite games (nash-existence, [Nash1951] Theorem 1) applied to \
     a finite game of the players who move in T, with pure strategies on the information \
     sets occurring on its terminal paths, and Kuhn's theorem ([vonStengel2007] \
