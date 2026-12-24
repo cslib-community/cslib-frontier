@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Symmetric
 public import CslibFrontier.Computability.USTCON.Space
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Symmetric
 
 /-!
 # Undirected connectivity, symmetric logarithmic space, and `SL = L`
@@ -24,32 +26,38 @@ constant number of labels per level, certified in `O(log m)` space on encodings 
 for every problem in `L enc`, the decider is only required to be correct on the encodings of
 instances; recognising which bit strings are encodings is not part of the statement.
 
-Symmetric logarithmic space (`Cslib.Complexity.SL`) is defined here by its logspace many-one
-reduction characterization as the class of problems logspace many-one reducible to `USTCON`
-[Lewis and Papadimitriou][LewisPapadimitriou1982]
-[Reingold, Section 1 and Theorem 4.2][Reingold2008] (the symmetric Turing machine model and its
-equivalence with logspace reducibility to `USTCON` are not separately formalized). Combining
-`USTCON_mem_L` with the logspace reduction of any problem in `L` to `USTCON` via the canonical
-two-vertex witness `Cslib.Complexity.USTCONInstance.ofBool` yields completeness of `USTCON` for `L`
-(`Cslib.Complexity.USTCON_logSpaceComplete_L`) and Reingold's corollary `SL = L`
-(`Cslib.Complexity.SL_eq_L`) [Reingold, Theorem 4.2][Reingold2008]. This completeness says
-nothing beyond `USTCON_mem_L`. Under logspace many-one reductions, every problem in `L` with a
-member and a non-member is complete for `L`, because the reduction can decide its input. A
-meaningful notion of completeness for `L` needs weaker reductions, such as first-order reductions;
-this file does not state one.
+Symmetric logarithmic space (`Cslib.Complexity.SL`) is defined directly by Lewis and
+Papadimitriou's symmetric multi-tape Turing machine model (`Turing.MultiTapeSTM`)
+[LewisPapadimitriou1982]: languages recognized by a finite-state binary symmetric multi-tape
+Turing machine within `O(log n)` work-tape space. Combining the Lewis–Papadimitriou logspace
+reduction of any symmetric logspace machine's configuration graph to `USTCON`
+(`Cslib.Complexity.MultiTapeSTM.logSpaceReducible_USTCON`), the symmetrization of the reversible
+Lange–McKenzie–Tapp simulation for deterministic logspace machines
+(`Cslib.Complexity.exists_multiTapeSTM_of_mem_L`), and Reingold's theorem (`USTCON_mem_L`) yields:
+* `USTCON` is logspace-complete for `SL` (`Cslib.Complexity.USTCON_logSpaceComplete_SL`),
+* `SL` coincides with logspace many-one reducibility to `USTCON` (`Cslib.Complexity.mem_SL_iff`),
+* **Reingold's corollary** `SL = L` (`Cslib.Complexity.SL_eq_L`)
+  [Reingold, Theorem 4.2][Reingold2008].
+
+Completeness of `USTCON` for `L` (`Cslib.Complexity.USTCON_logSpaceComplete_L`) says nothing beyond
+`USTCON_mem_L`: under logspace many-one reductions, every problem in `L` with a member and a
+non-member is complete for `L`, because the reduction can decide its input. A meaningful notion
+of completeness for `L` needs weaker reductions, such as first-order reductions; this file does
+not state one.
 
 ## Main definitions
 
-* `Cslib.Complexity.SL`: symmetric logarithmic space, characterized as the problems logspace
-  many-one reducible to `USTCON`.
+* `Cslib.Complexity.SL`: symmetric logarithmic space, defined via finite-state binary symmetric
+  multi-tape Turing machines (`Turing.MultiTapeSTM`) running in `O(log n)` space.
 
 ## Main results
 
 * `Cslib.Complexity.USTCON_mem_L`: undirected connectivity is in `L`.
-* `Cslib.Complexity.USTCON_mem_SL`, `Cslib.Complexity.LogSpaceReducible.mem_SL`: `USTCON ∈ SL` and
-  closure of `SL` under logspace many-one reductions.
 * `Cslib.Complexity.USTCON_logSpaceHard_SL`, `Cslib.Complexity.USTCON_logSpaceComplete_SL`:
-  `USTCON` is logspace-complete for `SL`, immediately from the definition of `SL`.
+  `USTCON` is logspace-complete for `SL` [LewisPapadimitriou1982].
+* `Cslib.Complexity.USTCON_mem_SL`, `Cslib.Complexity.LogSpaceReducible.mem_SL`,
+  `Cslib.Complexity.mem_SL_iff`: `USTCON ∈ SL`, closure of `SL` under logspace many-one reductions,
+  and equivalence between `SL` and logspace many-one reducibility to `USTCON`.
 * `Cslib.Complexity.USTCON_logSpaceHard_L`, `Cslib.Complexity.USTCON_logSpaceComplete_L`:
   `USTCON` is logspace-complete for `L`, immediately from `USTCON_mem_L`, as is every problem in
   `L` with a member and a non-member.
@@ -68,7 +76,7 @@ this file does not state one.
 
 namespace Cslib.Complexity
 
-open _root_.Turing.MultiTapeTM
+open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
 
@@ -77,35 +85,54 @@ space. -/
 theorem USTCON_mem_L : USTCON ∈ L encUSTCON :=
   ⟨_, USTCON.computableInLogSpace_decide, fun _ ↦ by simp⟩
 
-/-- **Symmetric logarithmic space** `SL`, defined by its logspace many-one reduction
-characterization as the class of problems logspace many-one reducible to undirected `s`–`t`
-connectivity `USTCON` [Lewis and Papadimitriou][LewisPapadimitriou1982]
-[Reingold, Section 1 and Theorem 4.2][Reingold2008]. The symmetric Turing machine model and its
-equivalence with logspace reducibility to `USTCON` are not separately formalized. -/
+/-- **Symmetric logarithmic space** `SL`: languages recognized by a finite-state binary symmetric
+multi-tape Turing machine (`Turing.MultiTapeSTM`) in `O(log n)` work-tape space
+[LewisPapadimitriou1982]. -/
 def SL (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | LogSpaceReducible enc encUSTCON A USTCON}
+  {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (stm : MultiTapeSTM k Bool State) (c : ℕ),
+    stm.RecognizesInSpace enc A fun a => c * (Nat.log2 (enc a).length + 1)}
 
-/-- Membership in `SL` is logspace many-one reducibility to `USTCON`. -/
-@[simp]
-theorem mem_SL_iff : A ∈ SL enc ↔ LogSpaceReducible enc encUSTCON A USTCON :=
-  Iff.rfl
+/-- **Lewis–Papadimitriou (1982)**: `USTCON` is logspace-hard for `SL`, via the logspace reduction
+of a symmetric machine's bounded-space configuration graph to undirected reachability. -/
+theorem USTCON_logSpaceHard_SL : LogSpaceHard SL encUSTCON USTCON := by
+  rintro α enc A ⟨k, State, _, stm, c, hrec⟩
+  exact MultiTapeSTM.logSpaceReducible_USTCON stm hrec
+
+/-- **Symmetric logarithmic space is contained in deterministic logarithmic space**: every
+symmetric logspace machine reduces in logarithmic space to `USTCON` (`USTCON_logSpaceHard_SL`),
+which lies in `L` by Reingold's theorem (`USTCON_mem_L`) [Reingold, Theorem 4.2][Reingold2008]. -/
+theorem SL_subset_L : SL enc ⊆ L enc :=
+  USTCON_logSpaceHard_SL.subset_L USTCON_mem_L enc
+
+/-- **Deterministic logarithmic space is contained in symmetric logarithmic space**: every
+language in `L` is recognized by the symmetrized reversible Lange–McKenzie–Tapp simulation in
+logarithmic space. -/
+theorem L_subset_SL : L enc ⊆ SL enc :=
+  fun _ hA ↦ exists_multiTapeSTM_of_mem_L hA
+
+/-- **Reingold's corollary (`SL = L`)** [Reingold, Theorem 4.2][Reingold2008]: symmetric
+logarithmic space coincides with deterministic logarithmic space. -/
+theorem SL_eq_L : SL enc = L enc :=
+  Set.Subset.antisymm SL_subset_L L_subset_SL
 
 /-- Undirected `s`–`t` connectivity belongs to `SL`. -/
 theorem USTCON_mem_SL : USTCON ∈ SL encUSTCON :=
-  LogSpaceReducible.refl encUSTCON USTCON
+  L_subset_SL USTCON_mem_L
 
 /-- **`SL` is closed under logspace many-one reductions.** -/
 theorem LogSpaceReducible.mem_SL (hAB : LogSpaceReducible enc encB A B) (hB : B ∈ SL encB) :
-    A ∈ SL enc :=
-  hAB.trans hB
+    A ∈ SL enc := by
+  rw [SL_eq_L] at hB ⊢
+  exact hAB.mem_L hB
 
-/-- `USTCON` is logspace-hard for `SL`. This holds by the definition of `SL`; the theorem of Lewis
-and Papadimitriou about symmetric machines is not formalized. -/
-theorem USTCON_logSpaceHard_SL : LogSpaceHard SL encUSTCON USTCON :=
-  fun _ _ _ hA ↦ hA
+/-- Membership in `SL` is equivalent to logspace many-one reducibility to `USTCON`
+[LewisPapadimitriou1982]. -/
+@[simp]
+theorem mem_SL_iff : A ∈ SL enc ↔ LogSpaceReducible enc encUSTCON A USTCON :=
+  ⟨USTCON_logSpaceHard_SL enc A, fun h ↦ h.mem_SL USTCON_mem_SL⟩
 
-/-- `USTCON` is logspace-complete for `SL`, by the definition of `SL`. For symmetric machines this
-is the theorem of Lewis and Papadimitriou [LewisPapadimitriou1982], which is not formalized. -/
+/-- **Lewis–Papadimitriou (1982)**: `USTCON` is logspace-complete for `SL`
+[LewisPapadimitriou1982]. -/
 theorem USTCON_logSpaceComplete_SL : LogSpaceComplete SL encUSTCON USTCON :=
   ⟨USTCON_mem_SL, USTCON_logSpaceHard_SL⟩
 
@@ -123,23 +150,6 @@ theorem USTCON_logSpaceHard_L : LogSpaceHard L encUSTCON USTCON := by
 problem in `L` with a member and a non-member (`USTCON_logSpaceHard_L`). -/
 theorem USTCON_logSpaceComplete_L : LogSpaceComplete L encUSTCON USTCON :=
   ⟨USTCON_mem_L, USTCON_logSpaceHard_L⟩
-
-/-- **Symmetric logarithmic space is contained in deterministic logarithmic space**: every
-problem logspace-reducible to `USTCON` is in `L` by `USTCON_mem_L`
-[Reingold, Theorem 4.2][Reingold2008]. -/
-theorem SL_subset_L : SL enc ⊆ L enc :=
-  USTCON_logSpaceHard_SL.subset_L USTCON_mem_L enc
-
-/-- **Deterministic logarithmic space is contained in symmetric logarithmic space**: every
-problem in `L` reduces in logarithmic space to `USTCON` via a two-vertex witness. -/
-theorem L_subset_SL : L enc ⊆ SL enc :=
-  fun _ hA ↦ USTCON_logSpaceHard_L enc _ hA
-
-/-- **Reingold's corollary (`SL = L`)** [Reingold, Theorem 4.2][Reingold2008]: symmetric
-logarithmic space, characterized by logspace many-one reducibility to `USTCON`, coincides with
-deterministic logarithmic space. -/
-theorem SL_eq_L : SL enc = L enc :=
-  Set.Subset.antisymm SL_subset_L L_subset_SL
 
 /-- **`SL` is closed under complement**, as a consequence of `SL = L` and `compl_mem_L`. -/
 theorem compl_mem_SL (h : A ∈ SL enc) : Aᶜ ∈ SL enc := by
