@@ -13,7 +13,9 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.DispatchableForm
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 
 /-! # Dynamic controllability of simple temporal networks with uncertainty -/
 
@@ -392,3 +394,85 @@ register_result "morris-stnu-dispatchable-form" where
     strategies is not stated in the source. The bounds of a link may be equal. Dispatchability \
     for known durations is that of Morris (2016). No running-time claim, and the result need not \
     be minimal."
+
+register_result "cairo-rizzi-stnu-extreme-durations" where
+  title := "Dynamic controllability does not change if durations can only be least or greatest \
+    (Cairo and Rizzi 2017)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoRizzi2017,
+      theorem := "Corollary 14, second half; Definition 2; Lemma 6 (background)",
+      locator := "Section 5, p. 8:13; Section 4, pp. 8:8-8:9; Section 2, p. 8:5" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllableOn_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllableOn_extremes_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 9b32e4aa391785d74ab684498af8c273cebf4029, \
+    recorded on #21539 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8009655026). \
+    It read all of the source and compared Definition 2, Lemma 6 and Corollary 14 with \
+    the statements. It did not check the proofs. A later change, which weakens the \
+    hypotheses of a lemma and rewords the documentation, was checked by another such \
+    agent at commit e99da38f05a50e198870557b8d250bb1239de398 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8010422481)."
+  scope := "Well-formed networks (in particular, positive least durations) with finitely many \
+    time-points, times in any linearly ordered commutative group (the source uses the \
+    reals), and delayed or instantaneous reaction (the source has delayed reaction only). \
+    The durations are known to form a situation in a set that is extremal-closed in the \
+    sense of Definition 2 and not empty, as in Section 2 of the source. No time horizon is \
+    needed, where Theorem 12 of the source assumes one. Corollary 14 itself is about least \
+    and greatest durations only, and that is the corollary here; the theorem is for every \
+    such set, as is Lemma 6 of the source, which is the soundness direction. The first half \
+    of Corollary 14, on revealing a duration early, is not stated. The proof uses the \
+    edge-generation rules and semi-reducible negative loops instead of the source's rules \
+    and its late strategy."
+
+register_result "stnu-minimum-dispatchable-networks" where
+  title := "If only contingent links fix distances, irredundant dispatchable simple temporal \
+    networks with uncertainty have the fewest entries among equivalent ones"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := HunsbergerPosenato2024Minimal,
+      theorem := "Definition 9 and Theorem 6 (background)",
+      locator := "Definition 3, p. 291; Definition 9, p. 292; Algorithm 1, p. 294; Theorem 5, \
+        p. 297; Theorem 6, p. 298" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsIrredundant.size_le
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.isIrredundant_iff,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.exists_isPart_isIrredundant
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 052813d52fd83477dde40de7dd5db2a53f0010d8, \
+    recorded on #21519 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8008692206). \
+    It read the definitions, the algorithm, Lemma 3 and Theorems 5 and 6 of the source, \
+    and recomputed the examples. It did not check the proofs. The later changes, among \
+    them that the size may be infinite, were checked by another such agent at commit \
+    33da6c0484adfd2cee2e7a4ab85083baa3558252 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937)."
+  scope := "Finitely many contingent links, positive least durations, distinct contingent \
+    time-points for distinct links, and times in any linearly ordered commutative group. \
+    The source leaves the distinctness implicit. Another hypothesis is not in the \
+    source: there are no durations for which two time-points that no chain of links \
+    joins are at a fixed distance from each other. An example in the module shows that \
+    the conclusion can fail without it. Every link has a least duration strictly below \
+    its greatest, as in the source's Definition 3; whether this is needed is left open. \
+    The source's algorithm and its Theorems 5 and 6 about it are not formalized. The \
+    algorithm removes edges with the help of stand-in edges and then removes those; here \
+    every removal has to keep the network equivalent and dispatchable. Theorem 6 states \
+    that the result has a minimal number of edges, and its proof argues that no single \
+    edge of the result can be removed. The theorem here compares an irredundant network \
+    with every equivalent dispatchable one. The size counts requirements between \
+    different time-points, and waits; it is infinite if there are infinitely many. \
+    Equivalent networks have the same links, and their bounds are not counted. No \
+    running-time claim."

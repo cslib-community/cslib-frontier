@@ -151,7 +151,7 @@ theorem gainRanges_getD (k : Fin rs.length) : (c.gainRanges rs).getD k default =
 
 /-- **`c'` is `c` with the values `v b` on the branches `b` of `rs`** and nothing else changed. That
 the values lie in the ranges is not part of it. -/
-private structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
+structure VariesTo (c : Netlist) (rs : List ValueRange) (v : ℕ → ℚ) (c' : Netlist) :
     Prop where
   /-- The input ports are the same. -/
   inputs : c'.inputs = c.inputs
@@ -304,6 +304,44 @@ private theorem isPerturbation_mnaWithValues (hn : (rs.map (·.branch)).Nodup)
       ring
     · rw [ite_eq_right fun h => hi ⟨h.1, h.2.1⟩, ite_eq_right hi, add_zero]
 
+/-- With its own values, the equations with real values are those of the netlist. -/
+theorem mnaWithValues_value (bs : List ℕ) :
+    c.mnaWithValues bs (fun b => c.value b) = c.mna := by
+  have hE : (c.mnaWithValues bs fun b => c.value b).E = c.mna.E := by
+    ext i j
+    rw [E_apply]
+    simp only [mnaWithValues, of_apply, eEntryWithValues]
+    split_ifs with h
+    · obtain ⟨hi, hm, hr⟩ := h
+      simp only [sparseGet_valueRow, eEntry, value, not_lt.2 hi, ↓reduceIte]
+      cases h : (c.branch (i - c.nodes)).elem <;>
+        simp_all [Element.stamp, Element.isReactive, Element.value?]
+    · rfl
+  have hF : (c.mnaWithValues bs fun b => c.value b).F = c.mna.F := by
+    ext i j
+    rw [F_apply]
+    simp only [mnaWithValues, of_apply, fEntryWithValues]
+    split_ifs with h
+    · obtain ⟨hi, hm, hr⟩ := h
+      simp only [fEntry, value, not_lt.2 hi, ↓reduceIte]
+      cases h : (c.branch (i - c.nodes)).elem <;>
+        simp_all [Element.stamp, Element.value?, sub_eq_add_neg]
+    · rfl
+  exact congrArg₂ (fun E F => { c.mna with E, F }) hE hF
+
+/-- The differential states do not depend on the values: if none of the values is `0`, `E` has the
+same kernel. -/
+theorem mnaWithValues_E_mulVec_eq_zero {bs : List ℕ} {v w : ℕ → ℝ} (hv : ∀ b ∈ bs, v b ≠ 0)
+    {ζ : Fin c.size → ℝ} (h : (c.mnaWithValues bs v).E *ᵥ ζ = 0) :
+    (c.mnaWithValues bs w).E *ᵥ ζ = 0 := by
+  ext i
+  have hi := congrFun h i
+  simp only [mnaWithValues, mulVec, dotProduct, of_apply, eEntryWithValues, Pi.zero_apply] at hi ⊢
+  split_ifs at hi ⊢ with hc
+  · simp only [mul_assoc, ← Finset.mul_sum] at hi ⊢
+    rw [(mul_eq_zero.1 hi).resolve_left (hv _ hc.2.1), mul_zero]
+  · exact hi
+
 /-- The equation of a capacitor or an inductor is its value times the row of its quantity. -/
 private theorem valueSystem_E_apply {b : ℕ} (hb : b < c.branches.length)
     (hr : (c.branch b).elem.isReactive = true) (j : Fin c.size) :
@@ -312,6 +350,13 @@ private theorem valueSystem_E_apply {b : ℕ} (hb : b < c.branches.length)
   simp only [valueSystem, map_apply, ofSparse_apply]
   rw [sparseGet_eSparse (by simp only [size]; omega), sparseGet_valueRow, eEntry, value]
   cases h : (c.branch b).elem <;> simp_all [Element.stamp, Element.isReactive, Element.value?]
+
+/-- The resistors, capacitors and inductors of a well-formed netlist have positive values. -/
+theorem value_pos (hc : c.check = true) {b : ℕ} (hb : b < c.branches.length)
+    (hv : (c.branch b).elem.value?.isSome) : 0 < c.value b := by
+  have hel := List.all_eq_true.1 hc (c.branch b) (by simp [branch, List.getD_eq_getElem?_getD, hb])
+  rw [value]
+  cases h : (c.branch b).elem <;> simp_all [Element.check, Element.value?]
 
 /-- **The quantities of the varying capacitors and inductors are differential coordinates**: they do
 not depend on the algebraic ones, for any decoupling. -/
@@ -322,11 +367,8 @@ private theorem valueOutputs_mul_Q₂ {κ ρ : Type*} [Fintype κ] [Fintype ρ] 
     (realOfSparse rs.length c.size (c.valueOutputs rs) * D.Q₂) k = 0 := by
   set b := (rs.getD k default).branch with hb'
   have hv : (c.value b : ℝ) ≠ 0 := by
-    have hel := List.all_eq_true.1 hc (c.branch b)
-      (by simp [branch, List.getD_eq_getElem?_getD, hb])
-    rw [Rat.cast_ne_zero, value]
-    cases h : (c.branch b).elem <;>
-      simp_all [Element.check, Element.isReactive, Element.value?, ne_of_gt]
+    refine Rat.cast_ne_zero.2 (value_pos hc hb ?_).ne'
+    cases h : (c.branch b).elem <;> simp_all [Element.isReactive, Element.value?]
   have hE : (c.valueSystem rs).E * D.Q₂ = 0 := by
     rw [D.E_eq_mul_Q₁_mul_Q₁', Matrix.mul_assoc, D.Q₁'_Q₂, Matrix.mul_zero]
   have hH : ∀ j, (c.valueSystem rs).E ⟨c.nodes + b, by simp only [size]; omega⟩ j =
@@ -339,7 +381,7 @@ private theorem valueOutputs_mul_Q₂ {κ ρ : Type*} [Fintype κ] [Fintype ρ] 
   exact (mul_eq_zero.1 this).resolve_left hv
 
 /-- The entries of the equations of an instance are those with the real values. -/
-private theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) {r : ℕ} (hr : r < c.size) :
     (∀ j, (c'.eEntry r j : ℝ) = c.eEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) ∧
       (∀ j < c.size, (c'.fEntry r j : ℝ) =
@@ -370,8 +412,48 @@ private theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesT
     simp only [eEntry, fEntry, gEntry, bEntry, eEntryWithValues, fEntryWithValues, h.nodes, hi, hb,
       hm, false_and, and_false, ↓reduceIte, implies_true, and_self]
 
+/-- The entries of the equations with real values do not depend on the rational values that they
+replace. -/
+theorem VariesTo.entriesWithValues {w : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs w c')
+    (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {r : ℕ}
+    (hr : r < c.size) :
+    (∀ j, c'.eEntryWithValues (rs.map (·.branch)) v r j =
+        c.eEntryWithValues (rs.map (·.branch)) v r j) ∧
+      ∀ j < c.size, c'.fEntryWithValues (rs.map (·.branch)) v r j =
+        c.fEntryWithValues (rs.map (·.branch)) v r j := by
+  obtain ⟨hE, hF, -⟩ := h.entries hrs hr
+  by_cases hl : c.nodes ≤ r ∧ r - c.nodes ∈ rs.map (·.branch)
+  · have hv := hrs _ hl.2
+    have hb := h.branch (r - c.nodes) (by simp only [size] at hr; omega)
+    rw [ite_eq_left hl.2] at hb
+    clear hE hF
+    simp only [eEntryWithValues, fEntryWithValues, eEntry, fEntry, valueRow, h.nodes, hb, hl,
+      true_and, not_lt.2 hl.1, ↓reduceIte]
+    cases he : (c.branch (r - c.nodes)).elem <;>
+      simp_all [Element.withValue, Element.value?, Element.stamp, Element.isReactive]
+  · simp only [eEntryWithValues, fEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
+      ↓reduceIte] at hE hF ⊢
+    exact ⟨hE, hF⟩
+
+/-- A system with the entries of `mnaWithValues` has its properties, if its dimensions are equal to
+those of `c`, but not definitionally so. -/
+theorem mnaWithValues_transport {bs : List ℕ} {v : ℕ → ℝ}
+    (motive : ∀ N q, DescriptorSystem (Fin N) (Fin q) → Prop) {N q : ℕ} {T : DescriptorSystem
+    (Fin N) (Fin q)}
+    (hN : N = c.size) (hq : q = c.inputs) (hE : ∀ r j, T.E r j = c.eEntryWithValues bs v r j)
+    (hF : ∀ r j, T.F r j = c.fEntryWithValues bs v r j) (hG : ∀ r j, T.G r j = c.gEntry r j)
+    (hb : ∀ r, T.b r = c.bEntry r) :
+    motive N q T ↔ motive _ _ (c.mnaWithValues bs v) := by
+  subst hN hq
+  obtain ⟨E, F, G, b⟩ := T
+  obtain rfl : E = _ := Matrix.ext hE
+  obtain rfl : F = _ := Matrix.ext hF
+  obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (G_apply r j).symm
+  obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (b_apply r).symm
+  rfl
+
 /-- A netlist that varies from a well-formed one in positive values is well formed. -/
-private theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hc : c.check = true) (hv : ∀ b ∈ rs.map (·.branch), 0 < v b) : c'.check = true := by
   simp only [Netlist.check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc ⊢
   intro br hbr
@@ -585,26 +667,17 @@ private theorem exists_stable_of_check (h : cert.check c rs = true) :
     obtain ⟨⟨⟨-, h₂⟩, h₃⟩, -⟩ := hrs r hr
     exact ⟨h₂, h₃.trans_le (hmem r hr).1⟩
   have hc' := hv.check hc fun b hb => (hrs' b hb).2
-  -- the instance has the size of the centre, but not definitionally
-  have key : ∀ (N q : ℕ) (T : DescriptorSystem (Fin N) (Fin q)), N = c.size → q = c.inputs →
-      (∀ r j, T.E r j = c.eEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.F r j = c.fEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.G r j = c.gEntry r j) → (∀ r, T.b r = c.bEntry r) →
-      IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α := by
-    rintro _ _ ⟨E, F, G, b⟩ rfl rfl hE hF hG hb
-    obtain rfl : E = _ := Matrix.ext hE
-    obtain rfl : F = _ := Matrix.ext hF
-    obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (Netlist.G_apply r j).symm
-    obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (Netlist.b_apply r).symm
-    exact hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr
   have hN : c'.size = c.size := by simp only [Netlist.size, hv.nodes, hv.length]
   have hent := fun r : Fin c'.size =>
     hv.entries (fun b hb => (hrs' b hb).1) (r.is_lt.trans_eq hN)
-  obtain ⟨z₀, hz₀, hex, hdec⟩ := key _ _ c'.mna hN hv.inputs
+  -- the instance has the size of the centre, but not definitionally
+  obtain ⟨z₀, hz₀, hex, hdec⟩ := (Netlist.mnaWithValues_transport
+    (fun N _ T => IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α) hN hv.inputs
     (fun r j => (Netlist.E_apply r j).trans ((hent r).1 j))
     (fun r j => (Netlist.F_apply r j).trans ((hent r).2.1 j (j.is_lt.trans_eq hN)))
     (fun r j => (Netlist.G_apply r j).trans (by rw [(hent r).2.2.1 j]))
-    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])
+    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])).2
+    (hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr)
   have hs := uniqueDiffOn_Ici (0 : ℝ)
   refine ⟨z₀, (Netlist.isTrajectoryOn_iff hc' hs).2
     (by simpa only [Fin.append_castAdd_natAdd] using hz₀.isSolutionOn (Ici 0)), fun x₀ => ?_,
@@ -672,13 +745,15 @@ private theorem valueOf_mem {θ : List ℚ} (hθ : D.Admits θ) {n : List Char} 
       · exact ⟨(min_le_right _ _).trans (mul_le_mul_of_nonpos_left htz.2 hk),
           (mul_le_mul_of_nonpos_left htz.1 hk).trans (le_max_left _ _)⟩
 
-private theorem branch_substitute (θ : List ℚ) {b : ℕ} (hb : b < P.netlist.branches.length) :
+/-- The branches of an instance. -/
+theorem branch_substitute (θ : List ℚ) {b : ℕ} (hb : b < P.netlist.branches.length) :
     (D.substitute θ P).netlist.branch b = (P.branchNames[b]?.bind (D.valueOf θ)).elim
       (P.netlist.branch b) fun v =>
         { P.netlist.branch b with elem := (P.netlist.branch b).elem.withValue v } := by
   simp [Netlist.branch, substitute, List.getD_eq_getElem?_getD, hb]
 
-private theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
+/-- The ranges of a declaration: one for each branch with a declared name. -/
+theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
     r.branch < P.netlist.branches.length ∧
       ∃ x y, P.branchNames[r.branch]?.bind (D.valueOf (D.map (·.lo))) = some x ∧
         P.branchNames[r.branch]?.bind (D.valueOf (D.map (·.hi))) = some y ∧
@@ -694,6 +769,37 @@ private theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
   · rintro ⟨hb, x, y, hx, hy, h₁, h₂⟩
     refine ⟨r.branch, hb, ?_⟩
     simp only [hx, hy, ← h₁, ← h₂]
+
+/-- The ranges of a declaration belong to different branches. -/
+theorem nodup_valueRanges : ((D.valueRanges P).map (·.branch)).Nodup := by
+  rw [List.Nodup, List.pairwise_map, valueRanges, List.pairwise_filterMap]
+  refine List.nodup_range.imp fun hne r hr r' hr' => ?_
+  split at hr <;> split at hr' <;> cases hr <;> cases hr'
+  exact hne
+
+private theorem exists_valueOf_hi {n : List Char} {x : ℚ}
+    (h : D.valueOf (D.map (·.lo)) n = some x) : ∃ y, D.valueOf (D.map (·.hi)) n = some y := by
+  induction D with
+  | nil => simp [valueOf] at h
+  | cons t D ih =>
+    simp only [List.map_cons, valueOf] at h ⊢
+    cases hl : t.elems.lookup n with
+    | none => exact ih (by simpa [hl] using h)
+    | some k => exact ⟨_, rfl⟩
+
+/-- A branch without a range is set by no values of the parameters. -/
+theorem bind_valueOf_eq_none {b : ℕ} (hb : b < P.netlist.branches.length)
+    (hm : b ∉ (D.valueRanges P).map (·.branch)) (θ : List ℚ) :
+    P.branchNames[b]?.bind (D.valueOf θ) = none := by
+  cases hn : P.branchNames[b]? with
+  | none => rfl
+  | some n =>
+    refine valueOf_eq_none_of_lo ?_ θ
+    by_contra h
+    obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1 h
+    obtain ⟨y, hy⟩ := exists_valueOf_hi hx
+    exact hm (List.mem_map.2 ⟨⟨b, min x y, max x y⟩,
+      mem_valueRanges.2 ⟨hb, x, y, by simp [hn, hx], by simp [hn, hy], rfl, rfl⟩, rfl⟩)
 
 /-- Two instances of a declaration vary from each other in the declared branches, with values in the
 ranges if the second one is admitted. -/
@@ -718,16 +824,7 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
       | none => rfl
       | some v₀ => cases (P.netlist.branch r.branch).elem <;> rfl
     · rw [ite_eq_right hm]
-      have hnone : ∀ θ, P.branchNames[b]?.bind (D.valueOf θ) = none := by
-        cases hn : P.branchNames[b]? with
-        | none => exact fun _ => rfl
-        | some n =>
-          refine fun θ => valueOf_eq_none_of_lo ?_ θ
-          by_contra h
-          obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1 h
-          obtain ⟨-, y, -, hy, -⟩ := valueOf_mem hθ hx
-          exact hm (List.mem_map.2 ⟨⟨b, min x y, max x y⟩,
-            mem_valueRanges.2 ⟨hb, x, y, by simp [hn, hx], by simp [hn, hy], rfl, rfl⟩, rfl⟩)
+      have hnone := bind_valueOf_eq_none hb hm
       rw [hnone, hnone]
   · obtain ⟨-, x, y, hx, hy, h₁, h₂⟩ := mem_valueRanges.1 hr
     obtain ⟨n, hn, hx⟩ := Option.bind_eq_some_iff.1 hx

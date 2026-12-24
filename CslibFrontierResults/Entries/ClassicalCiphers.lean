@@ -9,10 +9,13 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
+import CslibFrontier.Crypto.Primitives.PRG.LFSR
+import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringRegister
 
 /-!
-# The affine and Hill ciphers: keys, known-plaintext attacks and perfect secrecy
+# Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, and the LFSR
 -/
 
 register_result "affine-cipher-keys" where
@@ -234,3 +237,208 @@ register_result "hill-not-perfectly-secret" where
     trivial ring, there is one message and the scheme is perfectly secret. In Shannon's terms the \
     zero block is a residue class of its own; neither Shannon nor Stinson-Paterson says whether \
     the Hill cipher is perfectly secret. No adversary or computational bound."
+
+register_result "vigenere-kappa-test" where
+  title := "The kappa test: a Vigenère cryptogram keeps the plaintext's coincidences at the \
+    multiples of the period and, averaged over keys, has the random rate at every other shift"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Kullback1938,
+      theorem := "Coincidences between superimposed texts: kept under a common encipherment, \
+        N p on average for N pairs with p the sum of the squared letter probabilities, and the \
+        expected numbers for rows a period apart and for random text (background)",
+      locator := "Revised edition, §24a–f, pp. 81–83; §26b, pp. 84–85" },
+    { paper := Friedman1935,
+      theorem := "The test: repetitions in a column at the true period, and the ratios .066 and \
+        .038 (background)",
+      locator := "p. 11 and its footnote 3" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.collisionCount_eq_sum_coincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_coincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.coincidencesAt_vigenereWord_of_dvd,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_coincidencesAt_vigenereWord,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_mul_coincidencesAt_vigenereWord,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_collisionCount_vigenereWord]
+  scope := "For a finite additive commutative group G, a keyword Fin p → G with p > 0 and a \
+    message Fin n → G, enciphering cᵢ = mᵢ + k (i mod p). At a shift s that p divides the \
+    cryptogram has exactly the plaintext's coincidences, for every key. At any other shift, \
+    summed over all keys, it has (n − s) |G|^(p − 1), so (n − s) / |G| on average under a \
+    uniformly random key, for every plaintext. Summing over shifts gives the collisions of the \
+    cryptogram over all keys. For n letters drawn independently from a PMF μ, the expected \
+    coincidences at a shift s > 0 are (n − s) ∑ₐ μ(a)². Kullback says that texts enciphered so \
+    that letters the same distance from the start undergo the same encipherment show the same \
+    coincidences as the plaintexts (§24a), the invariance here; that N superimposed pairs give N p \
+    coincidences on average with p the sum of the squared letter probabilities (§24b–f), the \
+    i.i.d. mean here for two independent texts, where for a word against its own shift the pairs \
+    are not independent but the mean is the same; and, for rows of N letters a period apart, the \
+    expected number Np with p = 0.066 for English, and N/26 for random text (§26b). Friedman says \
+    that at the true period the repetitions in a column come from the same secondary alphabet, and \
+    his footnote 3 gives the ratios .066 and .038 from his and Kullback's later analyses. Neither \
+    states the exact counts over all keys for a fixed plaintext, nor the identity between \
+    collisions and coincidences summed over the shifts."
+
+register_result "mutual-index-of-coincidence" where
+  title := "The expected mutual index of coincidence M_g of a shifted column is largest at the \
+    true shift"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019,
+      theorem := "The mutual index M_g, eq. (2.1), and Exercise 2.22",
+      locator := "4th edition, §2.2.3, p. 47; Exercise 2.22, p. 55" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_iid_mul_mutualIndex_eq_iff]
+  scope := "For a finite additive commutative group G, a PMF μ on G and a column of n > 0 \
+    letters drawn independently from μ and shifted by k, M_g = ∑ₐ μ(a) f_{a+g} / n has expected \
+    value ∑ₐ μ(a) μ(a + g − k), at most the collision probability ∑ₐ μ(a)², with equality \
+    exactly when μ is invariant under the shift by g − k. The book defines M_g over ℤ₂₆ against \
+    English frequencies, says M_g ≈ ∑ pᵢ² = 0.065 when g = kᵢ and usually significantly smaller \
+    otherwise (p. 47), and leaves the justification to Exercise 2.22, whose part (a) is the \
+    rearrangement inequality and part (b) asks why eq. (2.1) is likely to be largest at g = kᵢ. \
+    Here the claims are about the expectation over the column; the equality case is not in the \
+    book."
+
+register_result "lfsr-period-bound" where
+  title := "An LFSR of order m > 0 over a finite nontrivial ring with q elements has an eventual \
+    period of at most q^m − 1, and is periodic from the start when c₀ is a unit"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := StinsonPaterson2019,
+      theorem := "Exercise 2.20 (period at most |Σ| for a finite-state keystream generator); \
+        LFSR keystream and Example 2.8 (background)",
+      locator := "4th edition, Exercise 2.20, p. 54; §2.1.7, pp. 36–37" }
+  ]
+  theorems := [
+    Cslib.LinearRecurringSeq.tupleSucc_injective,
+    Cslib.LinearRecurringSeq.exists_eventually_periodic_le,
+    Cslib.LinearRecurringSeq.exists_periodic_le,
+    Cslib.LinearRecurringSeq.leastPeriod_le_card_pow]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
+    started from the author's session, on 2026-12-23 UTC, against the 4th edition, Exercise 2.20, \
+    p. 54 and §2.1.7, pp. 36–37 (agent review, not human review): PASS. After the PR's review \
+    weakened the hypotheses, a delta re-check by a second separate-context agent on 2026-12-23 \
+    UTC: PASS with a note on the title, applied."
+  scope := "For a linear recurrence u (n + m) = ∑ⱼ cⱼ u (n + j) of order m > 0 over a finite \
+    nontrivial commutative ring with q elements and any initial terms: the sequence is periodic \
+    from some point on with a period of at most q^m − 1, so leastPeriod (the eventual period) is \
+    positive and at most q^m − 1. If the contents ever reach zero the sequence is zero from then \
+    on, with period 1; otherwise two of the first q^m contents are equal nonzero contents. When \
+    c₀ is a unit one clock of the register is injective, and the sequence is periodic from the \
+    start with a period of at most q^m − 1. The bit-list register's form is \
+    lfsr-bit-list-recurrence. Stinson-Paterson's Exercise 2.20 (p. 54) asks to prove that a \
+    keystream generator with a finite set Σ of states has period at most |Σ|; the bound here is \
+    that exercise for Σ the q^m − 1 nonzero contents, with zero contents handled separately, \
+    which the book does not do. They also say over ℤ₂ that suitable coefficients give period \
+    2^m − 1 from every nonzero initialization vector (p. 36), and Example 2.8 has period 15."
+
+register_result "lfsr-known-plaintext-attack" where
+  title := "From 2m terms of an LFSR keystream, the m × m Hankel matrix is invertible exactly when \
+    m is the least order of a recurrence that makes it, and then it gives the coefficients"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019,
+      theorem := "Cryptanalysis of the LFSR stream cipher; Exercise 2.27",
+      locator := "4th edition, §2.2.5, pp. 49–50; Exercise 2.27, p. 57" }
+  ]
+  theorems := [
+    Cslib.LinearRecurringSeq.hankel_mulVec,
+    Cslib.LinearRecurringSeq.coeffs_eq_of_isUnit,
+    Cslib.LinearRecurringSeq.isUnit_det_hankel_iff,
+    Cslib.LinearRecurringSeq.coeffs_eq_of_minimal]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
+    started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.2.5, pp. \
+    49–50 and Exercise 2.27, p. 57 (agent review, not human review): PASS with notes, applied. \
+    After the PR's review weakened the hypotheses, a delta re-check by a second separate-context \
+    agent on 2026-12-23 UTC: title only, PASS with a note on the title, applied."
+  scope := "Over any field (the book: ℤ₂), for a sequence that satisfies a linear recurrence of \
+    order m: the m equations of the recurrence at times 0, …, m − 1 are H c = (u m, …, u (2m − \
+    1)) for the m × m Hankel matrix H = (u (i + j)), so when H is invertible the coefficients \
+    are H⁻¹ (u m, …, u (2m − 1)) (§2.2.5, p. 50). H is invertible exactly when no recurrence of \
+    order less than m makes the sequence. Exercise 2.27 (a)–(c) proves the direction from least \
+    m to invertible H; the book's claim (p. 50) and Exercise 2.27 (d) that H is invertible \
+    whenever m is the degree of the generating recurrence, with c₀ = 1 (p. 36), is corrected; \
+    see lfsr-attack-counterexample. Indices are 0-based (the book's z₁ is u 0), and the system \
+    is written H c rather than the book's row-vector form c H, the same system since H is \
+    symmetric. The known plaintext gives the keystream; that step is not stated here. hankel and \
+    its determinant facts are frontier's det_hankel_ne_zero and det_hankel_eq_zero. No running \
+    time is claimed."
+
+register_result "lfsr-attack-counterexample" where
+  title := "The Hankel matrix of an LFSR keystream can be singular at the order of the \
+    recurrence that made it"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := StinsonPaterson2019, theorem := "Claim of §2.2.5 and Exercise 2.27 (refuted)",
+      locator := "4th edition, p. 50; Exercise 2.27, p. 57" }
+  ]
+  theorems := [Cslib.LinearRecurringSeq.not_isUnit_det_hankel_example]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, p. 36, \
+    p. 50 and Exercise 2.27, p. 57 (agent review, not human review): PASS; the counterexample \
+    is fair to the book's definition of degree."
+  scope := "Over ℤ₂, z (i + 2) = z i with c₀ = 1 and the nonzero initialization vector (1, 1) \
+    makes 1 1 1 ⋯, which also satisfies z (i + 1) = z i, and its 2 × 2 Hankel matrix is \
+    singular. Stinson-Paterson say the matrix is invertible whenever m is the degree of the \
+    recurrence used to generate the keystream (p. 50), where degree is the length of the \
+    recurrence with c₀ = 1 (p. 36), and Exercise 2.27 asks for a proof whose part (d) asks to rule \
+    out a recurrence of lower degree by considering only the initialization vector (0, …, 0, 1)."
+
+register_result "lfsr-bit-list-recurrence" where
+  title := "The bit-list LFSR is the solution of a linear recurrence over 𝔽₂, and, with the \
+    oldest tap set, has a period of at most 2^n − 1"
+  topic := "cryptography"
+  original := true
+  theorems := [
+    Cslib.Crypto.PRG.LFSR.getD_output_eq_bit,
+    Cslib.Crypto.PRG.LFSR.mkSol_eq_bit,
+    Cslib.Crypto.PRG.LFSR.periodic_bit]
+  review := .agentReviewed
+  reviewNote := "Agent check (0 human reviews) by a separate-context Claude Opus 5.5 agent started \
+    from the author's session, on 2026-12-23 UTC (agent review, not human review): no source \
+    states it; the statement matches the scope. After the PR's review dropped the seed hypothesis, \
+    a delta re-check by a second separate-context agent: PASS with a note on n > 0, applied."
+  scope := "Read in 𝔽₂ through bitEquiv, the output bits of the register with tap mask taps \
+    started in state (Cslib.Crypto.PRG.LFSR.step) are the solution of the recurrence u (i + n) = \
+    ∑ⱼ tapsⱼ u (i + j) of order n = state.length started from the seed, so the results of \
+    Cslib.LinearRecurringSeq apply to the register. In that recurrence tap bit j is the \
+    coefficient of u (i + j), so tap 0 multiplies the oldest bit. With n > 0 and the oldest tap \
+    set, the output therefore has a period of at most 2^n − 1, from any seed (from \
+    exists_periodic_le; see lfsr-period-bound). A bridge between two existing formalizations; no \
+    source states it."
+
+register_result "affine-cipher-equivocations" where
+  title := "The affine cipher's key equivocations: H(K | C) = log₂ |Rˣ| + H(M) and \
+    H(K | M, C) = log₂ |Rˣ|"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019, theorem := "Exercise 3.16",
+      locator := "4th edition, p. 82" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_marginalCiphertextDist,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_keyEquivocation,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_residualKeyEquivocation,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_keyEquivocation_zmod_uniform,
+    Cslib.Crypto.Protocols.PerfectSecrecy.affineScheme_residualKeyEquivocation_zmod]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, \
+    Exercise 3.16, p. 82, with Cryptosystem 2.3 (p. 25), the key count on p. 23 and §3.5 \
+    (agent review, not human review): PASS with notes; the values at n = 26 are marked as our \
+    computation at its suggestion."
+  scope := "On one letter of any finite ring R, with the key (a, b) uniform over units a and all \
+    b, the ciphertext is uniform for every prior, H(K | C) = log₂ |Rˣ| + H(M) and \
+    H(K | M, C) = log₂ |Rˣ| for every prior. Over ZMod n with uniform messages these are \
+    log₂ (n φ(n)) and log₂ φ(n). The exercise asks for H(K | C) and H(K | P, C) for the affine \
+    cipher with keys and plaintexts equiprobable, which in the book is over ℤ₂₆; at n = 26 \
+    (φ(26) = 12) these theorems give log₂ 312 ≈ 8.29 and log₂ 12 ≈ 3.58, a computation of ours: \
+    the book prints no answer. No adversary or computational bound."
