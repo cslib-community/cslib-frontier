@@ -77,12 +77,14 @@ treated as errors. Both applications reject any axiom outside `propext`,
 comparison clients and native transfer modules for kernel replay with
 `leanchecker`.
 
-The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean).
+The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean)
+and its native instantiation,
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean),
+which closes [issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505).
 Both unconditional Walsh applications use this separate comparison, following the
-[MatrixExponent](../MatrixExponent/README.md) layout.
-[Issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505)
-tracks a seed for the ordinary library target. The native code builds on the
-signed decomposition, sampling and threshold constructions in the same checkout.
+[MatrixExponent](../MatrixExponent/README.md) layout. Since the native theorem has the same full
+name, no module should import both `HalfCliqueMatching` and this comparison's `Check`. The native
+code builds on the signed decomposition, sampling and threshold constructions in the same checkout.
 
 ## Proof of the HALF-CLIQUE bound
 

@@ -21,7 +21,7 @@ already have in `Cslib.Probability.PMF.sum_bind_mul`, `Cslib.Probability.PMF.sum
 `Cslib.Probability.PMF.sum_toReal_mul_mono_support` and their neighbours: point masses, the
 exchange of two independent expectations, averaging, Jensen's inequality for concave functions and
 the comparison of expectations under a bounded density. A point of the support has positive mass
-(`Cslib.Probability.PMF.toReal_apply_pos`), which these comparisons use.
+(`Cslib.Probability.PMF.toReal_apply_pos`), a fact that downstream comparisons of divergences use.
 
 ## Main results
 

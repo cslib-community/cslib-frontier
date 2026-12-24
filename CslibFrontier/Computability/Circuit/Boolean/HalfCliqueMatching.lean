@@ -7,15 +7,22 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.HalfCliqueNegations
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Clique
+public import CslibFrontier.Computability.Circuit.Boolean.MonotoneTest
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Nat.Log
+public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Computability.Circuit.Boolean.HalfCliqueNegations
 import CslibFrontier.Computability.Circuit.Boolean.NegationTransfer.Monotone
-import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Exponential
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Circuits.OfCircuit
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Bipartite
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.LowerBound
+import CslibFrontier.Foundations.Analysis.Asymptotics.Exponential
 
 /-!
-# HALF-CLIQUE needs `log N - log log N - O(1)` negations
+# Polynomial-size HALF-CLIQUE circuits need `log N - log log N - O(1)` negations
 
 `Cslib.Circuits.Boolean.Signed.halfClique_of_seed` turns a seed family with a linear-exponent
 zero-NOT lower bound and local monotone certificates into a negation lower bound for randomized
@@ -46,7 +53,8 @@ The hosts are chosen, not constructed; `halfClique_of_seed` asks nothing about u
 ## References
 
 * [Anthropic, *crypto-notes*, note 000153][AnthropicCryptoNotes2026MonotoneMatching], Theorem 1.1
-  (the degree-three hosts)
+  (the degree-three hosts, through `degreeThree_lower_bound`, a nonuniform variant of the second
+  half of Theorem 1.1)
 * [K. Sheshadri, *Derandomized sunflowers with sharp independence and a square-root
   exponent for monotone circuits*][Sheshadri2026Sunflowers] and
   [J. Nunley, *Monotone clique circuits, oracle wires and limited negations*][Nunley2026], through
@@ -107,7 +115,7 @@ private noncomputable def matchingSeed (l : ℕ) : BooleanFunction l :=
 private theorem matchingSeed_hard :
     ∃ c, 0 < c ∧ ∀ᶠ l in atTop, ¬IsTest (2 ^ (l / c)) (matchingSeed l) := by
   obtain ⟨-, κ, hκ, n₀, bound⟩ := host_spec
-  obtain ⟨k, hk, small⟩ := Monotone.eventually_two_pow_div_lt hκ
+  obtain ⟨k, hk, small⟩ := ForMathlib.eventually_two_pow_div_lt hκ
   refine ⟨3 * k, by positivity, ?_⟩
   have grows := Nat.tendsto_div_const_atTop (by decide : (3 : ℕ) ≠ 0)
   filter_upwards [grows.eventually small, grows.eventually_ge_atTop (max n₀ 4)]
@@ -167,11 +175,12 @@ private noncomputable def certificate (l : ℕ) :
       exact ⟨Equiv.ofBijective τ (Finite.injective_iff_bijective.1 injective),
         fun u => ⟨a u, hτ u, needed u _ rfl⟩⟩
 
-/-- **HALF-CLIQUE needs almost `log₂ N` negations.** On graphs with `m` vertices and `N` unordered
-edge bits, for every polynomial size budget `N ^ A` and all large `m`, a randomized circuit with
-pointwise success at least two thirds has at least `⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - D` NOT gates in
-its worst coin outcome. Size counts constant gates. Both budgets apply to every coin outcome,
-including outcomes of probability zero. Either rounding of `m / 2` is allowed. -/
+/-- **Polynomial-size HALF-CLIQUE circuits need almost `log₂ N` negations.** On graphs with `m`
+vertices and `N` unordered edge bits, for every polynomial size budget `N ^ A` and all large `m`,
+a randomized circuit with pointwise success at least two thirds has at least
+`⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - D` NOT gates in its worst coin outcome. Size counts constant
+gates. Both budgets apply to every coin outcome, including outcomes of probability zero. Either
+rounding of `m / 2` is allowed. -/
 public theorem halfClique_negations (k : ℕ → ℕ) (hk : ∀ m, k m = m / 2 ∨ k m = (m + 1) / 2)
     (A : ℕ) :
     ∃ D : ℕ, ∀ᶠ m in atTop, ∀ {ι : Type*} [Fintype ι] (p : StdSimplex ℝ ι)
