@@ -284,8 +284,8 @@ private theorem reloc_buf_map_sound {m₀ : ℕ → ℕ} {mapFn : ℕ → Option
     (hb : b < numBucketsWhp fl.N) (hdel_lt : delLoc < lastLoc) (hlast_lt : lastLoc < bp.bktCount b)
     (hkey_del : fastKeyAt fl bp θ_bkt m₀ b delLoc = uLast.val)
     (hkey_last : fastKeyAt fl bp θ_bkt m₀ b lastLoc = uLast.val)
-    (hsnd : RelocBufSound fl bp θ_bkt θ_fp m₀ b delLoc mapFn) :
-    RelocBufSound fl bp θ_bkt θ_fp m₀ b lastLoc
+    (hsnd : HoleBufSound fl bp θ_bkt θ_fp m₀ b delLoc mapFn) :
+    HoleBufSound fl bp θ_bkt θ_fp m₀ b lastLoc
       (Function.update mapFn (fpReducedKey fl.c fl.U fl.N θ_fp uLast) (some (b, delLoc))) :=
   fun rk' b' l' hm => by
     by_cases he : rk' = fpReducedKey fl.c fl.U fl.N θ_fp uLast
@@ -321,7 +321,7 @@ private theorem reloc_shadow_unchanged {m₀ m₁ : ℕ → ℕ} (hb : b < numBu
         fl.btL.nSlice sl m₀ →
       (fl.btL.toSliceRef b' (shadowRoleOf ((extractFastMeta fl m₀).curRole b'))).MemRep
         fl.btL.nSlice sl m₁) :
-    RelocShadowInvPop fl bp m₁ (extractFastMeta fl m₀) b mapBTree :=
+    HoleShadowInv fl bp m₁ (extractFastMeta fl m₀) b true mapBTree :=
   reloc_shadow_to_popCnt ht (.of_eq rfl) (fun _ _ => rfl) (Nat.le_succ _) (fun _ _ => rfl)
     (fun b' hb' _ => hbt b' hb') fun hsc =>
       let ⟨_, _, _, _, slS, sm, hrS, hvS, heq⟩ := ht.shadow b hb hsc
@@ -371,7 +371,7 @@ private structure BufTierUpd (fl : FastEpochLayout) (bp : BlockPoolState)
   na_eq : tr'.nodeAlloc = tr.nodeAlloc
   clr : ∀ id, bufCheckSlot tr id = none → bufCheckSlot tr' id = none
   prov : BufRelocProv (fl.trieL.toBufRt role) b delLoc lastLoc m₀ m₁
-  sound : RelocBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapFn'
+  sound : HoleBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapFn'
   disj : BufDisjPres fl bp θ_bkt θ_fp m₀ mapFn mapFn'
   pres : ∀ k' b' l', ¬(b' = b ∧ l' = lastLoc) → mapFn k' = some (b', l') →
     mapFn' k' = some (b', l')
@@ -392,7 +392,7 @@ private structure BufPairSpec (slackCur : ℕ) (fl : FastEpochLayout) (bp : Bloc
   cv : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) curTr₁ mapCur₁
   ci : curTr₁.itemAlloc ≤ (extractFastMeta fl m₀).subStep + slackCur
   cn : curTr₁.nodeAlloc ≤ 1 + cTabWhp fl.c * curTr₁.itemAlloc
-  cs : RelocBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapCur₁
+  cs : HoleBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapCur₁
   om : (fl.trieL.toBufRt (1 - (extractFastMeta fl m₀).curBufRole)).MemRep oldTr₁ m₁
   ov : RelocOldValidCore fl bp θ_bkt θ_fp m₀ (extractFastMeta fl m₀) b lastLoc
     oldTr₁ mapCur₁ mapOld₁
@@ -427,7 +427,7 @@ private theorem reloc_buf_out_of_update {role : ℕ} {tr : BufTrie} {mapFn : ℕ
     (hvb : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn)
     (hna : tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N)
     (hhit : mapFn (fpReducedKey fl.c fl.U fl.N θ_fp uLast) = some (b, lastLoc))
-    (hsnd : RelocBufSound fl bp θ_bkt θ_fp s₀.mem b delLoc mapFn)
+    (hsnd : HoleBufSound fl bp θ_bkt θ_fp s₀.mem b delLoc mapFn)
     (ht : TierInvHoleWith slackCur fl bp θ_bkt θ_fp s₀.mem (extractFastMeta fl s₀.mem) b delLoc
       false curTr oldTr mapCur mapOld mapBTree)
     (hbt_disj : mapCur (fpReducedKey fl.c fl.U fl.N θ_fp uLast) = some (b, lastLoc) ∨
@@ -606,13 +606,12 @@ private theorem tierInvHole_of_bpWriteAt {q v : ℕ} {s₀ t : Memory.State}
   rw [hfr.fast_meta]
   refine ⟨ht.role_lt, ht.subStep_lt, ht.bkt_meta_bounds, hfr.trie_memRep _ _ ht.cur_mem_rep,
     ht.cur_valid, ht.cur_item_le, ht.cur_node_le,
-    fun rk b' l' hm => let ⟨hb', hl', hne, u', hrk', hk'⟩ := ht.cur_sound rk b' l' hm
-      ⟨hb', hl', hne, u', hrk', (hk b' hb' l' hl' hne).trans hk'⟩,
+    ht.cur_sound.congr_key hk,
     hfr.trie_memRep _ _ ht.old_mem_rep,
     fun hsub => let ⟨h1, h2, h3, h4, h5, hsnd⟩ := ht.old_valid_half hsub
-      ⟨h1, h2, h3, h4, h5, fun rk b' l' hm =>
-        let ⟨hcn, hb', hl', hne, u', hrk', hk'⟩ := hsnd rk b' l' hm
-        ⟨hcn, hb', hl', hne, u', hrk', (hk b' hb' l' hl' hne).trans hk'⟩⟩,
+      ⟨h1, h2, h3, h4, h5, fun rk b' l' hm => ⟨(hsnd rk b' l' hm).1,
+        HoleBufSound.congr_key (mapFn := mapOld) (fun _ _ _ h => (hsnd _ _ _ h).2) hk
+          rk b' l' hm⟩⟩,
     ht.old_clear_half,
     fun b' hb' => let ⟨sl, hr0, hv0⟩ := ht.bt_valid b' hb'
       ⟨sl, hfr.bt_memRep hb' (ht.bkt_meta_bounds b' hb').curRole_lt hr0, hv0⟩,
@@ -632,13 +631,10 @@ private theorem tierInvHole_of_bpWriteAt {q v : ℕ} {s₀ t : Memory.State}
     fun b' hb' hsc => let ⟨h1, h2, h3, h4, slS, sm, hr0, hv0, heq⟩ := ht.shadow b' hb' hsc
       ⟨h1, h2, h3, h4, slS, sm, hfr.bt_memRep hb' (shadowRoleOf_lt_and_ne _).1 hr0, hv0, heq⟩,
     ht.tryAct_le, fun hta => by
-      obtain ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm, hrT, hvT, h1, h2⟩ := ht.try_ok hta
+      obtain ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm, hrT, hvT, hmap⟩ := ht.try_ok hta
       exact ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm,
         hfr.bt_memRep hb_t (tryRoleOf_lt_and_ne _).1 hrT, hvT,
-        fun fp' l' hm => let ⟨hlt, hne, u', hk', hmb, hf'⟩ := h1 fp' l' hm
-          ⟨hlt, hne, u', (hk _ hb_t l' (hlt.trans_le htp) hne).trans hk', hmb, hf'⟩,
-        fun l' hlt hne u' hk' => h2 l' hlt hne u'
-          ((hk _ hb_t l' (hlt.trans_le htp) hne).symm.trans hk')⟩⟩
+        hmap.congr_key fun l' hlt hne => hk _ hb_t l' (hlt.trans_le htp) hne⟩⟩
 
 private theorem bpWriteAt_last_ft {s₀ : Memory.State} {uLast : Fin fl.U} {vLast : Fin fl.V}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)

@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBTreeOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainBaseProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
 import CslibFrontier.Tactic.WramOmega
@@ -43,6 +42,10 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 5
   programs (`¬ReadsWidth`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastUnindexFrame`: static memory
   footprint modified by `fastUnindexAtProg` (`fl.btL.OwnsAddr` plus both `BufTrie` metadata sets).
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.HoleBufSound`, `HoleOldClearBound`,
+  `HoleShadowSliceOk`, `HoleShadowInv`, `HoleTryMapOk`, `HoleTryInv`: transparent clause
+  abbreviations forming the reusable fields of `TierInvHoleWith` (`HoleShadowInv` and `HoleTryInv`
+  are parameterized by `usePopCnt`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.TierInvHoleWith`, `TierInvHole`:
   witnessed and existentially packaged 3-tier indexing invariants omitting a single hole slot
   `(holeB, holeLoc)` (with optional `usePopCnt` effective bucket-count flag for swap-pop).
@@ -52,6 +55,9 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 5
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.HoleBufSound.congr_key`,
+  `HoleTryMapOk.congr_key`: key-agreement transport lemmas for `HoleBufSound` and `HoleTryMapOk`
+  across memories agreeing on in-range non-hole `fastKeyAt` values.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_fastUnindexAt`,
   `realizesBounded_fastDeleteFromBTrees`: parameter-free `RealizesBounded .exact` certificates
   (`¬ReadsWidth`, `work = 0`) under `FastEpochInvPre`.
@@ -187,6 +193,111 @@ it (`BufCur`, `BufOld` during `subStep < Q / 2`, or Tier-3 B+-trees;
 @[expose] def fastUnindexFrame (fl : FastEpochLayout) : Set ℕ :=
   fl.btL.OwnsAddr ∪ (fl.trieL.toBufRt 0).metaSet ∪ (fl.trieL.toBufRt 1).metaSet
 
+/-- Buffer-trie map soundness excluding a single hole slot `(holeB, holeLoc)`. -/
+abbrev HoleBufSound (fl : FastEpochLayout) (bp : BlockPoolState)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mem : ℕ → ℕ)
+    (holeB holeLoc : ℕ) (mapFn : ℕ → Option (ℕ × ℕ)) : Prop :=
+  ∀ rk b' loc', mapFn rk = some (b', loc') →
+    b' < numBucketsWhp fl.N ∧ loc' < bp.bktCount b' ∧ ¬(b' = holeB ∧ loc' = holeLoc) ∧
+    ∃ u' : Fin fl.U, fpReducedKey fl.c fl.U fl.N θ_fp u' = rk ∧
+      fastKeyAt fl bp θ_bkt mem b' loc' = u'.val
+
+/-- Clear-half `BufOld` clearability and remaining-node-count bound at sub-epoch step `subStep`. -/
+abbrev HoleOldClearBound (fl : FastEpochLayout) (subStep : ℕ) (oldTr : BufTrie) : Prop :=
+  ClearableBufTrie oldTr ∧
+  oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * qEpochWhp fl.N) -
+    4 * (cTabWhp fl.c + 2) * (subStep - qEpochWhp fl.N / 2))
+
+/-- Single-bucket shadow compaction slice representation and `[0, shPos)` prefix refinement of
+`mb`. -/
+abbrev HoleShadowSliceOk (fl : FastEpochLayout) (mem : ℕ → ℕ) (b' role ins shPos : ℕ)
+    (mb : ℕ → Option ℕ) : Prop :=
+  ∃ (slSh : BTreeSlice) (shMap : ℕ → Option ℕ),
+    (fl.btL.toSliceRef b' (shadowRoleOf role)).MemRep fl.btL.nSlice slSh mem ∧
+    ValidWhpSlice fl.N ins slSh shMap ∧
+    ∀ fp, shMap fp =
+      match mb fp with
+      | some loc' => if loc' < shPos then some loc' else none
+      | none => none
+
+/-- Deamortized shadow compaction invariant with effective bucket count controlled by `usePopCnt`
+(decrementing bucket `holeB`'s count by `1` when `usePopCnt = true`). -/
+abbrev HoleShadowInv (fl : FastEpochLayout) (bp : BlockPoolState) (mem : ℕ → ℕ)
+    (fm : FastEpochMeta) (holeB : ℕ) (usePopCnt : Bool) (mapBTree : ℕ → ℕ → Option ℕ) : Prop :=
+  ∀ b' < numBucketsWhp fl.N, fm.shadowCode b' ≠ 0 →
+    let shPos := fm.shadowCode b' - 1
+    let cnt := bp.bktCount b'
+    let effCnt := if usePopCnt ∧ b' = holeB then cnt - 1 else cnt
+    shPos < cnt ∧ ¬(fm.tryAct = 1 ∧ fm.tryBkt = b') ∧
+    4 * fm.shadowIns b' + 5 * (effCnt - shPos) ≤ 20 * slabScale fl.N ^ 12 ∧
+    8 * (fm.curIns b' - 6 * slabScale fl.N ^ 12) + (effCnt - shPos) ≤ 4 * slabScale fl.N ^ 12 ∧
+    HoleShadowSliceOk fl mem b' (fm.curRole b') (fm.shadowIns b') shPos (mapBTree b')
+
+/-- Soundness and completeness of a candidate salt-search map `tryMap` below `tp`, excluding
+`(holeB, holeLoc)` and reconstructing keys from `mKey`. -/
+abbrev HoleTryMapOk (fl : FastEpochLayout) (bp : BlockPoolState)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mKey : ℕ → ℕ)
+    (bt tp holeB holeLoc : ℕ) (sb st : Fin (sMaxWhp fl.c fl.N))
+    (mb tryMap : ℕ → Option ℕ) : Prop :=
+  (∀ fp loc', tryMap fp = some loc' →
+    loc' < tp ∧ ¬(bt = holeB ∧ loc' = holeLoc) ∧
+    ∃ u' : Fin fl.U,
+      fastKeyAt fl bp θ_bkt mKey bt loc' = u'.val ∧
+      mb (fpHash fl.c fl.U fl.N θ_fp sb u') = some loc' ∧
+      fpHash fl.c fl.U fl.N θ_fp st u' = fp) ∧
+  (∀ loc' < tp, ¬(bt = holeB ∧ loc' = holeLoc) → ∀ u' : Fin fl.U,
+    fastKeyAt fl bp θ_bkt mKey bt loc' = u'.val →
+    mb (fpHash fl.c fl.U fl.N θ_fp sb u') = some loc' →
+    tryMap (fpHash fl.c fl.U fl.N θ_fp st u') = some loc')
+
+/-- Active candidate salt-search invariant (`tryAct = 1`) excluding `(holeB, holeLoc)`, reading
+keys from `mKey` and slice representation from `m`, with effective bucket count controlled by
+`usePopCnt` (decrementing bucket `holeB`'s count by `1` when `usePopCnt = true`). -/
+abbrev HoleTryInv (fl : FastEpochLayout) (bp : BlockPoolState)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mKey m : ℕ → ℕ)
+    (fm : FastEpochMeta) (holeB holeLoc : ℕ) (usePopCnt : Bool) (mapBTree : ℕ → ℕ → Option ℕ)
+    (hs : ∀ b' < numBucketsWhp fl.N, fm.bktSalt b' < sMaxWhp fl.c fl.N) : Prop :=
+  fm.tryAct = 1 →
+    let bt := fm.tryBkt
+    let cnt := bp.bktCount bt
+    let effCnt := if usePopCnt ∧ bt = holeB then cnt - 1 else cnt
+    fm.subStep < qEpochWhp fl.N / 2 ∧
+    ∃ (hb_t : bt < numBucketsWhp fl.N) (hs_t : fm.trySalt < sMaxWhp fl.c fl.N),
+      fm.tryPos ≤ cnt ∧ fm.shadowCode bt = 0 ∧
+      4 * fm.tryIns + 5 * (effCnt - fm.tryPos) ≤ 20 * slabScale fl.N ^ 12 ∧
+      ∃ (slTry : BTreeSlice) (tryMap : ℕ → Option ℕ),
+        (fl.btL.toSliceRef bt (tryRoleOf (fm.curRole bt))).MemRep fl.btL.nSlice slTry m ∧
+        ValidWhpSlice fl.N fm.tryIns slTry tryMap ∧
+        HoleTryMapOk fl bp θ_bkt θ_fp mKey bt fm.tryPos holeB holeLoc
+          ⟨fm.bktSalt bt, hs bt hb_t⟩ ⟨fm.trySalt, hs_t⟩ (mapBTree bt) tryMap
+
+/-- Transport `HoleBufSound` from `m₀` to `m₁` when `fastKeyAt` agrees on every live non-hole
+slot. -/
+theorem HoleBufSound.congr_key {fl : FastEpochLayout} {bp : BlockPoolState}
+    {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N} {m₀ m₁ : ℕ → ℕ}
+    {holeB holeLoc : ℕ} {mapFn : ℕ → Option (ℕ × ℕ)}
+    (h : HoleBufSound fl bp θ_bkt θ_fp m₀ holeB holeLoc mapFn)
+    (hkey : ∀ b' < numBucketsWhp fl.N, ∀ loc' < bp.bktCount b',
+      ¬(b' = holeB ∧ loc' = holeLoc) →
+      fastKeyAt fl bp θ_bkt m₁ b' loc' = fastKeyAt fl bp θ_bkt m₀ b' loc') :
+    HoleBufSound fl bp θ_bkt θ_fp m₁ holeB holeLoc mapFn := fun rk b' loc' hm =>
+  let ⟨hb', hl', hne, u', hrk', hk'⟩ := h rk b' loc' hm
+  ⟨hb', hl', hne, u', hrk', (hkey b' hb' loc' hl' hne).trans hk'⟩
+
+/-- Transport `HoleTryMapOk` from `m₀` to `m₁` when `fastKeyAt` agrees on every non-hole slot
+below `tp` in bucket `bt`. -/
+theorem HoleTryMapOk.congr_key {fl : FastEpochLayout} {bp : BlockPoolState}
+    {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N} {m₀ m₁ : ℕ → ℕ}
+    {bt tp holeB holeLoc : ℕ} {sb st : Fin (sMaxWhp fl.c fl.N)}
+    {mb tryMap : ℕ → Option ℕ}
+    (h : HoleTryMapOk fl bp θ_bkt θ_fp m₀ bt tp holeB holeLoc sb st mb tryMap)
+    (hkey : ∀ loc' < tp, ¬(bt = holeB ∧ loc' = holeLoc) →
+      fastKeyAt fl bp θ_bkt m₁ bt loc' = fastKeyAt fl bp θ_bkt m₀ bt loc') :
+    HoleTryMapOk fl bp θ_bkt θ_fp m₁ bt tp holeB holeLoc sb st mb tryMap :=
+  ⟨fun fp loc' hm => let ⟨hlt, hne, u', hk', hmb, hf'⟩ := h.1 fp loc' hm
+    ⟨hlt, hne, u', (hkey loc' hlt hne).trans hk', hmb, hf'⟩,
+   fun loc' hlt hne u' hk' => h.2 loc' hlt hne u' ((hkey loc' hlt hne).symm.trans hk')⟩
+
 /-- Witnessed 3-tier indexing invariant omitting a single hole slot `(holeB, holeLoc)` inside
 bucket `holeB`, parameterized by metadata snapshot `fm` (`extractFastMeta fl mem` in
 `TierInvHole`), `(curTr, oldTr, mapCur, mapOld, mapBTree)`, and `usePopCnt` (when `true`, bucket
@@ -211,10 +322,7 @@ structure TierInvHoleWith (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoo
   /-- `BufCur` allocated node count bounded by `1 + cTab * itemAlloc`. -/
   cur_node_le : curTr.nodeAlloc ≤ 1 + cTabWhp fl.c * curTr.itemAlloc
   /-- Every `mapCur` entry points to a non-hole live slot holding a matching key. -/
-  cur_sound : ∀ rk b' loc', mapCur rk = some (b', loc') →
-    b' < numBucketsWhp fl.N ∧ loc' < bp.bktCount b' ∧ ¬(b' = holeB ∧ loc' = holeLoc) ∧
-    ∃ u' : Fin fl.U, fpReducedKey fl.c fl.U fl.N θ_fp u' = rk ∧
-      fastKeyAt fl bp θ_bkt mem b' loc' = u'.val
+  cur_sound : HoleBufSound fl bp θ_bkt θ_fp mem holeB holeLoc mapCur
   /-- Tier 2 (`BufOld`) representation in memory. -/
   old_mem_rep : (fl.trieL.toBufRt (1 - fm.curBufRole)).MemRep oldTr mem
   /-- Tier 2 (`BufOld`) drain-half invariant (`subStep < Q / 2`), excluding `(holeB, holeLoc)`. -/
@@ -231,11 +339,7 @@ structure TierInvHoleWith (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoo
         fastKeyAt fl bp θ_bkt mem b' loc' = u'.val)
   /-- Tier 2 (`BufOld`) clear-half invariant (`¬(subStep < Q / 2)`). -/
   old_clear_half : ¬(fm.subStep < qEpochWhp fl.N / 2) →
-    mapOld = (fun _ => none) ∧
-    fm.tryAct = 0 ∧
-    ClearableBufTrie oldTr ∧
-    oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * qEpochWhp fl.N) -
-      4 * (cTabWhp fl.c + 2) * (fm.subStep - qEpochWhp fl.N / 2))
+    mapOld = (fun _ => none) ∧ fm.tryAct = 0 ∧ HoleOldClearBound fl fm.subStep oldTr
   /-- Tier 3 (`BTree(b', curRole b')`) concrete slice representation and validity. -/
   bt_valid : ∀ b' < numBucketsWhp fl.N,
     ∃ sl : BTreeSlice,
@@ -263,46 +367,12 @@ structure TierInvHoleWith (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoo
         mapBTree b' (fpHash fl.c fl.U fl.N θ_fp
           ⟨fm.bktSalt b', (bkt_meta_bounds b' hb').bktSalt_lt⟩ u') = some loc')
   /-- Deamortized shadow compaction invariant with effective count `effCnt`. -/
-  shadow : ∀ b' < numBucketsWhp fl.N, fm.shadowCode b' ≠ 0 →
-    let shPos := fm.shadowCode b' - 1
-    let cnt := bp.bktCount b'
-    let effCnt := if usePopCnt ∧ b' = holeB then cnt - 1 else cnt
-    shPos < cnt ∧ ¬(fm.tryAct = 1 ∧ fm.tryBkt = b') ∧
-    4 * fm.shadowIns b' + 5 * (effCnt - shPos) ≤ 20 * slabScale fl.N ^ 12 ∧
-    8 * (fm.curIns b' - 6 * slabScale fl.N ^ 12) + (effCnt - shPos) ≤ 4 * slabScale fl.N ^ 12 ∧
-    ∃ (slSh : BTreeSlice) (shMap : ℕ → Option ℕ),
-      (fl.btL.toSliceRef b' (shadowRoleOf (fm.curRole b'))).MemRep fl.btL.nSlice slSh mem ∧
-      ValidWhpSlice fl.N (fm.shadowIns b') slSh shMap ∧
-      ∀ fp, shMap fp =
-        match mapBTree b' fp with
-        | some loc' => if loc' < shPos then some loc' else none
-        | none => none
+  shadow : HoleShadowInv fl bp mem fm holeB usePopCnt mapBTree
   /-- Candidate salt-search flag stays in `{0, 1}`. -/
   tryAct_le : fm.tryAct ≤ 1
   /-- Active candidate salt-search invariant (`tryAct = 1`) excluding `(holeB, holeLoc)`. -/
-  try_ok : fm.tryAct = 1 →
-    let bt := fm.tryBkt
-    let cnt := bp.bktCount bt
-    let effCnt := if usePopCnt ∧ bt = holeB then cnt - 1 else cnt
-    fm.subStep < qEpochWhp fl.N / 2 ∧
-    ∃ (hb_t : bt < numBucketsWhp fl.N) (hs_t : fm.trySalt < sMaxWhp fl.c fl.N),
-      fm.tryPos ≤ cnt ∧ fm.shadowCode bt = 0 ∧
-      4 * fm.tryIns + 5 * (effCnt - fm.tryPos) ≤ 20 * slabScale fl.N ^ 12 ∧
-      ∃ (slTry : BTreeSlice) (tryMap : ℕ → Option ℕ),
-        (fl.btL.toSliceRef bt (tryRoleOf (fm.curRole bt))).MemRep fl.btL.nSlice slTry mem ∧
-        ValidWhpSlice fl.N fm.tryIns slTry tryMap ∧
-        (∀ fp loc', tryMap fp = some loc' →
-          loc' < fm.tryPos ∧ ¬(bt = holeB ∧ loc' = holeLoc) ∧
-          ∃ u' : Fin fl.U,
-            fastKeyAt fl bp θ_bkt mem bt loc' = u'.val ∧
-            mapBTree bt (fpHash fl.c fl.U fl.N θ_fp
-              ⟨fm.bktSalt bt, (bkt_meta_bounds bt hb_t).bktSalt_lt⟩ u') = some loc' ∧
-            fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u' = fp) ∧
-        (∀ loc' < fm.tryPos, ¬(bt = holeB ∧ loc' = holeLoc) → ∀ u' : Fin fl.U,
-          fastKeyAt fl bp θ_bkt mem bt loc' = u'.val →
-          mapBTree bt (fpHash fl.c fl.U fl.N θ_fp
-            ⟨fm.bktSalt bt, (bkt_meta_bounds bt hb_t).bktSalt_lt⟩ u') = some loc' →
-          tryMap (fpHash fl.c fl.U fl.N θ_fp ⟨fm.trySalt, hs_t⟩ u') = some loc')
+  try_ok : HoleTryInv fl bp θ_bkt θ_fp mem mem fm holeB holeLoc usePopCnt mapBTree
+    (fun b' hb' => (bkt_meta_bounds b' hb').bktSalt_lt)
 
 /-- Existentially packaged 3-tier hole invariant omitting `(holeB, holeLoc)`. -/
 @[expose] def TierInvHole (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)

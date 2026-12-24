@@ -39,13 +39,12 @@ distinct-key fingerprint collision witness on hit), the shadow compaction slice
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastRelocLastPre`: parameter-free
   Word-RAM safety precondition on post-copy `TierInvHole` states.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.BufRelocProv`, `RelocMetaCore`,
-  `FastRelocCoreOut`, `FastRelocLastOut`: named `Prop` postcondition predicate and records shared
-  with `LargeEpochRemRelocProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.RelocShadowSliceOk`,
-  `RelocShadowInvPop`, `RelocTryMapOk`, `RelocTryInvPop`, `RelocBufSound`, `RelocOldValidCore`,
-  `RelocOldClearCore`: transparent `TierInvHoleWith` component abbreviations shared with
-  `LargeEpochRemRelocProg` (only `RelocShadowInvPop` and `RelocTryInvPop` depend on and fix
-  `usePopCnt = true`).
+  `RelocTryDelta`, `FastRelocCoreOut`, `FastRelocLastOut`: named `Prop` postcondition predicates
+  and records shared with `LargeEpochRemRelocProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.RelocOldValidCore`,
+  `RelocOldClearCore`: transparent `BufOld` half-epoch `TierInvHoleWith` core abbreviations
+  (built on `HoleBufSound` and `HoleOldClearBound`, omitting the metadata-only `drainPos` and
+  `tryAct` clauses preserved via `RelocMetaCore`) shared with `LargeEpochRemRelocProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastRelocBTreeProg`: `@[irreducible]`
   Tier-3 B+-tree relocation program (`¬ReadsWidth`).
 
@@ -155,6 +154,26 @@ structure RelocMetaCore (fm₀ fm₁ : FastEpochMeta) : Prop where
   /-- Per-bucket shadow compaction codes are unchanged. -/
   shadowCode : fm₁.shadowCode = fm₀.shadowCode
 
+/-- Candidate salt-search transition contract across relocating `(b, lastLoc)` to `(b, delLoc)`:
+either `(trySalt, tryPos)` are unchanged (`tryIns` is left unconstrained here, bounded via
+`TierInvHole`), or `tryAct = 1`, `tryBkt = b`, `delLoc < tryPos ≤ lastLoc`, `trySalt` advances by
+`1` modulo `sMaxWhp fl.c fl.N` with `tryPos = tryIns = 0`, and two distinct keys reconstructed in
+`m₀` at `(b, wLoc)` (`wLoc < lastLoc`, `wLoc ≠ delLoc`) and `(b, lastLoc)` collide under `fpHash`
+at the prior `trySalt`. -/
+abbrev RelocTryDelta (fl : FastEpochLayout) (bp : BlockPoolState)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (m₀ : ℕ → ℕ)
+    (b delLoc lastLoc : ℕ) (fm₀ fm₁ : FastEpochMeta) : Prop :=
+  (fm₁.trySalt = fm₀.trySalt ∧ fm₁.tryPos = fm₀.tryPos) ∨
+  (fm₀.tryAct = 1 ∧ fm₀.tryBkt = b ∧ delLoc < fm₀.tryPos ∧ fm₀.tryPos ≤ lastLoc ∧
+    fm₁.trySalt = (if fm₀.trySalt + 1 < sMaxWhp fl.c fl.N then fm₀.trySalt + 1 else 0) ∧
+    fm₁.tryPos = 0 ∧ fm₁.tryIns = 0 ∧
+    ∃ (hs_t : fm₀.trySalt < sMaxWhp fl.c fl.N) (wLoc : ℕ) (wKey uLast : Fin fl.U),
+      wLoc < lastLoc ∧ wLoc ≠ delLoc ∧ wKey ≠ uLast ∧
+      fastKeyAt fl bp θ_bkt m₀ b wLoc = wKey.val ∧
+      fastKeyAt fl bp θ_bkt m₀ b lastLoc = uLast.val ∧
+      fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ wKey =
+        fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast)
+
 /-- Shared core postcondition for bucket-tail relocation and swap-down. -/
 structure FastRelocCoreOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
     (w slack b delLoc lastLoc : ℕ) (θ_bkt : BktSeed fl.c fl.U fl.N)
@@ -194,24 +213,9 @@ structure FastRelocCoreOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPo
     let fm₁ := extractFastMeta fl t.mem
     (∀ b' ≠ b, fm₁.shadowIns b' = fm₀.shadowIns b') ∧ fm₁.shadowIns b ≤ fm₀.shadowIns b + 1 ∧
     (fm₁.shadowCode b = 0 ∨ ¬(delLoc < fm₀.shadowCode b - 1) → fm₁.shadowIns b = fm₀.shadowIns b)
-  /-- Either `(trySalt, tryPos)` are unchanged (`tryIns` is left unconstrained here, bounded only
-  via `hole`), or `tryAct = 1`, `tryBkt = b`, `delLoc < tryPos ≤ lastLoc`, `trySalt` advances by
-  `1` modulo `sMaxWhp fl.c fl.N` with `tryPos = tryIns = 0`, and two distinct keys reconstructed in
-  `s₀.mem` at `(b, wLoc)` (`wLoc < lastLoc`, `wLoc ≠ delLoc`) and `(b, lastLoc)` collide under
-  `fpHash` at the prior `trySalt`. -/
-  try_delta :
-    let fm₀ := extractFastMeta fl s₀.mem
-    let fm₁ := extractFastMeta fl t.mem
-    (fm₁.trySalt = fm₀.trySalt ∧ fm₁.tryPos = fm₀.tryPos) ∨
-    (fm₀.tryAct = 1 ∧ fm₀.tryBkt = b ∧ delLoc < fm₀.tryPos ∧ fm₀.tryPos ≤ lastLoc ∧
-      fm₁.trySalt = (if fm₀.trySalt + 1 < sMaxWhp fl.c fl.N then fm₀.trySalt + 1 else 0) ∧
-      fm₁.tryPos = 0 ∧ fm₁.tryIns = 0 ∧
-      ∃ (hs_t : fm₀.trySalt < sMaxWhp fl.c fl.N) (wLoc : ℕ) (wKey uLast : Fin fl.U),
-        wLoc < lastLoc ∧ wLoc ≠ delLoc ∧ wKey ≠ uLast ∧
-        fastKeyAt fl bp θ_bkt s₀.mem b wLoc = wKey.val ∧
-        fastKeyAt fl bp θ_bkt s₀.mem b lastLoc = uLast.val ∧
-        fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ wKey =
-          fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast)
+  /-- Candidate salt-search transition between `s₀` and `t` (`tryIns` is bounded via `hole`). -/
+  try_delta : RelocTryDelta fl bp θ_bkt θ_fp s₀.mem b delLoc lastLoc
+    (extractFastMeta fl s₀.mem) (extractFastMeta fl t.mem)
   /-- Resulting 3-tier hole invariant omitting `(b, lastLoc)` with `usePopCnt = true`. -/
   hole : TierInvHole slackCur fl bp θ_bkt θ_fp t.mem b lastLoc true
 
@@ -227,69 +231,6 @@ structure FastRelocLastOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPo
   pair_eq : ∀ b' < numBucketsWhp fl.N, ∀ loc' < bp.bktCount b',
     fl.sysL.bpPairAt bp t.mem b' loc' = fl.sysL.bpPairAt bp s₀.mem b' loc'
 
-/-- Single-bucket shadow compaction slice representation and prefix-refinement of `mb`. -/
-abbrev RelocShadowSliceOk (fl : FastEpochLayout) (m : ℕ → ℕ) (b' role ins shPos : ℕ)
-    (mb : ℕ → Option ℕ) : Prop :=
-  ∃ (slSh : BTreeSlice) (shMap : ℕ → Option ℕ),
-    (fl.btL.toSliceRef b' (shadowRoleOf role)).MemRep fl.btL.nSlice slSh m ∧
-    ValidWhpSlice fl.N ins slSh shMap ∧
-    ∀ fp, shMap fp = match mb fp with
-      | some loc' => if loc' < shPos then some loc' else none | none => none
-
-/-- Post-relocation shadow compaction invariant (`usePopCnt = true`) for hole bucket `b`. -/
-abbrev RelocShadowInvPop (fl : FastEpochLayout) (bp : BlockPoolState) (m : ℕ → ℕ)
-    (fm : FastEpochMeta) (b : ℕ) (mapB : ℕ → ℕ → Option ℕ) : Prop :=
-  ∀ b' < numBucketsWhp fl.N, fm.shadowCode b' ≠ 0 →
-    let shPos := fm.shadowCode b' - 1
-    let effCnt := if (true : Bool) ∧ b' = b then bp.bktCount b' - 1 else bp.bktCount b'
-    shPos < bp.bktCount b' ∧ ¬(fm.tryAct = 1 ∧ fm.tryBkt = b') ∧
-    4 * fm.shadowIns b' + 5 * (effCnt - shPos) ≤ 20 * slabScale fl.N ^ 12 ∧
-    8 * (fm.curIns b' - 6 * slabScale fl.N ^ 12) + (effCnt - shPos) ≤ 4 * slabScale fl.N ^ 12 ∧
-    RelocShadowSliceOk fl m b' (fm.curRole b') (fm.shadowIns b') shPos (mapB b')
-
-/-- Soundness and completeness of a candidate salt-search map `tryMap` below `tp`, omitting
-`(b, holeLoc)` and reading keys from `mKey`. -/
-abbrev RelocTryMapOk (fl : FastEpochLayout) (bp : BlockPoolState)
-    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mKey : ℕ → ℕ)
-    (bt tp b holeLoc : ℕ) (sb st : Fin (sMaxWhp fl.c fl.N)) (mb tryMap : ℕ → Option ℕ) : Prop :=
-  (∀ fp loc', tryMap fp = some loc' →
-    loc' < tp ∧ ¬(bt = b ∧ loc' = holeLoc) ∧ ∃ u' : Fin fl.U,
-      fastKeyAt fl bp θ_bkt mKey bt loc' = u'.val ∧
-      mb (fpHash fl.c fl.U fl.N θ_fp sb u') = some loc' ∧
-      fpHash fl.c fl.U fl.N θ_fp st u' = fp) ∧
-  (∀ loc' < tp, ¬(bt = b ∧ loc' = holeLoc) → ∀ u' : Fin fl.U,
-    fastKeyAt fl bp θ_bkt mKey bt loc' = u'.val →
-    mb (fpHash fl.c fl.U fl.N θ_fp sb u') = some loc' →
-    tryMap (fpHash fl.c fl.U fl.N θ_fp st u') = some loc')
-
-/-- Post-relocation candidate salt-search invariant (`usePopCnt = true`), reading keys from `mKey`
-and slice representation from `m`. -/
-abbrev RelocTryInvPop (fl : FastEpochLayout) (bp : BlockPoolState)
-    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mKey m : ℕ → ℕ)
-    (fm : FastEpochMeta) (b lastLoc : ℕ) (mapB : ℕ → ℕ → Option ℕ)
-    (hs : ∀ b' < numBucketsWhp fl.N, fm.bktSalt b' < sMaxWhp fl.c fl.N) : Prop :=
-  fm.tryAct = 1 →
-    let bt := fm.tryBkt
-    let effCnt := if (true : Bool) ∧ bt = b then bp.bktCount bt - 1 else bp.bktCount bt
-    fm.subStep < qEpochWhp fl.N / 2 ∧
-    ∃ (hb_t : bt < numBucketsWhp fl.N) (hs_t : fm.trySalt < sMaxWhp fl.c fl.N),
-      fm.tryPos ≤ bp.bktCount bt ∧ fm.shadowCode bt = 0 ∧
-      4 * fm.tryIns + 5 * (effCnt - fm.tryPos) ≤ 20 * slabScale fl.N ^ 12 ∧
-      ∃ (slTry : BTreeSlice) (tryMap : ℕ → Option ℕ),
-        (fl.btL.toSliceRef bt (tryRoleOf (fm.curRole bt))).MemRep fl.btL.nSlice slTry m ∧
-        ValidWhpSlice fl.N fm.tryIns slTry tryMap ∧
-        RelocTryMapOk fl bp θ_bkt θ_fp mKey bt fm.tryPos b lastLoc
-          ⟨fm.bktSalt bt, hs bt hb_t⟩ ⟨fm.trySalt, hs_t⟩ (mapB bt) tryMap
-
-/-- Buffer-trie map soundness excluding hole slot `(b, holeLoc)`. -/
-abbrev RelocBufSound (fl : FastEpochLayout) (bp : BlockPoolState)
-    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (m : ℕ → ℕ)
-    (b holeLoc : ℕ) (mapFn : ℕ → Option (ℕ × ℕ)) : Prop :=
-  ∀ rk b' loc', mapFn rk = some (b', loc') →
-    b' < numBucketsWhp fl.N ∧ loc' < bp.bktCount b' ∧ ¬(b' = b ∧ loc' = holeLoc) ∧
-    ∃ u' : Fin fl.U, fpReducedKey fl.c fl.U fl.N θ_fp u' = rk ∧
-      fastKeyAt fl bp θ_bkt m b' loc' = u'.val
-
 /-- Drain-half `BufOld` invariant core (omitting `drainPos ≤ qEpochWhp fl.N`, preserved via
 `RelocMetaCore`). -/
 abbrev RelocOldValidCore (fl : FastEpochLayout) (bp : BlockPoolState)
@@ -301,15 +242,13 @@ abbrev RelocOldValidCore (fl : FastEpochLayout) (bp : BlockPoolState)
     oldTr.itemAlloc ≤ qEpochWhp fl.N ∧ oldTr.nodeAlloc ≤ 1 + cTabWhp fl.c * qEpochWhp fl.N ∧
     (∀ id < min fm.drainPos oldTr.itemAlloc, bufCheckSlot oldTr id = none) ∧
     (∀ rk b' loc', mapOld rk = some (b', loc') → mapCur rk = none) ∧
-    RelocBufSound fl bp θ_bkt θ_fp m b holeLoc mapOld
+    HoleBufSound fl bp θ_bkt θ_fp m b holeLoc mapOld
 
 /-- Clear-half `BufOld` invariant core (omitting `tryAct = 0`, preserved via `RelocMetaCore`). -/
 abbrev RelocOldClearCore (fl : FastEpochLayout) (fm : FastEpochMeta) (oldTr : BufTrie)
     (mapOld : ℕ → Option (ℕ × ℕ)) : Prop :=
   ¬(fm.subStep < qEpochWhp fl.N / 2) →
-    mapOld = (fun _ => none) ∧ ClearableBufTrie oldTr ∧
-    oldTr.nodeAlloc ≤ max 1 ((1 + cTabWhp fl.c * qEpochWhp fl.N) -
-      4 * (cTabWhp fl.c + 2) * (fm.subStep - qEpochWhp fl.N / 2))
+    mapOld = (fun _ => none) ∧ HoleOldClearBound fl fm.subStep oldTr
 
 private structure FastRelocTryArgs where
   (pBase b role delLoc lastLoc uLast : ℕ)
@@ -445,7 +384,7 @@ theorem tierInvHole_reloc_update {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMet
     (hcv : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) curTr₁ mapCur₁)
     (hci : curTr₁.itemAlloc ≤ fm₁.subStep + slackCur)
     (hcn : curTr₁.nodeAlloc ≤ 1 + cTabWhp fl.c * curTr₁.itemAlloc)
-    (hcs : RelocBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapCur₁)
+    (hcs : HoleBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapCur₁)
     (hom : (fl.trieL.toBufRt (1 - fm₁.curBufRole)).MemRep oldTr₁ m₁)
     (hov : RelocOldValidCore fl bp θ_bkt θ_fp m₀ fm₁ b lastLoc oldTr₁ mapCur₁ mapOld₁)
     (hoc : RelocOldClearCore fl fm₁ oldTr₁ mapOld₁)
@@ -478,8 +417,8 @@ theorem tierInvHole_reloc_update {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMet
       mapB₁ b' (fpHash fl.c fl.U fl.N θ_fp
         ⟨fm₁.bktSalt b', hcore.bktSalt.symm ▸ (ht.bkt_meta_bounds b' hb').bktSalt_lt⟩ u') =
         some loc')
-    (hsh : RelocShadowInvPop fl bp m₁ fm₁ b mapB₁)
-    (htry : RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc mapB₁
+    (hsh : HoleShadowInv fl bp m₁ fm₁ b true mapB₁)
+    (htry : HoleTryInv fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc true mapB₁
       (fun b' hb' => hcore.bktSalt.symm ▸ (ht.bkt_meta_bounds b' hb').bktSalt_lt)) :
     TierInvHoleWith slackCur fl bp θ_bkt θ_fp m₁ fm₁ b lastLoc true curTr₁ oldTr₁ mapCur₁ mapOld₁
       mapB₁ := by
@@ -490,14 +429,12 @@ theorem tierInvHole_reloc_update {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMet
         h0.idle_curIns_lt (congrFun hcore.shadowCode b' ▸ hsc)
           (hcore.tryAct ▸ hcore.tryBkt ▸ hnt)⟩
   refine ⟨hcore.curBufRole ▸ ht.role_lt, hcore.subStep ▸ ht.subStep_lt, hbm, hcm, hcv, hci, hcn,
-    fun rk b' l' hm => let ⟨hb', hl', hne, u', hrk', hk'⟩ := hcs rk b' l' hm
-      ⟨hb', hl', hne, u', hrk', (hkey b' hb' l' hl').trans hk'⟩, hom,
+    hcs.congr_key (fun _ hb' _ hl' _ => hkey _ hb' _ hl'), hom,
     fun hsub => by
       obtain ⟨_, _, _, hdp0, _⟩ := ht.old_valid_half (hcore.subStep ▸ hsub)
       obtain ⟨h1, h2, h3, h5, hcn0, hsnd⟩ := hov hsub
       exact ⟨h1, h2, h3, hcore.drainPos ▸ hdp0, h5, fun rk b' l' hm =>
-        let ⟨hb', hl', hne, u', hrk', hk'⟩ := hsnd rk b' l' hm
-        ⟨hcn0 rk b' l' hm, hb', hl', hne, u', hrk', (hkey b' hb' l' hl').trans hk'⟩⟩,
+        ⟨hcn0 rk b' l' hm, hsnd.congr_key (fun _ hb' _ hl' _ => hkey _ hb' _ hl') rk b' l' hm⟩⟩,
     fun hsub => by
       obtain ⟨_, hta0, _⟩ := ht.old_clear_half (hcore.subStep ▸ hsub)
       obtain ⟨h1, h3, h4⟩ := hoc hsub
@@ -519,20 +456,17 @@ theorem tierInvHole_reloc_update {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMet
     else let ⟨u', hk', htier⟩ := ht.complete b' hb' l' hl' hd
       ⟨u', (hkey b' hb' l' hl').trans hk', hcomp b' hb' l' u' hne htier⟩,
     hsh, hcore.tryAct ▸ ht.tryAct_le, fun hta => by
-      obtain ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm, hrT, hvT, h1, h2⟩ := htry hta
+      obtain ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm, hrT, hvT, hmap⟩ := htry hta
       exact ⟨hsub, hb_t, hs_t, htp, hsc, hbd, slT, tm, hrT, hvT,
-        fun fp l' hm => let ⟨hlt, hne, u', hk', hmb, hf'⟩ := h1 fp l' hm
-          ⟨hlt, hne, u', (hkey _ hb_t l' (hlt.trans_le htp)).trans hk', hmb, hf'⟩,
-        fun l' hlt hne u' hk' => h2 l' hlt hne u'
-          ((hkey _ hb_t l' (hlt.trans_le htp)).symm.trans hk')⟩⟩
+        hmap.congr_key fun l' hlt _ => hkey _ hb_t l' (hlt.trans_le htp)⟩⟩
 
 /-- Shift the excluded hole of an unchanged buffer map from `(b, delLoc)` to `(b, lastLoc)` when
 `uLast`'s reduced key does not point to `(b, lastLoc)`. -/
 theorem reloc_bufSound_unchanged {m₀ : ℕ → ℕ} {mapFn : ℕ → Option (ℕ × ℕ)} (uLast : Fin fl.U)
-    (hsnd : RelocBufSound fl bp θ_bkt θ_fp m₀ b delLoc mapFn)
+    (hsnd : HoleBufSound fl bp θ_bkt θ_fp m₀ b delLoc mapFn)
     (hkey_last : fastKeyAt fl bp θ_bkt m₀ b lastLoc = uLast.val)
     (hne : mapFn (fpReducedKey fl.c fl.U fl.N θ_fp uLast) ≠ some (b, lastLoc)) :
-    RelocBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapFn := fun rk b' l' hm =>
+    HoleBufSound fl bp θ_bkt θ_fp m₀ b lastLoc mapFn := fun rk b' l' hm =>
   let ⟨hb', hl', _, u', hrk', hk'⟩ := hsnd rk b' l' hm
   ⟨hb', hl', fun ⟨hbe, hle⟩ => by
     subst hbe
@@ -563,7 +497,7 @@ theorem reloc_old_unchanged {m₀ : ℕ → ℕ} {fm₁ : FastEpochMeta}
    fun hsub => let ⟨h1, _, h3, h4⟩ := ht.old_clear_half (hss ▸ hsub)
      ⟨h1, h3, hss.symm ▸ h4⟩⟩
 
-/-- Lift `TierInvHoleWith.shadow` (`usePopCnt = false`) to `RelocShadowInvPop` (`usePopCnt = true`)
+/-- Lift `TierInvHoleWith.shadow` (`usePopCnt = false`) to `HoleShadowInv` (`usePopCnt = true`)
 allowing `shadowIns b` to grow by at most `1` (paid for by decrementing bucket `b`'s effective
 count from `cnt` to `cnt - 1`). -/
 theorem reloc_shadow_to_popCnt {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMeta} {mapB₁ : ℕ → ℕ → Option ℕ}
@@ -579,9 +513,9 @@ theorem reloc_shadow_to_popCnt {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMeta}
       (fl.btL.toSliceRef b' (shadowRoleOf ((extractFastMeta fl m₀).curRole b'))).MemRep
         fl.btL.nSlice sl m₁)
     (hsh_b : (extractFastMeta fl m₀).shadowCode b ≠ 0 →
-      RelocShadowSliceOk fl m₁ b ((extractFastMeta fl m₀).curRole b) (fm₁.shadowIns b)
+      HoleShadowSliceOk fl m₁ b ((extractFastMeta fl m₀).curRole b) (fm₁.shadowIns b)
         ((extractFastMeta fl m₀).shadowCode b - 1) (mapB₁ b)) :
-    RelocShadowInvPop fl bp m₁ fm₁ b mapB₁ := fun b' hb' hsc' => by
+    HoleShadowInv fl bp m₁ fm₁ b true mapB₁ := fun b' hb' hsc' => by
   have hsc0 : (extractFastMeta fl m₀).shadowCode b' ≠ 0 := congrFun hcore.shadowCode b' ▸ hsc'
   obtain ⟨h1, h2, h3, h4, slS, sm, hrS, hvS, heq⟩ := ht.shadow b' hb' hsc0
   simp only [Bool.false_eq_true, false_and, ↓reduceIte] at h3 h4
@@ -595,7 +529,7 @@ theorem reloc_shadow_to_popCnt {m₀ m₁ : ℕ → ℕ} {fm₁ : FastEpochMeta}
   · rw [ite_eq_right (fun h => hbb h.2), hsi_ne b' hbb, hmap_ne b' hbb]
     exact ⟨h1, h2, h3, h4, slS, sm, hbt_ne b' hb' hbb slS hrS, hvS, heq⟩
 
-/-- Lift `TierInvHoleWith.try_ok` (`usePopCnt = false`) to `RelocTryInvPop` (`usePopCnt = true`)
+/-- Lift `TierInvHoleWith.try_ok` (`usePopCnt = false`) to `HoleTryInv` (`usePopCnt = true`)
 at unchanged metadata when, whenever `tryAct = 1`, the candidate salt-search slice is preserved
 and `mapBTree` and `mapB₁` correspond on non-hole slots below `tryPos` in `tryBkt`. -/
 theorem reloc_tryInvPop_of_unchanged {m₀ m₁ : ℕ → ℕ} {mapB₁ : ℕ → ℕ → Option ℕ}
@@ -623,7 +557,7 @@ theorem reloc_tryInvPop_of_unchanged {m₀ m₁ : ℕ → ℕ} {mapB₁ : ℕ �
         mapB₁ (extractFastMeta fl m₀).tryBkt fp = some l' →
         ¬((extractFastMeta fl m₀).tryBkt = b ∧ l' = delLoc) ∧
         mapBTree (extractFastMeta fl m₀).tryBkt fp = some l') :
-    RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₁ (extractFastMeta fl m₀) b lastLoc mapB₁
+    HoleTryInv fl bp θ_bkt θ_fp m₀ m₁ (extractFastMeta fl m₀) b lastLoc true mapB₁
       (fun b' hb' => (ht.bkt_meta_bounds b' hb').bktSalt_lt) := fun hta => by
   obtain ⟨hsub, hb_t, hs_t, htp0, hsc_t, hbd, slT, tm, hrT, hvT, h1, h2⟩ := ht.try_ok hta
   simp only [Bool.false_eq_true, false_and, ↓reduceIte] at hbd
@@ -649,20 +583,6 @@ private abbrev BtStepPost (fl : FastEpochLayout) (w b role ins' : ℕ) (sl' : BT
   ValidWhpSlice fl.N ins' sl' map' ∧ BtOtherPres fl b role s₀.mem t.mem ∧
   extractFastMeta fl t.mem = extractFastMeta fl s₀.mem ∧ BktSlotsPres fl 5 s₀.mem t.mem
 
-private abbrev TryDelta (fl : FastEpochLayout) (bp : BlockPoolState)
-    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (m₀ : ℕ → ℕ)
-    (b delLoc lastLoc : ℕ) (fm₀ fm₁ : FastEpochMeta) : Prop :=
-  (fm₁.trySalt = fm₀.trySalt ∧ fm₁.tryPos = fm₀.tryPos) ∨
-  (fm₀.tryAct = 1 ∧ fm₀.tryBkt = b ∧ delLoc < fm₀.tryPos ∧ fm₀.tryPos ≤ lastLoc ∧
-    fm₁.trySalt = (if fm₀.trySalt + 1 < sMaxWhp fl.c fl.N then fm₀.trySalt + 1 else 0) ∧
-    fm₁.tryPos = 0 ∧ fm₁.tryIns = 0 ∧
-    ∃ (hs_t : fm₀.trySalt < sMaxWhp fl.c fl.N) (wLoc : ℕ) (wKey uL : Fin fl.U),
-      wLoc < lastLoc ∧ wLoc ≠ delLoc ∧ wKey ≠ uL ∧
-      fastKeyAt fl bp θ_bkt m₀ b wLoc = wKey.val ∧
-      fastKeyAt fl bp θ_bkt m₀ b lastLoc = uL.val ∧
-      fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ wKey =
-        fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uL)
-
 private abbrev TryKeyCtx (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (m₀ : ℕ → ℕ) (b delLoc lastLoc fp_L : ℕ)
     (uLast : Fin fl.U) (mapB : ℕ → ℕ → Option ℕ) : Prop :=
@@ -680,9 +600,9 @@ private abbrev TryStepPost (fl : FastEpochLayout) (bp : BlockPoolState)
   RelocMetaCore fm₀ (extractFastMeta fl t.mem) ∧
   (extractFastMeta fl t.mem).shadowIns = fm₀.shadowIns ∧
   (TryKeyCtx fl bp θ_bkt s₀.mem b delLoc lastLoc fp_L uLast mapB →
-    TryDelta fl bp θ_bkt θ_fp s₀.mem b delLoc lastLoc fm₀ (extractFastMeta fl t.mem) ∧
+    RelocTryDelta fl bp θ_bkt θ_fp s₀.mem b delLoc lastLoc fm₀ (extractFastMeta fl t.mem) ∧
     ∀ hs₁ : (∀ b' < numBucketsWhp fl.N, (extractFastMeta fl t.mem).bktSalt b' < sMaxWhp fl.c fl.N),
-      RelocTryInvPop fl bp θ_bkt θ_fp s₀.mem t.mem (extractFastMeta fl t.mem) b lastLoc
+      HoleTryInv fl bp θ_bkt θ_fp s₀.mem t.mem (extractFastMeta fl t.mem) b lastLoc true
         (Function.update mapB b (Function.update (mapB b) fp_L (some delLoc))) hs₁)
 
 private theorem fpHash_of_core {m₀ : ℕ → ℕ} {fm₁ : FastEpochMeta}
@@ -858,10 +778,10 @@ private theorem tryInvPop_of_b {m₀ m₁ : ℕ → ℕ} {fm₀ fm₁ : FastEpoc
     (hbd : 4 * fm₁.tryIns + 5 * (bp.bktCount b - 1 - fm₁.tryPos) ≤ 20 * slabScale fl.N ^ 12)
     (hrT : (fl.btL.toSliceRef b (tryRoleOf (fm₀.curRole b))).MemRep fl.btL.nSlice slT m₁)
     (hvT : ValidWhpSlice fl.N fm₁.tryIns slT tm)
-    (hmap : RelocTryMapOk fl bp θ_bkt θ_fp m₀ b fm₁.tryPos b lastLoc
+    (hmap : HoleTryMapOk fl bp θ_bkt θ_fp m₀ b fm₁.tryPos b lastLoc
       ⟨fm₀.bktSalt b, hs₀ b hb⟩ ⟨fm₁.trySalt, hs_t⟩ (mapB₁ b) tm)
     (hs₁ : ∀ b' < numBucketsWhp fl.N, fm₁.bktSalt b' < sMaxWhp fl.c fl.N) :
-    RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc mapB₁ hs₁ := fun _ => by
+    HoleTryInv fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc true mapB₁ hs₁ := fun _ => by
   have htb1 : fm₁.tryBkt = b := hct.tryBkt.trans htb
   have hsb : (⟨fm₁.bktSalt b, hs₁ b hb⟩ : Fin (sMaxWhp fl.c fl.N)) = ⟨fm₀.bktSalt b, hs₀ b hb⟩ :=
     Fin.ext (congrFun hct.bktSalt b)
@@ -882,7 +802,7 @@ private theorem relocBTree_try_upd_ok {m₀ m₁ : ℕ → ℕ} {fm₀ fm₁ : F
     (hkey_del : fastKeyAt fl bp θ_bkt m₀ b delLoc = uLast.val)
     (hkey_last : fastKeyAt fl bp θ_bkt m₀ b lastLoc = uLast.val)
     (hmb_L : mapBTree b (fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.bktSalt b, hs₀ b hb⟩ uLast) = some lastLoc)
-    (hmap : RelocTryMapOk fl bp θ_bkt θ_fp m₀ b fm₀.tryPos b delLoc
+    (hmap : HoleTryMapOk fl bp θ_bkt θ_fp m₀ b fm₀.tryPos b delLoc
       ⟨fm₀.bktSalt b, hs₀ b hb⟩ ⟨fm₀.trySalt, hs_t⟩ (mapBTree b) tm)
     (hfp_last : tm (fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast) = some lastLoc ∨
       tm (fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast) = none)
@@ -890,7 +810,7 @@ private theorem relocBTree_try_upd_ok {m₀ m₁ : ℕ → ℕ} {fm₀ fm₁ : F
     (hvT' : ValidWhpSlice fl.N fm₁.tryIns slT'
       (Function.update tm (fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast) (some delLoc)))
     (hs₁ : ∀ b' < numBucketsWhp fl.N, fm₁.bktSalt b' < sMaxWhp fl.c fl.N) :
-    RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc
+    HoleTryInv fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc true
       (Function.update mapBTree b (Function.update (mapBTree b)
         (fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.bktSalt b, hs₀ b hb⟩ uLast) (some delLoc))) hs₁ := by
   set fpT := fpHash fl.c fl.U fl.N θ_fp ⟨fm₀.trySalt, hs_t⟩ uLast
@@ -957,7 +877,7 @@ private theorem tryStep_ins_or_adv {s₀ : Memory.State} {slT : BTreeSlice} {tm 
     (hrT : (fl.btL.toSliceRef b (tryRoleOf ((extractFastMeta fl s₀.mem).curRole b))).MemRep
       fl.btL.nSlice slT s₀.mem)
     (hvT : ValidWhpSlice fl.N (extractFastMeta fl s₀.mem).tryIns slT tm)
-    (hmap : RelocTryMapOk fl bp θ_bkt θ_fp s₀.mem b (extractFastMeta fl s₀.mem).tryPos b delLoc
+    (hmap : HoleTryMapOk fl bp θ_bkt θ_fp s₀.mem b (extractFastMeta fl s₀.mem).tryPos b delLoc
       ⟨(extractFastMeta fl s₀.mem).bktSalt b, hs₀ b hb⟩
       ⟨(extractFastMeta fl s₀.mem).trySalt, hs⟩ (mapBTree b) tm)
     (hnlt : ¬(lastLoc < (extractFastMeta fl s₀.mem).tryPos))
@@ -1100,7 +1020,7 @@ private theorem shadow_pre_of_try {m₀ m₁ : ℕ → ℕ} (hb : b < numBuckets
     (hsc : (extractFastMeta fl m₁).shadowCode b ≠ 0) :
     (extractFastMeta fl m₁).shadowIns b ≤ 8 * slabScale fl.N ^ 12 ∧
     ¬(lastLoc < (extractFastMeta fl m₁).shadowCode b - 1) ∧
-    RelocShadowSliceOk fl m₁ b ((extractFastMeta fl m₁).curRole b)
+    HoleShadowSliceOk fl m₁ b ((extractFastMeta fl m₁).curRole b)
       ((extractFastMeta fl m₁).shadowIns b) ((extractFastMeta fl m₁).shadowCode b - 1)
       (mapBTree b) := by
   have hsc_eq := congrFun hcore.shadowCode b
@@ -1132,7 +1052,7 @@ private theorem reloc_shadow_step_ft {m₀ : ℕ → ℕ} {s₁ : Memory.State} 
           (∀ b' ≠ b, si' b' = fm₀.shadowIns b') ∧ si' b ≤ fm₀.shadowIns b + 1 ∧
           (fm₀.shadowCode b = 0 ∨ ¬(delLoc < fm₀.shadowCode b - 1) → si' b = fm₀.shadowIns b)) ∧
         (fm₀.shadowCode b ≠ 0 → mapBTree b fp = some lastLoc →
-          RelocShadowSliceOk fl t.mem b (fm₀.curRole b) ((extractFastMeta fl t.mem).shadowIns b)
+          HoleShadowSliceOk fl t.mem b (fm₀.curRole b) ((extractFastMeta fl t.mem).shadowIns b)
             (fm₀.shadowCode b - 1) (Function.update (mapBTree b) fp (some delLoc))) := by
   dsimp only
   have hcr := congrFun hc₁.curRole b
@@ -1160,8 +1080,8 @@ private theorem reloc_shadow_step_ft {m₀ : ℕ → ℕ} {s₁ : Memory.State} 
       fun _ hmb => ⟨_, _, hcr ▸ hrS', by simpa only [hfm, Function.update_self] using hvS',
         fun fp' => by
           rw [← hsc_eq]
-          simpa only [BlockPoolCell.updIf, hc.2, ↓reduceIte] using
-            shadow_map_upd (delLoc := delLoc) hnlt hmb heq fp'⟩⟩
+          have h := shadow_map_upd (delLoc := delLoc) hnlt hmb heq fp'
+          rwa [BlockPoolCell.updIf, ite_eq_left hc.2] at h⟩⟩
   · have hthr : ¬(6 * slabScale fl.N ^ 12 ≤ 0) :=
       Nat.not_le.mpr (Nat.mul_pos (by decide) (Nat.pow_pos (slabScale_pos fl.N)))
     refine (drainOldShadowMaintProg_framedTriple (args := ⟨fl.pBase, b, fp, delLoc, 0⟩)
@@ -1181,9 +1101,9 @@ private theorem reloc_shadow_step_ft {m₀ : ℕ → ℕ} {s₁ : Memory.State} 
       fun hsc0 hmb => let ⟨_, hnlt, slS, _, hrS, hvS, heq⟩ := hpre (hsc_eq.symm ▸ hsc0)
         ⟨slS, _, hcr ▸ hrS, hvS, fun fp' => by
           rw [← hsc_eq]
-          simpa only [BlockPoolCell.updIf,
-            show ¬(delLoc < (extractFastMeta fl s₁.mem).shadowCode b - 1) by omega, ↓reduceIte]
-            using shadow_map_upd (delLoc := delLoc) hnlt hmb heq fp'⟩⟩
+          have h := shadow_map_upd (delLoc := delLoc) hnlt hmb heq fp'
+          rwa [BlockPoolCell.updIf, ite_eq_right
+            (show ¬(delLoc < (extractFastMeta fl s₁.mem).shadowCode b - 1) by omega)] at h⟩⟩
 
 private theorem cur_rep_after_try_shadow {m₀ m₁ m₂ : ℕ → ℕ} {role : ℕ} {sl : BTreeSlice}
     (hb : b < numBucketsWhp fl.N) (hrole : role < 3)
@@ -1224,13 +1144,13 @@ private theorem trie_rep_of_eq {r₀ r₁ : ℕ} {tr : BufTrie} {m : ℕ → ℕ
 private theorem try_step_of_shadowIns {m₀ m₁ m₂ : ℕ → ℕ} {fm₀ fm₁ fm₂ : FastEpochMeta}
     {r₀ r : ℕ} {mapB₁ : ℕ → ℕ → Option ℕ}
     {hs₁ : ∀ b' < numBucketsWhp fl.N, fm₁.bktSalt b' < sMaxWhp fl.c fl.N}
-    (htd : TryDelta fl bp θ_bkt θ_fp m₀ b delLoc lastLoc fm₀ fm₁)
-    (htry : RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc mapB₁ hs₁)
+    (htd : RelocTryDelta fl bp θ_bkt θ_fp m₀ b delLoc lastLoc fm₀ fm₁)
+    (htry : HoleTryInv fl bp θ_bkt θ_fp m₀ m₁ fm₁ b lastLoc true mapB₁ hs₁)
     (hfm : ∃ si, fm₂ = { fm₁ with shadowIns := si })
     (hcr : fm₁.curRole b = r₀) (hne : tryRoleOf r₀ ≠ r) (hoth : BtOtherPres fl b r m₁ m₂)
     (hs₂ : ∀ b' < numBucketsWhp fl.N, fm₂.bktSalt b' < sMaxWhp fl.c fl.N) :
-    TryDelta fl bp θ_bkt θ_fp m₀ b delLoc lastLoc fm₀ fm₂ ∧
-    RelocTryInvPop fl bp θ_bkt θ_fp m₀ m₂ fm₂ b lastLoc mapB₁ hs₂ := by
+    RelocTryDelta fl bp θ_bkt θ_fp m₀ b delLoc lastLoc fm₀ fm₂ ∧
+    HoleTryInv fl bp θ_bkt θ_fp m₀ m₂ fm₂ b lastLoc true mapB₁ hs₂ := by
   obtain ⟨_, rfl⟩ := hfm
   refine ⟨htd, fun hta => ?_⟩
   obtain ⟨h1, hb_t, hs_t, h2, h3, h4, slT, tm, hrT, hvT, hmap⟩ := htry hta
@@ -1301,14 +1221,14 @@ private theorem relocBTree_post {s₀ s₁ s₂ t : Memory.State} {slB' : BTreeS
         ¬(delLoc < (extractFastMeta fl s₀.mem).shadowCode b - 1) →
         si' b = (extractFastMeta fl s₀.mem).shadowIns b))
     (htk : TryKeyCtx fl bp θ_bkt s₀.mem b delLoc lastLoc fp_L uLast mapBTree →
-      TryDelta fl bp θ_bkt θ_fp s₀.mem b delLoc lastLoc (extractFastMeta fl s₀.mem)
+      RelocTryDelta fl bp θ_bkt θ_fp s₀.mem b delLoc lastLoc (extractFastMeta fl s₀.mem)
         (extractFastMeta fl s₁.mem) ∧
       ∀ hs₁ : (∀ b' < numBucketsWhp fl.N,
           (extractFastMeta fl s₁.mem).bktSalt b' < sMaxWhp fl.c fl.N),
-        RelocTryInvPop fl bp θ_bkt θ_fp s₀.mem s₁.mem (extractFastMeta fl s₁.mem) b lastLoc
+        HoleTryInv fl bp θ_bkt θ_fp s₀.mem s₁.mem (extractFastMeta fl s₁.mem) b lastLoc true
           (updMapB mapBTree b fp_L delLoc) hs₁)
     (hshB : (extractFastMeta fl s₀.mem).shadowCode b ≠ 0 → mapBTree b fp_L = some lastLoc →
-      RelocShadowSliceOk fl s₂.mem b ((extractFastMeta fl s₀.mem).curRole b)
+      HoleShadowSliceOk fl s₂.mem b ((extractFastMeta fl s₀.mem).curRole b)
         ((extractFastMeta fl s₂.mem).shadowIns b) ((extractFastMeta fl s₀.mem).shadowCode b - 1)
         (Function.update (mapBTree b) fp_L (some delLoc)))
     (hrB₃ : (fl.btL.toSliceRef b ((extractFastMeta fl s₀.mem).curRole b)).MemRep
