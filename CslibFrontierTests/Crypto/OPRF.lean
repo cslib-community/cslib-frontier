@@ -726,7 +726,7 @@ example :
     let pkBad := schnorrDecodableGroups.encode d23 ((2 : ZMod 11) • g)
     let idW := schnorrDecodableGroups.encode d23 0
     let genW := schnorrDecodableGroups.encode d23 g
-    WordPPT.wordCheckKeyPair schnorrDecodableGroups d23 3 pk3 = true ∧
+    WordPPT.wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 pk3 = true ∧
       (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .oprf) d23H 3 [1] []).isSome ∧
       (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .voprf) d23H 3 [1] []).isSome ∧
       (wordProtocolEvaluate schnorrDecodableGroups d23 (d23Cfg .poprf) d23H 3 [1] [1, 2]).isSome ∧
@@ -754,18 +754,17 @@ example :
       wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3 idW []
         [1, 2] = pure none := by
   intro g pk3 pkBad idW genW
+  let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
   have hgNe : g ≠ 0 := schnorrDecodableGroups.generator_ne_zero d23
-  have hbadPk : WordPPT.wordCheckKeyPair schnorrDecodableGroups d23 3 pkBad = false :=
+  have hbadPk : WordPPT.wordCheckKeyPair F d23 3 pkBad = false :=
     Bool.eq_false_iff.mpr fun h => by
-      obtain ⟨-, heq⟩ :=
-        (WordPPT.wordCheckKeyPair_eq_true_iff schnorrDecodableGroups d23 3 pkBad).mp h
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff F d23 3 pkBad).mp h
       have hEq := schnorrDecodableGroups.encode_injective d23 heq
       exact absurd (schnorrDecodableGroups.smul_generator_injective d23 hEq)
         (show (2 : ZMod 11) ≠ 3 by decide)
-  have hbadId : WordPPT.wordCheckKeyPair schnorrDecodableGroups d23 3 idW = false :=
+  have hbadId : WordPPT.wordCheckKeyPair F d23 3 idW = false :=
     Bool.eq_false_iff.mpr fun h => by
-      obtain ⟨-, heq⟩ :=
-        (WordPPT.wordCheckKeyPair_eq_true_iff schnorrDecodableGroups d23 3 idW).mp h
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff F d23 3 idW).mp h
       have hEq := schnorrDecodableGroups.encode_injective d23 heq
       rw [← zero_smul (ZMod 11) g] at hEq
       exact absurd (schnorrDecodableGroups.smul_generator_injective d23 hEq)
@@ -823,12 +822,15 @@ example (cfg : GroupWireConfig ristretto255DecodableGroupFamily ()) (hmode : cfg
     let zeroWord := Ristretto255.encodeBits 0
     let pk1 := Ristretto255.smulBits ((), 1, gWord)
     let pkBad := Ristretto255.smulBits ((), 2, gWord)
-    WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily () 1 pk1 = true ∧
+    WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1 pk1 =
+        true ∧
       WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () 1 gWord = some gWord ∧
       WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () 0 gWord = none ∧
       WordPPT.wordBlindEvaluate ristretto255DecodableGroupFamily () Ed25519.ell25519 gWord = none ∧
-      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily () 0 zeroWord = false ∧
-      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily () 1 pkBad = false ∧
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 0
+        zeroWord = false ∧
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1 pkBad =
+        false ∧
       wordProtocolBlindEvaluate ristretto255DecodableGroupFamily 1 () cfg H 0 zeroWord gWord [] =
         pure none ∧
       wordProtocolBlindEvaluate ristretto255DecodableGroupFamily 1 () cfg H 1 pkBad gWord [] =
@@ -852,10 +854,11 @@ example (cfg : GroupWireConfig ristretto255DecodableGroupFamily ()) (hmode : cfg
   have hpkBad :
       pkBad = Ristretto255.encodeBits ((2 : ZMod Ed25519.ell25519) • Ristretto255.generator) :=
     ristretto255DecodableGroupFamily.smul_encode () 2 Ristretto255.generator
-  have hbadKp : WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily () 1 pkBad = false :=
+  have hbadKp :
+      WordPPT.wordCheckKeyPair ristretto255DecodableGroupFamily.toPrimeOrderGroupFamily () 1
+        pkBad = false :=
     Bool.eq_false_iff.mpr fun h => by
-      obtain ⟨-, heq⟩ :=
-        (WordPPT.wordCheckKeyPair_eq_true_iff ristretto255DecodableGroupFamily () 1 pkBad).mp h
+      obtain ⟨-, heq⟩ := (WordPPT.wordCheckKeyPair_eq_true_iff ..).mp h
       have hEq := ristretto255DecodableGroupFamily.encode_injective () (hpkBad.symm.trans heq)
       exact h2ne1 (ristretto255DecodableGroupFamily.smul_generator_injective () hEq)
   have hposEval :

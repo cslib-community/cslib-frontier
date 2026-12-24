@@ -29,9 +29,9 @@ Sections 2.1, 2.2.1-2.2.2, 3.1, 3.2, and 3.3.1-3.3.3) over a `DecodablePrimeOrde
 * **Nonzero canonical element and server key-pair validation (`wordCheckNonzero`,
   `wordCheckKeyPair`):** `wordCheckNonzero` checks both canonical group membership
   (`F.isElem (d, w)`) and identity-element rejection (`w ≠ F.encode d 0`), realizing RFC 9497's
-  `DeserializeElement` identity check on bit strings; `wordCheckKeyPair` additionally checks that
-  the server secret scalar is nonzero modulo `F.order d` and that `pkWord` matches the canonical
-  public key `sk • g` (IRTF RFC 9497, Sections 2.1 and 3.2).
+  `DeserializeElement` identity check on bit strings; `wordCheckKeyPair` (over any
+  `PrimeOrderGroupFamily`) checks that the server secret scalar is nonzero modulo `F.order d` and
+  that `pkWord` matches the canonical public key `sk • g` (IRTF RFC 9497, Sections 2.1 and 3.2).
 * **OPRF / VOPRF blinding, blind evaluation, and unblinding (`wordBlind`, `wordBlindEvaluate`,
   `wordUnblind`):** reuses `Cslib.Crypto.Protocols.OPRF.oprfBlind1Word`, `oprfUnblind1Word`, and
   `PrimeOrderGroupFamily.sampleNonzeroExp` while enforcing nonzero canonical element checks,
@@ -206,16 +206,17 @@ private theorem mod_order_eq_zero_iff (F : PrimeOrderGroupFamily) (d : F.Desc) (
 
 /-- Check whether `(sk, pkWord)` is a valid RFC 9497 server key pair: `sk % F.order d ≠ 0` and
 `pkWord` equals the canonical encoding `F.smul (d, sk, F.encode d (F.generator d))` (IRTF RFC
-9497, Sections 2.1 and 3.2). Since `F.order d` is prime and `F.generator d ≠ 0`, this
-automatically implies `wordCheckNonzero F d pkWord = true`. -/
-@[expose] def wordCheckKeyPair (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
+9497, Sections 2.1 and 3.2). Since `F.order d` is prime and `F.generator d ≠ 0`, for any
+`DecodablePrimeOrderGroupFamily` `F'`, `wordCheckKeyPair F'.toPrimeOrderGroupFamily d sk pkWord`
+being `true` automatically implies `wordCheckNonzero F' d pkWord = true`. -/
+@[expose] def wordCheckKeyPair (F : PrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
     (pkWord : List Bool) : Bool :=
   decide (sk % F.order d ≠ 0) && decide (pkWord = F.smul (d, sk, F.encode d (F.generator d)))
 
 /-- `wordCheckKeyPair F d sk pkWord = true` if and only if `(sk : ZMod (F.order d)) ≠ 0` and
 `pkWord = F.encode d ((sk : ZMod (F.order d)) • F.generator d)`. -/
 @[simp]
-theorem wordCheckKeyPair_eq_true_iff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+theorem wordCheckKeyPair_eq_true_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
     (sk : ℕ) (pkWord : List Bool) :
     wordCheckKeyPair F d sk pkWord = true ↔
       (sk : ZMod (F.order d)) ≠ 0 ∧
@@ -225,7 +226,7 @@ theorem wordCheckKeyPair_eq_true_iff (F : DecodablePrimeOrderGroupFamily) (d : F
 
 /-- `wordCheckKeyPair` is uniformly computable in polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_wordCheckKeyPair {F : DecodablePrimeOrderGroupFamily}
+theorem computableInPolyTime_wordCheckKeyPair {F : PrimeOrderGroupFamily}
     {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc} {sk : γ → ℕ}
     {pkWord : γ → List Bool}
     (hd : ComputableInPolyTime d encIn F.encDesc)
@@ -233,8 +234,6 @@ theorem computableInPolyTime_wordCheckKeyPair {F : DecodablePrimeOrderGroupFamil
     (hpk : ComputableInPolyTime pkWord encIn encBits) :
     ComputableInPolyTime (fun a => wordCheckKeyPair F (d a) (sk a) (pkWord a))
       encIn encBool := by
-  have _ : ComputableInPolyTime (fun a => F.encode (d a) (F.generator (d a))) encIn encBits :=
-    PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
   polytime [wordCheckKeyPair]
 
 /-! ### OPRF / VOPRF blinding, blind evaluation, and unblinding -/

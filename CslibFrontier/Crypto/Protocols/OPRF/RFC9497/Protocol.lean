@@ -687,8 +687,9 @@ theorem wordDleqVerifyProof_eq_batchedVerifyProof (F : DecodablePrimeOrderGroupF
 
 /-- RFC 9497 server `BlindEvaluate` across `.oprf`, `.voprf`, and `.poprf` (single-element;
 IRTF RFC 9497, Sections 2.1, 3.2, and 3.3.1-3.3.3): rejects zero server keys (`sk % F.order d = 0`)
-in all modes, and in `.voprf`/`.poprf` modes enforces `WordPPT.wordCheckKeyPair F d sk pkWord`
-(`sk % F.order d ≠ 0` and `pkWord = sk • g`, which implies `pkWord ≠ 0`). -/
+in all modes, and in `.voprf`/`.poprf` modes enforces
+`WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord` (`sk % F.order d ≠ 0` and
+`pkWord = sk • g`, which implies `pkWord ≠ 0`). -/
 @[expose] noncomputable def wordProtocolBlindEvaluate (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (cfg : GroupWireConfig F d) (H : HashOracles) (sk : ℕ)
     (pkWord blindedWord : List Bool) (info : List Byte) :
@@ -699,14 +700,14 @@ in all modes, and in `.voprf`/`.poprf` modes enforces `WordPPT.wordCheckKeyPair 
     | none => return none
     | some ev => return some (ev, none)
   | .voprf =>
-    if WordPPT.wordCheckKeyPair F d sk pkWord then do
+    if WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord then do
       let some ev := WordPPT.wordBlindEvaluate F d sk blindedWord | return none
       let some prf ← wordDleqGenerateProof F n d cfg H sk pkWord [blindedWord] [ev] | return none
       return some (ev, some prf)
     else
       return none
   | .poprf =>
-    if WordPPT.wordCheckKeyPair F d sk pkWord then do
+    if WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord then do
       let some infoIn := Wire.framedInfo info | return none
       let h3 := H.hashToScalar cfg.hashToScalarDST infoIn
       let some ev := WordPPT.wordPoprfBlindEvaluate F d sk h3 blindedWord | return none
@@ -720,8 +721,8 @@ in all modes, and in `.voprf`/`.poprf` modes enforces `WordPPT.wordCheckKeyPair 
 /-- RFC 9497 server batched `BlindEvaluate` producing evaluated elements paired with one batched
 DLEQ proof (when `cfg.mode` is `.voprf` or `.poprf`; IRTF RFC 9497, Sections 2.1, 3.2, and
 3.3.1-3.3.3): rejects zero server keys (`sk % F.order d = 0`) in all modes, enforces
-`WordPPT.wordCheckKeyPair F d sk pkWord` in `.voprf`/`.poprf` modes, and rejects zero tweaked keys
-in `.poprf` mode, including on an empty batch `[]`. -/
+`WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord` in `.voprf`/`.poprf` modes, and
+rejects zero tweaked keys in `.poprf` mode, including on an empty batch `[]`. -/
 @[expose] noncomputable def wordProtocolBlindEvaluateBatch (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (cfg : GroupWireConfig F d) (H : HashOracles) (sk : ℕ)
     (pkWord : List Bool) (blindedWords : List (List Bool)) (info : List Byte) :
@@ -735,14 +736,14 @@ in `.poprf` mode, including on an empty batch `[]`. -/
       | none => return none
       | some evs => return some (evs, none)
   | .voprf =>
-    if WordPPT.wordCheckKeyPair F d sk pkWord then do
+    if WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord then do
       let some evs := blindedWords.mapM (WordPPT.wordBlindEvaluate F d sk) | return none
       let some prf ← wordDleqGenerateProof F n d cfg H sk pkWord blindedWords evs | return none
       return some (evs, some prf)
     else
       return none
   | .poprf =>
-    if WordPPT.wordCheckKeyPair F d sk pkWord then do
+    if WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord then do
       let some infoIn := Wire.framedInfo info | return none
       let h3 := H.hashToScalar cfg.hashToScalarDST infoIn
       let tk := WordPPT.wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk h3
@@ -856,7 +857,7 @@ theorem wordProtocolBlindEvaluateBatch_singleton (F : DecodablePrimeOrderGroupFa
     · cases hev : WordPPT.wordBlindEvaluate F d sk blindedWord <;>
         simp [wordProtocolBlindEvaluateBatch, wordProtocolBlindEvaluate, hm, hsk, hev]
   | voprf =>
-    cases hkp : WordPPT.wordCheckKeyPair F d sk pkWord
+    cases hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord
     · simp [wordProtocolBlindEvaluateBatch, wordProtocolBlindEvaluate, hm, hkp]
     · cases hev : WordPPT.wordBlindEvaluate F d sk blindedWord
       · simp [wordProtocolBlindEvaluateBatch, wordProtocolBlindEvaluate, hm, hkp, hev]
@@ -869,7 +870,7 @@ theorem wordProtocolBlindEvaluateBatch_singleton (F : DecodablePrimeOrderGroupFa
         funext opt
         cases opt <;> rfl
   | poprf =>
-    cases hkp : WordPPT.wordCheckKeyPair F d sk pkWord
+    cases hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord
     · simp [wordProtocolBlindEvaluateBatch, wordProtocolBlindEvaluate, hm, hkp]
     · cases hinfo : Wire.framedInfo info with
       | none => simp [wordProtocolBlindEvaluateBatch, wordProtocolBlindEvaluate, hm, hkp, hinfo]
@@ -1053,9 +1054,9 @@ theorem wordProtocol_correct_voprf (F : DecodablePrimeOrderGroupFamily) {n : ℕ
     wordProtocolEvaluate F d cfg H sk input info = some (H.hash finIn) := by
   obtain ⟨r, -, hstEq, hreqNz, hnz, hev, hunb⟩ := wordBlind_unblind_eval_base hsk hh hGroup hSt
   subst hstEq
-  have hkp : WordPPT.wordCheckKeyPair F d sk
+  have hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk
       (F.encode d ((sk : ZMod (F.order d)) • F.generator d)) = true :=
-    (WordPPT.wordCheckKeyPair_eq_true_iff F d sk _).mpr ⟨hsk, rfl⟩
+    (WordPPT.wordCheckKeyPair_eq_true_iff F.toPrimeOrderGroupFamily d sk _).mpr ⟨hsk, rfl⟩
   dsimp only [wordProtocolBlindEvaluate] at hEval
   simp only [hm, hkp, ↓reduceIte, hev, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hEval
   obtain ⟨prfOpt, hprfOpt, hEvalEq⟩ := hEval
@@ -1126,9 +1127,9 @@ theorem wordProtocol_correct_poprf (F : DecodablePrimeOrderGroupFamily) {n : ℕ
       (F.encode d ((sk : ZMod (F.order d)) • F.generator d)) h3 =
       F.encode d ((tk : ZMod (F.order d)) • F.generator d) :=
     WordPPT.wordPoprfTweakedPK_smul_generator F.toPrimeOrderGroupFamily d sk h3
-  have hkp : WordPPT.wordCheckKeyPair F d sk
+  have hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk
       (F.encode d ((sk : ZMod (F.order d)) • F.generator d)) = true :=
-    (WordPPT.wordCheckKeyPair_eq_true_iff F d sk _).mpr ⟨hsk, rfl⟩
+    (WordPPT.wordCheckKeyPair_eq_true_iff F.toPrimeOrderGroupFamily d sk _).mpr ⟨hsk, rfl⟩
   have hpkNz := nz_smul_of_ne_zero hsk (F.generator_ne_zero d)
   have htpkNz := nz_smul_of_ne_zero htkZ (F.generator_ne_zero d)
   dsimp only [wordProtocolBlindEvaluate] at hEval
@@ -1244,7 +1245,7 @@ theorem wordProtocolBlindEvaluate_eq_pure_none_of_zero_key
     wordProtocolBlindEvaluate F n d cfg H sk pkWord blindedWord info = pure none := by
   have hev : WordPPT.wordBlindEvaluate F d sk blindedWord = none :=
     (WordPPT.wordBlindEvaluate_eq_none_iff F d sk blindedWord).mpr (Or.inl hsk)
-  have hkp : WordPPT.wordCheckKeyPair F d sk pkWord = false := by
+  have hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false := by
     simp [WordPPT.wordCheckKeyPair, hsk]
   cases hm : cfg.mode <;> simp [wordProtocolBlindEvaluate, hm, hev, hkp]
 
@@ -1255,17 +1256,18 @@ theorem wordProtocolBlindEvaluateBatch_eq_pure_none_of_zero_key
     (H : HashOracles) {sk : ℕ} (hsk : sk % F.order d = 0)
     (pkWord : List Bool) (blindedWords : List (List Bool)) (info : List Byte) :
     wordProtocolBlindEvaluateBatch F n d cfg H sk pkWord blindedWords info = pure none := by
-  have hkp : WordPPT.wordCheckKeyPair F d sk pkWord = false := by
+  have hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false := by
     simp [WordPPT.wordCheckKeyPair, hsk]
   cases hm : cfg.mode <;> simp [wordProtocolBlindEvaluateBatch, hm, hsk, hkp]
 
 /-- In `.voprf` and `.poprf` modes (`cfg.mode ≠ .oprf`), `wordProtocolBlindEvaluate` rejects
-(`pure none`) whenever `WordPPT.wordCheckKeyPair F d sk pkWord = false` (zero server key,
-identity/malformed public key, or mismatched `pkWord ≠ sk • g`). -/
+(`pure none`) whenever `WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false`
+(zero server key, identity/malformed public key, or mismatched `pkWord ≠ sk • g`). -/
 theorem wordProtocolBlindEvaluate_eq_pure_none_of_bad_keyPair
     {F : DecodablePrimeOrderGroupFamily} (n : ℕ) {d : F.Desc} {cfg : GroupWireConfig F d}
     (hm : cfg.mode ≠ .oprf) (H : HashOracles) (sk : ℕ) (pkWord blindedWord : List Bool)
-    (info : List Byte) (hbad : WordPPT.wordCheckKeyPair F d sk pkWord = false) :
+    (info : List Byte)
+    (hbad : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false) :
     wordProtocolBlindEvaluate F n d cfg H sk pkWord blindedWord info = pure none := by
   cases hmode : cfg.mode with
   | oprf => exact absurd hmode hm
@@ -1273,13 +1275,13 @@ theorem wordProtocolBlindEvaluate_eq_pure_none_of_bad_keyPair
   | poprf => simp [wordProtocolBlindEvaluate, hmode, hbad]
 
 /-- In `.voprf` and `.poprf` modes (`cfg.mode ≠ .oprf`), `wordProtocolBlindEvaluateBatch` rejects
-(`pure none`) whenever `WordPPT.wordCheckKeyPair F d sk pkWord = false`, including on an empty
-batch `[]`. -/
+(`pure none`) whenever `WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false`,
+including on an empty batch `[]`. -/
 theorem wordProtocolBlindEvaluateBatch_eq_pure_none_of_bad_keyPair
     {F : DecodablePrimeOrderGroupFamily} (n : ℕ) {d : F.Desc} {cfg : GroupWireConfig F d}
     (hm : cfg.mode ≠ .oprf) (H : HashOracles) (sk : ℕ) (pkWord : List Bool)
     (blindedWords : List (List Bool)) (info : List Byte)
-    (hbad : WordPPT.wordCheckKeyPair F d sk pkWord = false) :
+    (hbad : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord = false) :
     wordProtocolBlindEvaluateBatch F n d cfg H sk pkWord blindedWords info = pure none := by
   cases hmode : cfg.mode with
   | oprf => exact absurd hmode hm
@@ -1317,7 +1319,7 @@ theorem wordProtocolBlindEvaluate_poprf_eq_none_of_zero_tweak
       (H.hashToScalar cfg.hashToScalarDST infoIn) blindedWord = none :=
     (WordPPT.wordPoprfBlindEvaluate_eq_none_iff F d sk
       (H.hashToScalar cfg.hashToScalarDST infoIn) blindedWord).mpr (Or.inr (Or.inl htk))
-  cases hkp : WordPPT.wordCheckKeyPair F d sk pkWord <;>
+  cases hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord <;>
     simp [wordProtocolBlindEvaluate, hm, hkp, hInfo, hev]
 
 /-- In `.poprf` mode, `wordProtocolBlindEvaluateBatch` rejects (`pure none`) whenever the tweaked
@@ -1330,7 +1332,7 @@ theorem wordProtocolBlindEvaluateBatch_poprf_eq_none_of_zero_tweak
     (htk : WordPPT.wordPoprfTweakedKey F.toPrimeOrderGroupFamily d sk
       (H.hashToScalar cfg.hashToScalarDST infoIn) = 0) :
     wordProtocolBlindEvaluateBatch F n d cfg H sk pkWord blindedWords info = pure none := by
-  cases hkp : WordPPT.wordCheckKeyPair F d sk pkWord <;>
+  cases hkp : WordPPT.wordCheckKeyPair F.toPrimeOrderGroupFamily d sk pkWord <;>
     simp [wordProtocolBlindEvaluateBatch, hm, hkp, hInfo, htk]
 
 /-- `wordProtocolFinalize` rejects identity or non-group blinded request words

@@ -477,13 +477,13 @@ example :
     wordCheckNonzero schnorrDecodableGroups d23 (5 : ℕ).bits = false ∧
     wordCheckNonzero schnorrDecodableGroups d23 (24 : ℕ).bits = false ∧
     wordCheckNonzero schnorrDecodableGroups d23 ((2 : ℕ).bits ++ [false]) = false ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 3 (8 : ℕ).bits = true ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 14 (8 : ℕ).bits = true ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 0 (1 : ℕ).bits = false ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 11 (1 : ℕ).bits = false ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 3 (2 : ℕ).bits = false ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 3 (1 : ℕ).bits = false ∧
-    wordCheckKeyPair schnorrDecodableGroups d23 3 [] = false := by
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (8 : ℕ).bits = true ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 14 (8 : ℕ).bits = true ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 0 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 11 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (2 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 (1 : ℕ).bits = false ∧
+    wordCheckKeyPair schnorrDecodableGroups.toPrimeOrderGroupFamily d23 3 [] = false := by
   simp only [wordCheckNonzero, wordCheckKeyPair, schnorrDecodableGroups_isElem,
     schnorr_encode_gen_d23]
   simp only [schnorrDecodableGroups, schnorrGroups, SchnorrGroup.smul, d23]
@@ -632,7 +632,7 @@ example (F : DecodablePrimeOrderGroupFamily) :
         let tk := wordPoprfTweakedKey F.toPrimeOrderGroupFamily p.desc p.sk p.h3
         let tpk := wordPoprfTweakedPK F.toPrimeOrderGroupFamily p.desc p.pkWord p.h3
         return ⟨oprfOut, poprfOut, tk, tpk, wordCheckNonzero F p.desc tpk,
-          wordCheckKeyPair F p.desc p.sk p.pkWord⟩) := by
+          wordCheckKeyPair F.toPrimeOrderGroupFamily p.desc p.sk p.pkWord⟩) := by
   ppt
 
 /-- Test input record for the combined batched DLEQ prover/verifier/simulator pipeline. -/
