@@ -219,17 +219,19 @@ private theorem setOf_indicator_eq {α : Type} (A : Set α) :
    Set.ext fun _ => by simp [MultiTapeTM.indicator]⟩
 
 /-- **Unconditional constructive `NTIME` simulation of adaptive single-valued nondeterministic
-fine-grained Turing reductions** (cf. [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS
-2016, Lemma 2): if `A` has an adaptive single-valued nondeterministic (`(N ∩ coN)TIME^B`)
-fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one
-halting coin sequence per instance within budget,
-`SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then `A` is in
-`NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+fine-grained Turing reductions** (motivated by
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS 2016, Lemma 2): if `A` has an adaptive
+single-valued nondeterministic (`(N ∩ coN)TIME^B`) fine-grained Turing reduction to
+`B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one halting coin sequence per
+instance within budget, `SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then
+`A` is in `NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
 
-**Formal differences.** Formalizes the `NTIME` transfer on native `MultiTapeTM` / `MultiTapePTM` for
-a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary parameter `μA`) under
-the single-good-run nondeterministic hypothesis `exists_good_coins`, with no halting-probability or
-expected-time bound and no formal Las Vegas / Markov-inequality bridge. -/
+**Formal differences.** ITCS 2016 Lemma 2 transfers `(N ∩ coN)TIME` savings along deterministic
+fine-grained reductions (`≤_FGR`, Definition 1). This theorem formalizes the `NTIME` transfer on
+native `MultiTapeTM` / `MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a
+polynomial-time unary parameter `μA`) under the library's independent saved-choice model
+`SingleValuedNondetFineGrainedOracleReduction` (`exists_good_coins`, with no halting-probability
+or expected-time bound and no formal Las Vegas / Markov-inequality bridge). -/
 theorem nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
@@ -241,17 +243,19 @@ theorem nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction
   (setOf_indicator_eq A).1 ▸ simulate_singleValuedNondet hμ_pt hδ_lt hδ'_nn hB_yes hB_no R true
 
 /-- **Unconditional constructive `coNTIME` simulation of adaptive single-valued nondeterministic
-fine-grained Turing reductions** (cf. [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS
-2016, Lemma 2): if `A` has an adaptive single-valued nondeterministic (`(N ∩ coN)TIME^B`)
-fine-grained Turing reduction to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one
-halting coin sequence per instance within budget,
-`SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then `A` is in
-`CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+fine-grained Turing reductions** (motivated by
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS 2016, Lemma 2): if `A` has an adaptive
+single-valued nondeterministic (`(N ∩ coN)TIME^B`) fine-grained Turing reduction to
+`B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one halting coin sequence per
+instance within budget, `SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then
+`A` is in `CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
 
-**Formal differences.** Formalizes the `coNTIME` transfer on native `MultiTapeTM` / `MultiTapePTM`
-for a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary parameter `μA`)
-under the single-good-run nondeterministic hypothesis `exists_good_coins`, with no
-halting-probability or expected-time bound and no formal Las Vegas / Markov-inequality bridge. -/
+**Formal differences.** ITCS 2016 Lemma 2 transfers `(N ∩ coN)TIME` savings along deterministic
+fine-grained reductions (`≤_FGR`, Definition 1). This theorem formalizes the `coNTIME` transfer on
+native `MultiTapeTM` / `MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a
+polynomial-time unary parameter `μA`) under the library's independent saved-choice model
+`SingleValuedNondetFineGrainedOracleReduction` (`exists_good_coins`, with no halting-probability
+or expected-time bound and no formal Las Vegas / Markov-inequality bridge). -/
 theorem coNondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}

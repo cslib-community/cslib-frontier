@@ -430,24 +430,31 @@ structure FineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ 
       c * (2 ^ (δ * μA a) * ((encA a).length + 1) ^ e) + c
 
 open Classical in
-/-- An adaptive **single-valued nondeterministic** (`(N ∩ coN)TIME^B`) fine-grained Turing reduction
-from `(A, encA, μA)` to `(B, encB)` at exponential rate `δ` with aggregate query verification budget
-`T_B`, stated on canonical `Turing.MultiTapePTM` via `Turing.MultiTapePTM.runConfigFromCoins` and
-`oracleQueryLog`: every halted run on any saved coin/guess sequence against `B`'s oracle outputs the
-exact indicator of `A` (`single_valued_sound`), every query asked along any saved sequence is a
-valid `encB`-encoding (`queries_valid_all`), and every instance `a` admits at least one halting
-sequence (`exists_good_coins`) of length at most `stepBound a` with aggregate `T_B`-cost within
+/-- Library-internal model of an adaptive **single-valued nondeterministic** (`(N ∩ coN)TIME^B`)
+fine-grained Turing reduction from `(A, encA, μA)` to `(B, encB)` at exponential rate `δ` with
+aggregate query verification budget `T_B`, stated on canonical `Turing.MultiTapePTM` via saved
+choice sequences (`Turing.MultiTapePTM.runConfigFromCoins` and `oracleQueryLog`): every halted run
+on any saved coin/choice sequence against `B`'s oracle outputs the exact indicator of `A`
+(`single_valued_sound`), every query asked along any saved sequence is a valid `encB`-encoding
+(`queries_valid_all`), and every instance `a` admits at least one halting sequence
+(`exists_good_coins`) of length at most `stepBound a` with aggregate `T_B`-cost within
 `O(2 ^ (δ * μA a) * poly(|encA a|))`.
 
-**Formal differences from [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016].** ITCS 2016
-Definition 2 / Theorem 3 state deterministic and expected-time Las Vegas (`ZPTIME`) fine-grained
-reductions on RAMs across all `ε > 0` for general time bounds `(T_1, T_2)`. This structure instead
-formalizes the single-valued nondeterministic `(N ∩ coN)TIME^B` reduction class on a fixed
-multi-tape `MultiTapePTM` at exponential rate `δ`: `exists_good_coins` imposes **no
-halting-probability or expected-time bound** (machines whose fair-coin halting probability decays as
-`2 ^ (-n)` with infinite expected runtime satisfy this structure, as witnessed in the `NonVacuity`
-section below), and no formal expected-time Las Vegas model or Markov-inequality bridge is provided
-here. -/
+**Scope relative to [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016].** This saved-choice
+structure is the library's independent model, with its `(N ∩ coN)TIME` simulation transfer in
+`Simulation.lean` motivated by ITCS 2016 Lemma 2 (which transfers `(N ∩ coN)TIME` savings along
+deterministic fine-grained reductions). In the paper itself, Definition 1 defines deterministic
+fine-grained reductions (`≤_FGR`), Definition 2 defines randomized fine-grained reductions with a
+lower bound on success probability (`Pr[M^{L_2}(x) = L_1(x)] ≥ s`), and Theorem 3 states the
+NSETH-conditional non-reducibility claim for deterministic or zero-error reductions; none of those
+locators states an expected-time Las Vegas reduction definition. Here `exists_good_coins` fixes a
+single multi-tape `MultiTapePTM` at exponential rate `δ` and imposes **no halting-probability or
+expected-time bound**, with no formal Las Vegas model or Markov-inequality bridge. Informally,
+under fair i.i.d. coins, the coin-parity witness in `NonVacuity` below would halt with probability
+`2 ^ (-n)` (and for `n ≥ 1`, infinite expected runtime); the formalized witness itself establishes
+the exact finite-prefix halting characterization on `encUnary n` (no length-`n` run halts, and the
+all-`true` length-`n` prefix is the unique length-`n` prefix that allows halting, after one more
+step with either coin at the right boundary). -/
 structure SingleValuedNondetFineGrainedOracleReduction {α β : Type} (A : Set α)
     (encA : α ↪ List Bool) (μA : α → ℕ) (B : Set β) (encB : β ↪ List Bool) (T_B : β → ℝ)
     (δ : ℝ) where
@@ -749,7 +756,7 @@ private example :
 /-- Genuinely coin-dependent `Unit`-oracle machine deciding `{n | n % 2 = 0}` on `encUnary n`
 without oracle queries: on each input bit, coin `true` toggles parity (`some false` = even,
 `some true` = odd) and steps right, while coin `false` enters the non-halting sink state `none`;
-at the right boundary it outputs `[!p]` and halts. -/
+at the right boundary, one further step with either coin outputs `[!p]` and halts. -/
 private def coinParityPTM : MultiTapePTM 0 Bool (Option Bool) Unit where
   initial := some false
   tr
@@ -880,19 +887,20 @@ private example :
         Nat.cast_one]
       linarith [Nat.cast_nonneg (α := ℝ) (encUnary n).length]
 
-/-- Separation from constant-probability Las Vegas reductions: on `encUnary n`, `coinParityPTM`
-diverges on every coin sequence whose first `n` bits are not all `true` (so only `1` of `2 ^ n`
-length-`n` prefixes halts). -/
-private example (n : ℕ) (coins : List Bool) (hbad : coins.take n ≠ List.replicate n true) :
+/-- Exact finite-prefix halting characterization of `coinParityPTM` on `encUnary n`: a saved coin
+sequence halts iff it has length at least `n + 1` and its first `n` bits are all `true`. In
+particular, none of the length-`n` runs halts, every sequence whose first `n` bits are not all
+`true` fails to halt, and the all-`true` length-`n` prefix is the unique length-`n` prefix that
+allows halting, after one additional step with either coin at the right boundary (at length
+`n + 1`). No probability measure or expected-runtime theorem is formalized here. -/
+private example (n : ℕ) (coins : List Bool) :
     (OracleComp.interpret (m := Id) (fun _ : Unit × List Bool => [false])
       (coinParityPTM.runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
-        (coinParityPTM.initialConfig (encUnary n)))).tapes.state ≠ none := by
+        (coinParityPTM.initialConfig (encUnary n)))).tapes.state = none ↔
+      n + 1 ≤ coins.length ∧ coins.take n = List.replicate n true := by
   rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := fun _ => false), ← coinParityCfg_zero]
-  intro hhalt
-  have htake := ((coinParityPTM_exec (fun _ => false) (encUnary n) coins 0
-    (Nat.zero_le _) false).2.1.mp hhalt).2
-  simp only [encUnary_apply, List.length_replicate, Nat.sub_zero] at htake
-  exact hbad htake
+  simpa only [encUnary_apply, List.length_replicate, Nat.sub_zero] using
+    (coinParityPTM_exec (fun _ => false) (encUnary n) coins 0 (Nat.zero_le _) false).2.1
 
 end NonVacuity
 
