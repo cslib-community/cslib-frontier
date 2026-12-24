@@ -176,10 +176,8 @@ private theorem streamVal_neg (x : ℕ → ℤ) : (streamVal fun j => -x j) = -s
 @[expose] def negDig (d : Dig) : Dig := toDig (-d.val)
 
 /-- The value of the negated digit. -/
-theorem negDig_val (d : Dig) : (negDig d).val = -d.val := by
-  refine toDig_val ?_
-  rw [IsSignedDigit, abs_neg]
-  exact isSignedStream_val (fun _ => d) 0
+theorem negDig_val (d : Dig) : (negDig d).val = -d.val :=
+  toDig_val (isSignedDigit_iff_mem_Icc.2 d.property).neg
 
 /-- Negating each digit negates the value of the stream. -/
 theorem streamVal_negDig (x : ℕ → Dig) :
@@ -221,8 +219,7 @@ theorem digits_mul_const_val (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q
   have h1 : |streamVal (ratStream ((p : ℚ) / (q : ℕ))) *
       streamVal fun j => (e.digits x j).val| ≤ 1 := by
     rw [abs_mul]
-    exact (mul_le_mul (abs_streamVal_ratStream_le hr) he (abs_nonneg _) zero_le_one).trans
-      (by norm_num)
+    exact (mul_le_of_le_one_left (abs_nonneg _) (abs_streamVal_ratStream_le hr)).trans he
   change (ofApprox (mulApprox (fun j => ((const p q : NumExpr ι).digits x j).val)
     fun j => (e.digits x j).val) t).val = _
   rw [hc]

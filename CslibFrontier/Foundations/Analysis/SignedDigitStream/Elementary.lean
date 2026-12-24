@@ -150,10 +150,8 @@ theorem abs_streamVal_ratStream_le {r : ℚ} (hr : |r| ≤ 1) : |streamVal (ratS
 
 /-- A quotient `p / q` of natural numbers with `p ≤ q` is in `[-1, 1]` (also for `q = 0`). -/
 theorem abs_natCast_div_le_one {p q : ℕ} (hpq : p ≤ q) : |((p : ℚ) / (q : ℕ))| ≤ 1 := by
-  rcases Nat.eq_zero_or_pos q with rfl | hq
-  · simp
-  rw [abs_of_nonneg (by positivity), div_le_one (by exact_mod_cast hq)]
-  exact_mod_cast hpq
+  rw [abs_of_nonneg (by positivity)]
+  exact div_le_one_of_le₀ (by exact_mod_cast hpq) (Nat.cast_nonneg q)
 
 end RationalStreams
 
