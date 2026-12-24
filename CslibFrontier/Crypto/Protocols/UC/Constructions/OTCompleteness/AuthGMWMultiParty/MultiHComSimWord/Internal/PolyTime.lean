@@ -93,30 +93,12 @@ private theorem isPPTOn_unifBool {α : Type} (enc : α ↪ List Bool) :
     rw [ProbComp.eval_uniform, eval_unifBool]
 
 @[local fun_prop]
-private theorem computable_finNe {n : ℕ} {γ : Type} {enc : γ ↪ List Bool}
-    {i j : γ → Fin n}
-    (hi : ComputableInPolyTime i enc (encFinEnum (Fin n)))
-    (hj : ComputableInPolyTime j enc (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun x => decide (i x ≠ j x)) enc encBool :=
-  (ComputableInPolyTime.of_finite (fun p : Fin n × Fin n => decide (p.1 ≠ p.2))).comp
-    (hi.prod hj)
-
-@[local fun_prop]
 private theorem computable_finMem {n : ℕ} {γ : Type} {enc : γ ↪ List Bool}
     {i : γ → Fin n} {C : γ → Finset (Fin n)}
     (hi : ComputableInPolyTime i enc (encFinEnum (Fin n)))
     (hC : ComputableInPolyTime C enc (encFinite (Finset (Fin n)))) :
     ComputableInPolyTime (fun x => decide (i x ∈ C x)) enc encBool :=
   (ComputableInPolyTime.of_finite (fun p : Fin n × Finset (Fin n) => decide (p.1 ∈ p.2))).comp
-    (hi.prod hC)
-
-@[local fun_prop]
-private theorem computable_finNotMem {n : ℕ} {γ : Type} {enc : γ ↪ List Bool}
-    {i : γ → Fin n} {C : γ → Finset (Fin n)}
-    (hi : ComputableInPolyTime i enc (encFinEnum (Fin n)))
-    (hC : ComputableInPolyTime C enc (encFinite (Finset (Fin n)))) :
-    ComputableInPolyTime (fun x => decide (i x ∉ C x)) enc encBool :=
-  (ComputableInPolyTime.of_finite (fun p : Fin n × Finset (Fin n) => decide (p.1 ∉ p.2))).comp
     (hi.prod hC)
 
 @[local fun_prop]
@@ -548,6 +530,15 @@ private theorem computable_ctx_kappaBin {n : ℕ} {β : Type} {enc : β ↪ List
     ComputableInPolyTime (fun x => (f x).param.secParam) enc encNat :=
   ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
 
+@[local fun_prop]
+private theorem computable_idealQ_inr {n : ℕ} [NeZero n] {γ : Type} {enc : γ ↪ List Bool}
+    {f : γ → MultiHComBackdoor n}
+    (hf : ComputableInPolyTime f enc (encMultiHComBackdoor n)) :
+    ComputableInPolyTime (fun x => (Sum.inr (f x) : IdealQ n)) enc
+      (multiHComIdealNetPort n).query := by
+  change ComputableInPolyTime _ _ (encSum (multiHComPartyPort n).query (encMultiHComBackdoor n))
+  realize_ppt
+
 private theorem oppt_commitData (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     OuterOPPT n (encProd (encFinEnum (Fin n)) encNat) fun x =>
@@ -555,13 +546,7 @@ private theorem oppt_commitData (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
         (.commitData x.2.1 x.2.2) x.1.state := by
   let port := multiHComIdealNetPort n
   refine port.lowerWith_cond (by realize_ppt) ?_ (port.lowerWith_pure (by realize_ppt))
-  have hq : ComputableInPolyTime
-      (fun x : SimCtx n × (Fin n × ℕ) => (Sum.inr (.queryCommit x.2.1 x.2.2) : IdealQ n))
-      (encProd (encSimCtx n) (encProd (encFinEnum (Fin n)) encNat)) port.query := by
-    change ComputableInPolyTime _ _
-      (encSum (multiHComPartyPort n).query (encMultiHComBackdoor n))
-    realize_ppt
-  refine port.lowerWith_bind (port.isOraclePPTOn_netCall hq (by realize_ppt))
+  refine port.lowerWith_bind (port.isOraclePPTOn_netCall (by realize_ppt) (by realize_ppt))
     (port.lowerWith_pure ?_)
   have _hexp : ComputableInPolyTime
       (fun z : (SimCtx n × (Fin n × ℕ)) × IdealR n =>
@@ -646,13 +631,9 @@ private theorem oppt_deliverBranch (n : ℕ) [NeZero n] {α : Type} (ea : α ↪
     change ComputableInPolyTime _ _
       (encSum (encProd (encFinEnum (Fin n)) (encMultiHComInput n)) (encMultiHComBackdoor n))
     realize_ppt
-  have hqD : ComputableInPolyTime (fun x => (Sum.inr (bDel x) : IdealQ n))
-      (encProd (encSimCtx n) ea) port.query := by
-    change ComputableInPolyTime _ _
-      (encSum (multiHComPartyPort n).query (encMultiHComBackdoor n))
-    realize_ppt
   have htail := port.lowerWith_queryPure
-    (lim := fun x : SimCtx n × α => x.1.param.replyBound) (by realize_ppt) hqD hout
+    (lim := fun x : SimCtx n × α => x.1.param.replyBound) (q := fun x => .inr (bDel x))
+    (by realize_ppt) (by realize_ppt) hout
   have hch : ComputableInPolyTime (fun a : SimCtx n × α => (WordInterface.net port).channel
       (.inl (pCorrupt a))) (encProd (encSimCtx n) ea)
       (encFinite (WordInterface.net port).Channel) := by
@@ -688,13 +669,7 @@ private theorem oppt_execOpen (n : ℕ) [NeZero n] {cap : ℕ → ℕ} :
       (encProd (encSimCtx n) (ExecOpenEnc n)) encBool :=
     ComputableInPolyTime.allWithInput (by realize_ppt) (by realize_ppt)
   refine port.lowerWith_cond (by realize_ppt) ?_ (port.lowerWith_pure (by realize_ppt))
-  have hq : ComputableInPolyTime
-      (fun x : SimCtx n × (Fin n × List ℕ) => (Sum.inr (.queryOpen x.2.1 x.2.2) : IdealQ n))
-      (encProd (encSimCtx n) (ExecOpenEnc n)) port.query := by
-    change ComputableInPolyTime _ _
-      (encSum (multiHComPartyPort n).query (encMultiHComBackdoor n))
-    realize_ppt
-  refine port.lowerWith_bind (port.isOraclePPTOn_netCall hq (by realize_ppt))
+  refine port.lowerWith_bind (port.isOraclePPTOn_netCall (by realize_ppt) (by realize_ppt))
     (port.lowerWith_pure (by realize_ppt))
 
 private abbrev DelOpenEnc (n : ℕ) :=
@@ -715,15 +690,8 @@ private theorem oppt_deliverOpen (n : ℕ) [NeZero n] {cap : ℕ → ℕ} :
 private theorem oppt_abort (n : ℕ) [NeZero n] {cap : ℕ → ℕ} :
     OuterOPPT n (encFinEnum (Fin n)) fun x =>
       handleOuterWord x.1.param.secParam (cap x.1.param.secParam) x.1.param.corrupted
-        (.abort x.2) x.1.state := by
-  let port := multiHComIdealNetPort n
-  have hq : ComputableInPolyTime
-      (fun x : SimCtx n × Fin n => (Sum.inr (.abort x.2) : IdealQ n))
-      (encProd (encSimCtx n) (encFinEnum (Fin n))) port.query := by
-    change ComputableInPolyTime _ _
-      (encSum (multiHComPartyPort n).query (encMultiHComBackdoor n))
-    realize_ppt
-  exact port.lowerWith_queryPure (by realize_ppt) hq (by realize_ppt)
+        (.abort x.2) x.1.state :=
+  (multiHComIdealNetPort n).lowerWith_queryPure (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private theorem oppt_handleOuterWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :

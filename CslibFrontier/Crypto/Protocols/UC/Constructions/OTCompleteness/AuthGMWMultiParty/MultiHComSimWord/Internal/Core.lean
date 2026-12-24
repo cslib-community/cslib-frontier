@@ -381,12 +381,8 @@ private theorem stepPairSubRoutedWord_toHCom2State {n : ℕ} (C : Finset (Fin n)
 
 private theorem toSubState_update {n : ℕ} (hm : SimSubState n) (e : Fin (pairCount n))
     (st : HCom2WordState) :
-    toSubState (Function.update hm e st) = Function.update (toSubState hm) e st.toHCom2State := by
-  funext e'
-  by_cases h : e' = e
-  · subst h
-    simp only [toSubState, Function.update_self]
-  · simp only [toSubState, Function.update_of_ne h]
+    toSubState (Function.update hm e st) = Function.update (toSubState hm) e st.toHCom2State :=
+  Function.comp_update HCom2WordState.toHCom2State hm e st
 
 private theorem map_guard_or_pure {n : ℕ} (P : Prop) [Decidable P] (c1a c1b : Bool)
     (Q : Prop) [Decidable Q] (C3 : P → Prop) [∀ h, Decidable (C3 h)] (c3' : Bool)
@@ -604,13 +600,9 @@ private theorem handleOuter_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (
       toSubState_applySenderAllPeersWord]
   | commitMask ck =>
     dsimp only [handleOuterWord, MultiHComSimWordState.toSimState]
-    by_cases h : (decide (ck.sender ∉ C) && ck.valid κ (cap κ) &&
-        s.dataCommitted.contains (ck.sender, ck.id) && !s.maskCommitted.contains ck) = true
-    · simp only [h, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-        MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate,
-        toSubState_applySenderAllPeersWord]
-    · simp only [h, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-        MultiHComSimWordState.toSimState]
+    split_ifs with h <;> simp only [h, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure,
+      Prod.map_apply, id_eq, MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate,
+      toSubState_applySenderAllPeersWord]
   | sampleChallenge ck cCorrupt =>
     dsimp only [handleOuterWord]
     rw [show allAckMask s.toSimState.pub ck = allAckMaskWord s ck from rfl,
