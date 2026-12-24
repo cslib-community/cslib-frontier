@@ -26,18 +26,31 @@ constant number of labels per level, certified in `O(log m)` space on encodings 
 for every problem in `L enc`, the decider is only required to be correct on the encodings of
 instances; recognising which bit strings are encodings is not part of the statement.
 
-Symmetric logarithmic space (`Cslib.Complexity.SL`) is defined directly by Lewis and
-Papadimitriou's symmetric multi-tape Turing machine model (`Turing.MultiTapeSTM`)
-[LewisPapadimitriou1982]: languages recognized by a finite-state binary symmetric multi-tape
-Turing machine within `O(log n)` work-tape space. Combining the Lewis–Papadimitriou logspace
-reduction of any symmetric logspace machine's configuration graph to `USTCON`
-(`Cslib.Complexity.MultiTapeSTM.logSpaceReducible_USTCON`), the symmetrization of the reversible
-Lange–McKenzie–Tapp simulation for deterministic logspace machines
+Symmetric logarithmic space (`Cslib.Complexity.SL`) is defined directly by the native finite-state
+binary symmetric multi-tape Turing machine model (`Turing.MultiTapeSTM`), credited to Lewis and
+Papadimitriou [LewisPapadimitriou1982]: languages recognized within `O(log n)` work-tape space.
+Combining the native logspace reduction of any symmetric logspace machine's configuration graph to
+`USTCON` (`Cslib.Complexity.MultiTapeSTM.logSpaceReducible_USTCON`), the symmetrization of the
+reversible Lange–McKenzie–Tapp simulation for deterministic logspace machines
 (`Cslib.Complexity.exists_multiTapeSTM_of_mem_L`), and Reingold's theorem (`USTCON_mem_L`) yields:
-* `USTCON` is logspace-complete for `SL` (`Cslib.Complexity.USTCON_logSpaceComplete_SL`),
-* `SL` coincides with logspace many-one reducibility to `USTCON` (`Cslib.Complexity.mem_SL_iff`),
-* **Reingold's corollary** `SL = L` (`Cslib.Complexity.SL_eq_L`)
+* `USTCON` is logspace-complete for native `SL` (`Cslib.Complexity.USTCON_logSpaceComplete_SL`),
+* native `SL` coincides with logspace many-one reducibility to `USTCON`
+  (`Cslib.Complexity.mem_SL_iff`),
+* native `SL = L` (`Cslib.Complexity.SL_eq_L`), the native-model counterpart of Reingold's corollary
   [Reingold, Theorem 4.2][Reingold2008].
+
+## Native model vs. classical sources
+
+`USTCON_logSpaceComplete_SL` and `SL_eq_L` are native-model results credited to
+[LewisPapadimitriou1982] and [Reingold2008]. Relative to [LewisPapadimitriou1982, §2 and Theorem 6],
+which use finitely supported one-sided tapes, an input head starting at `0`, maximum configuration
+extent, and edge-list `UGAP` with fixed terminals `1` and `p`, the Lean definitions use bi-infinite
+work tapes (`ℤ → Option Bool`), distinct left and right input endmarkers with the input head
+starting at `1`, summed visited work-tape cells across all `k` tapes (`MultiTapeNTM.RunPath.space`),
+and simple adjacency-matrix `USTCON` with explicit terminals (`Cslib.Complexity.encUSTCON`).
+[Reingold2008, §4, Theorem 4.2] establishes the collapse for classical `SL`; here `SL_eq_L` derives
+the native counterpart from `USTCON_mem_L` together with the two native machine bridges
+`MultiTapeSTM.logSpaceReducible_USTCON` and `exists_multiTapeSTM_of_mem_L`.
 
 Completeness of `USTCON` for `L` (`Cslib.Complexity.USTCON_logSpaceComplete_L`) says nothing beyond
 `USTCON_mem_L`: under logspace many-one reductions, every problem in `L` with a member and a
@@ -85,33 +98,39 @@ space. -/
 theorem USTCON_mem_L : USTCON ∈ L encUSTCON :=
   ⟨_, USTCON.computableInLogSpace_decide, fun _ ↦ by simp⟩
 
-/-- **Symmetric logarithmic space** `SL`: languages recognized by a finite-state binary symmetric
-multi-tape Turing machine (`Turing.MultiTapeSTM`) in `O(log n)` work-tape space
-[LewisPapadimitriou1982]. -/
+/-- **Native symmetric logarithmic space** `SL`: languages recognized by a finite-state binary
+symmetric multi-tape Turing machine (`Turing.MultiTapeSTM`, with bi-infinite work tapes, distinct
+endmarkers, input head starting at `1`, and summed visited work-tape cells) in `O(log n)` space,
+credited to [LewisPapadimitriou1982, §2]. -/
 def SL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (stm : MultiTapeSTM k Bool State) (c : ℕ),
     stm.RecognizesInSpace enc A fun a => c * (Nat.log2 (enc a).length + 1)}
 
-/-- **Lewis–Papadimitriou (1982)**: `USTCON` is logspace-hard for `SL`, via the logspace reduction
-of a symmetric machine's bounded-space configuration graph to undirected reachability. -/
+/-- **Native `USTCON` hardness for `SL`** (credited to [LewisPapadimitriou1982, Theorem 6]):
+adjacency-matrix `USTCON` with explicit terminals is logspace-hard for native `SL`, via the
+logspace reduction of a `MultiTapeSTM`'s bounded-space configuration graph to undirected
+reachability. -/
 theorem USTCON_logSpaceHard_SL : LogSpaceHard SL encUSTCON USTCON := by
   rintro α enc A ⟨k, State, _, stm, c, hrec⟩
   exact MultiTapeSTM.logSpaceReducible_USTCON stm hrec
 
-/-- **Symmetric logarithmic space is contained in deterministic logarithmic space**: every
-symmetric logspace machine reduces in logarithmic space to `USTCON` (`USTCON_logSpaceHard_SL`),
-which lies in `L` by Reingold's theorem (`USTCON_mem_L`) [Reingold, Theorem 4.2][Reingold2008]. -/
+/-- **Native symmetric logarithmic space is contained in deterministic logarithmic space**: every
+native `MultiTapeSTM` in logarithmic space reduces in logarithmic space to `USTCON`
+(`USTCON_logSpaceHard_SL`), which lies in `L` by Reingold's theorem (`USTCON_mem_L`); native-model
+counterpart of the inclusion in [Reingold, Theorem 4.2][Reingold2008]. -/
 theorem SL_subset_L : SL enc ⊆ L enc :=
   USTCON_logSpaceHard_SL.subset_L USTCON_mem_L enc
 
-/-- **Deterministic logarithmic space is contained in symmetric logarithmic space**: every
+/-- **Deterministic logarithmic space is contained in native symmetric logarithmic space**: every
 language in `L` is recognized by the symmetrized reversible Lange–McKenzie–Tapp simulation in
 logarithmic space. -/
 theorem L_subset_SL : L enc ⊆ SL enc :=
   fun _ hA ↦ exists_multiTapeSTM_of_mem_L hA
 
-/-- **Reingold's corollary (`SL = L`)** [Reingold, Theorem 4.2][Reingold2008]: symmetric
-logarithmic space coincides with deterministic logarithmic space. -/
+/-- **Native `SL = L`** (native-model counterpart of [Reingold, Theorem 4.2][Reingold2008]):
+native symmetric logarithmic space (`MultiTapeSTM` with bi-infinite work tapes, distinct endmarkers,
+head starting at `1`, and summed visited cells) coincides with deterministic logarithmic space,
+derived from `USTCON_mem_L` together with the two native machine bridges. -/
 theorem SL_eq_L : SL enc = L enc :=
   Set.Subset.antisymm SL_subset_L L_subset_SL
 
@@ -125,14 +144,16 @@ theorem LogSpaceReducible.mem_SL (hAB : LogSpaceReducible enc encB A B) (hB : B 
   rw [SL_eq_L] at hB ⊢
   exact hAB.mem_L hB
 
-/-- Membership in `SL` is equivalent to logspace many-one reducibility to `USTCON`
-[LewisPapadimitriou1982]. -/
+/-- Membership in native `SL` is equivalent to logspace many-one reducibility to `USTCON`
+(native-model counterpart of [LewisPapadimitriou1982, Theorem 6]). -/
 @[simp]
 theorem mem_SL_iff : A ∈ SL enc ↔ LogSpaceReducible enc encUSTCON A USTCON :=
   ⟨USTCON_logSpaceHard_SL enc A, fun h ↦ h.mem_SL USTCON_mem_SL⟩
 
-/-- **Lewis–Papadimitriou (1982)**: `USTCON` is logspace-complete for `SL`
-[LewisPapadimitriou1982]. -/
+/-- **Native `USTCON` completeness for `SL`** (native-model counterpart of
+[LewisPapadimitriou1982, Theorem 6]): adjacency-matrix `USTCON` with explicit terminals is
+logspace-complete for native `SL` (whereas Lewis–Papadimitriou use one-sided finitely supported
+tapes and edge-list `UGAP` with fixed terminals `1` and `p`). -/
 theorem USTCON_logSpaceComplete_SL : LogSpaceComplete SL encUSTCON USTCON :=
   ⟨USTCON_mem_SL, USTCON_logSpaceHard_SL⟩
 

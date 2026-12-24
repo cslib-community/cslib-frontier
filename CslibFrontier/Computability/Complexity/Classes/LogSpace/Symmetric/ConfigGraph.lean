@@ -9,18 +9,20 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Symmetric
+public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.IntervalCases
 
 /-!
 # Configuration-graph encoding for symmetric logspace Turing machines
 
-Base-4 fixed-window encoding of `Turing.MultiTapeSTM` configurations within a space bound
-`c * (Nat.log2 n + 1)`, together with logspace-computable edge predicates and equivalence between
-configuration-graph reachability and machine acceptance [LewisPapadimitriou1982].
+Base-4 fixed-window encoding of `Turing.PeekingMultiTapeNTM` / `Turing.MultiTapeSTM`
+configurations within a space bound `c * (Nat.log2 n + 1)`, together with logspace-computable edge
+predicates and equivalence between configuration-graph reachability and machine acceptance,
+credited to [LewisPapadimitriou1982].
 
 ## Main definitions
 
@@ -81,62 +83,37 @@ private def validTape (W t : ℕ) : Bool :=
   decide (t.size ≤ 2 * W) &&
     (List.range W).all fun j => !(t.testBit (2 * j) && t.testBit (2 * j + 1))
 
+private theorem ofDigits_ofFn_lt {W B : ℕ} (hB : 1 < B) (f : Fin W → ℕ)
+    (hf : ∀ i, f i < B) : Nat.ofDigits B (List.ofFn f) < B ^ W := by
+  simpa [List.length_ofFn] using
+    Nat.ofDigits_lt_base_pow_length hB (l := List.ofFn f) (by simpa using hf)
+
+private theorem ofDigits_ofFn_div_mod {W B : ℕ} (hB : 0 < B) (f : Fin W → ℕ)
+    (hf : ∀ i, f i < B) (j : Fin W) :
+    Nat.ofDigits B (List.ofFn f) / B ^ j.val % B = f j := by
+  rw [Nat.ofDigits_div_pow_eq_ofDigits_drop j.val hB _ (by simpa using hf)]
+  have hdrop : (List.ofFn f).drop j.val = f j :: (List.ofFn f).drop (j.val + 1) := by
+    rw [← List.cons_getElem_drop_succ (h := by simp), List.getElem_ofFn]
+  rw [hdrop, Nat.ofDigits_cons, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (hf j)]
+
 private def encodeTape (S : ℕ) (tape : ℤ → Option Bool) : ℕ :=
-  ∑ j : Fin (2 * S + 1), encodeSym (tape ((j.val : ℤ) - (S : ℤ))) * 4 ^ j.val
+  Nat.ofDigits 4 (List.ofFn fun j : Fin (2 * S + 1) =>
+    encodeSym (tape ((j.val : ℤ) - (S : ℤ))))
 
 private def decodeTape (S t : ℕ) (z : ℤ) : Option Bool :=
   if -(S : ℤ) ≤ z ∧ z ≤ (S : ℤ) then decodeSym (cellCode t (z + (S : ℤ)).toNat) else none
 
-private theorem sum_four_pow_lt {W : ℕ} (d : Fin W → ℕ) (hd : ∀ j, d j < 4) :
-    ∑ j : Fin W, d j * 4 ^ j.val < 4 ^ W := by
-  induction W with
-  | zero => simp
-  | succ W ih =>
-    rw [Fin.sum_univ_succ]
-    have hrest : ∑ j : Fin W, d j.succ * 4 ^ (j.succ : ℕ) =
-        4 * ∑ j : Fin W, d j.succ * 4 ^ j.val := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Fin.val_succ, pow_succ']; ring
-    rw [hrest, Fin.val_zero, pow_zero, mul_one, pow_succ']
-    have := ih (fun j => d j.succ) (fun j => hd j.succ)
-    have := hd 0
-    omega
-
-private theorem cellCode_sum_four_pow {W : ℕ} (d : Fin W → ℕ) (hd : ∀ j, d j < 4)
-    (j : Fin W) : cellCode (∑ i : Fin W, d i * 4 ^ i.val) j.val = d j := by
-  induction W with
-  | zero => exact j.elim0
-  | succ W ih =>
-    rw [Fin.sum_univ_succ]
-    set rest := ∑ i : Fin W, d i.succ * 4 ^ i.val
-    have hsum : d 0 * 4 ^ (0 : Fin (W + 1)).val + ∑ i : Fin W, d i.succ * 4 ^ i.succ.val =
-        d 0 + 4 * rest := by
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, rest, Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [pow_succ']; ring
-    rw [hsum]
-    have h0 := hd 0
-    refine Fin.cases ?_ (fun j' => ?_) j
-    · simp only [Fin.val_zero, cellCode, Nat.mul_zero, Nat.zero_add,
-        Nat.testBit_eq_decide_div_mod_eq, Nat.pow_zero, Nat.div_one, Nat.pow_one]
-      have hm1 : (d 0 + 4 * rest) % 2 = d 0 % 2 := by omega
-      have hm2 : (d 0 + 4 * rest) / 2 % 2 = d 0 / 2 % 2 := by omega
-      rw [hm1, hm2]
-      interval_cases (d 0) <;> decide
-    · simp only [Fin.val_succ, cellCode]
-      have htb (b : ℕ) : (d 0 + 4 * rest).testBit (2 * (j'.val + 1) + b) =
-          rest.testBit (2 * j'.val + b) := by
-        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-        have hpow : 2 ^ (2 * (j'.val + 1) + b) = 4 * 2 ^ (2 * j'.val + b) := by
-          rw [show 2 * (j'.val + 1) + b = (2 * j'.val + b) + 2 by omega, pow_add]; ring
-        rw [hpow, ← Nat.div_div_eq_div_mul, show (d 0 + 4 * rest) / 4 = rest by omega]
-      have h1 := htb 0
-      have h2 := htb 1
-      simp only [Nat.add_zero] at h1
-      simp only [h1, h2]
-      exact ih (fun i => d i.succ) (fun i => hd i.succ) j'
+private theorem cellCode_eq_div_mod (t j : ℕ) : cellCode t j = t / 4 ^ j % 4 := by
+  have h0 : t.testBit (2 * j) = decide (t / 4 ^ j % 4 % 2 = 1) := by
+    rw [Nat.testBit_eq_decide_div_mod_eq, pow_mul, show (2 : ℕ) ^ 2 = 4 from rfl]
+    exact congrArg (fun x => decide (x = 1)) (by omega)
+  have h1 : t.testBit (2 * j + 1) = decide (t / 4 ^ j % 4 / 2 = 1) := by
+    rw [Nat.testBit_eq_decide_div_mod_eq, pow_succ, pow_mul, show (2 : ℕ) ^ 2 = 4 from rfl,
+      ← Nat.div_div_eq_div_mul]
+    exact congrArg (fun x => decide (x = 1)) (by omega)
+  simp only [cellCode, h0, h1]
+  have hlt : t / 4 ^ j % 4 < 4 := Nat.mod_lt _ (by decide)
+  interval_cases (t / 4 ^ j % 4) <;> decide
 
 private theorem encodeSym_lt_three (x : Option Bool) : encodeSym x < 3 := by
   cases x with
@@ -145,11 +122,13 @@ private theorem encodeSym_lt_three (x : Option Bool) : encodeSym x < 3 := by
 
 private theorem encodeTape_lt (S : ℕ) (tape : ℤ → Option Bool) :
     encodeTape S tape < 4 ^ (2 * S + 1) :=
-  sum_four_pow_lt _ fun _ => (encodeSym_lt_three _).trans (by omega)
+  ofDigits_ofFn_lt (by decide) _ fun _ => (encodeSym_lt_three _).trans (by omega)
 
 private theorem cellCode_encodeTape (S : ℕ) (tape : ℤ → Option Bool) {j : ℕ} (hj : j < 2 * S + 1) :
-    cellCode (encodeTape S tape) j = encodeSym (tape ((j : ℤ) - (S : ℤ))) :=
-  cellCode_sum_four_pow _ (fun _ => (encodeSym_lt_three _).trans (by omega)) ⟨j, hj⟩
+    cellCode (encodeTape S tape) j = encodeSym (tape ((j : ℤ) - (S : ℤ))) := by
+  rw [cellCode_eq_div_mod]
+  exact ofDigits_ofFn_div_mod (by decide) _ (fun _ => (encodeSym_lt_three _).trans (by omega))
+    ⟨j, hj⟩
 
 private theorem validTape_encodeTape (S : ℕ) (tape : ℤ → Option Bool) :
     validTape (2 * S + 1) (encodeTape S tape) = true := by
@@ -306,33 +285,12 @@ private theorem inputMoveCheck_iff (w : List Bool) (m : InputMove Bool)
 
 /-! ### Logspace computability of base-4 tape and move predicates -/
 
-private theorem computableInLogSpace_testBit {γ : Type} {enc : γ ↪ List Bool}
-    {t idx : γ → ℕ}
-    (ht : ComputableInLogSpace t enc encUnary) (hidx : ComputableInLogSpace idx enc encUnary) :
-    ComputableInLogSpace (fun x => (t x).testBit (idx x)) enc encBool := by
-  have hbits : ComputableInLogSpace (fun x => (t x).bits) enc encBits :=
-    (unaryToBinary ht).congr fun _ => rfl
-  have hopt : ComputableInLogSpace (fun x => (t x).bits[idx x]?) enc (encSilentOption encBool) :=
-    computableInLogSpace_bitsGetElem?.comp (pair hbits (unaryToBinary hidx))
-  have hgetD : ComputableInLogSpace (fun o : Option Bool => o.getD false)
-      (encSilentOption encBool) encBool := of_finite _
-  refine (hgetD.comp hopt).congr_fun fun x => ?_
-  change (t x).testBit (idx x) = (t x).bits[idx x]?.getD false
-  rw [Nat.testBit_eq_inth]
-  cases h : (t x).bits[idx x]? <;> simp [List.getI, List.getD, h]
-
-private theorem computableInLogSpace_twoMul {γ : Type} {enc : γ ↪ List Bool} {f : γ → ℕ}
-    (hf : ComputableInLogSpace f enc encUnary) :
-    ComputableInLogSpace (fun x => 2 * f x) enc encUnary := by logspace
-
 private theorem computableInLogSpace_cellCode_eq {γ : Type} {enc : γ ↪ List Bool}
     {t j : γ → ℕ} (v : ℕ)
     (ht : ComputableInLogSpace t enc encUnary) (hj : ComputableInLogSpace j enc encUnary) :
     ComputableInLogSpace (fun x => decide (cellCode (t x) (j x) = v)) enc encBool := by
-  have h2j := computableInLogSpace_twoMul hj
-  have h2j1 : ComputableInLogSpace (fun x => 2 * j x + 1) enc encUnary := by logspace
-  have hb0 := computableInLogSpace_testBit ht h2j
-  have hb1 := computableInLogSpace_testBit ht h2j1
+  have hb0 : ComputableInLogSpace (fun x => (t x).testBit (2 * j x)) enc encBool := by logspace
+  have hb1 : ComputableInLogSpace (fun x => (t x).testBit (2 * j x + 1)) enc encBool := by logspace
   exact ((of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool =>
     decide ((if p.1 then 1 else 0) + (if p.2 then 2 else 0) = v)).comp
     (pair hb0 hb1)).congr_fun fun _ => rfl
@@ -343,12 +301,10 @@ private theorem computableInLogSpace_cellCode_eq_cellCode {γ : Type} {enc : γ 
     (hj : ComputableInLogSpace j enc encUnary) :
     ComputableInLogSpace (fun x => decide (cellCode (t₂ x) (j x) = cellCode (t₁ x) (j x)))
       enc encBool := by
-  have h2j := computableInLogSpace_twoMul hj
-  have h2j1 : ComputableInLogSpace (fun x => 2 * j x + 1) enc encUnary := by logspace
-  have hb0 := computableInLogSpace_testBit ht₁ h2j
-  have hb1 := computableInLogSpace_testBit ht₁ h2j1
-  have hc0 := computableInLogSpace_testBit ht₂ h2j
-  have hc1 := computableInLogSpace_testBit ht₂ h2j1
+  have hb0 : ComputableInLogSpace (fun x => (t₁ x).testBit (2 * j x)) enc encBool := by logspace
+  have hb1 : ComputableInLogSpace (fun x => (t₁ x).testBit (2 * j x + 1)) enc encBool := by logspace
+  have hc0 : ComputableInLogSpace (fun x => (t₂ x).testBit (2 * j x)) enc encBool := by logspace
+  have hc1 : ComputableInLogSpace (fun x => (t₂ x).testBit (2 * j x + 1)) enc encBool := by logspace
   exact ((of_finite (encIn := encProd (encProd encBool encBool) (encProd encBool encBool))
     fun p : (Bool × Bool) × (Bool × Bool) =>
       decide ((if p.2.1 then 1 else 0) + (if p.2.2 then 2 else 0) =
@@ -361,17 +317,10 @@ private theorem computableInLogSpace_validTape {γ : Type} {enc : γ ↪ List Bo
     ComputableInLogSpace (fun x => validTape (W x) (t x)) enc encBool := by
   have hcell : ComputableInLogSpace (fun p : γ × ℕ =>
       !((t p.1).testBit (2 * p.2) && (t p.1).testBit (2 * p.2 + 1)))
-      (encProd enc encUnary) encBool := by
-    have h2 := computableInLogSpace_twoMul (snd enc encUnary)
-    have hb0 := computableInLogSpace_testBit (ht.comp' (fst enc encUnary)) h2
-    have hb1 := computableInLogSpace_testBit (ht.comp' (fst enc encUnary)) (unaryAdd h2 (const 1))
-    logspace
+      (encProd enc encUnary) encBool := by logspace
   have hall : ComputableInLogSpace (fun x => (List.range (W x)).all fun j =>
       !((t x).testBit (2 * j) && (t x).testBit (2 * j + 1))) enc encBool :=
     ((bitsAll id).comp' (hW.mapToBits_range hcell)).congr_fun fun x => by simp [List.all_map]
-  have hsize : ComputableInLogSpace (fun x => decide ((t x).size ≤ 2 * W x)) enc encBool := by
-    have h2W := computableInLogSpace_twoMul hW
-    logspace
   logspace [validTape]
 
 private theorem computableInLogSpace_twoCellWorkCheck {γ : Type} {enc : γ ↪ List Bool}
@@ -469,6 +418,12 @@ private def cellBound (c n : ℕ) : ℕ := wBound c n * tBound c n
 /-- Total number of configuration-code vertices (excluding the sink vertex `vBound`). -/
 def vBound (k qCard c n : ℕ) : ℕ := qCard * (n + 2) * cellBound c n ^ k
 
+/-- Closed form of `vBound` in terms of `sBound`. -/
+theorem vBound_eq (k qCard c n : ℕ) :
+    vBound k qCard c n =
+      qCard * (n + 2) * ((2 * sBound c n + 1) * (2 * (n + 2)) ^ (4 * c + 2)) ^ k := by
+  rfl
+
 private theorem four_pow_wBound_le_tBound (c n : ℕ) : 4 ^ wBound c n ≤ tBound c n := by
   have hlog : 2 ^ (Nat.log2 n + 1) ≤ 2 * (n + 1) := by
     rcases Nat.eq_zero_or_pos n with rfl | hpos
@@ -497,53 +452,43 @@ private def tapePack (qCard c n u : ℕ) (i : Fin k) : ℕ :=
   (u / (qCard * (n + 2) * cellBound c n ^ i.val)) % cellBound c n
 private def headIdx (qCard c n u : ℕ) (i : Fin k) : ℕ :=
   tapePack qCard c n u i % wBound c n
-private def tapeVal (qCard c n u : ℕ) (i : Fin k) : ℕ :=
+
+/-- Base-4 work-tape code extracted for tape `i` from configuration vertex `u`. -/
+def tapeVal (qCard c n u : ℕ) (i : Fin k) : ℕ :=
   tapePack qCard c n u i / wBound c n
+
+/-- Closed form of `tapeVal` in terms of `sBound`. -/
+theorem tapeVal_eq (qCard c n u : ℕ) (i : Fin k) :
+    tapeVal qCard c n u i =
+      (u / (qCard * (n + 2) * ((2 * sBound c n + 1) * (2 * (n + 2)) ^ (4 * c + 2)) ^ i.val)) %
+        ((2 * sBound c n + 1) * (2 * (n + 2)) ^ (4 * c + 2)) / (2 * sBound c n + 1) := by
+  rfl
 
 /-- Base-4 fixed-window configuration code for a `SymCfg`. -/
 def encodeCfg (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ) {w : List Bool}
     (cfg : SymCfg k Bool State w) : ℕ :=
   (eQ cfg.state).val + Fintype.card State * (cfg.inputPos.val + (w.length + 2) *
-    ∑ i : Fin k, ((cfg.workTapePos i + sBound c w.length).toNat +
-      wBound c w.length * encodeTape (sBound c w.length) (cfg.workTapes i)) *
-        cellBound c w.length ^ i.val)
+    Nat.ofDigits (cellBound c w.length) (List.ofFn fun i : Fin k =>
+      (cfg.workTapePos i + sBound c w.length).toNat +
+        wBound c w.length * encodeTape (sBound c w.length) (cfg.workTapes i)))
 
-private theorem pack_sum_lt {B : ℕ} (f : Fin k → ℕ) (hf : ∀ i, f i < B) :
-    ∑ i : Fin k, f i * B ^ i.val < B ^ k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Fin.sum_univ_succ]
-    have hrest : ∑ i : Fin k, f i.succ * B ^ (i.succ : ℕ) =
-        B * ∑ i : Fin k, f i.succ * B ^ i.val := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Fin.val_succ, pow_succ']; ring
-    rw [hrest, Fin.val_zero, pow_zero, mul_one, pow_succ']
-    have := ih (fun i => f i.succ) (fun i => hf i.succ)
-    have := hf 0
-    nlinarith
+private theorem one_lt_cellBound (c n : ℕ) : 1 < cellBound c n := by
+  have hw : 1 ≤ wBound c n := by unfold wBound; omega
+  have ht : 2 ≤ tBound c n := by
+    unfold tBound
+    calc 2 ≤ (2 * (n + 2)) ^ 1 := by simp only [pow_one]; omega
+      _ ≤ (2 * (n + 2)) ^ (4 * c + 2) := Nat.pow_le_pow_right (by omega) (by omega)
+  unfold cellBound
+  nlinarith
 
-private theorem pack_sum_div_mod {B : ℕ} (hB : 0 < B) (f : Fin k → ℕ) (hf : ∀ i, f i < B)
-    (j : Fin k) : (∑ i : Fin k, f i * B ^ i.val) / B ^ j.val % B = f j := by
-  induction k with
-  | zero => exact j.elim0
-  | succ k ih =>
-    rw [Fin.sum_univ_succ]
-    set rest := ∑ i : Fin k, f i.succ * B ^ i.val
-    have hsum : f 0 * B ^ (0 : Fin (k + 1)).val + ∑ i : Fin k, f i.succ * B ^ i.succ.val =
-        f 0 + B * rest := by
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, rest, Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [pow_succ']; ring
-    rw [hsum]
-    refine Fin.cases ?_ (fun j' => ?_) j
-    · simp only [Fin.val_zero, pow_zero, Nat.div_one, Nat.add_mul_mod_self_left,
-        Nat.mod_eq_of_lt (hf 0)]
-    · simp only [Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul]
-      rw [Nat.add_mul_div_left _ _ hB, Nat.div_eq_of_lt (hf 0), Nat.zero_add]
-      exact ih (fun i => f i.succ) (fun i => hf i.succ) j'
+private theorem packedCell_lt_cellBound (c n : ℕ) {pos : ℤ}
+    (hpos : -(sBound c n : ℤ) ≤ pos ∧ pos ≤ sBound c n) (tape : ℤ → Option Bool) :
+    (pos + sBound c n).toNat + wBound c n * encodeTape (sBound c n) tape < cellBound c n := by
+  have hh : (pos + sBound c n).toNat < wBound c n := by unfold wBound; omega
+  have ht : encodeTape (sBound c n) tape < tBound c n :=
+    (encodeTape_lt _ _).trans_le (four_pow_wBound_le_tBound c n)
+  unfold cellBound
+  nlinarith
 
 /-- Every configuration whose heads stay in `[-sBound, sBound]` encodes strictly below `vBound`. -/
 theorem encodeCfg_lt (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ) {w : List Bool}
@@ -551,17 +496,12 @@ theorem encodeCfg_lt (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ) {w : Li
     (hhead : ∀ i, -(sBound c w.length : ℤ) ≤ cfg.workTapePos i ∧
       cfg.workTapePos i ≤ sBound c w.length) :
     encodeCfg eQ c cfg < vBound k (Fintype.card State) c w.length := by
-  set Ssum := ∑ i : Fin k, ((cfg.workTapePos i + sBound c w.length).toNat +
-      wBound c w.length * encodeTape (sBound c w.length) (cfg.workTapes i)) *
-        cellBound c w.length ^ i.val
-  have hsum : Ssum < cellBound c w.length ^ k := by
-    refine pack_sum_lt _ fun i => ?_
-    have hh : (cfg.workTapePos i + sBound c w.length).toNat < wBound c w.length := by
-      have := hhead i; unfold wBound; omega
-    have ht : encodeTape (sBound c w.length) (cfg.workTapes i) < tBound c w.length :=
-      (encodeTape_lt _ _).trans_le (four_pow_wBound_le_tBound c w.length)
-    unfold cellBound
-    nlinarith
+  set Ssum := Nat.ofDigits (cellBound c w.length) (List.ofFn fun i : Fin k =>
+    (cfg.workTapePos i + sBound c w.length).toNat +
+      wBound c w.length * encodeTape (sBound c w.length) (cfg.workTapes i))
+  have hsum : Ssum < cellBound c w.length ^ k :=
+    ofDigits_ofFn_lt (one_lt_cellBound c w.length) _ fun i =>
+      packedCell_lt_cellBound c w.length (hhead i) (cfg.workTapes i)
   have hq : (eQ cfg.state).val < Fintype.card State := (eQ cfg.state).isLt
   have hp : cfg.inputPos.val < w.length + 2 := cfg.inputPos.isLt
   have hmid : cfg.inputPos.val + (w.length + 2) * Ssum <
@@ -587,7 +527,7 @@ private theorem decode_encodeCfg (eQ : State ≃ Fin (Fintype.card State)) (c : 
       tapeVal (Fintype.card State) c w.length (encodeCfg eQ c cfg) i =
         encodeTape (sBound c w.length) (cfg.workTapes i) := by
   have hqC : 0 < Fintype.card State := Fintype.card_pos_iff.mpr ⟨cfg.state⟩
-  have hcb : 0 < cellBound c w.length := by unfold cellBound wBound tBound; positivity
+  have hcb : 0 < cellBound c w.length := Nat.zero_lt_of_lt (one_lt_cellBound c w.length)
   have hW : 0 < wBound c w.length := by unfold wBound; omega
   have hq : (eQ cfg.state).val < Fintype.card State := (eQ cfg.state).isLt
   have hp : cfg.inputPos.val < w.length + 2 := cfg.inputPos.isLt
@@ -605,12 +545,8 @@ private theorem decode_encodeCfg (eQ : State ≃ Fin (Fintype.card State)) (c : 
     rw [Nat.mul_assoc, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ hqC,
       Nat.div_eq_of_lt hq, Nat.zero_add, ← Nat.div_div_eq_div_mul,
       Nat.add_mul_div_left _ _ (by omega : 0 < w.length + 2), Nat.div_eq_of_lt hp, Nat.zero_add]
-    refine pack_sum_div_mod hcb _ (fun j => ?_) i
-    have hh : (cfg.workTapePos j + sBound c w.length).toNat < wBound c w.length := by
-      have := hhead j; unfold wBound; omega
-    have ht : encodeTape (sBound c w.length) (cfg.workTapes j) < tBound c w.length :=
-      (encodeTape_lt _ _).trans_le (four_pow_wBound_le_tBound c w.length)
-    unfold cellBound; nlinarith
+    exact ofDigits_ofFn_div_mod hcb _
+      (fun j => packedCell_lt_cellBound c w.length (hhead j) (cfg.workTapes j)) i
   have hh : (cfg.workTapePos i + sBound c w.length).toNat < wBound c w.length := by
     have := hhead i; unfold wBound; omega
   exact ⟨by simp [headIdx, htp, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hh],
@@ -687,30 +623,6 @@ private theorem transCheck_iff (eQ : State ≃ Fin (Fintype.card State)) (hq : 0
     ⟨inpIdx (Fintype.card State) w.length v, Nat.mod_lt _ (by omega)⟩) (forall_congr' fun i => ?_)
   exact workMoveCheck_iff (t.workMove i) (Nat.mod_lt _ hW) (Nat.mod_lt _ hW) (hu.2 i) (hv.2 i)
 
-private theorem computableInLogSpace_all_list {γ β : Type} {enc : γ ↪ List Bool}
-    (l : List β) {f : β → γ → Bool}
-    (hf : ∀ b ∈ l, ComputableInLogSpace (f b) enc encBool) :
-    ComputableInLogSpace (fun x => l.all fun b => f b x) enc encBool := by
-  induction l with
-  | nil => exact const true
-  | cons b bs ih =>
-    have hb := hf b (List.mem_cons_self ..)
-    have hbs := ih fun b' hb' => hf b' (List.mem_cons_of_mem b hb')
-    exact ((of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 && p.2).comp
-      (pair hb hbs)).congr_fun fun _ => rfl
-
-private theorem computableInLogSpace_any_list {γ β : Type} {enc : γ ↪ List Bool}
-    (l : List β) {f : β → γ → Bool}
-    (hf : ∀ b ∈ l, ComputableInLogSpace (f b) enc encBool) :
-    ComputableInLogSpace (fun x => l.any fun b => f b x) enc encBool := by
-  induction l with
-  | nil => exact const false
-  | cons b bs ih =>
-    have hb := hf b (List.mem_cons_self ..)
-    have hbs := ih fun b' hb' => hf b' (List.mem_cons_of_mem b hb')
-    exact ((of_finite (encIn := encProd encBool encBool) fun p : Bool × Bool => p.1 || p.2).comp
-      (pair hb hbs)).congr_fun fun _ => rfl
-
 private theorem computableInLogSpace_validCfg {γ : Type} {enc : γ ↪ List Bool}
     {n u : γ → ℕ} (qCard c : ℕ)
     (hn : ComputableInLogSpace n enc encUnary)
@@ -725,7 +637,7 @@ private theorem computableInLogSpace_validCfg {γ : Type} {enc : γ ↪ List Boo
   have hall : ComputableInLogSpace (fun x =>
       (List.finRange k).all fun i => validTape (wBound c (n x)) (tapeVal qCard c (n x) (u x) i))
       enc encBool :=
-    computableInLogSpace_all_list (List.finRange k) fun i _ =>
+    listAll_const (List.finRange k) fun i _ =>
       computableInLogSpace_validTape hW (by logspace [tapeVal, tapePack])
   logspace [validCfg]
 
@@ -752,7 +664,7 @@ private theorem computableInLogSpace_transCheck {γ : Type} {enc : γ ↪ List B
         (tapeVal (Fintype.card State) c (w x).length (u x) i)
         (headIdx (Fintype.card State) c (w x).length (v x) i)
         (tapeVal (Fintype.card State) c (w x).length (v x) i)) enc encBool :=
-    computableInLogSpace_all_list (List.finRange k) fun i _ =>
+    listAll_const (List.finRange k) fun i _ =>
       computableInLogSpace_workMoveCheck (t.workMove i) hW
         (h₁ := fun x => headIdx (Fintype.card State) c (w x).length (u x) i)
         (t₁ := fun x => tapeVal (Fintype.card State) c (w x).length (u x) i)
@@ -784,10 +696,10 @@ theorem computableInLogSpace_vBound {α : Type} {enc : α ↪ List Bool} (k qCar
   have hn : ComputableInLogSpace (fun a : α => (enc a).length) enc encUnary := bitsLength.comp hw
   logspace [vBound, cellBound, wBound, sBound, tBound]
 
-/-- The encoded initial configuration is computable in logspace. -/
+/-- The encoded initial configuration of any peeking multi-tape NTM is computable in logspace. -/
 theorem computableInLogSpace_startCfg {α : Type} {enc : α ↪ List Bool}
-    (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ) (stm : MultiTapeSTM k Bool State) :
-    ComputableInLogSpace (fun a => encodeCfg eQ c (stm.initCfg (enc a))) enc encUnary := by
+    (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ) (M : PeekingMultiTapeNTM k Bool State) :
+    ComputableInLogSpace (fun a => encodeCfg eQ c (M.initCfg (enc a))) enc encUnary := by
   have hw : ComputableInLogSpace (fun a : α => enc a) enc encBits :=
     of_eq (f := enc) (encIn := enc) (encMid := encBits) fun _ => rfl
   have hn : ComputableInLogSpace (fun a : α => (enc a).length) enc encUnary := bitsLength.comp hw
@@ -795,25 +707,24 @@ theorem computableInLogSpace_startCfg {α : Type} {enc : α ↪ List Bool}
     logspace [sBound]
   have hCB : ComputableInLogSpace (fun a : α => cellBound c (enc a).length) enc encUnary := by
     logspace [cellBound, wBound, sBound, tBound]
-  have hsum : ComputableInLogSpace (fun a : α => ∑ i : Fin k,
-      sBound c (enc a).length * cellBound c (enc a).length ^ i.val) enc encUnary := by
-    have hfold (l : List (Fin k)) : ComputableInLogSpace (fun a : α =>
-        (l.map fun i => sBound c (enc a).length * cellBound c (enc a).length ^ i.val).sum)
-        enc encUnary := by
-      induction l with
-      | nil => exact const 0
-      | cons i is ih =>
-        simp only [List.map_cons, List.sum_cons]
-        logspace
-    exact (hfold (List.finRange k)).congr_fun fun a => by rw [← Fin.sum_univ_def]
-  have hfn : ComputableInLogSpace (fun a : α => (eQ stm.q₀).val + Fintype.card State *
+  have hdig (m : ℕ) : ComputableInLogSpace (fun a : α =>
+      Nat.ofDigits (cellBound c (enc a).length) (List.replicate m (sBound c (enc a).length)))
+      enc encUnary := by
+    induction m with
+    | zero => exact const 0
+    | succ m ih =>
+      simp only [List.replicate_succ, Nat.ofDigits_cons]
+      logspace
+  have hsum := hdig k
+  have hfn : ComputableInLogSpace (fun a : α => (eQ M.q₀).val + Fintype.card State *
       (1 + ((enc a).length + 2) *
-        ∑ i : Fin k, sBound c (enc a).length * cellBound c (enc a).length ^ i.val))
+        Nat.ofDigits (cellBound c (enc a).length) (List.replicate k (sBound c (enc a).length))))
       enc encUnary := by logspace
   refine hfn.congr_fun fun a => ?_
   have hzero : encodeTape (sBound c (enc a).length) (fun _ => none) = 0 := by
-    simp [encodeTape, encodeSym]
-  simp [encodeCfg, hzero]
+    simp only [encodeTape, encodeSym, List.ofFn_const]
+    exact Nat.ofDigits_replicate_zero
+  simp [encodeCfg, hzero, List.ofFn_const]
 
 /-- The configuration-graph edge predicate `cfgEdgeBool` is computable in logspace. -/
 theorem computableInLogSpace_cfgEdgeBool {α : Type} {enc : α ↪ List Bool}
@@ -839,22 +750,22 @@ theorem computableInLogSpace_cfgEdgeBool {α : Type} {enc : α ↪ List Bool}
   have hvv := computableInLogSpace_validCfg (k := k) (Fintype.card State) c hzn hzv
   have htr : ComputableInLogSpace (fun z : α × ℕ × ℕ =>
       trList.any fun t => transCheck eQ c (enc z.1) t z.2.1 z.2.2) encZ encBool :=
-    computableInLogSpace_any_list trList fun t _ =>
+    listAny_const trList fun t _ =>
       computableInLogSpace_transCheck eQ c t hzw hzu hzv
   have hacc : ComputableInLogSpace (fun z : α × ℕ × ℕ =>
       accList.any fun q => decide (stateIdx (Fintype.card State) z.2.1 = q)) encZ encBool :=
-    computableInLogSpace_any_list accList fun q _ => by logspace [stateIdx]
+    listAny_const accList fun q _ => by logspace [stateIdx]
   exact (ComputableInLogSpace.ite (by logspace) (by logspace) (by logspace)).congr_fun fun _ => rfl
 
 omit [Fintype State] in
-private theorem computationPath_fit {c : ℕ} {stm : MultiTapeSTM k Bool State} {w : List Bool}
-    (hsp_all : stm.RunsInSpace w (sBound c w.length)) (p : stm.ComputationPath w)
+private theorem computationPath_fit {c : ℕ} {M : PeekingMultiTapeNTM k Bool State} {w : List Bool}
+    (hsp_all : M.RunsInSpace w (sBound c w.length)) (p : M.ComputationPath w)
     (j : Fin (p.toRunPath.length + 1)) :
     (∀ i : Fin k, -(sBound c w.length : ℤ) ≤ (p.toRunPath j).workTapePos i ∧
       (p.toRunPath j).workTapePos i ≤ sBound c w.length) ∧
     (∀ i : Fin k, ∀ z : ℤ, sBound c w.length < z.natAbs →
       (p.toRunPath j).workTapes i z = none) := by
-  let pj : stm.ComputationPath w :=
+  let pj : M.ComputationPath w :=
     ⟨p.toRunPath.take j, by rw [RelSeries.head_take]; exact p.head_eq⟩
   have hlast : pj.toRunPath.last = p.toRunPath j := RelSeries.last_take _ _
   have hle (i : Fin k) : PeekingMultiTapeNTM.RunPath.workTapeSpace pj.toRunPath i ≤
@@ -867,77 +778,129 @@ private theorem computationPath_fit {c : ℕ} {stm : MultiTapeSTM k Bool State} 
     fun i z hz => by_contra fun hne => by
       have := (hbd i).2 z (hlast.symm ▸ hne); have := hle i; omega⟩
 
-/-- Forward completeness: accepting computation paths induce equivalence-closure paths to
-`vBound`. -/
-theorem cfgGraph_eqvGen_of_accepts (eQ : State ≃ Fin (Fintype.card State))
-    (hqPos : 0 < Fintype.card State) (c : ℕ) (stm : MultiTapeSTM k Bool State)
-    {trList : List (SymTransition k Bool State)} (htrMem : ∀ t, t ∈ trList ↔ stm.Tr t)
-    {accList : List ℕ}
-    (haccMem : ∀ u, (accList.any fun q => decide (stateIdx (Fintype.card State) u = q)) =
-      stm.accept (eQ.symm ⟨stateIdx (Fintype.card State) u, Nat.mod_lt _ hqPos⟩))
-    {w : List Bool} (hsp_all : stm.RunsInSpace w (sBound c w.length)) (hacc_w : stm.Accepts w) :
+private theorem any_accList_eq_accept (eQ : State ≃ Fin (Fintype.card State))
+    (hqPos : 0 < Fintype.card State) {accept : State → Bool} {accList : List ℕ}
+    (haccMem : ∀ q : State, (eQ q).val ∈ accList ↔ accept q = true) (u : ℕ) :
+    (accList.any fun q => decide (stateIdx (Fintype.card State) u = q)) =
+      accept (eQ.symm ⟨stateIdx (Fintype.card State) u, Nat.mod_lt _ hqPos⟩) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.any_eq_true, decide_eq_true_eq, ← haccMem, Equiv.apply_symm_apply]
+  exact ⟨fun ⟨q, hq, heq⟩ => heq ▸ hq, fun h => ⟨_, h, rfl⟩⟩
+
+/-- Any single peeking transition `t ∈ trList` between two bounded-window, bounded-support
+configurations induces an edge in `cfgEdgeBool`. -/
+theorem cfgEdgeBool_encodeCfg_eq_true (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ)
+    {trList : List (SymTransition k Bool State)} {accList : List ℕ} {w : List Bool}
+    {c₁ c₂ : SymCfg k Bool State w} {t : SymTransition k Bool State}
+    (ht : t ∈ trList) (hts : t.Step c₁ c₂)
+    (h1h : ∀ i, -(sBound c w.length : ℤ) ≤ c₁.workTapePos i ∧
+      c₁.workTapePos i ≤ sBound c w.length)
+    (h1s : ∀ i (z : ℤ), sBound c w.length < z.natAbs → c₁.workTapes i z = none)
+    (h2h : ∀ i, -(sBound c w.length : ℤ) ≤ c₂.workTapePos i ∧
+      c₂.workTapePos i ≤ sBound c w.length)
+    (h2s : ∀ i (z : ℤ), sBound c w.length < z.natAbs → c₂.workTapes i z = none) :
+    cfgEdgeBool eQ c trList accList w (encodeCfg eQ c c₁) (encodeCfg eQ c c₂) = true := by
+  have hqPos : 0 < Fintype.card State := Fintype.card_pos_iff.mpr ⟨c₁.state⟩
+  have hv1 := validCfg_encodeCfg eQ c c₁ h1h
+  have hv2 := validCfg_encodeCfg eQ c c₂ h2h
+  have hlt2 := encodeCfg_lt eQ c c₂ h2h
+  have htc : transCheck eQ c w t (encodeCfg eQ c c₁) (encodeCfg eQ c c₂) = true := by
+    rw [transCheck_iff eQ hqPos c w t hv1 hv2,
+      decodeCfg_encodeCfg eQ hqPos c c₁ h1h h1s, decodeCfg_encodeCfg eQ hqPos c c₂ h2h h2s]
+    exact hts
+  simp only [cfgEdgeBool, hlt2, decide_true, ↓reduceIte, Bool.and_eq_true, List.any_eq_true]
+  exact ⟨⟨hv1, hv2⟩, t, ht, htc⟩
+
+/-- Any bounded-window configuration whose state index lies in `accList` has an edge to the sink
+vertex `vBound`. -/
+theorem cfgEdgeBool_sink_eq_true (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ)
+    {trList : List (SymTransition k Bool State)} {accList : List ℕ} {w : List Bool}
+    {cfg : SymCfg k Bool State w}
+    (hhead : ∀ i, -(sBound c w.length : ℤ) ≤ cfg.workTapePos i ∧
+      cfg.workTapePos i ≤ sBound c w.length)
+    (hacc : (eQ cfg.state).val ∈ accList) :
+    cfgEdgeBool eQ c trList accList w (encodeCfg eQ c cfg)
+      (vBound k (Fintype.card State) c w.length) = true := by
+  have hu_val := validCfg_encodeCfg eQ c cfg hhead
+  have hu_st := (decode_encodeCfg eQ c cfg hhead).1
+  simp only [cfgEdgeBool, lt_irrefl, decide_false, Bool.false_eq_true, ↓reduceIte, decide_true,
+    hu_val, Bool.true_and, List.any_eq_true, decide_eq_true_eq]
+  exact ⟨(eQ cfg.state).val, hacc, hu_st⟩
+
+/-- Reserved base-4 digit (`3`) rejection: any in-range configuration code `u < vBound` whose
+work-tape code has base-4 digit `3` at some window cell is isolated in `cfgEdgeBool` (no outgoing
+or incoming edges, even when its state index is accepting). -/
+theorem cfgEdgeBool_eq_false_of_reservedDigit (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ)
+    (trList : List (SymTransition k Bool State)) (accList : List ℕ) (w : List Bool) {u : ℕ}
+    (hu : u < vBound k (Fintype.card State) c w.length) (i : Fin k) {j : ℕ}
+    (hj : j < 2 * sBound c w.length + 1)
+    (h3 : tapeVal (Fintype.card State) c w.length u i / 4 ^ j % 4 = 3) (v : ℕ) :
+    cfgEdgeBool eQ c trList accList w u v = false ∧
+      cfgEdgeBool eQ c trList accList w v u = false := by
+  have hnotValid : validCfg (k := k) (Fintype.card State) c w.length u = false := by
+    by_contra h
+    have hv : validCfg (k := k) (Fintype.card State) c w.length u = true := by
+      cases hval : validCfg (k := k) (Fintype.card State) c w.length u <;> simp_all
+    simp only [validCfg, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, forall_const] at hv
+    have hlt := cellCode_lt_three_of_validTape (hv.2 i) hj
+    rw [cellCode_eq_div_mod, h3] at hlt
+    omega
+  constructor
+  · simp only [cfgEdgeBool]
+    split_ifs <;> simp [hnotValid]
+  · simp [cfgEdgeBool, hu, hnotValid]
+
+/-- Forward completeness (requiring only a peeking NTM, not symmetry): accepting computation paths
+induce equivalence-closure paths to `vBound`. -/
+theorem cfgGraph_eqvGen_of_accepts (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ)
+    (M : PeekingMultiTapeNTM k Bool State)
+    {trList : List (SymTransition k Bool State)} (htrMem : ∀ t, t ∈ trList ↔ M.Tr t)
+    {accList : List ℕ} (haccMem : ∀ q : State, (eQ q).val ∈ accList ↔ M.accept q = true)
+    {w : List Bool} (hsp_all : M.RunsInSpace w (sBound c w.length)) (hacc_w : M.Accepts w) :
     let V := vBound k (Fintype.card State) c w.length
     EqvGen (fun x y => x < V + 1 ∧ y < V + 1 ∧ cfgEdgeBool eQ c trList accList w x y = true)
-      (encodeCfg eQ c (stm.initCfg w)) V := by
+      (encodeCfg eQ c (M.initCfg w)) V := by
   intro V
   obtain ⟨cAcc, hreach, hacc⟩ := hacc_w
   obtain ⟨p, hp⟩ := PeekingMultiTapeNTM.exists_computationPath_of_reflTransGen hreach
   have hfit := computationPath_fit hsp_all p
   have hpath : ∀ m (hm : m < p.toRunPath.length + 1),
       EqvGen (fun x y => x < V + 1 ∧ y < V + 1 ∧ cfgEdgeBool eQ c trList accList w x y = true)
-        (encodeCfg eQ c (stm.initCfg w)) (encodeCfg eQ c (p.toRunPath ⟨m, hm⟩)) := by
+        (encodeCfg eQ c (M.initCfg w)) (encodeCfg eQ c (p.toRunPath ⟨m, hm⟩)) := by
     intro m
     induction m with
-    | zero => intro hm; rw [show p.toRunPath ⟨0, hm⟩ = stm.initCfg w from p.head_eq]; exact .refl _
+    | zero => intro hm; rw [show p.toRunPath ⟨0, hm⟩ = M.initCfg w from p.head_eq]; exact .refl _
     | succ m ih =>
       intro hm
       have hm' : m < p.toRunPath.length + 1 := by omega
       obtain ⟨h1h, h1s⟩ := hfit ⟨m, hm'⟩
       obtain ⟨h2h, h2s⟩ := hfit ⟨m + 1, hm⟩
-      set u := encodeCfg eQ c (p.toRunPath ⟨m, hm'⟩)
-      set v := encodeCfg eQ c (p.toRunPath ⟨m + 1, hm⟩)
-      have huv : u < V ∧ v < V := ⟨encodeCfg_lt eQ c _ h1h, encodeCfg_lt eQ c _ h2h⟩
-      have hv1 := validCfg_encodeCfg eQ c _ h1h
-      have hv2 := validCfg_encodeCfg eQ c _ h2h
       obtain ⟨t, ht, hts⟩ := p.toRunPath.step ⟨m, by omega⟩
-      have htc : transCheck eQ c w t u v = true := by
-        rw [transCheck_iff eQ hqPos c w t hv1 hv2,
-          decodeCfg_encodeCfg eQ hqPos c _ h1h h1s, decodeCfg_encodeCfg eQ hqPos c _ h2h h2s]
-        exact hts
-      refine (ih hm').trans _ _ _ (.rel _ _ ⟨huv.1.trans (Nat.lt_succ_self _),
-        huv.2.trans (Nat.lt_succ_self _), ?_⟩)
-      simp only [cfgEdgeBool, V, huv.2, decide_true, ↓reduceIte, Bool.and_eq_true, List.any_eq_true]
-      exact ⟨⟨hv1, hv2⟩, t, (htrMem t).mpr ht, htc⟩
+      exact (ih hm').trans _ _ _ (.rel _ _
+        ⟨(encodeCfg_lt eQ c _ h1h).trans (Nat.lt_succ_self _),
+          (encodeCfg_lt eQ c _ h2h).trans (Nat.lt_succ_self _),
+          cfgEdgeBool_encodeCfg_eq_true eQ c ((htrMem t).mpr ht) hts h1h h1s h2h h2s⟩)
   have h1h : ∀ i, -(sBound c w.length : ℤ) ≤ cAcc.workTapePos i ∧
       cAcc.workTapePos i ≤ sBound c w.length := hp ▸ (hfit (Fin.last p.toRunPath.length)).1
-  have hu_lt : encodeCfg eQ c cAcc < V := encodeCfg_lt eQ c cAcc h1h
-  have hu_val := validCfg_encodeCfg eQ c cAcc h1h
-  have hu_st := (decode_encodeCfg eQ c cAcc h1h).1
   have hreach_acc := (congrArg (encodeCfg eQ c) hp) ▸
     hpath p.toRunPath.length (Nat.lt_succ_self _)
-  refine hreach_acc.trans _ _ _ (.rel _ _
-    ⟨hu_lt.trans (Nat.lt_succ_self _), Nat.lt_succ_self _, ?_⟩)
-  simp only [cfgEdgeBool, V, lt_irrefl, decide_false, Bool.false_eq_true, ↓reduceIte, decide_true,
-    hu_val, Bool.true_and, haccMem]
-  have hdec_st : eQ.symm ⟨stateIdx (Fintype.card State) (encodeCfg eQ c cAcc),
-      Nat.mod_lt _ hqPos⟩ = cAcc.state :=
-    eQ.injective (Fin.ext (by simpa using hu_st))
-  rwa [hdec_st]
+  exact hreach_acc.trans _ _ _ (.rel _ _
+    ⟨(encodeCfg_lt eQ c cAcc h1h).trans (Nat.lt_succ_self _), Nat.lt_succ_self _,
+      cfgEdgeBool_sink_eq_true eQ c h1h ((haccMem cAcc.state).mpr hacc)⟩)
 
 /-- Soundness: undirected reachability to `vBound` in the configuration graph implies acceptance,
 using syntactic symmetry of `stm` to orient reversed edges. -/
-theorem cfgGraph_accepts_of_eqvGen (eQ : State ≃ Fin (Fintype.card State))
-    (hqPos : 0 < Fintype.card State) (c : ℕ) (stm : MultiTapeSTM k Bool State)
+theorem cfgGraph_accepts_of_eqvGen (eQ : State ≃ Fin (Fintype.card State)) (c : ℕ)
+    (stm : MultiTapeSTM k Bool State)
     {trList : List (SymTransition k Bool State)} (htrMem : ∀ t, t ∈ trList ↔ stm.Tr t)
-    {accList : List ℕ}
-    (haccMem : ∀ u, (accList.any fun q => decide (stateIdx (Fintype.card State) u = q)) =
-      stm.accept (eQ.symm ⟨stateIdx (Fintype.card State) u, Nat.mod_lt _ hqPos⟩))
+    {accList : List ℕ} (haccMem : ∀ q : State, (eQ q).val ∈ accList ↔ stm.accept q = true)
     {w : List Bool}
     (heqv : EqvGen (fun x y => x < vBound k (Fintype.card State) c w.length + 1 ∧
         y < vBound k (Fintype.card State) c w.length + 1 ∧
         cfgEdgeBool eQ c trList accList w x y = true)
       (encodeCfg eQ c (stm.initCfg w)) (vBound k (Fintype.card State) c w.length)) :
     stm.Accepts w := by
+  have hqPos : 0 < Fintype.card State := Fintype.card_pos_iff.mpr ⟨stm.q₀⟩
   set V := vBound k (Fintype.card State) c w.length
   have hstart_head : ∀ i : Fin k, -(sBound c w.length : ℤ) ≤ (stm.initCfg w).workTapePos i ∧
       (stm.initCfg w).workTapePos i ≤ sBound c w.length := fun _ => ⟨by simp, by simp⟩
@@ -955,7 +918,7 @@ theorem cfgGraph_accepts_of_eqvGen (eQ : State ≃ Fin (Fintype.card State))
       exact Or.inl ⟨hlt, hvu, hvv, t, (htrMem t).mp ht,
         (transCheck_iff eQ hqPos c w t hvu hvv).mp htc⟩
     · simp only [cfgEdgeBool, V, hlt, decide_false, Bool.false_eq_true, ↓reduceIte,
-        Bool.and_eq_true, decide_eq_true_eq, haccMem] at huv
+        Bool.and_eq_true, decide_eq_true_eq, any_accList_eq_accept eQ hqPos haccMem] at huv
       exact Or.inr ⟨huv.1.1, huv.1.2, huv.2⟩
   rw [← reflTransGen_symmGen] at heqv
   have hinv : ∀ x, ReflTransGen (SymmGen (fun x y => x < V + 1 ∧ y < V + 1 ∧

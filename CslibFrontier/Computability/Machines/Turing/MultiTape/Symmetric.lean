@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Basic
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
@@ -16,17 +17,28 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 /-!
 # Symmetric multi-tape Turing machines
 
-Formalizes Lewis and Papadimitriou's peeking multi-tape Turing machine model and its syntactic
-symmetry condition (`Turing.PeekingMultiTapeNTM.IsSymmetric`, `Turing.MultiTapeSTM`)
-[LewisPapadimitriou1982].
+Formalizes a native peeking multi-tape Turing machine model and its syntactic symmetry condition
+(`Turing.PeekingMultiTapeNTM.IsSymmetric`, `Turing.MultiTapeSTM`), credited to Lewis and
+Papadimitriou [LewisPapadimitriou1982].
 
-Each transition specifies a local two-cell peeking move on the read-only input tape (with distinct
-left and right endmarkers `InputSym.leftEnd`, `InputSym.rightEnd`) and on each of the `k`
-bi-infinite work tapes (`WorkMove`). Every transition has a syntactic inverse `SymTransition.inv`
-that exactly transposes its one-step configuration relation (`SymTransition.step_inv_iff`). A
-machine is symmetric (`PeekingMultiTapeNTM.IsSymmetric`) when its transition relation is closed
-under `SymTransition.inv`, which immediately makes its configuration graph undirected
-(`PeekingMultiTapeNTM.IsSymmetric.step_iff`).
+## Native model vs. Lewis–Papadimitriou (1982) §2
+
+Relative to [LewisPapadimitriou1982, §2] (finitely supported one-sided tapes, input head starting
+at `0`, and space measured by maximum configuration extent), this native model aligns with pinned
+CSLib's `MultiTapeNTM` conventions: bi-infinite work tapes (`ℤ → Option Symbol`), distinct left
+and right input endmarkers (`InputSym.leftEnd`, `InputSym.rightEnd`) with input head starting at
+`1`, and work-tape space measured by summing distinct cells visited by each work-tape head along
+the path (`MultiTapeNTM.RunPath.space`).
+
+Each transition specifies a local two-cell peeking move on the read-only input tape and on each of
+the `k` bi-infinite work tapes (`WorkMove`). Every transition has a syntactic inverse
+`SymTransition.inv` that exactly transposes its one-step configuration relation
+(`SymTransition.step_inv_iff`). A machine is symmetric (`PeekingMultiTapeNTM.IsSymmetric`) when
+its transition relation is closed under `SymTransition.inv`, which immediately makes its
+configuration graph undirected (`PeekingMultiTapeNTM.IsSymmetric.step_iff`). Head-position space
+accounting delegates directly to pinned CSLib's `MultiTapeNTM.RunPath` via `headMoveNTM` and
+`PeekingMultiTapeNTM.RunPath.toHeadRunPath`, keeping only the peeking-specific two-cell frame
+argument locally.
 
 ## Main definitions
 
@@ -192,13 +204,8 @@ theorem WorkMove.applies_inv_iff (m : WorkMove Symbol) (t₁ : ℤ → Option Sy
     · rintro ⟨h0, h1, h2, h3, h4, h5⟩
       exact ⟨h0, h4, h3, h2, h1, fun z hz1 hz2 => (h5 z hz2 hz1).symm⟩
 
-/-- A peeking work-tape move moves the head by at most one cell. -/
-theorem WorkMove.Applies.abs_sub_le_one {m : WorkMove Symbol} {t₁ t₂ : ℤ → Option Symbol}
-    {p₁ p₂ : ℤ} (h : m.Applies t₁ p₁ t₂ p₂) : |p₂ - p₁| ≤ 1 := by
-  cases m <;> simp only [Applies] at h <;> exact abs_le.mpr (by omega)
-
 /-- A peeking work-tape move only modifies cells at the source or destination head position. -/
-theorem WorkMove.Applies.eq_of_ne {m : WorkMove Symbol} {t₁ t₂ : ℤ → Option Symbol}
+private theorem WorkMove.Applies.eq_of_ne {m : WorkMove Symbol} {t₁ t₂ : ℤ → Option Symbol}
     {p₁ p₂ z : ℤ} (h : m.Applies t₁ p₁ t₂ p₂) (h1 : z ≠ p₁) (h2 : z ≠ p₂) : t₂ z = t₁ z := by
   cases m <;> simp only [Applies] at h
   · exact h.2.2.2 z h1
@@ -378,100 +385,102 @@ theorem ComputationPath.reachable_at (p : M.ComputationPath input)
   | zero => exact (show p.toRunPath ⟨0, hm⟩ = _ from p.head_eq) ▸ .refl
   | succ m ih => exact (ih (by omega)).tail (p.toRunPath.step ⟨m, by omega⟩)
 
+/-- Universal head-movement `MultiTapeNTM` on blank tapes, sharing pinned CSLib's
+`MultiTapeNTM.RunPath` head-position accounting with peeking machines. -/
+def headMoveNTM (k : ℕ) : MultiTapeNTM k Unit Unit where
+  q₀ := ()
+  Tr _ _ _ _ := True
+
+/-- Project a peeking configuration to its work-tape head positions on `headMoveNTM k`. -/
+def SymCfg.toHeadCfg (c : SymCfg k Symbol State input) : Cfg k Unit Unit [] where
+  state := some ()
+  inputPos := 0
+  workTapes _ _ := none
+  workTapePos := c.workTapePos
+  output := []
+
+/-- Step-relation homomorphism projecting peeking steps to `headMoveNTM k` head moves. -/
+def stepToHeadHom (M : PeekingMultiTapeNTM k Symbol State) (input : List Symbol) :
+    (M.stepRel input).Hom ((headMoveNTM k).stepRel []) where
+  toFun := SymCfg.toHeadCfg
+  map_rel' := fun {c₁ c₂} ⟨t, _, _, _, _, hwk⟩ => by
+    refine ⟨{ inputTape := 0
+              workTapes := fun i => (none, match t.workMove i with
+                | .stay _ _ => 0 | .right _ _ _ _ => 1 | .left _ _ _ _ => -1)
+              output := none
+              state := some () }, trivial,
+      Cfg.ext rfl (by simp [Action.apply_inputPos, SymCfg.toHeadCfg])
+        (funext fun i => funext fun z => by simp [Action.apply_workTapes, SymCfg.toHeadCfg])
+        (funext fun i => ?_) rfl⟩
+    have hi := hwk i
+    simp only [Action.apply_workTapePos, SymCfg.toHeadCfg]
+    cases hm : t.workMove i <;> rw [hm] at hi <;> simp only [WorkMove.Applies] at hi <;>
+      first | (change _ = _ + (0 : ℤ); omega) | (change _ = _ + (1 : ℤ); omega) |
+        (change _ = _ + (-1 : ℤ); omega)
+
 namespace RunPath
 
+/-- Underlying `MultiTapeNTM.RunPath` recording the work-tape head trajectory of `p`. -/
+def toHeadRunPath (p : M.RunPath input) : (headMoveNTM k).RunPath [] :=
+  p.map (M.stepToHeadHom input)
+
 /-- Distinct cells visited by work-tape head `i` along `p`. -/
-noncomputable def visitedWorkCells (p : M.RunPath input) (i : Fin k) : Finset ℤ :=
-  Finset.univ.image fun j => (p j).workTapePos i
+def visitedWorkCells (p : M.RunPath input) (i : Fin k) : Finset ℤ :=
+  p.toHeadRunPath.visitedByTapeHead i
 
 /-- Number of distinct cells visited on work tape `i` along `p`. -/
-noncomputable def workTapeSpace (p : M.RunPath input) (i : Fin k) : ℕ :=
-  (p.visitedWorkCells i).card
+def workTapeSpace (p : M.RunPath input) (i : Fin k) : ℕ :=
+  p.toHeadRunPath.spaceUsedByTape i
 
 /-- Total work-tape space used along `p`, summed across all `k` work tapes. -/
-noncomputable def totalWorkSpace (p : M.RunPath input) : ℕ :=
-  ∑ i : Fin k, p.workTapeSpace i
+def totalWorkSpace (p : M.RunPath input) : ℕ :=
+  p.toHeadRunPath.space
 
-/-- Every cell visited along a prefix `p.take j` is visited along `p`. -/
-private theorem visitedWorkCells_take_subset (p : M.RunPath input) (j : Fin (p.length + 1))
-    (i : Fin k) : RunPath.visitedWorkCells (p.take j) i ⊆ RunPath.visitedWorkCells p i := by
-  intro z hz
-  obtain ⟨m, -, rfl⟩ := Finset.mem_image.mp hz
-  have hm := m.isLt
-  simp only [RelSeries.take_length] at hm
-  exact Finset.mem_image.mpr ⟨⟨m.val, by have := j.isLt; omega⟩, Finset.mem_univ _, rfl⟩
+private theorem mem_visitedWorkCells (p : M.RunPath input) (i : Fin k) {z : ℤ} :
+    z ∈ p.visitedWorkCells i ↔ ∃ c ∈ p, c.workTapePos i = z :=
+  p.toHeadRunPath.mem_visitedByTapeHead.trans
+    ⟨fun ⟨_, ⟨j, rfl⟩, h⟩ => ⟨p j, ⟨j, rfl⟩, h⟩, fun ⟨_, ⟨j, rfl⟩, h⟩ => ⟨_, ⟨j, rfl⟩, h⟩⟩
 
-/-- Appending a step preserves all previously visited tape cells. -/
-private theorem visitedWorkCells_snoc_subset (p : M.RunPath input)
-    (c : SymCfg k Symbol State input) (hc : (p.last, c) ∈ M.stepRel input) (i : Fin k) :
-    RunPath.visitedWorkCells p i ⊆ RunPath.visitedWorkCells (p.snoc c hc) i := by
-  intro w hw
-  obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hw
-  exact Finset.mem_image.mpr
-    ⟨Fin.cast (congrArg (· + 1) (RelSeries.snoc_length p c hc).symm) j.castSucc, Finset.mem_univ _,
-      congrArg (fun cfg => cfg.workTapePos i) (RelSeries.snoc_castSucc p c hc j)⟩
-
-/-- Discrete intermediate value theorem: every integer between the first and last head position of
-`p` on tape `i` is visited along `p`. -/
-private theorem uIcc_subset_visitedWorkCells (p : M.RunPath input) (i : Fin k) :
-    (Finset.uIcc (p.head.workTapePos i) (p.last.workTapePos i) : Finset ℤ) ⊆
-      RunPath.visitedWorkCells p i := by
-  induction p using RelSeries.inductionOn' with
-  | singleton c =>
-    intro z hz
-    rw [RelSeries.head_singleton, RelSeries.last_singleton, Finset.uIcc_self,
-      Finset.mem_singleton] at hz
-    subst hz
-    exact Finset.mem_image.mpr ⟨0, Finset.mem_univ _, rfl⟩
-  | snoc p c hc ih =>
-    intro z hz
-    have hdiff : -1 ≤ c.workTapePos i - p.last.workTapePos i ∧
-        c.workTapePos i - p.last.workTapePos i ≤ 1 := by
-      obtain ⟨t, _, hstep⟩ := hc
-      exact abs_le.mp (hstep.2.2.2 i).abs_sub_le_one
-    have hlast : c.workTapePos i ∈ RunPath.visitedWorkCells (p.snoc c hc) i :=
-      Finset.mem_image.mpr
-        ⟨Fin.last _, Finset.mem_univ _, by rw [← RelSeries.last, RelSeries.last_snoc]⟩
-    rw [RelSeries.head_snoc, RelSeries.last_snoc, Finset.mem_uIcc] at hz
-    by_cases hzc : z = c.workTapePos i
-    · exact hzc ▸ hlast
-    · exact visitedWorkCells_snoc_subset p c hc i (ih (Finset.mem_uIcc.mpr (by omega)))
-
-/-- Every non-blank cell at the end of a run from blank tapes was visited by the head. -/
+/-- Peeking two-cell frame argument: every non-blank cell at the end of a run from blank tapes was
+visited by the head (either as a source or as a destination cell). -/
 private theorem mem_visitedWorkCells_of_ne_none (p : M.RunPath input) (i : Fin k)
     (hblank : ∀ z, p.head.workTapes i z = none) {z : ℤ} (hz : p.last.workTapes i z ≠ none) :
-    z ∈ RunPath.visitedWorkCells p i := by
+    z ∈ p.visitedWorkCells i := by
   induction p using RelSeries.inductionOn' with
   | singleton c =>
     exact absurd (hblank z) (by simpa using hz)
   | snoc p c hc ih =>
+    rw [mem_visitedWorkCells]
     by_cases h1 : z = p.last.workTapePos i
-    · exact visitedWorkCells_snoc_subset p c hc i
-        (h1 ▸ Finset.mem_image.mpr ⟨Fin.last _, Finset.mem_univ _, rfl⟩)
+    · exact ⟨p.last, RelSeries.mem_snoc.mpr (.inl (RelSeries.last_mem p)), h1.symm⟩
     · by_cases h2 : z = c.workTapePos i
-      · exact h2 ▸ Finset.mem_image.mpr
-          ⟨Fin.last _, Finset.mem_univ _, by rw [← RelSeries.last, RelSeries.last_snoc]⟩
+      · exact ⟨c, RelSeries.mem_snoc.mpr (.inr rfl), h2.symm⟩
       · have heq : c.workTapes i z = p.last.workTapes i z := by
           obtain ⟨t, _, hstep⟩ := hc
           exact (hstep.2.2.2 i).eq_of_ne h1 h2
         rw [RelSeries.last_snoc, heq] at hz
-        exact visitedWorkCells_snoc_subset p c hc i (ih (by simpa using hblank) hz)
+        obtain ⟨d, hd, hdz⟩ := (mem_visitedWorkCells p i).mp (ih (by simpa using hblank) hz)
+        exact ⟨d, RelSeries.mem_snoc.mpr (.inl hd), hdz⟩
 
 /-- Along any run starting from blank tapes with head at `0`, the final head position and every
 non-blank cell have absolute value strictly less than `workTapeSpace`. -/
 theorem natAbs_lt_workTapeSpace (p : M.RunPath input) (i : Fin k)
     (hblank : ∀ z, p.head.workTapes i z = none) (hpos : p.head.workTapePos i = 0) :
-    (p.last.workTapePos i).natAbs < RunPath.workTapeSpace p i ∧
-      ∀ z, p.last.workTapes i z ≠ none → z.natAbs < RunPath.workTapeSpace p i := by
-  have boundOfVisit {z : ℤ} (hz : z ∈ RunPath.visitedWorkCells p i) :
-      z.natAbs < RunPath.workTapeSpace p i := by
+    (p.last.workTapePos i).natAbs < p.workTapeSpace i ∧
+      ∀ z, p.last.workTapes i z ≠ none → z.natAbs < p.workTapeSpace i := by
+  have boundOfVisit {z : ℤ} (hz : z ∈ p.visitedWorkCells i) : z.natAbs < p.workTapeSpace i := by
     obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hz
     have hcard := Finset.card_le_card
-      ((uIcc_subset_visitedWorkCells (p.take j) i).trans (visitedWorkCells_take_subset p j i))
-    rw [RelSeries.head_take, RelSeries.last_take, hpos, Int.card_uIcc, sub_zero] at hcard
+      ((MultiTapeNTM.RunPath.uIcc_workTapePos_subset_visitedByTapeHead
+          (p.toHeadRunPath.take j) i).trans
+        (p.toHeadRunPath.visitedByTapeHead_take_subset j i))
+    rw [RelSeries.head_take, RelSeries.last_take] at hcard
+    change (Finset.uIcc (p.head.workTapePos i) ((p.toHeadRunPath j).workTapePos i)).card ≤
+      p.workTapeSpace i at hcard
+    rw [hpos, Int.card_uIcc, sub_zero] at hcard
     exact Nat.lt_of_succ_le hcard
-  refine ⟨boundOfVisit (Finset.mem_image.mpr ⟨Fin.last _, Finset.mem_univ _, rfl⟩), fun z hz => ?_⟩
-  exact boundOfVisit (mem_visitedWorkCells_of_ne_none p i hblank hz)
+  refine ⟨boundOfVisit ((mem_visitedWorkCells p i).mpr ⟨_, RelSeries.last_mem p, rfl⟩),
+    fun z hz => boundOfVisit (mem_visitedWorkCells_of_ne_none p i hblank hz)⟩
 
 end RunPath
 
@@ -526,8 +535,22 @@ def SymCfg.toCfg (c : SymCfg k Symbol State input) : Cfg k Symbol State input wh
   workTapePos := c.workTapePos
   output := []
 
+end SymmetrizeTM
+
+end Turing
+
+end
+
+public section
+
+namespace Turing
+
+section SymmetrizeTM
+
+variable {k : ℕ} {Symbol State : Type*} {input : List Symbol}
+
 /-- Forward peeking transitions realizing non-halting steps of `tm` that do not enter `tm.q₀`. -/
-def FwdTransitionOfTM (tm : MultiTapeTM k Symbol State)
+private def FwdTransitionOfTM (tm : MultiTapeTM k Symbol State)
     (t : SymTransition k Symbol State) : Prop :=
   t.toState ≠ tm.q₀ ∧
   ∃ (inp : InputSym Symbol) (w : Fin k → Option Symbol),
@@ -551,6 +574,12 @@ def symmetrizeTM (tm : MultiTapeTM k Symbol State) (accept : State → Bool) :
   accept := accept
   Tr t := FwdTransitionOfTM tm t ∨ FwdTransitionOfTM tm t.inv
   symmetric t ht := ht.elim (fun h => Or.inr (by simpa using h)) Or.inl
+
+/-- The accepting predicate of `symmetrizeTM tm accept` is `accept`. -/
+@[simp]
+theorem symmetrizeTM_accept (tm : MultiTapeTM k Symbol State) (accept : State → Bool) :
+    (symmetrizeTM tm accept).accept = accept := by
+  rfl
 
 private theorem SymCfg.toCfg_injective {c₁ c₂ : SymCfg k Symbol State input}
     (h : c₁.toCfg = c₂.toCfg) : c₁ = c₂ :=
@@ -717,7 +746,9 @@ private theorem fwdTransitionOfTM_step_mpr {tm : MultiTapeTM k Symbol State}
   · have h := congrFun (congrFun (congrArg Cfg.workTapes hstep) i) z
     rwa [Action.apply_workTapes_eq_ite] at h
 
-private theorem runFrom_output_nil {tm : MultiTapeTM k Symbol State}
+/-- If every non-halting transition of `tm` emits no output, then the output tape remains empty
+throughout any non-halting prefix of its run from `tm.initCfg input`. -/
+theorem MultiTapeTM.runFrom_output_nil {tm : MultiTapeTM k Symbol State}
     (hout : ∀ q inp w, (tm.tr q inp w).state.isSome = true → (tm.tr q inp w).output = none)
     {T : ℕ} (hnotHalt : ∀ j ≤ T, ¬ (tm.runFrom (tm.initCfg input) j).Halted) :
     ∀ j ≤ T, (tm.runFrom (tm.initCfg input) j).output = [] := by
@@ -748,7 +779,7 @@ theorem symmetrizeTM_reachable_iff {tm : MultiTapeTM k Symbol State} (accept : S
     Relation.ReflTransGen (symmetrizeTM tm accept).Step
         ((symmetrizeTM tm accept).initCfg input) c ↔
       ∃ j ≤ T, c.toCfg = tm.runFrom (tm.initCfg input) j := by
-  have hout_nil := runFrom_output_nil hout hnotHalt
+  have hout_nil := MultiTapeTM.runFrom_output_nil hout hnotHalt
   constructor
   · intro hreach
     induction hreach with
