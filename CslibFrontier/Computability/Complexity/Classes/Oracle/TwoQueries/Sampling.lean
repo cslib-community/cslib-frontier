@@ -7,7 +7,6 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Refinement
 public import CslibFrontier.Computability.Complexity.Classes.S2P.ZPPNP.Basic
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
@@ -15,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -36,11 +36,11 @@ The requests are at least `m (|x|)` long for a prescribed polynomial `m`, where 
 exactly length `m' (|x|)` for a polynomial `m' ≥ m`: the CNF encodings cannot be padded to an
 exact length, and only the lower bound is used.
 
-Corollary 9 has two parts: the decoder `r ↦ V (q (x, r), z)` is deterministic and polynomial-time,
-and it rejects every unsatisfiable `z` and accepts every satisfiable one of length at most `m` at
-`3/8` of the random strings. `sampling_decode` is the counting part, from the two guarantees of the
-decoder and the gap count; `sampling_corollary` assembles the whole statement from `gap_decoding`
-and `sampling`.
+Corollary 9 has two parts: the decoder `(x, r, z) ↦ V (q (x, r), z)` is deterministic and
+polynomial-time, and it rejects every unsatisfiable `z` and accepts every satisfiable one of length
+at most `m` for at least `3/8` of the random strings. `sampling_decode` is the counting part, from
+the two guarantees of the decoder and the gap count; `sampling_corollary` assembles the whole
+statement from `gap_decoding` and `sampling`.
 
 ## Main results
 
@@ -334,11 +334,11 @@ theorem sampling (HP : PNPCollapse) {E : Set Str} (hE : E ∈ NP encBits)
     exact acceptCount_gap_ge hgap hS
 
 open Classical in
-/-- **Corollary 9** [Fortnow2026]. Let `V` accept only satisfiable strings and be right on
-strings no longer than a gap of `E`. At an instance whose sampled requests are at least `m` long
-and are gaps for `3/8` of the random strings, a string `z` of length at most `m` is never
-accepted when it is unsatisfiable, and is accepted at `3/8` of the random strings when it is
-satisfiable. -/
+/-- The counting step of **Corollary 9** [Fortnow2026]. Let `V` accept only satisfiable strings and
+be right on strings no longer than a gap of `E`. At an instance whose sampled requests are at least
+`m` long and are gaps for at least `3/8` of the random strings, a string `z` of length at most `m`
+is never accepted when it is unsatisfiable, and is accepted for at least `3/8` of the random
+strings when it is satisfiable. -/
 theorem sampling_decode {E : Set Str} {V : Str × Str → Bool}
     (hVs : ∀ u z, V (u, z) = true → z ∈ 𝒮)
     (hVc : ∀ u z, u ∉ 𝒮 → u ∉ E → z.length ≤ u.length → (V (u, z) = true ↔ z ∈ 𝒮))
@@ -354,19 +354,17 @@ theorem sampling_decode {E : Set Str} {V : Str × Str → Bool}
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at hw ⊢
     exact (hVc _ _ hw.1 hw.2 (hz.trans (hq _))).mpr hzS
 
-/-- **Corollary 9** [Fortnow2026]. Assume `P^{NP[2]} ⊆ P^{NP[1]}` and `P^{NP} ⊆ P^{NP[1]}`, and let
-`A` be in `ZPP^{NP}`. For every polynomial `m` there are a sound `NP` proof system `E` for
-unsatisfiability, the polynomial-time decoder `V` of `gap_decoding`, a polynomial `rl`, a
-polynomial-time request function `q` and `NP` predicates `T₀`, `T₁` as in `sampling`, such that the
-function `(x, z, r) ↦ V (q (x, r), z)` is computable in polynomial time, and, at every `x` where
-neither `T_b (x)` holds, for every string `z` of length at most `m (|x|)` the decoder rejects `z` at
-every random string `r` if `z` is unsatisfiable, and accepts it at `3/8` of the random strings of
-length `rl (|x|)` if `z` is satisfiable. -/
-theorem sampling_corollary (H : TwoQueryHypothesis) (HP : PNPCollapse) {A : Set Str}
+/-- **Corollary 9** [Fortnow2026]. Assume `P^{NP} ⊆ P^{NP[1]}` (which gives
+`P^{NP[2]} ⊆ P^{NP[1]}`), and let `A` be in `ZPP^{NP}`. For every polynomial `m` there are the
+polynomial-time decoder `V` of `gap_decoding`, a polynomial `rl`, a polynomial-time request
+function `q` and `NP` predicates `T₀`, `T₁` as in `sampling`, such that the function
+`(x, r, z) ↦ V (q (x, r), z)` is computable in polynomial time, and, at every `x` where neither
+`T_b (x)` holds, for every string `z` of length at most `m (|x|)` the decoder rejects `z` at every
+random string `r` if `z` is unsatisfiable, and accepts it for at least `3/8` of the random strings
+of length `rl (|x|)` if `z` is satisfiable. -/
+theorem sampling_corollary (HP : PNPCollapse) {A : Set Str}
     (hA : A ∈ ZPPNP encBits) (m : Polynomial ℕ) :
-    ∃ (E : Set Str) (V : Str × Str → Bool) (rl : Polynomial ℕ) (q : Str × Str → Str)
-      (T : Bool → Set Str),
-      E ∈ NP encBits ∧ (∀ u ∈ E, u ∉ 𝒮) ∧
+    ∃ (V : Str × Str → Bool) (rl : Polynomial ℕ) (q : Str × Str → Str) (T : Bool → Set Str),
       ComputableInPolyTime V (encProd encBits encBits) encBool ∧
       ComputableInPolyTime q (encProd encBits encBits) encBits ∧
       ComputableInPolyTime (fun t : Str × Str × Str => V (q (t.1, t.2.1), t.2.2))
@@ -376,9 +374,9 @@ theorem sampling_corollary (H : TwoQueryHypothesis) (HP : PNPCollapse) {A : Set 
         (z ∉ 𝒮 → ∀ r, V (q (x, r), z) = false) ∧
         (z ∈ 𝒮 → 3 * 2 ^ rl.eval x.length ≤
           8 * acceptCount (fun y => V (q y, z)) x (rl.eval x.length)) := by
-  obtain ⟨E, V, hE, hEs, hV, hVs, hVc⟩ := gap_decoding H
+  obtain ⟨E, V, hE, hEs, hV, hVs, hVc⟩ := gap_decoding HP.twoQueryHypothesis
   obtain ⟨rl, q, T, hq, hqlen, hT, hTA, hsamp⟩ := sampling HP hE hEs hA m
-  refine ⟨E, V, rl, q, T, hE, hEs, hV, hq, by polytime, hT, hTA, fun x hx0 hx1 z hz => ?_⟩
+  refine ⟨V, rl, q, T, hV, hq, by polytime, hT, hTA, fun x hx0 hx1 z hz => ?_⟩
   exact sampling_decode hVs hVc (fun r => hqlen x r) (hsamp x hx0 hx1) hz
 
 end Cslib.Complexity.TwoQueries

@@ -30,8 +30,10 @@ register_result "fortnow-two-queries-sampling" where
     Cslib.Complexity.TwoQueries.sampling_decode,
     Cslib.Complexity.TwoQueries.exists_zpp_three_quarters
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The source is an \
+  review := .externalAgentReviewed
+  reviewNote := "codex-fortnow-source-21554. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/21554#issuecomment-8012678628 \
+    Audit baseline commit 874b2f031d20. Source revision 0325a7f45061 of fortnow/AI-Papers, an \
     unrefereed preprint of December 2026 (AI-assisted by its own account)."
   scope := "sampling is conditional on the named hypothesis PNPCollapse, P^NP ⊆ P^{NP[1]} \
     for the oracle encCNF '' SAT, which the paper obtains from P^{NP[1]} = P^{NP[2]} by its \
@@ -53,14 +55,13 @@ register_result "fortnow-two-queries-sampling" where
     m, because encodings of CNF formulas cannot be padded to an exact length and only the lower \
     bound is used (Corollary 9 needs |z| at most m (|x|), at most the request length); and the \
     satisfiable CNF formulas stand for the satisfiable circuits, as in the entry for gap \
-    decoding. sampling_corollary is Corollary 9: under the two-queries hypothesis and \
-    PNPCollapse, for A in ZPPNP it takes the sound NP proof system E and the polynomial-time \
-    decoder V of gap_decoding, and the request function q and the predicates T of sampling, and \
-    says that (x, z, r) goes to V (q (x, r), z) in polynomial time and that, where neither T b \
-    holds, it rejects every unsatisfiable z of length at most m (|x|) at every r and accepts \
-    every satisfiable one at 3/8 of the random strings. sampling_decode is the counting step \
-    of it, for any decoder V with the two properties of Lemma 6 (it accepts only satisfiable \
-    strings and is right on every string no longer than a gap), from the 3/8 fraction of gaps, \
-    which is the conclusion of sampling where the paper assumes that neither T holds. The rest \
-    of the paper (the win-win lemma, Theorem 1 and Section 7.1) is not formalized in this \
-    entry."
+    decoding. sampling_corollary is Corollary 9: under PNPCollapse (which gives the two-queries \
+    hypothesis), for A in ZPPNP it takes the polynomial-time decoder V of gap_decoding, and the \
+    request function q and the predicates T of sampling, and says that (x, r, z) goes to \
+    V (q (x, r), z) in polynomial time and that, where neither T b holds, it rejects every \
+    unsatisfiable z of length at most m (|x|) at every r and accepts every satisfiable one for \
+    at least 3/8 of the random strings. sampling_decode is the counting step of it, for any \
+    decoder V with the two properties of Lemma 6 (it accepts only satisfiable strings and is \
+    right on every string no longer than a gap), from the at-least-3/8 fraction of gaps, which \
+    is the conclusion of sampling where the paper assumes that neither T holds. The rest of the \
+    paper (the win-win lemma, Theorem 1 and Section 7.1) is not formalized in this entry."
