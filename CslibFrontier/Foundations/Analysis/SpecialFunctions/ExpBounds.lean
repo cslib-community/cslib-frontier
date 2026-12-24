@@ -46,6 +46,8 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 * `Real.one_sub_pow_le_exp`: `(1 - p) ^ R ≤ exp (-c)` for `p ≤ 1` and `c ≤ R p`.
 * `Real.one_add_pow_le_exp`: `(1 + x) ^ n ≤ exp (n x)` for `0 ≤ 1 + x`.
 * `Real.pow_le_one_third`: `p ^ k ≤ 1 / 3` for `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`.
+* `Real.two_thirds_le_one_sub_pow`: `2 / 3 ≤ 1 - (1 - α (1 - c n exp (-(n + d)))) ^ k` for
+  `α ≥ 1 / (b n)`, `2 c ≤ exp d` and `k ≥ 4 b n`.
 * `Real.exp_neg_natCast_mul_log`: `exp (-(n log x)) = (x ^ n)⁻¹` for `0 < x`.
 * `Real.exp_neg_le_div_of_log`: `exp (-x) ≤ b / a` once `log (a / b) ≤ x`.
 * `Real.mul_exp_neg_le_of_log`: `c exp (-(a n)) ≤ δ` once `c ≤ K` and `log (K / δ) / a ≤ n`, the
@@ -134,6 +136,34 @@ theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 -
   have hpow : (1 - δ) ^ k ≤ exp (-2) :=
     one_sub_pow_le_exp hδ1 (by linarith [mul_comm δ (k : ℝ)])
   exact hpk.trans (hpow.trans exp_neg_two_le_one_third)
+
+/-- **Amplification with an exponentially small loss**: if one trial succeeds with probability at
+least `α (1 - c n exp (-(n + d)))`, where `α ≥ 1 / (b n)` and `2 c ≤ exp d`, then some of
+`k ≥ 4 b n` independent trials succeeds with probability at least `2 / 3`. -/
+theorem two_thirds_le_one_sub_pow {n b k : ℕ} {α c d : ℝ} (hn : 0 < n) (hb : 0 < b)
+    (hα : 1 / (b * n : ℝ) ≤ α) (hα1 : α ≤ 1) (hc : 0 ≤ c) (hcd : 2 * c ≤ exp d)
+    (hk : 4 * b * n ≤ k) :
+    2 / 3 ≤ 1 - (1 - α * (1 - c * n * exp (-(n + d)))) ^ k := by
+  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
+  have hb' : (1 : ℝ) ≤ b := by exact_mod_cast hb
+  have hk' : (4 * b * n : ℝ) ≤ k := by exact_mod_cast hk
+  have hloss : c * n * exp (-(n + d)) ≤ 1 / 2 := by
+    rw [exp_neg, ← div_eq_mul_inv, div_le_iff₀ (exp_pos _), exp_add]
+    have := mul_le_mul hcd ((le_add_of_nonneg_right zero_le_one).trans (add_one_le_exp (n : ℝ)))
+      (by positivity) (exp_pos d).le
+    nlinarith [exp_pos (n : ℝ)]
+  have hloss0 : 0 ≤ c * n * exp (-(n + d)) := by positivity
+  have hα0 : 0 ≤ α := le_trans (by positivity) hα
+  have hq : 1 / (2 * b * n : ℝ) ≤ α * (1 - c * n * exp (-(n + d))) :=
+    calc 1 / (2 * b * n : ℝ) = 1 / (b * n) * (1 / 2) := by field_simp
+      _ ≤ _ := mul_le_mul hα (by linarith) (by norm_num) hα0
+  have hq1 : α * (1 - c * n * exp (-(n + d))) ≤ 1 :=
+    (mul_le_of_le_one_right hα0 (by linarith)).trans hα1
+  have h3 := pow_le_one_third (δ := 1 / (2 * b * n)) (k := k) (sub_nonneg.mpr hq1)
+    (by linarith) (by
+      rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+      linarith)
+  linarith
 
 /-- `exp (-(n * log x)) = (x ^ n)⁻¹` for positive `x`. -/
 theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :

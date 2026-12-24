@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -128,65 +127,38 @@ private theorem dlogPart_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ �
     {x : γ → List Bool} (i : ℕ) (hn : ComputableInPolyTime n enc encUnary)
     (hx : ComputableInPolyTime x enc encBits) :
     ComputableInPolyTime (fun a => dlogPart (n a) i (x a)) enc encNat := by
-  have hw := (unary_div_const 3).comp hn
-  exact bitsLsbValue (bitsTakeWithInput (bitsDropWithInput hx (unary_mul' (const i) hw)) hw)
+  unfold dlogPart
+  polytime
 
 open ComputableInPolyTime in
 private theorem dlogBlockLog_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
     {x l : γ → List Bool} (hn : ComputableInPolyTime n enc encUnary)
     (hx : ComputableInPolyTime x enc encBits) (hl : ComputableInPolyTime l enc encBits) :
     ComputableInPolyTime (fun a => dlogBlockLog (n a) (x a) (l a)) enc encNat := by
-  have hw := (unary_div_const 3).comp hn
-  have hm : ComputableInPolyTime (fun a => dlogPrec (n a)) enc encUnary := unary_mul' (const 2) hw
-  have hK : ComputableInPolyTime (fun a => dlogReps (n a)) enc encUnary :=
-    unary_mul' (const 800) (unary_add' hw (const 4))
-  have hT : ComputableInPolyTime (fun a => dlogT (n a)) enc encUnary :=
-    unary_mul' (unary_mul' hm (const 2)) hK
+  have hm : ComputableInPolyTime (fun a => dlogPrec (n a)) enc encUnary := by polytime
+  have hK : ComputableInPolyTime (fun a => dlogReps (n a)) enc encUnary := by polytime
+  have hT : ComputableInPolyTime (fun a => dlogT (n a)) enc encUnary := by polytime
   exact dlogCandidate_polyTime.comp (((dlogPart_polyTime 0 hn hx).prod
     ((dlogPart_polyTime 1 hn hx).prod (dlogPart_polyTime 2 hn hx))).prod
-    ((phaseDecodeBits_polyTime.comp ((hm.prod hK).prod (bitsTakeWithInput hl hT))).prod
-      (phaseDecodeBits_polyTime.comp ((hm.prod hK).prod
-        (bitsTakeWithInput (bitsDropWithInput hl hT) hT)))))
-
-private theorem isLog_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × ℕ => isLog p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd encNat (encProd encNat encNat)) encNat) encBool := by
-  open ComputableInPolyTime in
-  have hN := (fst encNat (encProd encNat encNat)).comp
-    (fst (encProd encNat (encProd encNat encNat)) encNat)
-  have hg := ((fst encNat encNat).comp (snd encNat (encProd encNat encNat))).comp
-    (fst (encProd encNat (encProd encNat encNat)) encNat)
-  have hh := ((snd encNat encNat).comp (snd encNat (encProd encNat encNat))).comp
-    (fst (encProd encNat (encProd encNat encNat)) encNat)
-  have hℓ := snd (encProd encNat (encProd encNat encNat)) encNat
-  refine (decide_eq' (computableInPolyTime_powMod hN hg hℓ) (binary_mod' hh hN)).of_enc_eq
-    fun p => congrArg encBool (beq_eq_decide _ _)
+    ((phaseDecodeBits_polyTime.comp ((hm.prod hK).prod (by polytime))).prod
+      (phaseDecodeBits_polyTime.comp ((hm.prod hK).prod (by polytime)))))
 
 open ComputableInPolyTime in
 private theorem dlogOutput_polyTime {B k : ℕ → ℕ} (hB : ComputableInPolyTime B encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary) :
     ComputableInPolyTime (dlogOutput B k) (encProd encUnary encBits) encBits := by
-  have hn := fst encUnary encBits
-  have hb := snd encUnary encBits
-  have hx := bitsTakeWithInput hb hn
-  -- the inputs of a block: the whole input and the block number `j` in unary
-  have hq := fst (encProd encUnary encBits) encUnary
-  have hj := snd (encProd encUnary encBits) encUnary
-  have hnq := hn.comp hq
-  have hBq := (hB.comp hn).comp hq
-  have hblock := dlogBlockLog_polyTime hnq (hx.comp hq) (bitsTakeWithInput
-    (bitsDropWithInput (hb.comp hq) (unary_add' hnq (unary_mul' hj hBq))) hBq)
-  have hcands := mapWith hblock id' (range.comp (hk.comp hn))
+  have hblock : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => dlogBlockLog p.1.1
+      (p.1.2.take p.1.1) ((p.1.2.drop (p.1.1 + p.2 * B p.1.1)).take (B p.1.1)))
+      (encProd (encProd encUnary encBits) encUnary) encNat :=
+    dlogBlockLog_polyTime (by polytime) (by polytime) (by polytime)
   have hcheck : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ =>
       dlogCheck p.1.1 (p.1.2.take p.1.1) p.2) (encProd (encProd encUnary encBits) encNat)
-      encBool := by
-    have hq' := fst (encProd encUnary encBits) encNat
-    have hℓ := snd (encProd encUnary encBits) encNat
-    have h0 := dlogPart_polyTime 0 (hn.comp hq') (hx.comp hq')
-    have h1 := dlogPart_polyTime 1 (hn.comp hq') (hx.comp hq')
-    have h2 := dlogPart_polyTime 2 (hn.comp hq') (hx.comp hq')
-    exact isLog_polyTime.comp ((h0.prod (h1.prod h2)).prod hℓ)
-  exact bitsLow hn ((findWithInput hcands hcheck).optionGetDWithInput (const 0))
+      encBool :=
+    isLog_polyTime.comp (((dlogPart_polyTime 0 (by polytime) (by polytime)).prod
+      ((dlogPart_polyTime 1 (by polytime) (by polytime)).prod
+        (dlogPart_polyTime 2 (by polytime) (by polytime)))).prod (by polytime))
+  exact bitsLow (by polytime)
+    ((findWithInput (mapWith hblock id' (by polytime)) hcheck).optionGetDWithInput (const 0))
 
 /-- The parts of the input `N ‖ g ‖ h` are `N`, `g` and `h`. -/
 private theorem dlogPart_input {w N g h : ℕ} (hN : N < 2 ^ w) (hg : g < 2 ^ w) (hh : h < 2 ^ w) :
@@ -267,12 +239,6 @@ private def dlogBlockCodes (C : ℕ × List ℕ × List ℕ → List GateCode) (
     List PhaseGateCode :=
   kitaevCodes (dlogT n + dlogT n) (dlogMask (dlogPrec n) (dlogReps n))
     (C (n / 3, dlogExpsG (dlogPrec n) (dlogReps n), dlogExpsH (dlogPrec n) (dlogReps n)))
-
-/-- Reading `c` qubits from `a` on is a slice of the list of all qubits. -/
-private theorem ofFn_readBit_add {B a c : ℕ} (h : a + c ≤ B) (Z : Fin B → Bool) :
-    (List.ofFn fun i : Fin c => readBit Z (a + i)) = ((List.ofFn Z).drop a).take c := by
-  rw [← take_drop_ofFn_readBit (V := B) h]
-  exact congrArg _ (congrArg _ (congrArg List.ofFn (funext fun i => readBit_of_lt Z i.isLt)))
 
 /-- The start state of a block: the trailing zeros of `1` drop out. -/
 private theorem inputState_dlogBlock {w N g h T W : ℕ} (hw : 0 < w) :
@@ -358,7 +324,6 @@ private theorem two_thirds_le_dlog_bound {w r : ℕ} (hw : 0 < w) (hr : 0 < r) (
         (4 * (3 * w / 3)) := by
   have h3 : 3 * w / 3 = w := by omega
   simp only [dlogPrec, dlogReps, h3]
-  have hw' : (1 : ℝ) ≤ w := by exact_mod_cast hw
   have hφ : 1 / (w : ℝ) ≤ Nat.totient r / r := by
     have hlog := Nat.log_lt_of_lt_pow (b := 2) hr.ne' hrw
     have : (r : ℝ) ≤ Nat.totient r * w :=
@@ -368,38 +333,14 @@ private theorem two_thirds_le_dlog_bound {w r : ℕ} (hw : 0 < w) (hr : 0 < r) (
   have hφ1 : (Nat.totient r / r : ℝ) ≤ 1 :=
     (div_le_one (by positivity)).mpr (by exact_mod_cast Nat.totient_le r)
   have he : (2.7 : ℝ) < exp 1 := lt_trans (by norm_num) exp_one_gt_d9
-  have he4 : (32 : ℝ) * w ≤ exp ((w : ℝ) + 4) := by
-    rw [exp_add, show (4 : ℝ) = 1 + 1 + 1 + 1 by norm_num, exp_add, exp_add, exp_add]
+  have he4 : 2 * (16 : ℝ) ≤ exp 4 := by
+    rw [show (4 : ℝ) = (1 + 1) + (1 + 1) by norm_num, exp_add, exp_add]
     have h2 : (7 : ℝ) ≤ exp 1 * exp 1 := by nlinarith
-    have h4 : (32 : ℝ) ≤ exp 1 * exp 1 * exp 1 * exp 1 := by
-      rw [show exp 1 * exp 1 * exp 1 * exp 1 = (exp 1 * exp 1) * (exp 1 * exp 1) by ring]
-      nlinarith
-    calc (32 : ℝ) * w ≤ (w + 1) * 32 := by linarith
-      _ ≤ _ := mul_le_mul (add_one_le_exp _) h4 (by norm_num) (exp_pos _).le
-  set ε := 1 - 8 * ((2 * w : ℕ) : ℝ) * exp (-((800 * (w + 4) : ℕ) : ℝ) / 800)
-  have hε : 1 / 2 ≤ ε ∧ ε ≤ 1 := by
-    have hx : -((800 * (w + 4) : ℕ) : ℝ) / 800 = -((w : ℝ) + 4) := by
-      push_cast
-      ring
-    have hpos := exp_pos (-((w : ℝ) + 4))
-    have hmul : exp (-((w : ℝ) + 4)) * exp ((w : ℝ) + 4) = 1 := by
-      rw [← exp_add, neg_add_cancel, exp_zero]
-    simp only [ε, hx]
-    push_cast
-    constructor <;> nlinarith
-  set q := (Nat.totient r / r : ℝ) * ε
-  have hq : 1 / (2 * (w : ℝ)) ≤ q := by
-    calc 1 / (2 * (w : ℝ)) = 1 / w * (1 / 2) := by field_simp
-      _ ≤ q := mul_le_mul hφ hε.1 (by norm_num) (by positivity)
-  have hq1 : q ≤ 1 := by
-    have : 0 ≤ (Nat.totient r / r : ℝ) := by positivity
     nlinarith
-  have h := pow_le_one_third (p := 1 - q) (δ := 1 / (2 * (w : ℝ))) (k := 4 * w)
-    (by linarith) (by linarith) (by
-      push_cast
-      rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-      linarith)
-  linarith
+  rw [show -((800 * (w + 4) : ℕ) : ℝ) / 800 = -((w : ℝ) + 4) by push_cast; ring,
+    show 8 * ((2 * w : ℕ) : ℝ) = 16 * w by push_cast; ring]
+  exact two_thirds_le_one_sub_pow (b := 1) hw one_pos (by simpa using hφ) hφ1 (by norm_num) he4
+    (by omega)
 
 /-! ### The uniform family -/
 
