@@ -752,11 +752,15 @@ def _strip_proposition_shell_with_bindings(
     bindings: dict[str, frozenset[str]],
     unsafe_denom_vars: frozenset[str] = frozenset(),
     bound_vars: frozenset[str] = frozenset(),
+    *,
+    reject_contradictory: bool = False,
 ) -> tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]:
     """Strip outer parens, leading `∀`/`∃` quantifiers (tracking existentially bound and unsafe
     denominator variables plus all bound variables), `let`/`have` bindings (recording bound RHS
     identifiers in `bindings`), and `H →` / `H ->` implication hypotheses (preserving `P → False` /
-    `P -> False`)."""
+    `P -> False`). When `reject_contradictory=True`, shells introducing a syntactically
+    contradictory universal binder or implication premise (e.g., `False`, `¬ True`, `0 < 0`)
+    collapse to `""` so vacuous conjuncts are never counted as negative witnesses."""
     s = prop.lstrip("\r\n").rstrip()
     local_bindings = dict(bindings)
     local_unsafe_denom = set(unsafe_denom_vars)
@@ -788,7 +792,14 @@ def _strip_proposition_shell_with_bindings(
         if m_q:
             comma = _find_top_level_char(stripped, ",")
             if comma >= 0:
-                q_vars = _extract_binder_var_names(stripped[m_q.end():comma])
+                binder_span = stripped[m_q.end():comma]
+                if (
+                    reject_contradictory
+                    and m_q.group(0) in ("∀", "forall")
+                    and _has_contradictory_binder(binder_span)
+                ):
+                    return "", local_bindings, frozenset(local_unsafe_denom), frozenset(local_bound)
+                q_vars = _extract_binder_var_names(binder_span)
                 local_bound.update(q_vars)
                 if m_q.group(0) in ("∃", "exists"):
                     local_unsafe_denom.update(q_vars)
@@ -798,6 +809,10 @@ def _strip_proposition_shell_with_bindings(
                 continue
         imp_tail = _strip_leading_implication(stripped)
         if imp_tail is not None:
+            if reject_contradictory:
+                arrow = _find_top_level_arrow(stripped, stop_at_binder=True)
+                if arrow is not None and _is_contradictory_premise(stripped[:arrow[0]].strip()):
+                    return "", local_bindings, frozenset(local_unsafe_denom), frozenset(local_bound)
             s = imp_tail
             continue
         s = stripped
@@ -811,6 +826,8 @@ def _split_top_level_and_with_bindings(
     base_bindings: dict[str, frozenset[str]] | None = None,
     base_unsafe_denom: frozenset[str] = frozenset(),
     base_bound: frozenset[str] = frozenset(),
+    *,
+    reject_contradictory: bool = False,
 ) -> list[tuple[str, dict[str, frozenset[str]], frozenset[str], frozenset[str]]]:
     """Recursively strip proposition shells and split on top-level `∧` while respecting Lean 4
     connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`) and prefix binder scopes
@@ -822,7 +839,7 @@ def _split_top_level_and_with_bindings(
     while work:
         raw, binds, unsafe_v, bound_v = work.pop()
         cur, cur_binds, cur_unsafe, cur_bound = _strip_proposition_shell_with_bindings(
-            raw, binds, unsafe_v, bound_v
+            raw, binds, unsafe_v, bound_v, reject_contradictory=reject_contradictory
         )
         if not cur:
             continue
@@ -1178,115 +1195,174 @@ def _expand_let_idents(
     return frozenset(expanded)
 
 
-_TOY_DEGENERATE_WITNESS_RE = re.compile(
-    r"(?<![\w'.!?])(?:Fin\s+[01]|Empty|PEmpty|Unit\.unit|PUnit\.unit)(?![\w'!?])"
-    r"|fun\s+_(?:\s+_)?\s*=>\s*(?:0|\(\)|Unit\.unit|PUnit\.unit)(?![\w'!?])"
+_UNINHABITED_DOMAIN_RE = re.compile(
+    r"(?<![\w'.!?])(?:Fin\s+0|Empty|PEmpty)(?![\w'!?])"
 )
-_HYP_BINDER_NAME_RE = re.compile(r"^(?:h|h[A-Z0-9_'].*)$")
-_SAFE_WITNESS_HYP_RE = re.compile(
-    r"^\s*(?:"
-    r"True"
-    r"|0\s*<\s*[^\n]+"
-    r"|[^\n]+\s*>\s*0"
-    r"|1\s*≤\s*[^\n]+"
-    r"|2\s*≤\s*[^\n]+"
-    r"|[^\n]+\s*≠\s*0"
-    r"|0\s*≠\s*[^\n]+"
-    r"|NeZero\s+[^\n]+"
-    r"|Nat\.Prime\s+[^\n]+"
-    r"|Even\s+[^\n]+"
-    r"|Odd\s+[^\n]+"
-    r"|Nonempty\s+[^\n]+"
-    r"|[A-Za-z0-9_'.]+\s*(?:<|≤|>|≥|≠)\s*[A-Za-z0-9_'.+\-*/^ ]+"
-    r")\s*$"
+_TRUE_ONLY_RE = re.compile(r"^\s*True\s*$")
+_NOT_TRUE_RE = re.compile(r"^(?:¬|Not(?![\w'!?]))\s*\(?\s*True\s*\)?$")
+_INT_REL_CONTRA_RE = re.compile(r"^(\d+)\s*(=|≠|!=|<=|≤|>=|≥|<|>)\s*(\d+)$")
+_BOOL_CONTRA_RE = re.compile(
+    r"^(?:True\s*=\s*False|False\s*=\s*True|true\s*=\s*false|false\s*=\s*true"
+    r"|True\s*(?:≠|!=)\s*True|False\s*(?:≠|!=)\s*False"
+    r"|true\s*(?:≠|!=)\s*true|false\s*(?:≠|!=)\s*false)$"
 )
 
 
-def _iter_explicit_paren_binders(binders_part: str) -> list[tuple[list[str], str]]:
-    """Yield `(var_names, type_text)` for explicit `(...)` binders without `:=` defaults."""
-    out: list[tuple[list[str], str]] = []
+def _has_top_level_assign(text: str) -> bool:
     depth = 0
-    start = -1
-    for i, ch in enumerate(binders_part):
-        if ch in "([{⟨⦃":
-            if depth == 0 and ch == "(":
-                start = i
+    for j in range(len(text) - 1):
+        c = text[j]
+        if c in "([{⟨⦃":
             depth += 1
-        elif ch in ")]}⟩⦄":
+        elif c in ")]}⟩⦄":
             depth = max(0, depth - 1)
-            if depth == 0 and ch == ")" and start >= 0:
-                inner = binders_part[start + 1:i].strip()
-                # Skip default value binders `(x := rhs)` / `(x : T := rhs)`.
-                sub_depth = 0
-                has_assign = False
-                for j in range(len(inner) - 1):
-                    c = inner[j]
-                    if c in "([{⟨⦃":
-                        sub_depth += 1
-                    elif c in ")]}⟩⦄":
-                        sub_depth = max(0, sub_depth - 1)
-                    elif sub_depth == 0 and c == ":" and inner[j + 1] == "=":
-                        has_assign = True
-                        break
-                if not has_assign:
-                    colon = _find_top_level_type_colon(inner)
-                    if colon >= 0:
-                        lhs = inner[:colon].strip()
-                        rhs = inner[colon + 1:].strip()
-                        names = [
-                            tok for tok in _IDENT_TOKEN_RE.findall(lhs)
-                            if tok != "_" and "." not in tok
-                        ]
-                        out.append((names, rhs))
-                start = -1
-    return out
-
-
-def _is_unsafe_prop_premise(premise: str) -> bool:
-    """Whether `premise` looks like an unproved/contradictory Prop hypothesis rather than a
-    concrete numeric/typeclass bound."""
-    s = _unwrap_outer_parens(premise)
-    if not s:
-        return False
-    if _FALSE_ONLY_RE.match(s):
-        return True
-    if _SAFE_WITNESS_HYP_RE.match(s):
-        return False
-    return True
-
-
-def _has_unclosed_prop_hypothesis(binders_part: str, prop: str) -> bool:
-    """Reject negative witnesses that rely on unproved or contradictory `Prop` hypotheses
-    (e.g., `(h : False)`, `(h : UnprovedAssump)`, or leading `False → ...`), while preserving
-    legitimate refutations `theorem not_sec (h : Secure) : False` and numeric bounds."""
-    prop_is_false = _FALSE_ONLY_RE.match(_unwrap_outer_parens(prop)) is not None
-    if not prop_is_false:
-        for names, btype in _iter_explicit_paren_binders(binders_part):
-            if _FALSE_ONLY_RE.match(_unwrap_outer_parens(btype)):
-                return True
-            if names and all(_HYP_BINDER_NAME_RE.match(n) for n in names):
-                if _is_unsafe_prop_premise(btype):
-                    return True
-    # Also inspect leading top-level `H → C` implications stripped before the conclusion.
-    cur = prop.strip()
-    for _ in range(16):
-        cur = _unwrap_outer_parens(cur)
-        imp = _strip_leading_implication(cur)
-        if imp is None:
-            break
-        arrow = _find_top_level_arrow(cur, stop_at_binder=True)
-        if arrow is None:
-            break
-        lhs = cur[:arrow[0]].strip()
-        if _is_unsafe_prop_premise(lhs):
+        elif depth == 0 and c == ":" and text[j + 1] == "=":
             return True
-        cur = imp
     return False
 
 
-def _uses_toy_degenerate_domain(signature: str) -> bool:
-    """Reject negative witnesses instantiating degenerate empty/unit/single-point domains."""
-    return _TOY_DEGENERATE_WITNESS_RE.search(signature) is not None
+def _iter_binder_types(binders_text: str) -> list[str]:
+    """Yield type expressions from all binder kinds (`(...)`, `{...}`, `[...]`, `⦃...⦄`,
+    and ungrouped `x : T` binders), skipping `:=` default-value binders."""
+    out: list[str] = []
+    depth = 0
+    start = -1
+    open_ch = ""
+    bare_buf: list[str] = []
+    close_for = {"(": ")", "{": "}", "[": "]", "⦃": "⦄"}
+    for i, ch in enumerate(binders_text):
+        if ch in "([{⟨⦃":
+            if depth == 0 and ch in close_for:
+                start = i
+                open_ch = ch
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+            if depth == 0 and start >= 0 and ch == close_for.get(open_ch, ""):
+                inner = binders_text[start + 1:i].strip()
+                if inner and not _has_top_level_assign(inner):
+                    colon = _find_top_level_type_colon(inner)
+                    if colon >= 0:
+                        rhs = inner[colon + 1:].strip()
+                        if rhs:
+                            out.append(rhs)
+                    elif open_ch == "[":
+                        out.append(inner)
+                start = -1
+                open_ch = ""
+        elif depth == 0:
+            bare_buf.append(ch)
+    bare = "".join(bare_buf).strip()
+    if bare and not _has_top_level_assign(bare):
+        colon = _find_top_level_type_colon(bare)
+        if colon >= 0:
+            rhs = bare[colon + 1:].strip()
+            if rhs:
+                out.append(rhs)
+    return out
+
+
+def _split_top_level_conjuncts(text: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for i, ch in enumerate(text):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == "∧":
+            parts.append(text[start:i].strip())
+            start = i + 1
+    if not parts:
+        return [text]
+    parts.append(text[start:].strip())
+    return [p for p in parts if p]
+
+
+def _unwrap_matching_delimiters(raw: str) -> tuple[str, str] | None:
+    """If `raw` is wrapped in a single matching `(...)`, `{...}`, `[...]`, or `⦃...⦄` pair
+    spanning the entire string, return `(open_ch, inner)`."""
+    close_for = {"(": ")", "{": "}", "[": "]", "⦃": "⦄"}
+    if len(raw) < 2 or raw[0] not in close_for or raw[-1] != close_for[raw[0]]:
+        return None
+    depth = 0
+    for i, ch in enumerate(raw):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth -= 1
+            if depth == 0:
+                if i == len(raw) - 1:
+                    return raw[0], raw[1:-1].strip()
+                return None
+    return None
+
+
+def _is_contradictory_premise(premise: str, _depth: int = 0) -> bool:
+    """Whether `premise` is a concrete syntactic contradiction (`False`, `¬ True`, `True → False`,
+    contradictory numeric/boolean literals such as `0 < 0` or `0 = 1`, uninhabited `Empty`/`Fin 0`,
+    or a conjunction containing one), without guessing `Prop` vs. data from binder names."""
+    if _depth >= 8:
+        return False
+    raw = premise.strip()
+    if not raw:
+        return False
+    wrapped = _unwrap_matching_delimiters(raw)
+    if wrapped is not None:
+        open_ch, inner = wrapped
+        if not inner:
+            return False
+        if open_ch in ("{", "[", "⦃"):
+            if _has_top_level_assign(inner):
+                return False
+            colon = _find_top_level_type_colon(inner)
+            if colon >= 0:
+                return _is_contradictory_premise(inner[colon + 1:], _depth + 1)
+            if open_ch == "[":
+                return _is_contradictory_premise(inner, _depth + 1)
+            return False
+        return _is_contradictory_premise(inner, _depth + 1)
+    s = raw
+    if not _has_top_level_assign(s):
+        colon = _find_top_level_type_colon(s)
+        if colon >= 0:
+            rhs = s[colon + 1:].strip()
+            if rhs and _is_contradictory_premise(rhs, _depth + 1):
+                return True
+    conjuncts = _split_top_level_conjuncts(s)
+    if len(conjuncts) > 1:
+        return any(_is_contradictory_premise(c, _depth + 1) for c in conjuncts)
+    if _FALSE_ONLY_RE.match(s) or _NOT_TRUE_RE.match(s) or _BOOL_CONTRA_RE.match(s):
+        return True
+    if _UNINHABITED_DOMAIN_RE.fullmatch(s):
+        return True
+    arrow = _find_top_level_arrow(s, stop_at_binder=True)
+    if arrow is not None:
+        lhs = _unwrap_outer_parens(s[:arrow[0]])
+        rhs = _unwrap_outer_parens(s[arrow[1]:])
+        if _TRUE_ONLY_RE.match(lhs) and _FALSE_ONLY_RE.match(rhs):
+            return True
+    m_int = _INT_REL_CONTRA_RE.match(s)
+    if m_int:
+        a, op, b = int(m_int.group(1)), m_int.group(2), int(m_int.group(3))
+        if op == "<":
+            return a >= b
+        if op == ">":
+            return a <= b
+        if op in ("≤", "<="):
+            return a > b
+        if op in ("≥", ">="):
+            return a < b
+        if op == "=":
+            return a != b
+        if op in ("≠", "!="):
+            return a == b
+    return False
+
+
+def _has_contradictory_binder(binders_text: str) -> bool:
+    return any(_is_contradictory_premise(bt) for bt in _iter_binder_types(binders_text))
 
 
 def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], frozenset[str]]:
@@ -1295,7 +1371,7 @@ def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], froz
     binders_part, prop = _split_signature_header_and_prop(signature)
     if not prop:
         return False, False, frozenset(), frozenset()
-    if _has_unclosed_prop_hypothesis(binders_part, prop) or _uses_toy_degenerate_domain(signature):
+    if _has_contradictory_binder(binders_part):
         return False, False, frozenset(), frozenset()
     base_bindings, base_unsafe_denom = _extract_default_binder_bindings(binders_part)
     base_bound = frozenset(_extract_binder_var_names(binders_part))
@@ -1304,7 +1380,7 @@ def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], froz
     witness_idents: set[str] = set()
     witness_bound: set[str] = set(base_bound)
     for c, c_binds, c_unsafe, c_bound in _split_top_level_and_with_bindings(
-        prop, base_bindings, base_unsafe_denom, base_bound
+        prop, base_bindings, base_unsafe_denom, base_bound, reject_contradictory=True
     ):
         is_neg = _conjunct_is_top_level_negation(
             c, bindings=c_binds, unsafe_denom_vars=c_unsafe

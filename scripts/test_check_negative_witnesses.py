@@ -604,13 +604,25 @@ class NegativeWitnessesTests(unittest.TestCase):
     def test_rejects_unclosed_prop_hypotheses_and_toy_degenerate_domains(self) -> None:
         bad_witnesses = [
             "theorem w_false_binder (h : False) : Game.succProbability (toyForgingGame 0) = 1 := False.elim h",
+            "theorem w_anon_false_binder (_ : False) : Game.succProbability (toyForgingGame 0) = 1 := by trivial",
+            "theorem w_implicit_false {h : False} : Game.succProbability (toyForgingGame 0) = 1 := False.elim h",
+            "theorem w_inst_false [False] : Game.succProbability (toyForgingGame 0) = 1 := by trivial",
+            "theorem w_conj_false (h : 0 < n ∧ False) : Game.succProbability (toyForgingGame 0) = 1 := False.elim h.2",
+            "theorem w_zero_lt_zero (h : 0 < 0) : Game.succProbability (toyForgingGame 0) = 1 := by omega",
+            "theorem w_not_true (h : ¬ True) : Game.succProbability (toyForgingGame 0) = 1 := False.elim (h trivial)",
             "theorem w_false_imp : False → Game.succProbability (toyForgingGame 0) = 1 := False.elim",
-            "theorem w_unproved_hyp (hAssump : UnprovedPred) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
-            "theorem w_unproved_imp : UnprovedPred → Game.succProbability (toyForgingGame 0) = 1 := fun _ => rfl",
-            "theorem w_toy_unit : Game.succProbability (toyForgingGame Unit.unit) = 1 := rfl",
+            "theorem w_dep_false_imp : (_ : False) → Game.succProbability (toyForgingGame 0) = 1 := False.elim",
+            "theorem w_conj_false_imp : (0 < n ∧ False) → Game.succProbability (toyForgingGame 0) = 1 := fun h => False.elim h.2",
+            "theorem w_forall_false : ∀ (_ : False), Game.succProbability (toyForgingGame 0) = 1 := False.elim",
+            "theorem w_forall_bare_false : ∀ _ : False, Game.succProbability (toyForgingGame 0) = 1 := False.elim",
+            "theorem w_forall_imp_false : ∀ n : Nat, False → Game.succProbability (toyForgingGame n) = 1 := fun _ => False.elim",
+            "theorem w_let_imp_false : let n := 0; False → Game.succProbability (toyForgingGame n) = 1 := False.elim",
+            "theorem w_and_imp_false : True ∧ (False → Game.succProbability (toyForgingGame 0) = 1) := ⟨trivial, False.elim⟩",
             "theorem w_toy_fin0 (x : Fin 0) : Game.succProbability (toyForgingGame x) = 1 := Fin.elim0 x",
-            "theorem w_toy_fin1 (x : Fin 1) : Game.succProbability (toyForgingGame x) = 1 := rfl",
-            "theorem w_toy_const_family : Game.succProbability (toyForgingGame (fun _ => 0)) = 1 := rfl",
+            "theorem w_toy_fin0_imp : Fin 0 → Game.succProbability (toyForgingGame 0) = 1 := Fin.elim0",
+            "theorem w_toy_empty (x : Empty) : Game.succProbability (toyForgingGame x) = 1 := Empty.elim x",
+            "theorem w_toy_empty_imp : Empty → Game.succProbability (toyForgingGame 0) = 1 := Empty.elim",
+            "theorem w_toy_pempty (x : PEmpty) : Game.succProbability (toyForgingGame x) = 1 := PEmpty.elim x",
         ]
         for thm in bad_witnesses:
             with self.subTest(thm=thm):
@@ -622,13 +634,25 @@ class NegativeWitnessesTests(unittest.TestCase):
                     + "end Cslib.Crypto.Demo\n",
                 )
                 code, _, err = self.run_main("--base", self.base_sha)
-                self.assertEqual(code, 1, f"unclosed/toy witness falsely accepted: {thm}")
+                self.assertEqual(code, 1, f"contradictory/uninhabited witness falsely accepted: {thm}")
                 self.assertIn("toyForgingGame", err)
 
-        # Legitimate numeric bounds and `P → False` refutations still pass.
+        # Legitimate data binders named `h`, algebraic hypotheses, arrows, zero-bound functions,
+        # `Fin 1` / `Unit.unit` auxiliaries, and `P → False` refutations still pass.
         good_witnesses = [
             "theorem w_pos_hyp (n : Nat) (hn : 0 < n) : Game.succProbability (toyForgingGame n) = 1 := rfl",
             "theorem w_prime_hyp (p : Nat) (hp : Nat.Prime p) : Game.succProbability (toyForgingGame p) = 1 := rfl",
+            "theorem w_data_binder_h (h : ∀ κ : Nat, Nat) : Game.succProbability (toyForgingGame (h 0)) = 1 := rfl",
+            "theorem w_alg_hyp (hA : ¬ ∃ t : Nat, t + 1 = 0) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_card_hyp (h : n + 1 ≤ m) : Game.succProbability (toyForgingGame n) = 1 := rfl",
+            "theorem w_dep_arrow : (n : Nat) → Game.succProbability (toyForgingGame n) = 1 := fun _ => rfl",
+            "theorem w_val_arrow : Nat → Game.succProbability (toyForgingGame 0) = 1 := fun _ => rfl",
+            "theorem w_zero_bound : ¬ Game.IndistinguishableWithin (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) Within (fun _ _ => 0) := id",
+            "theorem w_fin1_stage (i : Fin 1) : Game.succProbability (toyForgingGame i.val) = 1 := rfl",
+            "theorem w_unit_aux : Game.succProbability (toyForgingGame (let _ := Unit.unit; 0)) = 1 := rfl",
+            "theorem w_ex_falso_fn (f : (h : False) → True) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_zero_dim_vec (v : Fin 0 → Nat) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_empty_finset (s : Finset Empty) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
             "theorem w_refutation : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) → False := id",
         ]
         for thm in good_witnesses:

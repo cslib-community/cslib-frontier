@@ -1204,6 +1204,45 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("0 verified", out)
 
+    def test_base_per_entry_prefilter_skips_untouched_rows_when_unrelated_lean_changes(self) -> None:
+        from unittest.mock import patch
+
+        self.write(
+            "results/standards-prefilter.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| UntouchedBroken | `Cslib.Crypto.NoSuch.fn` | `NoSuchThm` "
+            "| [Missing.lean](../CslibFrontierTests/Crypto/Missing.lean) `vec` |\n"
+            "| DemoRow | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.DemoHash.hash_collision_bound` "
+            "| [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "add prefilter standards file")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+
+        # Touching an unrelated library Lean file enters the per-entry pre-filter and must
+        # skip `UntouchedBroken` before calling `audit_entry`.
+        self.write(
+            "CslibFrontier/Algorithms/UnrelatedHelper.lean",
+            "module\npublic def helper : Nat := 1\n",
+        )
+        with patch.object(csdv, "audit_entry", wraps=csdv.audit_entry) as spy:
+            code, out, err = self.run_main("--base", base_sha)
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("0 verified", out)
+            self.assertEqual(spy.call_count, 0)
+
+        # Touching the spec file referenced by `DemoRow` audits ONLY `DemoRow`, still skipping
+        # `UntouchedBroken` before `audit_entry`.
+        spec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoHash.lean"
+        spec_path.write_text(spec_path.read_text(encoding="utf-8") + "\n-- touched\n", encoding="utf-8")
+        with patch.object(csdv, "audit_entry", wraps=csdv.audit_entry) as spy:
+            code, out, err = self.run_main("--base", base_sha)
+            self.assertEqual((code, err), (0, ""))
+            audited_items = [call.args[1].item for call in spy.call_args_list]
+            self.assertIn("DemoRow", audited_items)
+            self.assertNotIn("UntouchedBroken", audited_items)
+
 
 if __name__ == "__main__":
     unittest.main()

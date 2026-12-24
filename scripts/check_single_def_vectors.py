@@ -1729,45 +1729,6 @@ def audit_repository(
                     if not lean_touched_pre:
                         continue
             result = audit_entry(index, entry)
-            if touched is not None:
-                lean_related: set[str] = set()
-                if entry.spec_file:
-                    lean_related.add(entry.spec_file)
-                if result.resolved_spec_file:
-                    lean_related.add(result.resolved_spec_file)
-                lean_related.update(m for m, _ in entry.module_decls)
-                lean_related.update(entry.security_files)
-                lean_related.update(result.resolved_security_files)
-                all_test_files: set[str] = set(entry.test_files)
-                if entry.test_file:
-                    all_test_files.add(entry.test_file)
-                lean_related.update(all_test_files)
-                for tf in all_test_files:
-                    for mod in index.direct_imports(tf):
-                        if mod.startswith(("CslibFrontier.", "CslibFrontierTests.")):
-                            lean_related.add(_module_to_path(mod))
-                    for mod in index.reachable_modules(tf):
-                        if (
-                            mod.startswith(("CslibFrontier.", "CslibFrontierTests."))
-                            and mod not in _GENERIC_CRYPTO_DEPS
-                            and not mod.startswith(_GENERIC_CRYPTO_PREFIXES)
-                        ):
-                            lean_related.add(_module_to_path(mod))
-                lean_touched = bool(lean_related.intersection(touched))
-                if not lean_touched and touched_lib_lean:
-                    implicit_names: list[str] = []
-                    if entry.spec_constant and not entry.spec_file:
-                        implicit_names.append(entry.spec_constant)
-                    if entry.security_theorems and not entry.security_files:
-                        implicit_names.extend(entry.security_theorems)
-                    if implicit_names:
-                        name_tuple = tuple(implicit_names)
-                        lean_touched = any(
-                            _touched_file_declares(rel, name_tuple) for rel in touched_lib_lean
-                        )
-                row_touched = entry.standards_file in touched and _entry_sig(entry) not in base_sigs
-                if not (lean_touched or row_touched):
-                    continue
             if result.status == "failed" and entry.key in base_map:
                 result = EntryAudit(
                     entry=result.entry,

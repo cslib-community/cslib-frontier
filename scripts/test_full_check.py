@@ -1135,6 +1135,7 @@ class PrePushAdvisoryTests(unittest.TestCase):
             "scripts/frontier_lint.py dead-code --pure-imports",
             "scripts/check_pr_names.py --file",
             "scripts/check_quality_pass.py --file",
+            "scripts/check_negative_witnesses.py",
         ):
             self.assertTrue(any(expected in cmd for cmd in commands), expected)
 
