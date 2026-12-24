@@ -956,10 +956,10 @@ private theorem finishInput_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         simp [mkRealParty, pivot_notMem hH])
       (fun hi0 => by simp [mkRealParty, hi, hi0])
   · dsimp only [mkRealSnap, mkRealMH]
-    rw [liftMH_commit_slot _ _ _ _ _ _ _ _ _ _ .share shS shR
-        (fun h0 => by
+    rw [liftMH_commit _ _ _ _ _ _ _ _ _ _ shS shR
+        (fun h0 _ _ => by
           simpa only [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial] using hsh0 h0)
-        hshNe,
+        (fun hne _ _ => hshNe hne),
       hS.liftMH_base hI]
     rfl
   · refine (hS.mkRealHM_applyPairPeers hI hhmEq fun e rl hri => hgLift e rl hri ?_).symm
@@ -1414,10 +1414,10 @@ private theorem finishAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
       (fun hi0 => funext fun ⟨u, k⟩ => by
         by_cases hu : u = w <;> simp [hu, pR, mkRealParty, hi, hi0, hcrNe hi0])
   · dsimp only [mkRealSnap, mkRealMH]
-    rw [liftMH_setOpened, liftMH_commit_slot _ _ _ _ _ _ _ _ _ _ .share shS shR
-        (fun h0 => by
+    rw [liftMH_setOpened, liftMH_commit _ _ _ _ _ _ _ _ _ _ shS shR
+        (fun h0 _ _ => by
           simpa only [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial] using hsh0 h0)
-        hshNe,
+        (fun hne _ _ => hshNe hne),
       liftMH_commitCrossAll _ _ _ _ _ _ _ w i crS crR s.mh
         (fun h0 j _ _ _ => by
           simpa only [realMHBit0, decodeMultiSlot_encode (sl := .cross j) trivial] using hcr0 h0 j)

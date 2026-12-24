@@ -1234,10 +1234,10 @@ private theorem startAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         hloc, hS.cross0_fun_eq hI (by simp [simStartWireBody, updParty_self])]
       simp [mkRealParty, pivot_notMem hH, p', p, pR, locR])
     (fun hi0 => by simp [mkRealParty, hi, hi0, p', p, locS]))
-    ((liftMH_commit_slot κ c C (pivot C hH) s' sF ω s.mh i w .locAnd locS locR
-        (fun h0 => by
+    ((liftMH_commit κ c C (pivot C hH) s' sF ω s.mh i (mpGMWMultiSlot n κ w .locAnd) locS locR
+        (fun h0 _ _ => by
           simpa [s', realMHBit0, decodeMultiSlot_encode (sl := .locAnd) trivial] using hloc0 h0)
-        (fun hi0 => by simp [locS, locR, pR, p, mkRealParty, hi, hi0])).trans
+        (fun hi0 _ _ => by simp [locS, locR, pR, p, mkRealParty, hi, hi0])).trans
       (congrArg (fun m => mhCommit m i (mpGMWMultiSlot n κ w .locAnd) locR)
         (hS.liftMH_base hI))).symm ?_
   dsimp only
@@ -1417,9 +1417,9 @@ private theorem startLin_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         startLin_realCross0 hI ω hg hns hS (by simp [s', updParty_self, p', p, shS])]
       simp [mkRealParty, pivot_notMem hH, p', p, pR, shR])
     (fun hi0 => by simp [mkRealParty, hi, hi0, p', p, shS])) ?_ ?_
-  · have hlift1 := (liftMH_commit_slot κ c C (pivot C hH) s' sF ω s.mh i w .share shS shR
-        (fun h0 => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial, hsh0 h0])
-        (fun hi0 => by simp [shS, shR, pR, p, mkRealParty, hi, hi0])).trans
+  · have hlift1 := (liftMH_commit κ c C (pivot C hH) s' sF ω s.mh i _ shS shR
+        (fun h0 _ _ => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial, hsh0 h0])
+        (fun hi0 _ _ => by simp [shS, shR, pR, p, mkRealParty, hi, hi0])).trans
       (congrArg (fun m => mhCommit m i (mpGMWMultiSlot n κ w .share) shR) (hS.liftMH_base hI))
     symm
     dsimp only [mkRealMH]

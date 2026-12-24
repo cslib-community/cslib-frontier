@@ -21,7 +21,7 @@ and `PivotStable.liftEdge_base`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH_commit`, `liftMH_commit_slot`, `liftMH_setOpened`,
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH_commit`, `liftMH_setOpened`,
   `liftMH_commitCrossAll`, `PivotStable.liftMH_base`: commutation and base-anchoring laws for
   `liftMH`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftEdge_commit`, `liftEdge_commit_slot`,
@@ -80,17 +80,6 @@ theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     · rw [hne hi0 hlt hbn]
       by_cases hk0 : k = h₀ <;> by_cases hki : k = i <;> simp_all [liftMH]
   · rw [ite_eq_right hg, ite_eq_right hg]
-
-/-- `liftMH` commutes with `mhCommit` at `mpGMWMultiSlot n κ w sl`. -/
-theorem liftMH_commit_slot (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
-    (mh : MultiHComState n) (i : Fin n) (w : ℕ) (sl : AuthGMWMultiSlot n) (bSim bReal : Bool)
-    (h0 : i = h₀ → realMHBit0 κ c C h₀ s' sF' ω' (mpGMWMultiSlot n κ w sl) = bReal)
-    (hne : i ≠ h₀ → bSim = bReal) :
-    liftMH κ c C h₀ s' sF' ω' (mhCommit mh i (mpGMWMultiSlot n κ w sl) bSim) =
-      mhCommit (liftMH κ c C h₀ s' sF' ω' mh) i (mpGMWMultiSlot n κ w sl) bReal :=
-  liftMH_commit κ c C h₀ s' sF' ω' mh i (mpGMWMultiSlot n κ w sl) bSim bReal
-    (fun hi0 _ _ => h0 hi0) (fun hi0 _ _ => hne hi0)
 
 /-- `liftMH` commutes with `mhSetOpened`. -/
 theorem liftMH_setOpened (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -460,9 +449,6 @@ private example :
           (fun rl h => hmStep rl (.reqMul (mpGMWMulId 0 0 .input) (mpGMWSpecIn 0 0)) h) s.hm }
     liftMH 0 1 C 0 s sF ω (mhCommit s.mh 0 0 true) =
       mhCommit (liftMH 0 1 C 0 s sF ω s.mh) 0 0 (realMHBit0 0 1 C 0 s sF ω 0) ∧
-    liftMH 0 1 C 0 s sF ω (mhCommit s.mh 0 (mpGMWMultiSlot 2 0 0 .share) true) =
-      mhCommit (liftMH 0 1 C 0 s sF ω s.mh) 0 (mpGMWMultiSlot 2 0 0 .share)
-        (realShare0 0 1 C 0 s sF ω 0) ∧
     liftMH 0 1 C 0 s sF ω (mhSetOpened s.mh 0 [0] false) =
       mhSetOpened (liftMH 0 1 C 0 s sF ω s.mh) 0 [0] false ∧
     liftMH 0 1 C 0 s sF ω (mhCommitCrossAll 0 0 0 (fun _ => true) s.mh) =
@@ -501,9 +487,6 @@ private example :
     PivotStable.of_same_pivot hI hsubReq rfl rfl rfl rfl
       (fun _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω
   refine ⟨liftMH_commit 0 1 C 0 s sF ω s.mh 0 0 true _ (fun _ _ _ => rfl) fun h => absurd rfl h,
-    liftMH_commit_slot 0 1 C 0 s sF ω s.mh 0 0 .share true _
-      (fun _ => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial])
-      (fun h => absurd rfl h),
     liftMH_setOpened 0 1 C 0 s sF ω s.mh 0 [0] false,
     liftMH_commitCrossAll 0 1 C 0 s sF ω 0 0 (fun _ => true) _ s.mh
       (fun _ _ _ _ _ => rfl) fun h => absurd rfl h,
