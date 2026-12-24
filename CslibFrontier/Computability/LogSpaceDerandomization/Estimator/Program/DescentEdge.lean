@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentPre
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepTriple
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepTriple
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -17,31 +17,24 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 The step procedure (`PositionDescent.stepBody`) and the predecessor procedure
 (`PositionDescent.preBody`) of the descent of a position give the hypotheses of the edge
-procedure of a predecessor tour (`Turing.CounterProgram.WithCalls.Tour.StepHyp`) for the
-specification `PositionDescent.descSpec`. So the edge procedure built from them
+procedure of a predecessor tour (`Turing.CounterProgram.WithCalls.Tour.StepHyp`) for a
+specification of the two procedures. Their ends transfer to
+`Turing.CounterProgram.WithCalls.Tour.EdgeOK` by `PositionDescent.StepPost.edgeOK` and
+`PositionDescent.PrePost.edgeOK`. So the edge procedure built from them
 (`Turing.CounterProgram.WithCalls.Tour.edgeBody`) meets
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the descent tour, within the budget of the two
 procedures plus a constant. With the budgets of the rows (`PositionDescent.Budgeted`), the budget
 of the two procedures is a multiple `A` of the budget of the root row plus a constant
-(`PositionDescent.step_need_le`, `PositionDescent.pre_need_le`), so the capped move of the tour,
-entered from a group with slack `d` at a root budget of at most `M - d`, fits the need `α·M − β·d`
-of a position procedure once `α ≥ A` and `(α - β)·d` pays the constant (`need_fits`).
-
-## Main definitions
-
-* `PositionDescent.descSpec`: the specification of the step and predecessor procedures.
+(`PositionDescent.step_need_le`, `PositionDescent.pre_need_le`).
 
 ## Main results
 
-* `PositionDescent.descent_stepHyp`: the step and predecessor procedures meet `StepHyp`.
 * `PositionDescent.descent_edgeHyp`: the edge procedure of the descent tour meets `EdgeHyp`.
 * `PositionDescent.descent_need`: the budget of the step and predecessor procedures by the budget
   of the root row.
-* `PositionDescent.need_fits`: a capped move entered below the budget less the slack fits the need
-  of a position procedure.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
@@ -57,11 +50,12 @@ variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ}
 variable (D root) in
 /-- The specification of the step procedure `a.step` and the predecessor procedure `a.pre` at the
 legal states in the global registers: they end as `PositionDescent.StepPost` and
-`PositionDescent.PrePost` say, within the budget `nS`. -/
-def descSpec (Lb : σ → Prop) (Rb' : List ℕ → σ → Prop) (a : EdgeIdx) (B nS : ℕ) : Spec where
+`PositionDescent.PrePost` say at the state in the global registers, within the budget `nS`. -/
+private def descSpec (Lb : σ → Prop) (Rb' : List ℕ → σ → Prop) (a : EdgeIdx) (B nS : ℕ) :
+    Spec where
   pre p g args := ∃ z, EdgeR Rb' a.node (D.pk root B) g z ∧ D.Legal root Lb z ∧
     (p = a.step ∧ args = [] ∨ p = a.pre ∧ ∃ i, args = [i] ∧ i < nc z.2)
-  post p g args g' v := ∀ z, EdgeR Rb' a.node (D.pk root B) g z →
+  post p g args g' v := ∃ z, EdgeR Rb' a.node (D.pk root B) g z ∧
     if p = a.step then D.StepPost root Rb' a.node B g z (g', [v])
     else D.PrePost root Rb' a.node B g z (args.getD 0 0) (g', [v])
   need _ _ _ := nS
@@ -96,8 +90,8 @@ private theorem step_ne_pre : a.step ≠ a.pre := by
 
 include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp in
 /-- **The step and predecessor procedures meet the hypotheses of the edge procedure** for the
-specification `PositionDescent.descSpec` within the budget `nS`. -/
-theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → ℕ} :
+specification `descSpec` within the budget `nS`. -/
+private theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → ℕ} :
     StepHyp (D.descSpec root Lb Rb' a.toEdgeIdx B nS) P w W G (D.tour root) (D.Legal root Lb)
       (EdgeR Rb' a.node (D.pk root B)) (EdgeRb Rb' a.node) start sink port' a.toEdgeIdx nS where
   step {g z} hR hz := by
@@ -106,8 +100,7 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     rw [hbs]
     refine (step_triple hv hrow hB hnth hdrop hcons hpair hRbw hfit hR hz
       ((by simp only [sz, szPre]; omega : _ ≤ 16 * (2 * D.szPre root B z.2 + 1)).trans (hW hz))
-      (hn hz)).conseq (fun _ h => h) fun y hy z' hR' => ?_
-    obtain rfl := EdgeR.unique hu (pk_injective hB) hR hR'
+      (hn hz)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
     simp only [↓reduceIte]
     simpa [StepPost] using hy
   pre {g z i} hR hz hi := by
@@ -115,18 +108,17 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     change P.Triple w W G nS (· = (g, [i])) (P.body a.pre) _
     rw [hbp]
     refine (pre_triple hv hrow hpr hB hnth hdrop hcons hunpair hRbw hfit hR hz hi (hW hz)
-      (hnP hz hi)).conseq (fun _ h => h) fun y hy z' hR' => ?_
-    obtain rfl := EdgeR.unique hu (pk_injective hB) hR hR'
+      (hnP hz hi)).conseq (fun _ h => h) fun y hy => ⟨z, hR, ?_⟩
     simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero]
     simpa [PrePost] using hy
-  step_post {g g' v} h z hR := by
-    have := h z hR
-    simp only [↓reduceIte, StepPost, List.getD_cons_zero] at this
-    exact this
-  pre_post {g g' i v} h z hR := by
-    have := h z hR
-    simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero, PrePost] at this
-    simpa using this
+  step_post {g g' v} h := by
+    obtain ⟨z, hR, h⟩ := h
+    simp only [↓reduceIte] at h
+    exact StepPost.edgeOK D root (Rb' := Rb') hB hu hR h
+  pre_post {g g' i v} h := by
+    obtain ⟨z, hR, h⟩ := h
+    simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero] at h
+    exact PrePost.edgeOK (Rb' := Rb') hB hu hR h
 
 include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs hbp in
 /-- **The edge procedure of the descent tour** meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp`
@@ -172,8 +164,10 @@ variable {budget : ρ → ℕ} {slack : ρ → ℕ → ℕ} {α : ℕ}
 /-- **The budget of the step and predecessor procedures**: if the row procedures need at most `A`
 times the budget of their row plus `cR`, less `β` times the slack of their group, then the budget
 `A` times the budget of the root row plus a constant covers the step and the predecessor
-procedures at every legal state. No record is charged: the frames of the calls hold only numbers
-paid by the slack of the group of the call. -/
+procedures at every legal state. The record stack stays in the global register, but some frames
+charge fields of one record: the bits of the record at a child-entry walk (`Node.preBits`), and
+the code, term and token of the record that `PositionDescent.PreRowHyp.back` passes. The bound
+covers these digits. -/
 theorem descent_need (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0 ≤ 1)
     (hs1 : ∀ c ℓ, slack c ℓ ≤ slack c (ℓ + 1)) (hs2 : ∀ c ℓ, slack c (ℓ + 1) ≤ 2 * slack c ℓ)
     {nRow : List Record → ℕ → ℕ} {β A cR : ℕ} (hnRow : ∀ {rs c ℓ}, D.row root rs = some c →
@@ -189,18 +183,6 @@ theorem descent_need (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0
     fun hz hi => (pre_need_le hBud hs0 hs1 hs2 hnRow hβ hz.2 hi).trans (by omega)⟩
 
 end Need
-
-/-- **A capped move fits the need of a position procedure.** A need `A` times the root budget `M'`
-plus a constant `c`, with the root budget at most `M - d`, is at most `α·M − β·d` if `α ≥ A` and
-`(α - β)·d` pays the constant. The capped move of a descent tour has the need
-`16(2s+1) + 1 + width [B+K+8, B+K+8] + 1 + nS` with `nS` from `PositionDescent.descent_need`;
-it is entered from a group with slack `d ≥ 1` at a root budget of at most `M - d`. -/
-theorem need_fits {A c α β M M' d : ℕ} (hM : M' + d ≤ M) (hA : A ≤ α) (hc : c + β * d ≤ α * d) :
-    A * M' + c ≤ α * M - β * d := by
-  have h1 : A * M' ≤ α * M' := Nat.mul_le_mul_right M' hA
-  have h2 : α * (M' + d) ≤ α * M := Nat.mul_le_mul_left α hM
-  rw [Nat.mul_add] at h2
-  omega
 
 end PositionDescent
 
