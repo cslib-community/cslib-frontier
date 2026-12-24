@@ -366,12 +366,29 @@ private theorem dlogParams_polyTime :
   simp only [dlogExpsG_eq, dlogExpsH_eq]
   polytime
 
+/-- The gates of a block are computed in polynomial time. -/
+private theorem dlogBlockCodes_polyTime {C : ℕ × List ℕ × List ℕ → List GateCode}
+    (hC : ComputableInPolyTime C (encProd encUnary (encProd (encList encNat) (encList encNat)))
+      (encList encGateCode)) :
+    ComputableInPolyTime (dlogBlockCodes C) encUnary (encList encPhaseGateCode) := by
+  have hm : ComputableInPolyTime dlogPrec encUnary encUnary := by polytime
+  have hK : ComputableInPolyTime dlogReps encUnary encUnary := by polytime
+  have hmask := computableInPolyTime_kitaevMask hm hK
+  have hcodes : dlogBlockCodes C = fun n => kitaevCodes (dlogT n + dlogT n)
+      (kitaevMask (dlogPrec n) (dlogReps n) ++ kitaevMask (dlogPrec n) (dlogReps n))
+      (C (n / 3, dlogExpsG (dlogPrec n) (dlogReps n), dlogExpsH (dlogPrec n) (dlogReps n))) :=
+    funext fun n => by simp only [dlogBlockCodes, dlogMask_eq]
+  rw [hcodes]
+  exact computableInPolyTime_kitaevCodes (by polytime) (by polytime)
+    (hC.comp dlogParams_polyTime)
+
 /-- **Shor's theorem for discrete logarithms**: discrete logarithms are computed with bounded
 error in polynomial time on a quantum computer. A polynomial-time uniform family of quantum
 circuits over the Hadamard, NOT, CNOT and Toffoli gates does the following for all `N > 1`, `g`
 coprime to `N` and `h ≡ g ^ ℓ (mod N)`, all below `2 ^ w`. On the input `N ‖ g ‖ h` of three
 binary numerals of `w` bits (least significant bit first), it leaves a number `ℓ'` with
-`g ^ ℓ' ≡ h (mod N)` on its first `3 w` qubits with probability at least `2 / 3`. -/
+`g ^ ℓ' ≡ h (mod N)` (some logarithm, not necessarily the least) on its first `3 w` qubits with
+probability at least `2 / 3`. -/
 theorem exists_uniformCircuitFamily_discreteLog :
     ∃ F : UniformCircuitFamily, ∀ (w N g h : ℕ), 1 < N → N < 2 ^ w → g < 2 ^ w → h < 2 ^ w →
       Nat.Coprime g N → (∃ ℓ : ℕ, (h : ZMod N) = (g : ZMod N) ^ ℓ) →
@@ -383,16 +400,7 @@ theorem exists_uniformCircuitFamily_discreteLog :
   have hB : ComputableInPolyTime (dlogWidth wC) encUnary encUnary := hw.comp dlogParams_polyTime
   have hT : ComputableInPolyTime (fun n => dlogT n + dlogT n) encUnary encUnary := by polytime
   have hk : ComputableInPolyTime (fun n => 4 * (n / 3)) encUnary encUnary := by polytime
-  have hblk : ComputableInPolyTime (dlogBlockCodes C) encUnary (encList encPhaseGateCode) := by
-    have hm : ComputableInPolyTime dlogPrec encUnary encUnary := by polytime
-    have hK : ComputableInPolyTime dlogReps encUnary encUnary := by polytime
-    have hmask := computableInPolyTime_kitaevMask hm hK
-    have hcodes : dlogBlockCodes C = fun n => kitaevCodes (dlogT n + dlogT n)
-        (kitaevMask (dlogPrec n) (dlogReps n) ++ kitaevMask (dlogPrec n) (dlogReps n))
-        (C (n / 3, dlogExpsG (dlogPrec n) (dlogReps n), dlogExpsH (dlogPrec n) (dlogReps n))) :=
-      funext fun n => by simp only [dlogBlockCodes, dlogMask_eq]
-    rw [hcodes]
-    exact computableInPolyTime_kitaevCodes hT (by polytime) (hC.comp dlogParams_polyTime)
+  have hblk := dlogBlockCodes_polyTime hC
   have hsize (n : ℕ) : 2 * (dlogT n + dlogT n + 4 * (n / 3)) ≤ dlogWidth wC n := by
     have := hwle (n / 3) (dlogExpsG (dlogPrec n) (dlogReps n)) (dlogExpsH (dlogPrec n) (dlogReps n))
     rwa [show (dlogExpsG (dlogPrec n) (dlogReps n)).length = dlogT n + dlogT n by

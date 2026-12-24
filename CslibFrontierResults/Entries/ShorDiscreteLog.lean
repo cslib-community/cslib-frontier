@@ -45,8 +45,10 @@ register_result "shor-discrete-log" where
     g = 2, h = 1) and empty for w ≤ 1, that Shor's prime-and-generator case is included, and \
     the edge cases g ≡ 1, h ≡ 1, g ≥ N, h ≥ N. #print axioms gives only propext, \
     Classical.choice and Quot.sound. A first check at 18c589261f found the docstring \
-    misdescribing Shor's QFT; the docstring-only fix a1170dce1e was re-checked as a delta. Not \
-    inspected: the proofs of the Kitaev phase-estimation \
+    misdescribing Shor's QFT; the docstring-only fix a1170dce1e was re-checked as a delta. Later \
+    commits of PR 21924 (the registry entry folded in from PR 21927) change only proofs, \
+    imports and the docstring words \"(some logarithm, not necessarily the least)\"; the \
+    statement is unchanged. Not inspected: the proofs of the Kitaev phase-estimation \
     and dlogCandidate lemmas (only their use), ComputableInTimeAndSpaceOfLength beyond its \
     structure, the SIAM J. Comput. 26(5) pagination, and KitaevShenVyalyi2002 §13.5."
   scope := "UniformCircuitFamily over {H, NOT, CNOT, Toffoli}, generated in polynomial time \
