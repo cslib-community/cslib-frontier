@@ -33,9 +33,10 @@ inputs of the labels, satisfies the clauses of a decoded formula. It uses the ch
 
 ## Main results
 
-* `Cslib.Complexity.TwoQueries.exists_tabReq`: the requests, as polynomial-time strings of
-  arbitrary length that are in `encCNF '' SAT` exactly when the circuit of a certificate is
-  satisfiable.
+* `Cslib.Complexity.TwoQueries.exists_tabReq`: the requests, as polynomial-time strings of at
+  least a given length that are in `encCNF '' SAT` exactly when the circuit of a certificate is
+  satisfiable. The paper pads a request to exactly the given length; the encodings of formulas
+  cannot be padded exactly, so the request is at least that long.
 * `Cslib.Complexity.TwoQueries.tabCertOk_iff`, `Cslib.Complexity.TwoQueries.tabZOk_iff`: the
   polynomial-time checks of a certificate and of a table.
 * `Cslib.Complexity.TwoQueries.tabSat_of_not_mem`, `Cslib.Complexity.TwoQueries.exists_table`,
@@ -55,12 +56,11 @@ namespace Cslib.Complexity.TwoQueries
 
 open Cslib.Logic.PL Cslib.MCSP Cslib.Circuits Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInPolyTime
-open SuccinctVerifier
-  (padSubst restrictPad clauseSatPad clauseSatPad_ofFn_iff computableInPolyTime_all_clauseSatPad)
+open SuccinctVerifier (padSubst restrictPad clauseSatPad clauseSatPad_ofFn_iff)
 
 /-- **A test of all clause numbers below a logarithmic cap is polynomial-time**: the test of the
 numbers below `2 ^ min (q a) (c₁ * log₂ (|a| + 1) + c₂)`. -/
-theorem computableInPolyTime_allIdx {α : Type} {enc : α ↪ List Bool} {q : α → ℕ}
+private theorem computableInPolyTime_allIdx {α : Type} {enc : α ↪ List Bool} {q : α → ℕ}
     (hq : ComputableInPolyTime q enc encUnary) (c₁ c₂ : ℕ) {body : α → List Bool → Bool}
     (hbody : ComputableInPolyTime (fun p : α × List Bool => body p.1 p.2)
       (encProd enc encBits) encBool) :
@@ -82,7 +82,7 @@ theorem computableInPolyTime_allIdx {α : Type} {enc : α ↪ List Bool} {q : α
 
 /-- **A string for the satisfiability of a circuit**: a polynomial-time map from circuits to the
 encodings of formulas, with a satisfiable formula exactly for a satisfiable circuit. -/
-theorem exists_circReq :
+private theorem exists_circReq :
     ∃ rq : (Σ n, Circuit signature n 1) → Str, ComputableInPolyTime rq (encCircuit 1) encBits ∧
       ∀ c, rq c ∈ encCNF '' SAT ↔ c ∈ CircuitSAT := by
   obtain ⟨f, hf, hfiff⟩ := CookLevin.SAT_npHard (encCircuit 1) CircuitSAT CircuitSAT.mem_NP
@@ -109,7 +109,8 @@ enc_structure reqEnc : ReqArg where
 
 /-- **The requests of the checking program** [Fortnow2026, Section 5.3]: the circuit that
 finds a clause of the tableau violated by the circuit of a certificate, turned into a formula, and
-padded to a given length; it is in `encCNF '' SAT` exactly when the circuit is satisfiable. -/
+padded to at least a given length; it is in `encCNF '' SAT` exactly when the circuit is
+satisfiable. -/
 theorem exists_tabReq (K : TabData) :
     ∃ req : ReqArg → Str, ComputableInPolyTime req reqEnc encBits ∧
       (∀ a cert s h, h ≤ (req ⟨a, cert, s, h⟩).length) ∧

@@ -88,18 +88,18 @@ def TabSat (a : TabArg) : Prop :=
 
 /-- The prefix that is given to the decoder: the prefix of the input when it fits in the `n`
 inputs of a tableau of `T` steps, and the empty prefix otherwise. -/
-def tabPrefEff (a : TabArg) : Str := if tabN a < 2 * tabT a then tabPref a else []
+private def tabPrefEff (a : TabArg) : Str := if tabN a < 2 * tabT a then tabPref a else []
 
 /-- The number of inputs that is given to the decoder. -/
-def tabNEff (a : TabArg) : ℕ := if tabN a < 2 * tabT a then tabN a else 0
+private def tabNEff (a : TabArg) : ℕ := if tabN a < 2 * tabT a then tabN a else 0
 
 theorem tabT_pos (a : TabArg) : 0 < tabT a := Nat.two_pow_pos _
 
-theorem length_tabPrefEff_le (a : TabArg) : (tabPrefEff a).length ≤ tabNEff a := by
+private theorem length_tabPrefEff_le (a : TabArg) : (tabPrefEff a).length ≤ tabNEff a := by
   unfold tabPrefEff tabNEff tabN
   split_ifs <;> simp
 
-theorem tabNEff_lt (a : TabArg) : tabNEff a < 2 * tabT a := by
+private theorem tabNEff_lt (a : TabArg) : tabNEff a < 2 * tabT a := by
   have := tabT_pos a
   unfold tabNEff
   split_ifs with h <;> omega

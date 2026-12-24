@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Tree
 public import CslibFrontier.Computability.Complexity.Classes.Space
-public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Tactic.PolyTime
 
@@ -20,14 +20,18 @@ import CslibFrontier.Tactic.PolyTime
 
 [Fortnow2026, Section 5.1]. A deterministic machine `M` that runs in polynomial space has
 configurations of `s(n)` bits, a polynomial-time step relation between them, and halts within
-`2 ^ s(n)` steps, and its answer can be read from the last configuration. This file packages these
-facts as `ConfigChain`, the interface that the win-win lemma (Lemma 10) uses, and proves it for
+`2 ^ s(n)` steps, and its answer can be read from the last configuration. This file packages the
+parts of these facts that the win-win lemma (Lemma 10) uses as `ConfigChain`, and proves them for
 every problem in `PSPACE`.
 
 The paper uses the step *function* `Next_x`. Here the step is a polynomial-time *test* `edge` of
 two codes, which is all that the checking program needs, and the codes need not be canonical: a
 code of a configuration is any word that decodes to it, `rep x i c` says that `c` is a code of the
-`i`th configuration. The first configuration has the one code `start x`.
+`i`th configuration. The word `start x` is a code of the first configuration, which may have other
+codes, and `edge` is sound (an edge from a code of `cᵢ` leads to a code of `cᵢ₊₁`) and serial (a
+code of `cᵢ` has an edge to some code of `cᵢ₊₁`) without being required to hold between every pair
+of codes of consecutive configurations. The length `width x` of the codes is computed in unary from
+`x` and need not be a function of `|x|` alone.
 
 ## Main definitions
 
@@ -52,17 +56,17 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
 
 /-- **The configuration chain of a decision problem** [Fortnow2026, Section 5.1]. On an input `x`
 the configurations `c₀, c₁, …` of a deterministic machine are coded by words of `width x` bits.
-The code `start x` codes `c₀`; the polynomial-time test `edge` holds between a code of `cᵢ` and
-exactly the codes of `cᵢ₊₁`, which exist; after `2 ^ width x` steps the machine has halted, and the
-test `done` reads its answer. -/
+The word `start x` is a code of `c₀`; the polynomial-time test `edge` leads from a code of `cᵢ` only
+to codes of `cᵢ₊₁` and from every code of `cᵢ` to some code of `cᵢ₊₁`; and the test `done` reads
+the answer `x ∈ A` from the codes of the `2 ^ width x`th configuration. -/
 structure ConfigChain (A : Set Str) where
   /-- The bit-length of the codes on the input `x`, in unary. -/
   width : Str → ℕ
-  /-- The code of the first configuration. -/
+  /-- A code of the first configuration. -/
   start : Str → Str
   /-- `edge (x, c, c')`: the configuration coded by `c'` follows that coded by `c`. -/
   edge : Str × Str × Str → Bool
-  /-- `done (x, c)`: the configuration coded by `c` has halted with the answer `true`. -/
+  /-- `done (x, c)`: the answer read from the code `c` is `true`. -/
   done : Str × Str → Bool
   /-- `rep x i c`: the word `c` codes the `i`th configuration. -/
   rep : Str → ℕ → Str → Prop
@@ -167,7 +171,7 @@ private theorem chainRep_start (hw : SmallViews tm c d) (x : Str) :
   · exact MultiTapeNTM.decodeView_viewCode _ _
 
 private theorem chainRep_edge {x : Str} {i : ℕ} {code code' : Str} (h : chainRep tm c d x i code)
-    (he : chainEdge tm c d (x, code, code') = true) : chainRep tm c d (x) (i + 1) code' := by
+    (he : chainEdge tm c d (x, code, code') = true) : chainRep tm c d x (i + 1) code' := by
   obtain ⟨-, -, hdec⟩ := h
   simp only [chainEdge, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at he
   obtain ⟨⟨hedge, hlen'⟩, htag'⟩ := he
