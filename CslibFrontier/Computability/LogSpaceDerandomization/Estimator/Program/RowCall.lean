@@ -59,8 +59,6 @@ public section
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open Matrix
 
-attribute [-simp] List.getD_eq_getElem?_getD
-
 namespace RowCall
 
 /-! ### Environments -/
@@ -91,33 +89,26 @@ namespace RowCall
 
 /-! ### Suffix stacks -/
 
-/-- The code of a stack of symbols at most `m`, the head lowest: base `m + 2` with digits
-`s + 1`. Pushing `s` onto the stack of code `c` gives the code `s + 1 + (m + 2) * c`. -/
-@[expose] def suffixCode (m : ℕ) : List ℕ → ℕ
-  | [] => 0
-  | s :: l => s + 1 + (m + 2) * suffixCode m l
+/-- The code of a stack of symbols at most `m`, the head lowest: the base-`(m + 2)` number
+with digits `s + 1`. Pushing `s` onto the stack of code `c` gives the code
+`s + 1 + (m + 2) * c` (`Nat.ofDigits_cons`). -/
+@[expose] def suffixCode (m : ℕ) (l : List ℕ) : ℕ :=
+  Nat.ofDigits (m + 2) (l.map (· + 1))
 
-/-- The stack of a code. -/
+/-- The stack of a code: its base-`(m + 2)` digits, each lowered by one. -/
 @[expose] def suffixOfCode (m n : ℕ) : List ℕ :=
-  if h : n = 0 then [] else (n % (m + 2) - 1) :: suffixOfCode m (n / (m + 2))
-termination_by n
-decreasing_by exact Nat.div_lt_self (Nat.pos_of_ne_zero h) (by omega)
+  (Nat.digits (m + 2) n).map (· - 1)
 
-theorem suffixOfCode_suffixCode {m : ℕ} :
-    ∀ {l : List ℕ}, (∀ s ∈ l, s ≤ m) → suffixOfCode m (suffixCode m l) = l
-  | [], _ => by simp [suffixCode, suffixOfCode]
-  | s :: l, h => by
-    have hs := h s (List.mem_cons_self ..)
-    have hmod : (s + 1 + (m + 2) * suffixCode m l) % (m + 2) = s + 1 := by
-      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-    have hdiv : (s + 1 + (m + 2) * suffixCode m l) / (m + 2) = suffixCode m l := by
-      rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    have hne : s + 1 + (m + 2) * suffixCode m l ≠ 0 := by omega
-    rw [suffixCode, suffixOfCode]
-    simp only [hne, ↓reduceDIte]
-    rw [hmod, hdiv,
-      suffixOfCode_suffixCode fun t ht => h t (List.mem_cons_of_mem _ ht)]
-    rfl
+theorem suffixOfCode_suffixCode {m : ℕ} {l : List ℕ} (h : ∀ s ∈ l, s ≤ m) :
+    suffixOfCode m (suffixCode m l) = l := by
+  rw [suffixOfCode, suffixCode, Nat.digits_ofDigits _ (by omega), List.map_map]
+  · exact List.map_id'' (fun s => Nat.add_sub_cancel s 1) l
+  · simp only [List.mem_map]
+    rintro _ ⟨s, hs, rfl⟩
+    have := h s hs
+    omega
+  · intro hl
+    simp [List.getLast_map]
 
 /-! ### Kinds and tasks -/
 
