@@ -48,7 +48,7 @@ composition with `fHComMulWord cap` via `fHComMulWord_exists_linear_cert` and
   equivalence between `hComMulSimWord cap` against `(fHComMulWord cap).toProtocol` and
   `hComMulSim cap` against `(fHComMul cap).toProtocol`.
 * `Cslib.Crypto.Protocols.UC.hComMulSimWord_isPPT`: uniform strict-PPT certificate for
-  `hComMulSimWord cap` over `HComMulSimWord.hcomMulIdealNetPort` and
+  `hComMulSimWord cap` over `hcomMulIdealNetPort` and
   `HComMulSimWord.hcomMulRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_hComMulSimWord`: uniform strict-PPT closure of
   `compSim (hComMulSimWord cap) A` for every `SteadyAdversaryAdmissible` adversary `A`.
@@ -297,7 +297,6 @@ theorem isPPT_execMachine_fHComMulWord_hComMulSimWord {cap : ℕ → ℕ}
       dsimp only [budget]
       omega
   · obtain ⟨hr, hs⟩ := hd p q s y hy
-    dsimp only [hcomMulIdealNetPort]
     omega
 
 /-! ### Checked non-vacuity and boundary witnesses -/

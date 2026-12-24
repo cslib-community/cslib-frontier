@@ -33,7 +33,7 @@ reuse the step-level encoding-length bounds from `HComMulSimWord.Bounds` and are
   `linCheckU`, `linCheckV`, `strideSlots`, `MulSpec.inBounds`, `reqGet`, `HComMulOutput.toAnd?`,
   `classifyOpen`, `classifyOT`, `extractMulReq`, `extractHComBack`, `fitOTMessages`,
   `deriveV`, `deriveA`, `deriveA?`, `extractShare0`, `extractShare1`, `allLookupTrue`,
-  `allContainsPair`, `hcomSetBit`, `hcomSetOpened`, `andSlotIsIdle`, `andSlotIsVerified`,
+  `allContainsPair`, `andSlotIsIdle`, `andSlotIsVerified`,
   `setBitsRangeWord`, `commitZerosRangeWord`, `pollRangeWord`, `setOpenedPairWord`,
   `setOpenedB2Word`, `openB2Word`, `checkRecvWord`, `checkRecvHonestWord`, `verifyB2SimWord`,
   `check1Outcome`, `check2Outcome`, `finish1Poll`, `MulOTWordState.recvOut`/`stepIn`/`stepBack`,
@@ -632,27 +632,7 @@ theorem cpt_allContainsPair {γ : Type} {eg : γ ↪ List Bool}
     ComputableInPolyTime (fun x => allContainsPair (l x) (mId x) (K x)) eg encBool :=
   cpt_foldl_bool hK (by realize_ppt)
 
-@[local fun_prop]
-private theorem cpt_hcomSetBit {γ : Type} {eg : γ ↪ List Bool}
-    {h : γ → HComAndWordState} {sender : γ → Fin 2} {id : γ → ℕ} {b : γ → Bool}
-    (hh : ComputableInPolyTime h eg encHComAndWordState)
-    (hs : ComputableInPolyTime sender eg (encFinEnum (Fin 2)))
-    (hi : ComputableInPolyTime id eg encNat) (hb : ComputableInPolyTime b eg encBool) :
-    ComputableInPolyTime (fun x => hcomSetBit (h x) (sender x) (id x) (b x))
-      eg encHComAndWordState := by
-  realize_ppt [hcomSetBit]
-
-/-- `hcomSetOpened` in composed form. -/
-@[local fun_prop]
-theorem cpt_hcomSetOpened {γ : Type} {eg : γ ↪ List Bool}
-    {h : γ → HComAndWordState} {sender : γ → Fin 2} {ids : γ → List ℕ} {val : γ → Bool}
-    (hh : ComputableInPolyTime h eg encHComAndWordState)
-    (hs : ComputableInPolyTime sender eg (encFinEnum (Fin 2)))
-    (hi : ComputableInPolyTime ids eg (encList encNat))
-    (hv : ComputableInPolyTime val eg encBool) :
-    ComputableInPolyTime (fun x => hcomSetOpened (h x) (sender x) (ids x) (val x))
-      eg encHComAndWordState := by
-  realize_ppt [hcomSetOpened]
+attribute [local fun_prop] computable_hcomAndWord_setBankBit computable_hcomAndWord_setBankOpened
 
 /-- `andSlotIsIdle` in composed form. -/
 @[local fun_prop]
@@ -696,7 +676,8 @@ private theorem cpt_setBitsRangeWord (sender : Fin 2) {γ : Type} {eg : γ ↪ L
       ComputableInPolyTime.unary_to_binary.comp (.snd _ _)
     realize_ppt
   · have hle := length_encNat_mono (Nat.add_le_add_left (List.mem_range.mp ht).le (base x))
-    exact (length_hcomSetBit_le acc sender (base x + t) ((bs x).getD t false)).trans (by omega)
+    exact (length_encHComAndWordState_setBankBit_le acc sender (base x + t)
+      ((bs x).getD t false)).trans (by omega)
 
 /-- `commitZerosRangeWord` in composed form. -/
 @[local fun_prop]
@@ -765,10 +746,11 @@ theorem cpt_setOpenedPairWord {γ : Type} {eg : γ ↪ List Bool}
       (length_encNat_mono (by
         dsimp only [slotMaskU]
         omega))
-    have h1 := length_hcomSetOpened_le acc 0
-      (linYShift (c x) (κ x) (mId x) (j x) (shift x) t ((es x).getD t false)) ((ys x).getD t false)
-    have h2 := length_hcomSetOpened_le
-      (hcomSetOpened acc 0 (linYShift (c x) (κ x) (mId x) (j x) (shift x) t ((es x).getD t false))
+    have h1 := length_encHComAndWordState_setBankOpened_le acc 0
+      (linYShift (c x) (κ x) (mId x) (j x) (shift x) t ((es x).getD t false))
+      ((ys x).getD t false)
+    have h2 := length_encHComAndWordState_setBankOpened_le
+      (acc.setBankOpened 0 (linYShift (c x) (κ x) (mId x) (j x) (shift x) t ((es x).getD t false))
         ((ys x).getD t false))
       0 (linAShift (c x) (κ x) (mId x) (j x) (shift x) t ((es x).getD t false))
       ((as x).getD t false)
@@ -812,7 +794,7 @@ private theorem cpt_setOpenedB2Word {γ : Type} {eg : γ ↪ List Bool}
     realize_ppt
   · have hB := linB2_le_top (c x) (κ x) (mId x) (j x) (k x) t (List.mem_range.mp ht).le
       ((es x).getD t false) ((ys x).getD t false)
-    exact (length_hcomSetOpened_le acc 1 _ _).trans (by omega)
+    exact (length_encHComAndWordState_setBankOpened_le acc 1 _ _).trans (by omega)
 
 @[local fun_prop]
 private theorem cpt_openB2Word {γ : Type} {eg : γ ↪ List Bool}

@@ -55,9 +55,9 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   `encMulNetR`, `mulNetRDecoder`, `mulNetREquiv`, `mulNetPort`: binary encodings, total decoders,
   sum equivalences, and word port for `(MulNetQ, MulNetR)`.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.hcomMulSubPartyPort`, `hcomMulSubBackPort`,
-  `hcomMulSubRoutedNetPort`, `hcomMulCompNetPort`, `hcomMulRealNetPort`, `hcomMulIdealNetPort`:
-  heterogeneous subroutine, composed network, statically routed real network, and statically routed
-  ideal network word ports for `hComMulSimWord`.
+  `hcomMulSubRoutedNetPort`, `hcomMulCompNetPort`, `hcomMulRealNetPort`:
+  heterogeneous subroutine, composed network, and statically routed real network word ports for
+  `hComMulSimWord` (while `hcomMulIdealNetPort` is imported from `HComMulPorts`).
 
 ## References
 
@@ -254,13 +254,6 @@ dec_inductive encMulNetR mulNetRDecoder mulNetREquiv : MulNetR where
     WordPort (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
       (RoutedNetR HComMulOutput HComMulCompNetR) :=
   WordPort.sum hcomMulPartyPort hcomMulCompNetPort
-
-/-- Total word port for the statically routed ideal network of `fHComMul` and `fHComMulWord`,
-matching the routed port of `fHComMulWord_exists_linear_cert`. -/
-@[reducible, expose] def hcomMulIdealNetPort :
-    WordPort (RoutedNetQ 2 HComMulInput HComMulBackdoor)
-      (RoutedNetR HComMulOutput HComMulBackR) :=
-  WordPort.sum hcomMulPartyPort hcomMulBackPort
 
 /-! ### Checked encoded-word witnesses -/
 

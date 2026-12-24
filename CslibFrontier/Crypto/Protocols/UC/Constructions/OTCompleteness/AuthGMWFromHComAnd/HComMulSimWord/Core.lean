@@ -293,17 +293,6 @@ def allLookupTrue (l : List ((ℕ × ℕ) × Bool)) (mId K : ℕ) : Bool :=
 def allContainsPair (l : List (ℕ × ℕ)) (mId K : ℕ) : Bool :=
   (List.range K).foldl (fun acc j => acc && l.contains (mId, j)) true
 
-/-- Prepend `(id, b)` to bank `sender`'s committed-bit list in `HComAndWordState`. -/
-def hcomSetBit (h : HComAndWordState) (sender : Fin 2) (id : ℕ) (b : Bool) : HComAndWordState :=
-  let bk := h.hcom.bank sender
-  { h with hcom := h.hcom.setBank sender { bk with bits := (id, b) :: bk.bits } }
-
-/-- Prepend `(ids, val)` to bank `sender`'s opened-XOR list in `HComAndWordState`. -/
-def hcomSetOpened (h : HComAndWordState) (sender : Fin 2) (ids : List ℕ) (val : Bool) :
-    HComAndWordState :=
-  let bk := h.hcom.bank sender
-  { h with hcom := h.hcom.setBank sender { bk with opened := (ids, val) :: bk.opened } }
-
 /-- Clear `sender`'s abort flag on a scratch copy of `h` so `queryAnd` distinguishes `.idle` from
 `.aborted` without exposing `HComAndWordState.toHComAndState`. -/
 def clearBankAbort (h : HComAndWordState) (sender : Fin 2) : HComAndWordState :=
@@ -323,7 +312,7 @@ def andSlotIsVerified (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) : Bool
 /-- Overwrite `k` consecutive slots `base, …, base + k - 1` in bank `sender` with `bs`. -/
 def setBitsRangeWord (sender : Fin 2) (base : ℕ) (bs : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
-  (List.range k).foldl (fun acc t => hcomSetBit acc sender (base + t) (bs.getD t false)) h
+  (List.range k).foldl (fun acc t => acc.setBankBit sender (base + t) (bs.getD t false)) h
 
 /-- Commit `false` to `k` consecutive slots `base, …, base + k - 1` via `stepInput`. -/
 def commitZerosRangeWord (party : Fin 2) (base k : ℕ) (h : HComAndWordState) :
@@ -341,14 +330,14 @@ def setOpenedPairWord (c κ mId j shift : ℕ) (es ys as : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t =>
     let e := es.getD t false
-    hcomSetOpened (hcomSetOpened acc 0 (linYShift c κ mId j shift t e) (ys.getD t false))
+    (acc.setBankOpened 0 (linYShift c κ mId j shift t e) (ys.getD t false)).setBankOpened
       0 (linAShift c κ mId j shift t e) (as.getD t false)) h
 
 /-- Record `k` Sub-check 2 `linB2` openings in bank `1`. -/
 def setOpenedB2Word (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t =>
-    hcomSetOpened acc 1 (linB2 c κ mId j t (es.getD t false) (ys.getD t false))
+    acc.setBankOpened 1 (linB2 c κ mId j t (es.getD t false) (ys.getD t false))
       (as.getD t false)) h
 
 /-- Open `k` Sub-check 2 `linB2` combinations in bank `1` via `stepInput`. -/
@@ -489,7 +478,7 @@ def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTW
   let vs := match ot.msgs.lookup ⟨sp, mId, j⟩ with
     | some msgs => (fitOTMessages L msgs).select ch
     | none => List.replicate L false
-  let h1 := hcomSetBit acc.2 1 (slotChoiceC c κ mId j) ch
+  let h1 := acc.2.setBankBit 1 (slotChoiceC c κ mId j) ch
   let h2 := setBitsRangeWord 1 (slotRecvV c κ mId j 0) vs L h1
   ({ acc.1 with
       choice := ((mId, j), ch) :: acc.1.choice
@@ -827,7 +816,7 @@ def simOpenDWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWo
       let oc ← qIdealHComBack (.hcom ⟨0, .queryCommit sp.idA⟩)
       if oc == some (.committed sp.idA) then
         let d ← ProbOracleComp.sample unifBool
-        let hcom' := hcomSetOpened s.hcom 0 (linD c κ mId sp.idA) d
+        let hcom' := s.hcom.setBankOpened 0 (linD c κ mId sp.idA) d
         return (.ack, { s with
           p0 := { s.p0 with beaverD := (mId, d) :: s.p0.beaverD }, hcom := hcom' })
       else return (.ack, s)
@@ -854,7 +843,7 @@ def simCommitUWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
       if ocu != some (.committed sp.idU) then
         match classifyOpen (s.hcom.stepInput 0 (.queryOpen (linE c κ mId sp.idB))).1 with
         | .opened e =>
-          let hcom' := hcomSetOpened s.hcom 0 (linCheckU c κ mId sp.idU e) (d && e)
+          let hcom' := s.hcom.setBankOpened 0 (linCheckU c κ mId sp.idU e) (d && e)
           let s' := { s with
             p0 := { s.p0 with beaverU := (mId, false) :: s.p0.beaverU }, hcom := hcom' }
           if (1 : Fin 2) ∈ C then
@@ -1057,7 +1046,7 @@ def simOpenEWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWo
       let oc ← qIdealHComBack (.hcom ⟨1, .queryCommit sp.idB⟩)
       if oc == some (.committed sp.idB) then
         let e ← ProbOracleComp.sample unifBool
-        let hcom' := hcomSetOpened s.hcom 1 (linE c κ mId sp.idB) e
+        let hcom' := s.hcom.setBankOpened 1 (linE c κ mId sp.idB) e
         return (.ack, { s with
           p1 := { s.p1 with beaverE := (mId, e) :: s.p1.beaverE }, hcom := hcom' })
       else return (.ack, s)
@@ -1083,7 +1072,7 @@ def simCommitVWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
       if ocv != some (.committed sp.idV) then
         match classifyOpen (s.hcom.stepInput 1 (.queryOpen (linD c κ mId sp.idA))).1 with
         | .opened d =>
-          let hcom' := hcomSetOpened s.hcom 1 (linCheckV c κ mId sp.idV d) false
+          let hcom' := s.hcom.setBankOpened 1 (linCheckV c κ mId sp.idV d) false
           let s' := { s with
             p1 := { s.p1 with beaverV := (mId, false) :: s.p1.beaverV }, hcom := hcom' }
           if (0 : Fin 2) ∈ C then

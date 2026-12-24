@@ -413,25 +413,6 @@ private theorem stepBackdoor_snd (q : HComAndBackdoor) (h : HComAndWordState) :
     (h.stepBackdoor q).2.toHComAndState = (h.toHComAndState.stepBackdoor q).2 :=
   congrArg Prod.snd (HComAndWordState.stepBackdoor_toHComAndState q h)
 
-private theorem toHComAndState_hcomSetBit (h : HComAndWordState) (sender : Fin 2)
-    (id : ℕ) (b : Bool) :
-    (hcomSetBit h sender id b).toHComAndState = h.toHComAndState.setBit sender id b := by
-  dsimp only [hcomSetBit, HComAndState.setBit]
-  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank,
-    HComAndWordState.toHComAndState_hcom]
-  dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
-  rw [lookup_cons_eq_functionUpdate]
-
-private theorem toHComAndState_hcomSetOpened (h : HComAndWordState) (sender : Fin 2)
-    (ids : List ℕ) (val : Bool) :
-    (hcomSetOpened h sender ids val).toHComAndState =
-      h.toHComAndState.setOpened sender ids val := by
-  dsimp only [hcomSetOpened, HComAndState.setOpened]
-  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank,
-    HComAndWordState.toHComAndState_hcom]
-  dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
-  rw [lookup_cons_eq_functionUpdate]
-
 private theorem andSlotIsIdle_eq (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) :
     andSlotIsIdle h sender idD = (h.toHComAndState.andSlots sender idD == .idle) := by
   dsimp only [andSlotIsIdle, clearBankAbort]
@@ -449,6 +430,17 @@ private theorem andSlotIsVerified_eq (h : HComAndWordState) (sender : Fin 2) (id
   cases hs : h.toHComAndState.andSlots sender idD <;>
     simp [HComAndState.setAnd, hs]
 
+private theorem toHComAndState_setBit (h : HComAndWordState) (sender : Fin 2)
+    (id : ℕ) (b : Bool) :
+    (h.setBankBit sender id b).toHComAndState = h.toHComAndState.setBit sender id b :=
+  h.toHComAndState_setBankBit sender id b
+
+private theorem toHComAndState_setOpened (h : HComAndWordState) (sender : Fin 2)
+    (ids : List ℕ) (val : Bool) :
+    (h.setBankOpened sender ids val).toHComAndState =
+      h.toHComAndState.setOpened sender ids val :=
+  h.toHComAndState_setBankOpened sender ids val
+
 private theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
     (hfn : ∀ t, base + t = slotFn t) (bs : List Bool) (k : ℕ) (h : HComAndWordState) :
     (setBitsRangeWord sender base bs k h).toHComAndState =
@@ -458,7 +450,7 @@ private theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ 
   | succ k ih =>
     dsimp only [setBitsRangeWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_hcomSetBit, ih, hfn, setBitsList]
+      toHComAndState_setBit, ih, hfn, setBitsList]
 
 private theorem commitZerosRangeWord_eq (party : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
     (hfn : ∀ t, base + t = slotFn t) (n k : ℕ) (h : HComAndWordState) :
@@ -494,7 +486,7 @@ private theorem setOpenedPairWord_eq (c κ mId j shift : ℕ) (es ys as : List B
   | succ k ih =>
     dsimp only [setOpenedPairWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_hcomSetOpened, toHComAndState_hcomSetOpened, ih, setOpenedPairLoop]
+      toHComAndState_setOpened, toHComAndState_setOpened, ih, setOpenedPairLoop]
 
 private theorem setOpenedB2Word_eq (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
     (h : HComAndWordState) :
@@ -505,7 +497,7 @@ private theorem setOpenedB2Word_eq (c κ mId j : ℕ) (es ys as : List Bool) (k 
   | succ k ih =>
     dsimp only [setOpenedB2Word] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_hcomSetOpened, ih, setOpenedB2Loop]
+      toHComAndState_setOpened, ih, setOpenedB2Loop]
 
 private theorem openB2Word_eq (c κ mId j : ℕ) (es ys : List Bool) (k : ℕ)
     (h : HComAndWordState) :
@@ -690,12 +682,12 @@ private theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : L
       simp only [Option.map_none]
       refine Prod.ext (by simp only [MulP1SimWord.toP1State, lookup_cons_2d]) ?_
       rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
-        toHComAndState_hcomSetBit]
+        toHComAndState_setBit]
     | some msgs =>
       simp only [Option.map_some]
       refine Prod.ext (by simp only [MulP1SimWord.toP1State, lookup_cons_2d]) ?_
       rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
-        toHComAndState_hcomSetBit]
+        toHComAndState_setBit]
 
 private theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
     (ot : MulOTWordState) (sid : MulOTSID) (es ys : List Bool) :
@@ -1166,7 +1158,7 @@ private theorem simEq_openD (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : H
       split_ifs
       · refine simEq_bind _ fun d => simEq_pure ?_
         simp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
-          lookup_cons_eq_functionUpdate, toHComAndState_hcomSetOpened]
+          lookup_cons_eq_functionUpdate, toHComAndState_setOpened]
       · exact simEq_pure rfl
     · exact simEq_pure rfl
 
@@ -1197,7 +1189,7 @@ private theorem simEq_commitU (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s :
     · dsimp only [classifyOpen]
       have hst : ({ s with
           p0 := { s.p0 with beaverU := (mId, false) :: s.p0.beaverU }
-          hcom := hcomSetOpened s.hcom 0 (linCheckU c κ mId sp.idU e) (d && e) } :
+          hcom := s.hcom.setBankOpened 0 (linCheckU c κ mId sp.idU e) (d && e) } :
           HComMulSimWordState).toSimState c κ =
           { s.toSimState c κ with
             hyb := { (s.toSimState c κ).hyb with
@@ -1207,7 +1199,7 @@ private theorem simEq_commitU (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s :
             hcom := s.hcom.toHComAndState.setOpened 0
               (linCheckU c κ mId sp.idU e) (d && e) } := by
         simp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
-          lookup_cons_eq_functionUpdate, toHComAndState_hcomSetOpened]
+          lookup_cons_eq_functionUpdate, toHComAndState_setOpened]
       refine simEq_ite Iff.rfl (fun _ => ?_) (fun _ => ?_)
       · rw [extractShare1_eq]
         exact simEq_bind _ fun _ => simEq_bind _ fun _ =>
@@ -1474,7 +1466,7 @@ private theorem simEq_openE (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : H
     refine simEq_ite Iff.rfl (fun _ => ?_) (fun _ => simEq_pure rfl)
     exact simEq_bind _ fun e => simEq_pure (by
       simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State,
-        lookup_cons_eq_functionUpdate, toHComAndState_hcomSetOpened])
+        lookup_cons_eq_functionUpdate, toHComAndState_setOpened])
 
 private theorem simEq_commitV (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     SimEq c κ (simCommitVWord c κ C mId s)
@@ -1498,7 +1490,7 @@ private theorem simEq_commitV (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s :
     · dsimp only [classifyOpen]
       have hst : ({ s with
           p1 := { s.p1 with beaverV := (mId, false) :: s.p1.beaverV }
-          hcom := hcomSetOpened s.hcom 1 (linCheckV c κ mId sp.idV d) false } :
+          hcom := s.hcom.setBankOpened 1 (linCheckV c κ mId sp.idV d) false } :
           HComMulSimWordState).toSimState c κ =
           { s.toSimState c κ with
             hyb := { (s.toSimState c κ).hyb with
@@ -1508,7 +1500,7 @@ private theorem simEq_commitV (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s :
             hcom := s.hcom.toHComAndState.setOpened 1
               (linCheckV c κ mId sp.idV d) false } := by
         simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State,
-          lookup_cons_eq_functionUpdate, toHComAndState_hcomSetOpened]
+          lookup_cons_eq_functionUpdate, toHComAndState_setOpened]
       refine simEq_ite Iff.rfl (fun _ => ?_) (fun _ => ?_)
       · rw [extractShare0_eq]
         exact simEq_bind _ fun _ => simEq_bind _ fun _ =>

@@ -212,16 +212,6 @@ private theorem length_sampleBits_of_mem_eval_support {k : ℕ} {bs : List Bool}
   rcases h with ⟨f, -, rfl⟩
   simp
 
-private theorem reply_len_le_of_lowerWith_queryNet {lim : ℕ}
-    {q : RoutedNetQ 2 HComAndInput HComAndBackdoor}
-    {r : RoutedNetR HComAndOutput (Option HComAndOutput)}
-    (h : r ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net comAndIdealNetPort) lim
-      (queryNet (NetR := RoutedNetR HComAndOutput (Option HComAndOutput)) q))) :
-    ∃ u : List Bool, u.length ≤ lim ∧ comAndIdealNetPort.replyDecoder.decode u = r := by
-  supp_cases h [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-    WordInterface.lowerQuery]
-  exact ⟨_, List.length_take_le lim _, rfl⟩
-
 private theorem length_andVerified_le_reply (s : Fin 2) (idA idB idD : ℕ) :
     (encNat idA).length + (encNat idB).length ≤
       (comAndIdealNetPort.reply (.inr (some (.andVerified s idA idB idD)))).length := by
@@ -238,12 +228,6 @@ private theorem mem_low_sample_iff {α : Type} {lim : ℕ} {p : ProbComp α} {a 
   rw [ProbOracleComp.lowerWith_sample]
   exact Iff.of_eq (congrArg (a ∈ ·) (ProbOracleComp.support_sample
     (spec := fun _ : (WordInterface.net comAndIdealNetPort).Channel × List Bool => List Bool) p))
-
-private theorem mem_low_ite {α : Type} {lim : ℕ} {p : Prop} [Decidable p]
-    {a b : ProbOracleComp FComAndRoutedSpecW α} {y : α}
-    (h : y ∈ OracleComp.support (low lim (if p then a else b))) :
-    y ∈ OracleComp.support (low lim a) ∨ y ∈ OracleComp.support (low lim b) := by
-  split_ifs at h <;> [exact .inl h; exact .inr h]
 
 private theorem length_setBank_bits_le (s : ComAndSimWordState) (sender : Fin 2) (id : ℕ)
     (v : Bool) :
@@ -282,7 +266,9 @@ private theorem growth_syncProofWord (C : Finset (Fin 2)) (c lim : ℕ) (sender 
     obtain ⟨r, hr, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hs1
     rw [WordInterface.eq_of_mem_lowerWith_pure hret]
     rcases r with _ | (_ | (_ | _ | ⟨sd, idA, idB, idD'⟩ | _)) <;> dsimp only <;> try omega
-    obtain ⟨u, hu, hdec⟩ := reply_len_le_of_lowerWith_queryNet hr
+    obtain ⟨u, hu, hdec⟩ :=
+      (WordInterface.net comAndIdealNetPort).exists_word_of_mem_support_lowerWith_query lim _ hr
+    dsimp only [WordInterface.net] at hdec
     have hlog := length_encNat_le_log2 hD.le
     have hab := (length_andVerified_le_reply sd idA idB idD').trans (hdec ▸ hR u hu)
     have hset := length_setProver_committed_le s sender idD idA idB
@@ -326,24 +312,24 @@ private theorem growth_syncSlot_and_open (C : Finset (Fin 2)) (c κ lim : ℕ) (
       slen s1 ≤ slen s + 32 * (encList encNat ids).length + 40) := by
   refine ⟨fun id s1 hs1 => ?_, fun ids s1 hs1 => ?_⟩
   · dsimp only [simSyncSlotWord] at hs1
-    rcases mem_low_ite hs1 with h1 | h1
+    rcases WordInterface.mem_lowerWith_ite hs1 with ⟨-, h1⟩ | ⟨-, h1⟩
     · rw [WordInterface.eq_of_mem_lowerWith_pure h1]
       omega
-    rcases mem_low_ite h1 with h2 | h2
+    rcases WordInterface.mem_lowerWith_ite h1 with ⟨-, h2⟩ | ⟨-, h2⟩
     · dsimp only [syncIfWord] at h2
-      rcases mem_low_ite h2 with h3 | h3
+      rcases WordInterface.mem_lowerWith_ite h2 with ⟨-, h3⟩ | ⟨-, h3⟩
       · rw [WordInterface.eq_of_mem_lowerWith_pure h3]
         omega
       obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h3
       rw [WordInterface.eq_of_mem_lowerWith_pure hret]
       rcases r with _ | (_ | (_ | _ | _ | _)) <;> dsimp only <;> try omega
       exact (length_setBank_bits_le s sender id false).trans (by omega)
-    · rcases mem_low_ite h2 with h3 | h3
+    · rcases WordInterface.mem_lowerWith_ite h2 with ⟨-, h3⟩ | ⟨-, h3⟩
       · exact (growth_syncProofWord C c lim sender _ s hR h3).trans (by omega)
       · rw [WordInterface.eq_of_mem_lowerWith_pure h3]
         omega
   · dsimp only [simSyncUserOpenWord, syncIfWord] at hs1
-    rcases mem_low_ite hs1 with h1 | h1
+    rcases WordInterface.mem_lowerWith_ite hs1 with ⟨-, h1⟩ | ⟨-, h1⟩
     · rw [WordInterface.eq_of_mem_lowerWith_pure h1]
       omega
     obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
@@ -438,7 +424,7 @@ private theorem growth_handle_sendChallenge (cap : ℕ → ℕ) (p : PPTParam 2)
     exact bounds_of_mem_low_pure hcont (by omega) (by omega)
   | idle =>
     simp only [hvf] at hcont
-    rcases mem_low_ite hcont with hcont | hcont
+    rcases WordInterface.mem_lowerWith_ite hcont with ⟨-, hcont⟩ | ⟨-, hcont⟩
     · obtain ⟨es, hes, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hcont
       have hlen := length_sampleBits_of_mem_eval_support (mem_low_sample_iff.mp hes)
       have hq : (encNat idA).length + (encNat idB).length + (encNat idD).length ≤

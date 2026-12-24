@@ -61,7 +61,8 @@ codec, clamping, and lowered-call certificate helpers.
 * `Cslib.Crypto.Protocols.UC.oppt_preprocess_equiv`: argument preprocessing along an
   encoding-preserving equivalence for `IsOraclePPTOn`.
 * `Cslib.Crypto.Protocols.UC.WordInterface.eq_of_mem_lowerWith_pure`,
-  `.mem_lowerWith_bind_iff`: support characterization for lowered `pure` and `bind`.
+  `.mem_lowerWith_bind_iff`, `.mem_lowerWith_ite`: support characterization for lowered `pure`,
+  `bind`, and `ite`.
 * `Cslib.Crypto.Protocols.UC.WordInterface.eval_map_fst_runState_eq_eval_run`: closed run
   correspondence for `ProbOracleComp.runState` against a flat-state oracle.
 -/
@@ -417,6 +418,20 @@ theorem WordInterface.mem_lowerWith_bind_iff {ι : Type} {E : ι → Type} {I : 
         b ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (k a)) := by
   rw [ProbOracleComp.lowerWith_bind]
   exact OracleComp.mem_supportWith_bind_iff
+
+/-- Support characterization for `ite` lowered over a `WordInterface`, retaining the branch
+predicate in each disjunct. -/
+theorem WordInterface.mem_lowerWith_ite {ι : Type} {E : ι → Type} {I : WordInterface E}
+    {α : Type} {lim : ℕ} {P : Prop} [Decidable P]
+    {a b : ProbOracleComp E α} {y : α}
+    (h : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (if P then a else b))) :
+    (P ∧ y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim a)) ∨
+      (¬ P ∧ y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim b)) := by
+  by_cases hp : P
+  · rw [ite_eq_left hp] at h
+    exact .inl ⟨hp, h⟩
+  · rw [ite_eq_right hp] at h
+    exact .inr ⟨hp, h⟩
 
 end Cslib.Crypto.Protocols.UC
 

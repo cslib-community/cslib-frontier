@@ -56,7 +56,7 @@ attribute [local fun_prop]
   cpt_linD cpt_linE cpt_linCheckU cpt_linCheckV cpt_mulSpec_inBounds cpt_reqGet cpt_toAnd?
   cpt_classifyOpen cpt_classifyOT cpt_extractMulReq cpt_extractHComBack cpt_checkLoopToPoll
   cpt_finish1Poll cpt_deriveV cpt_deriveA? cpt_extractShare1 cpt_extractShare0 cpt_allLookupTrue
-  cpt_allContainsPair cpt_hcomSetOpened cpt_andSlotIsIdle cpt_andSlotIsVerified
+  cpt_allContainsPair computable_hcomAndWord_setBankOpened cpt_andSlotIsIdle cpt_andSlotIsVerified
   cpt_commitZerosRangeWord cpt_pollRangeWord cpt_setOpenedPairWord cpt_verifyB2SimWord
   cpt_check1Outcome cpt_check2Outcome cpt_ot_recvOut cpt_ot_stepIn cpt_ot_stepBack
   cpt_populateP1ChoicesWord cpt_sub1LazyGuard cpt_simStartOT0Pure cpt_otInput_choose
@@ -763,6 +763,139 @@ private theorem oppt_openD {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
   exact hcomMulIdealNetPort.lowerWith_sampleBind (isPPTOn_unifBool _)
     (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
 
+private noncomputable abbrev encCtxNB := encProd encCtxN (encProd encMulSpec encBool)
+private noncomputable abbrev encCtxNBH := encProd encCtxNB (encSilentOption encHComAndOutput)
+
+private theorem oppt_commitUV
+    {body : SimCtx × ℕ → ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState)}
+    {cond : SimCtx × ℕ → Bool}
+    {rSkip rNone : SimCtx × ℕ → MulNetR × HComMulSimWordState}
+    {bq : SimCtx × ℕ → MulSpec → Bool → HComAndBackdoor}
+    {cond2 : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → Bool}
+    {rGuard rWait rAbort : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput →
+      MulNetR × HComMulSimWordState}
+    {partyI : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → Bool → Fin 2}
+    {partyX : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → Bool → HComMulInput}
+    {bqB1Pos bqB1Neg bqB2 : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → Bool →
+      HComMulBackdoor}
+    {rOpen : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → Bool →
+      MulNetR × HComMulSimWordState}
+    {bqAbort : SimCtx × ℕ → MulSpec → Bool → Option HComAndOutput → HComMulBackdoor}
+    (o₁ : SimCtx × ℕ → Option MulSpec) (o₂ : SimCtx × ℕ → Option Bool)
+    (tag : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput → OpenPoll)
+    (otherInC : Prop) [Decidable otherInC]
+    (hbody : ∀ x, body x =
+      if cond x then
+        match o₁ x, o₂ x with
+        | some sp, some val => do
+          let r ← qIdealHComBack (bq x sp val)
+          if cond2 x sp val r then
+            match tag ((x, sp, val), r) with
+            | .opened e =>
+              if otherInC then
+                qIdealParty (partyI x sp val r e) (partyX x sp val r e) >>= fun _ =>
+                  qIdealBack (bqB1Pos x sp val r e) >>= fun _ =>
+                    qIdealBack (bqB2 x sp val r e) >>= fun _ =>
+                      pure (rOpen x sp val r e)
+              else
+                qIdealBack (bqB1Neg x sp val r e) >>= fun _ =>
+                  qIdealBack (bqB2 x sp val r e) >>= fun _ =>
+                    pure (rOpen x sp val r e)
+            | .aborted =>
+              qIdealBack (bqAbort x sp val r) >>= fun _ => pure (rAbort x sp val r)
+            | .waiting => pure (rWait x sp val r)
+          else pure (rGuard x sp val r)
+        | _, _ => pure (rNone x)
+      else pure (rSkip x))
+    (hcond : ComputableInPolyTime cond encCtxN encBool)
+    (ho₁ : ComputableInPolyTime o₁ encCtxN (encSilentOption encMulSpec))
+    (ho₂ : ComputableInPolyTime o₂ encCtxN (encSilentOption encBool))
+    (hrSkip : ComputableInPolyTime rSkip encCtxN encNetOut)
+    (hrNone : ComputableInPolyTime rNone encCtxN encNetOut)
+    (hbq : ComputableInPolyTime (fun p : (SimCtx × ℕ) × MulSpec × Bool =>
+      bq p.1 p.2.1 p.2.2) encCtxNB encHComAndBackdoor)
+    (hcond2 : ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        cond2 q.1.1 q.1.2.1 q.1.2.2 q.2) encCtxNBH encBool)
+    (hrGuard : ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        rGuard q.1.1 q.1.2.1 q.1.2.2 q.2) encCtxNBH encNetOut)
+    (htagC : ComputableInPolyTime tag encCtxNBH encOpenPoll)
+    (hrWait : ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        rWait q.1.1 q.1.2.1 q.1.2.2 q.2) encCtxNBH encNetOut)
+    (hpartyI : otherInC → ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        partyI q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH (encFinEnum (Fin 2)))
+    (hpartyX : otherInC → ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        partyX q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH encHComMulInput)
+    (hbqB1Pos : otherInC → ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        bqB1Pos q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH encHComMulBackdoor)
+    (hbqB1Neg : ¬ otherInC → ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        bqB1Neg q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH encHComMulBackdoor)
+    (hbqB2 : ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        bqB2 q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH encHComMulBackdoor)
+    (hrOpen : ∀ e, ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        rOpen q.1.1 q.1.2.1 q.1.2.2 q.2 e) encCtxNBH encNetOut)
+    (hbqAbort : ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        bqAbort q.1.1 q.1.2.1 q.1.2.2 q.2) encCtxNBH encHComMulBackdoor)
+    (hrAbort : ComputableInPolyTime
+      (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+        rAbort q.1.1 q.1.2.1 q.1.2.2 q.2) encCtxNBH encNetOut) :
+    OPPT encCtxN encNetOut fun x => low x.1.param.replyBound (body x) := by
+  refine IsOraclePPTOn.of_eq ?_ fun x => congrArg (low x.1.param.replyBound) (hbody x).symm
+  refine hcomMulIdealNetPort.lowerWith_cond hcond ?_ (hcomMulIdealNetPort.lowerWith_pure hrSkip)
+  refine (oppt_opt2 (o₁ := o₁) (o₂ := o₂) ho₁ ho₂
+    (hcomMulIdealNetPort.lowerWith_pure hrNone) ?_).of_eq fun x =>
+    congrArg (low x.1.param.replyBound) (by cases o₁ x <;> cases o₂ x <;> rfl)
+  refine hcomMulIdealNetPort.lowerWith_bind
+    (oppt_qIdealHComBack (by realize_ppt) (by realize_ppt)) ?_
+  refine hcomMulIdealNetPort.lowerWith_cond hcond2 ?_
+    (hcomMulIdealNetPort.lowerWith_pure hrGuard)
+  refine (oppt_poll (fun t (q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput) =>
+    match t with
+    | .waiting => pure (rWait q.1.1 q.1.2.1 q.1.2.2 q.2)
+    | .opened e =>
+      if otherInC then
+        qIdealParty (partyI q.1.1 q.1.2.1 q.1.2.2 q.2 e)
+            (partyX q.1.1 q.1.2.1 q.1.2.2 q.2 e) >>= fun _ =>
+          qIdealBack (bqB1Pos q.1.1 q.1.2.1 q.1.2.2 q.2 e) >>= fun _ =>
+            qIdealBack (bqB2 q.1.1 q.1.2.1 q.1.2.2 q.2 e) >>= fun _ =>
+              pure (rOpen q.1.1 q.1.2.1 q.1.2.2 q.2 e)
+      else
+        qIdealBack (bqB1Neg q.1.1 q.1.2.1 q.1.2.2 q.2 e) >>= fun _ =>
+          qIdealBack (bqB2 q.1.1 q.1.2.1 q.1.2.2 q.2 e) >>= fun _ =>
+            pure (rOpen q.1.1 q.1.2.1 q.1.2.2 q.2 e)
+    | .aborted =>
+      qIdealBack (bqAbort q.1.1 q.1.2.1 q.1.2.2 q.2) >>= fun _ =>
+        pure (rAbort q.1.1 q.1.2.1 q.1.2.2 q.2))
+    htagC ?_).of_eq fun q =>
+    congrArg (low q.1.1.1.param.replyBound) (by cases tag q <;> rfl)
+  intro t
+  cases t with
+  | waiting => exact hcomMulIdealNetPort.lowerWith_pure hrWait
+  | opened e =>
+    dsimp only
+    by_cases hother : otherInC
+    · simp only [ite_eq_left hother]
+      exact oppt_then (oppt_qIdealParty (by realize_ppt) (hpartyI hother e) (hpartyX hother e))
+        (oppt_then (oppt_qIdealBack (by realize_ppt) (hbqB1Pos hother e))
+          (oppt_then (oppt_qIdealBack (by realize_ppt) (hbqB2 e))
+            (hcomMulIdealNetPort.lowerWith_pure (hrOpen e))))
+    · simp only [ite_eq_right hother]
+      exact oppt_then (oppt_qIdealBack (by realize_ppt) (hbqB1Neg hother e))
+        (oppt_then (oppt_qIdealBack (by realize_ppt) (hbqB2 e))
+          (hcomMulIdealNetPort.lowerWith_pure (hrOpen e)))
+  | aborted =>
+    exact oppt_then (oppt_qIdealBack (by realize_ppt) hbqAbort)
+      (hcomMulIdealNetPort.lowerWith_pure hrAbort)
+
 private theorem oppt_commitU {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT encCtxN encNetOut fun x => low x.1.param.replyBound
@@ -772,44 +905,23 @@ private theorem oppt_commitU {cap : ℕ → ℕ} (hcap : ComputableInPolyTime ca
   · simp only [h0, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
   simp only [h0, not_false_eq_true, decide_true, Bool.true_and]
-  refine hcomMulIdealNetPort.lowerWith_cond (by realize_ppt) ?_
-    (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
-  refine (oppt_opt2
-    (o₁ := fun x : SimCtx × ℕ => reqGet (cap x.1.param.secParam) x.1.state.p0.req x.2)
-    (o₂ := fun x : SimCtx × ℕ => x.1.state.p0.beaverD.lookup x.2)
-    (by realize_ppt) (by realize_ppt) ?_ ?_).of_eq fun x => by
-    cases reqGet (cap x.1.param.secParam) x.1.state.p0.req x.2 <;>
-      cases x.1.state.p0.beaverD.lookup x.2 <;> rfl
-  · exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
-  refine hcomMulIdealNetPort.lowerWith_bind
-    (oppt_qIdealHComBack (by realize_ppt) (by realize_ppt)) ?_
-  refine hcomMulIdealNetPort.lowerWith_cond (by realize_ppt) ?_
-    (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
-  apply oppt_poll_eq
-    (tag := fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+  refine oppt_commitUV
+    (fun x : SimCtx × ℕ => reqGet (cap x.1.param.secParam) x.1.state.p0.req x.2)
+    (fun x : SimCtx × ℕ => x.1.state.p0.beaverD.lookup x.2)
+    (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
       let ctx := q.1.1.1
       classifyOpen (ctx.state.hcom.stepInput 0
         (.queryOpen (linE (cap ctx.param.secParam) ctx.param.secParam
           q.1.1.2 q.1.2.1.idB))).1)
-  · intro q t ht
-    dsimp only at ht
-    rw [ht]
-    cases t <;> rfl
-  · realize_ppt
-  · exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
-  · intro e
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte]
-      exact oppt_then (oppt_qIdealParty (by realize_ppt) (by realize_ppt) (by realize_ppt))
-        (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-          (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-            (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))))
-    · simp only [h1, ↓reduceIte]
-      exact oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-        (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-          (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)))
-  · exact oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-      (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
+    ((1 : Fin 2) ∈ C)
+    (fun x => by
+      cases reqGet (cap x.1.param.secParam) x.1.state.p0.req x.2 <;>
+        cases x.1.state.p0.beaverD.lookup x.2 <;> rfl)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun _ _ => by realize_ppt) (fun _ _ => by realize_ppt) (fun _ _ => by realize_ppt)
+    (fun _ _ => by realize_ppt) (fun _ => by realize_ppt) (fun _ => by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
 
 private theorem oppt_finish0 {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
@@ -1052,44 +1164,23 @@ private theorem oppt_commitV {cap : ℕ → ℕ} (hcap : ComputableInPolyTime ca
   · simp only [h1, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
   simp only [h1, not_false_eq_true, decide_true, Bool.true_and]
-  refine hcomMulIdealNetPort.lowerWith_cond (by realize_ppt) ?_
-    (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
-  refine (oppt_opt2
-    (o₁ := fun x : SimCtx × ℕ => reqGet (cap x.1.param.secParam) x.1.state.p1.req x.2)
-    (o₂ := fun x : SimCtx × ℕ => x.1.state.p1.beaverE.lookup x.2)
-    (by realize_ppt) (by realize_ppt) ?_ ?_).of_eq fun x => by
-    cases reqGet (cap x.1.param.secParam) x.1.state.p1.req x.2 <;>
-      cases x.1.state.p1.beaverE.lookup x.2 <;> rfl
-  · exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
-  refine hcomMulIdealNetPort.lowerWith_bind
-    (oppt_qIdealHComBack (by realize_ppt) (by realize_ppt)) ?_
-  refine hcomMulIdealNetPort.lowerWith_cond (by realize_ppt) ?_
-    (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
-  apply oppt_poll_eq
-    (tag := fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
+  refine oppt_commitUV
+    (fun x : SimCtx × ℕ => reqGet (cap x.1.param.secParam) x.1.state.p1.req x.2)
+    (fun x : SimCtx × ℕ => x.1.state.p1.beaverE.lookup x.2)
+    (fun q : ((SimCtx × ℕ) × MulSpec × Bool) × Option HComAndOutput =>
       let ctx := q.1.1.1
       classifyOpen (ctx.state.hcom.stepInput 1
         (.queryOpen (linD (cap ctx.param.secParam) ctx.param.secParam
           q.1.1.2 q.1.2.1.idA))).1)
-  · intro q t ht
-    dsimp only at ht
-    rw [ht]
-    cases t <;> rfl
-  · realize_ppt
-  · exact hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)
-  · intro d
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte]
-      exact oppt_then (oppt_qIdealParty (by realize_ppt) (by realize_ppt) (by realize_ppt))
-        (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-          (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-            (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))))
-    · simp only [h0, ↓reduceIte]
-      exact oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-        (oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-          (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt)))
-  · exact oppt_then (oppt_qIdealBack (by realize_ppt) (by realize_ppt))
-      (hcomMulIdealNetPort.lowerWith_pure (by realize_ppt))
+    ((0 : Fin 2) ∈ C)
+    (fun x => by
+      cases reqGet (cap x.1.param.secParam) x.1.state.p1.req x.2 <;>
+        cases x.1.state.p1.beaverE.lookup x.2 <;> rfl)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun _ _ => by realize_ppt) (fun _ _ => by realize_ppt) (fun _ _ => by realize_ppt)
+    (fun _ _ => by realize_ppt) (fun _ => by realize_ppt) (fun _ => by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
 
 private theorem oppt_finish1 {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
