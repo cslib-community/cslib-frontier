@@ -20,7 +20,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
 /-!
-# Price-anticipating Nash equilibria, `GAME` potential, and variational inequality
+# Price-anticipating Nash equilibria, `GAME` optimization problem, and variational inequality
 
 This module develops the price-anticipating Nash equilibrium theory for Kelly's proportional
 allocation mechanism ([RoughgardenTardos2007], §17.2.4, Exercises 17.4–17.5; [Johari2007], §21.2.2,
@@ -31,7 +31,7 @@ Theorem 21.2 & Corollary 21.3; [JohariTsitsiklis2004]):
   `continuousOn_derivWithin_payoff`).
 * Positivity of competing bids (`IsNashEquilibrium.sum_erase_pos`, `exists_two_pos_bids`) and
   first-order KKT characterization (`isNashEquilibrium_iff_kkt`).
-* The modified-utility potential problem `GAME` (`modifiedUtility`, `modifiedWelfare`,
+* The modified-welfare optimization problem `GAME` (`modifiedUtility`, `modifiedWelfare`,
   `IsGameOptimum`), existence and uniqueness of the Nash equilibrium
   (`existsUnique_isNashEquilibrium`), and its variational inequality
   (`IsNashEquilibrium.variational_inequality`).
@@ -70,14 +70,14 @@ namespace KellyGame
 variable {ι : Type*} (G : KellyGame ι)
 
 /-- The modified utility `Û_i(x) = (1 - x / C) U_i(x) + (1 / C) ∫_0^x U_i(z) dz` defining the
-potential optimization problem `GAME` ([Johari2007], §21.2, Theorem 21.2, Eq. (21.17), p. 548;
-[JohariTsitsiklis2004]). Requiring `0 < G.capacity` and `IsAdmissibleUtility (G.utility i)`
-(Assumption 1 of [Johari2007], §21.2) prevents division-by-zero collapse at `G.capacity = 0` and
-guarantees that `G.utility i` is continuous (hence interval-integrable) on `[0, max 0 x]`, avoiding
-`intervalIntegral.integral_undef`; clamping `x` to `max 0 x` avoids evaluating outside `[0, ∞)`. -/
-@[expose] noncomputable def modifiedUtility (hC : 0 < G.capacity) (i : ι)
-    (hu : IsAdmissibleUtility (G.utility i)) (x : ℝ) : ℝ :=
-  have _ : 0 < G.capacity ∧ IsAdmissibleUtility (G.utility i) := ⟨hC, hu⟩
+modified-welfare objective of the `GAME` optimization problem ([Johari2007], §21.2, Theorem 21.2,
+Eq. (21.17), p. 548; [JohariTsitsiklis2004], p. 414). Requiring `0 < G.capacity` and
+`IsAdmissibleUtility (G.utility i)` (Assumption 1 of [Johari2007], §21.2) prevents
+division-by-zero collapse at `G.capacity = 0` and guarantees that `G.utility i` is continuous
+(hence interval-integrable) on `[0, max 0 x]`, avoiding `intervalIntegral.integral_undef`;
+clamping `x` to `max 0 x` avoids evaluating outside `[0, ∞)`. -/
+@[expose] noncomputable def modifiedUtility (_hC : 0 < G.capacity) (i : ι)
+    (_hu : IsAdmissibleUtility (G.utility i)) (x : ℝ) : ℝ :=
   (1 - max 0 x / G.capacity) * G.utility i (max 0 x) +
     (1 / G.capacity) * ∫ z in (0 : ℝ)..max 0 x, G.utility i z
 

@@ -19,11 +19,11 @@ import Mathlib.Tactic.Ring
 # Kelly's proportional allocation mechanism and the `3/4` efficiency theorem
 
 This module re-exports the Kelly single-resource allocation model and competitive equilibrium theory
-(`KellyMechanism.Basic`), the price-anticipating Nash equilibrium, `GAME` potential, and
-variational inequality (`KellyMechanism.NashEquilibrium`), and proves the headline Johari–Tsitsiklis
-`3/4` worst-case efficiency guarantee and its tightness on linear-utility instances
-([JohariTsitsiklis2004]; [Johari2007], §21.2, Theorem 21.4, pp. 549–551; [RoughgardenTardos2007],
-§17.2.4, Example 17.6, pp. 453–454).
+(`KellyMechanism.Basic`), the price-anticipating Nash equilibrium, `GAME` optimization problem,
+and variational inequality (`KellyMechanism.NashEquilibrium`), and proves the headline
+Johari–Tsitsiklis `3/4` worst-case efficiency guarantee and its tightness on linear-utility
+instances ([JohariTsitsiklis2004]; [Johari2007], §21.2, Theorem 21.4, pp. 549–551;
+[RoughgardenTardos2007], §17.2.4, Example 17.6, pp. 453–454).
 
 ## Main definitions
 
