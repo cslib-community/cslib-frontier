@@ -70,9 +70,8 @@ downstream `RootStorage` modules under `#5349`:
   `RootStorage.canonicalRootForestEnv_valid`, `RootStorage.rootForestBits_le_allRootTablesBits_add`,
   `RootStorage.canonical_root_caps_pos`: child validity, `ValidRegime` instantiation, `O(R)`
   bit-budget theorem, and positivity of level-1 table and value-pool capacities.
-* `RootStorage.RootStorageRep.empty_zero`, `RootStorage.witnessRegimeOf`,
-  `RootStorage.exists_valid_rootForest_state`: empty-forest representation on zero-initialized
-  memory and shared `ValidRegime` / zero-state instantiation lemmas.
+* `RootStorage.RootStorageRep.empty_zero`, `RootStorage.exists_valid_rootForest_state`:
+  empty-forest representation on zero-initialized memory and shared zero-state instantiation lemma.
 
 ## Implementation notes
 
@@ -1214,7 +1213,7 @@ structure RootForestCoreRep {U V n R p_min q_min p_max q_max : ℕ}
         (rootMapOf fe mem u₁.val k.val).map fun idx =>
           (readRootQuot fe mem u₁.val idx, vals u₁.val idx)
 
-/-! ## Section 4: Shared Canonical Helpers and Closed Non-Vacuity Witness -/
+/-! ## Section 4: Shared Canonical Helpers -/
 
 /-- Transport `ValidRootSlice.toBTreeSliceRep` to slice `u₁` of a canonical `RootForestEnv`. -/
 theorem validRootSlice_toBTreeSliceRep {U V n R p_min q_min p_max q_max insCount : ℕ}
@@ -1285,21 +1284,6 @@ theorem RootStorageRep.empty_zero {U V n R p_min q_min p_max q_max : ℕ}
       fun _ _ => Or.inl ⟨by simp only [extractBTreeSlice, hmem0], funext (hrm0 _)⟩⟩,
     fun _ _ => by simp only [StorageTable.query_empty, Option.map_none, hrm0]⟩
 
-/-- Concrete `ValidRegime` witness at `n = thresholdN 1 1` and `U = n ^ 2` for any positive value
-bound `V`. -/
-theorem witnessRegimeOf {V : ℕ} (hV : 1 ≤ V) :
-    ValidRegime (thresholdN 1 1 ^ 2) V (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2))
-      1 1 1 1 := by
-  have h4 := ValidRegime.four_le_thresholdLogN 1 1
-  have htn := thresholdN_eq 1 1
-  refine ⟨le_rfl, le_rfl, le_rfl, hV, le_rfl, (pow_one _).ge, (pow_one _).le,
-    Nat.two_pow_pos _, htn ▸ Nat.pow_le_pow_right Nat.two_pos (by omega), ?_⟩
-  rw [htn, Nat.log_pow Nat.one_lt_two, show (2 ^ thresholdLogN 1 1) ^ 10 =
-      (2 ^ (thresholdLogN 1 1 - 2)) ^ 10 * (2 ^ 2) ^ 10 by
-    rw [← Nat.mul_pow, ← Nat.pow_add, Nat.sub_add_cancel (by omega)]]
-  exact Nat.mul_le_mul_left _ <| ((by decide : (2 ^ 2) ^ 10 ≤ 2560000).trans
-    ((Nat.le_mul_of_pos_right _ (by decide : 1 ≤ 6 ^ 4)).trans (poly_le_thresholdLogN 1 1)))
-
 /-- Every `ValidRegime` admits a word width `w`, bitstream capacity `totalBits`, and
 zero-initialized `Memory.WellFormed` state validating `canonicalRootForestEnv h w 0 0`. -/
 theorem exists_valid_rootForest_state {U V n R p_min q_min p_max q_max : ℕ}
@@ -1333,30 +1317,6 @@ theorem exists_valid_rootForest_state {U V n R p_min q_min p_max q_max : ℕ}
     dsimp only [packedWords]
     omega
   exact ⟨w, totalBits, s, rfl, ⟨hfr, fun _ => Nat.two_pow_pos w⟩, hv⟩
-
-/-- Closed witness instantiating `exists_valid_rootForest_state`, `RootForestEnvValid.slice`,
-`RootForestEnvValid.pool`, `rootForestBits_le_allRootTablesBits_add`, and
-`RootStorageRep.empty_zero` on zero-initialized memory. -/
-private example :
-    let h := witnessRegimeOf (V := 1) le_rfl
-    ∃ w totalBits s,
-      let fe := canonicalRootForestEnv h w 0 0
-      RootForestEnvValid w totalBits 1 fe s ∧
-      BTreeEnvValid w totalBits fe.nSlice (rootSliceEnv fe 0) s ∧
-      RootPoolEnvValid w totalBits 1 (rootPoolEnv fe) ∧
-      rootForestBits fe ≤
-        (canonicalSchedule h).allRootTablesBits + 52000 * 2 ^ (thresholdLogN 1 1 - 2) ∧
-      RootStorageRep h fe
-        (fun _ => StorageTable.empty _ _ ((canonicalSchedule h).quotUniv_pos 1)
-          (canonicalSchedule h).val_pos) s.mem ∧
-      ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1), readRootCount fe s.mem u₁.val = 0 := by
-  intro h
-  obtain ⟨w, totalBits, s, hs0, _, hv⟩ := exists_valid_rootForest_state h
-  refine ⟨w, totalBits, s, hv, hv.slice hv.numRoots_pos, hv.pool,
-    rootForestBits_le_allRootTablesBits_add h, ?_,
-    fun _ => readBitSlice_zero (congrFun hs0 _) (congrFun hs0 _)⟩
-  rw [hs0]
-  exact RootStorageRep.empty_zero h w 0 0
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

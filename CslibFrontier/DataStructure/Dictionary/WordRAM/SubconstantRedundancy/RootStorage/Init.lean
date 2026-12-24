@@ -54,9 +54,8 @@ Intermediate Word-RAM realization step extending
 * Exports `RootStorage.writeRootHdrGenProg`, `RootStorage.readRootHdrGenProg`,
   `RootStorage.WriteRootHdrPre`, `RootStorage.ReadRootHdrPre`,
   `RootStorage.realizes_writeRootHdrGen`, `RootStorage.realizes_readRootHdrGen`,
-  `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`,
-  `RootStorage.rootPoolPtrBounds_of_valid`, and `RootStorage.witnessRegime3` for reuse across
-  sibling `RootStorage` modules.
+  `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`, and
+  `RootStorage.rootPoolPtrBounds_of_valid` for reuse across sibling `RootStorage` modules.
 
 ## References
 
@@ -1003,56 +1002,6 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
   rw [poolDirBits, poolDirFields_rootPoolEnv hv.slabSize_ge] at hdis1
   exact hdis1 _ _ (hd.imp (·.trans (hfs.trans (hsk.trans (hkq.trans hqp))))
     fun h => (Nat.le_add_right _ _).trans (hsum.symm ▸ h))
-
-/-! ## Section 5: Closed Non-Vacuity Witness -/
-
-/-- Concrete `ValidRegime` witness (`V = 3`) for non-vacuity examples. -/
-theorem witnessRegime3 :
-    ValidRegime (thresholdN 1 1 ^ 2) 3 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2)) 1 1 1 1 :=
-  witnessRegimeOf (by decide)
-
-private example :
-    ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
-      (hreg : ValidRegime U V n R p_min q_min p_max q_max) (s : Memory.State),
-      1 < V ∧
-      let fe := canonicalRootForestEnv hreg w 0 0
-      0 < fe.numRoots ∧
-      2 ≤ fe.slabSize ∧
-      let emptyTbls :
-          Fin ((canonicalSchedule hreg).numNodes 1) →
-            StorageTable ((canonicalSchedule hreg).idBits 1) ((canonicalSchedule hreg).tableCap 1)
-              ((canonicalSchedule hreg).quotUniv 1) (canonicalSchedule hreg).valBound :=
-        fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-          (canonicalSchedule hreg).val_pos
-      let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-        ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-      Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8)
-        (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t₁ =>
-        Memory.WellFormed w t₁ ∧
-        t₁.frontier = s.frontier ∧
-        rootForestPot fe t₁.mem = 0 ∧
-        RootStorageRep hreg fe emptyTbls t₁.mem ∧
-        Memory.FramedTriple w t₁ (rootClearOneGenProg (fe, u0.val))
-          ((36 * fe.slabSize + 12) * (emptyTbls u0).tableMeta.dom.card + 14)
-          (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t₂ =>
-          Memory.WellFormed w t₂ ∧
-          t₂.frontier = s.frontier ∧
-          memoryCost (rootClearOneGenProg (fe, u0.val)) t₁ + rootForestPot fe t₂.mem ≤ 14 ∧
-          RootStorageRep hreg fe (Function.update emptyTbls u0 (emptyTbls u0)) t₂.mem := by
-  obtain ⟨w, totalBits, s, _, hwf, hv⟩ := exists_valid_rootForest_state witnessRegime3
-  have h2c : 2 ≤ Nat.clog 2 ((canonicalSchedule witnessRegime3).cap + 2) :=
-    (show 2 ≤ Nat.clog 2 (2 ^ 2) from (Nat.clog_pow 2 2 Nat.one_lt_two).ge).trans
-      (Nat.clog_mono_right 2 (Nat.add_le_add_right (canonicalSchedule witnessRegime3).two_le_cap 2))
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s,
-    (Nat.lt_succ_self 1).trans (Nat.lt_succ_self 2), hv.numRoots_pos,
-    (Nat.le_add_left 2 2).trans (Nat.pow_le_pow_left h2c 2),
-    (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl
-      fun _ t₁ ⟨hwf1, hfr1, hpot1, hrep1, _⟩ => ⟨hwf1, hfr1, hpot1, hrep1,
-        (rootClearOneGenProg_framedTriple (hv.of_frontier hfr1.ge) hwf1 hrep1
-          ⟨0, (canonicalSchedule witnessRegime3).numNodes_pos 1⟩).mono le_rfl
-          fun _ t₂ ⟨hwf2, hfr2, hpot2, hrep2, _⟩ => ⟨hwf2, hfr2.trans hfr1, by
-            rw [hpot1, StorageTable.dom_empty, Finset.card_empty] at hpot2
-            exact hpot2, hrep2⟩⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

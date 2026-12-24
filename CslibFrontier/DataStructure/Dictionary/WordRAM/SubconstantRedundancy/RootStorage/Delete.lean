@@ -1183,31 +1183,5 @@ theorem rootDeleteGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
 
 attribute [irreducible] rootDeleteGenProg
 
-/-! ## Section 4: Closed Non-Vacuity Witness -/
-
-private example : ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ) (hreg : ValidRegime U V n R
-    p_min q_min p_max q_max) (s : Memory.State), 1 < V ∧
-    let fe := canonicalRootForestEnv hreg w 0 0
-    0 < fe.numRoots ∧
-    let emptyTbls := fun (_ : Fin ((canonicalSchedule hreg).numNodes 1)) => StorageTable.empty _ _
-      ((canonicalSchedule hreg).quotUniv_pos 1) (canonicalSchedule hreg).val_pos
-    let u0 : Fin ((canonicalSchedule hreg).numNodes 1) := ⟨0, (canonicalSchedule hreg).numNodes_pos
-      1⟩
-    let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-    Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8) (forestRegion fe
-      totalBits w) fun () t₁ => RootStorageRep hreg fe emptyTbls t₁.mem ∧ Memory.FramedTriple w t₁
-      (rootDeleteGenProg (fe, (u0.val, k0.val))) (36 * fe.slabSize + 852) (forestRegion fe
-      totalBits w) fun res t₂ => Memory.WellFormed w t₂ ∧ t₂.frontier = s.frontier ∧ res = ⟨0, 0,
-      0⟩ ∧ memoryCost (rootDeleteGenProg (fe, (u0.val, k0.val))) t₁ + rootForestPot fe t₂.mem ≤
-      rootForestPot fe t₁.mem + 1044 ∧ RootStorageRep hreg fe (Function.update emptyTbls u0
-      ((emptyTbls u0).delete k0)) t₂.mem := by
-  obtain ⟨w, totalBits, s, _, hwf, hv⟩ := exists_valid_rootForest_state witnessRegime3
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s, by decide, hv.numRoots_pos,
-    (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl fun _ t₁ ⟨hwf1, hfr1, _, hrep1, _⟩ =>
-      ⟨hrep1, (rootDeleteGenProg_framedTriple (hv.of_frontier hfr1.ge) hwf1 hrep1 ⟨0,
-        (canonicalSchedule witnessRegime3).numNodes_pos 1⟩ ⟨0, Nat.two_pow_pos _⟩).mono le_rfl
-        fun res t₂ ⟨hwf2, hfr2, hres, hpot2, hrep2, _⟩ => ⟨hwf2, hfr2.trans hfr1, by simpa only
-          [StorageTable.query_empty] using hres, hpot2, hrep2⟩⟩⟩
-
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 end

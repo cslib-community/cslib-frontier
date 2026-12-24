@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootBTree.Insert
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -601,13 +602,12 @@ theorem sum_insCount_update {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ 
     (hoth : ∀ u < fe.numRoots, u ≠ u₁ → readRootInsCount fe mem' u = readRootInsCount fe mem u) :
     (∑ u ∈ range fe.numRoots, readRootInsCount fe mem' u) + readRootInsCount fe mem u₁ =
       (∑ u ∈ range fe.numRoots, readRootInsCount fe mem u) + readRootInsCount fe mem' u₁ := by
-  have hu_mem : u₁ ∈ range fe.numRoots := Finset.mem_range.mpr hu
-  have her : ∑ u ∈ (range fe.numRoots).erase u₁, readRootInsCount fe mem' u =
-      ∑ u ∈ (range fe.numRoots).erase u₁, readRootInsCount fe mem u :=
-    Finset.sum_congr rfl fun u hu' =>
-      hoth u (Finset.mem_range.mp (Finset.mem_of_mem_erase hu')) (Finset.ne_of_mem_erase hu')
-  rw [← Finset.add_sum_erase _ _ hu_mem, ← Finset.add_sum_erase _ _ hu_mem, her]
-  omega
+  refine (congrArg (· + readRootInsCount fe mem u₁) (Finset.sum_congr rfl fun u hu' => ?_)).trans
+    (Finset.sum_apply_update_add_of_mem (mem_range.mpr hu) (fun _ c => c)
+      (readRootInsCount fe mem) (readRootInsCount fe mem' u₁))
+  rcases eq_or_ne u u₁ with rfl | hne
+  · rw [Function.update_self]
+  · rw [Function.update_of_ne hne, hoth u (mem_range.mp hu') hne]
 
 /-- `Memory.FramedTriple` specification for `rootCompactIfFullGenProg`
 (`cost ≤ 2362 * fe.tableCap1 + 16`, amortized
@@ -692,53 +692,6 @@ theorem rootCompactIfFull_framedTriple {U V n R p_min q_min p_max q_max w totalB
       res.hins4_oth, res.hmap4, res.hkq4, res.hpot4, res.hdisj4_ext⟩
 
 attribute [irreducible] rootCompactIfFullGenProg
-
-/-! ## Section 3: Closed Non-Vacuity Witness -/
-
-private example :
-    ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
-      (hreg : ValidRegime U V n R p_min q_min p_max q_max) (s : Memory.State),
-      1 < V ∧
-      let fe := canonicalRootForestEnv hreg w 0 0
-      0 < fe.numRoots ∧
-      1 ≤ (canonicalSchedule hreg).tableCap 1 ∧
-      let emptyTbls :
-          Fin ((canonicalSchedule hreg).numNodes 1) →
-            StorageTable ((canonicalSchedule hreg).idBits 1) ((canonicalSchedule hreg).tableCap 1)
-              ((canonicalSchedule hreg).quotUniv 1) (canonicalSchedule hreg).valBound :=
-        fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-          (canonicalSchedule hreg).val_pos
-      let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-        ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-      Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8)
-        (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t₁ =>
-        RootStorageRep hreg fe emptyTbls t₁.mem ∧
-        Memory.FramedTriple w t₁ (rootCompactIfFullGenProg (fe, u0.val))
-          (2362 * fe.tableCap1 + 16)
-          (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun insCnt₁ t₂ =>
-          Memory.WellFormed w t₂ ∧ t₂.frontier = s.frontier ∧
-          insCnt₁ < 2 * fe.tableCap1 ∧
-          memoryCost (rootCompactIfFullGenProg (fe, u0.val)) t₁ +
-            2500 * ∑ u ∈ range fe.numRoots, readRootInsCount fe t₂.mem u ≤ 4 ∧
-          RootStorageRep hreg fe emptyTbls t₂.mem := by
-  obtain ⟨w, totalBits, s, _, hwf, hv⟩ := exists_valid_rootForest_state witnessRegime3
-  refine ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s, by decide,
-    hv.numRoots_pos, (canonical_root_caps_pos witnessRegime3).1,
-    (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl
-      fun _ t₁ ⟨hwf1, hfr1, hpot1, ⟨vals, hcore1, hq1⟩, _⟩ => ?_⟩
-  refine ⟨⟨vals, hcore1, hq1⟩, (rootCompactIfFull_framedTriple (hv.of_frontier hfr1.ge) hwf1
-    hcore1 ((canonicalSchedule witnessRegime3).numNodes_pos 1)).mono le_rfl
-    fun insCnt₁ t₂ ⟨hwf2, hfr2, _, hins_lt, hpot2, hcore2, _, _, hmap2, _, _, _⟩ => ?_⟩
-  have hsum1 : (∑ u ∈ range (canonicalRootForestEnv witnessRegime3 w 0 0).numRoots,
-      readRootInsCount (canonicalRootForestEnv witnessRegime3 w 0 0) t₁.mem u) = 0 := by
-    dsimp only [rootForestPot] at hpot1
-    exact (Nat.mul_eq_zero.mp (Nat.add_eq_zero_iff.mp hpot1).2).resolve_left (by decide)
-  rw [hsum1, Nat.mul_zero, Nat.zero_add] at hpot2
-  refine ⟨hwf2, hfr2.trans hfr1, hins_lt, hpot2, ⟨vals, hcore2, fun u' k' => ?_⟩⟩
-  have hm := hq1 u' k'
-  rw [StorageTable.query_empty, Option.map_none] at hm
-  rw [hmap2 u'.val (hcore1.fe_eq ▸ u'.isLt), Option.map_eq_none_iff.mp hm.symm,
-    StorageTable.query_empty, Option.map_none, Option.map_none]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

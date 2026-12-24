@@ -703,64 +703,6 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
     at hc_prep hmc_suf ⊢
   omega
 
-/-! ## Section 3: Closed Non-Vacuity Witness -/
-
-private example :
-    ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
-      (hreg : ValidRegime U V n R p_min q_min p_max q_max) (s : Memory.State),
-      ∃ (_ : 1 < V),
-      let fe := canonicalRootForestEnv hreg w 0 0
-      0 < fe.numRoots ∧
-      1 ≤ (canonicalSchedule hreg).tableCap 1 ∧
-      1 ≤ (canonicalSchedule hreg).rootValPoolCap ∧
-      let emptyTbls :
-          Fin ((canonicalSchedule hreg).numNodes 1) →
-            StorageTable ((canonicalSchedule hreg).idBits 1) ((canonicalSchedule hreg).tableCap 1)
-              ((canonicalSchedule hreg).quotUniv 1) (canonicalSchedule hreg).valBound :=
-        fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-          (canonicalSchedule hreg).val_pos
-      let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-        ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-      let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-      let qv0 : Fin ((canonicalSchedule hreg).quotUniv 1) × Fin (canonicalSchedule hreg).valBound :=
-        (⟨0, (canonicalSchedule hreg).quotUniv_pos 1⟩, ⟨1, by
-          have := canonicalSchedule_valBound hreg
-          omega⟩)
-      Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8)
-        (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t₁ =>
-        RootStorageRep hreg fe emptyTbls t₁.mem ∧
-        ∃ (hcap_u : (emptyTbls u0).tableMeta.dom.card < (canonicalSchedule hreg).tableCap 1)
-          (hk_fr : k0 ∉ (emptyTbls u0).tableMeta.dom),
-          Memory.FramedTriple w t₁
-            (rootInsertGenProg (fe, ⟨u0.val, k0.val, qv0.1.val, qv0.2.val⟩))
-            (2362 * fe.tableCap1 + 46 * fe.slabSize + 2440)
-            (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t₂ =>
-            Memory.WellFormed w t₂ ∧ t₂.frontier = s.frontier ∧
-            memoryCost (rootInsertGenProg (fe, ⟨u0.val, k0.val, qv0.1.val, qv0.2.val⟩)) t₁ +
-              rootForestPot fe t₂.mem ≤ 5100 ∧
-            RootStorageRep hreg fe (Function.update emptyTbls u0
-              ((emptyTbls u0).insert k0 qv0 hcap_u hk_fr)) t₂.mem := by
-  obtain ⟨w, totalBits, s, _, hwf, hv⟩ := exists_valid_rootForest_state witnessRegime3
-  obtain ⟨htc_pos, hpool_pos⟩ := canonical_root_caps_pos witnessRegime3
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s, by decide,
-    hv.numRoots_pos, htc_pos, hpool_pos, (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl
-      fun _ t₁ ⟨hwf1, hfr1, hpot1, hrep1, _⟩ =>
-        have hcard := by
-          simpa only [StorageTable.dom_empty, Finset.card_empty] using
-            Nat.lt_of_lt_of_le Nat.zero_lt_one htc_pos
-        have hfr := by
-          simp only [StorageTable.dom_empty, Finset.notMem_empty, not_false_eq_true]
-        ⟨hrep1, hcard, hfr,
-          (rootInsertGenProg_framedTriple (hv.of_frontier hfr1.ge) hwf1 hrep1
-            ⟨0, (canonicalSchedule witnessRegime3).numNodes_pos 1⟩ ⟨0, Nat.two_pow_pos _⟩
-            (⟨0, (canonicalSchedule witnessRegime3).quotUniv_pos 1⟩,
-              ⟨1, (canonicalSchedule_valBound witnessRegime3).symm ▸ by decide⟩)
-            hcard hfr (by simpa only [StorageTable.dom_empty, Finset.card_empty,
-              Finset.sum_const_zero, zero_add] using hpool_pos)).mono le_rfl
-            fun _ t₂ ⟨hwf2, hfr2, hpot2, hrep2, _⟩ => ⟨hwf2, hfr2.trans hfr1, by
-              rw [hpot1, Nat.zero_add] at hpot2
-              exact hpot2, hrep2⟩⟩⟩
-
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 
 end

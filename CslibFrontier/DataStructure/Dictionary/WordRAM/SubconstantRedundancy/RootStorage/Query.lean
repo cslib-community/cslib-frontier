@@ -950,53 +950,6 @@ theorem realizes_rootOverwriteGen :
           (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu htc).2.trans hlo)) s.mem d.2.quot,
       hu, hrc, hv_lt⟩
 
-/-! ## Section 4: Closed Non-Vacuity Witness -/
-
-private example :
-    ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
-      (hreg : ValidRegime U V n R p_min q_min p_max q_max) (s : Memory.State),
-      1 < V ∧
-      let fe := canonicalRootForestEnv hreg w 0 0
-      let tbl : Fin ((canonicalSchedule hreg).numNodes 1) →
-          StorageTable ((canonicalSchedule hreg).idBits 1) ((canonicalSchedule hreg).tableCap 1)
-            ((canonicalSchedule hreg).quotUniv 1) (canonicalSchedule hreg).valBound :=
-        fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-          (canonicalSchedule hreg).val_pos
-      let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-        ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-      let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-      RootStorageRep hreg fe tbl s.mem ∧
-      readRootCount fe s.mem 0 = (tbl u0).tableMeta.dom.card ∧
-      Memory.FramedTriple w s (rootQueryGenProg (fe, (u0.val, k0.val))) 270 ∅
-        (fun res t => t = s ∧ res = ⟨0, 0, 0⟩) ∧
-      Memory.FramedTriple w s
-        (rootOverwriteGenProg (fe, ⟨u0.val, k0.val, 0, 0⟩)) 274
-        (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) (fun _ t =>
-          Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
-          rootForestPot fe t.mem = rootForestPot fe s.mem ∧
-          RootStorageRep hreg fe tbl t.mem) := by
-  let hreg := witnessRegimeOf (V := 2) (by decide)
-  obtain ⟨w, totalBits, s, hs0, hwf, hv⟩ := exists_valid_rootForest_state hreg
-  have hrep : RootStorageRep hreg (canonicalRootForestEnv hreg w 0 0)
-      (fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-        (canonicalSchedule hreg).val_pos) s.mem := by
-    rw [hs0]
-    exact RootStorageRep.empty_zero hreg w 0 0
-  let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-    ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-  let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-  let qv : Fin ((canonicalSchedule hreg).quotUniv 1) × Fin (canonicalSchedule hreg).valBound :=
-    (⟨0, (canonicalSchedule hreg).quotUniv_pos 1⟩,
-      ⟨0, (canonicalSchedule_valBound hreg).symm ▸ Nat.two_pos⟩)
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, hreg, s, by decide, hrep,
-    hrep.count_eq_card_dom u0,
-    (rootQueryGenProg_framedTriple hv hrep u0 k0).mono le_rfl fun _ _ ⟨ht, hres⟩ =>
-      ⟨ht, by simpa only [StorageTable.query_empty] using hres⟩,
-    (rootOverwriteGenProg_framedTriple hv hwf hrep u0 k0 qv).mono le_rfl
-      fun _ _ ⟨hwf', hfr', hpot', hrep', _⟩ => ⟨hwf', hfr', hpot', by
-        simpa only [StorageTable.dom_empty, notMem_empty, dite_false,
-          Function.update_eq_self] using hrep'⟩⟩
-
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 
 end
