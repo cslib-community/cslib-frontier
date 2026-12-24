@@ -35,9 +35,14 @@ register_result "fortnow-pp-parityp-oracle" where
     Cslib.Complexity.exists_assignment_not_majority,
     Cslib.BitString.not_forall_xorMajority_iff_threshold
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The source is an \
-    unrefereed preprint of December 2026 (AI-assisted by its own account)."
+  review := .externalAgentReviewed
+  reviewNote := "codex-source-21467. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/21467#issuecomment-8011944074 \
+    Audit baseline commit 44c32b908dd6. Source revision 50ed034c9c1a of fortnow/AI-Papers \
+    (oracle-questions-resolved.pdf, SHA-256 \
+    6b537de989662723bb165a0213f74abc4021a9013c265790905dd53e66a113c2), an unrefereed preprint \
+    of December 2026 (AI-assisted by its own account). The check covers the separation and the \
+    replacement tally witness, not the PSPACE^A inclusions."
   scope := "The theorem says that some oracle A has a tally language in ⊕P^{PP^A} (a language \
     decided by the parity of the accepted certificates of a polynomial-time machine with an \
     oracle in PP^A) that is not in PP^{⊕P^A} (decided by majority of the certificates of a \
