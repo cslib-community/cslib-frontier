@@ -104,48 +104,31 @@ theorem not_solvable_mInstance_loopM (l : List Bool) : ¬(OfTM0.mInstance loopM 
 
 /-- A reusable-start MPCP instance (`start ∈ dominoes`) whose only matches reuse `start` at least
 once: `1 / 11` as start, with `{1 / 11, 11 / ε}` available to follow. -/
-def reusableStartM : MInstance Bool :=
+private def reusableStartM : MInstance Bool :=
   ⟨⟨[true], [true, true]⟩, [⟨[true], [true, true]⟩, ⟨[true, true], []⟩]⟩
 
-/-- The start domino of `reusableStartM` belongs to `dominoes` (Sipser's reusable-start MPCP). -/
-theorem start_mem_reusableStartM : reusableStartM.start ∈ reusableStartM.dominoes := by decide
-
-/-- `reusableStartM` is solvable by reusing `start` once and closing with `11 / ε`. -/
-theorem solvable_reusableStartM : reusableStartM.Solvable :=
-  ⟨[⟨[true], [true, true]⟩, ⟨[true, true], []⟩], by decide, by decide⟩
+/-- `reusableStartM` has `start ∈ dominoes` and is solvable by reusing `start` once and closing
+with `11 / ε`. -/
+example : reusableStartM.start ∈ reusableStartM.dominoes ∧ reusableStartM.Solvable :=
+  ⟨by decide, ⟨[⟨[true], [true, true]⟩, ⟨[true, true], []⟩], by decide, by decide⟩⟩
 
 /-- Dropping `start` from `reusableStartM.dominoes` yields a non-reusable-start instance with
 `start ∉ dominoes`. -/
-def nonReusableStartM : MInstance Bool :=
+private def nonReusableStartM : MInstance Bool :=
   ⟨⟨[true], [true, true]⟩, [⟨[true, true], []⟩]⟩
 
-/-- The start domino of `nonReusableStartM` does not belong to `dominoes`. -/
-theorem start_notMem_nonReusableStartM : nonReusableStartM.start ∉ nonReusableStartM.dominoes := by
-  decide
-
-/-- `nonReusableStartM` is unsolvable: any `k` copies of `11 / ε` give top length `1 + 2 * k`
-and bottom length `2`. -/
-theorem not_solvable_nonReusableStartM : ¬nonReusableStartM.Solvable := by
+/-- `nonReusableStartM` has `start ∉ dominoes` and is unsolvable: any `k` copies of `11 / ε` give
+top length `1 + 2 * k` and bottom length `2`. -/
+example : nonReusableStartM.start ∉ nonReusableStartM.dominoes ∧ ¬nonReusableStartM.Solvable := by
+  refine ⟨by decide, ?_⟩
   rintro ⟨ds, hds, heq⟩
-  have hlen : ∀ l : List (Domino Bool), (∀ d ∈ l, d ∈ nonReusableStartM.dominoes) →
-      (tops l).length = 2 * l.length ∧ (bottoms l).length = 0 := by
-    intro l
-    induction l with
-    | nil => intro _; exact ⟨rfl, rfl⟩
-    | cons d l ih =>
-      intro hl
-      obtain ⟨hd, hrest⟩ := List.forall_mem_cons.mp hl
-      have hd' : d = ⟨[true, true], []⟩ := List.mem_singleton.mp hd
-      obtain ⟨ht, hb⟩ := ih hrest
-      subst hd'
-      rw [tops_cons, bottoms_cons]
-      dsimp only
-      simp only [List.length_append, List.length_cons, List.length_nil, ht, hb]
-      exact ⟨by omega, trivial⟩
-  obtain ⟨ht, hb⟩ := hlen ds hds
+  have hrep : ds = List.replicate ds.length ⟨[true, true], []⟩ :=
+    List.eq_replicate_length.mpr fun d hd => List.mem_singleton.mp (hds d hd)
   have h := congrArg List.length heq
-  dsimp only [nonReusableStartM] at h
-  simp only [List.length_append, List.length_cons, List.length_nil, ht, hb] at h
+  rw [hrep] at h
+  dsimp only [nonReusableStartM, tops, bottoms] at h
+  simp only [List.length_append, List.length_flatMap, List.map_replicate, List.sum_replicate_nat,
+    List.length_cons, List.length_nil] at h
   omega
 
 end Cslib.Tests.PostCorrespondence

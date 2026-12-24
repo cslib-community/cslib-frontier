@@ -20,11 +20,13 @@ import CslibFrontier.Foundations.Computability.ComputablePred
 **Post's correspondence problem is undecidable** [Post1946]; [Sipser2013, Theorem 5.15]: no
 computable predicate decides whether a list of dominoes over `Bool`, or over any alphabet with two
 distinct letters, has a match (`not_computablePred_solvable_bool`, `not_computablePred_solvable`).
-Both separate-start MPCP (`MInstance.Solvable`, where `start` may recur only if it also appears in
-`dominoes`: `not_computablePred_mSolvable_bool`, `not_computablePred_mSolvable`) and Sipser's
-reusable-start MPCP subcase (`I.start ∈ I.dominoes ∧ I.Solvable`:
-`not_computablePred_reusableStart_mSolvable_bool`, `not_computablePred_reusableStart_mSolvable`)
-are undecidable too.
+Separate-start MPCP (`MInstance.Solvable`, where `start` may recur only if it also appears in
+`dominoes`) is undecidable via the halting reduction (`not_computablePred_mSolvable_bool`,
+`not_computablePred_mSolvable`). As an independent consequence of PCP undecidability via computable
+finite search over candidate start dominoes, the reusable-start MPCP subcase
+(`I.start ∈ I.dominoes ∧ I.Solvable`, matching the definition in [Sipser2013, §5.2, p. 228]) is
+undecidable as well (`not_computablePred_reusableStart_mSolvable_bool`,
+`not_computablePred_reusableStart_mSolvable`).
 
 The reduction is from the halting problem for Mathlib's partial recursive codes,
 `ComputablePred.halting_problem`. We use the universal `TM0` machine `M₀'` with finitely many
@@ -40,10 +42,13 @@ Moreover, `MInstance` separates `start` from `dominoes` (so `start` may recur on
 `I.start ∈ I.dominoes`), and `mReduction c` always satisfies
 `(mReduction c).start ∉ (mReduction c).dominoes` (its start domino has empty top while every domino
 in `dominoes` has nonempty top). Thus `halting_manyOneReducible_mSolvable` and
-`not_computablePred_mSolvable*` address separate-start `MInstance`; Sipser's reusable-start MPCP
-(`I.start ∈ I.dominoes ∧ I.Solvable`, [Sipser2013, §5.2]) is proved undecidable separately from
-`not_computablePred_solvable` by finite search over candidate start dominoes
-(`not_computablePred_reusableStart_mSolvable_bool`, `not_computablePred_reusableStart_mSolvable`).
+`not_computablePred_mSolvable*` address separate-start `MInstance`. Undecidability of the
+reusable-start MPCP subcase (`I.start ∈ I.dominoes ∧ I.Solvable`, the definition in
+[Sipser2013, §5.2, p. 228], where the designated start domino belongs to the input list) is proved
+independently from `not_computablePred_solvable` by computable finite search testing each listed
+domino as the start (`not_computablePred_reusableStart_mSolvable_bool`,
+`not_computablePred_reusableStart_mSolvable`); this is a corollary of PCP undecidability rather than
+a formalization of Sipser's Example 5.25 mapping reduction from acceptance to MPCP.
 
 ## Main definitions
 
@@ -60,8 +65,9 @@ in `dominoes` has nonempty top). Thus `halting_manyOneReducible_mSolvable` and
 * `Cslib.PostCorrespondence.not_computablePred_mSolvable_bool`,
   `Cslib.PostCorrespondence.not_computablePred_mSolvable`: separate-start MPCP is undecidable.
 * `Cslib.PostCorrespondence.not_computablePred_reusableStart_mSolvable_bool`,
-  `Cslib.PostCorrespondence.not_computablePred_reusableStart_mSolvable`: **Sipser's reusable-start
-  MPCP** (`I.start ∈ I.dominoes ∧ I.Solvable`) is undecidable.
+  `Cslib.PostCorrespondence.not_computablePred_reusableStart_mSolvable`: undecidability of the
+  reusable-start MPCP subcase (`I.start ∈ I.dominoes ∧ I.Solvable`), derived from PCP
+  undecidability by computable finite search over listed dominoes.
 
 ## References
 
@@ -101,7 +107,7 @@ theorem halting_manyOneReducible_mSolvable :
 
 /-- Separate-start MPCP (`MInstance.Solvable`, where `start` need not belong to `dominoes`) is
 undecidable over the binary alphabet. See `not_computablePred_reusableStart_mSolvable_bool` for
-Sipser's reusable-start subcase `I.start ∈ I.dominoes`. -/
+the reusable-start subcase `I.start ∈ I.dominoes`. -/
 theorem not_computablePred_mSolvable_bool :
     ¬ComputablePred (MInstance.Solvable : MInstance Bool → Prop) := fun h =>
   ComputablePred.halting_problem 0
@@ -109,7 +115,7 @@ theorem not_computablePred_mSolvable_bool :
 
 /-- Separate-start MPCP (`MInstance.Solvable`, where `start` need not belong to `dominoes`) is
 undecidable over every alphabet with two distinct letters. See
-`not_computablePred_reusableStart_mSolvable` for Sipser's reusable-start subcase
+`not_computablePred_reusableStart_mSolvable` for the reusable-start subcase
 `I.start ∈ I.dominoes`. -/
 theorem not_computablePred_mSolvable {α : Type*} [Primcodable α] {a b : α} (hab : a ≠ b) :
     ¬ComputablePred (MInstance.Solvable : MInstance α → Prop) := fun h =>
@@ -149,9 +155,11 @@ private theorem solvable_iff_exists_mem_mSolvable {α : Type*} (P : List (Domino
     exact ⟨d :: ds, List.cons_ne_nil d ds, List.forall_mem_cons.mpr ⟨hd, hds⟩,
       by simpa [tops_cons, bottoms_cons] using heq⟩
 
-/-- **Sipser's reusable-start MPCP is undecidable** over every alphabet with two distinct letters
-[Sipser2013, §5.2]: even restricted to `MInstance`s where `I.start ∈ I.dominoes` (allowing the
-start domino to recur in the match), solvability is not a computable predicate. -/
+/-- Independent consequence of PCP undecidability (`not_computablePred_solvable`): over any alphabet
+with two distinct letters, the reusable-start MPCP subcase `I.start ∈ I.dominoes ∧ I.Solvable`
+(matching the definition in [Sipser2013, §5.2, p. 228], where the designated start domino belongs to
+the input list) is not a computable predicate. Proved by computable finite search testing each
+listed domino as the start, rather than by a mapping reduction from Turing-machine acceptance. -/
 theorem not_computablePred_reusableStart_mSolvable {α : Type*} [Primcodable α] {a b : α}
     (hab : a ≠ b) :
     ¬ComputablePred (fun I : MInstance α => I.start ∈ I.dominoes ∧ I.Solvable) := by
@@ -164,8 +172,9 @@ theorem not_computablePred_reusableStart_mSolvable {α : Type*} [Primcodable α]
       (solvable_iff_exists_mem_mSolvable P).symm
   exact not_computablePred_solvable hab hsol
 
-/-- **Sipser's reusable-start MPCP is undecidable** over the binary alphabet
-[Sipser2013, §5.2]. -/
+/-- Independent consequence of PCP undecidability over the binary alphabet: the reusable-start MPCP
+subcase `I.start ∈ I.dominoes ∧ I.Solvable` (the definition in [Sipser2013, §5.2, p. 228]) is not a
+computable predicate, obtained by specializing `not_computablePred_reusableStart_mSolvable`. -/
 theorem not_computablePred_reusableStart_mSolvable_bool :
     ¬ComputablePred (fun I : MInstance Bool => I.start ∈ I.dominoes ∧ I.Solvable) :=
   not_computablePred_reusableStart_mSolvable (by decide : true ≠ false)
