@@ -155,9 +155,8 @@ theorem instance_of_solution {τ : Fin (2 * n) → Ty (Base ⊕ X)}
     (ok : ContextSolution rows names ctx.fit τ) :
     StackInstance Δ (scope.map (τ ∘ binderPort)) := by
   classical
-  let g (x : F) :=
-    if h : ∃ i, ctx.type i = .base (.inr x) then τ (binderPort (ctx.row h.choose))
-    else τ (resultPort root)
+  let g (x : F) := Function.extend ctx.type (fun i => τ (binderPort (ctx.row i)))
+    (fun _ => τ (resultPort root)) (.base (.inr x))
   refine ⟨g, (ctx.stack_eq (g := g) (f := τ ∘ binderPort) ?_).symm⟩
   intro i
   simp only [Function.comp_apply]
@@ -172,7 +171,8 @@ theorem instance_of_solution {τ : Fin (2 * n) → Ty (Base ⊕ X)}
     | inr x =>
       have h : ∃ i, ctx.type i = .base (.inr x) := ⟨i, eq⟩
       change _ = g x
-      rw [show g x = _ from dite_eq_left h, (ctx.leaf i eq).2 _ h.choose_spec]
+      simp only [g, Function.extend_def, dite_eq_left h,
+        (ctx.leaf i eq).2 _ (Classical.choose_spec h)]
   | arrow A B ihA ihB =>
     obtain ⟨j, l, hl, hj, hk⟩ := ctx.arrow i eq
     have solved := ok.solves (ctx.row i)
