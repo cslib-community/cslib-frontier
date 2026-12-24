@@ -361,8 +361,9 @@ theorem rank_bound_sharedIndices {π : ∀ l, J l → I} {d : L → ℕ} (hd : �
     (G := Matrix.of fun x y => g (cutEquiv c _ (x, y)))
     (E := Matrix.of fun x y => e (cutEquiv c _ (x, y)))
     (hY := ?_) (hε0 := hε0) (hε1 := hε1) (hE := ?_) (hR := ?_)
-  · rintro ⟨β, i, j⟩ ⟨β', i', j'⟩ h
-    have := blockRow_blockCol_injective (a₁ := (β, φ i, φ j)) (a₂ := (β', φ i', φ j')) h
+  · intro β i j β' i' j' h1 h2
+    have := blockRow_blockCol_injective (a₁ := (β, φ i, φ j)) (a₂ := (β', φ i', φ j'))
+      (Prod.ext h1 h2)
     simpa only [Prod.mk.injEq, EmbeddingLike.apply_eq_iff_eq] using this
   · have := sum_toMatrix_sq_le (c := c) (π := π) (d := d)
     rwa [card_crossing (c := c) (π := π) (d := d)] at this
