@@ -19,7 +19,8 @@ import Mathlib.Tactic.NormNum.Prime
 Exercises `Cslib.Crypto.Protocols.ProxySignature` over `ZMod 7`: honest delegation and proxy
 signing, `DecidableEq` on `Delegation` and `ProxySig`, two-fork extraction of `skO`, `skProxy`,
 and `skP` (`decide +kernel`), cross-proxy hijacking rejection (`pkE7 ≠ pkP7`), tampered warrant
-and wrong-key/delegation rejections, and the `g = 0` degeneracy boundary, plus PPT non-vacuity
+and wrong-key/delegation rejections, the `g = 0` degeneracy boundary, unweighted `pkP`-cancellation
+vs. challenge-weighted cancellation obstruction, rogue-`pkO'` re-attribution, and PPT non-vacuity
 witnesses for `wordDelegationForkGame` and `wordProxySigForkGame`.
 -/
 
@@ -112,6 +113,32 @@ example :
         deriveProxySk skP7 del7 ∧
       extractProxySignerSk del7.respSigma (hm7 sig7.warrant sig7.commitK 3 sig7.sigR)
           (hm7 sig7Alt.warrant sig7Alt.commitK 4 sig7Alt.sigR) sig7 sig7Alt = skP7 := by
+  decide +kernel
+
+/-- Concrete `ZMod 7` boundary witnesses: unweighted `pkP`-cancellation succeeds without `skP7`,
+the same commitment `K = k • g - pkP` fails to cancel `pkP7` under challenge-weighted
+`K + e • (pkO + pkP)` with `e ≠ 1` and `pkP7 ≠ 0`, and omitted `pkO`/`(pkO, pkP)` hash bindings
+allow re-attributing `sig7` to a distinct pair `(pkO', pkE7)`. -/
+example :
+    let commitK := (4 : ZMod 7) • g7 - pkP7
+    let e := hw7 1 pkP7 commitK
+    let skForge := (4 : ZMod 7) + e * skO7
+    let sigR := (6 : ZMod 7) • g7
+    let sigForge : ProxySig (ZMod 7) ℕ 7 :=
+      ⟨1, commitK, sigR, 6 + hm7 1 commitK 3 sigR * skForge⟩
+    let cE := hw7 sig7.warrant pkE7 sig7.commitK
+    let pkO' := cE⁻¹ • (hw7 sig7.warrant pkP7 sig7.commitK • pkO7 + pkP7 - pkE7)
+    verifyProxySig g7 hw7 hm7 pkO7 pkP7 3 sigForge = true ∧
+      pkP7 ≠ 0 ∧
+      e ≠ 1 ∧
+      commitK + e • (pkO7 + pkP7) = (4 : ZMod 7) • g7 + e • pkO7 + (e - 1) • pkP7 ∧
+      commitK + e • (pkO7 + pkP7) ≠ ((4 : ZMod 7) + e * skO7) • g7 ∧
+      cE ≠ 0 ∧
+      pkO' ≠ pkO7 ∧
+      pkE7 ≠ pkP7 ∧
+      proxyPubKey hw7 pkO' pkE7 sig7.warrant sig7.commitK =
+        proxyPubKey hw7 pkO7 pkP7 sig7.warrant sig7.commitK ∧
+      verifyProxySig g7 hw7 hm7 pkO' pkE7 3 sig7 = true := by
   decide +kernel
 
 end ExtractionTests
