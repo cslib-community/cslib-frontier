@@ -1,0 +1,264 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate (Mathlib, beside `Mathlib/LinearAlgebra/Matrix/Rank.lean`)
+
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import Mathlib.Analysis.MeanInequalities
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+
+/-!
+# Rank of an identity block under a norm error and a divisible error
+
+Suppose an identity matrix with `r` rows is written as `Z + G + E`. Here `Z` has entries in
+`2 ^ (-b) ℤ`, `G` has entries in `2 ^ q ℤ`, and `E` is a real error with squared Frobenius norm at
+most `ε ^ 2 r`, for some `0 ≤ ε < 1`. Then the rank `R` of `Z` satisfies
+`(1 - ε ^ 2) r (q - log₂ (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) R`. This is the bound of
+[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1] on the identity block chosen in its proof.
+
+The proof follows the paper.
+* The rank `s` of `1 - E` is at least `r - ‖E‖_F ^ 2`. Indeed `E` fixes the kernel of `1 - E`, and
+  by Bessel's inequality the squared norms of `E` applied to an orthonormal basis of that kernel sum
+  to at most `‖E‖_F ^ 2`.
+* Some `s × s` minor `D` of `1 - E = Z + G` is nonzero. By the two-error minor bound,
+  `|D| ≥ 2 ^ (q (s - R) - b R)`.
+* By Hadamard's inequality and the inequality of arithmetic and geometric means,
+  `|D| ≤ (‖A‖_F / √s) ^ s` for the submatrix `A`. The triangle inequality bounds `‖A‖_F` by
+  `√s + ‖E‖_F`.
+
+## Main results
+
+* `Cslib.ForMathlib.Matrix.card_sub_sum_sq_le_rank_one_sub`: `r - ‖E‖_F ^ 2 ≤ rank (1 - E)` for
+  a real square matrix `E` with `r` rows.
+* `Cslib.ForMathlib.Matrix.det_sq_le_sum_sq_div_pow`: `det A ^ 2 ≤ (‖A‖_F ^ 2 / s) ^ s` for a real
+  `s × s` matrix `A`.
+* `Cslib.ForMathlib.Matrix.rank_bound_of_two_errors`: the rank bound above.
+-/
+
+public section
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Finset
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
+/-- A real square matrix `E` with `r` rows satisfies `r - ‖E‖_F ^ 2 ≤ rank (1 - E)`: `E` is the
+identity on the kernel of `1 - E`, and the squared norms of `E` applied to an orthonormal basis of
+that kernel sum to at most `‖E‖_F ^ 2`. -/
+theorem card_sub_sum_sq_le_rank_one_sub (E : Matrix ι ι ℝ) :
+    (Fintype.card ι : ℝ) - ∑ i, ∑ j, E i j ^ 2 ≤ (1 - E).rank := by
+  let L := toEuclideanLin (1 - E)
+  let K := LinearMap.ker L
+  have hrank : (1 - E).rank = Module.finrank ℝ (LinearMap.range L) :=
+    rank_eq_finrank_range_toLin (1 - E) (EuclideanSpace.basisFun ι ℝ).toBasis
+      (EuclideanSpace.basisFun ι ℝ).toBasis
+  have hnull : Module.finrank ℝ (LinearMap.range L) + Module.finrank ℝ K = Fintype.card ι := by
+    rw [LinearMap.finrank_range_add_finrank_ker, finrank_euclideanSpace]
+  let bK := stdOrthonormalBasis ℝ K
+  let u : Fin (Module.finrank ℝ K) → EuclideanSpace ℝ ι := fun k => (bK k : EuclideanSpace ℝ ι)
+  have hu : Orthonormal ℝ u := bK.orthonormal.comp_linearIsometry K.subtypeₗᵢ
+  have hEu : ∀ k i, ∑ l, E i l * u k l = u k i := by
+    intro k i
+    have h0 : L (u k) = 0 := (bK k).property
+    have := congrArg (fun v : EuclideanSpace ℝ ι => v i) h0
+    simp only [L, toLpLin_apply, sub_mulVec, one_mulVec, PiLp.toLp_apply, Pi.sub_apply,
+      PiLp.zero_apply, sub_eq_zero] at this
+    exact this.symm
+  let row : ι → EuclideanSpace ℝ ι := fun i => WithLp.toLp 2 (E i)
+  have hsum : (Module.finrank ℝ K : ℝ) ≤ ∑ i, ∑ j, E i j ^ 2 := by
+    calc (Module.finrank ℝ K : ℝ) = ∑ k, ‖u k‖ ^ 2 := by simp [hu.1]
+    _ = ∑ k, ∑ i, ‖inner ℝ (u k) (row i)‖ ^ 2 := by
+        refine sum_congr rfl fun k _ => ?_
+        rw [EuclideanSpace.norm_sq_eq]
+        refine sum_congr rfl fun i _ => ?_
+        rw [← hEu k i]
+        simp [row, PiLp.inner_apply]
+    _ = ∑ i, ∑ k, ‖inner ℝ (u k) (row i)‖ ^ 2 := sum_comm
+    _ ≤ ∑ i, ‖row i‖ ^ 2 := sum_le_sum fun i _ =>
+        Orthonormal.sum_inner_products_le (s := univ) (row i) hu
+    _ = ∑ i, ∑ j, E i j ^ 2 := by simp [row, EuclideanSpace.norm_sq_eq]
+  have : ((1 - E).rank : ℝ) + Module.finrank ℝ K = Fintype.card ι := by
+    rw [hrank]
+    exact_mod_cast hnull
+  linarith
+
+/-- Hadamard's inequality combined with the inequality of arithmetic and geometric means: a real
+`s × s` matrix satisfies `det A ^ 2 ≤ (‖A‖_F ^ 2 / s) ^ s`. -/
+theorem det_sq_le_sum_sq_div_pow {s : ℕ} (A : Matrix (Fin s) (Fin s) ℝ) :
+    A.det ^ 2 ≤ ((∑ i, ∑ j, A i j ^ 2) / s) ^ s := by
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · simp
+  have had := hadamard_det_sq_le A
+  simp only [Real.norm_eq_abs, sq_abs] at had
+  refine had.trans ?_
+  set z : Fin s → ℝ := fun i => ∑ j, A i j ^ 2
+  have hz : ∀ i ∈ univ, 0 ≤ z i := fun i _ => sum_nonneg fun j _ => sq_nonneg _
+  have amgm := Real.geom_mean_le_arith_mean univ (fun _ => (1 : ℝ)) z (fun _ _ => zero_le_one)
+    (by simp [hs]) hz
+  simp only [Real.rpow_one, one_mul, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+    mul_one] at amgm
+  have hP : 0 ≤ ∏ i, z i := prod_nonneg hz
+  calc ∏ i, z i = ((∏ i, z i) ^ (s : ℝ)⁻¹) ^ s := by
+        rw [← Real.rpow_natCast, ← Real.rpow_mul hP, inv_mul_cancel₀ (by positivity),
+          Real.rpow_one]
+    _ ≤ ((∑ i, z i) / s) ^ s := pow_le_pow_left₀ (by positivity) amgm s
+
+/-- For `g ≥ 0` and an injective `e`, the sum of `g ∘ e` is at most the sum of `g`. -/
+private theorem sum_comp_le_sum {α β : Type*} [Fintype α] [Fintype β] {e : α → β}
+    (he : Function.Injective e) {g : β → ℝ} (hg : ∀ x, 0 ≤ g x) :
+    ∑ a, g (e a) ≤ ∑ x, g x := by
+  classical
+  rw [← sum_image fun a _ b _ h => he h]
+  exact sum_le_sum_of_subset_of_nonneg (subset_univ _) fun x _ _ => hg x
+
+/-- A square submatrix of `1 - E`, with injective row and column choices and `s > 0` rows, has
+determinant of absolute value at most `(1 + √(‖E‖_F ^ 2 / s)) ^ s`. -/
+private theorem abs_det_submatrix_one_sub_le (E : Matrix ι ι ℝ) {s : ℕ} (hs : 0 < s)
+    {rr cc : Fin s → ι} (hrr : Function.Injective rr) (hcc : Function.Injective cc) :
+    |((1 - E).submatrix rr cc).det| ≤ (1 + √((∑ i, ∑ j, E i j ^ 2) / s)) ^ s := by
+  set δ : Fin s × Fin s → ℝ := fun p => if rr p.1 = cc p.2 then 1 else 0
+  set e : Fin s × Fin s → ℝ := fun p => E (rr p.1) (cc p.2)
+  set F := ∑ i, ∑ j, E i j ^ 2
+  have hδ : ∑ p, δ p ^ 2 ≤ s := by
+    rw [Fintype.sum_prod_type]
+    calc ∑ i, ∑ j, δ (i, j) ^ 2 ≤ ∑ _i : Fin s, (1 : ℝ) := sum_le_sum fun i _ => by
+          simp only [δ, ite_pow, one_pow, zero_pow two_ne_zero, sum_boole]
+          exact_mod_cast card_le_one.2 fun a ha b hb => hcc (by
+            simp only [mem_filter] at ha hb
+            rw [← ha.2, ← hb.2])
+      _ = s := by simp
+  have he : ∑ p, e p ^ 2 ≤ F := by
+    rw [Fintype.sum_prod_type]
+    calc ∑ i, ∑ j, e (i, j) ^ 2 ≤ ∑ i, ∑ y, E (rr i) y ^ 2 :=
+          sum_le_sum fun i _ => sum_comp_le_sum hcc fun y => sq_nonneg (E (rr i) y)
+      _ ≤ F := sum_comp_le_sum hrr fun x => sum_nonneg fun y _ => sq_nonneg (E x y)
+  have hF : 0 ≤ F := sum_nonneg fun i _ => sum_nonneg fun j _ => sq_nonneg _
+  have hfro : ∑ i, ∑ j, ((1 - E).submatrix rr cc) i j ^ 2 ≤ (√s + √F) ^ 2 := by
+    have hcs := Real.sum_mul_le_sqrt_mul_sqrt univ δ (fun p => -e p)
+    simp only [neg_sq] at hcs
+    have hexp : ∑ i, ∑ j, ((1 - E).submatrix rr cc) i j ^ 2 =
+        ∑ p, δ p ^ 2 + 2 * ∑ p, δ p * -e p + ∑ p, e p ^ 2 := by
+      rw [← Fintype.sum_prod_type', mul_sum, ← sum_add_distrib, ← sum_add_distrib]
+      refine sum_congr rfl fun p _ => ?_
+      simp only [submatrix_apply, δ, e]
+      rw [Matrix.sub_apply, Matrix.one_apply]
+      split_ifs <;> ring
+    have h1 : √(∑ p, δ p ^ 2) ≤ √s := Real.sqrt_le_sqrt hδ
+    have h2 : √(∑ p, e p ^ 2) ≤ √F := Real.sqrt_le_sqrt he
+    have hsq1 := Real.sq_sqrt (sum_nonneg fun p (_ : p ∈ univ) => sq_nonneg (δ p))
+    have hsq2 := Real.sq_sqrt (sum_nonneg fun p (_ : p ∈ univ) => sq_nonneg (e p))
+    rw [hexp]
+    nlinarith [Real.sqrt_nonneg (∑ p, δ p ^ 2), Real.sqrt_nonneg (∑ p, e p ^ 2),
+      Real.sqrt_nonneg (s : ℝ), Real.sqrt_nonneg F, Real.sq_sqrt (Nat.cast_nonneg (α := ℝ) s),
+      Real.sq_sqrt hF]
+  have hs' : (0 : ℝ) < s := by exact_mod_cast hs
+  have hc : (√s + √F) ^ 2 / s = (1 + √(F / s)) ^ 2 := by
+    rw [Real.sqrt_div' _ hs'.le]
+    field_simp
+    rw [Real.sq_sqrt hs'.le]
+  have hD := (det_sq_le_sum_sq_div_pow ((1 - E).submatrix rr cc)).trans
+    (pow_le_pow_left₀ (div_nonneg (sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _)
+      hs'.le) (div_le_div_of_nonneg_right hfro hs'.le) s)
+  rw [hc, ← pow_mul, mul_comm, pow_mul] at hD
+  have hcpos : 0 ≤ (1 + √(F / s)) ^ s := by positivity
+  have h := Real.abs_le_sqrt hD
+  rwa [Real.sqrt_sq hcpos] at h
+
+/-- **Rank under a norm error and a divisible error** on an identity block
+[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1]. If `Z` and `G` are integer matrices and the
+identity matrix with `r` rows equals `2 ^ (-b) • Z + 2 ^ q • G + E` with `‖E‖_F ^ 2 ≤ ε ^ 2 r` for
+some `0 ≤ ε < 1`, then every `R ≥ rank Z` satisfies
+`(1 - ε ^ 2) r (q - log₂ (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) R`. -/
+theorem rank_bound_of_two_errors {Z G : Matrix ι ι ℤ} {E : Matrix ι ι ℝ} {b q R : ℕ} {ε : ℝ}
+    (hY : ((2 : ℝ) ^ b)⁻¹ • Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ q • G.map (Int.cast : ℤ → ℝ) +
+      E = 1)
+    (hε0 : 0 ≤ ε) (hε1 : ε < 1) (hE : ∑ i, ∑ j, E i j ^ 2 ≤ ε ^ 2 * Fintype.card ι)
+    (hR : (Z.map (Int.cast : ℤ → ℝ)).rank ≤ R) :
+    (1 - ε ^ 2) * Fintype.card ι * (q - Real.logb 2 (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) * R := by
+  set r : ℝ := (Fintype.card ι : ℝ)
+  set F := ∑ i, ∑ j, E i j ^ 2
+  set L := Real.logb 2 (1 + ε / √(1 - ε ^ 2))
+  set s := (1 - E).rank
+  have hε2 : 0 < 1 - ε ^ 2 := by nlinarith
+  have hr : 0 ≤ r := Nat.cast_nonneg _
+  have hs : (1 - ε ^ 2) * r ≤ s := by
+    have := card_sub_sum_sq_le_rank_one_sub E
+    linarith
+  have hL0 : 0 ≤ L := Real.logb_nonneg one_lt_two
+    (le_add_of_nonneg_right (div_nonneg hε0 (Real.sqrt_nonneg _)))
+  have hB : ((2 : ℝ) ^ b)⁻¹ • Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ q • G.map (Int.cast : ℤ → ℝ) =
+      1 - E := by
+    rw [← hY]
+    abel
+  by_cases hRs : s ≤ R
+  · have hsR : (s : ℝ) ≤ R := by exact_mod_cast hRs
+    have : (1 - ε ^ 2) * r * (q - L) ≤ (1 - ε ^ 2) * r * q :=
+      mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+    nlinarith [Nat.cast_nonneg (α := ℝ) q, Nat.cast_nonneg (α := ℝ) b, Nat.cast_nonneg (α := ℝ) R]
+  push Not at hRs
+  have hspos : 0 < s := lt_of_le_of_lt (Nat.zero_le _) hRs
+  obtain ⟨rr, cc, hrr, hcc, hD⟩ := _root_.Matrix.exists_submatrix_det_ne_zero (1 - E)
+  have hsub : (1 - E).submatrix rr cc = ((2 : ℝ) ^ b)⁻¹ • (Z.submatrix rr cc).map Int.cast +
+      (2 : ℝ) ^ q • (G.submatrix rr cc).map Int.cast := by
+    have key : ∀ {n : ℕ} (rr cc : Fin n → ι), (1 - E).submatrix rr cc =
+        ((2 : ℝ) ^ b)⁻¹ • (Z.submatrix rr cc).map Int.cast +
+          (2 : ℝ) ^ q • (G.submatrix rr cc).map Int.cast := by
+      intro n rr cc
+      rw [← hB]
+      rfl
+    exact key rr cc
+  have hRsub : ((Z.submatrix rr cc).map (Int.cast : ℤ → ℝ)).rank ≤ R :=
+    (rank_submatrix_le_of_finite_width (Z.map (Int.cast : ℤ → ℝ)) rr cc).trans hR
+  have hlow := zpow_le_abs_det_two_error (K := ℝ) (Z.submatrix rr cc) (G.submatrix rr cc) b q hRsub
+    (hsub ▸ hD)
+  rw [← hsub, Fintype.card_fin] at hlow
+  have hup := abs_det_submatrix_one_sub_le E hspos hrr hcc
+  set c := 1 + √(F / s)
+  have hc1 : 1 ≤ c := le_add_of_nonneg_right (Real.sqrt_nonneg _)
+  -- compare base-two logarithms
+  have hlog : ((q : ℤ) * (s - R : ℕ) - b * R : ℤ) ≤ s * Real.logb 2 c := by
+    have h := Real.logb_le_logb_of_le one_lt_two (zpow_pos two_pos _) (hlow.trans hup)
+    rwa [← Real.rpow_intCast, Real.logb_rpow two_pos (by norm_num), Real.logb_pow] at h
+  have hsR : ((s - R : ℕ) : ℝ) = s - R := by
+    rw [Nat.cast_sub hRs.le]
+  push_cast at hlog
+  rw [hsR] at hlog
+  -- the logarithm is at most `L`
+  have hcL : Real.logb 2 c ≤ L := by
+    have hs' : (0 : ℝ) < s := by exact_mod_cast hspos
+    have hsq : √(F / s) ≤ ε / √(1 - ε ^ 2) := by
+      rw [show ε / √(1 - ε ^ 2) = √(ε ^ 2 / (1 - ε ^ 2)) by
+        rw [Real.sqrt_div' _ hε2.le, Real.sqrt_sq hε0]]
+      refine Real.sqrt_le_sqrt ?_
+      rw [div_le_div_iff₀ hs' hε2]
+      nlinarith
+    exact Real.logb_le_logb_of_le one_lt_two (by linarith) (by simp only [c]; linarith)
+  by_cases hqL : 0 ≤ (q : ℝ) - L
+  · calc (1 - ε ^ 2) * r * (q - L) ≤ s * (q - L) := mul_le_mul_of_nonneg_right hs hqL
+      _ ≤ s * (q - Real.logb 2 c) := mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _)
+      _ ≤ (q + b) * R := by nlinarith
+  · push Not at hqL
+    have : (1 - ε ^ 2) * r * (q - L) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos (by positivity) hqL.le
+    have : (0 : ℝ) ≤ (q + b) * R := by positivity
+    linarith
+
+/-- The hypotheses of `rank_bound_of_two_errors` are satisfiable, and its bound is attained at
+`R = 0`: the identity with two rows is `2 ^ 0 • 1` with `Z = 0`, `E = 0` and `ε = 0`, and both
+sides of the bound are zero. -/
+private example : (1 - (0 : ℝ) ^ 2) * Fintype.card (Fin 2) *
+    ((0 : ℕ) - Real.logb 2 (1 + 0 / √(1 - (0 : ℝ) ^ 2))) ≤ ((0 : ℕ) + (0 : ℕ)) * (0 : ℕ) ∧
+    (1 - (0 : ℝ) ^ 2) * Fintype.card (Fin 2) *
+      ((0 : ℕ) - Real.logb 2 (1 + 0 / √(1 - (0 : ℝ) ^ 2))) = 0 :=
+  ⟨rank_bound_of_two_errors (Z := 0) (G := 1) (E := 0) (b := 0) (q := 0) (R := 0)
+    (by simp) le_rfl one_pos (by simp) (by simp), by simp⟩
+
+end Cslib.ForMathlib.Matrix
