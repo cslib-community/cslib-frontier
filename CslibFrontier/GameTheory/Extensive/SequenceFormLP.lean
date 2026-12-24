@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.GameTheory.Extensive.MappedNash
 public import CslibFrontier.GameTheory.Extensive.RestrictInfoSet
+public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -405,7 +404,7 @@ theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Ac
     [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
   obtain ⟨β, hβ⟩ := exists_isBehaviorNash_map hpr (fun _ => id)
-    (fun _ _ _ _ _ _ _ h => h) (fun _ _ _ => le_rfl)
+    (fun _ _ _ _ _ _ h => h) (fun _ _ _ => le_rfl)
   exact ⟨fun i => (β i).val, hβ⟩
 
 end BehaviorNash

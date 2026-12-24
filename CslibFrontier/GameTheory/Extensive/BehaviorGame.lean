@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
+public import CslibFrontier.GameTheory.Extensive.MappedNash
 
 /-!
 # The strategic game of behavior strategies
