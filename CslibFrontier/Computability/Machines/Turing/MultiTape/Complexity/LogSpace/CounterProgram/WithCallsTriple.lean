@@ -76,15 +76,14 @@ theorem mono {n' : ℕ} (h : P.Triple w W G n pre s post) (hn : n ≤ n') :
   let ⟨x', hr, hq⟩ := h x hx
   ⟨x', hr.mono hn, hq⟩
 
-/-- **Postconditions from one start combine**, since runs are deterministic: if the statement
-runs from `x` to registers with `Q i` for each `i`, it runs to registers with all of them. -/
-theorem forall_of_eq {ι : Sort*} (i₀ : ι) {x : List ℕ × List ℕ}
-    {Q : ι → List ℕ × List ℕ → Prop} (h : ∀ i, P.Triple w W G n (· = x) s (Q i)) :
-    P.Triple w W G n (· = x) s fun y => ∀ i, Q i y := by
-  rintro _ rfl
-  obtain ⟨y, hy, -⟩ := h i₀ _ rfl
+/-- **Postconditions combine**, since runs are deterministic: if the statement runs from every
+start with `pre` to registers with `Q i` for each `i`, it runs to registers with all of them. -/
+theorem forall_post {ι : Sort*} (i₀ : ι) {Q : ι → List ℕ × List ℕ → Prop}
+    (h : ∀ i, P.Triple w W G n pre s (Q i)) : P.Triple w W G n pre s fun y => ∀ i, Q i y := by
+  intro x hx
+  obtain ⟨y, hy, -⟩ := h i₀ x hx
   refine ⟨y, hy, fun i => ?_⟩
-  obtain ⟨y', hy', hq⟩ := h i _ rfl
+  obtain ⟨y', hy', hq⟩ := h i x hx
   rwa [hy.det hy']
 
 /-- `skip`: the registers fit and meet the postcondition. -/
@@ -259,19 +258,6 @@ theorem Call.imp {p : ℕ} {g args : List ℕ} {n : ℕ} {Q Q' : List ℕ → �
     (h : S.Call P w W G p g args n Q) (hQ : ∀ g' v, Q g' v → Q' g' v) :
     S.Call P w W G p g args n Q' :=
   ⟨h.1, h.2.1, h.2.2.1, fun g' v hq => hQ g' v (h.2.2.2 g' v hq)⟩
-
-/-- The specification that takes the specification of each procedure from the family `sel`, so
-that the procedures of one program can be specified separately. -/
-def pick (sel : ℕ → Spec) : Spec where
-  pre p := (sel p).pre p
-  post p := (sel p).post p
-  need p := (sel p).need p
-
-/-- A call under `Turing.CounterProgram.WithCalls.Spec.pick` is a call under the specification of
-the callee. -/
-theorem pick_call {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} {n : ℕ} {Q : List ℕ → ℕ → Prop} :
-    (pick sel).Call P w W G p g args n Q ↔ (sel p).Call P w W G p g args n Q :=
-  Iff.rfl
 
 end Spec
 
