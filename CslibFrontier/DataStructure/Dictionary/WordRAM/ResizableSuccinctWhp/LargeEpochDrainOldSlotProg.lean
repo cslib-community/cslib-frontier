@@ -15,6 +15,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainOldInsertProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -149,9 +150,11 @@ oldRole).metaSet`, and scalar header words `2, 5, 6, 7, 8, 9`. -/
     {fl.metaBase + 2, fl.metaBase + 5, fl.metaBase + 6, fl.metaBase + 7, fl.metaBase + 8,
       fl.metaBase + 9}
 
-/-- Case 1 outcome of `drainOldSlotProg`: slot `drainPos` in `BufOld` is already inactive
-(`bufCheckSlot = none`), so `drainPos` advances by `1` with all other control fields and `oldTr`
-unchanged. -/
+/-- Case 1 outcome of `drainOldSlotProg`: slot `drainPos` in `oldTr` is inactive
+(`bufCheckSlot = none`), `drainPos` advances by `1`, `tryAct = 0`, `oldTr` remains represented in
+`BufOld`, and the per-bucket `shadowCode`, `shadowIns`, `curIns`, and `curRole` fields are
+unchanged (candidate salt-search fields `tryBkt`, `trySalt`, `tryPos`, and `tryIns` are not
+constrained here). -/
 structure DrainOldSlotInactive (fl : FastEpochLayout) (oldTr : BufTrie)
     (s₀ t : Memory.State) : Prop where
   /-- Current `drainPos` slot in `BufOld` was already inactive. -/
@@ -172,9 +175,12 @@ structure DrainOldSlotInactive (fl : FastEpochLayout) (oldTr : BufTrie)
   /-- Per-bucket active B+-tree slice roles are unchanged. -/
   curRole_eq : (extractFastMeta fl t.mem).curRole = (extractFastMeta fl s₀.mem).curRole
 
-/-- Case 2 outcome of `drainOldSlotProg`: active `BufOld` slot `(b, loc)` holding `u` had no
-fingerprint collision in `BTree(b, curRole b)` and was inserted, lazily deleted from `BufOld`, and
-advanced past by `drainPos + 1`. -/
+/-- Case 2 outcome of `drainOldSlotProg` (returned on the no-collision drain branch): records that
+`BufOld` slot `drainPos` pointed to an in-bounds pool slot `(b, loc)` reconstructing key `u`,
+`drainPos` advances by `1`, `tryAct = 0`, `BufOld` represents `oldTr` after `bufDelete` of `u`'s
+reduced key, and every bucket `b' ≠ b` retains `curRole`, `curIns`, `shadowIns`, and `shadowCode`.
+It does not separately expose a pre-state B+-tree miss or a direct B+-tree insertion witness;
+continued 3-tier indexing of `s_abs` is carried by `DrainOldSlotPost.inv`. -/
 structure DrainOldSlotInserted (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (oldTr : BufTrie)
     (b loc : ℕ) (u : Fin fl.U) (s₀ t : Memory.State) : Prop where
@@ -201,8 +207,12 @@ structure DrainOldSlotInserted (fl : FastEpochLayout) (bp : BlockPoolState)
     (extractFastMeta fl t.mem).shadowIns b' = (extractFastMeta fl s₀.mem).shadowIns b' ∧
     (extractFastMeta fl t.mem).shadowCode b' = (extractFastMeta fl s₀.mem).shadowCode b'
 
-/-- Shared distinct-key collision witness for active `BufOld` slot `(b, loc)` holding `u` against a
-live Tier-3 key `v ≠ u` in bucket `b` under active salt `bktSalt b`. -/
+/-- Shared distinct-key fingerprint collision witness for `BufOld` slot `drainPos` pointing to
+`(b, loc)` (reconstructing key `u`) with `b < numBucketsWhp fl.N` and
+`bktSalt b < sMaxWhp fl.c fl.N`: records that `u` and `v` are two distinct keys live in `s_abs`
+that both hash to bucket `b` and have equal `fpHash` under `bktSalt b`. It does not record a pool
+slot for `v` or a hit in the active B+-tree (see `DrainOldSlotStartTry.lookup_hit` for the
+conditional pre-state lookup guarantee). -/
 structure DrainOldSlotCollision (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
     (s_abs : Fin fl.U → Option (Fin fl.V)) (oldTr : BufTrie)
@@ -230,8 +240,10 @@ structure DrainOldSlotCollision (fl : FastEpochLayout) (bp : BlockPoolState)
     fpHash fl.c fl.U fl.N θ_fp ⟨(extractFastMeta fl s₀.mem).bktSalt b, bktSalt_lt⟩ u =
       fpHash fl.c fl.U fl.N θ_fp ⟨(extractFastMeta fl s₀.mem).bktSalt b, bktSalt_lt⟩ v
 
-/-- Case 3 outcome of `drainOldSlotProg`: colliding slot `(b, loc)` stalled because shadow
-compaction remained active (`shadowCode b ≠ 0`) after `fastShadowSteps8Prog (fl.pBase, b)`. -/
+/-- Case 3 outcome of `drainOldSlotProg`: records a `DrainOldSlotCollision` witness for `(b, loc)`,
+that `t` equals the state after `fastShadowSteps8Prog (fl.pBase, b)` with `shadowCode b ≠ 0`,
+`tryAct = 0`, unchanged `drainPos`, `oldTr` still represented in `BufOld`, and unchanged
+`curRole`, `curIns`, `shadowIns`, and `shadowCode` on every bucket `b' ≠ b`. -/
 structure DrainOldSlotShadowStall (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
     (s_abs : Fin fl.U → Option (Fin fl.V)) (oldTr : BufTrie)
@@ -256,8 +268,11 @@ structure DrainOldSlotShadowStall (fl : FastEpochLayout) (bp : BlockPoolState)
     (extractFastMeta fl t.mem).shadowIns b' = (extractFastMeta fl s₀.mem).shadowIns b' ∧
     (extractFastMeta fl t.mem).shadowCode b' = (extractFastMeta fl s₀.mem).shadowCode b'
 
-/-- Case 4 outcome of `drainOldSlotProg`: colliding slot `(b, loc)` finished or had no active shadow
-compaction (`shadowCode b = 0`) and started candidate salt search (`tryAct := 1, tryBkt := b`). -/
+/-- Case 4 outcome of `drainOldSlotProg`: records a `DrainOldSlotCollision` witness for `(b, loc)`,
+post-state `shadowCode b = 0`, candidate salt-search fields `tryAct = 1`, `tryBkt = b`, and
+`trySalt = tryPos = tryIns = 0`, unchanged `drainPos`, `oldTr` still represented in `BufOld`, and
+a non-`(0, 0)` pre-state `fastBTreeLookupProg` result for `u`'s fingerprint whenever
+`shadowCode b = 0` already held at `s₀`. -/
 structure DrainOldSlotStartTry (fl : FastEpochLayout) (bp : BlockPoolState)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
     (s_abs : Fin fl.U → Option (Fin fl.V)) (oldTr : BufTrie)
@@ -281,7 +296,7 @@ structure DrainOldSlotStartTry (fl : FastEpochLayout) (bp : BlockPoolState)
   /-- `BufOld` trie representation is unchanged. -/
   old_memRep :
     (fl.trieL.toBufRt (1 - (extractFastMeta fl s₀.mem).curBufRole)).MemRep oldTr t.mem
-  /-- If bucket `b` already had `shadowCode b = 0` at `s₀`, the pre-state B+-tree lookup hit. -/
+  /-- If `shadowCode b = 0` at `s₀`, the pre-state B+-tree lookup did not return `(0, 0)`. -/
   lookup_hit :
     (extractFastMeta fl s₀.mem).shadowCode b = 0 →
       (Memory.spec 0).clientResult s₀
@@ -289,12 +304,13 @@ structure DrainOldSlotStartTry (fl : FastEpochLayout) (bp : BlockPoolState)
           fpHash fl.c fl.U fl.N θ_fp
             ⟨(extractFastMeta fl s₀.mem).bktSalt b, collision.bktSalt_lt⟩ u⟩) ≠ (0, 0)
 
-/-- Complete postcondition structure for `drainOldSlotProg`: preserves `Memory.WellFormed`,
-`frontier`, `FastEpochInvGen`, `BufCur`, `fl.io.ownedSet`, external memory outside
-`fl.OwnsFastAddr`, `curBufRole`, `subStep`, and `bktSalt`, acts as a no-op when
-`oldTr.itemAlloc ≤ drainPos`, and classifies `drainPos < oldTr.itemAlloc` into the 4 drain
-outcomes (`DrainOldSlotInactive`, `DrainOldSlotInserted`, `DrainOldSlotShadowStall`, or
-`DrainOldSlotStartTry`). -/
+/-- Postcondition structure for `drainOldSlotProg`: records post-state `Memory.WellFormed`,
+unchanged `frontier`, `FastEpochInvGen` (with the same `bp` and `s_abs`), preservation of every
+`BufCur` `MemRep`, `fl.io.ownedSet`, allocated words below `s₀.frontier` outside
+`fl.OwnsFastAddr`, `curBufRole`, `subStep`, and `bktSalt`, `t = s₀` when
+`oldTr.itemAlloc ≤ drainPos`, and the 4-way outcome disjunction (`DrainOldSlotInactive`,
+`DrainOldSlotInserted`, `DrainOldSlotShadowStall`, or `DrainOldSlotStartTry`) when
+`drainPos < oldTr.itemAlloc`. -/
 structure DrainOldSlotPost (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
     (w slack : ℕ) (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
     (s_abs : Fin fl.U → Option (Fin fl.V)) (oldTr : BufTrie)
@@ -436,17 +452,16 @@ private theorem fastShadowSteps8_of_inv {slackCur : ℕ} {fl : FastEpochLayout} 
   have hft := fastShadowSteps8Prog_framedTriple (k := 0) hwf hv hinv hb fun hsc =>
     ⟨by simpa only [Nat.add_zero] using (htiers.shadow b hb hsc).work_le,
      by simpa only [Nat.add_zero] using (htiers.shadow b hb hsc).cur_excess_le⟩
-  obtain ⟨hwf₁, hsh₁⟩ := hft.post
-  obtain ⟨_, ⟨_, _, hslots₁, _, _⟩⟩ := hft.post
+  refine (framedTriple_with_realization hft).weaken
+    (Set.union_subset (fun _ h => Or.inl (Or.inl h))
+      (fun _ h => Or.inl (Or.inl (Set.subset_union_left h))))
+    fun _ _ ⟨_, ht, hwf₁, hsh₁⟩ hmod => ?_
+  obtain ⟨hfr₁, hinv₁, hslots₁, hscal₁, hslack₁⟩ := hsh₁
   obtain ⟨_, _, _, _, _, _, _, htr₁, hkey₁⟩ := shadow_frame_preserves hv
-    (fun _ ha => shadow_owned_mem_tryBound hv ha) hft.modifies
+    (fun _ ha => shadow_owned_mem_tryBound hv ha) hmod
     (fun slot hs hl => hslots₁ slot hs (Nat.lt_trans hl (by decide))) hinv.param_table
     hinv.bp_inv hinv.seed_bkt hinv.seed_fp hinv.refines
-  exact (framedTriple_iff_realization.mpr ⟨hft.validHistory,
-    (memoryCost_eq_totalCost w _ _).symm ▸ hft.cost_le, clientState_width w _ _ ▸ hft.modifies, rfl,
-    clientState_width w _ _ ▸ hwf₁, clientState_width w _ _ ▸ hsh₁,
-    clientState_width w _ _ ▸ htr₁, clientState_width w _ _ ▸ hkey₁⟩).frame_mono
-    (Set.union_subset (fun _ h => .inl (.inl h)) (fun _ h => .inl (.inl (Set.subset_union_left h))))
+  exact ⟨ht, hwf₁, ⟨hfr₁, hinv₁, hslots₁, hscal₁, hslack₁⟩, htr₁, hkey₁⟩
 
 private theorem realizesBounded_drainOldActiveBody :
     RealizesBounded .exact drainOldActiveBodyProg
@@ -570,7 +585,6 @@ private theorem drainOldSlotFrame_pres {fl : FastEpochLayout} {w curRole oldRole
     (∀ addr ∈ fl.io.ownedSet, t.mem addr = s₀.mem addr) ∧
     (∀ addr < s₀.frontier, ¬fl.OwnsFastAddr addr → t.mem addr = s₀.mem addr) := by
   have hw : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
-  have hm := offEpochEnd_eq_epochMetaWordsWhp (w := fl.w) hv.thresh_le ▸ hv.meta_frontier
   have hnot {a} : a ∈ drainOldSlotFrame fl oldRole →
       fl.OwnsFastAddr a ∧ a ∉ fl.io.ownedSet ∧ a ∉ (fl.trieL.toBufRt curRole).ownedSet
     | .inl (.inl h) => by
@@ -590,8 +604,8 @@ private theorem drainOldSlotFrame_pres {fl : FastEpochLayout} {w curRole oldRole
           fun ht => by
             rcases fl.trie_owned_bounds curRole _ ht with ⟨_, _⟩ | ⟨_, _⟩ <;>
               first | omega | wram_omega⟩
-  exact ⟨fun _ => BufRt.MemRep.congr hw fun a ha => hmod.2 a (by
-      rcases fl.trie_owned_bounds curRole a ha with ⟨_, _⟩ | ⟨_, _⟩ <;> first | omega | wram_omega)
+  exact ⟨fun _ => BufRt.MemRep.congr hw fun a ha => hmod.2 a
+      (((hv.trie_valid_w curRole).owned_lt_end a ha).trans_le (trie_inFrontier hv curRole))
       fun hS =>
         let ⟨_, _, hnt⟩ := hnot hS
         hnt ha,
@@ -599,25 +613,6 @@ private theorem drainOldSlotFrame_pres {fl : FastEpochLayout} {w curRole oldRole
       let ⟨_, hnio, _⟩ := hnot hS
       hnio ha,
     fun a hfr hno => hmod.2 a hfr fun hS => hno (hnot hS).1⟩
-
-private theorem bufCheckSlot_eq_of_memRep {fl : FastEpochLayout} {w role id : ℕ}
-    {tr₁ tr₂ : BufTrie} {map₁ map₂ : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
-    (hr : FastLayoutReady w fl s) (hrole : role < 2)
-    (h₁ : (fl.trieL.toBufRt role).MemRep tr₁ s.mem)
-    (h₂ : (fl.trieL.toBufRt role).MemRep tr₂ s.mem)
-    (hv₁ : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr₁ map₁)
-    (hv₂ : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr₂ map₂) :
-    bufCheckSlot tr₁ id = bufCheckSlot tr₂ id := by
-  have heq :=
-    (client_of_load_framedTriple (bufCheckSlot_ft (id := id) hr hrole h₁ hv₁)).1.symm.trans
-      (client_of_load_framedTriple (bufCheckSlot_ft (id := id) hr hrole h₂ hv₂)).1
-  cases h1 : bufCheckSlot tr₁ id <;> cases h2 : bufCheckSlot tr₂ id <;>
-    simp only [h1, h2, Option.elim, FastBufLookupResult.mk.injEq] at heq
-  · rfl
-  · exact absurd heq.1 Nat.zero_ne_one
-  · exact absurd heq.1 Nat.one_ne_zero
-  · obtain ⟨_, hb, hloc⟩ := heq
-    exact congrArg some (Prod.ext hb hloc)
 
 private theorem bufRt_memRep_trans {rt : BufRt} {t₁ t₂ : BufTrie} {m₀ m₁ : ℕ → ℕ} :
     rt.MemRep t₁ m₀ → rt.MemRep t₂ m₀ → rt.MemRep t₁ m₁ → rt.MemRep t₂ m₁
@@ -712,8 +707,8 @@ private theorem FastEpochInvGen.of_drainOldSlot_inactive {slackCur : ℕ} {fl : 
       fun h5 => by
         have := Set.mem_singleton_iff.mp h5 ▸ ha
         wram_omega) hs) hinv.param_table hinv.bp_inv hinv.seed_bkt hinv.seed_fp hinv.refines
-  have hnone0 := (bufCheckSlot_eq_of_memRep (hinv.ready hv rfl) (by omega) htiers0.old_mem_rep
-    hrep_old hv_old0 hv_old).trans hnone
+  obtain ⟨⟨_, hz0, _, _⟩, ⟨_, hz, _, _⟩⟩ := And.intro hv_old0.bounds hv_old.bounds
+  have hnone0 := (bufCheckSlot_eq_of_memRep htiers0.old_mem_rep hrep_old hz0 hz _).trans hnone
   obtain ⟨⟨_, _, _, hia_r, _⟩, ⟨_, _, _, hia_r0, _⟩⟩ := And.intro hrep_old htiers0.old_mem_rep
   have hia_eq : oldTr.itemAlloc = oldTr0.itemAlloc := hia_r.symm.trans hia_r0
   have hb0 := lt_of_lt_of_le (by decide : 0 < 1024) (large_bounds_lt_n_max hv.thresh_le).1
@@ -926,9 +921,9 @@ private theorem drainOldActiveBody_ft {slackCur : ℕ} {fl : FastEpochLayout} {b
   obtain ⟨sl₁, hrep_sl₁, hv_sl₁⟩ := (htiers₁.bt_tier b hb).slice
   obtain ⟨hcnt, hbp, hrec, hrk, h5, h12, hfp, hlk, h15⟩ :=
     bktSlotRead_ft u hv₁ hinv₁ hb hloc hrep_sl₁ hv_sl₁ hu_key₁
-  have hchk₁ := (bufCheckSlot_eq_of_memRep hr₁ ((Nat.sub_le 1 _).trans_lt (by decide))
-    htiers₁.old_mem_rep (hscal₁.curBufRole.symm ▸ hrep_old) hv_old₁ hv_old).trans
-    (hscal₁.drainPos ▸ hchk₀)
+  obtain ⟨⟨_, hz₁, _, _⟩, ⟨_, hz, _, _⟩⟩ := And.intro hv_old₁.bounds hv_old.bounds
+  have hchk₁ := (bufCheckSlot_eq_of_memRep htiers₁.old_mem_rep
+    (hscal₁.curBufRole.symm ▸ hrep_old) hz₁ hz _).trans (hscal₁.drainPos ▸ hchk₀)
   have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr₁⟩).2
   have hp11 : s₁.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv₁.param_table 11 (by decide)
   unfold drainOldActiveBodyProg
@@ -1030,9 +1025,10 @@ theorem drainOldSlotProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout} {b
             ⟨hwt, by rw [ht], hinv', hcb', hss', hbs', Or.inl hin'⟩
       · simp only [Option.elim_some, Nat.one_ne_zero, ↓reduceIte]
         obtain ⟨_, _, _, _, _, htiers0⟩ := hinv.tiers
+        obtain ⟨_, hz0, _, _⟩ := ((ite_eq_left hsub).mp htiers0.old_half).1.bounds
+        obtain ⟨_, hz, _, _⟩ := hv_old.bounds
         obtain ⟨_, u, _, hb, hloc, _, hu_key0⟩ := oldCheckSlot_key htiers0 hsub
-          ((bufCheckSlot_eq_of_memRep hr₀ hold htiers0.old_mem_rep hrep_old
-            ((ite_eq_left hsub).mp htiers0.old_half).1 hv_old).trans hchk)
+          ((bufCheckSlot_eq_of_memRep htiers0.old_mem_rep hrep_old hz0 hz _).trans hchk)
         exact Memory.FramedTriple.call (fastShadowSteps8_of_inv hwf hv hinv hb) Set.Subset.rfl
           fun _ s₁ ⟨hs₁_eq, hwf₁, hsh₁, htr₁, hkey₁⟩ _ =>
             drainOldActiveBody_ft u hv hinv hwf₁ hsh₁ hs₁_eq hsub hta0 hb hloc
