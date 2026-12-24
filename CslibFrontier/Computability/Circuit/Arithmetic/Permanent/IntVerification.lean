@@ -88,9 +88,10 @@ Relative to [Arora and Barak, Lemma 16.25][AroraBarak07] (#16470, #891):
   delimited integer-permanent bit-graph oracle (and every language `EncTuringReducible` to
   `IntPermanent`) lies in `NP ∩ coNP` under the same hypotheses.
 * `Cslib.Circuits.Arithmetic.bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
-  `compl_bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
-  `bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`, and
-  `compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`:
+  `Cslib.Circuits.Arithmetic.compl_bitGraph_intPermanent_mem_NSUBEXP_of_IntPIT_mem_NSUBEXP`,
+  `Cslib.Circuits.Arithmetic.bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`,
+  and
+  `Cslib.Circuits.Arithmetic.compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits`:
   subexponential verification regimes for division-free bit-size integer circuits.
 * `Cslib.Circuits.Arithmetic.PWithOracle_bitGraph_intPermanent_subset_of_ratDiv`: restricted-model
   polynomial oracle collapse for delimited `IntPermanent` under `IntPIT ∈ NP` and bounded-bit
