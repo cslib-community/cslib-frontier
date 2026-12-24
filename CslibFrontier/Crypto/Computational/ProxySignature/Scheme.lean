@@ -30,8 +30,8 @@ This module gives the word-level algorithms, polynomial-time and strict-PPT cert
 completeness, original-signer word extractor, shared random-oracle games, and
 rogue-original-signer attack refutation for the unweighted two-Schnorr warrant-based proxy
 signature variant (`Cslib.Crypto.Protocols.ProxySignature`, inspired by Kim-Park-Won, ICICS 1997,
-omitting KPW97's / BPW Appendix B's delegation-challenge weight on `skP` and `pkP`, and omitting
-`pkO` from `Hw` and `(pkO, pkP)` from `Hm`).
+omitting KPW97's and Boldyreva, Palacio, and Warinschi's (BPW) delegation-challenge weight on `skP`
+and `pkP`, and omitting `pkO` from `Hw` and `(pkO, pkP)` from `Hm`).
 
 ## Security scope and unweighted-variant / BPW nuances
 
@@ -58,7 +58,7 @@ omitting KPW97's / BPW Appendix B's delegation-challenge weight on `skP` and `pk
   `Protocols.ProxySignature.succProbability_origSignerRogue_eq_one` in
   `CslibFrontier/Crypto/Protocols/ProxySignature/Concrete.lean`; compare the challenge-weighted
   Schnorr KPW variant in Boldyreva, Palacio, and Warinschi, IACR ePrint 2003/096 /
-  *Journal of Cryptology* 25 (2012), Appendix B). In addition, `proxyHwPoint` omits `pkO` and
+  *Journal of Cryptology* 25 (2012)). In addition, `proxyHwPoint` omits `pkO` and
   `proxyHmPoint` omits `(pkO, pkP)`; `ProxyWarrantEUFCMA` fixes honestly generated `(pkO, pkP)`,
   while rogue-key re-attribution remains possible against unconstrained verifier keys.
 
@@ -1036,7 +1036,7 @@ passes `proxyVerifyROM`. -/
 
 /-- Explicit rogue-original-signer cancellation attack on the unweighted variant
 (`ProxySignature.lean`; compare the challenge-weighted Schnorr KPW variant in Boldyreva, Palacio,
-and Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012), Appendix B): decodes
+and Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012)): decodes
 `(pkO, skO, pkP)`, sets `commitK = 0 - pkP` so the unweighted `+ pkP` cancels out of
 `proxyPubKeyWord`, then answers `Hw(w, pkP, commitK)` with `skForge = c * skO` and signs with
 `sigR = 0`, never using `skP`. -/
@@ -1164,8 +1164,9 @@ private theorem isOraclePPT_originalSignerCancellationForger {description : ℕ 
 
 /-- Corollary: the unweighted two-Schnorr proxy signature variant (omitting KPW97's
 delegation-challenge weight on `skP` and `pkP`) is unconditionally **not** proxy-protected against
-dishonest original signers whenever `description` and `width` are computable in polynomial time
-(including any constant group `d`). -/
+dishonest original signers whenever `description` is computable in polynomial time and `width` is
+computable in polynomial time in unary (`encUnary`, hence polynomially bounded; including any
+constant group `d`). -/
 theorem not_proxyProtected_unweighted {description : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime description encUnary F.encDesc)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :

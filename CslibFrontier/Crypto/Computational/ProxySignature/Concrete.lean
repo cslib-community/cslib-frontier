@@ -317,9 +317,9 @@ section Refutations
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- Explicit query bound: the rogue-original-signer cancellation attack on the unweighted variant
-`originalSignerCancellationForger` makes at most `2` total random-oracle queries and `0` delegation
-queries. -/
+/-- Explicit query bound: the rogue-original-signer cancellation attack
+`originalSignerCancellationForger` on the unweighted variant makes at most `2` total random-oracle
+queries and `0` delegation queries. -/
 theorem isQueryBounded_originalSignerCancellationForger (d : F.Desc) (m : ℕ)
     (keysWord : List Bool) :
     (F.originalSignerCancellationForger d m keysWord).IsQueryBounded 2 ∧

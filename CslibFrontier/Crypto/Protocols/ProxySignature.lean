@@ -23,7 +23,7 @@ An original signer holding `(skO, pkO = skO • g)` delegates signing authority 
 to a proxy signer holding `(skP, pkP = skP • g)` via a confidential `Delegation` tuple
 `(warrant, commitK, respSigma)` binding `pkP` (but not `pkO`) inside the delegation hash:
 `respSigma • g = commitK + Hw warrant pkP commitK • pkO`. Unlike KPW97's proxy-protected key
-addition and the challenge-weighted Schnorr KPW variant in Boldyreva, Palacio, and Warinschi
+addition and the challenge-weighted Schnorr KPW variant in Boldyreva, Palacio, and Warinschi (BPW)
 (IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012)), which weight `skP` and `pkP` by the
 delegation challenge (`sigma_p = sigma + e * skP`, `pk_p = K + e • (pkO + pkP)`), this variant
 leaves `+ skP` and `+ pkP` unweighted: the proxy signer keeps `respSigma` secret, derives
@@ -102,9 +102,9 @@ protection against a dishonest original signer. Given only `skO` (`pkO = skO •
 `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_proxyProtected_unweighted`
 (`CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean`). By contrast, under the
 challenge-weighted public key `commitK + e • (pkO + pkP)` with `e = Hw w pkP commitK`, the same
-`commitK := k • g - pkP` produces `k • g + e • pkO + (e - 1) • pkP`, failing to cancel `pkP`
-whenever `e ≠ 1` and `pkP ≠ 0`. Accordingly, `extractProxySignerSk_smul_eq_pkP` requires a valid
-delegation `del` satisfying `verifyDelegation g Hw pkO pkP del = true`.
+`commitK := k • g - pkP` produces `k • g + e • pkO + (e - 1) • pkP`, failing to cancel `pkP` for
+prime `q` whenever `e ≠ 1` and `pkP ≠ 0`. Accordingly, `extractProxySignerSk_smul_eq_pkP` requires a
+valid delegation `del` satisfying `verifyDelegation g Hw pkO pkP del = true`.
 
 **Omitted key bindings in `Hw` and `Hm` (rogue-`pkO'` re-attribution):** Because `Hw` takes
 `(w, pkP, commitK)` without `pkO` and `Hm` takes `(w, commitK, m, sigR)` without `(pkO, pkP)`, any
@@ -449,7 +449,7 @@ private example {q : ℕ} [NeZero q] {G W M : Type} [AddCommGroup G] [Module (ZM
 /-- Weighted cancellation-obstruction witness: under KPW97/BPW challenge-weighted key addition
 `commitK + e • (pkO + pkP)` with `e := Hw w pkP commitK`, the cancellation commitment
 `commitK := k • g - pkP` yields `k • g + e • pkO + (e - 1) • pkP`, which differs from
-`(k + e * skO) • g` whenever `e ≠ 1` and `pkP ≠ 0`. -/
+`(k + e * skO) • g` for prime `q` whenever `e ≠ 1` and `pkP ≠ 0`. -/
 private example {q : ℕ} [Fact q.Prime] {G W : Type} [AddCommGroup G] [Module (ZMod q) G]
     (g : G) (Hw : W → G → G → ZMod q) (skO k : ZMod q) (pkP : G) (w : W)
     (he : Hw w pkP (k • g - pkP) ≠ 1) (hpkP : pkP ≠ 0) :
