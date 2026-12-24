@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
+meta import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 
 /-! Checked clients for local CNF clauses on the wrapped de Bruijn graph.
 
@@ -18,6 +19,17 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PCPWrappedDeBruijnCNF
 
 open Cslib.PCP
+
+set_option linter.hashCommand false in
+open Cslib.BinaryField in
+#guard evalPolynomialWords (powerMulTable [true, true, true])
+  (addressedTermsAt [true, true] [[false], [true]] [true]
+    [[⟨[true], []⟩], [⟨[false, true], [0]⟩]]) [[true]] == [false, true]
+
+set_option linter.hashCommand false in
+open Cslib.BinaryField in
+#guard (collectTerms 2 [⟨[true], [0]⟩, ⟨[false, true, true], [0]⟩, ⟨[], []⟩]).map
+  (fun term => (term.coefficient, term.factors)) == [([true, true], [0]), ([false, false], [])]
 
 /-- A one-bit word on the single layer. The zero successor is the vertex itself. -/
 def loopAnchor : WrappedDeBruijnVertex 0 0 := { word := fun _ => 0, layer := 0 }
