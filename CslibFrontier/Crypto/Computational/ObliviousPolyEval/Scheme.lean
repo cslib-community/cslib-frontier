@@ -62,7 +62,7 @@ Completeness requires `dP * k ≤ dR` and `m = pts.length ≥ dR + 1 ≥ dP * k 
 modulo prime `q = F.order d`. With row width `t`, the full chaff table contains `N = t * m` points
 in `(ZMod q)^2` of which `m` lie on the degree-`k` curve `S`. Avoiding the Guruswami–Sudan
 polynomial-time list-decoding attack (`m > √(k · t · m)`, equivalently `m > t * k`) requires
-`m ≤ t * k` (strictly `m < t * k` when `m = dP * k + 1`, giving `t > dP` for `k ≥ 2` and
+`m ≤ t * k` (or strictly `m < t * k` when `m = dP * k + 1`, giving `t > dP` for `k ≥ 2` and
 `t ≥ dP + 2` for `k = 1`). In particular, fixing `t = 2` makes full-table receiver privacy
 unconditionally false in PPT for every nonlinear polynomial `dP ≥ 2` and `k ≥ 1` (`m ≥ 2 * k + 1`).
 

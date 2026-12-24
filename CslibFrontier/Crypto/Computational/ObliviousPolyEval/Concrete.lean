@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.UniformGuess
-import CslibFrontier.Languages.Probabilistic.UniformNat.Support
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
@@ -787,30 +787,31 @@ private theorem succProbability_opeLagrangeZMod_uniform_le {q t k α₀ α₁ : 
       (μ.bind fun u => PMF.pure (decide (S u mask.val = α₀))) true ≤ (q : ℝ≥0∞)⁻¹ from by
     by_cases hnz : ∃ i : Fin (k + 1), mask.val i ≠ mask₀ i ∧ lam i ≠ 0
     · obtain ⟨i₀, hne₀, hlam₀⟩ := hnz
+      have hne_val := Fin.val_ne_of_ne hne₀
       let s₀ : Fin (t - 1) := ⟨if (mask.val i₀).val < (mask₀ i₀).val then (mask.val i₀).val
-        else (mask.val i₀).val - 1, by
-          have := Fin.val_ne_of_ne hne₀
-          split_ifs <;> omega⟩
+        else (mask.val i₀).val - 1, by split_ifs <;> omega⟩
       let shift (z : ZMod q) := Equiv.piCongrRight fun x : I => Equiv.piCongrRight fun r =>
         if x = opePrefixEquiv hcard i₀ ∧ r = s₀ then Equiv.addRight z else Equiv.refl _
       have hshift (u) (z : ZMod q) : S (shift z u) mask.val = S u mask.val + lam i₀ * z := by
         rw [show lam i₀ * z = ∑ i : Fin (k + 1), if i = i₀ then lam i₀ * z else 0 by simp]
         refine (Finset.sum_congr rfl fun i _ => ?_).trans (Finset.sum_add_distrib ..)
         by_cases hi : i = i₀
-        · simp [hi, opeInsertSlot_ne_eq ht (mask₀ i₀).isLt _ _ (Fin.val_ne_of_ne hne₀),
-            shift, s₀, mul_add]
+        · simp [hi, opeInsertSlot_ne_eq ht (mask₀ i₀).isLt _ _ hne_val, shift, s₀, mul_add]
         · simp [hi, shift, (opePrefixEquiv hcard).injective.ne hi]
-      rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) μ, congrArg (PMF.bind _) (funext fun z =>
-        (by relabel_uniform (shift z) : PMF.uniformOfFintype _ = (PMF.uniformOfFintype _).map _))]
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, id_eq]
-      rw [PMF.bind_comm, PMF.bind_apply]
+      have hswap : (μ.bind fun u => PMF.pure (decide (S u mask.val = α₀))) =
+          (PMF.uniformOfFintype (ZMod q)).bind fun z =>
+            μ.bind fun u => PMF.pure (decide (S (shift z u) mask.val = α₀)) := by
+        drop_uniform ← with z
+        dsimp only [μ]
+        relabel_uniform ← (shift z)
+      rw [hswap.trans (by pmf_swap : _ = μ.bind fun u => (PMF.uniformOfFintype (ZMod q)).bind
+        fun z => PMF.pure (decide (S (shift z u) mask.val = α₀))), PMF.bind_apply]
       refine le_of_eq <| (tsum_congr fun u => congrArg (μ u * ·) (?_ : _ = (q : ℝ≥0∞)⁻¹)).trans
         (by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
-      rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, show
-        (fun z => decide (S (shift z u) mask.val = α₀)) = fun z =>
-          decide (z = (lam i₀)⁻¹ * ((α₀ : ZMod q) - S u mask.val)) from funext fun z =>
-            decide_eq_decide.mpr (by
-              rw [hshift, add_comm, ← eq_sub_iff_add_eq, ← eq_inv_mul_iff_mul_eq₀ hlam₀]),
+      rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, show (fun z =>
+          decide (S (shift z u) mask.val = α₀)) = fun z => decide (z = (lam i₀)⁻¹ *
+            ((α₀ : ZMod q) - S u mask.val)) from funext fun z => decide_eq_decide.mpr
+            (by rw [hshift, add_comm, ← eq_sub_iff_add_eq, ← eq_inv_mul_iff_mul_eq₀ hlam₀]),
         PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
     · simp only [show ∀ u, decide (S u mask.val = α₀) = false from fun u => decide_eq_false fun
         heq => hne (heq.symm.trans <| (Finset.sum_congr rfl fun i _ => by
@@ -842,6 +843,7 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
         (((ProbComp.eval (opeReceiverPrepare F n d t k α₁ pts)).map Prod.snd).bind
           (opeFullChaffLagrangeDistinguisher (F.order d) t k α₀ pts)) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have : NeZero t := ⟨ht.ne'⟩
   let q := F.order d
   let I : Finset (Fin pts.length) := Finset.univ.image (Fin.castLE hcard)
   let g (α : ℕ) : Game :=
@@ -850,12 +852,9 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
   have hchSup : ∀ choices ∈ (ProbComp.eval (OracleComp.replicate pts.length
       (ProbComp.sampleModIndex (n + t) t))).support,
       ∀ i : Fin (k + 1), choices.getD i.val 0 < t := fun choices hc i => by
-    obtain ⟨hlen, hmem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hc
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (l := choices) (by omega),
-      Option.getD_some]
-    exact ProbComp.lt_of_mem_support_sampleModNat ht
-      (by simpa only [ProbComp.sampleModIndex_eq_sampleModNat _ ht] using
-        hmem _ (List.getElem_mem (l := choices) (n := i.val) (by omega)))
+    obtain ⟨v, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex hc
+    simpa [List.getD_eq_getElem?_getD, show i.val < pts.length by omega]
+      using (v ⟨i.val, by omega⟩).val_lt
   have hdecomp (α : ℕ) : g α = (ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).bind
       fun sTail => (ProbComp.eval (OracleComp.replicate pts.length
         (OracleComp.replicate (t - 1) (F.sampleExp n d)))).bind fun rows =>

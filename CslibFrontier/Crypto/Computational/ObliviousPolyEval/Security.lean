@@ -12,12 +12,14 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.List.InsertIdx
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
+import CslibFrontier.Probability.IID.Block
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -70,7 +72,7 @@ for `m ≥ dP * k + 1 > k` (when `dP ≥ 1`) cannot hold information-theoretical
 Polynomial Interpolation / Reconstruction (NPI/NPR) assumption, which is intentionally not
 introduced here as a novel stand-in assumption. Moreover, NPI/NPR itself is only plausible when
 the chaff row width `t` keeps the total table size `N = t * m` above the Guruswami–Sudan
-list-decoding barrier (`m ≤ √(k · t · m)`, equivalently `m ≤ t * k`; strictly `m < t * k` for
+list-decoding barrier (`m ≤ √(k · t · m)`, equivalently `m ≤ t * k`; or strictly `m < t * k` for
 `m = dP * k + 1` whenever `t > dP` for `k ≥ 2`, or `t ≥ dP + 2` for `k = 1`). When `t = 2` and
 `m ≥ 2 * k + 1` (covering every nonlinear polynomial `dP ≥ 2` and `k ≥ 1`), Guruswami–Sudan
 recovers `S` and `α = S(0)` in PPT, so NPI/NPR is unconditionally false at `t = 2`. Instead, this
@@ -184,38 +186,16 @@ private theorem opeInsertSlot_eq_getD_take_drop {q t : ℕ} (ht : 0 < t) {c : �
       opeInsertSlot ht c (y : ZMod q) (fun k => (cs k : ZMod q)) j := by
   let ys := (List.ofFn cs).map (· % q)
   have hj := j.isLt
-  have hys_len : ys.length = t - 1 := by simp [ys]
-  have htake_len : (ys.take c).length = c := by
-    rw [List.length_take, hys_len]
-    omega
-  have hlen : (ys.take c ++ y :: ys.drop c).length = t := by
-    rw [List.length_append, htake_len, List.length_cons, List.length_drop, hys_len]
-    omega
-  rw [List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by
-      change j.val < (ys.take c ++ y :: ys.drop c).length
-      omega),
-    Option.getD_some]
+  have hle : c ≤ ys.length := by simp [ys]; omega
+  have hlt_len : j.val < (ys.insertIdx c y).length := by
+    rw [List.length_insertIdx_of_le_length hle]; simp [ys]; omega
+  rw [← List.insertIdx_eq_take_append_cons_drop _ hle, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem hlt_len, Option.getD_some, List.getElem_insertIdx]
   simp only [opeInsertSlot, Nat.min_eq_left (by omega : c ≤ t - 1)]
   split_ifs with hlt heq
-  · rw [List.getElem_append_left (by
-      change j.val < (ys.take c).length
-      omega), List.getElem_take]
-    simp [ZMod.natCast_mod]
-  · rw [List.getElem_append_right (by
-      change (ys.take c).length ≤ j.val
-      omega)]
-    simp [heq, Nat.min_eq_left (by omega : c ≤ t - 1)]
-  · rw [List.getElem_append_right (by
-      change (ys.take c).length ≤ j.val
-      omega)]
-    have hidx : j.val - (ys.take c).length = (j.val - c - 1) + 1 := by omega
-    simp only [hidx, List.getElem_cons_succ, List.getElem_drop, ys, List.getElem_map,
-      List.getElem_ofFn, ZMod.natCast_mod]
-    congr 2
-    ext
-    dsimp only
-    omega
+  · simp [ys, ZMod.natCast_mod]
+  · subst heq; rfl
+  · simp [ys, ZMod.natCast_mod]
 
 private theorem iid_eq_bind_opeInsertSlot {α : Type*} (μ : PMF α) {t : ℕ} (ht : 0 < t) (c : ℕ) :
     PMF.iid μ t = μ.bind fun y => (PMF.iid μ (t - 1)).map fun cs => opeInsertSlot ht c y cs := by
@@ -233,20 +213,6 @@ private theorem iid_eq_bind_opeInsertSlot {α : Type*} (μ : PMF α) {t : ℕ} (
   refine congrArg _ (Finset.prod_congr rfl fun k _ => congrArg (μ ∘ f) (Fin.ext ?_))
   simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc, Nat.succ_sub_one]
   split_ifs <;> rfl
-
-private theorem iid_mul_eq_map_iid {α : Type*} (μ : PMF α) (m w : ℕ) :
-    PMF.iid (PMF.iid μ w) m =
-      (PMF.iid μ (m * w)).map fun f (i : Fin m) (k : Fin w) => f (finProdFinEquiv (i, k)) := by
-  let e : (Fin (m * w) → α) ≃ (Fin m → Fin w → α) :=
-    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl α)).trans (Equiv.curry _ _ _)
-  ext g
-  change (PMF.iid (PMF.iid μ w) m) g = ((PMF.iid μ (m * w)).map e) g
-  conv_rhs => rw [← e.apply_symm_apply g]
-  rw [PMF.map_apply_of_injective _ e.injective]
-  simp only [PMF.iid_apply, ← Fintype.prod_prod_type']
-  exact Fintype.prod_equiv finProdFinEquiv
-    (fun p : Fin m × Fin w => μ (g p.1 p.2)) (fun j : Fin (m * w) => μ (e.symm g j))
-    fun p => by simp [e, Function.uncurry]
 
 /-! ### Section 1: Unconditional statistical sender privacy in the scalar OT-hybrid model -/
 
@@ -610,9 +576,9 @@ theorem opeChaffTable_full_ne_of_ne (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
   intro heq
   rw [← heq] at hconst_mem
   simp only [opeReceiverPrepare, pmf_norm, ProbComp.eval_replicate_iid,
-    ProbComp.sampleModIndex_eq_sampleModNat _ ht, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, PMF.mem_support_iid_iff] at hconst_mem
-  obtain ⟨sTail, _, chaffRows, hchaffSup, choices, hchoiceSup, htbl⟩ := hconst_mem
+    ProbComp.sampleModIndex_eq_sampleModNat _ ht] at hconst_mem
+  supp_cases hconst_mem [PMF.mem_support_iid_iff] with
+    ⟨sTail, _, chaffRows, hchaffSup, choices, hchoiceSup, htbl⟩
   have hS₀eq : opePolyOfList q (α₀ :: List.ofFn sTail) = Polynomial.C (α₁ : ZMod q) := by
     refine Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq
       (pts.map (Nat.cast : ℕ → ZMod q)).toFinset ?_ fun x hx => ?_
@@ -1009,18 +975,6 @@ private theorem opeExpReal_row_eq (F : PrimeOrderGroupFamily) (d : F.Desc) {t : 
       Nat.cast_sub (by omega : c ≤ j), smul_smul, ← add_smul, ← sub_smul]
     exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
 
-private theorem take_drop_ofFn_finProd {α : Type*} {m w : ℕ} (f : Fin (m * w) → α)
-    {i : ℕ} (hi : i < m) :
-    ((List.ofFn f).drop (i * w)).take w =
-      List.ofFn fun r : Fin w => f (finProdFinEquiv (⟨i, hi⟩, r)) := by
-  refine List.ext_getElem (by
-      simp only [List.length_take, List.length_drop, List.length_ofFn]
-      have hmul : (i + 1) * w ≤ m * w := Nat.mul_le_mul_right w hi
-      rw [Nat.add_mul, one_mul] at hmul; omega) fun r _ hr₂ => ?_
-  have hval : i * w + r = (finProdFinEquiv (⟨i, hi⟩, ⟨r, by simpa using hr₂⟩)).val := by
-    simp [finProdFinEquiv, add_comm, mul_comm]
-  simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, hval]
-
 private theorem opeExpEncryptBranch_smul_gen (F : PrimeOrderGroupFamily) (d : F.Desc)
     (r qC tC : ℕ) :
     opeExpEncryptBranch F d (F.smul (d, r, F.encode d (F.generator d))) qC tC =
@@ -1058,7 +1012,7 @@ private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
   let μ := ProbComp.eval (F.sampleExp n d)
   have h1 := PMF.piFin_bind (fun _ : Fin m => μ) (fun i tC =>
     (PMF.iid μ (t - 1)).map fun tU => opeInsertSlot ht (ch.choices[i.val]'(by omega)) tC tU)
-  simp only [PMF.piFin_map, PMF.piFin_const, iid_mul_eq_map_iid] at h1
+  simp only [PMF.piFin_map, PMF.piFin_const, ← PMF.iid_map_block] at h1
   simp only [opeExpSenderReply, pmf_norm, ProbComp.eval_replicate_iid, hpts,
     show ProbComp.eval (F.sampleExp n d) = μ from rfl]
   peel_binds a
@@ -1071,12 +1025,15 @@ private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
       opeSenderEvalRows, opeBuildChaffRows, hpts, hchaff, hchoices, hcoins]) fun i _ hi₂ => ?_)
   have hi : i < m := (by simpa [opeExpEmbedDDHPairs] using hi₂ : _ ∧ _ ∧ _ ∧ i < m).2.2.2
   have hc : ch.choices[i]'(by omega) < t := hchoiceLt _ (List.getElem_mem _)
+  have hblk (f : Fin (m * (t - 1)) → List Bool × List Bool) :
+      ((List.ofFn f).drop (i * (t - 1))).take (t - 1) = List.ofFn (BitString.block f ⟨i, hi⟩) :=
+    BitString.listBlock_ofFn f ⟨i, hi⟩
   simp only [opeExpSenderReplyWithCoins, opeExpEmbedDDHPairs, opeSenderEvalRows, opeBuildChaffRows,
     opeExpReceiverKeys, List.getElem_map, List.getElem_zipIdx, List.getElem_zip, List.getElem_ofFn,
-    Nat.zero_add, take_drop_ofFn_finProd _ hi]
+    Nat.zero_add, hblk]
   exact opeExpReal_row_eq F d ht (opeExpEvalRow_length hc (hchaffRow _ (List.getElem_mem
     (by omega : i < ch.chaffRows.length)))) hc (ch.recvCoins[i]'(by omega))
-    (a : ZMod (F.order d)) (tC ⟨i, hi⟩) (fun r => tU (finProdFinEquiv (⟨i, hi⟩, r)))
+    (a : ZMod (F.order d)) (tC ⟨i, hi⟩) (BitString.block tU ⟨i, hi⟩)
 
 private theorem closeTo_opeExpReal_multiDDHReal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {dP k dR m t : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m t ch = true) :
@@ -1231,17 +1188,20 @@ private theorem opeExpMultiRand_eq_otHybrid (F : PrimeOrderGroupFamily) (n : ℕ
   simp only [opeExpEmbedDDHPairs, opeExpBuildFrom, List.getElem_map, List.getElem_zipIdx,
     List.getElem_zip, List.getElem_ofFn, Nat.zero_add, List.map_ofFn, Function.comp_def,
     opeExpShiftEquiv, Equiv.coe_fn_mk]
-  rw [take_drop_ofFn_finProd _ hi, opeExpEncryptBranch_smul_gen]
+  have hblk (f : Fin (m * (t - 1)) → List Bool × List Bool) :
+      ((List.ofFn f).drop (i * (t - 1))).take (t - 1) =
+        List.ofFn fun r => f (finProdFinEquiv (⟨i, hi⟩, r)) :=
+    BitString.listBlock_ofFn f ⟨i, hi⟩
+  rw [hblk, opeExpEncryptBranch_smul_gen]
   have hrow := opeExpMultiRand_unchosen_row_eq F d htq hc heval_len
     (r := ch.recvCoins[i]'(by omega)) (fun rIdx => tU (finProdFinEquiv (⟨i, hi⟩, rIdx)))
     (fun rIdx => z (finProdFinEquiv (⟨i, hi⟩, rIdx)))
+  have hsel_i : i < ((ch.choices.zip evalRows).map fun p => p.2[p.1]?.getD 0).length := by
+    simp [hchoices, heval_i, hi]
+  dsimp only [evalRows, q] at hsel_i
   simp only [sgn, baseOf, finProdFinEquiv.symm_apply_apply, opeSelectOT, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by simp [opeSenderEvalRows, opeBuildChaffRows, hpts, hchaff,
-      hchoices, hi] : i < ((ch.choices.zip (opeSenderEvalRows (F.order d) ch.pCoeffs
-        (List.ofFn rTail) ch.pts (opeBuildChaffRows (F.order d) ch.secret ch.sTail ch.pts
-          ch.chaffRows ch.choices))).map fun p => p.2[p.1]?.getD 0).length),
-    List.getElem?_eq_getElem heval_i, Option.getD_some, List.getElem_map, List.getElem_zip,
-    evalRows] at hrow ⊢
+    List.getElem?_eq_getElem hsel_i, List.getElem?_eq_getElem heval_i, Option.getD_some,
+    List.getElem_map, List.getElem_zip, evalRows] at hrow ⊢
   rw [hrow]
 
 private theorem opeExpIdeal_eq_simEval (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -1270,12 +1230,13 @@ private theorem opeExpIdeal_eq_simEval (F : PrimeOrderGroupFamily) (n : ℕ) (d 
       (PMF.iid μ (m * (t - 1))).bind fun tU => (PMF.iid μ (m * (t - 1))).map
         fun zU (i : Fin m) (r : Fin (t - 1)) =>
           (tU (finProdFinEquiv (i, r)), zU (finProdFinEquiv (i, r))) := by
-    rw [iid_mul_eq_map_iid]
+    rw [← PMF.iid_map_block]
     have h1 := PMF.piFin_bind (fun _ : Fin (m * (t - 1)) => μ) (fun _ a => μ.map fun b => (a, b))
     simp only [PMF.piFin_map, PMF.piFin_const] at h1
     change (PMF.iid (μ.bind fun a => μ.map fun b => (a, b)) (m * (t - 1))).map _ = _
     rw [← h1, PMF.map_bind]
-    simp [PMF.map_comp, Function.comp_def]
+    simp only [PMF.map_comp]
+    rfl
   dsimp only
   simp only [opeExpSimCiphertexts, opeSimEvalView, pmf_norm, ProbComp.eval_replicate_iid, hpts,
     show ProbComp.eval (F.sampleExp n d) = μ from rfl]

@@ -341,11 +341,13 @@ theorem exists_schnorrDesc_order_ge (n : ℕ) :
       have h2 := (ZMod.natCast_eq_natCast_iff' ((u : ZMod p).val ^ q) 1 p).mp (by simpa using hmod)
       rwa [Nat.mod_eq_of_lt hp_prime.one_lt] at h2 }, hq_ge⟩
 
-/-- Concrete zero-hypothesis instantiation of `negligible_opeLocalReceiverPrivacy_unbounded_k` on
-`schnorrGroups` with unbounded linear curve degree `k n = n`. -/
+/-- Deterministic Schnorr setup selecting at security parameter `n` a prime-order Schnorr subgroup
+of order at least `n + 2` via `exists_schnorrDesc_order_ge`. -/
 noncomputable def growingSchnorrSetup (n : ℕ) : PMF schnorrGroups.Desc :=
   PMF.pure (exists_schnorrDesc_order_ge n).choose
 
+-- Concrete zero-hypothesis instantiation of `negligible_opeLocalReceiverPrivacy_unbounded_k` on
+-- `schnorrGroups` with unbounded linear curve degree `k n = n`.
 example (D : ∀ n d,
     ((Finset.univ.filter fun i : Fin (List.range' 1 (n + 1)).length => i.val < n) →
       Fin 3 → ZMod (schnorrGroups.order d)) → Game) :
