@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Languages.ProperGrammar
 
 Every Mathlib `ContextFreeGrammar` has a language-equivalent `Cslib.ChomskyNormalFormGrammar`
 ([Autebert, Berstel, and Boasson, Theorem 3.1][AutebertBerstelBoasson1997];
-[Sipser, Theorem 2.9][Sipser2013]). The conversion is effective:
+[Sipser, Section 2.1, p. 109, Theorem 2.9][Sipser2013]). The conversion is effective:
 
 1. `Cslib.ForMathlib.ContextFreeGrammar.toProper` removes `ε`-rules and unit rules, keeping the
    nonempty words.
@@ -28,12 +28,16 @@ Every Mathlib `ContextFreeGrammar` has a language-equivalent `Cslib.ChomskyNorma
 only when `nilRule = true`, whereas `Cslib.ChomskyNormalFormGrammar.freshStart` and
 `ContextFreeGrammar.toChomskyNormalForm` always exclude the start symbol from every right-hand side
 unconditionally (`Cslib.ChomskyNormalFormGrammar.initial_notMem_output_freshStart`,
-`Cslib.ForMathlib.ContextFreeGrammar.initial_notMem_output_toChomskyNormalForm`). This converted
-form matches
-[Sipser, Definition 2.8][Sipser2013] and is stricter than the form of
-[AutebertBerstelBoasson1997], which allows `ε` as the right member of any terminal rule. Autebert,
-Berstel, and Boasson remove unit rules last, after isolating terminals and binarizing; removing
-`ε`- and unit rules first lets the remaining steps reuse `Cslib.properRulesToCNF`.
+`Cslib.ForMathlib.ContextFreeGrammar.initial_notMem_output_toChomskyNormalForm`). The conversion
+matches the production forms and start-symbol restriction of
+[Sipser, Section 2.1, p. 109, Definition 2.8][Sipser2013] with a finite set of nonterminals used by
+the start symbol and rules, and is stricter than the form of [AutebertBerstelBoasson1997], which
+allows `ε` as the right member of any terminal rule. As a representation difference,
+[Sipser, Definition 2.2, p. 104][Sipser2013] requires finite alphabets, whereas the ambient
+converted nonterminal type `Option (Cslib.ProperCNFNT g.NT)` allows unused labels indexed by
+arbitrary naturals (and the terminal type `T` need not be finite). Autebert, Berstel, and Boasson
+remove unit rules last, after isolating terminals and binarizing; removing `ε`- and unit rules
+first lets the remaining steps reuse `Cslib.properRulesToCNF`.
 
 The rules of a `ContextFreeGrammar` form a `Finset`, which has no computable enumeration, so
 `ContextFreeGrammar.toChomskyNormalForm` takes the enumeration of the rules of `g.toProper` as an

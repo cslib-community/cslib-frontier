@@ -57,7 +57,7 @@ register_result "chomsky-normal-form-conversion" where
       locator := "Section 3.1 (p. 15 of the authors' preprint; printed page not verified)" },
     { paper := Sipser2013,
       theorem := "Theorem 2.9",
-      locator := unverified }
+      locator := "Section 2.1, p. 109 (Definition 2.8 and Theorem 2.9)" }
   ]
   theorems := [
     ContextFreeGrammar.language_toChomskyNormalForm,
@@ -71,9 +71,13 @@ register_result "chomsky-normal-form-conversion" where
     excludes the start symbol S from every right-hand side when nilRule = true, while \
     toChomskyNormalForm, exists_chomskyNormalFormGrammar, and \
     isContextFree_iff_exists_chomskyNormalFormGrammar ensure S is absent from every right-hand \
-    side unconditionally). This converted form matches Sipser2013 Definition 2.8 and is stricter \
-    than AutebertBerstelBoasson1997's form, which allows ε as the right member of any terminal \
-    rule. Since the rules of a ContextFreeGrammar form a Finset, the conversion takes an \
-    enumeration of the rules of the intermediate proper grammar; the CYK recognizer \
-    Cslib.Algorithms.Lean.CYK.cykRecognize lifts over the Trunc of such enumerations. Existence \
-    over an arbitrary terminal type follows classically."
+    side unconditionally). The conversion matches Sipser2013's production forms and start-symbol \
+    restriction (Section 2.1, p. 109, Definition 2.8) with a finite set of nonterminals used by \
+    the start symbol and rules, and is stricter than AutebertBerstelBoasson1997's form, which \
+    allows ε as the right member of any terminal rule. Representation difference: Sipser2013 \
+    Definition 2.2 (p. 104) requires finite alphabets, whereas the ambient converted nonterminal \
+    type Option (Cslib.ProperCNFNT g.NT) allows unused labels indexed by arbitrary naturals (and \
+    the terminal type need not be finite). Since the rules of a ContextFreeGrammar form a Finset, \
+    the conversion takes an enumeration of the rules of the intermediate proper grammar; the CYK \
+    recognizer Cslib.Algorithms.Lean.CYK.cykRecognize lifts over the Trunc of such enumerations. \
+    Existence over an arbitrary terminal type follows classically."
