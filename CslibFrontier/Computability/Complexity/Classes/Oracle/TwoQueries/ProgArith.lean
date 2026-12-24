@@ -7,9 +7,9 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Data.Nat.Size
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # The arithmetic of the sizes of the checking program
@@ -74,11 +74,6 @@ theorem exists_clock {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
     _ ≤ h * (h ^ 2) ^ a := Nat.mul_le_mul hc (Nat.pow_le_pow_left h1 a)
     _ = h ^ (2 * a + 1) := by ring
     _ ≤ 2 ^ (ℓ / 16) := pow_le_two_pow_div h2 hd hℓ
-
-/-- The number of bits of a power of `h` is at most the exponent times `h`. -/
-theorem size_pow_le {h μ : ℕ} (hμ : 1 ≤ μ) : Nat.size (h ^ μ) ≤ μ * h := by
-  rw [Nat.size_le, pow_mul']
-  exact Nat.pow_lt_pow_left (Nat.lt_two_pow_self) (by omega)
 
 /-- **The free part is a power of `h` that bounds everything that is computed from its size**: a
 polynomially bounded function of `n`, at the number `(μ + 1) h` that bounds `h` and the number of

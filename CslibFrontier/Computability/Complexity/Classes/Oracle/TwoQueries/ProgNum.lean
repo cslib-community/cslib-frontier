@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgSem
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgArith
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgArith
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.EncLen
 
@@ -63,7 +64,7 @@ private theorem length_reqEnc_le (e s v cert : List Bool) (m t s' h' : ℕ) :
   enc_len
 
 /-- A bound on the length of a certificate. -/
-def certB (σ n : ℕ) : ℕ :=
+private def certB (σ n : ℕ) : ℕ :=
   (n + 2) + ((σ + n) + (n + 2)) + (n + 2) * (3 + 2 * ((σ + n) + (n + 2)))
 
 private theorem certB_mono (σ : ℕ) {a b : ℕ} (h : a ≤ b) : certB σ a ≤ certB σ b := by
@@ -76,7 +77,7 @@ private def rhoF (σ cP dP n : ℕ) : ℕ :=
 
 variable (I : PIngr E A)
 
-theorem certLen_le {h ℓ n : ℕ} (hℓ : ℓ < h) (hn : h ≤ n) :
+private theorem certLen_le {h ℓ n : ℕ} (hℓ : ℓ < h) (hn : h ≤ n) :
     I.certLen h ℓ ≤ certB (I.K.S + 5) n := by
   have hr : I.rr ℓ ≤ (I.K.S + 5) + h := by
     unfold PIngr.rr
@@ -105,48 +106,30 @@ theorem exists_pnum (P : ProgCode I) :
     unfold rhoF certB
     fun_prop
   obtain ⟨μ, N1, hμ, hfix⟩ := exists_fixed_point hρ
-  obtain ⟨d1, N2, hc1⟩ := exists_clock
-    (f := fun h => Tc * (24 * h + 17 + h ^ μ) ^ Td) (by fun_prop)
-  obtain ⟨d2, N3, hc2⟩ := exists_clock (f := fun h => 26 * h + 18 + h ^ μ) (by fun_prop)
-  obtain ⟨d3, N4, hc3⟩ := exists_clock
-    (f := fun h => I.K.C * (((h + 1) ^ I.K.D + 23 * h + 16 + h ^ μ) ^ 4) + I.K.C) (by fun_prop)
-  refine ⟨μ, max (max d1 d2) (max d3 (2 * I.K.S + 10)),
-    max (max (max N1 N2) (max N3 N4)) (max (max P.e.length (I.K.S + 5)) 2), hμ, fun d hd => ?_⟩
+  obtain ⟨d1, N2, hc1⟩ := exists_clock (f := fun h => Tc * (24 * h + 17 + h ^ μ) ^ Td +
+    (26 * h + 18 + h ^ μ) + (I.K.C * (((h + 1) ^ I.K.D + 23 * h + 16 + h ^ μ) ^ 4) + I.K.C))
+    (by fun_prop)
+  refine ⟨μ, max d1 (2 * I.K.S + 10),
+    max (max N1 N2) (max (max P.e.length (I.K.S + 5)) 2), hμ, fun d hd => ?_⟩
   obtain ⟨N', hN'⟩ := exists_ell_lt d
   refine ⟨N', fun x h ℓ hN hxl hw hℓ1 hℓ2 => ?_⟩
-  have hd1 : d1 ≤ d := le_trans (le_trans (le_max_left _ _) (le_max_left _ _)) hd
-  have hd2 : d2 ≤ d := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hd
-  have hd3 : d3 ≤ d := le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hd
-  have hdS : 2 * I.K.S + 10 ≤ d := le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hd
-  have hh1 : N1 ≤ h := by omega
-  have hh2 : N2 ≤ h := by omega
-  have hh3 : N3 ≤ h := by omega
-  have hh4 : N4 ≤ h := by omega
-  have hE0 : P.e.length ≤ h := by omega
-  have hσ : I.K.S + 5 ≤ h := by omega
   have h2 : 2 ≤ h := by omega
   have hℓ : ℓ < h := hN' h (by omega) ℓ hℓ2
   have hdℓ : d ≤ ℓ := by
     have h1 : 2 ^ d ≤ h ^ d := Nat.pow_le_pow_left h2 d
     exact (Nat.pow_le_pow_iff_right (by norm_num)).1 (le_trans h1 hℓ1)
-  have hcl1 := hc1 d hd1 h hh2 ℓ hℓ1
-  have hcl2 := hc2 d hd2 h hh3 ℓ hℓ1
-  have hcl3 := hc3 d hd3 h hh4 ℓ hℓ1
-  have hfixh := hfix h hh1
-  have hsz : Nat.size (h ^ μ) ≤ μ * h := size_pow_le hμ
+  have hcl : Tc * (24 * h + 17 + h ^ μ) ^ Td + (26 * h + 18 + h ^ μ) +
+      (I.K.C * (((h + 1) ^ I.K.D + 23 * h + 16 + h ^ μ) ^ 4) + I.K.C) ≤ 2 ^ (ℓ / 16) :=
+    hc1 d (by omega) h (by omega) ℓ hℓ1
+  have hfixh := hfix h (by omega)
+  unfold rhoF at hfixh
+  have hszn : Nat.size (h ^ μ) ≤ (μ + 1) * h := by
+    have := Nat.mul_le_mul_left μ (Nat.size_le_self h)
+    nlinarith [Nat.size_pow_le h μ]
   have hmono : 2 ^ (ℓ / 16) ≤ 2 ^ (ℓ / 4) := Nat.pow_le_pow_right (by norm_num) (by omega)
   have hnh : h ≤ (μ + 1) * h := Nat.le_mul_of_pos_left _ (by omega)
-  have hszn : Nat.size (h ^ μ) ≤ (μ + 1) * h := by nlinarith [hsz]
-  have hcertn : ∀ n, h ≤ n → I.certLen h ℓ ≤ certB (I.K.S + 5) n :=
-    fun n hn => certLen_le I hℓ hn
-  have hmlen : I.C.width x + (I.C.width x + 1) + I.certLen h ℓ ≤ h ^ μ := by
-    have h1 := hcertn _ hnh
-    have h2 : 2 * ((μ + 1) * h) + 1 + certB (I.K.S + 5) ((μ + 1) * h) ≤
-        rhoF (I.K.S + 5) cP dP ((μ + 1) * h) := by
-      unfold rhoF
-      omega
-    omega
-  refine ⟨?_, ?_, ?_, ?_, hmlen, ?_⟩
+  have hcert := certLen_le I hℓ hnh
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro s ib c π hs hib hc hπ
     have hl := length_pinEnc s ⟨P.e, x, h, ℓ, ib, c⟩ π
     rw [length_vOf] at hl
@@ -155,7 +138,7 @@ theorem exists_pnum (P : ProgCode I) :
     calc P.T _ ≤ Tc * ((pinEnc ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩).length + 1) ^ Td := hT _
       _ ≤ Tc * (24 * h + 17 + h ^ μ) ^ Td :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbound _)
-      _ ≤ 2 ^ (ℓ / 16) := hcl1
+      _ ≤ 2 ^ (ℓ / 16) := by omega
       _ = 2 ^ s.length := by rw [hs]
   · intro s ib c hs hib hc
     have hv := length_vOf P.e x h ℓ ib c
@@ -180,10 +163,10 @@ theorem exists_pnum (P : ProgCode I) :
       _ ≤ (I.K.C * ((h + 1) ^ I.K.D + 23 * h + 16 + h ^ μ) ^ 4 + I.K.C) * (2 ^ s.length) ^ 2 := by
           rw [Nat.mul_add, Nat.mul_one, Nat.add_mul, ← Nat.mul_assoc]
           exact Nat.add_le_add_left (Nat.le_mul_of_pos_right _ hY) _
-      _ ≤ 2 ^ (ℓ / 16) * (2 ^ s.length) ^ 2 := Nat.mul_le_mul_right _ hcl3
+      _ ≤ 2 ^ (ℓ / 16) * (2 ^ s.length) ^ 2 := Nat.mul_le_mul_right _ (by omega)
       _ = 2 ^ (3 * (ℓ / 16)) := by rw [hs, ← pow_mul, ← pow_add]; ring_nf
       _ ≤ 2 ^ (ℓ / 4) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  · intro s ibp cm cert hs hibp hcm hcert
+  · intro s ibp cm cert hs hibp hcm hcert'
     have hv := length_vOf P.e x h ℓ ibp cm
     have hreq : (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
         110 * ((μ + 1) * h) + 2 * certB (I.K.S + 5) ((μ + 1) * h) + 100 := by
@@ -191,22 +174,14 @@ theorem exists_pnum (P : ProgCode I) :
           4 * P.e.length + 4 * s.length + 4 * (vOf ⟨P.e, x, h, ℓ, ibp, cm⟩).length +
             4 * Nat.size (h ^ μ) + 2 * (ℓ / 4) + 2 * cert.length + 2 * (h + 2) + h + 12 :=
         length_reqEnc_le P.e s (vOf ⟨P.e, x, h, ℓ, ibp, cm⟩) cert (h ^ μ) (ℓ / 4) (h + 2) h
-      have h2 := hcertn _ hnh
       have h3 : s.length ≤ h := by omega
       omega
-    have hpE : I.pE.eval (I.req ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
-        Preq.eval (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length :=
-      hPreq _
-    have hP2 := hP (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length
     have hP3 : cP * ((reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length + 1) ^ dP ≤
         cP * (110 * ((μ + 1) * h) + 2 * certB (I.K.S + 5) ((μ + 1) * h) + 100 + 1) ^ dP :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-    have h1 := hcertn _ hnh
-    have h2 : rhoF (I.K.S + 5) cP dP ((μ + 1) * h) =
-        (2 * ((μ + 1) * h) + 1) + certB (I.K.S + 5) ((μ + 1) * h) +
-          cP * (110 * ((μ + 1) * h) + 2 * certB (I.K.S + 5) ((μ + 1) * h) + 100 + 1) ^ dP := by
-      unfold rhoF
-      rfl
+    have hpE : I.pE.eval (I.req ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
+        Preq.eval (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length := hPreq _
+    have hP2 := hP (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length
     omega
   · unfold PIngr.rr
     omega

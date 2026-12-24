@@ -90,7 +90,6 @@ structure PNum (P : ProgCode I) (m : ℕ) (x : Str) (h ℓ : ℕ) : Prop where
     cm.length = I.C.width x → cert.length = I.certLen h ℓ →
     I.C.width x + (I.C.width x + 1) + I.certLen h ℓ +
       I.pE.eval (I.req ⟨aOf P.e s x h ℓ ibp cm m, cert, h + 2, h⟩).length ≤ m
-  mlen : I.C.width x + (I.C.width x + 1) + I.certLen h ℓ ≤ m
   rr : I.rr ℓ ≤ ℓ
 
 variable {I}
@@ -146,19 +145,23 @@ private theorem length_pCert {w cl : ℕ} {π : Str} (h : w + (w + 1) + cl ≤ �
 program with the number `i` of a step have a code of the `i`th configuration. -/
 theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
     (hn : PNum I P m x h ℓ) :
-    ∀ i : ℕ, ∀ s ib c π : Str, s.length = ℓ / 16 → π.length = m → binaryValue ib = i →
+    ∀ i : ℕ, ∀ s ib c π : Str, π.length = m → binaryValue ib = i →
       Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true → I.C.rep x i c := by
   intro i
   induction i using Nat.strong_induction_on with
   | _ i ih =>
-  intro s ib c π hs hπ hi hP
-  obtain ⟨-, hib, hc, hle, h0, hstep⟩ := (Pfun_iff s P.e x h ℓ ib c π).1 hP
+  intro s ib c π hπ hi hP
+  obtain ⟨hs, hib, hc, hle, h0, hstep⟩ := (Pfun_iff s P.e x h ℓ ib c π).1 hP
   by_cases hz : binaryValue ib = 0
   · have := h0 hz
     rw [← hi, hz, this]
     exact I.C.rep_start x
   · obtain ⟨hedge, hidx, hibl, hVEle, hVE⟩ := (stepOk_iff s P.e x h ℓ ib c π).1 (hstep hz)
-    have hm := hn.mlen
+    have hm : I.C.width x + (I.C.width x + 1) + I.certLen h ℓ ≤ m := by
+      have := hn.room (List.replicate (ℓ / 16) false) (List.replicate (I.C.width x + 1) false)
+        (List.replicate (I.C.width x) false) (List.replicate (I.certLen h ℓ) false)
+        (by simp) (by simp) (by simp) (by simp)
+      omega
     have hcml : (pCm (I.C.width x) π).length = I.C.width x := length_pCm (by omega)
     have hcert : (pCert (I.C.width x) (I.certLen h ℓ) π).length = I.certLen h ℓ :=
       length_pCert (by omega)
@@ -178,7 +181,7 @@ theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x
     have hP' : Pfun I ⟨s, ⟨P.e, x, h, ℓ, ibp, cm⟩, π'⟩ = true :=
       (P.spec s _ π' (by simpa [hs] using hclock)).1 hacc
     have hlt : binaryValue ibp < i := by omega
-    have hrep := ih _ hlt s ibp cm π' hs (by rw [hπ', ← hπ]; rfl) rfl hP'
+    have hrep := ih _ hlt s ibp cm π' (by rw [hπ', ← hπ]; rfl) rfl hP'
     rw [← hi, hidx]
     exact I.C.rep_edge hrep hedge
 
@@ -241,10 +244,10 @@ private theorem r_aOf (e s x : Str) (h ℓ : ℕ) (ib c : Str) (m : ℕ) :
 
 /-- **Accepted data have a table**: the values of the wires of the tableau of the run. -/
 theorem exists_table_of_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
-    (hn : PNum I P m x h ℓ) {s ib c π : Str} (hs : s.length = ℓ / 16)
-    (hib : ib.length = I.C.width x + 1) (hc : c.length = I.C.width x) (hπ : π.length = m)
+    (hn : PNum I P m x h ℓ) {s ib c π : Str} (hπ : π.length = m)
     (hP : Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true) :
     ∃ z : Str, z.length = 2 ^ ℓ ∧ tabZOk I.K ⟨aOf P.e s x h ℓ ib c m, ℓ, z⟩ = true := by
+  obtain ⟨hs, hib, hc, -⟩ := (Pfun_iff s P.e x h ℓ ib c π).1 hP
   have hlazy := (P.spec s ⟨P.e, x, h, ℓ, ib, c⟩ π (hn.clock s ib c π hs hib hc hπ)).2 hP
   have hsat : TabSat (aOf P.e s x h ℓ ib c m) := ⟨π, hπ, hlazy⟩
   have hS := (I.K.sat_iff _ (hn.tabN s ib c hs hib hc) (hn.tabT s ib c hs hib hc)).2 hsat
@@ -259,7 +262,7 @@ run is the truth table of a function of circuit complexity at most `h`, then som
 circuit with no satisfying clause number. -/
 theorem exists_cert_of_table_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
     (hn : PNum I P m x h ℓ) {s ib c z : Str}
-    (hz : tabZOk I.K ⟨aOf P.e s x h ℓ ib c m, ℓ, z⟩ = true) (hzl : z.length = 2 ^ ℓ)
+    (hz : tabZOk I.K ⟨aOf P.e s x h ℓ ib c m, ℓ, z⟩ = true)
     {f : BooleanFunction ℓ} (hf : List.ofFn (truthTable ℓ f) = z)
     (hc : complexity interpretation (single f) ≤ h) :
     ∃ cert : Str, cert.length = I.certLen h ℓ ∧
@@ -269,6 +272,7 @@ theorem exists_cert_of_table_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : 
   have hr : I.K.r (aOf P.e s x h ℓ ib c m) ≤ ℓ := by
     rw [r_aOf]
     exact hn.rr
+  have hzl : z.length = 2 ^ ℓ := by rw [← hf]; simp
   have hz' := (tabZOk_iff I.K _ ℓ z hr hzl).1 hz
   obtain ⟨cert, hcl, hnot⟩ := exists_cert_of_table I.K hz' f hf hc
   refine ⟨cert, ?_, hnot⟩

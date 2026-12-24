@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.TabCert
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ConfigChain
-public import CslibFrontier.Computability.Complexity.Classes.NP
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.LexSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
@@ -188,13 +186,13 @@ def Pfun (p : PIn) : Bool :=
   (if binaryValue p.dat.step = 0 then decide (p.dat.conf = I.C.start p.dat.input)
     else I.stepOk p)
 
-theorem vOf_pt : ComputableInPolyTime vOf pdEnc encBits := by
+private theorem vOf_pt : ComputableInPolyTime vOf pdEnc encBits := by
   have h1 : ComputableInPolyTime (fun d : PDat => pdEnc d) pdEnc encBits := .of_eq fun _ => rfl
   have h2 : ComputableInPolyTime (fun w : List Bool => Cslib.Encoding.delimit w) encBits encBits :=
     ComputableInPolyTime.delimit
   exact h2.comp h1
 
-theorem certLen_pt : ComputableInPolyTime (fun p : ℕ × ℕ => I.certLen p.1 p.2)
+private theorem certLen_pt : ComputableInPolyTime (fun p : ℕ × ℕ => I.certLen p.1 p.2)
     (encProd encUnary encUnary) encUnary := by
   unfold PIngr.certLen PIngr.rr certLength
   polytime
