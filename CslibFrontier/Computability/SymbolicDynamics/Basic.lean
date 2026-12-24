@@ -42,7 +42,8 @@ sliding block codes for finite alphabets.
 * `Cslib.SymbolicDynamics.IsSlidingBlockCode`, `Cslib.SymbolicDynamics.ShiftHom`,
   `Cslib.SymbolicDynamics.ShiftEquiv`: sliding block codes and topological conjugacies.
 * `Cslib.SymbolicDynamics.Subshift.Embeds`, `Cslib.SymbolicDynamics.Subshift.ProperlyEmbeds`:
-  embeddings and proper embeddings between subshifts.
+  embeddings and proper embeddings between subshifts (topological conjugacies onto a subshift or
+  proper subshift of the target).
 * `Cslib.SymbolicDynamics.IsPeriodic`, `Cslib.SymbolicDynamics.HasLeastPeriod`,
   `Cslib.SymbolicDynamics.Subshift.leastPeriodCount`: periodic points and least-period counts.
 
@@ -1039,29 +1040,328 @@ theorem ShiftHom.exists_equiv_image_of_injective [Finite A]
   exact ⟨⟨fwd, ⟨he.symm, hinv_sbc⟩, fun x => he.symm_apply_apply x,
     fun y => he.apply_symm_apply y⟩⟩
 
-/-- Subshift `X` embeds into `Y` if there is an injective sliding block code `X → Y`. -/
+/-- Subshift `X` embeds into `Y` if `X` is topologically conjugate (`ShiftEquiv`) to a subshift
+`W` contained in `Y`. Over a finite alphabet `A`, this is equivalent to the existence of an
+injective sliding block code `X → Y` (`Subshift.embeds_iff_exists_injective`); over infinite
+alphabets, an injective sliding block code need not be a topological embedding or have a closed
+image. -/
 @[expose] def Subshift.Embeds (X : Subshift A) (Y : Subshift B) : Prop :=
-  ∃ f : ShiftHom X Y, Function.Injective f
+  ∃ W : Subshift B, (W : Set (ℤ → B)) ⊆ (Y : Set (ℤ → B)) ∧ Nonempty (ShiftEquiv X W)
 
-/-- Subshift `X` embeds properly into `Y` if there is an injective, non-surjective sliding block
-code `X → Y`. -/
+/-- Subshift `X` embeds properly into `Y` if `X` is topologically conjugate (`ShiftEquiv`) to a
+proper subshift `W ⊂ Y`. Over a finite alphabet `A`, this is equivalent to the existence of an
+injective, non-surjective sliding block code `X → Y`
+(`Subshift.properlyEmbeds_iff_exists_injective_not_surjective`). -/
 @[expose] def Subshift.ProperlyEmbeds (X : Subshift A) (Y : Subshift B) : Prop :=
-  ∃ f : ShiftHom X Y, Function.Injective f ∧ ¬ Function.Surjective f
+  ∃ W : Subshift B, (W : Set (ℤ → B)) ⊂ (Y : Set (ℤ → B)) ∧ Nonempty (ShiftEquiv X W)
 
-theorem Subshift.properlyEmbeds_iff_of_equiv {X : Subshift A} {Y : Subshift B} {Z : Subshift C}
-    (e : ShiftEquiv Y Z) : X.ProperlyEmbeds Y ↔ X.ProperlyEmbeds Z := by
+/-- Over a finite alphabet, `X` embeds into `Y` if and only if there is an injective sliding block
+code `X → Y`. -/
+theorem Subshift.embeds_iff_exists_injective [Finite A] {X : Subshift A} {Y : Subshift B} :
+    X.Embeds Y ↔ ∃ f : ShiftHom X Y, Function.Injective f := by
   constructor
+  · rintro ⟨W, hWY, ⟨e⟩⟩
+    let incl : ShiftHom W Y := ShiftHom.ofOneBlock id fun _ hx => hWY hx
+    refine ⟨incl.comp e.toFun, fun x₁ x₂ h =>
+      e.toFun_injective (Subtype.ext (congrArg (fun u : Y => u.val) h))⟩
+  · rintro ⟨f, hinj⟩
+    exact ⟨f.image, f.image_subset, f.exists_equiv_image_of_injective hinj⟩
+
+/-- Over a finite alphabet, `X` embeds properly into `Y` if and only if there is an injective,
+non-surjective sliding block code `X → Y`. -/
+theorem Subshift.properlyEmbeds_iff_exists_injective_not_surjective [Finite A]
+    {X : Subshift A} {Y : Subshift B} :
+    X.ProperlyEmbeds Y ↔ ∃ f : ShiftHom X Y, Function.Injective f ∧ ¬ Function.Surjective f := by
+  constructor
+  · rintro ⟨W, ⟨hWY, hnot⟩, ⟨e⟩⟩
+    let incl : ShiftHom W Y := ShiftHom.ofOneBlock id fun _ hx => hWY hx
+    refine ⟨incl.comp e.toFun,
+      fun x₁ x₂ h => e.toFun_injective (Subtype.ext (congrArg (fun u : Y => u.val) h)),
+      fun hsurj => hnot fun y hy => ?_⟩
+    rcases hsurj ⟨y, hy⟩ with ⟨x, hx⟩
+    have hval : (e.toFun x).val = y := congrArg (fun u : Y => u.val) hx
+    exact hval ▸ (e.toFun x).property
   · rintro ⟨f, hinj, hnsurj⟩
-    refine ⟨e.toFun.comp f, e.toFun_injective.comp hinj, fun hsurj => hnsurj fun y => ?_⟩
-    rcases hsurj (e.toFun y) with ⟨x, hx⟩
-    exact ⟨x, e.toFun_injective hx⟩
-  · rintro ⟨f, hinj, hnsurj⟩
-    refine ⟨e.invFun.comp f, e.symm.toFun_injective.comp hinj, fun hsurj => hnsurj fun z => ?_⟩
-    rcases hsurj (e.invFun z) with ⟨x, hx⟩
-    refine ⟨x, ?_⟩
-    have := congrArg e.toFun hx
-    change e.toFun (e.invFun (f x)) = e.toFun (e.invFun z) at this
-    rwa [e.right_inv, e.right_inv] at this
+    refine ⟨f.image, ⟨f.image_subset, fun hsup => hnsurj fun y => ?_⟩,
+      f.exists_equiv_image_of_injective hinj⟩
+    rcases f.mem_image.mp (hsup y.property) with ⟨x, hx⟩
+    exact ⟨x, Subtype.ext hx⟩
+
+private theorem Subshift.properlyEmbeds_of_equiv {X : Subshift A} {Y : Subshift B} {Z : Subshift C}
+    (e : ShiftEquiv Y Z) (h : X.ProperlyEmbeds Y) : X.ProperlyEmbeds Z := by
+  rcases h with ⟨W, ⟨hWY, hnot⟩, ⟨eW⟩⟩
+  let W' : Subshift C :=
+    { carrier := {z : ℤ → C | ∃ hz : z ∈ Z, (e.invFun ⟨z, hz⟩).val ∈ W}
+      shift_mem_iff' z := by
+        constructor
+        · rintro ⟨hz, hW⟩
+          have hz' : z ∈ Z := (Z.shift_mem_iff z).mp hz
+          refine ⟨hz', (W.shift_mem_iff _).mp ?_⟩
+          have hsub : Z.shiftBySub 1 ⟨z, hz'⟩ = ⟨shift z, hz⟩ := Subtype.ext rfl
+          have hs := e.invFun.map_shiftBy ⟨z, hz'⟩ 1
+          rw [hsub, shiftBy_one] at hs
+          exact hs ▸ hW
+        · rintro ⟨hz, hW⟩
+          have hz' : shift z ∈ Z := (Z.shift_mem_iff z).mpr hz
+          refine ⟨hz', ?_⟩
+          have hsub : Z.shiftBySub 1 ⟨z, hz⟩ = ⟨shift z, hz'⟩ := Subtype.ext rfl
+          have hs := e.invFun.map_shiftBy ⟨z, hz⟩ 1
+          rw [hsub, shiftBy_one] at hs
+          exact hs.symm ▸ (W.shift_mem_iff _).mpr hW
+      closed_of_blocks' z hz := by
+        have hzZ : z ∈ Z := Z.closed_of_blocks fun i n => by
+          rcases hz i n with ⟨z', ⟨hz'Z, _⟩, hblk⟩
+          exact ⟨z', hz'Z, hblk⟩
+        refine ⟨hzZ, W.closed_of_blocks fun i n => ?_⟩
+        rcases e.invFun.isSlidingBlockCode with ⟨m, a, hrule⟩
+        rcases hz (i - m) (n + m + a) with ⟨z', ⟨hz'Z, hz'W⟩, hblk⟩
+        refine ⟨(e.invFun ⟨z', hz'Z⟩).val, hz'W, (block_eq_iff _ _ _ _ _).mpr fun k hk => ?_⟩
+        apply hrule ⟨z', hz'Z⟩ ⟨z, hzZ⟩ (i + k) (i + k)
+        refine (block_eq_iff _ _ _ _ _).mpr fun r hr => ?_
+        have hidx := (block_eq_iff _ _ _ _ _).mp hblk (k + r) (by omega)
+        have heq : i - m + ((k + r : ℕ) : ℤ) = i + k - m + r := by omega
+        rwa [heq] at hidx }
+  have hW'strict : (W' : Set (ℤ → C)) ⊂ (Z : Set (ℤ → C)) := by
+    refine ⟨fun _ ⟨hz, _⟩ => hz, fun hsup => hnot fun y hy => ?_⟩
+    rcases hsup (e.toFun ⟨y, hy⟩).property with ⟨_, hW⟩
+    simpa [e.left_inv ⟨y, hy⟩] using hW
+  let toW' : ShiftHom W W' :=
+    { toFun w := ⟨(e.toFun ⟨w.val, hWY w.property⟩).val, (e.toFun ⟨w.val, hWY w.property⟩).property,
+        by simp [e.left_inv ⟨w.val, hWY w.property⟩]⟩
+      isSlidingBlockCode' := by
+        rcases e.toFun.isSlidingBlockCode with ⟨m, a, hrule⟩
+        exact ⟨m, a, fun x y i j hblk =>
+          hrule ⟨x.val, hWY x.property⟩ ⟨y.val, hWY y.property⟩ i j hblk⟩ }
+  let invW' : ShiftHom W' W :=
+    { toFun z := ⟨(e.invFun ⟨z.val, z.property.1⟩).val, z.property.2⟩
+      isSlidingBlockCode' := by
+        rcases e.invFun.isSlidingBlockCode with ⟨m, a, hrule⟩
+        exact ⟨m, a, fun x y i j hblk =>
+          hrule ⟨x.val, x.property.1⟩ ⟨y.val, y.property.1⟩ i j hblk⟩ }
+  refine ⟨W', hW'strict, ⟨⟨toW'.comp eW.toFun, eW.invFun.comp invW', fun x => ?_, fun z => ?_⟩⟩⟩
+  · have h1 : invW' (toW' (eW.toFun x)) = eW.toFun x :=
+      Subtype.ext (congrArg (fun u : Y => u.val)
+        (e.left_inv ⟨(eW.toFun x).val, hWY (eW.toFun x).property⟩))
+    simp only [ShiftHom.comp_apply, h1, eW.left_inv]
+  · simp only [ShiftHom.comp_apply, eW.right_inv]
+    exact Subtype.ext (congrArg (fun u : Z => u.val) (e.right_inv ⟨z.val, z.property.1⟩))
+
+/-- Proper embeddability is invariant under topological conjugacy of the target subshift. -/
+theorem Subshift.properlyEmbeds_iff_of_equiv {X : Subshift A} {Y : Subshift B} {Z : Subshift C}
+    (e : ShiftEquiv Y Z) : X.ProperlyEmbeds Y ↔ X.ProperlyEmbeds Z :=
+  ⟨Subshift.properlyEmbeds_of_equiv e, Subshift.properlyEmbeds_of_equiv e.symm⟩
+
+private def counterexampleDelta : ℤ → ℕ :=
+  fun i => if i = 0 then 1 else 0
+
+private def counterexamplePer (m : ℕ) : ℤ → ℕ :=
+  fun i => if i % ((m : ℤ) + 1) = 0 then m + 2 else 0
+
+private def counterexampleCarrier : Set (ℤ → ℕ) :=
+  {x | x = (fun _ => 0) ∨ (∃ k : ℤ, x = shiftBy k counterexampleDelta) ∨
+    (∃ (m : ℕ) (k : ℤ), x = shiftBy k (counterexamplePer m))}
+
+private theorem counterexampleCarrier_eq_of_val {y : ℤ → ℕ} (hy : y ∈ counterexampleCarrier)
+    {i₀ : ℤ} :
+    (y i₀ = 1 → y = shiftBy (-i₀) counterexampleDelta) ∧
+      ∀ m, y i₀ = m + 2 → y = shiftBy (-i₀) (counterexamplePer m) := by
+  rcases hy with rfl | ⟨k, rfl⟩ | ⟨m', k, rfl⟩
+  · exact ⟨fun h => by simp at h, fun m h => by simp at h⟩
+  · refine ⟨fun h => ?_, fun m h => ?_⟩
+    · simp only [shiftBy_apply, counterexampleDelta] at h
+      split_ifs at h with h0
+      congr 1
+      omega
+    · simp only [shiftBy_apply, counterexampleDelta] at h
+      split_ifs at h
+      omega
+  · refine ⟨fun h => ?_, fun m h => ?_⟩
+    · simp only [shiftBy_apply, counterexamplePer] at h
+      split_ifs at h
+      omega
+    · simp only [shiftBy_apply, counterexamplePer] at h
+      split_ifs at h with hmod
+      · have hm : m' = m := by omega
+        subst hm
+        funext j
+        simp only [shiftBy_apply, counterexamplePer]
+        have hmod_iff : (j + k) % ((m' : ℤ) + 1) = 0 ↔ (j + -i₀) % ((m' : ℤ) + 1) = 0 := by
+          have hjk : j + k = (j + -i₀) + (i₀ + k) := by ring
+          rw [hjk, Int.add_emod, hmod, add_zero, Int.emod_emod]
+        simp only [hmod_iff]
+
+private theorem counterexampleCarrier_shift_mem_iff (x : ℤ → ℕ) :
+    shift x ∈ counterexampleCarrier ↔ x ∈ counterexampleCarrier := by
+  constructor
+  · rintro (h | ⟨k, h⟩ | ⟨m, k, h⟩)
+    · exact Or.inl (funext fun i => by simpa [shift] using congrFun h (i - 1))
+    · refine Or.inr (Or.inl ⟨k - 1, funext fun i => ?_⟩)
+      have hi := congrFun h (i - 1)
+      simpa [shift, shiftBy, show i - 1 + k = i + (k - 1) by omega] using hi
+    · refine Or.inr (Or.inr ⟨m, k - 1, funext fun i => ?_⟩)
+      have hi := congrFun h (i - 1)
+      simpa [shift, shiftBy, show i - 1 + k = i + (k - 1) by omega] using hi
+  · rintro (rfl | ⟨k, rfl⟩ | ⟨m, k, rfl⟩)
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl ⟨1 + k, shiftBy_shiftBy 1 k counterexampleDelta⟩)
+    · exact Or.inr (Or.inr ⟨m, 1 + k, shiftBy_shiftBy 1 k (counterexamplePer m)⟩)
+
+private theorem counterexampleCarrier_closed_of_blocks (x : ℤ → ℕ)
+    (hx : ∀ (i : ℤ) (n : ℕ), ∃ y ∈ counterexampleCarrier, block y i n = block x i n) :
+    x ∈ counterexampleCarrier := by
+  by_cases h0 : ∀ i : ℤ, x i = 0
+  · exact Or.inl (funext h0)
+  · push Not at h0
+    rcases h0 with ⟨i₀, hi₀⟩
+    have hmatch : ∀ j : ℤ, ∃ y ∈ counterexampleCarrier, y i₀ = x i₀ ∧ y j = x j := fun j => by
+      let lo : ℤ := min i₀ j
+      let len : ℕ := (max i₀ j - lo).toNat + 1
+      rcases hx lo len with ⟨y, hy, hblk⟩
+      have hi := (block_eq_iff y x lo lo len).mp hblk (i₀ - lo).toNat (by omega)
+      have hj := (block_eq_iff y x lo lo len).mp hblk (j - lo).toNat (by omega)
+      rw [show lo + ((i₀ - lo).toNat : ℤ) = i₀ by omega] at hi
+      rw [show lo + ((j - lo).toNat : ℤ) = j by omega] at hj
+      exact ⟨y, hy, hi, hj⟩
+    rcases hval : x i₀ with _ | _ | m
+    · exact (hi₀ hval).elim
+    · refine Or.inr (Or.inl ⟨-i₀, funext fun j => ?_⟩)
+      rcases hmatch j with ⟨y, hy, hyi, hyj⟩
+      have hy_eq := (counterexampleCarrier_eq_of_val hy).1 (hyi.trans hval)
+      exact hyj.symm.trans (congrFun hy_eq j)
+    · refine Or.inr (Or.inr ⟨m, -i₀, funext fun j => ?_⟩)
+      rcases hmatch j with ⟨y, hy, hyi, hyj⟩
+      have hy_eq := (counterexampleCarrier_eq_of_val hy).2 m (hyi.trans hval)
+      exact hyj.symm.trans (congrFun hy_eq j)
+
+private def counterexampleSubshift : Subshift ℕ where
+  carrier := counterexampleCarrier
+  shift_mem_iff' := counterexampleCarrier_shift_mem_iff
+  closed_of_blocks' := counterexampleCarrier_closed_of_blocks
+
+private def counterexampleHom : ShiftHom counterexampleSubshift (Subshift.fullShift Bool) :=
+  ShiftHom.ofOneBlock (fun c : ℕ => decide (c ≠ 0)) fun _ _ => Subshift.mem_fullShift _
+
+private theorem counterexamplePer_mod_of_ne_zero {m : ℕ} {k i : ℤ}
+    (hne : shiftBy k (counterexamplePer m) i ≠ 0) : (i + k) % ((m : ℤ) + 1) = 0 := by
+  simp only [shiftBy_apply, counterexamplePer] at hne
+  split_ifs at hne with hc
+  · exact hc
+  · exact (hne rfl).elim
+
+private theorem counterexampleHom_injective : Function.Injective counterexampleHom := by
+  intro x₁ x₂ h
+  have hnz : ∀ i : ℤ, x₁.val i ≠ 0 ↔ x₂.val i ≠ 0 := fun i => by
+    have hi := congrArg (· = true) (congrFun (congrArg Subtype.val h) i)
+    simpa [counterexampleHom, ShiftHom.ofOneBlock_apply] using hi
+  have hdelta_ne_per : ∀ {k₁ k₂ : ℤ} {m : ℕ},
+      (∀ i, shiftBy k₁ counterexampleDelta i ≠ 0 ↔ shiftBy k₂ (counterexamplePer m) i ≠ 0) →
+      False := fun {k₁ k₂ m} hiff => by
+    have hmod := counterexamplePer_mod_of_ne_zero ((hiff (-k₁)).mp (by simp [counterexampleDelta]))
+    have hmod' : (-k₁ + ((m : ℤ) + 1) + k₂) % ((m : ℤ) + 1) = 0 := by
+      have : -k₁ + ((m : ℤ) + 1) + k₂ = (-k₁ + k₂) + ((m : ℤ) + 1) := by ring
+      rw [this, Int.add_emod, hmod, Int.emod_self, add_zero, Int.zero_emod]
+    have hstep : shiftBy k₂ (counterexamplePer m) (-k₁ + ((m : ℤ) + 1)) ≠ 0 := by
+      simp [shiftBy_apply, counterexamplePer, hmod']
+    have h1 := (hiff (-k₁ + ((m : ℤ) + 1))).mpr hstep
+    simp only [shiftBy_apply, counterexampleDelta] at h1
+    split_ifs at h1 with hc <;> omega
+  apply Subtype.ext
+  rcases x₁.property with hx₁ | ⟨k₁, hx₁⟩ | ⟨m₁, k₁, hx₁⟩
+  · funext i
+    rw [hx₁]
+    by_contra h2
+    exact (hnz i).mpr (Ne.symm h2) (by simp [hx₁])
+  · have h2k : x₂.val (-k₁) ≠ 0 := (hnz (-k₁)).mp (by simp [hx₁, counterexampleDelta])
+    rcases x₂.property with hx₂ | ⟨k₂, hx₂⟩ | ⟨m₂, k₂, hx₂⟩
+    · simp [hx₂] at h2k
+    · simp only [hx₂, shiftBy_apply, counterexampleDelta] at h2k
+      split_ifs at h2k with hc
+      · rw [hx₁, hx₂, show k₂ = k₁ by omega]
+      · exact (h2k rfl).elim
+    · exact (hdelta_ne_per fun i => by simpa [hx₁, hx₂] using hnz i).elim
+  · have h2k : x₂.val (-k₁) ≠ 0 := (hnz (-k₁)).mp (by simp [hx₁, counterexamplePer])
+    rcases x₂.property with hx₂ | ⟨k₂, hx₂⟩ | ⟨m₂, k₂, hx₂⟩
+    · simp [hx₂] at h2k
+    · exact (hdelta_ne_per fun i => by simpa [hx₁, hx₂] using (hnz i).symm).elim
+    · have hmod₂ := counterexamplePer_mod_of_ne_zero (hx₂ ▸ h2k)
+      have hx₂_eq : x₂.val = shiftBy k₁ (counterexamplePer m₂) := by
+        have := (counterexampleCarrier_eq_of_val x₂.property (i₀ := -k₁)).2 m₂ (by
+          simp only [hx₂, shiftBy_apply, counterexamplePer, hmod₂, ↓reduceIte])
+        simpa using this
+      have hdvd : ∀ {a b : ℕ}, (∀ i, shiftBy k₁ (counterexamplePer a) i ≠ 0 →
+          shiftBy k₁ (counterexamplePer b) i ≠ 0) → (b + 1) ∣ (a + 1) := fun {a b} himp => by
+        have ha : shiftBy k₁ (counterexamplePer a) (-k₁ + ((a : ℤ) + 1)) ≠ 0 := by
+          simp [shiftBy_apply, counterexamplePer,
+            show -k₁ + ((a : ℤ) + 1) + k₁ = (a : ℤ) + 1 by ring]
+        have hmod := counterexamplePer_mod_of_ne_zero (himp _ ha)
+        rw [show -k₁ + ((a : ℤ) + 1) + k₁ = ((a + 1 : ℕ) : ℤ) by omega,
+          show ((b : ℤ) + 1) = ((b + 1 : ℕ) : ℤ) by omega] at hmod
+        exact_mod_cast Int.dvd_of_emod_eq_zero hmod
+      have hd₁ := hdvd fun i hi => hx₂_eq ▸ (hnz i).mp (hx₁.symm ▸ hi)
+      have hd₂ := hdvd fun i hi => hx₁ ▸ (hnz i).mpr (hx₂_eq.symm ▸ hi)
+      have hm : m₁ = m₂ := Nat.succ.inj (Nat.dvd_antisymm hd₂ hd₁)
+      rw [hx₁, hx₂_eq, hm]
+
+private theorem counterexampleHom_not_surjective : ¬ Function.Surjective counterexampleHom := by
+  intro hsurj
+  rcases hsurj ⟨fun i => decide (i = 0 ∨ i = 1), Subshift.mem_fullShift _⟩ with ⟨x, hx⟩
+  have hv : ∀ i : ℤ, x.val i ≠ 0 ↔ i = 0 ∨ i = 1 := fun i => by
+    have hi := congrArg (· = true) (congrFun (congrArg Subtype.val hx) i)
+    simpa [counterexampleHom, ShiftHom.ofOneBlock_apply] using hi
+  have h0 : x.val 0 ≠ 0 := (hv 0).mpr (Or.inl rfl)
+  have h1 : x.val 1 ≠ 0 := (hv 1).mpr (Or.inr rfl)
+  have h2 : x.val 2 = 0 := not_not.mp (mt (hv 2).mp (by decide))
+  rcases x.property with hx' | ⟨k, hx'⟩ | ⟨m, k, hx'⟩
+  · simp [hx'] at h0
+  · simp only [hx', shiftBy_apply, counterexampleDelta] at h0 h1
+    split_ifs at h0 <;> split_ifs at h1 <;> omega
+  · simp only [hx', shiftBy_apply, counterexamplePer] at h0 h1 h2
+    split_ifs at h0 with c0
+    · split_ifs at h1 with c1
+      · have h1mod : (1 : ℤ) % ((m + 1 : ℕ) : ℤ) = 0 := by
+          have : (1 + k : ℤ) = 1 + (0 + k) := by ring
+          rw [this, Int.add_emod, c0, add_zero, Int.emod_emod] at c1
+          simpa [Nat.cast_add, Nat.cast_one] using c1
+        have hm0 : m = 0 := by
+          have hd : ((m + 1 : ℕ) : ℤ) ∣ (1 : ℤ) := Int.dvd_of_emod_eq_zero h1mod
+          have hdn : (m + 1) ∣ 1 := by exact_mod_cast hd
+          have := Nat.le_of_dvd Nat.one_pos hdn
+          omega
+        subst hm0
+        simp at h2
+      · exact (h1 rfl).elim
+    · exact (h0 rfl).elim
+
+private example :
+    (∃ f : ShiftHom counterexampleSubshift (Subshift.fullShift Bool),
+      Function.Injective f ∧ ¬ Function.Surjective f) ∧
+    (¬ ∃ W : Subshift Bool, Nonempty (ShiftEquiv counterexampleSubshift W)) ∧
+    ¬ counterexampleSubshift.Embeds (Subshift.fullShift Bool) := by
+  have hnoEquiv : ¬ ∃ W : Subshift Bool, Nonempty (ShiftEquiv counterexampleSubshift W) := by
+    rintro ⟨W, ⟨e⟩⟩
+    let _ : TopologicalSpace ℕ := ⊥
+    have _ : DiscreteTopology ℕ := ⟨rfl⟩
+    let _ : TopologicalSpace Bool := ⊥
+    have _ : DiscreteTopology Bool := ⟨rfl⟩
+    have _ : CompactSpace W := isCompact_iff_compactSpace.mp W.isCompact
+    have hcompX : IsCompact (Set.univ : Set counterexampleSubshift) := by
+      have hrange : Set.range e.invFun = Set.univ :=
+        (Function.RightInverse.surjective e.left_inv).range_eq
+      exact hrange ▸ isCompact_range e.invFun.isSlidingBlockCode.continuous
+    let U : ℕ → Set counterexampleSubshift := fun c =>
+      (fun x : counterexampleSubshift => x.val 0) ⁻¹' {c}
+    have hUopen : ∀ c : ℕ, IsOpen (U c) := fun c =>
+      (isOpen_discrete {c}).preimage ((continuous_apply 0).comp continuous_subtypeVal)
+    rcases hcompX.elim_finite_subcover U hUopen
+      (fun x _ => Set.mem_iUnion.mpr ⟨x.val 0, rfl⟩) with ⟨t, ht⟩
+    let m : ℕ := t.sup id
+    let xm : counterexampleSubshift := ⟨counterexamplePer m, Or.inr (Or.inr ⟨m, 0, by simp⟩)⟩
+    rcases Set.mem_iUnion₂.mp (ht (Set.mem_univ xm)) with ⟨c, hct, hxc⟩
+    have hle : c ≤ m := Finset.le_sup (f := id) hct
+    have hval : c = m + 2 := by simpa [U, xm, counterexamplePer] using hxc.symm
+    omega
+  exact ⟨⟨counterexampleHom, counterexampleHom_injective, counterexampleHom_not_surjective⟩,
+    hnoEquiv, fun ⟨W, _, hne⟩ => hnoEquiv ⟨W, hne⟩⟩
 
 end SlidingBlockCode
 
