@@ -19,9 +19,10 @@ register_result "polynomial-calculus-subset-cardinality" where
   sources := [
     { paper := MiksaNordstrom2024,
       theorem := "Definition 5.5 and Theorem 5.7",
-      locator := "J. ACM 71(6), Article 37, §5 Applications, pp. 37:37–37:38; Definition 5.5 \
-        (subset cardinality formulas), Definition 5.6 and Theorem 5.7 with its proof; the \
-        numbering agrees with the arXiv version 1505.01358" }
+      locator := "J. ACM 71(6), Article 37, §5 Applications; Definition 5.5 (subset cardinality \
+        formulas) and Definition 5.6 (bipartite expanders) on p. 37:37, Theorem 5.7 with its \
+        proof on p. 37:38; the arXiv version 1505.01358v1 numbers them Definitions 4.6 and 4.7 \
+        and Theorem 4.8, p. 19" }
   ]
   theorems := [
     Cslib.Logic.PL.PC.not_refutableInDegree_subsetCardinality,
@@ -39,9 +40,9 @@ register_result "polynomial-calculus-subset-cardinality" where
   review := .recorded
   reviewNote := "Not yet checked against the source by a non-author. The author compared the \
     statements with the J. ACM version (the PDF as served from jakobnordstrom.se, 43 pp., \
-    SHA-256 b9b0468a85bc4d1985060d1b1a9d0bf542cded98b555dd433dc7c4f54ebc44e4: Definition 5.5, \
-    Definition 5.6, Theorem 5.7 and its proof, pp. 37:37–37:38) and with the arXiv source \
-    (1505.01358)."
+    SHA-256 b9b0468a85bc4d1985060d1b1a9d0bf542cded98b555dd433dc7c4f54ebc44e4: Definitions 5.5 \
+    and 5.6 on p. 37:37, Theorem 5.7 and its proof on p. 37:38). The arXiv version 1505.01358v1 \
+    numbers these statements differently (Definitions 4.6 and 4.7, Theorem 4.8)."
   scope := "SOURCE: Theorem 5.7 states that for a 4-regular bipartite (κ n, 5/2 + δ)-expander G \
     on n + n vertices with constants κ, δ > 0, and G' obtained by adding an edge between two \
     unconnected vertices, refuting SC(G') needs polynomial calculus degree Ω(n) and hence PCR \
@@ -62,4 +63,5 @@ register_result "polynomial-calculus-subset-cardinality" where
     expand by d - 1 (Cslib.Bipartite.exists_isBiregular_isVertexExpander, from permutations of \
     a ball of the free group), so the hypotheses hold with δ = 1/2 and s = 10, and the module's \
     example gets that no refutation of that formula over ZMod 2 has degree at most 3, its clause \
-    width. These graphs do not expand sets of linear size."
+    width. The expansion of these graphs is proved only for sets up to the stated s, and nothing \
+    is claimed about sets of linear size."
