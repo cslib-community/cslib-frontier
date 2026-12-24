@@ -54,8 +54,9 @@ separation (`Yao.zeroKDF`) for plain-model two-party Yao garbled circuits
   `∀ A ∃ S` `PrvSimSecure` quantifier order; `hPrv` is instantiated directly at the reduction state
   `ComposedReductionState F.Desc`.
 * **Global admissibility in `WithinPlainYaoEnvControl`:** Matching
-  `ControlTime.WithinControlProfile` and `TwoStageControlWithin`, the security-parameter argument
-  `n` of `WithinPlainYaoEnvControl` is unused. Stage 1 requires a single total extension
+  `ControlTime.WithinControlProfile` (and stage 2 of `TwoStageControlWithin`), the
+  security-parameter argument `n` of `WithinPlainYaoEnvControl` is unused. Stage 1 requires a
+  single total extension
   `ext : ℕ × F.Desc → ProbComp ...` agreeing distributionally with `plainYaoChooseProg` on
   `(setup m).support` for **all** `m : ℕ` (not only `m = n`) and halting within `B.choose`
   globally across all `ℕ × F.Desc` (including off-support descriptors). Stage 2 (`Z.guess`) is
@@ -1623,40 +1624,6 @@ section ResourceModelBoundaries
 
 open scoped ENNReal
 
-/-- No finite-control halting fair-coin machine can output `true` with non-dyadic probability
-`1 / 3` on any input `a`. -/
-private theorem not_computesInControlTimeOn_mod3 {α : Type} {input : α ↪ List Bool}
-    {tapes states : ℕ} {t : α → ℕ} {prog : α → ProbComp Bool} (a : α)
-    (ha : prog a = (fun z : ZMod 3 => z == 0) <$> ProbComp.uniform (ZMod 3)) :
-    ¬ ComputesInControlTimeOn input encBool tapes states t prog := by
-  rintro ⟨_, _, _, machine, -, -, hrun⟩
-  have hprob : ((ProbComp.eval (prog a)).map encBool) [true] = (3 : ℝ≥0∞)⁻¹ := by
-    rw [ha, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp, PMF.map_apply]
-    have hsum : ∑' z : ZMod 3,
-        (if [true] = encBool (z == 0) then Probability.PMF.uniformOfFintype (ZMod 3) z else 0) =
-        Probability.PMF.uniformOfFintype (ZMod 3) 0 := by
-      rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod 3)]
-      · rfl
-      · intro z _ hz
-        have hne : [true] ≠ encBool (z == 0) := by
-          simp only [beq_eq_false_iff_ne.mpr hz, encBool_apply]
-          decide
-        simp only [hne, ↓reduceIte]
-      · intro hmem
-        exact absurd (Finset.mem_univ (0 : ZMod 3)) hmem
-    simpa only [Function.comp_apply, Probability.PMF.uniformOfFintype_apply, ZMod.card,
-      Nat.cast_ofNat] using hsum
-  have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun a).1
-  rw [hprob, Turing.MultiTapePTM.eval_runClosed_apply_eq_acceptCount] at heq
-  have h1 : (2 : ℝ≥0∞) ^ t a * (3 : ℝ≥0∞)⁻¹ = (machine.acceptCount (input a) (t a) : ℝ≥0∞) :=
-    (ENNReal.eq_div_iff (by positivity) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)).mp heq
-  have h2 : (2 : ℝ≥0∞) ^ t a = 3 * (machine.acceptCount (input a) (t a) : ℝ≥0∞) := by
-    rw [← h1, mul_comm ((2 : ℝ≥0∞) ^ t a), ← mul_assoc,
-      ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
-  have hnat : 2 ^ t a = 3 * machine.acceptCount (input a) (t a) := by exact_mod_cast h2
-  have h32 : 3 ∣ 2 := (by decide : Nat.Prime 3).dvd_of_dvd_pow ⟨machine.acceptCount _ _, hnat⟩
-  omega
-
 /-- Positive and `n`-independence witness for `WithinPlainYaoEnvControl`:
 (1) admissibility is independent of the security-parameter index `n`;
 (2) any `WithinPlainYaoEnvControl` witness forces `Z.guess` to be globally `IsPPTOn` across all
@@ -1770,6 +1737,17 @@ private example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bo
       (∀ m d' (_ : d' ∈ (PMF.pure dK₀).support) st r, Z_off.guess m d' st r = pure false) ∧
       (∀ B, ¬ WithinPlainYaoEnvControl F.withKey H' c n B Z_off) := by
   intro family c allFalse Z_sec dK₀ Z_off
+  have hmod3 : ((ProbComp.eval ((fun z : ZMod 3 => z == 0) <$> ProbComp.uniform (ZMod 3))).map
+      encBool) [true] = (3 : ℝ≥0∞)⁻¹ := by
+    rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp, PMF.map_apply, tsum_fintype,
+      Finset.sum_eq_single (0 : ZMod 3)]
+    · simp only [Function.comp_apply, Probability.PMF.uniformOfFintype_apply, ZMod.card,
+        Nat.cast_ofNat, beq_self_eq_true, encBool_apply, ↓reduceIte]
+    · intro z _ hz
+      simp only [Function.comp_apply, beq_eq_false_iff_ne.mpr hz, encBool_apply,
+        List.cons.injEq, Bool.true_eq_false, and_true, ↓reduceIte]
+    · intro hmem
+      exact absurd (Finset.mem_univ (0 : ZMod 3)) hmem
   refine ⟨fun _ _ _ => by simp only [Z_sec, ↓reduceIte], fun B hZ => ?_, fun m d' hd' _ _ => ?_,
     fun B hZ => ?_⟩
   · let r := Classical.choose
@@ -1777,8 +1755,11 @@ private example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bo
         noOracleWorld {1} allFalse).support_nonempty
     let x : GuessInput (kdfDDHProbFamily (PointPermute.scheme family) F H c) {1} :=
       ⟨n + 1, d₀, [], r.1, r.2⟩
-    exact not_computesInControlTimeOn_mod3 x
-      (by simp only [x, Z_sec, show n + 1 ≠ n by omega, ↓reduceIte]) hZ.2
+    rcases hZ.2 with ⟨_, _, _, machine, -, -, hrun⟩
+    have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun x).1
+    simp only [x, Z_sec, show n + 1 ≠ n by omega, ↓reduceIte] at heq
+    exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+      Nat.prime_three (by decide) (dvd_refl 3) (heq.symm.trans hmod3)
   · obtain rfl : d' = dK₀ := by simpa only [PMF.support_pure, Set.mem_singleton_iff] using hd'
     simp only [Z_off, ↓reduceIte]
   · let dK₁ : F.withKey.Desc := (d₀, [true])
@@ -1788,7 +1769,11 @@ private example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bo
     let x : GuessInput (kdfDDHProbFamily (PointPermute.scheme family) F.withKey H' c) {1} :=
       ⟨n, dK₁, [], r.1, r.2⟩
     have hne : dK₁ ≠ dK₀ := fun h => List.cons_ne_nil true [] (congrArg Prod.snd h)
-    exact not_computesInControlTimeOn_mod3 x (by simp only [x, Z_off, hne, ↓reduceIte]) hZ.2
+    rcases hZ.2 with ⟨_, _, _, machine, -, -, hrun⟩
+    have heq := congrArg (fun μ : PMF (List Bool) => μ [true]) (hrun x).1
+    simp only [x, Z_off, hne, ↓reduceIte] at heq
+    exact machine.eval_runClosed_apply_ne_inv _ _ [true]
+      Nat.prime_three (by decide) (dvd_refl 3) (heq.symm.trans hmod3)
 
 end ResourceModelBoundaries
 
