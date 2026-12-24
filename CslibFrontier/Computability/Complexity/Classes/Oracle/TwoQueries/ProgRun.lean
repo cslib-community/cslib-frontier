@@ -12,12 +12,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.P
 /-!
 # The run of the checking program in the tableau
 
-[Fortnow2026, Section 5.3]. The tableau of the machine of `Cslib.Complexity.TwoQueries.qMachine`
-runs the machine described by `e` on `delimit s ++ v ++ π` for `2 ^ |s|` steps. Here `e` is the
-description of a machine for the checking program `Cslib.Complexity.TwoQueries.Pfun`. Within its
-time bound, the machine described by `e` decides the checking program, so the tableau accepts
-exactly the data that the checking program accepts, if the clock is large enough:
-`Cslib.Complexity.TwoQueries.exists_progCode`.
+[Fortnow2026, Section 5.3]. The tableau of the machine of
+`Cslib.Complexity.TwoQueries.exists_qMachine` runs the machine described by `e` on
+`delimit s ++ v ++ π` for `2 ^ |s|` steps. Here `e` is the description of a machine for the
+checking program `Cslib.Complexity.TwoQueries.Pfun`. Within its time bound, the machine described
+by `e` decides the checking program, so the tableau accepts exactly the data that the checking
+program accepts, if the clock is large enough: `Cslib.Complexity.TwoQueries.exists_progCode`.
 
 ## Main results
 
@@ -54,7 +54,7 @@ theorem exists_progCode :
   rw [lazyAccepts_desc_iff eS tm qClock s (vOf d ++ π)]
   have hrun := (htm ⟨s, d, π⟩).runFrom_of_le (J := qClock s (vOf d ++ π))
     (by simpa [qClock] using hT)
-  have hin : delimit s ++ (vOf d ++ π) = pinEnc ⟨s, d, π⟩ := (pinEnc_mk s d π).symm
+  have hin : delimit s ++ (vOf d ++ π) = pinEnc ⟨s, d, π⟩ := rfl
   rw [hin]
   rw [hrun.2]
   simp only [encBool_apply, List.cons.injEq, and_true]
