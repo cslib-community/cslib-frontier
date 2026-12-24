@@ -343,8 +343,8 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
     { sk with idx := sk.idx + 1 }, ?_, rfl, rfl⟩
   simp only [lmsSign, hq, ↓reduceDIte]
 
-/-- RFC 8554 Section 5.4.2 Algorithm 6 LMS signature verification, enforcing the mandatory 16-byte
-tree identifier `pk.ident.length = 16` and leaf bound `sig.q < 2 ^ params.h`. -/
+/-- RFC 8554 Section 5.4.2 Algorithms 6a/6b LMS signature verification, enforcing the mandatory
+16-byte tree identifier `pk.ident.length = 16` and leaf bound `sig.q < 2 ^ params.h`. -/
 @[expose] def lmsVerify (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (pk : LMSPublicKey) (msg : List Byte)
     (sig : LMSSignature params) : Bool :=
@@ -360,7 +360,7 @@ tree identifier `pk.ident.length = 16` and leaf bound `sig.q < 2 ^ params.h`. -/
   else
     false
 
-/-- **LMS 16-byte identifier check (RFC 8554 Section 5.3 / Algorithm 6)**: `lmsVerify` rejects
+/-- **LMS 16-byte identifier check (RFC 8554 Section 5.3 / Algorithms 6a/6b)**: `lmsVerify` rejects
 every `LMSPublicKey` with `pk.ident.length ≠ 16`. -/
 theorem lmsVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) {pk : LMSPublicKey} (hident : pk.ident.length ≠ 16)
@@ -453,7 +453,7 @@ inductive HSSSignature (params : LMSParams) : ℕ → Type where
       lmsVerify spec params hspec rootPK (encodeLMSPublicKey deleg.pk) deleg.sig &&
         hssVerifyChain spec params hspec k deleg.pk msg rest
 
-/-- RFC 8554 Section 6.2 Algorithm 8 HSS verification over an explicit `(k + 1)`-level certificate
+/-- RFC 8554 Section 6.3 Algorithm 8 HSS verification over an explicit `(k + 1)`-level certificate
 chain with uniform `LMSParams` across all levels (and `encodeLMSPublicKey` omitting the 8-byte
 type header), enforcing `k + 1 = pk.levels` against `pk : HSSPublicKey` (`1 ≤ pk.levels ≤ 8`) and
 mandatory 16-byte tree identifiers (`pk.rootPK.ident.length = 16`, plus `deleg.pk.ident.length = 16`
@@ -464,8 +464,8 @@ at every delegated level via `hssVerifyChain` / `lmsVerify`). -/
   decide (k + 1 = pk.levels ∧ pk.rootPK.ident.length = 16) &&
     hssVerifyChain spec params hspec k pk.rootPK msg sig
 
-/-- **HSS 16-byte root identifier check (RFC 8554 Section 6.1 / Algorithm 8)**: `hssVerify` rejects
-whenever `pk.rootPK.ident.length ≠ 16`. -/
+/-- **HSS 16-byte root identifier check (RFC 8554 Sections 6.1 and 6.3 / Algorithm 8)**: `hssVerify`
+rejects whenever `pk.rootPK.ident.length ≠ 16`. -/
 theorem hssVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (k : ℕ) {pk : HSSPublicKey}
     (hident : pk.rootPK.ident.length ≠ 16) (msg : List Byte) (sig : HSSSignature params k) :
@@ -477,9 +477,11 @@ theorem hssVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : L
 randomizers `Cs`.
 
 Scope note: unlike stateful RFC 8554 Section 6.2 Algorithm 7, `hssSignSingleShot` discards the
-updated `LMSSecretKey`s returned by `lmsSign`, does not cache parent delegation signatures, and
-does not regenerate exhausted child trees; callers must never invoke it twice on the same one-time
-leaf indices `(keys j).idx`, and no `EUF-CMA` theorem for `HSS` is claimed in this module. -/
+updated `LMSSecretKey`s returned by `lmsSign`, does not cache parent delegation signatures, does not
+regenerate exhausted child trees, and does not enforce the RFC 8554 Section 6.1 `k + 1 ≤ 8` depth
+cap required by `HSSPublicKey` and `hssVerify` (see `hssVerify_hssSignSingleShot`); callers must
+never invoke it twice on the same one-time leaf indices `(keys j).idx`, and no `EUF-CMA` theorem
+for `HSS` is claimed in this module. -/
 @[expose] def hssSignSingleShot (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) :
     {k : ℕ} → (Fin (k + 1) → LMSSecretKey params) → (Fin (k + 1) → FixedBytes params.ots.n) →
@@ -516,8 +518,10 @@ private theorem hssVerifyChain_hssSignSingleShot (spec : LMOTSHashSpec) {params 
     have hsucc0 : (Fin.succ (0 : Fin (k + 1))) = 1 := rfl
     rw [hsucc0] at hrestVer
     refine ⟨.step ⟨topSig, childPK⟩ restSig, ?_, ?_⟩
-    · simp only [hssSignSingleShot]; rw [htopSign, hrestSign]
-    · simp only [hssVerifyChain]; rw [htopVer, hrestVer]; rfl
+    · simp only [hssSignSingleShot]
+      rw [htopSign, hrestSign]
+    · simp only [hssVerifyChain]
+      rw [htopVer, hrestVer, Bool.and_self]
 
 /-- **Single-shot HSS certificate-chain completeness**: for any `(k + 1)`-level HSS key chain with
 `k + 1 ≤ 8` whose active keys have `(keys j).idx < 2 ^ params.h`, `hssSignSingleShot` produces an
@@ -569,14 +573,15 @@ private example :
     have hne : 8 + 1 ≠ pk.levels := by have := pk.levels_le_eight; omega
     simp [hssVerify, hne]
 
-/-- Negative 16-byte tree-identifier (`I`) witnesses for `lmsVerify` and `hssVerify` (RFC 8554
-Sections 5.3 and 6.2):
-(1) `lmsVerify` rejects any `LMSPublicKey` with `pk.ident.length ≠ 16` (even when `sig` is computed
-    directly from `lmsGenPK`, `lmotsSignFixed`, and `lmsAuthPath` under that `ident`);
-(2) `hssVerify` rejects any `HSSPublicKey` whose root key has `pk.rootPK.ident.length ≠ 16`; and
-(3) in a 2-level HSS chain (`k = 1`), even when `okRoot.ident.length = 16` and `topSig` signs
-    `encodeLMSPublicKey badPK`, `hssVerify` rejects whenever the delegated child public key has
-    `badPK.ident.length ≠ 16`. -/
+/-- Concrete 15-byte tree-identifier (`I`) negative witnesses for `lmsVerify` and `hssVerify`
+(RFC 8554 Sections 5.3, 6.1, and 6.3; universal rejection for arbitrary `ident.length ≠ 16` is
+proved by `lmsVerify_eq_false_of_ident_length_ne` and `hssVerify_eq_false_of_ident_length_ne`):
+instantiating `badIdent = List.replicate 15 0x42`,
+(1) `lmsVerify` rejects `badPK` even when `badSig` is computed directly from `lmsGenPK`,
+    `lmotsSignFixed`, and `lmsAuthPath` under `badIdent`;
+(2) `hssVerify` rejects a 1-level `HSSPublicKey` with root key `badPK`; and
+(3) in a 2-level HSS chain (`k = 1`), `hssVerify` rejects whenever the delegated child public key
+    is `badPK` (for arbitrary `okRoot`, `topSig`, `childSig`). -/
 private example (spec : LMOTSHashSpec) (params : LMSParams) (hspec : spec.n = params.ots.n)
     (leafSKs : Fin (2 ^ params.h) → Fin params.ots.chains → FixedBytes params.ots.n)
     (c : FixedBytes params.ots.n) (msg : List Byte) :

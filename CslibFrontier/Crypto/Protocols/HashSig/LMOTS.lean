@@ -27,8 +27,9 @@ fixed-parameter strict-PPT efficiency certificates:
    `LMOTS_SHA256_N32_W4` and `LMOTS_SHA256_N32_W8`), constants `lmotsDPblc`, `lmotsDMesg`,
    `lmsDLeaf`, `lmsDIntr`, and `(I, q, i, j)` chain-input injectivity (`lmotsChainInput_injective`).
 2. **Algorithms, completeness, and checksum incomparability:** `lmotsChecksum`, `lmotsGenPK`,
-   `lmotsSign`, `lmotsPKFromSig`, `lmotsVerify`, honest completeness (`lmotsVerify_lmotsSign`),
-   and checksum incomparability (`exists_lmotsMsgWithChecksum_lt`).
+   `lmotsSign`, `lmotsPKFromSig`, `lmotsVerify` (enforcing the RFC 8554 16-byte identifier check
+   `lmotsVerify_eq_false_of_ident_length_ne`), honest completeness (`lmotsVerify_lmotsSign`), and
+   checksum incomparability (`exists_lmotsMsgWithChecksum_lt`).
 3. **One-time `EUF-CMA` reduction:** explicit two-stage game (`lmotsOneTimeEufCmaGame`), explicit
    chain-inversion reduction (`lmotsChainInverter`), explicit hash-collision reduction
    (`lmotsCollisionFinder`), concrete bound (`lmots_oneTime_eufCma_bound`), and strict-PPT

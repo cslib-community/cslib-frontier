@@ -40,8 +40,9 @@ strict-PPT efficiency certificates live in `CslibFrontier.Crypto.Protocols.HashS
    `Game.advantage = 1`):** `xmssTreeSig_leaf_reuse_attack_advantage_one` proves an unconditional
    two-digest leaf-reuse forgery on reduced tree signatures `xmssTreeSig`;
    `xmss_multi_leaf_reuse_attack_of_digest_cover` proves full message-level `xmssVerify` forgery
-   whenever `k` signatures reusing leaf `idx` produce realized `H_msg` digests that coordinatewise
-   bound `m*`'s realized digest from below (instantiated on a key-sensitive `H_msg`); and
+   whenever `k` fixed queries reusing leaf `idx` produce realized `H_msg` digests whose base-`w`
+   `msgBytesWithChecksum` digit vectors coordinatewise bound `m*`'s realized digit vector from
+   below for all key triples (instantiated on a key-sensitive `H_msg`); and
    `xmss_leaf_reuse_attack_of_universal_hMsg_preimages` /
    `xmssCollision_wins_of_universal_hMsg_preimage` record the degenerate two-message special case
    whose key-independent `H_msg` preimage hypothesis directly breaks `XMSSCollision.wins`.
@@ -833,7 +834,7 @@ theorem xmssmtTreeAddr_top (mt : XMSSMTParams) {globalIdx : ℕ}
   ext
   exact Nat.div_eq_of_lt hidx
 
-/-- RFC 8391 Section 4.2.2 `XMSS^MT` signature across `d = mt.extraLayers + 1` hypertree layers:
+/-- RFC 8391 Section 4.2.3 `XMSS^MT` signature across `d = mt.extraLayers + 1` hypertree layers:
 carries the hypertree signature index `globalIdx`, the `n`-byte message randomizer `r`, and `d`
 reduced XMSS signatures chaining from the message digest at layer `0` up to the single top-level
 root at layer `mt.extraLayers` (`tree = 0`). -/
@@ -969,62 +970,49 @@ theorem xmssmtVerify_xmssmtSignPath (spec : XMSSHashSpec) (mt : XMSSMTParams)
       xmssmtVerify spec mt hspec pk msg sig = true := by
   let topFin : Fin (mt.extraLayers + 1) := ⟨mt.extraLayers, Nat.lt_succ_self _⟩
   let pk := xmssGenPK spec mt.params (mt.layerFin topFin) 0 seed.toList (layerSKs topFin)
-  obtain ⟨sig, hsig⟩ :
-      ∃ sig, xmssmtSignPath spec mt hspec seed r globalIdx layerSKs msg = some sig :=
-    ⟨_, dite_eq_left_of_eq_true (eq_true hidx)⟩
-  have htopLen : pk.root.length = mt.params.wots.n :=
-    xmssGenPK_root_length spec mt.params hspec _ _ (FixedBytes.length_toList _) (layerSKs topFin)
-  have hsigEq : sig.globalIdx = globalIdx ∧ sig.r = r.toList := by
-    simp only [xmssmtSignPath, hidx, ↓reduceDIte, Option.some.injEq] at hsig
-    rw [← hsig]
-    exact ⟨rfl, rfl⟩
-  refine ⟨sig, hsig, hsigEq.1, ?_⟩
-  have hidxSig : sig.globalIdx < mt.maxSignatures := hsigEq.1 ▸ hidx
-  have hlen : sig.r.length = mt.params.wots.n ∧ pk.root.length = mt.params.wots.n ∧
+  unfold xmssmtSignPath
+  simp only [hidx, ↓reduceDIte]
+  refine ⟨_, rfl, rfl, ?_⟩
+  let layerRoot (l : Fin (mt.extraLayers + 1)) : List Byte :=
+    (xmssGenPK spec mt.params (mt.layerFin l) (xmssmtTreeAddr mt hidx l)
+      seed.toList (layerSKs l)).root
+  have hrootLen (l : Fin (mt.extraLayers + 1)) : (layerRoot l).length = mt.params.wots.n :=
+    xmssGenPK_root_length spec mt.params hspec _ _ (FixedBytes.length_toList _) _
+  have hlen : r.toList.length = mt.params.wots.n ∧ pk.root.length = mt.params.wots.n ∧
       pk.seed.length = mt.params.wots.n :=
-    ⟨hsigEq.2 ▸ FixedBytes.length_toList r, htopLen, FixedBytes.length_toList seed⟩
-  have hclimb : ∀ (k : ℕ) (hk : k ≤ mt.extraLayers) (digest : List Byte)
-      (hd : digest.length = mt.params.wots.n),
-      digest = xmssMessageDigest spec mt.params sig.r pk.root sig.globalIdx msg →
-      xmssmtClimbRoot spec mt pk.seed sig hidxSig digest hd k hk =
-        some (xmssGenPK spec mt.params (mt.layerFin ⟨k, by omega⟩)
-          (xmssmtTreeAddr mt hidxSig ⟨k, by omega⟩)
-          seed.toList (layerSKs ⟨k, by omega⟩)).root := by
-    intro k hk digest hd hdig
-    simp only [xmssmtSignPath, hidx, ↓reduceDIte, Option.some.injEq] at hsig
-    subst hsig
+    ⟨FixedBytes.length_toList r,
+      xmssGenPK_root_length spec mt.params hspec _ _ (FixedBytes.length_toList _) (layerSKs topFin),
+      FixedBytes.length_toList seed⟩
+  have hclimb : ∀ {sigs} {digest : List Byte} {hd : digest.length = mt.params.wots.n}
+      {k : ℕ} {hk : k ≤ mt.extraLayers},
+      (∀ (l : Fin (mt.extraLayers + 1)) (d : List Byte) (hd' : d.length = mt.params.wots.n),
+        d = (if l.val = 0 then digest
+          else layerRoot ⟨l.val - 1, Nat.lt_of_le_of_lt (Nat.sub_le _ _) l.isLt⟩) →
+        xmssRootFromSig spec mt.params (mt.layerFin l) (xmssmtTreeAddr mt hidx l)
+          (xmssmtLeafIdx mt globalIdx l) d hd' (sigs l) pk.seed = layerRoot l) →
+      xmssmtClimbRoot spec mt pk.seed ⟨globalIdx, r.toList, sigs⟩ hidx digest hd k hk =
+        some (layerRoot ⟨k, by omega⟩) := by
+    intro sigs digest hd k hk hlayer
     induction k with
-    | zero =>
-      subst hdig
-      simp only [xmssmtClimbRoot, ↓reduceDIte]
-      exact congrArg some (xmssRootFromSig_xmssTreeSig spec mt.params _ _ seed.toList _ _ _)
+    | zero => exact congrArg some (hlayer ⟨0, Nat.zero_lt_succ _⟩ digest hd rfl)
     | succ l ih =>
-      simp only [xmssmtClimbRoot, ih (by omega)]
-      have hcr : (xmssGenPK spec mt.params (mt.layerFin ⟨l, by omega⟩)
-          (xmssmtTreeAddr mt hidx ⟨l, by omega⟩)
-          seed.toList (layerSKs ⟨l, by omega⟩)).root.length = mt.params.wots.n :=
-        xmssGenPK_root_length spec mt.params hspec _ _ (FixedBytes.length_toList _) _
-      have hne0 : (⟨l + 1, by omega⟩ : Fin (mt.extraLayers + 1)).val ≠ 0 := by simp
-      simp only [hcr, hne0, ↓reduceDIte]
-      exact congrArg some (xmssRootFromSig_xmssTreeSig spec mt.params _ _ seed.toList _ _ _)
+      simp only [xmssmtClimbRoot, ih (hk := by omega), hrootLen, ↓reduceDIte]
+      exact congrArg some (hlayer ⟨l + 1, by omega⟩ _ _ (by simp))
   unfold xmssmtVerify
-  rw [dite_eq_left_of_eq_true (eq_true hidxSig)]
+  rw [dite_eq_left_of_eq_true (eq_true hidx)]
   dsimp only
   rw [dite_eq_left_of_eq_true (eq_true hlen)]
-  have htop := hclimb mt.extraLayers (le_refl _) _
-    ((xmssMessageDigest_length spec mt.params hspec hlen.1 hlen.2.1 sig.globalIdx msg).trans hspec)
-    rfl
-  rw [xmssmtTreeAddr_top mt hidxSig] at htop
-  rw [htop]
-  simp only [xmssmtSignPath, hidx, ↓reduceDIte, Option.some.injEq] at hsig
-  subst hsig
-  refine decide_eq_true ⟨fun l i => ?_, fun l j => ?_, rfl⟩
-  · dsimp only
-    split_ifs <;> exact xmssTreeSig_wotsSig_length spec mt.params hspec _ _
-      (FixedBytes.length_toList _) _ _ _ i
-  · dsimp only
-    split_ifs <;> exact xmssTreeSig_authPath_length spec mt.params hspec _ _
-      (FixedBytes.length_toList _) _ _ _ j
+  rw [hclimb]
+  · refine decide_eq_true ⟨fun l i => ?_, fun l j => ?_, ?_⟩
+    · split_ifs <;> exact xmssTreeSig_wotsSig_length spec mt.params hspec _ _
+        (FixedBytes.length_toList _) _ _ _ i
+    · split_ifs <;> exact xmssTreeSig_authPath_length spec mt.params hspec _ _
+        (FixedBytes.length_toList _) _ _ _ j
+    · simp only [layerRoot, xmssmtTreeAddr_top mt hidx]
+  · intro l d hd' hdEq
+    subst hdEq
+    split_ifs with h0 <;>
+      exact xmssRootFromSig_xmssTreeSig spec mt.params _ _ seed.toList _ _ _
 
 /-- Positive completeness witness for `xmssmtSignPath` and `xmssmtVerify` on
 `XMSSMTParams.sha256H20D2` at hypertree index `1025` (second layer-0 subtree, leaf `1`). -/
@@ -1053,8 +1041,9 @@ private example :
 /-- Negative exhaustion and parameter-wraparound witnesses for `XMSS^MT`:
 (1) `xmssmtSignPath` returns `none` and `xmssmtVerify` returns `false` at the exhaustion boundary
 `globalIdx = mt.maxSignatures`; (2) out-of-range configurations that would wrap 64-bit tree
-addresses (`h = 16, extraLayers = 5`, `80 > 64`) or 32-bit layer addresses (`extraLayers = 2 ^ 32`)
-cannot inhabit `XMSSMTParams`. -/
+addresses (`h = 16, extraLayers = 5`, `80 > 64`), 32-bit layer addresses (`extraLayers = 2 ^ 32`),
+or `n`-byte `H_msg` index serialization (`n = 1, h = 9, extraLayers = 0`, `9 > 8`) cannot inhabit
+`XMSSMTParams`. -/
 private example (spec : XMSSHashSpec) (mt : XMSSMTParams) (hspec : spec.n = mt.params.wots.n)
     (seed r : FixedBytes mt.params.wots.n) (pk : XMSSPublicKey)
     (layerSKs : Fin (mt.extraLayers + 1) → Fin (2 ^ mt.params.h) → Fin mt.params.wots.len →
@@ -1064,9 +1053,11 @@ private example (spec : XMSSHashSpec) (mt : XMSSMTParams) (hspec : spec.n = mt.p
     xmssmtSignPath spec mt hspec seed r mt.maxSignatures layerSKs msg = none ∧
       xmssmtVerify spec mt hspec pk msg forged = false ∧
       ¬ (∃ bad : XMSSMTParams, bad.params = XMSSParams.sha256H16 ∧ bad.extraLayers = 5) ∧
-      ¬ (∃ bad : XMSSMTParams, bad.extraLayers = 2 ^ 32) := by
+      ¬ (∃ bad : XMSSMTParams, bad.extraLayers = 2 ^ 32) ∧
+      ¬ (∃ bad : XMSSMTParams,
+        bad.params.wots.n = 1 ∧ bad.params.h = 9 ∧ bad.extraLayers = 0) := by
   refine ⟨xmssmtSignPath_exhausted spec mt hspec seed r mt.maxSignatures (le_refl _) layerSKs msg,
-    ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_⟩
   · have hnot : ¬ forged.globalIdx < mt.maxSignatures := by omega
     simp only [xmssmtVerify, hnot, ↓reduceDIte]
   · rintro ⟨bad, hp, he⟩
@@ -1077,6 +1068,10 @@ private example (spec : XMSSHashSpec) (mt : XMSSMTParams) (hspec : spec.n = mt.p
     have hlt := bad.extraLayers_lt
     rw [he] at hlt
     exact Nat.lt_irrefl _ hlt
+  · rintro ⟨bad, hn, hh, he⟩
+    have htot := bad.total_bits_le
+    rw [hn, hh, he] at htot
+    exact absurd htot (by decide)
 
 /-- Sample `2 ^ h` independent uniform leaf WOTS+ secret keys. -/
 @[expose] noncomputable def sampleXMSSLeafSKs (params : XMSSParams) :
@@ -1199,7 +1194,9 @@ theorem xmssTreeSig_leaf_reuse_attack_advantage_one (spec : XMSSHashSpec) (param
     Fin k :=
   ((List.finRange k).find? fun j => decide (digits j ≤ targetDigit)).getD j₀
 
-private theorem pickCoveringQuery_le {k : ℕ} (j₀ : Fin k) (digits : Fin k → ℕ) (targetDigit : ℕ)
+/-- Whenever some query index `j : Fin k` has `digits j ≤ targetDigit`, `pickCoveringQuery`
+returns a query index whose digit does not exceed `targetDigit`. -/
+theorem pickCoveringQuery_le {k : ℕ} (j₀ : Fin k) (digits : Fin k → ℕ) (targetDigit : ℕ)
     (hex : ∃ j : Fin k, digits j ≤ targetDigit) :
     digits (pickCoveringQuery j₀ digits targetDigit) ≤ targetDigit := by
   unfold pickCoveringQuery
@@ -1243,12 +1240,94 @@ forward by `d*(i) - d_j(i)` steps, and reuses `(sigs j₀).treeSig.authPath`. -/
     ⟨idx.val, sig₀.r, ⟨wotsStar, sig₀.treeSig.authPath⟩⟩
   else sig₀
 
-/-- **Full-XMSS leaf-reuse forgery under pointwise digest dominance (no `H_msg` inversion)**:
-if leaf `idx` is reused across `k > 0` messages `msgs` whose realized randomized digests at
-`(r, pk.root, idx)` coordinatewise bound `mStar`'s realized digest from below
-(`∀ i, ∃ j, d_j(i) ≤ d*(i)`), `xmssMultiLeafReuseForger` deterministically forges a valid full
-`XMSSSignature` on `mStar` with `Game.succProbability = 1` and `Game.advantage = 1` against
-`PMF.pure false`. -/
+private theorem xmssReuseGame_succ_and_adv_one {params : XMSSParams}
+    (f : FixedBytes params.wots.n → FixedBytes params.wots.n →
+      (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) → ProbComp Bool)
+    (hf : ∀ seed skPRF leafSKs, ProbComp.eval (f seed skPRF leafSKs) = PMF.pure true) :
+    let g : Game := ProbComp.eval do
+      let seed ← sampleFixedBytes params.wots.n
+      let skPRF ← sampleFixedBytes params.wots.n
+      let leafSKs ← sampleXMSSLeafSKs params
+      f seed skPRF leafSKs
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 := by
+  intro g
+  have hone : g = PMF.pure true := by
+    simp only [g, ProbComp.eval_bind]
+    refine (PMF.bind_congr_on_support _ _ _ fun seed _ =>
+      (PMF.bind_congr_on_support _ _ _ fun skPRF _ =>
+        (PMF.bind_congr_on_support _ _ _ fun leafSKs _ => hf seed skPRF leafSKs).trans
+          (PMF.bind_const _ (PMF.pure true))).trans
+        (PMF.bind_const _ (PMF.pure true))).trans (PMF.bind_const _ (PMF.pure true))
+  simp only [Game.advantage_pure_false, Game.succProbability, hone, PMF.pure_apply, ↓reduceIte,
+    ENNReal.toNNReal_one, and_self]
+
+/-- **Deterministic forgery identity for `xmssMultiLeafReuseForger`**: for fixed
+`(seed, r, leafSKs)`, when the realized `msgBytesWithChecksum` base-`w` digit vectors of `msgs`
+coordinatewise bound `mStar`'s digit vector from below, `xmssMultiLeafReuseForger` reproduces the
+honest `xmssTreeSig` on `mStar`'s realized digest at leaf `idx`. -/
+theorem xmssMultiLeafReuseForger_eq_treeSig (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (idx : Fin (2 ^ params.h)) {k : ℕ} (hk : 0 < k) (msgs : Fin k → List Byte) (mStar : List Byte)
+    (seed : FixedBytes params.wots.n) (r : List Byte) (hrLen : r.length = params.wots.n)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (hcover : ∀ i : Fin params.wots.len,
+      let pk := xmssGenPK spec params layer tree seed.toList leafSKs
+      ∃ j : Fin k,
+        (msgBytesWithChecksum params.wots
+          (xmssMessageDigest spec params r pk.root idx.val (msgs j))
+          ((xmssMessageDigest_length spec params hspec hrLen
+            (xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _)
+              leafSKs) idx.val (msgs j)).trans hspec) i).val ≤
+        (msgBytesWithChecksum params.wots
+          (xmssMessageDigest spec params r pk.root idx.val mStar)
+          ((xmssMessageDigest_length spec params hspec hrLen
+            (xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _)
+              leafSKs) idx.val mStar).trans hspec) i).val) :
+    let pk := xmssGenPK spec params layer tree seed.toList leafSKs
+    let hrootLen :=
+      xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _) leafSKs
+    let sigs : Fin k → XMSSSignature params := fun j =>
+      ⟨idx.val, r, xmssTreeSig spec params layer tree seed.toList leafSKs idx
+        (xmssMessageDigest spec params r pk.root idx.val (msgs j))
+        ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val (msgs j)).trans hspec)⟩
+    xmssMultiLeafReuseForger spec params hspec layer tree idx hk msgs mStar pk sigs =
+      ⟨idx.val, r, xmssTreeSig spec params layer tree seed.toList leafSKs idx
+        (xmssMessageDigest spec params r pk.root idx.val mStar)
+        ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val mStar).trans
+          hspec)⟩ := by
+  intro pk hrootLen sigs
+  unfold xmssMultiLeafReuseForger
+  rw [dite_eq_left_of_eq_true (eq_true ⟨hrLen, hrootLen⟩)]
+  dsimp only [sigs]
+  refine congrArg (XMSSSignature.mk idx.val r) (congrArg
+    (fun w => ReducedXMSSSig.mk w ((sigs ⟨0, hk⟩).treeSig.authPath)) (funext fun i => ?_))
+  let dQ : Fin k → Fin params.wots.len → Fin params.wots.w := fun j =>
+    msgBytesWithChecksum params.wots (xmssMessageDigest spec params r pk.root idx.val (msgs j))
+      ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val (msgs j)).trans hspec)
+  let dS := msgBytesWithChecksum params.wots
+    (xmssMessageDigest spec params r pk.root idx.val mStar)
+    ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val mStar).trans hspec)
+  let jCov := pickCoveringQuery ⟨0, hk⟩ (fun j => (dQ j i).val) (dS i).val
+  have hle : (dQ jCov i).val ≤ (dS i).val := pickCoveringQuery_le ⟨0, hk⟩ _ _ (hcover i)
+  rw [dite_eq_left_of_eq_true (eq_true hle)]
+  dsimp only [xmssTreeSig, wotsSign]
+  have hltS := (dS i).isLt
+  have hseed : pk.seed = seed.toList := rfl
+  simpa only [hseed, dQ, dS, jCov, toByteListVec, Nat.zero_add, Nat.add_sub_of_le hle] using
+    chain_add spec.toWOTSHashSpec ((leafSKs idx) i).toList 0 (dQ jCov i).val
+      ((dS i).val - (dQ jCov i).val) seed.toList
+      (wotsChainADRS params.wots
+        (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0) i)
+      (params.wots.chain_bound (by omega))
+
+/-- **Full-XMSS leaf-reuse forgery under pointwise WOTS+ digit dominance (no `H_msg` inversion)**:
+for fixed non-adaptive queries `msgs : Fin k → List Byte` (`k > 0`) and fresh target message
+`mStar` (`hfresh : ∀ j, mStar ≠ msgs j`), if `hcover` holds universally over all key triples
+`(seed, skPRF, leafSKs)` so that the base-`w` message-and-checksum digit vectors
+(`msgBytesWithChecksum`) of the realized `H_msg` digests of `msgs` at `(r, pk.root, idx)`
+coordinatewise bound `mStar`'s realized digit vector from below (`∀ i, ∃ j, d_j(i) ≤ d*(i)`),
+then `xmssMultiLeafReuseForger` deterministically forges a valid full `XMSSSignature` on `mStar`
+with `Game.succProbability = 1` and `Game.advantage = 1` against `PMF.pure false`. -/
 theorem xmss_multi_leaf_reuse_attack_of_digest_cover (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (idx : Fin (2 ^ params.h)) {k : ℕ} (hk : 0 < k) (msgs : Fin k → List Byte) (mStar : List Byte)
@@ -1280,66 +1359,17 @@ theorem xmss_multi_leaf_reuse_attack_of_digest_cover (spec : XMSSHashSpec) (para
       Game.advantage (xmssMultiLeafReuseGame spec params hspec layer tree idx msgs mStar
         (xmssMultiLeafReuseForger spec params hspec layer tree idx hk msgs mStar))
         (PMF.pure false) = 1 := by
-  have hone :
-      xmssMultiLeafReuseGame spec params hspec layer tree idx msgs mStar
-        (xmssMultiLeafReuseForger spec params hspec layer tree idx hk msgs mStar) =
-        PMF.pure true := by
-    simp only [xmssMultiLeafReuseGame, ProbComp.eval_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun seed _ =>
-      (PMF.bind_congr_on_support _ _ _ fun skPRF _ =>
-        (PMF.bind_congr_on_support _ _ _ fun leafSKs _ => ?_).trans
-          (PMF.bind_const _ (PMF.pure true))).trans
-        (PMF.bind_const _ (PMF.pure true))).trans (PMF.bind_const _ (PMF.pure true))
-    set pk := xmssGenPK spec params layer tree seed.toList leafSKs
-    set r := spec.prf skPRF.toList (natToFixedBytesBE 32 idx.val).toList
-    have hrLen : r.length = params.wots.n :=
-      (spec.prf_length _ _ (by rw [FixedBytes.length_toList, hspec])
-        (FixedBytes.length_toList _)).trans hspec
-    have hrootLen : pk.root.length = params.wots.n :=
-      xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _) leafSKs
-    have hdStar : (xmssMessageDigest spec params r pk.root idx.val mStar).length = params.wots.n :=
-      (xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val mStar).trans hspec
-    set sigs : Fin k → XMSSSignature params := fun j =>
-      ⟨idx.val, r, xmssTreeSig spec params layer tree seed.toList leafSKs idx
-        (xmssMessageDigest spec params r pk.root idx.val (msgs j))
-        ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val (msgs j)).trans hspec)⟩
-    have hsigEq : xmssMultiLeafReuseForger spec params hspec layer tree idx hk msgs mStar pk sigs =
-        ⟨idx.val, r, xmssTreeSig spec params layer tree seed.toList leafSKs idx
-          (xmssMessageDigest spec params r pk.root idx.val mStar) hdStar⟩ := by
-      unfold xmssMultiLeafReuseForger
-      rw [dite_eq_left_of_eq_true (eq_true ⟨hrLen, hrootLen⟩)]
-      dsimp only
-      let dQ : Fin k → Fin params.wots.len → Fin params.wots.w := fun j =>
-        msgBytesWithChecksum params.wots (xmssMessageDigest spec params r pk.root idx.val (msgs j))
-          ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val (msgs j)).trans hspec)
-      let dS := msgBytesWithChecksum params.wots
-        (xmssMessageDigest spec params r pk.root idx.val mStar) hdStar
-      refine congrArg (XMSSSignature.mk idx.val r) (congrArg
-        (fun w => ReducedXMSSSig.mk w ((sigs ⟨0, hk⟩).treeSig.authPath)) (funext fun i => ?_))
-      let jCov := pickCoveringQuery ⟨0, hk⟩ (fun j => (dQ j i).val) (dS i).val
-      have hle : (dQ jCov i).val ≤ (dS i).val :=
-        pickCoveringQuery_le ⟨0, hk⟩ _ _ (hcover seed skPRF leafSKs i)
-      rw [dite_eq_left_of_eq_true (eq_true hle)]
-      dsimp only [sigs, xmssTreeSig, wotsSign]
-      have hadd := chain_add spec.toWOTSHashSpec ((leafSKs idx) i).toList 0 (dQ jCov i).val
-        ((dS i).val - (dQ jCov i).val) seed.toList
-        (wotsChainADRS params.wots (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩
-          0 0 0) i)
-        (params.wots.chain_bound
-          ((Nat.zero_add _).symm ▸ (Nat.add_sub_cancel' hle).symm ▸
-            Nat.le_sub_one_of_lt (dS i).isLt))
-      have hseed : pk.seed = seed.toList := rfl
-      simpa only [hseed, dQ, dS, jCov, toByteListVec, Nat.zero_add,
-        Nat.add_sub_of_le hle] using hadd
-    simp only [ProbComp.eval_pure, decide_eq_true hfresh, Bool.true_and]
-    refine congrArg PMF.pure ?_
-    change xmssVerify spec params hspec layer tree pk mStar
-      (xmssMultiLeafReuseForger spec params hspec layer tree idx hk msgs mStar pk sigs) = true
-    rw [hsigEq]
-    exact xmssVerify_xmssTreeSig_eq_true spec params hspec layer tree seed leafSKs idx hrLen
-      mStar hdStar
-  simp only [Game.advantage_pure_false, Game.succProbability, hone, PMF.pure_apply, ↓reduceIte,
-    ENNReal.toNNReal_one, and_self]
+  refine xmssReuseGame_succ_and_adv_one _ fun seed skPRF leafSKs => ?_
+  have hrLen : (spec.prf skPRF.toList (natToFixedBytesBE 32 idx.val).toList).length =
+      params.wots.n :=
+    (spec.prf_length _ _ (by rw [FixedBytes.length_toList, hspec])
+      (FixedBytes.length_toList _)).trans hspec
+  simp only [ProbComp.eval_pure, decide_eq_true hfresh, Bool.true_and]
+  refine congrArg PMF.pure ?_
+  rw [xmssMultiLeafReuseForger_eq_treeSig spec params hspec layer tree idx hk msgs mStar seed _
+    hrLen leafSKs (hcover seed skPRF leafSKs)]
+  exact xmssVerify_xmssTreeSig_eq_true spec params hspec layer tree seed leafSKs idx hrLen
+    mStar _
 
 /-- Two-message special case of full-XMSS leaf reuse when `m₀` and `m₁` are fixed before key
 generation. -/
@@ -1396,77 +1426,54 @@ theorem xmss_leaf_reuse_attack_of_universal_hMsg_preimages (spec : XMSSHashSpec)
         (xmssFullLeafReuseForger spec params hspec layer tree idx mStar)) = 1 ∧
       Game.advantage (xmssFullLeafReuseGame spec params hspec layer tree idx m₀ m₁ mStar
         (xmssFullLeafReuseForger spec params hspec layer tree idx mStar)) (PMF.pure false) = 1 := by
-  have hone :
-      xmssFullLeafReuseGame spec params hspec layer tree idx m₀ m₁ mStar
-          (xmssFullLeafReuseForger spec params hspec layer tree idx mStar) = PMF.pure true := by
-    simp only [xmssFullLeafReuseGame, ProbComp.eval_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun seed _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    refine (PMF.bind_congr_on_support _ _ _ fun skPRF _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    refine (PMF.bind_congr_on_support _ _ _ fun leafSKs _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    simp only [xmssSign, xmssFullLeafReuseForger, idx.isLt, ↓reduceDIte, ProbComp.eval_pure]
-    set pk := xmssGenPK spec params layer tree seed.toList leafSKs
-    set r := spec.prf skPRF.toList (natToFixedBytesBE 32 idx.val).toList
-    have hrootLen : pk.root.length = params.wots.n :=
-      xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _) leafSKs
-    have hrLen : r.length = params.wots.n :=
-      (spec.prf_length _ _ (by rw [FixedBytes.length_toList, hspec])
-        (FixedBytes.length_toList _)).trans hspec
-    have hkeyLen : (r ++ pk.root ++ (natToFixedBytesBE params.wots.n idx.val).toList).length =
-        3 * spec.n := by
-      simp only [List.length_append, hrLen, hrootLen, FixedBytes.length_toList]
-      omega
-    have hd₀ : xmssMessageDigest spec params r pk.root idx.val m₀ = zeroMsg params.wots.n :=
-      hm₀ _ hkeyLen
-    have hd₁ : xmssMessageDigest spec params r pk.root idx.val m₁ = maxMsg params.wots.n :=
-      hm₁ _ hkeyLen
-    rw [dite_eq_left_of_eq_true (eq_true ⟨hrLen, hrootLen⟩)]
-    have hsig : ∀ (m d : List Byte) (hd : d.length = params.wots.n),
-        xmssMessageDigest spec params r pk.root idx.val m = d →
-        wotsSign spec.toWOTSHashSpec params.wots (toByteListVec (leafSKs idx))
-          (xmssMessageDigest spec params r pk.root idx.val m)
-          ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val m).trans hspec)
-          seed.toList (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0) =
-          wotsSign spec.toWOTSHashSpec params.wots (toByteListVec (leafSKs idx)) d hd seed.toList
-            (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0) :=
-      fun _ _ hd h => wotsSign_congr_msg _ _ _ _ hd h _ _
-    have h0 := hsig m₀ _ (zeroMsg_length params.wots.n) hd₀
-    have h1 := hsig m₁ _ (maxMsg_length params.wots.n) hd₁
-    have hrec := wotsRecoverSK_zero_max spec.toWOTSHashSpec params.wots
-      (toByteListVec (leafSKs idx)) seed.toList
-      (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0)
-    have hneD : decide (mStar ≠ m₀ ∧ mStar ≠ m₁) = true := decide_eq_true ⟨hne₀, hne₁⟩
-    have hdStar : (xmssMessageDigest spec params r pk.root idx.val mStar).length = params.wots.n :=
-      (xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val mStar).trans hspec
-    dsimp only [xmssTreeSig, pk, r] at h0 h1 hdStar ⊢
-    simp only [hneD, Bool.true_and, h0, h1, hrec]
-    exact congrArg PMF.pure (xmssVerify_xmssTreeSig_eq_true spec params hspec layer tree seed
-      leafSKs idx hrLen mStar hdStar)
-  exact ⟨by simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte,
-      ENNReal.toNNReal_one],
-    by simp only [Game.advantage_pure_false, Game.succProbability, hone, PMF.pure_apply, ↓reduceIte,
-      ENNReal.toNNReal_one]⟩
+  refine xmssReuseGame_succ_and_adv_one _ fun seed skPRF leafSKs => ?_
+  simp only [xmssSign, xmssFullLeafReuseForger, idx.isLt, ↓reduceDIte, ProbComp.eval_pure]
+  set pk := xmssGenPK spec params layer tree seed.toList leafSKs
+  set r := spec.prf skPRF.toList (natToFixedBytesBE 32 idx.val).toList
+  have hrootLen : pk.root.length = params.wots.n :=
+    xmssGenPK_root_length spec params hspec layer tree (FixedBytes.length_toList _) leafSKs
+  have hrLen : r.length = params.wots.n :=
+    (spec.prf_length _ _ (by rw [FixedBytes.length_toList, hspec])
+      (FixedBytes.length_toList _)).trans hspec
+  have hkeyLen : (r ++ pk.root ++ (natToFixedBytesBE params.wots.n idx.val).toList).length =
+      3 * spec.n := by
+    simp only [List.length_append, hrLen, hrootLen, FixedBytes.length_toList]
+    omega
+  rw [dite_eq_left_of_eq_true (eq_true ⟨hrLen, hrootLen⟩)]
+  have hsig : ∀ (m d : List Byte) (hd : d.length = params.wots.n),
+      xmssMessageDigest spec params r pk.root idx.val m = d →
+      wotsSign spec.toWOTSHashSpec params.wots (toByteListVec (leafSKs idx))
+        (xmssMessageDigest spec params r pk.root idx.val m)
+        ((xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val m).trans hspec)
+        seed.toList (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0) =
+        wotsSign spec.toWOTSHashSpec params.wots (toByteListVec (leafSKs idx)) d hd seed.toList
+          (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0) :=
+    fun _ _ hd h => wotsSign_congr_msg _ _ _ _ hd h _ _
+  have h0 := hsig m₀ _ (zeroMsg_length params.wots.n) (hm₀ _ hkeyLen)
+  have h1 := hsig m₁ _ (maxMsg_length params.wots.n) (hm₁ _ hkeyLen)
+  have hrec := wotsRecoverSK_zero_max spec.toWOTSHashSpec params.wots
+    (toByteListVec (leafSKs idx)) seed.toList
+    (ADRS.ots layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0)
+  have hneD : decide (mStar ≠ m₀ ∧ mStar ≠ m₁) = true := decide_eq_true ⟨hne₀, hne₁⟩
+  have hdStar : (xmssMessageDigest spec params r pk.root idx.val mStar).length = params.wots.n :=
+    (xmssMessageDigest_length spec params hspec hrLen hrootLen idx.val mStar).trans hspec
+  dsimp only [xmssTreeSig, pk, r] at h0 h1 hdStar ⊢
+  simp only [hneD, Bool.true_and, h0, h1, hrec]
+  exact congrArg PMF.pure (xmssVerify_xmssTreeSig_eq_true spec params hspec layer tree seed
+    leafSKs idx hrLen mStar hdStar)
 
 /-- **Universal `H_msg` preimage hypothesis breaks `XMSSCollision.wins`**: any message `m₀` mapping
-to a key-independent digest `d` across all `3 * spec.n`-byte keys yields an immediate `H_msg`
-collision witness (`isMsgHash = true`) accepted by `XMSSCollision.wins` for every `seed`. -/
-theorem xmssCollision_wins_of_universal_hMsg_preimage (spec : XMSSHashSpec) (params : XMSSParams)
-    (hspec : spec.n = params.wots.n) (m₀ d : List Byte)
+to a key-independent digest `d` across all `3 * spec.n`-byte keys (with `0 < spec.n`) yields an
+immediate `H_msg` collision witness (`isMsgHash = true`) accepted by `XMSSCollision.wins` for every
+`seed`. -/
+theorem xmssCollision_wins_of_universal_hMsg_preimage (spec : XMSSHashSpec) (hn : 0 < spec.n)
+    (m₀ d : List Byte)
     (hm₀ : ∀ key, key.length = 3 * spec.n → spec.hMsg key m₀ = d) :
     ∃ c : XMSSCollision, c.isMsgHash = true ∧ ∀ seed, c.wins spec seed = true := by
   let k₀ : List Byte := List.replicate (3 * spec.n) 0
   let k₁ : List Byte := List.replicate (3 * spec.n) 1
-  have hpos : 0 < 3 * spec.n := by
-    have := params.wots.n_pos
-    omega
-  have hne : k₀ ≠ k₁ := by
-    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
-    intro h
-    dsimp only [k₀, k₁] at h
-    rw [hm, List.replicate_succ, List.replicate_succ] at h
-    exact absurd (congrArg Fin.val (List.cons.inj h).1) (by decide)
+  have hne : k₀ ≠ k₁ := fun h =>
+    absurd ((List.replicate_inj.mp h).2.resolve_left (by omega)) (by decide)
   refine ⟨⟨true, ADRS.hashTree 0 0 0 0 0, k₀, m₀, k₁, m₀⟩, rfl, fun seed => ?_⟩
   simp only [XMSSCollision.wins, ↓reduceIte, decide_eq_true_eq]
   exact ⟨fun h => hne (Prod.mk.inj h).1, List.length_replicate, List.length_replicate,

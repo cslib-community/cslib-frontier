@@ -24,7 +24,7 @@ import Mathlib.Data.List.GetD
 
 This module formalizes the RFC 8391 Section 3.1 WOTS+ one-time signature scheme over
 `List Cslib.Crypto.Byte`, together with its concrete one-time `EUF-CMA` security reduction,
-fixed-parameter strict-PPT efficiency certificates, and a checked two-query key-reuse attack:
+fixed-parameter `IsPPTOn` efficiency certificates, and a checked two-query key-reuse attack:
 
 1. **Parameters, checksum, and incomparability:** `WOTSParams` (general `n > 0`, `logW ∣ 8`,
    covering `w ∈ {4, 16}` as well as `w ∈ {2, 256}`), `wotsMsgDigits` (reusing
@@ -37,11 +37,13 @@ fixed-parameter strict-PPT efficiency certificates, and a checked two-query key-
 3. **One-time `EUF-CMA` reduction:** explicit two-stage game (`wotsOneTimeEufCmaGame`),
    seed-dependent iterated-chain single-step inversion game and reduction
    (`wotsChainInversionGame`, `wotsChainInverter`), seed-dependent iterated-chain second-preimage
-   game and reduction (`wotsChainSecondPreimageGame`, `wotsChainSecondPreimageFinder`; note that
-   for `t ≥ 1` the target node is a `t`-fold `seed`-dependent iterate and `(seed, sk)` is given to
-   the solver, which is stronger than commit-before-key `TCR` or seed-independent `M-SPR`),
-   concrete bound (`wotsPlus_oneTime_eufCma_bound`), and fixed-parameter `IsPPTOn` certificates
-   (`isPPTOn_wotsChainInverter`, `isPPTOn_wotsChainSecondPreimageFinder`).
+   game and reduction (`wotsChainSecondPreimageGame`, `wotsChainSecondPreimageFinder`; for `t ≥ 1`
+   the target node is a `t`-fold `seed`-dependent iterate and `(seed, sk)` is given to the solver,
+   so the corresponding hardness assumption is not implied by commit-before-key `TCR` or
+   seed-independent `M-SPR`: it implies `t = 0` `M-SPR`, and is incomparable with commit-before-key
+   `TCR` and full-level `M-SPR`), concrete bound (`wotsPlus_oneTime_eufCma_bound`), and
+   fixed-parameter `IsPPTOn` certificates (`isPPTOn_wotsChainInverter`,
+   `isPPTOn_wotsChainSecondPreimageFinder`).
 4. **Checked state-reuse attack witness (`wotsPlus_reuse_attack_advantage_one`):** an explicit
    two-query chosen-message adversary querying `zeroMsg` (`0x00^n`) and `maxMsg` (`0xff^n`) under
    the same WOTS+ key recovers the full secret key and deterministically forges a valid signature on
@@ -569,8 +571,10 @@ enc_structure encWOTSChainSecondPreimageClaim (params : WOTSParams) :
 `hspec : spec.n = params.n` preventing spurious mask-truncation length mismatches): given uniform
 `seed` and uniform secret chain starts `sk`, find `(i, t, y)` with `y ≠ x_{i,t}` and
 `chainStep(y) = chainStep(x_{i,t})` where `x_{i,t} = chain(sk[i], 0, t, seed, adrs_i)`.
-Note that for `t ≥ 1`, `x_{i,t}` already depends on `seed` and `B` receives `(seed, sk)`, so this
-game is stronger than commit-before-key `TCR` or seed-independent `M-SPR`. -/
+Note that for `t ≥ 1`, `x_{i,t}` already depends on `seed` and `B` receives `(seed, sk)`, so the
+corresponding hardness assumption is not implied by commit-before-key `TCR` or seed-independent
+`M-SPR` (it implies `t = 0` `M-SPR`, and is incomparable with commit-before-key `TCR` and
+full-level `M-SPR`). -/
 @[expose] noncomputable def wotsChainSecondPreimageGame (spec : WOTSHashSpec) (params : WOTSParams)
     (_hspec : spec.n = params.n) (adrs : ADRS)
     (B : FixedBytes params.n × (Fin params.len → FixedBytes params.n) →
@@ -673,9 +677,9 @@ step. -/
 
 /-- **Soundness of `wotsExtractChainSecondPreimage`**: whenever a valid WOTS+ signature `σStar` on
 `mStar` has a backwards digit at the first backwards index `i₀` and diverges from the honest chain
-before height `d₁(i₀)`, `wotsExtractChainSecondPreimage` outputs a winning iterated-chain second
+at height `d₁(i₀)`, `wotsExtractChainSecondPreimage` outputs a winning iterated-chain second
 preimage. -/
-theorem wotsExtractChainSecondPreimage_wins_of_diverging {spec : WOTSHashSpec}
+private theorem wotsExtractChainSecondPreimage_wins_of_diverging {spec : WOTSHashSpec}
     {params : WOTSParams} {hspec : spec.n = params.n} {adrs : ADRS}
     {seed m₁ mStar : FixedBytes params.n} {sk σStar : Fin params.len → FixedBytes params.n}
     (hver : wotsVerify spec params (toByteListVec (wotsGenPKFixed spec params hspec sk seed adrs))
@@ -965,10 +969,11 @@ private theorem encodeADRS_getD_31 (a : ADRS) :
   rw [List.getD_append_right _ _ _ _ (by simp)]
   simp
 
-/-- Separation witness for `wotsChainSecondPreimageGame` vs. multi-target TCR:
-at `n = 2, w = 4`, an explicit `WOTSHashSpec` has zero 2-byte second preimages at `pos = 1` for
-every seed-independent target `x` with `x 1 ≠ seed 1`, yet `wotsChainSecondPreimageGame` is won
-with `Game.succProbability = 1` at `t = 1` because `x_{0, 1}` already embeds `seed 1`. -/
+/-- `pos = 1` separation witness for `wotsChainSecondPreimageGame` vs. seed-independent `pos = 1`
+second-preimage resistance (`pos = 0` collapses `x 1` to `seed 1` by design): at `n = 2, w = 4`, an
+explicit `WOTSHashSpec` has zero 2-byte second preimages at `pos = 1` for every seed-independent
+target `x` with `x 1 ≠ seed 1`, yet `wotsChainSecondPreimageGame` is won with
+`Game.succProbability = 1` at `t = 1` because `x_{0, 1}` already embeds `seed 1`. -/
 private example (adrs : ADRS) :
     let params : WOTSParams := ⟨2, 2, by decide, by decide, by decide, by decide⟩
     ∃ (spec : WOTSHashSpec) (hspec : spec.n = params.n)
