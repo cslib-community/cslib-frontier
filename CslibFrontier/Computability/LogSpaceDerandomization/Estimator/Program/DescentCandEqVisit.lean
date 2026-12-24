@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentCandEq
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentVisit
+public import CslibFrontier.Computability.Catalytic.VertexEqualityWithCalls
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -18,9 +20,9 @@ The visit of a candidate (`PositionDescent.candEqBody`) opens the node of the ca
 (`PositionDescent.candOpen_triple`), runs a restoring visit to the close of the record it opens,
 and stores the walk node of the route again (`PositionDescent.candEq_triple`). With the phases of
 the catalytic vertex test as the action of the visit, the visit is an endpoint of the vertex test
-(`PositionDescent.candEq_visit`), so the vertex test compares the positions of two candidates
-and restores the global registers (`PositionDescent.candTest_triple`). A visit with the constant
-action tells whether a candidate has a position (`PositionDescent.candReach_triple`).
+(`PositionDescent.candEq_visit`) in the form that `Cslib.Catalytic.vertexEqLeafBody_triple` asks,
+so the vertex test compares the positions of two candidates. A visit with the constant action
+tells whether a candidate has a position (`PositionDescent.candReach_triple`).
 
 ## Main definitions
 
@@ -31,7 +33,6 @@ action tells whether a candidate has a position (`PositionDescent.candReach_trip
 
 * `PositionDescent.candEq_triple`: the visit of a candidate.
 * `PositionDescent.candEq_visit`: the visit as an endpoint of the vertex test.
-* `PositionDescent.candTest_triple`: the vertex test over the visits of two candidates.
 * `PositionDescent.candReach_triple`: whether a candidate has a position.
 -/
 
@@ -51,7 +52,7 @@ variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ}
   {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : DescentIdx} {B : ℕ}
 
 /-- The records after the numbers of the node of a candidate are those of the walk node. -/
-theorem drop_candNode (rs : List Record) (ℓ t : ℕ) :
+private theorem drop_candNode (rs : List Record) (ℓ t : ℕ) :
     Nums.drop 3 (Nums.enc (candNode rs ℓ t).nums) = recEnc rs := by
   unfold candNode
   split <;> simp [Node.nums, Nums.enc, recEnc]
@@ -76,7 +77,7 @@ private theorem candRebuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) 
     fun u => ⟨getD_write_ne (by omega), getD_write_ne (by omega)⟩
   refine Triple.seq (mid := fun x => x.1 = write g a.node (D.pk root B (.walk rs ℓ o)) ∧
     x.2 = write (write r 9 (Nums.enc (Node.walk rs ℓ o).nums)) 0 1) ?_ ?_
-  · refine (buildNode_triple hB hW hs hcons hg hr (by simp [No9, Expr.eval, h9]) (by simp) rfl
+  · refine (buildNode_triple hB hW hcons hg hr (by simp [No9, Expr.eval, h9]) (by simp) rfl
       rfl rfl hfull hpk hg').conseq (fun _ h => h) fun x hx => ?_
     rw [hx]
     exact ⟨rfl, rfl⟩
@@ -133,7 +134,7 @@ and `0`, stores the walk node again and returns the value `res` of the visit les
 of the call of the visit holds only numbers below `2 ^ sF`: the side, the phase, the code of the
 candidate, `ℓ`, `o` and the number of records. -/
 theorem candEq_triple {S : Spec} {sF unpair visit nV res : ℕ} (hB : 7 ≤ B)
-    (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s) (hsF : sF ≤ s) (hsF₀ : 0 < sF)
+    (hW : 16 * (2 * s + 1) ≤ W) (hsF : sF ≤ s) (hsF₀ : 0 < sF)
     (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
     (hcons : PrimComputes P a.cons Nums.cons)
     (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -152,13 +153,14 @@ theorem candEq_triple {S : Spec} {sF unpair visit nV res : ℕ} (hB : 7 ≤ B)
       x.1 = gEnd ∧ x.2.getD 0 0 = res - 1 := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hF
   obtain ⟨hFs, hFp, hFt, hFl, hFo, hFm⟩ := hF
+  have hs : 0 < s := hsF₀.trans_le hsF
   have hup : ∀ {x}, x < 2 ^ sF → x < 2 ^ s := fun h =>
     h.trans_le (Nat.pow_le_pow_right (by norm_num) hsF)
   have hrF : Small 16 sF [1, side, p, sideCode u side, 0, ℓ, o, 0, rs.length, 0] := ⟨by simp, by
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro v (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
       first | exact Nat.one_lt_two_pow_iff.mpr hsF₀.ne' | exact Nat.two_pow_pos sF | assumption⟩
-  refine Triple.seq (candOpen_triple hB hW hs hnth hdrop hcons hunpair hg hnode hpk hpk' hu
+  refine Triple.seq (candOpen_triple hB hW hnth hdrop hcons hunpair hg hnode hpk hpk' hu
     (hup hFs) (hup hFp) hg') ?_
   have hargs : [Expr.reg 8, .reg 2, .const 0].map
       (·.eval [1, side, p, sideCode u side, 0, ℓ, o, 0, rs.length, 0]) = [rs.length, p, 0] := by
@@ -193,17 +195,6 @@ def visR (B Lg cur node ctx v vis base Bv n₀ s : ℕ) (T : VertexCatState Bv n
   EdgeR (CtxRb Lg cur node ctx v (visKept vis base) (visVals vis base s (visBlock Bv n₀ T))) node
     (D.pk root B) g z
 
-/-- A first state of a run that a test accepts is unique. -/
-theorem first_stop_unique {σ κ : Type*} {t : Tour σ κ} {stop : σ × κ → Bool} {z₀ y y' : σ × κ}
-    {k k' : ℕ} (h : t.stepN k z₀ = some y) (hs : stop y = true)
-    (hno : ∀ j < k, ∀ y'', t.stepN j z₀ = some y'' → stop y'' = false)
-    (h' : t.stepN k' z₀ = some y') (hs' : stop y' = true)
-    (hno' : ∀ j < k', ∀ y'', t.stepN j z₀ = some y'' → stop y'' = false) : y = y' := by
-  rcases lt_trichotomy k k' with hk | rfl | hk
-  · simp [hno' k hk y h] at hs
-  · exact Option.some_injective _ (h.symm.trans h')
-  · simp [hno k' hk y' h'] at hs'
-
 variable {B Lg cur node ctx v vis base Bv n₀ sk : ℕ}
 
 /-- **Closing a visit**: if a visit from the node `k'` ended with the catalytic state `T'`, writing
@@ -222,13 +213,15 @@ theorem visR_close {T T' : VertexCatState Bv n₀} {pre post g' : List ℕ} {x :
     fun h => hnK (.inr h), hR.2]
 
 /-- **The visit of a candidate is an endpoint of the vertex test.** At the walk node
-`walk rs ℓ o` with the registers of the vertex test for any catalytic state, let the run from the
-node of the candidate of each side reach its first stop, at the cursor `e side`, and let the
-visit procedure `vp` act there by phase `p` (as `Turing.CounterProgram.WithCalls.Tour.visit_triple`
-gives it). Then the visit of a candidate on `[u, p % 2, p]` returns the bit of phase `p` at
-`e (p % 2)` and leaves the registers with the block of the state after the phase. -/
+`walk rs ℓ o` with the registers of the vertex test for the catalytic state `T`, let the run from
+the node of the candidate of the side `p % 2` reach its first stop, at the endpoint of the side
+(`e₀` for side `0`, `e₁` for side `1`), and let the visit procedure `vp` act there by phase `p` (as
+`Turing.CounterProgram.WithCalls.Tour.visit_triple` gives it). Then the visit of a candidate on
+`[u, p % 2, p]` returns the bit of phase `p` at that endpoint and leaves the registers with the
+block of the state after the phase, as `Cslib.Catalytic.vertexEqLeafBody_triple` asks of its
+visits. -/
 theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpair vp nV : ℕ}
-    {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 1 < s)
+    {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hsF : sF ≤ s) (hsF₀ : 6 ≤ sF) (hnth : PrimComputes P a.nth Nums.nth)
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
     (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -239,18 +232,18 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
     (hfit : ∀ T g z, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g z →
       D.Legal root Lb z → width g ≤ G)
     (hpkb : ∀ {k}, D.NodeLegal root k → D.pk root B k < 2 ^ s)
-    {rs : List Record} {ℓ o x u : ℕ} (e : ℕ → ℕ)
-    (hR₀ : ∀ T, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T
+    {rs : List Record} {ℓ o x u : ℕ} (e₀ e₁ : ℕ) (p : Fin 64) (T : VertexCatState Bv n₀)
+    (hR : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T
       (pre ++ (visBlock Bv n₀ T ++ post)) (x, .walk rs ℓ o))
     (hz : D.Legal root Lb (x, .walk rs ℓ o))
-    (hz' : ∀ side, D.Legal root Lb (x, candNode rs ℓ (sideCode u side))) (hu : u < 2 ^ s)
-    (hF : ∀ side, sideCode u side < 2 ^ sF) (hℓ : ℓ < 2 ^ sF) (ho : o < 2 ^ sF)
+    (hz' : D.Legal root Lb (x, candNode rs ℓ (sideCode u (p.val % 2)))) (hu : u < 2 ^ s)
+    (hF : sideCode u (p.val % 2) < 2 ^ sF) (hℓ : ℓ < 2 ^ sF) (ho : o < 2 ^ sF)
     (hm : rs.length < 2 ^ sF)
-    (hreach : ∀ side, ∃ k kₛ, (D.tour root).stepN k (x, candNode rs ℓ (sideCode u side)) =
-      some (e side, kₛ) ∧ stopAt rs.length kₛ = true ∧ ∀ j < k, ∀ y, (D.tour root).stepN j
-        (x, candNode rs ℓ (sideCode u side)) = some y → stopAt rs.length y.2 = false)
-    (p : Fin 64)
-    (hV : ∀ T g, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g
+    (hreach : ∃ k kₛ, (D.tour root).stepN k (x, candNode rs ℓ (sideCode u (p.val % 2))) =
+      some (if p.val % 2 = 0 then e₀ else e₁, kₛ) ∧ stopAt rs.length kₛ = true ∧
+      ∀ j < k, ∀ y, (D.tour root).stepN j (x, candNode rs ℓ (sideCode u (p.val % 2))) = some y →
+        stopAt rs.length y.2 = false)
+    (hV : ∀ g, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g
       (x, candNode rs ℓ (sideCode u (p.val % 2))) →
       S.Call P w W G vp g [rs.length, p.val, 0] nV fun g' r =>
         (∃ k y, (D.tour root).stepN k (x, candNode rs ℓ (sideCode u (p.val % 2))) = some y ∧
@@ -265,19 +258,20 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
             some y' → stopAt rs.length y'.2 = false) ∧
           visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g'
             (x, candNode rs ℓ (sideCode u (p.val % 2))) ∧ r = 0))
-    (hn : 16 * (2 * sF + 1) + 1 + nV ≤ n) (T : VertexCatState Bv n₀) :
+    (hn : 16 * (2 * sF + 1) + 1 + nV ≤ n) :
     P.Triple w W G n (· = (pre ++ (visBlock Bv n₀ T ++ post), [u, p.val % 2, p.val]))
       (candEqBody a B unpair vp) fun z =>
-        z.1 = pre ++ (visBlock Bv n₀ ((vertexEqProc Bv n₀).step p (e (p.val % 2)) (T, 0)).1 ++
-          post) ∧ z.2.getD 0 0 = ((vertexEqProc Bv n₀).step p (e (p.val % 2)) (T, 0)).2.val := by
-  have hR := hR₀ T
+        z.1 = pre ++ (visBlock Bv n₀ ((vertexEqProc Bv n₀).step p
+          (if p.val % 2 = 0 then e₀ else e₁) (T, 0)).1 ++ post) ∧
+        z.2.getD 0 0 =
+          ((vertexEqProc Bv n₀).step p (if p.val % 2 = 0 then e₀ else e₁) (T, 0)).2.val := by
   have hRw : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T
       (write (pre ++ (visBlock Bv n₀ T ++ post)) a.node
         (D.pk root B (candNode rs ℓ (sideCode u (p.val % 2)))))
       (x, candNode rs ℓ (sideCode u (p.val % 2))) :=
     ⟨hR.1.write_node hnL hnc hnr hnK, getD_write_self _ _ _⟩
-  obtain ⟨kₑ, kₛ, hke, hkₛ, hno⟩ := hreach (p.val % 2)
-  set sp := (vertexEqProc Bv n₀).step p (e (p.val % 2)) (T, 0)
+  obtain ⟨kₑ, kₛ, hke, hkₛ, hno⟩ := hreach
+  set sp := (vertexEqProc Bv n₀).step p (if p.val % 2 = 0 then e₀ else e₁) (T, 0)
   have hR₁ : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk sp.1
       (pre ++ (visBlock Bv n₀ sp.1 ++ post)) (x, .walk rs ℓ o) :=
     ⟨hR.1.block_set hpre (visBlock_length T) (visBlock_length _) hvis hcK hrK, by
@@ -286,50 +280,24 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
   have h64 : (64 : ℕ) ≤ 2 ^ sF := (Nat.pow_le_pow_right (by norm_num) hsF₀).trans' (by norm_num)
   have hbit : sp.2.val + 1 < 2 ^ s := by
     have := ZMod.val_lt sp.2
-    have : 4 ≤ 2 ^ s := (Nat.pow_le_pow_right (by norm_num) hs).trans' (by norm_num)
+    have : 4 ≤ 2 ^ s := (Nat.pow_le_pow_right (by norm_num) (by omega : 2 ≤ s)).trans'
+      (by norm_num)
     omega
-  have hc := hV T _ hRw
-  refine (candEq_triple (res := sp.2.val + 1) hB hW (by omega) hsF (by omega) hnth hdrop hcons
-    hunpair (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb (hz' _).2) hu (hfit _ _ _ hRw (hz' _)) ?_
+  have hc := hV _ hRw
+  refine (candEq_triple (res := sp.2.val + 1) hB hW hsF (by omega) hnth hdrop hcons
+    hunpair (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ _ hRw hz') ?_
     ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ hbit (hfit _ _ _ hR₁ hz) hn).conseq
     (fun _ h => h) fun x ⟨h1, h2⟩ => ⟨h1, by rw [h2, Nat.add_sub_cancel]⟩
   · have := Nat.mod_lt p.val (show 0 < 2 by norm_num)
     simp only [List.mem_cons, List.not_mem_nil, or_false]
-    rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> first | omega | exact hF _
+    rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> first | omega | exact hF
   rcases hc.2.2.2 g' r hq with ⟨k, y, hk, hst, hno', hR', hr⟩ | ⟨hdead, -, -⟩
-  · have hy : y = (e (p.val % 2), kₛ) :=
-      first_stop_unique (stop := fun z => stopAt rs.length z.2) hk hst hno' hke hkₛ hno
+  · have hy : y = (if p.val % 2 = 0 then e₀ else e₁, kₛ) :=
+      Tour.first_stop_unique (stop := fun z => stopAt rs.length z.2) hk hst hno' hke hkₛ hno
     subst hy
-    exact ⟨hR'.2, hfit _ _ _ hR' (hz' _), visR_close hR hR' hpre hvis hcK hrK hnK hnL hnc hnr,
+    exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_close hR hR' hpre hvis hcK hrK hnK hnL hnc hnr,
       hr⟩
   · exact absurd (hdead kₑ _ hke) (by simp [hkₛ])
-
-/-- **Comparing the positions of two candidates.** Let procedure `ix.visit` be the visit of a
-candidate (`PositionDescent.candEqBody`) and let it meet `candEq_visit` for every phase, with the
-endpoints `e 0` and `e 1` of the two sides below `2 ^ n₀`. Then the vertex test with the phases at
-the endpoints, called with `u` at the walk node, returns `1` if `e 0 = e 1` and `0` otherwise, and
-restores all global registers. -/
-theorem candTest_triple {P : WithCalls} {w : List Bool} {W G K Bc nb : ℕ} (ix : VertexEqIndex)
-    {pre post : List ℕ} {u : ℕ} (e : ℕ → ℕ) (hK : vertexCatBits Bv n₀ < K)
-    (hpreK : ∀ x ∈ pre, x < 2 ^ K) (hpostK : ∀ x ∈ post, x < 2 ^ K)
-    (hG : (pre.length + 12 + post.length) * (2 * K + 1) ≤ G) (hW : 4 * (2 * K + 1) ≤ W)
-    (hu : u < 2 ^ K) (he : ∀ side, e side < 2 ^ n₀)
-    (hcand : ∀ (T : VertexCatState Bv n₀) (p : Fin 64),
-      P.Triple w W G Bc (· = (pre ++ (visBlock Bv n₀ T ++ post), [u, p.val % 2, p.val]))
-        (P.body ix.visit) fun z =>
-          z.1 = pre ++ (visBlock Bv n₀ ((vertexEqProc Bv n₀).step p (e (p.val % 2)) (T, 0)).1 ++
-            post) ∧ z.2.getD 0 0 = ((vertexEqProc Bv n₀).step p (e (p.val % 2)) (T, 0)).2.val)
-    (hn : width [u, 0, 1, 0] + 1 + Bc ≤ nb) (T : VertexCatState Bv n₀) :
-    P.Triple w W G nb (· = (pre ++ (visBlock Bv n₀ T ++ post), [u])) (vertexEqLeafBody ix)
-      fun z => z.1 = pre ++ (visBlock Bv n₀ T ++ post) ∧
-        z.2.getD 0 0 = if e 0 = e 1 then 1 else 0 := by
-  refine vertexEqLeafBody_triple ix hK hpreK hpostK hG hW hu (he 0) (he 1) (fun T p => ?_) hn T
-  have hs : (if p.val % 2 = 0 then e 0 else e 1) = e (p.val % 2) := by
-    split
-    · next h => rw [h]
-    · next h => rw [show p.val % 2 = 1 by omega]
-  rw [hs]
-  exact hcand T p
 
 /-- **Restoring after a visit** that kept the catalytic state: writing the node `k` back gives the
 registers before the visit. -/
@@ -346,7 +314,7 @@ and keeps the catalytic state, the visit of a candidate on `[u, 0, 0]` at the wa
 `1` if the run from the node of the candidate of side `0` reaches a stop, and `0`
 otherwise, and restores the global registers. -/
 theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpair vp nV : ℕ}
-    {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 1 < s)
+    {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hsF : sF ≤ s) (hsF₀ : 0 < sF) (hnth : PrimComputes P a.nth Nums.nth)
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
     (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -382,11 +350,15 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
       (x, candNode rs ℓ (sideCode u 0)) :=
     ⟨hR.1.write_node hnL hnc hnr hnK, getD_write_self _ _ _⟩
   have hc := hV _ hRw
-  have h4 : 2 < 2 ^ s := (Nat.pow_le_pow_right (by norm_num) hs).trans_lt' (by norm_num)
+  have h1 : 1 < D.pk root B (.walk rs ℓ o) := by
+    simpa [nc] using nc_lt_pk (D := D) (root := root) hB (k := .walk rs ℓ o) (by simp)
+  have h4 : 2 < 2 ^ s := by
+    have := hpkb hz.2
+    omega
   by_cases hreach : ∃ k y, (D.tour root).stepN k (x, candNode rs ℓ (sideCode u 0)) = some y ∧
       stopAt rs.length y.2 = true
   · obtain ⟨k₀, y₀, hk₀, hs₀⟩ := hreach
-    refine (candEq_triple (res := 2) (gEnd := g) hB hW (by omega) hsF hsF₀ hnth hdrop hcons hunpair
+    refine (candEq_triple (res := 2) (gEnd := g) hB hW hsF hsF₀ hnth hdrop hcons hunpair
       (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ _ hRw hz') ?_
       ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ h4 (hfit _ _ _ hR hz) hn).conseq
       (fun _ h => h) fun z ⟨h1, h2⟩ => ⟨h1, by rw [h2, decide_eq_true ⟨k₀, y₀, hk₀, hs₀⟩]; rfl⟩
@@ -395,7 +367,7 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
     rcases hc.2.2.2 g' r hq with ⟨k, y, -, -, -, hR', hr⟩ | ⟨hdead, -, -⟩
     · exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_restore hR hR' hnK hnL hnc hnr, hr⟩
     · simp [hdead k₀ y₀ hk₀] at hs₀
-  · refine (candEq_triple (res := 0) (gEnd := g) hB hW (by omega) hsF hsF₀ hnth hdrop hcons hunpair
+  · refine (candEq_triple (res := 0) (gEnd := g) hB hW hsF hsF₀ hnth hdrop hcons hunpair
       (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ _ hRw hz') ?_
       ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ (Nat.two_pow_pos s) (hfit _ _ _ hR hz)
       hn).conseq (fun _ h => h) fun z ⟨h1, h2⟩ => ⟨h1, by rw [h2, decide_eq_false hreach]; rfl⟩
