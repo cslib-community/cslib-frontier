@@ -259,9 +259,9 @@ first block is within `2^-(m + 2)` of `s / r` and the phase decoded from the sec
 within `2^-(m + 2)` of `(s a mod r) / r` on the circle. -/
 theorem totient_mul_le_measureProb_phaseDecode₂ {W m K t r : ℕ} [NeZero r] (hm : 0 < m)
     (a : ℕ) (σ : Bool × ((Fin m × Bool) × Fin K) ≃ Fin t) (e : Fin t → ℕ) (mask : Fin t → Bool)
-    (he : ∀ x, e (σ (false, x)) = 2 ^ (x.1.1 : ℕ))
-    (he' : ∀ x, e (σ (true, x)) = a * 2 ^ (x.1.1 : ℕ))
-    (hmask : ∀ β x, mask (σ (β, x)) = x.1.2) (ψ : EuclideanSpace ℂ (Fin W → Bool))
+    (he : ∀ i b k, e (σ (false, ((i, b), k))) = 2 ^ (i : ℕ))
+    (he' : ∀ i b k, e (σ (true, ((i, b), k))) = a * 2 ^ (i : ℕ))
+    (hmask : ∀ β i b k, mask (σ (β, ((i, b), k))) = b) (ψ : EuclideanSpace ℂ (Fin W → Bool))
     (hψ : ∀ c : Fin t → Bool,
       measureProb ψ (univ.filter fun X => ∀ j : Fin t, readBit X j = c j) =
         (r : ℝ)⁻¹ * ∑ s : ZMod r, ∏ j, (1 + (((if c j then -1 else 1) *
@@ -272,6 +272,12 @@ theorem totient_mul_le_measureProb_phaseDecode₂ {W m K t r : ℕ} [NeZero r] (
         ‖phaseDecode (fun i k => readBit X (σ (true, (i, k)))) - (s * a % r : ℕ) / r‖ₒ ≤
           1 / 2 ^ (m + 2)) := by
   classical
+  replace he : ∀ x : (Fin m × Bool) × Fin K, e (σ (false, x)) = 2 ^ (x.1.1 : ℕ) :=
+    fun ⟨⟨i, b⟩, k⟩ => he i b k
+  replace he' : ∀ x : (Fin m × Bool) × Fin K, e (σ (true, x)) = a * 2 ^ (x.1.1 : ℕ) :=
+    fun ⟨⟨i, b⟩, k⟩ => he' i b k
+  replace hmask : ∀ β (x : (Fin m × Bool) × Fin K), mask (σ (β, x)) = x.1.2 :=
+    fun β ⟨⟨i, b⟩, k⟩ => hmask β i b k
   set law : ZMod r → Fin t → PMF Bool := fun s j => testLaw r s (mask j) (e j)
   have hδ : 8 * m * exp (-(K : ℝ) / 800) =
       4 * m * exp (-(K : ℝ) / 800) + 4 * m * exp (-(K : ℝ) / 800) := by ring
