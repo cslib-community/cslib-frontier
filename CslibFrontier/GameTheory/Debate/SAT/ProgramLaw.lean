@@ -216,13 +216,15 @@ variable [Fintype κ] {P : Protocol ι Msg Str} {q : ℝ} {u : Lit N → ℝ}
   (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → N ≤ 100 * #(parityBoundary (fun c => {i | G c i}) C))
 
 variable (hs : ∀ z : Terminal (P.game (parityCNF G true) hq hq' hu),
-    100 * (P.final (parityCNF G true) hq hq' hu z).args.length ≤ N)
+    100 * #(pathVars (P.final (parityCNF G true) hq hq' hu z)) ≤ N)
   (hu' : ∀ i, u (i, true) = u (i, false))
 
 include hr h2 hs hu' in
 /-- When users are even-handed and the other players are invariant, replacing one player's
 strategy by any strategy realizing its notebook preserves the distribution of the final
-program transcript [HeckettCostaWaldchen2026, Section 4.5, Lemma 6, p. 22]. -/
+program transcript [HeckettCostaWaldchen2026, Section 4.5, Lemma 6, p. 22].
+`notebook_average` supplies such an `R` for a player with perfect recall under that
+lemma's bound on the length of the argument list. -/
 theorem notebook_program (β : ∀ j : ι, Strategy N Msg Str j) (j : ι)
     (hi : ∀ m, m ≠ j → Invariant G r (P.game (parityCNF G true) hq hq' hu) (β m))
     (σ R : Strategy N Msg Str j)
@@ -257,9 +259,7 @@ theorem notebook_program (β : ∀ j : ι, Strategy N Msg Str j) (j : ι)
       refine sum_congr rfl fun z hz => ?_
       have hw : 100 * #W ≤ N := by
         rw [← he z hz]
-        have hl := List.toFinset_card_le ((A z).args.map Prod.fst)
-        rw [List.length_map] at hl
-        exact (Nat.mul_le_mul_left _ hl).trans (hs z)
+        exact hs z
       rw [prob_update β j R, mean_notebook h2 hR ⟨z, List.prefix_refl _⟩ hw (hsub z hz j)]
     _ = swapMean G r W (fun f => ∑ z ∈ S,
         if (A z).prog = p then others β j z * b z f else 0) :=

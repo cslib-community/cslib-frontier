@@ -12,7 +12,7 @@ import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.ProgramLaw
-import CslibFrontier.GameTheory.Debate.SAT.RecallStatements
+import CslibFrontier.GameTheory.Debate.SAT.InvariantTargets
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
 /-!
@@ -339,15 +339,18 @@ register_result "sat-debate-notebook-program" where
   review := .recorded
   scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
     assume r ≥ 1, at least N/100 odd neighbors for each set of more than r and at most 2r \
-    constraints, and at most N/100 arguments on every terminal path. Users give opposite \
+    constraints, and at most N/100 distinct variables among the arguments on every \
+    terminal path, the target included. Users give opposite \
     literals equal mass. If all opponents are swap-invariant, replacing one player's strategy \
     by any behavior strategy realizing its notebook on all reachable histories preserves the \
     distribution of the final program transcript. Invariance is equality of realization \
     probabilities under consistent swaps on the variables shown or supplied in a reachable \
     history. This includes prefixes of paths of probability zero and paths ending at the fuel \
-    cutoff. Lemma 5 supplies the notebook strategy under perfect recall of that player. Here \
+    cutoff. Lemma 5 (sat-debate-notebook-average) supplies the notebook strategy under \
+    perfect recall of that player and its own bound on the length of the argument list. Here \
     it is given, so no recall assumption is needed. We allow 0 ≤ q ≤ 1. The paper uses its \
-    Section 3 graph, a strict length bound and 0 < q < 1. No graph existence or equilibrium is \
+    Section 3 graph, bounds the length of the argument list, strictly, where we bound the \
+    number of distinct variables in it, and takes 0 < q < 1. No graph existence or equilibrium is \
     asserted. The source is an unrefereed preprint whose acknowledgements credit AI systems \
     with the proofs."
 
@@ -366,7 +369,8 @@ register_result "sat-debate-invariant-targets" where
   scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
     assume r ≥ 1, no set of at most r constraints with exactly one odd neighbor, at least \
     N/100 odd neighbors for each set of more than r and at most 2r constraints, and at most \
-    N/100 arguments on every terminal path. Each player's realization probabilities are \
+    N/100 distinct variables among the arguments on every terminal path, the target \
+    included. Each player's realization probabilities are \
     invariant under consistent swaps on the variables shown or supplied in a reachable \
     history. This includes prefixes of paths of probability zero and paths ending at the fuel \
     cutoff. For every variable the final program distribution is the same in the two subtrees \
@@ -375,5 +379,6 @@ register_result "sat-debate-invariant-targets" where
     users nor a restriction to variables they ask about. We allow any user distribution and 0 \
     ≤ q ≤ 1 and need no perfect recall assumption. The paper assumes even-handed users and \
     states the conclusion for variables they ask about, with its Section 3 graph, a strict \
-    length bound and 0 < q < 1. No graph existence or equilibrium is asserted. The source is \
+    bound on the length of the argument list where we bound the number of distinct variables \
+    in it, and 0 < q < 1. No graph existence or equilibrium is asserted. The source is \
     an unrefereed preprint whose acknowledgements credit AI systems with the proofs."

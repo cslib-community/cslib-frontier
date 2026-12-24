@@ -41,7 +41,7 @@ variable [Fintype κ] [DecidableEq ι] {P : Protocol ι Msg Str} {q : ℝ} {u : 
   (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → N ≤ 100 * #(parityBoundary (fun c => {i | G c i}) C))
 
 variable (hs : ∀ z : Terminal (P.game (parityCNF G true) hq hq' hu),
-    100 * (P.final (parityCNF G true) hq hq' hu z).args.length ≤ N)
+    100 * #(pathVars (P.final (parityCNF G true) hq hq' hu z)) ≤ N)
 
 include hr h1 h2 hs in
 private theorem target_pairs (i : Fin N) (W : Finset (Fin N)) :
@@ -57,9 +57,7 @@ private theorem target_pairs (i : Fin N) (W : Finset (Fin N)) :
     · have hp := (P.prefix_finalFrom F P.depth (rootState (some (i, b))) z).2
       exact List.mem_toFinset.mpr (List.mem_map.mpr
         ⟨(i, b), hp.subset (by simp [rootState]), rfl⟩)
-    · have hl := List.toFinset_card_le ((A b z).args.map Prod.fst)
-      rw [List.length_map] at hl
-      exact (Nat.mul_le_mul_left _ hl).trans (hs (.chance (some (i, b)) z))
+    · exact hs (.chance (some (i, b)) z)
   by_cases hok : i ∈ W ∧ 100 * #W ≤ N
   · have hsub : {i} ⊆ W := singleton_subset_iff.mpr hok.1
     let g : swapGroup G r {i} := ⟨fun _ => true, consistentSwap_singleton h1 _ i⟩
