@@ -33,8 +33,9 @@ answer is neither satisfiable nor in `E`: it is a gap for `E`, and a request is 
 least `3/8` of the random strings `r = (ρ, b)`.
 
 The requests are at least `m (|x|)` long for a prescribed polynomial `m`, where the source has
-exactly length `m' (|x|)` for a polynomial `m' ≥ m`: the CNF encodings cannot be padded to an
-exact length, and only the lower bound is used.
+exactly length `m' (|x|)` for a polynomial `m' ≥ m`. The lower bound is the guarantee of
+`exists_pad` that Corollary 9 uses (it needs `|z| ≤ m (|x|)`, at most the request length); the
+exact length is not formalized.
 
 Corollary 9 has two parts: the decoder `(x, r, z) ↦ V (q (x, r), z)` is deterministic and
 polynomial-time, and it rejects every unsatisfiable `z` and accepts every satisfiable one of length
@@ -102,8 +103,6 @@ private theorem card_failures_twoRuns (p : Polynomial ℕ) (V : α × List Bool 
       (twoRuns p enc V (a, List.ofFn r)).isSome = false).card =
       (Finset.univ.filter fun w : Fin n → Bool => (V (a, List.ofFn w)).isSome = false).card *
         (Finset.univ.filter fun w : Fin n → Bool => (V (a, List.ofFn w)).isSome = false).card := by
-  have h := BitString.card_filter_ofFn_add n n fun u w =>
-    (V (a, u)).isSome = false ∧ (V (a, w)).isSome = false
   have hlen : ∀ r : Fin (n + n) → Bool, ((List.ofFn r).drop n).length = n := fun r => by
     simp
   have hfilter : (Finset.univ.filter fun r : Fin (n + n) → Bool =>
@@ -114,11 +113,11 @@ private theorem card_failures_twoRuns (p : Polynomial ℕ) (V : α × List Bool 
     refine Finset.filter_congr fun r _ => ?_
     simp only [twoRuns, ← hn, List.take_of_length_le (hlen r).le, Option.isSome_or,
       Bool.or_eq_false_iff]
-  rw [hfilter, h]
-  simp only [Finset.card_filter]
-  rw [Finset.sum_mul_sum]
-  refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun i _ => ?_
-  split_ifs <;> simp_all
+  have h := BitString.card_filter_take_drop (Nat.le_add_right n n)
+    (fun u => (V (a, u)).isSome = false) fun u => (V (a, u)).isSome = false
+  rw [Nat.add_sub_cancel] at h
+  rw [hfilter]
+  exact h
 
 /-- **A zero-error `ZPP^O` machine can be taken to answer on at least `3/4` of the random
 strings** [Fortnow2026, proof of Lemma 8]. The library's `ZPP^O` asks for `1/2`; two runs on
@@ -207,19 +206,17 @@ private theorem substantiated_mem_NP {E : Set Str} (hE : E ∈ NP encBits)
       by simp⟩
   have hp0 : {t : Str × Str | p' (t.1, t.2, b) = false} ∈ P (encProd encBits encBits) :=
     ⟨fun t => !p' (t.1, t.2, b), by polytime, by simp⟩
-  have hp1 : {t : Str × Str | p' (t.1, t.2, b) = true} ∈ P (encProd encBits encBits) :=
-    ⟨fun t => p' (t.1, t.2, b), by polytime, by simp⟩
   have hS : {t : Str × Str | Q (t.1, t.2, b) ∈ 𝒮} ∈ NP (encProd encBits encBits) :=
     PolyTimeReducible.mem_NP ⟨fun t => Q (t.1, t.2, b), by polytime, fun _ => Iff.rfl⟩
       image_SAT_mem_NP
   have hEE : {t : Str × Str | Q (t.1, t.2, b) ∈ E} ∈ NP (encProd encBits encBits) :=
     PolyTimeReducible.mem_NP ⟨fun t => Q (t.1, t.2, b), by polytime, fun _ => Iff.rfl⟩ hE
-  have hB := inter_mem_NP (P_subset_NP hlen) (union_mem_NP (inter_mem_NP hS (P_subset_NP hp0))
-    (inter_mem_NP hEE (P_subset_NP hp1)))
+  have hB := inter_mem_NP (P_subset_NP hlen) (ite_mem_NP hp0 hS hEE)
   have hex := mem_NP_setOf_exists_mem (enc := encBits) Decoder.bits hB p
   convert hex using 1
   ext x
-  simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_union, encBits_apply]
+  simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.ite, Set.mem_union, Set.mem_sdiff,
+    Bool.not_eq_false, encBits_apply]
   constructor
   · rintro ⟨ρ, hρ, h⟩
     exact ⟨ρ, hρ.le, hρ, h⟩

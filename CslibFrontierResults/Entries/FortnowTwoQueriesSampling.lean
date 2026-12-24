@@ -52,8 +52,8 @@ register_result "fortnow-two-queries-sampling" where
     the machine as given; here exists_zpp_three_quarters derives it from the library's 1/2 by \
     two runs on independent halves of the random string. Two departures: the request has \
     length at least m (|x|) where the paper has exactly m' (|x|) for a polynomial m' at least \
-    m, because encodings of CNF formulas cannot be padded to an exact length and only the lower \
-    bound is used (Corollary 9 needs |z| at most m (|x|), at most the request length); and the \
+    m: the lower bound is the guarantee of exists_pad that Corollary 9 uses (it needs |z| at \
+    most m (|x|), at most the request length), and the exact length is not formalized; and the \
     satisfiable CNF formulas stand for the satisfiable circuits, as in the entry for gap \
     decoding. sampling_corollary is Corollary 9: under PNPCollapse (which gives the two-queries \
     hypothesis), for A in ZPPNP it takes the polynomial-time decoder V of gap_decoding, and the \
