@@ -11,18 +11,13 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimFrame
 
 /-!
-# Compositional Reconstruction Lifters `liftMH` and `liftEdge` for `authGMWProtocol`
+# Compositional Lifting Lemmas for `liftMH` and `liftEdge` in `authGMWProtocol`
 
-Defines fixed-state reconstruction lifters `liftMH` and `liftEdge` generalizing `mkRealMH` and
-`mkRealHMEdge` over arbitrary intermediate `fMultiHCom` and pairwise `fHComMul` states so that
-multi-step simulator transitions commute step-by-step before anchoring at `s.mh` and `s.hm` via
-`PivotStable.liftMH_base` and `PivotStable.liftEdge_base`.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH`: fixed-state `fMultiHCom` reconstruction map.
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftEdge`: fixed-state pairwise `fHComMul` reconstruction
-  map.
+Proves step-commutation, base-anchoring, and `PivotStable` pairwise-map update theorems for the
+fixed-state reconstruction lifters `liftMH` and `liftEdge` (defined in `AuthGMWSimKernel`) over
+arbitrary intermediate `fMultiHCom` and pairwise `fHComMul` states so that multi-step simulator
+transitions commute step-by-step before anchoring at `s.mh` and `s.hm` via `PivotStable.liftMH_base`
+and `PivotStable.liftEdge_base`.
 
 ## Main results
 
@@ -49,14 +44,6 @@ section Lift
 
 variable {n : ℕ}
 
-/-- Fixed-state `fMultiHCom` reconstruction map parameterized by an arbitrary `mh`. -/
-@[expose] def liftMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
-    (mh : MultiHComState n) : MultiHComState n :=
-  let bk0 := mh.bank h₀
-  { bank := Function.update mh.bank h₀
-      { bk0 with bits := fun id => (bk0.bits id).map fun _ => realMHBit0 κ c C h₀ s' sF' ω' id } }
-
 /-- `liftMH` commutes with `mhCommit`. -/
 theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
@@ -66,11 +53,11 @@ theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (hne : i ≠ h₀ → id < (mh.bank i).cap → (mh.bank i).bits id = none → bSim = bReal) :
     liftMH κ c C h₀ s' sF' ω' (mhCommit mh i id bSim) =
       mhCommit (liftMH κ c C h₀ s' sF' ω' mh) i id bReal := by
-  have hcap : ((liftMH κ c C h₀ s' sF' ω' mh).bank i).cap = (mh.bank i).cap := by
-    by_cases h : i = h₀ <;> simp [liftMH, h]
+  have hcap : ((liftMH κ c C h₀ s' sF' ω' mh).bank i).cap = (mh.bank i).cap :=
+    (liftMH_meta κ c C h₀ s' sF' ω' mh i).1
   have hnone : (((liftMH κ c C h₀ s' sF' ω' mh).bank i).bits id).isNone =
       ((mh.bank i).bits id).isNone := by
-    by_cases h : i = h₀ <;> simp [liftMH, h]
+    simp only [← Option.not_isSome, liftMH_bits_isSome]
   dsimp only [mhCommit, MultiHComState.stepInput]
   rw [hcap, hnone]
   by_cases hg : (decide (id < (mh.bank i).cap) && ((mh.bank i).bits id).isNone) = true
@@ -185,50 +172,6 @@ theorem PivotStable.liftMH_base {κ c : ℕ} {C : Finset (Fin n)}
     | some _ => simp [hS.mhBit0_eq hI (Option.isSome_iff_exists.mpr ⟨_, hb⟩)]
   · simp [liftMH, mkRealMH, Function.update_of_ne hk]
 
-/-- Fixed-state pairwise `fHComMul` reconstruction map parameterized by an arbitrary `hs`. -/
-@[expose] def liftEdge (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
-    (e : Fin (pairCount n)) (hs : HComMulState) : HComMulState :=
-  match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
-  | none => hs
-  | some r0 =>
-    let peer := edgeParty e (1 - r0)
-    let bank' : Fin 2 → HComState := fun role =>
-      let bk := hs.hcomAnd.hcom.bank role
-      if role = r0 then
-        { bk with bits := fun id => (bk.bits id).map fun _ =>
-            realPairBit0 κ c C h₀ s' sF' ω' e r0 id }
-      else if peer ∈ C then bk
-      else
-        { bk with bits := fun id => (bk.bits id).map (realPeerPairBit κ c h₀ s' sF' ω' peer id) }
-    let mul' : ℕ → MulSlot := fun mId =>
-      let slot := hs.mulSlots mId
-      { slot with shares := slot.shares.map (realMulShares κ c C h₀ s' sF' ω' e r0 mId slot) }
-    { hs with
-      hcomAnd := { hs.hcomAnd with hcom := { bank := bank' } }
-      mulSlots := mul' }
-
-/-- `mkRealHMEdge` is `liftEdge` applied to `s'.hm e`. -/
-private theorem mkRealHMEdge_eq_liftEdge (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c) (e : Fin (pairCount n)) :
-    mkRealHMEdge κ c C h₀ s' sF' ω' e = liftEdge κ c C h₀ s' sF' ω' e (s'.hm e) := rfl
-
-private theorem liftEdge_cap_bits (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
-    (e : Fin (pairCount n)) (hs : HComMulState) :
-    (liftEdge κ c C h₀ s' sF' ω' e hs).cap = hs.cap ∧
-    ∀ r, ((liftEdge κ c C h₀ s' sF' ω' e hs).hcomAnd.hcom.bank r).cap =
-        (hs.hcomAnd.hcom.bank r).cap ∧
-      ∀ id, (((liftEdge κ c C h₀ s' sF' ω' e hs).hcomAnd.hcom.bank r).bits id).isNone =
-        ((hs.hcomAnd.hcom.bank r).bits id).isNone := by
-  dsimp only [liftEdge, HComMulState.cap]
-  cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
-  | none => exact ⟨rfl, fun _ => ⟨rfl, fun _ => rfl⟩⟩
-  | some r0 =>
-    refine ⟨by dsimp only; split_ifs <;> rfl, fun r => ?_⟩
-    dsimp only
-    split_ifs <;> exact ⟨rfl, fun _ => by simp⟩
-
 /-- `liftEdge` commutes with `hmStep role (.commit id _)`. -/
 theorem liftEdge_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
@@ -243,10 +186,10 @@ theorem liftEdge_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
       else bSim) = bReal) :
     liftEdge κ c C h₀ s' sF' ω' e (hmStep role (.commit id bSim) hs) =
       hmStep role (.commit id bReal) (liftEdge κ c C h₀ s' sF' ω' e hs) := by
-  obtain ⟨hcap, hnone⟩ := (liftEdge_cap_bits κ c C h₀ s' sF' ω' e hs).2 role
+  obtain ⟨hcap, _, _, _, _, hsome⟩ := (liftEdge_meta κ c C h₀ s' sF' ω' e hs).2.2.2.1 role
   have hnoneIff : ((liftEdge κ c C h₀ s' sF' ω' e hs).hcomAnd.hcom.bank role).bits id = none ↔
       (hs.hcomAnd.hcom.bank role).bits id = none := by
-    rw [← Option.isNone_iff_eq_none, ← Option.isNone_iff_eq_none, hnone id]
+    simp only [← Option.not_isSome_iff_eq_none, hsome id]
   by_cases hg : id < (hs.hcomAnd.hcom.bank role).cap ∧ (hs.hcomAnd.hcom.bank role).bits id = none
   · rw [hmStep, HComMulState.stepInput_commit_eq hg.1 hg.2,
       hmStep, HComMulState.stepInput_commit_eq (hcap ▸ hg.1) (hnoneIff.mpr hg.2)]
@@ -339,10 +282,9 @@ theorem liftEdge_reqMul (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
       (hs.mulSlots mId).req role = none → (hs.mulSlots mId).shares = none) :
     liftEdge κ c C h₀ s' sF' ω' e (hmStep role (.reqMul mId sp) hs) =
       hmStep role (.reqMul mId sp) (liftEdge κ c C h₀ s' sF' ω' e hs) := by
-  have hcap := (liftEdge_cap_bits κ c C h₀ s' sF' ω' e hs).1
-  have hreq : ((liftEdge κ c C h₀ s' sF' ω' e hs).mulSlots mId).req = (hs.mulSlots mId).req := by
-    dsimp only [liftEdge]
-    cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ <;> rfl
+  have hmeta := liftEdge_meta κ c C h₀ s' sF' ω' e hs
+  have hcap := hmeta.2.1
+  have hreq := (hmeta.2.2.2.2 mId).1
   dsimp only [hmStep, HComMulState.stepInput]
   rw [hcap, hreq]
   by_cases hg : (decide (mId < hs.cap) && sp.inBounds hs.cap &&
@@ -382,7 +324,7 @@ theorem PivotStable.liftEdge_base {κ c : ℕ} {C : Finset (Fin n)}
     (hI : Inv κ c C hH s sF) (e : Fin (pairCount n)) :
     liftEdge κ c C (pivot C hH) s' sF' ω' e (s.hm e) =
       mkRealHMEdge κ c C (pivot C hH) s sF ω e := by
-  dsimp only [liftEdge, mkRealHMEdge]
+  dsimp only [mkRealHMEdge, liftEdge]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none => rfl
   | some r0 =>
@@ -435,7 +377,8 @@ theorem PivotStable.mkRealHM_applyPairPeers {κ c : ℕ} {C : Finset (Fin n)}
     mkRealHMEdge κ c C (pivot C hH) s' sF' ω' =
       applyPairPeers i gR (mkRealHMEdge κ c C (pivot C hH) s sF ω) := by
   funext e
-  rw [mkRealHMEdge_eq_liftEdge, hhm]
+  conv_lhs => dsimp only [mkRealHMEdge]
+  rw [hhm]
   dsimp only [applyPairPeers]
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
   | none => exact hS.liftEdge_base hI e
@@ -454,7 +397,8 @@ theorem PivotStable.mkRealHM_updPair {κ c : ℕ} {C : Finset (Fin n)}
     mkRealHMEdge κ c C (pivot C hH) s' sF' ω' =
       updPair i j hne gR (mkRealHMEdge κ c C (pivot C hH) s sF ω) := by
   funext e
-  rw [mkRealHMEdge_eq_liftEdge, hhm]
+  conv_lhs => dsimp only [mkRealHMEdge]
+  rw [hhm]
   dsimp only [updPair]
   by_cases he : e = findPair i j hne
   · subst he
