@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1021,18 +1021,6 @@ private theorem length_two_encElem_le_encList {α : Type} (enc : α ↪ List Boo
     List.single_le_sum (fun _ _ => Nat.zero_le _) _ (List.mem_map_of_mem ha)
   simpa only [length_encList] using h1
 
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} {a : α} {b : β} (h : l.lookup a = some b) : (a, b) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    by_cases hk : a = k
-    · subst hk; rw [List.lookup_cons, beq_self_eq_true] at h; cases h; exact .head _
-    · have hne : (a == k) = false := beq_false_of_ne hk
-      rw [List.lookup_cons, hne] at h
-      exact .tail _ (ih h)
-
 private theorem length_encNat_queryAnd_in_hcomAnd (s : HComAndWordState) (sender : Fin 2)
     (idD idA idB : ℕ)
     (hst : s.slot sender idD = .pending idA idB ∨ s.slot sender idD = .verified idA idB) :
@@ -1055,7 +1043,7 @@ private theorem length_encNat_queryAnd_in_hcomAnd (s : HComAndWordState) (sender
   | some st =>
     rw [hlk, Option.getD_some] at hst
     have hin := length_two_encElem_le_encList (encProd encNat encAndSlotState)
-      (mem_of_lookup_eq_some hlk)
+      (List.mem_of_lookup_eq_some hlk)
     rw [length_encProd] at hin
     dsimp only at hin
     rcases hst with rfl | rfl

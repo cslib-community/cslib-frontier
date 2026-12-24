@@ -17,17 +17,18 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Strict-PPT Certificates for `authGMW2HybridWord` and `authGMW2WordProtocol`
 
-Constructs total `Decoder` word codecs (`agmwPartyWordStateDecoder`,
-`agmw2HybridWordStateDecoder`) and uniform strict-PPT certificates (`authGMW2HybridWord_isPPT`,
-`authGMW2WordProtocol_isPPT`) for the association-list two-party hybrid `authGMW2HybridWord cap`
-and composed `fHComMulWord`-hybrid protocol `authGMW2WordProtocol cap`
-(`AuthGMWFromHComMul.WordState.Hybrid`, `#1212`).
+Uses total `Decoder` word codecs (`agmwPartyWordStateDecoder`,
+`agmw2HybridWordStateDecoder`) exported by the privately imported module
+`AuthGMWFromHComMul.WordState.NetPPT` to prove uniform strict-PPT certificates
+(`authGMW2HybridWord_isPPT`, `authGMW2WordProtocol_isPPT`) for the association-list two-party
+hybrid `authGMW2HybridWord cap` and composed `fHComMulWord`-hybrid protocol
+`authGMW2WordProtocol cap` (`AuthGMWFromHComMul.WordState.Hybrid`, `#1212`).
 
 Because `AGMWPartyState` stores `ℕ`-indexed total functions, it cannot carry a total `WordCodec`.
-The private codecs here encode `AGMWPartyWordState` and `AGMW2HybridWordState` via prepend-only
-association lists using binary `encNat` wire indices and `encAuthGMWWireOp 2` commands, enabling
-`enc_len` linear growth bounds and `IsOraclePPTOn` verification without `Decoder.finite`
-truncation.
+The codecs in privately imported `AuthGMWFromHComMul.WordState.NetPPT` encode `AGMWPartyWordState`
+and `AGMW2HybridWordState` via prepend-only association lists using binary `encNat` wire indices
+and `encAuthGMWWireOp 2` commands, enabling `enc_len` linear growth bounds here and `IsOraclePPTOn`
+verification in `AuthGMWFromHComMul.WordState.NetPPT` without `Decoder.finite` truncation.
 
 ## Main results
 

@@ -1786,6 +1786,69 @@ theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
 
 /-! ### Checked non-vacuity witnesses -/
 
+/- `fHComMulWord_exists_linear_cert` instantiates cleanly on constant slot capacity `4`,
+yielding a `PPTCertificate` with explicit linear-in-request reply and state bounds. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 4)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) q ×
+          ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted)).handle
+            q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 :=
+  fHComMulWord_exists_linear_cert (.const 4)
+
+/- Boundary check (`cap = 0`): `fHComMulWord_exists_linear_cert (.const 0)` yields a concrete
+certificate and bounds a `corruptRouter` query on the initial state `HComMulWordState.init 0 ∅`. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 0)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) (.inl (0, .queryMul 0)) ×
+          ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State),
+        let p : PPTParam 2 := ⟨0, 0, ∅⟩
+        let s : ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State :=
+          HComMulWordState.init 0 ∅
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 0)).toProtocol p.secParam p.corrupted)).handle
+            (.inl (0, .queryMul 0))).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply
+            (.inl (0, .queryMul 0)) y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 := by
+  obtain ⟨cert, hcert⟩ := fHComMulWord_exists_linear_cert (.const 0)
+  exact ⟨cert, fun y hy => hcert ⟨0, 0, ∅⟩ (.inl (0, .queryMul 0))
+    (HComMulWordState.init 0 ∅) y hy⟩
+
 /- `fHComMulWord_isPPT` instantiates on a constant slot capacity and lifts to a strict-PPT
 protocol via `IdealFunctionality.IsPPT.toProtocol`. -/
 private example :

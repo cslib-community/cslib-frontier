@@ -819,7 +819,10 @@ theorem eval_exec_compose_authGMW2HybridWord_eq (cap : ℕ → ℕ) {NQ NR AdvQ 
       dsimp only [StateT.run] at hs1
       dsimp only [compose, Machine.comp, StateT.run]
       rw [PMF.pure_bind]
-      erw [hs1, Machine.runFrom_map, Machine.closeEval_map, Machine.closeEval_map,
+      dsimp only
+      rw [hs1]
+      dsimp only [hybridWrap, hybridWrapWith, authGMW2HybridWord, authGMW2Hybrid]
+      rw [Machine.runFrom_map, Machine.closeEval_map, Machine.closeEval_map,
         Machine.closeEval_map]
       simp only [PMF.bind_map, PMF.pure_map]
       rw [PMF.map_comp]
