@@ -13,10 +13,8 @@ public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Probability
 import CslibFrontier.Crypto.Protocols.TreeSpecialSound.BindFork
 import CslibFrontier.Foundations.Algebra.UnitDiffVanishing
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Final Rejection-Masked Opening Layer for Recursive LaBRADOR
@@ -31,8 +29,8 @@ an arbitrary `RejectionMaskSpec` (`εRej : ℝ≥0` hook; `εRej = 0` for `unifo
   verifier sends `c : LabChallenge` (`k = 3`), prover outputs `z? ← mask.respond y (c • s)`.
 
 **Honest non-ZK and extractor scope note**: this original layer is a **non-ZK**
-information-theoretic Argument of Knowledge termination with a final-response rejection-masking
-hook:
+termination layer with an unconditional `PMF`-level witness-or-MSIS extractor and a
+final-response rejection-masking hook:
 * The messages `t, p, e0, e1, e'0, e'1, e'2, j0, j1` are sent unmasked and leak witness
   information; `finalMasked_resp_closeTo` covers **only** the final response marginal
   `Prod.snd = z?`, and `finalMasked_opening_closeTo` covers **only** the erased-abort linear
@@ -45,14 +43,15 @@ hook:
   `(finalFirstMsgDist P).support`) and verifier JL challenge `Ω` (`finalMaskedExtract_jlFail_eq`,
   `finalMaskedExtract_sound`, `finalMaskedProbExtract_sound`).
 * `finalMaskedBindExtract` composes round-1 sampling, `[3]`-tree round-2 extraction, and
-  `collideFinalOpenings` through `TreeSpecialSound.bindFork` across uniform JL challenges `Ω` to
+  `collideRelaxedOpenings` through `TreeSpecialSound.bindFork` across uniform JL challenges `Ω` to
   eliminate `.jlFail` entirely: every `some` outcome is either a genuine `PrincipalRelationWit` at
   bound `fin.βExt` (`.inl wit`) or an explicit `IsEll2MSISSolution` on `crs.matA` (`.inr u`), with
   unconditional extraction probability at least `acceptProb - 2 / |LabChallenge| - jlTail`
   (`finalMaskedBindExtract_prob_ge`, and `- 1 / 2^180` at `mJl = 512, γ = 5/2` via
-  `finalMaskedBindExtract_m512_prob_ge`), expected run count at most `6`
-  (`finalMaskedBindExtract_expCost_le`), and hard worst-case cost cap `maxExtractRuns`
-  (`finalMaskedBindExtract_cost_le`, ruling out `⊤`), with no non-constructive `∃ u` disjunct.
+  `finalMaskedBindExtract_m512_prob_ge`), `ℝ≥0∞` / `ℝ` expected run count at most `6`
+  (`finalMaskedBindExtract_expCostE_le`, `finalMaskedBindExtract_expCost_le`), and hard worst-case
+  cost cap `maxExtractRuns` (`finalMaskedBindExtract_cost_le`, ruling out `⊤`), with no
+  non-constructive `∃ u` disjunct.
 * `finalMaskedProbExtract` and `finalMaskedBindExtract` are `PMF`-level extractors over
   `InteractiveProver`; they are not yet machine/PPT-certified or packaged as a computational PPT
   Module-SIS reduction.
@@ -62,13 +61,15 @@ Proves:
 2. `finalMaskedExtract_sound` & `finalMaskedProbExtract_*`: single-JL-run `[1, 3]`-tree
    special-soundness extraction yielding a valid `PrincipalRelationWit` at bound `βExt`, an
    explicit `IsEll2MSISSolution` on `A` (`472 * respL2Bound`), or a `(t, Ω)`-anchored
-   `FinalMaskedBreak.jlFail` (with computable collision extractor `collideFinalOpenings` and
+   `FinalMaskedBreak.jlFail` (with shared collision extractor `collideRelaxedOpenings` and
    `final_jlFail_omega_binding`), with `ℝ≥0∞` expected cost `≤ 3`.
-3. `finalMaskedBindExtract_*`: two-JL-run binding-forking extraction via
-   `TreeSpecialSound.bindFork` + `collideFinalOpenings` eliminating `.jlFail` completely, returning
-   either a genuine `PrincipalRelationWit` or an explicit `IsEll2MSISSolution` on `crs.matA` with
-   probability `≥ acceptProb - 2 / |LabChallenge| - jlTail` (`- 1 / 2^180` at `mJl = 512, γ = 5/2`),
-   hard worst-case cost cap `maxExtractRuns`, and expected cost `≤ 6`.
+3. `finalMaskedBindExtract_*`: binding-forking extraction via `TreeSpecialSound.bindFork` +
+   `collideRelaxedOpenings` (scanning for a second succeeding JL seed: expected at most `2`
+   sub-extractor calls, up to `|JLSeed|` JL seeds in the worst case), eliminating `.jlFail`
+   completely and returning either a genuine `PrincipalRelationWit` or an explicit
+   `IsEll2MSISSolution` on `crs.matA` with probability `≥ acceptProb - 2 / |LabChallenge| - jlTail`
+   (`- 1 / 2^180` at `mJl = 512, γ = 5/2`), hard worst-case cost cap `maxExtractRuns`, and
+   `ℝ≥0∞` / `ℝ` expected cost `≤ 6`.
 4. `finalMasked_resp_closeTo` and `finalMasked_opening_closeTo`: response-marginal and
    erased-abort `(w, z?)`-opening simulation at distance `mask.εRej` (`0` for `uniformBoxMaskSpec`).
 
@@ -79,22 +80,21 @@ Proves:
   `FinalMaskedCRS`, `FinalMaskedMsg2`, `finalLift`, `finalMaskedShift`, `finalHonestT`,
   `finalHonestMsg2`, `finalMaskedCheckProp`, `finalMaskedVerify`, `finalMaskedRounds`,
   `finalMaskedCheck`, `finalMaskedProto`, `finalRound2Proto`, `finalMaskedProver`,
-  `FinalMaskedBreak`, `FinalMaskedBreak.Valid`, `collideFinalOpenings`, `finalTreeCommit`,
-  `finalTreeJLSeed`, `finalMaskedExtract`, `finalMaskedSimOpening`, `mkFinalTree`,
-  `finalFirstMsgDist`, `finalMaskedProbExtract`, `finalMaskedBindExtract`.
+  `FinalMaskedBreak`, `FinalMaskedBreak.Valid`, `finalTreeCommit`, `finalTreeJLSeed`,
+  `finalMaskedExtract`, `finalMaskedSimOpening`, `mkFinalTree`, `finalFirstMsgDist`,
+  `finalMaskedProbExtract`, `finalMaskedBindExtract`.
 
 ## Main results
 
 * `jlSurvivalProb_nonneg`, `jlSurvivalProb_pos`, `finalMaskedShift_abs_le`,
-  `jlRound_acceptProb_ge`, `finalMasked_acceptProb_ge`, `collideFinalOpenings_sound`,
-  `collideFinalOpenings_eq_none`, `final_jlFail_omega_binding`, `finalTreeCommit_node`,
-  `finalTreeJLSeed_node`, `finalMaskedExtract_jlFail_eq`, `finalMaskedExtract_sound`,
-  `finalMasked_resp_closeTo`, `finalMasked_opening_closeTo`, `finalMaskedProbExtract_step`,
-  `finalMaskedProbExtract_sound`, `finalMaskedProbExtract_cost_le`,
+  `jlRound_acceptProb_ge`, `finalMasked_acceptProb_ge`, `final_jlFail_omega_binding`,
+  `finalMaskedExtract_jlFail_eq`, `finalMaskedExtract_sound`, `finalMasked_resp_closeTo`,
+  `finalMasked_opening_closeTo`, `finalMaskedProbExtract_sound`, `finalMaskedProbExtract_cost_le`,
   `finalMaskedProbExtract_prob_ge`, `finalMaskedProbExtract_expCostE_le`,
   `finalMaskedProbExtract_expCost_le`, `finalMaskedBindExtract_sound`,
-  `finalMaskedBindExtract_cost_le`, `finalMaskedBindExtract_expCost_le`,
-  `finalMaskedBindExtract_prob_ge`, `finalMaskedBindExtract_m512_prob_ge`.
+  `finalMaskedBindExtract_cost_le`, `finalMaskedBindExtract_expCostE_le`,
+  `finalMaskedBindExtract_expCost_le`, `finalMaskedBindExtract_prob_ge`,
+  `finalMaskedBindExtract_m512_prob_ge`.
 
 ## References
 
@@ -476,50 +476,9 @@ centered witness `sInt` triggering `IsJLFailure` under `Ω`. -/
       sInt = (fun i => centerLiftVec spec (sOps i).toVec) ∧
       IsJLFailure spec fin.bpSq fin.βExt Ω sInt
 
-/-- Computably compare two `r`-tuples of `RelaxedOpening`s for the same round-1 commitment `t`:
-returns `none` when all `r` normalized ring vectors agree
-(`∀ i, (sOps₂ i).toVec = (sOps₁ i).toVec`), or `some u` with an explicit cross-multiplied
-`crs.matA`-kernel Module-SIS vector on the first disagreeing coordinate. -/
-def collideFinalOpenings {spec : SplittingRingSpec} {r n : ℕ}
-    (sOps₁ sOps₂ : Fin r → RelaxedOpening spec n) : Option (Fin n → spec.Ring) :=
-  ((List.finRange r).find? fun i =>
-    decide (spec.ofIntPoly (sOps₁ i).denom • liftIntVec spec (sOps₂ i).num ≠
-      spec.ofIntPoly (sOps₂ i).denom • liftIntVec spec (sOps₁ i).num)).map fun i =>
-    liftIntVec spec (relaxedCollisionVec (sOps₂ i) (sOps₁ i))
-
-/-- Any vector `u` returned by `collideFinalOpenings` on two valid `RelaxedOpening` tuples for the
-same commitment `t` is an `IsEll2MSISSolution` on `crs.matA` of norm at most `fin.msisBound`. -/
-theorem collideFinalOpenings_sound {spec : SplittingRingSpec} {r n : ℕ}
-    {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
-    {t : Fin r → Fin fin.κ → spec.Ring} {sOps₁ sOps₂ : Fin r → RelaxedOpening spec n}
-    (h₁ : ∀ i : Fin r, (sOps₁ i).Valid crs.matA (t i) 118 (2 * fin.respL2Bound))
-    (h₂ : ∀ i : Fin r, (sOps₂ i).Valid crs.matA (t i) 118 (2 * fin.respL2Bound))
-    {u : Fin n → spec.Ring} (hc : collideFinalOpenings sOps₁ sOps₂ = some u) :
-    IsEll2MSISSolution spec fin.msisBound crs.matA u := by
-  obtain ⟨i, hfind, rfl⟩ := Option.map_eq_some_iff.mp hc
-  let p (j : Fin r) : Bool :=
-    decide (spec.ofIntPoly (sOps₁ j).denom • liftIntVec spec (sOps₂ j).num ≠
-      spec.ofIntPoly (sOps₂ j).denom • liftIntVec spec (sOps₁ j).num)
-  have hdec : p i = true := List.find?_some (p := p) hfind
-  have hneVec : (sOps₂ i).toVec ≠ (sOps₁ i).toVec := fun he =>
-    (of_decide_eq_true hdec) ((RelaxedOpening.toVec_eq_iff _ _).mp he)
-  exact (relaxedOpening_collision_msis crs.matA (t i) (h₂ i) (h₁ i) hneVec).mono
-    (by dsimp only [FinalMaskedParams.msisBound]; omega)
-
-/-- When `collideFinalOpenings` returns `none`, both `RelaxedOpening` tuples normalize to the same
-ring-vector tuple. -/
-theorem collideFinalOpenings_eq_none {spec : SplittingRingSpec} {r n : ℕ}
-    {sOps₁ sOps₂ : Fin r → RelaxedOpening spec n}
-    (hc : collideFinalOpenings sOps₁ sOps₂ = none) :
-    (fun i => (sOps₂ i).toVec) = (fun i => (sOps₁ i).toVec) := by
-  have hnone := List.find?_eq_none.mp (Option.map_eq_none_iff.mp hc)
-  refine funext fun i => (RelaxedOpening.toVec_eq_iff (sOps₂ i) (sOps₁ i)).mpr ?_
-  by_contra hne
-  exact hnone i (List.mem_finRange i) (decide_eq_true hne)
-
 /-- **Constructive `Ω`-binding for `FinalMaskedBreak.jlFail`**: two anchored `jlFail` breaks under
 the same round-1 commitment `t` either share the exact same centered witness `sInt` or
-`collideFinalOpenings` extracts an explicit `IsEll2MSISSolution` on `crs.matA` of norm at most
+`collideRelaxedOpenings` extracts an explicit `IsEll2MSISSolution` on `crs.matA` of norm at most
 `fin.msisBound = 472 * fin.respL2Bound`. -/
 theorem final_jlFail_omega_binding {spec : SplittingRingSpec} {r n : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
@@ -530,16 +489,18 @@ theorem final_jlFail_omega_binding {spec : SplittingRingSpec} {r n : ℕ}
     (h₁ : (FinalMaskedBreak.jlFail t₁' Ω₁' sOps₁ sInt₁).Valid crs t Ω₁)
     (h₂ : (FinalMaskedBreak.jlFail t₂' Ω₂' sOps₂ sInt₂).Valid crs t Ω₂) :
     sInt₁ = sInt₂ ∨
-    ∃ u, collideFinalOpenings sOps₁ sOps₂ = some u ∧
+    ∃ u, collideRelaxedOpenings sOps₁ sOps₂ = some u ∧
       IsEll2MSISSolution spec fin.msisBound crs.matA u := by
   rcases h₁ with ⟨_, _, hv₁, hs₁, _⟩
   rcases h₂ with ⟨_, _, hv₂, hs₂, _⟩
-  cases hc : collideFinalOpenings sOps₁ sOps₂ with
+  cases hc : collideRelaxedOpenings sOps₁ sOps₂ with
   | none =>
-    have heq := congrFun (collideFinalOpenings_eq_none hc)
+    have heq := congrFun (collideRelaxedOpenings_eq_none hc)
     exact Or.inl (by rw [hs₁, hs₂]; exact funext fun i => by rw [heq i])
   | some u =>
-    exact Or.inr ⟨u, rfl, collideFinalOpenings_sound crs hv₁ hv₂ hc⟩
+    exact Or.inr ⟨u, rfl,
+      (collideRelaxedOpenings_sound hv₁ hv₂ hc).mono
+        (by dsimp only [FinalMaskedParams.msisBound]; omega)⟩
 
 private theorem polyVecEll2Sq_le_of_linf {n B : ℕ} {v : Fin n × Fin 64 → ℤ}
     (hv : ∀ p, |v p| ≤ (B : ℤ)) :
@@ -649,26 +610,21 @@ private def finalLeafZ {r n : ℕ} (t : TranscriptTree (FinalMaskedResp r n) [] 
     (i : Fin r) (p : Fin n × Fin 64) : ℤ :=
   match t with | .leaf (some z) => z (i, p) | .leaf none => 0
 
-private noncomputable def finalMaskedExtractOpsCore {spec : SplittingRingSpec} {r n : ℕ}
+private def finalMaskedExtractOpsCore {spec : SplittingRingSpec} {r n : ℕ}
     (chal : Fin 3 → LabChallenge) (inj : Function.Injective chal)
     (zOf : Fin 3 → Fin r → Fin n × Fin 64 → ℤ) :
     (Fin r → RelaxedOpening spec n) ⊕ (Fin n → spec.Ring) :=
-  let dc1 := (chal 1).val - (chal 0).val
-  let dc2 := (chal 2).val - (chal 0).val
-  have hdc1 : IsUnit (spec.ofIntPoly dc1) := chal_sub_isUnit spec inj (by decide : (1 : Fin 3) ≠ 0)
-  if hcol : ∀ i : Fin r,
-      spec.ofIntPoly dc1 • liftIntVec spec (zOf 2 i - zOf 0 i) =
-      spec.ofIntPoly dc2 • liftIntVec spec (zOf 1 i - zOf 0 i) then
-    .inl fun i => RelaxedOpening.mk dc1 (zOf 1 i - zOf 0 i) hdc1
-  else
-    let i := Classical.choose (not_forall.mp hcol)
-    have hdc2 : IsUnit (spec.ofIntPoly dc2) :=
-      chal_sub_isUnit spec inj (by decide : (2 : Fin 3) ≠ 0)
-    .inr (liftIntVec spec (relaxedCollisionVec
-      (RelaxedOpening.mk dc2 (zOf 2 i - zOf 0 i) hdc2)
-      (RelaxedOpening.mk dc1 (zOf 1 i - zOf 0 i) hdc1)))
+  let hdc1 := chal_sub_isUnit spec inj (by decide : (1 : Fin 3) ≠ 0)
+  let hdc2 := chal_sub_isUnit spec inj (by decide : (2 : Fin 3) ≠ 0)
+  let sOps₁ : Fin r → RelaxedOpening spec n :=
+    fun i => ⟨(chal 1).val - (chal 0).val, zOf 1 i - zOf 0 i, hdc1⟩
+  let sOps₂ : Fin r → RelaxedOpening spec n :=
+    fun i => ⟨(chal 2).val - (chal 0).val, zOf 2 i - zOf 0 i, hdc2⟩
+  match collideRelaxedOpenings sOps₁ sOps₂ with
+  | none => .inl sOps₁
+  | some u => .inr u
 
-private noncomputable def finalMaskedExtractOpsRound2 {spec : SplittingRingSpec} {r n L K : ℕ}
+private def finalMaskedExtractOpsRound2 {spec : SplittingRingSpec} {r n L K : ℕ}
     {fin : FinalMaskedParams r n} :
     TranscriptTree (FinalMaskedResp r n)
       [⟨FinalMaskedMsg2 spec r L K fin.κ fin.mJl, LabChallenge⟩] [3] →
@@ -776,24 +732,27 @@ private theorem finalMaskedExtractOpsCore_sound {spec : SplittingRingSpec} {r n 
     | .inl sOps => FinalRound2BundleValid crs stmt t Ω sOps
     | .inr u => IsEll2MSISSolution spec fin.msisBound crs.matA u := by
   have hdc1 := chal_sub_isUnit spec inj (by decide : (1 : Fin 3) ≠ 0)
+  have hdc2 := chal_sub_isUnit spec inj (by decide : (2 : Fin 3) ≠ 0)
   have hV (a : Fin 3) (ha : IsUnit (spec.ofIntPoly ((chal a).val - (chal 0).val))) (i : Fin r) :
       (RelaxedOpening.mk ((chal a).val - (chal 0).val) (zOf a i - zOf 0 i) ha).Valid
         crs.matA (t i) 118 (2 * fin.respL2Bound) :=
     mkMaskedDiffOp_valid ha (fun p => (hchk 0).2.1 (i, p))
       (fun p => (hchk a).2.1 (i, p)) ((hchk 0).2.2.1 i) ((hchk a).2.2.1 i)
+  let sOps₁ : Fin r → RelaxedOpening spec n :=
+    fun i => ⟨(chal 1).val - (chal 0).val, zOf 1 i - zOf 0 i, hdc1⟩
+  let sOps₂ : Fin r → RelaxedOpening spec n :=
+    fun i => ⟨(chal 2).val - (chal 0).val, zOf 2 i - zOf 0 i, hdc2⟩
   dsimp only [finalMaskedExtractOpsCore]
-  by_cases hcol : ∀ i : Fin r,
-      spec.ofIntPoly ((chal 1).val - (chal 0).val) • liftIntVec spec (zOf 2 i - zOf 0 i) =
-      spec.ofIntPoly ((chal 2).val - (chal 0).val) • liftIntVec spec (zOf 1 i - zOf 0 i)
-  · rw [dite_eq_left hcol]
-    let sOps : Fin r → RelaxedOpening spec n := fun i =>
-      RelaxedOpening.mk ((chal 1).val - (chal 0).val) (zOf 1 i - zOf 0 i) hdc1
+  cases hc : collideRelaxedOpenings sOps₁ sOps₂ with
+  | none =>
+    have heq := congrFun (collideRelaxedOpenings_eq_none hc)
     have hza (a : Fin 3) : finalLift spec (fun ip => zOf a ip.1 ip.2) =
-        fun i => (liftIntVec spec (zOf 0 i) - (chal 0).toRing spec • (sOps i).toVec) +
-          (chal a).toRing spec • (sOps i).toVec :=
-      funext fun i => final_affine_eq chal (fun b => zOf b i) hdc1 (hcol i) a
+        fun i => (liftIntVec spec (zOf 0 i) - (chal 0).toRing spec • (sOps₁ i).toVec) +
+          (chal a).toRing spec • (sOps₁ i).toVec :=
+      funext fun i => final_affine_eq chal (fun b => zOf b i) hdc1
+        ((RelaxedOpening.toVec_eq_iff (sOps₂ i) (sOps₁ i)).mp (heq i)) a
     refine ⟨fun i => hV 1 hdc1 i, centerLift_principalRelation_or_isJLFailure
-      (s := fun i => (sOps i).toVec) fin.βExt (hchk 0).1
+      (s := fun i => (sOps₁ i).toVec) fin.βExt (hchk 0).1
       (fun f => final_quad_recover inj fun a => by simpa only [hza a] using (hchk a).2.2.2.1 f)
       (fun k => by
         rw [final_quad_recover (e0 := m2.e'0 k) (e1 := m2.e'1 k) (e2 := m2.e'2 k) inj fun a => by
@@ -803,14 +762,8 @@ private theorem finalMaskedExtractOpsCore_sound {spec : SplittingRingSpec} {r n 
         rw [final_lin_recover (φ := jlRowPhi spec Ω row) (j0 := m2.j0 row) (j1 := m2.j1 row)
           inj fun a => by simpa only [hza a] using ((hchk a).2.2.2.2.2 row).2]
         exact ((hchk 0).2.2.2.2.2 row).1)⟩
-  · rw [dite_eq_right hcol]
-    set i := Classical.choose (not_forall.mp hcol)
-    have hi := Classical.choose_spec (not_forall.mp hcol)
-    have hdc2 := chal_sub_isUnit spec inj (by decide : (2 : Fin 3) ≠ 0)
-    let op1 : RelaxedOpening spec n := ⟨(chal 1).val - (chal 0).val, zOf 1 i - zOf 0 i, hdc1⟩
-    let op2 : RelaxedOpening spec n := ⟨(chal 2).val - (chal 0).val, zOf 2 i - zOf 0 i, hdc2⟩
-    exact (relaxedOpening_collision_msis crs.matA (t i) (hV 2 hdc2 i) (hV 1 hdc1 i)
-      (fun he => hi ((RelaxedOpening.toVec_eq_iff op2 op1).mp he))).mono
+  | some u =>
+    exact (collideRelaxedOpenings_sound (hV 1 hdc1) (hV 2 hdc2) hc).mono
       (by dsimp only [FinalMaskedParams.msisBound]; omega)
 
 private theorem finalMaskedExtractOpsRound2_sound {spec : SplittingRingSpec} {r n L K : ℕ}
@@ -966,9 +919,10 @@ subtree. -/
 
 /-- Single-JL-run probabilistic `[1, 3]` extractor for the final masked layer: runs the prover's
 first round `first`, samples a uniform JL challenge `Ω`, and applies `[3]`-tree extraction
-(`treeExtractWith`) on the second round. For the two-JL-run binding-forking extractor eliminating
-`.jlFail` completely, see `finalMaskedBindExtract`. This `PMF`-level extractor over
-`InteractiveProver` is not yet machine/PPT-certified. -/
+(`treeExtractWith`) on the second round. For the binding-forking extractor (scanning for a second
+succeeding JL seed: expected at most `2` sub-extractor calls, up to `|JLSeed|` JL seeds in the
+worst case) eliminating `.jlFail` completely, see `finalMaskedBindExtract`. This `PMF`-level
+extractor over `InteractiveProver` is not yet machine/PPT-certified. -/
 @[expose] noncomputable def finalMaskedProbExtract {spec : SplittingRingSpec} {r n L K : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K) :
@@ -1075,11 +1029,27 @@ theorem finalMaskedProbExtract_cost_le {spec : SplittingRingSpec} {r n L K : ℕ
   dsimp only [finalRound2Proto, finalMaskedRounds, maxExtractRuns] at hd ⊢
   exact hd.trans (Nat.le_mul_of_pos_left _ hpos)
 
+private theorem round2_treeExtractWith_prob_ge {spec : SplittingRingSpec} {r n L K : ℕ}
+    {fin : FinalMaskedParams r n} {α β : Type} (crs : FinalMaskedCRS spec fin)
+    (stmt : PrincipalRelationStmt spec r n L K) (t : Fin r → Fin fin.κ → spec.Ring)
+    (Ω : JLSeed fin.mJl (r * (n * 64)))
+    (ext : PrincipalRelationStmt spec r n L K →
+      TranscriptTree (FinalMaskedResp r n)
+        [⟨FinalMaskedMsg2 spec r L K fin.κ fin.mJl, LabChallenge⟩] [3] → α ⊕ β)
+    (P2 : InteractiveProver (FinalMaskedResp r n)
+      [⟨FinalMaskedMsg2 spec r L K fin.κ fin.mJl, LabChallenge⟩]) :
+    P2.acceptProb ((finalRound2Proto crs t Ω).verify stmt) - (2 : ℝ) / Fintype.card LabChallenge ≤
+      extSuccProb (treeExtractWith (finalRound2Proto crs t Ω) (ks := [3]) rfl ext stmt P2) := by
+  simpa only [finalRound2Proto, extSuccProb, knowledgeErrorSum, add_zero,
+    show (3 - 1 : ℕ) = 2 from rfl, Nat.cast_ofNat] using
+    le_treeExtractWith_prob_sum (finalRound2Proto crs t Ω) (ks := [3]) rfl ext stmt P2
+
 /-- Combined `some`-outcome probability of `finalMaskedProbExtract`: at least
 `acceptProb - 2 / |LabChallenge|`. Note that `extSuccProb` here counts `.inr (.msisA _)` and
 `.inr (.jlFail ..)` alongside `.inl wit`; see `finalMaskedBindExtract_prob_ge` and
-`finalMaskedBindExtract_m512_prob_ge` for the `.jlFail`-free two-JL-run witness-or-MSIS
-extractor. -/
+`finalMaskedBindExtract_m512_prob_ge` for the `.jlFail`-free binding-forking witness-or-MSIS
+extractor (scanning for a second succeeding JL seed: expected at most `2` sub-extractor calls, up
+to `|JLSeed|` JL seeds in the worst case). -/
 theorem finalMaskedProbExtract_prob_ge {spec : SplittingRingSpec} {r n L K : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K)
@@ -1104,15 +1074,8 @@ theorem finalMaskedProbExtract_prob_ge {spec : SplittingRingSpec} {r n L K : ℕ
     rw [step_run_map_eq first next ((finalMaskedProto crs).verify stmt), hext]
     refine bind_apply_le_add_const_on_support first true fun p _ =>
       bind_apply_le_add_const_on_support _ true fun Ω _ =>
-        pmf_apply_le_add_ofReal herr ?_
-    have h2 := le_treeExtractWith_prob_sum (finalRound2Proto crs p.1 Ω) (ks := [3]) rfl
-      (fun _ tr2 => finalMaskedExtract fin (mkFinalTree p.1 Ω tr2)) stmt (next p.2 Ω)
-    have hke : knowledgeErrorSum (finalRound2Proto (L := L) (K := K) crs p.1 Ω).rounds [3] =
-        err := by
-      simp only [finalRound2Proto, knowledgeErrorSum, add_zero, show (3 - 1 : ℕ) = 2 from rfl,
-        Nat.cast_ofNat, err]
-    rw [hke] at h2
-    exact sub_le_iff_le_add.mp h2
+        pmf_apply_le_add_ofReal herr (sub_le_iff_le_add.mp (round2_treeExtractWith_prob_ge crs stmt
+          p.1 Ω (fun _ tr2 => finalMaskedExtract fin (mkFinalTree p.1 Ω tr2)) (next p.2 Ω)))
   exact toReal_sub_le_of_le_add_ofReal (PMF.apply_ne_top _ _) herr hle
 
 /-- `ℝ≥0∞`-valued expected run count of `finalMaskedProbExtract` is at most `3` (ruling out `⊤`). -/
@@ -1164,7 +1127,7 @@ private noncomputable def finalBindRound2Fork {spec : SplittingRingSpec} {r n L 
         [⟨FinalMaskedMsg2 spec r L K fin.κ fin.mJl, LabChallenge⟩])
     (st : State) :
     PMF (Option ((Fin r → RelaxedOpening spec n) ⊕ (Fin n → spec.Ring)) × ℕ) :=
-  bindFork (finalBindRound2Sub crs stmt t next st) (finalOpsIsGood fin) collideFinalOpenings
+  bindFork (finalBindRound2Sub crs stmt t next st) (finalOpsIsGood fin) collideRelaxedOpenings
 
 private noncomputable def finalBindMapOut (spec : SplittingRingSpec) {r n : ℕ} :
     Option ((Fin r → RelaxedOpening spec n) ⊕ (Fin n → spec.Ring)) →
@@ -1206,14 +1169,16 @@ private theorem finalBindRound2Sub_cost_le {spec : SplittingRingSpec} {r n L K :
     d ≤ maxExtractRuns (finalRound2Proto (L := L) (K := K) crs t Ω).rounds :=
   treeExtractWith_cost_le hm
 
-/-- Two-JL-run binding-forking extractor for the final masked layer: samples round 1 from `first`,
-then composes round-2 `[3]`-tree extraction and `collideFinalOpenings` with
-`TreeSpecialSound.bindFork` across uniform JL seeds `Ω` to eliminate `.jlFail` completely,
-outputting either a valid `PrincipalRelationWit` (`.inl wit`) or an explicit `IsEll2MSISSolution`
-on `crs.matA` (`.inr u`). This `PMF`-level extractor over `InteractiveProver` is not yet
-machine/PPT-certified. Kept opaque behind `finalMaskedBindExtract_sound`,
-`finalMaskedBindExtract_cost_le`, `finalMaskedBindExtract_expCost_le`,
-`finalMaskedBindExtract_prob_ge`, and `finalMaskedBindExtract_m512_prob_ge`. -/
+/-- Binding-forking extractor for the final masked layer: samples round 1 from `first`, then
+composes round-2 `[3]`-tree extraction and `collideRelaxedOpenings` with
+`TreeSpecialSound.bindFork` across uniform JL seeds `Ω` (scanning for a second succeeding JL seed:
+expected at most `2` sub-extractor calls, up to `|JLSeed|` JL seeds in the worst case) to eliminate
+`.jlFail` completely, outputting either a valid `PrincipalRelationWit` (`.inl wit`) or an explicit
+`IsEll2MSISSolution` on `crs.matA` (`.inr u`). This `PMF`-level extractor over `InteractiveProver`
+is not yet machine/PPT-certified. Kept opaque behind `finalMaskedBindExtract_sound`,
+`finalMaskedBindExtract_cost_le`, `finalMaskedBindExtract_expCostE_le`,
+`finalMaskedBindExtract_expCost_le`, `finalMaskedBindExtract_prob_ge`, and
+`finalMaskedBindExtract_m512_prob_ge`. -/
 noncomputable def finalMaskedBindExtract {spec : SplittingRingSpec} {r n L K : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K) :
@@ -1267,7 +1232,9 @@ theorem finalMaskedBindExtract_sound {spec : SplittingRingSpec} {r n L K : ℕ}
         have h := finalBindRound2Sub_sound crs stmt t next st Ω r d hr
         cases r <;> exact h)
       (fun _ sOps hP hg => hP.2.1 (of_decide_eq_true hg))
-      (fun _ _ _ _ _ hP0 _ hP1 _ hc => collideFinalOpenings_sound crs hP0.1 hP1.1 hc) hbf
+      (fun _ _ _ _ _ hP0 _ hP1 _ hc =>
+        (collideRelaxedOpenings_sound hP0.1 hP1.1 hc).mono
+          (by dsimp only [FinalMaskedParams.msisBound]; omega)) hbf
     cases raw with
     | inl sOps =>
       simp only [finalBindMapOut, Option.map_some, Sum.map_inl, Option.some.injEq] at hOpt
@@ -1293,171 +1260,151 @@ theorem finalMaskedBindExtract_cost_le {spec : SplittingRingSpec} {r n L K : ℕ
   rw [← (Prod.mk.inj hEq).2]
   exact (bindFork_cost_le (finalBindRound2Sub_cost_le crs stmt t next st) hbf).trans_eq rfl
 
+/-- `ℝ≥0∞`-valued expected run count of `finalMaskedBindExtract` is at most `6` (ruling out
+`⊤`). -/
+theorem finalMaskedBindExtract_expCostE_le {spec : SplittingRingSpec} {r n L K : ℕ}
+    {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
+    (stmt : PrincipalRelationStmt spec r n L K)
+    (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin)) :
+    extExpCostE (finalMaskedBindExtract crs stmt P) ≤ (6 : ℝ≥0∞) := by
+  cases P with | step State first next =>
+  rw [finalMaskedBindExtract_step, extExpCostE_bind]
+  refine tsum_mul_le_of_forall_le first fun p => ?_
+  rw [extExpCostE_map_eq]
+  have hfin : extExpCostE (finalBindRound2Fork crs stmt p.1 next p.2) ≠ ⊤ :=
+    extExpCostE_ne_top fun _ _ hm =>
+      bindFork_cost_le (finalBindRound2Sub_cost_le crs stmt p.1 next p.2) hm
+  have hreal : extExpCost (finalBindRound2Fork crs stmt p.1 next p.2) ≤ 6 := by
+    have hbf := bindFork_expCost_le (finalOpsIsGood fin) collideRelaxedOpenings
+      (finalBindRound2Sub_cost_le crs stmt p.1 next p.2)
+    have hsub (Ω : JLSeed fin.mJl (r * (n * 64))) :
+        extExpCost (finalBindRound2Sub crs stmt p.1 next p.2 Ω) ≤ 3 := by
+      have hSubE : extExpCostE (finalBindRound2Sub crs stmt p.1 next p.2 Ω) ≤ (3 : ℝ≥0∞) := by
+        simpa only [finalBindRound2Sub, extExpCostE, List.prod_cons, List.prod_nil, mul_one,
+          Nat.cast_ofNat] using
+          treeExtractWith_expected_runs_ennreal_le (finalRound2Proto crs p.1 Ω) (ks := [3]) rfl
+            (fun _ tr2 => finalMaskedExtractOpsRound2 tr2) stmt (next p.2 Ω)
+      exact (ENNReal.toReal_mono (by norm_num) hSubE).trans_eq (by norm_num)
+    have havg : (𝔼 Ω : JLSeed fin.mJl (r * (n * 64)),
+        extExpCost (finalBindRound2Sub crs stmt p.1 next p.2 Ω)) ≤ 3 :=
+      (Finset.expect_le_expect fun Ω _ => hsub Ω).trans_eq
+        (Finset.expect_const Finset.univ_nonempty _)
+    dsimp only [finalBindRound2Fork]
+    linarith
+  simpa only [ENNReal.ofReal_ofNat] using
+    (ENNReal.le_ofReal_iff_toReal_le hfin (by norm_num)).mpr hreal
+
 /-- Real-valued expected run count of `finalMaskedBindExtract` is at most `6` (with finite
-`ℝ≥0∞` expected cost bounded by `6` and hard worst-case cost cap `maxExtractRuns` via
-`finalMaskedBindExtract_cost_le`, ruling out `⊤`). -/
+`ℝ≥0∞` expected cost bounded by `6` via `finalMaskedBindExtract_expCostE_le` and hard worst-case
+cost cap `maxExtractRuns` via `finalMaskedBindExtract_cost_le`, ruling out `⊤`). -/
 theorem finalMaskedBindExtract_expCost_le {spec : SplittingRingSpec} {r n L K : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K)
     (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin)) :
-    extExpCost (finalMaskedBindExtract crs stmt P) ≤ 6 := by
-  have hE : extExpCostE (finalMaskedBindExtract crs stmt P) ≤ (6 : ℝ≥0∞) := by
-    cases P with | step State first next =>
-    rw [finalMaskedBindExtract_step, extExpCostE_bind]
-    refine tsum_mul_le_of_forall_le first fun p => ?_
-    rw [extExpCostE_map_eq]
-    have hfin : extExpCostE (finalBindRound2Fork crs stmt p.1 next p.2) ≠ ⊤ :=
-      extExpCostE_ne_top fun _ _ hm =>
-        bindFork_cost_le (finalBindRound2Sub_cost_le crs stmt p.1 next p.2) hm
-    have hreal : extExpCost (finalBindRound2Fork crs stmt p.1 next p.2) ≤ 6 := by
-      have hbf := bindFork_expCost_le (finalOpsIsGood fin) collideFinalOpenings
-        (finalBindRound2Sub_cost_le crs stmt p.1 next p.2)
-      have hsub (Ω : JLSeed fin.mJl (r * (n * 64))) :
-          extExpCost (finalBindRound2Sub crs stmt p.1 next p.2 Ω) ≤ 3 := by
-        have hSubE : extExpCostE (finalBindRound2Sub crs stmt p.1 next p.2 Ω) ≤ (3 : ℝ≥0∞) := by
-          simpa only [finalBindRound2Sub, extExpCostE, List.prod_cons, List.prod_nil, mul_one,
-            Nat.cast_ofNat] using
-            treeExtractWith_expected_runs_ennreal_le (finalRound2Proto crs p.1 Ω) (ks := [3]) rfl
-              (fun _ tr2 => finalMaskedExtractOpsRound2 tr2) stmt (next p.2 Ω)
-        exact (ENNReal.toReal_mono (by norm_num) hSubE).trans_eq (by norm_num)
-      have havg : (𝔼 Ω : JLSeed fin.mJl (r * (n * 64)),
-          extExpCost (finalBindRound2Sub crs stmt p.1 next p.2 Ω)) ≤ 3 :=
-        (Finset.expect_le_expect fun Ω _ => hsub Ω).trans_eq
-          (Finset.expect_const Finset.univ_nonempty _)
-      dsimp only [finalBindRound2Fork]
-      linarith
-    simpa only [ENNReal.ofReal_ofNat] using
-      (ENNReal.le_ofReal_iff_toReal_le hfin (by norm_num)).mpr hreal
-  exact (ENNReal.toReal_mono (by norm_num) hE).trans_eq (by norm_num)
-
-private theorem finalMaskedBindExtract_prob_ge_of_jlBound {spec : SplittingRingSpec}
-    {r n L K : ℕ} {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
-    (stmt : PrincipalRelationStmt spec r n L K)
-    (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin))
-    {εJL : ℝ} (hε0 : 0 ≤ εJL)
-    (hjl : ∀ sInt : Fin r → Fin n × Fin 64 → ℤ,
-      ((PMF.uniformOfFintype (JLSeed fin.mJl (r * (n * 64)))).toOuterMeasure
-        {Ω | IsJLFailure spec fin.bpSq fin.βExt Ω sInt}).toReal ≤ εJL) :
-    P.acceptProb ((finalMaskedProto crs).verify stmt) - (2 : ℝ) / Fintype.card LabChallenge - εJL ≤
-      extSuccProb (finalMaskedBindExtract crs stmt P) := by
-  classical
-  cases P with | step State first next =>
-  let X := JLSeed fin.mJl (r * (n * 64))
-  let err : ℝ := (2 : ℝ) / Fintype.card LabChallenge + εJL
-  have herr : 0 ≤ err := add_nonneg (by positivity) hε0
-  have hext : (finalMaskedBindExtract crs stmt (.step State first next)).map
-      (fun r => r.1.isSome) = first.bind fun p =>
-        (finalBindRound2Fork crs stmt p.1 next p.2).map (fun r => r.1.isSome) := by
-    rw [finalMaskedBindExtract_step, PMF.map_bind]
-    exact congrArg (PMF.bind first) (funext fun p =>
-      (PMF.map_comp ..).trans (congrArg (PMF.map · _) (funext fun _ => Option.isSome_map)))
-  have hle : ((InteractiveProver.step State first next).run.map
-        fun (ms, cs, r) => (finalMaskedProto crs).verify stmt ms cs r) true ≤
-      ((finalMaskedBindExtract crs stmt (.step State first next)).map
-        (fun r => r.1.isSome)) true + ENNReal.ofReal err := by
-    rw [step_run_map_eq first next ((finalMaskedProto crs).verify stmt), hext]
-    refine bind_apply_le_add_const_on_support first true fun p _ =>
-      pmf_apply_le_add_ofReal herr ?_
-    let bad : (Fin r → RelaxedOpening spec n) → Finset X := fun sOps =>
-      Finset.univ.filter fun Ω : X =>
-        Ω ∈ {Ω | IsJLFailure spec fin.bpSq fin.βExt Ω (fun i => centerLiftVec spec (sOps i).toVec)}
-    have hCpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-    have hbf := le_bindFork_prob (finalBindRound2Sub crs stmt p.1 next p.2) (finalOpsIsGood fin)
-      collideFinalOpenings (P := fun Ω sOps => FinalRound2BundleValid crs stmt p.1 Ω sOps)
-      bad (Nat.floor (εJL * (Fintype.card X : ℝ)))
-      (fun Ω sOps d hm => finalBindRound2Sub_sound crs stmt p.1 next p.2 Ω (.inl sOps) d hm)
-      (fun _ sOps₀ _ _ => by
-        have h1 := hjl (fun i => centerLiftVec spec (sOps₀ i).toVec)
-        rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at h1
-        convert Nat.le_floor ((div_le_iff₀ hCpos).mp h1))
-      (fun _ _ h0 hbad =>
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0.2.2 (of_decide_eq_false hbad)⟩)
-      (fun _ sOps₀ _ sOps₁ _ hbad h1 hnotBad => Option.isSome_iff_ne_none.mpr fun hnone => by
-        have hsEq : (fun i => centerLiftVec spec (sOps₁ i).toVec) =
-            (fun i => centerLiftVec spec (sOps₀ i).toVec) :=
-          funext fun i => by rw [congrFun (collideFinalOpenings_eq_none hnone) i]
-        exact hnotBad (Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, hsEq ▸ h1.2.2 (hsEq ▸ of_decide_eq_false hbad)⟩))
-    have hBmax : (Nat.floor (εJL * (Fintype.card X : ℝ)) : ℝ) / Fintype.card X ≤ εJL :=
-      (div_le_iff₀ hCpos).mpr (Nat.floor_le (by positivity))
-    have havg : (𝔼 Ω : X, (next p.2 Ω).acceptProb ((finalRound2Proto crs p.1 Ω).verify stmt)) -
-        (2 : ℝ) / Fintype.card LabChallenge ≤
-        𝔼 Ω : X, extSuccProb (finalBindRound2Sub crs stmt p.1 next p.2 Ω) := by
-      rw [← Finset.expect_const (s := (Finset.univ : Finset X)) Finset.univ_nonempty
-        ((2 : ℝ) / Fintype.card LabChallenge), ← Finset.expect_sub_distrib]
-      exact Finset.expect_le_expect fun Ω _ => by
-        simpa only [finalBindRound2Sub, finalRound2Proto, extSuccProb, knowledgeErrorSum, add_zero,
-          show (3 - 1 : ℕ) = 2 from rfl, Nat.cast_ofNat] using
-            le_treeExtractWith_prob_sum (finalRound2Proto crs p.1 Ω) (ks := [3]) rfl
-              (fun _ tr2 => finalMaskedExtractOpsRound2 tr2) stmt (next p.2 Ω)
-    rw [toReal_uniformOfFintype_bind_apply]
-    change (𝔼 Ω : X, (next p.2 Ω).acceptProb ((finalRound2Proto crs p.1 Ω).verify stmt)) ≤
-      extSuccProb (finalBindRound2Fork crs stmt p.1 next p.2) + err
-    dsimp only [finalBindRound2Fork, err] at hbf ⊢
-    linarith
-  have htr := toReal_sub_le_of_le_add_ofReal (PMF.apply_ne_top _ _) herr hle
-  dsimp only [InteractiveProver.acceptProb, extSuccProb, err] at htr ⊢
-  linarith
+    extExpCost (finalMaskedBindExtract crs stmt P) ≤ 6 :=
+  (ENNReal.toReal_mono (by norm_num) (finalMaskedBindExtract_expCostE_le crs stmt P)).trans_eq
+    (by norm_num)
 
 /-- **Unconditional witness-or-MSIS extraction probability lower bound for
 `finalMaskedBindExtract`**: composing round-1 sampling, round-2 `[3]`-tree extraction, and
-`collideFinalOpenings` via `TreeSpecialSound.bindFork` yields either a genuine
+`collideRelaxedOpenings` via `TreeSpecialSound.bindFork` yields either a genuine
 `PrincipalRelationWit` at bound `fin.βExt` or an explicit `IsEll2MSISSolution` on `crs.matA`
 (`finalMaskedBindExtract_sound`) with probability at least
-`acceptProb - 2 / |LabChallenge| - jlTailBound` and expected cost at most `6` (zero `.jlFail`
-branch and zero non-constructive `∃ u` disjunct). -/
+`acceptProb - 2 / |LabChallenge| - jlTailBound` and expected cost at most `6`
+(`finalMaskedBindExtract_expCostE_le`, `finalMaskedBindExtract_expCost_le`), with zero `.jlFail`
+branch and zero non-constructive `∃ u` disjunct. -/
 theorem finalMaskedBindExtract_prob_ge {spec : SplittingRingSpec} {r n L K k B₀ : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K)
     (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin))
-    {γ δ tA tB : ℝ} (hγ : 0 < γ) (hδ : 0 < δ) (htA : 0 < tA) (htB : 0 < tB) (hβ : 0 < fin.βExt)
+    {γ δ tA tB : ℝ} (hγ : 0 < γ) (hδ : 0 < δ) (htA : 0 < tA) (htB : 0 < tB)
     (hnowrap : 4 * (r * (n * 64)) * B₀ < spec.modulus)
     (hbpLe : (fin.bpSq : ℝ) ≤ (Real.sqrt (fin.mJl / 2) * (fin.βExt : ℝ) / γ) ^ 2)
     (hBp : (Real.sqrt (fin.mJl / 2) * (fin.βExt : ℝ) / γ) ^ 2 ≤ ((k : ℝ) + 1) * (B₀ : ℝ) ^ 2) :
     P.acceptProb ((finalMaskedProto crs).verify stmt) - (2 : ℝ) / Fintype.card LabChallenge -
         max ((∑ j ∈ Finset.range (k + 1), (Nat.choose fin.mJl j : ℝ)) / (2 : ℝ) ^ fin.mJl)
           (rhoHS γ δ tA tB ^ fin.mJl) ≤
-      extSuccProb (finalMaskedBindExtract crs stmt P) :=
-  finalMaskedBindExtract_prob_ge_of_jlBound crs stmt P (le_max_of_le_left (by positivity))
-    (jlFailure_prob_le spec hγ hδ htA htB hβ hnowrap hbpLe hBp)
+      extSuccProb (finalMaskedBindExtract crs stmt P) := by
+  classical
+  have hβ : 0 < fin.βExt := Nat.pos_of_ne_zero fun h0 => by
+    simp only [h0, Nat.cast_zero, mul_zero, zero_div, sq] at hbpLe
+    linarith [Nat.cast_pos (α := ℝ).mpr fin.hbp]
+  cases P with | step State first next =>
+  let X := JLSeed fin.mJl (r * (n * 64))
+  let εJL : ℝ := max ((∑ j ∈ Finset.range (k + 1), (Nat.choose fin.mJl j : ℝ)) / (2 : ℝ) ^ fin.mJl)
+    (rhoHS γ δ tA tB ^ fin.mJl)
+  let err : ℝ := (2 : ℝ) / Fintype.card LabChallenge + εJL
+  have herr : 0 ≤ err := add_nonneg (by positivity) (le_max_of_le_left (by positivity))
+  rw [sub_sub]
+  refine toReal_sub_le_of_le_add_ofReal (PMF.apply_ne_top _ _) herr ?_
+  rw [step_run_map_eq first next ((finalMaskedProto crs).verify stmt), finalMaskedBindExtract_step,
+    PMF.map_bind]
+  refine bind_apply_le_add_const_on_support first true fun p _ => pmf_apply_le_add_ofReal herr ?_
+  simp only [PMF.map_comp, Function.comp_def, finalBindMapOut, Option.isSome_map]
+  let bad (sOps : Fin r → RelaxedOpening spec n) : Finset X := Finset.univ.filter fun Ω : X =>
+    Ω ∈ {Ω | IsJLFailure spec fin.bpSq fin.βExt Ω (fun i => centerLiftVec spec (sOps i).toVec)}
+  have hCpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
+  have hbf := le_bindFork_prob (finalBindRound2Sub crs stmt p.1 next p.2) (finalOpsIsGood fin)
+    collideRelaxedOpenings (P := fun Ω sOps => FinalRound2BundleValid crs stmt p.1 Ω sOps)
+    bad (Nat.floor (εJL * (Fintype.card X : ℝ)))
+    (fun Ω sOps d hm => finalBindRound2Sub_sound crs stmt p.1 next p.2 Ω (.inl sOps) d hm)
+    (fun _ sOps₀ _ _ => by
+      have h1 := jlFailure_prob_le spec hγ hδ htA htB hβ hnowrap hbpLe hBp
+        (fun i => centerLiftVec spec (sOps₀ i).toVec)
+      rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at h1
+      convert Nat.le_floor ((div_le_iff₀ hCpos).mp h1))
+    (fun _ _ h0 hbad =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0.2.2 (of_decide_eq_false hbad)⟩)
+    (fun _ sOps₀ _ sOps₁ _ hbad h1 hnotBad => Option.isSome_iff_ne_none.mpr fun hnone => by
+      have hsEq : (fun i => centerLiftVec spec (sOps₁ i).toVec) =
+          (fun i => centerLiftVec spec (sOps₀ i).toVec) :=
+        funext fun i => by rw [congrFun (collideRelaxedOpenings_eq_none hnone) i]
+      exact hnotBad (Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, hsEq ▸ h1.2.2 (hsEq ▸ of_decide_eq_false hbad)⟩))
+  have hBmax : (Nat.floor (εJL * (Fintype.card X : ℝ)) : ℝ) / Fintype.card X ≤ εJL :=
+    (div_le_iff₀ hCpos).mpr (Nat.floor_le (by positivity))
+  have havg : (𝔼 Ω : X, (next p.2 Ω).acceptProb ((finalRound2Proto crs p.1 Ω).verify stmt)) -
+      (2 : ℝ) / Fintype.card LabChallenge ≤
+      𝔼 Ω : X, extSuccProb (finalBindRound2Sub crs stmt p.1 next p.2 Ω) := by
+    rw [← Finset.expect_const (s := (Finset.univ : Finset X)) Finset.univ_nonempty
+      ((2 : ℝ) / Fintype.card LabChallenge), ← Finset.expect_sub_distrib]
+    exact Finset.expect_le_expect fun Ω _ =>
+      round2_treeExtractWith_prob_ge crs stmt p.1 Ω (fun _ tr2 => finalMaskedExtractOpsRound2 tr2)
+        (next p.2 Ω)
+  rw [toReal_uniformOfFintype_bind_apply]
+  change (𝔼 Ω : X, (next p.2 Ω).acceptProb ((finalRound2Proto crs p.1 Ω).verify stmt)) ≤
+    extSuccProb (finalBindRound2Fork crs stmt p.1 next p.2) + err
+  dsimp only [finalBindRound2Fork, err] at hbf ⊢
+  linarith
 
 /-- **Concrete `mJl = 512, γ = 5/2` witness-or-MSIS extraction probability lower bound for
-`finalMaskedBindExtract`**: reusing `modular_jl_m512_gamma_5_2_lt`, every `some` output is either a
-valid `PrincipalRelationWit` or an explicit `IsEll2MSISSolution` on `crs.matA`, with extraction
-probability at least `acceptProb - 2 / |LabChallenge| - 1 / 2^180` and expected cost at most `6`. -/
+`finalMaskedBindExtract`**: derived directly from `finalMaskedBindExtract_prob_ge` and
+`modular_jl_m512_gamma_5_2_bound_lt`, every `some` output is either a valid `PrincipalRelationWit`
+or an explicit `IsEll2MSISSolution` on `crs.matA`, with extraction probability at least
+`acceptProb - 2 / |LabChallenge| - 1 / 2^180` and expected cost at most `6`
+(`finalMaskedBindExtract_expCostE_le`, `finalMaskedBindExtract_expCost_le`). -/
 theorem finalMaskedBindExtract_m512_prob_ge {spec : SplittingRingSpec} {r n L K B₀ : ℕ}
     {fin : FinalMaskedParams r n} (crs : FinalMaskedCRS spec fin)
     (stmt : PrincipalRelationStmt spec r n L K)
     (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin))
-    (hm : fin.mJl = 512) (hβ : 0 < fin.βExt)
+    (hm : fin.mJl = 512)
     (hnowrap : 4 * (r * (n * 64)) * B₀ < spec.modulus)
     (hbpLe : (fin.bpSq : ℝ) ≤ (Real.sqrt (512 / 2 : ℝ) * (fin.βExt : ℝ) / (5 / 2 : ℝ)) ^ 2)
     (hBp : (Real.sqrt (512 / 2 : ℝ) * (fin.βExt : ℝ) / (5 / 2 : ℝ)) ^ 2 ≤ 41 * (B₀ : ℝ) ^ 2) :
     P.acceptProb ((finalMaskedProto crs).verify stmt) - (2 : ℝ) / Fintype.card LabChallenge -
         1 / (2 : ℝ) ^ 180 ≤
       extSuccProb (finalMaskedBindExtract crs stmt P) := by
-  rcases fin with ⟨κ, mJl, bpSq, βHon, βExt, mask, hbp, hShift⟩
-  dsimp only at hm hβ hbpLe hBp
-  subst hm
-  refine finalMaskedBindExtract_prob_ge_of_jlBound crs stmt P (by positivity) fun sInt => ?_
-  by_cases hcond : (∀ i p, 2 * |sInt i p| ≤ (spec.modulus : ℤ)) ∧
-      (βExt : ℤ) ^ 2 < ∑ i : Fin r, polyVecEll2Sq (sInt i)
-  · have hnormR : (βExt : ℝ) ^ 2 ≤ ∑ j, (flattenWit sInt j : ℝ) ^ 2 := by
-      exact_mod_cast (flattenWit_ell2Sq sInt ▸ le_of_lt hcond.2)
-    have htail := modular_jl_m512_gamma_5_2_lt (q := spec.modulus) (N := r * (n * 64)) (B₀ := B₀)
-      (B_target := (βExt : ℝ)) (Nat.cast_pos.mpr hβ) hnowrap hBp (flattenWit sInt)
-      (fun _ => hcond.1 _ _) hnormR
-    dsimp only at htail
-    rw [jlMatrixPMF, PMF.toOuterMeasure_map_apply] at htail
-    refine (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-      ((PMF.uniformOfFintype (JLSeed 512 (r * (n * 64)))).toOuterMeasure.mono fun Ω hΩ =>
-        le_trans (by simpa only [jlProject, jlMatOfSeed] using
-          (by exact_mod_cast hΩ.2.2 : ∑ row : Fin 512, (jlProject spec Ω sInt row : ℝ) ^ 2 ≤
-            (bpSq : ℝ))) hbpLe)).trans htail.le
-  · rw [show {Ω : JLSeed 512 (r * (n * 64)) | IsJLFailure spec bpSq βExt Ω sInt} = ∅ from
-      Set.eq_empty_iff_forall_notMem.mpr fun _ hΩ => hcond ⟨hΩ.1, hΩ.2.1⟩,
-      MeasureTheory.measure_empty, ENNReal.toReal_zero]
-    positivity
+  have hbpLe' : (fin.bpSq : ℝ) ≤ (Real.sqrt (fin.mJl / 2) * (fin.βExt : ℝ) / (5 / 2 : ℝ)) ^ 2 := by
+    simpa only [hm, Nat.cast_ofNat] using hbpLe
+  have hBp' : (Real.sqrt (fin.mJl / 2) * (fin.βExt : ℝ) / (5 / 2 : ℝ)) ^ 2 ≤
+      ((40 : ℕ) + 1 : ℝ) * (B₀ : ℝ) ^ 2 := by
+    rw [hm, Nat.cast_ofNat]
+    exact hBp.trans_eq (by norm_num)
+  have hgen := finalMaskedBindExtract_prob_ge (k := 40) (B₀ := B₀) (γ := 5 / 2) (δ := 71 / 100)
+    (tA := 33 / 10) (tB := 11 / 10) crs stmt P (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) hnowrap hbpLe' hBp'
+  rw [hm] at hgen
+  linarith [modular_jl_m512_gamma_5_2_bound_lt]
 
 /-! ## 6. Non-Vacuity and Boundary Witnesses over `lab62SplittingSpec` -/
 
@@ -1480,38 +1427,6 @@ private noncomputable abbrev finalCompressingParams : FinalMaskedParams 1 2 wher
   mask := uniformBoxMaskSpec (FinalMaskIdx 1 2) (2 * 128 * 59) 59 (by norm_num)
   hbp := by omega
   hShift := by simp only [uniformBoxMaskSpec_shiftBound, mul_one, le_rfl]
-
-private theorem rhoHS_4_half_le : rhoHS 4 (1 / 2 : ℝ) 4 3 ≤ (6 / 7 : ℝ) := by
-  have hexpInv (x q : ℝ) (hq : 0 < q) (hx : q ≤ 1 - x) : Real.exp x ≤ q⁻¹ := by
-    have h1 : q ≤ (Real.exp x)⁻¹ := by
-      rw [← Real.exp_neg]
-      linarith [Real.add_one_le_exp (-x)]
-    simpa only [inv_inv] using inv_anti₀ hq h1
-  have hexpNeg1 : Real.exp (-1 : ℝ) ≤ 1 / 2 := by
-    rw [Real.exp_neg]
-    exact (inv_anti₀ (by norm_num : (0 : ℝ) < 2)
-      (by linarith [Real.add_one_le_exp (1 : ℝ)] : (2 : ℝ) ≤ Real.exp 1)).trans_eq (by norm_num)
-  have hexp18 : Real.exp (1 / 8 : ℝ) ≤ 8 / 7 :=
-    (hexpInv (1 / 8) (7 / 8) (by norm_num) (by norm_num)).trans_eq (by norm_num)
-  have hexp332 : Real.exp (3 / 32 : ℝ) ≤ 32 / 29 :=
-    (hexpInv (3 / 32) (29 / 32) (by norm_num) (by norm_num)).trans_eq (by norm_num)
-  have hexpPi : Real.exp (-(Real.pi ^ 2) / 3) ≤ 1 / 8 := by
-    have hpi : (-(Real.pi ^ 2) / 3 : ℝ) ≤ ((3 : ℕ) : ℝ) * (-1 : ℝ) := by
-      have := Real.pi_gt_d2
-      nlinarith
-    calc Real.exp (-(Real.pi ^ 2) / 3) ≤ Real.exp (((3 : ℕ) : ℝ) * (-1 : ℝ)) :=
-          Real.exp_le_exp.mpr hpi
-      _ = Real.exp (-1 : ℝ) ^ 3 := Real.exp_natCast_mul 3 (-1 : ℝ)
-      _ ≤ (1 / 2 : ℝ) ^ 3 := pow_le_pow_left₀ (Real.exp_pos _).le hexpNeg1 3
-      _ = 1 / 8 := by norm_num
-  refine max_le ?_ ?_
-  · rw [show (4 : ℝ) / (2 * 4 ^ 2) = 1 / 8 by norm_num,
-      show -(4 : ℝ) * (1 / 2 : ℝ) ^ 2 = -1 by norm_num]
-    nlinarith [Real.exp_pos (1 / 8 : ℝ), Real.exp_pos (-1 : ℝ)]
-  · rw [show (3 : ℝ) / (2 * 4 ^ 2) = 3 / 32 by norm_num,
-      show (1 : ℝ) + 3 = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2),
-      show -(Real.pi ^ 2) / (4 * (1 / 2 : ℝ) ^ 2 * 3) = -(Real.pi ^ 2) / 3 by ring]
-    nlinarith [Real.exp_pos (3 / 32 : ℝ), Real.exp_pos (-(Real.pi ^ 2) / 3)]
 
 private def halfUnitDenom : Fin 64 → ℤ := fun k => if k = 0 then 2 else 0
 
@@ -1587,13 +1502,6 @@ private theorem finalCompressing_accept_gt :
       nlinarith [le_max_right (0 : ℝ) (1 - finalCompressingParams.mask.εAbort)],
     finalMasked_acceptProb_ge finalCompressingCRS hrel le_rfl⟩
 
-private theorem one_div_two_pow_lt_eighth {m : ℕ} (hm : 4 ≤ m) :
-    (1 : ℝ) / (2 : ℝ) ^ m < 1 / 8 := by
-  have h2 : (8 : ℝ) < (2 : ℝ) ^ m :=
-    (by norm_num : (8 : ℝ) < (2 : ℝ) ^ 4).trans_le (pow_le_pow_right₀ (by norm_num) hm)
-  rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
-  linarith
-
 -- Positive completeness and `mJl = 512, γ = 5/2` binding-forking extraction witness over
 -- `lab62SplittingSpec` on the strictly compressing `1 × 2` matrix `A = [1, 1]` (`n = 2 > 1 = κ`):
 -- proves `1 / 8 < lhs512 ≤ extSuccProb (finalMaskedBindExtract crs stmt P)` with expected cost
@@ -1622,8 +1530,8 @@ private example :
     exact_mod_cast lt_trans (by norm_num : 16 < 2 ^ 135) challengeC193114_card.2
   have hke : (2 : ℝ) / Fintype.card LabChallenge < 1 / 8 :=
     (div_lt_div_iff₀ (by linarith) (by norm_num : (0 : ℝ) < 8)).mpr (by linarith)
-  have h180 : (1 : ℝ) / (2 : ℝ) ^ 180 < 1 / 8 := one_div_two_pow_lt_eighth (by omega)
-  have h512 := finalMaskedBindExtract_m512_prob_ge (B₀ := 8) crs stmt P rfl (by decide)
+  have h180 : (1 : ℝ) / (2 : ℝ) ^ 180 < 1 / 8 := by norm_num
+  have h512 := finalMaskedBindExtract_m512_prob_ge (B₀ := 8) crs stmt P rfl
     (by have := spec.modulus_gt_4096; omega)
     (by
       rw [div_pow, mul_pow, Real.sq_sqrt (by norm_num)]
@@ -1639,16 +1547,18 @@ private example :
       have hs := finalMaskedBindExtract_sound crs stmt P hm
       cases res <;> exact hs⟩⟩
 
--- General `finalMaskedBindExtract_prob_ge` witness (`γ = 4, δ = 1/2, tA = 4, tB = 3, k = 0`) on
--- the same compressing `1 × 2` matrix `A = [1, 1]` (`n = 2 > 1 = κ`): proves a strictly positive
--- lower bound `1 / 8 < lhsGen ≤ extSuccProb (finalMaskedBindExtract crs stmt P)`.
+-- General `finalMaskedBindExtract_prob_ge` witness (`γ = 5/2, δ = 71/100, tA = 33/10, tB = 11/10,
+-- k = 0`) on the same compressing `1 × 2` matrix `A = [1, 1]` (`n = 2 > 1 = κ`), reusing
+-- `rhoHS_5_2_le`: proves a strictly positive lower bound
+-- `1 / 8 < lhsGen ≤ extSuccProb (finalMaskedBindExtract crs stmt P)`.
 private example :
     let crs := finalCompressingCRS
     let stmt := finalCompressingStmt
     let P := finalMaskedProver crs stmt finalCompressingWit
     let lhsGen := P.acceptProb ((finalMaskedProto crs).verify stmt) -
       (2 : ℝ) / Fintype.card LabChallenge -
-      max ((1 : ℝ) / (2 : ℝ) ^ 512) (rhoHS 4 (1 / 2 : ℝ) 4 3 ^ 512)
+      max ((1 : ℝ) / (2 : ℝ) ^ 512)
+        (rhoHS (5 / 2 : ℝ) (71 / 100 : ℝ) (33 / 10 : ℝ) (11 / 10 : ℝ) ^ 512)
     (1 / 8 : ℝ) < lhsGen ∧
     lhsGen ≤ extSuccProb (finalMaskedBindExtract crs stmt P) := by
   intro crs stmt P lhsGen
@@ -1658,21 +1568,24 @@ private example :
     exact_mod_cast lt_trans (by norm_num : 16 < 2 ^ 135) challengeC193114_card.2
   have hke : (2 : ℝ) / Fintype.card LabChallenge < 1 / 8 :=
     (div_lt_div_iff₀ (by linarith) (by norm_num : (0 : ℝ) < 8)).mpr (by linarith)
-  have hgen := finalMaskedBindExtract_prob_ge (k := 0) (B₀ := 32) (γ := 4) (δ := 1 / 2)
-    (tA := 4) (tB := 3) crs stmt P (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by decide) (by rw [lab62SplittingSpec_modulus]; decide)
+  have hgen := finalMaskedBindExtract_prob_ge (k := 0) (B₀ := 52) (γ := 5 / 2) (δ := 71 / 100)
+    (tA := 33 / 10) (tB := 11 / 10) crs stmt P (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by rw [lab62SplittingSpec_modulus]; decide)
     (by
       rw [div_pow, mul_pow, Real.sq_sqrt (by norm_num)]
       norm_num [finalCompressingParams])
     (by
       rw [div_pow, mul_pow, Real.sq_sqrt (by norm_num)]
       norm_num [finalCompressingParams])
-  have hrho : rhoHS 4 (1 / 2 : ℝ) 4 3 ^ 512 < 1 / 8 :=
-    (pow_le_pow_left₀ (le_trans (by positivity) (le_max_left _ _)) rhoHS_4_half_le 512).trans_lt
-      ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 14 ≤ 512)).trans_lt
+  have hrho : rhoHS (5 / 2 : ℝ) (71 / 100 : ℝ) (33 / 10 : ℝ) (11 / 10 : ℝ) ^ 512 < 1 / 8 :=
+    (pow_le_pow_left₀ (le_trans (by positivity) (le_max_left _ _)) rhoHS_5_2_le 512).trans_lt
+      ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 9 ≤ 512)).trans_lt
         (by norm_num))
-  have hmax : max ((1 : ℝ) / (2 : ℝ) ^ 512) (rhoHS 4 (1 / 2 : ℝ) 4 3 ^ 512) < 1 / 8 :=
-    max_lt (one_div_two_pow_lt_eighth (by omega)) hrho
+  have hmax : max ((1 : ℝ) / (2 : ℝ) ^ 512)
+      (rhoHS (5 / 2 : ℝ) (71 / 100 : ℝ) (33 / 10 : ℝ) (11 / 10 : ℝ) ^ 512) < 1 / 8 :=
+    max_lt (one_div_lt_one_div_of_lt (by norm_num)
+      ((by norm_num : (8 : ℝ) < (2 : ℝ) ^ 4).trans_le
+        (pow_le_pow_right₀ (by norm_num) (by omega : 4 ≤ 512)))) hrho
   dsimp only [finalCompressingParams] at hgen
   rw [show (∑ j ∈ Finset.range (0 + 1), (Nat.choose 512 j : ℝ)) / (2 : ℝ) ^ 512 =
     1 / (2 : ℝ) ^ 512 by norm_num] at hgen
@@ -1687,7 +1600,6 @@ private example :
     let crs := finalCompressingCRS
     ∃ u, IsEll2MSISSolution spec fin.msisBound crs.matA u := by
   intro spec fin crs
-  have : Fact (1 < spec.modulus) := ⟨by have := spec.modulus_gt_4096; omega⟩
   let v : Fin 2 × Fin 64 → ℤ := fun p => if p = (0, 0) then 1 else if p = (1, 0) then -1 else 0
   have hv0 : liftIntVec spec v 0 = 1 := by
     ext k
@@ -1884,7 +1796,6 @@ private example :
     (∀ tr : TranscriptTree (FinalMaskedResp 1 1) (finalMaskedRounds spec 1 1 fin) [1, 3],
       finalTreeJLSeed tr = Ω₁ → finalMaskedExtract fin tr ≠ .inr brk) := by
   intro spec fin crs sOps tBogus tHon sInt Ω₀ Ω₁ brk
-  have : Fact (1 < spec.modulus) := ⟨by have := spec.modulus_gt_4096; omega⟩
   have htNe : tBogus ≠ tHon := fun he => by
     have hmul := congrArg (fun v => (v 0).coeffs 0) (sOps 0).denom_smul_toVec
     have h0 := congrFun he 0
@@ -1907,22 +1818,20 @@ private example :
     fun tr htr hext => hΩNe ((finalMaskedExtract_jlFail_eq hext).2.1.trans htr)⟩
 
 -- Constructive collision witness over `lab62SplittingSpec`: two disagreeing relaxed openings of
--- `t = 0` under `A = 0` make `collideFinalOpenings` output `some u` with `IsEll2MSISSolution`.
+-- `t = 0` under `A = 0` make `collideRelaxedOpenings` output `some u` with `IsEll2MSISSolution`.
 private example :
     let fin := finalWitnessParams
     let op₀ : RelaxedOpening lab62SplittingSpec 1 :=
       { halfUnitOpening with num := 0 }
     let op₁ : RelaxedOpening lab62SplittingSpec 1 := halfUnitOpening
-    ∃ u, collideFinalOpenings (r := 1) (fun _ => op₀) (fun _ => op₁) = some u ∧
+    ∃ u, collideRelaxedOpenings (r := 1) (fun _ => op₀) (fun _ => op₁) = some u ∧
       IsEll2MSISSolution lab62SplittingSpec fin.msisBound
         (0 : Matrix (Fin 1) (Fin 1) lab62SplittingSpec.Ring) u := by
   intro fin op₀ op₁
-  have : Fact (1 < lab62SplittingSpec.modulus) :=
-    ⟨by have := lab62SplittingSpec.modulus_gt_4096; omega⟩
-  have hcol : (collideFinalOpenings (r := 1) (fun _ => op₀) (fun _ => op₁)).isSome = true := by
+  have hcol : (collideRelaxedOpenings (r := 1) (fun _ => op₀) (fun _ => op₁)).isSome = true := by
     rw [Option.isSome_iff_ne_none]
     intro hnone
-    have heq := congrFun (collideFinalOpenings_eq_none hnone) 0
+    have heq := congrFun (collideRelaxedOpenings_eq_none hnone) 0
     have hnum : liftIntVec lab62SplittingSpec op₁.num = liftIntVec lab62SplittingSpec op₀.num := by
       rw [← op₁.denom_smul_toVec, ← op₀.denom_smul_toVec, heq]
     have hc0 := congrArg (fun v => (v 0).coeffs 0) hnum
@@ -1951,7 +1860,8 @@ private example :
       rw [h1]
       exact one_le_pow₀ (by exact_mod_cast hpos),
       by simp only [Matrix.zero_mulVec, smul_zero]⟩
-  exact ⟨u, hu, collideFinalOpenings_sound (fin := fin) ⟨0⟩ (t := fun _ => 0)
-    (fun _ => hv₀) (fun _ => hv₁) hu⟩
+  exact ⟨u, hu,
+    (collideRelaxedOpenings_sound (t := fun _ => 0) (fun _ => hv₀) (fun _ => hv₁) hu).mono
+      (by dsimp only [FinalMaskedParams.msisBound]; omega)⟩
 
 end Cslib.Crypto.Protocols.Labrador
