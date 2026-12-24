@@ -27,7 +27,7 @@ Its controller uses the local forwarder with every imported channel tagged on th
 
 * `exists_dummyCertificate` gives a strict-QPT certificate with zero encoded state length.
 * `dummyAdversary_replyBounded` bounds supported dummy replies by a polynomial in the
-  encoded parameter (including `p.replyBound`) via uniform reply normalization.
+  encoded parameter (including `PPTParam.replyBound`) via uniform reply normalization.
 * `Profile.eligible_all_dummy` admits the dummy under `Profile.all`, so an emulation
   hypothesis can be applied to it. Only the routed network needs polynomial-time
   normalization of requests and replies and polynomial-time unary loan counts.

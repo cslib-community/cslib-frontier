@@ -34,7 +34,8 @@ The tester can also send requests directly to that setup.
   corruption sets.
 * `LiveQPT.testerLayer_replyBounded` transports a runtime-support reply bound on the outer
   protocol through wrapping, static corruption routing, and setup pass-through, bounding
-  forwarded child-network and setup replies by normalization after truncation to `p.replyBound`.
+  forwarded child-network and setup replies by normalization after truncation to
+  `PPTParam.replyBound`.
 -/
 
 public noncomputable section

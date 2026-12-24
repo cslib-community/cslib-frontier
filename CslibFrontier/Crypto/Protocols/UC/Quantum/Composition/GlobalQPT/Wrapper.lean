@@ -35,7 +35,8 @@ already in place.
 ## Main results
 
 * `LiveQPT.wrap_replyBounded` preserves a polynomial bound on supported exported replies,
-  bounding forwarded child-network replies by normalization after truncation to `p.replyBound`.
+  bounding forwarded child-network replies by normalization after truncation to
+  `PPTParam.replyBound`.
 -/
 
 public noncomputable section
