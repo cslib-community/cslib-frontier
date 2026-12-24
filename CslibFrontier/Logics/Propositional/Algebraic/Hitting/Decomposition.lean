@@ -483,8 +483,10 @@ private theorem IsDecomp.assemble {ν : AddGroupSeminorm R} {S : Finset V} {k : 
           ν (extO k o A c') ≤ l1 ν P := by
         intro o A hA
         rcases extO_apply_cases k o A c' with h0 | ⟨c'', h0⟩
-        · rw [h0, map_zero]; exact hB
-        · rw [h0]; exact hA c''
+        · rw [h0, map_zero]
+          exact hB
+        · rw [h0]
+          exact hA c''
       have hone : extO k o₁ (Q₁ l) c' = 0 ∨ extO k o₂ (Q₂ l) c' = 0 := by
         by_contra hcon
         rw [not_or] at hcon
@@ -524,12 +526,15 @@ private theorem exists_isDecomp (ν : AddGroupSeminorm R) :
       exact ⟨fun _ => 0, isDecomp_zero ν S, fun k _ c hc => absurd rfl hc⟩
     have hd1 : 1 ≤ d := by
       by_contra hlt
-      exact hP0 (eq_zero_of_card_zero hv fun c hc => by have := hd c hc; omega)
+      exact hP0 (eq_zero_of_card_zero hv fun c hc => by
+        have := hd c hc
+        omega)
     have hSne : S.Nonempty := Finset.card_pos.1 (by omega)
     by_cases hcase : ∃ k ∈ S, ∃ b : Bool, sparsity (part P k (some b)) ≤
         sparsity (part P k (some !b)) ∧ sparsity (part P k (some b)) < sparsity (part P k none)
     · obtain ⟨k, hk, b, hb₁, hb₂⟩ := hcase
-      have hSk : (S.erase k).card = n := by rw [Finset.card_erase_of_mem hk, hS]; rfl
+      have hSk : (S.erase k).card = n := by
+        rw [Finset.card_erase_of_mem hk, hS, Nat.add_sub_cancel]
       have hR₁v := vanishes_part_add hv k b
       have hR₂v := vanishes_part_sub hv k b !b
       have hR₁s : Supp (S.erase k) (part P k none + part P k (some b)) :=
@@ -546,8 +551,10 @@ private theorem exists_isDecomp (ν : AddGroupSeminorm R) :
           Cube.card c ≤ d - 1 := by
         intro c hc
         rcases ne_or_ne_of_sub_ne_zero hc with h | h
-        · have := card_part_some_le hd h; omega
-        · have := card_part_some_le hd h; omega
+        · have := card_part_some_le hd h
+          omega
+        · have := card_part_some_le hd h
+          omega
       obtain ⟨Q₁, hQ₁, hdeg₁⟩ := ih (S.erase k) hSk _ d hR₁s hR₁v hdR₁
       obtain ⟨Q₂, hQ₂, hdeg₂⟩ := ih (S.erase k) hSk _ (d - 1) hR₂s hR₂v hdR₂
       have hsum3 : sparsity (part P k (some b)) + sparsity (part P k none) +
@@ -595,7 +602,8 @@ private theorem exists_isDecomp (ν : AddGroupSeminorm R) :
         · have := hcase' k hk true h
           exact ⟨this.trans h, this⟩
       obtain ⟨k, hk⟩ := hSne
-      have hSk : (S.erase k).card = n := by rw [Finset.card_erase_of_mem hk, hS]; rfl
+      have hSk : (S.erase k).card = n := by
+        rw [Finset.card_erase_of_mem hk, hS, Nat.add_sub_cancel]
       have hR₁v : Vanishes (part P k (some false) + part P k none) := by
         rw [add_comm]
         exact vanishes_part_add hv k false
