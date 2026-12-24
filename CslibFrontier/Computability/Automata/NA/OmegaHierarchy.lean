@@ -38,7 +38,7 @@ Boolean nonemptiness decision [Buchi1962, Thomas1990]:
    `coBuchi_strict_separation` shows `{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}` is
    accepted by a 2-state `DA.Buchi`, yet by no finite-state `NA.CoBuchi`, dual to the classical
    deterministic Büchi example excluding the eventually-`b` language from all ω-limits
-   ([Thomas1990], Example 4.2, p. 148; formalized as `IsRegular.not_da_buchi`). From the Lean
+   ([Thomas1990], Example 4.2, p. 148), which motivates `IsRegular.not_da_buchi`. From the Lean
    results (`coBuchi_strict_separation`, `NA.CoBuchi.toBuchi_language_eq`, and
    `DA.Buchi.toNABuchi_language_eq`), `NA.CoBuchi ⊊ NA.Buchi`, while finite-state `NA.CoBuchi`
    and `DA.Buchi` are incomparable and correspond under pointwise language complementation
