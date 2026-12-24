@@ -19,8 +19,10 @@ global registers to the first state at which a stop test holds, acts there, and 
 back to the state it started from. It keeps nothing of the states in its local registers: before
 each step it pushes the index of the state (`Turing.CounterProgram.WithCalls.Tour.idx`) onto a
 stack held in one global register, and the way back takes the predecessor with the popped index,
-which is the state before the step when the tour is sound. So the visit restores every global
-register that the action leaves alone, even where the forward step forgets information.
+which is the state before the step when the tour is sound. So the visit restores what the
+global registers represent (`R` of `Turing.CounterProgram.WithCalls.Tour.VisitHyp`): the state
+and the stack it started from, with the abstract data that the action leaves, even where the
+forward step forgets information. Registers that `R` does not describe may change.
 
 The stack is a number in base `b`: a visit pushes the digit `0` as its marker and the index plus
 one at each step, and pops back to its marker, so visits that run inside the steps of a visit
@@ -118,8 +120,10 @@ returns `bit θ z`. All within the budget `n`.
 The visit makes only these calls: it never steps out of an accepted state, so the legal states
 need only be closed under the steps from rejected ones, and there the predecessor with the index
 must undo the step. So they may be a region of the tour that ends at the stop states: what lies
-past a stop, where the budget `n` may not suffice, need not be legal, and the edge procedure need
-not fit the budget at a stop state. -/
+past a stop, where the budget `n` may not suffice, need not be legal. At an accepted state only
+the outgoing calls of `E`, the step and the index, are exempt; the call of `E` for the
+predecessor along the incoming edge is still required there (`pre` with `y` accepted), since the
+way back pops the digit of that edge and steps back from it. -/
 structure VisitHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (t : Tour σ κ)
     (L : σ × κ → Prop) (R : ℕ → Θ → List ℕ → σ × κ → Prop) (E St A vis b V n m a₁ a₂ : ℕ)
     (stop : σ × κ → Bool) (act : Θ → σ × κ → Θ) (bit : Θ → σ × κ → ℕ) : Prop where
