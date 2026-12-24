@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentPre
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepTriple
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # The edge procedure of the descent tour
@@ -83,10 +84,17 @@ variable {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {Lb : σ → Pro
     16 * (2 * D.sPre z.2 + 1) + 1 + preNeed nRow z.2 i ≤ nS)
   (hu : ∀ {g x x'}, Rb' g x → Rb' g x' → x = x')
   (hbs : P.body a.step = stepBody a.toDescentIdx B) (hbp : P.body a.pre = preBody a B D.ports)
-  (hsp : a.step ≠ a.pre)
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp
-  hsp in
+include hbs hbp in
+/-- The step and predecessor procedures have different numbers, since their bodies differ: at a
+start the step procedure runs `startStep` and the predecessor procedure `noStep`. -/
+private theorem step_ne_pre : a.step ≠ a.pre := by
+  intro h
+  rw [h] at hbs
+  have := hbs.symm.trans hbp
+  simp [stepBody, preBody, startStep, noStep] at this
+
+include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hW hn hnP hu hbs hbp in
 /-- **The step and predecessor procedures meet the hypotheses of the edge procedure** for the
 specification `PositionDescent.descSpec` within the budget `nS`. -/
 theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → ℕ} :
@@ -109,7 +117,7 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     refine (pre_triple hv hrow hpr hB hnth hdrop hcons hunpair hRbw hfit hR hz hi (hW hz)
       (hnP hz hi)).conseq (fun _ h => h) fun y hy z' hR' => ?_
     obtain rfl := EdgeR.unique hu (pk_injective hB) hR hR'
-    simp only [Ne.symm hsp, ↓reduceIte, List.getD_cons_zero]
+    simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero]
     simpa [PrePost] using hy
   step_post {g g' v} h z hR := by
     have := h z hR
@@ -117,26 +125,38 @@ theorem descent_stepHyp {start : ℕ → Node} {sink : Node} {port' : Node → �
     exact this
   pre_post {g g' i v} h z hR := by
     have := h z hR
-    simp only [Ne.symm hsp, ↓reduceIte, List.getD_cons_zero, PrePost] at this
+    simp only [Ne.symm (step_ne_pre hbs hbp), ↓reduceIte, List.getD_cons_zero, PrePost] at this
     simpa using this
 
-include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs hbp
-  hsp in
+include hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit hfitb hW hn hnP hu hbs hbp in
 /-- **The edge procedure of the descent tour** meets `Turing.CounterProgram.WithCalls.Tour.EdgeHyp`
 within the budget of the step and predecessor procedures plus its two arguments, for a radix `B`
-above the ports of the legal states. -/
+above the ports of the legal states. Then `K ≤ B`, since the starts below `K` are legal, so the
+arguments of the edge procedure fit the widths of the step procedure. -/
 theorem descent_edgeHyp {K h E : ℕ}
     (hT : (D.tour root).Hyp (D.Legal root Lb) Lb .start (.done []) port K 5 h)
     (hport : ∀ {z}, D.Legal root Lb z → port z.2 < B)
     (hb : P.body E = edgeBody a.toEdgeIdx B (.mul (.const (2 * B * B)) (.reg 1))
-      (D.pk root B (.done [])))
-    (hWe : ∀ {z}, D.Legal root Lb z → width [B + K + 8, B + K + 8, D.pk root B z.2] ≤ W) :
+      (D.pk root B (.done []))) :
     EdgeHyp (edgeSpec (D.tour root) (D.Legal root Lb) Lb (EdgeR Rb' a.node (D.pk root B))
       (EdgeRb Rb' a.node) .start (.done []) port K (width [B + K + 8, B + K + 8] + 1 + nS))
       P w W G (D.tour root) (D.Legal root Lb) Lb (EdgeR Rb' a.node (D.pk root B))
-      (EdgeRb Rb' a.node) .start (.done []) port K E (width [B + K + 8, B + K + 8] + 1 + nS) :=
-  edgeHyp hT (descent_stepHyp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit
-      hW hn hnP hu hbs hbp hsp) (by omega) hport
+      (EdgeRb Rb' a.node) .start (.done []) port K E (width [B + K + 8, B + K + 8] + 1 + nS) := by
+  have hWe : ∀ {z}, D.Legal root Lb z → width [B + K + 8, B + K + 8, D.pk root B z.2] ≤ W := by
+    intro z hz
+    have hKB : K ≤ B := Nat.le_of_not_lt fun hBK =>
+      (hport (z := (z.1, .start B)) (hT.start_legal (hT.base hz) hBK)).false
+    have hlB : Nat.size (B + K + 8) ≤ Nat.size B + 2 :=
+      Nat.size_le.mpr (by have := Nat.lt_size_self B; rw [pow_add]; omega)
+    have h1 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (Nat.lt_size_self (B + K + 8))
+    have h2 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow
+      (Nat.lt_size_self (D.pk root B z.2))
+    have h3 := hW hz
+    simp only [width_cons, width_nil]
+    simp only [szPre] at h3
+    omega
+  exact edgeHyp hT (descent_stepHyp hv hrow hpr hB hnth hdrop hcons hpair hunpair hRbw hfit
+      hW hn hnP hu hbs hbp) (by omega) hport
     (fun i _ => by simp [pk_start]; ring) rfl hRbw hfit hfitb
     (fun hR hR' => congrArg Prod.snd
       (EdgeR.unique (pk := D.pk root B) hu (pk_injective hB) hR hR')) hWe hb
