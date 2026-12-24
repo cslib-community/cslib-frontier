@@ -133,11 +133,10 @@ theorem InitialMemory.mem_eq_getElem {w : ℕ} {input : List (ℕ ⊕ K)} {mem :
 memory. -/
 theorem InitialMemory.getD {w : ℕ} (input : List (ℕ ⊕ K)) {default : ℕ ⊕ K}
     (hdefault : admissible w default = true) :
-    InitialMemory w input (fun i => input.getD i default) := by
-  refine ⟨fun i hi => ?_, fun _ hi => ?_⟩
-  · simp only [zero_add, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  · simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none]
-      using hdefault
+    InitialMemory w input (fun i => input.getD i default) :=
+  ⟨outputsSlice_getD input default, fun _ hi => by
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none]
+      using hdefault⟩
 
 /-- Zero-padded initial memory (`State.initList (.inl 0) input`) is an admissible initial memory at
 every width. -/
