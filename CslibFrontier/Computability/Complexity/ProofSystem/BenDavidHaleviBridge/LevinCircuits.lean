@@ -73,6 +73,15 @@ theorem levinSatCheck_zero_zero : levinSatCheck (0, 0) = false := by
     cnfDecoder.decode_enc []
   simp [levinSatCheck, hdec, SAT.verifier, CNF.eval]
 
+/-- At `p = (0, Ladner.index (encProd encCNF encBits ([[]], [])))`, `levinSatCheck p = true`
+(the unsatisfiable CNF `[[]]` fails `SAT.verifier`). -/
+theorem levinSatCheck_unsat_eq_true :
+    levinSatCheck (0, Ladner.index (encProd encCNF encBits ([[]], []))) = true := by
+  simp only [levinSatCheck, Ladner.word_index, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc]
+  have hver : SAT.verifier ([[]], []) = false := rfl
+  simp only [hver, Bool.not_false, Bool.true_or]
+
 private theorem isComputable_levinSatCheck :
     IsComputable levinSatCheck (encProd encNat encNat) encBool := by
   let encU := encProd encUnary encUnary
