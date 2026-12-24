@@ -21,7 +21,9 @@ clause to its set of satisfying assignments yields a semantic refutation
 
 Over `n` shared variables, the set of satisfying assignments of a clause has communication
 complexity, and monotone communication complexity, at most `⌈log₂ n⌉ + 2`
-(`Cslib.Logic.PL.Clause.monotoneCommComplexity_setOf_eval_le`). This is the estimate in the first
+(`Cslib.Logic.PL.Clause.monotoneCommComplexity_setOf_eval_le`), under Lean's `Nat.clog 2 0 = 0`
+convention (giving bound `2` at `n = 0`) and `Option X` task-3 outputs (`none` allowed when the
+task-3 promise fails). This is the estimate in the first
 proof of Krajíček's interpolation theorem for resolution [Krajíček, Theorem 6.1][Krajicek1997]:
 with it, his interpolation theorem for semantic derivations
 (`Cslib.Logic.PL.IsSemanticRefutation.exists_circuit_of_commComplexity_le`) turns a refutation with
@@ -112,58 +114,12 @@ private theorem ecomplexity_decides_le_two {α β : Type*} {M : α → β → Pr
     fun a _ b _ => ?_).trans (by simp)
   by_cases hP : P a <;> by_cases hQ : Q b <;> simp [Decides, h, hP, hQ]
 
-private theorem ecomplexity_task3_clause_le [Fintype X] (c : Clause (X ⊕ (Y ⊕ Z))) :
-    Protocol.ecomplexity (fun (a : (X → Bool) × (Y → Bool)) (b : (X → Bool) × (Z → Bool))
-      (o : Option X) =>
-        ¬ (MemLeft {σ | c.eval σ = true} a b ↔ MemRight {σ | c.eval σ = true} a b) →
-        ∃ i, o = some i ∧ a.1 i ≠ b.1 i) Set.univ Set.univ ≤
-      (Nat.clog 2 (Fintype.card X) + 2 : ℕ) := by
-  classical
-  let SX (w : X → Bool) : Prop := ∃ i, (Sum.inl i, w i) ∈ c
-  have hL (a : (X → Bool) × (Y → Bool)) (b : (X → Bool) × (Z → Bool)) :
-      MemLeft {σ | c.eval σ = true} a b ↔ SX a.1 ∨ (∃ j, (Sum.inr (Sum.inl j), a.2 j) ∈ c) ∨
-        (∃ k, (Sum.inr (Sum.inr k), b.2 k) ∈ c) :=
-    eval_sumElim_eq_true_iff _ _ _ _
-  have hR (a : (X → Bool) × (Y → Bool)) (b : (X → Bool) × (Z → Bool)) :
-      MemRight {σ | c.eval σ = true} a b ↔ SX b.1 ∨ (∃ j, (Sum.inr (Sum.inl j), a.2 j) ∈ c) ∨
-        (∃ k, (Sum.inr (Sum.inr k), b.2 k) ∈ c) :=
-    eval_sumElim_eq_true_iff _ _ _ _
-  by_cases hX : Nonempty X
-  · obtain ⟨pa, hpa, hrunA⟩ := Protocol.exists_run_eq_left (Y := (X → Bool) × (Z → Bool))
-      fun a : (X → Bool) × (Y → Bool) => Classical.epsilon fun i => (Sum.inl i, a.1 i) ∈ c
-    obtain ⟨pb, hpb, hrunB⟩ := Protocol.exists_run_eq_right (X := (X → Bool) × (Y → Bool))
-      fun b : (X → Bool) × (Z → Bool) => Classical.epsilon fun i => (Sum.inl i, b.1 i) ∈ c
-    refine (Protocol.ecomplexity_le_depth
-      (p := (Protocol.alice (fun a => decide (SX a.1)) pb pa).map some) ?_).trans
-      (Nat.cast_le.2 ?_)
-    · intro a _ b _ h
-      rw [hL, hR] at h
-      by_cases hu : SX a.1
-      · simp only [Protocol.run_map, Protocol.run_alice, hu, decide_true, Bool.cond_true, hrunA]
-        refine ⟨_, rfl, fun he => ?_⟩
-        have hi := Classical.epsilon_spec hu
-        rw [he] at hi
-        exact h (iff_of_true (Or.inl hu) (Or.inl ⟨_, hi⟩))
-      · simp only [Protocol.run_map, Protocol.run_alice, hu, decide_false, Bool.cond_false, hrunB]
-        have hv : SX b.1 := by_contra fun hv => h (by simp only [hu, hv])
-        refine ⟨_, rfl, fun he => ?_⟩
-        have hi := Classical.epsilon_spec hv
-        rw [← he] at hi
-        exact hu ⟨_, hi⟩
-    · rw [Protocol.depth_map, Protocol.depth_alice]
-      omega
-  · have : IsEmpty X := not_nonempty_iff.1 hX
-    refine (Protocol.ecomplexity_le_depth (p := .output (none : Option X)) ?_).trans
-      (Nat.cast_le.2 (by simp))
-    intro a _ b _ h
-    refine absurd ?_ h
-    rw [hL, hR]
-    simp [SX]
-
 /-- **The communication complexity of a clause** [Krajíček, proof of Theorem 6.1][Krajicek1997].
 Over `n` shared variables, the set of satisfying assignments of a clause has monotone
 communication complexity `MCC_U` at most `⌈log₂ n⌉ + 2`, and hence also communication complexity
-`CC` at most `⌈log₂ n⌉ + 2` (`SemanticDerivation.commComplexity_le_monotoneCommComplexity`). -/
+`CC` at most `⌈log₂ n⌉ + 2` (`SemanticDerivation.commComplexity_le_monotoneCommComplexity`),
+under Lean's `Nat.clog 2 0 = 0` convention (giving bound `2` at `n = 0`) and `Option X` task-3
+outputs (`none` allowed when the task-3 promise fails). -/
 theorem Clause.monotoneCommComplexity_setOf_eval_le [Fintype X]
     (c : Clause (X ⊕ (Y ⊕ Z))) :
     monotoneCommComplexity {σ | c.eval σ = true} ≤ (Nat.clog 2 (Fintype.card X) + 2 : ℕ) := by
@@ -177,23 +133,41 @@ theorem Clause.monotoneCommComplexity_setOf_eval_le [Fintype X]
   have hR (a : (X → Bool) × (Y → Bool)) (b : (X → Bool) × (Z → Bool)) :
       MemRight {σ | c.eval σ = true} a b ↔ SX b.1 ∨ SY a.2 ∨ SZ b.2 :=
     eval_sumElim_eq_true_iff _ _ _ _
-  have h2 : (2 : ℕ∞) ≤ (Nat.clog 2 (Fintype.card X) + 2 : ℕ) := by
-    exact_mod_cast Nat.le_add_left 2 _
-  refine max_le (max_le (max_le ?_ ?_) (ecomplexity_task3_clause_le c)) ?_
+  have h2 : (2 : ℕ∞) ≤ (Nat.clog 2 (Fintype.card X) + 2 : ℕ) := Nat.cast_le.2 (Nat.le_add_left 2 _)
+  have hlog : Nat.clog 2 (Fintype.card (Option X)) ≤ Nat.clog 2 (Fintype.card X) + 1 := by
+    rw [Fintype.card_option, Nat.clog_le_iff_le_pow one_lt_two, pow_succ]
+    have := Nat.le_pow_clog one_lt_two (Fintype.card X)
+    have := Nat.one_le_two_pow (n := Nat.clog 2 (Fintype.card X))
+    omega
+  refine max_le (max_le (max_le ?_ ?_) ?_) ?_
   · exact (ecomplexity_decides_le_two (fun a => SX a.1 ∨ SY a.2) (fun b => SZ b.2)
       fun a b => (hL a b).trans or_assoc.symm).trans h2
   · exact (ecomplexity_decides_le_two (fun a => SY a.2) (fun b => SX b.1 ∨ SZ b.2)
       fun a b => (hR a b).trans or_left_comm).trans h2
+  · -- Task 3: Alice says whether a shared literal is true under `u`; its owner names one.
+    obtain ⟨pa, hpa, hrunA⟩ := Protocol.exists_run_eq_left (Y := (X → Bool) × (Z → Bool))
+      fun a : (X → Bool) × (Y → Bool) => if h : SX a.1 then some h.choose else none
+    obtain ⟨pb, hpb, hrunB⟩ := Protocol.exists_run_eq_right (X := (X → Bool) × (Y → Bool))
+      fun b : (X → Bool) × (Z → Bool) => if h : SX b.1 then some h.choose else none
+    refine (Protocol.ecomplexity_le_depth
+      (p := .alice (fun a => decide (SX a.1)) pb pa) ?_).trans (Nat.cast_le.2 ?_)
+    · intro a _ b _ h
+      rw [hL, hR] at h
+      by_cases hu : SX a.1
+      · simp only [Protocol.run_alice, hu, decide_true, Bool.cond_true, hrunA, ↓reduceDIte]
+        exact ⟨hu.choose, rfl, fun he =>
+          h (iff_of_true (Or.inl hu) (Or.inl ⟨_, he ▸ hu.choose_spec⟩))⟩
+      · have hv : SX b.1 := by_contra fun hv => h (by simp only [hu, hv])
+        simp only [Protocol.run_alice, hu, decide_false, Bool.cond_false, hrunB, hv, ↓reduceDIte]
+        exact ⟨hv.choose, rfl, fun he => hu ⟨_, he.symm ▸ hv.choose_spec⟩⟩
+    · rw [Protocol.depth_alice]
+      omega
   · -- Task 4: Alice names a positive shared literal true under `u`, if there is one.
     obtain ⟨p, hp, hrun⟩ := Protocol.exists_run_eq_left (Y := (X → Bool) × (Z → Bool))
       fun a : (X → Bool) × (Y → Bool) =>
         if h : ∃ i, a.1 i = true ∧ (Sum.inl i, true) ∈ c then some h.choose else none
-    have hlog : Nat.clog 2 (Fintype.card (Option X)) ≤ Nat.clog 2 (Fintype.card X) + 2 := by
-      rw [Fintype.card_option, Nat.clog_le_iff_le_pow one_lt_two, pow_succ, pow_succ]
-      have := Nat.le_pow_clog one_lt_two (Fintype.card X)
-      have := Nat.one_le_two_pow (n := Nat.clog 2 (Fintype.card X))
-      omega
-    refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (Nat.cast_le.2 (hp.trans hlog))
+    refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans
+      (Nat.cast_le.2 (hp.trans (hlog.trans (Nat.le_succ _))))
     intro a _ b _ _ h₂
     rw [hrun]
     split_ifs with h
@@ -201,7 +175,6 @@ theorem Clause.monotoneCommComplexity_setOf_eval_le [Fintype X]
         Bool.eq_false_iff.2 fun hb => h₂ ((hR a b).2 (Or.inl ⟨h.choose, ?_⟩))⟩
       rw [hb]
       exact h.choose_spec.2
-    · refine ⟨_, ?_, eval_raise_eq_false h₂ fun i hi hc => h ⟨i, hi, hc⟩⟩
-      exact fun _ => Bool.left_le_or _ _
+    · exact ⟨_, fun _ => Bool.left_le_or _ _, eval_raise_eq_false h₂ fun i hi hc => h ⟨i, hi, hc⟩⟩
 
 end Cslib.Logic.PL

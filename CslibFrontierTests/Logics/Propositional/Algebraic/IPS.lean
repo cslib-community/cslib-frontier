@@ -327,16 +327,17 @@ private def satCNF1 : CNF (Fin 1) := [[(0, true)]]
 
 /-- Positive regression witness: full-support `fullUnsatCNF1 : CNF (Fin 1)` compiles an `EF`
 refutation in `Fin 1 ⊕ ℕ` whose `ext` line is consumed by `mp` into `IPS_LIN` over
-`boolAxioms (Fin 1)` (with no extension-atom leakage), handles `Empty` and `CNF ℕ`, and eliminates
-explicit `V ⊕ E` relabelings via `ips_refutableInLinearSize_of_ef_relabel`. -/
+`boolAxioms (Fin 1)` (with no extension-atom leakage), eliminates explicit `V ⊕ E` relabelings via
+`CNF.ef_refutableInSize_of_relabel_inl` and
+`IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup`, and handles `Empty` and `CNF ℕ` via
+`IPS.exists_isLinearRefutation_of_refutableInSize`. -/
 example :
     (∃ s, IPS.RefutableInLinearSize (fullUnsatCNF1.toBoolPolys ℤ ++ boolAxioms (Fin 1) ℤ) s) ∧
     (∃ s, IPS.RefutableInLinearSize
       (fullUnsatCNF1.toBoolPolys (ZMod 2) ++ boolAxioms (Fin 1) (ZMod 2)) s) ∧
     (∃ s, IPS.RefutableInLinearSize (emptyUnsatCNF.toBoolPolys ℤ ++ boolAxioms Empty ℤ) s) ∧
     (∃ s, IPS.RefutableInLinearSize
-      (natUnsatCNF.toBoolPolys ℤ ++ natUnsatCNF.vars.map boolAxiom) s) ∧
-    (∃ s, IPS.RefutableInLinearSize (fullUnsatCNF1.toBoolPolys ℤ ++ boolAxioms (Fin 1) ℤ) s) := by
+      (natUnsatCNF.toBoolPolys ℤ ++ natUnsatCNF.vars.map boolAxiom) s) := by
   obtain ⟨s, hs⟩ := ef_refutation_fullUnsat1_consumed_ext
   have hnd : ∀ c ∈ fullUnsatCNF1, c.Nodup := by
     intro c hc
@@ -376,11 +377,15 @@ example :
       List.mem_map_of_mem hbot, (Frege.proofSize_map_var _ L).trans_le hsz⟩
     rw [hmap]
     exact hL.mapAtoms (Sum.inl_injective.sumMap Function.injective_id)
-  exact ⟨⟨_, CNF.ips_refutableInLinearSize_of_ef_of_nodup hnd hs⟩,
+  exact ⟨⟨_, IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup hnd
+      (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
+      (fun u _ => List.mem_append_right _ (boolAxiom_mem_boolAxioms (R := ℤ) u))
+      (CNF.ef_refutableInSize_of_relabel_inl hRel)⟩,
     ⟨_, CNF.ips_refutableInLinearSize_of_ef hs⟩,
     ⟨_, CNF.ips_refutableInLinearSize_of_ef_of_nodup (by simp [emptyUnsatCNF]) hEmp⟩,
-    ⟨_, CNF.ips_refutableInLinearSize_of_ef_vars hNat⟩,
-    ⟨_, CNF.ips_refutableInLinearSize_of_ef_relabel_of_nodup hnd hRel⟩⟩
+    ⟨_, IPS.exists_isLinearRefutation_of_refutableInSize
+      (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
+      (fun u hu => List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩)) hNat⟩⟩
 
 /-- Negative regression witness: ambient `EF.IsProof` on `Fin 1` cannot fire `ext` on
 `fullUnsatCNF1`, and a satisfiable `Fin 1` CNF has no `EF` or `IPS_LIN` refutation. -/

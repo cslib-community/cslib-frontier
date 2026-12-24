@@ -201,27 +201,28 @@ theorem CNF.exists_sparse_cover (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
 /-- Boundary check: `CNF.exists_sparse_cover` applies non-vacuously at width `k = 0` (on an
 unsatisfiable empty-clause CNF, forcing every leaf in the cover to be unsatisfiable) and at
 width `k = 2` (on a nonempty satisfiable `2`-CNF, forcing the cover to contain a satisfying
-sparse leaf). -/
-example :
-    (∃ c : ℕ, ∃ Fs : List (CNF (Fin 1)), (Fs.length : ℝ) ≤ 2 ^ ((1 : ℝ) * 1) ∧
+sparse leaf whose solutions all satisfy `φ`). -/
+private example :
+    (∃ c : ℕ, ∃ Fs : List (CNF (Fin 1)), (Fs.length : ℝ) ≤ 2 ^ ((1 / 2 : ℝ) * 1) ∧
       ∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ 0) ∧ (∀ v, F.occurrences v ≤ c) ∧ ¬ F.Satisfiable) ∧
-    (∃ c : ℕ, ∃ Fs : List (CNF (Fin 2)), (Fs.length : ℝ) ≤ 2 ^ ((1 : ℝ) * 2) ∧
-      (∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ 2) ∧ (∀ v, F.occurrences v ≤ c)) ∧
+    (let φ : CNF (Fin 2) := [[(0, true), (1, false)], [(1, true)]]
+    ∃ c : ℕ, ∃ Fs : List (CNF (Fin 2)), (Fs.length : ℝ) ≤ 2 ^ ((1 / 2 : ℝ) * 2) ∧
+      (∀ F ∈ Fs, (∀ cl ∈ F, cl.length ≤ 2) ∧ (∀ v, F.occurrences v ≤ c) ∧
+        ∀ x, F.eval x = true → φ.eval x = true) ∧
       ∃ F ∈ Fs, F.eval (fun _ => true) = true) := by
   refine ⟨?_, ?_⟩
-  · obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 0 (show (0 : ℝ) < 1 by norm_num)
+  · obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 0 (show (0 : ℝ) < 1 / 2 by norm_num)
     obtain ⟨Fs, hlen, hleaves, -⟩ := hc (Fin 1) [[]] (by simp)
     refine ⟨c, Fs, by simpa using hlen, fun F hF => ?_⟩
     obtain ⟨hw, hocc, hsound⟩ := hleaves F hF
     exact ⟨hw, hocc, fun ⟨x, hx⟩ => by simpa using hsound x hx⟩
-  · obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 2 (show (0 : ℝ) < 1 by norm_num)
-    let φ : CNF (Fin 2) := [[(0, true), (1, false)], [(1, true)]]
+  · let φ : CNF (Fin 2) := [[(0, true), (1, false)], [(1, true)]]
+    obtain ⟨c, hc⟩ := CNF.exists_sparse_cover.{0} 2 (show (0 : ℝ) < 1 / 2 by norm_num)
     obtain ⟨Fs, hlen, hleaves, hcover⟩ := hc (Fin 2) φ (by
       intro cl hcl
       simp only [φ, List.mem_cons, List.not_mem_nil, or_false] at hcl
       rcases hcl with rfl | rfl <;> decide)
     obtain ⟨F, hF, hFeval⟩ := hcover (fun _ => true) (by decide)
-    exact ⟨c, Fs, by simpa using hlen, fun F' hF' => ⟨(hleaves F' hF').1, (hleaves F' hF').2.1⟩,
-      F, hF, hFeval⟩
+    exact ⟨c, Fs, by simpa using hlen, hleaves, F, hF, hFeval⟩
 
 end Cslib.Logic.PL

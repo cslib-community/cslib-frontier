@@ -35,7 +35,8 @@ of an equation over a finite `R` is small
   variables differ, and binary search (`Cslib.Communication.Protocol.exists_search_append`) finds
   `i` with `uᵢ ≠ vᵢ` in `⌈log₂ n⌉ (⌈log₂ |R|⌉ + 1)` bits.
 
-So for `t` at least `(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉`, a circuit with at most
+So for `t` at least `(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉` (which is `⌈log₂ |R|⌉ + 1` at `n = 0`
+under Lean's `Nat.clog 2 0 = 0` convention), a circuit with at most
 `(k · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates interpolates
 (`Cslib.Logic.PL.LinearEquationalCalculus.exists_circuit`). For fixed `R`, `2 ^ t` is polynomial
 in `n`, which gives the bound of Theorem 6.3.
@@ -160,7 +161,9 @@ private theorem exists_search_ne [Fintype X] [Fintype R] (a : X → R) :
 /-- **The communication complexity of a linear equation**
 [Krajíček, proof of Theorem 6.3][Krajicek1997]. Over a finite `R` and `n` shared variables, the
 set of 0/1 solutions of an equation has communication complexity at most
-`(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉`; the source states `O(log n)` for a fixed finite field. -/
+`(⌈log₂ |R|⌉ + 1) · max 1 ⌈log₂ n⌉` (under Lean's `Nat.clog 2 0 = 0` convention, giving bound
+`⌈log₂ |R|⌉ + 1` at `n = 0`, with `Option X` task-3 outputs where `none` is allowed when the
+task-3 promise fails); the source states `O(log n)` for a fixed finite field. -/
 theorem commComplexity_setOf_holds_le [Fintype X] [Fintype R]
     (E : LinearEquation R (X ⊕ (Y ⊕ Z))) :
     commComplexity {σ | E.Holds σ} ≤

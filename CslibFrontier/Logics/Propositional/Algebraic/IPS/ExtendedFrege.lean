@@ -71,13 +71,12 @@ degree while keeping circuit size linear, so `EF` targets unrestricted-degree
 * `Cslib.Logic.PL.IPS.exists_isLinearRefutation_of_ef`,
   `Cslib.Logic.PL.IPS.exists_isLinearRefutation_of_ef_of_nodup`: general `EF ≤ IPS_LIN` compiler
   over arbitrary `[DecidableEq V]` and `[CommRing R]`.
-* `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef_vars_of_nodup`,
-  `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef_vars`: `[Fintype V]`-free CNF `EF ≤ IPS_LIN`
-  simulation using `φ.vars.map boolAxiom` (applicable to `CNF ℕ`).
+* `Cslib.Logic.PL.IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup`,
+  `Cslib.Logic.PL.IPS.exists_isLinearRefutation_of_refutableInSize`: `[Fintype V]`-free
+  `EF.RefutableInSize ≤ IPS_LIN` simulations over any axiom list `F` containing `φ.toBoolPolys R`
+  and `boolAxiom u` for `u ∈ φ.vars`, eliminating all `EF` extension atoms.
 * `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef_of_nodup`,
-  `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef`,
-  `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef_relabel_of_nodup`,
-  `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef_relabel`: CNF `EF ≤ IPS_LIN` simulations over
+  `Cslib.Logic.PL.CNF.ips_refutableInLinearSize_of_ef`: CNF `EF ≤ IPS_LIN` simulations over
   `φ.toBoolPolys R ++ boolAxioms V R`, eliminating all `EF` extension atoms.
 * `Cslib.Logic.PL.CNF.ips_refutableInLinearSizeAndDegree_of_frege`,
   `Cslib.Logic.PL.CNF.ips_refutableInLinearSizeAndDegree_of_frege_of_nodup`: `Frege ≤ VP-IPS_LIN`.
@@ -245,17 +244,6 @@ private theorem map_relabel_toFormula_inl (φ : CNF V) :
   simp only [CNF.relabel, List.map_map]
   exact List.map_congr_left fun c _ => Clause.toFormula_relabel_of_injective Sum.inl_injective c
 
-omit [DecidableEq V] in
-private theorem relabel_mem_vars_inl {φ : CNF V} {u : V ⊕ ℕ}
-    (hu : u ∈ (φ.relabel (Sum.inl : V → V ⊕ ℕ)).vars) :
-    ∃ v ∈ φ.vars, u = Sum.inl v := by
-  rw [CNF.mem_vars] at hu
-  obtain ⟨c', hc', b, hmem⟩ := hu
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hc'
-  obtain ⟨⟨v, b'⟩, hl, hpair⟩ := List.mem_map.1 hmem
-  rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
-  exact ⟨v, CNF.mem_vars.2 ⟨c, hc, b', hl⟩, rfl⟩
-
 private theorem proofSize_pos_of_mem {α : Type*} {L : List (Frege.Formula α)}
     {ψ : Frege.Formula α} (hψ : ψ ∈ L) : 1 ≤ Frege.proofSize L := by
   induction L with
@@ -278,7 +266,8 @@ private theorem lift_cnf_axioms_inl {φ : CNF V} {F : List (MvPolynomial V R)}
   · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hc'
     rw [relabel_toBoolPoly]
     exact List.mem_map_of_mem (hφF c hc)
-  · obtain ⟨v, hv, rfl⟩ := relabel_mem_vars_inl hu
+  · rw [CNF.vars_relabel] at hu
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu
     have hba : (boolAxiom (Sum.inl v) : MvPolynomial (V ⊕ ℕ) R) =
         MvPolynomial.rename Sum.inl (boolAxiom v) := by simp [boolAxiom]
     rw [hba]
@@ -344,26 +333,6 @@ theorem IPS.exists_isLinearRefutation_of_refutableInSize {φ : CNF V}
     obtain ⟨C, hC, hCs⟩ := empty_var_refutation hφF (CNF.not_satisfiable_of_ef ⟨L, hL, hbot, hs⟩)
     exact ⟨C, hC, hCs.trans (by omega)⟩
 
-/-- **`[Fintype V]`-free tight `EF ≤ IPS_LIN` simulation for duplicate-free CNFs**
-[GrochowPitassi2018]: applies to infinite variable types such as `CNF ℕ`, using only the Boolean
-axioms for `φ.vars`. -/
-theorem CNF.ips_refutableInLinearSize_of_ef_vars_of_nodup {φ : CNF V} {s : ℕ}
-    (hnodup : ∀ c ∈ φ, c.Nodup) (h : EF.RefutableInSize (φ.map Clause.toFormula) s) :
-    IPS.RefutableInLinearSize (φ.toBoolPolys R ++ φ.vars.map boolAxiom) (23 * s) :=
-  IPS.exists_isLinearRefutation_of_refutableInSize_of_nodup hnodup
-    (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
-    (fun u hu => List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩)) h
-
-/-- **`[Fintype V]`-free `EF ≤ IPS_LIN` simulation for arbitrary CNFs** [GrochowPitassi2018]:
-applies to infinite variable types such as `CNF ℕ`, using only the Boolean axioms for `φ.vars`. -/
-theorem CNF.ips_refutableInLinearSize_of_ef_vars {φ : CNF V} {s : ℕ}
-    (h : EF.RefutableInSize (φ.map Clause.toFormula) s) :
-    IPS.RefutableInLinearSize (φ.toBoolPolys R ++ φ.vars.map boolAxiom)
-      (23 * s + 7 * (φ.map fun c => c.length ^ 2).sum + 2 * φ.length) :=
-  IPS.exists_isLinearRefutation_of_refutableInSize
-    (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
-    (fun u hu => List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩)) h
-
 variable [Fintype V]
 
 /-- **Tight linear-size `EF ≤ IPS_LIN` simulation for duplicate-free CNFs** [GrochowPitassi2018]:
@@ -385,25 +354,6 @@ theorem CNF.ips_refutableInLinearSize_of_ef {φ : CNF V} {s : ℕ}
   IPS.exists_isLinearRefutation_of_refutableInSize
     (fun c hc => List.mem_append_left _ (List.mem_map.2 ⟨c, hc, rfl⟩))
     (fun u _ => List.mem_append_right _ (boolAxiom_mem_boolAxioms (R := R) u)) h
-
-/-- **Tight linear-size `EF ≤ IPS_LIN` simulation from an explicitly extended `V ⊕ E` refutation**
-[GrochowPitassi2018] for duplicate-free CNFs: eliminates the extra extension-atom type `E` back to
-`φ.toBoolPolys R ++ boolAxioms V R`. -/
-theorem CNF.ips_refutableInLinearSize_of_ef_relabel_of_nodup {E : Type*} [DecidableEq E]
-    {φ : CNF V} {s : ℕ} (hnodup : ∀ c ∈ φ, c.Nodup)
-    (h : EF.RefutableInSize ((φ.relabel (Sum.inl : V → V ⊕ E)).map Clause.toFormula) s) :
-    IPS.RefutableInLinearSize (φ.toBoolPolys R ++ boolAxioms V R) (23 * s) :=
-  CNF.ips_refutableInLinearSize_of_ef_of_nodup hnodup (CNF.ef_refutableInSize_of_relabel_inl h)
-
-/-- **`EF ≤ IPS_LIN` simulation from an explicitly extended `V ⊕ E` refutation**
-[GrochowPitassi2018]: eliminates the extra extension-atom type `E` back to
-`φ.toBoolPolys R ++ boolAxioms V R` (e.g. composing with `EF.refutableInSize_pigeonhole_succ`). -/
-theorem CNF.ips_refutableInLinearSize_of_ef_relabel {E : Type*} [DecidableEq E]
-    {φ : CNF V} {s : ℕ}
-    (h : EF.RefutableInSize ((φ.relabel (Sum.inl : V → V ⊕ E)).map Clause.toFormula) s) :
-    IPS.RefutableInLinearSize (φ.toBoolPolys R ++ boolAxioms V R)
-      (23 * s + 7 * (φ.map fun c => c.length ^ 2).sum + 2 * φ.length) :=
-  CNF.ips_refutableInLinearSize_of_ef (CNF.ef_refutableInSize_of_relabel_inl h)
 
 /-- **`Frege ≤ VP-IPS_LIN` for duplicate-free CNFs** [GrochowPitassi2018]: simultaneous linear
 circuit size (`≤ 23 * Frege.proofSize L`) and linear formal certificate degree

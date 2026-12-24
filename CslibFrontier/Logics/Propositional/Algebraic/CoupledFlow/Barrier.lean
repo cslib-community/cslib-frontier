@@ -240,35 +240,15 @@ open scoped Classical in
 private theorem solves_entry_le_diag {F : Set (Pattern I d)} {a : Pattern I d} {n : ℕ}
     {m : Pair I d → ℤ} (hm : Solves H F a n m) (hnn : ∀ u, 0 ≤ m u) (j k : Pattern I d) :
     m (j, k) ≤ m (j, j) := by
-  let p (b : k.vars → Bool) : Pattern I d :=
-    ⟨k.vars, k.small, fun u => if h : u ∈ k.vars then b ⟨u, h⟩ else false⟩
-  let A : (Pair I d → ℤ) →+ ℤ :=
-    { toFun z := z (j, j) - ∑ b : k.vars → Bool, z (p b, j)
-      map_zero' := by simp
-      map_add' _ _ := by simp [sum_add_distrib, add_sub_add_comm] }
-  have hsum : m (j, j) = ∑ b : k.vars → Bool, m (p b, j) := by
-    refine sub_eq_zero.mp ((hm ⟨A, 0, k.vars ∪ j.vars, scope_le (k, j), fun m₁ m₂ eq => by
-      change m₁ (j, j) - ∑ b : k.vars → Bool, m₁ (p b, j) =
-        m₂ (j, j) - ∑ b : k.vars → Bool, m₂ (p b, j)
-      rw [eq (j, j) (by simp [scope])]
-      exact congrArg _ (sum_congr rfl fun b _ => eq (p b, j) Subset.rfl), fun x _ => by
-      change table x (j, j) - ∑ b : k.vars → Bool, table x (p b, j) = 0
-      rw [sub_eq_zero, sum_eq_single (fun u : k.vars => x u)]
-      · have hp : matchesOn (p fun u : k.vars => x u) x := fun u hu => by simp [p, hu]
-        by_cases hj : matchesOn j x <;> simp [table, both, hp, hj]
-      · intro b _ hne
-        have hnot : ¬ matchesOn (p b) x := fun hb => hne (funext fun u => by
-          simpa [p, u.property] using (hb u.val u.property).symm)
-        simp [table, both, hnot]
-      · simp⟩).trans (smul_zero _))
-  let bk : k.vars → Bool := fun u => k.bits u.val
-  have heq : m (j, k) = m (p bk, j) := hm.equal (j, k) (p bk, j)
-    (by simpa [scope, p, union_comm] using scope_le (k, j)) fun x _ => by
-      have hp : matchesOn (p bk) x ↔ matchesOn k x :=
-        forall₂_congr fun u hu => by simp [p, bk, hu]
-      simp only [both, hp, and_comm]
-  rw [heq, hsum]
-  exact single_le_sum (f := fun b => m (p b, j)) (fun b _ => hnn (p b, j)) (mem_univ bk)
+  have hk := hm.marginals j k k.vars k.small Subset.rfl
+  have he := hm.marginals j (empty I d) k.vars k.small (empty_subset _)
+  dsimp only at hk he
+  rw [hm.symm j k, (hm.forget Set.Subset.rfl).anchor j, hk, he]
+  refine sum_le_sum fun b _ => ?_
+  have h0 : matchesOn (empty I d) (onScope k.vars k.small b).bits := by simp [matchesOn, empty]
+  by_cases h : matchesOn k (onScope k.vars k.small b).bits
+  · simp [h, h0]
+  · simp [h, h0, hnn]
 
 open scoped Classical in
 private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d))
