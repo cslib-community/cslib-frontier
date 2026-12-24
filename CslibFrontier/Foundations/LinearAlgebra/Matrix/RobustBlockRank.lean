@@ -194,7 +194,8 @@ private theorem logb_one_add_sqrt_le {F ε r s : ℝ} (hε0 : 0 ≤ ε) (hε2 : 
   exact Real.logb_le_logb_of_le one_lt_two (by positivity) (by linarith)
 
 /-- The identity-block case of **rank under a norm error and a divisible error**
-[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1], with the conclusion multiplied by `q + b`. If `Z` and `G` are integer matrices and the
+[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1], with the conclusion multiplied by `q + b`.
+If `Z` and `G` are integer matrices and the
 identity matrix with `r` rows equals `2 ^ (-b) • Z + 2 ^ q • G + E` with `‖E‖_F ^ 2 ≤ ε ^ 2 r` for
 some `0 ≤ ε < 1`, then every `R ≥ rank Z` satisfies
 `(1 - ε ^ 2) r (q - log₂ (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) R`. -/
