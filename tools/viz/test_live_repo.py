@@ -39,12 +39,17 @@ class LiveRepositoryTests(unittest.TestCase):
         repo = Path(__file__).resolve().parents[2]
         raw_payload = standards.build_payload(repo)
         c = raw_payload["counts"]
-        self.assertTrue(c["formalized"] >= 28 and c["foundations_only"] >= 0)
+        self.assertGreaterEqual(c["formalized"], 28)
+        self.assertGreaterEqual(c["foundations_only"], 0)
+        self.assertGreaterEqual(c["total"], 32)
         self.assertEqual(c["formalized"] + c["foundations_only"], c["total"])
+        self.assertEqual(set(c["by_body"]), {"ietf-cfrg", "nist", "c2sp"})
         self.assertEqual(
             {b["key"] for b in raw_payload["bodies"]},
             {"ietf-cfrg", "nist", "c2sp"},
         )
+        for b in raw_payload["bodies"]:
+            self.assertGreater(b["count"], 0, f"empty standards catalog for {b['key']}")
         # All three per-body Spec-Author Review Guides are preserved and non-empty.
         self.assertEqual(set(raw_payload["review_guides"]), {"ietf-cfrg", "nist", "c2sp"})
         for bkey, steps in raw_payload["review_guides"].items():
@@ -52,11 +57,13 @@ class LiveRepositoryTests(unittest.TestCase):
         c2sp_body = next(b for b in raw_payload["bodies"] if b["key"] == "c2sp")
         self.assertTrue(c2sp_body["note"].strip())
 
+        known_badges = {label for _, label, _, _, _ in standards.BADGES}
         referenced_paths: set[str] = set()
         for s in raw_payload["standards"]:
             self.assertTrue(s["spec_id"], s)
             self.assertTrue(s["title"], s)
             self.assertTrue(s["badges"], s)
+            self.assertLessEqual(set(s["badges"]), known_badges, s["id"])
             self.assertFalse(
                 s["id"].startswith(f"{s['body']}-{s['body']}-"),
                 f"double-prefixed slug: {s['id']}",
