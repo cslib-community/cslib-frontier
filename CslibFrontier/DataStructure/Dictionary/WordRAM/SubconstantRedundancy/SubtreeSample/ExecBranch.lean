@@ -48,13 +48,15 @@ shared `12 + wBuf + nSub` scratch-register bank, targeting the invariants of
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.SubtreeSampleInput`,
   `encSubtreeSampleInput`: `24`-word top-level subtree-sampling input record and `WordEncoding`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopRegLayout`:
-  injectivity and pairwise disjointness of `frontier`, `src`, and `tmp`.
+  injectivity of `tmp` and pairwise disjointness among `frontier`, `src`, and `tmp` (`src`
+  registers may alias each other, matching `Realizes.Spec`).
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.SubtreeBranchPre`:
   shared regime-width, frontier, and encoded-input premises for the four compiled step blocks.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ScanRegsInv`:
   post-scan register invariant extending `InnerLoopRegs` with slots `7..10`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.subtreeNodeCost`:
-  per-node schedule cost unit at level `j`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.subtreeNodeCost`,
+  `nFloor_le_subtreeNodeCost`: per-node schedule cost unit at level `j` and its lower bound
+  `P.nFloor j ≤ subtreeNodeCost P j`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.subtreeNodeStepLaw`,
   `InnerBranchPost`: single-node seed-row update kernel and distributional branch postcondition.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.emitSpanCode`,
@@ -64,7 +66,6 @@ shared `12 + wBuf + nSub` scratch-register bank, targeting the invariants of
 
 ## Main results
 
-* `nFloor_le_subtreeNodeCost`: `P.nFloor j ≤ subtreeNodeCost P j`.
 * `RadixScratchValid.mono`: monotonicity of `canonicalRadixSortEnv.workReg` and `RadixScratchValid`
   under deeper levels (`1 ≤ j₀ ≤ j ≤ depth`) and smaller slice lengths (`lenR ≤ maxLen`).
 * `emitSpanCode_not_readsWidth`, `emitScanCode_not_readsWidth`,
@@ -130,8 +131,9 @@ word_enc_structure encSubtreeSampleInput : SubtreeSampleInput where
 
 instance : WordEncoding SubtreeSampleInput := ⟨24, encSubtreeSampleInput⟩
 
-/-- Injectivity and pairwise disjointness of the frontier register, `24`-word `SubtreeSampleInput`
-source bank, and `nTmp`-word scratch bank. -/
+/-- Injectivity of the `nTmp`-word scratch bank `tmp` and pairwise disjointness among `frontier`,
+the `24`-word `SubtreeSampleInput` source bank `src`, and `tmp`. Source registers in `src` may
+alias each other, matching `Realizes.Spec`. -/
 structure LoopRegLayout {r nTmp : ℕ} (frontier : Fin r)
     (src : Fin (WordEncoding.width SubtreeSampleInput) → Fin r)
     (tmp : Fin nTmp → Fin r) : Prop where
@@ -286,10 +288,6 @@ private theorem compressArgSrc_below {r wBuf nSub : ℕ} (src : Fin 24 → Fin r
   regBelow_snoc (regBelow_snoc (regBelow_slice (by omega))
     (regBelow_tmp 5 (by omega))) (regBelow_tmp 10 (by omega))
 
-private theorem slot_ne {r nTmp : ℕ} {tmp : Fin nTmp → Fin r} (htmp : Function.Injective tmp)
-    (a b : ℕ) {ha : a < nTmp} {hb : b < nTmp} (hne : a ≠ b) : tmp ⟨a, ha⟩ ≠ tmp ⟨b, hb⟩ :=
-  fun he => hne (congrArg Fin.val (htmp he))
-
 private theorem outSubSlot_idx {r nTmp off₁ l off₂ n : ℕ} {tmp : Fin nTmp → Fin r}
     (h1 : off₁ + l ≤ off₂) (h2 : off₂ + (n + 1) ≤ nTmp) (j : Fin (l + n + 1)) :
     ∃ idx : Fin nTmp, off₁ ≤ idx.val ∧ outSubSlot tmp off₁ l off₂ n h1 h2 j = tmp idx :=
@@ -304,35 +302,19 @@ private theorem outSubSlot_disj {r nTmp k off₁ l off₂ n : ℕ} {frontier : F
     (h2 : off₂ + (n + 1) ≤ nTmp) (hs : ∀ i, RegBelow src tmp off₁ (s i)) :
     let t := outSubSlot tmp off₁ l off₂ n h1 h2
     Function.Injective t ∧ (∀ i j, s i ≠ t j) ∧ (∀ j, t j ≠ frontier) ∧ (∀ i, s i ≠ frontier) := by
-  refine ⟨fun a b => ?_, fun i j => ?_, fun j => ?_, fun i => ?_⟩
-  · refine Fin.addCases (m := l) (n := n + 1) (fun a₁ => ?_) (fun a₂ => ?_) a
-    · refine Fin.addCases (m := l) (n := n + 1) (fun b₁ hab => ?_) (fun b₂ hab => ?_) b
-      · dsimp only [outSubSlot] at hab
-        rw [Fin.append_left, Fin.append_left] at hab
-        have hv := congrArg Fin.val (hreg.tmp_inj hab)
-        dsimp only at hv
-        exact Fin.ext (show a₁.val = b₁.val by omega)
-      · dsimp only [outSubSlot] at hab
-        rw [Fin.append_left, Fin.append_right] at hab
-        have hv := congrArg Fin.val (hreg.tmp_inj hab)
-        dsimp only at hv
-        omega
-    · refine Fin.addCases (m := l) (n := n + 1) (fun b₁ hab => ?_) (fun b₂ hab => ?_) b
-      · dsimp only [outSubSlot] at hab
-        rw [Fin.append_right, Fin.append_left] at hab
-        have hv := congrArg Fin.val (hreg.tmp_inj hab)
-        dsimp only at hv
-        omega
-      · dsimp only [outSubSlot] at hab
-        rw [Fin.append_right, Fin.append_right] at hab
-        have hv := congrArg Fin.val (hreg.tmp_inj hab)
-        dsimp only at hv
-        exact Fin.ext (show l + a₂.val = l + b₂.val by omega)
+  refine ⟨?_, fun i j => ?_, fun j => ?_, fun i => ?_⟩
+  · change Function.Injective
+      (Fin.append (tmpSlice tmp off₁ l (by omega)) (tmpSlice tmp off₂ (n + 1) h2))
+    exact Fin.append_injective_iff.mpr
+      ⟨fun _ _ he => Fin.ext (Nat.add_left_cancel (congrArg Fin.val (hreg.tmp_inj he))),
+        fun _ _ he => Fin.ext (Nat.add_left_cancel (congrArg Fin.val (hreg.tmp_inj he))),
+        fun i j => hreg.tmp_inj.ne
+          (Fin.ne_of_val_ne (show off₁ + i.val ≠ off₂ + j.val by omega))⟩
   · obtain ⟨idx, hge, heq⟩ := outSubSlot_idx h1 h2 j
     rw [heq]
     rcases hs i with ⟨m, hm⟩ | ⟨idx', hlt, hm⟩
     · exact hm ▸ hreg.src_ne_tmp m idx
-    · exact hm ▸ slot_ne hreg.tmp_inj idx'.val idx.val (by omega)
+    · exact hm ▸ hreg.tmp_inj.ne (Fin.ne_of_val_ne (show idx'.val ≠ idx.val by omega))
   · obtain ⟨idx, -, heq⟩ := outSubSlot_idx h1 h2 j
     exact heq ▸ hreg.tmp_ne_fr idx
   · rcases hs i with ⟨m, hm⟩ | ⟨idx, -, hm⟩
@@ -426,28 +408,16 @@ private theorem emitNS_disj {r wBuf nSub nNs : ℕ} {frontier : Fin r}
     Function.Injective t ∧ (∀ i j, s i ≠ t j) ∧ (∀ j, t j ≠ frontier) ∧ (∀ i, s i ≠ frontier) ∧
       oneReg ≠ frontier ∧ (∀ i, s i ≠ oneReg) ∧ (∀ j, t j ≠ oneReg) :=
   ⟨fun _ _ he => Fin.ext (Nat.add_left_cancel (congrArg Fin.val (hreg.tmp_inj he))),
-    fun i j => slot_ne hreg.tmp_inj (12 + i.val) (12 + wBuf + j.val) (by omega),
+    fun i j => hreg.tmp_inj.ne (Fin.ne_of_val_ne (show 12 + i.val ≠ 12 + wBuf + j.val by omega)),
     fun _ => hreg.tmp_ne_fr _, fun _ => hreg.tmp_ne_fr _, hreg.tmp_ne_fr _,
-    fun i => slot_ne hreg.tmp_inj (12 + i.val) 11 (by omega),
-    fun j => slot_ne hreg.tmp_inj (12 + wBuf + j.val) 11 (by omega)⟩
-
-private theorem regs_comp_appendWords {r k l : ℕ} {δ α : Type} {z : Data r}
-    {u : Fin k → Fin r} {v : Fin l → Fin r}
-    {e₁ : δ ↪ (Fin k → ℕ)} {e₂ : α ↪ (Fin l → ℕ)} {d : δ} {a : α}
-    (hu : z.regs ∘ u = e₁ d) (hv : z.regs ∘ v = e₂ a) :
-    z.regs ∘ Fin.append u v = appendWords e₁ e₂ (d, a) := by
-  funext i
-  refine Fin.addCases (fun a' => ?_) (fun b' => ?_) i
-  · simp only [Function.comp_apply, Fin.append_left, appendWords_castAdd]
-    exact congrFun hu a'
-  · simp only [Function.comp_apply, Fin.append_right, appendWords_natAdd]
-    exact congrFun hv b'
+    fun i => hreg.tmp_inj.ne (Fin.ne_of_val_ne (show 12 + i.val ≠ 11 by omega)),
+    fun j => hreg.tmp_inj.ne (Fin.ne_of_val_ne (show 12 + wBuf + j.val ≠ 11 by omega))⟩
 
 private theorem regs_comp_snoc {r k : ℕ} {δ : Type} {z : Data r}
     {u : Fin k → Fin r} {reg : Fin r} {e : δ ↪ (Fin k → ℕ)} {d : δ} {v : ℕ}
     (hu : z.regs ∘ u = e d) (hr : z.regs reg = v) :
     z.regs ∘ snocReg u reg = appendWords e wordWords (d, v) :=
-  regs_comp_appendWords hu (funext fun _ => hr)
+  regs_comp_append_eq_appendWords e wordWords (congrFun hu) (fun _ => hr)
 
 private theorem src_eq_of_regs {r nTmp : ℕ} {frontier : Fin r} {src : Fin 24 → Fin r}
     {tmp : Fin nTmp → Fin r} {x z : Data r} (hreg : LoopRegLayout frontier src tmp)
@@ -473,7 +443,8 @@ private theorem ScanRegsInv.of_frame_ge {r nTmp j rIdx lo hi off : ℕ} {c : Sub
       y.regs i = z.regs i) :
     ScanRegsInv c frontier h11 tmp x j rIdx lo hi y := by
   have hk (k : ℕ) (hlt : k < 11) : y.regs (tmp ⟨k, by omega⟩) = z.regs (tmp ⟨k, by omega⟩) :=
-    hkeep _ (hreg.tmp_ne_fr _) fun idx hge => slot_ne hreg.tmp_inj idx.val k (by omega)
+    hkeep _ (hreg.tmp_ne_fr _) fun idx hge =>
+      hreg.tmp_inj.ne (Fin.ne_of_val_ne (show idx.val ≠ k by omega))
   exact ⟨⟨hy_b, hy_fr.trans hs.frontier_eq,
       fun i hif hnt => (hkeep i hif fun idx _ => hnt idx).trans (hs.regs_eq i hif hnt),
       (hk 0 (by decide)).trans hs.r_one, (hk 1 (by decide)).trans hs.r_depth1,
@@ -520,9 +491,10 @@ private theorem nodeSeedArgSrc_encode {r wBuf nSub j rIdx lo hi : ℕ} {c : Subt
       (⟨toSubtreeLoopCfg (canonicalTreeLayout h c.w c.base), rsBases, j,
         subtreeBase (canonicalSchedule h) c.lvl0 c.u₀.val j + rIdx, lo, hi - lo, c.useAlt⟩ :
         NodeSeedStepArgs) :=
-  sliceTail_encode hpre hreg hs (regs_comp_appendWords (v := srcRs src)
-    (srcCfg_encode hpre (src_eq_of_regs hreg hs.regs_eq))
-    (funext fun i => (src_eq_of_regs hreg hs.regs_eq (Fin.natAdd 21 i)).trans
+  sliceTail_encode hpre hreg hs (regs_comp_append_eq_appendWords
+    encSubtreeLoopCfg encRadixScratchBases (env := srcCfg src) (st := srcRs src)
+    (congrFun (srcCfg_encode hpre (src_eq_of_regs hreg hs.regs_eq)))
+    (fun i => (src_eq_of_regs hreg hs.regs_eq (Fin.natAdd 21 i)).trans
       ((congrFun hpre.input_eq (Fin.natAdd 21 i)).trans (encSubtreeSampleInput_rsBases _ i))))
 
 /-! ## Section 2: Per-Node Cost Unit, Step Law, and Scratch Monotonicity -/
@@ -882,7 +854,7 @@ theorem canonical_outerSpan_step {r wBuf nSub nSp cSp j : ℕ}
     σ₀ himg₀ hOuter hb hmem ((congrArg Memory.State.frontier hms).trans hOuter.frontier_eq)
     (fun i hif hnt => hkeep i hif fun idx _ => hnt idx)
     (fun k hk => hkeep _ (hreg.tmp_ne_fr _) fun idx hge =>
-      slot_ne hreg.tmp_inj idx.val k (by omega))
+      hreg.tmp_inj.ne (Fin.ne_of_val_ne (show idx.val ≠ k by omega)))
     ((congrFun hout 0).trans (encSubtreeSpanResult_coord_0 _))
     ((congrFun hout 1).trans (encSubtreeSpanResult_coord_1 _))
     ((congrFun hout 2).trans (encSubtreeSpanResult_coord_2 _))
@@ -928,8 +900,9 @@ private theorem checkItem_scan_step {r wBuf nSub nChk cChk j rIdx : ℕ}
     (hzq_fr _ (hreg.src_ne_tmp k _) fun ⟨idx, _, he⟩ => hreg.src_ne_tmp k idx he.symm).trans
       ((hset_ne (hreg.src_ne_tmp k _)).trans (src_eq_of_regs hreg hInv.regs.regs_eq k))
   have hzq_cur : zQ.regs (tmp ⟨7, by omega⟩) = cur :=
-    (hzq_fr _ (slot_ne hreg.tmp_inj 7 9 (by decide)) fun ⟨idx, hge, he⟩ =>
-      slot_ne hreg.tmp_inj idx.val 7 (by omega) he).trans (by update_simp)
+    (hzq_fr (tmp ⟨7, by omega⟩) (hreg.tmp_inj.ne (Fin.ne_of_val_ne (show 7 ≠ 9 by decide)))
+      fun ⟨idx, hge, he⟩ => absurd (congrArg Fin.val (hreg.tmp_inj he))
+        (show idx.val ≠ 7 by omega)).trans (by update_simp)
   obtain ⟨hck_pre, hck_ft⟩ := checkItemNodeEq_canonical_spec
     (s := memoryState frontier zQ) (curNode := cur) (hi := zQ.regs (tmp ⟨9, by omega⟩))
     h hpre.u_le hpre.v_le (hpre.fr_le.trans_eq hzq_f.symm) hlen_max
@@ -1008,9 +981,10 @@ theorem canonical_scanSlice_step {r wBuf nSub nChk cChk j rIdx : ℕ}
     Fits.of_le (lt_of_eq_of_lt hz_len.symm (hInv.regs.bounded.1 (src 2))) (sliceCut_le_len _ _)
   let sMod : Fin r → Prop := fun reg => ∃ idx : Fin (12 + wBuf + nSub), 11 ≤ idx.val ∧ tmp idx = reg
   have hnm (k : ℕ) (hk : k < 11) : ¬ sMod (tmp ⟨k, by omega⟩) :=
-    fun ⟨idx, hge, heq⟩ => slot_ne hreg.tmp_inj idx.val k (by omega) heq
-  have htn (a b : ℕ) (h : a < 12 ∧ b < 12 ∧ a ≠ b) :=
-    slot_ne hreg.tmp_inj a b (ha := by omega) (hb := by omega) (by omega)
+    fun ⟨idx, hge, heq⟩ => absurd (congrArg Fin.val (hreg.tmp_inj heq)) (show idx.val ≠ k by omega)
+  have htn (a b : ℕ) (h : a < 12 ∧ b < 12 ∧ a ≠ b) :
+      tmp ⟨a, by omega⟩ ≠ tmp ⟨b, by omega⟩ :=
+    hreg.tmp_inj.ne (Fin.ne_of_val_ne (show a ≠ b by omega))
   obtain ⟨zSc, hexSc, hzs_b, hzs_m, hzs_hi, hzs_len, hzs_fr⟩ :=
     execWithin_scanSliceCode (T_chk := cChk * 3) (lo := lo) (hiEnd := hi) (S_mod := sMod) (x₀ := zC)
       (r1 := tmp ⟨0, by omega⟩) (rLo := tmp ⟨8, by omega⟩) (rHi := tmp ⟨9, by omega⟩)
@@ -1104,12 +1078,6 @@ private theorem run_prep_and_body {E δ₂ α₂ : Type}
       (fun hm => hna (hstep_mod hm))).trans (hy_mem a ha hna),
     hregs₁.of_frame_ge hreg (by omega : 11 ≤ 12 + wBuf) hb₂ hfr₂ hkeep₂⟩
 
-private abbrev CanonicalDescAt (c : SubtreeLoopCtx h) (mem : ℕ → ℕ) : Prop :=
-  LevelDescTableRep (canonicalSchedule h) (canonicalLayoutOffsets (canonicalSchedule h))
-    (canonicalTreeLayout h c.w c.base).mm.streamBase
-    (canonicalTreeLayout h c.w c.base).dfs.descBaseOff
-    (canonicalTreeLayout h c.w c.base).dfs.descFieldBits c.w (canonicalSchedule h).cap mem
-
 private abbrev canonicalCheckEnv (c : SubtreeLoopCtx h) (rsBases : RadixScratchBases)
     (rp : RouterEvalParams) (j cur lo lenR : ℕ) : NodeSeedCheckEnv :=
   let P := canonicalSchedule h
@@ -1139,7 +1107,10 @@ private structure PostSampleState {r wBuf nSub j rIdx : ℕ} (c : SubtreeLoopCtx
   clmul : ClmulTabRep (canonicalTreeLayout h c.w c.base).dfs.sc.clmulBase
     (clmulChunkBits (canonicalSchedule h).cap) c.w y₁.mem
   props : PostSampleProps c hjd rIdx hcur σ₀ x.mem zLv.mem z.mem y₁.mem
-  desc : CanonicalDescAt c y₁.mem
+  desc : LevelDescTableRep (canonicalSchedule h) (canonicalLayoutOffsets (canonicalSchedule h))
+    (canonicalTreeLayout h c.w c.base).mm.streamBase
+    (canonicalTreeLayout h c.w c.base).dfs.descBaseOff
+    (canonicalTreeLayout h c.w c.base).dfs.descFieldBits c.w (canonicalSchedule h).cap y₁.mem
   lo_len : c.levelCut zLv.mem σ₀ hjd rIdx +
     (c.levelCut zLv.mem σ₀ hjd (rIdx + 1) - c.levelCut zLv.mem σ₀ hjd rIdx) ≤
     workMaxSubtreeItems (canonicalSchedule h)
@@ -1301,7 +1272,11 @@ private theorem canonical_innerBranch_common {r wBuf nSub nP nNs cP cNs kPrep kP
     {emitP emitNS} {postCode : Code .standard r}
     (hpre : SubtreeBranchPre c rsBases frontier src x)
     (hlen_max : c.len ≤ workMaxSubtreeItems (canonicalSchedule h))
-    (hdesc : CanonicalDescAt c x.mem) (hreg : LoopRegLayout frontier src tmp)
+    (hdesc : LevelDescTableRep (canonicalSchedule h) (canonicalLayoutOffsets (canonicalSchedule h))
+      (canonicalTreeLayout h c.w c.base).mm.streamBase
+      (canonicalTreeLayout h c.w c.base).dfs.descBaseOff
+      (canonicalTreeLayout h c.w c.base).dfs.descFieldBits c.w (canonicalSchedule h).cap x.mem)
+    (hreg : LoopRegLayout frontier src tmp)
     (h0j : c.lvl0 ≤ j) (h1j : 1 ≤ j) (hjd : j ≤ (canonicalSchedule h).depth)
     (hr_lt : rIdx < subtreeCount (canonicalSchedule h) c.lvl0 j)
     (hwBuf : 62 ≤ wBuf) (hsP : nP + 1 ≤ nSub) (hsNs : nNs + 2 ≤ nSub)
@@ -1338,7 +1313,8 @@ private theorem canonical_innerBranch_common {r wBuf nSub nP nNs cP cNs kPrep kP
       let lenR := c.levelCut zLv.mem σ₀ hjd (rIdx + 1) - lo
       let d : NodeSeedStepArgs := ⟨toSubtreeLoopCfg tl, rsBases, j, cur, lo, lenR, c.useAlt⟩
       cur < P.numNodes j → c.base + totalSpaceWords h c.w ≤ zSc.regs frontier →
-      CanonicalDescAt c zSc.mem → lo ≤ workMaxSubtreeItems P →
+      LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
+        tl.dfs.descFieldBits c.w P.cap zSc.mem → lo ≤ workMaxSubtreeItems P →
       prepSafe c.w d (memoryState frontier zSc) ∧
       Memory.FramedTriple c.w (memoryState frontier zSc) (prepProg d) kPrep ∅ fun res t =>
         t = memoryState frontier zSc ∧

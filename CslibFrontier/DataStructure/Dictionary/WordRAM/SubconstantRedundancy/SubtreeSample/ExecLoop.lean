@@ -23,17 +23,15 @@ exact joint density `subtreeSeedDensity` from `SubtreeSample.LoopDensity`:
 1. **Row-step Markov kernel (`§1`)**: `subtreeRowStepLaw` and `foldStepPMF_subtreeRowStepLaw_eq`,
    combining `foldStepPMF_succ_right` with `partialSubtreeDensity_base` and
    `partialSubtreeDensity_step`.
-2. **Loop code combinators (`§2`)**: `innerNodeStepCode`, `outerLevelStepCode`, and
-   `topSubtreeLoopCode` over `Code .standard`.
-3. **Inner-node, outer-level, and top-level loop theorems (`§3–§4`)**:
-   `canonical_innerNode_step` (combining `canonical_scanSlice_step` with
-   `canonical_innerBranchPos` / `canonical_innerBranchNeg`), `canonical_outerLevel_step` (running
-   `emitSpanCode`, the inner `execCodeDist_loop_for_law`, and `finishOuterStep_inv` for any
-   `innerBody` meeting `InnerBranchPost`), `SampleSubtreeSeedsPre` (deriving
-   `c.len ≤ workMaxSubtreeItems P` from `ancestorsGood_invariants` and `nHigh_le_workMax`, and
-   requiring only a single `RadixScratchValid` placement at `(c.lvl0, c.len)`),
-   `SampleSubtreeSeedsPost`, `canonical_topSubtreeLoop_step` (running `topSubtreeLoopCode` for any
-   `outerBody` advancing `OuterLoopInv` with law `subtreeRowStepLaw`), and
+2. **Loop code combinators (`§2`)**: private structured `Code .standard` combinators for one
+   subtree node, one subtree level, and the full `lvl0 .. depth` loop.
+3. **Loop assembly and top-level emitter (`§3–§4`)**: private per-layer step lemmas (combining
+   `canonical_scanSlice_step` with `canonical_innerBranchPos` / `canonical_innerBranchNeg`, running
+   `emitSpanCode`, `execCodeDist_loop_for_law`, and `finishOuterStep_inv` across one level, and
+   iterating `OuterLoopInv` with law `subtreeRowStepLaw` across `lvl0 .. depth`), together with
+   `SampleSubtreeSeedsPre` (deriving `c.len ≤ workMaxSubtreeItems P` from
+   `ancestorsGood_invariants` and `nHigh_le_workMax`, and requiring only a single
+   `RadixScratchValid` placement at `(c.lvl0, c.len)`), `SampleSubtreeSeedsPost`, and
    `exists_sampleSubtreeSeeds_code` with expected cost at most
    `cTot * ∑ j ∈ Finset.Icc c.lvl0 P.depth, subtreeCount P c.lvl0 j * subtreeNodeCost P j`
    (expressed in terms of the per-level schedule unit `subtreeNodeCost`, matching `ExecSteps` and
@@ -44,9 +42,6 @@ exact joint density `subtreeSeedDensity` from `SubtreeSample.LoopDensity`:
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.subtreeRowStepLaw`:
   single-level Markov kernel resampling all subtree nodes at level `j` via `subtreeNodeStepLaw` and
   `replaceSeedRow`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.innerNodeStepCode`,
-  `outerLevelStepCode`, `topSubtreeLoopCode`: structured `Code .standard` combinators for one
-  subtree node, one subtree level, and the full `lvl0 .. depth` loop.
 * `SampleSubtreeSeedsPre`, `SampleSubtreeSeedsPost`: precondition and per-outcome postcondition
   bundles for `exists_sampleSubtreeSeeds_code`.
 
@@ -54,14 +49,6 @@ exact joint density `subtreeSeedDensity` from `SubtreeSample.LoopDensity`:
 
 * `foldStepPMF_subtreeRowStepLaw_eq`: folding `subtreeRowStepLaw` for `k` steps from `lvl0`
   (`lvl0 + k ≤ depth + 1`) equals `partialSubtreeDensity` at `lvl0 + k`.
-* `canonical_innerNode_step`: executes `innerNodeStepCode` on one subtree node slice, establishing
-  `InnerBranchPost` within `cNode * subtreeNodeCost P j` expected steps.
-* `canonical_outerLevel_step`: executes `outerLevelStepCode` across level `j`, advancing
-  `OuterLoopInv` from `j` to `j + 1` with law `subtreeRowStepLaw` and expected cost at most
-  `(cNode + 97 * cSp + 7) * (subtreeCount P c.lvl0 j * subtreeNodeCost P j)`.
-* `canonical_topSubtreeLoop_step`: executes `topSubtreeLoopCode` across `lvl0 .. depth` for any
-  `outerBody` advancing `OuterLoopInv` with law `subtreeRowStepLaw`, yielding `subtreeSeedDensity`
-  and `SampleSubtreeSeedsPost`.
 * `exists_sampleSubtreeSeeds_code`: existence of a parameter-free, width-free (`¬ReadsWidth`)
   `Code .standard` emitter sampling all subtree seeds in `lvl0 .. depth` with exact density
   `subtreeSeedDensity` and per-outcome `SampleSubtreeSeedsPost`.
@@ -126,7 +113,7 @@ theorem foldStepPMF_subtreeRowStepLaw_eq {P : TreeSchedule}
 
 /-- One inner-loop node step: compute `rCurNode := rBaseJ + rR`, run `scanCode`, then branch on
 `rIsInner = r1` between `posCode` (inner level) and `negCode` (leaf level). -/
-@[expose] def innerNodeStepCode {r : ℕ}
+private def innerNodeStepCode {r : ℕ}
     (r1 rIsInner rBaseJ rR rCurNode : Fin r)
     (scanCode posCode negCode : Code .standard r) : Code .standard r :=
   .seq (.seq (.op (.bin .add rCurNode rBaseJ rR)) scanCode)
@@ -134,7 +121,7 @@ theorem foldStepPMF_subtreeRowStepLaw_eq {P : TreeSchedule}
 
 /-- One outer-loop level step: run `spanCode`, zero `rR` and `rLo`, loop `innerBody` while
 `rR < rSubCnt`, and increment `rJ := rJ + r1`. -/
-@[expose] def outerLevelStepCode {r : ℕ}
+private def outerLevelStepCode {r : ℕ}
     (r1 rJ rSubCnt rR rLo : Fin r)
     (spanCode innerBody : Code .standard r) : Code .standard r :=
   .seq spanCode
@@ -145,7 +132,7 @@ theorem foldStepPMF_subtreeRowStepLaw_eq {P : TreeSchedule}
 
 /-- Top-level subtree loop: load `r1 := 1`, `rDepth1 := rDepth + r1`, and `rJ := rLvl0`, then loop
 `outerBody` while `rJ < rDepth1`. -/
-@[expose] def topSubtreeLoopCode {r : ℕ}
+private def topSubtreeLoopCode {r : ℕ}
     (r1 rDepth rDepth1 rLvl0 rJ : Fin r)
     (outerBody : Code .standard r) : Code .standard r :=
   .seq (.op (.const r1 1))
@@ -163,7 +150,7 @@ variable {h : ValidRegime U V n R p_min q_min p_max q_max}
 /-- Executes `innerNodeStepCode` on subtree node `baseJ + rIdx` at level `j` (`1 ≤ j ≤ depth`),
 combining `canonical_scanSlice_step` with `canonical_innerBranchPos` (when `j < depth`) or
 `canonical_innerBranchNeg` (when `j = depth`). -/
-theorem canonical_innerNode_step
+private theorem canonical_innerNode_step
     {r wBuf nSub nChk nPi nPl nNs nPr nRt nPc nCl : ℕ}
     {cChk cPi cPl cNs cPr cRt cPc cCl j rIdx : ℕ}
     (c : SubtreeLoopCtx h) {rsBases : RadixScratchBases} {frontier : Fin r}
@@ -272,7 +259,7 @@ theorem canonical_innerNode_step
 /-- Executes `outerLevelStepCode` across level `j` (`c.lvl0 ≤ j ≤ depth`) for any `innerBody`
 meeting `InnerBranchPost` with per-node budget `cNode * subtreeNodeCost P j`, advancing
 `OuterLoopInv` from `j` to `j + 1` with exact output law `subtreeRowStepLaw`. -/
-theorem canonical_outerLevel_step {r wBuf nSub nSp cSp cNode j : ℕ}
+private theorem canonical_outerLevel_step {r wBuf nSub nSp cSp cNode j : ℕ}
     (c : SubtreeLoopCtx h) {rsBases : RadixScratchBases} {frontier : Fin r}
     {src : Fin (WordEncoding.width SubtreeSampleInput) → Fin r}
     {tmp : Fin (12 + wBuf + nSub) → Fin r} {x zLv : Data r}
@@ -467,7 +454,7 @@ structure SampleSubtreeSeedsPost {r nTmp : ℕ} (c : SubtreeLoopCtx h)
 `OuterLoopInv` from `j` to `j + 1` with law `subtreeRowStepLaw` and per-level budget
 `cLvl * (subtreeCount P c.lvl0 j * subtreeNodeCost P j)`, yielding exact density
 `subtreeSeedDensity` and per-outcome `SampleSubtreeSeedsPost`. -/
-theorem canonical_topSubtreeLoop_step {r nTmp cLvl : ℕ} (c : SubtreeLoopCtx h)
+private theorem canonical_topSubtreeLoop_step {r nTmp cLvl : ℕ} (c : SubtreeLoopCtx h)
     {frontier rDepth rLvl0 : Fin r} (h3 : 3 ≤ nTmp) {tmp : Fin nTmp → Fin r}
     {x : Data r} {outerBody : Code .standard r}
     (htmp : Function.Injective tmp) (htf : ∀ j', tmp j' ≠ frontier)
@@ -572,9 +559,10 @@ theorem canonical_topSubtreeLoop_step {r nTmp cLvl : ℕ} (c : SubtreeLoopCtx h)
 end
 
 /-- Existence of a parameter-free, width-free (`¬ReadsWidth`) `Code .standard` emitter for
-top-down subtree seed sampling across levels `c.lvl0 .. P.depth`, realizing the exact joint density
-`subtreeSeedDensity` and per-outcome `SampleSubtreeSeedsPost` in expected time at most
-`cTot * ∑ j ∈ Finset.Icc c.lvl0 P.depth, subtreeCount P c.lvl0 j * subtreeNodeCost P j`. -/
+top-down subtree seed sampling across non-root levels `c.lvl0 .. P.depth`
+(`1 ≤ c.lvl0 ≤ P.depth`) using external radix-sort scratch bases `rsBases`, realizing the exact
+joint density `subtreeSeedDensity` and per-outcome `SampleSubtreeSeedsPost` in expected time at
+most `cTot * ∑ j ∈ Finset.Icc c.lvl0 P.depth, subtreeCount P c.lvl0 j * subtreeNodeCost P j`. -/
 theorem exists_sampleSubtreeSeeds_code :
     ∃ nTmp cTot : ℕ,
       ∃ emit : ∀ {r : ℕ}, Fin r → (Fin (WordEncoding.width SubtreeSampleInput) → Fin r) →
