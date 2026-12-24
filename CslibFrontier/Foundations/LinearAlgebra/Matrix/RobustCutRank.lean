@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: local-only (normal form for flattenings of shared-index products)
+-- upstream: candidate (Mathlib, beside `Mathlib/LinearAlgebra/Matrix/Rank.lean`)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RobustBlockRank
 
@@ -31,9 +31,13 @@ rank of a submatrix is at most the rank of the whole. So the rank `R` of `Z` sat
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.rank_bound_of_identity_blocks`: the rank bound above.
-* `Cslib.ForMathlib.Matrix.le_rank_of_identity_blocks`: with no denominators and no norm error
-  (`b = 0`, `E = 0`) and `q ≥ 1`, the rank of `Z` is at least `r`. An arbitrarily large divisible
+* `Cslib.ForMathlib.Matrix.le_rank_of_submatrix_eq_one`: with no denominators and no norm error
+  and `q ≥ 1`, a single `r × r` identity block forces `rank Z ≥ r`. An arbitrarily large divisible
   error does not reduce the cut rank.
+
+## References
+
+* [OpenAI2026ArithmeticTensorGeometry], §2 and Theorem 2.1.
 -/
 
 public section
@@ -44,7 +48,7 @@ open _root_.Matrix Finset
 
 variable {m n B : Type*} [Fintype m] [Fintype n] [Fintype B]
 
-/-- **Rank under a norm error and a divisible error**
+/-- The matrix form of **rank under a norm error and a divisible error**
 [OpenAI2026ArithmeticTensorGeometry, Theorem 2.1], for a matrix `Y` of disjoint `r × r` identity
 blocks indexed by a nonempty `B` that carry its squared Frobenius norm. If `Y = Z + G + E` with
 `Z ∈ 2 ^ (-b) ℤ` and `G ∈ 2 ^ q ℤ` entrywise, `‖E‖_F ≤ ε ‖Y‖_F` and `0 ≤ ε < 1`, then every
@@ -87,38 +91,50 @@ theorem rank_bound_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ
     (rank_submatrix_le_of_finite_width (Z.map (Int.cast : ℤ → ℝ)) (ρ β) (κ β)).trans hR
   simpa using rank_bound_of_two_errors hYβ hε0 hε1 (by simpa using hβ) hRβ
 
-/-- **Undiminished cut rank.** In the setting of `rank_bound_of_identity_blocks` with no
-denominators and no norm error, `Y = Z + 2 ^ q • G` with `q ≥ 1` forces `rank Z ≥ r`, however
-large `G` is. -/
-theorem le_rank_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ}
-    (ρ : B → Fin r → m) (κ : B → Fin r → n)
-    (hinj : Function.Injective fun x : B × Fin r × Fin r => (ρ x.1 x.2.1, κ x.1 x.2.2))
-    (hblock : ∀ β, Y.submatrix (ρ β) (κ β) = 1)
-    (hnorm : ∑ i, ∑ j, Y i j ^ 2 ≤ r * Fintype.card B)
-    {Z G : Matrix m n ℤ} {q : ℕ} (hq : 1 ≤ q)
+/-- **Undiminished cut rank.** With no denominators and no norm error, a single `r × r` identity
+block of `Y = Z + 2 ^ q • G` with `q ≥ 1` forces `rank Z ≥ r`, however large `G` is. -/
+omit [Fintype m] in
+theorem le_rank_of_submatrix_eq_one {r : ℕ} {Y : Matrix m n ℝ} (ρ : Fin r → m) (κ : Fin r → n)
+    (hblock : Y.submatrix ρ κ = 1) {Z G : Matrix m n ℤ} {q : ℕ} (hq : 1 ≤ q)
     (hY : Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ q • G.map (Int.cast : ℤ → ℝ) = Y) :
     r ≤ (Z.map (Int.cast : ℤ → ℝ)).rank := by
-  have h := rank_bound_of_identity_blocks (Z := Z) (G := G) (E := 0) (b := 0) (q := q)
-    (R := (Z.map (Int.cast : ℤ → ℝ)).rank) (ε := 0) ρ κ hinj hblock hnorm
-    (by simpa using hY) le_rfl one_pos (by simp) le_rfl
+  have hYs : ((2 : ℝ) ^ 0)⁻¹ • (Z.submatrix ρ κ).map (Int.cast : ℤ → ℝ) +
+      (2 : ℝ) ^ q • (G.submatrix ρ κ).map (Int.cast : ℤ → ℝ) + 0 = 1 := by
+    rw [← hblock, ← hY]
+    simp only [pow_zero, inv_one, one_smul, add_zero]
+    rfl
+  have h := rank_bound_of_two_errors (ε := 0) hYs le_rfl one_pos (by simp) le_rfl
   have hq' : (0 : ℝ) < q := by exact_mod_cast hq
   simp at h
-  have h' : (r : ℝ) ≤ (Z.map (Int.cast : ℤ → ℝ)).rank := le_of_mul_le_mul_left (by linarith) hq'
-  exact_mod_cast h'
+  have h' : (r : ℝ) ≤ ((Z.submatrix ρ κ).map (Int.cast : ℤ → ℝ)).rank :=
+    le_of_mul_le_mul_left (by linarith) hq'
+  exact (Nat.cast_le.mp h').trans
+    (rank_submatrix_le_of_finite_width (Z.map (Int.cast : ℤ → ℝ)) ρ κ)
 
-/-- Two `1 × 1` identity blocks on the diagonal of the identity with two rows satisfy the
-hypotheses of `le_rank_of_identity_blocks` with `r = 1`, so for `q = 1` any integer `Z`, `G` with
-`Z + 2 • G = 1` have `rank Z ≥ 1`. -/
-private example {Z G : Matrix (Fin 2) (Fin 2) ℤ}
-    (hY : Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ 1 • G.map (Int.cast : ℤ → ℝ) = 1) :
-    1 ≤ (Z.map (Int.cast : ℤ → ℝ)).rank :=
-  le_rank_of_identity_blocks (B := Fin 2) (r := 1) (fun β _ => β) (fun β _ => β)
-    (fun x y h => by
-      obtain ⟨β, i, j⟩ := x
-      obtain ⟨β', i', j'⟩ := y
-      simp only [Prod.mk.injEq] at h
-      rw [Subsingleton.elim i i', Subsingleton.elim j j', h.1])
-    (fun β => by ext i j; simp [Subsingleton.elim i j, _root_.Matrix.one_apply])
-    (by simp [_root_.Matrix.one_apply]) le_rfl hY
+/-- The normal form of the flattening of two shared indices of size two across a cut, one
+crossing and one internal to the column side: the `2 × 4` matrix `[I₂ I₂]` with two identity
+blocks of size `r = 2`, whose row maps coincide. It satisfies the hypotheses of
+`rank_bound_of_identity_blocks`. -/
+private example :
+    Function.Injective (fun x : Fin 2 × Fin 2 × Fin 2 =>
+      ((fun (_ : Fin 2) (i : Fin 2) => i) x.1 x.2.1,
+        (fun (β : Fin 2) (j : Fin 2) => (β, j)) x.1 x.2.2)) ∧
+    (∀ β : Fin 2, (Matrix.of fun (i : Fin 2) (x : Fin 2 × Fin 2) =>
+      if i = x.2 then (1 : ℝ) else 0).submatrix (fun i => i) (fun j => (β, j)) = 1) ∧
+    ∑ i : Fin 2, ∑ x : Fin 2 × Fin 2,
+      (Matrix.of fun (i : Fin 2) (x : Fin 2 × Fin 2) => if i = x.2 then (1 : ℝ) else 0) i x ^ 2 ≤
+      (2 : ℕ) * Fintype.card (Fin 2) := by
+  refine ⟨fun x y h => ?_, fun β => ?_, ?_⟩
+  · obtain ⟨β, i, j⟩ := x
+    obtain ⟨β', i', j'⟩ := y
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨h1, h2, h3⟩ := h
+    subst h1 h2 h3
+    rfl
+  · ext i j
+    simp [_root_.Matrix.one_apply]
+  · simp only [of_apply, ite_pow, one_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
+      zero_pow, Fintype.sum_prod_type, Fin.sum_univ_two, Fin.isValue]
+    norm_num
 
 end Cslib.ForMathlib.Matrix
