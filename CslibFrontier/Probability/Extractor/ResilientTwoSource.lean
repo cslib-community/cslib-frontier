@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Extractor.TwoSource
-public import CslibFrontier.Probability.Resilience.NOBF
-import CslibFrontier.Probability.Conditioning.Observation
+public import CslibFrontier.Probability.Resilience
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Resilience.NOBF
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 
@@ -51,10 +51,6 @@ strong-extractor specializations are included below.
 
 * `Cslib.Probability.isAdviceNonMalleableExtractor_zero_iff`: at `t = 0`, advice non-malleable
   extractors coincide with families of strong seeded extractors.
-* `Cslib.Probability.exists_badSet_isSource_of_isStrongExtractor`: Markov bound extracting a
-  small bad seed set outside which a strong extractor produces near-uniform outputs on a source.
-* `Cslib.Probability.isKWiseSmallBias_map_restrict_of_condenser`: single-coalition conditional
-  `(t + 1)`-wise `(2 * γ + 2 ^ (Δ + 1) * ε_nm)`-bias on good seeds.
 * `Cslib.Probability.exists_badSeeds_isKWiseSmallBias_of_adviceNM`: fixed-`X` bad seed sets outside
   which every fixed row table is `(t + 1)`-wise `η`-biased.
 * `Cslib.Probability.toOuterMeasure_badRows_le_of_strongCondenser`: strong condensers as samplers
@@ -140,7 +136,7 @@ theorem isAdviceNonMalleableExtractor_zero_iff {X Seed Adv : Type*} [Fintype See
       rw [he source a₀ f]
       exact hs a₀ source hsource⟩
 
-/-! ### Seeded correlation and strong-extractor Markov bounds -/
+/-! ### Sampler-conditioning reduction (Chattopadhyay–Zuckerman 2019) -/
 
 private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fintype Seed]
     [Nonempty Seed] {nmExt : X → Seed → Adv → Bool} {t : ℕ} {k ε : ℝ}
@@ -180,125 +176,6 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
     · simp [s, h0, abs_of_neg h0]
     · simp [s, not_lt.mpr h0, abs_of_nonneg h0]
   · ring
-
-/-- **Markov lemma for strong extractors**: if `cond : Y → Fin D → Seed₂` is a strong
-`(k₂, ε_ext)`-extractor, then for every `k₂`-source `q` on `Y` and every `δ > 0`, there is a
-bad set `B` of at most `⌊ε_ext * D / δ⌋` seeds outside which `q.map (fun y => cond y i)` is a
-`(log₂ |Seed₂|, δ)`-source. -/
-theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ} [NeZero D]
-    [Fintype Seed₂] [Nonempty Seed₂] {cond : Y → Fin D → Seed₂} {k₂ ε_ext : ℝ}
-    (hcond : IsStrongExtractor cond k₂ ε_ext) {q : PMF Y} (hq : k₂ ≤ minEntropy q)
-    {δ : ℝ≥0} (hδ : 0 < δ) :
-    ∃ B : Finset (Fin D), #B ≤ Nat.floor (ε_ext * D / δ) ∧
-      ∀ i ∉ B, IsSource (q.map fun y => cond y i) (Real.logb 2 (Fintype.card Seed₂)) δ := by
-  classical
-  have hstrong := hcond q hq
-  have hpairL : (q.bind fun y => (PMF.uniformOfFintype (Fin D)).map fun i => (i, cond y i)) =
-      (PMF.uniformOfFintype (Fin D)).bind fun i => (q.map fun y => cond y i).map (i, ·) := by
-    simp only [PMF.map_comp, Function.comp_def]
-    exact PMF.bind_comm q (PMF.uniformOfFintype (Fin D)) fun y i => PMF.pure (i, cond y i)
-  rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair,
-    PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
-    div_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos D))] at hstrong
-  let B : Finset (Fin D) := univ.filter fun i =>
-    (δ : ℝ) < dist (q.map fun y => cond y i) (PMF.uniformOfFintype Seed₂)
-  refine ⟨B, Nat.le_floor ?_, fun i hiB => ⟨_, minEntropy_uniformOfFintype.ge, ?_⟩⟩
-  · rw [le_div_iff₀ (NNReal.coe_pos.mpr hδ), ← nsmul_eq_mul]
-    exact (B.card_nsmul_le_sum _ (δ : ℝ) fun i hi => (mem_filter.mp hi).2.le).trans
-      ((sum_le_sum_of_subset_of_nonneg (subset_univ B) fun _ _ _ => dist_nonneg).trans hstrong)
-  · simpa [B, StatisticallyClose] using hiB
-
-/-! ### Conditional small-bias and the two-source extractor reduction -/
-
-/-- **Conditional `(t + 1)`-wise small bias on good seeds**: if `p` has min-entropy at least `k₁`,
-every seed `i ∉ B` condenses `q` to a `(log₂ |Seed₂| - Δ, γ)`-source, and `nmExt` is
-`t`-non-malleable with advice for min-entropy `k₁`, then the good-coordinate marginal
-`Bᶜ.restrict` of `(nmExt x (cond y i) i)_i` is `(t + 1)`-wise
-`(2 * γ + 2 ^ (Δ + 1) * ε_nm)`-biased. -/
-theorem isKWiseSmallBias_map_restrict_of_condenser
-    {X Y Seed₂ : Type*} [Finite X] [Finite Y] {D : ℕ} [Fintype Seed₂] [Nonempty Seed₂]
-    {cond : Y → Fin D → Seed₂} {nmExt : X → Seed₂ → Fin D → Bool}
-    {p : PMF X} {q : PMF Y} {B : Finset (Fin D)} {k₁ Δ ε_nm : ℝ} {γ : ℝ≥0} {t : ℕ}
-    (hp : k₁ ≤ minEntropy p)
-    (hB : ∀ i ∉ B, IsSource (q.map fun y => cond y i) (Real.logb 2 (Fintype.card Seed₂) - Δ) γ)
-    (hnm : IsAdviceNonMalleableExtractor nmExt t k₁ ε_nm) :
-    IsKWiseSmallBias (t + 1) (2 * (γ : ℝ) + 2 ^ (Δ + 1) * ε_nm)
-      ((p.bind fun x => q.map fun y => fun i => nmExt x (cond y i) i).map Bᶜ.restrict) := by
-  classical
-  cases nonempty_fintype X
-  cases nonempty_fintype Y
-  intro S hS hSt
-  rw [bias_map_restrict]
-  set Z : PMF (BitString D) := p.bind fun x => q.map fun y => fun i => nmExt x (cond y i) i
-  set S' : Finset (Fin D) := S.map (Function.Embedding.subtype (· ∈ Bᶜ))
-  obtain ⟨⟨a₀, ha₀B⟩, ha₀S⟩ := hS
-  have ha₀S' : a₀ ∈ S' := mem_map.mpr ⟨⟨a₀, ha₀B⟩, ha₀S, rfl⟩
-  let T : Finset (Fin D) := S'.erase a₀
-  have hm : #T ≤ t :=
-    Nat.le_of_add_le_add_right ((card_erase_add_one ha₀S').trans_le (by simpa [S'] using hSt))
-  let e : Fin #T ≃ T := T.equivFin.symm
-  obtain ⟨R', hR'_ent, hR'_close⟩ := hB a₀ (mem_compl.mp ha₀B)
-  let R : PMF Seed₂ := q.map fun y => cond y a₀
-  let τ : Seed₂ → PMF Y := conditionalSnd (q.map fun y => (cond y a₀, y))
-  have hbind_τ : R.bind τ = q := by
-    simpa only [PMF.bind_pure, PMF.map_id, id_eq] using
-      (bind_pure_eq_bind_conditionalSnd_map q (fun y => cond y a₀) fun _ => id).symm
-  let condChi (r : Seed₂) (y : Y) : ℝ :=
-    if r ∈ R.support then ∑ x : X, (p x).toReal * chi ℝ S' (fun i => nmExt x (cond y i) i) else 0
-  let evalCond (r : Seed₂) : ℝ := ∑ y : Y, (τ r y).toReal * condChi r y
-  have hbias_Z : bias Z S' = ∑ r : Seed₂, (R r).toReal * evalCond r := by
-    have hZ : Z = R.bind fun r => (τ r).bind fun y => p.map fun x =>
-        fun i => nmExt x (cond y i) i := by
-      rw [← PMF.bind_bind, hbind_τ]
-      exact PMF.bind_comm p q fun x y => PMF.pure fun i => nmExt x (cond y i) i
-    rw [hZ, bias, sum_bind_mul]
-    refine sum_congr rfl fun r _ => ?_
-    by_cases hr : r ∈ R.support
-    · simp only [evalCond, condChi, hr, ↓reduceIte, sum_bind_mul, sum_map_mul]
-    · simp only [(R.apply_eq_zero_iff r).mpr hr, ENNReal.toReal_zero, zero_mul]
-  have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 :=
-    abs_sum_toReal_mul_le_of_support (τ r) fun y _ => by
-      by_cases hr : r ∈ R.support
-      · simpa only [condChi, hr, ↓reduceIte] using
-          abs_sum_toReal_mul_le_of_support p fun x _ => (abs_chi ..).le
-      · simp only [condChi, hr, ↓reduceIte, abs_zero, zero_le_one]
-  have hR'_mass (r : Seed₂) : (R' r).toReal ≤ 2 ^ Δ / (Fintype.card Seed₂ : ℝ) := by
-    refine ((le_minEntropy_iff R').mp hR'_ent r).trans_eq ?_
-    rw [neg_sub, sub_eq_add_neg, Real.rpow_add two_pos, Real.rpow_neg zero_le_two,
-      Real.rpow_logb two_pos (by norm_num) (Nat.cast_pos.mpr Fintype.card_pos), div_eq_mul_inv]
-  have hR'_le : |∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 ^ (Δ + 1) * ε_nm := by
-    simp_rw [evalCond, mul_sum, mul_left_comm (R' _).toReal]
-    rw [← sum_pi_mul_sum τ (fun r y => (R' r).toReal * condChi r y)]
-    refine abs_sum_toReal_mul_le_of_support (Probability.PMF.pi τ) fun g hg => ?_
-    let f : Fin #T → Seed₂ → Seed₂ × Fin D := fun j r => (cond (g r) (e j : Fin D), (e j : Fin D))
-    have hf : ∀ j r, f j r ≠ (r, a₀) := fun j r h =>
-      (ne_of_mem_erase (e j).property) (congrArg Prod.snd h)
-    have hcoef : 0 ≤ (2 : ℝ) ^ Δ / Fintype.card Seed₂ := by positivity
-    calc _ ≤ ∑ r : Seed₂, (2 ^ Δ / (Fintype.card Seed₂ : ℝ)) *
-            |∑ x : X, (p x).toReal * (BitString.signVal (nmExt x r a₀) *
-              ∏ j : Fin #T, BitString.signVal (nmExt x (f j r).1 (f j r).2))| := by
-          refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun r _ => ?_)
-          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          by_cases hr : r ∈ R.support
-          · simp only [condChi, hr, ↓reduceIte]
-            refine (mul_le_mul_of_nonneg_right (hR'_mass r) (abs_nonneg _)).trans_eq ?_
-            congr 2
-            refine sum_congr rfl fun x _ => congrArg (_ * ·) ?_
-            rw [chi_eq_prod_signVal, ← insert_erase ha₀S', prod_insert (notMem_erase a₀ S'),
-              eq_of_mem_support_conditionalSnd_map q _ hr ((mem_support_pi_iff τ g).mp hg r),
-              ← prod_coe_sort T, ← Fintype.prod_equiv e _ _ fun _ => rfl]
-          · simp only [condChi, hr, ↓reduceIte, abs_zero, mul_zero]
-            exact mul_nonneg hcoef (abs_nonneg _)
-      _ ≤ (2 ^ Δ / (Fintype.card Seed₂ : ℝ)) * (2 * (Fintype.card Seed₂ : ℝ) * ε_nm) :=
-          (mul_sum ..).symm.trans_le
-            (mul_le_mul_of_nonneg_left (sum_abs_signVal_mul_prod_le hnm hp a₀ hm f hf) hcoef)
-      _ = 2 ^ (Δ + 1) * ε_nm := by
-          rw [Real.rpow_add two_pos, Real.rpow_one]
-          field_simp
-  linarith [abs_sub_abs_le_abs_sub (bias Z S') (∑ r : Seed₂, (R' r).toReal * evalCond r),
-    hbias_Z ▸ abs_sum_mul_sub_le R R' evalCond heval_abs, show dist R R' ≤ γ from hR'_close]
-
-/-! ### Sampler-conditioning reduction (Chattopadhyay–Zuckerman 2019) -/
 
 /-- **CZ19 bad-seed lemma for a fixed first source**: given a `t`-non-malleable extractor `nmExt`
 with advice on `Fin D` and a `k₁`-source `p` on `X`, for every bias threshold `η > 0` there exist
@@ -450,6 +327,22 @@ theorem toOuterMeasure_badRows_le_of_strongCondenser
     hR'_close
   linarith [(abs_le.mp hdist).2]
 
+private theorem dist_uniformOfFintype_bool_le_half (r : PMF Bool) :
+    dist r (PMF.uniformOfFintype Bool) ≤ 1 / 2 := by
+  rw [dist_uniformOfFintype_bool]
+  have h0 : 0 ≤ (r true).toReal := ENNReal.toReal_nonneg
+  have h1 : (r true).toReal ≤ 1 :=
+    (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one r true)).trans_eq ENNReal.toReal_one
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
+
+private theorem nonneg_of_isKWiseResilient {D t q_bad : ℕ} {ε_res : ℝ} {f : BitString D → Bool}
+    (hq_bad : q_bad ≤ D) (hf_res : BitString.IsKWiseResilient (t + 1) q_bad ε_res f) :
+    0 ≤ ε_res := by
+  obtain ⟨Q, -, hQcard⟩ :=
+    exists_subset_card_eq (s := (univ : Finset (Fin D))) (by simpa using hq_bad)
+  exact (coalitionInfluence_nonneg _ Q f).trans
+    (hf_res Q hQcard _ (isKWiseIndependent_uniformOfFintype (t + 1)))
+
 /-- **Chattopadhyay–Zuckerman strong two-source extractor reduction (condenser form)**:
 combining a strong seeded condenser `cond : Y → Fin D → Seed₂` (condensing every
 `(k₂ - s)`-source jointly with the uniform seed to deficiency at most `Δ` and error `γ`),
@@ -496,11 +389,7 @@ theorem isStrongTwoSourceExtractor_of_resilient_condenser
     toOuterMeasure_badRows_le_of_strongCondenser hcond hB_avg hq
   have hε_bias : 0 ≤ ε_bias :=
     (abs_nonneg _).trans (hf_bias _ (isKWiseIndependent_uniformOfFintype (t + 1)))
-  have hε_res : 0 ≤ ε_res := by
-    obtain ⟨Q, -, hQcard⟩ :=
-      exists_subset_card_eq (s := (univ : Finset (Fin D))) (by simpa using hq_bad)
-    exact (coalitionInfluence_nonneg _ Q f).trans
-      (hf_res Q hQcard _ (isKWiseIndependent_uniformOfFintype (t + 1)))
+  have hε_res : 0 ≤ ε_res := nonneg_of_isKWiseResilient hq_bad hf_res
   let E : ℝ := ε_bias + ε_res + (D : ℝ) ^ (t + 1) * η
   have hE : 0 ≤ E := by positivity
   let out (y : Y) : PMF Bool := (p.map fun x i => nmExt x (cond y i) i).map f
@@ -511,13 +400,8 @@ theorem isStrongTwoSourceExtractor_of_resilient_condenser
   have hpt (y : Y) :
       dist (out y) (PMF.uniformOfFintype Bool) ≤ E + if y ∈ Y_bad then (1 / 2 : ℝ) else 0 := by
     by_cases hy : y ∈ Y_bad
-    · rw [ite_eq_left hy, dist_uniformOfFintype_bool]
-      have h0 : 0 ≤ (out y true).toReal := ENNReal.toReal_nonneg
-      have h1 : (out y true).toReal ≤ 1 :=
-        (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (out y) true)).trans_eq
-          ENNReal.toReal_one
-      have hhalf : |(out y true).toReal - 1 / 2| ≤ 1 / 2 := abs_le.mpr ⟨by linarith, by linarith⟩
-      linarith
+    · rw [ite_eq_left hy]
+      linarith [dist_uniformOfFintype_bool_le_half (out y)]
     · rw [ite_eq_right hy, add_zero]
       have hQ : #(univ.filter fun i : Fin D => cond y i ∈ B i) ≤ q_bad :=
         (Nat.le_floor (not_lt.mp hy)).trans hq_floor
@@ -562,13 +446,13 @@ theorem isTwoSourceExtractor_of_resilient_condenser
 
 /-- **Strong two-source extractor reduction using a strong seeded extractor**: instantiating
 `isStrongTwoSourceExtractor_of_resilient_condenser` at `Δ = 0` via `IsStrongExtractor cond (k₂ - s)
-ε_ext` (`0 ≤ s`). Keeps both `ε_ext` and `2 ^ (-s) / 2` outside the `D ^ (t + 1)` factor. -/
+ε_ext`. Keeps both `ε_ext` and `2 ^ (-s) / 2` outside the `D ^ (t + 1)` factor. -/
 theorem isStrongTwoSourceExtractor_of_resilient_strongExtractor
     {X Y Seed₂ : Type*} [Finite X] [Fintype Y] {D : ℕ} [NeZero D]
     [Fintype Seed₂] [Nonempty Seed₂]
     (cond : Y → Fin D → Seed₂) (nmExt : X → Seed₂ → Fin D → Bool) (f : BitString D → Bool)
     {k₁ k₂ s ε_ext ε_nm η ε_bias ε_res : ℝ} {t q_bad : ℕ}
-    (hs : 0 ≤ s) (hη : 0 < η) (hcond : IsStrongExtractor cond (k₂ - s) ε_ext)
+    (hη : 0 < η) (hcond : IsStrongExtractor cond (k₂ - s) ε_ext)
     (hnm : IsAdviceNonMalleableExtractor nmExt t k₁ ε_nm)
     (hq_floor : Nat.floor ((2 * (min (t + 1) D : ℕ) * ε_nm / η + ε_ext) * D) ≤ q_bad)
     (hq_bad : q_bad ≤ D)
@@ -578,14 +462,29 @@ theorem isStrongTwoSourceExtractor_of_resilient_strongExtractor
     IsStrongTwoSourceExtractor (fun x y => f fun i => nmExt x (cond y i) i) k₁ k₂
       (ε_bias + ε_res + (D : ℝ) ^ (t + 1) * η + 2 ^ (-s) / 2) := by
   intro p q hp hq
-  have hε_ext : 0 ≤ ε_ext := dist_nonneg.trans (hcond q (by linarith))
-  exact isStrongTwoSourceExtractor_of_resilient_condenser (Δ := 0) (γ := ⟨ε_ext, hε_ext⟩)
-    cond nmExt f hη
-    (fun q' hq' => ⟨PMF.uniformOfFintype (Fin D × Seed₂), by simp, hcond q' hq'⟩)
-    hnm (by
-      rw [Real.rpow_zero, one_mul]
-      exact hq_floor)
-    hq_bad hf_bias hf_res p q hp hq
+  by_cases hs : 0 ≤ s
+  · have hε_ext : 0 ≤ ε_ext := dist_nonneg.trans (hcond q (by linarith))
+    exact isStrongTwoSourceExtractor_of_resilient_condenser (Δ := 0) (γ := ⟨ε_ext, hε_ext⟩)
+      cond nmExt f hη
+      (fun q' hq' => ⟨PMF.uniformOfFintype (Fin D × Seed₂), by simp, hcond q' hq'⟩)
+      hnm (by
+        rw [Real.rpow_zero, one_mul]
+        exact hq_floor)
+      hq_bad hf_bias hf_res p q hp hq
+  · have hε_bias : 0 ≤ ε_bias :=
+      (abs_nonneg _).trans (hf_bias _ (isKWiseIndependent_uniformOfFintype (t + 1)))
+    have hε_res : 0 ≤ ε_res := nonneg_of_isKWiseResilient hq_bad hf_res
+    have hpow : (1 : ℝ) ≤ 2 ^ (-s) := Real.one_le_rpow one_le_two (by linarith)
+    have hterm : 0 ≤ (D : ℝ) ^ (t + 1) * η := by positivity
+    calc _ = ∑ y : Y, (q y).toReal *
+              dist (p.map fun x => f fun i => nmExt x (cond y i) i)
+                (PMF.uniformOfFintype Bool) := by
+            simp_rw [← dist_bind_pair, PMF.map_comp, Function.comp_def]
+      _ ≤ ∑ y : Y, (q y).toReal * (1 / 2 : ℝ) :=
+            sum_le_sum fun y _ =>
+              mul_le_mul_of_nonneg_left (dist_uniformOfFintype_bool_le_half _) ENNReal.toReal_nonneg
+      _ = 1 / 2 := by rw [← sum_mul, sum_toReal, one_mul]
+      _ ≤ _ := by linarith
 
 /-- **Two-source extractor reduction using a strong seeded extractor**: forgetting the revealed
 second source in `isStrongTwoSourceExtractor_of_resilient_strongExtractor`. -/
@@ -594,7 +493,7 @@ theorem isTwoSourceExtractor_of_resilient_strongExtractor
     [Fintype Seed₂] [Nonempty Seed₂]
     (cond : Y → Fin D → Seed₂) (nmExt : X → Seed₂ → Fin D → Bool) (f : BitString D → Bool)
     {k₁ k₂ s ε_ext ε_nm η ε_bias ε_res : ℝ} {t q_bad : ℕ}
-    (hs : 0 ≤ s) (hη : 0 < η) (hcond : IsStrongExtractor cond (k₂ - s) ε_ext)
+    (hη : 0 < η) (hcond : IsStrongExtractor cond (k₂ - s) ε_ext)
     (hnm : IsAdviceNonMalleableExtractor nmExt t k₁ ε_nm)
     (hq_floor : Nat.floor ((2 * (min (t + 1) D : ℕ) * ε_nm / η + ε_ext) * D) ≤ q_bad)
     (hq_bad : q_bad ≤ D)
@@ -604,7 +503,7 @@ theorem isTwoSourceExtractor_of_resilient_strongExtractor
     IsTwoSourceExtractor (fun x y => f fun i => nmExt x (cond y i) i) k₁ k₂
       (ε_bias + ε_res + (D : ℝ) ^ (t + 1) * η + 2 ^ (-s) / 2) := by
   cases nonempty_fintype Y
-  exact (isStrongTwoSourceExtractor_of_resilient_strongExtractor cond nmExt f hs hη hcond hnm
+  exact (isStrongTwoSourceExtractor_of_resilient_strongExtractor cond nmExt f hη hcond hnm
     hq_floor hq_bad hf_bias hf_res).isTwoSourceExtractor
 
 end Cslib.Probability

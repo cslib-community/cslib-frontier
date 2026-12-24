@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.ResilientComposition
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.ResilientTwoSource
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Resilience.NOBF
 
 /-!
 # Chattopadhyay–Zuckerman resilient functions and two-source extractor reduction
@@ -34,8 +35,8 @@ Non-vacuous concrete instances and boundary checks across the five modules forma
    and `isTwoSourceExtractor_of_resilient_strongExtractor` (`k₁ = 21 < 24`,
    `k₂ = 23 ≤ log₂ |Y| - 1`, error `1 / 4`), a low-entropy CZ19 parameter-regime witness
    (`k₁ = 2000 = log₂ |X| / 2`, `k₂ = 500 = log₂ |Y| / 2`, `q_bad = 2 ^ 28 ≥ 1`, error
-   `7 / 32 < 1 / 2`), a Markov bad-seed check on `LinearHash.isStrongExtractor`, and a
-   constant-function boundary check at the trivial `1 / 2` Boolean threshold.
+   `7 / 32 < 1 / 2`), and a constant-function boundary check at the trivial `1 / 2` Boolean
+   threshold.
 -/
 
 set_option linter.privateModule false
@@ -647,50 +648,6 @@ theorem cz_blockCondenser_twoSourceExtractor :
   refine h.mono le_rfl le_rfl (le_of_eq ?_)
   norm_num
 
--- Exercise Markov bad-seed extraction (`exists_badSet_isSource_of_isStrongExtractor`) on
--- `LinearHash.isStrongExtractor 10 1` (`D = 1024`, `k₂ = 7 < 10`, `ε_ext = 1 / 16`, `δ = 1 / 8`
--- -> `#B ≤ 512`).
-example (q : PMF (BitString 10)) (hq : 7 ≤ minEntropy q) :
-    let eSeed : (Fin 1 → BitString 10) ≃ Fin 1024 :=
-      Fintype.equivFinOfCardEq (by simp)
-    ∃ B : Finset (Fin 1024), #B ≤ 512 ∧
-      ∀ i ∉ B, IsSource (q.map fun y => LinearHash.hash (eSeed.symm i) y) 1 (1 / 8 : ℝ≥0) := by
-  intro eSeed
-  have hhk : ((1 : ℕ) : ℝ) + 2 * Real.logb 2 ((1 / 8 : ℝ)⁻¹) ≤ 7 := by
-    rw [show (1 / 8 : ℝ)⁻¹ = (2 : ℝ) ^ 3 by norm_num, Real.logb_pow]
-    norm_num
-  have hLH := LinearHash.isStrongExtractor 10 1 (by norm_num : (0 : ℝ) < 1 / 8) hhk
-  have hcond : IsStrongExtractor (fun y i => LinearHash.hash (eSeed.symm i) y) 7 (1 / 16) := by
-    intro source hsource
-    let e := Equiv.prodCongr eSeed (Equiv.refl (BitString 1))
-    have hmapL :
-        (source.bind fun y => (PMF.uniformOfFintype (Fin 1024)).map fun i =>
-          (i, LinearHash.hash (eSeed.symm i) y)) =
-        (source.bind fun y => (PMF.uniformOfFintype (Fin 1 → BitString 10)).map fun s =>
-          (s, LinearHash.hash s y)).map e := by
-      rw [PMF.map_bind]
-      refine congrArg (source.bind ·) (funext fun y => ?_)
-      rw [PMF.map_comp, ← uniformOfFintype_map_equiv eSeed, PMF.map_comp]
-      refine congrArg (fun g => (PMF.uniformOfFintype (Fin 1 → BitString 10)).map g) ?_
-      funext s
-      simp [e]
-    have hmapR :
-        (PMF.uniformOfFintype ((Fin 1 → BitString 10) × BitString 1)).map e =
-          PMF.uniformOfFintype (Fin 1024 × BitString 1) :=
-      uniformOfFintype_map_equiv e
-    rw [hmapL, ← hmapR]
-    have hd := (dist_map_le _ _ e).trans (hLH source hsource)
-    linarith
-  obtain ⟨B, hBcard, hBgood⟩ :=
-    exists_badSet_isSource_of_isStrongExtractor hcond hq (by norm_num : (0 : ℝ≥0) < 1 / 8)
-  have hlog : Real.logb 2 (Fintype.card (BitString 1)) = 1 := by
-    have hcard : Fintype.card (BitString 1) = 2 := by simp
-    rw [hcard, Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two]
-  rw [hlog] at hBgood
-  have hfloor : Nat.floor ((1 / 16 : ℝ) * (1024 : ℕ) / ((1 / 8 : ℝ≥0) : ℝ)) ≤ 512 := by
-    norm_num
-  exact ⟨B, hBcard.trans hfloor, hBgood⟩
-
 -- Concrete unconditional `IsTwoSourceExtractor` witness via
 -- `isTwoSourceExtractor_of_resilient_strongExtractor` where BOTH sources miss at least 1 bit of
 -- min-entropy (`k₁ = 21 ≤ log₂ |X| - 1`, `k₂ = 23 ≤ log₂ |Y| - 1`), achieving non-trivial error
@@ -752,7 +709,7 @@ example :
   exact (isTwoSourceExtractor_of_resilient_strongExtractor (s := 2) (η := 1 / 8)
     (fun (y : BitString 24) (_ : Fin 1) => y)
     (fun (x r : BitString 24) (_ : Fin 1) => LinearHash.hash (fun _ : Fin 1 => r) x 0)
-    (fun z : BitString 1 => z 0) (by norm_num) (by norm_num) hcond hnm
+    (fun z : BitString 1 => z 0) (by norm_num) hcond hnm
     (by norm_num [show min (0 + 1) 1 = 1 by decide])
     (by decide) (proj0_bias_zero 1) (isKWiseResilient_zero_zero 1 _)).mono le_rfl le_rfl
     (by norm_num)
@@ -773,7 +730,7 @@ example
     IsStrongTwoSourceExtractor (fun x y => f fun i => nmExt x (cond y i) i) 2000 500 (7 / 32) ∧
       (7 / 32 : ℝ) < 1 / 2 := by
   have h := isStrongTwoSourceExtractor_of_resilient_strongExtractor
-    (s := 4) (η := 1 / (2 : ℝ) ^ 124) cond nmExt f (by norm_num) (by positivity) hcond hnm
+    (s := 4) (η := 1 / (2 : ℝ) ^ 124) cond nmExt f (by positivity) hcond hnm
     (by
       have hmin : min (2 + 1) (2 ^ 40) = 3 := by decide
       rw [hmin]
