@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Divergence.Renyi.Gaussian
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity

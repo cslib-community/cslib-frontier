@@ -95,7 +95,7 @@ register_result "gaussian-renyi-divergence" where
     BunSteinke2016 arXiv:1605.02065v1 (SHA-256 dce7b0a7: §2.2 Lems. 2.4–2.5, p. 13). Verified all \
     4 theorems, 1 corollary, scope caveats, and standard axioms only."
   scope := "Exact real-valued Gaussian measures ProbabilityTheory.gaussianReal and finite \
-    products Measure.pi over [Fintype ι] with equal positive coordinate variances v ≠ 0 and \
+    products Measure.pi over [Fintype ι] with equal per-coordinate positive variances v ≠ 0 and \
     finite orders 1 < α (no α → 1 KL limit or unequal-variance case)."
 
 register_result "measure-dp-rdp-zcdp" where
