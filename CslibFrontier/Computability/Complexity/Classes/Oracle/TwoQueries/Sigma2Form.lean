@@ -7,9 +7,11 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Refinement
-public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Tree
+public import CslibFrontier.Computability.Complexity.Classes.PH
+public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Dichotomy
+import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 
 /-!
 # The normal form of `Σ₂`

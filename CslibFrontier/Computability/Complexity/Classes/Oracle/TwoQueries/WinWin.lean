@@ -61,12 +61,9 @@ def WinWin : Prop :=
           (encProd encBits (encProd encUnary encUnary))
           (encProd encBool (encProd encBool encBits)) ∧
         ∀ (x : Str) (h ℓ : ℕ), hmin.eval x.length ≤ h → h ^ d ≤ 2 ^ ℓ → 2 ^ ℓ ≤ h ^ (2 * d) →
-          ((alg (x, h, ℓ)).1 = false → ((alg (x, h, ℓ)).2.1 = true ↔ x ∈ A)) ∧
-          ((alg (x, h, ℓ)).1 = true → (alg (x, h, ℓ)).2.1 = false →
-            h ≤ (alg (x, h, ℓ)).2.2.length ∧ (alg (x, h, ℓ)).2.2 ∉ (encCNF '' SAT : Set Str) ∧
-              (alg (x, h, ℓ)).2.2 ∉ E) ∧
-          ((alg (x, h, ℓ)).1 = true → (alg (x, h, ℓ)).2.1 = true →
-            (alg (x, h, ℓ)).2.2.length = 2 ^ ℓ ∧
-              ∀ t : ℕ, t ^ 4 ≤ h → HardTable ℓ t (alg (x, h, ℓ)).2.2)
+          ∀ (o₁ o₂ : Bool) (u : Str), alg (x, h, ℓ) = (o₁, o₂, u) →
+            (o₁ = false → (o₂ = true ↔ x ∈ A)) ∧
+            (o₁ = true → o₂ = false → h ≤ u.length ∧ u ∉ (encCNF '' SAT : Set Str) ∧ u ∉ E) ∧
+            (o₁ = true → o₂ = true → u.length = 2 ^ ℓ ∧ ∀ t : ℕ, t ^ 4 ≤ h → HardTable ℓ t u)
 
 end Cslib.Complexity.TwoQueries

@@ -51,10 +51,12 @@ register_result "fortnow-two-queries-collapse" where
     of the unrefereed preprint itself and not of the literature, stated as a hypothesis and not \
     yet formalized. \
     The statements are therefore the paper's Theorem 1 with those theorems as hypotheses, not \
-    a proof from P^{NP[1]} = P^{NP[2]} alone, and they are not stand-ins for it. Two \
+    a proof from P^{NP[1]} = P^{NP[2]} alone, and they are not stand-ins for it. Three \
     departures from the paper's statements: HardTablePRG is stated with the absolute value of \
     the difference of the acceptance fractions (the PDF text lacks it, and Section 6 needs the \
-    lower-bound direction), and the requests of Lemma 8 and the gap of Lemma 10 are at least \
+    lower-bound direction) and only for the unit fractions δ = 1/e (the paper's Theorem 3 is \
+    for every δ > 0, and Section 6 uses δ = 1/(4d)), which makes the hypothesis weaker; and \
+    the requests of Lemma 8 and the gap of Lemma 10 are at least \
     as long as the paper's bounds, where the paper has exactly that length (for the requests, \
     the guarantee of exists_pad that Corollary 9 uses); the exact lengths are not formalized \
     and only the lower bounds are used. The proof follows Section \

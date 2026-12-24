@@ -113,8 +113,9 @@ private theorem polyBounded_two_pow_clog {c₁ c₂ : ℕ} {f : ℕ → ℕ}
 
 /-- **The parameters of Section 6.** For a polynomially bounded `W` there is an exponent function
 `S (n) = s₁ + D ⌈log₂ (n + 1)⌉`, at least `k₀ + 3`, with `W n ≤ 2 ^ S n`, such that
-`2 ^ (a S (|x|))` and `d S (|x|) a` are computed in unary in polynomial time from `x`, and
-`2 ^ (b d S (|x|))` is polynomially bounded in `|x|`. -/
+`2 ^ (a S (|x|))` and `d S (|x|) a` are computed in unary in polynomial time from `x`, `b d S (n)`
+is computed in unary in polynomial time from `n` in unary, and `2 ^ (b d S (|x|))` is polynomially
+bounded in `|x|`. -/
 theorem exists_parameters {W : ℕ → ℕ} (hW : PolynomiallyBounded W) (k₀ d a b : ℕ) :
     ∃ S : ℕ → ℕ, (∀ n, k₀ + 3 ≤ S n) ∧ (∀ n, W n ≤ 2 ^ S n) ∧
       ComputableInPolyTime (fun x : Str => 2 ^ (S x.length * a)) encBits encUnary ∧

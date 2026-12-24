@@ -74,23 +74,24 @@ private def finalCheck (V : Str × Str → Bool) (f : Str × Str → Str) (s : S
   (!o.1 && o.2.1) || (o.1 && !o.2.1 && !V (o.2.2, f (x, y))) ||
     (o.1 && o.2.1 && !s x o.2.2 (f (x, y)))
 
-/-- **The final question on the outcome of the win-win algorithm.** Whatever the outcome `o` is,
-the question `∃ y, finalCheck V f s x o y` has the answer `x ∈ A`, given what each of the three
-cases of the outcome says: the value `o.2.1` of `A (x)`, a gap `o.2.2` that `V` decides on the
-formulas `f (x, y)`, and a hard truth table `o.2.2` for which the seed test `s` decides them. -/
+/-- **The final question on the outcome of the win-win algorithm.** Whatever the outcome
+`(o₁, o₂, u)` is, the question `∃ y, finalCheck V f s x (o₁, o₂, u) y` has the answer `x ∈ A`,
+given what each of the three cases of the outcome says: the value `o₂` of `A (x)`, a gap `u` that
+`V` decides on the formulas `f (x, y)`, and a hard truth table `u` for which the seed test `s`
+decides them. -/
 private theorem exists_finalCheck_iff {A : Set Str} {V : Str × Str → Bool} {f : Str × Str → Str}
-    {s : Str → Str → Str → Bool} {ℓ : Polynomial ℕ} {x : Str} {o : Bool × Bool × Str}
+    {s : Str → Str → Str → Bool} {ℓ : Polynomial ℕ} {x : Str} {o₁ o₂ : Bool} {u : Str}
     (hfA : x ∈ A ↔ ∃ y : Str, y.length = ℓ.eval x.length ∧ f (x, y) ∉ 𝒮)
-    (hval : o.1 = false → (o.2.1 = true ↔ x ∈ A))
-    (hgap : o.1 = true → o.2.1 = false → ∀ y : Str, y.length = ℓ.eval x.length →
-      (V (o.2.2, f (x, y)) = true ↔ f (x, y) ∈ 𝒮))
-    (hhard : o.1 = true → o.2.1 = true → ∀ y : Str, y.length = ℓ.eval x.length →
-      (s x o.2.2 (f (x, y)) = true ↔ f (x, y) ∈ 𝒮)) :
-    (∃ y : Str, y.length = ℓ.eval x.length ∧ finalCheck V f s x o y = true) ↔ x ∈ A := by
+    (hval : o₁ = false → (o₂ = true ↔ x ∈ A))
+    (hgap : o₁ = true → o₂ = false → ∀ y : Str, y.length = ℓ.eval x.length →
+      (V (u, f (x, y)) = true ↔ f (x, y) ∈ 𝒮))
+    (hhard : o₁ = true → o₂ = true → ∀ y : Str, y.length = ℓ.eval x.length →
+      (s x u (f (x, y)) = true ↔ f (x, y) ∈ 𝒮)) :
+    (∃ y : Str, y.length = ℓ.eval x.length ∧ finalCheck V f s x (o₁, o₂, u) y = true) ↔
+      x ∈ A := by
   have hex : ∃ y : Str, y.length = ℓ.eval x.length :=
     ⟨List.replicate (ℓ.eval x.length) false, List.length_replicate⟩
-  obtain ⟨o1, o2, u⟩ := o
-  cases o1 <;> cases o2
+  cases o₁ <;> cases o₂
   · simpa [finalCheck] using hval rfl
   · simpa [finalCheck, hex] using hval rfl
   · rw [hfA]
@@ -100,6 +101,7 @@ private theorem exists_finalCheck_iff {A : Set Str} {V : Str × Str → Bool} {f
     exact exists_congr fun y => and_congr_right fun hy => by
       simpa [finalCheck] using (hhard rfl rfl y hy).not
 
+/-- The set of outcomes and inputs for which the last question has a witness is in `NP`. -/
 private theorem finalCheck_mem_NP {V : Str × Str → Bool} {f : Str × Str → Str}
     {s : Str → Str → Str → Bool} {ℓ : Polynomial ℕ}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool)
@@ -153,10 +155,8 @@ private theorem mem_PWithOracle_of_outcome {A : Set Str} {T : Bool → Set Str}
       (halg.comp (hin.computableInPolyTimeWithOracle 𝒮))), fun x => hgF _⟩
   have hAeq : A = T true ∪ ((T false)ᶜ ∩ {x | (x, alg (x, h x, L x)) ∈ Fset}) := by
     ext x
-    have h1 := hTA true x
-    have h0 := hTA false x
-    have hc := hcorrect x
-    by_cases hx1 : x ∈ T true <;> by_cases hx0 : x ∈ T false <;> simp_all
+    by_cases hx1 : x ∈ T true <;> by_cases hx0 : x ∈ T false <;>
+      simp_all [hTA true x, hTA false x, hcorrect x]
   rw [hAeq]
   exact union_mem_PWithOracle (hNPo (hT true))
     (inter_mem_PWithOracle (compl_mem_PWithOracle (hNPo (hT false))) hFx)
@@ -169,8 +169,7 @@ private theorem exists_dominating (c a' : ℕ) (rl m hmin : Polynomial ℕ) :
       rl.eval (2 * n + 1 + m.eval n) ≤ W.eval n ∧ hmin.eval n ≤ W.eval n ∧
       m.eval n ≤ W.eval n :=
   ⟨.C c * (2 * .X + 1 + m + 1) ^ a' + rl.comp (2 * .X + 1 + m) + hmin + m, fun n => by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
-      Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat, Polynomial.eval_comp]
+    simp [Polynomial.eval_comp]
     omega⟩
 
 /-- For `h = 2 ^ (S a)`: `h ^ d = 2 ^ (d S a)`, which is at most `h ^ (2 d)`. -/
@@ -204,45 +203,10 @@ theorem sigma_two_subset_PNP (HP : PNPCollapse)
   obtain ⟨S, hSge, hWS, hTwo, hLpt, hseedpt, hbudget⟩ :=
     exists_parameters (W := fun n => Wp.eval n) (by fun_prop) k₀ d a b
   -- the parameters: `S = s (n)`, `k = d S`, `N = 2 ^ k`, `h = 2 ^ (a S)` and `L = 2 ^ (a k)`
+  have hpp := fun n => pow_pow_bounds (S n) d a
   have hSk : ∀ n, S n ≤ d * S n := fun n => Nat.le_mul_of_pos_left _ hd1
-  have hSh : ∀ n, S n ≤ S n * a := fun n => Nat.le_mul_of_pos_right _ ha
-  have hhd : ∀ n, (2 ^ (S n * a)) ^ d = 2 ^ (d * S n * a) := fun n => (pow_pow_bounds _ _ _).1
-  have hhd2 : ∀ n, 2 ^ (d * S n * a) ≤ (2 ^ (S n * a)) ^ (2 * d) := fun n =>
-    (pow_pow_bounds _ _ _).2
-  have hcorrect : ∀ x : Str, x ∉ T false → x ∉ T true →
-      ((x, alg (x, 2 ^ (S x.length * a), d * S x.length * a)) ∈
-        {w : Str × Bool × Bool × Str | ∃ y : Str, y.length = ℓ.eval w.1.length ∧
-          finalCheck V f (fun x zs z => seedTest F V q (b * (d * S x.length))
-            (rl.eval x.length) x zs z) w.1 w.2 y = true} ↔ x ∈ A) := by
-    intro x hx0 hx1
-    simp only [Set.mem_ofPred_eq]
-    have hWx := hWp x.length
-    have hSx := hWS x.length
-    have hkN : 2 ^ S x.length ≤ 2 ^ (d * S x.length) :=
-      Nat.pow_le_pow_right Nat.two_pos (hSk _)
-    have hm : m.eval x.length ≤ 2 ^ (S x.length * a) :=
-      hWx.2.2.2.trans (hSx.trans (Nat.pow_le_pow_right Nat.two_pos (hSh _)))
-    obtain ⟨hval, hgap, hhard⟩ := hspec x (2 ^ (S x.length * a)) (d * S x.length * a)
-      (hWx.2.2.1.trans (hSx.trans (Nat.pow_le_pow_right Nat.two_pos (hSh _)))) (hhd _).le
-      (hhd2 _)
-    refine exists_finalCheck_iff (hfA x) hval (fun h1 h2 y hy => ?_) fun h1 h2 y hy => ?_
-    · -- a gap
-      obtain ⟨hlen, hu1, hu2⟩ := hgap h1 h2
-      exact hVc _ _ hu1 hu2 (((hflen x y hy).trans hm).trans hlen)
-    · -- a hard truth table
-      obtain ⟨hulen, hhardu⟩ := hhard h1 h2
-      have hSgex := hSge x.length
-      have hk0 : k₀ ≤ d * S x.length := le_trans (by omega) (hSk _)
-      have hk3 : 3 ≤ d * S x.length := le_trans (by omega) (hSk _)
-      have hhu : ∀ t : ℕ, t ^ (4 * d) ≤ 2 ^ (d * S x.length * a) → HardTable (d * S x.length * a) t
-          (alg (x, 2 ^ (S x.length * a), d * S x.length * a)).2.2 := fun t ht => by
-        refine hhardu t ?_
-        rw [← hhd x.length, pow_mul] at ht
-        exact (Nat.pow_le_pow_iff_left (by omega)).mp ht
-      obtain ⟨hlenF, hfool⟩ := hPRG (d * S x.length) hk0 _ hulen hhu
-      exact seedTest_eq_true_iff_of_sampling hVs hVc (hqlen x) (hsamp x hx0 hx1) hc
-        (hflen x y hy) hk3 (hWx.2.1.trans (hSx.trans hkN)) (hWx.1.trans (hSx.trans hkN)) hlenF
-        hfool
+  have hSh : ∀ n, 2 ^ S n ≤ 2 ^ (S n * a) := fun n =>
+    Nat.pow_le_pow_right Nat.two_pos (Nat.le_mul_of_pos_right _ ha)
   -- the algorithm and the final check are computed in polynomial time
   have hST := computableInPolyTime_seedTest (F := F) (V := V) (q := q)
     (m := fun n => b * (d * S n)) (r := fun n => rl.eval n) hF hV hq hseedpt (unary_eval rl)
@@ -251,7 +215,26 @@ theorem sigma_two_subset_PNP (HP : PNPCollapse)
     (L := fun x => d * S x.length * a) hT hTA
     (finalCheck_mem_NP (ℓ := ℓ) (s := fun x zs z =>
       seedTest F V q (b * (d * S x.length)) (rl.eval x.length) x zs z) hV hf hST) halg hTwo
-    hLpt hcorrect
+    hLpt fun x hx0 hx1 => ?_
+  obtain ⟨o₁, o₂, u, hO⟩ : ∃ o₁ o₂ u,
+      alg (x, 2 ^ (S x.length * a), d * S x.length * a) = (o₁, o₂, u) := ⟨_, _, _, rfl⟩
+  have hWx := hWp x.length
+  have hW := (hWS x.length).trans (hSh x.length)
+  have hW' := (hWS x.length).trans (Nat.pow_le_pow_right Nat.two_pos (hSk x.length))
+  have hk := (hSge x.length).trans (hSk x.length)
+  obtain ⟨hval, hgap, hhard⟩ := hspec x _ _ (hWx.2.2.1.trans hW) (hpp _).1.le (hpp _).2 o₁ o₂ u hO
+  simp only [Set.mem_ofPred_eq, hO]
+  refine exists_finalCheck_iff (hfA x) hval (fun h1 h2 y hy => ?_) fun h1 h2 y hy => ?_
+  · -- a gap
+    obtain ⟨hlen, hu1, hu2⟩ := hgap h1 h2
+    exact hVc _ _ hu1 hu2 (((hflen x y hy).trans (hWx.2.2.2.trans hW)).trans hlen)
+  · -- a hard truth table
+    obtain ⟨hulen, hhardu⟩ := hhard h1 h2
+    obtain ⟨hlenF, hfool⟩ := hPRG (d * S x.length) (by omega) u hulen fun t ht =>
+      hhardu t <| (Nat.pow_le_pow_iff_left (by omega : d ≠ 0)).mp <| by rwa [← pow_mul, (hpp _).1]
+    exact seedTest_eq_true_iff_of_sampling hVs hVc (hqlen x) (hsamp x hx0 hx1)
+      (hc x _) (hflen x y hy) (by omega) (hWx.2.1.trans hW') (hWx.1.trans hW') hlenF
+      hfool
 
 /-- **`Σ₂ ⊆ P^{NP[1]}` under the two-queries hypothesis** [Fortnow2026, Section 6].
 

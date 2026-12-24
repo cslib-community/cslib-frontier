@@ -58,8 +58,8 @@ def HardTable (ℓ t : ℕ) (z : Str) : Prop :=
     List.ofFn (truthTable ℓ f) ≠ z
 
 /-- **Theorem 3** of [Fortnow2026] (after Impagliazzo and Wigderson, Kabanets and van
-Melkebeek, and Umans), for `δ = 1 / e`: there are positive integers `a` and `b` and a
-polynomial-time function `F` such that, for every large power of two `N = 2 ^ k`, if `z*` has
+Melkebeek, and Umans), for `δ = 1 / e`: there are a positive integer `a`, a natural number `b` and
+a polynomial-time function `F` such that, for every large power of two `N = 2 ^ k`, if `z*` has
 `N ^ a` bits and no circuit of size `t` with `t ^ e ≤ N ^ a` (that is, of size at most
 `(N ^ a) ^ δ`) has the truth table `z*`, then `σ ↦ F (z*, σ)`, on seeds of `b log₂ N` bits, has
 `N` bits and every circuit `C` of size at most `N` on `N` inputs accepts it with probability within

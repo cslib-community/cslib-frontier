@@ -142,7 +142,7 @@ theorem seedTest_eq_true_iff_of_sampling {F : Str × Str → Str} {V : Str × St
     (hq : ∀ r, mm ≤ (q (x, r)).length)
     (hgap : 3 * 2 ^ rl.eval x.length ≤ 8 * acceptCount
       (fun y => decide (q y ∉ (encCNF '' SAT : Set Str) ∧ q y ∉ E)) x (rl.eval x.length))
-    (hc : ∀ (x z : Str) (L : ℕ), rl.eval (2 * x.length + 1 + z.length) ≤ L →
+    (hc : ∀ L : ℕ, rl.eval (2 * x.length + 1 + z.length) ≤ L →
       complexity interpretation (single fun y : BitString L =>
         V (q (x, (List.ofFn y).take (rl.eval x.length)), z)) ≤
           c * (2 * x.length + 1 + z.length + 1) ^ a)
@@ -162,7 +162,7 @@ theorem seedTest_eq_true_iff_of_sampling {F : Str × Str → Str} {V : Str × St
   exact seedTest_eq_true_iff (C := fun y => V (q (x, (List.ofFn y).take (rl.eval x.length)), z))
     (fun _ => rfl) hk hrk hlen
     (hfool (fun y => V (q (x, (List.ofFn y).take (rl.eval x.length)), z))
-      ((hc x z _ hr).trans hsize))
+      ((hc _ hr).trans hsize))
     (fun u h => hVs _ _ h) hdec.2
 
 end Cslib.Complexity.TwoQueries
