@@ -1583,7 +1583,8 @@ theorem schnorrDecodableGroups_cramerShoup_outputBounded
       have : NeZero desc.modulus := ⟨desc.prime_modulus.ne_zero⟩
       exact length_encNat_mono (ZMod.val_lt _).le)
     (fun desc x y => length_encNat_mono (Nat.mod_lt _ desc.prime_modulus.pos).le)
-    (fun desc a x => length_encNat_mono (Nat.mod_lt _ desc.prime_modulus.pos).le)
+    (fun desc a x => length_encNat_mono <|
+      (Nat.powMod_def ..).symm ▸ (Nat.mod_lt _ desc.prime_modulus.pos).le)
 
 /-- Original library theorem in `cslib-frontier`'s pull-based strict-PPT UC model (no ITM UC
 theorem is claimed): designated simulator witness instantiating `witness_pkeProtocol` with
