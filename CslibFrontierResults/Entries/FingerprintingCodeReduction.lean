@@ -42,7 +42,14 @@ register_result "vadhan2016-fingerprinting-codes" where
     Cslib.Privacy.not_dp_attributeMeans_of_isStronglySecure,
     Cslib.Privacy.not_dp_attributeMeans_of_bonehShaw
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (checker tholop-source-vadhan-fpc; not human review) passed (SOURCE PASS) at commit \
+    14f183f22bf7ad085c65bde53ff3529f1c3c45f7 on 2026-12-24 UTC against Vadhan2016 August 9, 2016 \
+    tutorial manuscript PDF (SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.3 Definitions 5.16–5.17, \
+    Claim 5.19, and Theorem 5.20 (printed pp. 46–49 / PDF pp. 47–50); full 6-point audit recorded \
+    in the PR description."
   scope := "Discrete PMF model for fingerprinting codes (FingerprintingCode n d TK) and mechanisms \
     M : (Fin n → Fin d → Bool) → PMF (Fin d → ℝ) under HammingAdjacent, using \
     Cslib.Crypto.Negligible for asymptotic negl(n) error; computational efficiency of Gen, Trace, \
