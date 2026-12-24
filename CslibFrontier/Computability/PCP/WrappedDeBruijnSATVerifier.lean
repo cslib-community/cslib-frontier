@@ -287,8 +287,9 @@ private theorem exists_wrappedDeBruijnSATVerifierQueriesSatisfy (φ : CNF ℕ) :
       fun _ h => List.mem_toFinset.mpr h)
   refine ⟨requests, hcard, ?_⟩
   delta wrappedDeBruijnSATVerifierOnTape at hcover
-  simpa only [wrappedDeBruijnSATVerifier, binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample,
-    sampler, width, wrappedDeBruijnSATVerifierTapeLength] using hcover
+  simpa only [wrappedDeBruijnSATVerifier,
+    binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample, sampler, width,
+    wrappedDeBruijnSATVerifierTapeLength] using hcover
 
 /-- A set of nearly linearly many channel-address pairs suffices for the randomized verifier.
 Any two fixed reply functions agreeing on the set induce the same outcome distribution. -/
