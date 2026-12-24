@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.GaussianStatePrep
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.RealRotation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Probability.StatisticalDistance.QuantumMeasurement
 import CslibFrontier.Tactic.PolyTime
@@ -85,10 +86,9 @@ reduction remains open in `#1213`.
 ## Main results
 
 * `Cslib.Quantum.Synthesis.wellFormed_compileDyadicCodes`,
-  `Cslib.Quantum.Synthesis.mem_qubits_compileDyadicCodes`,
   `Cslib.Quantum.Synthesis.length_compileDyadicCodes_le`,
-  `Cslib.Quantum.Synthesis.length_compileDyadicCodesInvEps_le`: well-formedness, wire footprint,
-  and explicit gate-count bounds.
+  `Cslib.Quantum.Synthesis.length_compileDyadicCodesInvEps_le`: well-formedness and explicit
+  gate-count bounds.
 * `Cslib.Quantum.Synthesis.norm_eval_compileDyadicGate_sub_le`,
   `Cslib.Quantum.Synthesis.norm_eval_compileDyadicCodes_sub_le`,
   `Cslib.Quantum.Synthesis.norm_eval_compileDyadicCodesInvEps_sub_le`,
@@ -100,8 +100,10 @@ reduction remains open in `#1213`.
   and total-variation (`CloseTo`) transfer on the `m` data qubits.
 * `Cslib.Quantum.Synthesis.computableInPolyTime_compileDyadicCodes`,
   `Cslib.Quantum.Synthesis.computableInPolyTime_compileDyadicCodesInvEps`,
+  `Cslib.Quantum.Synthesis.compileDyadicToUniformFamily_width`,
+  `Cslib.Quantum.Synthesis.compileDyadicToUniformFamily_gates`,
   `Cslib.Quantum.Synthesis.abs_acceptProb_compileDyadicToUniformFamily_sub_le`: native multi-tape
-  `ComputableInPolyTime` uniformity and acceptance-probability closeness.
+  `ComputableInPolyTime` uniformity, family projections, and acceptance-probability closeness.
 * `Cslib.Quantum.Synthesis.compileDyadicCodesInvEps_qftNDCodes_spec`,
   `Cslib.Quantum.Synthesis.exists_gateCode_coherentAffineQFT`,
   `Cslib.Quantum.Synthesis.exists_gateCode_gaussianStatePrepFamily`: native `{H, NOT, CNOT,
@@ -362,21 +364,6 @@ theorem wellFormed_compileDyadicCodes {m k W : ℕ} {gs : List DyadicGateCode}
   obtain ⟨g, hg, hmem⟩ := List.mem_flatMap.mp hgc
   exact wellFormed_compileDyadicGate (hgs g hg) hW gc hmem
 
-/-- Every wire touched by `compileDyadicCodes m k gs` lies below `dyadicCompileWidth m k`. -/
-theorem mem_qubits_compileDyadicCodes {m k : ℕ} {gs : List DyadicGateCode}
-    (hgs : ∀ g ∈ gs, g.WellFormed m) {gc : GateCode} (hgc : gc ∈ compileDyadicCodes m k gs)
-    {u : ℕ} (hu : u ∈ gc.qubits) : u < dyadicCompileWidth m k :=
-  (wellFormed_compileDyadicCodes hgs le_rfl gc hgc).lt_of_mem_qubits hu
-
-private theorem length_flatMap_le_mul {α β : Type*} (f : α → List β) {B : ℕ} (l : List α)
-    (h : ∀ a ∈ l, (f a).length ≤ B) : (l.flatMap f).length ≤ l.length * B := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.flatMap_cons, List.length_append, List.length_cons, Nat.add_one_mul]
-    exact (Nat.add_le_add (h a List.mem_cons_self)
-      (ih fun b hb => h b (List.mem_cons_of_mem _ hb))).trans_eq (Nat.add_comm _ _)
-
 /-- Per-gate length bound for `compileDyadicGate`: at most `132 * (k + 1) * 2 ^ k + 24` native
 gates. -/
 theorem length_compileDyadicGate_le (m k : ℕ) (g : DyadicGateCode) :
@@ -402,7 +389,7 @@ theorem length_compileDyadicGate_le (m k : ℕ) (g : DyadicGateCode) :
 /-- Full-circuit gate-count bound for `compileDyadicCodes`. -/
 theorem length_compileDyadicCodes_le (m k : ℕ) (gs : List DyadicGateCode) :
     (compileDyadicCodes m k gs).length ≤ gs.length * (132 * (k + 1) * 2 ^ k + 24) :=
-  length_flatMap_le_mul (compileDyadicGate m k) gs fun g _ => length_compileDyadicGate_le m k g
+  List.length_flatMap_le fun g _ => length_compileDyadicGate_le m k g
 
 /-- Explicit polynomial gate-count bound `O(|gs|² · invEps · log(|gs| · invEps))` for
 `compileDyadicCodesInvEps`. -/
@@ -414,8 +401,7 @@ theorem length_compileDyadicCodesInvEps_le (m : ℕ) {invEps : ℕ} (hN : 0 < in
   · rw [List.length_eq_zero_iff.mp h0]
     simp [compileDyadicCodesInvEps, compileDyadicCodes]
   · have hM : 0 < invEps * gs.length := Nat.mul_pos hN hpos
-    refine length_flatMap_le_mul (compileDyadicGate m (dyadicCompilePrec invEps gs.length)) gs
-      fun g _ => ?_
+    refine List.length_flatMap_le fun g _ => ?_
     cases g with
     | base c =>
       have h4 : (PhaseGateCode.realCodes m c).length ≤ 4 := by
@@ -988,15 +974,38 @@ def compileDyadicToUniformFamily (width : ℕ → ℕ) (gates : ℕ → List Dya
   width_pos _ := Nat.lt_of_lt_of_le (Nat.succ_pos _) (le_dyadicCompileWidth _ _)
   wellFormed n := wellFormed_compileDyadicCodes (hwf n) le_rfl
 
+/-- Compiled register width of `compileDyadicToUniformFamily`. -/
+@[simp] theorem compileDyadicToUniformFamily_width
+    {width : ℕ → ℕ} {gates : ℕ → List DyadicGateCode} {invEps : ℕ → ℕ}
+    {hwidth : ComputableInPolyTime width encUnary encUnary}
+    {hgates : ComputableInPolyTime gates encUnary (encList encDyadicGateCode)}
+    {hinvEps : ComputableInPolyTime invEps encUnary encUnary}
+    {hle : ∀ n, n ≤ width n} {hwf : ∀ n, ∀ g ∈ gates n, g.WellFormed (width n)} (n : ℕ) :
+    (compileDyadicToUniformFamily width gates invEps hwidth hgates hinvEps hle hwf).width n =
+      dyadicCompileWidth (width n) (dyadicCompilePrec (invEps n) (gates n).length) := by
+  rfl
+
+/-- Compiled native `GateCode` list of `compileDyadicToUniformFamily`. -/
+@[simp] theorem compileDyadicToUniformFamily_gates
+    {width : ℕ → ℕ} {gates : ℕ → List DyadicGateCode} {invEps : ℕ → ℕ}
+    {hwidth : ComputableInPolyTime width encUnary encUnary}
+    {hgates : ComputableInPolyTime gates encUnary (encList encDyadicGateCode)}
+    {hinvEps : ComputableInPolyTime invEps encUnary encUnary}
+    {hle : ∀ n, n ≤ width n} {hwf : ∀ n, ∀ g ∈ gates n, g.WellFormed (width n)} (n : ℕ) :
+    (compileDyadicToUniformFamily width gates invEps hwidth hgates hinvEps hle hwf).gates n =
+      compileDyadicCodesInvEps (width n) (invEps n) (gates n) := by
+  rfl
+
 /-- Acceptance probability of `compileDyadicToUniformFamily` is within `ε` of the dyadic circuit's
-qubit-`0` acceptance probability whenever `0 < width x.length` and `1 ≤ invEps x.length * ε`. -/
+qubit-`0` acceptance probability whenever `1 ≤ invEps x.length * ε` (with both probabilities `0`
+when `width x.length = 0`). -/
 theorem abs_acceptProb_compileDyadicToUniformFamily_sub_le
     {width : ℕ → ℕ} {gates : ℕ → List DyadicGateCode} {invEps : ℕ → ℕ}
     {hwidth : ComputableInPolyTime width encUnary encUnary}
     {hgates : ComputableInPolyTime gates encUnary (encList encDyadicGateCode)}
     {hinvEps : ComputableInPolyTime invEps encUnary encUnary}
     {hle : ∀ n, n ≤ width n} {hwf : ∀ n, ∀ g ∈ gates n, g.WellFormed (width n)}
-    (x : List Bool) (hm : 0 < width x.length) {ε : ℝ} (hN : 1 ≤ (invEps x.length : ℝ) * ε) :
+    (x : List Bool) {ε : ℝ} (hN : 1 ≤ (invEps x.length : ℝ) * ε) :
     |(compileDyadicToUniformFamily width gates invEps hwidth hgates hinvEps hle hwf).acceptProb x -
       measureProb (Circuit.run (Circuit.ofDyadicCodes (width x.length) (gates x.length))
         (inputState (width x.length) x)) (accepting (width x.length))| ≤ ε := by
@@ -1004,15 +1013,46 @@ theorem abs_acceptProb_compileDyadicToUniformFamily_sub_le
   set gs := gates x.length
   set W := dyadicCompileWidth m (dyadicCompilePrec (invEps x.length) gs.length)
   have hW1 : m + 1 ≤ W := le_dyadicCompileWidth _ _
-  have hacc : accepting W =
-      Finset.univ.filter fun y : Fin W → Bool =>
-        y ∘ Fin.castLE (Nat.le_of_succ_le hW1) ∈ accepting m := by
-    ext y
-    simp [accepting, onesAt, hm, show 0 < W by omega]
-  have h := abs_measureProb_eval_compileDyadicCodesInvEps_sub_le (W := W) hN (hwf x.length) le_rfl
-    (norm_ket (inputState m x)) (accepting m)
-  rw [embedRealEncode_ket_inputState hW1 (hle x.length), ← hacc] at h
-  exact h
+  rcases Nat.eq_zero_or_pos m with hm0 | hm
+  · have hx0 : x = [] := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero (hm0 ▸ hle x.length))
+    have hgs0 : gs = [] := List.eq_nil_iff_forall_not_mem.mpr fun g hg => by
+      have hwf0 : g.WellFormed 0 := hm0 ▸ hwf x.length g hg
+      rcases g with ⟨_ | _, ⟨_ | _, _, _⟩⟩ | _ | _ | _ <;> first
+        | exact absurd hwf0 (Nat.not_lt_zero _)
+        | exact absurd hwf0.1 (Nat.not_lt_zero _)
+        | exact absurd (hwf0.2.2 _ List.mem_cons_self) (Nat.not_lt_zero _)
+    have hε : 0 ≤ ε := by
+      rcases Nat.eq_zero_or_pos (invEps x.length) with h0 | hpos
+      · norm_num [h0] at hN
+      · have : (0 : ℝ) < invEps x.length := Nat.cast_pos.mpr hpos
+        nlinarith
+    have hdyad0 : measureProb (Circuit.run (Circuit.ofDyadicCodes m gs) (inputState m x))
+        (accepting m) = 0 := by
+      simp [hm0, measureProb, accepting, onesAt]
+    have hcomp0 :
+        (compileDyadicToUniformFamily width gates invEps hwidth hgates hinvEps hle hwf).acceptProb x
+          = 0 := by
+      change measureProb (Circuit.run
+        (Circuit.ofCodes W (compileDyadicCodesInvEps m (invEps x.length) gs)) (inputState W x))
+        (accepting W) = 0
+      have hnil : compileDyadicCodesInvEps m (invEps x.length) [] = [] := by
+        simp [compileDyadicCodesInvEps, compileDyadicCodes]
+      rw [hgs0, hnil, hx0, Circuit.ofCodes, List.filterMap_nil, Circuit.run, Circuit.eval_nil,
+        measureProb_ket]
+      have hnot : inputState W [] ∉ accepting W := by
+        simp [accepting, onesAt, show 0 < W by omega, inputState]
+      simp [hnot]
+    rw [hcomp0, hdyad0, sub_zero, abs_zero]
+    exact hε
+  · have hacc : accepting W =
+        Finset.univ.filter fun y : Fin W → Bool =>
+          y ∘ Fin.castLE (Nat.le_of_succ_le hW1) ∈ accepting m := by
+      ext y
+      simp [accepting, onesAt, hm, show 0 < W by omega]
+    have h := abs_measureProb_eval_compileDyadicCodesInvEps_sub_le (W := W) hN (hwf x.length) le_rfl
+      (norm_ket (inputState m x)) (accepting m)
+    rw [embedRealEncode_ket_inputState hW1 (hle x.length), ← hacc] at h
+    exact h
 
 /-! ### 5. `#1213` instantiations: `n`-D QFT, coherent affine QFT, and 1-D Gaussian state prep -/
 
@@ -1286,6 +1326,21 @@ private example :
   have h := hacc ⟨16, 2, 14, 8, 4⟩ 10 (1 / 10) (by norm_num) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num)
   simpa using h
+
+/-- Zero-width boundary witness for `compileDyadicToUniformFamily` and
+`abs_acceptProb_compileDyadicToUniformFamily_sub_le`: at `width n = n`, `gates _ = []`, and
+`invEps _ = 2`, input `[]` has `width [].length = 0`, compiled width `21`, compiled circuit `[]`,
+and acceptance-probability error at most `1 / 2`. -/
+private example :
+    let F := compileDyadicToUniformFamily (fun n => n) (fun _ => []) (fun _ => 2)
+      (by polytime) (by polytime) (by polytime) (fun _ => le_rfl) (by simp)
+    F.width 0 = 21 ∧ F.gates 0 = [] ∧
+      |F.acceptProb [] - measureProb (Circuit.run (Circuit.ofDyadicCodes 0 [])
+        (inputState 0 [])) (accepting 0)| ≤ 1 / 2 := by
+  refine ⟨?_, ?_, abs_acceptProb_compileDyadicToUniformFamily_sub_le [] (ε := 1 / 2)
+    (by norm_num)⟩
+  · simp [dyadicCompileWidth, dyadicCompilePrec, realRotAncillas]
+  · simp [compileDyadicCodesInvEps, compileDyadicCodes]
 
 end Witnesses
 
