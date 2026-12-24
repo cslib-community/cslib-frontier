@@ -436,9 +436,7 @@ private theorem step_sub_mh_noop (hI : Inv κ (cap κ) C hH s sF)
     StepOK cap κ C hH (.inr (.inr (.sub 0 subQ))) s sF := by
   refine step_sub_mh_finish hI subQ hsim hI.mh (fun _ _ _ h => h) (fun _ _ => rfl)
     (fun _ _ _ _ h => h) fun ω => ?_
-  have hS := PivotStable.of_same_pivot hI (.refl s) rfl rfl rfl rfl (fun _ _ h => h)
-    (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω
-  rw [hreal ω, (hS.mkRealMH_eq_of_eq hI rfl).symm]
+  rw [hreal ω, ((pivotStable_mh hI (fun _ _ _ h => h) ω).mkRealMH_eq_of_eq hI rfl).symm]
 
 private theorem step_sub_mh_backdoor_upd (hI : Inv κ (cap κ) C hH s sF)
     (bq : MultiHComBackdoor n) (sd : Fin n) (f : MultiHComBank n → MultiHComBank n)
@@ -548,13 +546,13 @@ theorem step_sub_mh (hI : Inv κ (cap κ) C hH s sF)
         by_cases hall : (s.mh.bank i).allCommitted ids = true
         · let v := xorBits (s.mh.bank i).bits ids
           have hbm : ∀ k id b, (s.mh.bank k).bits id = some b →
-              ((mhSetOpened s.mh i ids v).bank k).bits id = some b := fun k _ _ h => by
-            by_cases hki : k = i <;> simpa [mhSetOpened, hki] using h
+              ((mhSetOpened s.mh i ids v).bank k).bits id = some b := fun k id b h => by
+            rwa [mhSetOpened_bits]
           refine step_sub_mh_finish hI (.inl (i, .openLin ids))
             (by simpa [routedPure_inl, hi, mhSetOpened] using
               congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall))
             (hI.mh.setOpened i ids v fun _ => ⟨hall, rfl⟩) hbm
-            (fun k _ => by by_cases hki : k = i <;> simp [mhSetOpened, hki])
+            (fun k _ => mhSetOpened_bits s.mh i ids v k)
             (fun k hk ids' v' ho => by
               by_cases hki : k = i <;> by_cases hid : ids' = ids <;> simp_all [mhSetOpened, v,
                 (hI.mh.openSound k (fun h => pivot_notMem hH (h ▸ hk)) ids' v' ho).2])
@@ -789,66 +787,32 @@ private theorem mkRealHMEdge_eq_of_hcom_meta {c : ℕ} (hI : Inv κ c C hH s sF)
     { mkRealHMEdge κ c C (pivot C hH) s sF ω e with hcomAnd := rhsAnd } =
       mkRealHMEdge κ c C (pivot C hH)
         { s with hm := Function.update s.hm e hs' } sF ω' e := by
-  have hAndExt : ∀ {a b : HComAndState},
-      a.hcom.bank = b.hcom.bank → a.andSlots = b.andSlots → a = b := fun {a b} h1 h2 => by
-    rcases a with ⟨⟨_⟩, _⟩
-    rcases b with ⟨⟨_⟩, _⟩
-    cases h1
-    cases h2
-    rfl
   dsimp only
   cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pivot C hH) with
   | none =>
     refine HComMulState.ext (by simp [mkRealHMEdge, hpi, hcor])
-      (hAndExt (a := rhsAnd) (funext fun r => ?_) (by simp [mkRealHMEdge, hpi, hand]))
+      (congrArg₂ HComAndState.mk (congrArg HCom2State.mk (funext fun r => ?_))
+        (by simp [mkRealHMEdge, hpi, hand]))
       (by simp [mkRealHMEdge, hpi, hmulS])
-    dsimp only [mkRealHMEdge]
-    simp only [hpi, Function.update_self]
     obtain ⟨c1, c2, c3, c4, c5⟩ := hbm r
+    simp only [mkRealHMEdge, hpi, Function.update_self]
     exact HComState.ext c1 (by simpa [mkRealHMEdge, hpi, hbitsS r] using hbitsR r) c2 c3 c4 c5
   | some r0 =>
-    have hr0 : edgeParty e r0 = pivot C hH := pairEmb_of_pairIndex_eq_some hpi
-    refine HComMulState.ext (by simp [mkRealHMEdge, hpi, hcor])
-      (hAndExt (a := rhsAnd) (funext fun r => ?_) (by simp [mkRealHMEdge, hpi, hand]))
-      (funext fun m => ?_)
-    · dsimp only [mkRealHMEdge]
-      simp only [hpi, Function.update_self]
-      obtain ⟨c1, c2, c3, c4, c5⟩ := hbm r
-      refine HComState.ext (by split_ifs <;> exact c1) ((hbitsR r).trans (funext fun id => ?_))
-        (by split_ifs <;> exact c2) (by split_ifs <;> exact c3) (by split_ifs <;> exact c4)
-        (by split_ifs <;> exact c5)
-      dsimp only [mkRealHMEdge]
-      simp only [hpi, hbitsS r]
-      by_cases hrr : r = r0
-      · subst hrr
-        simp only [↓reduceIte]
-        cases hb : ((s.hm e).hcomAnd.hcom.bank r).bits id with
-        | none => rfl
-        | some _ =>
-          have hbit := hS.pairBit0_eq hI hr0 <| by
-            rw [hb]
-            rfl
-          simp [hbit]
-      · have hr1 : r = 1 - r0 := by fin_cases r <;> fin_cases r0 <;> simp at hrr ⊢
-        subst hr1
-        have hne : (1 - r0 : Fin 2) ≠ r0 := by fin_cases r0 <;> decide
-        by_cases hkC : edgeParty e (1 - r0) ∈ C
-        · simp [hne, hkC, hbitsS (1 - r0)]
-        · simp only [hne, hkC, ↓reduceIte]
-          cases hb : ((s.hm e).hcomAnd.hcom.bank (1 - r0)).bits id with
-          | none => rfl
-          | some b =>
-            have hbit := hS.peerPairBit_eq hI hr0 hkC b <| by
-              rw [hb]
-              rfl
-            simp [hbit]
-    · cases huv : ((s.hm e).mulSlots m).shares with
-      | none => simp [mkRealHMEdge, hpi, hmulS, huv]
-      | some uv =>
-        have hsh := (hS.mulShares_eq hI hr0 huv).symm
-        simp only [mkRealHMEdge, hpi, Function.update_self, hmulS, huv, Option.map_some]
-        congr 2
-        simpa [hmulS] using hsh
+    refine (hS.mkRealHMEdge_of_bank_mul hI hpi
+      (target := { mkRealHMEdge κ c C (pivot C hH) s sF ω e with hcomAnd := rhsAnd })
+      (by simp [mkRealHMEdge, hpi, hcor]) (by simp [hand])
+      (fun r => by
+        simpa only [Function.update_self] using
+          ⟨(hbm r).1.symm, (hbm r).2.1.symm, (hbm r).2.2.1.symm,
+            (hbm r).2.2.2.1.symm, (hbm r).2.2.2.2.symm⟩)
+      (fun id => by
+        simpa only [Function.update_self, hbitsS r0, hbitsR r0] using
+          hS.map_pairBit0_eq hI hpi id)
+      (fun id => by
+        simpa only [Function.update_self, hbitsS (1 - r0), hbitsR (1 - r0)] using
+          hS.map_peerPairBit_eq hI hpi id)
+      (fun m => by simp [hmulS, mkRealHMEdge, hpi]) (fun _ _ => rfl)
+      fun m hne => absurd (by simp [hmulS]) hne).symm
 
 private theorem step_pair_corrupt_det (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pairCount n))
     {i : Fin n} (hi : i ∈ C) {role : Fin 2}
@@ -912,68 +876,84 @@ private theorem mkRealHMEdge_bank_of_corrupt {c : ℕ} (s : AuthGMWSimState n) (
     have hne : role ≠ r0 := fun h => h0 (h ▸ pairEmb_of_pairIndex_eq_some hpi)
     simp [hne, one_sub_eq_of_ne hne, hC]
 
-private theorem step_sub_pair_corrupt_bank (hI : Inv κ (cap κ) C hH s sF)
+private theorem step_sub_pair_corrupt_bank_noop (hI : Inv κ (cap κ) C hH s sF)
     (e : Fin (pairCount n)) {i : Fin n} (hi : i ∈ C) {role : Fin 2}
     (hpiI : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i = some role)
     (hroleC : edgeParty e role ∈ C) (hrole0 : edgeParty e role ≠ pivot C hH)
-    (hE0 : HMEdgeSound κ (cap κ) C (pivot C hH) e (s.hm e)) :
-    (∀ id b, StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, .commit id b))))) s sF) ∧
-    (∀ ids, StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, .openLin ids))))) s sF) := by
-  have hbkEq := fun ω => mkRealHMEdge_bank_of_corrupt (κ := κ) (c := cap κ) s sF ω e hroleC hrole0
-  refine ⟨fun id b => ?_, fun ids => ?_⟩
-  · by_cases hg : id < ((s.hm e).hcomAnd.hcom.bank role).cap ∧
-        ((s.hm e).hcomAnd.hcom.bank role).bits id = none
-    · refine step_pair_corrupt_det hI e hi hpiI (hE0.setBankBit b hg.2)
-        (subMono_upd_hm (s := s) e (hs' := (s.hm e).setBankBit role id b)
-          (fun _ _ _ hv => HComMulState.setBankBit_bits_mono (b := b) hg.2 hv)
-          (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h))
-        (fun r hr => by simp [HComMulState.setBankBit, Function.update_of_ne hr])
-        (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => by simpa [HComMulState.setBankBit] using h)
-        (HComMulState.stepInput_commit_eq hg.1 hg.2) fun ω hS => by
-          rw [HComMulState.stepInput_commit_eq (hbkEq ω ▸ hg.1) (hbkEq ω ▸ hg.2)]
-          exact congrArg (none, ·) (hS.mkRealHMEdge_setBankBit hI (Function.update_self e _ s.hm)
-            (fun r0 hpi => ⟨fun h => absurd (h ▸ pairEmb_of_pairIndex_eq_some hpi) hrole0,
-              fun hne => by simp [one_sub_eq_of_ne hne, hroleC]⟩) (fun _ => rfl)).symm
-    · have hf : ∀ hs : HComMulState,
-          hs.hcomAnd.hcom.bank role = (s.hm e).hcomAnd.hcom.bank role →
-          hs.stepInput role (.commit id b) = (none, hs) := fun hs hbe => by
-        dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-          HCom2State.stepInput, HComState.stepSender]
-        split_ifs with hc
-        · exact False.elim (hg (by simp_all [Bool.and_eq_true, Option.isNone_iff_eq_none]))
-        · rcases hs with ⟨_, ⟨⟨_⟩, _⟩, _⟩
-          simp
-      exact step_pair_corrupt_noop hI e hi hpiI _ none (hf _ rfl) (fun ω => hf _ (hbkEq ω))
-  · by_cases hall : ((s.hm e).hcomAnd.hcom.bank role).allCommitted ids = true
-    · let v := xorBits ((s.hm e).hcomAnd.hcom.bank role).bits ids
-      refine step_pair_corrupt_det hI e hi hpiI (hE0.setOpened role ids v fun _ => ⟨hall, rfl⟩)
-        (subMono_upd_hm (s := s) e (hs' := hmSetOpened (s.hm e) role ids v)
-          (fun r id b h => by by_cases hr : r = role <;> simpa [hmSetOpened, hr] using h)
-          (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h))
-        (fun r hr => by simp [hmSetOpened, Function.update_of_ne hr]) (fun _ _ _ => rfl)
-        (fun _ => rfl) (fun ids' v' ho => by
-          by_cases hid : ids' = ids <;>
-            simp_all [hmSetOpened, v, (hI.hm.openSound e role hrole0 ids' v' _).2])
-        (HComMulState.stepInput_openLin_eq hall) fun ω hS =>
-          have hv : xorBits ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e
-              ).hcomAnd.hcom.bank role).bits ids = v := by rw [hbkEq ω]
-          have hstep : (mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).stepInput role
-              (.openLin ids) = (none, hmSetOpened
-                (mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e) role ids v) := by
-            rw [← hv]
-            exact HComMulState.stepInput_openLin_eq (hbkEq ω ▸ hall)
-          hstep.trans (congrArg (none, ·)
-            (hS.mkRealHMEdge_setOpened hI role ids v (Function.update_self e _ s.hm)).symm)
-    · have hf : ∀ hs : HComMulState,
-          hs.hcomAnd.hcom.bank role = (s.hm e).hcomAnd.hcom.bank role →
-          hs.stepInput role (.openLin ids) = (none, hs) := fun hs hbe => by
-        dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-          HCom2State.stepInput, HComState.stepSender]
-        split_ifs with hc
-        · exact False.elim (hall (hbe ▸ hc))
-        · rcases hs with ⟨_, ⟨⟨_⟩, _⟩, _⟩
-          simp
-      exact step_pair_corrupt_noop hI e hi hpiI _ none (hf _ rfl) (fun ω => hf _ (hbkEq ω))
+    (x : HComMulInput)
+    (hf : ∀ hs : HComMulState,
+      hs.hcomAnd.hcom.bank role = (s.hm e).hcomAnd.hcom.bank role →
+      hs.stepInput role x = (none, hs)) :
+    StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, x))))) s sF :=
+  step_pair_corrupt_noop hI e hi hpiI x none (hf _ rfl) fun ω =>
+    hf _ (mkRealHMEdge_bank_of_corrupt (κ := κ) (c := cap κ) s sF ω e hroleC hrole0)
+
+private theorem step_sub_pair_corrupt_commit (hI : Inv κ (cap κ) C hH s sF)
+    (e : Fin (pairCount n)) {i : Fin n} (hi : i ∈ C) {role : Fin 2}
+    (hpiI : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i = some role)
+    (hroleC : edgeParty e role ∈ C) (hrole0 : edgeParty e role ≠ pivot C hH)
+    (hE0 : HMEdgeSound κ (cap κ) C (pivot C hH) e (s.hm e)) (id : ℕ) (b : Bool) :
+    StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, .commit id b))))) s sF := by
+  by_cases hg : id < ((s.hm e).hcomAnd.hcom.bank role).cap ∧
+      ((s.hm e).hcomAnd.hcom.bank role).bits id = none
+  · have hbkEq := fun ω =>
+      mkRealHMEdge_bank_of_corrupt (κ := κ) (c := cap κ) s sF ω e hroleC hrole0
+    refine step_pair_corrupt_det hI e hi hpiI (hE0.setBankBit b hg.2)
+      (subMono_upd_hm (s := s) e (hs' := (s.hm e).setBankBit role id b)
+        (fun _ _ _ hv => HComMulState.setBankBit_bits_mono (b := b) hg.2 hv)
+        (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h))
+      (fun r hr => by simp [HComMulState.setBankBit, Function.update_of_ne hr])
+      (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => by simpa [HComMulState.setBankBit] using h)
+      (HComMulState.stepInput_commit_eq hg.1 hg.2) fun ω hS => by
+        rw [HComMulState.stepInput_commit_eq (hbkEq ω ▸ hg.1) (hbkEq ω ▸ hg.2)]
+        exact congrArg (none, ·) (hS.mkRealHMEdge_setBankBit hI (Function.update_self e _ s.hm)
+          (fun r0 hpi => ⟨fun h => absurd (h ▸ pairEmb_of_pairIndex_eq_some hpi) hrole0,
+            fun hne => by simp [one_sub_eq_of_ne hne, hroleC]⟩) (fun _ => rfl)).symm
+  · refine step_sub_pair_corrupt_bank_noop hI e hi hpiI hroleC hrole0 (.commit id b)
+        fun hs hbe => by
+      dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+        HCom2State.stepInput, HComState.stepSender]
+      split_ifs with hc
+      · exact False.elim (hg (by simp_all [Bool.and_eq_true, Option.isNone_iff_eq_none]))
+      · rcases hs with ⟨_, ⟨⟨_⟩, _⟩, _⟩
+        simp
+
+private theorem step_sub_pair_corrupt_openLin (hI : Inv κ (cap κ) C hH s sF)
+    (e : Fin (pairCount n)) {i : Fin n} (hi : i ∈ C) {role : Fin 2}
+    (hpiI : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i = some role)
+    (hroleC : edgeParty e role ∈ C) (hrole0 : edgeParty e role ≠ pivot C hH)
+    (hE0 : HMEdgeSound κ (cap κ) C (pivot C hH) e (s.hm e)) (ids : List ℕ) :
+    StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, .openLin ids))))) s sF := by
+  by_cases hall : ((s.hm e).hcomAnd.hcom.bank role).allCommitted ids = true
+  · have hbkEq := fun ω =>
+      mkRealHMEdge_bank_of_corrupt (κ := κ) (c := cap κ) s sF ω e hroleC hrole0
+    let v := xorBits ((s.hm e).hcomAnd.hcom.bank role).bits ids
+    refine step_pair_corrupt_det hI e hi hpiI (hE0.setOpened role ids v fun _ => ⟨hall, rfl⟩)
+      (subMono_upd_hm (s := s) e (hs' := hmSetOpened (s.hm e) role ids v)
+        (fun r id b h => by by_cases hr : r = role <;> simpa [hmSetOpened, hr] using h)
+        (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h))
+      (fun r hr => by simp [hmSetOpened, Function.update_of_ne hr]) (fun _ _ _ => rfl)
+      (fun _ => rfl) (fun ids' v' ho => by
+        by_cases hid : ids' = ids <;>
+          simp_all [hmSetOpened, v, (hI.hm.openSound e role hrole0 ids' v' _).2])
+      (HComMulState.stepInput_openLin_eq hall) fun ω hS =>
+        have hv : xorBits ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e
+            ).hcomAnd.hcom.bank role).bits ids = v := by rw [hbkEq ω]
+        have hstep : (mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).stepInput role
+            (.openLin ids) = (none, hmSetOpened
+              (mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e) role ids v) := by
+          rw [← hv]
+          exact HComMulState.stepInput_openLin_eq (hbkEq ω ▸ hall)
+        hstep.trans (congrArg (none, ·)
+          (hS.mkRealHMEdge_setOpened hI role ids v (Function.update_self e _ s.hm)).symm)
+  · refine step_sub_pair_corrupt_bank_noop hI e hi hpiI hroleC hrole0 (.openLin ids)
+        fun hs hbe => by
+      dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+        HCom2State.stepInput, HComState.stepSender]
+      split_ifs with hc
+      · exact False.elim (hall (hbe ▸ hc))
+      · rcases hs with ⟨_, ⟨⟨_⟩, _⟩, _⟩
+        simp
 
 private theorem step_sub_pair_corrupt_proveAnd (hI : Inv κ (cap κ) C hH s sF)
     (e : Fin (pairCount n)) {i : Fin n} (hi : i ∈ C) {role : Fin 2}
@@ -999,12 +979,11 @@ private theorem step_sub_pair_corrupt_proveAnd (hI : Inv κ (cap κ) C hH s sF)
       (fun _ _ _ => by simp [hmSimProveAnd, hg.1])
       (fun _ => by simp [hmSimProveAnd, hg.1])
       (fun _ _ h => by simpa [hmSimProveAnd, hg.1, HComAndState.setAnd] using h)
-      (by simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-        hg.1, hg.2, hmSimProveAnd])
+      (by simp [HComMulState.stepInput_proveAnd_eq hg.2, hmSimProveAnd, hg.1])
       fun ω hS => by
         obtain ⟨_, _, hand, hbm, _⟩ := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
-        simp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-          hand, hg.1, (hhR ω).trans hg.2, decide_true, Bool.and_self, ↓reduceIte, Option.map_none]
+        rw [HComMulState.stepInput_proveAnd_eq ((hhR ω).trans hg.2)]
+        simp only [hand, hg.1, ↓reduceIte]
         exact congrArg (none, ·) (mkRealHMEdge_eq_of_hcom_meta hI e hS
           ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).hcomAnd.setAnd role idD
             (.pending idA idB))
@@ -1012,20 +991,22 @@ private theorem step_sub_pair_corrupt_proveAnd (hI : Inv κ (cap κ) C hH s sF)
           (by simp [hmSimProveAnd, hg.1, HComAndState.setAnd, hand])
           (fun r => by
             obtain ⟨a, b, c, d, f, _⟩ := hbm r
-            dsimp only [hmSimProveAnd, HComAndState.setAnd]
-            simp only [hg.1, ↓reduceIte]
-            exact ⟨a, b, c, d, f⟩)
+            simp [hmSimProveAnd, HComAndState.setAnd, hg.1, a, b, c, d, f])
           (fun _ => rfl) (fun _ => by simp [hmSimProveAnd, hg.1, HComAndState.setAnd])
           (by simp [hmSimProveAnd, hg.1]))
-  · have hgf : (decide ((s.hm e).hcomAnd.andSlots role idD = .idle) &&
-        (s.hm e).hcomAnd.andHolds role idA idB idD) = false :=
-      Bool.eq_false_iff.mpr fun h => hg (by simpa using h)
-    refine step_pair_corrupt_noop hI e hi hpiI _ none
-      (by simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput, hgf])
-      fun ω => by
-        obtain ⟨_, _, hand, _, _⟩ := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
-        simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput, hand,
-          hhR ω, hgf]
+  · have hpa : ∀ hs : HComMulState,
+        hs.hcomAnd.andSlots role idD = (s.hm e).hcomAnd.andSlots role idD →
+        hs.hcomAnd.andHolds role idA idB idD = (s.hm e).hcomAnd.andHolds role idA idB idD →
+        hs.stepInput role (.proveAnd idA idB idD) = (none, hs) := by
+      intro hs has hah
+      by_cases hh : hs.hcomAnd.andHolds role idA idB idD = true
+      · have hne : hs.hcomAnd.andSlots role idD ≠ .idle :=
+          fun h => hg ⟨has.symm.trans h, hah.symm.trans hh⟩
+        exact by simp [HComMulState.stepInput_proveAnd_eq hh, hne]
+      · simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput, hh]
+    refine step_pair_corrupt_noop hI e hi hpiI _ none (hpa _ rfl rfl) fun ω =>
+      hpa _ (congrFun (congrFun (mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e).2.2.1
+        role) idD) (hhR ω)
 
 private theorem step_sub_pair_corrupt_queryMul (hI : Inv κ (cap κ) C hH s sF)
     (e : Fin (pairCount n)) {i : Fin n} (hi : i ∈ C) {role : Fin 2}
@@ -1033,13 +1014,9 @@ private theorem step_sub_pair_corrupt_queryMul (hI : Inv κ (cap κ) C hH s sF)
     (hroleC : edgeParty e role ∈ C) (hrole0 : edgeParty e role ≠ pivot C hH) (mId : ℕ) :
     StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inl (i, .queryMul mId))))) s sF := by
   refine step_pair_corrupt_noop hI e hi hpiI _ ((s.hm e).stepInput role (.queryMul mId)).1
-    (Prod.ext rfl (by
-      dsimp only [HComMulState.stepInput]
-      cases ((s.hm e).mulSlots mId).shares <;> split_ifs <;> rfl))
-    fun ω => Prod.ext ?_ (by
-      dsimp only [HComMulState.stepInput]
-      cases ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).mulSlots mId).shares <;>
-        split_ifs <;> rfl)
+    (Prod.ext rfl ((s.hm e).stepInput_queryMul_snd role mId))
+    fun ω => Prod.ext ?_
+      ((mkRealHMEdge κ (cap κ) C (pivot C hH) s sF ω e).stepInput_queryMul_snd role mId)
   obtain ⟨_, hcap, _, _, hmul⟩ := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
   obtain ⟨_, _, _, hdel, hab⟩ := hmul mId
   dsimp only [HComMulState.stepInput]
@@ -1088,8 +1065,8 @@ theorem step_sub_pair_corrupt (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pairCou
           fun ω => Prod.ext (by simpa [pairReply, hfp, hrp] using
             pairReply_mkRealHM_ne_mul κ (cap κ) C (pivot C hH) s sF ω hne y hy) (hd _)
       cases x with
-      | commit id b => exact (step_sub_pair_corrupt_bank hI e hi hpiI hC h0 hE).1 id b
-      | openLin ids => exact (step_sub_pair_corrupt_bank hI e hi hpiI hC h0 hE).2 ids
+      | commit id b => exact step_sub_pair_corrupt_commit hI e hi hpiI hC h0 hE id b
+      | openLin ids => exact step_sub_pair_corrupt_openLin hI e hi hpiI hC h0 hE ids
       | proveAnd a b d => exact step_sub_pair_corrupt_proveAnd hI e hi hpiI hC h0 hE a b d
       | reqMul mId sp =>
         let f : MulSlot → MulSlot :=
@@ -1134,64 +1111,25 @@ theorem step_sub_pair_corrupt (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pairCou
 
 private theorem hcomAnd_stepBackdoor_eq (a b : HComAndState) (bq : HComAndBackdoor)
     (hand : a.andSlots = b.andSlots)
-    (hbank : ∀ r, (a.hcom.bank r).cap = (b.hcom.bank r).cap ∧
-      (a.hcom.bank r).comDelivered = (b.hcom.bank r).comDelivered ∧
-      (a.hcom.bank r).opened = (b.hcom.bank r).opened ∧
-      (a.hcom.bank r).openDelivered = (b.hcom.bank r).openDelivered ∧
-      (a.hcom.bank r).aborted = (b.hcom.bank r).aborted ∧
-      ∀ id, ((a.hcom.bank r).bits id).isSome = ((b.hcom.bank r).bits id).isSome) :
+    (hbank : ∀ r, (a.hcom.bank r).PubEq (b.hcom.bank r)) :
     (a.stepBackdoor bq).1 = (b.stepBackdoor bq).1 ∧
       (a.stepBackdoor bq).2.andSlots = (b.stepBackdoor bq).2.andSlots ∧
-      ∀ r, ((a.stepBackdoor bq).2.hcom.bank r).bits = (a.hcom.bank r).bits ∧
-        ((a.stepBackdoor bq).2.hcom.bank r).cap = ((b.stepBackdoor bq).2.hcom.bank r).cap ∧
-        ((a.stepBackdoor bq).2.hcom.bank r).comDelivered =
-          ((b.stepBackdoor bq).2.hcom.bank r).comDelivered ∧
-        ((a.stepBackdoor bq).2.hcom.bank r).opened = ((b.stepBackdoor bq).2.hcom.bank r).opened ∧
-        ((a.stepBackdoor bq).2.hcom.bank r).openDelivered =
-          ((b.stepBackdoor bq).2.hcom.bank r).openDelivered ∧
-        ((a.stepBackdoor bq).2.hcom.bank r).aborted =
-          ((b.stepBackdoor bq).2.hcom.bank r).aborted := by
+      ∀ r, ((a.stepBackdoor bq).2.hcom.bank r).PubEq
+        ((b.stepBackdoor bq).2.hcom.bank r) := by
   cases bq with
   | hcom q =>
-    rcases q with ⟨sd, cmd⟩
-    obtain ⟨hcs, hcds, hops, hods, habs, hbis⟩ := hbank sd
-    dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor]
-    have hupd : ∀ (bk1 bk2 : HComState), bk1.bits = (a.hcom.bank sd).bits →
-        bk1.cap = bk2.cap → bk1.comDelivered = bk2.comDelivered → bk1.opened = bk2.opened →
-        bk1.openDelivered = bk2.openDelivered → bk1.aborted = bk2.aborted →
-        ∀ r, (Function.update a.hcom.bank sd bk1 r).bits = (a.hcom.bank r).bits ∧
-          (Function.update a.hcom.bank sd bk1 r).cap =
-            (Function.update b.hcom.bank sd bk2 r).cap ∧
-          (Function.update a.hcom.bank sd bk1 r).comDelivered =
-            (Function.update b.hcom.bank sd bk2 r).comDelivered ∧
-          (Function.update a.hcom.bank sd bk1 r).opened =
-            (Function.update b.hcom.bank sd bk2 r).opened ∧
-          (Function.update a.hcom.bank sd bk1 r).openDelivered =
-            (Function.update b.hcom.bank sd bk2 r).openDelivered ∧
-          (Function.update a.hcom.bank sd bk1 r).aborted =
-            (Function.update b.hcom.bank sd bk2 r).aborted := by
-      intro bk1 bk2 hb hc hcd hop hod hab r
-      by_cases hr : r = sd
-      · subst hr
-        simp only [Function.update_self]
-        exact ⟨hb, hc, hcd, hop, hod, hab⟩
-      · obtain ⟨c1, c2, c3, c4, c5, _⟩ := hbank r
-        simp [hr, c1, c2, c3, c4, c5]
-    cases cmd <;> dsimp only <;> (try rw [habs]) <;> (try rw [hbis]) <;> (try rw [hops]) <;>
-      repeat' (first
-        | exact ⟨rfl, hand, hupd _ _ rfl hcs (by first | exact hcds | simp [hcds])
-            (by first | exact hops | rfl) (by first | exact hods | simp [hods])
-            (by first | exact habs | rfl)⟩
-        | split)
+    obtain ⟨hr, hbk⟩ := (hbank q.sender).stepBackdoor q.cmd
+    refine ⟨congrArg (Option.map HComOutput.toAnd) hr, hand, fun r => ?_⟩
+    by_cases hrq : r = q.sender
+    · subst hrq
+      simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor] using hbk
+    · simpa [HComAndState.stepBackdoor, HCom2State.stepBackdoor, hrq] using hbank r
   | queryAnd sd idD | deliverAnd sd idD | abortAnd sd idD =>
-    dsimp only [HComAndState.stepBackdoor, HComAndState.setAnd]
+    dsimp only [HComAndState.stepBackdoor]
     rw [hand]
-    have habs := (hbank sd).2.2.2.2.1
-    try rw [habs]
+    try rw [(hbank sd).aborted_eq]
     repeat' (first
-      | exact ⟨rfl, by first | rfl | exact hand, fun r => by
-          obtain ⟨c1, c2, c3, c4, c5, _⟩ := hbank r
-          exact ⟨rfl, c1, c2, c3, c4, c5⟩⟩
+      | exact ⟨rfl, by first | exact hand | simp [HComAndState.setAnd, hand], hbank⟩
       | split)
 
 /-- `HComAndBackdoor` step on pairwise session `e`. -/
@@ -1200,72 +1138,71 @@ theorem step_sub_pair_hcomAnd (hI : Inv κ (cap κ) C hH s sF) (e : Fin (pairCou
     StepOK cap κ C hH (.inr (.inr (.sub e.succ (.inr (.hcomAnd bq))))) s sF := by
   let res := (s.hm e).hcomAnd.stepBackdoor bq
   let hs' : HComMulState := { s.hm e with hcomAnd := res.2 }
-  have hkeep : (∀ r, (hs'.hcomAnd.hcom.bank r).bits = ((s.hm e).hcomAnd.hcom.bank r).bits ∧
-      (hs'.hcomAnd.hcom.bank r).opened = ((s.hm e).hcomAnd.hcom.bank r).opened ∧
-      (hs'.hcomAnd.hcom.bank r).cap = ((s.hm e).hcomAnd.hcom.bank r).cap) ∧
-      (∀ r id, (hs'.hcomAnd.hcom.bank r).comDelivered id = true →
-        ((s.hm e).hcomAnd.hcom.bank r).comDelivered id = true ∨
-          (((s.hm e).hcomAnd.hcom.bank r).bits id).isSome = true) := by
+  have hbits : ∀ r, (hs'.hcomAnd.hcom.bank r).bits = ((s.hm e).hcomAnd.hcom.bank r).bits :=
+    HComAndState.stepBackdoor_bits (s.hm e).hcomAnd bq
+  have hopen : ∀ r, (hs'.hcomAnd.hcom.bank r).opened = ((s.hm e).hcomAnd.hcom.bank r).opened :=
+    HComAndState.stepBackdoor_opened (s.hm e).hcomAnd bq
+  have hcdM : ∀ r id, (hs'.hcomAnd.hcom.bank r).comDelivered id = true →
+      ((s.hm e).hcomAnd.hcom.bank r).comDelivered id = true ∨
+        (((s.hm e).hcomAnd.hcom.bank r).bits id).isSome = true := fun r id hd => by
     cases bq with
     | hcom q =>
       rcases q with ⟨sd, cmd⟩
       dsimp only [hs', res, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
-        HComState.stepBackdoor]
+        HComState.stepBackdoor] at hd
       cases cmd with
       | deliverCommit id₀ =>
-        dsimp only
-        split_ifs with hg
-        · refine ⟨fun r => by by_cases hr : r = sd <;> simp [hr], fun r id h => ?_⟩
-          by_cases hhit : r = sd ∧ id = id₀
+        dsimp only at hd
+        split_ifs at hd with hg
+        · by_cases hhit : r = sd ∧ id = id₀
           · exact .inr (hhit.1 ▸ hhit.2 ▸ (Bool.and_eq_true_iff.mp hg).2)
-          · exact .inl (if hr : r = sd then
-              by simpa [hr, Function.update_of_ne (fun h' => hhit ⟨hr, h'⟩)] using h
-            else by simpa [hr] using h)
-        · exact ⟨fun r => by by_cases hr : r = sd <;> simp [hr],
-            fun r id h => .inl (by by_cases hr : r = sd <;> simpa [hr] using h)⟩
-      | queryCommit _ | queryOpen _ | abort =>
-        exact ⟨fun r => by by_cases hr : r = sd <;> simp [hr],
-          fun r id h => .inl (by by_cases hr : r = sd <;> simpa [hr] using h)⟩
-      | deliverOpen _ =>
-        dsimp only
-        split_ifs <;> exact ⟨fun r => by by_cases hr : r = sd <;> simp [hr],
-          fun r id h => .inl (by by_cases hr : r = sd <;> simpa [hr] using h)⟩
+          · exact .inl (by by_cases hr : r = sd <;> simp_all [Function.update_of_ne])
+        · exact .inl (by by_cases hr : r = sd <;> simpa [hr] using hd)
+      | queryCommit _ | queryOpen _ | deliverOpen _ | abort =>
+        by_cases hr : r = sd
+        · subst hr
+          dsimp only at hd
+          try split_ifs at hd
+          all_goals exact .inl (by simpa using hd)
+        · exact .inl (by simpa [hr] using hd)
     | queryAnd _ _ | deliverAnd _ _ | abortAnd _ _ =>
-      dsimp only [hs', res, HComAndState.stepBackdoor]
-      repeat' (first | exact ⟨fun _ => ⟨rfl, rfl, rfl⟩, fun _ _ h => .inl h⟩ | split)
-  obtain ⟨hbo, hcdM⟩ := hkeep
+      dsimp only [hs', res, HComAndState.stepBackdoor] at hd
+      repeat' (first | exact .inl hd | split at hd)
   obtain ⟨hcor, hcap, hcd, hop, hsh, hocs, hoc, hdel⟩ := (hmSound_iff_edge.mp hI.hm) e
-  have hsub := subMono_upd_hm (s := s) e (hs' := hs') (fun r id b h => by rwa [(hbo r).1])
+  have hsub := subMono_upd_hm (s := s) e (hs' := hs') (fun r id b h => by rwa [hbits r])
     (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h)
   obtain ⟨hInv', hbud⟩ := inv_of_upd_hm hI e (hs' := hs')
-    ⟨hcor, fun r => (hbo r).2.2.trans (hcap r),
-     fun r id hd => (hbo r).1 ▸ (hcdM r id hd).elim (hcd r id) _root_.id,
+    ⟨hcor, fun r => (HComAndState.stepBackdoor_cap _ bq r).trans (hcap r),
+     fun r id hd => (hbits r) ▸ (hcdM r id hd).elim (hcd r id) _root_.id,
      fun r hr ids v ho => by
-       simpa [HComState.allCommitted, (hbo r).1] using hop r hr ids v ((hbo r).2.1 ▸ ho),
-     fun m uv huv => by simpa only [(hbo 0).1, (hbo 1).1] using hsh m uv huv, hocs,
-     fun m r h1 sp uv h2 h3 => (hbo r).1 ▸ hoc m r h1 sp uv h2 h3,
-     fun m r hd => by simpa only [(hbo 0).1, (hbo 1).1] using hdel m r hd⟩
-    hsub (fun r _ _ _ h => by rwa [(hbo r).2.1]) (fun r _ => by rw [(hbo r).1])
-    (fun r hr w sl hsl => (hbo r).1 ▸ hI.occ.pairOcc e r hr w sl hsl)
-    (fun r _ _ _ _ _ _ _ => by rw [(hbo r).1]) (fun _ _ _ => rfl) (fun r _ => (hbo r).2.1)
+       simpa [HComState.allCommitted, hbits r] using hop r hr ids v ((hopen r) ▸ ho),
+     fun m uv huv => by simpa only [hbits 0, hbits 1] using hsh m uv huv, hocs,
+     fun m r h1 sp uv h2 h3 => (hbits r) ▸ hoc m r h1 sp uv h2 h3,
+     fun m r hd => by simpa only [hbits 0, hbits 1] using hdel m r hd⟩
+    hsub (fun r _ _ _ h => by rwa [hopen r]) (fun r _ => congrFun (hbits r) _)
+    (fun r hr w sl hsl => (hbits r) ▸ hI.occ.pairOcc e r hr w sl hsl)
+    (fun r _ _ _ _ _ _ _ => congrFun (hbits r) _) (fun _ _ _ => rfl) (fun r _ => hopen r)
   refine step_pair_det hI e _ (.inr (.hcomAnd res.1)) hs'
     (by simp [simPairRouted, simPairBackdoor, HComMulState.stepBackdoor, res, hs'])
     (fun ω => ?_) hsub hInv' hbud
-  obtain ⟨hr1, hrand, hrbk⟩ := hcomAnd_stepBackdoor_eq _ _ bq
-    (mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e).2.2.1
-    (mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e).2.2.2.1
+  have hmeta := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
+  obtain ⟨hr1, hrand, hrbk⟩ := hcomAnd_stepBackdoor_eq _ _ bq hmeta.2.2.1 fun r =>
+    ⟨(hmeta.2.2.2.1 r).1, (hmeta.2.2.2.1 r).2.2.2.2.2, (hmeta.2.2.2.1 r).2.1,
+      (hmeta.2.2.2.1 r).2.2.1, (hmeta.2.2.2.1 r).2.2.2.1, (hmeta.2.2.2.1 r).2.2.2.2.1⟩
   simp only [realPairRouted, HComMulState.stepBackdoor, pure_bind, ProbComp.eval_pure]
   exact congrArg PMF.pure (Prod.ext (congrArg (Sum.inr ∘ HComMulBackR.hcomAnd) hr1)
     (mkRealHMEdge_eq_of_hcom_meta hI e (pivotStable_hm hI hsub ω) _ rfl (by simpa [hs'] using hrand)
-      (fun r => (hrbk r).2) (fun r => (hrbk r).1) (fun r => (hbo r).1) rfl))
+      (fun r => ⟨(hrbk r).cap_eq, (hrbk r).comDeliv_eq, (hrbk r).opened_eq,
+        (hrbk r).openDeliv_eq, (hrbk r).aborted_eq⟩)
+      (fun r => HComAndState.stepBackdoor_bits _ bq r) hbits rfl))
 
 end SubPair
 
-private example {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
-    {hH : (Finset.univ \ C).Nonempty} {s : AuthGMWSimState 2} {sF : AuthGMWState 2}
-    (hI : Inv κ (cap κ) C hH s sF) (w : ℕ) :
-    StepOK cap κ C hH (.inl (0, .queryWire w)) s sF :=
-  step_party hI 0 (.queryWire w)
+private example (cap : ℕ → ℕ) (κ w : ℕ) :
+    let C : Finset (Fin 2) := {1}
+    let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
+    StepOK cap κ C hH (.inl (0, .queryWire w)) (initState 2 κ (cap κ) C) { cap := cap κ } :=
+  step_party (Inv.init κ (cap κ) {1} ⟨0, by decide⟩) 0 (.queryWire w)
 
 end Cslib.Crypto.Protocols.UC.AuthGMWSim
 
