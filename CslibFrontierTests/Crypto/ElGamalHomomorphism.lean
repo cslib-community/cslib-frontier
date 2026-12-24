@@ -128,23 +128,16 @@ def d23 : schnorrGroups.Desc :=
   ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 -- For every polynomial-time group family, bit ElGamal is IND-CPA secure under DDH but fails
--- canonical bit-encryption `INDCCA2` and `INDCCA2Interleaved` under `elGamalBitDecryptOpt` (as
--- well as the weaker raw group-element oracle variants under `elGamalDecryptOpt`).
+-- canonical bit-encryption `INDCCA2` and `INDCCA2Interleaved` under `elGamalBitDecryptOpt`.
 example {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) (hDDH : F.DDH (fun n => PMF.pure (d n))) :
     INDCPA (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d) ∧
       ¬ INDCCA2 (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
         (F.elGamalBitDecryptOpt d) ∧
       ¬ INDCCA2Interleaved (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
-        (F.elGamalBitDecryptOpt d) ∧
-      ¬ INDCCA2Of encBool encBits (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
-        (F.elGamalDecryptOpt d) ∧
-      ¬ INDCCA2InterleavedOf encBool encBits (F.elGamalKeyGenProb d)
-        (F.elGamalEncryptProb F.encodeBit d) (F.elGamalDecryptOpt d) :=
+        (F.elGamalBitDecryptOpt d) :=
   ⟨hDDH.indcpa_elGamalBitEncryptProb, F.not_indcca2_elGamalBitEncryptProb hd,
-    F.not_indcca2Interleaved_elGamalBitEncryptProb hd,
-    F.not_indcca2Of_elGamalBitEncryptProb_rawDecrypt hd,
-    F.not_indcca2InterleavedOf_elGamalBitEncryptProb_rawDecrypt hd⟩
+    F.not_indcca2Interleaved_elGamalBitEncryptProb hd⟩
 
 -- Canonical bit-ElGamal `¬ INDCCA2`, `¬ INDCCA2Interleaved`, polynomial-time bit decryptor,
 -- PPT rerandomization adversary, exact world laws, and 1CCA advantage `1` on `fun _ => d23`.
@@ -542,9 +535,10 @@ example (F : PrimeOrderGroupFamily) :
     (hpow.trans_lt (by norm_num : (4 : ℝ≥0) / 2 ^ 4 < 1 / 2))).trans_eq (by norm_num)
 
 -- Length-preserving variable-length OTP DEM: XORs `m` with the `min m.length k.length` prefix of
--- `k`. Preserves length on every `m` with `m.length ≤ k.length`, is unconditionally `0`-advantage
--- secure under Attack Game 2.1's equal-length rule, and fails unrestricted `demKeyGame` on
--- `([], [false])` with exact advantage `1`.
+-- `k`. Preserves length on every `m` with `m.length ≤ k.length` (truncating `m` to `k.length`
+-- when `m.length > k.length`), is unconditionally `0`-advantage secure under Attack Game 2.1's
+-- equal-length rule, and fails unrestricted `demKeyGame` on `([], [false])` with exact advantage
+-- `1`.
 private def lenPreservingOtpSym (_ : ℕ) (k m : List Bool) : ProbComp (List Bool) :=
   pure (BitString.listXor (if m.length ≤ k.length then m.length else k.length) [k, m])
 
@@ -555,10 +549,12 @@ private theorem isPPTOn_lenPreservingOtpSym :
 -- Negative witness for unrestricted `demKeyGame`: `([], [false])` distinguishes
 -- `lenPreservingOtpSym` with exact advantage `1`, refuting any bound `< 1`.
 example :
-    ¬ Game.IndistinguishableWithin
-        (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A false n))
-        (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A true n))
-        (WithinStageControl encBits) (fun _ _ => (1 : ℝ≥0) / 2) := by
+    ∀ {ε : ℝ≥0}, ε < 1 →
+      ¬ Game.IndistinguishableWithin
+          (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A false n))
+          (fun A n => ProbComp.eval (demKeyGame (fun m => m + 1) lenPreservingOtpSym A true n))
+          (WithinStageControl encBits) (fun _ _ => ε) := by
+  intro ε hε
   let adv : WordAdversary :=
     ⟨fun _ _ => pure ⟨⟨[], [false]⟩, []⟩, fun _ _ ct => pure (ct.length == 1)⟩
   have hadv : adv.IsPPT := ⟨by realize_ppt [adv], by realize_ppt [adv]⟩
@@ -579,8 +575,7 @@ example :
     simp only [List.length_singleton, hkl, le_refl, ↓reduceIte, BitString.length_listXor,
       beq_self_eq_true]
   rw [hfalse, htrue, Game.advantage_pure_false_left]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-  norm_num
+  simpa only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] using hε
 
 private theorem map_lenPreservingOtpSym_uniformList (len : ℕ) (m : List Bool) :
     (BitString.uniformList len).map

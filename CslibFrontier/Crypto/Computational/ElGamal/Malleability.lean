@@ -50,18 +50,16 @@ ciphertext `(v, e)` to `(v, e + g)` (`elGamalMaulCiphertext`), whose decryption 
   `encodeBit`, the scheme whose IND-CPA security `DDH.indcpa_elGamalBitEncryptProb` proves),
   canonical bit decryption `elGamalBitDecryptOpt d` maps `encode 0` to `some false`, `encode g` to
   `some true`, and rejects all other elements (`none`), so adding `(0, g)` would fall outside
-  `{0, g}` when `q ≥ 3`. Instead, rerandomizing `(v, e) ↦ (v + g, e + u)`
-  (`elGamalRerandCiphertext`, with `u = dropDelimited pk`) produces a distinct honest encryption
-  of the same bit for every prime order `q ≥ 2`, refuting `Encryption.INDCCA2` and
-  `Encryption.INDCCA2Interleaved` for `elGamalBitDecryptOpt d` (and for every correct `Option Bool`
-  decryptor: `not_indcca2_elGamalBitEncryptProb_of_correct`, `not_indcca2_elGamalBitEncryptProb`,
-  `not_indcca2Interleaved_elGamalBitEncryptProb`). The raw group-element oracle variants
-  (`not_indcca2Of_elGamalBitEncryptProb_rawDecrypt`,
-  `not_indcca2InterleavedOf_elGamalBitEncryptProb_rawDecrypt`) expose the stronger never-rejecting
-  group-element oracle `elGamalDecryptOpt d` and are strictly weaker as refutations. The
-  group-element scheme fails as well whenever its admissibility predicate admits the pair `(0, g)`
-  under honest public keys (`not_indcca2On_elGamalGroupEncryptProb`,
-  `not_indcca2InterleavedOn_elGamalGroupEncryptProb`).
+  `{0, g}` when `q ≥ 3`. Instead, applying the deterministic fixed randomness shift `1`,
+  `(v, e) ↦ (v + g, e + u)` (`elGamalRerandCiphertext`, with `u = dropDelimited pk`, which shifts
+  the encryption exponent `β` to `β + 1` rather than sampling fresh randomness), produces a
+  distinct ciphertext in the honest encryption support of the same bit for every prime order
+  `q ≥ 2`, refuting `Encryption.INDCCA2` and `Encryption.INDCCA2Interleaved` for
+  `elGamalBitDecryptOpt d` (and for every correct `Option Bool` decryptor:
+  `not_indcca2_elGamalBitEncryptProb_of_correct`, `not_indcca2_elGamalBitEncryptProb`,
+  `not_indcca2Interleaved_elGamalBitEncryptProb`). The group-element scheme fails as well whenever
+  its admissibility predicate admits the pair `(0, g)` under honest public keys
+  (`not_indcca2On_elGamalGroupEncryptProb`, `not_indcca2InterleavedOn_elGamalGroupEncryptProb`).
 * As in `CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean`, the group at parameter `n` is
   the fixed description `d n`, and key generation and encryption sample exponents with
   `F.sampleExp`. The attacks succeed for every key and every encryption coin, so these choices do
@@ -77,8 +75,9 @@ ciphertext `(v, e)` to `(v, e + g)` (`elGamalMaulCiphertext`), whose decryption 
   decryptor returning `some false` on `encode 0`, `some true` on `encode g`, and `none` otherwise.
 * `Cslib.Crypto.PrimeOrderGroupFamily.elGamalMaulCiphertext`: the word-level ciphertext map
   `(v, e) ↦ (v, e + g)`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.elGamalRerandCiphertext`: the word-level ciphertext
-  rerandomization map `(v, e) ↦ (v + g, e + u)` with `u = dropDelimited pk`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.elGamalRerandCiphertext`: the deterministic word-level
+  ciphertext randomness-shift map `(v, e) ↦ (v + g, e + u)` (fixed shift `1`, with
+  `u = dropDelimited pk`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.elGamalMaulAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.elGamalBitRerandAdversary`: one-query 1CCA adversaries,
   instances of `Cslib.Crypto.Encryption.maulAdversary`.
@@ -114,8 +113,6 @@ ciphertext `(v, e)` to `(v, e + g)` (`elGamalMaulCiphertext`), whose decryption 
 * `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2_elGamalBitEncryptProb_of_correct`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2_elGamalBitEncryptProb`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2Interleaved_elGamalBitEncryptProb`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2Of_elGamalBitEncryptProb_rawDecrypt`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2InterleavedOf_elGamalBitEncryptProb_rawDecrypt`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2On_elGamalGroupEncryptProb`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_indcca2InterleavedOn_elGamalGroupEncryptProb`:
   multiplicative and bit ElGamal are not CCA secure ([BonehShoup2023], Exercise 12.1, p. 512).
@@ -374,11 +371,12 @@ theorem not_indcca2On_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Boo
       obtain ⟨_, _, hx₀, hx₁, hne⟩ := hdistinct n
       exact (F.elGamalMaul_conditions hx₀ hx₁ hne bit hkeys hct).imp_left (ne_of_apply_ne _)
 
-/-- Word-level ciphertext rerandomization for multiplicative ElGamal: add `(g, u)` (with
-`u = dropDelimited pk` the public-key group element) componentwise to `(v, e)`, producing
-`(v + g, e + u)`. On any honest encryption of `m` with exponent `β`, this yields a distinct honest
-encryption of the same message `m` with exponent `β + 1`, preserving `{0, g}` for all prime orders
-`q ≥ 2`. -/
+/-- Deterministic word-level ciphertext randomness shift for multiplicative ElGamal: add `(g, u)`
+(with `u = dropDelimited pk` the public-key group element) componentwise to `(v, e)`, producing
+`(v + g, e + u)`. Rather than sampling fresh randomness, this applies the fixed randomness shift
+`1`, sending any honest encryption of `m` with exponent `β` to a distinct ciphertext in the honest
+encryption support of the same message `m` (with exponent `β + 1`), preserving `{0, g}` for all
+prime orders `q ≥ 2`. -/
 @[expose] def elGamalRerandCiphertext (d : F.Desc) (pk ct : List Bool) : List Bool :=
   encProd encBits encBits
     (F.add (d, undelimit ct, F.encode d (F.generator d)),
@@ -548,29 +546,6 @@ theorem not_indcca2Interleaved_elGamalBitEncryptProb {d : ℕ → F.Desc}
     ¬ INDCCA2Interleaved (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
       (F.elGamalBitDecryptOpt d) :=
   fun h => F.not_indcca2_elGamalBitEncryptProb hd h.indcca2On
-
-/-- Bit ElGamal fails `Encryption.INDCCA2Of encBool encBits` under the raw group-element decryption
-oracle `elGamalDecryptOpt d` (which returns raw encoded group elements and never rejects outside
-`{0, g}`, making this a strictly weaker refutation than `not_indcca2_elGamalBitEncryptProb`). -/
-theorem not_indcca2Of_elGamalBitEncryptProb_rawDecrypt {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    ¬ INDCCA2Of encBool encBits (F.elGamalKeyGenProb d) (F.elGamalEncryptProb F.encodeBit d)
-      (F.elGamalDecryptOpt d) :=
-  F.not_indcca2On_elGamalEncryptProb F.computableInPolyTime_encodeBit hd
-    (msg₀ := fun _ => false) (msg₁ := fun _ => true) (.const false) (.const true)
-    (fun _ _ => rfl) fun n =>
-      ⟨_, _, F.encodeBit_eq_encode_bitElement (d n) false,
-        F.encodeBit_eq_encode_bitElement (d n) true,
-        (F.bitElement_injective (d n)).ne Bool.false_ne_true⟩
-
-/-- Bit ElGamal fails `Encryption.INDCCA2InterleavedOf encBool encBits` under the raw group-element
-decryption oracle `elGamalDecryptOpt d` (strictly weaker as a refutation than
-`not_indcca2Interleaved_elGamalBitEncryptProb`, which uses `elGamalBitDecryptOpt d`). -/
-theorem not_indcca2InterleavedOf_elGamalBitEncryptProb_rawDecrypt {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    ¬ INDCCA2InterleavedOf encBool encBits (F.elGamalKeyGenProb d)
-      (F.elGamalEncryptProb F.encodeBit d) (F.elGamalDecryptOpt d) :=
-  fun h => F.not_indcca2Of_elGamalBitEncryptProb_rawDecrypt hd h.indcca2On
 
 /-- **Group-element ElGamal is not 1CCA secure** ([BonehShoup2023], Exercise 12.1, p. 512): for a
 polynomial-time group family `d` and any admissibility predicate `valid` that admits the encoded

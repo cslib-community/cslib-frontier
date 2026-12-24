@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -34,9 +35,8 @@ Relative to [BonehShoup2023], Exercise 11.9(b) (§11.8, pp. 460–461):
 ## Main definitions
 
 * `Cslib.Crypto.Encryption.hybridDEMChooseSteps`,
-  `Cslib.Crypto.Encryption.hybridToDEMControlProfile`,
-  `Cslib.Crypto.Encryption.hybridOnToDEMControlProfile`: finite-control `StageControlProfile`
-  overheads for `Encryption.hybridToDEMAdversary` (unrestricted and `valid`-restricted).
+  `Cslib.Crypto.Encryption.hybridToDEMControlProfile`: finite-control `StageControlProfile`
+  overheads for `Encryption.hybridToDEMAdversary`.
 
 ## Main results
 
@@ -44,9 +44,8 @@ Relative to [BonehShoup2023], Exercise 11.9(b) (§11.8, pp. 460–461):
   DEM-reduction choose step schedule.
 * `Cslib.Crypto.Encryption.exists_withinControlProfile_hybridToKEMDistinguisher_restrict`,
   `Cslib.Crypto.Encryption.exists_withinControlProfile_hybridToKEMDistinguisher`,
-  `Cslib.Crypto.Encryption.exists_withinStageControl_hybridToDEMAdversary`,
-  `Cslib.Crypto.Encryption.exists_withinStageControl_hybridToDEMAdversary_restrict`: fixed
-  finite-control reduction overheads independent of the adversary and security parameter.
+  `Cslib.Crypto.Encryption.exists_withinStageControl_hybridToDEMAdversary`: fixed finite-control
+  reduction overheads independent of the adversary and security parameter.
 * `Cslib.Crypto.Encryption.indcpaControlWithin_hybrid`,
   `Cslib.Crypto.Encryption.indcpaControlWithin_hybridOn`: finite-control concrete IND-CPA transfers
   `2 * εKEM + εDEM` for `hybridEncrypt encaps encryptSym` (unrestricted and `valid`-restricted),
@@ -80,15 +79,6 @@ open scoped NNReal
     (B : StageControlProfile) : StageControlProfile where
   choose := ⟨B.choose.tapes + kC, B.choose.states + sC, hybridDEMChooseSteps cC dC B.choose.profile⟩
   guess := prepareControlProfile kG sG cG dG B.guess
-
-/-- Finite-control `StageControlProfile` lifted across
-`Encryption.hybridToDEMAdversary keyGen encaps (adversary.restrict valid)`: uses
-`hybridDEMChooseSteps` for `choose` and `keepPrepPostControlProfile` for `guess` (which masks the
-guessing stage by the validity bit prepended to the saved state). -/
-@[expose] def hybridOnToDEMControlProfile (kC sC cC dC kG sG cG dG : ℕ)
-    (B : StageControlProfile) : StageControlProfile where
-  choose := ⟨B.choose.tapes + kC, B.choose.states + sC, hybridDEMChooseSteps cC dC B.choose.profile⟩
-  guess := keepPrepPostControlProfile kG sG cG dG B.guess
 
 /-- Polynomial closure of `hybridDEMChooseSteps`. -/
 theorem polynomiallyBounded_hybridDEMChooseSteps {c d : ℕ} {tChoose : ℕ → ℕ}
@@ -156,70 +146,6 @@ theorem exists_withinControlProfile_hybridToKEMDistinguisher
     List.tail_cons, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
 
-private theorem exists_withinControlProfile_hybridToDEMChoose
-    {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {mkState : ((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut Msg → List Bool}
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hmkState : ComputableInPolyTime mkState
-      (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits)) (encChoiceOut encMsg))
-      encBits) :
-    ∃ kC sC cC dC : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧
-      ∀ (n : ℕ) (adversary : AdversaryOf Msg) (B : ControlProfile),
-        WithinControlProfile (encProd encUnary encBits) (encChoiceOut encMsg) n B
-          (fun x => adversary.choose x.1 x.2) →
-        WithinControlProfile (encProd encUnary encBits) (encChoiceOut encMsg) n
-          ⟨B.tapes + kC, B.states + sC, hybridDEMChooseSteps cC dC B.profile⟩
-          (fun x => do
-            let keys ← keyGen x.1
-            let choice ← adversary.choose x.1 keys.1
-            let encapsulated ← encaps x.1 keys.1
-            return ⟨choice.toMessagePair,
-              encProd encBits encBits (encapsulated.2, mkState ((x, keys), choice))⟩) := by
-  have hkg : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits) (fun x => keyGen x.1) :=
-    hkeyGen.preprocess (by fun_prop)
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_ppt_controlTime hkg
-  have hp₂ : ComputableInPolyTime (fun z : (ℕ × List Bool) × (List Bool × List Bool) =>
-      (z.1.1, z.2.1)) (encProd (encProd encUnary encBits) (encProd encBits encBits))
-      (encProd encUnary encBits) := by realize_ppt
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_prep_controlTime hp₂
-  have hencapsPrep := hencaps.preprocess
-    (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
-      (encChoiceOut encMsg)) (prepare := fun z => (z.1.1.1, z.1.2.1)) (by fun_prop)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_ppt_controlTime hencapsPrep
-  have hp₄ : ComputableInPolyTime (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) ×
-      ChoiceOut Msg) × (List Bool × List Bool) => (⟨z.1.2.toMessagePair, encProd encBits encBits
-      (z.2.2, mkState z.1)⟩ : ChoiceOut Msg)) (encProd (encProd (encProd (encProd encUnary encBits)
-      (encProd encBits encBits)) (encChoiceOut encMsg)) (encProd encBits encBits))
-      (encChoiceOut encMsg) := by realize_ppt
-  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hp₄
-  let cC := c₁ + c₂ + c₃ + c₄
-  let dC := d₁ + d₂ + d₃ + d₄
-  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
-    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
-    cC, dC, by omega, by omega, fun n adversary B hchoose => ?_⟩
-  have hs1 := h1.mono le_rfl le_rfl fun _ =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl)
-  have hs2 := (h2 hchoose).mono le_rfl le_rfl fun _ =>
-    twoStageStep1_le (c' := cC) (d' := dC) (by omega) (by omega) (fun _ => le_rfl) _
-  have hs12 := hs1.bind_seqTime (t₁ := fun m => 2 * gluePoly cC dC m)
-    (twoStageStep1_mono cC dC B.profile) hs2
-  have hs3 := h3.mono le_rfl le_rfl fun _ =>
-    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl)
-  have hs123 := hs12.bind_seqTime
-    (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right cC dC h)) hs3
-  have hs4 := h4.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl
-  exact ((hs123.bind_seqTime (gluePoly_mono_right cC dC) hs4).mono
-    (tapes₂ := B.tapes + (t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2))
-    (states₂ := B.states + (s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ +
-      compOverheadStates)) (by omega) (by omega) (fun _ => le_rfl)).congr fun _ => by
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind, PMF.map, Function.comp_def]
-
 /-- Finite-control wrapper transfer for `Encryption.hybridToDEMAdversary keyGen encaps`. -/
 theorem exists_withinStageControl_hybridToDEMAdversary
     {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -233,67 +159,60 @@ theorem exists_withinStageControl_hybridToDEMAdversary
         WithinStageControl encMsg n B adversary →
         WithinStageControl encMsg n (hybridToDEMControlProfile kC sC cC dC kG sG cG dG B)
           (hybridToDEMAdversary keyGen encaps adversary) := by
-  obtain ⟨kC, sC, cC, dC, hcC, hdC, hchoose⟩ :=
-    exists_withinControlProfile_hybridToDEMChoose (encMsg := encMsg)
-      (mkState := fun z => z.2.state) hkeyGen hencaps (by realize_ppt)
+  have hkg : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits) (fun x => keyGen x.1) :=
+    hkeyGen.preprocess (by fun_prop)
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_ppt_controlTime hkg
+  have hp₂ : ComputableInPolyTime (fun z : (ℕ × List Bool) × (List Bool × List Bool) =>
+      (z.1.1, z.2.1)) (encProd (encProd encUnary encBits) (encProd encBits encBits))
+      (encProd encUnary encBits) := by realize_ppt
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_keep_prep_controlTime hp₂
+  have hencapsPrep := hencaps.preprocess
+    (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
+      (encChoiceOut encMsg)) (prepare := fun z => (z.1.1.1, z.1.2.1)) (by fun_prop)
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, h3⟩ := exists_keep_ppt_controlTime hencapsPrep
+  have hp₄ : ComputableInPolyTime (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) ×
+      ChoiceOut Msg) × (List Bool × List Bool) => (⟨z.1.2.toMessagePair, encProd encBits encBits
+      (z.2.2, z.1.2.state)⟩ : ChoiceOut Msg)) (encProd (encProd (encProd (encProd encUnary encBits)
+      (encProd encBits encBits)) (encChoiceOut encMsg)) (encProd encBits encBits))
+      (encChoiceOut encMsg) := by realize_ppt
+  obtain ⟨t₄, s₄, c₄, d₄, hc₄, hd₄, h4⟩ := exists_pure_controlTime hp₄
   have hpG : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
       (x.1, dropDelimited x.2.1, encProd encBits encBits (undelimit x.2.1, x.2.2)))
       encGuessInput encGuessInput := by realize_ppt
   obtain ⟨kG, sG, cG, dG, hcG, hdG, hguess⟩ := exists_withinControlProfile_prepare hpG
-  refine ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG,
-    fun n adversary B ⟨hchooseB, hguessB⟩ => ⟨?_, ?_⟩⟩
-  · exact (hchoose n adversary B.choose hchooseB).congr fun _ => by
-      simp only [eval_hybridToDEMAdversary_choose, ProbComp.eval_bind, ProbComp.eval_pure]
-  · exact (hguess n B.guess (fun x => adversary.guess x.1 x.2.1 x.2.2) hguessB).congr fun _ => rfl
-
-/-- Finite-control wrapper transfer for
-`Encryption.hybridToDEMAdversary keyGen encaps (adversary.restrict valid)`. -/
-theorem exists_withinStageControl_hybridToDEMAdversary_restrict
-    {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {valid : ℕ → List Bool → Msg → Msg → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
-      (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2)) :
-    ∃ kC sC cC dC kG sG cG dG : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧ 1 ≤ cG ∧ 1 ≤ dG ∧
-      ∀ (n : ℕ) (adversary : AdversaryOf Msg) (B : StageControlProfile),
-        WithinStageControl encMsg n B adversary →
-        WithinStageControl encMsg n (hybridOnToDEMControlProfile kC sC cC dC kG sG cG dG B)
-          (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) := by
-  obtain ⟨kC, sC, cC, dC, hcC, hdC, hchoose⟩ :=
-    exists_withinControlProfile_hybridToDEMChoose (encMsg := encMsg)
-      (mkState := fun z => valid z.1.1.1 z.1.2.1 z.2.msg₀ z.2.msg₁ :: z.2.state)
-      hkeyGen hencaps (by realize_ppt)
-  have hkeepG : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
-      (dropDelimited x.2.1).headD false) encGuessInput encBool := by realize_ppt
-  have hprepG : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
-      (x.1, (dropDelimited x.2.1).tail, encProd encBits encBits (undelimit x.2.1, x.2.2)))
-      encGuessInput encGuessInput := by realize_ppt
-  have hpostG : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-      (encProd encBool encBool) encBool := by realize_ppt
-  obtain ⟨kG, sG, cG, dG, hcG, hdG, hguess⟩ :=
-    exists_withinControlProfile_keepPrepPost hkeepG hprepG hpostG
-  refine ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG,
-    fun n adversary B ⟨hchooseB, hguessB⟩ => ⟨?_, ?_⟩⟩
-  · exact (hchoose n adversary B.choose hchooseB).congr fun _ => by
-      simp only [eval_hybridToDEMAdversary_choose, AdversaryOf.restrict, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  · refine (hguess n B.guess (fun x => adversary.guess x.1 x.2.1 x.2.2) hguessB).congr fun x => ?_
-    simp only [hybridToDEMAdversary, KEM.hybridCipherAdversary, AdversaryOf.toHybridTwoStage,
-      AdversaryOf.restrict, ProbComp.eval_bind, ProbComp.eval_pure]
-    cases (dropDelimited x.2.1).headD false <;>
-      simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_pure,
-        PMF.bind_const, ProbComp.eval_pure]
+  let cC := c₁ + c₂ + c₃ + c₄
+  let dC := d₁ + d₂ + d₃ + d₄
+  refine ⟨t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2,
+    s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ + compOverheadStates,
+    cC, dC, kG, sG, cG, dG, by omega, by omega, hcG, hdG,
+    fun n adversary B ⟨hchoose, hguessB⟩ => ?_⟩
+  have hs1 := h1.mono le_rfl le_rfl fun _ =>
+    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl)
+  have hs2 := (h2 hchoose).mono le_rfl le_rfl fun _ =>
+    twoStageStep1_le (c' := cC) (d' := dC) (by omega) (by omega) (fun _ => le_rfl) _
+  have hs12 := hs1.bind_seqTime (t₁ := fun m => 2 * gluePoly cC dC m)
+    (twoStageStep1_mono cC dC B.choose.profile) hs2
+  have hs3 := h3.mono le_rfl le_rfl fun _ =>
+    Nat.mul_le_mul_left 2 (gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl)
+  have hs123 := hs12.bind_seqTime
+    (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right cC dC h)) hs3
+  have hs4 := h4.mono le_rfl le_rfl fun _ =>
+    gluePoly_mono (c' := cC) (d' := dC) (by omega) (by omega) le_rfl
+  have hcomb := (hs123.bind_seqTime (gluePoly_mono_right cC dC) hs4).mono
+    (tapes₂ := B.choose.tapes + (t₄ + (t₃ + (t₂ + t₁ + 2) + 2) + 2))
+    (states₂ := B.choose.states + (s₁ + s₂ + compOverheadStates + s₃ + compOverheadStates + s₄ +
+      compOverheadStates)) (by omega) (by omega) (fun _ => le_rfl)
+  refine ⟨hcomb.congr fun _ => by
+      simp only [eval_hybridToDEMAdversary_choose, ProbComp.eval_bind, ProbComp.eval_map,
+        ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def],
+    (hguess n B.guess (fun x => adversary.guess x.1 x.2.1 x.2.2) hguessB).congr fun _ => rfl⟩
 
 /-- **Finite-control concrete IND-CPA transfer for KEM–DEM hybrid encryption**
 (`hybridEncrypt encaps encryptSym`), lifting any concrete KEM bound `WithinDistinguisherControl`
 and one-time DEM bound `WithinStageControl` with fixed overheads hoisted outside `keyLen`, `εKEM`,
 and `εDEM` into `2 * εKEM + εDEM` (corrected [BonehShoup2023], Exercise 11.9(b), pp. 460–461,
-giving KEM distinguishers `pk` over unrestricted challenge pairs in both `hDEM` and the
-conclusion; see `indcpaControlWithin_hybridOn` for `valid`-restricted challenges such as
+giving KEM distinguishers `pk` over unrestricted challenge pairs in both the DEM hypothesis and
+the conclusion; see `indcpaControlWithin_hybridOn` for `valid`-restricted challenges such as
 Attack Games 2.1 and 11.1's equal-length rule on `List Bool`). -/
 theorem indcpaControlWithin_hybrid
     {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -340,6 +259,30 @@ theorem indcpaControlWithin_hybrid
       (hKEM n _ _ (hkemWrap n adversary B true hA)))
     (hDEM n _ _ (hdemWrap n adversary B hA))
 
+private theorem eval_demKeyGame_hybridToDEMAdversary_restrict_eq_on {Msg : Type}
+    (keyLen : ℕ → ℕ) (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (hpk : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = valid n [] m₀ m₁)
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) :
+    ProbComp.eval
+      (demKeyGame keyLen encryptSym
+        (hybridToDEMAdversary keyGen encaps (adversary.restrict valid)) bit n) =
+      ProbComp.eval (demKeyGameOn valid keyLen encryptSym
+        (hybridToDEMAdversary keyGen encaps adversary) bit n) := by
+  simp only [demKeyGame, demKeyGameOn, ↓reduceIte, ProbComp.eval_bind,
+    eval_hybridToDEMAdversary_choose]
+  simp only [hybridToDEMAdversary, KEM.hybridCipherAdversary, AdversaryOf.toHybridTwoStage,
+    AdversaryOf.restrict, apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind, undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+  congr 1 with k : 1
+  congr 1 with keys : 1
+  congr 1 with choice : 1
+  rw [hpk n keys.1]
+  cases valid n [] choice.msg₀ choice.msg₁ <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, List.headD_cons, List.tail_cons, PMF.bind_const]
+
 /-- **Finite-control concrete IND-CPA transfer for KEM–DEM hybrid encryption under a
 public-key-independent admissibility predicate `valid`** (`gameOn valid`, `demKeyGameOn valid`),
 with fixed reduction overheads hoisted outside `keyLen`, `εKEM`, and `εDEM` (corrected
@@ -381,16 +324,16 @@ theorem indcpaControlWithin_hybridOn
           (WithinStageControl encMsg)
           fun n B =>
             2 * εKEM n (twoStageWrapperControlProfile kT sT cT dT B) +
-              εDEM n (hybridOnToDEMControlProfile kC sC cC dC kG sG cG dG B) := by
+              εDEM n (hybridToDEMControlProfile kC sC cC dC kG sG cG dG B) := by
   obtain ⟨kT, sT, cT, dT, hcT, hdT, hkemWrap⟩ :=
     exists_withinControlProfile_hybridToKEMDistinguisher_restrict hvalid hencryptSym
   obtain ⟨kC, sC, cC, dC, kG, sG, cG, dG, hcC, hdC, hcG, hdG, hdemWrap⟩ :=
-    exists_withinStageControl_hybridToDEMAdversary_restrict hvalid hkeyGen hencaps
+    exists_withinStageControl_hybridToDEMAdversary (Msg := Msg) (encMsg := encMsg) hkeyGen hencaps
   refine ⟨kT, sT, cT, dT, kC, sC, cC, dC, kG, sG, cG, dG, hcT, hdT, hcC, hdC, hcG, hdG,
     fun {keyLen _ _} hKEM hDEM n B adversary hA => ?_⟩
   have hle := advantage_hybridGame_le keyLen keyGen encaps encryptSym (adversary.restrict valid) n
   simp only [eval_game_restrict,
-    eval_demKeyGame_hybridToDEMAdversary_restrict keyLen valid hpk] at hle
+    eval_demKeyGame_hybridToDEMAdversary_restrict_eq_on keyLen valid hpk] at hle
   refine hle.trans ?_
   dsimp only
   rw [two_mul]
