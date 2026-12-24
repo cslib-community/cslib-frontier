@@ -7,7 +7,8 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVerifier
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVerifier
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
 import CslibFrontier.Computability.Complexity.Classes.Constructible
 import CslibFrontier.Tactic.EncLen
