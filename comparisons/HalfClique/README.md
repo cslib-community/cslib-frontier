@@ -2,7 +2,11 @@
 
 ## A randomized negation lower bound for HALF-CLIQUE
 
-[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations`.
+[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations` from the
+Walsh seed. The library proves the same statement with a native seed, perfect matching on hosts of
+degree at most three, in
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean);
+this comparison is the independent second route.
 Write N = m(m−1)/2 for the number of input bits of an m-vertex undirected simple graph.
 For every fixed natural A there is an additive constant D such that, for every
 sufficiently large m, a randomized circuit with at most N^A gates and q NOT gates

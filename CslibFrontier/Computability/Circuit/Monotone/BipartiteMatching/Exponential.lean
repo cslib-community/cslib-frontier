@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import Cslib.Computability.Circuit.Complexity
 public import Mathlib.Order.Filter.AtTopBot.Basic
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Circuits.OfCircuit
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.Graph.Bipartite
 import CslibFrontier.Computability.Circuit.Monotone.MatchingExponential.LowerBound
@@ -33,6 +34,8 @@ exponent.
 
 ## Main results
 
+* `Cslib.Circuits.Monotone.eventually_two_pow_div_lt`: a bound `2 ^ (c n)` on a size that includes
+  `n * n` input nodes leaves `2 ^ (n / k)` for the rest.
 * `Cslib.Circuits.Monotone.two_pow_div_lt_size_of_computes_bipartitePerfectMatching`: for some
   `k > 0` and all large `n`, a monotone circuit computing perfect matching on `K_{n,n}` has more
   than `2 ^ (n / k)` gates.
@@ -53,7 +56,7 @@ open Filter Cslib.CryptoNotes.MonotoneMatching
 
 /-- A gate-graph bound that is exponential in `n`, minus the `n * n` input nodes, is still
 exponential: `2 ^ (c n) ≤ n² + s` gives `2 ^ (n / k) < s` for large `n`, where `k = ⌈2 / c⌉`. -/
-private theorem eventually_two_pow_div_lt {c : ℝ} (hc : 0 < c) :
+theorem eventually_two_pow_div_lt {c : ℝ} (hc : 0 < c) :
     ∃ k : ℕ, 0 < k ∧ ∀ᶠ n : ℕ in atTop, ∀ s : ℕ, (2 : ℝ) ^ (c * n) ≤ n * n + s →
       2 ^ (n / k) < s := by
   refine ⟨⌈2 / c⌉₊, Nat.ceil_pos.2 (by positivity), ?_⟩
