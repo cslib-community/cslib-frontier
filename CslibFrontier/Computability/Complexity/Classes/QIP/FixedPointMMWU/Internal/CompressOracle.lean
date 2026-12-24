@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import Mathlib.Data.Nat.Sqrt
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
@@ -39,8 +38,8 @@ Internal lower-layer support module for `QIP` round-compressed oracle evaluation
   `(x.natAbs * 2 ^ p) ^ 2` are clamped to `0` and collapse directly to `0` or `-1` without
   computing `2 ^ h`);
 * binary bit-length bound and polynomial-time certificate for `Cslib.Quantum.halvingDepth`, plus
-  per-level register metadata (`LevelMeta`, `levelAt`, `compressedMeta`), their polynomial
-  encoded-length bounds, and polynomial-time certificates;
+  per-level register metadata (`LevelMeta`, `compressedMeta`), its polynomial encoded-length bound
+  and polynomial-time certificate;
 * the sum-free syntactic query reduction (`ReducedQueryKind`, `ReducedQuery`, `unhalveEntry`,
   `unhalvePure`, `padOneQuery`, `padTwoQuery`, `compressStepQuery`), its recursion identity, and
   polynomial-time certificates;
@@ -201,11 +200,6 @@ theorem floorMulTwoPowDivSqrt2_eq_floor (x : ℤ) (p h : ℕ) :
 
 /-! ### Halving Depth and Per-Level Metadata -/
 
-/-- `halveMessages m` stays at least `3` whenever `4 ≤ m`. -/
-theorem three_le_halveMessages {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
-  unfold halveMessages
-  omega
-
 /-- `halvingDepth m` is bounded by the binary bit length `m.size` for every `m`. -/
 private theorem halvingDepth_le_size (m : ℕ) : halvingDepth m ≤ m.size := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -232,14 +226,14 @@ enc_structure encLevelMeta : LevelMeta where
   msg : encNat, dV : encNat, dM : encNat, v0 : encNat, m0 : encNat
 
 /-- Advance `LevelMeta` by one round-halving step (identity once `msg < 4`). -/
-@[expose] def halveMetaStep (s : LevelMeta) : LevelMeta :=
+private def halveMetaStep (s : LevelMeta) : LevelMeta :=
   if 4 ≤ s.msg then
     ⟨halveMessages s.msg, 8 * s.dV, 2 * (s.dV * s.dM), 8 * s.v0, 2 * (s.m0 * s.dV + s.v0)⟩
   else
     s
 
 /-- Metadata after `j` applications of `halveMetaStep`. -/
-@[expose] def levelAt (s : LevelMeta) (j : ℕ) : LevelMeta :=
+private def levelAt (s : LevelMeta) (j : ℕ) : LevelMeta :=
   halveMetaStep^[j] s
 
 private theorem levelAt_zero (s : LevelMeta) : levelAt s 0 = s := rfl
@@ -281,14 +275,35 @@ private theorem levelAt_eq_of_depth_le (s : LevelMeta) {j : ℕ} (hj : halvingDe
       exact ih (halveMetaStep s) (Nat.le_of_succ_le_succ hj)
     · rw [halvingDepth_of_lt_four (by omega), levelAt_zero, levelAt_eq_of_lt_four (by omega)]
 
-/-- Metadata of the `3`-message compressed verifier (leaving `m ∈ {0, 1, 3}` unchanged). -/
-@[expose] def compressedMeta (m dV dM v0 m0 : ℕ) : LevelMeta :=
+/-- Metadata of the `3`-message compressed verifier (for `1 ≤ m`, output `msg = 3`; leaving
+`m = 0` unchanged). -/
+def compressedMeta (m dV dM v0 m0 : ℕ) : LevelMeta :=
   if 4 ≤ m then
     levelAt ⟨m, dV, dM, v0, m0⟩ (halvingDepth m)
   else if m = 2 then
     ⟨3, dV * dM, dM, v0 * dM + m0, m0⟩
   else
-    ⟨m, dV, dM, v0, m0⟩
+    ⟨if m = 0 then 0 else 3, dV, dM, v0, m0⟩
+
+/-- `compressedMeta` on `0` messages passes `⟨0, dV, dM, v0, m0⟩` through unchanged. -/
+@[simp] theorem compressedMeta_zero (dV dM v0 m0 : ℕ) :
+    compressedMeta 0 dV dM v0 m0 = ⟨0, dV, dM, v0, m0⟩ := by
+  simp [compressedMeta]
+
+/-- `compressedMeta` on `1` message outputs `msg = 3` and preserves register metadata. -/
+@[simp] theorem compressedMeta_one (dV dM v0 m0 : ℕ) :
+    compressedMeta 1 dV dM v0 m0 = ⟨3, dV, dM, v0, m0⟩ := by
+  simp [compressedMeta]
+
+/-- `compressedMeta` on `2` messages outputs `msg = 3` and folds `MReg` into `VReg`. -/
+@[simp] theorem compressedMeta_two (dV dM v0 m0 : ℕ) :
+    compressedMeta 2 dV dM v0 m0 = ⟨3, dV * dM, dM, v0 * dM + m0, m0⟩ := by
+  simp [compressedMeta]
+
+/-- `compressedMeta` on `3` messages outputs `⟨3, dV, dM, v0, m0⟩`. -/
+@[simp] theorem compressedMeta_three (dV dM v0 m0 : ℕ) :
+    compressedMeta 3 dV dM v0 m0 = ⟨3, dV, dM, v0, m0⟩ := by
+  simp [compressedMeta]
 
 /-- One-step recursion equation for `compressedMeta` when `4 ≤ m`. -/
 theorem compressedMeta_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ) :
@@ -303,7 +318,25 @@ theorem compressedMeta_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ) :
   rw [ite_eq_left hm, halvingDepth_of_four_le hm, levelAt_succ, hstep]
   by_cases h4 : 4 ≤ halveMessages m
   · rw [ite_eq_left h4]
-  · rw [ite_eq_right h4, ite_eq_right (by omega), halvingDepth_of_lt_four (by omega), levelAt_zero]
+  · rw [ite_eq_right h4, ite_eq_right (by omega), halvingDepth_of_lt_four (by omega), levelAt_zero,
+      ite_eq_right (by omega)]
+    simp only [show halveMessages m = 3 by omega]
+
+/-- For every `1 ≤ m`, `compressedMeta` outputs compressed message count `msg = 3`. -/
+theorem compressedMeta_msg {m : ℕ} (hm : 1 ≤ m) (dV dM v0 m0 : ℕ) :
+    (compressedMeta m dV dM v0 m0).msg = 3 := by
+  induction m using Nat.strong_induction_on generalizing dV dM v0 m0 with
+  | ind m ih =>
+    by_cases h4 : 4 ≤ m
+    · rw [compressedMeta_of_four_le h4]
+      exact ih (halveMessages m) (halveMessages_lt h4)
+        (le_trans (by decide) (three_le_halveMessages h4)) _ _ _ _
+    · match m with
+      | 0 => omega
+      | 1 => simp
+      | 2 => simp
+      | 3 => simp
+      | _ + 4 => omega
 
 /-- The `ok` bit (bit 1) of a low-bit-packed `HalveVReg` index. -/
 @[expose, reducible] def halveOkBit (x : ℕ) : Bool :=
@@ -511,7 +544,11 @@ dimension `dV`. -/
     mv := xM / 2 % dV
     mm := xM / 2 / dV }
 
-/-- One-step reduction for `step 0` of `halveVerifier`. -/
+/-- One-step reduction for `step 0` of `halveVerifier`.
+
+Valid-index domain: `4 ≤ s.msg`, `0 < s.dV`, `0 < s.dM`, `rV, cV < 8 * s.dV`, and
+`rM, cM < 2 * (s.dV * s.dM)`. On `s.dV = 0` or out-of-range coordinates, `HalveSideCoords.decode`
+falls back to raw integer `div`/`mod` without bounds clamping. -/
 @[expose] def unhalveStepZero (s : LevelMeta) (rV rM cV cM : ℕ) : ReducedQuery :=
   let r := HalveSideCoords.decode s.dV rV rM
   let c := HalveSideCoords.decode s.dV cV cM
@@ -523,7 +560,13 @@ dimension `dV`. -/
     else .mkZero
   else .mkZero
 
-/-- One-step reduction for `step t` (`t ≠ 0`) of `halveVerifier`, given `accBit` for `rV / 8`. -/
+/-- One-step reduction for `step t` (`t ≠ 0`) of `halveVerifier`, given `accBit` for `rV / 8`.
+
+Valid-index domain: `4 ≤ s.msg`, `0 < s.dV`, `0 < s.dM`, `1 ≤ t ≤ halveMessages s.msg / 2`,
+`rV, cV < 8 * s.dV`, `rM, cM < 2 * (s.dV * s.dM)`, and `accBit` matching the level's accepting
+bit at `rV / 8`. At `t = 0` or `t > halveMessages s.msg / 2`, `r.coin = true` can emit `stepIdx`
+above `s.msg / 2` and `r.coin = false` with `t > s.msg / 2 / 2` falls through to `.mkConst false 0`
+on matching decoded coordinates. -/
 @[expose] def unhalveStepSucc (s : LevelMeta) (accBit : Bool) (t rV rM cV cM : ℕ) :
     ReducedQuery :=
   let r := HalveSideCoords.decode s.dV rV rM
@@ -544,17 +587,29 @@ dimension `dV`. -/
     else .mkZero
   else .mkZero
 
-/-- One-step reduction for any step `t` of `halveVerifier`. -/
+/-- One-step reduction for any step `t` of `halveVerifier`.
+
+Valid-index domain: `4 ≤ s.msg`, `0 < s.dV`, `0 < s.dM`, `t < halveMessages s.msg / 2 + 1`,
+`rV, cV < 8 * s.dV`, `rM, cM < 2 * (s.dV * s.dM)`, and `accBit` matching the accepting bit at
+`rV / 8` when `t ≠ 0`. -/
 @[expose] def unhalveEntry (s : LevelMeta) (accBit : Bool) (t rV rM cV cM : ℕ) : ReducedQuery :=
   if t = 0 then unhalveStepZero s rV rM cV cM else unhalveStepSucc s accBit t rV rM cV cM
 
-/-- Query reduction for the `m = 1` padding to `3` messages. -/
+/-- Query reduction for the `m = 1` padding to `3` messages.
+
+Valid-index domain: `t ∈ {0, 1}` and `rV, cV < dV`, `rM, cM < dM`. Any malformed `t ≥ 2` only
+fails `t = 0` and behaves identically to `t = 1` (identity `.mkConst false 0` on the diagonal
+`rV = cV ∧ rM = cM`, `.mkZero` off-diagonal). -/
 @[expose] def padOneQuery (t rV rM cV cM : ℕ) : ReducedQuery :=
   if t = 0 then .ofCoords 0 rV rM cV cM
   else if decide (rV = cV) && decide (rM = cM) then .mkConst false 0
   else .mkZero
 
-/-- Query reduction for the `m = 2` padding to `3` messages. -/
+/-- Query reduction for the `m = 2` padding to `3` messages.
+
+Valid-index domain: `0 < dM`, `t ∈ {0, 1}`, `rV, cV < dV * dM`, and `rM, cM < dM`. Any
+malformed `t ≥ 2` behaves identically to `t = 1`, and `dM = 0` falls back to `rV / 0 = 0`,
+`rV % 0 = rV`. -/
 @[expose] def padTwoQuery (dM t rV rM cV cM : ℕ) : ReducedQuery :=
   let v := rV / dM
   let tm := rV % dM
@@ -566,7 +621,7 @@ dimension `dV`. -/
     if tm = tm' then .ofCoords 1 v rM v' cM else .mkZero
 
 /-- Loop state for the oracle-free upper halving layers (`lvl` descending to `1`). -/
-structure UnhalveState where
+private structure UnhalveState where
   /-- Current halving level (stops at `≤ 1`). -/
   lvl : ℕ
   /-- Accumulated reduced query at level `lvl`. -/
@@ -575,86 +630,70 @@ structure UnhalveState where
 private enc_structure encUnhalveState : UnhalveState where
   lvl : encNat, rq : encReducedQuery
 
+/-- Compose `rq` with one `unhalveEntry` step at metadata `s` and acceptance bit `accBit`. -/
+private def unhalveStep (s : LevelMeta) (accBit : Bool) (rq : ReducedQuery) : ReducedQuery :=
+  rq.compose (unhalveEntry s accBit rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM)
+
+/-- Shared downward transition from level `j + 1` to `j`: selects metadata `levelAt s₀ j` and
+acceptance oracle `accBase` at `j = 0` or `halveOkBit` at `j ≥ 1`, then applies `unhalveStep`. -/
+private def unhalveLevelStep (s₀ : LevelMeta) (accBase : ℕ → Bool) (j : ℕ)
+    (rq : ReducedQuery) : ReducedQuery :=
+  let acc := if j = 0 then accBase else halveOkBit
+  unhalveStep (levelAt s₀ j) (acc (rq.rowV / 8)) rq
+
+private theorem unhalveLevelStep_succ (s₀ : LevelMeta) (accBase : ℕ → Bool) (j : ℕ)
+    (rq : ReducedQuery) :
+    unhalveLevelStep s₀ accBase (j + 1) rq =
+      unhalveLevelStep (halveMetaStep s₀) halveOkBit j rq := by
+  rcases j with _ | j <;> simp [unhalveLevelStep, levelAt_succ, levelAt_zero]
+
 /-- One oracle-free downward step from level `lvl ≥ 2` to `lvl - 1`. -/
-@[expose] def unhalveLoopStep (s₀ : LevelMeta) (st : UnhalveState) : UnhalveState :=
+private def unhalveLoopStep (s₀ : LevelMeta) (st : UnhalveState) : UnhalveState :=
   if st.lvl ≤ 1 then st
   else
     let j := st.lvl - 1
-    let rq := st.rq
-    let inner := unhalveEntry (levelAt s₀ j) (halveOkBit (rq.rowV / 8))
-      rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM
-    ⟨j, rq.compose inner⟩
+    ⟨j, unhalveLevelStep s₀ halveOkBit j st.rq⟩
 
-/-- Oracle-free reduction from level `k` down to level `1` in `s₀.msg.size` iterations. -/
-@[expose] def unhalvePure (s₀ : LevelMeta) (k : ℕ) (rq : ReducedQuery) : ReducedQuery :=
-  ((unhalveLoopStep s₀)^[s₀.msg.size] ⟨k, rq⟩).rq
-
-private def unhalvePureAux (s₀ : LevelMeta) : ℕ → ReducedQuery → ReducedQuery
-  | 0, rq => rq
-  | 1, rq => rq
-  | j + 2, rq =>
-    unhalvePureAux s₀ (j + 1) (rq.compose (unhalveEntry (levelAt s₀ (j + 1))
-      (halveOkBit (rq.rowV / 8)) rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM))
+/-- Oracle-free reduction from the certified starting depth `halvingDepth s₀.msg` down to level
+`1` (returning `rq` unchanged when `s₀.msg < 4`, where `halvingDepth s₀.msg = 0`), running
+`s₀.msg.size` iterations of `unhalveLoopStep` (sufficient because
+`halvingDepth s₀.msg ≤ s₀.msg.size`). -/
+def unhalvePure (s₀ : LevelMeta) (rq : ReducedQuery) : ReducedQuery :=
+  ((unhalveLoopStep s₀)^[s₀.msg.size] ⟨halvingDepth s₀.msg, rq⟩).rq
 
 private def unhalveDown (s₀ : LevelMeta) (accBase : ℕ → Bool) : ℕ → ReducedQuery → ReducedQuery
   | 0, rq => rq
-  | 1, rq =>
-    rq.compose (unhalveEntry s₀ (accBase (rq.rowV / 8))
-      rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM)
-  | j + 2, rq =>
-    unhalveDown s₀ accBase (j + 1) (rq.compose (unhalveEntry (levelAt s₀ (j + 1))
-      (halveOkBit (rq.rowV / 8)) rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM))
+  | j + 1, rq => unhalveDown s₀ accBase j (unhalveLevelStep s₀ accBase j rq)
 
 private theorem unhalveLoopStep_iterate_eq (s₀ : LevelMeta) :
     ∀ (n k : ℕ) (rq : ReducedQuery), k ≤ n + 1 →
-      ((unhalveLoopStep s₀)^[n] ⟨k, rq⟩).rq = unhalvePureAux s₀ k rq
+      ((unhalveLoopStep s₀)^[n] ⟨k, rq⟩).rq =
+        unhalveDown (halveMetaStep s₀) halveOkBit (k - 1) rq
   | 0, 0, _, _ => rfl
   | 0, 1, _, _ => rfl
   | 0, _ + 2, _, hk => by omega
   | n + 1, 0, rq, _ => by
     rw [Function.iterate_succ_apply]
-    simpa [unhalveLoopStep, unhalvePureAux] using unhalveLoopStep_iterate_eq s₀ n 0 rq (by omega)
+    simpa [unhalveLoopStep] using unhalveLoopStep_iterate_eq s₀ n 0 rq (by omega)
   | n + 1, 1, rq, _ => by
     rw [Function.iterate_succ_apply]
-    simpa [unhalveLoopStep, unhalvePureAux] using unhalveLoopStep_iterate_eq s₀ n 1 rq (by omega)
+    simpa [unhalveLoopStep] using unhalveLoopStep_iterate_eq s₀ n 1 rq (by omega)
   | n + 1, j + 2, rq, hk => by
     rw [Function.iterate_succ_apply]
     have hst : unhalveLoopStep s₀ ⟨j + 2, rq⟩ =
-        ⟨j + 1, rq.compose (unhalveEntry (levelAt s₀ (j + 1)) (halveOkBit (rq.rowV / 8))
-          rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM)⟩ := by
-      simp [unhalveLoopStep]
+        ⟨j + 1, unhalveLevelStep (halveMetaStep s₀) halveOkBit j rq⟩ := by
+      simp [unhalveLoopStep, unhalveLevelStep_succ]
     rw [hst, unhalveLoopStep_iterate_eq s₀ n (j + 1) _ (by omega)]
     rfl
-
-private theorem unhalveDown_eq_pureAux (s₀ : LevelMeta) (accBase : ℕ → Bool) :
-    ∀ (k : ℕ) (rq : ReducedQuery),
-      unhalveDown s₀ accBase (k + 1) rq =
-        let rq₁ := unhalvePureAux s₀ (k + 1) rq
-        rq₁.compose (unhalveEntry s₀ (accBase (rq₁.rowV / 8))
-          rq₁.stepIdx rq₁.rowV rq₁.rowM rq₁.colV rq₁.colM)
-  | 0, _ => rfl
-  | j + 1, _ => unhalveDown_eq_pureAux s₀ accBase j _
 
 private theorem unhalveDown_succ (s₀ : LevelMeta) (accBase : ℕ → Bool) :
     ∀ (k : ℕ) (rq : ReducedQuery),
       unhalveDown s₀ accBase (k + 1) rq =
-        let rq₁ := unhalveDown (halveMetaStep s₀) halveOkBit k rq
-        rq₁.compose (unhalveEntry s₀ (accBase (rq₁.rowV / 8))
-          rq₁.stepIdx rq₁.rowV rq₁.rowM rq₁.colV rq₁.colM)
+        unhalveLevelStep s₀ accBase 0 (unhalveDown (halveMetaStep s₀) halveOkBit k rq)
   | 0, _ => rfl
-  | 1, rq => by
-    change unhalveDown s₀ accBase 1 (rq.compose (unhalveEntry (levelAt s₀ 1) _ _ _ _ _ _)) = _
-    rw [levelAt_succ, levelAt_zero]
-    rfl
-  | j + 2, rq => by
-    let rq' := rq.compose (unhalveEntry (levelAt (halveMetaStep s₀) (j + 1))
-      (halveOkBit (rq.rowV / 8)) rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM)
-    have hl : levelAt s₀ (j + 2) = levelAt (halveMetaStep s₀) (j + 1) := levelAt_succ s₀ (j + 1)
-    change unhalveDown s₀ accBase (j + 1 + 1)
-      (rq.compose (unhalveEntry (levelAt s₀ (j + 2))
-        (halveOkBit (rq.rowV / 8)) rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM)) = _
-    rw [hl]
-    exact unhalveDown_succ s₀ accBase (j + 1) rq'
+  | j + 1, rq => by
+    rw [unhalveDown, unhalveLevelStep_succ]
+    exact unhalveDown_succ s₀ accBase j _
 
 /-- Sum-free reduction of a `3`-message entry query `(t, rV, rM, cV, cM)` on
 `compressToThreeVerifier` to a single `ReducedQuery` on the base verifier. For `m = 0`, returns
@@ -663,7 +702,7 @@ private theorem unhalveDown_succ (s₀ : LevelMeta) (accBase : ℕ → Bool) :
     (t rV rM cV cM : ℕ) : ReducedQuery :=
   if 4 ≤ m then
     let s₀ : LevelMeta := ⟨m, dV, dM, v0, m0⟩
-    let rq₁ := unhalvePure s₀ (halvingDepth m) (.ofCoords t rV rM cV cM)
+    let rq₁ := unhalvePure s₀ (.ofCoords t rV rM cV cM)
     rq₁.compose (unhalveEntry s₀ (accBase (rq₁.rowV / 8))
       rq₁.stepIdx rq₁.rowV rq₁.rowM rq₁.colV rq₁.colM)
   else if m = 1 then padOneQuery t rV rM cV cM
@@ -677,11 +716,14 @@ private theorem compressStepQuery_eq_unhalveDown {m : ℕ} (hm : 3 ≤ m) (dV dM
   dsimp only [compressStepQuery]
   by_cases h4 : 4 ≤ m
   · rw [ite_eq_left h4]
-    have hpure : unhalvePure ⟨m, dV, dM, v0, m0⟩ (halvingDepth m) (.ofCoords t rV rM cV cM) =
-        unhalvePureAux ⟨m, dV, dM, v0, m0⟩ (halvingDepth m) (.ofCoords t rV rM cV cM) :=
+    have hpure : unhalvePure ⟨m, dV, dM, v0, m0⟩ (.ofCoords t rV rM cV cM) =
+        unhalveDown (halveMetaStep ⟨m, dV, dM, v0, m0⟩) halveOkBit (halvingDepth m - 1)
+          (.ofCoords t rV rM cV cM) :=
       unhalveLoopStep_iterate_eq _ m.size (halvingDepth m) _
         ((halvingDepth_le_size m).trans (by omega))
-    rw [hpure, halvingDepth_of_four_le h4, ← unhalveDown_eq_pureAux]
+    rw [halvingDepth_of_four_le h4] at hpure ⊢
+    rw [unhalveDown_succ, hpure]
+    rfl
   · have hm3 : m = 3 := by omega
     subst hm3
     simp [halvingDepth_of_lt_four, unhalveDown]
@@ -699,6 +741,7 @@ theorem compressStepQuery_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ
       ⟨halveMessages m, 8 * dV, 2 * (dV * dM), 8 * v0, 2 * (m0 * dV + v0)⟩ by
       simp [halveMetaStep, hm],
     ← compressStepQuery_eq_unhalveDown (three_le_halveMessages hm)]
+  rfl
 
 /-! ### Encoded-Length Bounds -/
 
@@ -840,6 +883,27 @@ private theorem unhalveEntry_bounds (s : LevelMeta) (accBit : Bool) (t rV rM cV 
     simp only [ReducedQuery.mkZero, ReducedQuery.mkConst, rqCoordMax]
     omega
 
+private theorem unhalveLevelStep_bounds (s₀ : LevelMeta) (accBase : ℕ → Bool) (j : ℕ)
+    (rq : ReducedQuery) :
+    let rq' := unhalveLevelStep s₀ accBase j rq
+    rq'.hPow ≤ rq.hPow + 1 ∧ rq'.stepIdx ≤ rq.stepIdx + s₀.msg ∧
+      rqCoordMax rq' ≤ rqCoordMax rq := by
+  have hmsg : (levelAt s₀ j).msg ≤ s₀.msg := levelAt_msg_le s₀ _
+  obtain ⟨eh, et, ec⟩ := unhalveEntry_bounds (levelAt s₀ j)
+    ((if j = 0 then accBase else halveOkBit) (rq.rowV / 8))
+    rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM
+  dsimp only [unhalveLevelStep, unhalveStep, ReducedQuery.compose]
+  cases rq.kind <;> dsimp only
+  · exact ⟨by omega, by omega, le_rfl⟩
+  · exact ⟨by omega, by omega, le_rfl⟩
+  · set inn := unhalveEntry (levelAt s₀ j) ((if j = 0 then accBase else halveOkBit) (rq.rowV / 8))
+      rq.stepIdx rq.rowV rq.rowM rq.colV rq.colM
+    cases inn.kind <;>
+      simp only [ReducedQuery.mkZero, ReducedQuery.mkConst, rqCoordMax] at ec ⊢
+    · exact ⟨by omega, by omega, by omega⟩
+    · exact ⟨by omega, by omega, by omega⟩
+    · exact ⟨by omega, by omega, ec⟩
+
 private theorem unhalveLoopStep_bounds (s₀ : LevelMeta) (k : ℕ) (rq : ReducedQuery) :
     ∀ i, let st := (unhalveLoopStep s₀)^[i] ⟨k, rq⟩
       st.lvl ≤ k ∧ st.rq.hPow ≤ rq.hPow + i ∧
@@ -853,20 +917,9 @@ private theorem unhalveLoopStep_bounds (s₀ : LevelMeta) (k : ℕ) (rq : Reduce
     dsimp only [unhalveLoopStep]
     split_ifs with hle
     · exact ⟨hl, by omega, by nlinarith, hc⟩
-    · have hmsg : (levelAt s₀ (st.lvl - 1)).msg ≤ s₀.msg := levelAt_msg_le s₀ _
-      obtain ⟨eh, et, ec⟩ := unhalveEntry_bounds (levelAt s₀ (st.lvl - 1))
-        (halveOkBit (st.rq.rowV / 8)) st.rq.stepIdx st.rq.rowV st.rq.rowM st.rq.colV st.rq.colM
-      dsimp only [ReducedQuery.compose]
-      cases st.rq.kind <;> dsimp only
-      · exact ⟨by omega, by omega, by nlinarith, hc⟩
-      · exact ⟨by omega, by omega, by nlinarith, hc⟩
-      · set inn := unhalveEntry (levelAt s₀ (st.lvl - 1)) (halveOkBit (st.rq.rowV / 8))
-          st.rq.stepIdx st.rq.rowV st.rq.rowM st.rq.colV st.rq.colM
-        cases inn.kind <;>
-          simp only [ReducedQuery.mkZero, ReducedQuery.mkConst, rqCoordMax] at ec ⊢
-        · exact ⟨by omega, by omega, by omega, by omega⟩
-        · exact ⟨by omega, by omega, by omega, by omega⟩
-        · exact ⟨by omega, by omega, by nlinarith, ec.trans hc⟩
+    · obtain ⟨eh, et, ec⟩ := unhalveLevelStep_bounds s₀ halveOkBit (st.lvl - 1) st.rq
+      dsimp only
+      exact ⟨by omega, by omega, by nlinarith, ec.trans hc⟩
 
 private theorem length_encUnhalveState_le (s₀ : LevelMeta) (rq : ReducedQuery) (i : ℕ)
     (hi : i ≤ s₀.msg.size) :
@@ -1004,8 +1057,10 @@ theorem compressedMeta_pt :
   have htop := levelAt_pt.comp (ComputableInPolyTime.id'.prod (halvingDepth_pt.comp hm))
   have htwo := encLevelMeta_mk_polyTime (const 3) (binary_mul' hdV hdM) hdM
     (binary_add' (binary_mul' hv0 hdM) hm0) hm0
+  have hother := encLevelMeta_mk_polyTime
+    ((decide_eq' hm (const 0)).ite_decide (const 0) (const 3)) hdV hdM hv0 hm0
   exact ((binary_le' (const 4) hm).ite_decide htop
-    ((decide_eq' hm (const 2)).ite_decide htwo .id')).of_enc_eq fun ⟨_, _, _, _, _⟩ => rfl
+    ((decide_eq' hm (const 2)).ite_decide htwo hother)).of_enc_eq fun ⟨_, _, _, _, _⟩ => rfl
 
 /-- Assemble a `LevelMeta` from five polynomial-space binary naturals. -/
 theorem mkLevelMeta_ps {α : Type} {enc : α ↪ List Bool} {m dV dM v0 m0 : α → ℕ}
@@ -1113,10 +1168,19 @@ private theorem unhalveEntry_pt :
           (const (ReducedQuery.mkConst false 0)) hzero))) hzero
   exact (decide_eq' ht (const 0)).ite_decide hz hs
 
+/-- The final (level `1 → 0`) halving step is computable in polynomial time. -/
+theorem finishUnhalve_pt :
+    ComputableInPolyTime
+      (fun u : FinishIn =>
+        u.rq.compose (unhalveEntry u.lvlMeta u.accBit
+          u.rq.stepIdx u.rq.rowV u.rq.rowM u.rq.colV u.rq.colM))
+      encFinishIn encReducedQuery :=
+  compose_pt.comp ((encFinishIn_rq_polyTime .id').prod unhalveEntry_pt)
+
 /-- The oracle-free upper-layer reduction `unhalvePure` is computable in polynomial time. -/
 theorem unhalvePure_pt :
     ComputableInPolyTime
-      (fun p : LevelMeta × ReducedQuery => unhalvePure p.1 (halvingDepth p.1.msg) p.2)
+      (fun p : LevelMeta × ReducedQuery => unhalvePure p.1 p.2)
       (encProd encLevelMeta encReducedQuery) encReducedQuery := by
   have hstep : ComputableInPolyTime
       (fun p : LevelMeta × UnhalveState => unhalveLoopStep p.1 p.2)
@@ -1127,10 +1191,11 @@ theorem unhalvePure_pt :
     have hrq := encUnhalveState_rq_polyTime hst
     have hj := binary_sub' hlvl (const 1)
     have hok := halveOkBit_pt (binary_div' (encReducedQuery_rowV_polyTime hrq) (const 8))
-    have hinner := unhalveEntry_pt.comp
+    have hnext := finishUnhalve_pt.comp
       (encFinishIn_mk_polyTime (levelAt_pt.comp (hs.prod hj)) hrq hok)
-    exact (binary_le' hlvl (const 1)).ite_decide hst
-      (encUnhalveState_mk_polyTime hj (compose_pt.comp (hrq.prod hinner)))
+    exact ((binary_le' hlvl (const 1)).ite_decide hst
+      (encUnhalveState_mk_polyTime hj hnext)).of_enc_eq fun ⟨s₀, st⟩ => by
+        simp [unhalveLoopStep, unhalveLevelStep, unhalveStep]
   have hpar := fst encLevelMeta encReducedQuery
   have hcount := binary_size.comp (encLevelMeta_msg_polyTime hpar)
   have hinit := encUnhalveState_mk_polyTime
@@ -1180,15 +1245,6 @@ theorem padQuery_pt :
     ((decide_eq' htm htm').ite_decide (hof (const 1) hv hrM hv' hcM) hzero)
   exact (decide_eq' hmsg (const 1)).ite_decide hp1
     ((decide_eq' hmsg (const 2)).ite_decide hp2 (hof ht hrV hrM hcV hcM))
-
-/-- The final (level `1 → 0`) halving step is computable in polynomial time. -/
-theorem finishUnhalve_pt :
-    ComputableInPolyTime
-      (fun u : FinishIn =>
-        u.rq.compose (unhalveEntry u.lvlMeta u.accBit
-          u.rq.stepIdx u.rq.rowV u.rq.rowM u.rq.colV u.rq.colM))
-      encFinishIn encReducedQuery :=
-  compose_pt.comp ((encFinishIn_rq_polyTime .id').prod unhalveEntry_pt)
 
 private theorem floorSqrt2_ps :
     ComputableInPolySpace
@@ -1282,5 +1338,111 @@ theorem compressedSoundness_bounds {s : ℚ} (hs : s < 1) {m : ℕ} (hm : 1 ≤ 
   have hmQ : (0 : ℚ) < (m : ℚ) ^ 2 := lt_of_lt_of_le one_pos hm1
   refine ⟨by linarith [div_pos (sub_pos.mpr hs) hmQ], fun h0 => ?_⟩
   linarith [div_le_self (show (0 : ℚ) ≤ 1 - s by linarith) hm1]
+
+/-! ### Inline Boundary Witnesses -/
+
+/-- Exact, odd-exponent, guard-brushing (`x = ±1, p = 0, h = 1`), in-range inexact/exact
+(`x = -2, p = 0, h ∈ {1, 2}`), and direct `n.size ≤ h` floor-clamp evaluations. -/
+private example :
+    floorMulTwoPowDivSqrt2 3 1 2 = 3 ∧
+    floorMulTwoPowDivSqrt2 (-1) 1 2 = -1 ∧
+    floorMulTwoPowDivSqrt2 3 2 3 = 4 ∧
+    floorMulTwoPowDivSqrt2 (-3) 2 3 = -5 ∧
+    floorMulTwoPowDivSqrt2 1 4 1 = 11 ∧
+    floorMulTwoPowDivSqrt2 (-1) 4 1 = -12 ∧
+    floorMulTwoPowDivSqrt2 1 0 1 = 0 ∧
+    floorMulTwoPowDivSqrt2 (-1) 0 1 = -1 ∧
+    floorMulTwoPowDivSqrt2 (-2) 0 1 = -2 ∧
+    floorMulTwoPowDivSqrt2 (-2) 0 2 = -1 ∧
+    floorMulTwoPowDivSqrt2 0 3 0 = 0 ∧
+    floorMulTwoPowDivSqrt2 1 2 20 = 0 ∧
+    floorMulTwoPowDivSqrt2 (-1) 2 20 = -1 ∧
+    floorSqrt2Core 1 1 1 999 = 0 ∧
+    floorSqrt2Core (-1) 1 1 0 = -1 ∧
+    floorSqrt2Core 0 0 0 42 = 0 := by
+  have hsq (n q : ℕ) (h1 : q * q ≤ n) (h2 : n < (q + 1) * (q + 1)) : Nat.sqrt n = q :=
+    le_antisymm (Nat.lt_succ_iff.mp (Nat.sqrt_lt.mpr h2)) (Nat.le_sqrt.mpr h1)
+  have h0 : Nat.sqrt 0 = 0 := hsq 0 0 (by decide) (by decide)
+  have h1 : Nat.sqrt 1 = 1 := hsq 1 1 (by decide) (by decide)
+  have h2 : Nat.sqrt 2 = 1 := hsq 2 1 (by decide) (by decide)
+  have h9 : Nat.sqrt 9 = 3 := hsq 9 3 (by decide) (by decide)
+  have h18 : Nat.sqrt 18 = 4 := hsq 18 4 (by decide) (by decide)
+  have h128 : Nat.sqrt 128 = 11 := hsq 128 11 (by decide) (by decide)
+  simp only [floorMulTwoPowDivSqrt2, floorSqrt2Core]
+  have hs0 : (0 : ℕ).size = 0 := by decide
+  have hs1 : (1 : ℕ).size = 1 := by decide
+  have hs4 : (4 : ℕ).size = 3 := by decide
+  have hs16 : (16 : ℕ).size = 5 := by decide
+  have hs36 : (36 : ℕ).size = 6 := by decide
+  have hs144 : (144 : ℕ).size = 8 := by decide
+  have hs256 : (256 : ℕ).size = 9 := by decide
+  norm_num [h0, h1, h2, h9, h18, h128, hs0, hs1, hs4, hs16, hs36, hs144, hs256]
+
+/-- Output message count (`msg = 3` for `1 ≤ m`, `0` for `m = 0`) and dimensions of
+`compressedMeta` on `m ∈ {0, 1, 2, 3, 4, 6}`. -/
+private example :
+    (compressedMeta 0 2 3 1 2) = ⟨0, 2, 3, 1, 2⟩ ∧
+    (compressedMeta 1 2 3 1 2) = ⟨3, 2, 3, 1, 2⟩ ∧
+    (compressedMeta 2 2 3 1 2) = ⟨3, 6, 3, 5, 2⟩ ∧
+    (compressedMeta 3 2 3 1 2) = ⟨3, 2, 3, 1, 2⟩ ∧
+    (compressedMeta 4 2 2 0 0) = ⟨3, 16, 8, 0, 0⟩ ∧
+    (compressedMeta 6 1 1 0 0) = ⟨3, 64, 32, 0, 0⟩ := by
+  have hm4 : halveMessages 4 = 3 := rfl
+  have hm5 : halveMessages 5 = 3 := rfl
+  have hm6 : halveMessages 6 = 5 := rfl
+  simp only [compressedMeta_zero, compressedMeta_one, compressedMeta_two, compressedMeta_three,
+    compressedMeta_of_four_le (by decide : 4 ≤ 4),
+    compressedMeta_of_four_le (by decide : 4 ≤ 6),
+    compressedMeta_of_four_le (by decide : 4 ≤ 5), hm4, hm5, hm6]
+  decide
+
+/-- Concrete `compressStepQuery` and `unhalvePure` evaluations for `m ∈ {0, 1, 2, 3}`, single
+halving (`m = 4`: `step 0` Hadamard sign/exponent, `step 1` conjugate-transpose swap, and `accBase`
+flip), and repeated halving (`m = 6`, combining `neg`, `hPow = 1`, and `conj`). -/
+private example :
+    compressStepQuery 0 2 2 0 0 (fun _ => false) 0 1 0 1 0 = .ofCoords 0 1 0 1 0 ∧
+    compressStepQuery 1 2 2 0 0 (fun _ => false) 1 1 0 1 0 = .mkConst false 0 ∧
+    compressStepQuery 2 2 3 0 1 (fun _ => false) 0 5 1 4 2 = .ofCoords 0 1 1 1 1 ∧
+    compressStepQuery 3 2 2 0 0 (fun _ => false) 1 1 0 0 1 = .ofCoords 1 1 0 0 1 ∧
+    compressStepQuery 4 2 2 0 0 (fun _ => false) 0 1 1 1 0 =
+      ⟨.base, true, 1, false, 1, 0, 0, 0, 0⟩ ∧
+    compressStepQuery 4 2 2 0 0 (fun _ => false) 1 8 0 0 4 =
+      ⟨.base, false, 0, true, 0, 0, 1, 1, 0⟩ ∧
+    compressStepQuery 4 2 2 0 0 (fun v => decide (v = 1)) 1 11 0 9 0 =
+      .ofCoords 2 1 0 1 0 ∧
+    compressStepQuery 6 1 1 0 0 (fun _ => true) 0 17 1 1 0 =
+      ⟨.base, true, 1, true, 0, 0, 0, 0, 0⟩ ∧
+    unhalvePure ⟨3, 2, 2, 0, 0⟩ (.ofCoords 1 1 0 0 1) = .ofCoords 1 1 0 0 1 ∧
+    unhalvePure ⟨4, 2, 2, 0, 0⟩ (.ofCoords 0 1 1 1 0) = .ofCoords 0 1 1 1 0 ∧
+    unhalvePure ⟨6, 1, 1, 0, 0⟩ (.ofCoords 0 17 1 1 0) =
+      ⟨.base, true, 1, false, 1, 2, 0, 0, 0⟩ := by
+  have hm4 : halveMessages 4 = 3 := rfl
+  have hm5 : halveMessages 5 = 3 := rfl
+  have hm6 : halveMessages 6 = 5 := rfl
+  simp only [compressStepQuery_of_four_le (by decide : 4 ≤ 4),
+    compressStepQuery_of_four_le (by decide : 4 ≤ 6),
+    compressStepQuery_of_four_le (by decide : 4 ≤ 5),
+    unhalvePure, halvingDepth_of_lt_four (by decide : 3 < 4),
+    halvingDepth_of_four_le (by decide : 4 ≤ 4),
+    halvingDepth_of_four_le (by decide : 4 ≤ 6),
+    halvingDepth_of_four_le (by decide : 4 ≤ 5),
+    hm4, hm5, hm6]
+  decide
+
+/-- Raw padding and halving index-boundary witnesses: malformed `step 2` matches valid `step 1` in
+`padOneQuery` and `padTwoQuery`, `unhalveStepSucc` at `t > mid` emits identity `.mkConst false 0`,
+and `unhalveEntry` dispatches `t = 0` vs `t ≠ 0`. -/
+private example :
+    padOneQuery 2 1 0 1 0 = padOneQuery 1 1 0 1 0 ∧
+    padOneQuery 2 1 0 1 0 = .mkConst false 0 ∧
+    padOneQuery 2 1 0 0 0 = .mkZero ∧
+    padTwoQuery 3 2 5 1 2 2 = padTwoQuery 3 1 5 1 2 2 ∧
+    padTwoQuery 3 2 5 1 2 2 = .ofCoords 1 1 1 0 2 ∧
+    unhalveStepZero ⟨4, 2, 2, 0, 0⟩ 0 0 0 0 = .mkConst false 1 ∧
+    unhalveStepSucc ⟨4, 2, 2, 0, 0⟩ false 2 0 0 0 0 = .mkConst false 0 ∧
+    unhalveEntry ⟨4, 2, 2, 0, 0⟩ false 0 1 1 1 0 = unhalveStepZero ⟨4, 2, 2, 0, 0⟩ 1 1 1 0 ∧
+    unhalveEntry ⟨4, 2, 2, 0, 0⟩ false 1 8 0 0 4 =
+      unhalveStepSucc ⟨4, 2, 2, 0, 0⟩ false 1 8 0 0 4 := by
+  decide
 
 end Cslib.Quantum.FixedPointMMWU.Internal

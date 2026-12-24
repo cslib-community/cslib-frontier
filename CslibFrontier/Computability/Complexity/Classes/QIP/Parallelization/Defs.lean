@@ -55,6 +55,11 @@ theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
   unfold halveMessages
   omega
 
+/-- `halveMessages m` stays at least `3` whenever `4 ≤ m`. -/
+theorem three_le_halveMessages {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
+  unfold halveMessages
+  omega
+
 /-- Number of `halveMessages` steps needed to reduce `m` below `4`. -/
 def halvingDepth (m : ℕ) : ℕ :=
   if h : 4 ≤ m then halvingDepth (halveMessages m) + 1 else 0
