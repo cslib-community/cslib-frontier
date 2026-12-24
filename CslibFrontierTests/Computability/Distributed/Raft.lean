@@ -107,7 +107,7 @@ example :
 
 /-- Reachable empty-heartbeat (`count = 0`, `matchIdx = 0 < leaderCommit = 3`) and 1-entry partial
 batch (`count = 1`, `matchIdx = 1 < leaderCommit = 3`) witness on `Fin 3`: follower `1` holds a
-diverging uncommitted tail `[⟨1, 10⟩, ⟨1, 99⟩]`, keeps its tail after both deliveries, and clamps
+diverging uncommitted tail `[⟨1, 10⟩, ⟨1, 99⟩]`, accepts both RPCs, keeps its tail, and clamps
 `commitIndex` at `matchIdx` (`0` after the empty heartbeat, `1` after the 1-entry batch) instead of
 advancing to `leaderCommit = 3` and committing `⟨1, 99⟩`. -/
 example :
@@ -115,6 +115,7 @@ example :
       RaftReachable sHB ∧
       raftLts.CanReach sHB sPart ∧
       RaftMsg.appendEntries 3 0 0 0 [] 3 ∈ sHB.msgs ∧
+      RaftMsg.appendEntriesReply 3 1 0 true 0 ∈ sHB.msgs ∧
       (sHB.servers 1).log = [⟨1, 10⟩, ⟨1, 99⟩] ∧
       (sHB.servers 1).commitIndex = 0 ∧
       RaftMsg.appendEntries 3 0 0 0 [⟨1, 10⟩] 3 ∈ sPart.msgs ∧
@@ -155,7 +156,7 @@ example :
       (tracePart.foldl raftStep (traceHB.foldl raftStep raftInitState)) :=
     mTr_of_checkRaftStep tracePart (traceHB.foldl raftStep raftInitState) (by decide)
   refine ⟨_, _, ⟨traceHB, hmHB⟩, ⟨tracePart, hmPart⟩, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, ?_⟩
+    by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
   rintro ⟨_, hle, _⟩
   exact absurd hle (by decide)
 
