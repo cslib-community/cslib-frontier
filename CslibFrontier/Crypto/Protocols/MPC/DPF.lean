@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Probability.StatisticalDistance.BindMixture
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -35,8 +36,8 @@ background context:
 * `CslibFrontier.Crypto.Protocols.MPC.DPF.Word`: word-level programs (`dpfGenPairWord`,
   `dpfEvalWord`, `treeDPFKeyWord`, `treeDPFPirZMod2KeyWord`, `treeDPFWordReduction`,
   `treeDPFSampledKeyWord`), strict-PPT certificates, and typed equivalences.
-* This module: concrete `n`-hop hybrid PRG privacy (`treeDPFReduction`,
-  `exists_convert_map_uniform_eq_iff`, `treeDPF_privacy_le`, `treeDPF_privacy_eq`) and
+* This module: concrete `n`-hop hybrid PRG privacy (`treeDPFReduction`, `treeDPF_privacy_le`,
+  `treeDPF_privacy_eq`) and
   asymptotic uniform strict-PPT key/PIR privacy steps (`treeDPF_word_gap`,
   `treeDPF_sampled_word_advantage_eq`, `treeDPF_word_indistinguishable`,
   `treeDPF_pir_word_indistinguishable`, `treeDPF_word_indistinguishable_of_sampler`).
@@ -51,7 +52,8 @@ distinguishers, with `treeDPF_privacy_le` adding the statistical distance betwee
 `(PMF.uniformOfFintype (BitString κ)).map convert` and `PMF.uniformOfFintype Out`. The exact
 identity `treeDPF_privacy_eq` additionally requires
 `hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out`, which is
-satisfiable if and only if `Fintype.card Out ∣ 2 ^ κ` (`exists_convert_map_uniform_eq_iff`) and
+satisfiable if and only if `Fintype.card Out ∣ 2 ^ κ` (by
+`Cslib.Probability.PMF.exists_map_uniformOfFintype_eq_iff` and `Cslib.BitString.card`) and
 is vacuous whenever `¬ Fintype.card Out ∣ 2 ^ κ` (for example, `Out = ZMod 7`). Asymptotic
 strict-PPT steps cover deterministic polytime target families (`treeDPF_word_indistinguishable`)
 and strict-PPT sampled targets with auxiliary output
@@ -65,8 +67,7 @@ target families `α` with fixed payload `β = 1` at shifted seed length `κ + 1`
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.exists_convert_map_uniform_eq_iff`,
-  `Cslib.Crypto.Protocols.MPC.treeDPF_privacy_le`,
+* `Cslib.Crypto.Protocols.MPC.treeDPF_privacy_le`,
   `Cslib.Crypto.Protocols.MPC.treeDPF_privacy_eq`
 * `Cslib.Crypto.Protocols.MPC.treeDPF_word_gap`,
   `Cslib.Crypto.Protocols.MPC.treeDPF_sampled_word_advantage_eq`,
@@ -153,23 +154,6 @@ private theorem dpfCWOut_map_uniform [Fintype Out] [Nonempty Out]
     funext (dpfGenTailParty_zero_snd prg convert b stB β),
     ← PMF.map_comp, hconv, PMF.uniformOfFintype_map_equiv]
 
-private theorem dist_bind_right_le_of_le {α β : Type*} [Finite α] [Fintype β]
-    (p : PMF α) (f g : α → PMF β) {δ : ℝ} (h : ∀ a, dist (f a) (g a) ≤ δ) :
-    dist (p.bind f) (p.bind g) ≤ δ := by
-  cases nonempty_fintype α
-  calc dist (p.bind f) (p.bind g)
-      = dist ((p.bind fun a => (f a).map (a, ·)).map Prod.snd)
-          ((p.bind fun a => (g a).map (a, ·)).map Prod.snd) := by
-          simp only [PMF.map_bind, PMF.map_comp, Function.comp_def,
-            show ∀ r : PMF β, r.map (fun x => x) = r from PMF.map_id]
-    _ ≤ dist (p.bind fun a => (f a).map (a, ·)) (p.bind fun a => (g a).map (a, ·)) :=
-          Probability.PMF.dist_map_le _ _ Prod.snd
-    _ = ∑ a, (p a).toReal * dist (f a) (g a) := Probability.PMF.dist_bind_pair p f g
-    _ ≤ ∑ a, (p a).toReal * δ :=
-          Finset.sum_le_sum fun a _ =>
-            mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
-    _ = δ := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-
 private noncomputable def hybridTailDist :
     {n : ℕ} → ℕ → Bool → DPFNode κ → (Fin n → Bool) → Out → PMF ((Fin n → DPFCW κ) × Out)
   | _, 0, b, stB, α, β =>
@@ -246,7 +230,7 @@ private theorem dist_hybridTailDist_self_le [Fintype Out] [Nonempty Out] :
       relabel_uniform ((Equiv.prodAssoc _ _ _).symm.trans
         (Equiv.prodCongr (Fin.consEquiv (fun _ : Fin (m + 1) => DPFCW κ)) (Equiv.refl _)))
     rw [hybridTailDist, hunif]
-    refine dist_bind_right_le_of_le _ _ _ fun cw₀ => ?_
+    refine Probability.PMF.dist_bind_right_le_of_le _ _ _ fun cw₀ _ => ?_
     exact (Probability.PMF.dist_map_le _ _ _).trans
       (dist_hybridTailDist_self_le b (dpfStep prg stB cw₀ (α 0)) (Fin.tail α) β)
 
@@ -262,7 +246,7 @@ private theorem dist_hybridKeyDist_n_sim_le {n : ℕ} [Fintype Out] [Nonempty Ou
     symm
     relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
   rw [hybridKeyDist, hsim]
-  refine dist_bind_right_le_of_le _ _ _ fun sB => ?_
+  refine Probability.PMF.dist_bind_right_le_of_le _ _ _ fun sB _ => ?_
   exact (Probability.PMF.dist_map_le _ _ _).trans
     (dist_hybridTailDist_self_le prg convert b ⟨sB, b⟩ α β)
 
@@ -363,61 +347,15 @@ private theorem treeDPF_privacy_gap {κ n : ℕ} [NeZero n] {Out : Type} [AddCom
   simpa only [hybridTailDist_n_eq_sim prg convert hconv] using
     treeDPF_privacy_hybrid_gap prg convert b α β D
 
-/-- Exact satisfiability condition for the `hconv` hypothesis of `treeDPF_privacy_eq`: a
-deterministic conversion `convert : BitString κ → Out` pushes `PMF.uniformOfFintype (BitString κ)`
-to `PMF.uniformOfFintype Out` if and only if `Fintype.card Out ∣ 2 ^ κ`. In particular, `hconv` is
-unsatisfiable whenever `Fintype.card Out` has an odd prime factor (e.g. `ZMod 7`) or exceeds
-`2 ^ κ`. -/
-theorem exists_convert_map_uniform_eq_iff (κ : ℕ) (Out : Type) [Fintype Out] [Nonempty Out] :
-    (∃ convert : BitString κ → Out,
-      (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out) ↔
-      Fintype.card Out ∣ 2 ^ κ := by
-  constructor
-  · rintro ⟨convert, hconv⟩
-    obtain ⟨y⟩ := ‹Nonempty Out›
-    have hy := congrArg (fun p : PMF Out => p y) hconv
-    rw [Probability.PMF.uniformOfFintype_map_apply, PMF.uniformOfFintype_apply,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hy
-    have h2ne : ((2 ^ κ : ℕ) : ENNReal) ≠ 0 := by positivity
-    have h2top : ((2 ^ κ : ℕ) : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hcne : (Fintype.card Out : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hctop : (Fintype.card Out : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hmul : (Nat.card {s : BitString κ // convert s = y} : ENNReal) * Fintype.card Out =
-        (2 ^ κ : ℕ) := by
-      calc (Nat.card {s : BitString κ // convert s = y} : ENNReal) * Fintype.card Out
-          = ((Nat.card {s : BitString κ // convert s = y} : ENNReal) / (2 ^ κ : ℕ)) *
-              (2 ^ κ : ℕ) * Fintype.card Out := by rw [ENNReal.div_mul_cancel h2ne h2top]
-        _ = (Fintype.card Out : ENNReal)⁻¹ * (2 ^ κ : ℕ) * Fintype.card Out := by rw [hy]
-        _ = ((Fintype.card Out : ENNReal)⁻¹ * Fintype.card Out) * (2 ^ κ : ℕ) := by
-              rw [mul_right_comm]
-        _ = (2 ^ κ : ℕ) := by rw [ENNReal.inv_mul_cancel hcne hctop, one_mul]
-    exact ⟨Nat.card {s : BitString κ // convert s = y}, by
-      have hnat : Nat.card {s : BitString κ // convert s = y} * Fintype.card Out = 2 ^ κ := by
-        exact_mod_cast hmul
-      exact hnat.symm.trans (Nat.mul_comm _ _)⟩
-  · rintro ⟨q, hq⟩
-    have hqpos : 0 < q := by
-      by_contra h0
-      have hq0 : q = 0 := by omega
-      rw [hq0, mul_zero] at hq
-      exact absurd hq (by positivity)
-    have : Nonempty (Fin q) := ⟨⟨0, hqpos⟩⟩
-    have hcard : Fintype.card (BitString κ) = Fintype.card (Out × Fin q) := by
-      rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_prod,
-        Fintype.card_fin, hq]
-    let e : BitString κ ≃ Out × Fin q := Fintype.equivOfCardEq hcard
-    refine ⟨Prod.fst ∘ e, ?_⟩
-    rw [← PMF.map_comp, PMF.uniformOfFintype_map_equiv e,
-      Probability.PMF.uniformOfFintype_prod_map_fst]
-
 /-- **Concrete hybrid privacy bound for BGI's GGM-tree DPF (`[NeZero n]`) over arbitrary finite
 additive groups `Out`**: intermediate concrete step (`#5293`) showing that for any
 `convert : BitString κ → Out`, the distinguishing advantage between party `b`'s real key and
 `treeDPFSimKey` is at most `n * prg.advantage (treeDPFReduction ...)` plus the statistical
 distance `dist ((PMF.uniformOfFintype (BitString κ)).map convert) (PMF.uniformOfFintype Out)`
 incurred by converting a uniform `κ`-bit seed to `Out`. When `hconv` holds (possible iff
-`Fintype.card Out ∣ 2 ^ κ`; see `exists_convert_map_uniform_eq_iff`), this distance vanishes and
-`treeDPF_privacy_eq` sharpens the bound to an equality. -/
+`Fintype.card Out ∣ 2 ^ κ`, by `Cslib.Probability.PMF.exists_map_uniformOfFintype_eq_iff` and
+`Cslib.BitString.card`), this distance vanishes and `treeDPF_privacy_eq` sharpens the bound to an
+equality. -/
 theorem treeDPF_privacy_le {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Out]
     [Fintype Out] [Nonempty Out]
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
@@ -456,7 +394,8 @@ theorem treeDPF_privacy_le {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
 concrete step (`#5293`) showing that under the exact-uniformity conversion hypothesis
 `hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out`, the
 distinguishing advantage between party `b`'s real key and `treeDPFSimKey` equals
-`n * prg.advantage (treeDPFReduction ...)`. By `exists_convert_map_uniform_eq_iff`, `hconv` is
+`n * prg.advantage (treeDPFReduction ...)`. By
+`Cslib.Probability.PMF.exists_map_uniformOfFintype_eq_iff` and `Cslib.BitString.card`, `hconv` is
 satisfiable if and only if `Fintype.card Out ∣ 2 ^ κ` (for example `Out = BitString κ` with
 `convert = id` or `Out = ZMod 2` at seed length `κ + 1` with `convBit0`), and is vacuous whenever
 `¬ Fintype.card Out ∣ 2 ^ κ` (for example `Out = ZMod 7`). For arbitrary finite `Out` without
