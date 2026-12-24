@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.Abel
@@ -60,11 +61,11 @@ within the current distances: `pick i j` is the preferred value, moved into that
 * The source's Step 3 also bounds the two new entries from below by `-D(z, i)` and `-D(j, z)`. These
   bounds follow from the others by the triangle inequality, so the program does not check them.
 * The program uses the greedy strategy of Theorem 21, which removes the whole shortfall of an edge
-  at once. The less greedy strategy of Theorem 22 is not covered, nor are the source's rules for
-  choosing an edge or its measure of rigidity.
+  at once. `LessGreedyDecoupling.lean` covers the less greedy strategy of Theorem 22. The source's
+  rules for choosing an edge and its measure of rigidity are not covered.
 * The program closes the whole matrix after each step. It takes one step for each pair in a list
-  fixed in advance, so it stops. The source's bound on the number of iterations is not stated, and
-  there is no claim about running time.
+  fixed in advance, so it stops. `LessGreedyDecoupling.lean` has the source's bounds on the number
+  of iterations. There is no claim about running time.
 * That every decoupling lies within an output of the program is not in the source.
 
 ## Main results
@@ -91,7 +92,7 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks
 
-open Cslib.Algorithms.ShortestPaths
+open Cslib.Algorithms.ShortestPaths Cslib.ForMathlib.WithTop
 
 variable {V ι G : Type*}
 
@@ -395,7 +396,8 @@ private theorem isFeasiblePotential_lowerRef_iff {E : V → V → WithTop G} {i 
   rw [lowerRef, isFeasiblePotential_tightenArc_iff, isFeasiblePotential_tightenArc_iff, and_assoc]
 
 omit [AddCommGroup G] [IsOrderedAddMonoid G] in
-private theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
+/-- `lowerRef` lowers entries, sending `(i, z)` to at most `a` and `(z, j)` to at most `b`. -/
+theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
     (∀ x y, lowerRef z E i j a b x y ≤ E x y) ∧ lowerRef z E i j a b i z ≤ a ∧
       lowerRef z E i j a b z j ≤ b :=
   ⟨fun x y => (tightenArc_le _ _ _ _ x y).trans (tightenArc_le _ _ _ _ x y),
@@ -403,7 +405,7 @@ private theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
 
 /-- A closed matrix with a finite entry from `i` to `j` keeps a schedule when `z` is put at most `a`
 after `i` and `j` at most `w - a` after `z`. -/
-private theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V → V → WithTop G}
+theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V → V → WithTop G}
     (hE : close D₀ ks = .inr E) {i j : V} (hi : i ≠ z) (hj : j ≠ z) (hij : i ≠ j) {a w : G}
     (hw : E i j ≤ w) (ha : (a : WithTop G) ≤ E i z) (hb : ((w - a : G) : WithTop G) ≤ E z j) :
     ∃ s, (distanceGraph (lowerRef z E i j a (w - a))).IsFeasiblePotential (fun _ => True) s := by
@@ -415,45 +417,22 @@ private theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D�
     (t := fun v => if v = z then 0 else if v = i then -a else m - a) (by
       have hzi : ((-a : G) : WithTop G) ≤ E z i := by
         have h := hb.trans (tri z j i)
-        rw [← hm] at h
-        cases he : E z i with
-        | top => exact le_top
-        | coe e =>
-          rw [he] at h
-          norm_cast at h ⊢
-          refine (sub_le_sub_right (sub_le_iff_le_add.mpr h) (w - m) |>.trans' ?_).trans
-            (sub_le_self e (sub_nonneg.mpr hmw))
-          exact le_of_eq (by abel)
-      have hjz : (a : WithTop G) ≤ m + E j z := hm ▸ ha.trans (tri i z j)
-      have hji : (0 : WithTop G) ≤ m + E j i := hm ▸ (zero_le_diag tri i).trans (tri i i j)
+        rw [← hm, add_comm, coe_le_coe_add_iff] at h
+        exact le_trans (by exact_mod_cast (by grind : -a ≤ w - a - m)) h
+      have hjz : ((a - m : G) : WithTop G) ≤ E j z :=
+        coe_le_coe_add_iff.mp (hm ▸ ha.trans (tri i z j))
+      have hji : ((0 - m : G) : WithTop G) ≤ E j i :=
+        coe_le_coe_add_iff.mp (hm ▸ (zero_le_diag tri i).trans (tri i i j))
       rintro x (rfl | rfl | rfl) y (rfl | rfl | rfl) hxy <;>
-        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢
+        simp only [hi, hj, hij.symm, ite_true, ite_false, ne_eq, not_true_eq_false] at hxy ⊢ <;>
+        rw [coe_le_coe_add_iff]
       · simpa using hzi
-      · rw [WithTop.coe_zero, zero_add]
-        exact le_trans (by exact_mod_cast sub_le_sub_right hmw a) hb
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at ha
-          norm_cast at ha ⊢
-          simpa using ha
+      · exact le_trans (by exact_mod_cast (by grind : m - a - 0 ≤ w - a)) hb
+      · simpa using ha
       · rw [← hm]
-        norm_cast
-        exact le_of_eq (by abel)
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hjz
-          norm_cast at hjz ⊢
-          rw [sub_add_eq_add_sub]
-          exact sub_nonneg.mpr hjz
-      · cases he : E x y with
-        | top => simp
-        | coe e =>
-          rw [he] at hji
-          norm_cast at hji ⊢
-          rw [sub_add_eq_add_sub, ← zero_sub]
-          exact sub_le_sub_right hji a)
+        exact_mod_cast (by grind : m - a - -a ≤ m)
+      · rwa [show 0 - (m - a) = a - m by abel]
+      · rwa [show -a - (m - a) = 0 - m by abel])
   have hz : s z = 0 := by simpa using hst (by simp : z ∈ ({z, i, j} : Set V))
   have hsi : s i = -a := by simpa [hi] using hst (by simp : i ∈ ({z, i, j} : Set V))
   have hsj : s j = m - a := by
@@ -463,6 +442,40 @@ private theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D�
   · rw [hz, hsi, neg_add_cancel]
   · rw [hz, hsj, zero_add]
     exact sub_le_sub_right hmw a
+
+omit [DecidableEq V] in
+/-- Two time-points of different agents are distinct, and neither is `z`. -/
+theorem ne_of_not_isLocalPair {i j : V} (h : ¬ IsLocalPair z owner i j) :
+    i ≠ z ∧ j ≠ z ∧ i ≠ j :=
+  ⟨fun e => h (.inl e), fun e => h (.inr (.inl e)), fun e => h (.inr (.inr (e ▸ rfl)))⟩
+
+/-- The entries of a closed matrix `E` below `D` that belong to one agent form a decoupling of `D`
+if, for time-points of different agents, the distances to and from `z` add up to at most the entry
+of `D`. -/
+theorem isDecoupling_ite [DecidableEq ι] {D₀ E : V → V → WithTop G}
+    (hks : ∀ v, v ∈ ks) (hE : close D₀ ks = .inr E) (hED : ∀ i j, E i j ≤ D i j)
+    (h : ∀ i j, ¬ IsLocalPair z owner i j → E i z + E z j ≤ D i j) :
+    IsDecoupling z owner D fun i j => if IsLocalPair z owner i j then E i j else ⊤ := by
+  refine ⟨fun i j hij => by by_contra hl; simp [hl] at hij, ?_, fun s hs => ?_⟩
+  · obtain ⟨s, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr ⟨_, hE⟩
+    rw [← isFeasiblePotential_iff_of_close_eq_inr hE, isFeasiblePotential_distanceGraph_iff] at hs
+    refine ⟨s, isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_⟩
+    split_ifs
+    · exact hs i j
+    · simp
+  · rw [isFeasiblePotential_distanceGraph_iff] at hs ⊢
+    intro i j
+    by_cases hl : IsLocalPair z owner i j
+    · have := hs i j
+      rw [ite_eq_left hl] at this
+      exact this.trans (add_le_add_right (hED i j) _)
+    · have h₁ := hs i z
+      have h₂ := hs z j
+      rw [ite_eq_left (.inr (.inl rfl))] at h₁
+      rw [ite_eq_left (.inl rfl)] at h₂
+      refine h₂.trans ((add_le_add_left h₁ _).trans ?_)
+      rw [add_assoc]
+      exact add_le_add_right (h i j hl) _
 
 section Program
 
@@ -511,10 +524,6 @@ private theorem decoupleStep_spec {D₀ : Fin n → Fin n → WithTop G}
       rw [add_sub_cancel]
     · exact (isFeasiblePotential_iff_of_close_eq_inr hE).mpr
         (isFeasiblePotential_lowerRef_iff.mpr ⟨hs, h w rfl⟩)
-
-private theorem ne_of_not_isLocalPair {i j : Fin n} (h : ¬ IsLocalPair z owner i j) :
-    i ≠ z ∧ j ≠ z ∧ i ≠ j :=
-  ⟨fun e => h (.inl e), fun e => h (.inr (.inl e)), fun e => h (.inr (.inr (e ▸ rfl)))⟩
 
 /-- What all the steps do. -/
 private theorem foldl_decoupleStep_spec (pick : Fin n → Fin n → G) {ps : List (Fin n × Fin n)}
@@ -601,31 +610,11 @@ theorem isDecoupling_of_decouple_eq_some {pick : Fin n → Fin n → G}
     simp only [hE, Option.some.injEq] at h
     have hED := le_of_close_eq_inr hE
     rw [← readMatrix_storeMatrix E] at hE hED
-    obtain ⟨⟨D₁, hF⟩, hle, hp⟩ := foldl_decoupleStep_spec (owner := owner) pick
+    obtain ⟨⟨D₁, hF⟩, hle, hp⟩ := foldl_decoupleStep_spec (z := z) (owner := owner) pick
       (fun p hp => mem_crossPairs.mp hp) hE hED rfl
-    set F := readMatrix ((crossPairs z owner).foldl (decoupleStep z D pick) (storeMatrix E))
     subst h
-    refine ⟨fun i j hij => by by_contra hl; simp [hl] at hij, ?_, fun s hs => ?_⟩
-    · obtain ⟨s, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr List.mem_finRange).mpr ⟨_, hF⟩
-      rw [← isFeasiblePotential_iff_of_close_eq_inr hF,
-        isFeasiblePotential_distanceGraph_iff] at hs
-      refine ⟨s, isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_⟩
-      split_ifs
-      · exact hs i j
-      · simp
-    · rw [isFeasiblePotential_distanceGraph_iff] at hs ⊢
-      intro i j
-      by_cases hl : IsLocalPair z owner i j
-      · have := hs i j
-        rw [ite_eq_left hl] at this
-        exact this.trans (add_le_add_right ((hle i j).trans (hED i j)) _)
-      · have h₁ := hs i z
-        have h₂ := hs z j
-        rw [ite_eq_left (.inr (.inl rfl))] at h₁
-        rw [ite_eq_left (.inl rfl)] at h₂
-        refine h₂.trans ((add_le_add_left h₁ _).trans ?_)
-        rw [add_assoc]
-        exact add_le_add_right (hp (i, j) (mem_crossPairs.mpr hl)) _
+    exact isDecoupling_ite List.mem_finRange hF (fun i j => (hle i j).trans (hED i j))
+      fun i j hl => hp (i, j) (mem_crossPairs.mpr hl)
 
 /-- **The program is complete** ([Hunsberger2002], Corollary 23 for the strategy of Theorem 21,
 p. 474): it has an output exactly when the network has a schedule, and so

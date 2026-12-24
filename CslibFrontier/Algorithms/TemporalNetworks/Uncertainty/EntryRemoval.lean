@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.WorstDistance
-import Mathlib.Data.Fin.VecNotation
+public import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Removing entries from networks with uncertain durations
@@ -20,6 +20,7 @@ network can do without a given entry, and removes entries until none can go.
 
 ## Main definitions
 
+* `ExtendedSTNU.without`: the network without one entry.
 * `ExtendedSTNU.canRemove`: the test for one entry. It compares a requirement with the worst-case
   distance in the network without it. For a wait, the duration of its link is fixed first.
 * `ExtendedSTNU.shrink`: goes through a list of entries once and removes those that pass the test.
@@ -54,7 +55,10 @@ Algorithm 1. This is another algorithm.
   waits. Here all entries that remain are those of the given network.
 * Times are in any linearly ordered commutative group, for most results a nontrivial one. The source
   has real numbers.
-* The source shows a running time of `O(k * n ^ 3)`. There is no claim about running time here.
+* The source shows a running time of `O(k * n ^ 3)`. There is no claim about running time here. For
+  networks with integer bounds in which only links fix distances and every link can take different
+  durations, `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval` gives a word-RAM
+  program with cubic time.
 
 ## References
 
@@ -65,7 +69,7 @@ Algorithm 1. This is another algorithm.
 
 namespace Cslib.Algorithms.TemporalNetworks.ExtendedSTNU
 
-open VeeWalk
+open ShortestPaths VeeWalk
 
 variable {V K G : Type*} [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V]
 
@@ -102,10 +106,8 @@ its link that is closest to the time to wait. -/
   | [], N => N
   | e :: es, N => shrink ks es (if N.canRemove ks e then N.without e else N)
 
-variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {C d : V → V → WithTop G}
-  {F : V → WithTop G} {ks : List V} {x y z : V} {a b c w : G} {k : K}
-
-variable {dd : (K → G) → V → V → WithTop G}
+variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {ks : List V} {x z : V}
+  {dd : (K → G) → V → V → WithTop G}
 
 /-! ### Removing one entry -/
 
@@ -123,13 +125,15 @@ private theorem projection_mono (h₁ : M.act = N.act) (h₂ : M.tgt = N.tgt)
     (sup_le_sup_right (h₄ x k) _)⟩⟩
 
 omit [IsOrderedAddMonoid G] [DecidableEq K] in
-private theorem IsPart.projection_le (h : M.IsPart N) (x z : V) :
+/-- A part of a network has no smaller distances for fixed durations. -/
+public theorem IsPart.projection_le (h : M.IsPart N) (x z : V) :
     N.projection ω x z ≤ M.projection ω x z :=
   projection_mono h.act h.tgt (fun i j => (h.req i j).elim (fun h => h.ge) fun h => h ▸ le_top)
     (fun x k => (h.wait x k).elim (fun h => h.ge) fun h => h ▸ le_top) x z
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K] in
-private theorem isPart_without (N : ExtendedSTNU V K G) (e : Entry V K) :
+/-- A network without an entry is a part of it. -/
+public theorem isPart_without (N : ExtendedSTNU V K G) (e : Entry V K) :
     (N.without e).IsPart N where
   act := rfl
   tgt := rfl
@@ -139,7 +143,8 @@ private theorem isPart_without (N : ExtendedSTNU V K G) (e : Entry V K) :
   wait x k := by unfold without; dsimp only; split_ifs <;> simp
 
 omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] [DecidableEq K] in
-private theorem IsPart.wellFormed (h : M.IsPart N) (hN : N.WellFormed) : M.WellFormed where
+/-- A part of a well-formed network is well-formed. -/
+public theorem IsPart.wellFormed (h : M.IsPart N) (hN : N.WellFormed) : M.WellFormed where
   lower_pos := h.lower ▸ hN.lower_pos
   lower_le_upper := h.lower ▸ h.upper ▸ hN.lower_le_upper
   tgt_injective := h.tgt ▸ hN.tgt_injective
@@ -158,12 +163,12 @@ omit [DecidableEq K] in
 private theorem IsPart.between [Finite V] [Nontrivial G] {B : ExtendedSTNU V K G} (h₁ : M.IsPart B)
     (h₂ : B.IsPart N) (h : N.IsEquivalent M) (hN : N.IsDispatchable) (hM : M.IsDispatchable) :
     N.IsEquivalent B ∧ B.IsDispatchable := by
-  have key : ∀ ω, N.IsSituation ω → ∃ d, IsRef d ∧ (∀ i j, d i j ≤ N.projection ω i j) ∧
+  have key : ∀ ω, N.IsSituation ω → ∃ d, IsDistanceMatrix d ∧ (∀ i j, d i j ≤ N.projection ω i j) ∧
       HasVees (N.projection ω) d ∧ HasVees (B.projection ω) d := by
     intro ω hω
-    obtain ⟨d, g₁, g₂, g₃, g₄⟩ := exists_ref (hN ω hω)
+    obtain ⟨d, g₁, g₂, g₃, g₄⟩ := exists_isDistanceMatrix (hN ω hω)
     obtain ⟨d', k₁, k₂, k₃, k₄⟩ :=
-      exists_ref (hM ω ((h₁.isSituation.trans h₂.isSituation).mpr hω))
+      exists_isDistanceMatrix (hM ω ((h₁.isSituation.trans h₂.isSituation).mpr hω))
     have hs := h.schedules ω hω
     obtain rfl : d = d' := funext₂ fun i j => le_antisymm
       (g₄ d' (fun s hs' => (k₃.meets_iff k₂).mp ((hs s).mpr hs')) i j)
@@ -178,7 +183,7 @@ private theorem IsPart.between [Finite V] [Nontrivial G] {B : ExtendedSTNU V K G
 
 omit [DecidableEq K] in
 /-- If only one entry changes, and a vee-path does its work, nothing is lost. -/
-private theorem Dists.removable [Finite V] {i j : V} {v : (K → G) → WithTop G} (D : N.Dists dd)
+public theorem Dists.removable [Finite V] {i j : V} {v : (K → G) → WithTop G} (D : N.Dists dd)
     (h : M.IsPart N) (hne : ∀ ω x z, ¬ (x = i ∧ z = j) → M.projection ω x z = N.projection ω x z)
     (heq : ∀ ω, M.projection ω i j ⊓ v ω ≤ N.projection ω i j)
     (hv : ∀ ω, N.IsSituation ω → ∀ c : G, v ω ≤ c → Vee (M.projection ω) i j c) :
@@ -204,7 +209,8 @@ private theorem Dists.removable [Finite V] {i j : V} {v : (K → G) → WithTop 
       (fun i j => (D.le ω hω i j).trans (h.projection_le i j)) (key ω hω)
 
 omit [IsOrderedAddMonoid G] in
-private theorem le_projection_without {b : WithTop G} : b ≤ (N.without e).projection ω x z ↔
+/-- The lower bounds of an entry for fixed durations, in a network without `e`. -/
+public theorem le_projection_without {b : WithTop G} : b ≤ (N.without e).projection ω x z ↔
     (e ≠ .inl (x, z) → b ≤ N.req x z) ∧ ∀ k, (N.act k = x → N.tgt k = z → b ≤ ω k) ∧
       (N.act k = z → (N.tgt k = x → b ≤ ((-ω k : G) : WithTop G)) ∧
         (e ≠ .inr (x, k) → b ≤ N.wait x k ⊔ ((-ω k : G) : WithTop G))) := by
@@ -247,6 +253,33 @@ private theorem isSituation_withDuration {k : K} {t : G} (h₁ : N.lower k ≤ t
     · simp [ExtendedSTNU.withDuration, hk]
     · simpa [ExtendedSTNU.withDuration, hl] using h l
 
+/-- With the duration `t` of the link `k`, a wait of `x` for `k` can be replaced for all durations
+if it can for that one. -/
+public theorem vee_of_update {M : ExtendedSTNU V K G} (D : N.Dists dd) (hN : N.WellFormed)
+    (h : M.IsPart N) (hω : N.IsSituation ω) {k : K} {q t : G}
+    (ht : t = max (N.lower k) (min (N.upper k) (-q)))
+    (hv : Vee (M.projection (Function.update ω k t)) x (N.act k) (max q (-t))) :
+    Vee (M.projection ω) x (N.act k) (max q (-ω k)) := by
+  have hk := hN.lower_le_upper k
+  have h₁ : N.lower k ≤ t := by grind
+  have h₂ : t ≤ N.upper k := by grind
+  have hω' : N.IsSituation (Function.update ω k t) := fun l => by
+    rcases eq_or_ne l k with rfl | hl
+    · simp [h₁, h₂]
+    · simpa [hl] using hω l
+  have low := fun i j => (D.le _ hω' i j).trans (h.projection_le i j)
+  obtain ⟨g₁, g₂⟩ := vee_projection (k := k)
+    (fun l => (hN.lower_pos l).trans_le (hω l).1) (fun l => (hN.lower_pos l).trans_le (hω' l).1)
+    (fun l hl => by simp [hl]) (D.ref _ hω') low hv
+  rw [Function.update_self] at g₁ g₂
+  have hωk := hω k
+  rcases le_or_gt t (ω k) with hle | hlt
+  · refine (g₂ (by rw [h.act]) hle).mono_right ?_
+    grind
+  · refine g₁.mono_right ?_
+    rw [abs_of_pos (sub_pos.mpr hlt)]
+    grind
+
 /-- With the duration `t` of the link `k` that `canRemove` looks at, a wait of `x` for `k` can be
 replaced for all durations if it can for that one. -/
 private theorem vee_of_withDuration [Fintype V] (D : N.Dists dd) (hN : N.WellFormed)
@@ -263,23 +296,10 @@ private theorem vee_of_withDuration [Fintype V] (D : N.Dists dd) (hN : N.WellFor
     · simp [h₁, h₂]
     · simpa [hl] using hω l
   have low := fun i j => (D.le _ hω' i j).trans (h.projection_le i j)
-  have hv : Vee (M.projection (Function.update ω k t)) x (N.act k) (max q (-t)) :=
-    vee_of_worstDist_le (N := M.withDuration k t) (hM.withDuration k ((hN.lower_pos k).trans_le h₁))
-      ((isSituation_withDuration (h.lower ▸ h₁) (h.upper ▸ h₂)).mpr
-        ⟨h.isSituation.mpr hω', by simp⟩) (D.ref _ hω') low hw
-  obtain ⟨g₁, g₂⟩ := vee_projection (k := k)
-    (fun l => (hN.lower_pos l).trans_le (hω l).1) (fun l => (hN.lower_pos l).trans_le (hω' l).1)
-    (fun l hl => by simp [hl]) (D.ref _ hω') low hv
-  rw [Function.update_self] at g₁ g₂
-  have hωk := hω k
-  rcases le_or_gt t (ω k) with hle | hlt
-  · refine (g₂ (by rw [h.act]) hle).mono_right ?_
-    rcases hle.eq_or_lt with rfl | hlt
-    · exact le_rfl
-    · grind
-  · refine g₁.mono_right ?_
-    rw [abs_of_pos (sub_pos.mpr hlt)]
-    grind
+  exact vee_of_update D hN h hω ht (vee_of_worstDist_le (N := M.withDuration k t)
+    (hM.withDuration k ((hN.lower_pos k).trans_le h₁))
+    ((isSituation_withDuration (h.lower ▸ h₁) (h.upper ▸ h₂)).mpr
+      ⟨h.isSituation.mpr hω', by simp⟩) (D.ref _ hω') low hw)
 
 omit [IsOrderedAddMonoid G] in
 private theorem IsDispatchable.withDuration (h : N.IsDispatchable) {k : K} {t : G}
@@ -379,17 +399,6 @@ public theorem IsDispatchable.canRemove_iff [Fintype V] [Nontrivial G] (h : N.Is
 
 /-! ### Removing entries one by one -/
 
-omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V]
-  [DecidableEq K] in
-private theorem IsPart.trans {P : ExtendedSTNU V K G} (h : P.IsPart M) (h' : M.IsPart N) :
-    P.IsPart N where
-  act := h.act.trans h'.act
-  tgt := h.tgt.trans h'.tgt
-  lower := h.lower.trans h'.lower
-  upper := h.upper.trans h'.upper
-  req i j := (h.req i j).elim (fun h => h ▸ h'.req i j) .inr
-  wait x k := (h.wait x k).elim (fun h => h ▸ h'.wait x k) .inr
-
 private theorem shrink_spec [Fintype V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
     (es : List (Entry V K)) : ∀ {N : ExtendedSTNU V K G}, N.IsDispatchable → N.WellFormed →
       (shrink ks es N).IsPart N ∧ N.IsEquivalent (shrink ks es N) ∧
@@ -412,9 +421,7 @@ private theorem shrink_spec [Fintype V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
       · intro _ _ _ _
         have : (N.without f).entries f = ⊤ := by
           rcases f with ⟨i, j⟩ | ⟨x, k⟩ <;> simp [entries, without]
-        rcases f with ⟨i, j⟩ | ⟨x, k⟩
-        · exact (g₁.req i j).elim (fun h => h.trans this) id
-        · exact (g₁.wait x k).elim (fun h => h.trans this) id
+        exact (g₁.entries_eq f).elim (·.trans this) id
       · exact g₄ f hf M
     · obtain ⟨g₁, g₂, g₃, g₄⟩ := ih h hN
       refine ⟨g₁, g₂, g₃, fun f hf M m₁ m₂ m₃ m₄ => ?_⟩
@@ -444,9 +451,7 @@ public theorem IsDispatchable.shrink [Fintype V] [Nontrivial G] (h : N.IsDispatc
     have key : ∀ e, M.entries e = ⊤ → (ExtendedSTNU.shrink ks es N).entries e = ⊤ := by
       intro e hM
       by_cases he : N.entries e = ⊤
-      · rcases e with ⟨i, j⟩ | ⟨x, k⟩
-        · exact (h₁.req i j).elim (fun h => h.trans he) id
-        · exact (h₁.wait x k).elim (fun h => h.trans he) id
+      · exact (h₁.entries_eq e).elim (·.trans he) id
       · exact h₄ e (hes e he) M m₁ m₂ m₃ hM
     refine add_le_add (Set.encard_le_encard fun p hp => ⟨hp.1, fun hM => hp.2 ?_⟩)
       (Set.encard_le_encard fun p hp hM => hp ?_)
@@ -488,7 +493,7 @@ section Examples
 
 /-- The activation `2` and the end `3` of a link of duration between `1` and `5`. Time-point `0`
 waits `2` for it, and `1` waits `3`. There are deadlines for `1` from `0`, `2` and `3`. -/
-private def threeDeadlines : ExtendedSTNU (Fin 4) (Fin 1) ℤ where
+@[expose] public def threeDeadlines : ExtendedSTNU (Fin 4) (Fin 1) ℤ where
   req := ![![⊤, 9, ⊤, ⊤], ![⊤, ⊤, ⊤, ⊤], ![2, 11, ⊤, ⊤], ![0, 9, ⊤, ⊤]]
   act _ := 2
   tgt _ := 3

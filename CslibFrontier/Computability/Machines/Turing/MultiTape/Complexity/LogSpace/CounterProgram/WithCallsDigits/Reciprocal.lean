@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.EarlyWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # The reciprocal as a digit procedure
@@ -109,7 +109,7 @@ theorem winBody_runs {pl d J D b M t : ℕ} {Ok : List ℕ → Prop} {N : List �
       exact (hR 0 (by omega) _ (by simp) (by simp; omega)).2)
     (fun st hst => by
       obtain ⟨a', rfl, ha'⟩ := hst
-      exact (width_le_of_bound (k := 1) (M := 7) (by simp) (by simp; omega)).trans (by omega))
+      exact (Small.width_le (c := 1) (s := 7) ⟨by simp, by simp; omega⟩).trans (by omega))
     (fun _ c₁ c₂ st _ _ hst => by
       obtain ⟨a', rfl, ha'⟩ := hst
       exact ⟨_, rfl, Nat.mod_lt _ (by omega)⟩)
@@ -260,11 +260,6 @@ private theorem abs_streamVal_suffix_le {x : ℕ → ℤ} (hx : IsSignedStream x
     |streamVal (suffixStream x (recipCutoff t))| ≤ 3 / 64 := by
   rw [streamVal_suffixStream hx, ← recipPrefixRat_cast]
   exact abs_tail_recipCutoff_le hx t
-
-private theorem abs_streamVal_ratStream_le {r : ℚ} (hr : |r| ≤ 1) :
-    |streamVal (ratStream r)| ≤ 1 := by
-  rw [streamVal_ratStream hr]
-  exact_mod_cast hr
 
 /-- The early coefficients cost `(D + 4) (t / 2 + 7)`, which `D t` pays for `8 ≤ D`. -/
 private theorem recip_budget {D : ℕ} (hD : 8 ≤ D) (t b : ℕ) :

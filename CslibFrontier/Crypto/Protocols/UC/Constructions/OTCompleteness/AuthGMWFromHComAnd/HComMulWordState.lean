@@ -9,16 +9,19 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -33,7 +36,7 @@ multiplication, `fHComMul`, from
 (#1212).
 
 `HComMulState` stores `ℕ`-indexed tables (`HComAndState` plus `mulSlots : ℕ → MulSlot`), so it
-cannot directly carry a `WordCodec`. Internally, the private word-state representation embeds
+cannot directly carry a `WordCodec`. Its word-state representation `HComMulWordState` embeds
 `HComAndWordState` (as its trailing unframed field), stores the static corruption set as two
 Boolean flags (no `Decoder.finite`), and splits `mulSlots` into per-field association lists with
 binary `encNat` session keys.
@@ -58,8 +61,10 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComMulWord_eq`: exact UC execution equivalence with
   `fHComMul`.
-* `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`: uniform strict-PPT certificate for
-  `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)`.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`,
+  `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_cert`: uniform strict-PPT certificate
+  for `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)` and routed linear-in-request
+  reply/state growth certificate.
 
 ## Scope and guarantees
 
@@ -91,28 +96,39 @@ open Turing.MultiTapeTM Cslib.Probability
 `((id, id), (id, id))` encode in `9 * |encNat id| + 4` bits, contributing at least
 `36 * |encNat id|` bits inside a framed `encList` field to pay for inserting `(id, share)` into
 `HComAndWordState`. -/
-private abbrev OutCredit : Type := (ℕ × ℕ) × (ℕ × ℕ)
+abbrev OutCredit : Type := (ℕ × ℕ) × (ℕ × ℕ)
 
-private abbrev encOutCredit : OutCredit ↪ List Bool :=
+/-- Binary encoding of `OutCredit` as nested pairs of binary `encNat` indices. -/
+abbrev encOutCredit : OutCredit ↪ List Bool :=
   encProd (encProd encNat encNat) (encProd encNat encNat)
 
-private def outCreditDecoder : Decoder encOutCredit :=
+/-- Total decoder for `encOutCredit`. -/
+def outCreditDecoder : Decoder encOutCredit :=
   (Decoder.nat.pair Decoder.nat).pair (Decoder.nat.pair Decoder.nat)
 
-private def mkOutCredit (id : ℕ) : OutCredit := ((id, id), (id, id))
+/-- Prepaid framing credit `((id, id), (id, id))` for output slot `id`. -/
+def mkOutCredit (id : ℕ) : OutCredit := ((id, id), (id, id))
 
 /-- Per-session share and monotone status-flag lists for `fHComMulWord`. -/
-private structure MulFlagsWord : Type where
+structure MulFlagsWord : Type where
+  /-- Association list of computed share pairs `(mId, (u, v))` (head wins). -/
   shares : List (ℕ × (Bool × Bool)) := []
+  /-- Sessions whose party-`0` output share has been committed. -/
   outCom0 : List ℕ := []
+  /-- Sessions whose party-`1` output share has been committed. -/
   outCom1 : List ℕ := []
+  /-- Sessions delivered to party `0`. -/
   deliv0 : List ℕ := []
+  /-- Sessions delivered to party `1`. -/
   deliv1 : List ℕ := []
+  /-- Sessions aborted for party `0`. -/
   abort0 : List ℕ := []
+  /-- Sessions aborted for party `1`. -/
   abort1 : List ℕ := []
   deriving DecidableEq, Repr
 
-private dec_structure encMulFlagsWord mulFlagsWordDecoder : MulFlagsWord where
+/-- Framed binary encoding and total decoder for `MulFlagsWord`. -/
+dec_structure encMulFlagsWord mulFlagsWordDecoder : MulFlagsWord where
   shares : (Decoder.list (Decoder.nat.pair (Decoder.bool.pair Decoder.bool))),
   outCom0 : (Decoder.list Decoder.nat),
   outCom1 : (Decoder.list Decoder.nat),
@@ -122,18 +138,27 @@ private dec_structure encMulFlagsWord mulFlagsWordDecoder : MulFlagsWord where
   abort1 : (Decoder.list Decoder.nat)
 
 /-- Association-list word state for `fHComMul`, placing `hcomAnd` last so it is unframed. -/
-private structure HComMulWordState : Type where
+structure HComMulWordState : Type where
+  /-- Whether party `0` is statically corrupted. -/
   corrupt0 : Bool := false
+  /-- Whether party `1` is statically corrupted. -/
   corrupt1 : Bool := false
+  /-- Association list of party-`0` multiplication requests (head wins). -/
   req0 : List (ℕ × MulSpec) := []
+  /-- Association list of party-`1` multiplication requests (head wins). -/
   req1 : List (ℕ × MulSpec) := []
+  /-- Prepaid framing credits for bank-`0` output slots. -/
   outRes0 : List (ℕ × OutCredit) := []
+  /-- Prepaid framing credits for bank-`1` output slots. -/
   outRes1 : List (ℕ × OutCredit) := []
+  /-- Per-session share and status-flag lists. -/
   flags : MulFlagsWord := {}
+  /-- Underlying committed-AND commitment word state. -/
   hcomAnd : HComAndWordState
   deriving DecidableEq, Repr
 
-private dec_structure encHComMulWordState hcomMulWordStateDecoder : HComMulWordState where
+/-- Framed binary encoding and total decoder for `HComMulWordState`. -/
+dec_structure encHComMulWordState hcomMulWordStateDecoder : HComMulWordState where
   corrupt0 : Decoder.bool,
   corrupt1 : Decoder.bool,
   req0 : (Decoder.list (Decoder.nat.pair mulSpecDecoder)),
@@ -143,26 +168,31 @@ private dec_structure encHComMulWordState hcomMulWordStateDecoder : HComMulWordS
   flags : mulFlagsWordDecoder,
   hcomAnd : hcomAndWordStateDecoder
 
-private def mkMulReq (r0 r1 : Option MulSpec) : Fin 2 → Option MulSpec :=
+/-- Two-party request table `Fin 2 → Option MulSpec` from its two entries. -/
+@[expose] def mkMulReq (r0 r1 : Option MulSpec) : Fin 2 → Option MulSpec :=
   (finTwoArrowEquiv (Option MulSpec)).symm (r0, r1)
 
-private def mkBool2 (b0 b1 : Bool) : Fin 2 → Bool :=
+/-- Two-party flag table `Fin 2 → Bool` from its two entries. -/
+@[expose] def mkBool2 (b0 b1 : Bool) : Fin 2 → Bool :=
   fun i => if i = 0 then b0 else b1
 
 private def dropKey {α : Type} (k : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
   l.filter fun e => e.1 != k
 
-private def HComMulWordState.cap (s : HComMulWordState) : ℕ :=
+/-- Slot capacity of the underlying commitment banks. -/
+@[expose] def HComMulWordState.cap (s : HComMulWordState) : ℕ :=
   s.hcomAnd.hcom.bank0.cap
 
-private def HComMulWordState.corruptSet (s : HComMulWordState) : Finset (Fin 2) :=
+/-- Static corruption set encoded by the two corruption flags. -/
+@[expose] def HComMulWordState.corruptSet (s : HComMulWordState) : Finset (Fin 2) :=
   Finset.univ.filter fun i => if i = 0 then s.corrupt0 else s.corrupt1
 
 private def HComMulWordState.reqLookup (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
     Option MulSpec :=
   if i = 0 then s.req0.lookup mId else s.req1.lookup mId
 
-private def HComMulWordState.outRes (s : HComMulWordState) (i : Fin 2) : List (ℕ × OutCredit) :=
+/-- Prepaid framing credits for bank `i`. -/
+@[expose] def HComMulWordState.outRes (s : HComMulWordState) (i : Fin 2) : List (ℕ × OutCredit) :=
   if i = 0 then s.outRes0 else s.outRes1
 
 private def HComMulWordState.isDeliv (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
@@ -171,19 +201,22 @@ private def HComMulWordState.isDeliv (s : HComMulWordState) (i : Fin 2) (mId : �
 private def HComMulWordState.isAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
   if i = 0 then s.flags.abort0.contains mId else s.flags.abort1.contains mId
 
-private def HComMulWordState.mulSlot (s : HComMulWordState) (mId : ℕ) : MulSlot where
+/-- Interpret session `mId` of `HComMulWordState` as a `MulSlot`. -/
+@[expose] def HComMulWordState.mulSlot (s : HComMulWordState) (mId : ℕ) : MulSlot where
   req := mkMulReq (s.req0.lookup mId) (s.req1.lookup mId)
   shares := s.flags.shares.lookup mId
   outCommitted := mkBool2 (s.flags.outCom0.contains mId) (s.flags.outCom1.contains mId)
   delivered := mkBool2 (s.flags.deliv0.contains mId) (s.flags.deliv1.contains mId)
   aborted := mkBool2 (s.flags.abort0.contains mId) (s.flags.abort1.contains mId)
 
-private def HComMulWordState.toHComMulState (s : HComMulWordState) : HComMulState where
+/-- Interpret `HComMulWordState` as `HComMulState`. -/
+@[expose] def HComMulWordState.toHComMulState (s : HComMulWordState) : HComMulState where
   corrupt := s.corruptSet
   hcomAnd := s.hcomAnd.toHComAndState
   mulSlots := s.mulSlot
 
-private def HComMulWordState.init (c : ℕ) (C : Finset (Fin 2)) : HComMulWordState where
+/-- Initial `HComMulWordState` with slot capacity `c` and corruption set `C`. -/
+@[expose] def HComMulWordState.init (c : ℕ) (C : Finset (Fin 2)) : HComMulWordState where
   corrupt0 := decide ((0 : Fin 2) ∈ C)
   corrupt1 := decide ((1 : Fin 2) ∈ C)
   hcomAnd := HComAndWordState.init c
@@ -198,7 +231,8 @@ private def HComMulWordState.addReq (s : HComMulWordState) (i : Fin 2) (mId : �
   else
     { s with req1 := (mId, sp) :: s.req1 }
 
-private def HComMulWordState.addShares (s : HComMulWordState) (mId : ℕ) (uv : Bool × Bool) :
+/-- Record the computed share pair `uv` for session `mId`. -/
+@[expose] def HComMulWordState.addShares (s : HComMulWordState) (mId : ℕ) (uv : Bool × Bool) :
     HComMulWordState :=
   { s with flags := { s.flags with shares := (mId, uv) :: s.flags.shares } }
 
@@ -236,7 +270,8 @@ private def HComMulWordState.stepHComAnd (i : Fin 2) (x : HComAndInput) (s : HCo
   let res := s.hcomAnd.stepInput i x
   (res.1.map HComAndOutput.toMul, { s with hcomAnd := res.2 })
 
-private def HComMulWordState.stepInput (i : Fin 2) (x : HComMulInput) (s : HComMulWordState) :
+/-- Word-state party-port transition matching `HComMulState.stepInput`. -/
+def HComMulWordState.stepInput (i : Fin 2) (x : HComMulInput) (s : HComMulWordState) :
     Option HComMulOutput × HComMulWordState :=
   match x with
   | .commit id b => s.stepHComAnd i (.commit id b)
@@ -269,7 +304,8 @@ private def HComMulWordState.pickMulShares (s : HComMulWordState) (coin a b cs :
   else if s.corrupt0 then (cs, cs ^^ (a && b))
   else (cs ^^ (a && b), cs)
 
-private def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool) (mId : ℕ)
+/-- Word-state `computeMul` transition with explicit coin `coin`. -/
+def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool) (mId : ℕ)
     (cs : Bool) : HComMulWordState :=
   if mId < s.cap && (s.flags.shares.lookup mId).isNone &&
       !(s.flags.abort0.contains mId && s.flags.abort1.contains mId) then
@@ -284,7 +320,8 @@ private def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool)
     | _, _ => s
   else s
 
-private def HComMulWordState.stepCommitMulOut (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
+/-- Word-state `commitMulOut` transition, releasing the prepaid output credit. -/
+def HComMulWordState.stepCommitMulOut (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
     HComMulWordState :=
   if mId < s.cap && !s.isAbort i mId then
     match s.req0.lookup mId, s.flags.shares.lookup mId with
@@ -298,7 +335,8 @@ private def HComMulWordState.stepCommitMulOut (s : HComMulWordState) (mId : ℕ)
     | _, _ => s
   else s
 
-private def HComMulWordState.stepDeliverMul (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
+/-- Word-state `deliverMul` transition. -/
+def HComMulWordState.stepDeliverMul (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
     HComMulWordState :=
   if mId < s.cap && !s.isAbort i mId && !s.isDeliv i mId then
     match s.req0.lookup mId, s.flags.shares.lookup mId with
@@ -312,11 +350,13 @@ private def HComMulWordState.stepDeliverMul (s : HComMulWordState) (mId : ℕ) (
     | _, _ => s
   else s
 
-private def HComMulWordState.stepAbortMul (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
+/-- Word-state `abortMul` transition. -/
+def HComMulWordState.stepAbortMul (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
     HComMulWordState :=
   if mId < s.cap && !s.isDeliv i mId then s.addAbort i mId else s
 
-private def HComMulWordState.stepBackdoorWith (s : HComMulWordState) (coin : Bool)
+/-- Word-state backdoor transition with explicit `computeMul` coin `coin`. -/
+@[expose] def HComMulWordState.stepBackdoorWith (s : HComMulWordState) (coin : Bool)
     (q : HComMulBackdoor) : HComMulBackR × HComMulWordState :=
   match q with
   | .hcomAnd bq =>
@@ -335,7 +375,8 @@ private def HComMulWordState.stepBackdoorWith (s : HComMulWordState) (coin : Boo
   | .deliverMul mId i => (.ack, s.stepDeliverMul mId i)
   | .abortMul mId i => (.ack, s.stepAbortMul mId i)
 
-private def HComMulWordState.stepBackdoor (q : HComMulBackdoor) (s : HComMulWordState) :
+/-- Word-state backdoor transition matching `HComMulState.stepBackdoor`. -/
+@[expose] def HComMulWordState.stepBackdoor (q : HComMulBackdoor) (s : HComMulWordState) :
     ProbComp (HComMulBackR × HComMulWordState) :=
   match q with
   | .computeMul _ _ =>
@@ -357,7 +398,7 @@ def fHComMulWord (cap : ℕ → ℕ) :
 
 /-- Every recorded party-`0` request whose output slot in bank `i` is still uncommitted retains its
 prepaid framing-credit entry in `outRes i`. -/
-private def HComMulWordState.WF (s : HComMulWordState) : Prop :=
+@[expose] def HComMulWordState.WF (s : HComMulWordState) : Prop :=
   ∀ (mId : ℕ) (sp : MulSpec) (i : Fin 2),
     s.req0.lookup mId = some sp →
     (s.hcomAnd.hcom.bank i).bits.lookup (if i = 0 then sp.idU else sp.idV) = none →
@@ -372,31 +413,36 @@ private theorem lookup_dropKey {α : Type} (k a : ℕ) (l : List (ℕ × α)) :
   simpa only [dropKey, hpred, List.contains_cons, List.contains_nil, Bool.or_false,
     beq_iff_eq] using h
 
-private theorem mem_corruptSet_zero (s : HComMulWordState) :
+/-- Party `0` is corrupt iff flag `corrupt0` is set. -/
+theorem HComMulWordState.mem_corruptSet_zero (s : HComMulWordState) :
     (0 : Fin 2) ∈ s.corruptSet ↔ s.corrupt0 = true := by
   simp [HComMulWordState.corruptSet]
 
-private theorem mem_corruptSet_one (s : HComMulWordState) :
+/-- Party `1` is corrupt iff flag `corrupt1` is set. -/
+theorem HComMulWordState.mem_corruptSet_one (s : HComMulWordState) :
     (1 : Fin 2) ∈ s.corruptSet ↔ s.corrupt1 = true := by
   simp [HComMulWordState.corruptSet]
 
-private theorem corruptSet_eq_empty_iff (s : HComMulWordState) :
+/-- The corruption set is empty iff both corruption flags are clear. -/
+theorem HComMulWordState.corruptSet_eq_empty_iff (s : HComMulWordState) :
     s.corruptSet = ∅ ↔ (!s.corrupt0 && !s.corrupt1) = true := by
   rw [Finset.eq_empty_iff_forall_notMem]
   constructor
   · intro h
-    have h0 := mt (mem_corruptSet_zero s).mpr (h 0)
-    have h1 := mt (mem_corruptSet_one s).mpr (h 1)
+    have h0 := mt (HComMulWordState.mem_corruptSet_zero s).mpr (h 0)
+    have h1 := mt (HComMulWordState.mem_corruptSet_one s).mpr (h 1)
     cases hc0 : s.corrupt0 <;> cases hc1 : s.corrupt1 <;> simp_all
   · intro h i
     fin_cases i <;> simp_all [HComMulWordState.corruptSet]
 
-private theorem toHComMulState_cap (s : HComMulWordState) :
+/-- `toHComMulState` preserves the slot capacity. -/
+theorem HComMulWordState.toHComMulState_cap (s : HComMulWordState) :
     s.toHComMulState.cap = s.cap := by
   simp [HComMulState.cap, HComMulWordState.toHComMulState, HComMulWordState.cap,
     HCom2WordState.toHCom2State, HCom2WordState.bank, HComWordState.toHComState]
 
-private theorem toHComMulState_bank_bits (s : HComMulWordState) (i : Fin 2) (id : ℕ) :
+/-- `toHComMulState` reads committed bits by association-list lookup. -/
+theorem HComMulWordState.toHComMulState_bank_bits (s : HComMulWordState) (i : Fin 2) (id : ℕ) :
     (s.toHComMulState.hcomAnd.hcom.bank i).bits id = (s.hcomAnd.hcom.bank i).bits.lookup id := by
   simp [HComMulWordState.toHComMulState, HCom2WordState.toHCom2State, HComWordState.toHComState]
 
@@ -404,7 +450,8 @@ private theorem mkMulReq_apply (r0 r1 : Option MulSpec) (i : Fin 2) :
     mkMulReq r0 r1 i = if i = 0 then r0 else r1 := by
   fin_cases i <;> rfl
 
-private theorem toHComMulState_init (c : ℕ) (C : Finset (Fin 2)) :
+/-- `HComMulWordState.init` interprets to `HComMulState.init`. -/
+theorem HComMulWordState.toHComMulState_init (c : ℕ) (C : Finset (Fin 2)) :
     (HComMulWordState.init c C).toHComMulState = HComMulState.init c C := by
   dsimp only [HComMulWordState.toHComMulState, HComMulWordState.init, HComMulState.init]
   congr 1
@@ -450,7 +497,9 @@ private theorem toHComMulState_addReq (s : HComMulWordState) (i : Fin 2) (mId : 
     fin_cases j <;> rfl
   · simp [HComMulWordState.addReq, HComMulWordState.mulSlot, List.lookup_cons_eq_ite, hk]
 
-private theorem toHComMulState_addShares (s : HComMulWordState) (mId : ℕ) (uv : Bool × Bool) :
+/-- `addShares` interprets to `HComMulState.setMul` on the `shares` field. -/
+theorem HComMulWordState.toHComMulState_addShares (s : HComMulWordState) (mId : ℕ)
+    (uv : Bool × Bool) :
     (s.addShares mId uv).toHComMulState =
       s.toHComMulState.setMul mId { s.mulSlot mId with shares := some uv } :=
   toHComMulState_eq_setMul rfl rfl
@@ -520,14 +569,16 @@ private theorem stepHComAnd_toHComMulState (i : Fin 2) (x : HComAndInput)
   exact congrArg (fun h => ({ corrupt := s.corruptSet, hcomAnd := h, mulSlots := s.mulSlot } :
     HComMulState)) h2
 
-private theorem stepInput_toHComMulState (i : Fin 2) (x : HComMulInput) (s : HComMulWordState) :
+/-- `HComMulWordState.stepInput` commutes with `toHComMulState`. -/
+theorem HComMulWordState.stepInput_toHComMulState (i : Fin 2) (x : HComMulInput)
+    (s : HComMulWordState) :
     let res := s.stepInput i x
     (res.1, res.2.toHComMulState) = s.toHComMulState.stepInput i x := by
   cases x with
   | commit _ _ | openLin _ | proveAnd _ _ _ => exact stepHComAnd_toHComMulState i _ s
   | queryCommit _ | queryOpen _ | queryAnd _ _ _ =>
     dsimp only [HComMulWordState.stepInput, HComMulState.stepInput]
-    rw [toHComMulState_cap]
+    rw [HComMulWordState.toHComMulState_cap]
     split_ifs
     · exact stepHComAnd_toHComMulState i _ s
     · rfl
@@ -535,13 +586,13 @@ private theorem stepInput_toHComMulState (i : Fin 2) (x : HComMulInput) (s : HCo
     dsimp only [HComMulWordState.stepInput, HComMulState.stepInput]
     have hreq : (s.toHComMulState.mulSlots mId).req i = s.reqLookup i mId :=
       mkMulReq_apply _ _ i
-    rw [toHComMulState_cap, hreq]
+    rw [HComMulWordState.toHComMulState_cap, hreq]
     split_ifs
     · exact Prod.ext rfl (toHComMulState_addReq s i mId sp)
     · rfl
   | queryMul mId =>
     dsimp only [HComMulWordState.stepInput, HComMulState.stepInput]
-    rw [toHComMulState_cap]
+    rw [HComMulWordState.toHComMulState_cap]
     have hd : (s.toHComMulState.mulSlots mId).delivered i = s.isDeliv i mId := rfl
     have ha : (s.toHComMulState.mulSlots mId).aborted i = s.isAbort i mId := rfl
     have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
@@ -577,16 +628,16 @@ private theorem eval_stepComputeMul_toHComMulState (mId : ℕ) (cs : Bool) (s : 
   rw [eval_stepBackdoor_eq, PMF.map_bind]
   dsimp only [HComMulWordState.stepBackdoorWith, HComMulWordState.stepComputeMul,
     HComMulState.stepBackdoor]
-  rw [toHComMulState_cap]
+  rw [HComMulWordState.toHComMulState_cap]
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
   have hr1 : (s.toHComMulState.mulSlots mId).req 1 = s.req1.lookup mId := rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
   have ha0 : (s.toHComMulState.mulSlots mId).aborted 0 = s.flags.abort0.contains mId := rfl
   have ha1 : (s.toHComMulState.mulSlots mId).aborted 1 = s.flags.abort1.contains mId := rfl
   have hb0 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 0).bits id =
-      s.hcomAnd.hcom.bank0.bits.lookup id := toHComMulState_bank_bits s 0
+      s.hcomAnd.hcom.bank0.bits.lookup id := HComMulWordState.toHComMulState_bank_bits s 0
   have hb1 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 1).bits id =
-      s.hcomAnd.hcom.bank1.bits.lookup id := toHComMulState_bank_bits s 1
+      s.hcomAnd.hcom.bank1.bits.lookup id := HComMulWordState.toHComMulState_bank_bits s 1
   simp only [hr0, hr1, hsh, ha0, ha1, hb0, hb1, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     and_assoc]
   by_cases hcap : mId < s.cap
@@ -605,20 +656,22 @@ private theorem eval_stepComputeMul_toHComMulState (mId : ℕ) (cs : Bool) (s : 
           try solve | simp [ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
         rename_i a b
         by_cases hempty : s.corruptSet = ∅
-        · have hc := (corruptSet_eq_empty_iff s).mp hempty
+        · have hc := (HComMulWordState.corruptSet_eq_empty_iff s).mp hempty
           have he' : s.toHComMulState.corrupt = ∅ := hempty
           simp only [he', HComMulWordState.pickMulShares, hc, ↓reduceIte, ProbComp.eval_bind,
-            ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq, toHComMulState_addShares]
+            ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq,
+            HComMulWordState.toHComMulState_addShares]
           rfl
         · have hc : (!s.corrupt0 && !s.corrupt1) = false :=
-            Bool.eq_false_iff.mpr (mt (corruptSet_eq_empty_iff s).mpr hempty)
+            Bool.eq_false_iff.mpr (mt (HComMulWordState.corruptSet_eq_empty_iff s).mpr hempty)
           have he' : s.toHComMulState.corrupt ≠ ∅ := hempty
           have hpick : ∀ u, s.pickMulShares u a b cs =
               s.toHComMulState.corruptMulShares a b cs := fun _ => by
             simp only [HComMulWordState.pickMulShares, hc, Bool.false_eq_true, ↓reduceIte,
-              HComMulState.corruptMulShares, HComMulWordState.toHComMulState, mem_corruptSet_zero]
+              HComMulState.corruptMulShares, HComMulWordState.toHComMulState,
+              HComMulWordState.mem_corruptSet_zero]
           simp only [he', hpick, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply,
-            id_eq, toHComMulState_addShares, PMF.bind_const]
+            id_eq, HComMulWordState.toHComMulState_addShares, PMF.bind_const]
           rfl
       · simp [hsp, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
     · simp only [hcond, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
@@ -631,7 +684,7 @@ private theorem stepCommitMulOut_toHComMulState (mId : ℕ) (i : Fin 2) (s : HCo
     pure (.ack, (s.stepCommitMulOut mId i).toHComMulState) =
       s.toHComMulState.stepBackdoor (.commitMulOut mId i) := by
   dsimp only [HComMulWordState.stepCommitMulOut, HComMulState.stepBackdoor]
-  rw [toHComMulState_cap]
+  rw [HComMulWordState.toHComMulState_cap]
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
   have ha : (s.toHComMulState.mulSlots mId).aborted i = s.isAbort i mId := rfl
@@ -644,7 +697,7 @@ private theorem stepCommitMulOut_toHComMulState (mId : ℕ) (i : Fin 2) (s : HCo
     rename_i sp uv
     rcases uv with ⟨u, v⟩
     dsimp only
-    rw [toHComMulState_bank_bits]
+    rw [HComMulWordState.toHComMulState_bank_bits]
     by_cases hbit : (s.hcomAnd.hcom.bank i).bits.lookup (if i = 0 then sp.idU else sp.idV) = none
     · have hres := hwf mId sp i h0 hbit
       simp only [hbit, Option.isNone_none, hres, beq_self_eq_true, Bool.and_self, ↓reduceIte,
@@ -660,7 +713,7 @@ private theorem stepDeliverMul_toHComMulState (mId : ℕ) (i : Fin 2) (s : HComM
     pure (.ack, (s.stepDeliverMul mId i).toHComMulState) =
       s.toHComMulState.stepBackdoor (.deliverMul mId i) := by
   dsimp only [HComMulWordState.stepDeliverMul, HComMulState.stepBackdoor]
-  rw [toHComMulState_cap]
+  rw [HComMulWordState.toHComMulState_cap]
   have ha : (s.toHComMulState.mulSlots mId).aborted i = s.isAbort i mId := rfl
   have hd : (s.toHComMulState.mulSlots mId).delivered i = s.isDeliv i mId := rfl
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
@@ -686,9 +739,10 @@ private theorem stepDeliverMul_toHComMulState (mId : ℕ) (i : Fin 2) (s : HComM
             (s.toHComMulState.mulSlots mId).outCommitted 1 = true) ∧
           (s.toHComMulState.hcomAnd.hcom.bank 0).bits sp.idU = some u ∧
           (s.toHComMulState.hcomAnd.hcom.bank 1).bits sp.idV = some v) := by
-      rw [toHComMulState_bank_bits, toHComMulState_bank_bits]
+      rw [HComMulWordState.toHComMulState_bank_bits, HComMulWordState.toHComMulState_bank_bits]
       simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, and_assoc,
-        HComMulWordState.toHComMulState, mem_corruptSet_zero, mem_corruptSet_one,
+        HComMulWordState.toHComMulState, HComMulWordState.mem_corruptSet_zero,
+        HComMulWordState.mem_corruptSet_one,
         HComMulWordState.mulSlot, mkBool2, HCom2WordState.bank, ↓reduceIte,
         show (1 : Fin 2) ≠ 0 by decide]
     by_cases hc : ((s.corrupt0 || s.flags.outCom0.contains mId) &&
@@ -701,7 +755,9 @@ private theorem stepDeliverMul_toHComMulState (mId : ℕ) (i : Fin 2) (s : HComM
   all_goals
     simp [hcap, hok]
 
-private theorem eval_stepBackdoor_toHComMulState (q : HComMulBackdoor) (s : HComMulWordState)
+/-- On `WF` states, `HComMulWordState.stepBackdoor` commutes with `toHComMulState` in law. -/
+theorem HComMulWordState.eval_stepBackdoor_toHComMulState (q : HComMulBackdoor)
+    (s : HComMulWordState)
     (hwf : s.WF) :
     (s.stepBackdoor q).eval.map (Prod.map _root_.id HComMulWordState.toHComMulState) =
       (s.toHComMulState.stepBackdoor q).eval := by
@@ -716,7 +772,8 @@ private theorem eval_stepBackdoor_toHComMulState (q : HComMulBackdoor) (s : HCom
       HComMulState)) h2
   | queryMul mId =>
     simp only [HComMulWordState.stepBackdoor, HComMulWordState.stepBackdoorWith,
-      HComMulState.stepBackdoor, toHComMulState_cap, ProbComp.eval_pure, PMF.pure_map]
+      HComMulState.stepBackdoor, HComMulWordState.toHComMulState_cap, ProbComp.eval_pure,
+      PMF.pure_map]
     split_ifs <;> rfl
   | computeMul mId cs => exact eval_stepComputeMul_toHComMulState mId cs s
   | commitMulOut mId i =>
@@ -729,7 +786,7 @@ private theorem eval_stepBackdoor_toHComMulState (q : HComMulBackdoor) (s : HCom
     rw [← stepDeliverMul_toHComMulState mId i s, ProbComp.eval_pure]
   | abortMul mId i =>
     simp only [HComMulWordState.stepBackdoor, HComMulWordState.stepBackdoorWith,
-      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, toHComMulState_cap,
+      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, HComMulWordState.toHComMulState_cap,
       ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
     have hd : (s.toHComMulState.mulSlots mId).delivered i = s.isDeliv i mId := rfl
     rw [hd]
@@ -758,7 +815,9 @@ private theorem wf_stepHComAnd (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (
   have h2 := HComAndState.stepInput_bits_none_of_none _ i x h1
   rwa [HComAndWordState.toHComAndState_hcom] at h2
 
-private theorem wf_stepInput (s : HComMulWordState) (hwf : s.WF) (i : Fin 2) (x : HComMulInput) :
+/-- `HComMulWordState.stepInput` preserves `WF`. -/
+theorem HComMulWordState.wf_stepInput (s : HComMulWordState) (hwf : s.WF) (i : Fin 2)
+    (x : HComMulInput) :
     (s.stepInput i x).2.WF := by
   cases x with
   | commit _ _ | openLin _ | proveAnd _ _ _ => exact wf_stepHComAnd s hwf i _
@@ -841,7 +900,8 @@ private theorem wf_stepCommitMulOut (s : HComMulWordState) (hwf : s.WF) (mId : �
   · rw [ite_eq_right hcap]
     exact hwf
 
-private theorem wf_stepBackdoorWith (s : HComMulWordState) (hwf : s.WF) (coin : Bool)
+/-- `HComMulWordState.stepBackdoorWith` preserves `WF`. -/
+theorem HComMulWordState.wf_stepBackdoorWith (s : HComMulWordState) (hwf : s.WF) (coin : Bool)
     (q : HComMulBackdoor) : (s.stepBackdoorWith coin q).2.WF := by
   cases q with
   | hcomAnd bq =>
@@ -881,7 +941,8 @@ private theorem wf_stepBackdoorWith (s : HComMulWordState) (hwf : s.WF) (coin : 
     · fin_cases i <;> exact hwf
     · exact hwf
 
-private theorem wf_init (c : ℕ) (C : Finset (Fin 2)) : (HComMulWordState.init c C).WF := by
+/-- `HComMulWordState.init` satisfies `WF`. -/
+theorem HComMulWordState.wf_init (c : ℕ) (C : Finset (Fin 2)) : (HComMulWordState.init c C).WF := by
   intro _ _ _ hreq
   simp [HComMulWordState.init] at hreq
 
@@ -909,29 +970,29 @@ theorem eval_exec_fHComMulWord_eq (cap : ℕ → ℕ) {AdvQ AdvR : Type}
       (fun _ (_ : Unit) _ => True) κ () ⟨C, absorbAdversary C A Z, z⟩ trivial))
   · intro κ C
     simp [IdealFunctionality.toProtocol, fHComMul, fHComMulWord, ProbComp.eval_pure,
-      toHComMulState_init]
+      HComMulWordState.toHComMulState_init]
   · intro κ C s hs
     simp only [IdealFunctionality.toProtocol, fHComMulWord, ProbComp.eval_pure] at hs
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
-    exact wf_init (cap κ) C
+    exact HComMulWordState.wf_init (cap κ) C
   · intro κ C q s hs
     change HComMulWordState at s
     rcases q with ⟨i, x⟩ | bq <;>
       simp only [IdealFunctionality.toProtocol, fHComMulWord, fHComMul, StateT.run,
         Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-    · exact congrArg PMF.pure (stepInput_toHComMulState i x s)
-    · exact eval_stepBackdoor_toHComMulState bq s hs
+    · exact congrArg PMF.pure (HComMulWordState.stepInput_toHComMulState i x s)
+    · exact HComMulWordState.eval_stepBackdoor_toHComMulState bq s hs
   · intro κ C q s hs y hy
     change HComMulWordState at s
     rcases q with ⟨i, x⟩ | bq
     · simp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
         Machine.closeEval_sample, ProbComp.eval_pure] at hy
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-      exact wf_stepInput s hs i x
+      exact HComMulWordState.wf_stepInput s hs i x
     · simp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run,
         Machine.closeEval_sample] at hy
       obtain ⟨u, rfl⟩ := mem_support_stepBackdoor hy
-      exact wf_stepBackdoorWith s hs u bq
+      exact HComMulWordState.wf_stepBackdoorWith s hs u bq
 
 /-! ### Polynomial-time transitions -/
 
@@ -977,13 +1038,15 @@ private theorem computable_mulSpec_inBounds :
   apply Bool.eq_iff_iff.mpr
   simp [MulSpec.inBounds, and_assoc]
 
-@[local fun_prop]
-private theorem computable_hcomMulWord_cap :
+/-- Reading the slot capacity is polynomial-time. -/
+@[fun_prop]
+theorem computable_hcomMulWord_cap :
     ComputableInPolyTime HComMulWordState.cap encHComMulWordState encNat := by
   realize_ppt [HComMulWordState.cap]
 
-@[local fun_prop]
-private theorem computable_hcomMulWord_bank :
+/-- Reading commitment bank `i` is polynomial-time. -/
+@[fun_prop]
+theorem computable_hcomMulWord_bank :
     ComputableInPolyTime (fun p : HComMulWordState × Fin 2 => p.1.hcomAnd.hcom.bank p.2)
       (encProd encHComMulWordState (encFinEnum (Fin 2))) encHComWordState := by
   realize_ppt [HCom2WordState.bank]
@@ -1022,8 +1085,9 @@ private theorem computable_hcomMulWord_addReq :
       encHComMulWordState := by
   realize_ppt [HComMulWordState.addReq]
 
-@[local fun_prop]
-private theorem computable_hcomMulWord_addShares :
+/-- `addShares` is polynomial-time. -/
+@[fun_prop]
+theorem computable_hcomMulWord_addShares :
     ComputableInPolyTime
       (fun p : HComMulWordState × ℕ × (Bool × Bool) => p.1.addShares p.2.1 p.2.2)
       (encProd encHComMulWordState (encProd encNat (encProd encBool encBool)))
@@ -1068,7 +1132,8 @@ private theorem computable_hcomMulWord_stepHComAnd :
   have hAnd := computable_hcomAndWord_stepInput
   realize_ppt [HComMulWordState.stepHComAnd]
 
-private theorem computable_hcomMulWord_stepInput :
+/-- `HComMulWordState.stepInput` is polynomial-time over `hcomMulPartyPort`. -/
+theorem computable_hcomMulWord_stepInput :
     ComputableInPolyTime
       (fun p : (Fin 2 × HComMulInput) × HComMulWordState => p.2.stepInput p.1.1 p.1.2)
       (encProd hcomMulPartyPort.query encHComMulWordState)
@@ -1139,7 +1204,8 @@ private theorem computable_hcomMulWord_stepAbortMul :
       encHComMulWordState := by
   realize_ppt [HComMulWordState.stepAbortMul]
 
-private theorem computable_hcomMulWord_stepBackdoorWith :
+/-- `HComMulWordState.stepBackdoorWith` is polynomial-time over `hcomMulBackPort`. -/
+theorem computable_hcomMulWord_stepBackdoorWith :
     ComputableInPolyTime
       (fun p : (HComMulBackdoor × HComMulWordState) × Bool => p.1.2.stepBackdoorWith p.2 p.1.1)
       (encProd (encProd hcomMulBackPort.query encHComMulWordState) encBool)
@@ -1187,7 +1253,8 @@ private theorem length_encMulFlagsWord (f : MulFlagsWord) :
       (encList encNat f.abort1).length + 6 := by
   enc_len [encMulFlagsWord_apply, encMulFlagsWordFields]
 
-private theorem length_encHComMulWordState (s : HComMulWordState) :
+/-- Encoded length of `HComMulWordState` by fields. -/
+theorem length_encHComMulWordState (s : HComMulWordState) :
     (encHComMulWordState s).length =
       2 * (encList (encProd encNat encMulSpec) s.req0).length +
       2 * (encList (encProd encNat encMulSpec) s.req1).length +
@@ -1208,21 +1275,11 @@ private theorem length_encHComAndWordState_setBankBit_le (h : HComAndWordState) 
         { h with hcom := h.hcom.setBank i { bSt with bits := (id, b) :: bSt.bits } }).length ≤
       (encHComAndWordState h).length + 32 * (encNat id).length + 40 := by
   intro bSt
-  have hb : (encHComWordState { bSt with bits := (id, b) :: bSt.bits }).length ≤
-      (encHComWordState bSt).length + 8 * (encNat id).length + 10 := by
-    rw [encHComWordState_apply, encHComWordState_apply]
-    dsimp only
-    enc_len [encHComWordStateFields, encList_cons]
-  have hh2 : (encHCom2WordState
-      (h.hcom.setBank i { bSt with bits := (id, b) :: bSt.bits })).length ≤
-      (encHCom2WordState h.hcom).length + (16 * (encNat id).length + 20) := by
-    dsimp only [bSt, HCom2WordState.bank, HCom2WordState.setBank] at hb ⊢
-    split_ifs at hb ⊢ <;>
-      (rw [encHCom2WordState_apply, encHCom2WordState_apply]
-       dsimp only
-       enc_len [encHCom2WordStateFields, hb])
-  have hh := length_encHComAndWordState_setHCom_le h hh2
-  omega
+  refine (length_encHComAndWordState_setBank_le h i _ (d := 8 * (encNat id).length + 10)
+    ?_).trans (by omega)
+  rw [encHComWordState_apply, encHComWordState_apply]
+  dsimp only [bSt]
+  enc_len [encHComWordStateFields, encList_cons]
 
 private theorem length_hcomAndInput_le_hcomMulInput (x : HComAndInput) :
     (encHComAndInput x).length ≤ (encHComMulInput (match x with
@@ -1269,7 +1326,8 @@ private theorem length_addReq_le (s : HComMulWordState) (i : Fin 2) (mId : ℕ) 
      dsimp only
      enc_len [encList_cons, hcU, hcV, hsp, hq])
 
-private theorem length_stepInput_le (q : Fin 2 × HComMulInput) (s : HComMulWordState) :
+/-- `stepInput` grows the encoded state linearly in the party query. -/
+theorem HComMulWordState.length_stepInput_le (q : Fin 2 × HComMulInput) (s : HComMulWordState) :
     (encHComMulWordState (s.stepInput q.1 q.2).2).length ≤
       (encHComMulWordState s).length + 64 * (hcomMulPartyPort.query q).length + 192 := by
   rcases q with ⟨i, x⟩
@@ -1367,7 +1425,8 @@ private theorem length_addFlag_le (s : HComMulWordState) (f' : MulFlagsWord) (mI
   dsimp only
   omega
 
-private theorem length_addShares_le (s : HComMulWordState) (mId : ℕ) (cs : Bool)
+/-- `addShares` grows the encoded state linearly in the `computeMul` query. -/
+theorem HComMulWordState.length_addShares_le (s : HComMulWordState) (mId : ℕ) (cs : Bool)
     (uv : Bool × Bool) :
     (encHComMulWordState (s.addShares mId uv)).length ≤
       (encHComMulWordState s).length +
@@ -1400,7 +1459,8 @@ private theorem length_addFlagList_le (s : HComMulWordState) (isDeliv : Bool) (i
      dsimp only
      enc_len [encList_cons])
 
-private theorem length_stepBackdoorWith_le (coin : Bool) (q : HComMulBackdoor)
+/-- `stepBackdoorWith` grows the encoded state linearly in the backdoor query. -/
+theorem HComMulWordState.length_stepBackdoorWith_le (coin : Bool) (q : HComMulBackdoor)
     (s : HComMulWordState) :
     (encHComMulWordState (s.stepBackdoorWith coin q).2).length ≤
       (encHComMulWordState s).length + 64 * (hcomMulBackPort.query q).length + 192 := by
@@ -1426,7 +1486,7 @@ private theorem length_stepBackdoorWith_le (coin : Bool) (q : HComMulBackdoor)
     | some _ =>
       cases s.hcomAnd.hcom.bank1.bits.lookup _ with
       | none => exact Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)
-      | some _ => exact length_addShares_le s mId cs _
+      | some _ => exact HComMulWordState.length_addShares_le s mId cs _
   | commitMulOut mId i =>
     have h := length_stepCommitMulOut_le s mId i
     dsimp only [HComMulWordState.stepBackdoorWith]
@@ -1479,11 +1539,9 @@ private theorem onBackdoor_wordStep_isPPTOn (cap : ℕ → ℕ) :
     ProbComp.eval_uniform, eval_unifBool]
   simp only [ProbComp.eval_pure, PMF.pure_map]
 
-/-- In the word-port UC model over `(hcomMulPartyPort, hcomMulBackPort)`, `fHComMulWord cap` is
-uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
-`encNat`. -/
-theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (fHComMulWord cap).IsPPT hcomMulPartyPort hcomMulBackPort := by
+private noncomputable def fHComMulWordCert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComMulWord cap).PPTCertificate hcomMulPartyPort hcomMulBackPort :=
   have hc0 : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C))
       (encFinite (Finset (Fin 2))) encBool := .of_finite _
   have hc1 : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((1 : Fin 2) ∈ C))
@@ -1493,8 +1551,7 @@ theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComMulWordState := by
     realize_ppt [HComMulWordState.init, HComAndWordState.init, HCom2WordState.init,
       HComWordState.init]
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder hcomMulWordStateDecoder
+  { stateCodec := WordCodec.ofDecoder hcomMulWordStateDecoder
     init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [fHComMulWord]
       simp only [map_pure]
@@ -1514,17 +1571,335 @@ theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
     preserve_onInput := fun req s result hres => by
       simp only [fHComMulWord, StateT.run, ProbComp.eval_pure] at hres
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
-      exact (length_stepInput_le _ s).trans (by
+      exact (HComMulWordState.length_stepInput_le _ s).trans (by
         dsimp only
         omega)
     preserve_onBackdoor := fun req s result hres => by
       simp only [fHComMulWord, StateT.run] at hres
       obtain ⟨u, rfl⟩ := mem_support_stepBackdoor hres
-      exact (length_stepBackdoorWith_le u _ s).trans (by
+      exact (HComMulWordState.length_stepBackdoorWith_le u _ s).trans (by
         dsimp only
-        omega) }⟩
+        omega) }
+
+/-- In the word-port UC model over `(hcomMulPartyPort, hcomMulBackPort)`, `fHComMulWord cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
+theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComMulWord cap).IsPPT hcomMulPartyPort hcomMulBackPort :=
+  ⟨fHComMulWordCert hcap⟩
+
+private theorem length_encHComAndOutput_toMul_le (o : Option HComAndOutput) :
+    (encSilentOption encHComMulOutput (o.map HComAndOutput.toMul)).length ≤
+      2 * (encSilentOption encHComAndOutput o).length + 4 := by
+  cases o with
+  | none => decide
+  | some a =>
+    rw [Option.map_some, encOption_some, encOption_some, encHComMulOutput_apply,
+      encHComAndOutput_apply]
+    cases a <;>
+      · dsimp only [HComAndOutput.toMul]
+        enc_len [encHComAndOutput_toSum, encHComMulOutput_toSum, encUnit_apply]
+
+private theorem length_reply_stepHComAnd_le (i : Fin 2) {x : HComAndInput} {y : HComMulInput}
+    (hin : (encHComAndInput x).length ≤ (encHComMulInput y).length) (s : HComMulWordState) :
+    (hcomMulPartyPort.reply (s.stepHComAnd i x).1).length ≤
+      32 * (hcomMulPartyPort.query (i, y)).length + 80 := by
+  have h1 := length_encHComAndWordState_reply_stepInput_le (i, x) s.hcomAnd
+  have h2 : (hcomAndPartyPort.query (i, x)).length ≤ (hcomMulPartyPort.query (i, y)).length := by
+    change (encProd (encFinEnum (Fin 2)) encHComAndInput _).length ≤
+      (encProd (encFinEnum (Fin 2)) encHComMulInput _).length
+    enc_len [hin]
+  have h3 := length_encHComAndOutput_toMul_le (s.hcomAnd.stepInput i x).1
+  change (encSilentOption encHComMulOutput
+    ((s.hcomAnd.stepInput i x).1.map HComAndOutput.toMul)).length ≤ _
+  change (encSilentOption encHComAndOutput (s.hcomAnd.stepInput i x).1).length ≤ _ at h1
+  omega
+
+/-- `stepInput` replies are linear in the party query. -/
+theorem HComMulWordState.length_reply_stepInput_le (i : Fin 2) (x : HComMulInput)
+    (s : HComMulWordState) :
+    (hcomMulPartyPort.reply (s.stepInput i x).1).length ≤
+      32 * (hcomMulPartyPort.query (i, x)).length + 80 := by
+  have hNone : (hcomMulPartyPort.reply none).length ≤ 80 := by decide
+  have hAb : (hcomMulPartyPort.reply (some .aborted)).length ≤ 80 := by decide
+  cases x with
+  | commit id b =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.commit id b)) s
+  | openLin ids =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.openLin ids)) s
+  | proveAnd a b d =>
+    exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.proveAnd a b d)) s
+  | queryCommit id =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i
+        (length_hcomAndInput_le_hcomMulInput (.queryCommit id)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | queryOpen ids =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i (length_hcomAndInput_le_hcomMulInput (.queryOpen ids)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | queryAnd idA idB idD =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs
+    · exact length_reply_stepHComAnd_le i
+        (length_hcomAndInput_le_hcomMulInput (.queryAnd idA idB idD)) s
+    · exact hNone.trans (Nat.le_add_left 80 _)
+  | reqMul _ _ =>
+    dsimp only [HComMulWordState.stepInput]
+    split_ifs <;> exact hNone.trans (Nat.le_add_left 80 _)
+  | queryMul mId =>
+    dsimp only [HComMulWordState.stepInput]
+    have hm : (encNat mId).length ≤ (hcomMulPartyPort.query (i, .queryMul mId)).length := by
+      change (encNat mId).length ≤ (encProd (encFinEnum (Fin 2)) encHComMulInput _).length
+      rw [length_encProd, encHComMulInput_apply]
+      enc_len [encHComMulInput_toSum]
+    split_ifs
+    all_goals
+      first
+      | exact hNone.trans (Nat.le_add_left 80 _)
+      | exact hAb.trans (Nat.le_add_left 80 _)
+      | (cases s.flags.shares.lookup mId with
+        | none => exact hNone.trans (Nat.le_add_left 80 _)
+        | some _ =>
+          change (encSilentOption encHComMulOutput (some _)).length ≤ _
+          rw [encOption_some, encHComMulOutput_apply]
+          enc_len [encHComMulOutput_toSum])
+
+private theorem length_reqLookup_two_le_encList (mId : ℕ) (l : List (ℕ × MulSpec)) :
+    2 * (encSilentOption encMulSpec (l.lookup mId)).length ≤
+      (encList (encProd encNat encMulSpec) l).length + 2 := by
+  cases hlk : l.lookup mId with
+  | none => simp
+  | some sp =>
+    have hmem := length_two_encElem_le_encList (encProd encNat encMulSpec)
+      (List.mem_of_lookup_eq_some hlk)
+    rw [encOption_some]
+    enc_len at hmem ⊢
+
+/-- `stepBackdoorWith` replies are bounded by the encoded state plus a linear query term. -/
+theorem HComMulWordState.length_reply_stepBackdoorWith_le (u : Bool) (bq : HComMulBackdoor)
+    (s : HComMulWordState) :
+    (hcomMulBackPort.reply (s.stepBackdoorWith u bq).1).length ≤
+      (encHComMulWordState s).length + 64 * (hcomMulBackPort.query bq).length + 256 := by
+  have hS := length_encHComMulWordState s
+  have hAck : (hcomMulBackPort.reply .ack).length ≤ 256 := by decide
+  have hMulNil : (hcomMulBackPort.reply
+      (.mulStatus (fun _ => none) false (fun _ => false) (fun _ => false))).length ≤ 256 := by
+    decide
+  cases bq with
+  | hcomAnd aq =>
+    have ha := length_encHComAndWordState_reply_stepBackdoor_le aq s.hcomAnd
+    have hq : (hcomAndBackPort.query aq).length ≤ (hcomMulBackPort.query (.hcomAnd aq)).length := by
+      change (encHComAndBackdoor aq).length ≤ (encHComMulBackdoor (.hcomAnd aq)).length
+      rw [encHComMulBackdoor_apply]
+      enc_len [encHComMulBackdoor_toSum]
+    dsimp only [HComMulWordState.stepBackdoorWith]
+    change (encHComMulBackR (.hcomAnd (s.hcomAnd.stepBackdoor aq).1)).length ≤ _
+    change (encSilentOption encHComAndOutput (s.hcomAnd.stepBackdoor aq).1).length ≤ _ at ha
+    rw [encHComMulBackR_apply]
+    enc_len [encHComMulBackR_toSum]
+  | queryMul mId =>
+    dsimp only [HComMulWordState.stepBackdoorWith]
+    change (encHComMulBackR _).length ≤ _
+    split_ifs
+    · have hr0 := length_reqLookup_two_le_encList mId s.req0
+      have hr1 := length_reqLookup_two_le_encList mId s.req1
+      have hmr : (encMulReq (mkMulReq (s.req0.lookup mId) (s.req1.lookup mId))).length =
+          2 * (encSilentOption encMulSpec (s.req0.lookup mId)).length +
+          (encSilentOption encMulSpec (s.req1.lookup mId)).length + 1 := by
+        change (encProd (encSilentOption encMulSpec) (encSilentOption encMulSpec)
+          (s.req0.lookup mId, s.req1.lookup mId)).length = _
+        rw [length_encProd]
+        dsimp only
+        omega
+      have h21 : ∀ b0 b1 : Bool, (encBitString 2 (mkBool2 b0 b1)).length = 2 := fun b0 b1 => by
+        cases b0 <;> cases b1 <;> rfl
+      rw [encHComMulBackR_apply]
+      enc_len [encHComMulBackR_toSum, hmr, h21]
+    · exact hMulNil.trans (Nat.le_add_left 256 _)
+  | computeMul _ _ | commitMulOut _ _ | deliverMul _ _ | abortMul _ _ =>
+    exact hAck.trans (Nat.le_add_left 256 _)
+
+private theorem length_corruptRouter_fHComMulWord_step_le {cap : ℕ → ℕ} (p : PPTParam 2)
+    (q : (Fin 2 × HComMulInput) ⊕ RoutedNetQ 2 HComMulInput HComMulBackdoor)
+    (s : HComMulWordState)
+    (r : protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+      (RoutedNetR HComMulOutput HComMulBackR) q)
+    (s' : HComMulWordState)
+    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((UC.corruptRouter p.corrupted
+        ((fHComMulWord cap).toProtocol p.secParam p.corrupted)).handle q).run s))) :
+    ((WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q r).length ≤
+      (encHComMulWordState s).length +
+        64 * ((WordInterface.protocol hcomMulPartyPort
+          (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+    (encHComMulWordState s').length ≤
+      (encHComMulWordState s).length +
+        64 * ((WordInterface.protocol hcomMulPartyPort
+          (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 := by
+  have h0 : (hcomMulPartyPort.reply none).length = 0 := rfl
+  have hSumNone : ((hcomMulPartyPort.sum hcomMulBackPort).reply (Sum.inl none)).length ≤ 16 := by
+    decide
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · by_cases hi : i ∈ p.corrupted
+    · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fHComMulWord, hi,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      constructor
+      · simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, h0, Nat.zero_le]
+      · omega
+    · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fHComMulWord,
+        StateT.run] at hy
+      simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure,
+        ProbOracleComp.lowerWith_pure] at hy
+      have heq := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have hrep := heq.1 ▸ HComMulWordState.length_reply_stepInput_le i x s
+      have hst := heq.2 ▸ HComMulWordState.length_stepInput_le (i, x) s
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+        Sum.elim_inl] at hrep hst ⊢
+      constructor <;> omega
+  · by_cases hi : i ∈ p.corrupted
+    · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
+      simp only [hi, ↓reduceIte, StateT.run_map] at hy
+      dsimp only [StateT.run] at hy
+      rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_pure] at hy
+      obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      have hmemEq : r0 = (s.stepInput i x).1 ∧ s0 = (s.stepInput i x).2 :=
+        Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hmem)
+      have hrep := hmemEq.1 ▸ HComMulWordState.length_reply_stepInput_le i x s
+      have hst := hmemEq.2 ▸ HComMulWordState.length_stepInput_le (i, x) s
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      constructor <;> omega
+    · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord, hi,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      exact ⟨hSumNone.trans (Nat.le_add_left _ _ |>.trans (Nat.le_add_right _ _)), by omega⟩
+  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
+    rw [StateT.run_map] at hy
+    dsimp only [StateT.run] at hy
+    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ← ProbOracleComp.lowerWith,
+      ProbOracleComp.lowerWith_sample] at hy
+    obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    have hmem' : (r0, s0) ∈ (s.stepBackdoor bq).eval.support := by
+      simpa only [OracleComp.support, ProbOracleComp.support_sample] using hmem
+    obtain ⟨u, hu⟩ := mem_support_stepBackdoor hmem'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    have huEq : r0 = (s.stepBackdoorWith u bq).1 ∧ s0 = (s.stepBackdoorWith u bq).2 :=
+      Prod.mk.inj hu
+    have hrep := huEq.1 ▸ HComMulWordState.length_reply_stepBackdoorWith_le u bq s
+    have hst := huEq.2 ▸ HComMulWordState.length_stepBackdoorWith_le u bq s
+    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      Sum.elim_inr, encSum_inr, List.length_cons]
+    constructor <;> omega
+
+/-- Uniform strict-PPT certificate for `corruptRouter C ((fHComMulWord cap).toProtocol κ C)`
+with explicit linear-in-request reply and encoded-state growth bounds for downstream
+`PPTCertificate.isPPT_comp_of_steady` consumers. -/
+theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) q ×
+          ((fHComMulWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord cap).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 := by
+  have hparty : ComputableInPolyTime (fun w => (hcomMulPartyPort.queryDecoder.decode w).1)
+      encBits (encFinite (Fin 2)) :=
+    (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
+      ((ComputableInPolyTime.fst _ _).comp hcomMulPartyPort.queryDecoder.computableInPolyTime)
+  let cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)) :=
+    (fHComMulWordCert hcap).toProtocol.routeCorrupt hparty
+  refine ⟨cert, fun p q s y hy => ?_⟩
+  rcases y with ⟨r, s'⟩
+  exact length_corruptRouter_fHComMulWord_step_le p q s r s' hy
 
 /-! ### Checked non-vacuity witnesses -/
+
+/- `fHComMulWord_exists_linear_cert` instantiates cleanly on constant slot capacity `4`,
+yielding a `PPTCertificate` with explicit linear-in-request reply and state bounds. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 4)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) q ×
+          ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 4)).toProtocol p.secParam p.corrupted)).handle
+            q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request q).length + 256 :=
+  fHComMulWord_exists_linear_cert (.const 4)
+
+/- Boundary check (`cap = 0`): `fHComMulWord_exists_linear_cert (.const 0)` yields a concrete
+certificate and bounds a `corruptRouter` query on the initial state `HComMulWordState.init 0 ∅`. -/
+private example :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComMulWord (fun _ => 0)).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort
+        (WordPort.sum hcomMulPartyPort hcomMulBackPort)),
+      ∀ (y : protocolSpec 2 HComMulInput HComMulOutput
+          (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+          (RoutedNetR HComMulOutput HComMulBackR) (.inl (0, .queryMul 0)) ×
+          ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State),
+        let p : PPTParam 2 := ⟨0, 0, ∅⟩
+        let s : ((fHComMulWord (fun _ => 0)).toProtocol 0 ∅).State :=
+          HComMulWordState.init 0 ∅
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComMulWord (fun _ => 0)).toProtocol p.secParam p.corrupted)).handle
+            (.inl (0, .queryMul 0))).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort
+            (WordPort.sum hcomMulPartyPort hcomMulBackPort)).reply
+            (.inl (0, .queryMul 0)) y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            64 * ((WordInterface.protocol hcomMulPartyPort
+              (WordPort.sum hcomMulPartyPort hcomMulBackPort)).request
+              (.inl (0, .queryMul 0))).length + 256 := by
+  obtain ⟨cert, hcert⟩ := fHComMulWord_exists_linear_cert (.const 0)
+  exact ⟨cert, fun y hy => hcert ⟨0, 0, ∅⟩ (.inl (0, .queryMul 0))
+    (HComMulWordState.init 0 ∅) y hy⟩
 
 /- `fHComMulWord_isPPT` instantiates on a constant slot capacity and lifts to a strict-PPT
 protocol via `IdealFunctionality.IsPPT.toProtocol`. -/

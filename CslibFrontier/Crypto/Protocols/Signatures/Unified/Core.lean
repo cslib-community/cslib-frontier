@@ -33,7 +33,8 @@ witnesses, and finite-field non-vacuity checks live in
   and `Cslib.ProbComp.sampleEach`; static secret-share views reuse
   `Cslib.Crypto.Protocols.Threshold.Signature.corruptKeys`.
 * **RFC 9591 `H1`–`H5` framing:** `RFC9591HashDomain`, `RFC9591HashDomain.tagBytes`,
-  `rfc9591Concat` (fixed-context RFC 9591 Section 6 concatenation, locator not verified),
+  `rfc9591Concat` (fixed-context IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`
+  concatenation `contextString || tag || m`),
   `rfc9591H1Input`–`rfc9591H5Input`, and `RFC9591HashSuite` (`H1`–`H5`, `frostBindingPrefix`,
   `frostBindingFactor`, `frostChallenge`), consumed by `frostThresholdSignatureOfSuite` in
   `CslibFrontier.Crypto.Protocols.Signatures.Unified`.
@@ -48,12 +49,13 @@ witnesses, and finite-field non-vacuity checks live in
   `MultiSignature.RogueKeyEUFCMA`) checking aggregate-key freshness
   `(keyAgg forgery.pks, forgery.msg)` (Nick–Ruffing–Seurin, CRYPTO 2021, Section 2.2, locator not
   verified).
-* **Threshold signatures (`ThresholdSignature`):** two-round commit-then-sign `t`-of-`n` interface
-  (contrasting with existing one-round `Cslib.Crypto.Protocols.Threshold.Signature.Scheme`, while
-  reusing its `CombineResult` and `corruptKeys`), with a two-phase rushing signing-session oracle
-  (`ThresholdSignature.tsSignOracle`, `ThresholdSignature.tsUfCmaExperimentWithCap`,
-  `ThresholdSignature.tsUfCmaExperiment`, `ThresholdSignature.TSUFCMA`) and identifiable abort
-  (`ThresholdSignature.IdentifiableAbort`).
+* **Threshold signatures (`ThresholdSignature`, `ThresholdAggregateResult`):** two-round
+  commit-then-sign `t`-of-`n` interface (contrasting with existing one-round
+  `Cslib.Crypto.Protocols.Threshold.Signature.Scheme`, while reusing its `corruptKeys`), with
+  minimum-quorum enforcement (`ThresholdAggregateResult.insufficientQuorum`), a two-phase rushing
+  signing-session oracle (`ThresholdSignature.tsSignOracle`,
+  `ThresholdSignature.tsUfCmaExperimentWithCap`, `ThresholdSignature.tsUfCmaExperiment`,
+  `ThresholdSignature.TSUFCMA`), and identifiable abort (`ThresholdSignature.IdentifiableAbort`).
 
 ## Main results
 
@@ -70,8 +72,11 @@ witnesses, and finite-field non-vacuity checks live in
 ## Scope and model boundaries
 
 * **RFC 9591 framing (`#18079`):** `RFC9591HashSuite` fixes a ciphersuite `context` and routes
-  `H1`–`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
-  payload`). Separation holds for any fixed `context` (`rfc9591Concat_injective`); cross-context
+  `H1`-`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
+  payload`, matching IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`; in Sections 6.1 and
+  6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+  Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). Separation holds for any fixed `context`
+  (`rfc9591Concat_injective`); cross-context
   separation is not claimed unless callers choose prefix-free context strings. `H3` and bit-level
   `bytesToBitsBE_rfc9591Concat_injective` are included as the framing surface for downstream
   RFC 9591 ROM reductions tracked in `#18079`.
@@ -95,8 +100,14 @@ witnesses, and finite-field non-vacuity checks live in
 
 ## References
 
-* RFC 9591, *The Flexible Round-Optimized Schnorr Threshold (FROST) Protocol for Two-Round Schnorr
-  Signatures*, Sections 4–6 (locator not verified; <https://www.rfc-editor.org/rfc/rfc9591.html>).
+* [D. Connolly, C. Komlo, I. Goldberg, C. A. Wood, *The Flexible Round-Optimized Schnorr Threshold
+  (FROST) Protocol for Two-Round Schnorr Signatures*][ConnollyKomloGoldbergWood2024], IRTF
+  RFC 9591, June 2024, Section 4.1 (`nonce_generate` via `H3`), Section 4.4
+  (`compute_binding_factors`), Section 4.6 (`compute_challenge`), Section 5 (Sections 5.1-5.4:
+  Two-Round FROST Signing Protocol and Identifiable Abort), and Section 6.2
+  (`FROST(ristretto255, SHA-512)` fixed-prefix `H(contextString || tag || m)` for `H1`-`H5`; in
+  Sections 6.1 and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar
+  reduction, and Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
@@ -112,7 +123,7 @@ public section
 namespace Cslib.Crypto.Protocols.Signatures
 
 open Cslib.Crypto Cslib.Probability
-open Cslib.Crypto.Protocols.Threshold.Signature (CombineResult corruptKeys)
+open Cslib.Crypto.Protocols.Threshold.Signature (corruptKeys)
 
 /-! ### 1. Shared Domain Records and Session Table -/
 
@@ -167,8 +178,8 @@ theorem takeOpenSession_cons_self {St : Type} (sid : ℕ) (s : St) (rest : List 
 
 /-! ### 2. RFC 9591 `H1`–`H5` Domain-Separated Hash and Binding-Factor Framing -/
 
-/-- The five RFC 9591 hash domains for FROST ciphersuites (RFC 9591, Sections 4 and 6; locator not
-verified). -/
+/-- The five IRTF RFC 9591 hash domains for FROST ciphersuites (IRTF RFC 9591, Sections 4.1, 4.4,
+4.6, and Section 6.2 `FROST(ristretto255, SHA-512)`). -/
 inductive RFC9591HashDomain : Type where
   /-- `H1`: binding factor domain (`"rho"`). -/ | H1
   /-- `H2`: signature challenge domain (`"chal"`). -/ | H2
@@ -197,8 +208,10 @@ theorem RFC9591HashDomain.tagBytes_append_injective {d₁ d₂ : RFC9591HashDoma
     | (exfalso
        omega)
 
-/-- Fixed-context RFC 9591 Section 6 domain-separated concatenation
-`context ++ dom.tagBytes ++ payload` (locator not verified). -/
+/-- Fixed-context IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`) domain-separated
+concatenation `context ++ dom.tagBytes ++ payload` (`contextString || tag || m`; in Sections 6.1
+and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). -/
 @[expose] def rfc9591Concat (context : List Byte) (dom : RFC9591HashDomain) (payload : List Byte) :
     List Byte :=
   context ++ (dom.tagBytes ++ payload)
@@ -241,9 +254,10 @@ theorem bytesToBitsBE_rfc9591Concat_injective {context : List Byte} {d₁ d₂ :
     d₁ = d₂ ∧ p₁ = p₂ :=
   rfc9591Concat_injective (Cslib.Crypto.bytesToBitsBE_injective h)
 
-/-- An RFC 9591 domain-separated hash suite routing `H1`–`H5` through fixed-context concatenation
-`rfc9591Concat` (`context ++ dom.tagBytes ++ payload`; RFC 9591, Section 6, locator not verified)
-into a single byte-level hash `rawHash` and scalar reduction `toScalar`. -/
+/-- An IRTF RFC 9591 domain-separated hash suite routing `H1`-`H5` through fixed-context
+concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++ payload`; IRTF RFC 9591, Section 6.2
+`FROST(ristretto255, SHA-512)`) into a single byte-level hash `rawHash` and scalar reduction
+`toScalar`. -/
 structure RFC9591HashSuite (q : ℕ) where
   /-- Fixed ciphersuite context string bytes. -/
   context : List Byte
@@ -270,19 +284,19 @@ namespace RFC9591HashSuite
 @[expose] def H5 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : List Byte :=
   S.rawHash (rfc9591H5Input S.context payload)
 
-/-- RFC 9591 Section 4.4 (locator not verified) binding-factor input prefix
+/-- IRTF RFC 9591 Section 4.4 (`compute_binding_factors`) binding-factor input prefix
 `pkBytes ++ H4(msg) ++ H5(encodedCommits)`. -/
 @[expose] def frostBindingPrefix {q : ℕ} (S : RFC9591HashSuite q)
     (pkBytes encodedCommits msgBytes : List Byte) : List Byte :=
   pkBytes ++ S.H4 msgBytes ++ S.H5 encodedCommits
 
-/-- RFC 9591 Section 4.4 (locator not verified) binding factor
+/-- IRTF RFC 9591 Section 4.4 (`compute_binding_factors`) binding factor
 `H1(rho_input_prefix ++ signerIdBytes)`. -/
 @[expose] def frostBindingFactor {q : ℕ} (S : RFC9591HashSuite q)
     (pkBytes encodedCommits msgBytes signerIdBytes : List Byte) : ZMod q :=
   S.H1 (S.frostBindingPrefix pkBytes encodedCommits msgBytes ++ signerIdBytes)
 
-/-- RFC 9591 Section 4.6 (locator not verified) signature challenge
+/-- IRTF RFC 9591 Section 4.6 (`compute_challenge`) signature challenge
 `H2(RBytes ++ pkBytes ++ msgBytes)`. -/
 @[expose] def frostChallenge {q : ℕ} (S : RFC9591HashSuite q)
     (RBytes pkBytes msgBytes : List Byte) : ZMod q :=
@@ -797,8 +811,36 @@ structure ThresholdKeys (Party PK SK : Type) where
   /-- Per-party public verification shares `vk_i`. -/ verShares : Party → PK
   /-- Per-party secret signing key shares `s_i`. -/ secShares : Party → SK
 
-/-- Canonical `t`-of-`n` two-round threshold signature interface (`FROST` / RFC 9591 style) with
-partial-signature verification and identifiable-abort aggregation via `CombineResult`. -/
+/-- Output of `t`-of-`n` threshold signature share aggregation: a combined signature, a set of
+blamed misbehaving parties, or rejection of an unauthorized sub-threshold quorum
+(`quorum.card < threshold`; IRTF RFC 9591, Sections 5 and 5.3). -/
+inductive ThresholdAggregateResult (Party Sig : Type) : Type where
+  /-- Aggregation succeeded with combined signature `sig`. -/
+  | signature (sig : Sig)
+  /-- Aggregation aborted blaming misbehaving signers `culprits`. -/
+  | blame (culprits : Finset Party)
+  /-- Aggregation rejected a sub-threshold quorum (`quorum.card < threshold`). -/
+  | insufficientQuorum
+
+/-- Handwritten `DecidableEq` for `ThresholdAggregateResult` so `decide` unfolds cleanly across
+module boundaries. -/
+instance instDecidableEqThresholdAggregateResult {Party Sig : Type} [DecidableEq Party]
+    [DecidableEq Sig] : DecidableEq (ThresholdAggregateResult Party Sig)
+  | .signature s₁, .signature s₂ =>
+      if h : s₁ = s₂ then isTrue (h ▸ rfl) else isFalse (fun heq => by cases heq; exact h rfl)
+  | .blame c₁, .blame c₂ =>
+      if h : c₁ = c₂ then isTrue (h ▸ rfl) else isFalse (fun heq => by cases heq; exact h rfl)
+  | .insufficientQuorum, .insufficientQuorum => isTrue rfl
+  | .signature _, .blame _ => isFalse (fun heq => by cases heq)
+  | .signature _, .insufficientQuorum => isFalse (fun heq => by cases heq)
+  | .blame _, .signature _ => isFalse (fun heq => by cases heq)
+  | .blame _, .insufficientQuorum => isFalse (fun heq => by cases heq)
+  | .insufficientQuorum, .signature _ => isFalse (fun heq => by cases heq)
+  | .insufficientQuorum, .blame _ => isFalse (fun heq => by cases heq)
+
+/-- Canonical `t`-of-`n` two-round threshold signature interface (`FROST` / IRTF RFC 9591,
+Section 5 (Sections 5.1-5.4)) with partial-signature verification, minimum-quorum enforcement, and
+identifiable-abort aggregation via `ThresholdAggregateResult`. -/
 structure ThresholdSignature (Party PK SK M NonceSec Commit Share Sig : Type) where
   /-- Minimum quorum size `t` required to sign. -/
   threshold : ℕ
@@ -810,9 +852,10 @@ structure ThresholdSignature (Party PK SK M NonceSec Commit Share Sig : Type) wh
   partialSign : PK → Finset Party → (Party → Commit) → M → Party → NonceSec → SK → Share
   /-- Individual partial-signature verification checking party `i`'s share against `vk_i`. -/
   verifyShare : PK → Finset Party → (Party → Commit) → M → Party → PK → Share → Bool
-  /-- Aggregate partial signatures over `quorum` (`CombineResult.signature` or `.blame`). -/
+  /-- Aggregate partial signatures over `quorum` (`ThresholdAggregateResult.signature`, `.blame`,
+  or `.insufficientQuorum`). -/
   aggregate : PK → Finset Party → (Party → Commit) → (Party → PK) → M → (Party → Share) →
-    CombineResult Party Sig
+    ThresholdAggregateResult Party Sig
   /-- Standard single-key verification under `groupPk`. -/
   verify : PK → M → Sig → Bool
 
@@ -845,7 +888,7 @@ variable {Party PK SK M NonceSec Commit Share Sig : Type}
     TS.partialSign keys.groupPk quorum commits m i (nonces i).sec (keys.secShares i)
   return match TS.aggregate keys.groupPk quorum commits keys.verShares m shares with
     | .signature sig => TS.verify keys.groupPk m sig
-    | .blame _ => false
+    | .blame _ | .insufficientQuorum => false
 
 /-- A correct threshold signature scheme passes `honestExperiment quorum m` with probability `1`
 for every authorized quorum `quorum`. -/
@@ -863,28 +906,32 @@ theorem prob_honestExperiment_of_correct [Fintype Party]
   rw [← Experiment.coe_succProbability, Experiment.succProbability,
     Game.succProbability_eq_one_iff.mpr heval, NNReal.coe_one]
 
-/-- **Identifiable abort and robust aggregation**: `.blame culprits` identifies only misbehaving
-signers in `quorum` failing `verifyShare`, every invalid share is blamed, and every `.signature`
-passes `TS.verify`. -/
+/-- **Identifiable abort, minimum-quorum enforcement, and robust aggregation**: sub-threshold
+quorums (`quorum.card < TS.threshold`) are rejected with `.insufficientQuorum` (and authorized
+quorums never return `.insufficientQuorum`), `.blame culprits` occurs only on authorized quorums and
+identifies only misbehaving signers in `quorum` failing `verifyShare`, every invalid share on an
+authorized quorum is blamed, and every `.signature` passes `TS.verify` on an authorized quorum. -/
 @[expose] def IdentifiableAbort (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig) :
     Prop :=
   ∀ keys ∈ (ProbComp.eval TS.keyGen).support,
-    ∀ (quorum : Finset Party), TS.threshold ≤ quorum.card →
-    ∀ (commits : Party → Commit) (m : M) (shares : Party → Share),
+    ∀ (quorum : Finset Party) (commits : Party → Commit) (m : M) (shares : Party → Share),
+      (TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .insufficientQuorum ↔
+        quorum.card < TS.threshold) ∧
       (∀ culprits,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits →
-          culprits.Nonempty ∧ culprits ⊆ quorum ∧
+          TS.threshold ≤ quorum.card ∧ culprits.Nonempty ∧ culprits ⊆ quorum ∧
             ∀ j ∈ culprits,
               TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) =
                 false) ∧
-      (∀ j ∈ quorum,
-        TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) = false →
-          ∃ culprits,
-            TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits ∧
-              j ∈ culprits) ∧
+      (TS.threshold ≤ quorum.card →
+        ∀ j ∈ quorum,
+          TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) = false →
+            ∃ culprits,
+              TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits ∧
+                j ∈ culprits) ∧
       (∀ sig,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .signature sig →
-          TS.verify keys.groupPk m sig = true)
+          TS.threshold ≤ quorum.card ∧ TS.verify keys.groupPk m sig = true)
 
 /-! #### `t`-of-`n` Static-Corruption Unforgeability (`TS-UF-CMA`) -/
 
