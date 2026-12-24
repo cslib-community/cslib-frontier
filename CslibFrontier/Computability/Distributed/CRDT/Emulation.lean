@@ -215,7 +215,7 @@ local update `(uid, op)` with fresh `uid` evaluates `C.prepare op` on the local 
 state `s` and immediately applies `C.effect (C.prepare op s) s`. -/
 theorem CmRDT.toCvRDT_source_step {S Op Eff Q UId : Type*} [DecidableEq UId] [DecidableEq Eff]
     (C : CmRDT S Op Eff Q) {M : Finset (PreparedEvent UId Eff)} {uid : UId} {op : Op}
-    (hfresh : ∀ x ∈ M, x.uid ≠ uid ∧ uid ∉ x.deps)
+    (hfresh : ∀ x ∈ M, uid ∉ x.deps)
     (hcomm : ConcurrentCommute C.effect PreparedEvent.prec PreparedEvent.eff
       ((deliverablePrepared ((C.toCvRDT (UId := UId)).update (uid, op) M) :
         Finset (PreparedEvent UId Eff)) : Set (PreparedEvent UId Eff))) :
@@ -226,10 +226,11 @@ theorem CmRDT.toCvRDT_source_step {S Op Eff Q UId : Type*} [DecidableEq UId] [De
   intro D s
   let e : PreparedEvent UId Eff := ⟨uid, D.image PreparedEvent.uid, C.prepare op s⟩
   have hdel : deliverablePrepared (insert e M) = insert e D :=
-    deliverablePrepared_insert_fresh Finset.Subset.rfl fun x hx => (hfresh x hx).2
-  have he_not_D : e ∉ D := fun h => (hfresh e (deliverablePrepared_subset M h)).1 rfl
+    deliverablePrepared_insert_fresh Finset.Subset.rfl hfresh
+  have he_not_D : e ∉ D := fun h =>
+    hfresh e (deliverablePrepared_subset M h) (Finset.mem_image_of_mem PreparedEvent.uid h)
   have hmax : ∀ x ∈ D, ¬ PreparedEvent.prec e x :=
-    fun x hx hprec => (hfresh x (deliverablePrepared_subset M hx)).2 hprec.1
+    fun x hx hprec => hfresh x (deliverablePrepared_subset M hx) hprec.1
   have hcomm_ins : ConcurrentCommute C.effect PreparedEvent.prec PreparedEvent.eff
       ((insert e D : Finset (PreparedEvent UId Eff)) : Set (PreparedEvent UId Eff)) := by
     change ConcurrentCommute C.effect PreparedEvent.prec PreparedEvent.eff
