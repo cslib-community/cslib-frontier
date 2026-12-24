@@ -119,6 +119,7 @@ private theorem idealWF_after_deliverOpen (hI : Inv κ c C hH s sF)
     (hs : ∀ j ∉ C, (s'.st.party j).started = (s.st.party j).started)
     (hwc : ∀ j ∉ C, (s'.st.party j).wireCmd = (s.st.party j).wireCmd)
     (hos : ∀ j ∉ C, (s'.st.party j).openStarted = (s.st.party j).openStarted)
+    (hpub : s'.st.pub = s.st.pub)
     (hopEq : ∀ j ∉ C, ∀ u, ((s'.st.party j).opened u).isSome =
       (deliverOpenIdeal C w r sF).opened u j) :
     IdealWF c C s' (deliverOpenIdeal C w r sF) :=
@@ -137,7 +138,9 @@ private theorem idealWF_after_deliverOpen (hI : Inv κ c C hH s sF)
       rw [hwc j hj]
       exact hI.ideal.wireCmdNotStarted j hj u (by rwa [← hs j hj])
     openStartedVote := fun j hj u r' h => by
-      simpa [hj] using hI.ideal.openStartedVote j hj u r' (by rwa [← hos j hj]) }
+      simpa [hj] using hI.ideal.openStartedVote j hj u r' (by rwa [← hos j hj])
+    openReadyStarted := fun j hj u r' => by
+      rw [hpub, hos j hj, hI.ideal.openReadyStarted j hj u r'] }
 
 private theorem hon_pad_req (hI : Inv κ c C hH s sF) {i j : Fin n} (hi : i ∉ C) (hne : i ≠ j)
     {w : ℕ} {rRole : Fin 2}
@@ -150,8 +153,9 @@ private theorem hon_pad_req (hI : Inv κ c C hH s sF) {i j : Fin n} (hi : i ∉ 
 
 private theorem open_inv_of_updParty (hI : Inv κ c C hH s sF) {s' : AuthGMWSimState n}
     {sF' : AuthGMWState n} {i : Fin n} (hi : i ∉ C) {os' sn' : ℕ × Fin n → Bool}
-    (hsub : SubMono s s')
-    (hst : s'.st = s.st.updParty i { s.st.party i with openStarted := os', openSent := sn' })
+    {or' : Fin n × ℕ × Fin n → Bool} (hsub : SubMono s s')
+    (hst : s'.st = { s.st.updParty i { s.st.party i with openStarted := os', openSent := sn' } with
+      pub := { s.st.pub with openReady := or' } })
     (hmh : s'.mh = s.mh) (hpD : s'.pivotSacD = s.pivotSacD) (hpV : s'.pivotSacV = s.pivotSacV)
     (hideal : IdealWF c C s' sF') (hhmS : HMSound κ c C (pivot C hH) s'.hm)
     (hpwf' : PartyWF κ c i { s.st.party i with openStarted := os', openSent := sn' })
@@ -175,22 +179,29 @@ private theorem open_inv_of_updParty (hI : Inv κ c C hH s sF) {s' : AuthGMWSimS
             d' = s'.pivotOpenD (u, edgeParty e (1 - rl)))) :
     SubMono s s' ∧ Inv κ c C hH s' sF' ∧
       totalBudget κ c C (pivot C hH) (s', sF') ≤ totalBudget κ c C (pivot C hH) (s, sF) := by
+  rcases s' with ⟨st', mh', hm', pSD, pSV, pOD⟩
+  dsimp only at hst
+  subst st'
+  dsimp only at hsub hmh hpD hpV hbits hoc hhmOp hmrO hmrS hlin
   let p' := { s.st.party i with openStarted := os', openSent := sn' }
-  have hpwf : ∀ j ∉ C, PartyWF κ c j (s'.st.party j) := by
-    rw [hst]
-    exact pwf_updParty hI.pwf (fun _ => hpwf')
-  have hocc := hI.occ.of_updParty hsub (p' := p') hst (fun _ _ _ => by rw [hmh])
+  let sMid : AuthGMWSimState n :=
+    { st := s.st.updParty i p', mh := mh', hm := hm', pivotSacD := pSD, pivotSacV := pSV,
+      pivotOpenD := pOD }
+  have hpwf : ∀ j ∉ C, PartyWF κ c j ((s.st.updParty i p').party j) :=
+    pwf_updParty hI.pwf (fun _ => hpwf')
+  have hoccMid := hI.occ.of_updParty (s' := sMid) { hsub with } (p' := p') rfl
+    (fun _ _ _ => by rw [show sMid.mh = s.mh from hmh])
     (fun _ u sl hib => by
-      rw [hmh]
+      rw [show sMid.mh = s.mh from hmh]
       cases sl <;> exact hI.occ.mhOcc i hi u _ hib)
     (fun e rl _ _ => hbits e rl)
     (fun _ e rl hri => by rw [hbits e rl, hI.occ.pairZeroOcc e rl (hri.symm ▸ hi), hri])
     (fun e rl _ _ m => congrFun (hoc e m) rl)
     (fun _ e rl hri u sl hib => by
       rw [hbits e rl, hI.occ.pairOcc e rl (hri.symm ▸ hi) u sl hib, hri]
-      have hoc' : ∀ m, ((s'.hm e).mulSlots m).outCommitted = ((s.hm e).mulSlots m).outCommitted :=
+      have hoc' : ∀ m, ((hm' e).mulSlots m).outCommitted = ((s.hm e).mulSlots m).outCommitted :=
         hoc e
-      cases sl <;> simp [honPairOcc, p', hoc'])
+      cases sl <;> simp [sMid, honPairOcc, p', hoc'])
     (fun e rl _ => hmrO e rl) (fun _ => hmrS)
     (fun _ u h1 h2 j hne => hsub.hmDeliv _ _ _ (hI.occ.inOwnerDeliv i hi u h1 h2 j hne))
     (fun _ u o h1 h2 hne => hsub.hmDeliv _ _ _ (hI.occ.inOtherDeliv i hi u o h1 h2 hne))
@@ -199,35 +210,48 @@ private theorem open_inv_of_updParty (hI : Inv κ c C hH s sF) {s' : AuthGMWSimS
     (fun _ u t h1 j hne =>
       And.imp (hsub.hmDeliv _ _ _) (hsub.hmDeliv _ _ _) (hI.occ.sacProdDeliv i hi u t h1 j hne))
     (fun _ => hopenSent) hlin (fun _ _ h => h)
-  have hnp := NonPivotBits.of_updParty_same_vals hI hsub (p' := p') hst
-    (fun _ _ _ => by rw [hmh]) (fun e rl _ _ => hbits e rl) rfl (fun _ => rfl) (fun _ => rfl)
+  have hnpMid := NonPivotBits.of_updParty_same_vals hI (s' := sMid) { hsub with } (p' := p') rfl
+    (fun _ _ _ => by rw [show sMid.mh = s.mh from hmh]) (fun e rl _ _ => hbits e rl) rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_updParty hI hsub (p' := p') hst
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  have hpj : ∀ {α : Type} (f : AuthGMWPartyState n → α), f p' = f (s.st.party i) →
+      ∀ j, f ((s.st.updParty i p').party j) = f (s.st.party j) := updParty_proj s.st i p'
+  obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono hI hsub
     (fun _ _ _ _ h => by rwa [hmh]) (fun e rl hrC _ _ h => by rwa [hhmOp e rl hrC])
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => h) (fun _ => rfl) (fun _ => rfl)
-    (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl)
-    hpD hpV
-  exact ⟨hsub, ⟨hideal, hmh.symm ▸ hI.mh, hhmS, hpwf, hocc, hnp, hss⟩, hbud⟩
+    (fun _ _ _ => rfl) (fun _ _ _ h => h) (fun j _ sk => congrFun (hpj (·.syncVerified) rfl j) sk)
+    (fun w => congrFun (hpj (·.ready) rfl (pivot C hH)) w)
+    (fun j _ w t => congrFun (hpj (·.sacCoinCommitted) rfl j) (w, t))
+    (fun w op h => (congrFun (hpj (·.wireCmd) rfl (pivot C hH)) w).trans h)
+    (fun w t => congrFun (hpj (·.sacCoinOpened) rfl (pivot C hH)) (w, t))
+    (fun w t => congrFun (hpj (·.sacDOpened) rfl (pivot C hH)) (w, t))
+    (fun w t => congrFun (hpj (·.sacVOpened) rfl (pivot C hH)) (w, t))
+    (fun w t => congrFun (hpj (·.sacVerified) rfl (pivot C hH)) (w, t))
+    (fun w t _ => congrFun (hpj (·.sacCoinBit) rfl (pivot C hH)) (w, t))
+    (fun w t _ => ⟨congrFun (hpj (·.sacCoinVal) rfl (pivot C hH)) (w, t), congrFun hpD _⟩)
+    (fun w t _ => ⟨congrFun (hpj (·.sacDVal) rfl (pivot C hH)) (w, t), congrFun hpV _⟩)
+  exact ⟨hsub, ⟨hideal, hmh.symm ▸ hI.mh, hhmS, hpwf, { hoccMid with }, { hnpMid with }, hss⟩, hbud⟩
 
 private theorem open_snap_st {s' : AuthGMWSimState n} {sF' : AuthGMWState n}
     {ω₁ ω₂ : Coins n κ c} (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω₁ ω₂)
     (hI : Inv κ c C hH s sF) {i : Fin n} (hi : i ∉ C) {p' pR : AuthGMWPartyState n}
-    (os' sn' : ℕ × Fin n → Bool)
+    (os' sn' : ℕ × Fin n → Bool) {or' : Fin n × ℕ × Fin n → Bool}
     (hp' : p' = { s.st.party i with openStarted := os', openSent := sn' })
-    (hst : s'.st = s.st.updParty i p')
+    (hst : s'.st = { s.st.updParty i p' with pub := { s.st.pub with openReady := or' } })
     (hpR : pR = { mkRealParty κ c C (pivot C hH) s sF ω₁ i with
       openStarted := os', openSent := sn' })
     (hwrF : sF'.wires = sF.wires) (hivF : sF'.inputVal = sF.inputVal)
     (hwcF : sF'.wireCmd = sF.wireCmd)
     (hovF : ∀ u r' k, k ∉ C → sF'.openVote u r' k = sF.openVote u r' k)
     (hopF : ∀ u k, k ∉ C → sF'.opened u k = sF.opened u k) :
-    (mkRealSnap κ c C (pivot C hH) s sF ω₁).st.updParty i pR =
+    { (mkRealSnap κ c C (pivot C hH) s sF ω₁).st.updParty i pR with
+      pub := { s.st.pub with openReady := or' } } =
       (mkRealSnap κ c C (pivot C hH) s' sF' ω₂).st := by
   subst hp' hpR
   have hpj : ∀ {α : Type} (f : AuthGMWPartyState n → α),
       f { s.st.party i with openStarted := os', openSent := sn' } = f (s.st.party i) →
-      ∀ j, f (s'.st.party j) = f (s.st.party j) := fun f hf => hst ▸ updParty_proj s.st i _ f hf
+      ∀ j, f (s'.st.party j) = f (s.st.party j) := fun f hf => by
+    rw [hst]
+    exact updParty_proj s.st i _ f hf
   obtain ⟨v1, v2, v3, v4, v5, v6, v7⟩ := hS.pivot_vals_eq hI (hpj _ rfl _) (hpj _ rfl _)
     (fun u h => (congrFun (hpj _ rfl _) u).trans (hI.pwf0.not_ready_of_not_sc h)) (hpj _ rfl _)
     (fun u t h => (congrFun (hpj _ rfl _) (u, t)).trans (hI.pwf0.not_sacDOpen_of_not_ss h))
@@ -236,8 +260,7 @@ private theorem open_snap_st {s' : AuthGMWSimState n} {sF' : AuthGMWState n}
     (hpj _ rfl _)
   refine AuthGMWHybridState.ext (funext fun k => ?_) (by
     dsimp only [mkRealSnap]
-    rw [hst]
-    rfl)
+    rw [hst])
   by_cases hkC : k ∈ C
   · simp [mkRealSnap, mkRealParty, hkC, updParty_of_ne _ (fun h : k = i => hi (h ▸ hkC))]
   · have hovK := funext fun wr : ℕ × Fin n => hovF wr.1 wr.2 k hkC
@@ -388,15 +411,58 @@ private theorem startOpen_hm_props (hI : Inv κ c C hH s sF) {i r : Fin n} (hi :
           simp [honMulReq, Function.update_of_ne hpair]
         | input | ab | ba | sacAY _ | sacYA _ => rfl
 
+private theorem startOpen_ideal (hI : Inv κ c C hH s sF) {i r : Fin n} (hi : i ∉ C)
+    {w : ℕ} (hm' : PairMap n) (hov : sF.openVote w r i = true) :
+    let p' := { s.st.party i with
+      openStarted := Function.update (s.st.party i).openStarted (w, r) true }
+    let s' := { s with st := authGMWUpdOpenReady (s.st.updParty i p') i w r, hm := hm' }
+    IdealWF c C s' sF := by
+  intro p' s'
+  have hpj : ∀ {α : Type} (f : AuthGMWPartyState n → α), f p' = f (s.st.party i) →
+      ∀ j, f (s'.st.party j) = f (s.st.party j) := updParty_proj s.st i p'
+  exact { hI.ideal with
+    readyEq := fun j hj u => (congrFun (hpj (·.ready) rfl j) u).trans (hI.ideal.readyEq j hj u)
+    abortedEq := fun j hj => (hpj (·.aborted) rfl j).trans (hI.ideal.abortedEq j hj)
+    openedEq := fun j hj u =>
+      (congrArg Option.isSome (congrFun (hpj (·.opened) rfl j) u)).trans (hI.ideal.openedEq j hj u)
+    wireCmdStarted := fun j hj u h => by
+      rw [hpj (·.wireCmd) rfl j]
+      exact hI.ideal.wireCmdStarted j hj u (by rwa [← hpj (·.started) rfl j])
+    wireCmdNotStarted := fun j hj u h => by
+      rw [hpj (·.wireCmd) rfl j]
+      exact hI.ideal.wireCmdNotStarted j hj u (by rwa [← hpj (·.started) rfl j])
+    openStartedVote := fun j hj u r' h => by
+      rcases eq_or_ne j i with rfl | hji
+      · by_cases he : (u, r') = (w, r)
+        · rcases Prod.mk.inj he with ⟨rfl, rfl⟩
+          exact hov
+        · exact hI.ideal.openStartedVote j hj u r' (by
+            simpa [s', authGMWUpdOpenReady, p', updParty_self, he] using h)
+      · exact hI.ideal.openStartedVote j hj u r' (by
+          simpa [s', authGMWUpdOpenReady, p', updParty_of_ne _ hji] using h)
+    openReadyStarted := fun j hj u r' => by
+      dsimp only [s', authGMWUpdOpenReady, AuthGMWHybridState.updParty]
+      rcases eq_or_ne j i with rfl | hji
+      · by_cases he : (u, r') = (w, r)
+        · rcases Prod.mk.inj he with ⟨rfl, rfl⟩
+          simp [p']
+        · have hne : (j, u, r') ≠ (j, w, r) := fun h => he (by cases h; rfl)
+          simp [p', he, hne, hI.ideal.openReadyStarted j hj u r']
+      · have hne : (j, u, r') ≠ (i, w, r) := fun h => hji (Prod.mk.inj h).1
+        simp [hji, hne, hI.ideal.openReadyStarted j hj u r'] }
+
 private theorem startOpen_inv (hI : Inv κ c C hH s sF) {i r : Fin n} (hi : i ∉ C)
     {w : ℕ} (hw : w < c) (hrd : (s.st.party i).ready w = true)
     (hnos : (s.st.party i).openStarted (w, r) = false) (hov : sF.openVote w r i = true) :
     let p' := { s.st.party i with
       openStarted := Function.update (s.st.party i).openStarted (w, r) true }
-    let s' := { s with st := s.st.updParty i p', hm := startOpenHM κ i r w s.hm }
+    let s' := { s with
+      st := authGMWUpdOpenReady (s.st.updParty i p') i w r, hm := startOpenHM κ i r w s.hm }
     SubMono s s' ∧ Inv κ c C hH s' sF ∧
       totalBudget κ c C (pivot C hH) (s', sF) ≤ totalBudget κ c C (pivot C hH) (s, sF) := by
   intro p' s'
+  let sMid : AuthGMWSimState n :=
+    { s with st := s.st.updParty i p', hm := startOpenHM κ i r w s.hm }
   obtain ⟨hhmS, hmono, hhca, hoc, hmrO, hmrS⟩ := startOpen_hm_props hI hi hw hnos
   have hsub : SubMono s s' := SubMono.of_edge (fun _ _ _ h => h) hmono
   have hp := hI.pwf i hi
@@ -409,18 +475,12 @@ private theorem startOpen_inv (hI : Inv κ c C hH s sF) {i r : Fin n} (hi : i �
       openSentWF := fun u r' h => by
         obtain ⟨h1, h2⟩ := hp.openSentWF u r' h
         exact ⟨by by_cases he : (u, r') = (w, r) <;> simp [p', he, h1], h2⟩ }
-  have hideal := hI.ideal.of_updParty (s' := s') (p' := p')
-    rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => hI.ideal.wireCmdStarted i hi)
-    (fun _ => hI.ideal.wireCmdNotStarted i hi)
-    (fun _ u r' h => by
-      by_cases he : (u, r') = (w, r)
-      · rcases Prod.mk.inj he with ⟨rfl, rfl⟩
-        exact hov
-      · exact hI.ideal.openStartedVote i hi u r' (by simpa [p', he] using h))
-  exact open_inv_of_updParty hI hi hsub rfl rfl rfl rfl hideal hhmS hpwf'
+  exact open_inv_of_updParty hI hi hsub rfl rfl rfl rfl
+    (startOpen_ideal hI hi (startOpenHM κ i r w s.hm) hov) hhmS hpwf'
     (fun e _ => by rw [hhca e]) hoc (fun e _ _ => by rw [hhca e]) hmrO hmrS
     (fun u r' hne h1 => hsub.hmDeliv _ _ _ (hI.occ.openSentDeliv i hi u r' hne h1))
-    (hI.occ.linOpenInv_of_same rfl (fun _ => rfl) rfl fun e _ _ _ _ => by rw [hhca e])
+    (fun e rl hrl u rr d' hd' => hI.occ.linOpenInv_of_same (s' := sMid) rfl
+      (fun _ => rfl) rfl (fun e _ _ _ _ => by rw [hhca e]) e rl hrl u rr d' hd')
 
 private theorem startOpen_guard_mkReal (ω : Coins n κ c) {i r : Fin n} (hi : i ∉ C) (w : ℕ) :
     (decide (w < c) && !(mkRealParty κ c C (pivot C hH) s sF ω i).aborted &&
@@ -434,13 +494,45 @@ private theorem startOpen_guard_mkReal (ω : Coins n κ c) {i r : Fin n} (hi : i
   have hf := mkRealParty_flags κ c (pivot C hH) s sF ω hi
   rw [hf.aborted, hf.ready, hf.zeroCommitted, hf.openVote, hf.openStarted]
 
+private theorem startOpen_corrupt (hI : Inv κ (cap κ) C hH s sF) {i : Fin n} (hi : i ∈ C)
+    (w : ℕ) (r : Fin n) :
+    StepOK cap κ C hH (.inr (.inr (.outer (.startOpen i w r)))) s sF := by
+  by_cases hg : (decide (w < cap κ) && !s.st.pub.openReady (i, w, r)) = true
+  · let s' : AuthGMWSimState n := { s with st := authGMWUpdOpenReady s.st i w r }
+    have hsub : SubMono s s' := SubMono.of_eq rfl rfl
+    have hideal : IdealWF (cap κ) C s' sF :=
+      { hI.ideal with
+        openReadyStarted := fun j hj u r' => by
+          have hne : (j, u, r') ≠ (i, w, r) := fun h => hj ((Prod.mk.inj h).1 ▸ hi)
+          simp [s', authGMWUpdOpenReady, Function.update_of_ne hne,
+            hI.ideal.openReadyStarted j hj u r'] }
+    obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono hI hsub
+      (fun _ _ _ _ h => h) (fun _ _ _ _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ h => h)
+      (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ h => h)
+      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+      (fun _ _ _ => rfl) (fun _ _ _ => ⟨rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
+    have hInv' : Inv κ (cap κ) C hH s' sF :=
+      ⟨hideal, hI.mh, hI.hm, hI.pwf, { hI.occ with }, { hI.np with }, hss⟩
+    refine step_net_det (s' := s') (sF' := sF) (rep := .ack) (fun ω => ?_)
+      (by simp only [simNet, simOpen, hi, ↓reduceIte, hg, simRun_map_pure, s']) hInv' hbud
+    have hS : PivotStable κ (cap κ) C (pivot C hH) s s' sF sF ω ω :=
+      { PivotStable.of_same_pivot hI (.refl s) rfl rfl rfl rfl
+          (fun _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω with sub := hsub }
+    dsimp only [realNetStep, realOpenStep, mkRealSnap]
+    rw [ite_eq_left hi, ite_eq_left hg]
+    exact congrArg (fun x => PMF.pure (AuthGMWNetR.ack, x)) (RealSnap.ext
+      (AuthGMWHybridState.ext (hS.mkRealParty_eq_of_eq hI rfl).symm rfl)
+      (hS.mkRealMH_eq_of_eq hI rfl).symm (hS.mkRealHM_eq_of_eq hI rfl).symm)
+  · refine step_net_noop hI (rep := .ack) (fun ω => ?_)
+      (by simp only [simNet, simOpen, hi, ↓reduceIte, ite_eq_right hg, simRun_map_pure])
+    dsimp only [realNetStep, realOpenStep, mkRealSnap]
+    rw [ite_eq_left hi, ite_eq_right hg]
+
 /-- Single-step simulation for `.startOpen i w r`. -/
 theorem step_startOpen (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w : ℕ) (r : Fin n) :
     StepOK cap κ C hH (.inr (.inr (.outer (.startOpen i w r)))) s sF := by
   by_cases hi : i ∈ C
-  · exact step_net_noop hI (rep := .ack)
-      (fun _ => by simp [realNetStep, realOpenStep, hi])
-      (by simp only [simNet, simOpen, hi, ↓reduceIte, simRun_map_pure])
+  · exact startOpen_corrupt hI hi w r
   · by_cases hg : (decide (w < cap κ) && !(s.st.party i).aborted && (s.st.party i).ready w &&
         (s.st.party i).zeroCommitted && !(s.st.party i).openStarted (w, r)) = true
     · obtain ⟨⟨⟨⟨hw, hab⟩, hrd⟩, hzc⟩, hnos⟩ := by
@@ -457,15 +549,17 @@ theorem step_startOpen (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w : ℕ) (r
       · obtain ⟨hsub, hInv', hbud⟩ := startOpen_inv hI hi hw hrd hnos hov
         let p' := { s.st.party i with
           openStarted := Function.update (s.st.party i).openStarted (w, r) true }
-        let s' : AuthGMWSimState n :=
-          { s with st := s.st.updParty i p', hm := startOpenHM κ i r w s.hm }
+        let sMid := { s with st := s.st.updParty i p', hm := startOpenHM κ i r w s.hm }
+        let s' := { sMid with st := authGMWUpdOpenReady sMid.st i w r }
         refine step_net_det (s' := s') (sF' := sF) (rep := .ack) (fun ω => ?_)
           (by simp only [simNet, simOpen, hi, ↓reduceIte, hg, simRun_map, simRun_bind, simRun_back,
-            hbq, PMF.pure_bind, openVote, hov, simRun_pure, PMF.pure_map, s', p']) hInv' hbud
-        have hS := PivotStable.of_updParty_no_reveal hI (s' := s') hsub (p' := p') rfl rfl rfl
-          (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h)
-          (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl)
-          (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => h) ω
+            hbq, PMF.pure_bind, openVote, hov, simRun_pure, PMF.pure_map, s', sMid, p']) hInv' hbud
+        have hS : PivotStable κ (cap κ) C (pivot C hH) s s' sF sF ω ω :=
+          { PivotStable.of_updParty_no_reveal hI (s' := sMid) { hsub with } (p' := p') rfl rfl rfl
+              (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl)
+              (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl)
+              (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl)
+              (fun _ _ h => h) ω with sub := hsub }
         dsimp only [realNetStep, realOpenStep, mkRealSnap]
         rw [ite_eq_right hi, ite_eq_left ((startOpen_guard_mkReal (hH := hH) ω hi w).trans
           (by simp [hw, hab, hrd, hzc, hov, hnos]))]
@@ -621,14 +715,12 @@ private theorem sendOpen_guard_mkReal (ω : Coins n κ c) {sender r : Fin n} (hs
     (decide (w < c) && !(mkRealParty κ c C (pivot C hH) s sF ω sender).aborted &&
       (mkRealParty κ c C (pivot C hH) s sF ω sender).openStarted (w, r) &&
       !(mkRealParty κ c C (pivot C hH) s sF ω sender).openSent (w, r) &&
-      authGMWAllOpenStarted C ⟨mkRealParty κ c C (pivot C hH) s sF ω, s.st.pub⟩ w r) =
+      authGMWAllOpenStarted s.st.pub w r) =
     (decide (w < c) && !(s.st.party sender).aborted &&
       (s.st.party sender).openStarted (w, r) && !(s.st.party sender).openSent (w, r) &&
-      authGMWAllOpenStarted C s.st w r) := by
+      authGMWAllOpenStarted s.st.pub w r) := by
   have hf := mkRealParty_flags κ c (pivot C hH) s sF ω hs
-  have ha : authGMWAllOpenStarted C ⟨mkRealParty κ c C (pivot C hH) s sF ω, s.st.pub⟩ w r =
-      authGMWAllOpenStarted C s.st w r := allOpenStarted_mkReal ..
-  rw [hf.aborted, hf.openStarted, hf.openSent, ha]
+  rw [hf.aborted, hf.openStarted, hf.openSent]
 
 private theorem sendOpen_snap (hI : Inv κ c C hH s sF)
     {sender r : Fin n} (hs : sender ∉ C) (hne : sender ≠ r)
@@ -636,7 +728,7 @@ private theorem sendOpen_snap (hI : Inv κ c C hH s sF)
     {sF' : AuthGMWState n} {ω₁ ω₂ : Coins n κ c}
     (hg : (decide (w < c) && !(s.st.party sender).aborted &&
       (s.st.party sender).openStarted (w, r) && !(s.st.party sender).openSent (w, r) &&
-      authGMWAllOpenStarted C s.st w r) = true)
+      authGMWAllOpenStarted s.st.pub w r) = true)
     (hrd : (s.st.party sender).ready w = true)
     (hpad : authGMWExtractMulShare (pairReply s.hm sender r hne
       (.queryMul (mpGMWMulId κ w (.pad (pairRoleOf r sender))))) = some pad)
@@ -705,7 +797,7 @@ private theorem sendOpen_pivot_corrupt (hI : Inv κ (cap κ) C hH s sF)
     {w : ℕ} {r : Fin n} {pad : Bool} (hne : pivot C hH ≠ r) (hrC : r ∈ C)
     (hg : (decide (w < cap κ) && !(s.st.party (pivot C hH)).aborted &&
       (s.st.party (pivot C hH)).openStarted (w, r) && !(s.st.party (pivot C hH)).openSent (w, r) &&
-      authGMWAllOpenStarted C s.st w r) = true)
+      authGMWAllOpenStarted s.st.pub w r) = true)
     (hpad : authGMWExtractMulShare (pairReply s.hm (pivot C hH) r hne
       (.queryMul (mpGMWMulId κ w (.pad (pairRoleOf r (pivot C hH)))))) = some pad) :
     StepOK cap κ C hH (.inr (.inr (.outer (.sendOpen (pivot C hH) w r)))) s sF := by
@@ -717,8 +809,8 @@ private theorem sendOpen_pivot_corrupt (hI : Inv κ (cap κ) C hH s sF)
   have hws : (sF.wires w).isSome = true := (hI.ideal.readyEq _ hh0 w).symm.trans hrd0
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hws
   have hvotes : ∀ h ∉ C, sF.openVote w r h = true := fun h hh => by
-    have hk := List.all_eq_true.mp hallOs h (List.mem_finRange h)
-    simp only [Bool.or_eq_true, decide_eq_true_eq, hh, false_or] at hk
+    have hk := (authGMWAllOpenStarted_eq_true_iff s.st.pub w r).mp hallOs h
+    rw [hI.ideal.openReadyStarted h hh w r] at hk
     exact hI.ideal.openStartedVote h hh w r hk
   let sF' := deliverOpenIdeal C w r sF
   have hdelF := deliverOpen_after_corrupt hI hw habF hws hvotes
@@ -740,7 +832,7 @@ private theorem sendOpen_pivot_corrupt (hI : Inv κ (cap κ) C hH s sF)
       (fun j _ => updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.aborted rfl j)
       (fun j _ => updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.started rfl j)
       (fun j _ => updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.wireCmd rfl j)
-      (fun j _ => updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.openStarted rfl j)
+      (fun j _ => updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.openStarted rfl j) rfl
       (fun j hj u => by
         rw [updParty_proj s.st (pivot C hH) p' AuthGMWPartyState.opened rfl j, hopHon u j hj]
         exact hI.ideal.openedEq j hj u)
@@ -774,7 +866,7 @@ private theorem sendOpen_pivot_honest (hI : Inv κ (cap κ) C hH s sF)
     {w : ℕ} {r : Fin n} {pad : Bool} (hne : pivot C hH ≠ r) (hrC : r ∉ C)
     (hg : (decide (w < cap κ) && !(s.st.party (pivot C hH)).aborted &&
       (s.st.party (pivot C hH)).openStarted (w, r) && !(s.st.party (pivot C hH)).openSent (w, r) &&
-      authGMWAllOpenStarted C s.st w r) = true)
+      authGMWAllOpenStarted s.st.pub w r) = true)
     (hpad : authGMWExtractMulShare (pairReply s.hm (pivot C hH) r hne
       (.queryMul (mpGMWMulId κ w (.pad (pairRoleOf r (pivot C hH)))))) = some pad) :
     StepOK cap κ C hH (.inr (.inr (.outer (.sendOpen (pivot C hH) w r)))) s sF := by
@@ -844,7 +936,7 @@ private theorem sendOpen_nonpivot (hI : Inv κ (cap κ) C hH s sF)
     {w : ℕ} {pad : Bool}
     (hg : (decide (w < cap κ) && !(s.st.party sender).aborted &&
       (s.st.party sender).openStarted (w, r) && !(s.st.party sender).openSent (w, r) &&
-      authGMWAllOpenStarted C s.st w r) = true)
+      authGMWAllOpenStarted s.st.pub w r) = true)
     (hpad : authGMWExtractMulShare (pairReply s.hm sender r hne
       (.queryMul (mpGMWMulId κ w (.pad (pairRoleOf r sender))))) = some pad) :
     StepOK cap κ C hH (.inr (.inr (.outer (.sendOpen sender w r)))) s sF := by
@@ -898,7 +990,7 @@ theorem step_sendOpen (hI : Inv κ (cap κ) C hH s sF) (sender : Fin n) (w : ℕ
         (by simp only [simNet, simOpen, dite_eq_left hne, hs, ↓reduceIte, simRun_map_pure])
     · by_cases hg : (decide (w < cap κ) && !(s.st.party sender).aborted &&
           (s.st.party sender).openStarted (w, r) && !(s.st.party sender).openSent (w, r) &&
-          authGMWAllOpenStarted C s.st w r) = true
+          authGMWAllOpenStarted s.st.pub w r) = true
       · cases hpad : authGMWExtractMulShare (pairReply s.hm sender r hne
             (.queryMul (mpGMWMulId κ w (.pad (pairRoleOf r sender))))) with
         | none =>
@@ -1160,7 +1252,7 @@ theorem step_finalizeOpen (hI : Inv κ (cap κ) C hH s sF) (w : ℕ) (r : Fin n)
         have hdelF := deliverOpen_after_corrupt hI hw habF hws hvotes
         have hideal : IdealWF (cap κ) C s' sF' :=
           idealWF_after_deliverOpen hI hws (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-            (fun _ _ => rfl) (fun _ _ => rfl) (fun j hj u => by
+            (fun _ _ => rfl) (fun _ _ => rfl) rfl (fun j hj u => by
               rcases eq_or_ne j r with rfl | hjr
               · by_cases hu : u = w <;> simp [s', hu, hI.ideal.openedEq j hj u]
               · simp [s', hjr, hI.ideal.openedEq j hj u])
