@@ -16,13 +16,15 @@ public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Crypto.Protocols.VDAF.Prio3
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.FilterMap
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
--- Private boundary witness 3 unfolds `hpkeBaseAeadRed` to evaluate `aeadIndCcaExperiment` on
--- `dapAeadRed`.
-import all CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 
 /-!
 # DAP Report Confidentiality and Static Semi-Honest Passive Single-Corrupt-Aggregator Privacy
@@ -74,7 +76,7 @@ intermediate fixed-instance concrete reduction lemmas for the Distributed Aggreg
        and `v.aggregate` honestly (matching `VDAF.IsTPrivate`).
      - **Non-adaptive & honest-client-only:** `uploads` and `batchPlan` are fixed before `pkHon`,
        shares, or prior batch outputs; every upload is honestly sharded via `v.shard`, all
-       collected reports satisfy `_hValidMeas`, and uncollected reports are never prepared (no
+       collected reports carry valid measurements, and uncollected reports are never prepared (no
        malicious-client or prepared-then-dropped reports).
      - **Passive 0-oracle distinguisher `D` (CPA-level only):** `D` receives no HPKE decryption or
        VDAF preparation oracle, so `dapMultiReportHpkeRed` issues `0` oracle queries in both phases
@@ -1217,13 +1219,6 @@ def dapSingleUploadMultiBatchTranscript
     (uncollectedIds.filterMap fun rid => tbl.lookup rid)
   pure (encodeView (res.map Prod.fst) uViews, (res.map Prod.snd).flatten ++ uPayloads)
 
-private lemma filterMap_eq_flatMap {α β : Type} (f : α → Option β) :
-    ∀ xs : List α, xs.filterMap f = xs.flatMap fun x => (f x).elim [] (fun y => [y])
-  | [] => rfl
-  | x :: xs => by
-    simp only [List.filterMap_cons, List.flatMap_cons, filterMap_eq_flatMap f xs]
-    cases f x <;> rfl
-
 private lemma dapPrepShardedBatch_eq
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
@@ -1256,7 +1251,6 @@ encoded `(uploads, batchPlan)` under fair-coin PPT / polynomial-time hypotheses 
 VDAF `v` and serialization maps `(encodePub, encodeShare, encodeView)`. Discharges the `hSample`
 premise of `isOraclePPTOn_dapMultiReportHpkeRed_choose` for fair-coin 2-aggregator VDAFs. -/
 theorem isPPTOn_dapSingleUploadMultiBatchTranscript
-    {PrepState PrepShare PrepMessage OutShare AggShare Aggregate : Type}
     (encMeas : Measurement ↪ List Bool) (encAggParam : AggParam ↪ List Bool)
     (encVK : VerifyKey ↪ List Bool) (encNonce : Nonce ↪ List Bool)
     (encPub : PublicShare ↪ List Bool) (encInShare : InputShare ↪ List Bool)
@@ -1311,7 +1305,7 @@ theorem isPPTOn_dapSingleUploadMultiBatchTranscript
   have hLookup : ComputableInPolyTime (fun p : List (List Byte × RepSh) × List (List Byte) =>
       p.2.filterMap fun rid => p.1.lookup rid) (encProd encTbl (encList encByteList))
       (encList encRepSh) := by
-    simp only [filterMap_eq_flatMap]
+    simp only [Cslib.ForMathlib.List.filterMap_eq_flatMap]
     realize_ppt
   have hRestrict : ComputableInPolyTime (fun s : Fin 2 → InputShare => I.restrict s)
       (encPi encInShare) (encPi encInShare) :=
@@ -2127,7 +2121,7 @@ uploads' `DAPUploadView`s and ciphertexts) and the ideal transcript by the sum o
 
 Model restrictions: (1) static single-corrupt-aggregator coalition `I` fixed before `E.keyGen`,
 with strictly semi-honest execution of `v.runPrep` and `v.aggregate`; (2) non-adaptive `uploads`
-and `batchPlan` with honest-client-only sharding (all collected reports satisfy `_hValidMeas`, and
+and `batchPlan` with honest-client-only sharding (all collected reports satisfy `valid`, and
 uncollected reports are never prepared); (3) passive 0-oracle distinguisher `D` (CPA-level only:
 `dapMultiReportHpkeRed` issues `0` decryption queries in both phases); (4) fresh per-batch
 `verifyKey` (`query_rand`) matching `VDAF.Basic.IsTPrivate`, not task-wide shared-`verifyKey`
@@ -2373,8 +2367,9 @@ theorem dap_prio3SingleChallengeCore_staticSemiHonest_passive_freshVk_privacy_le
 
 end EndToEndPrivacy
 
--- Non-vacuity check 1: `dap_reportConf_adv_le` + all 6 PPT/oracle-PPT certificates on a concrete
--- bit-level KEM/KDF/AEAD and non-trivial 1-query `DAPReportConfAdv`.
+-- Non-vacuity check 1: 4 uniform PPT/oracle-PPT certificates and 2 `*_fixedInstance`
+-- realizability helpers for `dap_reportConf_adv_le` on a concrete bit-level KEM/KDF/AEAD and
+-- non-trivial 1-query `DAPReportConfAdv`.
 private example :
     let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
       { keyGen := pure ([false], [true])
@@ -3095,40 +3090,26 @@ private example :
   have hActAead (b : Bool) :
       ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
         (dapAeadRed E ks sampleKN aead [] .helper 0 A_act) b) = PMF.pure b := by
-    simp only [aeadIndCcaExperiment, dapAeadRed, hpkeBaseAeadRed, dapToHpkeBaseAdv,
-      dapQueryToHpkeHandler, sampleKN, E, ks, aead, valid, A_act, ProbComp.eval_bind,
+    rw [dapAeadRed, eval_aeadIndCcaExperiment_hpkeBaseAeadRed]
+    simp only [dapToHpkeBaseAdv, dapQueryToHpkeHandler, sampleKN, E, ks, aead, valid, A_act,
       ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map, runWith_norm, pmf_norm,
       Decoder.decode_enc, List.length_cons, List.length_nil, beq_self_eq_true, ↓reduceIte]
     refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
     cases b <;> cases k <;>
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.zipWith_cons_cons, List.zipWith_nil_left,
-        Bool.false_xor, Bool.true_xor, Bool.not_false, Bool.not_true, List.length_cons,
-        List.length_nil, Nat.add_zero]
-      conv_lhs =>
-        arg 1
-        arg 2
-        first
-        | change (do
-            let r ← List.take 2 <$>
-              ProbOracleComp.query ((), encProd encBits encBits (dapWordAAD [] [true] [], [false]))
-            pure (r, ([] : List (List Bool × List Bool))))
-        | change (do
-            let r ← List.take 2 <$>
-              ProbOracleComp.query ((), encProd encBits encBits (dapWordAAD [] [true] [], [true]))
-            pure (r, ([] : List (List Bool × List Bool))))
-      simp only [runWith_norm, pmf_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-      congr 1
+      simp [runWith_norm, pmf_norm, dapWordAAD, encTripleBits, encProd, encBits, encSilentOption]
   have hPas (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool) :
       ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
         (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) false) =
       ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
         (dapAeadRed E ks sampleKN aead [] .helper 0 (A_pas D)) true) := by
-    simp only [aeadIndCcaExperiment, dapAeadRed, hpkeBaseAeadRed, dapToHpkeBaseAdv, A_pas,
-      dapMultiReportHpkeRed, dapEncryptPayloads, dapEncryptPayloadsDummy, sampleKN, sampleTr, E, ks,
-      aead, valid, defaultDAPEncryptedPayload, List.take_zero, List.drop_succ_cons, List.drop_nil,
+    rw [dapAeadRed, eval_aeadIndCcaExperiment_hpkeBaseAeadRed,
+      eval_aeadIndCcaExperiment_hpkeBaseAeadRed]
+    simp only [dapToHpkeBaseAdv, A_pas, dapMultiReportHpkeRed, dapEncryptPayloads,
+      dapEncryptPayloadsDummy, sampleKN, sampleTr, E, ks, aead, valid,
+      defaultDAPEncryptedPayload, List.take_zero, List.drop_succ_cons, List.drop_nil,
       List.mapM_nil, List.getD_cons_zero, List.length_cons, List.length_nil, beq_self_eq_true,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform,
-      PMF.bind_map, Decoder.decode_enc, runWith_norm, pmf_norm, List.nil_append]
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
+      runWith_norm, pmf_norm]
     ext r
     simp only [PMF.bind_apply, tsum_bool, PMF.uniformOfFintype_apply,
       List.zipWith_cons_cons, List.zipWith_nil_left, Bool.true_xor, Bool.false_xor, Bool.not_false,
