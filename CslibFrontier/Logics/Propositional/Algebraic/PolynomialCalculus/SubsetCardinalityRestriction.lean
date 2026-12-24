@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.DropMatching
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Graph
 public import CslibFrontier.Logics.Propositional.SubsetCardinality
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 
@@ -117,8 +118,11 @@ private theorem restSubst_of_dropMatching {u v : Fin n} (h' : addEdge G u₀ v�
 
 /-- The matching edges and the new edge are set to true. -/
 private theorem restSubst_eq_one {u v : Fin n} (h' : addEdge G u₀ v₀ u v = true)
-    (h : ¬ dropMatching G M v₀ u v = true) (hc : v = M u ∨ (u, v) = (u₀, v₀)) :
+    (hc : v = M u ∨ (u, v) = (u₀, v₀)) :
     restSubst 𝕜 G M u₀ v₀ ⟨(u, v), h'⟩ = 1 := by
+  have h : ¬ dropMatching G M v₀ u v = true := fun h =>
+    hc.elim (fun h1 => (dropMatching_eq_true.1 h).2.1 h1)
+      fun h1 => (dropMatching_eq_true.1 h).2.2 (congrArg Prod.snd h1)
   rw [restSubst, dite_eq_right h, ite_eq_left hc]
 
 /-- The other edges that leave the graph are set to false. -/
@@ -175,16 +179,10 @@ private theorem aeval_restSubst_leftClause_mem_derivable
   rw [hval]
   by_cases hex : ∃ v ∈ S, v = M u ∨ u = u₀ ∧ v = v₀
   · obtain ⟨v, hv, hv'⟩ := hex
-    have hHv : ¬ H u v = true := by
-      rw [hHdef, dropMatching_eq_true]
-      rintro ⟨hG, hM', -⟩
-      rcases hv' with rfl | ⟨rfl, rfl⟩
-      · exact hM' rfl
-      · simp [h₀] at hG
     have hFv : F v = 0 := by
       rw [hF]
       simp only [hSmem v hv, ↓reduceDIte]
-      rw [restSubst_eq_one _ hHv (hv'.imp_right fun h => by simp [h.1, h.2]), sub_self]
+      rw [restSubst_eq_one _ (hv'.imp_right fun h => by simp [h.1, h.2]), sub_self]
     rw [List.prod_eq_zero (List.mem_map.2 ⟨v, hv, hFv⟩)]
     exact zero_mem _
   · simp only [not_exists, not_and, not_or] at hex
@@ -304,7 +302,7 @@ private theorem aeval_restSubst_rightClause_mem_derivable
     refine (prod_subset (filter_subset _ _) fun u hu huT' => ?_).symm
     have hMu : M u = v := not_not.1 fun h => huT' (mem_filter.2 ⟨hu, h⟩)
     simp only [hF, hTmem u (List.mem_toFinset.1 hu), ↓reduceDIte]
-    exact restSubst_eq_one _ (fun h => (dropMatching_eq_true.1 h).2.1 hMu.symm) (.inl hMu.symm)
+    exact restSubst_eq_one _ (.inl hMu.symm)
   have hT'card : 1 < #T' := by
     have h1 : #(T.toFinset.filter fun u => M u = v) ≤ 1 :=
       card_le_one.2 fun a ha b hb => hMinj ((mem_filter.1 ha).2.trans (mem_filter.1 hb).2.symm)

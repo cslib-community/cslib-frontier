@@ -37,12 +37,16 @@ register_result "polynomial-calculus-subset-cardinality" where
     Cslib.Logic.PL.CNF.not_satisfiable_subsetCardinality_addEdge,
     Cslib.Bipartite.exists_isBiregular_isVertexExpander
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The author compared the \
-    statements with the J. ACM version (the PDF as served from jakobnordstrom.se, 43 pp., \
-    SHA-256 b9b0468a85bc4d1985060d1b1a9d0bf542cded98b555dd433dc7c4f54ebc44e4: Definitions 5.5 \
-    and 5.6 on p. 37:37, Theorem 5.7 and its proof on p. 37:38). The arXiv version 1505.01358v1 \
-    numbers these statements differently (Definitions 4.6 and 4.7, Theorem 4.8)."
+  review := .externalAgentReviewed
+  reviewNote := "codex-subset-cardinality-source-21563. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/21563#issuecomment-8013881411 \
+    Source pass: \
+    https://github.com/cslib-community/cslib-frontier/pull/21563#pullrequestreview-6488853912 \
+    Audit baseline commit 21966490b817. Checked against the J. ACM version (the PDF as served \
+    from jakobnordstrom.se, 43 pp., SHA-256 \
+    b9b0468a85bc4d1985060d1b1a9d0bf542cded98b555dd433dc7c4f54ebc44e4): Definitions 5.5 and 5.6 \
+    on p. 37:37, Theorem 5.7 and its proof on p. 37:38. The arXiv version 1505.01358v1 numbers \
+    these statements Definitions 4.6 and 4.7 and Theorem 4.8 (p. 19)."
   scope := "SOURCE: Theorem 5.7 states that for a 4-regular bipartite (κ n, 5/2 + δ)-expander G \
     on n + n vertices with constants κ, δ > 0, and G' obtained by adding an edge between two \
     unconnected vertices, refuting SC(G') needs polynomial calculus degree Ω(n) and hence PCR \

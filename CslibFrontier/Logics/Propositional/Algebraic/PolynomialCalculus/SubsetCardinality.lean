@@ -7,12 +7,17 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeDegree
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
+public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.DualBoolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import CslibFrontier.Logics.Propositional.SubsetCardinality
+public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Combinatorics.Expander.LargeGirth
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DualEncoding
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.GraphPigeonholeDegree
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SubsetCardinalityRestriction
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
@@ -114,7 +119,7 @@ theorem not_refutableInDegree_subsetCardinality
     have hU := hexp.le_card_uniqueNeighbors hG.isLeftBounded hJs
     have h' := card_uniqueNeighbors_le_dropMatching (G := G) (M := M) (v₀ := v₀) J
     cast_linarith [h']
-  · exact exists_injOn_dropMatching hexp hδ.le (by exact_mod_cast hJ)
+  · exact exists_injOn_dropMatching hexp (by linarith) (by exact_mod_cast hJ)
 
 /-- **Theorem 5.7 of [MiksaNordstrom2024], degree, in the encoding of the source**, where `1` is
 read as false (equation `(2.2)`). -/

@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Hall.Basic
-import Mathlib.Tactic.Positivity
 
 /-!
 # Removing a matching and a right vertex from a bipartite graph
@@ -21,10 +20,10 @@ vertex `u`) and all edges at one right vertex `v₀`; the result is `Cslib.Bipar
 Neighbourhoods and unique neighbourhoods shrink by at most `|J| + 1` for a set `J` of left
 vertices (`Cslib.Bipartite.card_uniqueNeighbors_le_dropMatching`).
 
-For a graph whose small sets have `(5 / 2 + δ) |S|` neighbours, every set `J` of at most that
-size can still be matched into the remaining graph
-(`Cslib.Bipartite.exists_injOn_dropMatching`): Hall's condition holds for the subsets of `J`
-because a vertex loses at most two neighbours and a larger set loses at most `|B| + 1`.
+For a graph whose sets of at most `s` left vertices have more than `2 |S|` neighbours (`α |S|` for
+some `α > 2`), every set `J` of at most `s` left vertices can still be matched into the remaining
+graph (`Cslib.Bipartite.exists_injOn_dropMatching`): Hall's condition holds for the subsets `B` of
+`J` because `B` has at least `2 |B| + 1` neighbours and loses at most `|B| + 1` of them.
 
 A regular bipartite graph with equally many vertices on both sides has a perfect matching
 (`Cslib.Bipartite.exists_matching_of_isBiregular`).
@@ -131,33 +130,30 @@ theorem card_uniqueNeighbors_le_dropMatching (J : Finset (Fin m)) :
   finset_card
 
 /-- Hall's condition for a set `B` of left vertices of a graph in which small sets have
-`(5 / 2 + δ) |B|` neighbours: it has at least `|B|` neighbours in the remaining graph. -/
+`α |B|` neighbours, for `α > 2`: it has at least `|B|` neighbours in the remaining graph. -/
 private theorem card_le_card_neighbors_dropMatching {G : Fin n → Fin n → Bool}
-    {M : Fin n → Fin n} {s : ℕ} {δ : ℝ}
-    (hexp : IsVertexExpander (fun u v => G u v = true) s (5 / 2 + δ)) (hδ : 0 ≤ δ)
+    {M : Fin n → Fin n} {s : ℕ} {α : ℝ}
+    (hexp : IsVertexExpander (fun u v => G u v = true) s α) (hα : 2 < α)
     {B : Finset (Fin n)} (hBs : #B ≤ s) :
     #B ≤ #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
   classical
-  have hexpB := hexp B hBs
   have h' := card_neighbors_le_dropMatching (G := G) (M := M) (v₀ := v₀) B
-  rcases Nat.lt_or_ge #B 2 with h2 | h2
-  · rcases Nat.lt_or_ge #B 1 with h1 | h1
-    · omega
-    rw [show #B = 1 by omega, Nat.cast_one, mul_one] at hexpB
-    have : (0 : ℝ) < #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
-      cast_linarith [h', h1, h2]
-    have := Nat.cast_pos.1 this
-    omega
-  · have : (#B : ℝ) ≤ #(neighbors (fun u v => dropMatching G M v₀ u v = true) B) := by
-      cast_nlinarith [h', h2, mul_nonneg hδ (show (0 : ℝ) ≤ #B by positivity)]
+  rcases B.eq_empty_or_nonempty with rfl | hB
+  · simp
+  have hpos : (0 : ℝ) < #B := Nat.cast_pos.2 hB.card_pos
+  have h2 : 2 * #B < #(neighbors (fun u v => G u v = true) B) := by
+    have : (2 * #B : ℝ) < #(neighbors (fun u v => G u v = true) B) := by
+      have := hexp B hBs
+      nlinarith
     exact_mod_cast this
+  omega
 
 /-- A set `J` of at most `s` left vertices of a graph in which sets of at most `s` vertices have
-`(5 / 2 + δ) |S|` neighbours, for `0 ≤ δ`, can be matched injectively into the graph without a
-matching and without the edges at `v₀`. -/
+`α |S|` neighbours, for `α > 2`, can be matched injectively into the graph without a matching and
+without the edges at `v₀`. -/
 theorem exists_injOn_dropMatching {G : Fin n → Fin n → Bool} {M : Fin n → Fin n} {s : ℕ}
-    {δ : ℝ}
-    (hexp : IsVertexExpander (fun u v => G u v = true) s (5 / 2 + δ)) (hδ : 0 ≤ δ)
+    {α : ℝ}
+    (hexp : IsVertexExpander (fun u v => G u v = true) s α) (hα : 2 < α)
     {J : Finset (Fin n)} (hJ : #J ≤ s) :
     ∃ f : Fin n → Fin n, (∀ u ∈ J, dropMatching G M v₀ u (f u) = true) ∧ Set.InjOn f J := by
   classical
@@ -169,7 +165,7 @@ theorem exists_injOn_dropMatching {G : Fin n → Fin n → Bool} {M : Fin n → 
         obtain ⟨a, -, rfl⟩ := mem_image.1 hu
         exact a.property
       rw [hA]
-      refine (card_le_card_neighbors_dropMatching (M := M) (v₀ := v₀) hexp hδ
+      refine (card_le_card_neighbors_dropMatching (M := M) (v₀ := v₀) hexp hα
         ((card_le_card hBJ).trans hJ)).trans (card_le_card fun v hv => ?_)
       obtain ⟨u, hu, huv⟩ := mem_neighbors.1 hv
       obtain ⟨a, ha, rfl⟩ := mem_image.1 hu
