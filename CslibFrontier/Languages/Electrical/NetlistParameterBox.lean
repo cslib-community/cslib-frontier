@@ -300,7 +300,7 @@ theorem check_eq_false_of_instability {θ : List ℚ} (hθ : D.Admits θ)
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hα
+  exact NetlistInstabilityCert.not_isStableWith h
     (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end ParameterBoxCert

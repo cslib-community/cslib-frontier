@@ -857,30 +857,36 @@ theorem NetlistBoxCert.exists_stable_of_check {cert : NetlistBoxCert} {D : Toler
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) cert.centre hθ
   exact H _ _ hv hmem
 
-/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any
-`α > 0` for which `α` plus the rate of the certificate is positive, so with no `α > 0` if the rate
-is nonnegative. -/
+/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any rate
+`α` for which `α` plus the rate of the certificate is positive. If the rate of the certificate is
+nonnegative, every `α > 0` is such a rate. -/
 theorem NetlistInstabilityCert.not_isStableWith {unst : NetlistInstabilityCert} {c : Netlist}
     (h : unst.check c = true) {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ} {M α : ℝ}
-    (hα : 0 < α) (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
+    (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
   rintro ⟨z₀, -, -, hdec⟩
   obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ :=
     NetlistInstabilityCert.guarantee_of_check (P := ⟨c, [], [], []⟩) h
-  -- the two operating points agree
-  have hz : realOfList c.size unst.z₀ = z₀ := by
-    have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
-    simp only [Fin.append_castAdd_natAdd] at this
-    simpa [sub_eq_zero] using this
-  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (M := M)
-    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hr fun t ht => ?_)
-  have hle := hgrow φ i hφ hx₀ t ht
-  rw [hz] at hle
-  have hle := (mul_le_mul_of_nonneg_right (hle.trans (hdec φ i hφ t ht))
-    (Real.exp_pos (-(unst.inst.rate * t))).le)
+  -- the two operating points agree if `0 < α`, and else their distance is no greater than the bound
+  set d := ‖WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀)‖ with hd
+  have hz : ∀ t ≥ 0, d ≤ d * Real.exp (-(α * t)) := fun t ht => by
+    rcases lt_or_ge 0 α with hα | hα
+    · have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
+      simp only [Fin.append_castAdd_natAdd] at this
+      rw [hd, WithLp.toLp_sub, norm_sub_rev, ← WithLp.toLp_sub, le_antisymm this (norm_nonneg _),
+        zero_mul]
+    · exact le_mul_of_one_le_right (norm_nonneg _) (Real.one_le_exp (by nlinarith))
+  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (K := 1)
+    (M := M * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖ + d) hr fun t ht => ?_)
+  have htri := norm_add_le (WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀))
+    (WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀))
+  rw [← WithLp.toLp_add, sub_add_sub_cancel] at htri
+  have hle := mul_le_mul_of_nonneg_right ((hgrow φ i hφ hx₀ t ht).trans
+    (htri.trans (add_le_add (hdec φ i hφ t ht) (hz t ht))))
+    (Real.exp_pos (-(unst.inst.rate * t))).le
   rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one] at hle
   refine hle.trans_eq ?_
-  rw [mul_right_comm, mul_assoc M, ← Real.exp_add]
-  ring_nf
+  rw [show -((α + unst.inst.rate) * t) = -(α * t) + -(unst.inst.rate * t) by ring, Real.exp_add]
+  ring
 
 /-- **An unstable instance rules out every certificate.** If an admitted instance has an accepted
 instability certificate with a nonnegative rate, no certificate is accepted for the declaration,
@@ -892,7 +898,7 @@ theorem NetlistBoxCert.check_eq_false_of_instability {D : ToleranceDecl} {P : Pa
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hα
+  exact NetlistInstabilityCert.not_isStableWith h
     (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end Text
