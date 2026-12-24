@@ -397,8 +397,14 @@ theorem bitsToZMod_rippleAdd {k : ℕ} (a b : BitString k) :
   simpa only [bitsToZMod_eq_sum] using hcast
 
 /-- 3PC RSS carry sharing sequence of `rippleAddShare` using carry zero-sharings `α` and
-`Replicated3PC.rss3MulLocal` over `BooleanRing Bool`, materializing the three party carry bits at
-each step so evaluation runs in `O(min(n, k))` time without exponential closure recomputation. -/
+`Replicated3PC.rss3MulLocalOfHold` over `BooleanRing Bool`, motivated by the ripple-carry adder of
+([MohasselRindal2018], Section 5.3). For `n ≤ k`, runs one `Fin.foldl` pass of `n` steps
+materializing the three party carry bits as a strict `Bool × Bool × Bool` triple to eliminate
+recursive recomputation of carry components within a single call; for `k < n`, returns `0`
+immediately. Because `A`, `B`, and `α` are arbitrary Lean functions, the fold step count does not
+bound the cost of evaluating those arguments, and `rippleAddShare` calls `rippleCarryShare`
+independently at each requested bit, so reading the full output still traverses multiple
+prefixes. -/
 @[expose] def rippleCarryShare {k : ℕ} (A B : RSS3Share (BitString k))
     (α : Fin k → RSS3Share Bool) (n : ℕ) : RSS3Share Bool :=
   if hn : n ≤ k then
