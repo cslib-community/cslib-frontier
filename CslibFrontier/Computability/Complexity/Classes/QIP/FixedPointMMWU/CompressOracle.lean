@@ -52,8 +52,10 @@ polynomial value bound required on `h` (exponents at least the bit length of
 
 Composing with `Cslib.Quantum.kitaevWatrous_m_to_three` and
 `Cslib.Complexity.mem_promiseClass_PSPACE_of_qip3Oracle` places every promise problem separated by
-a polynomially many-message, perfectly complete verifier family with an inverse-polynomial rational
-soundness gap in `promiseClass (PSPACE enc)`.
+a polynomially many-message (`1 ≤ m`), perfectly complete verifier family in
+`promiseClass (PSPACE enc)`, given a polynomial-space rational soundness threshold `s < 1` with an
+inverse-polynomial gap (polynomially bounded `qip3FpGapInv 1 s`) and a polynomial-space exact
+entry oracle (`Cslib.Quantum.QIPMultiRoundOracle`) representing the verifier wherever `0 ≤ s`.
 
 This module does **not** prove uniform `Cslib.Complexity.QIP ⊆ Cslib.Complexity.PSPACE` or
 `QIP = PSPACE`: constructing a `Cslib.Quantum.QIPMultiRoundOracle` from
@@ -67,11 +69,13 @@ imperfect completeness to perfect completeness remain outside this module.
 * `Cslib.Quantum.QIPSqrt2Entry`, `Cslib.Quantum.encQIPSqrt2Entry`,
   `Cslib.Quantum.QIPSqrt2Entry.toComplex`, `Cslib.Quantum.QIPSqrt2Entry.roundToFp`: exact
   amplitudes `num / (√2) ^ sqrt2Exp` and their exact `2 ^ (-p)` componentwise floor rounding.
-* `Cslib.Quantum.compressedDimV`, `Cslib.Quantum.compressedDimM`, `Cslib.Quantum.compressedV0`:
-  register dimensions and initial private-state index of the `3`-message compressed verifier.
+* `Cslib.Quantum.compressedDimV`, `Cslib.Quantum.compressedDimM`, `Cslib.Quantum.compressedV0`,
+  `Cslib.Quantum.compressedAcc`: register dimensions, initial private-state index, and
+  accepting-state predicate of the `3`-message compressed verifier.
 * `Cslib.Quantum.compressedVRegEquiv`, `Cslib.Quantum.compressedMRegEquiv`,
-  `Cslib.Quantum.compressToThreeVerifierFin`: explicit `Fin` indexings of `CompressedVReg` and
-  `CompressedMReg` and the reindexed `3`-message verifier.
+  `Cslib.Quantum.reindexVerifier`, `Cslib.Quantum.compressToThreeVerifierFin`: explicit `Fin`
+  indexings of `CompressedVReg` and `CompressedMReg`, general verifier register reindexing, and the
+  reindexed `3`-message verifier.
 * `Cslib.Quantum.QIPMultiRoundOracle`, `Cslib.Quantum.QIPMultiRoundOracle.Represents`,
   `Cslib.Quantum.QIPMultiRoundOracle.compressedStepEntry`, `Cslib.Quantum.compressToThreeOracle`:
   polynomial-space exact `GaussianInt / (√2) ^ h` entry-oracle contract and its lift to
@@ -93,8 +97,9 @@ imperfect completeness to perfect completeness remain outside this module.
   `QIP3FixedPointInput.ofVerifier` of `compressToThreeVerifierFin` and satisfies its
   `L2Operator`-norm approximation contract.
 * `Cslib.Complexity.mem_promiseClass_PSPACE_of_qipMultiRoundOracle`: promise-`PSPACE` containment
-  for perfectly complete, polynomial-message verifier families backed by a `QIPMultiRoundOracle`
-  with an inverse-polynomial rational soundness gap.
+  for perfectly complete, polynomial-message (`1 ≤ m`) verifier families given a polynomial-space
+  rational soundness threshold `s < 1` with an inverse-polynomial gap and a `QIPMultiRoundOracle`
+  representing the verifier wherever `0 ≤ s`.
 
 ## References
 
@@ -219,6 +224,19 @@ def compressedDimM (m dV dM : ℕ) : ℕ :=
 def compressedV0 (m dV dM v0 m0 : ℕ) : ℕ :=
   (compressedMeta m dV dM v0 m0).v0
 
+/-- Accepting-state predicate of the `3`-message compressed verifier on `compressedVRegEquiv`
+indices, given the base accepting predicate `accBase` (leaving `m ∈ {0, 1, 3}` unchanged). -/
+def compressedAcc (m dM : ℕ) (accBase : ℕ → Bool) (v : ℕ) : Bool :=
+  if 4 ≤ m then halveOkBit v else if m = 2 then accBase (v / dM) else accBase v
+
+/-- Explicit branch formula for `compressedAcc`. -/
+theorem compressedAcc_eq (m dM : ℕ) (accBase : ℕ → Bool) (v : ℕ) :
+    compressedAcc m dM accBase v =
+      if 4 ≤ m then decide (v / 2 % 2 = 1)
+      else if m = 2 then accBase (v / dM)
+      else accBase v := by
+  rfl
+
 private theorem compressedDimV_of_ne_two_lt_four {m : ℕ} (hm : m < 4) (h2 : m ≠ 2) (dV dM : ℕ) :
     compressedDimV m dV dM = dV := by
   simp [compressedDimV, compressedMeta, show ¬ 4 ≤ m by omega, h2]
@@ -275,13 +293,14 @@ theorem compressedV0_lt (m : ℕ) {dV dM v0 m0 : ℕ} (hv : v0 < dV) (hm0 : m0 <
   | ind m ih =>
     by_cases h4 : 4 ≤ m
     · rw [compressedV0_of_four_le h4, compressedDimV_of_four_le h4]
-      refine ih (halveMessages m) (halveMessages_lt_self h4) (by omega) ?_
-      have hlt : m0 * dV + v0 < dM * dV := mul_add_lt_mul hm0 hv
-      rw [mul_comm dM dV] at hlt
+      refine ih (halveMessages m) (halveMessages_lt h4) (by omega) ?_
+      have hlt : dV * m0 + v0 < dM * dV := Nat.mul_add_lt_mul_of_lt_of_lt hm0 hv
+      rw [mul_comm dV m0, mul_comm dM dV] at hlt
       omega
     · by_cases h2 : m = 2
       · subst h2
-        simpa [compressedV0, compressedMeta] using mul_add_lt_mul hv hm0
+        simpa [compressedV0, compressedMeta, mul_comm] using
+          Nat.mul_add_lt_mul_of_lt_of_lt hv hm0
       · simpa [compressedV0, compressedMeta, h4, h2,
           compressedDimV_of_ne_two_lt_four (by omega) h2] using hv
 
@@ -309,102 +328,53 @@ section Soundness
 
 universe u
 
-private def halveVEquiv {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin dV) :
-    HalveVReg VReg ≃ Fin (8 * dV) where
-  toFun := fun (coin, ok, tb, v) =>
-    ⟨8 * (eV v).val + 4 * tb.toNat + 2 * ok.toNat + coin.toNat, by
-      have hv := (eV v).isLt
-      cases coin <;> cases ok <;> cases tb <;>
-        simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩
-  invFun x :=
-    (decide (x.val % 2 = 1), decide (x.val / 2 % 2 = 1), decide (x.val / 4 % 2 = 1),
-      eV.symm ⟨x.val / 8, by omega⟩)
-  left_inv := fun (coin, ok, tb, v) => by
-    have hdiv : (8 * (eV v).val + 4 * tb.toNat + 2 * ok.toNat + coin.toNat) / 8 = (eV v).val := by
-      cases coin <;> cases ok <;> cases tb <;>
-        simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-    have hv : eV.symm ⟨(8 * (eV v).val + 4 * tb.toNat + 2 * ok.toNat + coin.toNat) / 8,
-        by omega⟩ = v := by
-      convert eV.symm_apply_apply v using 2
-      exact Fin.ext hdiv
-    change (_, _, _, _) = (coin, ok, tb, v)
-    rw [hv]
-    cases coin <;> cases ok <;> cases tb <;>
-      simp only [Bool.toNat_false, Bool.toNat_true, Prod.mk.injEq, and_true, decide_eq_true_eq,
-        decide_eq_false_iff_not] <;> omega
-  right_inv x := by
-    ext
-    dsimp only
-    rw [Equiv.apply_symm_apply]
-    by_cases h0 : x.val % 2 = 1 <;> by_cases h1 : x.val / 2 % 2 = 1 <;>
-      by_cases h2 : x.val / 4 % 2 = 1 <;>
-      simp only [h0, h1, h2, decide_true, decide_false, Bool.toNat_false, Bool.toNat_true] <;>
-      omega
+private def packLowBit {α : Type*} {d : ℕ} (e : α ≃ Fin d) : Bool × α ≃ Fin (2 * d) :=
+  ((Equiv.prodComm Bool α).trans (e.prodCongr finTwoEquiv.symm)).trans
+    (finProdFinEquiv.trans (finCongr (mul_comm d 2)))
 
-private theorem halveMEquiv_left_inv {VReg MReg : Type u} {dV dM : ℕ}
-    (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (mb : Bool) (mv : VReg) (mm : MReg)
-    (hdV : 0 < dV)
-    (hdiv : (2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 / dV < dM) :
-    (decide ((2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) % 2 = 1),
-      eV.symm ⟨(2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 % dV, Nat.mod_lt _ hdV⟩,
-      eM.symm ⟨(2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 / dV, hdiv⟩) =
-      (mb, mv, mm) := by
-  have h2 : (2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 =
-      (eM mm).val * dV + (eV mv).val := by
-    cases mb <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-  have hmv_eq : (2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 % dV = (eV mv).val := by
-    rw [h2, mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (eV mv).isLt]
-  have hmm_eq : (2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat) / 2 / dV = (eM mm).val := by
-    rw [h2, mul_comm, Nat.mul_add_div hdV, Nat.div_eq_of_lt (eV mv).isLt, add_zero]
-  have hmv : eV.symm ⟨_, hmv_eq.symm ▸ (eV mv).isLt⟩ = mv := by
-    convert eV.symm_apply_apply mv using 2
-    exact Fin.ext hmv_eq
-  have hmm : eM.symm ⟨_, hmm_eq.symm ▸ (eM mm).isLt⟩ = mm := by
-    convert eM.symm_apply_apply mm using 2
-    exact Fin.ext hmm_eq
-  rw [hmv, hmm]
-  cases mb <;>
-    simp only [Bool.toNat_false, Bool.toNat_true, Prod.mk.injEq, and_true, decide_eq_true_eq,
-      decide_eq_false_iff_not] <;> omega
+private theorem packLowBit_apply_val {α : Type*} {d : ℕ} (e : α ≃ Fin d) (b : Bool) (a : α) :
+    (packLowBit e (b, a)).val = 2 * (e a).val + b.toNat := by
+  have hb : (finTwoEquiv.symm b).val = b.toNat := by cases b <;> rfl
+  simp only [packLowBit, Equiv.trans_apply, Equiv.prodComm_apply, Prod.swap_prod_mk,
+    Equiv.prodCongr_apply, Prod.map_apply, finCongr_apply_coe, finProdFinEquiv_apply_val, hb,
+    add_comm]
+
+private theorem packLowBit_symm {α : Type*} {d : ℕ} (e : α ≃ Fin d) (x : Fin (2 * d)) :
+    (packLowBit e).symm x = (decide (x.val % 2 = 1), e.symm ⟨x.val / 2, by omega⟩) := by
+  have hbit (i : Fin 2) : finTwoEquiv i = decide (i.val = 1) := by fin_cases i <;> decide
+  simp only [packLowBit, Equiv.symm_trans_apply, finCongr_symm, finProdFinEquiv_symm_apply,
+    Equiv.prodCongr_symm, Equiv.prodCongr_apply, Equiv.symm_symm, Equiv.prodComm_symm,
+    Equiv.prodComm_apply, Prod.map_apply, Prod.swap_prod_mk, hbit]
+  rfl
+
+private def halveVEquiv {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin dV) :
+    HalveVReg VReg ≃ Fin (8 * dV) :=
+  (packLowBit (packLowBit (packLowBit eV))).trans (finCongr (by ring))
 
 private def halveMEquiv {VReg MReg : Type u} {dV dM : ℕ}
     (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) :
-    HalveMReg VReg MReg ≃ Fin (2 * (dV * dM)) where
-  toFun := fun (mb, mv, mm) =>
-    ⟨2 * ((eM mm).val * dV + (eV mv).val) + mb.toNat, by
-      have hlt : (eM mm).val * dV + (eV mv).val < dM * dV :=
-        mul_add_lt_mul (eM mm).isLt (eV mv).isLt
-      rw [mul_comm dM dV] at hlt
-      cases mb <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩
-  invFun y :=
-    have hdV : 0 < dV := Nat.pos_of_ne_zero fun h => by
-      have hy := y.isLt
-      simp [h] at hy
-    (decide (y.val % 2 = 1), eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ hdV⟩,
-      eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩)
-  left_inv := fun (mb, mv, mm) =>
-    halveMEquiv_left_inv eV eM mb mv mm (Nat.zero_lt_of_lt (eV mv).isLt) _
-  right_inv y := by
-    ext
-    dsimp only
-    rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-    have hdm : y.val / 2 / dV * dV + y.val / 2 % dV = y.val / 2 := by
-      rw [mul_comm]
-      exact Nat.div_add_mod (y.val / 2) dV
-    by_cases h0 : y.val % 2 = 1 <;>
-      simp only [h0, decide_true, decide_false, Bool.toNat_false, Bool.toNat_true, hdm] <;> omega
+    HalveMReg VReg MReg ≃ Fin (2 * (dV * dM)) :=
+  packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
+    (finProdFinEquiv.trans (finCongr (mul_comm dM dV))))
 
 private theorem halveVEquiv_symm {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin dV)
     (x : Fin (8 * dV)) :
     (halveVEquiv eV).symm x =
       (decide (x.val % 2 = 1), decide (x.val / 2 % 2 = 1), decide (x.val / 4 % 2 = 1),
-        eV.symm ⟨x.val / 8, by omega⟩) := rfl
+        eV.symm ⟨x.val / 8, by omega⟩) := by
+  change ((packLowBit (packLowBit (packLowBit eV))).symm ⟨x.val, by omega⟩ :
+    Bool × Bool × Bool × VReg) = _
+  simp only [packLowBit_symm, Nat.div_div_eq_div_mul]
 
 private theorem halveMEquiv_symm {VReg MReg : Type u} {dV dM : ℕ}
     (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (hdV : 0 < dV) (y : Fin (2 * (dV * dM))) :
     (halveMEquiv eV eM).symm y =
       (decide (y.val % 2 = 1), eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ hdV⟩,
-        eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩) := rfl
+        eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩) := by
+  change ((packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
+    (finProdFinEquiv.trans (finCongr (mul_comm dM dV))))).symm y : Bool × VReg × MReg) = _
+  rw [packLowBit_symm]
+  rfl
 
 private theorem halveEquiv_init_acc {m dV dM : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
@@ -416,12 +386,19 @@ private theorem halveEquiv_init_acc {m dV dM : ℕ} {VReg MReg : Type u}
       halveOkBit v.val = decide ((halveVEquiv eV).symm v ∈ (halveVerifier V hm).acc) := by
   refine ⟨?_, ?_, fun v => ?_⟩
   · rw [halveVerifier_v0]
-    rfl
+    change (packLowBit (packLowBit (packLowBit eV)) (false, false, false, V.v0)).val = _
+    simp only [packLowBit_apply_val, Bool.toNat_false]
+    ring
   · rw [halveVerifier_m0]
-    rfl
+    change (packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
+      (finProdFinEquiv.trans (finCongr (mul_comm dM dV)))) (false, V.v0, V.m0)).val = _
+    rw [packLowBit_apply_val]
+    change 2 * ((eV V.v0).val + dV * (eM V.m0).val) + 0 = _
+    ring
   · have hmem : (halveVEquiv eV).symm v ∈ (halveVerifier V hm).acc ↔
-        decide (v.val / 2 % 2 = 1) = true :=
-      mem_halveVerifier_acc V hm _ _ _ _
+        decide (v.val / 2 % 2 = 1) = true := by
+      rw [halveVEquiv_symm]
+      exact mem_halveVerifier_acc V hm _ _ _ _
     exact Bool.eq_iff_iff.mpr
       ⟨fun h => decide_eq_true (hmem.mpr h), fun h => hmem.mp (of_decide_eq_true h)⟩
 
@@ -439,7 +416,7 @@ def compressedVRegEquiv {VReg MReg : Type u} {dV dM : ℕ}
       ((compressedVRegEquiv (halveVEquiv eV) (halveMEquiv eV eM) (halveMessages (k + 4))).trans
         (finCongr (compressedDimV_of_four_le (by omega) dV dM).symm))
 termination_by m => m
-decreasing_by exact halveMessages_lt_self (by omega)
+decreasing_by exact halveMessages_lt (by omega)
 
 /-- Explicit `Fin` indexing of `CompressedMReg VReg MReg m` induced by indexings `eV` and `eM` of
 the base registers. -/
@@ -455,7 +432,7 @@ def compressedMRegEquiv {VReg MReg : Type u} {dV dM : ℕ}
       ((compressedMRegEquiv (halveVEquiv eV) (halveMEquiv eV eM) (halveMessages (k + 4))).trans
         (finCongr (compressedDimM_of_four_le (by omega) dV dM).symm))
 termination_by m => m
-decreasing_by exact halveMessages_lt_self (by omega)
+decreasing_by exact halveMessages_lt (by omega)
 
 private theorem compressed_heq_transport {V₁ M₁ V₂ M₂ : Type u}
     [fV₁ : Fintype V₁] [dV₁ : DecidableEq V₁] [fM₁ : Fintype M₁] [dM₁ : DecidableEq M₁]
@@ -717,9 +694,6 @@ private theorem padTwoQuery_spec {dV dM : ℕ} {VReg MReg : Type u}
   · exact (compressToThreeVerifier_two_step_one_apply V hm (eV.symm rv) (eM.symm rt)
       (eM.symm rm) (eV.symm cv) (eM.symm ct) (eM.symm cm)).symm ▸ hstep_eq ⟨1, by omega⟩ cm ct
 
-private def compressedAcc (m dM : ℕ) (accBase : ℕ → Bool) (v : ℕ) : Bool :=
-  if 4 ≤ m then halveOkBit v else if m = 2 then accBase (v / dM) else accBase v
-
 private theorem compress_v0_acc_spec :
     ∀ {m dV dM : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
@@ -770,7 +744,7 @@ private theorem compress_v0_acc_spec :
       have h4 : 4 ≤ k + 4 := by omega
       have h3 := three_le_halveMessages h4
       obtain ⟨hv0', hm0', hacc'⟩ := halveEquiv_init_acc V h4 eV eM
-      obtain ⟨ih_v0, ih_acc⟩ := ih (halveMessages (k + 4)) (halveMessages_lt_self h4)
+      obtain ⟨ih_v0, ih_acc⟩ := ih (halveMessages (k + 4)) (halveMessages_lt h4)
         (halveVerifier V h4) (by omega) (halveVEquiv eV) (halveMEquiv eV eM) hacc'
       obtain ⟨ht_v0, ht_acc, _⟩ := compressed_heq_transport
         (CompressedVReg_of_four_le VReg MReg h4) (CompressedMReg_of_four_le VReg MReg h4)
@@ -791,7 +765,7 @@ private theorem compressStepQuery_spec {m : ℕ} :
       {accBase : ℕ → Bool}, (∀ v : Fin dV, accBase v.val = decide (eV.symm v ∈ V.acc)) →
       ∀ (t : Fin 2) (rV cV : Fin (compressedDimV m dV dM))
         (rM cM : Fin (compressedDimM m dV dM)),
-      rqMatches m dV dM (halveDepth m) (verifierEntry V eV eM)
+      rqMatches m dV dM (halvingDepth m) (verifierEntry V eV eM)
         (compressStepQuery m dV dM (eV V.v0).val (eM V.m0).val accBase
           t.val rV.val rM.val cV.val cM.val)
         (((compressToThreeVerifier V hm).step t : Matrix _ _ ℂ)
@@ -803,10 +777,10 @@ private theorem compressStepQuery_spec {m : ℕ} :
     match m with
     | 0 => omega
     | 1 =>
-      rw [halveDepth_of_lt_four (by omega)]
+      rw [halvingDepth_of_lt_four (by omega)]
       exact padOneQuery_spec V hm eV eM t rV cV rM cM
     | 2 =>
-      rw [halveDepth_of_lt_four (by omega)]
+      rw [halvingDepth_of_lt_four (by omega)]
       exact padTwoQuery_spec V hm eV eM t rV cV rM cM
     | 3 =>
       rw [compressedVRegEquiv, compressedMRegEquiv, compressToThreeVerifier_three]
@@ -819,7 +793,7 @@ private theorem compressStepQuery_spec {m : ℕ} :
       obtain ⟨hv0', hm0', hacc'⟩ := halveEquiv_init_acc V h4 eV eM
       let hnV := compressedDimV_of_four_le h4 dV dM
       let hnM := compressedDimM_of_four_le h4 dV dM
-      obtain ⟨ih_bd, ih_h, ih_ev⟩ := ih (halveMessages (k + 4)) (halveMessages_lt_self h4)
+      obtain ⟨ih_bd, ih_h, ih_ev⟩ := ih (halveMessages (k + 4)) (halveMessages_lt h4)
         (halveVerifier V h4) (by omega) (halveVEquiv eV) (halveMEquiv eV eM) hacc' t
         (finCongr hnV rV) (finCongr hnV cV) (finCongr hnM rM) (finCongr hnM cM)
       obtain ⟨_, _, ht_step⟩ := compressed_heq_transport
@@ -828,7 +802,7 @@ private theorem compressStepQuery_spec {m : ℕ} :
         (compressedVRegEquiv (halveVEquiv eV) (halveMEquiv eV eM) (halveMessages (k + 4)))
         (compressedMRegEquiv (halveVEquiv eV) (halveMEquiv eV eM) (halveMessages (k + 4)))
       simp only [hv0', hm0', finCongr_apply_coe] at ih_bd ih_h ih_ev
-      rw [compressStepQuery_of_four_le h4, halveDepth_of_four_le h4,
+      rw [compressStepQuery_of_four_le h4, halvingDepth_of_four_le h4,
         compressedVRegEquiv, compressedMRegEquiv, ht_step t rV cV rM cM, ← ih_ev]
       dsimp only
       obtain ⟨hbd, hh⟩ := ReducedQuery.compose_bounds _ _ ih_h fun hb => by
@@ -838,7 +812,8 @@ private theorem compressStepQuery_spec {m : ℕ} :
       obtain ⟨_, _, hev⟩ := unhalveEntry_spec V h4 eV eM hacc (ih_bd hb)
       exact hev.symm
 
-private noncomputable def reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ : Type*}
+/-- Reindex a `QIPVerifier`'s private and message registers along equivalences `eV` and `eM`. -/
+@[expose] noncomputable def reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ : Type*}
     [Fintype V₁] [DecidableEq V₁] [Fintype M₁] [DecidableEq M₁]
     [Fintype V₂] [DecidableEq V₂] [Fintype M₂] [DecidableEq M₂]
     (eV : V₁ ≃ V₂) (eM : M₁ ≃ M₂) (V : QIPVerifier m V₁ M₁) : QIPVerifier m V₂ M₂ where
@@ -920,13 +895,10 @@ private theorem qipUnitaryValue_reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ :
 @[expose] noncomputable def compressToThreeVerifierFin {m dV dM : ℕ}
     (V : QIPVerifier m (Fin dV) (Fin dM)) (hm : 1 ≤ m) :
     QIPVerifier 3 (Fin (compressedDimV m dV dM)) (Fin (compressedDimM m dV dM)) :=
-  let W := compressToThreeVerifier V hm
-  let eV := compressedVRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m
-  let eM := compressedMRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m
-  { v0 := eV W.v0
-    m0 := eM W.m0
-    acc := W.acc.map eV.toEmbedding
-    step := fun t => reindexUnitary (eV.prodCongr eM) (W.step t) }
+  reindexVerifier
+    (compressedVRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m)
+    (compressedMRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m)
+    (compressToThreeVerifier V hm)
 
 /-- The initial private-register index of `compressToThreeVerifierFin V hm` is `compressedV0`. -/
 theorem compressToThreeVerifierFin_v0 {m dV dM : ℕ}
@@ -1086,10 +1058,7 @@ private theorem compressStep_ps {α : Type} {enc : α ↪ List Bool}
 
 private theorem compressAcc_ps {α : Type} {enc : α ↪ List Bool} (O : QIPMultiRoundOracle enc) :
     ComputableInPolySpace
-      (fun x : α × ℕ =>
-        if 4 ≤ O.messages x.1 then decide (x.2 / 2 % 2 = 1)
-        else if O.messages x.1 = 2 then O.acc x.1 (x.2 / O.dimM x.1)
-        else O.acc x.1 x.2)
+      (fun x : α × ℕ => compressedAcc (O.messages x.1) (O.dimM x.1) (O.acc x.1) x.2)
       (encProd enc encNat) encBool := by
   let pt {γ δ : Type} {e₁ : γ ↪ List Bool} {e₂ : δ ↪ List Bool} {f : γ → δ} :=
     @ComputableInPolySpace.of_polyTime γ δ f e₁ e₂
@@ -1103,7 +1072,8 @@ private theorem compressAcc_ps {α : Type} {enc : α ↪ List Bool} (O : QIPMult
   have hacc2 := O.computableInPolySpace_acc.comp
     (ha.prod ((pt binary_div).comp (hv.prod (O.computableInPolySpace_dimM.comp ha))))
   exact (h4.ite hok (h2.ite hacc2 O.computableInPolySpace_acc)).congr fun x => by
-    by_cases hc4 : 4 ≤ O.messages x.1 <;> by_cases hc2 : O.messages x.1 = 2 <;> simp [hc4, hc2]
+    by_cases hc4 : 4 ≤ O.messages x.1 <;> by_cases hc2 : O.messages x.1 = 2 <;>
+      simp [compressedAcc, halveOkBit, hc4, hc2]
 
 /-- Lift a multi-round `QIPMultiRoundOracle` through `compressToThreeVerifier` and exact `p`-bit
 componentwise floor rounding into a `QIP3PolySpaceOracle`, for any polynomial-space, polynomially
@@ -1118,10 +1088,7 @@ bounded precision function `p`. (On inputs with `O.messages a = 0`, outside
   dimM a := compressedDimM (O.messages a) (O.dimV a) (O.dimM a)
   v0 a := compressedV0 (O.messages a) (O.dimV a) (O.dimM a) (O.v0 a) (O.m0 a)
   v0_lt a := compressedV0_lt (O.messages a) (O.v0_lt a) (O.m0_lt a)
-  acc a v :=
-    if 4 ≤ O.messages a then decide (v / 2 % 2 = 1)
-    else if O.messages a = 2 then O.acc a (v / O.dimM a)
-    else O.acc a v
+  acc a v := compressedAcc (O.messages a) (O.dimM a) (O.acc a) v
   step0 a q := O.compressedStepEntry (p a) 0 a q
   step1 a q := O.compressedStepEntry (p a) 1 a q
   computableInPolySpace_dimV :=
@@ -1187,11 +1154,9 @@ theorem compressToThreeOracle_toInput_eq {α : Type} {enc : α ↪ List Bool}
     have hmem : v ∈ (compressToThreeVerifierFin V hm).acc ↔
         (compressedVRegEquiv (Equiv.refl _) (Equiv.refl _) (O.messages a)).symm v ∈
           (compressToThreeVerifier V hm).acc := by
-      simp [compressToThreeVerifierFin]
+      simp [compressToThreeVerifierFin, reindexVerifier]
     rw [mem_filter, hmem]
-    have hv := hacc v
-    simp only [mem_univ, true_and, compressedAcc, halveOkBit] at hv ⊢
-    rw [← hv, decide_eq_true_eq]
+    simp only [mem_univ, true_and, ← hacc v, decide_eq_true_eq]
   · exact Matrix.ext fun r c => O.compressedStepEntry_eq (p a) hm hrep ⟨0, by decide⟩ r c
   · exact Matrix.ext fun r c => O.compressedStepEntry_eq (p a) hm hrep ⟨1, by decide⟩ r c
 
@@ -1230,8 +1195,15 @@ private example :
   have h9 : Nat.sqrt 9 = 3 := hsq 9 3 (by decide) (by decide)
   have h18 : Nat.sqrt 18 = 4 := hsq 18 4 (by decide) (by decide)
   have h128 : Nat.sqrt 128 = 11 := hsq 128 11 (by decide) (by decide)
-  simp only [QIPSqrt2Entry.roundToFp, floorMulTwoPowDivSqrt2]
-  norm_num [h0, h1, h9, h18, h128]
+  simp only [QIPSqrt2Entry.roundToFp, floorMulTwoPowDivSqrt2, floorSqrt2Core]
+  have hs0 : (0 : ℕ).size = 0 := by decide
+  have hs1 : (1 : ℕ).size = 1 := by decide
+  have hs4 : (4 : ℕ).size = 3 := by decide
+  have hs16 : (16 : ℕ).size = 5 := by decide
+  have hs36 : (36 : ℕ).size = 6 := by decide
+  have hs144 : (144 : ℕ).size = 8 := by decide
+  have hs256 : (256 : ℕ).size = 9 := by decide
+  norm_num [h0, h1, h9, h18, h128, hs0, hs1, hs4, hs16, hs36, hs144, hs256]
 
 /-- Concrete `compressStepQuery` evaluations for `m = 1, 2, 3, 4` (single halving: `step 0`
 Hadamard sign/exponent, `step 1` conjugate-transpose swap, and `accBase` flip) and `m = 6` (two

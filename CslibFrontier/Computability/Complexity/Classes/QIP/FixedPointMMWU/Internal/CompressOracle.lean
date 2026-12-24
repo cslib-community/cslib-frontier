@@ -38,10 +38,13 @@ Internal module imported privately by
 `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.CompressOracle`. It provides:
 
 * exact integer floor rounding `floorMulTwoPowDivSqrt2 x p h = ⌊x / (√2) ^ h * 2 ^ p⌋` via
-  `Nat.sqrt`, together with a polynomial-space certificate requiring no polynomial value bound on
-  `h` (exponents at least the bit length of `(x.natAbs * 2 ^ p) ^ 2` collapse to `0` or `-1`);
-* halving-depth and per-level register metadata (`halveDepth`, `LevelMeta`, `levelAt`,
-  `compressedMeta`), their polynomial encoded-length bounds, and polynomial-time certificates;
+  the guarded `floorSqrt2Core` and `Nat.sqrt`, together with a polynomial-space certificate
+  requiring no polynomial value bound on `h` (exponents at least the bit length of
+  `(x.natAbs * 2 ^ p) ^ 2` are clamped to `0` and collapse directly to `0` or `-1` without
+  computing `2 ^ h`);
+* binary bit-length bound and polynomial-time certificate for `Cslib.Quantum.halvingDepth`, plus
+  per-level register metadata (`LevelMeta`, `levelAt`, `compressedMeta`), their polynomial
+  encoded-length bounds, and polynomial-time certificates;
 * the sum-free syntactic query reduction (`ReducedQueryKind`, `ReducedQuery`, `unhalveEntry`,
   `unhalvePure`, `padOneQuery`, `padTwoQuery`, `compressStepQuery`), its recursion identity, and
   polynomial-time certificates;
@@ -50,11 +53,12 @@ Internal module imported privately by
 
 ## Main definitions
 
-* `Cslib.Quantum.FixedPointMMWU.Internal.floorMulTwoPowDivSqrt2`: exact integer floor of
+* `Cslib.Quantum.FixedPointMMWU.Internal.floorSqrt2Core`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.floorMulTwoPowDivSqrt2`: guarded exact integer floor of
   `x / (√2) ^ h * 2 ^ p`.
-* `Cslib.Quantum.FixedPointMMWU.Internal.halveDepth`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.LevelMeta`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.compressedMeta`: iterated halving depth and metadata.
+* `Cslib.Quantum.FixedPointMMWU.Internal.LevelMeta`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.compressedMeta`: per-level and compressed register
+  metadata.
 * `Cslib.Quantum.FixedPointMMWU.Internal.ReducedQueryKind`,
   `Cslib.Quantum.FixedPointMMWU.Internal.ReducedQuery`,
   `Cslib.Quantum.FixedPointMMWU.Internal.compressStepQuery`: single-term compressed-query
@@ -88,17 +92,27 @@ open Turing.MultiTapeTM
 
 /-! ### Exact Floor Rounding of `x / (√2) ^ h * 2 ^ p` -/
 
+/-- Guarded integer-square-root rounding step for `floorMulTwoPowDivSqrt2`, taking the squared
+scaled numerator `n = (x.natAbs * 2 ^ p) ^ 2`, exponent `h`, and pre-clamped denominator
+`d = 2 ^ (if n.size ≤ h then 0 else h)`. When `n.size ≤ h`, the output collapses immediately to
+`-1` (for `x < 0`) or `0` without inspecting `d`. -/
+@[expose] def floorSqrt2Core (x : ℤ) (n h d : ℕ) : ℤ :=
+  if n.size ≤ h then
+    if x < 0 then -1 else 0
+  else
+    let q := Nat.sqrt (n / d)
+    if x < 0 then
+      if q * q * d = n then -(q : ℤ) else -((q + 1 : ℕ) : ℤ)
+    else
+      (q : ℤ)
+
 /-- Exact integer floor `⌊(x : ℝ) / (√2) ^ h * 2 ^ p⌋`, computed uniformly for even and odd `h` via
-integer square root and division. -/
+`floorSqrt2Core` with the exponent clamped to `0` whenever `((x.natAbs * 2 ^ p) ^ 2).size ≤ h` so
+`2 ^ h` is never computed for out-of-range `h`. -/
 @[expose] def floorMulTwoPowDivSqrt2 (x : ℤ) (p h : ℕ) : ℤ :=
   let s := x.natAbs * 2 ^ p
   let n := s * s
-  let d := 2 ^ h
-  let q := Nat.sqrt (n / d)
-  if x < 0 then
-    if q * q * d = n then -(q : ℤ) else -((q + 1 : ℕ) : ℤ)
-  else
-    (q : ℤ)
+  floorSqrt2Core x n h (2 ^ (if n.size ≤ h then 0 else h))
 
 private theorem sqrt_div_two_pow_bounds (a p h : ℕ) :
     let n := (a * 2 ^ p) * (a * 2 ^ p)
@@ -152,7 +166,22 @@ theorem floorMulTwoPowDivSqrt2_eq_floor (x : ℤ) (p h : ℕ) :
   set r : ℝ := (x.natAbs : ℝ) / (Real.sqrt 2) ^ h * (2 : ℝ) ^ p
   obtain ⟨hlo, hhi, heq_imp, hne_imp⟩ := sqrt_div_two_pow_bounds x.natAbs p h
   have hdef : floorMulTwoPowDivSqrt2 x p h =
-      if x < 0 then (if q * q * d = n then -(q : ℤ) else -((q + 1 : ℕ) : ℤ)) else (q : ℤ) := rfl
+      if x < 0 then (if q * q * d = n then -(q : ℤ) else -((q + 1 : ℕ) : ℤ)) else (q : ℤ) := by
+    change (if n.size ≤ h then (if x < 0 then -1 else 0) else
+      let q' := Nat.sqrt (n / 2 ^ (if n.size ≤ h then 0 else h))
+      if x < 0 then (if q' * q' * 2 ^ (if n.size ≤ h then 0 else h) = n then -(q' : ℤ)
+        else -((q' + 1 : ℕ) : ℤ)) else (q' : ℤ)) = _
+    by_cases hle : n.size ≤ h
+    · have hlt : n < d :=
+        (Nat.lt_size_self n).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hle)
+      have hq0 : q = 0 := by simp [q, Nat.div_eq_of_lt hlt]
+      by_cases hx : x < 0
+      · have hs : 0 < x.natAbs * 2 ^ p :=
+          Nat.mul_pos (Int.natAbs_pos.mpr (ne_of_lt hx)) (Nat.two_pow_pos p)
+        have hn : 0 ≠ n := (Nat.mul_pos hs hs).ne
+        simp [hle, hx, hq0, hn]
+      · simp [hle, hx, hq0]
+    · simp only [hle, ↓reduceIte, d, q]
   rw [hdef, eq_comm, Int.floor_eq_iff]
   by_cases hx : x < 0
   · have hxR : (x : ℝ) = -(x.natAbs : ℝ) := by
@@ -172,105 +201,19 @@ theorem floorMulTwoPowDivSqrt2_eq_floor (x : ℤ) (p h : ℕ) :
     rw [hxR, ite_eq_right hx, Int.cast_natCast]
     exact ⟨hlo, hhi⟩
 
-private def floorSqrt2Core (x : ℤ) (n h d : ℕ) : ℤ :=
-  if n.size ≤ h then
-    if x < 0 then -1 else 0
-  else
-    let q := Nat.sqrt (n / d)
-    if x < 0 then
-      if q * q * d = n then -(q : ℤ) else -((q + 1 : ℕ) : ℤ)
-    else
-      (q : ℤ)
-
-private theorem floorMulTwoPowDivSqrt2_eq_core (x : ℤ) (p h : ℕ) :
-    let n := (x.natAbs * 2 ^ p) * (x.natAbs * 2 ^ p)
-    floorMulTwoPowDivSqrt2 x p h = floorSqrt2Core x n h (2 ^ (if n.size ≤ h then 0 else h)) := by
-  intro n
-  have hlhs : floorMulTwoPowDivSqrt2 x p h =
-      if x < 0 then
-        if Nat.sqrt (n / 2 ^ h) * Nat.sqrt (n / 2 ^ h) * 2 ^ h = n then
-          -(Nat.sqrt (n / 2 ^ h) : ℤ)
-        else -((Nat.sqrt (n / 2 ^ h) + 1 : ℕ) : ℤ)
-      else (Nat.sqrt (n / 2 ^ h) : ℤ) := rfl
-  rw [hlhs]
-  dsimp only [floorSqrt2Core]
-  by_cases hle : n.size ≤ h
-  · have hlt : n < 2 ^ h :=
-      (Nat.lt_size_self n).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hle)
-    rw [ite_eq_left hle, Nat.div_eq_of_lt hlt, Nat.sqrt_zero]
-    by_cases hx : x < 0
-    · have hna : 0 < x.natAbs := Int.natAbs_pos.mpr (ne_of_lt hx)
-      have hn : 0 < n := Nat.mul_pos (Nat.mul_pos hna (Nat.two_pow_pos p))
-        (Nat.mul_pos hna (Nat.two_pow_pos p))
-      rw [ite_eq_left hx, ite_eq_left hx, zero_mul, zero_mul, ite_eq_right hn.ne, zero_add,
-        Nat.cast_one]
-    · rw [ite_eq_right hx, ite_eq_right hx, Nat.cast_zero]
-  · rw [ite_eq_right hle, ite_eq_right hle]
-
 /-! ### Halving Depth and Per-Level Metadata -/
-
-/-- Strictly decreasing message count for `halveMessages` when `4 ≤ m`. -/
-theorem halveMessages_lt_self {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
-  unfold halveMessages
-  omega
 
 /-- `halveMessages m` stays at least `3` whenever `4 ≤ m`. -/
 theorem three_le_halveMessages {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
   unfold halveMessages
   omega
 
-/-- Row-major pairing bound `a * d + b < c * d` for `a < c` and `b < d`. -/
-theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by
-  simpa only [mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
-/-- Number of `halveMessages` steps needed to reduce `m` below `4`. -/
-@[expose] def halveDepth (m : ℕ) : ℕ :=
-  if h : 4 ≤ m then halveDepth (halveMessages m) + 1 else 0
-termination_by m
-decreasing_by exact halveMessages_lt_self h
-
-/-- `halveDepth m = 0` for `m < 4`. -/
-theorem halveDepth_of_lt_four {m : ℕ} (hm : m < 4) : halveDepth m = 0 := by
-  rw [halveDepth]
-  simp [show ¬ 4 ≤ m by omega]
-
-/-- One-step recursion for `halveDepth` when `4 ≤ m`. -/
-theorem halveDepth_of_four_le {m : ℕ} (hm : 4 ≤ m) :
-    halveDepth m = halveDepth (halveMessages m) + 1 := by
-  rw [halveDepth]
-  simp [hm]
-
-private theorem two_pow_halveDepth_le_sub :
-    ∀ {m : ℕ}, 4 ≤ m → 2 ^ halveDepth m ≤ 2 * (m / 2 - 1) := by
-  intro m
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-    intro hm
-    rw [halveDepth_of_four_le hm, pow_succ]
-    by_cases h4 : 4 ≤ halveMessages m
-    · have hih := ih (halveMessages m) (halveMessages_lt_self hm) h4
-      have hdiv : halveMessages m / 2 = (m / 2 + 1) / 2 := by
-        unfold halveMessages
-        omega
-      omega
-    · rw [halveDepth_of_lt_four (by omega)]
-      omega
-
-/-- `2 ^ halveDepth m ≤ m` for every `1 ≤ m`. -/
-private theorem two_pow_halveDepth_le {m : ℕ} (hm : 1 ≤ m) : 2 ^ halveDepth m ≤ m := by
-  by_cases h4 : 4 ≤ m
-  · have h := two_pow_halveDepth_le_sub h4
-    omega
-  · rw [halveDepth_of_lt_four (by omega)]
-    omega
-
-/-- `halveDepth m` is bounded by the binary bit length `m.size` for every `m`. -/
-private theorem halveDepth_le_size (m : ℕ) : halveDepth m ≤ m.size := by
+/-- `halvingDepth m` is bounded by the binary bit length `m.size` for every `m`. -/
+private theorem halvingDepth_le_size (m : ℕ) : halvingDepth m ≤ m.size := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [halveDepth_of_lt_four]
-  · have hlt : 2 ^ halveDepth m < 2 ^ m.size :=
-      (two_pow_halveDepth_le hm).trans_lt (Nat.lt_size_self m)
+  · simp [halvingDepth_of_lt_four]
+  · have hlt : 2 ^ halvingDepth m < 2 ^ m.size :=
+      (two_pow_halvingDepth_le hm).trans_lt (Nat.lt_size_self m)
     exact ((Nat.pow_lt_pow_iff_right one_lt_two).mp hlt).le
 
 /-- Message count, register dimensions, and initial basis indices at one halving level. -/
@@ -315,7 +258,7 @@ private theorem levelAt_msg_le (s : LevelMeta) (j : ℕ) : (levelAt s j).msg ≤
     refine (ih _).trans ?_
     dsimp only [halveMetaStep]
     split_ifs with h
-    · exact (halveMessages_lt_self h).le
+    · exact (halveMessages_lt h).le
     · exact le_rfl
 
 private theorem levelAt_eq_of_lt_four {s : LevelMeta} (hs : s.msg < 4) (j : ℕ) :
@@ -326,24 +269,24 @@ private theorem levelAt_eq_of_lt_four {s : LevelMeta} (hs : s.msg < 4) (j : ℕ)
     rw [levelAt_succ, show halveMetaStep s = s by simp [halveMetaStep, show ¬ 4 ≤ s.msg by omega],
       ih]
 
-private theorem levelAt_eq_of_depth_le (s : LevelMeta) {j : ℕ} (hj : halveDepth s.msg ≤ j) :
-    levelAt s j = levelAt s (halveDepth s.msg) := by
+private theorem levelAt_eq_of_depth_le (s : LevelMeta) {j : ℕ} (hj : halvingDepth s.msg ≤ j) :
+    levelAt s j = levelAt s (halvingDepth s.msg) := by
   induction j generalizing s with
   | zero =>
     rw [Nat.eq_zero_of_le_zero hj]
   | succ j ih =>
     by_cases h4 : 4 ≤ s.msg
-    · rw [halveDepth_of_four_le h4] at hj ⊢
+    · rw [halvingDepth_of_four_le h4] at hj ⊢
       rw [levelAt_succ, levelAt_succ]
       have hmsg : (halveMetaStep s).msg = halveMessages s.msg := by simp [halveMetaStep, h4]
       rw [← hmsg] at hj ⊢
       exact ih (halveMetaStep s) (Nat.le_of_succ_le_succ hj)
-    · rw [halveDepth_of_lt_four (by omega), levelAt_zero, levelAt_eq_of_lt_four (by omega)]
+    · rw [halvingDepth_of_lt_four (by omega), levelAt_zero, levelAt_eq_of_lt_four (by omega)]
 
 /-- Metadata of the `3`-message compressed verifier (leaving `m ∈ {0, 1, 3}` unchanged). -/
 @[expose] def compressedMeta (m dV dM v0 m0 : ℕ) : LevelMeta :=
   if 4 ≤ m then
-    levelAt ⟨m, dV, dM, v0, m0⟩ (halveDepth m)
+    levelAt ⟨m, dV, dM, v0, m0⟩ (halvingDepth m)
   else if m = 2 then
     ⟨3, dV * dM, dM, v0 * dM + m0, m0⟩
   else
@@ -359,10 +302,10 @@ theorem compressedMeta_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ) :
     simp [halveMetaStep, hm]
   have h3 := three_le_halveMessages hm
   dsimp only [compressedMeta]
-  rw [ite_eq_left hm, halveDepth_of_four_le hm, levelAt_succ, hstep]
+  rw [ite_eq_left hm, halvingDepth_of_four_le hm, levelAt_succ, hstep]
   by_cases h4 : 4 ≤ halveMessages m
   · rw [ite_eq_left h4]
-  · rw [ite_eq_right h4, ite_eq_right (by omega), halveDepth_of_lt_four (by omega), levelAt_zero]
+  · rw [ite_eq_right h4, ite_eq_right (by omega), halvingDepth_of_lt_four (by omega), levelAt_zero]
 
 /-- The `ok` bit (bit 1) of a low-bit-packed `HalveVReg` index. -/
 @[expose] def halveOkBit (x : ℕ) : Bool :=
@@ -709,7 +652,7 @@ private theorem unhalveDown_succ (s₀ : LevelMeta) (accBase : ℕ → Bool) :
     (t rV rM cV cM : ℕ) : ReducedQuery :=
   if 4 ≤ m then
     let s₀ : LevelMeta := ⟨m, dV, dM, v0, m0⟩
-    let rq₁ := unhalvePure s₀ (halveDepth m) (.ofCoords t rV rM cV cM)
+    let rq₁ := unhalvePure s₀ (halvingDepth m) (.ofCoords t rV rM cV cM)
     rq₁.compose (unhalveEntry s₀ (accBase (rq₁.rowV / 8))
       rq₁.stepIdx rq₁.rowV rq₁.rowM rq₁.colV rq₁.colM)
   else if m = 1 then padOneQuery t rV rM cV cM
@@ -719,17 +662,18 @@ private theorem unhalveDown_succ (s₀ : LevelMeta) (accBase : ℕ → Bool) :
 private theorem compressStepQuery_eq_unhalveDown {m : ℕ} (hm : 3 ≤ m) (dV dM v0 m0 : ℕ)
     (accBase : ℕ → Bool) (t rV rM cV cM : ℕ) :
     compressStepQuery m dV dM v0 m0 accBase t rV rM cV cM =
-      unhalveDown ⟨m, dV, dM, v0, m0⟩ accBase (halveDepth m) (.ofCoords t rV rM cV cM) := by
+      unhalveDown ⟨m, dV, dM, v0, m0⟩ accBase (halvingDepth m) (.ofCoords t rV rM cV cM) := by
   dsimp only [compressStepQuery]
   by_cases h4 : 4 ≤ m
   · rw [ite_eq_left h4]
-    have hpure : unhalvePure ⟨m, dV, dM, v0, m0⟩ (halveDepth m) (.ofCoords t rV rM cV cM) =
-        unhalvePureAux ⟨m, dV, dM, v0, m0⟩ (halveDepth m) (.ofCoords t rV rM cV cM) :=
-      unhalveLoopStep_iterate_eq _ m.size (halveDepth m) _ ((halveDepth_le_size m).trans (by omega))
-    rw [hpure, halveDepth_of_four_le h4, ← unhalveDown_eq_pureAux]
+    have hpure : unhalvePure ⟨m, dV, dM, v0, m0⟩ (halvingDepth m) (.ofCoords t rV rM cV cM) =
+        unhalvePureAux ⟨m, dV, dM, v0, m0⟩ (halvingDepth m) (.ofCoords t rV rM cV cM) :=
+      unhalveLoopStep_iterate_eq _ m.size (halvingDepth m) _
+        ((halvingDepth_le_size m).trans (by omega))
+    rw [hpure, halvingDepth_of_four_le h4, ← unhalveDown_eq_pureAux]
   · have hm3 : m = 3 := by omega
     subst hm3
-    simp [halveDepth_of_lt_four, unhalveDown]
+    simp [halvingDepth_of_lt_four, unhalveDown]
 
 /-- One-step recursion equation for `compressStepQuery` when `4 ≤ m`. -/
 theorem compressStepQuery_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ)
@@ -739,7 +683,7 @@ theorem compressStepQuery_of_four_le {m : ℕ} (hm : 4 ≤ m) (dV dM v0 m0 : ℕ
         (2 * (m0 * dV + v0)) halveOkBit t rV rM cV cM
       rq₁.compose (unhalveEntry ⟨m, dV, dM, v0, m0⟩ (accBase (rq₁.rowV / 8))
         rq₁.stepIdx rq₁.rowV rq₁.rowM rq₁.colV rq₁.colM) := by
-  rw [compressStepQuery_eq_unhalveDown (by omega), halveDepth_of_four_le hm, unhalveDown_succ,
+  rw [compressStepQuery_eq_unhalveDown (by omega), halvingDepth_of_four_le hm, unhalveDown_succ,
     show halveMetaStep ⟨m, dV, dM, v0, m0⟩ =
       ⟨halveMessages m, 8 * dV, 2 * (dV * dM), 8 * v0, 2 * (m0 * dV + v0)⟩ by
       simp [halveMetaStep, hm],
@@ -781,17 +725,17 @@ private def depthStep (st : ℕ × ℕ) : ℕ × ℕ :=
   if 4 ≤ st.1 then (halveMessages st.1, st.2 + 1) else st
 
 private theorem depthStep_iterate_eq :
-    ∀ (n m c : ℕ), halveDepth m ≤ n → (depthStep^[n] (m, c)).2 = c + halveDepth m
+    ∀ (n m c : ℕ), halvingDepth m ≤ n → (depthStep^[n] (m, c)).2 = c + halvingDepth m
   | 0, m, c, h => by
     simp [Nat.eq_zero_of_le_zero h]
   | n + 1, m, c, h => by
     rw [Function.iterate_succ_apply]
     by_cases h4 : 4 ≤ m
-    · rw [halveDepth_of_four_le h4] at h ⊢
+    · rw [halvingDepth_of_four_le h4] at h ⊢
       simp only [depthStep, h4, ↓reduceIte]
       rw [depthStep_iterate_eq n (halveMessages m) (c + 1) (by omega)]
       omega
-    · have hd : halveDepth m = 0 := halveDepth_of_lt_four (by omega)
+    · have hd : halvingDepth m = 0 := halvingDepth_of_lt_four (by omega)
       simp only [depthStep, h4, ↓reduceIte]
       rw [depthStep_iterate_eq n m c (by omega)]
 
@@ -803,7 +747,7 @@ private theorem depthStep_iterate_bounds (m : ℕ) :
     rw [Function.iterate_succ_apply']
     dsimp only [depthStep]
     split_ifs with h4
-    · exact ⟨(halveMessages_lt_self h4).le.trans h1, by omega⟩
+    · exact ⟨(halveMessages_lt h4).le.trans h1, by omega⟩
     · exact ⟨h1, by omega⟩
 
 private def levelAtStep (st : LevelAtState) : LevelAtState :=
@@ -841,7 +785,7 @@ private theorem levelAt_size_bounds (s : LevelMeta) (i : ℕ) :
     dsimp only [halveMetaStep]
     split_ifs with h4
     · dsimp only
-      refine ⟨(Nat.size_le_size (halveMessages_lt_self h4).le).trans hm, ?_, ?_, ?_, ?_⟩
+      refine ⟨(Nat.size_le_size (halveMessages_lt h4).le).trans hm, ?_, ?_, ?_, ?_⟩
       · have := Nat.size_mul_le 8 t.dV
         omega
       · have := Nat.size_mul_le 8 t.v0
@@ -915,7 +859,7 @@ private theorem unhalveLoopStep_bounds (s₀ : LevelMeta) (k : ℕ) (rq : Reduce
 
 private theorem length_encUnhalveState_le (s₀ : LevelMeta) (rq : ReducedQuery) (i : ℕ)
     (hi : i ≤ s₀.msg.size) :
-    (encUnhalveState ((unhalveLoopStep s₀)^[i] ⟨halveDepth s₀.msg, rq⟩)).length ≤
+    (encUnhalveState ((unhalveLoopStep s₀)^[i] ⟨halvingDepth s₀.msg, rq⟩)).length ≤
       24 * ((encProd encLevelMeta encReducedQuery (s₀, rq)).length + 1) := by
   set L := (encProd encLevelMeta encReducedQuery (s₀, rq)).length
   have hL : s₀.msg.size + rq.hPow.size + rq.stepIdx.size + rq.rowV.size + rq.rowM.size +
@@ -923,13 +867,13 @@ private theorem length_encUnhalveState_le (s₀ : LevelMeta) (rq : ReducedQuery)
     simp only [L, length_encProd, encLevelMeta_apply, encLevelMetaFields, encReducedQuery_apply,
       encReducedQueryFields, length_encNat_eq_size]
     omega
-  obtain ⟨hl, hh, ht, hc⟩ := unhalveLoopStep_bounds s₀ (halveDepth s₀.msg) rq i
-  set st := (unhalveLoopStep s₀)^[i] ⟨halveDepth s₀.msg, rq⟩
+  obtain ⟨hl, hh, ht, hc⟩ := unhalveLoopStep_bounds s₀ (halvingDepth s₀.msg) rq i
+  set st := (unhalveLoopStep s₀)^[i] ⟨halvingDepth s₀.msg, rq⟩
   have hsz_self (n : ℕ) : n.size ≤ n := length_encNat_eq_size n ▸ length_encNat_le_self n
   have hmax (a b : ℕ) : (max a b).size ≤ a.size + b.size := by
     rcases le_total a b with h | h <;> simp [h]
   have hlvl : st.lvl.size ≤ s₀.msg.size :=
-    (hsz_self _).trans (hl.trans (halveDepth_le_size s₀.msg))
+    (hsz_self _).trans (hl.trans (halvingDepth_le_size s₀.msg))
   have hi_sz : i.size ≤ s₀.msg.size := (hsz_self i).trans hi
   have hhPow : st.rq.hPow.size ≤ rq.hPow.size + s₀.msg.size + 1 :=
     ((Nat.size_le_size hh).trans (Nat.size_add_le rq.hPow i)).trans (by omega)
@@ -986,8 +930,8 @@ private theorem halveMessages_pt : ComputableInPolyTime halveMessages encNat enc
   binary_add' (binary_mul' (const 2)
     (binary_div' (binary_add' (binary_div' .id' (const 2)) (const 1)) (const 2))) (const 1)
 
-/-- `halveDepth` is computable in polynomial time on binary naturals. -/
-private theorem halveDepth_pt : ComputableInPolyTime halveDepth encNat encNat := by
+/-- `halvingDepth` is computable in polynomial time on binary naturals. -/
+private theorem halvingDepth_pt : ComputableInPolyTime halvingDepth encNat encNat := by
   have hstep : ComputableInPolyTime depthStep (encProd encNat encNat) (encProd encNat encNat) :=
     (binary_le' (const 4) (fst encNat encNat)).ite_decide
       ((halveMessages_pt.comp (fst encNat encNat)).prod
@@ -1001,7 +945,7 @@ private theorem halveDepth_pt : ComputableInPolyTime halveDepth encNat encNat :=
         (length_encNat_le_self _).trans (h2.trans (by rwa [length_encNat_eq_size]))
       enc_len
   refine hiter.snd'.of_enc_eq fun m => congrArg encNat ?_
-  simpa using (depthStep_iterate_eq m.size m 0 (halveDepth_le_size m)).symm
+  simpa using (depthStep_iterate_eq m.size m 0 (halvingDepth_le_size m)).symm
 
 private theorem halveMetaStep_pt :
     ComputableInPolyTime halveMetaStep encLevelMeta encLevelMeta := by
@@ -1034,8 +978,8 @@ private theorem levelAt_pt :
   rw [(levelAtStep_iterate_eq s.msg.size j s).2]
   by_cases hj : j ≤ s.msg.size
   · rw [Nat.min_eq_right hj]
-  · rw [Nat.min_eq_left (by omega), levelAt_eq_of_depth_le s (halveDepth_le_size s.msg),
-      levelAt_eq_of_depth_le s ((halveDepth_le_size s.msg).trans (by omega))]
+  · rw [Nat.min_eq_left (by omega), levelAt_eq_of_depth_le s (halvingDepth_le_size s.msg),
+      levelAt_eq_of_depth_le s ((halvingDepth_le_size s.msg).trans (by omega))]
 
 /-- `compressedMeta` is computable in polynomial time on `encLevelMeta`. -/
 theorem compressedMeta_pt :
@@ -1046,7 +990,7 @@ theorem compressedMeta_pt :
   have hdM := encLevelMeta_dM_polyTime .id'
   have hv0 := encLevelMeta_v0_polyTime .id'
   have hm0 := encLevelMeta_m0_polyTime .id'
-  have htop := levelAt_pt.comp (ComputableInPolyTime.id'.prod (halveDepth_pt.comp hm))
+  have htop := levelAt_pt.comp (ComputableInPolyTime.id'.prod (halvingDepth_pt.comp hm))
   have htwo := encLevelMeta_mk_polyTime (const 3) (binary_mul' hdV hdM) hdM
     (binary_add' (binary_mul' hv0 hdM) hm0) hm0
   exact ((binary_le' (const 4) hm).ite_decide htop
@@ -1138,7 +1082,7 @@ private theorem unhalveEntry_pt :
 /-- The oracle-free upper-layer reduction `unhalvePure` is computable in polynomial time. -/
 theorem unhalvePure_pt :
     ComputableInPolyTime
-      (fun p : LevelMeta × ReducedQuery => unhalvePure p.1 (halveDepth p.1.msg) p.2)
+      (fun p : LevelMeta × ReducedQuery => unhalvePure p.1 (halvingDepth p.1.msg) p.2)
       (encProd encLevelMeta encReducedQuery) encReducedQuery := by
   have hstep : ComputableInPolyTime
       (fun p : LevelMeta × UnhalveState => unhalveLoopStep p.1 p.2)
@@ -1156,8 +1100,8 @@ theorem unhalvePure_pt :
       (encUnhalveState_mk_polyTime hj (compose_pt.comp (hrq.prod hinner)))
   have hpar := fst encLevelMeta encReducedQuery
   have hcount := binary_size.comp (encLevelMeta_msg_polyTime hpar)
-  have hinit := encUnhalveState_mk_polyTime (halveDepth_pt.comp (encLevelMeta_msg_polyTime hpar))
-    (snd encLevelMeta encReducedQuery)
+  have hinit := encUnhalveState_mk_polyTime
+    (halvingDepth_pt.comp (encLevelMeta_msg_polyTime hpar)) (snd encLevelMeta encReducedQuery)
   have hiter := ComputableInPolyTime.iterateWith hpar hcount hinit hstep
     (bound := fun p : LevelMeta × ReducedQuery =>
       24 * ((encProd encLevelMeta encReducedQuery p).length + 1))
@@ -1262,7 +1206,7 @@ theorem floorMulTwoPowDivSqrt2_ps {α : Type} {enc : α ↪ List Bool}
       ((fst encNat encNat).comp (snd encIntBin (encProd encNat encNat)))
       ((snd encNat encNat).comp (snd encIntBin (encProd encNat encNat)))
   have hin := (ComputableInPolySpace.of_polyTime hpack).comp (hx.prod (hn.prod hh))
-  exact (floorSqrt2_ps.comp hin).congr fun a => (floorMulTwoPowDivSqrt2_eq_core _ _ _).symm
+  exact floorSqrt2_ps.comp hin
 
 /-- The compressed soundness threshold `1 - (1 - s) / m ^ 2` is computable in polynomial time. -/
 theorem compressedSoundness_pt :
