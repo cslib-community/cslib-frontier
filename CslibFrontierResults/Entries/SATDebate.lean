@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
@@ -281,3 +282,28 @@ register_result "sat-debate-swap-branch" where
     source uses its Section 3 graph and 0 < q < 1. Graph existence is outside this \
     result. The source is an unrefereed preprint whose acknowledgements credit AI \
     systems with the proofs."
+
+register_result "sat-debate-notebook-average" where
+  title := "A notebook averages over consistent swaps in SAT debate"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 5 (a notebook averages over swaps)",
+      locator := "Section 4.4, p. 21" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.notebook_average
+  ]
+  review := .recorded
+  scope := "On the right-hand-side-true parity formula of a finite relation, assume that \
+    every set of more than r and at most 2r constraints has at least N/100 odd neighbors and \
+    that each terminal path has at most N/100 arguments. For any player with perfect recall \
+    and any behavior strategy σ, there exists a behavior strategy realizing the notebook \
+    process Rσ. The process is specified by realization probabilities, using a product of \
+    reciprocal counts of consistent choices at first exposures. On every reachable experience \
+    (a prefix of a terminal player sequence, including those of probability zero), the \
+    realization probability equals the uniform average of those of σ on histories swapped on \
+    the variables shown or supplied. We allow any user distribution and 0 ≤ q ≤ 1. The paper \
+    uses its Section 3 graph, strict length bound and 0 < q < 1. No graph existence or \
+    equilibrium conclusion is claimed. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
