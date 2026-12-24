@@ -33,9 +33,8 @@ Section 5.1, pp. 27–28):
 2. **Mini-Array (`MiniArray`)** (Section 4.2, pp. 24–25): abstract array specification supporting
    point-update semantics and unary delimiter bitmap sizing with exact delimiter-bitmap length
    theorem `delimiters_length_eq_delimiterBits` ($K + \sum_i s_i$ bits for the unary delimiter
-   bitmap alone, separate from the payload stream) and `packedBits` ($K + 2 \sum_i s_i$ bits for
-   bit-sized `(delimiters, payload)` representations); physical bit-packed Word-RAM representation
-   is deferred to Stage A4.
+   bitmap alone, separate from the payload stream); physical bit-packed Word-RAM representation is
+   deferred to Stage A4.
 3. **Local Query Router (`LocalQueryRouter` / `PrefixTrie`)** (Section 4.3, pp. 25–26): binary
    prefix-trie router (adapting Lemma 15 for prefix-free key sets: callers supply prefix-free
    keys and `insert?` rejects collisions instead of extending stored prefixes via oracle $g$),
@@ -354,12 +353,6 @@ theorem write_comm (A : MiniArray α K) {i j : Fin K} (h : i ≠ j) (u v : α) :
 omits the separate payload stream. -/
 @[expose] def delimiterBits (A : MiniArray α K) (sizeOf : α → ℕ) : ℕ :=
   K + (List.ofFn (fun i => sizeOf (A.data i))).sum
-
-/-- Total bit length `K + 2 * ∑ i, sizeOf (A.data i)` for a bit-sized `(delimiters, payload)`
-mini-array representation, summing the unary delimiter bitmap (`K + ∑ i, s_i` bits) and the
-separate undelimited payload stream (`∑ i, s_i` bits). -/
-@[expose] def packedBits (A : MiniArray α K) (sizeOf : α → ℕ) : ℕ :=
-  K + 2 * (List.ofFn (fun i => sizeOf (A.data i))).sum
 
 /-- Starting offset of item `i` within the separate undelimited payload stream (`∑ j < i, s_j`).
 In the unary `delimiters` bitmap, item `i`'s 0-run starts at index
