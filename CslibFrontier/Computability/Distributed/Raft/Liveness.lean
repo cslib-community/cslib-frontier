@@ -25,7 +25,7 @@ every server in `Q` commits (`AppliedAt`) the entry `⟨t, v⟩` at index
 **Scope and limitations (`#18797`):** This is an intermediate fixed-cluster, non-recovery progress
 witness (`∃ s', raftLts.CanReach s₀ s' ∧ ...`), **not** a universal fair-execution or timed
 post-GST termination theorem. Universal fair-execution / timed post-GST liveness, dynamic cluster
-membership changes (§6, locator not verified), log compaction/snapshots (§7, locator not verified),
+membership changes (§6, pp. 314-315), log compaction/snapshots (§7, p. 315),
 and volatile-memory crash-recovery restarts remain open under `#18797`. As documented in
 `CslibFrontier.Computability.Distributed.Raft.Defs`, `.startElection p` is enabled in every
 `ServerRole` (including `.leader`), which Phase 1 uses to advance `L`'s term from
@@ -41,8 +41,7 @@ and volatile-memory crash-recovery restarts remain open under `#18797`. As docum
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014], §§5.2–5.3, Figure 2 (locator not verified against
-  primary text)
+  USENIX ATC 2014][OngaroOusterhout2014], Figure 2 (p. 308) and §§5.2-5.3 (pp. 309-311)
 -/
 
 public section
@@ -169,12 +168,15 @@ private lemma send_recv_appendEntries_reach {s : RaftState P V} {L p : P} {t : �
       s₂.servers p = ((s.servers p).recvAppendEntriesStep p t L pi pt es lc).1 ∧
       ((s.servers p).recvAppendEntriesStep p t L pi pt es lc).2 ∈ s₂.msgs := by
   intro pi pt es lc
-  let s₂ := raftStep (raftStep s (.sendAppendEntries L p))
+  let count := (s.servers L).log.length
+  let s₂ := raftStep (raftStep s (.sendAppendEntries L p count))
     (.recvAppendEntries p t L pi pt es lc)
-  have hae : RaftMsg.appendEntries t L pi pt es lc ∈
-      (raftStep s (.sendAppendEntries L p)).msgs := by
-    simp [raftStep, raftStepCore, ServerState.makeAppendEntries, hL_ct, pi, pt, es, lc]
-  refine ⟨s₂, raftCanReach_trans (canReach_step (.sendAppendEntries L p) ⟨hL_r, hpL.symm⟩)
+  have hae : RaftMsg.appendEntries t L p pi pt es lc ∈
+      (raftStep s (.sendAppendEntries L p count)).msgs := by
+    have htake : ((s.servers L).log.drop pi).take count = es :=
+      List.take_of_length_le (by simp [count])
+    simp [raftStep, raftStepCore, ServerState.makeAppendEntries, hL_ct, pi, pt, lc, htake]
+  refine ⟨s₂, raftCanReach_trans (canReach_step (.sendAppendEntries L p count) ⟨hL_r, hpL.symm⟩)
       (canReach_step (.recvAppendEntries p t L pi pt es lc) ⟨hpL, hae⟩),
     fun q hq => raftStep_servers_ne _ _ (by simp [RaftAction.target?, hq.symm]),
     by simp [s₂, raftStep, raftStepCore],
@@ -510,7 +512,7 @@ private lemma raft_broadcastCommit_reach {L : P} {t : ℕ} {v : V} {logL : List 
 end ReachabilityHelpers
 
 /-- **Constructive Sole-Candidate Election and Commit Reachability Witness**
-([OngaroOusterhout2014], §§5.2–5.3, Figure 2, locator not verified): from any reachable Raft state
+([OngaroOusterhout2014], Figure 2, p. 308; §§5.2-5.3, pp. 309-311): from any reachable Raft state
 `s₀` in the fixed-cluster, non-recovery model where a strict-majority quorum `Q` has a sole
 candidate `L ∈ Q` whose log is at least as up-to-date as every server in `Q` and which starts a
 fresh term `t` strictly above every server's term in `Q`, there exists an explicit finite `raftLts`

@@ -11,7 +11,13 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BackPropagation
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.DispatchableForm
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EntryRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
+import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Checker
 
 /-! # Dynamic controllability of simple temporal networks with uncertainty -/
 
@@ -201,6 +207,54 @@ register_result "morris-stnu-back-propagation" where
     the bounds of a contingent link. The proof that a network accepted by the program has no such \
     loop is not that of Morris: it reads a certificate off the distances."
 
+register_result "morris-stnu-cubic-time" where
+  title := "Dynamic controllability of simple temporal networks with uncertainty is decided in \
+    cubic time on the word RAM (after Morris 2014)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2014,
+      theorem := "The O(N^3) running time of the algorithm of Figure 1, for integer bounds",
+      locator := "Section 4, the paragraph on complexity after Figure 1, with Theorem 3 for \
+        correctness; Section 2 for the definition and the bounds; Section 3 for the normal form" }
+  ]
+  theorems := [
+    Cslib.Algorithms.WordRAM.TemporalNetworks.decidesInTime_isDynamicallyControllable_real
+  ]
+  corollaries := [
+    Cslib.Algorithms.WordRAM.TemporalNetworks.decidesInTime_isDynamicallyControllable,
+    Cslib.Algorithms.WordRAM.TemporalNetworks.decidesInTime_isCausallyControllable,
+    Cslib.Algorithms.WordRAM.TemporalNetworks.inputAdmissible_encode
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet source check by an agent, not a human review: \
+    codex-source-21711 (edemaine's account), 2026-12-24, at commit \
+    57858bfdba2ff6a2350c8a95fac6f70244e0c883, recorded on #21711 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21711#pullrequestreview-6490795830). \
+    It read Sections 2 and 4, Figure 1 and Theorem 3 in the author's copy at NASA. An \
+    earlier check: source check by a non-author agent of the authoring fleet, not a \
+    human review: Claude (Opus 5.6), 2026-12-23, at commit \
+    dab296900749de8146dade6c252db17bbe036946, recorded on #21711 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21711#issuecomment-8019742379). \
+    It read Morris (2014), Sections 2-4 with Figure 1 and the remarks on sparse networks \
+    in Section 6, and compared the statements, their definitions and the program with \
+    them. It did not build the code or check the Lean proofs."
+  scope := "A fixed word-RAM program that halts within 200 (n + 1)^3 instructions for n numbered \
+    time-points, at every word width that fits a bound linear in n^2 and in the largest \
+    absolute value of a bound of the network. The theorem is for instantaneous reaction, real \
+    times and durations, least durations from zero on and positive greatest ones. Morris also \
+    requires the least duration to be less than the greatest, while here they may be equal. \
+    The bounds of the network are integers of one word each, while Morris has real bounds and \
+    no machine model. The corollaries are for integer times: dynamic controllability for \
+    positive least durations, and causal strategies, which order the events within an instant \
+    and which Morris does not have, from zero on. The program differs from Figure 1 as \
+    described in morris-stnu-back-propagation: links are not brought into normal form, a \
+    time-point has one search for each upper-case edge into it and one for its negative \
+    ordinary edges, searches start from negative edges only, every time-point is searched \
+    from, and the graph has no ordinary edges for the bounds of a contingent link. In \
+    addition, a search that reaches an unfinished time-point is dropped and later run again, \
+    instead of waiting for a recursive call, and the nearest time-point is found by a scan and \
+    not with a Fibonacci heap. The remarks of Morris on sparse networks are not covered."
+
 register_result "morris-stnu-zero-durations" where
   title := "The theorem on instantaneous reaction holds for contingent links that can \
     take no time, in dense time or with an order of the events within an instant (after Morris \
@@ -277,3 +331,243 @@ register_result "morris-stnu-back-propagation-zero-durations" where
     time-points and links, and times whose operations and order can be computed. A link that \
     always takes no time is excluded, as in the source: an example in the module shows that the \
     program can then accept a network that is not causally controllable. No running-time claim."
+
+register_result "hunsberger-posenato-stnu-dispatchability" where
+  title := "A simple temporal network with uncertainty is dispatchable iff every run of the \
+    execution algorithm succeeds (after Hunsberger and Posenato 2024)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := HunsbergerPosenato2024,
+      theorem := "Corollary 1",
+      locator := "Definition 1, p. 255; Definitions 3 and 4, p. 257; Algorithms 2-8, \
+        pp. 258-260; Theorem 2, p. 261; Corollary 1, p. 263" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.isDispatchable_iff_runsSucceed
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 06393fbba3587d5df3657e284b8f040dbe9db19e, recorded \
+    on #21220 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21220#issuecomment-7983334359). It \
+    read the proceedings version of Hunsberger and Posenato (2024), pp. 255 and 257-263, and the \
+    passages on activations and misleading waits in their ICAPS 2024 paper \
+    (HunsbergerPosenato2024Minimal), pp. 291-292. It did not check the proofs."
+  scope := "Networks with positive waits, finitely many time-points, positive least durations, \
+    distinct contingent time-points for distinct links, and times in any linearly ordered \
+    commutative group (the source uses the reals). The bounds of a link may be equal. A run is a \
+    sequence of single events, for given durations that the agent does not see, instead of the \
+    source's pseudocode with an oracle. Links end no earlier than the current time, which the \
+    source's oracle leaves implicit. The source's algorithm fails as soon as no enabled \
+    time-point can be executed by the first deadline because of its waits. Read literally, it \
+    can therefore fail in a dispatchable network if a wait is longer than the greatest duration \
+    of its link; the same authors' ICAPS 2024 paper (HunsbergerPosenato2024Minimal) shortens \
+    such waits first. Here a run fails only if it gets stuck or ends with a constraint violated, \
+    and waits can have any positive length. The module has an example. Activations may be \
+    contingent, and waits on such links count; the source's algorithm, read literally, activates \
+    waits only when an executable time-point is executed. Dispatchability for known durations is \
+    that of Morris (2016). Success includes waits on contingent time-points. No running-time \
+    claim, and nothing about making a network dispatchable."
+
+register_result "morris-stnu-dispatchable-controllable" where
+  title := "A dispatchable simple temporal network with uncertainty is dynamically controllable \
+    (after Morris 2014)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2014,
+      theorem := "Theorem 4, for positive least durations",
+      locator := "Section 5, Definition 3 and Theorem 4; Section 2 for the definition and the \
+        bounds; Section 3 for waits and the normal form" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.isDynamicallyControllable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.exists_isDynamic
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human \
+    review: Claude (Opus 5.6), 2026-12-23, at commit 06393fbba3587d5df3657e284b8f040dbe9db19e, \
+    recorded on #21220 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21220#issuecomment-7983334359). It \
+    read a report copy of Morris (2014), Section 2, Section 3 up to Definition 1 and Section 5 \
+    up to Theorem 7, not compared with the publisher's version. It did not check the proofs."
+  scope := "Instantaneous reaction, networks with positive waits, finitely many time-points, \
+    positive least durations, distinct contingent time-points for distinct links, and times in \
+    any linearly ordered commutative group. Morris also allows a least duration of zero, which \
+    is not covered. He states Theorem 4 after assuming, without loss of generality, that \
+    networks are in normal form, where every least duration is zero; here networks are taken as \
+    they are. He has the least duration strictly below the greatest; here they may be equal. The \
+    additional theorem says that the strategy respects the waits. The proof makes the source's \
+    dispatching execution explicit: the agent plans its next action as if every running link \
+    took its greatest duration, and plans again when a link ends. No running-time claim."
+
+register_result "morris-stnu-dispatchable-form" where
+  title := "Morris's algorithm with its distances saved turns a dynamically controllable simple \
+    temporal network with uncertainty into a dispatchable one (after Morris 2014)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2014,
+      theorem := "Dispatchability of the result of determineDC+, for positive least durations",
+      locator := "End of Section 4 for determineDC+; end of Section 5, after Theorem 7, for the \
+        claim; Definitions 3 and 4 and Theorems 6 and 7 for the terms and the source's argument" },
+    { paper := Morris2016,
+      theorem := "Dispatchability of all projections by plus-minus reductions, informal",
+      locator := "Section on temporal uncertainty, p. 251; Theorem 2 for vee-paths" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isSome_dispatchableForm_iff,
+    Cslib.Algorithms.TemporalNetworks.STNU.isDispatchable_of_dispatchableForm,
+    Cslib.Algorithms.TemporalNetworks.STNU.isViable_iff_of_dispatchableForm
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.le_projection_of_dispatchableForm,
+    Cslib.Algorithms.TemporalNetworks.STNU.links_of_dispatchableForm
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 01fb1578624fc9f5959f405a6f5dcedb2cba9dfd, recorded \
+    on #21424 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21424#issuecomment-8001426186). It \
+    read a report copy of Morris (2014), not compared with the publisher's version, and Morris \
+    (2016), pp. 244-252, and worked both examples by hand. It did not check the proofs."
+  scope := "Instantaneous reaction, networks with numbered time-points and links, positive least \
+    durations, distinct contingent time-points for distinct links, and times in any linearly \
+    ordered commutative group whose operations and order can be computed. Positive least \
+    durations are needed: the source assumes a normal form in which they are all zero, and an \
+    example in the module shows that the result then need not be dispatchable in the sense of its \
+    Definition 3. The program is that of morris-stnu-back-propagation, with the same differences \
+    from Figure 1, and also returns its distances. The source derives the claim from its Theorem \
+    7, that it is enough to look at projections with at most one greatest duration. As stated \
+    that theorem needs a further hypothesis: the module has an example in normal form. The proof \
+    here follows the sketch in Morris (2016) instead. That the result has the same viable dynamic \
+    strategies is not stated in the source. The bounds of a link may be equal. Dispatchability \
+    for known durations is that of Morris (2016). No running-time claim, and the result need not \
+    be minimal."
+
+register_result "cairo-rizzi-stnu-extreme-durations" where
+  title := "Dynamic controllability does not change if durations can only be least or greatest \
+    (Cairo and Rizzi 2017)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoRizzi2017,
+      theorem := "Corollary 14, second half; Definition 2; Lemma 6 (background)",
+      locator := "Section 5, p. 8:13; Section 4, pp. 8:8-8:9; Section 2, p. 8:5" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllableOn_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllableOn_extremes_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 9b32e4aa391785d74ab684498af8c273cebf4029, \
+    recorded on #21539 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8009655026). \
+    It read all of the source and compared Definition 2, Lemma 6 and Corollary 14 with \
+    the statements. It did not check the proofs. A later change, which weakens the \
+    hypotheses of a lemma and rewords the documentation, was checked by another such \
+    agent at commit e99da38f05a50e198870557b8d250bb1239de398 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21539#issuecomment-8010422481)."
+  scope := "Well-formed networks (in particular, positive least durations) with finitely many \
+    time-points, times in any linearly ordered commutative group (the source uses the \
+    reals), and delayed or instantaneous reaction (the source has delayed reaction only). \
+    The durations are known to form a situation in a set that is extremal-closed in the \
+    sense of Definition 2 and not empty, as in Section 2 of the source. No time horizon is \
+    needed, where Theorem 12 of the source assumes one. Corollary 14 itself is about least \
+    and greatest durations only, and that is the corollary here; the theorem is for every \
+    such set, as is Lemma 6 of the source, which is the soundness direction. The first half \
+    of Corollary 14, on revealing a duration early, is not stated. The proof uses the \
+    edge-generation rules and semi-reducible negative loops instead of the source's rules \
+    and its late strategy."
+
+register_result "stnu-minimum-dispatchable-networks" where
+  title := "If only contingent links fix distances, irredundant dispatchable simple temporal \
+    networks with uncertainty have the fewest entries among equivalent ones"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := HunsbergerPosenato2024Minimal,
+      theorem := "Definition 9 and Theorem 6 (background)",
+      locator := "Definition 3, p. 291; Definition 9, p. 292; Algorithm 1, p. 294; Theorem 5, \
+        p. 297; Theorem 6, p. 298" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsIrredundant.size_le
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.isIrredundant_iff,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.exists_isPart_isIrredundant
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 052813d52fd83477dde40de7dd5db2a53f0010d8, \
+    recorded on #21519 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8008692206). \
+    It read the definitions, the algorithm, Lemma 3 and Theorems 5 and 6 of the source, \
+    and recomputed the examples. It did not check the proofs. The later changes, among \
+    them that the size may be infinite, were checked by another such agent at commit \
+    33da6c0484adfd2cee2e7a4ab85083baa3558252 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937)."
+  scope := "Finitely many contingent links, positive least durations, distinct contingent \
+    time-points for distinct links, and times in any linearly ordered commutative group. \
+    The source leaves the distinctness implicit. Another hypothesis is not in the \
+    source: there are no durations for which two time-points that no chain of links \
+    joins are at a fixed distance from each other. An example in the module shows that \
+    the conclusion can fail without it. Every link has a least duration strictly below \
+    its greatest, as in the source's Definition 3; whether this is needed is left open. \
+    The source's algorithm and its Theorems 5 and 6 about it are not formalized. The \
+    algorithm removes edges with the help of stand-in edges and then removes those; here \
+    every removal has to keep the network equivalent and dispatchable. Theorem 6 states \
+    that the result has a minimal number of edges, and its proof argues that no single \
+    edge of the result can be removed. The theorem here compares an irredundant network \
+    with every equivalent dispatchable one. The size counts requirements between \
+    different time-points, and waits; it is infinite if there are infinitely many. \
+    Equivalent networks have the same links, and their bounds are not counted. No \
+    running-time claim."
+
+register_result "stnu-entry-removal" where
+  title := "A program reduces a dispatchable simple temporal network with uncertainty to an \
+    equivalent irredundant one, by an exact test for each entry"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := HunsbergerPosenato2024Minimal,
+      theorem := "Algorithms 1-3 and Theorems 3-6 (background)",
+      locator := "Algorithms 1 and 2, p. 294; Algorithm 3 and Theorem 3, p. 295; Theorem 4, \
+        p. 296; Theorem 5, p. 297; Theorem 6, p. 298" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.shrink,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.canRemove_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.size_shrink_le,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.worstDist_le_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 489ece8dc98fa753c15117a81aea7a0bdd3e5320, \
+    recorded on #21731 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21731#issuecomment-8020537055). \
+    It read Definitions 1-11, Algorithms 1-3, Lemmas 1-3, Theorems 1-6 and Corollary 1 \
+    of the source, compared the statements and definitions with them, and recomputed the \
+    examples. It did not build the code or check the Lean proofs."
+  scope := "Finitely many time-points and contingent links, positive least durations, distinct \
+    contingent time-points for distinct links, and times in any linearly ordered commutative \
+    group, nontrivial except in the corollary on the fewest entries. The list of entries has to \
+    contain all requirements and waits. The input has to be dispatchable already. The program is \
+    not the source's Algorithm 1, which adds stand-in edges, removes edges with their help and \
+    then removes those. Here entries are only removed, one at a time, each after a test on the \
+    network that is left. The test compares a requirement with the longest that the shortest path \
+    between its ends can get, which the source calls d* and computes in another way. For a wait \
+    the test first fixes the duration of its link at one value. The result is irredundant: no \
+    equivalent dispatchable network is left when some of its entries are removed. Requirements \
+    from a time-point to itself are not counted. It has the fewest entries among all equivalent \
+    dispatchable networks if every link has a least duration strictly below its greatest and only \
+    links fix distances. An example in the module shows that if more than links fix distances, \
+    the size can depend on the order in which entries are tested. The source's Theorem 6 states a \
+    minimal number of edges without the condition that only links fix distances. Equivalent \
+    networks have the same links here. The source's algorithm and its theorems are not \
+    formalized. No running-time claim."

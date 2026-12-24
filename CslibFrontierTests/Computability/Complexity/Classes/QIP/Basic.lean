@@ -10,14 +10,19 @@ module
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
+import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
-import CslibFrontier.Computability.Complexity.Classes.QIP.MMWUGapSolver
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
@@ -1666,63 +1671,67 @@ private theorem pertPolyTrace_isValid (V : QIPVerifier 3 Bool Bool) :
       ((3 / 4 - 1 / 2) ^ 2 / 2048 * qip3GapRounds Bool Bool (3 / 4) (1 / 2))
       (qip3GapExpTol Bool Bool (3 / 4) (1 / 2) / 2)
     let ρ : ℝ := (3 / 4 - 1 / 2) ^ 2 / (4096 * 5 ^ m')
-    0 < ρ ∧ (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').IsValid V (3 / 4) (1 / 2) := by
+    0 < ρ ∧ (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').IsValid V (3 / 4) (1 / 2)
+      (qip3GapRounds Bool Bool (3 / 4) (1 / 2)) := by
   intro m' K' ρ
   have h5m : (1 : ℝ) ≤ 5 ^ m' := one_le_pow₀ (by norm_num)
-  have hρ0 : 0 < ρ := by
+  have hρ0 : 0 < ρ := div_pos (by norm_num) (by positivity)
+  have hη0 : 0 < qip3GapExpTol Bool Bool (3 / 4) (1 / 2) := mul_pos (by norm_num) (Real.exp_pos _)
+  have hρ_out0 : 0 ≤ 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ := by nlinarith
+  have hρ_bd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (3 / 4 - 1 / 2) ^ 2 / 2048 := by
+    refine (by nlinarith : _ ≤ 2 * 5 ^ m' * ρ).trans_eq ?_
     dsimp only [ρ]
-    positivity
-  have hη0 : 0 < qip3GapExpTol Bool Bool (3 / 4) (1 / 2) := by
-    dsimp only [qip3GapExpTol]
-    positivity
-  have hK' : expTruncOrder
-      ((3 / 4 - 1 / 2) ^ 2 / 2048 * qip3GapRounds Bool Bool (3 / 4) (1 / 2))
-      (qip3GapExpTol Bool Bool (3 / 4) (1 / 2) / 2) = K' := rfl
+    field_simp [(by positivity : (0 : ℝ) < 5 ^ m').ne']
+    ring
   have hwh (t : ℕ) : ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t).IsHermitian ∧
-      ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t).IsHermitian := by
-    have hacc := pertPolyAcc_isHermitian V (3 / 4) (1 / 2) ρ m' K' t
-    exact ⟨isHermitian_expTrunc_add_smul_one K' _ _ hacc.1,
+      ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t).IsHermitian :=
+    let hacc := pertPolyAcc_isHermitian V (3 / 4) (1 / 2) ρ m' K' t
+    ⟨isHermitian_expTrunc_add_smul_one K' _ _ hacc.1,
       isHermitian_expTrunc_add_smul_one K' _ _ hacc.2⟩
   have hnorm_smul_one {κ : Type} [Fintype κ] [DecidableEq κ] [Nonempty κ] {r : ℝ} (hr : 0 ≤ r) :
       ‖r • (1 : Matrix κ κ ℂ)‖ ≤ r := by simp [norm_smul, abs_of_nonneg hr]
   refine ⟨hρ0, qip3ApproxTrace_isValid_of_perturbed V (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K')
-    (by norm_num) (fun t => pertSignSeq ρ ((2 : ℝ)⁻¹ •
+    (T := qip3GapRounds Bool Bool (3 / 4) (1 / 2)) (K := K') (m' := m')
+    (δ_obs := 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ) (by norm_num) le_rfl le_rfl
+    (fun t => pertSignSeq ρ ((2 : ℝ)⁻¹ •
       (partialTraceRight (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t)) -
         qip3Channel1 V (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t)))))
     (fun t _ => (hwh t).1) (fun t _ => (hwh t).2)
     (fun t _ => by
-      dsimp only
-      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).1]
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      exact hnorm_smul_one (half_pos hη0).le)
+      rw [mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).1]
+      simpa only [pertPolyTrace, qip3GapExpTol, add_sub_cancel_left] using
+        hnorm_smul_one (half_pos hη0).le)
     (fun t _ => by
-      dsimp only
-      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).2]
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      exact hnorm_smul_one (half_pos hη0).le)
+      rw [mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).2]
+      simpa only [pertPolyTrace, qip3GapExpTol, add_sub_cancel_left] using
+        hnorm_smul_one (half_pos hη0).le)
     (fun _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
     (fun _ _ _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
-    (fun t _ => isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V (hwh t).1 (hwh t).2) m')
-    (fun _ _ => rfl)
-    (by
-      have h5p : (0 : ℝ) < 5 ^ m' := by positivity
-      have hbd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (3 / 4 - 1 / 2) ^ 2 / 2048 := by
-        have h1 : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ 2 * 5 ^ m' * ρ := by nlinarith
-        refine h1.trans_eq ?_
-        dsimp only [ρ]
-        field_simp [h5p.ne']
+    (fun t _ => (isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V (hwh t).1 (hwh t).2) m').smul
+      (IsSelfAdjoint.all _))
+    (fun _ _ hZn => by
+      dsimp only [pertPolyTrace, pertPolyObs]
+      rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity)]
+      exact (mul_le_mul_of_nonneg_left hZn (by positivity)).trans_eq
+        (inv_mul_cancel₀ (by linarith)))
+    (fun _ _ hZn => by
+      dsimp only [pertPolyTrace, pertPolyObs]
+      set ρ_out := 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ
+      have h1pos : (1 + ρ_out) ≠ 0 := by linarith
+      have hsc_eq : -(ρ_out / (1 + ρ_out)) = (1 + ρ_out)⁻¹ - 1 := by
+        field_simp [h1pos]
         ring
-      exact le_min (hbd.trans (by norm_num)) hbd)
+      rw [show (1 + ρ_out)⁻¹ • pertSignSeq ρ _ m' - pertSignSeq ρ _ m' =
+          (-(ρ_out / (1 + ρ_out))) • pertSignSeq ρ _ m' by rw [hsc_eq, sub_smul, one_smul],
+        norm_smul, Real.norm_eq_abs, abs_neg, abs_of_nonneg (by positivity)]
+      exact (mul_le_mul_of_nonneg_left hZn (by positivity)).trans_eq (div_mul_cancel₀ _ h1pos))
+    (hρ_bd.trans (by norm_num)) (by linarith)
     (fun _ _ => by
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      norm_num)
+      simpa only [pertPolyTrace, add_sub_cancel_left] using
+        (by norm_num : |((3 / 4 : ℝ) - 1 / 2) ^ 2 / 512| ≤ (3 / 4 - 1 / 2) ^ 2 / 256))
     (fun _ _ => by
-      dsimp only [pertPolyTrace]
-      rw [sub_sub_cancel_left, abs_neg]
-      norm_num)⟩
+      simpa only [pertPolyTrace, sub_sub_cancel_left, abs_neg] using
+        (by norm_num : |((3 / 4 : ℝ) - 1 / 2) ^ 2 / 512| ≤ (3 / 4 - 1 / 2) ^ 2 / 256))⟩
 
 /-- Concrete 2-dimensional matrix-polynomial MMWU separation and nonzero-perturbation witness on
 `swapVerifier 3` and `hadamardCoinVerifier 3` at `(c, s) = (3 / 4, 1 / 2)`, together with
@@ -1763,7 +1772,7 @@ example :
     qip3GapExpOrder_le Bool Bool (by norm_num) (by norm_num),
     qip3GapSignIters_le Bool (by norm_num) (by norm_num),
     hρ,
-    (qip3ApproxTrace_separates (swapVerifier 3) (by norm_num) (by norm_num) hvS
+    (qip3ApproxTrace_separates (swapVerifier 3) (by norm_num) (by norm_num) le_rfl hvS
       (Or.inl hS)).mpr hS,
     qip3ApproxTrace_sound (hadamardCoinVerifier 3) (by norm_num) hvH hH⟩
 
@@ -1784,3 +1793,312 @@ example :
   norm_num at h1
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.MMWUGapSolver
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWU
+
+open Cslib Cslib.Quantum Cslib.Matrix.GaussianDyadic Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open scoped Matrix.Norms.L2Operator Kronecker
+
+/-- Explicit computable fixed-point encoding of `swapVerifier 3` at `p` fractional bits. -/
+private def swapFpInput (p : ℕ) : QIP3FixedPointInput Bool Bool where
+  v0 := false
+  acc := {true}
+  step0 := ((2 : ℕ) ^ p : ℤ) • (1 : Matrix (Bool × Bool) (Bool × Bool) GaussianInt)
+  step1 := ((2 : ℕ) ^ p : ℤ) • Matrix.of fun x y => if x = y.swap then (1 : GaussianInt) else 0
+
+/-- Computability witness: `qip3FpDecides` and all fixed-point parameters/primitives compile without
+`noncomputable`. -/
+private def computableFpCheck (inp : QIP3FixedPointInput Bool Bool) (c s : ℚ) :
+    Bool × ℕ × ℕ × ℕ × ℕ :=
+  (qip3FpDecides inp c s, qip3FpPrecision Bool Bool c s, qip3FpRounds Bool Bool c s,
+    qip3FpExpOrder Bool Bool c s, qip3FpSignIters Bool c s)
+
+/-- Concrete kernel-evaluated fixed-point arithmetic checks on `2 × 2` `GaussianInt` matrices and
+computable parameter formulas. -/
+example :
+    qip3FpGapInv (3 / 4) (1 / 2) = 5 ∧
+    fpMatDiv 2 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = 1 ∧
+    fpExpTrunc 1 2 (0 : Matrix Bool Bool GaussianInt) = (2 : ℤ) • 1 ∧
+    fpTraceNormalize 1 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = 1 ∧
+    fpNewtonSchulzStep 1 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = (2 : ℤ) • 1 := by
+  refine ⟨by norm_num [qip3FpGapInv], by decide, by decide, by decide, by decide⟩
+
+private theorem swapFpInput_approximates (p : ℕ) :
+    (swapFpInput p).Approximates (swapVerifier 3) p
+      (2 * (Fintype.card Bool * Fintype.card Bool : ℝ) / (2 : ℝ) ^ p) := by
+  have h2p : (0 : ℝ) < (2 : ℝ) ^ p := by positivity
+  refine ⟨rfl, rfl, ?_, ?_⟩
+  · have h0 : fpMatDecode p (swapFpInput p).step0 =
+        ((swapVerifier 3).step ⟨0, by decide⟩ : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
+      rw [swapFpInput, fpMatDecode_zsmul, fpMatDecode, smul_smul]
+      push_cast
+      rw [mul_inv_cancel₀ h2p.ne', one_smul]
+      have hst : ((swapVerifier 3).step 0 : Matrix (Bool × Bool) (Bool × Bool) ℂ) = 1 := by
+        simp [swapVerifier]
+      rw [hst]
+      ext x y
+      simp only [Matrix.map_apply, Matrix.one_apply]
+      split_ifs <;> simp
+    rw [h0, sub_self, norm_zero]
+    positivity
+  · have h1 : fpMatDecode p (swapFpInput p).step1 =
+        ((swapVerifier 3).step ⟨1, by decide⟩ : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
+      rw [swapFpInput, fpMatDecode_zsmul, fpMatDecode, smul_smul]
+      push_cast
+      rw [mul_inv_cancel₀ h2p.ne', one_smul]
+      have hst : ((swapVerifier 3).step 1 : Matrix (Bool × Bool) (Bool × Bool) ℂ) = swapBoolU := by
+        simp [swapVerifier]
+      rw [hst]
+      ext x y
+      simp only [Matrix.map_apply, Matrix.of_apply, swapBoolU]
+      split_ifs <;> simp
+    rw [h1, sub_self, norm_zero]
+    positivity
+
+private theorem computableFpCheck_fst (inp : QIP3FixedPointInput Bool Bool) (c s : ℚ) :
+    (computableFpCheck inp c s).1 = qip3FpDecides inp c s := by
+  dsimp only [computableFpCheck]
+
+/-- End-to-end concrete finite-precision `QIP(3)` MMWU separation and polynomial precision bound on
+`swapVerifier 3` (via explicit computable `swapFpInput`) and `hadamardCoinVerifier 3` (with `1 / √2`
+gates via `QIP3FixedPointInput.ofVerifier`) at `(c, s) = (3 / 4, 1 / 2)`. -/
+example :
+    let p := qip3FpPrecision Bool Bool (3 / 4) (1 / 2)
+    (computableFpCheck (swapFpInput p) (3 / 4) (1 / 2)).1 = true ∧
+    qip3FpDecides (swapFpInput p) (3 / 4) (1 / 2) = true ∧
+    qip3FpDecides (QIP3FixedPointInput.ofVerifier (hadamardCoinVerifier 3) p) (3 / 4) (1 / 2) =
+      false ∧
+    (p : ℝ) ≤ 524292 * Real.log (Fintype.card Bool * Fintype.card Bool ^ 2) /
+        (((3 / 4 : ℚ) : ℝ) - ((1 / 2 : ℚ) : ℝ)) ^ 2 +
+        112 * Real.log (1 / (((3 / 4 : ℚ) : ℝ) - ((1 / 2 : ℚ) : ℝ))) + 493 := by
+  intro p
+  have hS : ((3 / 4 : ℚ) : ℝ) ≤ qipUnitaryValue (swapVerifier 3) := by
+    rw [qipUnitaryValue_swapVerifier (m := 3) (by decide)]
+    norm_num
+  have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ ((1 / 2 : ℚ) : ℝ) := by
+    simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using
+      (qipUnitaryValue_hadamardCoinVerifier 3).le
+  have hSwap := qip3FpDecides_complete (swapFpInput p) (swapVerifier 3) (by norm_num) (by norm_num)
+    (swapFpInput_approximates p) hS
+  have hHad := qip3FpDecides_sound (QIP3FixedPointInput.ofVerifier (hadamardCoinVerifier 3) p)
+    (hadamardCoinVerifier 3) (by norm_num)
+    (QIP3FixedPointInput.approximates_ofVerifier (hadamardCoinVerifier 3) p) hH
+  rw [computableFpCheck_fst]
+  exact ⟨hSwap, hSwap, hHad, qip3FpPrecision_le Bool Bool (by norm_num) (by norm_num)⟩
+
+/-- Uniform intermediate entry-magnitude witness on computable `swapFpInput` across all rounds `t`,
+Taylor steps `k`, and Newton–Schulz iterations `j` (no exponential bit-width blowup). -/
+example (c s : ℚ) (hsc : s < c) :
+    let p := qip3FpPrecision Bool Bool c s
+    let T := qip3FpRounds Bool Bool c s
+    let R := qip3FpRadius Bool Bool c s
+    let K := qip3FpExpOrder Bool Bool c s
+    let m' := qip3FpSignIters Bool c s
+    ∀ t < T, ∀ k ≤ K, ∀ j ≤ m',
+      let r := qip3FpRound (swapFpInput p) c s t
+      let st₁ := (fpExpTruncStep p r.logPot₁)^[k] (fpExpTruncInit p)
+      let Zj := (fpNewtonSchulzStep p)^[j] r.signInit
+      (∀ i₁ i₂, (st₁.acc i₁ i₂).re.natAbs ≤ 2 ^ (p + 2 * R + 3) ∧
+        (st₁.acc i₁ i₂).im.natAbs ≤ 2 ^ (p + 2 * R + 3)) ∧
+      (∀ i₁ i₂, (Zj i₁ i₂).re.natAbs ≤ 2 ^ (p + 1) ∧ (Zj i₁ i₂).im.natAbs ≤ 2 ^ (p + 1)) := by
+  intro p T R K m' t ht k hk j hj
+  obtain ⟨_, _, _, _, hexp, _, _, hns, _⟩ :=
+    qip3FpSolver_entry_bounds (swapFpInput p) (swapVerifier 3) hsc (swapFpInput_approximates p) t ht
+  exact ⟨(hexp k hk).2.1, hns j hj⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWU
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWUSpace
+
+open Cslib.Quantum Cslib.Complexity Cslib.Matrix.GaussianDyadic Turing.MultiTapeTM
+open Cslib.Quantum.Parallelization.Internal
+open scoped Matrix.Norms.L2Operator
+
+/-- Executable encoding checks on `encGaussianInt` and `encQIP3EntryQuery`. -/
+example :
+    encGaussianInt ⟨-1, 2⟩ ≠ encGaussianInt ⟨1, 2⟩ ∧
+    encGaussianInt ⟨0, 1⟩ ≠ encGaussianInt ⟨1, 0⟩ ∧
+    encQIP3EntryQuery ⟨1, 2, 3, 4⟩ ≠ encQIP3EntryQuery ⟨2, 1, 3, 4⟩ ∧
+    encQIP3EntryQuery ⟨1, 2, 3, 4⟩ ≠ encQIP3EntryQuery ⟨1, 2, 4, 3⟩ := by decide
+
+private abbrev expDim (x : List Bool) : ℕ := 2 * 2 ^ x.length
+
+private theorem one_lt_expDim (x : List Bool) : 1 < expDim x := by
+  have : 1 ≤ 2 ^ x.length := Nat.one_le_two_pow
+  dsimp only [expDim]; omega
+
+/-- Exponential-dimension (`2 ^ (|x| + 1)`) interactive 3-message verifier: applies `SWAP` on the
+final turn iff `x.headD false = true`, and accepts iff the private register equals `1`. -/
+private noncomputable def expSwapVerifier (x : List Bool) :
+    QIPVerifier 3 (Fin (expDim x)) (Fin (expDim x)) where
+  v0 := ⟨0, Nat.zero_lt_of_lt (one_lt_expDim x)⟩
+  m0 := ⟨0, Nat.zero_lt_of_lt (one_lt_expDim x)⟩
+  acc := {⟨1, one_lt_expDim x⟩}
+  step j := if j.val = 1 ∧ x.headD false = true then permUnitary (Equiv.prodComm _ _) else 1
+
+private theorem expSwapVerifier_value_yes {x : List Bool} (hx : x.headD false = true) :
+    (1 : ℝ) ≤ qipUnitaryValue (expSwapVerifier x) := by
+  let v0 : Fin (expDim x) := ⟨0, Nat.zero_lt_of_lt (one_lt_expDim x)⟩
+  let v1 : Fin (expDim x) := ⟨1, one_lt_expDim x⟩
+  let P : UnitaryProver (expSwapVerifier x) (Fin 1) :=
+    ⟨0, ket (v1, 0), norm_ket _, fun _ => 1⟩
+  refine le_trans ?_ (acceptProb_le_qipUnitaryValue _ P)
+  have hinit : P.initVec = ket ((v0, v1), (0 : Fin 1)) := by
+    ext ⟨⟨v, m⟩, p⟩
+    by_cases hv : v = 0 <;> by_cases hm : m = v1 <;>
+      simp [UnitaryProver.initVec, P, expSwapVerifier, v0, reindexVec_apply, prodState_apply,
+        ket_apply, hv, hm, Subsingleton.elim p 0]
+  have hamp : P.finalState.ofLp ((v1, v0), 0) = 1 := by
+    have ht0 : P.turn ⟨0, by decide⟩ = 1 := rfl
+    change (P.stateAfter 1 le_rfl).ofLp ((v1, v0), 0) = 1
+    simp only [UnitaryProver.stateAfter, hinit, ht0]
+    simp only [expSwapVerifier, hx, and_true, ↓reduceIte, Nat.zero_ne_one,
+      unitaryLeft_one, unitaryRight_one, unitaryEquiv_one]
+    rw [unitaryEquiv_apply, unitaryLeft]
+    simp [kronUnitary, Matrix.mulVec, dotProduct, Matrix.kroneckerMap_apply, permUnitary_apply,
+      Matrix.one_apply, ket_apply, v0, v1]
+  unfold UnitaryProver.acceptProb acceptProbVec measureProb
+  have hmem : ((v1, v0), (0 : Fin 1)) ∈
+      Finset.univ.filter (fun q : (Fin (expDim x) × Fin (expDim x)) × Fin 1 =>
+        q.1.1 ∈ (expSwapVerifier x).acc) := by simp [expSwapVerifier, v1]
+  have hle := Finset.single_le_sum (f := fun q => ‖P.finalState.ofLp q‖ ^ 2)
+    (fun _ _ => sq_nonneg _) hmem
+  simpa [hamp] using hle
+
+private theorem expSwapVerifier_value_no {x : List Bool} (hx : x.headD false = false) :
+    qipUnitaryValue (expSwapVerifier x) ≤ 0 := by
+  refine (qipUnitaryValue_le_iff _).mpr fun d P => ?_
+  have hfin : P.finalState = unitaryEquiv (unitaryRight (P.turn 0)) P.initVec := by
+    change P.stateAfter 1 le_rfl = _
+    simp only [UnitaryProver.stateAfter, expSwapVerifier, hx, Bool.false_eq_true, and_false,
+      ↓reduceIte, unitaryLeft_one, unitaryEquiv_one]
+    rfl
+  rw [UnitaryProver.acceptProb, hfin, acceptProbVec_unitaryRight]
+  refine le_of_eq (Finset.sum_eq_zero fun ⟨⟨v, m⟩, p⟩ hmem => ?_)
+  have hv : v = ⟨1, one_lt_expDim x⟩ := by simpa [expSwapVerifier] using hmem
+  have hne : v ≠ 0 := by simp [hv, Fin.ext_iff]
+  simp [UnitaryProver.initVec, expSwapVerifier, reindexVec_apply, prodState_apply, ket_apply, hne]
+
+private def expSwapScale (c s : ℚ) (x : List Bool) : GaussianInt :=
+  ((2 ^ qip3FpPrecision (Fin (expDim x)) (Fin (expDim x)) c s : ℕ) : GaussianInt)
+
+private theorem expDim_ps : ComputableInPolySpace expDim encBits encNat :=
+  .of_polyTime (.binary_mul' (.const 2) (ComputableInPolyTime.binary_two_pow.comp .length_bits))
+
+private theorem expSwapScale_ps (c s : ℚ) (hcs : |c - s| ≤ 1) :
+    ComputableInPolySpace (fun q : List Bool × QIP3EntryQuery => expSwapScale c s q.1)
+      (encProd encBits encQIP3EntryQuery) encGaussianInt := by
+  have hd_sz : PolyBounded (fun x : List Bool => (encBits x).length) (fun x => (expDim x).size) :=
+    by simpa only [length_encNat_eq_size] using expDim_ps.polyBounded_length
+  have hp := computableInPolySpace_qip3FpPrecision expDim_ps expDim_ps
+    (.of_polyTime (.const c)) (.of_polyTime (.const s))
+  have hp_bd := polyBounded_qip3FpPrecision hd_sz hd_sz (fun _ => hcs) (.const _)
+  have h2p := ComputableInPolySpace.twoPow hp hp_bd
+  exact (ComputableInPolySpace.of_polyTime ComputableInPolyTime.gaussianInt_natCast).comp
+    (h2p.comp (.of_polyTime (ComputableInPolyTime.fst encBits encQIP3EntryQuery)))
+
+private def expSwapOracle (c s : ℚ) (hcs : |c - s| ≤ 1) : QIP3PolySpaceOracle encBits where
+  dimV := expDim
+  dimM := expDim
+  v0 _ := 0
+  v0_lt x := Nat.zero_lt_of_lt (one_lt_expDim x)
+  acc _ v := decide (v = 1)
+  step0 x q :=
+    if decide (q.rowV = q.colV) && decide (q.rowM = q.colM) then expSwapScale c s x else 0
+  step1 x q :=
+    if (if x.headD false then decide (q.rowV = q.colM) && decide (q.rowM = q.colV)
+        else decide (q.rowV = q.colV) && decide (q.rowM = q.colM)) then
+      expSwapScale c s x
+    else 0
+  computableInPolySpace_dimV := expDim_ps
+  computableInPolySpace_dimM := expDim_ps
+  computableInPolySpace_v0 := .of_polyTime (.const 0)
+  computableInPolySpace_acc := .of_polyTime (.decide_eq' (.snd _ _) (.const 1))
+  computableInPolySpace_step0 := by
+    have hq := ComputableInPolyTime.snd encBits encQIP3EntryQuery
+    have hid := ComputableInPolyTime.bool_and'
+      (.decide_eq' (encQIP3EntryQuery_rowV_polyTime hq) (encQIP3EntryQuery_colV_polyTime hq))
+      (.decide_eq' (encQIP3EntryQuery_rowM_polyTime hq) (encQIP3EntryQuery_colM_polyTime hq))
+    exact (ComputableInPolySpace.of_polyTime hid).ite (expSwapScale_ps c s hcs)
+      (.of_polyTime (.const 0))
+  computableInPolySpace_step1 := by
+    have hq := ComputableInPolyTime.snd encBits encQIP3EntryQuery
+    have hid := ComputableInPolyTime.bool_and'
+      (.decide_eq' (encQIP3EntryQuery_rowV_polyTime hq) (encQIP3EntryQuery_colV_polyTime hq))
+      (.decide_eq' (encQIP3EntryQuery_rowM_polyTime hq) (encQIP3EntryQuery_colM_polyTime hq))
+    have hsw := ComputableInPolyTime.bool_and'
+      (.decide_eq' (encQIP3EntryQuery_rowV_polyTime hq) (encQIP3EntryQuery_colM_polyTime hq))
+      (.decide_eq' (encQIP3EntryQuery_rowM_polyTime hq) (encQIP3EntryQuery_colV_polyTime hq))
+    have hhd := ComputableInPolyTime.bitsHeadDWithInput
+      (ComputableInPolyTime.fst encBits encQIP3EntryQuery) (.const false)
+    exact ((ComputableInPolySpace.of_polyTime hhd).ite (.of_polyTime hsw) (.of_polyTime hid)).ite
+      (expSwapScale_ps c s hcs) (.of_polyTime (.const 0))
+
+private theorem expSwapOracle_approx (c s : ℚ) (hcs : |c - s| ≤ 1) (x : List Bool) :
+    let p := qip3FpPrecision (Fin (expDim x)) (Fin (expDim x)) c s
+    ((expSwapOracle c s hcs).toInput x).Approximates (expSwapVerifier x) p
+      (2 * (Fintype.card (Fin (expDim x)) * Fintype.card (Fin (expDim x)) : ℝ) / (2 : ℝ) ^ p) := by
+  intro p
+  have hdec {A : Matrix (Fin (expDim x) × Fin (expDim x)) (Fin (expDim x) × Fin (expDim x))
+      GaussianInt} {U : Matrix _ _ ℂ}
+      (h : ∀ r k, A r k = if U r k = 1 then ((2 ^ p : ℕ) : GaussianInt) else 0)
+      (h01 : ∀ r k, U r k = 0 ∨ U r k = 1) : ‖fpMatDecode p A - U‖ ≤
+        2 * (Fintype.card (Fin (expDim x)) * Fintype.card (Fin (expDim x)) : ℝ) / (2 : ℝ) ^ p := by
+    have heq : fpMatDecode p A = U := by
+      ext r k
+      simp only [fpMatDecode_apply, h, Complex.real_smul]
+      rcases h01 r k with h0 | h1
+      · simp [h0]
+      · simp only [h1, ↓reduceIte]
+        rw [map_natCast, Nat.cast_pow, Nat.cast_ofNat, Complex.ofReal_inv, Complex.ofReal_pow,
+          Complex.ofReal_ofNat]
+        exact inv_mul_cancel₀ (pow_ne_zero p two_ne_zero)
+    rw [heq, sub_self, norm_zero]; positivity
+  refine ⟨rfl, ?_, hdec (fun ⟨rv, rm⟩ ⟨cv, cm⟩ => ?_) (fun r k => ?_),
+    hdec (fun ⟨rv, rm⟩ ⟨cv, cm⟩ => ?_) (fun r k => ?_)⟩
+  · change (Finset.univ.filter fun v : Fin (expDim x) => decide (v.val = 1) = true) =
+      {⟨1, one_lt_expDim x⟩}
+    ext v
+    simp [Fin.ext_iff]
+  · simp only [expSwapOracle, expSwapScale, QIP3PolySpaceOracle.toInput, expSwapVerifier,
+      Nat.zero_ne_one, false_and, ↓reduceIte, Submonoid.coe_one, Matrix.one_apply, Prod.mk.injEq,
+      Fin.ext_iff, Bool.and_eq_true, decide_eq_true_eq, p]
+    by_cases h : rv.val = cv.val ∧ rm.val = cm.val <;> simp [h]
+  · simp only [expSwapVerifier, Nat.zero_ne_one, false_and, ↓reduceIte, Submonoid.coe_one,
+      Matrix.one_apply]; split_ifs <;> simp
+  · cases hx : x.headD false <;>
+      simp only [expSwapOracle, expSwapScale, QIP3PolySpaceOracle.toInput, expSwapVerifier, hx,
+        and_true, and_false, ↓reduceIte, Bool.false_eq_true, Submonoid.coe_one, Matrix.one_apply,
+        permUnitary_apply, Equiv.prodComm_apply, Prod.swap, Prod.mk.injEq, Fin.ext_iff,
+        Bool.and_eq_true, decide_eq_true_eq, p]
+    · by_cases h : rv.val = cv.val ∧ rm.val = cm.val <;> simp [h]
+    · by_cases h : rv.val = cm.val ∧ rm.val = cv.val <;> simp [h]
+  · cases hx : x.headD false <;>
+      simp only [expSwapVerifier, hx, and_true, and_false, ↓reduceIte, Bool.false_eq_true,
+        Submonoid.coe_one, Matrix.one_apply, permUnitary_apply] <;> split_ifs <;> simp
+
+/-- End-to-end external-module witness: exponential-dimension interactive `expSwapOracle` at both
+`(2 / 3, 1 / 3)` and the tight boundary `(1, 0)` places `{x | x.headD false = true}` in
+`PSPACE encBits` and yields a polynomial-space `qip3FpDecides` evaluator. -/
+example :
+    let O := expSwapOracle (2 / 3) (1 / 3) (by norm_num)
+    ComputableInPolySpace (fun x => qip3FpDecides (O.toInput x) (2 / 3) (1 / 3)) encBits encBool ∧
+    PromiseProblem.ofSet {x : List Bool | x.headD false = true} ∈ promiseClass (PSPACE encBits) ∧
+    {x : List Bool | x.headD false = true} ∈ PSPACE encBits := by
+  intro O
+  have hdec := computableInPolySpace_qip3FpDecides O
+    (.of_polyTime (.const (2 / 3 : ℚ))) (.of_polyTime (.const (1 / 3 : ℚ)))
+    (fun _ => by norm_num) (fun _ => by norm_num) (.const _)
+    (fun x => ⟨expSwapVerifier x, expSwapOracle_approx (2 / 3) (1 / 3) (by norm_num) x⟩)
+  have hmem := mem_promiseClass_PSPACE_of_qip3Oracle
+    (X := PromiseProblem.ofSet {x : List Bool | x.headD false = true})
+    (expSwapOracle 1 0 (by norm_num)) expSwapVerifier
+    (.of_polyTime (.const (1 : ℚ))) (.of_polyTime (.const (0 : ℚ)))
+    (fun _ => by norm_num) (.const _)
+    (fun x _ _ => expSwapOracle_approx 1 0 (by norm_num) x)
+    (fun x hx => by rw [Rat.cast_one]; exact expSwapVerifier_value_yes hx)
+    (fun x hx => by rw [Rat.cast_zero]; exact expSwapVerifier_value_no (Bool.eq_false_iff.mpr hx))
+  exact ⟨hdec, hmem, ofSet_mem_promiseClass.mp hmem⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWUSpace

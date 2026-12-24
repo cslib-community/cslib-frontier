@@ -96,7 +96,7 @@ CONDITIONS = {
     **dict.fromkeys((
         "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
         "Test real Lake cache publication staging", "Test post-build Python tooling",
-        "Test command-line tools", "Test import generation with custom source directories",
+        "Test command-line tools",
     ), "needs.select-checks.outputs.tooling == 'true'"),
 }
 MIRRORED_KEYS = frozenset({"name", "run", "working-directory", "env", "if", "id"})
@@ -332,7 +332,10 @@ class WorkflowParityTests(unittest.TestCase):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
-        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier CslibFrontierResults")
+        self.assertEqual(
+            steps["lake build"]["run"],
+            "lake build @cslib-frontier CslibFrontierResults @/security_premises",
+        )
         self.assertEqual(script_lines(steps["lake lint"]["run"]),
                          ("python3 -B scripts/run_linter.py",))
         names = list(steps)
@@ -1592,7 +1595,7 @@ def _lean_test_requirement(path: Path) -> LeanTestRequirement | None:
     for node in tree.body:
         if isinstance(node, ast.Assign):
             rhs = ast.get_source_segment(src, node.value) or ""
-            if ".lake/" in rhs or "mk_all" in rhs:
+            if ".lake/" in rhs:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         lean_path_vars.add(target.id)

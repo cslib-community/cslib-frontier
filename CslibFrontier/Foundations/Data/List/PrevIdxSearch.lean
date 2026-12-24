@@ -16,7 +16,11 @@ import CslibFrontier.Foundations.Data.Option
 A budgeted search for `listPrevIdx?` answers with a `PrevResult`: a hit, a certified miss, or
 `unknown` when its budget runs out. `PrevResult.Sound` relates an answer to the exact search, so
 `unknown` is always sound, and `PrevResult.sound_pred_append` combines the searches of the two
-parts of a concatenation with a budgeted fallback into the left part.
+parts of a concatenation with a budgeted fallback into the left part. A search for a key whose
+occurrences lie in one part shifts that part's answer (`PrevResult.shift`), and a search for
+several keys takes the maximum of their answers (`PrevResult.max`, `PrevResult.maxList`). The
+budget lemmas bound how much of the budget such combinations spend when the parts never answer
+`unknown`.
 
 `replicatePrevSearch` searches a concatenation of `m` equal-length blocks whose matches lie in a
 stride-`n` interval `[lo, hi)`, such as the copies of a replicated circuit. It clips the blocks to
@@ -26,12 +30,22 @@ block, given as a callback, from the last block downward while its budget lasts.
 ## Main definitions
 
 * `PrevResult`, `PrevResult.Sound`: the three-valued answer of a budgeted search and its meaning.
+* `PrevResult.shift`, `PrevResult.max`, `PrevResult.maxList`: translating and combining answers.
 * `replicatePrevLoop`, `replicatePrevSearch`: the budgeted search over equal-length blocks.
 
 ## Main results
 
 * `PrevResult.sound_pred_append`: a budgeted search of a concatenation is sound if the searches
   of its parts are.
+* `PrevResult.sound_append_right`, `PrevResult.sound_append_fallback`: the same for a key that
+  occurs only in the right part, and for a key that the right part reads only as itself.
+* `PrevResult.sound_maxList`: searching every key soundly is sound for the maximum answer.
+* `PrevResult.budget_maxList`: if each search started with at least `C` budget answers and spends
+  at most `C`, then their maximum over `l` keys, started with at least `l * C` budget, answers and
+  spends at most `l * C`.
+* `PrevResult.budget_fallback`: if a search answers leaving at least `r`, and its fallback started
+  with at least `r` answers leaving at least `target`, then the combined search answers leaving at
+  least `target`.
 * `listPrevIdx?_eq_none_of_support`: a predicate supported in an empty interval has no match.
 * `replicatePrevLoop_sound`, `replicatePrevSearch_sound`: the search over blocks is sound if each
   block's search is.
@@ -112,6 +126,145 @@ theorem sound_pred_append {off budget k : ℕ} {l r : List α} {P : α → Bool}
     · exact hs ‹_›
     · cases budget with | zero => trivial | succ b => exact hf b
   · trivial
+
+/-! ### Combining results -/
+
+/-- Shift a hit index right by `off`. -/
+def shift (off : ℕ) : PrevResult → PrevResult
+  | hit j => hit (off + j)
+  | miss => miss
+  | unknown => unknown
+
+/-- Maximum of two results; `unknown` propagates. -/
+def max : PrevResult → PrevResult → PrevResult
+  | hit a, hit b => hit (Nat.max a b)
+  | hit a, miss => hit a
+  | miss, hit b => hit b
+  | miss, miss => miss
+  | _, _ => unknown
+
+/-- Shifting a sound result is sound for the shifted answer. -/
+theorem sound_shift {r : PrevResult} {x : Option ℕ} (off : ℕ) (h : r.Sound x) :
+    (r.shift off).Sound (x.map (off + ·)) := by
+  cases r <;> simp_all [Sound, shift]
+
+/-- The maximum of two sound results is sound for the maximum of the answers. -/
+theorem sound_max {r₁ r₂ : PrevResult} {x₁ x₂ : Option ℕ}
+    (h₁ : r₁.Sound x₁) (h₂ : r₂.Sound x₂) : (r₁.max r₂).Sound (Max.max x₁ x₂) := by
+  cases r₁ <;> cases r₂ <;> simp_all [Sound, max]
+
+/-- Searching the right part first either produces a translated hit, exhausts the
+budget, or passes the remaining budget to the left part. -/
+theorem sound_fallback {off : ℕ} {r : PrevResult × ℕ} {x y : Option ℕ}
+    {fallback : ℕ → PrevResult × ℕ} (hr : r.1.Sound y)
+    (hf : ∀ b, (fallback b).1.Sound x) :
+    (match r with
+     | (.hit j, b) => (hit (off + j), b)
+     | (.unknown, b) => (unknown, b)
+     | (.miss, b) => fallback b).1.Sound
+      (match (generalizing := false) y with | some j => some (off + j) | none => x) := by
+  obtain ⟨r, b⟩ := r
+  cases r <;> simp only [Sound] at hr
+  · rw [hr]
+    rfl
+  · rw [hr]
+    exact hf b
+  · trivial
+
+/-- If the key does not occur in the left part and has the single preimage `u` in the right
+part, a search of the right part for `u`, shifted by the length of the left part, is sound for
+the concatenation. This also handles a cutoff inside the left part. -/
+theorem sound_append_right [BEq α] [LawfulBEq α] {β : Type*} [BEq β] [LawfulBEq β]
+    {l : List α} {r : List β} {f : β → α} {w : α} {u : β} {off k b : ℕ} {res : PrevResult × ℕ}
+    (hlen : l.length = off) (hl : w ∉ l) (hr : ∀ x ∈ r, f x = w ↔ x = u)
+    (hs : res.1.Sound (listPrevIdx? r (· == u) (k - off))) :
+    (if k ≤ off then (miss, b) else (res.1.shift off, res.2)).1.Sound
+      (listPrevIdx? (l ++ r.map f) (· == w) k) := by
+  simp only [listPrevIdx?_append, hlen, listPrevIdx?_map_beq hr, listPrevIdx?_beq_eq_none hl]
+  split
+  · rfl
+  · have h := sound_shift off hs
+    cases e : listPrevIdx? r (· == u) (k - off) <;> rw [e] at h <;> exact h
+
+/-- If the right part reads the key `w` only as itself, searching the right part first and, on a
+miss, the whole left part with the remaining budget is sound for the concatenation. A cutoff
+inside the left part searches only the left part. -/
+theorem sound_append_fallback [BEq α] [LawfulBEq α] {l r : List α} {f : α → α} {w : α}
+    {off k b : ℕ} {left : ℕ → ℕ → PrevResult × ℕ} {right : PrevResult × ℕ}
+    (hlen : l.length = off) (hf : ∀ x ∈ r, f x = w ↔ x = w)
+    (hl : ∀ b j, (left b j).1.Sound (listPrevIdx? l (· == w) j))
+    (hr : right.1.Sound (listPrevIdx? r (· == w) (k - off))) :
+    (if k ≤ off then left b k else
+      match (generalizing := false) right with
+      | (.hit j, b') => (hit (off + j), b')
+      | (.unknown, b') => (unknown, b')
+      | (.miss, b') => left b' off).1.Sound (listPrevIdx? (l ++ r.map f) (· == w) k) := by
+  rw [listPrevIdx?_append, hlen]
+  split
+  · exact hl b k
+  · rw [listPrevIdx?_map_beq hf]
+    exact sound_fallback hr fun b' => hl b' off
+
+/-- Run a budgeted search `f` for every key in `os`, passing the remaining budget along, and take
+the `PrevResult.max` of the results. -/
+def maxList {β : Type*} (f : ℕ → β → PrevResult × ℕ) : ℕ → List β → PrevResult × ℕ
+  | rem, [] => (miss, rem)
+  | rem, o :: os =>
+    let r₁ := f rem o
+    let r₂ := maxList f r₁.2 os
+    (r₁.1.max r₂.1, r₂.2)
+
+/-- Searching every key soundly is sound for the maximum of the answers. -/
+theorem sound_maxList {β : Type*} {f : ℕ → β → PrevResult × ℕ} {g : β → Option ℕ}
+    (hf : ∀ rem o, (f rem o).1.Sound (g o)) :
+    ∀ rem os, (maxList f rem os).1.Sound ((os.map g).foldr Max.max none)
+  | _, [] => rfl
+  | rem, o :: os => sound_max (hf rem o) (sound_maxList hf (f rem o).2 os)
+
+/-! ### Budgets -/
+
+/-- An exact answer is never `unknown`. -/
+@[simp] theorem ofOption_ne_unknown (x : Option ℕ) : ofOption x ≠ unknown := by
+  cases x <;> simp [ofOption]
+
+/-- Shifting keeps a known answer known. -/
+theorem shift_ne_unknown {r : PrevResult} (off : ℕ) (h : r ≠ unknown) : r.shift off ≠ unknown := by
+  cases r <;> simp_all [shift]
+
+/-- If every search of a key in `os` that starts with at least `C` budget answers and spends at
+most `C`, then `maxList` over `os`, started with at least `os.length * C` budget, answers and
+spends at most `os.length * C`. -/
+theorem budget_maxList {β : Type*} {f : ℕ → β → PrevResult × ℕ} {C : ℕ} :
+    ∀ (os : List β) (rem : ℕ),
+      (∀ r o, o ∈ os → C ≤ r → (f r o).1 ≠ unknown ∧ r - C ≤ (f r o).2) →
+      os.length * C ≤ rem →
+      (maxList f rem os).1 ≠ unknown ∧ rem - os.length * C ≤ (maxList f rem os).2
+  | [], _, _, _ => by simp [maxList]
+  | o :: os, rem, hf, hrem => by
+    simp only [List.length_cons, Nat.add_mul, Nat.one_mul] at hrem ⊢
+    obtain ⟨ho, hcost⟩ := hf rem o List.mem_cons_self (by omega)
+    obtain ⟨hos, hrest⟩ := budget_maxList os (f rem o).2
+      (fun r x hx => hf r x (List.mem_cons_of_mem _ hx)) (by omega)
+    have hmax {a b : PrevResult} (ha : a ≠ unknown) (hb : b ≠ unknown) : a.max b ≠ unknown := by
+      cases a <;> cases b <;> simp_all [max]
+    exact ⟨hmax ho hos, le_trans (by omega) hrest⟩
+
+/-- Budget form of `sound_fallback`: if the first search answers with at least `r` budget left,
+and the fallback answers with at least `target ≤ r` left whenever it starts with at least `r`,
+then the combined search answers with at least `target` left. -/
+theorem budget_fallback {off r target : ℕ} {p : PrevResult × ℕ} {fallback : ℕ → PrevResult × ℕ}
+    (hp : p.1 ≠ unknown ∧ r ≤ p.2) (ht : target ≤ r)
+    (hf : ∀ b, r ≤ b → (fallback b).1 ≠ unknown ∧ target ≤ (fallback b).2) :
+    let res : PrevResult × ℕ := match (generalizing := false) p with
+      | (.hit j, b) => (hit (off + j), b)
+      | (.unknown, b) => (unknown, b)
+      | (.miss, b) => fallback b
+    res.1 ≠ unknown ∧ target ≤ res.2 := by
+  obtain ⟨res, b⟩ := p
+  cases res with
+  | hit j => exact ⟨by simp, ht.trans hp.2⟩
+  | miss => exact hf b hp.2
+  | unknown => exact absurd rfl hp.1
 
 end PrevResult
 

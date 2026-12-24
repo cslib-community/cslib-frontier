@@ -7,11 +7,15 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.RelativeDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 
-/-! # Simple temporal networks: consistency, the minimal network and dispatchability -/
+/-! # Simple temporal networks: consistency, the minimal network, dispatchability and decoupling -/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -122,3 +126,232 @@ register_result "morris-stn-dispatchability" where
     when there is a cycle of zero-weight arcs; the module has an example, and its proof goes \
     from (i) to (iv) directly. No running-time claim, and nothing about making a network \
     dispatchable."
+
+register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
+  title := "Without fixed distances, removing the dominated edges gives a minimum dispatchable \
+    network (after Muscettola, Morris and Tsamardinos 1998)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := MuscettolaMorrisTsamardinos1998,
+      theorem := "After Theorems 2 and 4 with the triangle rule of Theorem 3, and the minimality \
+        claim of Section 5, without fixed distances",
+      locator := "Abstract, p. 444; dispatchability, p. 446; Theorem 2, p. 446; Definition 1 and \
+        Theorems 3 and 4, p. 447; Sections 4 and 5, pp. 448-449; proofs, pp. 449-452" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_removeDominated,
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_removeDominated_iff,
+    Cslib.Algorithms.TemporalNetworks.eq_removeDominated_of_isDispatchable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ncard_removeDominated_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 465f23b4de1a32029f3780cfb7962185f5d4bf92, recorded on \
+    #21449 (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003059985). \
+    It read a scan of all of the source, and Morris (2016), pp. 244-249, and worked the examples \
+    by hand. It did not check the proofs. The later changes to the definition of domination and \
+    to the assumptions were checked by another such agent at commit \
+    bd4dd6022625a478c27748889f311710b67bfef5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21449#issuecomment-8003823727)."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source uses the reals and a connected network). No two \
+    time-points may be at a fixed distance from each other, so tasks of fixed duration are not \
+    covered. The source has no such condition; Morris (2016), p. 246, notes that its algorithm \
+    can then give a network that is not equivalent, and the module has examples. Only the \
+    lower bound allows fixed distances. It needs a nontrivial G. That the schedules stay the \
+    same also holds in linearly ordered cancellative commutative monoids. Dispatchability is \
+    that of Morris (2016), not the controller of the source, and domination is the triangle \
+    rule of Theorem 3, not Definition 1; that they agree is not proved. Theorems 2 and 4 are \
+    not stated separately. The proof uses vee-paths. No running-time claim."
+
+register_result "tsamardinos-muscettola-morris-minimal-form" where
+  title := "A minimum dispatchable network for plans with fixed distances (after Tsamardinos, \
+    Muscettola and Morris 1998)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := TsamardinosMuscettolaMorris1998,
+      theorem := "The network that steps 2 and 3 of Figure 3 describe, with Lemma 1 and Theorem 8, \
+        and the claim that it has the minimum number of edges",
+      locator := "Abstract, p. 254; Theorem 1, pp. 255-256; Figure 3, p. 256; rigid components, \
+        pp. 258-259; Lemma 1 and Theorem 8, p. 259" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_minimalForm_iff,
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_minimalForm,
+    Cslib.Algorithms.TemporalNetworks.ncard_minimalForm_le
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.minimalForm_eq_removeDominated
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 191507ec5dd8cc0067b2904b7d74423d25dc64e3, \
+    recorded on #21477 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21477#issuecomment-8005458468). \
+    It read all of the source and worked Figure 1 by hand. It did not review the proofs \
+    line by line. The later change to the hypotheses of the corollary was checked by the \
+    same agent at commit d426ad1b186e7d77968dd730c7aa2ed0f177687d \
+    (https://github.com/cslib-community/cslib-frontier/pull/21477#issuecomment-8006147063)."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source names no number type). No two time-points may \
+    be forced to be simultaneous (both distances 0). The source assumes this for Theorem \
+    8 and collapses such time-points before; that is a separate result, and examples \
+    show that without the hypothesis the schedules can change and the result can have \
+    too many entries. The source joins time-points at fixed distances in a doubly-linked \
+    chain without stating the order; here it is the order of the times. That no \
+    equivalent dispatchable network has fewer entries needs a nontrivial G. The source \
+    claims this without a separate proof for fixed distances, and the proof here is not \
+    from the source. The result is defined on the closed matrix. The algorithm of the \
+    source, which works on the input graph, is not formalized, and there is no claim \
+    about its time or space. Its method for the smallest maximum outdegree is not \
+    covered. Lemma 1 and Theorem 8 are not stated separately. Domination is defined by \
+    the triangle rule of Theorem 1; that this agrees with the source's notion of \
+    subsumed propagations is not proved. Dispatchability is that of Morris (2016), not \
+    the controller of the source, and the proof uses vee-paths."
+
+register_result "stn-minimum-dispatchable-merged" where
+  title := "After merging simultaneous time-points, every consistent simple temporal network has a \
+    smallest dispatchable form"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := TsamardinosMuscettolaMorris1998,
+      theorem := "Collapsing of zero-related nodes (background); Theorem 7 with distance 0 \
+        (background); Theorem 8 (background)",
+      locator := "Rigid Component Edge Rearrangement and Rigid Component Edge Elimination, p. 259" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_minimum_dispatchable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ncard_minimalForm_merge_le,
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_merge,
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_merge_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 8ef1efa3b188aebbe451823bb9088c5316a49e6f, \
+    recorded on #21540 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21540#issuecomment-8009733999). \
+    It read all of the source and compared its collapsing of zero-related nodes, Theorem \
+    7 and Theorem 8 with the statements. It did not review the proofs line by line."
+  scope := "Consistent networks with finitely many time-points and times in a linearly ordered \
+    commutative group. Time-points with the same time in every schedule are merged; the \
+    source collapses those at distance 0 in both directions, with the reason that they are \
+    executed simultaneously. The merged network has the schedules of the original one, is \
+    dispatchable, and has at most as many entries as any dispatchable network with these \
+    schedules, on the merged or on the original time-points. Dispatchability is that of Morris \
+    (2016), not the controller of the source. The comparison with networks that keep simultaneous \
+    time-points apart, and its proof, are not in the source. No algorithm is given for finding \
+    the time-points to merge, and there is no claim about running time."
+
+register_result "hunsberger-temporal-decoupling" where
+  title := "A simple temporal network can be split between agents exactly when it has a schedule, \
+    and a greedy algorithm finds a split"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2002,
+      theorem := "Results 8 and 9; Theorems 10 and 11; Theorem 19 and Corollary 23, both for the \
+        strategy of Theorem 21",
+      locator := "Results 8 and 9 and Theorems 10 and 11, p. 470; Figure 2, p. 472; Theorem 19, \
+        p. 473; Theorem 21 and Corollary 23, p. 474" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isDecoupling_iff,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_of_decouple_eq_some,
+    Cslib.Algorithms.TemporalNetworks.isSome_decouple_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_iff_merge,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_close_iff,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_decouple_eq_some
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit eeb366958192fb47b68ead156fb2b9c96c2c2f7c, \
+    recorded on #21652 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21652#issuecomment-8016228578). \
+    It read the definitions, results and algorithm of the source and compared them with \
+    the statements and the program. It did not review the proofs line by line."
+  scope := "Any number of agents, where the source treats two, and times in a linearly ordered \
+    commutative group (nontrivial for Theorem 10), where the source has real times. A \
+    decoupling is one matrix whose finite entries each belong to one agent; \
+    isDecoupling_iff_merge gives the source's definition with one network per agent. \
+    Theorems 10 and 11 are stated with the distances of the combined matrix and the entries \
+    of the network, where the source uses the distance matrices of each agent's network and \
+    of the whole one; that the combined distances agree with each agent's is not proved. The \
+    program is for time-points numbered from 0 to n - 1. It is a variant of the algorithm of \
+    Figure 2 with the greedy strategy of Theorem 21 and a free choice of how to divide each \
+    reduction. It also processes edges that are not tight, which the source skips by Lemma \
+    14, so it can reduce more than the source's algorithm would. It closes the whole matrix \
+    after each step and processes a fixed list of pairs, so it stops; the bound of Theorem \
+    21 on the number of iterations is not stated, and there is no claim about running time. \
+    The strategy of Theorem 22 and the measure of rigidity are not covered. The last \
+    corollary, that every decoupling lies within an output of the program, is not in the \
+    source."
+
+register_result "hunsberger-relative-decoupling" where
+  title := "Agents can choose schedules independently while some time-points of a simple temporal \
+    network are left for later, and exact bounds for changes to those"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2003,
+      theorem := "Definition 13, Theorem 16 for a variant of the algorithm, and Theorem 18 with an \
+        added assumption",
+      locator := "Definitions 11 to 14 and Theorem 16, p. 904; Figure 11, Definition 17 and \
+        Theorem 18, p. 905; Section 6.4, p. 906" },
+    { paper := Hunsberger2002Thesis,
+      theorem := "Theorems 5.69 and 5.70",
+      locator := "Section 5.5.2, pp. 135-136" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isRelativeDecoupling_iff_distances,
+    Cslib.Algorithms.TemporalNetworks.isRelativeDecoupling_of_relativeDecouple_eq_some,
+    Cslib.Algorithms.TemporalNetworks.isSome_relativeDecouple_iff,
+    Cslib.Algorithms.TemporalNetworks.IsRelativeDecoupling.tightenArc_iff_of_le
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.isRelativeDecoupling_iff_merge,
+    Cslib.Algorithms.TemporalNetworks.isRelativeDecoupling_iff_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.exists_isRelativeDecoupling_iff,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isRelativeDecoupling,
+    Cslib.Algorithms.TemporalNetworks.IsRelativeDecoupling.trans,
+    Cslib.Algorithms.TemporalNetworks.IsRelativeDecoupling.tightenArc_iff,
+    Cslib.Algorithms.TemporalNetworks.isRelativeDecoupling_tightenArc,
+    Cslib.Algorithms.TemporalNetworks.IsRelativeDecoupling.exists_relativeDecouple_eq_some
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by Codex, a non-author agent outside the authoring fleet, not a \
+    human review, 2026-12-23, at commit 1a6abca7b65c3273084fc31a3614f007271f42ee, recorded on \
+    #21742 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21742#issuecomment-8021229506). It \
+    read the paper and Sections 5.5.1 to 5.5.5 of the thesis. An earlier source check by a \
+    non-author agent of the authoring fleet: \
+    Claude (Opus 5.6), 2026-12-23, at commit 576ee92d0e490649a717c24fb28c20e16f733537, \
+    recorded on #21742 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21742#issuecomment-8021058617). \
+    It read Section 6 of the source and Section 5.5 of the thesis with its proofs, \
+    compared them with the statements and the program, and agreed that the necessity \
+    half of Theorem 18 needs the added assumption. It did not review the proofs line by \
+    line."
+  scope := "Any number of agents, finitely many time-points for the results about distances, and \
+    times in a linearly ordered commutative group (nontrivial for the results about distances), \
+    where the source has real times. A relative decoupling is one matrix whose finite entries \
+    each belong to one agent and avoid the points left out; isRelativeDecoupling_iff_merge \
+    gives the source's definition with one network per agent. The characterization by distances is \
+    Theorems 5.69 and 5.70 of the thesis that the source refers to for its proofs. The program is \
+    for time-points numbered from 0 to n - 1, and has no output if the reference time-point is \
+    left out, which the source does not allow. Like the algorithm of Theorem 16, it runs the one \
+    for ordinary decouplings on a network with added constraints, but it adds those between all \
+    pairs of time-points and then deletes the points left out, where Figure 11 looks for \
+    shortest paths through these. \
+    Theorem 18 is proved with the assumption that the network implies the agents' constraints. \
+    The source does not state it, and the bounds are not necessary without it; an example shows \
+    this. tightenArc_iff gives exact bounds without the assumption, in terms of the agents' \
+    distances. The bounds are inequalities with distances in the whole network, not the maximum \
+    of Definition 17 with distances along paths through the points left out; that these agree is \
+    not proved. The part of the source about the present moment is not covered, and there is no \
+    claim about running time."

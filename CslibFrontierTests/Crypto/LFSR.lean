@@ -11,14 +11,23 @@ import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.SplitHop
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential
+import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
+import CslibFrontier.Crypto.Primitives.PRG.NonlinearGenerators
 import Cslib.Crypto.Primitives.PRG.Asymptotic
 import Cslib.Probability.PMF
 import Mathlib.Tactic.NormNum
 
 /-!
-# Pseudorandom Generator Tests (CTR-DRBG, LFSR, Linear Congruential)
+# Pseudorandom Generator Tests (CTR-DRBG, LFSRs, LCGs, combination and filter generators)
 
-Consolidated executable and algebraic tests for CTR-DRBG, LFSRs, and LCGs.
+Consolidated executable and algebraic tests for CTR-DRBG, LFSRs, LCGs, and combination and filter
+generators.
+
+The LFSR as a linear recurrence: [StinsonPaterson2019], Example 2.8 (pp. 36–37), the register of
+`z (i + 4) = z i + z (i + 1)` over `𝔽₂` started from `(1, 0, 0, 0)`, puts out `100010011010111`
+and first returns to its start after `15 = 2 ^ 4 − 1` clocks, so the bound of
+`Cslib.Crypto.PRG.LFSR.periodic_bit` is reached; and without its hypothesis on the oldest tap,
+`periodic_bit` fails.
 -/
 
 set_option linter.privateModule false
@@ -250,6 +259,45 @@ end CslibFrontierTests.Crypto.LFSR
 end
 
 section
+
+namespace CslibFrontierTests.Crypto.NonlinearGenerators
+
+open Cslib.Crypto.PRG.NonlinearGenerators
+
+/-- Stinson and Paterson's majority function (§4.8.1, p. 124) on all eight inputs. -/
+example : majority 0 ![0, 0] = 0 ∧ majority 0 ![0, 1] = 0 ∧ majority 0 ![1, 0] = 0 ∧
+    majority 0 ![1, 1] = 1 ∧ majority 1 ![0, 0] = 0 ∧ majority 1 ![0, 1] = 1 ∧
+    majority 1 ![1, 0] = 1 ∧ majority 1 ![1, 1] = 1 := by
+  decide
+
+/-- The agreement count, computed directly, over two positions with the register's output
+`a = (0, 1)`: summed over the `4^2` values of the other inputs, the true guess agrees `24` times,
+`4^2 · 3N/4`, and a guess wrong in one place `16` times, `4^2 (N/4 + A/2)` with `A = 1`. -/
+example : (∑ x : Fin 2 → Fin 2 → ZMod 2,
+      (Finset.univ.filter fun i => majority (![0, 1] i) (x i) = ![0, 1] i).card) = 24 ∧
+    (∑ x : Fin 2 → Fin 2 → ZMod 2,
+      (Finset.univ.filter fun i => majority (![0, 1] i) (x i) = ![1, 1] i).card) = 16 := by
+  decide
+
+/-- The unknowns of linearization for `m = 4` cells and degree `2`: `4 + 6 = 10` monomials, as in
+Stinson and Paterson's example (§4.8.2, p. 129). -/
+example : Fintype.card (Monomials 4 2) = 10 := by
+  rw [card_monomials]
+  decide
+
+/-- The same count by enumerating the subsets of four cells directly. -/
+example : Fintype.card (Monomials 4 2) = 10 := by
+  decide
+
+/-- `correlation_attack` on the register `zₙ₊₂ = zₙ + zₙ₊₁` over three outputs: a wrong guess of the
+initial contents never reaches the largest possible expected agreement, `4^3 · 3 · 3`. -/
+example : 4 * ∑ x : Fin 3 → Fin 2 → ZMod 2,
+      (Finset.univ.filter fun i : Fin 3 =>
+        majority ((⟨2, ![1, 1]⟩ : LinearRecurrence (ZMod 2)).mkSol ![0, 1] i) (x i) =
+          (⟨2, ![1, 1]⟩ : LinearRecurrence (ZMod 2)).mkSol ![1, 1] i).card ≠ 4 ^ 3 * (3 * 3) :=
+  fun h => absurd ((correlation_attack _ _ _ (by decide)).1 h) (by decide)
+
+end CslibFrontierTests.Crypto.NonlinearGenerators
 
 namespace CslibFrontierTests.Crypto.LinearCongruential
 
@@ -503,3 +551,52 @@ example : ComputableInPolyTime
 end CslibFrontierTests.Crypto.LinearCongruential
 
 end
+
+namespace CslibFrontierTests.Crypto.LFSRRecurrence
+
+open Cslib.Crypto.PRG.LFSR
+
+/-- The taps of [StinsonPaterson2019], Example 2.8: `z (i + 4) = z i + z (i + 1)`. -/
+private def exampleTaps : List Bool := [true, true, false, false]
+
+/-- The initialization vector `(1, 0, 0, 0)` of Example 2.8. -/
+private def exampleSeed : List Bool := [true, false, false, false]
+
+/-- The first 15 output bits are the book's `100010011010111`. -/
+example : output exampleTaps 15 exampleSeed =
+    [true, false, false, false, true, false, false, true, true, false, true, false, true, true,
+      true] := by
+  decide
+
+/-- The register first returns to its start after `15 = 2 ^ 4 − 1` clocks, so the bound of
+`periodic_bit` is reached. -/
+example : (step exampleTaps)^[15] exampleSeed = exampleSeed ∧
+    ∀ k ∈ Finset.Ioo 0 15, (step exampleTaps)^[k] exampleSeed ≠ exampleSeed := by
+  decide
+
+/-- With the tap of the oldest bit clear, `z (i + 2) = z (i + 1)` started from `(1, 0)` puts out
+a `1` and then only `0`s: the register never returns to its start, so `periodic_bit` needs the
+tap. The first clock already reaches `(0, 0)`, which the register then never leaves. -/
+example : bit [false, true] [true, false] 0 = true ∧
+    step [false, true] [true, false] = [false, false] ∧
+    step [false, true] [false, false] = [false, false] := by
+  decide
+
+/-- So that output is not periodic at all: `periodic_bit` cannot drop the tap of the oldest bit. -/
+example : ¬ ∃ p, 0 < p ∧ Function.Periodic (bit [false, true] [true, false]) p := by
+  rintro ⟨p, hp, hper⟩
+  obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_lt hp
+  have h := hper 0
+  rw [zero_add, bit, bit, Nat.add_comm 0 q, Function.iterate_succ_apply,
+    show step [false, true] [true, false] = [false, false] by decide,
+    Function.iterate_fixed (show step [false, true] [false, false] = [false, false] by decide)] at h
+  exact absurd h (by decide)
+
+/-- The known-plaintext attack on Example 2.8: from its first eight output bits, the Hankel matrix
+is invertible over `𝔽₂`, so `coeffs_eq_of_isUnit` recovers the taps. -/
+example : IsUnit (Cslib.LinearRecurringSeq.hankel
+    (fun i => Cslib.BitString.bitEquiv.symm (bit exampleTaps exampleSeed i)) 4).det := by
+  rw [isUnit_iff_ne_zero]
+  decide
+
+end CslibFrontierTests.Crypto.LFSRRecurrence

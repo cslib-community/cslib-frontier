@@ -1,0 +1,187 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Checker
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.StrictHorizon
+
+/-! # Dynamic consistency of conditional simple temporal networks -/
+
+register_result "hunsberger-posenato-cstn-dynamic-consistency" where
+  title := "Three propagation rules characterize the dynamic consistency of a conditional simple \
+    temporal network within a given horizon (after Hunsberger and Posenato 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := HunsbergerPosenato2018Simpler,
+      theorem := "Theorem 1",
+      locator := "Section 4.2, p. 1329; Definitions 1-6, p. 1325, 9-18, pp. 1326-1327, and 19, \
+        p. 1328; Table 1, p. 1326; Lemmas 2-4, p. 1327, and 6, p. 1328" },
+    { paper := CairoCominRizzi2016,
+      theorem := "The definition of pi-dynamic consistency (background)",
+      locator := "Definitions 14-16 of the arXiv version, 1608.04132v4" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.isDynamicallyConsistent_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.IsDynamicallyConsistent.not_hasContradiction
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 2945e1873f0a4a91eb044ed2271a2cc27a23bf76, \
+    recorded on #21571 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21571#issuecomment-8011493636). \
+    It read Sections 1-4 of Hunsberger and Posenato (2018), Definitions 1-9 and 14-16 of \
+    the arXiv version of Cairo, Comin and Rizzi (2016), and Lemmas 16 and 17 of Cairo et \
+    al. (TIME 2017). It did not build the code."
+  scope := "Theorem 1 of the source for a given horizon, and for what the rules derive. Dynamic \
+    consistency is pi-dynamic consistency: an observation can be used at the time at which it is \
+    made, and the strategy orders the observations made at one time. Finitely \
+    many time-points, hence finitely many propositions, each with its own observation, and labels \
+    on constraints only, as in the source. For two time-points and a label there is one bound, \
+    instead of a set of constraints. All times are between 0 and the horizon. The source has no \
+    horizon in its definition or in Theorem 1. Its algorithm (Algorithm 1, p. 1328) adds the \
+    constraint 0 <= X <= M * n, for the largest absolute value M of a negative bound and the \
+    number n of time-points, and the source cites a proof, for rational bounds, that the upper \
+    limit keeps a consistent network consistent. The separate entry cairo-et-al-cstn-horizon has \
+    the corresponding bound for the definition used here, in which an observation can be used at \
+    the same time. The lower limit does matter: \
+    a network with a time-point that has to come before the one at 0 is not consistent \
+    here. Bounds and times lie in any Archimedean linearly ordered commutative group, such as the \
+    real numbers; the source has real times and assumes rational bounds. An example shows that \
+    the rules are not complete without the Archimedean property. They are still sound then, also \
+    for infinitely many time-points and countably many propositions. A strategy orders the \
+    observations by any different natural numbers, where the source uses 1 to k. Soundness \
+    follows Lemmas 2-4. Completeness uses the Spreading Lemma (Lemma 6) and an earliest-first \
+    strategy like Algorithm 2 (p. 1329), but executes the time-points one by one and checks each \
+    constraint directly instead of looking at negative loops. The existence of a greatest derived \
+    bound is proved without termination of the algorithm. There is no claim about termination \
+    or running time. The separate entry hunsberger-posenato-cstn-checker has a program."
+
+register_result "cairo-et-al-cstn-horizon" where
+  title := "A conditional simple temporal network with a viable dynamic strategy has one that ends \
+    by (n - 1) * M (after Cairo, Hunsberger, Posenato and Rizzi 2017)"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := CairoHunsbergerPosenatoRizzi2017,
+      theorem := "Lemma 17 (background)",
+      locator := "Section 4.1, p. 10:7; proof in the appendix, pp. 10:17-10:19" },
+    { paper := HunsbergerPosenato2018Simpler,
+      theorem := "The horizon of Algorithm 1 (background)",
+      locator := "Algorithm 1, p. 1328" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.isDynamicallyConsistent_iff_exists
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.exists_isDynamicallyConsistent_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 6610a268f4bc6997f6b1f1dc712bffd3b6c20717, \
+    recorded on #21602 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21602#issuecomment-8013298628). \
+    It compared the statements and definitions with the published papers and did not \
+    build the code."
+  scope := "Networks with n time-points, each proposition with its own observation, and labels on \
+    constraints only. No constraint has a bound below -M, where M is at least 0. The source has \
+    the horizon M * n, for rational bounds, and conjectures it for real ones. Here bounds and \
+    times lie in any linearly ordered commutative group, and every horizon from (n - 1) * M on \
+    is long enough. The source's lemma is for the definition in which an observation can only be \
+    used later. Here it can be used at the same time, in the order of the observations, as in \
+    Hunsberger and Posenato (2018), so the lemma is not stated in its original form and the \
+    conjecture for that definition is not claimed. The source also allows labels on time-points, \
+    and times before 0; here only constraints have labels, and all times are at least 0. The \
+    proof shortens the gaps between consecutive times of a given strategy to at most M; the \
+    source looks at the bounds that its rules derive. The corollary, that there is a strategy if \
+    and only if the rules with such a horizon give no contradiction, needs an Archimedean group. \
+    No algorithm and no running-time claim."
+
+register_result "cairo-et-al-cstn-strict-horizon" where
+  title := "A dynamically consistent conditional simple temporal network has a viable dynamic \
+    strategy with all times between 0 and (n - 1) * M (after Cairo, Hunsberger, Posenato and \
+    Rizzi 2017)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerPosenatoRizzi2017,
+      theorem := "Lemma 17, and the conjecture that it holds for real weights",
+      locator := "Section 4.1, p. 10:7; appendix: proof, pp. 10:17-10:19, conjecture, p. 10:19" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.LabeledCSTN.isDynamicallyConsistentWithin_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit ed1d36e07f6dc1b1f469436290b4926acd2c6d81, \
+    recorded on #21627 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21627#issuecomment-8014397092). \
+    It compared the statements and definitions with the published paper and did not \
+    build the code."
+  scope := "Networks with n time-points, with labels on constraints and time-points, and \
+    strategies that only use what has been observed at a strictly earlier time (Definitions 2 \
+    and 8-14). No constraint has a bound below -M, where M is at least 0. The source proves the \
+    horizon M * n for rational bounds and conjectures it for real ones. Here bounds and times \
+    lie in any linearly ordered commutative group, such as the real numbers, and every horizon \
+    from (n - 1) * M on is long enough. If M = 0, a constraint also has to put every time-point \
+    after the observations in its label (Definition 5(b)). Lemma 17 does not state this \
+    condition; an example shows that it is needed then. The other conditions for a well-defined \
+    network are not used. For two time-points and a label there is one bound, instead of a set \
+    of constraints. A constraint has to hold if both of its time-points are executed; in a \
+    well-defined network they are whenever its label is satisfied. There is no special \
+    time-point at time 0; the source's definitions have none, but its proof fixes one. \
+    Propositions may share an observation and need not be finitely many. The proof shortens the \
+    gaps between consecutive times of a given strategy to at most M; the source looks at the \
+    bounds that its rules derive. No algorithm and no running-time claim."
+
+register_result "hunsberger-posenato-cstn-checker" where
+  title := "A program that decides whether a conditional simple temporal network with integer \
+    bounds, or positive multiples of integers, has a viable dynamic strategy (after \
+    Hunsberger and Posenato 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := HunsbergerPosenato2018Simpler,
+      theorem := "Theorem 1",
+      locator := "Section 4.2, p. 1329; Algorithm 1, p. 1328; Table 1, p. 1326" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.isConsistent_iff_scale
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.CSTN.exists_eq_scale,
+    Cslib.Algorithms.TemporalNetworks.CSTN.isConsistent_iff,
+    Cslib.Algorithms.TemporalNetworks.CSTN.check_iff,
+    Cslib.Algorithms.TemporalNetworks.CSTN.check_iff_not_hasContradiction
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 8174d8ae6cadbf80dfbf873cb8a1304ad5a29431, \
+    recorded on #21640 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21640#issuecomment-8015245579). \
+    It compared the statements, definitions and program with the published paper and did \
+    not build the code."
+  scope := "Networks with n numbered time-points and finitely many numbered propositions, each \
+    with its own observation, and labels on constraints only, with the definitions of the \
+    entry hunsberger-posenato-cstn-dynamic-consistency. In these no time is before 0, \
+    which the algorithm of the source requires but its definition of dynamic consistency \
+    does not. The program takes integers as bounds. The main theorem is for the network \
+    that has the same multiples of one positive element as bounds, with times in any \
+    linearly ordered commutative group. By exists_eq_scale this covers rational bounds and \
+    real times: a finite network with rational bounds has a common denominator, as the \
+    source notes too. That theorem only states that the denominator exists; the program \
+    does not compute it. In isConsistent_iff and check_iff the times are integers too. The \
+    program is a variant of Algorithm 1 with the same three rules. It keeps the largest \
+    bound for every time-point and q-label, applies the rules in every round to all bounds \
+    and not only to the new ones, and also stops when a bound is above the horizon. Its \
+    horizon is (n - 1) * M, where M is the largest absolute value of a negative bound, or \
+    0 if there is none, and in the source M * n. It does not drop a bound that follows \
+    from one with another q-label, as the source does. That it stops is proved. There is \
+    no claim about the running time, which the source bounds by O(M * n^4 * 3^k) for k \
+    propositions. The corollaries for check are for a given horizon."

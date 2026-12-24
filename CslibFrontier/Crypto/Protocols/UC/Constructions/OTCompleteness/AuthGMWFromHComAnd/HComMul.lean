@@ -27,17 +27,19 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
 * Both parties submit `reqMul mId idA idB idU idV` (write-once per `(mId, party)`) naming committed
   input slots `idA` (in bank `0`, bit `a`) and `idB` (in bank `1`, bit `b`) and output share slots
   `idU` (bank `0`) and `idV` (bank `1`), all `< cap κ` with `idU ≠ idA` and `idV ≠ idB`.
-* Once both parties agree on `(idA, idB, idU, idV)` and both `idA` (bank `0`) and `idB` (bank `1`)
-  are committed, the backdoor action `computeMul mId corruptShare` fixes additive shares `(u, v)`
-  satisfying `u ^^ v = (a && b)`:
+* Once both parties agree on `(idA, idB, idU, idV)`, both `idA` (bank `0`) and `idB` (bank `1`)
+  are committed, and not both parties have already aborted `mId`
+  (`!(slot.aborted 0 && slot.aborted 1)`), the backdoor action `computeMul mId corruptShare` fixes
+  additive shares `(u, v)` satisfying `u ^^ v = (a && b)`:
   - when both parties are honest (`C = ∅`), `u` is sampled uniformly via `unifBool` and
     `v := u ^^ (a && b)`;
   - when `0 ∈ C`, `u := corruptShare` and `v := u ^^ (a && b)`;
   - when `0 ∉ C` and `1 ∈ C`, `v := corruptShare` and `u := v ^^ (a && b)`.
-* Per-party `commitMulOut mId i` commits party `i`'s computed share (`u` for `i = 0`, `v` for
-  `i = 1`) into bank `i`'s output slot (`idU` or `idV`) when unused and records
-  `MulSlot.outCommitted i = true`, so subsequent `openLin`, `proveAnd`, or `reqMul` calls can
-  immediately reference the committed share.
+* Per-party `commitMulOut mId i` commits non-aborted party `i`'s (`!slot.aborted i`) computed share
+  (`u` for `i = 0`, `v` for `i = 1`) into bank `i`'s output slot (`idU` or `idV`) when unused and
+  records `MulSlot.outCommitted i = true`, so subsequent `openLin`, `proveAnd`, or `reqMul` calls
+  can immediately reference the committed share. Once `abortMul mId i` sets `slot.aborted i`,
+  `commitMulOut mId i` is a no-op and cannot mutate bank `i`.
 * Per-party `deliverMul mId i` marks `mId` delivered to undelivered, non-aborted party `i` once
   both `idU` (bank `0`) and `idV` (bank `1`) hold the computed shares `(u, v)` and every honest
   party's output slot was freshly written by this session's `commitMulOut` (preventing
@@ -59,6 +61,12 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
 * `Cslib.Crypto.Protocols.UC.fHComMul_isBounded`,
   `Cslib.Crypto.Protocols.UC.fHComMul_polyBounded`: constant call-budget bound `1` (`unifBool` on
   honest `computeMul`, `0` calls everywhere else).
+* `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_corrupt`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryCommit_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryOpen_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryAnd_snd`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepInput_queryMul_snd`: corruption-set and read-only
+  query preservation for `HComMulState.stepInput`.
 
 ## References
 
@@ -139,6 +147,7 @@ inductive HComMulBackR : Type
   | ack
 
 /-- Per-session state of one cross-party multiplication slot `mId` in `fHComMul`. -/
+@[ext]
 structure MulSlot : Type where
   /-- Write-once multiplication specification requested by each party. -/
   req : Fin 2 → Option MulSpec := fun _ => none
@@ -152,6 +161,7 @@ structure MulSlot : Type where
   aborted : Fin 2 → Bool := fun _ => false
 
 /-- Private state of `fHComMul cap`. -/
+@[ext]
 structure HComMulState : Type where
   /-- Static corruption set captured at initialization. -/
   corrupt : Finset (Fin 2)
@@ -243,7 +253,7 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
   | .computeMul mId corruptShare =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      if slot.shares.isNone then
+      if slot.shares.isNone && !(slot.aborted 0 && slot.aborted 1) then
         match slot.req 0, slot.req 1 with
         | some sp0, some sp1 =>
           if sp0 = sp1 then
@@ -263,15 +273,17 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
   | .commitMulOut mId i =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      match slot.req 0, slot.shares with
-      | some sp, some (u, v) =>
-        let idOut := if i = 0 then sp.idU else sp.idV
-        let share := if i = 0 then u else v
-        if (s.hcomAnd.hcom.bank i).bits idOut = none then
-          let slot' := { slot with outCommitted := Function.update slot.outCommitted i true }
-          pure (.ack, (s.setMul mId slot').setBankBit i idOut share)
-        else pure (.ack, s)
-      | _, _ => pure (.ack, s)
+      if !slot.aborted i then
+        match slot.req 0, slot.shares with
+        | some sp, some (u, v) =>
+          let idOut := if i = 0 then sp.idU else sp.idV
+          let share := if i = 0 then u else v
+          if (s.hcomAnd.hcom.bank i).bits idOut = none then
+            let slot' := { slot with outCommitted := Function.update slot.outCommitted i true }
+            pure (.ack, (s.setMul mId slot').setBankBit i idOut share)
+          else pure (.ack, s)
+        | _, _ => pure (.ack, s)
+      else pure (.ack, s)
     else pure (.ack, s)
   | .deliverMul mId i =>
     if mId < s.cap then
@@ -346,6 +358,96 @@ theorem fHComMul_polyBounded (cap : ℕ → ℕ) :
   rw [Polynomial.eval_one]
   exact fHComMul_isBounded cap κ C
 
+/-! ### `stepInput` state-preservation, unfolding, and monotonicity lemmas -/
+
+/-- `HComMulState.stepInput` preserves the captured corruption set `corrupt`. -/
+theorem HComMulState.stepInput_corrupt (s : HComMulState) (i : Fin 2) (x : HComMulInput) :
+    (s.stepInput i x).2.corrupt = s.corrupt := by
+  cases x <;>
+    dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput] <;>
+    repeat' (first | rfl | split)
+
+/-- `HComMulState.stepInput` on `.queryCommit` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryCommit_snd (s : HComMulState) (i : Fin 2) (id : ℕ) :
+    (s.stepInput i (.queryCommit id)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryOpen` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryOpen_snd (s : HComMulState) (i : Fin 2) (ids : List ℕ) :
+    (s.stepInput i (.queryOpen ids)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryAnd` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryAnd_snd (s : HComMulState) (i : Fin 2) (idA idB idD : ℕ) :
+    (s.stepInput i (.queryAnd idA idB idD)).2 = s := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  cases s.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.queryMul` leaves the state unchanged. -/
+theorem HComMulState.stepInput_queryMul_snd (s : HComMulState) (i : Fin 2) (mId : ℕ) :
+    (s.stepInput i (.queryMul mId)).2 = s := by
+  dsimp only [HComMulState.stepInput]
+  split_ifs <;> cases (s.mulSlots mId).shares <;> rfl
+
+/-- `HComMulState.stepInput` on `.commit` at a fresh in-bounds slot returns `none` and updates the
+bank via `HComMulState.setBankBit`. -/
+theorem HComMulState.stepInput_commit_eq {s : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
+    (hlt : id < (s.hcomAnd.hcom.bank i).cap)
+    (hnone : (s.hcomAnd.hcom.bank i).bits id = none) :
+    s.stepInput i (.commit id b) = (none, s.setBankBit i id b) := by
+  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit, hlt, hnone]
+
+/-- `HComMulState.stepInput` on `.openLin` when all slots in `ids` are committed returns `none` and
+records `xorBits` in bank `i`'s `opened` table. -/
+theorem HComMulState.stepInput_openLin_eq {s : HComMulState} {i : Fin 2} {ids : List ℕ}
+    (hall : (s.hcomAnd.hcom.bank i).allCommitted ids = true) :
+    s.stepInput i (.openLin ids) =
+      (none, { s with hcomAnd := { s.hcomAnd with hcom :=
+        { bank := Function.update s.hcomAnd.hcom.bank i
+            { s.hcomAnd.hcom.bank i with
+              opened := Function.update (s.hcomAnd.hcom.bank i).opened ids
+                (some (xorBits (s.hcomAnd.hcom.bank i).bits ids)) } } } }) := by
+  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepSender, hall]
+
+/-- `HComMulState.stepInput` on `.proveAnd` when `HComAndState.andHolds` holds returns `none` and
+transitions an `.idle` AND slot `(i, idD)` to `.pending idA idB`. -/
+theorem HComMulState.stepInput_proveAnd_eq {s : HComMulState} {i : Fin 2} {idA idB idD : ℕ}
+    (hh : s.hcomAnd.andHolds i idA idB idD = true) :
+    s.stepInput i (.proveAnd idA idB idD) =
+      (none, if s.hcomAnd.andSlots i idD = .idle then
+        { s with hcomAnd := s.hcomAnd.setAnd i idD (.pending idA idB) } else s) := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  simp only [hh, Bool.and_true, decide_eq_true_eq]
+  split_ifs <;> rfl
+
+/-- `HComMulState.stepInput` on `.reqMul` for a fresh in-bounds request returns `none` and records
+`some sp` via `HComMulState.setMul`. -/
+theorem HComMulState.stepInput_reqMul_eq {s : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
+    (hlt : mId < s.cap) (hsp : sp.inBounds s.cap = true)
+    (hnone : (s.mulSlots mId).req i = none) :
+    s.stepInput i (.reqMul mId sp) =
+      (none, s.setMul mId
+        { s.mulSlots mId with req := Function.update (s.mulSlots mId).req i (some sp) }) := by
+  simp [HComMulState.stepInput, hlt, hsp, hnone]
+
+/-- `HComMulState.setBankBit` is a write-once extension on `bits` when slot `id` in bank `party` is
+uncommitted. -/
+theorem HComMulState.setBankBit_bits_mono {s : HComMulState} {party : Fin 2} {id : ℕ} {b : Bool}
+    (hnone : (s.hcomAnd.hcom.bank party).bits id = none)
+    {r : Fin 2} {id' : ℕ} {v : Bool}
+    (hv : (s.hcomAnd.hcom.bank r).bits id' = some v) :
+    ((s.setBankBit party id b).hcomAnd.hcom.bank r).bits id' = some v := by
+  dsimp only [HComMulState.setBankBit]
+  by_cases hr : r = party
+  · subst hr
+    rw [Function.update_self]
+    exact update_option_mono hnone hv
+  · rwa [Function.update_of_ne hr]
+
 /-! ### Checked boundary witnesses -/
 
 /-- Sanity witness: `corruptMulShares` computes additive shares `(u, v)` with `u ^^ v = a && b`,
@@ -365,5 +467,34 @@ private example :
     uv = (true, false) ∧ (s5.hcomAnd.hcom.bank 0).bits 2 = some true ∧
       s5.stepBackdoor (.deliverMul 0 0) = pure (.ack, s5) :=
   ⟨rfl, rfl, rfl⟩
+
+/-- Positive and negative abort-guard witnesses for `computeMul` and `commitMulOut`:
+when party `0` has aborted `mId = 0` while party `1` has not, `computeMul 0 false` still populates
+`shares` and `commitMulOut 0 1` still commits party `1`'s share into bank `1` at `idV = 3`,
+whereas `commitMulOut 0 0` is a no-op leaving bank `0` at `idU = 2` empty (`none`); when both
+parties have aborted `mId = 0`, `computeMul 0 false` is a no-op leaving `shares = none`. -/
+private example :
+    let s0 := HComMulState.init 4 {1}
+    let s1 := (s0.stepInput 0 (.commit 0 true)).2
+    let s2 := (s1.stepInput 1 (.commit 1 true)).2
+    let sp : MulSpec := ⟨0, 1, 2, 3⟩
+    let s3 := (s2.stepInput 0 (.reqMul 0 sp)).2
+    let s4 := (s3.stepInput 1 (.reqMul 0 sp)).2
+    let sAb0 := s4.setMul 0
+      { s4.mulSlots 0 with aborted := Function.update (s4.mulSlots 0).aborted 0 true }
+    let sComp := sAb0.setMul 0 { sAb0.mulSlots 0 with shares := some (true, false) }
+    let sOut1 := (sComp.setMul 0 { sComp.mulSlots 0 with
+        outCommitted := Function.update (sComp.mulSlots 0).outCommitted 1 true }).setBankBit
+      1 3 false
+    let sAb01 := sAb0.setMul 0 { sAb0.mulSlots 0 with
+        aborted := Function.update (sAb0.mulSlots 0).aborted 1 true }
+    sAb0.stepBackdoor (.computeMul 0 false) = pure (.ack, sComp) ∧
+      sComp.stepBackdoor (.commitMulOut 0 1) = pure (.ack, sOut1) ∧
+      (sOut1.hcomAnd.hcom.bank 1).bits 3 = some false ∧
+      sComp.stepBackdoor (.commitMulOut 0 0) = pure (.ack, sComp) ∧
+      (sComp.hcomAnd.hcom.bank 0).bits 2 = none ∧
+      sAb01.stepBackdoor (.computeMul 0 false) = pure (.ack, sAb01) ∧
+      (sAb01.mulSlots 0).shares = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Crypto.Protocols.UC
