@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorIndex
 public import CslibFrontier.Languages.Electrical.NetlistBoxStability
-import CslibFrontier.Foundations.Order.MulInterval
 import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 
 /-!
@@ -110,7 +109,8 @@ private theorem ends_onBox (a b : ℕ → ℚ) {i : ℕ} (hi : i < D.length) :
 theorem mem_valueRanges_onBox {a b : ℕ → ℚ} {r : ValueRange} :
     r ∈ (D.onBox a b).valueRanges P ↔ r.branch < P.netlist.branches.length ∧
       ∃ s, P.branchNames[r.branch]?.bind D.setterOf = some s ∧
-        r.lo = min (s.2 * a s.1) (s.2 * b s.1) ∧ r.hi = max (s.2 * a s.1) (s.2 * b s.1) := by
+        r.lo = min (s.coeff * a s.index) (s.coeff * b s.index) ∧
+        r.hi = max (s.coeff * a s.index) (s.coeff * b s.index) := by
   rw [mem_valueRanges, funext (setterOf_onBox (D := D) a b)]
   refine and_congr_right fun _ => exists_congr fun s => and_congr_right fun hs => ?_
   obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
@@ -144,7 +144,7 @@ theorem onBox_lowerEnd_upperEnd (D : ToleranceDecl) : D.onBox D.lowerEnd D.upper
 the value of the parameter that sets it, and `0` for a branch that no parameter sets. -/
 @[expose] noncomputable def realValue (D : ToleranceDecl) (P : ParsedNetlist) (θ : ℕ → ℝ) (b : ℕ) :
     ℝ :=
-  (P.branchNames[b]?.bind D.setterOf).elim 0 fun s => s.2 * θ s.1
+  (P.branchNames[b]?.bind D.setterOf).elim 0 fun s => s.coeff * θ s.index
 
 /-- Real parameter values in a box give the elements values in their ranges over that box. -/
 theorem realValue_mem {a b : ℕ → ℚ} {θ : ℕ → ℝ} (h : ∀ i < D.length, (a i : ℝ) ≤ θ i ∧ θ i ≤ b i)
@@ -154,7 +154,8 @@ theorem realValue_mem {a b : ℕ → ℚ} {θ : ℕ → ℝ} (h : ∀ i < D.leng
   obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
   rw [realValue, hs, hlo, hhi]
   push_cast
-  exact Cslib.ForMathlib.mul_mem_uIcc _ (Icc_subset_uIcc (h _ (lt_length_of_setterOf hn)))
+  exact (image_const_mul_uIcc (s.coeff : ℝ) _ _).subset
+    (mem_image_of_mem _ (Icc_subset_uIcc (h _ (lt_length_of_setterOf hn))))
 
 end ToleranceDecl
 
@@ -300,7 +301,7 @@ theorem check_eq_false_of_instability {θ : List ℚ} (hθ : D.Admits θ)
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hα
+  exact NetlistInstabilityCert.not_isStableWith h
     (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end ParameterBoxCert

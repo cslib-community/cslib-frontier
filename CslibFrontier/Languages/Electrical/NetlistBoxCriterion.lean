@@ -247,7 +247,7 @@ theorem substitute_lo (hP : P.netlist.check = true)
       r.lo ≤ x ∧ x ≤ r.hi := fun r hr => by
     obtain ⟨-, s, hs, hlo, hhi⟩ := mem_valueRanges.1 hr
     obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
-    have hx : θ[s.1]? = some (D.lowerEnd s.1) := by
+    have hx : θ[s.index]? = some (D.lowerEnd s.index) := by
       simp [hθ, lowerEnd, List.getD_eq_getElem?_getD, lt_length_of_setterOf hn]
     rw [bind_valueOf, hs, Option.bind_some, hx, hlo, hhi]
     exact ⟨_, rfl, min_le_left _ _, le_max_left _ _⟩

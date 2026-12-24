@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Languages.Electrical.ReactiveOrder
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import Mathlib.Data.List.GetD
-import CslibFrontier.Foundations.Order.MulInterval
 
 /-!
 # Certified stability of a circuit for every value of several components
@@ -517,11 +516,8 @@ theorem IsStableWith.mono {c : Netlist} {k : ℕ} {Q : Matrix (Fin k) (Fin c.siz
     {M M' α α' : ℝ} (h : c.IsStableWith Q M α) (hM : M ≤ M') (hα : α' ≤ α) :
     c.IsStableWith Q M' α' := by
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
-  refine ⟨z₀, h₁, h₂, fun φ i hφ t ht => (h₃ φ i hφ t ht).trans
-    (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
-  have h0 := h₃ φ i hφ 0 le_rfl
-  simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
-  exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _)))
+  exact ⟨z₀, h₁, h₂, fun φ i hφ => Cslib.ForMathlib.le_mul_exp_mul_of_le
+    (f := fun t => ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖) (norm_nonneg _) (h₃ φ i hφ) hM hα⟩
 
 end Netlist
 
@@ -643,11 +639,8 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
       IsPerturbation S₀ H _ (fun k => x k) T → IsStableWith T D.Q₁' M α)
     (fun hM hβ hQ T hT => by
       obtain ⟨z₀, h₁, h₂, h₃⟩ := hQ T hT
-      refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
-        (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hβ ht)⟩
-      have h0 := h₃ z hz 0 le_rfl
-      simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
-      exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _))))
+      exact ⟨z₀, h₁, h₂, fun z hz => Cslib.ForMathlib.le_mul_exp_mul_of_le
+        (f := fun t => ‖WithLp.toLp 2 (z t - z₀)‖) (norm_nonneg _) (h₃ z hz) hM hβ⟩)
     (fun d a b hd' => by
       have hly := d.isLyapunov_of_check hd'
       rw [RatLTI.parametricLoop_boxRanges, ← hloop] at hly
@@ -732,7 +725,7 @@ values between `k lo` and `k hi`. -/
 variable {D P}
 
 private theorem valueOf_map (f : Tolerance → ℚ) (n : List Char) : D.valueOf (D.map f) n =
-    (D.setterOf n).map fun s => s.2 * (D.map f).getD s.1 0 := by
+    (D.setterOf n).map fun s => s.coeff * (D.map f).getD s.index 0 := by
   rw [valueOf_eq_bind_setterOf]
   cases h : D.setterOf n with
   | none => rfl
@@ -749,10 +742,11 @@ theorem branch_substitute (θ : List ℚ) {b : ℕ} (hb : b < P.netlist.branches
 theorem valueRanges_eq (D : ToleranceDecl) (P : ParsedNetlist) :
     D.valueRanges P = (List.range P.netlist.branches.length).filterMap fun b =>
       (P.branchNames[b]?.bind D.setterOf).map fun s =>
-        ⟨b, min (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1),
-          max (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1)⟩ := by
+        ⟨b, min (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index),
+          max (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index)⟩ := by
   have hmap : ∀ (f : Tolerance → ℚ) (b : ℕ), P.branchNames[b]?.bind (D.valueOf (D.map f)) =
-      (P.branchNames[b]?.bind D.setterOf).map fun s => s.2 * (D.map f).getD s.1 0 := fun f b => by
+      (P.branchNames[b]?.bind D.setterOf).map fun s => s.coeff * (D.map f).getD s.index 0 := by
+    intro f b
     simp only [funext (valueOf_map (D := D) f), Option.map_bind, Function.comp_def]
   simp only [valueRanges, hmap]
   congr 1
@@ -764,8 +758,8 @@ two ends of the range of the parameter that sets it. -/
 theorem mem_valueRanges {r : ValueRange} : r ∈ D.valueRanges P ↔
     r.branch < P.netlist.branches.length ∧
       ∃ s, P.branchNames[r.branch]?.bind D.setterOf = some s ∧
-        r.lo = min (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1) ∧
-        r.hi = max (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1) := by
+        r.lo = min (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index) ∧
+        r.hi = max (s.coeff * D.lowerEnd s.index) (s.coeff * D.upperEnd s.index) := by
   simp only [valueRanges_eq, List.mem_filterMap, List.mem_range, Option.map_eq_some_iff]
   constructor
   · rintro ⟨b, hb, s, hs, rfl⟩
@@ -789,7 +783,7 @@ theorem bind_setterOf_eq_none {b : ℕ} (hb : b < P.netlist.branches.length)
 
 /-- The value that the parameters give to a branch. -/
 theorem bind_valueOf (θ : List ℚ) (b : ℕ) : P.branchNames[b]?.bind (D.valueOf θ) =
-    (P.branchNames[b]?.bind D.setterOf).bind fun s => θ[s.1]?.map (s.2 * ·) := by
+    (P.branchNames[b]?.bind D.setterOf).bind fun s => θ[s.index]?.map (s.coeff * ·) := by
   simp only [funext (valueOf_eq_bind_setterOf D θ), Option.bind_assoc]
 
 /-- The values `θ` are admitted if there is one per parameter, between the ends of its range. -/
@@ -816,9 +810,9 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
       obtain ⟨-, s, hs, -⟩ := mem_valueRanges.1 hr
       obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
       have hx := List.getElem?_eq_getElem
-        ((admits_iff_forall_getD.1 hθ).1 ▸ lt_length_of_setterOf hn : s.1 < θ.length)
+        ((admits_iff_forall_getD.1 hθ).1 ▸ lt_length_of_setterOf hn : s.index < θ.length)
       simp only [hs, Option.bind_some, hx, Option.map_some, Option.elim, Option.getD_some]
-      cases θ₀[s.1]? with
+      cases θ₀[s.index]? with
       | none => rfl
       | some v₀ => cases (P.netlist.branch r.branch).elem <;> rfl
     · rw [bind_setterOf_eq_none hb hm]
@@ -827,11 +821,11 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
     obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
     obtain ⟨hl, hle⟩ := admits_iff_forall_getD.1 hθ
     have hi := lt_length_of_setterOf hn
-    have hx := List.getElem?_eq_getElem (hl ▸ hi : s.1 < θ.length)
+    have hx := List.getElem?_eq_getElem (hl ▸ hi : s.index < θ.length)
     have := hle _ hi
     rw [List.getD_eq_getElem?_getD, hx, Option.getD_some] at this
     simp only [bind_valueOf, hs, Option.bind_some, hx, Option.map_some, Option.getD_some, h₁, h₂]
-    exact Cslib.ForMathlib.mul_mem_uIcc s.2 (Icc_subset_uIcc this)
+    exact (image_const_mul_uIcc s.coeff _ _).subset (mem_image_of_mem _ (Icc_subset_uIcc this))
 
 end ToleranceDecl
 
@@ -874,30 +868,36 @@ theorem NetlistBoxCert.exists_stable_of_check {cert : NetlistBoxCert} {D : Toler
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) cert.centre hθ
   exact H _ _ hv hmem
 
-/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any
-`α > 0` for which `α` plus the rate of the certificate is positive, so with no `α > 0` if the rate
-is nonnegative. -/
+/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any rate
+`α` for which `α` plus the rate of the certificate is positive. If the rate of the certificate is
+nonnegative, every `α > 0` is such a rate. -/
 theorem NetlistInstabilityCert.not_isStableWith {unst : NetlistInstabilityCert} {c : Netlist}
     (h : unst.check c = true) {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ} {M α : ℝ}
-    (hα : 0 < α) (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
+    (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
   rintro ⟨z₀, -, -, hdec⟩
   obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ :=
     NetlistInstabilityCert.guarantee_of_check (P := ⟨c, [], [], []⟩) h
-  -- the two operating points agree
-  have hz : realOfList c.size unst.z₀ = z₀ := by
-    have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
-    simp only [Fin.append_castAdd_natAdd] at this
-    simpa [sub_eq_zero] using this
-  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (M := M)
-    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hr fun t ht => ?_)
-  have hle := hgrow φ i hφ hx₀ t ht
-  rw [hz] at hle
-  have hle := (mul_le_mul_of_nonneg_right (hle.trans (hdec φ i hφ t ht))
-    (Real.exp_pos (-(unst.inst.rate * t))).le)
+  -- the two operating points agree if `0 < α`, and else their distance is no greater than the bound
+  set d := ‖WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀)‖ with hd
+  have hz : ∀ t ≥ 0, d ≤ d * Real.exp (-(α * t)) := fun t ht => by
+    rcases lt_or_ge 0 α with hα | hα
+    · have := Cslib.ForMathlib.nonpos_of_forall_le_exp hα (hdec _ _ hconst)
+      simp only [Fin.append_castAdd_natAdd] at this
+      rw [hd, WithLp.toLp_sub, norm_sub_rev, ← WithLp.toLp_sub, le_antisymm this (norm_nonneg _),
+        zero_mul]
+    · exact le_mul_of_one_le_right (norm_nonneg _) (Real.one_le_exp (by nlinarith))
+  refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (K := 1)
+    (M := M * ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖ + d) hr fun t ht => ?_)
+  have htri := norm_add_le (WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀))
+    (WithLp.toLp 2 (z₀ - realOfList c.size unst.z₀))
+  rw [← WithLp.toLp_add, sub_add_sub_cancel] at htri
+  have hle := mul_le_mul_of_nonneg_right ((hgrow φ i hφ hx₀ t ht).trans
+    (htri.trans (add_le_add (hdec φ i hφ t ht) (hz t ht))))
+    (Real.exp_pos (-(unst.inst.rate * t))).le
   rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one] at hle
   refine hle.trans_eq ?_
-  rw [mul_right_comm, mul_assoc M, ← Real.exp_add]
-  ring_nf
+  rw [show -((α + unst.inst.rate) * t) = -(α * t) + -(unst.inst.rate * t) by ring, Real.exp_add]
+  ring
 
 /-- **An unstable instance rules out every certificate.** If an admitted instance has an accepted
 instability certificate with a nonnegative rate, no certificate is accepted for the declaration,
@@ -909,7 +909,7 @@ theorem NetlistBoxCert.check_eq_false_of_instability {D : ToleranceDecl} {P : Pa
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hα
+  exact NetlistInstabilityCert.not_isStableWith h
     (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end Text
