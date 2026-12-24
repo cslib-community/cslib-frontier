@@ -307,17 +307,6 @@ private theorem reqGet_cons_of_inBounds {c : ℕ} (m : ℕ) {sp : MulSpec}
   rw [congrFun (lookup_cons_eq_functionUpdate m sp l) m']
   by_cases hm : m' = m <;> simp [Function.update, hm, hsp]
 
-private theorem fitBits_eq_ofFn (l : ℕ) (xs : List Bool) :
-    fitBits l xs = List.ofFn (BitString.ofList l xs) := by
-  apply List.ext_getElem
-  · simp [fitBits]
-  · intro i hi1 hi2
-    simp [fitBits, BitString.ofList]
-
-private theorem fitMsgsWord_eq (l : ℕ) (msgs : OTMessages (List Bool)) :
-    fitMsgsWord l msgs = fitOTMessages l msgs := by
-  simp only [fitMsgsWord, fitOTMessages, fitBits_eq_ofFn]
-
 private theorem deriveV_eq (K : ℕ) (v0 c' : Bool) (tr : ChalTriple) :
     deriveV K v0 c' tr = List.ofFn fun t : Fin K =>
       ((tr.as.getD t.val false ^^ (tr.es.getD t.val false && v0)) ^^
@@ -424,19 +413,11 @@ private theorem stepBackdoor_snd (q : HComAndBackdoor) (h : HComAndWordState) :
     (h.stepBackdoor q).2.toHComAndState = (h.toHComAndState.stepBackdoor q).2 :=
   congrArg Prod.snd (HComAndWordState.stepBackdoor_toHComAndState q h)
 
-private theorem toHCom2State_setBank' (s : HCom2WordState) (i : Fin 2) (b : HComWordState) :
-    (s.setBank i b).toHCom2State =
-      { bank := Function.update s.toHCom2State.bank i b.toHComState } := by
-  dsimp only [HCom2WordState.toHCom2State, HCom2WordState.setBank]
-  congr 1
-  funext j
-  fin_cases i <;> fin_cases j <;> rfl
-
 private theorem toHComAndState_hcomSetBit (h : HComAndWordState) (sender : Fin 2)
     (id : ℕ) (b : Bool) :
     (hcomSetBit h sender id b).toHComAndState = h.toHComAndState.setBit sender id b := by
   dsimp only [hcomSetBit, HComAndState.setBit]
-  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank',
+  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank,
     HComAndWordState.toHComAndState_hcom]
   dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
   rw [lookup_cons_eq_functionUpdate]
@@ -446,7 +427,7 @@ private theorem toHComAndState_hcomSetOpened (h : HComAndWordState) (sender : Fi
     (hcomSetOpened h sender ids val).toHComAndState =
       h.toHComAndState.setOpened sender ids val := by
   dsimp only [hcomSetOpened, HComAndState.setOpened]
-  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank',
+  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank,
     HComAndWordState.toHComAndState_hcom]
   dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
   rw [lookup_cons_eq_functionUpdate]
@@ -454,7 +435,7 @@ private theorem toHComAndState_hcomSetOpened (h : HComAndWordState) (sender : Fi
 private theorem andSlotIsIdle_eq (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) :
     andSlotIsIdle h sender idD = (h.toHComAndState.andSlots sender idD == .idle) := by
   dsimp only [andSlotIsIdle, clearBankAbort]
-  rw [stepBackdoor_fst, HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank']
+  rw [stepBackdoor_fst, HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank]
   dsimp only [HComAndState.stepBackdoor]
   cases h.toHComAndState.andSlots sender idD <;>
     simp [Function.update_self, HComWordState.toHComState]
@@ -596,8 +577,7 @@ private theorem verifyB2SimWord_eq (c κ mId j : ℕ) (tr : ChalTriple) (k : ℕ
 private theorem ot_recvOut_eq (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
     ot.recvOut κ sid = (ot.get κ sid).ot.receiverOutput := by
   dsimp only [MulOTWordState.recvOut, MulOTWordState.get, OTState.receiverOutput]
-  cases ot.msgs.lookup sid <;> cases ot.choice.lookup sid <;>
-    simp [fitMsgsWord_eq]
+  cases ot.msgs.lookup sid <;> cases ot.choice.lookup sid <;> simp
 
 private theorem ot_stepIn_eq (κ : ℕ) (i : Fin 2)
     (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
@@ -618,7 +598,7 @@ private theorem ot_stepIn_eq (κ : ℕ) (i : Fin 2)
         rw [congrFun (lookup_cons_eq_functionUpdate req.ssid _ ot.msgs) sid']
         by_cases hs : sid' = req.ssid
         · subst hs
-          simp only [Function.update_self, Option.map_some, fitMsgsWord_eq]
+          simp only [Function.update_self, Option.map_some]
           rw [fitOTMessages_eq (length_fitOTMessages_m₀ _ _) (length_fitOTMessages_m₁ _ _)]
         · simp [Function.update_of_ne hs, MulOTWordState.get]
       · simp [Function.update_eq_self]
@@ -712,7 +692,7 @@ private theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : L
       rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
         toHComAndState_hcomSetBit]
     | some msgs =>
-      simp only [Option.map_some, fitMsgsWord_eq]
+      simp only [Option.map_some]
       refine Prod.ext (by simp only [MulP1SimWord.toP1State, lookup_cons_2d]) ?_
       rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
         toHComAndState_hcomSetBit]
@@ -724,7 +704,7 @@ private theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
   dsimp only [sampleOrPure, deriveA?, sampleOrDeriveA, MulOTWordState.get, OTState.receiverOutput]
   by_cases h1 : (1 : Fin 2) ∈ C <;> cases hd : ot.deliv.contains sid <;>
     cases ha : ot.abort.contains sid <;> cases hc : ot.choice.lookup sid <;>
-    cases hm : ot.msgs.lookup sid <;> simp [h1, fitMsgsWord_eq, deriveA_eq]
+    cases hm : ot.msgs.lookup sid <;> simp [h1, deriveA_eq]
 
 /-- `HComMulSimWordState.init` abstracts to `HComMulSimState.init`. -/
 theorem toSimState_init (c κ : ℕ) :

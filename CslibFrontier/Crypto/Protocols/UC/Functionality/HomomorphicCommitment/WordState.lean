@@ -49,8 +49,9 @@ cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
   `Cslib.Crypto.Protocols.UC.HComWordState.stepBackdoor_toHComState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComWord_eq`: exact UC execution equivalence with `fHCom`.
 * `Cslib.Crypto.Protocols.UC.fHComWord_isPPT`: uniform strict-PPT certificate for `fHComWord`.
-* `Cslib.Crypto.Protocols.UC.computable_xorBits_with`: `xorBits` over a polynomial-time table read,
-  shared with `AuthGMWMultiParty.MultiHComWordState`.
+* `Cslib.Crypto.Protocols.UC.computable_xorBits_with`,
+  `Cslib.Crypto.Protocols.UC.computable_xorBitsWord_with`: `xorBits` and `xorBitsWord` over a
+  polynomial-time table read, shared across downstream UC modules.
 * `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepSender`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepReceiver`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepBackdoor`,
@@ -341,8 +342,10 @@ theorem computable_xorBits_with {γ : Type} {encIn : γ ↪ List Bool}
     (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
     (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
 
+/-- `xorBitsWord` over a polynomial-time association-list read and index list is computable in
+polynomial time. -/
 @[local fun_prop]
-private theorem computable_xorBitsWord_with {γ : Type} {encIn : γ ↪ List Bool}
+theorem computable_xorBitsWord_with {γ : Type} {encIn : γ ↪ List Bool}
     {bits : γ → List (ℕ × Bool)} {ids : γ → List ℕ}
     (hb : ComputableInPolyTime bits encIn (encList (encProd encNat encBool)))
     (hi : ComputableInPolyTime ids encIn (encList encNat)) :

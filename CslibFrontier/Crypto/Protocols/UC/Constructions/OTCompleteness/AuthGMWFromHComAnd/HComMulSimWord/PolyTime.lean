@@ -316,15 +316,6 @@ private theorem oppt_qIdealHComBack {α : Type} {ea : α ↪ List Bool}
   rw [map_eq_pure_bind]
   exact congrArg (low (lim a)) (congrArg _ (funext fun r => by cases r <;> rfl))
 
-private theorem oppt_preprocess_equiv {α β γ δ ρ : Type} {ea : α ↪ List Bool}
-    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
-    {f : α → β} {g : α → γ} (e : γ ≃ δ)
-    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
-    (he : ∀ x, ed (e x) = ec x)
-    {k : β × δ → FunctionOracleComp Unit ρ} (hk : OPPT (encProd eb ed) er k) :
-    OPPT ea er fun x => k (f x, e (g x)) :=
-  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
-
 /-! ### Subroutine oracle-PPT certificates (`Sub0` and `Sub1`) -/
 
 private theorem oppt_sub0Party_mut {α : Type} {ea : α ↪ List Bool}

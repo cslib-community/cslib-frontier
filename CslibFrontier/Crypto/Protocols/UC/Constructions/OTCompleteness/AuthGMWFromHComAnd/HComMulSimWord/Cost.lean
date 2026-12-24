@@ -281,200 +281,216 @@ private theorem cost_commitV (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
           (cost_commitMulOut_le (κ := κ) hm 1).bind fun _ => .pure _ 0).mono (by omega)
   all_goals exact .pure _ _
 
-private theorem cost_simNet_p0a (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
+private theorem cost_initR (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+    (simInitRWord c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simInitRWord]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  exact ((cost_queryMul_le (κ := κ) (by simp_all : mId < c)).bind (m := 0) fun r => by
+    cases extractMulReq r 0 with
+    | none => exact .pure _ 0
+    | some _ => exact cost_ite (fun _ => .pure _ 0) (fun _ => .pure _ 0)).mono (by omega)
+
+private theorem cost_startOT1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     (s : HComMulSimWordState) :
-    (simInitRWord c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simRespondChal1Word c κ C mId j es s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
+    (simStartOT1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simStartOT1Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  exact ((cost_queryMul_le (κ := κ) (by simp_all : mId < c)).bind (m := 0) fun r => by
+    cases extractMulReq r 1 with
+    | none => exact .pure _ 0
+    | some _ => exact cost_ite (fun _ => .pure _ 0) (fun _ => .pure _ 0)).mono (by omega)
+
+private theorem cost_commitOT1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
+    (simCommitOT1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simCommitOT1Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  cases reqGet c s.p1.req mId with
+  | none => exact .pure _ _
+  | some sp =>
+    dsimp only
+    cases classifyOT (mulOTLen κ) (s.ot.recvOut κ ⟨sp, mId, j⟩) with
+    | waiting => exact .pure _ _
+    | opened b => cases b <;> exact .pure _ _
+    | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
+
+private theorem cost_check0Com (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
+    (simCheck0ComWord c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simCheck0ComWord]
+  refine cost_ite (fun _ => cost_ite (fun _ => cost_ite (fun _ => ?_)
+    (fun _ => .pure _ _)) (fun _ => .pure _ _)) (fun _ => .pure _ _)
+  cases reqGet c s.p1.req mId with
+  | none => exact .pure _ _
+  | some _ => exact ((cost_sample _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
+
+private theorem cost_sendChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
+    (simSendChal1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simSendChal1Word]
+  refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+  cases s.p1.chal1.lookup (mId, j) with
+  | some _ => exact .pure _ _
+  | none =>
+    refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+    exact ((cost_sample _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
+
+private theorem cost_respondChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
+    (s : HComMulSimWordState) :
+    (simRespondChal1Word c κ C mId j es s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simRespondChal1Word]
+  refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+  cases reqGet c s.p0.req mId with
+  | none => exact .pure _ _
+  | some _ =>
+    exact ((cost_sample _).bind fun _ =>
+      (cost_sampleOrPure _ _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
+
+private theorem cost_verifyChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
+    (simVerifyChal1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simVerifyChal1Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
+    cases s.p1.chal1.lookup (mId, j) <;> dsimp only
+  case some.some.some ch vs es' =>
+    cases check1Outcome c κ C mId j ch vs es' s.hcom with
+    | waiting | opened _ => exact .pure _ _
+    | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
+  all_goals exact .pure _ _
+
+private theorem cost_sendChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     (simSendChal2Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · dsimp only [simInitRWord]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    exact ((cost_queryMul_le (κ := κ) (by simp_all : mId < c)).bind (m := 0) fun r => by
-      cases extractMulReq r 0 with
-      | none => exact .pure _ 0
-      | some _ => exact cost_ite (fun _ => .pure _ 0) (fun _ => .pure _ 0)).mono (by omega)
-  · dsimp only [simRespondChal1Word]
+  dsimp only [simSendChal2Word]
+  refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+  cases s.p0.chal2.lookup (mId, j) with
+  | some _ => exact .pure _ _
+  | none =>
     refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
     cases reqGet c s.p0.req mId with
     | none => exact .pure _ _
     | some _ =>
-      exact ((cost_sample _).bind fun _ =>
+      refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+      exact ((cost_sample _).bind fun _ => (cost_sample _).bind fun _ =>
         (cost_sampleOrPure _ _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
-  · dsimp only [simSendChal2Word]
-    refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-    cases s.p0.chal2.lookup (mId, j) with
-    | some _ => exact .pure _ _
-    | none =>
-      refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-      cases reqGet c s.p0.req mId with
-      | none => exact .pure _ _
-      | some _ =>
-        refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-        exact ((cost_sample _).bind fun _ => (cost_sample _).bind fun _ =>
-          (cost_sampleOrPure _ _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
 
-private theorem cost_simNet_p0b (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+private theorem cost_respondChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
     (s : HComMulSimWordState) :
-    (simVerifyChal2Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simOpenDWord c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simFinish0Word c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · dsimp only [simVerifyChal2Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    cases s.chal2Data.lookup (mId, j) with
-    | none => exact .pure _ _
-    | some tr =>
-      dsimp only
-      cases verifyB2SimWord c κ mId j tr (mulCheckReps κ) s.hcom with
-      | waiting | passed _ => exact .pure _ _
-      | failed => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 0 _ (by omega)
-  · dsimp only [simOpenDWord]
-    refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-    cases hr : reqGet c s.p0.req mId with
-    | none => exact .pure _ _
-    | some sp =>
-      exact ((cost_qCommit_le (κ := κ) 0 (mulSpec_bounds (reqGet_inBounds hr)).1).bind
-        (m := 0) fun _ => cost_ite
-          (fun _ => (cost_sample _).bind fun _ => .pure _ 0)
-          (fun _ => .pure _ 0)).mono (by omega)
-  · dsimp only [simFinish0Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    have hm : mId < c := by simp_all
-    cases reqGet c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
-      cases s.p0.beaverU.lookup mId <;> dsimp only
-    case some.some.some sp d _ =>
-      cases classifyOpen (s.hcom.stepInput 0 (.queryOpen (linCheckV c κ mId sp.idV d))).1 with
-      | waiting => exact .pure _ _
-      | aborted => exact cost_abortMul_pure (κ := κ) hm 0 _ (by omega)
-      | opened b =>
-        cases b with
-        | false => exact cost_deliverMul_pure hm 0 _
-        | true => exact cost_abortMul_pure (κ := κ) hm 0 _ (by omega)
-    all_goals exact .pure _ _
+    (simRespondChal2Word c κ C mId j es s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simRespondChal2Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;> dsimp only
+  case some.some ch vs =>
+    cases (check2Outcome c κ C mId j ch vs es s.hcom).1 with
+    | waiting | opened _ => exact .pure _ _
+    | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
+  all_goals exact .pure _ _
 
-private theorem cost_simNet_p1a (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+private theorem cost_verifyChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     (s : HComMulSimWordState) :
-    (simStartOT1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simCommitOT1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  constructor
-  · dsimp only [simStartOT1Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    exact ((cost_queryMul_le (κ := κ) (by simp_all : mId < c)).bind (m := 0) fun r => by
-      cases extractMulReq r 1 with
-      | none => exact .pure _ 0
-      | some _ => exact cost_ite (fun _ => .pure _ 0) (fun _ => .pure _ 0)).mono (by omega)
-  · dsimp only [simCommitOT1Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    cases reqGet c s.p1.req mId with
-    | none => exact .pure _ _
-    | some sp =>
-      dsimp only
-      cases classifyOT (mulOTLen κ) (s.ot.recvOut κ ⟨sp, mId, j⟩) with
-      | waiting => exact .pure _ _
-      | opened b => cases b <;> exact .pure _ _
-      | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
+    (simVerifyChal2Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simVerifyChal2Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  cases s.chal2Data.lookup (mId, j) with
+  | none => exact .pure _ _
+  | some tr =>
+    dsimp only
+    cases verifyB2SimWord c κ mId j tr (mulCheckReps κ) s.hcom with
+    | waiting | passed _ => exact .pure _ _
+    | failed => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 0 _ (by omega)
 
-private theorem cost_simNet_p1b (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
-    (s : HComMulSimWordState) :
-    (simCheck0ComWord c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simSendChal1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  constructor
-  · dsimp only [simCheck0ComWord]
-    refine cost_ite (fun _ => cost_ite (fun _ => cost_ite (fun _ => ?_)
-      (fun _ => .pure _ _)) (fun _ => .pure _ _)) (fun _ => .pure _ _)
-    cases reqGet c s.p1.req mId with
-    | none => exact .pure _ _
-    | some _ => exact ((cost_sample _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
-  · dsimp only [simSendChal1Word]
-    refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-    cases s.p1.chal1.lookup (mId, j) with
-    | some _ => exact .pure _ _
-    | none =>
-      refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-      exact ((cost_sample _).bind fun _ => .pure _ 0).mono (Nat.zero_le _)
+private theorem cost_openD (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+    (simOpenDWord c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simOpenDWord]
+  refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+  cases hr : reqGet c s.p0.req mId with
+  | none => exact .pure _ _
+  | some sp =>
+    exact ((cost_qCommit_le (κ := κ) 0 (mulSpec_bounds (reqGet_inBounds hr)).1).bind
+      (m := 0) fun _ => cost_ite
+        (fun _ => (cost_sample _).bind fun _ => .pure _ 0)
+        (fun _ => .pure _ 0)).mono (by omega)
 
-private theorem cost_simNet_p1c (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
-    (s : HComMulSimWordState) :
-    (simVerifyChal1Word c κ C mId j s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
-    (simRespondChal2Word c κ C mId j es s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
+private theorem cost_openE (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     (simOpenEWord c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · dsimp only [simVerifyChal1Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
-      cases s.p1.chal1.lookup (mId, j) <;> dsimp only
-    case some.some.some ch vs es' =>
-      cases check1Outcome c κ C mId j ch vs es' s.hcom with
-      | waiting | opened _ => exact .pure _ _
-      | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
-    all_goals exact .pure _ _
-  · dsimp only [simRespondChal2Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;> dsimp only
-    case some.some ch vs =>
-      cases (check2Outcome c κ C mId j ch vs es s.hcom).1 with
-      | waiting | opened _ => exact .pure _ _
-      | aborted => exact cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega)
-    all_goals exact .pure _ _
-  · dsimp only [simOpenEWord]
-    refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
-    cases hr : reqGet c s.p1.req mId with
-    | none => exact .pure _ _
-    | some sp =>
-      exact ((cost_qCommit_le (κ := κ) 1 (mulSpec_bounds (reqGet_inBounds hr)).2.1).bind
-        (m := 0) fun _ => cost_ite
-          (fun _ => (cost_sample _).bind fun _ => .pure _ 0)
-          (fun _ => .pure _ 0)).mono (by omega)
+  dsimp only [simOpenEWord]
+  refine cost_ite (fun _ => ?_) (fun _ => .pure _ _)
+  cases hr : reqGet c s.p1.req mId with
+  | none => exact .pure _ _
+  | some sp =>
+    exact ((cost_qCommit_le (κ := κ) 1 (mulSpec_bounds (reqGet_inBounds hr)).2.1).bind
+      (m := 0) fun _ => cost_ite
+        (fun _ => (cost_sample _).bind fun _ => .pure _ 0)
+        (fun _ => .pure _ 0)).mono (by omega)
 
-private theorem cost_simNet_p1d (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
+private theorem cost_finish0 (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+    (simFinish0Word c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simFinish0Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  have hm : mId < c := by simp_all
+  cases reqGet c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
+    cases s.p0.beaverU.lookup mId <;> dsimp only
+  case some.some.some sp d _ =>
+    cases classifyOpen (s.hcom.stepInput 0 (.queryOpen (linCheckV c κ mId sp.idV d))).1 with
+    | waiting => exact .pure _ _
+    | aborted => exact cost_abortMul_pure (κ := κ) hm 0 _ (by omega)
+    | opened b =>
+      cases b with
+      | false => exact cost_deliverMul_pure hm 0 _
+      | true => exact cost_abortMul_pure (κ := κ) hm 0 _ (by omega)
+  all_goals exact .pure _ _
+
+private theorem cost_finish1 (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+    (simFinish1Word c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
+  dsimp only [simFinish1Word]
+  refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
+  have hm : mId < c := by simp_all
+  cases reqGet c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
+    cases s.p1.beaverV.lookup mId <;> dsimp only
+  case some.some.some sp e _ =>
+    cases finish1Poll
+        (classifyOpen (s.hcom.stepInput 1 (.queryOpen (linD c κ mId sp.idA))).1)
+        (classifyOpen (s.hcom.stepInput 1 (.queryOpen (linCheckU c κ mId sp.idU e))).1) e with
+    | waiting => exact .pure _ _
+    | opened _ => exact cost_deliverMul_pure hm 1 _
+    | aborted => exact cost_abortMul_pure (κ := κ) hm 1 _ (by omega)
+  all_goals exact .pure _ _
+
+private theorem cost_abortParty (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
     (s : HComMulSimWordState) :
-    (simFinish1Word c κ C mId s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) ∧
     (simAbortPartyWord c C mId p s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
-  constructor
-  · dsimp only [simFinish1Word]
-    refine cost_ite (fun hg => ?_) (fun _ => .pure _ _)
-    have hm : mId < c := by simp_all
-    cases reqGet c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
-      cases s.p1.beaverV.lookup mId <;> dsimp only
-    case some.some.some sp e _ =>
-      cases finish1Poll
-          (classifyOpen (s.hcom.stepInput 1 (.queryOpen (linD c κ mId sp.idA))).1)
-          (classifyOpen (s.hcom.stepInput 1 (.queryOpen (linCheckU c κ mId sp.idU e))).1) e with
-      | waiting => exact .pure _ _
-      | opened _ => exact cost_deliverMul_pure hm 1 _
-      | aborted => exact cost_abortMul_pure (κ := κ) hm 1 _ (by omega)
-    all_goals exact .pure _ _
-  · dsimp only [simAbortPartyWord]
-    refine cost_ite
-      (fun _ => cost_ite
-        (fun hg => cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 0 _ (by omega))
-        (fun _ => .pure _ _))
-      (fun _ => cost_ite
-        (fun hg => cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega))
-        (fun _ => .pure _ _))
+  dsimp only [simAbortPartyWord]
+  refine cost_ite
+    (fun _ => cost_ite
+      (fun hg => cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 0 _ (by omega))
+      (fun _ => .pure _ _))
+    (fun _ => cost_ite
+      (fun hg => cost_abortMul_pure (κ := κ) (by simp_all : mId < c) 1 _ (by omega))
+      (fun _ => .pure _ _))
 
 private theorem cost_simNetWord (c κ : ℕ) (C : Finset (Fin 2)) (nq : MulNetQ)
     (s : HComMulSimWordState) :
     (simNetWord c κ C nq s).IsCostBounded idealCost (64 * (slotBits c κ + 1)) := by
   cases nq with
-  | initR m => exact (cost_simNet_p0a c κ C m 0 [] s).1
+  | initR m => exact cost_initR c κ C m s
   | startOT0 _ _ => exact .pure _ _
-  | startOT1 m j => exact (cost_simNet_p1a c κ C m j s).1
-  | commitOT1 m j => exact (cost_simNet_p1a c κ C m j s).2
-  | check0Com m j => exact (cost_simNet_p1b c κ C m j s).1
-  | sendChal1 m j => exact (cost_simNet_p1b c κ C m j s).2
-  | respondChal1 m j es => exact (cost_simNet_p0a c κ C m j es s).2.1
-  | verifyChal1 m j => exact (cost_simNet_p1c c κ C m j [] s).1
-  | sendChal2 m j => exact (cost_simNet_p0a c κ C m j [] s).2.2
-  | respondChal2 m j es => exact (cost_simNet_p1c c κ C m j es s).2.1
-  | verifyChal2 m j => exact (cost_simNet_p0b c κ C m j s).1
-  | openD m => exact (cost_simNet_p0b c κ C m 0 s).2.1
-  | openE m => exact (cost_simNet_p1c c κ C m 0 [] s).2.2
+  | startOT1 m j => exact cost_startOT1 c κ C m j s
+  | commitOT1 m j => exact cost_commitOT1 c κ C m j s
+  | check0Com m j => exact cost_check0Com c κ C m j s
+  | sendChal1 m j => exact cost_sendChal1 c κ C m j s
+  | respondChal1 m j es => exact cost_respondChal1 c κ C m j es s
+  | verifyChal1 m j => exact cost_verifyChal1 c κ C m j s
+  | sendChal2 m j => exact cost_sendChal2 c κ C m j s
+  | respondChal2 m j es => exact cost_respondChal2 c κ C m j es s
+  | verifyChal2 m j => exact cost_verifyChal2 c κ C m j s
+  | openD m => exact cost_openD c κ C m s
+  | openE m => exact cost_openE c κ C m s
   | commitU m => exact cost_commitU c κ C m s
   | commitV m => exact cost_commitV c κ C m s
-  | finish0 m => exact (cost_simNet_p0b c κ C m 0 s).2.2
-  | finish1 m => exact (cost_simNet_p1d c κ C m 0 s).1
-  | abortParty m p => exact (cost_simNet_p1d c κ C m p s).2
+  | finish0 m => exact cost_finish0 c κ C m s
+  | finish1 m => exact cost_finish1 c κ C m s
+  | abortParty m p => exact cost_abortParty c κ C m p s
 
 /-- Outgoing `WordInterface.requestCost` bound for one activation of `simHandleWord` over
 `hcomMulIdealNetPort`, independent of the current state and of untruncated oracle replies. -/

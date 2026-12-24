@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -30,7 +31,7 @@ reuse the step-level encoding-length bounds from `HComMulSimWord.Bounds` and are
   `mulCheckReps`, `mulOTLen`,
   `mulSlotStride`, `slotR`–`slotRecvV`, `linYShift`, `linAShift`, `linB2`, `linD`, `linE`,
   `linCheckU`, `linCheckV`, `strideSlots`, `MulSpec.inBounds`, `reqGet`, `HComMulOutput.toAnd?`,
-  `classifyOpen`, `classifyOT`, `extractMulReq`, `extractHComBack`, `fitBits`, `fitMsgsWord`,
+  `classifyOpen`, `classifyOT`, `extractMulReq`, `extractHComBack`, `fitOTMessages`,
   `deriveV`, `deriveA`, `deriveA?`, `extractShare0`, `extractShare1`, `allLookupTrue`,
   `allContainsPair`, `hcomSetBit`, `hcomSetOpened`, `andSlotIsIdle`, `andSlotIsVerified`,
   `setBitsRangeWord`, `commitZerosRangeWord`, `pollRangeWord`, `setOpenedPairWord`,
@@ -503,17 +504,19 @@ theorem cpt_finish1Poll {γ : Type} {eg : γ ↪ List Bool}
     ((hpd.prod hpw).prod he)
 
 @[local fun_prop]
-private theorem cpt_fitBits {γ : Type} {eg : γ ↪ List Bool} {l : γ → ℕ} {xs : γ → List Bool}
-    (hl : ComputableInPolyTime l eg encUnary) (hxs : ComputableInPolyTime xs eg encBits) :
-    ComputableInPolyTime (fun x => fitBits (l x) (xs x)) eg encBits :=
-  ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hl) (by realize_ppt)
-
-@[local fun_prop]
-private theorem cpt_fitMsgsWord {γ : Type} {eg : γ ↪ List Bool}
+private theorem cpt_fitOTMessages {γ : Type} {eg : γ ↪ List Bool}
     {l : γ → ℕ} {m : γ → OTMessages (List Bool)}
     (hl : ComputableInPolyTime l eg encUnary) (hm : ComputableInPolyTime m eg encOTBitsMsgs) :
-    ComputableInPolyTime (fun x => fitMsgsWord (l x) (m x)) eg encOTBitsMsgs := by
-  realize_ppt [fitMsgsWord]
+    ComputableInPolyTime (fun x => fitOTMessages (l x) (m x)) eg encOTBitsMsgs := by
+  have hfit (xs : γ → List Bool) (hxs : ComputableInPolyTime xs eg encBits) :
+      ComputableInPolyTime (fun x => List.ofFn (BitString.ofList (l x) (xs x))) eg encBits :=
+    (ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hl)
+      (by realize_ppt : ComputableInPolyTime (fun p : γ × ℕ => (xs p.1).getD p.2 false)
+        (encProd eg encUnary) encBool)).of_enc_eq fun x =>
+      congrArg encBits (List.map_range_eq_ofFn (l x) (fun t => (xs x).getD t false)).symm
+  have hm₀ := hfit (fun x => (m x).m₀) (by realize_ppt)
+  have hm₁ := hfit (fun x => (m x).m₁) (by realize_ppt)
+  realize_ppt [fitOTMessages]
 
 @[local fun_prop]
 private theorem cpt_otMsgs_select {γ : Type} {eg : γ ↪ List Bool}
@@ -557,7 +560,7 @@ theorem cpt_deriveA? (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Bool}
           ((ot x).choice.lookup (sid x)).elim none fun c' =>
             ((ot x).msgs.lookup (sid x)).elim none fun msgs =>
               some (deriveA (mulCheckReps (κ x)) (vShift x) c'
-                ((fitMsgsWord (mulOTLen (κ x)) msgs).select c') (es x) (ys x))
+                ((fitOTMessages (mulOTLen (κ x)) msgs).select c') (es x) (ys x))
         else none) eg (encSilentOption encBits) := by
       refine ComputableInPolyTime.ite (by realize_ppt) ?_ (.const none)
       refine ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) ?_
@@ -570,13 +573,7 @@ theorem cpt_deriveA? (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Bool}
   · exact (ComputableInPolyTime.const none).of_enc_eq fun x => congrArg _ (by
       simp [deriveA?, h1])
 
-@[local fun_prop]
-private theorem cpt_xorBitsWord {γ : Type} {eg : γ ↪ List Bool}
-    {bits : γ → List (ℕ × Bool)} {ids : γ → List ℕ}
-    (hb : ComputableInPolyTime bits eg (encList (encProd encNat encBool)))
-    (hi : ComputableInPolyTime ids eg (encList encNat)) :
-    ComputableInPolyTime (fun x => xorBitsWord (bits x) (ids x)) eg encBool :=
-  computable_xorBits_with (read := fun x id => (bits x).lookup id) (by realize_ppt) hi
+attribute [local fun_prop] computable_xorBitsWord_with
 
 /-- `extractShare1` in composed form. -/
 @[local fun_prop]
@@ -1077,13 +1074,13 @@ theorem cpt_ot_recvOut {γ : Type} {eg : γ ↪ List Bool}
   have hInner : ComputableInPolyTime (fun x =>
       ((ot x).msgs.lookup (sid x)).elim (none : Option (OTOutput (List Bool))) fun msgs =>
         ((ot x).choice.lookup (sid x)).elim none fun b =>
-          some (OTOutput.delivered ((fitMsgsWord (mulOTLen (κ x)) msgs).select b)))
+          some (OTOutput.delivered ((fitOTMessages (mulOTLen (κ x)) msgs).select b)))
       eg (encSilentOption encOTBitsOutput) := by
     refine ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) ?_
     refine ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) ?_
     have hsel : ComputableInPolyTime
         (fun q : (γ × OTMessages (List Bool)) × Bool =>
-          (fitMsgsWord (mulOTLen (κ q.1.1)) q.1.2).select q.2)
+          (fitOTMessages (mulOTLen (κ q.1.1)) q.1.2).select q.2)
         (encProd (encProd eg encOTBitsMsgs) encBool) encBits := by realize_ppt
     exact hSomeO.comp (hDel.comp hsel)
   have hAb : ComputableInPolyTime (fun x => (ot x).abort.contains (sid x)) eg encBool := by
@@ -1114,7 +1111,7 @@ theorem cpt_ot_stepIn {γ : Type} {eg : γ ↪ List Bool}
   let fSend (x : γ) (m : OTMessages (List Bool)) :
       Option (OTOutput (List Bool)) × MulOTWordState :=
     if decide (i x = 0) && ((ot x).msgs.lookup (req x).ssid).isNone then
-      (none, { ot x with msgs := ((req x).ssid, fitMsgsWord (mulOTLen (κ x)) m) :: (ot x).msgs })
+      (none, { ot x with msgs := ((req x).ssid, fitOTMessages (mulOTLen (κ x)) m) :: (ot x).msgs })
     else (none, ot x)
   let fRest (x : γ) (ob : Option Bool) : Option (OTOutput (List Bool)) × MulOTWordState :=
     match ob with

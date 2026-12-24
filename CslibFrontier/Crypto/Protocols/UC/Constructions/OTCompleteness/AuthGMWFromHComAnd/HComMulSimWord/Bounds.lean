@@ -110,13 +110,6 @@ theorem reqGet_inBounds {c : ℕ} {l : List (ℕ × MulSpec)} {mId : ℕ} {sp : 
     split_ifs at h with hb
     exact (Option.some.inj h) ▸ hb
 
-private theorem length_fitBits (l : ℕ) (xs : List Bool) : (fitBits l xs).length = l := by
-  simp [fitBits]
-
-private theorem length_fitMsgsWord_select (l : ℕ) (msgs : OTMessages (List Bool)) (b : Bool) :
-    ((fitMsgsWord l msgs).select b).length = l := by
-  cases b <;> simp [OTMessages.select, fitMsgsWord, fitBits]
-
 private theorem length_deriveV (K : ℕ) (v0 c' : Bool) (tr : ChalTriple) :
     (deriveV K v0 c' tr).length = K := by
   simp [deriveV]
@@ -437,7 +430,7 @@ theorem length_populateP1Step_prod_le (c κ mId : ℕ) (sp : MulSpec) (cs : List
     omega
   dsimp only [populateP1Step]
   cases ot.msgs.lookup ⟨sp, mId, j⟩ with
-  | some msgs => exact haux _ (length_fitMsgsWord_select _ msgs _)
+  | some msgs => exact haux _ (by simp only [fitOTMessages_select, List.length_ofFn])
   | none => exact haux _ List.length_replicate
 
 private theorem length_setOpenedPairWord_le {c κ mId j shift : ℕ} (es ys as : List Bool)
@@ -551,9 +544,10 @@ private theorem length_ot_stepIn_le (κ : ℕ) (i : Fin 2)
     | send msgs =>
       dsimp only
       split_ifs
-      · have hm : (encOTBitsMsgs (fitMsgsWord (mulOTLen κ) msgs)).length = 3 * mulOTLen κ + 1 := by
+      · have hm : (encOTBitsMsgs (fitOTMessages (mulOTLen κ) msgs)).length =
+            3 * mulOTLen κ + 1 := by
           rw [length_encOTBitsMsgs]
-          simp only [fitMsgsWord, length_fitBits]
+          simp only [length_fitOTMessages_m₀, length_fitOTMessages_m₁]
           omega
         rw [length_encMulOTWordState, length_encMulOTWordState]
         enc_len [encList_cons, hm]
@@ -606,21 +600,6 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp HComMulIdealNetSpec
     FunctionOracleComp (WordInterface.net hcomMulIdealNetPort).Channel α :=
   ProbOracleComp.lowerWith (WordInterface.net hcomMulIdealNetPort) b p
 
-private theorem eq_of_mem_low_pure {α : Type} {lim : ℕ} {a b : α}
-    (h : b ∈ OracleComp.support (low lim (pure a))) : b = a := by
-  dsimp only [low] at h
-  rw [ProbOracleComp.lowerWith_pure] at h
-  exact OracleComp.eq_of_mem_supportWith_pure h
-
-private theorem mem_low_bind_iff {α β : Type} {lim : ℕ}
-    {p : ProbOracleComp HComMulIdealNetSpec α}
-    {k : α → ProbOracleComp HComMulIdealNetSpec β} {b : β} :
-    b ∈ OracleComp.support (low lim (p >>= k)) ↔
-      ∃ a ∈ OracleComp.support (low lim p), b ∈ OracleComp.support (low lim (k a)) := by
-  dsimp only [low]
-  rw [ProbOracleComp.lowerWith_bind]
-  exact OracleComp.mem_supportWith_bind_iff
-
 private theorem mem_low_ite {α : Type} {lim : ℕ} {P : Prop} [Decidable P]
     {a b : ProbOracleComp HComMulIdealNetSpec α} {y : α}
     (h : y ∈ OracleComp.support (low lim (if P then a else b))) :
@@ -635,9 +614,9 @@ private theorem exists_of_mem_low_map {α β : Type} {lim : ℕ} {f : α → β}
     {p : ProbOracleComp HComMulIdealNetSpec α} {b : β}
     (h : b ∈ OracleComp.support (low lim (f <$> p))) :
     ∃ a ∈ OracleComp.support (low lim p), f a = b := by
-  rw [map_eq_pure_bind, mem_low_bind_iff] at h
+  rw [map_eq_pure_bind, WordInterface.mem_lowerWith_bind_iff] at h
   rcases h with ⟨a, ha, hb⟩
-  exact ⟨a, ha, (eq_of_mem_low_pure hb).symm⟩
+  exact ⟨a, ha, (WordInterface.eq_of_mem_lowerWith_pure hb).symm⟩
 
 private theorem length_uniformBits_of_mem_low {lim K : ℕ} {bs : List Bool}
     (h : bs ∈ OracleComp.support (low lim (ProbOracleComp.sample (uniformBits K)))) :
@@ -657,7 +636,7 @@ private theorem length_sampleOrPure_of_mem_low {lim K : ℕ} {o : Option (List B
     (h : bs ∈ OracleComp.support (low lim (sampleOrPure K o))) : bs.length = K := by
   cases o with
   | some xs =>
-    rw [eq_of_mem_low_pure h]
+    rw [WordInterface.eq_of_mem_lowerWith_pure h]
     exact ho xs rfl
   | none => exact length_uniformBits_of_mem_low h
 
@@ -694,13 +673,13 @@ private theorem length_qIdealParty_toAnd_le {lim R : ℕ} {i : Fin 2} {x : HComM
       (hcomMulIdealNetPort.reply (hcomMulIdealNetPort.replyDecoder.decode u)).length ≤ R)
     (ho : o ∈ OracleComp.support (low lim (qIdealParty i x))) :
     (encSilentOption encHComAndOutput (o.bind HComMulOutput.toAnd?)).length ≤ R := by
-  obtain ⟨r, hr, hret⟩ := mem_low_bind_iff.mp ho
+  obtain ⟨r, hr, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp ho
   cases r with
   | inr _ =>
-    rw [eq_of_mem_low_pure hret]
+    rw [WordInterface.eq_of_mem_lowerWith_pure hret]
     simp
   | inl o' =>
-    rw [eq_of_mem_low_pure hret]
+    rw [WordInterface.eq_of_mem_lowerWith_pure hret]
     obtain ⟨u, hu, hdec⟩ := reply_of_mem_low_queryNet hr
     have h1 := length_toAnd?_le o'
     have h2 : (encSilentOption encHComMulOutput o').length ≤
@@ -715,21 +694,21 @@ private theorem length_qIdealHComBack_le {lim R : ℕ} {bq : HComAndBackdoor}
       (hcomMulIdealNetPort.reply (hcomMulIdealNetPort.replyDecoder.decode u)).length ≤ R)
     (ho : o ∈ OracleComp.support (low lim (qIdealHComBack bq))) :
     (encSilentOption encHComAndOutput o).length ≤ R := by
-  obtain ⟨br, hbr, hret⟩ := mem_low_bind_iff.mp ho
-  obtain ⟨r, hr, hret2⟩ := mem_low_bind_iff.mp hbr
+  obtain ⟨br, hbr, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp ho
+  obtain ⟨r, hr, hret2⟩ := WordInterface.mem_lowerWith_bind_iff.mp hbr
   cases r with
   | inl _ =>
-    rw [eq_of_mem_low_pure hret2] at hret
-    rw [eq_of_mem_low_pure hret]
+    rw [WordInterface.eq_of_mem_lowerWith_pure hret2] at hret
+    rw [WordInterface.eq_of_mem_lowerWith_pure hret]
     simp
   | inr br' =>
-    rw [eq_of_mem_low_pure hret2] at hret
+    rw [WordInterface.eq_of_mem_lowerWith_pure hret2] at hret
     cases br' with
     | mulStatus _ _ _ _ | ack =>
-      rw [eq_of_mem_low_pure hret]
+      rw [WordInterface.eq_of_mem_lowerWith_pure hret]
       simp
     | hcomAnd o' =>
-      rw [eq_of_mem_low_pure hret]
+      rw [WordInterface.eq_of_mem_lowerWith_pure hret]
       obtain ⟨u, hu, hdec⟩ := reply_of_mem_low_queryNet hr
       have h1 : (encSilentOption encHComAndOutput o').length ≤
           (hcomMulIdealNetPort.reply (.inr (.hcomAnd o'))).length := by
@@ -792,8 +771,8 @@ private theorem length_otRecvOut_le (κ : ℕ) (ot : MulOTWordState) (sid : MulO
       cases ot.choice.lookup sid with
       | none => simp [mulOTPartyPort, WordPort.party]
       | some b =>
-        change (true :: true :: (fitMsgsWord (mulOTLen κ) msgs).select b).length ≤ _
-        simp only [List.length_cons, length_fitMsgsWord_select]
+        change (true :: true :: (fitOTMessages (mulOTLen κ) msgs).select b).length ≤ _
+        simp only [List.length_cons, fitOTMessages_select, List.length_ofFn]
         omega
   · simp [mulOTPartyPort, WordPort.party]
 
@@ -859,7 +838,7 @@ private theorem growth_sub0Party (c lim : ℕ) (C : Finset (Fin 2)) (i : Fin 2) 
       ((hcomMulSubRoutedNetPort 0).reply y.1).length ≤
           16 * (hcomAndPartyPort.query (i, x)).length + R + 40 ∧
         slen y.2 ≤ slen s + 32 * (hcomAndPartyPort.query (i, x)).length + 192 := by
-    rw [eq_of_mem_low_pure hp]
+    rw [WordInterface.eq_of_mem_lowerWith_pure hp]
     refine ⟨?_, hs⟩
     change (encSilentOption encHComAndOutput o).length + 1 ≤ _
     omega
@@ -869,22 +848,22 @@ private theorem growth_sub0Party (c lim : ℕ) (C : Finset (Fin 2)) (i : Fin 2) 
   cases x with
   | commit _ _ | openLin _ | proveAnd _ _ _ =>
     rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-    · obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+    · obtain ⟨-, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       exact hok hret (by omega) (by omega)
     · exact hok hy (by omega) (by omega)
   | queryCommit _ | queryOpen _ =>
     rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-    · obtain ⟨o, ho, hret⟩ := mem_low_bind_iff.mp hy
+    · obtain ⟨o, ho, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       have hto := length_qIdealParty_toAnd_le hR ho
       exact hok hret (by omega) (by omega)
     · exact hok hy (by omega) (by omega)
   | queryAnd _ _ _ =>
     rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
     · rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-      · obtain ⟨o, ho, hret⟩ := mem_low_bind_iff.mp hy
+      · obtain ⟨o, ho, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
         have hto := length_qIdealParty_toAnd_le hR ho
         exact hok hret (by omega) (by omega)
-      · obtain ⟨_, -, hret⟩ := mem_low_bind_iff.mp hy
+      · obtain ⟨_, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
         rcases mem_low_ite hret with ⟨-, hret⟩ | ⟨-, hret⟩
         · exact hok hret (by omega) (by omega)
         · exact hok hret (by omega) (by omega)
@@ -914,7 +893,7 @@ private theorem growth_sub0Back (c lim : ℕ) (C : Finset (Fin 2)) (bq : HComAnd
       ((hcomMulSubRoutedNetPort 0).reply y.1).length ≤
           slen s + 16 * (hcomAndBackPort.query bq).length + R + 40 ∧
         slen y.2 ≤ slen s + 32 * (hcomAndBackPort.query bq).length + 192 := by
-    rw [eq_of_mem_low_pure hp]
+    rw [WordInterface.eq_of_mem_lowerWith_pure hp]
     refine ⟨?_, hs⟩
     change (encSilentOption encHComAndOutput o).length + 1 ≤ _
     omega
@@ -927,7 +906,7 @@ private theorem growth_sub0Back (c lim : ℕ) (C : Finset (Fin 2)) (bq : HComAnd
           slen s + 16 * (hcomAndBackPort.query bq).length + R + 40 ∧
         slen y.2 ≤ slen s + 32 * (hcomAndBackPort.query bq).length + 192 := by
     rcases mem_low_ite hp with ⟨-, hp⟩ | ⟨-, hp⟩
-    · obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hp
+    · obtain ⟨-, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hp
       exact hok hret (by omega) (by omega)
     · exact hok hp (by omega) (by omega)
   have hqry {P : Prop} [Decidable P]
@@ -939,7 +918,7 @@ private theorem growth_sub0Back (c lim : ℕ) (C : Finset (Fin 2)) (bq : HComAnd
           slen s + 16 * (hcomAndBackPort.query bq).length + R + 40 ∧
         slen y.2 ≤ slen s + 32 * (hcomAndBackPort.query bq).length + 192 := by
     rcases mem_low_ite hp with ⟨-, hp⟩ | ⟨-, hp⟩
-    · obtain ⟨o, ho, hret⟩ := mem_low_bind_iff.mp hp
+    · obtain ⟨o, ho, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hp
       have hqo := length_qIdealHComBack_le hR ho
       exact hok hret (by omega) (by omega)
     · exact hok hp (by omega) (by omega)
@@ -948,7 +927,7 @@ private theorem growth_sub0Back (c lim : ℕ) (C : Finset (Fin 2)) (bq : HComAnd
     | queryCommit _ | queryOpen _ => exact hqry hy
     | deliverCommit _ | deliverOpen _ => exact hmut hy
     | abort =>
-      obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+      obtain ⟨-, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       exact hok hret (by omega) (by omega)
   · exact hqry hy
   · exact hmut hy
@@ -969,7 +948,7 @@ private theorem growth_sub1Party (c κ lim : ℕ) (C : Finset (Fin 2)) (i : Fin 
   have hnone : (mulOTPartyPort.reply none).length = 0 := rfl
   dsimp only [simSub1Word] at hy
   rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-  · obtain rfl := eq_of_mem_low_pure hy
+  · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     have hstep := length_ot_stepIn_le κ i req s.ot
     have hst := slen_setOT_le s (by omega :
       (encMulOTWordState (s.ot.stepIn κ i req).2).length ≤
@@ -990,7 +969,7 @@ private theorem growth_sub1Party (c κ lim : ℕ) (C : Finset (Fin 2)) (i : Fin 
       · omega
       · split_ifs <;> dsimp only <;> omega
       · omega
-  · obtain rfl := eq_of_mem_low_pure hy
+  · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     dsimp only
     refine ⟨?_, by omega⟩
     change (mulOTPartyPort.reply none).length + 1 ≤ _
@@ -1018,14 +997,14 @@ private theorem growth_sub1Back (c κ lim : ℕ) (C : Finset (Fin 2))
   · cases hc : s.ot.choice.lookup bq.ssid with
     | none =>
       simp only [hc] at hy
-      obtain rfl := eq_of_mem_low_pure hy
+      obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
       dsimp only
       exact ⟨hrep .ack, by omega⟩
     | some c' =>
       simp only [hc] at hy
-      obtain ⟨v0, -, h1⟩ := mem_low_bind_iff.mp hy
-      obtain ⟨v1, hv1, h2⟩ := mem_low_bind_iff.mp h1
-      obtain ⟨v2, hv2, hret⟩ := mem_low_bind_iff.mp h2
+      obtain ⟨v0, -, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      obtain ⟨v1, hv1, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
+      obtain ⟨v2, hv2, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h2
       have hmap (o : Option ChalTriple) :
           ∀ xs, o.map (deriveV (mulCheckReps κ) v0 c') = some xs → xs.length = mulCheckReps κ := by
         rintro xs hxs
@@ -1036,7 +1015,7 @@ private theorem growth_sub1Back (c κ lim : ℕ) (C : Finset (Fin 2))
       have hvs : (v0 :: (v1 ++ v2)).length = mulOTLen κ := by
         simp only [List.length_cons, List.length_append, hl1, hl2, mulOTLen]
         omega
-      obtain rfl := eq_of_mem_low_pure hret
+      obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hret
       have hot : (encMulOTWordState { s.ot with
           msgs := (bq.ssid, ⟨v0 :: (v1 ++ v2), v0 :: (v1 ++ v2)⟩) :: s.ot.msgs
           deliv := bq.ssid :: s.ot.deliv }).length ≤
@@ -1052,7 +1031,7 @@ private theorem growth_sub1Back (c κ lim : ℕ) (C : Finset (Fin 2))
       have hst := slen_setOT_le s hot
       dsimp only at hst ⊢
       exact ⟨hrep .ack, by omega⟩
-  · obtain rfl := eq_of_mem_low_pure hy
+  · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     have hstep := length_ot_stepBack_le bq s.ot
     have hst := slen_setOT_le s (by omega :
       (encMulOTWordState (s.ot.stepBack bq).2).length ≤
@@ -1073,7 +1052,7 @@ private theorem netOK_ack {c κ : ℕ} {s s' : HComMulSimWordState}
 private theorem netOK_of_pure {c κ lim : ℕ} {s s' : HComMulSimWordState} {y}
     (hy : y ∈ OracleComp.support (low lim (pure (.ack, s'))))
     (hs : slen s' ≤ slen s + netGrowth c κ) : NetOK c κ s y :=
-  eq_of_mem_low_pure hy ▸ netOK_ack hs
+  WordInterface.eq_of_mem_lowerWith_pure hy ▸ netOK_ack hs
 
 private theorem netOK_of_pure_self {c κ lim : ℕ} {s : HComMulSimWordState} {y}
     (hy : y ∈ OracleComp.support (low lim (pure (.ack, s)))) : NetOK c κ s y :=
@@ -1083,19 +1062,19 @@ private theorem netOK_of_bind_pure {α : Type} {c κ lim : ℕ} {s s' : HComMulS
     {p : ProbOracleComp HComMulIdealNetSpec α} {y}
     (hy : y ∈ OracleComp.support (low lim (p >>= fun _ => pure (.ack, s'))))
     (hs : slen s' ≤ slen s + netGrowth c κ) : NetOK c κ s y := by
-  obtain ⟨-, -, hret⟩ := mem_low_bind_iff.mp hy
+  obtain ⟨-, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
   exact netOK_of_pure hret hs
 
 private theorem netOK_of_chalNone {c κ lim : ℕ} {s : HComMulSimWordState} {y}
     (hy : y ∈ OracleComp.support (low lim (pure (.challenge none, s)))) : NetOK c κ s y :=
-  eq_of_mem_low_pure hy ▸
+  WordInterface.eq_of_mem_lowerWith_pure hy ▸
     ⟨(length_encMulNetR_le (.challenge none)).trans (show 1 ≤ _ by omega), Nat.le_add_right _ _⟩
 
 private theorem netOK_of_chalSome {c κ lim : ℕ} {s s' : HComMulSimWordState} {es : List Bool} {y}
     (hy : y ∈ OracleComp.support (low lim (pure (.challenge (some es), s'))))
     (hes : es.length ≤ slen s + mulCheckReps κ)
     (hs : slen s' ≤ slen s + netGrowth c κ) : NetOK c κ s y :=
-  eq_of_mem_low_pure hy ▸
+  WordInterface.eq_of_mem_lowerWith_pure hy ▸
     ⟨(length_encMulNetR_le (.challenge (some es))).trans (Nat.add_le_add_right hes 2), hs⟩
 
 private theorem slen_p0_abort_le {c κ mId : ℕ} (s : HComMulSimWordState) (hm : mId < c) :
@@ -1123,7 +1102,7 @@ private theorem growth_initR (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
   dsimp only [simInitRWord] at hy
   split_ifs at hy with hg
   · have hm : mId < c := by simp_all
-    obtain ⟨r, -, hret⟩ := mem_low_bind_iff.mp hy
+    obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
     cases hr : extractMulReq r 0 with
     | none =>
       simp only [hr] at hret
@@ -1131,7 +1110,7 @@ private theorem growth_initR (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
     | some sp =>
       simp only [hr] at hret
       split_ifs at hret with hsp
-      · rw [eq_of_mem_low_pure hret]
+      · rw [WordInterface.eq_of_mem_lowerWith_pure hret]
         refine netOK_ack ?_
         have hmL := length_lt_c_le_slotBits (κ := κ) hm
         have hspL := length_encMulSpec_of_inBounds (κ := κ) hsp
@@ -1205,11 +1184,11 @@ private theorem growth_respondChal1 (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j
       exact netOK_of_pure_self hy
     | some sp =>
       simp only [hr] at hy
-      obtain ⟨ys, hys, h1⟩ := mem_low_bind_iff.mp hy
-      obtain ⟨as, has, hret⟩ := mem_low_bind_iff.mp h1
+      obtain ⟨ys, hys, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      obtain ⟨as, has, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
       have hysL := length_uniformBits_of_mem_low hys
       have hasL := length_sampleOrPure_of_mem_low (fun _ h => length_deriveA? h) has
-      rw [eq_of_mem_low_pure hret]
+      rw [WordInterface.eq_of_mem_lowerWith_pure hret]
       refine netOK_ack ?_
       have hmL := length_lt_c_le_slotBits (κ := κ) hm
       have hjL := length_rep_le_slotBits hm hj
@@ -1257,9 +1236,9 @@ private theorem growth_sendChal2 (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j : 
         | some sp =>
           simp only [hr] at hy
           rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-          · obtain ⟨es, hes, h1⟩ := mem_low_bind_iff.mp hy
-            obtain ⟨ys, hys, h2⟩ := mem_low_bind_iff.mp h1
-            obtain ⟨as, has, hret⟩ := mem_low_bind_iff.mp h2
+          · obtain ⟨es, hes, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+            obtain ⟨ys, hys, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
+            obtain ⟨as, has, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h2
             have hesL := length_uniformBits_of_mem_low hes
             have hysL := length_uniformBits_of_mem_low hys
             have hasL := length_sampleOrPure_of_mem_low (fun _ h => length_deriveA? h) has
@@ -1338,9 +1317,9 @@ private theorem growth_openD (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
       exact netOK_of_pure_self hy
     | some sp =>
       simp only [hr] at hy
-      obtain ⟨_, -, h1⟩ := mem_low_bind_iff.mp hy
+      obtain ⟨_, -, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       rcases mem_low_ite h1 with ⟨-, h1⟩ | ⟨-, h1⟩
-      · obtain ⟨d, -, hret⟩ := mem_low_bind_iff.mp h1
+      · obtain ⟨d, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
         refine netOK_of_pure hret ?_
         have hmL := length_lt_c_le_slotBits (κ := κ) hm
         have hD := (length_linBeaver_le (κ := κ) hm (mulSpec_bounds (reqGet_inBounds hr)).1
@@ -1364,7 +1343,7 @@ private theorem growth_commitU (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
     cases hr : reqGet c s.p0.req mId <;> cases hd : s.p0.beaverD.lookup mId <;>
       simp only [hr, hd] at hy
     case some.some sp d =>
-      obtain ⟨_, -, h1⟩ := mem_low_bind_iff.mp hy
+      obtain ⟨_, -, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       rcases mem_low_ite h1 with ⟨-, h1⟩ | ⟨-, h1⟩
       · cases hco : classifyOpen (s.hcom.stepInput 0 (.queryOpen (linE c κ mId sp.idB))).1 with
         | waiting =>
@@ -1396,10 +1375,10 @@ private theorem growth_commitU (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
               enc_len [encList_cons, hmL, hU, hhc, hb]
             exact hB.trans (by nlinarith only [hG, hK, Nat.zero_le (slotBits c κ)])
           rcases mem_low_ite h1 with ⟨-, h1⟩ | ⟨-, h1⟩
-          · obtain ⟨-, -, h2⟩ := mem_low_bind_iff.mp h1
-            obtain ⟨-, -, h3⟩ := mem_low_bind_iff.mp h2
+          · obtain ⟨-, -, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
+            obtain ⟨-, -, h3⟩ := WordInterface.mem_lowerWith_bind_iff.mp h2
             exact netOK_of_bind_pure h3 hok
-          · obtain ⟨-, -, h2⟩ := mem_low_bind_iff.mp h1
+          · obtain ⟨-, -, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
             exact netOK_of_bind_pure h2 hok
       · exact netOK_of_pure_self h1
     all_goals exact netOK_of_pure_self hy
@@ -1448,7 +1427,7 @@ private theorem growth_startOT1 (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j : �
   split_ifs at hy with hg
   · have hm : mId < c := by simp_all
     have hj : j < mulCheckReps κ := by simp_all
-    obtain ⟨r, -, hret⟩ := mem_low_bind_iff.mp hy
+    obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
     cases hr : extractMulReq r 1 with
     | none =>
       simp only [hr] at hret
@@ -1456,7 +1435,7 @@ private theorem growth_startOT1 (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j : �
     | some sp =>
       simp only [hr] at hret
       split_ifs at hret with hsp
-      · rw [eq_of_mem_low_pure hret]
+      · rw [WordInterface.eq_of_mem_lowerWith_pure hret]
         refine netOK_ack ?_
         have hmL := length_lt_c_le_slotBits (κ := κ) hm
         have hjL := length_rep_le_slotBits hm hj
@@ -1596,7 +1575,7 @@ private theorem growth_check0Com (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j : 
           exact netOK_of_pure hy hokA
         | some sp =>
           simp only [hr] at hy
-          obtain ⟨cs, -, hret⟩ := mem_low_bind_iff.mp hy
+          obtain ⟨cs, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
           refine netOK_of_pure hret ?_
           have hpop := length_populateP1ChoicesWord_le (κ := κ) sp cs s.ot p1a s.hcom hm
           have hG2 := (netGrowth_ge_lin c κ).2.1
@@ -1630,7 +1609,7 @@ private theorem growth_sendChal1 (c κ lim : ℕ) (C : Finset (Fin 2)) (mId j : 
     | none =>
       simp only [hc1] at hy
       rcases mem_low_ite hy with ⟨-, hy⟩ | ⟨-, hy⟩
-      · obtain ⟨es, hes, hret⟩ := mem_low_bind_iff.mp hy
+      · obtain ⟨es, hes, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
         have hesL := length_uniformBits_of_mem_low hes
         refine netOK_of_chalSome hret (by omega) ?_
         have hmL := length_lt_c_le_slotBits (κ := κ) hm
@@ -1736,9 +1715,9 @@ private theorem growth_openE (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
       exact netOK_of_pure_self hy
     | some sp =>
       simp only [hr] at hy
-      obtain ⟨_, -, h1⟩ := mem_low_bind_iff.mp hy
+      obtain ⟨_, -, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       split_ifs at h1
-      · obtain ⟨e, -, hret⟩ := mem_low_bind_iff.mp h1
+      · obtain ⟨e, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
         refine netOK_of_pure hret ?_
         have hmL := length_lt_c_le_slotBits (κ := κ) hm
         have hE := (length_linBeaver_le (κ := κ) hm
@@ -1769,7 +1748,7 @@ private theorem growth_commitV (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
     cases hr : reqGet c s.p1.req mId <;> cases he : s.p1.beaverE.lookup mId <;>
       simp only [hr, he] at hy
     case some.some sp e =>
-      obtain ⟨_, -, h1⟩ := mem_low_bind_iff.mp hy
+      obtain ⟨_, -, h1⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       rcases mem_low_ite h1 with ⟨-, h1⟩ | ⟨-, h1⟩
       · cases hco : classifyOpen (s.hcom.stepInput 1 (.queryOpen (linD c κ mId sp.idA))).1 with
         | waiting =>
@@ -1801,10 +1780,10 @@ private theorem growth_commitV (c κ lim : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
               enc_len [encList_cons, hmL, hV, hhc, hb]
             exact hB.trans (by nlinarith only [hG, hK, Nat.zero_le (slotBits c κ)])
           rcases mem_low_ite h1 with ⟨-, h1⟩ | ⟨-, h1⟩
-          · obtain ⟨-, -, h2⟩ := mem_low_bind_iff.mp h1
-            obtain ⟨-, -, h3⟩ := mem_low_bind_iff.mp h2
+          · obtain ⟨-, -, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
+            obtain ⟨-, -, h3⟩ := WordInterface.mem_lowerWith_bind_iff.mp h2
             exact netOK_of_bind_pure h3 hok
-          · obtain ⟨-, -, h2⟩ := mem_low_bind_iff.mp h1
+          · obtain ⟨-, -, h2⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
             exact netOK_of_bind_pure h2 hok
       · exact netOK_of_pure_self h1
     all_goals exact netOK_of_pure_self hy
@@ -1896,7 +1875,7 @@ theorem growth_simHandleWord (cap : ℕ → ℕ) (p : PPTParam 2)
     omega
   match q, hy with
   | .inl _, hy =>
-    obtain rfl := eq_of_mem_low_pure hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     have h0 : (hcomMulRealNetPort.reply (.inl none)).length = 1 := rfl
     dsimp only
     exact ⟨by omega, by omega⟩

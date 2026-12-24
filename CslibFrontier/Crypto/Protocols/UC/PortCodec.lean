@@ -56,6 +56,12 @@ codec, clamping, and lowered-call certificate helpers.
   query-bind combinators over `WordInterface.net port`.
 * `Cslib.Crypto.Protocols.UC.AllOut`, `.allOut_pure`, `.allOut_bind`, `.allOut_ite`:
   postcondition closure over typed `ProbOracleComp` supports.
+* `Cslib.Crypto.Protocols.UC.WordPort.exists_decodeReply_length_bound`: uniform polynomial
+  length bound on decoded replies for any `WordPort`.
+* `Cslib.Crypto.Protocols.UC.oppt_preprocess_equiv`: argument preprocessing along an
+  encoding-preserving equivalence for `IsOraclePPTOn`.
+* `Cslib.Crypto.Protocols.UC.WordInterface.eq_of_mem_lowerWith_pure`,
+  `.mem_lowerWith_bind_iff`: support characterization for lowered `pure` and `bind`.
 * `Cslib.Crypto.Protocols.UC.WordInterface.eval_map_fst_runState_eq_eval_run`: closed run
   correspondence for `ProbOracleComp.runState` against a flat-state oracle.
 -/
@@ -371,6 +377,46 @@ theorem WordInterface.eval_map_fst_runState_eq_eval_run {ι α Flat : Type} {E :
   change (Machine.closeEval (M.runFrom zProg s0)).map Prod.fst = (M.run zProg).eval
   rw [Machine.run, Machine.link, hinit, ProbOracleComp.sample_pure, pure_bind,
     Machine.closeProgram_map, ProbComp.eval_map, ← Machine.closeEval]
+
+/-- Every `WordPort`'s reply decoder satisfies a uniform polynomial length bound in the truncated
+reply-word length `lim`. -/
+theorem WordPort.exists_decodeReply_length_bound {Q R : Type} (port : WordPort Q R) :
+    ∃ cR dR : ℕ, ∀ (lim : ℕ) (u : List Bool), u.length ≤ lim →
+      (port.reply (port.replyDecoder.decode u)).length ≤ cR * (lim + 1) ^ dR := by
+  obtain ⟨gR, hgR_poly, hgR⟩ := port.replyDecoder.computableInPolyTime.polyBounded_length
+  obtain ⟨cR, dR, hcR⟩ := polynomiallyBounded_iff_le.mp hgR_poly
+  exact ⟨cR, dR, fun lim u hu => (hgR u).trans ((hcR u.length).trans
+    (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR)))⟩
+
+/-- Prepare the second argument of a strict oracle-PPT program through an encoding-preserving
+equivalence `e : γ ≃ δ`. -/
+theorem oppt_preprocess_equiv {Operation : Type} [DecidableEq Operation]
+    {α β γ δ ρ : Type} {ea : α ↪ List Bool}
+    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
+    {f : α → β} {g : α → γ} (e : γ ≃ δ)
+    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
+    (he : ∀ x, ed (e x) = ec x)
+    {k : β × δ → FunctionOracleComp Operation ρ}
+    (hk : IsOraclePPTOn (Operation := Operation) (encProd eb ed) er k) :
+    IsOraclePPTOn (Operation := Operation) ea er fun x => k (f x, e (g x)) :=
+  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
+
+/-- Any element in the support of a lowered `pure` program equals the pure value. -/
+theorem WordInterface.eq_of_mem_lowerWith_pure {ι : Type} {E : ι → Type} {I : WordInterface E}
+    {α : Type} {lim : ℕ} {a b : α}
+    (h : b ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (pure a))) : b = a := by
+  rw [ProbOracleComp.lowerWith_pure] at h
+  exact OracleComp.eq_of_mem_supportWith_pure h
+
+/-- Support characterization for `bind` lowered over a `WordInterface`. -/
+theorem WordInterface.mem_lowerWith_bind_iff {ι : Type} {E : ι → Type} {I : WordInterface E}
+    {α β : Type} {lim : ℕ} {p : ProbOracleComp E α}
+    {k : α → ProbOracleComp E β} {b : β} :
+    b ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (p >>= k)) ↔
+      ∃ a ∈ OracleComp.support (ProbOracleComp.lowerWith I lim p),
+        b ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (k a)) := by
+  rw [ProbOracleComp.lowerWith_bind]
+  exact OracleComp.mem_supportWith_bind_iff
 
 end Cslib.Crypto.Protocols.UC
 

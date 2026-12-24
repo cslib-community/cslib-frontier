@@ -261,14 +261,6 @@ def extractMulReq (r : HComMulBackR) (i : Fin 2) : Option MulSpec :=
   | .mulStatus req _ _ _ => req i
   | _ => none
 
-/-- Truncate or right-pad `xs` with `false` to exact width `l` using `List.range`. -/
-def fitBits (l : ℕ) (xs : List Bool) : List Bool :=
-  (List.range l).map fun t => xs.getD t false
-
-/-- Width-normalize an `OTMessages (List Bool)` pair using `fitBits`. -/
-def fitMsgsWord (l : ℕ) (msgs : OTMessages (List Bool)) : OTMessages (List Bool) :=
-  ⟨fitBits l msgs.m₀, fitBits l msgs.m₁⟩
-
 /-- Derive corrupt receiver `1`'s `K`-bit OT mask slice from cached `(es, ys, as)` and `(v0, c')`.
 -/
 def deriveV (K : ℕ) (v0 c' : Bool) (tr : ChalTriple) : List Bool :=
@@ -438,13 +430,13 @@ def MulOTWordState.get (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) : Fixed
       delivered := ot.deliv.contains sid
       aborted := ot.abort.contains sid }
 
-/-- Receiver `1`'s observable output for session `sid` using `fitMsgsWord`. -/
+/-- Receiver `1`'s observable output for session `sid` using `fitOTMessages`. -/
 def MulOTWordState.recvOut (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
     Option (OTOutput (List Bool)) :=
   if ot.abort.contains sid then some .aborted
   else if ot.deliv.contains sid then
     match ot.msgs.lookup sid, ot.choice.lookup sid with
-    | some msgs, some b => some (.delivered ((fitMsgsWord (mulOTLen κ) msgs).select b))
+    | some msgs, some b => some (.delivered ((fitOTMessages (mulOTLen κ) msgs).select b))
     | _, _ => none
   else none
 
@@ -463,7 +455,7 @@ def MulOTWordState.stepIn (κ : ℕ) (i : Fin 2)
     match req.input with
     | .send msgs =>
       if (ot.msgs.lookup req.ssid).isNone then
-        (none, { ot with msgs := (req.ssid, fitMsgsWord (mulOTLen κ) msgs) :: ot.msgs })
+        (none, { ot with msgs := (req.ssid, fitOTMessages (mulOTLen κ) msgs) :: ot.msgs })
       else (none, ot)
     | .choose _ | .query => (none, ot)
   else
@@ -495,7 +487,7 @@ def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTW
   let L := mulOTLen κ
   let ch := cs.getD j false
   let vs := match ot.msgs.lookup ⟨sp, mId, j⟩ with
-    | some msgs => (fitMsgsWord L msgs).select ch
+    | some msgs => (fitOTMessages L msgs).select ch
     | none => List.replicate L false
   let h1 := hcomSetBit acc.2 1 (slotChoiceC c κ mId j) ch
   let h2 := setBitsRangeWord 1 (slotRecvV c κ mId j 0) vs L h1
@@ -565,7 +557,7 @@ def deriveA? (κ vShift : ℕ) (C : Finset (Fin 2)) (ot : MulOTWordState) (sid :
   if (1 : Fin 2) ∈ C && ot.deliv.contains sid && !ot.abort.contains sid then
     match ot.choice.lookup sid, ot.msgs.lookup sid with
     | some c', some msgs =>
-      some (deriveA (mulCheckReps κ) vShift c' ((fitMsgsWord (mulOTLen κ) msgs).select c') es ys)
+      some (deriveA (mulCheckReps κ) vShift c' ((fitOTMessages (mulOTLen κ) msgs).select c') es ys)
     | _, _ => none
   else none
 

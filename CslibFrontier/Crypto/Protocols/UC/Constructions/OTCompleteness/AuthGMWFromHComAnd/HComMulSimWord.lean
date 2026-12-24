@@ -150,16 +150,6 @@ private theorem exists_slotBitsBound {cap : ℕ → ℕ}
   simpa only [slotBits, encUnary_apply, List.length_replicate] using
     (hgE κ).trans (hcE (encUnary κ).length)
 
-private theorem exists_idealReplyBound :
-    ∃ cR dR : ℕ, ∀ (lim : ℕ) (u : List Bool), u.length ≤ lim →
-      (hcomMulIdealNetPort.reply (hcomMulIdealNetPort.replyDecoder.decode u)).length ≤
-        cR * (lim + 1) ^ dR := by
-  obtain ⟨gR, hgR_poly, hgR⟩ :=
-    hcomMulIdealNetPort.replyDecoder.computableInPolyTime.polyBounded_length
-  obtain ⟨cR, dR, hcR⟩ := polynomiallyBounded_iff_le.mp hgR_poly
-  exact ⟨cR, dR, fun lim u hu => (hgR u).trans ((hcR u.length).trans
-    (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR)))⟩
-
 private noncomputable def hComMulSimWordCertificate {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     PPTCertificate (hComMulSimWord cap)
@@ -206,7 +196,8 @@ private noncomputable def hComMulSimWordCertificate {cap : ℕ → ℕ}
           (hcomMulRealNetPort.queryDecoder.decode req.2)
           (hcomMulSimWordStateDecoder.decode (encHComMulSimWordState s)))) at hy
       rw [hcomMulSimWordStateDecoder.decode_enc] at hy
-      have hR := Classical.choose_spec (Classical.choose_spec exists_idealReplyBound) p.replyBound
+      have hR := Classical.choose_spec
+        (Classical.choose_spec hcomMulIdealNetPort.exists_decodeReply_length_bound) p.replyBound
       have hg := (growth_simHandleWord cap p
         (hcomMulRealNetPort.queryDecoder.decode req.2) s hR hy).2
       dsimp only [g, slen] at hg ⊢
@@ -228,7 +219,7 @@ theorem isPPT_compSim_hComMulSimWord {cap : ℕ → ℕ}
     (hA : SteadyAdversaryAdmissible hcomMulRealNetPort control A) :
     (compSim (hComMulSimWord cap) A).IsPPT hcomMulIdealNetPort control := by
   obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
-  obtain ⟨cR, dR, hR⟩ := exists_idealReplyBound
+  obtain ⟨cR, dR, hR⟩ := hcomMulIdealNetPort.exists_decodeReply_length_bound
   obtain ⟨cE, dE, hE⟩ := exists_slotBitsBound hcap
   let K (p : PPTParam 2) : ℕ :=
     8192 * (p.secParam + 1) * (p.secParam + 1) * (cE * (p.secParam + 1) ^ dE + 1) +
