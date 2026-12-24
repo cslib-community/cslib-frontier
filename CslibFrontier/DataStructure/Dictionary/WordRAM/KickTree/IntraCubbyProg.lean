@@ -23,10 +23,10 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`) onto the W
 (`AuxRegions 14..16`, `instIdx = 0`), and `ExtractSubArrayProg` (`FourRussiansProg` `select1` +
 `findKick`):
 
-1. **Co-Depth Sub-Chunk Fit & Invariant (`coDepthSubChunk_fit`, `coDepthOf`, `FreeDepthZero`)**:
+1. **Co-Depth Sub-Chunk Fit & Invariant (`coDepthOf`, `FreeDepthZero`)**:
    stores per-slot co-depths `coDepthOf st r` (`0` if free or at bottom depth, `P.depth - slotDepth`
-   otherwise) in sub-chunks of size `cubbyCoDepthG ell`, proving `G + 5 * nibblePref A G ≤ bfr / 2`
-   deterministically above `kickThreshold c`.
+   otherwise) in sub-chunks of size `cubbyCoDepthG ell`, proving `G + 5 * nibblePref A G ≤ b / 2`
+   deterministically under `IntraCubbyEnv`.
 2. **Unified Runtime Context (`IntraCubbyCtx`, `IntraCubbyEnv`, `IntraCubbyPre`)**: bundles
    `FRTablesParams`, auxiliary stride, `SlotMeta` offset, `ell`, `coDepthG`, `nodeChunks`,
    `numCubbies`, `maxNodeIdx`, and `maxPages`, projecting cleanly to `ltp`, `ftp`, and `coVBA`.
@@ -39,7 +39,8 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`) onto the W
      `≤ 42 * icx.nodeChunks + 16` (`O(nodeChunks)`) memory charges, scanning the free-slot tree
      once and querying the co-depth sub-chunk only when no free slot exists at `d_lvl ≠ 0`.
    - `cubbyGreedyDepthGenProg`: refines `(P.greedyUnsatDepth st hx).val` in
-     `≤ (42 * icx.nodeChunks + 17) * P.depth + 2` (`O(nodeChunks * P.depth)`) memory charges.
+     `≤ (42 * icx.nodeChunks + 17) * P.depth + 2` (`O(1 + nodeChunks * P.depth)`) memory charges
+     (`k = 1` admits `P.depth = 0`, where `readCubbyDepthGenProg` still incurs `2` memory charges).
 
 ## Main definitions
 
@@ -53,12 +54,9 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`) onto the W
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.mul_logLogFactor_pow7_le_bfr`,
-  `coDepthSubChunk_fit`: deterministic block-width domination and co-depth sub-chunk
-  nibble-packing fit bound `G + 5 * nibblePref A G ≤ bfr n_max / 2`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.coDepthOf_le_depth`,
-  `findKickPure_packCombined4_eq`: co-depth range bound and `FourRussians.findKickPure` bridge
-  over `MiniArraySlice.packCombined4`.
+  `IntraCubbyEnv.ltpEnv`, `IntraCubbyPre.haL`, `IntraCubbyPre.haT`, `IntraCubbyPre.ftp_valid`,
+  `IntraCubbyPre.coVBA_pre`: co-depth range bound and derived projection invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizesBounded_cubbyFindKickGen`,
   `realizesBounded_cubbyBinSatGen`, `realizesBounded_cubbyGreedyDepthGen`: frontier-bounded
   `RealizesBounded .exact` (`¬ReadsWidth`, zero auxiliary local work) certificates.
@@ -104,122 +102,32 @@ private theorem sixteen_mul_le_two_pow : ∀ x : ℕ, 7 ≤ x → 16 * x ≤ 2 ^
 
 private theorem nibbleSize_le_div16_of_lt {ell v : ℕ} (hell : 65 ≤ ell) (hv : v < ell) :
     nibbleSize v ≤ ell / 16 := by
-  unfold nibbleSize
-  split_ifs with hv0
-  · exact Nat.zero_le _
+  have h4 := four_mul_nibbleSize_le v
+  split_ifs at h4 with hv0
+  · omega
   · by_contra hgt
-    have hlog_ge : 4 * (ell / 16) ≤ Nat.log 2 v := by omega
-    have h16 := sixteen_mul_le_two_pow (Nat.log 2 v) (by omega)
-    have hpow : 2 ^ Nat.log 2 v ≤ v := Nat.pow_log_le_self 2 hv0
-    have h64 : 16 * (4 * (ell / 16)) ≤ v :=
-      (Nat.mul_le_mul_left 16 hlog_ge).trans (h16.trans hpow)
-    have hdiv := Nat.div_add_mod ell 16
-    have hmod := Nat.mod_lt ell (by decide : 0 < 16)
+    have h64 := (Nat.mul_le_mul_left 16 (by omega : 4 * (ell / 16) ≤ Nat.log 2 v)).trans
+      ((sixteen_mul_le_two_pow _ (by omega)).trans (Nat.pow_log_le_self 2 hv0))
     omega
-
-private theorem add_one_pow7_le_two_mul {x : ℕ} (hx : 10 ≤ x) : (x + 1) ^ 7 ≤ 2 * x ^ 7 := by
-  have h10 : 10 * (x + 1) ≤ 11 * x := by omega
-  have hp : (10 * (x + 1)) ^ 7 ≤ (11 * x) ^ 7 := Nat.pow_le_pow_left h10 7
-  rw [Nat.mul_pow, Nat.mul_pow] at hp
-  have h11 : (11 ^ 7 : ℕ) ≤ 2 * 10 ^ 7 := by decide
-  have hmul : 11 ^ 7 * x ^ 7 ≤ (2 * 10 ^ 7) * x ^ 7 := Nat.mul_le_mul_right _ h11
-  have hle : 10 ^ 7 * (x + 1) ^ 7 ≤ 10 ^ 7 * (2 * x ^ 7) := by
-    calc 10 ^ 7 * (x + 1) ^ 7 ≤ 11 ^ 7 * x ^ 7 := hp
-      _ ≤ (2 * 10 ^ 7) * x ^ 7 := hmul
-      _ = 10 ^ 7 * (2 * x ^ 7) := (Nat.mul_assoc 2 (10 ^ 7) (x ^ 7)).trans
-        (Nat.mul_left_comm 2 (10 ^ 7) (x ^ 7))
-  exact Nat.le_of_mul_le_mul_left hle (by decide)
-
-private theorem mul_add_two_pow7_le_two_pow : ∀ d : ℕ, 4194304 * (65 + d + 2) ^ 7 ≤ 2 ^ (65 + d)
-  | 0 => by decide
-  | d + 1 => by
-    have ih := mul_add_two_pow7_le_two_pow d
-    have hst := add_one_pow7_le_two_mul (x := 65 + d + 2) (by omega)
-    rw [show 65 + (d + 1) + 2 = (65 + d + 2) + 1 by omega,
-      show 65 + (d + 1) = (65 + d) + 1 by omega, Nat.pow_succ]
-    calc 4194304 * ((65 + d + 2) + 1) ^ 7
-        ≤ 4194304 * (2 * (65 + d + 2) ^ 7) := Nat.mul_le_mul_left _ hst
-      _ = 4194304 * (65 + d + 2) ^ 7 * 2 := by rw [Nat.mul_left_comm, Nat.mul_comm 2]
-      _ ≤ 2 ^ (65 + d) * 2 := Nat.mul_le_mul_right 2 ih
-
-/-- Above `kickThreshold c`, the Four-Russians block width `bfr n_max` dominates
-`65536 * (Dynamic.logLogFactor n_max) ^ 7` (yielding `IntraCubbyEnv.pow7_le_b`). -/
-theorem mul_logLogFactor_pow7_le_bfr {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    65536 * (Dynamic.logLogFactor n_max) ^ 7 ≤ bfr n_max := by
-  have hm_big := log_ge_big_of_kickThreshold hth
-  set m := Nat.log 2 n_max
-  have hm_pow : 2 ^ 65 ≤ m := (by decide : 2 ^ 65 ≤ 64000000000000000000).trans hm_big
-  have hm_ge2 : 2 ≤ m := (by decide : 2 ≤ 2 ^ 65).trans hm_pow
-  have ht65 : 65 ≤ Nat.log 2 m := Nat.le_log_of_pow_le Nat.one_lt_two hm_pow
-  have hn_pos : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
-  have hmax_n : max n_max 4 = n_max := max_eq_left (((by decide : 4 ≤ 2 ^ 2).trans
-    (Nat.pow_le_pow_right Nat.two_pos hm_ge2)).trans (Nat.pow_log_le_self 2 hn_pos))
-  have hclog_le : Nat.clog 2 n_max ≤ 2 * m := by
-    rw [Nat.clog_le_iff_le_pow Nat.one_lt_two]
-    exact (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le.trans
-      (Nat.pow_le_pow_right two_pos (by omega))
-  have hll_le : Dynamic.logLogFactor n_max ≤ Nat.log 2 m + 2 := by
-    unfold Dynamic.logLogFactor
-    rw [hmax_n, Nat.clog_le_iff_le_pow Nat.one_lt_two]
-    have hlt_m : m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-    have hpow2 : 2 * 2 ^ (Nat.log 2 m + 1) = 2 ^ (Nat.log 2 m + 2) := by
-      rw [Nat.mul_comm, ← Nat.pow_succ]
-    omega
-  set t := Nat.log 2 m
-  have hpow_m : 4194304 * (Dynamic.logLogFactor n_max) ^ 7 ≤ m := by
-    calc 4194304 * (Dynamic.logLogFactor n_max) ^ 7
-        ≤ 4194304 * (t + 2) ^ 7 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hll_le 7)
-      _ = 4194304 * (65 + (t - 65) + 2) ^ 7 := by rw [Nat.add_sub_cancel' ht65]
-      _ ≤ 2 ^ (65 + (t - 65)) := mul_add_two_pow7_le_two_pow (t - 65)
-      _ = 2 ^ t := by rw [Nat.add_sub_cancel' ht65]
-      _ ≤ m := Nat.pow_log_le_self 2 (by omega)
-  have hdiv : 65536 * (Dynamic.logLogFactor n_max) ^ 7 ≤ m / 64 := by
-    rw [Nat.le_div_iff_mul_le (by decide)]
-    rw [Nat.mul_assoc, show (Dynamic.logLogFactor n_max) ^ 7 * 64 =
-      64 * (Dynamic.logLogFactor n_max) ^ 7 from Nat.mul_comm _ 64, ← Nat.mul_assoc]
-    exact hpow_m
-  unfold bfr
-  exact hdiv.trans (le_max_right 8 _)
 
 private theorem nibblePref_five_le_half {b ell G : ℕ} (hell : 65 ≤ ell)
     (hpow7_b : 65536 * ell ^ 7 ≤ b) (hG_ub : G ≤ 46656 * ell ^ 6)
     (A : MiniArray ℕ G) (hlt : ∀ j : Fin G, A.read j < ell) :
     G + 5 * nibblePref A G ≤ b / 2 := by
-  have hpref_ub : nibblePref A G ≤ G * (ell / 16) := by
-    rw [nibblePref_full_eq_sum]
-    calc ∑ j : Fin G, nibbleSize (A.data j)
-        ≤ ∑ _j : Fin G, (ell / 16) :=
-          Finset.sum_le_sum fun j _ => nibbleSize_le_div16_of_lt hell (hlt j)
-      _ = G * (ell / 16) := by simp only [Finset.sum_const, Finset.card_fin, smul_eq_mul]
-  have h16_mul : 16 * (ell / 16) ≤ ell := Nat.mul_div_le ell 16
-  have h5_pref : 16 * (5 * nibblePref A G) ≤ 5 * G * ell := by
-    calc 16 * (5 * nibblePref A G)
-        ≤ 16 * (5 * (G * (ell / 16))) := Nat.mul_le_mul_left 16 (Nat.mul_le_mul_left 5 hpref_ub)
-      _ = 5 * G * (16 * (ell / 16)) := by
-          rw [Nat.mul_left_comm 16 5, Nat.mul_left_comm 16 G, ← Nat.mul_assoc 5 G]
-      _ ≤ 5 * G * ell := Nat.mul_le_mul_left (5 * G) h16_mul
+  have hpref : nibblePref A G ≤ G * (ell / 16) := nibblePref_full_eq_sum A ▸
+    (Finset.sum_le_sum fun j _ => nibbleSize_le_div16_of_lt hell (hlt j)).trans_eq
+      (by simp only [Finset.sum_const, Finset.card_fin, smul_eq_mul])
+  have h5_pref : 16 * (5 * nibblePref A G) ≤ 5 * G * ell :=
+    ((Nat.mul_le_mul_left 16 (Nat.mul_le_mul_left 5 hpref)).trans_eq (by
+      rw [Nat.mul_left_comm 16 5, Nat.mul_left_comm 16 G, ← Nat.mul_assoc 5 G])).trans
+      (Nat.mul_le_mul_left _ (Nat.mul_div_le ell 16))
   have h67 : 65 * ell ^ 6 ≤ ell ^ 7 :=
     (Nat.mul_le_mul_right _ hell).trans_eq (by rw [Nat.mul_comm, ← Nat.pow_succ])
-  have hG_7 : 46656 * ell ^ 6 ≤ 718 * ell ^ 7 := by omega
-  have h5G_7 : 5 * G * ell ≤ 233280 * ell ^ 7 := by
-    calc 5 * G * ell ≤ 5 * (46656 * ell ^ 6) * ell :=
-          Nat.mul_le_mul_right ell (Nat.mul_le_mul_left 5 hG_ub)
-      _ = 233280 * (ell ^ 6 * ell) := by
-          rw [← Nat.mul_assoc 5 46656, Nat.mul_assoc 233280]
-      _ = 233280 * ell ^ 7 := by rw [← Nat.pow_succ]
-  have hsum_ub : G + 5 * nibblePref A G ≤ 32768 * ell ^ 7 := by omega
-  exact hsum_ub.trans ((Nat.le_div_iff_mul_le two_pos).mpr (by omega))
-
-/-- **Deterministic co-depth sub-chunk fit**: above `kickThreshold c`, any `G ≤ cubbyCoDepthG ell`
-sub-chunk whose entries stay below `ell = Dynamic.logLogFactor n_max` satisfies
-`G + 5 * nibblePref A G ≤ bfr n_max / 2`. -/
-theorem coDepthSubChunk_fit {c n_max G : ℕ} (hth : kickThreshold c ≤ n_max)
-    (hG : G ≤ cubbyCoDepthG (Dynamic.logLogFactor n_max))
-    (A : MiniArray ℕ G) (hlt : ∀ j : Fin G, A.read j < Dynamic.logLogFactor n_max) :
-    G + 5 * nibblePref A G ≤ bfr n_max / 2 :=
-  have hell := sixtyFive_le_logLogFactor hth
-  nibblePref_five_le_half hell (mul_logLogFactor_pow7_le_bfr hth)
-    (hG.trans (cubbyCoDepthG_le (by omega))) A hlt
+  have h5G_7 : 5 * G * ell ≤ 233280 * ell ^ 7 :=
+    (Nat.mul_le_mul_right ell (Nat.mul_le_mul_left 5 hG_ub)).trans_eq (by
+      rw [← Nat.mul_assoc 5 46656, Nat.mul_assoc 233280, ← Nat.pow_succ])
+  exact (by omega : G + 5 * nibblePref A G ≤ 32768 * ell ^ 7).trans
+    ((Nat.le_div_iff_mul_le two_pos).mpr (by omega))
 
 /-- Per-slot co-depth stored in the intra-cubby co-depth `VarBitArray`: `0` on free slots and on
 bottom-depth (`slotDepth = P.depth`) occupants, and `P.depth - (st.slotDepth r).val` (`≥ 1`) on
@@ -348,8 +256,6 @@ abbrev IntraCubbyCtx.coVBA (c : IntraCubbyCtx) : VBAParams :=
 
 /-- State-independent Word-RAM safety envelope for `IntraCubbyCtx`. -/
 structure IntraCubbyEnv (w : ℕ) (icx : IntraCubbyCtx) : Prop where
-  /-- Embedded `LevelTabs` (`AuxRegion 1`) envelope. -/
-  ltpEnv : LevelTabsEnv w icx.ltp
   /-- Embedded co-depth `VarBitArray` (`AuxRegions 14..16`, `instIdx = 0`) envelope. -/
   coEnv : VBAEnv w icx.coVBA
   /-- Elevated-bin sub-chunk size matches `cubbyCoDepthG icx.ell`. -/
@@ -369,13 +275,34 @@ structure IntraCubbyEnv (w : ℕ) (icx : IntraCubbyCtx) : Prop where
   /-- Tree regions (`AuxRegions 8..13`) are disjoint from `icx.frp.allRegion`. -/
   disj_tree_fr : Disjoint icx.ftp.treeRegion icx.frp.allRegion
 
+private theorem lvl_end_le_coAux_end {w : ℕ} {icx : IntraCubbyCtx} (henv : IntraCubbyEnv w icx) :
+    icx.frp.base + icx.ltp.offLvl + packedWords (icx.ell + 2) icx.ell w ≤
+      icx.frp.base + icx.coVBA.offAux + 3 * icx.regWords := by
+  have hell : 65 ≤ icx.ell := henv.coEnv.ell_ge
+  have h64b : 64 * icx.frp.b < w := henv.coEnv.ptrBits_lt_w
+  have hpow7 : 65536 * icx.ell ^ 7 ≤ icx.frp.b := henv.pow7_le_b
+  have h27 : icx.ell ^ 2 ≤ icx.ell ^ 7 := Nat.pow_le_pow_right (by omega) (by decide)
+  have hmul : (icx.ell + 2) * icx.ell ≤ 2 * icx.ell ^ 2 := by
+    rw [sq, ← Nat.mul_assoc]
+    exact Nat.mul_le_mul_right icx.ell (by omega)
+  have hdiv : ((icx.ell + 2) * icx.ell + w - 1) / w < 2 := Nat.div_lt_of_lt_mul (by omega)
+  have hreg : 2 ≤ icx.regWords := le_trans (Nat.le_add_left 2 _) henv.regWords_ge
+  dsimp only [IntraCubbyCtx.ltp, IntraCubbyCtx.coVBA]
+  unfold packedWords
+  omega
+
+/-- Derived `LevelTabsEnv` (`AuxRegion 1`) safety envelope from `IntraCubbyEnv`. -/
+theorem IntraCubbyEnv.ltpEnv {w : ℕ} {icx : IntraCubbyCtx} (henv : IntraCubbyEnv w icx) :
+    LevelTabsEnv w icx.ltp :=
+  have h64e : 64 * icx.ell < icx.frp.b := henv.coEnv.ell_mul_lt_b
+  have h64b : 64 * icx.frp.b < w := henv.coEnv.ptrBits_lt_w
+  ⟨henv.coEnv.w_eq, henv.coEnv.ell_ge, show 8 * icx.ell < icx.frp.b by omega,
+    show 4 * icx.frp.b < w by omega, (lvl_end_le_coAux_end henv).trans_lt henv.coEnv.fits_aux⟩
+
 /-- Positivity `0 < icx.coDepthG` recovered from `IntraCubbyEnv`. -/
 theorem IntraCubbyEnv.coDepthG_pos {w : ℕ} {icx : IntraCubbyCtx} (henv : IntraCubbyEnv w icx) :
-    0 < icx.coDepthG := by
-  have h2 := two_le_cubbyCoDepthG (lt_of_lt_of_le (by decide) henv.ltpEnv.ell_ge)
-  dsimp only [IntraCubbyCtx.ltp] at h2
-  rw [henv.coDepthG_eq]
-  omega
+    0 < icx.coDepthG :=
+  lt_of_lt_of_le (by decide) henv.coEnv.G_ge
 
 /-- Frontier-bounded safety precondition for intra-cubby Word-RAM subroutines. -/
 structure IntraCubbyPre (w : ℕ) (icx : IntraCubbyCtx) (s : Memory.State) : Prop where
@@ -406,21 +333,8 @@ theorem IntraCubbyPre.haT {w : ℕ} {icx : IntraCubbyCtx} {s : Memory.State}
 /-- Derived frontier bound for `LevelTabs` (`AuxRegion 1`). -/
 theorem IntraCubbyPre.haL {w : ℕ} {icx : IntraCubbyCtx} {s : Memory.State}
     (hpre : IntraCubbyPre w icx s) :
-    icx.frp.base + icx.ltp.offLvl + packedWords (icx.ell + 2) icx.ell w ≤ s.frontier := by
-  have henv := hpre.env
-  have hell : 65 ≤ icx.ell := henv.ltpEnv.ell_ge
-  have h4b : 4 * icx.frp.b < w := henv.ltpEnv.four_b_lt_w
-  have hpow7 : 65536 * icx.ell ^ 7 ≤ icx.frp.b := henv.pow7_le_b
-  have h27 : icx.ell ^ 2 ≤ icx.ell ^ 7 := Nat.pow_le_pow_right (by omega) (by decide)
-  have hmul : (icx.ell + 2) * icx.ell ≤ 2 * icx.ell ^ 2 := by
-    rw [sq, ← Nat.mul_assoc]
-    exact Nat.mul_le_mul_right icx.ell (by omega)
-  have hdiv : ((icx.ell + 2) * icx.ell + w - 1) / w < 2 := Nat.div_lt_of_lt_mul (by omega)
-  have hreg : 2 ≤ icx.regWords := le_trans (Nat.le_add_left 2 _) henv.regWords_ge
-  have hco := hpre.haCoA
-  dsimp only [IntraCubbyCtx.ltp, IntraCubbyCtx.coVBA] at hco ⊢
-  unfold packedWords
-  omega
+    icx.frp.base + icx.ltp.offLvl + packedWords (icx.ell + 2) icx.ell w ≤ s.frontier :=
+  (lvl_end_le_coAux_end hpre.env).trans hpre.haCoA
 
 private theorem ftp_B_pow6_eq {ell : ℕ} : (1 <<< ell) ^ 6 = 2 ^ (6 * ell) := by
   rw [Nat.one_shiftLeft, ← Nat.pow_mul, Nat.mul_comm]
@@ -500,32 +414,26 @@ instance : WordEncoding CubbyLevelInput := ⟨19, cubbyLevelInputWords⟩
 
 /-! ### 3. Co-depth sub-array scan and `cubbyFindKickGenProg` -/
 
-private def minOptionNat : Option ℕ → Option ℕ → Option ℕ
-  | some a, some b => some (if a ≤ b then a else b)
-  | some a, none => some a
-  | none, some b => some b
-  | none, none => none
-
-private theorem fin_find?_or_eq_minOptionNat {N : ℕ} (p q : Fin N → Bool) :
+private theorem fin_find?_or_eq_merge_min {N : ℕ} (p q : Fin N → Bool) :
     (Fin.find? fun r => p r || q r).map Fin.val =
-      minOptionNat ((Fin.find? p).map Fin.val) ((Fin.find? q).map Fin.val) := by
+      Option.merge min ((Fin.find? p).map Fin.val) ((Fin.find? q).map Fin.val) := by
   cases hp : Fin.find? p <;> cases hq : Fin.find? q
   · have hnone : (Fin.find? fun r => p r || q r) = none :=
       Fin.find?_eq_none_iff.mpr fun r => by
         simp only [Fin.find?_eq_none_iff.mp hp r, Fin.find?_eq_none_iff.mp hq r, Bool.or_self]
-    simp only [hnone, Option.map_none, minOptionNat]
+    simp only [hnone, Option.map_none, Option.merge]
   · rename_i rq
     obtain ⟨hrq, hrq_min⟩ := Fin.find?_eq_some_iff.mp hq
     have hor : (Fin.find? fun r => p r || q r) = some rq := Fin.find?_eq_some_iff.mpr
       ⟨by simp only [hrq, Bool.or_true], fun r hr => by
         simp only [Fin.find?_eq_none_iff.mp hp r, Bool.false_or, hrq_min r hr]⟩
-    simp only [hor, Option.map_none, Option.map_some, minOptionNat]
+    simp only [hor, Option.map_none, Option.map_some, Option.merge]
   · rename_i rp
     obtain ⟨hrp, hrp_min⟩ := Fin.find?_eq_some_iff.mp hp
     have hor : (Fin.find? fun r => p r || q r) = some rp := Fin.find?_eq_some_iff.mpr
       ⟨by simp only [hrp, Bool.true_or], fun r hr => by
         simp only [Fin.find?_eq_none_iff.mp hq r, Bool.or_false, hrp_min r hr]⟩
-    simp only [hor, Option.map_none, Option.map_some, minOptionNat]
+    simp only [hor, Option.map_none, Option.map_some, Option.merge]
   · rename_i rp rq
     obtain ⟨hrp, hrp_min⟩ := Fin.find?_eq_some_iff.mp hp
     obtain ⟨hrq, hrq_min⟩ := Fin.find?_eq_some_iff.mp hq
@@ -540,18 +448,17 @@ private theorem fin_find?_or_eq_minOptionNat {N : ℕ} (p q : Fin N → Bool) :
             by_cases h : rp ≤ rq <;> simp only [rMin, h, ↓reduceIte, le_rfl]
           simp only [hrp_min r (hr.trans_le hle_p), hrq_min r (hr.trans_le hle_q), Bool.or_self]⟩
     rw [hrMin]
-    dsimp only [Option.map, minOptionNat, rMin]
+    simp only [Option.map_some, Option.merge, Nat.min_def, rMin]
     by_cases h1 : rp ≤ rq <;> by_cases h2 : rp.val ≤ rq.val <;> simp only [h1, h2, ↓reduceIte]
     · exact absurd (Fin.le_def.mp h1) h2
     · exact absurd (Fin.le_def.mpr h2) h1
 
 private def cubbyFindCoDepthGenProg (d : (CubbyQueryInput × ℕ) × ℕ) :
     Memory.Prog (Option ℕ) := do
-  let icx := d.1.1.icx
-  let fc := d.1.1.fc
-  let sPref := d.1.1.sPref
-  let bS := d.1.2
-  let thr := d.2
+  let ((q, bS), thr) := d
+  let icx := q.icx
+  let fc := q.fc
+  let sPref := q.sPref
   let coVBA : VBAParams := ⟨icx.frp, icx.coDepthG, icx.ell, icx.numCubbies,
     icx.frp.offPop + 14 * icx.regWords, icx.regWords, icx.offMeta, 0, icx.maxPages⟩
   let sh6 ← pure (6 * icx.ell)
@@ -619,7 +526,7 @@ private theorem realizesBounded_cubbyFindCoDepthGen :
     RealizesBounded .exact cubbyFindCoDepthGenProg
       (appendWords (appendWords cubbyQueryInputWords wordWords) wordWords)
       (WordEncoding.encode (α := Option ℕ))
-      (fun w d s => IntraCubbyPre w d.1.1.icx s)
+      (fun w ((q, _), _) s => IntraCubbyPre w q.icx s)
       (fun _ _ => 0) := by
   unfold cubbyFindCoDepthGenProg
   realize [realizesBounded_vbaReadSubChunkWordsGen, realizes_extractSubArrayPackedGen,
@@ -642,45 +549,35 @@ private theorem realizesBounded_cubbyFindCoDepthGen :
     | exact h.frpValid.mono (le_trans (Memory.frontier_le_clientState _ _)
         (Memory.frontier_le_clientState _ _))
     | exact (by assumption)
-    | (have hf := cubbyFindCoDepth_arith_fits (G := q.icx.coDepthG) (bS := bS)
-         h.env.coEnv.cubby_mul_lt_w (by assumption) (by assumption)
-       first
-         | exact hf.1 | exact hf.2.2.1 | exact hf.2.2.2.1
-         | exact hf.2.2.2.2.2.2 _ (by assumption))
+    | (obtain ⟨h1, _, h3, h4, _, _, h7⟩ := cubbyFindCoDepth_arith_fits (G := q.icx.coDepthG)
+         (bS := bS) h.env.coEnv.cubby_mul_lt_w (by assumption) (by assumption)
+       first | exact h1 | exact h3 | exact h4 | exact h7 _ (by assumption))
     | omega
 
 private theorem findKickPred_eq_decide {b G : ℕ} (A : MiniArray ℕ G) (hG_pos : 0 < G)
     (hfit : G + 5 * nibblePref A G ≤ b) (thr r : ℕ) (hr : r < G) :
     findKickPred b (packCombined4 A) G thr r = decide (thr ≤ A.read ⟨r, hr⟩) := by
   have hfit_d : G + nibblePref A G ≤ b := by omega
-  have hselLast := select1Entry_packCombined4_eq A hfit_d ⟨G - 1, Nat.sub_lt hG_pos Nat.one_pos⟩
-  have hm1 := nibblePref_mono A (Nat.le_succ r)
-  have hmG := nibblePref_mono A hr
-  rw [Nat.succ_eq_add_one] at hm1 hmG
+  have hm1 := nibblePref_mono A (by omega : r ≤ r + 1)
+  have hmG := nibblePref_mono A (by omega : r + 1 ≤ G)
   have hex := extractSubChunkEntry_eq A ⟨r, hr⟩
-  dsimp only [findKickPred] at hselLast hex ⊢
-  rw [hselLast, Nat.sub_add_cancel hG_pos,
-    show G - 1 + nibblePref A G + 1 = G + nibblePref A G by omega,
+  dsimp only [findKickPred] at hex ⊢
+  rw [select1Entry_packCombined4_eq A hfit_d ⟨G - 1, Nat.sub_lt hG_pos Nat.one_pos⟩,
+    Nat.sub_add_cancel hG_pos, show G - 1 + nibblePref A G + 1 = G + nibblePref A G by omega,
     (split_packCombined4_eq A).2, select1Entry_packCombined4_eq A hfit_d ⟨r, hr⟩]
   split_ifs with hr0
   · subst hr0
-    rw [Nat.zero_add] at hm1 hmG
-    simp only [Nat.zero_add, ↓reduceIte] at hex ⊢
-    rw [hex]
-    simp only [Nat.zero_le, (by omega : nibblePref A 1 ≤ b), true_and]
+    simp only [Nat.zero_add, ↓reduceIte] at hex hm1 hmG ⊢
+    simp only [hex, Nat.zero_le, (by omega : nibblePref A 1 ≤ b), true_and]
   · have hsp := select1Entry_packCombined4_eq A hfit_d ⟨r - 1, by omega⟩
     dsimp only at hsp
     rw [Nat.sub_add_cancel (Nat.pos_of_ne_zero hr0)] at hsp
-    have heq1 : r - 1 + nibblePref A r + 1 = r + nibblePref A r := by omega
-    simp only [hr0, ↓reduceIte, heq1] at hex
-    rw [hsp, heq1, hex]
-    simp only [(by omega : r ≤ r + nibblePref A r),
-      (by omega : r + nibblePref A r ≤ r + nibblePref A (r + 1)),
+    simp only [hr0, ↓reduceIte] at hex
+    simp only [hsp, hex, (by omega : r ≤ r - 1 + nibblePref A r + 1),
+      (by omega : r - 1 + nibblePref A r + 1 ≤ r + nibblePref A (r + 1)),
       (by omega : r + nibblePref A (r + 1) ≤ b), true_and]
 
-/-- Pure bridge connecting `FourRussians.findKickPure` on a `MiniArraySlice.packCombined4`
-encoding to `Fin.find?` over `thr ≤ A.read r`. -/
-theorem findKickPure_packCombined4_eq {b G : ℕ} (A : MiniArray ℕ G)
+private theorem findKickPure_packCombined4_eq {b G : ℕ} (A : MiniArray ℕ G)
     (hfit : G + 5 * nibblePref A G ≤ b) (thr : ℕ) :
     findKickPure b (packCombined4 A) G thr =
       match Fin.find? (fun r : Fin G => decide (thr ≤ A.read r)) with
@@ -696,14 +593,12 @@ theorem findKickPure_packCombined4_eq {b G : ℕ} (A : MiniArray ℕ G)
         |>.mp ((hpred r (List.mem_range.mp hr)).trans (Fin.find?_eq_none_iff.mp hff ⟨r, _⟩)))
     | some r₀ =>
       obtain ⟨hr₀, hmin⟩ := Fin.find?_eq_some_iff.mp hff
-      refine congrArg (Option.getD · b) (List.find?_eq_some_iff_getElem.mpr
-        ⟨by simp only [hpred _ r₀.isLt, hr₀], r₀.val, List.length_range.symm ▸
-          r₀.isLt, by simp only [List.getElem_range], fun k hk => by simp only [List.getElem_range,
+      exact congrArg (Option.getD · b) (List.find?_eq_some_iff_getElem.mpr
+        ⟨by simp only [hpred _ r₀.isLt, hr₀], r₀.val, List.length_range.symm ▸ r₀.isLt,
+          by simp only [List.getElem_range], fun k hk => by simp only [List.getElem_range,
             hpred _ (hk.trans r₀.isLt), hmin ⟨k, _⟩ hk, Bool.not_false]⟩)
 
-/-- Searching `inBin r && Q r` over `Fin N` when `inBin` selects the contiguous interval
-`[binStart, binStart + bS)` reduces to `Fin.find?` on the shifted sub-predicate `subQ`. -/
-theorem fin_find?_interval_eq {N binStart bS : ℕ} (h : binStart + bS ≤ N)
+private theorem fin_find?_interval_eq {N binStart bS : ℕ} (h : binStart + bS ≤ N)
     (inBin : Fin N → Bool)
     (hin : ∀ r : Fin N, inBin r = true ↔ binStart ≤ r.val ∧ r.val < binStart + bS)
     (Q : Fin N → Bool) (subQ : Fin bS → Bool)
@@ -726,27 +621,15 @@ theorem fin_find?_interval_eq {N binStart bS : ℕ} (h : binStart + bS ≤ N)
         (Fin.find?_eq_some_iff.mp hff).2 _ (Fin.lt_def.mpr (Nat.sub_lt_left_of_lt_add h1
           (Fin.lt_def.mp hr)))⟩ : Fin.find? _ = some ⟨_, by omega⟩)
 
-private theorem div_eq_iff_interval {r sPref bS : ℕ} (hbS : 0 < bS) :
-    r / bS = sPref / bS ↔ (sPref / bS) * bS ≤ r ∧ r < (sPref / bS) * bS + bS := by
-  constructor
-  · intro hdiv
-    have hqr := (Nat.div_add_mod r bS).symm
-    have hmr := Nat.mod_lt r hbS
-    rw [hdiv, Nat.mul_comm bS (sPref / bS)] at hqr
-    omega
-  · rintro ⟨hlo, hhi⟩
-    have hr_eq : r = (r - (sPref / bS) * bS) + (sPref / bS) * bS := by omega
-    rw [hr_eq, Nat.add_mul_div_right _ _ hbS, Nat.div_eq_of_lt (by omega), zero_add]
-
-private theorem minOptionNat_findFree_coDepth_eq_findKick {P : BallsToSlots.KickTree.Params}
+private theorem merge_min_findFree_coDepth_eq_findKick {P : BallsToSlots.KickTree.Params}
     {α : Type*} {st : BallsToSlots.KickTree.State P α} (hfree0 : FreeDepthZero st)
     (hx : Fin (2 ^ P.hashBits)) {d : Fin (P.depth + 1)} (hd : d.val ≠ 0) :
-    minOptionNat ((P.findFree st hx d).map Fin.val)
+    Option.merge min ((P.findFree st hx d).map Fin.val)
         ((Fin.find? fun r : Fin P.slotCount =>
           decide (P.InBin hx d r) && decide (P.depth + 1 - d.val ≤ coDepthOf st r)).map Fin.val) =
       (P.findKick st hx d).map Fin.val := by
   unfold BallsToSlots.KickTree.Params.findFree BallsToSlots.KickTree.Params.findKick
-  rw [← fin_find?_or_eq_minOptionNat]
+  rw [← fin_find?_or_eq_merge_min]
   refine congrArg (Option.map Fin.val) (congrArg Fin.find? (funext fun r => ?_))
   rw [← Bool.and_or_distrib_left]
   refine congrArg (decide (P.InBin hx d r) && ·) (Bool.eq_iff_iff.mpr ?_).symm
@@ -827,7 +710,6 @@ private structure CubbyTreeRel {α : Type*} (w : ℕ) (icx : IntraCubbyCtx) (k :
   co_vba : VarBitArrayRep icx.coVBA arr s.mem
   lvl_rep : LevelTabsRep icx.ltp k s.mem
   fc_lt : fc < icx.numCubbies
-  free0 : FreeDepthZero st
   tree_valid : (extractFreeTree icx.ftp s.mem fc).Valid
   tree_occ : ∀ r : Fin (BallsToSlots.KickTree.standardParams (6 * icx.ell)
       (cubbyKickDepth k)).slotCount,
@@ -882,7 +764,10 @@ private theorem framedTriple_cubbyFindCoDepthGen {α : Type*} {w : ℕ} {icx : I
   refine ft_readOnly_call (c₂ := 0) le_rfl (framedTriple_lookupFindKick hrel.pre.frpValid
     hrel.frp_rep hpk hbS_lt (by omega)) ?_
   rw [fin_find?_interval_eq (N := P.slotCount) hbin (fun r => decide (P.InBin hx d_lvl r))
-    (fun r => decide_eq_true_iff.trans (div_eq_iff_interval (Nat.two_pow_pos _))) _ _
+    (fun r => by
+      have hpos : 0 < P.binSize d_lvl := Nat.two_pow_pos _
+      simp only [decide_eq_true_eq, BallsToSlots.KickTree.Params.InBin, Nat.div_eq_iff hpos]
+      omega) _ _
     fun j => congrArg (fun x => decide (P.depth + 1 - d_lvl.val ≤ x)) (hsub j),
     findKickPure_packCombined4_eq _ (hfit_sub.trans (Nat.div_le_self _ _)) _]
   cases Fin.find? (fun j : Fin (P.binSize d_lvl) => decide (P.depth + 1 - d_lvl.val ≤
@@ -1045,9 +930,9 @@ private theorem findFree_extractFreeTree_eq {α : Type*} {icx : IntraCubbyCtx} {
   · have hd_z : d_lvl = ⟨0, Nat.zero_lt_succ P.depth⟩ := Fin.ext hd0
     simp only [bS, ↓reduceIte, true_or, decide_true, hd_z, P.inBin_zero]
   · have hbS_pos : 0 < P.binSize d_lvl := Nat.two_pow_pos _
-    simp only [bS, hd0, ↓reduceIte]
-    exact decide_eq_decide.mpr
-      ((or_iff_right (Nat.ne_of_gt hbS_pos)).trans (div_eq_iff_interval hbS_pos).symm)
+    simp only [bS, hd0, ↓reduceIte, decide_eq_decide, or_iff_right (Nat.ne_of_gt hbS_pos),
+      BallsToSlots.KickTree.Params.InBin, Nat.div_eq_iff hbS_pos]
+    omega
 
 private theorem framedTriple_clamp_opt {w N M : ℕ} {s : Memory.State} (hNM : N = M)
     (opt : Option (Fin N)) :
@@ -1111,7 +996,7 @@ private theorem cubbyFindKick_nz_ft {α : Type*} {w : ℕ} {icx : IntraCubbyCtx}
     {s : Memory.State} {arr : ℕ → MiniArray ℕ icx.coDepthG} {fc : ℕ}
     {st : BallsToSlots.KickTree.State
       (BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth k)) α}
-    (hrel : CubbyTreeRel w icx k s arr fc st)
+    (hrel : CubbyTreeRel w icx k s arr fc st) (hfree0 : FreeDepthZero st)
     (hx : Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * icx.ell)
       (cubbyKickDepth k)).hashBits))
     (d_lvl : Fin ((BallsToSlots.KickTree.standardParams (6 * icx.ell)
@@ -1144,10 +1029,14 @@ private theorem cubbyFindKick_nz_ft {α : Type*} {w : ℕ} {icx : IntraCubbyCtx}
   refine ft_readOnly_call (c₂ := 12) le_rfl hff (ft_readOnly_call (c₂ := 0) le_rfl
     (framedTriple_cubbyFindCoDepthGen hrel hx d_lvl hd0) ?_)
   unfold minOptionNatGenProg
-  simp only [pure_bind, ← minOptionNat_findFree_coDepth_eq_findKick hrel.free0 hx hd0]
+  simp only [pure_bind, ← merge_min_findFree_coDepth_eq_findKick hfree0 hx hd0]
   cases (P.findFree st hx d_lvl).map Fin.val <;> cases ((Fin.find? fun r : Fin P.slotCount =>
       decide (P.InBin hx d_lvl r) && decide (P.depth + 1 - d_lvl.val ≤ coDepthOf st r)).map
-        Fin.val) <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+        Fin.val)
+  · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  · exact Memory.FramedTriple.pure ⟨rfl, by simp only [Option.merge, Nat.min_def]⟩
 
 /-- Width-free `O(nodeChunks)` deterministic Word-RAM subroutine computing
 `(P.findKick st hx d_lvl).map Fin.val` inside cubby `d.q.fc`. -/
@@ -1223,8 +1112,8 @@ theorem framedTriple_cubbyFindKickGen {α : Type*} {w : ℕ} {icx : IntraCubbyCt
       ⟨rfl, by rw [findKick_zero_eq_none st hx hd0, Option.map_none]⟩).mono (Nat.zero_le _)
         fun _ _ h => h
   · simp only [hd0, ↓reduceIte]
-    exact cubbyFindKick_nz_ft ⟨hpre, hfr_rep, hco_vba, hlvl_rep, hfc, hfree0, htree_valid,
-      htree_occ, hco_entries⟩ hx d_lvl hd0
+    exact cubbyFindKick_nz_ft ⟨hpre, hfr_rep, hco_vba, hlvl_rep, hfc, htree_valid, htree_occ,
+      hco_entries⟩ hfree0 hx d_lvl hd0
 
 /-! ### 4. Bin saturation and greedy unsat depth (`cubbyBinSatGenProg`,
 `cubbyGreedyDepthGenProg`) -/
@@ -1280,7 +1169,7 @@ theorem framedTriple_cubbyBinSatGen {α : Type*} {w : ℕ} {icx : IntraCubbyCtx}
     (hlvl_rep : LevelTabsRep icx.ltp k s.mem) {fc : ℕ} (hfc : fc < icx.numCubbies)
     {st : BallsToSlots.KickTree.State
       (BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth k)) α}
-    (hfree0 : FreeDepthZero st) (htree_valid : (extractFreeTree icx.ftp s.mem fc).Valid)
+    (htree_valid : (extractFreeTree icx.ftp s.mem fc).Valid)
     (htree_occ : ∀ r : Fin (BallsToSlots.KickTree.standardParams (6 * icx.ell)
         (cubbyKickDepth k)).slotCount,
       (extractFreeTree icx.ftp s.mem fc).isFree r.val = (st.assignment.occupant r).isNone)
@@ -1302,7 +1191,7 @@ theorem framedTriple_cubbyBinSatGen {α : Type*} {w : ℕ} {icx : IntraCubbyCtx}
   subst hEq
   let P := BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth k)
   let hrel : CubbyTreeRel icx.frp.w icx k s arr fc st :=
-    ⟨hpre, hfr_rep, hco_vba, hlvl_rep, hfc, hfree0, htree_valid, htree_occ, hco_entries⟩
+    ⟨hpre, hfr_rep, hco_vba, hlvl_rep, hfc, htree_valid, htree_occ, hco_entries⟩
   unfold cubbyBinSatGenProg icxReadOptBinSizeGenProg icxReadDepthGenProg
   dsimp only [IntraCubbyCtx.ltp]
   refine ft_readOnly_call (c₂ := 42 * icx.nodeChunks + 14) (by omega)
@@ -1324,9 +1213,25 @@ theorem framedTriple_cubbyBinSatGen {α : Type*} {w : ℕ} {icx : IntraCubbyCtx}
       simp only [Nat.lt_succ_iff.mp d_lvl.isLt, hD_lt_e, and_self, ↓reduceIte]
       refine ft_readOnly_call (c₂ := 0) le_rfl (framedTriple_cubbyFindCoDepthGen hrel hx d_lvl hd0)
         ?_
-      have hfk := minOptionNat_findFree_coDepth_eq_findKick hfree0 hx hd0
-      have hmn : ∀ o, minOptionNat none o = o := fun o => by cases o <;> rfl
-      rw [hff_eq, Option.map_none, hmn] at hfk
+      have hfk : (Fin.find? fun r : Fin P.slotCount =>
+          decide (P.InBin hx d_lvl r) && decide (P.depth + 1 - d_lvl.val ≤ coDepthOf st r)) =
+          P.findKick st hx d_lvl := by
+        unfold BallsToSlots.KickTree.Params.findKick
+        refine congrArg Fin.find? (funext fun r => ?_)
+        by_cases hin : P.InBin hx d_lvl r
+        · cases h : st.assignment.occupant r with
+          | none =>
+            have hnone := Fin.find?_eq_none_iff.mp hff_eq r
+            simp only [hin, decide_true, Bool.true_and, h, Option.isNone_none] at hnone
+            cases hnone
+          | some _ =>
+            have hd_le := Nat.le_of_lt_succ d_lvl.isLt
+            have hr_le := Nat.le_of_lt_succ (st.slotDepth r).isLt
+            simp only [hin, decide_true, Bool.true_and, coDepthOf, h, Option.isSome_some,
+              ↓reduceIte, decide_eq_decide, Fin.lt_def]
+            dsimp only [P] at *
+            omega
+        · simp only [hin, decide_false, Bool.false_and]
       rw [hfk]
       cases P.findKick st hx d_lvl <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
@@ -1351,10 +1256,7 @@ private theorem greedyUnsatDepth_lt_succ_iff {P : BallsToSlots.KickTree.Params} 
 
 private def greedyDepthStepGenProg (d : (CubbyQueryInput × ℕ) × (ℕ × ℕ)) :
     Memory.Prog (ℕ × ℕ) := do
-  let q := d.1.1
-  let D := d.1.2
-  let i := d.2.1
-  let best := d.2.2
+  let ((q, D), (i, best)) := d
   let _ ← Memory.read q.icx.frp.base
   if i < D then
     let i1 ← pure (i + 1)
@@ -1387,17 +1289,19 @@ private theorem realizesBounded_greedyDepthStepGen :
     RealizesBounded .exact greedyDepthStepGenProg
       (appendWords (appendWords cubbyQueryInputWords wordWords) (WordEncoding.encode (α := ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w d s => IntraCubbyPre w d.1.1.icx s ∧ d.1.2 < d.1.1.icx.ell) (fun _ _ => 0) := by
+      (fun w ((q, D), _) s => IntraCubbyPre w q.icx s ∧ D < q.icx.ell) (fun _ _ => 0) := by
   unfold greedyDepthStepGenProg
   realize [realizesBounded_cubbyBinSatGen]
   all_goals
+    rcases d with ⟨⟨q, D⟩, ⟨i, best⟩⟩
+    dsimp only at *
     obtain ⟨hpre, hD⟩ := h
     obtain ⟨hEq, hw, hell, h8e, h4b⟩ := intraCubbyPre_arith_bounds hpre
     subst hEq
     have ⟨hbase_lt, hbase_w⟩ := intraCubbyPre_base_lt_and_fits hpre
-    have hi_fit : Fits d.1.1.icx.frp.w d.2.1 := hwords 19
-    have hbest_fit : Fits d.1.1.icx.frp.w d.2.2 := hwords 20
-    have hw_pow := @Nat.lt_two_pow_self d.1.1.icx.frp.w
+    have hi_fit : Fits q.icx.frp.w i := hwords 19
+    have hbest_fit : Fits q.icx.frp.w best := hwords 20
+    have hw_pow := @Nat.lt_two_pow_self q.icx.frp.w
     unfold Fits at *
   all_goals first
     | omega
@@ -1416,7 +1320,7 @@ private theorem realizesBounded_greedyDepthIterGen :
       (WordEncoding.encode (α := ℕ × ℕ))
       (fun w ((env, st), fuel) s =>
         iterationSafe greedyDepthStepGenProg
-          (fun w' x s' => IntraCubbyPre w' x.1.1.icx s' ∧ x.1.2 < x.1.1.icx.ell) w env fuel st s)
+          (fun w' ((q, D), _) s' => IntraCubbyPre w' q.icx s' ∧ D < q.icx.ell) w env fuel st s)
       (fun _ _ => 0) :=
   RealizesBounded.iterate₀ (appendWords cubbyQueryInputWords wordWords)
     (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_greedyDepthStepGen
@@ -1443,7 +1347,7 @@ private theorem greedyDepthStep_framedTriple {α : Type*} {w : ℕ} {icx : Intra
   refine (Memory.FramedTriple.read_bind (intraCubbyPre_base_lt_and_fits hrel.pre).1
     (c := 42 * icx.nodeChunks + 16) ?_).mono (by omega) fun _ _ h => h
   refine ft_readOnly_call (c₂ := 0) le_rfl (framedTriple_cubbyBinSatGen hrel.pre hrel.frp_rep
-    hrel.co_vba hrel.lvl_rep hrel.fc_lt hrel.free0 hrel.tree_valid hrel.tree_occ hrel.co_entries
+    hrel.co_vba hrel.lvl_rep hrel.fc_lt hrel.tree_valid hrel.tree_occ hrel.co_entries
     hx (⟨i, hi⟩ : Fin P.depth).succ) ?_
   by_cases hsat : (BallsToSlots.KickTree.standardParams (6 * icx.ell)
       (cubbyKickDepth k)).binSaturated st hx (⟨i, hi⟩ : Fin P.depth).succ = true <;>
@@ -1459,7 +1363,7 @@ private theorem greedyDepthIter_framedTriple {α : Type*} {w : ℕ} {icx : Intra
     let P := BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth k)
     let env : CubbyQueryInput × ℕ := (⟨icx, fc, (P.preferredSlot hx).val⟩, P.depth)
     iterationSafe greedyDepthStepGenProg
-        (fun w' x s' => IntraCubbyPre w' x.1.1.icx s' ∧ x.1.2 < x.1.1.icx.ell)
+        (fun w' ((q, D), _) s' => IntraCubbyPre w' q.icx s' ∧ D < q.icx.ell)
         w env P.depth (0, P.depth) s ∧
       Memory.FramedTriple w s (greedyDepthIterGenProg ((env, (0, P.depth)), P.depth))
         ((42 * icx.nodeChunks + 17) * P.depth) ∅ fun out t =>
@@ -1493,8 +1397,9 @@ private theorem greedyDepthIter_framedTriple {α : Type*} {w : ℕ} {icx : Intra
     · have hnlt1 : ¬(ans < i + 1) := mt hiff.mp fun h => h.elim hlt hsat
       simp only [hlt, hsat, hnlt1, Bool.false_eq_true, ↓reduceIte]
 
-/-- Width-free `O(nodeChunks * P.depth)` deterministic Word-RAM subroutine computing
-`(P.greedyUnsatDepth st hx).val` inside cubby `q.fc`. -/
+/-- Width-free `O(1 + nodeChunks * P.depth)` deterministic Word-RAM subroutine computing
+`(P.greedyUnsatDepth st hx).val` inside cubby `q.fc` (`k = 1` admits `P.depth = 0`, where
+`readCubbyDepthGenProg` still incurs `2` memory charges). -/
 def cubbyGreedyDepthGenProg (q : CubbyQueryInput) : Memory.Prog ℕ := do
   let offL ← pure (q.icx.frp.offPop + q.icx.regWords)
   let ltp : LevelTabsParams := ⟨q.icx.frp, offL, q.icx.ell⟩
@@ -1540,7 +1445,7 @@ theorem framedTriple_cubbyGreedyDepthGen {α : Type*} {w : ℕ} {icx : IntraCubb
     (hlvl_rep : LevelTabsRep icx.ltp k s.mem) {fc : ℕ} (hfc : fc < icx.numCubbies)
     {st : BallsToSlots.KickTree.State
       (BallsToSlots.KickTree.standardParams (6 * icx.ell) (cubbyKickDepth k)) α}
-    (hfree0 : FreeDepthZero st) (htree_valid : (extractFreeTree icx.ftp s.mem fc).Valid)
+    (htree_valid : (extractFreeTree icx.ftp s.mem fc).Valid)
     (htree_occ : ∀ r : Fin (BallsToSlots.KickTree.standardParams (6 * icx.ell)
         (cubbyKickDepth k)).slotCount,
       (extractFreeTree icx.ftp s.mem fc).isFree r.val = (st.assignment.occupant r).isNone)
@@ -1563,7 +1468,7 @@ theorem framedTriple_cubbyGreedyDepthGen {α : Type*} {w : ℕ} {icx : IntraCubb
     (framedTriple_readCubbyDepthGen hpre.env.ltpEnv hlvl_rep hpre.haL) ?_
   simp only [P, cubbyDepth_lt_ell (by omega : 0 < icx.ell) k, ↓reduceIte]
   exact Memory.FramedTriple.bind_same (c₂ := 0) ((greedyDepthIter_framedTriple ⟨hpre, hfr_rep,
-    hco_vba, hlvl_rep, hfc, hfree0, htree_valid, htree_occ, hco_entries⟩ hx).2.mono le_rfl
+    hco_vba, hlvl_rep, hfc, htree_valid, htree_occ, hco_entries⟩ hx).2.mono le_rfl
     fun _ _ ⟨ht, hout⟩ => ht ▸ Memory.FramedTriple.pure ⟨rfl, hout⟩)
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
