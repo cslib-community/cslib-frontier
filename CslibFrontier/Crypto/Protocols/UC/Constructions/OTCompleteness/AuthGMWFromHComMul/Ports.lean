@@ -21,9 +21,9 @@ network and the routed real network of the two-party `fHComMul`-hybrid protocol
 consumed by the word-state counterparts and strict-PPT certificates in
 `AuthGMWFromHComMul.WordState` (#1212).
 
-The party port reuses `authGMWPartyPort 2`, the ideal network reuses `authGMWIdealNetPort 2`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`), wire-defining commands in
-`AGMWNetQ` reuse `authGMWGateOpEquiv` and `authGMWWireOpEquiv 2`, and the `fHComMul` sub-network
+The party port reuses `authGMWPartyPort 2`, the ideal network reuses `authGMWIdealNetPort 2`,
+and wire-op codecs reuse `authGMWGateOpDecoder`, `encAuthGMWWireOp`, and `authGMWWireOpDecoder`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMWConcrete.lean`); the `fHComMul` sub-network
 reuses `hcomMulPartyPort` and `hcomMulBackPort` (`AuthGMWFromHComAnd.HComMulPorts`),
 so no codec is duplicated.
 
@@ -39,10 +39,6 @@ interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.authGMWGateOpDecoder`,
-  `Cslib.Crypto.Protocols.UC.encAuthGMWWireOp`,
-  `Cslib.Crypto.Protocols.UC.authGMWWireOpDecoder`: binary encoding and total decoders for
-  `AuthGMWGateOp` and `AuthGMWWireOp n` (`[NeZero n]`).
 * `Cslib.Crypto.Protocols.UC.encAGMWNetQ`, `Cslib.Crypto.Protocols.UC.agmwNetQDecoder`,
   `Cslib.Crypto.Protocols.UC.agmwNetQEquiv`, `Cslib.Crypto.Protocols.UC.encAGMWNetR`,
   `Cslib.Crypto.Protocols.UC.agmwNetRDecoder`, `Cslib.Crypto.Protocols.UC.agmwNetREquiv`:
@@ -66,21 +62,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM
 
-/-! ### Codecs for wire commands and the outer scheduling network -/
-
-/-- Total polynomial-time decoder for `encAuthGMWGateOp`. -/
-@[expose] def authGMWGateOpDecoder : Decoder encAuthGMWGateOp :=
-  (Decoder.bool.sum (Decoder.nat.sum ((Decoder.nat.pair Decoder.nat).sum
-    (Decoder.nat.pair Decoder.nat)))).mapEquiv authGMWGateOpEquiv
-
-/-- Binary encoding for `AuthGMWWireOp n`: `encSum` of a **unary** `Fin n` owner index
-(`encFinEnum (Fin n)`) and `encAuthGMWGateOp`. -/
-abbrev encAuthGMWWireOp (n : ℕ) : AuthGMWWireOp n ↪ List Bool :=
-  (authGMWWireOpEquiv n).toEmbedding.trans (encSum (encFinEnum (Fin n)) encAuthGMWGateOp)
-
-/-- Total polynomial-time decoder for `encAuthGMWWireOp n` (`[NeZero n]`). -/
-@[expose] def authGMWWireOpDecoder (n : ℕ) [NeZero n] : Decoder (encAuthGMWWireOp n) :=
-  ((WordPort.finDecoder n).sum authGMWGateOpDecoder).mapEquiv (authGMWWireOpEquiv n)
+/-! ### Codecs for the outer scheduling network -/
 
 /-- Right-nested sum encoding, total decoder, and sum equivalence for `AGMWNetQ`, with binary
 `encNat` wire indices, unary `Fin 2` party indices, and `authGMWWireOpDecoder 2` wire commands. -/

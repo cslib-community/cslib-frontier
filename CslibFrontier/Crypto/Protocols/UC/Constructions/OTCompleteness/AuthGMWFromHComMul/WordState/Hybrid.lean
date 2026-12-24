@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordState
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Protocol
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -417,55 +417,29 @@ private theorem toAGMW2HybridState_setAbort (C : Finset (Fin 2)) (st : AGMW2Hybr
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
     simp only [Fin.reduceEq, ↓reduceIte] <;> split_ifs <;> rfl
 
-private theorem toAGMWPartyState_stepInput_commitInput (c : ℕ) (i : Fin 2)
-    (w : ℕ) (owner : Fin 2) (b : Bool) (p : AGMWPartyWordState) :
-    let res := p.stepInput c i (.commitInput w owner b)
-    (res.1, res.2.toAGMWPartyState) = p.toAGMWPartyState.onInput c i (.commitInput w owner b) := by
-  dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
-    AGMWPartyWordState.toAGMWPartyState]
-  by_cases h : w < c ∧ (p.wireCmd.lookup w).isNone = true
-  · have hL : (decide (w < c) && (p.wireCmd.lookup w).isNone) = true := by
-      simp only [h, decide_true, Bool.and_self]
-    have hR : (w < c ∧ (List.lookup w p.wireCmd).isNone = true) := h
-    simp only [eq_true hL, eq_true hR, ↓reduceIte]
-    refine Prod.ext rfl (agmwPartyState_eq ?_ ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
-    · exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
-    · split_ifs
-      · exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
-      · rfl
-  · have hL : ¬((decide (w < c) && (p.wireCmd.lookup w).isNone) = true) := by
-      simpa [Bool.and_eq_true, decide_eq_true_eq] using h
-    have hR : ¬(w < c ∧ (List.lookup w p.wireCmd).isNone = true) := h
-    simp only [eq_false hL, eq_false hR, ↓reduceIte]
-
-private theorem toAGMWPartyState_stepInput_gate (c : ℕ) (i : Fin 2)
-    (w : ℕ) (g : AuthGMWGateOp) (p : AGMWPartyWordState) :
-    let res := p.stepInput c i (.gate w g)
-    (res.1, res.2.toAGMWPartyState) = p.toAGMWPartyState.onInput c i (.gate w g) := by
-  dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
-    AGMWPartyWordState.toAGMWPartyState]
-  by_cases h : w < c ∧ g.inBounds c = true ∧ (p.wireCmd.lookup w).isNone = true
-  · have hL : (decide (w < c) && g.inBounds c && (p.wireCmd.lookup w).isNone) = true := by
-      simp only [h, decide_true, Bool.and_self]
-    have hR : (w < c ∧ g.inBounds c = true ∧ (List.lookup w p.wireCmd).isNone = true) := h
-    simp only [eq_true hL, eq_true hR, ↓reduceIte]
-    refine Prod.ext rfl (agmwPartyState_eq ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
-    exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
-  · have hL : ¬((decide (w < c) && g.inBounds c && (p.wireCmd.lookup w).isNone) = true) := by
-      simpa [Bool.and_eq_true, decide_eq_true_eq, and_assoc] using h
-    have hR : ¬(w < c ∧ g.inBounds c = true ∧ (List.lookup w p.wireCmd).isNone = true) := h
-    simp only [eq_false hL, eq_false hR, ↓reduceIte]
-
 private theorem toAGMWPartyState_stepInput (c : ℕ) (i : Fin 2) (x : AuthGMWInput 2)
     (p : AGMWPartyWordState) :
     let res := p.stepInput c i x
     (res.1, res.2.toAGMWPartyState) = p.toAGMWPartyState.onInput c i x := by
+  dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
+    AGMWPartyWordState.toAGMWPartyState]
   cases x with
-  | commitInput w owner b => exact toAGMWPartyState_stepInput_commitInput c i w owner b p
-  | gate w g => exact toAGMWPartyState_stepInput_gate c i w g p
+  | commitInput w owner b =>
+    by_cases h : w < c ∧ (p.wireCmd.lookup w).isNone = true
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_true h, ↓reduceIte]
+      refine Prod.ext rfl (agmwPartyState_eq ?_ ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+      · exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
+      · split_ifs
+        · exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
+        · rfl
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_false h, ↓reduceIte]
+  | gate w g =>
+    by_cases h : w < c ∧ g.inBounds c = true ∧ (p.wireCmd.lookup w).isNone = true
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, eq_true h, ↓reduceIte]
+      refine Prod.ext rfl (agmwPartyState_eq ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+      exact funext fun w' => by by_cases hw : w' = w <;> simp [List.lookup_cons_eq_ite, hw]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, eq_false h, ↓reduceIte]
   | openTo w r =>
-    dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
-      AGMWPartyWordState.toAGMWPartyState]
     by_cases h : w < c
     · simp only [eq_true h, decide_true, ↓reduceIte]
       refine Prod.ext rfl (agmwPartyState_eq rfl rfl ?_ rfl rfl rfl rfl rfl rfl rfl rfl rfl)
@@ -473,30 +447,14 @@ private theorem toAGMWPartyState_stepInput (c : ℕ) (i : Fin 2) (x : AuthGMWInp
       by_cases he : w' = w <;> by_cases hr : r' = r <;> simp [agmwUpd2, he, hr]
     · simp only [eq_false h, decide_false, Bool.false_eq_true, ↓reduceIte]
   | queryWire w =>
-    dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
-      AGMWPartyWordState.toAGMWPartyState]
     by_cases h : w < c ∧ p.ready.contains w = true
-    · have hL : (decide (w < c) && p.ready.contains w) = true := by
-        simp only [h, decide_true, Bool.and_self]
-      have hR : (w < c ∧ p.ready.contains w = true) := h
-      simp only [eq_true hL, eq_true hR, ↓reduceIte]
-    · have hL : ¬((decide (w < c) && p.ready.contains w) = true) := by
-        simpa [Bool.and_eq_true, decide_eq_true_eq] using h
-      have hR : ¬(w < c ∧ p.ready.contains w = true) := h
-      simp only [eq_false hL, eq_false hR, ↓reduceIte]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_true h, ↓reduceIte]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_false h, ↓reduceIte]
       split_ifs <;> rfl
   | queryOpen w =>
-    dsimp only [AGMWPartyWordState.stepInput, AGMWPartyState.onInput,
-      AGMWPartyWordState.toAGMWPartyState]
     by_cases h : w < c ∧ (p.opened.lookup w).isSome = true
-    · have hL : (decide (w < c) && (p.opened.lookup w).isSome) = true := by
-        simp only [h, decide_true, Bool.and_self]
-      have hR : (w < c ∧ (List.lookup w p.opened).isSome = true) := h
-      simp only [eq_true hL, eq_true hR, ↓reduceIte]
-    · have hL : ¬((decide (w < c) && (p.opened.lookup w).isSome) = true) := by
-        simpa [Bool.and_eq_true, decide_eq_true_eq] using h
-      have hR : ¬(w < c ∧ (List.lookup w p.opened).isSome = true) := h
-      simp only [eq_false hL, eq_false hR, ↓reduceIte]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_true h, ↓reduceIte]
+    · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_false h, ↓reduceIte]
       split_ifs <;> rfl
 
 private theorem agmwGuards_toAGMWPartyState (c : ℕ) (p : AGMWPartyWordState) (w : ℕ) (r : Fin 2)
@@ -548,10 +506,11 @@ private theorem toAGMW2HybridState_netStartWire (c : ℕ) (C : Finset (Fin 2)) (
     have hEq : (agmwStartWireGuard c (st.toAGMW2HybridState i) w op &&
         decide ((st.toAGMW2HybridState i).wireCmd w = some op)) =
         (agmwStartWireGuardWord c (st.partyList i) w op &&
-          decide ((st.partyList i).wireCmd.lookup w = some op)) := by
-      rw [hgd]
-      rfl
+          decide ((st.partyList i).wireCmd.lookup w = some op)) := by rw [hgd]; rfl
     rw [hEq]
+    have hUpd (l : List ℕ) : (fun w' => decide (w' ∈ w :: l)) =
+        Function.update (fun w' => decide (w' ∈ l)) w true :=
+      funext fun w' => by by_cases hw : w' = w <;> simp [hw]
     split_ifs with hg
     · cases has : agmwAsAnd op with
       | some p =>
@@ -560,30 +519,42 @@ private theorem toAGMW2HybridState_netStartWire (c : ℕ) (C : Finset (Fin 2)) (
           congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun _ => ?_))))
         refine pure_ack_setParty_toAGMW2HybridState st i _ _
           (agmwPartyState_eq rfl rfl rfl rfl ?_ rfl rfl rfl rfl rfl rfl rfl)
-        funext w'
-        by_cases hw : w' = w <;> simp [AGMW2HybridWordState.toAGMW2HybridState,
-          AGMWPartyWordState.toAGMWPartyState, AGMW2HybridWordState.partyList, hw]
+        simpa [AGMW2HybridWordState.toAGMW2HybridState, AGMWPartyWordState.toAGMWPartyState,
+          AGMW2HybridWordState.partyList] using hUpd _
       | none =>
         have hsh := agmwLocalShareWord_eq i (st.partyList i) w op
+        have hp' : ({ st.partyList i with
+            started := w :: (st.partyList i).started
+            shareCommitted := w :: (st.partyList i).shareCommitted
+            share := (w, agmwLocalShareWord i (st.partyList i) w op) ::
+              (st.partyList i).share } : AGMWPartyWordState).toAGMWPartyState =
+            { st.toAGMW2HybridState i with
+              started := Function.update (st.toAGMW2HybridState i).started w true
+              shareCommitted := Function.update (st.toAGMW2HybridState i).shareCommitted w true
+              share := Function.update (st.toAGMW2HybridState i).share w
+                (agmwLocalShare i (st.toAGMW2HybridState i).inputVal
+                  (st.toAGMW2HybridState i).share w op) } := by
+          refine agmwPartyState_eq rfl rfl rfl rfl ?_ ?_ ?_ rfl rfl rfl rfl rfl
+          · simpa [AGMW2HybridWordState.toAGMW2HybridState, AGMWPartyWordState.toAGMWPartyState,
+              AGMW2HybridWordState.partyList] using hUpd _
+          · simpa [AGMW2HybridWordState.toAGMW2HybridState, AGMWPartyWordState.toAGMWPartyState,
+              AGMW2HybridWordState.partyList] using hUpd _
+          · exact funext fun w' => by
+              by_cases hw : w' = w
+              · simp only [hw, AGMWPartyWordState.toAGMWPartyState, List.lookup_cons_self,
+                  Option.getD_some, Function.update_self]
+                exact hsh
+              · simp [AGMW2HybridWordState.toAGMW2HybridState, AGMWPartyWordState.toAGMWPartyState,
+                  AGMW2HybridWordState.partyList, List.lookup_cons_eq_ite, hw]
         cases hgo : agmwGateOpen i w op with
         | some p =>
           simp only [hsh, map_bind_qsub, LawfulApplicative.map_pure, Prod.map, id_eq]
-          refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun _ =>
-            pure_ack_setParty_toAGMW2HybridState st i _ _
-              (agmwPartyState_eq rfl rfl rfl rfl ?_ ?_ ?_ rfl rfl rfl rfl rfl)))
-          all_goals exact funext fun w' => (by
-            by_cases hw : w' = w <;> simp [AGMW2HybridWordState.toAGMW2HybridState,
-              AGMWPartyWordState.toAGMWPartyState, AGMW2HybridWordState.partyList,
-              List.lookup_cons_eq_ite, hw])
+          exact congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun _ =>
+            pure_ack_setParty_toAGMW2HybridState st i _ _ hp'))
         | none =>
           simp only [hsh, map_bind_qsub, LawfulApplicative.map_pure, Prod.map, id_eq]
-          refine congrArg (_ >>= ·) (funext fun _ =>
-            pure_ack_setParty_toAGMW2HybridState st i _ _
-              (agmwPartyState_eq rfl rfl rfl rfl ?_ ?_ ?_ rfl rfl rfl rfl rfl))
-          all_goals exact funext fun w' => (by
-            by_cases hw : w' = w <;> simp [AGMW2HybridWordState.toAGMW2HybridState,
-              AGMWPartyWordState.toAGMWPartyState, AGMW2HybridWordState.partyList,
-              List.lookup_cons_eq_ite, hw])
+          exact congrArg (_ >>= ·) (funext fun _ =>
+            pure_ack_setParty_toAGMW2HybridState st i _ _ hp')
     · simp [LawfulApplicative.map_pure]
 
 private theorem toAGMW2HybridState_netFinishAndShare (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2)

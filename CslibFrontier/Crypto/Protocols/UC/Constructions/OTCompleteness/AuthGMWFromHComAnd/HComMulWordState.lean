@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Eval
@@ -1533,12 +1533,6 @@ theorem fHComMulWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
     (fHComMulWord cap).IsPPT hcomMulPartyPort hcomMulBackPort :=
   ⟨fHComMulWordCert hcap⟩
 
-private theorem length_two_encList_elem_le {α : Type} (enc : α ↪ List Bool) {l : List α} {a : α}
-    (ha : a ∈ l) : 2 * (enc a).length + 1 ≤ (encList enc l).length := by
-  have h1 : 2 * (enc a).length + 1 ≤ (l.map fun x => 2 * (enc x).length + 1).sum :=
-    List.single_le_sum (fun _ _ => Nat.zero_le _) _ (List.mem_map_of_mem ha)
-  simpa only [length_encList] using h1
-
 private theorem length_encHComAndOutput_toMul_le (o : Option HComAndOutput) :
     (encSilentOption encHComMulOutput (o.map HComAndOutput.toMul)).length ≤
       2 * (encSilentOption encHComAndOutput o).length + 4 := by
@@ -1622,7 +1616,7 @@ private theorem length_reqLookup_two_le_encList (mId : ℕ) (l : List (ℕ × Mu
   cases hlk : l.lookup mId with
   | none => simp
   | some sp =>
-    have hmem := length_two_encList_elem_le (encProd encNat encMulSpec)
+    have hmem := length_two_encElem_le_encList (encProd encNat encMulSpec)
       (List.mem_of_lookup_eq_some hlk)
     rw [encOption_some]
     enc_len at hmem ⊢

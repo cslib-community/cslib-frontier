@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite -- shake: keep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.NetPPT
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -57,17 +60,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 
 
-private theorem length_fin2_le_one (i : Fin 2) : (encFinEnum (Fin 2) i).length ≤ 1 := by
-  fin_cases i <;> decide
-
-@[local fun_prop] private theorem computable_authGMWInputEquiv :
-    ComputableInPolyTime (authGMWInputEquiv 2) (authGMWInputPort 2).query
-      (encSum (encProd encNat (encProd (encFinEnum (Fin 2)) encBool))
-        (encSum (encProd encNat encAuthGMWGateOp)
-          (encSum (encProd encNat (encFinEnum (Fin 2))) (encSum encNat encNat)))) :=
-  ComputableInPolyTime.of_eq fun _ => (authGMWInputPort_query_apply 2 _).symm
-
-
 private theorem length_encAGMWPartyWordState_setParty_le (st : AGMW2HybridWordState) (i : Fin 2)
     (p' : AGMWPartyWordState) {d : ℕ}
     (hp : (encAGMWPartyWordState p').length ≤
@@ -82,6 +74,16 @@ private theorem length_encAGMWPartyWordState_setParty_le (st : AGMW2HybridWordSt
     change (encAGMW2HybridWordState { st with party1 := p' }).length ≤ _
     enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
 
+private theorem length_setParty_netStep_le (st : AGMW2HybridWordState) (i : Fin 2)
+    (p' : AGMWPartyWordState) {w q : ℕ}
+    (hw : (encNat w).length ≤ q)
+    (hp : (encAGMWPartyWordState p').length ≤
+      (encAGMWPartyWordState (st.partyList i)).length + 64 * (encNat w).length + 128) :
+    (encAGMW2HybridWordState (st.setParty i p')).length ≤
+      (encAGMW2HybridWordState st).length + 256 * q + 512 :=
+  (length_encAGMWPartyWordState_setParty_le st i p'
+    (d := 64 * (encNat w).length + 128) (by omega)).trans (by omega)
+
 private theorem length_encAGMW2HybridWordState_mk_le (st : AGMW2HybridWordState)
     (p0' p1' : AGMWPartyWordState) {d0 d1 : ℕ}
     (h0 : (encAGMWPartyWordState p0').length ≤ (encAGMWPartyWordState st.party0).length + d0)
@@ -89,29 +91,6 @@ private theorem length_encAGMW2HybridWordState_mk_le (st : AGMW2HybridWordState)
     (encAGMW2HybridWordState { party0 := p0', party1 := p1' }).length ≤
       (encAGMW2HybridWordState st).length + 2 * d0 + 2 * d1 := by
   enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
-
-private theorem length_encAuthGMWWireOp_gate_le (w₁ w₂ : ℕ) :
-    (encNat w₁).length ≤ (encAuthGMWWireOp 2 (.gate (.not w₁))).length ∧
-      (encNat w₁).length + (encNat w₂).length ≤
-        (encAuthGMWWireOp 2 (.gate (.xor w₁ w₂))).length ∧
-      (encNat w₁).length + (encNat w₂).length ≤
-        (encAuthGMWWireOp 2 (.gate (.and w₁ w₂))).length := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [show (encAuthGMWWireOp 2 (.gate (.not w₁))).length =
-        (encSum (encFinEnum (Fin 2)) (encSum encBool (encSum encNat
-          (encSum (encProd encNat encNat) (encProd encNat encNat))))
-          (.inr (.inr (.inl w₁)))).length from rfl]
-    enc_len
-  · rw [show (encAuthGMWWireOp 2 (.gate (.xor w₁ w₂))).length =
-        (encSum (encFinEnum (Fin 2)) (encSum encBool (encSum encNat
-          (encSum (encProd encNat encNat) (encProd encNat encNat))))
-          (.inr (.inr (.inr (.inl (w₁, w₂)))))).length from rfl]
-    enc_len
-  · rw [show (encAuthGMWWireOp 2 (.gate (.and w₁ w₂))).length =
-        (encSum (encFinEnum (Fin 2)) (encSum encBool (encSum encNat
-          (encSum (encProd encNat encNat) (encProd encNat encNat))))
-          (.inr (.inr (.inr (.inr (w₁, w₂)))))).length from rfl]
-    enc_len
 
 private theorem length_encNat_lin_le (a b w : ℕ) :
     (encNat (a * w + b)).length ≤ (encNat a).length + (encNat w).length + b :=
@@ -135,32 +114,21 @@ private theorem length_encAGMWPartyWordState_stepInput_le (c : ℕ) (i : Fin 2)
       (encAGMWPartyWordState p).length + 64 * ((authGMWPartyPort 2).query (i, x)).length + 128 := by
   cases x with
   | commitInput w owner b =>
-    have hq :
-        (encNat w).length ≤ ((authGMWPartyPort 2).query (i, .commitInput w owner b)).length := by
-      change _ ≤ (encProd (encFinEnum (Fin 2)) (authGMWInputPort 2).query _).length
-      rw [length_encProd, authGMWInputPort_query_apply]
-      simp only [authGMWInputEquiv, Equiv.coe_fn_mk]; enc_len
+    have hq := length_authGMWPartyPort_query_commitInput_le 2 i w owner b
     have hop : (encAuthGMWWireOp 2 (.input owner)).length ≤ 4 := by fin_cases owner <;> decide
     dsimp only [AGMWPartyWordState.stepInput]
     split_ifs <;> enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
   | gate w g =>
-    have hq : (encNat w).length ≤ ((authGMWPartyPort 2).query (i, .gate w g)).length ∧
-        (encAuthGMWGateOp g).length ≤ ((authGMWPartyPort 2).query (i, .gate w g)).length := by
-      constructor <;>
-        · change _ ≤ (encProd (encFinEnum (Fin 2)) (authGMWInputPort 2).query _).length
-          rw [length_encProd, authGMWInputPort_query_apply]
-          simp only [authGMWInputEquiv, Equiv.coe_fn_mk]; enc_len
+    have hq := length_authGMWPartyPort_query_gate_le 2 i w g
     have hop : (encAuthGMWWireOp 2 (.gate g)).length ≤ 2 * (encAuthGMWGateOp g).length + 4 := by
       change (encSum (encFinEnum (Fin 2)) encAuthGMWGateOp (.inr g)).length ≤ _
       rw [encSum_inr, List.length_cons]; omega
     dsimp only [AGMWPartyWordState.stepInput]
     split_ifs <;> enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
   | openTo w r =>
-    have hr := length_fin2_le_one r
-    have hq : (encNat w).length ≤ ((authGMWPartyPort 2).query (i, .openTo w r)).length := by
-      change _ ≤ (encProd (encFinEnum (Fin 2)) (authGMWInputPort 2).query _).length
-      rw [length_encProd, authGMWInputPort_query_apply]
-      simp only [authGMWInputEquiv, Equiv.coe_fn_mk]; enc_len
+    have hr : (encFinEnum (Fin 2) r).length < 2 := by
+      simpa only [Nat.card_fin] using length_encFinEnum_lt r
+    have hq := length_authGMWPartyPort_query_openTo_le 2 i w r
     dsimp only [AGMWPartyWordState.stepInput]
     split_ifs <;> enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
   | queryWire _ | queryOpen _ =>
@@ -216,23 +184,20 @@ private theorem length_netStartWireWord_le (c : ℕ) (C : Finset (Fin 2)) (i : F
       rcases hy with ⟨_, _, hy2⟩
       cases hgo : agmwGateOpen i w op <;> simp only [hgo] at hy2
       · obtain rfl := pure_lowerWith_eq hy2
-        refine (length_encAGMWPartyWordState_setParty_le st i _
-          (d := 64 * (encNat w).length + 128) (by
-            enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+        exact length_setParty_netStep_le st i _ hw (by
+          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
       · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
           OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
           Set.mem_singleton_iff] at hy2
         obtain ⟨_, _, rfl⟩ := hy2
-        refine (length_encAGMWPartyWordState_setParty_le st i _
-          (d := 64 * (encNat w).length + 128) (by
-            enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+        exact length_setParty_netStep_le st i _ hw (by
+          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
         OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
         Set.mem_singleton_iff] at hy
       rcases hy with ⟨_, _, _, _, _, _, _, _, rfl⟩
-      refine (length_encAGMWPartyWordState_setParty_le st i _
-        (d := 64 * (encNat w).length + 128) (by
-          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+      exact length_setParty_netStep_le st i _ hw (by
+        enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
   · exact pure_state_length_le hy
 
 private theorem length_netFinishAndShareWord_le (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (w : ℕ)
@@ -272,10 +237,8 @@ private theorem length_netFinishAndShareWord_le (c : ℕ) (C : Finset (Fin 2)) (
               OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
               Set.mem_singleton_iff] at hy2
             obtain ⟨_, _, _, _, rfl⟩ := hy2
-            refine (length_encAGMWPartyWordState_setParty_le st i _
-              (d := 64 * (encNat w).length + 128) (by
-                enc_len [encAGMWPartyWordState_apply,
-                  encAGMWPartyWordStateFields])).trans (by omega)
+            exact length_setParty_netStep_le st i _ hw (by
+              enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
   · exact pure_state_length_le hy
 
 private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (r : Fin 2)
@@ -290,7 +253,8 @@ private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (
       (encAGMW2HybridWordState y.2).length ≤
         (encAGMW2HybridWordState st).length +
           256 * (agmwNetPort.query (.finalizeOpen w r)).length + 512) := by
-  have hr := length_fin2_le_one r
+  have hr : (encFinEnum (Fin 2) r).length < 2 := by
+    simpa only [Nat.card_fin] using length_encFinEnum_lt r
   have ⟨_, hwS, hwF⟩ := length_encNat_le_netOpen 0 w r
   constructor
   · intro hy
@@ -305,9 +269,8 @@ private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (
           OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
           Set.mem_singleton_iff] at hy2
         obtain ⟨_, _, rfl⟩ := hy2
-        refine (length_encAGMWPartyWordState_setParty_le st (1 - r) _
-          (d := 64 * (encNat w).length + 128) (by
-            enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+        exact length_setParty_netStep_le st (1 - r) _ hwS (by
+          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · exact pure_state_length_le hy
   · intro hy
     dsimp only [netFinalizeOpenWord] at hy
@@ -321,9 +284,8 @@ private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (
       · exact pure_state_length_le hy2
       · exact pure_state_length_le hy2
       · obtain rfl := pure_lowerWith_eq hy2
-        refine (length_encAGMWPartyWordState_setParty_le st r _
-          (d := 64 * (encNat w).length + 128) (by
-            enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+        exact length_setParty_netStep_le st r _ hwF (by
+          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · exact pure_state_length_le hy
 
 private theorem length_encAGMW2HybridWordState_netStep_le (c : ℕ) (C : Finset (Fin 2))
@@ -369,7 +331,8 @@ private theorem length_encAGMW2HybridWordState_netStep_le (c : ℕ) (C : Finset 
         · enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
     · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   | startOpen i w r =>
-    have hr := length_fin2_le_one r
+    have hr : (encFinEnum (Fin 2) r).length < 2 := by
+      simpa only [Nat.card_fin] using length_encFinEnum_lt r
     have hw : (encNat w).length ≤ (agmwNetPort.query (.startOpen i w r)).length :=
       (length_encNat_le_netOpen i w r).1
     dsimp only [agmwNetHandleWord, netStartOpenWord] at hy
@@ -379,9 +342,8 @@ private theorem length_encAGMW2HybridWordState_netStep_le (c : ℕ) (C : Finset 
         OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
         Set.mem_singleton_iff] at hy
       obtain ⟨_, _, rfl⟩ := hy
-      refine (length_encAGMWPartyWordState_setParty_le st i _
-        (d := 64 * (encNat w).length + 128) (by
-          enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])).trans (by omega)
+      exact length_setParty_netStep_le st i _ hw (by
+        enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · exact pure_state_length_le hy
   | sendOpen w r => exact (length_netOpenWord_le c C w r st b y).1 hy
   | finalizeOpen w r => exact (length_netOpenWord_le c C w r st b y).2 hy
@@ -408,47 +370,55 @@ private theorem isCostBounded_liftParty {α : Type}
 
 private theorem hcomMulQuery_cost_le {i : Fin 2} (x : HComMulInput) :
     (hcomMulPartyPort.query (i, x)).length + 1 ≤ (encHComMulInput x).length + 5 := by
-  have hi := length_fin2_le_one i
+  have hi : (encFinEnum (Fin 2) i).length < 2 := by
+    simpa only [Nat.card_fin] using length_encFinEnum_lt i
   change (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length + 1 ≤ _
   enc_len
 
-private theorem isCostBounded_agmwCheckPeer_open (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2)
-    (ids : List ℕ) (exp : Bool) (hgo : agmwGateOpen (1 - i) w op = some (ids, exp)) :
-    (qAGMWSub i (.queryOpen ids) >>= fun ro =>
-        pure (decide (ro = some (.openedLin ids exp)))).IsCostBounded
-      (Sum.elim (fun _ => 0) fun q => (hcomMulPartyPort.query q).length + 1)
-      (16 * (encNat w).length + 8 * (encAuthGMWWireOp 2 op).length + 192) := by
-  have hids : (encList encNat ids).length ≤ 8 * (encNat w).length +
-      4 * (encAuthGMWWireOp 2 op).length + 48 := by
-    cases op with
-    | input o =>
-      by_cases he : 1 - i = o <;>
-        simp only [agmwGateOpen, he, ↓reduceIte, reduceCtorEq, Option.some.injEq] at hgo
+private theorem length_encList_agmwGateOpen_le {j : Fin 2} {w : ℕ} {op : AuthGMWWireOp 2}
+    {ids : List ℕ} {exp : Bool} (hgo : agmwGateOpen j w op = some (ids, exp)) :
+    (encList encNat ids).length ≤
+      8 * (encNat w).length + 4 * (encAuthGMWWireOp 2 op).length + 48 := by
+  have hs := length_encNat_lin6 1 w
+  cases op with
+  | input o =>
+    by_cases he : j = o <;>
+      simp only [agmwGateOpen, he, ↓reduceIte, reduceCtorEq, Option.some.injEq] at hgo
+    obtain ⟨rfl, _⟩ := hgo
+    enc_len [agmwSlotShare]
+  | gate g =>
+    cases g with
+    | const _ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
       obtain ⟨rfl, _⟩ := hgo
-      have hs := length_encNat_lin6 1 w; enc_len [agmwSlotShare]
-    | gate g =>
-      cases g with
-      | const _ =>
-        simp only [agmwGateOpen, Option.some.injEq] at hgo
-        obtain ⟨rfl, _⟩ := hgo; have hs := length_encNat_lin6 1 w; enc_len [agmwSlotShare]
-      | not w₁ =>
-        simp only [agmwGateOpen, Option.some.injEq] at hgo
-        obtain ⟨rfl, _⟩ := hgo
-        have hw1 := (length_encAuthGMWWireOp_gate_le w₁ 0).1
-        have hs := length_encNat_lin6 1 w; have hs1 := length_encNat_lin6 1 w₁
-        enc_len [agmwSlotShare]
-      | xor w₁ w₂ =>
-        simp only [agmwGateOpen, Option.some.injEq] at hgo
-        obtain ⟨rfl, _⟩ := hgo
-        have hw12 := (length_encAuthGMWWireOp_gate_le w₁ w₂).2.1
-        have hs := length_encNat_lin6 1 w; have hs1 := length_encNat_lin6 1 w₁
-        have hs2 := length_encNat_lin6 1 w₂; enc_len [agmwSlotShare]
-      | and _ _ => simp [agmwGateOpen] at hgo
-  have hq : (hcomMulPartyPort.query (i, .queryOpen ids)).length + 1 ≤
-      (encList encNat ids).length + 16 :=
-    (hcomMulQuery_cost_le _).trans (by enc_len [encHComMulInput_apply, encHComMulInput_toSum])
-  exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono
-    (by simp only [Sum.elim_inr]; omega)
+      enc_len [agmwSlotShare]
+    | not w₁ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw1 := (length_encAuthGMWWireOp_gate_le 2 w₁ 0).1
+      have hs1 := length_encNat_lin6 1 w₁
+      enc_len [agmwSlotShare]
+    | xor w₁ w₂ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw12 := (length_encAuthGMWWireOp_gate_le 2 w₁ w₂).2.1
+      have hs1 := length_encNat_lin6 1 w₁
+      have hs2 := length_encNat_lin6 1 w₂
+      enc_len [agmwSlotShare]
+    | and _ _ => simp [agmwGateOpen] at hgo
+
+private theorem length_encNat_agmwAsAnd_le {op : AuthGMWWireOp 2} {w₁ w₂ : ℕ}
+    (has : agmwAsAnd op = some (w₁, w₂)) :
+    (encNat w₁).length + (encNat w₂).length ≤ (encAuthGMWWireOp 2 op).length := by
+  cases op with
+  | input _ => simp [agmwAsAnd] at has
+  | gate g =>
+    cases g with
+    | and _ _ =>
+      simp only [agmwAsAnd, Option.some.injEq, Prod.mk.injEq] at has
+      obtain ⟨rfl, rfl⟩ := has
+      exact (length_encAuthGMWWireOp_gate_le 2 _ _).2.2
+    | const _ | not _ | xor _ _ => simp [agmwAsAnd] at has
 
 private theorem isCostBounded_agmwCheckPeer (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) :
     (agmwCheckPeer i w op).IsCostBounded
@@ -458,16 +428,7 @@ private theorem isCostBounded_agmwCheckPeer (i : Fin 2) (w : ℕ) (op : AuthGMWW
   cases has : agmwAsAnd op with
   | some p =>
     rcases p with ⟨w₁, w₂⟩
-    have hw12 : (encNat w₁).length + (encNat w₂).length ≤ (encAuthGMWWireOp 2 op).length := by
-      cases op with
-      | input _ => simp [agmwAsAnd] at has
-      | gate g =>
-        cases g with
-        | and _ _ =>
-          simp only [agmwAsAnd, Option.some.injEq, Prod.mk.injEq] at has
-          obtain ⟨rfl, rfl⟩ := has
-          exact (length_encAuthGMWWireOp_gate_le _ _).2.2
-        | const _ | not _ | xor _ _ => simp [agmwAsAnd] at has
+    have hw12 := length_encNat_agmwAsAnd_le has
     have hs1 := length_encNat_lin6 1 w₁; have hs2 := length_encNat_lin6 1 w₂
     have hs3 := length_encNat_lin6 2 w; have hs4 := length_encNat_lin6 3 w
     have hs5 := length_encNat_lin6 4 w; have hs6 := length_encNat_lin6 1 w
@@ -485,7 +446,13 @@ private theorem isCostBounded_agmwCheckPeer (i : Fin 2) (w : ℕ) (op : AuthGMWW
       .liftBind _ _ 0 (fun _ => .pure _ 0))).mono (by simp only [Sum.elim_inr]; omega)
   | none =>
     cases hgo : agmwGateOpen (1 - i) w op with
-    | some p => exact isCostBounded_agmwCheckPeer_open i w op p.1 p.2 hgo
+    | some p =>
+      have hids := length_encList_agmwGateOpen_le hgo
+      have hq : (hcomMulPartyPort.query (i, .queryOpen p.1)).length + 1 ≤
+          (encList encNat p.1).length + 16 :=
+        (hcomMulQuery_cost_le _).trans (by enc_len [encHComMulInput_apply, encHComMulInput_toSum])
+      exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono
+        (by simp only [Sum.elim_inr]; omega)
     | none =>
       have hs := length_encNat_lin6 1 w
       have hq : (hcomMulPartyPort.query (i, .queryCommit (agmwSlotShare w))).length + 1 ≤
@@ -495,69 +462,6 @@ private theorem isCostBounded_agmwCheckPeer (i : Fin 2) (w : ℕ) (op : AuthGMWW
       exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono
         (by simp only [Sum.elim_inr]; omega)
 
-private theorem isCostBounded_netStartWireWord_and (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2)
-    (p : AGMWPartyWordState) (st : AGMW2HybridWordState) (w₁ w₂ : ℕ)
-    (has : agmwAsAnd op = some (w₁, w₂)) :
-    (do
-        let _ ← qAGMWSub i (.commit (agmwSlotLocAnd w)
-          ((p.share.lookup w₁).getD false && (p.share.lookup w₂).getD false))
-        let _ ← qAGMWSub i (.proveAnd (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w))
-        let _ ← qAGMWSub i (.reqMul (agmwMulAB w) (agmwSpecAB w w₁ w₂))
-        let _ ← qAGMWSub i (.reqMul (agmwMulBA w) (agmwSpecBA w w₁ w₂))
-        pure (AGMWNetR.ack, st.setParty i { p with started := w :: p.started })).IsCostBounded
-      (Sum.elim (fun _ => 0) fun q => (hcomMulPartyPort.query q).length + 1)
-      (128 * (agmwNetPort.query (.startWire i w op)).length + 512) := by
-  have hw : (encNat w).length ≤ (agmwNetPort.query (.startWire i w op)).length := by
-    change _ ≤ (encAGMWNetQ _).length
-    rw [encAGMWNetQ_apply]; enc_len [encAGMWNetQ_toSum]
-  have hw12 : (encNat w₁).length + (encNat w₂).length ≤ (encAuthGMWWireOp 2 op).length := by
-    cases op with
-    | input _ => simp [agmwAsAnd] at has
-    | gate g =>
-      cases g with
-      | and _ _ =>
-        simp only [agmwAsAnd, Option.some.injEq, Prod.mk.injEq] at has
-        obtain ⟨rfl, rfl⟩ := has
-        exact (length_encAuthGMWWireOp_gate_le _ _).2.2
-      | const _ | not _ | xor _ _ => simp [agmwAsAnd] at has
-  have hop : (encAuthGMWWireOp 2 op).length ≤ (agmwNetPort.query (.startWire i w op)).length := by
-    change _ ≤ (encAGMWNetQ _).length
-    rw [encAGMWNetQ_apply]; enc_len [encAGMWNetQ_toSum]
-  have s1 := length_encNat_lin6 2 w
-  have s2 := length_encNat_lin6 1 w₁; have s3 := length_encNat_lin6 1 w₂
-  have m1 : (encNat (4 * w)).length ≤ (encNat w).length + 4 := by
-    simpa using length_encNat_lin4 0 w
-  have m2 := length_encNat_lin4 1 w
-  have s4 := length_encNat_lin6 3 w; have s5 := length_encNat_lin6 4 w
-  have h1 : (hcomMulPartyPort.query (i, .commit (agmwSlotLocAnd w)
-      ((p.share.lookup w₁).getD false && (p.share.lookup w₂).getD false))).length + 1 ≤
-      2 * (encNat w).length + 32 :=
-    (hcomMulQuery_cost_le _).trans (by
-      enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwSlotLocAnd])
-  have h2 : (hcomMulPartyPort.query (i, .proveAnd (agmwSlotShare w₁) (agmwSlotShare w₂)
-      (agmwSlotLocAnd w))).length + 1 ≤
-      2 * (encNat w₁).length + 2 * (encNat w₂).length + (encNat w).length + 64 :=
-    (hcomMulQuery_cost_le _).trans (by
-      enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwSlotShare, agmwSlotLocAnd])
-  have h3 : (hcomMulPartyPort.query (i, .reqMul (agmwMulAB w) (agmwSpecAB w w₁ w₂))).length + 1 ≤
-      2 * (encNat w₁).length + 2 * (encNat w₂).length + 16 * (encNat w).length + 128 :=
-    (hcomMulQuery_cost_le _).trans (by
-      enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwMulAB, agmwSpecAB,
-        encMulSpec_apply, encMulSpecFields, agmwSlotShare, agmwSlotMulAB])
-  have h4 : (hcomMulPartyPort.query (i, .reqMul (agmwMulBA w) (agmwSpecBA w w₁ w₂))).length + 1 ≤
-      2 * (encNat w₁).length + 2 * (encNat w₂).length + 16 * (encNat w).length + 128 :=
-    (hcomMulQuery_cost_le _).trans (by
-      enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwMulBA, agmwSpecBA,
-        encMulSpec_apply, encMulSpecFields, agmwSlotShare, agmwSlotMulBA])
-  exact (OracleComp.IsCostBounded.liftBind _ _ _ (fun _ =>
-    .liftBind _ _ _ (fun _ => .liftBind _ _ _ (fun _ =>
-    .liftBind _ _ 0 (fun _ => .pure _ 0))))).mono
-    (by dsimp only [agmwNetPort, WordPort.ofDecoder] at *; simp only [Sum.elim_inr]; omega)
-
-private theorem isCostBounded_pure0 {ι : Type} {spec : OracleSpec ι} {α : Type} {c : ι → ℕ}
-    {a : α} {B : ℕ} : (pure a : OracleComp spec α).IsCostBounded c B :=
-  (OracleComp.IsCostBounded.pure a 0).mono (Nat.zero_le B)
-
 private theorem isCostBounded_netStartWireWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
     (w : ℕ) (op : AuthGMWWireOp 2) (st : AGMW2HybridWordState) :
     (netStartWireWord c C i w op st).IsCostBounded
@@ -566,56 +470,62 @@ private theorem isCostBounded_netStartWireWord (c : ℕ) (C : Finset (Fin 2)) (i
   have ⟨hw, hop⟩ := length_startWire_le i w op
   dsimp only [netStartWireWord]
   split_ifs
-  · exact isCostBounded_pure0
+  · exact OracleComp.IsCostBounded.pure _ _
   · cases has : agmwAsAnd op with
-    | some q => exact isCostBounded_netStartWireWord_and i w op (st.partyList i) st q.1 q.2 has
+    | some q =>
+      rcases q with ⟨w₁, w₂⟩
+      have hw12 := length_encNat_agmwAsAnd_le has
+      have s1 := length_encNat_lin6 2 w
+      have s2 := length_encNat_lin6 1 w₁
+      have s3 := length_encNat_lin6 1 w₂
+      have s4 := length_encNat_lin6 3 w
+      have s5 := length_encNat_lin6 4 w
+      have m1 : (encNat (4 * w)).length ≤ (encNat w).length + 4 := by
+        simpa using length_encNat_lin4 0 w
+      have m2 := length_encNat_lin4 1 w
+      have hb :
+          (hcomMulPartyPort.query (i, .commit (agmwSlotLocAnd w)
+            (((st.partyList i).share.lookup w₁).getD false &&
+              ((st.partyList i).share.lookup w₂).getD false))).length + 1 ≤
+            2 * (encNat w).length + 32 ∧
+          (hcomMulPartyPort.query (i, .proveAnd (agmwSlotShare w₁) (agmwSlotShare w₂)
+            (agmwSlotLocAnd w))).length + 1 ≤
+            2 * (encNat w₁).length + 2 * (encNat w₂).length + (encNat w).length + 64 ∧
+          (hcomMulPartyPort.query (i, .reqMul (agmwMulAB w) (agmwSpecAB w w₁ w₂))).length + 1 ≤
+            2 * (encNat w₁).length + 2 * (encNat w₂).length + 16 * (encNat w).length + 128 ∧
+          (hcomMulPartyPort.query (i, .reqMul (agmwMulBA w) (agmwSpecBA w w₁ w₂))).length + 1 ≤
+            2 * (encNat w₁).length + 2 * (encNat w₂).length + 16 * (encNat w).length + 128 :=
+        ⟨(hcomMulQuery_cost_le _).trans (by
+          enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwSlotLocAnd]),
+         (hcomMulQuery_cost_le _).trans (by
+          enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwSlotShare, agmwSlotLocAnd]),
+         (hcomMulQuery_cost_le _).trans (by
+          enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwMulAB, agmwSpecAB,
+            encMulSpec_apply, encMulSpecFields, agmwSlotShare, agmwSlotMulAB]),
+         (hcomMulQuery_cost_le _).trans (by
+          enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwMulBA, agmwSpecBA,
+            encMulSpec_apply, encMulSpecFields, agmwSlotShare, agmwSlotMulBA])⟩
+      exact (OracleComp.IsCostBounded.liftBind _ _ _ fun _ => .liftBind _ _ _ fun _ =>
+        .liftBind _ _ _ fun _ => .liftBind _ _ 0 fun _ => .pure _ 0).mono
+        (by dsimp only [agmwNetPort, WordPort.ofDecoder] at *; simp only [Sum.elim_inr]; omega)
     | none =>
       have s1 := length_encNat_lin6 1 w
       have h1 : (hcomMulPartyPort.query (i, .commit (agmwSlotShare w)
-          (agmwLocalShareWord i (st.partyList i) w op))).length + 1 ≤
-          2 * (encNat w).length + 32 :=
+          (agmwLocalShareWord i (st.partyList i) w op))).length + 1 ≤ 2 * (encNat w).length + 32 :=
         (hcomMulQuery_cost_le _).trans (by
           enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwSlotShare])
       cases hgo : agmwGateOpen i w op with
       | none =>
-        exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono
+        exact (OracleComp.IsCostBounded.liftBind _ _ 0 fun _ => .pure _ 0).mono
           (by simp only [Sum.elim_inr] at *; omega)
       | some q =>
-        rcases q with ⟨ids, exp⟩
-        have hids : (encList encNat ids).length ≤
-            8 * (encNat w).length + 4 * (encAuthGMWWireOp 2 op).length + 48 := by
-          match op with
-          | .input o =>
-            by_cases he : i = o <;>
-              simp only [agmwGateOpen, he, ↓reduceIte, reduceCtorEq, Option.some.injEq] at hgo
-            obtain ⟨rfl, _⟩ := hgo
-            enc_len [agmwSlotShare]
-          | .gate (.const _) =>
-            simp only [agmwGateOpen, Option.some.injEq] at hgo
-            obtain ⟨rfl, _⟩ := hgo
-            enc_len [agmwSlotShare]
-          | .gate (.not w₁) =>
-            simp only [agmwGateOpen, Option.some.injEq] at hgo
-            obtain ⟨rfl, _⟩ := hgo
-            have hw1 := (length_encAuthGMWWireOp_gate_le w₁ 0).1
-            have hs1 := length_encNat_lin6 1 w₁
-            enc_len [agmwSlotShare]
-          | .gate (.xor w₁ w₂) =>
-            simp only [agmwGateOpen, Option.some.injEq] at hgo
-            obtain ⟨rfl, _⟩ := hgo
-            have hw12 := (length_encAuthGMWWireOp_gate_le w₁ w₂).2.1
-            have hs1 := length_encNat_lin6 1 w₁
-            have hs2 := length_encNat_lin6 1 w₂
-            enc_len [agmwSlotShare]
-          | .gate (.and _ _) => simp [agmwGateOpen] at hgo
-        have h2 : (hcomMulPartyPort.query (i, .openLin ids)).length + 1 ≤
-            (encList encNat ids).length + 16 := (hcomMulQuery_cost_le _).trans (by
-          enc_len [encHComMulInput_apply, encHComMulInput_toSum])
-        exact (OracleComp.IsCostBounded.liftBind _ _ _ (fun _ =>
-          .liftBind _ _ 0 (fun _ => .pure _ 0))).mono (by
-            simp only [Sum.elim_inr] at *
-            omega)
-  · exact isCostBounded_pure0
+        have hids := length_encList_agmwGateOpen_le hgo
+        have h2 : (hcomMulPartyPort.query (i, .openLin q.1)).length + 1 ≤
+            (encList encNat q.1).length + 16 :=
+          (hcomMulQuery_cost_le _).trans (by enc_len [encHComMulInput_apply, encHComMulInput_toSum])
+        exact (OracleComp.IsCostBounded.liftBind _ _ _ fun _ =>
+          .liftBind _ _ 0 fun _ => .pure _ 0).mono (by simp only [Sum.elim_inr] at *; omega)
+  · exact OracleComp.IsCostBounded.pure _ _
 
 private theorem isCostBounded_netFinishAndShareWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
     (w : ℕ) (st : AGMW2HybridWordState) :
@@ -628,10 +538,10 @@ private theorem isCostBounded_netFinishAndShareWord (c : ℕ) (C : Finset (Fin 2
     enc_len [encAGMWNetQ_toSum]
   dsimp only [netFinishAndShareWord]
   split_ifs
-  · exact isCostBounded_pure0
+  · exact OracleComp.IsCostBounded.pure _ _
   · match hcmd : (st.partyList i).wireCmd.lookup w with
     | none | some (.input _) | some (.gate (.const _)) | some (.gate (.not _))
-    | some (.gate (.xor _ _)) => exact isCostBounded_pure0
+    | some (.gate (.xor _ _)) => exact OracleComp.IsCostBounded.pure _ _
     | some (.gate (.and w₁ w₂)) =>
       have m1 : (encNat (4 * w)).length ≤ (encNat w).length + 4 := by
         simpa using length_encNat_lin4 0 w
@@ -659,10 +569,10 @@ private theorem isCostBounded_netFinishAndShareWord (c : ℕ) (C : Finset (Fin 2
         (OracleComp.IsCostBounded.liftBind _ _ B₂ (fun r2 => ?_)).mono
           (by simp only [Sum.elim_inr]; exact le_rfl))).mono ?_
       · cases agmwExtractMulShare r1 with
-        | none => exact isCostBounded_pure0
+        | none => exact OracleComp.IsCostBounded.pure _ _
         | some u1 =>
           cases agmwExtractMulShare r2 with
-          | none => exact isCostBounded_pure0
+          | none => exact OracleComp.IsCostBounded.pure _ _
           | some u2 =>
             have h3' := h3 (((st.partyList i).share.lookup w₁).getD false &&
               ((st.partyList i).share.lookup w₂).getD false ^^ u1 ^^ u2)
@@ -675,7 +585,7 @@ private theorem isCostBounded_netFinishAndShareWord (c : ℕ) (C : Finset (Fin 2
       · dsimp only [B₂, agmwNetPort, WordPort.ofDecoder] at *
         simp only [Sum.elim_inr]
         omega
-  · exact isCostBounded_pure0
+  · exact OracleComp.IsCostBounded.pure _ _
 
 private theorem isCostBounded_netFinalizeWireWord (c : ℕ) (C : Finset (Fin 2)) (w : ℕ)
     (op : AuthGMWWireOp 2) (st : AGMW2HybridWordState) :
@@ -695,13 +605,13 @@ private theorem isCostBounded_netFinalizeWireWord (c : ℕ) (C : Finset (Fin 2))
     dsimp only [netMaybeCanFinalizeWord]
     by_cases hc : j ∈ C
     · simp only [hc, ↓reduceIte]
-      exact isCostBounded_pure0
+      exact OracleComp.IsCostBounded.pure _ _
     · simp only [hc, ↓reduceIte]
       by_cases hg : agmwFinalizeGuardWord c (st.partyList j) w op = true
       · simp only [hg, ↓reduceIte]
         exact isCostBounded_agmwCheckPeer j w op
       · simp only [hg, Bool.false_eq_true, ↓reduceIte]
-        exact isCostBounded_pure0
+        exact OracleComp.IsCostBounded.pure _ _
   exact (OracleComp.IsCostBounded.bind (hcheck 0) fun _ =>
     OracleComp.IsCostBounded.bind (hcheck 1) fun _ => .pure _ 0).mono
     (by dsimp only [B₁, agmwNetPort, WordPort.ofDecoder] at *; omega)
@@ -717,7 +627,8 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
       (netFinalizeOpenWord c C w r st).IsCostBounded
         (Sum.elim (fun _ => 0) fun q => (hcomMulPartyPort.query q).length + 1)
         (128 * (agmwNetPort.query (.finalizeOpen w r)).length + 512) := by
-  have hrl := length_fin2_le_one r
+  have hrl : (encFinEnum (Fin 2) r).length < 2 := by
+    simpa only [Nat.card_fin] using length_encFinEnum_lt r
   have h0 : (encNat 0).length ≤ 4 := by decide
   have m1 := length_encNat_lin4 (r : ℕ) w
   have m2 : (encNat (4 * w + 2 + (r : ℕ))).length ≤ (encNat w).length + 7 :=
@@ -732,7 +643,7 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
   refine ⟨?_, ?_, ?_⟩
   · dsimp only [netStartOpenWord]
     split_ifs
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
     · have h1 : (hcomMulPartyPort.query (i, .reqMul (agmwMulPad w r) (agmwSpecPad w r))).length +
           1 ≤ 8 * (encNat w).length + 128 := (hcomMulQuery_cost_le _).trans (by
         enc_len [encHComMulInput_apply, encHComMulInput_toSum, agmwMulPad, agmwSpecPad,
@@ -740,10 +651,10 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
       exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono (by
         simp only [Sum.elim_inr] at *
         omega)
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
   · dsimp only [netSendOpenWord]
     split_ifs
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
     · have h1 := hMul (1 - r)
       have h2 : (hcomMulPartyPort.query (1 - r, .openLin (agmwLinOpen w r))).length + 1 ≤
           4 * (encNat w).length + 48 := (hcomMulQuery_cost_le _).trans (by
@@ -755,13 +666,13 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
           simp only [Sum.elim_inr] at *
           omega)
       cases agmwExtractMulShare rm
-      · exact isCostBounded_pure0
+      · exact OracleComp.IsCostBounded.pure _ _
       · exact (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono
           (by simp only [Sum.elim_inr]; omega)
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
   · dsimp only [netFinalizeOpenWord]
     split_ifs
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
     · have h1 := hMul r
       have h2 : (hcomMulPartyPort.query (r, .queryOpen (agmwLinOpen w r))).length + 1 ≤
           4 * (encNat w).length + 48 := (hcomMulQuery_cost_le _).trans (by
@@ -775,7 +686,7 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
             omega)
       cases agmwExtractMulShare rm <;> cases agmwExtractOpened ro <;>
         exact OracleComp.IsCostBounded.pure _ 0
-    · exact isCostBounded_pure0
+    · exact OracleComp.IsCostBounded.pure _ _
 
 private theorem isCostBounded_agmwNetHandleWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
     (st : AGMW2HybridWordState) :
@@ -801,23 +712,6 @@ private theorem isCostBounded_agmwNetHandleWord (c : ℕ) (C : Finset (Fin 2)) (
   | sendOpen w r => exact (isCostBounded_netOpenWord c C 0 w r st).2.1
   | finalizeOpen w r => exact (isCostBounded_netOpenWord c C 0 w r st).2.2
   | abort => exact .pure _ _
-
-@[local fun_prop] private theorem computable_agmwPartyList :
-    ComputableInPolyTime
-      (fun x : AGMW2HybridWordState × Fin 2 => x.1.partyList x.2)
-      (encProd encAGMW2HybridWordState (encFinEnum (Fin 2))) encAGMWPartyWordState := by
-  have _ : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [AGMW2HybridWordState.partyList]
-
-@[local fun_prop] private theorem computable_agmwSetParty :
-    ComputableInPolyTime
-      (fun x : AGMW2HybridWordState × Fin 2 × AGMWPartyWordState => x.1.setParty x.2.1 x.2.2)
-      (encProd encAGMW2HybridWordState (encProd (encFinEnum (Fin 2)) encAGMWPartyWordState))
-      encAGMW2HybridWordState := by
-  have _ : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [AGMW2HybridWordState.setParty]
 
 private def protocolIsLeft {n : ℕ} {In Out NQ NR : Type}
     {pPort : WordPort (Fin n × In) (Option Out)} {nPort : WordPort NQ NR}
@@ -898,20 +792,20 @@ private theorem authGMW2HybridWordCert_handle {cap : ℕ → ℕ}
         (WordInterface.protocol (authGMWPartyPort 2) agmwNetPort)
         (fun _ _ => WordCodec.ofDecoder agmw2HybridWordStateDecoder) x.1 x.2.1 x.2.2) := by
   have hp := (authGMWPartyPort 2).queryDecoder.computableInPolyTime
-  have hstepQ : ComputableInPolyTime
+  have _ : ComputableInPolyTime (fun a : AGMW2HybridWordState × Fin 2 × AGMWPartyWordState =>
+      a.1.setParty a.2.1 a.2.2)
+      (encProd encAGMW2HybridWordState (encProd (encFinEnum (Fin 2)) encAGMWPartyWordState))
+      encAGMW2HybridWordState := by realize_ppt
+  have hstepQ := ((computable_agmwPartyStepInput hcap).comp (by
+    realize_ppt : ComputableInPolyTime
       (fun a : (PPTParam 2 × List Bool × AGMW2HybridWordState) × (Fin 2 × AuthGMWInput 2) =>
-        (a.1.2.2.partyList a.2.1).stepInput (cap a.1.1.secParam) a.2.1 a.2.2)
+        (a.2, (a.1.1, a.1.2.2.partyList a.2.1)))
       (encProd (encProd (encPPTParam 2) (encProd encBits encAGMW2HybridWordState))
-        (authGMWPartyPort 2).query)
-      (encProd (authGMWPartyPort 2).reply encAGMWPartyWordState) :=
-    ((computable_agmwPartyStepInput hcap).comp (by
-      realize_ppt : ComputableInPolyTime
-        (fun a : (PPTParam 2 × List Bool × AGMW2HybridWordState) × (Fin 2 × AuthGMWInput 2) =>
-          (a.2, (a.1.1, a.1.2.2.partyList a.2.1))) _ _)).of_enc_eq fun _ => rfl
-  have _ : ComputableInPolyTime (authGMWPartyPort 2).reply
-      (authGMWPartyPort 2).reply encBits := ComputableInPolyTime.of_eq fun _ => rfl
-  have hencS : ComputableInPolyTime encAGMW2HybridWordState
-      encAGMW2HybridWordState encBits := ComputableInPolyTime.of_eq fun _ => rfl
+        (authGMWPartyPort 2).query) _)).of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime (authGMWPartyPort 2).reply (authGMWPartyPort 2).reply encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hencS : ComputableInPolyTime encAGMW2HybridWordState encAGMW2HybridWordState encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   have _ : ComputableInPolyTime
       (fun _ : PPTParam 2 × List Bool × AGMW2HybridWordState => (authGMWPartyPort 2).reply none)
       (encProd (encPPTParam 2) (encProd encBits encAGMW2HybridWordState)) encBits := .const _
@@ -933,9 +827,8 @@ private theorem authGMW2HybridWordCert_handle {cap : ℕ → ℕ}
     (prepare := fun x : PPTParam 2 × List Bool × AGMW2HybridWordState =>
       ((x.1, x.2.2), agmwNetPort.queryDecoder.decode x.2.1)) (by realize_ppt)
   have hInr := hn.map (output := encProd encBits encBits)
-    (((ComputableInPolyTime.of_eq (fun _ => rfl) :
-        ComputableInPolyTime agmwNetPort.reply agmwNetPort.reply encBits).comp (.fst _ _)).prod
-      (hencS.comp (.snd _ _)))
+    (((ComputableInPolyTime.of_eq (fun _ => rfl) : ComputableInPolyTime agmwNetPort.reply
+      agmwNetPort.reply encBits).comp (.fst _ _)).prod (hencS.comp (.snd _ _)))
   let iE := WordInterface.protocol (authGMWPartyPort 2) agmwNetPort
   have hCh : ComputableInPolyTime
       (fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool => protocolIsLeft x.2.1.1)
@@ -949,8 +842,8 @@ private theorem authGMW2HybridWordCert_handle {cap : ℕ → ℕ}
         (x.1, x.2.1.2, agmw2HybridWordStateDecoder.decode x.2.2))
       (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
       (encProd (encPPTParam 2) (encProd encBits encAGMW2HybridWordState)) := by realize_ppt
-  refine ((IsOraclePPTOn.cond hCh
-    (hInl.preprocess hprep) (hInr.preprocess hprep)).congr fun ⟨p, ⟨ch, w⟩, sw⟩ _ _ _ => ?_)
+  refine ((IsOraclePPTOn.cond hCh (hInl.preprocess hprep)
+    (hInr.preprocess hprep)).congr fun ⟨p, ⟨ch, w⟩, sw⟩ _ _ _ => ?_)
   rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwNetPort ch w with ⟨hc, _⟩ | ⟨hc, _⟩
   · simp only [hc, ↓reduceIte]
     rw [wordHandle_authGMW2HybridWord_inl cap p ch w sw hc]
