@@ -40,7 +40,7 @@ Word-RAM environment builders and canonical split-leaf staging specialization (`
 * `canonical_workTmpHdr_bounds`, `realizes_buildNodeInnerEnvGen`,
   `buildNodeInnerEnvGenProg_framedTriple`, `buildNodeInnerEnv_canonical_spec`,
   `realizes_buildNodeWaitEnvGen`, `buildNodeWaitEnvGenProg_framedTriple`,
-  `buildNodeWaitEnv_canonical_spec`, `stageLeaf_canonical_spec`
+  `buildNodeWaitEnv_canonical_spec`, `canonical_leaf_stage_bounds`, `stageLeaf_canonical_spec`
 
 ## Implementation notes
 Helper `_state_and_cost` lemmas support downstream callers of `buildNodeInnerEnvGenProg` and
@@ -787,7 +787,10 @@ private theorem canonical_leaf_sub_pre {U V n R p_min q_min p_max q_max w base :
     exact ⟨P.cumBranchBits_mono h3, hcb_w, hnode_le_w.trans_lt Nat.lt_two_pow_self,
       hsub_fbo.trans_lt hfit_fbo⟩
 
-private theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
+/-- Canonical split-leaf header width, pre-forest offset bounds (for `leafSubBitOff`,
+`leafSpillHdrBitOff`, and the `powK` table prefix), and `LeafSubBitOffPre` for leaf `u` under
+`U ≤ 2 ^ w`. -/
+theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     {s : Memory.State} (hfr : base + totalSpaceWords h w ≤ s.frontier)
     {scheme : DynamicMatching.Scheme (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
