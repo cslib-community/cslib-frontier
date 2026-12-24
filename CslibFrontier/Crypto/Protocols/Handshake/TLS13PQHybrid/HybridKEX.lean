@@ -895,19 +895,6 @@ private theorem matchedUnits_to_uniformHs_pq_adv_le
       (by rw [hybridToDualPRFLeft,
         eval_dualPRFIdeal_eq_hsExpandReal S sampleExp M cont (fun _ x y => (x * y) • S.g)])]
 
-omit [AddCommGroup G] [Module (ZMod q) G] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS]
-  [Fintype G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq K] [Fintype D]
-  [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-  [DecidableEq Sig] [DecidableEq D] [Inhabited Sig] in
-private theorem closeTo_zmod_units_coe [Fact q.Prime] :
-    CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((PMF.uniformOfFintype (ZMod q)ˣ).map (Units.val : (ZMod q)ˣ → ZMod q))
-      (((1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
-  have hq : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hcoe : (((1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) = (q : ℝ≥0∞)⁻¹ := by
-    simp only [one_div, ENNReal.coe_inv hq, ENNReal.coe_natCast]
-  simpa only [hcoe] using closeTo_uniformOfFintype_zmod_units q
-
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype R]
   [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq K] [Fintype D] [DecidableEq PQPK]
   [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq Sig]
@@ -936,7 +923,10 @@ private theorem matchedUnits_to_uniformHs_trad_adv_le [Fact q.Prime]
       (hybridToDualPRFRight S sampleExp M cont) +
     PRF.advantage (fun k p => S.expand k p.1 p.2) (hybridToHsExpandPRF S sampleExp M cont) +
     2 * δ + 4 / (q : ℝ≥0) := by
-  have hUnit := closeTo_zmod_units_coe (q := q)
+  have hUnit : CloseTo (PMF.uniformOfFintype (ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val) (((1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
+    simpa only [one_div, ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)),
+      ENNReal.coe_natCast] using closeTo_uniformOfFintype_zmod_units q
   have hHop0 : Game.advantage
       (ProbComp.eval (matchedUnitsGame S M cont))
       (ProbComp.eval (ddhRealExperiment q S.g (hybridToDDH S M cont))) ≤ 2 / (q : ℝ≥0) := by
@@ -1127,10 +1117,10 @@ private theorem matchedPrefixPreEnc_eq_unitsReal (hg : S.g ≠ 0)
   · subst hch
     have hdh : (y : ZMod q) • ((x : ZMod q) • S.g) = ((x : ZMod q) * (y : ZMod q)) • S.g := by
       rw [smul_smul, mul_comm]
-    have hX : (x : ZMod q) • S.g ≠ 0 := TLS13HybridScheme.unit_smul_ne_zero hg x
-    have hY : (y : ZMod q) • S.g ≠ 0 := TLS13HybridScheme.unit_smul_ne_zero hg y
-    have hXY : ((x : ZMod q) * (y : ZMod q)) • S.g ≠ 0 := by
-      simpa only [Units.val_mul] using TLS13HybridScheme.unit_smul_ne_zero hg (x * y)
+    have hX : (x : ZMod q) • S.g ≠ 0 := x.isUnit.smul_eq_zero.not.mpr hg
+    have hY : (y : ZMod q) • S.g ≠ 0 := y.isUnit.smul_eq_zero.not.mpr hg
+    have hXY : ((x : ZMod q) * (y : ZMod q)) • S.g ≠ 0 :=
+      (x.isUnit.mul y.isUnit).smul_eq_zero.not.mpr hg
     simp only [hdh, hX, hY, hXY, or_self, ↓reduceIte, ne_eq, not_true_eq_false, Option.map_some,
       pmf_norm]
     peel_binds sig p₂
@@ -1226,10 +1216,10 @@ private theorem matched_of_mem_support_hybridPrefixPreEnc (hg : S.g ≠ 0)
     subst htS
     simp only [HybridPrefixOut.tCV_C] at hcv
     obtain ⟨_, rfl, rfl, rfl⟩ := HybridCVTranscript.mk.inj hcv
-    refine ⟨rfl, rfl, rfl, rfl, TLS13HybridScheme.unit_smul_ne_zero hg v, ?_, ?_⟩
-    · simpa only [Units.val_mul] using TLS13HybridScheme.unit_smul_ne_zero hg (u * v)
-    · dsimp only at hch
-      simp only [hch, clientInit, smul_smul, mul_comm (u : ZMod q) (v : ZMod q)]
+    refine ⟨rfl, rfl, rfl, rfl, v.isUnit.smul_eq_zero.not.mpr hg,
+      (u.isUnit.mul v.isUnit).smul_eq_zero.not.mpr hg, ?_⟩
+    dsimp only at hch
+    simp only [hch, clientInit, smul_smul, mul_comm (u : ZMod q) (v : ZMod q)]
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hsrv
     rcases hsrv with ⟨enc, _, sig, _, rfl⟩

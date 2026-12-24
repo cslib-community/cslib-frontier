@@ -327,16 +327,6 @@ variable {PQPK PQSK PQCT PQSS G R Aux K D PK SK Sig : Type} {q : ℕ}
 @[expose] def clientInit (rC : R) (pqPK : PQPK) (x : ZMod q) : HybridClientHello PQPK G R :=
   ⟨rC, pqPK, x • S.g⟩
 
-/-- Scaling a nonzero element of a `ZMod q`-module by a unit `u : (ZMod q)ˣ` stays nonzero. -/
-theorem unit_smul_ne_zero {g : G} (hg : g ≠ 0) (u : (ZMod q)ˣ) : (u : ZMod q) • g ≠ 0 := by
-  intro h
-  apply hg
-  calc
-    g = (1 : ZMod q) • g := (one_smul _ _).symm
-    _ = ((u⁻¹ * u : (ZMod q)ˣ) : ZMod q) • g := by rw [inv_mul_cancel, Units.val_one]
-    _ = ((u⁻¹ : (ZMod q)ˣ) : ZMod q) • ((u : ZMod q) • g) := by rw [Units.val_mul, mul_smul]
-    _ = 0 := by rw [h, smul_zero]
-
 /-- Honest hybrid server 1-RTT response: validates that the peer's traditional DH share
 `ch.tradShare`, the server's share `y • S.g`, and the computed classical DH shared secret
 `y • ch.tradShare` are all nonzero (returning `none` on failure to block RFC 8446 / RFC 7748 /
@@ -554,9 +544,10 @@ theorem tls13Hybrid_honest_delta_agreement [NeZero q] [Fintype R] [Nonempty R]
     Experiment.succProbability S.honestRunDisagreeExperiment ≤ δ_pq := by
   have hGood (x y : (ZMod q)ˣ) :
       ¬ ((x : ZMod q) • S.g = 0 ∨ (y : ZMod q) • S.g = 0 ∨
-        (y : ZMod q) • ((x : ZMod q) • S.g) = 0) := by
-    refine not_or.mpr ⟨unit_smul_ne_zero hg x, not_or.mpr ⟨unit_smul_ne_zero hg y, ?_⟩⟩
-    simpa only [smul_smul, ← Units.val_mul] using unit_smul_ne_zero hg (y * x)
+        (y : ZMod q) • ((x : ZMod q) • S.g) = 0) :=
+    not_or.mpr ⟨x.isUnit.smul_eq_zero.not.mpr hg,
+      not_or.mpr ⟨y.isUnit.smul_eq_zero.not.mpr hg,
+        y.isUnit.smul_eq_zero.not.mpr (x.isUnit.smul_eq_zero.not.mpr hg)⟩⟩
   let step (pqKeys : PQPK × PQSK) (enc : PQCT × PQSS) (keys : PK × SK) (x y : (ZMod q)ˣ)
       (rC rS : R) : Game :=
     let ch : HybridClientHello PQPK G R := ⟨rC, pqKeys.1, (x : ZMod q) • S.g⟩
@@ -597,7 +588,7 @@ theorem tls13Hybrid_honest_delta_agreement [NeZero q] [Fintype R] [Nonempty R]
     intro keys
     refine or_iff_not_imp_left.mpr fun hk x => Or.inr fun y => Or.inr fun rC => Or.inr fun rS =>
       Or.inr fun sig => or_iff_not_imp_left.mpr fun hsig => by
-        have hY : (y : ZMod q) • S.g ≠ 0 := unit_smul_ne_zero hg y
+        have hY : (y : ZMod q) • S.g ≠ 0 := y.isUnit.smul_eq_zero.not.mpr hg
         simp [clientFinish, deriveKeySchedule, hg, hY, hdec, hSig keys hk _ sig hsig, smul_smul,
           mul_comm (x : ZMod q) (y : ZMod q)]
   · simp only [ProbComp.eval_pure, hdec, ne_eq, not_false_eq_true, decide_true,
@@ -644,10 +635,9 @@ theorem tls13Hybrid_honest_agreement [NeZero q] [DecidableEq G] [Fintype R] [Non
   simp only [honestRun, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.mem_support_bind_iff,
     PMF.mem_support_uniformOfFintype, true_and] at hout
   obtain ⟨keys, hkeys, pqKeys, hpqKeys, x, y, rC, rS, srv, hsrv, houtEq⟩ := hout
-  have hX : (x : ZMod q) • S.g ≠ 0 := unit_smul_ne_zero hg x
-  have hY : (y : ZMod q) • S.g ≠ 0 := unit_smul_ne_zero hg y
-  have hYX : (y : ZMod q) • ((x : ZMod q) • S.g) ≠ 0 := by
-    simpa only [smul_smul, ← Units.val_mul] using unit_smul_ne_zero hg (y * x)
+  have hX : (x : ZMod q) • S.g ≠ 0 := x.isUnit.smul_eq_zero.not.mpr hg
+  have hY : (y : ZMod q) • S.g ≠ 0 := y.isUnit.smul_eq_zero.not.mpr hg
+  have hYX : (y : ZMod q) • ((x : ZMod q) • S.g) ≠ 0 := y.isUnit.smul_eq_zero.not.mpr hX
   simp only [serverRespond, clientInit, hX, hY, hYX, or_self, ↓reduceIte] at hsrv
   supp_cases hsrv with ⟨enc, henc, sig, hsig, rfl⟩
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at houtEq
