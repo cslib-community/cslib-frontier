@@ -113,14 +113,9 @@ private noncomputable abbrev klFixtureL : PMF (Bool × (Fin 1 → Bool)) :=
 
 private theorem klFixtureL_eq_uniform :
     klFixtureL = PMF.uniformOfFintype (Bool × (Fin 1 → Bool)) := by
-  ext ⟨θ, x⟩
-  dsimp only [klFixtureL]
-  rw [liftedBlockPMF, bind_map_prodMk_apply]
-  simp only [klFixtureOut, klFixtureInner, PMF.pi_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_prod, Fintype.card_bool, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, pow_one, Nat.cast_ofNat]
-  rw [← ENNReal.mul_inv (by simp) (by simp)]
-  norm_num
+  dsimp only [klFixtureL, liftedBlockPMF, klFixtureOut, klFixtureInner]
+  simp_rw [pi_uniformOfFintype]
+  exact uniformOfFintype_prod Bool (Fin 1 → Bool)
 
 private theorem klFixture_outerEventKL_prod (s : Set Bool) (t : Set (Fin 1 → Bool))
     (hs : ∃ θ ∈ s, θ ∈ klFixtureOut.support) (ht : t.Nonempty) :
@@ -129,9 +124,7 @@ private theorem klFixture_outerEventKL_prod (s : Set Bool) (t : Set (Fin 1 → B
   have ⟨θ, hθs, _⟩ := hs
   obtain ⟨x, hxt⟩ := ht
   have ht_supp : ∃ y ∈ t, y ∈ (PMF.pi (klFixtureInner false)).support :=
-    ⟨x, hxt, by
-      rw [PMF.mem_support_iff, PMF.pi_apply]
-      simp [klFixtureInner, PMF.uniformOfFintype_apply]⟩
+    ⟨x, hxt, by rw [pi_uniformOfFintype]; exact mem_support_uniformOfFintype x⟩
   have hst : ∃ z ∈ s ×ˢ t, z ∈ klFixtureL.support :=
     ⟨(θ, x), ⟨hθs, hxt⟩, by rw [klFixtureL_eq_uniform]; exact mem_support_uniformOfFintype _⟩
   have hmap : (klFixtureL.filter (s ×ˢ t) hst).map Prod.fst = klFixtureOut.filter s hs := by
@@ -199,15 +192,9 @@ example :
       ext z; simp [msg]
     have hs : ∃ θ ∈ ({b} : Set Bool), θ ∈ klFixtureOut.support :=
       ⟨b, rfl, mem_support_uniformOfFintype b⟩
-    have hfilt : klFixtureOut.filter {b} hs = PMF.pure b := by
-      ext θ
-      rw [PMF.filter_apply]
-      by_cases hθ : θ = b
-      · subst hθ
-        simp [klFixtureOut, PMF.uniformOfFintype_apply, ENNReal.inv_mul_cancel]
-      · simp [hθ]
-    rw [hset, klFixture_outerEventKL_prod {b} Set.univ hs Set.univ_nonempty, hfilt]
-    cases b <;> simp [klSum, klFixtureOut, PMF.uniformOfFintype_apply]
+    rw [hset, klFixture_outerEventKL_prod {b} Set.univ hs Set.univ_nonempty, klSum_filter_eq,
+      PMF.toOuterMeasure_apply_singleton]
+    simp [klFixtureOut, PMF.uniformOfFintype_apply]
   obtain ⟨hΔ, hinn, hrhs⟩ :=
     klFixture_balanced_step msg (Real.log 2) hR (by decide) hout
   rw [sub_self] at hinn
