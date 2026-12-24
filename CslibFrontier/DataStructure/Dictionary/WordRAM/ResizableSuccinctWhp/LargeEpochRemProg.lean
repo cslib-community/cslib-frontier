@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochRemRelocProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochRemFrameProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Large-Epoch Slot Removal and Migration Pop (`LargeEpochRemProg`)
@@ -66,11 +66,15 @@ bucket tail `(b, cnt - 1)` via `fastSwapLastDownProg`, promotes the shadow slice
 * Promoting a completed shadow slice and clamping `tryPos` before `fastBpPopBktBackProg` keeps
   `TierInvHole` intact across every metadata update while `bp` is unchanged, so the final
   metadata-preserving pop converts `TierInvHole` directly into `FastEpochTiers`.
-* The closing `private example` executes both `fastRemoveAtProg` and `fastPopAnyProg` on
-  `FastEpochInv.exists_one_slot_witness` (a single-slot bucket with `delLoc = lastLoc = 0`,
-  `subStep = 0`, `tryAct = 0`, and `shadowCode = 0`). It does not exercise `delLoc < lastLoc`
-  swap-down, shadow promotion, `tryPos` clamping, non-empty buffer-trie slots (or
-  `FastRemoveAtOut.bufSlot_keys`), or the out-of-bounds / `bp.nSide = 0` no-op branches.
+* The closing `private example`s exercise both the live and guard paths: the first runs
+  `fastRemoveAtProg` and `fastPopAnyProg` on `FastEpochInv.exists_one_slot_witness` (a single-slot
+  bucket with `delLoc = lastLoc = 0`, `subStep = 0`, `tryAct = 0`, and `shadowCode = 0`), and the
+  second uses `FastEpochInv.exists_zero_witness` to check the out-of-bounds `fastRemoveAtProg`
+  no-ops at the bucket bound (`b = numBucketsWhp fl.N`) and slot bound (`b = 0`,
+  `delLoc = bp.bktCount 0 = 0`) and the empty-pool `fastPopAnyProg` sentinel `(0, 0)` with
+  unchanged state (`bp.nSide = 0`) under `FastRemoveAtPre` and `FastEpochZeroSlackPre`. They do
+  not exercise `delLoc < lastLoc` swap-down, shadow promotion, `tryPos` clamping, non-empty
+  buffer-trie slots (or `FastRemoveAtOut.bufSlot_keys`), or native compiled execution.
 
 ## References
 
@@ -273,9 +277,8 @@ private instance : WordEncoding FastRemTailArgs := ⟨3, encFastRemTailArgs⟩
   if sc = args.cnt then do
     let role ← fastReadBktLaneProg (args.pBase, (args.b, 12))
     let shIns ← fastReadBktLaneProg (args.pBase, (args.b, 14))
-    if role = 0 then fastCommitShadowProg ⟨args.pBase, args.b, 1, shIns⟩
-    else if role = 1 then fastCommitShadowProg ⟨args.pBase, args.b, 2, shIns⟩
-    else fastCommitShadowProg ⟨args.pBase, args.b, 0, shIns⟩
+    let shRole ← shadowRoleProg role
+    fastCommitShadowProg ⟨args.pBase, args.b, shRole, shIns⟩
   else pure ()
 
 @[irreducible] private def fastClampTryPosProg (args : FastRemTailArgs) : Memory.Prog Unit := do
@@ -408,7 +411,8 @@ private theorem outside_trans {fl : FastEpochLayout} {fr₀ fr₁ : ℕ} {m₀ m
     (h1 : ∀ a < fr₀, ¬fl.OwnsFastAddr a → m₁ a = m₀ a)
     (h2 : ∀ a < fr₁, ¬fl.OwnsFastAddr a → m₂ a = m₁ a) :
     ∀ a < fr₀, ¬fl.OwnsFastAddr a → m₂ a = m₀ a :=
-  fun a ha hn => (h2 a (hfr.symm ▸ ha) hn).trans (h1 a ha hn)
+  (Memory.Modifies.trans (S := {a | fl.OwnsFastAddr a})
+    (s₁ := ⟨m₀, fr₀⟩) (s₂ := ⟨m₁, fr₁⟩) (s₃ := ⟨m₂, fr₁⟩) ⟨hfr.symm.le, h1⟩ ⟨le_rfl, h2⟩).2
 
 private structure BktLanesEq (fm₀ fm₁ : FastEpochMeta) (b' : ℕ) : Prop where
   cr : fm₁.curRole b' = fm₀.curRole b'
@@ -864,8 +868,7 @@ private theorem hole_of_promote {m₀ m₁ : ℕ → ℕ} {fm₀ : FastEpochMeta
       refine ⟨hm.bktSalt_lt, ?_, ?_, fun _ _ => ?_⟩ <;> simp only [Function.update_self]
       · exact (shadowRoleOf_lt_and_ne _).1
       all_goals omega
-    · exact bkt_meta_of_lanes hm rfl (Function.update_of_ne hbb ..)
-        (Function.update_of_ne hbb ..) (Function.update_of_ne hbb ..) rfl rfl
+    · refine bkt_meta_of_lanes hm rfl ?_ ?_ ?_ rfl rfl <;> update_simp
   · by_cases hbb : b' = b
     · subst hbb
       simp only [Function.update_self]
@@ -911,7 +914,7 @@ private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
     simp only [extractFastMeta, hb, ↓reduceIte, and_self]
   unfold fastPromoteShadowIfDoneProg
   dsimp only
-  refine Memory.FramedTriple.mono (c := 7 + (7 + (7 + 42))) ?_ (by decide) fun _ _ => id
+  refine Memory.FramedTriple.mono (c := 7 + (7 + (7 + (0 + 42)))) ?_ (by decide) fun _ _ => id
   framed_triple_step
   rw [hlanes.1]
   by_cases hd : (extractFastMeta fl s₀.mem).shadowCode b = bp.bktCount b
@@ -921,6 +924,8 @@ private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
     have hl14 := fastReadBktLaneProg_framedTriple hr hb (by decide : 14 < 16)
     iterate 2 framed_triple_step
     rw [readPacked_curRole_eq hb, hlanes.2]
+    have hsrp := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole b) (s := s₀)
+    framed_triple_step
     obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hr.1.thresh_le
     have h4 := four_le_of_whpThreshold_le hr.1.thresh_le
     have hsr := (shadowRoleOf_lt_and_ne ((extractFastMeta fl s₀.mem).curRole b)).1
@@ -943,14 +948,6 @@ private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
     have hhp := hole_of_promote hb hcnt_pos hd htw hst.key_eq hst.trie_memRep
       fun _ hb' _ hr' _ => bktMeta_mod_preserves_btree hr.1 hb' hr' hout hsl12
     rw [← hfm] at hhp
-    have hprog (r si : ℕ) :
-        (if r = 0 then fastCommitShadowProg ⟨fl.pBase, b, 1, si⟩
-         else if r = 1 then fastCommitShadowProg ⟨fl.pBase, b, 2, si⟩
-         else fastCommitShadowProg ⟨fl.pBase, b, 0, si⟩) =
-        fastCommitShadowProg ⟨fl.pBase, b, shadowRoleOf r, si⟩ := by
-      unfold shadowRoleOf
-      split_ifs <;> rfl
-    rw [hprog]
     exact Memory.FramedTriple.call_eq_tail hcom_eq subset_rfl
       ⟨hst, by simp only [hfm, promoteMeta, hd, ↓reduceIte],
         by simpa only [hfm, Function.update_self] using hcnt_pos.ne, ⟨ct, ot, mc, mo, mb, hhp⟩⟩
@@ -1026,7 +1023,7 @@ private theorem fastClampTryPos_ft {s₀ : Memory.State}
     unfold capMaxWhp at hcnt_le
     obtain ⟨ct, ot, mc, mo, mb, htw⟩ := ht
     refine (writeMeta_scalar_step (off := 9) (val := bp.bktCount b - 1) hr hwf (by decide)
-      ((hr.1.fits_U.of_le hr.1.N_le_U).of_le (by omega))).weaken subset_rfl
+      (by fits [hr.1.fits_U, hr.1.N_le_U])).weaken subset_rfl
       fun _ t ⟨hwt, hft, hrt, hsl, hbt, hfm⟩ hmod => ?_
     simp only [setScalarMeta, ↓reduceIte, Nat.reduceEqDiff] at hfm
     have hst := TailStepOut.of_mod hr.1 hsys hsb hsf (hmod.mono Set.subset_union_right)
@@ -1306,14 +1303,17 @@ private theorem realizesBounded_fastPromoteShadowIfDone :
     RealizesBounded .exact fastPromoteShadowIfDoneProg (WordEncoding.encode (α := FastRemTailArgs))
       (WordEncoding.encode (α := Unit)) FastPromotePre (fun _ _ => 0) := by
   unfold fastPromoteShadowIfDoneProg
-  realize [realizesBounded_fastReadBktLane, realizesBounded_fastCommitShadow]
+  realize [realizesBounded_fastReadBktLane, realizesBounded_shadowRole,
+    realizesBounded_fastCommitShadow]
   all_goals
     rcases d with ⟨pBase, b, cnt⟩
     obtain ⟨fl, rfl, hr, hb⟩ := h
     dsimp only at hb ⊢
     have hl (k) (hk : k < 16) :=
       client_of_load_framedTriple (fastReadBktLaneProg_framedTriple hr hb hk)
-    try simp only [(hl 15 (by decide)).2, (hl 12 (by decide)).2, (hl 14 (by decide)).2]
+    have hs (r : ℕ) :=
+      (client_of_load_framedTriple (shadowRoleProg_ft (w := w) (r := r) (s := s))).2
+    try simp only [(hl 15 (by decide)).2, (hl 12 (by decide)).2, (hl 14 (by decide)).2, hs]
     first | exact hr.1.fits_of_lt_2048 (by decide) | exact ⟨fl, rfl, hr⟩
 
 private theorem realizesBounded_fastClampTryPos :
@@ -1475,6 +1475,64 @@ private example :
     ⟨0, fl, bp₁, θ_bkt, θ_fp, _, rfl, hv₀, hinv₀⟩,
     hs_t₁.symm, ho₁.bktCount_self.trans (by omega), hempty ▸ ho₁.inv,
     hr_t₂.trans hres, hs_t₂.symm, hempty ▸ ho₂.inv⟩
+
+private example :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ : Memory.State),
+      let bp₀ := BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs
+      0 < numBucketsWhp fl.N ∧ bp₀.bktCount 0 = 0 ∧ bp₀.nSide = 0 ∧
+      FastRemoveAtPre w ⟨fl.pBase, numBucketsWhp fl.N, 0, 0⟩ s₀ ∧
+      (Memory.spec 0).clientState s₀
+        (fastRemoveAtProg ⟨fl.pBase, numBucketsWhp fl.N, 0, 0⟩) = s₀ ∧
+      FastRemoveAtPre w ⟨fl.pBase, 0, bp₀.bktCount 0, 0⟩ s₀ ∧
+      (Memory.spec 0).clientState s₀
+        (fastRemoveAtProg ⟨fl.pBase, 0, bp₀.bktCount 0, 0⟩) = s₀ ∧
+      FastEpochZeroSlackPre w fl.pBase s₀ ∧
+      (Memory.spec 0).clientResult s₀ (fastPopAnyProg fl.pBase) = (0, 0) ∧
+      (Memory.spec 0).clientState s₀ (fastPopAnyProg fl.pBase) = s₀ := by
+  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, -, hr, hinv, -, -, -⟩ :=
+    FastEpochInv.exists_zero_witness
+  set bp₀ := BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs
+  have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
+  have hbc0 : bp₀.bktCount 0 = 0 := Nat.zero_mul fl.mp.K
+  have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
+  have h11 : s₀.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
+  have hcnt_ft := fastReadBktCntProg_framedTriple hr hinv.bp_inv.1 hb0
+  have hm10 := fastReadMetaProg_framedTriple hr (by decide : 10 < 18)
+  have hns : s₀.mem (fl.metaBase + 10) = 0 := hinv.bp_inv.1.hdr_nSide
+  have hrem_b : Memory.FramedTriple w s₀
+      (fastRemoveAtProg ⟨fl.pBase, numBucketsWhp fl.N, 0, 0⟩) (0 + 1) ∅
+      fun r t => r = () ∧ t = s₀ := by
+    unfold fastRemoveAtProg
+    dsimp only
+    framed_triple_step
+    rw [h11, ite_eq_right (Nat.lt_irrefl (numBucketsWhp fl.N))]
+    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  have hrem_s : Memory.FramedTriple w s₀
+      (fastRemoveAtProg ⟨fl.pBase, 0, bp₀.bktCount 0, 0⟩) ((30 + 0) + 1) ∅
+      fun r t => r = () ∧ t = s₀ := by
+    unfold fastRemoveAtProg
+    dsimp only
+    framed_triple_step
+    rw [h11, ite_eq_left hb0]
+    refine hcnt_ft.call (c₂ := 0) subset_rfl fun _ _ ⟨hr_eq, ht_eq⟩ _ => ?_
+    rw [hr_eq, ht_eq, ite_eq_right (Nat.lt_irrefl (bp₀.bktCount 0))]
+    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  have hpop : Memory.FramedTriple w s₀ (fastPopAnyProg fl.pBase) (2 + 0) ∅
+      fun r t => r = (0, 0) ∧ t = s₀ := by
+    unfold fastPopAnyProg
+    framed_triple_step
+    rw [hns, ite_eq_right (Nat.lt_irrefl 0)]
+    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  obtain ⟨hpop_r, hpop_s⟩ := client_of_load_framedTriple hpop
+  exact ⟨w, fl, s₀, hb0, hbc0, rfl,
+    ⟨0, fl, bp₀, θ_bkt, θ_fp, fun _ => none, rfl, hv, hinv,
+      fun h => absurd h (Nat.lt_irrefl _)⟩,
+    (client_of_load_framedTriple hrem_b).2,
+    ⟨0, fl, bp₀, θ_bkt, θ_fp, fun _ => none, rfl, hv, hinv,
+      fun _ h => absurd h (Nat.lt_irrefl _)⟩,
+    (client_of_load_framedTriple hrem_s).2,
+    ⟨0, fl, bp₀, θ_bkt, θ_fp, fun _ => none, rfl, hv, hinv⟩,
+    hpop_r, hpop_s⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
