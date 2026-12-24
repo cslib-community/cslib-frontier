@@ -51,6 +51,7 @@ empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP
 namespace Cslib.Logic.PL.CNF
 
 open Std.Tactic.BVDecide (LRAT.IntAction)
+open Cslib.ForMathlib.Array (setGrow getD_setGrow getD_setIfInBounds_self)
 
 /-- **An index in chunks**: the entries by number, in arrays of `256`, so that updating a shared
 index copies the array of chunks and one chunk rather than every entry. -/
@@ -64,7 +65,7 @@ def chunkGet {α : Type} (a : Chunks α) (i : ℕ) : Option α :=
 def chunkSet {α : Type} (a : Chunks α) (i : ℕ) (x : Option α) : Chunks α :=
   let k := i / 256
   let a := if k < a.size then a else a ++ Array.replicate (k + 1 - a.size) #[]
-  a.modify k fun c => c.setGrow (i % 256) none x
+  a.modify k fun c => setGrow c (i % 256) none x
 
 theorem chunkGet_empty {α : Type} (j : ℕ) : chunkGet (#[] : Chunks α) j = none := by
   simp [chunkGet]
@@ -89,7 +90,7 @@ private theorem chunkGet_modify {α : Type} (a : Chunks α) (i j : ℕ) (x : Opt
 theorem chunkGet_chunkSet {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α) :
     chunkGet (chunkSet a i x) j = if j = i then x else chunkGet a j := by
   dsimp only [chunkSet]
-  rw [chunkGet_modify _ i j x _ (fun c => Array.getD_setGrow c _ _ none x)
+  rw [chunkGet_modify _ i j x _ (fun c => getD_setGrow c _ _ none x)
     (.inl (by split <;> grind))]
   split
   · rfl
@@ -101,7 +102,7 @@ def chunkClear {α : Type} (a : Chunks α) (i : ℕ) : Chunks α :=
 
 theorem chunkGet_chunkClear {α : Type} (a : Chunks α) (i j : ℕ) :
     chunkGet (chunkClear a i) j = if j = i then none else chunkGet a j :=
-  chunkGet_modify a i j none _ (fun c => Array.getD_setIfInBounds_self c _ _ none) (.inr rfl)
+  chunkGet_modify a i j none _ (fun c => getD_setIfInBounds_self c _ _ none) (.inr rfl)
 
 /-- Clearing the entries `is` of a chunked index, in place. -/
 theorem chunkGet_foldl_chunkClear {α : Type} (is : List ℕ) (a : Chunks α) (j : ℕ) :
@@ -184,12 +185,12 @@ theorem resolve (h : RupHints db C hints) {r : ℕ} {R : Clause ℕ} {l : Litera
     (hR : db.find? (·.1 == r) = some (r, R)) (hRC : ∀ y ∈ R, y ≠ l → C' y)
     (hC : ∀ y, C y → y = l.negate ∨ C' y) : RupHints db C' (r :: hints) := fun t ht =>
   propagateHints_cons_unit hR (fun y hy hne => ht y (hRC y hy hne)) <| h _ fun y hy =>
-    (hC y hy).elim (fun h => h ▸ by simp [Std.Sat.Literal.negate])
+    (hC y hy).elim (fun h => h ▸ by simp [Std.Internal.Sat.Literal.negate])
       fun hy => List.mem_cons_of_mem _ (ht y hy)
 
 /-- Hints refuting the clauses containing `C` refute a clause `D` containing `C` as a RUP step. -/
 theorem propagateHints_eq (h : RupHints db C hints) {D : Clause ℕ} (hD : ∀ y, C y → y ∈ D) :
-    propagateHints db (D.map Std.Sat.Literal.negate) hints = true :=
+    propagateHints db (D.map Std.Internal.Sat.Literal.negate) hints = true :=
   h _ fun y hy => List.mem_map.2 ⟨y, hD y hy, rfl⟩
 
 end RupHints
@@ -292,7 +293,7 @@ theorem lt_next_of_clause? {log : LRATLog φ} {i : ℕ} {c : Clause ℕ} (h : lo
 /-- **Adding a RUP clause**: `c`, over variables of `φ`, under the next number, hinting `hints`,
 given that unit propagation along the hints from the negation of `c` reaches a conflict. -/
 def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
-    (hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true)
+    (hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true)
     (hvars : ∀ l ∈ c, l.1 ∈ φ.vars) : LRATLog φ where
   steps := .addRup log.next c.toDIMACS hints.toArray :: log.steps
   db := (log.next, c) :: log.db
@@ -325,14 +326,14 @@ def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
 
 /-- After adding a RUP clause, the new number names it. -/
 theorem clause?_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
-    {hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true}
+    {hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true}
     {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} :
     (log.addRup c hints hprop hvars).clause? log.next = some c := by
   simp [clause?_eq, addRup]
 
 /-- Adding a RUP clause extends the log. -/
 theorem extends_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
-    {hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true}
+    {hprop : propagateHints log.db (c.map Std.Internal.Sat.Literal.negate) hints = true}
     {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} : log.Extends (log.addRup c hints hprop hvars) :=
   fun _ _ h => by simpa [clause?_eq, addRup, (lt_next_of_clause? h).ne'] using h
 

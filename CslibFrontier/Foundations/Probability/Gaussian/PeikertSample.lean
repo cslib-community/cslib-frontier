@@ -12,11 +12,12 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SingularValueWeyl
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.Probability.Gaussian.PeikertCoupling
 import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 import CslibFrontier.Foundations.Probability.Gaussian.Standard
-import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -29,8 +30,9 @@ provide the remaining discrete-Gaussian measure commutation and ellipsoid covari
 used by the stacked `CslibFrontier.Crypto.Computational.LWE.ExtendedLWE` reduction
 (`EllipsoidTiling`, `RealReduction`, and `UnifReduction`):
 
-1. **Shifted discrete-Gaussian commutation (`measurable_discreteGaussian_map`,
-   `measurable_discreteGaussian_map_const`, `bind_prod_discreteGaussian_map_eq`):** measurability
+1. **Shifted discrete-Gaussian commutation (`measurable_discreteGaussian_apply`,
+   `measurable_discreteGaussian_map`, `measurable_discreteGaussian_map_const`,
+   `bind_prod_discreteGaussian_map_eq`):** measurability
    and `bind`-pushforward commutation for `ZLattice.discreteGaussian` maps.
 2. **Ellipsoid covariance decomposition (`gaussianVec_ellipsoid_add_eq_gaussianWeight`):** splitting
    an isotropic Gaussian `ν_{ξ α}` into `U' *ᵥ g' + f` where `g'` is i.i.d. `ν_α` and `f` has
@@ -59,6 +61,16 @@ open scoped _root_.Matrix ENNReal RealInnerProductSpace
 
 namespace Cslib.ForMathlib.ZLattice
 
+/-- Measurability of the point mass `(ZLattice.discreteGaussian L s hs c) y` in the center `c`. -/
+theorem measurable_discreteGaussian_apply {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    (L : Submodule ℤ E) [DiscreteTopology ↥L] (s : ℝ) (hs : 0 < s) (y : ↥L) :
+    Measurable fun c : E => (ZLattice.discreteGaussian L s hs c) y := by
+  have _ : Countable ↥L := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
+  simpa only [Function.comp_def, PMF.toMeasure_apply_singleton _ y (measurableSet_singleton y)]
+    using (Measure.measurable_coe (measurableSet_singleton y)).comp
+      (ZLattice.measurable_discreteGaussian_toMeasure L s hs)
+
 /-- Measurability of pushing a discrete Gaussian sample through a function of countable base
 data and the lattice point. -/
 theorem measurable_discreteGaussian_map {γ α β E : Type*} [MeasurableSpace γ]
@@ -81,11 +93,8 @@ theorem measurable_discreteGaussian_map {γ α β E : Type*} [MeasurableSpace γ
     exact tsum_congr fun y => by simp [Set.indicator_apply]
   rw [heq]
   refine Measurable.tsum fun y => Measurable.ite
-    (((measurable_of_countable fun a => F (a, y)).comp ha) hS) ?_ measurable_const
-  have hd := (Measure.measurable_coe (measurableSet_singleton y)).comp
-    ((ZLattice.measurable_discreteGaussian_toMeasure L s hs).comp hc)
-  simpa only [Function.comp_def, PMF.toMeasure_apply_singleton _ y (measurableSet_singleton y)]
-    using hd
+    (((measurable_of_countable fun a => F (a, y)).comp ha) hS)
+    ((measurable_discreteGaussian_apply L s hs y).comp hc) measurable_const
 
 /-- Product-form measurability of mapping a discrete Gaussian over `(a, x) : α × E`. -/
 theorem measurable_discreteGaussian_map_const {α β E : Type*} [MeasurableSpace α]
@@ -107,20 +116,8 @@ theorem bind_prod_discreteGaussian_map_eq {α β E : Type*} [MeasurableSpace α]
       (μ.prod ν).bind fun p =>
         ((ZLattice.discreteGaussian L s hs p.snd).toMeasure).map fun y => F (p.fst, y) := by
   have _ : Countable ↥L := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-  have hmG := ZLattice.measurable_discreteGaussian_toMeasure L s hs
-  have hmK := measurable_discreteGaussian_map_const L s hs F
-  have _ : IsProbabilityMeasure
-      (ν.bind fun x => (ZLattice.discreteGaussian L s hs x).toMeasure) :=
-    isProbabilityMeasure_bind hmG.aemeasurable (.of_forall fun _ => inferInstance)
-  ext S hS
-  rw [Measure.map_apply (measurable_of_countable F) hS, Measure.bind_apply hS hmK.aemeasurable,
-    Measure.prod_apply ((measurable_of_countable F) hS),
-    lintegral_prod (fun p => ((ZLattice.discreteGaussian L s hs p.snd).toMeasure.map
-      fun y => F (p.fst, y)) S) ((Measure.measurable_coe hS).comp hmK).aemeasurable]
-  refine lintegral_congr fun a => ?_
-  rw [Measure.bind_apply (((measurable_of_countable F) hS).preimage measurable_prodMk_left)
-    hmG.aemeasurable]
-  exact lintegral_congr fun x => by rw [Measure.map_apply (measurable_of_countable _) hS]; rfl
+  exact Cslib.ForMathlib.MeasureTheory.prod_bind_map μ ν _
+    (ZLattice.measurable_discreteGaussian_toMeasure L s hs) F (measurable_of_countable F)
 
 end Cslib.ForMathlib.ZLattice
 
@@ -227,16 +224,6 @@ private lemma norm_sq_mulVec_eq_dotProduct_transpose {m d : ℕ} (A : Matrix (Fi
   symm
   rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
 
-private lemma eigenvectorUnitary_transpose_mul_self {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ) :
-    let Q : Matrix (Fin d) (Fin d) ℝ :=
-      (Matrix.isHermitian_conjTranspose_mul_self A).eigenvectorUnitary
-    Qᵀ * Q = 1 := by
-  intro Q
-  have hu := Unitary.coe_star_mul_self
-    (Matrix.isHermitian_conjTranspose_mul_self A).eigenvectorUnitary
-  rw [Matrix.star_eq_conjTranspose] at hu
-  exact (Matrix.conjTranspose_eq_transpose_of_trivial Q) ▸ hu
-
 private lemma gaussianWeight_mulVec_prod {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
     (hpos : ∀ k : Fin d, 0 < (Matrix.isHermitian_conjTranspose_mul_self A).eigenvalues k)
     {t : ℝ} (ht : 0 < t) (w' : Fin d → ℝ) :
@@ -273,7 +260,9 @@ private lemma map_eigenvectorUnitary_volume {m d : ℕ} (A : Matrix (Fin m) (Fin
     Measure.map Q.mulVecLin volume = (volume : Measure (Fin d → ℝ)) := by
   intro Q
   have hdet_sq : Q.det ^ 2 = 1 := by
-    have := congrArg Matrix.det (eigenvectorUnitary_transpose_mul_self A)
+    have := congrArg Matrix.det
+      (Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self
+        (Matrix.isHermitian_conjTranspose_mul_self A))
     rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_one, ← sq] at this
     exact this
   have hdet_ne : Q.det ≠ 0 := fun h0 => by simp [h0] at hdet_sq
@@ -374,7 +363,8 @@ theorem gaussianWeight_mulVec_conv {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
             ENNReal.ofReal (gaussianWeight α (WithLp.toLp 2 (w' - δ)) / α ^ d) ∂μ_Q := by
   intro hG I₀
   let Q : Matrix (Fin d) (Fin d) ℝ := hG.eigenvectorUnitary
-  have hQ_mul : Q * Qᵀ = 1 := mul_eq_one_comm.mpr (eigenvectorUnitary_transpose_mul_self A)
+  have hQ_mul : Q * Qᵀ = 1 :=
+    Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hG
   have ht : 0 < t := lt_trans (mul_pos hξ hα) ht_gt
   let t_k : Fin d → ℝ := fun k => t / √(hG.eigenvalues k)
   let s_k : Fin d → ℝ := fun k => √(t_k k ^ 2 - α ^ 2)
@@ -409,9 +399,8 @@ theorem gaussianWeight_mulVec_conv {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℝ)
         ∏ k : Fin d, ENNReal.ofReal (gaussianWeight α (z k - δ k) / α) := by
     have hnorm : ‖WithLp.toLp 2 (w' - Q.mulVecLin δ)‖ ^ 2 = ∑ k : Fin d, (z k - δ k) ^ 2 := by
       rw [show w' - Q.mulVecLin δ = Q *ᵥ (z - δ) by simp [Matrix.mulVec_sub, hz],
-        norm_sq_mulVec_eq_dotProduct_transpose, eigenvectorUnitary_transpose_mul_self A,
-        Matrix.one_mulVec]
-      simp [dotProduct, sq]
+        norm_sq_mulVec_eq_dotProduct_transpose]
+      simp [Q, dotProduct, sq]
     rw [← ENNReal.ofReal_prod_of_nonneg fun k _ =>
         div_nonneg (ProbabilityTheory.gaussianWeight_pos α _).le hα.le,
       Finset.prod_div_distrib, Finset.prod_const, Finset.card_fin]

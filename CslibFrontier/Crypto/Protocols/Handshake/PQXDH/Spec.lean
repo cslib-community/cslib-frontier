@@ -76,8 +76,11 @@ evaluate directly in the Lean kernel (`decide`/`rfl`).
 
 ## References
 
-* E. Kret and R. Ehren, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3,
-  January 2024 (locator not verified).
+* E. Kret and R. Schmidt, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3
+  (2023-05-24, last updated 2024-01-23), Section 2.1 (`EncodeEC`/`EncodeKEM`, pp. 3-4),
+  Section 2.2 (`KDF` with `F = 32` `0xFF` bytes for `curve25519`, zero-filled HKDF salt, and
+  concatenated `info`, pp. 4-5), and Sections 3.1-3.4 (`SK`, `AD`, initial message, pp. 8-11;
+  printed/PDF pagination coincides).
 * [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
   January 2016][LangleyHamburgTurner2016], Sections 5 and 6.1.
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
@@ -195,21 +198,23 @@ theorem pqxdhKeyMaterial_injective
 32-byte all-zero salt `pqxdhDefaultSalt`. -/
 def pqxdhDeriveSK (dh1 dh2 dh3 : List Byte) (dh4 : Option (List Byte))
     (ssPQ info : List Byte) : List Byte :=
-  hkdfSHA256 pqxdhDefaultSalt (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32
+  (hkdfSHA256 pqxdhDefaultSalt (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32).get
+    ((hkdfSHA256_isSome_iff ..).mpr (by decide))
 
 /-- `pqxdhDeriveSK` always returns a 32-byte shared secret key `SK`. -/
 @[simp, scoped grind =] theorem length_pqxdhDeriveSK (dh1 dh2 dh3 : List Byte)
     (dh4 : Option (List Byte)) (ssPQ info : List Byte) :
     (pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info).length = 32 :=
-  length_hkdfSHA256 _ _ _ _
+  length_of_hkdfSHA256_eq_some (Option.some_get _).symm
 
 /-- Because RFC 5869 replaces an empty salt with `HashLen = 32` zero bytes, `pqxdhDeriveSK`
 agrees identically with passing `salt = []` to `hkdfSHA256`. -/
 theorem pqxdhDeriveSK_eq_nil_salt (dh1 dh2 dh3 : List Byte) (dh4 : Option (List Byte))
     (ssPQ info : List Byte) :
-    pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info =
+    some (pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info) =
       hkdfSHA256 [] (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32 := by
-  simp only [pqxdhDeriveSK, pqxdhDefaultSalt, hkdfSHA256, hkdfWith, ← hkdfExtractWith_nil_eq_zeros]
+  rw [pqxdhDeriveSK, Option.some_get]
+  simp only [pqxdhDefaultSalt, hkdfSHA256, hkdfWith, ← hkdfExtractWith_nil_eq_zeros]
 
 /-! ### 2. Byte-level PQXDH initiator, responder, and Curve25519 / ML-KEM agreement -/
 

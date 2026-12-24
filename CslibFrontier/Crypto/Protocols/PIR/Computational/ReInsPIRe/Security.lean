@@ -171,7 +171,7 @@ private def buildKskResidues (d q b_dec ℓ k : ℕ) (s : List ℕ) (kskA e : Li
   (List.range ℓ).map fun j =>
     let aj := kskA.getD j []; let c := 2 ^ (j * b_dec) % q
     [aj, addResidues q (addResidues q (negacyclicMulResidues d q aj s)
-      (gs.map fun x => (c * x) % q)) (e.getD j [])]
+      (scaleResidues q c gs)) (e.getD j [])]
 
 private def buildKeyBundleWord (d q b_dec ℓ : ℕ) (s : List ℕ) (kskA2 e2 : List (List (List ℕ))) :
     List Bool :=
@@ -202,13 +202,10 @@ private theorem buildKskResidues_eq {d q b_dec ℓ k : ℕ} [NeZero q] (_hd : d 
   set jf : Fin ℓ := ⟨j, hjℓ⟩
   simp only [buildKskResidues, hgs, List.getElem_map, List.getElem_range, List.getElem_ofFn,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hjℓ, Option.getD_some]
-  have hsc : (polyResidues (galoisAutomorph k hk s).coeffs).map
-        (fun x => (2 ^ (j * b_dec) % q * x) % q) =
-      polyResidues (((2 ^ (j * b_dec) : ZMod q) • galoisAutomorph k hk s).coeffs) :=
-    List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by
-      simp only [polyResidues, List.getElem_map, List.getElem_ofFn, Negacyclic.coeffs_smul,
-        Pi.smul_apply, smul_eq_mul, ← ZMod.val_natCast, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-        ZMod.natCast_zmod_val]
+  have hsc : scaleResidues q (2 ^ (j * b_dec) % q) (polyResidues (galoisAutomorph k hk s).coeffs) =
+      polyResidues (((2 ^ (j * b_dec) : ZMod q) • galoisAutomorph k hk s).coeffs) := by
+    rw [scaleResidues_polyResidues, ZMod.natCast_mod, Nat.cast_pow, Nat.cast_ofNat,
+      Negacyclic.coeffs_smul]
   have hmul : negacyclicMulResidues d q (polyResidues (kskA jf).coeffs) (polyResidues s.coeffs) =
       polyResidues (kskA jf * s).coeffs :=
     negacyclicMulResidues_ofFn (NeZero.pos q) (kskA jf).coeffs s.coeffs
@@ -221,9 +218,9 @@ private theorem buildKeyBundleWord_eq {m q b_dec ℓ : ℕ} [NeZero q]
     (s : Negacyclic (ZMod q) (2 ^ m)) (kskA2 e2 : Fin 2 → Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) :
     let kb : InspiRING.KeyBundle (2 ^ m) q ℓ :=
       { ksk5 := ⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * b_dec) : ZMod q) •
-          galoisAutomorph 5 InspiRING.odd_five s + e2 0 j⟩⟩
+          galoisAutomorph 5 odd_five s + e2 0 j⟩⟩
         kskNeg := ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * b_dec) : ZMod q) •
-          galoisAutomorph (2 * 2 ^ m - 1) (InspiRING.odd_two_mul_two_pow_sub_one m) s + e2 1 j⟩⟩ }
+          galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) s + e2 1 j⟩⟩ }
     buildKeyBundleWord (2 ^ m) q b_dec ℓ (polyResidues s.coeffs)
         (List.ofFn fun k => List.ofFn fun j => polyResidues (kskA2 k j).coeffs)
         (List.ofFn fun k => List.ofFn fun j => polyResidues (e2 k j).coeffs) =
@@ -231,8 +228,8 @@ private theorem buildKeyBundleWord_eq {m q b_dec ℓ : ℕ} [NeZero q]
   dsimp only [buildKeyBundleWord, InspiRING.encodeKeyBundle]; congr 1
   simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, show 0 < 2 by decide,
     show 1 < 2 by decide, ↓reduceDIte, Option.getD_some,
-    buildKskResidues_eq (Nat.two_pow_pos m).ne' InspiRING.odd_five,
-    buildKskResidues_eq (Nat.two_pow_pos m).ne' (InspiRING.odd_two_mul_two_pow_sub_one m)]
+    buildKskResidues_eq (Nat.two_pow_pos m).ne' odd_five,
+    buildKskResidues_eq (Nat.two_pow_pos m).ne' (odd_two_mul_two_pow_sub_one m)]
   apply List.ext_getElem (by simp) fun k hk _ => ?_
   have hk2 : k < 2 := by simpa using hk
   interval_cases k <;>
@@ -515,9 +512,9 @@ private def encKeyBundleOfCoeffs (bDec : ℕ) {m q ℓ : ℕ} (s : Negacyclic (Z
     (kskA2 e2 : Fin 2 → Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) : List Bool :=
   InspiRING.encodeKeyBundle
     ⟨⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * bDec) : ZMod q) •
-        galoisAutomorph 5 InspiRING.odd_five s + e2 0 j⟩⟩,
+        galoisAutomorph 5 odd_five s + e2 0 j⟩⟩,
      ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * bDec) : ZMod q) •
-        galoisAutomorph (2 * 2 ^ m - 1) (InspiRING.odd_two_mul_two_pow_sub_one m) s +
+        galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) s +
           e2 1 j⟩⟩⟩
 
 private theorem closeTo_sampleKeyBundleWord (F : ReInsPIReFamily) [∀ κ, NeZero (F.q κ)] (κ : ℕ)
@@ -667,9 +664,6 @@ private structure DecodedClientView (d Q q ℓ : ℕ) where
   kb : InspiRING.KeyBundle d q ℓ
   queries : InspiRING.LWEQueries Q d q
 
-private def decodePolyResidues (d q : ℕ) (l : List ℕ) : Negacyclic (ZMod q) d :=
-  Negacyclic.ofCoeffs fun i => (l.getD i.val 0 : ZMod q)
-
 private def decodeClientView (d Q q ℓ : ℕ) (w : List Bool) : DecodedClientView d Q q ℓ :=
   let pair := (Decoder.pair Decoder.bits Decoder.bits).decode w
   let kbL := (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode pair.1
@@ -682,10 +676,6 @@ private def decodeClientView (d Q q ℓ : ℕ) (w : List Bool) : DecodedClientVi
     queries :=
       { masks := fun r i => ((qPair.1.getD r.val []).getD i.val 0 : ZMod q)
         bodies := fun r => (qPair.2.getD r.val 0 : ZMod q) } }
-
-private theorem decodePolyResidues_polyResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
-    decodePolyResidues d q (polyResidues p.coeffs) = p := by
-  ext i; simp [decodePolyResidues, polyResidues, List.getD_eq_getElem?_getD]
 
 private theorem decodeClientView_encode {d Q q ℓ : ℕ} [NeZero q]
     (kb : InspiRING.KeyBundle d q ℓ) (qs : InspiRING.LWEQueries Q d q) :
@@ -743,7 +733,7 @@ theorem reinspireSingleServerCPIR_reconstruct_encode (F : ReInsPIReFamily) (N W 
       reinspireDecode (F.singleParams N W κ) s
         (decodeReInsPIReDownload (F.singleParams N W κ) aWord) ⟨0, Nat.zero_lt_one⟩ := by
   change reinspireDecode (F.singleParams N W κ) _ _ _ = _
-  rw [Decoder.decode_enc, decodePolyResidues_polyResidues]
+  rw [Decoder.decode_enc, decodePolyResidues_polyResidues, Negacyclic.ofCoeffs_coeffs]
 
 /-- **`PartitionedCPIR` instantiation of ReInsPIRe** (`P` independent single-table `P = 1`
 instances: each partition `c` samples its own fresh 2-KSK InspiRING bundle and packs
@@ -860,9 +850,9 @@ private theorem mem_support_reinspireQuerySamp (F : ReInsPIReFamily) (N κ : ℕ
     support_replicate_choose (fun _ => mem_support_sampleCbdResidue) heL
   let kb : InspiRING.KeyBundle (F.d κ) (F.q κ) (F.ℓ κ) :=
     ⟨⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * F.bDec κ) : ZMod (F.q κ)) •
-        galoisAutomorph 5 InspiRING.odd_five s + castPoly (e2 0 j)⟩⟩,
+        galoisAutomorph 5 odd_five s + castPoly (e2 0 j)⟩⟩,
      ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * F.bDec κ) : ZMod (F.q κ)) •
-        galoisAutomorph (2 * 2 ^ F.m κ - 1) (InspiRING.odd_two_mul_two_pow_sub_one (F.m κ)) s +
+        galoisAutomorph (2 * 2 ^ F.m κ - 1) (odd_two_mul_two_pow_sub_one (F.m κ)) s +
           castPoly (e2 1 j)⟩⟩⟩
   have hkb_w := buildKeyBundleWord_eq (b_dec := F.bDec κ) s kskA2 (fun k j => castPoly (e2 k j))
   rw [hsL_eq, hkskA2_eq, he2_eq] at hkb_w

@@ -55,12 +55,12 @@ instruction/memory cost.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.validBufTrie_empty`,
-  `ValidBufTrie.lookup_eq`, `ValidBufTrie.delete_spec`, `ValidBufTrie.insert_spec`,
-  `ValidBufTrie.insert_nodeAlloc_le`, `ValidBufTrie.checkSlot_some`,
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.bufEnsurePath_of_bufWalk_some`,
+  `validBufTrie_empty`, `ValidBufTrie.lookup_eq`, `ValidBufTrie.delete_spec`,
+  `ValidBufTrie.insert_spec`, `ValidBufTrie.insert_nodeAlloc_le`, `ValidBufTrie.checkSlot_some`,
   `ValidBufTrie.exists_checkSlot_of_map_some`, `ValidBufTrie.toClearable`,
-  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact map, slot-allocation,
-  active-slot scan, and cleanup specifications.
+  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact walk, map,
+  slot-allocation, active-slot scan, and cleanup specifications.
 
 ## Implementation notes
 
@@ -76,6 +76,8 @@ instruction/memory cost.
 public section
 
 namespace Cslib.DataStructure.Dictionary.SuccinctWhp
+
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 /-! ## Section 1: Pure `BufTrie` state and logical buffer operations -/
 
@@ -162,6 +164,25 @@ structure BufTrie where
       bufEnsurePath bChar rKey rem (off + 1) tr1 u
     else
       bufEnsurePath bChar rKey rem (off + 1) tr nxt
+
+/-- When `bufWalk` already reaches `some leaf`, `bufEnsurePath` allocates no nodes and returns
+`(tr, leaf)` unchanged. -/
+theorem bufEnsurePath_of_bufWalk_some {bChar rKey : ℕ} :
+    ∀ rem off (tr : BufTrie) cur leaf,
+      bufWalk bChar tr.trieChild rKey rem off cur = some leaf →
+      bufEnsurePath bChar rKey rem off tr cur = (tr, leaf)
+  | 0, _, tr, cur, leaf, hw => by
+    simp only [bufWalk, Option.some.injEq] at hw
+    subst hw
+    rfl
+  | rem + 1, off, tr, cur, leaf, hw => by
+    dsimp only [bufWalk] at hw
+    dsimp only [bufEnsurePath]
+    by_cases h0 : tr.trieChild cur (laneGet bChar rKey off) = 0
+    · simp only [h0, ↓reduceIte] at hw
+      cases hw
+    · simp only [h0, ↓reduceIte] at hw ⊢
+      exact bufEnsurePath_of_bufWalk_some rem (off + 1) tr (tr.trieChild cur _) leaf hw
 
 /-- Insert or overwrite `rKey ↦ (b, loc)` in `tr`:
 * If `rKey`'s leaf already has an allocated epoch slot `id = id1 - 1` (active or previously
@@ -510,7 +531,7 @@ private theorem BufTrieInv.allocStep {cTab bChar cur ch off : ℕ} {tr : BufTrie
     (∀ v c, tr.trieChild v c ≠ 0 → tr'.trieChild v c = tr.trieChild v c) := by
   intro u tr' depth'
   have hmono : ∀ v c, tr.trieChild v c ≠ 0 → tr'.trieChild v c = tr.trieChild v c :=
-    fun v c hnz => Function.update_update_apply_of_ne fun ⟨hv, hc⟩ => hnz (hv ▸ hc ▸ h0)
+    fun v c hnz => update_update_apply_of_ne fun ⟨hv, hc⟩ => hnz (hv ▸ hc ▸ h0)
   refine ⟨⟨by dsimp [tr']; omega,
     fun w hw_ge => by
       dsimp only [tr'] at hw_ge ⊢
@@ -533,7 +554,7 @@ private theorem BufTrieInv.allocStep {cTab bChar cur ch off : ℕ} {tr : BufTrie
       simp only [Function.update_self]
       have := hinv.alloc
       grind
-    · rw [Function.update_update_apply_of_ne hvc]
+    · rw [update_update_apply_of_ne hvc]
       refine ⟨fun hnz => ?_, fun ⟨h1, _⟩ => by omega⟩
       obtain ⟨h1, h2, h3, h4⟩ := (hinv.iff v c).mp hnz
       update_simp using ⟨h1, by omega, h3, h4⟩
@@ -617,7 +638,7 @@ private theorem bufEnsurePath_props {cTab bChar rKey : ℕ} :
             tr_step.trieChild v c
         · exact Nat.le_of_succ_le (hnew1 v c hne1)
         · rw [not_ne_iff.mp hne1] at hne ⊢
-          rcases by_contra fun hvc => hne (Function.update_update_apply_of_ne hvc) with ⟨rfl, rfl⟩
+          rcases by_contra fun hvc => hne (update_update_apply_of_ne hvc) with ⟨rfl, rfl⟩
           simp [tr_step]
       · have hu0 : u ≠ 0 := by have := hinv.alloc; omega
         have htr_ch : tr_step.trieChild cur ch = u := by simp [tr_step]
@@ -862,12 +883,12 @@ theorem ClearableBufTrie.clearOne_step {tr : BufTrie} (hc : ClearableBufTrie tr)
           intro hvc
           have := (hedge u (by omega) (by omega)).2
           grind
-        exact ⟨hp_w, (Function.update_update_apply_of_ne hvc ..).trans hc_w⟩,
+        exact ⟨hp_w, (update_update_apply_of_ne hvc ..).trans hc_w⟩,
       fun v c hnz => by
         dsimp only at hnz ⊢
         have hvc : ¬(v = tr.nodeParent u ∧ c = tr.nodeChar u) := fun ⟨hv, hc⟩ => by
           simp [hv, hc] at hnz
-        rw [Function.update_update_apply_of_ne hvc] at hnz ⊢
+        rw [update_update_apply_of_ne hvc] at hnz ⊢
         obtain ⟨h1, h2, h3, h4⟩ := hchild v c hnz
         have hne_u : tr.trieChild v c ≠ u := fun heq => hvc ⟨h3 ▸ heq ▸ rfl, h4 ▸ heq ▸ rfl⟩
         exact ⟨h1, by omega, h3, h4⟩⟩, by dsimp; omega⟩

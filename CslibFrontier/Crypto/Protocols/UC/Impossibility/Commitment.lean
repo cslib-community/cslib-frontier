@@ -366,7 +366,8 @@ private theorem handle_plainRouter_query_finished
     (h1 : (1 : Fin 2) ∉ C) (s₁ : CommitterState CommitMsg OpenMsg) (res : Option Bool) :
     ((corruptRouter C (scheme.toProtocol κ C)).handle (Sum.inl (1, .query))).run
       (plainRouterState scheme κ C s₁ (.finished res)) =
-      pure (res.map ValComOutput.opened, plainRouterState scheme κ C s₁ (.finished res)) := by
+      pure (some (res.elim .receipt ValComOutput.opened),
+        plainRouterState scheme κ C s₁ (.finished res)) := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   rw [corruptRouter_handle_inl_of_notMem C _ h1]
   dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run]
@@ -669,8 +670,7 @@ theorem exec_fcom_corruptReceiverEnv_eq (scheme : PlainCommitmentScheme CommitMs
   refine bind_congr fun ⟨⟨r₁, st₁⟩, recDel₁⟩ => ?_
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try rfl
   uc_norm [execReplyInr, handle_execMachine_fcom_openCom S₁]
-  erw [execMachine_handle_inr]
-  uc_norm [fcomExecState, fcomCommittedStateVal]
+  uc_norm! [fcomExecState, execMachine_handle_inr, fcomCommittedStateVal]
   refine bind_congr fun ⟨⟨r₂, st₂⟩, sP⟩ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
   uc_norm [bind_pure_comp]

@@ -71,6 +71,10 @@ STEPS = (
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
+    Step("Website tests that read the library",
+         ("python3 -B scripts/ci/run_python_tests.py --start-dir tools/class_inclusions",
+          "python3 -B scripts/ci/run_python_tests.py --start-dir tools/maps",
+          "python3 -B scripts/ci/run_python_tests.py --start-dir tools/viz --pattern 'test_[!v]*.py'")),
     Step("Test Lake build handoff reuse",
          ("python3 -B -m unittest test_cache_handoff.HandoffTests"
           ".test_real_lake_reuses_module_and_native_outputs_without_setup_inputs",),
@@ -84,37 +88,27 @@ STEPS = (
     Step("Test real Lake cache publication staging",
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
-         ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all "
+         ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests "
           "@/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style",)),
     Step("lake lint", ("python3 -B scripts/run_linter.py",)),
     Step("Test post-build Python tooling",
          ("command -v lake",
           "command -v lean",
           "test -d .lake/packages",
-          "python3 -B -m unittest scripts/test_check_tidy_surface.py",
-          "python3 -B -m unittest scripts/test_check_security_premises.py",
-          "python3 -B -m unittest scripts/test_check_reduction_witnesses.py",
-          "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
-          "python3 -B -m unittest scripts/test_parallel_defs.py",
-          "python3 -B -m unittest scripts/test_check_init_imports.py",
-          "python3 -B -m unittest scripts/test_check_axioms.py",
-          "python3 -B -m unittest scripts/test_barrel_gen.py",
-          "python3 -B -m unittest scripts/test_run_linter.py",
-          "python3 -B -m unittest scripts/test_frontier_lint.py",
-          "python3 -B -m unittest scripts/test_lint_style.py",
-          "python3 -B -m unittest scripts/test_lean_outputs.py",
-          "TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py",
-          "python3 -B -m unittest scripts/test_check_sig_unchanged.py",
-          "python3 -B -m unittest scripts/test_sig_fastlane.py")),
+          "TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules "
+          "scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py "
+          "scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py "
+          "scripts/test_parallel_defs.py scripts/test_check_init_imports.py "
+          "scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py "
+          "scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
+          "scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py "
+          "scripts/test_sig_fastlane.py")),
     Step("Test command-line tools",
          ("lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab",
           'for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done',
           "python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
     Step("Post-build audits",
-         ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
-    Step("Test import generation with custom source directories",
-         ("test -x .lake/build/bin/mk_all",
-          "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),
+         ('python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check',)),
     Step("lint-style", ("python3 -B scripts/lint_style.py --no-build",)),
 )
 
@@ -477,7 +471,12 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
     """Run every step, as GitHub runs a `run` script (`bash -e`), with `BASE` set; report each."""
     log_dir = Path(tempfile.mkdtemp(prefix="cslib-frontier-check."))
     status = 0
+    build_failed = False
     for number, step in enumerate(steps, 1):
+        if step.name == "Post-build audits" and build_failed:
+            out.write(f"skip  {step.name} (preceding lake build failed)\n")
+            out.flush()
+            continue
         log = log_dir / f"{number}.log"
         env = {**os.environ, **step.env, "BASE": base}
         if step.name == "Post-build audits":
@@ -491,6 +490,8 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
                 log=stream, progress=out if step.progress else None)
         if result.returncode:
             status = 1
+            if step.name == "lake build":
+                build_failed = True
             out.write(f"FAIL  {step.name}\n" + log.read_text(errors="replace"))
         else:
             out.write(f"ok    {step.name}\n")

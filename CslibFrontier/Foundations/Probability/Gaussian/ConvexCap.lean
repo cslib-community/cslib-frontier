@@ -29,7 +29,8 @@ standard Gaussian vectors `(X₁, X₂)` from
    (which has dimension `k ≤ 3`) and zero-padding its coordinates into `ℝ³` represents `y₀, y₁, y₂`
    and the orthogonal projection of `x` as vectors in `ℝ³`. Under `stdGaussian`, the projections
    onto any finite orthonormal family are independent `N(0, 1)` variables
-   (`ProbabilityTheory.stdGaussian_map_inner_pi`), matching the first `k` coordinates of `N(0, I₃)`.
+   (`Cslib.ForMathlib.ProbabilityTheory.stdGaussian_map_inner_pi`), matching the first `k`
+   coordinates of `N(0, I₃)`.
 2. **Cross-product cap inequality.** In the `(e₀, e₁, e₂)` coordinates, any convex combination
    `c = w₀ c₀ + w₁ c₁ + w₂ c₂` (`wᵢ ≥ 0`, `∑ wᵢ = 1`) has norm at most `1` and inner product at
    least `κ` with the normalized projection `v ∈ S²` of `x`. If `c · g₁ = c · g₂ = 0` for the two
@@ -45,25 +46,22 @@ standard Gaussian vectors `(X₁, X₂)` from
 
 ## Main results
 
-* `ProbabilityTheory.stdGaussian_map_inner_pi`: projections of `stdGaussian E` onto a finite
-  orthonormal family have law `Measure.pi (fun _ => gaussianReal 0 1)`.
-* `ProbabilityTheory.measurableSet_convex_zero_three`: measurability of the event that `(0, 0)` is
-  a convex combination of three continuous planar functions.
-* `ProbabilityTheory.measureReal_stdGaussian_prod_convex_zero_le`: the planar origin-in-triangle
-  probability is at most `1 - κ` under `(stdGaussian E).prod (stdGaussian E)`.
-* `ProbabilityTheory.measureReal_pi_prod_convex_zero_le`: coordinatewise `Measure.pi`
-  specialization.
+* `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_map_inner_pi`: projections of `stdGaussian E`
+  onto a finite orthonormal family have law `Measure.pi (fun _ => gaussianReal 0 1)`.
+* `Cslib.ForMathlib.ProbabilityTheory.measurableSet_convex_zero_three`: measurability of the event
+  that `(0, 0)` is a convex combination of three continuous planar functions.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_stdGaussian_prod_convex_zero_le`: the planar
+  origin-in-triangle probability is at most `1 - κ` under `(stdGaussian E).prod (stdGaussian E)`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_prod_convex_zero_le`: coordinatewise
+  `Measure.pi` specialization.
 -/
 
 public section
 
-open MeasureTheory ProbabilityTheory Real Set
-open Cslib.ForMathlib.ProbabilityTheory
-  (integrable_planarGaussianRadialWeight integral_Ioi_planarGaussianRadialWeight
-    measureReal_prod_gaussianReal_polar planarGaussianRadialWeight)
+open MeasureTheory _root_.ProbabilityTheory Real Set
 open scoped NNReal ENNReal RealInnerProductSpace
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### Finite orthonormal families under `stdGaussian` -/
 
@@ -327,36 +325,6 @@ private theorem p3Measure_prod_cross3_eq_zero :
   exact le_antisymm ((stdGaussian_inner_mem_le hw (measurableSet_singleton 0)).trans (by simp))
     bot_le
 
-/-- Planar standard Gaussian probability of the closed disk `{z | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2}`
-(`0 < a`). -/
-private theorem measureReal_prod_gaussianReal_disk {a : ℝ} (ha : 0 < a) :
-    ((gaussianReal 0 1).prod (gaussianReal 0 1)).real
-      {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} = 1 - exp (-(a ^ 2) / 2) := by
-  rw [measureReal_prod_gaussianReal_polar (measurableSet_le (by fun_prop) measurable_const)]
-  have hD_iff (r φ : ℝ) (hr : 0 < r) :
-      (r * cos φ, r * sin φ) ∈ {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} ↔ r ≤ a := by
-    change (r * cos φ) ^ 2 + (r * sin φ) ^ 2 ≤ a ^ 2 ↔ r ≤ a
-    rw [mul_pow, mul_pow, ← mul_add, add_comm (cos φ ^ 2), sin_sq_add_cos_sq, mul_one]
-    exact sq_le_sq₀ hr.le ha.le
-  calc
-    _ = ∫ r in Ioi (0 : ℝ), (Iic a).indicator
-        (fun r => planarGaussianRadialWeight r * (2 * π)) r :=
-      setIntegral_congr_fun measurableSet_Ioi fun r hr => by
-        simp only [indicator_apply, hD_iff r _ hr, mem_Iic]
-        by_cases h : r ≤ a
-        · simp only [h, ite_true, setIntegral_const, smul_eq_mul, mul_one, Measure.real,
-            Real.volume_Ioo, ENNReal.toReal_ofReal (by linarith [pi_pos] : 0 ≤ π - -π)]
-          ring
-        · simp [h]
-    _ = _ := by
-      rw [setIntegral_indicator measurableSet_Iic, Ioi_inter_Iic,
-        ← intervalIntegral.integral_of_le ha.le, intervalIntegral.integral_mul_const,
-        ← intervalIntegral.integral_Ioi_sub_Ioi
-          integrable_planarGaussianRadialWeight.integrableOn ha.le,
-        integral_Ioi_planarGaussianRadialWeight, integral_Ioi_planarGaussianRadialWeight]
-      simp only [zero_pow two_ne_zero, neg_zero, zero_div, exp_zero, mul_one]
-      field_simp
-
 /-- Single 3D standard Gaussian double-cone probability:
 `P3Measure.real {x | x ≠ 0 ∧ κ ^ 2 * normSq3 x ≤ (x 0) ^ 2} = 1 - κ` for `0 < κ ≤ 1`. -/
 private theorem p3Measure_cone_eq {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) :
@@ -406,7 +374,7 @@ private theorem p3Measure_cone_eq {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) :
       rw [show Prod.mk x₀ ⁻¹' ConeP = {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ (c * |x₀|) ^ 2} by
           ext z
           simp [ConeP, hx₀],
-        ← ofReal_measureReal, measureReal_prod_gaussianReal_disk (mul_pos hc_pos (abs_pos.mpr hx₀))]
+        ← ofReal_measureReal, measureReal_prod_gaussianReal_disk (by positivity)]
     have hexp_le (x₀ : ℝ) : exp (-((c * |x₀|) ^ 2) / 2) ≤ 1 :=
       exp_le_one_iff.mpr (by linarith [sq_nonneg (c * |x₀|)])
     have hexp_int : Integrable (fun x₀ => exp (-((c * |x₀|) ^ 2) / 2)) (gaussianReal 0 1) :=
@@ -700,4 +668,4 @@ theorem measureReal_pi_prod_convex_zero_le {ι : Type*} [Fintype ι]
   exact (hmp.measureReal_preimage hSm.nullMeasurableSet).trans_le
     (measureReal_stdGaussian_prod_convex_zero_le hx hy₀ hy₁ hy₂ hnorm₀ hnorm₁ hnorm₂)
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

@@ -22,7 +22,7 @@ value (`Cslib.Digital.Hyb.HV`) is one of
   bits are set in the number `m` (`Cslib.Digital.Hyb.par`); `xor` of two affine forms is one
   `Nat.xor`, which the kernel computes with GMP;
 * **truth tables** `tts l`: for each region `r` of a list, the truth table of the gate over the
-  variables of the region (`Cslib.Digital.Hyb.idx`), a number with one bit per assignment. Regions
+  variables of the region, a number with one bit per assignment (`Cslib.Digital.Hyb.tval`). Regions
   are short lists of variables (a few to a few dozen); `and`, `or` and `xor` of tables are single
   GMP operations. A gate is kept in every region it is needed in.
 
@@ -70,22 +70,29 @@ decreasing_by omega
 private theorem par_eq (ρ : ℕ → Bool) (m : ℕ) :
     par ρ m = ((m.testBit 0 && ρ 0) ^^ par (fun i => ρ (i + 1)) (m / 2)) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · rw [par]; simp [par]
-  · rw [par]; simp [show m ≠ 0 by omega]
+  · rw [par]
+    simp [par]
+  · rw [par]
+    simp [show m ≠ 0 by omega]
 
-@[simp] theorem par_zero (ρ : ℕ → Bool) : par ρ 0 = false := by rw [par]; simp
+@[simp] theorem par_zero (ρ : ℕ → Bool) : par ρ 0 = false := by
+  rw [par]
+  simp
 
 private theorem par_xor_lt : ∀ (n : ℕ) (ρ : ℕ → Bool) (a b : ℕ), a < 2 ^ n → b < 2 ^ n →
     par ρ (a ^^^ b) = (par ρ a ^^ par ρ b)
   | 0, ρ, a, b, ha, hb => by
-    obtain rfl : a = 0 := by simp at ha; omega
-    obtain rfl : b = 0 := by simp at hb; omega
+    obtain rfl : a = 0 := by
+      simp at ha
+      omega
+    obtain rfl : b = 0 := by
+      simp at hb
+      omega
     simp
   | n + 1, ρ, a, b, ha, hb => by
+    rw [pow_succ] at ha hb
     rw [par_eq, par_eq ρ a, par_eq ρ b, Nat.xor_div_two,
-      par_xor_lt n _ (a / 2) (b / 2) (by rw [pow_succ] at ha; omega)
-        (by rw [pow_succ] at hb; omega),
-      Nat.testBit_xor]
+      par_xor_lt n _ (a / 2) (b / 2) (by omega) (by omega), Nat.testBit_xor]
     cases a.testBit 0 <;> cases b.testBit 0 <;> cases ρ 0 <;> simp
 
 theorem par_xor (ρ : ℕ → Bool) (a b : ℕ) : par ρ (a ^^^ b) = (par ρ a ^^ par ρ b) :=
@@ -93,39 +100,14 @@ theorem par_xor (ρ : ℕ → Bool) (a b : ℕ) : par ρ (a ^^^ b) = (par ρ a ^
   par_xor_lt (a + b) ρ a b (by omega) (by omega)
 
 theorem par_two_pow : ∀ (ρ : ℕ → Bool) (v : ℕ), par ρ (2 ^ v) = ρ v
-  | ρ, 0 => by rw [par_eq]; simp
+  | ρ, 0 => by
+    rw [par_eq]
+    simp
   | ρ, v + 1 => by
     rw [par_eq, pow_succ, Nat.mul_div_cancel _ (by norm_num), par_two_pow _ v]
     simp [Nat.testBit_zero, Nat.mul_mod_left]
 
 /-! ### Truth tables -/
-
-/-- The row of a truth table over the variables `S` read by the assignment `ρ`: variable `S[k]`
-is bit `k`. -/
-def idx (ρ : ℕ → Bool) : List ℕ → ℕ
-  | [] => 0
-  | v :: vs => (ρ v).toNat + 2 * idx ρ vs
-
-private theorem idx_lt (ρ : ℕ → Bool) : ∀ S : List ℕ, idx ρ S < 2 ^ S.length
-  | [] => by simp [idx]
-  | v :: vs => by
-    have := idx_lt ρ vs
-    rw [idx, List.length_cons, pow_succ]
-    rcases ρ v with _ | _ <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-
-private theorem testBit_idx (ρ : ℕ → Bool) : ∀ (S : List ℕ) (k : ℕ),
-    (idx ρ S).testBit k = (S[k]?.elim false ρ)
-  | [], k => by simp [idx]
-  | v :: vs, 0 => by
-    rw [idx, Nat.testBit_zero]
-    rcases h : ρ v with _ | _
-    · simp [h]
-    · simp [h, Nat.add_mul_mod_self_left]
-  | v :: vs, k + 1 => by
-    rw [idx, Nat.testBit_succ, show ((ρ v).toNat + 2 * idx ρ vs) / 2 = idx ρ vs by
-      rcases ρ v with _ | _ <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega,
-      testBit_idx ρ vs k]
-    simp
 
 /-- The table with every row set, over `n` variables. -/
 def ones (n : ℕ) : ℕ := 2 ^ 2 ^ n - 1
@@ -133,8 +115,9 @@ def ones (n : ℕ) : ℕ := 2 ^ 2 ^ n - 1
 private theorem testBit_ones {n x : ℕ} (hx : x < 2 ^ n) : (ones n).testBit x = true := by
   simp [ones, Nat.testBit_two_pow_sub_one, hx]
 
-/-- The value a table gives under `ρ`, over the variables `S`. -/
-def tval (ρ : ℕ → Bool) (S : List ℕ) (T : ℕ) : Bool := T.testBit (idx ρ S)
+/-- The value a table gives under `ρ`, over the variables `S`: its bit at the assignment
+`Cslib.Digital.Netlist.encodeBits ρ S`, in which variable `S[k]` is bit `k`. -/
+def tval (ρ : ℕ → Bool) (S : List ℕ) (T : ℕ) : Bool := T.testBit (Netlist.encodeBits ρ S)
 
 private theorem tval_xor (ρ : ℕ → Bool) (S : List ℕ) (a b : ℕ) :
     tval ρ S (a ^^^ b) = (tval ρ S a ^^ tval ρ S b) := Nat.testBit_xor _ _ _
@@ -146,14 +129,14 @@ private theorem tval_or (ρ : ℕ → Bool) (S : List ℕ) (a b : ℕ) :
     tval ρ S (a ||| b) = (tval ρ S a || tval ρ S b) := Nat.testBit_or _ _ _
 
 private theorem tval_ones (ρ : ℕ → Bool) (S : List ℕ) : tval ρ S (ones S.length) = true :=
-  testBit_ones (idx_lt ρ S)
+  testBit_ones (Netlist.encodeBits_lt ρ S)
 
 /-- The value of the table of variable `k` (`Cslib.Digital.Netlist.varWord`) is the value of
 `S[k]`. -/
 private theorem tval_varWord (ρ : ℕ → Bool) (S : List ℕ) {k : ℕ} (hk : k < S.length) :
     tval ρ S (Netlist.varWord S.length k) = ρ S[k] := by
-  rw [tval, Netlist.testBit_varWord, testBit_idx]
-  simp [idx_lt ρ S, hk]
+  rw [tval, Netlist.testBit_varWord, Netlist.testBit_encodeBits ρ S k hk]
+  simp [Netlist.encodeBits_lt ρ S]
 
 /-! ### Affine forms as tables -/
 
@@ -187,17 +170,22 @@ private theorem incr_nodup : ∀ S : List ℕ, incr S = true → S.Nodup
     have hn := incr_nodup (b :: l) h
     have hlt : ∀ x ∈ b :: l, a < x := by
       suffices ∀ (l : List ℕ) (b : ℕ), incr (b :: l) = true → ∀ x ∈ b :: l, b ≤ x by
-        intro x hx; have := this l b h x hx; omega
+        intro x hx
+        have := this l b h x hx
+        omega
       intro l
       induction l with
-      | nil => intro b _ x hx; simp at hx; omega
+      | nil =>
+        intro b _ x hx
+        simp at hx
+        omega
       | cons c l ih =>
         intro b hb x hx
         simp only [incr, Bool.and_eq_true, Nat.blt_eq] at hb
         rcases List.mem_cons.1 hx with rfl | hx
         · exact le_rfl
         · exact le_of_lt (lt_of_lt_of_le hb.1 (ih c hb.2 x hx))
-    exact List.nodup_cons.2 ⟨fun hm => by have := hlt a hm; omega, hn⟩
+    exact List.nodup_cons.2 ⟨fun hm => (hlt a hm).false, hn⟩
 
 /-- The table of the affine part `m` over the variables `S` (`n` of them), variable `S[0]` being
 table variable `k`. -/
@@ -222,7 +210,9 @@ private theorem tval_linTT (ρ : ℕ → Bool) (S : List ℕ) (m : ℕ) :
     cases m.testBit v
     · simp [tval]
     · simp only [Bool.cond_true, Bool.true_and]
-      have hk : pre.length < S.length := by rw [h]; simp
+      have hk : pre.length < S.length := by
+        rw [h]
+        simp
       rw [tval_varWord ρ S hk]
       congr 1
       simp [h]
@@ -278,7 +268,8 @@ private theorem tval_linTab {ρ : ℕ → Bool} {S : List ℕ} {c : Bool} {m T :
     (h : linTab S c m = some T) : tval ρ S T = (c ^^ par ρ m) := by
   unfold linTab at h
   cases hc : (incr S && Nat.beq (m &&& maskOf S) m)
-  · rw [hc] at h; cases h
+  · rw [hc] at h
+    cases h
   rw [hc] at h
   cases h
   simp only [Bool.and_eq_true, Nat.beq_eq] at hc
@@ -306,8 +297,10 @@ def monoTab (S : List ℕ) : Mono → Option ℕ
 private theorem tval_monoTab {ρ : ℕ → Bool} {S : List ℕ} :
     ∀ (mo : Mono) (T : ℕ), monoTab S mo = some T → tval ρ S T = Mono.eval ρ mo
   | [], T, h => by
-    simp only [monoTab, Option.some.injEq] at h; subst h
-    rw [tval_ones]; rfl
+    simp only [monoTab, Option.some.injEq] at h
+    subst h
+    rw [tval_ones]
+    rfl
   | v :: vs, T, h => by
     simp only [monoTab] at h
     rcases hp : S.idxOf? v with _ | k <;> rcases ht : monoTab S vs with _ | T' <;>
@@ -327,7 +320,9 @@ def polyTab (S : List ℕ) : Poly → Option ℕ
 private theorem tval_polyTab {ρ : ℕ → Bool} {S : List ℕ} :
     ∀ (p : Poly) (T : ℕ), polyTab S p = some T → tval ρ S T = Poly.eval ρ p
   | [], T, h => by
-    simp only [polyTab, Option.some.injEq] at h; subst h; simp [tval, Poly.eval]
+    simp only [polyTab, Option.some.injEq] at h
+    subst h
+    simp [tval, Poly.eval]
   | mo :: p, T, h => by
     simp only [polyTab] at h
     rcases hm : monoTab S mo with _ | a <;> rcases hq : polyTab S p with _ | b <;>
@@ -345,8 +340,9 @@ def linOf : Poly → Option (Bool × ℕ)
 
 private theorem linOf_sound (ρ : ℕ → Bool) : ∀ (p : Poly) (c : Bool) (m : ℕ),
     linOf p = some (c, m) → Poly.eval ρ p = (c ^^ par ρ m)
-  | [], c, m, h => by simp only [linOf, Option.some.injEq, Prod.mk.injEq] at h; simp [h.1.symm,
-      h.2.symm, Poly.eval]
+  | [], c, m, h => by
+    simp only [linOf, Option.some.injEq, Prod.mk.injEq] at h
+    simp [h.1.symm, h.2.symm, Poly.eval]
   | [] :: p, c, m, h => by
     simp only [linOf, Option.map_eq_some_iff] at h
     obtain ⟨⟨c', m'⟩, h1, h2⟩ := h
@@ -354,7 +350,8 @@ private theorem linOf_sound (ρ : ℕ → Bool) : ∀ (p : Poly) (c : Bool) (m :
     obtain ⟨rfl, rfl⟩ := h2
     have := linOf_sound ρ p c' m' h1
     simp only [Poly.eval, List.foldr_cons, Mono.eval, List.all_nil] at this ⊢
-    rw [this]; cases c' <;> simp
+    rw [this]
+    cases c' <;> simp
   | [v] :: p, c, m, h => by
     simp only [linOf, Option.map_eq_some_iff] at h
     obtain ⟨⟨c', m'⟩, h1, h2⟩ := h
@@ -395,7 +392,9 @@ def ttIn (S : List ℕ) (r : ℕ) : HV → Option ℕ
 private theorem ttIn_sound {R : ℕ → List ℕ} {ρ : ℕ → Bool} {b : Bool} {h : HV} (hd : h.Den R ρ b)
     {r T : ℕ} (ht : ttIn (R r) r h = some T) : tval ρ (R r) T = b := by
   cases h with
-  | lin c m => rw [tval_linTab ht]; exact hd
+  | lin c m =>
+    rw [tval_linTab ht]
+    exact hd
   | tts l =>
     simp only [ttIn, Option.map_eq_some_iff] at ht
     obtain ⟨e, he, rfl⟩ := ht
@@ -418,7 +417,10 @@ private theorem HV.cst?_sound {R : ℕ → List ℕ} {ρ : ℕ → Bool} {b : Bo
     simp only [HV.cst?] at hc
     cases hm : Nat.beq m 0 <;> rw [hm] at hc
     · cases hc
-    · cases hc; simp only [Nat.beq_eq] at hm; subst hm; simpa [HV.Den] using hd
+    · cases hc
+      simp only [Nat.beq_eq] at hm
+      subst hm
+      simpa [HV.Den] using hd
   | tts l => cases hc
 
 /-- The tables of a binary operation `f` in the regions `rs`: the regions where both operands
@@ -484,7 +486,10 @@ def gnot (R : ℕ → List ℕ) : HV → HV
 private theorem gnot_sound {R : ℕ → List ℕ} {ρ : ℕ → Bool} {b : Bool} {h : HV} (hd : h.Den R ρ b) :
     (gnot R h).Den R ρ (!b) := by
   cases h with
-  | lin c m => simp only [gnot, HV.Den] at hd ⊢; rw [← hd]; cases c <;> simp
+  | lin c m =>
+    simp only [gnot, HV.Den] at hd ⊢
+    rw [← hd]
+    cases c <;> simp
   | tts l =>
     intro e he
     simp only [List.mem_map] at he
@@ -633,7 +638,8 @@ theorem cmpH_sound {R : ℕ → List ℕ} {ρ : ℕ → Bool} {b : Bool} {h : HV
     rcases hl : linOf p with _ | ⟨c', m'⟩ <;> simp only [hl, reduceCtorEq] at hc
     simp only [Bool.and_eq_true, beq_iff_eq, Nat.beq_eq] at hc
     obtain ⟨rfl, rfl⟩ := hc
-    rw [linOf_sound ρ p c m hl]; exact hd
+    rw [linOf_sound ρ p c m hl]
+    exact hd
   | tts l =>
     rcases l with _ | ⟨⟨r, T⟩, l⟩
     · simp [cmpH] at hc
@@ -668,7 +674,9 @@ theorem SoundH.set {d : ℕ} {R : ℕ → List ℕ} {ρ σ : ℕ → Bool} {T : 
   refine ⟨VTree.complete_set d T w _ hT.1, fun v hv h' hh' => ?_⟩
   rw [VTree.get_set d T w v _ hT.1 hw hv] at hh'
   split_ifs at hh' with hwv
-  · cases hh'; rw [← hwv]; exact hh
+  · cases hh'
+    rw [← hwv]
+    exact hh
   · exact hT.2 v hv h' hh'
 
 private theorem look_sound {d : ℕ} {R : ℕ → List ℕ} {ρ σ : ℕ → Bool} {T : VTree (Option HV)}
@@ -683,24 +691,26 @@ private theorem look_sound {d : ℕ} {R : ℕ → List ℕ} {ρ σ : ℕ → Boo
     · exact hT.2 w hw h hg
 
 /-- The entries of `l` at even (`b = 0`) or odd (`b = 1`) addresses, halved. -/
-def halfL {α : Type} (b : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
+def halfL {α : Type*} (b : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
   l.filterMap fun e => cond (Nat.beq (e.1 % 2) b) (some (e.1 / 2, e.2)) none
 
 /-- **The tree of depth `d` holding the entries of `l`** (the first at each address), built level
 by level so that the kernel's recursion stays `d` deep. -/
-def treeOfList {α : Type} : ℕ → List (ℕ × α) → VTree (Option α)
+def treeOfList {α : Type*} : ℕ → List (ℕ × α) → VTree (Option α)
   | 0, l => .leaf ((l.find? fun e => Nat.beq e.1 0).map Prod.snd)
   | d + 1, l => .node (treeOfList d (halfL 0 l)) (treeOfList d (halfL 1 l))
 
-private theorem complete_treeOfList {α : Type} : ∀ (d : ℕ) (l : List (ℕ × α)),
+private theorem complete_treeOfList {α : Type*} : ∀ (d : ℕ) (l : List (ℕ × α)),
     VTree.Complete d (treeOfList d l)
   | 0, _ => trivial
   | d + 1, _ => ⟨complete_treeOfList d _, complete_treeOfList d _⟩
 
-private theorem mem_of_get_treeOfList {α : Type} : ∀ (d : ℕ) (l : List (ℕ × α)) (a : ℕ) (h : α),
+private theorem mem_of_get_treeOfList {α : Type*} : ∀ (d : ℕ) (l : List (ℕ × α)) (a : ℕ) (h : α),
     a < 2 ^ d → (treeOfList d l).get a = some h → (a, h) ∈ l
   | 0, l, a, h, ha, hg => by
-    obtain rfl : a = 0 := by simp at ha; omega
+    obtain rfl : a = 0 := by
+      simp at ha
+      omega
     simp only [treeOfList, VTree.get_leaf, Option.map_eq_some_iff] at hg
     obtain ⟨e, he, rfl⟩ := hg
     have h1 := List.find?_some he
@@ -709,7 +719,9 @@ private theorem mem_of_get_treeOfList {α : Type} : ∀ (d : ℕ) (l : List (ℕ
     exact List.mem_of_find?_eq_some he
   | d + 1, l, a, h, ha, hg => by
     rw [treeOfList, VTree.get_node] at hg
-    have ha' : a / 2 < 2 ^ d := by rw [pow_succ] at ha; omega
+    have ha' : a / 2 < 2 ^ d := by
+      rw [pow_succ] at ha
+      omega
     have key : ∀ b, a % 2 = b → (a / 2, h) ∈ halfL b l → (a, h) ∈ l := by
       intro b hb hm
       simp only [halfL, List.mem_filterMap] at hm

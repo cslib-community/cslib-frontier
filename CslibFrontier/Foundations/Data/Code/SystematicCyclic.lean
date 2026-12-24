@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Tactic.FinIndex
 
@@ -42,8 +43,10 @@ results are original consequences of the register definition.
 
 ## Main results
 
-* `Cslib.Code.SystematicCyclic.parity_eq_modByMonic`: the register holds the remainder of
-  `-X ^ r * u(X)`.
+* `Cslib.Code.SystematicCyclic.foldl_step_eq_modByMonic`: the remainder held by the register
+  after reading a list of any length from any starting state.
+* `Cslib.Code.SystematicCyclic.parity_eq_modByMonic`: started from zero, the register holds the
+  remainder of `-X ^ r * u(X)`.
 * `Cslib.Code.SystematicCyclic.wordToPolyF_encode`: the output is that remainder plus
   `X ^ r * u(X)`.
 * `Cslib.Code.SystematicCyclic.encode_mem_cyclicCodeOfGen`: every output is a multiple of `g`.
@@ -93,21 +96,14 @@ theorem encode_zero_of_le [Ring F] (taps : Fin r → F) (m : Fin k → F)
     (i : Fin n) (hi : k + r ≤ i.val) : encode n taps m i = 0 := by
   rw [encode, dite_eq_right (by omega), dite_eq_right (by omega)]
 
-private theorem wordToPolyF_succ [Semiring F] (m : Fin (k + 1) → F) :
-    wordToPolyF m = C (m 0) + wordToPolyF (fun i : Fin k => m i.succ) * X := by
-  rw [wordToPolyF, Fin.sum_univ_succ, wordToPolyF, Finset.sum_mul]
-  simp only [Fin.val_zero, monomial_zero_left, Fin.val_succ, monomial_mul_X]
-
 section Remainder
 
 variable [CommRing F] {g : F[X]}
 
 /-- A polynomial of natural-number degree is nonzero, so its coefficient ring is nontrivial. -/
-private theorem nontrivial_of_degree_eq (hd : g.degree = r) : Nontrivial F := by
-  by_contra h
-  rw [not_nontrivial_iff_subsingleton] at h
-  rw [Subsingleton.elim g 0, degree_zero] at hd
-  exact WithBot.bot_ne_coe hd
+private theorem nontrivial_of_degree_eq (hd : g.degree = r) : Nontrivial F :=
+  not_subsingleton_iff_nontrivial.1 fun _ =>
+    WithBot.bot_ne_coe (by rwa [Subsingleton.elim g 0, degree_zero] at hd)
 
 /-- A register step reduces the shifted state minus the new symbol at degree `r` modulo `g`. -/
 private theorem step_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (state : Fin r → F) (a : F) :
@@ -115,57 +111,66 @@ private theorem step_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (state : F
       (wordToPolyF state * X - C a * X ^ r) %ₘ g := by
   have := nontrivial_of_degree_eq hd
   let p := wordToPolyF state * X - C a * X ^ r
-  let next := step (fun i : Fin r => g.coeff i) state a
-  have cancel : wordToPolyF next = p - C (p.coeff r) * g := by
+  have cancel :
+      wordToPolyF (step (fun i : Fin r => g.coeff i) state a) = p - C (p.coeff r) * g := by
     ext i
     rw [wordToPolyF_coeff, coeff_sub, coeff_C_mul]
     rcases lt_trichotomy i r with h | rfl | h
-    · rw [dite_eq_left h]
-      have hr : r = r - 1 + 1 := by omega
-      have top : (wordToPolyF state * X).coeff r = state ⟨r - 1, by omega⟩ := by
-        conv_lhs => arg 2; rw [hr]
+    · have top : (wordToPolyF state * X).coeff r = state ⟨r - 1, by omega⟩ := by
+        conv_lhs => arg 2; rw [show r = r - 1 + 1 by omega]
         rw [coeff_mul_X, wordToPolyF_coeff, dite_eq_left (by omega)]
-      simp only [p, coeff_sub, coeff_C_mul, coeff_X_pow, ite_eq_right h.ne, mul_zero, sub_zero,
-        top, ite_true, mul_one, next, step]
+      simp only [dite_eq_left h, p, coeff_sub, coeff_C_mul, coeff_X_pow, ite_eq_right h.ne,
+        mul_zero, sub_zero, top, ite_true, mul_one, step]
       cases i with
       | zero =>
         simp only [lt_self_iff_false, ↓reduceDIte, zero_add, mul_coeff_zero, coeff_X_zero,
           mul_zero, zero_sub]
         ring
       | succ j =>
-        simp only [lt_add_iff_pos_left, Order.lt_add_one_iff, zero_le, ↓reduceDIte,
-          add_tsub_cancel_right, coeff_mul_X, wordToPolyF_coeff, show j < r by omega]
+        simp only [Nat.succ_pos, ↓reduceDIte, add_tsub_cancel_right, coeff_mul_X,
+          wordToPolyF_coeff, show j < r by omega]
         ring
     · have lead : g.coeff i = 1 := natDegree_eq_of_degree_eq_some hd ▸ hg.coeff_natDegree
       rw [dite_eq_right (lt_irrefl _), lead, mul_one, sub_self]
-    · have high : g.coeff i = 0 := coeff_eq_zero_of_natDegree_lt
-        ((natDegree_eq_of_degree_eq_some hd).trans_lt h)
-      rw [dite_eq_right h.not_gt, high, mul_zero, sub_zero]
-      obtain _ | j := i
-      · omega
-      simp [p, coeff_mul_X, wordToPolyF_coeff, show ¬j < r by omega, h.ne']
+    · rw [dite_eq_right h.not_gt,
+        coeff_eq_zero_of_natDegree_lt ((natDegree_eq_of_degree_eq_some hd).trans_lt h),
+        mul_zero, sub_zero]
+      cases i with
+      | zero => omega
+      | succ j => simp [p, coeff_mul_X, wordToPolyF_coeff, show ¬j < r by omega, h.ne']
   rw [← (modByMonic_eq_self_iff hg).mpr ((wordToPolyF_degree_lt _).trans_eq hd.symm)]
-  apply modByMonic_eq_of_dvd_sub hg
+  refine modByMonic_eq_of_dvd_sub hg ?_
   rw [cancel, sub_right_comm, sub_self, zero_sub]
   exact dvd_neg.mpr (dvd_mul_left _ _)
+
+/-- Reading a list from any starting state multiplies the state by one power of `X` per symbol
+and subtracts the list, highest coefficient first, shifted past the register. The register then
+holds the remainder modulo `g`. -/
+theorem foldl_step_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (state : Fin r → F)
+    (l : List F) :
+    wordToPolyF (l.foldl (step fun i : Fin r => g.coeff i) state) =
+      (wordToPolyF state * X ^ l.length - ofCoeffList l.reverse * X ^ r) %ₘ g := by
+  have := nontrivial_of_degree_eq hd
+  induction l generalizing state with
+  | nil =>
+    simpa using ((modByMonic_eq_self_iff hg).mpr ((wordToPolyF_degree_lt _).trans_eq hd.symm)).symm
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, step_eq_modByMonic hg hd, List.reverse_cons,
+      ofCoeffList_append_singleton, List.length_reverse, List.length_cons]
+    refine modByMonic_eq_of_dvd_sub hg <|
+      (dvd_mul_of_dvd_left (dvd_modByMonic_sub (wordToPolyF state * X - C a * X ^ r) g)
+        (X ^ l.length)).trans ⟨1, by ring⟩
 
 /-- The register computes minus the remainder of the message shifted past the parity
 positions. -/
 theorem parity_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (m : Fin k → F) :
     wordToPolyF (parity (fun i : Fin r => g.coeff i) m) = -(wordToPolyF m * X ^ r) %ₘ g := by
-  induction k with
-  | zero => simp [parity, wordToPolyF]
-  | succ k ih =>
-    rw [parity, List.ofFn_succ, List.reverse_cons, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, step_eq_modByMonic hg hd]
-    let tail : Fin k → F := fun i => m i.succ
-    rw [← parity, ih tail, wordToPolyF_succ m]
-    apply modByMonic_eq_of_dvd_sub hg
-    have : -(wordToPolyF tail * X ^ r) %ₘ g * X - C (m 0) * X ^ r -
-        -((C (m 0) + wordToPolyF tail * X) * X ^ r) =
-        (-(wordToPolyF tail * X ^ r) %ₘ g - -(wordToPolyF tail * X ^ r)) * X := by ring
-    rw [this]
-    exact dvd_mul_of_dvd_left (dvd_modByMonic_sub _ _) _
+  have hm : ofCoeffList (List.ofFn m) = wordToPolyF m := by
+    ext i
+    rw [coeff_ofCoeffList, wordToPolyF_coeff]
+    split <;> simp_all
+  have h0 : wordToPolyF (0 : Fin r → F) = 0 := by simp [wordToPolyF]
+  rw [parity, foldl_step_eq_modByMonic hg hd, List.reverse_reverse, hm, h0, zero_mul, zero_sub]
 
 /-- The register encoder agrees with systematic polynomial encoding, including zero padding:
 the output is `X ^ r * u(X)` plus the remainder of `-X ^ r * u(X)` modulo `g`. -/
@@ -175,15 +180,8 @@ theorem wordToPolyF_encode (hg : g.Monic) (hd : g.degree = r) (m : Fin k → F)
       wordToPolyF m * X ^ r + -(wordToPolyF m * X ^ r) %ₘ g := by
   rw [← parity_eq_modByMonic hg hd]
   ext i
-  rw [wordToPolyF_coeff, coeff_add, coeff_mul_X_pow', wordToPolyF_coeff, wordToPolyF_coeff]
-  by_cases hi : i < r
-  · rw [dite_eq_left (show i < n by omega), ite_eq_right hi.not_ge, zero_add, dite_eq_left hi]
-    rw [encode, dite_eq_left hi]
-  rw [ite_eq_left (le_of_not_gt hi), dite_eq_right hi, add_zero]
-  by_cases hin : i < n
-  · rw [dite_eq_left hin]
-    rw [encode, dite_eq_right hi]
-  rw [dite_eq_right hin, dite_eq_right (by omega)]
+  simp only [wordToPolyF_coeff, coeff_add, coeff_mul_X_pow', encode]
+  split_ifs <;> first | omega | simp
 
 end Remainder
 
@@ -218,10 +216,9 @@ theorem encodeTransmission_zero (m : Fin k → F)
 theorem encodeTransmission_systematic (m : Fin k → F)
     (fits : k + r ≤ n) (i : Fin k) :
     encodeTransmission n taps m ⟨n - (k + r) + i.val, by omega⟩ = m i := by
-  have pos : (⟨n - (k + r) + i.val, by omega⟩ : Fin n).rev =
-      (⟨i.rev.val + r, by omega⟩ : Fin n) := by fin_index
-  rw [encodeTransmission, Function.comp_apply, pos, encode_systematic _ _ fits i.rev,
-    Function.comp_apply, Fin.rev_rev]
+  rw [encodeTransmission, Function.comp_apply,
+    show (⟨n - (k + r) + i.val, by omega⟩ : Fin n).rev = ⟨i.rev.val + r, by omega⟩ by fin_index,
+    encode_systematic _ _ fits i.rev, Function.comp_apply, Fin.rev_rev]
 
 /-- Extracting the systematic positions recovers the message even after shortening. -/
 theorem encodeTransmission_injective (fits : k + r ≤ n) :
@@ -235,9 +232,9 @@ theorem encodeTransmission_parity (m : Fin k → F)
     (hr : r ≤ n) (i : Fin r) :
     encodeTransmission n taps m ⟨n - r + i.val, by omega⟩ =
       (List.ofFn m).foldl (step taps) 0 i.rev := by
-  have pos : (⟨n - r + i.val, by omega⟩ : Fin n).rev = Fin.castLE hr i.rev := by fin_index
-  rw [encodeTransmission, Function.comp_apply, pos]
-  rw [encode, dite_eq_left (show (Fin.castLE hr i.rev).val < r from i.rev.isLt), parity_eq_foldl]
+  rw [encodeTransmission, Function.comp_apply,
+    show (⟨n - r + i.val, by omega⟩ : Fin n).rev = Fin.castLE hr i.rev by fin_index,
+    encode, dite_eq_left (show (Fin.castLE hr i.rev).val < r from i.rev.isLt), parity_eq_foldl]
   simp only [Cslib.ForMathlib.List.reverse_ofFn, Function.comp_apply, Fin.rev_rev]
   rfl
 

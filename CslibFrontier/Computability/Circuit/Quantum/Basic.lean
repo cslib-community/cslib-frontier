@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Measurement
-public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import CslibFrontier.Foundations.Quantum.Hadamard
+public import CslibFrontier.Foundations.Quantum.Qubits
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 
 /-!
@@ -44,8 +44,10 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main definitions
 
-* `Cslib.Quantum.Qubits`: the `n`-qubit state space.
-* `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence.
+* `Cslib.Quantum.Qubits`: the `n`-qubit state space (re-exported from
+  `CslibFrontier.Foundations.Quantum.Qubits`).
+* `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence (re-exported
+  from `CslibFrontier.Foundations.Quantum.Qubits`).
 * `Cslib.Quantum.Gate`, `Cslib.Quantum.PlacedGate`: gates, and gates applied to chosen qubits.
 * `Cslib.Quantum.splitEquiv`, `Cslib.Quantum.place`: splitting the register along chosen qubits,
   and placing a unitary on them.
@@ -55,6 +57,8 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
   in a basis state, and the distribution of its measurement.
 * `Cslib.Quantum.Circuit.IsOver`: a circuit whose gates lie in a gate set.
 * `Cslib.Quantum.IsDisjointLayer`: a list of placed gates acting on pairwise disjoint wires.
+* `Cslib.Quantum.Gate.hadamardMatrix`: the single-qubit Hadamard matrix (re-exported from
+  `CslibFrontier.Foundations.Quantum.Hadamard`).
 * `Cslib.Quantum.Gate.hadamard`, `Cslib.Quantum.Gate.ofPerm`: the Hadamard gate and the classical
   reversible gates, among them `Cslib.Quantum.Gate.not`, `Cslib.Quantum.Gate.cnot` and
   `Cslib.Quantum.Gate.toffoli`.
@@ -85,33 +89,6 @@ open Matrix Finset
 open scoped Kronecker
 
 variable {n k : ℕ}
-
-/-! ### States and measurement -/
-
-/-- The state space `ℂ^{{0,1}^n}` of an `n`-qubit register, whose computational basis is indexed by
-bit strings `Fin n → Bool`. -/
-abbrev Qubits (n : ℕ) := EuclideanSpace ℂ (Fin n → Bool)
-
-/-- A unitary matrix, as a linear isometric equivalence of Euclidean space. -/
-noncomputable def unitaryEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) : EuclideanSpace ℂ ι ≃ₗᵢ[ℂ] EuclideanSpace ℂ ι :=
-  Unitary.linearIsometryEquiv
-    ⟨toEuclideanCLM (n := ι) (𝕜 := ℂ) (U : Matrix ι ι ℂ), Unitary.map_mem _ U.property⟩
-
-@[simp] theorem unitaryEquiv_apply {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    (unitaryEquiv U ψ).ofLp = (U : Matrix ι ι ℂ) *ᵥ ψ.ofLp :=
-  rfl
-
-theorem unitaryEquiv_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (U V : unitaryGroup ι ℂ)
-    (ψ : EuclideanSpace ℂ ι) : unitaryEquiv (U * V) ψ = unitaryEquiv U (unitaryEquiv V ψ) := by
-  ext y
-  simp [mulVec_mulVec]
-
-@[simp] theorem unitaryEquiv_one {ι : Type*} [Fintype ι] [DecidableEq ι] (ψ : EuclideanSpace ℂ ι) :
-    unitaryEquiv 1 ψ = ψ := by
-  ext y
-  simp
 
 /-! ### Gates -/
 
@@ -281,24 +258,6 @@ end Circuit
 /-! ### The Hadamard gate and classical reversible gates -/
 
 namespace Gate
-
-/-- The Hadamard matrix `H = (1/√2) [[1, 1], [1, -1]]`, indexed by one bit. -/
-noncomputable def hadamardMatrix : Matrix Bool Bool ℂ :=
-  fun b c => (if b && c then -1 else 1) * ((Real.sqrt 2)⁻¹ : ℝ)
-
-theorem hadamardMatrix_mem_unitaryGroup : hadamardMatrix ∈ unitaryGroup Bool ℂ := by
-  have h2 : ((Real.sqrt 2)⁻¹ : ℂ) * ((Real.sqrt 2)⁻¹ : ℂ) = 1 / 2 := by
-    rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
-    norm_num
-  have h1 : (2⁻¹ : ℂ) + 2⁻¹ = 1 := by norm_num
-  rw [mem_unitaryGroup_iff]
-  ext b c
-  cases b <;> cases c <;>
-    simp [hadamardMatrix, Matrix.mul_apply, star_eq_conjTranspose, Complex.conj_ofReal, h2, h1]
-
-theorem star_hadamardMatrix : star hadamardMatrix = hadamardMatrix := by
-  ext b c
-  cases b <;> cases c <;> simp [hadamardMatrix, Complex.conj_ofReal]
 
 /-- The **Hadamard gate** `|b⟩ ↦ (|0⟩ + (-1)^b |1⟩)/√2`. -/
 noncomputable def hadamard : Gate 1 :=
