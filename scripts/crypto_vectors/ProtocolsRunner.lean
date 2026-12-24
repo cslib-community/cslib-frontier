@@ -1,17 +1,18 @@
 /-
-NIST ACVP and IETF RFC/CFRG Compiled Lean IO Runner - Cryptographic Protocols, Curves & Wire Suites
+NIST ACVP and IETF RFC/CFRG Compiled Lean IO Runner
+Cryptographic Protocols, Curves & Wire Suites
 Covers 11 suites:
- 15. rfc9605_sframe        (RFC 9605 SFrame headers, non-canonical rejections, CTR-HMAC, GCM, ratchet)
- 16. rfc9381_ecvrf         (RFC 9381 ECVRF-EDWARDS25519-SHA512-TAI & 236 C2SP CCTV Ed25519 taxonomy vectors)
+ 15. rfc9605_sframe        (RFC 9605 SFrame headers, rejections, CTR-HMAC, GCM, ratchet)
+ 16. rfc9381_ecvrf         (RFC 9381 ECVRF-EDWARDS25519-SHA512-TAI & C2SP CCTV Ed25519 vectors)
  17. rfc9380_hash_to_curve (RFC 9380 J.1.1 RO, J.1.2 NU, K.1/K.3 expand_message_xmd + >255B DST)
- 18. rfc9496_ristretto255  (RFC 9496 A.1 [0]B..[15]B, A.2 29 invalid encodings, A.3 MAP, A.4 SQRT_RATIO_M1)
- 19. rfc9591_frost         (RFC 9591 E.1 Ed25519, E.3 ristretto255, E.4 P-256 2-of-3 threshold Schnorr)
- 20. rfc9807_opaque        (RFC 9807 C.1.2 ristretto255-SHA512 & C.1.6 P256-SHA256 registration + 3DH AKE)
- 21. rfc9420_mls           (RFC 9420 MLS tree-math.json & key-schedule.json across SHA-256/512 suites)
- 22. rfc9180_hpke          (RFC 9180 HPKE P-256/X25519 x SHA-256/512 x AES-GCM/ChaCha20Poly1305/Export x Modes 0..3)
- 23. rfc9458_ohttp         (RFC 9458 Appendix A request/response & Chunked OHTTP + truncation rejection)
- 24. rfc9497_oprf          (RFC 9497 A.1 ristretto255-SHA512 & A.3 P256-SHA256 across OPRF, VOPRF, POPRF)
- 25. rfc9578_privacy_pass  (RFC 9578 Appendix A.1 TVs 1-5 wire codecs + FastP256 VOPRF issuance/redemption)
+ 18. rfc9496_ristretto255  (RFC 9496 A.1 [0]B..[15]B, A.2 invalid, A.3 MAP, A.4 SQRT_RATIO_M1)
+ 19. rfc9591_frost         (RFC 9591 E.1 Ed25519, E.3 ristretto255, E.4 P-256 2-of-3 Schnorr)
+ 20. rfc9807_opaque        (RFC 9807 C.1.2 ristretto255 & C.1.6 P256 registration + 3DH AKE)
+ 21. rfc9420_mls           (RFC 9420 MLS tree-math.json & key-schedule.json SHA-256/512 suites)
+ 22. rfc9180_hpke          (RFC 9180 HPKE P-256/X25519, SHA-256/512, AEADs, Modes 0..3)
+ 23. rfc9458_ohttp         (RFC 9458 App A req/resp & Chunked OHTTP + truncation rejection)
+ 24. rfc9497_oprf          (RFC 9497 A.1 ristretto255-SHA512 & A.3 P256-SHA256 OPRF/VOPRF/POPRF)
+ 25. rfc9578_privacy_pass  (RFC 9578 App A.1 TVs 1-5 wire codecs + FastP256 VOPRF issuance)
 Zero `native_decide`, zero `sorry`, zero custom axioms.
 -/
 
@@ -82,11 +83,6 @@ structure BoxedFB (n : Nat) where
 def BoxedFB.toFB {n : Nat} (x : BoxedFB n) : FixedBytes n :=
   fun i => x.arr[i.val]'(by rw [x.size_eq]; exact i.isLt)
 
-@[simp] theorem toFB_mkBoxedFB {n : Nat} (b : FixedBytes n) :
-    (mkBoxedFB b).toFB = b := by
-  funext i
-  simp [mkBoxedFB, BoxedFB.toFB]
-
 def ofBytes {n : Nat} (xs : List Byte) : FixedBytes n :=
   let arr := xs.toArray
   fun i => arr.getD i.val 0
@@ -109,7 +105,8 @@ def ofBytes {n : Nat} (xs : List Byte) : FixedBytes n :=
   let xb := (mkBoxedFB x).toFB
   match rks with
   | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14] =>
-    mkBoxedFB (AES.aesEncryptWithKeys k0 [k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13] k14
+    let mid := [k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13]
+    mkBoxedFB (AES.aesEncryptWithKeys k0 mid k14
       (AES.AESState.ofFixedBytes xb)).toFixedBytes
   | _ => mkBoxedFB xb
 
@@ -287,8 +284,6 @@ instance : Sub (FastElem F d) := ⟨fun x y => fastAdd x (fastNeg y)⟩
 theorem toCarrier_zero : (0 : FastElem F d).toCarrier = 0 := toCarrier_ofCarrier 0
 theorem toCarrier_add (x y : FastElem F d) : (x + y).toCarrier = x.toCarrier + y.toCarrier :=
   toCarrier_fastAdd x y
-theorem toCarrier_neg (x : FastElem F d) : (-x).toCarrier = -x.toCarrier :=
-  toCarrier_fastNeg x
 
 instance : AddCommGroup (FastElem F d) where
   add := fastAdd
@@ -363,10 +358,12 @@ instance : Module (ZMod P256.p256N) FastP256 :=
   inferInstanceAs (Module (ZMod (P256.p256DecodableGroupFamily.order p256Desc)) FastP256)
 
 instance : SMul (ZMod Ed25519.ell25519) FastR255 :=
-  inferInstanceAs (SMul (ZMod (Cslib.Crypto.ristretto255DecodableGroupFamily.order r255Desc)) FastR255)
+  inferInstanceAs
+    (SMul (ZMod (Cslib.Crypto.ristretto255DecodableGroupFamily.order r255Desc)) FastR255)
 
 instance : Module (ZMod Ed25519.ell25519) FastR255 :=
-  inferInstanceAs (Module (ZMod (Cslib.Crypto.ristretto255DecodableGroupFamily.order r255Desc)) FastR255)
+  inferInstanceAs
+    (Module (ZMod (Cslib.Crypto.ristretto255DecodableGroupFamily.order r255Desc)) FastR255)
 
 instance : Fact (Nat.Prime P256.p256N) := ⟨P256.p256N_prime⟩
 instance : Fact (Nat.Prime Ed25519.ell25519) := ⟨Ed25519.ell25519_prime⟩
@@ -401,9 +398,6 @@ def encodeFastR255 (x : FastR255) : List Byte :=
 
 def decodeFastR255 (bs : List Byte) : Option FastR255 :=
   (Ristretto255.decode bs).map FastElem.ofCarrier
-
-def mkUnitMod (q : Nat) [Fact (Nat.Prime q)] (n : Nat) : Option (ZMod q)ˣ :=
-  if h : (n : ZMod q) ≠ 0 then some (Units.mk0 (n : ZMod q) h) else none
 
 def mkUnitModDefault (q : Nat) [Fact (Nat.Prime q)] (n : Nat) (_ : 1 < q) : (ZMod q)ˣ :=
   if h : (n : ZMod q) ≠ 0 then Units.mk0 (n : ZMod q) h
@@ -447,7 +441,8 @@ def ristrettoFromUniformBytesRaw (b64 : List Byte) : List Byte :=
 /-! ### 3. RFC 9591 FROST Helpers (`Ed25519`, `ristretto255`, `P-256`) -/
 
 def ed25519EncodeScalar (k : Nat) : List Byte :=
-  Protocols.EdDSABUFF.encodeExtPoint (Ed25519.extScalarMulBits 253 (k % Ed25519.ell25519) Ed25519.extBasePoint)
+  Protocols.EdDSABUFF.encodeExtPoint
+    (Ed25519.extScalarMulBits 253 (k % Ed25519.ell25519) Ed25519.extBasePoint)
 
 def evalFrostRow (suiteTag : String) (cols : List String) : Bool :=
   match cols with
@@ -470,11 +465,15 @@ def evalFrostRow (suiteTag : String) (cols : List String) : Bool :=
       let cp3 := Protocols.FROST.commitNonces fastP256Gen np3
       let dstPfx := asciiBytes "FROST-P256-SHA256-v1"
       let h4 := SHA2.sha256Bytes (dstPfx ++ asciiBytes "msg" ++ msg)
-      let encCommits := (i2osp 32 1).getD [] ++ encodeFastP256Comp cp1.D ++ encodeFastP256Comp cp1.E ++
+      let encCommits :=
+        (i2osp 32 1).getD [] ++ encodeFastP256Comp cp1.D ++ encodeFastP256Comp cp1.E ++
         (i2osp 32 3).getD [] ++ encodeFastP256Comp cp3.D ++ encodeFastP256Comp cp3.E
       let h5 := SHA2.sha256Bytes (dstPfx ++ asciiBytes "com" ++ encCommits)
       let h2s (dst inp : List Byte) : ZMod q :=
-        (((HashToCurve.hashToFieldPrime HashToCurve.expandMessageXmdSHA256 q 48 dst inp 1).getD []).getD 0 0 : ZMod q)
+        let xs :=
+          (HashToCurve.hashToFieldPrime
+            HashToCurve.expandMessageXmdSHA256 q 48 dst inp 1).getD []
+        (xs.getD 0 0 : ZMod q)
       let pk := sk • fastP256Gen
       let pkBytes := encodeFastP256Comp pk
       let rho1 := h2s (dstPfx ++ asciiBytes "rho") (pkBytes ++ h4 ++ h5 ++ (i2osp 32 1).getD [])
@@ -502,7 +501,8 @@ def evalFrostRow (suiteTag : String) (cols : List String) : Bool :=
       decide (rho1 = pNat bf1H ∧ rho3 = pNat bf3H ∧ z1 = pNat z1H ∧ z3 = pNat z3H) &&
       decide (Protocols.FROST.verifyShare fastP256Gen cp1 rho1 lam1 c (s1 • fastP256Gen) z1) &&
       decide (Protocols.FROST.verifyShare fastP256Gen cp3 rho3 lam3 c (s3 • fastP256Gen) z3) &&
-      !decide (Protocols.FROST.verifyShare fastP256Gen cp1 rho1 lam1 c (s1 • fastP256Gen) (z1 + 1)) &&
+      !decide (Protocols.FROST.verifyShare
+        fastP256Gen cp1 rho1 lam1 c (s1 • fastP256Gen) (z1 + 1)) &&
       decide (Protocols.FROST.verify fastP256Gen h2Fn pk msg aggSig) &&
       !decide (Protocols.FROST.verify fastP256Gen h2Fn pk msg ⟨aggSig.R, aggSig.z + 1⟩) &&
       bytesToHex sigBytes == sigH
@@ -553,7 +553,8 @@ def evalFrostRow (suiteTag : String) (cols : List String) : Bool :=
       decide (rho1 = pNat bf1H ∧ rho3 = pNat bf3H ∧ z1 = pNat z1H ∧ z3 = pNat z3H) &&
       decide (Protocols.FROST.verifyShare fastR255Gen cp1 rho1 lam1 c (s1 • fastR255Gen) z1) &&
       decide (Protocols.FROST.verifyShare fastR255Gen cp3 rho3 lam3 c (s3 • fastR255Gen) z3) &&
-      !decide (Protocols.FROST.verifyShare fastR255Gen cp1 rho1 lam1 c (s1 • fastR255Gen) (z1 + 1)) &&
+      !decide (Protocols.FROST.verifyShare
+        fastR255Gen cp1 rho1 lam1 c (s1 • fastR255Gen) (z1 + 1)) &&
       decide (Protocols.FROST.verify fastR255Gen h2Fn pk msg aggSig) &&
       !decide (Protocols.FROST.verify fastR255Gen h2Fn pk msg ⟨aggSig.R, aggSig.z + 1⟩) &&
       bytesToHex sigBytes == sigH
@@ -665,25 +666,13 @@ def opaqueDeriveScalarLoop (expandXmd : List Byte → List Byte → Nat → Opti
     let inp := seed ++ lenPrefix2 info ++ [Fin.ofNat 256 ctr]
     let ub := (expandXmd inp dst lBytes).getD []
     let sk := (if isLE then bytesToNatLE ub else os2ip ub) % q
-    if sk != 0 then sk else opaqueDeriveScalarLoop expandXmd q lBytes isLE seed info dst fuel (ctr + 1)
+    if sk != 0 then sk
+    else opaqueDeriveScalarLoop expandXmd q lBytes isLE seed info dst fuel (ctr + 1)
 
 def opaqueExpandLabel (hkdfExp : List Byte → List Byte → Nat → Option (List Byte))
     (secret label ctx : List Byte) (len : Nat) : List Byte :=
   let fl := asciiBytes "OPAQUE-" ++ label
   (hkdfExp secret ((i2osp 2 len).getD [] ++ lenPrefix1 fl ++ lenPrefix1 ctx) len).getD []
-
-def decodeMaskedR255 (m : MaskBytes 128) :
-    Option (FastR255 × Protocols.PAKE.OPAQUE.Envelope (List Byte) (List Byte)) :=
-  (decodeFastR255 (m.data.take 32)).map fun pk =>
-    (pk, ⟨(m.data.drop 32).take 32, m.data.drop 64⟩)
-
-def encodeMaskedR255 (pk : FastR255)
-    (env : Protocols.PAKE.OPAQUE.Envelope (List Byte) (List Byte)) : MaskBytes 128 :=
-  if h : env.envelopeNonce.length = 32 ∧ env.authTag.length = 64 then
-    have hpk : (encodeFastR255 pk).length = 32 := Ristretto255.length_encode pk.toCarrier
-    ⟨encodeFastR255 pk ++ env.envelopeNonce ++ env.authTag, by
-      simp [hpk, h.1, h.2]⟩
-  else 0
 
 -- Note: `OPAQUEParams.decodeMasked_encodeMasked` requires round-trip for *all* `env`, so we store
 -- typed fixed-width `MaskBytes 32` / `MaskBytes 64` inside `Envelope`!
@@ -797,9 +786,12 @@ def buildOpaqueR255Params (ctxBytes : List Byte) :
       (MaskBytes 32) (List Byte) (MaskBytes 64) (List Byte) := {
     generator := fastR255Gen
     encodePk := encodeFastR255
-    deriveMaskingKey := fun rpwd => (HKDF.hkdfExpandSHA512 rpwd (asciiBytes "MaskingKey") 64).getD []
-    deriveAuthKey := fun rpwd n => (HKDF.hkdfExpandSHA512 rpwd (n.data ++ asciiBytes "AuthKey") 64).getD []
-    deriveExportKey := fun rpwd n => (HKDF.hkdfExpandSHA512 rpwd (n.data ++ asciiBytes "ExportKey") 64).getD []
+    deriveMaskingKey := fun rpwd =>
+      (HKDF.hkdfExpandSHA512 rpwd (asciiBytes "MaskingKey") 64).getD []
+    deriveAuthKey := fun rpwd n =>
+      (HKDF.hkdfExpandSHA512 rpwd (n.data ++ asciiBytes "AuthKey") 64).getD []
+    deriveExportKey := fun rpwd n =>
+      (HKDF.hkdfExpandSHA512 rpwd (n.data ++ asciiBytes "ExportKey") 64).getD []
     deriveClientSk := fun rpwd n =>
       let seed := (HKDF.hkdfExpandSHA512 rpwd (n.data ++ asciiBytes "PrivateKey") 32).getD []
       let sk := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA512 Ed25519.ell25519 64 true
@@ -809,12 +801,15 @@ def buildOpaqueR255Params (ctxBytes : List Byte) :
       mkMaskBytes 64 (HMAC.hmacSHA512Bytes ak (n.data ++ encodeFastR255 creds.serverPublicKey ++
         lenPrefix2 creds.serverIdentity ++ lenPrefix2 creds.clientIdentity))
   }
-  let serPre (t : Protocols.PAKE.OPAQUE.AKETranscript FastR255 (MaskBytes 32) (MaskBytes 128) (List Byte)) : List Byte :=
+  let serPre
+      (t : Protocols.PAKE.OPAQUE.AKETranscript FastR255 (MaskBytes 32) (MaskBytes 128) (List Byte))
+      : List Byte :=
     asciiBytes "OPAQUEv1-" ++ lenPrefix2 t.context ++ lenPrefix2 t.clientIdentity ++
     encodeFastR255 t.ke1.credentialRequest.blindedMessage ++ t.ke1.authRequest.clientNonce.data ++
     encodeFastR255 t.ke1.authRequest.clientPublicKeyshare ++ lenPrefix2 t.serverIdentity ++
-    encodeFastR255 t.credentialResponse.evaluatedMessage ++ t.credentialResponse.maskingNonce.data ++
-    t.credentialResponse.maskedResponse.data ++ t.serverNonce.data ++ encodeFastR255 t.serverPublicKeyshare
+    encodeFastR255 t.credentialResponse.evaluatedMessage ++
+    t.credentialResponse.maskingNonce.data ++ t.credentialResponse.maskedResponse.data ++
+    t.serverNonce.data ++ encodeFastR255 t.serverPublicKeyshare
   { envelope := ep
     oprfH1 := fun pw =>
       let ub := (HashToCurve.expandMessageXmdSHA512 pw h1Dst 64).getD []
@@ -827,9 +822,11 @@ def buildOpaqueR255Params (ctxBytes : List Byte) :
         seed (asciiBytes "OPAQUE-DeriveKeyPair") dkpDst 256 0
       (sk : ZMod Ed25519.ell25519)
     stretch := id
-    extractRandomizedPwd := fun oprfOut stretched => HKDF.hkdfExtractSHA512 [] (oprfOut ++ stretched)
+    extractRandomizedPwd := fun oprfOut stretched =>
+      HKDF.hkdfExtractSHA512 [] (oprfOut ++ stretched)
     deriveMaskingPad := fun mk mn =>
-      mkMaskBytes 128 ((HKDF.hkdfExpandSHA512 mk (mn.data ++ asciiBytes "CredentialResponsePad") 128).getD [])
+      let padInfo := mn.data ++ asciiBytes "CredentialResponsePad"
+      mkMaskBytes 128 ((HKDF.hkdfExpandSHA512 mk padInfo 128).getD [])
     encodeMasked := encodeMaskedR255Typed
     decodeMasked := decodeMaskedR255Typed
     decodeMasked_encodeMasked := decodeMaskedR255Typed_encode
@@ -842,7 +839,8 @@ def buildOpaqueR255Params (ctxBytes : List Byte) :
       ⟨opaqueExpandLabel HKDF.hkdfExpandSHA512 hs (asciiBytes "ServerMAC") [] 64,
        opaqueExpandLabel HKDF.hkdfExpandSHA512 hs (asciiBytes "ClientMAC") [] 64,
        opaqueExpandLabel HKDF.hkdfExpandSHA512 prk (asciiBytes "SessionKey") ph 64⟩
-    serverMacFn := fun km2 t => mkMaskBytes 64 (HMAC.hmacSHA512Bytes km2 (SHA2.sha512Bytes (serPre t)))
+    serverMacFn := fun km2 t =>
+      mkMaskBytes 64 (HMAC.hmacSHA512Bytes km2 (SHA2.sha512Bytes (serPre t)))
     clientMacFn := fun km3 t smac =>
       mkMaskBytes 64 (HMAC.hmacSHA512Bytes km3 (SHA2.sha512Bytes (serPre t ++ smac.data))) }
 
@@ -856,9 +854,12 @@ def buildOpaqueP256Params (ctxBytes : List Byte) :
       (MaskBytes 32) (List Byte) (MaskBytes 32) (List Byte) := {
     generator := fastP256Gen
     encodePk := encodeFastP256Comp
-    deriveMaskingKey := fun rpwd => (HKDF.hkdfExpandSHA256 rpwd (asciiBytes "MaskingKey") 32).getD []
-    deriveAuthKey := fun rpwd n => (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "AuthKey") 32).getD []
-    deriveExportKey := fun rpwd n => (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "ExportKey") 32).getD []
+    deriveMaskingKey := fun rpwd =>
+      (HKDF.hkdfExpandSHA256 rpwd (asciiBytes "MaskingKey") 32).getD []
+    deriveAuthKey := fun rpwd n =>
+      (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "AuthKey") 32).getD []
+    deriveExportKey := fun rpwd n =>
+      (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "ExportKey") 32).getD []
     deriveClientSk := fun rpwd n =>
       let seed := (HKDF.hkdfExpandSHA256 rpwd (n.data ++ asciiBytes "PrivateKey") 32).getD []
       let sk := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA256 P256.p256N 48 false
@@ -868,12 +869,16 @@ def buildOpaqueP256Params (ctxBytes : List Byte) :
       mkMaskBytes 32 (HMAC.hmacSHA256Bytes ak (n.data ++ encodeFastP256Comp creds.serverPublicKey ++
         lenPrefix2 creds.serverIdentity ++ lenPrefix2 creds.clientIdentity))
   }
-  let serPre (t : Protocols.PAKE.OPAQUE.AKETranscript FastP256 (MaskBytes 32) (MaskBytes 97) (List Byte)) : List Byte :=
+  let serPre
+      (t : Protocols.PAKE.OPAQUE.AKETranscript FastP256 (MaskBytes 32) (MaskBytes 97) (List Byte))
+      : List Byte :=
     asciiBytes "OPAQUEv1-" ++ lenPrefix2 t.context ++ lenPrefix2 t.clientIdentity ++
-    encodeFastP256Comp t.ke1.credentialRequest.blindedMessage ++ t.ke1.authRequest.clientNonce.data ++
+    encodeFastP256Comp t.ke1.credentialRequest.blindedMessage ++
+    t.ke1.authRequest.clientNonce.data ++
     encodeFastP256Comp t.ke1.authRequest.clientPublicKeyshare ++ lenPrefix2 t.serverIdentity ++
-    encodeFastP256Comp t.credentialResponse.evaluatedMessage ++ t.credentialResponse.maskingNonce.data ++
-    t.credentialResponse.maskedResponse.data ++ t.serverNonce.data ++ encodeFastP256Comp t.serverPublicKeyshare
+    encodeFastP256Comp t.credentialResponse.evaluatedMessage ++
+    t.credentialResponse.maskingNonce.data ++ t.credentialResponse.maskedResponse.data ++
+    t.serverNonce.data ++ encodeFastP256Comp t.serverPublicKeyshare
   { envelope := ep
     oprfH1 := fun pw =>
       let P := ((HashToCurve.p256HashToCurveSuite h1Dst).hashToCurve pw).getD 0
@@ -886,9 +891,11 @@ def buildOpaqueP256Params (ctxBytes : List Byte) :
         seed (asciiBytes "OPAQUE-DeriveKeyPair") dkpDst 256 0
       (sk : ZMod P256.p256N)
     stretch := id
-    extractRandomizedPwd := fun oprfOut stretched => HKDF.hkdfExtractSHA256 [] (oprfOut ++ stretched)
+    extractRandomizedPwd := fun oprfOut stretched =>
+      HKDF.hkdfExtractSHA256 [] (oprfOut ++ stretched)
     deriveMaskingPad := fun mk mn =>
-      mkMaskBytes 97 ((HKDF.hkdfExpandSHA256 mk (mn.data ++ asciiBytes "CredentialResponsePad") 97).getD [])
+      let padInfo := mn.data ++ asciiBytes "CredentialResponsePad"
+      mkMaskBytes 97 ((HKDF.hkdfExpandSHA256 mk padInfo 97).getD [])
     encodeMasked := encodeMaskedP256Typed
     decodeMasked := decodeMaskedP256Typed
     decodeMasked_encodeMasked := decodeMaskedP256Typed_encode
@@ -901,7 +908,8 @@ def buildOpaqueP256Params (ctxBytes : List Byte) :
       ⟨opaqueExpandLabel HKDF.hkdfExpandSHA256 hs (asciiBytes "ServerMAC") [] 32,
        opaqueExpandLabel HKDF.hkdfExpandSHA256 hs (asciiBytes "ClientMAC") [] 32,
        opaqueExpandLabel HKDF.hkdfExpandSHA256 prk (asciiBytes "SessionKey") ph 32⟩
-    serverMacFn := fun km2 t => mkMaskBytes 32 (HMAC.hmacSHA256Bytes km2 (SHA2.sha256Bytes (serPre t)))
+    serverMacFn := fun km2 t =>
+      mkMaskBytes 32 (HMAC.hmacSHA256Bytes km2 (SHA2.sha256Bytes (serPre t)))
     clientMacFn := fun km3 t smac =>
       mkMaskBytes 32 (HMAC.hmacSHA256Bytes km3 (SHA2.sha256Bytes (serPre t ++ smac.data))) }
 
@@ -918,6 +926,7 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
     let maskNonce := mkMaskBytes 32 (hexToBytes maskNonceH)
     let srvNonce := mkMaskBytes 32 (hexToBytes srvNonceH)
     let cliNonce := mkMaskBytes 32 (hexToBytes cliNonceH)
+    let dhLabel := asciiBytes "OPAQUE-DeriveDiffieHellmanKeyPair"
     if op == "opaque_ristretto255_sha512" then
       let q := Ed25519.ell25519
       let p := buildOpaqueR255Params ctx
@@ -925,10 +934,12 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
       let rReg := mkUnitModDefault q (bytesToNatLE (hexToBytes blindRegH)) (by decide)
       let rLog := mkUnitModDefault q (bytesToNatLE (hexToBytes blindLogH)) (by decide)
       let srvSk := mkUnitModDefault q (bytesToNatLE (hexToBytes srvSkH)) (by decide)
-      let cliEph := mkUnitModDefault q (opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA512 q 64 true
-        (hexToBytes cliKsSeedH) (asciiBytes "OPAQUE-DeriveDiffieHellmanKeyPair") dkpDst 256 0) (by decide)
-      let srvEph := mkUnitModDefault q (opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA512 q 64 true
-        (hexToBytes srvKsSeedH) (asciiBytes "OPAQUE-DeriveDiffieHellmanKeyPair") dkpDst 256 0) (by decide)
+      let cliEphNat := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA512 q 64 true
+        (hexToBytes cliKsSeedH) dhLabel dkpDst 256 0
+      let srvEphNat := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA512 q 64 true
+        (hexToBytes srvKsSeedH) dhLabel dkpDst 256 0
+      let cliEph := mkUnitModDefault q cliEphNat (by decide)
+      let srvEph := mkUnitModDefault q srvEphNat (by decide)
       let srvPk := srvSk • fastR255Gen
       match Protocols.PAKE.OPAQUE.createRegistrationRequest p pw rReg with
       | none => false
@@ -936,18 +947,23 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
         match Protocols.PAKE.OPAQUE.createRegistrationResponse p regReq srvPk credId oprfSeed with
         | none => false
         | some regResp =>
-          match Protocols.PAKE.OPAQUE.finalizeRegistrationRequest p pw rReg regResp (some srvId) (some cliId) envNonce with
+          match Protocols.PAKE.OPAQUE.finalizeRegistrationRequest
+              p pw rReg regResp (some srvId) (some cliId) envNonce with
           | none => false
           | some regOut =>
-            let regUpBytes := encodeFastR255 regOut.record.clientPublicKey ++ regOut.record.maskingKey ++
+            let regUpBytes := encodeFastR255 regOut.record.clientPublicKey ++
+              regOut.record.maskingKey ++
               regOut.record.envelope.envelopeNonce.data ++ regOut.record.envelope.authTag.data
-            let regRespBytes := encodeFastR255 regResp.evaluatedMessage ++ encodeFastR255 regResp.serverPublicKey
+            let regRespBytes :=
+              encodeFastR255 regResp.evaluatedMessage ++ encodeFastR255 regResp.serverPublicKey
             match Protocols.PAKE.OPAQUE.generateKE1 p pw rLog cliNonce cliEph with
             | none => false
             | some ke1Res =>
               let ke1Bytes := encodeFastR255 ke1Res.ke1.credentialRequest.blindedMessage ++
-                ke1Res.ke1.authRequest.clientNonce.data ++ encodeFastR255 ke1Res.ke1.authRequest.clientPublicKeyshare
-              match Protocols.PAKE.OPAQUE.generateKE2 p (some srvId) srvSk regOut.record credId oprfSeed
+                ke1Res.ke1.authRequest.clientNonce.data ++
+                encodeFastR255 ke1Res.ke1.authRequest.clientPublicKeyshare
+              match Protocols.PAKE.OPAQUE.generateKE2
+                  p (some srvId) srvSk regOut.record credId oprfSeed
                   ke1Res.ke1 (some cliId) maskNonce srvNonce srvEph with
               | none => false
               | some ke2Res =>
@@ -957,14 +973,16 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
                   ke2Res.ke2.authResponse.serverNonce.data ++
                   encodeFastR255 ke2Res.ke2.authResponse.serverPublicKeyshare ++
                   ke2Res.ke2.authResponse.serverMac.data
-                match Protocols.PAKE.OPAQUE.generateKE3 p ke1Res.state (some cliId) (some srvId) ke2Res.ke2 with
+                match Protocols.PAKE.OPAQUE.generateKE3
+                    p ke1Res.state (some cliId) (some srvId) ke2Res.ke2 with
                 | none => false
                 | some cliFin =>
                   let srvFin := Protocols.PAKE.OPAQUE.serverFinish ke2Res.state cliFin.ke3
                   let badSrvFin := Protocols.PAKE.OPAQUE.serverFinish ke2Res.state
                     ⟨mkMaskBytes 64 (flipByteAt 0 cliFin.ke3.clientMac.data)⟩
                   let badPwSt := { ke1Res.state with password := pw ++ [0x00] }
-                  let badPwKe3 := Protocols.PAKE.OPAQUE.generateKE3 p badPwSt (some cliId) (some srvId) ke2Res.ke2
+                  let badPwKe3 := Protocols.PAKE.OPAQUE.generateKE3
+                    p badPwSt (some cliId) (some srvId) ke2Res.ke2
                   bytesToHex (encodeFastR255 srvPk) == srvPkH &&
                   bytesToHex (encodeFastR255 regReq.blindedMessage) == regReqH &&
                   bytesToHex regRespBytes == regRespH &&
@@ -985,10 +1003,12 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
       let rReg := mkUnitModDefault q (os2ip (hexToBytes blindRegH)) (by decide)
       let rLog := mkUnitModDefault q (os2ip (hexToBytes blindLogH)) (by decide)
       let srvSk := mkUnitModDefault q (os2ip (hexToBytes srvSkH)) (by decide)
-      let cliEph := mkUnitModDefault q (opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA256 q 48 false
-        (hexToBytes cliKsSeedH) (asciiBytes "OPAQUE-DeriveDiffieHellmanKeyPair") dkpDst 256 0) (by decide)
-      let srvEph := mkUnitModDefault q (opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA256 q 48 false
-        (hexToBytes srvKsSeedH) (asciiBytes "OPAQUE-DeriveDiffieHellmanKeyPair") dkpDst 256 0) (by decide)
+      let cliEphNat := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA256 q 48 false
+        (hexToBytes cliKsSeedH) dhLabel dkpDst 256 0
+      let srvEphNat := opaqueDeriveScalarLoop HashToCurve.expandMessageXmdSHA256 q 48 false
+        (hexToBytes srvKsSeedH) dhLabel dkpDst 256 0
+      let cliEph := mkUnitModDefault q cliEphNat (by decide)
+      let srvEph := mkUnitModDefault q srvEphNat (by decide)
       let srvPk := srvSk • fastP256Gen
       match Protocols.PAKE.OPAQUE.createRegistrationRequest p pw rReg with
       | none => false
@@ -996,18 +1016,23 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
         match Protocols.PAKE.OPAQUE.createRegistrationResponse p regReq srvPk credId oprfSeed with
         | none => false
         | some regResp =>
-          match Protocols.PAKE.OPAQUE.finalizeRegistrationRequest p pw rReg regResp (some srvId) (some cliId) envNonce with
+          match Protocols.PAKE.OPAQUE.finalizeRegistrationRequest
+              p pw rReg regResp (some srvId) (some cliId) envNonce with
           | none => false
           | some regOut =>
-            let regUpBytes := encodeFastP256Comp regOut.record.clientPublicKey ++ regOut.record.maskingKey ++
+            let regUpBytes := encodeFastP256Comp regOut.record.clientPublicKey ++
+              regOut.record.maskingKey ++
               regOut.record.envelope.envelopeNonce.data ++ regOut.record.envelope.authTag.data
-            let regRespBytes := encodeFastP256Comp regResp.evaluatedMessage ++ encodeFastP256Comp regResp.serverPublicKey
+            let regRespBytes := encodeFastP256Comp regResp.evaluatedMessage ++
+              encodeFastP256Comp regResp.serverPublicKey
             match Protocols.PAKE.OPAQUE.generateKE1 p pw rLog cliNonce cliEph with
             | none => false
             | some ke1Res =>
               let ke1Bytes := encodeFastP256Comp ke1Res.ke1.credentialRequest.blindedMessage ++
-                ke1Res.ke1.authRequest.clientNonce.data ++ encodeFastP256Comp ke1Res.ke1.authRequest.clientPublicKeyshare
-              match Protocols.PAKE.OPAQUE.generateKE2 p (some srvId) srvSk regOut.record credId oprfSeed
+                ke1Res.ke1.authRequest.clientNonce.data ++
+                encodeFastP256Comp ke1Res.ke1.authRequest.clientPublicKeyshare
+              match Protocols.PAKE.OPAQUE.generateKE2
+                  p (some srvId) srvSk regOut.record credId oprfSeed
                   ke1Res.ke1 (some cliId) maskNonce srvNonce srvEph with
               | none => false
               | some ke2Res =>
@@ -1017,14 +1042,16 @@ def evalOpaqueRow (op : String) (cols : List String) : Bool :=
                   ke2Res.ke2.authResponse.serverNonce.data ++
                   encodeFastP256Comp ke2Res.ke2.authResponse.serverPublicKeyshare ++
                   ke2Res.ke2.authResponse.serverMac.data
-                match Protocols.PAKE.OPAQUE.generateKE3 p ke1Res.state (some cliId) (some srvId) ke2Res.ke2 with
+                match Protocols.PAKE.OPAQUE.generateKE3
+                    p ke1Res.state (some cliId) (some srvId) ke2Res.ke2 with
                 | none => false
                 | some cliFin =>
                   let srvFin := Protocols.PAKE.OPAQUE.serverFinish ke2Res.state cliFin.ke3
                   let badSrvFin := Protocols.PAKE.OPAQUE.serverFinish ke2Res.state
                     ⟨mkMaskBytes 32 (flipByteAt 0 cliFin.ke3.clientMac.data)⟩
                   let badPwSt := { ke1Res.state with password := pw ++ [0x00] }
-                  let badPwKe3 := Protocols.PAKE.OPAQUE.generateKE3 p badPwSt (some cliId) (some srvId) ke2Res.ke2
+                  let badPwKe3 := Protocols.PAKE.OPAQUE.generateKE3
+                    p badPwSt (some cliId) (some srvId) ke2Res.ke2
                   bytesToHex (encodeFastP256Comp srvPk) == srvPkH &&
                   bytesToHex (encodeFastP256Comp regReq.blindedMessage) == regReqH &&
                   bytesToHex regRespBytes == regRespH &&
@@ -1078,10 +1105,22 @@ def evalMlsTreeMath (nLeaves : Nat) (rootS leftS rightS parentS sibS : String) :
     if hle : lvl ≤ h then
       if hoff : off < 2 ^ (h - lvl) then
         let pos : Protocols.Messaging.TreeKEM.NodePos h := ⟨lvl, off, hle, hoff⟩
-        let lStr := if h0 : 0 < pos.level then toString (nodePosToFlat (Protocols.Messaging.TreeKEM.leftChild pos h0)) else "none"
-        let rStr := if h0 : 0 < pos.level then toString (nodePosToFlat (Protocols.Messaging.TreeKEM.rightChild pos h0)) else "none"
-        let pStr := if hh : pos.level < h then toString (nodePosToFlat (Protocols.Messaging.TreeKEM.parent pos hh)) else "none"
-        let sStr := if hh : pos.level < h then toString (nodePosToFlat (Protocols.Messaging.TreeKEM.sibling pos hh)) else "none"
+        let lStr :=
+          if h0 : 0 < pos.level then
+            toString (nodePosToFlat (Protocols.Messaging.TreeKEM.leftChild pos h0))
+          else "none"
+        let rStr :=
+          if h0 : 0 < pos.level then
+            toString (nodePosToFlat (Protocols.Messaging.TreeKEM.rightChild pos h0))
+          else "none"
+        let pStr :=
+          if hh : pos.level < h then
+            toString (nodePosToFlat (Protocols.Messaging.TreeKEM.parent pos hh))
+          else "none"
+        let sStr :=
+          if hh : pos.level < h then
+            toString (nodePosToFlat (Protocols.Messaging.TreeKEM.sibling pos hh))
+          else "none"
         lStr == lefts.getD x "" && rStr == rights.getD x "" &&
         pStr == parents.getD x "" && sStr == sibs.getD x ""
       else false
@@ -1207,7 +1246,8 @@ def evalHpkeRow (cols : List String) : Bool :=
             Protocols.HPKE.HPKELabel.sharedSecret.toBytes kemCtx 32).getD []
           bytesToHex pkEGot == pkEmH && bytesToHex pkEGot == encH &&
           bytesToHex pkRGot == pkRmH && bytesToHex ssGot == ssH
-      let ksCtx := Protocols.HPKE.keyScheduleContext suite mode (hexToBytes infoH) (hexToBytes pskIdH)
+      let ksCtx := Protocols.HPKE.keyScheduleContext suite mode
+        (hexToBytes infoH) (hexToBytes pskIdH)
       match Protocols.HPKE.keySchedule suite mode (hexToBytes ssH) (hexToBytes infoH)
           (hexToBytes pskH) (hexToBytes pskIdH) with
       | none => false
@@ -1247,20 +1287,30 @@ def r255HashToScalar (mode : Byte) (msg : List Byte) : ZMod Ed25519.ell25519 :=
 
 def p256HashToScalar (mode : Byte) (msg : List Byte) : ZMod P256.p256N :=
   let dst := Wire.hashToScalarDST mode Wire.p256Sha256.suiteIDBytes
-  (((HashToCurve.hashToFieldPrime HashToCurve.expandMessageXmdSHA256 P256.p256N 48 dst msg 1).getD []).getD 0 0 : ZMod P256.p256N)
+  let xs :=
+    (HashToCurve.hashToFieldPrime
+      HashToCurve.expandMessageXmdSHA256 P256.p256N 48 dst msg 1).getD []
+  (xs.getD 0 0 : ZMod P256.p256N)
 
 def r255DLEQHashes (mode : Byte) : DLEQHashes Ed25519.ell25519 FastR255 where
   batchWeight pk i c d :=
-    let seed := SHA2.sha512Bytes ((Wire.seedInput (encodeFastR255 pk) mode Wire.ristretto255Sha512.suiteIDBytes).getD [])
-    r255HashToScalar mode ((Wire.compositeInput seed i (encodeFastR255 c) (encodeFastR255 d)).getD [])
+    let seedIn :=
+      (Wire.seedInput (encodeFastR255 pk) mode Wire.ristretto255Sha512.suiteIDBytes).getD []
+    let seed := SHA2.sha512Bytes seedIn
+    let comp := (Wire.compositeInput seed i (encodeFastR255 c) (encodeFastR255 d)).getD []
+    r255HashToScalar mode comp
   challenge pk m z t2 t3 :=
     r255HashToScalar mode ((Wire.challengeInput (encodeFastR255 pk) (encodeFastR255 m)
       (encodeFastR255 z) (encodeFastR255 t2) (encodeFastR255 t3)).getD [])
 
 def p256DLEQHashes (mode : Byte) : DLEQHashes P256.p256N FastP256 where
   batchWeight pk i c d :=
-    let seed := SHA2.sha256Bytes ((Wire.seedInput (encodeFastP256Comp pk) mode Wire.p256Sha256.suiteIDBytes).getD [])
-    p256HashToScalar mode ((Wire.compositeInput seed i (encodeFastP256Comp c) (encodeFastP256Comp d)).getD [])
+    let seedIn :=
+      (Wire.seedInput (encodeFastP256Comp pk) mode Wire.p256Sha256.suiteIDBytes).getD []
+    let seed := SHA2.sha256Bytes seedIn
+    let comp :=
+      (Wire.compositeInput seed i (encodeFastP256Comp c) (encodeFastP256Comp d)).getD []
+    p256HashToScalar mode comp
   challenge pk m z t2 t3 :=
     p256HashToScalar mode ((Wire.challengeInput (encodeFastP256Comp pk) (encodeFastP256Comp m)
       (encodeFastP256Comp z) (encodeFastP256Comp t2) (encodeFastP256Comp t3)).getD [])
@@ -1324,7 +1374,8 @@ def evalOprfRow (op : String) (cols : List String) : Bool :=
             let prfBytes := natToBytesLE 32 ve.proof.c.val ++ natToBytesLE 32 ve.proof.s.val
             let fin := RFC9497.poprfFinalize fastR255Gen hashes h2Poprf h3 pk inp info r blinded ve
             let dir := RFC9497.poprfEvaluate h1 h2Poprf h3 sk inp info
-            let badFin := RFC9497.poprfFinalize fastR255Gen hashes h2Poprf h3 pk inp (info ++ [0x01]) r blinded ve
+            let badFin := RFC9497.poprfFinalize
+              fastR255Gen hashes h2Poprf h3 pk inp (info ++ [0x01]) r blinded ve
             bOk && bytesToHex (encodeFastR255 pk) == pkH &&
             bytesToHex (encodeFastR255 ve.evaluatedElement) == evalH &&
             bytesToHex prfBytes == proofH &&
@@ -1384,7 +1435,8 @@ def evalOprfRow (op : String) (cols : List String) : Bool :=
             let prfBytes := (i2osp 32 ve.proof.c.val).getD [] ++ (i2osp 32 ve.proof.s.val).getD []
             let fin := RFC9497.poprfFinalize fastP256Gen hashes h2Poprf h3 pk inp info r blinded ve
             let dir := RFC9497.poprfEvaluate h1 h2Poprf h3 sk inp info
-            let badFin := RFC9497.poprfFinalize fastP256Gen hashes h2Poprf h3 pk inp (info ++ [0x01]) r blinded ve
+            let badFin := RFC9497.poprfFinalize
+              fastP256Gen hashes h2Poprf h3 pk inp (info ++ [0x01]) r blinded ve
             bOk && bytesToHex (encodeFastP256Comp pk) == pkH &&
             bytesToHex (encodeFastP256Comp ve.evaluatedElement) == evalH &&
             bytesToHex prfBytes == proofH &&
@@ -1411,6 +1463,9 @@ def jsonEscape (s : String) : String :=
     else if c == '\t' then ['\\', 't']
     else [c]
 
+def malformedRow (suite op cid : String) (rest : List String) : Except FailureRecord String :=
+  .error ⟨suite, op, cid, "", "", 0, "valid_row", String.intercalate "," rest⟩
+
 def evalRow (cols : List String) : Except FailureRecord String :=
   match cols with
   | "rfc9605_sframe" :: "header_ok" :: cid :: kidS :: ctrS :: encH :: _ =>
@@ -1432,27 +1487,34 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       "CslibFrontier/Crypto/Protocols/SFrame/Spec.lean",
       "Cslib.Crypto.Protocols.SFrame.decodeHeader", 380, "none", "some"⟩
 
-  | "rfc9605_sframe" :: "ctr_hmac" :: cid :: csS :: keyH :: encKH :: authKH :: nonceH :: aadH :: ptH :: ctH :: _ =>
+  | "rfc9605_sframe" :: "ctr_hmac" :: cid :: csS :: keyH :: encKH :: authKH ::
+      nonceH :: aadH :: ptH :: ctH :: _ =>
     match Protocols.SFrame.CipherSuite.fromId csS.toNat! with
     | none => .error ⟨"rfc9605_sframe", "ctr_hmac", cid,
         "CslibFrontier/Crypto/Protocols/SFrame/Spec.lean",
         "Cslib.Crypto.Protocols.SFrame.CipherSuite.fromId", 175, csS, "none"⟩
     | some suite =>
       let key := hexToBytes keyH
+      let nonce := hexToBytes nonceH
+      let aad := hexToBytes aadH
+      let pt := hexToBytes ptH
+      let ct := hexToBytes ctH
       let sub := Protocols.SFrame.deriveCtrHmacSubkeys key
-      let enc := Protocols.SFrame.ctrHmacEncrypt suite.tagLen key (hexToBytes nonceH) (hexToBytes aadH) (hexToBytes ptH)
-      let dec := Protocols.SFrame.ctrHmacDecrypt suite.tagLen key (hexToBytes nonceH) (hexToBytes aadH) (hexToBytes ctH)
-      let badDec := Protocols.SFrame.ctrHmacDecrypt suite.tagLen key (hexToBytes nonceH) (hexToBytes aadH)
-        (flipByteAt (hexToBytes ctH |>.length |>.pred) (hexToBytes ctH))
+      let enc := Protocols.SFrame.ctrHmacEncrypt suite.tagLen key nonce aad pt
+      let dec := Protocols.SFrame.ctrHmacDecrypt suite.tagLen key nonce aad ct
+      let badDec := Protocols.SFrame.ctrHmacDecrypt suite.tagLen key nonce aad
+        (flipByteAt ct.length.pred ct)
       let ok := sub == (hexToBytes encKH, hexToBytes authKH) &&
-        enc == some (hexToBytes ctH) && dec == some (hexToBytes ptH) && badDec.isNone
+        enc == some ct && dec == some pt && badDec.isNone
       if ok then .ok "rfc9605_sframe"
       else .error ⟨"rfc9605_sframe", "ctr_hmac", cid,
         "CslibFrontier/Crypto/Protocols/SFrame/Spec.lean",
         "Cslib.Crypto.Protocols.SFrame.ctrHmacEncrypt", 989, ctH,
         match enc with | some c => bytesToHex c | none => "none"⟩
 
-  | "rfc9605_sframe" :: "sframe_e2e" :: cid :: csS :: kidS :: ctrS :: baseKH :: keyLblH :: saltLblH :: secH :: sfKeyH :: sfSaltH :: metaH :: nonceH :: aadH :: ptH :: ctH :: _ =>
+  | "rfc9605_sframe" :: "sframe_e2e" :: cid :: csS :: kidS :: ctrS :: baseKH ::
+      keyLblH :: saltLblH :: secH :: sfKeyH :: sfSaltH :: metaH ::
+      nonceH :: aadH :: ptH :: ctH :: _ =>
     match Protocols.SFrame.CipherSuite.fromId csS.toNat! with
     | none => .error ⟨"rfc9605_sframe", "sframe_e2e", cid,
         "CslibFrontier/Crypto/Protocols/SFrame/Spec.lean",
@@ -1462,28 +1524,35 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       let h : Protocols.SFrame.Header := ⟨kid, ctr⟩
       let baseK := hexToBytes baseKH; let metaB := hexToBytes metaH
       let pt := hexToBytes ptH; let ctExp := hexToBytes ctH
+      let sfSalt := hexToBytes sfSaltH
       let kdfOk :=
         Protocols.SFrame.sframeKeyLabel suite kid == some (hexToBytes keyLblH) &&
         Protocols.SFrame.sframeSaltLabel suite kid == some (hexToBytes saltLblH) &&
         Protocols.SFrame.deriveSecret suite baseK == hexToBytes secH &&
-        Protocols.SFrame.deriveKeySalt suite kid baseK == some ⟨hexToBytes sfKeyH, hexToBytes sfSaltH⟩ &&
-        Protocols.SFrame.deriveNonce suite.nonceLen (hexToBytes sfSaltH) ctr == some (hexToBytes nonceH) &&
+        Protocols.SFrame.deriveKeySalt suite kid baseK ==
+          some ⟨hexToBytes sfKeyH, sfSalt⟩ &&
+        Protocols.SFrame.deriveNonce suite.nonceLen sfSalt ctr ==
+          some (hexToBytes nonceH) &&
         Protocols.SFrame.frameAAD (Protocols.SFrame.encodeHeader h) metaB == hexToBytes aadH &&
         (Protocols.SFrame.ratchetBaseKey suite baseK).length == suite.hashLen
       let frameOk :=
         if suite.isCtrHmac then
+          let keyFn := fun k => if k == kid then some baseK else none
           let enc := Protocols.SFrame.sframeCtrHmacEncrypt suite baseK h metaB pt
-          let dec := Protocols.SFrame.sframeCtrHmacDecrypt suite
-            (fun k => if k == kid then some baseK else none) metaB ctExp
-          let bad := Protocols.SFrame.sframeCtrHmacDecrypt suite
-            (fun k => if k == kid then some baseK else none) metaB (flipByteAt (ctExp.length - 1) ctExp)
+          let dec := Protocols.SFrame.sframeCtrHmacDecrypt suite keyFn metaB ctExp
+          let bad := Protocols.SFrame.sframeCtrHmacDecrypt suite keyFn metaB
+            (flipByteAt (ctExp.length - 1) ctExp)
           enc == some ctExp && dec == some pt && bad.isNone
         else
-          let aead := if suite == .aes128GcmSha256_128 then aes128GcmNonceCipher else aes256GcmNonceCipher
-          let ks (k : Nat) := if k == kid then Protocols.SFrame.deriveKeySalt suite k baseK else none
+          let aead :=
+            if suite == .aes128GcmSha256_128 then aes128GcmNonceCipher
+            else aes256GcmNonceCipher
+          let ks (k : Nat) :=
+            if k == kid then Protocols.SFrame.deriveKeySalt suite k baseK else none
           let enc := Protocols.SFrame.sframeEncryptWith aead suite ks h metaB pt
           let dec := Protocols.SFrame.sframeDecryptWith aead suite ks metaB ctExp
-          let bad := Protocols.SFrame.sframeDecryptWith aead suite ks metaB (flipByteAt (ctExp.length - 1) ctExp)
+          let bad := Protocols.SFrame.sframeDecryptWith aead suite ks metaB
+            (flipByteAt (ctExp.length - 1) ctExp)
           enc == some ctExp && dec == some pt && bad.isNone
       if kdfOk && frameOk then .ok "rfc9605_sframe"
       else .error ⟨"rfc9605_sframe", "sframe_e2e", cid,
@@ -1534,7 +1603,8 @@ def evalRow (cols : List String) : Except FailureRecord String :=
     let polRejR := { Protocols.EdDSABUFF.rfc8032CofactorlessPolicy with rejectSmallOrderR := true }
     let polOk :=
       Ed25519.verify pk msg sig == expCof &&
-      Protocols.EdDSABUFF.verifyWithPolicy Protocols.EdDSABUFF.rfc8032CofactoredPolicy pk msg sig == expCof &&
+      Protocols.EdDSABUFF.verifyWithPolicy
+        Protocols.EdDSABUFF.rfc8032CofactoredPolicy pk msg sig == expCof &&
       Protocols.EdDSABUFF.verifyCofactorless pk msg sig == expCfl &&
       Protocols.EdDSABUFF.verifyStrict pk msg sig == expStrict &&
       Protocols.EdDSABUFF.verifyWithPolicy polRejR pk msg sig == expRejR
@@ -1549,17 +1619,18 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       | dstH :: msgH :: pxH :: pyH :: _ =>
         let dst := hexToBytes dstH; let msg := hexToBytes msgH
         let expPt : P256.AffineNat := ⟨os2ip (hexToBytes pxH), os2ip (hexToBytes pyH)⟩
+        let suiteH2c := HashToCurve.p256HashToCurveSuite dst
         let ok :=
           if op == "p256_ro" then
             HashToCurve.p256HashToCurveRaw dst msg == some (some expPt) &&
-            ((HashToCurve.p256HashToCurveSuite dst).hashToCurve msg).map P256.toRaw == some (some expPt)
+            (suiteH2c.hashToCurve msg).map P256.toRaw == some (some expPt)
           else
-            ((HashToCurve.p256HashToCurveSuite dst).encodeToCurve msg).map P256.toRaw == some (some expPt)
+            (suiteH2c.encodeToCurve msg).map P256.toRaw == some (some expPt)
         if ok then .ok "rfc9380_hash_to_curve"
         else .error ⟨"rfc9380_hash_to_curve", op, cid,
           "CslibFrontier/Crypto/Primitives/Curves/HashToCurve.lean",
           "Cslib.Crypto.HashToCurve.p256HashToCurveSuite", 520, pxH, "mismatch"⟩
-      | _ => .ok "rfc9380_hash_to_curve"
+      | _ => malformedRow "rfc9380_hash_to_curve" op cid rest
     else
       match rest with
       | dstH :: msgH :: lenS :: ubH :: _ =>
@@ -1573,7 +1644,7 @@ def evalRow (cols : List String) : Except FailureRecord String :=
         else .error ⟨"rfc9380_hash_to_curve", op, cid,
           "CslibFrontier/Crypto/Primitives/Curves/HashToCurve.lean",
           "Cslib.Crypto.HashToCurve.expandMessageXmd", 205, ubH, got⟩
-      | _ => .ok "rfc9380_hash_to_curve"
+      | _ => malformedRow "rfc9380_hash_to_curve" op cid rest
 
   | "rfc9496_ristretto255" :: "generator_mul" :: cid :: kS :: encH :: _ =>
     let k := kS.toNat!
@@ -1621,13 +1692,15 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       "CslibFrontier/Crypto/Protocols/PAKE/OPAQUE/Protocol.lean",
       "Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3", 629, "true", "false"⟩
 
-  | "rfc9420_mls" :: "tree_math_pow2" :: cid :: nLS :: rootS :: leftS :: rightS :: parS :: sibS :: _ =>
+  | "rfc9420_mls" :: "tree_math_pow2" :: cid ::
+      nLS :: rootS :: leftS :: rightS :: parS :: sibS :: _ =>
     if evalMlsTreeMath nLS.toNat! rootS leftS rightS parS sibS then .ok "rfc9420_mls"
     else .error ⟨"rfc9420_mls", "tree_math_pow2", cid,
       "CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean",
       "Cslib.Crypto.Protocols.Messaging.TreeKEM.NodePos", 155, "true", "false"⟩
 
-  | "rfc9420_mls" :: op :: cid :: prevInitH :: commitH :: ctxH :: pskH :: joinerH :: welcomeH :: encH :: expH :: authH :: extH :: confH :: membH :: resPskH :: initH :: _ =>
+  | "rfc9420_mls" :: op :: cid :: prevInitH :: commitH :: ctxH :: pskH :: joinerH ::
+      welcomeH :: encH :: expH :: authH :: extH :: confH :: membH :: resPskH :: initH :: _ =>
     let use512 := op == "key_schedule_sha512"
     let nh := if use512 then 64 else 32
     let hkdfExt := if use512 then HKDF.hkdfExtractSHA512 else HKDF.hkdfExtractSHA256
@@ -1637,8 +1710,8 @@ def evalRow (cols : List String) : Except FailureRecord String :=
     let deriveSec (sec : List Byte) (lbl : String) : List Byte :=
       mlsExpandWithLabel hkdfExp sec lbl [] nh
     let sched : Protocols.Messaging.MLS.MLSSchedule (List Byte) (List Byte) := {
-      extractJoiner := fun prevInit commitSec =>
-        mlsExpandWithLabel hkdfExp (hkdfExt prevInit commitSec) "joiner" ctxBytes nh
+      extractJoiner := fun prevInit commitSec c =>
+        mlsExpandWithLabel hkdfExp (hkdfExt prevInit commitSec) "joiner" c nh
       extractEpoch := fun joiner c =>
         mlsExpandWithLabel hkdfExp (hkdfExt joiner pskBytes) "epoch" c nh
       deriveApplication := fun ep => deriveSec ep "encryption"
@@ -1671,7 +1744,9 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       "CslibFrontier/Crypto/Protocols/HPKE/Spec.lean",
       "Cslib.Crypto.Protocols.HPKE.keySchedule", 626, "true", "false"⟩
 
-  | "rfc9458_ohttp" :: "ohttp_app_a" :: cid :: kidS :: kemS :: kdfS :: aeadS :: skRH :: pkRH :: skEH :: encH :: reqH :: encReqH :: respH :: respNonceH :: aeadKH :: aeadNH :: encRespH :: _ =>
+  | "rfc9458_ohttp" :: "ohttp_app_a" :: cid :: kidS :: kemS :: kdfS :: aeadS ::
+      skRH :: pkRH :: skEH :: encH :: reqH :: encReqH ::
+      respH :: respNonceH :: aeadKH :: aeadNH :: encRespH :: _ =>
     match buildHpkeSuite kemS.toNat! kdfS.toNat! aeadS.toNat!,
           Protocols.OHTTP.encodeHeader kidS.toNat! kemS.toNat! kdfS.toNat! aeadS.toNat! with
     | some suite, some hdrBytes =>
@@ -1681,8 +1756,9 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       let dhR := Curve25519.x25519 (hexToBytes skRH) (hexToBytes encH)
       let eaePrk := Protocols.HPKE.labeledExtract HKDF.byteKDFSHA256 kSid []
         Protocols.HPKE.HPKELabel.eaePrk.toBytes dh
+      let kemCtx := hexToBytes encH ++ hexToBytes pkRH
       let ss := (Protocols.HPKE.labeledExpand HKDF.byteKDFSHA256 kSid eaePrk
-        Protocols.HPKE.HPKELabel.sharedSecret.toBytes (hexToBytes encH ++ hexToBytes pkRH) 32).getD []
+        Protocols.HPKE.HPKELabel.sharedSecret.toBytes kemCtx 32).getD []
       let reqInfo := Protocols.OHTTP.ohttpRequestInfo hdrBytes
       let appAOk :=
         match Protocols.HPKE.keySchedule suite .modeBase ss reqInfo [] [] with
@@ -1697,12 +1773,14 @@ def evalRow (cols : List String) : Except FailureRecord String :=
               (hexToBytes respNonceH) Protocols.OHTTP.ohttpResponseLabel
             let encResp := Protocols.OHTTP.encapsulateResponse suite ctx1 (hexToBytes encH)
               (hexToBytes respNonceH) (hexToBytes respH)
-            let decResp := encResp.bind (Protocols.OHTTP.decapsulateResponse suite ctx1 (hexToBytes encH))
+            let decResp := encResp.bind
+              (Protocols.OHTTP.decapsulateResponse suite ctx1 (hexToBytes encH))
+            let encRespBytes := encResp.map Protocols.OHTTP.EncapsulatedResponse.toBytes
             dh == dhR &&
             bytesToHex wireReq.toBytes == encReqH &&
             ptReq == hexToBytes reqH &&
             rKeys == some ⟨hexToBytes aeadKH, hexToBytes aeadNH⟩ &&
-            (encResp.map Protocols.OHTTP.EncapsulatedResponse.toBytes) == some (hexToBytes encRespH) &&
+            encRespBytes == some (hexToBytes encRespH) &&
             decResp == some (hexToBytes respH)
           | _, _ => false
       -- 2. Group-level OHTTP & Chunked OHTTP round-trip + prefix-truncation rejection over FastP256
@@ -1716,7 +1794,8 @@ def evalRow (cols : List String) : Except FailureRecord String :=
           let skEP := mkUnitModDefault P256.p256N 11 (by decide)
           let pkRP := dhkem.pkOfSk skRP
           let stdOk :=
-            match Protocols.OHTTP.encapsulateRequest dhkem suiteP hdrP pkRP (hexToBytes reqH) skEP with
+            match Protocols.OHTTP.encapsulateRequest
+                dhkem suiteP hdrP pkRP (hexToBytes reqH) skEP with
             | none => false
             | some (eReq, _) =>
               match Protocols.OHTTP.decapsulateRequest dhkem suiteP hdrP skRP eReq with
@@ -1747,7 +1826,8 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       "CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean",
       "Cslib.Crypto.Protocols.OPRF.RFC9497.blind", 167, "true", "false"⟩
 
-  | "rfc9578_privacy_pass" :: "privacypass_a1" :: cid :: _skIH :: pkIH :: chalH :: nonceH :: _blindH :: reqH :: respH :: tokH :: _ =>
+  | "rfc9578_privacy_pass" :: "privacypass_a1" :: cid ::
+      _skIH :: pkIH :: chalH :: nonceH :: _blindH :: reqH :: respH :: tokH :: _ =>
     let pkI := hexToBytes pkIH; let chalB := hexToBytes chalH
     let nonceB := hexToBytes nonceH; let reqB := hexToBytes reqH
     let respB := hexToBytes respH; let tokB := hexToBytes tokH
@@ -1794,12 +1874,14 @@ def evalRow (cols : List String) : Except FailureRecord String :=
         match Protocols.PrivacyPass.issueToken fastP256Gen hashes skP bReq 77 with
         | none => false
         | some vResp =>
-          match Protocols.PrivacyPass.finalizeToken fastP256Gen hashes h2 pkP nonceB chalDig tokKeyId rP bReq vResp with
+          match Protocols.PrivacyPass.finalizeToken
+              fastP256Gen hashes h2 pkP nonceB chalDig tokKeyId rP bReq vResp with
           | none => false
           | some tokP =>
+            let badTok := { tokP with authenticator := flipByteAt 0 tokP.authenticator }
             Protocols.PrivacyPass.verifyToken h1 h2 skP tokP &&
             Protocols.PrivacyPass.redeemToken h1 h2 skP chalDig tokKeyId tokP &&
-            !Protocols.PrivacyPass.verifyToken h1 h2 skP { tokP with authenticator := flipByteAt 0 tokP.authenticator }
+            !Protocols.PrivacyPass.verifyToken h1 h2 skP badTok
     if wireOk && protoOk then .ok "rfc9578_privacy_pass"
     else .error ⟨"rfc9578_privacy_pass", "privacypass_a1", cid,
       "CslibFrontier/Crypto/Protocols/PrivacyPass/Spec.lean",
@@ -1853,14 +1935,22 @@ def main (args : List String) : IO UInt32 := do
       failures := failures ++ [f]
     if totalRun % 50 == 0 then
       let opName := cols.getD 1 ""
-      IO.println s!"[ProtocolsRunner] progress: {totalRun}/{lines.length} [{sname}:{opName}] (pass={totalPassed}, fail={totalFailed})"
+      IO.println (
+        s!"[ProtocolsRunner] progress: {totalRun}/{lines.length} " ++
+        s!"[{sname}:{opName}] (pass={totalPassed}, fail={totalFailed})")
       (← IO.getStdout).flush
 
   let suitesJson := suiteOrder.filterMap fun s =>
     suiteCounts.find? (fun x => x.1 == s) |>.map fun (name, r, p, f) =>
-      s!"    \{\"suite\": \"{jsonEscape name}\", \"vectors_run\": {r}, \"vectors_passed\": {p}, \"vectors_failed\": {f}}"
+      s!"    \{\"suite\": \"{jsonEscape name}\", \"vectors_run\": {r}, " ++
+      s!"\"vectors_passed\": {p}, \"vectors_failed\": {f}}"
   let failsJson := failures.map fun f =>
-    s!"    \{\"suite\": \"{jsonEscape f.suite}\", \"op\": \"{jsonEscape f.op}\", \"case_id\": \"{jsonEscape f.caseId}\", \"file\": \"{jsonEscape f.file}\", \"decl\": \"{jsonEscape f.decl}\", \"line\": {f.line}, \"expected\": \"{jsonEscape (f.expected.take 96).toString}\", \"actual\": \"{jsonEscape (f.actual.take 96).toString}\"}"
+    let expS := jsonEscape (f.expected.take 96).toString
+    let actS := jsonEscape (f.actual.take 96).toString
+    s!"    \{\"suite\": \"{jsonEscape f.suite}\", \"op\": \"{jsonEscape f.op}\", " ++
+    s!"\"case_id\": \"{jsonEscape f.caseId}\", \"file\": \"{jsonEscape f.file}\", " ++
+    s!"\"decl\": \"{jsonEscape f.decl}\", \"line\": {f.line}, " ++
+    s!"\"expected\": \"{expS}\", \"actual\": \"{actS}\"}"
 
   let jsonOut := String.intercalate "\n" [
     "{",
@@ -1880,5 +1970,7 @@ def main (args : List String) : IO UInt32 := do
   if let some parent := System.FilePath.parent outPath then
     IO.FS.createDirAll parent
   IO.FS.writeFile outPath jsonOut
-  IO.println s!"[ProtocolsRunner] DONE: suites={suiteOrder.length} run={totalRun} passed={totalPassed} failed={totalFailed}"
+  IO.println (
+    s!"[ProtocolsRunner] DONE: suites={suiteOrder.length} " ++
+    s!"run={totalRun} passed={totalPassed} failed={totalFailed}")
   return 0

@@ -9,188 +9,65 @@
       "license": "US Public Domain (17 U.S.C. 105; NIST Software Disclaimer)",
       "suites": {
         "ACVP-AES-CBC-1.0": {
-          "internalProjection_sha256": "b6d11e684b279a384f27f4f711319dc2542bbe55f568bd8f11d5567a1df4a1df",
-          "prompt_sha256": "6cdc4345ff53519c9ac992be4f82229d5440b1110062a00213c22f97802dcca5",
-          "expectedResults_sha256": "0977baf4980e3e7fb76a71e9b03fd6f9ac7a85d12738691a6b82f2bbe49eb6bc"
+          "internalProjection_sha256": "b6d11e684b279a384f27f4f711319dc2542bbe55f568bd8f11d5567a1df4a1df"
         },
         "ACVP-AES-CFB128-1.0": {
-          "internalProjection_sha256": "a7f6788047c981589a86e6831b6e7e0546fa730ae384051b5b16830e4c983a8b",
-          "prompt_sha256": "44e73755baa28dd403307753a4048c072aa49fa34b5b143fb3c78746ae540e38",
-          "expectedResults_sha256": "b43ffef17e30c84a7825c2a4e5f73938f40ba81e468b2a0ba93d45335ce1986b"
+          "internalProjection_sha256": "a7f6788047c981589a86e6831b6e7e0546fa730ae384051b5b16830e4c983a8b"
         },
         "ACVP-AES-CTR-1.0": {
-          "internalProjection_sha256": "22cd3bb1666cc14231e5435a2f0c163e83c70a65ba353284828975a983a46a59",
-          "prompt_sha256": "35bdaf6ba04315aa28637efd22c61a3c34bed426d4bf5a3b2ae8069fca2b9cec",
-          "expectedResults_sha256": "3b6a8aabcc230c8277fa638814353f702a4d2f320a0a60ad3f078fc94bb83e7e"
+          "internalProjection_sha256": "22cd3bb1666cc14231e5435a2f0c163e83c70a65ba353284828975a983a46a59"
         },
         "ACVP-AES-ECB-1.0": {
-          "internalProjection_sha256": "a804bbe1b4efbb775ec5a365245739ffaedad50f43d91b07ede26733e0f3b256",
-          "prompt_sha256": "b4ec2a6e7011a9d7fb453aef52b32872cc7509dda07b13b28237d9b8f56076e9",
-          "expectedResults_sha256": "4893c2718529d4af5a10f10335118e5a462808a0857005440c52b1083d71da18"
+          "internalProjection_sha256": "a804bbe1b4efbb775ec5a365245739ffaedad50f43d91b07ede26733e0f3b256"
         },
         "ACVP-AES-GCM-1.0": {
-          "internalProjection_sha256": "0703118c1f751f32cdb8d32b8e54d5f80eb9bbe7bb99b83a6b0221cb40b34f0e",
-          "prompt_sha256": "78114cb01d1f436a1f6d0b47bf2fdb9a78f805fbae59c31a813c32edb4e00821",
-          "expectedResults_sha256": "5d4f4bfff5af3284548296f3637ed75bb92f7eb94e6fa04524d1546353e4cff8"
+          "internalProjection_sha256": "0703118c1f751f32cdb8d32b8e54d5f80eb9bbe7bb99b83a6b0221cb40b34f0e"
         },
         "ACVP-AES-GCM-SIV-1.0": {
-          "internalProjection_sha256": "a355e8dd185700f046a802511af5928fd9f04ffd792cab77ab60122a946036cd",
-          "prompt_sha256": "5cc7116dab90d89d7be8fb4813ba3c991e86aba9ed727de70a7149f16534f391",
-          "expectedResults_sha256": "68c261068435ed4d1c0077148ad26618e1f67500271fa316b5607cdb95ac6245"
+          "internalProjection_sha256": "a355e8dd185700f046a802511af5928fd9f04ffd792cab77ab60122a946036cd"
         },
         "ACVP-AES-OFB-1.0": {
-          "internalProjection_sha256": "185d4c824a65650481f8d62047f9b67198330f17a47b44985231439ac763c2e5",
-          "prompt_sha256": "148c05a2cdba4b0a7f6d4fceffcd52550e54a60e05ab0ab8bca5f64c1e42f80c",
-          "expectedResults_sha256": "c81b3676ea27ed30e484e9c5cec2286da3551a85bf2edd989beeb1c7e6b08db2"
+          "internalProjection_sha256": "185d4c824a65650481f8d62047f9b67198330f17a47b44985231439ac763c2e5"
         },
         "CMAC-AES-1.0": {
-          "internalProjection_sha256": "85d9ed8665bd9d676815a8fe41326738e099e966260422187e0453643448411f",
-          "prompt_sha256": "e2c412bbe9a63640ceb490e38fbad809259b4829b28995995994567547bd2cec",
-          "expectedResults_sha256": "ec48d26649b963183f3ceefb4b4c74563eddb51ff3c44ef92029ca05d58b7bcf"
+          "internalProjection_sha256": "85d9ed8665bd9d676815a8fe41326738e099e966260422187e0453643448411f"
         },
         "HMAC-SHA2-256-2.0": {
-          "internalProjection_sha256": "a9d0734b93aee71bc6f30b47daab782fd96b39688afe4fbddb009e99402ec989",
-          "prompt_sha256": "6302c808c1bc8ef0edb14eca8a72d1b43c254f08e0966f35c602e2f979723b05",
-          "expectedResults_sha256": "58b09db89059c31d252567937be52ac3864f7b61388676bd65f7d72f7d8930a7"
-        },
-        "HMAC-SHA2-384-2.0": {
-          "internalProjection_sha256": "0ffa9332b9430ae94cfac0f23b3843293903fa34a3ac9c11a8af2bfdf7276ed3",
-          "prompt_sha256": "cf1c34db3973949a2f53d9971472eba2b85fcaba43ca958ab527a4d62ef885cc",
-          "expectedResults_sha256": "86e208b8c7644c55b8c14028fb1a100ae2e5711f9db680623e0f6a511758aab8"
+          "internalProjection_sha256": "a9d0734b93aee71bc6f30b47daab782fd96b39688afe4fbddb009e99402ec989"
         },
         "HMAC-SHA2-512-2.0": {
-          "internalProjection_sha256": "ea6e03f012d5237b95421b7d50c504f8ab010c4f7f18cd46fe61d8912d3442a0",
-          "prompt_sha256": "2c4623928673b6d2d564098c7468a332b4311f6feba66447b581a1378bbe68a1",
-          "expectedResults_sha256": "fadff25e07aab49182eec5fb8fed2fbc0fc1ef21c5b77bf2c732b86065e7631f"
+          "internalProjection_sha256": "ea6e03f012d5237b95421b7d50c504f8ab010c4f7f18cd46fe61d8912d3442a0"
         },
         "KDA-HKDF-Sp800-56Cr2": {
-          "internalProjection_sha256": "8a31c66049aa816d93f7e200898a4bb484c0814ce5bc2bc9e7249c86e79ded50",
-          "prompt_sha256": "2d27b1b69549f383b7583700f7e0622b33debb254db37bf83eb524102a1e3d9c",
-          "expectedResults_sha256": "de35a4b7b3bc795b9c1b7bba4a28407bcfe2941568d097eadf9de57ff2e76395"
-        },
-        "ML-DSA-keyGen-FIPS204": {
-          "internalProjection_sha256": "d4f2771fcb883f8cb77503b6e10416b0e2d4f7c20f5cd4998fa387a3b8ac9c8c",
-          "prompt_sha256": "e452891e6849605ece0dedaf0d4cd216cda283abd950d7503921e7b46a3f7953",
-          "expectedResults_sha256": "2de20e48f07d0e3895b84197917f564504670f17c368a36eae1eed4bc20dbf85"
-        },
-        "ML-DSA-sigGen-FIPS204": {
-          "internalProjection_sha256": "ba88872cab864233a00a440bd8702fc6592ab28c46f556d608c82e36a6b0d3b6",
-          "prompt_sha256": "ac916a58f4db15d30684686deaec4426b8d713932f0389ff2728e93abd7f62d6",
-          "expectedResults_sha256": "17bf0355c6e30c58bf2947d01c1018c0290cb675faf1801a480ab2887e435261"
-        },
-        "ML-DSA-sigVer-FIPS204": {
-          "internalProjection_sha256": "4854f7925098fab1a5d934ad9d18c7173588257fded326749977630d5fe9173a",
-          "prompt_sha256": "c079f98addbde09bb8a577fa37683fa592a32e82ea116f1de21c91eda8c8c9bb",
-          "expectedResults_sha256": "09404115e6ae01df4d7da39d26923f5e7d0f4f4aa8337968e06151ec322e4013"
-        },
-        "ML-KEM-encapDecap-FIPS203": {
-          "internalProjection_sha256": "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055",
-          "prompt_sha256": "ace9bd00814c71c9b1043438533c28c81f57b880d795ff1ab0d0b5a5edc2f29d",
-          "expectedResults_sha256": "47709884b4d8b462f5fa7de8b5f88a06b9a774e223c55f32c004351c65fcf122"
-        },
-        "ML-KEM-keyGen-FIPS203": {
-          "internalProjection_sha256": "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713",
-          "prompt_sha256": "41fba17a98bd1f1964b0aadc5ea0c719a25c2a147a953a8671e55a5008363fec",
-          "expectedResults_sha256": "f88e02c023e01202529f4701fcfd81426ba6a074c0d2a64df044fbadf01e170f"
-        },
-        "PBKDF-1.0": {
-          "internalProjection_sha256": "09d0742e01e1ddfa484eeb1cbae3d2061620ebd6dc85fdabdbb2679713a6269f",
-          "prompt_sha256": "97c6a5a81a7c7820adf992c90e76409c8cf656283d0a95eae514315c2872210c",
-          "expectedResults_sha256": "7899e596e743ba3bf32ee1daa5ec47ae0264e159d28ef97c10d3e04f11b02a9f"
-        },
-        "SHA2-224-1.0": {
-          "internalProjection_sha256": "288d0a4dbec49759c63462ca9e4bd82b794e27f50605c8fca7fad0a415649ca9",
-          "prompt_sha256": "921167d28cdc7914854fa547489766317176c69417c1cec50816a029f419d825",
-          "expectedResults_sha256": "42ee9884df2328cfa13716ccc12296bdc95a9c6523c7135e66eb1128819f8984"
+          "internalProjection_sha256": "8a31c66049aa816d93f7e200898a4bb484c0814ce5bc2bc9e7249c86e79ded50"
         },
         "SHA2-256-1.0": {
-          "internalProjection_sha256": "a7e0bf4f5c661f1787b343bf3ae1a809b1e62f8fb2c8a627791510d03a570a6c",
-          "prompt_sha256": "9c4ec74e526cced84cd6dfdf130f2908e2d340b45ea5d9ea0a4019987ee49dac",
-          "expectedResults_sha256": "776688ef7b6e4dd18ce203ee7d9ee45c6c597248f6c00ec70bdbd59176109e05"
-        },
-        "SHA2-384-1.0": {
-          "internalProjection_sha256": "b22d80da99444af78feecaaae49493ee6189f1e6675e49db8764fb77bf16e847",
-          "prompt_sha256": "5c3c70d38030a295960b424d758af4189560eb28bc566eff981ee21bfe563368",
-          "expectedResults_sha256": "97fdff09736d25e264bf14e0f83109db173296115d3231e2181928daea44522f"
+          "internalProjection_sha256": "a7e0bf4f5c661f1787b343bf3ae1a809b1e62f8fb2c8a627791510d03a570a6c"
         },
         "SHA2-512-1.0": {
-          "internalProjection_sha256": "2b514c517a2ef150d240efc52fdb2c4127925f0b4291b5a5b9153515e0ec7478",
-          "prompt_sha256": "02b393b7e6e0f09fa1f9ee1f5b16abcbfec3b0352a1642b211b77b757d17a88b",
-          "expectedResults_sha256": "1090b3c115b283f55e7d43596da631d1acb33dc7d9153104c5fbcfaf1e12bb8e"
+          "internalProjection_sha256": "2b514c517a2ef150d240efc52fdb2c4127925f0b4291b5a5b9153515e0ec7478"
         },
         "SHA3-224-2.0": {
-          "internalProjection_sha256": "9ae4b1480d15526b29498d442125dfcfe80d74fe74c1b56fa840b1fae702ae34",
-          "prompt_sha256": "3302fcb3d7b7265cc3c2513f3f87ca7d036e7ce2d6aecd37d98414272f40845a",
-          "expectedResults_sha256": "42785618dd8edbadaffec821ba74efe50e36477bc33c88e6a622aedcaa8bc496"
+          "internalProjection_sha256": "9ae4b1480d15526b29498d442125dfcfe80d74fe74c1b56fa840b1fae702ae34"
         },
         "SHA3-256-2.0": {
-          "internalProjection_sha256": "dba4689436c7e440e61dc517210def3e8e09e50c0e9eff29ea66d89bdd0f2c63",
-          "prompt_sha256": "1dd47c747b93dfdef583d62074a2097f207753d94969766a84ce3e917a1e1446",
-          "expectedResults_sha256": "f3d600d1cd031bb339f8d32ff94e19a6ab5f4e82d3f6115e564ebbf521d22e70"
+          "internalProjection_sha256": "dba4689436c7e440e61dc517210def3e8e09e50c0e9eff29ea66d89bdd0f2c63"
         },
         "SHA3-384-2.0": {
-          "internalProjection_sha256": "e9eae46bd676dc82e911dcc3af92ef0093e0118615b62ab431086fce47574396",
-          "prompt_sha256": "7b4814a836ed6374c7a550b05527308ca9992624162c4eb7aff6f5d4054d8f36",
-          "expectedResults_sha256": "ff8b8b6f5180db234581746d76cc71892a4735670233316bfb78381b95dfaa54"
+          "internalProjection_sha256": "e9eae46bd676dc82e911dcc3af92ef0093e0118615b62ab431086fce47574396"
         },
         "SHA3-512-2.0": {
-          "internalProjection_sha256": "b0521468a178f7fd362d63319aa69b708885d08f0c71cee99ac70729f5bdf64b",
-          "prompt_sha256": "670801995987d9f80ec2a124477020242bbfee51d02d799b60fd05fc9147c2df",
-          "expectedResults_sha256": "a6bd247f6d0b45b0c41c11d6284fe8ac833c2bcfc8c9375361ee8493c2b56d82"
+          "internalProjection_sha256": "b0521468a178f7fd362d63319aa69b708885d08f0c71cee99ac70729f5bdf64b"
         },
         "SHAKE-128-FIPS202": {
-          "internalProjection_sha256": "1cbebb33db1f7e86ca265f89705dfac95cf90e8e0807b378e088af42cd0ae5db",
-          "prompt_sha256": "afebc2a6b0366ff77d87d6824af64c5ff44a7dc50300af3e0fed417d85eedaa1",
-          "expectedResults_sha256": "aa71446ad7a6f700b1f47a585d49b49ffbdca476c18a0f9a2dd37dbceeae1e9d"
+          "internalProjection_sha256": "1cbebb33db1f7e86ca265f89705dfac95cf90e8e0807b378e088af42cd0ae5db"
         },
         "SHAKE-256-FIPS202": {
-          "internalProjection_sha256": "a9348d17e009cad62a2baa70160353f5bca936a27116f60dd5811f39b91c6991",
-          "prompt_sha256": "b9d6e0e74cbfe485e7f3c0ccec98d21f3e68216678b1486d0ac49e821310d662",
-          "expectedResults_sha256": "7a346ad391c2e945d099eb8ad8fbb3d9d7f9526a3a2d094927c0055df8c0e068"
-        },
-        "SLH-DSA-keyGen-FIPS205": {
-          "internalProjection_sha256": "37e3005b8c9592ea602157e46eb7d9cd17d95455b9c5fc0c1a1a4726609c8592",
-          "prompt_sha256": "20a6614abc77fb6e9a6046727e07eddcd1d49bfad6d9b2cd6b8f01b5e05c2dc6",
-          "expectedResults_sha256": "d3f5ba0b5e729b1dfe7907ef8fd600b6318e98c2879baec73dbad8c1e55ad092"
-        },
-        "SLH-DSA-sigGen-FIPS205": {
-          "internalProjection_sha256": "88ebee9d9aa95a38cd4ecf6c0bb63668782c3af9a931acbcd6364f86e6693347",
-          "prompt_sha256": "b261941fdb250fa3f8613a1109b344d40fc96907afc327b0517780b387d4ed8a",
-          "expectedResults_sha256": "4e0954ddcb751fd081ac46dcf96333cffb628ac6d1fcf1302804cd685b5cdeaf"
-        },
-        "SLH-DSA-sigVer-FIPS205": {
-          "internalProjection_sha256": "fc63f0985992bad1e68d24a74b3eec2b82199b4a94b06ba7195b61c44ec092d0",
-          "prompt_sha256": "42c00dcb860901b310ab6b3b3e25c6cb18d473306cb6a173a8675e93c88245ad",
-          "expectedResults_sha256": "f7a5744806df55bd603fbefc637f438756246f963cd5160c5596ec3c7919d3fe"
-        },
-        "X-WING-encapDecap-1.0": {
-          "internalProjection_sha256": "36bc3d0ade80cdeb79c1f40837d078f50d74fbd822b7e27fb5b0d030e3f7ae55",
-          "prompt_sha256": "14528f51e97816a229d422ed97d3f70aa5b2ebb93f3806c9b47d62ee5272844b",
-          "expectedResults_sha256": "8dcf9d9a352ea0f58668544426daf926530664e0878100843f101ebfa2e0b436"
-        },
-        "X-WING-keyGen-1.0": {
-          "internalProjection_sha256": "d9f110671dc82c358dca3105d23b9859f7486abc142e120d505f534dd85b982d",
-          "prompt_sha256": "03bf5d00a7c228307c8509e0e9e89761d214d936401977b7b61c8d414d2a6d5c",
-          "expectedResults_sha256": "705d83292a08a20e53b8e1b32a99cbcf1fca7d0159b1157e4d15bad87a683d22"
-        },
-        "ctrDRBG-SP800-90Ar1": {
-          "internalProjection_sha256": "75441ac6689ff8e975df53ec36759b54b4f7a78517838c514f167814cbdb5ca8",
-          "prompt_sha256": "87399ebb19483d34ed714eb11f724d93f218043819c785233c75b4aca9ee8cfd",
-          "expectedResults_sha256": "386a4ec47206b585c81464653491473d06aa03433073681aa5d84d7a3da7790c"
+          "internalProjection_sha256": "a9348d17e009cad62a2baa70160353f5bca936a27116f60dd5811f39b91c6991"
         },
         "ctrDRBG-1.0": {
-          "internalProjection_sha256": "14eb93563e234a4483f8d2b441192350f44db392880048a18292de909dbfa89c",
-          "prompt_sha256": "f50bf77eb1e3b7092dac65c514af3b18548e80e4a3e97f89fac721f2ea627f63",
-          "expectedResults_sha256": "a38cf9d3325dfb1e241c8c23699ad91e63e4a12165ee235a0be30adec2c91228"
+          "internalProjection_sha256": "14eb93563e234a4483f8d2b441192350f44db392880048a18292de909dbfa89c"
         }
-      }
-    },
-    "cfrg/draft-irtf-cfrg-concrete-hybrid-kems": {
-      "url": "https://github.com/cfrg/draft-irtf-cfrg-concrete-hybrid-kems.git",
-      "commit_sha": "e76e1939fb5bec71d3d6c206de20ca2c008f1f80",
-      "license": "IETF Trust Legal Provisions (BSD-3-Clause for Code Components)",
-      "files": {
-        "test-vectors.json": "08b47d9fe5c827f7ceb20dd10a59bc853a949d6eaf0ad835405e86d833f92bad"
       }
     },
     "cfrg/draft-irtf-cfrg-hpke": {
@@ -206,56 +83,8 @@
       "commit_sha": "b88c4b206254ac543df240097e0f1fcc6a664821",
       "license": "CC0-1.0 / Apache-2.0 (C2SP Community Cryptography Test Vectors)",
       "files": {
-        "age/internal/LICENSE": "33e3b8217262512de912f5151613810033cdd4f855a8c3744e7a9a0efa10f7cc",
-        "ML-KEM/README.md": "97c8e10fe83d4512edf8d37d8344cdc4a6dde321bac22a098b2ef3793cc3dd4d",
-        "ML-KEM/intermediate/ML-KEM-1024.txt": "af15ceb9c7129a152e0a9d66caabe0567b566b949bacfe8349c6a3c4b46cb64a",
-        "ML-KEM/intermediate/ML-KEM-512.txt": "3cb7a5c2421d4ada68f61b9c26e6136a3436c320e0c016af7095dadb41217bf1",
-        "ML-KEM/intermediate/ML-KEM-768.txt": "4cdeed48a917ec2825a49a03815c31692d51b4be0b6850a0abc56cb39bab1f84",
-        "ML-KEM/modulus/ML-KEM-1024.txt.gz": "5792e788280ecdf5be7bfd2d8b66e18a0f9b9c80f4beb1d801fd27d20e882bf7",
-        "ML-KEM/modulus/ML-KEM-512.txt.gz": "4292314fd44bb211a27ef38273dcac32f602601c2f65b15a69773221227bf298",
-        "ML-KEM/modulus/ML-KEM-768.txt.gz": "22308df988866e2731c9b79bfa0ce754ea962a77b198436d56bde6481a526af7",
-        "ML-KEM/modulus/go.mod": "c53cbb4e1a6f314f0d79a9763202250c1d6593b9bd0a98fe6f4c5b4af0985cf0",
-        "ML-KEM/modulus/modulus.go": "99c6f700f8a3f2af9dd79485889be6ab58c90c6079daeea6bb0712b4ea0649e0",
-        "ML-KEM/strcmp/ML-KEM-1024.txt": "5059fcb4d5912c37bef560e92608799b576cf785bc20708688f65ffcfca4adfb",
-        "ML-KEM/strcmp/ML-KEM-512.txt": "4bc308bf9a7ac41c0e1c6845e9195d4932f66650e09a4ff76ed780e5f606a42f",
-        "ML-KEM/strcmp/ML-KEM-768.txt": "2b09aa46d8b1c7b9a549a25f009cbd3937b98df177e868d3eb6395930079e4fa",
-        "ML-KEM/unluckysample/ML-KEM-1024.txt": "8da6cdb2fb0d4e2223dfa5229ec97d4ded7b93bd8b2202e9a7533850c817b8cd",
-        "ML-KEM/unluckysample/ML-KEM-512.txt": "9d4e0ae011978a8f88a49b755ea6996a693428aaea0477c84331580c15b77a9b",
-        "ML-KEM/unluckysample/ML-KEM-768.txt": "fede6f787581dc708e5c3337d7e49de33333d23023470668cd0588b65ad0ba90",
-        "ML-KEM/unluckysample/go.mod": "ed50ccf05ead41bd1b3b2bb42bfb84a77ad4dd66c7ae075f865001c04a1fa526",
-        "ML-KEM/unluckysample/go.sum": "99590f6c7df9381bf9b9a9bf1943020f8fc5202fcc9bf10b61d9c9aa2671683c",
-        "ML-KEM/unluckysample/unluckysample.go": "d73c88c3dc9947a30e1678c5fa748679dc8f1ac4e1335ccc2f1be5828d2bf944",
         "ed25519/LICENSE": "9fe727c21f00a770a683a4c8491bf24203ec839628bad09b026258c5afc17076",
-        "ed25519/README.md": "12889cbe441ce9da56fc65aa00b9d16f02ecdbcb8bb19d706ac35e92380d93d0",
-        "ed25519/ed25519vectors.go": "358d25820de91c53339015c50fa06d1b6ed28270298181a0b40fa0c60a7146ed",
-        "ed25519/ed25519vectors.json": "b38e84caf3e7e89170ff520292dbeae421b0a794c27408ce5ce973018fe3d7f9",
-        "ed25519/ed25519vectors_test.go": "151ff264cec8e1c0957545cf363b0827d90c2b9f12e97129ef08741082ce8315",
-        "ed25519/go.mod": "422159df68fc719bed60e059c7159feb999ecdb494de8e9f49c6e185d42341e3",
-        "ed25519/go.sum": "c23b86422d1be7f2ea375a9c62a05cbb860eba5eaf8860d1fc470fa74370da46",
-        "ed25519/reencoded25519.go": "e368d7f895b88a5cb87418b535a0cd2f75766d4539fa8b38eaadc62354c7be60",
-        "ML-DSA/benchmark/ML-DSA-44.alt.json": "5813ad4b18640b4f6b1e8df656a14d7387ce59aa4167169b5312e3e8937bb5cc",
-        "ML-DSA/benchmark/ML-DSA-44.json": "53669ddec1e6abbdff379aeb99859707651d9340444edf4b7f61fd36969622f8",
-        "ML-DSA/benchmark/ML-DSA-65.alt.json": "60ff27900679a2cce3c99723f3a791a587799192d276bca16fabe8de967d0e60",
-        "ML-DSA/benchmark/ML-DSA-65.json": "9661095e400835961d9887277b332fc3143f99df1b6790447e176339c7cf1023",
-        "ML-DSA/benchmark/ML-DSA-87.alt.json": "977ea369437a10655d810164ab386c27c51b0088595e7c81dfcf0ab4c2075dbe",
-        "ML-DSA/benchmark/ML-DSA-87.json": "b84245df11f2277ec935586a50ef0ac5c23744d1c72bccda6354bf3e15442713",
-        "ML-DSA/benchmark/README.md": "0eca63506fdf7eb05e6662ed0ccee68435974a238aa06be6a80e983f9a5600fd",
-        "ML-DSA/benchmark/src/sample.patch": "7de9e4b9b64d4c568f6addc629c3094df692c4b3068d54534a67bbef0cf99918",
-        "ML-DSA/benchmark/src/stat.py": "c0bb2d36bf3e027c15c88fb3268b1974f89e268711ea5c34a822318f871d5436",
-        "ML-DSA/benchmark/src/stats.patch": "a544bf2beaab668d68ca64d7135a994d19e1a4e34b32f8bc612b1ae43ae091cc",
-        "ML-DSA/accumulated/.gitignore": "44c92e3a70ad3307b7056871c2bdb096d8bfa9373f5bf06a79bb6324a20ff2fb",
-        "ML-DSA/accumulated/Cargo.lock": "9c41a9f18794bbe8f75168104b0115da77ff277ffcec3da307046366fc0a4f3f",
-        "ML-DSA/accumulated/Cargo.toml": "c249f4d44bcbada1859d7cdf244196e06b66cc52aa1e0bd176bef2cf0dfac375",
-        "ML-DSA/accumulated/README.md": "5ed7ba86b92d5529ddc7d18ec92d30855757478ba80fb468ae0968cb61ca0844",
-        "ML-DSA/accumulated/src/main.rs": "7258b4ae4ee5aea0aaff3f210e6f8c57608e88acd6a746c6d66ef7f0adb18b0d"
-      }
-    },
-    "C2SP/C2SP": {
-      "url": "https://github.com/C2SP/C2SP.git",
-      "commit_sha": "036496465e60816d209d67dbf550e5f3d7c79d81",
-      "license": "CC0-1.0 (Creative Commons Zero v1.0 Universal)",
-      "files": {
-        "XAES-256-GCM.md": "bcce71811d53d1d19f0298dc52746fd4f92f42bc4aec55abad5d2bd1ab9b2810"
+        "ed25519/ed25519vectors.json": "b38e84caf3e7e89170ff520292dbeae421b0a794c27408ce5ce973018fe3d7f9"
       }
     },
     "mlswg/mls-implementations": {
@@ -264,7 +93,6 @@
       "license": "IETF MLS WG Interop Test Vectors (IETF Trust / BSD)",
       "files": {
         "test-vectors/key-schedule.json": "05aa9a68bd2538ace72d8c53375984cc728ef62220ebf314df675708546d97a7",
-        "test-vectors/treekem.json": "d8bbdf78394797f21db7476fd286af6830ebcb18d2e3b2c839fecd4eb11056f8",
         "test-vectors/tree-math.json": "27f04891f56106593b74b674445f01b845e173953770c084deb2f8cf5592e2fc"
       }
     },
@@ -286,22 +114,10 @@
     }
   },
   "rfc_documents": {
-    "rfc4493.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc4493.txt",
-      "bytes": 38751,
-      "sha256": "252850ac038a44e931fdce6cb02b444a18ed1da0c9e212bfdd1da0ed3366fc1c",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
     "rfc5869.txt": {
       "url": "https://www.rfc-editor.org/rfc/rfc5869.txt",
       "bytes": 25854,
       "sha256": "7a40eb3835b35fc947eb12a2ed614db079d43b26e50dbc537c31fba16397089c",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
-    "rfc7693.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc7693.txt",
-      "bytes": 55532,
-      "sha256": "c943754888364fe29bbd0bb3c71c6658ef392371497eaa4a9d9dde015b0721e5",
       "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
     },
     "rfc7914.txt": {
@@ -310,22 +126,10 @@
       "sha256": "df55932f8b6a5d271f36a634d91a25903724e189ba6c120bf7257cd47f10b197",
       "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
     },
-    "rfc8452.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc8452.txt",
-      "bytes": 102765,
-      "sha256": "ca48ec466b401ce5d68d6d1628127a1800adcc16f2573646aaa3d7df284d3c17",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
     "rfc9106.txt": {
       "url": "https://www.rfc-editor.org/rfc/rfc9106.txt",
       "bytes": 37228,
       "sha256": "855c06f060379e34285e83a217e9069b5c72e161a1e54df9af5cd88dbb231f31",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
-    "rfc9180.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc9180.txt",
-      "bytes": 192749,
-      "sha256": "f45a8b7c30231b26d668b1e8168074e5ab514b174d656b67e859895117f1f8f6",
       "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
     },
     "rfc9380.txt": {
@@ -338,18 +142,6 @@
       "url": "https://www.rfc-editor.org/rfc/rfc9381.txt",
       "bytes": 103163,
       "sha256": "92a2c66888e73ee1ed05a331ec6eeb33a14ea4251e16c23c979be81a8e2d2d0a",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
-    "rfc9420.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc9420.txt",
-      "bytes": 299103,
-      "sha256": "251ab11076c43fd4b8dc080a068a8caaf55e2fc5e6aa61d4274961627f32624b",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
-    "rfc9458.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc9458.txt",
-      "bytes": 92128,
-      "sha256": "55f13cb7b3501e29f9edbbbbd9c8a3e13b84799d609d0e01443f543effa99350",
       "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
     },
     "rfc9496.txt": {
@@ -374,12 +166,6 @@
       "url": "https://www.rfc-editor.org/rfc/rfc9591.txt",
       "bytes": 106995,
       "sha256": "fd8366795c833348d552e6a4141e8bf413310940fd50af484283207716d1a6a7",
-      "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
-    },
-    "rfc9605.txt": {
-      "url": "https://www.rfc-editor.org/rfc/rfc9605.txt",
-      "bytes": 114181,
-      "sha256": "444ae64da1eef6e9467b1639d3e731620f7058d4aa8068dd60db7f37456979c2",
       "license": "IETF Trust Legal Provisions (Simplified BSD License for Code Components)"
     },
     "rfc9807.txt": {

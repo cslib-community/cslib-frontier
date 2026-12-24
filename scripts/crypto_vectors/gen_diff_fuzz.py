@@ -193,13 +193,20 @@ for idx, (pl, sl, c, dl) in enumerate([
     (80, 64, 10, 65), (32, 65, 50, 96), (12, 8, 1, 0),
 ]):
     pw, sa = rbytes(pl), rbytes(sl)
-    dk = b"" if dl == 0 else hashlib.pbkdf2_hmac("sha256", pw, sa, c, dklen=dl)
-    pbkdf2_vecs.append({"id": f"b_{idx}", "password": pw.hex(), "salt": sa.hex(), "c": c, "dkLen": dl, "dk": dk.hex()})
+    valid = c > 0 and dl > 0
+    dk = hashlib.pbkdf2_hmac("sha256", pw, sa, c, dklen=dl) if valid else b""
+    pbkdf2_vecs.append({
+        "id": f"b_{idx}", "password": pw.hex(), "salt": sa.hex(),
+        "c": c, "dkLen": dl, "dk": dk.hex(), "valid": valid,
+    })
 for i in range(25):
     pw, sa = rbytes(rng.randint(0, 100)), rbytes(rng.randint(0, 80))
     c, dl = rng.choice([1, 2, 5, 17, 64]), rng.choice([1, 16, 31, 32, 33, 48, 64, 65])
     dk = hashlib.pbkdf2_hmac("sha256", pw, sa, c, dklen=dl)
-    pbkdf2_vecs.append({"id": f"r_{i}", "password": pw.hex(), "salt": sa.hex(), "c": c, "dkLen": dl, "dk": dk.hex()})
+    pbkdf2_vecs.append({
+        "id": f"r_{i}", "password": pw.hex(), "salt": sa.hex(),
+        "c": c, "dkLen": dl, "dk": dk.hex(), "valid": True,
+    })
 vectors["pbkdf2_hmacsha256"] = pbkdf2_vecs
 
 # 11. scrypt
@@ -211,7 +218,10 @@ for idx, (pl, sl, N, r, p, dl) in enumerate([
 ]):
     pw, sa = rbytes(pl), rbytes(sl)
     dk = hashlib.scrypt(pw, salt=sa, n=N, r=r, p=p, dklen=dl)
-    scrypt_vecs.append({"id": f"b_{idx}", "password": pw.hex(), "salt": sa.hex(), "N": N, "r": r, "p": p, "dkLen": dl, "dk": dk.hex()})
+    scrypt_vecs.append({
+        "id": f"b_{idx}", "password": pw.hex(), "salt": sa.hex(),
+        "N": N, "r": r, "p": p, "dkLen": dl, "dk": dk.hex(), "valid": True,
+    })
 vectors["scrypt"] = scrypt_vecs
 
 # 12. BLAKE2b

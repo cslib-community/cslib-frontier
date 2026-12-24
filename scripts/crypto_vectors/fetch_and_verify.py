@@ -33,10 +33,8 @@ MAX_RFC_BYTES = 2 * 1024 * 1024
 # Mapping from `acvp_rfc_pin.json` repository keys to the directory names expected by
 # `extract_acvp_rfc.py` under `--rfc-dir` (or `--acvp-dir` for `usnistgov/ACVP-Server`).
 ACVP_RFC_REPO_DEST: dict[str, str] = {
-    "cfrg/draft-irtf-cfrg-concrete-hybrid-kems": "hybrid-kems",
     "cfrg/draft-irtf-cfrg-hpke": "hpke",
     "C2SP/CCTV": "cctv",
-    "C2SP/C2SP": "c2sp",
     "mlswg/mls-implementations": "mls",
     "BLAKE2/BLAKE2": "blake2",
     "sframe-wg/sframe": "sframe",
@@ -52,13 +50,9 @@ ACVP_SYMMETRIC_SUITES: frozenset[str] = frozenset({
     "ACVP-AES-OFB-1.0",
     "CMAC-AES-1.0",
     "HMAC-SHA2-256-2.0",
-    "HMAC-SHA2-384-2.0",
     "HMAC-SHA2-512-2.0",
     "KDA-HKDF-Sp800-56Cr2",
-    "PBKDF-1.0",
-    "SHA2-224-1.0",
     "SHA2-256-1.0",
-    "SHA2-384-1.0",
     "SHA2-512-1.0",
     "SHA3-224-2.0",
     "SHA3-256-2.0",
@@ -66,7 +60,6 @@ ACVP_SYMMETRIC_SUITES: frozenset[str] = frozenset({
     "SHA3-512-2.0",
     "SHAKE-128-FIPS202",
     "SHAKE-256-FIPS202",
-    "ctrDRBG-SP800-90Ar1",
     "ctrDRBG-1.0",
 })
 
@@ -80,10 +73,8 @@ GROUP_REPOS: dict[str, frozenset[str]] = {
     }),
     "all": frozenset({
         "usnistgov/ACVP-Server",
-        "cfrg/draft-irtf-cfrg-concrete-hybrid-kems",
         "cfrg/draft-irtf-cfrg-hpke",
         "C2SP/CCTV",
-        "C2SP/C2SP",
         "mlswg/mls-implementations",
         "BLAKE2/BLAKE2",
         "sframe-wg/sframe",
@@ -133,17 +124,51 @@ def safe_rel_path(root: Path, rel: str) -> Path:
     return resolved
 
 
+def anchor_sparse_patterns(sparse_paths: list[str]) -> list[str]:
+    """Anchor `--no-cone` sparse-checkout patterns at the repository root with a leading `/`."""
+    anchored: list[str] = []
+    for rel in sparse_paths:
+        if not rel or rel.startswith("/") or "\\" in rel:
+            raise ValueError(f"unsafe sparse-checkout path: {rel!r}")
+        parts = Path(rel).parts
+        if any(p in ("", ".", "..") for p in parts):
+            raise ValueError(f"path traversal rejected in sparse-checkout: {rel!r}")
+        anchored.append("/" + rel)
+    return anchored
+
+
 def _clone_pinned_data_only(url: str, commit: str, dest: Path, sparse_paths: list[str] | None = None) -> None:
     """Clone a pinned commit strictly as data (`-c core.symlinks=false`, zero hooks/filters)."""
     if not url.startswith("https://"):
         raise ValueError(f"non-HTTPS vector repository URL rejected: {url!r}")
     if not COMMIT_SHA_RE.fullmatch(commit):
         raise ValueError(f"invalid 40-char commit SHA: {commit!r}")
+    anchored = anchor_sparse_patterns(sparse_paths) if sparse_paths else None
     if (dest / ".git").exists():
         head = subprocess.check_output(["git", "-C", str(dest), "rev-parse", "HEAD"], text=True).strip()
-        if head == commit:
-            return
-        raise RuntimeError(f"existing clone at {dest} is at {head}, expected {commit}")
+        if head != commit:
+            raise RuntimeError(f"existing clone at {dest} is at {head}, expected {commit}")
+        if anchored is not None:
+            existing_out = subprocess.run(
+                ["git", "-C", str(dest), "sparse-checkout", "list"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            existing = [line.strip() for line in existing_out.stdout.splitlines() if line.strip()]
+            normalized_existing = [p if p.startswith("/") else "/" + p for p in existing]
+            merged = sorted(set(normalized_existing) | set(anchored))
+            subprocess.run(["git", "-C", str(dest), "sparse-checkout", "init", "--no-cone"], check=True)
+            subprocess.run(
+                ["git", "-C", str(dest), "-c", "core.symlinks=false",
+                 "sparse-checkout", "set", "--no-cone", "--", *merged],
+                check=True,
+            )
+            for rel in sparse_paths or []:
+                p = safe_rel_path(dest, rel)
+                if not p.is_file():
+                    raise RuntimeError(f"sparse-checkout did not materialize {rel!r} in {dest}")
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "git", "clone", "--no-checkout", "--filter=blob:none",
@@ -152,9 +177,12 @@ def _clone_pinned_data_only(url: str, commit: str, dest: Path, sparse_paths: lis
         url, str(dest),
     ]
     subprocess.run(cmd, check=True)
-    if sparse_paths:
+    if anchored is not None:
         subprocess.run(["git", "-C", str(dest), "sparse-checkout", "init", "--no-cone"], check=True)
-        subprocess.run(["git", "-C", str(dest), "sparse-checkout", "set", "--", *sparse_paths], check=True)
+        subprocess.run(
+            ["git", "-C", str(dest), "sparse-checkout", "set", "--no-cone", "--", *anchored],
+            check=True,
+        )
     subprocess.run(["git", "-C", str(dest), "fetch", "--depth", "1", "origin", commit], check=True)
     subprocess.run(["git", "-C", str(dest), "-c", "core.symlinks=false", "checkout", "--detach", commit], check=True)
 
@@ -288,16 +316,19 @@ def fetch_and_verify_acvp_rfc(
     rfc_docs = pin["rfc_documents"]
     wanted_rfcs = sorted(GROUP_RFCS[group]) if group in GROUP_RFCS else sorted(rfc_docs)
     rfcs_dir = rfc_root / "rfcs"
+    if rfcs_dir.is_symlink():
+        raise ValueError(f"symlink rejected: {rfcs_dir}")
+    if not verify_only:
+        rfcs_dir.mkdir(parents=True, exist_ok=True)
     verified_rfcs = 0
     for fname in wanted_rfcs:
         doc = rfc_docs[fname]
-        dest = safe_rel_path(rfcs_dir, fname) if rfcs_dir.exists() else (rfcs_dir / fname)
+        dest = safe_rel_path(rfcs_dir, fname)
         exp_sha = str(doc["sha256"])
         if verify_only:
-            p = safe_rel_path(rfcs_dir, fname)
-            if not p.is_file():
+            if not dest.is_file():
                 raise ValueError(f"missing RFC document: {fname}")
-            got = sha256_file(p)
+            got = sha256_file(dest)
             if got != exp_sha:
                 raise ValueError(f"RFC SHA-256 mismatch for {fname}: got {got}, expected {exp_sha}")
         else:
@@ -317,7 +348,9 @@ def summarize_results(
     Returns `(markdown, total_vectors, total_failures, unexpected_failures)`.
     """
     allowed_keys: set[tuple[str, str]] = set()
-    if allowlist_path is not None and allowlist_path.is_file():
+    if allowlist_path is not None:
+        if not allowlist_path.is_file():
+            raise FileNotFoundError(f"allowlist file not found: {allowlist_path}")
         allow_data = json.loads(allowlist_path.read_text(encoding="utf-8"))
         for entry in allow_data.get("known_failures", []):
             suite = str(entry["suite"])
@@ -348,15 +381,16 @@ def summarize_results(
         for f in top_failures:
             fails_by_suite.setdefault(str(f.get("suite") or ""), []).append(f)
 
+        consumed_top_suites: set[str] = set()
         for entry in suite_entries:
             suite_name = str(entry.get("suite") or entry.get("primitive") or json_path.stem)
             vrun = int(entry.get("vectors_run") or entry.get("run") or 0)
             efails = entry.get("failures")
-            fail_list = (
-                [x for x in efails if isinstance(x, dict)]
-                if isinstance(efails, list)
-                else fails_by_suite.get(suite_name, [])
-            )
+            if isinstance(efails, list):
+                fail_list = [x for x in efails if isinstance(x, dict)]
+            else:
+                fail_list = fails_by_suite.get(suite_name, [])
+                consumed_top_suites.add(suite_name)
             fcount = int(entry.get("failure_count") or entry.get("vectors_failed") or len(fail_list))
             unexp = 0
             for f in fail_list:
@@ -371,6 +405,21 @@ def summarize_results(
             rows.append((json_path.stem, suite_name, vrun, fcount, unexp))
             total_vectors += vrun
             total_failures += fcount
+            unexpected_failures += unexp
+
+        for orphan_suite, orphan_fails in sorted(fails_by_suite.items()):
+            if orphan_suite in consumed_top_suites:
+                continue
+            display_suite = orphan_suite or json_path.stem
+            unexp = 0
+            for f in orphan_fails:
+                f_suite = str(f.get("suite") or display_suite)
+                cid = str(f.get("tcId") if "tcId" in f else f.get("case_id", f.get("id", "unknown")))
+                if (f_suite, cid) not in allowed_keys:
+                    unexp += 1
+                    unexpected_lines.append(f"- `{f_suite}` case `{cid}` ({json_path.name})")
+            rows.append((json_path.stem, display_suite, 0, len(orphan_fails), unexp))
+            total_failures += len(orphan_fails)
             unexpected_failures += unexp
 
     md_lines = [
@@ -432,15 +481,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Verified {vfiles} pinned repo vector files and {vrfcs} pinned RFC documents (group={args.group}).")
         return 0
 
+    result_files = sorted(args.results_dir.glob("*_results.json"))
     md, total_v, total_f, unexp_f = summarize_results(args.results_dir, allowlist_path=args.allowlist)
     print(md, end="")
     if args.summary_file is not None:
         args.summary_file.parent.mkdir(parents=True, exist_ok=True)
         with args.summary_file.open("a", encoding="utf-8") as fh:
             fh.write("\n" + md)
-    if args.strict and unexp_f > 0:
-        print(f"ERROR: {unexp_f} unexpected crypto vector failure(s) out of {total_v} run ({total_f} total).", file=sys.stderr)
-        return 1
+    if args.strict:
+        if not result_files:
+            print(f"ERROR: no *_results.json files found in {args.results_dir}.", file=sys.stderr)
+            return 1
+        if unexp_f > 0:
+            print(
+                f"ERROR: {unexp_f} unexpected crypto vector failure(s) out of {total_v} run ({total_f} total).",
+                file=sys.stderr,
+            )
+            return 1
+        if total_v == 0:
+            print(f"ERROR: zero crypto vectors executed across {len(result_files)} report file(s).", file=sys.stderr)
+            return 1
     return 0
 
 

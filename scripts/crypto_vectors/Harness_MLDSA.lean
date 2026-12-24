@@ -73,7 +73,8 @@ def runLevel (vdir fn prim : String) (lvl : MLDSA.FIPS204.Level)
   let expectedPkLen := 32 + 320 * lvl.params.k
 
   -- Sort testGroups descending by test count so top seed covers both valid and invalid vectors
-  let groups := (jArr j "testGroups").qsort (fun a b => (jArr a "tests").size > (jArr b "tests").size)
+  let groups := (jArr j "testGroups").qsort fun a b =>
+    (jArr a "tests").size > (jArr b "tests").size
 
   for g in groups do
     let pkHex := jStr g "publicKey"
@@ -88,20 +89,31 @@ def runLevel (vdir fn prim : String) (lvl : MLDSA.FIPS204.Level)
       let ctxBs := parseHex (jStr tv "ctx")
       let sigBs := parseHex (jStr tv "sig")
       -- Fast path: invalid ctx/pkLen/sigDecode runs in O(ms) without expandA or matrix-vector mul
-      if ctxBs.length > 255 || pkBs.length != expectedPkLen || (sigDecode lvl sigBs).isNone then
+      if ctxBs.length > 255 || pkBs.length != expectedPkLen ||
+          (sigDecode lvl sigBs).isNone then
         runCnt := runCnt + 1
         let out := verify lvl pkBs (Keccak.bytesToBitsLE msgBs) ctxBs sigBs
         if res == "valid" then
           if out == some true then validPass := validPass + 1
           else
-            let f : FailRec := { suite := fn, tcId, result := res, flags, comment, expected := "some true", actual := s!"{out}" }
-            IO.println s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} comment={comment} | exp=some true | act={out}"
+            let f : FailRec := {
+              suite := fn, tcId, result := res, flags, comment,
+              expected := "some true", actual := s!"{out}"
+            }
+            IO.println (
+              s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} " ++
+              s!"comment={comment} | exp=some true | act={out}")
             fails := fails.push f
         else
           if out != some true then invalidPass := invalidPass + 1
           else
-            let f : FailRec := { suite := fn, tcId, result := res, flags, comment, expected := "reject", actual := "some true" }
-            IO.println s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} comment={comment} | exp=reject | act=some true"
+            let f : FailRec := {
+              suite := fn, tcId, result := res, flags, comment,
+              expected := "reject", actual := "some true"
+            }
+            IO.println (
+              s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} " ++
+              s!"comment={comment} | exp=reject | act=some true")
             fails := fails.push f
       else
         let needRun :=
@@ -117,30 +129,45 @@ def runLevel (vdir fn prim : String) (lvl : MLDSA.FIPS204.Level)
               let ts0 ← IO.monoMsNow
               let m := expandA lvl seed
               let ts1 ← IO.monoMsNow
-              IO.println s!"  [MLDSA-SEED] {fn}: expandA seed #{seedCache.length + 1} took {ts1 - ts0} ms"
+              IO.println (
+                s!"  [MLDSA-SEED] {fn}: expandA seed #{seedCache.length + 1} " ++
+                s!"took {ts1 - ts0} ms")
               seedCache := (seed, m) :: seedCache
               pure m
           let tv0 ← IO.monoMsNow
           runCnt := runCnt + 1
-          let out := verifyWithExpansion lvl (fun _ => matOpt) pkBs (Keccak.bytesToBitsLE msgBs) ctxBs sigBs
+          let out := verifyWithExpansion lvl (fun _ => matOpt) pkBs
+            (Keccak.bytesToBitsLE msgBs) ctxBs sigBs
           let tv1 ← IO.monoMsNow
           IO.println s!"  [MLDSA-FULL] {fn} tcId={tcId} ({res}) -> {out} ({tv1 - tv0} ms)"
           if res == "valid" then
             fullValidDone := fullValidDone + 1
             if out == some true then validPass := validPass + 1
             else
-              let f : FailRec := { suite := fn, tcId, result := res, flags, comment, expected := "some true", actual := s!"{out}" }
-              IO.println s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} comment={comment} | exp=some true | act={out}"
+              let f : FailRec := {
+                suite := fn, tcId, result := res, flags, comment,
+                expected := "some true", actual := s!"{out}"
+              }
+              IO.println (
+                s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} " ++
+                s!"comment={comment} | exp=some true | act={out}")
               fails := fails.push f
           else
             fullInvalidDone := fullInvalidDone + 1
             if out != some true then invalidPass := invalidPass + 1
             else
-              let f : FailRec := { suite := fn, tcId, result := res, flags, comment, expected := "reject", actual := "some true" }
-              IO.println s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} comment={comment} | exp=reject | act=some true"
+              let f : FailRec := {
+                suite := fn, tcId, result := res, flags, comment,
+                expected := "reject", actual := "some true"
+              }
+              IO.println (
+                s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} " ++
+                s!"comment={comment} | exp=reject | act=some true")
               fails := fails.push f
   let t1 ← IO.monoMsNow
-  IO.println s!"[MLDSA] {fn}: run={runCnt} valid={validPass} invalid={invalidPass} skip={skipped} fail={fails.size} ({t1 - t0} ms)"
+  IO.println (
+    s!"[MLDSA] {fn}: run={runCnt} valid={validPass} invalid={invalidPass} " ++
+    s!"skip={skipped} fail={fails.size} ({t1 - t0} ms)")
   pure <| Json.mkObj [
     ("primitive", .str prim),
     ("suite", .str fn),
@@ -151,7 +178,10 @@ def runLevel (vdir fn prim : String) (lvl : MLDSA.FIPS204.Level)
     ("skipped", .num skipped),
     ("failure_count", .num fails.size),
     ("elapsed_ms", .num (t1 - t0)),
-    ("notes", .str s!"Uses canonical MLDSA.FIPS204.verify / verifyWithExpansion with per-seed expandA memoization (maxValid={maxValid}, maxFullInvalid={maxFullInvalid}; all fast-reject invalid tests run across all groups)"),
+    ("notes", .str (
+      "Uses canonical MLDSA.FIPS204.verify / verifyWithExpansion with per-seed " ++
+      s!"expandA memoization (maxValid={maxValid}, maxFullInvalid={maxFullInvalid}; " ++
+      "all fast-reject invalid tests run across all groups)")),
     ("failures", Json.arr (fails.map FailRec.toJson))
   ]
 
@@ -163,8 +193,11 @@ def main (args : List String) : IO Unit := do
   let maxValid := ((args.drop 2).head?.bind String.toNat?).getD 1
   let maxFullInvalid := ((args.drop 3).head?.bind String.toNat?).getD 2
   let mut reps : Array Json := #[]
-  reps := reps.push <| ← MLDSAHarness.runLevel vdir "mldsa_44_verify_test.json" "ML-DSA-44 (FIPS 204)" .mlDSA44 maxValid maxFullInvalid
-  reps := reps.push <| ← MLDSAHarness.runLevel vdir "mldsa_65_verify_test.json" "ML-DSA-65 (FIPS 204)" .mlDSA65 maxValid maxFullInvalid
-  reps := reps.push <| ← MLDSAHarness.runLevel vdir "mldsa_87_verify_test.json" "ML-DSA-87 (FIPS 204)" .mlDSA87 maxValid maxFullInvalid
+  reps := reps.push <| ← MLDSAHarness.runLevel vdir
+    "mldsa_44_verify_test.json" "ML-DSA-44 (FIPS 204)" .mlDSA44 maxValid maxFullInvalid
+  reps := reps.push <| ← MLDSAHarness.runLevel vdir
+    "mldsa_65_verify_test.json" "ML-DSA-65 (FIPS 204)" .mlDSA65 maxValid maxFullInvalid
+  reps := reps.push <| ← MLDSAHarness.runLevel vdir
+    "mldsa_87_verify_test.json" "ML-DSA-87 (FIPS 204)" .mlDSA87 maxValid maxFullInvalid
   IO.FS.writeFile outPath ((Json.arr reps).pretty ++ "\n")
   IO.println s!"Wrote {reps.size} ML-DSA reports to {outPath}"

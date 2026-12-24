@@ -83,7 +83,9 @@ def runSuite (vdir fn prim : String) (P : Params) (hStd : P.IsStandard) : IO Jso
           IO.println s!"  [FAIL] {fn} tcId={tcId} ({res}) flags={flags} accepted!"
           fails := fails.push recJ
   let t1 ← IO.monoMsNow
-  IO.println s!"[MLKEM] {fn}: run={runCnt} valid={validPass} invalid={invalidPass} fail={fails.size} ({t1 - t0} ms)"
+  IO.println (
+    s!"[MLKEM] {fn}: run={runCnt} valid={validPass} invalid={invalidPass} " ++
+    s!"fail={fails.size} ({t1 - t0} ms)")
   pure <| Json.mkObj [
     ("primitive", .str prim),
     ("suite", .str fn),
@@ -94,7 +96,9 @@ def runSuite (vdir fn prim : String) (P : Params) (hStd : P.IsStandard) : IO Jso
     ("skipped", .num 0),
     ("failure_count", .num fails.size),
     ("elapsed_ms", .num (t1 - t0)),
-    ("notes", .str "Verifies FIPS 203 Section 7.2 checkEncapsKeyBytes (type + 12-bit < 3329 modulus check) and Section 7.3 decodeCiphertextBytes"),
+    ("notes", .str (
+      "Verifies FIPS 203 Section 7.2 checkEncapsKeyBytes " ++
+      "(type + 12-bit < 3329 modulus check) and Section 7.3 decodeCiphertextBytes")),
     ("failures", Json.arr fails)
   ]
 
@@ -104,8 +108,11 @@ def main (args : List String) : IO Unit := do
   let vdir := args.head?.getD "wycheproof/testvectors_v1"
   let outPath := (args.drop 1).head?.getD "mlkem_results.json"
   let mut reps : Array Json := #[]
-  reps := reps.push <| ← MLKEMHarness.runSuite vdir "mlkem_512_encaps_test.json" "ML-KEM-512 (FIPS 203 §7.2/7.3)" mlkem512 (Or.inl rfl)
-  reps := reps.push <| ← MLKEMHarness.runSuite vdir "mlkem_768_encaps_test.json" "ML-KEM-768 (FIPS 203 §7.2/7.3)" mlkem768 mlkem768_isStandard
-  reps := reps.push <| ← MLKEMHarness.runSuite vdir "mlkem_1024_encaps_test.json" "ML-KEM-1024 (FIPS 203 §7.2/7.3)" mlkem1024 mlkem1024_isStandard
+  reps := reps.push <| ← MLKEMHarness.runSuite vdir
+    "mlkem_512_encaps_test.json" "ML-KEM-512 (FIPS 203 §7.2/7.3)" mlkem512 (Or.inl rfl)
+  reps := reps.push <| ← MLKEMHarness.runSuite vdir
+    "mlkem_768_encaps_test.json" "ML-KEM-768 (FIPS 203 §7.2/7.3)" mlkem768 mlkem768_isStandard
+  reps := reps.push <| ← MLKEMHarness.runSuite vdir
+    "mlkem_1024_encaps_test.json" "ML-KEM-1024 (FIPS 203 §7.2/7.3)" mlkem1024 mlkem1024_isStandard
   IO.FS.writeFile outPath ((Json.arr reps).pretty ++ "\n")
   IO.println s!"Wrote {reps.size} ML-KEM reports to {outPath}"

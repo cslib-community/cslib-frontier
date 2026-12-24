@@ -176,7 +176,8 @@ def runChaCha20Poly1305 (vdir : String) : IO SuiteReport := do
               leanDecl := "Cslib.Crypto.ChaCha20Poly1305.chacha20Poly1305Seal",
               inputSummary := s!"msgLen={msgBs.length} aadLen={aadBs.length}",
               expected := s!"ct={toHex ctBs} tag={toHex tagBs}",
-              actual := s!"ct={toHex sealed.ciphertext} tag={toHex sealTag} openSome={opened.isSome}"
+              actual :=
+                s!"ct={toHex sealed.ciphertext} tag={toHex sealTag} openSome={opened.isSome}"
             } }
         else if res == "invalid" then
           if opened.isNone then
@@ -201,7 +202,8 @@ def runChaCha20Counter (vdir : String) : IO SuiteReport := do
   let mut rep : SuiteReport := {
     primitive := "ChaCha20-IETF"
     suite := "chacha20_counter_test.json"
-    notes := "ChaCha20-IETF group (14 vectors); XChaCha20 group (28 vectors) skipped as unimplemented"
+    notes :=
+      "ChaCha20-IETF group (14 vectors); XChaCha20 group (28 vectors) skipped as unimplemented"
   }
   for g in jArr j "testGroups" do
     let alg := jStr g "algorithm"
@@ -234,14 +236,17 @@ def runChaCha20Counter (vdir : String) : IO SuiteReport := do
               expected := toHex ctBs, actual := toHex out
             } }
         else if res == "invalid" then
-          -- Total function chacha20Encrypt returns List Byte and wraps counter mod 2^32 instead of rejecting overflow!
+          -- Total function chacha20Encrypt returns List Byte and wraps counter mod 2^32
+          -- instead of rejecting overflow.
           rep := { rep with failures := rep.failures.push {
             suite := rep.suite, tcId, result := res, flags, comment,
             leanFile := "CslibFrontier/Crypto/Primitives/StreamCipher/ChaCha20.lean",
             leanDecl := "Cslib.Crypto.ChaCha20.chacha20Encrypt",
             inputSummary := s!"ctr={ctr} (0x{jStr tv "initialCounter"}) msgLen={msgBs.length}",
-            expected := "reject_counter_overflow (RFC 8439 §2.4 forbids 32-bit counter wraparound)",
-            actual := s!"silently_wrapped_and_encrypted ({out.length} bytes, head16={toHex (out.take 16)})"
+            expected :=
+              "reject_counter_overflow (RFC 8439 §2.4 forbids 32-bit counter wraparound)",
+            actual :=
+              s!"silently_wrapped_and_encrypted ({out.length} bytes, head16={toHex (out.take 16)})"
           } }
   let t1 ← IO.monoMsNow
   pure { rep with elapsedMs := t1 - t0 }
@@ -253,111 +258,152 @@ def runAesGcmSiv (vdir : String) : IO SuiteReport := do
   let mut rep : SuiteReport := {
     primitive := "AES-GCM-SIV"
     suite := "aes_gcm_siv_test.json"
-    notes := "Uses canonical gcmSivDeriveKeys128/256, gcmSivTagInput, AES.aes128/256Encrypt, gcmSivCtrEncrypt with IO-eager Array materialization between FixedBytes stages"
+    notes :=
+      "Uses canonical gcmSivDeriveKeys128/256, gcmSivTagInput, AES.aes128/256Encrypt, " ++
+      "gcmSivCtrEncrypt with IO-eager Array materialization between FixedBytes stages"
   }
   for g in jArr j "testGroups" do
     let keyBits := jNat g "keySize"
-    for tv in jArr g "tests" do
-      let tcId := jNat tv "tcId"
-      let res := jStr tv "result"
-      let flags := jStrArr tv "flags"
-      let comment := jStr tv "comment"
-      let keyArr := (parseHex (jStr tv "key")).toArray
-      let ivArr := (parseHex (jStr tv "iv")).toArray
-      let aadBs := parseHex (jStr tv "aad")
-      let msgBs := parseHex (jStr tv "msg")
-      let ctBs := parseHex (jStr tv "ct")
-      let tagBs := parseHex (jStr tv "tag")
-      let ivFB : FixedBytes 12 := arrToFB ivArr
-      rep := { rep with vectorsRun := rep.vectorsRun + 1 }
-      if keyBits == 128 then
-        let kFB : FixedBytes 16 := arrToFB keyArr
-        let (ak0, ek0) := Protocols.AEAD.Committing.gcmSivDeriveKeys128 AES.aes128Encrypt kFB ivFB
-        let akArr : Array Byte := Array.ofFn ak0
-        let ekArr : Array Byte := Array.ofFn ek0
-        let ak : FixedBytes 16 := arrToFB akArr
-        let ek : FixedBytes 16 := arrToFB ekArr
-        if res == "valid" then
-          let tiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs msgBs)
-          let tagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB tiArr))
-          let tagFB : FixedBytes 16 := arrToFB tagArr
-          let encCt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes128Encrypt ek tagFB msgBs
-          -- Also test decrypt path
-          let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes128Encrypt ek (arrToFB tagBs.toArray) ctBs
-          let decTiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
-          let decTagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB decTiArr))
-          if encCt == ctBs && tagArr.toList == tagBs && decPt == msgBs && decTagArr.toList == tagBs then
-            rep := { rep with validPass := rep.validPass + 1 }
-          else
-            rep := { rep with failures := rep.failures.push {
-              suite := rep.suite, tcId, result := res, flags, comment,
-              leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
-              leanDecl := "Cslib.Crypto.Protocols.AEAD.Committing.aes128GcmSivCipher",
-              inputSummary := s!"keyBits=128 msgLen={msgBs.length} aadLen={aadBs.length}",
-              expected := s!"ct={toHex ctBs} tag={toHex tagBs}",
-              actual := s!"ct={toHex encCt} tag={toHex tagArr.toList}"
-            } }
+    let ivBits := jNat g "ivSize"
+    let tagBits := jNat g "tagSize"
+    if keyBits != 128 && keyBits != 256 then
+      rep := { rep with skipped := rep.skipped + (jArr g "tests").size }
+    else
+      let expKeyLen := if keyBits == 128 then 16 else 32
+      let leanDecl :=
+        if keyBits == 128 then
+          "Cslib.Crypto.Protocols.AEAD.Committing.aes128GcmSivCipher"
         else
-          let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes128Encrypt ek (arrToFB tagBs.toArray) ctBs
-          let decTiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
-          let decTagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB decTiArr))
-          if decTagArr.toList != tagBs then
+          "Cslib.Crypto.Protocols.AEAD.Committing.aes256GcmSivCipher"
+      for tv in jArr g "tests" do
+        let tcId := jNat tv "tcId"
+        let res := jStr tv "result"
+        let flags := jStrArr tv "flags"
+        let comment := jStr tv "comment"
+        let keyBs := parseHex (jStr tv "key")
+        let ivBs := parseHex (jStr tv "iv")
+        let aadBs := parseHex (jStr tv "aad")
+        let msgBs := parseHex (jStr tv "msg")
+        let ctBs := parseHex (jStr tv "ct")
+        let tagBs := parseHex (jStr tv "tag")
+        rep := { rep with vectorsRun := rep.vectorsRun + 1 }
+        if ivBits != 96 || tagBits != 128 ||
+            keyBs.length != expKeyLen || ivBs.length != 12 || tagBs.length != 16 then
+          if res == "invalid" then
             rep := { rep with invalidPass := rep.invalidPass + 1 }
           else
             rep := { rep with failures := rep.failures.push {
               suite := rep.suite, tcId, result := res, flags, comment,
               leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
-              leanDecl := "Cslib.Crypto.Protocols.AEAD.Committing.aes128GcmSivCipher",
-              inputSummary := s!"keyBits=128 ctLen={ctBs.length} aadLen={aadBs.length}",
-              expected := "reject (tag mismatch)", actual := "accepted"
-            } }
-      else if keyBits == 256 then
-        let kFB : FixedBytes 32 := arrToFB keyArr
-        let (ak0, ek0) := Protocols.AEAD.Committing.gcmSivDeriveKeys256 AES.aes256Encrypt kFB ivFB
-        let akArr : Array Byte := Array.ofFn ak0
-        let ekArr : Array Byte := Array.ofFn ek0
-        let ak : FixedBytes 16 := arrToFB akArr
-        let ek : FixedBytes 32 := arrToFB ekArr
-        if res == "valid" then
-          let tiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs msgBs)
-          let tagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB tiArr))
-          let tagFB : FixedBytes 16 := arrToFB tagArr
-          let encCt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes256Encrypt ek tagFB msgBs
-          let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes256Encrypt ek (arrToFB tagBs.toArray) ctBs
-          let decTiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
-          let decTagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB decTiArr))
-          if encCt == ctBs && tagArr.toList == tagBs && decPt == msgBs && decTagArr.toList == tagBs then
-            rep := { rep with validPass := rep.validPass + 1 }
-          else
-            rep := { rep with failures := rep.failures.push {
-              suite := rep.suite, tcId, result := res, flags, comment,
-              leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
-              leanDecl := "Cslib.Crypto.Protocols.AEAD.Committing.aes256GcmSivCipher",
-              inputSummary := s!"keyBits=256 msgLen={msgBs.length} aadLen={aadBs.length}",
-              expected := s!"ct={toHex ctBs} tag={toHex tagBs}",
-              actual := s!"ct={toHex encCt} tag={toHex tagArr.toList}"
+              leanDecl,
+              inputSummary :=
+                s!"keyLen={keyBs.length} ivLen={ivBs.length} tagLen={tagBs.length}",
+              expected := "valid", actual := "length_rejected"
             } }
         else
-          let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt AES.aes256Encrypt ek (arrToFB tagBs.toArray) ctBs
-          let decTiArr : Array Byte := Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
-          let decTagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB decTiArr))
-          if decTagArr.toList != tagBs then
-            rep := { rep with invalidPass := rep.invalidPass + 1 }
+          let keyArr := keyBs.toArray
+          let ivFB : FixedBytes 12 := arrToFB ivBs.toArray
+          let tagInFB : FixedBytes 16 := arrToFB tagBs.toArray
+          if keyBits == 128 then
+            let kFB : FixedBytes 16 := arrToFB keyArr
+            let (ak0, ek0) :=
+              Protocols.AEAD.Committing.gcmSivDeriveKeys128 AES.aes128Encrypt kFB ivFB
+            let ak : FixedBytes 16 := arrToFB (Array.ofFn ak0)
+            let ek : FixedBytes 16 := arrToFB (Array.ofFn ek0)
+            if res == "valid" then
+              let tiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs msgBs)
+              let tagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB tiArr))
+              let encCt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes128Encrypt ek (arrToFB tagArr) msgBs
+              let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes128Encrypt ek tagInFB ctBs
+              let decTiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
+              let decTagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB decTiArr))
+              if encCt == ctBs && tagArr.toList == tagBs &&
+                  decPt == msgBs && decTagArr.toList == tagBs then
+                rep := { rep with validPass := rep.validPass + 1 }
+              else
+                rep := { rep with failures := rep.failures.push {
+                  suite := rep.suite, tcId, result := res, flags, comment,
+                  leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
+                  leanDecl,
+                  inputSummary :=
+                    s!"keyBits=128 msgLen={msgBs.length} aadLen={aadBs.length}",
+                  expected := s!"ct={toHex ctBs} tag={toHex tagBs}",
+                  actual := s!"ct={toHex encCt} tag={toHex tagArr.toList}"
+                } }
+            else
+              let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes128Encrypt ek tagInFB ctBs
+              let decTiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
+              let decTagArr : Array Byte := Array.ofFn (AES.aes128Encrypt ek (arrToFB decTiArr))
+              if decTagArr.toList != tagBs then
+                rep := { rep with invalidPass := rep.invalidPass + 1 }
+              else
+                rep := { rep with failures := rep.failures.push {
+                  suite := rep.suite, tcId, result := res, flags, comment,
+                  leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
+                  leanDecl,
+                  inputSummary :=
+                    s!"keyBits=128 ctLen={ctBs.length} aadLen={aadBs.length}",
+                  expected := "reject (tag mismatch)", actual := "accepted"
+                } }
           else
-            rep := { rep with failures := rep.failures.push {
-              suite := rep.suite, tcId, result := res, flags, comment,
-              leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
-              leanDecl := "Cslib.Crypto.Protocols.AEAD.Committing.aes256GcmSivCipher",
-              inputSummary := s!"keyBits=256 ctLen={ctBs.length} aadLen={aadBs.length}",
-              expected := "reject (tag mismatch)", actual := "accepted"
-            } }
-      else
-        rep := { rep with skipped := rep.skipped + 1 }
+            let kFB : FixedBytes 32 := arrToFB keyArr
+            let (ak0, ek0) :=
+              Protocols.AEAD.Committing.gcmSivDeriveKeys256 AES.aes256Encrypt kFB ivFB
+            let ak : FixedBytes 16 := arrToFB (Array.ofFn ak0)
+            let ek : FixedBytes 32 := arrToFB (Array.ofFn ek0)
+            if res == "valid" then
+              let tiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs msgBs)
+              let tagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB tiArr))
+              let encCt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes256Encrypt ek (arrToFB tagArr) msgBs
+              let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes256Encrypt ek tagInFB ctBs
+              let decTiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
+              let decTagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB decTiArr))
+              if encCt == ctBs && tagArr.toList == tagBs &&
+                  decPt == msgBs && decTagArr.toList == tagBs then
+                rep := { rep with validPass := rep.validPass + 1 }
+              else
+                rep := { rep with failures := rep.failures.push {
+                  suite := rep.suite, tcId, result := res, flags, comment,
+                  leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
+                  leanDecl,
+                  inputSummary :=
+                    s!"keyBits=256 msgLen={msgBs.length} aadLen={aadBs.length}",
+                  expected := s!"ct={toHex ctBs} tag={toHex tagBs}",
+                  actual := s!"ct={toHex encCt} tag={toHex tagArr.toList}"
+                } }
+            else
+              let decPt := Protocols.AEAD.Committing.gcmSivCtrEncrypt
+                AES.aes256Encrypt ek tagInFB ctBs
+              let decTiArr : Array Byte :=
+                Array.ofFn (Protocols.AEAD.Committing.gcmSivTagInput ak ivFB aadBs decPt)
+              let decTagArr : Array Byte := Array.ofFn (AES.aes256Encrypt ek (arrToFB decTiArr))
+              if decTagArr.toList != tagBs then
+                rep := { rep with invalidPass := rep.invalidPass + 1 }
+              else
+                rep := { rep with failures := rep.failures.push {
+                  suite := rep.suite, tcId, result := res, flags, comment,
+                  leanFile := "CslibFrontier/Crypto/Protocols/AEAD/Committing/AESGCMSIV.lean",
+                  leanDecl,
+                  inputSummary :=
+                    s!"keyBits=256 ctLen={ctBs.length} aadLen={aadBs.length}",
+                  expected := "reject (tag mismatch)", actual := "accepted"
+                } }
   let t1 ← IO.monoMsNow
   pure { rep with elapsedMs := t1 - t0 }
 
 /-! ### 4. HMAC-SHA256 and HMAC-SHA512 -/
-def runHmac (vdir fn prim decl : String) (hmacFn : List Byte → List Byte → List Byte) : IO SuiteReport := do
+def runHmac (vdir fn prim decl : String)
+    (hmacFn : List Byte → List Byte → List Byte) : IO SuiteReport := do
   let t0 ← IO.monoMsNow
   let j ← readJsonFile s!"{vdir}/{fn}"
   let mut rep : SuiteReport := { primitive := prim, suite := fn }
@@ -422,7 +468,8 @@ def runHkdf (vdir fn prim decl : String)
           suite := fn, tcId, result := res, flags, comment,
           leanFile := "CslibFrontier/Crypto/Primitives/KDF/HKDF.lean",
           leanDecl := decl,
-          inputSummary := s!"saltLen={saltBs.length} ikmLen={ikmBs.length} infoLen={infoBs.length} size={size}",
+          inputSummary :=
+            s!"saltLen={saltBs.length} ikmLen={ikmBs.length} infoLen={infoBs.length} size={size}",
           expected := s!"some({toHex (okmBs.take 32)}...)",
           actual := match out with | none => "none" | some b => s!"some({toHex (b.take 32)}...)"
         } }
@@ -444,7 +491,10 @@ def runHkdf (vdir fn prim decl : String)
 def runPbkdf2Sha256 (vdir : String) : IO SuiteReport := do
   let t0 ← IO.monoMsNow
   let j ← readJsonFile s!"{vdir}/pbkdf2_hmacsha256_test.json"
-  let mut rep : SuiteReport := { primitive := "PBKDF2-HMAC-SHA256", suite := "pbkdf2_hmacsha256_test.json" }
+  let mut rep : SuiteReport := {
+    primitive := "PBKDF2-HMAC-SHA256"
+    suite := "pbkdf2_hmacsha256_test.json"
+  }
   for g in jArr j "testGroups" do
     for tv in jArr g "tests" do
       let tcId := jNat tv "tcId"
@@ -459,13 +509,24 @@ def runPbkdf2Sha256 (vdir : String) : IO SuiteReport := do
       let out := Protocols.Scrypt.pbkdf2HMACSHA256 pwBs saltBs c dkLen
       rep := { rep with vectorsRun := rep.vectorsRun + 1 }
       if res == "valid" then
-        if out == dkBs then rep := { rep with validPass := rep.validPass + 1 }
+        if out == some dkBs then rep := { rep with validPass := rep.validPass + 1 }
         else rep := { rep with failures := rep.failures.push {
           suite := rep.suite, tcId, result := res, flags, comment,
           leanFile := "CslibFrontier/Crypto/Protocols/Scrypt/ROMix.lean",
           leanDecl := "Cslib.Crypto.Protocols.Scrypt.pbkdf2HMACSHA256",
           inputSummary := s!"pwLen={pwBs.length} saltLen={saltBs.length} c={c} dkLen={dkLen}",
-          expected := toHex dkBs, actual := toHex out
+          expected := s!"some({toHex dkBs})",
+          actual := match out with | none => "none" | some b => s!"some({toHex b})"
+        } }
+      else if res == "invalid" then
+        if out != some dkBs then rep := { rep with invalidPass := rep.invalidPass + 1 }
+        else rep := { rep with failures := rep.failures.push {
+          suite := rep.suite, tcId, result := res, flags, comment,
+          leanFile := "CslibFrontier/Crypto/Protocols/Scrypt/ROMix.lean",
+          leanDecl := "Cslib.Crypto.Protocols.Scrypt.pbkdf2HMACSHA256",
+          inputSummary := s!"pwLen={pwBs.length} saltLen={saltBs.length} c={c} dkLen={dkLen}",
+          expected := "none or mismatch",
+          actual := s!"some({toHex dkBs})"
         } }
       else
         rep := { rep with acceptablePass := rep.acceptablePass + 1 }
@@ -538,7 +599,11 @@ def runEd25519 (vdir : String) : IO SuiteReport := do
   let t1 ← IO.monoMsNow
   pure { rep with
     elapsedMs := t1 - t0
-    notes := s!"acceptable_accepts(of 29): cof={accCof}, cfl={accCfl}, strict={accStrict}, nonCanonS={accNonCanon}; valid_fail: cfl={cflValidFail}, strict={strictValidFail}; invalid_accept: cfl={cflInvAccept}, strict={strictInvAccept}"
+    notes :=
+      s!"acceptable_accepts(of 29): cof={accCof}, cfl={accCfl}, " ++
+      s!"strict={accStrict}, nonCanonS={accNonCanon}; " ++
+      s!"valid_fail: cfl={cflValidFail}, strict={strictValidFail}; " ++
+      s!"invalid_accept: cfl={cflInvAccept}, strict={strictInvAccept}"
   }
 
 /-! ### 8. X25519 (`x25519_test.json`) -/
@@ -561,13 +626,17 @@ def runX25519 (vdir : String) : IO SuiteReport := do
       let out := Curve25519.x25519 privBs pubBs
       let hasZeroFlag := flags.contains "ZeroSharedSecret"
       if hasZeroFlag then zeroFlagged := zeroFlagged + 1
-      let nomOut := Protocols.KEM.HybridCombiner.Concrete.x25519NominalGroup.elementToSharedSecret (arrToFB out.toArray)
+      let nomOut :=
+        Protocols.KEM.HybridCombiner.Concrete.x25519NominalGroup.elementToSharedSecret
+          (arrToFB out.toArray)
       if hasZeroFlag && nomOut.isNone then zeroRejectedByNominal := zeroRejectedByNominal + 1
-      if !hasZeroFlag && nomOut.isNone then nonZeroRejectedByNominal := nonZeroRejectedByNominal + 1
+      if !hasZeroFlag && nomOut.isNone then
+        nonZeroRejectedByNominal := nonZeroRejectedByNominal + 1
       rep := { rep with vectorsRun := rep.vectorsRun + 1 }
       if out == sharedBs then
         if res == "valid" then rep := { rep with validPass := rep.validPass + 1 }
-        else if res == "acceptable" then rep := { rep with acceptablePass := rep.acceptablePass + 1 }
+        else if res == "acceptable" then
+          rep := { rep with acceptablePass := rep.acceptablePass + 1 }
         else rep := { rep with invalidPass := rep.invalidPass + 1 }
       else
         rep := { rep with failures := rep.failures.push {
@@ -580,14 +649,20 @@ def runX25519 (vdir : String) : IO SuiteReport := do
   let t1 ← IO.monoMsNow
   pure { rep with
     elapsedMs := t1 - t0
-    notes := s!"x25519NominalGroup.elementToSharedSecret rejected {zeroRejectedByNominal}/{zeroFlagged} ZeroSharedSecret vectors (nonzero false rejections: {nonZeroRejectedByNominal})"
+    notes :=
+      s!"x25519NominalGroup.elementToSharedSecret rejected " ++
+      s!"{zeroRejectedByNominal}/{zeroFlagged} ZeroSharedSecret vectors " ++
+      s!"(nonzero false rejections: {nonZeroRejectedByNominal})"
   }
 
 /-! ### 9. ECDH P-256 (`ecdh_secp256r1_ecpoint_test.json`) -/
 def runEcdhP256 (vdir : String) : IO SuiteReport := do
   let t0 ← IO.monoMsNow
   let j ← readJsonFile s!"{vdir}/ecdh_secp256r1_ecpoint_test.json"
-  let mut rep : SuiteReport := { primitive := "ECDH-P256 (SEC1)", suite := "ecdh_secp256r1_ecpoint_test.json" }
+  let mut rep : SuiteReport := {
+    primitive := "ECDH-P256 (SEC1)"
+    suite := "ecdh_secp256r1_ecpoint_test.json"
+  }
   let mut strictUncompRejectAcc := 0
   for g in jArr j "testGroups" do
     for tv in jArr g "tests" do
@@ -648,14 +723,19 @@ def runEcdhP256 (vdir : String) : IO SuiteReport := do
   let t1 ← IO.monoMsNow
   pure { rep with
     elapsedMs := t1 - t0
-    notes := s!"P256.decodeSEC1 accepts valid compressed point; strict uncompressed deserializeP256Element rejects {strictUncompRejectAcc} compressed acceptable vector as intended"
+    notes :=
+      "P256.decodeSEC1 accepts valid compressed point; strict uncompressed " ++
+      s!"deserializeP256Element rejects {strictUncompRejectAcc} compressed acceptable vector"
   }
 
 /-! ### 10. ECDH P-384 (`ecdh_secp384r1_ecpoint_test.json`) -/
 def runEcdhP384 (vdir : String) : IO SuiteReport := do
   let t0 ← IO.monoMsNow
   let j ← readJsonFile s!"{vdir}/ecdh_secp384r1_ecpoint_test.json"
-  let mut rep : SuiteReport := { primitive := "ECDH-P384 (SEC1)", suite := "ecdh_secp384r1_ecpoint_test.json" }
+  let mut rep : SuiteReport := {
+    primitive := "ECDH-P384 (SEC1)"
+    suite := "ecdh_secp384r1_ecpoint_test.json"
+  }
   for g in jArr j "testGroups" do
     for tv in jArr g "tests" do
       let tcId := jNat tv "tcId"
@@ -727,7 +807,8 @@ def pkcs5Unpad (bs : List Byte) : Option (List Byte) :=
         some (bs.take (bs.length - p))
       else none
 
-def aesCbcEncrypt (encBlk : FixedBytes 16 → FixedBytes 16) (iv : List Byte) (padded : List Byte) : List Byte :=
+def aesCbcEncrypt (encBlk : FixedBytes 16 → FixedBytes 16)
+    (iv : List Byte) (padded : List Byte) : List Byte :=
   let rec go (fuel : Nat) (prev : List Byte) (rem : List Byte) (acc : List Byte) : List Byte :=
     match fuel, rem with
     | 0, _ | _, [] => acc
@@ -738,7 +819,8 @@ def aesCbcEncrypt (encBlk : FixedBytes 16 → FixedBytes 16) (iv : List Byte) (p
       go fuel ctBlk (rem.drop 16) (acc ++ ctBlk)
   go padded.length iv padded []
 
-def aesCbcDecrypt (decBlk : FixedBytes 16 → FixedBytes 16) (iv : List Byte) (ct : List Byte) : List Byte :=
+def aesCbcDecrypt (decBlk : FixedBytes 16 → FixedBytes 16)
+    (iv : List Byte) (ct : List Byte) : List Byte :=
   let rec go (fuel : Nat) (prev : List Byte) (rem : List Byte) (acc : List Byte) : List Byte :=
     match fuel, rem with
     | 0, _ | _, [] => acc
@@ -755,7 +837,9 @@ def runAesCbc (vdir : String) : IO SuiteReport := do
   let mut rep : SuiteReport := {
     primitive := "AES-128/256 (CBC + S-box)"
     suite := "aes_cbc_pkcs5_test.json"
-    notes := "Tests AES-128 and AES-256 block cipher + Canright S-box (256 bytes); AES-192 group (72 vectors) skipped as unimplemented"
+    notes :=
+      "Tests AES-128 and AES-256 block cipher + Canright S-box (256 bytes); " ++
+      "AES-192 group (72 vectors) skipped as unimplemented"
   }
   -- Check all 256 Canright S-box / invSbox values against AES.sbox / AES.invSbox
   for b in [:256] do
@@ -799,19 +883,25 @@ def runAesCbc (vdir : String) : IO SuiteReport := do
             rep := { rep with failures := rep.failures.push {
               suite := rep.suite, tcId, result := res, flags, comment,
               leanFile := "CslibFrontier/Crypto/Primitives/BlockCipher/AES/Cipher.lean",
-              leanDecl := if keyBits == 128 then "Cslib.Crypto.AES.aes128Encrypt" else "Cslib.Crypto.AES.aes256Encrypt",
+              leanDecl :=
+                if keyBits == 128 then "Cslib.Crypto.AES.aes128Encrypt"
+                else "Cslib.Crypto.AES.aes256Encrypt",
               inputSummary := s!"keyBits={keyBits} msgLen={msgBs.length}",
               expected := toHex ctBs, actual := toHex enc
             } }
         else
-          let dec := if ctBs.length % 16 != 0 then none else pkcs5Unpad (aesCbcDecrypt decBlk ivBs ctBs)
+          let dec :=
+            if ctBs.length % 16 != 0 then none
+            else pkcs5Unpad (aesCbcDecrypt decBlk ivBs ctBs)
           if dec.isNone then
             rep := { rep with invalidPass := rep.invalidPass + 1 }
           else
             rep := { rep with failures := rep.failures.push {
               suite := rep.suite, tcId, result := res, flags, comment,
               leanFile := "CslibFrontier/Crypto/Primitives/BlockCipher/AES/Cipher.lean",
-              leanDecl := if keyBits == 128 then "Cslib.Crypto.AES.aes128Decrypt" else "Cslib.Crypto.AES.aes256Decrypt",
+              leanDecl :=
+                if keyBits == 128 then "Cslib.Crypto.AES.aes128Decrypt"
+                else "Cslib.Crypto.AES.aes256Decrypt",
               inputSummary := s!"keyBits={keyBits} ctLen={ctBs.length}",
               expected := "invalid_padding", actual := "accepted"
             } }
@@ -829,7 +919,9 @@ def runCobblestone (extractedPath suiteName : String) : IO SuiteReport := do
   let mut rep : SuiteReport := {
     primitive := "C2SP Cobblestone (HKDF+Nonce)"
     suite := suiteName
-    notes := "Verifies cobblestoneHKDFInfo + HKDF.hkdfExpandSHA512 key/nonce derivation and cobblestoneNonce rollover on extracted salts"
+    notes :=
+      "Verifies cobblestoneHKDFInfo + HKDF.hkdfExpandSHA512 key/nonce derivation " ++
+      "and cobblestoneNonce rollover on extracted salts"
   }
   for tv in arr do
     let tcId := jNat tv "tcId"
@@ -893,10 +985,15 @@ def main (args : List String) : IO Unit := do
     if filter == "all" || filter == name then
       IO.println s!"[RUN] {name}..."
       let r ← act
-      IO.println s!"[DONE] {r.suite}: run={r.vectorsRun} valid={r.validPass} invalid={r.invalidPass} acc={r.acceptablePass} skip={r.skipped} fail={r.failures.size} ({r.elapsedMs} ms)"
+      IO.println (
+        s!"[DONE] {r.suite}: run={r.vectorsRun} valid={r.validPass} " ++
+        s!"invalid={r.invalidPass} acc={r.acceptablePass} skip={r.skipped} " ++
+        s!"fail={r.failures.size} ({r.elapsedMs} ms)")
       if r.notes != "" then IO.println s!"       notes: {r.notes}"
       for f in r.failures do
-        IO.println s!"  [FAIL] tcId={f.tcId} ({f.result}) flags={f.flags} comment={f.comment} | exp={f.expected} | act={f.actual}"
+        IO.println (
+          s!"  [FAIL] tcId={f.tcId} ({f.result}) flags={f.flags} " ++
+          s!"comment={f.comment} | exp={f.expected} | act={f.actual}")
       pure (acc.push r)
     else
       pure acc
@@ -906,17 +1003,29 @@ def main (args : List String) : IO Unit := do
   reps ← runOne "chacha20_counter" (WycheproofHarness.runChaCha20Counter vdir) reps
   reps ← runOne "aes_gcm_siv" (WycheproofHarness.runAesGcmSiv vdir) reps
   reps ← runOne "aes_cbc" (WycheproofHarness.runAesCbc vdir) reps
-  reps ← runOne "hmac_sha256" (WycheproofHarness.runHmac vdir "hmac_sha256_test.json" "HMAC-SHA256" "Cslib.Crypto.HMAC.hmacSHA256Bytes" HMAC.hmacSHA256Bytes) reps
-  reps ← runOne "hmac_sha512" (WycheproofHarness.runHmac vdir "hmac_sha512_test.json" "HMAC-SHA512" "Cslib.Crypto.HMAC.hmacSHA512Bytes" HMAC.hmacSHA512Bytes) reps
-  reps ← runOne "hkdf_sha256" (WycheproofHarness.runHkdf vdir "hkdf_sha256_test.json" "HKDF-SHA256" "Cslib.Crypto.HKDF.hkdfSHA256" HKDF.hkdfSHA256) reps
-  reps ← runOne "hkdf_sha512" (WycheproofHarness.runHkdf vdir "hkdf_sha512_test.json" "HKDF-SHA512" "Cslib.Crypto.HKDF.hkdfSHA512" HKDF.hkdfSHA512) reps
+  reps ← runOne "hmac_sha256"
+    (WycheproofHarness.runHmac vdir "hmac_sha256_test.json" "HMAC-SHA256"
+      "Cslib.Crypto.HMAC.hmacSHA256Bytes" HMAC.hmacSHA256Bytes) reps
+  reps ← runOne "hmac_sha512"
+    (WycheproofHarness.runHmac vdir "hmac_sha512_test.json" "HMAC-SHA512"
+      "Cslib.Crypto.HMAC.hmacSHA512Bytes" HMAC.hmacSHA512Bytes) reps
+  reps ← runOne "hkdf_sha256"
+    (WycheproofHarness.runHkdf vdir "hkdf_sha256_test.json" "HKDF-SHA256"
+      "Cslib.Crypto.HKDF.hkdfSHA256" HKDF.hkdfSHA256) reps
+  reps ← runOne "hkdf_sha512"
+    (WycheproofHarness.runHkdf vdir "hkdf_sha512_test.json" "HKDF-SHA512"
+      "Cslib.Crypto.HKDF.hkdfSHA512" HKDF.hkdfSHA512) reps
   reps ← runOne "pbkdf2_hmacsha256" (WycheproofHarness.runPbkdf2Sha256 vdir) reps
   reps ← runOne "ed25519" (WycheproofHarness.runEd25519 vdir) reps
   reps ← runOne "x25519" (WycheproofHarness.runX25519 vdir) reps
   reps ← runOne "ecdh_p256" (WycheproofHarness.runEcdhP256 vdir) reps
   reps ← runOne "ecdh_p384" (WycheproofHarness.runEcdhP384 vdir) reps
-  reps ← runOne "cobblestone128" (WycheproofHarness.runCobblestone s!"{cobbleDir}/c2sp_chunked_encryption_aes_128_gcm_test.json.extracted.json" "c2sp_chunked_encryption_aes_128_gcm_test.json") reps
-  reps ← runOne "cobblestone256" (WycheproofHarness.runCobblestone s!"{cobbleDir}/c2sp_chunked_encryption_aes_256_gcm_test.json.extracted.json" "c2sp_chunked_encryption_aes_256_gcm_test.json") reps
+  let cob128 := "c2sp_chunked_encryption_aes_128_gcm_test.json"
+  let cob256 := "c2sp_chunked_encryption_aes_256_gcm_test.json"
+  reps ← runOne "cobblestone128"
+    (WycheproofHarness.runCobblestone s!"{cobbleDir}/{cob128}.extracted.json" cob128) reps
+  reps ← runOne "cobblestone256"
+    (WycheproofHarness.runCobblestone s!"{cobbleDir}/{cob256}.extracted.json" cob256) reps
 
   let outJson := Json.arr (reps.map WycheproofHarness.SuiteReport.toJson)
   IO.FS.writeFile outPath (outJson.pretty ++ "\n")

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 CV_DIR = ROOT / "scripts" / "crypto_vectors"
@@ -176,9 +178,223 @@ class CryptoVectorPinTests(unittest.TestCase):
             "scripts/crypto_vectors/Harness_MLDSA.lean",
             "scripts/crypto_vectors/SymmetricRunner.lean",
             "scripts/crypto_vectors/ProtocolsRunner.lean",
+            "scripts/cache/get_mathlib.py --lean-action",
+            "scripts/cache/get-missing.sh",
         ):
             self.assertIn(expected, wf)
-            self.assertTrue((ROOT / expected).is_file(), f"missing {expected}")
+            path_part = expected.split()[0]
+            self.assertTrue((ROOT / path_part).is_file(), f"missing {path_part}")
+
+    def test_wycheproof_pin_trailing_newline_and_no_dead_acvp_pins(self):
+        self.assertTrue((CV_DIR / "wycheproof_pin.json").read_bytes().endswith(b"\n"))
+        pin = json.loads((CV_DIR / "acvp_rfc_pin.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(pin["repositories"]), set(fav.GROUP_REPOS["all"]))
+        acvp_suites = set(pin["repositories"]["usnistgov/ACVP-Server"]["suites"])
+        self.assertEqual(acvp_suites, set(fav.ACVP_SYMMETRIC_SUITES))
+        expected_rfcs = set(fav.GROUP_RFCS["symmetric"]) | set(fav.GROUP_RFCS["protocols"])
+        self.assertEqual(set(pin["rfc_documents"]), expected_rfcs)
+        forbidden_suffixes = (".go", ".py", ".rs", ".patch", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock")
+        for repo_key, meta in pin["repositories"].items():
+            for rel in meta.get("files", {}):
+                self.assertFalse(rel.endswith(forbidden_suffixes), f"non-data pin {repo_key}:{rel}")
+
+    def test_rfc_download_rejects_path_traversal_on_fresh_dir(self):
+        with tempfile.TemporaryDirectory(prefix="crypto-vectors-rfc-") as td:
+            root = Path(td)
+            rfc_root = root / "fresh_rfc_root"
+            self.assertFalse((rfc_root / "rfcs").exists())
+            pin_file = root / "pin.json"
+            bad_pin = {
+                "repositories": {},
+                "rfc_documents": {
+                    "../escape.txt": {
+                        "url": "https://www.rfc-editor.org/rfc/rfc5869.txt",
+                        "sha256": "0" * 64,
+                    },
+                },
+            }
+            pin_file.write_text(json.dumps(bad_pin), encoding="utf-8")
+            with mock.patch.dict(fav.GROUP_REPOS, {"all": frozenset()}):
+                with mock.patch.object(fav, "_download_pinned_file") as dl_mock:
+                    with self.assertRaises(ValueError):
+                        fav.fetch_and_verify_acvp_rfc(
+                            pin_file, root / "acvp", rfc_root, group="all", verify_only=False
+                        )
+                    dl_mock.assert_not_called()
+
+            # Absolute path must also fail closed on a fresh directory.
+            rfc_root2 = root / "fresh_rfc_root2"
+            bad_pin["rfc_documents"] = {
+                "/etc/passwd": {
+                    "url": "https://www.rfc-editor.org/rfc/rfc5869.txt",
+                    "sha256": "0" * 64,
+                },
+            }
+            pin_file.write_text(json.dumps(bad_pin), encoding="utf-8")
+            with mock.patch.dict(fav.GROUP_REPOS, {"all": frozenset()}):
+                with mock.patch.object(fav, "_download_pinned_file") as dl_mock:
+                    with self.assertRaises(ValueError):
+                        fav.fetch_and_verify_acvp_rfc(
+                            pin_file, root / "acvp", rfc_root2, group="all", verify_only=False
+                        )
+                    dl_mock.assert_not_called()
+
+    def test_sparse_anchoring_and_wider_rerun_materializes_files(self):
+        self.assertEqual(
+            fav.anchor_sparse_patterns(["LICENSE", "test-vectors/a.json"]),
+            ["/LICENSE", "/test-vectors/a.json"],
+        )
+        for bad in ("/abs.json", "../up.json", "sub/../up.json", r"a\b.json", ""):
+            with self.assertRaises(ValueError):
+                fav.anchor_sparse_patterns([bad])
+
+        with tempfile.TemporaryDirectory(prefix="crypto-vectors-sparse-") as td:
+            root = Path(td)
+            repo = root / "repo"
+            repo.mkdir()
+            env = {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            }
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True, env=env)
+            (repo / "LICENSE").write_text("root license\n", encoding="utf-8")
+            (repo / "nested").mkdir()
+            (repo / "nested" / "LICENSE").write_text("nested license\n", encoding="utf-8")
+            (repo / "a.json").write_text("{}\n", encoding="utf-8")
+            (repo / "b.json").write_text("{}\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, check=True, env=env)
+            commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+            # Simulate an existing narrow sparse checkout, then re-run with wider sparse_paths.
+            subprocess.run(["git", "-C", str(repo), "sparse-checkout", "init", "--no-cone"], check=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "sparse-checkout", "set", "--no-cone", "--", "/LICENSE", "/a.json"],
+                check=True,
+            )
+            self.assertTrue((repo / "LICENSE").is_file())
+            self.assertFalse((repo / "nested" / "LICENSE").exists())
+            self.assertFalse((repo / "b.json").exists())
+
+            fav._clone_pinned_data_only(
+                "https://example.invalid/repo.git",
+                commit,
+                repo,
+                sparse_paths=["LICENSE", "b.json"],
+            )
+            self.assertTrue((repo / "LICENSE").is_file())
+            self.assertTrue((repo / "a.json").is_file())
+            self.assertTrue((repo / "b.json").is_file())
+            self.assertFalse((repo / "nested" / "LICENSE").exists())
+
+    def test_summarize_strict_fail_closed_and_missing_allowlist(self):
+        with tempfile.TemporaryDirectory(prefix="crypto-vectors-strict-") as td:
+            root = Path(td)
+            # 1. Zero *_results.json files -> strict must fail closed.
+            self.assertEqual(fav.main(["summarize", "--results-dir", str(root), "--strict"]), 1)
+
+            # 2. Missing allowlist path -> must raise FileNotFoundError.
+            with self.assertRaises(FileNotFoundError):
+                fav.summarize_results(root, allowlist_path=root / "does_not_exist.json")
+
+            # 3. Report with zero vectors executed -> strict must fail closed.
+            (root / "empty_results.json").write_text(
+                json.dumps({"suites": [{"suite": "demo", "vectors_run": 0, "vectors_failed": 0}], "failures": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(fav.main(["summarize", "--results-dir", str(root), "--strict"]), 1)
+
+            # 4. Top-level failure whose suite is absent from `suites` must NOT be dropped.
+            (root / "empty_results.json").write_text(
+                json.dumps({
+                    "suites": [{"suite": "known_suite", "vectors_run": 10, "vectors_failed": 0}],
+                    "failures": [{"suite": "orphan_suite", "case_id": "bad_row_1"}],
+                }),
+                encoding="utf-8",
+            )
+            md, total_v, total_f, unexp_f = fav.summarize_results(root)
+            self.assertEqual((total_v, total_f, unexp_f), (10, 1, 1))
+            self.assertIn("orphan_suite", md)
+            self.assertIn("bad_row_1", md)
+            self.assertEqual(fav.main(["summarize", "--results-dir", str(root), "--strict"]), 1)
+
+    def test_gen_diff_fuzz_pbkdf2_dklen0_boundary(self):
+        src = (CV_DIR / "gen_diff_fuzz.py").read_text(encoding="utf-8")
+        self.assertIn("valid = c > 0 and dl > 0", src)
+        self.assertIn('"valid": valid', src)
+        if importlib.util.find_spec("cryptography") is not None:
+            with tempfile.TemporaryDirectory(prefix="crypto-vectors-df-") as td:
+                out_json = Path(td) / "diff_fuzz.json"
+                subprocess.run([sys.executable, "-B", str(CV_DIR / "gen_diff_fuzz.py"), str(out_json)], check=True)
+                data = json.loads(out_json.read_text(encoding="utf-8"))
+                dk0 = [v for v in data["pbkdf2_hmacsha256"] if v["dkLen"] == 0]
+                self.assertEqual(len(dk0), 1)
+                self.assertIs(dk0[0]["valid"], False)
+                self.assertEqual(dk0[0]["dk"], "")
+                for v in data["pbkdf2_hmacsha256"]:
+                    if v["dkLen"] > 0 and v["c"] > 0:
+                        self.assertIs(v["valid"], True)
+                for v in data["scrypt"]:
+                    self.assertIs(v["valid"], True)
+
+    def test_extract_acvp_rfc_boundaries_and_no_uncalled_pqc(self):
+        src = (CV_DIR / "extract_acvp_rfc.py").read_text(encoding="utf-8")
+        self.assertNotIn("def extract_pqc", src)
+        self.assertNotIn("NTT wire failure", src)
+        self.assertIn('"PBKDF2_dkLen0_boundary", b"passwd".hex(), b"salt".hex(), "1", "0", "none"', src)
+        self.assertIn('"PBKDF2_c0_boundary", b"passwd".hex(), b"salt".hex(), "0", "32", "none"', src)
+        self.assertIn("Scrypt_Invalid_N_ge_2pow16r", src)
+        self.assertIn("Scrypt_Invalid_p128r_overflow", src)
+
+    def test_workflow_hardening_choice_cache_and_lake_build_targets(self):
+        wf = (ROOT / ".github" / "workflows" / "crypto-vectors.yml").read_text(encoding="utf-8")
+        # Blocker 1: valid cache scripts only (no nonexistent restore_project.sh or ensure.sh).
+        self.assertNotIn("restore_project.sh", wf)
+        self.assertNotIn("scripts/cache/ensure.sh", wf)
+        self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", wf)
+        self.assertIn("scripts/cache/get-missing.sh", wf)
+        # Blocker 2: explicit if ! guard for python3-cryptography install.
+        self.assertIn('if ! python3 -B -c "import cryptography" 2>/dev/null; then', wf)
+        # Blocker 4: choice input + fail-fast validation on unrecognized suite.
+        self.assertIn("type: choice", wf)
+        for opt in ("all", "wycheproof", "diff-fuzz", "acvp-symmetric", "rfc-protocols"):
+            self.assertIn(f"- {opt}", wf)
+        self.assertIn("unrecognized suite input", wf)
+
+        # Every CslibFrontier.Crypto.* import of every runner must be built in its matrix leg.
+        leg_runners = {
+            "wycheproof": ["Harness_Wycheproof.lean", "Harness_MLKEM.lean", "Harness_MLDSA.lean"],
+            "diff-fuzz": ["Harness_DiffFuzz.lean"],
+            "acvp-symmetric": ["SymmetricRunner.lean"],
+            "rfc-protocols": ["ProtocolsRunner.lean"],
+        }
+        import_re = re.compile(r"^import\s+(CslibFrontier\.Crypto\.[A-Za-z0-9_.]+)\s*$", re.M)
+        for leg, runners in leg_runners.items():
+            m = re.search(rf"^\s*{re.escape(leg)}\)\n(.*?)^\s*;;", wf, re.M | re.S)
+            self.assertIsNotNone(m, f"missing lake build case arm for {leg}")
+            arm_mods = set(re.findall(r"CslibFrontier\.Crypto\.[A-Za-z0-9_.]+", m.group(1)))
+            needed: set[str] = set()
+            for rname in runners:
+                rsrc = (CV_DIR / rname).read_text(encoding="utf-8")
+                needed.update(import_re.findall(rsrc))
+            self.assertEqual(arm_mods, needed, f"lake build target mismatch for {leg}")
+            for mod in arm_mods:
+                rel_lean = Path(*mod.split(".")).with_suffix(".lean")
+                self.assertTrue((ROOT / rel_lean).is_file(), f"built target missing source: {rel_lean}")
+
+    def test_lean_runners_fail_closed_and_line_lengths(self):
+        for fname in ("SymmetricRunner.lean", "ProtocolsRunner.lean"):
+            src = (CV_DIR / fname).read_text(encoding="utf-8")
+            self.assertNotIn("| _ => .ok", src, f"fail-open row parser in {fname}")
+        sym_src = (CV_DIR / "SymmetricRunner.lean").read_text(encoding="utf-8")
+        self.assertIn("decide (ValidScryptParams n r p dk)", sym_src)
+        for lean_path in sorted(CV_DIR.glob("*.lean")):
+            for lineno, line in enumerate(lean_path.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertLessEqual(
+                    len(line), 100, f"{lean_path.name}:{lineno} exceeds 100 cols ({len(line)})"
+                )
 
 
 if __name__ == "__main__":

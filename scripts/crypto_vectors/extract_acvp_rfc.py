@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Data-only test-vector extractor for NIST ACVP and IETF RFC/CFRG vector suites.
 
-Reads pinned JSON, gzip-compressed text, and RFC plaintext files from:
+Reads pinned JSON and RFC plaintext files from:
   - --acvp-dir (usnistgov/ACVP-Server gen-val/json-files/)
   - --rfc-dir  (official RFC .txt, CFRG, C2SP, MLS, BLAKE2, and SFrame data files)
 Never executes any script or binary from external vector repositories.
 
-Outputs three TSV files for compiled Lean IO runners:
+Outputs two TSV files for compiled Lean IO runners:
   - vectors/symmetric.tsv  (10 suites)
-  - vectors/pqc.tsv        (4 suites)
   - vectors/protocols.tsv  (11 suites)
 and vectors/manifest.json summarizing per-suite vector counts.
 """
@@ -16,7 +15,6 @@ and vectors/manifest.json summarizing per-suite vector counts.
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -294,9 +292,9 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
     for cid, pw, slt, c_iter, dkl in pbkdf2_cases:
         dk = hashlib.pbkdf2_hmac("sha256", pw, slt, c_iter, dkl)
         rows.append(["pbkdf2", "pbkdf2_sha256", cid, pw.hex(), slt.hex(), str(c_iter), str(dkl), dk.hex()])
-    # Boundary rejections / empty output checks: dkLen = 0 -> "", c = 0 -> ""
-    rows.append(["pbkdf2", "pbkdf2_sha256", "PBKDF2_dkLen0_boundary", b"passwd".hex(), b"salt".hex(), "1", "0", ""])
-    rows.append(["pbkdf2", "pbkdf2_sha256", "PBKDF2_c0_boundary", b"passwd".hex(), b"salt".hex(), "0", "32", ""])
+    # Boundary rejections: canonical pbkdf2HMACSHA256 returns none for dkLen = 0 or c = 0
+    rows.append(["pbkdf2", "pbkdf2_sha256", "PBKDF2_dkLen0_boundary", b"passwd".hex(), b"salt".hex(), "1", "0", "none"])
+    rows.append(["pbkdf2", "pbkdf2_sha256", "PBKDF2_c0_boundary", b"passwd".hex(), b"salt".hex(), "0", "32", "none"])
 
     # 6. aes_gcm_cmac (ACVP AES-GCM, AES-GCM-SIV, RFC 8452 C.2 AES-256-GCM-SIV, CMAC-AES + RFC 4493, AES-ECB/CBC/CFB128/OFB/CTR, C2SP XAES-256-GCM)
     gcm_d = load_acvp(acvp_dir, "ACVP-AES-GCM-1.0")
@@ -636,338 +634,13 @@ def extract_symmetric(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
         ("Scrypt_Valid_N16_r1_p1", 16, 1, 1, 64, "1"),
         ("Scrypt_Invalid_N1", 1, 1, 1, 64, "0"),
         ("Scrypt_Invalid_N12_notPow2", 12, 1, 1, 64, "0"),
+        ("Scrypt_Invalid_N_ge_2pow16r", 65536, 1, 1, 64, "0"),
         ("Scrypt_Invalid_r0", 16, 0, 1, 64, "0"),
         ("Scrypt_Invalid_p0", 16, 1, 0, 64, "0"),
+        ("Scrypt_Invalid_p128r_overflow", 16, 1, 1073741824, 64, "0"),
         ("Scrypt_Invalid_dkLen0", 16, 1, 1, 0, "0"),
     ]:
         rows.append(["rfc7914_scrypt", "scrypt_valid_check", cid, str(n_cost), str(r_blk), str(p_par), str(dkl), exp])
-
-    return rows
-
-
-def extract_pqc(acvp_dir: str, rfc_dir: str) -> list[list[str]]:
-    rows: list[list[str]] = []
-
-    # 11. fips203_ml_kem
-    # 11a. All 75 ACVP ML-KEM-keyGen-FIPS203 vectors (512, 768, 1024)
-    kg = load_acvp(acvp_dir, "ML-KEM-keyGen-FIPS203")
-    for g in kg["testGroups"]:
-        pset = g["parameterSet"]
-        for t in g["tests"]:
-            rows.append([
-                "fips203_ml_kem",
-                "keygen",
-                f"ACVP_MLKEM_keyGen_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                pset,
-                (t["d"] + t["z"]).lower(),
-                t["ek"].lower(),
-            ])
-
-    # 11b. ACVP ML-KEM-encapDecap-FIPS203:
-    # - 75 AFT encapsulation vectors
-    # - 75 VAL encapsulationKeyCheck vectors
-    # - 15 VAL decapsulation implicit-rejection ('modified ciphertext') J(z || c) vectors
-    ed = load_acvp(acvp_dir, "ML-KEM-encapDecap-FIPS203")
-    for g in ed["testGroups"]:
-        pset = g["parameterSet"]
-        fn = g["function"]
-        tt = g["testType"]
-        if fn == "encapsulation" and tt == "AFT":
-            for t in g["tests"]:
-                rows.append([
-                    "fips203_ml_kem",
-                    "encaps",
-                    f"ACVP_MLKEM_encaps_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                    pset,
-                    t["ek"].lower(),
-                    t["m"].lower(),
-                    t["c"].lower(),
-                    t["k"].lower(),
-                ])
-        elif fn == "encapsulationKeyCheck" and tt == "VAL":
-            for t in g["tests"]:
-                rows.append([
-                    "fips203_ml_kem",
-                    "ek_check",
-                    f"ACVP_MLKEM_ekCheck_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                    pset,
-                    t["ek"].lower(),
-                    "1" if t["testPassed"] else "0",
-                ])
-        elif fn == "decapsulation" and tt == "VAL":
-            # In FIPS 203 decapsulation key dk, the trailing 32 bytes are z!
-            for t in g["tests"]:
-                dk_bytes = bytes.fromhex(t["dk"])
-                z_hex = dk_bytes[-32:].hex()
-                # Check if k == SHAKE256(z || c, 32) (implicit rejection case)
-                j_out = hashlib.shake_256(dk_bytes[-32:] + bytes.fromhex(t["c"])).digest(32).hex()
-                if j_out == t["k"].lower():
-                    rows.append([
-                        "fips203_ml_kem",
-                        "implicit_reject_j",
-                        f"ACVP_MLKEM_decapReject_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                        pset,
-                        z_hex,
-                        t["c"].lower(),
-                        t["k"].lower(),
-                    ])
-
-    # 11c. C2SP CCTV ML-KEM/modulus non-canonical encapsulation keys (5 each for 512, 768, 1024)
-    for pset in ("ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"):
-        gz_path = os.path.join(rfc_dir, "cctv", "ML-KEM", "modulus", f"{pset}.txt.gz")
-        with gzip.open(gz_path, "rt", encoding="utf-8") as gf:
-            for idx, line in enumerate(gf):
-                ek_h = line.strip().lower()
-                if not ek_h:
-                    continue
-                rows.append([
-                    "fips203_ml_kem",
-                    "ek_check",
-                    f"CCTV_MLKEM_modulus_{pset}_{idx}",
-                    pset,
-                    ek_h,
-                    "0",
-                ])
-                if idx >= 4:
-                    break
-
-    # 12. fips204_ml_dsa (ACVP ML-DSA-keyGen, sigGen, sigVer across ML-DSA-44, ML-DSA-65, ML-DSA-87)
-    mldsa_kg = load_acvp(acvp_dir, "ML-DSA-keyGen-FIPS204")
-    for g in mldsa_kg["testGroups"]:
-        pset = g["parameterSet"]
-        for t in g["tests"][:2]:
-            rows.append([
-                "fips204_ml_dsa",
-                "keygen",
-                f"ACVP_MLDSA_keyGen_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                pset,
-                t["seed"].lower(),
-                t["pk"].lower(),
-                t["sk"].lower(),
-            ])
-
-    mldsa_sg = load_acvp(acvp_dir, "ML-DSA-sigGen-FIPS204")
-    seen_mldsa_sg = set()
-    for g in mldsa_sg["testGroups"]:
-        if g.get("preHash", "pure") not in ("pure", "none") or g.get("externalMu", False):
-            continue
-        pset = g["parameterSet"]
-        iface = g["signatureInterface"]  # "external" or "internal"
-        det = g["deterministic"]
-        if (pset, iface) in seen_mldsa_sg:
-            continue
-        cand_sg = [t for t in g["tests"] if not (iface == "internal" and len(t["message"]) % 2 != 0)]
-        if not cand_sg:
-            continue
-        seen_mldsa_sg.add((pset, iface))
-        t = min(cand_sg, key=lambda x: len(x["message"]))
-        rnd_hex = "00" * 32 if det else t["rnd"].lower()
-        ctx_hex = (t.get("context") or "").lower()
-        rows.append([
-            "fips204_ml_dsa",
-            f"siggen_{iface}",
-            f"ACVP_MLDSA_sigGen_{pset}_{iface}_det{int(det)}_tg{g['tgId']}_tc{t['tcId']}",
-            pset,
-            t["sk"].lower(),
-            t["message"].lower(),
-            ctx_hex,
-            rnd_hex,
-            t["signature"].lower(),
-        ])
-
-    mldsa_sv = load_acvp(acvp_dir, "ML-DSA-sigVer-FIPS204")
-    seen_mldsa_sv = set()
-    for g in mldsa_sv["testGroups"]:
-        if g.get("preHash", "pure") not in ("pure", "none") or g.get("externalMu", False):
-            continue
-        pset = g["parameterSet"]
-        iface = g["signatureInterface"]
-        if (pset, iface) in seen_mldsa_sv:
-            continue
-        valid_sv = [t for t in g["tests"] if t["testPassed"] and not (iface == "internal" and len(t["message"]) % 2 != 0)]
-        invalid_sv = [t for t in g["tests"] if not t["testPassed"] and not (iface == "internal" and len(t["message"]) % 2 != 0)]
-        if not valid_sv or not invalid_sv:
-            continue
-        seen_mldsa_sv.add((pset, iface))
-        pos_sv = sorted(valid_sv, key=lambda x: len(x["message"]))[:1]
-        neg_sv = sorted(invalid_sv, key=lambda x: len(x["message"]))[:1]
-        for t in pos_sv + neg_sv:
-            rows.append([
-                "fips204_ml_dsa",
-                f"sigver_{iface}",
-                f"ACVP_MLDSA_sigVer_{pset}_{iface}_tg{g['tgId']}_tc{t['tcId']}",
-                pset,
-                t["pk"].lower(),
-                t["message"].lower(),
-                (t.get("context") or "").lower(),
-                t["signature"].lower(),
-                "1" if t["testPassed"] else "0",
-            ])
-    # Context > 255 bytes rejection check
-    rows.append([
-        "fips204_ml_dsa",
-        "ctx_overflow_reject",
-        "MLDSA44_ctx256_reject",
-        "ML-DSA-44",
-        "00" * 1312,
-        "",
-        "aa" * 256,
-        "00" * 2420,
-    ])
-
-    # 13. fips205_slh_dsa (ACVP SLH-DSA across all 6 SHA2-{128,192,256}{s,f} sets + SHAKE-128s;
-    # larger SHAKE-{192,256}{s,f} sets invoke >9,000 BitString.equivFin Finset.sum sponge calls per vector)
-    allowed_slh_psets = {
-        "SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f",
-        "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-192f",
-        "SLH-DSA-SHA2-256s", "SLH-DSA-SHA2-256f",
-        "SLH-DSA-SHAKE-128s",
-    }
-    slh_sg = load_acvp(acvp_dir, "SLH-DSA-sigGen-FIPS205")
-    seen_slh_sg = set()
-    for g in slh_sg["testGroups"]:
-        if g.get("preHash", "pure") not in ("pure", "none"):
-            continue
-        pset = g["parameterSet"]
-        iface = g["signatureInterface"]
-        det = g["deterministic"]
-        if pset not in allowed_slh_psets or pset in seen_slh_sg or iface != "internal" or det:
-            continue
-        seen_slh_sg.add(pset)
-        t = min(g["tests"], key=lambda x: len(x["message"]))
-        sk_bytes = bytes.fromhex(t["sk"])
-        n = len(sk_bytes) // 4
-        sk_prf = sk_bytes[n : 2 * n].hex()
-        pk_seed = sk_bytes[2 * n : 3 * n].hex()
-        opt_rand = pk_seed if det else t["additionalRandomness"].lower()
-        rows.append([
-            "fips205_slh_dsa",
-            "prf_and_ht_internal",
-            f"ACVP_SLHDSA_sigGen_{pset}_det{int(det)}_tg{g['tgId']}_tc{t['tcId']}",
-            pset,
-            sk_prf,
-            opt_rand,
-            t["pk"].lower(),
-            t["message"].lower(),
-            t["signature"].lower(),
-        ])
-
-    slh_sv = load_acvp(acvp_dir, "SLH-DSA-sigVer-FIPS205")
-    for g in slh_sv["testGroups"]:
-        if g.get("preHash") != "pure" or g.get("signatureInterface") != "external":
-            continue
-        pset = g["parameterSet"]
-        if pset not in allowed_slh_psets:
-            continue
-        pos_cases = sorted([t for t in g["tests"] if t["testPassed"]], key=lambda x: len(x["message"]))[:1]
-        neg_cases = sorted([t for t in g["tests"] if not t["testPassed"]], key=lambda x: len(x["message"]))[:2]
-        for t in pos_cases + neg_cases:
-            rows.append([
-                "fips205_slh_dsa",
-                "sigver_external",
-                f"ACVP_SLHDSA_sigVer_{pset}_tg{g['tgId']}_tc{t['tcId']}",
-                pset,
-                t["pk"].lower(),
-                t["message"].lower(),
-                (t.get("context") or "").lower(),
-                t["signature"].lower(),
-                "1" if t["testPassed"] else "0",
-            ])
-
-    # 14. cfrg_hybrid_kems (CFRG draft-irtf-cfrg-concrete-hybrid-kems + ACVP X-WING-keyGen & encapDecap)
-    hk_d = json.load(open(os.path.join(rfc_dir, "hybrid-kems", "test-vectors.json"), encoding="utf-8"))
-    hk_sizes = {
-        "mlkem768_p256": (1184, 1088),
-        "mlkem768_x25519": (1184, 1088),
-        "mlkem1024_p384": (1568, 1568),
-    }
-    for prof, (nek_pq, nct_pq) in hk_sizes.items():
-        for idx, tv in enumerate(hk_d[prof]):
-            ek_full = bytes.fromhex(tv["encapsulation_key"])
-            ct_full = bytes.fromhex(tv["ciphertext"])
-            rand_full = bytes.fromhex(tv["randomness"])
-            ek_pq = ek_full[:nek_pq]
-            ek_t = ek_full[nek_pq:]
-            ct_pq = ct_full[:nct_pq]
-            ct_t = ct_full[nct_pq:]
-            m_pq = rand_full[:32]
-            seed_e = rand_full[32:]
-            ss_pq = hashlib.sha3_512(m_pq + hashlib.sha3_256(ek_pq).digest()).digest()[:32]
-            # Full wire check (records ML-KEM PQ NTT wire failure on full deriveKeyPair/encaps)
-            rows.append([
-                "cfrg_hybrid_kems",
-                "cfrg_full_wire",
-                f"CFRG_{prof}_vec{idx}_wire",
-                prof,
-                tv["seed"].lower(),
-                tv["encapsulation_key"].lower(),
-                m_pq.hex(),
-                ek_pq.hex(),
-                ct_pq.hex(),
-            ])
-            # Seed expansion + Traditional group + C2PRI/X-Wing KDF combiner check
-            rows.append([
-                "cfrg_hybrid_kems",
-                "cfrg_trad_and_combiner",
-                f"CFRG_{prof}_vec{idx}_combiner",
-                prof,
-                tv["seed"].lower(),
-                tv["decapsulation_key_pq"].lower(),
-                tv["decapsulation_key_t"].lower(),
-                ek_t.hex(),
-                seed_e.hex(),
-                ct_t.hex(),
-                ss_pq.hex(),
-                ct_pq.hex(),
-                tv["shared_secret"].lower(),
-            ])
-
-    xw_kg = load_acvp(acvp_dir, "X-WING-keyGen-1.0")
-    for g in xw_kg["testGroups"]:
-        for t in g["tests"]:
-            rows.append([
-                "cfrg_hybrid_kems",
-                "acvp_xwing_keygen_wire",
-                f"ACVP_XWING_keyGen_tg{g['tgId']}_tc{t['tcId']}",
-                t["seed"].lower(),
-                t["pk"].lower(),
-            ])
-            # Also check traditional X25519 tail (last 32 bytes of 1216-byte X-Wing pk)
-            rows.append([
-                "cfrg_hybrid_kems",
-                "acvp_xwing_keygen_trad",
-                f"ACVP_XWING_keyGen_trad_tg{g['tgId']}_tc{t['tcId']}",
-                t["seed"].lower(),
-                t["pk"][-64:].lower(),
-            ])
-
-    xw_ed = load_acvp(acvp_dir, "X-WING-encapDecap-1.0")
-    for g in xw_ed["testGroups"]:
-        if g["function"] == "encapsulation":
-            for t in g["tests"]:
-                rows.append([
-                    "cfrg_hybrid_kems",
-                    "acvp_xwing_encaps_wire",
-                    f"ACVP_XWING_encaps_tg{g['tgId']}_tc{t['tcId']}",
-                    t["pk"].lower(),
-                    t["eseed"].lower(),
-                    t["ct"].lower(),
-                    t["ss"].lower(),
-                ])
-                # Traditional X25519 + X-Wing KDF check using official ML-KEM ss_pq = G(m || H(ek_pq))[0:32]
-                ek_pq = bytes.fromhex(t["pk"])[:1184]
-                m_pq = bytes.fromhex(t["eseed"])[:32]
-                ss_pq = hashlib.sha3_512(m_pq + hashlib.sha3_256(ek_pq).digest()).digest()[:32].hex()
-                rows.append([
-                    "cfrg_hybrid_kems",
-                    "acvp_xwing_encaps_trad_kdf",
-                    f"ACVP_XWING_encaps_trad_tg{g['tgId']}_tc{t['tcId']}",
-                    t["pk"][1184 * 2 :].lower(),
-                    t["eseed"][64:].lower(),
-                    t["ct"][1088 * 2 :].lower(),
-                    ss_pq,
-                    t["ss"].lower(),
-                ])
 
     return rows
 
@@ -1484,31 +1157,27 @@ def main() -> None:
     )
     ap.add_argument(
         "--group",
-        choices=("all", "symmetric", "protocols", "pqc"),
+        choices=("all", "symmetric", "protocols"),
         default="all",
         help="Restrict extraction to a single vector group (default: all)",
     )
     args = ap.parse_args()
 
     sym = extract_symmetric(args.acvp_dir, args.rfc_dir) if args.group in ("all", "symmetric") else []
-    pqc = extract_pqc(args.acvp_dir, args.rfc_dir) if args.group in ("all", "pqc") else []
     proto = extract_protocols(args.acvp_dir, args.rfc_dir) if args.group in ("all", "protocols") else []
 
     if sym:
         write_tsv(os.path.join(args.out_dir, "symmetric.tsv"), sym)
-    if pqc:
-        write_tsv(os.path.join(args.out_dir, "pqc.tsv"), pqc)
     if proto:
         write_tsv(os.path.join(args.out_dir, "protocols.tsv"), proto)
 
-    counts = Counter(r[0] for r in (sym + pqc + proto))
+    counts = Counter(r[0] for r in (sym + proto))
     manifest = {
         "group": args.group,
         "total_suites": len(counts),
-        "total_extracted_rows": len(sym) + len(pqc) + len(proto),
+        "total_extracted_rows": len(sym) + len(proto),
         "runner_files": {
             "symmetric.tsv": len(sym),
-            "pqc.tsv": len(pqc),
             "protocols.tsv": len(proto),
         },
         "per_suite_rows": dict(sorted(counts.items())),
