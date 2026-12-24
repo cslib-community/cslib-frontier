@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.HardTable
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Sampling
+import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
@@ -30,6 +32,8 @@ some seed is accepted exactly when `z` is satisfiable. Enumerating the seeds tak
 * `Cslib.Complexity.TwoQueries.seedTest_eq_true_iff`: `V*` decides satisfiability.
 * `Cslib.Complexity.TwoQueries.exists_complexity_requestTest_le`: the circuit for `V (q (x, ρ), z)`
   has size polynomial in `|x| + |z|`.
+* `Cslib.Complexity.TwoQueries.seedTest_eq_true_iff_of_sampling`: `V*` decides the satisfiability
+  of the requests that the sampling of Corollary 9 covers.
 
 ## References
 
@@ -94,11 +98,6 @@ theorem seedTest_eq_true_iff {F : Str × Str → Str} {V : Str × Str → Bool} 
     rw [hC] at hσ
     simpa only [List.ofFn_getD_eq_of_length false hl] using hσ
 
-/-- A polynomial with natural coefficients is monotone. -/
-theorem eval_mono_of_le (p : Polynomial ℕ) {a b : ℕ} (h : a ≤ b) : p.eval a ≤ p.eval b := by
-  rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
-  exact Finset.sum_le_sum fun i _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h i)
-
 /-- **The test is a small circuit.** For polynomial-time `V` and `q` and a polynomial `rl`, the test
 `y ↦ V (q (x, first rl (|x|) bits of y), z)` on `L` inputs has circuits of size polynomial in
 `|x| + |z|`, as soon as `L ≥ rl (2 |x| + 1 + |z|)`. -/
@@ -120,12 +119,50 @@ theorem exists_complexity_requestTest_le (rl : Polynomial ℕ) {V : Str × Str �
   have hlen : (encProd encBits encBits (x, z)).length = 2 * x.length + 1 + z.length := by
     simp
   have hmono : rl.eval x.length ≤ rl.eval (2 * x.length + 1 + z.length) :=
-    eval_mono_of_le rl (by omega)
+    Polynomial.eval_mono rl (by omega)
   have := (h (x, z)).2 L (hlen ▸ hL)
   rw [hlen] at this
   convert this using 3
   funext y
   dsimp only
   rw [List.take_take, Nat.min_eq_left hmono]
+
+open Classical in
+/-- **`V*` decides the satisfiability of a short request** [Fortnow2026, Section 6]. Let `V` and `q`
+be as in `sampling_decode` at an `x` with at least `3/8` gaps among the requests of `rl (|x|)` bits,
+let `z` be a request of length at most `mm`, and let `k ≥ 3` with `2 ^ k` at least the number of
+random bits and the size, by `exists_complexity_requestTest_le`, of the circuit that tests `V` on
+`z`. If the generator `F (zs, ·)` has outputs of `2 ^ k` bits and fools the circuits of size at most
+`2 ^ k`, then `V* (z)` holds exactly when `z` is satisfiable. -/
+theorem seedTest_eq_true_iff_of_sampling {F : Str × Str → Str} {V : Str × Str → Bool}
+    {q : Str × Str → Str} {E : Set Str} {rl : Polynomial ℕ} {c a mm k m : ℕ} {x zs z : Str}
+    (hVs : ∀ u z, V (u, z) = true → z ∈ (encCNF '' SAT : Set Str))
+    (hVc : ∀ u z, u ∉ (encCNF '' SAT : Set Str) → u ∉ E → z.length ≤ u.length →
+      (V (u, z) = true ↔ z ∈ (encCNF '' SAT : Set Str)))
+    (hq : ∀ r, mm ≤ (q (x, r)).length)
+    (hgap : 3 * 2 ^ rl.eval x.length ≤ 8 * acceptCount
+      (fun y => decide (q y ∉ (encCNF '' SAT : Set Str) ∧ q y ∉ E)) x (rl.eval x.length))
+    (hc : ∀ (x z : Str) (L : ℕ), rl.eval (2 * x.length + 1 + z.length) ≤ L →
+      complexity interpretation (single fun y : BitString L =>
+        V (q (x, (List.ofFn y).take (rl.eval x.length)), z)) ≤
+          c * (2 * x.length + 1 + z.length + 1) ^ a)
+    (hz : z.length ≤ mm) (hk : 3 ≤ k) (hrl : rl.eval (2 * x.length + 1 + mm) ≤ 2 ^ k)
+    (hcirc : c * (2 * x.length + 1 + mm + 1) ^ a ≤ 2 ^ k)
+    (hlen : ∀ σ : Str, σ.length = m → (F (zs, σ)).length = 2 ^ k)
+    (hfool : ∀ C : BooleanFunction (2 ^ k), complexity interpretation (single C) ≤ 2 ^ k →
+      |(#{σ : Fin m → Bool | C (fun i => (F (zs, List.ofFn σ)).getD i false) = true} : ℝ) /
+        2 ^ m - (#{y : BitString (2 ^ k) | C y = true} : ℝ) / 2 ^ (2 ^ k)| ≤ 1 / 2 ^ k) :
+    seedTest F V q m (rl.eval x.length) x zs z = true ↔ z ∈ (encCNF '' SAT : Set Str) := by
+  have hr : rl.eval (2 * x.length + 1 + z.length) ≤ 2 ^ k :=
+    (Polynomial.eval_mono rl (by omega)).trans hrl
+  have hrk : rl.eval x.length ≤ 2 ^ k := (Polynomial.eval_mono rl (by omega)).trans hr
+  have hsize : c * (2 * x.length + 1 + z.length + 1) ^ a ≤ 2 ^ k :=
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) a)).trans hcirc
+  have hdec := sampling_decode hVs hVc hq hgap hz
+  exact seedTest_eq_true_iff (C := fun y => V (q (x, (List.ofFn y).take (rl.eval x.length)), z))
+    (fun _ => rfl) hk hrk hlen
+    (hfool (fun y => V (q (x, (List.ofFn y).take (rl.eval x.length)), z))
+      ((hc x z _ hr).trans hsize))
+    (fun u h => hVs _ _ h) hdec.2
 
 end Cslib.Complexity.TwoQueries

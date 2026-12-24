@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Refinement
 public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
-import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Dichotomy
 
 /-!
 # The normal form of `Σ₂`
@@ -45,13 +45,9 @@ theorem sigma_two_normal_form {A : Set Str} (hA : A ∈ SigmaP 2 encBits) :
       ∀ x, x ∈ A ↔ ∃ y, y.length = ℓ.eval x.length ∧ f (x, y) ∉ (encCNF '' SAT : Set Str) := by
   obtain ⟨p, B, hB, rfl⟩ := (mem_SigmaP_succ_iff (k := 1)).mp hA
   rw [PiP_one_eq_coNP] at hB
-  obtain ⟨g, hg, hgB⟩ := CookLevin.SAT_npHard (encProd encBits encBits) Bᶜ hB
-  have henc : ComputableInPolyTime (fun φ : CNF ℕ => encCNF φ) encCNF encBits :=
-    .of_eq fun _ => rfl
-  have hf := henc.comp hg
+  obtain ⟨f, hf, hfB⟩ := npComplete_image_SAT.2 (encProd encBits encBits) Bᶜ hB
   obtain ⟨c, d, hbound⟩ := hf.polyBounded_length.exists_le
-  refine ⟨p, .C c * (2 * .X + 1 + p + 1) ^ d, fun t => encCNF (g t), hf, fun x y hy => ?_,
-    fun x => ?_⟩
+  refine ⟨p, .C c * (2 * .X + 1 + p + 1) ^ d, f, hf, fun x y hy => ?_, fun x => ?_⟩
   · have := hbound (x, y)
     simp only [length_encProd, encBits_apply, hy] at this
     simpa only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
@@ -59,13 +55,9 @@ theorem sigma_two_normal_form {A : Set Str} (hA : A ∈ SigmaP 2 encBits) :
       Function.comp_apply] using this
   · simp only [Set.mem_ofPred_eq, encBits_apply]
     refine exists_congr fun y => and_congr_right fun _ => ?_
-    have h := hgB (x, y)
+    have h := hfB (x, y)
     simp only [Set.mem_compl_iff] at h
     rw [← not_iff_not, not_not]
-    constructor
-    · intro hy
-      exact ⟨g (x, y), h.mp hy, rfl⟩
-    · rintro ⟨φ, hφ, he⟩
-      exact h.mpr (encCNF.injective he ▸ hφ)
+    exact h
 
 end Cslib.Complexity.TwoQueries

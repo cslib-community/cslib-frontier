@@ -7,7 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Sampling
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Tree
 public import CslibFrontier.Computability.MCSP.Basic
 
 /-!
@@ -69,7 +69,8 @@ The display in the source has no absolute value in the text copy we read, but Se
 lower bound `3/8 - 1/N` on the acceptance of the generator's outputs, which is the other direction;
 the two-sided form is the usual one (a negated circuit has one more gate).
 
-This is a published theorem recorded as a hypothesis, and not proved here. -/
+This is recorded as a hypothesis and not proved here: the paper derives it from the constructions
+of the authors above. -/
 def HardTablePRG : Prop :=
   ∀ e : ℕ, 0 < e → ∃ (a b : ℕ) (F : Str × Str → Str), 0 < a ∧
     ComputableInPolyTime F (encProd encBits encBits) encBits ∧
@@ -84,7 +85,7 @@ def HardTablePRG : Prop :=
 /-- **A fooled circuit accepts some seed.** If a circuit that accepts at least `3/8` of the random
 strings is fooled up to `1 / 2 ^ k` by the generator, and `8 ≤ 2 ^ k`, then it accepts the output
 of the generator on some seed. -/
-theorem exists_seed_of_fooling {k m : ℕ} (hk : 8 ≤ 2 ^ k) {G : List Bool → Str}
+theorem exists_seed_of_fooling {k m : ℕ} (hk : 8 ≤ 2 ^ k) {G : Str → Str}
     {C : BooleanFunction (2 ^ k)}
     (hfool : |(#{σ : Fin m → Bool | C (fun i => (G (List.ofFn σ)).getD i false) = true} : ℝ) /
         2 ^ m - (#{y : BitString (2 ^ k) | C y = true} : ℝ) / 2 ^ (2 ^ k)| ≤ 1 / 2 ^ k)

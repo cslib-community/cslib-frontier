@@ -12,12 +12,12 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SeedTest
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Sigma2Form
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.SigmaTwoCollapse
 
-/-! # Collected results: `P^{NP[1]} = P^{NP[2]}` collapses the hierarchy, from three published
-black boxes -/
+/-! # Collected results: `P^{NP[1]} = P^{NP[2]}` collapses the hierarchy, given Theorems 2 and 3 and
+the win-win lemma -/
 
 register_result "fortnow-two-queries-collapse" where
-  title := "Fortnow: P^{NP[1]} = P^{NP[2]} implies PH = P^{NP[1]}, given the published \
-    Theorem 2, the win-win Lemma 10 and the hard-table generator of Theorem 3"
+  title := "Fortnow: P^{NP[1]} = P^{NP[2]} implies PH = P^{NP[1]}, given Theorem 2, the \
+    hard-table generator of Theorem 3 and the win-win Lemma 10"
   topic := "oracle complexity"
   sources := [
     { paper := Fortnow2026,
@@ -44,11 +44,12 @@ register_result "fortnow-two-queries-collapse" where
     whether any of them holds: PNPCollapse (P^NP ⊆ P^{NP[1]}, which gives the two-queries \
     hypothesis P^{NP[2]} ⊆ P^{NP[1]} by PNPCollapse.twoQueryHypothesis) and Σ₂ ⊆ ZPP^NP, \
     which the paper obtains from P^{NP[1]} = P^{NP[2]} by Theorem 2 of Buhrman and Fortnow \
-    and Cai's theorem, cited and not proved here; WinWin, \
-    which is Lemma 10 of the paper (Section 5, the win-win lemma built on a succinct tableau \
-    formula), stated as a hypothesis and not yet formalized; and HardTablePRG, which is \
-    Theorem 3 of the paper (a pseudorandom generator from one hard truth table, after \
-    Impagliazzo and Wigderson, Kabanets and van Melkebeek, and Umans), also not proved here. \
+    and Cai's theorem, cited and not proved here; HardTablePRG, which is Theorem 3 of the paper \
+    (a pseudorandom generator from one hard truth table, after Impagliazzo and Wigderson, \
+    Kabanets and van Melkebeek, and Umans), also not proved here; and WinWin, which is Lemma 10 \
+    of the paper (Section 5, the win-win lemma built on a succinct tableau formula), a result \
+    of the unrefereed preprint itself and not of the literature, stated as a hypothesis and not \
+    yet formalized. \
     The statements are therefore the paper's Theorem 1 with those theorems as hypotheses, not \
     a proof from P^{NP[1]} = P^{NP[2]} alone, and they are not stand-ins for it. Two \
     departures from the paper's statements: HardTablePRG is stated with the absolute value of \

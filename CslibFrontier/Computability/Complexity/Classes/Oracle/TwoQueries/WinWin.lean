@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.HardTable
+public import CslibFrontier.Computability.Complexity.Classes.NP
+public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Space
+public import CslibFrontier.Computability.Complexity.Problems.SAT
 
 /-!
 # The win-win lemma

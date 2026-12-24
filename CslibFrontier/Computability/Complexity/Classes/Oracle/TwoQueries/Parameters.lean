@@ -85,6 +85,7 @@ private theorem twoPow_polyTime (s₁ D a : ℕ) :
   congr 1
   ring
 
+/-- `2 ^ ⌈log₂ N⌉ ≤ 2 N` for `1 ≤ N`. -/
 private theorem two_pow_clog_le {N : ℕ} (hN : 1 ≤ N) : 2 ^ Nat.clog 2 N ≤ 2 * N := by
   rcases Nat.lt_or_ge 1 N with h | h
   · have h1 := Nat.pow_pred_clog_lt_self 2 h
@@ -111,28 +112,27 @@ private theorem polyBounded_two_pow_clog {c₁ c₂ : ℕ} {f : ℕ → ℕ}
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (two_pow_clog_le (Nat.succ_pos _)) _)
 
 /-- **The parameters of Section 6.** For a polynomially bounded `W` there is an exponent function
-`S (n) = s₁ + D ⌈log₂ (n + 1)⌉`, at least `k₀ + 3 + d`, with `W n ≤ 2 ^ S n`, such that `S (|x|)`,
+`S (n) = s₁ + D ⌈log₂ (n + 1)⌉`, at least `k₀ + 3`, with `W n ≤ 2 ^ S n`, such that
 `2 ^ (a S (|x|))` and `d S (|x|) a` are computed in unary in polynomial time from `x`, and
 `2 ^ (b d S (|x|))` is polynomially bounded in `|x|`. -/
 theorem exists_parameters {W : ℕ → ℕ} (hW : PolynomiallyBounded W) (k₀ d a b : ℕ) :
-    ∃ S : ℕ → ℕ, (∀ n, k₀ + 3 + d ≤ S n) ∧ (∀ n, W n ≤ 2 ^ S n) ∧
-      ComputableInPolyTime (fun x : Str => S x.length) encBits encUnary ∧
+    ∃ S : ℕ → ℕ, (∀ n, k₀ + 3 ≤ S n) ∧ (∀ n, W n ≤ 2 ^ S n) ∧
       ComputableInPolyTime (fun x : Str => 2 ^ (S x.length * a)) encBits encUnary ∧
       ComputableInPolyTime (fun x : Str => d * S x.length * a) encBits encUnary ∧
       ComputableInPolyTime (fun n => b * (d * S n)) encUnary encUnary ∧
       PolyBounded (fun x : Str => x.length) fun x => 2 ^ (b * (d * S x.length)) := by
   obtain ⟨c₀, D, hWD⟩ := exists_pow_clog_bound hW
-  have h1 := sizeParam_polyTime (c₀ + k₀ + 3 + d) D
-  have h2 := sizeParam_polyTime_length (c₀ + k₀ + 3 + d) D
-  refine ⟨sizeParam (c₀ + k₀ + 3 + d) D, fun n => ?_, fun n => ?_, h2,
-    twoPow_polyTime _ _ _, by polytime, by polytime, ?_⟩
+  have h1 := sizeParam_polyTime (c₀ + k₀ + 3) D
+  have h2 := sizeParam_polyTime_length (c₀ + k₀ + 3) D
+  refine ⟨sizeParam (c₀ + k₀ + 3) D, fun n => ?_, fun n => ?_, twoPow_polyTime _ _ _,
+    by polytime, by polytime, ?_⟩
   · simp only [sizeParam]
     omega
   · refine (hWD n).trans (Nat.pow_le_pow_right Nat.two_pos ?_)
     simp only [sizeParam]
     omega
-  · refine polyBounded_two_pow_clog (c₁ := b * d * (c₀ + k₀ + 3 + d)) (c₂ := b * d * D)
-      (f := fun n => b * (d * sizeParam (c₀ + k₀ + 3 + d) D n)) fun n => ?_
+  · refine polyBounded_two_pow_clog (c₁ := b * d * (c₀ + k₀ + 3)) (c₂ := b * d * D)
+      (f := fun n => b * (d * sizeParam (c₀ + k₀ + 3) D n)) fun n => ?_
     simp only [sizeParam]
     apply le_of_eq
     ring
