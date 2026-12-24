@@ -7,7 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.ODE.DescriptorIndex
 public import CslibFrontier.Languages.Electrical.NetlistBoxStability
+import CslibFrontier.Foundations.Order.MulInterval
+import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 
 /-!
 # Stability certificates over the parameters of a declaration
@@ -31,8 +34,10 @@ stability of every instance follows from the theorem for `NetlistBoxCert`. Conve
 `NetlistBoxCert` is an accepted certificate with one leaf, if every range has `lo ≤ hi`
 (`Text.NetlistBoxCert.check_toParameterBoxCert`).
 
-When a certificate exists is the subject of
-`CslibFrontier.Languages.Electrical.NetlistParameterBoxCriterion`.
+The same holds for **real** parameter values. A parameter `i` with the value `θ i` gives the element
+that it sets the value `k * θ i`, with the coefficient `k` of the declaration
+(`Text.ToleranceDecl.realValue`), and the modified nodal equations with these element values are
+stable from every differential state (`Cslib.ForMathlib.DescriptorSystem.IsStableFromEveryState`).
 
 ## Assumptions and limits
 
@@ -42,16 +47,21 @@ When a certificate exists is the subject of
   netlist changes nothing. If two parameters list the same name, the first one sets it, as for
   `ToleranceDecl.valueOf`.
 * **Constant values, zero input**, as for `NetlistBoxCert`.
-* A rejection says nothing about the circuit.
+* A rejection says nothing about the circuit. Whether a certificate exists for every stable circuit
+  is not treated here.
 
 ## Main definitions
 
 * `Cslib.Electrical.Text.ToleranceDecl.onBox`: a declaration with other ranges.
+* `Cslib.Electrical.Text.ToleranceDecl.AdmitsReal`, `Cslib.Electrical.Text.ToleranceDecl.realValue`:
+  real parameter values in the ranges, and the element values that they give.
 * `Cslib.Electrical.Text.ParameterBoxCert`, `Cslib.Electrical.Text.ParameterBoxCert.check`.
 
 ## Main results
 
 * `Cslib.Electrical.Text.ParameterBoxCert.exists_stable_of_check`: stability of every instance.
+* `Cslib.Electrical.Text.ParameterBoxCert.exists_stable_of_check_real`: stability for all real
+  parameter values, with one pair of constants.
 * `Cslib.Electrical.Text.ParameterBoxCert.check_eq_false_of_instability`: an unstable instance rules
   out every certificate.
 * `Cslib.Electrical.Text.NetlistBoxCert.check_toParameterBoxCert`.
@@ -61,6 +71,7 @@ public section
 
 open Set Cslib.LinearAlgebra
 open Cslib.LinearAlgebra.BoxGain (BoxTree)
+open Cslib.ForMathlib.DescriptorSystem (IsStableFromEveryState)
 
 namespace Cslib.Electrical.Text
 
@@ -124,6 +135,26 @@ theorem admits_onBox_iff {θ : List ℚ} {a b : ℕ → ℚ} : (D.onBox a b).Adm
 theorem onBox_lowerEnd_upperEnd (D : ToleranceDecl) : D.onBox D.lowerEnd D.upperEnd = D := by
   refine List.ext_getElem (by simp [onBox]) fun i h₁ h₂ => ?_
   simp [onBox, lowerEnd, upperEnd, List.getD_eq_getElem?_getD, h₂]
+
+/-- The real parameter values `θ i` lie in the declared ranges. -/
+@[expose] def AdmitsReal (D : ToleranceDecl) (θ : ℕ → ℝ) : Prop :=
+  ∀ i < D.length, (D.lowerEnd i : ℝ) ≤ θ i ∧ θ i ≤ D.upperEnd i
+
+/-- The value that the real parameter values `θ` give to branch `b` of `P`: the coefficient times
+the value of the parameter that sets it, and `0` for a branch that no parameter sets. -/
+@[expose] noncomputable def realValue (D : ToleranceDecl) (P : ParsedNetlist) (θ : ℕ → ℝ) (b : ℕ) :
+    ℝ :=
+  (P.branchNames[b]?.bind D.setterOf).elim 0 fun s => s.2 * θ s.1
+
+/-- Real parameter values in a box give the elements values in their ranges over that box. -/
+theorem realValue_mem {a b : ℕ → ℚ} {θ : ℕ → ℝ} (h : ∀ i < D.length, (a i : ℝ) ≤ θ i ∧ θ i ≤ b i)
+    {r : ValueRange} (hr : r ∈ (D.onBox a b).valueRanges P) :
+    (r.lo : ℝ) ≤ D.realValue P θ r.branch ∧ D.realValue P θ r.branch ≤ r.hi := by
+  obtain ⟨-, s, hs, hlo, hhi⟩ := mem_valueRanges_onBox.1 hr
+  obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
+  rw [realValue, hs, hlo, hhi]
+  push_cast
+  exact Cslib.ForMathlib.mul_mem_uIcc _ (Icc_subset_uIcc (h _ (lt_length_of_setterOf hn)))
 
 end ToleranceDecl
 
@@ -224,6 +255,42 @@ theorem exists_stable_of_check (h : cert.check D P = true) :
   · exact_mod_cast hle i hi
   · simp [ToleranceDecl.lowerEnd, ToleranceDecl.upperEnd, List.getD_eq_getElem?_getD, not_lt.1 hi,
       hl ▸ not_lt.1 hi]
+
+/-- **Stability for all real parameter values.** If `cert` is accepted for the netlist `P` and the
+declaration `D`, there are `M` and `α > 0` such that for all real parameter values in the declared
+ranges the modified nodal equations of `P` with the values that they give are stable from every
+differential state with these constants. -/
+theorem exists_stable_of_check_real (h : cert.check D P = true) :
+    ∃ M α : ℝ, 0 < α ∧ ∀ θ, D.AdmitsReal θ → IsStableFromEveryState
+      (P.netlist.mnaWithValues ((D.valueRanges P).map (·.branch)) (D.realValue P θ)) M α := by
+  have ht := h
+  simp only [check, Bool.and_eq_true] at ht
+  obtain ⟨⟨-, hr⟩, ht⟩ := ht
+  have hrs := (ValueRangeCert.checkReduction_iff.1 hr).2.1.2
+  have hrs' := fun r hr => ToleranceDecl.isSome_value?_of_substitute (hrs r hr).2.1
+  have hvar := ToleranceDecl.variesTo_netlist D P cert.centre hrs'
+  let T := fun θ => P.netlist.mnaWithValues ((D.valueRanges P).map (·.branch)) (D.realValue P θ)
+  obtain ⟨M, α, hα, H⟩ := BoxTree.exists_uniform (Q := fun M α x => ∀ θ, D.AdmitsReal θ →
+      (∀ i < D.length, θ i = x i) → IsStableFromEveryState (T θ) M α)
+    (fun hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM hβ)
+    (fun t a b hab => by
+      have hc := check_leaf hr hab
+      obtain ⟨M, α, hα, H⟩ := ValueRangeCert.exists_stable_of_check_real hc
+      refine ⟨M, α, hα, fun x hx θ hθ hxθ => ?_⟩
+      have hv := fun r (hr : r ∈ (D.onBox a b).valueRanges P) =>
+        ToleranceDecl.realValue_mem (θ := θ) (fun i hi => by simpa only [hxθ i hi] using hx i) hr
+      rw [ValueRangeCert.check, Bool.and_eq_true] at hc
+      have hpos := (ValueRangeCert.checkReduction_iff.1 hc.1).2.1.2
+      have := (ValueRangeCert.isStableWith_iff hc.1 fun r hr =>
+        ((Rat.cast_pos.2 (hpos r hr).2.2.1).trans_le (hv r hr).1).ne').1 (H _ hv)
+      rw [ToleranceDecl.map_branch_valueRanges_onBox] at this
+      exact (hvar.isStableFromEveryState_iff (List.forall_mem_map.2 hrs') _).1 this)
+    cert.lyap ht
+  refine ⟨M, α, hα, fun θ hθ => H (fun i => if i < D.length then θ i else 0) (fun i => ?_) θ hθ
+    fun i hi => (ite_eq_left hi).symm⟩
+  by_cases hi : i < D.length
+  · simpa only [hi, ↓reduceIte] using hθ i hi
+  · simp [hi, ToleranceDecl.lowerEnd, ToleranceDecl.upperEnd, List.getD_eq_getElem?_getD]
 
 /-- **An unstable instance rules out every certificate.** If an admitted instance has an accepted
 instability certificate with a nonnegative rate, no certificate over the parameters is accepted. -/

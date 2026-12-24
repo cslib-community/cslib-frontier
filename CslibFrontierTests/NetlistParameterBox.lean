@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
-import CslibFrontier.Languages.Electrical.NetlistParameterBoxCriterion
+import CslibFrontier.Languages.Electrical.NetlistParameterBox
 import CslibFrontier.Tactic.DecideParse
 
 /-!
@@ -762,10 +762,7 @@ example : ParameterBoxCert.check { matchedCert with lyap := .leaf (.leaf fixedLe
 /-- **`lo > hi`** is rejected, for every certificate. -/
 example (cert : ParameterBoxCert) :
     cert.check [⟨[("R1".toList, 1), ("R2".toList, 1)], 10000, 1000⟩] matchedParsed = false := by
-  by_contra h
-  have := ((ParameterBoxCert.exists_check_iff (by decide +kernel)).1
-    ⟨cert, (Bool.not_eq_false _).mp h⟩).1 _ List.mem_cons_self
-  norm_num at this
+  norm_num [ParameterBoxCert.check]
 
 /-- **A parameter that names no element** changes nothing: the same certificate is accepted. -/
 example : matchedCert.check (matchedBox ++ [⟨[("R9".toList, 1)], 1, 2⟩]) matchedParsed = true := by
@@ -775,8 +772,9 @@ example : matchedCert.check (matchedBox ++ [⟨[("R9".toList, 1)], 1, 2⟩]) mat
 example (cert : ParameterBoxCert) :
     cert.check (matchedBox ++ [⟨[("V1".toList, 1)], 1, 2⟩]) matchedParsed = false := by
   by_contra h
-  have := ((ParameterBoxCert.exists_check_iff (by decide +kernel)).1
-    ⟨cert, (Bool.not_eq_false _).mp h⟩).2.1
+  simp only [Bool.not_eq_false, ParameterBoxCert.check, Bool.and_eq_true] at h
+  have := fun r hr => ToleranceDecl.isSome_value?_of_substitute
+    ((ValueRangeCert.checkReduction_iff.1 h.1.2).2.1.2 r hr).2.1
   revert this
   decide +kernel
 
