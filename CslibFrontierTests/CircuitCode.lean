@@ -834,62 +834,48 @@ example (hPIT : PITInP) (hperm : (permFamily ℤ).HasSubexpBitSizeIntCircuits) :
   ⟨bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm,
     compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpBitSizeIntCircuits hInt hperm⟩
 
--- External client check of bounded-bit division and unrestricted `ModPIT`/`VP ℤ`
--- delimited integer-permanent verification and `EncTuringReducible` lifting.
-example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits)
-    {α : Type} {enc : α ↪ List Bool} {L : Set α} [DecidablePred (· ∈ L)]
+-- External client check of the unconditional model-agnostic `ZeroOnePermanent` bridge and generic
+-- transfer lemmas (`bitGraph_intPermanent_mem_PWithOracle_zeroOnePermanent`,
+-- `PWithOracle_bitGraph_intPermanent_subset_of_zeroOne`,
+-- `mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_subset`), together with the `RatDiv`
+-- and `ModPIT`/`VP ℤ` polynomial oracle-collapse endpoints.
+example {α : Type} {enc : α ↪ List Bool} {L : Set α} [DecidablePred (· ∈ L)]
+    (hsub : PWithOracle (bitGraph encBoolTable ZeroOnePermanent) enc ⊆ NP enc ∩ coNP enc)
     (hL : EncTuringReducible enc encIntTable encBool encIntBin
       (fun a => decide (a ∈ L)) IntPermanent) :
     bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
-        NP encBits ∩ coNP encBits ∧
+        PWithOracle (bitGraph encBoolTable ZeroOnePermanent) encBits ∧
       PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
         NP enc ∩ coNP enc ∧
       L ∈ NP enc ∩ coNP enc :=
-  ⟨⟨bitGraph_intPermanent_mem_NP_of_ratDiv hPIT hperm,
-      bitGraph_intPermanent_mem_coNP_of_ratDiv hPIT hperm⟩,
-    PWithOracle_bitGraph_intPermanent_subset_of_ratDiv hPIT hperm enc,
-    mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_ratDiv hPIT hperm hL⟩
+  let hP := PWithOracle_bitGraph_intPermanent_subset_of_zeroOne hsub
+  ⟨bitGraph_intPermanent_mem_PWithOracle_zeroOnePermanent, hP,
+    mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_subset hP hL⟩
 
-example (hPIT : IntPIT ∈ NSUBEXP (encIntArithCircuit 1))
-    (hperm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits) :
-    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
-      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP hPIT hperm,
-    compl_bitGraph_intPermanent_mem_NSUBEXP_of_ratDiv_IntPIT_NSUBEXP hPIT hperm⟩
-
-example (hPIT : IntPIT ∈ NP (encIntArithCircuit 1))
-    (hperm : (permFamily ℚ).HasSubexpBitSizeRatDivCircuits) :
-    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
-      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpRatDiv hPIT hperm,
-    compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpRatDiv hPIT hperm⟩
-
-example (hPIT : ModPIT ∈ NP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ)
+example (hRatPIT : IntPIT ∈ NP (encIntArithCircuit 1))
+    (hRatPerm : (permFamily ℚ).HasPolyBitSizeRatDivCircuits)
+    (hModPIT : ModPIT ∈ NP encModPIT) (hModPerm : permFamily ℤ ∈ VP ℤ)
     {α : Type} {enc : α ↪ List Bool} {L : Set α} [DecidablePred (· ∈ L)]
     (hL : EncTuringReducible enc encIntTable encBool encIntBin
       (fun a => decide (a ∈ L)) IntPermanent) :
-    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
-        NP encBits ∩ coNP encBits ∧
-      PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
+    (PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
         NP enc ∩ coNP enc ∧
-      L ∈ NP enc ∩ coNP enc :=
-  ⟨⟨bitGraph_intPermanent_mem_NP_of_ModPIT hPIT hperm,
-      bitGraph_intPermanent_mem_coNP_of_ModPIT hPIT hperm⟩,
-    PWithOracle_bitGraph_intPermanent_subset_of_ModPIT hPIT hperm enc,
-    mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_ModPIT hPIT hperm hL⟩
-
-example (hPIT : ModPIT ∈ NSUBEXP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) :
-    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
-      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm,
-    compl_bitGraph_intPermanent_mem_NSUBEXP_of_ModPIT_mem_NSUBEXP hPIT hperm⟩
-
-example (hPIT : ModPIT ∈ NP encModPIT) (hperm : (permFamily ℤ).HasSubexpSizeCircuits) :
-    bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈ NSUBEXP encBits ∧
-      (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)))ᶜ ∈ NSUBEXP encBits :=
-  ⟨bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm,
-    compl_bitGraph_intPermanent_mem_NSUBEXP_of_hasSubexpSizeCircuits hPIT hperm⟩
+      bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
+        NP encBits ∩ coNP encBits ∧
+      L ∈ NP enc ∩ coNP enc) ∧
+    (PWithOracle (bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A))) enc ⊆
+        NP enc ∩ coNP enc ∧
+      bitGraph encIntTable (fun A => delimCode encIntBin (IntPermanent A)) ∈
+        NP encBits ∩ coNP encBits ∧
+      L ∈ NP enc ∩ coNP enc) :=
+  let hRat := PWithOracle_bitGraph_intPermanent_subset_of_ratDiv hRatPIT hRatPerm enc
+  let hRatBits := PWithOracle_bitGraph_intPermanent_subset_of_ratDiv hRatPIT hRatPerm encBits
+  let hMod := PWithOracle_bitGraph_intPermanent_subset_of_ModPIT hModPIT hModPerm enc
+  let hModBits := PWithOracle_bitGraph_intPermanent_subset_of_ModPIT hModPIT hModPerm encBits
+  ⟨⟨hRat, hRatBits (mem_PWithOracle_self _),
+      mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_subset hRat hL⟩,
+    ⟨hMod, hModBits (mem_PWithOracle_self _),
+      mem_NP_inter_coNP_of_encTuringReducible_intPermanent_of_subset hMod hL⟩⟩
 
 end PermanentVerification
 
