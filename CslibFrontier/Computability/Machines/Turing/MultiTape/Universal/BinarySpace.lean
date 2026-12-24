@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Initialize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 
 /-!
@@ -22,7 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 
 One fixed finite-state binary multi-tape Turing machine directly interprets any program of the
 form `delimit (eDesc d) ++ w` (and a conditional twin interprets
-`doubled (delimit (eDesc d)) ++ z`, which equals
+`((delimit (eDesc d)).flatMap fun b => [true, b]) ++ z`, which equals
 `encProd encBits encBits (delimit (eDesc d) ++ w, y)` when `z = encProd encBits encBits (w, y)`),
 streaming `(simulate d (w.map eBit) j).1.map (· != 0)` at every live prefix `j` while visiting at
 most `C * ((descLen d + 1) * (simSpace d (w.map eBit) j + 1))` physical work-tape cells.
@@ -37,25 +38,15 @@ workspace independent of `w.length`.
 
 * `Turing.MultiTapeTM.Universal.RealizesBinarySpacePrefixes`: observable binary-output and
   physical-space prefix specification for a fixed interpreter running on a prefixed binary input.
-* `Turing.MultiTapeTM.Universal.BinaryProbeState`, `Turing.MultiTapeTM.Universal.binaryProbe`:
-  one-work-tape left-blank probe for raw binary suffixes `pre ++ w`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.Universal.transformsWordsAt_binaryProbe`,
-  `Turing.MultiTapeTM.Universal.moveInputPos_prefix_add_eq`: probe and head-movement certificates
-  on prefixed binary inputs.
-* `Turing.MultiTapeTM.Universal.exists_prefixed_binary_init`,
-  `Turing.MultiTapeTM.Universal.exists_prefixed_binary_round`,
-  `Turing.MultiTapeTM.Universal.exists_prefixed_binary_space_interpreter`: modular prefixed
-  binary-input space interpreter construction.
 * `Turing.MultiTapeTM.Universal.exists_binary_space_interpreter`: existence of a fixed finite-state
   binary `MultiTapeTM` interpreting `delimit (eDesc d) ++ w` in space
   `O((descLen d + 1) * (simSpace d (w.map eBit) j + 1))`.
 * `Turing.MultiTapeTM.Universal.exists_cond_binary_space_interpreter`: conditional counterpart
-  interpreting `doubled (delimit (eDesc d)) ++ z` in the same space bound.
-* `Turing.MultiTapeTM.Universal.space_ofDeterministic_le_of_halted`,
-  `Turing.MultiTapeTM.Universal.RealizesBinarySpacePrefixes.computes_of_simulate`: halting runs
+  interpreting `((delimit (eDesc d)).flatMap fun b => [true, b]) ++ z` in the same space bound.
+* `Turing.MultiTapeTM.Universal.RealizesBinarySpacePrefixes.computes_of_simulate`: halting runs
   yield `ComputesInTimeAndSpace` bounds in `C * ((descLen d + 1) * (simSpace d _ t + 1))`.
 -/
 
@@ -110,11 +101,11 @@ private theorem emitBit_space :
 /-! ### Left-blank probe on raw binary suffixes -/
 
 /-- Finite state space for the left-blank probe `binaryProbe` on prefixed binary inputs. -/
-inductive BinaryProbeState
+private inductive BinaryProbeState
   | start | goLeft | goRight (isLeft : Bool) | emitSym (isLeft : Bool) | emitSecondTrue
   deriving DecidableEq
 
-instance : Finite BinaryProbeState :=
+private instance : Finite BinaryProbeState :=
   Finite.of_injective
     (fun s => match s with
       | .start => (0 : Fin 7)
@@ -131,7 +122,7 @@ instance : Finite BinaryProbeState :=
 /-- One-work-tape probe detecting the left blank of a raw binary suffix `w` inside `pre ++ w`
 using `List.replicate pre.length true` on its work tape and emitting the encoded cursor
 observation. -/
-def binaryProbe : MultiTapeTM 1 Bool BinaryProbeState :=
+private def binaryProbe : MultiTapeTM 1 Bool BinaryProbeState :=
   ofTr .start fun q inp work =>
     match q with
     | .start =>
@@ -386,10 +377,8 @@ private theorem binaryProbe_emit_run {pre w out : List Bool} {j : ℕ} (hj : j �
   · subst hzero
     change binaryProbe.runFrom (binaryProbe.step _) 1 = _
     rw [step_of_state rfl]
-    simp only [decide_true, binaryProbe, tr_ofTr, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, ↓reduceDIte]
-    rw [runFrom_one, step_of_halt rfl]
-    simp [Action.apply, wordsCfgAt, probeCfg, List.append_assoc]
+    simp [binaryProbe, tr_ofTr, Action.apply, wordsCfgAt, probeCfg, runFrom_one, step_of_halt,
+      List.append_assoc]
   · have hinp : (probeCfg (pre := pre) (w := w) (some (.emitSym false)) (pre.length + j)
         (by simp only [List.length_append]; omega) 0 (out ++ [false])).inputSymbol =
         some (w[j - 1]'(by omega)) := by
@@ -402,47 +391,32 @@ private theorem binaryProbe_emit_run {pre w out : List Bool} {j : ℕ} (hj : j �
     rw [step_of_state rfl]
     simp only [Function.iterate_zero_apply, hzero, decide_false, ↓reduceDIte, binaryProbe, tr_ofTr,
       hinp]
-    cases hb : w[j - 1]'(by omega) with
-    | false =>
-      simp only [Bool.not_false, Bool.true_and, beq_iff_eq, Option.some.injEq, Bool.false_eq_true,
-        ↓reduceIte]
-      rw [runFrom_one, step_of_halt rfl]
-      simp [Action.apply, wordsCfgAt, probeCfg, List.append_assoc]
-    | true =>
-      simp only [Bool.not_false, Bool.true_and, beq_self_eq_true, ↓reduceIte]
-      rw [runFrom_one, step_of_state rfl]
-      simp [tr_ofTr, Action.apply, wordsCfgAt, probeCfg, List.append_assoc]
+    cases w[j - 1]'(by omega) <;>
+      simp [runFrom_one, step_of_state, step_of_halt, tr_ofTr, Action.apply, wordsCfgAt, probeCfg,
+        List.append_assoc]
 
 /-- Specification of `binaryProbe`: on `pre ++ w` at input head `pre.length + j`, `binaryProbe`
 preserves its `pre.length`-cell unary ruler and emits `eObservation` of the simulated input head
 position `j` in time `2 * pre.length + 5` and space `pre.length + 2`. -/
-theorem transformsWordsAt_binaryProbe {d : Desc} {pre w : List Bool} {j : ℕ}
+private theorem transformsWordsAt_binaryProbe {d : Desc} {pre w : List Bool} {j : ℕ}
     (hj : j ≤ w.length + 1) (hL : 0 < pre.length) :
     TransformsWordsAt binaryProbe (pre ++ w) (pre.length + j) (pre.length + j)
       (fun _ => List.replicate pre.length true) (fun _ => List.replicate pre.length true)
       (eObservation (observation (w.map eBit) j (descLen d + 1)))
       (2 * pre.length + 5) (pre.length + 2) := by
-  rintro input p ws out ⟨hin, hp, hws⟩
-  subst hin hws
-  let p₀ : Fin ((pre ++ w).length + 2) :=
-    ⟨pre.length + j, by simp only [List.length_append]; omega⟩
-  have hp₀ : p = p₀ := Fin.ext hp
-  rw [hp₀, binaryProbe_obs_eq hj]
+  rintro _ p _ out ⟨rfl, hp, rfl⟩
+  let p₀ : Fin ((pre ++ w).length + 2) := ⟨pre.length + j, by simp only [List.length_append]; omega⟩
+  rw [(Fin.ext hp : p = p₀), binaryProbe_obs_eq hj]
   by_cases hright : j = w.length + 1
   · subst hright
     obtain ⟨hr, hs⟩ := binaryProbe_run_right (pre := pre) (w := w) (out := out)
-    exact ⟨p₀, fun _ => List.replicate pre.length true, [false], hr, ⟨rfl, rfl, rfl, by simp⟩, hs⟩
+    exact ⟨p₀, _, [false], hr, ⟨rfl, rfl, rfl, by simp⟩, hs⟩
   · have hj' : j ≤ w.length := by omega
-    have hr := binaryProbe_emit_run (pre := pre) (w := w) (out := out) hj' hL
-    have hspace : (MultiTapeNTM.RunPath.ofDeterministic binaryProbe (wordsCfgAt (pre ++ w) p₀
-        (some binaryProbe.q₀) (fun _ => List.replicate pre.length true) out)
-        (2 * pre.length + 5)).space ≤ pre.length + 2 := by
-      rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
-      refine (spaceUsedByTape_le_card _ (S := Finset.Icc (-1 : ℤ) pre.length) fun m _ =>
-        Finset.mem_Icc.mpr (binaryProbe_workTapePos_mem hj' hL m)).trans ?_
-      rw [Int.card_Icc]; omega
-    exact ⟨p₀, fun _ => List.replicate pre.length true, _, hr,
-      ⟨rfl, rfl, rfl, by simp [hright]⟩, hspace⟩
+    refine ⟨p₀, _, _, binaryProbe_emit_run hj' hL, ⟨rfl, rfl, rfl, by simp [hright]⟩, ?_⟩
+    rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
+    refine (spaceUsedByTape_le_card _ (S := Finset.Icc (-1 : ℤ) pre.length) fun m _ =>
+      Finset.mem_Icc.mpr (binaryProbe_workTapePos_mem hj' hL m)).trans ?_
+    rw [Int.card_Icc]; omega
 
 /-! ### Prefixed binary-input physical space interpreter -/
 
@@ -454,7 +428,7 @@ private theorem run_inputPos_le (d : Desc) (w : List Bool) (j : ℕ) :
 
 /-- Moving the physical input head on `pre ++ w` by the cursor snapshot direction tracks the
 simulated input head position `(run d (w.map eBit) _).inputPos` shifted by `pre.length`. -/
-theorem moveInputPos_prefix_add_eq (d : Desc) (pre w : List Bool) (j : ℕ) :
+private theorem moveInputPos_prefix_add_eq (d : Desc) (pre w : List Bool) (j : ℕ) :
     let input := pre ++ w
     let p : Fin (input.length + 2) :=
       ⟨pre.length + (run d (w.map eBit) j).inputPos,
@@ -508,28 +482,6 @@ theorem moveInputPos_prefix_add_eq (d : Desc) (pre w : List Bool) (j : ℕ) :
       simp only [hs, ↓reduceIte]
       omega
 
-private theorem clear_reg {K : ℕ} (V N : Fin K) (hVN : V ≠ N) (v n x : List Bool) (p : ℕ) :
-    TransformsWordsAt ((clearWork Bool).extendTapes (tapeEmb N)).freezeInput x p p
-      (registers V N v n) (Function.update (fun _ => []) V v) [] (3 * (n.length + 1))
-      (n.length + 1 + K) := by
-  apply TransformsWords.freezeInput
-  apply (transformsTapes_clearWork_tapeEmb N n).words (fun _ => by simp [registers])
-  rintro _ _ _ ⟨rfl, rfl⟩
-  refine ⟨?_, rfl⟩
-  funext i; by_cases hi : i = N <;> simp [registers, Function.update_apply, hi, hVN.symm]
-
-private theorem write_reg {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInSpaceWithOutput f encA encB fun a => (encA a).length) :
-    ∃ k, ∀ K ≥ k, ∀ V N : Fin K, V ≠ N →
-      ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c : ℕ),
-        ∀ a x p, ∃ t, TransformsWordsAt tm x p p (Function.update (fun _ => []) V (encA a))
-          (registers V N (encA a) (encB (f a))) [] t (c * ((encA a).length + 1)) := by
-  obtain ⟨k, hk⟩ := hf.exists_writeWork
-  refine ⟨k, fun K hK V N hVN => ?_⟩
-  obtain ⟨S, hS, tm, time, c, ht⟩ := hk K hK V N hVN
-  exact ⟨S, hS, tm.freezeInput, c, fun a x p => ⟨time a,
-    ((ht a).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput x p⟩⟩
-
 private theorem move_reg {K : ℕ} (V N : Fin K) (v : List Bool) (d : Desc) (pre w : List Bool)
     (j : ℕ) :
     let m := (snapshot d (w.map eBit) (j + 1)).move
@@ -556,15 +508,13 @@ private theorem probe_reg {K : ℕ} (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪
     let x := w.map eBit
     let p := pre.length + (run d x j).inputPos
     let v := eStored (snapshot d x j)
+    let q := eRequest (request d x j)
     let budget := encUnary pre.length
     TransformsWordsAt (binaryProbe.appendOutput.extendTapes e) (pre ++ w) p p
-      (registers V N v budget) (registers V N (eRequest (request d x j)) budget) []
-      ((v.length + 1) + ((2 * pre.length + 5) + ((v ++ eObservation
-        (observation x (run d x j).inputPos (descLen d + 1))).length + 2)))
-      (((v.length + 2 + 1) + (((pre.length + 2) + ((v ++ eObservation
-        (observation x (run d x j).inputPos (descLen d + 1))).length + 1)) +
-        ((v ++ eObservation (observation x (run d x j).inputPos (descLen d + 1))).length +
-          3 + 1))) + (K - 2)) := by
+      (registers V N v budget) (registers V N q budget) []
+      ((v.length + 1) + ((2 * pre.length + 5) + (q.length + 2)))
+      (((v.length + 2 + 1) + (((pre.length + 2) + (q.length + 1)) + (q.length + 3 + 1))) +
+        (K - 2)) := by
   have ht := (transformsWordsAt_binaryProbe (d := d) (run_inputPos_le d w j) hL).appendOutput
     (eStored (snapshot d (w.map eBit) j))
   have reg (v n : List Bool) (i : Fin 2) :
@@ -572,59 +522,17 @@ private theorem probe_reg {K : ℕ} (V N : Fin K) (hVN : V ≠ N) (e : Fin 2 ↪
     fin_cases i
     · change registers V N v n (e 0) = n; simp [e₀, registers]
     · change registers V N v n (e 1) = v; simp [e₁, registers, hVN]
-  refine ht.extendTapes e (reg _ _) ?_ fun i hi => ?_
-  · rw [show eStored (snapshot d (w.map eBit) j) ++
-        eObservation (observation (w.map eBit) (run d (w.map eBit) j).inputPos (descLen d + 1)) =
-        eRequest (request d (w.map eBit) j) by
-      simp [request, eRequest_apply, eStored, encProd_apply]]
-    exact reg _ _
-  · simp [registers, Function.update_apply, show i ≠ V from fun he => hi ⟨1, e₁.trans he.symm⟩]
-
-private theorem prefixed_binary_round_space_le {Lc Uc Mc Gc a K : ℕ} (prefixOf : Desc → List Bool)
-    (ha : ∀ d, (prefixOf d).length ≤ a * (descLen d + 1)) (d : Desc) (w : List Bool) (j : ℕ) :
-    let x := w.map eBit
-    let wv (n : ℕ) := eStored (snapshot d x n)
-    let q := eRequest (request d x j)
-    let mark := encBool (run d x j).state.isSome
-    let dir := encSign (snapshot d x (j + 1)).move
-    let obs := eObservation (observation x (run d x j).inputPos (descLen d + 1))
-    mark.length + 1 + K + (Lc * ((wv j).length + 1) +
-      (((wv j).length + 2 + 1 + ((prefixOf d).length + 2 + ((wv j ++ obs).length + 1) +
-        ((wv j ++ obs).length + 3 + 1)) + (K - 2)) +
-      ((encUnary (prefixOf d).length).length + 1 + K + (Uc * (q.length + 1) +
-        (Mc * ((wv (j + 1)).length + 1) + (1 + (K - 1) + (dir.length + 1 + K +
-          Gc * ((wv (j + 1)).length + 1)))))))) ≤
-      3000 * (Lc + Uc + Mc + Gc + a + K + 4) * spaceWeight d x (j + 1) := by
-  dsimp only
-  let x := w.map eBit; let B := spaceWeight d x (j + 1)
-  have hB : 1 ≤ B := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-  have hq : (eRequest (request d x j)).length ≤ 256 * B :=
-    (length_request_le d x j).trans (Nat.mul_le_mul_left _
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (simSpace_mono d x (Nat.le_succ j)) 1)))
-  have hw : (eStored (snapshot d x j)).length ≤ 256 * B :=
-    (length_stored_le_request d x j).trans hq
-  have hn : (eStored (snapshot d x (j + 1))).length ≤ 256 * B :=
-    (length_stored_le_request d x _).trans (length_request_le d x _)
-  have hobs : (eStored (snapshot d x j) ++
-      eObservation (observation x (run d x j).inputPos (descLen d + 1))).length =
-      (eRequest (request d x j)).length := by
+  have heq : eStored (snapshot d (w.map eBit) j) ++
+      eObservation (observation (w.map eBit) (run d (w.map eBit) j).inputPos (descLen d + 1)) =
+      eRequest (request d (w.map eBit) j) := by
     simp [request, eRequest_apply, eStored, encProd_apply]
-  have hd : (encSign (snapshot d x (j + 1)).move).length ≤ 1 := by
-    cases (snapshot d x (j + 1)).move <;> decide
-  have hplen : (prefixOf d).length ≤ a * B :=
-    (ha d).trans (Nat.mul_le_mul_left a (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
-  simp only [encUnary_apply, List.length_replicate, encBool_apply, List.length_singleton]
-  rw [hobs]
-  nlinarith [Nat.mul_le_mul_left Lc (show (eStored (snapshot d x j)).length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left Uc (show (eRequest (request d x j)).length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left Mc (show (eStored (snapshot d x (j + 1))).length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left Gc (show (eStored (snapshot d x (j + 1))).length + 1 ≤ 257 * B by omega),
-    Nat.le_mul_of_pos_right K hB, Nat.sub_le K 1, Nat.sub_le K 2]
+  simpa only [heq, encUnary_apply] using ht.extendTapes e (reg _ _) (reg _ _) fun i hi => by
+    simp [registers, Function.update_apply, show i ≠ V from fun he => hi ⟨1, e₁.trans he.symm⟩]
 
 /-- One verified simulation round of `d` on a prefixed binary input `prefixOf d ++ w` using a
 space-bounded prefix-length oracle, advancing the checkpoint and emitting the next output bit in
 space `O((descLen d + 1) * (simSpace d (w.map eBit) (j + 1) + 1))`. -/
-theorem exists_prefixed_binary_round (prefixOf : Desc → List Bool)
+private theorem exists_prefixed_binary_round (prefixOf : Desc → List Bool)
     (hpos : ∀ d, 0 < (prefixOf d).length)
     (hlen_le : ∃ a, ∀ d, (prefixOf d).length ≤ a * (descLen d + 1))
     (hlen_space : ComputableInSpaceWithOutput (fun c : Cache => (prefixOf c.desc).length)
@@ -638,42 +546,44 @@ theorem exists_prefixed_binary_round (prefixOf : Desc → List Bool)
           ((step d (w.map eBit) (run d (w.map eBit) j)).2.elim [] fun n => [n != 0])
           t (c * spaceWeight d (w.map eBit) (j + 1)) := by
   obtain ⟨a, ha⟩ := hlen_le
-  obtain ⟨kl, hlen⟩ := write_reg hlen_space
+  obtain ⟨kl, hlen⟩ := write_register hlen_space
   obtain ⟨ku, hup⟩ := ComputableInSpaceWithOutput.exists_replaceWork update_space emitBit_space
-  obtain ⟨km, hmove⟩ := write_reg move_space
-  obtain ⟨kf, hflag⟩ := write_reg continue_space
+  obtain ⟨km, hmove⟩ := write_register move_space
+  obtain ⟨kf, hflag⟩ := write_register continue_space
   refine ⟨kl + ku + km + kf + 2, fun K hK V N F hVN hVF hNF => ?_⟩
-  obtain ⟨SL, _, plen, Lc, hl⟩ := hlen K (by omega) V N hVN
-  obtain ⟨SU, _, upd, _, Uc, hu⟩ := hup K (by omega) V N F hVN hVF hNF
-  obtain ⟨SM, _, mov, Mc, hm⟩ := hmove K (by omega) V N hVN
-  obtain ⟨SF, _, flag, Gc, hg⟩ := hflag K (by omega) V N hVN
+  obtain ⟨_, _, plen, Lc, hl⟩ := hlen K (by omega) V N hVN
+  obtain ⟨_, _, upd, _, Uc, hu⟩ := hup K (by omega) V N F hVN hVF hNF
+  obtain ⟨_, _, mov, Mc, hm⟩ := hmove K (by omega) V N hVN
+  obtain ⟨_, _, flag, Gc, hg⟩ := hflag K (by omega) V N hVN
   obtain ⟨e, e₀, e₁⟩ := Fin.exists_embedding_eq₂ (show 2 ≤ K by omega)
     (show (0 : Fin 2) ≠ 1 by decide) hVN.symm
   let clear := ((clearWork Bool).extendTapes (tapeEmb N)).freezeInput
-  let moveHead := MultiTapeTM.moveInput.extendTapes (tapeEmb N)
-  let tm := clear.seq (plen.seq ((binaryProbe.appendOutput.extendTapes e).seq (clear.seq
-    (upd.freezeInput.seq (mov.seq (moveHead.seq (clear.seq flag)))))))
-  refine ⟨_, inferInstance, tm, 3000 * (Lc + Uc + Mc + Gc + a + K + 4), fun d w j => ?_⟩
-  let x := w.map eBit; let inp := prefixOf d ++ w
+  refine ⟨_, inferInstance, clear.seq (plen.seq ((binaryProbe.appendOutput.extendTapes e).seq
+    (clear.seq (upd.freezeInput.seq (mov.seq ((MultiTapeTM.moveInput.extendTapes (tapeEmb N)).seq
+      (clear.seq flag))))))), 300 * (Lc + Uc + Mc + Gc + a + (a + 778) + K + 1), fun d w j => ?_⟩
+  let x := w.map eBit
+  let inp := prefixOf d ++ w
   let p (n : ℕ) := (prefixOf d).length + (run d x n).inputPos
-  let wv (n : ℕ) := eStored (snapshot d x n)
-  have h₁ := clear_reg V N hVN (wv j) (encBool (run d x j).state.isSome) inp (p j)
   obtain ⟨_, h₂⟩ := hl (snapshot d x j) inp (p j)
-  have h₃ := probe_reg V N hVN e e₀ e₁ d (prefixOf d) w (hpos d) j
-  have h₄ := clear_reg V N hVN (eRequest (request d x j)) (encUnary (prefixOf d).length) inp (p j)
+  obtain ⟨_, h₆⟩ := hm (snapshot d x (j + 1)) inp (p j)
+  obtain ⟨_, h₉⟩ := hg (snapshot d x (j + 1)) inp (p (j + 1))
   have h₅ := (hu (request d x j)).freezeInput inp (p j)
   rw [update_request, emitBit_request] at h₅
-  obtain ⟨_, h₆⟩ := hm (snapshot d x (j + 1)) inp (p j)
-  have h₇ := move_reg V N (wv (j + 1)) d (prefixOf d) w j
-  have h₈ := clear_reg V N hVN (wv (j + 1)) (encSign (snapshot d x (j + 1)).move) inp (p (j + 1))
-  obtain ⟨_, h₉⟩ := hg (snapshot d x (j + 1)) inp (p (j + 1))
-  have h := h₁.seq (h₂.seq (h₃.seq (h₄.seq (h₅.seq (h₆.seq (h₇.seq (h₈.seq h₉)))))))
-  exact ⟨_, (h.congr rfl rfl rfl rfl (by simp [x])).mono le_rfl
-    (prefixed_binary_round_space_le prefixOf ha d w j)⟩
+  have h := (clear_register V N hVN _ (encBool (run d x j).state.isSome) inp (p j)).seq (h₂.seq
+    ((probe_reg V N hVN e e₀ e₁ d (prefixOf d) w (hpos d) j).seq
+      ((clear_register V N hVN _ (encUnary (prefixOf d).length) inp (p j)).seq (h₅.seq (h₆.seq
+        ((move_reg V N _ d (prefixOf d) w j).seq
+          ((clear_register V N hVN _ (encSign (snapshot d x (j + 1)).move) inp
+            (p (j + 1))).seq h₉)))))))
+  have hplen : (prefixOf d).length ≤ a * spaceWeight d x (j + 1) :=
+    (ha d).trans (Nat.mul_le_mul_left a (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
+  refine ⟨_, (h.congr rfl rfl rfl rfl (by simp [x])).mono le_rfl
+    (round_space_le d x j (by simpa only [encUnary_apply, List.length_replicate] using hplen)
+      fun hB hw hq => by nlinarith)⟩
 
 /-- Initialization machine for a prefixed binary input `prefixOf d ++ w`: reads `eDesc d` using
 `reader` and initializes the checkpoint registers in space `O(descLen d + 1)`. -/
-theorem exists_prefixed_binary_init (prefixOf : Desc → List Bool)
+private theorem exists_prefixed_binary_init (prefixOf : Desc → List Bool)
     {Q : Type} [Finite Q] (reader : InputReader Bool Q)
     (hread : ∀ d w, reader.read reader.q₀ (prefixOf d ++ w) = (eDesc d, (prefixOf d).length)) :
     ∃ k, ∀ K ≥ k, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
@@ -681,37 +591,19 @@ theorem exists_prefixed_binary_init (prefixOf : Desc → List Bool)
         ∀ d w, TransformsWordsAt tm (prefixOf d ++ w) 1 ((prefixOf d).length + 1)
           (fun _ => []) (checkpointWords V N d (w.map eBit) 0) [] (time d)
           (c * (descLen d + 1)) := by
-  obtain ⟨kU, hU⟩ := ComputableInSpaceWithOutput.exists_replaceWork initCache_space
-    (ComputableInSpaceWithOutput.budget_const ([] : List Bool))
-  obtain ⟨kF, hF⟩ := continue_space.exists_writeWork
-  obtain ⟨b, hb⟩ := initCache_space.length_le
-  refine ⟨max kU kF, fun K hK V N F hVN hVF hNF => ?_⟩
-  obtain ⟨SU, _, upd, tU, u, hu⟩ := hU K (by omega) V N F hVN hVF hNF
-  obtain ⟨SF, _, flag, tF, f, hf⟩ := hF K (by omega) V N hVN
-  let tm := (appendRead reader V).seq (upd.freezeInput.seq flag.freezeInput)
-  refine ⟨_, inferInstance, tm,
-    fun d => 1 + (((prefixOf d).length + 1) + (descLen d + 2)) + (tU d + tF (initCache d)),
-    u + f * (b + 1) + K + 3, fun d w => ?_⟩
-  let inp := prefixOf d ++ w
-  have hr : TransformsWordsAt (appendRead reader V) inp 1 ((prefixOf d).length + 1)
-      (fun _ => []) (Function.update (fun _ => []) V (eDesc d)) []
-      (1 + (((prefixOf d).length + 1) + (descLen d + 2))) (descLen d + 2 + (K - 1)) := by
-    have h := (transformsTapesAt_appendRead reader V inp ⟨1, by simp⟩ (by simp) []).wordsAt
-      (p := 1) (p' := (prefixOf d).length + 1) (ws := fun _ => [])
-      (ws' := Function.update (fun _ => []) V (eDesc d)) (e := [])
-      (fun _ hq => ⟨rfl, hq, rfl⟩) (fun _ _ _ _ _ hq => by
-        simpa only [inp, Nat.sub_self, List.drop_zero, hread d w, List.nil_append, Nat.add_comm 1]
-          using hq)
-    simpa only [inp, Nat.sub_self, List.drop_zero, hread d w, List.nil_append, List.length_nil,
-      Nat.zero_add, descLen] using h
-  have hi := (hu d).freezeInput inp ((prefixOf d).length + 1)
-  have hflag := ((hf (initCache d)).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput inp
-    ((prefixOf d).length + 1)
-  refine ((hr.seq (hi.seq hflag)).congr rfl rfl rfl rfl (by simp)).mono le_rfl ?_
-  have hsize : (eStored (initCache d)).length ≤ b * (descLen d + 1) := hb d
-  have hmul := Nat.mul_le_mul_left f (Nat.succ_le_succ hsize)
-  simp only [Nat.succ_eq_add_one] at hmul
-  nlinarith only [hmul, Nat.sub_le K 1, Nat.zero_le (f * descLen d), Nat.zero_le (K * descLen d)]
+  obtain ⟨k, hk⟩ := exists_init_registers
+  refine ⟨k, fun K hK V N F hVN hVF hNF => ?_⟩
+  obtain ⟨_, _, initRegs, tR, r, hR⟩ := hk K hK V N F hVN hVF hNF
+  refine ⟨_, inferInstance, (appendRead reader V).seq initRegs,
+    fun d => 1 + (((prefixOf d).length + 1) + (descLen d + 2)) + tR d, r + K + 3, fun d w => ?_⟩
+  have hr := (transformsTapesAt_appendRead reader V (prefixOf d ++ w) ⟨1, by simp⟩
+      (by simp) []).wordsAt (p := 1) (p' := (prefixOf d).length + 1) (ws := fun _ => [])
+    (ws' := Function.update (fun _ => []) V (eDesc d)) (e := []) (fun _ hq => ⟨rfl, hq, rfl⟩)
+    (fun _ _ _ _ _ hq => by simpa [hread d w, Nat.add_comm 1] using hq)
+  simp only [Nat.sub_self, List.drop_zero, hread d w, List.nil_append, List.length_nil,
+    Nat.zero_add] at hr
+  exact ((hr.seq (hR d (w.map eBit) (prefixOf d ++ w) _)).congr rfl rfl rfl rfl (by simp)).mono
+    le_rfl (by nlinarith [Nat.sub_le K 1, Nat.zero_le (K * descLen d)])
 
 private theorem bin_output_succ (d : Desc) (x : List ℕ) (j : ℕ) :
     (simulate d x (j + 1)).1.map (· != 0) = (simulate d x j).1.map (· != 0) ++
@@ -719,38 +611,10 @@ private theorem bin_output_succ (d : Desc) (x : List ℕ) (j : ℕ) :
   simp only [simulate, stepOut_iterate_succ, List.map_append]
   cases (step d x (run d x j)).2 <;> simp
 
-private theorem binary_confined_loop {K : ℕ} {SR : Type} (V N : Fin K)
-    (body : MultiTapeTM K Bool SR)
-    (b : ℕ) (prefixOf : Desc → List Bool)
-    (hround : ∀ d w j, ∃ t, TransformsWordsAt body (prefixOf d ++ w)
-      ((prefixOf d).length + (run d (w.map eBit) j).inputPos)
-      ((prefixOf d).length + (run d (w.map eBit) (j + 1)).inputPos)
-      (checkpointWords V N d (w.map eBit) j) (checkpointWords V N d (w.map eBit) (j + 1))
-      ((step d (w.map eBit) (run d (w.map eBit) j)).2.elim [] fun n => [n != 0])
-      t (b * spaceWeight d (w.map eBit) (j + 1)))
-    (d : Desc) (w : List Bool) (j : ℕ) (live : ∀ n < j, (simulate d (w.map eBit) n).2 = false) :
-    let x := w.map eBit; let I := prefixOf d ++ w
-    let pos (n : ℕ) : Fin (I.length + 2) := ⟨(prefixOf d).length + (run d x n).inputPos,
-      by have := run_inputPos_le d w n; simp only [I, x, List.length_append]; omega⟩
-    ∃ v ≥ j, ConfinedRun (whileCond (continueTest N) body)
-      (wordsCfgAt I (pos 0) (some (.inr ())) (checkpointWords V N d x 0) [])
-      (wordsCfgAt I (pos j) (some (.inr ())) (checkpointWords V N d x j)
-        ((simulate d x j).1.map (· != 0))) v (b * spaceWeight d x j) := by
-  let x := w.map eBit; let I := prefixOf d ++ w
-  let pos (n : ℕ) : Fin (I.length + 2) := ⟨(prefixOf d).length + (run d x n).inputPos,
-    by have := run_inputPos_le d w n; simp only [I, x, List.length_append]; omega⟩
-  refine confined_loop_of_round V N body b d x I pos
-    (fun n => (simulate d x n).1.map (· != 0))
-    (fun n => (step d x (run d x n)).2.elim [] fun m => [m != 0])
-    rfl (bin_output_succ d x) (hround d w) j fun n hn => ?_
-  have hl := live n hn
-  change (run d x n).state.isNone = false at hl
-  cases h : (run d x n).state <;> simp_all
-
 /-- General prefixed binary-input physical space interpreter construction: any prefix encoding
 `prefixOf` with a finite-state `InputReader` and linear space-computable prefix length admits one
 fixed binary `MultiTapeTM` satisfying `RealizesBinarySpacePrefixes`. -/
-theorem exists_prefixed_binary_space_interpreter (prefixOf : Desc → List Bool)
+private theorem exists_prefixed_binary_space_interpreter (prefixOf : Desc → List Bool)
     {Q : Type} [Finite Q] (reader : InputReader Bool Q)
     (hpos : ∀ d, 0 < (prefixOf d).length)
     (hread : ∀ d w, reader.read reader.q₀ (prefixOf d ++ w) = (eDesc d, (prefixOf d).length))
@@ -762,55 +626,19 @@ theorem exists_prefixed_binary_space_interpreter (prefixOf : Desc → List Bool)
   obtain ⟨kI, hI⟩ := exists_prefixed_binary_init prefixOf reader hread
   obtain ⟨kR, hR⟩ := exists_prefixed_binary_round prefixOf hpos hlen_le hlen_space
   let K := kI + kR + 3
-  let V : Fin K := ⟨0, by dsimp [K]; omega⟩
-  let N : Fin K := ⟨1, by dsimp [K]; omega⟩
-  let F : Fin K := ⟨2, by dsimp [K]; omega⟩
-  obtain ⟨SI, _, prep, startupTime, a, hi⟩ :=
-    hI K (by dsimp [K]; omega) V N F (by simp [V, N]) (by simp [V, F]) (by simp [N, F])
-  obtain ⟨SR, _, body, b, hb⟩ :=
-    hR K (by dsimp [K]; omega) V N F (by simp [V, N]) (by simp [V, F]) (by simp [N, F])
-  let loop := whileCond (continueTest N) body
-  refine ⟨K, _, inferInstance, prep.seq loop, a + 2 * K * b + 3 * K, fun d w j live => ?_⟩
-  let x := w.map eBit; let I := prefixOf d ++ w
-  let pos (n : ℕ) : Fin (I.length + 2) := ⟨(prefixOf d).length + (run d x n).inputPos,
-    by have := run_inputPos_le d w n; simp only [I, x, List.length_append]; omega⟩
-  let words (n : ℕ) := checkpointWords V N d x n
-  let start := prep.initCfg I
-  obtain ⟨pi, _, _, hrun, ⟨_, hp, rfl, rfl⟩, hspace⟩ :=
-    hi d w I (1 : Fin (I.length + 2)) (fun _ => []) [] ⟨rfl, rfl, rfl⟩
-  obtain rfl : pi = pos 0 := Fin.ext hp
-  have hstart : start = wordsCfgAt I 1 (some prep.q₀) (fun _ => []) [] := prep.initCfg_eq_wordsCfg _
-  obtain ⟨u, hu, hhalt⟩ := exists_haltsAt (tm := prep) (cfg := start)
-    (show (prep.runFrom start (startupTime d)).Halted from (hstart ▸ hrun) ▸ rfl)
-  have hentry : prep.runFrom start u = wordsCfgAt I (pos 0) none (words 0) [] :=
-    (hhalt.runFrom_eq hu).symm.trans (hstart ▸ hrun)
-  obtain ⟨v, hv, hc⟩ := binary_confined_loop V N body b prefixOf hb d w j live
-  let entry : Cfg K Bool (SR ⊕ Unit) I := wordsCfgAt I (pos 0) (some (.inr ())) (words 0) []
-  have hcheck : loop.runFrom entry (v + 1) = wordsCfgAt I (pos j)
-      (if (run d x j).state.isSome then some (.inl body.q₀) else none) (words j)
-      ((simulate d x j).1.map (· != 0)) := by
-    rw [runFrom_succ, hc.reaches]; change (whileCond _ _).step (wordsCfgAt _ _ _ _ _) = _
-    rw [WhileCond.step_check]; congr 2
-  have hsLoop : (MultiTapeNTM.RunPath.ofDeterministic loop entry (v + 1)).space ≤
-      2 * K * (b * spaceWeight d x j) + K + 2 * K :=
-    (space_add_le _ _ _).trans (Nat.add_le_add (space_le_of_visited_subset_Icc _ _ hc.confined)
-      ((MultiTapeNTM.RunPath.space_le_mul_time_add_one _).trans_eq (Nat.mul_comm K 2)))
-  have hfinal := hhalt.runFrom_seq (tm₁ := loop) (v + 1)
-  rw [hentry] at hfinal
-  change (prep.seq loop).runFrom ((prep.seq loop).initCfg I) (u + (v + 1)) =
-    (loop.runFrom entry (v + 1)).mapState _ at hfinal
-  rw [hcheck] at hfinal
-  refine ⟨u + (v + 1), by omega, by rw [hfinal]; rfl, ?_, ?_⟩
-  · rw [hfinal]
-    change (Option.map Sum.inr _).isNone = (run d x j).state.isNone
-    cases (run d x j).state <;> simp
-  · have hs := hhalt.space_seq_prefix_le loop (v + 1); rw [hentry] at hs
-    refine hs.trans ((Nat.add_le_add ((space_mono prep _ hu).trans (hstart ▸ hspace)) hsLoop).trans
-      ?_)
-    have hB : 1 ≤ spaceWeight d x j := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-    have hD : descLen d + 1 ≤ spaceWeight d x j := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    change _ ≤ (a + 2 * K * b + 3 * K) * spaceWeight d x j
-    nlinarith [Nat.mul_le_mul_left a hD, Nat.le_mul_of_pos_right K hB]
+  obtain ⟨_, _, prep, startupTime, a, hi⟩ := hI K (by omega) ⟨0, by omega⟩ ⟨1, by omega⟩
+    ⟨2, by omega⟩ (by simp) (by simp) (by simp)
+  obtain ⟨_, _, body, b, hb⟩ := hR K (by omega) ⟨0, by omega⟩ ⟨1, by omega⟩ ⟨2, by omega⟩
+    (by simp) (by simp) (by simp)
+  refine ⟨K, _, inferInstance, prep.seq (whileCond (continueTest ⟨1, by omega⟩) body),
+    a + 2 * K * b + 3 * K, fun d w j live => ?_⟩
+  exact seq_confined_loop_of_round ⟨0, by omega⟩ ⟨1, by omega⟩ prep body a b d (w.map eBit)
+    (prefixOf d ++ w)
+    (fun n => ⟨(prefixOf d).length + (run d (w.map eBit) n).inputPos,
+      by have := run_inputPos_le d w n; simp only [List.length_append]; omega⟩)
+    (fun n => (simulate d (w.map eBit) n).1.map (· != 0))
+    (fun n => (step d (w.map eBit) (run d (w.map eBit) n)).2.elim [] fun m => [m != 0])
+    rfl (bin_output_succ d _) j (startupTime d) (hi d w) (fun n _ => hb d w n) live
 
 /-! ### Unconditional and conditional binary-input space interpreters -/
 
@@ -879,13 +707,14 @@ private theorem doubled_delimit_len_space :
       congr 1; omega).weaken ⟨2, fun c => by dsimp only; omega⟩
 
 /-- One fixed finite-state binary multi-tape Turing machine directly interprets every conditional
-input `doubled (delimit (eDesc d)) ++ z` (which equals
+input `((delimit (eDesc d)).flatMap fun b => [true, b]) ++ z` (which equals
 `encProd encBits encBits (delimit (eDesc d) ++ w, y)` when `z = encProd encBits encBits (w, y)`),
 streaming `(simulate d (z.map eBit) j).1.map (· != 0)` within physical visited work space
 `O((descLen d + 1) * (simSpace d (z.map eBit) j + 1))`. -/
 theorem exists_cond_binary_space_interpreter :
     ∃ (K : ℕ) (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (C : ℕ),
-      RealizesBinarySpacePrefixes tm (fun d => doubled (delimit (eDesc d))) C :=
+      RealizesBinarySpacePrefixes tm
+        (fun d => (delimit (eDesc d)).flatMap fun b => [true, b]) C :=
   exists_prefixed_binary_space_interpreter (fun d => doubled (delimit (eDesc d)))
     doubledFrameValueReader
     (fun d => by simp [doubled, delimit_eq])
@@ -895,21 +724,6 @@ theorem exists_cond_binary_space_interpreter :
       rw [delimit_eq_doubled, List.length_append, List.length_singleton, length_delimit] at h
       change _ ≤ 4 * ((eDesc d).length + 1); omega⟩
     doubled_delimit_len_space
-
-/-- Once a deterministic multi-tape Turing machine has halted by step `t'`, its visited work space
-at any step `m` is bounded by its visited work space at step `t'`. -/
-theorem space_ofDeterministic_le_of_halted {K : ℕ} {S : Type*} (tm : MultiTapeTM K Bool S)
-    {input : List Bool} {t' : ℕ} (hhalt : (tm.runFrom (tm.initCfg input) t').Halted) (m : ℕ) :
-    (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg input) m).space ≤
-      (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg input) t').space := by
-  rcases le_or_gt m t' with hle | hgt
-  · exact space_mono tm _ hle
-  · refine Finset.sum_le_sum fun i _ => spaceUsedByTape_le_card _ fun k hk => ?_
-    rw [MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic]
-    rcases le_or_gt k t' with hkt | hkt
-    · exact ⟨k, hkt, rfl⟩
-    · exact ⟨t', le_rfl, congrArg (fun c => c.workTapePos i)
-        (runFrom_eq_of_halt tm _ hkt.le hhalt).symm⟩
 
 /-- On any halting run of `d` on `w.map eBit` within `t` steps, a binary space interpreter halts
 with output `(simulate d (w.map eBit) t).1.map (· != 0)` within physical visited work space
@@ -933,10 +747,8 @@ theorem RealizesBinarySpacePrefixes.computes_of_simulate {K : ℕ} {S : Type}
     Option.isNone_iff_eq_none.mp (hst.trans hj_halt)
   have hout' : (tm.runFrom (tm.initCfg (prefixOf d ++ w)) t').output = out.map (· != 0) := by
     simpa only [hj_eq] using hout
-  refine ⟨t', ⟨t', hhalted, hout'⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalted,
-    MultiTapeTM.runsInSpace_iff.mpr fun m => ?_⟩
-  exact (space_ofDeterministic_le_of_halted tm hhalted m).trans
-    (hsp.trans (Nat.mul_le_mul_left C
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (simSpace_mono d _ hj_le) 1))))
+  exact ⟨t', ⟨t', hhalted, hout'⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalted,
+    tm.runsInSpace_of_halted hhalted (hsp.trans (Nat.mul_le_mul_left C
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (simSpace_mono d _ hj_le) 1))))⟩
 
 end Turing.MultiTapeTM.Universal

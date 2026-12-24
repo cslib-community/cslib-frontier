@@ -393,7 +393,7 @@ private theorem runForInSpace_mono {k : ℕ} {State : Type*} (tm : MultiTapeTM k
   · simp only [hsp, ↓reduceIte] at hx
     have hhalt : (tm.runFrom (tm.initCfg p) t).Halted := (tm.mem_runFor_iff.mp hx).1
     have hsp' : (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg p) (t + 1)).space ≤ s :=
-      (space_ofDeterministic_le_of_halted tm hhalt (t + 1)).trans hsp
+      tm.space_eq_of_halt (tm.initCfg p) t.le_succ hhalt ▸ hsp
     simp only [hsp', ↓reduceIte]
     exact tm.runFor_mono p t.le_succ hx
   · simp only [hsp, ↓reduceIte] at hx
@@ -425,8 +425,7 @@ theorem ofMultiTapeTMInSpace_produces_iff {k : ℕ} {State : Type*} {tm : MultiT
     · simp only [hsp, ↓reduceIte] at ht
       obtain ⟨hhalt, hout⟩ := tm.mem_runFor_iff.mp ht
       exact ⟨t, ⟨t, hhalt, hout⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt,
-        MultiTapeTM.runsInSpace_iff.mpr fun m =>
-          (space_ofDeterministic_le_of_halted tm hhalt m).trans hsp⟩
+        tm.runsInSpace_of_halted hhalt hsp⟩
     · simp only [hsp, ↓reduceIte] at ht
       exact (Option.not_mem_none _ ht).elim
   · rintro ⟨t, hcomp, htime, hspace⟩
