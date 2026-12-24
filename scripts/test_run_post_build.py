@@ -32,6 +32,7 @@ class SelectChecksTests(unittest.TestCase):
         expected_pr_and_local = [
             "Tidy statement ratchet",
             "Security premise report (changed modules)",
+            "Elaborated semantic notices (changed modules)",
             "Reduction witness ratchet (changed modules)",
             "Named assumptions (whole library)",
             "Result registry references",
@@ -82,6 +83,7 @@ class SelectChecksTests(unittest.TestCase):
             for check, cmd in runner.select_checks("pull_request", "abc1234")
         )
         self.assertIn("abc1234", selected["Security premise report (changed modules)"])
+        self.assertIn("abc1234", selected["Elaborated semantic notices (changed modules)"])
         self.assertIn("abc1234", selected["Reduction witness ratchet (changed modules)"])
         self.assertIn("abc1234", selected["Changed-file lints"])
         self.assertIn("abc1234", selected["Dead code (changed files)"])
@@ -185,12 +187,13 @@ class SharedScanPlanTests(unittest.TestCase):
             ("lake", "env", "lean", "--run", runner.csp.TOOL),
         )
         bundle_idx = bundle.command.index("--bundle")
-        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
-        self.assertNotIn("-", (prem_arg, assump_arg, red_arg))
+        prem_arg, assump_arg, red_arg, sem_arg = bundle.command[bundle_idx + 1 : bundle_idx + 5]
+        self.assertNotIn("-", (prem_arg, assump_arg, red_arg, sem_arg))
         self.assertIn("CslibFrontier.Crypto.Sample", bundle.stdin_text or "")
 
         by_name = {t.name: t for t in tasks if not t.is_producer}
         prem = by_name["Security premise report (changed modules)"]
+        sem = by_name["Elaborated semantic notices (changed modules)"]
         red = by_name["Reduction witness ratchet (changed modules)"]
         assump = by_name["Named assumptions (whole library)"]
         reg = by_name["Result registry references"]
@@ -200,6 +203,12 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertEqual(prem.memory_weight_gib, 1)
         self.assertIn("--scan-output", prem.command)
         self.assertIn(prem_arg, prem.command)
+
+        self.assertEqual(sem.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
+        self.assertFalse(sem.lean_heavy)
+        self.assertEqual(sem.memory_weight_gib, 1)
+        self.assertIn("--scan-output", sem.command)
+        self.assertIn(sem_arg, sem.command)
 
         self.assertEqual(red.deps, frozenset({runner.SECURITY_BUNDLE_KEY}))
         self.assertFalse(red.lean_heavy)
@@ -249,10 +258,11 @@ class SharedScanPlanTests(unittest.TestCase):
         by_id = {t.task_id: t for t in tasks}
         bundle = by_id[runner.SECURITY_BUNDLE_KEY]
         bundle_idx = bundle.command.index("--bundle")
-        prem_arg, assump_arg, red_arg = bundle.command[bundle_idx + 1 : bundle_idx + 4]
+        prem_arg, assump_arg, red_arg, sem_arg = bundle.command[bundle_idx + 1 : bundle_idx + 5]
         self.assertNotEqual(prem_arg, "-")
         self.assertNotEqual(assump_arg, "-")
         self.assertEqual(red_arg, "-")
+        self.assertNotEqual(sem_arg, "-")
 
         by_name = {t.name: t for t in tasks if not t.is_producer}
         self.assertEqual(by_name["Reduction witness ratchet (changed modules)"].deps, frozenset())
@@ -260,6 +270,7 @@ class SharedScanPlanTests(unittest.TestCase):
             "--scan-output", by_name["Reduction witness ratchet (changed modules)"].command
         )
         self.assertIn("--scan-output", by_name["Security premise report (changed modules)"].command)
+        self.assertIn("--scan-output", by_name["Elaborated semantic notices (changed modules)"].command)
         self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
 
     def test_security_bundle_uses_fresh_native_binary_and_falls_back_when_stale(self) -> None:
