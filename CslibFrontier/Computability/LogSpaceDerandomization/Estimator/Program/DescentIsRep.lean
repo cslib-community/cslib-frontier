@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStep
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateList
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # The representative test of a candidate as a scan

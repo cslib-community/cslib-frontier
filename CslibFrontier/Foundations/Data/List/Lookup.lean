@@ -40,8 +40,6 @@ import Mathlib.Data.List.OfFn
   over a range.
 * `List.find?_range_getD_le`, `List.find?_range_succ_getD`: a first hit below `N` (or `N`) is at
   most `N`, and the first hit below `k + 1` from the first hit below `k`.
-* `Cslib.ForMathlib.List.find?_range_getD_eq_self_iff`: the search returns the bound `N` exactly
-  when there is no hit.
 * `List.lookup_map_snd`, `List.lookup_map_of_injective`: mapping stored values, and re-encoding
   keys injectively, commute with `List.lookup`.
 * `List.lookup_eq_map_find?`: `List.lookup` is the value of the first entry with a matching key.
@@ -165,15 +163,6 @@ theorem List.find?_range_getD_le (N : ℕ) (p : ℕ → Bool) :
   cases h : (List.range N).find? p with
   | none => simp
   | some u => exact (List.mem_range.1 (List.mem_of_find?_eq_some h)).le
-
-/-- A first hit below `N`, or `N` when there is none, is `N` exactly when there is no hit. -/
-theorem Cslib.ForMathlib.List.find?_range_getD_eq_self_iff (p : ℕ → Bool) (N : ℕ) :
-    ((List.range N).find? p).getD N = N ↔ ((List.range N).find? p).isSome = false := by
-  cases h : (List.range N).find? p with
-  | none => simp
-  | some j =>
-    have hj : j < N := List.mem_range.1 (List.mem_of_find?_eq_some h)
-    simp [Nat.ne_of_lt hj]
 
 /-- The first hit below `k + 1` (or the bound `N`) from the first hit below `k`. -/
 theorem List.find?_range_succ_getD (p : ℕ → Bool) {k N : ℕ} (hk : k < N) :
