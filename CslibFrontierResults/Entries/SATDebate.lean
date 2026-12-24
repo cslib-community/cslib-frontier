@@ -299,9 +299,13 @@ register_result "sat-debate-notebook-average" where
     every set of more than r and at most 2r constraints has at least N/100 odd neighbors and \
     that each terminal path has at most N/100 arguments. For any player with perfect recall \
     and any behavior strategy σ, there exists a behavior strategy realizing the notebook \
-    process Rσ. The process is specified by realization probabilities, using a product of \
-    reciprocal counts of consistent choices at first exposures. On every reachable experience \
-    (a prefix of a terminal player sequence, including those of probability zero), the \
+    process Rσ. The process is specified by its realization probabilities: the sum over \
+    consistent swaps of the realization probability of σ on the swapped history, weighted by \
+    a product of reciprocal counts of consistent choices at first exposures. The source \
+    describes a step-by-step procedure and derives this formula at the start of its proof. \
+    That derivation is not formalized here. On every reachable experience (a prefix of a \
+    terminal player sequence, including those of probability zero and those ending at the \
+    fuel cutoff in our bounded game), the \
     realization probability equals the uniform average of those of σ on histories swapped on \
     the variables shown or supplied. We allow any user distribution and 0 ≤ q ≤ 1. The paper \
     uses its Section 3 graph, strict length bound and 0 < q < 1. No graph existence or \
