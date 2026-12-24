@@ -1262,7 +1262,12 @@ def _iter_binder_types(binders_text: str) -> list[str]:
     return out
 
 
+_BINDER_LHS_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_']*)(?:\s+[A-Za-z_][A-Za-z0-9_']*)*$")
+
+
 def _split_top_level_conjuncts(text: str) -> list[str]:
+    if _has_top_level_logic_connective(text, allow_and=True, stop_at_binder=True):
+        return [text]
     parts: list[str] = []
     depth = 0
     start = 0
@@ -1271,9 +1276,12 @@ def _split_top_level_conjuncts(text: str) -> list[str]:
             depth += 1
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
-        elif depth == 0 and ch == "∧":
-            parts.append(text[start:i].strip())
-            start = i + 1
+        elif depth == 0:
+            if _is_prefix_binder_at(text, i):
+                break
+            if ch == "∧":
+                parts.append(text[start:i].strip())
+                start = i + 1
     if not parts:
         return [text]
     parts.append(text[start:].strip())
@@ -1326,7 +1334,7 @@ def _is_contradictory_premise(premise: str, _depth: int = 0) -> bool:
     s = raw
     if not _has_top_level_assign(s):
         colon = _find_top_level_type_colon(s)
-        if colon >= 0:
+        if colon >= 0 and _BINDER_LHS_RE.match(s[:colon].strip()):
             rhs = s[colon + 1:].strip()
             if rhs and _is_contradictory_premise(rhs, _depth + 1):
                 return True
@@ -2089,6 +2097,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="write machine-readable JSON to FILE (or stdout when omitted or '-')",
     )
+    parser.add_argument(
+        "--advisory",
+        action="store_true",
+        help="report missing or invalid negative witnesses as advisory notices and exit 0 (parse/git errors still exit 1)",
+    )
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root (for tests)")
     args = parser.parse_args(argv)
 
@@ -2125,13 +2138,17 @@ def main(argv: list[str] | None = None) -> int:
             for err in parse_errors:
                 print(f"ERROR: {err}", file=sys.stderr)
             if failing:
-                print(
-                    f"Negative witness check ({mode_name}) failed: {len(failing)} game(s) "
-                    "without a verified negative witness:",
-                    file=sys.stderr,
+                stream = sys.stdout if args.advisory else sys.stderr
+                header = (
+                    f"Negative witness check ({mode_name}, advisory): {len(failing)} game(s) "
+                    "without a verified negative witness:"
+                    if args.advisory
+                    else f"Negative witness check ({mode_name}) failed: {len(failing)} game(s) "
+                    "without a verified negative witness:"
                 )
+                print(header, file=stream)
                 for a in failing:
-                    print(f"  {a.game.file}:{a.game.line} [{a.status}] {a.message}", file=sys.stderr)
+                    print(f"  {a.game.file}:{a.game.line} [{a.status}] {a.message}", file=stream)
         else:
             print(
                 f"Negative witness check ({mode_name}): passed "
@@ -2140,6 +2157,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.report:
         return 0
+    if args.advisory:
+        return 1 if parse_errors else 0
     return 1 if (failing or parse_errors) else 0
 
 

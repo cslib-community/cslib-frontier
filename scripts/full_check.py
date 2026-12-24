@@ -224,7 +224,7 @@ CI_ONLY = {
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
     "Negative witness coverage (advisory)":
-        "advisory; never fails the job. Run `scripts/check_negative_witnesses.py --base REF` to see it",
+        "advisory; never fails the job. Run `scripts/check_negative_witnesses.py --base REF --advisory` to see it",
     "PR title":
         "pull requests only; reads the pull request title through the GitHub API in `pr-notices`",
     "Unused private and pure-lemma imports (advisory)":
@@ -305,7 +305,7 @@ ADVISORY_STEPS = (
     AdvisoryStep(
         "Negative witness coverage",
         "Negative witness coverage (advisory)",
-        ('python3 -B scripts/check_negative_witnesses.py --base "$BASE"',),
+        ('python3 -B scripts/check_negative_witnesses.py --base "$BASE" --advisory',),
     ),
 )
 

@@ -1387,7 +1387,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           BASE=$(bash scripts/ci/comparison_base.sh)
-          python3 -B scripts/check_negative_witnesses.py --base "$BASE"
+          python3 -B scripts/check_negative_witnesses.py --base "$BASE" --advisory
       # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
       # not need. Reads the current title through the API, since a re-run reuses the original event
       # payload. `pr-title.yml` runs the same check when a title is edited (#13766).

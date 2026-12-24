@@ -601,7 +601,7 @@ class NegativeWitnessesTests(unittest.TestCase):
         self.assertIn("Cslib.Crypto.Demo.cpaGame₀", err)
         self.assertIn("Cslib.Crypto.Demo.indExperiment1", err)
 
-    def test_rejects_unclosed_prop_hypotheses_and_toy_degenerate_domains(self) -> None:
+    def test_rejects_contradictory_premises_and_uninhabited_binders(self) -> None:
         bad_witnesses = [
             "theorem w_false_binder (h : False) : Game.succProbability (toyForgingGame 0) = 1 := False.elim h",
             "theorem w_anon_false_binder (_ : False) : Game.succProbability (toyForgingGame 0) = 1 := by trivial",
@@ -653,6 +653,11 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem w_ex_falso_fn (f : (h : False) → True) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
             "theorem w_zero_dim_vec (v : Fin 0 → Nat) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
             "theorem w_empty_finset (s : Finset Empty) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_or_prec (P Q : Prop) (h : P ∨ Q ∧ False) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_imp_prec_rhs (P Q : Prop) (h : P → Q ∧ False) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_imp_prec_lhs (P Q : Prop) (h : False ∧ P → Q) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_iff_prec (P Q : Prop) (h : P ↔ Q ∧ False) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_neg_exists (P : Nat → Prop) (h : ¬ ∃ x : Nat, P x ∧ 0 = 1) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
             "theorem w_refutation : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) → False := id",
         ]
         for thm in good_witnesses:
@@ -667,6 +672,37 @@ class NegativeWitnessesTests(unittest.TestCase):
                 code, out, err = self.run_main("--base", self.base_sha)
                 self.assertEqual((code, err), (0, ""), f"valid witness rejected: {thm}")
                 self.assertIn("passed", out)
+
+    def test_advisory_mode_reports_findings_and_exits_zero(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/AdvisoryOnly/Security.lean",
+            HEADER
+            + "def unwitnessedAdvGame (adv : Nat) : Game := PMF.pure false\n"
+            + "end Cslib.Crypto.Demo\n",
+        )
+        # Default ratchet mode fails with exit 1 on unwitnessed games.
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("unwitnessedAdvGame", err)
+
+        # Advisory mode prints the missing-witness notice and exits 0.
+        code, out, err = self.run_main("--base", self.base_sha, "--advisory")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("advisory", out)
+        self.assertIn("unwitnessedAdvGame", out)
+
+        # Git errors still fail non-zero in advisory mode.
+        with self.assertRaises(SystemExit):
+            self.run_main("--base", "nonexistent-ref-for-test", "--advisory")
+
+        # Parse errors also still exit 1 in advisory mode.
+        self.write(
+            "CslibFrontier/Crypto/AdvisoryOnly/BrokenComment.lean",
+            "/- unclosed block comment\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha, "--advisory")
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR:", err)
 
 
 if __name__ == "__main__":
