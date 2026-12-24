@@ -51,10 +51,6 @@ costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Coroll
      `HasSolution` oracle (sizing the Type-1 listing call by `#d.P` and preserving the preimage
      zero-sum count and `#out ≤ T` bounds), with Type 3 hitting `fredmanCandidates` and Type 4
      passing to the smaller peeled remainder `a_rem`.
-   * `peeling_rounds_rpow_sum_le` and `type1_peeling_rounds_work_le` prove multi-round
-     superadditivity for pairwise-disjoint `#d.P`-sized Type-1 listing calls, connecting
-     `conv3Sum_peeling_round_via_hasSolution` to `convToInt_exponent_transfer` and
-     `realToInt_3sum_exponent_transfer`.
    * `realToInt_3sum_exponent_transfer` proves numerical real-exponent inequalities
      (`2 - ε ↦ 2 - ε ^ 4 / (64000000 * D ^ 2)`) on the chosen Stage-1, Stage-2, and Lemma 5.2 work
      terms (quantifying over real `ε, D, n` rather than certifying comparison-addition runtime).
@@ -467,16 +463,18 @@ by a canonical `Cslib.Algorithms.ThreeSum.HasSolution` Boolean oracle `intOracle
 `HasSymmRealConv n a` holds, then some exact solution `(i, j, k)` satisfies one of:
 1. on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds `ω : H₁.Seed`, the hashed triple
    `(f i, f j, f k)` appears inside `listThreeSumOut` on the Type-1 hashed integer instance sized
-   by `#d.P` (`T₁ = #(convIdxTriples n) / K`, `blk₁ = ⌈#d.P / k₁⌉ + 1`, `#out ≤ T₁`,
-   `K * #preimages < #(convIdxTriples n)`, `≤ 3 * k₁² + 2 * T₁ * ⌈log₂ blk₁⌉` queries of length
-   `≤ 3 * blk₁`),
+   by `#d.P` (listing cap `T₁ = #(convIdxTriples n) / K`, `blk₁ = (#d.P + k₁ - 1) / k₁ + 1`,
+   `#out ≤ T₁`, `K * #preimages < #(convIdxTriples n)`, `≤ 3 * k₁² + 2 * T₁ * ⌈log₂ blk₁⌉`
+   queries of length `≤ 3 * blk₁`),
 2. on at least a `1 / (2 * 27 * 25 ^ 3)` fraction of seeds `ω : H₂.Seed`, the hashed triple
    `(f i, f j, f k)` appears inside `listThreeSumOut` on the Type-2 hashed integer instance
-   (`T₂ = ⌊3 * (2n+1)² / √L⌋`, `#out ≤ T₂`, `L * (#preimages)² ≤ 9 * N⁴`,
+   (listing cap `T₂ = Nat.sqrt (9 * N ^ 4 / L)`, `#out ≤ T₂`, `L * (#preimages)² ≤ 9 * N⁴`,
    `≤ 3 * k₂² + 2 * T₂ * ⌈log₂ blk₂⌉` queries of length `≤ 3 * blk₂`),
-3. `(j, k)` hits `fredmanCandidates` on `≥ (#d.P)² / (4L)` shift pairs (with Type-3 work bound), or
+3. `(j, k)` hits `fredmanCandidates` on `4 * L * #shifts ≥ (#d.P)²` shift pairs (with Type-3 work
+   bound), or
 4. `HasSymmRealConv n a_rem` holds on the strictly smaller peeled remainder (disjoint from `d.P`,
-   with `(n + 1)² ≤ 2 * K * (#d.P)²`). -/
+   with `(n + 1)² ≤ 2 * K * (#d.P)²`, bounding pairwise-disjoint rounds by `I = O(√K)` via
+   `peeling_rounds_sq_le`). -/
 theorem conv3Sum_peeling_round_via_hasSolution
     (intOracle : ∀ {m : ℕ}, (Fin m → ℤ) → Bool)
     (hintOracle : ∀ {m : ℕ} (x : Fin m → ℤ), intOracle x = true ↔ HasSolution x)
@@ -586,141 +584,6 @@ theorem conv3Sum_peeling_round_via_hasSolution
   · exact Or.inr (Or.inr (Or.inl hT3))
   · exact Or.inr (Or.inr (Or.inr hT4))
 
-/-- **Superadditivity of `(#P_r) ^ p` across pairwise-disjoint peeling rounds:**
-for pairwise-disjoint subsets `P_r ⊆ idxDom n` and any real exponent `p ≥ 1`,
-`∑_r (#P_r) ^ p ≤ (2 * n + 1) ^ p`. -/
-theorem peeling_rounds_rpow_sum_le {n : ℕ} {rounds : List (Finset ℤ)} {p : ℝ} (hp : 1 ≤ p)
-    (hsub : ∀ P ∈ rounds, P ⊆ idxDom n) (hpw : rounds.Pairwise Disjoint) :
-    (rounds.map fun P => (#P : ℝ) ^ p).sum ≤ ((2 * n + 1 : ℕ) : ℝ) ^ p := by
-  have hp_pos : 0 < p := by linarith
-  have hpow_add : ∀ {a b : ℝ}, 0 ≤ a → 0 ≤ b → a ^ p + b ^ p ≤ (a + b) ^ p := fun {a b} ha hb => by
-    rcases eq_or_lt_of_le (add_nonneg ha hb) with h0 | hpos
-    · have ha0 : a = 0 := by linarith
-      have hb0 : b = 0 := by linarith
-      simp [ha0, hb0, hp_pos.ne']
-    · have hle1 : ∀ {x : ℝ}, 0 ≤ x → x ≤ 1 → x ^ p ≤ x := fun {x} hx0 hx1 => by
-        rcases eq_or_lt_of_le hx0 with rfl | hxp
-        · rw [Real.zero_rpow hp_pos.ne']
-        · exact (Real.rpow_le_rpow_of_exponent_ge hxp hx1 hp).trans_eq (Real.rpow_one _)
-      have h1 := add_le_add
-        (hle1 (div_nonneg ha hpos.le) (div_le_one_of_le₀ (by linarith) hpos.le))
-        (hle1 (div_nonneg hb hpos.le) (div_le_one_of_le₀ (by linarith) hpos.le))
-      rw [Real.div_rpow ha hpos.le, Real.div_rpow hb hpos.le, ← add_div, ← add_div,
-        div_self hpos.ne', div_le_one (Real.rpow_pos_of_pos hpos _)] at h1
-      exact h1
-  have hsuper : ∀ l : List (Finset ℤ),
-      (l.map fun P => (#P : ℝ) ^ p).sum ≤ ((l.map Finset.card).sum : ℝ) ^ p := by
-    intro l
-    induction l with
-    | nil => simp [Real.zero_rpow hp_pos.ne']
-    | cons hd tl ih =>
-      simp only [List.map_cons, List.sum_cons, Nat.cast_add]
-      exact (add_le_add le_rfl ih).trans (hpow_add (Nat.cast_nonneg _) (Nat.cast_nonneg _))
-  have hsum_card : ∀ (l : List (Finset ℤ)) (S : Finset ℤ),
-      l.Pairwise Disjoint → (∀ P ∈ l, P ⊆ S) → (l.map Finset.card).sum ≤ #S := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons hd tl ih =>
-      intro S hpw' hsub'
-      rw [List.pairwise_cons] at hpw'
-      have hsub_tl : ∀ P ∈ tl, P ⊆ S \ hd := fun P hP =>
-        subset_sdiff.mpr ⟨hsub' P (List.mem_cons_of_mem _ hP), (hpw'.1 P hP).symm⟩
-      calc ((hd :: tl).map Finset.card).sum = #hd + (tl.map Finset.card).sum := by simp
-        _ ≤ #hd + #(S \ hd) := Nat.add_le_add_left (ih (S \ hd) hpw'.2 hsub_tl) _
-        _ = #S := by rw [add_comm, card_sdiff_add_card_eq_card (hsub' hd List.mem_cons_self)]
-  have hcard_le : ((rounds.map Finset.card).sum : ℝ) ≤ ((2 * n + 1 : ℕ) : ℝ) :=
-    Nat.cast_le.mpr ((hsum_card rounds (idxDom n) hpw hsub).trans_eq (by simp [idxDom]; omega))
-  exact (hsuper rounds).trans (Real.rpow_le_rpow (Nat.cast_nonneg _) hcard_le hp_pos.le)
-
-/-- **Multi-round Type-1 listing work via superadditivity** (connecting `#d.P`-sized Type-1
-listing in `conv3Sum_peeling_round_via_hasSolution` to `convToInt_exponent_transfer` and
-`realToInt_3sum_exponent_transfer`): for pairwise-disjoint peeling rounds `P_r ⊆ idxDom n`
-each satisfying `(n + 1) ^ 2 ≤ 2 * K * (#P_r) ^ 2`, `1 ≤ K`, `ε ∈ (0, 1]`, `N = 2 * n + 1`,
-and `T = N ^ 2 / K`:
-1. superadditivity (`peeling_rounds_rpow_sum_le`) gives `∑_r (#P_r) ^ (2 - ε) ≤ N ^ (2 - ε)`;
-2. the per-round `#P_r`-sized listing work `T * (#P_r / √T) ^ (2 - ε)` sums over all rounds to
-   at most `N ^ 2 / K ^ (ε / 2)`;
-3. the per-round `+ 1` ceiling / `O(T)` overhead sums over `I = rounds.length` rounds (using
-   `peeling_rounds_sq_le`, `I ^ 2 ≤ 8 * K`) to at most `√8 * (N ^ 2 / K ^ (1 / 2))`;
-4. combining both terms bounds `∑_r T * (#P_r / √T + 1) ^ (2 - ε)` by
-   `4 * (1 + √8) * (N ^ 2 / K ^ (ε / 2))`.
-Replacing `#P_r` by the ambient `N` inside `listThreeSumBoxes` would lose disjoint-sum
-cancellation and multiply the Type-1 work by `I = Θ(√K)`. -/
-theorem type1_peeling_rounds_work_le {n K : ℕ} {rounds : List (Finset ℤ)} {ε : ℝ}
-    (hK : 1 ≤ K) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
-    (hsub : ∀ P ∈ rounds, P ⊆ idxDom n)
-    (hpw : rounds.Pairwise Disjoint)
-    (hlb : ∀ P ∈ rounds, (n + 1) ^ 2 ≤ 2 * K * (#P) ^ 2) :
-    let N : ℝ := (2 * n + 1 : ℕ)
-    let T : ℝ := N ^ (2 : ℝ) / (K : ℝ)
-    (rounds.map fun P => (#P : ℝ) ^ (2 - ε)).sum ≤ N ^ (2 - ε) ∧
-    (rounds.map fun P => T * ((#P : ℝ) / Real.sqrt T) ^ (2 - ε)).sum ≤
-      N ^ (2 : ℝ) / (K : ℝ) ^ (ε / 2) ∧
-    (rounds.length : ℝ) * T ≤ Real.sqrt 8 * (N ^ (2 : ℝ) / (K : ℝ) ^ ((1 : ℝ) / 2)) ∧
-    (rounds.map fun P => T * ((#P : ℝ) / Real.sqrt T + 1) ^ (2 - ε)).sum ≤
-      4 * (1 + Real.sqrt 8) * (N ^ (2 : ℝ) / (K : ℝ) ^ (ε / 2)) := by
-  dsimp only
-  set N : ℝ := ((2 * n + 1 : ℕ) : ℝ)
-  set T : ℝ := N ^ (2 : ℝ) / (K : ℝ)
-  have hN_pos : 0 < N := Nat.cast_pos.mpr (by omega)
-  have hK_pos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hT_pos : 0 < T := div_pos (Real.rpow_pos_of_pos hN_pos _) hK_pos
-  have h1 : (rounds.map fun P => (#P : ℝ) ^ (2 - ε)).sum ≤ N ^ (2 - ε) :=
-    peeling_rounds_rpow_sum_le (by linarith) hsub hpw
-  have h2 : (rounds.map fun P => T * ((#P : ℝ) / Real.sqrt T) ^ (2 - ε)).sum ≤
-      N ^ (2 : ℝ) / (K : ℝ) ^ (ε / 2) := by
-    have hterm : ∀ P : Finset ℤ,
-        T * ((#P : ℝ) / Real.sqrt T) ^ (2 - ε) = T ^ (ε / 2) * (#P : ℝ) ^ (2 - ε) := fun P => by
-      rw [Real.div_rpow (Nat.cast_nonneg _) (Real.sqrt_nonneg T), Real.sqrt_eq_rpow,
-        ← Real.rpow_mul hT_pos.le, ← mul_div_assoc, mul_comm T, mul_div_assoc]
-      nth_rw 1 [← Real.rpow_one T]
-      rw [← Real.rpow_sub hT_pos, show (1 : ℝ) - 1 / 2 * (2 - ε) = ε / 2 by ring, mul_comm]
-    have hTN : T ^ (ε / 2) * N ^ (2 - ε) = N ^ (2 : ℝ) / (K : ℝ) ^ (ε / 2) := by
-      rw [show T = N ^ (2 : ℝ) / (K : ℝ) from rfl,
-        Real.div_rpow (Real.rpow_nonneg hN_pos.le _) hK_pos.le, ← Real.rpow_mul hN_pos.le,
-        div_mul_eq_mul_div, ← Real.rpow_add hN_pos, show 2 * (ε / 2) + (2 - ε) = 2 by ring]
-    simp_rw [hterm]
-    rw [List.sum_map_mul_left, ← hTN]
-    exact mul_le_mul_of_nonneg_left h1 (Real.rpow_nonneg hT_pos.le _)
-  have h3 : (rounds.length : ℝ) * T ≤
-      Real.sqrt 8 * (N ^ (2 : ℝ) / (K : ℝ) ^ ((1 : ℝ) / 2)) := by
-    have hlen : (rounds.length : ℝ) ≤ Real.sqrt 8 * (K : ℝ) ^ ((1 : ℝ) / 2) :=
-      (Real.le_sqrt_of_sq_le (show (rounds.length : ℝ) ^ 2 ≤ 8 * (K : ℝ) by
-        exact_mod_cast peeling_rounds_sq_le hsub hpw hlb)).trans_eq
-        (by rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 8), Real.sqrt_eq_rpow (K : ℝ)])
-    have hKdiv : (K : ℝ) ^ ((1 : ℝ) / 2) * T = N ^ (2 : ℝ) / (K : ℝ) ^ ((1 : ℝ) / 2) := by
-      rw [show T = N ^ (2 : ℝ) / (K : ℝ) from rfl, mul_div_assoc', mul_comm _ (N ^ (2 : ℝ)),
-        div_eq_div_iff hK_pos.ne' (Real.rpow_pos_of_pos hK_pos _).ne', mul_assoc,
-        ← Real.rpow_add hK_pos]
-      norm_num
-    exact (mul_le_mul_of_nonneg_right hlen hT_pos.le).trans_eq (by rw [mul_assoc, hKdiv])
-  have h2pow : (2 : ℝ) ^ (2 - ε) ≤ 4 :=
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith : 2 - ε ≤ (2 : ℝ))).trans_eq
-      (by norm_num)
-  have h4_sum : ∀ l : List (Finset ℤ),
-      (l.map fun P => T * ((#P : ℝ) / Real.sqrt T + 1) ^ (2 - ε)).sum ≤
-      4 * ((l.map fun P => T * ((#P : ℝ) / Real.sqrt T) ^ (2 - ε)).sum + (l.length : ℝ) * T) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons hd tl ih =>
-      set x : ℝ := (#hd : ℝ) / Real.sqrt T
-      have hx : 0 ≤ x := div_nonneg (Nat.cast_nonneg _) (Real.sqrt_nonneg T)
-      have hadd4 : (x + 1) ^ (2 - ε) ≤ 4 * (x ^ (2 - ε) + 1) := by
-        rcases le_total x 1 with hx1 | hx1
-        · nlinarith [Real.rpow_nonneg hx (2 - ε),
-            (Real.rpow_le_rpow (by linarith) (by linarith : x + 1 ≤ 2) (by linarith)).trans h2pow]
-        · have hle := (Real.rpow_le_rpow (by linarith) (by linarith : x + 1 ≤ 2 * x)
-            (by linarith : (0 : ℝ) ≤ 2 - ε)).trans_eq (Real.mul_rpow (by norm_num) hx)
-          nlinarith [mul_le_mul_of_nonneg_right h2pow (Real.rpow_nonneg hx (2 - ε))]
-      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-      nlinarith [mul_le_mul_of_nonneg_left hadd4 hT_pos.le]
-  have hKmono := div_le_div_of_nonneg_left (Real.rpow_nonneg hN_pos.le (2 : ℝ))
-    (Real.rpow_pos_of_pos hK_pos (ε / 2))
-    (Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hK) (by linarith : ε / 2 ≤ 1 / 2))
-  exact ⟨h1, h2, h3, by nlinarith [h4_sum rounds, Real.sqrt_nonneg 8]⟩
-
 /-- **Supporting Algebraic Exponent Inequalities for Real-to-Integer 3SUM**
 (a step of [FischerPolakSchmidt2026], Theorem 1.1, p. 2; numerical inequalities on chosen work
 terms quantifying over real `ε, D, n`, not a comparison-addition runtime decider):
@@ -728,12 +591,10 @@ composing `convToInt_exponent_transfer` (`2 - ε ↦ 2 - ε ^ 2 / (80 * D)`),
 `listing_to_decision_exponent`, and `realToConv_exponent_transfer`
 (`2 - ε' ↦ 2 - (ε') ^ 2 / 10000`, since `ε' ≤ 1 / D`), any `ε ∈ (0, 1]` and `D ≥ 1` yield
 `ε' = ε ^ 2 / (80 * D)` and `η = ε ^ 4 / (64000000 * D ^ 2) > 0` (`Ω(ε ^ 4)`) such that for all
-`n ≥ 1`, each chosen Stage-2 work term is `≤ n ^ (2 - ε')` (matching the multi-round `#d.P`-sized
-Type-1 listing bound of `type1_peeling_rounds_work_le`; absorbing the logarithmic `Nat.clog 2 blk₁`
-factor uses any strict slack below `ε'`), the single-call Lemma 5.2 listing identity holds at
-`T = n ^ 2 / K` (applied per round at list size `#d.P` in `type1_peeling_rounds_work_le`), and each
-chosen Stage-1 work term (including the `⌈1 / γ⌉₊` scale-level slack and the degree-`D` Lemma 3.9 /
-LLL term `n ^ (3 * γ) * (g * g ^ (2 * β * D))`) is `≤ n ^ (2 - η)`. -/
+`n ≥ 1`, each chosen Stage-2 work term is `≤ n ^ (2 - ε')`, the Lemma 5.2 listing identity holds
+at `T = n ^ 2 / K`, and each chosen Stage-1 work term (including the `⌈1 / γ⌉₊` scale-level slack
+and the degree-`D` Lemma 3.9 / LLL term `n ^ (3 * γ) * (g * g ^ (2 * β * D))`) is
+`≤ n ^ (2 - η)`. -/
 theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) (hD : 1 ≤ D)
     {n : ℝ} (hn : 1 ≤ n) :
     let ε' : ℝ := ε ^ 2 / (80 * D)
@@ -972,60 +833,20 @@ private example :
     (realExactTriangle_to_real3Sum_exponent_transfer (ε := 1) (D := 9) (n := 2)
       (by norm_num) (by norm_num) (by norm_num)).1⟩
 
--- Concrete check: `#d.P < N` strictly shrinks `blk₁`, and `type1_peeling_rounds_work_le` bounds
--- 4 pairwise-disjoint peeling rounds at `n = 7, K = 4, ε = 1 / 2` by `N ^ 2 / K ^ (ε / 2)`
--- (aligning with `convToInt_exponent_transfer` at `ε = 1 / 2, D = 1`, `α = 1 / 320`).
+-- Concrete check: an admissible popular set size `#d.P = 2 < 2 * n + 1 = 5` at `n = 2, K = 4`
+-- satisfies Lemma 5.6's progress bound `(n + 1) ^ 2 ≤ 2 * K * (#d.P) ^ 2` and strictly shrinks the
+-- Type-1 block size `blk₁` relative to ambient `2 * n + 1`.
 private example :
     let T₁ := #(convIdxTriples 2) / 4
     let k₁ := Nat.sqrt T₁ + 1
-    let N : ℝ := (15 : ℕ)
-    let T : ℝ := N ^ (2 : ℝ) / (4 : ℝ)
-    let rounds : List (Finset ℤ) :=
-      [Finset.Icc (-7) (-4), Finset.Icc (-3) 0, Finset.Icc 1 4, Finset.Icc 5 7]
-    (2 + k₁ - 1) / k₁ + 1 < (5 + k₁ - 1) / k₁ + 1 ∧
-    (rounds.map fun P => T * ((#P : ℝ) / Real.sqrt T) ^ ((2 : ℝ) - 1 / 2)).sum ≤
-      N ^ (2 : ℝ) / (4 : ℝ) ^ (((1 : ℝ) / 2) / 2) := by
-  refine ⟨?_, ?_⟩
-  · have hcard : #(convIdxTriples 2) = 19 := by decide
-    have hsqrt : Nat.sqrt (19 / 4) = 2 := by
-      rw [show 19 / 4 = 2 * 2 from rfl, Nat.sqrt_eq]
-    rw [hcard, hsqrt]
-    decide
-  · exact (type1_peeling_rounds_work_le (n := 7) (K := 4)
-    (rounds := [Finset.Icc (-7) (-4), Finset.Icc (-3) 0, Finset.Icc 1 4, Finset.Icc 5 7])
-    (ε := (1 : ℝ) / 2) (by decide) (by norm_num) (by norm_num)
-    (fun P hP => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hP
-      rcases hP with rfl | rfl | rfl | rfl <;> decide)
-    (by decide)
-    (fun P hP => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hP
-      rcases hP with rfl | rfl | rfl | rfl <;> decide)).2.1
-
--- Negative check: ambient `N`-sized work summed over `I = √K = 4` rounds at `N = 16, K = 16,
--- ε = 1 / 2` (`T = N ^ 2 / K = 16`) exceeds both `N ^ 2 / K ^ (ε / 2)` and `N ^ 2`, whereas
--- `#P`-sized work over 4 disjoint size-4 rounds stays below `N ^ 2 / K ^ (ε / 2)`.
-private example :
-    let N : ℝ := 16
-    let K : ℝ := 16
-    let T : ℝ := N ^ (2 : ℝ) / K
-    let ε : ℝ := 1 / 2
-    N ^ (2 : ℝ) / K ^ (ε / 2) < 4 * (T * (N / Real.sqrt T) ^ (2 - ε)) ∧
-    N ^ (2 : ℝ) < 4 * (T * (N / Real.sqrt T) ^ (2 - ε)) ∧
-    4 * (T * (4 / Real.sqrt T) ^ (2 - ε)) ≤ N ^ (2 : ℝ) / K ^ (ε / 2) := by
+    (2 + 1) ^ 2 ≤ 2 * 4 * 2 ^ 2 ∧
+    (2 + k₁ - 1) / k₁ + 1 < (5 + k₁ - 1) / k₁ + 1 := by
   dsimp only
-  have hT : (16 : ℝ) ^ (2 : ℝ) / (16 : ℝ) = 16 := by norm_num
-  have hsq : Real.sqrt 16 = 4 := by
-    rw [show (16 : ℝ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  have hK : (16 : ℝ) ^ (((1 : ℝ) / 2) / 2) = 2 := by
-    rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℝ) by norm_num, ← Real.rpow_mul (by norm_num)]
-    norm_num
-  have h4pow : (4 : ℝ) ^ ((2 : ℝ) - 1 / 2) = 8 := by
-    rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℝ) by norm_num, ← Real.rpow_mul (by norm_num)]
-    norm_num
-  rw [hT, hsq, hK, show (16 : ℝ) / 4 = 4 by norm_num, show (4 : ℝ) / 4 = 1 by norm_num,
-    h4pow, Real.one_rpow]
-  norm_num
+  have hcard : #(convIdxTriples 2) = 19 := by decide
+  have hsqrt : Nat.sqrt (19 / 4) = 2 := by
+    rw [show 19 / 4 = 2 * 2 from rfl, Nat.sqrt_eq]
+  rw [hcard, hsqrt]
+  decide
 
 -- Boundary check: the all-zero map `f := fun _ => 0` fails the retained Type-1 preimage-count
 -- filter on `P = idxDom 1` (`K * (#P) ^ 3 = 27 ≥ 7 = #(convIdxTriples 1)`), while
