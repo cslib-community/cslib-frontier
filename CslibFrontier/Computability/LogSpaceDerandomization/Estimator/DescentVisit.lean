@@ -44,10 +44,11 @@ namespace PositionDescent
 
 variable {ρ σ : Type*} {D : PositionDescent ρ σ} {root : ρ}
 
-/-- The stop test of a visit: a pop node `pop rs ℓ n` whose stack `rs` holds `m` records. A
-pop follows the close of the record above its stack and holds the remaining digits of that record,
-so this is the node right after the close of a record on top of `m` records. At `m = 0` it is a pop
-`pop [] ℓ n` onto the empty stack. -/
+/-- The stop test of a visit: a pop node `pop rs ℓ n` whose stack `rs` holds `m` records, at
+`m = 0` a pop `pop [] ℓ n` onto the empty stack. Not every accepted pop follows a close: the step
+`pop rs ℓ 2 → pop rs ℓ 1` keeps the stack, and both nodes are accepted. But the first accepted
+node that the run from an entry of a visit reaches is the node right after the close of a record on
+top of `m` records. -/
 def stopAt (m : ℕ) : Node → Bool
   | .pop rs _ _ => rs.length == m
   | _ => false

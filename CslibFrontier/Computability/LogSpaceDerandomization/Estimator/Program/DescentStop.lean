@@ -9,21 +9,22 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentVisit
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStep
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 
 /-!
 # The stop test of a visit of the descent tour as a procedure
 
-A restoring visit of the descent tour stops right after the close of the record it opened: the
-first pop node `pop rs ℓ n` with `m` records (`PositionDescent.stopAt`). The procedure `stopBody`
-decides this from the packed node in the node register (`PositionDescent.pk`): the packing is `6`
-modulo the radix, which holds exactly at pop nodes (`0` at starts, `2` at the other nodes), and the
-numbers of the node after its tag, its group code and its number are exactly the `3 * m` numbers
-of `m` records, which two drops of the encoded numbers check (`PositionDescent.stopE`).
+A restoring visit of the descent tour stops at the first accepted node it reaches, if it reaches
+one: a pop node `pop rs ℓ n` with `m` records (`PositionDescent.stopAt`), which from the entries
+of a visit is the node right after the close of the record it opened. The procedure `stopBody`
+decides this from the packed node in the node register (`PositionDescent.pk`) for a radix
+`7 ≤ B`: the packing is `6` modulo the radix, which holds exactly at pop nodes (`0` at starts, `2`
+at the other nodes), and the numbers of the node after its tag, its group code and its number are
+exactly the `3 * m` numbers of `m` records, which two drops of the encoded numbers check. The
+radix bound is needed: with radix `6`, a pop onto the empty stack has residue `0`.
 
 ## Main definitions
 
-* `PositionDescent.stopE`: the test of the packed node, the loaded packing and the two drops.
 * `PositionDescent.stopBody`: the stop test on the argument `[m]`.
 
 ## Main results
@@ -32,7 +33,7 @@ of `m` records, which two drops of the encoded numbers check (`PositionDescent.s
   register and leaves the global registers as they are.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
@@ -44,13 +45,13 @@ namespace PositionDescent
 
 /-- The test of the stop: the packing in register `1` is `6` modulo `B`, the encoded numbers in
 register `3` are empty and those in register `4` are not. -/
-def stopE (B : ℕ) : Expr :=
+private def stopE (B : ℕ) : Expr :=
   .andB (.andB (.eqB (.mod (.reg 1) (.const B)) (.const 6)) (.eqB (.reg 3) (.const 0)))
     (.notB (.eqB (.reg 4) (.const 0)))
 
 /-- The stop test on the argument `[m]`, with the node register `node`, the radix `B` and the
 primitive `drop` of encoded lists: the packing of the node, its encoded numbers, and those after
-`3 + 3 * m` and `2 + 3 * m` of them, tested by `PositionDescent.stopE`. -/
+`3 + 3 * m` and `2 + 3 * m` of them, tested by a Boolean expression. -/
 def stopBody (node B drop : ℕ) : Stmt :=
   .seq (.load 1 node) <| .seq (.assign 2 (.div (.reg 1) (.const (2 * B * B * B)))) <|
   .seq (.prim 3 drop [.add (.const 3) (.mul (.const 3) (.reg 0)), .reg 2]) <|
