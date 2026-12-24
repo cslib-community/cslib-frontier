@@ -70,7 +70,9 @@ abbrev realize {j : ι} (σ : Strategy N Msg Str j) (e : History N Msg Str j) : 
 
 /-- `Notebook G r T σ R` says that on every reachable history, `R` has the realization
 probability obtained by weighting the probabilities of `σ` on the swapped histories by
-`bookWeight`. -/
+`bookWeight`. This is the probability computed in the first paragraph of the proof of
+[HeckettCostaWaldchen2026, Section 4.4, Lemma 5] for the procedure on p. 20. The procedure
+itself is not defined here. -/
 @[expose] def Notebook [DecidableEq ι] (G : κ → Fin N → Prop) [∀ c v, Decidable (G c v)]
     (r : ℕ) (T : GameTree N ι Msg Str) {j : ι} (σ R : Strategy N Msg Str j) : Prop :=
   ∀ e : History N Msg Str j, Reachable T e →
