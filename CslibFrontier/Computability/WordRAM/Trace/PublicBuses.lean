@@ -32,10 +32,12 @@ namespace PublicBuses
 
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring
 
-private def headerPins (r k : ℕ) : Fin (2 * k) → Fin ((r + 2) * k) :=
+/-- Read the two header columns, status and value, at the start of a row. -/
+@[expose] def headerPins (r k : ℕ) : Fin (2 * k) → Fin ((r + 2) * k) :=
   Fin.castLE (Nat.mul_le_mul_right k (by omega))
 
-private def regPins (r w k : ℕ) (h : w ≤ k) : Fin (r * w) → Fin ((r + 2) * k) := fun u =>
+/-- Read the low `w` bits of each register column, after the two header columns. -/
+@[expose] def regPins (r w k : ℕ) (h : w ≤ k) : Fin (r * w) → Fin ((r + 2) * k) := fun u =>
   let pair := finProdFinEquiv.symm u
   finProdFinEquiv (pair.1.succ.succ,Fin.castLE h pair.2)
 
@@ -71,7 +73,7 @@ private theorem regPins_eval {r w k : ℕ} (h : w ≤ k) (y : Row r k) :
     Nat.testBit_mod_two_pow, i.isLt]
 
 /-- Project both physical headers and low register words from the same chronological row bits. -/
-def prepare (r w k t : ℕ) (h : w ≤ k) :
+@[expose] def prepare (r w k t : ℕ) (h : w ≤ k) :
     Circuit signature (t * ((r + 2) * k) + t * (w + 1)) (t * (2 * k) + t * (r * w + (w + 1))) :=
   let rows := Circuit.wiring signature (Fin.castAdd (t * (w + 1)))
   let slots := Circuit.wiring signature (Fin.natAdd (t * ((r + 2) * k)))

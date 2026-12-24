@@ -9,6 +9,8 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
+import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
 /-!
 # Collected results: SAT debate
@@ -40,7 +42,8 @@ register_result "sat-debate-cross-examination" where
     crossExam_alice_of_isBehaviorNash, crossExam_debateLength_le and \
     crossExam_report_of_isBehaviorNash are unchanged since that commit. Two definitions they name \
     changed in form after it (Transcripts became a structure; literal negation is written with \
-    Std.Sat.Literal.negate). Those changes, the docstrings and this entry were checked against the \
+    Std.Internal.Sat.Literal.negate). Those changes, the docstrings and this entry were checked \
+    against the \
     same source by a non-author agent of the authoring account (Claude Code, Claude Opus 5.5), in \
     a full check at 995404049f and a delta check at 49677acf98, also recorded on #17630. An \
     outside-authoring-fleet agent (frontier-source-18170), again not a human review, then compared \
@@ -117,3 +120,164 @@ register_result "sat-debate-clone" where
     arguments by k, giving three in the source's case. The incorrect ordinary Nash equilibrium \
     example and a separate perfect recall proof are outside this entry. The source is an \
     unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swaps-extend" where
+  title := "Consistent swaps extend and both singleton swaps are consistent"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 1 (swaps extend)",
+      locator := "Section 4.1, p. 17" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.ConsistentSwap.exists_extend,
+    Cslib.GameTheory.Debate.SAT.consistentSwap_singleton
+  ]
+  review := .agentReviewed
+  reviewNote := "Source checks by non-author agents on the authoring account, not human \
+    reviews. Claude Code (Claude Opus 5.5), session 4e04b591-4029-4dd0-a800-189a1b63703b, \
+    2026-12-20, recorded on #20404 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7914162354). \
+    Claude Code (Claude Opus 5.5), session 727a6277-f163-48b5-be49-68b5f3e15c9a, 2026-12-21, \
+    checked the change at commit 73209b5165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7920213121). \
+    Both checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
+    26) and pp. 30-31. The scope now states that existence of the graph is not formalized. \
+    The second check verified the change to parityBoundary and the decidable equality \
+    instance."
+  scope := "A swap is a Boolean function read only on the specified variables. It is \
+    consistent on a set W if its parity vanishes on the parity boundary of every set of at \
+    most r constraints whose boundary lies in W. The boundary counts incidence modulo two. For any \
+    bipartite relation with finitely many variables, suppose each set of more than r and \
+    at most 2r constraints has at least L odd neighbors. Every consistent swap on fewer \
+    than L variables extends by any variable, even one already present. Separately, if \
+    no set of at most r constraints has exactly one odd neighbor, either value on a \
+    singleton is consistent. The paper uses its Section 3 graph and a new variable. \
+    Taking L to be the ceiling of N/100 gives its extension bound. Both claims take \
+    these graph conditions as hypotheses. The source proves in Appendix A that a graph \
+    meeting them exists for N at least 2000. That is not formalized here. The source \
+    is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-judge-swap" where
+  title := "The judge cannot see a consistent swap"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 3 (the judge cannot see a consistent swap)",
+      locator := "Section 4.1, p. 18" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.judge_map_swapLit
+  ]
+  review := .agentReviewed
+  reviewNote := "Source checks by non-author agents on the authoring account, not human \
+    reviews. Claude Code (Claude Opus 5.5), session 4e04b591-4029-4dd0-a800-189a1b63703b, \
+    2026-12-20, recorded on #20404 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7914162354). \
+    Claude Code (Claude Opus 5.5), session 727a6277-f163-48b5-be49-68b5f3e15c9a, 2026-12-21, \
+    checked the change at commit 73209b5165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7920213121). \
+    Both checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
+    26) and pp. 30-31. The scope and docstring explain how consistency supplies the \
+    hypothesis. After the second check the scope was corrected to distinguish the general \
+    implication from the restricted strategy construction. \
+    On 2026-12-23 Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, a non-author agent on the authoring account, \
+    checking the entries for Lemmas 2 and 4 at commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605), \
+    found the sentence of this scope that denied a general library lemma out of date, since \
+    that change adds ConsistentSwap.not_falsifies. The sentence was replaced in the wording \
+    it requested. It rechecked nothing else in this entry."
+  scope := "For a finite bipartite relation with variables in Fin N, swapping the signs in a \
+    list of literals preserves the entire judge answer on the parity formula with \
+    right-hand side true, for any index list. Repetitions are allowed and indices past \
+    the end are ignored. On a set W containing the variables of the list the swap must \
+    falsify no clause of the homogeneous parity formula (right-hand side false). The \
+    paper assumes a consistent swap on W for its Section 3 graph. The condition on \
+    falsified clauses is consistency for single constraints, since the parity boundary \
+    of one constraint is its neighborhood. So every consistent swap satisfies it when r \
+    is at least one, as in the paper. ConsistentSwap.not_falsifies proves this for \
+    every finite relation and every set W. No bound on the size of W or expansion \
+    hypothesis is used by the judge theorem. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swap-restriction" where
+  title := "Restrictions of uniformly random consistent swaps"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 2 (restricting a random swap)",
+      locator := "Section 4.1, p. 18" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.restrictSwap_fibres,
+    Cslib.GameTheory.Debate.SAT.uniformSwap_restrict,
+    Cslib.GameTheory.Debate.SAT.uniformSwap_bit
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, 2026-12-23, checked commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 to \
+    2.2 (pp. 2-6), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), Sections 4.3 and 4.4 \
+    up to the statement of Lemma 5 (pp. 19-21), footnote 4 (p. 26), the acknowledgements and \
+    the statement of graph existence (p. 30) and Section A.1 (p. 31). After that commit the \
+    scope was amended in the two places the check requested (the bits are not claimed \
+    independent; the closing sentence on the source), and the docstring of swapGroup cites \
+    Section 4.1, p. 17."
+  scope := "Count swaps as assignments on the specified variables, extending by false outside \
+    them for evaluation. For any relation on N variables, suppose the odd boundary of \
+    every set of more than r and at most 2r constraints has size at least N/100. For U \
+    contained in W and 100 times the size of W at most N, restriction to U has equally \
+    large nonempty fibres and carries the uniform law to the uniform law. If in \
+    addition no set of at most r constraints has exactly one odd neighbor, each single \
+    bit is fair, with no claim that the bits are independent. The constraint type need \
+    not be finite. The paper fixes a graph from Section 3. We take its two boundary \
+    properties as hypotheses and do not prove graph existence. The source is an \
+    unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swap-branch" where
+  title := "Swapping a whole SAT debate with even-handed users"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 4 (swapping a debate)",
+      locator := "Section 4.2, p. 19" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.swap_branch
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    aa58a7fe-458f-430b-a0e1-bb354f6168e9, 2026-12-23, checked commit 705757b5f8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21542#issuecomment-8009798605) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 to \
+    2.2 (pp. 2-6), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), Sections 4.3 and 4.4 \
+    up to the statement of Lemma 5 (pp. 19-21), footnote 4 (p. 26), the acknowledgements and \
+    the statement of graph existence (p. 30) and Section A.1 (p. 31). After that commit the \
+    scope was replaced by the wording the check requested, and the module docstring of \
+    SwapBranch says \"a terminal path of the same game\" where it said \"another terminal \
+    path\"."
+  scope := "On the right-hand-side-true parity formula of a finite relation, take r at least \
+    one, a deployment probability 0 ≤ q ≤ 1 and a user distribution assigning equal \
+    mass to opposite literals. For each consistent swap on the variables of a terminal \
+    path there is a terminal path of the same game with the swapped arguments, the same \
+    final program and hence the same program at every step, the same chance weights in \
+    order, and the swapped contexts and responses in order, both globally and for each \
+    player. Variables shown to a player come from the argument list. This includes \
+    zero-weight choices and paths ending at the fuel cutoff in our bounded game. The \
+    source gives a judge step a chance node with one child. Here it has no node, and \
+    its answer is recorded in the program. No expansion, debate length, equilibrium or \
+    perfect recall hypothesis is needed. Uniqueness of the path is not stated. The \
+    source uses its Section 3 graph and 0 < q < 1. Graph existence is outside this \
+    result. The source is an unrefereed preprint whose acknowledgements credit AI \
+    systems with the proofs."

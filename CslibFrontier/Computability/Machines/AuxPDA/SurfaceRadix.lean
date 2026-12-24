@@ -15,10 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # Compact radix encoding and logspace predicates for bounded `AuxPDA` surfaces
@@ -39,7 +37,7 @@ public section
 
 namespace Turing.AuxPDA.SurfaceRadix
 
-open Cslib Cslib.Circuits.Boolean Cslib.Complexity
+open Cslib Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
   _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
@@ -270,7 +268,7 @@ private theorem workMoveFits_iff {s : ℕ} (z : Turing.window s) (d : SignType) 
   dsimp only [Turing.window]
   rw [Finset.mem_Icc]
   cases d with
-  | neg =>
+  | neg_one =>
     change decide (0 < (z.val + s).toNat) = true ↔
       -(s : ℤ) ≤ z.val + (-1 : ℤ) ∧ z.val + (-1 : ℤ) ≤ s
     rw [decide_eq_true_eq]
@@ -278,7 +276,7 @@ private theorem workMoveFits_iff {s : ℕ} (z : Turing.window s) (d : SignType) 
   | zero =>
     simp only [workMoveFits, SignType.cast, add_zero, true_iff]
     exact hz
-  | pos =>
+  | one =>
     change decide ((z.val + s).toNat < 2 * s) = true ↔
       -(s : ℤ) ≤ z.val + (1 : ℤ) ∧ z.val + (1 : ℤ) ≤ s
     rw [decide_eq_true_eq]
