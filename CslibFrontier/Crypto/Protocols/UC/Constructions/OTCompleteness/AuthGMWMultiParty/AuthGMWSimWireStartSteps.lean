@@ -1555,16 +1555,16 @@ theorem step_startWire (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w : ℕ) (o
 /-! ### `abort` -/
 
 private theorem abort_inv (hI : Inv κ c C hH s sF) (hC : C.Nonempty) :
-    let s' := { s with st := setAbortAll C s.st }
+    let s' := { s with st := authGMWSetAbort C s.st }
     let sF' := { sF with aborted := true }
     Inv κ c C hH s' sF' ∧
       totalBudget κ c C (pivot C hH) (s', sF') ≤ totalBudget κ c C (pivot C hH) (s, sF) := by
   dsimp only
   have hh0 : pivot C hH ∉ C := pivot_notMem hH
-  have hpHon : ∀ i ∉ C, (setAbortAll C s.st).party i = { s.st.party i with aborted := true } :=
-    fun i hi => by simp [setAbortAll, authGMWSetAbort, hC, hi]
-  have hpub : (setAbortAll C s.st).pub = s.st.pub := by simp [setAbortAll, authGMWSetAbort, hC]
-  have hsub : SubMono s { s with st := setAbortAll C s.st } := SubMono.of_eq rfl rfl
+  have hpHon : ∀ i ∉ C, (authGMWSetAbort C s.st).party i = { s.st.party i with aborted := true } :=
+    fun i hi => by simp [authGMWSetAbort, hC, hi]
+  have hpub : (authGMWSetAbort C s.st).pub = s.st.pub := by simp [authGMWSetAbort, hC]
+  have hsub : SubMono s { s with st := authGMWSetAbort C s.st } := SubMono.of_eq rfl rfl
   obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono (sF' := { sF with aborted := true }) hI hsub
     (fun _ _ _ _ h => h) (fun _ _ _ _ _ h => h) (fun _ _ _ => by simp [hpub])
     (fun _ _ _ h => by simpa [hpub] using h)
@@ -1574,10 +1574,10 @@ private theorem abort_inv (hI : Inv κ c C hH s sF) (hC : C.Nonempty) :
     (fun _ _ => by simp [hpHon _ hh0]) (fun _ _ => by simp [hpHon _ hh0])
     (fun _ _ _ => by simp [hpHon _ hh0])
     (fun _ _ _ => ⟨by simp [hpHon _ hh0], rfl⟩) (fun _ _ _ => ⟨by simp [hpHon _ hh0], rfl⟩)
-  rw [show setAbortAll C s.st = { s.st with party := fun i =>
+  rw [show authGMWSetAbort C s.st = { s.st with party := fun i =>
       { s.st.party i with aborted := (s.st.party i).aborted || decide (i ∉ C) } } from
     AuthGMWHybridState.ext
-      (funext fun i => by by_cases hi : i ∈ C <;> simp [setAbortAll, authGMWSetAbort, hC, hi])
+      (funext fun i => by by_cases hi : i ∈ C <;> simp [authGMWSetAbort, hC, hi])
       hpub]
     at hss hbud ⊢
   exact ⟨⟨{ hI.ideal with abortedEq := fun i hi => by simp [hi] }, hI.mh, hI.hm,
@@ -1588,13 +1588,13 @@ theorem step_abort (hI : Inv κ (cap κ) C hH s sF) :
     StepOK cap κ C hH (.inr (.inr (.outer .abort))) s sF := by
   by_cases hC : C.Nonempty
   · have hh0 : pivot C hH ∉ C := pivot_notMem hH
-    let s' := { s with st := setAbortAll C s.st }
+    let s' := { s with st := authGMWSetAbort C s.st }
     let sF' := { sF with aborted := true }
-    have hpub : s'.st.pub = s.st.pub := by simp [s', setAbortAll, authGMWSetAbort, hC]
+    have hpub : s'.st.pub = s.st.pub := by simp [s', authGMWSetAbort, hC]
     obtain ⟨hInv', hbud⟩ := abort_inv hI hC
     refine step_net_det (s' := s') (sF' := sF') (rep := .ack) (fun ω => ?_) ?_ hInv' hbud
     · have hpHon : ∀ i ∉ C, s'.st.party i = { s.st.party i with aborted := true } := fun i hi => by
-        simp [s', setAbortAll, authGMWSetAbort, hC, hi]
+        simp [s', authGMWSetAbort, hC, hi]
       have hS : PivotStable κ (cap κ) C (pivot C hH) s s' sF sF' ω ω :=
         { sub := SubMono.of_eq rfl rfl
           wiresMono := fun _ _ h => h
@@ -1607,9 +1607,9 @@ theorem step_abort (hI : Inv κ (cap κ) C hH s sF) :
           ready0Jump := fun _ h0 h1 => by simp [hpHon _ hh0, h0] at h1
           sacProd0Mono := fun _ _ h => by simpa [hpHon _ hh0] using h
           sacMaskEq := fun _ _ _ => by
-            simp [realSacMask0, realReadyShare0, s', sF', setAbortAll, authGMWSetAbort, hC, hh0]
+            simp [realSacMask0, realReadyShare0, s', sF', authGMWSetAbort, hC, hh0]
           padEq := fun _ _ _ => by
-            simp [realPad0, realReadyShare0, s', sF', setAbortAll, authGMWSetAbort, hC, hh0]
+            simp [realPad0, realReadyShare0, s', sF', authGMWSetAbort, hC, hh0]
           sacCoinEq := fun _ _ _ => by simp [realSacCoin0, hpHon _ hh0]
           syncMaskMatch := fun _ _ hloc => by
             dsimp only [realSyncMask0]
@@ -1624,21 +1624,21 @@ theorem step_abort (hI : Inv κ (cap κ) C hH s sF) :
       dsimp only [realNetStep, mkRealSnap]
       refine congrArg (fun x => PMF.pure (AuthGMWNetR.ack, x)) ?_
       refine RealSnap.ext (AuthGMWHybridState.ext (funext fun i => ?_)
-          (by simp [setAbortAll, authGMWSetAbort, hC, hpub]))
+          (by simp [authGMWSetAbort, hC, hpub]))
         (hS.mkRealMH_eq_of_eq hI rfl).symm (hS.mkRealHM_eq_of_eq hI rfl).symm
       by_cases hi : i ∈ C
-      · simp [setAbortAll, authGMWSetAbort, hC, mkRealParty, hi]
+      · simp [authGMWSetAbort, hC, mkRealParty, hi]
       · by_cases hi0 : i = pivot C hH
         · subst hi0
-          simp only [setAbortAll, authGMWSetAbort, hC, mkRealParty, hh0, ↓reduceIte]
+          simp only [authGMWSetAbort, hC, mkRealParty, hh0, ↓reduceIte]
           rw [v1, v2, v3, v4, v5, v6, v7, hpHon _ hh0]
-        · simp only [setAbortAll, authGMWSetAbort, hC, mkRealParty, hi, hi0, ↓reduceIte,
+        · simp only [authGMWSetAbort, hC, mkRealParty, hi, hi0, ↓reduceIte,
             hpHon i hi, sF']
     · dsimp only [simNet]
       rw [ite_eq_left hC, pivot?_eq_some hH]
       simp [simRun_map, simRun_back, AuthGMWState.onBackdoor, s', sF']
   · exact step_net_noop hI (rep := .ack) (fun ω => by
-        simp [realNetStep, setAbortAll, authGMWSetAbort, hC])
+        simp [realNetStep, authGMWSetAbort, hC])
       (by
         dsimp only [simNet]
         rw [ite_eq_right hC, simRun_pure])

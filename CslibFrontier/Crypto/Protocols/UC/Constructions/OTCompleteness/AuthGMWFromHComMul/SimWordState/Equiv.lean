@@ -522,10 +522,7 @@ private theorem agmwSimNetWord_map (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
   | sendOpen w r => exact agmwSimNetWord_map_sendOpen c C w r s
   | finalizeOpen w r => exact agmwSimNetWord_map_finalizeOpen c C w r s
   | abort =>
-    have hne : ((0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C) ↔ C.Nonempty :=
-      ⟨fun h => h.elim (fun h0 => ⟨0, h0⟩) (fun h1 => ⟨1, h1⟩),
-        fun ⟨i, hi⟩ => by
-          rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> [exact .inl hi; exact .inr hi]⟩
+    have hne : ((0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C) ↔ C.Nonempty := Fin.exists_fin_two.symm
     dsimp only [agmwSimNetWord, agmwSimNet, agmwSimAbortWord]
     by_cases h : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C
     · rw [ite_eq_left h, ite_eq_left (hne.mp h)]

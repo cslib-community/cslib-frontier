@@ -223,7 +223,7 @@ structure AuthGMWPubState (n : ℕ) : Type where
 structure AuthGMWHybridState (n : ℕ) : Type where
   /-- Per-party local states. -/
   party : Fin n → AuthGMWPartyState n := fun _ => {}
-  /-- Public sync challenge/response messages. -/
+  /-- Public sync challenge/response and `openReady` transcript. -/
   pub : AuthGMWPubState n := {}
 
 /-- Update party `i`'s local state in `AuthGMWHybridState`. -/

@@ -1457,7 +1457,7 @@ private example :
 /-- Negative faultless `C = ∅` `.abort` witness (on both `authGMW2Protocol` and
 `maliciousGMW2FromHComMulProtocol 1 1 andCircuit`) paired with a positive `C = {1}` post-abort
 persistence witness: at `C = ∅`, `AGMWNetQ.abort` is a no-op (`agmwSetAbort_empty`), leaving
-`queryWire 0 = none` and `SFEInput.query = none`; at `C = {1}`, `.abort` flips honest party `0` to
+`queryWire 1 = none` and `SFEInput.query = none`; at `C = {1}`, `.abort` flips honest party `0` to
 `aborted = true` so unready wire `1` reports `some .aborted` while already-ready wire `0`
 persistently reports `some .wireReady`. -/
 private example :

@@ -423,10 +423,7 @@ theorem toAGMW2HybridState_setReady (C : Finset (Fin 2)) (w : ℕ)
 /-- `agmwSetAbortWord` interprets to `agmwSetAbort`. -/
 theorem toAGMW2HybridState_setAbort (C : Finset (Fin 2)) (st : AGMW2HybridWordState) :
     (agmwSetAbortWord C st).toAGMW2HybridState = agmwSetAbort C st.toAGMW2HybridState := by
-  have hne : (0 ∈ C ∨ 1 ∈ C) ↔ C.Nonempty :=
-    ⟨fun h => h.elim (fun h0 => ⟨0, h0⟩) (fun h1 => ⟨1, h1⟩),
-      fun ⟨i, hi⟩ => by
-        rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> [exact .inl hi; exact .inr hi]⟩
+  have hne : (0 ∈ C ∨ 1 ∈ C) ↔ C.Nonempty := Fin.exists_fin_two.symm
   by_cases h : 0 ∈ C ∨ 1 ∈ C
   · funext i
     dsimp only [AGMW2HybridWordState.toAGMW2HybridState, agmwSetAbortWord, agmwSetAbort,

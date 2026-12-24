@@ -901,7 +901,7 @@ private theorem allCorrupt_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C : Fin
     simp only [realNetStep, realOpenStep, simNet, simOpen, hall i, ↓reduceIte]
     (try split) <;> exact ⟨.ack, _, rfl, by simp [simRun_pure]⟩
   | abort =>
-    exact ⟨.ack, s.st, by simp [realNetStep, setAbortAll, authGMWSetAbort_of_forall_mem hall],
+    exact ⟨.ack, s.st, by simp [realNetStep, authGMWSetAbort_of_forall_mem hall],
       by simp [simNet, hpiv, simRun_pure]⟩
 
 private theorem allCorrupt_step_det {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin n)}

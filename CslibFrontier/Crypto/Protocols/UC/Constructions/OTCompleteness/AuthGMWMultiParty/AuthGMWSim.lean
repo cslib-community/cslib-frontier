@@ -363,11 +363,6 @@ returns `none`. -/
       if i ∈ C then st.party i
       else { st.party i with ready := Function.update (st.party i).ready w true } }
 
-/-- Set `aborted := true` for every honest party `i ∉ C` when `C.Nonempty`; no-op when `C = ∅`. -/
-abbrev setAbortAll {n : ℕ} (C : Finset (Fin n))
-    (st : AuthGMWHybridState n) : AuthGMWHybridState n :=
-  authGMWSetAbort C st
-
 /-! ### Corrupt-only multiplicative errors and input extraction -/
 
 /-- Canonical cross-term share assigned to corrupt party `k ∈ C` toward peer `j` when comparing
@@ -996,7 +991,7 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
       if (pivot? C).isNone then pure (.ack, s)
       else do
         let _ ← qIdealBack .abort
-        pure (.ack, { s with st := setAbortAll C s.st })
+        pure (.ack, { s with st := authGMWSetAbort C s.st })
     else pure (.ack, s)
 
 /-- Simulated subroutine query handler for session `j : Fin (pairCount n + 1)`. -/

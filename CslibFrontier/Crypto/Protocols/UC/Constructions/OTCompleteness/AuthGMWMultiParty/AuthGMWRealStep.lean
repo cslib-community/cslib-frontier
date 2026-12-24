@@ -925,7 +925,7 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
       { r with st := setReadyAll C w r.st } else r)
   | .startOpen _ _ _ | .sendOpen _ _ _ | .finalizeOpen _ _ =>
     PMF.pure (.ack, realOpenStep κ c C q r)
-  | .abort => PMF.pure (.ack, { r with st := setAbortAll C r.st })
+  | .abort => PMF.pure (.ack, { r with st := authGMWSetAbort C r.st })
 
 /-! ### Closed real and ideal execution machines -/
 

@@ -36,8 +36,7 @@ regression proof (`AuthGMWCollusion.lean`) and the `C = ∅` end-to-end complete
   `closeEval_sacOpenV`, `closeEval_sacVerify_pass`, `closeEval_sacVerify_fail`:
   sacrificing multiplication-check step laws.
 * `Cslib.Crypto.Protocols.UC.closeEval_startOpen_recv`, `closeEval_startOpen_peer`,
-  `closeEval_startOpen_corrupt`, `closeEval_sendOpen`, `closeEval_finalizeOpen`: output-opening
-  step laws.
+  `closeEval_sendOpen`, `closeEval_finalizeOpen`: output-opening step laws.
 
 ## References
 
@@ -1438,18 +1437,6 @@ theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
       ((hwf.pairStateCap e).symm ▸ mpGMWSpecPad_inBounds hw rRole) hreq]
   exact authGMWRunSub_pure _ _
 
-/-- `startOpen i w r` for corrupted party `i ∈ C` latches `pub.openReady (i, w, r) = true`. -/
-theorem closeEval_startOpen_corrupt {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
-    (i r : Fin 3) (w : ℕ) {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
-    (hi : i ∈ C) (hw : w < cap κ) (hno : st.pub.openReady (i, w, r) = false) :
-    Machine.closeEval (((AuthGMWR3 cap κ C).handle
-      (.inr (.inr (.outer (.startOpen i w r))))).run (authGMWMkSt st sub)) =
-      PMF.pure (.inr (.inl .ack), authGMWMkSt (authGMWUpdOpenReady st i w r) sub) := by
-  refine closeEval_authGMWNet_pure ?_
-  dsimp only [authGMWNetHandle]
-  rw [ite_eq_left hi, ite_eq_left (by simp [hw, hno])]
-  exact authGMWRunSub_pure _ _
-
 /-- `sendOpen s w r` opens the padded share `sh ^^ pad` on edge `(s, r)` once every party `k` has
 latched `pub.openReady (k, w, r) = true`. -/
 theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -1489,7 +1476,7 @@ theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
   have hgd : (decide (w < cap κ) && !(st.party s).aborted && (st.party s).openStarted (w, r) &&
       !(st.party s).openSent (w, r) && authGMWAllOpenStarted st.pub w r) = true := by
     simp only [hw, decide_true, hnab, Bool.not_false, hos, hns, Bool.and_self,
-      Bool.true_and, authGMWAllOpenStarted, List.all_eq_true, List.mem_finRange, true_implies]
+      Bool.true_and, authGMWAllOpenStarted_eq_true_iff]
     exact hallOr
   rw [ite_eq_left hgd,
     runSub_qPair_queryMul_bind hne hs hwf (mpGMWMulId_lt (mid := .pad rRole) hw trivial) hdel hsh]

@@ -280,10 +280,14 @@ private example (κ : ℕ) (sh pad : Bool)
               opened := Function.update bk.opened
                 (mpGMWPairLinOpen κ 0 (pairRoleOf (1 : Fin 3) 0)) (some (sh ^^ pad)) }))) := by
   intro C p0 st st' e
-  refine ⟨closeEval_startOpen_corrupt 2 1 0 (by decide) (by decide) rfl, ?_⟩
-  simpa only [ite_self] using closeEval_sendOpen 0 1 (by decide) 0 pad pad sh hwf (by decide)
-    (by decide) rfl rfl (fun k => by fin_cases k <;> decide) rfl hdel hsh hbitSh
-    (by simpa only [ite_self] using hbitPad)
+  refine ⟨?_, ?_⟩
+  · refine closeEval_authGMWNet_pure ?_
+    dsimp only [authGMWNetHandle]
+    rw [ite_eq_left (by decide : (2 : Fin 3) ∈ C), ite_eq_left (by decide)]
+    exact authGMWRunSub_pure _ _
+  · simpa only [ite_self] using closeEval_sendOpen 0 1 (by decide) 0 pad pad sh hwf (by decide)
+      (by decide) rfl rfl (fun k => by fin_cases k <;> decide) rfl hdel hsh hbitSh
+      (by simpa only [ite_self] using hbitPad)
 
 /-- All-corrupt exact simulation witness for `n = 0` (`C = ∅`) and `n = 3, C = Finset.univ`: the
 dummy-adversary execution of `authGMWProtocol n cap` and the execution of `fAuthGMW n cap` with
