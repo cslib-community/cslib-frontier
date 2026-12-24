@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Languages.Code.ChannelsDeletionPChannel
 -/
 
 register_result "deletion-channel-p-channel" where
-  title := "Theorem 4.1 for the deletion channels: δ(m, l) is a P-channel exactly when m < l \
-    (η ∈ {*, ω})"
+  title := "Theorem 4.1 for the deletion channels: δ(m, l) is a P-channel when m < l (η ∈ {*, ω}), \
+    and (original) only then"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
@@ -24,10 +24,10 @@ register_result "deletion-channel-p-channel" where
       locator := "Section 3, pp. 522–524; Section 4, pp. 534–535" }
   ]
   theorems := [
-    Cslib.Language.Channel.isPChannel_deletion,
-    Cslib.Language.Channel.isPChannel_deletion_iff
+    Cslib.Language.Channel.isPChannel_deletion
   ]
   corollaries := [
+    Cslib.Language.Channel.isPChannel_deletion_iff,
     Cslib.Language.Channel.hasAdmissibleFactorizations_deletion,
     Cslib.Language.Channel.isContextIndependent_deletion,
     Cslib.Language.Channel.not_preservesFiniteness_deletion,
