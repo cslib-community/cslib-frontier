@@ -53,6 +53,7 @@ raises the constant by `5 D + 55`.
   constant, the negation, the delay and the average.
 * `Turing.CounterProgram.WithCalls.Digits.streamVal_delayDigit`: the value of a delayed stream.
 * `Turing.CounterProgram.WithCalls.Digits.divLoop_runs`: the long-division loop runs `k` steps.
+* `Turing.CounterProgram.WithCalls.Digits.divStep_iterate`: the remainder after `k` steps.
 -/
 
 public section
@@ -92,9 +93,10 @@ theorem ratStream_natCast_div (p q t : ℕ) :
     ring
 
 /-- One step of the long division: double the remainder modulo `q`. -/
-@[expose] def divStep (q m : ℕ) : ℕ := 2 * m % q
+def divStep (q m : ℕ) : ℕ := 2 * m % q
 
-private theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k * p % q := by
+/-- The long division keeps the remainder of `2 ^ k * p` after `k` steps. -/
+theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k * p % q := by
   induction k with
   | zero => simp
   | succ k ih =>
@@ -111,7 +113,7 @@ register `1`, double the remainder modulo the value of `qE` for `k` times. -/
 /-- The loop of the long division by `q` runs `k` steps on the frame `k :: m :: sfx` if the
 frames with a count up to `J` and a remainder below `q` fit, and `qE` evaluates to `q` on those
 with a positive count, where the loop doubles the remainder. -/
-theorem divLoop_runs {qE : Expr} {q J n : ℕ} {g sfx : List ℕ} (hq : 0 < q)
+theorem divLoop_runs {qE : Expr} {q J n : ℕ} {g sfx : List ℕ}
     (hqE : ∀ k, 0 < k → k ≤ J → ∀ m < q, qE.eval (k :: m :: sfx) = q)
     (hF : ∀ k ≤ J, ∀ m < q, Fits W G (g, k :: m :: sfx)) :
     ∀ k ≤ J, ∀ m < q, P.Runs w W G (divLoop qE) (g, k :: m :: sfx) n
@@ -123,6 +125,7 @@ theorem divLoop_runs {qE : Expr} {q J n : ℕ} {g sfx : List ℕ} (hq : 0 < q)
     intro hk m hm
     rw [Function.iterate_succ_apply]
     have hq' := hqE (k + 1) k.succ_pos hk m hm
+    have hq : 0 < q := by omega
     refine .loop_lt (by simp [Expr.eval]) (.seq (.assign (hF _ hk _ hm) ?_) (.assign ?_ ?_))
       (runs_of_start_eq (ih (by omega) _ (Nat.mod_lt _ hq)) ?_)
     all_goals simp only [write, List.headD, List.tail_cons, Expr.eval, List.getD_cons_zero,
@@ -170,7 +173,7 @@ theorem constBody_digitProc {c pl p q J D b M : ℕ} {Ok : List ℕ → Prop}
          have : (Nat.cast (R := ℤ) (p / q)) ≤ 1 := by exact_mod_cast hpq'
          have := Int.natCast_nonneg (p / q)
          omega)
-  · have hl := divLoop_runs (P := P) (w := w) (qE := .const q) (sfx := []) (n := D * t + b) hq
+  · have hl := divLoop_runs (P := P) (w := w) (qE := .const q) (sfx := []) (n := D * t + b)
       (fun _ _ _ _ _ => rfl) (fun k hk m hm => h₂ k (by omega) m (by omega)) (t - 1) (by omega)
       (p % q) (Nat.mod_lt _ hq)
     rw [divStep_iterate] at hl
