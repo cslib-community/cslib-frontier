@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.PrefixDrop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -385,20 +386,7 @@ private theorem sEvalRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 /-! ### Correctness -/
 
-/-- If `t :: (l₁ ++ l₂)` is a prefix of `toks.drop pos`, then `t` is the entry of `toks` at `pos`,
-`l₁` is a prefix of `toks.drop (pos + 1)` and `l₂` one of `toks.drop (pos + 1 + l₁.length)`. -/
-private theorem prefix_drop_cons_append {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
-    (h : t :: (l₁ ++ l₂) <+: toks.drop pos) :
-    toks[pos]? = some t ∧ l₁ <+: toks.drop (pos + 1) ∧ l₂ <+: toks.drop (pos + 1 + l₁.length) := by
-  obtain ⟨rest, h⟩ := h
-  refine ⟨?_, ⟨l₂ ++ rest, ?_⟩, ⟨rest, ?_⟩⟩
-  · rw [← Nat.add_zero pos, ← List.getElem?_drop, ← h]
-    simp
-  · rw [← List.drop_drop, ← h]
-    simp
-  · rw [← List.drop_drop, ← List.drop_drop, ← h]
-    simp
-
+open Cslib.ForMathlib.List in
 private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : substToFlat s <+: toks.drop pos) (j : ℕ) (cs : List SEvalCmd)
     (vs : List (ℕ ⊕ Bool)) :
