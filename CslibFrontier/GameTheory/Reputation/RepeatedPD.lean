@@ -9,12 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecificLimits.Normed
-import Mathlib.Topology.Algebra.InfiniteSum.Order
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Infinitely Repeated Prisoner's Dilemma, Reputations, and Whitewashing
@@ -769,11 +763,12 @@ theorem pyd_newcomer_welfare_bounds :
         pdWelfare .cooperate .cooperate := by
   norm_num [pydAction, pdWelfare, pdPayoff]
 
-/-- Continuation value against a community of `goodVeteran` partners when playing `PYD` with
-end-of-round whitewashing as in `pydNextStanding`: a `goodVeteran` earns `1`, a `newcomer` earns
-`(1 - δ) * (-1) + δ * 1 = 2 * δ - 1`, and a `badVeteran` defects in the current round against a
-`goodVeteran`'s defection (stage payoff `0`) and then either whitewashes to `newcomer` when
-`1 / 2 ≤ δ` or remains `badVeteran` forever otherwise, giving `δ * max 0 (2 * δ - 1)`
+/-- Continuation value for discount factor `0 ≤ δ < 1` against a community of `goodVeteran`
+partners when playing `PYD` with end-of-round whitewashing as in `pydNextStanding`: a
+`goodVeteran` earns `1`, a `newcomer` earns `(1 - δ) * (-1) + δ * 1 = 2 * δ - 1`, and a
+`badVeteran` defects in the current round against a `goodVeteran`'s defection (stage payoff `0`)
+and then either whitewashes to `newcomer` when `1 / 2 ≤ δ` or remains `badVeteran` forever
+otherwise, giving `δ * max 0 (2 * δ - 1)`
 [FriedmanResnickSami2007, §27.3, p. 682; Exercise 27.4, p. 697]. -/
 @[expose] def pydContValue (δ : ℝ) : ReputationStanding → ℝ
   | .goodVeteran => 1
@@ -809,12 +804,11 @@ theorem pyd_incentive_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
       nlinarith
 
 /-- Strict optimality of `PYD` cooperation in **Exercise 27.4** ([FriedmanResnickSami2007, p. 697]):
-when `1 / 2 < δ < 1`, defecting instead of cooperating as a `goodVeteran` or `newcomer` is
-strictly unprofitable under any subsequent whitewashing choice `w : Bool`. -/
+when `1 / 2 < δ < 1`, whenever `pydAction s partner = .cooperate` (which excludes `.badVeteran`),
+defecting instead of cooperating is strictly unprofitable under any subsequent whitewashing choice
+`w : Bool`. -/
 theorem pyd_strict_incentive_of_gt_half {δ : ℝ} (hδ₀ : 1 / 2 < δ) (hδ₁ : δ < 1)
-    (s partner : ReputationStanding)
-    (hs : s = .newcomer ∨ s = .goodVeteran)
-    (hc : pydAction s partner = .cooperate) (w : Bool) :
+    (s partner : ReputationStanding) (hc : pydAction s partner = .cooperate) (w : Bool) :
     (1 - δ) * pdPayoff .defect (pydAction partner s) +
         δ * pydContValue δ (pydNextStanding s partner .defect w) <
       (1 - δ) * pdPayoff .cooperate (pydAction partner s) +
@@ -822,8 +816,7 @@ theorem pyd_strict_incentive_of_gt_half {δ : ℝ} (hδ₀ : 1 / 2 < δ) (hδ₁
   have hmax : max (0 : ℝ) (2 * δ - 1) = 2 * δ - 1 := max_eq_right (by linarith)
   have hbad : δ * (δ * (2 * δ - 1)) ≤ δ * (2 * δ - 1) :=
     mul_le_mul_of_nonneg_left (by nlinarith) (by linarith)
-  rcases hs with rfl | rfl <;> cases partner <;> cases w <;>
-    simp only [pydAction, reduceCtorEq] at hc <;>
+  cases s <;> cases partner <;> simp only [pydAction, reduceCtorEq] at hc <;> cases w <;>
     simp only [pydAction, pydNextStanding, pydContValue, pdPayoff, hmax, ↓reduceIte,
       Bool.false_eq_true, ne_eq, reduceCtorEq, not_false_eq_true, and_self, and_false] <;>
     nlinarith
