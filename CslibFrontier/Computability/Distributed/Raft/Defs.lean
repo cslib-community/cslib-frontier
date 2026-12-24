@@ -132,9 +132,9 @@ inductive RaftMsg (P V : Type*) where
   | requestVote (term : ℕ) (candidateId : P) (lastLogIndex : ℕ) (lastLogTerm : ℕ)
   /-- `RequestVote` reply from `voterId` to `candidateId` for `term`. -/
   | requestVoteReply (term : ℕ) (voterId : P) (candidateId : P) (voteGranted : Bool)
-  /-- `AppendEntries` RPC from `leaderId` in `term` replicating `entries` after
+  /-- `AppendEntries` RPC from `leaderId` to `dst` in `term` replicating `entries` after
   `(prevLogIndex, prevLogTerm)` and advertising `leaderCommit`. -/
-  | appendEntries (term : ℕ) (leaderId : P) (prevLogIndex : ℕ) (prevLogTerm : ℕ)
+  | appendEntries (term : ℕ) (leaderId : P) (dst : P) (prevLogIndex : ℕ) (prevLogTerm : ℕ)
       (entries : List (LogEntry V)) (leaderCommit : ℕ)
   /-- `AppendEntries` reply from `followerId` to `leaderId` for `term`, reporting `success` and
   the highest index `matchIdx` replicated by the request. -/
@@ -538,7 +538,7 @@ inductive RaftAction (P V : Type*) where
 @[expose] def ServerState.makeAppendEntries {P V : Type*}
     (st : ServerState P V) (p dst : P) (count : ℕ) : RaftMsg P V :=
   let prevIdx := min (st.nextIndex dst - 1) st.log.length
-  .appendEntries st.currentTerm p prevIdx (logTerm st.log prevIdx)
+  .appendEntries st.currentTerm p dst prevIdx (logTerm st.log prevIdx)
     ((st.log.drop prevIdx).take count) st.commitIndex
 
 /-- Local transition for `recvAppendEntries` at server `p` (Figure 2, AppendEntries RPC). -/
@@ -600,7 +600,7 @@ state space and strengthening all safety invariants. -/
   | .sendAppendEntries p dst _ => (s.servers p).role = .leader ∧ p ≠ dst
   | .recvAppendEntries p term leader prevIdx prevTerm entries leaderCommit =>
     p ≠ leader ∧
-      RaftMsg.appendEntries term leader prevIdx prevTerm entries leaderCommit ∈ s.msgs
+      RaftMsg.appendEntries term leader p prevIdx prevTerm entries leaderCommit ∈ s.msgs
   | .recvAppendEntriesReply p term follower success matchIdx =>
     RaftMsg.appendEntriesReply term follower p success matchIdx ∈ s.msgs
   | .advanceCommitIndex p k => CanAdvanceCommitCore requireCurrentTerm (s.servers p) k
@@ -736,10 +736,12 @@ theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
 /-! ### Commitment and application predicates -/
 
 /-- Entry `e` at 1-based index `i` is *committed in term `t`* relative to cumulative trace messages
-`msgs` and state `s` when some leader `L` of term `t` in `s` holds an entry at index `k ≥ i` of
-term `t` replicated across a strict majority of servers in term `t`, and `L`'s log has `e` at
-index `i` (covering both direct current-term majority replication `k = i` and indirect prefix
-commitment `i < k`; [OngaroOusterhout2014], §5.3, pp. 310-311 and §5.4.2, p. 312). -/
+`msgs` and state `s` when some server `L` still leading in term `t` at `s` (`role = .leader`,
+`currentTerm = t`) holds an entry at index `k ≥ i` of term `t` replicated across a strict majority
+of servers in term `t`, and `L`'s log has `e` at index `i` (covering both direct current-term
+majority replication `k = i` and indirect prefix commitment `i < k`; [OngaroOusterhout2014], §5.3,
+pp. 310-311 and §5.4.2, p. 312). Note that `CommittedAt` requires `L` to still be `.leader` in
+term `t` at `s`. -/
 @[expose] def CommittedAt {P V : Type*} [Fintype P]
     (msgs : Finset (RaftMsg P V)) (s : RaftState P V) (t i : ℕ) (e : LogEntry V) : Prop :=
   ∃ L : P, (s.servers L).role = .leader ∧ (s.servers L).currentTerm = t ∧

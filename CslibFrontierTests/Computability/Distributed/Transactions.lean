@@ -17,18 +17,20 @@ import CslibFrontier.Foundations.Semantics.LTS.PartialStep
    `si_cycle_has_consecutive_rw` and `SnapshotIsolationWitness.dangerousStructure_concurrent` on
    Write-Skew.
 2. Non-vacuity and boundary witnesses for `HasG0` (dirty write cycle), `HasG1a` (aborted read),
-   `HasUncommittedRead` on an incomplete history, `HasG1b` (intermediate read), and an
-   intra-transaction `ReadYourOwnWrites` violation refuting both `IsSnapshotIsolation` and
-   `IsS2PL`.
+   `HasUncommittedRead` on an incomplete history, `HasG1b` (intermediate read), and
+   intra-transaction `ReadYourOwnWrites` violations (both stale `.init` self-read and overwritten
+   self-write) refuting `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+   `IsStrictSerializable`, and `IsS2PL` while remaining `WellFormed`.
 3. Concrete Serializable Snapshot Isolation (`SSI`) traces — including a strictly serial
    3-transaction chain with two consecutive direct `RWEdge`s that does not trigger
    `HasDangerousStructure` — discharging item-level `IsSerializable` via
    `ssi_implies_serializable`.
-4. Concrete 2-shard, 3-transaction fail-stop distributed `2PC + per-shard S2PL` trace with
-   `LTS.foldlM_eq_some_iff_mTr`-verified `TwoPCReachable` executions (two all-`yes` committing
-   transactions and one cohort-`no` aborting transaction), exercising
+4. Concrete 2-shard, 3-transaction global-commit-coupled `DistributedTwoPCS2PL` trace with
+   `LTS.foldlM_eq_some_iff_mTr`-verified `TwoPCReachable` snapshots, exercising
    `DistributedTwoPCS2PL.uniformAgreement`, `DistributedTwoPCS2PL.not_committed_of_vote_no`,
-   `DistributedTwoPCS2PL.toIsS2PL`, and `distributed_2pc_s2pl_strictSerializable_failStop`. -/
+   `DistributedTwoPCS2PL.toIsS2PL`, `isStrictSerializable_of_globalCommitCoupledShardSS2PL`,
+   `nonempty_distributedTwoPCS2PL_iff_isS2PL`, and a crash-resurrection / uncoupled-abort
+   boundary witness. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.Transactions
@@ -96,7 +98,7 @@ example :
   have hg1c := hasG0_imp_hasG1c dirtyWriteHistory_hasG0
   exact ⟨by decide, dirtyWriteHistory_wellFormed, dirtyWriteHistory_hasG0, hg1c,
     dirtyWriteHistory_not_hasG2Item, fun hru => hru dirtyWriteHistory_hasG0,
-    fun hser => hser.2.2.2.1 hg1c⟩
+    fun ⟨_, _, _, _, hno1c, _⟩ => hno1c hg1c⟩
 
 private def abortedReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=
@@ -110,7 +112,7 @@ example :
     abortedReadHistory.WellFormed ∧ HasG1a abortedReadHistory ∧
       ¬ IsReadCommitted abortedReadHistory := by
   have hg1a : HasG1a abortedReadHistory := ⟨0, 1, 0, ⟨3, rfl⟩, ⟨2, rfl⟩, ⟨1, 1, rfl⟩⟩
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1a, fun hrc => hrc.1 hg1a⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1a, fun hrc => hrc.2.1 hg1a⟩
 
 /-- Incomplete-history dirty read: transaction `0` writes and neither commits nor aborts while
 committed transaction `1` reads `0`'s write. Refutes `IsReadCommitted`, `IsSerializable`, and
@@ -144,7 +146,7 @@ example :
   have hunc : HasUncommittedRead incompleteDirtyReadHistory :=
     ⟨0, 1, 0, ⟨2, rfl⟩, hnc0, ⟨1, 1, rfl⟩⟩
   exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoG1a, hunc,
-    fun hrc => hrc.2.1 hunc, fun hser => hser.2.1 hunc, fun hss => hss.2.1 hunc⟩
+    fun hrc => hrc.2.2.1 hunc, fun hser => hser.2.2.1 hunc, fun hss => hss.2.2.1 hunc⟩
 
 private def intermediateReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=
@@ -160,11 +162,13 @@ example :
       ¬ IsReadCommitted intermediateReadHistory := by
   have hg1b : HasG1b intermediateReadHistory :=
     ⟨0, 1, 0, 1, 1, ⟨4, rfl⟩, by decide, rfl, Or.inr ⟨2, 2, by omega, rfl⟩⟩
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b, fun ⟨_, _, hno1b, _⟩ => hno1b hg1b⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b,
+    fun ⟨_, _, _, hno1b, _⟩ => hno1b hg1b⟩
 
-/-- Intra-transaction read-your-own-writes violation: transaction `0` writes `1` to key `0` and
-subsequently reads `.init` (`0`) on the same key before committing. Rejected by both
-`IsSnapshotIsolation` and `IsS2PL`. -/
+/-- Intra-transaction read-your-own-writes violation (stale `.init` self-read): transaction `0`
+writes `1` to key `0` and subsequently reads `.init` (`0`) on the same key before committing.
+Well-formed yet rejected by `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`. -/
 private def staleSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
   events :=
     [ .write 0 0 1,
@@ -174,15 +178,58 @@ private def staleSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
 
 example :
     staleSelfReadHistory.WellFormed ∧
+      checkReadYourOwnWrites staleSelfReadHistory.events = false ∧
       ¬ staleSelfReadHistory.ReadYourOwnWrites ∧
+      ¬ IsReadCommitted staleSelfReadHistory ∧
       ¬ IsSnapshotIsolation staleSelfReadHistory ∧
+      ¬ IsSerializable staleSelfReadHistory ∧
+      ¬ IsStrictSerializable staleSelfReadHistory ∧
       ¬ IsS2PL staleSelfReadHistory := by
   have hnoRYOW : ¬ staleSelfReadHistory.ReadYourOwnWrites := by
     intro hryow
     have h := (hryow 0 0 1 0 .init 0 1 ⟨2, rfl⟩ rfl (by omega) rfl).1
     cases h
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoRYOW,
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), by decide, hnoRYOW,
+    fun hrc => hnoRYOW hrc.1,
     fun ⟨_, hsw⟩ => hnoRYOW hsw.read_own_write,
+    fun hser => hnoRYOW hser.1,
+    fun hss => hnoRYOW hss.1,
+    fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
+
+/-- Intra-transaction read-your-own-writes violation (overwritten self-write): transaction `0`
+writes `1`, overwrites key `0` with `2`, and then reads `.written 0` with stale value `1` before
+committing. Well-formed yet rejected by `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`. -/
+private def overwrittenSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .write 0 0 2,
+      .read 0 0 (.written 0) 1,
+      .commit 0 ]
+  verOrder := finVerOrder
+
+example :
+    overwrittenSelfReadHistory.WellFormed ∧
+      checkReadYourOwnWrites overwrittenSelfReadHistory.events = false ∧
+      ¬ overwrittenSelfReadHistory.ReadYourOwnWrites ∧
+      ¬ IsReadCommitted overwrittenSelfReadHistory ∧
+      ¬ IsSnapshotIsolation overwrittenSelfReadHistory ∧
+      ¬ IsSerializable overwrittenSelfReadHistory ∧
+      ¬ IsStrictSerializable overwrittenSelfReadHistory ∧
+      ¬ IsS2PL overwrittenSelfReadHistory := by
+  have hnoRYOW : ¬ overwrittenSelfReadHistory.ReadYourOwnWrites := by
+    intro hryow
+    obtain ⟨_, w', _, hw'lt, hw'ev, hlatest⟩ :=
+      hryow 0 0 2 0 (.written 0) 1 1 ⟨3, rfl⟩ rfl (by omega) rfl
+    match w' with
+    | 0 => exact hlatest 1 2 (by omega) (by omega) rfl
+    | 1 => cases hw'ev
+    | _ + 2 => omega
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), by decide, hnoRYOW,
+    fun hrc => hnoRYOW hrc.1,
+    fun ⟨_, hsw⟩ => hnoRYOW hsw.read_own_write,
+    fun hser => hnoRYOW hser.1,
+    fun hss => hnoRYOW hss.1,
     fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
 
 /-! ### 3. Serializable Snapshot Isolation (`SSI`) traces -/
@@ -408,7 +455,7 @@ example :
   exact ⟨hwf, serialRWChain_snapshotIsolation, hrw01, hrw12, hnoDang,
     ssi_implies_serializable hwf serialRWChain_snapshotIsolation hnoDang⟩
 
-/-! ### 4. Distributed `2PC` + per-shard `S2PL` trace on `Fin 2` shards -/
+/-! ### 4. Global-commit-coupled `DistributedTwoPCS2PL` trace and interface boundary witnesses -/
 
 private def trCommit2 : List (TwoPCAction (Fin 2)) :=
   [ .sendRequests, .recvRequest 1, .recvVote 1 .yes, .coordCommit, .recvVerdict 1 .commit ]
@@ -616,7 +663,83 @@ example :
             cases h
       shard_s2pl := twoPCS2PL_localShard }
   exact ⟨hwf, fun t => cfg.uniformAgreement t, cfg.toIsS2PL,
-    distributed_2pc_s2pl_strictSerializable_failStop hwf cfg,
+    isStrictSerializable_of_globalCommitCoupledShardSS2PL hwf cfg,
     cfg.not_committed_of_vote_no ⟨1, rfl⟩⟩
+
+private def trCommitCrash1 : List (TwoPCAction (Fin 2)) :=
+  trCommit2 ++ [.crash 1]
+
+private def crashResurrectStateOf : Fin 3 → TwoPCState (Fin 2)
+  | 0 => (trCommitCrash1.foldlM (twoPCStep? (0 : Fin 2) (fun _ => .yes))
+      (twoPCStart (Fin 2))).getD (twoPCStart (Fin 2))
+  | 1 => (trCommit2.foldlM (twoPCStep? (0 : Fin 2) (fun _ => .yes))
+      (twoPCStart (Fin 2))).getD (twoPCStart (Fin 2))
+  | 2 => twoPCStart (Fin 2)
+
+/-- Interface-boundary witness for `DistributedTwoPCS2PL`:
+1. `nonempty_distributedTwoPCS2PL_iff_isS2PL` collapses `Nonempty (DistributedTwoPCS2PL (Fin 2) H)`
+   to `IsS2PL H`.
+2. Because `twoPCState` attaches independent per-transaction snapshots from `twoPCStart (Fin 2)`
+   without coupling `H.Aborted` or `votes`, `DistributedTwoPCS2PL` admits a witness on
+   `twoPCS2PLHistory` where shard `1` crashes during transaction `0` yet is resurrected (`alive`)
+   for transaction `1`, while aborted transaction `2` has all-`.yes` votes and undecided `.init`
+   coordinator state. -/
+example :
+    (Nonempty (DistributedTwoPCS2PL (Fin 2) twoPCS2PLHistory) ↔ IsS2PL twoPCS2PLHistory) ∧
+    ∃ cfg : DistributedTwoPCS2PL (Fin 2) twoPCS2PLHistory,
+      (1 : Fin 2) ∉ (cfg.twoPCState 0).alive ∧
+      (1 : Fin 2) ∈ (cfg.twoPCState 1).alive ∧
+      twoPCS2PLHistory.Aborted 2 ∧
+      (∀ s, cfg.votes 2 s = .yes) ∧
+      (cfg.twoPCState 2).decision 0 = none := by
+  have hdec0 : ∀ s : Fin 2, (crashResurrectStateOf 0).decision s = some .commit := by decide
+  let cfg : DistributedTwoPCS2PL (Fin 2) twoPCS2PLHistory :=
+    { shardOf := id
+      coord := fun _ => 0
+      votes := fun _ _ => .yes
+      twoPCState := crashResurrectStateOf
+      twoPC_reachable := fun t => by
+        match t with
+        | 0 =>
+          exact ⟨trCommitCrash1, (LTS.foldlM_eq_some_iff_mTr
+            (twoPCStep? (0 : Fin 2) (fun _ => .yes)) (twoPCStart (Fin 2))
+            (crashResurrectStateOf 0) trCommitCrash1).mp rfl⟩
+        | 1 =>
+          exact ⟨trCommit2, (LTS.foldlM_eq_some_iff_mTr
+            (twoPCStep? (0 : Fin 2) (fun _ => .yes)) (twoPCStart (Fin 2))
+            (crashResurrectStateOf 1) trCommit2).mp rfl⟩
+        | 2 => exact ⟨[], .refl⟩
+      committed_iff_coord_commit := fun t => by
+        match t with
+        | 0 => exact ⟨fun _ => hdec0 0, fun _ => ⟨2, rfl⟩⟩
+        | 1 => exact ⟨fun _ => by decide, fun _ => ⟨6, rfl⟩⟩
+        | 2 =>
+          refine ⟨fun h => ?_, fun h => by simp [crashResurrectStateOf, twoPCStart,
+            TwoPCState.decision] at h⟩
+          obtain ⟨c, hc⟩ := exists_commitPos_iff.mpr h
+          have hc2 : twoPCS2PLHistory.commitPos 2 = none := by decide
+          rw [hc2] at hc
+          cases hc
+      shard_s2pl := fun s =>
+        { ww_lock_disjoint := (twoPCS2PL_localShard s).ww_lock_disjoint
+          rw_lock_disjoint := (twoPCS2PL_localShard s).rw_lock_disjoint
+          local_read_own_write := (twoPCS2PL_localShard s).local_read_own_write
+          verOrder_of_lock_handover := (twoPCS2PL_localShard s).verOrder_of_lock_handover
+          local_read_from_shard_committed := fun t r k w v hsk _ hr _ => by
+            obtain ⟨_, hlt, hfin⟩ := twoPCS2PL_read_from_committed s t r k w v hsk hr
+            have hchk : (List.range twoPCS2PLHistory.events.length).all (fun i =>
+                match twoPCS2PLHistory.events[i]? with
+                | some (.read _ _ (.written wr) _) => decide (wr = 0)
+                | _ => true) = true := by decide
+            have hm := List.all_eq_true.mp hchk r
+              (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
+            simp only [hr, decide_eq_true_eq] at hm
+            subst hm
+            exact ⟨hdec0 s, hlt, hfin⟩
+          local_read_latest := (twoPCS2PL_localShard s).local_read_latest } }
+  exact ⟨nonempty_distributedTwoPCS2PL_iff_isS2PL, cfg,
+    (show (1 : Fin 2) ∉ (crashResurrectStateOf 0).alive by decide),
+    (show (1 : Fin 2) ∈ (crashResurrectStateOf 1).alive by decide),
+    ⟨8, rfl⟩, fun _ => rfl, rfl⟩
 
 end CslibFrontierTests.Distributed.Transactions

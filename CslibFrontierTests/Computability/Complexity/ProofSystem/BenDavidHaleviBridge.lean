@@ -489,6 +489,45 @@ private theorem computableInPolyTime_evenLen :
 private theorem evenLenLang_mem_P : (evenLenLang : Set (List Bool)) ∈ P encBits :=
   mem_P.mpr ⟨evenLen, computableInPolyTime_evenLen, fun _ => Iff.rfl⟩
 
+/-- Uniform Gödelian padding witness on `evenLenLang`: a single uniform polynomial-time
+`G : Pi1Form → List Bool → Bool` decides `evenLenLang` on `testEmptyDesc` (`Pi1True`) and fails to
+decide `evenLenLang` on `testAlwaysFalseDesc` (`¬ Pi1True`), hence behaves differently across
+`d_con`. -/
+example : ∃ G : Pi1Form → List Bool → Bool,
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => G p.1 p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    (∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true) ∧
+    ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) ∧
+    G testEmptyDesc ≠ G testAlwaysFalseDesc := by
+  obtain ⟨G, hG, hiff⟩ := exists_uniform_polyTime_decides_iff_pi1True evenLenLang_mem_P
+  have hpos : ∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true :=
+    (hiff testEmptyDesc).mpr (pi1True_of_table_eq_nil rfl)
+  have hneg : ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) := fun hdec =>
+    (hiff testAlwaysFalseDesc).mp hdec 0 1 (runBool_testAlwaysFalseDesc_one (encNat 0))
+  exact ⟨G, hG, hpos, hneg, fun hEq => hneg (hEq ▸ hpos)⟩
+
+/-- Direct uniform polynomial-time witness for `godelPaddedFun · evenLen` showing explicit
+pointwise disagreement at `[false]` between `testEmptyDesc` and `testAlwaysFalseDesc`. -/
+example :
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => godelPaddedFun p.1 evenLen p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    godelPaddedFun testEmptyDesc evenLen [false] ≠
+      godelPaddedFun testAlwaysFalseDesc evenLen [false] := by
+  refine ⟨computableInPolyTime_godelPaddedFun_pair computableInPolyTime_evenLen, ?_⟩
+  have hpos : godelPaddedFun testEmptyDesc evenLen [false] = false := by
+    have hdec := (godelPaddedFun_decides_iff_pi1True testEmptyDesc (A := evenLenLang)
+      (f := evenLen) fun _ => Iff.rfl).mpr (pi1True_of_table_eq_nil rfl)
+    exact Bool.eq_false_iff.mpr fun h =>
+      absurd (show evenLen [false] = true from (hdec [false]).mpr h) (by decide)
+  have hneg : godelPaddedFun testAlwaysFalseDesc evenLen [false] = true := by
+    have h1 : hasBoundedRefutation testAlwaysFalseDesc 1 = true :=
+      hasBoundedRefutation_eq_true_iff.mpr
+        ⟨0, Nat.zero_lt_one, runBool_testAlwaysFalseDesc_one (encNat 0)⟩
+    rw [godelPaddedFun, show ([false] : List Bool).length = 1 from rfl, h1]
+    rfl
+  rw [hpos, hneg]
+  decide
+
 private theorem evenLenLang_mem_NP : (evenLenLang : Set (List Bool)) ∈ NP encBits :=
   P_subset_NP evenLenLang_mem_P
 
@@ -981,5 +1020,52 @@ example (hSATP : SAT ∈ P encCNF) :
 example : ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {evenLenLang.slice n}) ∧
     ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {headTrueLang.slice n}) :=
   ⟨not_isLarge_singleton_slices evenLenLang, not_isLarge_singleton_slices headTrueLang⟩
+
+/-- Positive instantiation and negative scope-boundary witness for
+`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`: instantiates the universally quantified
+theorem via `exists_expGrowthDesc` (recovering `∀ k, 2 ^ k ≤ H.clockedGrowth k` and the concrete
+`singleTargetBridgeAx`-based toy system `T`), and confirms that the 2-step unconditionally-false
+machine `⟨testDelayedFalseDesc⟩` halts with `some false` in 2 steps on every input (so
+`Pi2NegHolds ⟨testDelayedFalseDesc⟩` holds) yet is unprovable in `pi1TrueExtension T`. -/
+example :
+    ∃ H : TotalGrowthDesc,
+      (∀ k, 2 ^ k ≤ H.clockedGrowth k) ∧
+      let φ := satBlockHardPi1 H.desc H.total
+      let hSound := singleTargetBridgeAx_sat_sound H
+        (fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2)
+        runBool_levinSatForm_spec.2
+      let T := reArithSystem (singleTargetBridgeAx φ levinSatForm) hSound
+      T.IsRE ∧
+      T.IsSigma1Complete ∧
+      ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ levinSatForm ∧
+      ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
+      (∀ w, Universal.runBool testDelayedFalseDesc w 2 = some false) ∧
+      Pi2NegHolds ⟨testDelayedFalseDesc⟩ ∧
+      ¬ (pi1TrueExtension T).ProvesPi2 ⟨testDelayedFalseDesc⟩ ∧
+      ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
+        (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
+  obtain ⟨d_H, htot, hexp⟩ := exists_expGrowthDesc
+  let H : TotalGrowthDesc := ⟨d_H, htot⟩
+  have hexp' : ∀ k, 2 ^ k ≤ H.clockedGrowth k := fun k => by
+    change 2 ^ k ≤ clockedGrowth d_H htot k
+    have := hexp k
+    omega
+  obtain ⟨_, _, _, hRE, hSig1, hBr, _, hDiagUnprov, hNotBlk⟩ :=
+    reArithSystem_unprovable_diagEasyForm_notMem_blockIO H hexp'
+  refine ⟨H, hexp', hRE, hSig1, hBr, hDiagUnprov, runBool_testDelayedFalseDesc_two,
+    fun _ hc => hc 0 2 (runBool_testDelayedFalseDesc_two _), ?_, hNotBlk⟩
+  rw [pi1TrueExtension_reArithSystem_provesPi2_iff]
+  rintro (h1 | ⟨_, _, heq, -⟩)
+  · have hNot1 : emitsFalseStep1 testDelayedFalseDesc = false := by decide
+    rw [hNot1] at h1
+    cases h1
+  · let n : ℕ := Ladner.index (encProd encCNF encBits ([[]], []))
+    have hdesc : testDelayedFalseDesc = levinSatForm.desc := congrArg Sigma2Form.desc heq
+    have hrun : Universal.runBool levinSatForm.desc (encProd encNat encNat (0, n)) 2 = some false :=
+      hdesc ▸ runBool_testDelayedFalseDesc_two (encProd encNat encNat (0, n))
+    have hsat_false := runBool_levinSatForm_spec.2.1 (0, n) 2 false hrun
+    have hver : SAT.verifier ([[]], []) = false := rfl
+    simp only [n, levinSatCheck_index, hver, Bool.not_false, Bool.true_or] at hsat_false
+    cases hsat_false
 
 end CslibFrontierTests.BenDavidHaleviBridge
