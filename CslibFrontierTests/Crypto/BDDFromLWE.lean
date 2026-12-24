@@ -1315,7 +1315,7 @@ private example :
       (const 9) (const 110) (W := fun _ xs => pure (bruteForceLWE 9 65537 45 xs))
       (isPPTOn_bruteForceLWE 9 65537 45) 4 0 (smoothBits := 90) (by decide)
       (by decide) B hB (by norm_num : (0 : ℚ) < 1 / 4000000 ^ 2) hαq hα_lt (γ := 4000000)
-      (by linarith [hsq9]) hγ_sm hno hW_succ
+      hγ_sm hno hW_succ
     have hdgs := witness9_err_bounds.2
     refine lt_of_lt_of_le ?_ hn_prob
     dsimp only [witness9Params]

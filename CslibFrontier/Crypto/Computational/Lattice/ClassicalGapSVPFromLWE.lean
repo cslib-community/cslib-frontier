@@ -207,7 +207,7 @@ private theorem primalBDD_gs_ok {n q precBits : ℕ} (hn : 1 ≤ n)
   have hden_pos : 0 < Real.sqrt 2 * Real.sqrt (distSq : ℝ) := by positivity
   have hgn_pos : 0 < ‖gramSchmidt ℝ (intCol (lllColsMatrix (scaledDualBasis B))) j‖ :=
     norm_pos_iff.mpr (gramSchmidt_ne_zero j hli)
-  have hcol := norm_intCol_lllColsMatrix_le_div_minimum_dual hn hD j
+  have hcol := norm_intCol_lllColsMatrix_le_div_minimum_dual hD j
   rw [minimum_dual_intLattice_scaledDualBasis hB] at hcol
   have hgn_le : ‖gramSchmidt ℝ (intCol (lllColsMatrix (scaledDualBasis B))) j‖ ≤
       Real.sqrt 2 ^ (n - 1) * |(B.det : ℝ)| * (n : ℝ) / minimum (intLattice B) :=
@@ -265,7 +265,7 @@ theorem classicalPrimalBDDFromLWE_isSolution_prob_ge
   have hD' : D'.det ≠ 0 :=
     abs_ne_zero.mp ((lllColsMatrix_spec hD).2.1 ▸ abs_ne_zero.mpr hD)
   let rSq : ℚ := primalBDDWidthSq (RowTable.ofMatrix B) q alphaSq distSq
-  have hη_ok := smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := q) hn hsm hB halphaSq.le
+  have hη_ok := smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := q) hsm hB
     hdistSq hsmooth
   have hK_le : (dualLiftRounds (RowTable.ofMatrix D') (distSq / (B.det : ℚ) ^ 2) : ℝ) ≤
       ((2 * n - 1 : ℕ) : ℝ) := Nat.cast_le.mpr (dualLiftRounds_lllScaledDual_le hB hmin)

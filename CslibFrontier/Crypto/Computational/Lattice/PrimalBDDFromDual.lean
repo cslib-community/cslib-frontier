@@ -95,8 +95,8 @@ theorem one_le_of_minimum_intLattice_pos {n : ℕ} {B : Matrix (Fin n) (Fin n) �
   exact lt_irrefl 0 hmin
 
 /-- Every column of `lllColsMatrix M` has norm at most `(√2)^{n - 1} · n / λ₁((intLattice M)*)` for
-any nonsingular `M ∈ ℤ^{n × n}` with `1 ≤ n`, combining `3/4`-LLL with dual transference. -/
-theorem norm_intCol_lllColsMatrix_le_div_minimum_dual {n : ℕ} (hn : 1 ≤ n)
+any nonsingular `M ∈ ℤ^{n × n}`, combining `3/4`-LLL with dual transference. -/
+theorem norm_intCol_lllColsMatrix_le_div_minimum_dual {n : ℕ}
     {M : Matrix (Fin n) (Fin n) ℤ} (hM : M.det ≠ 0) (j : Fin n) :
     ‖intCol (lllColsMatrix M) j‖ ≤
       Real.sqrt 2 ^ (n - 1) * (n : ℝ) /
@@ -107,8 +107,8 @@ theorem norm_intCol_lllColsMatrix_le_div_minimum_dual {n : ℕ} (hn : 1 ≤ n)
   have : IsZLattice ℝ L := isZLattice_intLattice hM
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
   have : IsZLattice ℝ D := isZLattice_dualSubmodule L
-  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
-    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin])
+  have : Nontrivial (EuclideanSpace ℝ (Fin n)) := Module.nontrivial_of_finrank_pos (R := ℝ)
+    (by simpa only [finrank_euclideanSpace_fin] using j.pos)
   have hmin_pos : 0 < minimum D := minimum_pos (ne_bot D)
   have htr := minimum_mul_successiveMinimum_dual_le D
   rw [ZLattice.dualSubmodule_dualSubmodule L, finrank_euclideanSpace_fin] at htr
@@ -117,7 +117,7 @@ theorem norm_intCol_lllColsMatrix_le_div_minimum_dual {n : ℕ} (hn : 1 ≤ n)
   exact ((norm_gramSchmidt_le_norm_intCol_lllColsMatrix_le hM j).2.trans
     (mul_le_mul_of_nonneg_left hlam (by positivity))).trans_eq (by ring)
 
-private theorem frobSq_lllColsMatrix_le {n : ℕ} (hn : 1 ≤ n)
+private theorem frobSq_lllColsMatrix_le {n : ℕ}
     {M : Matrix (Fin n) (Fin n) ℤ} (hM : M.det ≠ 0) :
     (intTableFrobSq (RowTable.ofMatrix (lllColsMatrix M)) : ℝ) ≤
       (n : ℝ) ^ 3 * (2 : ℝ) ^ (n - 1) /
@@ -128,7 +128,7 @@ private theorem frobSq_lllColsMatrix_le {n : ℕ} (hn : 1 ≤ n)
     rw [← pow_mul, mul_comm (n - 1) 2, pow_mul, Real.sq_sqrt (by norm_num)]
   refine (Finset.sum_le_sum fun j _ =>
     pow_le_pow_left₀ (norm_nonneg _)
-      (norm_intCol_lllColsMatrix_le_div_minimum_dual hn hM j) 2).trans_eq ?_
+      (norm_intCol_lllColsMatrix_le_div_minimum_dual hM j) 2).trans_eq ?_
   rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, div_pow, mul_pow, h2]
   ring
 
@@ -160,7 +160,7 @@ theorem dualLiftRounds_lllColsMatrix_le {n : ℕ} {M : Matrix (Fin n) (Fin n) �
     nlinarith [Real.sq_sqrt (Rat.cast_nonneg.mpr hd.le), Real.sqrt_nonneg (dSq : ℝ)]
   have hprod_lt : 4 * (intTableFrobSq (RowTable.ofMatrix M') : ℝ) * (dSq : ℝ) <
       (n : ℝ) ^ 3 * (2 : ℝ) ^ (n - 1) := by
-    have hle := mul_le_mul_of_nonneg_right (frobSq_lllColsMatrix_le hn hM)
+    have hle := mul_le_mul_of_nonneg_right (frobSq_lllColsMatrix_le hM)
       (show (0 : ℝ) ≤ 4 * (dSq : ℝ) by positivity)
     have hrat := mul_lt_mul_of_pos_left ((div_lt_one (sq_pos_of_pos hmin_pos)).mpr h4d_lt)
       (by positivity : (0 : ℝ) < (n : ℝ) ^ 3 * (2 : ℝ) ^ (n - 1))
@@ -326,18 +326,26 @@ theorem primalBDD_dual_dist_bounds {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} 
 (`n ≤ smoothBits`): `2 * √distSq * √smoothBits ≤ √alphaSq * λ₁(intLattice B)` implies
 `√2 * q * η_ε(intLattice (lllColsMatrix (scaledDualBasis B))) ≤ √(primalBDDWidthSq ...)`. -/
 theorem smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq {n smoothBits q : ℕ}
-    (hn : 1 ≤ n) (hsm : n ≤ smoothBits) {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
-    {alphaSq distSq : ℚ} (halphaSq : 0 ≤ alphaSq) (hdistSq : 0 < distSq)
+    (hsm : n ≤ smoothBits) {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
+    {alphaSq distSq : ℚ} (hdistSq : 0 < distSq)
     (hsmooth : 2 * Real.sqrt (distSq : ℝ) * Real.sqrt smoothBits ≤
       Real.sqrt (alphaSq : ℝ) * minimum (intLattice B)) :
     Real.sqrt 2 * (q : ℝ) *
         smoothingParameter (intLattice (lllColsMatrix (scaledDualBasis B)))
           ((1 / 2 : ℝ) ^ smoothBits) ≤
       Real.sqrt ((primalBDDWidthSq (RowTable.ofMatrix B) q alphaSq distSq : ℚ) : ℝ) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rw [ZLattice.smoothingParameter_eq_zero_of_subsingleton _ (by positivity), mul_zero]
+    exact Real.sqrt_nonneg _
   have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
   have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
     Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin])
   have hmin_pos : 0 < minimum (intLattice B) := minimum_pos (ne_bot _)
+  have hsm_pos : (0 : ℝ) < Real.sqrt smoothBits :=
+    Real.sqrt_pos.mpr (Nat.cast_pos.mpr (hn.trans_le hsm))
+  have hα_pos : (0 : ℝ) < Real.sqrt (alphaSq : ℝ) :=
+    pos_of_mul_pos_left (lt_of_lt_of_le (by positivity) hsmooth) hmin_pos.le
+  have halphaSq : 0 ≤ alphaSq := (Rat.cast_pos.mp (Real.sqrt_pos.mp hα_pos)).le
   have hd_pos : 0 < |(B.det : ℝ)| := abs_pos.mpr (Int.cast_ne_zero.mpr hB)
   have hden_pos : 0 < Real.sqrt 2 * Real.sqrt (distSq : ℝ) := by positivity
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)

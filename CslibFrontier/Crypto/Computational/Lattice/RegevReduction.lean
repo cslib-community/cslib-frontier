@@ -649,9 +649,27 @@ theorem isHybridQPTOn_regevPrimalBDDFromLWE (P : RegevDGSParams) (hP : P.PolyTim
   exact (hpool.bind_with hbdd).map_with
     (computableInPolyTime_primalDualPullback (hB.comp (fst _ _)) (snd _ _))
 
+private theorem sqrt_lt_sqrt_smoothBits {smoothBits : ℕ} {alphaSq : ℚ}
+    (hsm : 1 ≤ smoothBits) (hα : 0 < alphaSq)
+    (hα_lt : (alphaSq : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) / π) :
+    √(alphaSq : ℝ) < √(smoothBits : ℝ) := by
+  have hpow : (2 : ℝ) / (1 / 2 : ℝ) ^ smoothBits = 2 ^ (smoothBits + 1) := by
+    rw [one_div, inv_pow, div_inv_eq_mul, mul_comm, ← pow_succ]
+  have hlog : Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) = ((smoothBits : ℝ) + 1) * Real.log 2 := by
+    rw [hpow, Real.log_pow]
+    push_cast
+    ring
+  have hs1 : (1 : ℝ) ≤ (smoothBits : ℝ) := Nat.one_le_cast.mpr hsm
+  have h2log : 2 * Real.log 2 < π := by linarith only [Real.log_two_lt_d9, Real.pi_gt_three]
+  have hlt : (alphaSq : ℝ) < (smoothBits : ℝ) := by
+    refine hα_lt.trans ((div_lt_iff₀ Real.pi_pos).mpr ?_)
+    rw [hlog]
+    nlinarith [Real.log_pos one_lt_two]
+  exact Real.sqrt_lt_sqrt (Rat.cast_nonneg.mpr hα.le) hlt
+
 /-- Concrete finite-parameter primal-lattice `BDD.IsSolution` recovery bound for
 `regevPrimalBDDFromLWE` on `intLattice B` with no exponential-modulus requirement: whenever
-`n ≤ smoothBits`, `2 ≤ P.q κ`, `2 * √n ≤ √(P.alphaSq κ) * P.q κ`, `2 * √distSq < λ₁(intLattice B)`,
+`n ≤ smoothBits`, `2 ≤ P.q κ`, `2 * √n ≤ √(P.alphaSq κ) * P.q κ`,
 `2 * √distSq * √smoothBits ≤ √(P.alphaSq κ) * λ₁(intLattice B)`, and
 `P.alphaSq κ < log (2 / (1 / 2) ^ smoothBits) / π`, every valid length-`n` `BDD` instance is solved
 with probability at least
@@ -664,7 +682,6 @@ theorem regevPrimalBDDFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.Po
     (target : List ℚ) (hlen : target.length = n) (distSq : ℚ) (hdistSq : 0 < distSq)
     (hαq : 2 * √(n : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
     (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) / π)
-    (hmin : 2 * √(distSq : ℝ) < minimum (intLattice B))
     (hsmooth : 2 * √(distSq : ℝ) * √(smoothBits : ℝ) ≤
       √(P.alphaSq κ : ℝ) * minimum (intLattice B))
     (hval : BDD.IsValidInstance (intLattice B) √(distSq : ℝ)
@@ -686,8 +703,25 @@ theorem regevPrimalBDDFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.Po
           (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ))
           (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal := by
   intro ε δ_dgs
-  have hn : 1 ≤ n := one_le_of_minimum_intLattice_pos (lt_of_le_of_lt (by positivity) hmin)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · obtain ⟨x₀, hx₀, hd₀⟩ := hval
+    have hsol0 : BDD.IsSolution (intLattice B) √(distSq : ℝ)
+        (WithLp.toLp 2 fun i : Fin 0 => (target.getD i.val 0 : ℝ))
+        (WithLp.toLp 2 fun i : Fin 0 => (([] : List ℤ).getD i.val 0 : ℝ)) := by
+      simpa only [Subsingleton.elim _ x₀] using (⟨hx₀, hd₀⟩ : BDD.IsSolution _ _ _ x₀)
+    rw [regevPrimalBDDFromLWE_of_numRows_eq_zero P hP hW (RowTable.numRows_ofMatrix B),
+      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq]
+    simpa only [mul_zero, Nat.zero_sub, Nat.cast_zero, zero_mul, sub_zero, hsol0, ↓reduceIte,
+      ENNReal.toReal_one] using (le_refl (1 : ℝ))
   have hα0 : 0 < P.alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge hn hαq
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin])
+  have hmin : 2 * √(distSq : ℝ) < minimum (intLattice B) := by
+    have hlt := mul_lt_mul_of_pos_right (sqrt_lt_sqrt_smoothBits (hn.trans_le hsm) hα0 hα_lt)
+      (minimum_pos (ne_bot (intLattice B)))
+    rw [mul_comm √(smoothBits : ℝ)] at hlt
+    exact lt_of_mul_lt_mul_right (hsmooth.trans_lt hlt) (Real.sqrt_nonneg _)
   have hD := det_scaledDualBasis_ne_zero hB
   let D' := lllColsMatrix (scaledDualBasis B)
   have hD' : D'.det ≠ 0 := abs_ne_zero.mp ((lllColsMatrix_spec hD).2.1 ▸ abs_ne_zero.mpr hD)
@@ -695,8 +729,8 @@ theorem regevPrimalBDDFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.Po
   have hε0 : 0 < ε := by positivity
   have hε_half : ε ≤ 1 / 2 := by
     simpa only [pow_one] using
-      pow_le_pow_of_le_one (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num) (hn.trans hsm)
-  have hη_ok := smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := P.q κ) hn hsm hB hα0.le
+      pow_le_pow_of_le_one (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num) (hn.trans_le hsm)
+  have hη_ok := smoothing_lllScaledDual_le_sqrt_primalBDDWidthSq (q := P.q κ) hsm hB
     hdistSq hsmooth
   have htarget : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) * smoothingParameter (intLattice D') ε ≤
       √(rSq : ℝ) := by
@@ -763,10 +797,11 @@ theorem regevGapSVPFromLWE_yes_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
 /-- Concrete finite-parameter NO-instance completeness for `regevGapSVPFromLWE` (intermediate step
 toward `#1213`) from an all-secret rounded search-LWE solver `W κ` across
 `β ∈ [√(P.alphaSq κ) / √2, √(P.alphaSq κ)]`, with no exponential-modulus condition and no
-entry-size bound on `B`. Under `n ≤ smoothBits`, `16 * √n ≤ γ`,
-`16 * √n * √smoothBits ≤ √(P.alphaSq κ) * γ` (giving `γ = O(n / α)` at `smoothBits = n`), and
-`2 * √n ≤ √(P.alphaSq κ) * P.q κ`, every NO instance is rejected (`false`) with probability at
-least `1 - k * (δ_BDD + (1 / 4) ^ n + 1 / (64 * (k + 1)))`. -/
+entry-size bound on `B`. Under `n ≤ smoothBits`,
+`16 * √n * √smoothBits ≤ √(P.alphaSq κ) * γ` (giving `γ = O(n / α)` at `smoothBits = n`),
+`P.alphaSq κ < log (2 / (1 / 2) ^ smoothBits) / π`, and `2 * √n ≤ √(P.alphaSq κ) * P.q κ`, every
+NO instance is rejected (`false`) with probability at least
+`1 - k * (δ_BDD + (1 / 4) ^ n + 1 / (64 * (k + 1)))`. -/
 theorem regevGapSVPFromLWE_no_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
     {W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ)}
     (hW : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W p.1 p.2))
@@ -774,7 +809,7 @@ theorem regevGapSVPFromLWE_no_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) {dSq : ℚ} (hdSq : 0 < dSq)
     (hαq : 2 * √(n : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
     (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) / π)
-    {γ δ_lwe : ℝ} (hγ : 16 * √(n : ℝ) ≤ γ)
+    {γ δ_lwe : ℝ}
     (hγ_smooth : 16 * √(n : ℝ) * √(smoothBits : ℝ) ≤ √(P.alphaSq κ : ℝ) * γ)
     (hno : GapSVP.IsNo γ (intLattice B) √(dSq : ℝ))
     (hW_succ : ∀ (s : Fin n → ZMod (P.q κ)) (β : ℝ),
@@ -790,11 +825,34 @@ theorem regevGapSVPFromLWE_no_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
           (δ_lwe + (P.m κ : ℝ) * (3 * ε + (δ_dgs + (1 / 2 : ℝ) ^ P.noiseBits κ))) +
           (1 / 4 : ℝ) ^ n + 1 / (64 * ((k : ℝ) + 1))) ≤
       (regevGapSVPFromLWE P hP hW k ⟨κ, RowTable.ofMatrix B, dSq⟩ false).toReal := by
-  obtain ⟨hd'_pos, hd'_sqrt, hmin, hsmooth⟩ :=
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rcases Nat.eq_zero_or_pos k with rfl | hk
+    · simp [regevGapSVPFromLWE]
+    · have hk1 : (1 : ℝ) ≤ (k : ℝ) := Nat.one_le_cast.mpr hk
+      have hzero : 1 - (k : ℝ) * (((2 * 0 - 1 : ℕ) : ℝ) *
+          (δ_lwe + (P.m κ : ℝ) * (3 * ((1 / 2 : ℝ) ^ smoothBits) +
+            (regevLLLDGSError 0 (P.m κ) (P.noiseBits κ) (P.precBits κ) (P.invStepEps κ)
+              ((1 / 2 : ℝ) ^ smoothBits) δ_lwe + (1 / 2 : ℝ) ^ P.noiseBits κ))) +
+          (1 / 4 : ℝ) ^ 0 + 1 / (64 * ((k : ℝ) + 1))) ≤ 0 := by
+        simp only [mul_zero, Nat.zero_sub, Nat.cast_zero, zero_mul, pow_zero, zero_add]
+        nlinarith [show (0 : ℝ) < 1 / (64 * ((k : ℝ) + 1)) by positivity]
+      exact hzero.trans ENNReal.toReal_nonneg
+  have hα0 : 0 < P.alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge hn hαq
+  have hγ : 16 * √(n : ℝ) ≤ γ := by
+    have hα_pos : 0 < √(P.alphaSq κ : ℝ) := Real.sqrt_pos.mpr (Rat.cast_pos.mpr hα0)
+    have hn_pos : (0 : ℝ) < √(n : ℝ) := Real.sqrt_pos.mpr (Nat.cast_pos.mpr hn)
+    have hsm_pos : (0 : ℝ) < √(smoothBits : ℝ) :=
+      Real.sqrt_pos.mpr (Nat.cast_pos.mpr (hn.trans_le hsm))
+    have hγ_pos : 0 < γ :=
+      pos_of_mul_pos_right (lt_of_lt_of_le (by positivity) hγ_smooth) hα_pos.le
+    have hlt := mul_lt_mul_of_pos_right (sqrt_lt_sqrt_smoothBits (hn.trans_le hsm) hα0 hα_lt) hγ_pos
+    rw [mul_comm √(smoothBits : ℝ) γ] at hlt
+    exact (lt_of_mul_lt_mul_right (hγ_smooth.trans_lt hlt) (Real.sqrt_nonneg _)).le
+  obtain ⟨hd'_pos, hd'_sqrt, -, hsmooth⟩ :=
     gapSVP_no_primalBDD_bounds hdSq hγ hγ_smooth hno
   refine gapSVPOfBDDPMF_no_prob_ge _ k κ B hB hdSq hγ hno fun target hlen hval => ?_
   simpa only [hd'_sqrt] using regevPrimalBDDFromLWE_isSolution_prob_ge P hP hW hsm hq B hB target
-    hlen (64 * (n : ℚ) * dSq) hd'_pos hαq hα_lt hmin hsmooth (hd'_sqrt.symm ▸ hval) hW_succ
+    hlen (64 * (n : ℚ) * dSq) hd'_pos hαq hα_lt hsmooth (hd'_sqrt.symm ▸ hval) hW_succ
 
 /-- Average-case (uniform-secret) finite-parameter NO-instance completeness for `regevGapSVPFromLWE`
 (intermediate step toward `#1213`), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
@@ -808,7 +866,7 @@ theorem regevGapSVPFromLWE_no_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.PolyTi
     (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0) {dSq : ℚ} (hdSq : 0 < dSq)
     (hαq : 2 * √(n κ : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
     (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ smoothBits) / π)
-    {γ δ_lwe : ℝ} (hγ : 16 * √(n κ : ℝ) ≤ γ)
+    {γ δ_lwe : ℝ}
     (hγ_smooth : 16 * √(n κ : ℝ) * √(smoothBits : ℝ) ≤ √(P.alphaSq κ : ℝ) * γ)
     (hno : GapSVP.IsNo γ (intLattice B) √(dSq : ℝ))
     (hW_succ : ∀ β ∈ Set.Icc (√(P.alphaSq κ : ℝ) / √2) √(P.alphaSq κ : ℝ),
@@ -830,7 +888,7 @@ theorem regevGapSVPFromLWE_no_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.PolyTi
   regevGapSVPFromLWE_no_prob_ge P hP
     (W := fun j => rerandomizeLWESolver (n j) (P.q j) (width j) (W j))
     (isPPTOn_rerandomizeLWESolver hn_pt hP.q hwidth_pt hW)
-    k κ hsm hq B hB hdSq hαq hα_lt hγ hγ_smooth hno fun s β hβ =>
+    k κ hsm hq B hB hdSq hαq hα_lt hγ_smooth hno fun s β hβ =>
       succProb_rerandomizeLWESolver_ge s (roundedGaussian (P.q κ) β) (W κ) (hW_succ β hβ)
 
 /-! ### 4. Unified Asymptotic Schedule and Worst-Case-to-Average-Case Reductions -/
@@ -1244,7 +1302,6 @@ theorem exists_hybridQPT_gapSVP_of_avgSearchLWE
       exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
     have hε32 : (1 / 2 : ℝ) ^ n κ ≤ 1 / 32 :=
       (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 5 ≤ n κ)).trans (by norm_num)
-    have hsn : √(n κ : ℝ) ≤ (n κ : ℝ) := Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
     have hγ_sm : 16 * √(n κ : ℝ) * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ := by
       rwa [mul_assoc, Real.mul_self_sqrt (Nat.cast_nonneg _)]
     have hU1 : (1 : ℝ) ≤ ((n κ * (m κ + 1) : ℕ) : ℝ) := Nat.one_le_cast.mpr (by nlinarith)
@@ -1254,8 +1311,7 @@ theorem exists_hybridQPT_gapSVP_of_avgSearchLWE
     have hdgs := regevAsymp_dgsError_le (q := q κ) hn34 hbud (by positivity) hε_le
     have : NeZero (P.q κ) := inferInstanceAs (NeZero (q κ))
     have hbase := regevGapSVPFromLWE_no_prob_ge_avgLWE P hP hn_pt hwidth_pt hW_pt 4 κ le_rfl hq2
-      B hB hdSq hαqκ (alphaSq_lt_log_of_le_one (by positivity) hε32 hα1) (by linarith) hγ_sm hno
-      hWκ
+      B hB hdSq hαqκ (alphaSq_lt_log_of_le_one (by positivity) hε32 hα1) hγ_sm hno hWκ
     have hKm : ((2 * n κ - 1 : ℕ) : ℝ) * (m κ : ℝ) ≤ 4 * ((n κ * (m κ + 1) : ℕ) : ℝ) := by
       exact_mod_cast (show (2 * n κ - 1) * m κ ≤ 4 * (n κ * (m κ + 1)) by
         nlinarith [Nat.sub_le (2 * n κ) 1])
