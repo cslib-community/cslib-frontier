@@ -80,8 +80,13 @@ the block `β = true` (base `h`). -/
 
 /-- The control qubits of the sine tests in both blocks, which get a phase gate. -/
 @[expose] def dlogMask (m K : ℕ) : List Bool :=
-  List.ofFn (Fin.append (fun j => ((kitaevLayout m K).symm j).1.2)
-    fun j => ((kitaevLayout m K).symm j).1.2)
+  List.ofFn (Fin.append (fun j => match (kitaevLayout m K).symm j with | ((_, b), _) => b)
+    fun j => match (kitaevLayout m K).symm j with | ((_, b), _) => b)
+
+private theorem getD_ofFn {L : ℕ} (F : Fin L → Bool) (j : Fin L) :
+    (List.ofFn F).getD j false = F j := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Fin.eta,
+    Option.getD_some]
 
 private theorem dlogLayout_false (m K : ℕ) (x : (Fin m × Bool) × Fin K) :
     dlogLayout m K (false, x) = Fin.castAdd (m * 2 * K) (kitaevLayout m K x) :=
@@ -192,17 +197,16 @@ theorem exists_kitaevRegDiscreteLog_phaseDecode :
   have key := measureProb_kitaevCodes (dlogMask m K) hWt hf hfn e hCb
   have hgetD (x : (Fin m × Bool) × Fin K) (β : Bool) :
       (dlogMask m K).getD (dlogLayout m K (β, x)) false = x.1.2 := by
-    have hofFn {L : ℕ} (F : Fin L → Bool) (j : Fin L) : (List.ofFn F).getD j false = F j := by
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Fin.eta,
-        Option.getD_some]
     cases β
-    · rw [dlogMask, hofFn, dlogLayout_false, Fin.append_left, Equiv.symm_apply_apply]
-    · rw [dlogMask, hofFn, dlogLayout_true, Fin.append_right, Equiv.symm_apply_apply]
+    · rw [dlogMask, getD_ofFn, dlogLayout_false, Fin.append_left, Equiv.symm_apply_apply]
+    · rw [dlogMask, getD_ofFn, dlogLayout_true, Fin.append_right, Equiv.symm_apply_apply]
   refine totient_mul_le_measureProb_phaseDecode₂ hm ℓ (dlogLayout m K) e
     (fun j => (dlogMask m K).getD j false)
-    (fun x => by rw [dlogLayout_false, he_def, Fin.append_left, kitaevExp, Equiv.symm_apply_apply])
-    (fun x => by rw [dlogLayout_true, he_def, Fin.append_right, kitaevExp, Equiv.symm_apply_apply])
-    (fun β x => hgetD x β) _ fun c => ?_
+    (fun i b k => by
+      rw [dlogLayout_false, he_def, Fin.append_left, kitaevExp, Equiv.symm_apply_apply])
+    (fun i b k => by
+      rw [dlogLayout_true, he_def, Fin.append_right, kitaevExp, Equiv.symm_apply_apply])
+    (fun β i b k => hgetD ((i, b), k) β) _ fun c => ?_
   have := key c
   rwa [hbits, hf0, ← List.append_assoc, ← List.append_assoc, ← List.append_assoc] at this
 
