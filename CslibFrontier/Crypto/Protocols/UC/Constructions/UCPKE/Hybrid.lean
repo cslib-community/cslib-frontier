@@ -665,8 +665,6 @@ theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr :
         (prog.lowerWith pkeExecWire L) {}).map Prod.fst := by
   let sR0 : (corruptRouter C (pkeProtocol E κ C)).State :=
     (⟨none, none, none, none, none⟩ : RealPKEState)
-  let oReal : (q : _) → StateT RealPKEState PMF _ := fun q s =>
-    Machine.closeEval (((corruptRouter C (pkeProtocol E κ C)).handle q).run s)
   have hinit : (corruptRouter C (pkeProtocol E κ C)).init.eval = PMF.pure sR0 := by
     simp [corruptRouter, pkeProtocol, sR0]
   have hs0 : sR0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support :=

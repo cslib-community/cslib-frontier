@@ -29,7 +29,7 @@ Strict private `module` client exercising `UCPKE.Realize` through public exports
    `emulatesOn_pkeProtocol_admissibleTesters`, `witness_pkeProtocol`, and
    `boundedEmulation_pkeProtocol_of_outputBounded`, admits `emptyRoundTripEnv` at `C = ∅` via
    simulator-independent `pkeSourceProfile_tests_dummy_of_outputBounded` (no `pkeSim`-side
-   `ReplyCap`), and exercises `BoundedEmulation.exists_efficient_exec` (positive ideal-side
+   `ReplyCap`), and exercises `hExecWit.isPPT_ideal_exec` (positive ideal-side
    `ExecCap` / `Witness.isPPT_ideal_exec` witness on benign `compSim (pkeSim trivialPKE) ...`).
 2. **Simulator-independent separation and necessity of `WordINDCCA2` (`idPKEWord`)**: for the
    plaintext-exposing length-leakage scheme (`IsPPT`, `Correct`), admits an auxiliary-dependent

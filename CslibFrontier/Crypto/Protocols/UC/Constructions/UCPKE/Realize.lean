@@ -105,7 +105,6 @@ single-challenge `Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.en
 * `Cslib.Crypto.Protocols.UC.cramerShoupWordPKEScheme_isPPT`,
   `Cslib.Crypto.Protocols.UC.cramerShoupWordPKEScheme_leakagePPT`,
   `Cslib.Crypto.Protocols.UC.cramerShoupWordPKEScheme_correct`,
-  `Cslib.Crypto.Protocols.UC.cramerShoupWordPKEScheme_outputBounded`,
   `Cslib.Crypto.Protocols.UC.schnorrDecodableGroups_cramerShoup_outputBounded`: efficiency,
   leakage, correctness, and `OutputBounded` certificates for `cramerShoupWordPKEScheme`.
 * `Cslib.Crypto.Protocols.UC.witness_cramerShoup`,
@@ -137,7 +136,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### Ideal-world target profile -/
 
@@ -1509,7 +1508,7 @@ theorem cramerShoupWordPKEScheme_correct (F : DecodablePrimeOrderGroupFamily)
 /-- `OutputBounded` certificate for `cramerShoupWordPKEScheme` over any
 `DecodablePrimeOrderGroupFamily` whose encoded elements, `add`, and `smul` outputs stay within a
 polynomial-time `desc`-only length bound `opBound` (independent of `H` and malformed `pk`). -/
-theorem cramerShoupWordPKEScheme_outputBounded {F : DecodablePrimeOrderGroupFamily}
+private theorem cramerShoupWordPKEScheme_outputBounded {F : DecodablePrimeOrderGroupFamily}
     {H : F.withKey.Desc × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
