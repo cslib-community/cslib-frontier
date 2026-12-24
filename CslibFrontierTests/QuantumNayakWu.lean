@@ -181,9 +181,9 @@ example : √((2 : ℕ) / (1 / 2 : ℝ)) + √((1 : ℕ) * ((2 : ℕ) - 1)) / (1
 
 /-- Readout outputting `1` if either bit read by `count2Alg` is `true` and `0` otherwise; exact on
 inputs of Hamming weight `0` and `1`, but fails on weight `2` (`|1 - 2| = 1 ≥ 1 / 2`). -/
-def count2Cap1Out : Fin 2 × Bool × Bool → ℝ := fun (_, b, w) => if b || w then 1 else 0
+private def count2Cap1Out : Fin 2 × Bool × Bool → ℝ := fun (_, b, w) => if b || w then 1 else 0
 
-theorem count2Cap1_localCount {x : BitString 2} (hx : weight x = 0 ∨ weight x = 1) :
+private theorem count2Cap1_localCount {x : BitString 2} (hx : weight x = 0 ∨ weight x = 1) :
     1 - (0 : ℝ) ≤
       measureProb (run count2Alg count2Init x 2)
         (univ.filter fun p => |count2Cap1Out p - weight x| < 1 / 2) := by

@@ -5521,10 +5521,12 @@ register_result "nayak-wu-counting" where
   scope := "Fixed-T-query bit-query quantum algorithm outputting a real estimate y with \
     |y - weight x| < Δ (failure probability at most ε, 2ε <= 1) on inputs of weight t and \
     adjacent weight layer(s) at distance d = ceil(2Δ) (weight x = t or weight x = t + d or \
-    weight x + d = t; d = 1 for exact precision). When 1/2 <= Δ and 4Δ <= n, gives \
-    (1 - 2 sqrt(ε(1-ε))) (sqrt(n/Δ) + sqrt(t(n-t))/Δ) <= 16T and <= 288T at ε = 1/3; when \
-    0 < Δ <= 1/2 and 1 <= n, gives <= 4T. Derived from the adversary weight-layer bound rather \
-    than polynomials. Relative counting and approximate mean are not formalized."
+    weight x + d = t; d = 1 for exact precision). Unlike the paper's truncation of an algorithm \
+    that can return earlier, Lean bounds a fixed query count T directly on those adjacent layers. \
+    When 1/2 <= Δ and 4Δ <= n, gives (1 - 2 sqrt(ε(1-ε))) (sqrt(n/Δ) + sqrt(t(n-t))/Δ) <= 16T \
+    and <= 288T at ε = 1/3; when 0 < Δ <= 1/2 and 1 <= n, gives <= 4T. Derived from the adversary \
+    weight-layer bound rather than polynomials. Relative counting and approximate mean are not \
+    formalized."
 
 register_result "nayak-wu-kth-smallest" where
   title := "Nayak–Wu: quantum query lower bound for approximate k-th smallest selection"
@@ -6017,13 +6019,13 @@ register_result "randomized-marking-paging" where
 
 
 register_result "quantum-weighted-adversaries" where
-  title := "Weighted quantum adversary lower bounds (Alb₂ and Alb₃)"
+  title := "Weighted quantum adversary lower bounds (Alb₂, Alb₃, and Alb₄)"
   topic := "quantum complexity"
   sources := [
     { paper := Ambainis2006, theorem := "Lemma 1",
       locator := "Section 4.1 (arXiv:quant-ph/0305028v4)" },
-    { paper := Zhang2005, theorem := "Theorem 3 and Theorem 5",
-      locator := "Section 1 and Section 2 (arXiv:quant-ph/0311060v2)" }
+    { paper := Zhang2005, theorem := "Theorem 3, Theorem 5, and Theorem 11",
+      locator := "Sections 1, 2, and 4 (arXiv:quant-ph/0311060v2)" }
   ]
   theorems := [
     Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value,
@@ -6033,24 +6035,23 @@ register_result "quantum-weighted-adversaries" where
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le,
-    Cslib.Quantum.WeightScheme.rescale_loadFst_le,
-    Cslib.Quantum.WeightScheme.rescale_loadSnd_le,
     Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadFst_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadSnd_le
   ]
-  scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
-    ι, arbitrary input alphabet α, finite value register V, finite workspace W, and arbitrary \
-    unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), with multi-outcome classical readouts \
-    out : ι × V × W → β, together with their bit-query phase-oracle (run, via phaseStep) \
-    specializations. Covers nonnegative WeightScheme ι α (Ambainis's weighted adversary, the \
-    per-endpoint weak ratio form, and Zhang's strong pairwise Alb₃ bound lifted to arbitrary \
-    unitary value oracles and input alphabets with exact constant 2), the WeightScheme.rescale \
-    reduction from pairwise to per-endpoint load bounds, and the WeightScheme.ofUnweighted \
-    embedding of unweighted counting instances into WeightScheme (Alb₂ <= Alb₃). Spectral \
-    matrices and negative weights are in SpectralAdversary.lean."
+  scope := "Fixed-T-query quantum value-query algorithms (runValue) over an arbitrary finite index \
+    type ι, arbitrary input alphabet α, finite value register V, finite workspace W, and \
+    arbitrary unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), with multi-outcome classical \
+    readouts out : ι × V × W → β, together with their bit-query phase-oracle (run, via phaseStep) \
+    specializations. Covers nonnegative WeightScheme ι α: Ambainis's weighted adversary (Lemma 1), \
+    Zhang's per-endpoint Alb₃ ratio bound (Theorem 3), Zhang's pairwise Alb₄ ratio bound \
+    (Theorem 11, proved internally by rescaling coordinate weights to reduce to Alb₃, with a \
+    positive-pair guard permitting zero weights), and the WeightScheme.ofUnweighted embedding of \
+    unweighted counting instances into WeightScheme (Theorem 5, Alb₂ <= Alb₃), all lifted to \
+    arbitrary unitary value oracles and input alphabets with exact constant 2. Spectral matrices \
+    and negative weights are in SpectralAdversary.lean."
 
 register_result "quantum-general-adversaries" where
   title := "Spectral and negative-weight quantum adversary lower bounds (ADV and ADV±)"

@@ -35,7 +35,9 @@ state (`measureProb ... (univ.filter ...)`, connected to `Cslib.Quantum.measureO
   `√(n / Δ) + √(t (n - t)) / Δ ≤ 288 T` (`Cslib.Quantum.one_sub_mul_approxCount_le`,
   `Cslib.Quantum.approxCount_lower_bound`). For `0 < Δ ≤ 1 / 2` and `1 ≤ n`, exact-precision
   counting on inputs of weight `t` and adjacent layer(s) `t ± 1` still requires
-  `(1 - 2√(ε(1-ε))) (√n + √(t (n - t))) ≤ 4 T` (`Cslib.Quantum.one_sub_mul_exactCount_le`).
+  `(1 - 2√(ε(1-ε))) (√n + √(t (n - t))) ≤ 4 T` (`Cslib.Quantum.one_sub_mul_exactCount_le`). Unlike
+  [NayakWu1999]'s proof of Theorem 1.11, which truncates an algorithm that can return earlier,
+  these statements bound a fixed query count `T` directly on those adjacent layers.
 * **Approximate `k`-th smallest element** ([NayakWu1999], Theorem 1.5): in the value-query model
   on an ordered sequence `X : ι → α` of length `n = |ι|` (`1 ≤ k ≤ n`, `1 ≤ Δ`, `4 * Δ ≤ n`),
   outputting an element `y` of `X` whose rank lies strictly in `(k - Δ, k + Δ)` (or even any `y`

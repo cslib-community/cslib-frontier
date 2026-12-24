@@ -1374,7 +1374,7 @@ example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℝ) * 1) ≤ 2 * (2 : �
         rw [filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
       simpa [S, hw] using hl)
 
-/-! ### Strong pairwise `Alb₃` (`WeightScheme.rescale`) vs per-endpoint bounds -/
+/-! ### Pairwise `Alb₄` ([Zhang2005], Theorem 11) vs per-endpoint `Alb₃` (Theorem 3) -/
 
 private def xyOneHot (N : ℕ) (k : Fin N) : BitString N :=
   fun i => decide (i = k)
@@ -1383,11 +1383,52 @@ private theorem xyOneHot_inj {N : ℕ} : Function.Injective (xyOneHot N) := fun 
   have ha : xyOneHot N a a = xyOneHot N b a := congrFun h a
   exact of_decide_eq_true (by simpa only [xyOneHot, decide_true] using ha.symm)
 
+private theorem xyOneHot_ne_iff {N : ℕ} {p q i : Fin N} (hpq : p ≠ q) :
+    xyOneHot N p i ≠ xyOneHot N q i ↔ i = p ∨ i = q := by
+  simp only [xyOneHot, ne_eq, decide_eq_decide]
+  by_cases hip : i = p
+  · subst hip
+    simp [hpq]
+  · by_cases hiq : i = q
+    · subst hiq
+      simp [hip]
+    · simp [hip, hiq]
+
+private theorem sum_oneHot_diff {N m : ℕ} {p i : Fin N} {g : Fin m → Fin N} {f : Fin m → ℝ}
+    (hg : Function.Injective g) (hdisj : ∀ k, p ≠ g k) :
+    (∑ k : Fin m, if xyOneHot N p i ≠ xyOneHot N (g k) i then f k else 0) =
+      if i = p then ∑ k : Fin m, f k
+      else if h : ∃ k, i = g k then f h.choose else 0 := by
+  by_cases hip : i = p
+  · rw [ite_eq_left hip]
+    exact sum_congr rfl fun k _ => ite_eq_left ((xyOneHot_ne_iff (hdisj k)).2 (Or.inl hip))
+  · rw [ite_eq_right hip]
+    by_cases h : ∃ k, i = g k
+    · rw [dite_eq_left h, sum_eq_single h.choose]
+      · exact ite_eq_left ((xyOneHot_ne_iff (hdisj _)).2 (Or.inr h.choose_spec))
+      · intro k _ hk
+        refine ite_eq_right fun hne => ?_
+        rcases (xyOneHot_ne_iff (hdisj k)).1 hne with rfl | hik
+        · exact hip rfl
+        · exact hk (hg (hik.symm.trans h.choose_spec))
+      · exact fun hm => absurd (mem_univ _) hm
+    · rw [dite_eq_right h]
+      exact sum_eq_zero fun k _ => ite_eq_right fun hne => by
+        rcases (xyOneHot_ne_iff (hdisj k)).1 hne with rfl | hik
+        · exact hip rfl
+        · exact h ⟨k, hik⟩
+
 private def xyIdxL (m : ℕ) (a : Fin m) : Fin (2 * m) :=
   ⟨a.val, by omega⟩
 
 private def xyIdxR (m : ℕ) (b : Fin m) : Fin (2 * m) :=
   ⟨m + b.val, by omega⟩
+
+private theorem xyIdxL_inj {m : ℕ} : Function.Injective (xyIdxL m) := fun _ _ h =>
+  Fin.ext (congrArg (Fin.val : Fin (2 * m) → ℕ) h)
+
+private theorem xyIdxR_inj {m : ℕ} : Function.Injective (xyIdxR m) := fun _ _ h =>
+  Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
 private def xyX (m : ℕ) (a : Fin m) : BitString (2 * m) :=
   xyOneHot (2 * m) (xyIdxL m a)
@@ -1395,14 +1436,11 @@ private def xyX (m : ℕ) (a : Fin m) : BitString (2 * m) :=
 private def xyY (m : ℕ) (b : Fin m) : BitString (2 * m) :=
   xyOneHot (2 * m) (xyIdxR m b)
 
-private theorem xyX_inj (m : ℕ) : Function.Injective (xyX m) := fun a b h => by
-  have h' : xyIdxL m a = xyIdxL m b := xyOneHot_inj h
-  have hv : (xyIdxL m a).val = (xyIdxL m b).val := congrArg Fin.val h'
-  exact Fin.ext hv
+private theorem xyX_inj (m : ℕ) : Function.Injective (xyX m) :=
+  xyOneHot_inj.comp xyIdxL_inj
 
-private theorem xyY_inj (m : ℕ) : Function.Injective (xyY m) := fun a b h => by
-  have h' : xyIdxR m a = xyIdxR m b := xyOneHot_inj h
-  exact Fin.ext (Nat.add_left_cancel (congrArg Fin.val h'))
+private theorem xyY_inj (m : ℕ) : Function.Injective (xyY m) :=
+  xyOneHot_inj.comp xyIdxR_inj
 
 private def xyWt (m : ℕ) (hm : 0 < m) (x : BitString (2 * m)) : ℝ :=
   if x ⟨0, by omega⟩ then 2 else 1
@@ -1467,99 +1505,26 @@ private theorem xyScheme_wtSnd {m : ℕ} (hm : 0 < m) (b : Fin m) :
 private theorem xyScheme_loadFst {m : ℕ} (hm : 0 < m) (a : Fin m) (i : Fin (2 * m)) :
     (xyScheme m hm).loadFst (xyX m a) i =
       if i = xyIdxL m a then m * xyWt m hm (xyX m a)
-      else if m ≤ i.val then xyWt m hm (xyX m a) else 0 := by
-  rw [WeightScheme.loadFst, xyScheme, sum_filter, sum_product]
-  rw [sum_eq_single (xyX m a)]
-  · rw [sum_image (fun _ _ _ _ h => xyY_inj m h)]
-    by_cases hL : i = xyIdxL m a
-    · subst hL
-      have hne (b : Fin m) : xyX m a (xyIdxL m a) ≠ xyY m b (xyIdxL m a) := by
-        rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_true rfl,
-          decide_eq_false (xyIdxL_ne_xyIdxR a b)]
-        decide
-      rw [ite_eq_left rfl, sum_congr rfl fun b _ => ite_eq_left ⟨hne b, rfl⟩]
-      dsimp only
-      rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    · rw [ite_eq_right hL]
-      by_cases hhi : m ≤ i.val
-      · rw [ite_eq_left hhi]
-        let b₀ : Fin m := ⟨i.val - m, by omega⟩
-        have hR : i = xyIdxR m b₀ := by
-          apply Fin.ext
-          dsimp only [xyIdxR, b₀]
-          omega
-        rw [sum_eq_single b₀]
-        · have hne : xyX m a i ≠ xyY m b₀ i := by
-            rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false hL, decide_eq_true hR]
-            decide
-          exact ite_eq_left ⟨hne, rfl⟩
-        · intro b _ hb
-          have hR' : i ≠ xyIdxR m b := fun h => by
-            apply hb
-            apply Fin.ext
-            have hv := congrArg Fin.val h
-            dsimp only [xyIdxR, b₀] at hv ⊢
-            omega
-          have heq : xyX m a i = xyY m b i := by
-            rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false hL, decide_eq_false hR']
-          exact ite_eq_right fun h => h.1 heq
-        · exact fun h => absurd (mem_univ b₀) h
-      · rw [ite_eq_right hhi]
-        refine sum_eq_zero fun b _ => ?_
-        have hR : i ≠ xyIdxR m b := fun h => by
-          have hv := congrArg Fin.val h
-          dsimp only [xyIdxR] at hv
-          omega
-        have heq : xyX m a i = xyY m b i := by
-          rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false hL, decide_eq_false hR]
-        exact ite_eq_right fun h => h.1 heq
+      else if ∃ b, i = xyIdxR m b then xyWt m hm (xyX m a) else 0 := by
+  rw [WeightScheme.loadFst, xyScheme, sum_filter, sum_product, sum_eq_single (xyX m a)]
+  · simp only [and_true, sum_image (fun _ _ _ _ h => xyY_inj m h)]
+    have hsum := sum_oneHot_diff (p := xyIdxL m a) (i := i) (g := xyIdxR m)
+      (f := fun _ => xyWt m hm (xyX m a)) xyIdxR_inj (xyIdxL_ne_xyIdxR a)
+    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, dite_eq_ite] at hsum
+    exact hsum
   · exact fun _ _ hx => sum_eq_zero fun _ _ => ite_eq_right fun h => hx h.2
   · exact fun h => absurd (mem_image_of_mem _ (mem_univ a)) h
 
 private theorem xyScheme_loadSnd {m : ℕ} (hm : 0 < m) (b : Fin m) (i : Fin (2 * m)) :
     (xyScheme m hm).loadSnd (xyY m b) i =
       if i = xyIdxR m b then (m : ℝ) + 1
-      else if hi : i.val < m then xyWt m hm (xyX m ⟨i.val, hi⟩) else 0 := by
-  rw [WeightScheme.loadSnd, xyScheme, sum_filter, sum_product_right]
-  rw [sum_eq_single (xyY m b)]
-  · rw [sum_image (fun _ _ _ _ h => xyX_inj m h)]
-    by_cases hR : i = xyIdxR m b
-    · subst hR
-      have hne (a : Fin m) : xyX m a (xyIdxR m b) ≠ xyY m b (xyIdxR m b) := by
-        rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false (xyIdxL_ne_xyIdxR a b).symm,
-          decide_eq_true rfl]
-        decide
-      rw [ite_eq_left rfl, sum_congr rfl fun a _ => ite_eq_left ⟨hne a, rfl⟩, sum_xyWt hm]
-    · rw [ite_eq_right hR]
-      by_cases hlo : i.val < m
-      · rw [dite_eq_left hlo]
-        let a₀ : Fin m := ⟨i.val, hlo⟩
-        have hL : i = xyIdxL m a₀ := Fin.ext rfl
-        rw [sum_eq_single a₀]
-        · have hne : xyX m a₀ i ≠ xyY m b i := by
-            rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_true hL, decide_eq_false hR]
-            decide
-          exact ite_eq_left ⟨hne, rfl⟩
-        · intro a _ ha
-          have hL' : i ≠ xyIdxL m a := fun h => by
-            apply ha
-            apply Fin.ext
-            have hv := congrArg Fin.val h
-            dsimp only [xyIdxL, a₀] at hv ⊢
-            omega
-          have heq : xyX m a i = xyY m b i := by
-            rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false hL', decide_eq_false hR]
-          exact ite_eq_right fun h => h.1 heq
-        · exact fun h => absurd (mem_univ a₀) h
-      · rw [dite_eq_right hlo]
-        refine sum_eq_zero fun a _ => ?_
-        have hL : i ≠ xyIdxL m a := fun h => by
-          have hv := congrArg Fin.val h
-          dsimp only [xyIdxL] at hv
-          omega
-        have heq : xyX m a i = xyY m b i := by
-          rw [xyX, xyY, xyOneHot, xyOneHot, decide_eq_false hL, decide_eq_false hR]
-        exact ite_eq_right fun h => h.1 heq
+      else if h : ∃ a, i = xyIdxL m a then xyWt m hm (xyX m h.choose) else 0 := by
+  rw [WeightScheme.loadSnd, xyScheme, sum_filter, sum_product_right, sum_eq_single (xyY m b)]
+  · simp only [and_true, sum_image (fun _ _ _ _ h => xyX_inj m h), ne_comm (a := xyX m _ i)]
+    have hsum := sum_oneHot_diff (p := xyIdxR m b) (i := i) (g := xyIdxL m)
+      (f := fun a => xyWt m hm (xyX m a)) xyIdxL_inj (fun a => (xyIdxL_ne_xyIdxR a b).symm)
+    rw [sum_xyWt hm] at hsum
+    exact hsum
   · exact fun _ _ hy => sum_eq_zero fun _ _ => ite_eq_right fun h => hy h.2
   · exact fun h => absurd (mem_image_of_mem _ (mem_univ b)) h
 
@@ -1580,9 +1545,9 @@ private theorem xyScheme_pairwise_bound {m : ℕ} (hm : 2 ≤ m) :
   by_cases hL : i = xyIdxL m a
   · subst hL
     have hR : xyIdxL m a ≠ xyIdxR m b := xyIdxL_ne_xyIdxR a b
-    have hlt : (xyIdxL m a).val < m := a.isLt
-    have ha_eq : (⟨(xyIdxL m a).val, hlt⟩ : Fin m) = a := Fin.ext rfl
-    simp only [hR, hlt, ha_eq, ↓reduceIte, ↓reduceDIte]
+    have hex : ∃ a', xyIdxL m a = xyIdxL m a' := ⟨a, rfl⟩
+    have hch : hex.choose = a := xyIdxL_inj hex.choose_spec.symm
+    simp only [hR, hex, hch, ↓reduceIte, ↓reduceDIte]
     calc ((m : ℝ) + 1) / 2 * (m * xyWt m (by omega) (xyX m a) * xyWt m (by omega) (xyX m a))
         = (m * ((m : ℝ) + 1) * xyWt m (by omega) (xyX m a)) *
             (xyWt m (by omega) (xyX m a) / 2) := by ring
@@ -1591,8 +1556,8 @@ private theorem xyScheme_pairwise_bound {m : ℕ} (hm : 2 ≤ m) :
       _ = m * xyWt m (by omega) (xyX m a) * (m + 1) := by ring
   · by_cases hR : i = xyIdxR m b
     · subst hR
-      have hge : m ≤ (xyIdxR m b).val := Nat.le_add_right m b.val
-      simp only [hL, hge, ↓reduceIte]
+      have hex : ∃ b', xyIdxR m b = xyIdxR m b' := ⟨b, rfl⟩
+      simp only [hL, hex, ↓reduceIte]
       calc ((m : ℝ) + 1) / 2 * (xyWt m (by omega) (xyX m a) * ((m : ℝ) + 1))
           = (xyWt m (by omega) (xyX m a) * ((m : ℝ) + 1)) * (((m : ℝ) + 1) / 2) := by ring
         _ ≤ (xyWt m (by omega) (xyX m a) * ((m : ℝ) + 1)) * m :=
@@ -1601,8 +1566,9 @@ private theorem xyScheme_pairwise_bound {m : ℕ} (hm : 2 ≤ m) :
     · exfalso
       exact hi (by simp only [xyX, xyY, xyOneHot, hL, hR, decide_false])
 
--- Non-constant-weight separation at `m = 7`: per-endpoint bounds on `xyScheme 7` force
--- `mA ≤ 1`, `mB ≤ 1` (`√(mA * mB) ≤ 1`), whereas pairwise `Alb₃` achieves `M = 4` (`√M = 2 > 1`).
+-- Non-constant-weight separation at `m = 7`: per-endpoint `Alb₃` (Theorem 3) bounds on
+-- `xyScheme 7` force `mA ≤ 1`, `mB ≤ 1` (`√(mA * mB) ≤ 1`), whereas pairwise `Alb₄`
+-- (Theorem 11) achieves `M = 4` (`√M = 2 > 1`).
 example :
     let S := xyScheme 7 (by omega)
     S.w (xyX 7 0, xyY 7 0) ≠ S.w (xyX 7 1, xyY 7 0) ∧
@@ -1679,8 +1645,9 @@ private theorem xyScheme2_weightSum_pos : 0 < (xyScheme 2 (by omega)).weightSum 
     mem_product.2 ⟨mem_image_of_mem _ (mem_univ _), mem_image_of_mem _ (mem_univ _)⟩
   exact lt_of_lt_of_le (xyWt_pos (by omega) _) (single_le_sum (xyScheme 2 (by omega)).w_nonneg hp)
 
--- Positive concrete `2`-query instantiation of `one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`
--- on the non-constant-weight scheme `xyScheme 2` (`M = 3 / 2`, `√(3 / 2) > 1`).
+-- Positive concrete `2`-query instantiation of pairwise `Alb₄` (Theorem 11,
+-- `one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`) on the non-constant-weight scheme
+-- `xyScheme 2` (`M = 3 / 2`, `√(3 / 2) > 1`).
 example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √(3 / 2 : ℝ) ≤ 2 * (2 : ℕ) := by
   let S := xyScheme 2 (by omega)
   refine S.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le readFirstTwoAlg4
@@ -1689,44 +1656,6 @@ example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √(3 / 2 : ℝ) ≤ 2 * (2 : ℕ
     (by norm_num) (M := 3 / 2) (by norm_num) ?_
   simpa only [Nat.cast_ofNat, show ((2 : ℝ) + 1) / 2 = 3 / 2 by norm_num] using
     xyScheme_pairwise_bound (m := 2) (by omega)
-
--- External `module` client of `WeightScheme.rescale`: uses `rescale_R`, `rescale_w`,
--- `rescale_weightSum`, `rescale_wtFst`, `rescale_wtSnd`, `rescale_loadFst_le`, and
--- `rescale_loadSnd_le` directly outside `WeightedAdversary.lean` to apply the per-endpoint bound
--- `one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le` to a rescaled non-constant-weight scheme.
-example :
-    let S := xyScheme 2 (by omega)
-    let hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-        S.loadFst p.1 i * S.loadSnd p.2 i ≤ (2 / 3 : ℝ) * S.wtFst p.1 * S.wtSnd p.2 := by
-      intro p hp i hi hwp
-      have h := xyScheme_pairwise_bound (m := 2) (by omega) p hp i hi hwp
-      linarith
-    let S' := S.rescale (2 / 3) (by norm_num) hC
-    S'.w (xyX 2 0, xyY 2 0) = 2 ∧
-      (1 - 2 * √((0 : ℝ) * (1 - 0))) * √(√(3 / 2 : ℝ) * √(3 / 2 : ℝ)) ≤ 2 * (2 : ℕ) := by
-  intro S hC S'
-  have hW : 0 < S'.weightSum := by
-    rw [WeightScheme.rescale_weightSum]
-    exact xyScheme2_weightSum_pos
-  have hcancel : √(3 / 2 : ℝ) * √(2 / 3 : ℝ) = 1 := by
-    rw [← Real.sqrt_mul (by norm_num)]
-    norm_num
-  refine ⟨?_, ?_⟩
-  · rw [WeightScheme.rescale_w]
-    norm_num [S, xyScheme, xyWt, xyX, xyOneHot, xyIdxL]
-  · refine S'.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le readFirstTwoAlg4
-      (norm_ket ((0 : Fin 4), false, false)) 2 hW readFirstTwoAcc4 (ε := 0)
-      (fun _ hp => readFirstTwoAlg4_accept_xy2 (by rwa [WeightScheme.rescale_R] at hp))
-      (fun _ hp => readFirstTwoAlg4_reject_xy2 (by rwa [WeightScheme.rescale_R] at hp))
-      (by norm_num) (Real.sqrt_nonneg _) (Real.sqrt_nonneg _) ?_ ?_
-    · intro x _ i
-      rw [WeightScheme.rescale_wtFst]
-      exact (mul_le_mul_of_nonneg_left (S.rescale_loadFst_le _ _ hC x i)
-        (Real.sqrt_nonneg _)).trans_eq (by rw [← mul_assoc, hcancel, one_mul])
-    · intro y _ i
-      rw [WeightScheme.rescale_wtSnd]
-      exact (mul_le_mul_of_nonneg_left (S.rescale_loadSnd_le _ _ hC y i)
-        (Real.sqrt_nonneg _)).trans_eq (by rw [← mul_assoc, hcancel, one_mul])
 
 -- Boundary witness 1 (`M = 0` with non-degenerate `ε = 0`): exercises the `M = 0` branch of
 -- `one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le` on `readBit`.
@@ -1810,9 +1739,7 @@ example :
         · rcases mem_singleton.1 hp' with rfl
           exact hd0 (congrArg (fun q => q.2.1) h)
       have hinner : inner ℂ (ket ((0 : Fin 2), p.1 0, ())) (ket ((0 : Fin 2), p.2 0, ())) = 0 := by
-        rw [PiLp.inner_apply]
-        exact sum_eq_zero fun q _ => by
-          by_cases hq : q = ((0 : Fin 2), p.1 0, ()) <;> simp [ket_apply, hq, hne_ket]
+        simp [ket, EuclideanSpace.inner_single_left, hne_ket]
       rw [hinner, norm_zero]
     · intro p _ i hi hwp
       have hp1 : p = zeroWtP1 := by

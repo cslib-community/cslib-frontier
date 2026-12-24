@@ -30,19 +30,21 @@ value-oracle bounds (`runValue`) and their `phaseStep` bit-query specializations
   `(1 - δ) ∑_{(x, y) ∈ R} w(x, y) ≤ 2 T √(vA · vB) ∑_{(x, y) ∈ R} w(x, y)`
   (`Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value` and
   `Cslib.Quantum.WeightScheme.one_sub_mul_sum_le`).
-* **Per-endpoint ratio form** (weak load-bound specialization of [Zhang2005], Theorem 3): if
-  `0 < ∑_{(x, y) ∈ R} w(x, y)`, `mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`,
-  then `(1 - δ) √(mA · mB) ≤ 2 T`
+* **Per-endpoint ratio form** ([Zhang2005], Section 1, Theorem 3, `Alb₃`): taking two independent
+  endpoint minima `mA · loadFst x i ≤ wtFst x` and `mB · loadSnd y i ≤ wtSnd y` with
+  `0 < ∑_{(x, y) ∈ R} w(x, y)` yields `(1 - δ) √(mA · mB) ≤ 2 T`
   (`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value` and
   `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le`).
-* **Strong pairwise ratio form** [Zhang2005], Theorem 3 (`Alb₃`): if `0 < ∑_{(x, y) ∈ R} w(x, y)`
-  and `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` whenever `(x, y) ∈ R`, `xᵢ ≠ yᵢ`, and
-  `0 < w(x, y)`, rescaling via `Cslib.Quantum.WeightScheme.rescale` reduces pairwise load bounds
-  to per-endpoint load bounds and yields `(1 - δ) √M ≤ 2 T`
-  (`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value` and
-  `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le`).
-* **Subsumption of unweighted bounds** [Zhang2005], Theorem 5 (`Alb₂ ≤ Alb₃`): every unweighted
-  counting instance `(R, m, m', L)` embeds via `Cslib.Quantum.WeightScheme.ofUnweighted`.
+* **Pairwise ratio form** ([Zhang2005], Section 4, Theorem 11, `Alb₄`): taking the minimum over
+  one related pair and its differing coordinate, if `0 < ∑_{(x, y) ∈ R} w(x, y)`, `0 ≤ M`, and
+  `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` whenever `(x, y) ∈ R`, `xᵢ ≠ yᵢ`, and
+  `0 < w(x, y)`, then `(1 - δ) √M ≤ 2 T`
+  (`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value`,
+  `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le`, and
+  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`). In Lean, this is
+  proved internally by rescaling coordinate weights to reduce to the per-endpoint `Alb₃` bound.
+* **Subsumption of unweighted bounds** ([Zhang2005], Section 2, Theorem 5, `Alb₂ ≤ Alb₃`): every
+  unweighted counting instance `(R, m, m', L)` embeds via `Cslib.Quantum.WeightScheme.ofUnweighted`.
 
 ## Main definitions
 
@@ -50,8 +52,6 @@ value-oracle bounds (`runValue`) and their `phaseStep` bit-query specializations
 * `Cslib.Quantum.WeightScheme.weightSum`, `Cslib.Quantum.WeightScheme.wtFst`,
   `Cslib.Quantum.WeightScheme.wtSnd`: pair-weight sums.
 * `Cslib.Quantum.WeightScheme.loadFst`, `Cslib.Quantum.WeightScheme.loadSnd`: coordinate loads.
-* `Cslib.Quantum.WeightScheme.rescale`: rescaling from pairwise ("strong") to per-endpoint
-  ("weak") load bounds.
 * `Cslib.Quantum.WeightScheme.ofUnweighted`: weight scheme induced by unweighted counts.
 
 ## Main results
@@ -62,20 +62,18 @@ value-oracle bounds (`runValue`) and their `phaseStep` bit-query specializations
 * `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value`,
   `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value`,
   `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le`, and
-  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le`: per-endpoint ratio
-  forms.
-* `Cslib.Quantum.WeightScheme.rescale_R`, `Cslib.Quantum.WeightScheme.rescale_w`,
-  `Cslib.Quantum.WeightScheme.rescale_loadFst_le`,
-  `Cslib.Quantum.WeightScheme.rescale_loadSnd_le`,
-  `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value`,
+  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le`: Zhang's per-endpoint
+  `Alb₃` ratio bound ([Zhang2005], Section 1, Theorem 3).
+* `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value`,
   `Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le`, and
-  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`: Zhang's strong
-  pairwise `Alb₃` ratio bound and its reduction to per-endpoint load bounds.
+  `Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`: Zhang's pairwise
+  `Alb₄` ratio bound ([Zhang2005], Section 4, Theorem 11), proved internally by rescaling coordinate
+  weights to reduce to `Alb₃`.
 * `Cslib.Quantum.WeightScheme.ofUnweighted`, `Cslib.Quantum.WeightScheme.ofUnweighted_wtFst`,
   `Cslib.Quantum.WeightScheme.ofUnweighted_wtSnd`,
   `Cslib.Quantum.WeightScheme.ofUnweighted_loadFst_le`,
   `Cslib.Quantum.WeightScheme.ofUnweighted_loadSnd_le`: unweighted-to-weighted embedding
-  (`Alb₂ ≤ Alb₃`).
+  ([Zhang2005], Section 2, Theorem 5, `Alb₂ ≤ Alb₃`).
 
 ## References
 
@@ -222,11 +220,11 @@ theorem one_sub_two_mul_sqrt_mul_sum_le {N : ℕ} [Fintype W] (S : WeightScheme 
     hvA hvB hA hB
 
 /-- **Weighted quantum adversary bound for value-query algorithms, per-endpoint ratio form**
-(weak load-bound specialization of [Zhang2005], Theorem 3, lifted to arbitrary unitary value
-oracles `step`): if `0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and
-`mB · loadSnd y i ≤ wtSnd y`, then `(1 - δ) √(mA · mB) ≤ 2 T`. See
-`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value` for the strong pairwise
-`Alb₃` form. -/
+([Zhang2005], Section 1, Theorem 3, `Alb₃`, lifted to arbitrary unitary value oracles `step`): if
+`0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and `mB · loadSnd y i ≤ wtSnd y`, then
+`(1 - δ) √(mA · mB) ≤ 2 T`. See
+`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le_value` for the pairwise `Alb₄` form
+([Zhang2005], Section 4, Theorem 11). -/
 theorem one_sub_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype V] [Fintype W] [DecidableEq α]
     (S : WeightScheme ι α)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -256,7 +254,8 @@ theorem one_sub_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype V] [Fintype W
         rw [mul_assoc, ← Real.sqrt_mul (by positivity), hid, Real.sqrt_one, mul_one]
 
 /-- **Weighted quantum adversary bound for value-query algorithms and multi-outcome readouts,
-ratio form**: `(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
+per-endpoint `Alb₃` ratio form** ([Zhang2005], Section 1, Theorem 3):
+`(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
 theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype V] [Fintype W]
     [DecidableEq α] {β : Type*} [DecidableEq β] (S : WeightScheme ι α)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -275,11 +274,11 @@ theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value [Fintype ι] [Fintype 
       out (hne p hp) (h₁ p hp) (h₂ p hp) hε)
     hmA hmB hA hB
 
-/-- **Weighted quantum adversary bound, per-endpoint ratio form** (weak load-bound specialization
-of [Zhang2005], Theorem 3): if `0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and
+/-- **Weighted quantum adversary bound, per-endpoint ratio form** ([Zhang2005], Section 1,
+Theorem 3, `Alb₃`): if `0 < ∑ p ∈ R, w p`, `mA · loadFst x i ≤ wtFst x`, and
 `mB · loadSnd y i ≤ wtSnd y`, then `(1 - δ) √(mA · mB) ≤ 2 T`. See
-`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le` for the strong pairwise `Alb₃`
-form. -/
+`Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_mul_le` for the pairwise `Alb₄` form
+([Zhang2005], Section 4, Theorem 11). -/
 theorem one_sub_mul_sqrt_le_of_load_le {N : ℕ} [Fintype W] (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (hW : 0 < S.weightSum) {δ : ℝ}
@@ -292,8 +291,7 @@ theorem one_sub_mul_sqrt_le_of_load_le {N : ℕ} [Fintype W] (S : WeightScheme (
     (by simpa only [runValue_phaseStep] using hδ) hmA hmB hA hB
 
 /-- **Weighted quantum adversary bound for Boolean outputs, per-endpoint ratio form**
-(weak load-bound specialization of [Zhang2005], Theorem 3):
-`(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
+([Zhang2005], Section 1, Theorem 3, `Alb₃`): `(1 - 2√(ε(1-ε))) √(mA · mB) ≤ 2 T`. -/
 theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le {N : ℕ} [Fintype W]
     (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
@@ -348,13 +346,7 @@ private theorem rescale_sq_le [DecidableEq α] [DecidableEq (ι → α)]
               rw [Real.mul_self_sqrt hC0]
           _ = S.u p i * √C * S.wtFst p.1 * (S.v p i * √C * S.wtSnd p.2) := by ring
 
-/-- Rescaled weight scheme reducing pairwise ("strong") load bounds
-`loadFst x i * loadSnd y i ≤ C * wtFst x * wtSnd y` on positive-weight differing pairs to
-per-endpoint ("weak") load bounds `loadFst' x i ≤ √C * wtFst x` and
-`loadSnd' y i ≤ √C * wtSnd y` ([Zhang2005], Theorem 3): keeps `R` and `w` unchanged and sets
-`u'(p, i) = u(p, i) * √C * wtFst(p.1) / loadFst(p.1, i)` and
-`v'(p, i) = v(p, i) * √C * wtSnd(p.2) / loadSnd(p.2, i)`. -/
-noncomputable def rescale [DecidableEq α] [DecidableEq (ι → α)]
+private noncomputable def rescale [DecidableEq α] [DecidableEq (ι → α)]
     (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
     (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
       S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2) :
@@ -372,48 +364,6 @@ noncomputable def rescale [DecidableEq α] [DecidableEq (ι → α)]
       (S.wtSnd_nonneg p.2)) (S.loadSnd_nonneg p.2 i)
   sq_le := rescale_sq_le S C hC0 hC
 
-/-- Rescaling leaves the relation `R` unchanged. -/
-theorem rescale_R [DecidableEq α] [DecidableEq (ι → α)]
-    (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-      S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2) :
-    (S.rescale C hC0 hC).R = S.R := by
-  rfl
-
-/-- Rescaling leaves the pair weight function `w` unchanged. -/
-theorem rescale_w [DecidableEq α] [DecidableEq (ι → α)]
-    (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-      S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2) :
-    (S.rescale C hC0 hC).w = S.w := by
-  rfl
-
-/-- Rescaling leaves `weightSum` unchanged. -/
-theorem rescale_weightSum [DecidableEq α] [DecidableEq (ι → α)]
-    (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-      S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2) :
-    (S.rescale C hC0 hC).weightSum = S.weightSum := by
-  rfl
-
-/-- Rescaling leaves first-endpoint weights `wtFst` unchanged. -/
-theorem rescale_wtFst [DecidableEq α] [DecidableEq (ι → α)]
-    (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-      S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2)
-    (x : ι → α) :
-    (S.rescale C hC0 hC).wtFst x = S.wtFst x := by
-  rfl
-
-/-- Rescaling leaves second-endpoint weights `wtSnd` unchanged. -/
-theorem rescale_wtSnd [DecidableEq α] [DecidableEq (ι → α)]
-    (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
-    (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
-      S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2)
-    (y : ι → α) :
-    (S.rescale C hC0 hC).wtSnd y = S.wtSnd y := by
-  rfl
-
 private theorem sum_le_of_eq_mul_div_sum {β : Type*} {s : Finset β} {f : β → ℝ} (g : β → ℝ)
     {b : ℝ} (hb : 0 ≤ b) (hf : ∀ p ∈ s, f p = g p * b / ∑ q ∈ s, g q) :
     ∑ p ∈ s, f p ≤ b := by
@@ -423,8 +373,7 @@ private theorem sum_le_of_eq_mul_div_sum {β : Type*} {s : Finset β} {f : β �
     exact hb
   · exact (mul_div_cancel_left₀ b hne).le
 
-/-- Per-endpoint first-coordinate load bound for `WeightScheme.rescale`. -/
-theorem rescale_loadFst_le [DecidableEq α] [DecidableEq (ι → α)]
+private theorem rescale_loadFst_le [DecidableEq α] [DecidableEq (ι → α)]
     (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
     (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
       S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2)
@@ -434,8 +383,7 @@ theorem rescale_loadFst_le [DecidableEq α] [DecidableEq (ι → α)]
     (mul_nonneg (Real.sqrt_nonneg C) (S.wtFst_nonneg x)) fun _ hp => by
     simp only [rescale, loadFst, (mem_filter.1 hp).2.2, mul_assoc]
 
-/-- Per-endpoint second-coordinate load bound for `WeightScheme.rescale`. -/
-theorem rescale_loadSnd_le [DecidableEq α] [DecidableEq (ι → α)]
+private theorem rescale_loadSnd_le [DecidableEq α] [DecidableEq (ι → α)]
     (S : WeightScheme ι α) (C : ℝ) (hC0 : 0 ≤ C)
     (hC : ∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
       S.loadFst p.1 i * S.loadSnd p.2 i ≤ C * S.wtFst p.1 * S.wtSnd p.2)
@@ -445,11 +393,12 @@ theorem rescale_loadSnd_le [DecidableEq α] [DecidableEq (ι → α)]
     (mul_nonneg (Real.sqrt_nonneg C) (S.wtSnd_nonneg y)) fun _ hp => by
     simp only [rescale, loadSnd, (mem_filter.1 hp).2.2, mul_assoc]
 
-/-- **Strong weighted quantum adversary bound for value-query algorithms** ([Zhang2005],
-Theorem 3, `Alb₃`, lifted to arbitrary unitary value oracles `step`): if `0 < ∑ p ∈ R, w p`,
-`0 ≤ M`, and `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` for every `(x, y) ∈ R` with
-`xᵢ ≠ yᵢ` and `0 < w(x, y)`, then `(1 - δ) √M ≤ 2 T`. Derived by reducing to per-endpoint load
-bounds via `WeightScheme.rescale`. -/
+/-- **Pairwise weighted quantum adversary bound for value-query algorithms** ([Zhang2005],
+Section 4, Theorem 11, `Alb₄`, lifted to arbitrary unitary value oracles `step`): if
+`0 < ∑ p ∈ R, w p`, `0 ≤ M`, and `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` for every
+`(x, y) ∈ R` with `xᵢ ≠ yᵢ` and `0 < w(x, y)`, then `(1 - δ) √M ≤ 2 T`. Proved internally by
+rescaling the coordinate weights `u, v` to reduce to the per-endpoint `Alb₃` bound
+`one_sub_mul_sqrt_le_of_load_le_value`. -/
 theorem one_sub_mul_sqrt_le_of_load_mul_le_value [Fintype ι] [Fintype V] [Fintype W]
     [DecidableEq α] (S : WeightScheme ι α)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -471,21 +420,17 @@ theorem one_sub_mul_sqrt_le_of_load_mul_le_value [Fintype ι] [Fintype V] [Finty
   have hcancel : √M * √M⁻¹ = 1 := by
     rw [← Real.sqrt_mul hMpos.le, mul_inv_cancel₀ hMpos.ne', Real.sqrt_one]
   have hbd := S'.one_sub_mul_sqrt_le_of_load_le_value step U hψ₀ T
-    (by rwa [rescale_weightSum]) hδ (mA := √M) (mB := √M)
+    hW hδ (mA := √M) (mB := √M)
     (Real.sqrt_nonneg M) (Real.sqrt_nonneg M)
-    (fun x _ i => by
-      rw [rescale_wtFst]
-      exact (mul_le_mul_of_nonneg_left (S.rescale_loadFst_le _ _ hC x i)
-        (Real.sqrt_nonneg M)).trans_eq (by rw [← mul_assoc, hcancel, one_mul]))
-    (fun y _ i => by
-      rw [rescale_wtSnd]
-      exact (mul_le_mul_of_nonneg_left (S.rescale_loadSnd_le _ _ hC y i)
-        (Real.sqrt_nonneg M)).trans_eq (by rw [← mul_assoc, hcancel, one_mul]))
+    (fun x _ i => (mul_le_mul_of_nonneg_left (S.rescale_loadFst_le _ _ hC x i)
+      (Real.sqrt_nonneg M)).trans_eq (by rw [← mul_assoc, hcancel, one_mul]; rfl))
+    (fun y _ i => (mul_le_mul_of_nonneg_left (S.rescale_loadSnd_le _ _ hC y i)
+      (Real.sqrt_nonneg M)).trans_eq (by rw [← mul_assoc, hcancel, one_mul]; rfl))
   rwa [Real.sqrt_mul_self (Real.sqrt_nonneg M)] at hbd
 
-/-- **Strong weighted quantum adversary bound** ([Zhang2005], Theorem 3, `Alb₃`): if
-`0 < ∑ p ∈ R, w p`, `0 ≤ M`, and `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` for every
-`(x, y) ∈ R` with `xᵢ ≠ yᵢ` and `0 < w(x, y)`, then `(1 - δ) √M ≤ 2 T`. -/
+/-- **Pairwise weighted quantum adversary bound** ([Zhang2005], Section 4, Theorem 11, `Alb₄`):
+if `0 < ∑ p ∈ R, w p`, `0 ≤ M`, and `M · (loadFst x i · loadSnd y i) ≤ wtFst x · wtSnd y` for
+every `(x, y) ∈ R` with `xᵢ ≠ yᵢ` and `0 < w(x, y)`, then `(1 - δ) √M ≤ 2 T`. -/
 theorem one_sub_mul_sqrt_le_of_load_mul_le {N : ℕ} [Fintype W] (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (hW : 0 < S.weightSum) {δ : ℝ}
@@ -497,8 +442,8 @@ theorem one_sub_mul_sqrt_le_of_load_mul_le {N : ℕ} [Fintype W] (S : WeightSche
   S.one_sub_mul_sqrt_le_of_load_mul_le_value phaseStep U hψ₀ T hW
     (by simpa only [runValue_phaseStep] using hδ) hM0 hM
 
-/-- **Strong weighted quantum adversary bound for Boolean outputs** ([Zhang2005], Theorem 3,
-`Alb₃`): `(1 - 2√(ε(1-ε))) √M ≤ 2 T`. -/
+/-- **Pairwise weighted quantum adversary bound for Boolean outputs** ([Zhang2005], Section 4,
+Theorem 11, `Alb₄`): `(1 - 2√(ε(1-ε))) √M ≤ 2 T`. -/
 theorem one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le {N : ℕ} [Fintype W]
     (S : WeightScheme (Fin N) Bool)
     (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
