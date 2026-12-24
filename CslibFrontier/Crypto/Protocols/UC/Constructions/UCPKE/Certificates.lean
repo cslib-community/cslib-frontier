@@ -7,14 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Replay
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -54,8 +51,6 @@ bound) for `compSim (pkeSim E) A`.
 * `Cslib.Crypto.Protocols.UC.pkeSim_isPPT`: `pkeSim E` is strict PPT whenever `E.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.compSim_pkeSim_isPPT`: `compSim (pkeSim E) A` is strict PPT for
   every strict-PPT adversary `A` whenever `E.IsPPT`.
-* `Cslib.Crypto.Protocols.UC.adversaryCap_compSim`: composing any adversary `A` with a globally
-  reply-bounded simulator `D` preserves `Computational.AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.fpke_isPPT`: `fpke validMsg dummy` is strict PPT whenever `validMsg`
   and `dummy` are computable in polynomial time.
 * `Cslib.Crypto.Protocols.UC.pkeProtocol_isPPT`: `pkeProtocol E` is strict PPT whenever `E.IsPPT`
@@ -410,143 +405,6 @@ theorem compSim_pkeSim_isPPT {Q R : Type} {control : WordPort Q R}
   refine a.isPPT_comp_of_replyBounded_boundedState (pkeSimCertificate hE) (pkeSim_isReplyBounded E)
     B hB fun p q s y hy => ?_
   exact pkeSim_boundedState hK p q s y hy
-
-/-! ### `AdversaryCap` preservation under reply-bounded simulator composition -/
-
-private theorem runWith_lowerWith_liftComp_eq
-    {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ α State : Type}
-    {party : WordPort (Fin n × In) (Option Out)}
-    {net₁ : WordPort NetQ₁ NetR₁} {net₂ : WordPort NetQ₂ NetR₂}
-    (D : Machine (netSpec NetQ₂ NetR₂) (netSpec NetQ₁ NetR₁)) (b L : ℕ)
-    (hbd : ∀ q s (x : _ × D.State),
-      x ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.exec party net₂) b
-        (((liftAdversary D).handle q).run s)) →
-      ((WordInterface.exec party net₁).reply q x.1).length ≤ L)
-    (oI : (WordInterface.exec party net₂).Channel × List Bool → StateT State PMF (List Bool))
-    (prog : ProbOracleComp (execSpec n In Out NetQ₁ NetR₁) α) (sD : D.State) (sO : State) :
-    let i₁ := WordInterface.exec party net₁
-    let i₂ := WordInterface.exec party net₂
-    let oR : i₁.Channel × List Bool → StateT (D.State × State) PMF (List Bool) :=
-      fun cw st =>
-        let q := i₁.decodeQuery cw.1 cw.2
-        (ProbOracleComp.runWith oI
-          (ProbOracleComp.lowerWith i₂ b (((liftAdversary D).handle q).run st.1)) st.2).map
-          fun x => (i₁.reply q x.1.1, (x.1.2, x.2))
-    (ProbOracleComp.runWith oR (ProbOracleComp.lowerWith i₁ L prog) (sD, sO)).map
-        (fun x => ((x.1, x.2.1), x.2.2)) =
-      ProbOracleComp.runWith oI
-        (ProbOracleComp.lowerWith i₂ b ((liftAdversary D).runFrom prog sD)) sO := by
-  intro i₁ i₂ oR
-  induction prog generalizing sD sO with
-  | pure a =>
-    change (ProbOracleComp.runWith oR (ProbOracleComp.lowerWith i₁ L (pure a)) (sD, sO)).map _ = _
-    uc_norm [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
-  | liftBind op cont ih =>
-    cases op with
-    | inl k =>
-      uc_norm [show PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ _) cont =
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) from rfl, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map]
-      exact congrArg _ (funext fun a => ih a sD sO)
-    | inr q =>
-      uc_norm [show PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ _) cont =
-        (ProbOracleComp.query q >>= cont) from rfl, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, oR]
-      rw [i₁.decodeQuery_request]
-      refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-      rw [List.take_of_length_le (hbd q sD x.1 (ProbOracleComp.mem_support_of_mem oI hx)),
-        i₁.decodeReply_reply]
-      exact ih x.1.1 x.1.2 x.2
-
-private theorem liftAdversary_comp_handle {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    (D : Machine (netSpec NetQ₂ NetR₂) (netSpec NetQ₁ NetR₁))
-    (A : Machine (netSpec NetQ₁ NetR₁) (netSpec AdvQ AdvR))
-    (q : Fin n × In ⊕ AdvQ) (sA : A.State) (sD : D.State) :
-    ((liftAdversary (n := n) (In := In) (Out := Out) (A.comp D)).handle q).run (sA, sD) =
-      Equiv.prodAssoc _ _ _ <$>
-        (liftAdversary D).runFrom (((liftAdversary A).handle q).run sA) sD := by
-  cases q with
-  | inl p =>
-    dsimp only [liftAdversary, Machine.liftRight, Machine.comp, StateT.lift, StateT.run]
-    uc_norm [bind_pure_comp, Machine.runFrom_query]
-  | inr e =>
-    exact (Machine.liftRightProgram_map _ _ _).trans
-      (congrArg _ (Machine.runFrom_liftRight_liftRightProgram _ D ((A.handle e).run sA) sD).symm)
-
-private theorem repliesFitOn_compSim_of_replyBounded
-    {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR α State : Type}
-    {party : WordPort (Fin n × In) (Option Out)}
-    {net₁ : WordPort NetQ₁ NetR₁} {net₂ : WordPort NetQ₂ NetR₂} {control : WordPort AdvQ AdvR}
-    (D : Machine (netSpec NetQ₂ NetR₂) (netSpec NetQ₁ NetR₁))
-    (A : Machine (netSpec NetQ₁ NetR₁) (netSpec AdvQ AdvR))
-    (b L_D L_A : ℕ)
-    (hbd : ∀ q s (x : _ × D.State),
-      x ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.exec party net₂) b
-        (((liftAdversary D).handle q).run s)) →
-      ((WordInterface.exec party net₁).reply q x.1).length ≤ L_D)
-    (oI : (WordInterface.exec party net₂).Channel × List Bool → StateT State PMF (List Bool))
-    {prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α}
-    {sA : (liftAdversary (n := n) (In := In) (Out := Out) A).State} {st : D.State × State}
-    (hfitA : RepliesFitOn (liftAdversary (n := n) (In := In) (Out := Out) A)
-      (WordInterface.exec party net₁) (WordInterface.exec party control) L_D L_A
-      (fun cw st =>
-        let q := (WordInterface.exec party net₁).decodeQuery cw.1 cw.2
-        (ProbOracleComp.runWith oI
-          (ProbOracleComp.lowerWith (WordInterface.exec party net₂) b
-            (((liftAdversary D).handle q).run st.1)) st.2).map
-          fun x => ((WordInterface.exec party net₁).reply q x.1.1, (x.1.2, x.2)))
-      prog sA st) :
-    RepliesFitOn (liftAdversary (n := n) (In := In) (Out := Out) (A.comp D))
-      (WordInterface.exec party net₂) (WordInterface.exec party control) b L_A oI
-      prog (sA, st.1) st.2 := by
-  induction hfitA with
-  | pure a sA' st' =>
-    exact RepliesFitOn.pure (m := liftAdversary (A.comp D)) a (sA', st'.1) st'.2
-  | coin _ ih => exact .coin ih
-  | @query q cont sA' st' fits _ ih =>
-    have hstep := congrArg (PMF.map (Prod.map (Equiv.prodAssoc _ _ _) id))
-      (runWith_lowerWith_liftComp_eq D b L_D hbd oI
-        (((liftAdversary A).handle q).run sA') st'.1 st'.2).symm
-    have hL := (congrArg (fun p => ProbOracleComp.runWith oI
-      (ProbOracleComp.lowerWith (WordInterface.exec party net₂) b p) st'.2)
-      (liftAdversary_comp_handle D A q sA' st'.1)).trans
-      ((congrArg (fun p => ProbOracleComp.runWith oI p st'.2)
-        (ProbOracleComp.simulate_map _ _ _)).trans
-        ((ProbOracleComp.runWith_map _ _ _ _).trans (hstep.trans (PMF.map_comp _ _ _))))
-    refine .query (fun x hx => ?_) (fun x hx => ?_) <;>
-      · obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hL ▸ hx)
-        first | exact fits y hy | exact ih y hy
-
-/-- Composing any adversary `A` with a globally reply-bounded simulator `D` preserves
-`Computational.AdversaryCap`: every exported reply of `liftAdversary D` fits in a polynomial-time
-computable bound `L_D e`, so instantiating `A`'s `AdversaryCap` at reply bound `L_D e` bounds
-`compSim D A`. -/
-theorem adversaryCap_compSim {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    {party : WordPort (Fin n × In) (Option Out)}
-    {net₁ : WordPort NetQ₁ NetR₁} {net₂ : WordPort NetQ₂ NetR₂} {control : WordPort AdvQ AdvR}
-    {D : Adversary n NetQ₁ NetR₁ NetQ₂ NetR₂} {A : Adversary n AdvQ AdvR NetQ₁ NetR₁}
-    (hDR : Machine.IsReplyBounded D (WordInterface.net net₂) (WordInterface.net net₁))
-    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
-    (hcapA : Computational.AdversaryCap party net₁ control A C Z) :
-    Computational.AdversaryCap party net₂ control (compSim D A) C Z := by
-  obtain ⟨bD, hbD, hleD⟩ := hDR.liftRight (iL := WordInterface.net party)
-  obtain ⟨cD, dD, hmajD⟩ := hbD.exists_le
-  obtain ⟨capA, hcapA_poly, hfitA⟩ := hcapA
-  let L_D (e : EnvParam) : ℕ :=
-    cD * ((encPPTParam n ⟨e.secParam, e.replyBound, C⟩).length + 1) ^ dD
-  have _ : ComputableInPolyTime (fun _ : EnvParam => C) encEnvParam
-      (encFinite (Finset (Fin n))) := .const C
-  have hL_D : ComputableInPolyTime L_D encEnvParam encUnary := by realize_ppt [L_D]
-  refine ⟨fun e => capA ⟨e.secParam, L_D e, e.aux⟩, by realize_ppt,
-    fun e State oI sO ⟨sA0, sD0⟩ hs0 => ?_⟩
-  supp_cases hs0 [liftAdversary, compSim, Machine.liftRight, Machine.comp,
-    ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, _, sA', hsA', hEq⟩
-  exact repliesFitOn_compSim_of_replyBounded (D e.secParam C) (A e.secParam C) e.replyBound
-    (L_D e) (capA ⟨e.secParam, L_D e, e.aux⟩) (fun q s x hx =>
-      (hleD ⟨e.secParam, e.replyBound, C⟩ q s x hx).trans (hmajD ⟨e.secParam, e.replyBound, C⟩))
-    oI (hfitA ⟨e.secParam, L_D e, e.aux⟩ _ _ (sD0, sO) sA0 ((Prod.mk.inj hEq).1 ▸ hsA'))
 
 /-! ### Strict-PPT certificates for `fpke` and `pkeProtocol` -/
 

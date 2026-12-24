@@ -538,8 +538,9 @@ theorem advantage_hybridWordGame_endpoints_eq_cca2 (E : WordPKEScheme) (C : Fins
     abs_mul, Nat.abs_cast]
 
 /-- Original library algebraic identity helper (not a security theorem; #5293, #8377): for
-`0 ∉ C`, equates the UC distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E`
-(which uses a sealed-key `0 ∈ C` corruption model when `0 ∈ C`) and
+`0 ∉ C` (including `C = {1}` under sealed-coin black-box port corruption), equates the UC
+distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E` (which also uses a
+sealed-key corruption model when `0 ∈ C`) and
 `(fpke E.validMsg E.dummy).toProtocol` with simulator `compSim (pkeSim E) A` to
 `dyadicSize (hops κ)` times the 1CCA advantage of `pkeCCA2Adversary E C draw clk decBound machine
 hops`, given leakage self-consistency (`hdummyValid`, `hdummyIdem`), reply-fitting bounds `hfitR`

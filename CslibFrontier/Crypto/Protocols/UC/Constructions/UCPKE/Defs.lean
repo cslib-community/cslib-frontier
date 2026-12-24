@@ -64,8 +64,8 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
   holds for `C = {0}` and `C = {0, 1}` for arbitrary `E`, needing neither IND-CCA nor correctness.
   Simulator-independent admissible-tester emulation and `Computational.BoundedEmulation` live in
   `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`. Strict-PPT certificates for
-  `pkeProtocol`, `fpke`, `pkeSim`, and `compSim (pkeSim E) A` (plus `adversaryCap_compSim` and a
-  global reply bound for `pkeSim`) live in
+  `pkeProtocol`, `fpke`, `pkeSim`, and `compSim (pkeSim E) A` (plus a global reply bound for
+  `pkeSim`) live in
   `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
 
 ## Main definitions

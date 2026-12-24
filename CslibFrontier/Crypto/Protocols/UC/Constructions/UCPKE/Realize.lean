@@ -98,7 +98,6 @@ single-challenge `Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.en
 * `Cslib.Crypto.Protocols.UC.protocolCap_pkeProtocol_of_outputBounded`,
   `Cslib.Crypto.Protocols.UC.pkeSourceProfile_tests_dummy_of_outputBounded`,
   `Cslib.Crypto.Protocols.UC.execCut_pkeProtocol_tests_dummy_of_outputBounded`,
-  `Cslib.Crypto.Protocols.UC.protocolCap_fpke_compSim_of_outputBounded`,
   `Cslib.Crypto.Protocols.UC.witness_pkeProtocol_execCut_of_outputBounded`,
   `Cslib.Crypto.Protocols.UC.boundedEmulation_pkeProtocol_of_outputBounded`: unconditional
   dummy-adversary tester admission, ideal-side `ExecCap` transfer, and full
@@ -249,14 +248,6 @@ private theorem overflowFlagOracle_of_repliesFit {ιE α : Type} {E : ιE → Ty
     simpa only [not_lt.mpr (fits _ hmem), ↓reduceIte, List.take_of_length_le (fits _ hmem),
       iE.decodeReply_reply] using ih _ hmem
 
-private theorem pmf_bind_apply_le_add {α : Type} (d : PMF α) (f g h : α → PMF Bool)
-    (hle : ∀ x, f x true ≤ g x true + h x true) :
-    (d.bind f) true ≤ (d.bind g) true + (d.bind h) true := by
-  simp only [PMF.bind_apply]
-  rw [← CompleteLattice.summable.tsum_add CompleteLattice.summable]
-  exact CompleteLattice.summable.tsum_le_tsum
-    (fun x => (mul_le_mul_right (hle x) (d x)).trans_eq (mul_add _ _ _)) CompleteLattice.summable
-
 private theorem untrunc_lowerWith_le_overflow {ιE S : Type} {E : ιE → Type}
     (iE : WordInterface E) (o : (q : ιE) → StateT S PMF (E q)) (L : ℕ)
     (prog : ProbOracleComp E Bool) (s : S) :
@@ -282,8 +273,8 @@ private theorem untrunc_lowerWith_le_overflow {ιE S : Type} {E : ιE → Type}
         overflowFlagOracle_coin_step]
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_sample, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-      exact ⟨pmf_bind_apply_le_add _ _ _ _ fun i => (ih i s).1,
-        pmf_bind_apply_le_add _ _ _ _ fun i => (ih i s).2⟩
+      exact ⟨PMF.bind_apply_le_add_on_support _ true fun i _ => (ih i s).1,
+        PMF.bind_apply_le_add_on_support _ true fun i _ => (ih i s).2⟩
     | inr q =>
       have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
           (ProbOracleComp.query q >>= cont) := rfl
@@ -293,29 +284,14 @@ private theorem untrunc_lowerWith_le_overflow {ιE S : Type} {E : ιE → Type}
         ProbOracleComp.runWith_query, iE.encodeOracle_apply]
       rw [iE.decodeQuery_request]
       simp only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def, Prod.map, id_eq]
-      refine ⟨pmf_bind_apply_le_add _ _ _ _ fun p => ?_,
-        pmf_bind_apply_le_add _ _ _ _ fun p => ?_⟩ <;>
+      refine ⟨PMF.bind_apply_le_add_on_support _ true fun p _ => ?_,
+        PMF.bind_apply_le_add_on_support _ true fun p _ => ?_⟩ <;>
       · by_cases hlt : L < (iE.reply q p.1).length
         · simp only [hlt, ↓reduceIte, PMF.pure_apply_self]
           exact (PMF.coe_le_one _ _).trans le_add_self
         · have hle : (iE.reply q p.1).length ≤ L := by omega
           simp only [hlt, ↓reduceIte, List.take_of_length_le hle, iE.decodeReply_reply]
           first | exact (ih p.1 p.2).1 | exact (ih p.1 p.2).2
-
-private theorem advantage_le_succProbability_of_le_add {μu μt μb : Game}
-    (h1 : μu true ≤ μt true + μb true) (h2 : μt true ≤ μu true + μb true) :
-    Game.advantage μu μt ≤ Game.succProbability μb := by
-  have hr1 : (μu true).toReal ≤ (μt true).toReal + (μb true).toReal := by
-    rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    exact ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-      h1
-  have hr2 : (μt true).toReal ≤ (μu true).toReal + (μb true).toReal := by
-    rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    exact ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-      h2
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability, abs_le]
-  constructor <;> linarith
 
 private noncomputable def detectOverflowHandler (L : ℕ)
     (q : pkeExecWire.Channel × List Bool) :
@@ -484,11 +460,9 @@ private theorem sampled_untrunc_lowerWith_advantage_le
       (ProbOracleComp.runWith (fun q st => Machine.closeEval (((M κ).handle q).run st))
         (Z κ aux) s0).map Prod.fst := fun aux => Protocols.SSP.eval_run_eq_runWith _ _
   simp_rw [hstep]
-  exact advantage_le_succProbability_of_le_add
-    (pmf_bind_apply_le_add _ _ _ _ fun aux => pmf_bind_apply_le_add _ _ _ _ fun s0 =>
-      (untrunc_lowerWith_le_overflow iE _ (L κ aux) (Z κ aux) s0).1)
-    (pmf_bind_apply_le_add _ _ _ _ fun aux => pmf_bind_apply_le_add _ _ _ _ fun s0 =>
-      (untrunc_lowerWith_le_overflow iE _ (L κ aux) (Z κ aux) s0).2)
+  exact Game.advantage_bind_le_succProbability_bind _ _ _ _ fun aux =>
+    Game.bind_apply_le_add_bind_apply _ _ _ _ true fun s0 =>
+      untrunc_lowerWith_le_overflow iE _ (L κ aux) (Z κ aux) s0
 
 /-! ### Generic simulator-independent UC emulation from single-challenge IND-CCA2 -/
 
@@ -1363,8 +1337,7 @@ private theorem repliesFitOn_fpke_runFrom_pkeSim {E : WordPKEScheme} {B : ℕ �
     | inl m =>
       uc_norm [show PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ _) cont =
         (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) from rfl]
-      exact RepliesFitOn.coin fun a =>
-        ih a (queriesSatisfy_lowerWith_coin pkeExecWire (B κ + 7) Qmax m cont hqs a) sSim sF hinv
+      exact .coin fun a => ih a (queriesSatisfy_lowerWith_coin _ _ _ _ _ hqs a) sSim sF hinv
     | inr q =>
       have hqsQ := queriesSatisfy_lowerWith_query pkeExecWire (B κ + 7) Qmax q cont hqs
       uc_norm [show PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ _) cont =
@@ -1374,10 +1347,9 @@ private theorem repliesFitOn_fpke_runFrom_pkeSim {E : WordPKEScheme} {B : ℕ �
           fun r sF' hr hinv' => ih r (hqsQ.2 r (hr.trans (by omega))) sSim sF' hinv').1
       · rw [show (((liftAdversary (pkeSim E κ C)).handle (.inr (.inl (i, x)))).run sSim >>=
               fun p => (liftAdversary (pkeSim E κ C)).runFrom (cont p.1) p.2 >>= k) =
-            (ProbOracleComp.query (.inr (.inl (i, x))) >>= fun r =>
-              (liftAdversary (pkeSim E κ C)).runFrom
-                (cont (.inl (match (r : RoutedNetR PKEOutput PKEBackR) with
-                  | .inl o? => o? | .inr _ => none))) sSim >>= k) by
+            (ProbOracleComp.query (.inr (.inl (i, x))) >>=
+              fun (r : RoutedNetR PKEOutput PKEBackR) => (liftAdversary (pkeSim E κ C)).runFrom
+                (cont (.inl (match r with | .inl o? => o? | .inr _ => none))) sSim >>= k) by
           conv_lhs => simp only [liftAdversary, Machine.liftRight, pkeSim, StateT.run,
             Machine.liftRightProgram_bind, Machine.liftRightProgram_query, queryNet, bind_assoc]
           exact congrArg (Bind.bind _) (funext fun r => by cases r <;> uc_norm)]
@@ -1394,7 +1366,7 @@ private theorem repliesFitOn_fpke_runFrom_pkeSim {E : WordPKEScheme} {B : ℕ �
 ideal-side `Computational.ProtocolCap` against `(fpke E.validMsg E.dummy).toProtocol` for every
 strict-PPT adversary `A`, every strict-PPT environment `Z` with `AdversaryCap`, and every static
 corruption set `C ⊆ Fin 2`. -/
-theorem protocolCap_fpke_compSim_of_outputBounded {E : WordPKEScheme}
+private theorem protocolCap_fpke_compSim_of_outputBounded {E : WordPKEScheme}
     (hOB : E.OutputBounded) (hLeak : E.LeakagePPT)
     {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
@@ -1412,23 +1384,18 @@ theorem protocolCap_fpke_compSim_of_outputBounded {E : WordPKEScheme}
   let cap (e : EnvParam) := 2 * Qmax e + B e.secParam + 13
   have _ := ComputableInPolyTime.encoding_length (encProd encUnary encBits)
   refine ⟨cap, by realize_ppt [cap, Qmax], fun e State oracle sO s0 hs0 => ?_⟩
-  have hs0' : (s0 : PKEState) = { secParam := e.secParam, decryptorCorrupt := decide (0 ∈ C) } :=
-    (PMF.mem_support_pure_iff _ _).mp ((by simp [corruptRouter, IdealFunctionality.toProtocol,
-      fpke] : (corruptRouter C ((fpke E.validMsg E.dummy).toProtocol e.secParam C)).init.eval =
-      PMF.pure ({ secParam := e.secParam, decryptorCorrupt := decide (0 ∈ C) } : PKEState)) ▸ hs0)
-  rw [hs0', show absorbAdversary C (compSim (pkeSim E) A) Z e.secParam e.aux =
+  obtain rfl : s0 = { secParam := e.secParam, decryptorCorrupt := decide (0 ∈ C) } :=
+    (PMF.mem_support_pure_iff _ _).mp (by
+      simpa only [corruptRouter, IdealFunctionality.toProtocol, fpke, ProbComp.eval_pure] using hs0)
+  rw [show absorbAdversary C (compSim (pkeSim E) A) Z e.secParam e.aux =
       (liftAdversary (pkeSim E e.secParam C)).runFrom (absorbAdversary C A Z e.secParam e.aux)
         none >>= fun p => pure p.1 by
     dsimp only [absorbAdversary, compSim, liftAdversary]
     rw [Machine.liftRight_comp, Machine.link_comp, Machine.link]
     uc_norm [Machine.liftRight, pkeSim, map_eq_bind_pure_comp, Function.comp_def]]
   exact repliesFitOn_fpke_runFrom_pkeSim hKey hMsg hEnc hDec hLeak (b := e.replyBound)
-    (le_rfl : cap e ≤ cap e) _ (hqProg (e.secParam, e.aux)).2 none
-    { secParam := e.secParam, decryptorCorrupt := decide (0 ∈ C) }
-    ⟨rfl, (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ _ h =>
-      nomatch h), (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ h => nomatch h),
-      (fun _ _ h => nomatch h)⟩ (fun p => pure p.1) oracle sO fun a _ sF' _ => RepliesFitOn.pure
-      (m := corruptRouter C ((fpke E.validMsg E.dummy).toProtocol e.secParam C)) a sF' sO
+    (le_rfl : cap e ≤ cap e) _ (hqProg (e.secParam, e.aux)).2 none _ (by simp [IdealBoundedInv])
+    (fun p => pure p.1) oracle sO fun _ _ _ _ => by apply RepliesFitOn.pure
 
 /-- Designated witness on matched `Profile.execCut` profiles for any `OutputBounded`, perfectly
 correct, strict-PPT, `INDCCA2On`-secure `WordPKEScheme` `E` with `E.LeakagePPT`: carries both
@@ -1448,7 +1415,7 @@ theorem witness_pkeProtocol_execCut_of_outputBounded {E : WordPKEScheme}
       (pkeProtocol E) (fpke E.validMsg E.dummy).toProtocol A (compSim (pkeSim E) A) where
   eligible := ⟨compSim_pkeSim_isPPT hPPT hA.1, trivial⟩
   carry C Z hZ :=
-    ⟨hZ.1, adversaryCap_compSim (pkeSim_isReplyBounded E) hZ.2.1,
+    ⟨hZ.1, Computational.adversaryCap_compSim (pkeSim_isReplyBounded E) hZ.2.1,
       protocolCap_fpke_compSim_of_outputBounded hOB hLeak control A hA.1 C Z hZ.1 hZ.2.1⟩
   close C Z hZ :=
     (witness_pkeProtocol hPPT hLeak hCorr hCCA control A ⟨hA.1, trivial⟩).close C Z
