@@ -446,20 +446,6 @@ theorem compCode_range_left {Op : Type*} (n L : ℕ) (X : List (Op × List ℕ) 
   simp only [List.length_map, List.length_range] at hi
   simp [compCodeWire, hi, List.getD_eq_getElem?_getD]
 
-/-- Reading the inputs through the gate-free identity code `([], List.range n)` on `n` inputs is
-the identity. -/
-theorem compCodeWire_range_self {Op : Type*} (n : ℕ) :
-    compCodeWire (Op := Op) n ([], List.range n) = _root_.id := by
-  funext i
-  by_cases hi : i < n <;> simp [compCodeWire, hi, List.getD_eq_getElem?_getD]
-  omega
-
-private theorem compCode_range_right {Op : Type*} (n L : ℕ) (X : List (Op × List ℕ) × List ℕ)
-    (h : L = n) : compCode n X ([], List.range L) = X := by
-  rw [h]
-  obtain ⟨gs, outs⟩ := X
-  simp [compCode, compCodeWire_range_self]
-
 /-- Evaluating `compCodeWire` against a gate-free wiring code `([], (List.range L).map g)` routes
 inputs `i < L` via `g i` and shifts higher wires past `N`. -/
 theorem compCodeWire_range_map {Op : Type*} (N L : ℕ) (g : ℕ → ℕ) (i : ℕ) :
@@ -467,6 +453,22 @@ theorem compCodeWire_range_map {Op : Type*} (N L : ℕ) (g : ℕ → ℕ) (i : �
       if i < L then g i else N + (i - L) := by
   by_cases hi : i < L <;>
     simp [compCodeWire, hi, List.getD_eq_getElem?_getD]
+
+/-- Reading the inputs through the gate-free identity code `([], List.range n)` on `n` inputs is
+the identity. -/
+theorem compCodeWire_range_self {Op : Type*} (n : ℕ) :
+    compCodeWire (Op := Op) n ([], List.range n) = _root_.id := by
+  funext i
+  rw [← List.map_id (List.range n), compCodeWire_range_map]
+  split_ifs
+  · rfl
+  · exact Nat.add_sub_cancel' (by omega)
+
+private theorem compCode_range_right {Op : Type*} (n L : ℕ) (X : List (Op × List ℕ) × List ℕ)
+    (h : L = n) : compCode n X ([], List.range L) = X := by
+  rw [h]
+  obtain ⟨gs, outs⟩ := X
+  simp [compCode, compCodeWire_range_self]
 
 /-- Replicating a raw code multiplies its gate count by `k`. -/
 @[simp] theorem length_replicateCode {Op : Type*} (n k : ℕ)

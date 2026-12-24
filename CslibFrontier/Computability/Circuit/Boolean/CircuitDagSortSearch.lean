@@ -87,20 +87,6 @@ theorem buildHalves_id_code {S : Type*} [DagSubstMap S] {D : Dag WireExpr S F}
 
 variable [DagCodeFamilySums F]
 
-/-- At a composition `comp n d c` whose earlier part `c` is marked in the gate table `AG`, the
-search continues in `c` only, with the cutoff clipped to the argument count of `c`. -/
-theorem argPrevPredDesc_comp_allGates {D : Dag WireExpr SubstExpr F} {K : DagCache}
-    {AG : List Bool} {outFuel fuel budget i n d c target lo hi lim : ℕ} {steps : List PredStep}
-    (hx : D.nodes[i]? = some (.comp n d c)) (hAG : AG.getD c false = true) :
-    D.argPrevPredDesc K AG outFuel (fuel + 1) budget i steps target lo hi lim =
-      if lim = 0 ∨ hi ≤ lo then .miss
-      else D.argPrevPredDesc K AG outFuel fuel budget c steps target lo hi
-        (min lim (K.arity c)) := by
-  conv_lhs => unfold argPrevPredDesc
-  by_cases htriv : lim = 0 ∨ hi ≤ lo
-  · simp [htriv]
-  · simp only [htriv, ↓reduceIte, hx, hAG, or_true]
-
 -- At a composition whose earlier part `c` has no argument slots and is not marked, the search
 -- traces the predicate through the outputs of `c` into the later part `d`.
 private theorem argPrevPredDesc_comp_arity_zero {D : Dag WireExpr SubstExpr F} {K : DagCache}

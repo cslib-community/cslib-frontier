@@ -77,11 +77,11 @@ theorem eval_gatherExpr (n r : ℕ) (i : Fin (n * (r + r))) :
 
 /-- With a single comparator pair the gather wiring is the identity on its `r + r` outputs. -/
 theorem eval_gatherExpr_one {r u : ℕ} (hu : u < r + r) : (gatherExpr 1 r).eval u = u := by
-  simp only [gatherExpr, WireExpr.eval_cond, Nat.mod_eq_of_lt hu]
-  split_ifs <;> simp [WireExpr.eval_digits, WireExpr.eval_affine, Nat.div_eq_of_lt hu,
-    Nat.mod_eq_of_lt hu, Nat.div_eq_of_lt (show u - r < r + r by omega),
-    Nat.mod_eq_of_lt (show u - r < r + r by omega)]
-  omega
+  have h := eval_gatherExpr 1 r ⟨u, by omega⟩
+  rw [gather_val] at h
+  simp only [Nat.mod_eq_of_lt hu, Nat.div_eq_of_lt hu] at h
+  rw [h]
+  split_ifs <;> omega
 
 theorem eval_scatterExpr (n r : ℕ) (i : Fin ((n + n) * r)) :
     (scatterExpr n r).eval i = (bitonicLayerCircuit.scatter n r i).val := by
