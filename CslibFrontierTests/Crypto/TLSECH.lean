@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.Downgrade
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.SNIPrivacy
@@ -487,11 +488,6 @@ theorem ech_seal_open_roundtrip_vector :
         sampleOuterCH testPlainInner 8 0 skEUnit).isSome = true := by
     decide +kernel
   obtain ⟨outer, houter⟩ := Option.isSome_iff_exists.mp hsome
-  have hnoEch : ∀ e ∈ sampleOuterCH.extensions, e.extType ≠ echVersion := by
-    intro e he
-    simp only [sampleOuterCH, extOuterSNI, extSupportedVersions, extKeyShare,
-      List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl <;> decide
   have hnoComp : ∀ e ∈ testPlainInner.extensions, e.extType ≠ echOuterExtensionsType := by
     intro e he
     simp only [testPlainInner, extInnerSNI, List.mem_cons, List.not_mem_nil, or_false] at he
@@ -499,7 +495,7 @@ theorem ech_seal_open_roundtrip_vector :
   simp only [Option.bind_eq_bind, houter, Option.bind_some]
   exact echOpen_echSeal_correct testDHKEM testSuite (by decide) testAEAD_correct (by decide)
     skRUnit skEUnit testSealConfig ⟨1, 1⟩ sampleOuterCH testPlainInner 8 0 rfl rfl
-    hnoEch hnoComp houter
+    hnoComp houter
 
 /-- RFC 9849 §6.2.1 GREASE ECH wire-length parity: compares an actual `echSealClientHello`-produced
 outer `encrypted_client_hello` extension against a distinct `greaseECHExtension` of matching
@@ -884,25 +880,14 @@ private def pkToOptFin7 (pkBits : List Bool) : Option (Fin 7) :=
   else none
 
 private noncomputable def testDHKEMKeyOfZMod6 (a : ZMod 6) : List Bool × List Bool :=
-  let sk : (ZMod 7)ˣ := Units.mk0 ((a.val + 1 : ℕ) : ZMod 7) (by
-    have hlt : a.val + 1 < 7 := by have := ZMod.val_lt a; omega
-    intro h0
-    have hv := congrArg ZMod.val h0
-    rw [ZMod.val_zero, ZMod.val_natCast, Nat.mod_eq_of_lt hlt] at hv
-    omega)
+  let sk : (ZMod 7)ˣ := zmodPredEquivUnits 7 a
   (bytesToBitsBE (testDHKEM.pkOfSk sk), encScalarZMod 7 sk)
 
 private def testDHKEMEncapTable (p : Option (Fin 7) × ZMod 6) : List Bool × List Bool :=
   match p.1 with
   | none => ([], [])
   | some b =>
-      let skE : (ZMod 7)ˣ := Units.mk0 ((p.2.val + 1 : ℕ) : ZMod 7) (by
-        have hlt : p.2.val + 1 < 7 := by have := ZMod.val_lt p.2; omega
-        intro h0
-        have hv := congrArg ZMod.val h0
-        rw [ZMod.val_zero, ZMod.val_natCast, Nat.mod_eq_of_lt hlt] at hv
-        omega)
-      match testDHKEM.encap [⟨b.val, lt_trans b.isLt (by decide)⟩] skE with
+      match testDHKEM.encap [⟨b.val, lt_trans b.isLt (by decide)⟩] (zmodPredEquivUnits 7 p.2) with
       | some out => (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
       | none => ([], [])
 
@@ -922,12 +907,7 @@ private theorem testDHKEM_encap_eq_table (pkBits : List Bool) (r : ℕ) :
     (match bitsToBytesBE? pkBits with
       | none => ([], [])
       | some pkBytes =>
-        match testDHKEM.encap pkBytes (Units.mk0 (((r : ZMod 6).val + 1 : ℕ) : ZMod 7) (by
-            have hlt : (r : ZMod 6).val + 1 < 7 := by have := ZMod.val_lt (r : ZMod 6); omega
-            intro h0
-            have hv := congrArg ZMod.val h0
-            rw [ZMod.val_zero, ZMod.val_natCast, Nat.mod_eq_of_lt hlt] at hv
-            omega)) with
+        match testDHKEM.encap pkBytes (zmodPredEquivUnits 7 (r : ZMod 6)) with
         | some out => (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
         | none => ([], [])) =
       testDHKEMEncapTable (pkToOptFin7 pkBits, (r : ZMod 6)) := by
@@ -1006,7 +986,7 @@ private theorem isPPTOn_testDHKEMApprox_encaps :
       (f := fun pk (r : ℕ) => testDHKEMEncapTable (pkToOptFin7 pk, (r : ZMod 6)))
       hPost).congr fun pk => ?_
   simp only [dhkemApproxKEM, sampleUnitZMod, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, Nat.reduceSub, ← PMF.bind_pure_comp]
+    PMF.bind_bind, Nat.reduceSub, ← PMF.bind_pure_comp]
   refine congrArg (PMF.bind _) (funext fun r => ?_)
   simp only [Function.comp_apply, PMF.pure_bind]
   have hEq := (testDHKEM_encap_eq_table pk r).symm

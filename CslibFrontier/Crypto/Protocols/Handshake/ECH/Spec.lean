@@ -999,10 +999,10 @@ theorem parseOuterExtensions_encode {types : List ℕ} {bs : List Byte}
     show ¬ (254 < raw.length) by omega, decide_false, Bool.or_self, Bool.false_eq_true,
     ↓reduceIte, hparse]
 
-/-- Linear-time scan matching RFC 9849 Appendix A: advances through `outerExts` monotonically to
-locate each requested type in `types`, rejecting `encrypted_client_hello` (`0xfe0d`),
-`ech_outer_extensions` (`0xfd00`), missing extensions, duplicate references (even if `outerExts`
-itself repeats a type), and out-of-order references. -/
+/-- Monotonic scan over `outerExts` matching RFC 9849 Appendix A: advances through `outerExts`
+monotonically to locate each requested type in `types`, rejecting `encrypted_client_hello`
+(`0xfe0d`), `ech_outer_extensions` (`0xfd00`), missing extensions, duplicate references (even if
+`outerExts` itself repeats a type), and out-of-order references. -/
 @[expose] def decompressOuterExtensions : List TLSExtension → List ℕ → Option (List TLSExtension)
   | _, [] => some []
   | [], _ :: _ => none
@@ -1356,7 +1356,6 @@ theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
     (outerTemplate inner : TLSClientHelloBody) (padLen aeadOverhead : ℕ)
     (hpk : cfg.contents.keyConfig.publicKey = dhkem.pkOfSk skR)
     (hsid : inner.legacySessionId = outerTemplate.legacySessionId)
-    (hnoEch : ∀ e ∈ outerTemplate.extensions, e.extType ≠ echVersion)
     (hnoComp : ∀ e ∈ inner.extensions, e.extType ≠ echOuterExtensionsType)
     {outer : TLSClientHelloBody}
     (hseal : echSealClientHello dhkem suite cfg chosenSuite outerTemplate inner padLen
@@ -1375,6 +1374,19 @@ theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
   obtain ⟨rfl, rfl⟩ := hsealBase
   obtain ⟨cs, cid, enc'', oldP, oldD, newD, hf0, hp0, hnewD, hfFinal, hFinalTypes, hsame⟩ :=
     replaceOuterECHPayload_props hrep
+  have hOuterNodup :
+      ((outerTemplate.extensions ++ [(⟨echVersion, echPlData⟩ : TLSExtension)]).map
+        TLSExtension.extType).Nodup := by
+    simp only [clientHelloOuterAAD, Option.bind_eq_bind, hf0, Option.bind_some, hp0,
+      Option.bind_eq_some_iff] at haad
+    obtain ⟨extsZero, hrepZ, hEncZ⟩ := haad
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hZTypes, _⟩ := replaceOuterECHPayload_props hrepZ
+    simp only [encodeClientHelloBody, Option.ite_none_left_eq_some, Bool.or_eq_true, not_or,
+      Bool.not_eq_true, Bool.not_eq_false', decide_eq_true_eq] at hEncZ
+    exact hZTypes ▸ hEncZ.1.2
+  have hnoEch : ∀ e ∈ outerTemplate.extensions, e.extType ≠ echVersion := by
+    have hnd := (List.nodup_append.mp (by simpa [List.map_append] using hOuterNodup)).2.2
+    exact fun e he => hnd e.extType (List.mem_map_of_mem he) echVersion (by simp)
   rw [find_append_ech hnoEch echPlData] at hf0
   cases hf0
   cases (parseECHClientHello_encode hechPl).symm.trans hp0
@@ -1383,14 +1395,7 @@ theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
     simp only [clientHelloOuterAAD, Option.bind_eq_bind, find_append_ech hnoEch echPlData, hfFinal,
       Option.bind_some, parseECHClientHello_encode hechPl, parseECHClientHello_encode hnewD,
       hctLen, List.length_replicate, hsame]
-  have hFinalNodup : (finalExts.map TLSExtension.extType).Nodup := by
-    simp only [clientHelloOuterAAD, Option.bind_eq_bind, hfFinal, Option.bind_some,
-      parseECHClientHello_encode hnewD, Option.bind_eq_some_iff] at haadEq
-    obtain ⟨extsZero, hrepZ, hEncZ⟩ := haadEq
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, hZTypes, _⟩ := replaceOuterECHPayload_props hrepZ
-    simp only [encodeClientHelloBody, Option.ite_none_left_eq_some, Bool.or_eq_true, not_or,
-      Bool.not_eq_true, Bool.not_eq_false', decide_eq_true_eq] at hEncZ
-    exact hZTypes ▸ hEncZ.1.2
+  have hFinalNodup : (finalExts.map TLSExtension.extType).Nodup := hFinalTypes ▸ hOuterNodup
   have hFinalNoComp : ∀ e ∈ finalExts, e.extType ≠ echOuterExtensionsType := by
     intro e he
     have hmem : e.extType ∈

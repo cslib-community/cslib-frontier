@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 public import CslibFrontier.Crypto.Protocols.HPKE.Security
 public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Games
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -48,7 +47,7 @@ Encrypted Client Hello (RFC 9849, March 2026), stacking directly onto
    `dhkemToWordKEM_enc_eq_keyGen_pk` proves that a real encapsulation is identically distributed to
    a fresh KEM public key, eliminating the fourth term (`ech_grease_dhkem_adv_le`) while
    parameterizing `echGreaseKdfRed` and `echGreaseAeadRed` by an arbitrary scalar sampler
-   `sampleSk : ProbComp (ZMod q)ˣ` (such as the fair-coin `sampleUnitZMod q w`) via
+   `sampleSk : ProbComp (ZMod q)ˣ` (such as `Cslib.Crypto.sampleUnitZMod q w`) via
    `dhkemApproxKEM` with `4 * δ` statistical-distance transfer.
 
 ## Scope
@@ -63,9 +62,9 @@ a growing security parameter; uniform lifting is tracked in `#18408` / `#5293`).
 `DHKEMParams.toWordKEM` draws exact `ProbComp.uniform (ZMod q)ˣ` (whose atom probability
 `1 / (q - 1)` is non-dyadic unless `q - 1` is a power of `2`), `ech_grease_adv_le` and
 `ech_grease_dhkem_adv_le` parameterize `echGreaseKdfRed` and `echGreaseAeadRed` by an approximate
-KEM / scalar sampler (`dhkemApproxKEM`, `sampleUnitZMod`) with `CloseTo` transfer, enabling
-fair-coin realization on arbitrary prime-order groups (mirroring `TLS13Core`). All bounds inherit
-the model boundaries documented in
+KEM / scalar sampler (`dhkemApproxKEM`, e.g., with `Cslib.Crypto.sampleUnitZMod`) with `CloseTo`
+transfer, enabling fair-coin realization on arbitrary prime-order groups (mirroring `TLS13Core`).
+All bounds inherit the model boundaries documented in
 `CslibFrontier.Crypto.Protocols.Handshake.ECH.Games`: `outerAAD` is chosen prior to `E.encaps`;
 `echSniPrivacyExperiment` omits `ServerHello` and `accept_confirmation`; `echGreaseExperiment`
 omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
@@ -81,9 +80,8 @@ omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
   `Cslib.Crypto.Protocols.Handshake.ECH.echGreaseAeadRed`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echGreaseEncRed`: explicit GREASE ECH reductions to
   KEM-CCA, KDF-PRF, one-time AEAD `IND$-CPA`, and KEM encapsulation uniformity.
-* `Cslib.Crypto.Protocols.Handshake.ECH.dhkemApproxKEM`,
-  `Cslib.Crypto.Protocols.Handshake.ECH.sampleUnitZMod`: approximate-sampler `DHKEM` wrapper and
-  fair-coin approximate `(ZMod q)ˣ` scalar sampler.
+* `Cslib.Crypto.Protocols.Handshake.ECH.dhkemApproxKEM`: approximate-sampler `DHKEM` wrapper
+  drawing scalars from an arbitrary `sampleSk : ProbComp (ZMod q)ˣ`.
 
 ## Main results
 
@@ -97,7 +95,6 @@ omits `config_id`, cipher suite, and `ServerHello`; and instantiating `ks` with
   preservation and fixed-parameter dynamic-input oracle-PPT helpers for `echSniToHpkeAdv`.
 * `Cslib.Crypto.Protocols.Handshake.ECH.ech_grease_adv_le`,
   `Cslib.Crypto.Protocols.Handshake.ECH.dhkemToWordKEM_enc_eq_keyGen_pk`,
-  `Cslib.Crypto.Protocols.Handshake.ECH.closeTo_uniform_sampleUnitZMod`,
   `Cslib.Crypto.Protocols.Handshake.ECH.ech_grease_dhkem_adv_le`: fixed-instance intermediate
   GREASE outer-payload indistinguishability reduction lemmas with `CloseTo` approximate-sampler
   transfer for arbitrary KEMs and 3-term specialization to RFC 9180 `DHKEM`.
@@ -622,7 +619,7 @@ theorem dhkemToWordKEM_enc_eq_keyGen_pk {q : ℕ} [Fact q.Prime]
   simp only [henc, pmf_norm]
 
 /-- Approximate-sampler variant of `DHKEMParams.toWordKEM` drawing recipient and ephemeral scalars
-from `sampleSk : ProbComp (ZMod q)ˣ` (e.g. `sampleUnitZMod q w`) instead of exact
+from `sampleSk : ProbComp (ZMod q)ˣ` (e.g. `Cslib.Crypto.sampleUnitZMod q w`) instead of exact
 `ProbComp.uniform (ZMod q)ˣ`, enabling fair-coin realizability on arbitrary prime-order groups
 with `CloseTo` statistical-distance transfer. -/
 @[expose] noncomputable def dhkemApproxKEM {q : ℕ} [Fact q.Prime]
@@ -642,90 +639,14 @@ with `CloseTo` statistical-distance transfer. -/
       | none => return ([], [])
   decaps := p.toWordKEM.decaps
 
-/-- Fair-coin approximate sampler for nonzero scalars `(ZMod q)ˣ` for any prime `q`: draws `w`
-fair bits, reduces modulo `q - 1` via `ProbComp.sampleModNat`, and shifts by `+ 1` into
-`{1, …, q - 1}`. -/
-@[expose] noncomputable def sampleUnitZMod (q : ℕ) [Fact q.Prime] (w : ℕ) :
-    ProbComp (ZMod q)ˣ :=
-  (fun r =>
-    let a : ZMod (q - 1) := (r : ZMod (q - 1))
-    Units.mk0 ((a.val + 1 : ℕ) : ZMod q) <| by
-      have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-      have : NeZero (q - 1) := ⟨by omega⟩
-      have : NeZero q := ⟨by omega⟩
-      have hlt : a.val + 1 < q := by have := ZMod.val_lt a; omega
-      intro h0
-      have hv := congrArg ZMod.val h0
-      rw [ZMod.val_zero, ZMod.val_natCast, Nat.mod_eq_of_lt hlt] at hv
-      omega) <$> ProbComp.sampleModNat w (q - 1)
-
-private theorem zmodSubOne_ne_zero (q : ℕ) [Fact q.Prime] (a : ZMod (q - 1)) :
-    ((a.val + 1 : ℕ) : ZMod q) ≠ 0 := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have : NeZero (q - 1) := ⟨by omega⟩
-  have : NeZero q := ⟨by omega⟩
-  have hlt : a.val + 1 < q := by have := ZMod.val_lt a; omega
-  intro h0
-  have hv := congrArg ZMod.val h0
-  rw [ZMod.val_zero, ZMod.val_natCast, Nat.mod_eq_of_lt hlt] at hv
-  omega
-
-private theorem zmodSubOne_left_inv (q : ℕ) [Fact q.Prime] (a : ZMod (q - 1)) :
-    ((((Units.mk0 ((a.val + 1 : ℕ) : ZMod q) (zmodSubOne_ne_zero q a)).val.val - 1 : ℕ)) :
-      ZMod (q - 1)) = a := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have : NeZero (q - 1) := ⟨by omega⟩
-  have : NeZero q := ⟨by omega⟩
-  have hlt : a.val + 1 < q := by have := ZMod.val_lt a; omega
-  simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hlt,
-    Nat.add_sub_cancel, ZMod.natCast_zmod_val]
-
-private theorem zmodSubOne_right_inv (q : ℕ) [Fact q.Prime] (u : (ZMod q)ˣ) :
-    Units.mk0 ((((u.val.val - 1 : ℕ) : ZMod (q - 1)).val + 1 : ℕ) : ZMod q)
-      (zmodSubOne_ne_zero q _) = u := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have : NeZero (q - 1) := ⟨by omega⟩
-  have : NeZero q := ⟨by omega⟩
-  have hpos : 0 < u.val.val := Nat.pos_of_ne_zero fun hz => u.ne_zero (by
-    simpa [hz] using (ZMod.natCast_zmod_val u.val).symm)
-  have hlt : u.val.val - 1 < q - 1 := by have := ZMod.val_lt u.val; omega
-  ext
-  simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hlt,
-    Nat.sub_add_cancel hpos, ZMod.natCast_zmod_val]
-
-private def zmodSubOneEquivUnits (q : ℕ) [Fact q.Prime] : ZMod (q - 1) ≃ (ZMod q)ˣ where
-  toFun a := Units.mk0 ((a.val + 1 : ℕ) : ZMod q) (zmodSubOne_ne_zero q a)
-  invFun u := ((u.val.val - 1 : ℕ) : ZMod (q - 1))
-  left_inv := zmodSubOne_left_inv q
-  right_inv := zmodSubOne_right_inv q
-
-/-- `sampleUnitZMod q w` lies within statistical distance `(q - 1) / 2 ^ w` of exact uniform on
-`(ZMod q)ˣ`. -/
-theorem closeTo_uniform_sampleUnitZMod (q : ℕ) [Fact q.Prime] (w : ℕ) :
-    CloseTo (PMF.uniformOfFintype (ZMod q)ˣ) (ProbComp.eval (sampleUnitZMod q w))
-      (((q - 1 : ℕ) : ℝ≥0) / 2 ^ w : ℝ≥0) := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  have : NeZero (q - 1) := ⟨by omega⟩
-  have hbase := (closeTo_uniform_sampleModNat w (q - 1)).map (zmodSubOneEquivUnits q)
-  rw [PMF.uniformOfFintype_map_equiv] at hbase
-  have hmap :
-      ((ProbComp.eval (ProbComp.sampleModNat w (q - 1))).map (Nat.cast : ℕ → ZMod (q - 1))).map
-          (zmodSubOneEquivUnits q) =
-        ProbComp.eval (sampleUnitZMod q w) := by
-    simp only [sampleUnitZMod, pmf_norm, Function.comp_def, zmodSubOneEquivUnits, Equiv.coe_fn_mk]
-    rfl
-  rw [hmap] at hbase
-  simpa only [ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_natCast,
-    ENNReal.coe_pow, ENNReal.coe_ofNat] using hbase
-
 /-- **Fixed-instance 3-term GREASE ECH outer-payload reduction lemma for RFC 9180 `DHKEM`**
 (inherits the fixed-instance scope and model boundaries of `ech_grease_adv_le`): when GREASE
 samples a fresh valid `DHKEM` public key (`Prod.fst <$> p.toWordKEM.keyGen`, RFC 9849 §6.2.1),
 the encapsulation-distribution gap vanishes identically, leaving KEM-CCA + KDF-PRF + AEAD
 `IND$-CPA` + `4 * δ` statistical-distance transfer for an arbitrary scalar sampler
 `sampleSk : ProbComp (ZMod q)ˣ` (setting `sampleSk = ProbComp.uniform (ZMod q)ˣ` and `δ = 0`
-recovers the exact-sampler bound; setting `sampleSk = sampleUnitZMod q w` yields fair-coin
-realizable KDF and AEAD reductions on any prime-order group). -/
+recovers the exact-sampler bound; setting `sampleSk = Cslib.Crypto.sampleUnitZMod q w` yields
+fair-coin realizable KDF and AEAD reductions on any prime-order group). -/
 theorem ech_grease_dhkem_adv_le {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (hg : p.g ≠ 0)
@@ -819,7 +740,8 @@ theorem isOraclePPTOn_echGreaseKemRed
 a uniform security-parameter PPT certificate because the singleton domain `encUnit` collapses the
 polynomial step bound to a fixed constant for one frozen instance (tracked in `#18408` / `#5293`).
 Exact `DHKEMParams.toWordKEM` cannot discharge `hKeyGen`/`hEncaps` unless `q - 1` is a power of
-`2`; instantiate `E` with `dhkemApproxKEM p (sampleUnitZMod q w)` via `ech_grease_dhkem_adv_le`. -/
+`2`; instantiate `E` with `dhkemApproxKEM p (Cslib.Crypto.sampleUnitZMod q w)` via
+`ech_grease_dhkem_adv_le`. -/
 theorem isOraclePPTOn_echGreaseKdfRed_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -844,8 +766,8 @@ theorem isOraclePPTOn_echGreaseKdfRed_fixedInstance
 falls short of a uniform security-parameter PPT certificate because the singleton domain `encUnit`
 collapses the polynomial step bound to a fixed constant for one frozen instance (tracked in
 `#18408` / `#5293`). Exact `DHKEMParams.toWordKEM` cannot discharge `hKeyGen`/`hEncaps` unless
-`q - 1` is a power of `2`; instantiate `E` with `dhkemApproxKEM p (sampleUnitZMod q w)` via
-`ech_grease_dhkem_adv_le`. -/
+`q - 1` is a power of `2`; instantiate `E` with `dhkemApproxKEM p (Cslib.Crypto.sampleUnitZMod q w)`
+via `ech_grease_dhkem_adv_le`. -/
 theorem isPPTOn_echGreaseAeadRed_choose_fixedInstance
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool)) (A : ECHGreaseAdv)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
