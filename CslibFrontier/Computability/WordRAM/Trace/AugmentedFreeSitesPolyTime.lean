@@ -34,12 +34,12 @@ computed from the public bounds. `augmentedOutputPin_eq` shows that at the word 
 output evaluator gives the output pins of `augmentedExteriorSpec w n t s`.
 `augmentedInputPin_eq` shows the same for the input evaluator at the word size `w + 1` and the
 program counter `s.pc`, when the list holds the observed words of `s` in its first `r + 2`
-entries. Both evaluators are polynomial-time in every word size `W`, and so are the counts and
-positions of the free sites. `W` is read in unary wherever the bus width of a clock enters, and
-in binary otherwise.
+entries. Both evaluators are polynomial-time on binary naturals in every word size `W`, and so
+are the counts and positions of the free sites.
 
 On the way, the bus width, the event stride, and the writer's tick count, stream bit count and
-tape base are shown to be polynomial-time.
+tape base are shown to be polynomial-time. The bus width is computed from a binary word size
+without the power `2 ^ (W + 1)`.
 
 ## Main definitions
 
@@ -59,8 +59,7 @@ tape base are shown to be polynomial-time.
   `augmentedOutputPin r (w + 1) n t` is the output pin of `augmentedExteriorSpec w n t s` at
   every output index.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedInputPin_polyTime`: the input pin is
-  polynomial-time, with the word size `W` in unary, the start row a list of binary naturals, and
-  the other numbers in binary.
+  polynomial-time, with the start row a list of binary naturals and all numbers in binary.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedOutputPin_polyTime`: the output pin is
   polynomial-time, with all numbers in binary.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedFreeInputCount_polyTime`,
@@ -68,9 +67,20 @@ tape base are shown to be polynomial-time.
   `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedInputWidth_polyTime`,
   `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedFreeSiteCount_polyTime`: the counts and
   positions of the free input sites, the input width and the free-site count are
-  polynomial-time, with the word size `W` in unary and the other numbers in binary.
+  polynomial-time, with all numbers in binary.
 * `Cslib.WordRAM.Probe.NativeTraceCheck.augmentedFreeOutputAt_polyTime`: the positions of the
   free output sites are polynomial-time, with all numbers in binary.
+* `Cslib.WordRAM.RegisterTrace.Compiler.RowAdjacency.busWidth_binary_polyTime`: the bus width
+  is polynomial-time on binary naturals, with the result in binary.
+* `Cslib.WordRAM.RegisterTrace.Compiler.RowAdjacency.busWidth_polyTime`: the bus width is
+  polynomial-time with the word size in unary, the other numbers in binary, and the result in
+  unary.
+* `Cslib.WordRAM.RegisterTrace.Compiler.EventOutput.outputWidth_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Jobs.Writer.StreamPipeline.bitCount_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.PublicCount.writerTicks_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.PublicCount.writerBase_polyTime`: the event stride, the
+  stream bit count, and the writer's tick count and tape base are polynomial-time on binary
+  naturals.
 -/
 
 public section
@@ -90,6 +100,64 @@ theorem busWidth_polyTime {γ : Type} {encIn : γ ↪ List Bool} {r w pc t : γ 
     ComputableInPolyTime (fun x => busWidth (r x) (w x) (pc x) (t x)) encIn encUnary := by
   simp only [busWidth, Nat.log2_eq_log_two]
   fun_prop
+
+/-- Adding `2 ^ (w + 1)` to `m` raises the base-two logarithm `L` of `m` to `w + 1` when
+`L ≤ w`. Otherwise it adds one to `L` exactly when the sum reaches `2 ^ (L + 1)`, that is, when
+the gap `2 ^ (L + 1) - m - 1` is below `2 ^ (w + 1)`. -/
+private theorem log_add_two_pow (m w : ℕ) :
+    Nat.log 2 (m + 2 ^ (w + 1)) =
+      if Nat.log 2 m ≤ w then w + 1
+      else if Nat.log 2 (2 ^ (Nat.log 2 m + 1) - m - 1) ≤ w then Nat.log 2 m + 1
+      else Nat.log 2 m := by
+  obtain ⟨L, hL⟩ : ∃ L, Nat.log 2 m = L := ⟨_, rfl⟩
+  have hmL : m < 2 ^ (L + 1) := hL ▸ Nat.lt_pow_succ_log_self (by norm_num) m
+  have h2L : 2 ^ (L + 1) = 2 * 2 ^ L := by rw [Nat.pow_succ, Nat.mul_comm]
+  rw [hL]
+  split_ifs with h1 h2
+  · refine Nat.log_eq_of_pow_le_of_lt_pow (Nat.le_add_left _ _) ?_
+    have := Nat.pow_le_pow_right (n := 2) (by norm_num) (Nat.succ_le_succ h1)
+    rw [Nat.pow_succ 2 (w + 1)]
+    omega
+  · have hd := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) (2 ^ (L + 1) - m - 1)
+    have hdw := Nat.pow_le_pow_right (n := 2) (by norm_num) (Nat.succ_le_succ h2)
+    have hwL := Nat.pow_le_pow_right (n := 2) (by norm_num) (Nat.succ_le_of_lt (not_le.mp h1))
+    refine Nat.log_eq_of_pow_le_of_lt_pow (by omega) ?_
+    rw [Nat.pow_succ 2 (L + 1)]
+    omega
+  · have hm0 : m ≠ 0 := by
+      rintro rfl
+      simp only [Nat.log_zero_right] at hL
+      omega
+    have hd0 : 2 ^ (L + 1) - m - 1 ≠ 0 := by
+      intro h
+      simp only [h, Nat.log_zero_right] at h2
+      omega
+    have hd := Nat.pow_log_le_self 2 hd0
+    have hdw := Nat.pow_le_pow_right (n := 2) (by norm_num) (not_le.mp h2)
+    exact Nat.log_eq_of_pow_le_of_lt_pow (hL ▸ Nat.pow_log_le_self 2 hm0 |>.trans
+      (Nat.le_add_right _ _)) (by omega)
+
+/-- `busWidth r w pc t` is polynomial-time on binary naturals, with the result in binary. The
+proof never computes `2 ^ (w + 1)`, which is exponential in the length of `w`. -/
+@[fun_prop]
+theorem busWidth_binary_polyTime {γ : Type} {encIn : γ ↪ List Bool} {r w pc t : γ → ℕ}
+    (hr : ComputableInPolyTime r encIn encNat) (hw : ComputableInPolyTime w encIn encNat)
+    (hpc : ComputableInPolyTime pc encIn encNat) (ht : ComputableInPolyTime t encIn encNat) :
+    ComputableInPolyTime (fun x => busWidth (r x) (w x) (pc x) (t x)) encIn encNat := by
+  have h (r w pc t : ℕ) :
+      busWidth r w pc t = Nat.log 2 ((16 + r + 1 + pc + t) + 2 ^ (w + 1)) + 1 := by
+    rw [busWidth, Nat.log2_eq_log_two]
+    congr 2
+    omega
+  simp only [h, log_add_two_pow]
+  have hm : ComputableInPolyTime (fun x => 16 + r x + 1 + pc x + t x) encIn encNat := by
+    fun_prop
+  have hL := binary_log_two.comp hm
+  have hd := binary_log_two.comp
+    (binary_sub' (binary_sub' (binary_two_pow.comp (unary_add' hL (const 1))) hm) (const 1))
+  have hLB := unary_to_binary.comp hL
+  have hdB := unary_to_binary.comp hd
+  polytime
 
 end Cslib.WordRAM.RegisterTrace.Compiler.RowAdjacency
 
@@ -207,7 +275,8 @@ private theorem clockInputPin_eq {r k S T : ℕ} (s : Registers r)
   · refine Fin.addCases (fun i0 => ?_) (fun i1 => ?_) i1
     · simp only [Fin.append_left, Fin.val_castAdd, i0.isLt, ↓reduceIte, packedRow,
         BitString.blocksEquiv_symm_apply, BitString.equivFin_symm_apply]
-      let c := (finProdFinEquiv.symm i0).1; let b := (finProdFinEquiv.symm i0).2
+      let c := (finProdFinEquiv.symm i0).1
+      let b := (finProdFinEquiv.symm i0).2
       change some ((startRow.getD c.val 0).testBit b.val) =
         some (((initialRow k s) (columnAt c)).val.testBit b.val)
       rw [hstart c]
@@ -322,18 +391,19 @@ private theorem clockInputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ Lis
     decide_and (decide_eq' (by fun_prop) hT) (binary_lt' (by fun_prop) (const 2))
   polytime [clockInputPin]
 
-/-- `augmentedInputPin r W n t pc origStartRow i` is polynomial-time, with `W` in unary, `n`, `t`,
-`pc` and `i` in binary, and `origStartRow` a list of binary naturals. -/
+/-- `augmentedInputPin r W n t pc origStartRow i` is polynomial-time, with `W`, `n`, `t`, `pc` and
+`i` in binary, and `origStartRow` a list of binary naturals. -/
 theorem augmentedInputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {W n t pc i : γ → ℕ} {origStartRow : γ → List ℕ}
-    (hW : ComputableInPolyTime W encIn encUnary) (hn : ComputableInPolyTime n encIn encNat)
+    (hW : ComputableInPolyTime W encIn encNat) (hn : ComputableInPolyTime n encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) (hpc : ComputableInPolyTime pc encIn encNat)
     (hstart : ComputableInPolyTime origStartRow encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encNat) :
     ComputableInPolyTime
       (fun x => augmentedInputPin r (W x) (n x) (t x) (pc x) (origStartRow x) (i x))
       encIn (encOption encBool) := by
-  polytime [augmentedInputPin]
+  dsimp only [augmentedInputPin, clockWidth, rowWidth]
+  fun_prop
 
 /-- `augmentedOutputPin r W n t j` is polynomial-time, with `W`, `n`, `t` and `j` in binary. -/
 theorem augmentedOutputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
@@ -346,26 +416,26 @@ theorem augmentedOutputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List B
 
 /-! ### Free-site counts and positions in polynomial time -/
 
-/-- `augmentedFreeInputCount r W n t pc` is polynomial-time, with `W` in unary and `n`, `t` and
-`pc` in binary. -/
+/-- `augmentedFreeInputCount r W n t pc` is polynomial-time, with `W`, `n`, `t` and `pc` in
+binary. -/
 theorem augmentedFreeInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {W n t pc : γ → ℕ} (hW : ComputableInPolyTime W encIn encUnary)
+    {W n t pc : γ → ℕ} (hW : ComputableInPolyTime W encIn encNat)
     (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (hpc : ComputableInPolyTime pc encIn encNat) :
     ComputableInPolyTime (fun x => augmentedFreeInputCount r (W x) (n x) (t x) (pc x))
       encIn encNat := by
-  have hWB := unary_to_binary.comp hW
   polytime [augmentedFreeInputCount, clockFreeInputCount]
 
-/-- `augmentedFreeInputAt r W n t pc idx` is polynomial-time, with `W` in unary and `n`, `t`,
-`pc` and `idx` in binary. -/
+/-- `augmentedFreeInputAt r W n t pc idx` is polynomial-time, with `W`, `n`, `t`, `pc` and `idx`
+in binary. -/
 theorem augmentedFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {W n t pc idx : γ → ℕ} (hW : ComputableInPolyTime W encIn encUnary)
+    {W n t pc idx : γ → ℕ} (hW : ComputableInPolyTime W encIn encNat)
     (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (hpc : ComputableInPolyTime pc encIn encNat) (hidx : ComputableInPolyTime idx encIn encNat) :
     ComputableInPolyTime (fun x => augmentedFreeInputAt r (W x) (n x) (t x) (pc x) (idx x))
       encIn encNat := by
-  polytime [augmentedFreeInputAt, clockFreeInputCount, clockFreeInputAt]
+  simp only [augmentedFreeInputAt, clockFreeInputCount, clockFreeInputAt, clockWidth, rowWidth]
+  fun_prop
 
 /-- `augmentedFreeOutputAt r W n t idx` is polynomial-time, with `W`, `n`, `t` and `idx` in
 binary. -/
@@ -377,26 +447,24 @@ theorem augmentedFreeOutputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ Lis
       encIn encNat := by
   polytime [augmentedFreeOutputAt]
 
-/-- `augmentedInputWidth r W n t pc` is polynomial-time, with `W` in unary and `n`, `t` and `pc`
-in binary. -/
+/-- `augmentedInputWidth r W n t pc` is polynomial-time, with `W`, `n`, `t` and `pc` in
+binary. -/
 theorem augmentedInputWidth_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {W n t pc : γ → ℕ} (hW : ComputableInPolyTime W encIn encUnary)
+    {W n t pc : γ → ℕ} (hW : ComputableInPolyTime W encIn encNat)
     (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (hpc : ComputableInPolyTime pc encIn encNat) :
     ComputableInPolyTime (fun x => augmentedInputWidth r (W x) (n x) (t x) (pc x))
       encIn encNat := by
-  have hWB := unary_to_binary.comp hW
   polytime [augmentedInputWidth]
 
-/-- `augmentedFreeSiteCount r W n t pc Csize` is polynomial-time, with `W` in unary and `n`, `t`,
-`pc` and `Csize` in binary. -/
+/-- `augmentedFreeSiteCount r W n t pc Csize` is polynomial-time, with `W`, `n`, `t`, `pc` and
+`Csize` in binary. -/
 theorem augmentedFreeSiteCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {W n t pc Csize : γ → ℕ} (hW : ComputableInPolyTime W encIn encUnary)
+    {W n t pc Csize : γ → ℕ} (hW : ComputableInPolyTime W encIn encNat)
     (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (hpc : ComputableInPolyTime pc encIn encNat) (hC : ComputableInPolyTime Csize encIn encNat) :
     ComputableInPolyTime
       (fun x => augmentedFreeSiteCount r (W x) (n x) (t x) (pc x) (Csize x)) encIn encNat := by
-  have hWB := unary_to_binary.comp hW
   polytime [augmentedFreeSiteCount, augmentedFreeOutputCount, augmentedInputWidth,
     augmentedFreeInputCount, clockFreeInputCount]
 
