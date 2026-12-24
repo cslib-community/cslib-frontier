@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.QueryComplexity.Quantum.BitQuery
+import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary
-import CslibFrontierTests.QuantumPolynomial
+import CslibFrontierTests.QuantumNayakWu
 
 /-! Kernel-checked clients for `WeightedAdversary` and `SpectralAdversary`:
 - recovery of the unweighted adversary bound via `WeightScheme.ofUnweighted`;
@@ -27,6 +27,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.QuantumGeneralAdversary
 
 open Cslib Cslib.Quantum Cslib.BitString Finset Function
+open CslibFrontierTests.QuantumNayakWu (count2Alg count2Init run_count2Alg)
 open CslibFrontierTests.QuantumPolynomial
 open scoped Matrix
 
@@ -1418,50 +1419,32 @@ private theorem sum_oneHot_diff {N m : ℕ} {p i : Fin N} {g : Fin m → Fin N} 
         · exact hip rfl
         · exact h ⟨k, hik⟩
 
-private def xyIdxL (m : ℕ) (a : Fin m) : Fin (2 * m) :=
-  ⟨a.val, by omega⟩
+private def xyX (m : ℕ) (a : Fin m) : BitString (m + m) :=
+  xyOneHot (m + m) (Fin.castAdd m a)
 
-private def xyIdxR (m : ℕ) (b : Fin m) : Fin (2 * m) :=
-  ⟨m + b.val, by omega⟩
-
-private theorem xyIdxL_inj {m : ℕ} : Function.Injective (xyIdxL m) := fun _ _ h =>
-  Fin.ext (congrArg (Fin.val : Fin (2 * m) → ℕ) h)
-
-private theorem xyIdxR_inj {m : ℕ} : Function.Injective (xyIdxR m) := fun _ _ h =>
-  Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
-
-private def xyX (m : ℕ) (a : Fin m) : BitString (2 * m) :=
-  xyOneHot (2 * m) (xyIdxL m a)
-
-private def xyY (m : ℕ) (b : Fin m) : BitString (2 * m) :=
-  xyOneHot (2 * m) (xyIdxR m b)
+private def xyY (m : ℕ) (b : Fin m) : BitString (m + m) :=
+  xyOneHot (m + m) (Fin.natAdd m b)
 
 private theorem xyX_inj (m : ℕ) : Function.Injective (xyX m) :=
-  xyOneHot_inj.comp xyIdxL_inj
+  xyOneHot_inj.comp (Fin.castAdd_injective m m)
 
 private theorem xyY_inj (m : ℕ) : Function.Injective (xyY m) :=
-  xyOneHot_inj.comp xyIdxR_inj
+  xyOneHot_inj.comp (Fin.natAdd_injective m m)
 
-private def xyWt (m : ℕ) (hm : 0 < m) (x : BitString (2 * m)) : ℝ :=
-  if x ⟨0, by omega⟩ then 2 else 1
+private def xyWt (m : ℕ) (hm : 0 < m) (x : BitString (m + m)) : ℝ :=
+  if x (Fin.castAdd m ⟨0, hm⟩) then 2 else 1
 
-private theorem xyWt_pos {m : ℕ} (hm : 0 < m) (x : BitString (2 * m)) :
+private theorem xyWt_pos {m : ℕ} (hm : 0 < m) (x : BitString (m + m)) :
     0 < xyWt m hm x := by
   dsimp only [xyWt]
   split_ifs <;> norm_num
 
-private theorem xyWt_le_two {m : ℕ} (hm : 0 < m) (x : BitString (2 * m)) :
+private theorem xyWt_le_two {m : ℕ} (hm : 0 < m) (x : BitString (m + m)) :
     xyWt m hm x ≤ 2 := by
   dsimp only [xyWt]
   split_ifs <;> norm_num
 
-private theorem xyIdxL_ne_xyIdxR {m : ℕ} (a b : Fin m) :
-    xyIdxL m a ≠ xyIdxR m b := fun h => by
-  have hv := congrArg Fin.val h
-  dsimp only [xyIdxL, xyIdxR] at hv
-  omega
-
-private def xyScheme (m : ℕ) (hm : 0 < m) : WeightScheme (Fin (2 * m)) Bool where
+private def xyScheme (m : ℕ) (hm : 0 < m) : WeightScheme (Fin (m + m)) Bool where
   R := (univ.image (xyX m)) ×ˢ (univ.image (xyY m))
   w p := xyWt m hm p.1
   u p _ := xyWt m hm p.1
@@ -1484,12 +1467,12 @@ private theorem sum_xyWt {m : ℕ} (hm : 0 < m) :
     ∑ a : Fin m, xyWt m hm (xyX m a) = (m : ℝ) + 1 := by
   have hterm (a : Fin m) :
       xyWt m hm (xyX m a) = (1 : ℝ) + if a = ⟨0, hm⟩ then 1 else 0 := by
-    dsimp only [xyWt, xyX, xyOneHot, xyIdxL]
+    dsimp only [xyWt, xyX, xyOneHot]
     by_cases ha : a = ⟨0, hm⟩
     · subst ha
       norm_num
-    · have hne : (⟨0, by omega⟩ : Fin (2 * m)) ≠ ⟨a.val, by omega⟩ := fun h =>
-        ha (Fin.ext (congrArg Fin.val h).symm)
+    · have hne : Fin.castAdd m ⟨0, hm⟩ ≠ Fin.castAdd m a :=
+        fun h => ha (Fin.castAdd_injective m m h).symm
       simp only [hne, decide_false, Bool.false_eq_true, ↓reduceIte, ha, add_zero]
   simp only [hterm, sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
     sum_ite_eq', mem_univ, ↓reduceIte]
@@ -1502,27 +1485,28 @@ private theorem xyScheme_wtSnd {m : ℕ} (hm : 0 < m) (b : Fin m) :
   · exact fun _ _ hy => sum_eq_zero fun _ _ => ite_eq_right hy
   · exact fun h => absurd (mem_image_of_mem _ (mem_univ b)) h
 
-private theorem xyScheme_loadFst {m : ℕ} (hm : 0 < m) (a : Fin m) (i : Fin (2 * m)) :
+private theorem xyScheme_loadFst {m : ℕ} (hm : 0 < m) (a : Fin m) (i : Fin (m + m)) :
     (xyScheme m hm).loadFst (xyX m a) i =
-      if i = xyIdxL m a then m * xyWt m hm (xyX m a)
-      else if ∃ b, i = xyIdxR m b then xyWt m hm (xyX m a) else 0 := by
+      if i = Fin.castAdd m a then m * xyWt m hm (xyX m a)
+      else if ∃ b, i = Fin.natAdd m b then xyWt m hm (xyX m a) else 0 := by
   rw [WeightScheme.loadFst, xyScheme, sum_filter, sum_product, sum_eq_single (xyX m a)]
   · simp only [and_true, sum_image (fun _ _ _ _ h => xyY_inj m h)]
-    have hsum := sum_oneHot_diff (p := xyIdxL m a) (i := i) (g := xyIdxR m)
-      (f := fun _ => xyWt m hm (xyX m a)) xyIdxR_inj (xyIdxL_ne_xyIdxR a)
+    have hsum := sum_oneHot_diff (p := Fin.castAdd m a) (i := i) (g := Fin.natAdd m)
+      (f := fun _ => xyWt m hm (xyX m a)) (Fin.natAdd_injective m m) (Fin.castAdd_ne_natAdd a)
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, dite_eq_ite] at hsum
     exact hsum
   · exact fun _ _ hx => sum_eq_zero fun _ _ => ite_eq_right fun h => hx h.2
   · exact fun h => absurd (mem_image_of_mem _ (mem_univ a)) h
 
-private theorem xyScheme_loadSnd {m : ℕ} (hm : 0 < m) (b : Fin m) (i : Fin (2 * m)) :
+private theorem xyScheme_loadSnd {m : ℕ} (hm : 0 < m) (b : Fin m) (i : Fin (m + m)) :
     (xyScheme m hm).loadSnd (xyY m b) i =
-      if i = xyIdxR m b then (m : ℝ) + 1
-      else if h : ∃ a, i = xyIdxL m a then xyWt m hm (xyX m h.choose) else 0 := by
+      if i = Fin.natAdd m b then (m : ℝ) + 1
+      else if h : ∃ a, i = Fin.castAdd m a then xyWt m hm (xyX m h.choose) else 0 := by
   rw [WeightScheme.loadSnd, xyScheme, sum_filter, sum_product_right, sum_eq_single (xyY m b)]
   · simp only [and_true, sum_image (fun _ _ _ _ h => xyX_inj m h), ne_comm (a := xyX m _ i)]
-    have hsum := sum_oneHot_diff (p := xyIdxR m b) (i := i) (g := xyIdxL m)
-      (f := fun a => xyWt m hm (xyX m a)) xyIdxL_inj (fun a => (xyIdxL_ne_xyIdxR a b).symm)
+    have hsum := sum_oneHot_diff (p := Fin.natAdd m b) (i := i) (g := Fin.castAdd m)
+      (f := fun a => xyWt m hm (xyX m a)) (Fin.castAdd_injective m m)
+      (fun a => (Fin.castAdd_ne_natAdd a b).symm)
     rw [sum_xyWt hm] at hsum
     exact hsum
   · exact fun _ _ hy => sum_eq_zero fun _ _ => ite_eq_right fun h => hy h.2
@@ -1542,11 +1526,11 @@ private theorem xyScheme_pairwise_bound {m : ℕ} (hm : 2 ≤ m) :
   have hc_le : xyWt m (by omega) (xyX m a) ≤ 2 := xyWt_le_two (by omega) _
   have hc_pos : 0 < xyWt m (by omega) (xyX m a) := xyWt_pos (by omega) _
   have hmR : (2 : ℝ) ≤ m := by exact_mod_cast hm
-  by_cases hL : i = xyIdxL m a
+  by_cases hL : i = Fin.castAdd m a
   · subst hL
-    have hR : xyIdxL m a ≠ xyIdxR m b := xyIdxL_ne_xyIdxR a b
-    have hex : ∃ a', xyIdxL m a = xyIdxL m a' := ⟨a, rfl⟩
-    have hch : hex.choose = a := xyIdxL_inj hex.choose_spec.symm
+    have hR : Fin.castAdd m a ≠ Fin.natAdd m b := Fin.castAdd_ne_natAdd a b
+    have hex : ∃ a', Fin.castAdd m a = Fin.castAdd m a' := ⟨a, rfl⟩
+    have hch : hex.choose = a := Fin.castAdd_injective m m hex.choose_spec.symm
     simp only [hR, hex, hch, ↓reduceIte, ↓reduceDIte]
     calc ((m : ℝ) + 1) / 2 * (m * xyWt m (by omega) (xyX m a) * xyWt m (by omega) (xyX m a))
         = (m * ((m : ℝ) + 1) * xyWt m (by omega) (xyX m a)) *
@@ -1554,9 +1538,9 @@ private theorem xyScheme_pairwise_bound {m : ℕ} (hm : 2 ≤ m) :
       _ ≤ (m * ((m : ℝ) + 1) * xyWt m (by omega) (xyX m a)) * 1 :=
           mul_le_mul_of_nonneg_left (by linarith) (by positivity)
       _ = m * xyWt m (by omega) (xyX m a) * (m + 1) := by ring
-  · by_cases hR : i = xyIdxR m b
+  · by_cases hR : i = Fin.natAdd m b
     · subst hR
-      have hex : ∃ b', xyIdxR m b = xyIdxR m b' := ⟨b, rfl⟩
+      have hex : ∃ b', Fin.natAdd m b = Fin.natAdd m b' := ⟨b, rfl⟩
       simp only [hL, hex, ↓reduceIte]
       calc ((m : ℝ) + 1) / 2 * (xyWt m (by omega) (xyX m a) * ((m : ℝ) + 1))
           = (xyWt m (by omega) (xyX m a) * ((m : ℝ) + 1)) * (((m : ℝ) + 1) / 2) := by ring
@@ -1579,7 +1563,7 @@ example :
     (∀ p ∈ S.R, ∀ i, p.1 i ≠ p.2 i → 0 < S.w p →
       (4 : ℝ) * (S.loadFst p.1 i * S.loadSnd p.2 i) ≤ S.wtFst p.1 * S.wtSnd p.2) := by
   intro S
-  refine ⟨by norm_num [S, xyScheme, xyWt, xyX, xyOneHot, xyIdxL], ?_, ?_⟩
+  refine ⟨by norm_num [S, xyScheme, xyWt, xyX, xyOneHot, Fin.ext_iff], ?_, ?_⟩
   · intro mA mB hA hB
     have hx : xyX 7 0 ∈ S.R.image Prod.fst := mem_image.2
       ⟨(xyX 7 0, xyY 7 0), mem_product.2 ⟨mem_image_of_mem _ (mem_univ _),
@@ -1587,8 +1571,8 @@ example :
     have hy : xyY 7 0 ∈ S.R.image Prod.snd := mem_image.2
       ⟨(xyX 7 0, xyY 7 0), mem_product.2 ⟨mem_image_of_mem _ (mem_univ _),
         mem_image_of_mem _ (mem_univ _)⟩, rfl⟩
-    have hA' := hA (xyX 7 0) hx (xyIdxL 7 0)
-    have hB' := hB (xyY 7 0) hy (xyIdxR 7 0)
+    have hA' := hA (xyX 7 0) hx (Fin.castAdd 7 0)
+    have hB' := hB (xyY 7 0) hy (Fin.natAdd 7 0)
     rw [xyScheme_loadFst, xyScheme_wtFst] at hA'
     rw [xyScheme_loadSnd, xyScheme_wtSnd] at hB'
     simp only [↓reduceIte, Nat.cast_ofNat] at hA' hB'
@@ -1597,46 +1581,27 @@ example :
   · simpa only [Nat.cast_ofNat, show ((7 : ℝ) + 1) / 2 = 4 by norm_num] using
       xyScheme_pairwise_bound (m := 7) (by omega)
 
-private def readFirstTwoPerm4 : ℕ → Equiv.Perm (Fin 4 × Bool × Bool)
-  | 1 =>
-    { toFun := fun (i, b, w) => (Equiv.swap (0 : Fin 4) 1 i, w, b)
-      invFun := fun (i, b, w) => (Equiv.swap (0 : Fin 4) 1 i, w, b)
-      left_inv := fun ⟨i, b, w⟩ => by simp
-      right_inv := fun ⟨i, b, w⟩ => by simp }
-  | _ => 1
-
-private noncomputable def readFirstTwoAlg4 : ℕ → State 4 Bool →ₗᵢ[ℂ] State 4 Bool :=
-  bitQueryAlg 2 readFirstTwoPerm4 LinearIsometry.id LinearIsometry.id
-
-private theorem run_readFirstTwoAlg4 (x : BitString 4) :
-    run readFirstTwoAlg4 (ket (0, false, false)) x 2 = ket (1, x 1, x 0) := by
-  rw [readFirstTwoAlg4, run_bitQueryAlg, LinearIsometry.id_apply, LinearIsometry.id_apply,
-    permute_ket]
-  congr 1
-  simp [bitQueryPerm, readFirstTwoPerm4, bitFlip_apply]
-
-private def readFirstTwoAcc4 : Finset (Fin 4 × Bool × Bool) :=
+private def xy2Acc : Finset (Fin (2 + 2) × Bool × Bool) :=
   univ.filter fun p => p.2.1 || p.2.2
 
-private theorem readFirstTwoAlg4_accept_xy2 {p : BitString 4 × BitString 4}
+private theorem count2Alg_accept_xy2 {p : BitString (2 + 2) × BitString (2 + 2)}
     (hp : p ∈ (xyScheme 2 (by omega)).R) :
-    1 - (0 : ℝ) ≤ measureProb (run readFirstTwoAlg4 (ket (0, false, false)) p.1 2)
-      readFirstTwoAcc4 := by
+    1 - (0 : ℝ) ≤ measureProb (run (count2Alg 2) (count2Init 2) p.1 2) xy2Acc := by
   obtain ⟨a, _, ha⟩ := mem_image.1 (mem_product.1 hp).1
-  rw [run_readFirstTwoAlg4, measureProb_ket]
-  have hmem : ((1 : Fin 4), p.1 1, p.1 0) ∈ readFirstTwoAcc4 := by
-    rw [readFirstTwoAcc4, mem_filter, ← ha]
+  rw [run_count2Alg, measureProb_ket]
+  have hmem : ((1 : Fin (2 + 2)), p.1 1, p.1 0) ∈ xy2Acc := by
+    rw [xy2Acc, mem_filter, ← ha]
     refine ⟨mem_univ _, ?_⟩
     fin_cases a <;> decide
   simp only [hmem, ite_true, sub_zero, le_refl]
 
-private theorem readFirstTwoAlg4_reject_xy2 {p : BitString 4 × BitString 4}
+private theorem count2Alg_reject_xy2 {p : BitString (2 + 2) × BitString (2 + 2)}
     (hp : p ∈ (xyScheme 2 (by omega)).R) :
-    measureProb (run readFirstTwoAlg4 (ket (0, false, false)) p.2 2) readFirstTwoAcc4 ≤ 0 := by
+    measureProb (run (count2Alg 2) (count2Init 2) p.2 2) xy2Acc ≤ 0 := by
   obtain ⟨b, _, hb⟩ := mem_image.1 (mem_product.1 hp).2
-  rw [run_readFirstTwoAlg4, measureProb_ket]
-  have hnot : ((1 : Fin 4), p.2 1, p.2 0) ∉ readFirstTwoAcc4 := by
-    rw [readFirstTwoAcc4, mem_filter, ← hb]
+  rw [run_count2Alg, measureProb_ket]
+  have hnot : ((1 : Fin (2 + 2)), p.2 1, p.2 0) ∉ xy2Acc := by
+    rw [xy2Acc, mem_filter, ← hb]
     fin_cases b <;> decide
   simp only [hnot, ite_false, le_refl]
 
@@ -1647,12 +1612,12 @@ private theorem xyScheme2_weightSum_pos : 0 < (xyScheme 2 (by omega)).weightSum 
 
 -- Positive concrete `2`-query instantiation of pairwise `Alb₄` (Theorem 11,
 -- `one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le`) on the non-constant-weight scheme
--- `xyScheme 2` (`M = 3 / 2`, `√(3 / 2) > 1`).
+-- `xyScheme 2` (`M = 3 / 2`, `√(3 / 2) > 1`) via the shared `count2Alg` fixture.
 example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √(3 / 2 : ℝ) ≤ 2 * (2 : ℕ) := by
   let S := xyScheme 2 (by omega)
-  refine S.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le readFirstTwoAlg4
-    (norm_ket ((0 : Fin 4), false, false)) 2 xyScheme2_weightSum_pos readFirstTwoAcc4 (ε := 0)
-    (fun _ hp => readFirstTwoAlg4_accept_xy2 hp) (fun _ hp => readFirstTwoAlg4_reject_xy2 hp)
+  refine S.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_mul_le (count2Alg 2)
+    (norm_ket ((0 : Fin (2 + 2)), false, false)) 2 xyScheme2_weightSum_pos xy2Acc (ε := 0)
+    (fun _ hp => count2Alg_accept_xy2 hp) (fun _ hp => count2Alg_reject_xy2 hp)
     (by norm_num) (M := 3 / 2) (by norm_num) ?_
   simpa only [Nat.cast_ofNat, show ((2 : ℝ) + 1) / 2 = 3 / 2 by norm_num] using
     xyScheme_pairwise_bound (m := 2) (by omega)

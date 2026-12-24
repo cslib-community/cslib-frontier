@@ -5523,8 +5523,9 @@ register_result "nayak-wu-counting" where
     adjacent weight layer(s) at distance d = ceil(2Δ) (weight x = t or weight x = t + d or \
     weight x + d = t; d = 1 for exact precision). Unlike the paper's truncation of an algorithm \
     that can return earlier, Lean bounds a fixed query count T directly on those adjacent layers. \
-    When 1/2 <= Δ and 4Δ <= n, gives (1 - 2 sqrt(ε(1-ε))) (sqrt(n/Δ) + sqrt(t(n-t))/Δ) <= 16T \
-    and <= 288T at ε = 1/3; when 0 < Δ <= 1/2 and 1 <= n, gives <= 4T. Derived from the adversary \
+    When 1/2 <= Δ and 4Δ <= n, gives (1 - 2√(ε(1-ε))) (√(n/Δ) + √(t(n-t))/Δ) <= 16T \
+    and √(n/Δ) + √(t(n-t))/Δ <= 288T at ε = 1/3; when 0 < Δ <= 1/2 and 1 <= n, gives \
+    (1 - 2√(ε(1-ε))) (√n + √(t(n-t))) <= 4T. Derived from the adversary \
     weight-layer bound rather than polynomials. Relative counting and approximate mean are not \
     formalized."
 
