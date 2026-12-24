@@ -17,36 +17,15 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
-import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Basic.Complex.Basic
-import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Basic
 
 /-!
 # Threshold degree of the intersection of two halfspaces
@@ -105,10 +84,13 @@ pattern-matrix discrepancy and communication-complexity corollaries.
      intersection of two disjoint copies has threshold degree `> d`, matching the BRS upper bound
      `isPTF_and_dyadicBlockHalfspace` up to constants (`Θ(√N)` at `L = 20 * d + 1`; both upper and
      lower bounds sit strictly below the trivial degree ceiling `N` starting at `d = 2`, `N = 252`).
-   * `Cslib.BitString.twoHalfspacesFin`, `Cslib.BitString.not_isPTF_twoHalfspacesFin`,
-     `Cslib.BitString.isPTF_twoHalfspacesFin`: re-indexed `Fin N → Bool` explicit two-halfspace
-     intersections achieving threshold degree `Ω(min(√N, log W))` and tight `Θ(√N)` (for
-     per-coordinate weight ceiling `W`).
+   * `Cslib.BitString.twoHalfspacesWeightsLeft`, `Cslib.BitString.twoHalfspacesWeightsRight`,
+     `Cslib.BitString.twoHalfspacesFin`, `Cslib.BitString.not_isPTF_twoHalfspacesFin`,
+     `Cslib.BitString.isPTF_twoHalfspacesFin`: explicit computable integer weight vectors on
+     `Fin N` (with disjoint supports in `[0, 2 * (L + 1) * (d + 1))` and zero padding above) and
+     the resulting `Fin N → Bool` two-halfspace intersection achieving threshold degree
+     `Ω(min(√N, log W))` and tight `Θ(√N)` (for per-coordinate weight ceiling `W`), together with
+     their existential corollary `Cslib.BitString.exists_two_ltfEval_threshold_degree_bounds`.
 
 5. **Pattern-matrix discrepancy and randomized communication lower bounds**
    [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]:
@@ -1344,29 +1326,92 @@ theorem not_isPTF_and_dyadicBlockHalfspace {L d : ℕ} (hL : 20 * d < L) :
   rcases hasRationalApprox_or_of_isPTF_and hptf with h | h <;>
     exact not_hasRationalApprox_dyadicBlockHalfspace hL h
 
-private theorem card_dyadicBlockIdx_sum (L d : ℕ) :
-    Fintype.card (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d) = 2 * (L + 1) * (d + 1) := by
-  simp only [DyadicBlockIdx, Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-  ring
+private def dyadicBlockIdxEquiv (L d : ℕ) :
+    DyadicBlockIdx L d ≃ Fin ((L + 1) * (d + 1)) :=
+  ((finProdFinEquiv.sumCongr (Equiv.refl (Fin (d + 1)))).trans finSumFinEquiv).trans
+    (finCongr (by ring))
 
-private noncomputable def twoHalfspacesEquiv (L d : ℕ) :
+private def twoHalfspacesEquiv (L d : ℕ) :
     (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d) ≃ Fin (2 * (L + 1) * (d + 1)) :=
-  (Fintype.equivFin (DyadicBlockIdx L d ⊕ DyadicBlockIdx L d)).trans
-    (finCongr (card_dyadicBlockIdx_sum L d))
+  (((dyadicBlockIdxEquiv L d).sumCongr (dyadicBlockIdxEquiv L d)).trans finSumFinEquiv).trans
+    (finCongr (by ring))
 
-/-- Left integer weight vector on `Fin N` embedding `dyadicBlockWeights L d` into the first
-`2 * (L + 1) * (d + 1)` coordinates (and `0` on any padding coordinates). -/
-noncomputable def twoHalfspacesWeightsLeft (N L d : ℕ) (i : Fin N) : ℤ :=
-  if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
-    Sum.elim (dyadicBlockWeights L d) (fun _ => 0) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
-  else 0
+private theorem dyadicBlockWeights_eq_of_equiv (L d : ℕ) (idx : DyadicBlockIdx L d) :
+    (if (dyadicBlockIdxEquiv L d idx : ℕ) < L * (d + 1) then
+      (2 : ℤ) ^ ((dyadicBlockIdxEquiv L d idx : ℕ) / (d + 1))
+    else -((2 : ℤ) ^ L)) = dyadicBlockWeights L d idx := by
+  rcases idx with ⟨t, j⟩ | j
+  · have hval : (dyadicBlockIdxEquiv L d (Sum.inl (t, j)) : ℕ) = j.val + (d + 1) * t.val := rfl
+    have hlt : j.val + (d + 1) * t.val < L * (d + 1) :=
+      (finProdFinEquiv (t, j)).isLt
+    have hdiv : (j.val + (d + 1) * t.val) / (d + 1) = t.val := by
+      rw [Nat.add_mul_div_left _ _ (Nat.succ_pos d), Nat.div_eq_of_lt j.isLt, zero_add]
+    simp only [hval, ite_eq_left hlt, hdiv, dyadicBlockWeights]
+  · have hval : (dyadicBlockIdxEquiv L d (Sum.inr j) : ℕ) = L * (d + 1) + j.val := rfl
+    have hge : ¬ L * (d + 1) + j.val < L * (d + 1) := by omega
+    simp only [hval, ite_eq_right hge, dyadicBlockWeights]
 
-/-- Right integer weight vector on `Fin N` embedding the disjoint second copy of
-`dyadicBlockWeights L d` into the first `2 * (L + 1) * (d + 1)` coordinates. -/
-noncomputable def twoHalfspacesWeightsRight (N L d : ℕ) (i : Fin N) : ℤ :=
-  if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
-    Sum.elim (fun _ => 0) (dyadicBlockWeights L d) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
-  else 0
+/-- Explicit computable left integer weight vector on `Fin N`, placing `dyadicBlockWeights L d` on
+the first `(L + 1) * (d + 1)` coordinates (`2 ^ (i / (d + 1))` for `i < L * (d + 1)` and `-2 ^ L`
+for `L * (d + 1) ≤ i < (L + 1) * (d + 1)`) and `0` on `[(L + 1) * (d + 1), N)`. -/
+@[expose] def twoHalfspacesWeightsLeft (N L d : ℕ) (i : Fin N) : ℤ :=
+  if (i : ℕ) < L * (d + 1) then
+    (2 : ℤ) ^ ((i : ℕ) / (d + 1))
+  else if (i : ℕ) < (L + 1) * (d + 1) then
+    -((2 : ℤ) ^ L)
+  else
+    0
+
+/-- Explicit computable right integer weight vector on `Fin N`, placing the disjoint second copy of
+`dyadicBlockWeights L d` on coordinates `(L + 1) * (d + 1) ≤ i < 2 * (L + 1) * (d + 1)` and `0` on
+both `[0, (L + 1) * (d + 1))` and `[2 * (L + 1) * (d + 1), N)`. -/
+@[expose] def twoHalfspacesWeightsRight (N L d : ℕ) (i : Fin N) : ℤ :=
+  if (L + 1) * (d + 1) ≤ (i : ℕ) ∧ (i : ℕ) < 2 * (L + 1) * (d + 1) then
+    let k := (i : ℕ) - (L + 1) * (d + 1)
+    if k < L * (d + 1) then (2 : ℤ) ^ (k / (d + 1)) else -((2 : ℤ) ^ L)
+  else
+    0
+
+private theorem twoHalfspacesWeights_eq_elim (N L d : ℕ) (i : Fin N) :
+    (twoHalfspacesWeightsLeft N L d i =
+      if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
+        Sum.elim (dyadicBlockWeights L d) (fun _ => 0) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
+      else 0) ∧
+    (twoHalfspacesWeightsRight N L d i =
+      if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
+        Sum.elim (fun _ => 0) (dyadicBlockWeights L d) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
+      else 0) := by
+  by_cases h : (i : ℕ) < 2 * (L + 1) * (d + 1)
+  · rw [dite_eq_left h, dite_eq_left h]
+    set s := (twoHalfspacesEquiv L d).symm ⟨i, h⟩
+    have hs : (twoHalfspacesEquiv L d s : ℕ) = (i : ℕ) :=
+      congrArg Fin.val ((twoHalfspacesEquiv L d).apply_symm_apply ⟨i, h⟩)
+    rcases s with idx | idx
+    · have hi : (i : ℕ) = (dyadicBlockIdxEquiv L d idx : ℕ) := hs.symm
+      have hB : (i : ℕ) < (L + 1) * (d + 1) := hi ▸ (dyadicBlockIdxEquiv L d idx).isLt
+      have hnot : ¬ ((L + 1) * (d + 1) ≤ (i : ℕ) ∧ (i : ℕ) < 2 * (L + 1) * (d + 1)) := by omega
+      refine ⟨?_, by simp only [twoHalfspacesWeightsRight, ite_eq_right hnot, Sum.elim_inl]⟩
+      simp only [twoHalfspacesWeightsLeft, Sum.elim_inl]
+      by_cases hL : (i : ℕ) < L * (d + 1)
+      · rw [ite_eq_left hL]
+        simpa only [hi, ite_eq_left (hi ▸ hL)] using dyadicBlockWeights_eq_of_equiv L d idx
+      · rw [ite_eq_right hL, ite_eq_left hB]
+        simpa only [hi, ite_eq_right (hi ▸ hL)] using dyadicBlockWeights_eq_of_equiv L d idx
+    · have hi : (i : ℕ) = (L + 1) * (d + 1) + (dyadicBlockIdxEquiv L d idx : ℕ) := hs.symm
+      have hnotB : ¬ (i : ℕ) < (L + 1) * (d + 1) := by omega
+      have hnotL : ¬ (i : ℕ) < L * (d + 1) := by nlinarith
+      have hand : (L + 1) * (d + 1) ≤ (i : ℕ) ∧ (i : ℕ) < 2 * (L + 1) * (d + 1) := ⟨by omega, h⟩
+      have hsub : (i : ℕ) - (L + 1) * (d + 1) = (dyadicBlockIdxEquiv L d idx : ℕ) := by omega
+      exact ⟨by simp only [twoHalfspacesWeightsLeft, ite_eq_right hnotL, ite_eq_right hnotB,
+                  Sum.elim_inr],
+             by simp only [twoHalfspacesWeightsRight, ite_eq_left hand, hsub, Sum.elim_inr,
+                  dyadicBlockWeights_eq_of_equiv]⟩
+  · have hnotB : ¬ (i : ℕ) < (L + 1) * (d + 1) := by nlinarith
+    have hnotL : ¬ (i : ℕ) < L * (d + 1) := by nlinarith
+    have hnotR : ¬ ((L + 1) * (d + 1) ≤ (i : ℕ) ∧ (i : ℕ) < 2 * (L + 1) * (d + 1)) := by omega
+    exact ⟨by simp only [twoHalfspacesWeightsLeft, ite_eq_right hnotL, ite_eq_right hnotB,
+                dite_eq_right h],
+           by simp only [twoHalfspacesWeightsRight, ite_eq_right hnotR, dite_eq_right h]⟩
 
 /-- Explicit intersection of two integer-weight halfspaces on `Fin N → Bool` with weights in
 `[-2 ^ L, 2 ^ L]`. -/
@@ -1380,11 +1425,10 @@ magnitude at most `2 ^ L`. -/
 theorem abs_twoHalfspacesWeights_le (N L d : ℕ) (i : Fin N) :
     |twoHalfspacesWeightsLeft N L d i| ≤ 2 ^ L ∧ |twoHalfspacesWeightsRight N L d i| ≤ 2 ^ L := by
   have h2L : (0 : ℤ) ≤ 2 ^ L := by positivity
-  constructor <;>
-    (first | unfold twoHalfspacesWeightsLeft | unfold twoHalfspacesWeightsRight) <;>
-    split_ifs with h <;>
-    first | simp [h2L] | (cases (twoHalfspacesEquiv L d).symm ⟨i, h⟩ <;>
-      simp [abs_dyadicBlockWeights_le, h2L])
+  rw [(twoHalfspacesWeights_eq_elim N L d i).1, (twoHalfspacesWeights_eq_elim N L d i).2]
+  split_ifs with h
+  · cases (twoHalfspacesEquiv L d).symm ⟨i, h⟩ <;> simp [abs_dyadicBlockWeights_le, h2L]
+  · simp [h2L]
 
 /-- Helper relating `twoHalfspacesFin N L d` to `dyadicBlockHalfspace L d` under coordinate
 re-indexing when `2 * (L + 1) * (d + 1) ≤ N`. -/
@@ -1409,7 +1453,15 @@ private theorem twoHalfspacesFin_eq_comp {N L d : ℕ} (hN : 2 * (L + 1) * (d + 
         simp [hnot], Finset.sum_map]
     exact (Fintype.sum_equiv (twoHalfspacesEquiv L d) _ _ fun s => by
       simp [(twoHalfspacesEquiv L d s).isLt]).symm
-  simp only [twoHalfspacesFin, twoHalfspacesWeightsLeft, twoHalfspacesWeightsRight,
+  have hwL (i : Fin N) : twoHalfspacesWeightsLeft N L d i =
+      if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
+        Sum.elim (dyadicBlockWeights L d) (fun _ => 0) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
+      else 0 := (twoHalfspacesWeights_eq_elim N L d i).1
+  have hwR (i : Fin N) : twoHalfspacesWeightsRight N L d i =
+      if h : (i : ℕ) < 2 * (L + 1) * (d + 1) then
+        Sum.elim (fun _ => 0) (dyadicBlockWeights L d) ((twoHalfspacesEquiv L d).symm ⟨i, h⟩)
+      else 0 := (twoHalfspacesWeights_eq_elim N L d i).2
+  simp only [twoHalfspacesFin, hwL, hwR,
     ltfEval, dyadicBlockHalfspace, hsum, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
     Int.cast_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add]
   rfl
@@ -1452,7 +1504,9 @@ theorem not_isPTF_twoHalfspacesFin {N L d : ℕ} (hL : 20 * d < L)
     exact congrArg (dyadicBlockHalfspace L d) (funext fun idx => by
       simp [embed, M, (twoHalfspacesEquiv L d _).isLt])
 
-/-- **Explicit `Ω(min(√N, log W))` and tight `Θ(√N)` two-halfspace threshold-degree theorem**
+/-- **Existential `Ω(min(√N, log W))` and tight `Θ(√N)` two-halfspace threshold-degree corollary**
+of `twoHalfspacesFin` (`not_isPTF_twoHalfspacesFin`, `isPTF_twoHalfspacesFin`, witnessed explicitly
+by `twoHalfspacesWeightsLeft` and `twoHalfspacesWeightsRight`)
 [Sherstov2013Halfspaces], [BeigelReingoldSpielman1995]: for any `N, W, d` with
 `2 * (20 * d + 2) * (d + 1) ≤ N` and `2 ^ (20 * d + 1) ≤ W` (where `W` is the per-coordinate
 integer weight ceiling `|a_k i| ≤ W`, distinct from the odd-shifted margin bound `2 ^ M` in
