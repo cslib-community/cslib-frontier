@@ -214,7 +214,7 @@ private abbrev DLogBlockFinds (n r ℓ : ℕ) (l : List Bool) : Prop :=
 
 /-- **A successful block yields a logarithm**: Shor's post-processing of its two phase
 estimates is a logarithm of `h` to the base `g`. -/
-private theorem pow_dlogBlockLog {w N g h r ℓ : ℕ} (hN : 1 < N) (hNw : N < 2 ^ w)
+private theorem pow_dlogBlockLog {w N g h r ℓ : ℕ} (hNw : N < 2 ^ w)
     (hgw : g < 2 ^ w) (hhw : h < 2 ^ w) (hr : orderOf (g : ZMod N) = r)
     (hh : (h : ZMod N) = (g : ZMod N) ^ ℓ) {l : List Bool} (hl : DLogBlockFinds (3 * w) r ℓ l) :
     (g : ZMod N) ^ dlogBlockLog (3 * w) (lowBits w N ++ lowBits w g ++ lowBits w h) l = h := by
@@ -225,7 +225,7 @@ private theorem pow_dlogBlockLog {w N g h r ℓ : ℕ} (hN : 1 < N) (hNw : N < 2
     exact one_div_le_one_div_of_le (by positivity)
       (pow_le_pow_right₀ one_le_two (by simp only [dlogPrec]; omega))
   rw [dlogBlockLog, hpN, hpg, hph]
-  exact pow_dlogCandidate hN hr hh hs hcop (h₁.trans hprec) (h₂.trans hprec)
+  exact pow_dlogCandidate hr (by omega) hh hcop (h₁.trans hprec) (h₂.trans hprec)
 
 /-! ### One block -/
 
@@ -429,6 +429,6 @@ theorem exists_uniformCircuitFamily_discreteLog :
     (le_measureProb_dlogBlock hrun hwle hw0 hN hNw hgw hhw rfl hh)
     fun bits _ htake ⟨j, hj, hQ⟩ => pow_lsbValue_dlogOutput hN hNw hgw hhw htake ⟨j, hj, ?_⟩)
   rw [htake]
-  exact pow_dlogBlockLog hN hNw hgw hhw rfl hh hQ
+  exact pow_dlogBlockLog hNw hgw hhw rfl hh hQ
 
 end Cslib.Quantum
