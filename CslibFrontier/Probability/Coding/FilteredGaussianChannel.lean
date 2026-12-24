@@ -385,7 +385,8 @@ theorem measureReal_filterMatrix_le_sqrt [MeasurableEq α] {W : Type*} [Fintype 
 
 /-- **A numerical instance.** The filter adds the last two inputs, and the decoder sees one output,
 with noise of variance 1. The two frequencies are `0`, with squared response 4, and `1 / 2`, which
-the filter blocks. One of 16 equally likely messages is sent as the inputs `(1, 0)` or `(-1, 0)`.
+the filter blocks; with `levelCost_mono`, upper bounds on these responses suffice. One of 16
+equally likely messages is sent as the inputs `(1, 0)` or `(-1, 0)`.
 Every decoder is wrong with probability at least 2/5. -/
 private example {g : (Fin 1 → ℝ) → Unit → Fin 16}
     (hg : Measurable fun p : (Fin 1 → ℝ) × Unit => g p.1 p.2) :
@@ -400,9 +401,9 @@ private example {g : (Fin 1 → ℝ) → Unit → Fin 16}
       rw [Complex.exp_neg, mul_assoc, mul_div_cancel_left₀ _ two_ne_zero,
         Complex.exp_pi_mul_I]
       norm_num
-    have h0 : responseSq 1 1 2 0 = 4 := by
+    have h0 : responseSq 1 1 2 0 ≤ 4 := by
       norm_num [responseSq, Finset.sum_range_succ]
-    have h1 : responseSq 1 1 2 1 = 0 := by
+    have h1 : responseSq 1 1 2 1 ≤ 0 := by
       simp [responseSq, Finset.sum_range_succ, hexp]
     have hc4 : levelCost 4 = log 2 - 3 / 8 := by
       rw [levelCost, max_eq_right (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
@@ -413,8 +414,10 @@ private example {g : (Fin 1 → ℝ) → Unit → Fin 16}
       rw [show (16 : ℝ) = 2 ^ 4 by norm_num, Real.log_pow]
       norm_num
     have h2 := Real.one_sub_inv_le_log_of_pos (show (0 : ℝ) < 2 by norm_num)
+    have hb0 := (levelCost_mono h0).trans_eq hc4
+    have hb1 := (levelCost_mono h1).trans_eq hc0
     rw [Fin.sum_univ_two] at h
-    norm_num [h0, h1, hc4, hc0, h16] at h h2
+    norm_num [h16] at h h2
     nlinarith
   · refine (lintegral_mono (g := fun _ => 1) fun m => ?_).trans_eq (by simp)
     by_cases hm : m < 8 <;> simp [hm, Fin.sum_univ_two]
