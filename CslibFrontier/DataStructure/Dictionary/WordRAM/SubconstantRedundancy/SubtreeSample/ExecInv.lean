@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ExecSteps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopDensity
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Loop Invariants and Transitions for Subtree Seed Sampling (`SubtreeSample.ExecInv`)
@@ -68,8 +70,9 @@ Word-RAM loop invariants and state-transition theorems connecting `SubtreeSample
 
 * `levelDescTableRep_of_subtreeBitFrame`: preserves canonical `LevelDescTableRep` across
   `SubtreeBitFrame` under `U ≤ 2 ^ w`.
-* `checkItemNodeEq_val_eq_lt_hi`: equates the `checkItemNodeEqProg` indicator bit on a monotone `f3`
-  suffix (`sliceCut f curNode ≤ hiCur`) with `if hiCur < sliceCut f (curNode + 1) then 1 else 0`.
+* `checkItemNodeEq_val_eq_lt_hi`: equates the `checkItemNodeEqProg` indicator bit on a monotone `f`
+  at `hiCur ≥ sliceCut f curNode` (when the in-bounds `f3` field matches `f`) with
+  `if hiCur < sliceCut f (curNode + 1) then 1 else 0`.
 * `outerTop_init_inv`: establishes `OuterLoopInv` at `j = c.lvl0` after setting slots `0, 1, 2`.
 * `outerSpan_init_inv`: initializes `InnerLoopInv` at `rIdx = 0` and proves the closing cutoff
   `c.levelCut zLv.mem σ₀ hjd (subtreeCount P c.lvl0 j) = c.len`.
@@ -136,21 +139,13 @@ private theorem workspace_chain (h : ValidRegime U V n R p_min q_min p_max q_max
     waitRegionOffOf P ≤ workRadixArrOffOf P ∧
     workRadixArrOffOf P ≤ workRadixTmpOffOf P ∧
     workRadixTmpOffOf P ≤ workSubtreeItemsOffOf P ∧
-    workSubtreeItemsOffOf P + workMaxSubtreeItems P * (6 * descFieldBits P + 1) ≤
-      workBucketCntOffOf P ∧
+    workSubtreeItemsOffOf P ≤ workBucketCntOffOf P ∧
     workBucketCntOffOf P ≤ workRootPrefOffOf P ∧
     workRootPrefOffOf P < layoutTotalBits h := by
   obtain ⟨h1, h2, h3, h4⟩ := seedRegion_le_waitRegion (canonicalSchedule h)
   obtain ⟨h5, h6, h7⟩ := workRadixArr_le_forest (canonicalSchedule h)
-  exact ⟨h1, h2, h3, h4, h5, h6.trans (Nat.le_add_right _ _), le_rfl, Nat.le_add_right _ _,
-    h7.trans_lt (forestBitOff_lt_layoutTotalBits h)⟩
-
-private theorem itemSlot_lt_bucketCnt (P : TreeSchedule) {idx : ℕ}
-    (hidx : idx < workMaxSubtreeItems P) :
-    workSubtreeItemsOffOf P + idx * (6 * descFieldBits P + 1) + 6 * descFieldBits P <
-      workBucketCntOffOf P := by
-  dsimp only [workBucketCntOffOf]
-  stride_omega
+  exact ⟨h1, h2, h3, h4, h5, h6.trans (Nat.le_add_right _ _), Nat.le_add_right _ _,
+    Nat.le_add_right _ _, h7.trans_lt (forestBitOff_lt_layoutTotalBits h)⟩
 
 private theorem primCoordAt_eq_of_lt {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment} {j : ℕ}
     (hj : j ≤ P.depth)
@@ -173,7 +168,7 @@ private theorem tmp_ne {r nTmp : ℕ} {tmp : Fin nTmp → Fin r} (htmp : Functio
 
 private theorem set_two_regs_ne {r : ℕ} (z : Data r) {a b i : Fin r} {va vb : ℕ}
     (ha : i ≠ a) (hb : i ≠ b) : ((z.set a va).set b vb).regs i = z.regs i := by
-  rw [Data.set_regs, Function.update_of_ne hb, Data.set_regs, Function.update_of_ne ha]
+  update_simp
 
 /-- The canonical `LevelDescTableRep` lies strictly before both seed regions and the workspace, so
 any `SubtreeBitFrame` preserves it under `U ≤ 2 ^ w`. -/
@@ -434,15 +429,14 @@ structure InnerLoopInv {r nTmp : ℕ} (c : SubtreeLoopCtx h) (frontier : Fin r) 
 
 /-! ## Section 3: Slice-Scan Indicator and Loop Initialization -/
 
-/-- On a monotone key-node sequence `f`, for any cursor `hiCur ≥ sliceCut f curNode` whose suffix
-`f3` fields match `f`, the `checkItemNodeEqProg` return indicator equals `1` when
+/-- On a monotone key-node sequence `f`, for any cursor `hiCur ≥ sliceCut f curNode` whose in-bounds
+`f3` field matches `f`, the `checkItemNodeEqProg` return indicator equals `1` when
 `hiCur < sliceCut f (curNode + 1)` and `0` otherwise. -/
 theorem checkItemNodeEq_val_eq_lt_hi {len curNode hiCur : ℕ} {buf : ItemBufEnv}
     {mem : ℕ → ℕ} {f : Fin len → ℕ}
     (hmono : ∀ k₁ k₂ : Fin len, k₁.val ≤ k₂.val → f k₁ ≤ f k₂)
     (hlo : sliceCut f curNode ≤ hiCur)
-    (hf3 : ∀ k : Fin len, sliceCut f curNode ≤ k.val →
-      (readItemTuple buf mem k.val).f3 = f k) :
+    (hf3 : ∀ hlt : hiCur < len, (readItemTuple buf mem hiCur).f3 = f ⟨hiCur, hlt⟩) :
     (if hiCur < len ∧
         readBitsAt buf.streamBase (buf.itemsBitOff + hiCur * buf.stride + 3 * buf.fieldBits)
           buf.fieldBits buf.w mem = curNode
@@ -450,17 +444,12 @@ theorem checkItemNodeEq_val_eq_lt_hi {len curNode hiCur : ℕ} {buf : ItemBufEnv
     (if hiCur < sliceCut f (curNode + 1) then 1 else 0) := by
   by_cases hlt_hi : hiCur < sliceCut f (curNode + 1)
   · have hlt_l : hiCur < len := hlt_hi.trans_le (sliceCut_le_len f (curNode + 1))
-    let k : Fin len := ⟨hiCur, hlt_l⟩
-    have hfk_lt : f k < curNode + 1 := (lt_sliceCut_iff hmono k (curNode + 1)).mp hlt_hi
-    have hfk_ge : ¬ f k < curNode := fun h' =>
-      Nat.not_lt_of_ge hlo ((lt_sliceCut_iff hmono k curNode).mpr h')
+    have hfk := (sliceCut_le_and_lt_iff hmono ⟨hiCur, hlt_l⟩ curNode).mp ⟨hlo, hlt_hi⟩
     rw [ite_eq_left hlt_hi]
-    exact ite_eq_left ⟨hlt_l, (hf3 k hlo).trans (by omega)⟩
+    exact ite_eq_left ⟨hlt_l, (hf3 hlt_l).trans hfk⟩
   · rw [ite_eq_right hlt_hi]
-    refine ite_eq_right fun ⟨hlt_l, heq⟩ => hlt_hi ?_
-    let k : Fin len := ⟨hiCur, hlt_l⟩
-    have hfk : f k = curNode := (hf3 k hlo).symm.trans heq
-    exact (lt_sliceCut_iff hmono k (curNode + 1)).mpr (by omega)
+    exact ite_eq_right fun ⟨hlt_l, heq⟩ => hlt_hi
+      ((sliceCut_le_and_lt_iff hmono ⟨hiCur, hlt_l⟩ curNode).mpr ((hf3 hlt_l).symm.trans heq)).2
 
 /-- Establishes `OuterLoopInv` at `j = c.lvl0` after loading `1`, `depth + 1`, and `c.lvl0` into
 slots `0`, `1`, and `2` of `x`, deriving `Fits c.w (depth + 1)` from `U ≤ 2 ^ c.w`. -/
@@ -497,23 +486,17 @@ theorem outerTop_init_inv {r nTmp : ℕ} (c : SubtreeLoopCtx h) (hU : U ≤ 2 ^ 
     lt_of_le_of_lt (show (canonicalSchedule h).depth + 1 ≤ c.w by omega) Nat.lt_two_pow_self
   have hfit_1 : Fits c.w 1 := lt_of_le_of_lt (Nat.le_add_left 1 _) hfit_d1
   have hfit_l0 : Fits c.w c.lvl0 := lt_of_le_of_lt (hlvl0_d.trans (Nat.le_succ _)) hfit_d1
-  have hkeep3 (i : Fin r) (h0 : i ≠ tmp ⟨0, by omega⟩) (h1 : i ≠ tmp ⟨1, by omega⟩)
-      (h2 : i ≠ tmp ⟨2, by omega⟩) :
-      (((x.set (tmp ⟨0, by omega⟩) 1).set (tmp ⟨1, by omega⟩)
-        ((canonicalSchedule h).depth + 1)).set (tmp ⟨2, by omega⟩) c.lvl0).regs i = x.regs i :=
-    Eq.trans (set_two_regs_ne _ h1 h2) (Function.update_of_ne h0 _ _)
+  have h01 : tmp ⟨0, by omega⟩ ≠ tmp ⟨1, by omega⟩ := tmp_ne htmp 0 1 (by decide)
+  have h02 : tmp ⟨0, by omega⟩ ≠ tmp ⟨2, by omega⟩ := tmp_ne htmp 0 2 (by decide)
+  have h12 : tmp ⟨1, by omega⟩ ≠ tmp ⟨2, by omega⟩ := tmp_ne htmp 1 2 (by decide)
   have hn_root (k : Fin c.len) :
       ((c.seeds x.mem).nodeAt c.lvl0 hlvl0_d (c.origKey k)).val = c.u₀.val :=
     congrArg Fin.val (SeedAssignment.mem_activeAt_iff.mp
       (Eq.mp (congrArg (c.origKey k ∈ ·) himg₀)
         (Finset.mem_image_of_mem c.origKey (Finset.mem_univ k)))).2
   refine ⟨((hx_b.set hfit_1).set hfit_d1).set hfit_l0,
-    hkeep3 _ (htf _).symm (htf _).symm (htf _).symm,
-    fun i _ hnt => hkeep3 i (hnt _).symm (hnt _).symm (hnt _).symm,
-    Eq.trans (set_two_regs_ne _ (tmp_ne htmp 0 1 (by decide)) (tmp_ne htmp 0 2 (by decide)))
-      (Function.update_self _ _ _),
-    Eq.trans (Function.update_of_ne (tmp_ne htmp 1 2 (by decide)) _ _) (Function.update_self _ _ _),
-    Function.update_self _ _ _,
+    by update_simp [htf], fun i _ hnt => by update_simp [hnt],
+    by update_simp [h01, h02], by update_simp [h12], by update_simp,
     hclmul, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl,
     fun _ _ hlt _ ⟨hle, _⟩ => (Nat.not_lt_of_ge hle hlt).elim, Equiv.refl _, ?_⟩
   rw [dite_eq_left hlvl0_d]
@@ -569,20 +552,20 @@ theorem outerSpan_init_inv {r nTmp j : ℕ} (c : SubtreeLoopCtx h)
       ((zSp.set (tmp ⟨6, by omega⟩) 0).set (tmp ⟨8, h9⟩) 0).regs (tmp ⟨a, by omega⟩) =
         zSp.regs (tmp ⟨a, by omega⟩) :=
     set_two_regs_ne zSp (tmp_ne htmp a 6 (by omega)) (tmp_ne htmp a 8 (by omega))
+  have h68 : tmp ⟨6, by omega⟩ ≠ tmp ⟨8, h9⟩ := tmp_ne htmp 6 8 (by decide)
   have hmem : ((zSp.set (tmp ⟨6, by omega⟩) 0).set (tmp ⟨8, h9⟩) 0).mem = zLv.mem := hz_mem
   refine ⟨hcut_end,
     ⟨⟨(hz_b.set hfit0).set hfit0,
-      Eq.trans (set_two_regs_ne zSp (htf _).symm (htf _).symm) hz_fr,
-      fun i hif hnt => Eq.trans (set_two_regs_ne zSp (hnt _).symm (hnt _).symm)
-        ((hz_reg i hif hnt).trans (hOuter.regs_eq i hif hnt)),
+      by update_simp [htf] using hz_fr,
+      fun i hif hnt => by
+        update_simp [hnt] using (hz_reg i hif hnt).trans (hOuter.regs_eq i hif hnt),
       (hslot 0 (by decide)).trans ((hz_lt3 0 (by decide)).trans hOuter.r_one),
       (hslot 1 (by decide)).trans ((hz_lt3 1 (by decide)).trans hOuter.r_depth1),
       (hslot 2 (by decide)).trans ((hz_lt3 2 (by decide)).trans hOuter.r_j),
       (hslot 3 (by decide)).trans hz_3, (hslot 4 (by decide)).trans hz_4,
       (hslot 5 (by decide)).trans hz_5,
-      Eq.trans (Function.update_of_ne (tmp_ne htmp 6 8 (by decide)) _ _)
-        (Function.update_self _ _ _)⟩,
-    Eq.trans (Function.update_self (tmp ⟨8, h9⟩) 0 _) hcut0.symm,
+      by update_simp [h68]⟩,
+    by update_simp using hcut0.symm,
     by
       rw [hmem]
       exact hOuter.clmul,
@@ -635,17 +618,8 @@ private theorem activeAt_eq_slice {P : TreeSchedule} {S : Finset (Fin P.paddedUn
     (∀ i : Fin (hi - lo), g.nodeAt j hjd (keyAt i) = v) ∧
     Finset.univ.image keyAt = g.activeAt S j hjd v := by
   intro f lo hi keyAt
-  have hiff (k : Fin len) : (lo ≤ k.val ∧ k.val < hi) ↔ g.nodeAt j hjd (key k) = v := by
-    have h1 := lt_sliceCut_iff hmono k v.val
-    have h2 := lt_sliceCut_iff hmono k (v.val + 1)
-    constructor
-    · rintro ⟨hge, hlt⟩
-      have hlt' : f k < v.val + 1 := h2.mp hlt
-      have hge' : ¬ f k < v.val := fun h' => Nat.not_lt_of_ge hge (h1.mpr h')
-      exact Fin.ext (show f k = v.val by omega)
-    · intro heq
-      have hfv : f k = v.val := congrArg Fin.val heq
-      exact ⟨Nat.le_of_not_lt fun h' => Nat.not_lt_of_ge hfv.ge (h1.mp h'), h2.mpr (by omega)⟩
+  have hiff (k : Fin len) : (lo ≤ k.val ∧ k.val < hi) ↔ g.nodeAt j hjd (key k) = v :=
+    (sliceCut_le_and_lt_iff hmono k v.val).trans ⟨Fin.ext, congrArg Fin.val⟩
   have hnk (i : Fin (hi - lo)) : g.nodeAt j hjd (keyAt i) = v :=
     (hiff _).mp ⟨Nat.le_add_right _ _, Nat.add_lt_of_lt_sub' i.isLt⟩
   refine ⟨hnk, Finset.ext fun x => ?_⟩
@@ -905,12 +879,10 @@ theorem postSample_canonical_props {j rIdx : ℕ} (c : SubtreeLoopCtx h) (hU : U
   have hv_sub : (canonicalSchedule h).InSubtree c.lvl0 c.u₀ j vCur :=
     (inSubtree_iff_range (canonicalSchedule h) c.u₀ vCur).mpr
       ⟨h0j, Nat.le_add_right _ _, Nat.add_lt_add_left hr_lt _⟩
-  have hsb := (seedNodeBitOff_bounds (canonicalSchedule h) c.useAlt hjd cur hcur).2
   have hsb_it : seedNodeBitOff (canonicalSchedule h) c.useAlt j
         (subtreeBase (canonicalSchedule h) c.lvl0 c.u₀.val j + rIdx) +
-      (canonicalSchedule h).nodeHashSeedBits j ≤ workSubtreeItemsOffOf (canonicalSchedule h) := by
-    dsimp only [cur] at hsb
-    split_ifs at hsb <;> omega
+      (canonicalSchedule h).nodeHashSeedBits j ≤ workSubtreeItemsOffOf (canonicalSchedule h) :=
+    seedNodeBitOff_add_le_workSubtreeItemsOffOf (canonicalSchedule h) c.useAlt hjd hcur
   obtain ⟨hrow, hne⟩ := extractAllSeeds_step_node
     (streamBase := (canonicalTreeLayout h c.w c.base).mm.streamBase) (useAlt := c.useAlt)
     (mem := memZ) (mem' := memY) h hU hjd vCur fun pos _ hhi hsep => by
@@ -922,7 +894,9 @@ theorem postSample_canonical_props {j rIdx : ℕ} (c : SubtreeLoopCtx h) (hU : U
   have htup (idx : ℕ) (hidx : idx < c.len) :
       readItemTuple (canonicalItemBuf h c.w c.base) memY idx =
         readItemTuple (canonicalItemBuf h c.w c.base) memZ idx := by
-    have hslot := itemSlot_lt_bucketCnt (canonicalSchedule h) (hidx.trans_le hlen_max)
+    have hslot := workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf (canonicalSchedule h)
+      (Nat.succ_le_of_lt (hidx.trans_le hlen_max))
+    rw [Nat.succ_mul] at hslot
     have hbit (pos : ℕ)
         (h1 : workSubtreeItemsOffOf (canonicalSchedule h) +
           idx * (6 * descFieldBits (canonicalSchedule h) + 1) ≤ pos)
@@ -996,10 +970,9 @@ private theorem work_step_frame {lo hi : ℕ} (c : SubtreeLoopCtx h) (hU : U ≤
     ∀ idx < c.len, (idx < lo ∨ hi ≤ idx) →
       readItemTuple (canonicalItemBuf h c.w c.base) mem' idx =
         readItemTuple (canonicalItemBuf h c.w c.base) memZ idx := by
-  obtain ⟨-, -, haw, hwa, hat, hti, hic, hcp, hpt⟩ := workspace_chain h
-  have hhi_end : workSubtreeItemsOffOf (canonicalSchedule h) +
-      hi * (6 * descFieldBits (canonicalSchedule h) + 1) ≤
-      workBucketCntOffOf (canonicalSchedule h) := by stride_omega [hhi_len.trans hlen_max]
+  obtain ⟨-, -, haw, hwa, hat, hti, -, hcp, hpt⟩ := workspace_chain h
+  have hhi_end := workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf (canonicalSchedule h)
+    (hhi_len.trans hlen_max)
   refine ⟨extractAllSeeds_congr_nonseed h hU fun pos _ hhi => ?_,
     fun pos hp hw hs => (hdisj pos 1 hp ?_
       (hw.imp_left fun ha => by omega) (hw.imp_right fun hb => by omega)).trans (hbf pos hp hw hs),
@@ -1012,7 +985,9 @@ private theorem work_step_frame {lo hi : ℕ} (c : SubtreeLoopCtx h) (hU : U ≤
     rw [Nat.add_sub_of_le hlo_hi]
     exact hw.imp (fun ha => by omega) (fun hb => by omega)
   · dsimp only [itemSlotBitOff, itemDoneBitOff, canonicalItemBuf] at h1 h2
-    have hslot := itemSlot_lt_bucketCnt (canonicalSchedule h) (hidx.trans_le hlen_max)
+    have hslot := workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf (canonicalSchedule h)
+      (Nat.succ_le_of_lt (hidx.trans_le hlen_max))
+    rw [Nat.succ_mul] at hslot
     refine hdisj off width (by omega) ?_ (Or.inl (by omega)) (Or.inr (by omega))
     dsimp only [itemSlotBitOff, canonicalItemBuf]
     rw [Nat.add_sub_of_le hlo_hi]
@@ -1080,11 +1055,14 @@ private theorem finishInnerStep_common {r nTmp j rIdx : ℕ} (c : SubtreeLoopCtx
     have hnn := ((canonicalSchedule h).numNodes_le_cap hjd).trans_eq (canonicalSchedule_cap h)
     have ⟨hn2, h2nU⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
     exact show rIdx + 1 < 2 ^ c.w by omega
+  have h68 : tmp ⟨6, by omega⟩ ≠ tmp ⟨8, by omega⟩ := tmp_ne htmp 6 8 (by decide)
   have hadd : (Op.bin .add (tmp ⟨6, by omega⟩) (tmp ⟨6, by omega⟩) (tmp ⟨0, by omega⟩)).eval c.w
       (z'.set (tmp ⟨8, by omega⟩) hi) =
       some ((z'.set (tmp ⟨8, by omega⟩) hi).set (tmp ⟨6, by omega⟩) (rIdx + 1)) := by
-    rw [Op.eval_bin, Data.set_regs, Function.update_of_ne (tmp_ne htmp 6 8 (by decide)),
-      Function.update_of_ne (tmp_ne htmp 0 8 (by decide)), hregs.r_idx, hregs.r_one]
+    have h08 : tmp ⟨0, by omega⟩ ≠ tmp ⟨8, by omega⟩ := tmp_ne htmp 0 8 (by decide)
+    rw [Op.eval_bin]
+    update_simp [h68, h08]
+    rw [hregs.r_idx, hregs.r_one]
     exact Data.put_of_fits hfit_r1
   have hslot (a : ℕ) (ha : a < 6) : ((z'.set (tmp ⟨8, by omega⟩) hi).set (tmp ⟨6, by omega⟩)
       (rIdx + 1)).regs (tmp ⟨a, by omega⟩) = z'.regs (tmp ⟨a, by omega⟩) :=
@@ -1096,15 +1074,12 @@ private theorem finishInnerStep_common {r nTmp j rIdx : ℕ} (c : SubtreeLoopCtx
   refine ⟨ExecWithin.seq (T₁ := 1) (T₂ := 1)
       (ExecWithin.op (congrArg (fun v => some (z'.set (tmp ⟨8, by omega⟩) v)) hr_hi))
       (ExecWithin.op hadd), (congrArg (fun s => s.seed j hjd) hseeds).trans hrow,
-    ⟨⟨(hregs.bounded.set hfit_hi).set hfit_r1,
-      Eq.trans (set_two_regs_ne z' (htf _).symm (htf _).symm) hregs.frontier_eq,
-      fun i hif hnt => Eq.trans (set_two_regs_ne z' (hnt _).symm (hnt _).symm)
-        (hregs.regs_eq i hif hnt),
+    ⟨⟨(hregs.bounded.set hfit_hi).set hfit_r1, by update_simp [htf] using hregs.frontier_eq,
+      fun i hif hnt => by update_simp [hnt] using hregs.regs_eq i hif hnt,
       (hslot 0 (by decide)).trans hregs.r_one, (hslot 1 (by decide)).trans hregs.r_depth1,
       (hslot 2 (by decide)).trans hregs.r_j, (hslot 3 (by decide)).trans hregs.r_baseJ,
       (hslot 4 (by decide)).trans hregs.r_subCnt, (hslot 5 (by decide)).trans hregs.r_isInner,
-      Function.update_self _ _ _⟩,
-    Eq.trans (Function.update_of_ne (tmp_ne htmp 8 6 (by decide)) _ _) (Function.update_self _ _ _),
+      by update_simp⟩, by update_simp [h68],
     hclmul, fun a ha hna => (hmem a ha hna).trans (hInv.mem_frame a ha hna), hbf',
     fun i hi_l v hij => (congrArg (fun s => s.seed i hi_l v) hseeds).trans (hne_lv i hi_l v hij),
     fun v hv => ?_, fun r' hr' hbr' => ?_,
@@ -1396,12 +1371,14 @@ theorem finishOuterStep_inv {r nTmp j : ℕ} (c : SubtreeLoopCtx h)
   have hfit_j1 : Fits c.w (j + 1) :=
     lt_of_le_of_lt (Nat.succ_le_succ hjd)
       (lt_of_eq_of_lt hy.regs.r_depth1.symm (hy.regs.bounded.1 (tmp ⟨1, by omega⟩)))
+  have h02 : tmp ⟨0, by omega⟩ ≠ tmp ⟨2, by omega⟩ := tmp_ne htmp 0 2 (by decide)
+  have h12 : tmp ⟨1, by omega⟩ ≠ tmp ⟨2, by omega⟩ := tmp_ne htmp 1 2 (by decide)
   refine ⟨hy.regs.bounded.set hfit_j1,
-    Eq.trans (Function.update_of_ne (htf _).symm _ _) hy.regs.frontier_eq,
-    fun i hif hnt => Eq.trans (Function.update_of_ne (hnt _).symm _ _) (hy.regs.regs_eq i hif hnt),
-    Eq.trans (Function.update_of_ne (tmp_ne htmp 0 2 (by decide)) _ _) hy.regs.r_one,
-    Eq.trans (Function.update_of_ne (tmp_ne htmp 1 2 (by decide)) _ _) hy.regs.r_depth1,
-    Function.update_self _ _ _,
+    by update_simp [htf] using hy.regs.frontier_eq,
+    fun i hif hnt => by update_simp [hnt] using hy.regs.regs_eq i hif hnt,
+    by update_simp [h02] using hy.regs.r_one,
+    by update_simp [h12] using hy.regs.r_depth1,
+    by update_simp,
     hy.clmul, hy.mem_frame, hy.bit_frame, fun i hi v hnot => ?_, fun i hi hlt_j1 v hsub => ?_, ?_⟩
   · by_cases hij : i = j
     · subst i
@@ -1453,15 +1430,22 @@ end
 
 /-! ## Section 6: Non-Vacuity Witnesses
 
-Two closed, unconditional examples:
+Three closed, unconditional examples:
 1. A concrete `2`-item `ItemBufEnv` (`f = [0, 1]`) exercising `checkItemNodeEq_val_eq_lt_hi` at
    `hiCur = 0`, `1`, and `2`.
 2. A `ValidRegime` instance at `w = 2 * thresholdLogN 1 1` with `clmul` initialized via
    `initClmulTabGenProg`, exercising `outerTop_init_inv` → `outerSpan_init_inv` →
    `postSample_canonical_props` → `finishInnerStep_neg` → `finishOuterStep_inv` on an empty
-   (`len = 0`, `S = ∅`) single-leaf subtree at `lvl0 = P.depth`. It does not exercise
-   `levelDescTableRep_of_subtreeBitFrame`, `sliceItems_canonical_props` (which requires
-   `P.nLow 0 ≤ S.card`), or `finishInnerStep_pos` (inner-level routing). -/
+   (`len = 0`, `S = ∅`) single-leaf subtree at `lvl0 = P.depth` (so its packed-item assertions are
+   vacuous).
+3. The same `ValidRegime` with the padded key set `P.paddedDom P.initPaddedDict`, a good level-`0`
+   seed sampled into memory via `sampleNodeSeed_law`, and packed item tuples written via
+   `writeItemTupleGenProg`, exercising `sliceItems_canonical_props` at `lvl0 = j = 1`,
+   `u₀ = ⟨0, _⟩`, `rIdx = 0` to inhabit `SliceItemsProps` on a nonempty (`0 < hi - lo`),
+   capacity-bounded (`len ≤ workMaxSubtreeItems P`), well-formed memory slice.
+
+These examples do not exercise `levelDescTableRep_of_subtreeBitFrame`, `finishInnerStep_pos`
+(inner-level routing), or `sliceItems_canonical_props` at `1 < j`. -/
 
 private example :
     let mem : ℕ → ℕ := fun a => if a = 2 then 8 else 0
@@ -1475,19 +1459,19 @@ private example :
   have hc0 : sliceCut f 0 = 0 := sliceCut_eq_zero_of_all_ge fun _ => Nat.zero_le _
   have h01 : 0 < sliceCut f 1 := (lt_sliceCut_iff hmono 0 1).mpr Nat.one_pos
   have h11 : ¬ 1 < sliceCut f 1 := fun h => Nat.lt_irrefl 1 ((lt_sliceCut_iff hmono 1 1).mp h)
-  have hf3 : ∀ k : Fin 2, sliceCut f 0 ≤ k.val → (readItemTuple buf mem k.val).f3 = f k := by
-    rintro ⟨_ | _ | _, hk⟩ _
+  have hf3 (k : Fin 2) : (readItemTuple buf mem k.val).f3 = f k := by
+    rcases k with ⟨_ | _ | _, hk⟩
     · dsimp only [readItemTuple, itemSlotBitOff, buf, mem, f]
       decide
     · dsimp only [readItemTuple, itemSlotBitOff, buf, mem, f]
       decide
     · omega
   exact ⟨Eq.trans (checkItemNodeEq_val_eq_lt_hi (buf := buf) (curNode := 0) (hiCur := 0)
-      hmono hc0.le hf3) (ite_eq_left h01),
+      hmono hc0.le (fun hlt => hf3 ⟨0, hlt⟩)) (ite_eq_left h01),
     Eq.trans (checkItemNodeEq_val_eq_lt_hi (buf := buf) (curNode := 0) (hiCur := 1)
-      hmono (hc0.le.trans (Nat.zero_le 1)) hf3) (ite_eq_right h11),
+      hmono (hc0.le.trans (Nat.zero_le 1)) (fun hlt => hf3 ⟨1, hlt⟩)) (ite_eq_right h11),
     Eq.trans (checkItemNodeEq_val_eq_lt_hi (buf := buf) (curNode := 0) (hiCur := 2)
-      hmono (hc0.le.trans (Nat.zero_le 2)) hf3)
+      hmono (hc0.le.trans (Nat.zero_le 2)) (fun hlt => (Nat.lt_irrefl 2 hlt).elim))
       (ite_eq_right fun h => h11 (Nat.lt_trans Nat.one_lt_two h))⟩
 
 private theorem isGoodNodeSeed_leaf_empty {P : TreeSchedule} {d : ℕ} (hd : d = P.depth)
@@ -1501,7 +1485,8 @@ private theorem witness_clmul_data :
     let L := thresholdLogN 1 1
     let w := 2 * L
     ∃ (h : ValidRegime (2 ^ w) 2 (2 ^ L) (2 ^ L) 1 1 1 1) (x : Data 13),
-      Fits w 1 ∧ x.Bounded w ∧ (∀ i : Fin 13, i ≠ 0 → x.regs i = 0) ∧
+      Fits w 1 ∧ x.Bounded w ∧ x.regs 0 = totalSpaceWords h w ∧
+      (∀ i : Fin 13, i ≠ 0 → x.regs i = 0) ∧
       ClmulTabRep (canonicalTreeLayout h w 0).dfs.sc.clmulBase
         (clmulChunkBits (canonicalSchedule h).cap) w x.mem := by
   intro L w
@@ -1527,7 +1512,7 @@ private theorem witness_clmul_data :
   let s₁ := (Memory.spec w).clientState ⟨fun _ => 0, sp⟩ (initClmulTabGenProg (clmulChunkBits P.cap,
     clmulLayout (canonicalTreeLayout h w 0).dfs.sc.clmulBase (clmulChunkBits P.cap) w))
   refine ⟨h, ⟨fun i => if i = 0 then sp else 0, s₁.mem⟩, lt_of_lt_of_le Nat.one_lt_two hV,
-    ⟨fun i => ?_, hs1_wf.mem_fits⟩, fun _ hi => ite_eq_right hi, hs1_cl⟩
+    ⟨fun i => ?_, hs1_wf.mem_fits⟩, rfl, fun _ hi => ite_eq_right hi, hs1_cl⟩
   by_cases hi : i = 0
   · exact lt_of_eq_of_lt (ite_eq_left hi) hsp_lt
   · exact lt_of_eq_of_lt (ite_eq_right hi) (Nat.two_pow_pos w)
@@ -1540,7 +1525,7 @@ private example :
       OuterLoopInv ⟨w, 0, P.depth, 0, 0, ⟨0, P.numNodes_pos P.depth⟩, ∅, Fin.elim0, Fin.elim0, ∅⟩
         0 (by decide) Fin.succ x (P.depth + 1) y := by
   intro L w
-  obtain ⟨h, x, hfit1, hx_b, hx0, hcl⟩ := witness_clmul_data
+  obtain ⟨h, x, hfit1, hx_b, -, hx0, hcl⟩ := witness_clmul_data
   let P := canonicalSchedule h
   let c : SubtreeLoopCtx h :=
     ⟨w, 0, P.depth, 0, 0, ⟨0, P.numNodes_pos P.depth⟩, ∅, Fin.elim0, Fin.elim0, ∅⟩
@@ -1599,6 +1584,148 @@ private example :
     c le_rfl le_rfl (by decide : 9 ≤ 12) htmp htf hO0 (fun k => k.elim0) hcut_end ?_⟩
   rw [hcnt1]
   exact hstep.inv
+
+private theorem exists_state_with_item_tuples {totalBits : ℕ} (buf : ItemBufEnv)
+    (hfbw : buf.fieldBits ≤ buf.w) (hst : buf.stride = 6 * buf.fieldBits + 1)
+    (ts : ℕ → ItemTuple) (s₀ : Memory.State) (hwf₀ : Memory.WellFormed buf.w s₀)
+    (hfr₀ : buf.streamBase + packedWords totalBits 1 buf.w ≤ s₀.frontier) :
+    ∀ m : ℕ, buf.itemsBitOff + m * buf.stride ≤ totalBits →
+      (∀ i < m, (ts i).ltPow buf.fieldBits) →
+      ∃ s : Memory.State, s.frontier = s₀.frontier ∧ Memory.WellFormed buf.w s ∧
+        (∀ off width, off + width ≤ buf.itemsBitOff →
+          readBitsAt buf.streamBase off width buf.w s.mem =
+            readBitsAt buf.streamBase off width buf.w s₀.mem) ∧
+        ∀ i < m, readItemTuple buf s.mem i = ts i := by
+  intro m
+  induction m with
+  | zero => exact fun _ _ => ⟨s₀, rfl, hwf₀, fun _ _ _ => rfl, fun _ _ => by omega⟩
+  | succ m ih =>
+    intro hbd hlt
+    obtain ⟨s, hfr, hwf, hpre, hprev⟩ :=
+      ih (by stride_omega [Nat.le_succ m]) fun i hi => hlt i (Nat.lt_succ_of_lt hi)
+    obtain ⟨-, hfr', hwf', hrd, hbits⟩ := (writeItemTupleGenProg_framedTriple (w := buf.w)
+      (e := buf) (idx := m) rfl hfbw hst hbd hwf (hfr₀.trans_eq hfr.symm)
+      (hlt m (Nat.lt_succ_self m))).post
+    refine ⟨_, hfr'.trans hfr, hwf', fun off k hk => (hbits off k (Or.inl (hk.trans
+      (Nat.le_add_right _ _)))).trans (hpre off k hk), fun i hi => ?_⟩
+    rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with him | rfl
+    · refine (readItemTuple_congr fun off k _ h2 => hbits off k (Or.inl ?_)).trans (hprev i him)
+      dsimp only [itemSlotBitOff, itemDoneBitOff] at h2 ⊢
+      stride_omega
+    · exact hrd
+
+private theorem witness_good_root_state :
+    let L := thresholdLogN 1 1
+    let w := 2 * L
+    ∃ (h : ValidRegime (2 ^ w) 2 (2 ^ L) (2 ^ L) 1 1 1 1) (s₀ : Memory.State),
+      let P := canonicalSchedule h
+      let sb := (canonicalTreeLayout h w 0).mm.streamBase
+      let S₀ := P.paddedDom P.initPaddedDict
+      let gs₀ := extractAllSeeds P 0 sb P.cap w s₀.mem
+      (P.nLow 0 ≤ S₀.card ∧ S₀.card ≤ P.nHigh 0) ∧ Memory.WellFormed w s₀ ∧
+      sb + packedWords (layoutTotalBits h) 1 w ≤ s₀.frontier ∧
+      ∀ (i : ℕ) (hi : i < 1),
+        P.IsGoodNodeSeed i
+          (gs₀.seed i (hi.le.trans (Nat.one_le_of_lt P.two_le_depth))
+            (P.ancestorAt hi.le ⟨0, P.numNodes_pos 1⟩))
+          (gs₀.primSetAt S₀ i (hi.le.trans (Nat.one_le_of_lt P.two_le_depth))
+            (P.ancestorAt hi.le ⟨0, P.numNodes_pos 1⟩)) := by
+  intro L w
+  obtain ⟨h, x, -, hx_b, hx_fr, -, -⟩ := witness_clmul_data
+  let P := canonicalSchedule h
+  let sb := (canonicalTreeLayout h w 0).mm.streamBase
+  have hS := And.intro P.matchesExternal_initPaddedDict.card_lo
+    P.matchesExternal_initPaddedDict.card_hi
+  obtain ⟨hlo0, hhi0⟩ := SeedAssignment.card_primSetAt_bounds_of_ancestorsGood
+    (extractAllSeeds P 0 sb P.cap w x.mem) hS (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩
+    (fun _ hi => (Nat.not_lt_zero _ hi).elim)
+  rw [primSetAt_zero] at hlo0 hhi0
+  obtain ⟨g0, hg0⟩ := P.exists_isGoodNodeSeed (canonicalSchedule_concentrationReady h)
+    (Nat.zero_le _) _ hlo0 hhi0
+  obtain ⟨hcl_w, hdt_w⟩ := Ops.canonical_seed_widths_le_w h (le_refl (2 ^ w))
+  have hlaw := sampleNodeSeed_law P (ℓ := 0) (n_clmul := P.cap) (w := w)
+    (nodeBitOff := seedNodeBitOff P 0 0 0) (env := ⟨sb, w, 1⟩) (s₀ := memoryState 0 x) rfl rfl
+    (fun h0 => (h0 rfl).elim) (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans hcl_w)
+    (fun hlt hdt => ⟨(hdt_w 0 hlt).2 hdt, (hdt_w 0 hlt).1⟩)
+  obtain ⟨⟨b0, s₀⟩, hs₀_mem, hs₀_eq⟩ := (PMF.mem_support_map_iff _ _ _).mp
+    (Eq.mpr (congrArg (fun p : PMF (P.NodeSeed 0) => g0 ∈ p.support) hlaw)
+      (Cslib.Probability.PMF.mem_support_uniformOfFintype g0))
+  obtain ⟨-, -, -, -, -, -, hic, hcp, hpt⟩ := workspace_chain h
+  have hfr₀ : sb + packedWords (layoutTotalBits h) 1 w ≤ (memoryState 0 x).frontier :=
+    (canonical_streamBase_add_eq (base := 0) h).le.trans_eq ((Nat.zero_add _).trans hx_fr.symm)
+  obtain ⟨-, hs₀_fr, hs₀_wf, -, -⟩ := (BitstreamSample.sampleBitsLoop_support (env := ⟨sb, w, 1⟩)
+    rfl (P.nodeHashSeedBits 0) (seedNodeBitOff P 0 0 0) (memoryState 0 x)
+    (wellFormed_memoryState hx_b) ((seedNodeBitOff_add_le_workSubtreeItemsOffOf P 0 (Nat.zero_le _)
+      (P.numNodes_pos 0)).trans (hic.trans (hcp.trans hpt.le))) hfr₀).2 b0 s₀ hs₀_mem
+  refine ⟨h, s₀, hS, hs₀_wf, hfr₀.trans_eq hs₀_fr.symm, fun i hi => ?_⟩
+  obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+  dsimp only at hs₀_eq ⊢
+  rw [Subsingleton.elim (P.ancestorAt hi.le ⟨0, P.numNodes_pos 1⟩) ⟨0, P.numNodes_pos 0⟩,
+    primSetAt_zero]
+  exact Eq.mpr (congrArg (fun g => P.IsGoodNodeSeed 0 g _) hs₀_eq) hg0
+
+private example :
+    let L := thresholdLogN 1 1
+    let w := 2 * L
+    ∃ (h : ValidRegime (2 ^ w) 2 (2 ^ L) (2 ^ L) 1 1 1 1) (len : ℕ)
+      (origKey : Fin len → Fin (canonicalSchedule h).paddedUniv) (s : Memory.State),
+      let P := canonicalSchedule h
+      let h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+      let c : SubtreeLoopCtx h :=
+        ⟨w, 0, 1, len, 0, ⟨0, P.numNodes_pos 1⟩, P.paddedDom P.initPaddedDict,
+          origKey, fun _ => (0, 0), ∅⟩
+      ∃ hcur : subtreeBase P 1 0 1 + 0 < P.numNodes 1,
+        Memory.WellFormed w s ∧ len ≤ workMaxSubtreeItems P ∧
+        0 < c.levelCut s.mem (Equiv.refl _) h1d 1 - c.levelCut s.mem (Equiv.refl _) h1d 0 ∧
+        SliceItemsProps c h1d 0 hcur (Equiv.refl _) s.mem s.mem := by
+  intro L w
+  obtain ⟨h, s₀, hS, hs₀_wf, hs₀_fr, hanc₀⟩ := witness_good_root_state
+  let P := canonicalSchedule h
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  let gs₀ := extractAllSeeds P 0 (canonicalTreeLayout h w 0).mm.streamBase P.cap w s₀.mem
+  let A := gs₀.activeAt (P.paddedDom P.initPaddedDict) 1 h1d ⟨0, P.numNodes_pos 1⟩
+  obtain ⟨-, ⟨-, hA_hi⟩, -⟩ := gs₀.ancestorsGood_invariants hS 1 h1d ⟨0, P.numNodes_pos 1⟩ hanc₀
+  have hA_max : A.card ≤ workMaxSubtreeItems P := hA_hi.trans (nHigh_le_workMax P le_rfl h1d)
+  let iso := A.orderIsoOfFin rfl
+  let ok : Fin A.card → Fin P.paddedUniv := fun k => (iso k).val
+  let ts : ℕ → ItemTuple := fun i => if hi : i < A.card then
+    ⟨primXL (gs₀.primCoordAt 1 h1d (ok ⟨i, hi⟩)).2,
+      primXR (gs₀.primCoordAt 1 h1d (ok ⟨i, hi⟩)).2, 0, 0, 0, 0⟩ else ⟨0, 0, 0, 0, 0, 0⟩
+  obtain ⟨-, -, haw, hwa, hat, hti, -, hcp, hpt⟩ := workspace_chain h
+  obtain ⟨s₁, -, hs₁_wf, hpre, hrd⟩ := exists_state_with_item_tuples (canonicalItemBuf h w 0)
+    (canonical_descFieldBits_bounds h (le_refl (2 ^ w))).2 rfl ts s₀ hs₀_wf hs₀_fr A.card
+    ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hA_max).trans (hcp.trans hpt.le))
+    fun i hi => by
+      dsimp only [ts, canonicalItemBuf]
+      rw [dite_eq_left hi]
+      exact ⟨(primXL_lt le_rfl _).trans_le (Nat.pow_le_pow_right Nat.two_pos
+          (canonical_idBits_le_descFieldBits h le_rfl h1d).2),
+        ((canonical_quot_and_xR_bounds h (le_refl (2 ^ w)) le_rfl h1d).2 ⟨_, primXR_lt le_rfl _⟩).1,
+        Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
+  let c : SubtreeLoopCtx h := ⟨w, 0, 1, A.card, 0, ⟨0, P.numNodes_pos 1⟩,
+    P.paddedDom P.initPaddedDict, ok, fun _ => (0, 0), ∅⟩
+  have hseeds : c.seeds s₁.mem = gs₀ := extractAllSeeds_congr_nonseed h (le_refl (2 ^ w))
+    fun pos _ hhi => hpre pos 1 ((hhi.trans_eq (ite_eq_left rfl)).trans_le
+      (haw.trans (hwa.trans (hat.trans hti))))
+  have hn0 (k : Fin A.card) : (gs₀.nodeAt 1 h1d (ok k)).val = 0 :=
+    congrArg Fin.val (SeedAssignment.mem_activeAt_iff.mp (iso k).property).2
+  have hn1 (k : Fin A.card) :=
+    (congrArg (fun g => (g.nodeAt 1 h1d (ok k)).val) hseeds).trans (hn0 k)
+  have himg₀ : Finset.univ.image ok = A := Finset.ext fun y => ⟨fun hm =>
+    (Finset.mem_image.mp hm).elim fun k ⟨_, hk⟩ => Eq.mp (congrArg (· ∈ A) hk) (iso k).property,
+    fun hy => Finset.mem_image.mpr ⟨iso.symm ⟨y, hy⟩, Finset.mem_univ _,
+      congrArg Subtype.val (iso.apply_symm_apply ⟨y, hy⟩)⟩⟩
+  have hprops := sliceItems_canonical_props (j := 1) (rIdx := 0) (σ₀ := Equiv.refl _)
+    (mem₀ := s₀.mem) (memLv := s₁.mem) (memZ := s₁.mem) c le_rfl le_rfl le_rfl h1d
+    (Nat.two_pow_pos (cumBranchFrom P 1 1)) hS (fun _ _ he => iso.injective (Subtype.ext he))
+    himg₀ hanc₀ (fun i hi v => congrArg (fun g => g.seed i (hi.le.trans h1d) v) hseeds)
+    (fun _ _ hlt _ ⟨hle, _⟩ => (Nat.not_lt_of_ge hle hlt).elim)
+    (fun k₁ k₂ _ => le_of_eq ((hn1 k₁).trans (hn1 k₂).symm))
+    (fun k => primTupAt_congr ((hrd k.val k.isLt).trans (dite_eq_left k.isLt))
+      (congrArg (fun g => g.primCoordAt 1 h1d (ok k)) hseeds) (fun h' => (Nat.lt_irrefl 1 h').elim)
+      ⟨rfl, rfl, fun hlt => (Nat.lt_irrefl 1 hlt).elim, (hn0 k).symm, rfl⟩) (fun _ _ => rfl)
+  exact ⟨h, A.card, ok, s₁, lt_of_eq_of_lt (Nat.zero_mul (subtreeCount P 1 1)) (P.numNodes_pos 1),
+    hs₁_wf, hA_max, lt_of_lt_of_le Nat.one_pos ((P.nLow_pos h1d).trans hprops.nLow_le), hprops⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 
