@@ -18,64 +18,78 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Adaptive privacy filters and privacy odometers
+# Adaptive privacy filters and cap-bounded budget-tracking odometers
 
-In standard sequential composition (`adaptiveComposition`), the privacy parameters of round `i` are
-fixed in advance as a deterministic function of `i`. In pay-as-you-go adaptive composition
-(introduced in the privacy-filter and privacy-odometer literature of Rogers–Roth–Ullman–Vadhan and
-Whitehouse–Ramdas–Rogers–Wu), an analyst inspects the past transcript `tr` and chooses **both** the
-next mechanism `M tr : D → PMF R` **and** its declared per-round privacy cost `cost tr : B`.
+In standard sequential composition (`adaptiveComposition`, [DworkRoth2014]), the privacy parameters
+of round `i` are fixed in advance as a deterministic function of `i`. In pay-as-you-go adaptive
+composition (studied in the privacy-filter and privacy-odometer literature of
+Rogers–Roth–Ullman–Vadhan and Whitehouse–Ramdas–Rogers–Wu), an analyst inspects the past
+transcript `tr` and chooses **both** the next mechanism `M tr : D → PMF R` **and** its declared
+per-round privacy cost `cost tr : B`.
 
-This module formalizes a discrete-`PMF` pay-as-you-go privacy odometer and privacy filter over an
-arbitrary additive ordered budget type `B`:
+This module formalizes a discrete-`PMF` fixed-horizon (`k`-round) pay-as-you-go privacy filter and
+its companion **cap-bounded (budget-tracking) odometer** over an arbitrary additive ordered budget
+type `B`:
 
 * `PrivacyOdometerState R B` pairs the transcript `transcript : List (Option R)` (most recent round
   first, with `some y` for executed rounds and `none` for skipped over-budget rounds) with the
-  cumulative budget `spent : B`.
+  cumulative spent budget `spent : B`.
 * `runPrivacyOdometerFrom M cost cap k st x` runs `k` further interactive rounds starting from
-  state `st`: at each round, if `st.spent + cost st.transcript ≤ cap` it runs
-  `y ← M st.transcript x`, records `some y`, and charges `cost st.transcript`; otherwise it skips
-  the dataset query, records `none`, and leaves `st.spent` unchanged so subsequent smaller queries
-  can still fit within `cap`.
+  state `st` against a pre-specified budget cap `cap`: at each round, if
+  `st.spent + cost st.transcript ≤ cap` it runs `y ← M st.transcript x`, records `some y`, and
+  charges `cost st.transcript`; otherwise it skips the dataset query, records `none`, and leaves
+  `st.spent` unchanged so subsequent smaller queries can still fit within `cap` (a skip-and-continue
+  semantics generalizing the permanent `HALT` rule of Rogers–Roth–Ullman–Vadhan).
 * `runPrivacyOdometer` starts from the empty state `⟨[], 0⟩`, and `runPrivacyFilter` projects out
   the transcript.
 
 Because `spent` equals the deterministic transcript-level accumulator `transcriptBudget cost tr`
 everywhere in the support (`spent_eq_transcriptBudget_of_mem_support_runPrivacyOdometer`), the
-odometer output is an exact deterministic post-processing of the filter transcript
-(`runPrivacyOdometer_eq_map_runPrivacyFilter`) and satisfies the hard budget invariant
-`out.spent ≤ cap` everywhere in the support (`spent_le_of_mem_support_runPrivacyOdometer`). When
-all `k` rounds have round-indexed nonnegative costs summing to at most `cap`, `runPrivacyFilter`
-recovers `adaptiveComposition` (`runPrivacyFilter_eq_map_adaptiveComposition`).
+cap-bounded odometer output is an exact deterministic post-processing of the filter transcript
+(`runPrivacyOdometer_eq_map_runPrivacyFilter`) and, whenever `0 ≤ cap`, satisfies the hard budget
+invariant `out.spent ≤ cap` everywhere in the support
+(`spent_le_of_mem_support_runPrivacyOdometer`). When all prefix sums over `j ≤ k` of round-indexed
+costs fit within `cap`, `runPrivacyFilter` recovers `adaptiveComposition`
+(`runPrivacyFilter_eq_map_adaptiveComposition`).
 
-Privacy is proved by backwards induction on the remaining number of rounds, where the remaining
-budget `cap - spent` after an accepted round is deterministic given the transcript prior to that
-round, allowing one-step reuse of `DifferentiallyPrivate.bind_pair`,
-`RenyiDifferentiallyPrivate.bind_pair`, and `ZeroConcentratedDP.bind_pair`:
+Privacy is proved at the pre-specified cap by backwards induction on the remaining number of rounds,
+where the remaining budget `cap - spent` after an accepted round is deterministic given the
+transcript prior to that round, allowing one-step reuse of `DifferentiallyPrivate.bind_pair`
+[DworkRoth2014], `RenyiDifferentiallyPrivate.bind_pair` [Mironov2017], and
+`ZeroConcentratedDP.bind_pair` [BunSteinke2016]:
 
-* Adaptive `(ε, δ)`-DP filter & odometer (`differentiallyPrivate_runPrivacyOdometer`,
+* Adaptive `(ε, δ)`-DP filter & cap-bounded odometer (`differentiallyPrivate_runPrivacyOdometer`,
   `differentiallyPrivate_runPrivacyFilter`) and scalar pure `(ε, 0)`-DP specialization
   (`differentiallyPrivate_pure_runPrivacyOdometer`, `differentiallyPrivate_pure_runPrivacyFilter`).
-* Adaptive `(α, γ)`-RDP filter & odometer (`renyiDifferentiallyPrivate_runPrivacyOdometer`,
-  `renyiDifferentiallyPrivate_runPrivacyFilter`) for every finite order `1 < α`.
-* Adaptive `ρ`-zCDP filter & odometer (`zeroConcentratedDP_runPrivacyOdometer`,
-  `zeroConcentratedDP_runPrivacyFilter`), together with sublinear `(ε, δ)`-DP adaptive filtering
-  corollaries via `ZeroConcentratedDP.differentiallyPrivate` [BunSteinke2016],
-  `ZeroConcentratedDP.differentiallyPrivate_sharp` [CanonneKamathSteinke2020], and quadratic
-  budget accounting `(ε tr) ^ 2 / 2` for adaptive pure-DP mechanisms
-  (`zeroConcentratedDP_runPrivacyOdometer_of_pure`,
+* Adaptive `(α, γ)`-RDP filter & cap-bounded odometer
+  (`renyiDifferentiallyPrivate_runPrivacyOdometer`, `renyiDifferentiallyPrivate_runPrivacyFilter`)
+  for every finite order `1 < α`.
+* Adaptive `ρ`-zCDP filter & cap-bounded odometer (`zeroConcentratedDP_runPrivacyOdometer`,
+  `zeroConcentratedDP_runPrivacyFilter`), together with approximate `(ε, δ)`-DP adaptive filtering
+  corollaries via `ZeroConcentratedDP.differentiallyPrivate` [BunSteinke2016] and
+  `ZeroConcentratedDP.differentiallyPrivate_sharp` [CanonneKamathSteinke2020], as well as quadratic
+  budget accounting `(ε tr) ^ 2 / 2` for adaptive pure-DP mechanisms giving `√k`-style scaling in
+  the number of rounds `k` (`zeroConcentratedDP_runPrivacyOdometer_of_pure`,
   `differentiallyPrivate_runPrivacyFilter_of_pure_quadratic`).
 
-All results are library-original discrete-`PMF` formulations over a fixed horizon of `k` rounds
-(no continuous `Measure` model, no unbounded stopping times, and no martingale-based approximate-DP
-advanced-composition filter for nonzero per-round `δ tr`).
+**Scope and deviations from prior literature:** All results are library-original discrete-`PMF`
+formulations over a fixed horizon of `k` rounds. In particular, `runPrivacyOdometer` is a
+**cap-bounded (budget-tracking) odometer** (equivalently, the privacy filter with its cumulative
+spend released) whose privacy guarantees hold at the pre-specified cap `cap`; it is **not** an
+uncapped Rogers–Roth–Ullman–Vadhan valid privacy odometer (no pre-specified global budget, with a
+high-probability ex-post bound on realized privacy loss), which is not formalized here. Likewise,
+the filter uses skip-and-continue on over-budget rounds rather than permanent `HALT`, and no
+continuous `Measure` model, unbounded stopping times, or martingale-based approximate-DP
+advanced-composition filter for nonzero per-round `δ tr` is formalized.
 
 ## Main definitions
 
 * `Cslib.Privacy.PrivacyOdometerState`: transcript and cumulative spent budget state.
 * `Cslib.Privacy.transcriptBudget`: deterministic sum of declared costs of executed (`some`) rounds.
-* `Cslib.Privacy.runPrivacyOdometerFrom`: `k`-round interactive privacy odometer from a given state.
-* `Cslib.Privacy.runPrivacyOdometer`: `k`-round interactive privacy odometer from empty state.
+* `Cslib.Privacy.runPrivacyOdometerFrom`: `k`-round interactive cap-bounded privacy odometer from a
+  given state.
+* `Cslib.Privacy.runPrivacyOdometer`: `k`-round interactive cap-bounded privacy odometer from the
+  empty state.
 * `Cslib.Privacy.runPrivacyFilter`: `k`-round interactive privacy filter returning the transcript.
 
 ## Main results
@@ -83,27 +97,28 @@ advanced-composition filter for nonzero per-round `δ tr`).
 * `Cslib.Privacy.runPrivacyOdometerFrom_add`: semigroup law for composing consecutive sessions.
 * `Cslib.Privacy.spent_le_of_mem_support_runPrivacyOdometer`,
   `Cslib.Privacy.transcriptBudget_le_of_mem_support_runPrivacyFilter`: deterministic budget cap
-  invariant everywhere in the support.
+  invariant everywhere in the support (for `0 ≤ cap`).
 * `Cslib.Privacy.spent_eq_transcriptBudget_of_mem_support_runPrivacyOdometer`,
   `Cslib.Privacy.runPrivacyOdometer_eq_map_runPrivacyFilter`: exact odometer accounting and
   post-processing equivalence with `runPrivacyFilter`.
 * `Cslib.Privacy.runPrivacyFilter_eq_map_adaptiveComposition`: recovery of `adaptiveComposition`
-  when round-indexed nonnegative budgets fit within `cap`.
+  when all prefix sums of round-indexed budgets fit within `cap`.
 * `Cslib.Privacy.differentiallyPrivate_runPrivacyOdometer`,
   `Cslib.Privacy.differentiallyPrivate_runPrivacyFilter`,
   `Cslib.Privacy.differentiallyPrivate_pure_runPrivacyOdometer`,
   `Cslib.Privacy.differentiallyPrivate_pure_runPrivacyFilter`: adaptive `(ε, δ)`-DP and pure-DP
-  privacy filters and odometers.
+  privacy filters and cap-bounded odometers.
 * `Cslib.Privacy.renyiDifferentiallyPrivate_runPrivacyOdometer`,
   `Cslib.Privacy.renyiDifferentiallyPrivate_runPrivacyFilter`: adaptive `(α, γ)`-RDP privacy
-  filters and odometers.
+  filters and cap-bounded odometers.
 * `Cslib.Privacy.zeroConcentratedDP_runPrivacyOdometer`,
   `Cslib.Privacy.zeroConcentratedDP_runPrivacyFilter`,
   `Cslib.Privacy.differentiallyPrivate_runPrivacyFilter_of_zcdp`,
   `Cslib.Privacy.differentiallyPrivate_sharp_runPrivacyFilter_of_zcdp`,
   `Cslib.Privacy.zeroConcentratedDP_runPrivacyOdometer_of_pure`,
   `Cslib.Privacy.differentiallyPrivate_runPrivacyFilter_of_pure_quadratic`: adaptive zCDP privacy
-  filters and sublinear `(ε, δ)`-DP pay-as-you-go composition.
+  filters, cap-bounded odometers, and approximate `(ε, δ)`-DP pay-as-you-go conversions (including
+  quadratic pure-DP budget accounting).
 
 ## References
 
@@ -122,9 +137,9 @@ namespace Cslib.Privacy
 
 universe u v w
 
-/-- State and output record of a budgeted privacy odometer: the transcript of round outcomes
-(`some y` when executed, `none` when skipped over budget, most recent first) paired with the
-cumulative spent privacy budget. -/
+/-- State and output record of a cap-bounded (budget-tracking) privacy odometer: the transcript of
+round outcomes (`some y` when executed, `none` when skipped over budget, most recent first) paired
+with the cumulative spent privacy budget. -/
 structure PrivacyOdometerState (R : Type v) (B : Type w) where
   /-- Transcript of round outcomes, most recent round first. -/
   transcript : List (Option R)
@@ -167,10 +182,12 @@ theorem transcriptBudget_nonneg [AddMonoid B] [Preorder B] [AddLeftMono B]
       (by simpa only [add_zero] using add_le_add_right (hcost rest) (transcriptBudget cost rest))
   | none :: rest => transcriptBudget_nonneg hcost rest
 
-/-- Run `k` further pay-as-you-go interactive rounds of an adaptive privacy odometer from state
-`st` against budget cap `cap`. When `st.spent + cost st.transcript ≤ cap`, the round executes
-`M st.transcript x`, prepends `some y`, and adds `cost st.transcript` to `st.spent`; otherwise it
-skips the query, prepends `none`, and preserves `st.spent`. -/
+/-- Run `k` further pay-as-you-go interactive rounds of a cap-bounded (budget-tracking) adaptive
+privacy odometer from state `st` against a pre-specified budget cap `cap`. When
+`st.spent + cost st.transcript ≤ cap`, the round executes `M st.transcript x`, prepends `some y`,
+and adds `cost st.transcript` to `st.spent`; otherwise it skips the query, prepends `none`, and
+preserves `st.spent` (skip-and-continue semantics, unlike permanent `HALT`). This is a cap-bounded
+filter releasing its cumulative spend, not an uncapped valid privacy odometer. -/
 noncomputable def runPrivacyOdometerFrom [Add B] [LE B]
     (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B) :
     ℕ → PrivacyOdometerState R B → D → PMF (PrivacyOdometerState R B)
@@ -231,7 +248,9 @@ theorem runPrivacyOdometerFrom_add [Add B] [LE B]
         runPrivacyOdometerFrom_succ_of_not_le M cost cap k₁ st x hfit]
       exact ih _
 
-/-- `k`-round adaptive privacy odometer starting from the empty transcript and zero spent budget. -/
+/-- `k`-round adaptive cap-bounded (budget-tracking) privacy odometer starting from the empty
+transcript and zero spent budget. Releases the filtered transcript paired with its cumulative spent
+budget up to the pre-specified `cap` (not an uncapped ex-post privacy odometer). -/
 noncomputable def runPrivacyOdometer [Zero B] [Add B] [LE B]
     (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B)
     (k : ℕ) (x : D) : PMF (PrivacyOdometerState R B) :=
@@ -425,14 +444,13 @@ theorem runPrivacyOdometer_eq_map_runPrivacyFilter [Zero B] [Add B] [LE B]
     dsimp only [Function.comp_apply] at hsp ⊢
     rw [hsp]
 
-/-- Recovery of `adaptiveComposition`: when round-indexed nonnegative budgets `cost i` sum to at
-most `cap` over `i < k`, every round is accepted and `runPrivacyFilter` equals
+/-- Recovery of `adaptiveComposition`: when every prefix sum `∑ i < j, cost i` (`j ≤ k`) of
+round-indexed budgets fits within `cap`, every round is accepted and `runPrivacyFilter` equals
 `(adaptiveComposition M k x).map (List.map some)`. -/
 theorem runPrivacyFilter_eq_map_adaptiveComposition
-    [AddCommMonoid B] [PartialOrder B] [IsOrderedAddMonoid B]
+    [AddCommMonoid B] [LE B]
     (M : List R → D → PMF R) (cost : ℕ → B) {cap : B}
-    (k : ℕ) (hcost : ∀ i < k, 0 ≤ cost i)
-    (hsum : ∑ i ∈ Finset.range k, cost i ≤ cap) (x : D) :
+    (k : ℕ) (hsum : ∀ j ≤ k, ∑ i ∈ Finset.range j, cost i ≤ cap) (x : D) :
     runPrivacyFilter (fun tr => M (tr.filterMap id)) (fun tr => cost tr.length) cap k x =
       (adaptiveComposition M k x).map (List.map some) := by
   suffices hodo :
@@ -446,18 +464,14 @@ theorem runPrivacyFilter_eq_map_adaptiveComposition
     rw [runPrivacyOdometer_zero, adaptiveComposition_zero, PMF.pure_map]
     simp only [List.map_nil, Finset.range_zero, Finset.sum_empty]
   | succ k ih =>
-    have hcost_k : ∀ i < k, 0 ≤ cost i := fun i hi => hcost i (Nat.lt_succ_of_lt hi)
-    have hsum_k : ∑ i ∈ Finset.range k, cost i ≤ cap := by
-      refine le_trans ?_ hsum
-      rw [Finset.sum_range_succ]
-      exact le_add_of_nonneg_right (hcost k k.lt_succ_self)
-    rw [runPrivacyOdometer_succ, ih hcost_k hsum_k, adaptiveComposition_succ, PMF.map_bind,
-      PMF.bind_map]
+    have hsum_k : ∀ j ≤ k, ∑ i ∈ Finset.range j, cost i ≤ cap :=
+      fun j hj => hsum j (Nat.le_succ_of_le hj)
+    rw [runPrivacyOdometer_succ, ih hsum_k, adaptiveComposition_succ, PMF.map_bind, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support (adaptiveComposition M k x) _ _ fun l hl => ?_
     have hlen : l.length = k := length_of_mem_support_adaptiveComposition M k x hl
     have hfit :
         (∑ i ∈ Finset.range k, cost i) + cost (l.map some).length ≤ cap := by
-      simpa only [List.length_map, hlen, ← Finset.sum_range_succ] using hsum
+      simpa only [List.length_map, hlen, ← Finset.sum_range_succ] using hsum (k + 1) le_rfl
     dsimp only [Function.comp_apply]
     rw [runPrivacyOdometerFrom_succ_of_le _ _ _ 0 _ x hfit]
     have hfm : (l.map some).filterMap id = l := by
@@ -526,7 +540,7 @@ private theorem runPrivacyOdometerFrom_ind {B : Type w} [Add B] [LE B]
       simp only [List.length_cons]
       omega
 
-private theorem differentiallyPrivate_pure_const {Adj : D → D → Prop} {α : Type*}
+private theorem differentiallyPrivate_const {Adj : D → D → Prop} {α : Type*}
     (a : α) {ε : ℝ} (hε : 0 ≤ ε) (δ : ℝ≥0∞) :
     DifferentiallyPrivate Adj (fun _ => PMF.pure a) ε δ := by
   intro _ _ _ S
@@ -538,15 +552,11 @@ private theorem differentiallyPrivate_pure_const {Adj : D → D → Prop} {α : 
         mul_le_mul_left hexp _
     _ ≤ ENNReal.ofReal (Real.exp ε) * (PMF.pure a).toOuterMeasure S + δ := le_self_add
 
-private theorem add_sub_add_ennreal {a b c : ℝ≥0∞} (hc : c ≠ ⊤) (hab : a + b ≤ c) :
-    b + (c - (a + b)) = c - a := by
-  have ha : a ≠ ⊤ := ne_top_of_le_ne_top hc (le_self_add.trans hab)
-  rw [tsub_add_eq_tsub_tsub, add_tsub_cancel_of_le (ENNReal.le_sub_of_add_le_left ha hab)]
-
-/-- **Adaptive `(ε, δ)`-DP privacy odometer**: if `0 ≤ εCap` and every round mechanism `M tr`
-(`tr.length < k`) is `(ε tr, δ tr)`-differentially private (with parameters chosen adaptively from
-the transcript `tr`), then the `k`-round privacy odometer capped at `(εCap, δCap)` is
-`(εCap, δCap)`-differentially private. -/
+/-- **Adaptive `(ε, δ)`-DP cap-bounded privacy odometer**: if `0 ≤ εCap` and every round mechanism
+`M tr` (`tr.length < k`) is `(ε tr, δ tr)`-differentially private (with parameters chosen
+adaptively from the transcript `tr`), then the `k`-round cap-bounded budget-tracking odometer
+capped at `(εCap, δCap)` is `(εCap, δCap)`-differentially private at that fixed cap (not an
+uncapped ex-post valid privacy odometer). -/
 theorem differentiallyPrivate_runPrivacyOdometer
     {Adj : D → D → Prop} {M : List (Option R) → D → PMF R}
     {ε : List (Option R) → ℝ} {δ : List (Option R) → ℝ≥0∞}
@@ -564,14 +574,18 @@ theorem differentiallyPrivate_runPrivacyOdometer
     (cap := (εCap, δCap)) (n := k)
     (P := fun F sp => DifferentiallyPrivate Adj F (εCap - sp.1) (δCap - sp.2))
     (fun st (hspent : st.spent.1 ≤ εCap ∧ st.spent.2 ≤ δCap) =>
-      differentiallyPrivate_pure_const st (sub_nonneg.mpr hspent.1) _)
+      differentiallyPrivate_const st (sub_nonneg.mpr hspent.1) _)
     (fun st K _ (hfit : st.spent.1 + ε st.transcript ≤ εCap ∧ st.spent.2 + δ st.transcript ≤ δCap)
         hlen hK => by
       rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
       · simp only [Prod.fst_add]
         ring
-      · exact (add_sub_add_ennreal hδCap hfit.2).symm)
+      · have hsp_top : st.spent.2 ≠ ⊤ :=
+          ne_top_of_le_ne_top hδCap (le_self_add.trans hfit.2)
+        symm
+        rw [Prod.snd_add, tsub_add_eq_tsub_tsub,
+          add_tsub_cancel_of_le (ENNReal.le_sub_of_add_le_left hsp_top hfit.2)])
     k ⟨[], 0⟩ ⟨hεCap, zero_le⟩ (by simp only [List.length_nil, zero_add, le_rfl])
   change DifferentiallyPrivate Adj
     (runPrivacyOdometerFrom M (fun tr => (ε tr, δ tr)) (εCap, δCap) k ⟨[], 0⟩) εCap δCap
@@ -592,9 +606,10 @@ theorem differentiallyPrivate_runPrivacyFilter
       εCap δCap :=
   (differentiallyPrivate_runPrivacyOdometer hεCap k hM).map PrivacyOdometerState.transcript
 
-/-- **Adaptive pure `(ε, 0)`-DP privacy odometer** (scalar real budget `B = ℝ`): if `0 ≤ εCap` and
-every round mechanism `M tr` (`tr.length < k`) is `(ε tr, 0)`-differentially private, then the
-`k`-round scalar privacy odometer capped at `εCap` is `(εCap, 0)`-differentially private. -/
+/-- **Adaptive pure `(ε, 0)`-DP cap-bounded privacy odometer** (scalar real budget `B = ℝ`): if
+`0 ≤ εCap` and every round mechanism `M tr` (`tr.length < k`) is `(ε tr, 0)`-differentially
+private, then the `k`-round scalar cap-bounded odometer capped at `εCap` is
+`(εCap, 0)`-differentially private at that fixed cap. -/
 theorem differentiallyPrivate_pure_runPrivacyOdometer
     {Adj : D → D → Prop} {M : List (Option R) → D → PMF R}
     {ε : List (Option R) → ℝ} {εCap : ℝ}
@@ -604,7 +619,7 @@ theorem differentiallyPrivate_pure_runPrivacyOdometer
     DifferentiallyPrivate Adj (runPrivacyOdometer M ε εCap k) εCap 0 := by
   have h := runPrivacyOdometerFrom_ind (M := M) (cost := ε) (cap := εCap) (n := k)
     (P := fun F sp => DifferentiallyPrivate Adj F (εCap - sp) 0)
-    (fun st hspent => differentiallyPrivate_pure_const st (sub_nonneg.mpr hspent) 0)
+    (fun st hspent => differentiallyPrivate_const st (sub_nonneg.mpr hspent) 0)
     (fun st K _ _ hlen hK => by
       rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
@@ -624,10 +639,10 @@ theorem differentiallyPrivate_pure_runPrivacyFilter
     DifferentiallyPrivate Adj (runPrivacyFilter M ε εCap k) εCap 0 :=
   (differentiallyPrivate_pure_runPrivacyOdometer hεCap k hM).map PrivacyOdometerState.transcript
 
-/-- **Adaptive `(α, γ)`-Rényi DP privacy odometer**: for any finite order `1 < α` and budget cap
-`0 ≤ γCap`, if every round mechanism `M tr` (`tr.length < k`) is `(α, γ tr)`-Rényi differentially
-private (with `γ tr` chosen adaptively from `tr`), then the `k`-round odometer capped at `γCap` is
-`(α, γCap)`-Rényi differentially private. -/
+/-- **Adaptive `(α, γ)`-Rényi DP cap-bounded privacy odometer**: for any finite order `1 < α` and
+budget cap `0 ≤ γCap`, if every round mechanism `M tr` (`tr.length < k`) is `(α, γ tr)`-Rényi
+differentially private (with `γ tr` chosen adaptively from `tr`), then the `k`-round cap-bounded
+odometer capped at `γCap` is `(α, γCap)`-Rényi differentially private at that fixed cap. -/
 theorem renyiDifferentiallyPrivate_runPrivacyOdometer
     {Adj : D → D → Prop} {M : List (Option R) → D → PMF R}
     {γ : List (Option R) → ℝ} {α γCap : ℝ}
@@ -658,9 +673,10 @@ theorem renyiDifferentiallyPrivate_runPrivacyFilter
     RenyiDifferentiallyPrivate Adj (runPrivacyFilter M γ γCap k) α γCap :=
   (renyiDifferentiallyPrivate_runPrivacyOdometer hα hγCap k hM).map PrivacyOdometerState.transcript
 
-/-- **Adaptive `ρ`-zCDP privacy odometer**: for any budget cap `0 ≤ ρCap`, if every round mechanism
-`M tr` (`tr.length < k`) satisfies `ρ tr`-zCDP (with `ρ tr` chosen adaptively from `tr`), then the
-`k`-round odometer capped at `ρCap` satisfies `ρCap`-zCDP. -/
+/-- **Adaptive `ρ`-zCDP cap-bounded privacy odometer**: for any budget cap `0 ≤ ρCap`, if every
+round mechanism `M tr` (`tr.length < k`) satisfies `ρ tr`-zCDP (with `ρ tr` chosen adaptively from
+`tr`), then the `k`-round cap-bounded odometer capped at `ρCap` satisfies `ρCap`-zCDP at that fixed
+cap. -/
 theorem zeroConcentratedDP_runPrivacyOdometer
     {Adj : D → D → Prop} {M : List (Option R) → D → PMF R}
     {ρ : List (Option R) → ℝ} {ρCap : ℝ}
@@ -690,7 +706,7 @@ theorem zeroConcentratedDP_runPrivacyFilter
     ZeroConcentratedDP Adj (runPrivacyFilter M ρ ρCap k) ρCap :=
   (zeroConcentratedDP_runPrivacyOdometer hρCap k hM).map PrivacyOdometerState.transcript
 
-/-- **Sublinear `(ε, δ)`-DP adaptive privacy filter from zCDP**: composing the adaptive zCDP
+/-- **Approximate `(ε, δ)`-DP adaptive privacy filter from zCDP**: composing the adaptive zCDP
 privacy filter with `ZeroConcentratedDP.differentiallyPrivate` [BunSteinke2016] gives an adaptive
 pay-as-you-go `(ρCap + 2 * √(ρCap * log (1 / δ)), ofReal δ)`-differentially private filter for
 every `0 < δ`. -/
@@ -717,9 +733,10 @@ theorem differentiallyPrivate_sharp_runPrivacyFilter_of_zcdp
     DifferentiallyPrivate Adj (runPrivacyFilter M ρ ρCap k) ε (zcdpDelta ρCap ε) :=
   (zeroConcentratedDP_runPrivacyFilter hρCap k hM).differentiallyPrivate_sharp ε
 
-/-- **Quadratic-budget zCDP odometer for adaptive pure-DP mechanisms**: for a symmetric adjacency
-relation `Adj`, if every round mechanism `M tr` (`tr.length < k`) is pure `(ε tr, 0)`-DP, then
-tracking quadratic per-round costs `(ε tr) ^ 2 / 2` up to `ρCap` yields a `ρCap`-zCDP odometer. -/
+/-- **Quadratic-budget zCDP cap-bounded odometer for adaptive pure-DP mechanisms**: for a symmetric
+adjacency relation `Adj`, if every round mechanism `M tr` (`tr.length < k`) is pure `(ε tr, 0)`-DP,
+then tracking quadratic per-round costs `(ε tr) ^ 2 / 2` up to `ρCap` yields a `ρCap`-zCDP
+cap-bounded odometer at that fixed cap. -/
 theorem zeroConcentratedDP_runPrivacyOdometer_of_pure
     {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : List (Option R) → D → PMF R} {ε : List (Option R) → ℝ} {ρCap : ℝ}
@@ -730,10 +747,11 @@ theorem zeroConcentratedDP_runPrivacyOdometer_of_pure
   zeroConcentratedDP_runPrivacyOdometer hρCap k fun tr hlen =>
     (hM tr hlen).zeroConcentratedDP_of_pure hAdj
 
-/-- **Sublinear `(ε, δ)`-DP pay-as-you-go filter for adaptive pure-DP mechanisms**: for a symmetric
-adjacency relation `Adj`, target `0 ≤ εTarget`, and `0 < δ`, filtering adaptive pure `(ε tr, 0)`-DP
-mechanisms by quadratic cost `(ε tr) ^ 2 / 2` against `zcdpBudgetOfApproxDP εTarget δ` guarantees
-`(εTarget, ofReal δ)`-differential privacy. -/
+/-- **Advanced-composition-style `(ε, δ)`-DP pay-as-you-go filter for adaptive pure-DP mechanisms**:
+for a symmetric adjacency relation `Adj`, target `0 ≤ εTarget`, and `0 < δ`, filtering adaptive
+pure `(ε tr, 0)`-DP mechanisms by quadratic cost `(ε tr) ^ 2 / 2` against
+`zcdpBudgetOfApproxDP εTarget δ` guarantees `(εTarget, ofReal δ)`-differential privacy (yielding
+`√k`-style scaling in the number of rounds `k` for small per-round `ε`). -/
 theorem differentiallyPrivate_runPrivacyFilter_of_pure_quadratic
     {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x)
     {M : List (Option R) → D → PMF R} {ε : List (Option R) → ℝ} {εTarget δ : ℝ}
@@ -1005,14 +1023,16 @@ private example :
   rw [runPrivacyOdometerFrom_zero, PMF.pure_map]
 
 /-- Constant-budget recovery witness: `runPrivacyFilter` matches `adaptiveComposition` mapped by
-`List.map some` when round costs fit within `cap`. -/
+`List.map some` when all prefix sums of round costs fit within `cap`. -/
 private example :
     runPrivacyFilter (fun _ : List (Option Bool) => rrHalf)
         (fun _ : List (Option Bool) => (1 / 2 : ℝ)) 1 2 true =
       (adaptiveComposition (fun _ : List Bool => rrHalf) 2 true).map (List.map some) := by
-  simpa only [List.filterMap_map] using
-    runPrivacyFilter_eq_map_adaptiveComposition (fun _ : List Bool => rrHalf) (fun _ => (1 / 2 : ℝ))
-      2 (fun _ _ => by norm_num) (by norm_num) true
+  refine runPrivacyFilter_eq_map_adaptiveComposition (fun _ : List Bool => rrHalf)
+    (fun _ => (1 / 2 : ℝ)) 2 (fun j hj => ?_) true
+  simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  have hj' : (j : ℝ) ≤ 2 := by exact_mod_cast hj
+  linarith
 
 end Witnesses
 
