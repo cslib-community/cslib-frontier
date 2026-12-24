@@ -60,6 +60,7 @@ theorem rank_bound_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ
     (hε0 : 0 ≤ ε) (hε1 : ε < 1) (hE : ∑ i, ∑ j, E i j ^ 2 ≤ ε ^ 2 * ∑ i, ∑ j, Y i j ^ 2)
     (hR : (Z.map (Int.cast : ℤ → ℝ)).rank ≤ R) :
     (1 - ε ^ 2) * r * (q - Real.logb 2 (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) * R := by
+  classical
   -- the squared errors on the blocks sum to at most `‖E‖_F ^ 2`
   have hsplit : ∑ β, ∑ i, ∑ j, E (ρ β i) (κ β j) ^ 2 ≤ ∑ i, ∑ j, E i j ^ 2 := by
     calc ∑ β, ∑ i, ∑ j, E (ρ β i) (κ β j) ^ 2
@@ -104,5 +105,20 @@ theorem le_rank_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ}
   simp at h
   have h' : (r : ℝ) ≤ (Z.map (Int.cast : ℤ → ℝ)).rank := le_of_mul_le_mul_left (by linarith) hq'
   exact_mod_cast h'
+
+/-- Two `1 × 1` identity blocks on the diagonal of the identity with two rows satisfy the
+hypotheses of `le_rank_of_identity_blocks` with `r = 1`, so for `q = 1` any integer `Z`, `G` with
+`Z + 2 • G = 1` have `rank Z ≥ 1`. -/
+private example {Z G : Matrix (Fin 2) (Fin 2) ℤ}
+    (hY : Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ 1 • G.map (Int.cast : ℤ → ℝ) = 1) :
+    1 ≤ (Z.map (Int.cast : ℤ → ℝ)).rank :=
+  le_rank_of_identity_blocks (B := Fin 2) (r := 1) (fun β _ => β) (fun β _ => β)
+    (fun x y h => by
+      obtain ⟨β, i, j⟩ := x
+      obtain ⟨β', i', j'⟩ := y
+      simp only [Prod.mk.injEq] at h
+      rw [Subsingleton.elim i i', Subsingleton.elim j j', h.1])
+    (fun β => by ext i j; simp [Subsingleton.elim i j, _root_.Matrix.one_apply])
+    (by simp [_root_.Matrix.one_apply]) le_rfl hY
 
 end Cslib.ForMathlib.Matrix
