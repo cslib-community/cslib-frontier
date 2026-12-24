@@ -63,32 +63,22 @@ private theorem length_reqEnc_le (e s v cert : List Bool) (m t s' h' : ℕ) :
   simp only [reqEnc_apply, reqEncFields, encProd_apply, tabEnc_apply]
   enc_len
 
-/-- A bound on the length of a certificate. -/
-private def certB (σ n : ℕ) : ℕ :=
-  (n + 2) + ((σ + n) + (n + 2)) + (n + 2) * (3 + 2 * ((σ + n) + (n + 2)))
-
-private theorem certB_mono (σ : ℕ) {a b : ℕ} (h : a ≤ b) : certB σ a ≤ certB σ b := by
-  unfold certB
-  gcongr
-
 /-- A bound on the sizes that the free part has to hold. -/
 private def rhoF (σ cP dP n : ℕ) : ℕ :=
-  (2 * n + 1) + certB σ n + cP * (110 * n + 2 * certB σ n + 100 + 1) ^ dP
+  (2 * n + 1) + certLength (σ + n) (n + 2) +
+    cP * (110 * n + 2 * certLength (σ + n) (n + 2) + 100 + 1) ^ dP
 
 variable (I : PIngr E A)
 
 private theorem certLen_le {h ℓ n : ℕ} (hℓ : ℓ < h) (hn : h ≤ n) :
-    I.certLen h ℓ ≤ certB (I.K.S + 5) n := by
-  have hr : I.rr ℓ ≤ (I.K.S + 5) + h := by
+    I.certLen h ℓ ≤ certLength (I.K.S + 5 + n) (n + 2) := by
+  have hr : I.rr ℓ ≤ I.K.S + 5 + n := by
     unfold PIngr.rr
     omega
-  calc I.certLen h ℓ ≤ certLength ((I.K.S + 5) + h) (h + 2) := by
-        unfold PIngr.certLen certLength
+  calc I.certLen h ℓ ≤ certLength (I.K.S + 5 + n) (h + 2) := certLength_mono_left hr _
+    _ ≤ certLength (I.K.S + 5 + n) (n + 2) := by
+        unfold certLength
         gcongr
-    _ ≤ certB (I.K.S + 5) h := by
-        unfold certLength certB
-        exact le_rfl
-    _ ≤ certB (I.K.S + 5) n := certB_mono _ hn
 
 /-- **The numeric facts about the data of the checking program** [Fortnow2026, Section 5.3]: the
 free part has `h ^ μ` bits for an exponent `μ` that does not depend on `d`, and for `d` large, `h`
@@ -103,7 +93,7 @@ theorem exists_pnum (P : ProgCode I) :
   obtain ⟨cP, dP, hP⟩ :=
     polynomiallyBounded_iff_le.1 (Cslib.PolynomiallyBounded.polynomial_eval Preq)
   have hρ : PolynomiallyBounded (rhoF (I.K.S + 5) cP dP) := by
-    unfold rhoF certB
+    unfold rhoF certLength
     fun_prop
   obtain ⟨μ, N1, hμ, hfix⟩ := exists_fixed_point hρ
   obtain ⟨d1, N2, hc1⟩ := exists_clock (f := fun h => Tc * (24 * h + 17 + h ^ μ) ^ Td +
@@ -142,10 +132,10 @@ theorem exists_pnum (P : ProgCode I) :
       _ = 2 ^ s.length := by rw [hs]
   · intro s ib c hs hib hc
     have hv := length_vOf P.e x h ℓ ib c
-    have hlt : tabN (aOf P.e s x h ℓ ib c (h ^ μ)) < 26 * h + 18 + h ^ μ := by
-      enc_len [tabN, tabPref, aOf, length_delimit]
+    have hlt : tabN (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s (h ^ μ)) < 26 * h + 18 + h ^ μ := by
+      enc_len [tabN, tabPref, PDat.tabArg, length_delimit]
     have h4 : 0 < 2 ^ (ℓ / 4) := Nat.two_pow_pos _
-    change tabN (aOf P.e s x h ℓ ib c (h ^ μ)) < 2 * 2 ^ (ℓ / 4)
+    change tabN (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s (h ^ μ)) < 2 * 2 ^ (ℓ / 4)
     omega
   · intro s ib c hs hib hc
     have hv := length_vOf P.e x h ℓ ib c
@@ -168,20 +158,23 @@ theorem exists_pnum (P : ProgCode I) :
       _ ≤ 2 ^ (ℓ / 4) := Nat.pow_le_pow_right (by norm_num) (by omega)
   · intro s ibp cm cert hs hibp hcm hcert'
     have hv := length_vOf P.e x h ℓ ibp cm
-    have hreq : (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
-        110 * ((μ + 1) * h) + 2 * certB (I.K.S + 5) ((μ + 1) * h) + 100 := by
-      have h1 : (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
+    have hreq : (reqEnc ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert, h + 2, h⟩).length ≤
+        110 * ((μ + 1) * h) + 2 * certLength (I.K.S + 5 + (μ + 1) * h) ((μ + 1) * h + 2) + 100 := by
+      have h1 : (reqEnc ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert, h + 2, h⟩).length ≤
           4 * P.e.length + 4 * s.length + 4 * (vOf ⟨P.e, x, h, ℓ, ibp, cm⟩).length +
             4 * Nat.size (h ^ μ) + 2 * (ℓ / 4) + 2 * cert.length + 2 * (h + 2) + h + 12 :=
         length_reqEnc_le P.e s (vOf ⟨P.e, x, h, ℓ, ibp, cm⟩) cert (h ^ μ) (ℓ / 4) (h + 2) h
       have h3 : s.length ≤ h := by omega
       omega
-    have hP3 : cP * ((reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length + 1) ^ dP ≤
-        cP * (110 * ((μ + 1) * h) + 2 * certB (I.K.S + 5) ((μ + 1) * h) + 100 + 1) ^ dP :=
+    have hP3 : cP * ((reqEnc ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert, h + 2,
+        h⟩).length + 1) ^ dP ≤ cP * (110 * ((μ + 1) * h) +
+          2 * certLength (I.K.S + 5 + (μ + 1) * h) ((μ + 1) * h + 2) + 100 + 1) ^ dP :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-    have hpE : I.pE.eval (I.req ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length ≤
-        Preq.eval (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length := hPreq _
-    have hP2 := hP (reqEnc ⟨aOf P.e s x h ℓ ibp cm (h ^ μ), cert, h + 2, h⟩).length
+    have hpE : I.pE.eval (I.req ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert, h + 2,
+        h⟩).length ≤ Preq.eval (reqEnc ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert,
+          h + 2, h⟩).length := hPreq _
+    have hP2 := hP (reqEnc ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s (h ^ μ), cert, h + 2,
+      h⟩).length
     omega
   · unfold PIngr.rr
     omega

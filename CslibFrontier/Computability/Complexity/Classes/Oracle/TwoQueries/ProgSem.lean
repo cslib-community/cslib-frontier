@@ -7,7 +7,8 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgRun
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgData
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgRun
 
 /-!
 # The semantics of the checking program
@@ -20,13 +21,16 @@ the proof system `E` and the problem `A`, given the numeric facts about the size
 
 * `Cslib.Complexity.TwoQueries.rep_of_Pfun` (**Claim 11**): if `E` is sound, accepted data
   with the number `i` of a step have a code `c` of the `i`th configuration.
-* `Cslib.Complexity.TwoQueries.exists_table_of_Pfun`: accepted data have a table, the values of
-  the wires of the tableau of the run.
+* `Cslib.Complexity.TwoQueries.exists_table_of_Pfun`: accepted data have an accepting tableau for
+  the same fixed data and a free part of the same length, with the free part existentially
+  quantified (it is not the free part of the accepted data): a table, the values of the wires of
+  the tableau.
 * `Cslib.Complexity.TwoQueries.Pfun_of_start`, `Cslib.Complexity.TwoQueries.Pfun_of_step`: the data
   of the first step are accepted, and so are the data of a step that follows an accepted step by a
   proof in `E` of the request of a certificate.
 * `Cslib.Complexity.TwoQueries.exists_cert_of_table_Pfun`: a table that is the truth table of a
-  small circuit gives a certificate of a circuit without satisfying clause number.
+  small circuit gives a certificate of a circuit without satisfying clause number; it needs only the
+  program bytes and that the labels fit the table.
 
 ## References
 
@@ -63,11 +67,6 @@ theorem nonempty_progCode (I : PIngr E A) : Nonempty (ProgCode I) := by
   obtain ⟨e, T, hT, hspec⟩ := exists_progCode I
   exact ⟨⟨e, T, hT, hspec⟩⟩
 
-/-- The argument of the tableau for the data of the checking program, with the free part of
-length `m`. -/
-def aOf (e s x : Str) (h ℓ : ℕ) (ib c : Str) (m : ℕ) : TabArg :=
-  ⟨e, s, vOf ⟨e, x, h, ℓ, ib, c⟩, m, ℓ / 4⟩
-
 variable (I : PIngr E A)
 
 /-- **The numeric facts about the sizes of the data of the checking program**: the machine of the
@@ -80,16 +79,16 @@ structure PNum (P : ProgCode I) (m : ℕ) (x : Str) (h ℓ : ℕ) : Prop where
     P.T (pinEnc ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩).length ≤ 2 ^ s.length
   tabN : ∀ s ib c : Str, s.length = ℓ / 16 → ib.length = I.C.width x + 1 →
     c.length = I.C.width x →
-    tabN (aOf P.e s x h ℓ ib c m) < 2 * tabT (aOf P.e s x h ℓ ib c m)
+    tabN (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m) < 2 * tabT (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m)
   tabT : ∀ s ib c : Str, s.length = ℓ / 16 → ib.length = I.C.width x + 1 →
     c.length = I.C.width x →
     I.K.C * (((P.e.length + 1) ^ I.K.D + s.length +
       ((vOf ⟨P.e, x, h, ℓ, ib, c⟩).length + m) + 1) ^ 4 * (2 ^ s.length) ^ 2 + 1) ≤
-      tabT (aOf P.e s x h ℓ ib c m)
+      tabT (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m)
   room : ∀ s ibp cm cert : Str, s.length = ℓ / 16 → ibp.length = I.C.width x + 1 →
     cm.length = I.C.width x → cert.length = I.certLen h ℓ →
     I.C.width x + (I.C.width x + 1) + I.certLen h ℓ +
-      I.pE.eval (I.req ⟨aOf P.e s x h ℓ ibp cm m, cert, h + 2, h⟩).length ≤ m
+      I.pE.eval (I.req ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s m, cert, h + 2, h⟩).length ≤ m
   rr : I.rr ℓ ≤ ℓ
 
 variable {I}
@@ -113,7 +112,7 @@ theorem Pfun_iff (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
 /-- The argument of the tableau of the previous step is built from the free part. -/
 private theorem stepReq_eq (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
     I.stepReq ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩ =
-      I.req ⟨aOf e s x h ℓ (pIbp (I.C.width x) π) (pCm (I.C.width x) π) π.length,
+      I.req ⟨PDat.tabArg ⟨e, x, h, ℓ, pIbp (I.C.width x) π, pCm (I.C.width x) π⟩ s π.length,
         pCert (I.C.width x) (I.certLen h ℓ) π, h + 2, h⟩ := rfl
 
 private theorem stepOk_iff (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
@@ -130,16 +129,12 @@ private theorem stepOk_iff (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
   simp only [PIngr.cmP, PIngr.ibpP, PIngr.slotP, PIngr.wd]
   tauto
 
-/-- The code of the previous configuration has the right length. -/
-private theorem length_pCm {w : ℕ} {π : Str} (h : w ≤ π.length) : (pCm w π).length = w := by
-  simp only [pCm, List.length_take]
+/-- The checked length of the number of the previous step leaves room for the whole code of the
+previous configuration before it. -/
+private theorem length_pCm {w : ℕ} {π : Str} (h : (pIbp w π).length = w + 1) :
+    (pCm w π).length = w := by
+  simp only [pIbp, pCm, List.length_take, List.length_drop] at h ⊢
   omega
-
-/-- The certificate has the right length. -/
-private theorem length_pCert {w cl : ℕ} {π : Str} (h : w + (w + 1) + cl ≤ π.length) :
-    (pCert w cl π).length = cl := by
-  simp only [pCert, List.length_take, List.length_drop, Nat.min_def]
-  split_ifs <;> omega
 
 /-- **Claim 11** [Fortnow2026, Section 5.3]: if `E` is sound, the data accepted by the checking
 program with the number `i` of a step have a code of the `i`th configuration. -/
@@ -157,23 +152,16 @@ theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x
     rw [← hi, hz, this]
     exact I.C.rep_start x
   · obtain ⟨hedge, hidx, hibl, hVEle, hVE⟩ := (stepOk_iff s P.e x h ℓ ib c π).1 (hstep hz)
-    have hm : I.C.width x + (I.C.width x + 1) + I.certLen h ℓ ≤ m := by
-      have := hn.room (List.replicate (ℓ / 16) false) (List.replicate (I.C.width x + 1) false)
-        (List.replicate (I.C.width x) false) (List.replicate (I.certLen h ℓ) false)
-        (by simp) (by simp) (by simp) (by simp)
-      omega
-    have hcml : (pCm (I.C.width x) π).length = I.C.width x := length_pCm (by omega)
-    have hcert : (pCert (I.C.width x) (I.certLen h ℓ) π).length = I.certLen h ℓ :=
-      length_pCert (by omega)
+    have hcml : (pCm (I.C.width x) π).length = I.C.width x := length_pCm hibl
     set ibp := pIbp (I.C.width x) π with hibp
     set cm := pCm (I.C.width x) π with hcm
     rw [stepReq_eq] at hVEle hVE
-    have hmemE : I.req ⟨aOf P.e s x h ℓ ibp cm π.length,
+    have hmemE : I.req ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s π.length,
         pCert (I.C.width x) (I.certLen h ℓ) π, h + 2, h⟩ ∈ E := by
       exact (I.VE_iff _).2 ⟨_, List.length_take_of_le hVEle, hVE⟩
     have hnot := hE _ hmemE
     rw [I.req_iff] at hnot
-    have hsat := tabSat_of_not_mem I.K (a := aOf P.e s x h ℓ ibp cm π.length)
+    have hsat := tabSat_of_not_mem I.K (a := PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s π.length)
       (by subst hπ; exact hn.tabN s ibp cm hs hibl hcml)
       (by subst hπ; exact hn.tabT s ibp cm hs hibl hcml) hnot
     obtain ⟨π', hπ', hacc⟩ := hsat
@@ -223,9 +211,9 @@ theorem Pfun_of_step {s ib ibp c cm cert wit fill : Str} {e x : Str} {h ℓ : �
     (hcm : cm.length = I.C.width x) (hcert : cert.length = I.certLen h ℓ)
     (hle : binaryValue ib ≤ 2 ^ I.C.width x) (hidx : binaryValue ib = binaryValue ibp + 1)
     (hedge : I.C.edge (x, cm, c) = true)
-    (hwit : wit.length = I.pE.eval (I.req ⟨aOf e s x h ℓ ibp cm
+    (hwit : wit.length = I.pE.eval (I.req ⟨PDat.tabArg ⟨e, x, h, ℓ, ibp, cm⟩ s
       (cm ++ (ibp ++ (cert ++ (wit ++ fill)))).length, cert, h + 2, h⟩).length)
-    (hVE : I.VE (I.req ⟨aOf e s x h ℓ ibp cm
+    (hVE : I.VE (I.req ⟨PDat.tabArg ⟨e, x, h, ℓ, ibp, cm⟩ s
       (cm ++ (ibp ++ (cert ++ (wit ++ fill)))).length, cert, h + 2, h⟩, wit) = true) :
     Pfun I ⟨s, ⟨e, x, h, ℓ, ib, c⟩, cm ++ (ibp ++ (cert ++ (wit ++ fill)))⟩ = true := by
   rw [Pfun_iff]
@@ -237,46 +225,52 @@ theorem Pfun_of_step {s ib ibp c cm cert wit fill : Str} {e x : Str} {h ℓ : �
     simp
   · rwa [List.take_left' hwit]
 
-private theorem r_aOf (e s x : Str) (h ℓ : ℕ) (ib c : Str) (m : ℕ) :
-    I.K.r (aOf e s x h ℓ ib c m) = I.rr ℓ := by
+private theorem r_tabArg (e s x : Str) (h ℓ : ℕ) (ib c : Str) (m : ℕ) :
+    I.K.r (PDat.tabArg ⟨e, x, h, ℓ, ib, c⟩ s m) = I.rr ℓ := by
   rw [I.K.r_eq]
   rfl
 
-/-- **Accepted data have a table**: the values of the wires of the tableau of the run. -/
+/-- **Accepted data have a table**: if the data of the checking program with a free part of length
+`m` are accepted, the tableau for the same clock marker and fixed part and a free part of length `m`
+has a table of the values of its wires that satisfies the clauses of the tableau. The free part that
+the table encodes is some free part of length `m` that the machine accepts, not necessarily the
+free part `π` of the accepted data: the proof goes through the satisfiability of the tableau, which
+forgets `π`. -/
 theorem exists_table_of_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
     (hn : PNum I P m x h ℓ) {s ib c π : Str} (hπ : π.length = m)
     (hP : Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true) :
-    ∃ z : Str, z.length = 2 ^ ℓ ∧ tabZOk I.K ⟨aOf P.e s x h ℓ ib c m, ℓ, z⟩ = true := by
+    ∃ z : Str, z.length = 2 ^ ℓ ∧
+      tabZOk I.K ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m, ℓ, z⟩ = true := by
   obtain ⟨hs, hib, hc, -⟩ := (Pfun_iff s P.e x h ℓ ib c π).1 hP
   have hlazy := (P.spec s ⟨P.e, x, h, ℓ, ib, c⟩ π (hn.clock s ib c π hs hib hc hπ)).2 hP
-  have hsat : TabSat (aOf P.e s x h ℓ ib c m) := ⟨π, hπ, hlazy⟩
+  have hsat : TabSat (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m) := ⟨π, hπ, hlazy⟩
   have hS := (I.K.sat_iff _ (hn.tabN s ib c hs hib hc) (hn.tabT s ib c hs hib hc)).2 hsat
-  have hr : I.K.r (aOf P.e s x h ℓ ib c m) ≤ ℓ := by
-    rw [r_aOf]
+  have hr : I.K.r (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m) ≤ ℓ := by
+    rw [r_tabArg]
     exact hn.rr
   obtain ⟨z, hzl, hz⟩ := exists_table I.K hr hS
   exact ⟨z, hzl, (tabZOk_iff I.K _ ℓ z hr hzl).2 hz⟩
 
 /-- **A small circuit for the table gives a certificate**: if the table of the tableau of the
 run is the truth table of a function of circuit complexity at most `h`, then some certificate has a
-circuit with no satisfying clause number. -/
-theorem exists_cert_of_table_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
-    (hn : PNum I P m x h ℓ) {s ib c z : Str}
-    (hz : tabZOk I.K ⟨aOf P.e s x h ℓ ib c m, ℓ, z⟩ = true)
+circuit with no satisfying clause number. It needs only that the labels of the decoder fit the
+table. -/
+theorem exists_cert_of_table_Pfun {m : ℕ} {e x : Str} {h ℓ : ℕ} (hrr : I.rr ℓ ≤ ℓ)
+    {s ib c z : Str} (hz : tabZOk I.K ⟨PDat.tabArg ⟨e, x, h, ℓ, ib, c⟩ s m, ℓ, z⟩ = true)
     {f : BooleanFunction ℓ} (hf : List.ofFn (truthTable ℓ f) = z)
     (hc : complexity interpretation (single f) ≤ h) :
     ∃ cert : Str, cert.length = I.certLen h ℓ ∧
-      (⟨I.K.q (aOf P.e s x h ℓ ib c m), SuccinctVerifier.certificateCircuit
-        (I.K.Dec (aOf P.e s x h ℓ ib c m)) (h + 2) cert⟩ : Σ n, Circuit signature n 1) ∉
-        CircuitSAT := by
-  have hr : I.K.r (aOf P.e s x h ℓ ib c m) ≤ ℓ := by
-    rw [r_aOf]
-    exact hn.rr
+      (⟨I.K.q (PDat.tabArg ⟨e, x, h, ℓ, ib, c⟩ s m), SuccinctVerifier.certificateCircuit
+        (I.K.Dec (PDat.tabArg ⟨e, x, h, ℓ, ib, c⟩ s m)) (h + 2) cert⟩ :
+          Σ n, Circuit signature n 1) ∉ CircuitSAT := by
+  have hr : I.K.r (PDat.tabArg ⟨e, x, h, ℓ, ib, c⟩ s m) ≤ ℓ := by
+    rw [r_tabArg]
+    exact hrr
   have hzl : z.length = 2 ^ ℓ := by rw [← hf]; simp
   have hz' := (tabZOk_iff I.K _ ℓ z hr hzl).1 hz
   obtain ⟨cert, hcl, hnot⟩ := exists_cert_of_table I.K hz' f hf hc
   refine ⟨cert, ?_, hnot⟩
-  rw [hcl, r_aOf]
+  rw [hcl, r_tabArg]
   rfl
 
 end Cslib.Complexity.TwoQueries
