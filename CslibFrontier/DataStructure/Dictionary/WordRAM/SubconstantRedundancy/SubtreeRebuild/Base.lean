@@ -61,6 +61,8 @@ confining all writes to the pre-forest bitstream word slice
 * `SubtreeRebuild.writeItemNewCodeGenProg`, `SubtreeRebuild.WriteItemNewCodePost`: parameter-free
   `4`-op writer updating field `f1` (`newCode`) of a packed `ItemTuple` (reusing
   `ReadItemTuplePre`) and its postcondition.
+* `SubtreeRebuild.CanonicalPreForestCtx`: bundled canonical pre-forest width, `Fits`,
+  region-order, workspace-positivity, and `numNodes` bounds under `U ≤ 2 ^ w`.
 * `SubtreeRebuild.mirrorSub3SeedGenProg`, `SubtreeRebuild.MirrorSub3SeedPre`,
   `SubtreeRebuild.MirrorSub3SeedPost`: unified parameter-free `54`-op level-3 DFS seed mirror for
   both inner and leaf nodes (`ℓ ≤ depth`, no-op for `ℓ < 3`, reusing `UpdateOps.MirrorSub3Args`),
@@ -98,6 +100,8 @@ confining all writes to the pre-forest bitstream word slice
   and realization for `unpackSlotCodeGenProg`.
 * `SubtreeRebuild.realizes_writeItemNewCodeGen`, `SubtreeRebuild.writeItemNewCode_framedTriple`:
   realization and cost-`4` `Memory.FramedTriple` specification for `writeItemNewCodeGenProg`.
+* `SubtreeRebuild.canonical_preForest_ctx`: establishes `CanonicalPreForestCtx` from `ValidRegime`
+  and `U ≤ 2 ^ w`.
 * `SubtreeRebuild.realizes_mirrorSub3SeedGen`, `SubtreeRebuild.mirrorSub3Seed_raw_spec`:
   realization and raw canonical cost-`54` `Memory.FramedTriple` specification for
   `mirrorSub3SeedGenProg`.
@@ -729,24 +733,37 @@ private theorem zeroItemNewCodeLoop_spec {w totalBits len : ℕ} {e : ItemBufEnv
 
 /-! ## Section 4: Unified Level-3 DFS Seed Mirroring -/
 
-private structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
+/-- Bundled canonical pre-forest word-width, descriptor-field, region-order, workspace-positivity,
+and per-level node-count bounds for `canonicalSchedule h` under `U ≤ 2 ^ w`. -/
+structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+  /-- Machine word width is at least `2`. -/
   two_le_w : 2 ≤ w
+  /-- Descriptor field width is positive. -/
   fb_pos : 1 ≤ descFieldBits (canonicalSchedule h)
+  /-- Descriptor field width fits in a machine word. -/
   fb_le_w : descFieldBits (canonicalSchedule h) ≤ w
+  /-- Pre-forest bitstream offset `forestBitOffOf` fits in a `w`-bit word. -/
   fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
+  /-- The full `LevelDesc` table ends at or before `waitRegionOffOf`. -/
   desc_le_wait : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     waitRegionOffOf (canonicalSchedule h)
+  /-- The alternate-seed region starts at or before `leafSub2BaseOffOf`. -/
   alt_le_l2 : altSeedRegionOffOf (canonicalSchedule h) ≤ leafSub2BaseOffOf (canonicalSchedule h)
+  /-- `leafSub2BaseOffOf` lies strictly before `forestBitOffOf`. -/
   l2_lt_fbo : leafSub2BaseOffOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h)
+  /-- The full `LevelDesc` table ends at or before `forestBitOffOf`. -/
   desc_le_fbo : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     forestBitOffOf (canonicalSchedule h)
+  /-- Maximum subtree-rebuild item capacity is positive. -/
   wm_pos : 1 ≤ workMaxSubtreeItems (canonicalSchedule h)
+  /-- Every level's node count fits in a `w`-bit word. -/
   numNodes_fit : ∀ m ≤ (canonicalSchedule h).depth, Fits w ((canonicalSchedule h).numNodes m)
 
-private theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Establish `CanonicalPreForestCtx h w` unconditionally from `ValidRegime` and `U ≤ 2 ^ w`. -/
+theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     CanonicalPreForestCtx h w := by
   let P := canonicalSchedule h

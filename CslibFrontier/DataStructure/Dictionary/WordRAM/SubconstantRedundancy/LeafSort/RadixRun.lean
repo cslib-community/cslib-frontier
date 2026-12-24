@@ -11,13 +11,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.NatLog
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopGeom
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -50,11 +47,15 @@ of length `> 1` in place by compressed leaf ID `f0 = idAt depth`:
   in place by compressed leaf ID `f0`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.SortLeavesByIdPre`,
   `SortLeavesByIdPost`: safety domain and postcondition record for `sortLeavesByIdGenProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.CanonicalIdBitsBounds`:
+  bundled leaf ID-width, radix-digit-width, and `2 ^ radBits ≤ 4 * nFloor depth` bounds.
 
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.realizes_sortLeavesByIdGen`
   — exact realization certificate (`¬ReadsWidth`, register work `Nat.log 2 tl.mm.uLeaf + 2`).
+* `LeafSort.canonical_idBits_depth_le_one`:
+  establishes `CanonicalIdBitsBounds` for `canonicalSchedule h`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.sortLeavesById_spec`:
   end-to-end `canonicalTreeLayout h w base` correctness, bitstream frame, and `1130 * S_sum`
   cost bound.
@@ -1425,16 +1426,22 @@ theorem realizes_sortLeavesByIdGen :
              dsimp only [Fits] at *)
            omega)))
 
-private structure CanonicalIdBitsBounds {U V n R p_min q_min p_max q_max : ℕ}
+/-- Bundled canonical leaf ID-width and 4-pass radix-digit bounds for `canonicalSchedule h`. -/
+structure CanonicalIdBitsBounds {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) : Prop where
+  /-- Leaf compressed-ID width is at most the level-1 ID width. -/
   idBits_le : (canonicalSchedule h).idBits (canonicalSchedule h).depth ≤
     (canonicalSchedule h).idBits 1
+  /-- Leaf 4-pass radix digit width is at most `maxRadBitsOf`. -/
   radBits_le : ((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4 ≤
     maxRadBitsOf (canonicalSchedule h)
+  /-- Leaf radix bucket count is at most `4 * nFloor depth`. -/
   two_pow_radBits_le : 2 ^ (((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4) ≤
     4 * (canonicalSchedule h).nFloor (canonicalSchedule h).depth
 
-private theorem canonical_idBits_depth_le_one {U V n R p_min q_min p_max q_max : ℕ}
+/-- Canonical leaf ID-width, radix-digit-width, and bucket-count bounds for
+`canonicalSchedule h`. -/
+theorem canonical_idBits_depth_le_one {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     CanonicalIdBitsBounds h := by
   let P := canonicalSchedule h
