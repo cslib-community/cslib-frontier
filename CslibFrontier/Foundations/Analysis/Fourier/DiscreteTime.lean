@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Circle
 public import Mathlib.Topology.Algebra.InfiniteSum.DiscreteConvolution
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
+import Mathlib.Analysis.MeanInequalities
+import Mathlib.Analysis.Normed.Group.FunctionSeries
 import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 import Mathlib.RingTheory.RootsOfUnity.Complex
@@ -66,7 +68,8 @@ def decimate (M : ℕ) (x : ℤ → ℂ) (n : ℤ) : ℂ := x (M * n)
 
 variable {h x : ℤ → ℂ} {M : ℕ}
 
-private theorem char_add (a b : ℝ) : (𝐞 (a + b) : ℂ) = 𝐞 a * 𝐞 b := by
+/-- The character `𝐞` as a complex number turns sums into products. -/
+theorem coe_fourierChar_add (a b : ℝ) : (𝐞 (a + b) : ℂ) = 𝐞 a * 𝐞 b := by
   rw [AddChar.map_add_eq_mul, Circle.coe_mul]
 
 private theorem char_intCast (n : ℤ) : (𝐞 (n : ℝ) : ℂ) = 1 := by
@@ -79,6 +82,15 @@ private theorem norm_term (x : ℤ → ℂ) (f : ℝ) (n : ℤ) : ‖x n * 𝐞 
 private theorem summable_term (hx : Summable x) (f : ℝ) :
     Summable fun n => x n * 𝐞 (-(n * f)) :=
   .of_norm (by simpa only [norm_term] using hx.norm)
+
+/-- The transform of a summable signal is continuous. -/
+theorem continuous_dtft (hx : Summable x) : Continuous (dtft x) := by
+  have := Real.continuous_fourierChar
+  exact continuous_tsum (fun n => by fun_prop) hx.norm fun n f => (norm_term x f n).le
+
+/-- The transform of a summable signal is bounded by the sum of the magnitudes. -/
+theorem norm_dtft_le (hx : Summable x) (f : ℝ) : ‖dtft x f‖ ≤ ∑' n, ‖x n‖ :=
+  tsum_of_norm_bounded hx.norm.hasSum fun n => (norm_term x f n).le
 
 /-- The pairs of integers with sum `n`, indexed by the first of them. -/
 private def fiberEquiv (n : ℤ) : ℤ ≃ DiscreteConvolution.addFiber n where
@@ -93,6 +105,22 @@ theorem convolution_apply (h x : ℤ → ℂ) (n : ℤ) : (h ⋆ᵣ₊ x) n = �
   rw [DiscreteConvolution.addRingConvolution_apply, ← (fiberEquiv n).tsum_eq]
   rfl
 
+/-- **Cauchy-Schwarz inequality for filters.** If the impulse response and the input have finite
+energy, the convolution sum converges absolutely, and no output sample exceeds the product of the
+square roots of the two energies. -/
+theorem summable_and_norm_convolution_le (hh : Summable fun n => ‖h n‖ ^ 2)
+    (hx : Summable fun n => ‖x n‖ ^ 2) (n : ℤ) : Summable (fun k => h k * x (n - k)) ∧
+      ‖(h ⋆ᵣ₊ x) n‖ ≤ √(∑' k, ‖h k‖ ^ 2) * √(∑' k, ‖x k‖ ^ 2) := by
+  have hx' : Summable fun k => ‖x (n - k)‖ ^ 2 := (Equiv.subLeft n).summable_iff.mpr hx
+  have e : ∑' k, ‖x (n - k)‖ ^ 2 = ∑' k, ‖x k‖ ^ 2 :=
+    (Equiv.subLeft n).tsum_eq fun k => ‖x k‖ ^ 2
+  have cs := Real.summable_and_inner_le_Lp_mul_Lq_tsum_of_nonneg Real.HolderConjugate.two_two
+    (f := fun k => ‖h k‖) (g := fun k => ‖x (n - k)‖) (fun _ => norm_nonneg _)
+    (fun _ => norm_nonneg _) (by simpa using hh) (by simpa using hx')
+  simp only [Real.rpow_two, ← Real.sqrt_eq_rpow, ← norm_mul, e] at cs
+  rw [convolution_apply]
+  exact ⟨cs.1.of_norm, (norm_tsum_le_tsum_norm cs.1).trans cs.2⟩
+
 /-- **Complex exponentials are eigenfunctions of every filter**, and the frequency response is the
 eigenvalue. The source assumes a stable filter, that is, a summable `h`. For any other `h` both
 sides are zero. -/
@@ -100,7 +128,7 @@ theorem convolution_tone (h : ℤ → ℂ) (f : ℝ) (n : ℤ) :
     (h ⋆ᵣ₊ fun m => (𝐞 (m * f) : ℂ)) n = dtft h f * 𝐞 (n * f) := by
   rw [convolution_apply, dtft, ← tsum_mul_right]
   refine tsum_congr fun k => ?_
-  rw [mul_assoc, ← char_add]
+  rw [mul_assoc, ← coe_fourierChar_add]
   congr 3
   push_cast
   ring
@@ -115,7 +143,7 @@ theorem dtft_convolution (hh : Summable h) (hx : Summable x) (f : ℝ) :
       right_inv p := by simp }
   have term (n k : ℤ) : h k * 𝐞 (-(k * f)) * (x (n - k) * 𝐞 (-((n - k : ℤ) * f))) =
       h k * x (n - k) * 𝐞 (-(n * f)) := by
-    rw [mul_mul_mul_comm, ← char_add]
+    rw [mul_mul_mul_comm, ← coe_fourierChar_add]
     congr 3
     push_cast
     ring
@@ -130,8 +158,8 @@ theorem dtft_convolution (hh : Summable h) (hx : Summable x) (f : ℝ) :
 /-- Frequencies that differ by a whole number of cycles per sample are the same frequency. -/
 theorem dtft_add_intCast (x : ℤ → ℂ) (f : ℝ) (j : ℤ) : dtft x (f + j) = dtft x f := by
   refine tsum_congr fun n => ?_
-  rw [show -((n : ℝ) * (f + j)) = -(n * f) + ((-(n * j) : ℤ) : ℝ) by push_cast; ring, char_add,
-    char_intCast, mul_one]
+  rw [show -((n : ℝ) * (f + j)) = -(n * f) + ((-(n * j) : ℤ) : ℝ) by push_cast; ring,
+    coe_fourierChar_add, char_intCast, mul_one]
 
 /-- The `M` characters that agree on the multiples of `M` cancel elsewhere. -/
 private theorem sum_char_div (hM : M ≠ 0) (n : ℤ) :
@@ -157,8 +185,8 @@ theorem dtft_decimate (hM : M ≠ 0) (hx : Summable x) (f : ℝ) :
       x n * 𝐞 (-(n * (f / M))) * if (M : ℤ) ∣ n then (M : ℂ) else 0 := by
     rw [← sum_char_div hM, mul_sum]
     refine sum_congr rfl fun i _ => ?_
-    rw [show -((n : ℝ) * ((f + i) / M)) = -(n * (f / M)) + -(n * i / M) by ring, char_add,
-      mul_assoc]
+    rw [show -((n : ℝ) * ((f + i) / M)) = -(n * (f / M)) + -(n * i / M) by ring,
+      coe_fourierChar_add, mul_assoc]
   unfold dtft
   rw [← Summable.tsum_finsetSum fun i _ => summable_term hx _, eq_div_iff hMC, ← tsum_mul_right]
   simp only [fold]

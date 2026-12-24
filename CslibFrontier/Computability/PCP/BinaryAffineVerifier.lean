@@ -74,6 +74,22 @@ private def comparisonInput (p : BinaryAffineVerifierInput) (tape : List Bool) :
   ⟨p.modulusTail, powerMulTable (p.modulusTail ++ [true]), p.slots, p.terms,
     (p.evaluationInput tape).address⟩
 
+/-- The comparison and quotient addresses at the tape's field point, followed by the
+label addresses in slot order. Both comparisons share the comparison address. -/
+def comparisonRequests {Op : Type} (p : BinaryAffineVerifierInput)
+    (labelChannel comparisonChannel quotientChannel : Op) (tape : List Bool) :
+    List (Op × List Bool) :=
+  let point := (p.evaluationInput tape).address
+  (comparisonChannel, point) :: (quotientChannel, point) ::
+    p.slots.map (fun slot => (labelChannel, slot.address p.modulusTail point))
+
+/-- The comparison list contains two point reads and one entry for each label slot. -/
+theorem length_comparisonRequests {Op : Type} (p : BinaryAffineVerifierInput)
+    (labelChannel comparisonChannel quotientChannel : Op) (tape : List Bool) :
+    (p.comparisonRequests labelChannel comparisonChannel quotientChannel tape).length =
+      p.slots.length + 2 := by
+  simp only [comparisonRequests, List.length_cons, List.length_map]
+
 end BinaryAffineVerifierInput
 
 section
@@ -95,6 +111,64 @@ def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op 
       return false
   else
     return false
+
+/-- On a fixed tape the checker uses the supplied subcheck addresses and the comparison
+requests computed from that same tape. -/
+theorem queriesSatisfy_binaryAffineCheckOnTape (a : α) (tape : List Bool)
+    {allowed : Op × List Bool → Prop}
+    (hlabel : (checkLabeling (a, tape.take (prepare a).labelingWidth)).QueriesSatisfy allowed)
+    (hquotient : (checkQuotient (a, tape.take (prepare a).quotientWidth)).QueriesSatisfy allowed)
+    (hcomparison : ∀ q ∈ (prepare a).comparisonRequests labelChannel comparisonChannel
+      quotientChannel tape, allowed q) :
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).QueriesSatisfy allowed := by
+  let p := prepare a
+  dsimp only [binaryAffineCheckOnTape]
+  refine hlabel.bind fun acceptsLabeling => ?_
+  cases acceptsLabeling
+  · exact OracleComp.QueriesSatisfy.pure _
+  · have hword : allowed (comparisonChannel, (p.evaluationInput tape).address) :=
+      hcomparison _ List.mem_cons_self
+    have hpoint : allowed (quotientChannel, (p.evaluationInput tape).address) :=
+      hcomparison _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    refine ((p.evaluationInput tape).queriesSatisfy_checkVanishing comparisonChannel
+      quotientChannel hquotient hword hpoint).bind fun acceptsVanishing => ?_
+    cases acceptsVanishing
+    · exact OracleComp.QueriesSatisfy.pure _
+    · exact (p.comparisonInput tape).queriesSatisfy_check labelChannel comparisonChannel
+        (fun slot hs => hcomparison _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+          (List.mem_map_of_mem hs)))) hword
+
+/-- The fixed-tape affine checks preserve the verdict under reply truncation at the modulus
+width, provided both supplied subchecks also preserve it on their tape prefixes. -/
+theorem run_binaryAffineCheckOnTape_take (a : α) (tape : List Bool)
+    (reply : Op × List Bool → List Bool)
+    (hlabel : let c := checkLabeling (a, tape.take (prepare a).labelingWidth)
+      c.run (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+        c.run (fun q => pure (reply q)))
+    (hquotient : let c := checkQuotient (a, tape.take (prepare a).quotientWidth)
+      c.run (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+        c.run (fun q => pure (reply q))) :
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).run
+      (fun q => pure ((reply q).take (prepare a).modulusTail.length)) =
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).run (fun q => pure (reply q)) := by
+  simp only [binaryAffineCheckOnTape, ProbOracleComp.run_bind, hlabel]
+  congr 1
+  funext acceptsLabeling
+  cases acceptsLabeling
+  · rfl
+  · have hvanishing :=
+      ((prepare a).evaluationInput tape).run_checkVanishing_take comparisonChannel quotientChannel
+        (checkQuotient (a, tape.take (prepare a).quotientWidth)) reply hquotient
+    simp only [ite_true, ProbOracleComp.run_bind]
+    refine congrArg₂ (· >>= ·) hvanishing ?_
+    funext acceptsVanishing
+    cases acceptsVanishing
+    · rfl
+    · exact ((prepare a).comparisonInput tape).run_check_take labelChannel comparisonChannel
+        (by simp [BinaryAffineVerifierInput.comparisonInput, powerMulTable]) reply
 
 /-- Sample a fair-bit tape of the longest of the three prefix lengths, then run the labeling,
 vanishing and affine comparison phases. The supplied labeling and quotient callbacks receive

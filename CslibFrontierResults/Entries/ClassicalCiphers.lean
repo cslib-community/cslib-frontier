@@ -13,9 +13,12 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringRegister
+import CslibFrontier.Foundations.GroupTheory.Perm.Involution
+import CslibFrontier.Probability.Collision
 
 /-!
-# Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, and the LFSR
+# Classical ciphers: the affine and Hill ciphers, the coincidences of the Vigenère, the LFSR, and
+the Enigma's involutions
 -/
 
 register_result "affine-cipher-keys" where
@@ -25,7 +28,10 @@ register_result "affine-cipher-keys" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Theorem 2.1 and the count of Affine Cipher keys that follows it",
-      locator := "4th edition, §2.1.3, p. 23" }
+      locator := "4th edition, §2.1.3, p. 23" },
+    { paper := Sinkov1966,
+      theorem := "The residues of a, 2a, …, na are all distinct exactly when a is prime to n",
+      locator := "pp. 23–25" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.bijective_mul_left_iff_coprime,
@@ -33,7 +39,10 @@ register_result "affine-cipher-keys" where
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.1.3, \
-    p. 23 (agent review, not human review): PASS."
+    p. 23 (agent review, not human review): PASS. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    pp. 23–25 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "On ZMod n with n > 0, multiplication by a is a bijection exactly when a is prime to \
     n, and the keys, pairs of a unit and any element, number n φ(n). The book states Theorem 2.1 \
     as unique solvability of ax ≡ b (mod m) for every b, which is the bijection. No adversary or \
@@ -65,7 +74,9 @@ register_result "affine-key-from-two-letters" where
   topic := "cryptography"
   sources := [
     { paper := StinsonPaterson2019, theorem := "Example 2.10",
-      locator := "4th edition, §2.2.1, pp. 41–42" }
+      locator := "4th edition, §2.2.1, pp. 41–42" },
+    { paper := Sinkov1966, theorem := "Two correct plain-cipher equivalents usually suffice",
+      locator := "p. 37" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.affineSolve_eq,
@@ -76,7 +87,10 @@ register_result "affine-key-from-two-letters" where
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.2.1, \
     Example 2.10, pp. 41–42 (agent review, not human review): PASS with notes: Example 2.10 is a \
     ciphertext- only attack; the title, scope and docstrings were reworded and a delta re-check \
-    passed."
+    passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §2.1, p. 37 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "On any ring, two plaintext letters whose difference is a unit, with their images \
     under an affine key, determine the key, and affineSolve computes it; without the unit \
     condition they need not (two keys over ℤ₂₆ agree on 0 and 13). The book's Example 2.10 is a \
@@ -109,14 +123,21 @@ register_result "hill-invertibility" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Invertibility of Hill keys modulo 26",
-      locator := "4th edition, §2.1.5, p. 30" }
+      locator := "4th edition, §2.1.5, p. 30" },
+    { paper := Sinkov1966,
+      theorem := "A 2 × 2 matrix modulo 26 has an inverse exactly when its determinant is odd \
+        and not divisible by 13",
+      locator := "pp. 125–126" }
   ]
   theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.isUnit_iff_coprime_det]
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.1.5, \
     p. 30 (agent review, not human review): PASS with notes; the scope was corrected and a delta \
-    re-check passed."
+    re-check passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    pp. 125–126 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "For any n > 0 and square matrix over ZMod n indexed by a finite type, the matrix is \
     a unit exactly when the natural representative of its determinant is prime to n. The book \
     states this for 26 and gives the inverse over ℤ_n when det K is invertible (Theorem 2.3, \
@@ -145,7 +166,10 @@ register_result "hill-known-plaintext-attack" where
   sources := [
     { paper := StinsonPaterson2019,
       theorem := "Known-plaintext attack on the Hill Cipher",
-      locator := "4th edition, §2.2.4, pp. 48–49" }
+      locator := "4th edition, §2.2.4, pp. 48–49" },
+    { paper := Sinkov1966,
+      theorem := "Two plain-cipher equivalents give four congruences for the four key entries",
+      locator := "§4.5, p. 132" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.hillKey_eq,
@@ -154,7 +178,10 @@ register_result "hill-known-plaintext-attack" where
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, §2.2.4, \
     pp. 48–49, and Cryptosystem 2.5, p. 32 (agent review, not human review): PASS with notes; \
-    the scope was corrected and a delta re-check passed."
+    the scope was corrected and a delta re-check passed. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §4.5, p. 132 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "Over any commutative ring, if m plaintext blocks form a matrix X with unit \
     determinant and Y holds their images under the key K, then X⁻¹ Y = K, and two keys that \
     agree on those blocks are equal. The book states it over ℤ₂₆ for any m, with an example at \
@@ -200,7 +227,10 @@ register_result "hill-involutory-keys" where
   topic := "cryptography"
   sources := [
     { paper := StinsonPaterson2019, theorem := "Exercise 2.14",
-      locator := "4th edition, p. 53" }
+      locator := "4th edition, p. 53" },
+    { paper := Sinkov1966,
+      theorem := "The determinant of an involutory matrix is congruent to 1 or 25 (mod 26)",
+      locator := "§4.3, p. 128" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.PerfectSecrecy.det_eq_one_or_neg_one_of_mul_self,
@@ -208,7 +238,10 @@ register_result "hill-involutory-keys" where
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
     agent started from the author's session, on 2026-12-23 UTC, against the 4th edition, \
-    Exercise 2.14, p. 53 (agent review, not human review): PASS."
+    Exercise 2.14, p. 53 (agent review, not human review): PASS. \
+    Sinkov source: agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    §4.3, p. 128 (agent review, not human review): PASS with notes; its corrections were applied."
   scope := "A square matrix over ℤ₂₆ with A A = 1 has determinant 1 or -1 (part (a)), and \
     exactly 736 of the 2 × 2 invertible matrices square to 1 (part (b)); since distinct keys give \
     distinct maps (hillPerm_injective), K K = 1 is the book's e_K = d_K. The count goes through \
@@ -442,3 +475,200 @@ register_result "affine-cipher-equivocations" where
     cipher with keys and plaintexts equiprobable, which in the book is over ℤ₂₆; at n = 26 \
     (φ(26) = 12) these theorems give log₂ 312 ≈ 8.29 and log₂ 12 ≈ 3.58, a computation of ours: \
     the book prints no answer. No adversary or computational bound."
+
+register_result "hill-involutory-keys-by-determinant" where
+  title := "A 2 × 2 Hill key of determinant −1 is involutory exactly when its trace is 0, and on \
+    26 letters the involutory keys of determinant 1 are the identity and seven others"
+  topic := "cryptography"
+  sources := [
+    { paper := Sinkov1966,
+      theorem := "Involutory matrices of determinant 1 and of determinant −1",
+      locator := "Fifth printing, §4.3, pp. 128–129" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.mul_self_eq_one_iff_trace_eq_zero,
+    Cslib.Crypto.Protocols.PerfectSecrecy.mul_self_eq_one_and_det_eq_one_iff,
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_involutoryDetOne]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent launched by the author's coordinating agent, on 2026-12-23 UTC, against Sinkov, fifth \
+    printing, §4.3, pp. 128–129, rendered as images, with a brute-force count over all 26⁴ \
+    matrices (agent review, not human review): PASS with notes; the agent found that Sinkov's \
+    'involutory' excludes the identity by definition (p. 128), which the scope now says, and the \
+    locator was widened."
+  scope := "Over any commutative ring a 2 × 2 matrix of determinant −1 squares to 1 exactly when \
+    its trace is 0; Sinkov proves this over ℤ₂₆. Over ℤ₂₆ the 2 × 2 matrices with A A = 1 and \
+    det A = 1 are exactly eight: ±1, the four with one off-diagonal entry 13 and diagonal ±1, \
+    and the two with both off-diagonal entries 13 and diagonal 12 or 14. Sinkov calls a matrix \
+    involutory only if it has period 2 (M² = I and M ≠ I, p. 128), which excludes the identity, \
+    so his 'only 7 instances' (p. 129) are these eight less the identity; he leaves finding them \
+    as an exercise, with the hint m₁₁ = m₂₂ and 2m₁₂ = 2m₂₁ = 0. No adversary or computational \
+    bound."
+
+register_result "bauer-kappa-chi-kappa-phi" where
+  title := "Kappa-Chi and Kappa-Phi: the coincidences of two words over all cyclic turns are \
+    their pairs of equal letters, and of one word over the nonzero turns twice its collisions"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Kappa-Chi Theorem and Kappa-Phi Theorem",
+      locator := "3rd edition, §16.3.2, p. 307; §16.4.1, p. 308" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt,
+    Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt_self]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §16.3.2, p. 307 and §16.4.1, p. 308 (agent review, not human review): PASS; the optional \
+    credit to Kullback was added."
+  scope := "For words x, y : Fin n → α over a type with decidable equality, the number of \
+    positions with x (i + r) = y i, summed over every r : Fin n, is ∑ₐ nₐ(x) nₐ(y); for x = y \
+    the sum over r ≠ 0 is ∑ₐ nₐ (nₐ − 1). Bauer states these as means: the mean over all M turns \
+    of Kappa(T⁽ʳ⁾, T') is Chi(T, T'), and the mean over the M − 1 nonzero turns of Kappa(T⁽ʳ⁾, \
+    T) is Phi(T) = ∑ mᵢ (mᵢ − 1)/(M (M − 1)); he credits Chi and the Phi test to Kullback. Here \
+    the counts are stated before dividing; Bauer turns the text the other way, which does not \
+    change a sum over all turns."
+
+register_result "bauer-kappa-phi-u" where
+  title := "Kappa-Phi⁽ᵘ⁾: the coincidences of a word at the nonzero cyclic turns that are \
+    multiples of u count the pairs of equal letters within the columns of width u"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Kappa-Phi⁽ᵘ⁾ Theorem",
+      locator := "3rd edition, §17.5.2, p. 327" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.sum_cyclicCoincidencesAt_dvd]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §17.5.2–17.5.3, p. 327, rendered as an image (agent review, not human review): PASS with \
+    notes; the agent rederived the factor (M − u)/(M − 1) and found that Bauer's example breaks \
+    u ∣ M and that the factor holds against his gloss, not his formula read literally; both are \
+    now in the scope and docstring."
+  scope := "For u ∣ n and x : Fin n → α, the coincidences of x with itself turned by r, summed \
+    over the r ≠ 0 with u ∣ r, equal the number of ordered pairs i ≠ j with i ≡ j (mod u) and x \
+    i = x j, the sum of the columns' φ in Bauer's notation. The mean of Kappa over those n/u − 1 \
+    turns is therefore this count over n (n/u − 1). Bauer glosses Phi⁽ᵘ⁾ as the arithmetic mean \
+    of all Kappa(T⁽ᵘρ⁾, T) and normalizes the sum of the φ by u/(M (M − 1)); against that mean \
+    his normalization is off by the factor (M − u)/(M − 1). Read literally, with ρ running to M \
+    − 1 and the turns taken mod M, his sum differs from Phi⁽ᵘ⁾ by an added term instead. His \
+    example (M = 187, u = 12) does not satisfy u ∣ M; its columns of 16 and 15 letters have 2730 \
+    ordered pairs, so the properly normalized value there is 190/2730 ≈ 6.96%, not his 6.56%. \
+    The statement here is the count."
+
+register_result "vigenere-cyclic-kappa" where
+  title := "When the period divides the length and the turn, a Vigenère cryptogram keeps the \
+    plaintext's cyclic coincidences"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Theorem 1 of §17.1",
+      locator := "3rd edition, §17.1, p. 311" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.cyclicCoincidencesAt_vigenereWord_of_dvd]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §17.1, Theorem 1, p. 311 (agent review, not human review): PASS."
+  scope := "For a finite additive commutative group G, a keyword Fin p → G and a message Fin n → \
+    G with p ∣ n, enciphered cᵢ = mᵢ + k (i mod p): at a turn r with p ∣ r the cryptogram's \
+    cyclic coincidences with itself equal the plaintext's, for every key. Bauer's Theorem 1 \
+    states for any periodic polyalphabetic encryption of period d ∣ M that C and C⁽ᵏᵈ⁾ come from \
+    the same source, so their expected Kappa is ∑ pᵢ²; his proof is that enciphering commutes \
+    with the turn, which is the statement here for the Vigenère and one fixed plaintext and key."
+
+register_result "sinkov-expected-ioc-independent-alphabets" where
+  title := "The expected index of coincidence of an i.i.d. message under p independent random \
+    alphabets"
+  topic := "cryptography"
+  sources := [
+    { paper := Sinkov1966,
+      theorem := "Expected I.C. of a polyalphabetic cipher with p alphabets",
+      locator := "Fifth printing, p. 69" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_mul_card_apply_eq_apply,
+    Cslib.Crypto.Protocols.PerfectSecrecy.expected_ioc_independentAlphabets]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Sinkov, fifth printing, \
+    p. 69 (agent review, not human review): the formula and locator passed and the agent \
+    rederived the right-hand side; FAIL on the first scope's wording, which credited Sinkov with \
+    notation he does not use; the scope was corrected."
+  scope := "For a finite nonempty alphabet α, a distribution q on α, p ∣ L with L ≥ 2, an i.i.d. \
+    message of L letters from q enciphered by p alphabets chosen independently and uniformly \
+    from Equiv.Perm α and used in turn: the expected fraction of ordered pairs of distinct \
+    positions holding the same cipher letter is (1/p)·(L − p)/(L − 1)·∑ q(a)² + ((p − 1)/p)·L/(L \
+    − 1)·(1/|α|). Sinkov gives this formula for m alphabets, each applied to the same number of \
+    letters, with the numbers .066 (English) and .038 (1/26) in place of ∑ q(a)² and 1/|α|; he \
+    says it 'can be shown to be' by methods 'beyond the scope of this text', and gives no proof \
+    and no model of the alphabets. Here the model is explicit: independent uniform alphabets, \
+    under which letters in different columns coincide with probability exactly 1/|α|."
+
+register_result "collision-probability-extremes" where
+  title := "The collision probability is 1 exactly for a point mass and 1/n exactly for the \
+    uniform distribution"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002, theorem := "Theorem of §16.1.3 (bounds on the expected Kappa)",
+      locator := "3rd edition, §16.1.3, p. 304" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.collisionProbability_eq_one_iff,
+    Cslib.Probability.PMF.collisionProbability_eq_inv_card_iff]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against Bauer, 3rd edition, \
+    §16.1.3, p. 304 (agent review, not human review): PASS."
+  scope := "For a PMF on any type, finite or not, the sum of the squared masses is 1 exactly \
+    when the PMF is a point mass, and, on a nonempty finite type of n elements, 1/n exactly when \
+    it is the uniform distribution. Bauer states both for the expected Kappa of two texts from \
+    one source: the left bound 1/N is attained for the equal distribution and only for it, the \
+    right bound 1 for every deterministic distribution and for no other."
+
+register_result "rejewski-paired-cycles" where
+  title := "The cycles of a product of two fixed-point-free involutions come in pairs of equal \
+    length"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002,
+      theorem := "Theorem of group theory on products of properly self-reciprocal \
+        permutations (as used by Rejewski)",
+      locator := "3rd edition, §19.6.2.1, p. 391" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.Equiv.Perm.even_count_cycleType,
+    Cslib.ForMathlib.Equiv.Perm.even_card_fixedPoints,
+    Cslib.ForMathlib.Equiv.Perm.not_sameCycle_apply,
+    Cslib.ForMathlib.Equiv.Perm.apply_zpow_apply]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 3rd edition, \
+    §19.6.2.1, p. 391, and the definition on p. 46 (agent review, \
+    not human review): PASS with notes; its corrections were applied."
+  scope := "For permutations σ, τ of a finite type with σ σ = τ τ = 1 and no fixed point, every \
+    length occurs an even number of times in the cycle type of σ τ, and its fixed points are \
+    even in number. The pairing is explicit: σ (ρⁱ x) = ρ⁻ⁱ (σ x) for ρ = σ τ, and x, σ x lie on \
+    different cycles. Bauer's interleaving of the two involutions' 2-cycles is not stated."
+
+register_result "involution-counts" where
+  title := "Involutions with k swaps number N! / (2ᵏ (N − 2k)! k!), and fixed-point-free ones \
+    (2k − 1)!!"
+  topic := "cryptography"
+  sources := [
+    { paper := Bauer2002,
+      theorem := "The number d(k, N) of reflections; properly self-reciprocal permutations",
+      locator := "3rd edition, §3.2.2, p. 46, and §12.1.1.3, p. 221" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.Equiv.Perm.card_cycleType_replicate_two_mul,
+    Cslib.ForMathlib.Equiv.Perm.card_cycleType_replicate_two,
+    Cslib.ForMathlib.Equiv.Perm.cycleType_eq_replicate_iff]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent started from the author's session, on 2026-12-23 UTC, against the 3rd edition, \
+    §3.2.2, p. 46, and §12.1.1.2–§12.1.1.3, p. 221 (agent review, \
+    not human review): PASS."
+  scope := "Counts of permutations of a finite type by cycle type, as corollaries of Mathlib's \
+    card_of_cycleType: k twos (stated multiplied out, for 2k ≤ N) and k twos on 2k letters; a \
+    permutation of 2k letters has cycle type k twos exactly when it is an involution with no \
+    fixed point. The one-cycle count (N − 1)! is Mathlib's card_of_cycleType_singleton."

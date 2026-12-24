@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.Order.Group.Int
-import Mathlib.Data.Fin.VecNotation
+-- The order on `ℤ` in the examples is found by instance search only.
+import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.Abel
 
 /-!
@@ -60,11 +60,11 @@ within the current distances: `pick i j` is the preferred value, moved into that
 * The source's Step 3 also bounds the two new entries from below by `-D(z, i)` and `-D(j, z)`. These
   bounds follow from the others by the triangle inequality, so the program does not check them.
 * The program uses the greedy strategy of Theorem 21, which removes the whole shortfall of an edge
-  at once. The less greedy strategy of Theorem 22 is not covered, nor are the source's rules for
-  choosing an edge or its measure of rigidity.
+  at once. `LessGreedyDecoupling.lean` covers the less greedy strategy of Theorem 22. The source's
+  rules for choosing an edge and its measure of rigidity are not covered.
 * The program closes the whole matrix after each step. It takes one step for each pair in a list
-  fixed in advance, so it stops. The source's bound on the number of iterations is not stated, and
-  there is no claim about running time.
+  fixed in advance, so it stops. `LessGreedyDecoupling.lean` has the source's bounds on the number
+  of iterations. There is no claim about running time.
 * That every decoupling lies within an output of the program is not in the source.
 
 ## Main results
@@ -337,9 +337,10 @@ private theorem boundToRef_spec {e₁ e₂ : WithTop G} {w x d : G} (h₁ : (x :
 
 variable [DecidableEq V]
 
-/-- `E` with the entries from `i` to `z` and from `z` to `j` lowered to at most `a` and `b`. -/
+/-- `E` with the entries from `i` to `z` and from `z` to `j` lowered to at most `a` and `b`. If `i`
+and `j` are both `z`, this is one entry, and both bounds apply to it. -/
 @[expose] def lowerRef (z : V) (E : V → V → WithTop G) (i j : V) (a b : G) : V → V → WithTop G :=
-  fun x y => min (E x y) (if x = i ∧ y = z then a else if x = z ∧ y = j then b else ⊤)
+  tightenArc (tightenArc E i z a) z j b
 
 /-- The matrix stored in `S`. -/
 @[expose] def readMatrix {n : ℕ} (S : Vector (WithTop G) (n * n)) (i j : Fin n) : WithTop G :=
@@ -351,8 +352,12 @@ variable [DecidableEq V]
 
 /-- One step of `decouple`, on the matrix `E` stored in `S`, for the pair `p = (i, j)`: if `D i j`
 is finite and less than `E i z + E z j`, lower these two entries to values that add up to `D i j`,
-and close the matrix. The matrices that arise in `decouple` always close, so the case `.inl` does
-not occur there. -/
+and close the matrix.
+
+This is meant for the pairs that `decouple` uses (`crossPairs`): `i`, `j` and `z` are distinct then,
+and the matrices always close, so the case `.inl` does not occur. In general, the step returns `S`
+if the lowered matrix does not close. For `i = j = z` the two entries are one, and the matrix to be
+closed has the smaller of both values there. If that is negative, the step returns `S`. -/
 @[expose] def decoupleStep {n : ℕ} (z : Fin n) (D : Fin n → Fin n → WithTop G)
     (pick : Fin n → Fin n → G) (S : Vector (WithTop G) (n * n)) (p : Fin n × Fin n) :
     Vector (WithTop G) (n * n) :=
@@ -384,28 +389,22 @@ the preferred new distance from `i` to `z`. -/
     some fun i j => if IsLocalPair z owner i j then readMatrix S i j else ⊤
 
 private theorem isFeasiblePotential_lowerRef_iff {E : V → V → WithTop G} {i j : V} {a b : G}
-    {s : V → G} (hi : i ≠ z) :
+    {s : V → G} :
     (distanceGraph (lowerRef z E i j a b)).IsFeasiblePotential (fun _ => True) s ↔
       (distanceGraph E).IsFeasiblePotential (fun _ => True) s ∧ s z ≤ s i + a ∧ s j ≤ s z + b := by
-  simp only [isFeasiblePotential_distanceGraph_iff]
-  constructor
-  · intro h
-    refine ⟨fun x y => (h x y).trans (add_le_add_right (min_le_left _ _) _), ?_, ?_⟩
-    · have := (h i z).trans (add_le_add_right (min_le_right _ _) _)
-      simpa [← WithTop.coe_add] using this
-    · have := (h z j).trans (add_le_add_right (min_le_right _ _) _)
-      simpa [hi.symm, ← WithTop.coe_add] using this
-  · rintro ⟨h, ha, hb⟩ x y
-    rw [lowerRef, ← min_add_add_left]
-    refine le_min (h x y) ?_
-    split_ifs with h₁ h₂
-    · rw [h₁.1, h₁.2]; exact_mod_cast ha
-    · rw [h₂.1, h₂.2]; exact_mod_cast hb
-    · simp
+  rw [lowerRef, isFeasiblePotential_tightenArc_iff, isFeasiblePotential_tightenArc_iff, and_assoc]
+
+omit [AddCommGroup G] [IsOrderedAddMonoid G] in
+/-- `lowerRef` lowers entries, and the two that it is about to `a` and `b` or less. -/
+theorem lowerRef_le (E : V → V → WithTop G) (i j : V) (a b : G) :
+    (∀ x y, lowerRef z E i j a b x y ≤ E x y) ∧ lowerRef z E i j a b i z ≤ a ∧
+      lowerRef z E i j a b z j ≤ b :=
+  ⟨fun x y => (tightenArc_le _ _ _ _ x y).trans (tightenArc_le _ _ _ _ x y),
+    (tightenArc_le _ _ _ _ i z).trans (tightenArc_apply_le _ _ _ _), tightenArc_apply_le _ _ _ _⟩
 
 /-- A closed matrix with a finite entry from `i` to `j` keeps a schedule when `z` is put at most `a`
 after `i` and `j` at most `w - a` after `z`. -/
-private theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V → V → WithTop G}
+theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D₀ E : V → V → WithTop G}
     (hE : close D₀ ks = .inr E) {i j : V} (hi : i ≠ z) (hj : j ≠ z) (hij : i ≠ j) {a w : G}
     (hw : E i j ≤ w) (ha : (a : WithTop G) ≤ E i z) (hb : ((w - a : G) : WithTop G) ≤ E z j) :
     ∃ s, (distanceGraph (lowerRef z E i j a (w - a))).IsFeasiblePotential (fun _ => True) s := by
@@ -460,11 +459,45 @@ private theorem exists_isFeasiblePotential_lowerRef (hks : ∀ v, v ∈ ks) {D�
   have hsi : s i = -a := by simpa [hi] using hst (by simp : i ∈ ({z, i, j} : Set V))
   have hsj : s j = m - a := by
     simpa [hj, hij.symm] using hst (by simp : j ∈ ({z, i, j} : Set V))
-  refine ⟨s, (isFeasiblePotential_lowerRef_iff hi).mpr
+  refine ⟨s, isFeasiblePotential_lowerRef_iff.mpr
     ⟨(isFeasiblePotential_iff_of_close_eq_inr hE).mpr hs, ?_, ?_⟩⟩
   · rw [hz, hsi, neg_add_cancel]
   · rw [hz, hsj, zero_add]
     exact sub_le_sub_right hmw a
+
+omit [DecidableEq V] in
+/-- Two time-points of different agents are distinct, and neither is `z`. -/
+theorem ne_of_not_isLocalPair {i j : V} (h : ¬ IsLocalPair z owner i j) :
+    i ≠ z ∧ j ≠ z ∧ i ≠ j :=
+  ⟨fun e => h (.inl e), fun e => h (.inr (.inl e)), fun e => h (.inr (.inr (e ▸ rfl)))⟩
+
+/-- The entries of a closed matrix `E` below `D` that belong to one agent form a decoupling of `D`
+if, for time-points of different agents, the distances to and from `z` add up to at most the entry
+of `D`. -/
+theorem isDecoupling_ite [DecidableEq ι] {D₀ E : V → V → WithTop G}
+    (hks : ∀ v, v ∈ ks) (hE : close D₀ ks = .inr E) (hED : ∀ i j, E i j ≤ D i j)
+    (h : ∀ i j, ¬ IsLocalPair z owner i j → E i z + E z j ≤ D i j) :
+    IsDecoupling z owner D fun i j => if IsLocalPair z owner i j then E i j else ⊤ := by
+  refine ⟨fun i j hij => by by_contra hl; simp [hl] at hij, ?_, fun s hs => ?_⟩
+  · obtain ⟨s, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr ⟨_, hE⟩
+    rw [← isFeasiblePotential_iff_of_close_eq_inr hE, isFeasiblePotential_distanceGraph_iff] at hs
+    refine ⟨s, isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_⟩
+    split_ifs
+    · exact hs i j
+    · simp
+  · rw [isFeasiblePotential_distanceGraph_iff] at hs ⊢
+    intro i j
+    by_cases hl : IsLocalPair z owner i j
+    · have := hs i j
+      rw [ite_eq_left hl] at this
+      exact this.trans (add_le_add_right (hED i j) _)
+    · have h₁ := hs i z
+      have h₂ := hs z j
+      rw [ite_eq_left (.inr (.inl rfl))] at h₁
+      rw [ite_eq_left (.inl rfl)] at h₂
+      refine h₂.trans ((add_le_add_left h₁ _).trans ?_)
+      rw [add_assoc]
+      exact add_le_add_right (h i j hl) _
 
 section Program
 
@@ -506,19 +539,13 @@ private theorem decoupleStep_spec {D₀ : Fin n → Fin n → WithTop G}
     obtain rfl : storeMatrix E = S' := by simpa [decoupleStep, hw, hle, ← ha, hE] using hS'
     have hlow := le_of_close_eq_inr hE
     rw [readMatrix_storeMatrix]
-    refine ⟨⟨_, hE⟩, fun x y => (hlow x y).trans (min_le_left _ _), ?_, fun s hs h => ?_⟩
-    · have h₁ : E i z ≤ a := (hlow i z).trans ((min_le_right _ _).trans (by simp))
-      have h₂ : E z j ≤ (w - a : G) :=
-        (hlow z j).trans ((min_le_right _ _).trans (by simp [hi.symm]))
-      refine (add_le_add h₁ h₂).trans ?_
+    obtain ⟨h₀, h₁, h₂⟩ := lowerRef_le (z := z) (readMatrix S) i j a (w - a)
+    refine ⟨⟨_, hE⟩, fun x y => (hlow x y).trans (h₀ x y), ?_, fun s hs h => ?_⟩
+    · refine (add_le_add ((hlow i z).trans h₁) ((hlow z j).trans h₂)).trans ?_
       norm_cast
       rw [add_sub_cancel]
     · exact (isFeasiblePotential_iff_of_close_eq_inr hE).mpr
-        ((isFeasiblePotential_lowerRef_iff hi).mpr ⟨hs, h w rfl⟩)
-
-private theorem ne_of_not_isLocalPair {i j : Fin n} (h : ¬ IsLocalPair z owner i j) :
-    i ≠ z ∧ j ≠ z ∧ i ≠ j :=
-  ⟨fun e => h (.inl e), fun e => h (.inr (.inl e)), fun e => h (.inr (.inr (e ▸ rfl)))⟩
+        (isFeasiblePotential_lowerRef_iff.mpr ⟨hs, h w rfl⟩)
 
 /-- What all the steps do. -/
 private theorem foldl_decoupleStep_spec (pick : Fin n → Fin n → G) {ps : List (Fin n × Fin n)}
@@ -605,31 +632,11 @@ theorem isDecoupling_of_decouple_eq_some {pick : Fin n → Fin n → G}
     simp only [hE, Option.some.injEq] at h
     have hED := le_of_close_eq_inr hE
     rw [← readMatrix_storeMatrix E] at hE hED
-    obtain ⟨⟨D₁, hF⟩, hle, hp⟩ := foldl_decoupleStep_spec (owner := owner) pick
+    obtain ⟨⟨D₁, hF⟩, hle, hp⟩ := foldl_decoupleStep_spec (z := z) (owner := owner) pick
       (fun p hp => mem_crossPairs.mp hp) hE hED rfl
-    set F := readMatrix ((crossPairs z owner).foldl (decoupleStep z D pick) (storeMatrix E))
     subst h
-    refine ⟨fun i j hij => by by_contra hl; simp [hl] at hij, ?_, fun s hs => ?_⟩
-    · obtain ⟨s, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr List.mem_finRange).mpr ⟨_, hF⟩
-      rw [← isFeasiblePotential_iff_of_close_eq_inr hF,
-        isFeasiblePotential_distanceGraph_iff] at hs
-      refine ⟨s, isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_⟩
-      split_ifs
-      · exact hs i j
-      · simp
-    · rw [isFeasiblePotential_distanceGraph_iff] at hs ⊢
-      intro i j
-      by_cases hl : IsLocalPair z owner i j
-      · have := hs i j
-        rw [ite_eq_left hl] at this
-        exact this.trans (add_le_add_right ((hle i j).trans (hED i j)) _)
-      · have h₁ := hs i z
-        have h₂ := hs z j
-        rw [ite_eq_left (.inr (.inl rfl))] at h₁
-        rw [ite_eq_left (.inl rfl)] at h₂
-        refine h₂.trans ((add_le_add_left h₁ _).trans ?_)
-        rw [add_assoc]
-        exact add_le_add_right (hp (i, j) (mem_crossPairs.mpr hl)) _
+    exact isDecoupling_ite List.mem_finRange hF (fun i j => (hle i j).trans (hED i j))
+      fun i j hl => hp (i, j) (mem_crossPairs.mpr hl)
 
 /-- **The program is complete** ([Hunsberger2002], Corollary 23 for the strategy of Theorem 21,
 p. 474): it has an output exactly when the network has a schedule, and so
@@ -734,5 +741,17 @@ private example [Subsingleton G] : ∃ D C : Fin 3 → Fin 3 → WithTop G,
   · exact isFeasiblePotential_distanceGraph_iff.mpr (by simp)
   · exact fun _ _ => (Subsingleton.elim _ _).le
   · simp [close, closeWith, funext_iff, relax]
+
+/-- For `i = j = z`, a step with the values `2` and `0` lowers the one entry to `0`. It does not add
+up to `D i j = 2` with itself. `decouple` does not use this pair. -/
+private example : readMatrix (decoupleStep (0 : Fin 1) (fun _ _ => ((2 : ℤ) : WithTop ℤ))
+    (fun _ _ => 2) (storeMatrix fun _ _ => ((2 : ℤ) : WithTop ℤ)) (0, 0)) 0 0 = 0 ∧
+    crossPairs (0 : Fin 1) id = [] := by
+  decide +kernel
+
+/-- For `i = j = z`, `lowerRef` applies both bounds to the one entry. -/
+private example : lowerRef () (fun _ _ => (⊤ : WithTop ℤ)) () () 1 0 () () = 0 ∧
+    lowerRef () (fun _ _ => (⊤ : WithTop ℤ)) () () 0 1 () () = 0 := by
+  decide
 
 end Cslib.Algorithms.TemporalNetworks

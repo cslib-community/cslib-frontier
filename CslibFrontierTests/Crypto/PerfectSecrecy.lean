@@ -275,6 +275,31 @@ example :
   norm_num only [Finset.card_univ, Fintype.card_bool] at h
   exact h
 
+/-- Hellman's Theorem 3 with `m = 0` is trivial, and with the identity key on one bit the
+cryptogram has no spurious key: `m = 1` gives the whole mass, at most `1 · 2 / (1 · 2)`. -/
+example :
+    ∑ c ∈ Finset.univ.filter (fun c => spuriousKeyCount (fun (_ : Unit) (m : Bool) => m)
+        Finset.univ c < 1),
+      (((EncScheme.ofPure (Cslib.Probability.PMF.uniformOfFintype Unit)
+        (fun (_ : Unit) (m : Bool) => m) (fun _ c => c) (fun _ _ => rfl)).marginalCiphertextDist
+          (Cslib.Probability.PMF.uniformOfFinset Finset.univ Finset.univ_nonempty)) c).toReal ≤
+      1 := by
+  have h := EncScheme.sum_marginal_spuriousKeyCount_lt_le (fun (_ : Unit) (m : Bool) => m)
+    Finset.univ (fun _ c => c) (fun _ _ => rfl) Finset.univ_nonempty 1
+  norm_num only [Finset.card_univ, Fintype.card_bool, Fintype.card_unit] at h
+  exact h
+
+/-- With the identity cipher on one bit, no message is spurious. -/
+example : spuriousMessageCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+  have := spuriousMessageCount_le (fun (_ : Unit) (m : Bool) => m) Finset.univ false
+    fun _ => Function.injective_id
+  have hk : spuriousKeyCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+    rw [spuriousKeyCount_eq]
+    have : (consistentKeys (fun (_ : Unit) (m : Bool) => m) Finset.univ false).card ≤ 1 :=
+      Finset.card_le_univ _ |>.trans (by simp)
+    omega
+  omega
+
 /-- Two keys and a singleton alphabet give no finite unicity distance. -/
 example :
     EncScheme.unicityDistance (P := fun _ => Unit) (A := Unit)
@@ -462,6 +487,70 @@ example (k g : ZMod 3) :
       collisionProbability (uniformOfFintype (ZMod 3)) :=
   (sum_iid_mul_mutualIndex_eq_iff _ two_pos k g).2 fun a => by
     simp only [uniformOfFintype_apply]
+
+/-! ### Involutory Hill keys by determinant -/
+
+/-- `!![1, 1; 0, 25]` has determinant `-1` and trace `0` over `ZMod 26`, so it is its own inverse,
+as `mul_self_eq_one_iff_trace_eq_zero` says. -/
+example : (!![1, 1; 0, 25] : Matrix (Fin 2) (Fin 2) (ZMod 26)) *
+    !![1, 1; 0, 25] = 1 := by
+  decide
+
+/-- The trace condition is needed: `!![0, 1; 1, 1]` has determinant `-1` and trace `1`, and its
+square is not `1`. -/
+example : (!![0, 1; 1, 1] : Matrix (Fin 2) (Fin 2) (ZMod 26)) * !![0, 1; 1, 1] ≠ 1 := by
+  decide
+
+/-- `!![12, 13; 13, 12]` is one of Sinkov's seven involutory keys of determinant `1`. -/
+example : (!![12, 13; 13, 12] : Matrix (Fin 2) (Fin 2) (ZMod 26)) ∈ involutoryDetOne :=
+  (mul_self_eq_one_and_det_eq_one_iff _).1 ⟨by decide, by rw [Matrix.det_fin_two_of]; decide⟩
+
+/-! ### Coincidences at a cyclic shift -/
+
+/-- `0011` turned by two against itself agrees nowhere, and by one in two places (positions 0 and
+2): with the turn `0` (four) and the turn `3` (two) the total over all turns is
+`crossCollisionCount = 2² + 2² = 8`, Bauer's Kappa-Chi. -/
+example : cyclicCoincidencesAt 2 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 0 ∧
+    cyclicCoincidencesAt 1 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 2 ∧
+    ∑ r, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 8 := by
+  decide
+
+/-- At the turns `1, 2, 3` the same word has `2 + 0 + 2 = 4` coincidences, twice its two
+collisions, Bauer's Kappa-Phi. -/
+example : collisionCount (![0, 0, 1, 1] : Fin 4 → ZMod 2) = 2 ∧
+    ∑ r ∈ Finset.univ.erase 0, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2)
+      ![0, 0, 1, 1] = 4 := by
+  decide
+
+/-- The collision probability of the uniform distribution on two points is `1/2`, computed from
+the definition. -/
+example : collisionProbability (uniformOfFintype (ZMod 2)) = 1 / 2 := by
+  rw [collisionProbability_eq_sum]
+  simp only [uniformOfFintype_apply, ZMod.card, ENNReal.toReal_inv,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  norm_num
+
+/-- A point mass on two points is not uniform: its collision probability is `1`, while the
+uniform distribution's is `1/2`. -/
+example : _root_.PMF.pure (0 : ZMod 2) ≠ uniformOfFintype (ZMod 2) := by
+  intro h
+  have h1 := (collisionProbability_eq_one_iff (_root_.PMF.pure (0 : ZMod 2))).2 ⟨0, rfl⟩
+  rw [(collisionProbability_eq_inv_card_iff _).2 h, ZMod.card] at h1
+  norm_num at h1
+
+/-- Of the `2! · 2! = 4` keys of two alphabets on two letters, the two that send `0` in the
+first column and `0` in the second to the same letter. -/
+example : (Finset.univ.filter fun k : Fin 2 → Equiv.Perm (Fin 2) => k 0 0 = k 1 0).card = 2 := by
+  have h := card_mul_card_apply_eq_apply (p := 2) (c := 0) (c' := 1) (by decide) (0 : Fin 2) 0
+  simp only [Fintype.card_fin, Fintype.card_pi, Fintype.card_perm, Finset.prod_const,
+    Finset.card_univ, Nat.factorial_two] at h
+  omega
+
+/-- A uniform distribution on two points is not a point mass: its collision probability is not
+`1`. -/
+example : ¬∃ a, uniformOfFintype (ZMod 2) = _root_.PMF.pure a := by
+  rw [← collisionProbability_eq_one_iff, collisionProbability_uniform, ZMod.card]
+  norm_num
 
 /-! ### The affine cipher -/
 
