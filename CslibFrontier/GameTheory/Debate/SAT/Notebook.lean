@@ -14,12 +14,21 @@ public import CslibFrontier.GameTheory.Extensive.BehaviorGame
 /-!
 # Realizing uniform averages over consistent swaps
 
-`notebook_average` constructs a behavior strategy whose realization probabilities on reachable
-histories are uniform averages over consistent swaps. The definition `Notebook` records the
-same probabilities using the weights of successive notebook choices.
+## Main definitions
 
-This is [HeckettCostaWaldchen2026, Section 4.4, Lemma 5]. The construction uses perfect recall
-for the player receiving the notebook.
+`seen` lists the variables shown or supplied in a choice. `Notebook` specifies the
+realization probabilities of a strategy on reachable histories using the weights of
+successive notebook choices. `swapMean` averages over consistent swaps.
+
+## Main results
+
+`notebook_average` constructs a behavior strategy whose realization probabilities on
+reachable histories are uniform averages over consistent swaps. The construction uses
+perfect recall for the player receiving the notebook.
+
+## References
+
+[HeckettCostaWaldchen2026, Section 4.4, Lemma 5].
 -/
 
 public section

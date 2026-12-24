@@ -12,9 +12,19 @@ public import CslibFrontier.GameTheory.Debate.SAT.UniformSwap
 /-!
 # Notebook weights for a list of variables
 
-`bookWeight` multiplies the choice weights at the first appearances of variables. Under the
-boundary and size bounds, `bookWeight_empty` gives every consistent swap the same weight.
-`notebook_average` uses this identity to replace the notebook weights by a uniform average.
+## Main definitions
+
+`bookWeight` multiplies the choice weights at the first appearances of variables.
+
+## Main results
+
+Under the boundary and size bounds, `bookWeight_empty` gives every consistent swap the same
+weight. The proof of `notebook_average` uses this identity to replace the notebook weights
+by a uniform average.
+
+## References
+
+[HeckettCostaWaldchen2026, Section 4.4, Lemma 5].
 -/
 
 public section
