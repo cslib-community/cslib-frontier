@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
@@ -292,6 +292,25 @@ theorem BinaryEvaluationInput.isCostBounded_checkVanishing {Op : Type}
       ((hread quotientChannel).bind fun quotientWord =>
         OracleComp.IsCostBounded.pure (word, quotientWord) 0).mono (by omega)
 
+/-- Any calls beyond those of the quotient verifier read the two symbols at the fixed point. -/
+theorem BinaryEvaluationInput.queriesSatisfy_checkVanishing {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    {quotient : FunctionOracleComp Op Bool} {allowed : Op × List Bool → Prop}
+    (hquotient : quotient.QueriesSatisfy allowed)
+    (hword : allowed (wordChannel, p.address)) (hpoint : allowed (quotientChannel, p.address)) :
+    (p.checkVanishing wordChannel quotientChannel quotient).QueriesSatisfy allowed := by
+  refine hquotient.bind fun answer => ?_
+  cases answer
+  · exact OracleComp.QueriesSatisfy.pure _
+  · change (p.productCheck wordChannel quotientChannel).QueriesSatisfy allowed
+    simp only [productCheck, OracleComp.queriesSatisfy_map_iff]
+    unfold readSymbols
+    refine OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hword))
+      fun _ => OracleComp.QueriesSatisfy.bind
+        ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hpoint))
+        fun _ => OracleComp.QueriesSatisfy.pure _
+
 /-- Strict oracle time composes the quotient verifier with the product test on acceptance. -/
 theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
     [DecidableEq Op] [Finite Op] (wordChannel quotientChannel : Op) {encIn : α ↪ List Bool}
@@ -302,6 +321,25 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
       (fun a => (input a).checkVanishing wordChannel quotientChannel (quotient a)) := by
   have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
   realize_ppt [BinaryEvaluationInput.checkVanishing]
+
+/-- Truncating replies at the modulus width preserves the vanishing check whenever it
+preserves the supplied quotient verifier. -/
+theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : FunctionOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (hquotient : quotient.run (fun q => pure ((reply q).take p.modulusTail.length)) =
+      quotient.run (fun q => pure (reply q))) :
+    (p.checkVanishing wordChannel quotientChannel quotient).run
+      (fun q => pure ((reply q).take p.modulusTail.length)) =
+    (p.checkVanishing wordChannel quotientChannel quotient).run (fun q => pure (reply q)) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind, hquotient]
+  congr 1
+  funext accepts
+  cases accepts
+  · rfl
+  · simp only [ite_true, productCheck, readSymbols, ProbOracleComp.run_bind,
+      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure,
+      pure_bind, List.take_take, min_self]
 
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}

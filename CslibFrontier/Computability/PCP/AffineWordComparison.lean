@@ -78,6 +78,30 @@ theorem isCostBounded_check {Op : Type} (coinCost : ℕ → ℕ) (queryCost : �
   simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
   exact OracleComp.IsCostBounded.query (Sum.inr (comparisonChannel, p.point))
 
+/-- The affine comparison queries one address per slot and the comparison word at the point. -/
+theorem queriesSatisfy_check {Op : Type} (labelChannel comparisonChannel : Op)
+    (p : AffineWordComparison) {allowed : Op × List Bool → Prop}
+    (hlabel : ∀ slot ∈ p.slots, allowed (labelChannel, slot.address p.modulusTail p.point))
+    (hpoint : allowed (comparisonChannel, p.point)) :
+    (p.check labelChannel comparisonChannel).QueriesSatisfy allowed := by
+  unfold check
+  refine (queriesSatisfy_readAffineLabels labelChannel p.slots p.modulusTail p.point hlabel).bind
+    fun _ => ?_
+  simp only [OracleComp.queriesSatisfy_map_iff]
+  exact ProbOracleComp.QueriesSatisfy.query hpoint
+
+/-- Truncating every reply at the modulus width preserves the comparison when the table is
+no wider than the modulus. -/
+theorem run_check_take {Op : Type} (labelChannel comparisonChannel : Op)
+    (p : AffineWordComparison) (hwidth : p.table.length ≤ p.modulusTail.length)
+    (reply : Op × List Bool → List Bool) :
+    (p.check labelChannel comparisonChannel).run
+      (fun q => pure ((reply q).take p.modulusTail.length)) =
+    (p.check labelChannel comparisonChannel).run (fun q => pure (reply q)) := by
+  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, List.take_take, min_self,
+    min_eq_left hwidth]
+
 /-- For fixed raw replies and a correct multiplication table, the check compares the decoded
 comparison symbol with the constraint evaluated on the decoded labeling replies and point.
 The labeling replies use the same capped prefixes as `readAffineLabels`. -/
