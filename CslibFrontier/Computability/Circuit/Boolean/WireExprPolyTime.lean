@@ -74,6 +74,26 @@ enc_inductive eWireTok : WireTok where
 
 attribute [nolint defsWithUnderscore] eWireTok_toSum eWireTok_elim
 
+/-- Case analysis on a computed token is polynomial-time when every branch is, as a function of
+the input and the token's fields in their `eWireTok` encodings. -/
+theorem wireTok_cases_polyTime {γ σ : Type} {encIn : γ ↪ List Bool}
+    {encOut : σ ↪ List Bool} {t : γ → WireTok} {F : γ → WireTok → σ}
+    (ht : ComputableInPolyTime t encIn eWireTok)
+    (h0 : ComputableInPolyTime (fun q : γ × ℕ × ℕ => F q.1 (.affine q.2.1 q.2.2))
+      (encProd encIn (encProd encNat encNat)) encOut)
+    (h1 : ComputableInPolyTime (fun q : γ × ℕ × ℕ => F q.1 (.digits q.2.1 q.2.2))
+      (encProd encIn (encProd encNat encUnary)) encOut)
+    (h2 : ComputableInPolyTime (fun q : γ × ℕ × ℕ × ℕ => F q.1 (.cond q.2.1 q.2.2.1 q.2.2.2))
+      (encProd encIn (encProd encNat (encProd encNat encUnary))) encOut)
+    (h3 : ComputableInPolyTime (fun q : γ × ℕ => F q.1 (.comp q.2)) (encProd encIn encUnary)
+      encOut)
+    (h4 : ComputableInPolyTime (fun q : γ × List ℕ => F q.1 (.table q.2))
+      (encProd encIn (encList encNat)) encOut) :
+    ComputableInPolyTime (fun x => F x (t x)) encIn encOut :=
+  ((eWireTok_elim_polyTime h0 h1 h2 h3 h4).comp (id'.prod ht)).of_enc_eq fun x => by
+    simp only [Function.comp_apply]
+    cases t x <;> rfl
+
 /-- The preorder token list of a `WireExpr`. -/
 @[expose] def wireToFlat : WireExpr → List WireTok
   | .affine a b => [.affine a b]
@@ -313,14 +333,9 @@ private theorem wEvalStep_polyTime :
     let encP := encProd encS (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eWireTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
-      ((eWireTok_elim_polyTime (encP := encP) (encE := encOut)
-        (g0 := fun q => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.affine q.2.1 q.2.2))
-        (g1 := fun q => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.digits q.2.1 q.2.2))
-        (g2 := fun q => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2
-          (.cond q.2.1 q.2.2.1 q.2.2.2))
-        (g3 := fun q => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.comp q.2))
-        (g4 := fun q => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.table q.2))
-        ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, t⟩ => by cases t <;> rfl)).of_enc_eq fun _ => rfl
+      (wireTok_cases_polyTime (encIn := encProd encP eWireTok) (t := Prod.snd)
+        (F := fun q t => wEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 t) (by polytime)
+        ?_ ?_ ?_ ?_ ?_)).of_enc_eq fun _ => rfl
     all_goals simp only [wEvalTok]; polytime
   · -- `apply pos`: evaluate at `pos` on the top value
     exact (optionElimWithInput (encA := encProd encS encUnary) (encB := encNat) (encC := encOut)

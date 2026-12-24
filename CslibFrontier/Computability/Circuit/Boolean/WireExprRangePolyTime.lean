@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
+import CslibFrontier.Computability.Circuit.Boolean.WireExprSupportPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.PrefixDrop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -58,50 +60,8 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-/-! ### Bit sizes of interval operations -/
-
-/-- Each endpoint of `intervalUnion a b` has bit size at most the larger of the bit sizes of the
-corresponding endpoints of `a` and `b`. -/
-theorem size_intervalUnion_le (a b : ℕ × ℕ) :
-    (intervalUnion a b).1.size ≤ max a.1.size b.1.size ∧
-    (intervalUnion a b).2.size ≤ max a.2.size b.2.size := by
-  unfold intervalUnion
-  split_ifs
-  · exact ⟨le_max_right _ _, le_max_right _ _⟩
-  · exact ⟨le_max_left _ _, le_max_left _ _⟩
-  · exact ⟨(Nat.size_le_size (min_le_left _ _)).trans (le_max_left _ _),
-      (Monotone.map_max (f := Nat.size) fun _ _ => Nat.size_le_size).le⟩
-
-/-- Shifting by `c` adds at most one bit to the larger of the bit sizes of `c` and an endpoint. -/
-theorem size_shiftInterval_le (c : ℕ) (r : ℕ × ℕ) :
-    (shiftInterval c r).1.size ≤ max c.size r.1.size + 1 ∧
-    (shiftInterval c r).2.size ≤ max c.size r.2.size + 1 := by
-  unfold shiftInterval
-  split
-  · simp
-  · exact ⟨Nat.size_add_le_max _ _, Nat.size_add_le_max _ _⟩
-
 attribute [local fun_prop] unary_add' binary_add' binary_sub' binary_mul' binary_div' binary_lt'
-  binary_le' binary_max' binary_min'
-
-/-- Case analysis on a computed token is polynomial-time when every branch is. -/
-private theorem wireTok_cases_polyTime {γ σ : Type} {encIn : γ ↪ List Bool}
-    {encOut : σ ↪ List Bool} {t : γ → WireTok} {F : γ → WireTok → σ}
-    (ht : ComputableInPolyTime t encIn eWireTok)
-    (h0 : ComputableInPolyTime (fun q : γ × ℕ × ℕ => F q.1 (.affine q.2.1 q.2.2))
-      (encProd encIn (encProd encNat encNat)) encOut)
-    (h1 : ComputableInPolyTime (fun q : γ × ℕ × ℕ => F q.1 (.digits q.2.1 q.2.2))
-      (encProd encIn (encProd encNat encUnary)) encOut)
-    (h2 : ComputableInPolyTime (fun q : γ × ℕ × ℕ × ℕ => F q.1 (.cond q.2.1 q.2.2.1 q.2.2.2))
-      (encProd encIn (encProd encNat (encProd encNat encUnary))) encOut)
-    (h3 : ComputableInPolyTime (fun q : γ × ℕ => F q.1 (.comp q.2)) (encProd encIn encUnary)
-      encOut)
-    (h4 : ComputableInPolyTime (fun q : γ × List ℕ => F q.1 (.table q.2))
-      (encProd encIn (encList encNat)) encOut) :
-    ComputableInPolyTime (fun x => F x (t x)) encIn encOut :=
-  ((eWireTok_elim_polyTime h0 h1 h2 h3 h4).comp (id'.prod ht)).of_enc_eq fun x => by
-    simp only [Function.comp_apply]
-    cases t x <;> rfl
+  binary_le' binary_max' binary_min' intervalUnion_polyTime shiftInterval_polyTime
 
 /-! ### The range machine -/
 
@@ -366,13 +326,9 @@ private def wImgAll (m lo hi : ℕ) : ℕ × ℕ :=
   if hi ≤ lo then (0, 0) else (0, m)
 
 /-- The image under `digits R hiE loE` once the first token of `hiE` is read, where `rb` is
-`loE.rangeBound R`. Only an affine `hiE` is analysed. -/
+`loE.rangeBound R`. Only an affine `hiE` is analysed, by `WireExpr.digitsAffineImage`. -/
 private def wImgDigits (R m lo hi rb : ℕ) : WireTok → ℕ × ℕ
-  | .affine a b =>
-    if hi ≤ lo then (0, 0)
-    else if R = 0 ∨ a = 0 then (0, m)
-    else if hi ≤ b then (0, 0)
-    else ((lo - (b + rb)) / a * R, min m ((hi - b + a - 1) / a * R))
+  | .affine a b => WireExpr.digitsAffineImage R a b rb m lo hi
   | _ => wImgAll m lo hi
 
 -- Leaf images: the lower endpoint is bounded by `lo` (by `lo.size + R.size` in bits for `digits`),
@@ -391,7 +347,7 @@ private theorem inputImage_affine_le (a b m lo hi : ℕ) :
 
 private theorem wImgDigits_le (R m lo hi rb : ℕ) (t : WireTok) :
     (wImgDigits R m lo hi rb t).1.size ≤ lo.size + R.size ∧ (wImgDigits R m lo hi rb t).2 ≤ m := by
-  cases t with simp only [wImgDigits, wImgAll]
+  cases t with simp only [wImgDigits, wImgAll, WireExpr.digitsAffineImage]
   | affine a b =>
     have := Nat.size_le_size ((Nat.div_le_self (lo - (b + rb)) a).trans (Nat.sub_le lo (b + rb)))
     have := Nat.size_mul_le ((lo - (b + rb)) / a) R
@@ -483,7 +439,7 @@ private theorem wImgDigits_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => wImgDigits (R x) (m x) (lo x) (hi x) (rb x) (t x)) encIn
       (encProd encNat encNat) :=
   wireTok_cases_polyTime (F := fun x t => wImgDigits (R x) (m x) (lo x) (hi x) (rb x) t) ht
-    (by polytime [wImgDigits]) (by polytime [wImgDigits, wImgAll])
+    (by polytime [wImgDigits, WireExpr.digitsAffineImage]) (by polytime [wImgDigits, wImgAll])
     (by polytime [wImgDigits, wImgAll]) (by polytime [wImgDigits, wImgAll])
     (by polytime [wImgDigits, wImgAll])
 
@@ -531,7 +487,7 @@ private theorem wImgStep_polyTime :
       (fallback := fun p => (p.1.1.2.1.tail, p.1.1.2.2))
       (body := fun p r => (p.1.1.2.1.tail,
         intervalUnion r (shiftInterval p.2 (p.1.1.2.2.headD (0, 0))) :: p.1.1.2.2.tail.tail))
-      (by polytime) (by polytime) (by polytime [intervalUnion, shiftInterval])).of_enc_eq
+      (by polytime) (by polytime) (by polytime)).of_enc_eq
       fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by rcases vs with _ | ⟨_, _ | _⟩ <;> rfl
 
 /-- `WireExpr.inputImage` of the tokens from `pos`, computed in `3 * toks.length` steps of the
@@ -549,7 +505,9 @@ private theorem wImgRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hsize {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encNat) :
       PolyBounded (fun x => (encIn x).length) fun x => (f x).size := by
     simpa only [length_encNat_eq_size] using hf.polyBounded_length
-  have hL := (ht.polyBounded_length.add (hsize hlo)).add (.const 6)
+  have hL : PolyBounded (fun x => (encIn x).length)
+      fun x => (encList eWireTok (toks x)).length + (lo x).size + 6 := by
+    growth_poly [ht.polyBounded_length, hsize hlo]
   exact boundedStackRun_polyTime (fun p : List WireTok × ℕ × ℕ => wImgStep p.1 p.2.1 p.2.2)
     (ht.prod (hlo.prod hhi)) (unary_mul.comp ((const 3).prod ((length_list eWireTok).comp ht)))
     (start := fun x => (.inl (pos x, m x) : WImgCmd)) (by polytime) wImgStep_polyTime
@@ -557,8 +515,7 @@ private theorem wImgRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (valOverhead := 1) hp.polyBounded (hsize hm) hL hL (.const 4) (fun _ => ⟨le_rfl, le_rfl⟩)
     (fun _ {P B c} hc => by
       rcases c with ⟨pos, m⟩ | c <;> enc_len [wImgCmdOk, length_encNat_eq_size] at hc ⊢)
-    (fun {B v} hv => by enc_len [length_encNat_eq_size])
-    (fun q => wImgStep_ok (toks q) (lo q) (hi q))
+    (fun {B v} hv => by enc_len [length_encNat_eq_size]) (fun q => wImgStep_ok _ _ _)
 
 open Cslib.ForMathlib.List in
 private theorem wImgStep_run (toks : List WireTok) (lo hi pos : ℕ) (f : WireExpr)
