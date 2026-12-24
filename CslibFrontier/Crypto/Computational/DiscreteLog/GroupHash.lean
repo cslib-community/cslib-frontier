@@ -58,11 +58,12 @@ function:
 * **Efficient setup and ideal vs. fair-coin exponent sampling.** `groupHashSetup` draws an exact
   uniform exponent `α ← PMF.uniformOfFintype (ZMod (F.order d))`, which is not realized by a
   fair-coin `IsPPTOn` machine when `F.order d` is an odd prime; `groupHashSetup` and
-  `DiscreteLog.collisionResistantForOn_groupHash` are therefore the ideal-sampling intermediate
-  step. Fair-coin exponent sampling is provided by `groupHashKeyGenProb`, `groupHashGenProb`, and
-  `groupHashSetupProb`. In addition, `setup : ℕ → PMF F.Desc` is an arbitrary group-parameter
-  distribution with no efficient-generation certificate; when a caller supplies an `IsPPTOn` group
-  generator `gen`, `groupHashGenProb gen` is uniform strict PPT (`isPPTOn_groupHashGenProb`).
+  `succProbability_collisionGameFor_groupHash_le_discreteLogGame` are therefore the ideal-sampling
+  intermediate step. Fair-coin exponent sampling is provided by `groupHashKeyGenProb`,
+  `groupHashGenProb`, and `groupHashSetupProb`. In addition, `setup : ℕ → PMF F.Desc` is an
+  arbitrary group-parameter distribution with no efficient-generation certificate; when a caller
+  supplies an `IsPPTOn` group generator `gen`, `groupHashGenProb gen` is uniform strict PPT
+  (`isPPTOn_groupHashGenProb`).
 
 We also formalize the algebraic core of the multi-generator generalization ([KatzLindell2020],
 Exercise 9.28, Construction 9.81, p. 363), `multiGeneratorHash d hs xs = ∑ i, xs i • hs i`, with
@@ -106,9 +107,9 @@ its linear homomorphisms and coordinate-wise discrete-logarithm extraction ident
   exact output laws, and `1 / 2 ^ n` statistical closeness between `groupHashSetup` and
   `groupHashSetupProb`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_groupHashToDLAdversary`,
-  `.succProbability_collisionGameFor_groupHash_le_discreteLogGame`,
-  `.DiscreteLog.collisionResistantForOn_groupHash`: ideal-sampling exact zero-loss reduction step
-  and encoded collision resistance under `groupHashSetup`.
+  `.succProbability_collisionGameFor_groupHash_le_discreteLogGame`: uniform strict-PPT certificate
+  for the discrete-logarithm reduction and ideal-sampling exact zero-loss reduction step under
+  `groupHashSetup`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.collisionResistantForOn_groupHash_setupProb`,
   `.succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame`: fair-coin concrete
   (`+ 1 / 2 ^ n`) and asymptotic encoded collision resistance under `groupHashSetupProb` (a step
@@ -360,26 +361,6 @@ theorem isPPTOn_groupHashToDLAdversary {blockLen : F.Desc → ℕ}
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun p => F.groupHashToDLAdversary blockLen adversary p.1 p.2) := by
   realize_ppt [groupHashToDLAdversary]
-
-/-- **Ideal-sampling, encoded-output collision-resistance step** (a step of [KatzLindell2020],
-Section 9.4.2, Theorem 9.79, pp. 358–359): falls short of the full theorem because
-`F.groupHashSetup setup` draws the key exponent `α` from exact `PMF.uniformOfFintype` (not realized
-by a fair-coin `IsPPTOn` program for odd prime order) and because fixed digest width, compression,
-and an efficient group-parameter generator `setup` are not established. For fair-coin exponent
-sampling via `groupHashKeyGenProb`, see `DiscreteLog.collisionResistantForOn_groupHash_setupProb`.
--/
-theorem DiscreteLog.collisionResistantForOn_groupHash {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
-    {blockLen : F.Desc → ℕ} (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
-    (hsize : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 2 ^ blockLen d ≤ F.order d) :
-    CollisionResistantForOn (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-      (encProd F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
-      (F.validGroupHashInput blockLen) := by
-  refine CollisionResistantForOn.of_negligible fun adversary hA => negligible_of_eventually_le
-    (hDL _ (F.isPPTOn_groupHashToDLAdversary hblock hA)) ?_
-  filter_upwards [hsize] with n hn
-  exact F.succProbability_collisionGameFor_groupHash_le_discreteLogGame
-    setup blockLen adversary n hn
 
 /-- **Fair-coin collision-to-discrete-logarithm reduction** (a step of [KatzLindell2020],
 Theorem 9.79, pp. 358–359): whenever every group `d` in the support of `setup n` satisfies

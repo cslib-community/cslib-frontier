@@ -232,27 +232,13 @@ example :
       (ofBits [true, false, true]) (ofBits [false, true, false]) = 3 := by decide
 
 /-- The block length `blockLen d = Nat.log 2 (order d)` satisfies the size hypothesis of
-`DiscreteLog.collisionResistantForOn_groupHash` for every Schnorr group, and is non-degenerate on
-`d23` (`Nat.log 2 11 = 3`, so inputs have `6` bits). -/
+`DiscreteLog.collisionResistantForOn_groupHash_setupProb` for every Schnorr group, and is
+non-degenerate on `d23` (`Nat.log 2 11 = 3`, so inputs have `6` bits). -/
 example (d : schnorrGroups.Desc) :
     2 ^ Nat.log 2 (schnorrGroups.order d) ≤ schnorrGroups.order d :=
   Nat.pow_log_le_self 2 (schnorrGroups.prime_order d).ne_zero
 
 example : Nat.log 2 (schnorrGroups.order d23) = 3 := by decide
-
-/-- `DiscreteLog.collisionResistantForOn_groupHash` (ideal-sampling step) instantiated on
-`schnorrGroups` with block length `blockLen d = Nat.log 2 (order d)`. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
-    CollisionResistantForOn (Param := schnorrGroups.Desc × List Bool)
-      (Digest := fun _ => List Bool)
-      (encProd schnorrGroups.encDesc encBits)
-      (schnorrGroups.groupHashSetup setup)
-      (schnorrGroups.groupHash fun d => Nat.log 2 (schnorrGroups.order d))
-      (schnorrGroups.validGroupHashInput fun d => Nat.log 2 (schnorrGroups.order d)) :=
-  hDL.collisionResistantForOn_groupHash
-    (ComputableInPolyTime.binary_log_two.comp schnorrGroups.computableInPolyTime_order)
-    (Filter.Eventually.of_forall fun _ d _ =>
-      Nat.pow_log_le_self 2 (schnorrGroups.prime_order d).ne_zero)
 
 /-- Positive fair-coin key generation and collision-resistance witness on `schnorrGroups`:
 composing `groupHashKeyGenProb` with the constant `IsPPTOn` generator `fun _ => pure d23` yields a
