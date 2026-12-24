@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Distributed.Paxos.Defs
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Order.Fin.Basic
+import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderInvariants
+import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderSweep
 import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
 
 /-!
@@ -17,8 +19,10 @@ import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
 
 Constructs `exists_duelling_proposers_livelock` after the two-proposer scenario of [Lamport2001]
 §2.4 and [Lamport1998] §2.4 in the crash-stop Single-Decree Synod model, with explicit
-crash-freedom, drop-freedom, stutter-freedom, and at-least-once eventual delivery of every emitted
-packet to all acceptors and owning proposers.
+crash-freedom, drop-freedom, stutter-freedom, and at-least-once eventual delivery (`∃ j`, unlike
+the repeated delivery of `LiveAndLossless`) of every emitted `Phase1a`/`Phase2a` packet to all
+three acceptors, every `Phase1b` packet to its owning proposer `b.proposer`, and (vacuously, as
+none are emitted) every `Phase2b` packet to every learner.
 
 ## Main definitions
 
@@ -471,107 +475,16 @@ private lemma duellingCycle_action_clean {Learner V : Type*} (v₀ v₁ : V) (k 
       (((rfl | rfl | rfl | rfl) | (rfl | rfl | rfl)) | (rfl | rfl | rfl))
   all_goals first | exact hprev _ hp | exact ⟨nofun, nofun, nofun, nofun, nofun⟩
 
-private lemma duelling_crashed_false {Learner V : Type*} [DecidableEq Learner] [DecidableEq V]
-    {inputs : Fin 2 → V}
-    {ss : ωSequence (SynodState (Fin 2) (Fin 3) Learner V)}
-    {xs : ωSequence (SynodAction (Fin 2) (Fin 3) Learner V)}
-    (hinit : ss 0 = initState inputs)
-    (hexec : (synodLts majorityQuorumsFin3).OmegaExecution ss xs)
-    (hclean : ∀ n, (∀ p, xs n ≠ .crashProposer p) ∧ (∀ a, xs n ≠ .crashAcceptor a) ∧
-      (∀ l, xs n ≠ .crashLearner l)) :
-    (∀ n p, ((ss n).proposers p).crashed = false) ∧
-      (∀ n a, ((ss n).acceptors a).crashed = false) ∧
-      (∀ n l, ((ss n).learners l).crashed = false) := by
-  refine ⟨fun n p => ?_, fun n a => ?_, fun n l => ?_⟩
-  · induction n with
-    | zero => exact hinit ▸ rfl
-    | succ n ih =>
-      rw [(hexec n).2]
-      rcases proposers_synodStep_cases majorityQuorumsFin3 (ss n) (xs n) p with
-        h | ⟨_, _, h⟩ | ⟨_, _, _, _, _, _, _, _, _, _, h, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, h⟩ | ⟨hcr, _⟩ <;>
-        first | simpa [h] using ih | exact absurd hcr ((hclean n).1 p)
-  · induction n with
-    | zero => exact hinit ▸ rfl
-    | succ n ih =>
-      rw [(hexec n).2]
-      rcases acceptors_synodStep_cases majorityQuorumsFin3 (ss n) (xs n) a with
-        h | ⟨_, _, _, h, _⟩ | ⟨_, _, _, _, h⟩ | ⟨hcr, _⟩ <;>
-        first | simpa [h] using ih | exact absurd hcr ((hclean n).2.1 a)
-  · induction n with
-    | zero => exact hinit ▸ rfl
-    | succ n ih =>
-      rw [(hexec n).2]
-      rcases learners_synodStep_cases majorityQuorumsFin3 (ss n) (xs n) l with
-        h | ⟨_, _, _, _, h⟩ | ⟨hcr, _⟩ <;>
-        first | simpa [h] using ih | exact absurd hcr ((hclean n).2.2 l)
-
-private lemma duelling_delivery {Learner V : Type*} [DecidableEq Learner] [DecidableEq V]
-    [Inhabited (SynodAction (Fin 2) (Fin 3) Learner V)]
-    (v₀ v₁ : V) {ss : ωSequence (SynodState (Fin 2) (Fin 3) Learner V)}
-    (xls : ωSequence (List (SynodAction (Fin 2) (Fin 3) Learner V)))
-    (hxls : ∀ k, xls k = duellingCycle v₀ v₁ k)
-    (hpos : ∀ k, 0 < (xls k).length)
-    (hexec : (synodLts majorityQuorumsFin3).OmegaExecution ss xls.flatten)
-    (hts : ∀ k, ss (xls.cumLen k) = duellingStateSeq v₀ v₁ k)
-    (hnodrop : ∀ n m, xls.flatten n ≠ .drop m) :
-    (∀ n b, Msg.phase1a b ∈ (ss n).msgs → ∀ a : Fin 3, ∃ j, xls.flatten j = .recvPhase1a a b) ∧
-      (∀ n a b mv, Msg.phase1b a b mv ∈ (ss n).msgs →
-        ∃ j, xls.flatten j = .recvPhase1b b.proposer a b mv) ∧
-      (∀ n b v, Msg.phase2a b v ∈ (ss n).msgs →
-        ∀ a : Fin 3, ∃ j, xls.flatten j = .recvPhase2a a b v) ∧
-      (∀ n a b v, Msg.phase2b a b v ∈ (ss n).msgs →
-        ∀ l : Learner, ∃ j, xls.flatten j = .recvPhase2b l a b v) := by
-  have hmem_flat : ∀ k act, act ∈ duellingCycle v₀ v₁ k → ∃ j, xls.flatten j = act := by
-    intro k act hact
-    by_contra h
-    push Not at h
-    have hall := List.forall_iff_forall_mem.mp
-      ((forall_flatten_iff hpos (· ≠ act)).mp h k) act (hxls k ▸ hact)
-    exact hall rfl
-  have hmsgs_mono : ∀ n d m, m ∈ (ss n).msgs → m ∈ (ss (n + d)).msgs := by
-    intro n d
-    induction d with
-    | zero => exact fun _ hm => hm
-    | succ d ih =>
-      intro m hm
-      rw [← Nat.add_assoc, (hexec (n + d)).2]
-      exact mem_msgs_synodStep_of_mem (ih m hm) (hnodrop (n + d) m)
-  have hok : ∀ n m, m ∈ (ss n).msgs → DuellingMsgOk v₀ v₁ n m := by
-    intro n m hm
-    have hle : n ≤ xls.cumLen n := (cumLen_strictMono hpos).id_le n
-    have hm' : m ∈ (ss (xls.cumLen n)).msgs := by
-      have := hmsgs_mono n (xls.cumLen n - n) m hm
-      rwa [Nat.add_sub_cancel' hle] at this
-    exact (duellingStateSeq_inv v₀ v₁ n).msgs_ok m (hts n ▸ hm')
-  refine ⟨fun n b hm a => ?_, fun n a b mv hm => ?_, fun n b v hm a => ?_, fun n a b v hm _ => ?_⟩
-  · obtain ⟨r, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h
-    · exact hmem_flat r _ (by
-        match a with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf])
-    · exact hmem_flat r _ (by
-        match a with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf])
-  · obtain ⟨r, _, h | h | ⟨a', h⟩ | ⟨a', h⟩ | h | h⟩ := hok n _ hm <;> cases h
-    · exact hmem_flat r _ (by
-        match a with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf])
-    · exact hmem_flat r _ (by
-        match a with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf])
-  · obtain ⟨r, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h
-    · exact hmem_flat r _ (by
-        match a with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf])
-    · exact hmem_flat (r + 1) _ (by
-        match a with
-        | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp [duellingCycle, duellingHalf, duellingPrev2a])
-  · obtain ⟨_, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h
-
 /-- Crash-free livelock witness after the two-proposer scenario of [Lamport2001] §2.4 and
 [Lamport1998] §2.4 in the crash-stop Single-Decree Synod model (not a cited theorem endpoint): over
 any nontrivial value domain `[Nontrivial V]`, `synodLts` on `Fin 3` acceptors
 (`majorityQuorumsFin3`) and `Fin 2` proposers admits an explicit crash-free, drop-free,
 stutter-free infinite execution with distinct proposer inputs (`inputs 0 ≠ inputs 1`) in which
-every emitted packet is delivered at least once to all acceptors and its owning proposer, both
-proposers prepare and propose in every round `k : ℕ`, yet alternating `Phase1a` prepares
-perpetually preempt `Phase2a` so every `Phase2a` is rejected, no acceptor ever votes, and no
-learner ever decides. -/
+every emitted packet is delivered at least once (`∃ j`, unlike the repeated delivery of
+`LiveAndLossless`: `Phase1a`/`Phase2a` to all three acceptors, `Phase1b` to its owning proposer
+`b.proposer`, and vacuously `Phase2b` to every learner), both proposers prepare and propose in
+every round `k : ℕ`, yet alternating `Phase1a` prepares perpetually preempt `Phase2a` so every
+`Phase2a` is rejected, no acceptor ever votes, and no learner ever decides. -/
 theorem exists_duelling_proposers_livelock {Learner V : Type*}
     [DecidableEq Learner] [DecidableEq V] [Nontrivial V] :
     ∃ (inputs : Fin 2 → V) (ss : ωSequence (SynodState (Fin 2) (Fin 3) Learner V))
@@ -600,16 +513,11 @@ theorem exists_duelling_proposers_livelock {Learner V : Type*}
       (∀ n l, ((ss n).learners l).learned = none) := by
   obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
   let inputs := duellingInputs v₀ v₁
-  let ts : ωSequence (SynodState (Fin 2) (Fin 3) Learner V) :=
-    ωSequence.mk (duellingStateSeq v₀ v₁)
-  let xls : ωSequence (List (SynodAction (Fin 2) (Fin 3) Learner V)) :=
-    ωSequence.mk (duellingCycle v₀ v₁)
-  have hstep (k : ℕ) :=
-    duellingCycle_step (Learner := Learner) v₀ v₁ k (ts k) (duellingStateSeq_inv v₀ v₁ k)
-  have hpos (k : ℕ) : 0 < (xls k).length := by
-    simp only [xls, get_fun, duellingCycle, duellingHalf, List.length_append, List.length_cons,
-      List.length_nil]
-    omega
+  let ts : ωSequence _ := ωSequence.mk (duellingStateSeq (Learner := Learner) v₀ v₁)
+  let xls : ωSequence _ := ωSequence.mk (duellingCycle (Learner := Learner) v₀ v₁)
+  have hstep k :=
+    duellingCycle_step (Learner := Learner) v₀ v₁ k (ts k) (duellingStateSeq_inv _ _ k)
+  have hpos k : 0 < (xls k).length := by simp [xls, duellingCycle, duellingHalf]
   have : Inhabited (SynodAction (Fin 2) (Fin 3) Learner V) := ⟨.stutter⟩
   obtain ⟨ss, hexec, hts⟩ := LTS.OmegaExecution.flatten_mTr (fun k => (hstep k).1) hpos
   have hinit : ss 0 = initState inputs := by
@@ -618,15 +526,43 @@ theorem exists_duelling_proposers_livelock {Learner V : Type*}
       (∀ p, xls.flatten n ≠ .crashProposer p) ∧ (∀ a, xls.flatten n ≠ .crashAcceptor a) ∧
       (∀ l, xls.flatten n ≠ .crashLearner l) :=
     (forall_flatten_iff hpos _).mpr fun k =>
-      List.forall_iff_forall_mem.mpr fun act hact => duellingCycle_action_clean v₀ v₁ k act hact
+      List.forall_iff_forall_mem.mpr fun act => duellingCycle_action_clean v₀ v₁ k act
+  have hlive : ∀ n, (∀ p, ((ss n).proposers p).crashed = false) ∧
+      (∀ a, ((ss n).acceptors a).crashed = false) ∧
+      (∀ l, ((ss n).learners l).crashed = false) := fun n => by
+    induction n with
+    | zero => exact ⟨fun _ => hinit ▸ rfl, fun _ => hinit ▸ rfl, fun _ => hinit ▸ rfl⟩
+    | succ n ih =>
+      obtain ⟨_, h1, h2, h3, h4⟩ := hclean n
+      obtain ⟨_, hp, ha, hl⟩ := synodStep_preserve_of_delivery majorityQuorumsFin3 h1 h2 h3 h4
+      rw [(hexec n).2]
+      exact ⟨fun p => (hp p).trans (ih.1 p), fun a => (ha a).trans (ih.2.1 a),
+        fun l => (hl l).trans (ih.2.2 l)⟩
+  have hflat k act (hact : act ∈ duellingCycle (Learner := Learner) v₀ v₁ k) :
+      ∃ j, xls.flatten j = act := by
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (show act ∈ xls k from hact)
+    exact ⟨xls.cumLen k + i, (xls.flatten_get_add hi hpos).trans hget⟩
+  have hok n m (hm : m ∈ (ss n).msgs) : DuellingMsgOk v₀ v₁ n m :=
+    (duellingStateSeq_inv v₀ v₁ n).msgs_ok m (hts n ▸
+      msg_persist_of_no_drop majorityQuorumsFin3 hexec (fun k => (hclean k).2.1 m)
+        ((cumLen_strictMono hpos).id_le n) hm)
   have hmtr n := hexec.extract_mTr ((cumLen_strictMono hpos).id_le n)
   refine ⟨inputs, ss, xls.flatten, hne, hinit, hexec, hclean,
-    duelling_crashed_false hinit hexec (fun n => (hclean n).2.2),
+    ⟨fun n => (hlive n).1, fun n => (hlive n).2.1, fun n => (hlive n).2.2⟩,
     fun k => ⟨xls.cumLen (k + 1), (hts (k + 1)).symm ▸ (hstep k).2.2⟩,
-    duelling_delivery v₀ v₁ xls (fun _ => rfl) hpos hexec hts (fun n => (hclean n).2.1),
+    ⟨fun n b hm a => ?_, fun n a b mv hm => ?_, fun n b v hm a => ?_, fun n a b v hm _ => ?_⟩,
     fun n a => maxVoted_none_of_mTr (hmtr n)
       ((hts n).symm ▸ (duellingStateSeq_inv v₀ v₁ n).acc_vote a),
     fun n l => learned_none_of_mTr (hmtr n)
       (hts n ▸ (duellingStateSeq_inv v₀ v₁ n).learners_empty l)⟩
+  · obtain ⟨r, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h <;>
+      exact hflat r _ (by match a with | 0 | 1 | 2 => simp [duellingCycle, duellingHalf])
+  · obtain ⟨r, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h <;>
+      exact hflat r _ (by match a with | 0 | 1 | 2 => simp [duellingCycle, duellingHalf])
+  · obtain ⟨r, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h
+    · exact hflat r _ (by match a with | 0 | 1 | 2 => simp [duellingCycle, duellingHalf])
+    · exact hflat (r + 1) _ (by
+        match a with | 0 | 1 | 2 => simp [duellingCycle, duellingHalf, duellingPrev2a])
+  · obtain ⟨_, _, h | h | ⟨_, h⟩ | ⟨_, h⟩ | h | h⟩ := hok n _ hm <;> cases h
 
 end Cslib.Distributed.Paxos

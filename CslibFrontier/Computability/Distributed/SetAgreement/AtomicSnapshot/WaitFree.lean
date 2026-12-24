@@ -17,10 +17,10 @@ import Mathlib.Tactic.Ring
 # Wait-free `O(n²)` step and shared-register operation complexity
 
 Defines `remainingSteps`, `remainingRegOps`, `remainingRegReads`, `remainingRegWrites`,
-`isRegAccessStep`, `isRegReadStep`, `isRegWriteStep`, `countMatchingSteps`, and
-`snapshotProgressSystem`, proving reachable `O(n²)` per-process wait-free completion bounds for
-both solo runs (`exists_solo_completion`) and arbitrarily interleaved concurrent executions
-(`interleaved_step_bounds`, `interleaved_step_count_le_quad_of_reachable`,
+`isRegAccessStep`, `isRegReadStep`, `isRegWriteStep`, `SnapshotEvent.isStepOf`,
+`countMatchingSteps`, and `snapshotProgressSystem`, proving reachable `O(n²)` per-process wait-free
+completion bounds for both solo runs (`exists_solo_completion`) and arbitrarily interleaved
+concurrent executions (`interleaved_step_bounds`, `interleaved_step_count_le_quad_of_reachable`,
 `snapshotProgressSystem_isWaitFree`, [AfekAttiyaDolevGafniMerrittShavit1993], Lemma 3.4, p. 10).
 
 ## Main definitions
@@ -32,6 +32,7 @@ both solo runs (`exists_solo_completion`) and arbitrarily interleaved concurrent
   `Cslib.Distributed.SetAgreement.isRegAccessStep`,
   `Cslib.Distributed.SetAgreement.isRegReadStep`,
   `Cslib.Distributed.SetAgreement.isRegWriteStep`,
+  `Cslib.Distributed.SetAgreement.SnapshotEvent.isStepOf`,
   `Cslib.Distributed.SetAgreement.countMatchingSteps`: per-process termination potentials (`O(n²)`)
   and trace-level step/read/write counters.
 * `Cslib.Distributed.SetAgreement.snapshotProgressSystem`: `ConcurrentObjects.ProgressSystem`
@@ -165,17 +166,25 @@ private theorem isRegAccessStep_ite_eq_add {P Data : Type*} (s : SnapshotState P
   | scanning st =>
     cases hrem : st.rem <;> simp [isRegAccessStep, isRegReadStep, isRegWriteStep, hpi, hrem]
 
-/-- Count transitions along `(s, evs)` satisfying `pred curState ev = true`. -/
+/-- Computable test for whether an event is an atomic `.step i` transition of process `i` (requiring
+only `[DecidableEq P]`, not `[DecidableEq Data]`). -/
+@[expose]
+def SnapshotEvent.isStepOf {P Data : Type*} [DecidableEq P] (i : P) :
+    SnapshotEvent P Data → Bool
+  | .step j => decide (j = i)
+  | .invokeScan _ | .invokeUpdate _ _ => false
+
+/-- Count enabled transitions along `(s, evs)` satisfying `pred curState ev = true` (stopping at the
+first disabled `none` transition). -/
 @[expose]
 def countMatchingSteps {P Data : Type*} [Fintype P] [DecidableEq P] (ord : ScanOrder P)
     (dInit : Data) (pred : SnapshotState P Data → SnapshotEvent P Data → Bool) :
     SnapshotState P Data → List (SnapshotEvent P Data) → ℕ
   | _, [] => 0
   | s, ev :: rest =>
-    (if pred s ev then 1 else 0) +
-      match stepSnapshot ord dInit s ev with
-      | none => 0
-      | some s' => countMatchingSteps ord dInit pred s' rest
+    match stepSnapshot ord dInit s ev with
+    | none => 0
+    | some s' => (if pred s ev then 1 else 0) + countMatchingSteps ord dInit pred s' rest
 
 /-- Unbounded sequence-numbered single-writer step for #7504 (after
 [Afek et al., Lemma 3.4, p. 10][AfekAttiyaDolevGafniMerrittShavit1993]): in every state with
@@ -499,20 +508,21 @@ interleaved `snapshotLTS` trace `evs` containing no re-invocation by `i`, the co
 `.step i` transitions, total shared-register accesses, shared-register reads, and shared-register
 writes are bounded by `remainingSteps`, `remainingRegOps`, `remainingRegReads`, and
 `remainingRegWrites` respectively. -/
-theorem interleaved_step_bounds {P Data : Type*} [Fintype P] [DecidableEq P] [DecidableEq Data]
+theorem interleaved_step_bounds {P Data : Type*} [Fintype P] [DecidableEq P]
     (ord : ScanOrder P) (dInit : Data) {s s' : SnapshotState P Data}
     {evs : List (SnapshotEvent P Data)} {i : P}
     (hmtr : (snapshotLTS ord dInit).MTr s evs s')
     (hno_inv : ∀ ev ∈ evs, ev ≠ .invokeScan i ∧ ∀ v, ev ≠ .invokeUpdate i v) :
-    remainingSteps ord (s'.proc i) + evs.count (.step i) ≤ remainingSteps ord (s.proc i) ∧
+    remainingSteps ord (s'.proc i) + evs.countP (SnapshotEvent.isStepOf i) ≤
+        remainingSteps ord (s.proc i) ∧
       remainingRegOps ord (s'.proc i) +
-        countMatchingSteps ord dInit (fun st ev => decide (ev = .step i) && isRegAccessStep st i)
+        countMatchingSteps ord dInit (fun st ev => ev.isStepOf i && isRegAccessStep st i)
           s evs ≤ remainingRegOps ord (s.proc i) ∧
       remainingRegReads ord (s'.proc i) +
-        countMatchingSteps ord dInit (fun st ev => decide (ev = .step i) && isRegReadStep st i)
+        countMatchingSteps ord dInit (fun st ev => ev.isStepOf i && isRegReadStep st i)
           s evs ≤ remainingRegReads ord (s.proc i) ∧
       remainingRegWrites (s'.proc i) +
-        countMatchingSteps ord dInit (fun st ev => decide (ev = .step i) && isRegWriteStep st i)
+        countMatchingSteps ord dInit (fun st ev => ev.isStepOf i && isRegWriteStep st i)
           s evs ≤ remainingRegWrites (s.proc i) := by
   induction hmtr with
   | refl => simp [countMatchingSteps]
@@ -526,28 +536,35 @@ theorem interleaved_step_bounds {P Data : Type*} [Fintype P] [DecidableEq P] [De
       have htr' : stepSnapshot ord dInit u (.step i) = some v := htr
       obtain ⟨_, ho_le⟩ := remainingSteps_lt_of_step ord dInit htr'
       obtain ⟨hs_lt, hr_le, hw_le⟩ := step_potentials_bound ord dInit htr'
-      simp only [List.count_cons_self, countMatchingSteps, htr', decide_true, Bool.true_and]
+      have hstepT : (SnapshotEvent.step i : SnapshotEvent P Data).isStepOf i = true := by
+        simp [SnapshotEvent.isStepOf]
+      simp only [List.countP_cons, countMatchingSteps, htr', hstepT, ↓reduceIte, Bool.true_and]
       exact ⟨by omega, by omega, by omega, by omega⟩
     · have htr' : stepSnapshot ord dInit u ev = some v := htr
       have hne : ev ≠ .invokeScan i ∧ (∀ val, ev ≠ .invokeUpdate i val) ∧ ev ≠ .step i :=
         ⟨hni_scan, hni_upd, hev⟩
       have hpeq := proc_eq_of_other_event ord dInit hne htr'
-      have hcnt : (ev :: rest).count (.step i) = rest.count (.step i) :=
-        List.count_cons_of_ne (by simpa [beq_iff_eq] using hev)
-      simp only [hcnt, countMatchingSteps, htr', decide_eq_false hev, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, Nat.zero_add, hpeq] at ih_s ih_o ih_r ih_w ⊢
+      have hstepF : ev.isStepOf i = false := by
+        cases ev with
+        | invokeScan _ | invokeUpdate _ _ => rfl
+        | step j =>
+          have hji : j ≠ i := fun h => hev (h ▸ rfl)
+          simp [SnapshotEvent.isStepOf, hji]
+      simp only [List.countP_cons, countMatchingSteps, htr', hstepF, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte, Nat.add_zero, Nat.zero_add, hpeq] at ih_s ih_o ih_r ih_w ⊢
       exact ⟨ih_s, ih_o, ih_r, ih_w⟩
 
 /-- Reachable concurrent interleaved step bound: starting from any `SnapshotReachable` state `s`,
 across any arbitrarily interleaved trace `evs` with no re-invocation by `i`, process `i` executes at
 most `(2n + 2)(n + 1) + 1 = 2n² + 4n + 3` `.step i` transitions. -/
 theorem interleaved_step_count_le_quad_of_reachable {P Data : Type*} [Fintype P] [DecidableEq P]
-    [DecidableEq Data] (ord : ScanOrder P) (dInit : Data) {s s' : SnapshotState P Data}
+    (ord : ScanOrder P) (dInit : Data) {s s' : SnapshotState P Data}
     {evs : List (SnapshotEvent P Data)} {i : P}
     (hreach : SnapshotReachable ord dInit s)
     (hmtr : (snapshotLTS ord dInit).MTr s evs s')
     (hno_inv : ∀ ev ∈ evs, ev ≠ .invokeScan i ∧ ∀ v, ev ≠ .invokeUpdate i v) :
-    evs.count (.step i) ≤ (2 * Fintype.card P + 2) * (Fintype.card P + 1) + 1 := by
+    evs.countP (SnapshotEvent.isStepOf i) ≤
+      (2 * Fintype.card P + 2) * (Fintype.card P + 1) + 1 := by
   have h1 := (interleaved_step_bounds ord dInit hmtr hno_inv).1
   have h2 := remainingSteps_le_quad_of_reachable ord dInit hreach i
   omega

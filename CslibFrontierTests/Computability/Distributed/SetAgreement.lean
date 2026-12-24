@@ -147,9 +147,8 @@ theorem borrowedViewTrace_borrows_intermediate_snapshot :
        | none => false) = true := by
   decide
 
-/-- Initial `remainingRegOps` bounds (`2 * n * (n + 1) = 24` for `scan`, `25` for `update` on
-`Fin 3`), interleaved concurrent step/read/write bounds on `borrowedViewTraceEvents`, `IsWaitFree`
-instantiation, and an unreachable `st.rem.length > n` boundary witness on `Fin 2`. -/
+/-- Initial `remainingRegOps`, `remainingSteps`, `remainingRegReads`, and `remainingRegWrites`
+bounds for `scan` and `update` on `Fin 3`, together with `snapshotProgressSystem_isWaitFree`. -/
 theorem regOps_bounds_fin3 :
     (∃ s₁, stepSnapshot ordFin3 0 (SnapshotState.init 0) (.invokeScan 1) = some s₁ ∧
       remainingRegOps ordFin3 (s₁.proc 1) = 24 ∧
@@ -175,18 +174,21 @@ theorem regOps_bounds_fin3 :
       remainingSteps_invokeUpdate ordFin3 0 hs₂, hr, hw⟩
 
 /-- Positive interleaved concurrent bound witness on `borrowedViewTraceEvents`: after
-`invokeScan 1`, scanner `1` completes in `16 ≤ 32 ≤ 33` `.step 1` transitions (with `12 ≤ 24`
-shared-register reads and `0 ≤ 0` writes) despite two full interleaved `update` operations by
-process `0`. -/
+`invokeScan 1`, scanner `1` completes in `16 ≤ 33` `.step 1` transitions (with `12 ≤ 24`
+shared-register reads and `0` writes) despite two full interleaved `update` operations by process
+`0`. -/
 theorem borrowedViewTrace_interleaved_bounds :
     ∃ s₁ sEnd,
       stepSnapshot ordFin3 0 (SnapshotState.init 0) (.invokeScan 1) = some s₁ ∧
       (snapshotLTS ordFin3 0).MTr s₁ borrowedViewTraceEvents.tail sEnd ∧
-      borrowedViewTraceEvents.tail.count (.step 1) = 16 ∧
-      borrowedViewTraceEvents.tail.count (.step 1) ≤ (2 * 3 + 2) * (3 + 1) + 1 ∧
-      countMatchingSteps ordFin3 0 (fun st ev => decide (ev = .step 1) && isRegReadStep st 1)
+      borrowedViewTraceEvents.tail.countP (SnapshotEvent.isStepOf 1) = 16 ∧
+      borrowedViewTraceEvents.tail.countP (SnapshotEvent.isStepOf 1) ≤
+        (2 * 3 + 2) * (3 + 1) + 1 ∧
+      countMatchingSteps ordFin3 0 (fun st ev => ev.isStepOf 1 && isRegReadStep st 1)
+        s₁ borrowedViewTraceEvents.tail = 12 ∧
+      countMatchingSteps ordFin3 0 (fun st ev => ev.isStepOf 1 && isRegReadStep st 1)
         s₁ borrowedViewTraceEvents.tail ≤ 24 ∧
-      countMatchingSteps ordFin3 0 (fun st ev => decide (ev = .step 1) && isRegWriteStep st 1)
+      countMatchingSteps ordFin3 0 (fun st ev => ev.isStepOf 1 && isRegWriteStep st 1)
         s₁ borrowedViewTraceEvents.tail = 0 := by
   obtain ⟨s₁, hs₁⟩ : ∃ s₁,
       stepSnapshot ordFin3 0 (SnapshotState.init 0) (.invokeScan 1) = some s₁ := ⟨_, rfl⟩
@@ -218,13 +220,21 @@ theorem borrowedViewTrace_interleaved_bounds :
     obtain ⟨_, _, hreads, hwrites⟩ := interleaved_step_bounds ordFin3 0 hmtr hno
     obtain ⟨hr0, hw0⟩ := remainingRegReads_writes_invokeScan ordFin3 0 hs₁
     simp only [Fintype.card_fin] at hr0
-    refine ⟨s₁, sEnd, hs₁, hmtr, by decide, by simpa using hquad, by omega, by omega⟩
+    have hread_eq :
+        (match stepSnapshot ordFin3 0 (SnapshotState.init 0) (.invokeScan 1) with
+         | some s =>
+           countMatchingSteps ordFin3 0 (fun st ev => ev.isStepOf 1 && isRegReadStep st 1)
+             s borrowedViewTraceEvents.tail == 12
+         | none => false) = true := by
+      decide
+    rw [hs₁, beq_iff_eq] at hread_eq
+    refine ⟨s₁, sEnd, hs₁, hmtr, by decide, by simpa using hquad, hread_eq, by omega, by omega⟩
 
 /-- Negative reachability boundary witness on `Fin 2`: a malformed `ActiveScan` with
 `st.rem.length = 1000 > 2` violates the quadratic bound (`remainingSteps ≥ 1001 > 19`), and
 `rem_length_le_of_reachable` proves no such state is `SnapshotReachable`. -/
 theorem malformed_long_rem_not_reachable :
-    let ordFin2 : ScanOrder (Fin 2) := ⟨[0, 1], by decide, fun p => by fin_cases p <;> decide⟩
+    let ordFin2 : ScanOrder (Fin 2) := ScanOrder.fin 2
     let dummy : Fin 2 → SnapshotReg (Fin 2) ℕ := fun _ => SnapshotReg.init 0
     let badScan : ActiveScan (Fin 2) ℕ :=
       ⟨.external, 0, ∅, .collectB, List.replicate 1000 0, dummy, dummy⟩
@@ -234,18 +244,18 @@ theorem malformed_long_rem_not_reachable :
         remainingSteps ordFin2 (badState.proc 0) ∧
       ¬ SnapshotReachable ordFin2 0 badState := by
   dsimp only
-  let ordFin2 : ScanOrder (Fin 2) := ⟨[0, 1], by decide, fun p => by fin_cases p <;> decide⟩
+  let ordFin2 : ScanOrder (Fin 2) := ScanOrder.fin 2
   let dummy : Fin 2 → SnapshotReg (Fin 2) ℕ := fun _ => SnapshotReg.init 0
   let badScan : ActiveScan (Fin 2) ℕ :=
     ⟨.external, 0, ∅, .collectB, List.replicate 1000 0, dummy, dummy⟩
   let badState : SnapshotState (Fin 2) ℕ :=
     { SnapshotState.init 0 with proc := fun _ => .scanning badScan }
   refine ⟨?_, fun hreach => ?_⟩
-  · simp only [remainingSteps, List.length_replicate, List.length_cons, List.length_nil,
-      Fintype.card_fin]
+  · simp only [remainingSteps, List.length_replicate, ScanOrder.fin,
+      List.length_finRange, Fintype.card_fin]
     omega
   · have hle := rem_length_le_of_reachable ordFin2 0 hreach 0 badScan rfl
-    simp only [badScan, ordFin2, List.length_replicate, List.length_cons, List.length_nil] at hle
+    simp only [badScan, ordFin2, ScanOrder.fin, List.length_replicate, List.length_finRange] at hle
     omega
 
 /-- Negative `SnapshotLinearizable` test: if `update_0(10)` runs across `[0, 1]` and `scan_1` is

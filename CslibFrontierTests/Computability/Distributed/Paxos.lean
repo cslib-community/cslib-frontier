@@ -273,46 +273,46 @@ theorem duellingPrefix_no_decision :
       (duellingPrefixEnd.learners ()).learned = none := by
   decide
 
-/-- Positive client check extracting crash-freedom (action- and state-level) and at-least-once
-delivery for every emitted `Phase1a`/`Phase1b`/`Phase2a`/`Phase2b` packet from
-`exists_duelling_proposers_livelock`. -/
+/-- Positive client check extracting crash-freedom (action- and state-level across proposers,
+acceptors, and learners) and at-least-once delivery for every emitted
+`Phase1a`/`Phase1b`/`Phase2a`/`Phase2b` packet from `exists_duelling_proposers_livelock`. -/
 theorem duelling_livelock_crashFree_and_delivered :
     ∃ (ss : Cslib.ωSequence (SynodState (Fin 2) (Fin 3) Unit Bool))
       (xs : Cslib.ωSequence (SynodAction (Fin 2) (Fin 3) Unit Bool)),
       (∀ n, (∀ p, xs n ≠ .crashProposer p) ∧ (∀ a, xs n ≠ .crashAcceptor a) ∧
         (∀ l, xs n ≠ .crashLearner l)) ∧
-      (∀ n a, ((ss n).acceptors a).crashed = false) ∧
-      (∀ n l, ((ss n).learners l).crashed = false) ∧
-      (∀ n b v, Msg.phase2a b v ∈ (ss n).msgs →
-        ∀ a : Fin 3, ∃ j, xs j = .recvPhase2a a b v) := by
+      ((∀ n p, ((ss n).proposers p).crashed = false) ∧
+        (∀ n a, ((ss n).acceptors a).crashed = false) ∧
+        (∀ n l, ((ss n).learners l).crashed = false)) ∧
+      ((∀ n b, Msg.phase1a b ∈ (ss n).msgs → ∀ a : Fin 3, ∃ j, xs j = .recvPhase1a a b) ∧
+        (∀ n a b mv, Msg.phase1b a b mv ∈ (ss n).msgs →
+          ∃ j, xs j = .recvPhase1b b.proposer a b mv) ∧
+        (∀ n b v, Msg.phase2a b v ∈ (ss n).msgs →
+          ∀ a : Fin 3, ∃ j, xs j = .recvPhase2a a b v) ∧
+        (∀ n a b v, Msg.phase2b a b v ∈ (ss n).msgs →
+          ∀ l : Unit, ∃ j, xs j = .recvPhase2b l a b v)) := by
   obtain ⟨_, ss, xs, _, _, _, hclean, hlive, _, hdel, _, _⟩ :=
     exists_duelling_proposers_livelock (Learner := Unit) (V := Bool)
-  exact ⟨ss, xs, fun n => (hclean n).2.2, hlive.2.1, hlive.2.2, hdel.2.2.1⟩
+  exact ⟨ss, xs, fun n => (hclean n).2.2, hlive, hdel⟩
 
-/-- Negative regression witness: sequences containing `.crashAcceptor 2` or `.crashLearner ()` are
-each rejected by the strengthened crash-freedom predicate, and a 10-step `Phase2a`-starving cycle
-executing zero `.recvPhase2a` steps fails the strengthened `Phase2a` at-least-once delivery
-predicate. -/
-theorem duelling_livelock_negative_witnesses :
-    (¬ ∀ n : ℕ,
-        let act : SynodAction (Fin 2) (Fin 3) Unit Bool :=
-          if n = 0 then .crashAcceptor 2 else .stutter
-        ∀ a, act ≠ .crashAcceptor a) ∧
-    (¬ ∀ n : ℕ,
-        let act : SynodAction (Fin 2) (Fin 3) Unit Bool :=
-          if n = 0 then .stutter else .crashLearner ()
-        ∀ l, act ≠ .crashLearner l) ∧
-    (let starvingCycle (k : ℕ) : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
-       [ .prepare 0 k, .recvPhase1a 0 ⟨k, 0⟩, .recvPhase1a 1 ⟨k, 0⟩,
-         .recvPhase1b 0 0 ⟨k, 0⟩ none, .recvPhase1b 0 1 ⟨k, 0⟩ none,
-         .prepare 1 k, .recvPhase1a 0 ⟨k, 1⟩, .recvPhase1a 1 ⟨k, 1⟩,
-         .recvPhase1b 1 0 ⟨k, 1⟩ none, .recvPhase1b 1 1 ⟨k, 1⟩ none ]
-     ¬ ∃ k, ∃ act ∈ starvingCycle k, act = .recvPhase2a 0 ⟨0, 0⟩ true) := by
-  refine ⟨fun h => h 0 2 rfl, fun h => h 1 () rfl, ?_⟩
-  intro starvingCycle
-  rintro ⟨k, act, hmem, heq⟩
-  simp only [starvingCycle, List.mem_cons, List.not_mem_nil, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> nomatch heq
+/-- 10-step `Phase2a`-starving cycle that prepares and emits `Phase2a` packets without ever
+delivering them. -/
+def starvingCycle0 : List (SynodAction (Fin 2) (Fin 3) Unit Bool) :=
+  [ .prepare 0 0, .recvPhase1a 0 ⟨0, 0⟩, .recvPhase1a 1 ⟨0, 0⟩,
+    .recvPhase1b 0 0 ⟨0, 0⟩ none, .recvPhase1b 0 1 ⟨0, 0⟩ none,
+    .prepare 1 0, .recvPhase1a 0 ⟨0, 1⟩, .recvPhase1a 1 ⟨0, 1⟩,
+    .recvPhase1b 1 0 ⟨0, 1⟩ none, .recvPhase1b 1 1 ⟨0, 1⟩ none ]
+
+/-- Negative regression witness: executing `starvingCycle0` via `synodStep` is a valid trace that
+emits `Msg.phase2a ⟨0, 0⟩ true` while never executing `.recvPhase2a 0 ⟨0, 0⟩ true`. -/
+theorem starvingCycle0_emits_undelivered_phase2a :
+    validTrace majorityQuorumsFin3 (initState (Learner := Unit) preemptInputs) starvingCycle0 =
+      true ∧
+    Msg.phase2a ⟨0, 0⟩ true ∈
+      (runTrace majorityQuorumsFin3 (initState (Learner := Unit) preemptInputs)
+        starvingCycle0).msgs ∧
+    .recvPhase2a 0 ⟨0, 0⟩ true ∉ starvingCycle0 := by
+  decide
 
 /-! ### Flexible Paxos: separate prepare/accept quorums and grid quorums -/
 

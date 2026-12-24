@@ -189,8 +189,8 @@ enabled at any step `m` is eventually executed at some step `j ≥ m`. -/
     ∀ m e, (ss m).Enabled e → ∃ j, m ≤ j ∧ xs j = e
 
 /-- Fair asynchronous unique leader election on `Fin n`: every quiescent terminal execution
-reaches exactly one leader, and every fair infinite execution eventually stabilizes to exactly
-one leader. -/
+reaches leader count `1`, and every fair infinite execution eventually stabilizes to leader count
+`1` (fixing only the cardinality `card = 1`, not requiring a fixed leader identity across steps). -/
 @[expose] def ElectsUniqueLeaderFair (n : ℕ) [NeZero n] : Prop :=
   (∀ sched cfg, (P.lts n).MTr (P.initConfig n) sched cfg → (P.lts n).IsTerminal cfg →
     (P.configLeaders cfg).card = 1) ∧
@@ -242,41 +242,14 @@ private theorem fairWaveStep_exec {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n 
     {k : ℕ} {s : S} {cs cp : List M} {d : RingDir} {st' : S × List M × List M}
     (huni : cfg.IsUniform s cs cp) (hstep : P.fairWaveStep k (s, cs, cp) = some (d, st')) :
     (P.lts n).MTr cfg (dirWave n d) (P.exec cfg (dirWave n d)) ∧
-      (P.exec cfg (dirWave n d)).IsUniform st'.1 st'.2.1 st'.2.2 ∧
-      (d = .clockwise → ∃ m ms, cs = m :: ms) ∧
-      (d = .counter → ∃ m mp, cp = m :: mp) := by
+      (P.exec cfg (dirWave n d)).IsUniform st'.1 st'.2.1 st'.2.2 := by
   unfold fairWaveStep at hstep
-  by_cases hk : k % 2 = 0
-  · simp only [hk, ↓reduceIte] at hstep
-    cases cs with
-    | nil =>
-      cases cp with
-      | nil => simp at hstep
-      | cons m mp =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-        obtain ⟨rfl, rfl⟩ := hstep
-        obtain ⟨hmtr, huni'⟩ := P.mtr_counterWave_uniform huni
-        exact ⟨hmtr, huni', (fun h => nomatch h), fun _ => ⟨m, mp, rfl⟩⟩
-    | cons m ms =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-      obtain ⟨rfl, rfl⟩ := hstep
-      obtain ⟨hmtr, huni'⟩ := P.mtr_clockwiseWave_uniform huni
-      exact ⟨hmtr, huni', (fun _ => ⟨m, ms, rfl⟩), fun h => nomatch h⟩
-  · simp only [hk, ↓reduceIte] at hstep
-    cases cp with
-    | nil =>
-      cases cs with
-      | nil => simp at hstep
-      | cons m ms =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-        obtain ⟨rfl, rfl⟩ := hstep
-        obtain ⟨hmtr, huni'⟩ := P.mtr_clockwiseWave_uniform huni
-        exact ⟨hmtr, huni', (fun _ => ⟨m, ms, rfl⟩), fun h => nomatch h⟩
-    | cons m mp =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-      obtain ⟨rfl, rfl⟩ := hstep
-      obtain ⟨hmtr, huni'⟩ := P.mtr_counterWave_uniform huni
-      exact ⟨hmtr, huni', (fun h => nomatch h), fun _ => ⟨m, mp, rfl⟩⟩
+  split_ifs at hstep <;> cases cs <;> cases cp <;>
+    simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hstep <;>
+    obtain ⟨rfl, rfl⟩ := hstep
+  all_goals first
+    | exact P.mtr_clockwiseWave_uniform huni
+    | exact P.mtr_counterWave_uniform huni
 
 private theorem isTerminal_of_uniform_nil {n : ℕ} [NeZero n] {cfg : AnonAsyncConfig n S M}
     {s : S} (huni : cfg.IsUniform s [] []) : (P.lts n).IsTerminal cfg := by
@@ -308,7 +281,7 @@ private theorem fairWaveRun_spec {n : ℕ} [NeZero n] (W : ℕ) :
       exact ⟨hmtr, huni, Or.inr ((P.fairWaveStep_none_iff W _ _ _).mp hst)⟩
     | some pair =>
       rcases pair with ⟨d, st'⟩
-      obtain ⟨hw_mtr, hw_uni, _, _⟩ := P.fairWaveStep_exec huni hst
+      obtain ⟨hw_mtr, hw_uni⟩ := P.fairWaveStep_exec huni hst
       have hlen : (P.fairWaveRun W).1.length = W := by
         rcases hdone with h | ⟨hcs, hcp⟩
         · exact h
@@ -323,9 +296,9 @@ private theorem fairWaveRun_spec {n : ℕ} [NeZero n] (W : ℕ) :
 
 /-- A sequential-FIFO-wave symmetry step on anonymous oriented rings `Fin n` (a step towards
 [Angluin][Angluin1980b], not the general asynchronous processor-network endpoint): from
-`P.initConfig n` (`2 ≤ n`), for every target wave count `W` there exists an explicit alternating
-direction list `dirs` whose sequential FIFO wave schedule `rotSchedule n dirs` is enabled in
-`P.lts n`, either completes `W` nonempty waves (`dirs.length = W`) or reaches a quiescent terminal
+`P.initConfig n` (`2 ≤ n`), for every target wave count `W` there exists an explicit direction
+list `dirs` whose sequential FIFO wave schedule `rotSchedule n dirs` is enabled in `P.lts n`,
+either completes `W` nonempty waves (`dirs.length = W`) or reaches a quiescent terminal
 configuration (`(P.lts n).IsTerminal`), ends in a uniform configuration `cfg.IsUniform s cs cp`,
 and has leader cardinality `≠ 1`. -/
 theorem exists_rotWave_trace_leaders_card_ne_one {n : ℕ} [NeZero n] (hn : 2 ≤ n) (W : ℕ) :
@@ -347,168 +320,31 @@ private theorem fairWaveStep_serves_nonempty {k : ℕ} {s : S} {cs cp : List M}
     (cs ≠ [] → d = .clockwise ∨ d₂ = .clockwise) ∧
       (cp ≠ [] → d = .counter ∨ d₂ = .counter) := by
   unfold fairWaveStep at hstep hstep₂
-  by_cases hev : k % 2 = 0
-  · have hodd : (k + 1) % 2 ≠ 0 := by omega
-    simp only [hev, ↓reduceIte] at hstep
-    simp only [hodd, ↓reduceIte] at hstep₂
-    cases cs with
-    | nil =>
-      cases cp with
-      | nil => simp at hstep
-      | cons m mp =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-        exact ⟨fun h => absurd rfl h, fun _ => Or.inl hstep.1.symm⟩
-    | cons m ms =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-      refine ⟨fun _ => Or.inl hstep.1.symm, fun hcp => Or.inr ?_⟩
-      rcases hstep with ⟨_, rfl⟩
-      cases hcp' : cp ++ (P.recvFromPred s m).toPred with
-      | nil => exact absurd (List.append_eq_nil_iff.mp hcp').1 hcp
-      | cons m' mp' =>
-        simp only [hcp', Option.some.injEq, Prod.mk.injEq] at hstep₂
-        exact hstep₂.1.symm
-  · have hev' : (k + 1) % 2 = 0 := by omega
-    simp only [hev, ↓reduceIte] at hstep
-    simp only [hev', ↓reduceIte] at hstep₂
-    cases cp with
-    | nil =>
-      cases cs with
-      | nil => simp at hstep
-      | cons m ms =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-        exact ⟨fun _ => Or.inl hstep.1.symm, fun h => absurd rfl h⟩
-    | cons m mp =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at hstep
-      refine ⟨fun hcs => Or.inr ?_, fun _ => Or.inl hstep.1.symm⟩
-      rcases hstep with ⟨_, rfl⟩
-      cases hcs' : cs ++ (P.recvFromSucc s m).toSucc with
-      | nil => exact absurd (List.append_eq_nil_iff.mp hcs').1 hcs
-      | cons m' ms' =>
-        simp only [hcs', Option.some.injEq, Prod.mk.injEq] at hstep₂
-        exact hstep₂.1.symm
+  have hpar : (k % 2 = 0 ∧ (k + 1) % 2 ≠ 0) ∨ (k % 2 ≠ 0 ∧ (k + 1) % 2 = 0) := by omega
+  rcases hpar with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
+    simp only [h1, h2, ↓reduceIte] at hstep hstep₂ <;>
+    cases cs <;> cases cp <;>
+    simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hstep <;>
+    rcases hstep with ⟨rfl, rfl⟩
+  all_goals first
+    | exact ⟨fun h => absurd rfl h, fun _ => Or.inl rfl⟩
+    | exact ⟨fun _ => Or.inl rfl, fun h => absurd rfl h⟩
+    | (simp only [List.cons_append, Option.some.injEq, Prod.mk.injEq] at hstep₂
+       first
+       | exact ⟨fun _ => Or.inl rfl, fun _ => Or.inr hstep₂.1.symm⟩
+       | exact ⟨fun _ => Or.inr hstep₂.1.symm, fun _ => Or.inl rfl⟩)
 
-private theorem dirWave_getElem_mem {n : ℕ} (e : AnonEvent n) :
-    ∃ j < n, (dirWave n e.dir)[j]? = some e := by
+private theorem mem_dirWave {n : ℕ} (e : AnonEvent n) : e ∈ dirWave n e.dir := by
   rcases e with ⟨dir, t⟩
   cases dir with
-  | clockwise =>
-    exact ⟨t.val, t.isLt, by simp [dirWave, clockwiseWave, Fin.eta]⟩
-  | counter =>
-    exact ⟨(-t).val, (-t).isLt, by simp [dirWave, counterWave, Fin.eta]⟩
-
-private theorem exec_eq_of_omega_prefix {n : ℕ} [NeZero n]
-    {ss : ωSequence (AnonAsyncConfig n S M)} {xs : ωSequence (AnonEvent n)}
-    (hexec : (P.lts n).OmegaExecution ss xs) (base : ℕ) (w : List (AnonEvent n))
-    (hact : ∀ j < w.length, xs (base + j) = w[j]?) :
-    ∀ r ≤ w.length, ss (base + r) = P.exec (ss base) (w.take r) := by
-  intro r hr
-  induction r with
-  | zero => simp [exec]
-  | succ r ih =>
-    have hlt : r < w.length := Nat.lt_of_succ_le hr
-    have hstep := (hexec (base + r)).2
-    have htake : w.take (r + 1) = w.take r ++ [w[r]] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem hlt]
-      simp
-    have hx : xs (base + r) = w[r] := by
-      have h1 := hact r hlt
-      rw [List.getElem?_eq_getElem hlt] at h1
-      exact Option.some.inj h1
-    rw [← Nat.add_assoc, hstep, hx, ih hlt.le, htake]
-    simp only [exec, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
-private theorem flatten_get_of_const_len {α : Type*} [Inhabited α] {n : ℕ} (hn : 0 < n)
-    (xls : ωSequence (List α)) (hlen : ∀ k, (xls k).length = n) :
-    (∀ k, xls.cumLen k = k * n) ∧
-      ∀ k j (hj : j < n),
-        xls.flatten (k * n + j) = (xls k)[j]'(by rw [hlen k]; exact hj) := by
-  have hcum : ∀ k, xls.cumLen k = k * n := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih => rw [cumLen_succ, ih, hlen k, Nat.succ_mul]
-  refine ⟨hcum, fun k j hj => ?_⟩
-  have hpos : ∀ m, 0 < (xls m).length := fun m => (hlen m).symm ▸ hn
-  have hmem := xls.flatten_get_add (n := k) (k := j) ((hlen k).symm ▸ hj) hpos
-  rwa [hcum k] at hmem
-
-private theorem fairWaveRun_omega_fair {n : ℕ} [NeZero n] [Inhabited (AnonEvent n)] (hn : 0 < n)
-    (dirOf : ℕ → RingDir)
-    (hstep_eq : ∀ k,
-      P.fairWaveStep k (P.fairWaveRun k).2 = some (dirOf k, (P.fairWaveRun (k + 1)).2))
-    {ss : ωSequence (AnonAsyncConfig n S M)}
-    (xls : ωSequence (List (AnonEvent n)))
-    (hxls : ∀ k, xls k = dirWave n (dirOf k))
-    (hlen : ∀ k, (xls k).length = n)
-    (hflat_get : ∀ k j (hj : j < n),
-      xls.flatten (k * n + j) = (xls k)[j]'(by rw [hlen k]; exact hj))
-    (hexec : (P.lts n).OmegaExecution ss xls.flatten)
-    (hss_eq : ∀ k, ss (k * n) = P.exec (P.initConfig n) (rotSchedule n (P.fairWaveRun k).1)) :
-    ∀ m e, (ss m).Enabled e → ∃ j, m ≤ j ∧ xls.flatten j = e := by
-  let ts : ℕ → AnonAsyncConfig n S M :=
-    fun k => P.exec (P.initConfig n) (rotSchedule n (P.fairWaveRun k).1)
-  have hts_succ (k : ℕ) : ts (k + 1) = P.exec (ts k) (xls k) := by
-    have hrun : (P.fairWaveRun (k + 1)).1 = (P.fairWaveRun k).1 ++ [dirOf k] := by
-      dsimp only [fairWaveRun]
-      rw [hstep_eq k]
-    simp only [ts, hxls k, hrun, rotSchedule_append_singleton, exec, List.foldl_append]
-  intro m e hen
-  let k := m / n
-  let r := m % n
-  have hmr : k * n + r = m := (Nat.mul_comm n k).symm ▸ Nat.div_add_mod m n
-  have hr : r < n := Nat.mod_lt m hn
-  have hpref : ss (k * n + r) = P.exec (ts k) ((xls k).take r) := by
-    rw [← show ss (k * n) = ts k from hss_eq k]
-    refine P.exec_eq_of_omega_prefix hexec (k * n) (xls k) (fun j hj => ?_) r
-      ((hlen k).symm ▸ hr.le)
-    rw [hflat_get k j ((hlen k) ▸ hj), List.getElem?_eq_getElem hj]
-  have hen_pref : (P.exec (ts k) ((xls k).take r)).Enabled e := hpref ▸ hmr.symm ▸ hen
-  have huni_k := (P.fairWaveRun_spec (n := n) k).2.1
-  obtain ⟨_, _, hclk, hctr⟩ := P.fairWaveStep_exec huni_k (hstep_eq k)
-  have hwave_or : (∃ j, r ≤ j ∧ j < n ∧ (xls k)[j]? = some e) ∨ (ts (k + 1)).Enabled e := by
-    rw [hts_succ k]
-    cases hd : dirOf k with
-    | clockwise =>
-      obtain ⟨_, _, hcs⟩ := hclk hd
-      simpa [hxls k, dirWave, hd] using P.enabled_along_clockwiseWave_imp (hcs ▸ huni_k) hr
-        (by simpa [hxls k, dirWave, hd] using hen_pref)
-    | counter =>
-      obtain ⟨_, _, hcp⟩ := hctr hd
-      simpa [hxls k, dirWave, hd] using P.enabled_along_counterWave_imp (hcp ▸ huni_k) hr
-        (by simpa [hxls k, dirWave, hd] using hen_pref)
-  rcases hwave_or with ⟨j, hrj, hjn, hget⟩ | hen_next
-  · refine ⟨k * n + j, by omega, ?_⟩
-    rw [hflat_get k j hjn, ← Option.some_inj,
-      ← List.getElem?_eq_getElem ((hlen k).symm ▸ hjn)]
-    exact hget
-  · have huni_next : (ts (k + 1)).IsUniform (P.fairWaveRun (k + 1)).2.1
-        (P.fairWaveRun (k + 1)).2.2.1 (P.fairWaveRun (k + 1)).2.2.2 :=
-      (P.fairWaveRun_spec (n := n) (k + 1)).2.1
-    obtain ⟨hserve_c, hserve_cc⟩ :=
-      P.fairWaveStep_serves_nonempty (hstep_eq (k + 1)) (hstep_eq (k + 2))
-    have hdir : dirOf (k + 1) = e.dir ∨ dirOf (k + 2) = e.dir := by
-      rcases e with ⟨dir, t⟩
-      cases dir with
-      | clockwise =>
-        exact hserve_c (by simpa [AnonAsyncConfig.Enabled, huni_next.2.1 (t - 1)] using hen_next)
-      | counter =>
-        exact hserve_cc (by simpa [AnonAsyncConfig.Enabled, huni_next.2.2 (t + 1)] using hen_next)
-    obtain ⟨j, hjn, hget⟩ := dirWave_getElem_mem e
-    have hhit (k' : ℕ) (hk' : k + 1 ≤ k') (hd : dirOf k' = e.dir) :
-        ∃ idx, m ≤ idx ∧ xls.flatten idx = e := by
-      have h1 : (k + 1) * n ≤ k' * n := Nat.mul_le_mul_right n hk'
-      rw [Nat.add_mul, Nat.one_mul] at h1
-      refine ⟨k' * n + j, by omega, ?_⟩
-      rw [hflat_get k' j hjn, ← Option.some_inj,
-        ← List.getElem?_eq_getElem ((hlen k').symm ▸ hjn)]
-      simpa [hxls k', hd] using hget
-    exact hdir.elim (hhit (k + 1) le_rfl) (hhit (k + 2) (Nat.le_succ _))
+  | clockwise => exact List.mem_map.mpr ⟨t, List.mem_finRange t, rfl⟩
+  | counter => exact List.mem_map.mpr ⟨-t, List.mem_finRange (-t), by simp⟩
 
 /-- Prefix-coherent fair maximal rotational-wave run on `Fin n` (`2 ≤ n`): starting from
-`P.initConfig n`, the alternating clockwise/counter-clockwise FIFO wave construction either
-terminates at a quiescent uniform configuration with leader count `≠ 1`, or yields an infinite
-strongly fair asynchronous execution (`IsFairExecution`) visiting uniform configurations with
-leader count `≠ 1` infinitely often (refuting eventual stabilization to a unique leader). -/
+`P.initConfig n`, the fair directional FIFO wave construction either terminates at a quiescent
+uniform configuration with leader count `≠ 1`, or yields an infinite strongly fair asynchronous
+execution (`IsFairExecution`) visiting uniform configurations with leader count `≠ 1` infinitely
+often (refuting eventual stabilization to leader count `1`). -/
 theorem exists_fair_maximal_rotWave_run {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
     (∃ dirs cfg,
       (P.lts n).MTr (P.initConfig n) (rotSchedule n dirs) cfg ∧
@@ -526,45 +362,53 @@ theorem exists_fair_maximal_rotWave_run {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
       P.isTerminal_of_uniform_nil (hcs ▸ hcp ▸ huni),
       ⟨_, _, _, huni⟩, P.configLeaders_card_ne_one_of_uniform hn huni⟩
   · right
-    have hstep_some : ∀ k, ∃ d st', P.fairWaveStep k (P.fairWaveRun k).2 = some (d, st') := by
-      intro k
-      cases h : P.fairWaveStep k (P.fairWaveRun k).2 with
-      | none => exact absurd ⟨k, (P.fairWaveStep_none_iff k _ _ _).mp h⟩ hterm
-      | some p => exact ⟨p.1, p.2, rfl⟩
+    have hstep_some : ∀ k, ∃ d st', P.fairWaveStep k (P.fairWaveRun k).2 = some (d, st') := fun k =>
+      match h : P.fairWaveStep k (P.fairWaveRun k).2 with
+      | none => absurd ⟨k, (P.fairWaveStep_none_iff k _ _ _).mp h⟩ hterm
+      | some p => ⟨p.1, p.2, rfl⟩
     let dirOf (k : ℕ) : RingDir := Classical.choose (hstep_some k)
     have hstep_eq (k : ℕ) :
         P.fairWaveStep k (P.fairWaveRun k).2 = some (dirOf k, (P.fairWaveRun (k + 1)).2) := by
       obtain ⟨st', hst'⟩ := Classical.choose_spec (hstep_some k)
-      have hrun : (P.fairWaveRun (k + 1)).2 = st' := by
-        dsimp only [fairWaveRun]
-        rw [hst']
-      exact hrun ▸ hst'
+      exact (show (P.fairWaveRun (k + 1)).2 = st' by dsimp only [fairWaveRun]; rw [hst']) ▸ hst'
     let ts : ωSequence (AnonAsyncConfig n S M) :=
       ωSequence.mk fun k => P.exec (P.initConfig n) (rotSchedule n (P.fairWaveRun k).1)
     let xls : ωSequence (List (AnonEvent n)) := ωSequence.mk fun k => dirWave n (dirOf k)
-    have hlen (k : ℕ) : (xls k).length = n := by
-      cases hd : dirOf k <;> simp [xls, dirWave, hd, clockwiseWave, counterWave]
-    have hn_pos : 0 < n := by omega
-    have hpos (k : ℕ) : 0 < (xls k).length := (hlen k).symm ▸ hn_pos
+    have hpos (k : ℕ) : 0 < (xls k).length := by
+      cases hd : dirOf k <;> simp [xls, dirWave, hd, clockwiseWave, counterWave] <;> omega
     have hstep_mtr (k : ℕ) : (P.lts n).MTr (ts k) (xls k) (ts (k + 1)) := by
-      have huni := (P.fairWaveRun_spec (n := n) k).2.1
-      obtain ⟨hmtr, _, _, _⟩ := P.fairWaveStep_exec huni (hstep_eq k)
       have hrun : (P.fairWaveRun (k + 1)).1 = (P.fairWaveRun k).1 ++ [dirOf k] := by
-        dsimp only [fairWaveRun]
-        rw [hstep_eq k]
+        dsimp only [fairWaveRun]; rw [hstep_eq k]
       have hts_succ : ts (k + 1) = P.exec (ts k) (xls k) := by
         simp only [ts, xls, get_fun, hrun, rotSchedule_append_singleton, exec, List.foldl_append]
-      exact hts_succ ▸ hmtr
-    have : Inhabited (AnonEvent n) := ⟨⟨.clockwise, ⟨0, hn_pos⟩⟩⟩
+      exact hts_succ ▸ (P.fairWaveStep_exec (P.fairWaveRun_spec (n := n) k).2.1 (hstep_eq k)).1
+    have : Inhabited (AnonEvent n) := ⟨⟨.clockwise, ⟨0, by omega⟩⟩⟩
     obtain ⟨ss, hexec, hts⟩ := LTS.OmegaExecution.flatten_mTr hstep_mtr hpos
-    obtain ⟨hcum, hflat_get⟩ := flatten_get_of_const_len hn_pos xls hlen
-    have hss_eq (k : ℕ) : ss (k * n) = ts k := hcum k ▸ hts k
-    refine ⟨ss, xls.flatten, ⟨by simpa [ts, fairWaveRun, rotSchedule, exec] using hss_eq 0, hexec,
-      P.fairWaveRun_omega_fair hn_pos dirOf hstep_eq xls (fun _ => rfl) hlen hflat_get hexec
-        hss_eq⟩, fun M => ?_⟩
-    have huni_M := (P.fairWaveRun_spec (n := n) M).2.1
-    exact ⟨M * n, Nat.le_mul_of_pos_right M hn_pos, (hss_eq M).symm ▸ ⟨_, _, _, huni_M⟩,
-      (hss_eq M).symm ▸ P.configLeaders_card_ne_one_of_uniform hn huni_M⟩
+    refine ⟨ss, xls.flatten, ⟨by simpa [ts, fairWaveRun, rotSchedule, exec] using hts 0, hexec,
+      fun m e hen => ?_⟩, fun M => ⟨xls.cumLen M, (cumLen_strictMono hpos).id_le M,
+      (hts M).symm ▸ ⟨_, _, _, (P.fairWaveRun_spec (n := n) M).2.1⟩,
+      (hts M).symm ▸ P.configLeaders_card_ne_one_of_uniform hn
+        (P.fairWaveRun_spec (n := n) M).2.1⟩⟩
+    by_contra hno
+    push Not at hno
+    have hm_le : m ≤ xls.cumLen m := (cumLen_strictMono hpos).id_le m
+    have hen_m : (ts m).Enabled e := hts m ▸
+      Nat.le_induction hen (fun k hmk ih => (hexec k).2 ▸ P.enabled_step_of_ne (hno k hmk) ih)
+        (xls.cumLen m) hm_le
+    have huni_m := (P.fairWaveRun_spec (n := n) m).2.1
+    obtain ⟨hserve_c, hserve_cc⟩ := P.fairWaveStep_serves_nonempty (hstep_eq m) (hstep_eq (m + 1))
+    have hdir : dirOf m = e.dir ∨ dirOf (m + 1) = e.dir := by
+      rcases e with ⟨dir, t⟩
+      cases dir
+      · exact hserve_c (by simpa [AnonAsyncConfig.Enabled, ts, huni_m.2.1 (t - 1)] using hen_m)
+      · exact hserve_cc (by simpa [AnonAsyncConfig.Enabled, ts, huni_m.2.2 (t + 1)] using hen_m)
+    have hhit (k' : ℕ) (hk' : m ≤ k') (hd : dirOf k' = e.dir) : False := by
+      obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp
+        (show e ∈ xls k' by simpa [xls, hd] using mem_dirWave e)
+      have hle : m ≤ xls.cumLen k' + i :=
+        hm_le.trans (((cumLen_strictMono hpos).monotone hk').trans (Nat.le_add_right _ _))
+      exact hno (xls.cumLen k' + i) hle ((xls.flatten_get_add hi hpos).trans hget)
+    exact hdir.elim (hhit m le_rfl) (hhit (m + 1) (Nat.le_succ m))
 
 /-- Fair asynchronous FIFO ring impossibility step on `Fin n` (`2 ≤ n`, after `[Angluin1980b]`,
 not the general asynchronous processor-network covering endpoint): no deterministic anonymous FIFO

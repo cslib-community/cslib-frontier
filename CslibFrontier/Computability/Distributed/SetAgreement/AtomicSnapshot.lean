@@ -93,8 +93,16 @@ constructions remain open in `#7504`.
   `Cslib.Distributed.SetAgreement.SnapshotLinearizable`: sequential canonical single-writer
   snapshot semantics and Herlihy–Wing linearizability.
 * `Cslib.Distributed.SetAgreement.remainingSteps`,
-  `Cslib.Distributed.SetAgreement.remainingRegOps`: per-process wait-free step and shared-register
-  operation potentials (`O(n²)`).
+  `Cslib.Distributed.SetAgreement.remainingRegOps`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads`,
+  `Cslib.Distributed.SetAgreement.remainingRegWrites`,
+  `Cslib.Distributed.SetAgreement.isRegAccessStep`,
+  `Cslib.Distributed.SetAgreement.isRegReadStep`,
+  `Cslib.Distributed.SetAgreement.isRegWriteStep`,
+  `Cslib.Distributed.SetAgreement.SnapshotEvent.isStepOf`,
+  `Cslib.Distributed.SetAgreement.countMatchingSteps`,
+  `Cslib.Distributed.SetAgreement.snapshotProgressSystem`: per-process wait-free step and
+  shared-register operation potentials (`O(n²)`), trace counters, and `ProgressSystem` bridge.
 
 ## Main results
 
@@ -107,8 +115,12 @@ constructions remain open in `#7504`.
 * `Cslib.Distributed.SetAgreement.rem_length_le_of_reachable`,
   `Cslib.Distributed.SetAgreement.remainingSteps_le_quad`,
   `Cslib.Distributed.SetAgreement.remainingSteps_le_quad_of_reachable`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_invokeScan`,
+  `Cslib.Distributed.SetAgreement.remainingSteps_invokeUpdate`,
   `Cslib.Distributed.SetAgreement.remainingRegOps_invokeScan`,
   `Cslib.Distributed.SetAgreement.remainingRegOps_invokeUpdate`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads_writes_invokeScan`,
+  `Cslib.Distributed.SetAgreement.remainingRegReads_writes_invokeUpdate`,
   `Cslib.Distributed.SetAgreement.remainingSteps_lt_of_step`,
   `Cslib.Distributed.SetAgreement.remainingSteps_eq_of_other`,
   `Cslib.Distributed.SetAgreement.exists_solo_completion`,

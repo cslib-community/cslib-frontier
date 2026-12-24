@@ -62,13 +62,21 @@ transmissions.
   `(round, sender, target)` triples emitting at least one `SignedChain` in `AuthProtocol`.
 * `Cslib.Distributed.Byzantine.OmissionFault`, `Cslib.Distributed.Byzantine.omissionState`,
   `Cslib.Distributed.Byzantine.omissionAdv`,
-  `Cslib.Distributed.Byzantine.SolvesOmissionBroadcast`: general-omission fault model and
-  fixed-round omission-resilient broadcast specification over arbitrary message types `M`.
+  `Cslib.Distributed.Byzantine.SolvesOmissionBroadcast`,
+  `Cslib.Distributed.Byzantine.AuthProtocol.toSyncProtocol`: general-omission fault model,
+  fixed-round omission-resilient broadcast specification over arbitrary message types `M`, and
+  embedding of `AuthProtocol` into `SyncProtocol`.
 
 ## Main results
 
 * `Cslib.Distributed.Byzantine.honestAuthNonemptySends_le_correctMessagesSent`: non-empty honest
   inter-process sends are bounded above by `AuthProtocol.correctMessagesSent`.
+* `Cslib.Distributed.Byzantine.state_omissionAdv_eq_omissionState`,
+  `Cslib.Distributed.Byzantine.omissionAdv_unforgeable`,
+  `AuthProtocol.solvesOmissionBroadcast_of_solvesAuthenticatedBroadcast`:
+  bridge lemmas relating `omissionAdv` to `omissionState`, establishing unforgeability of
+  general-omission adversaries, and reducing `SolvesAuthenticatedBroadcast` to
+  `SolvesOmissionBroadcast`.
 * `Cslib.Distributed.Byzantine.dolevReischuk_omissionBroadcast_message_lb`: fixed-round
   `(t + 1) ^ 2 / 4` honest message lower bound for any `SyncProtocol P V V S M` solving broadcast
   under general-omission faults (`OmissionFault`), returning an explicit pure receive-omission
@@ -521,6 +529,7 @@ private lemma honestAuthNonemptySends_eq_honestMessagesSent (π : AuthProtocol P
     rw [toSyncProtocol_state_eq]
     cases h : π.send r j (π.state F adv input r j) i <;> simp [AuthProtocol.toSyncProtocol, h]
 
+omit [Fintype P] in
 private def omissionViewAdv (π : AuthProtocol P V S dealer) (F : Finset P) (om : OmissionFault P)
     (v : V) (j : P) : ℕ → P → P → List (SignedChain P V) :=
   fun r src dst =>
