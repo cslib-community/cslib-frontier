@@ -768,7 +768,7 @@ example (q : ℕ → ℕ) [∀ m, Fact (Nat.Prime (q m))] (hq : ∀ m, 2 ^ m ≤
       (fun _ h => Filter.Eventually.of_forall fun m =>
         ⟨by omega, fun desc hdesc =>
           ⟨hωK m desc hdesc, hinjK m desc hdesc, fun τ st hst => h m desc τ st hst⟩⟩)
-      (by fun_prop) (by fun_prop) hinv
+      (by fun_prop) hinv
 
 section PermutationArgumentWitness
 

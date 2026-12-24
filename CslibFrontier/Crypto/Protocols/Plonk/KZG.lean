@@ -310,7 +310,7 @@ theorem plonkKZGVerify_eq_true_iff (n : ℕ) [NeZero n] (srs : KZGSRS P desc tSr
     πZω := (kzgOpenSingle srs Z (ω * ch.ζ)).proof }
 
 /-- Honest KZG-compiled PLONK prover. -/
-noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
+@[expose] noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
     (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
     (ω : ZMod (P.G₀.order desc)) (w : PlonkWitness (ZMod (P.G₀.order desc)) n)
     (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
