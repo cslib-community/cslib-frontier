@@ -193,18 +193,19 @@ private theorem length_setVerifier_challenged_le (s : ComAndSimWordState) (sende
     rw [length_encComAndSimWordState, length_encComAndSimWordState] <;>
     enc_len [encList_cons, hc]
 
+private theorem slen_setSimHCom_le (s : ComAndSimWordState) {h' : HCom2WordState} {d : ℕ}
+    (hh : (encHCom2WordState h').length ≤ (encHCom2WordState s.simHCom).length + d) :
+    slen { s with simHCom := h' } ≤ slen s + 2 * d := by
+  rw [length_encComAndSimWordState, length_encComAndSimWordState]
+  dsimp only
+  omega
+
 private theorem length_setBank_le (s : ComAndSimWordState) (sender : Fin 2)
     {b : HComWordState} {d : ℕ}
     (hb : (encHComWordState b).length ≤ (encHComWordState (s.simHCom.bank sender)).length + d) :
-    slen (s.setBank sender b) ≤ slen s + 4 * d := by
-  have h2 : ∀ h : HCom2WordState, (encHCom2WordState h).length =
-      2 * (encHComWordState h.bank0).length + (encHComWordState h.bank1).length + 1 := fun h => by
-    enc_len [encHCom2WordState_apply, encHCom2WordStateFields]
-  by_cases hs : sender = 0 <;>
-    simp only [ComAndSimWordState.setBank, HCom2WordState.setBank, HCom2WordState.bank,
-      hs, ↓reduceIte] at hb ⊢ <;>
-    rw [length_encComAndSimWordState, length_encComAndSimWordState, h2, h2] <;>
-    dsimp only <;> omega
+    slen (s.setBank sender b) ≤ slen s + 4 * d :=
+  (slen_setSimHCom_le s (length_encHCom2WordState_setBank_le s.simHCom sender hb)).trans
+    (by omega)
 
 private theorem length_sampleBits_of_mem_eval_support {k : ℕ} {bs : List Bool}
     (h : bs ∈ (ProbComp.eval (sampleBits k)).support) : bs.length = k := by
@@ -228,24 +229,6 @@ private theorem mem_low_sample_iff {α : Type} {lim : ℕ} {p : ProbComp α} {a 
   rw [ProbOracleComp.lowerWith_sample]
   exact Iff.of_eq (congrArg (a ∈ ·) (ProbOracleComp.support_sample
     (spec := fun _ : (WordInterface.net comAndIdealNetPort).Channel × List Bool => List Bool) p))
-
-private theorem length_setBank_bits_le (s : ComAndSimWordState) (sender : Fin 2) (id : ℕ)
-    (v : Bool) :
-    slen (s.setBank sender { s.simHCom.bank sender with
-        bits := (id, v) :: (s.simHCom.bank sender).bits }) ≤
-      slen s + 32 * (encNat id).length + 40 :=
-  (length_setBank_le s sender (d := 8 * (encNat id).length + 10) (by
-    have hv : (encBool v).length = 1 := by cases v <;> rfl
-    enc_len [encHComWordState_apply, encHComWordStateFields, encList_cons, hv])).trans (by omega)
-
-private theorem length_setBank_opened_le (s : ComAndSimWordState) (sender : Fin 2)
-    (ids : List ℕ) (v : Bool) :
-    slen (s.setBank sender { s.simHCom.bank sender with
-        opened := (ids, v) :: (s.simHCom.bank sender).opened }) ≤
-      slen s + 32 * (encList encNat ids).length + 40 :=
-  (length_setBank_le s sender (d := 8 * (encList encNat ids).length + 10) (by
-    have hv : (encBool v).length = 1 := by cases v <;> rfl
-    enc_len [encHComWordState_apply, encHComWordStateFields, encList_cons, hv])).trans (by omega)
 
 private theorem growth_syncProofWord (C : Finset (Fin 2)) (c lim : ℕ) (sender : Fin 2) (idD : ℕ)
     (s : ComAndSimWordState) {R : ℕ}
@@ -287,20 +270,20 @@ private theorem growth_stepBackdoorWord (C : Finset (Fin 2)) (c κ : ℕ) (s : C
     dsimp [ComAndSimWordState.stepBackdoorWord]
     omega
   | abort =>
-    exact (length_setBank_le s sender (d := 0) (by
-      enc_len [encHComWordState_apply, encHComWordStateFields])).trans (by omega)
+    exact (length_setBank_le s sender (d := 0)
+      ((length_encHComWordState_abort _).le.trans (Nat.le_add_right _ 0))).trans (by omega)
   | deliverCommit id =>
     dsimp only [ComAndSimWordState.stepBackdoorWord]
     split_ifs <;> dsimp only <;> try omega
     have hid := (length_encNat_deliverCommit_le_hcomBackPort id).trans hq
-    exact (length_setBank_le s sender (d := 4 * (encNat id).length + 2) (by
-      enc_len [encHComWordState_apply, encHComWordStateFields, encList_cons])).trans (by omega)
+    exact (length_setBank_le s sender
+      (length_encHComWordState_cons_comDelivered_le _ id)).trans (by omega)
   | deliverOpen ids =>
     dsimp only [ComAndSimWordState.stepBackdoorWord]
     split_ifs <;> dsimp only <;> try omega
     have hids := (length_encList_deliverOpen_le_hcomBackPort ids).trans hq
-    exact (length_setBank_le s sender (d := 4 * (encList encNat ids).length + 2) (by
-      enc_len [encHComWordState_apply, encHComWordStateFields, encList_cons])).trans (by omega)
+    exact (length_setBank_le s sender
+      (length_encHComWordState_cons_openDelivered_le _ ids)).trans (by omega)
 
 private theorem growth_syncSlot_and_open (C : Finset (Fin 2)) (c κ lim : ℕ) (sender : Fin 2)
     (s : ComAndSimWordState) {R : ℕ}
@@ -323,7 +306,9 @@ private theorem growth_syncSlot_and_open (C : Finset (Fin 2)) (c κ lim : ℕ) (
       obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h3
       rw [WordInterface.eq_of_mem_lowerWith_pure hret]
       rcases r with _ | (_ | (_ | _ | _ | _)) <;> dsimp only <;> try omega
-      exact (length_setBank_bits_le s sender id false).trans (by omega)
+      have hh := length_encHCom2WordState_setBankBit_le s.simHCom sender id false
+      rw [Nat.add_assoc] at hh
+      exact (slen_setSimHCom_le s hh).trans (by omega)
     · rcases WordInterface.mem_lowerWith_ite h2 with ⟨-, h3⟩ | ⟨-, h3⟩
       · exact (growth_syncProofWord C c lim sender _ s hR h3).trans (by omega)
       · rw [WordInterface.eq_of_mem_lowerWith_pure h3]
@@ -335,7 +320,9 @@ private theorem growth_syncSlot_and_open (C : Finset (Fin 2)) (c κ lim : ℕ) (
     obtain ⟨r, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp h1
     rw [WordInterface.eq_of_mem_lowerWith_pure hret]
     rcases r with _ | (_ | (_ | ⟨_, v⟩ | _ | _)) <;> dsimp only <;> try omega
-    exact (length_setBank_opened_le s sender ids v).trans (by omega)
+    have hh := length_encHCom2WordState_setBankOpened_le s.simHCom sender ids v
+    rw [Nat.add_assoc] at hh
+    exact (slen_setSimHCom_le s hh).trans (by omega)
 
 private theorem bounds_of_mem_low_pure {lim B G : ℕ} {r : RoutedNetR HComAndOutput ComAndFullNetR}
     {s' : ComAndSimWordState} {y : RoutedNetR HComAndOutput ComAndFullNetR × ComAndSimWordState}

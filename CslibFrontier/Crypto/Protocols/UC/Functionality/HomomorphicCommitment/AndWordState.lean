@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -193,22 +192,12 @@ theorem HComAndWordState.toHComAndState_setHCom (s : HComAndWordState) (h : HCom
 /-- Prepend `(id, b)` to directional commitment bank `i` of `HComAndWordState`. -/
 @[expose] def HComAndWordState.setBankBit (h : HComAndWordState) (i : Fin 2) (id : ℕ)
     (b : Bool) : HComAndWordState :=
-  let bk := h.hcom.bank i
-  { h with hcom := h.hcom.setBank i { bk with bits := (id, b) :: bk.bits } }
+  { h with hcom := h.hcom.setBankBit i id b }
 
 /-- Prepend `(ids, val)` to directional bank `i`'s opened-XOR list in `HComAndWordState`. -/
 @[expose] def HComAndWordState.setBankOpened (h : HComAndWordState) (i : Fin 2) (ids : List ℕ)
     (val : Bool) : HComAndWordState :=
-  let bk := h.hcom.bank i
-  { h with hcom := h.hcom.setBank i { bk with opened := (ids, val) :: bk.opened } }
-
-private theorem HComAndWordState.toHComAndState_setBank (h : HComAndWordState) (i : Fin 2)
-    (b : HComWordState) :
-    ({ h with hcom := h.hcom.setBank i b } : HComAndWordState).toHComAndState =
-      { h.toHComAndState with
-        hcom := { bank := Function.update h.toHComAndState.hcom.bank i b.toHComState } } := by
-  rw [HComAndWordState.toHComAndState_setHCom, toHCom2State_setBank,
-    HComAndWordState.toHComAndState_hcom]
+  { h with hcom := h.hcom.setBankOpened i ids val }
 
 /-- Prepending `(id, b)` to bank `i` updates `toHComAndState.hcom.bank i` via `Function.update`. -/
 theorem HComAndWordState.toHComAndState_setBankBit (h : HComAndWordState) (i : Fin 2)
@@ -218,11 +207,9 @@ theorem HComAndWordState.toHComAndState_setBankBit (h : HComAndWordState) (i : F
         hcom := HCom2State.mk (Function.update h.toHComAndState.hcom.bank i
           ({ h.toHComAndState.hcom.bank i with
             bits := Function.update (h.toHComAndState.hcom.bank i).bits id (some b) })) } := by
-  dsimp only [HComAndWordState.setBankBit]
-  rw [HComAndWordState.toHComAndState_setBank]
-  dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
-  rw [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]
-  fin_cases i <;> rfl
+  rw [HComAndWordState.setBankBit, HComAndWordState.toHComAndState_setHCom,
+    toHCom2State_setBankBit]
+  rfl
 
 /-- Prepending `(ids, val)` to bank `i`'s `opened` list updates `toHComAndState.hcom.bank i` via
 `Function.update`. -/
@@ -234,11 +221,9 @@ theorem HComAndWordState.toHComAndState_setBankOpened (h : HComAndWordState) (i 
           ({ h.toHComAndState.hcom.bank i with
             opened := Function.update (h.toHComAndState.hcom.bank i).opened ids
               (some val) })) } := by
-  dsimp only [HComAndWordState.setBankOpened]
-  rw [HComAndWordState.toHComAndState_setBank]
-  dsimp only [HCom2WordState.toHCom2State, HComWordState.toHComState]
-  rw [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]
-  fin_cases i <;> rfl
+  rw [HComAndWordState.setBankOpened, HComAndWordState.toHComAndState_setHCom,
+    toHCom2State_setBankOpened]
+  rfl
 
 /-- Initial `HComAndWordState` with slot capacity `c`. -/
 @[expose] def HComAndWordState.init (c : ℕ) : HComAndWordState :=
@@ -887,9 +872,10 @@ theorem computable_hcomAndWord_setBankBit {γ : Type} {eg : γ ↪ List Bool}
     (hid : ComputableInPolyTime id eg encNat) (hb : ComputableInPolyTime b eg encBool) :
     ComputableInPolyTime (fun x => (h x).setBankBit (i x) (id x) (b x))
       eg encHComAndWordState := by
-  have hDec0 : ComputableInPolyTime (fun j : Fin 2 => decide (j = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [HComAndWordState.setBankBit, HCom2WordState.setBank, HCom2WordState.bank]
+  have hBank := computable_hcom2Word_setBankBit
+    (by realize_ppt : ComputableInPolyTime (fun x => (h x).hcom) eg encHCom2WordState)
+    hi hid hb
+  realize_ppt [HComAndWordState.setBankBit]
 
 /-- `HComAndWordState.setBankOpened` is computable in polynomial time. -/
 theorem computable_hcomAndWord_setBankOpened {γ : Type} {eg : γ ↪ List Bool}
@@ -900,9 +886,10 @@ theorem computable_hcomAndWord_setBankOpened {γ : Type} {eg : γ ↪ List Bool}
     (hval : ComputableInPolyTime val eg encBool) :
     ComputableInPolyTime (fun x => (h x).setBankOpened (i x) (ids x) (val x))
       eg encHComAndWordState := by
-  have hDec0 : ComputableInPolyTime (fun j : Fin 2 => decide (j = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [HComAndWordState.setBankOpened, HCom2WordState.setBank, HCom2WordState.bank]
+  have hBank := computable_hcom2Word_setBankOpened
+    (by realize_ppt : ComputableInPolyTime (fun x => (h x).hcom) eg encHCom2WordState)
+    hi hids hval
+  realize_ppt [HComAndWordState.setBankOpened]
 
 private theorem length_encHComAndWordState (s : HComAndWordState) :
     (encHComAndWordState s).length =
@@ -927,38 +914,27 @@ theorem length_encHComAndWordState_setBank_le (h : HComAndWordState) (i : Fin 2)
     (b' : HComWordState) {d : ℕ}
     (hb : (encHComWordState b').length ≤ (encHComWordState (h.hcom.bank i)).length + d) :
     (encHComAndWordState { h with hcom := h.hcom.setBank i b' }).length ≤
-      (encHComAndWordState h).length + 4 * d := by
-  have hh2 : (encHCom2WordState (h.hcom.setBank i b')).length ≤
-      (encHCom2WordState h.hcom).length + 2 * d := by
-    dsimp only [HCom2WordState.bank, HCom2WordState.setBank] at hb ⊢
-    split_ifs at hb ⊢ <;>
-      (rw [encHCom2WordState_apply, encHCom2WordState_apply]
-       dsimp only
-       enc_len [encHCom2WordStateFields, hb])
-  have hh := length_encHComAndWordState_setHCom_le h hh2
-  omega
+      (encHComAndWordState h).length + 4 * d :=
+  (length_encHComAndWordState_setHCom_le h
+    (length_encHCom2WordState_setBank_le h.hcom i hb)).trans (by omega)
 
 /-- Encoded-state growth bound for `HComAndWordState.setBankBit`. -/
 theorem length_encHComAndWordState_setBankBit_le (h : HComAndWordState) (i : Fin 2)
     (id : ℕ) (b : Bool) :
     (encHComAndWordState (h.setBankBit i id b)).length ≤
       (encHComAndWordState h).length + 32 * (encNat id).length + 40 := by
-  refine (length_encHComAndWordState_setBank_le h i _ (d := 8 * (encNat id).length + 10)
-    ?_).trans (by omega)
-  rw [encHComWordState_apply, encHComWordState_apply]
-  dsimp only
-  enc_len [encHComWordStateFields, encList_cons]
+  have hh := length_encHCom2WordState_setBankBit_le h.hcom i id b
+  rw [Nat.add_assoc] at hh
+  exact (length_encHComAndWordState_setHCom_le h hh).trans (by omega)
 
 /-- Encoded-state growth bound for `HComAndWordState.setBankOpened`. -/
 theorem length_encHComAndWordState_setBankOpened_le (h : HComAndWordState) (i : Fin 2)
     (ids : List ℕ) (val : Bool) :
     (encHComAndWordState (h.setBankOpened i ids val)).length ≤
       (encHComAndWordState h).length + 32 * (encList encNat ids).length + 40 := by
-  refine (length_encHComAndWordState_setBank_le h i _
-    (d := 8 * (encList encNat ids).length + 10) ?_).trans (by omega)
-  rw [encHComWordState_apply, encHComWordState_apply]
-  dsimp only
-  enc_len [encHComWordStateFields, encList_cons]
+  have hh := length_encHCom2WordState_setBankOpened_le h.hcom i ids val
+  rw [Nat.add_assoc] at hh
+  exact (length_encHComAndWordState_setHCom_le h hh).trans (by omega)
 
 private theorem length_encHComAndWordState_setAndSlots_le (s : HComAndWordState)
     (sender : Fin 2) {l' : List (ℕ × AndSlotState)} {d : ℕ}

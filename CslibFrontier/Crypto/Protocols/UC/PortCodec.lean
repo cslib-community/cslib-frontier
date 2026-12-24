@@ -58,8 +58,6 @@ codec, clamping, and lowered-call certificate helpers.
   postcondition closure over typed `ProbOracleComp` supports.
 * `Cslib.Crypto.Protocols.UC.WordPort.exists_decodeReply_length_bound`: uniform polynomial
   length bound on decoded replies for any `WordPort`.
-* `Cslib.Crypto.Protocols.UC.oppt_preprocess_equiv`: argument preprocessing along an
-  encoding-preserving equivalence for `IsOraclePPTOn`.
 * `Cslib.Crypto.Protocols.UC.WordInterface.eq_of_mem_lowerWith_pure`,
   `.mem_lowerWith_bind_iff`, `.mem_lowerWith_ite`: support characterization for lowered `pure`,
   `bind`, and `ite`.
@@ -388,19 +386,6 @@ theorem WordPort.exists_decodeReply_length_bound {Q R : Type} (port : WordPort Q
   obtain ⟨cR, dR, hcR⟩ := polynomiallyBounded_iff_le.mp hgR_poly
   exact ⟨cR, dR, fun lim u hu => (hgR u).trans ((hcR u.length).trans
     (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR)))⟩
-
-/-- Prepare the second argument of a strict oracle-PPT program through an encoding-preserving
-equivalence `e : γ ≃ δ`. -/
-theorem oppt_preprocess_equiv {Operation : Type} [DecidableEq Operation]
-    {α β γ δ ρ : Type} {ea : α ↪ List Bool}
-    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
-    {f : α → β} {g : α → γ} (e : γ ≃ δ)
-    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
-    (he : ∀ x, ed (e x) = ec x)
-    {k : β × δ → FunctionOracleComp Operation ρ}
-    (hk : IsOraclePPTOn (Operation := Operation) (encProd eb ed) er k) :
-    IsOraclePPTOn (Operation := Operation) ea er fun x => k (f x, e (g x)) :=
-  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
 
 /-- Any element in the support of a lowered `pure` program equals the pure value. -/
 theorem WordInterface.eq_of_mem_lowerWith_pure {ι : Type} {E : ι → Type} {I : WordInterface E}

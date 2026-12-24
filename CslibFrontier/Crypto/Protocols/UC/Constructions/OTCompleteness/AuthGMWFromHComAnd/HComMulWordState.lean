@@ -865,8 +865,9 @@ private theorem wf_stepCommitMulOut (s : HComMulWordState) (hwf : s.WF) (mId : �
             rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
               rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
               simp only [HComMulWordState.setBankBit, HComAndWordState.setBankBit,
-                HComMulWordState.addOutCom, HCom2WordState.setBank, HCom2WordState.bank,
-                ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide, List.lookup_cons_eq_ite] at hnone ⊢
+                HCom2WordState.setBankBit, HComMulWordState.addOutCom, HCom2WordState.setBank,
+                HCom2WordState.bank, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide,
+                List.lookup_cons_eq_ite] at hnone ⊢
             · by_cases heq : sp'.idU = sp.idU <;> simp_all
             · exact ⟨hnone, fun h => absurd h.1 (by decide)⟩
             · exact ⟨hnone, fun h => absurd h.1 (by decide)⟩
