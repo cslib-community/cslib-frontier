@@ -53,6 +53,7 @@ computed.
   of stable gain vectors.
 * `Cslib.ForMathlib.ParametricLoop.IsLyapunov.isExponentiallyStable`: the closed loop is
   exponentially stable at every gain vector of a certified box.
+* `Cslib.LinearAlgebra.exists_boxTree_check`: a tree exists if every small sub-box has leaf data.
 * `Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`: soundness and completeness of
   subdivided certificates.
 
@@ -244,7 +245,7 @@ open BoxGain (BoxTree)
 
 /-- **A subdivision into small boxes.** If every sub-box of `[lo, hi]` whose first `m` widths are
 less than `δ > 0` has leaf data that pass, then some tree on `[lo, hi]` passes. -/
-private theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
+theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
     {lo hi : ℕ → ℚ} {δ : ℚ} (hδ : 0 < δ) (hbox : lo ≤ hi)
     (h : ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, b i - a i < δ) → ∃ d, cell d a b = true) :
     ∃ t : BoxTree α, t.check cell lo hi = true := by

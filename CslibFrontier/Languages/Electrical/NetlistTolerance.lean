@@ -46,7 +46,7 @@ analysis (#7465, milestone 7): an untrusted search proposes `θ`, and the kernel
 * `Cslib.Electrical.Element.value?`, `Cslib.Electrical.Element.withValue`.
 * `Cslib.Electrical.Text.ParsedNetlist.valueOf?`.
 * `Cslib.Electrical.Text.Tolerance`, `Cslib.Electrical.Text.ToleranceDecl`, its `valueOf`,
-  `admits`, `Admits`, `substitute` and `Declared`.
+  `setterOf`, `admits`, `Admits`, `substitute` and `Declared`.
 
 ## Main results
 
@@ -121,6 +121,46 @@ parameters set anything. -/
     | some k => some (k * x)
     | none => valueOf D θ n
   | _, _, _ => none
+
+/-- The position of the parameter that sets the element named `n`, and its coefficient; `none` if no
+parameter lists `n`. The first parameter that lists `n` counts, as for `valueOf`. -/
+@[expose] def setterOf : ToleranceDecl → List Char → Option (ℕ × ℚ)
+  | [], _ => none
+  | t :: D, n =>
+    match t.elems.lookup n with
+    | some k => some (0, k)
+    | none => (setterOf D n).map fun s => (s.1 + 1, s.2)
+
+theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : ℕ × ℚ}
+    (h : D.setterOf n = some s) :
+    s.1 < D.length := by
+  induction D generalizing s with
+  | nil => simp [setterOf] at h
+  | cons t D ih =>
+    rw [setterOf] at h
+    split at h
+    · obtain rfl := Option.some.inj h
+      simp
+    · obtain ⟨s', hs', rfl⟩ := Option.map_eq_some_iff.1 h
+      simpa using ih hs'
+
+/-- The value of an element is its coefficient times the value of the parameter that sets it. -/
+theorem valueOf_eq_bind_setterOf (D : ToleranceDecl) (θ : List ℚ) (n : List Char) :
+    D.valueOf θ n = (D.setterOf n).bind fun s => θ[s.1]?.map (s.2 * ·) := by
+  induction D generalizing θ with
+  | nil => cases θ <;> rfl
+  | cons t D ih =>
+    cases θ with
+    | nil =>
+      rw [valueOf, setterOf]
+      · split <;> simp
+      · simp
+    | cons x θ =>
+      rw [valueOf, setterOf]
+      split
+      · simp
+      · rw [ih]
+        simp [Option.bind_map]
 
 /-- The values `θ` are in the declared ranges, one per parameter. -/
 @[expose] def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
