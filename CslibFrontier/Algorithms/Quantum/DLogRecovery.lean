@@ -138,12 +138,10 @@ private theorem isLog_dlogCandidate {N g h : ℕ} {θ₁ θ₂ : ℚ} {d : ℕ}
   · exact h1
   · rcases hd with rfl | rfl | rfl <;> simp_all
 
-/-- **Shor's post-processing for discrete logarithms succeeds.** Let `g` have order `r` modulo
-`N > 1` and `h ≡ g ^ ℓ (mod N)`. If `θ₁` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` and `θ₂` within
-`2 ^ -(2 ⌈log₂ N⌉)` of `(s ℓ mod r) / r` on the circle, for some `s < r` coprime to `r`, then
-`g ^ dlogCandidate N g h θ₁ θ₂ ≡ h (mod N)`. -/
-theorem pow_dlogCandidate {N g h r s ℓ : ℕ} (hN : 1 < N) (hr : orderOf (g : ZMod N) = r)
-    (hh : (h : ZMod N) = (g : ZMod N) ^ ℓ) (hs : s < r) (hcop : Nat.Coprime s r) {θ₁ θ₂ : ℚ}
+/-- The post-processing succeeds for `N > 1` and `s < r`. -/
+private theorem pow_dlogCandidate_of_lt {N g h r s ℓ : ℕ} (hN : 1 < N)
+    (hr : orderOf (g : ZMod N) = r) (hh : (h : ZMod N) = (g : ZMod N) ^ ℓ) (hs : s < r)
+    (hcop : Nat.Coprime s r) {θ₁ θ₂ : ℚ}
     (h₁ : ‖(θ₁ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N))
     (h₂ : ‖(θ₂ : ℝ) - (s * ℓ % r : ℕ) / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
     (g : ZMod N) ^ dlogCandidate N g h θ₁ θ₂ = h := by
@@ -169,6 +167,33 @@ theorem pow_dlogCandidate {N g h r s ℓ : ℕ} (hN : 1 < N) (hr : orderOf (g : 
       hfin.pow_eq_pow_iff_modEq, hr]
     exact hmod
   exact (isLog_iff (NeZero.ne N)).mp (isLog_dlogCandidate hd hcand)
+
+/-- **Shor's post-processing for discrete logarithms succeeds.** Let `g` have order `r > 0`
+modulo `N` and `h ≡ g ^ ℓ (mod N)`. If `θ₁` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` and `θ₂`
+within `2 ^ -(2 ⌈log₂ N⌉)` of `(s ℓ mod r) / r` on the circle, for some `s` coprime to `r`, then
+`g ^ dlogCandidate N g h θ₁ θ₂ ≡ h (mod N)`. -/
+theorem pow_dlogCandidate {N g h r s ℓ : ℕ} (hr : orderOf (g : ZMod N) = r) (hr0 : 0 < r)
+    (hh : (h : ZMod N) = (g : ZMod N) ^ ℓ) (hcop : Nat.Coprime s r) {θ₁ θ₂ : ℚ}
+    (h₁ : ‖(θ₁ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N))
+    (h₂ : ‖(θ₂ : ℝ) - (s * ℓ % r : ℕ) / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
+    (g : ZMod N) ^ dlogCandidate N g h θ₁ θ₂ = h := by
+  rcases lt_or_ge 1 N with hN | hN
+  · -- replace `s` by `s mod r`, which changes neither hypothesis
+    refine pow_dlogCandidate_of_lt (s := s % r) hN hr hh (Nat.mod_lt _ hr0)
+      (by rwa [Nat.Coprime, ← Nat.gcd_rec r s, Nat.gcd_comm]) ?_ (by rwa [Nat.mod_mul_mod])
+    have hs : (θ₁ : ℝ) - (s % r : ℕ) / r = (θ₁ : ℝ) - s / r + (s / r : ℕ) := by
+      have := congrArg (Nat.cast (R := ℝ)) (Nat.mod_add_div s r)
+      push_cast at this
+      field_simp
+      linarith
+    rwa [hs, UnitAddCircle.norm_eq, round_add_natCast, Int.cast_add, Int.cast_natCast,
+      add_sub_add_right_eq_sub, ← UnitAddCircle.norm_eq]
+  · obtain rfl | rfl : N = 0 ∨ N = 1 := by omega
+    · -- in `ZMod 0 = ℤ` only `1` has positive finite order
+      have hg : g ^ r = 1 := by exact_mod_cast hr ▸ pow_orderOf_eq_one (g : ZMod 0)
+      obtain rfl : g = 1 := (Nat.pow_eq_one.mp hg).resolve_right hr0.ne'
+      rw [hh, Nat.cast_one, one_pow, one_pow]
+    · exact Subsingleton.elim _ _
 
 /-- The candidate of a cell is below `N`. -/
 private theorem cellLog_lt {N : ℕ} (hN : 0 < N) (θ₂ : ℚ) (c : ℕ) : cellLog N θ₂ c < N := by
