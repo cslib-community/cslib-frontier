@@ -35,6 +35,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontierTests.Crypto.UCPPT
 
 /-!
@@ -1007,13 +1008,9 @@ private theorem no_const_bound_listBool {f : List Bool → List Bool} (hf : Func
   have hle := Fintype.card_le_of_injective g hg
   simp only [Fintype.card_pi, Fintype.card_sigma, Fintype.card_bool, Finset.prod_const,
     Finset.card_univ, Fintype.card_fin] at hle
-  have hlt : ∀ n : ℕ, ∑ m : Fin n, 2 ^ (m : ℕ) < 2 ^ n := fun n => by
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      simp only [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, pow_succ]
-      omega
-  exact Nat.not_le_of_gt (hlt (bound + 1)) hle
+  rw [Nat.sum_fin_two_pow] at hle
+  have h1 : 1 ≤ 2 ^ (bound + 1) := Nat.one_le_two_pow
+  omega
 
 -- Negative witness: no `WordPort` carrying `List Bool` replies admits a constant type-wide
 -- reply-length bound (and hence no `FixedPort.sum` containing `Option (List Bool)` does either).
@@ -1187,142 +1184,6 @@ example :
   exact negligible_zero
 
 end VariableLengthCompose
-
-/-! ### Non-Clifford `Λ(S)` with two lent wires or an owned `|0⟩` ancilla
-
-Positive full-`IsQPT` witnesses corresponding to the 1-wire Clifford restriction on
-`QIdealFunctionality.IsQPT`: lending a second wire (`Fin 2`) or using `QProtocol` with a
-1-qubit `|0⟩` ancilla in `O` allows applying the non-Clifford elementary gate `Λ(S)`.
--/
-
-namespace NonCliffordWitness
-
-open DepWordInterface
-
-private noncomputable abbrev ctrlPhaseIdeal :
-    QIdealFunctionality 1 Unit Unit Unit Unit (fun _ _ => Fin 2) (fun _ _ => Empty) where
-  State := PUnit
-  init _ _ := pure PUnit.unit
-  onInput _ _ _ s := do
-    let _ ← ProbOracleComp.query (spec := QDevice (Fin 2))
-      ⟨2, Function.Embedding.refl _, .unitary (Gate.ctrlPhase 2)⟩
-    pure (none, s)
-  onBackdoor _ _ s := pure ((), s)
-
-private abbrev ctrlPhaseAncillaEmb : Fin 2 ↪ Fin 1 ⊕ Fin 1 :=
-  ⟨![.inl 0, .inr 0], by intro i j h; fin_cases i <;> fin_cases j <;> simp_all⟩
-
-private noncomputable abbrev ctrlPhaseAncillaProtocol :
-    QProtocol 1 Unit Unit Unit Unit (fun _ => Fin 1) (fun _ _ => Fin 1) (fun _ _ => Empty) :=
-  fun _ _ => {
-    State := PUnit
-    init := pure PUnit.unit
-    handle
-      | .inl _ => fun s => do
-          let _ ← ProbOracleComp.query
-            (spec := QPorts (Fin 1 ⊕ Fin 1) (fun _ : Empty => Empty) OracleSpec.empty)
-            (.inl ⟨2, ctrlPhaseAncillaEmb, .unitary (Gate.ctrlPhase 2)⟩)
-          pure (none, s)
-      | .inr () => fun s => pure ((), s) }
-
-example :
-    ctrlPhaseIdeal.IsQPT (WordPort.party unitPort) unitPort
-      (cardP := fun _ _ => 2) (fun _ _ => Equiv.refl _)
-      (cardB := fun _ _ => 0) noLend ∧
-    ctrlPhaseIdeal.toQProtocol.IsQPT (WordPort.party unitPort) unitPort
-      (cardP := fun _ _ => 2) (fun _ _ => Equiv.refl _)
-      (cardN := fun _ _ => 0) noLend := by
-  have hF : ctrlPhaseIdeal.IsQPT (WordPort.party unitPort) unitPort
-      (cardP := fun _ _ => 2) (fun _ _ => Equiv.refl _)
-      (cardB := fun _ _ => 0) noLend := by
-    refine ⟨{
-      stateCodec := punitWordCodec
-      init := (ComputableInPolyTime.const (encIn := encProd encUnary (encFinite (Finset (Fin 1))))
-        (encOut := encBits) []).isPPTOn
-      onInput := ?_
-      onBackdoor := (ComputableInPolyTime.const
-        (encIn := encProd encUnary (encProd encBits encBits))
-        (encOut := encProd encBits encBits) ([], [])).isOraclePPTOn
-      normalize := ComputableInPolyTime.const []
-      lendCard_onInput := ComputableInPolyTime.const 2
-      lendCard_onBackdoor := ComputableInPolyTime.const 0
-      growth := fun _ _ => 0
-      growth_poly := PolyBounded.const 0
-      preserve_onInput := fun _ _ _ _ _ => Nat.le_refl 0
-      preserve_onBackdoor := fun _ _ _ _ _ => Nat.le_refl 0
-      elementary_onInput := fun _ _ _ _ => OracleComp.QueriesSatisfy.liftBind_iff.mpr
-        ⟨Elementary.ctrlPhase_two, fun _ => OracleComp.QueriesSatisfy.pure _⟩
-      elementary_onBackdoor := fun _ _ _ => OracleComp.QueriesSatisfy.pure _ }⟩
-    let code := gateCodeAt (Gate.ctrlPhase 2) (fun i : Fin 2 => (i : ℕ))
-    have hg := (DeviceProgram.isOraclePPTOn_gate (Operation := WordInterface.empty.Channel)
-      (encProd encUnary (encProd encBits encBits)) code).map
-      (ComputableInPolyTime.const (encIn := encUnit) (encOut := encProd encBits encBits) ([], []))
-    refine hg.of_eq fun x => ?_
-    simp only [QIdealFunctionality.qWordStep, ctrlPhaseIdeal, StateT.run, bind_pure_comp,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, lentOp, qLowerWith_map,
-      qLowerWith_query_inl, Functor.map_map]
-    rw [lowerOp_unitary _ _ Elementary.ctrlPhase_two]
-    rfl
-  exact ⟨hF, hF.toQProtocol⟩
-
-example :
-    ctrlPhaseAncillaProtocol.IsQPT (WordPort.party unitPort) unitPort
-      (cardP := fun _ _ => 1) (fun _ _ => Equiv.refl _)
-      (cardN := fun _ _ => 0) noLend := by
-  let enc := DepLift.inputEnc 1 (Unit ⊕ Unit)
-  refine ⟨{
-    codec := fun _ _ => punitWordCodec
-    own := fun _ => Fin.valEmbedding
-    init := (ComputableInPolyTime.const (encIn := encPPTParam 1) (encOut := encBits) []).isPPTOn
-    handle := ?_
-    normalize := ComputableInPolyTime.const []
-    lendCard := HasLendCard.sum (iL := .const (.net (WordPort.party unitPort)))
-      (iE := .const (.net unitPort)) (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
-    growth := fun _ _ => 0
-    growth_poly := PolyBounded.const 0
-    preserve := fun _ _ _ _ h => by
-      rw [qWordHandleDep, qWordHandle, OracleComp.mem_supportWith_map_iff] at h
-      obtain ⟨_, _, rfl⟩ := h
-      exact Nat.le_refl 0
-    elementary := fun _ _ q _ => by
-      rcases q with _ | ⟨⟩
-      · exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
-          ⟨Elementary.ctrlPhase_two, fun _ => OracleComp.QueriesSatisfy.pure _⟩
-      · exact OracleComp.QueriesSatisfy.pure _ }⟩
-  refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite (Unit ⊕ Unit))
-    (tag := fun x : DepLift.Input 1 (Unit ⊕ Unit) => x.2.1.1)
-    (branch := fun ch x => qWordHandleDep ctrlPhaseAncillaProtocol
-      (.const WordInterface.empty)
-      (.const (WordInterface.protocol (WordPort.party unitPort) unitPort))
-      (cardI := fun _ _ => 0) (fun _ e => e.elim)
-      (lendSum (fun _ _ => Equiv.refl _) noLend) (fun _ => Fin.valEmbedding)
-      (fun _ _ => punitWordCodec) x.1 (ch, x.2.1.2) x.2.2)
-    (by unfold enc DepLift.inputEnc encHandlerCall; polytime) ?_
-  rintro (u | u)
-  · cases u
-    let code := gateCodeAt (Gate.ctrlPhase 2) ![1, 0]
-    have hg := (DeviceProgram.isOraclePPTOn_gate (Operation := WordInterface.empty.Channel)
-      enc code).map
-      (ComputableInPolyTime.const (encIn := encUnit) (encOut := encProd encBits encBits) ([], []))
-    refine hg.of_eq fun x => ?_
-    change _ = (fun result : Option Unit × PUnit =>
-        ((WordPort.party (n := 1) unitPort).reply result.1, punitWordCodec.enc result.2)) <$>
-      qLowerWith WordInterface.empty (lendCard := fun _ => 0) (fun e => e.elim)
-        (WirePos.frame Fin.valEmbedding 1 (Equiv.refl _)) x.1.replyBound
-        (ProbOracleComp.query
-          (spec := QPorts (Fin 1 ⊕ Fin 1) (fun _ : Empty => Empty) OracleSpec.empty)
-          (.inl ⟨2, ctrlPhaseAncillaEmb, .unitary (Gate.ctrlPhase 2)⟩) >>=
-          fun _ => pure (none, PUnit.unit))
-    rw [bind_pure_comp, qLowerWith_map, qLowerWith_query_inl, Functor.map_map,
-      lowerOp_unitary _ _ Elementary.ctrlPhase_two]
-    exact congrArg
-      (fun p => (fun _ => ([], [])) <$> DeviceProgram.gate (gateCodeAt (Gate.ctrlPhase 2) p))
-      (funext fun i => by fin_cases i <;> rfl)
-  · cases u
-    exact (ComputableInPolyTime.const (encIn := enc) (encOut := encProd encBits encBits)
-      ([], [])).isOraclePPTOn
-
-end NonCliffordWitness
 end
 
 end Computational

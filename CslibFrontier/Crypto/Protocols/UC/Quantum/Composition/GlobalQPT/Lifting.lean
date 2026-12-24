@@ -32,7 +32,7 @@ changing the simulator state. Shared setup calls keep their authenticated origin
 public noncomputable section
 namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 
-open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM DepWordInterface Computational
+open Cslib.Probability Turing.MultiTapeTM DepWordInterface Computational
 open Cslib.Crypto.Protocols.UC.GlobalPort
 
 variable {n : ℕ} {In Out SubIn SubOut NQ NR Q R Q' R' : Type}
@@ -95,43 +95,6 @@ theorem exists_liftCore_cert
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
     exact le_max_right _ _
 
-/-- Lowering a forwarded outer party or network call of `Live.controller` yields a single
-truncated network query mapped through `outerReply`. -/
-private theorem lower_outer {V α : Type}
-    (p : PPTParam n)
-    (j : RoutedNetQ n In (NQ ⊕ RoutedNetQ n SubIn Q'))
-    (e : Sum.elim (x.wires p.secParam)
-      (Sum.elim (m.wires p.secParam) ((y.sum b).wires p.secParam)) j ↪ V)
-    (pos : WirePos V) (s : α) :
-    let iT := ((x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).words.sum d.port.words).atParam
-      p.secParam
-    let lT := lendSum (x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).lend d.port.lend p.secParam
-    qLowerWith iT lT pos p.replyBound
-        ((StateT.lift (outerReply (OuterR₁ := RoutedNetR SubOut R) <$>
-          ProbOracleComp.query
-            (spec := QPorts V (Sum.elim (Sum.elim (x.wires p.secParam)
-              (Sum.elim (m.wires p.secParam) ((y.sum b).wires p.secParam)))
-              (Stamped (d.position p.secParam) (d.lend p.secParam p.secParam)))
-              (netSpec (RoutedNetQ n In (NQ ⊕ RoutedNetQ n SubIn Q'))
-                (RoutedNetR Out (NR ⊕ RoutedNetR SubOut R')) ⊕ₒ
-                Stamped (d.position p.secParam) (d.reply p.secParam)))
-            (.inr ⟨.inl j, e⟩))).run s) =
-      (fun w : List Bool =>
-        (outerReply ((x.sum (m.sum (y.sum b))).word.replyDecoder.decode (w.take p.replyBound)),
-          s)) <$>
-        ProbOracleComp.query
-          (spec := fun _ : (DeviceOperation ⊕ (Unit ⊕ d.port.words.Channel)) × List Bool =>
-            List Bool)
-          (.inr (.inl ()), encProd encBits (encList encUnary)
-            ((x.sum (m.sum (y.sum b))).word.query j, lentPositions pos (lT (.inl j)) e)) := by
-  intro iT lT
-  exact (congrArg (qLowerWith iT lT pos p.replyBound)
-    (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _))).trans
-    ((qLowerWith_map iT lT pos p.replyBound _ _).trans
-      ((congrArg _ (qLowerWith_query_inr iT lT pos p.replyBound (Sum.inl j) e)).trans
-        ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
-          (Functor.map_map (f := FunctionOracleComp _) _ _ _))))
-
 /-- Lifting a child simulator preserves a polynomial bound on supported replies. Child
 replies gain two routing tags, and forwarded outer party or network replies are normalized
 after truncation to `p.replyBound` (or replaced by a fixed party refusal). -/
@@ -163,17 +126,8 @@ theorem liftCore_replyBounded
       omega
     · omega
   rcases q with qp | qm | j
-  · have hlow := lower_outer (a := a) (d := d) (y := y) x m b p (.inl qp) Function.Embedding.inr
-      pos s
-    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
-    simpa only [← ReplacementQPT.reply_outerReply x.word m.word (b := (y.sum b).word),
-      DepWordInterface.const, WordInterface.net] using hr w
-  · have hlow := lower_outer (a := a) (d := d) (y := y) x m b p (.inr (.inl qm))
-      Function.Embedding.inr pos s
-    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
-    simpa only [← ReplacementQPT.reply_outerReply x.word m.word (b := (y.sum b).word),
-      DepWordInterface.const, WordInterface.net] using hr w
-  · have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.net
+  case inr.inr =>
+    have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.net
         (x.word.sum (m.word.sum (y.sum b).word)))).sum d.port.words).atParam p.secParam)
         (lendSum (lendSum x.lend (lendSum m.lend (y.sum b).lend)) d.port.lend p.secParam)
         pos p.replyBound
@@ -185,6 +139,15 @@ theorem liftCore_replyBounded
     obtain ⟨r, hr', rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
     have ht := hb p j pos s r (ProbOracleComp.support_simulate_subset _ _ hr')
     exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (by dsimp only; omega)
+  all_goals
+    have hlow := qLowerWith_run_lift_map_query_inr
+      (((x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).words.sum d.port.words).atParam p.secParam)
+      (lendSum (x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).lend d.port.lend p.secParam)
+      pos p.replyBound (by first | exact .inl (.inl qp) | exact .inl (.inr (.inl qm)))
+      Function.Embedding.inr (outerReply (OuterR₁ := RoutedNetR SubOut R)) s
+    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    exact (congrArg List.length (ReplacementQPT.reply_outerReply x.word m.word
+      (b := (y.sum b).word) (w.take p.replyBound))).trans_le (hr w)
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end

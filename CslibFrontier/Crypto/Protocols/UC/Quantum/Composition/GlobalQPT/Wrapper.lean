@@ -137,11 +137,7 @@ private theorem step_eq (p : PPTParam n) (ch : Unit ⊕ Unit) (w s : List Bool) 
     rfl
   · rw [ite_eq_left (rfl : true = true),
       wrapWord_forward cert nq tags (.inl (.inr ())) cardNQ p w s hb]
-    refine (congrArg _ (congrArg (qLowerWith _ _ _ _)
-      (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans
-        (Functor.map_map _ _ _)))).trans ?_
-    refine (congrArg _ ((qLowerWith_map _ _ _ _ _ _).trans
-      (congrArg _ (qLowerWith_query_inr _ _ _ _ _ _)))).trans ?_
+    refine (congrArg _ (qLowerWith_run_lift_map_query_inr _ _ _ _ _ _ _ _)).trans ?_
     simp only [Functor.map_map, lendSum, Sum.elim_inr, Sum.elim_inl, qpt_simps]
     rfl
 
@@ -218,24 +214,11 @@ theorem wrap_replyBounded
     obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
     have h1 := hb p (.inr y) pos s v (ProbOracleComp.support_simulate_subset _ _ hv)
     exact Nat.succ_le_succ (h1.trans (Nat.le_add_right _ _))
-  · have hlow : qLowerWith (((DepWordInterface.const (WordInterface.protocol subParty nq)).sum
-        iG).atParam p.secParam) (lendSum (lendSum lendS lendNQ) lG p.secParam) pos p.replyBound
-        (((Live.wrap (LNQ p.secParam) NR (LG p.secParam) (GS p.secParam) id
-          (ρ p.secParam p.corrupted)).handle (.inr (.inr j))).run s) =
-      (fun v : List Bool => ((Sum.inr (nq.replyDecoder.decode (v.take p.replyBound)) :
-        NetR ⊕ RoutedNetR SubOut NR), s)) <$>
-        ProbOracleComp.query
-          (spec := fun _ : (DeviceOperation ⊕ ((Unit ⊕ Unit) ⊕ iG.Channel)) × List Bool =>
-            List Bool)
-          (.inr (.inl (.inr ())), encProd encBits (encList encUnary)
-            (nq.query j, lentPositions (L := LNQ p.secParam j) pos (lendNQ p.secParam j)
-              Function.Embedding.inr)) :=
-      (congrArg (qLowerWith _ _ pos p.replyBound)
-        (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _))).trans
-        ((qLowerWith_map _ _ _ _ _ _).trans
-          ((congrArg _ (qLowerWith_query_inr _ _ _ _ _ _)).trans
-            ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
-              (Functor.map_map (f := FunctionOracleComp _) _ _ _))))
+  · have hlow := qLowerWith_run_lift_map_query_inr
+      (((DepWordInterface.const (WordInterface.protocol subParty nq)).sum iG).atParam p.secParam)
+      (lendSum (lendSum lendS lendNQ) lG p.secParam) pos p.replyBound
+      (.inl (.inr j)) Function.Embedding.inr
+      (Sum.inr : RoutedNetR SubOut NR → NetR ⊕ RoutedNetR SubOut NR) s
     obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
     exact Nat.succ_le_succ ((hu p j v).trans (Nat.le_add_left _ _))
 

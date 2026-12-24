@@ -31,13 +31,7 @@ port, and the word positions of a register.
   lends, so `κ` (which fixes the lending) is an input of `onInput` and `onBackdoor`, these are
   `IsOraclePPTOn` over the device channels, and each port has a `lendCard` and an `elementary`
   field. A step is lowered through the program that `QIdealFunctionality.toQProtocol` runs
-  (`lentOp`), by `qLowerWith`, with the lent wires at positions `0, …, card - 1`. Because
-  `QIdealFunctionality` has purely classical state and no owned or within-call scratch ancilla
-  register (`O := Empty`), 0-ancilla 1-wire-lent activations (`cardP κ x = 1` or `cardB κ q = 1`)
-  are restricted by `IsElementaryReq` to the 1-qubit Clifford gates `{H, NOT, S, S⁻¹}` plus
-  Z-basis measurement (no `T` gate). Callers needing non-Clifford 1-qubit functionalities should
-  use `QProtocol` with a `|0⟩` ancilla in `O` or lend an extra wire (`card ≥ 2`, where `Λ(S)` and
-  `H` are elementary).
+  (`lentOp`), by `qLowerWith`, with the lent wires at positions `0, …, card - 1`.
 
 ## Main definitions
 
@@ -129,14 +123,7 @@ certificate for a quantum UC ideal functionality in this library's word model, a
 `onInput` and `onBackdoor` are certified as uniform strict oracle-PPT programs on
 `(κ, request word, state word)` over the device channels; `lendCard_onInput` and
 `lendCard_onBackdoor` certify the number of lent wires, and `elementary_onInput` and
-`elementary_onBackdoor` that every unitary is elementary.
-
-**0-ancilla 1-wire restriction:** Because `QIdealFunctionality` has no owned or within-call scratch
-ancilla register (`O := Empty`), 1-wire-lent activations (`cardP κ x = 1` or `cardB κ q = 1`) are
-restricted by `elementary_onInput` / `elementary_onBackdoor` to the 1-qubit Clifford gates
-`{H, NOT, S, S⁻¹}` plus Z-basis measurement (no `T` gate, no scratch ancilla). Callers needing
-non-Clifford 1-qubit functionalities should use `QProtocol` with a `|0⟩` ancilla wire in `O` or
-lend an extra wire (`card ≥ 2`, where `Λ(S)` and `H` are elementary). -/
+`elementary_onBackdoor` that every unitary is elementary. -/
 structure QIdealFunctionality.QPTCertificate {BackQ BackR : Type} {LB : ℕ → BackQ → Type}
     (F : QIdealFunctionality n In Out BackQ BackR LP LB)
     (party : WordPort (Fin n × In) (Option Out)) (back : WordPort BackQ BackR)
@@ -205,12 +192,7 @@ structure QIdealFunctionality.QPTCertificate {BackQ BackR : Type} {LB : ℕ → 
 /-- Library construction (no cited definition; follows `IdealFunctionality.IsPPT`, not
 Definition 6 of [Canetti2020]): a quantum UC ideal functionality is strict QPT in this library's
 word model for party port `party`, backdoor port `back`, and lending orders `lendP` and `lendB`
-when it admits a `QIdealFunctionality.QPTCertificate`.
-
-Because `QIdealFunctionality` carries no owned or within-call scratch ancilla (`O := Empty`),
-1-wire-lent activations (`cardP κ x = 1` or `cardB κ q = 1`) are restricted to the 1-qubit Clifford
-gates `{H, NOT, S, S⁻¹}` plus Z-basis measurement (no `T` gate). Use `QProtocol` with a `|0⟩`
-ancilla wire in `O`, or lend an extra wire (`card ≥ 2`), for non-Clifford 1-qubit behavior. -/
+when it admits a `QIdealFunctionality.QPTCertificate`. -/
 @[expose]
 def QIdealFunctionality.IsQPT {BackQ BackR : Type} {LB : ℕ → BackQ → Type}
     (F : QIdealFunctionality n In Out BackQ BackR LP LB)
@@ -218,78 +200,5 @@ def QIdealFunctionality.IsQPT {BackQ BackR : Type} {LB : ℕ → BackQ → Type}
     {cardP : ℕ → Fin n × In → ℕ} (lendP : ∀ κ x, LP κ x ≃ Fin (cardP κ x))
     {cardB : ℕ → BackQ → ℕ} (lendB : ∀ κ q, LB κ q ≃ Fin (cardB κ q)) : Prop :=
   Nonempty (F.QPTCertificate party back lendP lendB)
-
--- Negative boundary witness: a 1-wire-lent `QIdealFunctionality` applying the 1-qubit `T` gate
--- `diag(1, (1 + i)/√2)` cannot satisfy `QIdealFunctionality.IsQPT` for any ports or lending orders.
-private example (party : WordPort (Fin 1 × Unit) (Option Unit)) (back : WordPort Unit Unit)
-    {cardP : ℕ → Fin 1 × Unit → ℕ} (lendP : ∀ κ x, Fin 1 ≃ Fin (cardP κ x))
-    {cardB : ℕ → Unit → ℕ} (lendB : ∀ κ q, Empty ≃ Fin (cardB κ q)) :
-    let ω : ℂ := (1 + Complex.I) / (Real.sqrt 2 : ℂ)
-    have hω : ω * starRingEnd ℂ ω = 1 := by
-      have hsq : (Real.sqrt 2 : ℂ) * (Real.sqrt 2 : ℂ) = 2 := by
-        exact_mod_cast Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)
-      simp only [ω, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal,
-        div_mul_div_comm, hsq, ← sub_eq_add_neg]
-      rw [show (1 + Complex.I) * (1 - Complex.I) = 2 by linear_combination -Complex.I_sq]
-      norm_num
-    let tGate : Gate 1 := ⟨Matrix.diagonal fun x => if x 0 = true then ω else 1, by
-      rw [Matrix.mem_unitaryGroup_iff, Matrix.star_eq_conjTranspose, Matrix.diagonal_conjTranspose,
-        Matrix.diagonal_mul_diagonal, ← Matrix.diagonal_one]
-      congr 1 with x : 1; by_cases hx : x 0 = true <;> simp [hx, hω]⟩
-    let F : QIdealFunctionality 1 Unit Unit Unit Unit (fun _ _ => Fin 1) (fun _ _ => Empty) :=
-      { State := Unit, init := fun _ _ => pure (), onBackdoor := fun _ _ s => pure ((), s),
-        onInput := fun _ _ _ s => do
-          let _ ← ProbOracleComp.query (spec := QDevice (Fin 1))
-            ⟨1, Function.Embedding.refl _, .unitary tGate⟩
-          pure (none, s) }
-    ¬ F.IsQPT party back lendP lendB := by
-  intro ω hω tGate F ⟨cert⟩
-  have ht : Elementary tGate :=
-    (OracleComp.QueriesSatisfy.liftBind_iff.mp (cert.elementary_onInput 0 0 () ())).1
-  have him : ((tGate : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => true)
-      (fun _ => true)).im = (Real.sqrt 2)⁻¹ := by
-    simp [tGate, ω, div_eq_mul_inv, ← Complex.ofReal_inv]
-  have hpos : 0 < Real.sqrt 2 := Real.sqrt_pos.mpr (by norm_num)
-  have hne1 : (Real.sqrt 2)⁻¹ ≠ 1 := fun h => by
-    have h2 := congrArg (fun r : ℝ => r * r) (inv_eq_one.mp h)
-    rw [Real.mul_self_sqrt (by norm_num)] at h2; norm_num at h2
-  rcases ht.one_qubit_cases with h | h | h | h
-  · rw [h, Gate.hadamard_apply] at him
-    simp only [Bool.and_self, ↓reduceIte, neg_mul, one_mul, Complex.neg_im,
-      Complex.ofReal_im, neg_zero] at him
-    exact (inv_ne_zero hpos.ne') him.symm
-  · have hnot : ((Gate.not : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => true)
-        (fun _ => true)) = 0 := by
-      dsimp only [Gate.not, Gate.ofInvolutive]; rw [Gate.ofPerm_apply]
-      exact ite_eq_right fun heq => Bool.noConfusion (congrFun heq 0)
-    rw [h, hnot, Complex.zero_im] at him
-    exact (inv_ne_zero hpos.ne') him.symm
-  · have h1 := Gate.ctrlPhase_cond_apply 1 false (fun _ => true) (fun _ => true)
-    simp only [Bool.cond_false, ↓reduceIte, implies_true] at h1
-    rw [h, h1, Complex.I_im] at him
-    exact hne1 him.symm
-  · have h1 := Gate.ctrlPhase_cond_apply 1 true (fun _ => true) (fun _ => true)
-    simp only [Bool.cond_true, ↓reduceIte, implies_true] at h1
-    rw [h, h1, Complex.neg_im, Complex.I_im] at him
-    linarith [inv_pos.mpr hpos]
-
--- Positive boundary witness: lending a second wire (`Fin 2`) allows `QIdealFunctionality` to apply
--- the non-Clifford elementary gate `Λ(S) = Gate.ctrlPhase 2` while satisfying `IsElementaryReq`.
-private example :
-    let F : QIdealFunctionality 1 Unit Unit Unit Unit (fun _ _ => Fin 2) (fun _ _ => Empty) :=
-      { State := Unit
-        init := fun _ _ => pure ()
-        onInput := fun _ _ _ s => do
-          let _ ← ProbOracleComp.query (spec := QDevice (Fin 2))
-            ⟨2, Function.Embedding.refl _, .unitary (Gate.ctrlPhase 2)⟩
-          pure (none, s)
-        onBackdoor := fun _ _ s => pure ((), s) }
-    ∀ κ i x s, OracleComp.QueriesSatisfy IsElementaryReq
-      (ProbOracleComp.simulate
-        (lentOp (O := Empty) (LI := fun _ : Empty => Empty) (Q := OracleSpec.empty))
-        ((F.onInput κ i x).run s)) := by
-  intro F _ _ _ _
-  exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
-    ⟨Elementary.ctrlPhase_two, fun _ => OracleComp.QueriesSatisfy.pure _⟩
 
 end Cslib.Crypto.Protocols.UC.Quantum

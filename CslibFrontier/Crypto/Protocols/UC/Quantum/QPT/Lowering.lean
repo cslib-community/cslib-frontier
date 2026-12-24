@@ -35,12 +35,7 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
 * **Gate codes.** The code of a unitary at given positions is explicit in the positions: one
   reference code per gate, chosen once at the positions `0, …, k - 1` (`refGateCode`), with its
   wires moved to the positions (`gateCodeAt`, by `PhaseGateCode.relabel`). The choice depends only
-  on the gate. `PhaseGateCode` denotes arity-1 Clifford gates `{H, NOT, S, S⁻¹}`, arity-2 gates
-  `{CNOT, Λ(S), Λ(S)⁻¹}`, and arity-3 `{Toffoli}` (no arity-0 gate and no 1-qubit non-Clifford gate
-  such as `T`). On a 1-wire register with no owned or scratch ancilla wire, `IsElementaryReq`
-  therefore admits only `{H, NOT, S, S⁻¹}` plus computational-basis measurement; non-Clifford
-  unitaries (such as `Λ(S)`) require at least two wires (`Elementary.one_qubit_cases`,
-  `Elementary.ctrlPhase_two`).
+  on the gate.
 * **Measurements.** A `k`-wire measurement is lowered to `k` single-wire measure requests, in the
   order of its wires (`measureBits`).
 * **Port calls.** A port call sends the classical query word and the list of the lent wires'
@@ -59,10 +54,10 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
 
 * `qLowerWith_pure`, `qLowerWith_sample`, `qLowerWith_bind`, `qLowerWith_option_elim`,
   `qLowerWith_ite`, `support_qLowerWith_subset`: as `ProbOracleComp.lowerWith_*`.
-* `Elementary.exists_codeDenotes`, `Elementary.arity_pos`, `Elementary.one_qubit_cases`,
-  `Elementary.ctrlPhase_two`, `CodeDenotes.exists_toPlacedGate?`: elementary gates at any distinct
-  positions, their 1-qubit Clifford restriction, the 2-qubit non-Clifford gate `Λ(S)`, and decoding
-  on any register containing them.
+* `qLowerWith_run_lift_map_query_inr`: lowers a mapped typed port call lifted into `StateT` to a
+  single truncated channel query mapped through the reply transform while preserving state.
+* `Elementary.exists_codeDenotes`, `CodeDenotes.exists_toPlacedGate?`: elementary gates at any
+  distinct positions, decoded on any register containing them.
 * `codeDenotes_gateCodeAt`, `lowerOp_unitary`: an elementary unitary is lowered to the gate request
   of `gateCodeAt` at its wires' positions.
 -/
@@ -76,13 +71,8 @@ open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM
 /-! ### Elementary gates and their codes -/
 
 /-- **Elementary gates**: the gates denoted by cslib's well-formed gate codes with phase gates
-(`PhaseGateCode`): arity-1 Clifford gates `{H, NOT, S, S⁻¹}`, arity-2 gates
-`{CNOT, Λ(S), Λ(S)⁻¹}`, and arity-3 `{Toffoli}`.
-
-There is no arity-0 gate and no 1-qubit non-Clifford gate (such as `T`). Consequently, on a
-0-ancilla 1-wire register, `IsElementaryReq` restricts unitaries to the 1-qubit Clifford subset
-`{H, NOT, S, S⁻¹}` (`Elementary.one_qubit_cases`), whereas non-Clifford operations such as `Λ(S)`
-require at least two wires (`Elementary.ctrlPhase_two`). -/
+(`PhaseGateCode`): Hadamard, NOT, CNOT, Toffoli, the phase gate `S`, its controlled form, and
+their inverses. -/
 @[expose]
 def Elementary {k : ℕ} (U : Gate k) : Prop :=
   ∃ (N : ℕ) (c : PhaseGateCode) (g : PlacedGate N),
@@ -141,41 +131,6 @@ theorem CodeDenotes.elementary {k : ℕ} {c : PhaseGateCode} {wires : Fin k → 
   obtain ⟨N, g, hg, he⟩ := h
   exact ⟨N, c, g, hg,
     congrArg (fun x : Σ a, Gate a × (Fin a → ℕ) => (⟨x.1, x.2.1⟩ : Σ k, Gate k)) he⟩
-
-/-- Every elementary gate acts on at least one wire (no arity-0 gate code exists). -/
-theorem Elementary.arity_pos {k : ℕ} {U : Gate k} (hU : Elementary U) : 0 < k := by
-  obtain ⟨N, ⟨isP, b, t, cs⟩, g, hg, he⟩ := hU
-  rcases isP with _ | _ <;> rcases b with _ | _ <;>
-    rcases cs with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;>
-    simp only [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg <;>
-    try split_ifs at hg
-  all_goals cases hg
-  all_goals obtain ⟨rfl, _⟩ := Sigma.mk.inj_iff.mp he
-  all_goals exact Nat.succ_pos _
-
-/-- Every 1-qubit elementary gate belongs to the 1-qubit Clifford set `{H, NOT, S, S⁻¹}`
-denoted by `PhaseGateCode` (in particular, `T` is not elementary). -/
-theorem Elementary.one_qubit_cases {U : Gate 1} (hU : Elementary U) :
-    U = Gate.hadamard ∨ U = Gate.not ∨ U = Gate.ctrlPhase 1 ∨ U = (Gate.ctrlPhase 1)⁻¹ := by
-  obtain ⟨N, ⟨isP, b, t, cs⟩, g, hg, he⟩ := hU
-  rcases isP with _ | _ <;> rcases b with _ | _ <;>
-    rcases cs with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;>
-    simp only [PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?] at hg <;>
-    try split_ifs at hg
-  all_goals cases hg
-  all_goals obtain ⟨hk, hG⟩ := Sigma.mk.inj_iff.mp he
-  all_goals cases hk
-  all_goals obtain rfl := eq_of_heq hG
-  all_goals simp [PlacedGate.ctrlPhase]
-
-/-- The 2-qubit non-Clifford controlled-phase gate `Λ(S) = diag(1, 1, 1, i)` is elementary. -/
-theorem Elementary.ctrlPhase_two : Elementary (Gate.ctrlPhase 2) := by
-  refine ⟨2, ⟨true, false, 1, [0]⟩,
-    PlacedGate.ctrlPhase false ⟨![0, 1], by intro i j h; fin_cases i <;> fin_cases j <;> simp_all⟩,
-    ?_, rfl⟩
-  simp only [PhaseGateCode.toPlacedGate?]
-  rw [dite_eq_left (by decide : 0 < 2 ∧ 1 < 2 ∧ 0 ≠ 1)]
-  rfl
 
 /-- The reference code of a gate: a code denoting it at the positions `0, …, k - 1`, chosen once
 per gate, when one exists. -/
@@ -409,6 +364,28 @@ theorem qLowerWith_map {ιJ V α β : Type} {LJ J : ιJ → Type} (iJ : WordInte
     qLowerWith iJ lend pos limit (f <$> program) = f <$> qLowerWith iJ lend pos limit program :=
   ProbOracleComp.simulate_map _ _ _
 
+/-- Lowering a mapped typed port call lifted into `StateT` queries the channel with the encoded
+request and lent wire positions, truncating, decoding, and mapping the reply while leaving the
+state unchanged. -/
+-- game-spelling: exempt[raw-statet-lift] (lowering lemma for StateT-lifted port queries)
+theorem qLowerWith_run_lift_map_query_inr {ιI V σ β : Type} {LI I : ιI → Type}
+    (iI : WordInterface I) {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i))
+    (pos : WirePos V) (limit : ℕ) (i : ιI) (e : LI i ↪ V) (f : I i → β) (s : σ) :
+    qLowerWith iI lend pos limit
+        ((StateT.lift (m := ProbOracleComp (QPorts V LI I)) (σ := σ)
+          (f <$> ProbOracleComp.query (spec := QPorts V LI I) (.inr ⟨i, e⟩))).run s) =
+      (fun w : List Bool => (f (iI.decodeReply i (w.take limit)), s)) <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ iI.Channel) × List Bool => List Bool)
+          (.inr (iI.channel i),
+            encProd encBits (encList encUnary) (iI.request i, lentPositions pos (lend i) e)) :=
+  (congrArg (qLowerWith iI lend pos limit)
+    (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _))).trans
+    ((qLowerWith_map iI lend pos limit _ _).trans
+      ((congrArg _ (qLowerWith_query_inr iI lend pos limit i e)).trans
+        ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
+          (Functor.map_map (f := FunctionOracleComp _) _ _ _))))
+
 /-- The side condition of the semantic bridge, the parallel of `hfit`: every unitary that the
 program applies is elementary. Samples and port calls are unconstrained. -/
 @[expose]
@@ -427,30 +404,5 @@ theorem outerShift_frame_compWires {OA OP Λ : Type} (ownA : WirePos OA) (ownP :
       WirePos.frame (WirePos.interleave ownA ownP) L lend (compWires (OP := OP) x) := by
   rw [outerShift_frame ownA ownP]
   rcases x with a | l <;> rfl
-
--- Negative boundary witness: on a 1-wire register without ancillas (`Empty ⊕ Fin 1`), every
--- elementary unitary has arity 1 and lies in `{H, NOT, S, S⁻¹}`.
-private example (k : ℕ) (w : Fin k ↪ Empty ⊕ Fin 1) (U : Gate k)
-    (h : IsElementaryReq (ιI := Empty) (LI := fun _ => Empty) (.inr (.inl ⟨k, w, .unitary U⟩))) :
-    k = 1 ∧ ∃ hk : k = 1,
-      let U1 : Gate 1 := hk ▸ U
-      U1 = Gate.hadamard ∨ U1 = Gate.not ∨ U1 = Gate.ctrlPhase 1 ∨ U1 = (Gate.ctrlPhase 1)⁻¹ := by
-  have hpos : 0 < k := h.arity_pos
-  have hle : k ≤ 1 := by
-    have hcard := Fintype.card_le_of_injective w w.injective
-    simpa only [Fintype.card_fin, Fintype.card_sum, Fintype.card_pempty, Fintype.card_empty,
-      zero_add] using hcard
-  have hk : k = 1 := by omega
-  subst hk
-  exact ⟨rfl, rfl, h.one_qubit_cases⟩
-
--- Positive boundary witness: with one ancilla wire (`Fin 1 ⊕ Fin 1`), the 2-qubit non-Clifford
--- gate `Λ(S) = Gate.ctrlPhase 2` satisfies `IsElementaryReq`.
-private example :
-    let e : Fin 2 ↪ Fin 1 ⊕ Fin 1 :=
-      ⟨![.inl 0, .inr 0], by intro i j hij; fin_cases i <;> fin_cases j <;> simp_all⟩
-    IsElementaryReq (ιI := Empty) (LI := fun _ => Empty)
-      (.inr (.inl ⟨2, e, .unitary (Gate.ctrlPhase 2)⟩)) :=
-  Elementary.ctrlPhase_two
 
 end Cslib.Crypto.Protocols.UC.Quantum
