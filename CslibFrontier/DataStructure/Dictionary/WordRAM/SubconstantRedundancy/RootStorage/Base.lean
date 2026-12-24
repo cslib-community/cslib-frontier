@@ -63,10 +63,16 @@ downstream `RootStorage` modules under `#5349`:
 ## Main results
 
 * `RootStorage.canonical_rootBTree_bounds`, `RootStorage.ValidRootSlice.alloc_and_height_lt`,
-  `RootStorage.ValidRootSlice.toBTreeSliceRep`: level-1 root B+-tree bounds and slice conversion.
+  `RootStorage.ValidRootSlice.toBTreeSliceRep`, `RootStorage.validRootSlice_toBTreeSliceRep`:
+  level-1 root B+-tree bounds and slice conversion (including transport to a canonical
+  `RootForestEnv`).
 * `RootStorage.RootForestEnvValid.slice`, `RootStorage.RootForestEnvValid.pool`,
-  `RootStorage.canonicalRootForestEnv_valid`, `RootStorage.rootForestBits_le_allRootTablesBits_add`:
-  child validity, `ValidRegime` instantiation, and `O(R)` bit-budget theorem.
+  `RootStorage.canonicalRootForestEnv_valid`, `RootStorage.rootForestBits_le_allRootTablesBits_add`,
+  `RootStorage.canonical_root_caps_pos`: child validity, `ValidRegime` instantiation, `O(R)`
+  bit-budget theorem, and positivity of level-1 table and value-pool capacities.
+* `RootStorage.RootStorageRep.empty_zero`, `RootStorage.witnessRegimeOf`,
+  `RootStorage.exists_valid_rootForest_state`: empty-forest representation on zero-initialized
+  memory and shared `ValidRegime` / zero-state instantiation lemmas.
 
 ## Implementation notes
 
@@ -1208,189 +1214,149 @@ structure RootForestCoreRep {U V n R p_min q_min p_max q_max : ℕ}
         (rootMapOf fe mem u₁.val k.val).map fun idx =>
           (readRootQuot fe mem u₁.val idx, vals u₁.val idx)
 
-/-! ## Section 4: Closed Non-Vacuity Witnesses -/
+/-! ## Section 4: Shared Canonical Helpers and Closed Non-Vacuity Witness -/
 
-private theorem witnessRegime :
-    ValidRegime (thresholdN 1 1 ^ 2) 1 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2))
+/-- Transport `ValidRootSlice.toBTreeSliceRep` to slice `u₁` of a canonical `RootForestEnv`. -/
+theorem validRootSlice_toBTreeSliceRep {U V n R p_min q_min p_max q_max insCount : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} (u₁ : ℕ)
+    (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
+    (hins : insCount ≤ 2 * fe.tableCap1)
+    (hsl : ValidRootSlice (canonicalSchedule h) insCount sl mapFn) :
+    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice sl mapFn :=
+  have hse : rootSliceEnv fe u₁ =
+      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) :=
+    congrArg (fun e : RootForestEnv => BTreeSliceEnv.mk fe.w fe.streamBase
+      (rootSliceOff fe u₁) e.fpBits e.valLaneBits (e.fpBits + 8) e.tMin) hfe
+  hse.symm ▸ (congrArg RootForestEnv.nSlice hfe).symm ▸ (hsl.toBTreeSliceRep h (w := fe.w)
+    (streamBase := fe.streamBase) (sliceBitOff := rootSliceOff fe u₁)
+    (congrArg (2 * ·) (congrArg RootForestEnv.tableCap1 hfe) ▸ hins)).2
+
+/-- Both the level-1 root table capacity and the shared root value-pool capacity are positive in
+every `ValidRegime`. -/
+theorem canonical_root_caps_pos {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    1 ≤ (canonicalSchedule h).tableCap 1 ∧ 1 ≤ (canonicalSchedule h).rootValPoolCap := by
+  let P := canonicalSchedule h
+  have h2d := P.two_le_depth
+  have h1d : 1 < P.depth := Nat.lt_of_lt_of_le Nat.one_lt_two h2d
+  have hd2 : 1 ≤ P.delta 2 := delta_pos_of_le_depth h h2d
+  have hlow2 : P.nLow 2 < P.nFloor 2 :=
+    Nat.sub_lt (Nat.zero_lt_of_lt (P.delta_lt_nFloor 2 (by decide) h2d)) hd2
+  exact ⟨Nat.sub_pos_of_lt ((Nat.mul_le_mul_left (P.branchFactor 1) hlow2.le).trans_lt
+      ((P.nFloor_step_le 1 h1d).trans_lt
+        (Nat.lt_add_of_pos_right (delta_pos_of_le_depth h h1d.le)))),
+    Nat.sub_pos_of_lt ((Nat.mul_lt_mul_of_pos_left hlow2 (P.numNodes_pos 2)).trans_le
+      (P.numNodes_mul_nFloor_le_cap h2d))⟩
+
+/-- Zero-initialized memory satisfies `RootStorageRep` for the all-empty level-1 root forest of any
+`ValidRegime` and any `(w, streamBase, forestBitOff)`. -/
+theorem RootStorageRep.empty_zero {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w streamBase forestBitOff : ℕ) :
+    RootStorageRep h (canonicalRootForestEnv h w streamBase forestBitOff)
+      (fun _ => StorageTable.empty _ _ ((canonicalSchedule h).quotUniv_pos 1)
+        (canonicalSchedule h).val_pos) (fun _ => 0) := by
+  set fe := canonicalRootForestEnv h w streamBase forestBitOff
+  have hmem0 : ∀ b o k w', readBitsAt b o k w' (fun _ => 0) = 0 :=
+    fun _ _ _ _ => readBitSlice_zero rfl rfl
+  have hnot0 : ∀ b o k w' x, ¬ x < readBitsAt b o k w' (fun _ => 0) :=
+    fun _ _ _ _ _ hx => Nat.not_lt_zero _ (hmem0 _ _ _ _ ▸ hx)
+  have hc0 : rootCountsOf fe (fun _ => 0) = fun _ => 0 :=
+    funext fun _ => by simp only [rootCountsOf, readRootCount, hmem0, ite_self]
+  have hrm0 : ∀ u k, rootMapOf fe (fun _ => 0) u k = none := fun _ _ => by
+    simp only [rootMapOf, rootMapPrefix, readRootCount, hmem0, List.range_zero, List.find?_nil]
+  have hK : 0 < 2 * (rootPoolEnv fe).slabSize := Nat.mul_pos Nat.two_pos
+    (Nat.lt_of_lt_of_le (by decide : 0 < 4) (canonical_tailDirCap_lt_n h).1)
+  have hpool0 : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe (fun _ => 0))
+      (fun _ _ => 0) (fun _ => 0) := by
+    rw [hc0]
+    exact ⟨by simp only [sum_const_zero, Nat.zero_le],
+      by simp only [readDirField, hmem0, Nat.zero_mul, Nat.add_zero, sum_const_zero],
+      fun _ _ => ⟨Nat.zero_le _, by simp only [readDirField, hmem0, Nat.zero_mul, le_refl],
+        by simpa only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero] using hK,
+        fun _ hk => (Nat.not_lt_zero _ hk).elim⟩,
+      fun _ _ _ hj => (hnot0 _ _ _ _ _ hj).elim, fun _ hps => (hnot0 _ _ _ _ _ hps).elim,
+      fun _ _ _ hord => (Nat.not_lt_zero _ (by
+        simpa only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero] using hord)).elim,
+      fun _ hpt => (hnot0 _ _ _ _ _ hpt).elim⟩
+  exact ⟨fun _ _ => 0,
+    ⟨rfl, hpool0, fun _ _ => by simp only [readRootInsCount, hmem0, Nat.zero_le],
+      fun _ _ _ hi => (hnot0 _ _ _ _ _ hi).elim, fun _ _ _ hi _ _ => (hnot0 _ _ _ _ _ hi).elim,
+      fun _ _ => Or.inl ⟨by simp only [extractBTreeSlice, hmem0], funext (hrm0 _)⟩⟩,
+    fun _ _ => by simp only [StorageTable.query_empty, Option.map_none, hrm0]⟩
+
+/-- Concrete `ValidRegime` witness at `n = thresholdN 1 1` and `U = n ^ 2` for any positive value
+bound `V`. -/
+theorem witnessRegimeOf {V : ℕ} (hV : 1 ≤ V) :
+    ValidRegime (thresholdN 1 1 ^ 2) V (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2))
       1 1 1 1 := by
   have h4 := ValidRegime.four_le_thresholdLogN 1 1
   have htn := thresholdN_eq 1 1
-  have h410 : 4 ^ 10 ≤ thresholdLogN 1 1 := (by decide : 4 ^ 10 ≤ 2560000).trans
-    ((Nat.le_mul_of_pos_right _ (by decide : 1 ≤ (max 1 1 + 1 + 4) ^ 4)).trans
-      (poly_le_thresholdLogN 1 1))
-  refine ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, (pow_one _).ge, (pow_one _).le,
-    Nat.two_pow_pos _, Nat.pow_le_pow_right Nat.two_pos (by omega), ?_⟩
-  have hlog : thresholdLogN 1 1 ≤ Nat.log 2 (thresholdN 1 1) :=
-    (Nat.le_log_iff_pow_le Nat.one_lt_two (by
-      rw [htn]
-      exact (Nat.two_pow_pos _).ne')).mpr htn.symm.le
-  calc thresholdN 1 1 ^ 10 = (2 ^ (thresholdLogN 1 1 - 2) * 4) ^ 10 := by
-        rw [htn, show (4 : ℕ) = 2 ^ 2 by decide, ← Nat.pow_add, Nat.sub_add_cancel (by omega)]
-    _ = (2 ^ (thresholdLogN 1 1 - 2)) ^ 10 * 4 ^ 10 := Nat.mul_pow _ _ _
-    _ ≤ (2 ^ (thresholdLogN 1 1 - 2)) ^ 10 * Nat.log 2 (thresholdN 1 1) :=
-        Nat.mul_le_mul_left _ (h410.trans hlog)
+  refine ⟨le_rfl, le_rfl, le_rfl, hV, le_rfl, (pow_one _).ge, (pow_one _).le,
+    Nat.two_pow_pos _, htn ▸ Nat.pow_le_pow_right Nat.two_pos (by omega), ?_⟩
+  rw [htn, Nat.log_pow Nat.one_lt_two, show (2 ^ thresholdLogN 1 1) ^ 10 =
+      (2 ^ (thresholdLogN 1 1 - 2)) ^ 10 * (2 ^ 2) ^ 10 by
+    rw [← Nat.mul_pow, ← Nat.pow_add, Nat.sub_add_cancel (by omega)]]
+  exact Nat.mul_le_mul_left _ <| ((by decide : (2 ^ 2) ^ 10 ≤ 2560000).trans
+    ((Nat.le_mul_of_pos_right _ (by decide : 1 ≤ 6 ^ 4)).trans (poly_le_thresholdLogN 1 1)))
 
-private theorem rootForestBits_le_poly {fe : RootForestEnv} {w N : ℕ}
-    (hN : 8 ≤ N) (hnr : fe.numRoots ≤ N) (htc : fe.tableCap1 ≤ N)
-    (hpc : fe.poolCap ≤ N) (hK : fe.slabSize ≤ N) (hv0 : fe.valBits = 0)
-    (hptr : fe.ptrBits ≤ w) (hq : fe.quot1Bits ≤ w)
-    (hvl : fe.valLaneBits ≤ w) (hnm : fe.fpBits + 8 ≤ w)
-    (h2k : 2 * fe.tMin * (fe.fpBits + 2) ≤ w) (h2v : 2 * fe.tMin * fe.valLaneBits ≤ w)
-    (hnSl : fe.nSlice ≤ (8 * fe.tableCap1) / (fe.tMin - 1) + 64) :
-    rootForestBits fe ≤ 64 * N * N * w := by
-  have hfp : fe.fpBits ≤ w := by omega
-  have hq_div := (Nat.div_le_self (8 * fe.tableCap1) (fe.tMin - 1)).trans
-    (by omega : 8 * fe.tableCap1 ≤ 8 * N)
-  have hnd : (fe.fpBits + 8) + 2 * fe.tMin * (fe.fpBits + 2) +
-      2 * fe.tMin * fe.valLaneBits ≤ 3 * w := by omega
-  have h1sl : oneSliceBits fe ≤ 50 * N * w := by
-    dsimp only [oneSliceBits]
-    have h2v_Nw : 2 * fe.valLaneBits ≤ 2 * N * w := by nlinarith only [hvl, hN]
-    nlinarith only [Nat.mul_le_mul (by omega : fe.nSlice ≤ 16 * N) hnd, h2v_Nw]
-  have hdir : rootHdrBits fe + rootPoolDirFieldsOf fe * fe.ptrBits ≤ 12 * N * N * w := by
-    have hd1 := (Nat.div_le_self fe.tableCap1 fe.slabSize).trans htc
-    have hd2 := (Nat.div_le_self fe.poolCap fe.slabSize).trans hpc
-    have hf : 2 * fe.numRoots + rootPoolDirFieldsOf fe ≤ 12 * N * N := by
-      dsimp only [rootPoolDirFieldsOf]
-      nlinarith only [hnr, hd1, hd2, hK, hN]
-    dsimp only [rootHdrBits]
-    calc 2 * fe.numRoots * fe.ptrBits + rootPoolDirFieldsOf fe * fe.ptrBits
-        = (2 * fe.numRoots + rootPoolDirFieldsOf fe) * fe.ptrBits := by ring
-      _ ≤ (12 * N * N) * w := Nat.mul_le_mul hf hptr
-  have h64 : rootForestBits fe ≤ 64 * (N * N * w) := by
-    dsimp only [rootForestBits, rootForestMetaBits]
-    rw [hv0, Nat.mul_zero, Nat.add_zero]
-    have hnr_tc := Nat.mul_le_mul hnr htc
-    linarith only [hdir.trans_eq (by ring : 12 * N * N * w = 12 * (N * N * w)),
-      (Nat.mul_le_mul hnr h1sl).trans_eq (by ring : N * (50 * N * w) = 50 * (N * N * w)),
-      (Nat.mul_le_mul hnr_tc hfp).trans_eq (by ring : N * N * w = 1 * (N * N * w)),
-      (Nat.mul_le_mul hnr_tc hq).trans_eq (by ring : N * N * w = 1 * (N * N * w))]
-  exact h64.trans_eq (by ring)
-
--- Closed witness instantiating `canonicalRootForestEnv_valid`, `RootForestEnvValid.slice`,
--- `RootForestEnvValid.pool`, and `rootForestBits_le_allRootTablesBits_add`.
-private example :
-    ∃ totalBits s,
-      RootForestEnvValid (4 * thresholdLogN 1 1) totalBits 1
-        (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0) s ∧
-      BTreeEnvValid (4 * thresholdLogN 1 1) totalBits
-        (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0).nSlice
-        (rootSliceEnv (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0) 0) s ∧
-      RootPoolEnvValid (4 * thresholdLogN 1 1) totalBits 1
-        (rootPoolEnv (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0)) ∧
-      rootForestBits (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0) ≤
-        (canonicalSchedule witnessRegime).allRootTablesBits +
-          52000 * 2 ^ (thresholdLogN 1 1 - 2) := by
-  have hgen : ∀ {U V n R : ℕ} (L : ℕ) (h : ValidRegime U V n R 1 1 1 1),
-      V = 1 → n = 2 ^ L → U = n ^ 2 → 2560000 ≤ L →
-      U ≤ 2 ^ (4 * L) ∧ V ≤ 2 ^ (4 * L) ∧
-        rootForestBits (canonicalRootForestEnv h (4 * L) 0 0) + 1 ≤ 2 ^ (4 * L) := by
-    intro U V n R L h hV hn hU h2m
-    set w := 4 * L
-    set P := canonicalSchedule h
-    set fe := canonicalRootForestEnv h w 0 0
-    have hfitU : U ≤ 2 ^ w := by
-      rw [hU, hn, ← Nat.pow_mul]
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-    have hv0 : fe.valBits = 0 :=
-      (canonicalSchedule_valBound h ▸ hV ▸ Nat.clog_one_right 2 : Nat.clog 2 P.valBound = 0)
-    have hnr : fe.numRoots ≤ n :=
-      (P.numNodes_le_cap (Nat.one_le_of_lt P.two_le_depth)).trans_eq (canonicalSchedule_cap h)
-    obtain ⟨-, htd, h2tc, -⟩ := canonical_tailDirCap_lt_n h
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, hnm_w, h2k_w, h2v_w⟩ :=
-      canonical_rootBTree_bounds h hfitU
-    have h8n : 8 ≤ n := hn ▸ (by decide : 8 ≤ 2 ^ 4).trans
-      (Nat.pow_le_pow_right Nat.two_pos (by omega : 4 ≤ L))
-    have hptr_w : fe.ptrBits ≤ w := by
-      rw [show fe.ptrBits = Nat.clog 2 (P.cap + 2) from rfl, canonicalSchedule_cap h]
-      exact Nat.clog_le_of_le_pow ((by nlinarith only [h8n] : n + 2 ≤ n ^ 2).trans (hU ▸ hfitU))
-    have hrf_le : rootForestBits fe ≤ 64 * n * n * (4 * L) :=
-      rootForestBits_le_poly h8n hnr ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans h2tc.le)
-        ((Nat.sub_le _ _).trans (canonicalSchedule_cap h).le)
-        ((Nat.le_mul_of_pos_left _ (Nat.mul_pos Nat.two_pos (P.numNodes_pos 1))).trans htd.le)
-        hv0 hptr_w (canonical_quot1_w_le h hfitU)
-        (Nat.le_trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) h2v_w) hnm_w
-        (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ Nat.two_pos)) h2k_w)
-        (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_succ _)) h2v_w) le_rfl
-    have hwn : 256 * L + 1 ≤ n := (by nlinarith only [h2m] : 256 * L + 1 ≤ L * L).trans
-      ((sq L).symm ▸ (Nat.pow_le_two_pow (by decide : 1 ≤ 2)
-        (by omega : 4 * 2 ^ 2 ≤ L)).trans_eq hn.symm)
-    have hnn : n * (n * n) ≤ 2 ^ w := by
-      rw [hn, ← Nat.pow_add, ← Nat.pow_add]
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-    have hstep : 64 * n * n * (4 * L) + 1 ≤ (256 * L + 1) * (n * n) := by
-      rw [show 64 * n * n * (4 * L) = 256 * L * (n * n) by ring,
-        show (256 * L + 1) * (n * n) = 256 * L * (n * n) + n * n by ring]
-      exact Nat.add_le_add_left
-        (Nat.mul_le_mul (hn.symm ▸ Nat.one_le_two_pow) (hn.symm ▸ Nat.one_le_two_pow)) _
-    exact ⟨hfitU, hV ▸ Nat.one_le_two_pow,
-      ((Nat.add_le_add_right hrf_le 1).trans hstep).trans ((Nat.mul_le_mul_right _ hwn).trans hnn)⟩
-  set w := 4 * thresholdLogN 1 1
-  set fe := canonicalRootForestEnv witnessRegime w 0 0
-  obtain ⟨hfitU, hfitV, hfb_le⟩ := hgen (thresholdLogN 1 1) witnessRegime rfl (thresholdN_eq 1 1)
-    rfl ((Nat.le_mul_of_pos_right 2560000 (by positivity)).trans (poly_le_thresholdLogN 1 1))
-  let s : Memory.State :=
-    { mem := fun _ => 0, frontier := packedWords (rootForestBits fe + 1) 1 w }
-  have hv := canonicalRootForestEnv_valid witnessRegime (totalBits := rootForestBits fe + 1)
-    (streamBase := 0) (forestBitOff := 0) (s := s) hfitU hfitV
-    ((Nat.zero_add (rootForestBits fe)).trans_lt (Nat.lt_succ_self _)) hfb_le
-    (Nat.zero_add (packedWords (rootForestBits fe + 1) 1 w)).le
-  exact ⟨rootForestBits fe + 1, s, hv, hv.slice hv.numRoots_pos, hv.pool,
-    rootForestBits_le_allRootTablesBits_add witnessRegime⟩
-
--- Closed witness instantiating `RootStorageRep` on empty zero-initialized memory.
-private example :
-    RootStorageRep witnessRegime
-      (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0)
-      (fun _ => StorageTable.empty ((canonicalSchedule witnessRegime).idBits 1)
-        ((canonicalSchedule witnessRegime).tableCap 1)
-        ((canonicalSchedule witnessRegime).quotUniv_pos 1)
-        (canonicalSchedule witnessRegime).val_pos)
-      (fun _ => 0) ∧
-    (∀ u₁ : Fin ((canonicalSchedule witnessRegime).numNodes 1),
-      readRootCount (canonicalRootForestEnv witnessRegime (4 * thresholdLogN 1 1) 0 0)
-        (fun _ => 0) u₁.val = 0) := by
-  set w := 4 * thresholdLogN 1 1
-  set P := canonicalSchedule witnessRegime
-  set fe := canonicalRootForestEnv witnessRegime w 0 0
-  set mem : ℕ → ℕ := fun _ => 0
-  have hmem0 : ∀ b o k w', readBitsAt b o k w' mem = 0 := fun _ _ _ _ => readBitSlice_zero rfl rfl
-  have hc0 : rootCountsOf fe mem = fun _ => 0 := by
-    funext u
-    simp only [rootCountsOf, readRootCount, hmem0, ite_self]
-  have hK : 1 ≤ (rootPoolEnv fe).slabSize := by
-    have := (canonical_tailDirCap_lt_n witnessRegime).1
-    dsimp only [rootPoolEnv, fe, canonicalRootForestEnv]
+/-- Every `ValidRegime` admits a word width `w`, bitstream capacity `totalBits`, and
+zero-initialized `Memory.WellFormed` state validating `canonicalRootForestEnv h w 0 0`. -/
+theorem exists_valid_rootForest_state {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    ∃ (w totalBits : ℕ) (s : Memory.State),
+      s.mem = (fun _ => 0) ∧ Memory.WellFormed w s ∧
+      RootForestEnvValid w totalBits V (canonicalRootForestEnv h w 0 0) s := by
+  let totalBits := rootForestBits (canonicalRootForestEnv h 0 0 0) + 1
+  let c := Nat.clog 2 totalBits
+  let w := max (max (Nat.clog 2 U) (Nat.clog 2 V)) (c + 3)
+  let s : Memory.State := ⟨fun _ => 0, packedWords totalBits 1 w⟩
+  have hfit (x : ℕ) (hx : Nat.clog 2 x ≤ w) : x ≤ 2 ^ w :=
+    (Nat.le_pow_clog Nat.one_lt_two x).trans (Nat.pow_le_pow_right Nat.two_pos hx)
+  have hv := canonicalRootForestEnv_valid h (totalBits := totalBits) (streamBase := 0)
+    (forestBitOff := 0) (s := s)
+    (hfit U ((le_max_left _ _).trans (le_max_left _ _)))
+    (hfit V ((le_max_right _ _).trans (le_max_left _ _)))
+    ((Nat.zero_add _).trans_lt (Nat.lt_succ_self _))
+    (hfit totalBits ((Nat.le_add_right c 3).trans (le_max_right _ _)))
+    (Nat.zero_add _).le
+  have hw_pos : 0 < w := Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge
+  have hdiv : (totalBits * 1 + w - 1) / w ≤ totalBits + 1 :=
+    (Nat.div_le_div_right (by omega : totalBits * 1 + w - 1 ≤ totalBits + w)).trans
+      ((Nat.add_div_right totalBits hw_pos).le.trans
+        (Nat.add_le_add_right (Nat.div_le_self _ _) 1))
+  have hc : totalBits ≤ 2 ^ c := Nat.le_pow_clog Nat.one_lt_two totalBits
+  have hc_pos : 1 ≤ 2 ^ c := Nat.two_pow_pos c
+  have h8 : 2 ^ c * 8 ≤ 2 ^ w :=
+    Nat.pow_add 2 c 3 ▸ Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _)
+  have hfr : packedWords totalBits 1 w < 2 ^ w := by
+    dsimp only [packedWords]
     omega
-  have hpool0 : RootPoolRep 1 (rootPoolEnv fe) (rootCountsOf fe mem) (fun _ _ => 0) mem := by
-    rw [hc0]
-    exact ⟨by simp only [Finset.sum_const_zero, Nat.zero_le],
-      by simp only [readDirField, hmem0, Nat.zero_mul, Nat.add_zero, Finset.sum_const_zero],
-      fun _ _ => ⟨Nat.zero_le _,
-        by simp only [readDirField, hmem0, Nat.zero_mul, le_refl],
-        by
-          simp only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero]
-          omega,
-        fun _ hk => absurd hk (Nat.not_lt_zero _)⟩,
-      fun _ _ _ hj => absurd (by simpa only [readDirField, hmem0] using hj) (Nat.not_lt_zero _),
-      fun _ hps => absurd (by simpa only [readDirField, hmem0] using hps) (Nat.not_lt_zero _),
-      fun _ _ _ hord =>
-        absurd (by simpa only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero] using hord)
-          (Nat.not_lt_zero _),
-      fun _ hpt => absurd (by simpa only [readDirField, hmem0] using hpt) (Nat.not_lt_zero _)⟩
-  have hcore0 : RootForestCoreRep witnessRegime fe (fun _ _ => 0) mem :=
-    ⟨rfl, hpool0, fun _ _ => by simp only [readRootInsCount, hmem0, Nat.zero_le],
-      fun _ _ _ hi => absurd (by simpa only [readRootCount, hmem0] using hi) (Nat.not_lt_zero _),
-      fun _ _ _ hi _ _ =>
-        absurd (by simpa only [readRootCount, hmem0] using hi) (Nat.not_lt_zero _),
-      fun _ _ => Or.inl ⟨by simp only [extractBTreeSlice, hmem0], by
-        funext _
-        simp only [rootMapOf, rootMapPrefix, readRootCount, hmem0, List.range_zero,
-          List.find?_nil]⟩⟩
-  exact ⟨⟨fun _ _ => 0, hcore0, fun _ _ => by
-      simp only [StorageTable.query_empty, Option.map_none, rootMapOf, rootMapPrefix,
-        readRootCount, hmem0, List.range_zero, List.find?_nil]⟩,
-    fun _ => by simp only [readRootCount, hmem0]⟩
+  exact ⟨w, totalBits, s, rfl, ⟨hfr, fun _ => Nat.two_pow_pos w⟩, hv⟩
+
+/-- Closed witness instantiating `exists_valid_rootForest_state`, `RootForestEnvValid.slice`,
+`RootForestEnvValid.pool`, `rootForestBits_le_allRootTablesBits_add`, and
+`RootStorageRep.empty_zero` on zero-initialized memory. -/
+private example :
+    let h := witnessRegimeOf (V := 1) le_rfl
+    ∃ w totalBits s,
+      let fe := canonicalRootForestEnv h w 0 0
+      RootForestEnvValid w totalBits 1 fe s ∧
+      BTreeEnvValid w totalBits fe.nSlice (rootSliceEnv fe 0) s ∧
+      RootPoolEnvValid w totalBits 1 (rootPoolEnv fe) ∧
+      rootForestBits fe ≤
+        (canonicalSchedule h).allRootTablesBits + 52000 * 2 ^ (thresholdLogN 1 1 - 2) ∧
+      RootStorageRep h fe
+        (fun _ => StorageTable.empty _ _ ((canonicalSchedule h).quotUniv_pos 1)
+          (canonicalSchedule h).val_pos) s.mem ∧
+      ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1), readRootCount fe s.mem u₁.val = 0 := by
+  intro h
+  obtain ⟨w, totalBits, s, hs0, _, hv⟩ := exists_valid_rootForest_state h
+  refine ⟨w, totalBits, s, hv, hv.slice hv.numRoots_pos, hv.pool,
+    rootForestBits_le_allRootTablesBits_add h, ?_,
+    fun _ => readBitSlice_zero (congrFun hs0 _) (congrFun hs0 _)⟩
+  rw [hs0]
+  exact RootStorageRep.empty_zero h w 0 0
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

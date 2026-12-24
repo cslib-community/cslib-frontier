@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
@@ -91,8 +90,7 @@ theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → 
       RootPoolRep V (rootPoolEnv fe) counts vals mem') ∧
     (∀ counts, rootPoolPot (rootPoolEnv fe) counts mem' =
       rootPoolPot (rootPoolEnv fe) counts mem) :=
-  ⟨fun _ _ hp => hp.congr (fun _ _ => heq _ _ (Nat.le_add_right _ _))
-      (fun _ _ => heq _ _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))),
+  ⟨fun _ _ hp => rootPool_mem_congr hp heq,
     fun _ => Finset.sum_congr rfl fun _ _ =>
       congrArg (rootSlabPot _ _) (heq _ _ (Nat.le_add_right _ _))⟩
 
@@ -118,14 +116,11 @@ theorem rootKeyQuot_frame {w V : ℕ} {fe : RootForestEnv} {mem₁ mem₂ : ℕ 
   let l := Nat.le_add_right
   have hp := fun o k (h : o + k ≤ rootKeyArrOff fe) => hdisj o k (Or.inl h)
   have hpf := rootPool_frame_of_ge (V := V) fun o k h => hdisj o k (Or.inr h)
-  exact ⟨rootCountsOf_congr fun _ _ _ h => hp _ _ (h.trans (l _ _)),
-    fun u hu =>
-      ⟨hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
-            (by omega : 2 * u < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _)),
-        hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
-            (by omega : 2 * u + 1 < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _))⟩,
+  have hh := fun o k (_ : fe.forestBitOff ≤ o) (h : o + k ≤ rootSlicesOff fe) =>
+    hp o k (h.trans (l _ _))
+  exact ⟨rootCountsOf_congr hh,
+    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hh,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hh⟩,
     fun u hu => extractBTreeSlice_congr fun _ _ _ h => hp _ _ (h.trans
       (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
         (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
@@ -163,11 +158,9 @@ theorem slice_write_frame {w V u₁ : ℕ} {fe : RootForestEnv} {mem mem' : ℕ 
       (rootSlicesOff fe)).trans h))
   have hc := rootCountsOf_congr fun _ _ _ => hp _ _
   have hh : ∀ u < fe.numRoots, readRootCount fe mem' u = readRootCount fe mem u ∧
-      readRootInsCount fe mem' u = readRootInsCount fe mem u := fun _ hu' =>
-    ⟨hp _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ < 2 * fe.numRoots)) _),
-      hp _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ + 1 < 2 * fe.numRoots)) _)⟩
+      readRootInsCount fe mem' u = readRootInsCount fe mem u := fun u hu' =>
+    ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hp _ _,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hp _ _⟩
   have hf := rootPool_frame_of_ge (V := V) fun o k h => hq o k (((l _ _).trans (l _ _)).trans h)
   exact ⟨hc, hh, fun _ _ _ _ => ⟨hq _ _ (l _ _), hq _ _ ((l _ _).trans (l _ _))⟩,
     fun u hu' => (congrArg (rootMapPrefix fe mem' u) (hh u hu').1).trans
@@ -226,20 +219,13 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   have hk := fun o k (h : o + k ≤ rootKeyArrOff fe) => hq o k (h.trans (l _ _))
   have hs := fun o k (h : o + k ≤ rootSlicesOff fe) => hk o k (h.trans (l _ _))
   exact ⟨rootCountsOf_congr fun _ _ _ => hs _ _,
-    fun _ hu =>
-      ⟨hs _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ < 2 * fe.numRoots)) _),
-        hs _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ + 1 < 2 * fe.numRoots)) _)⟩,
+    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hs _ _,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hs _ _⟩,
     fun _ hu => extractBTreeSlice_congr fun _ _ _ h => hk _ _ (h.trans
       (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
         (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu) _)),
-    fun _ hu _ hi =>
-      have hl := (Nat.add_lt_add_left hi _).trans_le (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu)
-      ⟨hq _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _),
-        heq _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _)⟩⟩
+    fun _ hu _ hi => ⟨rootArr_read_congr hu hi fun _ _ _ => hq _ _,
+      rootArr_read_congr hu hi fun _ _ _ => heq _ _⟩⟩
 
 /-! ## Section 2: Word-Bounds and Header Primitives -/
 
@@ -1022,16 +1008,8 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
 
 /-- Concrete `ValidRegime` witness (`V = 3`) for non-vacuity examples. -/
 theorem witnessRegime3 :
-    ValidRegime (thresholdN 1 1 ^ 2) 3 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2)) 1 1 1 1 := by
-  have h4 := ValidRegime.four_le_thresholdLogN 1 1
-  have htn := thresholdN_eq 1 1
-  refine ⟨le_rfl, le_rfl, le_rfl, by decide, le_rfl, (pow_one _).ge, (pow_one _).le,
-    Nat.two_pow_pos _, htn ▸ Nat.pow_le_pow_right Nat.two_pos (by omega), ?_⟩
-  rw [htn, Nat.log_pow Nat.one_lt_two, show (2 ^ thresholdLogN 1 1) ^ 10 =
-      (2 ^ (thresholdLogN 1 1 - 2)) ^ 10 * (2 ^ 2) ^ 10 by
-    rw [← Nat.mul_pow, ← Nat.pow_add, Nat.sub_add_cancel (by omega)]]
-  exact Nat.mul_le_mul_left _ <| ((by decide : (2 ^ 2) ^ 10 ≤ 2560000).trans
-    ((Nat.le_mul_of_pos_right _ (by decide : 1 ≤ 6 ^ 4)).trans (poly_le_thresholdLogN 1 1)))
+    ValidRegime (thresholdN 1 1 ^ 2) 3 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2)) 1 1 1 1 :=
+  witnessRegimeOf (by decide)
 
 private example :
     ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
@@ -1061,36 +1039,7 @@ private example :
           t₂.frontier = s.frontier ∧
           memoryCost (rootClearOneGenProg (fe, u0.val)) t₁ + rootForestPot fe t₂.mem ≤ 14 ∧
           RootStorageRep hreg fe (Function.update emptyTbls u0 (emptyTbls u0)) t₂.mem := by
-  generalize htb : rootForestBits (canonicalRootForestEnv witnessRegime3 0 0 0) + 1 = totalBits
-  generalize hw : max (2 * thresholdLogN 1 1) (Nat.clog 2 totalBits + 2) = w
-  let s : Memory.State := { mem := fun _ => 0, frontier := packedWords totalBits 1 w }
-  have hbits : 0 + rootForestBits (canonicalRootForestEnv witnessRegime3 w 0 0) < totalBits :=
-    Nat.zero_add _ ▸ htb ▸ Nat.lt_succ_self _
-  have hv := canonicalRootForestEnv_valid witnessRegime3 (totalBits := totalBits) (streamBase := 0)
-    (forestBitOff := 0) (s := s)
-    (by rw [← hw, thresholdN_eq 1 1, ← Nat.pow_mul, mul_comm]
-        exact Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _))
-    ((Nat.le_succ 3).trans (Nat.pow_le_pow_right Nat.two_pos
-      (hw ▸ (Nat.le_add_left 2 _).trans (le_max_right _ _))))
-    hbits
-    ((Nat.le_pow_clog Nat.one_lt_two totalBits).trans
-      (Nat.pow_le_pow_right Nat.two_pos (hw ▸ le_trans (Nat.le_add_right _ 2) (le_max_right _ _))))
-    (Nat.zero_add _).le
-  have hw_pos : 0 < w := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge
-  have hwf : Memory.WellFormed w s :=
-    have hdiv : (totalBits * 1 + w - 1) / w ≤ totalBits := Nat.lt_succ_iff.mp <|
-      Nat.div_lt_of_lt_mul <| Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.add_pos_right _ hw_pos)
-        Nat.one_pos) (le_of_eq_of_le (congrArg (· + w) (Nat.mul_one totalBits))
-          (Nat.mul_succ w totalBits ▸
-            Nat.add_le_add_right (Nat.le_mul_of_pos_left totalBits hw_pos) w))
-    have hc := Nat.le_pow_clog Nat.one_lt_two totalBits
-    have h4 : 2 ^ Nat.clog 2 totalBits * 4 ≤ 2 ^ w :=
-      Nat.pow_add 2 _ 2 ▸ Nat.pow_le_pow_right Nat.two_pos (hw ▸ le_max_right _ _)
-    ⟨(Nat.add_le_add_right hdiv 2).trans_lt <|
-        (Nat.add_lt_add_of_le_of_lt hc (Nat.lt_of_lt_of_le (Nat.lt_succ_self 2)
-          (Nat.le_mul_of_pos_left 3 (Nat.two_pow_pos _)))).trans_le <|
-        (Nat.mul_one _ ▸ (Nat.mul_add (2 ^ Nat.clog 2 totalBits) 1 3).symm) ▸ h4,
-      fun _ => Nat.two_pow_pos _⟩
+  obtain ⟨w, totalBits, s, _, hwf, hv⟩ := exists_valid_rootForest_state witnessRegime3
   have h2c : 2 ≤ Nat.clog 2 ((canonicalSchedule witnessRegime3).cap + 2) :=
     (show 2 ≤ Nat.clog 2 (2 ^ 2) from (Nat.clog_pow 2 2 Nat.one_lt_two).ge).trans
       (Nat.clog_mono_right 2 (Nat.add_le_add_right (canonicalSchedule witnessRegime3).two_le_cap 2))
