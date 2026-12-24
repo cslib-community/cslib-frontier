@@ -82,7 +82,7 @@ private theorem mkRealMH_pivot_bit {c : ℕ} (hI : Inv κ c C hH s sF) (ω : Coi
   have hs : ((s.mh.bank (pivot C hH)).bits (mpGMWMultiSlot n κ w sl)).isSome = true := by
     rwa [hI.occ.mhOcc _ (pivot_notMem hH) w sl hib]
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hs
-  simp [mkRealMH, hb]
+  simp [mkRealMH, liftMH, hb]
 
 private theorem mkRealMH_pivot_val {c : ℕ} (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
     {w : ℕ} {sl : AuthGMWMultiSlot n} (hib : sl.inBounds κ)
