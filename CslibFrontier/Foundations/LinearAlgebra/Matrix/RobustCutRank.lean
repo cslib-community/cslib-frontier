@@ -55,7 +55,7 @@ blocks indexed by a nonempty `B` that carry its squared Frobenius norm. If `Y = 
 `R ≥ rank Z` satisfies `(1 - ε ^ 2) r (q - log₂ (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) R`. -/
 theorem rank_bound_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ}
     (ρ : B → Fin r → m) (κ : B → Fin r → n)
-    (hinj : Function.Injective fun x : B × Fin r × Fin r => (ρ x.1 x.2.1, κ x.1 x.2.2))
+    (hinj : ∀ β i j β' i' j', ρ β i = ρ β' i' → κ β j = κ β' j' → β = β' ∧ i = i' ∧ j = j')
     (hblock : ∀ β, Y.submatrix (ρ β) (κ β) = 1)
     (hnorm : ∑ i, ∑ j, Y i j ^ 2 ≤ r * Fintype.card B)
     {Z G : Matrix m n ℤ} {E : Matrix m n ℝ} {b q R : ℕ} {ε : ℝ}
@@ -72,7 +72,14 @@ theorem rank_bound_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ
           simp only [Fintype.sum_prod_type]
       _ = ∑ p ∈ univ.image fun x : B × Fin r × Fin r => (ρ x.1 x.2.1, κ x.1 x.2.2),
             E p.1 p.2 ^ 2 := by
-          rw [sum_image fun x _ y _ hxy => hinj hxy]
+          refine (sum_image (s := univ) (f := fun p : m × n => E p.1 p.2 ^ 2)
+            (g := fun x : B × Fin r × Fin r => (ρ x.1 x.2.1, κ x.1 x.2.2))
+            fun x _ y _ hxy => ?_).symm
+          obtain ⟨β, i, j⟩ := x
+          obtain ⟨β', i', j'⟩ := y
+          simp only [Prod.mk.injEq] at hxy
+          obtain ⟨h1, h2, h3⟩ := hinj β i j β' i' j' hxy.1 hxy.2
+          rw [h1, h2, h3]
       _ ≤ ∑ p : m × n, E p.1 p.2 ^ 2 :=
           sum_le_sum_of_subset_of_nonneg (subset_univ _) fun p _ _ => sq_nonneg _
       _ = ∑ i, ∑ j, E i j ^ 2 := Fintype.sum_prod_type' fun i j => E i j ^ 2
@@ -118,21 +125,16 @@ crossing and one internal to the column side: the `2 × 4` matrix `[I₂ I₂]` 
 blocks of size `r = 2`, whose row maps coincide. It satisfies the hypotheses of
 `rank_bound_of_identity_blocks`. -/
 private example :
-    Function.Injective (fun x : Fin 2 × Fin 2 × Fin 2 =>
-      ((fun (_ : Fin 2) (i : Fin 2) => i) x.1 x.2.1,
-        (fun (β : Fin 2) (j : Fin 2) => (β, j)) x.1 x.2.2)) ∧
+    (∀ (β : Fin 2) (i j : Fin 2) (β' : Fin 2) (i' j' : Fin 2), i = i' → (β, j) = (β', j') →
+      β = β' ∧ i = i' ∧ j = j') ∧
     (∀ β : Fin 2, (Matrix.of fun (i : Fin 2) (x : Fin 2 × Fin 2) =>
       if i = x.2 then (1 : ℝ) else 0).submatrix (fun i => i) (fun j => (β, j)) = 1) ∧
     ∑ i : Fin 2, ∑ x : Fin 2 × Fin 2,
       (Matrix.of fun (i : Fin 2) (x : Fin 2 × Fin 2) => if i = x.2 then (1 : ℝ) else 0) i x ^ 2 ≤
       (2 : ℕ) * Fintype.card (Fin 2) := by
-  refine ⟨fun x y h => ?_, fun β => ?_, ?_⟩
-  · obtain ⟨β, i, j⟩ := x
-    obtain ⟨β', i', j'⟩ := y
-    simp only [Prod.mk.injEq] at h
-    obtain ⟨h1, h2, h3⟩ := h
-    subst h1 h2 h3
-    rfl
+  refine ⟨fun β i j β' i' j' hi hj => ?_, fun β => ?_, ?_⟩
+  · simp only [Prod.mk.injEq] at hj
+    exact ⟨hj.1, hi, hj.2⟩
   · ext i j
     simp [_root_.Matrix.one_apply]
   · simp only [of_apply, ite_pow, one_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
