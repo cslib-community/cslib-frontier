@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescentTour
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentEdge
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # The edge procedure of the capped descent
@@ -202,7 +201,7 @@ theorem szPre_le {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : D.NodeLegal root k) :
   have hbits := bits_le hBud hk hc
   set ℓ := k.code
   have hlen := length_add_budget_le (budget := budget) (fun hs => hs.1) (fun hs hc' hl hq =>
-    (Nat.lt_add_of_pos_right (hBud.slack_pos (hs.2 _ hc'))).trans_le (hBud.child_le hl hq))
+    (Nat.lt_add_of_pos_right (hBud.slack_pos (hs.2 _ hc').1)).trans_le (hBud.child_le hl hq))
     (stack_records hk) hc
   have hMc : budget c ≤ budget root := by omega
   have ⟨hcb, hpb⟩ := callBits_preBits_le k
@@ -381,14 +380,7 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (capLayout_width (pk := fun _ : Unit => 0) (z := (x, ())) h (hP hx)
       (Nat.two_pow_pos _) hv).trans hG
   have hu : ∀ {g x x'}, Rb g x → Rb g x' → x = x' := fun h h' => h.1.unique h'.1
-  have hsp : a.step ≠ a.pre := by
-    intro h
-    rw [h] at hbs
-    have := hbs.symm.trans hbp
-    simp [stepBody, preBody, startStep, noStep] at this
   obtain ⟨hn, hnP⟩ := capDescent_need (Lb := (· < P)) root hnRow hβ
-  have hlB : Nat.size (B + K + 8) ≤ Nat.size B + 2 :=
-    Nat.size_le.mpr (by have := Nat.lt_size_self B; rw [pow_add]; omega)
   have hport : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z → port z.2 < B := by
     rintro ⟨x, k⟩ hz
     cases k with
@@ -396,19 +388,9 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     | _ =>
       simp only [port]
       omega
-  have hWe : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z →
-      width [B + K + 8, B + K + 8, (𝒟).pk root B z.2] ≤ W := by
-    intro z hz
-    have h1 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (Nat.lt_size_self (B + K + 8))
-    have h2 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow
-      (Nat.lt_size_self ((𝒟).pk root B z.2))
-    have h3 := hsz hz
-    simp only [width_cons, width_nil]
-    simp only [szPre, szBound, S0] at h3 hW
-    omega
   exact descent_edgeHyp (capDescent_valid hbaseV hlowV hN hadm root) hrow hpr hB hnth hdrop hcons
     hpair hunpair hRbw hfit hfitb (fun hz => le_trans (by have := hsz hz; omega) hW) hn hnP
-    hu hbs hbp hsp (capDescent_hyp hbaseV hlowV hN hadm root) hport hb hWe
+    hu hbs hbp (capDescent_hyp hbaseV hlowV hN hadm root) hport hb
 
 end Capped
 

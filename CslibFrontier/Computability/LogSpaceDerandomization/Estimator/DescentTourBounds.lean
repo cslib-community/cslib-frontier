@@ -307,11 +307,11 @@ structure Budgeted (budget : ρ → ℕ) (slack : ρ → ℕ → ℕ) (α : ℕ)
 
 variable {budget : ρ → ℕ} {slack : ρ → ℕ → ℕ} {α : ℕ}
 
-/-- The group of a record has a positive slack, since a pop node of the group costs digits
+/-- Every group of a row has a positive slack, since a pop node of the group costs digits
 (`Budgeted.pop_le`). -/
-theorem Budgeted.slack_pos (hB : D.Budgeted budget slack α) {c : ρ} {r : Record}
-    (h : D.RecordOk c r) : 0 < slack c r.code :=
-  Nat.pos_of_ne_zero fun h0 => by simpa [h0] using hB.pop_le (n := 1) h.1 (by omega)
+theorem Budgeted.slack_pos (hB : D.Budgeted budget slack α) {c : ρ} {ℓ : ℕ}
+    (h : ℓ < D.groups c) : 0 < slack c ℓ :=
+  Nat.pos_of_ne_zero fun h0 => by simpa [h0] using hB.pop_le (n := 1) h (by omega)
 
 /-- **The records cost at most the budget spent**: the digits of the records of a legal list,
 plus `α` times the budget of their row, are at most `α` times the budget of the root row. -/
