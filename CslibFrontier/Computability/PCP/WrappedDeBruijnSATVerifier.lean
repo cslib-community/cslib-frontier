@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.PathSampler
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSAT
 import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
