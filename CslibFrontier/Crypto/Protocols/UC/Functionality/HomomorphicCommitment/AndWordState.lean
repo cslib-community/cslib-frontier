@@ -170,6 +170,14 @@ def HComAndWordState.toHComAndState (s : HComAndWordState) : HComAndState where
   cases s
   rfl
 
+/-- The AND-slot table of `toHComAndState` reads sender `sender`'s association list, defaulting to
+`.idle`. -/
+theorem HComAndWordState.toHComAndState_andSlots (s : HComAndWordState) (sender : Fin 2)
+    (idD : ℕ) :
+    s.toHComAndState.andSlots sender idD =
+      (((if sender = 0 then s.andSlots0 else s.andSlots1)).lookup idD).getD .idle := by
+  simp only [HComAndWordState.toHComAndState, HComAndWordState.slot, HComAndWordState.andSlots]
+
 /-- Replacing the `hcom` field commutes with `toHComAndState`. -/
 theorem HComAndWordState.toHComAndState_setHCom (s : HComAndWordState) (h : HCom2WordState) :
     ({ s with hcom := h } : HComAndWordState).toHComAndState =
