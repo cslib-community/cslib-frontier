@@ -123,7 +123,7 @@ theorem constVarBody_digitProc {c pl pr qr J D b V : ℕ} {Ok : List ℕ → Pro
     have := Int.natCast_nonneg (p / q)
     omega
   · have hl := divLoop_runs (P := P) (w := w) (qE := .reg 2) (sfx := [q]) (J := J)
-      (n := D * t + b) hq0 (fun _ _ _ _ _ => by simp [Expr.eval])
+      (n := D * t + b) (fun _ _ _ _ _ => by simp [Expr.eval])
       (fun k hk m hm => hF _ (by simp) (by bound_entries)) (t - 1) (by omega) (p % q)
       (Nat.mod_lt _ hq0)
     rw [divStep_iterate] at hl
