@@ -343,14 +343,17 @@ register_result "sat-debate-notebook-program" where
     terminal path, the target included. Users give opposite \
     literals equal mass. If all opponents are swap-invariant, replacing one player's strategy \
     by any behavior strategy realizing its notebook on all reachable histories preserves the \
-    distribution of the final program transcript. Invariance is equality of realization \
-    probabilities under consistent swaps on the variables shown or supplied in a reachable \
-    history. This includes prefixes of paths of probability zero and paths ending at the fuel \
-    cutoff. Lemma 5 (sat-debate-notebook-average) supplies the notebook strategy under \
+    distribution of the final program transcript. The notebook is specified by its realization \
+    probabilities, as in sat-debate-notebook-average, and not by the paper's step-by-step \
+    procedure. Invariance is equality of realization probabilities under consistent swaps on \
+    the variables shown or supplied in a reachable history. This includes prefixes of paths of \
+    probability zero and paths ending at the fuel cutoff. Lemma 5 \
+    (sat-debate-notebook-average) supplies the notebook strategy under \
     perfect recall of that player and its own bound on the length of the argument list. Here \
-    it is given, so no recall assumption is needed. We allow 0 ≤ q ≤ 1. The paper uses its \
-    Section 3 graph, bounds the length of the argument list, strictly, where we bound the \
-    number of distinct variables in it, and takes 0 < q < 1. No graph existence or equilibrium is \
+    it is given, so the comparison needs no recall assumption. Without perfect recall such a \
+    strategy need not exist. We allow 0 ≤ q ≤ 1. The paper uses its Section 3 graph, bounds \
+    the length of the argument list, strictly, where we bound the number of distinct variables \
+    in it, and takes 0 < q < 1. No graph existence or equilibrium is \
     asserted. The source is an unrefereed preprint whose acknowledgements credit AI systems \
     with the proofs."
 
@@ -375,10 +378,11 @@ register_result "sat-debate-invariant-targets" where
     history. This includes prefixes of paths of probability zero and paths ending at the fuel \
     cutoff. For every variable the final program distribution is the same in the two subtrees \
     rooted at its opposite literals. The comparison starts after the target draw and makes \
-    sense even if one or both targets have probability zero. Thus we need neither even-handed \
-    users nor a restriction to variables they ask about. We allow any user distribution and 0 \
-    ≤ q ≤ 1 and need no perfect recall assumption. The paper assumes even-handed users and \
-    states the conclusion for variables they ask about, with its Section 3 graph, a strict \
-    bound on the length of the argument list where we bound the number of distinct variables \
-    in it, and 0 < q < 1. No graph existence or equilibrium is asserted. The source is \
-    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+    sense even if one or both targets have probability zero. For a target of positive \
+    probability this is the conditional distribution given the target. Thus we need neither \
+    even-handed users nor a restriction to variables they ask about. We allow any user \
+    distribution and 0 ≤ q ≤ 1 and need no perfect recall assumption. The paper assumes \
+    even-handed users and states the conclusion for variables they ask about, with its Section \
+    3 graph, a strict bound on the length of the argument list where we bound the number of \
+    distinct variables in it, and 0 < q < 1. No graph existence or equilibrium is asserted. The \
+    source is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."

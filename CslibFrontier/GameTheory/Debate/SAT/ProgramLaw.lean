@@ -41,7 +41,8 @@ noncomputable section
 variable {κ ι Msg Str : Type} {N r : ℕ} {G : κ → Fin N → Prop} [∀ c v, Decidable (G c v)]
 
 /-- `Invariant G r T σ` says that every consistent swap on the variables seen in a reachable
-history leaves its realization probability under `σ` unchanged. -/
+history leaves its realization probability under `σ` unchanged. See
+[HeckettCostaWaldchen2026, Section 4.4, p. 21]. -/
 @[expose] def Invariant [DecidableEq ι] (G : κ → Fin N → Prop) [∀ c v, Decidable (G c v)]
     (r : ℕ) (T : GameTree N ι Msg Str) {j : ι} (σ : Strategy N Msg Str j) : Prop :=
   ∀ e : History N Msg Str j, Reachable T e →
