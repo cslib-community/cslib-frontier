@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.TabCircuit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
-public import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.PaddedTable
-public import CslibFrontier.Computability.MCSP.NP
+import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 

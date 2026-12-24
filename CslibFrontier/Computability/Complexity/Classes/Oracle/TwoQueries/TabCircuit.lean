@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.TableauQ
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Tree
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
-public import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.EncLen
@@ -93,7 +93,7 @@ private def tabPrefEff (a : TabArg) : Str := if tabN a < 2 * tabT a then tabPref
 /-- The number of inputs that is given to the decoder. -/
 private def tabNEff (a : TabArg) : ℕ := if tabN a < 2 * tabT a then tabN a else 0
 
-theorem tabT_pos (a : TabArg) : 0 < tabT a := Nat.two_pow_pos _
+private theorem tabT_pos (a : TabArg) : 0 < tabT a := Nat.two_pow_pos _
 
 private theorem length_tabPrefEff_le (a : TabArg) : (tabPrefEff a).length ≤ tabNEff a := by
   unfold tabPrefEff tabNEff tabN
