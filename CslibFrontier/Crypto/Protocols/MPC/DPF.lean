@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Probability.StatisticalDistance.BindMixture
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -143,17 +142,6 @@ private theorem dpfGenTailParty_zero_snd (b : Bool) (stB : DPFNode κ) (β : Out
   rcases stB with ⟨_, ctrlB⟩
   cases b <;> cases ctrlB <;> rfl
 
-private theorem dpfCWOut_map_uniform [Fintype Out] [Nonempty Out]
-    (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
-    (b : Bool) (stB : DPFNode κ) (β : Out) :
-    (PMF.uniformOfFintype (BitString κ)).map (fun sOther =>
-      (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩
-        (Fin.elim0 : Fin 0 → Bool) β).snd) = PMF.uniformOfFintype Out := by
-  rw [show (fun sOther => (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩
-      (Fin.elim0 : Fin 0 → Bool) β).snd) = dpfCWOutEquiv convert b stB β ∘ convert from
-    funext (dpfGenTailParty_zero_snd prg convert b stB β),
-    ← PMF.map_comp, hconv, PMF.uniformOfFintype_map_equiv]
-
 private noncomputable def hybridTailDist :
     {n : ℕ} → ℕ → Bool → DPFNode κ → (Fin n → Bool) → Out → PMF ((Fin n → DPFCW κ) × Out)
   | _, 0, b, stB, α, β =>
@@ -181,30 +169,6 @@ private theorem hybridTailDist_zero_eq_real {n : ℕ} (b : Bool) (α : Fin n →
   cases b
   · rfl
   · exact PMF.bind_comm _ _ _
-
-private theorem hybridTailDist_self_eq_uniform [Fintype Out] [Nonempty Out]
-    (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out) :
-    ∀ {n : ℕ} (b : Bool) (stB : DPFNode κ) (α : Fin n → Bool) (β : Out),
-      hybridTailDist prg convert n b stB α β = PMF.uniformOfFintype ((Fin n → DPFCW κ) × Out)
-  | 0, b, stB, α, β => by
-    rw [Subsingleton.elim α Fin.elim0,
-      ← PMF.uniformOfFintype_map_equiv (Equiv.uniqueProd Out (Fin 0 → DPFCW κ)).symm,
-      ← dpfCWOut_map_uniform prg convert hconv b stB β, hybridTailDist, PMF.map_comp]
-    exact congrArg (PMF.map · _) (funext fun _ => Prod.ext (Subsingleton.elim _ _) rfl)
-  | m + 1, b, stB, α, β => by
-    simp only [hybridTailDist]
-    simp_rw [hybridTailDist_self_eq_uniform hconv b _ (Fin.tail α) β]
-    relabel_uniform ((Equiv.prodAssoc _ _ _).symm.trans
-      (Equiv.prodCongr (Fin.consEquiv (fun _ : Fin (m + 1) => DPFCW κ)) (Equiv.refl _)))
-
-private theorem hybridTailDist_n_eq_sim {n : ℕ} [Fintype Out] [Nonempty Out]
-    (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
-    (b : Bool) (α : Fin n → Bool) (β : Out) :
-    hybridKeyDist prg convert n b α β = ProbComp.eval (treeDPFSimKey κ n Out) := by
-  unfold hybridKeyDist
-  simp_rw [hybridTailDist_self_eq_uniform prg convert hconv b _ α β]
-  rw [eval_treeDPFSimKey]
-  relabel_uniform (dpfTreeKeyEquivProd κ n Out).symm
 
 private theorem dist_hybridTailDist_self_le [Fintype Out] [Nonempty Out] :
     ∀ {n : ℕ} (b : Bool) (stB : DPFNode κ) (α : Fin n → Bool) (β : Out),
@@ -249,6 +213,14 @@ private theorem dist_hybridKeyDist_n_sim_le {n : ℕ} [Fintype Out] [Nonempty Ou
   refine Probability.PMF.dist_bind_right_le_of_le _ _ _ fun sB _ => ?_
   exact (Probability.PMF.dist_map_le _ _ _).trans
     (dist_hybridTailDist_self_le prg convert b ⟨sB, b⟩ α β)
+
+private theorem hybridTailDist_n_eq_sim {n : ℕ} [Fintype Out] [Nonempty Out]
+    (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
+    (b : Bool) (α : Fin n → Bool) (β : Out) :
+    hybridKeyDist prg convert n b α β = ProbComp.eval (treeDPFSimKey κ n Out) := by
+  have hle := dist_hybridKeyDist_n_sim_le prg convert b α β
+  rw [hconv, dist_self] at hle
+  exact dist_eq_zero.mp (le_antisymm hle dist_nonneg)
 
 private theorem eval_stepAdv_real_and_ideal (b : Bool) :
     ∀ {n : ℕ} (ω : Fin n) (stB : DPFNode κ) (α : Fin n → Bool) (β : Out)

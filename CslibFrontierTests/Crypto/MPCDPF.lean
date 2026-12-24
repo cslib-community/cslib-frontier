@@ -242,14 +242,14 @@ example (D7 : DPFTreeKey 4 3 (ZMod 7) → PMF Bool) :
         ((7 : ℕ) : ℝ)⁻¹|) / 2 = 5 / 56
     simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Fin.val_zero, Fin.val_succ, add_zero]
     norm_num
-  refine ⟨?_, ?_, ?_, ?_, hdist, ?_⟩
-  · rw [Probability.PMF.exists_map_uniformOfFintype_eq_iff, BitString.card, ZMod.card]; decide
-  · intro κ
+  have hZMod7 (κ : ℕ) : ¬ ∃ convert : BitString κ → ZMod 7,
+      (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype (ZMod 7) := by
     rw [Probability.PMF.exists_map_uniformOfFintype_eq_iff, BitString.card, ZMod.card]
     intro hdvd
     have hcop : Nat.Coprime 7 (2 ^ κ) := (by decide : Nat.Coprime 7 2).pow_right κ
     have h1 : 7 ∣ 1 := hcop.dvd_of_dvd_mul_right (by simpa using hdvd)
     omega
+  refine ⟨hZMod7 4, hZMod7, ?_, ?_, hdist, ?_⟩
   · rw [Probability.PMF.exists_map_uniformOfFintype_eq_iff, BitString.card, ZMod.card]; decide
   · rw [Probability.PMF.exists_map_uniformOfFintype_eq_iff, BitString.card, BitString.card]
     decide

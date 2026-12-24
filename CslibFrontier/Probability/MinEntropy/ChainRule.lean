@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Probability.StatisticalDistance.BindMixture
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
