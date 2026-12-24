@@ -1051,10 +1051,10 @@ private example :
       (extractFastMeta fl s₁.mem).drainPos = 1 := by
   obtain ⟨w, fl, bp, θ_bkt, θ_fp, s₀, s_abs, curTr, oldTr, u₀, b₀, hv, hwf, hr, hinv, htiers,
     _, hss, hdp, hta, hsc, hb₀, hchk, hu_key⟩ := FastEpochInv.exists_one_old_buf_witness
-  have hqh : 0 < qEpochWhp fl.N / 2 :=
-    Nat.div_pos ((by decide : 2 ≤ 2 ^ 18).trans (Nat.pow_le_pow_left (two_le_slabScale fl.N) 18))
-      (by decide)
-  have hsub : (extractFastMeta fl s₀.mem).subStep < qEpochWhp fl.N / 2 := hss.symm ▸ hqh
+  have hsub : (extractFastMeta fl s₀.mem).subStep < qEpochWhp fl.N / 2 := by
+    have hq := two_mul_rIndepWhp_lt_qEpochWhp hv.thresh_le
+    have hs := sMaxWhp_pos fl.c fl.N
+    omega
   obtain ⟨hv_old, -⟩ := (ite_eq_left hsub).mp htiers.old_half
   have hchk' : bufCheckSlot oldTr (extractFastMeta fl s₀.mem).drainPos = some (b₀, 0) := by
     rwa [hdp]
