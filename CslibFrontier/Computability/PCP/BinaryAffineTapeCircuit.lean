@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.Counting
+import Mathlib.Data.List.Basic
 
 /-!
 # Boolean circuits for prepared affine verifier tapes
@@ -126,10 +127,8 @@ theorem decodeReplies_blocks (a : BinaryAffinePairedTapePlan)
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hw
     exact hlen q hq
   rw [← List.length_map (f := block), listRows_flatten _ hs, List.map_map]
-  simp only [Function.comp_def, List.zip_map_right, replyWidth]
-  induction a.requests with
-  | nil => rfl
-  | cons q rest ih => simp only [List.zip_cons_cons, List.map_cons, Prod.map_apply, id_eq, ih]
+  rw [List.zip_map_right, List.zip_eq_zipWith, List.zipWith_self, List.map_map]
+  rfl
 
 /-- The packed input reconstructs each reply up to the field width, even when the request list
 contains repeats or a reply is shorter than the field width. -/
@@ -149,16 +148,7 @@ theorem lookup_decodeReplies_blocks (a : BinaryAffinePairedTapePlan)
     (a.decodeReplies (a.requests.flatMap block)).lookup q =
       some (unpackReply a.comparisons.modulusTail.length (block q)) := by
   rw [decodeReplies_blocks a block hlen]
-  generalize a.requests = requests at hq ⊢
-  induction requests with
-  | nil => simp at hq
-  | cons r rest ih =>
-    by_cases h : q = r
-    · subst r
-      simp
-    · have hm := (List.mem_cons.mp hq).resolve_left h
-      have hb : (q == r) = false := Bool.eq_false_iff.mpr fun heq => h (beq_iff_eq.mp heq)
-      simp [List.lookup, hb, ih hm]
+  exact List.lookup_graph (fun r => unpackReply a.comparisons.modulusTail.length (block r)) hq
 
 /-- The finite lookup table returns the bounded packed reply to any listed request. -/
 theorem lookup_decodeReplies_pack (a : BinaryAffinePairedTapePlan)

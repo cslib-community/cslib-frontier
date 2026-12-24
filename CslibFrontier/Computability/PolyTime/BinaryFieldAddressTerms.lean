@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import CslibFrontier.Tactic.PolyTime
@@ -247,14 +248,9 @@ private theorem sum_filter_factor_eq {R : Type*} [AddCommMonoid R]
     ((terms.filter (fun term => term.factors == factors)).map f).sum =
       ∑ i ∈ (Finset.univ : Finset (Fin terms.length)).filter
         (fun i => terms[i].factors = factors), f terms[i] := by
-  rw [Finset.sum_filter]
-  calc
-    _ = (terms.map fun term => if term.factors = factors then f term else 0).sum := by
-      induction terms with
-      | nil => rfl
-      | cons term rest ih =>
-        by_cases h : term.factors = factors <;> simp [h, ih]
-    _ = _ := (Fin.sum_univ_fun_getElem _ _).symm
+  rw [Finset.sum_filter, List.sum_map_filter]
+  simp only [beq_iff_eq]
+  exact (Fin.sum_univ_fun_getElem _ _).symm
 
 /-- Collecting identical factor lists preserves the decoded polynomial. -/
 theorem polynomialOfTerms_collectTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
