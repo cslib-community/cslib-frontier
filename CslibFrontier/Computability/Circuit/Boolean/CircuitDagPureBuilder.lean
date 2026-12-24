@@ -46,6 +46,8 @@ it. The traced sorter builders of `CircuitDagSortBuilder` and their steps are pu
   `D` splits into the sorter of depth `d` and its nine steps, each of whose states sits in `D`.
 * `DagState.buildSortTraceAux_one_cases`: the same split at depth one, down to the comparator
   layer and the identity wiring at each sort root.
+* `DagState.buildHalves_nodes`, `DagState.buildChain_nodes`: the nodes that a pairing of halves
+  and a chain append; `Dag.buildHalves_id_code`: pairing two identity wirings is the identity.
 
 ## Notation
 
@@ -299,6 +301,74 @@ theorem buildSortTraceAux_one_cases {D : Dag WireExpr S F} {r cmpT cmpF : ℕ}
   exact ⟨step hid0x hr1 hIn1 hr3 hIn3 hr5 hIn5 hr7 hIn7 hr8 hIn8,
     step hid0x hr2 hIn2 hr4 hIn4 hr6 hIn6 hr7 hIn7 hr9 hIn9⟩
 
+/-- The three nodes that `DagState.buildHalves` appends, once its final state sits in `D`: the
+parallel pair of the halves, the collecting wiring and their composition at the returned index. -/
+theorem buildHalves_nodes {D : Dag WireExpr S F} {s s' : DagState WireExpr S F} {a b n r l rt x : ℕ}
+    (h : s.buildHalves a b n r l rt = (s', x)) (hIn : s'.InDag D) :
+    ∃ par w, D.nodes[par]? = some (.parallel (n * r) (n * r) l rt) ∧
+      D.nodes[w]? = some (.wire (a * 2 + n * r + (b * 2 + n * r)) ((a + b) * 2 + (n + n) * r)
+        (DagSort.collectExpr a b n r)) ∧
+      D.nodes[x]? = some (.comp ((n + n) * r) w par) := by
+  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp h
+  dsimp only [buildHalves] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x]
+  exact ⟨_, _, h1x, h2x, h3x⟩
+
+/-- The five nodes that `DagState.buildChain` appends, once its final state sits in `D`: an
+identity wiring, its parallel pair with `snd`, the composition with `fst`, the output wiring and
+the outer composition at the returned index. -/
+theorem buildChain_nodes {D : Dag WireExpr S F} {s s' : DagState WireExpr S F}
+    {input a b n m r fst snd x : ℕ} (h : s.buildChain input a b n m r fst snd = (s', x))
+    (hIn : s'.InDag D) :
+    ∃ idn par inner w, D.nodes[idn]? = some (.wire (a * 2) (a * 2) WireExpr.idE) ∧
+      D.nodes[par]? = some (.parallel (a * 2) (n * r) idn snd) ∧
+      D.nodes[inner]? = some (.comp input par fst) ∧
+      D.nodes[w]? = some (.wire (a * 2 + (b * 2 + m * r)) ((a + b) * 2 + m * r) WireExpr.idE) ∧
+      D.nodes[x]? = some (.comp input w inner) := by
+  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp h
+  dsimp only [buildChain] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
+  exact ⟨_, _, _, _, h1x, h2x, h3x, h4x, h5x⟩
+
 end DagState
+
+/-! ### Identity wirings -/
+
+namespace Dag
+
+open Circuit WireExpr
+
+/-- Pairing two copies of the identity wiring `id0` of width `r` with the trivial collection
+`DagSort.collectExpr 0 0 1 r` gives the identity code of width `2 * r`. -/
+theorem buildHalves_id_code [DagSubstMap S] [DagCodeFamily F] {D : Dag WireExpr S F}
+    (hD : D.ChildrenEarlier) {r id0 : ℕ} (hid0x : D.nodes[id0]? = some (.wire r r idE))
+    {st s : DagState WireExpr S F} {hs : ℕ} (h : st.buildHalves 0 0 1 r id0 id0 = (s, hs))
+    (hIn : s.InDag D) :
+    D.code hs = ([], List.range (2 * r)) := by
+  have hidWire : (DagWireMap.wire idE : ℕ → ℕ) = _root_.id :=
+    funext fun x => by simp [idE, WireExpr.eval_affine]
+  have hIdCode : D.code id0 = ([], List.range r) := by
+    rw [hD.code_eq hid0x]
+    simp [DagNode.eval, hidWire]
+  obtain ⟨par, w, h1x, h2x, h3x⟩ := DagState.buildHalves_nodes h hIn
+  have hpar : D.code par = ([], List.range (2 * r)) := by
+    rw [hD.code_eq h1x]
+    simp only [DagNode.eval, hIdCode, Nat.one_mul, parallelCode_eq_shift, appendCode,
+      Circuit.appendCode, shiftCode, List.map_nil, List.nil_append, List.length_nil,
+      shiftCodeWire_zero, List.map_id, Prod.mk.injEq, true_and]
+    rw [show 2 * r = r + r by omega, List.range_add]
+    congr 1
+    · conv_rhs => rw [← List.map_id (List.range r)]
+      exact List.map_congr_left fun j hj => by simp [shiftCodeWire, List.mem_range.mp hj]
+    · exact List.map_congr_left fun j _ => by simp [shiftCodeWire, Nat.add_comm]
+  have collectWire : (DagWireMap.wire (DagSort.collectExpr 0 0 1 r) : ℕ → ℕ) = _root_.id :=
+    funext fun j => by
+      simp only [WireExpr.wire_eq_eval, DagSort.collectExpr, WireExpr.eval, Nat.mod_zero, id_eq]
+      split_ifs <;> omega
+  rw [hD.code_eq h3x, DagNode.eval, hD.code_eq h2x, hpar]
+  simp only [DagNode.eval, collectWire, List.map_id]
+  exact compCode_range_left _ _ _ (by simp)
+
+end Dag
 
 end Cslib.Circuits.Boolean

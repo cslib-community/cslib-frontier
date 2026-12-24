@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
-import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortSearch
+import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 
 /-!
 # Leaves of a traced sorter in a circuit DAG
@@ -242,8 +242,8 @@ private theorem covers_left {children : ℕ → Option (ℕ × ℕ)} {weight : �
     let q := countSortLeaves children weight (d + 2) node (i + 1) - 1
     q < 2 ^ (d + 1) ∧ 2 * q * r ≤ u ∧ u < (2 * q + 2) * r := by
   have hN : 2 ^ (d + 2) * r = 2 ^ (d + 1) * r + 2 ^ (d + 1) * r := by rw [pow_succ]; ring
-  have hv : v < 2 ^ (d + 1) * r := by unfold shiftCodeWire at he; split at he <;> omega
-  obtain rfl : u = v := by simpa [shiftCodeWire, hv] using he.symm
+  obtain ⟨hv, rfl⟩ : u < 2 ^ (d + 1) * r ∧ v = u := by
+    rcases shiftCodeWire_eq_iff.mp he with h | h <;> omega
   have h := child hv
   rw [countSortLeaves_left hpar hi]
   exact ⟨by rw [pow_succ]; omega, h.2⟩
@@ -262,8 +262,9 @@ private theorem covers_right {children : ℕ → Option (ℕ × ℕ)} {weight : 
     let q := countSortLeaves children weight (d + 2) node (i + 1) - 1
     q < 2 ^ (d + 1) ∧ 2 * q * r ≤ u ∧ u < (2 * q + 2) * r := by
   have hN : 2 ^ (d + 2) * r = 2 ^ (d + 1) * r + 2 ^ (d + 1) * r := by rw [pow_succ]; ring
-  simp only [Function.comp_apply, shiftCodeWire] at he
-  have hv : v < 2 ^ (d + 1) * r ∧ u = 2 ^ (d + 1) * r + v := by split_ifs at he <;> omega
+  rw [Function.comp_apply, hN] at he
+  have hv : v < 2 ^ (d + 1) * r ∧ u = 2 ^ (d + 1) * r + v := by
+    rcases shiftCodeWire_parallelRight_eq_iff.mp he with h | h <;> omega
   have h := child hv.1
   have hpos := spec.pos (i - weight l + 1) (by omega)
   rw [countSortLeaves_right hpar hlo hi, Nat.add_sub_assoc hpos, hv.2]
@@ -314,13 +315,9 @@ private theorem buildChain_merge_one_code (hD : D.ChildrenEarlier) {r l hm m : �
     (h : st.buildChain ((1 + 1) * r) 1 (0 + 0) (1 + 1) (1 + 1) r l hm = (s, m))
     (hIn : s.InDag D) (hhm : (D.code hm).1 = []) (hAGl : D.allGates.getD l false = true) :
     (D.code m).1 = (D.code l).1 ∧ D.allGates.getD m false = true := by
-  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.1 h
-  dsimp only [DagState.buildChain] at hIn ⊢
-  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
+  obtain ⟨_, par, _, _, h1x, h2x, h3x, h4x, h5x⟩ := DagState.buildChain_nodes h hIn
   refine ⟨?_, allGates_comp_right hD h5x (allGates_comp_right hD h3x hAGl)⟩
-  have hparNil : (D.code ((st.push (.wire (1 * 2) (1 * 2) idE)).1.push
-      (.parallel (1 * 2) ((1 + 1) * r) (st.push (.wire (1 * 2) (1 * 2) idE)).2 hm)).2).1 =
-      [] := by
+  have hparNil : (D.code par).1 = [] := by
     rw [hD.code_eq h2x, DagNode.eval, hD.code_eq h1x]
     simp [DagNode.eval, parallelCode, Circuit.appendCode, Circuit.compCode, hhm]
   rw [code_comp_wire_fst hD h5x h4x, hD.code_eq h3x, DagNode.eval, Boolean.compCode,
@@ -334,9 +331,7 @@ private theorem buildChain_sort_one_code (hD : D.ChildrenEarlier) {r hs m x : �
     (hIn : s.InDag D) (hhs : D.code hs = ([], List.range (2 * r)))
     (hAGm : D.allGates.getD m false = true) :
     (D.code x).1 = (D.code m).1 ∧ D.allGates.getD x false = true := by
-  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.1 h
-  dsimp only [DagState.buildChain] at hIn ⊢
-  peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
+  obtain ⟨_, _, _, _, h1x, h2x, h3x, h4x, h5x⟩ := DagState.buildChain_nodes h hIn
   have hAGidn : D.allGates.getD _ false = true := (hD.allGates_eq h1x).trans (by rfl)
   refine ⟨?_, allGates_comp_right hD h5x (allGates_comp_left hD h3x
     (allGates_parallel hD h2x hAGidn hAGm))⟩
@@ -443,18 +438,13 @@ private theorem buildSortTraceAux_chains {r cmpT cmpF d : ℕ} {st next : DagSta
   rw [hprev] at hPrev
   simp only [Prod.mk.injEq] at hPrev
   obtain ⟨rfl, -, -, rfl, rfl⟩ := hPrev
-  obtain ⟨rfl, hhs⟩ := Prod.ext_iff.mp hHs
-  dsimp only [DagState.buildHalves] at hIn7 hhs
-  peel_pushes hIn7 => [hxParH, hxW2, hxHs]
-  rw [hhs] at hxHs
+  obtain ⟨_, _, hxParH, hxW2, hxHs⟩ := DagState.buildHalves_nodes hHs hIn7
   have mkStep : ∀ (sx sy : DagState WireExpr S F) (mX sX : ℕ),
       sx.buildChain ((n + n) * r) (sts + sts) (mergeTraceSize (d + 2))
         (n + n) (n + n) r hs mX = (sy, sX) → sy.InDag D →
       SortChainNodes D r d sortT₀ sortF₀ sX := by
     intro sx sy mX sX hch hInY
-    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp hch
-    dsimp only [DagState.buildChain] at hInY ⊢
-    peel_pushes hInY => [hxIdn, hxPar, hxIn, hxW1, hxSX]
+    obtain ⟨_, _, _, _, hxIdn, hxPar, hxIn, hxW1, hxSX⟩ := DagState.buildChain_nodes hch hInY
     exact ⟨_, _, _, _, _, _, _, _, hxSX, hxW1, hxIn, hxPar, hxIdn, hxHs, hxW2, hxParH⟩
   exact ⟨hIn0, mkStep _ s8 mT' _ hS1 hIn8, mkStep s8 s9 mF' _ hS2 hIn9⟩
 
