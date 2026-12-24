@@ -29,7 +29,15 @@ register_result "hockey-stick-mixture-contraction" where
   corollaries := [
     Cslib.Probability.PMF.hockeyStick_bind_mixture_le_of_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point check (not human review) \
+    by tholop-source-subsampling on 2026-12-24 at commit \
+    644de733dbc469f9c1ed0ab6e42bf63c0bbc1bda, verifying library-original framing \
+    (original := true, sources := []), opened definitions (mix, hockeyStick), all 5 registered \
+    theorems and 1 corollary (exact equality reserved for hockeyStick_mix_right; upper bounds \
+    for hockeyStick_mix_le_add, hockeyStick_mix_le, hockeyStick_right_mix_le), inline PMF Bool \
+    witnesses including α = ⊤, standard axioms only, and meaning hash 2fe0d93ec03b49ef \
+    (sig 13c3ad3c8863e9a4; 6-point check PASS; full audit report in PR description)."
   scope := "Library-original discrete-PMF formulation of joint convexity and advanced mixture \
     contraction for hockey-stick divergence over arbitrary output types (without finiteness or \
     measurability assumptions). For any scale factor α ≥ 1 (including α = ⊤ for the max and \
@@ -69,7 +77,18 @@ register_result "dp-subsampling-amplification" where
     Cslib.Privacy.differentiallyPrivate_worSubsample_of_pure,
     Cslib.Privacy.map_image_uniformOfFintype_emb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point check (not human review) \
+    by tholop-source-subsampling on 2026-12-24 at commit \
+    644de733dbc469f9c1ed0ab6e42bf63c0bbc1bda, verifying library-original framing \
+    (original := true, sources := [], optimality/lower bounds not proved), opened definitions \
+    (amplifiedEpsilon, OptionAddRemoveAdjacent, poissonSubsample, poissonBinomial, \
+    poissonSubsampleHistogram, natRatioI, worSubsample, worSubsampleSubset, IsCoupling), all 9 \
+    registered theorems and 11 corollaries, inline witnesses (OptionAddRemoveAdjacent vs \
+    HammingAdjacent separation, concrete 0 < δ' < δ < 1 mechanisms, discreteLaplace, \
+    randomizedResponseSurveyLaw, endpoints), standard axioms only, and meaning hash \
+    6140cd91ee9579a8 (sig 33f4b058e14ea1b7; 6-point check PASS; full audit report in PR \
+    description)."
   scope := "Library-original discrete-PMF formalization of (ε, δ)-differential privacy \
     amplification upper bounds by subsampling (amplifiedEpsilon γ ε = log (1 + γ * (exp ε - 1)), \
     amplified slack γ * δ) for all 0 ≤ ε and γ ∈ [0, 1], with no floating-point or continuous \
