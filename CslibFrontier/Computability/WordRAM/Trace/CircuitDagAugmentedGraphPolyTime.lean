@@ -126,8 +126,8 @@ private theorem buildEventCircuitryRaw_famOk {r w k t : ℕ} {L : ClockLeaves} :
     buildRouteValues, buildUnsort, buildSortTrace, buildBroadcast, buildPrepare, buildShiftRows,
     buildRowAux, buildJoin, buildComparisonBankRaw, buildEmitRowRaw]
   simp only [buildSortTraceAux_famOk, buildUnsortAux_famOk, push_famOk_iff, AugNodeFamOk,
-    AugFamily.ValidBounds, le_refl, and_true]
-  exact and_iff_left (by simp)
+    AugFamily.ValidBounds, le_refl, and_true, implies_true]
+  exact and_iff_left fun h h0 => by rw [h0, Nat.mul_zero] at h; exact Nat.lt_irrefl 0 h
 
 -- The memory checker adds one `.balanced` node, whose operator is an AND gate with one output.
 private theorem buildTraceCheck_famOk (hK : K.Valid D) (hcap : 1 ≤ cap) {d a w : ℕ}
@@ -142,7 +142,7 @@ private theorem buildTraceCheck_famOk (hK : K.Valid D) (hcap : 1 ≤ cap) {d a w
     simp [DagNode.eval, Circuit.code]
   simp only [p4, buildBitonicSort, buildSortTrace, buildSortTraceAux_famOk, push_famOk_iff,
     AugNodeFamOk, and_true] at hs ⊢
-  exact ⟨hs, le_rfl, Or.inr (hout.trans_le hcap)⟩
+  exact ⟨hs, fun _ => le_rfl, fun _ => hout.trans_le hcap⟩
 
 private theorem buildAdviceTraceCheckSlice_famOk (hK : K.Valid D) (hcap : 1 ≤ cap)
     {a w n adviceLen base : ℕ} {addrs vals : List ℕ}

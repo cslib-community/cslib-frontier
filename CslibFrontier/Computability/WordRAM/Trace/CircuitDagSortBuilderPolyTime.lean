@@ -145,46 +145,12 @@ private theorem augNode_leaf_polyTime {n : γ → ℕ}
       DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
   of_augNodeToData_polyTime (eAugNodeData_leaf_polyTime hn hcd)
 
-/-- A computed `.comp` node is polynomial-time, with its input count in binary and its two
-child indices in unary. -/
-theorem augNode_comp_polyTime {n d c : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
-    (hd : ComputableInPolyTime d encIn encUnary) (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun x => (DagNode.comp (n x) (d x) (c x) :
-      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
-  of_augNodeToData_polyTime (eAugNodeData_comp_polyTime hn hd hc)
-
-/-- A computed `.append` node is polynomial-time, with its input count in binary and its two
-child indices in unary. -/
-theorem augNode_append_polyTime {n c d : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
-    (hc : ComputableInPolyTime c encIn encUnary) (hd : ComputableInPolyTime d encIn encUnary) :
-    ComputableInPolyTime (fun x => (DagNode.append (n x) (c x) (d x) :
-      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
-  of_augNodeToData_polyTime (eAugNodeData_append_polyTime hn hc hd)
-
 private theorem augNode_replicate_polyTime {n k c : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encNat) (hk : ComputableInPolyTime k encIn encNat)
     (hc : ComputableInPolyTime c encIn encUnary) :
     ComputableInPolyTime (fun x => (DagNode.replicate (n x) (k x) (c x) :
       DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
   of_augNodeToData_polyTime (eAugNodeData_replicate_polyTime hn hk hc)
-
-/-- A computed `.parallel` node is polynomial-time, with its two input counts in binary and its
-two child indices in unary. -/
-theorem augNode_parallel_polyTime {n p a b : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat) (hp : ComputableInPolyTime p encIn encNat)
-    (ha : ComputableInPolyTime a encIn encUnary) (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => (DagNode.parallel (n x) (p x) (a x) (b x) :
-      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
-  of_augNodeToData_polyTime (eAugNodeData_parallel_polyTime hn hp ha hb)
-
-/-- A computed `.wire` node is polynomial-time, with its input and output counts in binary and
-its wire expression under `eWireExpr`. -/
-theorem augNode_wire_polyTime {n m : γ → ℕ} {f : γ → WireExpr}
-    (hn : ComputableInPolyTime n encIn encNat) (hm : ComputableInPolyTime m encIn encNat)
-    (hf : ComputableInPolyTime f encIn eWireExpr) :
-    ComputableInPolyTime (fun x => (DagNode.wire (n x) (m x) (f x) :
-      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
-  of_augNodeToData_polyTime (eAugNodeData_wire_polyTime hn hm hf)
 
 private theorem augNode_subst_polyTime {n m : γ → ℕ} {ρ : γ → SubstExpr}
     (hn : ComputableInPolyTime n encIn encNat) (hm : ComputableInPolyTime m encIn encNat)
