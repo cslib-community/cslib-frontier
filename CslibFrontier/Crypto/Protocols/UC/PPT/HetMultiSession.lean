@@ -39,6 +39,9 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
   sigma replies `NetR ⊕ ((j : Fin m) × SubR j)`, defined for all `m : ℕ`.
 * `Cslib.Crypto.Protocols.UC.HetMultiHybridProtocol.IsPPT`: strict-PPT predicate for a
   heterogeneous multi-session hybrid protocol.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.hetMultiHybridWrap`: lifts a `PPTCertificate` for a
+  heterogeneous multi-session hybrid protocol through `pkgMultiHybridWrap` while exposing its
+  additive growth bound (`PPTCertificate.hetMultiHybridWrap_growth`).
 
 ## Main results
 
@@ -452,18 +455,22 @@ private theorem certifiedStep_hetMultiHybridWrap_net
     rw [hq, hw, ite_eq_left rfl, dite_eq_right hm]
     exact houterEq _ _ _
 
-private theorem hetMultiHybridWrap_isPPT
+/-- Lift a `PPTCertificate` for a heterogeneous multi-session hybrid protocol `ρ` through
+`pkgMultiHybridWrap`, keeping its state codec and exposing the additive growth bound
+`cert.growth p w + cert.growth p w.tail + cert.growth p []` via
+`PPTCertificate.hetMultiHybridWrap_growth` for downstream steady-growth composition. -/
+noncomputable def PPTCertificate.hetMultiHybridWrap
     {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}
     {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
     {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
     {subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j))}
-    (subNet : (j : Fin m) → WordPort (NQ j) (NR j))
-    (hρ : ρ.IsPPT party net subParty) :
-    Machine.IsPPTFamily
+    (cert : PPTCertificate ρ (hetMultiPartyInterface subParty)
+      (WordInterface.protocol party net))
+    (subNet : (j : Fin m) → WordPort (NQ j) (NR j)) :
+    PPTCertificate
       (fun κ C => pkgMultiHybridWrap (fun j r => (⟨j, r⟩ : (i : Fin m) × NR i)) (ρ κ C))
       (SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j))
-      (WordInterface.protocol party (WordPort.hetMultiNet net subNet)) := by
-  obtain ⟨cert⟩ := hρ
+      (WordInterface.protocol party (WordPort.hetMultiNet net subNet)) :=
   let iIn := SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j)
   let iOut := WordInterface.protocol party (WordPort.hetMultiNet net subNet)
   let pm := liftHetMultiPartyPortMap subParty subNet
@@ -493,14 +500,40 @@ private theorem hetMultiHybridWrap_isPPT
         (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
     have hgNil := cert.growth_poly.comp hnil.polyBounded_length
     growth_poly [cert.growth_poly, hgNil, List.length_tail]
-  exact ⟨{
-    codec := cert.codec
+  { codec := cert.codec
     init := cert.init
     normalize := cert.normalize
     growth := g
     growth_poly := hgp
     handle := hstep.ppt
-    preserve := fun p req s res hres => hstep.preserve p req.1 req.2 s res hres }⟩
+    preserve := fun p req s res hres => hstep.preserve p req.1 req.2 s res hres }
+
+/-- Explicit additive growth equation for `PPTCertificate.hetMultiHybridWrap`. -/
+theorem PPTCertificate.hetMultiHybridWrap_growth
+    {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j))}
+    (cert : PPTCertificate ρ (hetMultiPartyInterface subParty)
+      (WordInterface.protocol party net))
+    (subNet : (j : Fin m) → WordPort (NQ j) (NR j)) (p : PPTParam n) (w : List Bool) :
+    (cert.hetMultiHybridWrap subNet).growth p w =
+      cert.growth p w + cert.growth p w.tail + cert.growth p [] := by
+  dsimp only [PPTCertificate.hetMultiHybridWrap]
+
+private theorem hetMultiHybridWrap_isPPT
+    {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j))}
+    (subNet : (j : Fin m) → WordPort (NQ j) (NR j))
+    (hρ : ρ.IsPPT party net subParty) :
+    Machine.IsPPTFamily
+      (fun κ C => pkgMultiHybridWrap (fun j r => (⟨j, r⟩ : (i : Fin m) × NR i)) (ρ κ C))
+      (SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j))
+      (WordInterface.protocol party (WordPort.hetMultiNet net subNet)) :=
+  let ⟨cert⟩ := hρ
+  ⟨cert.hetMultiHybridWrap subNet⟩
 
 private theorem hetMultiHybridWrap_isReplyBounded
     {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}

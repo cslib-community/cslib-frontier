@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -64,6 +65,9 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
   `fHComAnd`.
 * `Cslib.Crypto.Protocols.UC.fHComAndWord_isPPT`: uniform strict-PPT certificate for
   `fHComAndWord`.
+* `Cslib.Crypto.Protocols.UC.fHComAndWord_exists_linear_cert`: uniform strict-PPT certificate for
+  `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with explicit linear-in-request reply and
+  encoded-state growth bounds.
 
 ## Scope and guarantees
 
@@ -1258,17 +1262,14 @@ theorem length_encHComAndWordState_reply_stepBackdoor_le (q : HComAndBackdoor)
     dsimp only [HComAndWordState.stepBackdoor]
     cases s.slot _ _ <;> simp only [encOption_none, List.length_nil, Nat.zero_le]
 
-/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
-uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
-`encNat`. -/
-theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort := by
+private noncomputable def fHComAndWordCert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).PPTCertificate hcomAndPartyPort hcomAndBackPort :=
   have hinit : ComputableInPolyTime
       (fun p : ℕ × Finset (Fin 2) => HComAndWordState.init (cap p.1))
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComAndWordState := by
     realize_ppt [HComAndWordState.init, HCom2WordState.init, HComWordState.init]
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
+  { stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
     init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [fHComAndWord]
       simp only [map_pure]
@@ -1299,7 +1300,143 @@ theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       exact (length_encHComAndWordState_stepBackdoor_le _ s).trans (by
         dsimp only
-        omega) }⟩
+        omega) }
+
+/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
+theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort :=
+  ⟨fHComAndWordCert hcap⟩
+
+private theorem eq_of_mem_support_lowerWith_map_sample_pure {α β : Type} (lim : ℕ)
+    (f : α → β) (a : α) {y : β}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (f <$> ProbOracleComp.sample (pure a)))) : y = f a := by
+  rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
+    ProbOracleComp.simulate_pure] at hy
+  obtain ⟨x, hx, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  rw [OracleComp.eq_of_mem_supportWith_pure hx]
+
+private theorem length_corruptRouter_fHComAndWord_party_le {cap : ℕ → ℕ} (p : PPTParam 2)
+    (i : Fin 2) (x : HComAndInput) (s : HComAndWordState)
+    (r : Option HComAndOutput) (s' : HComAndWordState)
+    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((UC.corruptRouter p.corrupted
+        ((fHComAndWord cap).toProtocol p.secParam p.corrupted)).handle (.inl (i, x))).run s))) :
+    (hcomAndPartyPort.reply r).length ≤
+      (encHComAndWordState s).length + 32 * (hcomAndPartyPort.query (i, x)).length + 192 ∧
+    (encHComAndWordState s').length ≤
+      (encHComAndWordState s).length + 32 * (hcomAndPartyPort.query (i, x)).length + 192 := by
+  by_cases hi : i ∈ p.corrupted
+  · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fHComAndWord, hi,
+      ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+    exact ⟨Nat.zero_le _, by omega⟩
+  · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fHComAndWord,
+      StateT.run] at hy
+    simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure, ProbOracleComp.lowerWith_pure] at hy
+    obtain ⟨hr, hs⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+    have hrep := hr ▸ length_encHComAndWordState_reply_stepInput_le (i, x) s
+    have hst := hs ▸ length_encHComAndWordState_stepInput_le (i, x) s
+    exact ⟨by omega, by omega⟩
+
+private theorem length_corruptRouter_fHComAndWord_net_le {cap : ℕ → ℕ} (p : PPTParam 2)
+    (nq : RoutedNetQ 2 HComAndInput HComAndBackdoor) (s : HComAndWordState)
+    (r : RoutedNetR HComAndOutput (Option HComAndOutput)) (s' : HComAndWordState)
+    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((UC.corruptRouter p.corrupted
+        ((fHComAndWord cap).toProtocol p.secParam p.corrupted)).handle (.inr nq)).run s))) :
+    ((WordPort.sum hcomAndPartyPort hcomAndBackPort).reply r).length ≤
+      (encHComAndWordState s).length +
+        32 * ((WordPort.sum hcomAndPartyPort hcomAndBackPort).query nq).length + 192 ∧
+    (encHComAndWordState s').length ≤
+      (encHComAndWordState s).length +
+        32 * ((WordPort.sum hcomAndPartyPort hcomAndBackPort).query nq).length + 192 := by
+  rcases nq with ⟨i, x⟩ | bq
+  · by_cases hi : i ∈ p.corrupted
+    · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol,
+        fHComAndWord] at hy
+      simp only [hi, ↓reduceIte, StateT.run_map] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_support_lowerWith_map_sample_pure _ _ _ hy)
+      have hrep := length_encHComAndWordState_reply_stepInput_le (i, x) s
+      have hst := length_encHComAndWordState_stepInput_le (i, x) s
+      dsimp only at hrep hst
+      simp only [WordPort.sum, encSum_inl, List.length_cons]
+      exact ⟨by omega, by omega⟩
+    · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComAndWord, hi,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have hnone : ((WordPort.sum hcomAndPartyPort hcomAndBackPort).reply (.inl none)).length = 1 :=
+        rfl
+      exact ⟨by omega, by omega⟩
+  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComAndWord] at hy
+    rw [StateT.run_map] at hy
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_support_lowerWith_map_sample_pure _ _ _ hy)
+    have hrep := length_encHComAndWordState_reply_stepBackdoor_le bq s
+    have hst := length_encHComAndWordState_stepBackdoor_le bq s
+    simp only [WordPort.sum, encSum_inr, List.length_cons]
+    exact ⟨by omega, by omega⟩
+
+/-- Uniform strict-PPT certificate for `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with
+explicit linear-in-request reply and encoded-state growth bounds for downstream
+`PPTCertificate.isPPT_comp_of_steady` consumers. -/
+theorem fHComAndWord_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComAndWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomAndPartyPort (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput HComAndBackdoor)
+          (RoutedNetR HComAndOutput (Option HComAndOutput)) q ×
+          ((fHComAndWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComAndWord cap).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomAndPartyPort
+            (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 := by
+  have hparty : ComputableInPolyTime (fun w => (hcomAndPartyPort.queryDecoder.decode w).1)
+      encBits (encFinite (Fin 2)) :=
+    (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
+      ((ComputableInPolyTime.fst _ _).comp hcomAndPartyPort.queryDecoder.computableInPolyTime)
+  refine ⟨(fHComAndWordCert hcap).toProtocol.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  rcases y with ⟨r, s'⟩
+  rcases q with ⟨i, x⟩ | nq
+  · exact length_corruptRouter_fHComAndWord_party_le p i x s r s' hy
+  · exact length_corruptRouter_fHComAndWord_net_le p nq s r s' hy
+
+/- Non-vacuity and zero-capacity boundary witnesses for `fHComAndWord_exists_linear_cert`. -/
+private example :
+    (∃ cert : PPTCertificate
+        (fun κ C => UC.corruptRouter C ((fHComAndWord (fun _ => 4)).toProtocol κ C))
+        WordInterface.empty
+        (WordInterface.protocol hcomAndPartyPort (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput HComAndBackdoor)
+          (RoutedNetR HComAndOutput (Option HComAndOutput)) q ×
+          ((fHComAndWord (fun _ => 4)).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComAndWord (fun _ => 4)).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomAndPartyPort
+            (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192) ∧
+    (fHComAndWord (fun _ => 0)).IsPPT hcomAndPartyPort hcomAndBackPort :=
+  ⟨fHComAndWord_exists_linear_cert (.const 4), fHComAndWord_isPPT (.const 0)⟩
 
 end Cslib.Crypto.Protocols.UC
 
