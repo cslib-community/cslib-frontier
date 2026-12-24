@@ -19,8 +19,8 @@ the spec leaves no stream output free, this reading is a bijection from the pair
 the labellings that satisfy
 
 * the emitted pair relations: the two ends of every internal link carry the same bit;
-* the unused-port clauses of `ExteriorPins`: an unlinked cell that is not a site reads its
-  template literal `false`;
+* the unused-port clauses of `ExteriorPins`: an unlinked cell that is neither a site nor a
+  pinned input or output cell reads its template literal `false`;
 * the spec's pins on the input cells and on the non-stream output cells.
 
 Every exterior bit is a site that the labelling reads, and every link bit is read at the first
@@ -163,21 +163,6 @@ private theorem upstream_output (base : ℕ) (rest : ℕ → ℕ) (j : Fin o) :
       · exact ((C.program.lines g).wires i).toNat_lt
       · exact (C.outputs i).toNat_lt
     exact absurd hm (hlt.trans_le (Nat.le_add_right _ _)).ne
-
-/-- Every emitted pair word is a third port, a junction port or a consumer's receiving port. -/
-private theorem pairWords_cases (base : ℕ) (rest : ℕ → ℕ)
-    (e : Fin (consumerLayout C base).count × Fin 4) :
-    let w := pairWords (consumerLayout C base)
-      (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) e.1.val e.2
-    w % 3 = 2 ∨ 3 * (a + C.size + o) ≤ w ∨ ∃ c : CircuitConsumer C, w = circuitOwner C c := by
-  have ht := circuitConsumerMemory_valid C (consumerLayout C base) (consumerOrder C) rest le_rfl
-  obtain ⟨i, j⟩ := e
-  fin_cases j
-  · exact .inl (upstream_bound _ _ _ i.val (ht.wire i.val i.isLt) i.isLt.le).2
-  · exact .inr (.inl (Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)))
-  · exact .inr (.inl ((Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)).trans (Nat.le_succ _)))
-  · exact .inr (.inr ⟨_, (circuitConsumerMemory_pair C (consumerLayout C base)
-      (consumerOrder C) rest i).2⟩)
 
 /-- The receiving port of a consumer is in the original vertex region, at port zero or one of a
 gate within its arity, or at port zero of an output vertex. -/
@@ -477,7 +462,7 @@ private theorem cellFixed_iff_of_unused (spec : ExteriorSpec a o) (ι : PortAssi
     rw [incidenceCells_mem_range_endpoint_iff]
     rintro (⟨e, he⟩ | ⟨i, _, h1⟩)
     · dsimp only [rectLayout, rectMemory] at he
-      rcases pairWords_cases C _ (fun _ => 0) e with h | h | ⟨c, hc⟩
+      rcases pairWords_cases C _ (fun _ => 0) e.1 e.2 with h | h | ⟨c, hc⟩
       · omega
       · omega
       · exact free c (hc ▸ he)
