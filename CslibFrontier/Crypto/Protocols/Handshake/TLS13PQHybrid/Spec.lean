@@ -17,8 +17,8 @@ public import Mathlib.Data.FinEnum
 # TLS 1.3 PQ/T Hybrid Key Exchange (RFC 9954 / RFC 10024) and Role/Identity Context Framing
 
 Canonical byte-level specification for Post-Quantum / Traditional (PQ/T) hybrid key exchange in
-TLS 1.3 (RFC 9954 §3 concatenation construction; RFC 10024 `ecdhe-mlkem` hybrid groups, see
-`## References` below) together with RFC 8446 §4.4.3 / RFC 9846 §4.5.2 `CertificateVerify` role
+TLS 1.3 (RFC 9954 §3 concatenation construction; RFC 10024 §§4.1--4.3, 7.1--7.3 `ecdhe-mlkem`
+hybrid groups) together with RFC 8446 §4.4.3 / RFC 9846 §4.5.2 `CertificateVerify` role
 framing and library-defined custom role/identity context encodings inspired by the Selfie
 reflection discussion in RFC 9846 (`tls13bis`, Appendix F.8, "External PSKs and Rerouting") and
 RFC 9257 §4.1 ("Shared PSKs"), contrasted with RFC 9258 §5.1 (`ImportedIdentity`) external-PSK
@@ -33,13 +33,15 @@ diversification:
   `1 ≤ |key_exchange| < 2^16`), and bare shared-secret concatenation (`combineSharedSecret`).
 * **TLS 1.3 `HkdfLabel` and SHA-256 hybrid key schedule (`encodeHkdfLabel`,
   `tls13ExpandLabelSHA256`, `tls13DeriveSecretSHA256`, `tls13HybridKeyScheduleSHA256`)**: enforces
-  RFC 8446 §7.1 `HkdfLabel` bounds (`1 ≤ |label| < 250`, `|context| < 256`), exact 32-byte SHA-256
-  transcript hashes in `tls13DeriveSecretSHA256` and `tls13HybridKeyScheduleSHA256`, and exact
-  RFC 10024 component shared-secret lengths (`|ssPQ| = group.pqSsLen`, `|ssTrad| = group.tradSsLen`)
-  before feeding `combineSharedSecret group ssPQ ssTrad` directly into
-  `Cslib.Crypto.HKDF.hkdfExtractSHA256` with no intermediate pre-hash combiner, propagating `Option`
-  rejection on out-of-range inputs and returning
-  `Option (Cslib.Crypto.Protocols.Handshake.TLS13KeySchedule (List Byte))`.
+  RFC 8446 §7.1 / RFC 9846 §7.1 `HkdfLabel` bounds (`1 ≤ |label| < 250`, `|context| < 256`),
+  32-byte digest-length checks on the caller-supplied precomputed SHA-256 digests in
+  `tls13DeriveSecretSHA256` and `tls13HybridKeyScheduleSHA256` (used as `HkdfLabel` context for
+  traffic-secret derivation rather than hashing raw handshake messages internally), and exact
+  RFC 10024 §4.3 component shared-secret lengths (`|ssPQ| = group.pqSsLen`,
+  `|ssTrad| = group.tradSsLen`) and concatenation order before feeding
+  `combineSharedSecret group ssPQ ssTrad` directly into `Cslib.Crypto.HKDF.hkdfExtractSHA256` with
+  no intermediate pre-hash combiner, propagating `Option` rejection on out-of-range inputs and
+  returning `Option (Cslib.Crypto.Protocols.Handshake.TLS13KeySchedule (List Byte))`.
 * **RFC 8446 / RFC 9846 `CertificateVerify` framing (`EndpointRole`, `roleCertVerifyInput`)**:
   unifies client and server `CertificateVerify` signing inputs (agreeing on `.server` with
   `TLS13Core.certVerifyInput`) and proves joint injectivity in `(role, transcriptHash)`.
@@ -73,7 +75,7 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.tls13ExpandLabelSHA256`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.tls13DeriveSecretSHA256`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.tls13HybridKeyScheduleSHA256`: RFC 8446 /
-  RFC 9846 / RFC 9954 SHA-256 hybrid key schedule.
+  RFC 9846 / RFC 9954 / RFC 10024 SHA-256 hybrid key schedule over precomputed digests.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.EndpointRole`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.roleCertVerifyInput`: client/server roles and
   RFC 8446 §4.4.3 / RFC 9846 §4.5.2 `CertificateVerify` signing inputs.
@@ -114,16 +116,17 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
   E. Rescorla, *The Transport Layer Security (TLS) Protocol Version 1.3*, RFC 8446 (2018),
   Sections 4.2.8 (`KeyShareEntry`), 4.4.3 (`CertificateVerify`), and 7.1 (`HkdfLabel` / key
   schedule), and RFC 9846 (`tls13bis`, July 2026), Sections 4.3.8 (`KeyShareEntry`), 4.5.2
-  (`CertificateVerify`), 7.1 (`HkdfLabel` / key schedule), and Appendix F.8 ("External PSKs and
-  Rerouting"); D. Stebila, S. Fluhrer, S. Gueron, *Hybrid key exchange in TLS 1.3*, RFC 9954
-  (`draft-ietf-tls-hybrid-design`), Section 3 (Section 3.3 fixed-length shared-secret
-  concatenation construction); R. Housley, J. Hoyland, M. Sethi, C. A. Wood, *Guidance for
-  External Pre-Shared Key (PSK) Usage in TLS*, RFC 9257, Section 4.1 ("Shared PSKs");
-  D. Benjamin, C. A. Wood, *Importing External Pre-Shared Keys (PSKs) for TLS 1.3*, RFC 9258,
-  Section 5.1 ("External PSK Diversification" / `ImportedIdentity`).
-* Background standard (primary-source section locators not verified in this file):
-  K. Kwiatkowski, P. Kampanakis, B. E. Westerbaan, D. Stebila, *Post-Quantum Traditional (PQ/T)
-  Hybrid Key Agreement Mechanisms for TLS 1.3*, RFC 10024 (`draft-ietf-tls-ecdhe-mlkem`).
+  (`CertificateVerify`), 7.1 and Figure 5 (`HkdfLabel` / key schedule), and Appendix F.8
+  ("External PSKs and Rerouting"); D. Stebila, S. Fluhrer, S. Gueron, *Hybrid key exchange in
+  TLS 1.3*, RFC 9954 (`draft-ietf-tls-hybrid-design`), Section 3 (Section 3.3 fixed-length
+  shared-secret concatenation construction); K. Kwiatkowski, P. Kampanakis, B. E. Westerbaan,
+  D. Stebila, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*,
+  RFC 10024 (`draft-ietf-tls-ecdhe-mlkem`, August 2026), Sections 4.1--4.2 (client and server key
+  shares), 4.3 (shared-secret component lengths and concatenation orders), and 7.1--7.3
+  (`NamedGroup` codepoints); R. Housley, J. Hoyland, M. Sethi, C. A. Wood, *Guidance for External
+  Pre-Shared Key (PSK) Usage in TLS*, RFC 9257, Section 4.1 ("Shared PSKs"); D. Benjamin,
+  C. A. Wood, *Importing External Pre-Shared Keys (PSKs) for TLS 1.3*, RFC 9258, Section 5.1
+  ("External PSK Diversification" / `ImportedIdentity`).
 -/
 
 @[expose] public section
@@ -134,8 +137,8 @@ open Cslib Cslib.Crypto Cslib.Crypto.HKDF Cslib.Crypto.Protocols.Handshake
 
 /-! ### 1. RFC 10024 PQ/T Hybrid Named Groups -/
 
-/-- Standard PQ/T hybrid `NamedGroup` instantiations for TLS 1.3 (RFC 10024 `ecdhe-mlkem`,
-locator not verified). -/
+/-- Standard PQ/T hybrid `NamedGroup` instantiations for TLS 1.3 (RFC 10024 §§4.1--4.3,
+7.1--7.3). -/
 inductive HybridNamedGroup where
   /-- `X25519MLKEM768` (`0x11EC`): ML-KEM-768 concatenated before X25519 in shares and secret. -/
   | x25519MLKEM768
@@ -151,7 +154,7 @@ instance : FinEnum HybridNamedGroup :=
 
 namespace HybridNamedGroup
 
-/-- Two-byte TLS `NamedGroup` IANA codepoint (`uint16`, RFC 10024). -/
+/-- Two-byte TLS `NamedGroup` IANA codepoint (`uint16`, RFC 10024 §§7.1--7.3). -/
 def codepoint : HybridNamedGroup → ℕ
   | .x25519MLKEM768 => 0x11EC
   | .secP256r1MLKEM768 => 0x11EB
@@ -177,7 +180,8 @@ def pqCtLen : HybridNamedGroup → ℕ
   | .secP256r1MLKEM768 => 1088
   | .secP384r1MLKEM1024 => 1568
 
-/-- Byte length of the post-quantum shared secret (`32` bytes for all ML-KEM parameter sets). -/
+/-- Byte length of the post-quantum shared secret (`32` bytes for all ML-KEM parameter sets,
+RFC 10024 §4.3). -/
 def pqSsLen : HybridNamedGroup → ℕ
   | .x25519MLKEM768 => 32
   | .secP256r1MLKEM768 => 32
@@ -190,7 +194,8 @@ def tradShareLen : HybridNamedGroup → ℕ
   | .secP256r1MLKEM768 => 65
   | .secP384r1MLKEM1024 => 97
 
-/-- Byte length of the traditional ECDHE shared secret (`32` for X25519 / P-256, `48` for P-384). -/
+/-- Byte length of the traditional ECDHE shared secret (`32` for X25519 / P-256, `48` for P-384,
+RFC 10024 §4.3). -/
 def tradSsLen : HybridNamedGroup → ℕ
   | .x25519MLKEM768 => 32
   | .secP256r1MLKEM768 => 32
@@ -278,8 +283,9 @@ structure HybridServerKeyShare.Valid (g : HybridNamedGroup) (ks : HybridServerKe
   /-- Traditional public share matches `g.tradShareLen`. -/
   tradShare_length : ks.tradShare.length = g.tradShareLen
 
-/-- Serialize a hybrid `ClientHello` key share in the exact RFC 10024 concatenation order for `g`:
-`pqPK ‖ tradShare` when `g.pqFirst = true` (`X25519MLKEM768`), and `tradShare ‖ pqPK` otherwise. -/
+/-- Serialize a hybrid `ClientHello` key share in the exact RFC 10024 §4.1 concatenation order for
+`g`: `pqPK ‖ tradShare` when `g.pqFirst = true` (`X25519MLKEM768`), and `tradShare ‖ pqPK`
+otherwise. -/
 def encodeClientKeyShare (g : HybridNamedGroup) (ks : HybridClientKeyShare) : List Byte :=
   if g.pqFirst then ks.pqPK ++ ks.tradShare else ks.tradShare ++ ks.pqPK
 
@@ -293,8 +299,9 @@ def decodeClientKeyShare (g : HybridNamedGroup) (bs : List Byte) : Option Hybrid
   else
     none
 
-/-- Serialize a hybrid `ServerHello` key share in the exact RFC 10024 concatenation order for `g`:
-`pqCT ‖ tradShare` when `g.pqFirst = true` (`X25519MLKEM768`), and `tradShare ‖ pqCT` otherwise. -/
+/-- Serialize a hybrid `ServerHello` key share in the exact RFC 10024 §4.2 concatenation order for
+`g`: `pqCT ‖ tradShare` when `g.pqFirst = true` (`X25519MLKEM768`), and `tradShare ‖ pqCT`
+otherwise. -/
 def encodeServerKeyShare (g : HybridNamedGroup) (ks : HybridServerKeyShare) : List Byte :=
   if g.pqFirst then ks.pqCT ++ ks.tradShare else ks.tradShare ++ ks.pqCT
 
@@ -308,9 +315,9 @@ def decodeServerKeyShare (g : HybridNamedGroup) (bs : List Byte) : Option Hybrid
   else
     none
 
-/-- RFC 9954 / RFC 10024 bare hybrid shared-secret concatenation fed directly into `HKDF-Extract`:
-`ssPQ ‖ ssTrad` when `g.pqFirst = true` (`X25519MLKEM768`), and `ssTrad ‖ ssPQ` otherwise
-(`SecP256r1MLKEM768`, `SecP384r1MLKEM1024`). -/
+/-- RFC 9954 §3.3 / RFC 10024 §4.3 bare hybrid shared-secret concatenation fed directly into
+`HKDF-Extract`: `ssPQ ‖ ssTrad` when `g.pqFirst = true` (`X25519MLKEM768`), and `ssTrad ‖ ssPQ`
+otherwise (`SecP256r1MLKEM768`, `SecP384r1MLKEM1024`). -/
 def combineSharedSecret (g : HybridNamedGroup) (ssPQ ssTrad : List Byte) : List Byte :=
   if g.pqFirst then ssPQ ++ ssTrad else ssTrad ++ ssPQ
 
@@ -515,9 +522,12 @@ bounds, and `none` otherwise. -/
         h ((tls13ExpandLabelSHA256_isSome_iff secret label context outLen).mp hs)
     simp [h, hnone]
 
-/-- RFC 8446 / RFC 9846 §7.1 `Derive-Secret(Secret, Label, TranscriptHash)` for SHA-256
-(`HashLen = 32`), returning `none` when `label` is empty or `≥ 250` bytes, or when
-`transcriptHash.length ≠ 32`. -/
+/-- Precomputed-digest step for RFC 8446 §7.1 / RFC 9846 §7.1 `Derive-Secret` with SHA-256
+(`Hash.length = 32`). Whereas the RFC's `Derive-Secret(Secret, Label, Messages)` takes raw
+handshake `Messages` and hashes them via `Transcript-Hash(Messages)`, this byte-level helper takes
+a caller-supplied precomputed SHA-256 digest `transcriptHash`, checks `transcriptHash.length = 32`,
+and passes the supplied bytes directly as the `HkdfLabel` context to `tls13ExpandLabelSHA256`,
+returning `none` when `label` is empty or `≥ 250` bytes, or when `transcriptHash.length ≠ 32`. -/
 def tls13DeriveSecretSHA256 (secret label transcriptHash : List Byte) : Option (List Byte) :=
   if transcriptHash.length = 32 then
     tls13ExpandLabelSHA256 secret label transcriptHash 32
@@ -542,7 +552,7 @@ theorem length_of_tls13DeriveSecretSHA256_eq_some {secret label transcriptHash o
   · cases h
 
 /-- `tls13DeriveSecretSHA256` returns `some` of length 32 for labels of length `1..249` and exact
-32-byte SHA-256 transcript digests, and `none` otherwise. -/
+32-byte precomputed SHA-256 digests, and `none` otherwise. -/
 @[scoped grind =] theorem length_tls13DeriveSecretSHA256
     (secret label transcriptHash : List Byte) :
     (tls13DeriveSecretSHA256 secret label transcriptHash).map List.length =
@@ -562,14 +572,20 @@ def sha256EmptyHash : List Byte :=
 @[simp, scoped grind =] theorem length_sha256EmptyHash : sha256EmptyHash.length = 32 :=
   SHA2.length_sha256Bytes []
 
-/-- Canonical RFC 9954 / RFC 10024 / RFC 8446 / RFC 9846 TLS 1.3 PQ/T hybrid SHA-256 key schedule.
-Validates exact RFC 10024 component shared-secret lengths (`ssPQ.length = group.pqSsLen`,
-`ssTrad.length = group.tradSsLen`) and exact SHA-256 transcript-hash lengths (`thHs.length = 32`,
-`thAp.length = 32`), feeds the bare concatenation `combineSharedSecret group ssPQ ssTrad` directly
-into `HKDF-Extract(derivedEarly, combinedSS)` (RFC 9954 §3.3; cross-group separation between
-same-length groups relies on the negotiated `NamedGroup` in `thHs` and `thAp`), and derives all
-10 stage secrets of `TLS13KeySchedule`. Empty `psk` defaults to 32 zero bytes (non-PSK handshake,
-RFC 8446 §7.1). -/
+/-- Byte-level TLS 1.3 PQ/T hybrid SHA-256 key schedule (RFC 8446 §7.1; RFC 9846 §7.1 and
+Figure 5; RFC 9954 §3.3; RFC 10024 §4.3) over precomputed transcript digests `thHs` and `thAp`.
+Unlike the RFC `Derive-Secret` presentation that hashes raw handshake messages, this schedule takes
+caller-supplied precomputed 32-byte digests, checks `thHs.length = 32` and `thAp.length = 32`
+together with the RFC 10024 §4.3 component shared-secret lengths (`ssPQ.length = group.pqSsLen`,
+`ssTrad.length = group.tradSsLen`), feeds the RFC 10024 §4.3 concatenation
+`combineSharedSecret group ssPQ ssTrad` directly into `HKDF-Extract(derivedEarly, combinedSS)`
+(RFC 9954 §3.3), and uses the supplied `thHs` and `thAp` bytes as `HkdfLabel` context for
+traffic-secret derivation. In a TLS 1.3 handshake, the caller supplies the SHA-256 transcript
+digest through `ServerHello` for `thHs` and through server `Finished` for `thAp` (each including
+the handshake's negotiated `NamedGroup`), which binds the handshake and application traffic secrets
+to the transcript and separates same-length groups on those traffic secrets (whereas the
+intermediate extracted secrets carry no transcript context). Empty `psk` defaults to 32 zero bytes
+(non-PSK handshake, RFC 8446 §7.1 / RFC 9846 §7.1). -/
 def tls13HybridKeyScheduleSHA256 (group : HybridNamedGroup)
     (psk ssPQ ssTrad thHs thAp : List Byte) : Option (TLS13KeySchedule (List Byte)) :=
   if ssPQ.length = group.pqSsLen ∧ ssTrad.length = group.tradSsLen ∧
@@ -591,7 +607,7 @@ def tls13HybridKeyScheduleSHA256 (group : HybridNamedGroup)
     none
 
 /-- `tls13HybridKeyScheduleSHA256` succeeds iff both component shared secrets match the exact
-RFC 10024 byte lengths for `group` and both transcript hashes have exact SHA-256 length `32`. -/
+RFC 10024 §4.3 byte lengths for `group` and both precomputed transcript digests have length `32`. -/
 @[simp] theorem tls13HybridKeyScheduleSHA256_isSome_iff (group : HybridNamedGroup)
     (psk ssPQ ssTrad thHs thAp : List Byte) :
     (tls13HybridKeyScheduleSHA256 group psk ssPQ ssTrad thHs thAp).isSome ↔
