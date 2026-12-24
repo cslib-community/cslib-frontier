@@ -360,21 +360,21 @@ private def evalSimProgramVec {I : Finset (Fin m)} {origSize : ℕ}
     Vector (CorruptAuthShare I q) s × Vector (Fin m → ZMod q × ZMod q) s
   | 0, .empty, _, _ => (#v[], #v[])
   | k + 1, .gate p line, hs, hinv =>
-    let prior := evalSimProgramVec pOrig partyDec corruptIn triplesI msgsCompl shifts p
+    let (shares, msgs) := evalSimProgramVec pOrig partyDec corruptIn triplesI msgsCompl shifts p
       (Nat.le_of_succ_le hs) fun j => by
         have h := hinv j.castSucc
         simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
-    let readWire : Wire inCount k → CorruptAuthShare I q := Wire.elim corruptIn prior.fst.get
+    let readWire (w : Wire inCount k) : CorruptAuthShare I q := Wire.elim corruptIn shares.get w
     match line with
     | ⟨.const c, _⟩ =>
-      (prior.fst.push (CorruptAuthShare.constShare I c), prior.snd.push (fun _ => (0, 0)))
+      (shares.push (CorruptAuthShare.constShare I c), msgs.push (fun _ => (0, 0)))
     | ⟨.add, wires⟩ =>
       let a := readWire (wires 0)
       let b := readWire (wires 1)
       let sh := CorruptAuthShare.ofPartyDec partyDec (a.delta + b.delta)
         (fun i => a.valShares i + b.valShares i)
         (fun i => a.macShares i + b.macShares i)
-      (prior.fst.push sh, prior.snd.push (fun _ => (0, 0)))
+      (shares.push sh, msgs.push (fun _ => (0, 0)))
     | ⟨.mul, wires⟩ =>
       have hg : (pOrig.lines ⟨k, hs⟩).op = .mul := by
         have h := hinv (Fin.last k)
@@ -398,7 +398,7 @@ private def evalSimProgramVec {I : Finset (Fin m)} {origSize : ℕ}
           let base := (e * trI.aVal i + d * trI.bVal i) + trI.cVal i
           if i.val.val = 0 then base + d * e else base)
         (fun i => (e * trI.aMac i + d * trI.bMac i) + trI.cMac i)
-      (prior.fst.push outShare, prior.snd.push fun j => msgsVec[j.val])
+      (shares.push outShare, msgs.push fun j => msgsVec[j.val])
 
 private theorem sum_simMsgsVec_eq {I : Finset (Fin m)}
     (a b : CorruptAuthShare I q) (trI : CorruptAuthTriple I q)

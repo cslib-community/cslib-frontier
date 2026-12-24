@@ -22,10 +22,10 @@ Concrete evaluations and negative corruption witnesses for:
    parties lets the adversary forge a nonzero output shift (`outShifts 0 = 1`) with probability `1`.
 3. External `module` transparency of SPDZCircuit definitions.
 4. Unauthenticated-opening forgery negative witness and SPDZ/per-party MAC `grind` bounds.
-5. High-depth (`32`-gate and `64`-gate) executable `#guard` scaling checks, zero-gate/zero-party
-   boundaries, tampered-shift/tamperParty negative witnesses, and `@[csimp]` agreement checks for
-   `evalAuthCircuit`, `evalAuthCircuitWith`, `evalAuthProgramWith`, `evalSimProgram`, and
-   `AuthShare` / `CorruptAuthShare` operations.
+5. High-depth (`35`-gate and `67`-gate, avoiding `ZMod 17` periodicity) executable `#guard`
+   scaling checks across all intermediate gates, zero-gate/zero-party boundaries, runtime
+   `-initShare17` / `tamperParty` / scalar-op `#guard` checks, tampered-shift negative witnesses,
+   and `evalAuthProgramGates` / `@[csimp]` agreement checks.
 -/
 
 set_option linter.privateModule false
@@ -287,14 +287,20 @@ private def checkHighDepthAddChain (s : ℕ) (init : AuthShare 17 2) : Bool :=
   let initC := CorruptAuthShare.ofAuthShare I init
   let sim := evalSimProgram p (fun _ => initC) (fun _ => default)
     (fun _ _ => (0, 0)) (fun _ => (0, 0))
-  let simLast := sim.fst (Fin.last k)
   let gates := evalAuthProgramWith p (fun _ => init) (fun _ => default) (fun _ => (0, 0))
+  let allGatesOk := (List.finRange (k + 1)).all fun idx =>
+    let expIdx : ZMod 17 := init.secret * (2 : ZMod 17) ^ (idx.val + 1)
+    let g := gates idx
+    let sg := sim.fst idx
+    (g.secret == expIdx) &&
+      (g.macSum == (3 : ZMod 17) * (g.secret + g.delta)) &&
+      (sg.valShares ⟨0, by decide⟩ == g.valShares 0) &&
+      (sg.macShares ⟨0, by decide⟩ == g.macShares 0)
   let directAdd := Nat.iterate (fun sh => sh + sh) (k + 1) init
   (res.openedOutputs 0 == expected) &&
+    (expected != init.secret) &&
     (outSh.macSum == (3 : ZMod 17) * (outSh.secret + outSh.delta)) &&
-    (simLast.valShares ⟨0, by decide⟩ == outSh.valShares 0) &&
-    (simLast.macShares ⟨0, by decide⟩ == outSh.macShares 0) &&
-    ((gates (Fin.last k)).secret == expected) &&
+    allGatesOk &&
     (directAdd.secret == expected)
 
 private def checkHighDepthMixedAndTamper (s : ℕ) (init : AuthShare 17 2)
@@ -314,6 +320,7 @@ private def checkHighDepthMixedAndTamper (s : ℕ) (init : AuthShare 17 2)
     complMsgs (fun _ => (0, 0))
   let simLast := sim.fst (Fin.last k)
   (honest.openedOutputs 0 == plain) &&
+    (plain != init.secret) &&
     ((honest.outputShares 0).macSum ==
       (3 : ZMod 17) * ((honest.outputShares 0).secret + (honest.outputShares 0).delta)) &&
     (simLast.valShares ⟨0, by decide⟩ == (honest.outputShares 0).valShares 0) &&
@@ -322,6 +329,34 @@ private def checkHighDepthMixedAndTamper (s : ℕ) (init : AuthShare 17 2)
     (tampered.openedOutputs 0 != plain) &&
     ((tampered.outputShares 0).macSum ==
       (3 : ZMod 17) * ((tampered.outputShares 0).secret + (tampered.outputShares 0).delta))
+
+private def checkShareOpsRuntime (init : AuthShare 17 2) : Bool :=
+  let negS := -init
+  let subS := init - negS
+  let smulS := (5 : ZMod 17) • init
+  let constS := AuthShare.addConst 4 init
+  let tamperOk := init.tamperParty 0 2 6
+  let tamperBad := init.tamperParty 0 2 1
+  let I : Finset (Fin 2) := {0}
+  let c0 := CorruptAuthShare.ofAuthShare I init
+  let cSmul := CorruptAuthShare.smul 5 c0
+  let cConst := CorruptAuthShare.addConst 4 c0
+  (negS.secret == -init.secret) &&
+    (negS.valShares 0 == -init.valShares 0) &&
+    (negS.valShares 1 == -init.valShares 1) &&
+    (negS.macSum == (3 : ZMod 17) * (negS.secret + negS.delta)) &&
+    (subS.secret == init.secret + init.secret) &&
+    (smulS.secret == 5 * init.secret) &&
+    (constS.secret == init.secret + 4) &&
+    (tamperOk.valShares 0 == init.valShares 0 + 2) &&
+    (tamperOk.valShares 1 == init.valShares 1) &&
+    (tamperOk.macShares 0 == init.macShares 0 + 6) &&
+    (tamperOk.macSum == (3 : ZMod 17) * (tamperOk.secret + tamperOk.delta)) &&
+    (tamperBad.secret == init.secret + 2) &&
+    (tamperBad.macSum != (3 : ZMod 17) * (tamperBad.secret + tamperBad.delta)) &&
+    (cSmul.valShares ⟨0, by decide⟩ == smulS.valShares 0) &&
+    (cConst.valShares ⟨0, by decide⟩ == constS.valShares 0) &&
+    (cConst.delta == constS.delta)
 
 private def checkZeroBoundaries : Bool :=
   let C0 : Circuit (arithSignature (ZMod 17)) 1 1 := ⟨.empty, ![.input 0]⟩
@@ -336,62 +371,23 @@ private def checkZeroBoundaries : Bool :=
   (r0.openedOutputs 0 == 5) && (rEmpty.openedOutputs 0 == 0) &&
     ((sim0.fst (Fin.last 3)).delta == 0)
 
-#guard checkHighDepthAddChain 32 initShare17
-#guard checkHighDepthAddChain 64 initShare17
-#guard checkHighDepthMixedAndTamper 32 initShare17 validTriple17
-#guard checkHighDepthMixedAndTamper 64 initShare17 validTriple17
+#guard checkHighDepthAddChain 35 initShare17
+#guard checkHighDepthAddChain 67 initShare17
+#guard checkHighDepthMixedAndTamper 35 initShare17 validTriple17
+#guard checkHighDepthMixedAndTamper 67 initShare17 validTriple17
+#guard checkShareOpsRuntime initShare17
 #guard checkZeroBoundaries
 
-/-- Positive `@[csimp]` agreement witness exercising all materialized `AuthShare`,
-`CorruptAuthShare`, `evalAuthProgramWithImpl`, `evalAuthCircuitWithImpl`, and `evalSimProgramImpl`
-compiler implementations on concrete `ZMod 7` shares and `C7`. -/
+/-- Positive witness checking that `evalAuthProgramGates` agrees pointwise with
+`Vector.ofFn (evalAuthProgramWith ...)` on the concrete `ZMod 7` circuit `C7`. -/
 example :
-    let s0 := inputs7 0
-    let s1 := inputs7 1
-    let I : Finset (Fin 3) := {0}
-    let c0 := CorruptAuthShare.ofAuthShare I s0
-    let c1 := CorruptAuthShare.ofAuthShare I s1
-    AuthShare.addImpl s0 s1 = s0 + s1 ∧
-    AuthShare.subImpl s0 s1 = s0 - s1 ∧
-    AuthShare.negImpl s0 = -s0 ∧
-    AuthShare.smulImpl 3 s0 = (3 : ZMod 7) • s0 ∧
-    AuthShare.addConstImpl 2 s0 = AuthShare.addConst 2 s0 ∧
-    AuthShare.mulOnlineImpl s0 s1 s0 2 4 = AuthShare.mulOnline s0 s1 s0 2 4 ∧
-    AuthShare.tamperPartyImpl s0 0 1 2 = s0.tamperParty 0 1 2 ∧
-    CorruptAuthShare.addVecImpl c0 c1 = CorruptAuthShare.add c0 c1 ∧
-    CorruptAuthShare.smulVecImpl 3 c0 = CorruptAuthShare.smul 3 c0 ∧
-    CorruptAuthShare.addConstVecImpl 2 c0 = CorruptAuthShare.addConst 2 c0 ∧
-    CorruptAuthShare.mulOnlineVecImpl c0 c1 c0 2 4 = CorruptAuthShare.mulOnline c0 c1 c0 2 4 ∧
     evalAuthProgramGates C7.program inputs7 triples7 (fun _ => (0, 0)) =
-      Vector.ofFn (evalAuthProgramWith C7.program inputs7 triples7 (fun _ => (0, 0))) ∧
-    evalAuthProgramWithImpl C7.program inputs7 triples7 (fun _ => (0, 0)) =
-      evalAuthProgramWith C7.program inputs7 triples7 (fun _ => (0, 0)) ∧
-    evalAuthCircuitWithImpl C7 inputs7 triples7 (fun _ => (0, 0)) (fun _ => 0) =
-      evalAuthCircuit C7 inputs7 triples7 ∧
-    evalSimProgramImpl C7.program (fun i => CorruptAuthShare.ofAuthShare I (inputs7 i))
-        (fun g => (triples7 g).restrict I) (fun _ _ => (0, 0)) (fun _ => (0, 0)) =
-      evalSimProgram C7.program (fun i => CorruptAuthShare.ofAuthShare I (inputs7 i))
-        (fun g => (triples7 g).restrict I) (fun _ _ => (0, 0)) (fun _ => (0, 0)) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [← AuthShare.add_eq_addImpl]; rfl
-  · rw [← AuthShare.sub_eq_subImpl]; rfl
-  · rw [← AuthShare.neg_eq_negImpl]; rfl
-  · rw [← AuthShare.smul_eq_smulImpl]; rfl
-  · rw [← AuthShare.addConst_eq_addConstImpl]
-  · rw [← AuthShare.mulOnline_eq_mulOnlineImpl]
-  · rw [← AuthShare.tamperParty_eq_tamperPartyImpl]
-  · rw [← CorruptAuthShare.add_eq_addVecImpl]
-  · rw [← CorruptAuthShare.smul_eq_smulVecImpl]
-  · rw [← CorruptAuthShare.addConst_eq_addConstVecImpl]
-  · rw [← CorruptAuthShare.mulOnline_eq_mulOnlineVecImpl]
-  · refine Vector.ext fun k hk => ?_
-    simpa [evalAuthProgramWithImpl, Thunk.get] using
-      congrFun (congrFun (congrFun (congrFun (congrFun (congrFun (congrFun (congrFun
-        evalAuthProgramWith_eq_evalAuthProgramWithImpl.symm 7) 3) 3) C7.size) C7.program) inputs7)
-        triples7) (fun _ => (0, 0)) |> fun h => congrFun h ⟨k, hk⟩
-  · rw [← evalAuthProgramWith_eq_evalAuthProgramWithImpl]
-  · rw [← evalAuthCircuitWith_eq_evalAuthCircuitWithImpl]; rfl
-  · rw [← evalSimProgram_eq_evalSimProgramImpl]
+      Vector.ofFn (evalAuthProgramWith C7.program inputs7 triples7 (fun _ => (0, 0))) := by
+  have h : evalAuthProgramWithImpl C7.program inputs7 triples7 (fun _ => (0, 0)) =
+      evalAuthProgramWith C7.program inputs7 triples7 (fun _ => (0, 0)) := by
+    rw [← evalAuthProgramWith_eq_evalAuthProgramWithImpl]
+  refine Vector.ext fun k hk => ?_
+  simpa [evalAuthProgramWithImpl, Thunk.get] using congrFun h ⟨k, hk⟩
 
 /-- Negative boundary witness: mismatched party tampering via `tamperPartyImpl` breaks
 `AuthShare.Valid alpha7`, while nonzero `mulShifts` in `evalAuthCircuitWithImpl` shifts the

@@ -273,16 +273,18 @@ private def evalAuthProgramVec {origSize : ℕ}
     Vector (AuthShare q m) s × Vector (Option (MulGateRecord q m)) s
   | 0, .empty, _, _ => (#v[], #v[])
   | k + 1, .gate p line, hs, hinv =>
-    let prior := evalAuthProgramVec pOrig inputs triples shifts p
+    let (gates, muls) := evalAuthProgramVec pOrig inputs triples shifts p
       (Nat.le_of_succ_le hs) fun j => by
         have h := hinv j.castSucc
         simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
-    let readWire : Wire inCount k → AuthShare q m := Wire.elim inputs prior.fst.get
+    let readWire (w : Wire inCount k) : AuthShare q m := Wire.elim inputs gates.get w
     match line with
     | ⟨.const c, _⟩ =>
-      (prior.fst.push (constShare q m c), prior.snd.push none)
+      (gates.push (constShare q m c), muls.push none)
     | ⟨.add, wires⟩ =>
-      (prior.fst.push (readWire (wires 0) + readWire (wires 1)), prior.snd.push none)
+      let a := readWire (wires 0)
+      let b := readWire (wires 1)
+      (gates.push (a + b), muls.push none)
     | ⟨.mul, wires⟩ =>
       have hg : (pOrig.lines ⟨k, hs⟩).op = .mul := by
         have h := hinv (Fin.last k)
@@ -295,8 +297,8 @@ private def evalAuthProgramVec {origSize : ℕ}
       let eShare := readWire (wires 1) - tr.b
       let d := dShare.secret + sh.fst
       let e := eShare.secret + sh.snd
-      (prior.fst.push (AuthShare.mulOnline tr.a tr.b tr.c d e),
-       prior.snd.push (some ⟨dShare, eShare, (d, e)⟩))
+      (gates.push (AuthShare.mulOnline tr.a tr.b tr.c d e),
+       muls.push (some ⟨dShare, eShare, (d, e)⟩))
 
 private theorem evalAuthProgramVec_fst {origSize : ℕ}
     (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
