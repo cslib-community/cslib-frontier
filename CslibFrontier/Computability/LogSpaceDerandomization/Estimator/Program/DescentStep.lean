@@ -577,7 +577,7 @@ theorem tBuild {a : DescentIdx} {B : ℕ} (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 
   rw [he]
   exact hQ
 
-theorem small_getD_lt {r : List ℕ} (h : Small 16 s r) (i : ℕ) : r.getD i 0 < 2 ^ s := by
+theorem small_getD_lt {c : ℕ} {r : List ℕ} (h : Small c s r) (i : ℕ) : r.getD i 0 < 2 ^ s := by
   rw [List.getD_eq_getElem?_getD]
   cases hi : r[i]? with
   | none => simp
