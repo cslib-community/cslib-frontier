@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Marginal
@@ -171,23 +170,18 @@ private theorem stepError_nonneg (inp : QuantumDGSInput) (ε δ_lwe : ℝ) :
   unfold QuantumDGSInput.stepError
   positivity
 
-private def basisCoordsToAmbient (B : IntTable) (c : List ℤ) : List ℤ :=
-  let w := intTableMulVec B c
-  (List.range B.numRows).map fun i => w.getD i 0
-
-private theorem basisCoordsToAmbient_repr_eq_intLatticeCoords {n : ℕ}
+private theorem intTableMulVec_repr_eq_intLatticeCoords {n : ℕ}
     {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) (v : intLattice B) :
-    basisCoordsToAmbient (RowTable.ofMatrix B)
+    intTableMulVec (RowTable.ofMatrix B)
         (List.ofFn fun j => (intLatticeBasis B hB).repr v j) =
       intLatticeCoords v := by
-  refine List.ext_getElem (by simp [basisCoordsToAmbient, intLatticeCoords]) fun i hi _ => ?_
-  have hin : i < n := by simpa [basisCoordsToAmbient] using hi
-  simp only [basisCoordsToAmbient, intLatticeCoords, List.getElem_map, List.getElem_range,
-    List.getElem_ofFn]
-  have hmul := intTableMulVec_getD (RowTable.ofMatrix B) B rfl rfl
+  refine List.ext_getElem (by simp [intLatticeCoords]) fun i hi _ => ?_
+  have hin : i < n := by simpa using hi
+  rw [← List.getD_eq_getElem _ 0 hi]
+  simp only [intLatticeCoords, List.getElem_ofFn]
+  rw [intTableMulVec_getD (RowTable.ofMatrix B) B rfl rfl
     (fun r c => RowTable.entry_ofMatrix_of_lt B r.isLt c.isLt)
-    (List.ofFn fun j => (intLatticeBasis B hB).repr v j) ⟨i, hin⟩
-  rw [hmul]
+    (List.ofFn fun j => (intLatticeBasis B hB).repr v j) ⟨i, hin⟩]
   have hv : (v : EuclideanSpace ℝ (Fin n)) ⟨i, hin⟩ =
       ((B *ᵥ fun j => (intLatticeBasis B hB).repr v j) ⟨i, hin⟩ : ℝ) := by
     have hrepr := congrArg (fun x : intLattice B => (x : EuclideanSpace ℝ (Fin n)) ⟨i, hin⟩)
@@ -205,21 +199,18 @@ private def gridTargetEncBound (n t M : ℕ) : ℕ :=
 private theorem length_encList_qftGridTargetList_le {n : ℕ} (M t : ℕ)
     (y : Fin n → ZMod (2 ^ t)) :
     (encList encRat (qftGridTargetList M (2 ^ t) y)).length ≤ gridTargetEncBound n t M := by
-  have : NeZero (2 ^ t) := ⟨Nat.ne_of_gt (Nat.two_pow_pos t)⟩
+  have : NeZero (2 ^ t) := ⟨(Nat.two_pow_pos t).ne'⟩
   refine (length_encList_le encRat (qftGridTargetList M (2 ^ t) y)
     (b := 2 * t + (encNat M).length + 6) fun q hq => ?_).trans_eq ?_
   · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hq
-    have hdiv : ((y i).valMinAbs : ℚ) / (M : ℚ) = Rat.divInt (y i).valMinAbs (M : ℤ) := by
-      rw [Rat.divInt_eq_div, Int.cast_natCast]
-    rw [hdiv]
+    rw [show ((y i).valMinAbs : ℚ) / (M : ℚ) = Rat.divInt (y i).valMinAbs M by
+      rw [Rat.divInt_eq_div, Int.cast_natCast]]
     refine (length_encRat_divInt_le (y i).valMinAbs (M : ℤ)).trans ?_
-    have hy : (y i).valMinAbs.natAbs ≤ 2 ^ t :=
-      (ZMod.natAbs_valMinAbs_le (y i)).trans (Nat.div_le_self _ 2)
     have hsz : (y i).valMinAbs.natAbs.size ≤ t + 1 :=
-      (Nat.size_le_size hy).trans_eq Nat.size_pow
-    have hM : (encIntBin (M : ℤ)).length = (encNat M).length + 1 := by
-      rw [length_encIntBin, Int.natAbs_natCast, encNat_apply, Nat.size_eq_bits_len]
-    rw [length_encIntBin, hM]
+      (Nat.size_le_size ((ZMod.natAbs_valMinAbs_le (y i)).trans (Nat.div_le_self _ 2))).trans_eq
+        Nat.size_pow
+    rw [length_encIntBin, length_encIntBin, Int.natAbs_natCast, encNat_apply,
+      Nat.size_eq_bits_len]
     omega
   · simp only [qftGridTargetList, List.length_ofFn, gridTargetEncBound]
     ring
@@ -249,19 +240,6 @@ private def stepPrepInst (inp : RegevStepInput) : ProductGaussianPrepInstance :=
   ⟨inp.basisB.numRows, p.bitWidth, p.prepU.sSq, p.prepZ.sSq,
     p.prepU.tail, p.prepU.prec, p.prepU.quadPoints⟩
 
-private theorem stepPrepInst_projs (inp : RegevStepInput) :
-    (stepPrepInst inp).instU = (regevStepParams inp).prepU ∧
-      (stepPrepInst inp).instZ = (regevStepParams inp).prepZ := by
-  obtain ⟨-, -, hdU, -, -⟩ := regevStepParams_prepU_spec inp
-  obtain ⟨-, hdZ, htZ, hpZ, hqZ⟩ := regevStepParams_prepZ_spec inp
-  constructor
-  · cases hU : (regevStepParams inp).prepU
-    simp only [stepPrepInst, ProductGaussianPrepInstance.instU, hU] at hdU ⊢
-    rw [hdU]
-  · cases hZ : (regevStepParams inp).prepZ
-    simp only [stepPrepInst, ProductGaussianPrepInstance.instZ, hZ] at hdZ htZ hpZ hqZ ⊢
-    rw [hdZ, htZ, hpZ, hqZ]
-
 private def roundStepInput (inp : QuantumDGSInput) (k : ℕ) : RegevStepInput :=
   inp.schedule.stepInput k inp.invStepEps
 
@@ -287,12 +265,6 @@ attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc
   encAffineShiftInstance encGaussianStatePrepInstance encProductGaussianPrepInstance
   RegevScheduleInput.enc RegevStepInput.enc RegevStepParams.enc QuantumDGSInput.enc
 
-private theorem computableInPolyTime_basisCoordsToAmbient :
-    ComputableInPolyTime (fun p : IntTable × List ℤ => basisCoordsToAmbient p.1 p.2)
-      (encProd IntTable.enc (encList encIntBin)) (encList encIntBin) := by
-  have hmul := computableInPolyTime_intTableMulVec
-  polytime [basisCoordsToAmbient]
-
 private theorem computableInPolyTime_roundStepInput :
     ComputableInPolyTime (fun p : QuantumDGSInput × ℕ => roundStepInput p.1 p.2)
       (encProd QuantumDGSInput.enc encUnary) RegevStepInput.enc := by
@@ -312,26 +284,23 @@ private theorem computableInPolyTime_roundDecodeInst :
   polytime [roundDecodeInst]
 
 private theorem computableInPolyTime_stepPrepInst :
-    ComputableInPolyTime stepPrepInst RegevStepInput.enc encProductGaussianPrepInstance := by
-  have hp := computableInPolyTime_regevStepParams
-  have hpU := RegevStepParams.enc_prepU_polyTime hp
-  have hpZ := RegevStepParams.enc_prepZ_polyTime hp
-  exact encProductGaussianPrepInstance_mk_polyTime
+    ComputableInPolyTime stepPrepInst RegevStepInput.enc encProductGaussianPrepInstance :=
+  let hp := computableInPolyTime_regevStepParams
+  let hpU := RegevStepParams.enc_prepU_polyTime hp
+  encProductGaussianPrepInstance_mk_polyTime
     (IntTable.enc_numRows_polyTime (RegevStepInput.enc_basisB_polyTime id'))
-    (RegevStepParams.enc_bitWidth_polyTime hp)
-    (encGaussianStatePrepInstance_sSq_polyTime hpU)
-    (encGaussianStatePrepInstance_sSq_polyTime hpZ)
+    (RegevStepParams.enc_bitWidth_polyTime hp) (encGaussianStatePrepInstance_sSq_polyTime hpU)
+    (encGaussianStatePrepInstance_sSq_polyTime (RegevStepParams.enc_prepZ_polyTime hp))
     (encGaussianStatePrepInstance_tail_polyTime hpU)
     (encGaussianStatePrepInstance_prec_polyTime hpU)
     (encGaussianStatePrepInstance_quadPoints_polyTime hpU)
 
 private theorem computableInPolyTime_roundScaledDistSq :
     ComputableInPolyTime roundScaledDistSq QuantumDGSInput.enc encRat := by
-  have hdet : ComputableInPolyTime (fun inp : QuantumDGSInput => (detIntTable inp.basisB : ℚ))
-      QuantumDGSInput.enc encRat :=
-    rat_intCast.comp (computableInPolyTime_detIntTable.comp
-      (QuantumDGSInput.enc_basisB_polyTime id'))
-  have hmax := QuantumDGSInput.computableInPolyTime_maxDualDistSq
+  have _ : ComputableInPolyTime (fun inp : QuantumDGSInput => (detIntTable inp.basisB : ℚ))
+      QuantumDGSInput.enc encRat := rat_intCast.comp
+    (computableInPolyTime_detIntTable.comp (QuantumDGSInput.enc_basisB_polyTime id'))
+  have _ := QuantumDGSInput.computableInPolyTime_maxDualDistSq
   polytime [roundScaledDistSq]
 
 private theorem computableInPolyTime_coinBudget {α : Type} {encCtx : α ↪ List Bool}
@@ -346,21 +315,17 @@ private theorem computableInPolyTime_coinBudget {α : Type} {encCtx : α ↪ Lis
       (encRoundTuple encCtx) encUnary := by
   let eR := encRoundTuple encCtx
   have hlenBits : ComputableInPolyTime List.length encBits encUnary := by polytime
-  have hlenR := hlenBits.comp (id' (encIn := eR)).encoding_comp
-  have hinp : ComputableInPolyTime (fun r : RoundTuple α => cfg r.1) eR QuantumDGSInput.enc :=
-    hcfg.comp (fst _ _)
-  have hk : ComputableInPolyTime (fun r : RoundTuple α => r.2.1) eR encUnary :=
-    (fst encUnary encDGSPool).comp (snd _ _)
-  have hp := computableInPolyTime_regevStepParams.comp
-    (computableInPolyTime_roundStepInput.comp (hinp.prod hk))
+  have hinp := hcfg.comp (fst encCtx (encProd encUnary encDGSPool))
+  have hp := computableInPolyTime_regevStepParams.comp (computableInPolyTime_roundStepInput.comp
+    (hinp.prod ((fst encUnary encDGSPool).comp (snd encCtx _))))
   have hn := IntTable.enc_numRows_polyTime (QuantumDGSInput.enc_basisB_polyTime hinp)
-  have ht := RegevStepParams.enc_bitWidth_polyTime hp
-  have hMlen := hlenBits.comp (RegevStepParams.enc_gridScale_polyTime hp).encoding_comp
-  have hgrid := unary_mul' hn
-    (unary_add' (unary_add' (unary_mul' (const 4) ht) (unary_mul' (const 2) hMlen)) (const 13))
-  have hbase := unary_add'
-    (unary_add' (unary_add' (unary_mul' (const 2) hlenR) (const 1)) hgrid) (const 1)
-  exact unary_mul' (const c) ((unary_pow d).comp hbase)
+  have hgrid := unary_mul' hn (unary_add' (unary_add'
+    (unary_mul' (const 4) (RegevStepParams.enc_bitWidth_polyTime hp))
+    (unary_mul' (const 2)
+      (hlenBits.comp (RegevStepParams.enc_gridScale_polyTime hp).encoding_comp))) (const 13))
+  exact unary_mul' (const c) ((unary_pow d).comp (unary_add' (unary_add' (unary_add'
+    (unary_mul' (const 2) (hlenBits.comp (id' (encIn := eR)).encoding_comp)) (const 1))
+    hgrid) (const 1)))
 
 end StepPolyTime
 
@@ -430,19 +395,19 @@ private theorem step_prep_error_of_family
           ((p.gridScale : ℝ) * s₀)‖ ≤
       (n : ℝ) * gaussianStatePrepError p.prepU + (n : ℝ) * gaussianStatePrepError p.prepZ := by
   intro p s₀ inst
-  obtain ⟨hsU_eq, hsU1, -, htail1, hquad1⟩ := regevStepParams_prepU_spec sInp
+  obtain ⟨hsU_eq, hsU1, hdU, htail1, hquad1⟩ := regevStepParams_prepU_spec sInp
   obtain ⟨hsZ_eq, -, hsZ1⟩ := regevStepParams_prepZ_sSq_ofMatrix hbasis hB hnext
-  obtain ⟨hiU, hiZ⟩ := stepPrepInst_projs sInp
+  obtain ⟨-, hdZ, htZ, hpZ, hqZ⟩ := regevStepParams_prepZ_spec sInp
   have hsU_R : (inst.sSqU : ℝ) = (p.windowWidth : ℝ) ^ 2 / 2 := by
-    change (p.prepU.sSq : ℝ) = _
-    rw [hsU_eq]
-    push_cast
-    rfl
-  have h := hacc inst (p.windowWidth : ℝ) ((p.gridScale : ℝ) * s₀)
-    hsU_R hsZ_eq hsU1 hsZ1 htail1 hquad1
-  have hdim : inst.dim = n := by simp [inst, stepPrepInst, hbasis]
-  simpa only [hdim, show inst.depth = p.bitWidth from rfl,
-    show inst.instU = p.prepU from hiU, show inst.instZ = p.prepZ from hiZ] using h
+    simpa [show inst.sSqU = p.prepU.sSq from rfl, p] using
+      (congrArg (Rat.cast (K := ℝ)) hsU_eq).trans (by simp)
+  cases hU : (regevStepParams sInp).prepU
+  cases hZ : (regevStepParams sInp).prepZ
+  simp only [hU, hZ] at hdU hdZ htZ hpZ hqZ
+  simpa only [inst, p, stepPrepInst, ProductGaussianPrepInstance.instU,
+    ProductGaussianPrepInstance.instZ, hbasis, RowTable.numRows_ofMatrix, hU, hZ, hdU, hdZ, htZ,
+    hpZ, hqZ] using hacc inst (p.windowWidth : ℝ) ((p.gridScale : ℝ) * s₀) hsU_R hsZ_eq hsU1
+    hsZ1 htail1 hquad1
 
 private abbrev IntervalLWESolverOk (n : ℕ) (inp : QuantumDGSInput) (hq : 2 ≤ inp.modulus)
     (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) (δ_lwe : ℝ) : Prop :=
@@ -464,61 +429,47 @@ private theorem nonempty_compiledRegevStep
     (hW : IsPPTOn (encProd encCtx encLWESamples) (encList encIntBin) (fun p => W p.1 p.2)) :
     Nonempty (CompiledRegevStep encCtx cfg W) := by
   let eR := encRoundTuple encCtx
-  let eS := encProd eR encBits
-  have ha : ComputableInPolyTime (fun r : RoundTuple α => r.1) eR encCtx := fst _ _
-  have hinp := hcfg.comp ha
-  have hk : ComputableInPolyTime (fun r : RoundTuple α => r.2.1) eR encUnary :=
-    (fst encUnary encDGSPool).comp (snd _ _)
-  have hpool : ComputableInPolyTime (fun r : RoundTuple α => r.2.2) eR encDGSPool :=
-    (snd encUnary encDGSPool).comp (snd _ _)
-  have hWR : IsPPTOn (encProd eR encLWESamples) (encList encIntBin) (fun p => W p.1.1 p.2) :=
-    hW.preprocess ((ha.comp (fst _ _)).prod (snd _ _))
+  have hinp := hcfg.comp (fst encCtx (encProd encUnary encDGSPool))
   obtain ⟨c, d, solve, hsolve, -, hlaw⟩ := exists_seeded_scaledDualBDDFromPool
     (W := fun r : RoundTuple α => W r.1)
     (QuantumDGSInput.enc_modulus_polyTime hinp) (QuantumDGSInput.enc_sampleCount_polyTime hinp)
     (QuantumDGSInput.enc_alphaSq_polyTime hinp) (QuantumDGSInput.enc_noiseBits_polyTime hinp)
     (QuantumDGSInput.enc_secParam_polyTime hinp) (QuantumDGSInput.enc_basisB_polyTime hinp)
-    (computableInPolyTime_roundScaledDistSq.comp hinp) hpool hWR
-  have hpairS := (hinp.prod hk).comp (fst eR encBits)
+    (computableInPolyTime_roundScaledDistSq.comp hinp)
+    ((snd encUnary encDGSPool).comp (snd _ _))
+    (hW.preprocess (((fst _ _).comp (fst _ _)).prod (snd _ _)))
+  have hpairS := (hinp.prod ((fst encUnary encDGSPool).comp (snd _ _))).comp (fst eR encBits)
   have hsInpS := computableInPolyTime_roundStepInput.comp hpairS
   have hpInstS := computableInPolyTime_stepPrepInst.comp hsInpS
   obtain ⟨wP, gP, _, _, hwP, hgP, hwP_le, _, _, hgP_wf, hgP_acc⟩ := exists_productGaussianPrepFamily
   obtain ⟨w, G, hw, hG, -, hG_wf, hsem⟩ := exists_regevQuantumStepCompiledPrimal_of_prep
-    (enc := eS) (computableInPolyTime_roundPrimalInst.comp hpairS) hsolve
+    (enc := encProd eR encBits) (computableInPolyTime_roundPrimalInst.comp hpairS) hsolve
     (hwP.comp hpInstS) (hgP.comp hpInstS) (fun _ => hgP_wf _)
     (RegevStepParams.enc_invEps_polyTime (computableInPolyTime_regevStepParams.comp hsInpS))
   refine ⟨⟨_, w, G, solve, computableInPolyTime_coinBudget hcfg c d, hw, hG, hG_wf, ?_, ?_⟩⟩
   · intro r n hrows p y
     refine hlaw r _ _ (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-    rw [length_encProd, hrows]
-    exact Nat.add_le_add_right
+    simpa only [length_encProd, hrows] using Nat.add_le_add_right
       (Nat.add_le_add_left (length_encList_qftGridTargetList_le p.gridScale p.bitWidth y) _) 1
   · intro a k pool coins n B hbasis hB sInp p B₀ hnext d₀ hd0 hd_le hmin hds
-    have hsb : sInp.basisB = RowTable.ofMatrix B := hbasis
     have hδ := regevStepParams_delta_bounds sInp
-    have hδ1 : (p.delta : ℝ) < 1 / 2 :=
-      lt_of_le_of_lt (by simpa using (Rat.cast_le (K := ℝ)).mpr hδ.2) (by norm_num)
-    have hinv_pos : (0 : ℝ) < (p.invEps : ℝ) := by
-      rw [show p.invEps = 4 * max 1 sInp.invStepEps from regevStepParams_invEps sInp]
-      exact Nat.cast_pos.mpr (Nat.mul_pos (by decide) (lt_of_lt_of_le one_pos (le_max_left _ _)))
-    have hnt : (n + n) * p.bitWidth ≤ wP (stepPrepInst sInp) := by
-      simpa only [stepPrepInst, hsb, RowTable.numRows_ofMatrix] using hwP_le (stepPrepInst sInp)
-    have hcl := hsem ((a, k, pool), coins)
-      (show roundPrimalInst (cfg a) k = ⟨p.bitWidth, (p.gridScale : ℤ), RowTable.ofMatrix B⟩ by
-        simp [roundPrimalInst, sInp, p, hbasis])
-      hB hnt (Nat.cast_pos.mpr (regevStepParams_windowWidth_bounds sInp).1)
+    rw [show roundDecodeInst (cfg a) k = ⟨p.bitWidth, (p.gridScale : ℤ),
+      scaledDualIntTable (RowTable.ofMatrix B)⟩ by simp [roundDecodeInst, sInp, p, hbasis]]
+    exact (hsem ((a, k, pool), coins) (by simp [roundPrimalInst, sInp, hbasis])
+      hB (by
+        change (n + n) * p.bitWidth ≤ wP (stepPrepInst sInp)
+        simpa only [stepPrepInst, show sInp.basisB = RowTable.ofMatrix B from hbasis,
+          RowTable.numRows_ofMatrix, p] using hwP_le (stepPrepInst sInp))
+      (Nat.cast_pos.mpr (regevStepParams_windowWidth_bounds sInp).1)
       (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hnext)) (Nat.cast_nonneg _) hd0 hmin
-      (regevStepParams_noWrap hsb hd_le) (Nat.cast_nonneg _)
-      (Rat.cast_nonneg.mpr hδ.1.le) hδ1 (regevStepParams_gridScale_spec hsb hB).2
-      (step_prep_error_of_family hgP_acc hsb hB hnext)
-      (ε_comp := 1 / (p.invEps : ℝ)) (mul_one_div_cancel hinv_pos.ne').ge
-      (w ((a, k, pool), coins)) le_rfl
-    have htot := regevStepParams_totalError_le hsb hB hnext hds
-    have hdec : roundDecodeInst (cfg a) k =
-        ⟨p.bitWidth, (p.gridScale : ℤ), scaledDualIntTable (RowTable.ofMatrix B)⟩ := by
-      simp [roundDecodeInst, sInp, p, hbasis]
-    rw [hdec]
-    exact hcl.mono (ENNReal.ofReal_le_ofReal (add_le_add htot le_rfl))
+      (regevStepParams_noWrap hbasis hd_le) (Nat.cast_nonneg _) (Rat.cast_nonneg.mpr hδ.1.le)
+      (lt_of_le_of_lt (by simpa using (Rat.cast_le (K := ℝ)).mpr hδ.2) (by norm_num))
+      (regevStepParams_gridScale_spec hbasis hB).2
+      (step_prep_error_of_family hgP_acc hbasis hB hnext)
+      (ε_comp := 1 / (p.invEps : ℝ))
+      (mul_one_div_cancel (Nat.cast_pos.mpr (regevStepParams_invEps sInp ▸ by positivity)).ne').ge
+      (w ((a, k, pool), coins)) le_rfl).mono (ENNReal.ofReal_le_ofReal
+      (add_le_add (regevStepParams_totalError_le hbasis hB hnext hds) le_rfl))
 
 private noncomputable def chooseCompiledStep
     (hcfg : ComputableInPolyTime cfg encCtx QuantumDGSInput.enc)
@@ -875,7 +826,7 @@ noncomputable def quantumDGSFromLWE
     (hcfg : ComputableInPolyTime cfg encCtx QuantumDGSInput.enc)
     (hW : IsPPTOn (encProd encCtx encLWESamples) (encList encIntBin) (fun p => W p.1 p.2))
     (a : α) : PMF (List ℤ) :=
-  (quantumDGSCoordsFromLWE hcfg hW a).map (basisCoordsToAmbient (cfg a).basisB)
+  (quantumDGSCoordsFromLWE hcfg hW a).map (intTableMulVec (cfg a).basisB)
 
 /-- Unconditional `IsHybridQPTOn` certificate for `quantumDGSPoolFromLWE` (valid on all inputs,
 including singular, non-square, and zero-parameter instances). -/
@@ -910,7 +861,7 @@ theorem isHybridQPTOn_quantumDGSFromLWE
     (hW : IsPPTOn (encProd encCtx encLWESamples) (encList encIntBin) (fun p => W p.1 p.2)) :
     IsHybridQPTOn encCtx (encList encIntBin) (quantumDGSFromLWE hcfg hW) :=
   (isHybridQPTOn_quantumDGSCoordsFromLWE hcfg hW).map_with
-    (computableInPolyTime_basisCoordsToAmbient.comp
+    (computableInPolyTime_intTableMulVec.comp
       (((QuantumDGSInput.enc_basisB_polyTime hcfg).comp (fst _ _)).prod (snd _ _)))
 
 /-- Dimension-zero boundary contract: whenever `(cfg a).basisB.numRows = 0`, both
@@ -926,7 +877,8 @@ theorem quantumDGSFromLWE_of_numRows_eq_zero
     dsimp only
     exact (congrArg _ (funext fun p =>
       (chooseCompiledStep hcfg hW).sample_of_numRows_zero h0 _ p)).trans (PMF.bind_const _ _)
-  exact ⟨hc, by simp [quantumDGSFromLWE, hc, basisCoordsToAmbient, h0]⟩
+  exact ⟨hc, by simp [quantumDGSFromLWE, hc,
+    List.eq_nil_of_length_eq_zero ((length_intTableMulVec _ _).trans h0)]⟩
 
 /-- **Finite-parameter pool `CloseTo` bound for `quantumDGSPoolFromLWE`** (intermediate step toward
 `#1213`, after [Regev2009]): across all `S + 1` rounds of the two-stage schedule, the returned
@@ -1090,12 +1042,12 @@ theorem closeTo_quantumDGSFromLWE
       (ENNReal.ofReal ((N : ℝ) * (1 / 2 : ℝ) ^ inp.precBits +
         ((S * N + 1 : ℕ) : ℝ) * inp.stepError ε δ_lwe)) := by
   have h := (closeTo_quantumDGSCoordsFromLWE hcfg hW a hbasis hB hq htarget_pos hαq hε hα_lt
-    htarget hW_succ).map (basisCoordsToAmbient (cfg a).basisB)
+    htarget hW_succ).map (intTableMulVec (cfg a).basisB)
   rw [PMF.map_comp] at h
-  have hcomp : basisCoordsToAmbient (cfg a).basisB ∘
+  have hcomp : intTableMulVec (cfg a).basisB ∘
       (fun v : intLattice B => List.ofFn fun j => (intLatticeBasis B hB).repr v j) =
       intLatticeCoords := funext fun v => by
-    simp only [Function.comp_apply, hbasis, basisCoordsToAmbient_repr_eq_intLatticeCoords hB v]
+    simp only [Function.comp_apply, hbasis, intTableMulVec_repr_eq_intLatticeCoords hB v]
   rwa [hcomp] at h
 
 end MainSamplers
@@ -1109,7 +1061,8 @@ end
 section Witnesses
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.Quantum
-open Cslib.ForMathlib.ProbabilityTheory (hasSubgaussianMGF_id_gaussianReal_zero)
+open Cslib.ForMathlib.ProbabilityTheory
+  (discreteLWESample_wrongSecret_prob_le roundedGaussian_tail_le)
 open Cslib.ForMathlib.ZLattice (smoothingParameter_halfPow_le_of_gramSchmidt)
 open InnerProductSpace MeasureTheory ProbabilityTheory Turing.MultiTapeTM
   Turing.MultiTapeTM.ComputableInPolyTime ZLattice
@@ -1164,52 +1117,6 @@ private theorem lwe1D_res_eq_val {q : ℕ} [NeZero q] (rad : ℕ) (a b : ZMod q)
     ZMod.natCast_self, add_zero, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
   ring
 
-private theorem roundedGaussian_tail_le {q : ℕ} [NeZero q] {rad : ℕ} (hrad : 2 * rad < q)
-    {β : ℝ} (hβ0 : 0 < β) (hvar : (β * (q : ℝ)) ^ 2 / (2 * π) ≤ 1) :
-    ((roundedGaussian q β).toOuterMeasure
-      {e : ZMod q | 2 * rad < (e + (rad : ZMod q)).val}).toReal ≤
-      2 * Real.exp (-((rad : ℝ) ^ 2) / 2) := by
-  set v : ℝ≥0 := ((β * (q : ℝ)) ^ 2 / (2 * π)).toNNReal
-  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
-  have hv_eq : (v : ℝ) = (β * (q : ℝ)) ^ 2 / (2 * π) := Real.coe_toNNReal _ (by positivity)
-  have hv_pos : (0 : ℝ) < (v : ℝ) := hv_eq.symm ▸ by positivity
-  let fl : ℝ → ZMod q := fun x => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)
-  have hfl : Measurable fl :=
-    (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
-      ((Monotone.measurable fun _ _ h => Int.floor_mono h).comp
-        (measurable_id.add measurable_const))
-  let E : Set (ZMod q) := {e | 2 * rad < (e + (rad : ZMod q)).val}
-  have hmeas : ((roundedGaussian q β).toOuterMeasure E).toReal =
-      (gaussianReal 0 v).real (fl ⁻¹' E) := by
-    rw [measureReal_def, ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ MeasurableSet.of_discrete,
-      roundedGaussian_eq_toPMF_map_floor, Measure.toPMF_toMeasure,
-      Measure.map_apply hfl MeasurableSet.of_discrete]
-  have hsub : fl ⁻¹' E ⊆ {x : ℝ | (rad : ℝ) ≤ x} ∪ {x : ℝ | (rad : ℝ) ≤ -x} := by
-    intro x hx
-    by_contra hnot
-    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le] at hnot
-    have hlo : -(rad : ℤ) ≤ ⌊x + 1 / 2⌋ := Int.le_floor.mpr (by cast_linarith)
-    have hhi : ⌊x + 1 / 2⌋ < (rad : ℤ) + 1 := Int.floor_lt.mpr (by cast_linarith)
-    have hcast : fl x + (rad : ZMod q) = (((⌊x + 1 / 2⌋ + (rad : ℤ)).toNat : ℕ) : ZMod q) := by
-      have hz : ((⌊x + 1 / 2⌋ + (rad : ℤ)).toNat : ℤ) = ⌊x + 1 / 2⌋ + (rad : ℤ) :=
-        Int.toNat_of_nonneg (by omega)
-      simpa only [fl, Int.cast_natCast, Int.cast_add] using
-        (congrArg (Int.cast (R := ZMod q)) hz).symm
-    have hval : (fl x + (rad : ZMod q)).val ≤ 2 * rad := by
-      rw [hcast, ZMod.val_natCast_of_lt (by omega)]
-      omega
-    exact (not_lt.mpr hval) hx
-  have hsg := hasSubgaussianMGF_id_gaussianReal_zero v
-  have hpos := hsg.measure_ge_le (ε := (rad : ℝ)) (Nat.cast_nonneg rad)
-  have hneg := hsg.neg.measure_ge_le (ε := (rad : ℝ)) (Nat.cast_nonneg rad)
-  rw [hmeas]
-  refine ((measureReal_mono hsub).trans (measureReal_union_le _ _)).trans ?_
-  refine (add_le_add hpos hneg).trans ?_
-  rw [← two_mul]
-  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two
-  rw [neg_div, neg_div, neg_le_neg_iff]
-  exact div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
-
 private theorem bruteForceLWE1D_eq_of_good {q rad m : ℕ} [NeZero q] (hrad : 4 * rad < q)
     (s : ZMod q) (X : Fin m → (Fin 1 → ZMod q) × ZMod q)
     (he : ∀ i, ((X i).2 - (X i).1 0 * s + (rad : ZMod q)).val ≤ 2 * rad)
@@ -1242,46 +1149,6 @@ private theorem bruteForceLWE1D_eq_of_good {q rad m : ℕ} [NeZero q] (hrad : 4 
     rw [hc, ZMod.val_natCast_of_lt (by omega)]
     omega
   simpa [bruteForceLWE1D, L, samps] using heq
-
-private theorem lwe1D_wrongSecret_prob_le {q rad m : ℕ} [Fact q.Prime]
-    (s : Fin 1 → ZMod q) (χ : PMF (ZMod q)) {s' : ZMod q} (hne : s' ≠ s 0) :
-    (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
-        {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} ≤
-      ENNReal.ofReal ((((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
-  let μ₁ := discreteLWESample q s χ
-  let A : Finset (ZMod q) :=
-    Finset.univ.filter fun a => (a * (s' - s 0) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad
-  have hcard : A.card ≤ 4 * rad + 1 := by
-    refine (Finset.card_le_card_of_injOn
-      (fun a : ZMod q => (a * (s' - s 0) + ((2 * rad : ℕ) : ZMod q)).val)
-      (t := Finset.range (4 * rad + 1))
-      (fun a ha => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp ha).2))
-      fun a₁ _ a₂ _ h => ?_).trans_eq (Finset.card_range _)
-    exact mul_right_cancel₀ (sub_ne_zero.mpr hne) (add_right_cancel (ZMod.val_injective q h))
-  have h1 : μ₁.map (fun p => p.1 0) = PMF.uniformOfFintype (ZMod q) := by
-    simp only [μ₁, discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    rw [PMF.bind_map_const]
-    exact PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) (ZMod q))
-  have hma : (PMF.pi fun _ : Fin m => μ₁).map (fun X i => (X i).1 0) =
-      PMF.uniformOfFintype (Fin m → ZMod q) := by
-    rw [← PMF.iid_eq_pi μ₁ m]
-    exact (PMF.iid_map μ₁ (fun p => p.1 0) m).symm.trans (h1 ▸ PMF.iid_uniformOfFintype m)
-  have hrew : (PMF.pi fun _ : Fin m => μ₁).toOuterMeasure
-      {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} =
-      (PMF.uniformOfFintype (Fin m → ZMod q)).toOuterMeasure
-        ((Fintype.piFinset fun _ : Fin m => A : Finset (Fin m → ZMod q)) : Set _) := by
-    rw [← hma, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext X
-    simp [A]
-  rw [hrew, PMF.toOuterMeasure_apply_finset]
-  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, ZMod.card]
-  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
-  rw [div_pow, ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv,
-    ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_pow (Nat.cast_nonneg _),
-    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast, Nat.cast_pow, Nat.cast_pow]
-  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.pow_le_pow_left hcard m) zero_le
 
 private theorem bruteForceLWE1D_two_succProb_ge {q rad : ℕ} [Fact q.Prime] (hrad : 4 * rad < q)
     (s : Fin 1 → ZMod q) {β : ℝ} (hβ0 : 0 < β) (hvar : (β * (q : ℝ)) ^ 2 / (2 * π) ≤ 1) :
@@ -1319,18 +1186,22 @@ private theorem bruteForceLWE1D_two_succProb_ge {q rad : ℕ} [Fact q.Prime] (hr
     change μ.toOuterMeasure (res ⁻¹' {e | 2 * rad < (e + (rad : ZMod q)).val}) ≤ _
     rw [← PMF.toOuterMeasure_map_apply, hmarg,
       ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)]
-    exact ENNReal.ofReal_le_ofReal (roundedGaussian_tail_le (by omega) hβ0 hvar)
+    refine ENNReal.ofReal_le_ofReal ((roundedGaussian_tail_le q rad β).trans
+      (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr
+        ((div_le_div_iff₀ (pow_pos (mul_pos hβ0 (Nat.cast_pos.mpr (NeZero.pos q))) 2)
+          two_pos).mpr (by nlinarith [sq_nonneg (rad : ℝ),
+            (div_le_one (by positivity : (0 : ℝ) < 2 * π)).mp hvar]))) zero_le_two))
   have hS_sum : μ.toOuterMeasure (⋃ s' ∈ Finset.univ.erase (s 0), BadS s') ≤
       ENNReal.ofReal (((4 * rad + 1 : ℕ) : ℝ) ^ 2 / (q : ℝ)) := by
     refine (measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
-      lwe1D_wrongSecret_prob_le s (roundedGaussian q β) (Finset.ne_of_mem_erase hs')).trans ?_)
+      discreteLWESample_wrongSecret_prob_le s (roundedGaussian q β) (Finset.ne_of_mem_erase hs')
+        ((2 * rad : ℕ) : ZMod q) (4 * rad)).trans ?_)
     rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
       ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-    have hc : ((Finset.univ.erase (s 0)).card : ℝ) ≤ (q : ℝ) := by
-      exact_mod_cast Finset.card_erase_le.trans_eq (by simp)
-    have hq0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-    exact ENNReal.ofReal_le_ofReal
-      ((mul_le_mul_of_nonneg_right hc (sq_nonneg _)).trans_eq (by field_simp [hq0]))
+    exact ENNReal.ofReal_le_ofReal ((mul_le_mul_of_nonneg_right
+      (show ((Finset.univ.erase (s 0)).card : ℝ) ≤ (q : ℝ) by
+        exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (sq_nonneg _)).trans_eq
+      (by field_simp [Nat.cast_ne_zero.mpr (NeZero.ne q)]))
   have hbad : (μ.toOuterMeasure Goodᶜ).toReal ≤
       4 * Real.exp (-((rad : ℝ) ^ 2) / 2) + ((4 * rad + 1 : ℕ) : ℝ) ^ 2 / q := by
     refine ENNReal.toReal_le_of_le_ofReal (by positivity)
@@ -1520,7 +1391,7 @@ private example :
 * instantiating `quantumDGSFromLWE` at `α = DGSInput` plugs directly into
   `isHybridQPTOn_sivpGridPMFOfDGS` (and handles `sampleCount = 0` and arbitrary `GIVPInput` bases);
 * on the skewed negative-determinant 2-D matrix `B = !![1, 2; 3, 0]` (`det = -6`),
-  `basisCoordsToAmbient` maps `intLatticeBasis` coordinates `[1, -2]` to `[-3, 3]`, matching
+  `intTableMulVec` maps `intLatticeBasis` coordinates `[1, -2]` to `[-3, 3]`, matching
   `intLatticeCoords v`. -/
 private example :
     let cfg : DGSInput → QuantumDGSInput := fun d =>
@@ -1542,7 +1413,7 @@ private example :
       (let B : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 3, 0]
        have hB : B.det ≠ 0 := by decide
        let v : intLattice B := (1 : ℤ) • intLatticeBasis B hB 0 + (-2 : ℤ) • intLatticeBasis B hB 1
-       Cslib.Crypto.basisCoordsToAmbient (RowTable.ofMatrix B) [1, -2] = [-3, 3] ∧
+       intTableMulVec (RowTable.ofMatrix B) [1, -2] = [-3, 3] ∧
          intLatticeCoords v = [-3, 3]) := by
   intro cfg hcfg W hW d0
   obtain ⟨hc0, ha0⟩ := quantumDGSFromLWE_of_numRows_eq_zero hcfg hW (a := d0) rfl
@@ -1562,6 +1433,6 @@ private example :
   have hrepr : (List.ofFn fun j => (intLatticeBasis B hB).repr v j) = [1, -2] := by
     simp [List.ofFn_succ, v]
   refine ⟨?_, hv⟩
-  rw [← hrepr, Cslib.Crypto.basisCoordsToAmbient_repr_eq_intLatticeCoords hB v, hv]
+  rw [← hrepr, intTableMulVec_repr_eq_intLatticeCoords hB v, hv]
 
 end Witnesses

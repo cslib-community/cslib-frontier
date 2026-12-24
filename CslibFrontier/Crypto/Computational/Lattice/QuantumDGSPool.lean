@@ -515,45 +515,18 @@ theorem closeTo_regevDGSInitPool {n : ℕ} {inp : QuantumDGSInput}
         fun v => List.ofFn fun j => (intLatticeBasis B hB).repr v j) inp.poolSize).map List.ofFn)
       (ENNReal.ofReal ((inp.poolSize : ℝ) * (1 / 2 : ℝ) ^ inp.precBits)) := by
   intro hw0
-  let sInp := SampleDInput.ofPrecision (RowTable.ofMatrix B) (List.replicate n 0)
-    (inp.schedule.widthSq 0) inp.precBits
-  have : DiscreteTopology (Submodule.span ℤ (Set.range
-      fun j : Fin n => WithLp.toLp 2 fun r : Fin n => (B r j : ℝ))) :=
-    inferInstanceAs (DiscreteTopology (intLattice B))
-  have hraw := closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix B) (List.replicate n 0)
-    (inp.schedule.widthSq 0) inp.precBits B rfl rfl
-    (fun r c => RowTable.entry_ofMatrix_of_lt B r.isLt c.isLt)
-    ((linearIndependent_intCol_iff_det_ne_zero B).mpr hB) hw0
+  have hbase := closeTo_eval_sampleDComp_ofPrecision_basis_coords (RowTable.ofMatrix B)
+    (List.replicate n 0) (inp.schedule.widthSq 0) inp.precBits B (intLattice B)
+    (intLatticeBasis B hB) (fun j => coe_intLatticeBasis_apply B hB j) rfl rfl
+    (fun r c => RowTable.entry_ofMatrix_of_lt B r.isLt c.isLt) hw0
     (inp.schedule.sampleD_width_le_sqrt_widthSq_zero hbasis hB hq hα htarget)
-  have hc0 : (WithLp.toLp 2 fun r : Fin n => ((List.replicate n (0 : ℚ)).getD r.val 0 : ℝ)) = 0 :=
+  have hc0 : (WithLp.toLp 2 fun r : Fin n =>
+      ((List.replicate n (0 : ℚ)).getD r.val 0 : ℝ)) = 0 :=
     PiLp.ext fun _ => by simp [List.getD_eq_getElem?_getD]
-  rw [hc0] at hraw
-  let toLat : List ℤ → intLattice B := fun z =>
-    ⟨∑ j : Fin n, z.getD j.val 0 • intCol B j,
-      Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩
-  let toCoords : intLattice B → List ℤ :=
-    fun v => List.ofFn fun j => (intLatticeBasis B hB).repr v j
-  have hraw' : CloseTo ((ProbComp.eval (sampleDComp sInp)).map toLat)
-      (discreteGaussian (intLattice B) √(inp.schedule.widthSq 0 : ℝ)
-        (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hw0)) 0)
-      (ENNReal.ofReal ((1 / 2 : ℝ) ^ inp.precBits)) := hraw
-  have hmap := hraw'.map toCoords
-  rw [PMF.map_comp] at hmap
-  have hid : (ProbComp.eval (sampleDComp sInp)).map (toCoords ∘ toLat) =
-      ProbComp.eval (sampleDComp sInp) :=
-    (Cslib.Probability.PMF.map_congr_on_support _ _ id fun z hz => by
-      have hlen : z.length = n := length_eq_of_mem_support_sampleDComp sInp hz
-      have hsum : toLat z = ∑ j : Fin n, z.getD j.val 0 • intLatticeBasis B hB j :=
-        Subtype.ext (by simp [toLat])
-      change toCoords (toLat z) = z
-      rw [hsum]
-      refine List.ext_getElem (by simp [toCoords, hlen]) fun j _ hj => ?_
-      simp only [toCoords, List.getElem_ofFn, Module.Basis.repr_sum_self,
-        List.getD_eq_getElem z 0 hj]).trans (PMF.map_id _)
-  rw [hid] at hmap
+  rw [hc0] at hbase
   rw [regevDGSInitPool, hbasis, RowTable.numRows_ofMatrix,
     ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
-  exact (hmap.iid inp.poolSize).map List.ofFn
+  exact (hbase.iid inp.poolSize).map List.ofFn
 
 end Cslib.Crypto
 
