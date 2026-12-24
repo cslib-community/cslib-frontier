@@ -154,9 +154,10 @@ theorem KeyEncodingRecognizable.of_decoder {K₀ : Type} (encT : T ↪ List Bool
   · simp only [decide_eq_true_eq]
     exact ⟨fun h => ⟨D.decode w, h⟩, fun ⟨k, hk⟩ => hk ▸ congrArg encK (D.decode_enc k)⟩
 
-/-- Key-guessing security for anonymous key exchange ([BonehShoup2023], Section 10.1,
-Definition 10.1, p. 400): every PPT key-guessing adversary guesses the session key with negligible
-probability in `anonKEGame`.
+/-- Key-guessing security for anonymous key exchange (novel to this library; closest source:
+[BonehShoup2023], Section 10.1, Attack Game 10.1 and Definition 10.1, p. 400): every uniform
+strict-PPT key-guessing adversary guesses the session key with negligible probability in
+`anonKEGame`, strengthened with two explicit encoding witnesses.
 
 Because `KeyGuesser` is total and typed into `K t`, the definition also requires:
 1. an inhabited PPT key-guesser class (otherwise an unreachable transcript with an empty key type
@@ -166,15 +167,18 @@ Because `KeyGuesser` is total and typed into `K t`, the definition also requires
    PPT-computable element would satisfy (1) while excluding word-level attacks such as echoing a
    leaked key from the transcript).
 
-Under (1) and (2), typed security implies security against every word-level PPT adversary
-outputting arbitrary bit strings (`AnonKESecure.negligible_word`).
+Under (1) and (2), this strengthened predicate implies security against every word-level PPT
+adversary outputting arbitrary bit strings (`AnonKESecure.negligible_word`).
 
-The book builds correctness into protocols, whereas `KeyExchange.Correct` is unbundled here, so the
-book's notion corresponds to `protocol.Correct ∧ protocol.AnonKESecure encT encK`. Called
-"secure against an eavesdropper" in Boneh–Shoup; distinct from
-`KeyExchange.EavSecureForTarget`, which is
-the Katz–Lindell real-versus-ideal indistinguishability notion (it gives key-guessing security
-only when the ideal key is hard to guess, and no implication is proved here). -/
+Attack Game 10.1 and Definition 10.1 in Boneh–Shoup do not supply (1) or (2) for arbitrary
+transcript-dependent encodings, and they build correctness into protocols whereas
+`KeyExchange.Correct` is unbundled here. Restricted to encodings equipped with witnesses for (1)
+and (2) (such as a `DecodablePrimeOrderGroupFamily`, matching Definition 10.9(1), p. 413), the
+book's notion ("secure against an eavesdropper") corresponds to
+`protocol.Correct ∧ protocol.AnonKESecure encT encK`. Distinct from
+`KeyExchange.EavSecureForTarget`, which is the Katz–Lindell real-versus-ideal indistinguishability
+notion (it gives key-guessing security only when the ideal key is hard to guess, and no
+implication is proved here). -/
 @[expose]
 def AnonKESecure [∀ t, DecidableEq (K t)] (protocol : KeyExchange T K)
     (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool) : Prop :=
