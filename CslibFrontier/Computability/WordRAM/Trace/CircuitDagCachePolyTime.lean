@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagGateOutputs
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagEncoding
 import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPolyTime
+import CslibFrontier.Computability.Circuit.Encoding.CodeLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -23,15 +24,18 @@ import CslibFrontier.Tactic.PolyTime
 
 The register-trace compiler queries its circuit `Dag WireExpr SubstExpr AugFamily` through two
 per-node tables: `Dag.cache`, the gate, output and argument counts of every node, and
-`Dag.allGates`, a per-node sufficient test that every output of the node is a gate rather than an
-input. This file shows that both are polynomial-time in the encoding `eAugDag`.
+`Dag.allGates`, one Boolean per node. By `Dag.allGates_spec`, when the DAG satisfies
+`Dag.ChildrenEarlier` and `Dag.GateOutputArities`, a true entry means that no output wire of the
+node is an input index. This file shows that both tables are polynomial-time in the encoding
+`eAugDag`, for every encoded DAG, without those hypotheses.
 
-Each table is one left-to-right pass over the nodes. A Boolean entry adds one bit to the table,
-so the pass is a fold of bounded growth. A count can be exponential in the encoding, since
-input, output and member counts are written in binary, but its binary width is not: the width
-of a node's count exceeds the widths of its children's counts by at most the length of the node's
-own encoding and a constant. So the width of every entry is at most `15` times the encoded length
-of the nodes read so far, and the table stays polynomial.
+Each table is one left-to-right pass over the nodes. For `Dag.allGates` each node appends one
+Boolean, exactly three bits of `encList encBool`, so the pass is a fold of bounded growth. A
+count of `Dag.cache` can be exponential in the encoding, since input, output and member counts
+are written in binary, but its binary width is not: the width of a node's count exceeds the
+widths of its children's counts by at most the length of the node's own encoding and a constant.
+So the width of every entry is at most `15` times the encoded length of the nodes read so far, and
+the table stays polynomial.
 
 ## Main results
 
@@ -42,13 +46,12 @@ of the nodes read so far, and the table stays polynomial.
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.dagTable_bool_polyTime`: `Dag.table` of a
   polynomial-time Boolean node step is polynomial-time.
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.payload_le_length_eAugNode`,
-  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.length_add_dagArity_le_length_encCode`,
   `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.size_memberCode_le`,
   `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.size_sizeSum_le` and
   `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.size_aritySum_le`: bounds on the fields of a
-  node, the counts of a raw code, and the binary widths of the counts of a family member and of the
-  prefix sums of a family, by encoding lengths (for the prefix sums, plus the width of the member
-  count).
+  node, and the binary widths of the counts of a family member and of the prefix sums of a
+  family, by encoding lengths (for the prefix sums, plus the width of the member count). The
+  counts of a raw code are bounded by `Cslib.Circuits.Circuit.length_add_sum_le_length_encCode`.
 -/
 
 public section
@@ -202,22 +205,6 @@ theorem payload_le_length_eAugNode (node : DagNode WireExpr SubstExpr AugFamily)
   cases node <;> enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData,
     eAugNodeData_apply, eAugNodeData_toSum, length_encNat_eq_size]
 
-/-- The gate count, output count and argument count of a raw code together are at most the length
-of its encoding. -/
-theorem length_add_dagArity_le_length_encCode (cd : List (Circuits.Boolean.Op × List ℕ) × List ℕ) :
-    cd.1.length + cd.2.length + dagArity cd.1 ≤ (encCode cd).length := by
-  have h1 : cd.1.length ≤ (encList encGate cd.1).length := length_le_length_encList encGate cd.1
-  have h2 : cd.2.length ≤ (encList encNat cd.2).length := length_le_length_encList encNat cd.2
-  have h3 : dagArity cd.1 ≤ (encList encGate cd.1).length := by
-    refine le_trans ?_ (sum_length_le_length_encList encGate cd.1)
-    refine List.sum_le_sum fun g _ => ?_
-    have hl := length_le_length_encList encNat g.2
-    enc_len
-  have hlen : (encCode cd).length =
-      2 * (encList encGate cd.1).length + 1 + (encList encNat cd.2).length :=
-    length_encProd _ _ cd
-  omega
-
 private theorem stepFast_size_le (x : DagNode WireExpr SubstExpr AugFamily) (acc : List ℕ)
     (B : ℕ) (hacc : ∀ v ∈ acc, v.size ≤ B) :
     (x.sizeStepFast (fun j => acc.getD j 0)).size ≤ B + (eAugNode x).length + 15 ∧
@@ -237,7 +224,8 @@ private theorem stepFast_size_le (x : DagNode WireExpr SubstExpr AugFamily) (acc
       DagCodeFamilySums.memberSizeSum, DagCodeFamilySums.memberOutputSum,
       DagCodeFamilySums.memberAritySum, AugFamily.outputSum, Nat.size_zero]
   case' leaf n cd =>
-    have hc := length_add_dagArity_le_length_encCode cd
+    have hc : cd.1.length + cd.2.length + dagArity cd.1 ≤ (encCode cd).length :=
+      Circuit.length_add_sum_le_length_encCode encOp cd
     have hs1 := Nat.size_le_self cd.1.length
     have hs2 := Nat.size_le_self cd.2.length
     have hs3 := Nat.size_le_self (dagArity cd.1)
@@ -351,8 +339,8 @@ attribute [local fun_prop]
 @[local fun_prop]
 private theorem code_arity_polyTime {cd : γ → List (Circuits.Boolean.Op × List ℕ) × List ℕ}
     (hcd : ComputableInPolyTime cd encIn encCode) :
-    ComputableInPolyTime (fun x => dagArity (cd x).1) encIn encNat := by
-  polytime [dagArity]
+    ComputableInPolyTime (fun x => dagArity (cd x).1) encIn encNat :=
+  unary_to_binary.comp (dagArity_unary_polyTime (fst' hcd))
 
 @[local fun_prop]
 private theorem all_ge_polyTime {n : γ → ℕ} {os : γ → List ℕ}
@@ -380,8 +368,9 @@ theorem dag_cache_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
       DagCodeFamilySums.memberAritySum]
     all_goals polytime
 
-/-- A polynomial-time Boolean node step gives a polynomial-time table. Each node adds exactly one
-bit, so no growth estimate for the step is needed. -/
+/-- A polynomial-time Boolean node step gives a polynomial-time table, for any encoded DAG. Each
+node appends one Boolean, exactly three bits of `encList encBool`, so no growth estimate for the
+step is needed. -/
 theorem dagTable_bool_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
     (hD : ComputableInPolyTime D encIn eAugDag)
     (step : DagNode WireExpr SubstExpr AugFamily → (ℕ → Bool) → Bool)
