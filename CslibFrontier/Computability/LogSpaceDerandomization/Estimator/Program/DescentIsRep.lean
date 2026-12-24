@@ -30,7 +30,7 @@ candidates as one pair.
 The frame of the test holds `c`, `N`, a candidate below `c`, two codes and their pair. Two
 separate assumptions bound it: the diagonal pairs of the codes of the candidates up to `c` are
 below `2 ^ s`, which bounds the codes, their pairs and the candidates
-(`PositionDescent.pair_lt_of_diag`, `PositionDescent.lt_two_pow_of_candCode_diag`); and
+(`Cslib.ForMathlib.Nat.pair_lt_of_diag`, `PositionDescent.lt_two_pow_of_candCode_diag`); and
 `N < 2 ^ s`, which the codes do not imply.
 
 ## Main definitions
@@ -80,20 +80,6 @@ def isRepBody : Stmt :=
       (.assign 0 (.const 0))
 
 end Body
-
-/-- The bounded search up to `m`, with the default `m`, returns `m` exactly if no number below
-`m` passes the test. -/
-private theorem find_range_getD_eq_self (T : ℕ → Bool) (m : ℕ) :
-    ((List.range m).find? T).getD m = m ↔ ∀ j < m, T j = false := by
-  cases h : (List.range m).find? T with
-  | none =>
-    rw [List.find?_eq_none] at h
-    exact iff_of_true rfl fun j hj => by simpa using h j (List.mem_range.mpr hj)
-  | some j =>
-    have hj := List.mem_range.mp (List.mem_of_find?_eq_some h)
-    have hT := List.find?_some h
-    refine iff_of_false (by simp only [Option.getD_some]; omega) fun hall => ?_
-    simp [hall j hj] at hT
 
 /-- The bounded search over a prefix `k ≤ m`, with the default `m`, returns at most `m`: the
 bound `List.find?_range_getD_le` for the default `k`, moved to the default `m`. -/
@@ -185,9 +171,11 @@ private theorem repStep_triple (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s)
       rw [getD_write_ne (by omega), getD_write_ne (by omega), h2]
     have h3' : r₃.getD 3 0 = candCode N k := by rw [getD_write_ne (by omega), getD_write_self]
     refine tPair hW hpair hg hr₃ (i := 7) (j := 3) (m := 2) (by omega)
-      (by rw [h3', h2']; exact pair_lt_of_diag (hsz k hk.le) (hsz c le_rfl)) fun hr₄ => ?_
+      (by rw [h3', h2']; exact Cslib.ForMathlib.Nat.pair_lt_of_diag (hsz k hk.le) (hsz c le_rfl))
+      fun hr₄ => ?_
     rw [h3', h2'] at hr₄ ⊢
-    refine tCall hW (i := 7) ?_ (hC.same hpc k hk hk') hg hr₄ (by omega) (by omega)
+    refine Triple.call_of_small_of_call hW (i := 7) (by omega) ?_ (hC.same hpc k hk hk') hg hr₄
+      (by omega)
       fun g' v ⟨hg', hv'⟩ => ⟨hg' ▸ hg, hv' ▸ (Bool.toNat_le _).trans_lt h1s, fun hr₅ => ?_⟩
     · simp only [List.map_cons, List.map_nil, Expr.eval_reg, getD_write_self]
     subst hg' hv'
@@ -201,7 +189,11 @@ has the position of `c`. -/
 private theorem rep_value (hpc : pos c ≠ none) :
     1 - (c - ((List.range c).find? fun k => decide (pos k = pos c)).getD c) =
       (decide (IsRep pos c)).toNat := by
-  have hfind := find_range_getD_eq_self (fun k => decide (pos k = pos c)) c
+  have hfind : ((List.range c).find? fun k => decide (pos k = pos c)).getD c = c ↔
+      ∀ j < c, ¬ decide (pos j = pos c) = true := by
+    rw [Cslib.ForMathlib.List.find?_range_getD_eq_self_iff, Option.isSome_eq_false_iff,
+      Option.isNone_iff_eq_none, List.find?_eq_none]
+    simp only [List.mem_range]
   by_cases hrep : IsRep pos c
   · rw [hfind.mpr fun j hj => by simpa using hrep.2 j hj, decide_eq_true hrep]
     simp
