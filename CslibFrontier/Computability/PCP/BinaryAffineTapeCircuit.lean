@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Data.List.Basic
 
 /-!
 # Boolean circuits for prepared affine verifier tapes
