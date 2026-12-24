@@ -27,7 +27,7 @@ consumed by the word-state counterpart and strict-PPT certificate `fMultiHComWor
 Slot indices use binary `encNat` (`Decoder.nat`), index lists use framed `encList encNat`
 (`Decoder.list Decoder.nat`), and party indices in `Fin n` use unary `encFinEnum (Fin n)`
 (`WordPort.finDecoder n`), as in `HomomorphicCommitment.Ports`. No `Decoder.finite` truncation is
-used. The wire types are parameterized by `n`, so their sum equivalences are written out explicitly.
+used. The sum equivalences of the `n`-indexed wire types are pattern tables (`port_equiv%`).
 
 ## Boundary cases (`n = 0`, `n = 1`, `n = 2`)
 
@@ -82,19 +82,13 @@ open Turing.MultiTapeTM
 
 /-- Sum equivalence for `MultiHComInput n`, in constructor order. -/
 @[expose] def multiHComInputEquiv (n : ℕ) :
-    MultiHComInput n ≃ (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ))) where
-  toFun
-    | .commit id b => .inl (id, b)
-    | .openLin ids => .inr (.inl ids)
-    | .queryCommit sender id => .inr (.inr (.inl (sender, id)))
-    | .queryOpen sender ids => .inr (.inr (.inr (sender, ids)))
-  invFun
-    | .inl (id, b) => .commit id b
-    | .inr (.inl ids) => .openLin ids
-    | .inr (.inr (.inl (sender, id))) => .queryCommit sender id
-    | .inr (.inr (.inr (sender, ids))) => .queryOpen sender ids
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with _ | _ | _ | _ <;> rfl
+    MultiHComInput n ≃ (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ))) :=
+  port_equiv% (MultiHComInput n ≃
+      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ))))
+    | .commit id b <=> .inl (id, b)
+    | .openLin ids <=> .inr (.inl ids)
+    | .queryCommit sender id <=> .inr (.inr (.inl (sender, id)))
+    | .queryOpen sender ids <=> .inr (.inr (.inr (sender, ids)))
 
 /-- Encoding of the constructor payloads of `MultiHComInput n`: binary `encNat`, framed
 `encList encNat`, and unary `Fin n` fields. -/
@@ -119,17 +113,11 @@ theorem encMultiHComInput_apply {n : ℕ} (x : MultiHComInput n) :
 
 /-- Sum equivalence for `MultiHComOutput n`, in constructor order. -/
 @[expose] def multiHComOutputEquiv (n : ℕ) :
-    MultiHComOutput n ≃ (Fin n × ℕ) ⊕ ((Fin n × List ℕ × Bool) ⊕ Unit) where
-  toFun
-    | .committed sender id => .inl (sender, id)
-    | .openedLin sender ids val => .inr (.inl (sender, ids, val))
-    | .aborted => .inr (.inr ())
-  invFun
-    | .inl (sender, id) => .committed sender id
-    | .inr (.inl (sender, ids, val)) => .openedLin sender ids val
-    | .inr (.inr _) => .aborted
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with _ | _ | _ <;> rfl
+    MultiHComOutput n ≃ (Fin n × ℕ) ⊕ ((Fin n × List ℕ × Bool) ⊕ Unit) :=
+  port_equiv% (MultiHComOutput n ≃ (Fin n × ℕ) ⊕ ((Fin n × List ℕ × Bool) ⊕ Unit))
+    | .committed sender id <=> .inl (sender, id)
+    | .openedLin sender ids val <=> .inr (.inl (sender, ids, val))
+    | .aborted <=> .inr (.inr ())
 
 /-- Encoding of the constructor payloads of `MultiHComOutput n`: binary `encNat`, framed
 `encList encNat`, and unary `Fin n` fields. -/
@@ -154,21 +142,14 @@ theorem encMultiHComOutput_apply {n : ℕ} (x : MultiHComOutput n) :
 /-- Sum equivalence for `MultiHComBackdoor n`, in constructor order. -/
 @[expose] def multiHComBackdoorEquiv (n : ℕ) :
     MultiHComBackdoor n ≃ (Fin n × ℕ) ⊕ ((Fin n × List ℕ) ⊕
-      ((Fin n × ℕ × Fin n) ⊕ ((Fin n × List ℕ × Fin n) ⊕ Fin n))) where
-  toFun
-    | .queryCommit sender id => .inl (sender, id)
-    | .queryOpen sender ids => .inr (.inl (sender, ids))
-    | .deliverCommit sender id r => .inr (.inr (.inl (sender, id, r)))
-    | .deliverOpen sender ids r => .inr (.inr (.inr (.inl (sender, ids, r))))
-    | .abort sender => .inr (.inr (.inr (.inr sender)))
-  invFun
-    | .inl (sender, id) => .queryCommit sender id
-    | .inr (.inl (sender, ids)) => .queryOpen sender ids
-    | .inr (.inr (.inl (sender, id, r))) => .deliverCommit sender id r
-    | .inr (.inr (.inr (.inl (sender, ids, r)))) => .deliverOpen sender ids r
-    | .inr (.inr (.inr (.inr sender))) => .abort sender
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with _ | _ | _ | _ | _ <;> rfl
+      ((Fin n × ℕ × Fin n) ⊕ ((Fin n × List ℕ × Fin n) ⊕ Fin n))) :=
+  port_equiv% (MultiHComBackdoor n ≃ (Fin n × ℕ) ⊕ ((Fin n × List ℕ) ⊕
+      ((Fin n × ℕ × Fin n) ⊕ ((Fin n × List ℕ × Fin n) ⊕ Fin n))))
+    | .queryCommit sender id <=> .inl (sender, id)
+    | .queryOpen sender ids <=> .inr (.inl (sender, ids))
+    | .deliverCommit sender id r <=> .inr (.inr (.inl (sender, id, r)))
+    | .deliverOpen sender ids r <=> .inr (.inr (.inr (.inl (sender, ids, r))))
+    | .abort sender <=> .inr (.inr (.inr (.inr sender)))
 
 /-- Encoding of the constructor payloads of `MultiHComBackdoor n`: binary `encNat`, framed
 `encList encNat`, and unary `Fin n` fields. -/
@@ -224,6 +205,18 @@ private theorem polyTime_of_sum {α β γ δ : Type} {encA : α ↪ List Bool} {
   (ComputableInPolyTime.sumElimSnd (left := fun t a => g t (.inl a))
     (right := fun t b => g t (.inr b)) hl hr).of_enc_eq fun ⟨_, y⟩ => by cases y <;> rfl
 
+/-- Transport a consumer of `γ × β` along `e : α ≃ β`, encoding `α` by the pullback of `encB`. -/
+private theorem polyTime_of_equiv {α β γ δ : Type} {encB : β ↪ List Bool} {encP : γ ↪ List Bool}
+    {encD : δ ↪ List Bool} (e : α ≃ β) {f : γ → α → δ}
+    (h : ComputableInPolyTime (fun p : γ × β => f p.1 (e.symm p.2)) (encProd encP encB) encD) :
+    ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
+      (encProd encP (e.toEmbedding.trans encB)) encD := by
+  have hto : ComputableInPolyTime (fun p : γ × α => (p.1, e p.2))
+      (encProd encP (e.toEmbedding.trans encB)) (encProd encP encB) :=
+    (ComputableInPolyTime.id' (encIn := encProd encP (e.toEmbedding.trans encB))).of_enc_eq
+      fun _ => rfl
+  exact (h.comp hto).of_enc_eq fun p => by simp only [Function.comp_apply, e.symm_apply_apply]
+
 /-- A function of a captured parameter and a `MultiHComInput n` request is computable in polynomial
 time when each constructor branch is. -/
 theorem encMultiHComInput_elim_polyTime {n : ℕ} {γ δ : Type} {encP : γ ↪ List Bool}
@@ -241,13 +234,8 @@ theorem encMultiHComInput_elim_polyTime {n : ℕ} {γ δ : Type} {encP : γ ↪ 
   have h23 := polyTime_of_sum (g := fun t y => f t ((multiHComInputEquiv n).symm (.inr (.inr y))))
     h2 h3
   have h123 := polyTime_of_sum (g := fun t y => f t ((multiHComInputEquiv n).symm (.inr y))) h1 h23
-  have hto : ComputableInPolyTime
-      (fun p : γ × MultiHComInput n => (p.1, multiHComInputEquiv n p.2))
-      (encProd encP (encMultiHComInput n)) (encProd encP (encMultiHComInputPayload n)) :=
-    (ComputableInPolyTime.id' (encIn := encProd encP (encMultiHComInput n))).of_enc_eq
-      fun _ => rfl
-  exact ((polyTime_of_sum (g := fun t y => f t ((multiHComInputEquiv n).symm y)) h0 h123).comp
-    hto).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+  exact polyTime_of_equiv (multiHComInputEquiv n)
+    (polyTime_of_sum (g := fun t y => f t ((multiHComInputEquiv n).symm y)) h0 h123)
 
 /-- A function of a captured parameter and a `MultiHComBackdoor n` request is computable in
 polynomial time when each constructor branch is. -/
@@ -274,13 +262,8 @@ theorem encMultiHComBackdoor_elim_polyTime {n : ℕ} {γ δ : Type} {encP : γ �
     (g := fun t y => f t ((multiHComBackdoorEquiv n).symm (.inr (.inr y)))) h2 h34
   have h1234 := polyTime_of_sum
     (g := fun t y => f t ((multiHComBackdoorEquiv n).symm (.inr y))) h1 h234
-  have hto : ComputableInPolyTime
-      (fun p : γ × MultiHComBackdoor n => (p.1, multiHComBackdoorEquiv n p.2))
-      (encProd encP (encMultiHComBackdoor n)) (encProd encP (encMultiHComBackdoorPayload n)) :=
-    (ComputableInPolyTime.id' (encIn := encProd encP (encMultiHComBackdoor n))).of_enc_eq
-      fun _ => rfl
-  exact ((polyTime_of_sum (g := fun t y => f t ((multiHComBackdoorEquiv n).symm y)) h0 h1234).comp
-    hto).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+  exact polyTime_of_equiv (multiHComBackdoorEquiv n)
+    (polyTime_of_sum (g := fun t y => f t ((multiHComBackdoorEquiv n).symm y)) h0 h1234)
 
 /-- `MultiHComOutput.committed` is computable in polynomial time. -/
 @[fun_prop]

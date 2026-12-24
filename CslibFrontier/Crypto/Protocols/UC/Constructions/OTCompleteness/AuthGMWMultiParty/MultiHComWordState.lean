@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -131,7 +131,7 @@ namespace MultiHComWordState
 
 /-- XOR of `sender`'s committed bits over the slots `ids`. -/
 @[expose] def xorBits (s : MultiHComWordState) (sender : ℕ) (ids : List ℕ) : Bool :=
-  ids.foldl (fun acc id => acc ^^ (s.bits.lookup (sender, id)).getD false) false
+  UC.xorBits (fun id => s.bits.lookup (sender, id)) ids
 
 /-- Whether every slot in `ids` is committed in `sender`'s bank. -/
 @[expose] def allCommitted (s : MultiHComWordState) (sender : ℕ) (ids : List ℕ) : Bool :=
@@ -334,19 +334,10 @@ theorem eval_exec_fMultiHComWord_eq (n : ℕ) (cap : ℕ → ℕ) {AdvQ AdvR : T
 @[local fun_prop]
 private theorem computable_multiHComWord_xorBits :
     ComputableInPolyTime (fun p : (MultiHComWordState × ℕ) × List ℕ => p.1.1.xorBits p.1.2 p.2)
-      (encProd (encProd encMultiHComWordState encNat) (encList encNat)) encBool := by
-  have hstep : ComputableInPolyTime
-      (fun p : ((MultiHComWordState × ℕ) × Bool) × ℕ =>
-        p.1.2 ^^ (p.1.1.1.bits.lookup (p.1.1.2, p.2)).getD false)
-      (encProd (encProd (encProd encMultiHComWordState encNat) encBool) encNat) encBool := by
-    realize_ppt
-  exact ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
-    (par := fun p : (MultiHComWordState × ℕ) × List ℕ => p.1) (list := fun p => p.2)
-    (init := fun _ => false)
-    (step := fun t acc id => acc ^^ (t.1.bits.lookup (t.2, id)).getD false)
-    (.fst _ _) (.snd _ _) (.const false) hstep
-    (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
-    (size := fun _ => 1) (.const 1) (fun _ (b : Bool) _ => by cases b <;> rfl)
+      (encProd (encProd encMultiHComWordState encNat) (encList encNat)) encBool :=
+  computable_xorBits_with
+    (read := fun (p : (MultiHComWordState × ℕ) × List ℕ) id => p.1.1.bits.lookup (p.1.2, id))
+    (by realize_ppt) (.snd _ _)
 
 @[local fun_prop]
 private theorem computable_multiHComWord_allCommitted :
