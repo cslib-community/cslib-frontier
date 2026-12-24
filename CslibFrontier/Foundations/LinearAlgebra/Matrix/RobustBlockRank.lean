@@ -7,12 +7,16 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate (Mathlib, beside `Mathlib/LinearAlgebra/Matrix/Rank.lean`)
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.Analysis.MeanInequalities
+public import CslibFrontier.Init
+public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
+
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import Mathlib.Analysis.InnerProductSpace.PiL2
+import Mathlib.Analysis.MeanInequalities
 
 /-!
 # Rank of an identity block under a norm error and a divisible error
@@ -40,6 +44,10 @@ The proof follows the paper.
 * `Cslib.ForMathlib.Matrix.det_sq_le_sum_sq_div_pow`: `det A ^ 2 ≤ (‖A‖_F ^ 2 / s) ^ s` for a real
   `s × s` matrix `A`.
 * `Cslib.ForMathlib.Matrix.rank_bound_of_two_errors`: the rank bound above.
+
+## References
+
+* [OpenAI2026ArithmeticTensorGeometry], Theorem 2.1 and its proof.
 -/
 
 public section
@@ -172,8 +180,21 @@ private theorem abs_det_submatrix_one_sub_le (E : Matrix ι ι ℝ) {s : ℕ} (h
   have h := Real.abs_le_sqrt hD
   rwa [Real.sqrt_sq hcpos] at h
 
-/-- **Rank under a norm error and a divisible error** on an identity block
-[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1]. If `Z` and `G` are integer matrices and the
+/-- If `F ≤ ε ^ 2 r` and `(1 - ε ^ 2) r ≤ s`, then
+`log₂ (1 + √(F / s)) ≤ log₂ (1 + ε / √(1 - ε ^ 2))`. -/
+private theorem logb_one_add_sqrt_le {F ε r s : ℝ} (hε0 : 0 ≤ ε) (hε2 : 0 < 1 - ε ^ 2)
+    (hs' : 0 < s) (hF : F ≤ r * ε ^ 2) (hs : (1 - ε ^ 2) * r ≤ s) :
+    Real.logb 2 (1 + √(F / s)) ≤ Real.logb 2 (1 + ε / √(1 - ε ^ 2)) := by
+  have hsq : √(F / s) ≤ ε / √(1 - ε ^ 2) := by
+    rw [show ε / √(1 - ε ^ 2) = √(ε ^ 2 / (1 - ε ^ 2)) by
+      rw [Real.sqrt_div' _ hε2.le, Real.sqrt_sq hε0]]
+    refine Real.sqrt_le_sqrt ?_
+    rw [div_le_div_iff₀ hs' hε2]
+    nlinarith
+  exact Real.logb_le_logb_of_le one_lt_two (by positivity) (by linarith)
+
+/-- The identity-block case of **rank under a norm error and a divisible error**
+[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1], with the conclusion multiplied by `q + b`. If `Z` and `G` are integer matrices and the
 identity matrix with `r` rows equals `2 ^ (-b) • Z + 2 ^ q • G + E` with `‖E‖_F ^ 2 ≤ ε ^ 2 r` for
 some `0 ≤ ε < 1`, then every `R ≥ rank Z` satisfies
 `(1 - ε ^ 2) r (q - log₂ (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) R`. -/
@@ -208,6 +229,8 @@ theorem rank_bound_of_two_errors {Z G : Matrix ι ι ℤ} {E : Matrix ι ι ℝ}
   obtain ⟨rr, cc, hrr, hcc, hD⟩ := _root_.Matrix.exists_submatrix_det_ne_zero (1 - E)
   have hsub : (1 - E).submatrix rr cc = ((2 : ℝ) ^ b)⁻¹ • (Z.submatrix rr cc).map Int.cast +
       (2 : ℝ) ^ q • (G.submatrix rr cc).map Int.cast := by
+    -- generalize the size: `rr` and `cc` have type `Fin (1 - E).rank → ι`, which blocks
+    -- rewriting `1 - E` directly
     have key : ∀ {n : ℕ} (rr cc : Fin n → ι), (1 - E).submatrix rr cc =
         ((2 : ℝ) ^ b)⁻¹ • (Z.submatrix rr cc).map Int.cast +
           (2 : ℝ) ^ q • (G.submatrix rr cc).map Int.cast := by
@@ -231,16 +254,8 @@ theorem rank_bound_of_two_errors {Z G : Matrix ι ι ℤ} {E : Matrix ι ι ℝ}
     rw [Nat.cast_sub hRs.le]
   push_cast at hlog
   rw [hsR] at hlog
-  -- the logarithm is at most `L`
-  have hcL : Real.logb 2 c ≤ L := by
-    have hs' : (0 : ℝ) < s := by exact_mod_cast hspos
-    have hsq : √(F / s) ≤ ε / √(1 - ε ^ 2) := by
-      rw [show ε / √(1 - ε ^ 2) = √(ε ^ 2 / (1 - ε ^ 2)) by
-        rw [Real.sqrt_div' _ hε2.le, Real.sqrt_sq hε0]]
-      refine Real.sqrt_le_sqrt ?_
-      rw [div_le_div_iff₀ hs' hε2]
-      nlinarith
-    exact Real.logb_le_logb_of_le one_lt_two (by linarith) (by simp only [c]; linarith)
+  have hcL : Real.logb 2 c ≤ L :=
+    logb_one_add_sqrt_le hε0 hε2 (by exact_mod_cast hspos) (hE.trans_eq (mul_comm _ _)) hs
   by_cases hqL : 0 ≤ (q : ℝ) - L
   · calc (1 - ε ^ 2) * r * (q - L) ≤ s * (q - L) := mul_le_mul_of_nonneg_right hs hqL
       _ ≤ s * (q - Real.logb 2 c) := mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _)
@@ -251,14 +266,15 @@ theorem rank_bound_of_two_errors {Z G : Matrix ι ι ℤ} {E : Matrix ι ι ℝ}
     have : (0 : ℝ) ≤ (q + b) * R := by positivity
     linarith
 
-/-- The hypotheses of `rank_bound_of_two_errors` are satisfiable, and its bound is attained at
-`R = 0`: the identity with two rows is `2 ^ 0 • 1` with `Z = 0`, `E = 0` and `ε = 0`, and both
-sides of the bound are zero. -/
-private example : (1 - (0 : ℝ) ^ 2) * Fintype.card (Fin 2) *
-    ((0 : ℕ) - Real.logb 2 (1 + 0 / √(1 - (0 : ℝ) ^ 2))) ≤ ((0 : ℕ) + (0 : ℕ)) * (0 : ℕ) ∧
-    (1 - (0 : ℝ) ^ 2) * Fintype.card (Fin 2) *
-      ((0 : ℕ) - Real.logb 2 (1 + 0 / √(1 - (0 : ℝ) ^ 2))) = 0 :=
-  ⟨rank_bound_of_two_errors (Z := 0) (G := 1) (E := 0) (b := 0) (q := 0) (R := 0)
-    (by simp) le_rfl one_pos (by simp) (by simp), by simp⟩
+/-- `rank_bound_of_two_errors` is tight: with no error (`ε = 0`), no denominators (`b = 0`) and
+`q = 1`, writing the identity with two rows as `Z + 2 • G` forces `rank Z ≥ 2`, and `Z = 1`,
+`G = 0` attains it. -/
+private example {Z G : Matrix (Fin 2) (Fin 2) ℤ} {R : ℕ}
+    (hY : Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) • G.map (Int.cast : ℤ → ℝ) = 1)
+    (hR : (Z.map (Int.cast : ℤ → ℝ)).rank ≤ R) : 2 ≤ R := by
+  have h := rank_bound_of_two_errors (E := 0) (b := 0) (q := 1) (ε := 0)
+    (by simpa using hY) le_rfl one_pos (by simp) hR
+  norm_num at h
+  exact_mod_cast h
 
 end Cslib.ForMathlib.Matrix
