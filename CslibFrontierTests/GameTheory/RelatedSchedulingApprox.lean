@@ -42,6 +42,13 @@ Concrete non-vacuous witnesses and boundary checks for
    `coupledRoundSorted`, `coupledRoundAlloc`, `greedyRoundAlloc`, `aasAlloc` (distinct and equal
    speeds), `aasWork`, `makespanLBOf`, `relatedMakespan (aasAlloc ...)`, `aasExponent` (`k ≥ 2`),
    and `aasNextEnd` (`e < n`).
+6. **Expected-utility incentive bridges vs. ex-post IR failure under deterministic payment:**
+   Concrete check on `w = ![3, 2]`, `c = ![1, 2]` verifying `integrableOn_work_coupledRoundAlloc`
+   (including unconstrained weights/costs), expected-utility truthfulness and in-expectation IR
+   under `(coupledRoundMechanism _).payment` (payment `9 / 4`, expected utility `1 / 4 ≥ 0`),
+   ex-post IR failure at `α = 3 / 4` (realized utility `-7 / 4 < 0`), ex-post IR (`1 / 4 ≥ 0`) and
+   expected-utility truthfulness under `coupledRoundExPostPayment`, and
+   `coupledRoundAlloc_approx_and_expectedIncentives`.
 -/
 
 set_option linter.privateModule false
@@ -743,6 +750,9 @@ utility at `α = 3 / 4` is `+1 / 4 ≥ 0`. -/
 example :
     IntegrableOn (fun α : ℝ => work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)
       (Set.Icc 0 1) volume ∧
+    IntegrableOn
+      (fun α : ℝ => work (![-1, 2] : Fin 2 → ℝ) (coupledRoundAlloc (![-1, 2]) (![0, -3]) α) 0)
+      (Set.Icc 0 1) volume ∧
     (∫ α in Set.Icc (0 : ℝ) 1,
       ((coupledRoundMechanism twoJobW).payment slowC 1 -
         slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) = 1 / 4 ∧
@@ -807,7 +817,8 @@ example :
     update_mem_posCosts slowC_pos 1 (by norm_num)
   have hupd_self : Function.update (Function.update slowC 1 3) 1 (slowC 1) = slowC := by
     rw [Function.update_idem, Function.update_eq_self]
-  refine ⟨integrableOn_work_coupledRoundAlloc twoJobW_nonneg slowC_pos 1,
+  refine ⟨integrableOn_work_coupledRoundAlloc twoJobW slowC 1,
+    integrableOn_work_coupledRoundAlloc (![-1, 2]) (![0, -3]) 0,
     hexp_util,
     expectedUtility_coupledRoundAlloc_nonneg twoJobW_nonneg slowC_pos 1,
     ?_,
@@ -821,6 +832,7 @@ example :
   · simpa only [hupd_self] using
       expectedUtility_coupledRoundAlloc_le twoJobW_nonneg hmis_pos 1 (slowC_pos 1)
   · simpa only [hupd_self] using
-      expectedExPostUtility_coupledRoundAlloc_le twoJobW_nonneg hmis_pos 1 (slowC_pos 1)
+      (coupledRoundAlloc_approx_and_expectedIncentives twoJobW_nonneg hmis_pos).2.2.2.1 1
+        (slowC_pos 1)
 
 end CslibFrontierTests.GameTheory.RelatedSchedulingApprox

@@ -26,8 +26,10 @@ Formalizes Definitions 12.4 and 12.7, Lemmas 12.5–12.6, Theorem 12.8, and Exer
   `coupledRoundMechanism` / `coupledRoundExPostPayment`: ex-post `2`-approximation, unbiased
   expected work `fracWork`, truthfulness in expectation, and individual rationality in expectation
   under the deterministic payment `(coupledRoundMechanism w).payment` (which is not ex-post
-  individually rational), together with ex-post individual rationality under the randomized
-  Archer–Tardos payment `coupledRoundExPostPayment`.
+  individually rational), together with truthfulness in expectation and ex-post individual
+  rationality under the realized-cost randomized variant `coupledRoundExPostPayment` of
+  `archerTardosPayment` (matching the expected payment of [Lavi2007], Theorem 12.2 /
+  [ArcherTardos2001]).
 * Natural deterministic greedy rounding `greedyRoundAlloc`: deterministic `2`-approximation yet
   non-monotone (`not_isAntitoneWork_greedyRoundWork`).
 
@@ -38,8 +40,8 @@ Formalizes Definitions 12.4 and 12.7, Lemmas 12.5–12.6, Theorem 12.8, and Exer
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.firstFracMachine`, `firstFracRatio`,
   `coupledRoundSorted`, `coupledRoundAlloc`, `coupledRoundMechanism`,
   `coupledRoundExPostPayment`, `greedyRoundAlloc`:
-  coupled randomized rounding (with both deterministic expected-load and randomized ex-post
-  individually rational Archer–Tardos payments) and deterministic greedy rounding.
+  coupled randomized rounding (with both deterministic expected-load payments and the realized-cost
+  randomized ex-post individually rational variant) and deterministic greedy rounding.
 
 ## Main results
 
@@ -53,7 +55,10 @@ Formalizes Definitions 12.4 and 12.7, Lemmas 12.5–12.6, Theorem 12.8, and Exer
   `coupledRoundMechanism_isIR`, `expectedUtility_coupledRoundAlloc_le`,
   `expectedUtility_coupledRoundAlloc_nonneg`, `exPostUtility_coupledRoundAlloc_nonneg`,
   `expectedExPostUtility_coupledRoundAlloc_le`, `coupledRoundAlloc_approx_and_expectedIncentives`:
-  **Theorem 12.8** ([Lavi2007], pp. 307–308; [ArcherTardos2001], Theorem 4.2).
+  **Theorem 12.8** ([Lavi2007], pp. 307–308; the polynomial-time clause is omitted and tracked
+  under `#7789`), together with the realized-cost randomized ex-post individually rational variant
+  of `archerTardosPayment` matching the expected payment of [Lavi2007], Theorem 12.2 /
+  [ArcherTardos2001].
 * `relatedMakespan_greedyRoundAlloc_le`, `not_isAntitoneWork_greedyRoundWork`: **Exercise 12.3**
   ([Lavi2007], p. 328).
 -/
@@ -636,10 +641,40 @@ theorem optRelatedMakespan_le_two_mul_makespanLBOf {w : J → ℝ} (hw : ∀ j, 
   (optRelatedMakespan_le w c (coupledRoundAlloc w c 0)).trans
     (relatedMakespan_coupledRoundAlloc_le hw hc le_rfl zero_le_one)
 
-private theorem integrableOn_and_integral_work_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
+/-- The rounded machine load `α ↦ work w (coupledRoundAlloc w c α) i` is integrable on
+`Set.Icc 0 1`. -/
+theorem integrableOn_work_coupledRoundAlloc (w : J → ℝ) (c : M → ℝ) (i : M) :
+    IntegrableOn (fun α : ℝ => work w (coupledRoundAlloc w c α) i) (Set.Icc 0 1) volume := by
+  have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+  have hwork : (fun α : ℝ => work w (coupledRoundAlloc w c α) i) =
+      fun α => ∑ j : J, if coupledRoundAlloc w c α j = i then w j else 0 :=
+    funext fun α => by rw [work, Finset.sum_filter]
+  rw [hwork]
+  refine integrable_finsetSum Finset.univ fun j _ => ?_
+  set s : M → ℝ := fun k => (c k)⁻¹
+  set eM := descOrderEquiv s
+  set eJ := descOrderEquiv w
+  set i₀ := firstFracMachine (w ∘ eJ) (s ∘ eM) (eJ.symm j)
+  set i₁ := if h : i₀.val + 1 < Fintype.card M then ⟨i₀.val + 1, h⟩ else i₀
+  have hterm : (fun α : ℝ => if coupledRoundAlloc w c α j = i then w j else 0) =
+      Set.piecewise (Set.Iic (firstFracRatio (w ∘ eJ) (s ∘ eM) (eJ.symm j)))
+        (fun _ => if eM i₀ = i then w j else 0)
+        (fun _ => if eM i₁ = i then w j else 0) :=
+    funext fun α => by
+      simp only [coupledRoundAlloc, coupledRoundSorted, Set.piecewise, Set.mem_Iic, s, eM, eJ, i₀,
+        i₁]
+      split_ifs <;> rfl
+  rw [hterm]
+  exact Integrable.piecewise measurableSet_Iic.nullMeasurableSet
+    (integrableOn_const (hs := by simp [Real.volume_Icc])).integrableOn
+    (integrableOn_const (hs := by simp [Real.volume_Icc])).integrableOn
+
+/-- **Theorem 12.8 (unbiased expected load)** ([Lavi2007], §12.2.1, pp. 307–308): under uniform
+`α ∼ U[0, 1]`, the expected work assigned to every machine `i` by `coupledRoundAlloc` equals its
+exact fractional load `fracWork w c i`. -/
+theorem integral_work_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) (i : M) :
-    IntegrableOn (fun α : ℝ => work w (coupledRoundAlloc w c α) i) (Set.Icc 0 1) volume ∧
-      ∫ α in Set.Icc (0 : ℝ) 1, work w (coupledRoundAlloc w c α) i = fracWork w c i := by
+    ∫ α in Set.Icc (0 : ℝ) 1, work w (coupledRoundAlloc w c α) i = fracWork w c i := by
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set s : M → ℝ := fun k => (c k)⁻¹
   set eM := descOrderEquiv s
@@ -654,25 +689,9 @@ private theorem integrableOn_and_integral_work_coupledRoundAlloc {w : J → ℝ}
           (w ∘ eJ) j from work_comp_equiv w eJ eM _ i, Finset.sum_filter]
   have hterm := integral_coupledRoundSorted_job hp hs (antitone_comp_descOrderEquiv s) (eM.symm i)
   simp_rw [hwork_fn]
-  refine ⟨integrable_finsetSum Finset.univ fun j _ => (hterm j).1, ?_⟩
   rw [integral_finsetSum Finset.univ fun j _ => (hterm j).1,
     Finset.sum_congr rfl fun j _ => (hterm j).2]
   exact sum_fracJobWork_jobs hp hs (eM.symm i)
-
-/-- For nonnegative job weights and positive machine unit costs, the rounded machine load
-`α ↦ work w (coupledRoundAlloc w c α) i` is integrable on `Set.Icc 0 1`. -/
-theorem integrableOn_work_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
-    {c : M → ℝ} (hc : c ∈ posCosts) (i : M) :
-    IntegrableOn (fun α : ℝ => work w (coupledRoundAlloc w c α) i) (Set.Icc 0 1) volume :=
-  (integrableOn_and_integral_work_coupledRoundAlloc hw hc i).1
-
-/-- **Theorem 12.8 (unbiased expected load)** ([Lavi2007], §12.2.1, pp. 307–308): under uniform
-`α ∼ U[0, 1]`, the expected work assigned to every machine `i` by `coupledRoundAlloc` equals its
-exact fractional load `fracWork w c i`. -/
-theorem integral_work_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
-    {c : M → ℝ} (hc : c ∈ posCosts) (i : M) :
-    ∫ α in Set.Icc (0 : ℝ) 1, work w (coupledRoundAlloc w c α) i = fracWork w c i :=
-  (integrableOn_and_integral_work_coupledRoundAlloc hw hc i).2
 
 /-- The **coupled randomized rounding mechanism** with deterministic expected-load payments
 ([Lavi2007], Definition 12.7 & Theorem 12.8, pp. 307–308): pairs expected load `fracWork w`
@@ -693,13 +712,13 @@ theorem integral_utility_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w 
       ((coupledRoundMechanism w).payment c i - v * work w (coupledRoundAlloc w c α) i)) =
       (coupledRoundMechanism w).utility i v c := by
   rw [integral_sub (integrableOn_const (hs := by simp [Real.volume_Icc]))
-      ((integrableOn_work_coupledRoundAlloc hw hc i).const_mul v),
+      ((integrableOn_work_coupledRoundAlloc w c i).const_mul v),
     setIntegral_const, Measure.real, Real.volume_Icc, sub_zero, ENNReal.toReal_ofReal zero_le_one,
     one_smul, integral_const_mul, integral_work_coupledRoundAlloc hw hc i, CostMechanism.utility,
     coupledRoundMechanism, archerTardosMechanism]
 
-/-- Randomized ex-post individually rational Archer–Tardos payment for `coupledRoundAlloc`
-([ArcherTardos2001], Theorem 4.2; [Lavi2007], §12.2.1, p. 308): pays machine `i` its realized
+/-- Realized-cost randomized variant of `archerTardosPayment` for `coupledRoundAlloc`, matching the
+expected payment of [Lavi2007], Theorem 12.2 / [ArcherTardos2001]: pays machine `i` its realized
 reported cost `c i * work w (coupledRoundAlloc w c α) i` plus the deterministic Archer–Tardos
 information-rent tail `∫ x in Set.Ioi (c i), fracWork w (Function.update c i x) i`. This preserves
 expected payment `(coupledRoundMechanism w).payment c i` over `α ∼ U[0, 1]` while guaranteeing
@@ -716,7 +735,7 @@ theorem integral_coupledRoundExPostPayment {w : J → ℝ} (hw : ∀ j, 0 ≤ w 
     ∫ α in Set.Icc (0 : ℝ) 1, coupledRoundExPostPayment w c α i =
       (coupledRoundMechanism w).payment c i := by
   simp only [coupledRoundExPostPayment]
-  rw [integral_add ((integrableOn_work_coupledRoundAlloc hw hc i).const_mul (c i))
+  rw [integral_add ((integrableOn_work_coupledRoundAlloc w c i).const_mul (c i))
       (integrableOn_const (hs := by simp [Real.volume_Icc])),
     integral_const_mul, integral_work_coupledRoundAlloc hw hc i, setIntegral_const, Measure.real,
     Real.volume_Icc, sub_zero, ENNReal.toReal_ofReal zero_le_one, one_smul]
@@ -730,9 +749,9 @@ theorem integral_exPostUtility_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 
       (coupledRoundExPostPayment w c α i - v * work w (coupledRoundAlloc w c α) i)) =
       (coupledRoundMechanism w).utility i v c := by
   have hint : IntegrableOn (fun α => coupledRoundExPostPayment w c α i) (Set.Icc 0 1) volume :=
-    ((integrableOn_work_coupledRoundAlloc hw hc i).const_mul (c i)).add
+    ((integrableOn_work_coupledRoundAlloc w c i).const_mul (c i)).add
       (integrableOn_const (hs := by simp [Real.volume_Icc]))
-  rw [integral_sub hint ((integrableOn_work_coupledRoundAlloc hw hc i).const_mul v),
+  rw [integral_sub hint ((integrableOn_work_coupledRoundAlloc w c i).const_mul v),
     integral_coupledRoundExPostPayment hw hc i, integral_const_mul,
     integral_work_coupledRoundAlloc hw hc i, CostMechanism.utility]
   rfl
@@ -830,9 +849,9 @@ theorem expectedUtility_coupledRoundAlloc_nonneg {w : J → ℝ} (hw : ∀ j, 0 
   rw [integral_utility_coupledRoundAlloc hw hc i (c i)]
   exact coupledRoundMechanism_isIR hw c hc i
 
-/-- Under the randomized Archer–Tardos payment `coupledRoundExPostPayment`, every truthful
-machine `i` receives nonnegative realized utility ex post for every threshold `α`
-([ArcherTardos2001], Theorem 4.2). -/
+/-- Under the realized-cost randomized variant `coupledRoundExPostPayment` of `archerTardosPayment`
+(matching the expected payment of [Lavi2007], Theorem 12.2 / [ArcherTardos2001]), every truthful
+machine `i` receives nonnegative realized utility ex post for every threshold `α`. -/
 theorem exPostUtility_coupledRoundAlloc_nonneg {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) (α : ℝ) (i : M) :
     0 ≤ coupledRoundExPostPayment w c α i - c i * work w (coupledRoundAlloc w c α) i := by
@@ -857,16 +876,18 @@ theorem expectedExPostUtility_coupledRoundAlloc_le {w : J → ℝ} (hw : ∀ j, 
   exact coupledRoundMechanism_isDSIC hw c hc i v hv
 
 /-- **Theorem 12.8 (bundled ex-post `2`-approximation and expected-utility incentives)**
-([Lavi2007], §12.2.1, pp. 307–308; [ArcherTardos2001], Theorem 4.2): for `m ≥ 2` related machines,
-nonnegative job weights `w`, and positive unit costs `c`, `coupledRoundAlloc w` simultaneously
-achieves:
+([Lavi2007], §12.2.1, pp. 307–308; the polynomial-time clause is omitted and tracked under `#7789`):
+for `m ≥ 2` related machines, nonnegative job weights `w`, and positive unit costs `c`,
+`coupledRoundAlloc w` simultaneously achieves:
 1. Ex-post `2`-approximation
    `relatedMakespan w c (coupledRoundAlloc w c α) ≤ 2 * optRelatedMakespan w c` for every
    `α ∈ [0, 1]`;
-2. Truthfulness in expectation over `α ∼ U[0, 1]` under `(coupledRoundMechanism w).payment`;
-3. Individual rationality in expectation over `α ∼ U[0, 1]` under
-   `(coupledRoundMechanism w).payment`, and ex-post individual rationality at every `α ∈ [0, 1]`
-   under `coupledRoundExPostPayment w`. -/
+2. Truthfulness in expectation and individual rationality in expectation over `α ∼ U[0, 1]` under
+   the deterministic payment `(coupledRoundMechanism w).payment`;
+3. Truthfulness in expectation over `α ∼ U[0, 1]` and ex-post individual rationality at every
+   `α ∈ [0, 1]` under `coupledRoundExPostPayment w` (a realized-cost randomized variant of
+   `archerTardosPayment` matching the expected payment of [Lavi2007], Theorem 12.2 /
+   [ArcherTardos2001]). -/
 theorem coupledRoundAlloc_approx_and_expectedIncentives {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     {c : M → ℝ} (hc : c ∈ posCosts) :
     (∀ α ∈ Set.Icc (0 : ℝ) 1,
@@ -880,12 +901,19 @@ theorem coupledRoundAlloc_approx_and_expectedIncentives {w : J → ℝ} (hw : �
     (∀ i : M,
       0 ≤ ∫ α in Set.Icc (0 : ℝ) 1,
         ((coupledRoundMechanism w).payment c i - c i * work w (coupledRoundAlloc w c α) i)) ∧
+    (∀ (i : M) {v : ℝ}, 0 < v →
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        (coupledRoundExPostPayment w c α i - v * work w (coupledRoundAlloc w c α) i)) ≤
+      ∫ α in Set.Icc (0 : ℝ) 1,
+        (coupledRoundExPostPayment w (Function.update c i v) α i -
+          v * work w (coupledRoundAlloc w (Function.update c i v) α) i)) ∧
     (∀ α ∈ Set.Icc (0 : ℝ) 1, ∀ i : M,
       0 ≤ coupledRoundExPostPayment w c α i - c i * work w (coupledRoundAlloc w c α) i) :=
   ⟨fun _ hα => (relatedMakespan_coupledRoundAlloc_le hw hc hα.1 hα.2).trans
       (mul_le_mul_of_nonneg_left (makespanLBOf_le_optRelatedMakespan hw hc) zero_le_two),
    fun i _ hv => expectedUtility_coupledRoundAlloc_le hw hc i hv,
    fun i => expectedUtility_coupledRoundAlloc_nonneg hw hc i,
+   fun i _ hv => expectedExPostUtility_coupledRoundAlloc_le hw hc i hv,
    fun α _ i => exPostUtility_coupledRoundAlloc_nonneg hw hc α i⟩
 
 end NontrivialFractionalRounding
