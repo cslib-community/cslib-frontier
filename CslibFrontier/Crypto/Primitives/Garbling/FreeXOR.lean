@@ -42,6 +42,9 @@ free (`card_garbledRow`).
 * `Cslib.Crypto.Garbling.FreeXOR.garbleWith`, `Cslib.Crypto.Garbling.FreeXOR.garble`: Free-XOR
   garbling, with given and with uniform offset and base labels.
 * `Cslib.Crypto.Garbling.FreeXOR.Garbled.run`: evaluation and decoding.
+* `Cslib.Crypto.Garbling.FreeXOR.propagateImpl`, `Cslib.Crypto.Garbling.FreeXOR.freeXOREvalImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXORGarbleWithImpl`: materialized `Vector`-backed compiler
+  implementations of `propagate`, `evaluate`, and `garbleWith`.
 * `Cslib.Crypto.Garbling.FreeXOR.simulate`: the simulator, from the topology and the output.
 * `Cslib.Crypto.Garbling.FreeXOR.realGame`, `Cslib.Crypto.Garbling.FreeXOR.simGame`: the
   privacy experiments.
@@ -51,6 +54,10 @@ free (`card_garbledRow`).
 ## Main results
 
 * `Cslib.Crypto.Garbling.FreeXOR.Garbled.run_garbleWith`: correctness.
+* `Cslib.Crypto.Garbling.FreeXOR.propagate_eq_propagateImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.evaluate_eq_freeXOREvalImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.garbleWith_eq_freeXORGarbleWithImpl`: `@[csimp]` compiler
+  replacements for `propagate`, `evaluate`, and `garbleWith`.
 * `Cslib.Crypto.Garbling.FreeXOR.isTweakUnique_reduction`: when distinct slots have distinct
   tweaks, the reduction asks every tweak at most once (`CCR.IsTweakUnique`).
 * `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: the per-instance concrete reduction
@@ -350,6 +357,20 @@ theorem propagate_gate_of_free {τ : Circuit.Topology n m s} (hτ : τ.IsOrdered
   rw [← propagateStep_propagate hτ free base]
   exact ite_eq_right (by simp [hg])
 
+/-- Materialized compiler implementation of `propagate`, computing all zero labels into a `Vector`
+indexed by wire number. -/
+def propagateImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (base : Wire n s → K × Bool) : Wire n s → K × Bool :=
+  let labels := wireTable τ (propagateStep τ free base) 0
+  fun w => labels[w.toNat]'w.toNat_lt
+
+/-- Compiled code replaces `propagate` with `propagateImpl`, avoiding exponential closure nesting
+over free XOR chains. -/
+@[csimp] theorem propagate_eq_propagateImpl : @propagate = @propagateImpl := by
+  funext n m s K _ τ free base w
+  exact (getElem_wireTable τ (propagateStep τ free base) 0
+    (fun hτ => isLocal_propagateStep hτ free base) w).symm
+
 /-! ### Garbling and evaluation -/
 
 /-- One round of evaluation: an input reads its label, a gate that is not free reads the row
@@ -370,11 +391,6 @@ labels. -/
     (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool) (X : Fin n → K × Bool) :
     Fin m → K × Bool :=
   fun o => (evalStep τ free H tw table X)^[n + s] 0 (τ.outputs o)
-
-/-- Evaluate a garbled circuit on an input and decode the result. -/
-@[expose] def Garbled.run {τ : Circuit.Topology n m s} {free : Fin s → Bool} (G : Garbled τ free K)
-    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) (x : Fin n → Bool) : Fin m → Bool :=
-  decode G.decoding (evaluate τ free H tw G.table (encode G.encoding x))
 
 theorem isLocal_evalStep {τ : Circuit.Topology n m s} (hτ : τ.IsOrdered)
     (free : Fin s → Bool) (H : K → T → K × Bool) (tw : GarbledSlot τ free → T)
@@ -400,6 +416,26 @@ theorem evaluate_eq_of_evalStep {τ : Circuit.Topology n m s} (hτ : τ.IsOrdere
     congrFun ((isLocal_evalStep hτ free H tw table X).iterate_eq_of_isFixed 0 (funext hA))
       (τ.outputs o)
 
+/-- Materialized compiler implementation of `evaluate`, computing all wire labels into a `Vector`
+before reading the outputs. -/
+def freeXOREvalImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool) (H : K → T → K × Bool)
+    (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool) (X : Fin n → K × Bool) :
+    Fin m → K × Bool :=
+  let labels := wireTable τ (evalStep τ free H tw table X) 0
+  fun o => labels[(τ.outputs o).toNat]'(τ.outputs o).toNat_lt
+
+/-- Compiled code replaces `evaluate` with `freeXOREvalImpl`, avoiding exponential closure nesting
+over garbled and free gates. -/
+@[csimp] theorem evaluate_eq_freeXOREvalImpl : @evaluate = @freeXOREvalImpl := by
+  funext n m s K T _ τ free H tw table X o
+  exact (getElem_wireTable τ (evalStep τ free H tw table X) 0
+    (fun hτ => isLocal_evalStep hτ free H tw table X) (τ.outputs o)).symm
+
+/-- Evaluate a garbled circuit on an input and decode the result. -/
+@[expose] def Garbled.run {τ : Circuit.Topology n m s} {free : Fin s → Bool} (G : Garbled τ free K)
+    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) (x : Fin n → Bool) : Fin m → Bool :=
+  decode G.decoding (evaluate τ free H tw G.table (encode G.encoding x))
+
 /-- The row of a gate that is not free for the colours `r.2` of its arguments: the label of the
 gate for the bit that the colours encode, masked by the hash of the matching argument labels. -/
 @[expose] def garbleTable (δ : K) (W : Wire n C.size → K × Bool)
@@ -415,6 +451,27 @@ gate for the bit that the colours encode, masked by the hash of the matching arg
   table := garbleTable C I H tw δ (propagate C.topology free base)
   encoding i := label δ (propagate C.topology free base (.input i))
   decoding o := (propagate C.topology free base (C.outputs o)).2
+
+/-- Materialized compiler implementation of `garbleWith`, propagating zero labels once into a
+`Vector` shared by `table`, `encoding`, and `decoding`. -/
+def freeXORGarbleWithImpl (δ : K) (base : Wire n C.size → K × Bool) :
+    Garbled C.topology free K :=
+  let labels := wireTable C.topology (propagateStep C.topology free base) 0
+  let W : Wire n C.size → K × Bool := fun w => labels[w.toNat]'w.toNat_lt
+  { table := garbleTable C I H tw δ W
+    encoding := fun i => label δ (W (.input i))
+    decoding := fun o => (W (C.outputs o)).2 }
+
+/-- Compiled code replaces `garbleWith` with `freeXORGarbleWithImpl`, sharing one materialized
+wire-label table across the garbled table, input encoding, and output decoding. -/
+@[csimp] theorem garbleWith_eq_freeXORGarbleWithImpl : @garbleWith = @freeXORGarbleWithImpl := by
+  funext σ n m K T C I free H tw _ δ base
+  have hW (w : Wire n C.size) :
+      (wireTable C.topology (propagateStep C.topology free base) 0)[w.toNat]'w.toNat_lt =
+        propagate C.topology free base w :=
+    getElem_wireTable C.topology (propagateStep C.topology free base) 0
+      (fun hτ => isLocal_propagateStep hτ free base) w
+  simp only [garbleWith, freeXORGarbleWithImpl, hW]
 
 /-- The label of each wire that the evaluator holds on input `x`. -/
 def activeLabel (free : Fin C.size → Bool) (δ : K) (base : Wire n C.size → K × Bool)

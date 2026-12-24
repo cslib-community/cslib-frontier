@@ -4,15 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
-import CslibFrontier.Crypto.Primitives.Garbling.Basic
-import CslibFrontier.Crypto.Primitives.Garbling.Foundations
+import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
 import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.PolyTime
 
@@ -29,8 +23,11 @@ with no output but whose garbled input is the input: an adversary that queries a
 compares it with the first bit of `X` wins every real run and half of the simulated ones, whatever
 the simulator. Importing both `CslibFrontier.Crypto.Primitives.Garbling.Basic` and
 `CslibFrontier.Crypto.Primitives.Garbling.Foundations` also checks that the point-and-permute
-circuit
-garbling API and the abstract BHR12 framework coexist without namespace collisions.
+circuit garbling API and the abstract BHR12 framework coexist without namespace collisions.
+The final section runs executable `#guard` regressions for the materialized `Garbling.evaluate`,
+`Garbling.Garbled.run`, `FreeXOR.propagate`, `FreeXOR.evaluate`, and `FreeXOR.Garbled.run`
+implementations on 7-, 21-, 32-, and 64-gate chains (plus an unordered topology fallback) beyond
+the former exponential timeouts.
 -/
 
 namespace CslibFrontierTests.Crypto.GarblingScheme
@@ -243,6 +240,119 @@ theorem not_prvSimSecureUniversal_leakyScheme :
   norm_num
 
 end Universal
+
+/-! ### Executable materialized wire-table regressions -/
+
+section MaterializedEvalTests
+
+open Cslib.Circuits
+
+private def chainTopology (s : ℕ) : Circuit.Topology 2 1 s where
+  arity _ := 2
+  wires g k :=
+    if g.val = 0 then .input ⟨k.val, k.isLt⟩
+    else .gate ⟨g.val - 1, by omega⟩
+  outputs _ :=
+    if h : 0 < s then .gate ⟨s - 1, Nat.sub_lt h (by decide)⟩ else .input 0
+
+private def unorderedChainTopology (s : ℕ) : Circuit.Topology 2 1 s where
+  arity _ := 2
+  wires g k :=
+    if h : g.val + 1 < s then .gate ⟨g.val + 1, h⟩
+    else .input ⟨k.val, k.isLt⟩
+  outputs _ :=
+    if h : 0 < s then .gate ⟨0, h⟩ else .input 0
+
+private def toyMaskF (k : ZMod 2) (t : ℕ) : ZMod 2 × Bool :=
+  (k + (t : ZMod 2), (t % 2 == 1) ^^ (k == 1))
+
+private def chainSlotTweak {s : ℕ} (τ : Circuit.Topology 2 1 s) (g : Fin s)
+    (cols : Fin (τ.arity g) → Bool) (k : Fin (τ.arity g)) : ℕ :=
+  g.val * 8 +
+    (if h0 : 0 < τ.arity g then if cols ⟨0, h0⟩ then 2 else 0 else 0) +
+    (if h1 : 1 < τ.arity g then if cols ⟨1, h1⟩ then 4 else 0 else 0) + k.val
+
+private def checkMaterializedGarbling (s unord : ℕ) : Bool :=
+  let τ := chainTopology s
+  let tw : Slot τ → ℕ := fun sl => chainSlotTweak τ sl.1.1 sl.1.2 sl.2
+  let table : Row τ → ZMod 2 × Bool := fun r =>
+    ((r.1.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+  let X : Fin 2 → ZMod 2 × Bool := fun i => ((i.val : ZMod 2), i.val == 1)
+  let x : Fin 2 → Bool := fun i => i.val == 1
+  let enc : Fin 2 → Bool → ZMod 2 × Bool := fun i b => ((i.val : ZMod 2), b)
+  let out := Cslib.Crypto.Garbling.evaluate τ toyMaskF tw table X 0
+  let basicG : Cslib.Crypto.Garbling.Garbled τ (ZMod 2) := ⟨table, enc, fun _ => true⟩
+  let basicRun := basicG.run toyMaskF tw x 0
+  let stepRef (g : ℕ) (prev : ZMod 2 × Bool) : ZMod 2 × Bool :=
+    let c0 := prev.2
+    let k0 := prev.1
+    let t0 := g * 8 + (if c0 then 6 else 0)
+    let t1 := t0 + 1
+    ((g : ZMod 2), false) - (toyMaskF k0 t0 + toyMaskF k0 t1)
+  let ref := match s with
+    | 0 => X 0
+    | s' + 1 =>
+      let g0 := ((0 : ZMod 2), true) - (toyMaskF 0 4 + toyMaskF 1 5)
+      (List.range s').foldl (fun acc j => stepRef (j + 1) acc) g0
+  let τOrd := chainTopology unord
+  let τUnord := unorderedChainTopology unord
+  let twOrd : Slot τOrd → ℕ := fun sl =>
+    (if sl.1.2 ⟨0, Nat.zero_lt_two⟩ then 2 else 0) +
+      (if sl.1.2 ⟨1, Nat.one_lt_two⟩ then 4 else 0) + sl.2.val
+  let twUnord : Slot τUnord → ℕ := fun sl =>
+    (if sl.1.2 ⟨0, Nat.zero_lt_two⟩ then 2 else 0) +
+      (if sl.1.2 ⟨1, Nat.one_lt_two⟩ then 4 else 0) + sl.2.val
+  let tableOrd : Row τOrd → ZMod 2 × Bool := fun r =>
+    (1, r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+  let tableUnord : Row τUnord → ZMod 2 × Bool := fun r =>
+    (1, r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+  let basicGOrd : Cslib.Crypto.Garbling.Garbled τOrd (ZMod 2) := ⟨tableOrd, enc, fun _ => true⟩
+  let basicGUnord : Cslib.Crypto.Garbling.Garbled τUnord (ZMod 2) :=
+    ⟨tableUnord, enc, fun _ => true⟩
+  let freeAll : Fin s → Bool := fun _ => true
+  let freeNone : Fin s → Bool := fun _ => false
+  let freeAlt : Fin s → Bool := fun g => g.val % 2 == 1
+  let base : Wire 2 s → ZMod 2 × Bool := fun
+    | .input i => ((i.val : ZMod 2), i.val == 1)
+    | .gate g => ((g.val : ZMod 2), g.val % 3 == 1)
+  let WAll := FreeXOR.propagate τ freeAll base
+  let WAlt := FreeXOR.propagate τ freeAlt base
+  let twNone : FreeXOR.GarbledSlot τ freeNone → ℕ := fun sl =>
+    chainSlotTweak τ sl.1.1.val sl.1.2 sl.2
+  let tableNone : FreeXOR.GarbledRow τ freeNone → ZMod 2 × Bool := fun r =>
+    ((r.1.val.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+  let evNone := FreeXOR.evaluate τ freeNone toyMaskF twNone tableNone X 0
+  let evFree := FreeXOR.evaluate τ freeAll toyMaskF (fun _ => 0) (fun _ => (0, false)) X 0
+  let fxGNone : FreeXOR.Garbled τ freeNone (ZMod 2) := ⟨tableNone, enc, fun _ => true⟩
+  let fxGFree : FreeXOR.Garbled τ freeAll (ZMod 2) := ⟨fun _ => (0, false), enc, fun _ => true⟩
+  let fxRunNone := fxGNone.run toyMaskF twNone x 0
+  let fxRunFree := fxGFree.run toyMaskF (fun _ => 0) x 0
+  let expectedAll : ZMod 2 × Bool := if s == 1 then (1, true) else (0, false)
+  let expectedAlt : ZMod 2 × Bool :=
+    if h : 0 < s then
+      if (s - 1) % 2 == 1 then (0, false) else base (.gate ⟨s - 1, Nat.sub_lt h (by decide)⟩)
+    else base (.input 0)
+  out == ref &&
+    basicRun == (out.2 + true) &&
+    Cslib.Crypto.Garbling.evaluate τOrd toyMaskF twOrd tableOrd X 0 ==
+      Cslib.Crypto.Garbling.evaluate τUnord toyMaskF twUnord tableUnord X 0 &&
+    basicGOrd.run toyMaskF twOrd x 0 == basicGUnord.run toyMaskF twUnord x 0 &&
+    WAll (τ.outputs 0) == expectedAll &&
+    WAlt (τ.outputs 0) == expectedAlt &&
+    evNone == out &&
+    evFree == expectedAll &&
+    fxRunNone == (out.2 + true) &&
+    (fxGNone.view x).run toyMaskF twNone 0 == fxRunNone &&
+    fxRunFree == (expectedAll.2 + true)
+
+set_option linter.hashCommand false in
+#guard checkMaterializedGarbling 0 12 &&
+  checkMaterializedGarbling 7 12 &&
+  checkMaterializedGarbling 21 12 &&
+  checkMaterializedGarbling 32 12 &&
+  checkMaterializedGarbling 64 12
+
+end MaterializedEvalTests
 
 section
 set_option linter.hashCommand false

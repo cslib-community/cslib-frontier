@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot.Asymptotic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+meta import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Tactic.PolyTime
 
@@ -16,8 +16,10 @@ import CslibFrontier.Tactic.PolyTime
 
 The one-hot product on a concrete table; the gadget over one-bit labels `ZMod 2`, evaluated on
 every input with a toy hash; the correctness and table-product theorems for these labels; the
-query bound of the reduction; and the per-instance reduction identity with step-separated tweaks,
-which checks that its tweak hypothesis is satisfiable. -/
+query bound of the reduction; the per-instance reduction identity with step-separated tweaks,
+which checks that its tweak hypothesis is satisfiable; and executable `#guard` regressions for
+materialized `BinaryToOneHot.garble` and `BinaryToOneHot.evaluate` at `n = 10` (exhaustive over
+all `2 ^ 11` positions) and `n = 14` (`2 ^ 15` positions). -/
 
 @[expose] public section
 
@@ -216,5 +218,49 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
   CircularCorrelationRobust.oneHotObvSecure h logWidth_polyTime pow_logWidth_polyBounded
 
 end AsymptoticTests
+
+/-! ### Executable materialized binary-to-one-hot regressions -/
+
+section MaterializedRegressions
+
+private def fastHash (k : ZMod 2) (t : ℕ) : ZMod 2 := k + (t : ZMod 2)
+
+private def fastTw (t : ℕ) (j : Fin (t + 1) → Bool) : ℕ :=
+  t + (if j 0 then 1 else 0) + (if j (Fin.last t) then 2 else 0)
+
+private def checkOneHotPoint (n : ℕ) : Bool :=
+  let Δ : ZMod 2 := 1
+  let X : Fin (n + 1) → ZMod 2 := fun i => ((i.val + 1 : ℕ) : ZMod 2)
+  let x : Fin (n + 1) → Bool := fun i => i.val % 2 == 0
+  let A : Fin (n + 1) → ZMod 2 := fun i => X i + bitOffset Δ (x i)
+  let (G, cts) := garble fastHash fastTw Δ n X
+  let E := evaluate fastHash fastTw n x A cts
+  let flipAt (idx : ℕ) : Fin (n + 1) → Bool := fun i => if i.val = idx then !(x i) else x i
+  let pts : List (Fin (n + 1) → Bool) :=
+    [x, flipAt 0, flipAt (n / 2), flipAt n, fun _ => false, fun _ => true]
+  let ctsCorrupt : Fin n → ZMod 2 := fun i => if i.val + 1 = n then cts i + 1 else cts i
+  let ECorrupt := evaluate fastHash fastTw n x A ctsCorrupt
+  pts.all (fun j => E j == G j + bitOffset Δ (oneHot x j)) &&
+    (n == 0 || ECorrupt x != E x) &&
+    (n == 0 || ECorrupt (flipAt 0) == E (flipAt 0))
+
+private def checkOneHotExhaustive (n : ℕ) : Bool :=
+  let Δ : ZMod 2 := 1
+  let X : Fin (n + 1) → ZMod 2 := fun i => ((i.val + 1 : ℕ) : ZMod 2)
+  let x : Fin (n + 1) → Bool := fun i => i.val % 3 == 1
+  let A : Fin (n + 1) → ZMod 2 := fun i => X i + bitOffset Δ (x i)
+  let (G, cts) := garble fastHash fastTw Δ n X
+  let E := evaluate fastHash fastTw n x A cts
+  (List.range (2 ^ (n + 1))).all fun idx =>
+    let j : Fin (n + 1) → Bool := fun r => idx.testBit r.val
+    E j == G j + bitOffset Δ (oneHot x j)
+
+set_option linter.hashCommand false in
+#guard checkOneHotPoint 0 && checkOneHotPoint 10 && checkOneHotPoint 14
+
+set_option linter.hashCommand false in
+#guard checkOneHotExhaustive 10
+
+end MaterializedRegressions
 
 end CslibFrontierTests.GarblingOneHot

@@ -47,11 +47,16 @@ operations only through its truth tables; the table shape depends only on the to
 * `Cslib.Crypto.Garbling.Garbled`: table, input encoding and output decoding.
 * `Cslib.Crypto.Garbling.garbleWith`, `Cslib.Crypto.Garbling.garble`: garbling with given keys
   and permutation bits, and with uniform ones.
-* `Cslib.Crypto.Garbling.evaluate`: the evaluator.
+* `Cslib.Crypto.Garbling.evaluate`, `Cslib.Crypto.Garbling.Garbled.run`: the evaluator and
+  decoding runner.
+* `Cslib.Crypto.Garbling.wireTable`, `Cslib.Crypto.Garbling.evaluateImpl`: materialized
+  `Vector`-backed wire table and compiled evaluator.
 
 ## Main results
 
 * `Cslib.Crypto.Garbling.evaluate_eq_of_evalStep`: evaluation follows any consistent labelling.
+* `Cslib.Crypto.Garbling.getElem_wireTable`, `Cslib.Crypto.Garbling.evaluate_eq_evaluateImpl`:
+  exact equivalence of `wireTable` and `@[csimp]` replacement for `evaluate`.
 * `Cslib.Crypto.Garbling.Garbled.run_garbleWith`,
   `Cslib.Crypto.Garbling.Garbled.run_of_mem_support`: correctness.
 
@@ -173,11 +178,6 @@ def evaluate (τ : Circuit.Topology n m s) (F : K → T → K × Bool) (tw : Slo
     (table : Row τ → K × Bool) (X : Fin n → K × Bool) : Fin m → K × Bool :=
   fun o => (evalStep τ F tw table X)^[n + s] 0 (τ.outputs o)
 
-/-- Evaluate a garbled circuit on an input and decode the result. -/
-def Garbled.run {τ : Circuit.Topology n m s} (G : Garbled τ K) (F : K → T → K × Bool)
-    (tw : Slot τ → T) (x : Fin n → Bool) : Fin m → Bool :=
-  decode G.decoding (evaluate τ F tw G.table (encode G.encoding x))
-
 /-- On an ordered topology, an evaluation round is local: a gate reads only the labels of its
 arguments, which have lower wire numbers. -/
 theorem isLocal_evalStep {τ : Circuit.Topology n m s} (hτ : τ.IsOrdered) (F : K → T → K × Bool)
@@ -213,6 +213,146 @@ theorem evalStep_activeLabel (C : Circuit σ n m) (I : Interpretation σ Bool)
     rw [← plainRow_trace C I key perm x g]
     exact add_sub_cancel_right _ _
 
+end Cslib.Crypto.Garbling
+end
+
+public section
+
+namespace Cslib.Crypto.Garbling
+
+open Cslib.Circuits
+
+private def wireOfNat {n s : ℕ} (i : ℕ) (hi : i < n + s) : Wire n s :=
+  if h : i < n then .input ⟨i, h⟩ else .gate ⟨i - n, by omega⟩
+
+private theorem wireOfNat_eq {n s : ℕ} (i : ℕ) (hi : i < n + s) :
+    wireOfNat i hi = Wire.ofNat i hi := by
+  apply Wire.toNat_injective
+  unfold wireOfNat
+  split_ifs with h
+  · simp
+  · simp; omega
+
+private def isOrderedBool {n m s : ℕ} (τ : Circuit.Topology n m s) : Bool :=
+  decide (∀ g : Fin s, ∀ k : Fin (τ.arity g), (τ.wires g k).toNat < n + g.val)
+
+private theorem isOrderedBool_eq_true_iff {n m s : ℕ} (τ : Circuit.Topology n m s) :
+    isOrderedBool τ = true ↔ τ.IsOrdered := by
+  simp only [isOrderedBool, decide_eq_true_eq, Circuit.Topology.IsOrdered, Wire.toNat_gate]
+
+private def topoTable {α : Type*} {n s : ℕ}
+    (step : (Wire n s → α) → Wire n s → α) (init : α) :
+    (rem i : ℕ) → i + rem = n + s → Vector α i → Vector α (n + s)
+  | 0, _, hi, acc => acc.cast hi
+  | rem + 1, i, hi, acc =>
+    let read : Wire n s → α := fun w =>
+      let idx := w.toNat
+      if h : idx < i then acc[idx] else init
+    let val := step read (wireOfNat i (by omega))
+    topoTable step init rem (i + 1) (by omega) (acc.push val)
+
+private theorem getElem_topoTable {α : Type*} {n s : ℕ}
+    (step : (Wire n s → α) → Wire n s → α) (init : α)
+    (hLoc : IsLocal step) {A : Wire n s → α} (hA : step A = A) :
+    ∀ (rem i : ℕ) (hi : i + rem = n + s) (acc : Vector α i),
+      (∀ j (hj : j < i), acc[j] = A (Wire.ofNat j (by omega))) →
+      ∀ j (hj : j < n + s),
+        (topoTable step init rem i hi acc)[j] = A (Wire.ofNat j hj)
+  | 0, i, hi, acc, hacc, j, hj => by
+    simpa [topoTable] using hacc j (by omega)
+  | rem + 1, i, hi, acc, hacc, j, hj => by
+    dsimp only [topoTable]
+    refine getElem_topoTable step init hLoc hA rem (i + 1) (by omega) _ (fun k hk => ?_) j hj
+    by_cases hlt : k < i
+    · rw [Vector.getElem_push_lt hlt]
+      exact hacc k hlt
+    · have hkeq : k = i := by omega
+      subst hkeq
+      rw [Vector.getElem_push_eq, wireOfNat_eq, ← congrFun hA]
+      refine hLoc _ A (Wire.ofNat k (by omega)) fun v hv => ?_
+      have hlt' : v.toNat < k := by
+        simpa only [Wire.toNat_ofNat] using hv
+      simp only [hlt', ↓reduceDIte, hacc v.toNat hlt', Wire.ofNat_toNat]
+
+private def roundsTable {α : Type*} {n s : ℕ}
+    (step : (Wire n s → α) → Wire n s → α) :
+    ℕ → Vector α (n + s) → Vector α (n + s)
+  | 0, cur => cur
+  | r + 1, cur =>
+    let read : Wire n s → α := fun w => cur[w.toNat]'w.toNat_lt
+    roundsTable step r (Vector.ofFn fun idx : Fin (n + s) => step read (wireOfNat idx.val idx.isLt))
+
+private theorem getElem_roundsTable {α : Type*} {n s : ℕ}
+    (step : (Wire n s → α) → Wire n s → α) :
+    ∀ (r : ℕ) (cur : Vector α (n + s)) (w : Wire n s),
+      (roundsTable step r cur)[w.toNat]'w.toNat_lt =
+        step^[r] (fun v => cur[v.toNat]'v.toNat_lt) w
+  | 0, cur, w => rfl
+  | r + 1, cur, w => by
+    rw [roundsTable, getElem_roundsTable step r, Function.iterate_succ_apply]
+    exact congrFun (congrArg (step^[r]) (funext fun v => by
+      simp only [Vector.getElem_ofFn, wireOfNat_eq, Wire.ofNat_toNat])) w
+
+/-- Materialize `n + s` rounds of `step` from the constant `init` labelling into a `Vector`
+indexed by wire number: a single linear pass when `τ` is ordered, and `n + s` materialized rounds
+otherwise. -/
+def wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
+    (step : (Wire n s → α) → Wire n s → α) (init : α) : Vector α (n + s) :=
+  if isOrderedBool τ then
+    topoTable step init (n + s) 0 (Nat.zero_add _) ⟨Array.emptyWithCapacity (n + s), rfl⟩
+  else
+    roundsTable step (n + s) (Vector.replicate (n + s) init)
+
+/-- Reading `wireTable τ step init` at any wire agrees with `step^[n + s] (fun _ => init)`
+whenever `step` is local on ordered topologies. -/
+theorem getElem_wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
+    (step : (Wire n s → α) → Wire n s → α) (init : α)
+    (hLocal : τ.IsOrdered → IsLocal step) (w : Wire n s) :
+    (wireTable τ step init)[w.toNat]'w.toNat_lt = step^[n + s] (fun _ => init) w := by
+  unfold wireTable
+  split_ifs with h
+  · have hLoc := hLocal ((isOrderedBool_eq_true_iff τ).mp h)
+    have hfix := hLoc.isFixed_iterate (fun _ => init)
+    simpa only [Wire.ofNat_toNat] using
+      getElem_topoTable step init hLoc hfix (n + s) 0 (Nat.zero_add _)
+        ⟨Array.emptyWithCapacity (n + s), rfl⟩ (fun _ hj => absurd hj (Nat.not_lt_zero _))
+        w.toNat w.toNat_lt
+  · simpa only [Vector.getElem_replicate] using
+      getElem_roundsTable step (n + s) (Vector.replicate (n + s) init) w
+
+/-- Materialized compiler implementation of `evaluate`, computing all wire labels into a `Vector`
+before reading the outputs. -/
+def evaluateImpl {n m s : ℕ} {K T : Type} [AddCommGroup K]
+    (τ : Circuit.Topology n m s) (F : K → T → K × Bool) (tw : Slot τ → T)
+    (table : Row τ → K × Bool) (X : Fin n → K × Bool) : Fin m → K × Bool :=
+  let labels := wireTable τ (evalStep τ F tw table X) 0
+  fun o => labels[(τ.outputs o).toNat]'(τ.outputs o).toNat_lt
+
+/-- Compiled code replaces `evaluate` with `evaluateImpl`, avoiding exponential closure nesting
+across circuit evaluation rounds. -/
+@[csimp] theorem evaluate_eq_evaluateImpl : @evaluate = @evaluateImpl := by
+  funext n m s K T _ τ F tw table X o
+  exact (getElem_wireTable τ (evalStep τ F tw table X) 0
+    (fun hτ => isLocal_evalStep hτ F tw table X) (τ.outputs o)).symm
+
+end Cslib.Crypto.Garbling
+end
+
+@[expose] public section
+
+namespace Cslib.Crypto.Garbling
+
+open Cslib.Circuits
+
+universe v
+
+variable {σ : Signature.{v}} {n m s : ℕ} {K T : Type} [AddCommGroup K]
+
+/-- Evaluate a garbled circuit on an input and decode the result. -/
+def Garbled.run {τ : Circuit.Topology n m s} (G : Garbled τ K) (F : K → T → K × Bool)
+    (tw : Slot τ → T) (x : Fin n → Bool) : Fin m → Bool :=
+  decode G.decoding (evaluate τ F tw G.table (encode G.encoding x))
+
 /-- **Correctness**: evaluating a garbled circuit on an encoded input and decoding gives the
 circuit's output, for every keyed function, tweak assignment, keys and permutation bits. -/
 theorem Garbled.run_garbleWith (C : Circuit σ n m) (I : Interpretation σ Bool)
@@ -241,3 +381,4 @@ theorem Garbled.run_of_mem_support [Fintype K] [Nonempty K] (C : Circuit σ n m)
   exact run_garbleWith C I F tw key perm x
 
 end Cslib.Crypto.Garbling
+end
