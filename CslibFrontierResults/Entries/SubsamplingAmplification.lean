@@ -90,17 +90,18 @@ register_result "dp-subsampling-amplification" where
     6140cd91ee9579a8 (sig 33f4b058e14ea1b7; 6-point check PASS; full audit report in PR \
     description)."
   scope := "Library-original discrete-PMF formalization of (ε, δ)-differential privacy \
-    amplification upper bounds by subsampling (amplifiedEpsilon γ ε = log (1 + γ * (exp ε - 1)), \
-    amplified slack γ * δ) for all 0 ≤ ε and γ ∈ [0, 1], with no floating-point or continuous \
-    Measure modeling; optimality / matching lower bounds are not proved. Covers (1) Poisson \
-    optional-row datasets (ι → Option X, arbitrary X) under both OptionAddRemoveAdjacent and \
-    HammingAdjacent (plus full datasets ι → X via some ∘ x), (2) Poisson subsampling on \
-    Histogram X via independent binomial thinning (poissonBinomial) under HistogramAdjacent, \
-    (3) ordered uniform without-replacement (WOR) subsampling of m out of n records via uniform \
-    injections Fin m ↪ ι using the explicit Hamming-1 swap coupling (worSwapCoupling) — requiring \
-    no permutation-invariance hypothesis on the base mechanism M — yielding amplification upper \
-    bounds at rate m / n (natRatioI) under HammingAdjacent replacement and at rate m / (n + 1) \
-    under Option-extension add/remove, and (4) unordered m-subset WOR subsampling \
-    (worSubsampleSubset) for fixed-weight replacement-DP histogram mechanisms. Standard \
-    subsampling amplification background is described in prose without citing an uninspected PDF \
-    in sources."
+    amplification upper bounds by subsampling over finite index/domain types ([Fintype ι], \
+    [Fintype X]), with amplifiedEpsilon γ ε = log (1 + γ * (exp ε - 1)) and amplified slack γ * δ \
+    for 0 ≤ ε (Poisson: any γ ∈ [0, 1]; WOR: γ = m / |ι| or m / (|ι| + 1)), with no \
+    floating-point or continuous Measure modeling; optimality / matching lower bounds are not \
+    proved. Covers (1) Poisson subsampling on optional-row datasets (ι → Option X, arbitrary X) \
+    under both OptionAddRemoveAdjacent and HammingAdjacent (plus full datasets ι → X via \
+    some ∘ x), (2) Poisson subsampling on Histogram X via independent binomial thinning \
+    (poissonBinomial) under HistogramAdjacent, (3) ordered uniform without-replacement (WOR) \
+    subsampling of m out of n records via uniform injections Fin m ↪ ι using the explicit \
+    Hamming-adjacent swap coupling (worSwapCoupling) — requiring no permutation-invariance \
+    hypothesis on the base mechanism M — yielding amplification upper bounds at rate m / n \
+    (natRatioI) under HammingAdjacent replacement and at rate m / (n + 1) under Option-extension \
+    add/remove, and (4) unordered m-subset WOR subsampling (worSubsampleSubset) for fixed-weight \
+    replacement-DP histogram mechanisms. Standard subsampling amplification background is \
+    described in prose without citing an uninspected PDF in sources."

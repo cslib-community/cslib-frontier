@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -276,28 +277,20 @@ independently with probability `γ` and masked to `none` with probability `1 - �
     PMF (ι → Option X) :=
   (Probability.PMF.pi fun _ : ι => coin γ).map fun keep i => if keep i then x i else none
 
-private theorem pi_coin_eq_pure [Fintype ι] {γ : I} {b : Bool} (hcoin : coin γ = PMF.pure b) :
-    Probability.PMF.pi (fun _ : ι => coin γ) = PMF.pure (fun _ : ι => b) := by
-  ext keep
-  rw [Probability.PMF.pi_apply, PMF.pure_apply]
-  by_cases h : keep = fun _ => b
-  · subst h; simp [hcoin]
-  · obtain ⟨i, hi⟩ := Function.ne_iff.mp h
-    rw [ite_eq_right h]
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hcoin, hi])
-
 /-- Poisson subsampling at rate `0` deterministically outputs the all-`none` dataset. -/
 theorem poissonSubsample_zero [Fintype ι] (x : ι → Option X) :
     poissonSubsample 0 x = PMF.pure (fun _ => none) := by
-  have hcoin : coin 0 = PMF.pure false := by ext b; cases b <;> simp [coin_apply]
-  rw [poissonSubsample, pi_coin_eq_pure hcoin, PMF.pure_map]
+  have hcoin : (fun _ : ι => coin 0) = fun _ => PMF.pure false :=
+    funext fun _ => by ext b; cases b <;> simp [coin_apply]
+  rw [poissonSubsample, hcoin, Probability.PMF.pi_pure (fun _ : ι => false), PMF.pure_map]
   simp
 
 /-- Poisson subsampling at rate `1` deterministically returns the original dataset. -/
 theorem poissonSubsample_one [Fintype ι] (x : ι → Option X) :
     poissonSubsample 1 x = PMF.pure x := by
-  have hcoin : coin 1 = PMF.pure true := by ext b; cases b <;> simp [coin_apply]
-  rw [poissonSubsample, pi_coin_eq_pure hcoin, PMF.pure_map]
+  have hcoin : (fun _ : ι => coin 1) = fun _ => PMF.pure true :=
+    funext fun _ => by ext b; cases b <;> simp [coin_apply]
+  rw [poissonSubsample, hcoin, Probability.PMF.pi_pure (fun _ : ι => true), PMF.pure_map]
   simp
 
 /-- Peeling coordinate `i` out of `poissonSubsample γ x` expresses it as a `γ`-mixture of inserting
@@ -551,11 +544,7 @@ theorem poissonSubsampleHistogram_update_succ [Fintype X] [DecidableEq X] (γ : 
       mix γ ((poissonSubsampleHistogram γ h).map fun s => Function.update s a (s a + 1))
         (poissonSubsampleHistogram γ h) := by
   let a₀ : ↥(Finset.univ : Finset X) := ⟨a, Finset.mem_univ a⟩
-  let eX : ↥(Finset.univ : Finset X) ≃ X :=
-    { toFun := Subtype.val
-      invFun := fun x => ⟨x, Finset.mem_univ x⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  let eX : ↥(Finset.univ : Finset X) ≃ X := Equiv.subtypeUnivEquiv Finset.mem_univ
   let e : (↥(Finset.univ : Finset X) → ℕ) ≃ (X → ℕ) :=
     { toFun := fun f x => f (eX.symm x)
       invFun := fun s i => s i.val
@@ -794,7 +783,8 @@ private theorem uniformOfFintype_emb_eq_mix {m : ℕ} (hm_pos : 0 < m) (hm_lt : 
 
 /-- **WOR swap coupling**: for `0 < m < |ι|` and any coordinate `i : ι`, there is an exact
 coupling `ω` between uniform `m`-injections avoiding `i` and uniform `m`-injections hitting `i`
-such that every pair `(f, g)` in `ω.support` is `HammingAdjacent` (differing at a single slot). -/
+such that every pair `(f, g)` in `ω.support` is `HammingAdjacent` (differing in at most one
+slot). -/
 theorem worSwapCoupling {m : ℕ} (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι) (i : ι) :
     ∃ (hA : ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).Nonempty)
       (hB : ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).Nonempty)
@@ -1287,12 +1277,6 @@ private example :
     intro x y _
     have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (Real.log 3)) :=
       ENNReal.one_le_ofReal.mpr (Real.one_le_exp hlog3)
-    have hhs_le_one (p q : PMF (Option Bool)) :
-        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) p q ≤ 1 := by
-      rw [hockeyStick]
-      calc ∑' a, (p a - ENNReal.ofReal (Real.exp (Real.log 3)) * q a)
-          ≤ ∑' a, p a := tsum_le_tsum (fun _ => tsub_le_self)
-        _ = 1 := p.tsum_coe
     calc hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) (M x) (M y)
         = hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3)))
             ((coin δI).bind fun b => if b then PMF.pure (x 0) else PMF.pure none)
@@ -1306,7 +1290,7 @@ private example :
           rw [tsum_bool]
           simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, hockeyStick_self h1, mul_zero,
             zero_add]
-          exact mul_le_of_le_one_right zero_le (hhs_le_one _ _)
+          exact mul_le_of_le_one_right zero_le (Probability.PMF.hockeyStick_le_one _ _ _)
   have hδlt : ENNReal.ofReal δI < 1 := by
     rw [← ENNReal.ofReal_one]
     exact ENNReal.ofReal_lt_ofReal_iff zero_lt_one |>.mpr (by norm_num [δI])
@@ -1433,10 +1417,6 @@ private example :
     intro x y _
     have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (Real.log 3)) :=
       ENNReal.one_le_ofReal.mpr (Real.one_le_exp hlog3)
-    have hhs_le_one (q₁ q₂ : PMF Bool) :
-        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) q₁ q₂ ≤ 1 := by
-      rw [hockeyStick]
-      exact (tsum_le_tsum (fun _ => tsub_le_self)).trans_eq q₁.tsum_coe
     calc hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) (Mapprox x) (Mapprox y)
         ≤ ∑' b : Bool, coin δI b *
             hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3)))
@@ -1447,7 +1427,7 @@ private example :
           rw [tsum_bool]
           simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, hockeyStick_self h1, mul_zero,
             zero_add]
-          exact mul_le_of_le_one_right zero_le (hhs_le_one _ _)
+          exact mul_le_of_le_one_right zero_le (Probability.PMF.hockeyStick_le_one _ _ _)
   have hwor := differentiallyPrivate_worSubsample (ι := Fin 4) 2 (by decide) hlog3 hMapprox
   have hδprod : ENNReal.ofReal (natRatioI 2 (Fintype.card (Fin 4)) (by decide)) *
       ENNReal.ofReal δI = ENNReal.ofReal ((1 : ℝ) / 10) := by
