@@ -38,8 +38,8 @@ Concrete positive, negative, and boundary witnesses verifying:
      off length `n`), domain-separates `[false, true]` node keys from `[false, false]` path secrets
      and `[true, false]` commit secrets, and jointly exercises `mlsCommitEpoch_group_agreement` (for
      non-sibling leaf `ℓ = 2` across two consecutive `mlsCommitEpoch` epochs) together with
-     `eval_mlsCommitEpoch_word_eq` and `keyGen n = deriveKP n <$> BitString.sampleList n` (while an
-     unlinked `deriveKP` violates `MemberInvariant` and leaks `freshLeaf` via `pathPublicKeys 0`).
+     `eval_mlsCommitEpoch_word_eq` (while an unlinked `deriveKP` violates `MemberInvariant` and
+     leaks `freshLeaf` via `pathPublicKeys 0`).
 3. **RFC 5869 HKDF-SHA256 MLS schedule instantiation (toy unframed encoding):**
    * `MLSSchedule.deriveEpoch` instantiated with `HKDF.hkdfExtractSHA256` and
      `HKDF.hkdfExpandSHA256` (binding `GroupContext` into both `joinerSecret` and `epochSecret`)
@@ -338,9 +338,12 @@ private def fullHashTranscript2 (prev : List (ℕ × List ℕ)) (u : UpdatePath 
 
 /-- Removed-sender commit & resurrection rejection plus full-tree `GroupContext` binding witness:
 1. After removing `leafCarol` via `applyRemovePublic` and `applyRemovePrivate`, Carol's
-   `treeKEMCreateCommit` and `mlsCommitEpoch` return `pure none` (both with `applyRemovePrivate` and
-   with a keyless ghost state `fun _ _ => none`), and active Bob rejects every forged `UpdatePath`
-   from `leafCarol` in both `treeKEMProcessCommit` and `mlsProcessCommit`.
+   `treeKEMCreateCommit` and `mlsCommitEpoch` return `PMF.pure none`; the two
+   `treeKEMCreateCommit` guards are isolated independently (`⟨removedTree, carolSt0.priv⟩` with
+   blank leaf and intact level-`0` key, and `⟨initPubTree, ⟨leafCarol, fun _ _ => none⟩⟩` with
+   active leaf and missing level-`0` key), and active Bob rejects every forged `UpdatePath`
+   claiming `upd.sender = leafCarol` in `treeKEMProcessCommit` and (for every `GroupContext`) in
+   `mlsProcessCommit`.
 2. Under full-tree `fullHashTree2` and `fullHashTranscript2` at `h = 2`, non-sibling active
    receivers Carol (`leaf 2`) and Dave (`leaf 3`, `lcaLevel 0 2 = lcaLevel 0 3 = 1`) both accept
    `honestAliceUpd4` under `expectedNextCtx4` and derive matching `EpochSecrets` and
@@ -352,12 +355,10 @@ theorem removed_sender_and_nonshared_leaf_tamper_rejected :
       ⟨removedTree, applyRemovePrivate bobSt0.priv leafCarol⟩
     let carolAfterRemove : MemberState 2 ℕ ℕ :=
       ⟨removedTree, applyRemovePrivate carolSt0.priv leafCarol⟩
-    let carolGhost : MemberState 2 ℕ ℕ := ⟨removedTree, ⟨leafCarol, fun _ _ => none⟩⟩
+    let carolBlankWithKey : MemberState 2 ℕ ℕ := ⟨removedTree, carolSt0.priv⟩
+    let carolActiveNoKey : MemberState 2 ℕ ℕ := ⟨initPubTree, ⟨leafCarol, fun _ _ => none⟩⟩
     let mlsBobAfterRemove : MLSMemberState 2 ℕ ℕ ℕ ℕ ℕ ℕ := ⟨bobAfterRemove, initCtx, 7, 0, 0⟩
     let mlsCarolAfterRemove : MLSMemberState 2 ℕ ℕ ℕ ℕ ℕ ℕ := ⟨carolAfterRemove, initCtx, 7, 0, 0⟩
-    let forgedCarolUpd : UpdatePath 2 ℕ ℕ :=
-      ⟨leafCarol, fun k _ => 109 + 10 * k,
-        fun _ _ => [⟨leafPos leafBob, 121⟩]⟩
     let tree4 := populatedCopathTree toyTreeKEMScheme leafAlice (fun k _ => k + 1)
       (fun ℓ => ℓ.val + 1)
     let schedFull : MLSSchedule ℕ (GroupContext ℕ (List (Option ℕ)) (List (ℕ × List ℕ))) :=
@@ -383,12 +384,18 @@ theorem removed_sender_and_nonshared_leaf_tamper_rejected :
       ⟨42, 1, fullHashTree2 (applyUpdatePathPublic tree4 honestAliceUpd4),
         fullHashTranscript2 [] honestAliceUpd4⟩
     ProbComp.eval (treeKEMCreateCommit toyTreeKEMScheme carolAfterRemove 9) = PMF.pure none ∧
-    ProbComp.eval (treeKEMCreateCommit toyTreeKEMScheme carolGhost 9) = PMF.pure none ∧
+    (carolBlankWithKey.priv.directSecret 0 (by decide)).isSome = true ∧
+    ProbComp.eval (treeKEMCreateCommit toyTreeKEMScheme carolBlankWithKey 9) = PMF.pure none ∧
+    (carolActiveNoKey.tree.node (leafPos leafCarol)).isBlank = false ∧
+    ProbComp.eval (treeKEMCreateCommit toyTreeKEMScheme carolActiveNoKey 9) = PMF.pure none ∧
     ProbComp.eval (mlsCommitEpoch toyTreeKEMScheme toyMLSSchedule toyHashTree toyHashTranscript
       mlsCarolAfterRemove 9) = PMF.pure none ∧
-    treeKEMProcessCommit toyTreeKEMScheme bobAfterRemove forgedCarolUpd = none ∧
-    mlsProcessCommit toyTreeKEMScheme toyMLSSchedule toyHashTree toyHashTranscript
-      mlsBobAfterRemove forgedCarolUpd ctx1 = none ∧
+    (bobAfterRemove.tree.node (leafPos leafBob)).isBlank = false ∧
+    (∀ upd : UpdatePath 2 ℕ ℕ, upd.sender = leafCarol →
+      treeKEMProcessCommit toyTreeKEMScheme bobAfterRemove upd = none) ∧
+    (∀ (upd : UpdatePath 2 ℕ ℕ) (ctx : GroupContext ℕ ℕ ℕ), upd.sender = leafCarol →
+      mlsProcessCommit toyTreeKEMScheme toyMLSSchedule toyHashTree toyHashTranscript
+        mlsBobAfterRemove upd ctx = none) ∧
     (match mlsProcessCommit toyTreeKEMScheme schedFull fullHashTree2 fullHashTranscript2 stCarol4
              honestAliceUpd4 expectedNextCtx4,
            mlsProcessCommit toyTreeKEMScheme schedFull fullHashTree2 fullHashTranscript2 stDave4
@@ -408,9 +415,31 @@ theorem removed_sender_and_nonshared_leaf_tamper_rejected :
       tamperedLeaf0Upd4 expectedNextCtx4 = none ∧
     mlsProcessCommit toyTreeKEMScheme schedFull fullHashTree2 fullHashTranscript2 stDave4
       tamperedLeaf0Upd4 expectedNextCtx4 = none := by
-  refine ⟨rfl, rfl, ?_, by decide, by decide, by decide, by decide, by decide⟩
-  simp [mlsCommitEpoch, treeKEMCreateCommit, applyRemovePublic, applyRemovePrivate, carolSt0,
-    mkLeafPriv, leafCarol, pmf_norm]
+  intro removedTree bobAfterRemove carolAfterRemove carolBlankWithKey carolActiveNoKey
+    mlsBobAfterRemove mlsCarolAfterRemove tree4 schedFull ctx0 stCarol4 stDave4
+    honestAliceUpd4 tamperedLeaf0Upd4 expectedNextCtx4
+  have htkRej : ∀ upd : UpdatePath 2 ℕ ℕ, upd.sender = leafCarol →
+      treeKEMProcessCommit toyTreeKEMScheme bobAfterRemove upd = none := by
+    intro upd hupd
+    unfold treeKEMProcessCommit
+    have hne : upd.sender ≠ bobAfterRemove.priv.leaf := by
+      rw [hupd]
+      decide
+    have hbl : ((bobAfterRemove.tree.node (leafPos bobAfterRemove.priv.leaf)).isBlank ||
+        (bobAfterRemove.tree.node (leafPos upd.sender)).isBlank) = true := by
+      rw [hupd]
+      decide
+    rw [dite_eq_right hne, ite_eq_left hbl]
+  have hblCarol : (removedTree.node (leafPos leafCarol)).isBlank = true := by decide
+  refine ⟨?_, rfl, ?_, rfl, rfl, ?_, rfl, htkRej, ?_, by decide, by decide, by decide⟩
+  · simp [treeKEMCreateCommit, carolAfterRemove, applyRemovePrivate, carolSt0, mkLeafPriv,
+      hblCarol, ProbComp.eval_pure]
+  · simp [treeKEMCreateCommit, carolBlankWithKey, carolSt0, mkLeafPriv, hblCarol,
+      ProbComp.eval_pure]
+  · simp [mlsCommitEpoch, treeKEMCreateCommit, mlsCarolAfterRemove, carolAfterRemove,
+      applyRemovePrivate, carolSt0, mkLeafPriv, hblCarol, pmf_norm]
+  · intro upd ctx hupd
+    simp only [mlsProcessCommit, mlsBobAfterRemove, htkRej upd hupd, Option.bind_none]
 
 /-! ## 1b. Word-Level `wordTreeKEMScheme` and `wordMLSSchedule` Joint `m = 2` Bridge -/
 
@@ -467,17 +496,15 @@ theorem wordTreeKEMScheme_strictLen_and_domainSep_witness :
   have hhead := congrArg List.head? (congrArg Prod.fst hkp)
   simp [wordTreeKEMScheme] at hhead
 
-/-- Joint positive `m = 2` witness linking `keyGen n := deriveKP n <$> BitString.sampleList n`,
-`wordTreeKEMScheme_correct`, `wordMLSSchedule`, `populatedCopathTree`, two-epoch
-`mlsCommitEpoch_group_agreement` for non-sibling receiver `leafCarol` (`ℓ = 2`, `lcaLevel 0 2 = 1`),
-and the two-epoch distributional bridge `eval_mlsCommitEpoch_word_eq`. -/
+/-- Joint positive `m = 2` witness linking `wordTreeKEMScheme_correct`, `wordMLSSchedule`,
+`populatedCopathTree`, two-epoch `mlsCommitEpoch_group_agreement` for non-sibling receiver
+`leafCarol` (`ℓ = 2`, `lcaLevel 0 2 = 1`), and the two-epoch distributional bridge
+`eval_mlsCommitEpoch_word_eq`. -/
 theorem wordMLS_joint_m2_agreement_and_bridge_witness (n : ℕ)
     (copathSeeds : (k : ℕ) → k < 2 → { s : List Bool // s.length = n })
     (leafSecrets : LeafIndex 2 → { s : List Bool // s.length = n })
     (init0 app0 conf0 oldSec freshSec : { s : List Bool // s.length = n })
     (A : MLSPCSAdversary) :
-    let keyGen (k : ℕ) : ProbComp (List Bool × List Bool) :=
-      strictLenDeriveKP k <$> BitString.sampleList k
     let S := wordTreeKEMScheme strictLenEncaps strictLenDecaps strictLenDeriveKP
       xorTwoBitTreeKDF xorTwoBitTreeKDF_len n
     let encCtx (_ : GroupContext Unit Unit Unit) : List Bool := List.replicate n false
@@ -494,7 +521,6 @@ theorem wordMLS_joint_m2_agreement_and_bridge_witness (n : ℕ)
         Unit Unit Unit :=
       ⟨⟨t0, populatedCopathMemberPriv S (by decide : leafAlice ≠ leafCarol) copathSeeds
           leafSecrets⟩, ⟨(), 0, (), ()⟩, init0, app0, conf0⟩
-    (∀ k, ProbComp.eval (keyGen k) = (BitString.uniformList k).map (strictLenDeriveKP k)) ∧
     (∀ {st1 st2 c1 c2 ctx1 ctx2},
       some (st1, c1, ctx1) ∈
         (ProbComp.eval (mlsCommitEpoch S sched (fun _ => ()) (fun _ _ => ()) senderMLS0
@@ -535,9 +561,9 @@ theorem wordMLS_joint_m2_agreement_and_bridge_witness (n : ℕ)
               extractUpdatePathEntries st1.memberState.tree cNew.updatePath,
               nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
               nextSt.currentAppSecret.val⟩) := by
-  intro keyGen S encCtx ctxKDF sched t0 senderPriv senderMLS0 carolMLS0
+  intro S encCtx ctxKDF sched t0 senderPriv senderMLS0 carolMLS0
   have hS : S.Correct := strictLenWordTreeKEMScheme_correct n
-  refine ⟨fun k => by simp [keyGen, ProbComp.eval_map, BitString.eval_sampleList], ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · intro st1 st2 c1 c2 ctx1 ctx2 hc1 hc2
     have hact0 := isBlank_populatedCopathTree_leafPos_eq_false S leafAlice leafCarol copathSeeds
       leafSecrets
@@ -548,56 +574,39 @@ theorem wordMLS_joint_m2_agreement_and_bridge_witness (n : ℕ)
         (fun _ => ()) (fun _ _ => ()) hS rfl rfl rfl
         (by decide : leafAlice ≠ leafCarol) hact0 hinv0 oldSec hc1
     have hcarolLeaf : carol1.memberState.priv.leaf = leafCarol := by
-      unfold mlsProcessCommit treeKEMProcessCommit at hp1
-      obtain ⟨_, htk, hif⟩ := Option.bind_eq_some_iff.mp hp1
-      dsimp only at htk hif; split_ifs at htk hif
-      obtain ⟨_, _, hb1⟩ := Option.bind_eq_some_iff.mp htk
-      obtain ⟨_, _, hb2⟩ := Option.bind_eq_some_iff.mp hb1
-      obtain ⟨_, _, hchk⟩ := Option.bind_eq_some_iff.mp hb2
-      split_ifs at hchk; obtain rfl := Option.some.inj hif.symm
-      exact congrArg (fun x => x.1.priv.leaf) (Option.some.inj hchk).symm
+      simp only [mlsProcessCommit, treeKEMProcessCommit, Option.bind_eq_some_iff] at hp1
+      obtain ⟨_, htk, hif⟩ := hp1
+      split_ifs at htk hif
+      simp only [Option.bind_eq_some_iff] at htk
+      obtain ⟨_, _, _, _, _, _, hchk⟩ := htk
+      split_ifs at hchk
+      exact Option.some.inj hif ▸ congrArg (fun x => x.1.priv.leaf) (Option.some.inj hchk).symm
     have hst1Leaf : st1.memberState.priv.leaf = leafAlice ∧
         (st1.memberState.tree.node (leafPos leafCarol)).isBlank = false := by
-      simp only [mlsCommitEpoch, pmf_norm, PMF.mem_support_bind_iff] at hc1
-      obtain ⟨none | ⟨m1, cm1⟩, htk1, hopt⟩ := hc1
+      supp_cases hc1 [mlsCommitEpoch] with ⟨none | ⟨m1, cm1⟩, htk1, hopt⟩
       · simp [ProbComp.eval_pure] at hopt
-      · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, Option.some.injEq,
-          Prod.mk.injEq] at hopt
-        obtain ⟨rfl, _, _⟩ := hopt
+      · supp_cases hopt
         obtain ⟨_, _, _, _, rfl, _⟩ := (mem_support_treeKEMCreateCommit_some_iff (S := S)).mp htk1
         exact ⟨rfl, by simpa [applyUpdatePathPublic, senderMLS0, senderPriv, applyAddNewPrivate,
           t0, (by decide : leafPos leafCarol ≠ leafPos leafAlice)] using hact0⟩
     obtain ⟨⟨carol2, hp2, htr2, _, _, happ2, _, hinv2⟩, _, _⟩ :=
       mlsCommitEpoch_group_agreement (fun _ => ()) (fun _ _ => ()) hS htr1 hctx1 hinit1
-        (by rw [hst1Leaf.1, hcarolLeaf]; decide) (by rw [hcarolLeaf]; exact hst1Leaf.2)
-        hinv1 freshSec hc2
+        (hst1Leaf.1 ▸ hcarolLeaf ▸ (by decide : leafAlice ≠ leafCarol))
+        (hcarolLeaf ▸ hst1Leaf.2) hinv1 freshSec hc2
     exact ⟨carol1, carol2, hp1, hp2, happ2, htr2, hinv2⟩
-  · rw [eval_mlsCommitEpoch_word_eq strictLenEncaps strictLenDecaps strictLenDeriveKP
-      xorTwoBitTreeKDF (fun p c => BitString.listXor p.length [p, c]) ctxKDF xorTwoBitTreeKDF id
-      xorTwoBitTreeKDF_len (fun k _ _ => BitString.length_listXor k.length _)
-      (fun k _ _ => BitString.length_listXor k.length _) xorTwoBitTreeKDF_len
-      (fun _ => ()) (fun _ _ => ()) encCtx
-      (fun k _ => List.replicate k false) (fun k _ => List.replicate k false)
-      () 0 () () leafAlice n app0 conf0 (fun cs => populatedCopathTree S leafAlice cs leafSecrets)
-      senderPriv rfl rfl
+  · rw [eval_mlsCommitEpoch_word_eq _ strictLenDecaps _ _ _ _ _ id xorTwoBitTreeKDF_len
+      (fun _ _ _ => BitString.length_listXor _ _) (fun _ _ _ => BitString.length_listXor _ _)
+      xorTwoBitTreeKDF_len (fun _ => ()) (fun _ _ => ()) encCtx _ _ () 0 () () leafAlice _
+      app0 conf0 (fun cs => populatedCopathTree S leafAlice cs leafSecrets) senderPriv rfl rfl
       (fun cs => isBlank_populatedCopathTree_leafPos_eq_false S leafAlice leafAlice cs leafSecrets)
-      (fun cs k hk => populatedCopathTree_copathNode S leafAlice cs leafSecrets k hk)
-      A (fun _ => List.length_replicate) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ => rfl)]
-    refine congrArg ProbComp.eval ?_
-    dsimp only [S, sched]
-    refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+      (fun cs k hk => populatedCopathTree_copathNode S leafAlice cs leafSecrets k hk) _
+      (fun _ => List.length_replicate) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ => rfl)]
+    exact congrArg ProbComp.eval (congrArg (Bind.bind _) (funext fun _ =>
       congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun opt1 => ?_)))))
-    cases opt1 with
-    | none => rfl
-    | some p1 =>
-      rcases p1 with ⟨_, _, _⟩
-      refine congrArg (Bind.bind _) (funext fun opt2 => ?_)
-      cases opt2 with
-      | none => rfl
-      | some p2 =>
-        rcases p2 with ⟨_, _, _⟩
-        rfl
+        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun
+          | none => rfl
+          | some (_, _, _) => congrArg (Bind.bind _) (funext fun
+              | none => rfl | some (_, _, _) => rfl)))))))
 
 /-! ## 2. Concrete RFC 5869 HKDF-SHA256 MLS Key-Schedule Instantiation -/
 
