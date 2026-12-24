@@ -47,8 +47,8 @@ This module formalizes the canonical propositional proof system **Resolution ove
 [Raz and Tzameret][RazTzameret2008], with the general-ring definition
 of [Part and Tzameret][PartTzameret2020]; cf. the semantic-weakening `𝔽₂` variant
 `Res(⊕)` of [Itsykson and Sokolov][ItsyksonSokolov2020]), together with a library-original
-binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` (dependent on
-coefficient bit-lengths, rather than the clause-count theorem of
+binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` (via a
+mod-`p` Cramer-pivot / Hadamard bit-length argument, distinct from the proof-size theorem of
 [Part and Tzameret][PartTzameret2020]):
 
 1. **Canonical `Res(lin_R)` and `Res(⊕)` (`Cslib.Logic.PL.ResLin`):**
@@ -93,10 +93,12 @@ coefficient bit-lengths, rather than the clause-count theorem of
      total coefficient cost (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
      `proofBitSize ls = Ω(2^(n/2))`) via an elementary mod-`p` Cramer-pivot / Hadamard bit-length
      argument (using weights `2^0, …, 2^{n-1}`). This does **not** formalize [PartTzameret2020]
-     (ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23), which proves a
-     clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of coefficient
-     magnitudes on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19 (`|I(g)| · |K(g)| ≤ 3^n`) and
-     fat-clause translation (Theorem 18). The clause-count bound is outside this formalization.
+     (ITCS 2020 Theorem 21, p. 19:22; arXiv:1806.09383v2 Theorem 23, p. 23), who prove a
+     `2^{Ω(n)}` lower bound on DAG-like `Res(lin_ℚ)` proof size (counting variable occurrences and
+     coefficient sizes) for `1 + 2 x_1 + … + 2^n x_n = 0`; the explicit `2^{(1 - ½ log₂ 3) n}` in
+     their argument counts disjuncts of the translated auxiliary tautological clause (ITCS
+     Theorem 18 / arXiv v2 Theorem 20, via Lemma 19 `|I(g)| · |K(g)| ≤ 3^n`). That proof is outside
+     this formalization.
    - Rule mapping: `ResLin.IsProof` has syntactic weakening (`C ⊆ D`) and `Finset` set contraction,
      plus the sound rules `tautZero` (`0 = 0`) and non-zero-divisor `scaleContract`, while
      `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` for each constant and nonzero
@@ -162,7 +164,7 @@ shows that the rational coefficient cost lower bound applies to the full signed 
   (the latter on 3-CNFs).
 * `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential
   coefficient cost lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
-  `n ≥ 2` (does not formalize the clause-count theorem [PartTzameret2020] Theorem 21).
+  `n ≥ 2` (does not formalize the proof-size theorem [PartTzameret2020] Theorem 21).
 * `Cslib.Logic.PL.ResLin.bvpIneqs_iff_bvpEq`, `Cslib.Logic.PL.ResLin.refutableInBitSize_bvp`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`:
   rational-semantics equivalence between `bvpIneqs n` and `bvpEq n`, Cutting Planes refutation of
@@ -1795,16 +1797,17 @@ private theorem two_pow_sub_one_le_six_mul_of_forall_prime_dvd {n B E : ℕ} (hn
   exact Nat.le_of_mul_le_mul_left h5 (by omega)
 
 /-- **Exponential DAG-Like `Res(lin_ℚ)` Binary-Coefficient Bit-Size Lower Bound for `BVP_0(n)`**
-(library-original bit-size lower bound; does **not** formalize the clause-count theorem
-[PartTzameret2020] ITCS 2020 Theorem 21 p. 19:22 / arXiv:1806.09383 Theorem 23 p. 23): for
+(library-original bit-size lower bound; does **not** formalize the proof-size theorem
+[PartTzameret2020] ITCS 2020 Theorem 21, p. 19:22 / arXiv:1806.09383v2 Theorem 23, p. 23): for
 **every `n ≥ 2`** and every canonical `Res(lin_ℚ)` refutation `ls` of
 `1 + ∑_{i=0}^{n-1} 2^i x_i = 0` (`ResLin.IsProof`, with `Finset` contraction, syntactic weakening,
 `tautZero`, `scaleContract`, and `simplify`),
 `2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` (so `proofBitSize ls = Ω(2 ^ (n / 2))`). Proved via an
 elementary mod-`p` Cramer-pivot / Hadamard bit-length argument; [PartTzameret2020] Theorem 21
-proves a clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of
-coefficient magnitudes via `|I(g)| · |K(g)| ≤ 3^n` and fat-clause translation, which remains open
-here. -/
+proves a `2^{Ω(n)}` DAG-like `Res(lin_ℚ)` proof-size lower bound (counting variable occurrences
+and coefficient sizes) for `1 + 2 x_1 + … + 2^n x_n = 0`, where the explicit `2^{(1 - ½ log₂ 3) n}`
+counts disjuncts of the translated auxiliary tautological clause (ITCS Theorem 18 / arXiv v2
+Theorem 20, via `|I(g)| · |K(g)| ≤ 3^n`), which is not formalized here. -/
 theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause (Fin n) ℚ)}
     (hls : IsProof (bvpClauses n) ls) (hbot : (∅ : LinClause (Fin n) ℚ) ∈ ls) :
     2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2 := by
@@ -1939,7 +1942,7 @@ theorem refutableInBitSize_bvp (n : ℕ) :
 non-CNF single linear equation `BVP_0(n)`:** Cutting Planes refutes `bvpIneqs n` at coefficient
 cost `O(n ^ 3)` (`refutableInBitSize_bvp`), whereas every DAG-like `Res(lin_ℚ)` refutation of
 `bvpClauses n` requires `Ω(2 ^ (n / 2))` coefficient cost (`two_pow_le_bitSize_sq_bvp`, a
-library-original binary-coefficient bit-size bound rather than the separate clause-count theorem
+library-original binary-coefficient bit-size bound rather than the proof-size theorem
 of [PartTzameret2020] Theorem 21). Thus no `PolynomiallyBounded` function bounds the rational
 proof cost in terms of the Cutting Planes coefficient cost on the binary Subset-Sum family
 `BVP_0(n)` with weights `2^i`. This separates the systems on a non-CNF single linear equation,
