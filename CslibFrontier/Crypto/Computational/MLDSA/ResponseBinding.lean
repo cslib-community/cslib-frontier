@@ -45,14 +45,11 @@ resulting asymptotic Hermite normal form Module-SIS security step
   `Cslib.Crypto.MLDSA.ResponsePair.wordDecoder`, `Cslib.Crypto.MLDSA.ResponsePair.encode`,
   `Cslib.Crypto.MLDSA.ResponsePair.decode`: canonical word layout, encoding, and total decoder for
   `ResponsePair`.
-* `Cslib.Crypto.MLDSA.ResponseBindingFamily`,
-  `Cslib.Crypto.MLDSA.ResponseBindingFamily.NontrivialMSIS`,
-  `Cslib.Crypto.MLDSA.ResponseBindingFamily.IsPolyTime`,
+* `Cslib.Crypto.MLDSA.ResponseBindingFamily`, `Cslib.Crypto.MLDSA.ResponseBindingFamily.IsPolyTime`,
   `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder`,
   `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder.IsPPT`,
   `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder.ofWord`: asymptotic parameter families,
-  the non-trivial MSIS parameter regime, efficient schedules, and typed/word-level collision
-  finders.
+  efficient schedules, and typed/word-level collision finders.
 
 ## Main results
 
@@ -742,15 +739,6 @@ instance hq (κ : ℕ) : NeZero (F.params κ).q :=
   β κ := max (2 * ((F.params κ).γ₁ - (F.params κ).β)) (4 * (F.params κ).γ₂ + 2)
   hq := F.hq
 
-/-- Non-trivial Hermite Module-SIS parameter regime for `F`: at every security parameter `κ`, the
-public matrix has at least one row (`0 < k`), the response acceptance margin is positive
-(`β < γ₁`), and equation (8)'s MSIS radius is strictly smaller than the modulus
-(`msisParams.β κ < msisParams.q κ`). Outside this regime, `HermiteModuleSIS F.msisParams` can fail
-trivially (for example when `k = 0` or `q ≤ msisParams.β κ`). -/
-@[expose] def NontrivialMSIS : Prop :=
-  ∀ κ, 0 < (F.params κ).k ∧ (F.params κ).β < (F.params κ).γ₁ ∧
-    F.msisParams.β κ < F.msisParams.q κ
-
 /-- Polynomial-time computability of the six parameter schedules needed by the response-binding
 MSIS reduction: unary dimensions `(n, k, ℓ)` and binary arithmetic parameters `(q, γ₂, d)`. -/
 structure IsPolyTime : Prop where
@@ -848,14 +836,11 @@ theorem isPPT_responseCollisionSolver {F : ResponseBindingFamily} (hF : F.IsPoly
 `F`, if `HermiteModuleSIS F.msisParams` holds, then every uniform strict-PPT finder has negligible
 success probability in `responseCollisionGame`.
 
-`ResponseBindingFamily` keeps only the algebraic side conditions needed for the reduction, so
-contrapositive tests on degenerate families (such as `k = 0`) remain expressible; non-degenerate
-instances additionally satisfy `F.NontrivialMSIS`. This is a standalone step for the same-challenge,
-same-commitment case on decoded semantic signatures with a caller-chosen public vector `t`; it does
-not cover the SHAKE256 collision branch or FIPS 204 byte codecs (see
-`CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding`), signing queries, or the full
-EUF-CMA/SUF-CMA theorem. Unlike the source's fixed-parameter concrete bound, the statement is
-asymptotic over `F` against uniform classical strict-PPT adversaries. -/
+This is a standalone step for the same-challenge, same-commitment case on decoded semantic
+signatures with a caller-chosen public vector `t`; it does not cover the SHAKE256 collision branch
+or FIPS 204 byte codecs (see `CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding`),
+signing queries, or the full EUF-CMA/SUF-CMA theorem. Unlike the source's fixed-parameter concrete
+bound, the statement is asymptotic over `F` against uniform classical strict-PPT adversaries. -/
 theorem negligible_responseCollisionGame_of_hermiteModuleSIS {F : ResponseBindingFamily}
     (hF : F.IsPolyTime) (hMSIS : HermiteModuleSIS F.msisParams) {find : F.Finder}
     (hfind : find.IsPPT) :
