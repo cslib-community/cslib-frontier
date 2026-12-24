@@ -221,10 +221,7 @@ theorem sub3SubtreeMatches_of_slice {P : TreeSchedule}
       (readBitsAt streamBase baseOff (sub3TotalBits P leafSubBits) w mem₀) := by
   refine ⟨readBitsAt_lt _ _ _ _ _, fun off₀ mem heq j h3j hjd v_rel hv_rel => ?_⟩
   obtain ⟨hs0, hm0⟩ := hseed j h3j hjd v_rel hv_rel
-  have hrel_le : sub3RelOff P leafSubBits j + v_rel * sub3NodeBits P leafSubBits j +
-      sub3NodeBits P leafSubBits j ≤ sub3TotalBits P leafSubBits := by
-    stride_omega [sub3RelOff_add_level_le_total P leafSubBits h3j hjd,
-      numNodes_div_eq_two_pow_cumBranchFrom P h3j ▸ hv_rel]
+  have hrel_le := sub3RelOff_add_node_le_total P leafSubBits h3j hjd hv_rel
   refine ⟨hs0.trans (by
     simpa only [Nat.add_assoc] using (extractNodeSeed_congr_of_slice hlen
       ((Nat.add_le_add_left (Nat.le_add_right _ _) _).trans hrel_le) heq).symm), ?_⟩
@@ -753,22 +750,24 @@ private def sampleLo : LayoutOffsets where
   cumPayloadSlots := fun _ => 0
   leafSubBits := 8
 
-private def sampleDescField (ℓ k : ℕ) : ℕ :=
-  let d := mkCanonicalLevelDesc sampleSched sampleLo 0 ℓ
-  match k with
-  | 0 => d.cumBranchBits | 1 => d.branchBits | 2 => d.nLow | 3 => d.nHigh
-  | 4 => d.idBits | 5 => d.remBits | 6 => d.cumRemFrom3 | 7 => d.quotBits
-  | 8 => d.nodeHashSeedBits | 9 => d.idSeedBits | 10 => d.usesDoubleTab | 11 => d.dtCharBits
-  | 12 => d.triRouterCeff | 13 => d.triRouterHalfLimbs | 14 => d.triRouterKdeg | 15 => d.triIdCeff
-  | 16 => d.triIdHalfLimbs | 17 => d.seedBaseOff | 18 => d.waitBaseOff | 19 => d.tableCap
-  | 20 => d.metaBaseOff | 21 => d.cumPayloadQuotBits | 22 => d.cumPayloadSlots
-  | _ => d.sub3RelOff
+@[irreducible] private def sampleDescSum : ℕ :=
+  ∑ k ∈ Finset.range 96,
+    encLevelDesc (mkCanonicalLevelDesc sampleSched sampleLo 0 (k / 24))
+      ⟨k % 24, Nat.mod_lt _ (by decide)⟩
 
-private def sampleDescSum : ℕ :=
-  ∑ k ∈ Finset.range 96, sampleDescField (k / 24) (k % 24)
+private theorem sampleDescSum_ge {a : ℕ} (ha : a < 96) :
+    encLevelDesc (mkCanonicalLevelDesc sampleSched sampleLo 0 (a / 24))
+      ⟨a % 24, Nat.mod_lt _ (by decide)⟩ ≤ sampleDescSum := by
+  unfold sampleDescSum
+  exact Finset.single_le_sum (f := fun k =>
+    encLevelDesc (mkCanonicalLevelDesc sampleSched sampleLo 0 (k / 24))
+      ⟨k % 24, Nat.mod_lt _ (by decide)⟩) (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr ha)
 
 private def sampleMem (a : ℕ) : ℕ :=
-  if a < 96 then sampleDescField (a / 24) (a % 24) else if a = 98 then 1 else 0
+  if a < 96 then
+    encLevelDesc (mkCanonicalLevelDesc sampleSched sampleLo 0 (a / 24))
+      ⟨a % 24, Nat.mod_lt _ (by decide)⟩
+  else if a = 98 then 1 else 0
 
 private def sampleS3 : ℕ := sub3TotalBits sampleSched 8
 private def sampleB : ℕ := 97 + 8 * sampleS3 + 2 ^ (sampleS3 + 2) + sampleDescSum
@@ -795,8 +794,7 @@ private theorem sample_read_word (a : ℕ) :
     have := Nat.two_pow_pos (sampleS3 + 2)
     dsimp only [sampleMem, sampleB]
     split_ifs with h96 <;> first
-      | exact (Finset.single_le_sum (f := fun k => sampleDescField (k / 24) (k % 24))
-          (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr h96)).trans (Nat.le_add_left _ _)
+      | exact (sampleDescSum_ge h96).trans (Nat.le_add_left _ _)
       | omega
   simp [readBitsAt, readBitSlice, Nat.mul_div_cancel (n := sampleW) a (by grind [sample_w_ge]),
     Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt ((hbd.trans
@@ -809,15 +807,14 @@ private theorem sample_ready :
   have := Nat.two_pow_pos (sampleS3 + 2)
   have hB : 97 + 8 * sampleS3 + 2 ^ (sampleS3 + 2) ≤ sampleB := Nat.le_add_right _ _
   have hrep : LevelDescTableRep sampleSched sampleLo 0 0 sampleW sampleW 0 sampleMem :=
-    fun ℓ hℓ => by
-    have hrow : ∀ k < 24, readBitsAt 0 (0 + ℓ * (24 * sampleW) + k * sampleW) sampleW sampleW
-        sampleMem = sampleDescField ℓ k := fun k hk => by
-      simp only [show 0 + ℓ * (24 * sampleW) + k * sampleW = (ℓ * 24 + k) * sampleW by ring,
-        sample_read_word, sampleMem, ite_eq_left (by grind [sampleSched] : ℓ * 24 + k < 96),
-        show (ℓ * 24 + k) / 24 = ℓ by omega, show (ℓ * 24 + k) % 24 = k by omega]
-    dsimp only [readLevelDescPure]
-    repeat rw [hrow _ (by decide)]
-    rfl
+    fun ℓ hℓ => readLevelDescPure_eq_of_enc fun k => by
+      dsimp only [sampleSched] at hℓ
+      dsimp only
+      rw [show 0 + ℓ * (24 * sampleW) + k.val * sampleW = (24 * ℓ + k.val) * sampleW by ring,
+        sample_read_word, sampleMem, ite_eq_left (by omega : 24 * ℓ + k.val < 96),
+        Nat.mul_add_div (by decide), Nat.div_eq_of_lt k.isLt, Nat.add_zero]
+      exact congrArg (encLevelDesc _)
+        (Fin.ext ((Nat.mul_add_mod 24 ℓ k.val).trans (Nat.mod_eq_of_lt k.isLt)))
   have htab_bd : 97 * sampleW + 2 ^ (sampleS3 + 2) * sampleW ≤ sampleTotalBits :=
     (Nat.add_mul 97 _ sampleW).symm.le.trans (Nat.mul_le_mul_right sampleW (by omega))
   have hdesc_bd : 0 + (3 + 1) * (24 * sampleW) ≤ sampleTotalBits := le_trans (by omega) htab_bd

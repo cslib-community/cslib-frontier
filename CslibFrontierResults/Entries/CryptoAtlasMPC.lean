@@ -82,7 +82,14 @@ register_result "beaver-squaring-triples-spdz-lifting-and-randbits" where
     soundness (≤ 2 / q over prime ZMod q, without MACCheck composition or opening privacy), and \
     uniform random-bit generation from random nonzero squares (r ≠ 0) over odd prime fields \
     ZMod q (omitting the r = 0 abort/restart step)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) Beaver squaring, authenticated online squaring, \
+    pair-sacrifice soundness (≤ 2 / q), and odd-prime random-bit theorems (all five registered \
+    theorems) in CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring. Title and scope accurately \
+    disclose proper coalitions (I ≠ Finset.univ), unrestricted ProbComp simulation, and omitted r \
+    = 0 restart."
 
 register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
   title := "Active 2-out-of-3 replicated secret-sharing opening and batched multiplication verify"
@@ -107,7 +114,14 @@ register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
     r : Fin M → F (not derived from coin-flipping or a PRG), achieving perfect completeness, \
     active-opening soundness ≤ 1 / |F|, and perfect transcript privacy. Standalone 1-corrupted \
     active simulation with abort lives in Replicated3PC.Malicious."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) 2-out-of-3 replicated secret-sharing active opening \
+    detection, error extraction, and batched multiplication verification theorems (all seven \
+    registered theorems) in CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.BatchVerify. Title \
+    and scope accurately disclose explicit uniform challenge vector r and ≤ 1 / |F| active-opening \
+    soundness."
 
 register_result "fkn-private-simultaneous-messages-and-barrington-nc1" where
   title := "Feige–Kilian–Naor private simultaneous messages and Kilian-randomized NC¹ PSM"
@@ -171,22 +185,40 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
   sources := []
   theorems := [
     bmOTSemiHonestSender_indistinguishableWithin_of_ddh,
+    bmOTSemiHonestSender_indistinguishableWithinUpTo_of_ddh,
     bmOTSemiHonestSenderSecure_of_ddhControlWithin,
     bmOTMaliciousBothMessages_succWithin_of_wordCDH,
     bmOTMaliciousBothMessages_succWithin_of_cdh,
+    bmOTMaliciousBothMessages_succWithinUpTo_of_wordCDH,
+    bmOTMaliciousBothMessages_succWithinUpTo_of_cdh,
     bmOTMaliciousBothMessagesSecure_of_wordCDHControlWithin,
     bmOTMaliciousBothMessagesSecure_of_cdhControlWithin,
     not_bmOTMaliciousBothMessages_succWithin_const,
     not_bmOTSemiHonestSender_indistinguishableWithin_const
   ]
+  corollaries := [
+    exists_withinDDHControl_bmOTSemiHonestToDDHDistinguisher,
+    exists_withinWordCDHControl_bmOTMaliciousToWordCDHAdversary,
+    exists_withinCDHControl_bmOTMalicious
+  ]
   scope := "Library-original standalone concrete finite-control (ControlProfile / \
-    StageControlBudgets) security reductions, asymptotic recoveries, and fixed-group \
-    zero-key/zero-CRS tightness refutations for word-level CRS Bellare–Micali 1-out-of-2 OT \
-    (inspired by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with \
-    5 / 2 ^ n fair-coin slack) and malicious-receiver simultaneous-recovery security from \
-    CDH/WordCDH (with 6 / 2 ^ n fair-coin slack). Primary asymptotic security theorems live in \
-    BellareMicaliOT.Security."
-  review := .recorded
+    StageControlBudgets) security reductions with explicit wrapper resource formulas and F-only \
+    existential glue constants in Prop (hoisted before setup, maxLen, and ε), asymptotic \
+    recoveries, and fixed-group zero-key/zero-CRS tightness refutations for word-level CRS \
+    Bellare–Micali 1-out-of-2 OT with independent per-branch sender exponents (r₀, r₁) (inspired \
+    by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with 5 / 2 ^ n fair-coin \
+    slack) and malicious-receiver simultaneous-recovery security for independent uniform random \
+    group-element messages from CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n \
+    fair-coin slack; full malicious-receiver simulation for arbitrary chosen messages is not \
+    proved). Primary asymptotic security theorems live in BellareMicaliOT.Security \
+    (DDH.bmOTSemiHonestSenderSecure and CDH.bmOTMaliciousBothRandomMessagesSecure)."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) concrete finite-control Bellare–Micali 1-out-of-2 \
+    OT security reductions and fixed-group tightness refutations (all eleven registered theorems) \
+    in CslibFrontier.Crypto.Computational.BellareMicaliOT.Concrete. Title and scope accurately \
+    disclose finite-control resource profiles, fair-coin slacks, and random-message scope."
 
 end
 
@@ -194,7 +226,8 @@ section
 open Cslib.Crypto.DecodablePrimeOrderGroupFamily
 
 register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
-  title := "Chou–Orlandi 1-out-of-2 oblivious transfer ROM sender privacy from CDH and DDH"
+  title := "Single-instance, Bool-output, PPT-sampled-input ROM sender privacy for Chou–Orlandi \
+    OT from CDH and DDH"
   topic := "cryptography"
   original := true
   sources := []
@@ -208,13 +241,19 @@ register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
     isPPTOn_coToSqDH
   ]
   scope := "Library-original standalone word-level ROM sender-privacy formalization (inspired \
-    by Chou–Orlandi 2015, without cited-paper locator claims): proves single-instance static \
-    non-UC ROM sender privacy (COSenderPrivacy, where receiver R outputs a single Bool with no \
-    auxiliary input z and no joint (m₀, m₁) post-distinguisher, and coSenderEncOracle hashes \
-    k_i alone rather than (A, B, k_i)) under CDH and under DDH (additionally assuming \
-    negligible 1 / m n with 0 < m n ≤ F.order d), certifying both coSim and coToSqDH. Both \
-    asymptotic theorems assume a polynomially bounded descBound bounding (F.encDesc d).length \
-    on setup support and unary-polytime msgLen (ComputableInPolyTime msgLen encUnary encUnary)."
+    by Chou–Orlandi 2015, without cited-paper locator claims): proves single-instance, \
+    Bool-output, PPT-sampled-input static non-UC ROM sender privacy (COSenderPrivacy) under \
+    uniform CDH and under uniform DDH (additionally assuming negligible 1 / m n with \
+    0 < m n ≤ F.order d), certifying both coSim and coToSqDH. Explicit scope restrictions in \
+    COSenderPrivacy: (1) malicious receiver R outputs a single Bool with no auxiliary input z \
+    and no separate joint (m₀, m₁) post-distinguisher D, so folding any distinguisher D into R \
+    places ∃ sim after D (rather than ∀ R, ∃ sim, ∀ D over a List Bool view, even though coSim \
+    is a universal black-box simulator); (2) message-pair samplers gen are restricted to uniform \
+    strict-PPT samplers (IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)), used \
+    by isPPTOn_coToSqDH for the uniform CDH reduction; (3) coSenderEncOracle hashes k_i alone \
+    rather than (A, B, k_i). Both asymptotic theorems assume a polynomially bounded descBound \
+    bounding (F.encDesc d).length on setup support and unary-polytime msgLen \
+    (ComputableInPolyTime msgLen encUnary encUnary)."
   review := .recorded
 
 end
@@ -235,7 +274,13 @@ register_result "freexor-garbling-prv-sim-from-ccr" where
     phiXor (with explicit universal PPT simulator simWord hash), distinct from \
     Choi–Katz–Kumaresan–Zhou (2012) Theorem 3 (dual-key Definition 4 with 2PC) and \
     Kolesnikov–Schneider (2008) in the ROM (obliviousness and validity are not treated here)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) Free-XOR circuit-garbling prv.sim \
+    simulation-privacy theorems (negligible_prvSimAdvantage_freeXOR, prvSim_freeXOR) in \
+    CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim. Title and scope accurately state \
+    uniform strict-PPT prv.sim security over phiXor from CircularCorrelationRobust."
 
 section
 open Cslib.Crypto.Protocols.SecretSharing.Shamir
@@ -339,7 +384,8 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
   review := .recorded
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
-  title := "Semi-honest Circuit-PSI correctness and privacy in the (F_OPPRF, F_EQ)-hybrid model"
+  title := "Concrete semi-honest Circuit-PSI correctness and simulation bounds in the \
+    seed-leaking (F_OPPRF, F_EQ)-hybrid model (unrestricted simulators)"
   topic := "cryptography"
   original := true
   sources := []
@@ -382,7 +428,8 @@ register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
   review := .recorded
 
 register_result "okvs-opprf-table-layer-ideal-oprf-hybrid" where
-  title := "Programmed-query OKVS-based OPPRF table correctness and sender privacy"
+  title := "Concrete programmed-query OKVS-based OPPRF table-layer correctness and key-leaking \
+    simulation in the ideal-OPRF hybrid model (unrestricted simulator)"
   topic := "cryptography"
   original := true
   sources := []

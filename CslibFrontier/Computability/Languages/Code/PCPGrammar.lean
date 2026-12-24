@@ -49,7 +49,9 @@ letters and shows it over every alphabet with two distinct letters.
 **Statement form.** Grammars are input as `Cslib.Language.ListGrammar (α ⊕ Mark)` (nonterminals
 `ℕ`, a list of rules) through its `Primcodable` instance. Linearity is a hypothesis on general
 grammars: each theorem states that no computable predicate `p` on grammars satisfies
-`p G ↔ Q (language G)` for every linear `G`, so `p` may behave arbitrarily on non-linear grammars.
+`p G ↔ Q (language G)` for every linear `G`, so `p` may behave arbitrarily on non-linear grammars
+(`not_exists_computablePred_of_pcpWrapGrammar_iff` requires agreement only on linear grammars
+whose language does not contain `[]`).
 Linearity of a `ListGrammar` is a computable syntactic test on its list of rules, so this is
 equivalent to the guarded form in which `p` must reject every non-linear grammar (this
 equivalence is not formalized here).
@@ -58,6 +60,9 @@ equivalence is not formalized here).
 
 * `Cslib.Language.PCPCode.pcpCodeGrammar`, `pcpPrefixGrammar`, `pcpSuffixGrammar`,
   `pcpInfixGrammar`, `pcpSolidGrammar`: the linear grammars of a PCP instance.
+* `Cslib.Language.PCPCode.pcpWrapGrammar`: the linear grammar with start rules `0 → a 1 b` and
+  `0 → c 2 d`, for reductions in other files (`language_pcpWrapGrammar`, `isLinear_pcpWrapGrammar`,
+  `nil_notMem_language_pcpWrapGrammar`, `not_exists_computablePred_of_pcpWrapGrammar_iff`).
 
 ## Main results
 
@@ -88,7 +93,7 @@ public section
 namespace Cslib.Language.PCPCode
 
 open Cslib.PostCorrespondence InformationTheory Cslib.ForMathlib
-open _root_.ContextFreeGrammar (derives_map_terminal_iff derives_nonterminal_iff mem_language_iff)
+open _root_.ContextFreeGrammar (derives_map_terminal_iff mem_language_iff)
 
 /-- The marker letters as `Fin 7`. -/
 def Mark.equivFin : Mark ≃ Fin 7 where
@@ -211,16 +216,6 @@ section Language
 
 variable {G : ListGrammar (α ⊕ Mark)} {w : List (α ⊕ Mark)}
 
-private theorem derives_iff {A : ℕ} :
-    G.toGrammar.Derives [.nonterminal A] (w.map .terminal) ↔
-      ∃ r ∈ G.rules, r.input = A ∧ G.toGrammar.Derives r.output (w.map .terminal) := by
-  rw [derives_nonterminal_iff]
-  simp only [List.mem_toFinset]
-  refine or_iff_right fun h => ?_
-  cases w with
-  | nil => simp at h
-  | cons => simp at h
-
 private theorem derives_linRule {A B : ℕ} {u v : List (α ⊕ Mark)} :
     G.toGrammar.Derives (linRule A u B v).output (w.map .terminal) ↔
       ∃ x, w = u ++ x ++ v ∧ G.toGrammar.Derives [.nonterminal B] (x.map .terminal) :=
@@ -287,7 +282,7 @@ private theorem derives_core_iff {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
   · intro h
     induction hn : w.length using Nat.strong_induction_on generalizing w with
     | _ n ih =>
-    obtain ⟨r, hr, rfl, hd⟩ := derives_iff.mp h
+    obtain ⟨r, hr, rfl, hd⟩ := ListGrammar.derives_nonterminal_map_terminal_iff.mp h
     rcases List.mem_append.mp hr with hr | hr
     · exact absurd (hst r hr) (by simp at hk; omega)
     obtain ⟨i, hi, hr⟩ := List.mem_flatMap.mp hr
@@ -310,7 +305,7 @@ private theorem derives_core_iff {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
         r ∈ (pcpGrammar st P).rules := fun r hr =>
       List.mem_append_right _ (List.mem_flatMap.mpr ⟨j, List.mem_range.mpr j.isLt,
         List.mem_flatMap.mpr ⟨k, hk, hr⟩⟩)
-    refine derives_iff.mpr ?_
+    refine ListGrammar.derives_nonterminal_map_terminal_iff.mpr ?_
     rcases eq_or_ne js [] with rfl | hne
     · exact ⟨_, hmem _ (List.mem_cons_of_mem _ List.mem_cons_self), rfl,
         derives_termRule.mpr (by simp [nest])⟩
@@ -358,7 +353,7 @@ private theorem mem_language_pcpGrammar_iff {st : List (ContextFreeRule (α ⊕ 
     w ∈ (pcpGrammar st P).toGrammar.language ↔
       ∃ r ∈ st, (pcpGrammar st P).toGrammar.Derives r.output (w.map .terminal) := by
   rw [mem_language_iff]
-  refine derives_iff.trans ⟨fun ⟨r, hr, h0, hd⟩ => ?_,
+  refine ListGrammar.derives_nonterminal_map_terminal_iff.trans ⟨fun ⟨r, hr, h0, hd⟩ => ?_,
     fun ⟨r, hr, hd⟩ => ⟨r, List.mem_append_left _ hr, hst r hr, hd⟩⟩
   rcases List.mem_append.mp hr with hr | hr
   · exact ⟨r, hr, hd⟩
@@ -583,6 +578,61 @@ private theorem not_exists_computablePred_nil_notMem_and {a b : α} (hab : a ≠
     fun P => by rw [hL]; exact (and_iff_right (hnil P)).trans (hR P)
 
 end Primrec
+
+/-! ### Grammars with two start rules around the top and bottom bodies -/
+
+/-- The linear grammar with start rules `0 → a 1 b` and `0 → c 2 d`, generating the words
+`a s b` for the top bodies `s` and `c t d` for the bottom bodies `t` (`language_pcpWrapGrammar`).
+`pcpPrefixGrammar` and `pcpSolidGrammar` have start rules of this shape. -/
+def pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) : ListGrammar (α ⊕ Mark) :=
+  pcpGrammar [linRule 0 a 1 b, linRule 0 c 2 d] P
+
+/-- The grammar `pcpWrapGrammar a b c d P` generates the words `a s b` and `c t d`, where `s` and
+`t` range over the top and the bottom bodies `β(i_{m-1})¢ ⋯ β(i_0)¢ s_{i_0} ⋯ s_{i_{m-1}}`
+(`m ≥ 1`), with each index `i` written in unary as `β(i)¢ = 0^i ¢` (`idx`). -/
+theorem language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    (pcpWrapGrammar a b c d P).toGrammar.language =
+      {w | (∃ is, is ≠ [] ∧ w = a ++ body P tops is ++ b) ∨
+        ∃ is, is ≠ [] ∧ w = c ++ body P bottoms is ++ d} := by
+  have hst : ∀ r ∈ [linRule (α := α) 0 a 1 b, linRule 0 c 2 d], r.input = 0 := by
+    simp [linRule]
+  obtain ⟨h1, h2, -, -⟩ := derives_core_iff_body (P := P) hst
+  ext w
+  rw [pcpWrapGrammar, mem_language_pcpGrammar_iff hst]
+  simp only [List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left]
+  rw [derives_linRule_of h1, derives_linRule_of h2]
+  rfl
+
+/-- The grammar `pcpWrapGrammar a b c d P` is linear. -/
+theorem isLinear_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    (pcpWrapGrammar a b c d P).toGrammar.IsLinear :=
+  isLinear_pcpGrammar (by simp [isLinear_linRule]) P
+
+/-- The language of `pcpWrapGrammar a b c d P` does not contain the empty word: every body has a
+nonempty index block. -/
+theorem nil_notMem_language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino α)) :
+    [] ∉ (pcpWrapGrammar a b c d P).toGrammar.language := by
+  rw [language_pcpWrapGrammar]
+  rintro (⟨is, his, h⟩ | ⟨is, his, h⟩) <;>
+    obtain ⟨i, is, rfl⟩ := List.exists_cons_of_ne_nil his <;>
+    simp [body, indexBlock, idx] at h
+
+/-- If a property `Q` of the language of `pcpWrapGrammar a b c d P` holds exactly when `P` has
+no solution, then no computable predicate on grammars agrees with `Q` on the language of every
+linear grammar whose language does not contain the empty word (the promise that the language
+lies in `X⁺`). -/
+theorem not_exists_computablePred_of_pcpWrapGrammar_iff [Primcodable α] {x y : α} (hxy : x ≠ y)
+    {Q : _root_.Language (α ⊕ Mark) → Prop} {a b c d : List (α ⊕ Mark)}
+    (hQ : ∀ P, Q (pcpWrapGrammar a b c d P).toGrammar.language ↔ ¬Solvable P) :
+    ¬∃ p : ListGrammar (α ⊕ Mark) → Prop, ComputablePred p ∧
+      ∀ G : ListGrammar (α ⊕ Mark), G.toGrammar.IsLinear → [] ∉ G.toGrammar.language →
+        (p G ↔ Q G.toGrammar.language) := by
+  rintro ⟨p, hp, hpQ⟩
+  have h : Solvable = fun P : List (Domino α) => ¬p (pcpWrapGrammar a b c d P) := funext fun P =>
+    propext <| by rw [hpQ _ (isLinear_pcpWrapGrammar a b c d P)
+      (nil_notMem_language_pcpWrapGrammar a b c d P), hQ, not_not]
+  exact not_computablePred_solvable hxy
+    (h ▸ (ComputablePred.comp hp (primrec_pcpGrammar _).to_comp).not)
 
 end Cslib.Language.PCPCode
 

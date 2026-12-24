@@ -364,11 +364,6 @@ theorem bimodalDensityReal_pos (v : ℝ) : 0 < bimodalDensityReal v := by
 theorem continuous_bimodalDensity : Continuous bimodalDensity :=
   continuous_real_toNNReal.comp continuous_bimodalDensityReal
 
-theorem hasValueDensity_bimodal : HasValueDensity bimodal bimodalDensity 3 where
-  measurable := continuous_bimodalDensity.measurable
-  eq_withDensity := rfl
-  pos v _ := Real.toNNReal_pos.2 (bimodalDensityReal_pos v)
-
 private theorem bimodalDensityReal_of_le_one {v : ℝ} (hv : v ≤ 1) :
     bimodalDensityReal v = 2 / 3 := by
   unfold bimodalDensityReal
@@ -493,6 +488,12 @@ instance : IsProbabilityMeasure bimodal := by
     ← setLIntegral_congr Ioc_ae_eq_Icc, h0]
   norm_num
 
+theorem hasValueDensity_bimodal : HasValueDensity bimodal bimodalDensity 3 where
+  isFiniteMeasure := inferInstance
+  measurable := continuous_bimodalDensity.measurable
+  eq_withDensity := rfl
+  pos v _ := Real.toNNReal_pos.2 (bimodalDensityReal_pos v)
+
 theorem bimodal_real_Ioi {v : ℝ} (hv0 : 0 ≤ v) (hv3 : v ≤ 3) :
     bimodal.real (Ioi v) =
       if v ≤ 1 then 1 - (2 / 3) * v
@@ -518,8 +519,8 @@ theorem virtualValue_bimodal_three_halves :
 /-- **Irregularity witness:** `bimodal` is **not** regular (`φ(1) = 1/2 > 7/16 = φ(3/2)`). -/
 theorem not_isRegular_bimodal : ¬ IsRegular bimodal bimodalDensity 3 := by
   intro hreg
-  have hlt := hreg (show (1 : ℝ) ∈ Ioo 0 3 by norm_num) (show (3 / 2 : ℝ) ∈ Ioo 0 3 by norm_num)
-    (by norm_num)
+  have hlt := hreg.strictMonoOn (show (1 : ℝ) ∈ Ioo 0 3 by norm_num)
+    (show (3 / 2 : ℝ) ∈ Ioo 0 3 by norm_num) (by norm_num)
   rw [virtualValue_bimodal_one, virtualValue_bimodal_three_halves] at hlt
   norm_num at hlt
 
@@ -746,6 +747,8 @@ private theorem setIntegral_Ioi_bimodalIroned {v : ℝ} (hv0 : 0 ≤ v) (hv3 : v
 `IsIronedVirtualValue bimodal bimodalDensity 3` (including positive pooling on `[1, 2]`). -/
 theorem isIronedVirtualValue_bimodal :
     IsIronedVirtualValue bimodal bimodalDensity 3 bimodalIroned where
+  isFiniteMeasure := inferInstance
+  integrable_virtualValue := hasValueDensity_bimodal.integrable_virtualValue
   measurable := continuous_bimodalIroned.measurable
   integrable := integrable_bimodalIroned
   monotoneOn := monotone_bimodalIroned.monotoneOn _
@@ -856,7 +859,7 @@ theorem isMonopolyPrice_bimodal : IsMonopolyPrice bimodal (3 / 4) := by
     rw [measureReal_congr (Ioi_ae_eq_Ici (μ := bimodal) (a := 3 / 4)).symm,
       bimodal_real_Ioi (by norm_num) (by norm_num)]
     norm_num
-  refine ⟨by norm_num, fun p hp => ?_⟩
+  refine ⟨inferInstance, by norm_num, fun p hp => ?_⟩
   rw [h34, measureReal_congr (Ioi_ae_eq_Ici (μ := bimodal) (a := p)).symm]
   rcases lt_or_ge 3 p with hp3 | hp3
   · rw [measureReal_def, hasValueDensity_bimodal.measure_Ioi_eq_zero hp3.le, ENNReal.toReal_zero,
@@ -909,8 +912,7 @@ instance : IsProbabilityMeasure unif :=
 /-- Regular monopoly price witness: `opt(U[0, 1]) = 1 / 2` via
 `IsRegular.isMonopolyPrice_reservePrice`. -/
 example : IsMonopolyPrice unif (1 / 2) := by
-  simpa only [reservePrice_uniform] using
-    isRegular_uniform.isMonopolyPrice_reservePrice hasValueDensity_uniform
+  simpa only [reservePrice_uniform] using isRegular_uniform.isMonopolyPrice_reservePrice
 
 /-- **Exercise 13.1 witness on `U[0, 1]` with seller value `v₀ = 1 / 3`:** the shifted virtual
 reserve `φ⁻¹(1/3)` equals `2 / 3`, and `VA_{2/3}` dominates reserve-free Vickrey in expected seller
@@ -928,8 +930,7 @@ example :
           ∂Measure.pi (fun _ => unif) := by
   set φ₀ : ℝ → ℝ := fun z => virtualValue unif (fun _ => 1) z - 1 / 3
   have hmono : MonotoneOn φ₀ (Ioi 0) := fun a ha b hb hab =>
-    sub_le_sub_right ((isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
-      ha hb hab) (1 / 3)
+    sub_le_sub_right (isRegular_uniform.strictMonoOn_Ioi.monotoneOn ha hb hab) (1 / 3)
   have hthresh23 : IsReserveThreshold φ₀ (2 / 3) := by
     have hiff : ∀ v : ℝ, 0 ≤ v → (0 ≤ φ₀ v ↔ 2 / 3 ≤ v) := fun v hv => by
       rcases le_total v 1 with hv1 | hv1
@@ -944,7 +945,7 @@ example :
   have hr : reservePrice φ₀ = 2 / 3 :=
     (isReserveThreshold_reservePrice hmono ⟨2, by norm_num, hthresh23.2.1 2 (by norm_num)⟩).unique
       hthresh23
-  exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2) hasValueDensity_uniform
+  exact ⟨hr, Vickrey.integral_profit_le_sellerReserve (ι := Fin 2)
     isRegular_uniform (by norm_num) mechanism_isDSIC mechanism_isIR
     (fun v _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
     measurable_allocation⟩
@@ -1086,10 +1087,10 @@ example :
     refine ⟨hv.1, fun z hz => ?_⟩
     rw [hinterim_eq i z hz, hinterim_eq i v hv.1]
     exact (hv_bne i v hv).2 z hz
-  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) := by
-    intro i v hv
-    rw [hinterim_eq i v hv.1]
-    exact hv_iir i v hv
+  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    ⟨fun i v hv => hint_valloc i v hv.1,
+     fun i v hv => (hint_vpay i v hv.1).add (hint_side i v),
+     fun i v hv => (hinterim_eq i v hv.1).symm ▸ hv_iir.utility_nonneg i v hv⟩
   have hs_pay_int : ∀ i : Fin 2, Integrable (fun v => sidePaymentVickrey.payment v i)
       (Measure.pi fun _ => unif) := by
     intro i
@@ -1166,10 +1167,10 @@ example :
   have hbn : halfLottery.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
     fun _ _ hv => ⟨hv.1, fun _ _ => le_rfl⟩
   have hiir : halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
-    fun _ _ hv => by
+    ⟨fun _ _ _ => integrable_const _, fun _ _ _ => integrable_zero _ _ _, fun _ _ hv => by
       simp only [Mechanism.interimAllocation, Mechanism.interimPayment, halfLottery,
         integral_zero, sub_zero]
-      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)
+      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)⟩
   have hpay_int : ∀ i : Fin 1, Integrable (fun v : Fin 1 → ℝ => halfLottery.payment v i)
       (Measure.pi fun _ => unif) := fun _ => integrable_zero _ _ _
   have hm : ∀ i : Fin 1, Measurable fun v : Fin 1 → ℝ => halfLottery.allocation v i :=
@@ -1179,7 +1180,7 @@ example :
       hbn hiir hsimplex hpay_int hm,
     Vickrey.InterimOptimal.integral_profit_le_ironed_sellerReserve
       (fun _ => hasValueDensity_uniform) (1 / 3) hbn hiir hsimplex hpay_int hm,
-    Vickrey.integral_profit_le_sellerReserve (ι := Fin 1) hasValueDensity_uniform
+    Vickrey.integral_profit_le_sellerReserve (ι := Fin 1)
       isRegular_uniform (by norm_num) hdsic hir hsimplex hm⟩
 
 /-! ### 4. Empirical Myerson: `DOP` (Example 13.23) and single-item `EM` (Exercise 13.4) -/
@@ -1315,6 +1316,53 @@ example :
   · have htop12 : discreteNegPool.val (Fin.last 2) < 12 := by norm_num [discreteNegPool]
     rw [DiscretePrior.ironedVirtualBid]
     exact ite_eq_left htop12
+
+/-- **Below-support `DiscretePrior.ironedVirtualBid` witness on `discretePosPool`**: even though the
+lowest support type `4` has positive ironed virtual value `4/3`, any below-support bid (such as `2`)
+has strictly negative ironed virtual bid, is not served by single-bidder `Vickrey.ironedAllocation`,
+and yields `criticalBid = 4`, matching `discretePosPool.envelopePayment (fun _ => 1) 0`. -/
+example :
+    discretePosPool.ironedVirtualBid 2 < 0 ∧
+      discretePosPool.ironedVirtualBid 4 = 4 / 3 ∧
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid) ![2] 0 = 0 ∧
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid) ![4] 0 = 1 ∧
+      criticalBid (Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid))
+        ![4] 0 = 4 ∧
+      discretePosPool.envelopePayment (fun _ => 1) 0 = 4 := by
+  have h4 : discretePosPool.ironedVirtualBid 4 = 4 / 3 := by
+    change discretePosPool.ironedVirtualBid (discretePosPool.val 0) = 4 / 3
+    rw [discretePosPool.ironedVirtualBid_val, ironedVirtualValue_discretePosPool]
+    rfl
+  have h2 : discretePosPool.ironedVirtualBid 2 < 0 :=
+    discretePosPool.ironedVirtualBid_neg_of_lt_val_zero (by norm_num [discretePosPool])
+  have hwins : ∀ w : Fin 1 → ℝ, Vickrey.Wins w 0 :=
+    fun _ j hj => (hj (Subsingleton.elim j 0)).elim
+  have halloc_iff : ∀ z : ℝ,
+      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid)
+        (Function.update ![4] 0 z) 0 = 1 ↔ 4 ≤ z := by
+    intro z
+    simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Function.update_self]
+    by_cases hz : 4 ≤ z
+    · have hnonneg : 0 ≤ discretePosPool.ironedVirtualBid z := by
+        have hmono := discretePosPool.monotone_ironedVirtualBid hz
+        linarith [h4]
+      simp [hz, hnonneg]
+    · have hneg : discretePosPool.ironedVirtualBid z < 0 :=
+        discretePosPool.ironedVirtualBid_neg_of_lt_val_zero
+          (show z < discretePosPool.val 0 by simpa [discretePosPool] using not_le.1 hz)
+      simp [hz, not_le.2 hneg]
+  refine ⟨h2, h4, ?_, ?_, ?_, ?_⟩
+  · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
+    exact ite_eq_right (not_le.2 h2)
+  · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
+      Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
+    exact ite_eq_left (by linarith [h4])
+  · exact criticalBid_eq_of_threshold (by norm_num)
+      (fun z hz => (halloc_iff z).2 hz.le)
+      (fun z _ h => (halloc_iff z).1 h)
+  · simp [DiscretePrior.envelopePayment, discretePosPool]
 
 /-- Opponent empirical support, uniform probabilities, and raw virtual valuations `![-1, -6, 10]`
 of `![10, 1, 2, 10]` for bidder `0`. -/

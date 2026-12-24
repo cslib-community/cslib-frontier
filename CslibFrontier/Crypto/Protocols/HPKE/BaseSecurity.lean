@@ -32,8 +32,9 @@ import CslibFrontier.Tactic.SuppCases
 # Intermediate Concrete Single-Shot Base-Mode HPKE `IND-CCA2` Reduction and PPT Certificates
 
 This module provides an **intermediate concrete single-shot reduction layer** for Base-mode Hybrid
-Public Key Encryption (RFC 9180, Section 6.1, and Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel,
-EUROCRYPT 2021, Sections 5–6; locators not verified): a fixed-instance `NNReal` game-hop advantage
+Public Key Encryption (IRTF RFC 9180, Sections 4, 5.1.1, and 6.1; Alwen, Blanchet, Hauck, Kiltz,
+Lipp, and Riepel, EUROCRYPT 2021, Sections 5–6, locator not verified): a fixed-instance `NNReal`
+game-hop advantage
 inequality (`hpkeBase_indCca2_adv_le`) paired with direct strict-PPT / strict oracle-PPT efficiency
 certificates for its three explicit reductions (`hpkeBaseKemRed`, `hpkeBaseKdfRed`,
 `hpkeBaseAeadRed`). Auth-mode concrete single-shot reductions and direct RFC 9180
@@ -68,6 +69,8 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 * `Cslib.Crypto.Protocols.HPKE.hpkeBase_indCca2_adv_le`: intermediate concrete single-shot
   Base-mode HPKE `IND-CCA2` game-hop reduction bound.
+* `Cslib.Crypto.Protocols.HPKE.eval_aeadIndCcaExperiment_hpkeBaseAeadRed`: exact evaluation
+  equation for `aeadIndCcaExperiment` on `hpkeBaseAeadRed`.
 * `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeBaseKemRed`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeBaseKdfRed`,
   `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeBaseAeadRed_choose`,
@@ -76,8 +79,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Section 6.1 (locator not verified).
+* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Section 4 (KEM `Encap`/`Decap`), Section 5.1.1 (`SetupBaseS`/`SetupBaseR`), and
+  Section 6.1 (single-shot `Seal<MODE>`/`Open<MODE>` templates for `Base` mode).
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 5–6 (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -770,8 +774,9 @@ private theorem eval_kdfPrfExp_true
 
 /-- **Intermediate concrete single-shot Base-mode HPKE `IND-CCA2` reduction bound** (fixed-instance
 advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314` for
-multi-message/asymptotic extensions and primary-source verification against RFC 9180, Section 6.1,
-and Alwen et al., EUROCRYPT 2021, Sections 5–6, locators not verified): for any correct KEM `E`,
+multi-message/asymptotic extensions; IRTF RFC 9180, Sections 4, 5.1.1, and 6.1, and
+primary-source verification against Alwen et al., EUROCRYPT 2021, Sections 5–6,
+locator not verified): for any correct KEM `E`,
 KDF key schedule `ks`, nonce-based AEAD `aead`, and two-stage adaptive adversary `A` making at most
 `q₁` Phase-1 queries, the Base-mode HPKE `IND-CCA2` distinguishing advantage is bounded by twice the
 KEM-CCA advantage of `hpkeBaseKemRed`, plus the Phase-1 ciphertext-guessing loss `2 * q₁ * γ`, plus
@@ -828,6 +833,71 @@ theorem hpkeBase_indCca2_adv_le
   simpa only [add_assoc] using (Game.advantage_le_two_mul_uniform_bool_xor gReal gH1All).trans
     (add_le_add le_rfl (hHop15.trans
       (add_le_add le_rfl (Game.advantage_le_two_mul_uniform_bool_xor gH1 gAead))))
+
+/-- Exact evaluation equation for `aeadIndCcaExperiment` on `hpkeBaseAeadRed`: unpacks the
+internal state encoding and reduces Phase-2 execution against the AEAD decryption oracle to a
+single `ProbOracleComp.runWith` over `A.guess` (rejecting the exact challenge tuple, decrypting
+`(enc*, info*)` queries under `kn` capped at `q.ct.length + pad + 1` bits, lazily sampling fresh
+keys from `sampleKN` for `(enc*, info' ≠ info*)`, and falling back to `hpkeBaseOpenFn` otherwise).
+-/
+theorem eval_aeadIndCcaExperiment_hpkeBaseAeadRed
+    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (valid : List Bool → List Bool → Bool) (pad : ℕ) (A : HPKEBaseCCAAdv) (bit : Bool) :
+    ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
+      (hpkeBaseAeadRed E ks sampleKN aead pad A) bit) =
+      (ProbComp.eval sampleKN).bind fun kn =>
+      (ProbComp.eval E.keyGen).bind fun keys =>
+      (ProbComp.eval ((A.choose keys.1).run fun req =>
+        pure (hpkeBasePhase1Oracle E ks aead keys.2 req))).bind fun choice =>
+      (ProbComp.eval (E.encaps keys.1)).bind fun encOut =>
+        if valid choice.msg₀ choice.msg₁ then
+          let ctStar := aead.encrypt kn.1 (if bit then choice.msg₁ else choice.msg₀)
+            choice.aad kn.2
+          (ProbOracleComp.runWith (fun req cache =>
+            let q := decHPKEBaseQuery.decode req.2
+            if q == ⟨encOut.1, choice.info, choice.aad, ctStar⟩ then
+              PMF.pure ([], cache)
+            else if q.enc == encOut.1 then
+              if q.info == choice.info then
+                PMF.pure (List.take (q.ct.length + pad + 1)
+                  (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2)), cache)
+              else
+                (cachedDistOracle (fun _ => true)
+                  (ProbComp.eval (encProd encBits encBits <$> sampleKN)) q.info cache).map
+                  fun res =>
+                    let kn' := (Decoder.pair Decoder.bits Decoder.bits).decode res.1
+                    (encSilentOption encBits (aead.decrypt kn'.1 q.ct q.aad kn'.2), res.2)
+            else
+              PMF.pure (encSilentOption encBits (hpkeBaseOpenFn E ks aead keys.2 q), cache))
+            (A.guess choice.state encOut.1 ctStar) []).map Prod.fst
+        else
+          PMF.pure false := by
+  simp only [aeadIndCcaExperiment, hpkeBaseAeadRed, decAeadRedState.decode_enc, runWith_norm,
+    pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun kn => congrArg (PMF.bind _) (funext fun keys =>
+    congrArg (PMF.bind _) (funext fun choice => congrArg (PMF.bind _) (funext fun encOut => ?_))))
+  cases valid choice.msg₀ choice.msg₁
+  · rfl
+  · simp only [↓reduceIte, runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+    set ctStar := aead.encrypt kn.1 (if bit then choice.msg₁ else choice.msg₀) choice.aad kn.2
+    congr 1
+    congr 1
+    funext req cache
+    dsimp only [StateT.run, aeadRedPhase2Handler]
+    rcases hq : decHPKEBaseQuery.decode req.2 with ⟨qe, qi, qa, qc⟩
+    dsimp only
+    split_ifs with h1 h2 h3
+    · simp [runWith_norm]
+    · have hne : ((qa, qc) == (choice.aad, ctStar)) = false :=
+        beq_eq_false_iff_ne.mpr fun hp => h1 (by cases hp; simp [eq_of_beq h2, eq_of_beq h3])
+      simp only [runWith_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hne,
+        Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    · simp only [runWith_norm, eval_cachedSamplerOracle, ProbComp.eval_map, PMF.map,
+        Function.comp_def, pmf_norm]
+    · simp [runWith_norm]
 
 /-! ### 3. Strict-PPT and strict oracle-PPT efficiency certificates for Base-mode reductions -/
 

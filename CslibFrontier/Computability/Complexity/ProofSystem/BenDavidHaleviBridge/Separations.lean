@@ -20,8 +20,9 @@ import CslibFrontier.Tactic.PolyTime
 # Gödelian Padded Deciders, Diagonal Block-i.o. Lower Bounds, and Sparse-Spike Separations
 
 This module formalizes:
-* Gödelian padded polynomial-time deciders (`godelPaddedFun`, `computableInPolyTime_godelPaddedFun`,
-  `godelPaddedFun_decides_iff_pi1True`, `godelPaddedMachine_decides_in_P_and_implies_con`);
+* Gödelian padded polynomial-time deciders (`godelPaddedFun`,
+  `computableInPolyTime_godelPaddedFun_pair`, `godelPaddedFun_decides_iff_pi1True`,
+  `exists_uniform_polyTime_decides_iff_pi1True`);
 * exponential diagonal non-membership in `BlockInfinitelyOften` (`diagonal_notMem_blockIO_DTIME`),
   the uniform `Σ₂⁰` formula `diagEasyForm` for `diagonal ∈ P`, and combined separation + bridge-
   theory unprovability (`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`);
@@ -40,25 +41,35 @@ open _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Gödelian padded deciders -/
 
-/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News* article,
-and Aaronson 2003, unrefereed survey column; locators not verified): runs `f x`, flipping the
-answer whenever `d_con` outputs `[false]` within `|x|` steps on some input `m < |x|`. -/
+/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News*
+8(4):13-24, locator not verified, and Aaronson 2003, unrefereed survey column, §3.1, Theorem 2,
+pp. 7-8 of author PDF): runs `f x`, flipping the answer whenever `d_con` outputs `[false]` within
+`|x|` steps on some input `m < |x|`. -/
 @[expose] def godelPaddedFun (d_con : Pi1Form) (f : List Bool → Bool) (x : List Bool) : Bool :=
   if hasBoundedRefutation d_con x.length then !f x else f x
 
-/-- If `f` is polynomial-time on `encBits`, then `godelPaddedFun d_con f` is polynomial-time on
-`encBits` for every `d_con : Pi1Form`. -/
-theorem computableInPolyTime_godelPaddedFun (d_con : Pi1Form) {f : List Bool → Bool}
+/-- If `f` is polynomial-time on `encBits`, then the Gödelian padded decider
+`(d_con, x) ↦ godelPaddedFun d_con f x` is uniformly polynomial-time on
+`encProd Universal.eDesc encBits`. -/
+theorem computableInPolyTime_godelPaddedFun_pair {f : List Bool → Bool}
     (hf : ComputableInPolyTime f encBits encBool) :
-    ComputableInPolyTime (godelPaddedFun d_con f) encBits encBool := by
-  have _ := computableInPolyTime_hasBoundedRefutation d_con
-  polytime [godelPaddedFun]
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => godelPaddedFun p.1 f p.2)
+      (encProd Universal.eDesc encBits) encBool := by
+  have href : ComputableInPolyTime
+      (fun p : Pi1Form × List Bool => hasBoundedRefutation p.1 p.2.length)
+      (encProd Universal.eDesc encBits) encBool :=
+    computableInPolyTime_hasBoundedRefutation_pair.comp
+      ((fst Universal.eDesc encBits).prod (length_bits.comp (snd Universal.eDesc encBits)))
+  have hf2 : ComputableInPolyTime (fun p : Pi1Form × List Bool => f p.2)
+      (encProd Universal.eDesc encBits) encBool :=
+    hf.comp (snd Universal.eDesc encBits)
+  exact href.ite' (bool_not.comp hf2) hf2
 
 /-- For any set `A : Set (List Bool)`, Boolean function `f : List Bool → Bool` deciding `A`
 (`∀ x, x ∈ A ↔ f x = true`), and machine description `d_con : Pi1Form`, `godelPaddedFun d_con f`
 decides `A` on all inputs if and only if `Pi1True d_con` holds (see
-`computableInPolyTime_godelPaddedFun` and `godelPaddedMachine_decides_in_P_and_implies_con` for
-polynomial-time complexity). -/
+`computableInPolyTime_godelPaddedFun_pair` and `exists_uniform_polyTime_decides_iff_pi1True` for
+uniform polynomial-time complexity). -/
 theorem godelPaddedFun_decides_iff_pi1True (d_con : Pi1Form) {A : Set (List Bool)}
     {f : List Bool → Bool} (hA : ∀ x, x ∈ A ↔ f x = true) :
     (∀ x, x ∈ A ↔ godelPaddedFun d_con f x = true) ↔ Pi1True d_con := by
@@ -74,17 +85,24 @@ theorem godelPaddedFun_decides_iff_pi1True (d_con : Pi1Form) {A : Set (List Bool
         let ⟨m, _, hfalse⟩ := hasBoundedRefutation_eq_true_iff.mp h; hcon m x.length hfalse
     simpa [godelPaddedFun, href] using hA x
 
-/-- Packaging of `godelPaddedFun` for any `A ∈ P encBits` and `d_con : Pi1Form`: there exists a
-polynomial-time `MultiTapeTM` Boolean function `g` that decides `A` on all inputs iff
-`Pi1True d_con`. -/
-theorem godelPaddedMachine_decides_in_P_and_implies_con (d_con : Pi1Form)
-    {A : Set (List Bool)} (hA : A ∈ P encBits) :
-    ∃ g : List Bool → Bool,
-      ComputableInPolyTime g encBits encBool ∧
-      ((∀ x, x ∈ A ↔ g x = true) ↔ Pi1True d_con) := by
+/-- Semantic `Π₁⁰` uniformity step (not an internal `T`-provable implication of `Con(T)`):
+for any `A ∈ P encBits`, there exists a single uniform polynomial-time Boolean function
+`G : Pi1Form → List Bool → Bool` on `encProd Universal.eDesc encBits` (realized by
+`fun d_con => godelPaddedFun d_con f`) such that for every `d_con : Pi1Form`, `G d_con` decides
+`A` on all inputs if and only if `Pi1True d_con`.
+
+Quantifying `G` uniformly before `∀ d_con` avoids classical case-splitting on a fixed sentence
+`d_con`; this theorem expresses semantic truth equivalence in `ℕ` rather than formal provability
+inside an arithmetic theory `T`. -/
+theorem exists_uniform_polyTime_decides_iff_pi1True {A : Set (List Bool)}
+    (hA : A ∈ P encBits) :
+    ∃ G : Pi1Form → List Bool → Bool,
+      ComputableInPolyTime (fun p : Pi1Form × List Bool => G p.1 p.2)
+        (encProd Universal.eDesc encBits) encBool ∧
+      ∀ d_con : Pi1Form, (∀ x, x ∈ A ↔ G d_con x = true) ↔ Pi1True d_con := by
   obtain ⟨f, hf, hspec⟩ := mem_P.mp hA
-  exact ⟨godelPaddedFun d_con f, computableInPolyTime_godelPaddedFun d_con hf,
-    godelPaddedFun_decides_iff_pi1True d_con hspec⟩
+  exact ⟨fun d_con => godelPaddedFun d_con f, computableInPolyTime_godelPaddedFun_pair hf,
+    fun d_con => godelPaddedFun_decides_iff_pi1True d_con hspec⟩
 
 /-! ### Exponential diagonal non-membership in `BlockInfinitelyOften` -/
 
@@ -219,9 +237,11 @@ theorem forall_diagPolyCheck_eq_true_iff (c : ℕ) :
     | zero => rfl
     | succ m => simpa only [diagPolyCheck, beq_iff_eq] using hx (Ladner.word m)
 
-/-- Uniform machine-grounded `Σ₂⁰` sentence asserting `{x | diagonal x = true} ∈ P encBits`:
-compiled from `diagPolyCheck` via `exists_sigma2Form_ne_nil_of_isComputable`, retaining pointwise
-`Universal.runBool` soundness and eventual completeness. -/
+/-- Extensional semantic `Σ₂⁰` witness asserting `{x | diagonal x = true} ∈ P encBits`: chosen from
+`diagPolyCheck` via `compileSigma2Form` (`Classical.choose`), retaining pointwise
+`Universal.runBool` soundness and eventual completeness. First-order `PA`/`ZFC` instantiation
+requires a canonical, `T`-provably-total/sound description rather than this `Classical.choose`
+witness. -/
 noncomputable def diagEasyForm : Sigma2Form :=
   compileSigma2Form isComputable_diagPolyCheck
 
@@ -249,10 +269,9 @@ theorem diagEasyForm_holds_iff_mem_P :
 
 /-- Combined diagonal separation and r.e. bridge-theory unprovability: for an exponential total
 growth description `H`, `{x | diagonal x = true} ∈ EXP \ P` lies outside
-`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while the sound,
-recursively enumerable (`IsRE`), `Σ₁`-complete system
-`T := reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)` satisfies the `SAT`
-interval-hardness bridge (`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H`) yet fails to prove
+`BlockInfinitelyOften encBits H.clockedGrowth (DTIME ...)` for every `C : ℕ`, while a sound,
+recursively enumerable (`IsRE`), `Σ₁`-complete `reArithSystem` satisfies the `SAT`
+interval-hardness bridge (`ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s`) yet fails to prove
 `¬ diagEasyForm` in both `T` and `pi1TrueExtension T` (contrast Ben-David and Halevi 1992,
 unrefereed Technion TR 714, locator not verified, where the separated language here is `diagonal`
 rather than `SAT`). -/
@@ -263,27 +282,34 @@ theorem reArithSystem_unprovable_diagEasyForm_notMem_blockIO :
       (Pi2NegHolds diagEasyForm ↔ {x | diagonal x = true} ∉ P encBits) ∧
       T.IsRE ∧
       T.IsSigma1Complete ∧
-      ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H ∧
+      (∃ (φ : ℕ → Pi1Form) (s : Sigma2Form),
+        ProvesSatBlockImpliesHard T.ProvesPi1ImpPi2 H φ s) ∧
       ¬ T.ProvesPi2 diagEasyForm ∧
       ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm ∧
       ∀ C : ℕ, {x | diagonal x = true} ∉ BlockInfinitelyOften encBits H.clockedGrowth
         (DTIME encBits (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))) := by
   obtain ⟨d_H, htot, hexp⟩ := exists_expGrowthDesc
   let H : TotalGrowthDesc := ⟨d_H, htot⟩
-  let T := reArithSystem (satBlockBridgeAx H) (satBlockBridgeAx_sound H)
+  let φ := satBlockHardPi1 H.desc H.total
+  have hφ := fun M => (runBool_satBlockHardPi1_spec H.desc H.total M).2
+  have hs := runBool_levinSatForm_spec.2
+  have hSound := singleTargetBridgeAx_sat_sound H hφ hs
+  let T := reArithSystem (singleTargetBridgeAx φ levinSatForm) hSound
   have hunprov_ext : ¬ (pi1TrueExtension T).ProvesPi2 diagEasyForm := by
     rw [pi1TrueExtension_reArithSystem_provesPi2_iff]
     rintro (h1 | ⟨_, _, heq, -⟩)
     · have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 1 false (runBool_one_of_emitsFalseStep1 h1 _)
       simp at hEq
     · have hfn := congrFun (eq_of_computesBool runBool_diagEasyForm_spec.2
-        (congrArg Sigma2Form.desc heq ▸ runBool_levinSatForm_spec.2)) (0, 0)
+        (congrArg Sigma2Form.desc heq ▸ hs)) (0, 0)
       simp at hfn
   exact ⟨H, T, setOf_diagonal_mem_EXP, diagonal_notMem_P,
     not_exists.symm.trans (not_congr diagEasyForm_holds_iff_mem_P),
-    reArithSystem_isRE (satBlockBridgeAx_sound H) (isRE_satBlockBridgeAx H),
+    reArithSystem_isRE hSound
+      (isRE_singleTargetBridgeAx (computableInPolyTime_satBlockHardPi1 H.desc H.total)
+        levinSatForm),
     reArithSystem_isSigma1Complete _ _,
-    reArithSystem_satBlockBridgeAx_provesSatBlockImpliesHard H,
+    ⟨φ, levinSatForm, hφ, hs, fun M => Or.inl ⟨rfl, M, rfl⟩⟩,
     fun hp => hunprov_ext (T.provesPi2_in_pi1TrueExtension hp), hunprov_ext,
     fun C => diagonal_notMem_blockIO_DTIME htot (fun k => by have := hexp k; omega) C⟩
 
@@ -330,10 +356,10 @@ theorem jekyllSpike_notMem_interval {H : ℕ → ℕ} (hInc : StrictMono H) (i j
   · have := lt_trans (Nat.lt_succ_self (H (H (jekyllAnchor H j)))) (strictMono_jekyllSpike hInc hgt)
     omega
 
-/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H` (after Aaronson 2003, Section 5,
-unrefereed survey column; locator not verified): coincides with `timeDiagonal (2 ^ ·)` on the
-isolated diagonal spikes `jekyllSpike H j` and is empty on all other lengths (in particular on
-every massive interval `[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
+/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H`: coincides with
+`timeDiagonal (2 ^ ·)` on the isolated diagonal spikes `jekyllSpike H j` and is empty on all other
+lengths (in particular on every massive interval
+`[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
 @[expose] def jekyllHydeLanguage (H : ℕ → ℕ) : Set (List Bool) :=
   {x | (∃ j, x.length = jekyllSpike H j) ∧ timeDiagonal (fun n => 2 ^ n) x = true}
 
@@ -388,9 +414,8 @@ theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) 
     clockedDiagonal_desc eS tm pad (fun m => 2 ^ m) hhalt hout] at hgx
   cases h : g x <;> simp [h] at hgx
 
-/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`
-(after Aaronson 2003, Section 5, unrefereed survey column; locator not verified): for every
-strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
+/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`:
+for every strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
 `BlockInfinitelyOften encBits H (P encBits)` yet lies outside
 `DTIME encBits (fun n => 2 ^ (n / 4))`. Note that `jekyllHydeLanguage H` is a synthetic diagonal
 language (not `NP`-complete and not `SAT`), and membership in `EXP encBits` is proved below only

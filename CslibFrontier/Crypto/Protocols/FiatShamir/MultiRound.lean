@@ -92,10 +92,14 @@ consume this interface under #18076.
 
 * [FiatShamir1986]; [BenSassonChiesaSpooner2016] (locator not verified);
   [CanettiCHLRRW2019] (locator not verified);
-  cf. [ChiesaYogev2024], Definitions 23.2.1–23.2.2, Definition 31.1.1, and Theorem 31.2.1
-  (locator not verified; plain-IP specialization of the registered BCS formalization in
+  cf. [ChiesaYogev2024], Version 1.2 (2026-03-25), Section 23.2, Definitions 23.2.1-23.2.2
+  (printed pp. 261-262, PDF pp. 277-278), Section 31.1, Definitions 31.1.1-31.1.2 (printed pp.
+  382-383, PDF pp. 398-399; Definition 31.1.1 for the state function and Definition 31.1.2 on
+  printed p. 383 / PDF p. 399 for round-by-round soundness), and Section 31.2, Theorem 31.2.1
+  (printed p. 388, PDF p. 404; plain-IP specialization of the registered BCS formalization in
   `CslibFrontierResults.Entries.BCSStateRestoration`);
-  [BonehShoup2023], Sections 19.4 and 20.3 (locator not verified);
+  [BonehShoup2023], Version 0.6, Section 19.4 (printed pp. 771-774, PDF pp. 785-788) and
+  Section 20.3 (printed pp. 831-838, PDF pp. 845-852);
   [CMS2019] (locator not verified).
 -/
 
@@ -170,8 +174,8 @@ open Classical in
 
 /-- Plain-IP adaptive state-restoration soundness with error budget `ε_sr : ℕ → ℝ≥0` (adaptive
 plain-IP specialization over deterministic `OracleComp` provers of
-`BCS.IOPStateRestorationSoundness`, cf. [BenSassonChiesaSpooner2016] and [ChiesaYogev2024],
-Definition 23.2.2, locator not verified). -/
+`BCS.IOPStateRestorationSoundness`, cf. [BenSassonChiesaSpooner2016] (locator not verified)
+and [ChiesaYogev2024], Section 23.2, Definition 23.2.2, printed p. 262 / PDF p. 278). -/
 @[expose] def StateRestorationSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp) (lang : Set Statement)
     (ε_sr : ℕ → ℝ≥0) : Prop :=
@@ -203,8 +207,10 @@ theorem srSoundnessGameProb_le_of_stateRestoration [Fintype Chal] [Nonempty Chal
 
 /-- Plain-IP round-by-round soundness with state predicate `State : Statement → List (Msg × Chal) →
 Prop` (false on doomed prefixes, true on escaped prefixes) and per-round escape probability at most
-`ε_rbr` (plain-IP counterpart of `BCS.IOPRoundByRoundSoundness`, cf. [CanettiCHLRRW2019] and
-[ChiesaYogev2024], Definition 31.1.1, locator not verified). -/
+`ε_rbr` (plain-IP counterpart of `BCS.IOPRoundByRoundSoundness`, cf. [CanettiCHLRRW2019]
+(locator not verified) and [ChiesaYogev2024], Section 31.1, Definitions 31.1.1-31.1.2 (printed pp.
+382-383, PDF pp. 398-399; Definition 31.1.1 for the state function and Definition 31.1.2 on
+printed p. 383 / PDF p. 399 for round-by-round soundness)). -/
 structure RoundByRoundSound [Fintype Chal] [Nonempty Chal]
     (P : MultiRoundProtocol k Witness Statement Msg Chal Resp)
     (lang : Set Statement) (State : Statement → List (Msg × Chal) → Prop) (ε_rbr : ℝ≥0) : Prop where
@@ -260,8 +266,8 @@ private theorem toOuterMeasure_srBad_le [Fintype Chal] [Nonempty Chal]
       Set.mem_ofPred_eq, ite_eq_right hnot] using zero_le
 
 /-- Plain-IP adaptation of the registered `BCS.stateRestorationSoundness_of_roundByRound`
-(`CslibFrontierResults.Entries.BCSStateRestoration`; cf. [ChiesaYogev2024], Theorem 31.2.1,
-locator not verified — not registered as a separate cited headline here):
+(`CslibFrontierResults.Entries.BCSStateRestoration`; cf. [ChiesaYogev2024], Section 31.2,
+Theorem 31.2.1, printed p. 388 / PDF p. 404; not registered as a separate cited headline here):
 `RoundByRoundSound P lang State ε_rbr` implies `StateRestorationSound` with `Q`-query error at
 most `Q * ε_rbr`. -/
 theorem stateRestorationSound_of_roundByRound [Fintype Chal] [Nonempty Chal]
@@ -1748,7 +1754,6 @@ private example :
 -- Non-vacuity 2: framing injectivity, op domain separation, `FSQuery` encoding, and `DuplexSponge`.
 private example :
     let st₁ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => true, fun _ => false⟩
-    let st₂ : DuplexSponge (BitString 8) (BitString 8) := ⟨fun _ => false, fun _ => false⟩
     encodeTranscriptFrame ⟨[0x01], [0x46, 0x53], [0x0a], [[0x0b]]⟩ ≠
       encodeTranscriptFrame ⟨[0x01], [0x46, 0x53], [0x0a, 0x0b], []⟩ ∧
       encodeOp (.absorb [0x01] [0x02]) ≠ encodeOp (.squeeze [0x01] 2) ∧
@@ -1756,8 +1761,7 @@ private example :
           (Function.Embedding.refl _) ⟨[0x0a], [[0x0b]], []⟩ ≠
         fsQueryToBytes [0x01] [0x46] (Function.Embedding.refl _) (Function.Embedding.refl _)
           (Function.Embedding.refl _) ⟨[0x0a, 0x0b], [], []⟩ ∧
-      DuplexSponge.ratchet id (bytesToRateBlocks 8) st₁ =
-        DuplexSponge.ratchet id (bytesToRateBlocks 8) st₂ ∧
+      (DuplexSponge.ratchet id (bytesToRateBlocks 8) st₁).rate = 0 ∧
       (fsQueryDuplexSqueeze (r := 8) (c := 8) id Prod.fst [0x01] [0x02] [0x03] 2
         (Function.Embedding.refl _) (Function.Embedding.refl _) (Function.Embedding.refl _)
         ⟨[0x0a], [[0x0b]], []⟩).outputs.length = 2 := by
@@ -1771,8 +1775,69 @@ private example :
     (fsQueryToBytes_injective _ _ _ _ _).ne (fun h => by
       have := congrArg FSQuery.msgs h
       cases this),
-    DuplexSponge.ratchet_eq_of_capacity_eq id (bytesToRateBlocks 8) rfl,
+    DuplexSponge.ratchet_rate_eq_zero id (bytesToRateBlocks 8) _,
     DuplexSponge.length_squeeze_outputs _ _ _ _ _ _⟩
+
+-- Non-vacuity 2b: arbitrary-operation duplex-sponge collision reductions across `ratchet`/`absorb`.
+private example :
+    let P : BitString 8 × BitString 8 → BitString 8 × BitString 8 := fun _ => (0, 0)
+    (Sponge.ZeroCapacity P (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.ratchet, .squeeze [0] 1] x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.absorb [1, 0] [0]] x) ∨
+      Sponge.ImageCollision P Prod.snd (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.ratchet, .squeeze [0] 1] x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          [.absorb [1, 0] [0]] x)) ∧
+    (Sponge.ImageCollision P Prod.fst (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x) ∨
+      Sponge.ZeroCapacity P (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x) ∨
+      Sponge.ImageCollision P Prod.snd (fun x =>
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.ratchet] ++ [.squeeze [0] 1]) x ∨
+        DuplexSponge.IsSessionInput P (bytesToRateBlocks 8) [0] [1] [2]
+          ([.absorb [1, 0] [0]] ++ [.squeeze [0] 1]) x)) := by
+  let P : BitString 8 × BitString 8 → BitString 8 × BitString 8 := fun _ => (0, 0)
+  have hfold : ∀ (ms : List (BitString 8)) (y : BitString 8 × BitString 8),
+      ms ≠ [] → ms.foldl (Sponge.absorbStep P) y = (0, 0) := by
+    intro ms y hne
+    obtain ⟨a, m, rfl⟩ := (List.eq_nil_or_concat ms).resolve_left hne
+    simp only [List.concat_eq_append, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Sponge.absorbStep, P]
+  have hne_op (op : TranscriptOp) : bytesToRateBlocks 8 (encodeOp op) ≠ [] := by
+    cases op <;> simp only [bytesToRateBlocks, encodeOp, List.map_cons, ne_eq, List.cons_ne_nil,
+      not_false_eq_true]
+  have hcap : (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+        (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2])
+        [.ratchet, .squeeze [0] 1]).capacity =
+      (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+        (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2])
+        [.absorb [1, 0] [0]]).capacity := by
+    simp only [DuplexSponge.applyOps, List.foldl_cons, List.foldl_nil, DuplexSponge.applyOp,
+      DuplexSponge.squeeze, DuplexSponge.absorb, DuplexSponge.ofPair, Function.iterate_one]
+    rw [hfold _ _ (hne_op _), hfold _ _ (hne_op _)]
+  have hsq : (DuplexSponge.squeeze P (bytesToRateBlocks 8) Prod.fst
+        (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+          (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2]) [.ratchet]) [0] 1).outputs =
+      (DuplexSponge.squeeze P (bytesToRateBlocks 8) Prod.fst
+        (DuplexSponge.applyOps P (bytesToRateBlocks 8)
+          (DuplexSponge.init P (bytesToRateBlocks 8) [0] [1] [2]) [.absorb [1, 0] [0]])
+        [0] 1).outputs := by
+    simp only [DuplexSponge.squeeze, Sponge.squeeze]
+    rw [hfold _ _ (hne_op _), hfold _ _ (hne_op _)]
+  exact ⟨DuplexSponge.badEvent_of_applyOps_capacity_eq P (byteToRateBlock_injective (by decide))
+      (fun h => by cases h) hcap,
+    DuplexSponge.badEvent_of_applyOps_squeeze_eq P (byteToRateBlock_injective (by decide))
+      Prod.fst 0 (fun h => by cases h) hsq⟩
 
 open Classical in
 -- Non-vacuity 3: QROM verification bridge and `ℝ≥0` `uniformROGame` bound (`58 / 101 < 1`).

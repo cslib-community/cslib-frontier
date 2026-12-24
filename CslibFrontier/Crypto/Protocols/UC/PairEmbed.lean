@@ -46,7 +46,7 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.pairEmb_of_pairIndex_eq_some`,
   `Cslib.Crypto.Protocols.UC.pair0_lt_pair1`, `Cslib.Crypto.Protocols.UC.pairEmb_findPair_self`,
   `Cslib.Crypto.Protocols.UC.pairEmb_findPair_other`, `Cslib.Crypto.Protocols.UC.findPair_comm`,
-  `Cslib.Crypto.Protocols.UC.findPair_of_pairEmb`,
+  `Cslib.Crypto.Protocols.UC.findPair_right_inj`, `Cslib.Crypto.Protocols.UC.findPair_of_pairEmb`,
   `Cslib.Crypto.Protocols.UC.pairIndex_findPair_self`: partial-inverse recovery and
   unordered-pair indexing soundness and symmetry laws.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.toProtocol_embedPair`: `embedPair` commutes with
@@ -224,12 +224,31 @@ theorem findPair_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   simp only [pairAt_findPair, orderedPair]
   split_ifs <;> first | rfl | omega
 
+/-- Fixing the first endpoint, `findPair i j` is injective in `j`. -/
+theorem findPair_right_inj {n : ℕ} {i j₁ j₂ : Fin n} (h₁ : i ≠ j₁) (h₂ : i ≠ j₂)
+    (heq : findPair i j₁ h₁ = findPair i j₂ h₂) : j₁ = j₂ := by
+  have hat := congrArg pairAt heq
+  simp only [pairAt_findPair, orderedPair] at hat
+  split_ifs at hat with a b
+  · exact (Prod.mk.inj hat).2
+  · exact absurd (Prod.mk.inj hat).1 h₂
+  · exact absurd (Prod.mk.inj hat).1.symm h₁
+  · exact (Prod.mk.inj hat).1
+
 /-- Swapping `i` and `j` flips `pairRoleOf`. -/
 @[scoped grind =]
 theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairRoleOf j i = 1 - pairRoleOf i j := by
   dsimp only [pairRoleOf]
   split_ifs <;> first | decide | omega
+
+/-- `pairRoleOf i j = 0` when `i < j`. -/
+theorem pairRoleOf_of_lt {n : ℕ} {i j : Fin n} (h : i < j) : pairRoleOf i j = 0 := by
+  simp [pairRoleOf, h]
+
+/-- `pairRoleOf i j = 1` when `j < i`. -/
+theorem pairRoleOf_of_gt {n : ℕ} {i j : Fin n} (h : j < i) : pairRoleOf i j = 1 := by
+  simp [pairRoleOf, not_lt.mpr (le_of_lt h)]
 
 /-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
 theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :

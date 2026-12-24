@@ -313,32 +313,39 @@ private theorem eval_bind_ddhOTReceiverSimProb (F : PrimeOrderGroupFamily) (n : 
   iterate 6 refine congrArg (PMF.bind _) (funext fun _ => ?_)
   exact hf _ rfl
 
-/-- Two-stage factorization of `roundEnvToKDFDistinguisher` through `kdfDDHDrawnTransferKDFGlue`. -/
+/-- Two-stage factorization of `roundEnvToKDFDistinguisher` through `kdfDDHDrawnTransferKDFGlue`
+on supported group descriptions. -/
 theorem eval_roundEnvToKDFDistinguisher_padHidingEnv_factor (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
     (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
-      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool)) MaskedOTBitCoins
       (OTOut (List Bool)) J) (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (Z : Environment (kdfDDHProbFamily Gs F H c) {1}) (L : ℕ → ℕ)
+    {setup : ℕ → PMF F.Desc}
+    (Z : Environment (kdfDDHProbFamily Gs F H c) setup {1}) (L : ℕ → ℕ)
+    (C : ℕ × F.Desc → ProbComp ((Fin 2 → List Bool) × List Bool))
+    (hCeq : ∀ n d (hd : d ∈ (setup n).support), ProbComp.eval (C (n, d)) =
+      ProbComp.eval ((fun ch => ((fun i : Fin 2 =>
+        (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
+        ch.state)) <$> Z.choose n d hd))
     (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool)
     (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
       Z.guess x.secParam x.desc x.state (x.views, x.outputs) = W (x.secParam, x.desc, x.state,
         (kdfDDHProbEncoding Gs F H c).view.encCoalition x.secParam x.desc {1} x.views,
         (kdfDDHProbEncoding Gs F H c).output.encAll x.secParam x.desc x.outputs))
-    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
-      (BitString.sampleList (msgLen n))) (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (k : F.KDFInput) :
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSimWith (F.kdfMask H d) (F.kdfPadsOfBits d)
+      (F.kdfPadBitsProb n d) (BitString.sampleList (msgLen n)))
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+    (k : F.KDFInput) (hk : k.groupParameters ∈ (setup k.secParam).support) :
     ProbComp.eval (F.roundEnvToKDFDistinguisher H
-      (F.padHidingEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
+      (F.padHidingEnv H F.kdfPadsProb S₂
+        (F.castMaskedOTDDHProbRoundEnv (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L)))
       k.secParam k.groupParameters k.leftPublic k.rightPublic k.key) =
     ProbComp.eval (do
-      let c₁ ← (fun ch => ((fun i : Fin 2 =>
-        (kdfDDHProbEncoding Gs F H c).input.rep k.secParam k.groupParameters i (ch.inputs i)),
-        ch.state)) <$> Z.choose k.secParam k.groupParameters
+      let c₁ ← C (k.secParam, k.groupParameters)
       kdfDDHDrawnTransferKDFGlue F H msgLen c L (k, c₁) >>= W) := by
-  rw [eval_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv_eq_step hWeq hSm hS₂ k]
+  rw [eval_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv_eq_step hCeq hWeq hSm hS₂ k hk]
   simp only [PrimeOrderGroupFamily.roundEnvToKDFDistinguisher, PrimeOrderGroupFamily.padHidingEnv,
     PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv, drawnTransferStepRoundEnv,
     kdfDDHDrawnTransferKDFGlue, pmf_norm]
@@ -352,7 +359,7 @@ theorem eval_roundEnvToKDFDistinguisher_padHidingEnv_factor (F : PrimeOrderGroup
     have hcoal : ch.coalition = ({1} : Finset (Fin 2)) :=
       (MaskedOTChallengeChoice.coalition_eq_receiver_iff _).mpr ⟨hcs, hcr⟩
     simp only [Sum.map_inr, maskedOTPadTest, composeDistinguisher, maskedOTReceiverView,
-      singletonView, maskedOT, expandSimSteps, pmf_norm]
+      singletonView, maskedOT, maskedOTWith, expandSimSteps, pmf_norm]
     simp only [hcoal, ↓reduceDIte, pmf_norm]
     refine eval_bind_ddhOTReceiverSimProb F k.secParam k.groupParameters
       (Finset.ext fun _ => by
@@ -385,32 +392,39 @@ private theorem eval_pi_one_kdfPadsProb (F : PrimeOrderGroupFamily) (n : ℕ) (d
     (ProbComp.eval_pi_pure (α := fun i : Fin 1 => MaskedOTCoins (F.Carrier d) i.succ) _)).trans
     (PMF.pure_map (f := Fin.cons pads) _)
 
-/-- Two-stage factorization of `roundEnvToDDHDistinguisher` through `kdfDDHDrawnTransferDDHGlue`. -/
+/-- Two-stage factorization of `roundEnvToDDHDistinguisher` through `kdfDDHDrawnTransferDDHGlue`
+on supported group descriptions. -/
 theorem eval_roundEnvToDDHDistinguisher_padTransferEnv_factor (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
     (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
-      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool)) MaskedOTBitCoins
       (OTOut (List Bool)) J) (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (Z : Environment (kdfDDHProbFamily Gs F H c) {1}) (L : ℕ → ℕ)
+    {setup : ℕ → PMF F.Desc}
+    (Z : Environment (kdfDDHProbFamily Gs F H c) setup {1}) (L : ℕ → ℕ)
+    (C : ℕ × F.Desc → ProbComp ((Fin 2 → List Bool) × List Bool))
+    (hCeq : ∀ n d (hd : d ∈ (setup n).support), ProbComp.eval (C (n, d)) =
+      ProbComp.eval ((fun ch => ((fun i : Fin 2 =>
+        (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
+        ch.state)) <$> Z.choose n d hd))
     (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool)
     (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
       Z.guess x.secParam x.desc x.state (x.views, x.outputs) = W (x.secParam, x.desc, x.state,
         (kdfDDHProbEncoding Gs F H c).view.encCoalition x.secParam x.desc {1} x.views,
         (kdfDDHProbEncoding Gs F H c).output.encAll x.secParam x.desc x.outputs))
-    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
-      (BitString.sampleList (msgLen n))) (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (x : F.DDHInput) :
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSimWith (F.kdfMask H d) (F.kdfPadsOfBits d)
+      (F.kdfPadBitsProb n d) (BitString.sampleList (msgLen n)))
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+    (x : F.DDHInput) (hx : x.groupParameters ∈ (setup x.secParam).support) :
     ProbComp.eval (F.roundEnvToDDHDistinguisher
-      (F.padTransferEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
+      (F.padTransferEnv H F.kdfPadsProb S₂
+        (F.castMaskedOTDDHProbRoundEnv (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L)))
       x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared) =
     ProbComp.eval (do
-      let c₁ ← (fun ch => ((fun i : Fin 2 =>
-        (kdfDDHProbEncoding Gs F H c).input.rep x.secParam x.groupParameters i (ch.inputs i)),
-        ch.state)) <$> Z.choose x.secParam x.groupParameters
+      let c₁ ← C (x.secParam, x.groupParameters)
       kdfDDHDrawnTransferDDHGlue F H msgLen c L (x, c₁) >>= W) := by
-  rw [eval_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv_eq_step hWeq hSm hS₂ x]
+  rw [eval_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv_eq_step hCeq hWeq hSm hS₂ x hx]
   simp only [PrimeOrderGroupFamily.roundEnvToDDHDistinguisher,
     PrimeOrderGroupFamily.padTransferEnv,
     PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv, drawnTransferStepRoundEnv,
@@ -426,7 +440,8 @@ theorem eval_roundEnvToDDHDistinguisher_padTransferEnv_factor (F : PrimeOrderGro
       (MaskedOTChallengeChoice.coalition_eq_receiver_iff _).mpr ⟨hcs, hcr⟩
     have hsub : subCoalition (Function.Embedding.refl (Fin 2)) ({1} : Finset (Fin 2)) = {1} :=
       Finset.ext fun _ => mem_subCoalition
-    simp only [Sum.elim_inr, Sum.map_inr, composeRoundEnvProg, maskedOT, roundEnvProg, pmf_norm]
+    simp only [Sum.elim_inr, Sum.map_inr, composeRoundEnvProg, maskedOT, maskedOTWith,
+      roundEnvProg, pmf_norm]
     simp only [hcoal, hsub, ↓reduceDIte, PrimeOrderGroupFamily.ddhOTProbReduction,
       ddhOTReductionWithCoinsOf, roundDistinguisher, kernelProg, pmf_norm]
     rw [eval_pi_one_kdfPadsProb, PMF.bind_bind]

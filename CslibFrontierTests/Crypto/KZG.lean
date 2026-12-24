@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KZG
 public import CslibFrontierTests.Crypto.PrimeFieldGroups
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Protocols.KZG.Concrete
 import CslibFrontier.Tactic.PolyTime
@@ -28,6 +26,10 @@ Concrete `ZMod 11` pairing tests reusing `CslibFrontierTests.Crypto.PrimeFieldGr
 3. Negative and boundary checks for wrong evaluation (`kzgVerifySingle_wrong_value_false`),
    wrong proof (`kzgVerifySingle_wrong_proof_false`), and degree-bound overflow
    (`kzgCommit_degree_overflow_mismatch` with `f.natDegree > d`).
+4. Multi-point algebraic (`kzgVerifyMulti`) and word-level (`kzgVerifyMultiWord`) positive batch
+   witnesses (`|S| = deg`), wrong-value rejection, oversized-batch rejection (`|S| = deg + 1` and
+   `|S| = deg + 2`), mismatched SRS table length rejection, and duplicate/congruent-mod-`q` point
+   rejection.
 -/
 
 public section
@@ -162,57 +164,7 @@ private theorem kzg_testPairing_singleSrs_equivocation_d11 :
 /-- Non-trivial input-reading KZG binding adversary on `testPairing` that reads the first encoded
 power `inp.powers.getD 0 []` from `QSDHInput` and targets `τ = 0`. -/
 private def kzgSrsReaderAttacker : KzgBindAdversary testPairing :=
-  fun _ inp => pure ⟨0, 1, 0, 0, 1, (ofBits (inp.powers.getD 0 []) : ZMod inp.desc.val)⟩
-
-private theorem computableInPolyTime_kzgSrsReaderAttacker :
-    ComputableInPolyTime
-      (fun x : ℕ × QSDHInput testPairing =>
-        PairingGroupFamily.EvalEquivocation.encode x.2.desc ⟨0, 1, 0, 0, 1,
-          (ofBits (x.2.powers.getD 0 []) : ZMod x.2.desc.val)⟩)
-      (encProd encUnary (encQSDHInput testPairing))
-      PairingGroupFamily.encEvalEquivocationWord := by
-  have hd : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.desc)
-      (encProd encUnary (encQSDHInput testPairing)) testPairing.G₀.encDesc := by fun_prop
-  have hpow : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.powers)
-      (encProd encUnary (encQSDHInput testPairing)) (encList encBits) := by fun_prop
-  have hhead : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput testPairing => x.2.powers.getD 0 [])
-      (encProd encUnary (encQSDHInput testPairing)) encBits :=
-    ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
-  have hg0 : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput testPairing =>
-        testPairing.G₀.encode x.2.desc (ofBits (x.2.powers.getD 0 []) : ZMod x.2.desc.val))
-      (encProd encUnary (encQSDHInput testPairing)) encBits := by
-    have hmod : ComputableInPolyTime
-        (fun x : ℕ × QSDHInput testPairing =>
-          (ofBits (x.2.powers.getD 0 []) % x.2.desc.val).bits)
-        (encProd encUnary (encQSDHInput testPairing)) encBits :=
-      (ComputableInPolyTime.binary_mod'
-        (Decoder.nat.computableInPolyTime.comp hhead)
-        (computableInPolyTime_val.comp hd)).encoding_comp
-    exact hmod.of_enc_eq fun x => by
-      have : NeZero x.2.desc.val := ⟨x.2.desc.property.ne_zero⟩
-      simp [testPairing, primeFields, ZMod.val_natCast]
-  have h0 : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput testPairing => testPairing.G₀.encode x.2.desc 0)
-      (encProd encUnary (encQSDHInput testPairing)) encBits :=
-    (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).of_enc_eq fun x => by
-      have : NeZero x.2.desc.val := ⟨x.2.desc.property.ne_zero⟩
-      simp [testPairing, primeFields]
-  have h1 : ComputableInPolyTime (fun _ : ℕ × QSDHInput testPairing => (1 : ℕ))
-      (encProd encUnary (encQSDHInput testPairing)) encNat := ComputableInPolyTime.const 1
-  have hz : ComputableInPolyTime (fun _ : ℕ × QSDHInput testPairing => (0 : ℕ))
-      (encProd encUnary (encQSDHInput testPairing)) encNat := ComputableInPolyTime.const 0
-  have h1val : ComputableInPolyTime
-      (fun x : ℕ × QSDHInput testPairing => (1 : ZMod (testPairing.G₀.order x.2.desc)).val)
-      (encProd encUnary (encQSDHInput testPairing)) encNat := by
-    refine h1.of_enc_eq fun x => ?_
-    have : Fact (1 < testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).one_lt⟩
-    exact congrArg encNat (ZMod.val_one (testPairing.G₀.order x.2.desc))
-  refine (PairingGroupFamily.encEvalEquivocationWord_mk_polyTime h0 h1val hz h0 h1val hg0).of_enc_eq
-    fun x => ?_
-  have : NeZero (testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).ne_zero⟩
-  simp only [PairingGroupFamily.EvalEquivocation.encode, ZMod.val_zero]
+  fun _ inp => pure ⟨[], 1, 0, [], 1, inp.powers.getD 0 []⟩
 
 /-- `kzgSrsReaderAttacker` is strict PPT, reads `inp.powers.getD 0 []`, and breaks both
 `kzgEvalBindingGame` and the reduced `BonehBoyenSig.qsdhGame` on `testPairing` at `d11` with
@@ -225,9 +177,14 @@ private theorem kzg_srsReader_d11_nonVacuity (d : ℕ → ℕ) (n : ℕ) :
       (1 : ℝ≥0) / 11 ≤ Game.succProbability (qsdhGame testPairing d
         (fun _ => PMF.pure d11) (kzgBindToQsdhAdversary kzgSrsReaderAttacker) n) := by
   have hppt : kzgSrsReaderAttacker.IsPPT := by
-    refine computableInPolyTime_kzgSrsReaderAttacker.isPPTOn.congr fun x => ?_
-    dsimp only [kzgSrsReaderAttacker]
-    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    have hpow : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.powers)
+        (encProd encUnary (encQSDHInput testPairing)) (encList encBits) := by fun_prop
+    have hg0 := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
+    exact (PairingGroupFamily.encEvalEquivocationWord_mk_polyTime
+      (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
+      (ComputableInPolyTime.const 1) hg0).isPPTOn
   have heq : kzgEvalBindingGame testPairing (fun _ => PMF.pure d11) d
         kzgSrsReaderAttacker n =
       kzgEvalBindingGame testPairing (fun _ => PMF.pure d11) d
@@ -235,16 +192,14 @@ private theorem kzg_srsReader_d11_nonVacuity (d : ℕ → ℕ) (n : ℕ) :
     simp only [kzgEvalBindingGame]
     refine congrArg ((PMF.pure d11).bind) (funext fun desc => ?_)
     refine congrArg _ (funext fun τ => ?_)
-    have : Fact (1 < desc.val) := ⟨desc.property.one_lt⟩
     dsimp only [kzgSrsReaderAttacker, kzgZeroTauAttacker]
-    have hg0 : ((testPairing.G₀.powerTable desc (d n) τ).getD 0 []) =
-        testPairing.G₀.encode desc (testPairing.G₀.generator desc) := by
-      simp [PrimeOrderGroupFamily.powerTable]
-    rw [hg0]
-    have hval1 : ((ofBits (testPairing.G₀.encode desc (testPairing.G₀.generator desc)) : ℕ) :
-        ZMod desc.val) = testPairing.G₀.generator desc := by
-      simp [ZMod.val_one, ofBits]
-    rw [hval1]
+    have : NeZero desc.val := ⟨desc.property.ne_zero⟩
+    have h0 : primeSMul (desc, 0, (ZMod.val (1 : ZMod desc.val)).bits) = [] := by
+      simpa [primeFields] using primeFields.smul_encode desc 0 (1 : ZMod desc.val)
+    have hg0 : (primeFields.powerTable desc (d n) τ).getD 0 [] =
+        (ZMod.val (1 : ZMod desc.val)).bits := by
+      simp [PrimeOrderGroupFamily.powerTable, primeFields]
+    rw [h0, hg0]
   have hlow : (1 : ℝ≥0) / 11 ≤ Game.succProbability (kzgEvalBindingGame testPairing
       (fun _ => PMF.pure d11) d kzgSrsReaderAttacker n) := by
     rw [heq]
@@ -253,6 +208,188 @@ private theorem kzg_srsReader_d11_nonVacuity (d : ℕ → ℕ) (n : ℕ) :
     hlow.trans (succProbability_kzgEvalBindingGame_le testPairing (fun _ => PMF.pure d11) d
       kzgSrsReaderAttacker n)⟩
 
+/-- Negative boundary witness on `testPairing` at `d11`: `(11 : ℕ).bits` reduces to `0` mod `11`
+(matching `kzgZeroTauAttacker`'s commitment modulo `11`), yet lies outside
+`Set.range (testPairing.G₀.encode d11)`, so `kzgEvalBindingGame` rejects it with probability `0`.
+-/
+private example (d : ℕ → ℕ) (n : ℕ) :
+    let adv : KzgBindAdversary testPairing :=
+      fun _ inp => pure ⟨(11 : ℕ).bits, 1, 0, [], 1, inp.powers.getD 0 []⟩
+    adv.IsPPT ∧
+      Game.succProbability (kzgEvalBindingGame testPairing
+        (fun _ => PMF.pure d11) d adv n) = 0 := by
+  intro adv
+  refine ⟨?_, ?_⟩
+  · have hpow : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.powers)
+        (encProd encUnary (encQSDHInput testPairing)) (encList encBits) := by fun_prop
+    have hg0 := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
+    exact (PairingGroupFamily.encEvalEquivocationWord_mk_polyTime
+      (ComputableInPolyTime.const (encOut := encBits) (11 : ℕ).bits)
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
+      (ComputableInPolyTime.const 1) hg0).isPPTOn
+  · have hbad : (11 : ℕ).bits ∉ Set.range (testPairing.G₀.encode d11) := by
+      rintro ⟨x, hx⟩
+      have hof := congrArg ofBits hx
+      simp only [ofBits_bits] at hof
+      exact Nat.ne_of_lt x.isLt hof
+    have hzero : (kzgEvalBindingGame testPairing (fun _ => PMF.pure d11) d adv n) true = 0 := by
+      simp only [kzgEvalBindingGame, adv, Bind.bind, PMF.bind_apply, ProbComp.eval_pure,
+        show (pure : Bool → PMF Bool) = PMF.pure from rfl, PMF.pure_apply,
+        ite_mul, one_mul, zero_mul, tsum_ite_eq]
+      rw [tsum_eq_zero_iff]
+      intro τ
+      have hno : ¬ ∃ b : testPairing.EvalEquivocation d11,
+          PairingGroupFamily.EvalEquivocation.encode (P := testPairing) d11 b =
+            ⟨(11 : ℕ).bits, 1, 0, [], 1, (testPairing.G₀.powerTable d11 (d n) τ).getD 0 []⟩ ∧
+            isEvalEquivocation testPairing d11 (d n) τ b = true := by
+        rintro ⟨b, henc, _⟩
+        exact hbad ⟨b.commitment, congrArg PairingGroupFamily.EvalEquivocationWord.commitment henc⟩
+      have hdec : @decide (∃ b : testPairing.EvalEquivocation d11,
+          PairingGroupFamily.EvalEquivocation.encode (P := testPairing) d11 b =
+            ⟨(11 : ℕ).bits, 1, 0, [], 1, (testPairing.G₀.powerTable d11 (d n) τ).getD 0 []⟩ ∧
+            isEvalEquivocation testPairing d11 (d n) τ b = true) (Classical.propDecidable _) =
+          false :=
+        @decide_eq_false _ (Classical.propDecidable _) hno
+      simp [hdec]
+    simp [Game.succProbability, hzero]
+
 end ConcreteKzgTests
+
+section MultiPointTests
+
+open Cslib.Crypto.PairingGroupFamily
+
+/-- Positive algebraic multi-point witness at the boundary `|S| = deg = 2` on `testPairing`/`d11`.
+-/
+private example :
+    let srs := KZGSRS.setup testPairing d11 2 7
+    let f : Polynomial (ZMod 11) := C 3 + C 2 * X + X ^ 2
+    let S : Finset (ZMod 11) := {1, 2}
+    kzgVerifyMulti srs (kzgCommit srs f) S (fun z => f.eval z) (kzgOpenMulti srs f S) = true := by
+  have hf : (C (3 : ZMod 11) + C 2 * X + X ^ 2).natDegree ≤ 2 := by
+    compute_degree!
+  have hS : ({1, 2} : Finset (ZMod 11)).card ≤ 2 := by decide
+  exact kzgVerifyMulti_openMulti (P := testPairing) (desc := d11) (d := 2) 7 hf hS
+
+/-- Negative algebraic witness rejecting `|S| = deg + 1` (`S = {1, 2}` at `deg = 1`) for every
+trapdoor `τ`, blocking the vanishing-polynomial truncation forgery `Z_S = X^2 - 3X + 2`. -/
+private example (τ : ZMod 11) :
+    kzgVerifyMulti (KZGSRS.setup testPairing d11 1 τ) 0 ({1, 2} : Finset (ZMod 11))
+      (fun z => z ^ 2) 1 = false := by
+  rw [Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨hcard, _⟩
+  exact (by decide : ¬ (({1, 2} : Finset (ZMod 11)).card ≤ 1)) hcard
+
+/-- Negative algebraic witness rejecting `|S| = deg + 2` (`S = {0, 1, 2}` at `deg = 1`) for every
+trapdoor `τ`, blocking the interpolant truncation forgery `I_S = X^2`. -/
+private example (τ : ZMod 11) :
+    kzgVerifyMulti (KZGSRS.setup testPairing d11 1 τ) 0 ({0, 1, 2} : Finset (ZMod 11))
+      (fun z => z ^ 2) 0 = false := by
+  rw [Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨hcard, _⟩
+  exact (by decide : ¬ (({0, 1, 2} : Finset (ZMod 11)).card ≤ 1)) hcard
+
+/-- Positive word-level distinct-point batch witness at the boundary `|S| = deg = 2` on
+`testPairing`/`d11`. -/
+private example :
+    let srsW := kzgSetupWord testPairing d11 2 7
+    let coeffs := [3, 2, 1]
+    let comm := kzgCommitWord testPairing d11 srsW coeffs
+    let ptsYs := ([1, 2] : List ℕ).map fun z => (z, Polynomial.evalCoeffListMod 11 z coeffs)
+    let pi := kzgOpenMultiWord testPairing d11 srsW [1, 2] coeffs
+    kzgVerifyMultiWord testPairing d11 srsW comm ptsYs pi = true :=
+  kzgVerifyMultiWord_openMultiWord testPairing d11 2 7 (by decide) (by decide) (by decide)
+
+/-- Negative word-level witness on a valid distinct-point batch (`|S| = 2 ≤ deg = 2`) with a false
+claimed value `f(1) = 1` for `f = 0`. -/
+private example :
+    let srsW := kzgSetupWord testPairing d11 2 7
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(1, 1), (2, 0)] pi = false := by
+  dsimp only
+  have hy : ∀ p ∈ ([(1, 1), (2, 0)] : List (ℕ × ℕ)),
+      (C (2 : ZMod 11) - X).eval (p.1 : ZMod 11) = (p.2 : ZMod 11) := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eval_sub, eval_C, eval_X]
+    exact ⟨by decide, by decide⟩
+  rw [kzgSetupWord_eq_toWord,
+    kzgVerifyMultiWord_eq testPairing d11 2 _ 0 (by decide)
+      (fun z => (C (2 : ZMod 11) - X).eval z) hy 0,
+    Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨_, heq⟩
+  have hS : (([(1, 1), (2, 0)].map fun p : ℕ × ℕ => (p.1 : ZMod 11)).toFinset : Finset (ZMod 11)) =
+      {1, 2} := by decide
+  have hcard : ({1, 2} : Finset (ZMod 11)).card = 2 := by decide
+  have hdeg : (C (2 : ZMod 11) - X).degree < (({1, 2} : Finset (ZMod 11)).card : WithBot ℕ) := by
+    rw [hcard]
+    exact (degree_sub_le _ _).trans_lt (max_lt (degree_C_le.trans_lt (by decide))
+      (degree_X_le.trans_lt (by decide)))
+  have hI : _root_.Lagrange.interpolate ({1, 2} : Finset (ZMod 11)) id
+      (fun z => (C (2 : ZMod 11) - X).eval z) = C 2 - X :=
+    (_root_.Lagrange.eq_interpolate (s := {1, 2}) (v := id)
+      Function.injective_id.injOn hdeg).symm
+  have hnat : (C (2 : ZMod (testPairing.G₀.order d11)) - X).natDegree ≤ 2 :=
+    (natDegree_sub_le _ _).trans (by simp)
+  rw [hS, hI, kzgCommit_setup (P := testPairing) (desc := d11) (d := 2) hnat] at heq
+  simp only [testPairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply,
+    primeFields, self, eval_sub, eval_C, eval_X, Nat.cast_ofNat, smul_eq_mul, mul_one, zero_sub,
+    zero_mul] at heq
+  exact (by decide : -((2 : ZMod 11) - 7) ≠ 0) heq
+
+/-- Negative word-level witness rejecting `|S| = deg + 1` (`[(1, 1), (2, 4)]` at `deg = 1`) for
+every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 1 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 (testPairing.G₀.generator d11)
+    kzgVerifyMultiWord testPairing d11 srsW comm [(1, 1), (2, 4)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_g1Pow_length_le testPairing d11 _ _ _ _ (by simp [kzgSetupWord])
+
+/-- Negative word-level witness rejecting `|S| = deg + 2` (`[(0, 0), (1, 1), (2, 4)]` at `deg = 1`)
+for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 1 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 0), (1, 1), (2, 4)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_g1Pow_length_le testPairing d11 _ _ _ _ (by simp [kzgSetupWord])
+
+/-- Negative word-level witness rejecting an SRS word with mismatched `g0Pow` and `g1Pow` lengths.
+-/
+private example :
+    let srsW : KZGSRSWord := ⟨[[], []], [], [[], [], []]⟩
+    kzgVerifyMultiWord testPairing d11 srsW [] [(0, 0)] [] = false :=
+  kzgVerifyMultiWord_eq_false_of_srs_length_ne testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting contradictory duplicate points `[(0, 1), (0, 10)]` on
+`f = 0` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (0, 10)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting duplicate points `[(0, 1), (0, 1)]` falsely opening
+`f = 2` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 2
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (0, 1)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting `ℕ`-distinct points congruent modulo `11`
+(`[(0, 1), (11, 10)]`) on `f = 0` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (11, 10)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+end MultiPointTests
 
 end CslibFrontierTests.Crypto.KZG

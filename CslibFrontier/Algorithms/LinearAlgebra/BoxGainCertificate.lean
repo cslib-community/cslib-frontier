@@ -1203,11 +1203,101 @@ theorem BoxTree.exists_leaf {α : Type} {cell : α → (ℕ → ℚ) → (ℕ �
       · subst hk; simpa using (not_le.1 hc).le
       · simp only [hk, ite_false]; exact (hx k).1
 
+/-- **Constants for the leaves of an accepted tree give constants for the box**, for a property
+`Q M β` of the points of the box that a greater `M` and a lesser `β` preserve. -/
+theorem BoxTree.exists_uniform {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool}
+    {Q : ℝ → ℝ → (ℕ → ℝ) → Prop}
+    (hmono : ∀ {M M' β β' x}, M ≤ M' → β' ≤ β → Q M β x → Q M' β' x)
+    (hleaf : ∀ d a b, cell d a b = true → ∃ M β : ℝ, 0 < β ∧
+      ∀ x : ℕ → ℝ, (∀ i, (a i : ℝ) ≤ x i ∧ x i ≤ b i) → Q M β x) (t : BoxTree α)
+    {lo hi : ℕ → ℚ} (h : t.check cell lo hi = true) : ∃ M β : ℝ, 0 < β ∧
+      ∀ x : ℕ → ℝ, (∀ i, (lo i : ℝ) ≤ x i ∧ x i ≤ hi i) → Q M β x := by
+  induction t generalizing lo hi with
+  | leaf d => exact hleaf d lo hi h
+  | split i c l r ihl ihr =>
+    simp only [BoxTree.check, Bool.and_eq_true] at h
+    obtain ⟨M₁, β₁, hβ₁, h₁⟩ := ihl h.1
+    obtain ⟨M₂, β₂, hβ₂, h₂⟩ := ihr h.2
+    refine ⟨max M₁ M₂, min β₁ β₂, lt_min hβ₁ hβ₂, fun x hx => ?_⟩
+    by_cases hc : x i ≤ c
+    · refine hmono (le_max_left _ _) (min_le_left _ _) (h₁ x fun k => ⟨(hx k).1, ?_⟩)
+      by_cases hk : k = i
+      · subst hk
+        simpa using hc
+      · simpa only [hk, ↓reduceIte] using (hx k).2
+    · refine hmono (le_max_right _ _) (min_le_right _ _) (h₂ x fun k => ⟨?_, (hx k).2⟩)
+      by_cases hk : k = i
+      · subst hk
+        simpa using (not_le.1 hc).le
+      · simpa only [hk, ↓reduceIte] using (hx k).1
+
+/-- **A subdivision into small boxes.** If every sub-box of `[lo, hi]` whose first `m` widths are
+less than `δ > 0` has leaf data that pass, then some tree on `[lo, hi]` passes. -/
+theorem BoxTree.exists_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
+    {lo hi : ℕ → ℚ} {δ : ℚ} (hδ : 0 < δ) (hbox : lo ≤ hi)
+    (h : ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, b i - a i < δ) → ∃ d, cell d a b = true) :
+    ∃ t : BoxTree α, t.check cell lo hi = true := by
+  -- the first `j` coordinates may still be wide
+  have key : ∀ j, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, j ≤ i → b i - a i < δ) →
+      ∃ t : BoxTree α, t.check cell a b = true := by
+    intro j
+    induction j with
+    | zero =>
+      intro a b ha hab hb hw
+      obtain ⟨d, hd⟩ := h a b ha hab hb fun i hi => hw i hi (Nat.zero_le i)
+      exact ⟨.leaf d, hd⟩
+    | succ j ih =>
+      -- halve the coordinate `j` until it is narrow
+      have halve : ∀ p : ℕ, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi →
+          (∀ i < m, j + 1 ≤ i → b i - a i < δ) → b j - a j < 2 ^ p * δ →
+          ∃ t : BoxTree α, t.check cell a b = true := by
+        intro p
+        induction p with
+        | zero =>
+          intro a b ha hab hb hw hj
+          refine ih a b ha hab hb fun i hi hji => ?_
+          rcases Nat.eq_or_lt_of_le hji with rfl | hlt
+          · simpa using hj
+          · exact hw i hi hlt
+        | succ p ihp =>
+          intro a b ha hab hb hw hj
+          have habj := hab j
+          rw [pow_succ] at hj
+          set c := (a j + b j) / 2 with hc
+          have hac : a j ≤ c := by linarith
+          have hcb : c ≤ b j := by linarith
+          have hup : ∀ x : ℕ → ℚ, (fun k => if k = j then c else x k) = Function.update x j c :=
+            fun x => by
+              ext
+              simp [Function.update_apply]
+          obtain ⟨t₁, h₁⟩ := ihp a (Function.update b j c) ha
+            (le_update_iff.2 ⟨hac, fun k _ => hab k⟩)
+            (update_le_iff.2 ⟨hcb.trans (hb j), fun k _ => hb k⟩)
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by
+              rw [Function.update_self]
+              linarith)
+          obtain ⟨t₂, h₂⟩ := ihp (Function.update a j c) b
+            (le_update_iff.2 ⟨(ha j).trans hac, fun k _ => ha k⟩)
+            (update_le_iff.2 ⟨hcb, fun k _ => hab k⟩) hb
+            (fun i hi hji => by
+              rw [Function.update_of_ne (by omega)]
+              exact hw i hi hji) (by
+              rw [Function.update_self]
+              linarith)
+          refine ⟨.split j c t₁ t₂, ?_⟩
+          rw [BoxTree.check, hup, hup, h₁, h₂]
+          rfl
+      intro a b ha hab hb hw
+      obtain ⟨p, hp⟩ := pow_unbounded_of_one_lt ((b j - a j) / δ) (one_lt_two (α := ℚ))
+      exact halve p a b ha hab hb hw ((div_lt_iff₀ hδ).1 hp)
+  exact key m lo hi le_rfl hbox le_rfl fun i hi hmi => absurd hi (not_lt.2 hmi)
 
 /-! ### The whole box -/
 
 /-- The value of a `ParPoly` depends only on the values of its variables. -/
-private theorem ParPoly.eval_congr {P : ParPoly} {p p' : ℕ → ℝ}
+theorem ParPoly.eval_congr {P : ParPoly} {p p' : ℕ → ℝ}
     (h : ∀ t ∈ P, ∀ j ∈ t.vars, p j = p' j) (z : ℂ) : P.eval p z = P.eval p' z := by
   unfold ParPoly.eval
   congr 1
@@ -1252,32 +1342,89 @@ structure BoxSpec where
     (B.at1.getD v.coord 0 - B.at0.getD v.coord 0) * (hi v.coord - lo v.coord)
   nu j := (B.vars.getD j ⟨0, 0⟩).coord
 
+/-- On a cell `[lo, hi]`, the box point `t` read in the cell's normalized frame coordinates `τ`. -/
+theorem BoxSpec.cell_val {B : BoxSpec} {lo hi : ℕ → ℚ} {t : ℕ → ℝ}
+    (ht : ∀ i < B.m, (lo i : ℝ) ≤ t i ∧ t i ≤ hi i) :
+    ∃ τ : ℕ → ℝ, (∀ i, 0 ≤ τ i ∧ τ i ≤ 1) ∧ ∀ P : ParPoly,
+      (∀ s ∈ P, ∀ j ∈ s.vars, (B.frame lo hi).nu j < B.m) → ∀ z : ℂ,
+      P.eval ((B.frame lo hi).val τ) z = P.eval (B.val t) z := by
+  refine ⟨fun i => if i < B.m then (t i - lo i) / (hi i - lo i) else 0, fun i => ?_, ?_⟩
+  · by_cases hi' : i < B.m
+    · obtain ⟨h₁, h₂⟩ := ht i hi'
+      simp only [hi', ite_true]
+      exact ⟨div_nonneg (by linarith) (by linarith),
+        div_le_one_of_le₀ (by linarith) (by linarith)⟩
+    · simp [hi']
+  · intro P hP z
+    apply ParPoly.eval_congr
+    intro s hs j hj
+    have hj' := hP s hs j hj
+    simp only [BoxSpec.frame] at hj'
+    simp only [Frame.val, BoxSpec.frame, BoxSpec.val, hj', ite_true]
+    -- on a coordinate where the cell is one point, `t` is that point
+    have key : ((hi (B.vars.getD j ⟨0, 0⟩).coord : ℝ) - lo (B.vars.getD j ⟨0, 0⟩).coord) *
+        ((t (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord) /
+          (hi (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord)) =
+        t (B.vars.getD j ⟨0, 0⟩).coord - lo (B.vars.getD j ⟨0, 0⟩).coord :=
+      mul_div_cancel_of_imp' fun h => by linarith [ht _ hj']
+    push_cast
+    rw [mul_assoc, key]
+    ring
+
+/-- The variables of a `ParPoly` have nonnegative anchors and coordinates below `m`. -/
+@[expose] def varsOk (F : Frame) (m : ℕ) (P : ParPoly) : Bool :=
+  P.all fun t => t.vars.all fun j => decide (0 ≤ F.a j) && decide (F.nu j < m)
+
+/-- An accepted `varsOk` check gives nonnegative anchors and in-range coordinates for every
+variable of `P`. -/
+theorem varsOk_spec {F : Frame} {m : ℕ} {P : ParPoly} (h : varsOk F m P = true) :
+    ∀ s ∈ P, ∀ j ∈ s.vars, 0 ≤ F.a j ∧ F.nu j < m := by
+  intro s hs j hj
+  simp only [varsOk, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h s hs j hj
+
+/-- Whether the pieces cover `[u₀, ∞)` (`u₁ = none`, stopping at the first unbounded piece) or
+`[u₀, u₁]` (`u₁ = some hi`, stopping at the first bounded piece reaching `hi` and rejecting
+unbounded pieces). Pieces after the stopping piece are not inspected here. -/
+@[expose] def coversUntil (u0 : ℚ) (u1 : Option ℚ) : List PieceCert → Bool
+  | [] => false
+  | p :: ps => decide (p.lo = u0) && match p.hi with
+    | none => u1.isNone
+    | some b => decide (u0 < b) && (u1.any (fun hi => decide (hi ≤ b)) || coversUntil b u1 ps)
+
+/-- A point of `[u₀, ∞)` (`u₁ = none`) or `[u₀, u₁]` (`u₁ = some hi`) lies in a piece of a covering
+list. -/
+theorem exists_piece_until {u0 : ℚ} {u1 : Option ℚ} {ps : List PieceCert}
+    (h : coversUntil u0 u1 ps = true) {x : ℝ} (hx : x ∈ RealRoot.bandSet u0 u1) :
+    ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi := by
+  induction ps generalizing u0 with
+  | nil => simp [coversUntil] at h
+  | cons p ps ih =>
+    simp only [coversUntil, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    cases hb : p.hi with
+    | none =>
+      rw [hb] at h
+      exact ⟨p, by simp, hx.1, by simp [hb]⟩
+    | some b =>
+      rw [hb] at h
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
+      by_cases hxb : x ≤ b
+      · exact ⟨p, by simp, hx.1, by simp [hb, hxb]⟩
+      · rcases h.2 with ⟨hi, hhi, hle⟩ | h2
+        · exact absurd ((hx.2 hi hhi).trans (by exact_mod_cast hle)) hxb
+        · obtain ⟨q, hq, hqx⟩ := ih h2 ⟨(not_le.1 hxb).le, hx.2⟩
+          exact ⟨q, by simp [hq], hqx⟩
+
 /-- Whether the pieces cover `[u₀, ∞)`: the first starts at `u₀`, each next one starts where the
 previous one ends, up to an unbounded piece. Pieces after the first unbounded one are not
 inspected here (`cellCheck` still checks each of them with `pieceOk`). -/
-@[expose] def coversFrom (u0 : ℚ) : List PieceCert → Bool
-  | [] => false
-  | p :: ps => decide (p.lo = u0) && match p.hi with
-    | none => true
-    | some b => decide (u0 < b) && coversFrom b ps
+@[expose] def coversFrom (u0 : ℚ) : List PieceCert → Bool := coversUntil u0 none
 
 /-- A point of `[u₀, ∞)` lies in a piece of a covering list. -/
 theorem exists_piece {u0 : ℚ} {ps : List PieceCert} (h : coversFrom u0 ps = true) {x : ℝ}
-    (hx : (u0 : ℝ) ≤ x) : ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi := by
-  induction ps generalizing u0 with
-  | nil => simp [coversFrom] at h
-  | cons p ps ih =>
-    simp only [coversFrom, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨rfl, h⟩ := h
-    cases hb : p.hi with
-    | none => exact ⟨p, by simp, hx, by simp [hb]⟩
-    | some b =>
-      rw [hb] at h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      by_cases hxb : x ≤ b
-      · exact ⟨p, by simp, hx, by simp [hb, hxb]⟩
-      · obtain ⟨q, hq, hqx⟩ := ih h.2 (not_le.1 hxb).le
-        exact ⟨q, by simp [hq], hqx⟩
+    (hx : (u0 : ℝ) ≤ x) : ∃ p ∈ ps, x ∈ RealRoot.bandSet p.lo p.hi :=
+  exists_piece_until h ⟨hx, by simp⟩
 
 /-- The weights of the reference `r` fit `X` and `Y`: right lengths and positive. -/
 @[expose] def weightsOk (W : List Weights) (r : ℕ) (X Y : ParPoly) : Bool :=
@@ -1290,8 +1437,8 @@ theorem exists_piece {u0 : ℚ} {ps : List PieceCert} (h : coversFrom u0 ps = tr
     (pcs : List PieceCert) (lo hi : ℕ → ℚ) : Bool :=
   let F := B.frame lo hi
   (List.range B.m).all (fun i => decide (lo i < hi i)) &&
-  X.all (fun t => t.vars.all fun j => decide (0 ≤ F.a j) && decide (F.nu j < B.m)) &&
-  Y.all (fun t => t.vars.all fun j => decide (0 ≤ F.a j) && decide (F.nu j < B.m)) &&
+  varsOk F B.m X &&
+  varsOk F B.m Y &&
   coversFrom u0 pcs &&
   let T := cellTables F X Y B.m
   pcs.all fun pc => weightsOk W pc.ref X Y && pieceOk B.m T γ W pc
@@ -1309,46 +1456,23 @@ theorem boxCheck_sound {B : BoxSpec} {X Y : ParPoly} {γ u0 : ℚ} {W : List Wei
     γ * normSq (Y.eval (B.val t) ((ω : ℂ) * I)) < normSq (X.eval (B.val t) ((ω : ℂ) * I)) := by
   simp only [boxCheck, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hγ, h⟩ := h
-  set x : ℕ → ℝ := fun i => if i < B.m then t i else 0
-  obtain ⟨pcs, lo, hi, hc, hx⟩ := tree.exists_leaf h (x := x) fun i => by
-    by_cases hi : i < B.m
-    · simp [x, hi, ht i hi]
-    · simp [x, hi]
+  obtain ⟨pcs, lo, hi, hc, hx⟩ := tree.exists_leaf h
+    (x := fun i => if i < B.m then t i else 0) fun i => by
+      by_cases hi : i < B.m
+      · simp [hi, ht i hi]
+      · simp [hi]
   simp only [cellCheck, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨⟨⟨hlh, hXc⟩, hYc⟩, hcov⟩, hpcs⟩ := hc
-  set F := B.frame lo hi
-  set τ : ℕ → ℝ := fun i => if i < B.m then (x i - lo i) / (hi i - lo i) else 0
-  have hτ : ∀ i, 0 ≤ τ i ∧ τ i ≤ 1 := fun i => by
-    by_cases hi' : i < B.m
-    · simp only [τ, hi', ite_true]
-      constructor
-      · exact div_nonneg (by linarith [(hx i).1]) (by cast_linarith [hlh i (List.mem_range.2 hi')])
-      · rw [div_le_one (by cast_linarith [hlh i (List.mem_range.2 hi')])]; linarith [(hx i).2]
-    · simp [τ, hi']
-  have hval : ∀ P : ParPoly, (∀ s ∈ P, ∀ j ∈ s.vars, F.nu j < B.m) →
-      P.eval (F.val τ) ((ω : ℂ) * I) = P.eval (B.val t) ((ω : ℂ) * I) := by
-    intro P hP
-    apply ParPoly.eval_congr
-    intro s hs j hj
-    have hj' := hP s hs j hj
-    simp only [F, BoxSpec.frame] at hj'
-    have hl : (lo (B.vars.getD j ⟨0, 0⟩).coord : ℝ) < hi (B.vars.getD j ⟨0, 0⟩).coord := by
-      exact_mod_cast hlh _ (List.mem_range.2 hj')
-    simp only [Frame.val, F, BoxSpec.frame, BoxSpec.val, τ, x, hj', ite_true]
-    push_cast
-    field_simp
-    ring
-  have hXc' : ∀ s ∈ X, ∀ j ∈ s.vars, 0 ≤ F.a j ∧ F.nu j < B.m := fun s hs j hj => by
-    have := hXc s hs j hj; simpa [Bool.and_eq_true, decide_eq_true_eq] using this
-  have hYc' : ∀ s ∈ Y, ∀ j ∈ s.vars, 0 ≤ F.a j ∧ F.nu j < B.m := fun s hs j hj => by
-    have := hYc s hs j hj; simpa [Bool.and_eq_true, decide_eq_true_eq] using this
+  obtain ⟨⟨⟨⟨-, hXc⟩, hYc⟩, hcov⟩, hpcs⟩ := hc
+  obtain ⟨τ, hτ, hval⟩ := B.cell_val (t := t) fun i hi => by simpa [hi] using hx i
+  have hXc' := varsOk_spec hXc
+  have hYc' := varsOk_spec hYc
   obtain ⟨pc, hpc, hu⟩ := exists_piece hcov hω
   have hp := hpcs pc hpc
   simp only [weightsOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hp
   obtain ⟨⟨⟨⟨hl1, hp1⟩, hl2⟩, hp2⟩, hok⟩ := hp
-  have := pieceOk_sound (F := F) (X := X) (Y := Y) (m := B.m) (W := W) (pc := pc) hγ hXc' hYc'
-    hl1 hp1 hl2 hp2 hok hτ hu
-  rwa [hval X fun s hs j hj => (hXc' s hs j hj).2, hval Y fun s hs j hj => (hYc' s hs j hj).2]
+  have := pieceOk_sound (F := B.frame lo hi) (X := X) (Y := Y) (m := B.m) (W := W) (pc := pc) hγ
+    hXc' hYc' hl1 hp1 hl2 hp2 hok hτ hu
+  rwa [hval X (fun s hs j hj => (hXc' s hs j hj).2), hval Y (fun s hs j hj => (hYc' s hs j hj).2)]
     at this
 
 /-- The value at `0` of a coefficient list is its head. -/

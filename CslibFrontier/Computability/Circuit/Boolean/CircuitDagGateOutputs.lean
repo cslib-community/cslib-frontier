@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagRealizes
 import CslibFrontier.Computability.Circuit.Boolean.BalancedLookup
 
@@ -18,7 +19,13 @@ lets an input search skip the outputs of the certified subcircuit. A false entry
 
 `Dag.allGates_spec` uses topological order and the arity agreements of the combining nodes.
 For raw codes it proves only the lower bound on output indices. A separate upper bound is
-needed to conclude that each output names an existing gate.
+needed to conclude that each output names an existing gate. The lemmas `Dag.allGates_leaf`,
+`Dag.allGates_comp_left`, `Dag.allGates_balanced` and their siblings give a `true` entry at a node
+from entries at its children.
+
+Neither `Dag.allGates` nor the counts of `Dag.cache` read the map or the input count of a
+substitution node: `Dag.cache_allGates_eq_of_subst_diff` compares two DAGs whose nodes agree except
+at one index, where both hold substitutions with the same number of outputs.
 -/
 
 @[expose] public section
@@ -113,6 +120,70 @@ theorem ChildrenEarlier.allGates_eq {D : Dag W S F} (hD : D.ChildrenEarlier) {i 
     D.allGates.getD i false = x.allGatesStep (fun j => D.allGates.getD j false) := by
   simp only [allGates, getD_table]
   exact D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.allGatesStep_congr
+
+/-! ### Entries at nodes from entries at children -/
+
+section Constructors
+
+omit [DagWireMap W] [DagSubstMap S]
+
+variable {D : Dag W S F} (hD : D.ChildrenEarlier)
+include hD
+
+/-- A leaf whose outputs avoid its input block is marked in `Dag.allGates`. -/
+theorem allGates_leaf {i n : ℕ} {cd : List (Op × List ℕ) × List ℕ}
+    (hx : D.nodes[i]? = some (.leaf n cd)) (hall : ∀ w ∈ cd.2, n ≤ w) :
+    D.allGates.getD i false = true := by
+  rw [hD.allGates_eq hx]
+  simpa only [DagNode.allGatesStep, List.all_eq_true, decide_eq_true_eq] using hall
+
+/-- A composition is marked in `Dag.allGates` when its later code is. -/
+theorem allGates_comp_left {i n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
+    (hd : D.allGates.getD d false = true) : D.allGates.getD i false = true :=
+  (hD.allGates_eq hx).trans (by simp only [DagNode.allGatesStep, hd, Bool.true_or])
+
+/-- A composition is marked in `Dag.allGates` when its earlier code is. -/
+theorem allGates_comp_right {i n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
+    (hc : D.allGates.getD c false = true) : D.allGates.getD i false = true :=
+  (hD.allGates_eq hx).trans (by simp only [DagNode.allGatesStep, hc, Bool.or_true])
+
+/-- Two codes side by side are marked in `Dag.allGates` when both are. -/
+theorem allGates_parallel {i n p a b : ℕ} (hx : D.nodes[i]? = some (.parallel n p a b))
+    (ha : D.allGates.getD a false = true) (hb : D.allGates.getD b false = true) :
+    D.allGates.getD i false = true :=
+  (hD.allGates_eq hx).trans (by simp only [DagNode.allGatesStep, ha, hb, Bool.and_self])
+
+/-- Copies of a code are marked in `Dag.allGates` when the code is. -/
+theorem allGates_replicate {i n k c : ℕ} (hx : D.nodes[i]? = some (.replicate n k c))
+    (hc : D.allGates.getD c false = true) : D.allGates.getD i false = true :=
+  (hD.allGates_eq hx).trans hc
+
+/-- A propagation layer is marked in `Dag.allGates`. -/
+theorem allGates_propagate {i count : ℕ} (hx : D.nodes[i]? = some (.propagate count)) :
+    D.allGates.getD i false = true :=
+  hD.allGates_eq hx
+
+/-- An appended family is marked in `Dag.allGates` when `DagCodeFamilyGates.outputsAllGates`
+accepts it. -/
+theorem allGates_pi {i n k : ℕ} {fam : F} (hx : D.nodes[i]? = some (.pi n k fam))
+    (h : DagCodeFamilyGates.outputsAllGates fam n k = true) : D.allGates.getD i false = true :=
+  (hD.allGates_eq hx).trans h
+
+/-- A balanced node is marked in `Dag.allGates` when its unit is (no member), the outputs of its
+only member avoid the input block (one member), or its operator is (two or more members). -/
+theorem allGates_balanced {i n op unit k : ℕ} {fam : F}
+    (hx : D.nodes[i]? = some (.balanced n op unit k fam))
+    (h0 : k = 0 → D.allGates.getD unit false = true)
+    (h1 : k = 1 → ∀ w ∈ (DagCodeFamily.member fam 0).2, n ≤ w)
+    (h2 : 2 ≤ k → D.allGates.getD op false = true) : D.allGates.getD i false = true := by
+  rw [hD.allGates_eq hx]
+  simp only [DagNode.allGatesStep]
+  split_ifs with hk0 hk1
+  · exact h0 hk0
+  · simpa only [List.all_eq_true, decide_eq_true_eq] using h1 hk1
+  · exact h2 (by omega)
+
+end Constructors
 
 local notation "Code" => List (Op × List ℕ) × List ℕ
 
@@ -223,6 +294,36 @@ theorem allGates_spec {D : Dag W S F}
           exact ih' op (by simp [DagNode.children]) h
       | propagate count =>
         simp [DagNode.eval, dagPropagateCode, DagNode.inputs, two_mul]
+
+/-! ### Tables that ignore substitution maps -/
+
+omit [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilyGates F] in
+private theorem table_eq_of_subst_diff {α : Type*} {D₁ D₂ : Dag W S F}
+    (step : DagNode W S F → (ℕ → α) → α) (junk : α) {i n₁ n₂ m : ℕ} {ρ₁ ρ₂ : S}
+    (hne : ∀ j, j ≠ i → D₁.nodes[j]? = D₂.nodes[j]?)
+    (h₁ : D₁.nodes[i]? = some (.subst n₁ m ρ₁)) (h₂ : D₂.nodes[i]? = some (.subst n₂ m ρ₂))
+    (hstep : step (.subst n₁ m ρ₁) = step (.subst n₂ m ρ₂)) :
+    D₁.table step junk = D₂.table step junk := by
+  have same : D₁.nodes.map step = D₂.nodes.map step := by
+    refine List.ext_getElem? fun j => ?_
+    rw [List.getElem?_map, List.getElem?_map]
+    by_cases hj : j = i
+    · rw [hj, h₁, h₂, Option.map_some, Option.map_some, hstep]
+    · rw [hne j hj]
+  rw [table_eq_foldl, table_eq_foldl, same]
+
+omit [DagWireMap W] [DagSubstMap S] in
+/-- Two DAGs whose nodes agree except at node `i`, where both hold substitutions with the same
+number of outputs, have the same cached counts and the same all-gates table. The substitution maps
+and input counts at `i` may differ. -/
+theorem cache_allGates_eq_of_subst_diff [DagCodeFamilySums F] {D₁ D₂ : Dag W S F}
+    {i n₁ n₂ m : ℕ} {ρ₁ ρ₂ : S} (hne : ∀ j, j ≠ i → D₁.nodes[j]? = D₂.nodes[j]?)
+    (h₁ : D₁.nodes[i]? = some (.subst n₁ m ρ₁)) (h₂ : D₂.nodes[i]? = some (.subst n₂ m ρ₂)) :
+    D₁.cache = D₂.cache ∧ D₁.allGates = D₂.allGates := by
+  refine ⟨?_, table_eq_of_subst_diff _ false hne h₁ h₂ rfl⟩
+  rw [cache, cache, table_eq_of_subst_diff DagNode.sizeStepFast 0 hne h₁ h₂ rfl,
+    table_eq_of_subst_diff DagNode.outputsStepFast 0 hne h₁ h₂ rfl,
+    table_eq_of_subst_diff DagNode.aritySumStepFast 0 hne h₁ h₂ rfl]
 
 end Dag
 

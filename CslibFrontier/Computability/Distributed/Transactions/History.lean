@@ -15,7 +15,8 @@ import Mathlib.Data.Finset.Max
 
 This module defines the finite multi-version transactional history model used as an intermediate
 formalization step toward Adya's generalized dependency-graph theory of isolation levels
-([Adya1999], locator not verified; [AdyaLiskovONeil2000], locator not verified).
+([Adya1999], §3.1.2, pp. 35-36 and §3.1.4, pp. 40-43; [AdyaLiskovONeil2000], locator not
+verified).
 
 A `TxnHistory T K V` pairs:
 * `events : List (TxnEvent T K V)`: a finite real-time trace of `read`, `write`, `commit`, and
@@ -31,7 +32,10 @@ of a key agree, and that `verOrder` is a strict order on versions that is minima
 total on committed writers of each key. Multiple writes by the same transaction to the same key
 are permitted so that intermediate reads (`G1b`) are genuinely representable; `FinalWriteVal`
 identifies a transaction's last write to a key, and `ReadYourOwnWrites` specifies intra-transaction
-read-your-own-writes consistency.
+read-your-own-writes consistency. `WellFormed` intentionally keeps `ReadYourOwnWrites` separate so
+that well-formed histories exhibiting stale or overwritten self-reads remain representable as
+negative witnesses; the isolation levels (`IsReadCommitted`, `IsSnapshotIsolation`,
+`IsSerializable`, `IsStrictSerializable`) and `IsS2PL` enforce `ReadYourOwnWrites`.
 
 ## Main definitions
 
@@ -400,14 +404,19 @@ theorem commitRank_lt_of_realTimeOrder [DecidableEq T] {H : TxnHistory T K V} {t
 /-! ### Well-formed multi-version histories -/
 
 /-- Well-formedness of a multi-version transactional history (intermediate step toward [Adya1999],
-locator not verified):
+§3.1.2, pp. 35-36):
 1. No transaction emits any event strictly after committing or aborting (which entails at most one
    commit/abort per transaction and disjointness of committed and aborted transactions).
 2. Every read of `.written w` references a value written earlier by `w` to the same key.
 3. All `.init` reads of the same key observe the same initial value.
 4. For each key `k`, `verOrder k` is irreflexive and transitive, places `.init` strictly below
    every committed write version of `k` (with nothing below `.init`), and is total on distinct
-   committed writers of `k`. -/
+   committed writers of `k`.
+
+`WellFormed` intentionally leaves intra-transaction `ReadYourOwnWrites` as a separate predicate
+(enforced by `IsReadCommitted`, `SnapshotIsolationWitness`, `IsSerializable`,
+`IsStrictSerializable`, and `IsS2PL`) so that well-formed histories violating read-your-own-writes
+remain representable as negative witnesses. -/
 structure WellFormed (H : TxnHistory T K V) : Prop where
   /-- No event belonging to `tx` occurs strictly after a `.commit tx` event. -/
   no_event_after_commit :

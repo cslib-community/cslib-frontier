@@ -16,8 +16,10 @@ public import CslibFrontier.Computability.Distributed.Transactions.Protocols
 # Distributed Transactions, Adya Isolation Hierarchy, SSI, and 2PC + S2PL
 
 This barrel module re-exports the intermediate transactional isolation and concurrency-control
-formalization under `Cslib.Distributed.Transactions` (pending primary-source verification for the
-cited database papers; locators not verified):
+formalization under `Cslib.Distributed.Transactions` ([Adya1999], Ch. 3-4: §3.1.2 pp. 35-36,
+§3.1.4 pp. 40-43, §3.2 pp. 46-53, §4.1 p. 69, §4.3.1 pp. 80-82, Fig. 4-16 p. 93, and
+[BerensonEtAl1995], §4.1-§4.2 pp. 6-9, Table 4 p. 10 verified; [AdyaLiskovONeil2000],
+[FeketeEtAl2005], and [Gray1978] locators not verified):
 
 * `Transactions.History`: multi-version transactional histories (`Version`, `TxnEvent`,
   `TxnHistory`), event predicates (`Committed`, `Aborted`, `WritesKey`, `ReadsVersion`,
@@ -33,17 +35,20 @@ cited database papers; locators not verified):
   `IsSnapshotIsolation.toReadCommitted`, `IsSnapshotIsolation.toNoGSingle`,
   `IsReadCommitted.toReadUncommitted`).
 * `Transactions.Anomalies`: finite well-formed separation counterexamples across the hierarchy —
-  Lost Update (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
+  Dirty Write (`exists_g1c_not_hasG2Item`), Lost Update
+  (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
   (`exists_snapshotIsolation_not_serializable_writeSkew`), Fekete's Read-Only Anomaly
   (`exists_snapshotIsolation_readOnlyAnomaly`), and non-strict item-level serializability
   (`exists_serializable_not_strictSerializable`).
 * `Transactions.Protocols`: dangerous-structure theorem (`HasDangerousStructure`,
   `si_cycle_has_consecutive_rw`, `SnapshotIsolationWitness.dangerousStructure_concurrent`),
   Serializable Snapshot Isolation correctness (`ssi_implies_serializable`), Strong Strict /
-  Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`), and the abstract
-  fail-stop distributed `2PC` + per-shard `S2PL` composition (`LocalShardS2PL`,
-  `DistributedTwoPCS2PL`, `distributed_2pc_s2pl_strictSerializable_failStop`, tracking #7289)
-  reusing `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
+  Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`), and the
+  global-commit-coupled `2PC` + per-shard `SS2PL` interface step (`LocalShardS2PL`,
+  `DistributedTwoPCS2PL`, `nonempty_distributedTwoPCS2PL_iff_isS2PL`,
+  `isStrictSerializable_of_globalCommitCoupledShardSS2PL`, tracking #7289; static per-transaction
+  `2PC` snapshots logically equivalent to `IsS2PL` for nonempty `Shard`, not interleaved
+  multi-shard composition) reusing `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
 
 ## References
 
