@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.SearchAmplify
 public import Mathlib.NumberTheory.Divisors
+import CslibFrontier.Algorithms.Quantum.KitaevRandomBase
 import CslibFrontier.Algorithms.Quantum.KitaevRepeat
 import CslibFrontier.Algorithms.Quantum.ShorSelect
-import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import CslibFrontier.Algorithms.Quantum.RepeatSelect
 import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Data.BitString.Binary
