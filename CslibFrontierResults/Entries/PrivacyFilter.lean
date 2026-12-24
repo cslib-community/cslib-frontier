@@ -40,6 +40,14 @@ register_result "dp-adaptive-privacy-filters-odometers" where
     Cslib.Privacy.zeroConcentratedDP_runPrivacyOdometer_of_pure,
     Cslib.Privacy.differentiallyPrivate_runPrivacyFilter_of_pure_quadratic
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point audit by \
+    tholop-source-privacy-filter at commit 890149ec85a007562ef91541a3342c8d5a03e416 (meaning hash \
+    cdd0162ef3a8e9a9; not human review): 6/6 PASS for library-original entry (original := true, \
+    sources := []), verifying opened PrivacyFilter/Basic/Composition/Renyi/ZeroConcentrated \
+    definitions, all 17 registered theorem/corollary signatures (including generalized prefix-sum \
+    adaptiveComposition recovery) and cap-bounded/skip-and-continue scope disclosures, standard-3 \
+    axioms [propext, Classical.choice, Quot.sound], and all 5 inline non-vacuous witnesses."
   scope := "Library-original discrete-PMF formulation of fixed-horizon (k-round) pay-as-you-go \
     adaptive privacy filters and cap-bounded (budget-tracking) odometers over arbitrary (D, Adj) \
     and arbitrary output type R. Each round chooses both a mechanism M tr : D → PMF R and its \
