@@ -7,20 +7,13 @@ Authors: Samuel Schlesinger, Anton Kovsharov
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid
-import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
-import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.CCA
 import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.Concrete
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
+import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # KEM–DEM Hybrid Encryption and CCA Composition Tests
@@ -1389,6 +1382,81 @@ example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
   obtain ⟨R⟩ := exists_hybridCCA_reductions E hctSpace hkeyGen hencaps hdecaps hF hlaw hcorrect
     adversary hA
   exact ⟨R.kem, R.dem, R.kem_isOraclePPT, R.dem_isOraclePPT, R.advantage_le⟩
+
+/-- Positive witness for `exists_hybridCCA_explicit_reductions` and
+`advantage_hybridCCA_le_two_mul_oneTime`: fixes `(decBound, ctBound, symBound)` before
+`∀ adversary`, pairs the explicit reductions `hybridToKEMCCAHiddenBit` and
+`hybridToOneTimeCCAAdversary` with their external query-count bounds
+`isQueryBounded_hybridToKEMCCAHiddenBit` (`q₁ + q₂`) and
+`isQueryBounded_hybridToOneTimeCCAAdversary` (`q₁ + 1 + q₂`), and recovers the concrete
+`2 * KEM + one-time DEM` advantage bound at every `n`. Matching negative necessity witnesses
+for leaky KEMs and malleable DEMs live in `CompositionCCA.Concrete`
+(`advantage_hybridCCA_leakyKEM_eq_one`, `advantage_hybridCCA_malleableDEM_eq_one`). -/
+example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
+    {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
+    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => encaps p.1 p.2))
+    (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
+      (encKeyedInput encBits) (encSilentOption encBits))
+    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
+    (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
+      ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1) :
+    let encaps' := fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk
+    let decaps' := fun n sk ct => (decaps n sk ct).map (F n)
+    ∃ (decBound : ℕ → List Bool → ℕ) (ctBound : ℕ → ℕ) (symBound : ℕ → List Bool → ℕ),
+      ∀ (adversary : WordCCA2Adversary) (q₁ q₂ : ℕ → ℕ),
+        adversary.IsPPT → adversary.IsQueryBounded q₁ q₂ →
+        IsOraclePPT encBool (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) ∧
+        IsOraclePPT encBool (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps'
+          ctBound symBound adversary) ∧
+        (∀ n input,
+          (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary n input).IsQueryBounded
+            (q₁ n + q₂ n)) ∧
+        (∀ n aux,
+          (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound symBound
+            adversary n aux).IsQueryBounded (q₁ n + 1 + q₂ n)) ∧
+        ∀ n,
+          Game.advantage
+            (ProbComp.eval (cca2GameOn
+              (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
+              (hybridEncrypt encaps' E.encrypt)
+              (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n))
+            (ProbComp.eval (cca2GameOn
+              (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
+              (hybridEncrypt encaps' E.encrypt)
+              (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n)) ≤
+            2 * Game.advantage
+              (ProbComp.eval (kemCCARealGame ctSpace keyGen encaps decaps
+                (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n))
+              (ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps
+                (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n)) +
+            Game.advantage
+              (ProbComp.eval (E.ccaOneTimeGame
+                (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound symBound
+                  adversary) false n))
+              (ProbComp.eval (E.ccaOneTimeGame
+                (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound symBound
+                  adversary) true n)) := by
+  obtain ⟨decBound, ctBound, symBound, -, -, -, hdec, hct, hsym, hred⟩ :=
+    exists_hybridCCA_explicit_reductions E hctSpace hkeyGen hencaps hdecaps hF hlaw hcorrect
+  refine ⟨decBound, ctBound, symBound, fun adversary q₁ q₂ hA hq => ?_⟩
+  obtain ⟨hPPT, -⟩ := hred adversary
+  obtain ⟨hKemPPT, hDemPPT⟩ := hPPT hA
+  exact ⟨hKemPPT, hDemPPT,
+    fun n input => isQueryBounded_hybridToKEMCCAHiddenBit E ctSpace F decBound n input
+      (hq.1 n _) (hq.2 n),
+    fun n aux => isQueryBounded_hybridToOneTimeCCAAdversary E ctSpace keyGen _ _ ctBound symBound
+      n aux (fun keys _ => hq.1 n keys.1) (hq.2 n),
+    fun n => advantage_hybridCCA_le_two_mul_oneTime E ctSpace keyLen F keyGen encaps decaps
+      decBound ctBound symBound adversary n (hlaw n) (hcorrect n) (hdec n) (hct n) (hsym n)⟩
 
 /-- The tight split map's correctness is checked on actual 3n-bit encapsulations over a proper
 KEM ciphertext space `properKemSpace`. No real-key length is silently inferred from asymptotic KEM
