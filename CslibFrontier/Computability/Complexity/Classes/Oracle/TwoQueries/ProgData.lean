@@ -50,6 +50,8 @@ certificate has no satisfying assignment, for the tableau of `P` itself on the p
 
 namespace Cslib.Complexity.TwoQueries
 
+open Cslib.BitString (binaryValue)
+
 open Cslib.Logic.PL Cslib.MCSP Cslib.Circuits Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
@@ -166,7 +168,7 @@ def PIngr.stepReq (p : PIn) : Str :=
 /-- The edge from the previous configuration. -/
 def PIngr.stepEdge (p : PIn) : Bool :=
   I.C.edge (p.dat.input, I.cmP p, p.dat.conf) &&
-  decide (bval p.dat.step = bval (I.ibpP p) + 1) &&
+  decide (binaryValue p.dat.step = binaryValue (I.ibpP p) + 1) &&
   decide ((I.ibpP p).length = I.wd p + 1)
 
 /-- The proof of the request in the proof system. -/
@@ -182,8 +184,8 @@ def Pfun (p : PIn) : Bool :=
   decide (p.clock.length = p.dat.ℓ / 16) &&
   decide (p.dat.step.length = I.wd p + 1) &&
   decide (p.dat.conf.length = I.wd p) &&
-  decide (bval p.dat.step ≤ 2 ^ I.wd p) &&
-  (if bval p.dat.step = 0 then decide (p.dat.conf = I.C.start p.dat.input)
+  decide (binaryValue p.dat.step ≤ 2 ^ I.wd p) &&
+  (if binaryValue p.dat.step = 0 then decide (p.dat.conf = I.C.start p.dat.input)
     else I.stepOk p)
 
 theorem vOf_pt : ComputableInPolyTime vOf pdEnc encBits := by
@@ -192,7 +194,8 @@ theorem vOf_pt : ComputableInPolyTime vOf pdEnc encBits := by
     ComputableInPolyTime.delimit
   exact h2.comp h1
 
-theorem bval_pt : ComputableInPolyTime bval encBits encNat := ComputableInPolyTime.bitsBinaryValue
+theorem binaryValue_pt : ComputableInPolyTime binaryValue encBits encNat :=
+  ComputableInPolyTime.bitsBinaryValue
 
 theorem certLen_pt : ComputableInPolyTime (fun p : ℕ × ℕ => I.certLen p.1 p.2)
     (encProd encUnary encUnary) encUnary := by
@@ -237,7 +240,7 @@ private theorem stepReq_pt : ComputableInPolyTime I.stepReq pinEnc encBits := by
 
 private theorem stepEdge_pt : ComputableInPolyTime I.stepEdge pinEnc encBool := by
   have := I.C.edge_polyTime
-  have := bval_pt
+  have := binaryValue_pt
   have := wd_pt I
   have := cmP_pt I
   have := ibpP_pt I
@@ -260,7 +263,7 @@ private theorem stepOk_pt : ComputableInPolyTime I.stepOk pinEnc encBool := by
 /-- **The checking program is computable in polynomial time.** -/
 theorem Pfun_polyTime : ComputableInPolyTime (Pfun I) pinEnc encBool := by
   have := I.C.start_polyTime
-  have := bval_pt
+  have := binaryValue_pt
   have := wd_pt I
   have := stepOk_pt I
   unfold Pfun

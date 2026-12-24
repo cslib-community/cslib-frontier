@@ -38,6 +38,8 @@ the proof system `E` and the problem `A`, given the numeric facts about the size
 
 namespace Cslib.Complexity.TwoQueries
 
+open Cslib.BitString (binaryValue)
+
 open Cslib.Logic.PL Cslib.MCSP Cslib.Circuits Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInPolyTime
   Cslib.Complexity.Diagonal
@@ -96,10 +98,10 @@ variable {I}
 theorem Pfun_iff (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
     Pfun I ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩ = true ↔
       s.length = ℓ / 16 ∧ ib.length = I.C.width x + 1 ∧ c.length = I.C.width x ∧
-        bval ib ≤ 2 ^ I.C.width x ∧
-        (bval ib = 0 → c = I.C.start x) ∧
-        (bval ib ≠ 0 → I.stepOk ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩ = true) := by
-  by_cases h0 : bval ib = 0
+        binaryValue ib ≤ 2 ^ I.C.width x ∧
+        (binaryValue ib = 0 → c = I.C.start x) ∧
+        (binaryValue ib ≠ 0 → I.stepOk ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩ = true) := by
+  by_cases h0 : binaryValue ib = 0
   · simp only [Pfun, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, ne_eq,
       not_true_eq_false, false_implies, and_true]
     simp only [PIngr.wd, zero_le, and_true]
@@ -118,7 +120,7 @@ private theorem stepReq_eq (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
 private theorem stepOk_iff (s e x : Str) (h ℓ : ℕ) (ib c π : Str) :
     I.stepOk ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩ = true ↔
       I.C.edge (x, pCm (I.C.width x) π, c) = true ∧
-      bval ib = bval (pIbp (I.C.width x) π) + 1 ∧
+      binaryValue ib = binaryValue (pIbp (I.C.width x) π) + 1 ∧
       (pIbp (I.C.width x) π).length = I.C.width x + 1 ∧
       I.pE.eval (I.stepReq ⟨s, ⟨e, x, h, ℓ, ib, c⟩, π⟩).length ≤
         (pSlot (I.C.width x) (I.certLen h ℓ) π).length ∧
@@ -144,14 +146,14 @@ private theorem length_pCert {w cl : ℕ} {π : Str} (h : w + (w + 1) + cl ≤ �
 program with the number `i` of a step have a code of the `i`th configuration. -/
 theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
     (hn : PNum I P m x h ℓ) :
-    ∀ i : ℕ, ∀ s ib c π : Str, s.length = ℓ / 16 → π.length = m → bval ib = i →
+    ∀ i : ℕ, ∀ s ib c π : Str, s.length = ℓ / 16 → π.length = m → binaryValue ib = i →
       Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true → I.C.rep x i c := by
   intro i
   induction i using Nat.strong_induction_on with
   | _ i ih =>
   intro s ib c π hs hπ hi hP
   obtain ⟨-, hib, hc, hle, h0, hstep⟩ := (Pfun_iff s P.e x h ℓ ib c π).1 hP
-  by_cases hz : bval ib = 0
+  by_cases hz : binaryValue ib = 0
   · have := h0 hz
     rw [← hi, hz, this]
     exact I.C.rep_start x
@@ -175,7 +177,7 @@ theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x
     have hclock := hn.clock s ibp cm π' hs hibl hcml (by rw [hπ', ← hπ]; rfl)
     have hP' : Pfun I ⟨s, ⟨P.e, x, h, ℓ, ibp, cm⟩, π'⟩ = true :=
       (P.spec s _ π' (by simpa [hs] using hclock)).1 hacc
-    have hlt : bval ibp < i := by omega
+    have hlt : binaryValue ibp < i := by omega
     have hrep := ih _ hlt s ibp cm π' hs (by rw [hπ', ← hπ]; rfl) rfl hP'
     rw [← hi, hidx]
     exact I.C.rep_edge hrep hedge
@@ -204,7 +206,7 @@ private theorem pSlot_append {w cl : ℕ} {cm ibp cert R : Str} (h1 : cm.length 
 
 /-- The first step: any free part is accepted when the code is that of the first configuration. -/
 theorem Pfun_of_start {s ib : Str} {e x : Str} {h ℓ : ℕ} {π : Str} (hs : s.length = ℓ / 16)
-    (hib : ib.length = I.C.width x + 1) (hz : bval ib = 0) :
+    (hib : ib.length = I.C.width x + 1) (hz : binaryValue ib = 0) :
     Pfun I ⟨s, ⟨e, x, h, ℓ, ib, I.C.start x⟩, π⟩ = true := by
   rw [Pfun_iff]
   refine ⟨hs, hib, I.C.length_rep (I.C.rep_start x), by rw [hz]; exact Nat.zero_le _, fun _ => rfl,
@@ -216,7 +218,7 @@ theorem Pfun_of_step {s ib ibp c cm cert wit fill : Str} {e x : Str} {h ℓ : �
     (hs : s.length = ℓ / 16) (hib : ib.length = I.C.width x + 1)
     (hibp : ibp.length = I.C.width x + 1) (hc : c.length = I.C.width x)
     (hcm : cm.length = I.C.width x) (hcert : cert.length = I.certLen h ℓ)
-    (hle : bval ib ≤ 2 ^ I.C.width x) (hidx : bval ib = bval ibp + 1)
+    (hle : binaryValue ib ≤ 2 ^ I.C.width x) (hidx : binaryValue ib = binaryValue ibp + 1)
     (hedge : I.C.edge (x, cm, c) = true)
     (hwit : wit.length = I.pE.eval (I.req ⟨aOf e s x h ℓ ibp cm
       (cm ++ (ibp ++ (cert ++ (wit ++ fill)))).length, cert, h + 2, h⟩).length)
