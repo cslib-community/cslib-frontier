@@ -1334,7 +1334,7 @@ example :
     rw [discretePosPool.ironedVirtualBid_val, ironedVirtualValue_discretePosPool]
     rfl
   have h2 : discretePosPool.ironedVirtualBid 2 < 0 :=
-    discretePosPool.ironedVirtualBid_neg_of_lt_zero (by norm_num [discretePosPool])
+    discretePosPool.ironedVirtualBid_neg_of_lt_val_zero (by norm_num [discretePosPool])
   have hwins : ∀ w : Fin 1 → ℝ, Vickrey.Wins w 0 :=
     fun _ j hj => (hj (Subsingleton.elim j 0)).elim
   have halloc_iff : ∀ z : ℝ,
@@ -1349,15 +1349,9 @@ example :
         linarith [h4]
       simp [hz, hnonneg]
     · have hneg : discretePosPool.ironedVirtualBid z < 0 :=
-        discretePosPool.ironedVirtualBid_neg_of_lt_zero
+        discretePosPool.ironedVirtualBid_neg_of_lt_val_zero
           (show z < discretePosPool.val 0 by simpa [discretePosPool] using not_le.1 hz)
       simp [hz, not_le.2 hneg]
-  have hset : {z : ℝ | 0 ≤ z ∧
-      Vickrey.ironedAllocation (fun _ : Fin 1 => discretePosPool.ironedVirtualBid)
-        (Function.update ![4] 0 z) 0 = 1} = Set.Ici 4 := by
-    ext z
-    simp only [Set.mem_ofPred_eq, Set.mem_Ici, halloc_iff]
-    exact ⟨fun h => h.2, fun h => ⟨by linarith, h⟩⟩
   refine ⟨h2, h4, ?_, ?_, ?_, ?_⟩
   · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
       Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
@@ -1365,7 +1359,9 @@ example :
   · simp only [Vickrey.ironedAllocation, SingleParameter.ironedAllocation,
       Vickrey.virtualWinnerAllocation, hwins, true_and, Matrix.cons_val_zero]
     exact ite_eq_left (by linarith [h4])
-  · rw [criticalBid, hset, csInf_Ici]
+  · exact criticalBid_eq_of_threshold (by norm_num)
+      (fun z hz => (halloc_iff z).2 hz.le)
+      (fun z _ h => (halloc_iff z).1 h)
   · simp [DiscretePrior.envelopePayment, discretePosPool]
 
 /-- Opponent empirical support, uniform probabilities, and raw virtual valuations `![-1, -6, 10]`

@@ -53,7 +53,7 @@ invariance (`IsDiscreteIronedVirtualValue.last_eq_and_lt`), and `DiscretePrior.i
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_le`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_eq`: constructive discrete
   ironing, uniqueness, top-point invariance, ironing inequality, and pooling equality.
-* `SingleParameter.DiscretePrior.ironedVirtualBid_neg_of_lt_zero`,
+* `SingleParameter.DiscretePrior.ironedVirtualBid_neg_of_lt_val_zero`,
   `SingleParameter.DiscretePrior.monotone_ironedVirtualBid`: below-support bids are strictly
   negative and `ironedVirtualBid` is monotone on `ℝ`.
 
@@ -670,7 +670,7 @@ theorem ironedVirtualBid_gt_last_iff {z : ℝ} :
 
 /-- Every bid strictly below the minimum support value `D.val 0` has strictly negative ironed
 virtual bid, so below-support bids never clear a `0` reserve. -/
-theorem ironedVirtualBid_neg_of_lt_zero {z : ℝ} (hz : z < D.val 0) :
+theorem ironedVirtualBid_neg_of_lt_val_zero {z : ℝ} (hz : z < D.val 0) :
     D.ironedVirtualBid z < 0 := by
   have hlast : ¬ D.val (Fin.last m) < z :=
     not_lt.2 (hz.le.trans (D.strictMono.monotone (Fin.zero_le _)))
@@ -693,11 +693,8 @@ theorem monotone_ironedVirtualBid : Monotone D.ironedVirtualBid := by
       exact hle1.trans h2.le
     · simp only [ironedVirtualBid, h1, h2, ↓reduceIte]
       split_ifs with hz₁ hz₂
-      · set idx₁ := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z₁
-        set idx₂ := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z₂
-        refine his.monotone (Finset.max'_le idx₁ _ _ fun k hk => ?_)
-        exact Finset.le_max' idx₂ k
-          (Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hk).2.trans hle⟩)
+      · refine his.monotone (Finset.max'_subset _ fun k hk =>
+          Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hk).2.trans hle⟩)
       · exact absurd (hz₁.trans hle) hz₂
       · exact ((min_le_left _ _).trans (by linarith)).trans (his.monotone (Fin.zero_le _))
       · exact min_le_min_left _ (sub_le_sub_right hle _)
