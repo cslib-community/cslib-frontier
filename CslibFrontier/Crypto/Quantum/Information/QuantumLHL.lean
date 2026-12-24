@@ -77,15 +77,16 @@ via `ge_of_tendsto`.
 ## References
 
 * [J. L. Carter, M. N. Wegman, *Universal Classes of Hash Functions*][CarterWegman1979]
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, Diss. ETH No. 16242,
-  2005 (`arXiv:quant-ph/0512258v2`), Section 5.1 (Lemma 5.1.3, printed p. 82 / PDF p. 84),
-  Section 5.4 (Lemma 5.4.3, printed pp. 85–86 / PDF pp. 87–88), Section 5.5 (Theorem 5.5.1 and
-  Corollary 5.5.2, printed p. 87 / PDF p. 89; section begins on printed p. 86 / PDF p. 88), and
-  Section 5.6 (Corollary 5.6.1, printed p. 88 / PDF p. 90).
-* M. Tomamichel, C. Schaffner, A. Smith, R. Renner, *Leftover Hashing Against Quantum Side
-  Information*, IEEE Trans. Inf. Theory 57(8), pp. 5524–5535, 2011 (verified in
-  `arXiv:1002.2436v1`, Section I.D, Lemma 2, Eq. (8), printed/PDF p. 3, deduced on printed/PDF
-  p. 7, and Section III, Lemmas 4–5 and Theorem 6, printed/PDF pp. 5–6).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 5.1 (Lemma 5.1.3, printed p. 82 /
+  PDF p. 84), Section 5.4 (Lemma 5.4.3, printed pp. 85-86 / PDF pp. 87-88), Section 5.5
+  (Theorem 5.5.1 and Corollary 5.5.2, printed p. 87 / PDF p. 89; section begins on printed p. 86 /
+  PDF p. 88), and Section 5.6 (Corollary 5.6.1, printed p. 88 / PDF p. 90).
+* [M. Tomamichel, C. Schaffner, A. Smith, R. Renner,
+  *Leftover Hashing Against Quantum Side Information*][TomamichelSchaffnerSmithRenner2011],
+  IEEE Trans. Inf. Theory 57(8), pp. 5524-5535, 2011 (verified in `arXiv:1002.2436v1`,
+  Section I.D, Lemma 2, Eq. (8), printed/PDF p. 3, deduced on printed/PDF p. 7, and Section III,
+  Lemmas 4-5 and Theorem 6, printed/PDF pp. 5-6).
 -/
 
 public section

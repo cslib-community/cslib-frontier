@@ -74,8 +74,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
-  February 2022, Sections 4, 4.1, 5.1 (5.1.1, 5.1.3), 5.2, 6.1, and 7.1.4.
+* [R. Barnes, K. Bhargavan, B. Lipp, and C. Wood,
+  *Hybrid Public Key Encryption*][BarnesBhargavanLippWood2022], IRTF RFC 9180, February 2022,
+  Sections 4, 4.1, 5.1 (5.1.1, 5.1.3), 5.2, 6.1, and 7.1.4.
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 3–6 (locator not verified).
 -/

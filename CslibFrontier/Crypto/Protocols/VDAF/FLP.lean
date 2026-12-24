@@ -23,9 +23,10 @@ import Mathlib.Tactic.Ring
 Intermediate formalization of a quotient-polynomial Fully Linear Proof (FLP) system for depth-1
 affine arithmetic validity circuits, motivated by Boneh, Boyle, Corrigan-Gibbs, Gilboa, and Ishai
 (CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, background
-context; locator not verified) and IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf-22` (Section 7.1,
-pp. 61–67, and Sections 7.3.2–7.3.5, 7.4.1, and 7.4.2, pp. 88–101, background context; tracking
-issue `#18077`).
+context; locator not verified) and IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101; background context, tracking issue
+`#18077`).
 
 An arithmetic validity circuit `ValidityCircuit F inputLen numMul` specifies `numMul` quadratic
 constraints `L_k(x) * R_k(x) = T_k(x)` where `L_k`, `R_k`, `T_k` are affine forms in the input
@@ -42,8 +43,9 @@ running `FLP.decide`.
 ## Scope
 
 This module is an intermediate information-theoretic building block (`#18077`); no
-`CslibFrontierResults/` entries are claimed, and `draft-irtf-cfrg-vdaf-22` (Section 7.1, pp. 61–67,
-and Sections 7.3.2–7.3.5, 7.4.1, and 7.4.2, pp. 88–101) and
+`CslibFrontierResults/` entries are claimed, and `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101) and
 Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019, locator not verified) are cited only as
 background context. Specifically, `FLP` formalizes a quotient-polynomial
 depth-1 affine-circuit FLP (`q = (f * g - t) / Z` in monomial coefficients, without general
@@ -89,11 +91,11 @@ BBCGI19.
 * D. Boneh, E. Boyle, H. Corrigan-Gibbs, N. Gilboa, Y. Ishai,
   *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019
   (background context; locator not verified).
-* R. L. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions*, IRTF CFRG Internet-Draft
-  `draft-irtf-cfrg-vdaf-22`, August 2026, Section 7.1 (pp. 61–67), Section 7.3 (Sections
-  7.3.2–7.3.5, pp. 88–97), Section 7.4.1 (pp. 97–98), and Section 7.4.2 (pp. 98–101) (background
-  context).
+* [R. L. Barnes, D. Cook, C. Patton, P. Schoppmann,
+  *Verifiable Distributed Aggregation Functions*][BarnesCookPattonSchoppmann2026], IRTF CFRG
+  Internet-Draft `draft-irtf-cfrg-vdaf-22`, August 2026, Section 7.1 (pp. 61-67), Section 7.3
+  (Sections 7.3.2-7.3.5, pp. 88-97), Section 7.4.1 (pp. 97-98), and Section 7.4.2 (pp. 98-101)
+  (background context).
 * [J. T. Schwartz, *Fast Probabilistic Algorithms for Verification of Polynomial
   Identities*][Schwartz1980].
 * [R. Zippel, *Probabilistic Algorithms for Sparse Polynomials*][Zippel1979].
@@ -398,7 +400,8 @@ private theorem gatePts_injective (flp : FLP F inputLen numMul) :
 /-- Verifier challenge domain for this quotient-polynomial FLP: field elements outside the `numMul`
 gate evaluation nodes (always nonempty because `flp.pts 0` belongs to it; differs in
 challenge-domain specification from the NTT evaluation-domain formulation in
-`draft-irtf-cfrg-vdaf-22`, Sections 7.3.2–7.3.4, pp. 88–96, and BBCGI19, locator not verified). -/
+`draft-irtf-cfrg-vdaf-22`, Sections 7.3.2-7.3.4, pp. 88-96, preceding Section 7.3.5 on pp. 96-97,
+and BBCGI19, locator not verified). -/
 abbrev Challenge (flp : FLP F inputLen numMul) : Type :=
   { r : F // ∀ k : Fin numMul, r ≠ flp.gatePts k }
 

@@ -16,12 +16,9 @@ import Mathlib.Algebra.Order.Chebyshev
 # Measure-and-Reprogram Lemma in the Quantum Random Oracle Model
 
 This module formalizes the **Measure-and-Reprogram** bound of Don, Fehr, Majenz, and Schaffner
-([DFMS2019], CRYPTO 2019, verified in `arXiv:1902.07556v4`, Section 2.2, Lemma 1, printed/PDF
-pp. 6–7, Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7, and Section 3.4, Corollary 13,
-printed/PDF p. 11; Footnote 13 credits Don, Fehr, and Majenz, `[DFM20]` / IACR ePrint 2020/282,
-for removing the additive error term) in the sequential unitary `QuantumOracleAlg` model
-(`CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean`) over any finite query domain `ι`,
-response register `V`, workspace `W`, and nonempty finite oracle alphabet `α`:
+([DFMS2019], CRYPTO 2019; `arXiv:1902.07556v4`, Sections 2.2-2.3 and 3.4) in the sequential unitary
+`QuantumOracleAlg` model (`CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean`) over any finite
+query domain `ι`, response register `V`, workspace `W`, and nonempty finite oracle alphabet `α`:
 
 1. **Suffix execution (`runFrom`)** and **single-query reprogramming branches (`mrBranchBefore`,
    `mrBranchAfter`)**: execute the remaining oracle steps after projecting onto `{x₀}` at query `t`,
@@ -70,10 +67,12 @@ reprogramming branches rather than a packaged two-stage interactive quantum simu
 ## References
 
 * [J. Don, S. Fehr, C. Majenz, C. Schaffner,
-  *Security of the Fiat–Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
-  CRYPTO 2019, LNCS 11693, pp. 356–383 (verified in `arXiv:1902.07556v4`, Section 2.2, Lemma 1,
-  printed/PDF pp. 6–7, Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7, Section 3.3,
-  Theorem 8, printed/PDF pp. 9–10, and Section 3.4, Corollary 13, printed/PDF p. 11).
+  *Security of the Fiat-Shamir Transformation in the Quantum Random-Oracle Model*][DFMS2019],
+  CRYPTO 2019, LNCS 11693, pp. 356-383 (verified in `arXiv:1902.07556v4`, Section 2.2, Lemma 1,
+  printed/PDF pp. 6-7, Section 2.3, Theorem 2 and Footnote 13, printed/PDF p. 7, Section 3.3,
+  Theorem 8, printed/PDF pp. 9-10, and Section 3.4, Corollary 13, printed/PDF p. 11; Footnote 13
+  credits Don, Fehr, and Majenz, `[DFM20]` / IACR ePrint 2020/282, for removing the additive error
+  term).
 -/
 
 public section

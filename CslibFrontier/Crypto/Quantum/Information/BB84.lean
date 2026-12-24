@@ -34,7 +34,7 @@ This module formalizes two components of quantum key distribution:
 2. **Renner's protocol-independent composable QKD post-processing framework** (Renner 2005,
    *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, `arXiv:quant-ph/0512258v2`,
    Section 6.1.3, Definition 6.1.2 and Remark 6.1.3, printed p. 91 / PDF p. 93, and Section 6.4,
-   Figure 6.3 and Lemma 6.4.1, printed pp. 97–99 / PDF pp. 99–101):
+   Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / PDF pp. 99-101):
    composable correctness/secrecy composition (`qkd_composable_of_correct_secret`) and classical
    post-processing (error correction + privacy amplification) composable security
    (`qkd_postProcessing_composable_security`) for normalized post-EC states conditioned on not
@@ -91,14 +91,15 @@ The finite-key BB84 parameter-estimation bridge from empirical QBER to pre-EC sm
 
 ## References
 
-* C. H. Bennett, G. Brassard, *Quantum Cryptography: Public Key Distribution and Coin Tossing*,
+* [C. H. Bennett, G. Brassard,
+  *Quantum Cryptography: Public Key Distribution and Coin Tossing*][BennettBrassard1984],
   Proc. IEEE Int. Conf. on Computers, Systems and Signal Processing, Bangalore, Dec. 1984, vol. 1,
-  pp. 175–179 (verified in `arXiv:2003.06557v1` scan, Section II, printed pp. 175–176 / PDF pp. 2–3,
-  and Section III, printed pp. 176–178 / PDF pp. 3–5).
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, Diss. ETH No. 16242,
-  2005 (`arXiv:quant-ph/0512258v2`), Section 6.1.3 (Definition 6.1.2 and Remark 6.1.3, printed
-  p. 91 / PDF p. 93; section begins on printed p. 90 / PDF p. 92) and Section 6.4 (Figure 6.3 and
-  Lemma 6.4.1, printed pp. 97–99 / PDF pp. 99–101).
+  pp. 175-179 (verified in `arXiv:2003.06557v1` scan, Section II, printed pp. 175-176 / PDF pp. 2-3,
+  and Section III, printed pp. 176-178 / PDF pp. 3-5).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 6.1.3 (Definition 6.1.2 and
+  Remark 6.1.3, printed p. 91 / PDF p. 93; section begins on printed p. 90 / PDF p. 92) and
+  Section 6.4 (Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / PDF pp. 99-101).
 * [J. L. Carter, M. N. Wegman, *Universal Classes of Hash Functions*][CarterWegman1979]
 * [R. de Wolf, *Quantum Computing: Lecture Notes*][deWolf2019]
 -/
@@ -736,7 +737,7 @@ private theorem paIdealState_submatrix_eq_idealHashedCQState [Fintype S] [Decida
     ENNReal.toReal_natCast, smul_smul, mul_comm]
 
 /-- **Renner's Composable QKD Post-Processing Security Theorem** (Renner 2005, Section 6.4,
-Figure 6.3 and Lemma 6.4.1, printed pp. 97–99 / `arXiv:quant-ph/0512258v2` PDF pp. 99–101):
+Fig. 6.3 and Lemma 6.4.1, printed pp. 97-99 / `arXiv:quant-ph/0512258v2` PDF pp. 99-101):
 formalizes Renner's protocol-independent classical post-processing (error correction +
 privacy amplification) composable security reduction for normalized post-EC states conditioned on
 not aborting. Combining error-correction correctness `IsQKDCorrect pAB ε_cor`, an assumed pre-EC

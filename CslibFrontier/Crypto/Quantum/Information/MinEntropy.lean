@@ -78,14 +78,15 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
 
 ## References
 
-* R. Renner, *Security of Quantum Key Distribution*, PhD thesis, ETH Zurich, Diss. ETH No. 16242,
-  2005 (`arXiv:quant-ph/0512258v2`), Section 3.1.1 (Definitions 3.1.1–3.1.2, printed pp. 35–36 /
-  PDF pp. 37–38) and Section 3.2.1 (Definitions 3.2.1–3.2.2 and Remarks 3.2.4–3.2.5, printed
-  pp. 43–45 / PDF pp. 45–47).
-* R. König, R. Renner, C. Schaffner, *The Operational Meaning of Min- and Max-Entropy*,
-  IEEE Trans. Inf. Theory 55(9), pp. 4337–4347, 2009 (verified in `arXiv:0807.1338v2`,
-  Section I.C.1, Eqs. (17)–(18), printed/PDF p. 5, and Section III.A, Lemma 4 and Theorem 1,
-  printed/PDF pp. 8–9).
+* [R. Renner, *Security of Quantum Key Distribution*][Renner2005], PhD thesis, ETH Zurich,
+  Diss. ETH No. 16242, 2005 (`arXiv:quant-ph/0512258v2`), Section 3.1.1 (Definitions 3.1.1-3.1.2,
+  printed pp. 35-36 / PDF pp. 37-38) and Section 3.2.1 (Definitions 3.2.1-3.2.2 and
+  Remarks 3.2.4-3.2.5, printed pp. 43-45 / PDF pp. 45-47).
+* [R. König, R. Renner, C. Schaffner,
+  *The Operational Meaning of Min- and Max-Entropy*][KonigRennerSchaffner2009],
+  IEEE Trans. Inf. Theory 55(9), pp. 4337-4347, 2009 (verified in `arXiv:0807.1338v2`,
+  Section I.C.1, Eqs. (17)-(18), printed/PDF p. 5, and Section III.A, Lemma 4 and Theorem 1,
+  printed/PDF pp. 8-9).
 * [J. Watrous, *The Theory of Quantum Information*][Watrous2018]
 * [R. de Wolf, *Quantum Computing: Lecture Notes*][deWolf2019]
 -/
