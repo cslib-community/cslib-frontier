@@ -194,9 +194,6 @@ theorem vOf_pt : ComputableInPolyTime vOf pdEnc encBits := by
     ComputableInPolyTime.delimit
   exact h2.comp h1
 
-theorem binaryValue_pt : ComputableInPolyTime binaryValue encBits encNat :=
-  ComputableInPolyTime.bitsBinaryValue
-
 theorem certLen_pt : ComputableInPolyTime (fun p : ℕ × ℕ => I.certLen p.1 p.2)
     (encProd encUnary encUnary) encUnary := by
   unfold PIngr.certLen PIngr.rr certLength
@@ -240,7 +237,7 @@ private theorem stepReq_pt : ComputableInPolyTime I.stepReq pinEnc encBits := by
 
 private theorem stepEdge_pt : ComputableInPolyTime I.stepEdge pinEnc encBool := by
   have := I.C.edge_polyTime
-  have := binaryValue_pt
+  have := ComputableInPolyTime.bitsBinaryValue
   have := wd_pt I
   have := cmP_pt I
   have := ibpP_pt I
@@ -263,7 +260,7 @@ private theorem stepOk_pt : ComputableInPolyTime I.stepOk pinEnc encBool := by
 /-- **The checking program is computable in polynomial time.** -/
 theorem Pfun_polyTime : ComputableInPolyTime (Pfun I) pinEnc encBool := by
   have := I.C.start_polyTime
-  have := binaryValue_pt
+  have := ComputableInPolyTime.bitsBinaryValue
   have := wd_pt I
   have := stepOk_pt I
   unfold Pfun
