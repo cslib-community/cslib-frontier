@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.Quantum.OrderRecovery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
 
@@ -27,18 +25,17 @@ close to `s / r` with `s` coprime to `r`, and the second `θ₂` is close to `(s
 
 The continued-fraction recovery of `Cslib.Quantum.exists_recoverDyadic_phaseCell` returns `s / r`
 on the cell of `θ₁` or a neighbour. From a fraction `s / r`, `round (θ₂ r) mod r` is `s ℓ mod r`,
-and multiplying by `s⁻¹ mod r` gives `ℓ mod r` (`Cslib.Quantum.logOfFraction`).
+and multiplying by `s⁻¹ mod r` gives a number congruent to `ℓ` modulo `r`.
 `Cslib.Quantum.dlogCandidate` tries the three cells and returns the first candidate `ℓ'` with
 `g ^ ℓ' ≡ h (mod N)`, so a wrong cell never produces a wrong answer
 (`Cslib.Quantum.pow_dlogCandidate`). It is computable in polynomial time
 (`Cslib.Quantum.dlogCandidate_polyTime`).
 
 **Scope.** Part of the discrete-logarithm step of the Shor plan (issue 20506). The order `r` is
-never output, only the logarithm `ℓ mod r`, which is below `N`.
+never output, only a logarithm: a number below `N` congruent to `ℓ` modulo `r`.
 
 ## Main definitions
 
-* `Cslib.Quantum.logOfFraction`: the logarithm from a fraction `s / r` and the second phase.
 * `Cslib.Quantum.isLog`: the check `g ^ ℓ ≡ h (mod N)`.
 * `Cslib.Quantum.dlogCandidate`: the logarithm from two phase estimates.
 
@@ -65,7 +62,7 @@ local notation "‖" x "‖ₒ" => ‖((x : ℝ) : UnitAddCircle)‖
 
 /-- The logarithm from a fraction `q = s / r` and a phase `θ₂` close to `(s ℓ mod r) / r`:
 `(round (θ₂ r) mod r) · s⁻¹ mod r`. -/
-@[expose] def logOfFraction (θ₂ q : ℚ) : ℕ :=
+private def logOfFraction (θ₂ q : ℚ) : ℕ :=
   (round (θ₂ * q.den) % (q.den : ℤ)).toNat * BinaryGcd.modInv q.num.toNat q.den % q.den
 
 /-- The check of a logarithm: `g ^ ℓ ≡ h (mod N)`. -/
@@ -88,13 +85,12 @@ def dlogCandidate (N g h : ℕ) (θ₁ θ₂ : ℚ) : ℕ :=
 theorem isLog_iff {N g h ℓ : ℕ} (hN : N ≠ 0) : isLog N g h ℓ = true ↔ (g : ZMod N) ^ ℓ = h := by
   rw [isLog, beq_iff_eq, powMod_of_ne_zero hN, ← ZMod.natCast_eq_natCast_iff', Nat.cast_pow]
 
-/-- **The logarithm from the right fraction.** For `s < r` coprime to `r`, if `θ₂` is within
-`δ` of `(s ℓ mod r) / r` on the circle with `r δ < 1 / 2`, then
+/-- **The logarithm from the right fraction.** For `0 < r` and `s` coprime to `r`, if `θ₂` is
+within `δ` of `(s ℓ mod r) / r` on the circle with `r δ < 1 / 2`, then
 `logOfFraction θ₂ (s / r) ≡ ℓ (mod r)`. -/
-theorem logOfFraction_modEq {r s ℓ : ℕ} (hs : s < r) (hcop : Nat.Coprime s r) {θ₂ : ℚ} {δ : ℝ}
-    (hθ : ‖(θ₂ : ℝ) - (s * ℓ % r : ℕ) / r‖ₒ ≤ δ) (hδ : r * δ < 1 / 2) :
+private theorem logOfFraction_modEq {r s ℓ : ℕ} (hr : 0 < r) (hcop : Nat.Coprime s r) {θ₂ : ℚ}
+    {δ : ℝ} (hθ : ‖(θ₂ : ℝ) - (s * ℓ % r : ℕ) / r‖ₒ ≤ δ) (hδ : r * δ < 1 / 2) :
     logOfFraction θ₂ ((s : ℚ) / r) ≡ ℓ [MOD r] := by
-  have hr : 0 < r := by omega
   have hr0 : (0 : ℚ) < r := by exact_mod_cast hr
   have hden : ((s : ℚ) / r).den = r := Int.ofNat.inj <| by
     simpa using Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast hr0) hcop
@@ -158,7 +154,7 @@ theorem pow_dlogCandidate {N g h r s ℓ : ℕ} (hN : 1 < N) (hr : orderOf (g : 
     have h1 : orderOf hfin.isUnit.unit ≤ Fintype.card (ZMod N)ˣ := orderOf_le_card_univ
     rw [← orderOf_units, IsUnit.unit_spec, hr, ZMod.card_units_eq_totient] at h1
     exact h1.trans_lt (Nat.totient_lt N hN)
-  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hrN.le hs hcop h₁
+  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hrN.le hs h₁
   have hscale : ((N : ℝ) ^ 2) ≤ 2 ^ (2 * Nat.clog 2 N) := by
     exact_mod_cast (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two N) 2).trans_eq
       (by rw [← pow_mul, mul_comm])
@@ -167,7 +163,7 @@ theorem pow_dlogCandidate {N g h r s ℓ : ℕ} (hN : 1 < N) (hr : orderOf (g : 
     have hrN' : (r : ℝ) < N := by exact_mod_cast hrN
     rw [mul_one_div, div_lt_iff₀ (by positivity)]
     nlinarith
-  have hmod := logOfFraction_modEq hs hcop h₂ hδ
+  have hmod := logOfFraction_modEq (by omega) hcop h₂ hδ
   have hcand : isLog N g h (cellLog N θ₂ (phaseCell N θ₁ d)) = true := by
     rw [cellLog, hrec, Option.map_some, Option.getD_some, isLog_iff (NeZero.ne N), hh,
       hfin.pow_eq_pow_iff_modEq, hr]
