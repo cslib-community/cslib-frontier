@@ -23,15 +23,15 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Key-Prefixed Prime-Order Schnorr (EdDSA-Style) EUF-CMA and BUFF (MBS, CEO, DEO, NR) Security
@@ -75,12 +75,16 @@ RFC 8032 order rather than plain Schnorr's `(msg, R)`):
      `eddsa_ceo_rom_le` (`≤ (Q + 2).choose 2 / |C|`);
    * **DEO** (Destructive Exclusive Ownership, enforcing `pk₁ ≠ pk₂` and `m₁ ≠ m₂`):
      `eddsa_deo_rom_le` (`≤ (Q + 2).choose 2 / |C|`);
-   * **NR** (Non-Resignability for `δ`-min-entropy hidden messages, sampling a nonzero scalar `sk₁`
-     — giving a nonzero public key `pk₁ = sk₁ • g` whenever `g ≠ 0` — and honest signature
-     `σ₁ ← Sign(sk₁, m)` in the shared ROM cache and passing `(pk₁, σ₁)` to `A`, which must output
+   * **NR** (Non-Resignability for `pk₁`-dependent samplers `(m, aux) ← D pk₁` with conditional
+     min-entropy `Pr[m | pk₁, aux] ≤ δ`, sampling `(pk₁, sk₁) ← keyGen` first, producing an honest
+     signature `σ₁ ← Sign(sk₁, m)` in the shared ROM cache, and passing `(pk₁, σ₁, aux)` to an
+     adversary `A` granted adaptive `Sign(sk₁, ·)` and random-oracle access, which must output
      `(pk₂, σ₂)` with `pk₂ ≠ pk₁` accepted by `(eddsaTypedROMScheme ι g).verify`):
-     `eddsa_nr_rom_le` (`≤ 2 * Q * δ + 1 / |C|`), proved via exact Schnorr HVZK simulation and
-     single-point ROM programming (`Cslib.RandomOracle.programmed_bounds_prob`).
+     `eddsa_nr_rom_le` (`≤ 2 * Qro * δ + (Qs + Qs * Qro + Qs.choose 2) / q + 1 / |C|` for `g ≠ 0`),
+     proved via exact Schnorr HVZK simulation, adaptive RO programming
+     (`RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`), and
+     identical-until-bad single-point unprogramming
+     (`ProbOracleComp.identicalUntilBad_withBadFlag`).
 4. **Defensive Counterexample (Missing `pk` in Challenge Hash Breaks DEO)**:
    `plainSchnorr_deo_break` proves that omitting `pk` from the challenge hash (`H(R, m)`) lets an
    adversary deterministically construct `pk₂ = (c₂⁻¹ * c₁) • pk₁ ≠ pk₁` verifying the exact same
@@ -1242,115 +1246,396 @@ private noncomputable def eddsaNRStep (ι : C ↪ ZMod q) (g : G) (pk₁ : G) (m
   else
     return false
 
-/-- Post-adversary verification wrapper of the Non-Resignability ROM game. -/
-private noncomputable def eddsaNRCheck (ι : C ↪ ZMod q) (g : G) (pk₁ : G) (m : M)
-    (B : ProbOracleComp (fun _ : G × G × M => C) (G × (G × ZMod q))) :
-    ProbOracleComp (fun _ : G × G × M => C) Bool :=
-  B >>= eddsaNRStep ι g pk₁ m
+/-- Post-adversary verification continuation of the Non-Resignability ROM game. -/
+noncomputable def eddsaNRFinish (ι : C ↪ ZMod q) (g : G) (pk₁ : G) (m : M)
+    (res : (G × (G × ZMod q)) × List ((G × G × M) × C)) : PMF Bool :=
+  (ProbOracleComp.runWith (ROMSignature.oracle C) (eddsaNRStep ι g pk₁ m res.1) res.2).map Prod.fst
 
-/-- **NR (Non-Resignability) ROM game** (Cremers et al., IEEE S&P 2021): samples a hidden message
-`m ← μ`, generates an honest keypair `(pk₁, sk₁) ← (eddsaTypedROMScheme ι g).keyGen`, produces an
-honest signature `σ₁ ← Sign(sk₁, m)` in the shared random-oracle cache, and gives `(pk₁, σ₁)` to
-the adversary `A`. The adversary queries the shared random oracle and outputs `(pk₂, σ₂)`,
-winning if `pk₂ ≠ pk₁` and `(eddsaTypedROMScheme ι g).verify pk₂ m σ₂` accepts. -/
-noncomputable def eddsaNRGame (ι : C ↪ ZMod q) (g : G) (μ : PMF M)
-    (A : G → (G × ZMod q) → ProbOracleComp (fun _ : G × G × M => C) (G × (G × ZMod q))) : Game :=
-  μ.bind fun m =>
-    (eddsaTypedROMScheme (M := M) ι g).keyGen.bind fun (pk₁, sk₁) =>
+/-- **NR (Non-Resignability) ROM game** (Cremers, Düzlü, Fiedler, Fischlin, and Janson,
+IEEE S&P 2021): generates an honest keypair `(pk₁, sk₁) ← (eddsaTypedROMScheme ι g).keyGen`, draws
+a hidden message and auxiliary information `(m, aux) ← D pk₁`, produces an honest signature
+`σ₁ ← Sign(sk₁, m)` in the shared random-oracle cache, and gives `(pk₁, σ₁, aux)` to an adversary
+`A` with adaptive access to both `Sign(sk₁, ·)` and the shared random oracle (via
+`ROMSignature.forgerWorldImpl`). The adversary outputs `(pk₂, σ₂)` and wins if `pk₂ ≠ pk₁` and
+`(eddsaTypedROMScheme ι g).verify pk₂ m σ₂` accepts in the resulting shared cache. -/
+noncomputable def eddsaNRGame {Aux : Type} (ι : C ↪ ZMod q) (g : G)
+    (D : G → PMF (M × Aux))
+    (A : G → (G × ZMod q) → Aux →
+      ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C)
+        (G × (G × ZMod q))) : Game :=
+  (eddsaTypedROMScheme (M := M) ι g).keyGen.bind fun (pk₁, sk₁) =>
+    (D pk₁).bind fun (m, aux) =>
       ((eddsaTypedROMScheme (M := M) ι g).signCoins sk₁ m).bind fun coins =>
         ((OracleComp.interpret (ROMSignature.oracle C)
             ((eddsaTypedROMScheme (M := M) ι g).sign sk₁ m coins)).run []).bind fun (σ₁, cache₁) =>
-          (ProbOracleComp.runWith (ROMSignature.oracle C)
-            (eddsaNRCheck ι g pk₁ m (A pk₁ σ₁)) cache₁).map Prod.fst
+          (ProbOracleComp.runWith
+            (ROMSignature.forgerWorldImpl (eddsaTypedROMScheme (M := M) ι g) sk₁)
+            (A pk₁ σ₁ aux) cache₁).bind (eddsaNRFinish ι g pk₁ m)
 
-/-- Exact Schnorr HVZK simulation of the honest signing prefix in `eddsaNRGame`: sampling
-`(pk₁, sk₁)` over `(ZMod q)ˣ` and signing `m` produces the same joint distribution on
-`(pk₁, σ₁, cache₁)` as sampling `(x, c₁, S₁)` independently of `m` and programming
-`((S₁ • g - ι c₁ • pk₁, pk₁, m), c₁)`. -/
-private lemma eddsaNRGame_eq_hvzk (ι : C ↪ ZMod q) (g : G) (μ : PMF M)
-    (A : G → (G × ZMod q) → ProbOracleComp (fun _ : G × G × M => C) (G × (G × ZMod q))) :
-    eddsaNRGame ι g μ A =
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x =>
-        (PMF.uniformOfFintype C).bind fun c₁ =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun S₁ =>
-            let pk₁ := (x : ZMod q) • g
-            let R₁ := S₁ • g - ι c₁ • pk₁
-            μ.bind fun m =>
-              (ProbOracleComp.runWith (ROMSignature.oracle C)
-                (eddsaNRCheck ι g pk₁ m (A pk₁ (R₁, S₁))) [((R₁, pk₁, m), c₁)]).map Prod.fst := by
-  have hinner (m : M) :
-      ((eddsaTypedROMScheme (M := M) ι g).keyGen.bind fun (pk₁, sk₁) =>
-        ((eddsaTypedROMScheme (M := M) ι g).signCoins sk₁ m).bind fun coins =>
-          ((OracleComp.interpret (ROMSignature.oracle C)
-              ((eddsaTypedROMScheme (M := M) ι g).sign sk₁ m coins)).run []).bind
-            fun (σ₁, cache₁) =>
-              (ProbOracleComp.runWith (ROMSignature.oracle C)
-                (eddsaNRCheck ι g pk₁ m (A pk₁ σ₁)) cache₁).map Prod.fst) =
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x =>
-        (PMF.uniformOfFintype C).bind fun c₁ =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun S₁ =>
-            let pk₁ := (x : ZMod q) • g
-            let R₁ := S₁ • g - ι c₁ • pk₁
-            (ProbOracleComp.runWith (ROMSignature.oracle C)
-              (eddsaNRCheck ι g pk₁ m (A pk₁ (R₁, S₁))) [((R₁, pk₁, m), c₁)]).map Prod.fst := by
-    simp only [eddsaTypedROMScheme, schnorr, SigmaProtocol.linear,
-      OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map,
-      PMF.monad_map_eq_map, PMF.bind_map, id_eq]
-    refine congrArg (PMF.bind _) (funext fun x => ?_)
-    dsimp only [Function.comp_def, StateT.run]
-    simp only [ROMSignature.oracle, memoize_of_none _ _ [] rfl, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun c₁ => ?_)
-    refine (Probability.PMF.uniformOfFintype_bind_equiv
-      (Equiv.subRight (ι c₁ * (x : ZMod q))) _).symm.trans
-      (congrArg (PMF.bind _) (funext fun S₁ => ?_))
-    have hR : (S₁ - ι c₁ * (x : ZMod q)) • g = S₁ • g - ι c₁ • ((x : ZMod q) • g) := by
-      rw [sub_smul, mul_smul]
-    simp only [Equiv.subRight_apply, LinearMap.toSpanSingleton_apply, smul_eq_mul,
-      sub_add_cancel, hR]
-  rw [eddsaNRGame]
-  simp_rw [hinner]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun x => ?_)
+omit [DecidableEq M] [Fintype C] [Nonempty C] in
+private lemma eddsaTypedROMScheme_keyGen (ι : C ↪ ZMod q) (g : G) :
+    (eddsaTypedROMScheme (M := M) ι g).keyGen =
+      (PMF.uniformOfFintype (ZMod q)ˣ).map fun x : (ZMod q)ˣ =>
+        (x.val • g, (x.val, x.val • g)) :=
+  rfl
+
+/-- Exact Schnorr HVZK simulation of a single honest signing call from an empty cache. -/
+private lemma eddsaNR_signPrefix_eq_hvzk (ι : C ↪ ZMod q) (g : G) (x : (ZMod q)ˣ) (m : M) :
+    ((eddsaTypedROMScheme (M := M) ι g).signCoins (x.val, (x : ZMod q) • g) m).bind (fun coins =>
+      (OracleComp.interpret (ROMSignature.oracle C)
+        ((eddsaTypedROMScheme (M := M) ι g).sign (x.val, (x : ZMod q) • g) m coins)).run []) =
+    (PMF.uniformOfFintype C).bind fun c₁ =>
+      (PMF.uniformOfFintype (ZMod q)).map fun S₁ =>
+        let R₁ := S₁ • g - ι c₁ • ((x : ZMod q) • g)
+        ((R₁, S₁), [((R₁, (x : ZMod q) • g, m), c₁)]) := by
+  simp only [eddsaTypedROMScheme, schnorr, SigmaProtocol.linear, OracleComp.interpret_map,
+    OracleComp.interpret_query, StateT.run_map, PMF.monad_map_eq_map, PMF.bind_map, id_eq]
+  dsimp only [Function.comp_def, StateT.run]
+  simp only [ROMSignature.oracle, memoize_of_none _ _ [] rfl, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
   rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun c₁ => ?_)
-  exact PMF.bind_comm _ _ _
+  rw [PMF.map]
+  refine (Probability.PMF.uniformOfFintype_bind_equiv
+    (Equiv.subRight (ι c₁ * (x : ZMod q))) _).symm.trans
+    (congrArg (PMF.bind _) (funext fun S₁ => ?_))
+  have hR : (S₁ - ι c₁ * (x : ZMod q)) • g = S₁ • g - ι c₁ • ((x : ZMod q) • g) := by
+    rw [sub_smul, mul_smul]
+  simp only [Equiv.subRight_apply, LinearMap.toSpanSingleton_apply, smul_eq_mul,
+    sub_add_cancel, hR, Function.comp_def]
 
-/-- Pointwise single-message bound for the HVZK-programmed NR check: via single-point ROM
-programming (`RandomOracle.programmed_bounds_prob`), starting from `[((R₁, pk₁, m), c₁)]` adds at
-most the probability that `B` queries `m`, and in the unprogrammed game `B` wins with probability at
-most `Pr[B queries m] + 1 / |C|`. -/
-private lemma eddsa_nr_programmed_le (ι : C ↪ ZMod q) (g : G) (pk₁ R₁ : G) (c₁ : C) (m : M)
-    (B : ProbOracleComp (fun _ : G × G × M => C) (G × (G × ZMod q))) :
-    ((ProbOracleComp.runWith (ROMSignature.oracle C)
-        (eddsaNRCheck ι g pk₁ m B) [((R₁, pk₁, m), c₁)]).map Prod.fst) true ≤
-      2 * (ProbOracleComp.runWith (ROMSignature.oracle C) B []).toOuterMeasure
-        {x | ∃ e ∈ x.2, e.1.2.2 = m} + (Fintype.card C : ℝ≥0∞)⁻¹ := by
-  let law := PMF.uniformOfFintype C
-  let q₀ : G × G × M := (R₁, pk₁, m)
-  unfold ROMSignature.oracle
-  rw [RandomOracle.runWith_memoize_map_fst_eq_answer,
-    RandomOracle.ofList_cons, RandomOracle.ofList_nil]
-  refine (RandomOracle.programmed_bounds_prob law (eddsaNRCheck ι g pk₁ m B) q₀ c₁ true).1.trans ?_
-  rw [← RandomOracle.ofList_nil, ← RandomOracle.runWith_memoize_map_fst_eq_answer]
-  let hit := (ProbOracleComp.runWith (memoize fun _ => law) B []).toOuterMeasure
-    {x | ∃ e ∈ x.2, e.1.2.2 = m}
-  refine (add_le_add (b := hit + (Fintype.card C : ℝ≥0∞)⁻¹) (d := hit) ?_ ?_).trans_eq
-    (by rw [two_mul, add_right_comm])
-  · rw [eddsaNRCheck, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.bind_apply]
-    refine (tsum_le_tsum (g := fun x => (ProbOracleComp.runWith (memoize fun _ => law) B []) x *
-        ((if ∃ e ∈ x.2, e.1.2.2 = m then 1 else 0) + (Fintype.card C : ℝ≥0∞)⁻¹))
-      fun ⟨⟨pk₂, R₂, S₂⟩, cache⟩ => mul_le_mul_of_nonneg_left ?_ zero_le).trans ?_
-    · by_cases hhit : ∃ e ∈ cache, e.1.2.2 = m
+/-- HVZK-simulated two-channel handler replacing `Sign(sk₁, ·)` by freshly programmed Schnorr
+transcripts `(R', S')` with `R' = S' • g - ι c' • pk₁` and cache update `((R', pk₁, m'), c')`. -/
+noncomputable def eddsaNRSimHandler (ι : C ↪ ZMod q) (g pk₁ : G) :
+    (req : M ⊕ (G × G × M)) →
+      StateT (List ((G × G × M) × C)) PMF
+        (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C req)
+  | .inl m' => fun cache =>
+      (PMF.uniformOfFintype C).bind fun c' =>
+        (PMF.uniformOfFintype (ZMod q)).map fun S' =>
+          let R' := S' • g - ι c' • pk₁
+          ((R', S'), ((R', pk₁, m'), c') :: cache)
+  | .inr x => ROMSignature.oracle C x
+
+omit [DecidableEq G] [DecidableEq M] in
+private lemma eddsaNR_point_minEnt {g : G} (hg : g ≠ 0) (pk₁ : G) (m' : M) (q₀ : G × G × M) :
+    ((PMF.uniformOfFintype (ZMod q)).map fun r : ZMod q => (r • g, pk₁, m')) q₀ ≤
+      (q : ℝ≥0∞)⁻¹ := by
+  have hinj : Function.Injective (fun r : ZMod q => (r • g, pk₁, m')) := fun a b h =>
+    smul_left_injective (ZMod q) hg (Prod.mk.inj h).1
+  rw [PMF.map_apply]
+  by_cases hmem : ∃ r : ZMod q, (r • g, pk₁, m') = q₀
+  · obtain ⟨r, rfl⟩ := hmem
+    rw [tsum_eq_single r fun r' hr' => by simp [hinj.eq_iff, hr'.symm]]
+    simp [PMF.uniformOfFintype_apply, ZMod.card]
+  · have hne : ∀ r : ZMod q, q₀ ≠ (r • g, pk₁, m') := fun r h => hmem ⟨r, h.symm⟩
+    simp [hne]
+
+/-- Game hop replacing the real signing oracle `forgerWorldImpl` by `eddsaNRSimHandler` at cost
+`(Qs * cache.length + Qs * Qro + Qs.choose 2) / q` whenever `g ≠ 0`. -/
+theorem eddsaNR_sign_hop (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0) (x : (ZMod q)ˣ)
+    {B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))}
+    {Qs Qro : ℕ}
+    (hQs : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.signingCost) B Qs)
+    (hQro : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost) B Qro)
+    (cache : List ((G × G × M) × C)) :
+    let pk₁ : G := (x : ZMod q) • g
+    CloseTo
+      (ProbOracleComp.runWith
+        (ROMSignature.forgerWorldImpl (eddsaTypedROMScheme (M := M) ι g) (x.val, pk₁)) B cache)
+      (ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) B cache)
+      ((Qs * cache.length + Qs * Qro + Qs.choose 2 : ℕ) * (q : ℝ≥0∞)⁻¹) := by
+  intro pk₁
+  let active : M → Bool := fun _ => true
+  let inactive : (m' : M) → active m' = false → Unit → PMF ((G × ZMod q) × Unit) :=
+    fun _ h _ => Bool.noConfusion h
+  let samplePre : M → PMF (ZMod q) := fun _ => PMF.uniformOfFintype (ZMod q)
+  let point : M → ZMod q → G × G × M := fun m' r => (r • g, pk₁, m')
+  let finish : M → ZMod q → C → Unit → (G × ZMod q) × Unit :=
+    fun _ r c _ => ((r • g, r + ι c * x.val), ())
+  have hclose := RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two
+    (PMF.uniformOfFintype C) active inactive samplePre point finish
+    (fun m' _ q₀ => eddsaNR_point_minEnt hg pk₁ m' q₀)
+    (hQs.of_le fun req => by rcases req with _ | _ | _ <;> rfl)
+    (hQro.of_le fun req => by rcases req with _ | _ | _ <;> rfl) cache ()
+  have hreal :
+      (ProbOracleComp.runWith (RandomOracle.lazyProgramHandler (PMF.uniformOfFintype C)
+          active inactive samplePre point finish) B (cache, ())).map (Prod.map id Prod.fst) =
+        ProbOracleComp.runWith
+          (ROMSignature.forgerWorldImpl (eddsaTypedROMScheme (M := M) ι g) (x.val, pk₁))
+          B cache := by
+    refine ProbOracleComp.runWith_map_state _ _ Prod.fst (fun req ⟨s, _⟩ => ?_) B (cache, ())
+    cases req with
+    | inl m' =>
+      simp only [RandomOracle.lazyProgramHandler, active, ↓reduceDIte, samplePre, point, finish,
+        ROMSignature.forgerWorldImpl, OracleComp.sumHandler, eddsaTypedROMScheme, schnorr,
+        SigmaProtocol.linear, OracleComp.interpret_map, OracleComp.interpret_query,
+        ROMSignature.oracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
+        PMF.map_bind, PMF.pure_map, Function.comp_def, id_eq, LinearMap.toSpanSingleton_apply,
+        smul_eq_mul, StateT.run]
+      rfl
+    | inr q₀ =>
+      simp only [RandomOracle.lazyProgramHandler, ROMSignature.forgerWorldImpl,
+        OracleComp.sumHandler, ROMSignature.oracle, PMF.map_comp, Function.comp_def]
+      exact PMF.map_id _
+  have hsim :
+      (ProbOracleComp.runWith (RandomOracle.overwriteProgramHandler (PMF.uniformOfFintype C)
+          active inactive samplePre point finish) B (cache, ())).map (Prod.map id Prod.fst) =
+        ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) B cache := by
+    refine ProbOracleComp.runWith_map_state _ _ Prod.fst (fun req ⟨s, _⟩ => ?_) B (cache, ())
+    cases req with
+    | inl m' =>
+      simp only [RandomOracle.overwriteProgramHandler, active, ↓reduceDIte, samplePre, point,
+        finish, eddsaNRSimHandler, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
+        PMF.pure_map]
+      rw [PMF.bind_comm]
+      refine congrArg (PMF.bind _) (funext fun c' => ?_)
+      rw [PMF.map]
+      refine (Probability.PMF.uniformOfFintype_bind_equiv
+        (Equiv.subRight (ι c' * x.val)) _).symm.trans
+        (congrArg (PMF.bind _) (funext fun S' => ?_))
+      have hR : (S' - ι c' * x.val) • g = S' • g - ι c' • pk₁ := by rw [sub_smul, mul_smul]
+      simp only [Equiv.subRight_apply, sub_add_cancel, hR, Function.comp_def]
+    | inr q₀ =>
+      simp only [RandomOracle.overwriteProgramHandler, eddsaNRSimHandler, ROMSignature.oracle,
+        PMF.map_comp, Function.comp_def]
+      exact PMF.map_id _
+  rw [← hreal, ← hsim]
+  exact hclose.map (Prod.map id Prod.fst)
+
+/-- Unprogrammed HVZK handler that additionally logs the message component of every direct
+random-oracle query (leaving signing queries unlogged in `roMsgs`). -/
+noncomputable def eddsaNRLogHandler (ι : C ↪ ZMod q) (g pk₁ : G) :
+    (req : M ⊕ (G × G × M)) →
+      StateT (List ((G × G × M) × C) × List M) PMF
+        (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C req)
+  | .inl m' => fun (cache, roMsgs) =>
+      (eddsaNRSimHandler ι g pk₁ (.inl m') cache).map fun (sig, cache') => (sig, (cache', roMsgs))
+  | .inr x => fun (cache, roMsgs) =>
+      (ROMSignature.oracle C x cache).map fun (c, cache') => (c, (cache', x.2.2 :: roMsgs))
+
+/-- Flagged real step representing `eddsaNRSimHandler` on `cache ++ [(q₀, c₁)]`, latching `true`
+when a direct RO query hits the trailing programmed point `q₀` absent from `cache`. -/
+private noncomputable def eddsaNRRealStep (ι : C ↪ ZMod q) (g pk₁ : G)
+    (q₀ : G × G × M) (c₁ : C) :
+    (req : M ⊕ (G × G × M)) → List ((G × G × M) × C) × List M →
+      PMF (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C req ×
+        ((List ((G × G × M) × C) × List M) × Bool))
+  | .inl m', (cache, roMsgs) =>
+      (eddsaNRSimHandler ι g pk₁ (.inl m') cache).map fun (sig, cache') =>
+        (sig, ((cache', roMsgs), false))
+  | .inr x, (cache, roMsgs) =>
+      if x = q₀ ∧ cache.lookup q₀ = none then
+        PMF.pure (c₁, ((cache, x.2.2 :: roMsgs), true))
+      else
+        (ROMSignature.oracle C x cache).map fun (c, cache') =>
+          (c, ((cache', x.2.2 :: roMsgs), false))
+
+/-- Flagged ideal step with the same `(reply, (cache', roMsgs'))` marginal as `eddsaNRLogHandler`,
+latching `true` on the exact same `x = q₀ ∧ cache.lookup q₀ = none` event as `eddsaNRRealStep`. -/
+private noncomputable def eddsaNRIdealStep (ι : C ↪ ZMod q) (g pk₁ : G) (q₀ : G × G × M) :
+    (req : M ⊕ (G × G × M)) → List ((G × G × M) × C) × List M →
+      PMF (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C req ×
+        ((List ((G × G × M) × C) × List M) × Bool))
+  | .inl m', (cache, roMsgs) =>
+      (eddsaNRSimHandler ι g pk₁ (.inl m') cache).map fun (sig, cache') =>
+        (sig, ((cache', roMsgs), false))
+  | .inr x, (cache, roMsgs) =>
+      (ROMSignature.oracle C x cache).map fun (c, cache') =>
+        (c, ((cache', x.2.2 :: roMsgs), decide (x = q₀ ∧ cache.lookup q₀ = none)))
+
+private lemma lookup_append_singleton {α β : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
+    (l : List (α × β)) (k₀ x : α) (v₀ : β) :
+    (l ++ [(k₀, v₀)]).lookup x =
+      match l.lookup x with
+      | some v => some v
+      | none => if x = k₀ then some v₀ else none := by
+  induction l with
+  | nil =>
+    by_cases hx : x = k₀
+    · simp [List.lookup, hx]
+    · simp [List.lookup, hx, beq_eq_false_iff_ne.mpr hx]
+  | cons hd tl ih =>
+    rcases hd with ⟨k, v⟩
+    by_cases hxk : x = k
+    · subst hxk
+      simp [List.lookup]
+    · simp [List.lookup, beq_eq_false_iff_ne.mpr hxk, ih]
+
+private lemma eddsaNRRealStep_map_append (ι : C ↪ ZMod q) (g pk₁ : G) (q₀ : G × G × M) (c₁ : C)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    (ProbOracleComp.runWith (OracleComp.withBadFlag (eddsaNRRealStep ι g pk₁ q₀ c₁)) B
+        (([], []), false)).map (Prod.map id fun st => st.1.1 ++ [(q₀, c₁)]) =
+      ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) B [(q₀, c₁)] := by
+  refine ProbOracleComp.runWith_map_state _ _
+    (fun st : (List ((G × G × M) × C) × List M) × Bool => st.1.1 ++ [(q₀, c₁)])
+    (fun req ⟨⟨cache, roMsgs⟩, b⟩ => ?_) B (([], []), false)
+  cases req with
+  | inl m' =>
+    simp [OracleComp.withBadFlag, eddsaNRRealStep, eddsaNRSimHandler, PMF.map_comp, PMF.map_bind,
+      Function.comp_def]
+  | inr x =>
+    dsimp only [OracleComp.withBadFlag, eddsaNRRealStep, eddsaNRSimHandler]
+    rw [PMF.map_comp]
+    by_cases hhit : x = q₀ ∧ cache.lookup q₀ = none
+    · rcases hhit with ⟨rfl, hnone⟩
+      have hlk : (cache ++ [(x, c₁)]).lookup x = some c₁ := by
+        simp [lookup_append_singleton, hnone]
+      simp [hnone, ROMSignature.oracle, memoize_of_some _ _ _ _ hlk, PMF.monad_pure_eq_pure]
+    · simp only [hhit, ↓reduceIte, PMF.map_comp]
+      cases hlk : cache.lookup x with
+      | some v =>
+        have hlk' : (cache ++ [(q₀, c₁)]).lookup x = some v := by rw [lookup_append_singleton, hlk]
+        simp [ROMSignature.oracle, memoize_of_some _ _ _ _ hlk, memoize_of_some _ _ _ _ hlk',
+          PMF.monad_pure_eq_pure]
+      | none =>
+        have hne : x ≠ q₀ := fun h => hhit ⟨h, h ▸ hlk⟩
+        have hlk' : (cache ++ [(q₀, c₁)]).lookup x = none := by
+          simp [lookup_append_singleton, hlk, hne]
+        simp [ROMSignature.oracle, memoize_of_none _ _ _ hlk, memoize_of_none _ _ _ hlk',
+          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, Function.comp_def]
+
+/-- Direct random-oracle queries logged by `eddsaNRLogHandler` are bounded by the hash budget
+`Qro`. -/
+theorem eddsaNRLogHandler_length_le (ι : C ↪ ZMod q) (g pk₁ : G)
+    {B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))}
+    {Qro : ℕ}
+    (hQro : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost) B Qro) :
+    ∀ y ∈ (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).support,
+      y.2.2.length ≤ Qro := by
+  intro ⟨out, ⟨cache, roMsgs⟩⟩ hy
+  simpa using ProbOracleComp.IsCostBounded.measure_runWith_le hQro (eddsaNRLogHandler ι g pk₁)
+    (fun s => s.2.length) (fun req ⟨s, log⟩ res ⟨s', log'⟩ hstep => by
+      cases req <;>
+        simp only [eddsaNRLogHandler, PMF.mem_support_map_iff, Prod.mk.injEq] at hstep <;>
+        rcases hstep with ⟨⟨_, _⟩, -, -, rfl, rfl⟩ <;>
+        simp [ROMSignature.hashCost]) hy
+
+/-- Every cache entry written by `eddsaNRLogHandler` either carries the target public key `pk₁`
+(from a simulated signing query) or has its message recorded in `roMsgs` (from a direct RO
+query). -/
+theorem eddsaNRLogHandler_cache_inv (ι : C ↪ ZMod q) (g pk₁ : G)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    ∀ y ∈ (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).support,
+      ∀ e ∈ y.2.1, e.1.2.1 = pk₁ ∨ e.1.2.2 ∈ y.2.2 := by
+  intro ⟨out, ⟨cache, roMsgs⟩⟩ hy
+  exact ProbOracleComp.runWith_invariant (eddsaNRLogHandler ι g pk₁)
+    (fun st => ∀ e ∈ st.1, e.1.2.1 = pk₁ ∨ e.1.2.2 ∈ st.2)
+    (fun req ⟨s, log⟩ hs a ⟨s', log'⟩ hstep => by
+      cases req with
+      | inl m' =>
+        simp only [eddsaNRLogHandler, eddsaNRSimHandler, PMF.mem_support_map_iff,
+          PMF.mem_support_bind_iff] at hstep
+        obtain ⟨⟨sig, s₁⟩, ⟨c', -, ⟨S', -, heq₁⟩⟩, heq₂⟩ := hstep
+        dsimp only at heq₂
+        obtain ⟨-, rfl⟩ := Prod.mk.inj heq₁
+        obtain ⟨-, hst⟩ := Prod.mk.inj heq₂
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
+        intro e he
+        rcases List.mem_cons.mp he with rfl | he
+        · exact Or.inl rfl
+        · exact hs e he
+      | inr x =>
+        simp only [eddsaNRLogHandler, PMF.mem_support_map_iff] at hstep
+        obtain ⟨⟨c, s''⟩, hc, heq⟩ := hstep
+        dsimp only at heq
+        obtain ⟨-, hst⟩ := Prod.mk.inj heq
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
+        cases hlk : s.lookup x with
+        | some v =>
+          simp only [ROMSignature.oracle, memoize_of_some _ _ _ _ hlk,
+            PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hc
+          obtain ⟨-, rfl⟩ := Prod.mk.inj hc
+          exact fun e he => (hs e he).imp_right (List.mem_cons_of_mem _)
+        | none =>
+          simp only [ROMSignature.oracle, memoize_of_none _ _ _ hlk, PMF.monad_bind_eq_bind,
+            PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
+          obtain ⟨v, -, heq'⟩ := hc
+          obtain ⟨-, rfl⟩ := Prod.mk.inj heq'
+          intro e he
+          rcases List.mem_cons.mp he with rfl | he
+          · exact Or.inr List.mem_cons_self
+          · exact (hs e he).imp_right (List.mem_cons_of_mem _))
+    B ([], []) (fun _ h => nomatch h) out (cache, roMsgs) hy
+
+private lemma eddsaNR_iub (ι : C ↪ ZMod q) (g pk₁ : G) (q₀ : G × G × M) (c₁ : C) :
+    ProbOracleComp.IdenticalUntilBad
+      (OracleComp.withBadFlag (eddsaNRRealStep ι g pk₁ q₀ c₁))
+      (OracleComp.withBadFlag (eddsaNRIdealStep ι g pk₁ q₀)) OracleComp.FlagBad :=
+  ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun req ⟨cache, roMsgs⟩ a st' => by
+    cases req with
+    | inl m' => rfl
+    | inr x =>
+      dsimp only [eddsaNRRealStep, eddsaNRIdealStep]
+      by_cases hhit : x = q₀ ∧ cache.lookup q₀ = none
+      · have hdec : decide (x = q₀ ∧ cache.lookup q₀ = none) = true := decide_eq_true hhit
+        simp [ite_eq_left hhit, hdec, PMF.pure_apply, PMF.map_apply]
+      · have hdec : decide (x = q₀ ∧ cache.lookup q₀ = none) = false := decide_eq_false hhit
+        simp [ite_eq_right hhit, hdec]
+
+private lemma eddsaNRIdeal_map_fst (ι : C ↪ ZMod q) (g pk₁ : G) (q₀ : G × G × M)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    (ProbOracleComp.runWith (OracleComp.withBadFlag (eddsaNRIdealStep ι g pk₁ q₀)) B
+        (([], []), false)).map (Prod.map id Prod.fst) =
+      ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], []) :=
+  ProbOracleComp.runWith_withBadFlag_map_fst _ _ (fun req ⟨cache, roMsgs⟩ => by
+    cases req <;> simp [eddsaNRIdealStep, eddsaNRLogHandler, PMF.map_comp, Function.comp_def])
+    B ([], []) false
+
+private lemma eddsaNRIdeal_bad_mem (ι : C ↪ ZMod q) (g pk₁ R₁ : G) (m : M)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    ∀ y ∈ (ProbOracleComp.runWith
+        (OracleComp.withBadFlag (eddsaNRIdealStep ι g pk₁ (R₁, pk₁, m))) B
+        (([], []), false)).support,
+      OracleComp.FlagBad y.2 → m ∈ y.2.1.2 := fun ⟨out, st⟩ hy =>
+  ProbOracleComp.runWith_invariant _ (fun st => st.2 = true → m ∈ st.1.2)
+    (fun req ⟨⟨cache, roMsgs⟩, b⟩ hs a ⟨⟨cache', roMsgs'⟩, b'⟩ hstep => by
+      cases req <;>
+        simp only [OracleComp.withBadFlag, eddsaNRIdealStep, PMF.map_comp,
+          PMF.mem_support_map_iff, Function.comp_def] at hstep <;>
+        rcases hstep with ⟨⟨_, _⟩, -, -, ⟨-, rfl⟩, rfl⟩
+      · simpa using hs
+      · intro hb
+        rcases Bool.or_eq_true_iff.mp hb with hb | hhit
+        · exact List.mem_cons_of_mem _ (hs hb)
+        · rw [decide_eq_true_eq] at hhit
+          simp [hhit.1])
+    B (([], []), false) (fun h => Bool.noConfusion h) out st hy
+
+/-- Ideal-world win bound under `eddsaNRLogHandler` with trailing cache entry `((R₁, pk₁, m), c₁)`:
+whenever `m` is absent from `roMsgs`, the verification query `(R₂, pk₂, m)` with `pk₂ ≠ pk₁` is
+fresh and accepts with probability at most `1 / |C|`. -/
+theorem eddsaNR_ideal_win_le (ι : C ↪ ZMod q) (g pk₁ R₁ : G) (c₁ : C) (m : M)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    ((ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).bind fun y =>
+        eddsaNRFinish ι g pk₁ m (y.1, y.2.1 ++ [((R₁, pk₁, m), c₁)])) true ≤
+      (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).toOuterMeasure
+        {y | m ∈ y.2.2} + (Fintype.card C : ℝ≥0∞)⁻¹ := by
+  rw [PMF.bind_apply]
+  refine (tsum_le_tsum (g := fun y =>
+      (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])) y *
+        ((if m ∈ y.2.2 then 1 else 0) + (Fintype.card C : ℝ≥0∞)⁻¹)) fun y => ?_).trans ?_
+  · by_cases hy : y ∈ (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).support
+    · refine mul_le_mul_of_nonneg_left ?_ zero_le
+      rcases y with ⟨⟨pk₂, R₂, S₂⟩, ⟨cache, roMsgs⟩⟩
+      by_cases hhit : m ∈ roMsgs
       · exact (PMF.coe_le_one _ _).trans (by simp [hhit])
-      · simp only [hhit, ↓reduceIte, zero_add, eddsaNRStep]
+      · simp only [hhit, ↓reduceIte, zero_add, eddsaNRFinish, eddsaNRStep]
         split_ifs with hne
-        · have hnone : cache.lookup (R₂, pk₂, m) = none := List.lookup_eq_none_iff.mpr fun e he =>
-            bne_iff_ne.mpr fun heq => hhit ⟨e, he, (congrArg (fun p => p.2.2) heq).symm⟩
+        · have hinv := eddsaNRLogHandler_cache_inv ι g pk₁ B _ hy
+          have hnone : (cache ++ [((R₁, pk₁, m), c₁)]).lookup (R₂, pk₂, m) = none := by
+            refine List.lookup_eq_none_iff.mpr fun e he => bne_iff_ne.mpr fun heq => ?_
+            rcases List.mem_append.mp he with hec | he0
+            · rcases hinv e hec with hpk | hm
+              · exact hne ((congrArg (fun p => p.2.1) heq).trans hpk)
+              · have hm' : m = e.1.2.2 := congrArg (fun p => p.2.2) heq
+                exact hhit (hm'.symm ▸ hm)
+            · simp only [List.mem_singleton] at he0
+              subst he0
+              exact hne (congrArg (fun p => p.2.1) heq)
           rw [runWith_liftRight_eddsaVerify]
-          simp only [StateT.run, memoize_of_none _ _ _ hnone, PMF.monad_bind_eq_bind,
-            PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+          simp only [StateT.run, ROMSignature.oracle, memoize_of_none _ _ _ hnone,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
           by_cases hpk2 : pk₂ = 0
           · simp [hpk2, PMF.bind_const]
           · simp only [hpk2, ne_eq, not_false_eq_true, decide_true, Bool.true_and]
@@ -1358,121 +1643,258 @@ private lemma eddsa_nr_programmed_le (ι : C ↪ ZMod q) (g : G) (pk₁ R₁ : G
               smul_embedding_injective ι hpk2 (add_left_cancel
                 ((schnorr_accepts_iff.mp ha).symm.trans (schnorr_accepts_iff.mp hb)))
         · simp [ProbOracleComp.runWith_pure]
-    · simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      gcongr
-      dsimp only [hit]
-      rw [PMF.toOuterMeasure_apply]
-      exact le_of_eq (tsum_congr fun x => by
-        by_cases hx : ∃ e ∈ x.2, e.1.2.2 = m <;> simp [Set.indicator, hx])
-  · refine (?_ : _ ≤ (ProbOracleComp.runWith (RandomOracle.answer fun _ => law) B
-        (fun _ => none)).toOuterMeasure {r | r.2 q₀ ≠ none}).trans ?_
-    · rw [eddsaNRCheck, ProbOracleComp.runWith_bind, PMF.toOuterMeasure_bind_apply,
-        PMF.toOuterMeasure_apply]
-      refine tsum_le_tsum fun ⟨⟨pk₂, R₂, S₂⟩, c⟩ => ?_
-      by_cases hc : c q₀ = none
-      · have hz : (ProbOracleComp.runWith (RandomOracle.answer fun _ => law)
-            (eddsaNRStep ι g pk₁ m (pk₂, R₂, S₂)) c).toOuterMeasure {r | r.2 q₀ ≠ none} = 0 := by
-          refine (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr
-            (Set.disjoint_left.mpr fun r hr hne => hne ?_)
-          unfold eddsaNRStep at hr
-          split_ifs at hr with hok
-          · rw [runWith_liftRight_eddsaVerify, PMF.mem_support_map_iff] at hr
-            obtain ⟨⟨_, _⟩, hc', rfl⟩ := hr
-            exact RandomOracle.answer_none_of_ne _ hc'
-              (fun h => hok (Prod.mk.inj (Prod.mk.inj h).2).1.symm) hc
-          · supp_cases hr [ProbOracleComp.runWith_pure] with ⟨-, rfl⟩; exact hc
-        simp [Set.indicator, hc, hz]
-      · have hle1 : (ProbOracleComp.runWith (RandomOracle.answer fun _ => law)
-            (eddsaNRStep ι g pk₁ m (pk₂, R₂, S₂)) c).toOuterMeasure {r | r.2 q₀ ≠ none} ≤ 1 :=
-          (MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq
-            (by simp [PMF.toOuterMeasure_apply, PMF.tsum_coe])
-        simpa [Set.indicator, hc] using mul_le_mul_of_nonneg_left hle1 zero_le
-    · rw [← RandomOracle.ofList_nil, ← RandomOracle.run_interpret_memoize_prob,
-        PMF.toOuterMeasure_map_apply]
-      refine MeasureTheory.measure_mono fun x hx => ?_
-      obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hx
-      exact ⟨(q₀, v), List.mem_of_lookup_eq_some hv, rfl⟩
+    · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
+  · simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    gcongr
+    rw [PMF.toOuterMeasure_apply]
+    exact le_of_eq (tsum_congr fun y => by by_cases hm : m ∈ y.2.2 <;> simp [Set.indicator, hm])
 
-/-- **EdDSA Non-Resignability ROM Bound** (Cremers et al., IEEE S&P 2021): for any message law `μ`
-with min-entropy bound `∀ m, (μ m).toNNReal ≤ δ` and any `Qro`-query ROM adversary `A` receiving
-`pk₁ = sk₁ • g` for a uniform nonzero scalar `sk₁` (hence nonzero `pk₁` whenever `g ≠ 0`) and an
-honest signature `σ₁ ← Sign(sk₁, m)` on the hidden message `m`, `A` produces a signature `(R₂, S₂)`
-accepted by `(eddsaTypedROMScheme ι g).verify pk₂ m` under any key `pk₂ ≠ pk₁` with probability at
-most `2 * Qro * δ + 1 / |C|`. -/
-theorem eddsa_nr_rom_le (ι : C ↪ ZMod q) (g : G) (μ : PMF M) {δ : ℝ≥0}
-    (hμ : ∀ m, (μ m).toNNReal ≤ δ)
-    {A : G → (G × ZMod q) → ProbOracleComp (fun _ : G × G × M => C) (G × (G × ZMod q))} {Qro : ℕ}
-    (hQ : ∀ pk₁ σ₁, (A pk₁ σ₁).IsQueryBounded Qro) :
-    (Game.succProbability (eddsaNRGame ι g μ A) : ℝ) ≤
-      2 * (Qro : ℝ) * (δ : ℝ) + 1 / Fintype.card C := by
-  have hμ' : ∀ m, μ m ≤ (δ : ℝ≥0∞) := fun m => by
-    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top μ m)]
-    exact_mod_cast hμ m
-  have havg : (eddsaNRGame ι g μ A) true ≤
+/-- Pointwise single-message unprogramming bound for the HVZK-simulated CMA NR game: pre-seeding
+`[((R₁, pk₁, m), c₁)]` yields win probability at most `2 * Pr[m ∈ roMsgs] + 1 / |C|`, where the
+logged ideal run is completely independent of `m`. -/
+theorem eddsaNRSim_programmed_le (ι : C ↪ ZMod q) (g pk₁ R₁ : G) (c₁ : C) (m : M)
+    (B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))) :
+    ((ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) B [((R₁, pk₁, m), c₁)]).bind
+        (eddsaNRFinish ι g pk₁ m)) true ≤
+      2 * (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).toOuterMeasure
+        {y | m ∈ y.2.2} + (Fintype.card C : ℝ≥0∞)⁻¹ := by
+  let q₀ : G × G × M := (R₁, pk₁, m)
+  let cont : (G × (G × ZMod q)) × ((List ((G × G × M) × C) × List M) × Bool) → PMF Bool :=
+    fun r => eddsaNRFinish ι g pk₁ m (r.1, r.2.1.1 ++ [(q₀, c₁)])
+  have hIUB := eddsaNR_iub ι g pk₁ q₀ c₁
+  have hdrop := eddsaNRIdeal_map_fst ι g pk₁ q₀ B
+  have hbad_le :
+      (ProbOracleComp.runWith (OracleComp.withBadFlag (eddsaNRRealStep ι g pk₁ q₀ c₁)) B
+          (([], []), false)).toOuterMeasure {r | OracleComp.FlagBad r.2} ≤
+        (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).toOuterMeasure
+          {y | m ∈ y.2.2} := by
+    rw [hIUB.bad_eq, ← hdrop, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply,
+      PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun y => ?_
+    by_cases hy : y ∈ (ProbOracleComp.runWith
+        (OracleComp.withBadFlag (eddsaNRIdealStep ι g pk₁ q₀)) B (([], []), false)).support
+    · by_cases hb : OracleComp.FlagBad y.2
+      · simp [Set.indicator, ite_eq_left hb, eddsaNRIdeal_bad_mem ι g pk₁ R₁ m B y hy hb]
+      · simp [Set.indicator, hb]
+    · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hy]
+  have hideal_le :
+      ((ProbOracleComp.runWith (OracleComp.withBadFlag (eddsaNRIdealStep ι g pk₁ q₀)) B
+          (([], []), false)).bind cont) true ≤
+        (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).toOuterMeasure
+          {y | m ∈ y.2.2} + (Fintype.card C : ℝ≥0∞)⁻¹ := by
+    simpa [cont, ← hdrop, PMF.bind_map] using eddsaNR_ideal_win_le ι g pk₁ R₁ c₁ m B
+  rw [show (ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) B [(q₀, c₁)]).bind
+      (eddsaNRFinish ι g pk₁ m) = (ProbOracleComp.runWith (OracleComp.withBadFlag
+      (eddsaNRRealStep ι g pk₁ q₀ c₁)) B (([], []), false)).bind cont by
+    rw [← eddsaNRRealStep_map_append ι g pk₁ q₀ c₁ B, PMF.bind_map]
+    rfl]
+  exact ((hIUB.bind_apply_le B (([], []), false) cont true).trans
+    (add_le_add hideal_le hbad_le)).trans_eq (by rw [two_mul, add_right_comm])
+
+/-- Sum of single-message query-hit probabilities under `eddsaNRLogHandler` is bounded by the
+direct hash-query budget `Qro`. -/
+theorem eddsaNRLog_hit_tsum_le (ι : C ↪ ZMod q) (g pk₁ : G)
+    {B : ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))}
+    {Qro : ℕ}
+    (hB : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost) B Qro) :
+    ∑' m : M, (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).toOuterMeasure
+        {y | m ∈ y.2.2} ≤ (Qro : ℝ≥0∞) := by
+  simp_rw [PMF.toOuterMeasure_apply]
+  rw [tsum_comm]
+  refine (tsum_le_tsum (g := fun y =>
+      (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])) y * (Qro : ℝ≥0∞))
+    fun y => ?_).trans (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  by_cases hy : y ∈ (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])).support
+  · let S : Finset M := y.2.2.toFinset
+    have hS : ∑' m : M, ({z : (G × (G × ZMod q)) × (List ((G × G × M) × C) × List M) |
+          m ∈ z.2.2}.indicator
+        (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])) y) =
+        (S.card : ℝ≥0∞) * (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])) y := by
+      rw [tsum_eq_sum (s := S) fun m hm => by
+        have : m ∉ y.2.2 := by simpa [S] using hm
+        simp [Set.indicator, this]]
+      rw [Finset.sum_congr rfl (g := fun _ =>
+          (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁) B ([], [])) y) fun m hm => by
+        have : m ∈ y.2.2 := List.mem_toFinset.mp hm
+        simp [Set.indicator, this]]
+      simp [Finset.sum_const, nsmul_eq_mul]
+    rw [hS, mul_comm]
+    exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr <|
+      (List.toFinset_card_le _).trans (eddsaNRLogHandler_length_le ι g pk₁ hB y hy)) zero_le
+  · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hy]
+
+/-- Per-sample signing-oracle hop in the NR game: replaces both the initial honest signature on `m`
+and all `Qs` adaptive `Sign(sk₁, ·)` queries by HVZK simulation at total cost
+`(Qs + Qs * Qro + Qs.choose 2) / q`. -/
+theorem eddsaNR_pointwise_sign_hop {Aux : Type} (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0)
+    (x : (ZMod q)ˣ) (m : M) (aux : Aux)
+    {A : G → (G × ZMod q) → Aux →
+      ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))}
+    {Qs Qro : ℕ}
+    (hQs : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.signingCost) (A pk₁ σ₁ aux) Qs)
+    (hQro : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost) (A pk₁ σ₁ aux) Qro) :
+    let pk₁ : G := (x : ZMod q) • g
+    ((((eddsaTypedROMScheme (M := M) ι g).signCoins (x.val, pk₁) m).bind fun coins =>
+      ((OracleComp.interpret (ROMSignature.oracle C)
+        ((eddsaTypedROMScheme (M := M) ι g).sign (x.val, pk₁) m coins)).run []).bind
+        fun (σ₁, cache₁) =>
+          (ProbOracleComp.runWith
+            (ROMSignature.forgerWorldImpl (eddsaTypedROMScheme (M := M) ι g) (x.val, pk₁))
+            (A pk₁ σ₁ aux) cache₁).bind (eddsaNRFinish ι g pk₁ m)) true) ≤
+    ((PMF.uniformOfFintype C).bind fun c₁ =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun S₁ =>
+        let R₁ := S₁ • g - ι c₁ • pk₁
+        (ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) (A pk₁ (R₁, S₁) aux)
+          [((R₁, pk₁, m), c₁)]).bind (eddsaNRFinish ι g pk₁ m)) true +
+      ((Qs + Qs * Qro + Qs.choose 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
+  intro pk₁
+  rw [← PMF.bind_bind, eddsaNR_signPrefix_eq_hvzk ι g x m]
+  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.bind_apply]
+  calc ∑' c₁ : C, (PMF.uniformOfFintype C) c₁ *
+        ∑' S₁ : ZMod q, (PMF.uniformOfFintype (ZMod q)) S₁ * _
+      ≤ ∑' c₁ : C, (PMF.uniformOfFintype C) c₁ *
+          ∑' S₁ : ZMod q, (PMF.uniformOfFintype (ZMod q)) S₁ *
+            (((ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁)
+              (A pk₁ (S₁ • g - ι c₁ • pk₁, S₁) aux)
+              [((S₁ • g - ι c₁ • pk₁, pk₁, m), c₁)]).bind (eddsaNRFinish ι g pk₁ m)) true +
+            ((Qs + Qs * Qro + Qs.choose 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹) := by
+        refine tsum_le_tsum fun c₁ => mul_le_mul_of_nonneg_left (tsum_le_tsum fun S₁ =>
+          mul_le_mul_of_nonneg_left ?_ zero_le) zero_le
+        let R₁ := S₁ • g - ι c₁ • pk₁
+        have hhop := (eddsaNR_sign_hop ι hg x (hQs pk₁ (R₁, S₁) aux) (hQro pk₁ (R₁, S₁) aux)
+          [((R₁, pk₁, m), c₁)]).bind_left (eddsaNRFinish ι g pk₁ m) {true}
+        simpa only [PMF.toOuterMeasure_apply_singleton, List.length_singleton, mul_one,
+          PMF.bind_apply] using hhop
+    _ = _ := by
+        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, PMF.bind_apply]
+
+/-- Averaging `eddsaNRSim_programmed_le` over `(m, aux) ← D pk₁` under conditional min-entropy
+`Pr[m | pk₁, aux] ≤ δ` yields win probability at most `2 * Qro * δ + 1 / |C|`. -/
+theorem eddsaNR_avg_sim_le {Aux : Type} (ι : C ↪ ZMod q) (g pk₁ R₁ : G) (S₁ : ZMod q)
+    (c₁ : C) (D : G → PMF (M × Aux)) {δ : ℝ≥0}
+    (hD' : ∀ aux m, (D pk₁) (m, aux) ≤ (δ : ℝ≥0∞) * ((D pk₁).map Prod.snd) aux)
+    {A : G → (G × ZMod q) → Aux →
+      ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C) (G × (G × ZMod q))}
+    {Qro : ℕ}
+    (hQro : ∀ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost)
+        (A pk₁ (R₁, S₁) aux) Qro) :
+    ∑' p : M × Aux, (D pk₁) p *
+        ((ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) (A pk₁ (R₁, S₁) p.2)
+          [((R₁, pk₁, p.1), c₁)]).bind (eddsaNRFinish ι g pk₁ p.1)) true ≤
       2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + (Fintype.card C : ℝ≥0∞)⁻¹ := by
-    rw [eddsaNRGame_eq_hvzk]
-    simp only [PMF.bind_apply]
-    refine (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left (tsum_le_tsum fun c₁ =>
-      mul_le_mul_of_nonneg_left (tsum_le_tsum fun S₁ =>
-        mul_le_mul_of_nonneg_left (c := 2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + (Fintype.card C : ℝ≥0∞)⁻¹)
-          ?_ zero_le) zero_le) zero_le).trans_eq
-      (by simp_rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-    let pk₁ := (x : ZMod q) • g
-    let R₁ := S₁ • g - ι c₁ • pk₁
-    let B := A pk₁ (R₁, S₁)
-    have hlen : ∀ y ∈ (ProbOracleComp.runWith (ROMSignature.oracle C) B []).support,
-        y.2.length ≤ Qro := fun ⟨res, cache⟩ hy => Nat.le_of_add_right_le <|
-      (hQ pk₁ (R₁, S₁)).run_interpret_invariant (ROMSignature.oracle C)
-        (fun r s => s.length + r ≤ Qro) (fun _ _ h => by omega)
-        (fun _ q s hs _ _ hstep => by
-          have hle := RandomOracle.length_le_of_mem_support_memoize _ q s hstep
-          dsimp only at hle
-          omega)
-        (s := []) (by simp) res cache (by rwa [← ProbOracleComp.runWith_eq_run_interpret])
-    calc ∑' m, μ m * _
-        ≤ ∑' m, μ m * (2 * (ProbOracleComp.runWith (ROMSignature.oracle C) B []).toOuterMeasure
-            {y | ∃ e ∈ y.2, e.1.2.2 = m} + (Fintype.card C : ℝ≥0∞)⁻¹) :=
-          tsum_le_tsum fun m => mul_le_mul_of_nonneg_left
-            (eddsa_nr_programmed_le ι g pk₁ R₁ c₁ m B) zero_le
-      _ = 2 * (∑' m, μ m * (ProbOracleComp.runWith (ROMSignature.oracle C) B []).toOuterMeasure
-            {y | ∃ e ∈ y.2, e.1.2.2 = m}) + (Fintype.card C : ℝ≥0∞)⁻¹ := by
-          simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ← mul_assoc,
-            mul_comm _ (2 : ℝ≥0∞), mul_assoc, ENNReal.tsum_mul_left]
-      _ ≤ 2 * ((Qro : ℝ≥0∞) * (δ : ℝ≥0∞)) + (Fintype.card C : ℝ≥0∞)⁻¹ := by
-          gcongr
-          simp_rw [PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
+  calc ∑' p : M × Aux, (D pk₁) p * _
+      ≤ ∑' p : M × Aux, (D pk₁) p *
+          (2 * (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁)
+              (A pk₁ (R₁, S₁) p.2) ([], [])).toOuterMeasure {y | p.1 ∈ y.2.2} +
+            (Fintype.card C : ℝ≥0∞)⁻¹) :=
+        tsum_le_tsum fun ⟨m, aux⟩ => mul_le_mul_of_nonneg_left
+          (eddsaNRSim_programmed_le ι g pk₁ R₁ c₁ m (A pk₁ (R₁, S₁) aux)) zero_le
+    _ = 2 * (∑' aux : Aux, ∑' m : M, (D pk₁) (m, aux) *
+          (ProbOracleComp.runWith (eddsaNRLogHandler ι g pk₁)
+            (A pk₁ (R₁, S₁) aux) ([], [])).toOuterMeasure {y | m ∈ y.2.2}) +
+          (Fintype.card C : ℝ≥0∞)⁻¹ := by
+        simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+          ← mul_assoc, mul_comm _ (2 : ℝ≥0∞), mul_assoc, ENNReal.tsum_mul_left]
+        rw [tsum_prod', tsum_comm]
+    _ ≤ 2 * ((Qro : ℝ≥0∞) * (δ : ℝ≥0∞)) + (Fintype.card C : ℝ≥0∞)⁻¹ := by
+        gcongr
+        refine (tsum_le_tsum fun aux => (tsum_le_tsum fun m =>
+          mul_le_mul_of_nonneg_right (hD' aux m) zero_le).trans ?_).trans_eq
+          (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe ((D pk₁).map Prod.snd), one_mul, mul_comm])
+        simp_rw [mul_assoc, ENNReal.tsum_mul_left]
+        rw [mul_comm (δ : ℝ≥0∞), mul_assoc]
+        have hsum := eddsaNRLog_hit_tsum_le ι g pk₁ (hQro aux)
+        rw [mul_comm _ (δ : ℝ≥0∞)]
+        exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsum zero_le) zero_le
+    _ = 2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + (Fintype.card C : ℝ≥0∞)⁻¹ := by rw [mul_assoc]
+
+/-- **EdDSA Non-Resignability ROM Bound** (Cremers, Düzlü, Fiedler, Fischlin, and Janson,
+IEEE S&P 2021): for any `pk₁`-dependent sampler `D : G → PMF (M × Aux)` with conditional
+min-entropy `∀ pk₁ aux m, Pr[m | pk₁, aux] ≤ δ` (stated cleanly as
+`((D pk₁) (m, aux)).toNNReal ≤ δ * (((D pk₁).map Prod.snd) aux).toNNReal`), any nonzero generator
+`g ≠ 0`, and any adaptive adversary `A` making at most `Qs` queries to `Sign(sk₁, ·)` and at most
+`Qro` queries to the shared random oracle, `A` wins `eddsaNRGame ι g D A` with probability at most
+`2 * Qro * δ + (Qs + Qs * Qro + Qs.choose 2) / q + 1 / |C|`. -/
+theorem eddsa_nr_rom_le {Aux : Type} (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0)
+    (D : G → PMF (M × Aux)) {δ : ℝ≥0}
+    (hD : ∀ pk₁ aux m,
+      ((D pk₁) (m, aux)).toNNReal ≤ δ * (((D pk₁).map Prod.snd) aux).toNNReal)
+    {A : G → (G × ZMod q) → Aux →
+      ProbOracleComp (ROMSignature.ForgerSpec M (G × G × M) (G × ZMod q) C)
+        (G × (G × ZMod q))}
+    {Qs Qro : ℕ}
+    (hQs : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.signingCost)
+        (A pk₁ σ₁ aux) Qs)
+    (hQro : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost)
+        (A pk₁ σ₁ aux) Qro) :
+    (Game.succProbability (eddsaNRGame ι g D A) : ℝ) ≤
+      2 * (Qro : ℝ) * (δ : ℝ) +
+        ((Qs + Qs * Qro + Qs.choose 2 : ℕ) : ℝ) / q +
+        1 / Fintype.card C := by
+  let signErr : ℝ≥0∞ := ((Qs + Qs * Qro + Qs.choose 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹
+  let bound : ℝ≥0∞ := 2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + signErr + (Fintype.card C : ℝ≥0∞)⁻¹
+  have hD' : ∀ pk₁ aux m, (D pk₁) (m, aux) ≤ (δ : ℝ≥0∞) * ((D pk₁).map Prod.snd) aux :=
+    fun pk₁ aux m => by
+      rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top (D pk₁) (m, aux)),
+        ← ENNReal.coe_toNNReal (PMF.apply_ne_top ((D pk₁).map Prod.snd) aux), ← ENNReal.coe_mul]
+      exact_mod_cast hD pk₁ aux m
+  have havg : (eddsaNRGame ι g D A) true ≤ bound := by
+    rw [eddsaNRGame, eddsaTypedROMScheme_keyGen]
+    simp only [PMF.bind_map, Function.comp_def, PMF.bind_apply]
+    refine (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left (c := bound) ?_ zero_le).trans_eq
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+    let pk₁ : G := (x : ZMod q) • g
+    calc ∑' p : M × Aux, (D pk₁) p * _
+        ≤ ∑' p : M × Aux, (D pk₁) p *
+            (((PMF.uniformOfFintype C).bind fun c₁ =>
+              (PMF.uniformOfFintype (ZMod q)).bind fun S₁ =>
+                let R₁ := S₁ • g - ι c₁ • pk₁
+                (ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁) (A pk₁ (R₁, S₁) p.2)
+                  [((R₁, pk₁, p.1), c₁)]).bind (eddsaNRFinish ι g pk₁ p.1)) true + signErr) :=
+          tsum_le_tsum fun ⟨m, aux⟩ => mul_le_mul_of_nonneg_left
+            (eddsaNR_pointwise_sign_hop ι hg x m aux hQs hQro) zero_le
+      _ = (∑' c₁ : C, (PMF.uniformOfFintype C) c₁ *
+            ∑' S₁ : ZMod q, (PMF.uniformOfFintype (ZMod q)) S₁ *
+              ∑' p : M × Aux, (D pk₁) p *
+                ((ProbOracleComp.runWith (eddsaNRSimHandler ι g pk₁)
+                  (A pk₁ (S₁ • g - ι c₁ • pk₁, S₁) p.2)
+                  [((S₁ • g - ι c₁ • pk₁, pk₁, p.1), c₁)]).bind
+                    (eddsaNRFinish ι g pk₁ p.1)) true) + signErr := by
+          simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, PMF.bind_apply]
+          congr 1
+          simp_rw [← ENNReal.tsum_mul_left]
           rw [tsum_comm]
-          refine (tsum_le_tsum (g := fun y =>
-            (ProbOracleComp.runWith (ROMSignature.oracle C) B []) y *
-              ((Qro : ℝ≥0∞) * (δ : ℝ≥0∞))) fun y => ?_).trans
-            (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-          by_cases hy : y ∈ (ProbOracleComp.runWith (ROMSignature.oracle C) B []).support
-          · let S : Finset M := (y.2.map fun e => e.1.2.2).toFinset
-            have hS : ∀ m, μ m * ({z : (G × (G × ZMod q)) × List ((G × G × M) × C) |
-                ∃ e ∈ z.2, e.1.2.2 = m}.indicator
-                  (ProbOracleComp.runWith (ROMSignature.oracle C) B []) y) =
-                (ProbOracleComp.runWith (ROMSignature.oracle C) B []) y *
-                  (S : Set M).indicator μ m := fun m => by
-              have hiff : (∃ e ∈ y.2, e.1.2.2 = m) ↔ m ∈ (S : Set M) := by simp [S]
-              by_cases hm : ∃ e ∈ y.2, e.1.2.2 = m
-              · simp [Set.indicator, hm, hiff.mp hm, mul_comm]
-              · simp [Set.indicator, hm, mt hiff.mpr hm]
-            simp_rw [hS, ENNReal.tsum_mul_left, ← PMF.toOuterMeasure_apply,
-              PMF.toOuterMeasure_apply_finset]
-            refine mul_le_mul_of_nonneg_left ((Finset.sum_le_sum fun m _ => hμ' m).trans ?_) zero_le
-            simp only [Finset.sum_const, nsmul_eq_mul]
-            gcongr
-            exact_mod_cast ((List.toFinset_card_le _).trans
-              (by simpa only [List.length_map] using hlen y hy))
-          · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hy]
-      _ = 2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + (Fintype.card C : ℝ≥0∞)⁻¹ := by rw [mul_assoc]
+          refine tsum_congr fun c₁ => ?_
+          rw [tsum_comm]
+          refine tsum_congr fun S₁ => tsum_congr fun _ => by ac_rfl
+      _ ≤ (∑' c₁ : C, (PMF.uniformOfFintype C) c₁ *
+            ∑' S₁ : ZMod q, (PMF.uniformOfFintype (ZMod q)) S₁ *
+              (2 * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) + (Fintype.card C : ℝ≥0∞)⁻¹)) + signErr := by
+          gcongr with c₁ S₁
+          exact eddsaNR_avg_sim_le ι g pk₁ (S₁ • g - ι c₁ • pk₁) S₁ c₁ D (hD' pk₁)
+            (fun aux => hQro pk₁ _ aux)
+      _ = bound := by
+          simp_rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, bound]
+          ac_rfl
   rw [Game.coe_succProbability]
-  have hreal := (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (by
-    exact ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top
-      (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.natCast_ne_top _)) ENNReal.coe_ne_top,
-      ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)⟩)).mpr havg
+  dsimp only [bound, signErr] at havg
+  have h1 : (2 : ℝ≥0∞) * (Qro : ℝ≥0∞) * (δ : ℝ≥0∞) ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.natCast_ne_top _))
+      ENNReal.coe_ne_top
+  have h2 : ((Qs + Qs * Qro + Qs.choose 2 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero))
+  have h3 : (Fintype.card C : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  have hreal := (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
+    (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨h1, h2⟩, h3⟩)).mpr havg
   ennreal_to_real at hreal
-  simpa only [one_div] using hreal
+  simpa only [div_eq_mul_inv, one_mul] using hreal
 
 omit [DecidableEq G] in
 /-- **Defensive Counterexample (Omitting `pk` from the Challenge Hash Breaks DEO):**
@@ -1599,8 +2021,8 @@ private example :
 private example :
     let _ : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     let ι₀ : Unit ↪ ZMod 3 := ⟨fun () => 0, fun _ _ _ => rfl⟩
-    Game.succProbability (eddsaNRGame ι₀ (1 : ZMod 3) (PMF.pure false)
-      (fun pk₁ _ => pure (if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3))))) =
+    Game.succProbability (eddsaNRGame ι₀ (1 : ZMod 3) (fun _ => PMF.pure (false, ()))
+      (fun pk₁ _ _ => pure (if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3))))) =
       1 := by
   intro _ ι₀
   have hver : ∀ pk : ZMod 3, (schnorr ι₀ (1 : ZMod 3)).verify pk 0 () 0 = true := fun pk =>
@@ -1608,15 +2030,13 @@ private example :
       simp only [smul_eq_mul, mul_one, zero_add, zero_eq_mul]
       left
       rfl)
-  have hgame : eddsaNRGame ι₀ (1 : ZMod 3) (PMF.pure false)
-      (fun pk₁ _ => pure (if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3)))) =
+  have hgame : eddsaNRGame ι₀ (1 : ZMod 3) (fun _ => PMF.pure (false, ()))
+      (fun pk₁ _ _ => pure (if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3)))) =
       PMF.pure true := by
-    rw [eddsaNRGame_eq_hvzk]
     have hpt (pk₁ R₁ : ZMod 3) :
-        (ProbOracleComp.runWith (ROMSignature.oracle Unit)
-          (eddsaNRCheck ι₀ (1 : ZMod 3) pk₁ false
-            (pure (if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3)))))
-          [((R₁, pk₁, false), ())]).map Prod.fst = PMF.pure true := by
+        eddsaNRFinish ι₀ (1 : ZMod 3) pk₁ false
+          ((if pk₁ = 1 then (2 : ZMod 3) else 1, ((0 : ZMod 3), (0 : ZMod 3))),
+            [((R₁, pk₁, false), ())]) = PMF.pure true := by
       have hne : (if pk₁ = 1 then (2 : ZMod 3) else 1) ≠ 0 ∧
           (if pk₁ = 1 then (2 : ZMod 3) else 1) ≠ pk₁ := by
         split_ifs with h
@@ -1630,14 +2050,18 @@ private example :
           List ((ZMod 3 × ZMod 3 × Bool) × Unit)).lookup
             ((0 : ZMod 3), if pk₁ = 1 then (2 : ZMod 3) else 1, false) = none := by
         simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hqne]
-      rw [eddsaNRCheck, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind]
-      dsimp only [eddsaNRStep]
+      dsimp only [eddsaNRFinish, eddsaNRStep]
       rw [ite_eq_left hne.2, runWith_liftRight_eddsaVerify]
       simp only [StateT.run, ROMSignature.oracle, memoize_of_none _ _ _ hnone,
         Probability.PMF.uniformOfFintype_unit, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
         PMF.pure_bind, PMF.pure_map, hne.1, ne_eq, not_false_eq_true, decide_true, Bool.true_and,
         hver]
-    simp only [PMF.pure_bind, hpt, PMF.bind_const]
+    rw [eddsaNRGame, eddsaTypedROMScheme_keyGen]
+    simp only [PMF.bind_map, Function.comp_def, PMF.pure_bind, ← PMF.bind_bind]
+    refine (congrArg (PMF.bind _) (funext fun x => ?_)).trans (PMF.bind_const _ _)
+    rw [eddsaNR_signPrefix_eq_hvzk ι₀ (1 : ZMod 3) x false]
+    simp only [PMF.bind_bind, Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, PMF.bind_map,
+      Function.comp_def, ProbOracleComp.runWith_pure, hpt, PMF.bind_const]
   rw [hgame]
   apply NNReal.coe_injective
   simp [Game.coe_succProbability]
