@@ -13,30 +13,42 @@ public import CslibFrontier.Computability.Circuit.Topology
 /-!
 # Materialized wire-labelling tables
 
-Given a circuit topology `τ : Circuit.Topology n m s`, a wire-labelling round
-`step : (Wire n s → α) → Wire n s → α`, and an initial constant value `init : α`,
-`Cslib.Circuits.wireTable` materializes the `n + s`-round iterate
-`step^[n + s] (fun _ => init)` into a `Vector α (n + s)` indexed by `Cslib.Circuits.Wire.toNat`.
+Given a circuit topology `τ : Circuit.Topology n m s`, a wire-labelling step
+`step : (Wire n s → α) → Wire n s → α`, and a fallback value `init : α`,
+`Cslib.Circuits.wireTable` builds a `Vector α (n + s)` indexed by `Cslib.Circuits.Wire.toNat` via
+a single forward pass in wire-number order when `τ.IsOrdered` holds and via `n + s` synchronous
+`Vector` rounds from `init` otherwise. Indexing the resulting vector at `w.toNat` agrees with
+`step^[n + s] (fun _ => init) w` whenever `τ.IsOrdered → IsLocal step`
+(`Cslib.Circuits.getElem_wireTable`); on an ordered topology, a non-local `step` reading a wire at
+or above the current index observes `init` rather than values updated across synchronous rounds.
 
-When `τ.IsOrdered` holds (decided via `Cslib.Circuits.Circuit.Topology.instDecidableIsOrdered` in
-`O(s + ∑ g, τ.arity g)` wire-index comparisons), `wireTable` runs a single forward pass over the
-`n + s` wires, performing `n + s` vector writes and `n + s` calls to `step`; agreement with
-`step^[n + s] (fun _ => init)` holds whenever `IsLocal step` (`Cslib.Circuits.getElem_wireTable`).
-When `τ` is not ordered, `wireTable` runs `n + s` materialized synchronous `Vector` rounds,
-performing `n + s` initial writes plus `(n + s) ^ 2` vector writes and `(n + s) ^ 2` calls to
-`step`, matching `step^[n + s] (fun _ => init)` unconditionally. In both branches, each wire read
-performed by `step` through its lookup callback is an `O(1)` table lookup, and the total number of
-table reads and runtime depend on the reads and per-wire work performed by `step`.
+At the source level, `wireTable` decides `τ.IsOrdered` via
+`Cslib.Circuits.Circuit.Topology.instDecidableIsOrdered` using at most `∑ g, τ.arity g`
+gate-argument wire-number comparisons `(τ.wires g k).toNat < n + g.val` across the `s` gates
+(along with the `Fin` loop-bound comparisons, short-circuiting on the first out-of-order argument
+wire). On the ordered branch, starting from `Array.emptyWithCapacity (n + s)`, it makes `n + s`
+calls to `step` and `n + s` calls to `Vector.push`, passing a lookup callback that performs one
+index comparison `w.toNat < i` and at most one indexed `Vector` read per lookup call; under
+Lean's reference-counted array implementation, `Vector.push` updates the buffer in place only while
+the prefix array remains uniquely referenced, whereas a `step` result that retains the lookup
+callback (such as a function-valued label closing over it) keeps each prefix shared and makes the
+next `Vector.push` copy that prefix even with spare capacity and zero lookup calls while filling
+the table. On the unordered branch, it constructs `Vector.replicate (n + s) init` and `n + s`
+round vectors via `Vector.ofFn` of length `n + s` (making `(n + s) ^ 2` calls to `step`, with
+`n + s` pushes per `Vector.ofFn`), passing a lookup callback that performs one indexed `Vector`
+read from the previous round's vector per lookup call. In both branches, `τ.arity` bounds only the
+`τ.IsOrdered` check, while the number of lookup callback calls and indexed reads made during
+tabulation is determined by `step`.
 
 ## Main definitions
 
-* `Cslib.Circuits.wireTable`: materialized wire table computing `n + s` rounds of a wire-labelling
-  step.
+* `Cslib.Circuits.wireTable`: wire-indexed `Vector` built by a single forward pass of `step` when
+  `τ.IsOrdered` holds and by `n + s` synchronous `Vector` rounds from `init` otherwise.
 
 ## Main results
 
 * `Cslib.Circuits.getElem_wireTable`: indexing `wireTable` at `w.toNat` equals
-  `step^[n + s] (fun _ => init) w` whenever `step` is local on ordered topologies.
+  `step^[n + s] (fun _ => init) w` whenever `τ.IsOrdered → IsLocal step`.
 -/
 
 public section
@@ -97,26 +109,39 @@ private theorem getElem_roundsTable {α : Type*} {n s : ℕ}
     exact congrFun (congrArg (step^[r]) (funext fun v => by
       simp only [Vector.getElem_ofFn, Wire.ofNat_toNat])) w
 
-/-- Materialize `n + s` rounds of `step` from the constant `init` labelling into a `Vector`
-indexed by wire number.
+/-- Build a `Vector α (n + s)` indexed by `Wire.toNat` by running a single forward pass of `step`
+in wire-number order when `τ.IsOrdered` holds and `n + s` synchronous `Vector` rounds from `init`
+otherwise.
 
-* **Ordering test (`τ.IsOrdered`):** scans gate argument wires using `τ.IsOrdered` decidability in
-  `O(s + ∑ g, τ.arity g)` wire-index comparisons (short-circuiting on the first out-of-order wire).
-* **Ordered fast path (`τ.IsOrdered`):** runs a single forward pass performing `n + s` vector
-  writes and `n + s` invocations of `step`, supplying a lookup callback that answers each wire read
-  in `O(1)` time (returning `init` for any wire at or above the current index). Agreement with
-  `step^[n + s] (fun _ => init)` requires `IsLocal step` (`getElem_wireTable`), since a non-local
-  step reading a higher-numbered wire observes `init` in a single pass rather than that wire's
-  updated value across synchronous rounds.
-* **Unordered fallback (`¬ τ.IsOrdered`):** initializes a constant `Vector` of length `n + s` and
-  runs `n + s` materialized synchronous `Vector` rounds, performing `n + s` initial writes plus
-  `(n + s) ^ 2` vector writes and `(n + s) ^ 2` invocations of `step`, supplying a lookup callback
-  that answers each wire read in `O(1)` time from the previous round's vector and matching
-  `step^[n + s] (fun _ => init)` unconditionally.
+* **Ordering check (`τ.IsOrdered`):** decides whether every gate's argument wire numbers lie below
+  `n + g.val` via `Circuit.Topology.instDecidableIsOrdered`. At the source level, this evaluates at
+  most `∑ g, τ.arity g` wire-number comparisons `(τ.wires g k).toNat < n + g.val` across the `s`
+  gates (along with the `Fin` loop-bound comparisons, short-circuiting on the first out-of-order
+  argument wire).
+* **Ordered branch (`τ.IsOrdered`):** tabulates wires in increasing `Wire.toNat` order (`0` to
+  `n + s - 1`), passing `step` a lookup callback that reads already-computed prefix entries below
+  the current index and returns `init` at or above it; this agrees with
+  `step^[n + s] (fun _ => init)` when `IsLocal step` (`getElem_wireTable`), whereas a non-local
+  step reading a wire at or above the current index observes `init` rather than values updated
+  across synchronous rounds. At the source level, starting from `Array.emptyWithCapacity (n + s)`,
+  this branch makes `n + s` calls to `step` and `n + s` calls to `Vector.push`, and each lookup
+  callback call performs one index comparison `w.toNat < i` and at most one indexed `Vector` read.
+  Under Lean's reference-counted array implementation, `Vector.push` avoids copying the prefix only
+  while the prefix array remains uniquely referenced: if `step` retains the lookup callback (for
+  example by returning a function-valued label closing over it), each retained closure holds a
+  reference to that prefix and makes the next `Vector.push` copy it even with spare capacity and
+  zero lookup calls while filling the table.
+* **Unordered branch (`¬ τ.IsOrdered`):** iterates `n + s` synchronous rounds starting from
+  `Vector.replicate (n + s) init`, tabulating `step` at all `n + s` wires each round against a
+  lookup callback reading the previous round's vector, matching `step^[n + s] (fun _ => init)`
+  without a locality hypothesis. At the source level, this branch constructs one
+  `Vector.replicate (n + s) init` and `n + s` round vectors via `Vector.ofFn` of length `n + s`
+  (making `(n + s) ^ 2` calls to `step`, with `n + s` pushes per `Vector.ofFn`), and each lookup
+  callback call performs one indexed `Vector` read from the previous round's vector.
 
-In both branches, the topology arities bound only the ordering test above, not the table reads made
-by an arbitrary `step` callback; total table reads and runtime additionally depend on how many
-wires `step` reads through its lookup callback and what work `step` performs per wire. -/
+In both branches, the topology arities `τ.arity` bound only the `τ.IsOrdered` check above, not the
+lookup callback calls made by `step`; total lookup callback calls and indexed `Vector` reads depend
+on how many times `step` invokes its lookup callback. -/
 def wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
     (step : (Wire n s → α) → Wire n s → α) (init : α) : Vector α (n + s) :=
   if τ.IsOrdered then
@@ -124,8 +149,9 @@ def wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
   else
     roundsTable step (n + s) (Vector.replicate (n + s) init)
 
-/-- Reading `wireTable τ step init` at any wire agrees with `step^[n + s] (fun _ => init)`
-whenever `step` is local on ordered topologies. -/
+/-- Reading `wireTable τ step init` at `w.toNat` agrees with `step^[n + s] (fun _ => init) w`
+whenever `τ.IsOrdered → IsLocal step` (requiring `IsLocal step` on the ordered single-pass branch
+and holding unconditionally on the unordered synchronous-round branch). -/
 theorem getElem_wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
     (step : (Wire n s → α) → Wire n s → α) (init : α)
     (hLocal : τ.IsOrdered → IsLocal step) (w : Wire n s) :
