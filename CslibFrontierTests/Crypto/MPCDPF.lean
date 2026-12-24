@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.DCF.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.DPF.Concrete
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.UniformMod
 meta import CslibFrontier.Crypto.Protocols.MPC.DCF
 meta import CslibFrontier.Crypto.Protocols.MPC.DPF.Tree
 meta import Mathlib.Data.ZMod.Basic
@@ -23,7 +24,8 @@ Concrete evaluations and negative boundary witnesses for:
    (`¬ brokenTreeDPF.Correct`).
 3. DCF (`<` and `≤`) and DIF over `ZMod 7` and `ZMod 8` (top endpoint `b = 111`, empty `a > b`,
    singleton `a = b`, depth `d = 0`, and exact wire lengths `35` / `70`).
-4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations.
+4. Concrete DPF/PIR exact boundaries, parameter regimes, and separations, plus positive and
+   negative `hconv` witnesses for `treeDPF_privacy_eq` and `treeDPF_privacy_le`.
 5. Concrete DCF/DIF polynomial-time bounds, non-CI / finite-control separations, and `< 1` regimes.
 6. Executable `#guard` regression checks at depths `32` and `64` and `@[csimp]` agreement checks
    for `dpfEvalPrefix`, `dpfGenTail`, `dcfGenCWs`, `dcfEval`, and `decodeDCFKey`.
@@ -181,9 +183,76 @@ example :
 section DPFConcreteSecurity
 
 open Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal Cslib.Probability.PMF
 
 /-! ### 3. Concrete DPF/PIR exact boundaries, parameter regimes, and separations -/
+
+-- Positive `treeDPF_privacy_eq` witnesses (`Out = BitString 4` with `id` and `Out = ZMod 2` with
+-- `convZMod2`), plus negative/boundary witnesses showing `hconv` fails whenever `|Out| ∤ 2^κ` and
+-- `treeDPF_privacy_le` bounds `ZMod 7` with exact conversion statistical distance `5 / 56`.
+private theorem map_convZMod2_uniform :
+    (PMF.uniformOfFintype (BitString 4)).map convZMod2 = PMF.uniformOfFintype (ZMod 2) := by
+  have hcomp : convZMod2 =
+      (fun b : Bool => if b then (1 : ZMod 2) else 0) ∘ (fun s : BitString 4 => s 0) := rfl
+  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_eval (0 : Fin 4)]
+  let e : Bool ≃ ZMod 2 :=
+    { toFun := fun b => if b then 1 else 0
+      invFun := fun z => decide (z = 1)
+      left_inv := by decide
+      right_inv := by decide }
+  exact PMF.uniformOfFintype_map_equiv e
+
+example (D4 : DPFTreeKey 4 3 (BitString 4) → PMF Bool) (D2 : DPFTreeKey 4 3 (ZMod 2) → PMF Bool) :
+    (Game.advantage ((ProbComp.eval (treeDPFKeyProg toyPRG id false targetAlpha seed0)).bind D4)
+      ((ProbComp.eval (treeDPFSimKey 4 3 (BitString 4))).bind D4) : ℝ) =
+      (3 : ℕ) * toyPRG.advantage (treeDPFReduction false toyPRG id targetAlpha seed0 D4) ∧
+    (Game.advantage ((ProbComp.eval (treeDPFKeyProg toyPRG convZMod2 false targetAlpha 1)).bind D2)
+      ((ProbComp.eval (treeDPFSimKey 4 3 (ZMod 2))).bind D2) : ℝ) =
+      (3 : ℕ) * toyPRG.advantage (treeDPFReduction false toyPRG convZMod2 targetAlpha 1 D2) :=
+  ⟨treeDPF_privacy_eq toyPRG id (PMF.map_id _) false targetAlpha seed0 D4,
+   treeDPF_privacy_eq toyPRG convZMod2 map_convZMod2_uniform false targetAlpha 1 D2⟩
+
+example (D7 : DPFTreeKey 4 3 (ZMod 7) → PMF Bool) :
+    (¬ ∃ convert : BitString 4 → ZMod 7,
+      (PMF.uniformOfFintype (BitString 4)).map convert = PMF.uniformOfFintype (ZMod 7)) ∧
+    (∀ κ : ℕ, ¬ ∃ convert : BitString κ → ZMod 7,
+      (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype (ZMod 7)) ∧
+    (¬ ∃ convert : BitString 0 → ZMod 2,
+      (PMF.uniformOfFintype (BitString 0)).map convert = PMF.uniformOfFintype (ZMod 2)) ∧
+    (¬ ∃ convert : BitString 4 → BitString 5,
+      (PMF.uniformOfFintype (BitString 4)).map convert = PMF.uniformOfFintype (BitString 5)) ∧
+    dist ((PMF.uniformOfFintype (BitString 4)).map convZMod7)
+      (PMF.uniformOfFintype (ZMod 7)) = 5 / 56 ∧
+    (Game.advantage ((ProbComp.eval (treeDPFKeyProg toyPRG convZMod7 false targetAlpha 5)).bind D7)
+      ((ProbComp.eval (treeDPFSimKey 4 3 (ZMod 7))).bind D7) : ℝ) ≤
+      (3 : ℕ) * toyPRG.advantage (treeDPFReduction false toyPRG convZMod7 targetAlpha 5 D7) +
+        5 / 56 := by
+  have hdist : dist ((PMF.uniformOfFintype (BitString 4)).map convZMod7)
+      (PMF.uniformOfFintype (ZMod 7)) = 5 / 56 := by
+    have hmap : (PMF.uniformOfFintype (BitString 4)).map convZMod7 =
+        (PMF.uniformOfFintype (Fin (2 ^ 4))).map fun x => (x.val : ZMod 7) := by
+      have hc : convZMod7 = (fun x : Fin (2 ^ 4) => (x.val : ZMod 7)) ∘ equivFin 4 := rfl
+      rw [hc, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (equivFin 4)]
+    rw [hmap, Probability.PMF.dist_eq]
+    simp_rw [Probability.PMF.toReal_map_natCast_apply (2 ^ 4) 7,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, ZMod.card]
+    change (∑ r : Fin 7,
+      |((2 ^ 4 / 7 + if r.val < 2 ^ 4 % 7 then 1 else 0 : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ) -
+        ((7 : ℕ) : ℝ)⁻¹|) / 2 = 5 / 56
+    simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, Fin.val_zero, Fin.val_succ, add_zero]
+    norm_num
+  refine ⟨?_, ?_, ?_, ?_, hdist, ?_⟩
+  · rw [exists_convert_map_uniform_eq_iff, ZMod.card]; decide
+  · intro κ
+    rw [exists_convert_map_uniform_eq_iff, ZMod.card]
+    intro hdvd
+    have hcop : Nat.Coprime 7 (2 ^ κ) := (by decide : Nat.Coprime 7 2).pow_right κ
+    have h1 : 7 ∣ 1 := hcop.dvd_of_dvd_mul_right (by simpa using hdvd)
+    omega
+  · rw [exists_convert_map_uniform_eq_iff, ZMod.card]; decide
+  · rw [exists_convert_map_uniform_eq_iff, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    decide
+  · simpa only [hdist] using treeDPF_privacy_le toyPRG convZMod7 false targetAlpha 5 D7
 
 example :
     (dyadicSize 4 : ℝ≥0) * (1 / 16) < 1 ∧
