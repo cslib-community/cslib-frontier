@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Common
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Open-Path Pass and Slot I/O for Two-Pass In-Place Value Permutation (`ValPerm.OpenPath`)
@@ -136,18 +137,6 @@ private theorem slice_elem_bounds {base i len width : ℕ} (hi : i < len) :
 private theorem done_elem_bounds {base i len : ℕ} (hi : i < len) :
     base ≤ base + i ∧ base + i + 1 ≤ base + len :=
   ⟨Nat.le_add_right _ _, by omega⟩
-
-private theorem slice_elem_disj {base i j width : ℕ} (hne : i ≠ j) :
-    BitSliceDisj (base + i * width) width (base + j * width) width := by
-  by_cases hlt : i < j
-  · have hm := Nat.mul_le_mul_right width (show i + 1 ≤ j by omega)
-    rw [Nat.add_mul, Nat.one_mul] at hm
-    left
-    omega
-  · have hm := Nat.mul_le_mul_right width (show j + 1 ≤ i by omega)
-    rw [Nat.add_mul, Nat.one_mul] at hm
-    right
-    omega
 
 /-- Tight bit-span covering `len` strided `kw`-bit slices at offsets `i * stride` (`i < len`). -/
 @[expose] def stridedSpan (len kw stride : ℕ) : ℕ :=
@@ -998,8 +987,11 @@ private theorem readDone_writeNewAndDone {w : ℕ} {e : ValPermEnv}
     exact readBitsAt_writeBitsAt_self _ _ 1 w _ (by omega)
   · rw [ite_eq_right hjx]
     have hd_jx : BitSliceDisj (e.doneBitOff + j.val) 1 (e.doneBitOff + x.val) 1 := by
-      simpa only [Nat.mul_one] using
-        slice_elem_disj (base := e.doneBitOff) (width := 1) (fun h => hjx (Fin.ext h))
+      rcases Cslib.Tactic.StrideOmega.mul_trichotomy j.val x.val 1 with
+        ⟨_, hm⟩ | ⟨he, _⟩ | ⟨_, hm⟩
+      · exact Or.inl (by omega)
+      · exact absurd (Fin.ext he) hjx
+      · exact Or.inr (by omega)
     have hd_jn := bitSliceDisj_sub_right (done_elem_bounds j.isLt) (hg.new_done_disj x)
     exact (readBitsAt_writeBitsAt_of_disjoint hw hd_jx.symm m1 1).trans
       (readBitsAt_writeBitsAt_of_disjoint hw hd_jn mem val)
