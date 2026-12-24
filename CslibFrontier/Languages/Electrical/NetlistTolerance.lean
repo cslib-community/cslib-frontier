@@ -236,11 +236,14 @@ private theorem substitute_branch (D : ToleranceDecl) (θ : List ℚ) (P : Parse
 
 /-- If an instance has a resistor, capacitor or inductor on a branch, so has the netlist. -/
 theorem isSome_value?_of_substitute {D : ToleranceDecl} {θ : List ℚ} {P : ParsedNetlist} {b : ℕ}
-    (hb : b < P.netlist.branches.length)
     (h : ((D.substitute θ P).netlist.branch b).elem.value?.isSome) :
     (P.netlist.branch b).elem.value?.isSome := by
-  have hb' : b < (D.substitute θ P).netlist.branches.length := by
-    rwa [(substitute_probes D θ P).2.2.2.2.2]
+  have hl := (substitute_probes D θ P).2.2.2.2.2
+  by_cases hb : b < P.netlist.branches.length
+  swap
+  · rw [Netlist.branch, List.getD_eq_default _ _ (by omega)] at h ⊢
+    exact h
+  have hb' := hl ▸ hb
   rw [Netlist.branch, List.getD_eq_getElem _ _ hb', substitute_branch D θ P hb] at h
   rw [Netlist.branch, List.getD_eq_getElem _ _ hb]
   cases h₁ : P.branchNames[b]?.bind (D.valueOf θ) <;>

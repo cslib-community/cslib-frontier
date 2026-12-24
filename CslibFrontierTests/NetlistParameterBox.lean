@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 import CslibFrontier.Languages.Electrical.NetlistParameterBoxCriterion
 import CslibFrontier.Tactic.DecideParse
 
@@ -770,8 +771,13 @@ example (cert : ParameterBoxCert) :
 example : matchedCert.check (matchedBox ++ [⟨[("R9".toList, 1)], 1, 2⟩]) matchedParsed = true := by
   decide +kernel
 
-/-- **A parameter that sets a source** is rejected. -/
-example : matchedCert.check (matchedBox ++ [⟨[("V1".toList, 1)], 1, 2⟩]) matchedParsed = false := by
+/-- **A parameter that sets a source** is rejected, for every certificate. -/
+example (cert : ParameterBoxCert) :
+    cert.check (matchedBox ++ [⟨[("V1".toList, 1)], 1, 2⟩]) matchedParsed = false := by
+  by_contra h
+  have := ((ParameterBoxCert.exists_check_iff (by decide +kernel)).1
+    ⟨cert, (Bool.not_eq_false _).mp h⟩).2.1
+  revert this
   decide +kernel
 
 end CslibFrontierTests.NetlistParameterBox

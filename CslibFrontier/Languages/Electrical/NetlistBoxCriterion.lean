@@ -287,14 +287,13 @@ theorem NetlistBoxCert.exists_check_iff (hP : P.netlist.check = true) :
   · rintro ⟨cert, h⟩
     obtain ⟨-, hrs, -, hs⟩ := ValueRangeCert.exists_check_iff_isStable.1 ⟨_, h⟩
     have hrs' : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome :=
-      fun r hr => ToleranceDecl.isSome_value?_of_substitute (ToleranceDecl.mem_valueRanges.1 hr).1
-        (hrs.2 r hr).2.1
+      fun r hr => ToleranceDecl.isSome_value?_of_substitute (hrs.2 r hr).2.1
     refine ⟨fun r hr => ⟨hrs' r hr, (hrs.2 r hr).2.2.1⟩, fun v hv => ?_⟩
     obtain ⟨M, α, hα, H⟩ := hs v hv
     exact ⟨M, α, hα, ((ToleranceDecl.variesTo_netlist D P _ hrs').isStableFromEveryState_iff
       (List.forall_mem_map.2 hrs') v).1 H⟩
   · rintro ⟨hrs, hs⟩
-    -- the centre: all parameters at their lower ends
+    -- the centre: all parameters at their `lo`
     obtain ⟨hc, hrs', hval⟩ := ToleranceDecl.substitute_lo hP hrs
     have hvar := ToleranceDecl.variesTo_netlist D P (D.map (·.lo)) fun r hr => (hrs r hr).1
     obtain ⟨cert, h⟩ := (ValueRangeCert.exists_check_iff_of_value_mem fun r hr =>

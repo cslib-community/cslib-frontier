@@ -168,14 +168,14 @@ theorem le_exp_mul_sub_mul_of_hasDerivWithinAt {V V' : ℝ → ℝ} {K a : ℝ}
   simp only [sub_self, mul_zero, neg_zero, Real.exp_zero, one_mul, Real.exp_neg] at h
   exact (inv_mul_le_iff₀ (Real.exp_pos _)).1 h
 
-/-- **A decay bound with a greater constant and a lesser rate.** The constant need not be assumed
-nonnegative: the bound `K ≤ M K` at the time `0` gives `K = 0` or `1 ≤ M`. -/
+/-- **A decay bound with a greater constant and a lesser rate.** The sign of `M'` matters only
+for `K ≠ 0`. If the bound `K ≤ M K` at the time `0` is known, `0 ≤ M' K` follows from it. -/
 theorem Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul {M M' α α' K t : ℝ} (hK : 0 ≤ K)
-    (h0 : K ≤ M * K) (hM : M ≤ M') (hα : α' ≤ α) (ht : 0 ≤ t) :
+    (hM' : 0 ≤ M' * K) (hM : M ≤ M') (hα : α' ≤ α) (ht : 0 ≤ t) :
     M * Real.exp (-(α * t)) * K ≤ M' * Real.exp (-(α' * t)) * K := by
   rcases hK.eq_or_lt with rfl | hK
   · simp
-  have hM' : 0 ≤ M' := by nlinarith
+  have hM' := nonneg_of_mul_nonneg_left hM' hK
   gcongr
 
 /-- A constant bounded by a decaying exponential on `[0, ∞)` is not positive. -/

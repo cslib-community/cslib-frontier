@@ -106,31 +106,19 @@ theorem mem_valueRanges_onBox {a b : ℕ → ℚ} {r : ValueRange} :
   obtain ⟨h₁, h₂⟩ := ends_onBox a b (lt_length_of_setterOf hn)
   rw [h₁, h₂]
 
-/-- A branch with a range over one box of parameters has one over every box. -/
-theorem exists_mem_valueRanges_onBox {a b : ℕ → ℚ} {r : ValueRange}
-    (hr : r ∈ (D.onBox a b).valueRanges P) (a' b' : ℕ → ℚ) :
-    ∃ (s : ℕ × ℚ) (r' : ValueRange), P.branchNames[r.branch]?.bind D.setterOf = some s ∧
-      r' ∈ (D.onBox a' b').valueRanges P ∧ r'.branch = r.branch ∧
-      r.lo = min (s.2 * a s.1) (s.2 * b s.1) ∧
-      r'.lo = min (s.2 * a' s.1) (s.2 * b' s.1) ∧ r'.hi = max (s.2 * a' s.1) (s.2 * b' s.1) := by
-  obtain ⟨hb, s, hs, hlo, -⟩ := mem_valueRanges_onBox.1 hr
-  exact ⟨s, ⟨r.branch, min (s.2 * a' s.1) (s.2 * b' s.1), max (s.2 * a' s.1) (s.2 * b' s.1)⟩, hs,
-    mem_valueRanges_onBox.2 ⟨hb, s, hs, rfl, rfl⟩, rfl, hlo, rfl, rfl⟩
-
 /-- The declared branches do not depend on the ranges. -/
 theorem map_branch_valueRanges_onBox (a b : ℕ → ℚ) :
     ((D.onBox a b).valueRanges P).map (·.branch) = (D.valueRanges P).map (·.branch) := by
   simp only [valueRanges_eq, List.map_filterMap, Option.map_map,
     funext (setterOf_onBox (D := D) a b), Function.comp_def]
 
-/-- Admitted values that lie in a box are admitted for the declaration on that box. -/
-theorem Admits.onBox {θ : List ℚ} (hθ : D.Admits θ) {a b : ℕ → ℚ}
-    (h : ∀ i < D.length, a i ≤ θ.getD i 0 ∧ θ.getD i 0 ≤ b i) : (D.onBox a b).Admits θ := by
-  have hl : (D.onBox a b).length = D.length := by simp [ToleranceDecl.onBox]
-  refine admits_iff_forall_getD.2 ⟨hl.trans hθ.length_eq, fun i hi => ?_⟩
-  rw [hl] at hi
+/-- The values `θ` are admitted on a box if there is one per parameter and they lie in the box. -/
+theorem admits_onBox_iff {θ : List ℚ} {a b : ℕ → ℚ} : (D.onBox a b).Admits θ ↔
+    D.length = θ.length ∧ ∀ i < D.length, a i ≤ θ.getD i 0 ∧ θ.getD i 0 ≤ b i := by
+  have hl : (D.onBox a b).length = D.length := by simp [onBox]
+  rw [admits_iff_forall_getD, hl]
+  refine and_congr_right fun _ => forall_congr' fun i => forall_congr' fun hi => ?_
   rw [(ends_onBox a b hi).1, (ends_onBox a b hi).2]
-  exact h i hi
 
 /-- With its own ranges, a declaration is unchanged. -/
 theorem onBox_lowerEnd_upperEnd (D : ToleranceDecl) : D.onBox D.lowerEnd D.upperEnd = D := by
@@ -197,14 +185,13 @@ theorem checkReduction_onBox {cert' : ValueRangeCert} {c : Netlist} {a b : ℕ �
 
 /-- **An accepted leaf is an accepted certificate for its box**: for the ranges of the elements over
 the box `[a, b]` of parameters, with the shared reduction. -/
-theorem check_leaf {t : BoxTree BoxLyapunovCert} {a b : ℕ → ℚ} (h : cert.check D P = true)
-    (ht : checkLeaf cert.dec cert.real D P (D.substitute cert.centre P).netlist t a b = true) :
-    ValueRangeCert.check ⟨cert.dec, cert.real, t⟩ (D.substitute cert.centre P).netlist
-      ((D.onBox a b).valueRanges P) = true := by
-  simp only [check, Bool.and_eq_true] at h
+theorem check_leaf {cert' : ValueRangeCert} {c : Netlist} {t : BoxTree BoxLyapunovCert}
+    {a b : ℕ → ℚ} (h : cert'.checkReduction c (D.valueRanges P) = true)
+    (ht : checkLeaf cert'.dec cert'.real D P c t a b = true) :
+    ValueRangeCert.check ⟨cert'.dec, cert'.real, t⟩ c ((D.onBox a b).valueRanges P) = true := by
   simp only [checkLeaf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at ht
   rw [ValueRangeCert.check, Bool.and_eq_true]
-  exact ⟨checkReduction_onBox (cert' := ⟨cert.dec, cert.real, t⟩) h.1.2 ht.1, ht.2⟩
+  exact ⟨checkReduction_onBox (cert' := ⟨cert'.dec, cert'.real, t⟩) h ht.1, ht.2⟩
 
 /-- **Stability of every instance.** If `cert` is accepted for the netlist `P` and the declaration
 `D`, there are `M` and `α > 0` such that for **every** admitted `θ` the circuit of
@@ -224,10 +211,11 @@ theorem exists_stable_of_check (h : cert.check D P = true) :
       have hc : NetlistBoxCert.check ⟨⟨cert.dec, cert.real, t⟩, cert.centre⟩ (D.onBox a b) P =
           true := by
         rw [NetlistBoxCert.check, ToleranceDecl.substitute_onBox]
-        exact check_leaf h hab
+        exact check_leaf (cert' := ⟨cert.dec, cert.real, .leaf default⟩) ht.1.2 hab
       obtain ⟨M, α, hα, H⟩ := NetlistBoxCert.exists_stable_of_check hc
       refine ⟨M, α, hα, fun x hx θ hθ hxθ => ?_⟩
-      have := H θ (hθ.onBox fun i _ => by exact_mod_cast hxθ i ▸ hx i)
+      have := H θ (ToleranceDecl.admits_onBox_iff.2
+        ⟨hθ.length_eq, fun i _ => by exact_mod_cast hxθ i ▸ hx i⟩)
       rwa [ToleranceDecl.substitute_onBox] at this)
     cert.lyap ht.2
   refine ⟨M, α, hα, fun θ hθ => H (fun i => θ.getD i 0) (fun i => ?_) θ hθ fun _ => rfl⟩
@@ -245,7 +233,8 @@ theorem check_eq_false_of_instability {θ : List ℚ} (hθ : D.Admits θ)
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hr hα (hs θ hθ)
+  exact NetlistInstabilityCert.not_isStableWith h hα
+    (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end ParameterBoxCert
 

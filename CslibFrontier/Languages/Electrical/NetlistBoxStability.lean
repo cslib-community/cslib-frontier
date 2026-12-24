@@ -519,7 +519,9 @@ theorem IsStableWith.mono {c : Netlist} {k : ℕ} {Q : Matrix (Fin k) (Fin c.siz
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
   refine ⟨z₀, h₁, h₂, fun φ i hφ t ht => (h₃ φ i hφ t ht).trans
     (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
-  simpa using h₃ φ i hφ 0 le_rfl
+  have h0 := h₃ φ i hφ 0 le_rfl
+  simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
+  exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _)))
 
 end Netlist
 
@@ -643,7 +645,9 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
       obtain ⟨z₀, h₁, h₂, h₃⟩ := hQ T hT
       refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
         (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hβ ht)⟩
-      simpa using h₃ z hz 0 le_rfl)
+      have h0 := h₃ z hz 0 le_rfl
+      simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
+      exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _))))
     (fun d a b hd' => by
       have hly := d.isLyapunov_of_check hd'
       rw [RatLTI.parametricLoop_boxRanges, ← hloop] at hly
@@ -827,7 +831,7 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
     have := hle _ hi
     rw [List.getD_eq_getElem?_getD, hx, Option.getD_some] at this
     simp only [bind_valueOf, hs, Option.bind_some, hx, Option.map_some, Option.getD_some, h₁, h₂]
-    exact Cslib.ForMathlib.mul_mem_uIcc s.2 this
+    exact Cslib.ForMathlib.mul_mem_uIcc s.2 (Icc_subset_uIcc this)
 
 end ToleranceDecl
 
@@ -870,11 +874,12 @@ theorem NetlistBoxCert.exists_stable_of_check {cert : NetlistBoxCert} {D : Toler
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) cert.centre hθ
   exact H _ _ hv hmem
 
-/-- **A circuit with an accepted instability certificate is not stable**, with any constants, if the
-rate of the certificate is nonnegative. -/
+/-- **A circuit with an accepted instability certificate is not stable** with any `M` and any
+`α > 0` for which `α` plus the rate of the certificate is positive, so with no `α > 0` if the rate
+is nonnegative. -/
 theorem NetlistInstabilityCert.not_isStableWith {unst : NetlistInstabilityCert} {c : Netlist}
-    (h : unst.check c = true) (hr : 0 ≤ unst.inst.rate) {k : ℕ}
-    {Q : Matrix (Fin k) (Fin c.size) ℝ} {M α : ℝ} (hα : 0 < α) : ¬c.IsStableWith Q M α := by
+    (h : unst.check c = true) {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ} {M α : ℝ}
+    (hα : 0 < α) (hr : 0 < α + unst.inst.rate) : ¬c.IsStableWith Q M α := by
   rintro ⟨z₀, -, -, hdec⟩
   obtain ⟨hconst, ⟨φ, i, hφ, hx₀⟩, C, hC, hgrow⟩ :=
     NetlistInstabilityCert.guarantee_of_check (P := ⟨c, [], [], []⟩) h
@@ -884,11 +889,15 @@ theorem NetlistInstabilityCert.not_isStableWith {unst : NetlistInstabilityCert} 
     simp only [Fin.append_castAdd_natAdd] at this
     simpa [sub_eq_zero] using this
   refine not_le.2 hC (Cslib.ForMathlib.nonpos_of_forall_le_exp (M := M)
-    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hα fun t ht => ?_)
-  have he : 1 ≤ Real.exp (unst.inst.rate * t) := Real.one_le_exp (by positivity)
-  refine le_trans ?_ (hdec φ i hφ t ht)
-  rw [← hz]
-  exact (le_mul_of_one_le_right hC.le he).trans (hgrow φ i hφ hx₀ t ht)
+    (K := ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - z₀)‖) hr fun t ht => ?_)
+  have hle := hgrow φ i hφ hx₀ t ht
+  rw [hz] at hle
+  have hle := (mul_le_mul_of_nonneg_right (hle.trans (hdec φ i hφ t ht))
+    (Real.exp_pos (-(unst.inst.rate * t))).le)
+  rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one] at hle
+  refine hle.trans_eq ?_
+  rw [mul_right_comm, mul_assoc M, ← Real.exp_add]
+  ring_nf
 
 /-- **An unstable instance rules out every certificate.** If an admitted instance has an accepted
 instability certificate with a nonnegative rate, no certificate is accepted for the declaration,
@@ -900,7 +909,8 @@ theorem NetlistBoxCert.check_eq_false_of_instability {D : ToleranceDecl} {P : Pa
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨M, α, hα, hs⟩ := cert.exists_stable_of_check hc
-  exact NetlistInstabilityCert.not_isStableWith h hr hα (hs θ hθ)
+  exact NetlistInstabilityCert.not_isStableWith h hα
+    (add_pos_of_pos_of_nonneg hα (by exact_mod_cast hr)) (hs θ hθ)
 
 end Text
 

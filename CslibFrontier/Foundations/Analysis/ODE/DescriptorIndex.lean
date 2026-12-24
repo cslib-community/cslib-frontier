@@ -72,7 +72,9 @@ theorem IsStableFromEveryState.mono {M' α' : ℝ} (h : IsStableFromEveryState T
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
   refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
     (mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
-  simpa using h₃ z hz 0 le_rfl
+  have h0 := h₃ z hz 0 le_rfl
+  simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
+  exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _)))
 
 /-- `IsStableFromEveryState.hasIndexLEOne` for a decay with a positive rate. -/
 private theorem IsStableFromEveryState.hasIndexLEOne_of_pos (h : IsStableFromEveryState T M α)

@@ -7,10 +7,11 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
+public import CslibFrontier.Foundations.Analysis.ODE.DescriptorIndex
 public import CslibFrontier.Languages.Electrical.NetlistParameterBox
 import CslibFrontier.Foundations.Order.MulInterval
 import CslibFrontier.Languages.Electrical.NetlistBoxCompleteness
+import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 
 /-!
 # Which declarations have a certificate over their parameters
@@ -95,7 +96,7 @@ theorem realValue_mem {a b : ℕ → ℚ} {θ : ℕ → ℝ} (h : ∀ i < D.leng
   obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
   rw [realValue, hs, hlo, hhi]
   push_cast
-  exact Cslib.ForMathlib.mul_mem_uIcc _ (h _ (lt_length_of_setterOf hn))
+  exact Cslib.ForMathlib.mul_mem_uIcc _ (Icc_subset_uIcc (h _ (lt_length_of_setterOf hn)))
 
 private theorem continuous_realValue : Continuous (D.realValue P) := by
   refine continuous_pi fun b => ?_
@@ -121,15 +122,14 @@ theorem exists_stable_of_check_real (h : cert.check D P = true) :
   simp only [check, Bool.and_eq_true] at ht
   obtain ⟨⟨-, hr⟩, ht⟩ := ht
   have hrs := (ValueRangeCert.checkReduction_iff.1 hr).2.1.2
-  have hrs' := fun r hr => ToleranceDecl.isSome_value?_of_substitute
-    (ToleranceDecl.mem_valueRanges.1 hr).1 (hrs r hr).2.1
+  have hrs' := fun r hr => ToleranceDecl.isSome_value?_of_substitute (hrs r hr).2.1
   have hvar := ToleranceDecl.variesTo_netlist D P cert.centre hrs'
   let T := fun θ => P.netlist.mnaWithValues ((D.valueRanges P).map (·.branch)) (D.realValue P θ)
   obtain ⟨M, α, hα, H⟩ := BoxTree.exists_uniform (Q := fun M α x => ∀ θ, D.AdmitsReal θ →
       (∀ i < D.length, θ i = x i) → IsStableFromEveryState (T θ) M α)
     (fun hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM hβ)
     (fun t a b hab => by
-      have hc := check_leaf h hab
+      have hc := check_leaf hr hab
       obtain ⟨M, α, hα, H⟩ := ValueRangeCert.exists_stable_of_check_real hc
       refine ⟨M, α, hα, fun x hx θ hθ hxθ => ?_⟩
       have hv := fun r (hr : r ∈ (D.onBox a b).valueRanges P) =>
@@ -182,30 +182,28 @@ private theorem exists_tree {cert : ValueRangeCert} {c : Netlist}
   obtain ⟨ε, hε, hεδ⟩ := exists_rat_pos_forall_mul_lt (D.valueRanges P)
     (fun r => (P.branchNames[r.branch]?.bind D.setterOf).elim 0 Prod.snd) hδ
   refine BoxTree.exists_check (m := D.length) hε hbox fun a b ha hab hb hw => ?_
-  have hpos : ∀ r ∈ (D.onBox a b).valueRanges P, 0 < r.lo := fun r hr => by
-    obtain ⟨s, r', -, hr', -, hlo, hlo', -⟩ :=
-      ToleranceDecl.exists_mem_valueRanges_onBox hr D.lowerEnd D.upperEnd
-    rw [ToleranceDecl.onBox_lowerEnd_upperEnd] at hr'
-    have h0 := hlo' ▸ (hrs.2 r' hr').2.2.1
-    rw [hlo]
-    exact lt_min
-      (h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 ⟨ha _, (hab _).trans (hb _)⟩).1)
-      (h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 ⟨(ha _).trans (hab _), hb _⟩).1)
+  have hpos : ∀ r ∈ (D.onBox a b).valueRanges P, 0 < r.lo := fun ⟨i, _, _⟩ hr => by
+    obtain ⟨hb', s, hs, hlo, -⟩ := ToleranceDecl.mem_valueRanges_onBox.1 hr
+    dsimp only at hb' hs
+    have h0 := (hrs.2 _ ((ToleranceDecl.mem_valueRanges (r := ⟨i, _, _⟩)).2
+      ⟨hb', s, hs, rfl, rfl⟩)).2.2.1
+    have hmem := fun x (hx : x ∈ Icc (D.lowerEnd s.1) (D.upperEnd s.1)) =>
+      h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 (Icc_subset_uIcc hx)).1
+    exact (lt_min (hmem _ ⟨ha _, (hab _).trans (hb _)⟩)
+      (hmem _ ⟨(ha _).trans (hab _), hb _⟩)).trans_eq hlo.symm
   have hr' := checkReduction_onBox hr hpos
   obtain ⟨t, ht⟩ := (ValueRangeCert.exists_check_iff hr').2 fun w hw' => by
     rw [ToleranceDecl.map_branch_valueRanges_onBox]
-    refine hopen _ (mem_image_of_mem _ (x := fun i => (a i : ℝ)) ?_) w fun r hr => ?_
+    refine hopen _ (mem_image_of_mem _ (x := fun i => (a i : ℝ)) ?_) w fun ⟨i, _, _⟩ hr => ?_
     · exact ⟨fun i => Rat.cast_le.2 (ha i), fun i => Rat.cast_le.2 ((hab i).trans (hb i))⟩
-    · rw [← ToleranceDecl.onBox_lowerEnd_upperEnd D] at hr
-      obtain ⟨s, r', hs, hr', hb', -, hlo, hhi⟩ :=
-        ToleranceDecl.exists_mem_valueRanges_onBox hr a b
-      rw [ToleranceDecl.onBox_lowerEnd_upperEnd] at hr
+    · obtain ⟨hb', s, hs, -⟩ := ToleranceDecl.mem_valueRanges.1 hr
+      dsimp only at hb' hs
       obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
-      have h1 := hw' r' hr'
-      rw [hb', hlo, hhi] at h1
+      have h1 := hw' _ ((ToleranceDecl.mem_valueRanges_onBox (r := ⟨i, _, _⟩)).2
+        ⟨hb', s, hs, rfl, rfl⟩)
       push_cast at h1
       have h2 := abs_sub_left_of_mem_uIcc h1
-      have h3 := hεδ r hr
+      have h3 := hεδ _ hr
       have h4 := hw _ (ToleranceDecl.lt_length_of_setterOf hn)
       rw [hs, Option.elim_some] at h3
       rw [ToleranceDecl.realValue, hs]
@@ -237,7 +235,7 @@ theorem exists_check_iff (hP : P.netlist.check = true) :
     simp only [check, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
     have hrs := (ValueRangeCert.checkReduction_iff.1 h.1.2).2.1.2
     exact ⟨h.1.1, fun r hr => ⟨ToleranceDecl.isSome_value?_of_substitute
-      (ToleranceDecl.mem_valueRanges.1 hr).1 (hrs r hr).2.1, (hrs r hr).2.2.1⟩,
+      (hrs r hr).2.1, (hrs r hr).2.2.1⟩,
       fun θ hθ => ⟨M, α, hα, H θ hθ⟩⟩
   · rintro ⟨hlo, hrs, hs⟩
     have hbox : D.lowerEnd ≤ D.upperEnd := fun i => by
@@ -246,7 +244,7 @@ theorem exists_check_iff (hP : P.netlist.check = true) :
           using hlo _ (List.getElem_mem hi)
       · simp [ToleranceDecl.lowerEnd, ToleranceDecl.upperEnd, List.getD_eq_getElem?_getD,
           not_lt.1 hi]
-    -- the centre: all parameters at their lower ends
+    -- the centre: all parameters at their `lo`
     obtain ⟨hc, hrs', hval⟩ := ToleranceDecl.substitute_lo hP hrs
     have hvar := ToleranceDecl.variesTo_netlist D P (D.map (·.lo)) fun r hr => (hrs r hr).1
     have hs' := fun θ hθ => (hs θ hθ).imp fun M h => h.imp fun α h =>
