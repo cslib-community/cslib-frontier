@@ -21,7 +21,6 @@ import CslibFrontier.Algorithms.Quantum.OrderToFactor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
 
@@ -172,10 +171,10 @@ private theorem isProperGcd_orderFactor {N x d : ℕ} {φ : ℚ}
   · rcases hd with rfl | rfl | rfl <;> simp_all
 
 /-- **The cell of a close phase estimate.** If `φ` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` on
-the circle, for `s < r ≤ N` with `s` coprime to `r`, then `recoverDyadic N` returns `s / r` on the
-cell of `φ` or on one of its two neighbours. -/
-theorem exists_recoverDyadic_phaseCell {N r s : ℕ} (hrN : r ≤ N) (hs : s < r)
-    (hcop : Nat.Coprime s r) {φ : ℚ} (hφ : ‖(φ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
+the circle, for `s < r ≤ N`, then `recoverDyadic N` returns `s / r` on the cell of `φ` or on one
+of its two neighbours. -/
+theorem exists_recoverDyadic_phaseCell {N r s : ℕ} (hrN : r ≤ N) (hs : s < r) {φ : ℚ}
+    (hφ : ‖(φ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
     ∃ d, (d = 0 ∨ d = 1 ∨ d = recoveryScale N - 1) ∧
       recoverDyadic N (phaseCell N φ d) = some ((s : ℚ) / r) := by
   have hr0 : (0 : ℚ) < r := by exact_mod_cast (show 0 < r by omega)
@@ -187,10 +186,11 @@ theorem exists_recoverDyadic_phaseCell {N r s : ℕ} (hrN : r ≤ N) (hs : s < r
       rw [← Rat.cast_le (K := ℝ), recoveryScale]
       push_cast at hφ ⊢
       exact hφ)
-  have hden : ((s : ℚ) / r).den = r := Int.ofNat.inj <| by
-    simpa using Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast hr0) hcop
+  -- The denominator of `s / r` divides `r`.
+  have hden : ((s : ℚ) / r).den ≤ r := Nat.le_of_dvd (by omega) <| Int.ofNat_dvd.mp <| by
+    simpa [Rat.natCast_div_eq_divInt] using Rat.den_dvd s r
   have hpow : (2 : ℚ) ^ (2 * Nat.clog 2 N) = recoveryScale N := by simp [recoveryScale]
-  refine ⟨d, hd, recoverDyadic_eq_some (hden.trans_le hrN) ?_ ?_⟩
+  refine ⟨d, hd, recoverDyadic_eq_some (hden.trans hrN) ?_ ?_⟩
   · rw [hk, hpow, div_le_iff₀ hMq]
     exact Int.floor_le _
   · rw [hk, hpow, lt_div_iff₀ hMq]
@@ -210,7 +210,7 @@ theorem orderFactor_proper {N x r s : ℕ} (hN : 1 < N) (hr : orderOf (x : ZMod 
   have hu : (u : ZMod N) = x := hfin.isUnit.unit_spec
   have hur : orderOf u = r := by rw [← orderOf_units, hu, hr]
   have hrN : r ≤ N := hr ▸ orderOf_le_card_univ.trans (ZMod.card N).le
-  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hrN hs hcop hφ
+  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hrN hs hφ
   have hden : ((s : ℚ) / r).den = r := Int.ofNat.inj <| by
     simpa using Rat.den_div_eq_of_coprime (a := s) (b := r)
       (by exact_mod_cast (show 0 < r by omega)) hcop
