@@ -27,24 +27,31 @@ register_result "multitape-automaton-dependence-decidability" where
     Cslib.Language.multitapeAccepts_inter_pi_nonempty_iff,
     Cslib.Language.notMem_iff_inter_pi_eq_empty
   ]
-  review := .recorded
-  scope := "Both theorems for the abstract storage type finite state of Table 9.2 only: an \
-    n-tape automaton is a Mathlib NFA over the actions TapeAction n α (an ε-move, or reading \
-    one letter from one tape), accepting the tuples multitapeAccepts A read along its accepted \
-    action sequences; components may be empty (the source uses nonempty words, p. 578). \
-    Theorem 9.3: for such an automaton A with finitely many states over a finite alphabet and \
-    finite DFAs M₁, …, Mₙ (the regular languages L_i), the computable instance \
-    Cslib.Language.instDecidableEqEmptyMultitapeAcceptsInterPi decides whether \
-    multitapeAccepts A ∩ L(M₁) × ⋯ × L(Mₙ) is empty; its correctness is \
-    multitapeAccepts_inter_pi_nonempty_iff, reachability in a product DFA that guesses the \
-    transitions of A. Theorem 9.4: notMem_iff_inter_pi_eq_empty is the statement before it on \
-    p. 579 (L is D-independent iff ω_D ∩ Lⁿ = ∅ for an (n + 1)-dependence system D and a \
-    relation ω_D with the two listed conditions, the second stated as Set.range t = L for \
-    dependent sets L with at most n elements), proved over any ambient type; the computable \
-    definition Cslib.Language.decidableNotMemAcceptsOfMultitape combines it with Theorem 9.3 to \
-    decide D-independence of the language of a finite DFA. The chapter cites [62] (not \
-    consulted here) and gives no proofs; the proofs are this formalization's own. Not covered: \
-    other abstract storage types (pushdowns, stacks, reversal-bounded counters, Example 9.1) \
-    and the Table 9.2 rows beyond prefix codes, which are instantiated only in the test file \
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-22170 at commit \
+    e506598392 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    545–546 and 576–580 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22170#issuecomment-8049998068; agent \
+    review, not human review."
+  scope := "Both theorems for the abstract storage type finite state of Table 9.2 only: an n-tape \
+    automaton is a Mathlib NFA over the actions TapeAction n α (an ε-move, or reading one letter \
+    from one tape), accepting the tuples multitapeAccepts A read along its accepted action \
+    sequences; components may be empty (the source uses nonempty words, p. 578). Theorem 9.3: for \
+    such an automaton A with finitely many states over a finite alphabet and finite DFAs M₁, …, Mₙ \
+    (the regular languages L_i), the computable instance \
+    Cslib.Language.instDecidableEqEmptyMultitapeAcceptsInterPi decides whether multitapeAccepts A \
+    ∩ L(M₁) × ⋯ × L(Mₙ) is empty; its correctness is multitapeAccepts_inter_pi_nonempty_iff, \
+    reachability in a product DFA that guesses the transitions of A. Theorem 9.4: \
+    notMem_iff_inter_pi_eq_empty is the statement before it on p. 579 (L is D-independent iff ω_D \
+    ∩ Lⁿ = ∅ for an (n + 1)-dependence system D and a relation ω_D with the two listed conditions, \
+    the second stated as Set.range t = L for dependent sets L with at most n elements), proved \
+    over any ambient type; D is a system of sets of words in X*, and a source system on nonempty \
+    words is recovered by also declaring every set containing λ dependent and accepting the tuples \
+    with an empty component; the computable definition \
+    Cslib.Language.decidableNotMemAcceptsOfMultitape combines it with Theorem 9.3 to decide \
+    D-independence of the language of a finite DFA. The chapter cites [62] (not consulted here) \
+    and gives no proofs; the proofs are this formalization's own. Not covered: other abstract \
+    storage types (pushdowns, stacks, reversal-bounded counters, Example 9.1) and the Table 9.2 \
+    rows beyond prefix codes, which are instantiated only in the test file \
     CslibFrontierTests.Computability.Languages.RegularCodeProperties. The source assumes an \
     alphabet with |X| > 1 (p. 522); the results here hold for every finite alphabet."

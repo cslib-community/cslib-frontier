@@ -42,6 +42,12 @@ as for the decision procedures of Table 9.1. The second condition on `ω_D` (p. 
 `k ≤ n` distinct elements of a dependent set appear as `(w_π(0), …, w_π(n-1))` for a map `π` of
 `n` onto `k`; equivalently, the set is `Set.range t` for a tuple `t` in `ω_D`.
 
+Here `D` is a system of sets of words in `X*`, while the chapter's dependence systems consist of
+sets of nonempty words. A source system `D` is recovered by also declaring every set that contains
+`λ` dependent and adding to the automaton the finite-state relation "some component is empty", so
+that the second condition also covers these sets; the prefix-code example in the test file does
+exactly this.
+
 ## Main definitions
 
 * `Cslib.Language.TapeAction`: the actions of an `n`-tape one-way automaton.
