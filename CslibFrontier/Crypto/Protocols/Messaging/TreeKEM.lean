@@ -2202,11 +2202,6 @@ private example (n : ℕ) : (otpTreeKEMScheme n).Correct := by
   simp only [otpTreeKEMScheme, Option.some.injEq]
   exact funext fun i => by cases nodeSec i <;> cases pathSec i <;> rfl
 
-/-- Idealized domain-separated `treeKDF` witness: separates `[false, true]` (node-key derivation)
-from `[false, false]` and `[true, false]`. -/
-@[expose] def idealNodeSepTreeKDF (seed tag : List Bool) : List Bool :=
-  if tag = [false, true] then [] else seed
-
 -- Non-vacuity witness for `treeKEMPCSRealGame` (with `oldPathPublicKeys` and `newPathPublicKeys`
 -- exposed): exact `Game.advantage = 0` for all adversaries, heights `m`, and `deriveKP`.
 private example (m : ℕ) (deriveKP : ℕ → List Bool → List Bool × List Bool)
@@ -2289,16 +2284,16 @@ private example (n : ℕ)
   obtain ⟨⟨mem1, hp1, htr1, hinv1⟩, _⟩ :=
     treeKEM_group_key_agreement hS (senderSt := sender0) (memberSt := mem0) rfl hne hact0 hinv0
       oldLeaf hc1
+  have hmemLeaf : mem1.priv.leaf = ⟨2, by decide⟩ := by
+    unfold treeKEMProcessCommit at hp1
+    split_ifs at hp1
+    obtain ⟨_, _, hb1⟩ := Option.bind_eq_some_iff.mp hp1
+    obtain ⟨_, _, hb2⟩ := Option.bind_eq_some_iff.mp hb1
+    obtain ⟨_, _, hchk⟩ := Option.bind_eq_some_iff.mp hb2
+    split_ifs at hchk
+    exact congrArg (fun x => x.1.priv.leaf) (Option.some.inj hchk).symm
   have hact1 : (st1.tree.node (leafPos mem1.priv.leaf)).isBlank = false := by
     supp_cases hc1 [treeKEMCreateCommit] with ⟨cts1, _, rfl, _⟩
-    have hmemLeaf : mem1.priv.leaf = ⟨2, by decide⟩ := by
-      unfold treeKEMProcessCommit at hp1
-      split_ifs at hp1
-      obtain ⟨_, _, hb1⟩ := Option.bind_eq_some_iff.mp hp1
-      obtain ⟨_, _, hb2⟩ := Option.bind_eq_some_iff.mp hb1
-      obtain ⟨_, _, hchk⟩ := Option.bind_eq_some_iff.mp hb2
-      split_ifs at hchk
-      exact congrArg (fun x => x.1.priv.leaf) (Option.some.inj hchk).symm
     rw [hmemLeaf]
     have hneLeaf : leafPos (⟨2, by decide⟩ : LeafIndex 2) ≠
         directNode ⟨0, by decide⟩ 0 (by decide) := by decide
@@ -2306,14 +2301,7 @@ private example (n : ℕ)
     exact hact0
   have hne1 : st1.priv.leaf ≠ mem1.priv.leaf := by
     supp_cases hc1 [treeKEMCreateCommit] with ⟨_, _, rfl, _⟩
-    unfold treeKEMProcessCommit at hp1
-    split_ifs at hp1 with h1 h2
-    obtain ⟨_, _, hb1⟩ := Option.bind_eq_some_iff.mp hp1
-    obtain ⟨_, _, hb2⟩ := Option.bind_eq_some_iff.mp hb1
-    obtain ⟨_, _, hchk⟩ := Option.bind_eq_some_iff.mp hb2
-    split_ifs at hchk
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj hchk)
-    exact hne
+    simp [applyUpdateSenderPrivate, hmemLeaf]
   obtain ⟨⟨mem2, hp2, htr2, hinv2⟩, _⟩ :=
     treeKEM_group_key_agreement hS htr1 hne1 hact1 hinv1 freshLeaf hc2
   exact ⟨mem1, mem2, hp1, hp2, htr2, hinv2⟩
@@ -2367,24 +2355,27 @@ private example :
       List.drop_succ_cons, List.drop_zero, List.headD_cons, id_eq, pmf_norm,
       BitString.eval_sampleList, PMF.bind_const]
 
--- Negative witness: if a broken sender state retains the raw leaf `pathSecret` `s0` across
--- a subsequent commit by another leaf (`leaf 2`, which only overwrites shared root level `2`),
--- compromising `leaf 0`'s retained level-`0` state in epoch `t + 2` recovers epoch `(t + 1)`'s
--- `commitSecret` deterministically.
+-- Negative witness: if a broken sender state retains unshared direct-path `pathSecret`s across
+-- a subsequent commit by another leaf (`leaf 2`, which has `lcaLevel = 1` with `leaf 0` and only
+-- overwrites shared root level `2` with `s1`'s root secret), compromising `leaf 0`'s retained
+-- level-`1` state at the `lcaLevel = 1` boundary in epoch `t + 2` recovers epoch `(t + 1)`'s
+-- `commitSecret` deterministically while level `2` carries `c2.commitSecret`.
 private example {PK SK CT Secret : Type} [DecidableEq Secret]
     (S : TreeKEMScheme PK SK CT Secret) (tree : PublicRatchetTree 2 PK) (s0 s1 : Secret)
     {st1 st2 : MemberState 2 PK SK} {c1 c2 : TreeCommit 2 PK CT Secret}
     (hc1 : (st1, c1) ∈ (ProbComp.eval
       (treeKEMCreateCommit S ⟨tree, ⟨⟨0, by decide⟩, fun _ _ => none⟩⟩ s0)).support)
-    (_hc2 : (st2, c2) ∈ (ProbComp.eval
+    (hc2 : (st2, c2) ∈ (ProbComp.eval
       (treeKEMCreateCommit S ⟨st1.tree, ⟨⟨2, by decide⟩, fun _ _ => none⟩⟩ s1)).support) :
     let retainedPathSecretsAfterC2 : (k : ℕ) → k ≤ 2 → Option Secret :=
       fun k _ => if lcaLevel (⟨2, by decide⟩ : LeafIndex 2) ⟨0, by decide⟩ < k then
         some (pathSecretAt S s1 k) else some (pathSecretAt S s0 k)
-    (retainedPathSecretsAfterC2 0 (by decide)).map (fun leaked =>
-      S.deriveCommitSecret (S.derivePathSecret^[2] leaked)) = some c1.commitSecret := by
+    (retainedPathSecretsAfterC2 1 (by decide)).map (fun leaked =>
+      S.deriveCommitSecret (S.derivePathSecret leaked)) = some c1.commitSecret ∧
+    (retainedPathSecretsAfterC2 2 (by decide)).map S.deriveCommitSecret = some c2.commitSecret := by
   supp_cases hc1 [treeKEMCreateCommit] with ⟨_, _, _, rfl⟩
-  simp [lcaLevel, lcaLevelAux, pathSecretAt]
+  supp_cases hc2 [treeKEMCreateCommit] with ⟨_, _, _, rfl⟩
+  simp [lcaLevel, lcaLevelAux, pathSecretAt, Function.iterate_succ_apply']
 
 private def brokenTreeKEMPCSAttacker (treeKDF : List Bool → List Bool → List Bool) :
     TreeKEMPCSAdversary := fun n view =>

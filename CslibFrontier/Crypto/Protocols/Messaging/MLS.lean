@@ -26,9 +26,8 @@ secrets, previous `init_secret`, and `GroupContext` into context-bound `joiner_s
 explicit keyed extractor `extractKDF` followed by labeled context expansion `ctxKDF`, rather than
 XOR), `epoch_secret`, `application_secret`, `confirmation_key`, and next `init_secret`.
 
-Scope: stateful multi-member session agreement (`mlsCommitEpoch_group_agreement`) and algebraic
-context binding (`mls_joinerSecret_binding_of_injective`, `mls_groupContext_binding_of_injective`)
-are proved on typed per-member records (`GroupContext`, the modeled 5-secret subset `EpochSecrets`,
+Scope: stateful multi-member session agreement (`mlsCommitEpoch_group_agreement`) is proved on
+typed per-member records (`GroupContext`, the modeled 5-secret subset `EpochSecrets`,
 `MLSSchedule`, `MLSMemberState`), where each member stores only the shared public ratchet tree plus
 its own direct-path derived decryption keys (erasing ephemeral TreeKEM path secrets,
 `joiner_secret`, and `epoch_secret`). `mlsCommitEpoch` computes `nextCtx.treeHash` and
@@ -85,11 +84,9 @@ messages, and an active delivery service remain out of scope.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Messaging.MLS.mlsCommitEpoch_group_agreement`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mls_joinerSecret_binding_of_injective`,
-  `Cslib.Crypto.Protocols.Messaging.MLS.mls_groupContext_binding_of_injective`: stateful
-  multi-member session agreement (keys, hash-verified context, public tree, and local invariants)
-  and algebraic group-context binding on `joinerSecret` and `applicationSecret`.
+* `Cslib.Crypto.Protocols.Messaging.MLS.mlsCommitEpoch_group_agreement`: stateful
+  multi-member session agreement (keys, hash-verified context, public tree, and local
+  invariants).
 * `Cslib.Crypto.Protocols.Messaging.MLS.eval_mlsCommitEpoch_word_eq`: distributional bridge
   connecting two-epoch `wordTreeKEMScheme` + `wordMLSSchedule` commits with commit-dependent
   tree/transcript hashes to `mlsTreeKEMPCSRealGame`.
@@ -346,28 +343,6 @@ theorem mlsCommitEpoch_group_agreement [DecidableEq PK] [DecidableEq GroupId]
       secMem.confirmationKey⟩, ?_, htreeEq, rfl, by rw [hsecEq], by rw [hsecEq],
     by rw [hsecEq], hinvMem⟩, rfl, hinvSender⟩
   simp only [mlsProcessCommit, hproc, Option.bind_some, ite_eq_left hctxCheck, secMem]
-
-/-- **Algebraic Joiner-Secret Context Binding**: when `extractJoiner prevInit commitSec` is
-injective in the context, distinct `GroupContext`s always yield distinct `joinerSecret`s. -/
-theorem mls_joinerSecret_binding_of_injective {Key Context : Type}
-    (sched : MLSSchedule Key Context) (prevInit commitSec : Key)
-    (hjoinInj : Function.Injective (sched.extractJoiner prevInit commitSec))
-    {ctx₁ ctx₂ : Context} (hne : ctx₁ ≠ ctx₂) :
-    (sched.deriveEpoch prevInit commitSec ctx₁).joinerSecret ≠
-      (sched.deriveEpoch prevInit commitSec ctx₂).joinerSecret :=
-  fun heq => hne (hjoinInj heq)
-
-/-- **Algebraic Group-Context Binding**: when `extractEpoch` determines the `GroupContext` across
-any joiner secrets and `deriveApplication` is injective, distinct `GroupContext`s always yield
-distinct `applicationSecret`s. -/
-theorem mls_groupContext_binding_of_injective {Key Context : Type}
-    (sched : MLSSchedule Key Context)
-    (hctxInj : ∀ j₁ j₂ {c₁ c₂}, sched.extractEpoch j₁ c₁ = sched.extractEpoch j₂ c₂ → c₁ = c₂)
-    (happInj : Function.Injective sched.deriveApplication)
-    (prevInit commitSec : Key) {ctx₁ ctx₂ : Context} (hne : ctx₁ ≠ ctx₂) :
-    (sched.deriveEpoch prevInit commitSec ctx₁).applicationSecret ≠
-      (sched.deriveEpoch prevInit commitSec ctx₂).applicationSecret :=
-  fun heq => hne (hctxInj _ _ (happInj heq))
 
 end GroupSession
 
@@ -837,13 +812,22 @@ theorem eval_mlsCommitEpoch_word_eq
     (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
     (A : MLSPCSAdversary)
     (hctxEnc : ∀ ctx, (encCtx ctx).length = ctxLen n)
-    (hnextCtx : ∀ (t0 : PublicRatchetTree m (List Bool))
-      (updOld updNew : UpdatePath m (List Bool) (List Bool × List Bool)),
-      let t1 := applyUpdatePathPublic t0 updOld
-      let t2 := applyUpdatePathPublic t1 updNew
-      encCtx ⟨gid, epoch + 1, hashTree t2, hashTranscript tr0 updNew⟩ =
-        ctxBits n ⟨extractPathPublicKeys updOld, extractUpdatePathEntries t0 updOld,
-          extractPathPublicKeys updNew, extractUpdatePathEntries t1 updNew⟩) :
+    (hnextCtx :
+      let S := wordTreeKEMScheme encaps decaps deriveKP treeKDF htreeLen n
+      ∀ (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
+        (oldSec freshSec : { s : List Bool // s.length = n })
+        {mem1 mem2 : MemberState m (List Bool) (List Bool)}
+        {cOld cNew : TreeCommit m (List Bool) (List Bool × List Bool)
+          { s : List Bool // s.length = n }},
+        (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit S
+          ⟨populatedCopathTree S sender cs leafSecrets, ⟨sender, fun _ _ => none⟩⟩
+          oldSec)).support →
+        (mem2, cNew) ∈ (ProbComp.eval (treeKEMCreateCommit S mem1 freshSec)).support →
+        encCtx ⟨gid, epoch + 1, hashTree mem2.tree, hashTranscript tr0 cNew.updatePath⟩ =
+          ctxBits n ⟨extractPathPublicKeys cOld.updatePath,
+            extractUpdatePathEntries (populatedCopathTree S sender cs leafSecrets) cOld.updatePath,
+            extractPathPublicKeys cNew.updatePath,
+            extractUpdatePathEntries mem1.tree cNew.updatePath⟩) :
     ProbComp.eval (mlsTreeKEMPCSRealGame m deriveKP encaps treeKDF extractKDF ctxKDF expandKDF
         ctxBits A n) =
       ProbComp.eval (do
@@ -877,7 +861,7 @@ theorem eval_mlsCommitEpoch_word_eq
   simp only [mlsTreeKEMPCSGame, Bool.false_eq_true, ↓reduceIte] at h0
   rw [h0, eval_twoEpoch_wordTreeKEM_eq encaps decaps deriveKP treeKDF htreeLen m sender n
     leafSecrets _]
-  simp only [mlsToTreeKEMDistinguisher, mlsCommitEpoch, treeKEMCreateCommit, wordMLSSchedule,
+  simp only [mlsToTreeKEMDistinguisher, mlsCommitEpoch, wordMLSSchedule,
     MLSSchedule.deriveEpoch_confirmationKey, MLSSchedule.deriveEpoch_nextInitSecret,
     MLSSchedule.deriveEpoch_applicationSecret, Bool.false_eq_true, ↓reduceIte,
     pmf_norm, BitString.eval_sampleList]
@@ -887,8 +871,9 @@ theorem eval_mlsCommitEpoch_word_eq
   pmf_hoist (BitString.uniformList n)
   refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
   rw [BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hp)]
-  refine congrArg _ (funext fun ctsOld => congrArg _ (funext fun ctsNew => ?_))
-  rw [hnextCtx]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨mem1, cOld⟩ hc1 =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun ⟨mem2, cNew⟩ hc2 => ?_
+  rw [hnextCtx cs _ _ hc1 hc2]
 
 private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_extractReal (m : ℕ)
     (deriveKP : ℕ → List Bool → List Bool × List Bool)
@@ -1220,9 +1205,9 @@ private example :
     BitString.listXor 1 [BitString.listXor 1 [s.val, [false]], [false]] = s.val := by
   decide
 
--- Positive & negative witnesses: on a height-2 `populatedCopathTree`, `member = 2`
--- agrees with `sender = 0` via `mlsCommitEpoch_group_agreement`, while `mlsProcessCommit` rejects
--- wrong `groupId`, rolled-back `epoch` (`0` vs `6`), mismatched `treeHash`, and mismatched
+-- Positive & negative witnesses: on a height-2 `populatedCopathTree`, `mlsProcessCommit`
+-- accepts a valid commit from `sender = 0` at `member = 2` while rejecting wrong `groupId`,
+-- rolled-back `epoch` (`0` vs `6`), mismatched `treeHash`, and mismatched
 -- `confirmedTranscriptHash`.
 private example :
     let S : TreeKEMScheme ℕ ℕ ℕ ℕ :=
@@ -1265,6 +1250,300 @@ private example {ctxKDF : List Bool → List Bool → List Bool}
   mls_groupContext_twoContextSep_step hctxKDF (by realize_ppt) (by realize_ppt)
     (fun _ => List.length_replicate) (fun _ => List.length_replicate)
     (fun _ h => by simpa [List.replicate_succ] using congrArg List.head? h)
+
+private abbrev WitnessTreeHash : Type := List (List (Option (List Bool)))
+
+private def witnessFullHashTree {h : ℕ} (t : PublicRatchetTree h (List Bool)) : WitnessTreeHash :=
+  List.ofFn fun lvl : Fin (h + 1) =>
+    List.ofFn fun off : Fin (2 ^ (h - lvl.val)) =>
+      (t.node ⟨lvl.val, off.val, Nat.lt_succ_iff.mp lvl.isLt, off.isLt⟩).publicKey
+
+private theorem injective_witnessFullHashTree (h : ℕ) :
+    Function.Injective (witnessFullHashTree (h := h)) := by
+  intro ⟨n₁⟩ ⟨n₂⟩ heq
+  congr 1
+  funext ⟨lvl, off, hle, hlt⟩
+  have h1 := congrFun (List.ofFn_inj.mp heq) ⟨lvl, Nat.lt_succ_of_le hle⟩
+  have h2 := congrFun (List.ofFn_inj.mp h1) ⟨off, hlt⟩
+  rcases hA : n₁ ⟨lvl, off, hle, hlt⟩ with ⟨pk₁⟩
+  rcases hB : n₂ ⟨lvl, off, hle, hlt⟩ with ⟨pk₂⟩
+  exact congrArg PublicTreeNode.mk (by simpa [hA, hB] using h2)
+
+private abbrev WitnessUpdateRecord : Type :=
+  ℕ × List (List Bool) × List (List ((ℕ × ℕ) × List Bool × List Bool))
+
+private abbrev WitnessTranscriptHash : Type := List WitnessUpdateRecord
+
+private def witnessEncodeEntry {h : ℕ}
+    (e : EncryptedNodeSecret h (List Bool × List Bool)) : (ℕ × ℕ) × List Bool × List Bool :=
+  ((e.targetPos.level, e.targetPos.offset), e.ciphertext)
+
+private def witnessFullHashTranscript {h : ℕ} (prev : WitnessTranscriptHash)
+    (upd : UpdatePath h (List Bool) (List Bool × List Bool)) : WitnessTranscriptHash :=
+  (upd.sender.val,
+    List.ofFn (fun i : Fin (h + 1) => upd.pathPublicKeys i.val (Nat.lt_succ_iff.mp i.isLt)),
+    List.ofFn (fun i : Fin h =>
+      (upd.copathCiphertexts i.val i.isLt).map witnessEncodeEntry)) :: prev
+
+private theorem injective_witnessFullHashTranscript (h : ℕ) :
+    Function.Injective (Function.uncurry (witnessFullHashTranscript (h := h))) := by
+  rintro ⟨prev₁, ⟨s₁, pk₁, ct₁⟩⟩ ⟨prev₂, ⟨s₂, pk₂, ct₂⟩⟩ heq
+  obtain ⟨hrec, rfl⟩ := List.cons.inj heq
+  obtain ⟨hs, hrest⟩ := Prod.mk.inj hrec
+  obtain ⟨hpks, hcts⟩ := Prod.mk.inj hrest
+  obtain rfl : s₁ = s₂ := LeafIndex.ext hs
+  have hpkEq : pk₁ = pk₂ := funext fun k => funext fun hk =>
+    congrFun (List.ofFn_inj.mp hpks) ⟨k, Nat.lt_succ_of_le hk⟩
+  have heInj : Function.Injective (witnessEncodeEntry (h := h)) := by
+    rintro ⟨p₁, c₁⟩ ⟨p₂, c₂⟩ he
+    obtain ⟨hp, rfl⟩ := Prod.mk.inj he
+    obtain ⟨hl, ho⟩ := Prod.mk.inj hp
+    exact congrArg (EncryptedNodeSecret.mk · c₁) (NodePos.ext hl ho)
+  have hctEq : ct₁ = ct₂ := funext fun k => funext fun hk =>
+    List.map_injective_iff.mpr heInj (congrFun (List.ofFn_inj.mp hcts) ⟨k, hk⟩)
+  subst hpkEq hctEq
+  rfl
+
+private def encWitnessCtx :
+    (Bool × ℕ × WitnessTranscriptHash × WitnessTreeHash) ↪ List Bool :=
+  let encTH : WitnessTreeHash ↪ List Bool := encList (encList (encSilentOption encBits))
+  let encEntry : ((ℕ × ℕ) × List Bool × List Bool) ↪ List Bool :=
+    (Function.Embedding.mk (fun ((l, o), (c1, c2)) => (l, o, c1, c2))
+      (by rintro ⟨⟨l1, o1⟩, ⟨a1, b1⟩⟩ ⟨⟨l2, o2⟩, ⟨a2, b2⟩⟩ h
+          obtain ⟨rfl, h1⟩ := Prod.mk.inj h
+          obtain ⟨rfl, h2⟩ := Prod.mk.inj h1
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+          rfl)).trans (encProd encNat (encProd encNat (encProd encBits encBits)))
+  let encTR : WitnessTranscriptHash ↪ List Bool :=
+    encList (encProd encNat (encProd (encList encBits) (encList (encList encEntry))))
+  encProd encBool (encProd encNat (encProd encTR encTH))
+
+private def witnessRawEncCtx (ctx : GroupContext Bool WitnessTreeHash WitnessTranscriptHash) :
+    List Bool :=
+  encWitnessCtx (ctx.groupId, ctx.epoch, ctx.confirmedTranscriptHash, ctx.treeHash)
+
+private def witnessEncCtx (bound : ℕ)
+    (ctx : GroupContext Bool WitnessTreeHash WitnessTranscriptHash) : List Bool :=
+  List.ofFn (BitString.ofList (2 * bound + 1) (BitString.padWord bound (witnessRawEncCtx ctx)))
+
+private theorem injOn_witnessEncCtx (bound : ℕ) :
+    Set.InjOn (witnessEncCtx bound) { ctx | (witnessRawEncCtx ctx).length ≤ bound } := by
+  intro c₁ h₁ c₂ h₂ heq
+  have htup := encWitnessCtx.injective
+    (BitString.word_eq_of_paddedBits_eq h₁ h₂ (List.ofFn_inj.mp heq))
+  obtain ⟨hg, h1⟩ := Prod.mk.inj htup
+  obtain ⟨he, h2⟩ := Prod.mk.inj h1
+  obtain ⟨htr, hth⟩ := Prod.mk.inj h2
+  exact GroupContext.ext hg he hth htr
+
+private def reconstructPostCommitTree {m n : ℕ}
+    (S : TreeKEMScheme (List Bool) (List Bool) (List Bool × List Bool)
+      { s : List Bool // s.length = n })
+    (sender : LeafIndex m) (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
+    (tr : MLSPCSTranscript) : PublicRatchetTree m (List Bool) :=
+  ⟨fun p =>
+    if p = directNode sender p.level p.level_le then
+      ⟨some (tr.newPathPublicKeys.getD p.level [])⟩
+    else if hlt : p.level < m then
+      if p = copathNode sender p.level hlt then
+        ⟨some (tr.newCopathEntries.getD (m - 1 - p.level) ⟨[], [], []⟩).publicKey⟩
+      else if h0 : p.level = 0 ∧ p ≠ leafPos sender then
+        ⟨some (S.deriveKeyPair (leafSecrets ⟨p.offset, by simpa [h0.1] using p.offset_lt⟩)).1⟩
+      else PublicTreeNode.blank
+    else PublicTreeNode.blank⟩
+
+private def reconstructHealingUpdatePath {m : ℕ} (sender : LeafIndex m) (tr : MLSPCSTranscript) :
+    UpdatePath m (List Bool) (List Bool × List Bool) where
+  sender := sender
+  pathPublicKeys k _ := tr.newPathPublicKeys.getD k []
+  copathCiphertexts k hk :=
+    let e := tr.newCopathEntries.getD (m - 1 - k) ⟨[], [], []⟩
+    [⟨copathNode sender k hk, (e.kemCiphertext, e.maskedSecret)⟩]
+
+private theorem extractLevelEntries_copath_spec {m n : ℕ}
+    (S : TreeKEMScheme (List Bool) (List Bool) (List Bool × List Bool)
+      { s : List Bool // s.length = n })
+    {tree : PublicRatchetTree m (List Bool)} {sender : LeafIndex m}
+    (hcop : ∀ k (hk : k < m), ∃ pk, (tree.node (copathNode sender k hk)).publicKey = some pk)
+    (s0 : { s : List Bool // s.length = n }) :
+    ∀ j (hj : j ≤ m) {cts},
+      cts ∈ (ProbComp.eval (encryptCopathLevels S tree sender s0 j hj)).support →
+      ∀ k (hk : k < j),
+        let e := (extractLevelEntries tree sender j hj cts).getD (j - 1 - k) ⟨[], [], []⟩
+        (tree.node (copathNode sender k (lt_of_lt_of_le hk hj))).publicKey = some e.publicKey ∧
+        cts k hk = [⟨copathNode sender k (lt_of_lt_of_le hk hj),
+          (e.kemCiphertext, e.maskedSecret)⟩]
+  | 0, _, _, _, _, hk => nomatch hk
+  | j + 1, hj, _, hcts, k, hk => by
+    supp_cases hcts [encryptCopathLevels] with ⟨prev, hprev, lvlCts, hlvl, rfl⟩
+    obtain ⟨pk, hpk⟩ := hcop j hj
+    have hnb : (tree.node (copathNode sender j hj)).isBlank = false := by
+      simp [PublicTreeNode.isBlank, hpk]
+    rw [resolution_of_isBlank_false tree hnb, encryptToResolution, encryptToResolution, hpk] at hlvl
+    supp_cases hlvl with ⟨ct, _, rfl⟩
+    by_cases hkj : k < j
+    · have hsub : j + 1 - 1 - k = j - 1 - k + 1 := by omega
+      have htrim : (fun i (hi : i < j) => if hlt : i < j then prev i hlt else
+          [⟨copathNode sender j hj, ct⟩]) = prev :=
+        funext fun _ => funext fun hi => dite_eq_left hi
+      simpa only [extractLevelEntries, hsub, List.getD_cons_succ, htrim, dite_eq_left hkj] using
+        extractLevelEntries_copath_spec S hcop s0 j (Nat.le_of_lt hj) hprev k hkj
+    · obtain rfl : k = j := by omega
+      simp [extractLevelEntries, hpk]
+
+private theorem reconstruct_mlsCommitEpoch_tree_and_upd {m n : ℕ}
+    (S : TreeKEMScheme (List Bool) (List Bool) (List Bool × List Bool)
+      { s : List Bool // s.length = n })
+    (sender : LeafIndex m) (cs : (k : ℕ) → k < m → { s : List Bool // s.length = n })
+    (leafSecrets : LeafIndex m → { s : List Bool // s.length = n })
+    (oldSec freshSec : { s : List Bool // s.length = n })
+    {mem1 mem2 : MemberState m (List Bool) (List Bool)}
+    {cOld cNew : TreeCommit m (List Bool) (List Bool × List Bool)
+      { s : List Bool // s.length = n }}
+    (hc1 : (mem1, cOld) ∈ (ProbComp.eval (treeKEMCreateCommit S
+      ⟨populatedCopathTree S sender cs leafSecrets, ⟨sender, fun _ _ => none⟩⟩ oldSec)).support)
+    (hc2 : (mem2, cNew) ∈ (ProbComp.eval (treeKEMCreateCommit S mem1 freshSec)).support) :
+    let tr : MLSPCSTranscript :=
+      ⟨extractPathPublicKeys cOld.updatePath,
+        extractUpdatePathEntries (populatedCopathTree S sender cs leafSecrets) cOld.updatePath,
+        extractPathPublicKeys cNew.updatePath, extractUpdatePathEntries mem1.tree cNew.updatePath⟩
+    mem2.tree = reconstructPostCommitTree S sender leafSecrets tr ∧
+    cNew.updatePath = reconstructHealingUpdatePath sender tr := by
+  supp_cases hc1 [treeKEMCreateCommit] with ⟨ctsOld, _, rfl, rfl⟩
+  supp_cases hc2 [treeKEMCreateCommit] with ⟨ctsNew, hctsNew, rfl, rfl⟩
+  dsimp only [applyUpdateSenderPrivate] at hctsNew ⊢
+  set t0 := populatedCopathTree S sender cs leafSecrets
+  set updOld : UpdatePath m (List Bool) (List Bool × List Bool) :=
+    ⟨sender, fun k _ => (S.deriveKeyPair (pathSecretAt S oldSec k)).1, ctsOld⟩
+  set updNew : UpdatePath m (List Bool) (List Bool × List Bool) :=
+    ⟨sender, fun k _ => (S.deriveKeyPair (pathSecretAt S freshSec k)).1, ctsNew⟩
+  have hcop : ∀ k (hk : k < m),
+      ∃ pk, ((applyUpdatePathPublic t0 updOld).node (copathNode sender k hk)).publicKey =
+        some pk := fun k hk =>
+    ⟨(S.deriveKeyPair (cs k hk)).1, by
+      rw [show copathNode sender k hk = copathNode updOld.sender k hk from rfl,
+        applyUpdatePathPublic_copathNode]
+      simp [t0, updOld, populatedCopathTree, hk]⟩
+  have hspec := extractLevelEntries_copath_spec S hcop freshSec m le_rfl hctsNew
+  have hpkGet (k : ℕ) (hk : k ≤ m) :
+      (extractPathPublicKeys updNew).getD k [] = updNew.pathPublicKeys k hk := by
+    rw [extractPathPublicKeys, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      dite_eq_left (Nat.lt_succ_of_le hk)]
+    rfl
+  refine ⟨?_, ?_⟩
+  · apply congrArg PublicRatchetTree.mk
+    funext p
+    rw [show updNew.sender = sender from rfl]
+    by_cases hdir : p = directNode sender p.level p.level_le
+    · rw [ite_eq_left hdir, ite_eq_left hdir, hpkGet]
+    · rw [ite_eq_right hdir, ite_eq_right hdir]
+      change (if p = directNode updOld.sender p.level p.level_le then _ else t0.node p) = _
+      rw [show updOld.sender = sender from rfl, ite_eq_right hdir]
+      by_cases hlt : p.level < m
+      · rw [dite_eq_left hlt]
+        by_cases hc : p = copathNode sender p.level hlt
+        · rw [ite_eq_left hc]
+          have he := (hspec p.level hlt).1
+          rw [show copathNode sender p.level hlt = copathNode updOld.sender p.level hlt from rfl,
+            applyUpdatePathPublic_copathNode] at he
+          change t0.node p = _
+          rw [hc]
+          rcases hnode : t0.node (copathNode updOld.sender p.level hlt) with ⟨pk0⟩
+          rw [hnode] at he
+          exact congrArg PublicTreeNode.mk (by simpa [extractUpdatePathEntries] using he)
+        · simp [t0, populatedCopathTree, hlt, hc]
+      · simp [t0, populatedCopathTree, hlt]
+  · refine congrArg₂ (UpdatePath.mk sender) (funext fun k => funext fun hk => (hpkGet k hk).symm)
+      (funext fun k => funext fun hk => (hspec k hk).2)
+
+-- Closed positive witness for `eval_mlsCommitEpoch_word_eq` at heights `m = d + 2 ≥ 2`:
+-- instantiates the bridge with globally injective full-tree `witnessFullHashTree`, globally
+-- injective `witnessFullHashTranscript`, and fixed-width `witnessEncCtx bound` (`Set.InjOn` across
+-- all `≤ bound`-bit raw contexts via `BitString.padWord`), and verifies at `m = 2, n = 1` that
+-- post-commit contexts separate distinct non-copath `leafSecrets ⟨2, _⟩` keys.
+private example (d bound n : ℕ) (gid : Bool) (epoch : ℕ)
+    (th0 : WitnessTreeHash) (tr0 : WitnessTranscriptHash) (sender : LeafIndex (d + 2))
+    (leafSecrets : LeafIndex (d + 2) → { s : List Bool // s.length = n }) (A : MLSPCSAdversary) :
+    let encaps (k : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool) :=
+      pure (pk.take k, pk.take k)
+    let decaps (k : ℕ) (_ _ : List Bool) : Option (List Bool) := some (List.replicate k false)
+    let deriveKP (_ : ℕ) (s : List Bool) : List Bool × List Bool := (s, s)
+    let ctxKDF (k q : List Bool) : List Bool := BitString.listXor k.length [k, q.take k.length]
+    let ctxLen (_ : ℕ) : ℕ := 2 * bound + 1
+    let S := wordTreeKEMScheme encaps decaps deriveKP (fun k _ => k) (fun _ _ _ => rfl) n
+    let sched := wordMLSSchedule (witnessEncCtx bound) (fun k _ => k) ctxKDF (fun k _ => k)
+      ctxLen (fun _ _ _ => rfl) (fun k _ _ => BitString.length_listXor k.length _)
+      (fun _ _ _ => rfl) n (fun _ => List.length_ofFn)
+    let ctxBits : ℕ → MLSPCSTranscript → List Bool := fun _ tr =>
+      witnessEncCtx bound ⟨gid, epoch + 1,
+        witnessFullHashTree (reconstructPostCommitTree S sender leafSecrets tr),
+        witnessFullHashTranscript tr0 (reconstructHealingUpdatePath sender tr)⟩
+    let S2 := wordTreeKEMScheme encaps decaps deriveKP (fun k _ => k) (fun _ _ _ => rfl) 1
+    let cs2 : (k : ℕ) → k < 2 → { s : List Bool // s.length = 1 } := fun _ _ => ⟨[false], rfl⟩
+    let leafsF : LeafIndex 2 → { s : List Bool // s.length = 1 } := fun _ => ⟨[false], rfl⟩
+    let leafsT : LeafIndex 2 → { s : List Bool // s.length = 1 } :=
+      fun ℓ => if ℓ = ⟨2, by decide⟩ then ⟨[true], rfl⟩ else ⟨[false], rfl⟩
+    let upd2 : UpdatePath 2 (List Bool) (List Bool × List Bool) :=
+      ⟨⟨0, by decide⟩, fun _ _ => [false],
+        fun k hk => [⟨copathNode ⟨0, by decide⟩ k hk, ([false], [false])⟩]⟩
+    let ctxF : GroupContext Bool WitnessTreeHash WitnessTranscriptHash :=
+      ⟨true, 1, witnessFullHashTree (applyUpdatePathPublic
+        (populatedCopathTree S2 ⟨0, by decide⟩ cs2 leafsF) upd2),
+        witnessFullHashTranscript [] upd2⟩
+    let ctxT : GroupContext Bool WitnessTreeHash WitnessTranscriptHash :=
+      ⟨true, 1, witnessFullHashTree (applyUpdatePathPublic
+        (populatedCopathTree S2 ⟨0, by decide⟩ cs2 leafsT) upd2),
+        witnessFullHashTranscript [] upd2⟩
+    let bound2 := max (witnessRawEncCtx ctxF).length (witnessRawEncCtx ctxT).length
+    Function.Injective (witnessFullHashTree (h := d + 2)) ∧
+    Function.Injective (Function.uncurry (witnessFullHashTranscript (h := d + 2))) ∧
+    Set.InjOn (witnessEncCtx bound) { ctx | (witnessRawEncCtx ctx).length ≤ bound } ∧
+    witnessEncCtx bound2 ctxF ≠ witnessEncCtx bound2 ctxT ∧
+    ProbComp.eval (mlsTreeKEMPCSRealGame (d + 2) deriveKP encaps (fun k _ => k) (fun k _ => k)
+        ctxKDF (fun k _ => k) ctxBits A n) =
+      ProbComp.eval (do
+        let oldLeaf ← BitString.sampleList n
+        let freshLeaf ← BitString.sampleList n
+        let copathSeeds ← sampleCopathSeeds n (d + 2)
+        let prevInit ← BitString.sampleList n
+        let mem0 : MemberState (d + 2) (List Bool) (List Bool) :=
+          ⟨populatedCopathTree S sender copathSeeds leafSecrets, ⟨sender, fun _ _ => none⟩⟩
+        let (mem1, cOld) ← treeKEMCreateCommit S mem0
+          ⟨List.ofFn (BitString.ofList n oldLeaf), List.length_ofFn⟩
+        let st1 : MLSMemberState (d + 2) (List Bool) (List Bool) { s : List Bool // s.length = n }
+            Bool WitnessTreeHash WitnessTranscriptHash :=
+          ⟨mem1, ⟨gid, epoch, th0, tr0⟩,
+            ⟨List.ofFn (BitString.ofList n prevInit), List.length_ofFn⟩,
+            ⟨List.replicate n false, List.length_replicate⟩,
+            ⟨List.replicate n false, List.length_replicate⟩⟩
+        let (nextSt, cNew, _) ←
+          mlsCommitEpoch S sched witnessFullHashTree witnessFullHashTranscript st1
+            ⟨List.ofFn (BitString.ofList n freshLeaf), List.length_ofFn⟩
+        A n ⟨prevInit, oldLeaf, extractPathPublicKeys cOld.updatePath,
+          extractUpdatePathEntries mem0.tree cOld.updatePath,
+          extractPathPublicKeys cNew.updatePath,
+          extractUpdatePathEntries mem1.tree cNew.updatePath,
+          nextSt.currentConfirmationKey.val, nextSt.initSecret.val,
+          nextSt.currentAppSecret.val⟩) := by
+  intro encaps decaps deriveKP ctxKDF ctxLen S sched ctxBits S2 cs2 leafsF leafsT upd2 ctxF ctxT
+    bound2
+  refine ⟨injective_witnessFullHashTree (d + 2), injective_witnessFullHashTranscript (d + 2),
+    injOn_witnessEncCtx bound, ?_, ?_⟩
+  · intro heq
+    have hctxEq := injOn_witnessEncCtx bound2 (Nat.le_max_left _ _) (Nat.le_max_right _ _) heq
+    have htreeEq := injective_witnessFullHashTree 2 (congrArg GroupContext.treeHash hctxEq)
+    have hleafEq := congrArg (fun t => t.node (leafPos ⟨2, by decide⟩)) htreeEq
+    exact absurd hleafEq (by decide)
+  · exact eval_mlsCommitEpoch_word_eq encaps decaps deriveKP (fun k _ => k) (fun k _ => k) ctxKDF
+      (fun k _ => k) ctxLen (fun _ _ _ => rfl) (fun _ _ _ => rfl)
+      (fun k _ _ => BitString.length_listXor k.length _) (fun _ _ _ => rfl)
+      witnessFullHashTree witnessFullHashTranscript (witnessEncCtx bound) ctxBits gid epoch th0 tr0
+      sender n leafSecrets A (fun _ => List.length_ofFn)
+      fun cs oldSec freshSec _ _ _ _ hc1 hc2 => by
+        obtain ⟨hTree, hUpd⟩ :=
+          reconstruct_mlsCommitEpoch_tree_and_upd S sender cs leafSecrets oldSec freshSec hc1 hc2
+        dsimp only [ctxBits, S] at hTree hUpd ⊢
+        rw [← hTree, ← hUpd]
 
 private def brokenMLSEpochFSAttacker : MLSEpochFSAdversary := fun _ view =>
   pure (view.confirmationKey == view.challengeAppSecret)

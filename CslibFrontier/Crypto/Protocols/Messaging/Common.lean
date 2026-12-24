@@ -23,9 +23,9 @@ indistinguishability (`indistinguishable_twoBitPRF`, `indistinguishable_twoTwoBi
 randomized-input single-query and two-stage labeled context PRF extraction reductions
 (`singleQueryPRFOracleDistinguisher`, `isOraclePPT_singleQueryPRFOracleDistinguisher`,
 `negligible_singleQueryExtractPRF_of_badLen`, `negligible_singleQueryExtractPRF`,
-`negligible_twoStageLabeledCtxPRF`), and shared concrete word-level KEM witnesses
-(`idealWordKeyGen`, `idealWordEncaps`, `brokenStaticKeyGen`, `brokenStaticEncaps`) reused across
-`DoubleRatchet`, `TreeKEM`, and `MLS`.
+`negligible_twoStageLabeledCtxPRF`), and shared concrete word-level KEM and TreeKEM KDF witnesses
+(`idealWordKeyGen`, `idealWordEncaps`, `brokenStaticKeyGen`, `brokenStaticEncaps`,
+`idealNodeSepTreeKDF`) reused across `DoubleRatchet`, `TreeKEM`, and `MLS`.
 
 ## Main definitions
 
@@ -34,10 +34,11 @@ randomized-input single-query and two-stage labeled context PRF extraction reduc
   2-bit domain-separation embeddings.
 * `Cslib.Crypto.Protocols.Messaging.encSingleQueryPostInput`,
   `Cslib.Crypto.Protocols.Messaging.singleQueryPRFOracleDistinguisher`: postprocessor input
-  encoding and generic single-query oracle-PPT PRF reduction for randomized `n`-bit queries.
+  encoding and generic single-query oracle-PPT PRF reduction for randomized `inLen n`-bit queries.
 * `Cslib.Crypto.Protocols.Messaging.idealWordKeyGen`,
-  `Cslib.Crypto.Protocols.Messaging.idealWordEncaps`: idealized word-level KEM samplers for
-  non-vacuity witnesses.
+  `Cslib.Crypto.Protocols.Messaging.idealWordEncaps`,
+  `Cslib.Crypto.Protocols.Messaging.idealNodeSepTreeKDF`: idealized word-level KEM samplers and
+  domain-separated TreeKEM KDF witness for non-vacuity checks.
 * `Cslib.Crypto.Protocols.Messaging.brokenStaticKeyGen`,
   `Cslib.Crypto.Protocols.Messaging.brokenStaticEncaps`: static zero-entropy word-level KEM
   samplers for negative attack witnesses.
@@ -55,10 +56,10 @@ randomized-input single-query and two-stage labeled context PRF extraction reduc
 * `Cslib.Crypto.Protocols.Messaging.polyTime_of_swapPRF`,
   `Cslib.Crypto.Protocols.Messaging.isOraclePPT_singleQueryPRFOracleDistinguisher`,
   `Cslib.Crypto.Protocols.Messaging.negligible_singleQueryExtractPRF_of_badLen`,
-  `Cslib.Crypto.Protocols.Messaging.negligible_singleQueryExtractPRF`,
-  `Cslib.Crypto.Protocols.Messaging.negligible_twoStageLabeledCtxPRF`: certified oracle-PPT
-  single-query randomized-input and two-stage labeled context extraction PRF hops reused across
-  `DoubleRatchet` and `MLS`.
+  `Cslib.Crypto.Protocols.Messaging.negligible_singleQueryExtractPRF`: certified oracle-PPT
+  single-query randomized-input extraction PRF hops reused across `DoubleRatchet` and `MLS`.
+* `Cslib.Crypto.Protocols.Messaging.negligible_twoStageLabeledCtxPRF`: two-stage 1-bit-labeled
+  adaptive context extraction PRF hop used in `MLS`.
 -/
 
 public section
@@ -467,5 +468,10 @@ ciphertext. -/
 /-- Broken static word-level KEM encapsulation outputting the all-zero `n`-bit shared key. -/
 @[expose] def brokenStaticEncaps (n : ℕ) (_pk : List Bool) : ProbComp (List Bool × List Bool) :=
   pure (List.replicate n false, [])
+
+/-- Idealized domain-separated `treeKDF` witness: separates `[false, true]` (node-key derivation)
+from `[false, false]` and `[true, false]`. -/
+@[expose] def idealNodeSepTreeKDF (seed tag : List Bool) : List Bool :=
+  if tag = [false, true] then [] else seed
 
 end Cslib.Crypto.Protocols.Messaging

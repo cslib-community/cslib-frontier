@@ -29,8 +29,9 @@ games, a passive 1-epoch Forward Secrecy step (`wordDoubleRatchet_passiveOneEpoc
 left-keyed `PseudorandomFunction rootExtract` and 2-bit-labeled PRFs `expandKDF`, `chainKDF`, and a
 passive 2-step (one round-trip) Post-Compromise Security healing step
 (`wordDoubleRatchet_passiveOneEpochPCS_step`) under `Encryption.KEMINDCPA`, right-keyed
-`PseudorandomFunction (Function.swap rootExtract)`, `expandKDF`, and `chainKDF` (jointly separating
-post-healing `(rk₂, ck₂, mk₁)`), with certified PPT and oracle-PPT reductions.
+`PseudorandomFunction (Function.swap rootExtract)`, `expandKDF`, and `chainKDF` (separating the
+healed message key `mk₁` from exposed post-healing `(rk₂, ck₂)`), with certified PPT and
+oracle-PPT reductions.
 
 Scope: `wordDoubleRatchet` instantiates `DoubleRatchetScheme.ofKEM (wordKEM keyGen encaps decaps n)`
 with independent `n`-bit initial `(rk₀, ck₀)` samplers (never querying `rk₀` outside `rootExtract`),
@@ -1284,8 +1285,8 @@ private example (A : WordPCSAdversary) (n : ℕ) :
 
 -- Positive witness: because `ck0` is sampled independently of `rk0` in `wordDoubleRatchet`,
 -- even under `brokenStaticKeyGen` and `brokenStaticEncaps` (where `ckaKey0 = 0^n`), `ck0` collides
--- with post-ratchet `ck1` with probability only `(2 ^ n)⁻¹` (rather than `1`) for any length-`n`
--- KDFs.
+-- with post-ratchet `ck1` with probability `(2 ^ n)⁻¹` for any length-`n` KDFs (whereas setting
+-- `ck0 := rk0` collided with probability `1` under identity KDFs).
 private example (n : ℕ) (rootExtract expandKDF chainKDF : List Bool → List Bool → List Bool)
     (hrootLen : ∀ k q, q.length = k.length → (rootExtract k q).length = k.length)
     (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)

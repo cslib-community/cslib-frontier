@@ -214,8 +214,9 @@ theorem treeKEM_pathPublicKeys_updates_public_tree :
 1. Self-commit is rejected (`none`).
 2. Tampered shared-ancestor `pathPublicKeys` (root changed from `125` to `999`) is rejected.
 3. Removed member retaining stale pre-removal private keys rejects both a post-removal empty-copath
-   commit and `aliceUpd1` (and even a post-`applyUpdatePublic` commit after another leaf repopulates
-   shared ancestors, because `leafPos leafCarol` is blank).
+   commit and `aliceUpd1`, and specifically rejects a valid commit encrypted to a populated copath
+   ancestor `(1, 1)` for which Carol still holds the matching decryption key (`isSome = true` when
+   `leafPos leafCarol` is active, `isNone = true` when `leafPos leafCarol` alone is blank).
 4. Receiver `bobSt1` rejects a crafted `UpdatePath` from `leafAlice` (`k = 0`) whose ciphertext
    targets non-copath shared ancestor `rootPos 2`.
 5. `mlsProcessCommit` rejects stale (`epoch = 0`), skipped (`epoch = 2`), wrong-`groupId`,
@@ -230,10 +231,22 @@ theorem treeKEM_mls_invalid_commits_rejected :
     let rootTargetUpd : UpdatePath 2 ℕ ℕ :=
       ⟨leafAlice, aliceUpd1.pathPublicKeys,
         fun k _ => if k = 0 then [⟨rootPos 2, 140⟩] else []⟩
+    let updToNode11 : UpdatePath 2 ℕ ℕ :=
+      ⟨leafAlice, aliceUpd1.pathPublicKeys,
+        fun k _ => if k = 0 then [⟨leafPos leafBob, 117⟩]
+          else [⟨directNode leafCarol 1 (by decide), 140⟩]⟩
+    let carolPrivWithNode11 : MemberPrivateState 2 ℕ :=
+      ⟨leafCarol, fun k _ => if k = 0 then some ⟨3⟩ else if k = 1 then some ⟨15⟩ else none⟩
+    let activeCarolWithNode11St : MemberState 2 ℕ ℕ :=
+      ⟨⟨fun p => if p = directNode leafCarol 1 (by decide) then ⟨some 115⟩
+          else initPubTree.node p⟩, carolPrivWithNode11⟩
+    let populatedAncestorBlankCarolSt : MemberState 2 ℕ ℕ :=
+      ⟨⟨fun p => if p = leafPos leafCarol then PublicTreeNode.blank
+          else activeCarolWithNode11St.tree.node p⟩, carolPrivWithNode11⟩
     let staleCarolSt : MemberState 2 ℕ ℕ :=
       ⟨applyRemovePublic initPubTree leafCarol, carolSt0.priv⟩
     let staleCarolAfterUpdateSt : MemberState 2 ℕ ℕ :=
-      ⟨applyUpdatePublic toyTreeKEMScheme staleCarolSt.tree leafAlice 5, carolSt0.priv⟩
+      ⟨applyUpdatePublic toyTreeKEMScheme staleCarolSt.tree leafAlice 5, carolPrivWithNode11⟩
     (treeKEMProcessCommit toyTreeKEMScheme aliceSt0 aliceUpd1).isNone = true ∧
     (mlsProcessCommit toyTreeKEMScheme toyMLSSchedule toyHashTree toyHashTranscript mlsAlice0
       aliceUpd1 ctx1).isNone = true ∧
@@ -242,6 +255,9 @@ theorem treeKEM_mls_invalid_commits_rejected :
     (treeKEMProcessCommit toyTreeKEMScheme staleCarolSt aliceUpd1).isNone = true ∧
     (staleCarolAfterUpdateSt.tree.node (rootPos 2)).isBlank = false ∧
     (treeKEMProcessCommit toyTreeKEMScheme staleCarolAfterUpdateSt aliceUpd1).isNone = true ∧
+    (treeKEMProcessCommit toyTreeKEMScheme activeCarolWithNode11St updToNode11).isSome = true ∧
+    (treeKEMProcessCommit toyTreeKEMScheme populatedAncestorBlankCarolSt updToNode11).isNone =
+      true ∧
     (match treeKEMProcessCommit toyTreeKEMScheme bobSt0 aliceUpd1 with
       | some (bobSt1, _) => (treeKEMProcessCommit toyTreeKEMScheme bobSt1 rootTargetUpd).isNone
       | none => false) = true ∧
