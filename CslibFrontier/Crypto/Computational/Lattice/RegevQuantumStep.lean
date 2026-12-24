@@ -16,14 +16,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.QuantumMeasurement
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.Ring
 
 /-!
@@ -162,16 +161,6 @@ theorem toLp_qftGridTargetList {n : ℕ} (M Q : ℕ) (y : Fin n → ZMod Q) :
     i.isLt, ↓reduceDIte, Option.getD_some, Rat.cast_div, Rat.cast_intCast, Rat.cast_natCast,
     PiLp.smul_apply, smul_eq_mul, inv_mul_eq_div]
 
-private def centerModNat (Q r : ℕ) : ℤ :=
-  if 2 * r ≤ Q then (r : ℤ) else (r : ℤ) - (Q : ℤ)
-
-private theorem centerModNat_val {Q : ℕ} [NeZero Q] (x : ZMod Q) :
-    centerModNat Q x.val = x.valMinAbs := by
-  rw [centerModNat, ZMod.valMinAbs_def_pos]
-  by_cases h : 2 * x.val ≤ Q
-  · rw [ite_eq_left h, ite_eq_left (by omega)]
-  · rw [ite_eq_right h, ite_eq_right (by omega)]
-
 private theorem buildBinary_emod_eq_encodeVecModPow2 {n t : ℕ} (f : ℕ → ℤ) :
     Cslib.Matrix.buildBinary n 1 t (fun i _ => (f i % ((2 ^ t : ℕ) : ℤ)).toNat) =
       encodeVecModPow2 (fun i : Fin n => (f i.val : ZMod (2 ^ t))) := by
@@ -208,7 +197,7 @@ def bddUncomputeBits (inst : AffineShiftInstance) (solve : List ℚ → List ℤ
   let t := inst.bitWidth
   let Q : ℕ := 2 ^ t
   let yInt : List ℤ := (List.range n).map fun i =>
-    centerModNat Q (Cslib.Matrix.binaryEntry 1 t yWord i 0)
+    valMinAbsResidue Q (Cslib.Matrix.binaryEntry 1 t yWord i 0)
   let target : List ℚ := yInt.map fun c : ℤ => (c : ℚ) / (inst.scale : ℚ)
   let v : List ℤ := solve target
   let adjT := scaledDualIntTable inst.basis
@@ -268,7 +257,7 @@ theorem bddUncomputeBits_affineShiftModPow2Bits {n M t : ℕ}
   have : NeZero (2 ^ t) := ⟨Nat.ne_of_gt (Nat.two_pow_pos t)⟩
   set y := affineLatticeShift B₀ M (2 ^ t) u z
   have hyInt : ((List.range n).map fun i =>
-      centerModNat (2 ^ t) (Cslib.Matrix.binaryEntry 1 t (encodeVecModPow2 y) i 0)) =
+      valMinAbsResidue (2 ^ t) (Cslib.Matrix.binaryEntry 1 t (encodeVecModPow2 y) i 0)) =
       List.ofFn fun i : Fin n => (y i).valMinAbs := by
     rw [List.map_range_eq_ofFn]
     exact congrArg List.ofFn (funext fun i => by
@@ -276,7 +265,7 @@ theorem bddUncomputeBits_affineShiftModPow2Bits {n M t : ℕ}
         rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt 1 t _ i.val 0)]
         exact congrArg ZMod.val
           (Cslib.Matrix.binaryEntry_toBinary (Matrix.of fun (r : Fin n) (_ : Fin 1) => y r) i 0)
-      rw [hbe, centerModNat_val])
+      rw [hbe, valMinAbsResidue_val])
   have htgt : (List.ofFn fun i : Fin n => (y i).valMinAbs).map
       (fun c : ℤ => (c : ℚ) / ((M : ℤ) : ℚ)) = qftGridTargetList M (2 ^ t) y := by
     simp only [List.map_ofFn, Function.comp_def, Int.cast_natCast, qftGridTargetList]
@@ -311,7 +300,7 @@ def qftDualDecodeCoordsBits (inst : AffineShiftInstance) (yWord : List Bool) : L
   let t := inst.bitWidth
   let Q : ℕ := 2 ^ t
   let yInt : List ℤ := (List.range n).map fun i =>
-    centerModNat Q (Cslib.BitString.binaryValue (Cslib.BitString.listRow t i yWord))
+    valMinAbsResidue Q (Cslib.BitString.binaryValue (Cslib.BitString.listRow t i yWord))
   (List.range n).map fun j =>
     let dot : ℤ := ((List.range n).map fun i => inst.basis.entry i j * yInt.getD i 0).sum
     round (((inst.scale * dot : ℤ) : ℚ) / (Q : ℚ))
@@ -346,7 +335,7 @@ theorem qftDualDecodeCoordsBits_ofMatrix {n : ℕ} (B₀ : Matrix (Fin n) (Fin n
   have : NeZero (2 ^ t) := ⟨Nat.ne_of_gt (Nat.two_pow_pos t)⟩
   set y := bitsEquivZModVec t n (BitString.ofList (n * t) yWord)
   have hyInt : ((List.range n).map fun i =>
-      centerModNat (2 ^ t) (Cslib.BitString.binaryValue (Cslib.BitString.listRow t i yWord))) =
+      valMinAbsResidue (2 ^ t) (Cslib.BitString.binaryValue (Cslib.BitString.listRow t i yWord))) =
       List.ofFn fun i : Fin n => (y i).valMinAbs := by
     rw [List.map_range_eq_ofFn]
     refine congrArg List.ofFn (funext fun i => ?_)
@@ -362,7 +351,7 @@ theorem qftDualDecodeCoordsBits_ofMatrix {n : ℕ} (B₀ : Matrix (Fin n) (Fin n
         change yWord.getD (blockEmb _ _ j).val false = yWord.getD (i.val * t + j.val) false
         rw [blockEmb_apply_val]
         exact congrArg (yWord.getD · false) (by omega)
-    rw [hrow, binaryValue_ofFn_eq_bitsToNatBE, ← hval, centerModNat_val]
+    rw [hrow, binaryValue_ofFn_eq_bitsToNatBE, ← hval, valMinAbsResidue_val]
   rw [qftDualDecodeCoordsBits]
   dsimp only [RowTable.numRows_ofMatrix]
   rw [hyInt, List.map_range_eq_ofFn]
@@ -385,13 +374,6 @@ open ComputableInPolyTime
 
 attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc encAffineShiftInstance
 
-@[local fun_prop]
-private theorem computableInPolyTime_centerModNat {γ : Type} {enc : γ ↪ List Bool}
-    {Q r : γ → ℕ} (hQ : ComputableInPolyTime Q enc encNat)
-    (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun c => centerModNat (Q c) (r c)) enc encIntBin := by
-  polytime [centerModNat]
-
 /-- `bddUncomputeBits` is computable in polynomial time on multi-tape Turing machines whenever the
 instance map `inst` and the parameterized classical BDD solver `solve` are computable in polynomial
 time. -/
@@ -405,7 +387,7 @@ theorem computableInPolyTime_bddUncomputeBits {α : Type} {enc : α ↪ List Boo
       (encProd enc encBits) encBits := by
   let yIntFn : α × List Bool → List ℤ := fun p =>
     (List.range (inst p.1).basis.numRows).map fun i =>
-      centerModNat (2 ^ (inst p.1).bitWidth)
+      valMinAbsResidue (2 ^ (inst p.1).bitWidth)
         (Cslib.Matrix.binaryEntry 1 (inst p.1).bitWidth p.2 i 0)
   let tgtFn : α × List Bool → List ℚ := fun p =>
     (yIntFn p).map fun c : ℤ => (c : ℚ) / ((inst p.1).scale : ℚ)
@@ -453,7 +435,7 @@ theorem computableInPolyTime_qftDualDecodeCoordsBits :
       (encProd encAffineShiftInstance encBits) (encList encIntBin) := by
   have hyInt : ComputableInPolyTime
       (fun p : AffineShiftInstance × List Bool => (List.range p.1.basis.numRows).map fun i =>
-        centerModNat (2 ^ p.1.bitWidth)
+        valMinAbsResidue (2 ^ p.1.bitWidth)
           (Cslib.BitString.binaryValue (Cslib.BitString.listRow p.1.bitWidth i p.2)))
       (encProd encAffineShiftInstance encBits) (encList encIntBin) := by
     polytime
@@ -1495,76 +1477,27 @@ private theorem round1D_bdd_isSolution {k : ℤ} (hk : 0 < k) {M t : ℕ} (hM : 
       simp [Matrix.mulVec, dotProduct]
   rwa [hrnd, hvec]
 
-private theorem exp18_div {a b : ℝ} (hb : 0 < b) (h : 2 * b ≤ a) :
-    Real.exp (-3 * π * a / b) ≤ (1 / 2 : ℝ) ^ 18 := by
-  refine Real.exp_le_half_pow 18 ?_
-  rw [Nat.cast_ofNat, div_le_iff₀ hb]
-  nlinarith only [Real.pi_gt_three, hb, h]
-
 private theorem stepBound1D_lt_tenth (B : Matrix (Fin 1) (Fin 1) ℤ) {M : ℕ} {s d R bMax : ℝ}
     (hB1 : 1 ≤ bMax) (hB : ‖matR B‖ ≤ bMax) (hinv : ‖(matR B)⁻¹‖ ≤ 1)
-    (hs : 0 < s) (hs1 : s ≤ 1 / 2) (hR : 0 ≤ R) (hds : 2 * s ≤ d) (hsR : s * R = 2)
+    (hs : 0 < s) (hs1 : s ≤ 1 / 2) (hds : 2 * s ≤ d) (hsR : s * R = 2)
     (hMs : 4 ≤ (M : ℝ) * s) (hQ : 12 * (2000 * bMax) * (M : ℝ) ≤ (2 : ℝ) ^ 21) :
     2 * qftTruncationExpBound B M (2 ^ 21) 2000 s 4000 d +
       qftDualSamplingExpBound B M (2 ^ 21) 2000 s R (1 / 1000) < 1 / 10 := by
-  have hMR : (0 : ℝ) < (M : ℝ) := by nlinarith only [hs, hMs]
-  set bN := max (1 : ℝ) ‖matR B‖
-  set mx := max s (2000 * ‖matR B‖)
-  have hbN_pos : 0 < bN := lt_of_lt_of_le one_pos (le_max_left _ _)
-  have hmx_pos : 0 < mx := lt_of_lt_of_le hs (le_max_left _ _)
-  have hbN_le : bN ≤ bMax := max_le hB1 hB
-  have hmx_le : mx ≤ 2000 * bMax := max_le (by linarith only [hs1, hB1]) (by linarith only [hB])
-  have hQ_cast : ((2 ^ 21 : ℕ) : ℝ) = (2 : ℝ) ^ 21 := by norm_num
-  have e_ds := exp18_div (by positivity : 0 < 2 * s ^ 2)
-    (by nlinarith only [hs, hds] : 2 * (2 * s ^ 2) ≤ d ^ 2)
-  have e_Ru := exp18_div (a := 4000 ^ 2) (b := 2 * 2000 ^ 2) (by norm_num) (by norm_num)
-  have e_sR : Real.exp (-3 * π * s ^ 2 * R ^ 2 / 2) ≤ (1 / 2 : ℝ) ^ 18 := by
-    rw [mul_assoc (-3 * π), ← mul_pow, hsR]
-    exact exp18_div two_pos (by norm_num)
-  have e_Tδ : Real.exp (-3 * π * (2000 : ℝ) ^ 2 * (1 / 1000) ^ 2 / 2) ≤ (1 / 2 : ℝ) ^ 18 := by
-    rw [mul_assoc (-3 * π), ← mul_pow]
-    exact exp18_div two_pos (by norm_num)
-  have e_T := exp18_div (by norm_num : (0 : ℝ) < 8) (by norm_num : 2 * (8 : ℝ) ≤ 2000 ^ 2)
-  have e_Ms : Real.exp (-3 * π * (M : ℝ) ^ 2 * s ^ 2 / 8) ≤ (1 / 2 : ℝ) ^ 18 := by
-    rw [mul_assoc (-3 * π), ← mul_pow]
-    exact exp18_div (by norm_num) (by nlinarith only [hMs])
-  have h4 : 4 * (2000 * (M : ℝ) * bN) ≤ (2 : ℝ) ^ 21 := by
-    nlinarith only [hQ, mul_le_mul_of_nonneg_left hbN_le hMR.le, mul_pos hMR hbN_pos]
-  have e_P := exp18_div (a := ((2 ^ 21 : ℕ) : ℝ) ^ 2)
-    (by positivity : 0 < 8 * (2000 : ℝ) ^ 2 * (M : ℝ) ^ 2 * bN ^ 2) (by
-      rw [hQ_cast]
-      nlinarith only [pow_le_pow_left₀ (by positivity) h4 2,
-        show (4 * (2000 * (M : ℝ) * bN)) ^ 2 = 16 * 2000 ^ 2 * (M : ℝ) ^ 2 * bN ^ 2 by ring])
-  have h12 : 12 * (mx * (M : ℝ)) ≤ (2 : ℝ) ^ 21 := by
-    nlinarith only [hQ, mul_le_mul_of_nonneg_right hmx_le hMR.le]
-  have e_w := exp18_div (a := ((2 ^ 21 : ℕ) : ℝ) ^ 2)
-    (by positivity : 0 < 64 * mx ^ 2 * (M : ℝ) ^ 2) (by
-      rw [hQ_cast]
-      nlinarith only [pow_le_pow_left₀ (by positivity) h12 2,
-        show 0 ≤ mx ^ 2 * (M : ℝ) ^ 2 by positivity,
-        show (12 * (mx * (M : ℝ))) ^ 2 = 144 * mx ^ 2 * (M : ℝ) ^ 2 by ring])
-  have h2s : 2 * √2 ≤ 4 := by nlinarith only [Real.sq_sqrt zero_le_two]
-  have hw4 : (2 * √2) ^ 1 * Real.exp (-3 * π * ((2 ^ 21 : ℕ) : ℝ) ^ 2 /
-      (64 * mx ^ 2 * (M : ℝ) ^ 2)) ≤ 4 * (1 / 2 : ℝ) ^ 18 := by
-    rw [pow_one]
-    exact mul_le_mul h2s e_w (Real.exp_pos _).le (by norm_num)
-  have htr : qftTruncationExpBound B M (2 ^ 21) 2000 s 4000 d < 1 / 40 := by
-    refine lt_of_lt_of_eq (mul_lt_mul_of_pos_left
-      ((Real.sqrt_lt' (by norm_num : (0 : ℝ) < 1 / 80)).mpr ?_) two_pos) (by norm_num)
-    linarith only [e_ds, e_Ru, hw4]
-  set η := ‖(matR B)⁻¹‖ * (1 / 1000 : ℝ)
-  have hη0 : 0 ≤ η := mul_nonneg (norm_nonneg _) (by norm_num)
-  have hη1 : η ≤ 1 / 1000 := mul_le_of_le_one_left (by norm_num) hinv
-  have hinner : s ^ 2 * (2 * R * η + η ^ 2) ≤ 1 / 200 := by
-    rw [show s ^ 2 * (2 * R * η + η ^ 2) = 2 * s * (s * R) * η + (s * η) ^ 2 by ring, hsR]
-    have hsη : s * η ≤ 1 / 2000 := by nlinarith only [hs, hs1, hη0, hη1]
-    nlinarith only [hsη, mul_nonneg hs.le hη0]
-  have hlip : 2 * π * s ^ 2 * (2 * R * η + η ^ 2) ≤ 1 / 25 := by
-    rw [mul_assoc (2 * π)]
-    nlinarith only [Real.pi_lt_four, hinner, show 0 ≤ s ^ 2 * (2 * R * η + η ^ 2) by positivity]
-  dsimp only [qftDualSamplingExpBound]
-  dsimp only [bN, mx, η] at e_P hw4 hlip
-  linarith only [htr, hlip, e_sR, e_Tδ, e_P, e_T, e_Ms, hw4]
+  have hmx : max s (2000 * bMax) = 2000 * bMax := max_eq_right (by linarith only [hs1, hB1])
+  obtain ⟨htr, hds'⟩ := qftExpBounds_le_of_margin B (M := M) (Q := 2 ^ 21) (T := 2000) (s := s)
+    (Ru := 4000) (d := d) (R := R) (δ := 1 / 1000) (bMax := bMax) (invMax := 1)
+    hB1 hB hinv hds (by norm_num) (by linarith only [hsR]) (by norm_num) (by norm_num) hMs
+    (by
+      rw [hmx, show ((2 ^ 21 : ℕ) : ℝ) = (2 : ℝ) ^ 21 by norm_num]
+      exact hQ)
+  have hsq : √((4 * (2 : ℝ) ^ 1 + 4 * (4 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 18) < 1 / 80 := by
+    rw [Real.sqrt_lt' (by norm_num)]
+    norm_num
+  have hlip : s ^ 2 * (2 * R * (1 * (1 / 1000 : ℝ)) + (1 * (1 / 1000 : ℝ)) ^ 2) ≤ 1 / 200 := by
+    rw [show s ^ 2 * (2 * R * (1 * (1 / 1000 : ℝ)) + (1 * (1 / 1000 : ℝ)) ^ 2) =
+      2 * s * (s * R) / 1000 + s ^ 2 / 1000000 by ring, hsR]
+    nlinarith only [hs, hs1]
+  linarith only [htr, hds', hsq, hlip]
 
 /-- Dimension-zero and width-zero boundary witnesses for `bddUncomputeBits`,
 `qftDualDecodeCoordsBits`, and `productGaussianInputState`. -/
@@ -1575,7 +1508,7 @@ private example :
       qftDualDecodeCoordsBits ⟨0, 5, RowTable.ofMatrix !![(3 : ℤ)]⟩ [] = [0] ∧
       ‖productGaussianInputState 0 0 0 1 1‖ = 1 :=
   ⟨by decide, by decide,
-    by norm_num [qftDualDecodeCoordsBits, centerModNat, Cslib.BitString.binaryValue,
+    by norm_num [qftDualDecodeCoordsBits, valMinAbsResidue, Cslib.BitString.binaryValue,
       Cslib.BitString.listRow],
     norm_productGaussianInputState 0 0 0 1 1⟩
 
@@ -1695,7 +1628,7 @@ private example :
   have hM : (4 : ℝ) + ‖(matR B₀)⁻¹‖ * (1 / 1000) < ((16 : ℕ) : ℝ) / 2 := by cast_linarith
   have hlt := stepBound1D_lt_tenth B₀ (M := 16) (s := 1 / 2) (d := 1) (R := 4) (bMax := 3)
     (by norm_num) (by simpa using hnormB) (by cast_linarith) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   refine ⟨w, C, hw, hC, hWF, ?_⟩
   have hc := hsem inst₀ rfl hB₀ (T := 2000) (s := 1 / 2) (Ru := 4000) (d := 1) (R := 4)
     (δ := 1 / 1000) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by cast_linarith)
@@ -1755,7 +1688,7 @@ private example :
   have hd : 2 * (1 / 4 : ℝ) < minimum (intLattice B₀) := by cast_linarith
   have hlt := stepBound1D_lt_tenth B₀ (M := 64) (s := 1 / 8) (d := 1 / 4) (R := 16) (bMax := 1)
     le_rfl (by simpa using hnormB) (by simpa using hnormInv) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hsol (u z : Fin 1 → ℤ) (hu : ‖toVecℤ u‖ ≤ 4000)
       (hz : ‖toVecℤ z‖ ≤ ((64 : ℕ) : ℝ) * (1 / 4)) :
       BDD.IsSolution (intLattice B₀) (1 / 4)
