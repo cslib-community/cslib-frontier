@@ -64,6 +64,8 @@ vertex `v : V` by the parity gadget of assignments `α : {w : V // B.Adj v w} �
 
 * `SimpleGraph.CFIVertexOn.card_support_le_two`: every vertex has support of size at most `2`.
 * `SimpleGraph.card_cfiVertexOn_eq`: exact vertex count of `CFIVertexOn B f`.
+* `Cslib.ForMathlib.SimpleGraph.exists_adj_cfiGraphOn`: every vertex of `cfiGraphOn B f` has a
+  neighbor whenever every vertex of `B` has a neighbor.
 * `Cslib.ForMathlib.SimpleGraph.degree_cfiGraphOn_le`: maximum degree bound `2 * 2 ^ (Δ - 1) + 2`
   from base degree bound `Δ`.
 * `SimpleGraph.fiber_cfiSingleWalkIso`, `SimpleGraph.cfiSingleWalkIso_castAway_of_disjoint`:
@@ -1090,6 +1092,18 @@ section DegreeBound
 open _root_.SimpleGraph
 
 namespace Cslib.ForMathlib.SimpleGraph
+
+/-- Every vertex of `cfiGraphOn B f` has at least one neighbor whenever every vertex of `B` has
+at least one neighbor. -/
+theorem exists_adj_cfiGraphOn {V : Type*} [Fintype V] [DecidableEq V]
+    {B : SimpleGraph V} [DecidableRel B.Adj] (hdeg : ∀ v : V, ∃ w : V, B.Adj v w)
+    (f : V → ZMod 2) (x : CFIVertexOn B f) : ∃ y, (cfiGraphOn B f).Adj x y := by
+  cases x with
+  | gadget v α hα =>
+    obtain ⟨w, hvw⟩ := hdeg v
+    exact ⟨.edge s(v, w) hvw (α ⟨w, hvw⟩), (cfiGraphOn_adj_gadget_edge ..).2 ⟨⟨w, hvw⟩, rfl, rfl⟩⟩
+  | edge e he _ => exact ⟨.apex e he, (cfiGraphOn_adj_edge_apex ..).2 rfl⟩
+  | apex e he => exact ⟨.edge e he 0, (cfiGraphOn_adj_apex_edge ..).2 rfl⟩
 
 /-- Every vertex of `cfiGraphOn B f` has degree at most `2 * 2 ^ (Δ - 1) + 2` whenever every vertex
 of `B` has degree at most `Δ`: apex vertices have degree `2`, gadget vertices over `v` have degree
