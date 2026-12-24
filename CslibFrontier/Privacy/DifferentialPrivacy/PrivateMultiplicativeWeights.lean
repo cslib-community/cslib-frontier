@@ -1429,6 +1429,7 @@ so `T` adaptive rounds of `(4 ε₀, 0)`-DP satisfy `(ε, δ)`-DP for every `ε 
 @[expose] noncomputable def pmwPerRoundEps (T : ℕ) (ε δ : ℝ) : ℝ :=
   ε / (8 * Real.sqrt (2 * T * (Real.log (1 / δ) + ε / 8)))
 
+/-- `pmwPerRoundEps` is positive whenever `0 < T`, `0 < ε`, and `0 < δ ≤ 1`. -/
 theorem pmwPerRoundEps_pos {T : ℕ} (hT : 0 < T) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hδ1 : δ ≤ 1) : 0 < pmwPerRoundEps T ε δ := by
   have hlogδ : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ).mpr hδ1)
@@ -1578,7 +1579,7 @@ theorem pmwTuned_eq_pure [Fintype ι] [Fintype X] [Nonempty X]
 /-- **Privacy of `pmwTuned`** ([Vadhan2016, §4.2, Theorem 4.3, p. 29]): for every `ε > 0`,
 `0 < δ ≤ 1`, `M : ℕ`, `β : ℝ`, and list `qs` of `[0, 1]`-valued queries (of any length),
 `pmwTuned M ε δ β` is `(ε, δ)`-differentially private under `HammingAdjacent`. -/
-theorem differentiallyPrivate_pmwTuned [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
+theorem differentiallyPrivate_pmwTuned [Fintype ι] [Fintype X] [Nonempty X]
     (M : ℕ) {ε δ : ℝ} (β : ℝ) (hε : 0 < ε) (hδ : 0 < δ) (hδ1 : δ ≤ 1)
     {qs : List (X → ℝ)} (hqs : ∀ q ∈ qs, ∀ w, q w ∈ Set.Icc (0 : ℝ) 1) :
     DifferentiallyPrivate HammingAdjacent (pmwTuned (ι := ι) M ε δ β hε hδ hδ1 qs)
@@ -1586,7 +1587,10 @@ theorem differentiallyPrivate_pmwTuned [Fintype ι] [Nonempty ι] [Fintype X] [N
   by_cases hreg : 2 ≤ Fintype.card X ∧
       0 < pmwError (Fintype.card X) M (Fintype.card ι) ε δ β ∧
       pmwError (Fintype.card X) M (Fintype.card ι) ε δ β < 1
-  · have hfn : pmwTuned (ι := ι) M ε δ β hε hδ hδ1 qs =
+  · have : Nonempty ι := Fintype.card_pos_iff.mp <| Nat.pos_of_ne_zero fun h0 => by
+      have hpos := hreg.2.1
+      simp [pmwError, h0] at hpos
+    have hfn : pmwTuned (ι := ι) M ε δ β hε hδ hδ1 qs =
         pmwMechanism (pmwError (Fintype.card X) M (Fintype.card ι) ε δ β)
           (pmwPerRoundEps (pmwBudget (Fintype.card X)
             (pmwError (Fintype.card X) M (Fintype.card ι) ε δ β)) ε δ)
@@ -1706,7 +1710,7 @@ theorem pmwQueryFamily_eq_map [Fintype ι] [Fintype X] [Nonempty X]
 /-- **Privacy of `pmwQueryFamily`** ([Vadhan2016, §4.2, Theorem 4.3, p. 29]): for every `ε > 0`,
 `0 < δ ≤ 1`, `β : ℝ`, and finite family `q : Q → X → ℝ` of `[0, 1]`-valued queries,
 `pmwQueryFamily` is `(ε, δ)`-differentially private under `HammingAdjacent`. -/
-theorem differentiallyPrivate_pmwQueryFamily [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X]
+theorem differentiallyPrivate_pmwQueryFamily [Fintype ι] [Fintype X] [Nonempty X]
     {Q : Type*} [Fintype Q] {ε δ : ℝ} (β : ℝ) (hε : 0 < ε) (hδ : 0 < δ) (hδ1 : δ ≤ 1)
     {q : Q → X → ℝ} (hq : ∀ j w, q j w ∈ Set.Icc (0 : ℝ) 1) :
     DifferentiallyPrivate HammingAdjacent (pmwQueryFamily (ι := ι) ε δ β hε hδ hδ1 q)

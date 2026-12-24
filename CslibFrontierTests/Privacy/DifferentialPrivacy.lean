@@ -1528,9 +1528,9 @@ example :
     (by rw [hqp, hqh]; norm_num) (by rw [hqp]; norm_num)
   exact ⟨by linarith, hkl_pos, by norm_num⟩
 
-/-- Non-vacuous witness for online prefix-causality (`pmwTuned_map_take`) in the active
-`pmwMechanism` regime (`n = 100000`, `pmwError < 1`) and answer-length preservation
-(`pmwAnswers_length`) on `Fin 2`. -/
+/-- Witness for online prefix-causality (`pmwTuned_map_take`) and answer-length preservation
+(`pmwAnswers_length`) on `Fin 2` at the active-regime parameter tuple (`n = 100000`, verified to
+satisfy `pmwError < 1 / 2 < 1` in the witness below). -/
 example (x : Fin 100000 → Fin 2) :
     let q₀ : Fin 2 → ℝ := fun w => if w = 0 then 1 else 0
     let q₁ : Fin 2 → ℝ := fun w => if w = 1 then 1 else 0
@@ -1542,11 +1542,11 @@ example (x : Fin 100000 → Fin 2) :
     pmwAnswers_length _ _ _⟩
 
 /-- Non-vacuous end-to-end witness for Vadhan (2016) Theorem 4.3
-(`differentiallyPrivate_pmwQueryFamily`, `pmwQueryFamily_accuracy_standard`, and
-`pmwTuned_eq_pmwMechanism`): at `|X| = 2`, `|Q| = 2`, `n = 100000`, `ε = 1`, `δ = 1 / 10`,
-`β = 1 / 10`, `pmwQueryFamily` is `(1, 1 / 10)`-DP, `pmwError < 1 / 2 < 1` (confirming `pmwTuned`
-runs the non-trivial `pmwMechanism` branch), and the standard `√(log |X| · log (1 / δ))` error
-bound is strictly below `1 / 2` with failure probability `1 / 10 < 1`. -/
+(`differentiallyPrivate_pmwQueryFamily` and `pmwQueryFamily_accuracy_standard`): at `|X| = 2`,
+`|Q| = 2`, `n = 100000`, `ε = 1`, `δ = 1 / 10`, `β = 1 / 10`, `pmwQueryFamily` is `(1, 1 / 10)`-DP,
+`pmwError < 1 / 2 < 1` (confirming `pmwTuned` runs the non-trivial `pmwMechanism` branch), and the
+standard `(log |X| · log (1 / δ)) ^ (1 / 4)` error bound is strictly below `1 / 2` with failure
+probability `1 / 10 < 1`. -/
 example :
     let q : Fin 2 → Fin 2 → ℝ := fun j w => if w = j then 1 else 0
     DifferentiallyPrivate HammingAdjacent
