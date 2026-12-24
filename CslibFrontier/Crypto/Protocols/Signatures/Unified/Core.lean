@@ -102,15 +102,20 @@ witnesses, and finite-field non-vacuity checks live in
   oracle (`openPartySession` / `completePartySession`, checking only the queried honest party's own
   commitment slot so peer commitments, cross-session nonces, and per-signer views are
   adversary-controlled; IRTF RFC 9591, Sections 5.1-5.2 and 7.2). `StaticTSUFCMA` uses
-  unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the gap-secure
+  unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the
   threshold-quota freshness of
   `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`, allows abstention with `none`
   so degenerate indices cannot collapse adversary families, requires `∃ τ A, Admissible A`, and
   contributes advantage `0` when `(TS κ).threshold = 0` because `choice.corrupt.card < 0` is
-  impossible (callers should enforce `0 < (TS κ).threshold ≤ Fintype.card (Party κ)`).
+  impossible (callers should enforce `0 < (TS κ).threshold ≤ Fintype.card (Party κ)` for finite
+  `Party κ`).
 * **Asymptotic predicates:** computational ROM / AGM forking reductions are out of scope (`#18079`);
   asymptotic predicates `OMUF`, `Blindness`, `RogueKeyEUFCMA`, and `StaticTSUFCMA` are
-  parameterized by a caller-supplied adversary class `Admissible`.
+  parameterized by a caller-supplied adversary class `Admissible`. `RogueKeyEUFCMA` and
+  `StaticTSUFCMA` additionally require an inhabited admissibility class (`∃ A, Admissible A` /
+  `∃ τ A, Admissible A`) to rule out vacuous predicates, whereas `BlindSignature.OMUF` and
+  `BlindSignature.Blindness` intentionally omit that conjunct so polymorphic-in-`Admissible`
+  theorems such as `blindSchnorrBlindSignature_blindness` hold for every `Admissible`.
 
 ## References
 
@@ -118,10 +123,11 @@ witnesses, and finite-field non-vacuity checks live in
   (FROST) Protocol for Two-Round Schnorr Signatures*][ConnollyKomloGoldbergWood2024], IRTF
   RFC 9591, June 2024, Section 4.1 (`nonce_generate` via `H3`), Section 4.4
   (`compute_binding_factors`), Section 4.6 (`compute_challenge`), Section 5 (Sections 5.1-5.4:
-  Two-Round FROST Signing Protocol and Identifiable Abort), and Section 6.2
-  (`FROST(ristretto255, SHA-512)` fixed-prefix `H(contextString || tag || m)` for `H1`-`H5`; in
-  Sections 6.1 and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar
-  reduction, and Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`).
+  Two-Round FROST Signing Protocol and Identifiable Abort), Section 6.2
+  (`FROST(ristretto255, SHA-512)` uniform `contextString || tag || m` prefix across `H1`-`H5`;
+  Section 6.1 Ed25519 uses unprefixed `H2`, Section 6.3 Ed448 uses 114-byte `SHAKE256` with
+  `"SigEd448" || 0x00 || 0x00`-prefixed `H2`, and Sections 6.4-6.5 use RFC 9380 `hash_to_field` for
+  `H1`-`H3`), and Section 7.2 (untrusted coordinator).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
@@ -596,8 +602,8 @@ structure BlindnessTranscript (PK Cmt Chal Resp Sig St₂ : Type) where
 
 /-- Interactive parallel two-message blindness adversary (malicious signer plus distinguisher).
 Stage 1 returns `Option (BlindnessChoice ...)` so an adversary may abstain with `none` (outputting
-`false` in both worlds) at degenerate indices where `M` or `PK` is empty without collapsing
-dependent adversary families. -/
+`false` in both worlds) at degenerate indices (e.g., where `M` is empty, or where `PK` or `Cmt` is
+empty for a standalone `BlindnessAdversary`) without collapsing dependent adversary families. -/
 structure BlindnessAdversary (PK M Cmt Chal Resp Sig St₁ St₂ : Type) where
   /-- Stage 1: choose `(pk, msg₀, msg₁)` and emit round-1 commitments `(commit₀, commit₁)`, or
   abstain with `none`. -/
@@ -969,10 +975,10 @@ aggregation consistency**: sub-threshold quorums (`quorum.card < TS.threshold`) 
 `.insufficientQuorum` (and authorized quorums never return `.insufficientQuorum`), `.blame culprits`
 occurs only on authorized quorums and blames only signers in `quorum` failing `verifyShare`, every
 invalid share on an authorized quorum is blamed, every `.signature` comes from an authorized quorum
-and passes `TS.verify`, and every honest signer `i ∈ quorum` using a supported `commitGen` nonce
-pair passes `verifyShare` even under arbitrary peer commitments `commits` (non-framing). This
-captures accurate blaming plus aggregation consistency, not fault-tolerant completion when a signer
-misbehaves. -/
+and passes `TS.verify`, and on an authorized quorum every honest signer `i ∈ quorum` using a
+supported `commitGen` nonce pair passes `verifyShare` even under arbitrary peer commitments
+`commits` (non-framing). This captures accurate blaming plus aggregation consistency, not
+fault-tolerant completion when a signer misbehaves. -/
 @[expose] def IdentifiableAbort (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig) :
     Prop :=
   ∀ keys ∈ (ProbComp.eval TS.keyGen).support,
@@ -994,20 +1000,22 @@ misbehaves. -/
       (∀ sig,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .signature sig →
           TS.threshold ≤ quorum.card ∧ TS.verify keys.groupPk m sig = true) ∧
-      (∀ i ∈ quorum, ∀ np ∈ (ProbComp.eval TS.commitGen).support,
-        commits i = np.pub →
-          TS.verifyShare keys.groupPk quorum commits m i (keys.verShares i)
-            (TS.partialSign keys.groupPk quorum commits m i np.sec (keys.secShares i)) = true)
+      (TS.threshold ≤ quorum.card →
+        ∀ i ∈ quorum, ∀ np ∈ (ProbComp.eval TS.commitGen).support,
+          commits i = np.pub →
+            TS.verifyShare keys.groupPk quorum commits m i (keys.verShares i)
+              (TS.partialSign keys.groupPk quorum commits m i np.sec (keys.secShares i)) = true)
 
 /-- **Non-framing consequence of `IdentifiableAbort`**: on any supported keys and arbitrary peer
-commitments `commits`, an honest signer `i ∈ quorum` whose commitment `commits i` and partial
-signature `shares i` come from a supported `commitGen` nonce pair is never blamed in `.blame`. -/
+commitments `commits`, an honest signer `i` whose commitment `commits i` and partial signature
+`shares i` come from a supported `commitGen` nonce pair is never blamed in `.blame` (any blamed
+signer lies in `quorum` on an authorized quorum, whence non-framing applies). -/
 theorem IdentifiableAbort.not_mem_blame_of_honest
     {TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig}
     (hia : TS.IdentifiableAbort) {keys : ThresholdKeys Party PK SK}
     (hkeys : keys ∈ (ProbComp.eval TS.keyGen).support)
     {quorum : Finset Party} {commits : Party → Commit} {m : M} {shares : Party → Share}
-    {i : Party} (hi : i ∈ quorum) {np : NoncePairOut NonceSec Commit}
+    {i : Party} {np : NoncePairOut NonceSec Commit}
     (hnp : np ∈ (ProbComp.eval TS.commitGen).support) (hcomm : commits i = np.pub)
     (hsh : shares i =
       TS.partialSign keys.groupPk quorum commits m i np.sec (keys.secShares i))
@@ -1017,8 +1025,9 @@ theorem IdentifiableAbort.not_mem_blame_of_honest
     i ∉ culprits := by
   obtain ⟨_, hacc, _, _, hhon⟩ := hia keys hkeys quorum commits m shares
   intro hmem
-  have hfalse := (hacc culprits hblame).2.2.2 i hmem
-  have htrue := hhon i hi np hnp hcomm
+  obtain ⟨hq, _, hsub, hbad⟩ := hacc culprits hblame
+  have hfalse := hbad i hmem
+  have htrue := hhon hq i (hsub hmem) np hnp hcomm
   rw [hsh] at hfalse
   exact Bool.false_ne_true (hfalse.symm.trans htrue)
 
@@ -1173,11 +1182,11 @@ abbrev tsStaticUfCmaExperiment [DecidableEq Party] [DecidableEq M] [DecidableEq 
 Model boundaries: static corruptions only; `(Party, threshold)` is fixed per scheme and
 `Admissible` is caller-supplied (requiring `∃ τ A, Admissible A`); the signing oracle is per-party
 under an untrusted coordinator (IRTF RFC 9591, Sections 5.1-5.2 and 7.2); freshness is
-unqueried-message (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the gap-secure threshold-quota
+unqueried-message (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the threshold-quota
 freshness of `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`; adversaries may
 abstain with `none` at degenerate indices; and any index with `(TS κ).threshold = 0` contributes
 advantage `0` because `choice.corrupt.card < 0` is impossible (callers should enforce
-`0 < (TS κ).threshold ≤ Fintype.card (Party κ)`). -/
+`0 < (TS κ).threshold ≤ Fintype.card (Party κ)` for finite `Party κ`). -/
 @[expose] def StaticTSUFCMA
     {Party PK SK M NonceSec Commit Share Sig : ℕ → Type}
     [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)] [∀ κ, DecidableEq (Commit κ)]

@@ -593,9 +593,9 @@ non-framing, and aggregation consistency**: sub-threshold quorums
 (`quorum.card < params.threshold + 1`) are rejected with `.insufficientQuorum`, `.blame culprits`
 occurs only on authorized quorums and blames only signers failing `verifyShare`, every invalid
 share on an authorized quorum is blamed, every `.signature` comes from an authorized quorum and
-passes `FROST.verify`, and every honest signer `i ∈ quorum` passes `verifyShare` even under
-arbitrary peer commitments (non-framing). This captures accurate blaming plus aggregation
-consistency, not fault-tolerant completion when a signer misbehaves. -/
+passes `FROST.verify`, and on an authorized quorum every honest signer `i ∈ quorum` passes
+`verifyShare` even under arbitrary peer commitments (non-framing). This captures accurate blaming
+plus aggregation consistency, not fault-tolerant completion when a signer misbehaves. -/
 theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) :
@@ -634,7 +634,7 @@ theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Param
     simp only [frostThresholdSignature_verify, decide_eq_true_eq]
     exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits _ _ _ vks
       (FROST.sum_shamirWeight_smul_vk params r sk hq g) hall
-  · intro i _ np hnp hcomm
+  · intro _ i _ np hnp hcomm
     dsimp only [frostThresholdSignature] at hnp
     supp_cases hnp with ⟨n, rfl⟩
     simp only [frostThresholdSignature, hcomm, decide_eq_true_eq]
@@ -780,8 +780,9 @@ concatenation `rfc9591Concat`:
    `hash_to_field` with `L = 48`) differs from `ofPrefixHash` on `H1` while matching `rawHash` on
    `H4`/`H5`.
 3. **Section 6.1 Ed25519 unprefixed `H2` (negative):** with `ed25519Ctx` (23-byte
-   `"FROST-ED25519-SHA512-v1"`) and unprefixed `challengeHash := toScalar ∘ rawHash`, `H2` collides
-   with `rfc9591H1Input`, including inside a 32-byte `RBytes` input to `frostChallenge`. -/
+   `"FROST-ED25519-SHA512-v1"`) and unprefixed `challengeHash := toScalar ∘ rawHash`,
+   `suite61.H2 (rfc9591H1Input ed25519Ctx p)` collides with `suite61.H1 p`, including inside a
+   32-byte `RBytes` input to `frostChallenge`. -/
 private example :
     let ctx : List Byte := [⟨70, by decide⟩, ⟨82, by decide⟩, ⟨79, by decide⟩]
     let p : List Byte := [⟨1, by decide⟩, ⟨2, by decide⟩]
@@ -810,12 +811,15 @@ private example :
     suite61.H2 (rfc9591H1Input ed25519Ctx p) = suite61.H1 p ∧
     suite61.frostChallenge RBytes p [⟨9, by decide⟩] =
       suite61.H1 (suffix ++ p ++ [⟨9, by decide⟩]) := by
+  intro ctx p toScalar suite62 suite64 ed25519Ctx suite61 suffix RBytes
   refine ⟨rfc9591Concat_ne_of_domain_ne (by decide) _ _,
     rfc9591Concat_ne_of_domain_ne (by decide) _ _,
     rfc9591Concat_ne_of_domain_ne (by decide) _ _,
     rfc9591Concat_ne_of_domain_ne (by decide) _ _,
     fun h => (by decide : RFC9591HashDomain.H1 ≠ .H2) (bytesToBitsBE_rfc9591Concat_injective h).1,
-    by decide, by decide, by decide, rfl, by decide, rfl, by decide⟩
+    by decide, by decide, by decide, rfl, by decide, rfl,
+    by simp only [RFC9591HashSuite.frostChallenge, RFC9591HashSuite.H2, RFC9591HashSuite.H1,
+      suite61, RBytes, List.append_assoc]⟩
 
 /-- Interactive boundary witness for `BlindSignature.omufOracle` (`BlindSchnorr` over `ZMod 7`):
 executes `openSession` → `completeSession` → duplicate `completeSession` (observing `.rejected`),
@@ -1163,9 +1167,10 @@ private noncomputable def frostFramingTS :
 /-- Positive non-framing witness for `ThresholdSignature.IdentifiableAbort`: when corrupt party `0`
 submits an arbitrary commitment `⟨7, 9⟩` and forged share `0` while honest party `1` runs
 `commitGen` and `partialSign` honestly on quorum `{0, 1}`,
-`IdentifiableAbort.not_mem_blame_of_honest` excludes honest party `1` from `.blame`. -/
+`IdentifiableAbort.not_mem_blame_of_honest` excludes honest party `1` from `.blame`, and a concrete
+supported `(keys, np)` instance reaches `.blame {0}`. -/
 private example :
-    ∀ keys ∈ (ProbComp.eval frostTestTS.keyGen).support,
+    (∀ keys ∈ (ProbComp.eval frostTestTS.keyGen).support,
       ∀ np ∈ (ProbComp.eval frostTestTS.commitGen).support,
         let quorum : Finset (Fin 3) := {0, 1}
         let commits : Fin 3 → FROST.CommitPair (ZMod 11) :=
@@ -1176,10 +1181,55 @@ private example :
           else 0
         ∀ culprits,
           frostTestTS.aggregate keys.groupPk quorum commits keys.verShares 5 shares =
-            .blame culprits → (1 : Fin 3) ∉ culprits :=
-  fun _ hkeys _ hnp _ hblame =>
-    (frostThresholdSignature_identifiableAbort (1 : ZMod 11) frostTestParams frostTestHBind
-      frostTestHSig).not_mem_blame_of_honest hkeys (by decide) hnp rfl rfl hblame
+            .blame culprits → (1 : Fin 3) ∉ culprits) ∧
+    (∃ keys ∈ (ProbComp.eval frostTestTS.keyGen).support,
+      ∃ np ∈ (ProbComp.eval frostTestTS.commitGen).support,
+        let quorum : Finset (Fin 3) := {0, 1}
+        let commits : Fin 3 → FROST.CommitPair (ZMod 11) :=
+          fun j => if j = 1 then np.pub else ⟨7, 9⟩
+        let shares : Fin 3 → ZMod 11 := fun j =>
+          if j = 1 then
+            frostTestTS.partialSign keys.groupPk quorum commits 5 1 np.sec (keys.secShares 1)
+          else 0
+        frostTestTS.aggregate keys.groupPk quorum commits keys.verShares 5 shares =
+          .blame {0}) := by
+  refine ⟨fun _ hkeys _ hnp _ hblame =>
+      (frostThresholdSignature_identifiableAbort (1 : ZMod 11) frostTestParams frostTestHBind
+        frostTestHSig).not_mem_blame_of_honest hkeys hnp rfl rfl hblame, ?_⟩
+  let r : Shamir.Randomness frostTestParams := 0
+  let keys : ThresholdKeys (Fin 3) (ZMod 11) (ZMod 11) :=
+    ⟨(0 : ZMod 11) • (1 : ZMod 11),
+      fun i => Shamir.share frostTestParams r 0 i • (1 : ZMod 11),
+      fun i => Shamir.share frostTestParams r 0 i⟩
+  let npSec : FROST.NoncePair 11 := ⟨1, 1⟩
+  let np : NoncePairOut (FROST.NoncePair 11) (FROST.CommitPair (ZMod 11)) :=
+    ⟨npSec, FROST.commitNonces (1 : ZMod 11) npSec⟩
+  have hkeys : keys ∈ (ProbComp.eval frostTestTS.keyGen).support := by
+    simp only [frostThresholdSignature, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
+      PMF.mem_support_pure_iff, true_and]
+    exact ⟨0, r, rfl⟩
+  have hnp : np ∈ (ProbComp.eval frostTestTS.commitGen).support := by
+    simp only [frostThresholdSignature, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
+      PMF.mem_support_pure_iff, true_and]
+    exact ⟨npSec, rfl⟩
+  refine ⟨keys, hkeys, np, hnp, ?_⟩
+  refine (frostThresholdSignature_singleFault_blame (1 : ZMod 11) frostTestParams frostTestHBind
+    frostTestHSig hkeys frostTestParams_authorized_pair
+    (by decide : (0 : Fin 3) ∈ ({0, 1} : Finset _)) _ 5 _ (fun i hi hne => ?_) ?_).1
+  · have hi1 : i = 1 := by
+      rcases (by simpa only [Finset.mem_insert, Finset.mem_singleton] using hi :
+        i = 0 ∨ i = 1) with rfl | rfl
+      · exact absurd rfl hne
+      · rfl
+    subst hi1
+    simp only [frostThresholdSignature, ↓reduceIte, decide_eq_true_eq, keys, np]
+    exact FROST.verifyShare_partialSign (1 : ZMod 11) npSec _ _ _ _
+  · simp only [frostThresholdSignature, decide_eq_false_iff_not, FROST.verifyShare, keys, r,
+      Shamir.share_zero, zero_smul, smul_zero, add_zero, FROST.boundCommit, frostTestHBind,
+      frostTestSuite, frostTestToByte]
+    decide
 
 /-- Negative framing witness for `ThresholdSignature.IdentifiableAbort`: `frostFramingTS` satisfies
 `Correct`, yet fails `IdentifiableAbort` because a single corrupt peer setting `.2 = true` causes
@@ -1226,7 +1276,7 @@ private example : frostFramingTS.Correct ∧ ¬ frostFramingTS.IdentifiableAbort
       simp only [cs, hnp2]
       decide)
     have htrue := (hia keys hkeys ({0, 1} : Finset (Fin 3)) cs 0 (fun _ => 0)).2.2.2.2
-      1 (by decide) np hnp hcomm
+      frostTestParams_authorized_pair 1 (by decide) np hnp hcomm
     have hfalse : decide ((1 : Fin 3) = 0 ∨ ∀ j ∈ ({0, 1} : Finset (Fin 3)), (cs j).2 = false) =
         false := decide_eq_false (not_or.mpr ⟨by decide, fun hall => by cases hall 0 (by decide)⟩)
     simp only [frostFramingTS, hfalse, Bool.false_and, Bool.false_eq_true] at htrue
@@ -1257,6 +1307,11 @@ private noncomputable def frostInteractiveForger :
         | _, _, _, _ => pure none
     | _, _, _ => pure none
 
+/-- Interactive per-party session trace for `frostInteractiveForger` under
+`ThresholdSignature.tsSignOracle` (2-of-3 `FROST` over `ZMod 11`): rejects corrupt-party
+`.openPartySession 2`, rejects wrong-party `.completePartySession 0 sid₁` without consuming `sid₁`,
+completes honest signers `0` and `1` individually, rejects replayed `sid₀`, and aggregates to a
+verifying signature with `openSessions = []` and `fg.msg ∈ out.2.queriedMsgs`. -/
 private theorem frostInteractiveForger_run (keys : ThresholdKeys (Fin 3) (ZMod 11) (ZMod 11))
     (hkeys : keys ∈ (ProbComp.eval frostTestTS.keyGen).support)
     {out : Option (MsgSigPair (ZMod 11) (FROST.Sig (ZMod 11) 11)) ×
@@ -1304,28 +1359,19 @@ private theorem frostInteractiveForger_run (keys : ThresholdKeys (Fin 3) (ZMod 1
     obtain ⟨_, ⟨j, hj⟩, hsub, _⟩ := (hia keys hkeys {0, 1} cs 5 shs).2.1 culprits hagg
     rcases (by simpa only [Finset.mem_insert, Finset.mem_singleton] using hsub hj :
         j = 0 ∨ j = 1) with rfl | rfl
-    · exact absurd hj (hia.not_mem_blame_of_honest hkeys (by decide) hnp0 rfl rfl hagg)
-    · exact absurd hj (hia.not_mem_blame_of_honest hkeys (by decide) hnp1 rfl rfl hagg)
+    · exact absurd hj (hia.not_mem_blame_of_honest hkeys hnp0 rfl rfl hagg)
+    · exact absurd hj (hia.not_mem_blame_of_honest hkeys hnp1 rfl rfl hagg)
   | signature sig =>
-    have hagg' : frostTestTS.aggregate keys.groupPk {0, 1}
-        (fun i => if i = 0 then np0.pub else if i = 1 then np1.pub else ⟨0, 0⟩) keys.verShares 5
-        (fun i => if i = 0 then frostTestTS.partialSign keys.groupPk {0, 1}
-            (fun i => if i = 0 then np0.pub else if i = 1 then np1.pub else ⟨0, 0⟩) 5 0 np0.sec
-            (keys.secShares 0)
-          else frostTestTS.partialSign keys.groupPk {0, 1}
-            (fun i => if i = 0 then np0.pub else if i = 1 then np1.pub else ⟨0, 0⟩) 5 1 np1.sec
-            (keys.secShares 1)) = .signature sig := hagg
-    rw [hagg'] at hrest
+    dsimp only [cs, shs] at hagg
+    rw [hagg] at hrest
     simp only [ProbOracleComp.runState_pure] at hrest
     rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
     supp_cases hrest with rfl
     exact ⟨_, rfl, ((hia keys hkeys {0, 1} cs 5 shs).2.2.2.1 sig hagg).2, rfl, List.mem_cons_self⟩
 
-/-- Interactive per-party boundary witness for `ThresholdSignature.tsSignOracle` (2-of-3 `FROST`
-over `ZMod 11`): rejects corrupt-party `.openPartySession 2`, rejects wrong-party
-`.completePartySession 0 sid₁` without consuming `sid₁`, completes honest signers `0` and `1`
-individually, rejects replayed `sid₀`, aggregates to a verifying signature with `openSessions = []`
-and `5 ∈ queriedMsgs`, and achieves advantage `= 0` in `tsStaticUfCmaExperiment`. -/
+/-- Interactive per-party boundary witness for `ThresholdSignature.tsSignOracle`: because
+`frostInteractiveForger_run` records `fg.msg ∈ out.2.queriedMsgs`, `frostInteractiveForger` achieves
+exact advantage `= 0` in `tsStaticUfCmaExperiment`. -/
 private example :
     Game.advantage (ProbComp.eval (frostTestTS.tsStaticUfCmaExperiment frostInteractiveForger))
       (PMF.pure false) = 0 := by
@@ -1392,9 +1438,9 @@ private example : frostTaggedLeakTS.Correct ∧ frostTaggedLeakTS.IdentifiableAb
       obtain ⟨h1, h2, h3, h4, h5⟩ := frostThresholdSignature_identifiableAbort (1 : ZMod 11)
         frostTestParams frostTestHBind frostTestHSig keys hkeys quorum (fun j => (commits j).1) m
         (fun j => (shares j).1)
-      refine ⟨h1, h2, h3, h4, fun i hi np hnp hcomm => ?_⟩
+      refine ⟨h1, h2, h3, h4, fun hq i hi np hnp hcomm => ?_⟩
       supp_cases hnp [frostTaggedLeakTS] with ⟨np₀, hnp₀, rfl⟩
-      exact h5 i hi np₀ hnp₀ (congrArg Prod.fst hcomm)⟩
+      exact h5 hq i hi np₀ hnp₀ (congrArg Prod.fst hcomm)⟩
 
 private theorem frostTaggedLeak_eval_eq_pure_true :
     ProbComp.eval (frostTaggedLeakTS.tsStaticUfCmaExperiment frostTaggedLeakForger) =
@@ -1405,11 +1451,7 @@ private theorem frostTaggedLeak_eval_eq_pure_true :
     have hEq : (Finset.univ.filter fun j : Fin 3 =>
         j ≠ i ∧ (if j = i then c else (⟨0, 0⟩, true)).2 = true) = Finset.univ.erase i := by
       ext j
-      by_cases hji : j = i
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, hji, ne_eq,
-          not_true_eq_false, false_and]
-      · simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_erase, hji, ne_eq,
-          not_false_eq_true, ↓reduceIte, and_self]
+      by_cases hji : j = i <;> simp [hji]
     rw [hEq, Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
   simp only [ThresholdSignature.tsStaticUfCmaExperiment,
     ThresholdSignature.tsStaticUfCmaExperimentWithCap, frostTaggedLeakForger, pure_bind,
