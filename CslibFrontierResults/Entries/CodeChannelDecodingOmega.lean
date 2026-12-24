@@ -14,8 +14,7 @@ import CslibFrontier.Computability.Languages.Code.ChannelDecodingOmega
 -/
 
 register_result "channel-decodability-example43" where
-  title := "{0011, 1100} is (δ(1, 4), ω)-correcting, its ω-outputs need not factor uniquely, and \
-    (original) it is not right (δ(1, 4), ≤ω)-decodable in the delay-0 extension of Definition 4.4"
+  title := "{0011, 1100} is (δ(1, 4), ω)-correcting and its ω-outputs need not factor uniquely"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
@@ -24,11 +23,11 @@ register_result "channel-decodability-example43" where
   ]
   theorems := [
     Cslib.Language.Channel.isOmegaCorrecting_deletion_example43,
-    Cslib.Language.Channel.isAdmissible_deletion_example43,
-    Cslib.Language.Channel.not_isRightDecodableLeOmega_deletion_example43,
-    Cslib.Language.Channel.not_isRightDecodable_deletion_example43
+    Cslib.Language.Channel.isAdmissible_deletion_example43
   ]
   corollaries := [
+    Cslib.Language.Channel.not_isRightDecodableLeOmega_deletion_example43,
+    Cslib.Language.Channel.not_isRightDecodable_deletion_example43,
     Cslib.Language.Channel.mem_outputs_deletion_example43,
     Cslib.Language.Channel.eq_of_mem_outputs_deletion_example43,
     Cslib.Language.Channel.IsRightDecodableLeOmega.isRightDecodable,
