@@ -256,9 +256,22 @@ noncomputable abbrev kWiseImpl {w base n_max U M k : ℕ}
   initParams := ![1, 2, 3]
   key_ne_base := by decide
   params_ne_base j := by fin_cases j <;> decide
+  initParams_injective := by decide
   fits_space := hfit_space
   fits_tag := hfit_n.of_le (by omega)
   fits_key u := hfit_U.of_le (by omega)
+  fits_params j := by
+    fin_cases j
+    · exact hfit_n.of_le (le_max_left _ _)
+    · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
+    · exact (KWise.fits_two_pow_trinomialDeg hw).of_le
+        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M)))
+  tableRep_supported hm htab :=
+    htab.congr_of_footprint fun a hlo hhi => hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)
+  seedRep_supported hm hseed :=
+    hseed.congr_of_footprint fun a hlo hhi =>
+      hm a (Block.mem_footprint.mpr ⟨hlo, hhi.trans_le (by
+        rw [Nat.add_assoc]; exact Nat.add_le_add_left (Nat.le_add_right _ _) _)⟩)
   addReg := WordRAM.Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := KWise.initTableCode k
@@ -435,6 +448,66 @@ theorem isEmpty_hashFamilyImpl_oversized_key {B : Basis} {r_core k_init base m :
   refine ⟨fun H => ?_⟩
   have hfit : Fits 1 2 := H.fits_key ⟨2, by decide⟩
   revert hfit
+  decide
+
+/-- Positive generic non-vacuity and footprint-frame witness for `HashFamily.WordRAM.Impl`:
+every `H : Impl` admits a valid bounded initial state satisfying `initTable_exec`'s preconditions
+(so `initTableCode` is always executable) and preserves both `tableRep` and `seedRep` across
+arbitrary writes outside `[base, base + H.space)`. -/
+theorem hashFamilyImpl_initTable_and_frame {B : Basis} {r_core k_init w base U m : ℕ}
+    {params : Fin k_init → ℕ} (H : HashFamily.WordRAM.Impl B r_core k_init w base U m params)
+    {θ : H.Seed} {mem : ℕ → ℕ} {a v : ℕ} (ha : a ∉ (Block.mk base H.space).footprint)
+    (htab : H.tableRep mem) (hseed : H.seedRep θ mem) :
+    (∃ x x₁ : Data r_core,
+      x.Bounded w ∧
+      ExecWithin w H.initTableCode x x₁ H.initTableSteps ∧
+      x₁.regs H.baseReg = base ∧
+      H.tableRep x₁.mem) ∧
+    H.tableRep (Function.update mem a v) ∧
+    H.seedRep θ (Function.update mem a v) := by
+  obtain ⟨x, hx, hbase, hpar, hz⟩ := H.exists_initTable_state
+  obtain ⟨x₁, hex, hb₁, htab₁, _⟩ := H.initTable_exec hx hbase hpar hz
+  exact ⟨⟨x, x₁, hx, hex, hb₁, htab₁⟩,
+    H.tableRep_update_of_notMem ha htab, H.seedRep_update_of_notMem ha hseed⟩
+
+/-- Negative register-aliasing witness: `![1, 1] : Fin 2 → Fin 2` is not injective, and on `2`
+core registers no `HashFamily.WordRAM.Impl` can accept `2` initialization parameters distinct from
+`baseReg`. -/
+theorem not_injective_aliased_initParams_and_isEmpty {B : Basis} {w base U m : ℕ}
+    {params : Fin 2 → ℕ} :
+    ¬ Function.Injective (![1, 1] : Fin 2 → Fin 2) ∧
+    IsEmpty (HashFamily.WordRAM.Impl B 2 2 w base U m params) := by
+  refine ⟨by decide, ⟨fun H => ?_⟩⟩
+  have h0 := H.params_ne_base 0
+  have h1 := H.params_ne_base 1
+  have h01 : H.initParams 0 ≠ H.initParams 1 := fun h => by
+    have := H.initParams_injective h
+    contradiction
+  omega
+
+/-- Negative oversized-parameter witness: at word width `w = 4`, `params = ![16]` fails
+`fits_params`, so no `HashFamily.WordRAM.Impl` instance can exist. -/
+theorem isEmpty_hashFamilyImpl_oversized_param {B : Basis} {r_core base U m : ℕ} :
+    IsEmpty (HashFamily.WordRAM.Impl B r_core 1 4 base U m ![16]) := by
+  refine ⟨fun H => ?_⟩
+  have hfit : Fits 4 16 := H.fits_params 0
+  revert hfit
+  decide
+
+/-- Negative frame-locality witness: a seed invariant `mem 0 ^^^ mem 1 = θ.val` that reads unowned
+cell `1` outside `[0, 1)` violates `seedRep_supported` on `(Block.mk 0 1).footprint`. -/
+theorem not_seedRep_supported_unowned_xor :
+    ¬ (∀ {θ : Fin 16} {mem mem' : ℕ → ℕ},
+      (∀ a ∈ (Block.mk 0 1).footprint, mem' a = mem a) →
+      mem 0 ^^^ mem 1 = θ.val → mem' 0 ^^^ mem' 1 = θ.val) := by
+  intro hsup
+  have h := hsup (θ := 0) (mem := fun _ => 0) (mem' := Function.update (fun _ => 0) 1 1)
+    (fun a ha => by
+      rw [Block.mem_footprint, Block.Owns] at ha
+      dsimp only at ha
+      exact Function.update_of_ne (by omega) 1 (fun _ => 0))
+    (by decide)
+  revert h
   decide
 
 /-- At universe size `U = 3` and word width `w = 1`, `ExecSteps` rejects any sequence containing

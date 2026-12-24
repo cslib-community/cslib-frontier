@@ -184,6 +184,22 @@ theorem botAddr_lt_base_add_space (base c d b : ℕ) (j : Fin d) (y : Fin (2 ^ b
     (θ : DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (mem : ℕ → ℕ) : Prop :=
   TopRep base c d b θ.1 mem ∧ BotRep base c d b M θ.2 mem
 
+/-- `SeedRep base c d b M θ` depends only on memory in `[base, base + space c d b)`. -/
+theorem SeedRep.congr_of_footprint {base c d b M : ℕ}
+    {θ : DoubleTabTopSeed c d b × DoubleTabBotSeed d b M} {mem mem' : ℕ → ℕ}
+    (hseed : SeedRep base c d b M θ mem)
+    (hm : ∀ a, base ≤ a → a < base + space c d b → mem' a = mem a) :
+    SeedRep base c d b M θ mem' :=
+  ⟨fun i j ch =>
+    (hm _ (by dsimp only [topAddr]; omega)
+      ((topAddr_lt_base_add_topWords base c d b i j ch).trans_le
+        (Nat.add_le_add_left
+          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_succ c))) base))).trans
+      (hseed.1 i j ch),
+   fun j y =>
+    (hm _ (by dsimp only [botAddr]; omega) (botAddr_lt_base_add_space base c d b j y)).trans
+      (hseed.2 j y)⟩
+
 /-- Linear-index equivalence `Fin c × Fin d × Fin (2 ^ b) ≃ Fin (c * d * 2 ^ b)` mapping
 `(i, j, ch)` to `(j.val * c + i.val) * 2 ^ b + ch.val`. -/
 @[expose] def topIndexEquiv (c d b : ℕ) :
@@ -946,9 +962,14 @@ over `Basis.exact` with `0` initialization parameters. -/
   initParams := Fin.elim0
   key_ne_base := by decide
   params_ne_base j := Fin.elim0 j
+  initParams_injective j := Fin.elim0 j
   fits_space := hfit_space
   fits_tag := hfit_pow_b.of_le Nat.one_le_two_pow
   fits_key := hfit_keys
+  fits_params j := Fin.elim0 j
+  tableRep_supported _ h := h
+  seedRep_supported hm hseed :=
+    hseed.congr_of_footprint fun a hlo hhi => hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := .op (.copy 0 0)
@@ -1135,9 +1156,22 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   initParams := ![1, 2, 3]
   key_ne_base := by decide
   params_ne_base j := by fin_cases j <;> decide
+  initParams_injective := by decide
   fits_space := hfit_space
   fits_tag := by fits
   fits_key u := by fits [u.isLt]
+  fits_params j := by
+    fin_cases j
+    · exact hfit_n.of_le (le_max_left _ _)
+    · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
+    · exact (KWise.fits_two_pow_trinomialDeg hw).of_le
+        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M)))
+  tableRep_supported hm htab :=
+    htab.congr_of_footprint fun a hlo hhi => hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)
+  seedRep_supported hm hseed :=
+    hseed.congr_of_footprint fun a hlo hhi =>
+      hm a (Block.mem_footprint.mpr ⟨hlo, hhi.trans_le (by
+        rw [Nat.add_assoc]; exact Nat.add_le_add_left (Nat.le_add_right _ _) _)⟩)
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := KWise.initTableCode k
@@ -1255,7 +1289,8 @@ shares the exact register signature of `kWiseImpl`. -/
     (hfit_space : Fits w (base + space c d b))
     (hfit_pow_b : Fits w (2 ^ b))
     (hfit_pow_M : Fits w (2 ^ M))
-    (hfit_keys : ∀ u : Fin U, Fits w u.val) :
+    (hfit_keys : ∀ u : Fin U, Fits w u.val)
+    (hfit_params : ∀ j, Fits w (params j)) :
     Impl .exact 18 3 w base U (2 ^ M) params where
   Seed := DoubleTabTopSeed c d b × DoubleTabBotSeed d b M
   eval θ u := doubleTabHash c d b U M θ.1 θ.2 u
@@ -1268,9 +1303,14 @@ shares the exact register signature of `kWiseImpl`. -/
   initParams := ![1, 2, 3]
   key_ne_base := by decide
   params_ne_base j := by fin_cases j <;> decide
+  initParams_injective := by decide
   fits_space := hfit_space
   fits_tag := hfit_pow_b.of_le Nat.one_le_two_pow
   fits_key := hfit_keys
+  fits_params := hfit_params
+  tableRep_supported _ h := h
+  seedRep_supported hm hseed :=
+    hseed.congr_of_footprint fun a hlo hhi => hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)
   addReg := Op.exactBin .add
   addReg_eval _ _ _ hfit := Data.put_of_fits hfit
   initTableCode := .op (.copy 0 0)
@@ -1342,7 +1382,13 @@ with `c = provableC c_exp`, `d = provableD c_exp`, `b = provableB n_max` for
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
     have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
-    impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys
+    have hparams : ∀ j : Fin 3, Fits w ((![n_max, U, M] : Fin 3 → ℕ) j) := by
+      intro j
+      fin_cases j
+      · exact hfit_n.of_le (le_max_left _ _)
+      · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
+      · exact hpow_M.of_le Nat.lt_two_pow_self.le
+    impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys hparams
 
 /-- Standard-basis lifting of `provableImpl`. -/
 @[expose] noncomputable def provableImplStandard (c_exp k n_max U M : ℕ) {w base : ℕ}
@@ -1420,9 +1466,15 @@ whenever `U ≤ max n_max 4 ^ c_exp`. -/
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
     have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
+    have hparams : ∀ j : Fin 3, Fits w ((![n_max, U, M] : Fin 3 → ℕ) j) := by
+      intro j
+      fin_cases j
+      · exact hfit_n.of_le (le_max_left _ _)
+      · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
+      · exact hpow_M.of_le Nat.lt_two_pow_self.le
     cast (by simp only [provableImpl, provableFailureProb, doubleTabFailureProb,
         h, ↓reduceDIte, ↓reduceIte]) <|
-      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys).toWhpKWiseObliviousSequenceImpl
+      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys hparams).toWhpKWiseObliviousSequenceImpl
         (Equiv.refl _)
         (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
         (fun _ hT₁ =>
