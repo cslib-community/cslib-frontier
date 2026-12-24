@@ -21,13 +21,14 @@ consecutive lanes cover consecutive literals, so their slices mostly follow one 
 file bounds the sum of each slice length over the first `N` lanes, which is the total work of
 copying the windows.
 
-Each bound charges a lane to the advance of a bounded cursor, plus a constant per lane, with
-`Cslib.ForMathlib.Fin.sum_le_of_add_le_shift`. The cursors are the start of the next lane's
-link slice, the position of the next lane in the query slice, and the start of the gate slice
-`nVal` lanes later. One lane later, the first vertex `vertBound` may have grown by less than
-the lane's literal count, since within a row it grows by one per twelve literals. Lane
-`i + nVal` starts `twoLow` rows of `nVal` literals after lane `i`, at the same place in its row,
-so its first vertex is larger by `twoLow * (nVal / 24)`, which covers the lane's gates.
+The query bound telescopes the lane's position in the query slice with
+`Finset.sum_range_tsub`. The link and gate bounds charge a lane to the advance of a bounded
+cursor, plus a constant per lane, with `Cslib.ForMathlib.Fin.sum_le_of_add_le_shift`. The
+cursors are the start of the next lane's link slice and the start of the gate slice `nVal` lanes
+later. One lane later, the first vertex `vertBound` may have grown by less than the lane's
+literal count, since within a row it grows by one per twelve literals. Lane `i + nVal` starts
+`twoLow` rows of `nVal` literals after lane `i`, at the same place in its row, so its first
+vertex is larger by `twoLow * (nVal / 24)`, which covers the lane's gates.
 
 ## Main results
 
@@ -75,8 +76,8 @@ theorem sum_ranges_lenL_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
   let cost (i : ℕ) :=
     min c.adviceLen (2 * FindLeafLoop.offset argTbl (stop i) - c.zPad) - cursor i
   refine (Cslib.ForMathlib.Fin.sum_le_of_add_le_shift cursor cost N (B := c.adviceLen) (K := 1)
-    (a := 4) (fun _ => min_le_left ..) ?_).trans_eq (by rw [one_mul])
-  intro i
+    (a := 4) (fun _ _ => min_le_left ..) ?_).trans_eq (by rw [one_mul])
+  intro i _
   have mono : (c.ranges argTbl gateTbl i).first ≤ (c.ranges argTbl gateTbl (i + 1)).first :=
     ranges_first_mono c argTbl gateTbl (Nat.le_add_right i 1)
   have lower := FindLeafLoop.offset_mono argTbl
@@ -136,11 +137,13 @@ theorem sum_ranges_lenG_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
     min c.adviceLen (2 * (FindLeafLoop.offset gateTbl (gate i - c.gOff + 1) - 1) - c.zPad)
   let stop (i : ℕ) := min c.adviceLen (2 * FindLeafLoop.offset gateTbl
     (gate i + ((c.ranges argTbl gateTbl i).count + 1) - c.gOff) - c.zPad)
-  -- Charge a lane crossing the final literal to all remaining advice. Before the first
-  -- circuit gate there is no charge, even when the table begins with empty leaves.
+  -- The cursor is all of the advice at the final literal, so each lane `i` with lane `i + nVal`
+  -- at the final literal is charged to all remaining advice. Before the first circuit gate the
+  -- cursor is zero, even when the table begins with empty leaves.
   let cursor (i : ℕ) := if (c.ranges argTbl gateTbl i).first = c.mLit then c.adviceLen
     else if gate i = 0 then 0 else base i
-  have slice (i j : ℕ) (h : gate i + (c.ranges argTbl gateTbl i).count ≤ gate j) :
+  have slice (i j : ℕ)
+      (h : gate i + (c.ranges argTbl gateTbl i).count - c.gOff ≤ gate j - c.gOff) :
       stop i - base i + base i ≤ base j + 2 := by
     have := FindLeafLoop.offset_mono gateTbl
       (show gate i - c.gOff + 1 ≤ gate j - c.gOff + 1 by omega)
@@ -150,7 +153,7 @@ theorem sum_ranges_lenG_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
     dsimp only [stop, base]
     omega
   refine Cslib.ForMathlib.Fin.sum_le_of_add_le_shift cursor (fun i => stop i - base i) N
-    (fun i => by unfold cursor base; split_ifs <;> omega) fun i => ?_
+    (fun i _ => by unfold cursor base; split_ifs <;> omega) fun i _ => ?_
   have hcount := ranges_count_le c argTbl gateTbl i
   by_cases done : (c.ranges argTbl gateTbl i).first = c.mLit
   · have := slice i i (by
@@ -163,15 +166,12 @@ theorem sum_ranges_lenG_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
     omega
   by_cases hg : gate i = 0
   · -- Before the first circuit gate, both ends of the slice query at most the first leaf.
-    have := FindLeafLoop.offset_mono gateTbl (show gate i +
-      ((c.ranges argTbl gateTbl i).count + 1) - c.gOff ≤ gate i - c.gOff + 1 by omega)
-    have short : stop i - base i ≤ 2 := by
-      dsimp only [stop, base]
-      omega
+    have := slice i i (by omega)
     simp only [cursor, done, hg, ↓reduceIte]
     omega
   by_cases hl : (c.ranges argTbl gateTbl (i + c.nVal)).first = c.mLit
-  · grind
+  · simp only [cursor, done, hg, hl, ↓reduceIte, stop, base]
+    omega
   -- With no vertex per row, every lane would sit before the first circuit gate.
   have hrow : 0 < c.nVal / 24 := Nat.pos_of_ne_zero fun h => hg (by simp [gate, vertBound, h])
   -- Moving by nVal lanes advances exactly twoLow rows; every full row supplies a vertex.
@@ -184,7 +184,7 @@ theorem sum_ranges_lenG_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
     dsimp only [gate] at hg ⊢
     omega
   simp only [cursor, done, hg, hl, show gate (i + c.nVal) ≠ 0 by omega, ↓reduceIte]
-  exact slice _ _ step
+  exact slice _ _ (by omega)
 
 /-! ### Checked witnesses for the guard of `sum_ranges_lenG_le` -/
 

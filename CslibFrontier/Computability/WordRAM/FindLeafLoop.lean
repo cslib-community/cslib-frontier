@@ -56,14 +56,6 @@ theorem offset_le (tbl : List (ℕ × ℕ)) (g : ℕ) :
     simp only [offset, List.length_cons, pow_succ]
     split_ifs <;> omega
 
-/-- Query zero has no leaf before it. -/
-@[simp] theorem offset_zero (tbl : List (ℕ × ℕ)) : offset tbl 0 = 0 := by
-  induction tbl with
-  | nil => rfl
-  | cons p rest ih =>
-    rcases p with ⟨wL, wR⟩
-    simp [offset, ih]
-
 /-- A later query has at least as many leaves before it. -/
 theorem offset_mono (tbl : List (ℕ × ℕ)) : Monotone (offset tbl) := by
   intro g₁ g₂ h

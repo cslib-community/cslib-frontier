@@ -190,19 +190,21 @@ end Fin
 
 namespace Cslib.ForMathlib.Fin
 
-/-- Amortized bound for a sum of costs paid by a bounded potential. If each cost, plus the
-potential at `i`, is at most the potential `K` steps later plus `a`, the first `N` costs total
-at most `K * B + a * N`, where `B` bounds the potential. -/
-theorem sum_le_of_add_le_shift (f cost : ℕ → ℕ) {B K a : ℕ} (N : ℕ) (hB : ∀ i, f i ≤ B)
-    (h : ∀ i, cost i + f i ≤ f (i + K) + a) :
+/-- Amortized bound for a sum of costs paid by a bounded potential. If for each `i < N` the
+cost at `i`, plus the potential at `i`, is at most the potential `K` steps later plus `a`, and
+`B` bounds the potential at the `K` indices from `N`, the first `N` costs total at most
+`K * B + a * N`. -/
+theorem sum_le_of_add_le_shift (f cost : ℕ → ℕ) {B K a : ℕ} (N : ℕ)
+    (hB : ∀ i < K, f (N + i) ≤ B) (h : ∀ i < N, cost i + f i ≤ f (i + K) + a) :
     ∑ i : Fin N, cost i ≤ K * B + a * N := by
   rw [Fin.sum_univ_eq_sum_range cost]
-  have hsum := Finset.sum_le_sum (s := range N) (fun i _ => h i)
+  have hsum := Finset.sum_le_sum (s := range N) fun i hi => h i (mem_range.mp hi)
   simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
     Nat.add_comm _ K, Nat.mul_comm N] at hsum
   have hsplit := Finset.sum_range_add f K N
   rw [Nat.add_comm K N, Finset.sum_range_add] at hsplit
-  have htail := Finset.sum_le_card_nsmul (range K) (fun i => f (N + i)) B fun i _ => hB _
+  have htail := Finset.sum_le_card_nsmul (range K) (fun i => f (N + i)) B fun i hi =>
+    hB i (mem_range.mp hi)
   rw [Finset.card_range, smul_eq_mul] at htail
   omega
 
