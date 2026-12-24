@@ -58,14 +58,11 @@ namespace Cslib.Quantum
 @[expose] def qip3FpGapInv (c s : ℚ) : ℕ :=
   (c - s).den / (c - s).num.natAbs + 1
 
-private theorem nat_div_bounds_rat {a b : ℕ} (hb : 0 < b) :
-    ((a / b : ℕ) : ℚ) ≤ (a : ℚ) / (b : ℚ) ∧ (a : ℚ) / (b : ℚ) ≤ ((a / b + 1 : ℕ) : ℚ) := by
-  have hbQ : (0 : ℚ) < (b : ℚ) := Nat.cast_pos.mpr hb
-  have hlo : ((a / b : ℕ) : ℚ) * (b : ℚ) ≤ (a : ℚ) := by
-    exact_mod_cast Nat.div_mul_le_self a b
-  have hhi : (a : ℚ) ≤ (b : ℚ) * ((a / b + 1 : ℕ) : ℚ) := by
-    exact_mod_cast (Nat.lt_mul_div_succ a hb).le
-  exact ⟨(le_div_iff₀ hbQ).mpr hlo, (div_le_iff₀ hbQ).mpr (by linarith)⟩
+private theorem nat_div_bounds_rat (a b : ℕ) :
+    ((a / b : ℕ) : ℚ) ≤ (a : ℚ) / (b : ℚ) ∧ (a : ℚ) / (b : ℚ) < ((a / b + 1 : ℕ) : ℚ) := by
+  have h := (Nat.floor_eq_iff (by positivity : (0 : ℚ) ≤ (a : ℚ) / (b : ℚ))).mp
+    (Rat.natFloor_natCast_div_natCast a b)
+  exact ⟨h.1, by simpa only [Nat.cast_add, Nat.cast_one] using h.2⟩
 
 /-- Lower and reciprocal-plus-one upper bounds on `qip3FpGapInv c s` for rational thresholds
 `s < c`. -/
@@ -73,19 +70,18 @@ theorem qip3FpGapInv_bounds {c s : ℚ} (hsc : s < c) :
     1 / (c - s) ≤ (qip3FpGapInv c s : ℚ) ∧
       (qip3FpGapInv c s : ℚ) ≤ 1 / (c - s) + 1 := by
   have hnum : 0 < (c - s).num := Rat.num_pos.mpr (sub_pos.mpr hsc)
-  have hna_pos : 0 < (c - s).num.natAbs := Int.natAbs_pos.mpr hnum.ne'
   have hna : ((c - s).num.natAbs : ℚ) = ((c - s).num : ℚ) := by
     rw [← Int.cast_natCast, Int.natCast_natAbs, abs_of_pos hnum]
   have hdiv : 1 / (c - s) = ((c - s).den : ℚ) / ((c - s).num.natAbs : ℚ) := by
     conv_lhs => rw [← Rat.num_div_den (c - s)]
     rw [one_div_div, hna]
-  obtain ⟨hlo, hhi⟩ := nat_div_bounds_rat (a := (c - s).den) hna_pos
+  obtain ⟨hlo, hhi⟩ := nat_div_bounds_rat (c - s).den (c - s).num.natAbs
   have hcast : (qip3FpGapInv c s : ℚ) = (((c - s).den / (c - s).num.natAbs : ℕ) : ℚ) + 1 := by
     simp [qip3FpGapInv]
   rw [hdiv, hcast]
   have hhi' : ((c - s).den : ℚ) / ((c - s).num.natAbs : ℚ) ≤
       (((c - s).den / (c - s).num.natAbs : ℕ) : ℚ) + 1 := by
-    simpa only [Nat.cast_add, Nat.cast_one] using hhi
+    simpa only [Nat.cast_add, Nat.cast_one] using hhi.le
   exact ⟨hhi', by linarith⟩
 
 /-- Computable MMWU round horizon `T` dominating `qip3GapRounds VReg MReg c s`. -/
@@ -126,10 +122,11 @@ Taylor truncations, Newton–Schulz iterations, and scalar readouts. -/
     (max (bEta + 2 * R + lVM + Nat.clog 2 (K + 4 * R + 1) + 4)
          (2 * lVM + 2 * lG + 13))
 
-private theorem nat_div_bounds {a b : ℕ} (hb : 0 < b) :
+private theorem nat_div_bounds {a b : ℕ} (_hb : 0 < b) :
     ((a / b : ℕ) : ℝ) ≤ (a : ℝ) / (b : ℝ) ∧ (a : ℝ) / (b : ℝ) ≤ ((a / b + 1 : ℕ) : ℝ) := by
-  obtain ⟨hlo, hhi⟩ := nat_div_bounds_rat (a := a) hb
-  exact ⟨by simpa using Rat.cast_le (K := ℝ).mpr hlo, by simpa using Rat.cast_le (K := ℝ).mpr hhi⟩
+  obtain ⟨hlo, hhi⟩ := nat_div_bounds_rat a b
+  exact ⟨by simpa using Rat.cast_le (K := ℝ).mpr hlo,
+    by simpa using Rat.cast_le (K := ℝ).mpr hhi.le⟩
 
 private theorem inv_gap_le_gapInv {c s : ℚ} (hsc : s < c) :
     1 / ((c : ℝ) - (s : ℝ)) ≤ (qip3FpGapInv c s : ℝ) := by

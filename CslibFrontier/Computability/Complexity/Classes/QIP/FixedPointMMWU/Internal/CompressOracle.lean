@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.Nat.SqrtRatio
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -33,7 +34,7 @@ import Mathlib.Tactic.Ring
 Internal lower-layer support module for `QIP` round-compressed oracle evaluation, providing:
 
 * exact integer floor rounding `floorMulTwoPowDivSqrt2 x p h = ⌊x / (√2) ^ h * 2 ^ p⌋` via
-  the guarded `floorSqrt2Core` and `Nat.sqrt`, together with a polynomial-space certificate
+  exponent clamping and `Nat.sqrt`, together with a polynomial-space certificate
   requiring no polynomial value bound on `h` (exponents at least the bit length of
   `(x.natAbs * 2 ^ p) ^ 2` are clamped to `0` and collapse directly to `0` or `-1` without
   computing `2 ^ h`);
@@ -48,8 +49,7 @@ Internal lower-layer support module for `QIP` round-compressed oracle evaluation
 
 ## Main definitions
 
-* `Cslib.Quantum.FixedPointMMWU.Internal.floorSqrt2Core`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.floorMulTwoPowDivSqrt2`: guarded exact integer floor of
+* `Cslib.Quantum.FixedPointMMWU.Internal.floorMulTwoPowDivSqrt2`: guarded exact integer floor of
   `x / (√2) ^ h * 2 ^ p`.
 * `Cslib.Quantum.FixedPointMMWU.Internal.LevelMeta`,
   `Cslib.Quantum.FixedPointMMWU.Internal.compressedMeta`: per-level and compressed register
@@ -93,7 +93,7 @@ open Turing.MultiTapeTM
 scaled numerator `n = (x.natAbs * 2 ^ p) ^ 2`, exponent `h`, and pre-clamped denominator
 `d = 2 ^ (if n.size ≤ h then 0 else h)`. When `n.size ≤ h`, the output collapses immediately to
 `-1` (for `x < 0`) or `0` without inspecting `d`. -/
-@[expose] def floorSqrt2Core (x : ℤ) (n h d : ℕ) : ℤ :=
+private def floorSqrt2Core (x : ℤ) (n h d : ℕ) : ℤ :=
   if n.size ≤ h then
     if x < 0 then -1 else 0
   else
@@ -103,10 +103,10 @@ scaled numerator `n = (x.natAbs * 2 ^ p) ^ 2`, exponent `h`, and pre-clamped den
     else
       (q : ℤ)
 
-/-- Exact integer floor `⌊(x : ℝ) / (√2) ^ h * 2 ^ p⌋`, computed uniformly for even and odd `h` via
-`floorSqrt2Core` with the exponent clamped to `0` whenever `((x.natAbs * 2 ^ p) ^ 2).size ≤ h` so
-`2 ^ h` is never computed for out-of-range `h`. -/
-@[expose] def floorMulTwoPowDivSqrt2 (x : ℤ) (p h : ℕ) : ℤ :=
+/-- Exact integer floor `⌊(x : ℝ) / (√2) ^ h * 2 ^ p⌋`, computed uniformly for even and odd `h`
+with the exponent clamped to `0` whenever `((x.natAbs * 2 ^ p) ^ 2).size ≤ h` so `2 ^ h` is never
+computed for out-of-range `h`. -/
+def floorMulTwoPowDivSqrt2 (x : ℤ) (p h : ℕ) : ℤ :=
   let s := x.natAbs * 2 ^ p
   let n := s * s
   floorSqrt2Core x n h (2 ^ (if n.size ≤ h then 0 else h))
@@ -126,6 +126,17 @@ private theorem sqrt_div_two_pow_bounds (a p h : ℕ) :
   have hsq2 : ((Real.sqrt 2) ^ h) ^ 2 = (d : ℝ) := by
     rw [← pow_mul, mul_comm, pow_mul, Real.sq_sqrt zero_le_two]
     simp [d]
+  have hsqrt_pow : Real.sqrt (d : ℝ) = (Real.sqrt 2) ^ h :=
+    (Real.sqrt_eq_iff_eq_sq hdR.le (by positivity)).mpr hsq2.symm
+  have hq_floor : q = ⌊r⌋₊ := by
+    have hbridge := Cslib.ForMathlib.Nat.sqrt_div_eq_floor_div_sqrt (a * 2 ^ p) d
+    rw [sq] at hbridge
+    refine hbridge.trans ?_
+    congr 1
+    rw [hsqrt_pow]
+    push_cast
+    ring
+  obtain ⟨hlo, hhi⟩ := (Nat.floor_eq_iff hr0).mp hq_floor.symm
   have hrsq : r ^ 2 = (n : ℝ) / (d : ℝ) := by
     have hpow : r ^ 2 = ((a : ℝ) * (2 : ℝ) ^ p) ^ 2 / ((Real.sqrt 2) ^ h) ^ 2 := by
       dsimp only [r]
@@ -133,26 +144,15 @@ private theorem sqrt_div_two_pow_bounds (a p h : ℕ) :
     rw [hpow, hsq2]
     congr 1
     simp [n, sq]
-  have hlo_nat : q * q * d ≤ n := (Nat.le_div_iff_mul_le hd_pos).mp (Nat.sqrt_le (n / d))
-  have hhi_nat : n < (q + 1) * (q + 1) * d :=
-    (Nat.div_lt_iff_lt_mul hd_pos).mp (Nat.lt_succ_sqrt (n / d))
-  have hlo_sq : (q : ℝ) ^ 2 ≤ r ^ 2 := by
-    rw [hrsq, le_div_iff₀ hdR]
-    exact_mod_cast (show q ^ 2 * d ≤ n by simpa only [sq] using hlo_nat)
-  have hhi_sq : r ^ 2 < ((q : ℝ) + 1) ^ 2 := by
-    rw [hrsq, div_lt_iff₀ hdR]
-    have hc : (n : ℝ) < ((q + 1 : ℕ) : ℝ) ^ 2 * (d : ℝ) := by
-      exact_mod_cast (show n < (q + 1) ^ 2 * d by simpa only [sq] using hhi_nat)
-    simpa only [Nat.cast_add, Nat.cast_one] using hc
-  refine ⟨by nlinarith, by nlinarith, fun heq => ?_, fun hne => ?_⟩
+  refine ⟨hlo, hhi, fun heq => ?_, fun hne => lt_of_le_of_ne hlo fun hqr => hne ?_⟩
   · have hsq : (q : ℝ) ^ 2 = r ^ 2 := by
       rw [hrsq, eq_div_iff hdR.ne']
       exact_mod_cast (show q ^ 2 * d = n by simpa only [sq] using heq)
     nlinarith
-  · have hsq : (q : ℝ) ^ 2 < r ^ 2 := by
-      rw [hrsq, lt_div_iff₀ hdR]
-      exact_mod_cast (show q ^ 2 * d < n by simpa only [sq] using lt_of_le_of_ne hlo_nat hne)
-    nlinarith
+  · have hsq : (q : ℝ) ^ 2 * (d : ℝ) = (n : ℝ) := by
+      rw [← eq_div_iff hdR.ne', ← hrsq, hqr]
+    have hnat : q ^ 2 * d = n := by exact_mod_cast hsq
+    simpa only [sq] using hnat
 
 /-- `floorMulTwoPowDivSqrt2` equals the exact real floor `⌊x / (√2) ^ h * 2 ^ p⌋`. -/
 theorem floorMulTwoPowDivSqrt2_eq_floor (x : ℤ) (p h : ℕ) :
@@ -933,12 +933,11 @@ private theorem length_encUnhalveState_le (s₀ : LevelMeta) (rq : ReducedQuery)
     omega
   obtain ⟨hl, hh, ht, hc⟩ := unhalveLoopStep_bounds s₀ (halvingDepth s₀.msg) rq i
   set st := (unhalveLoopStep s₀)^[i] ⟨halvingDepth s₀.msg, rq⟩
-  have hsz_self (n : ℕ) : n.size ≤ n := length_encNat_eq_size n ▸ length_encNat_le_self n
   have hmax (a b : ℕ) : (max a b).size ≤ a.size + b.size := by
     rcases le_total a b with h | h <;> simp [h]
   have hlvl : st.lvl.size ≤ s₀.msg.size :=
-    (hsz_self _).trans (hl.trans (halvingDepth_le_size s₀.msg))
-  have hi_sz : i.size ≤ s₀.msg.size := (hsz_self i).trans hi
+    (Nat.size_le_self _).trans (hl.trans (halvingDepth_le_size s₀.msg))
+  have hi_sz : i.size ≤ s₀.msg.size := (Nat.size_le_self i).trans hi
   have hhPow : st.rq.hPow.size ≤ rq.hPow.size + s₀.msg.size + 1 :=
     ((Nat.size_le_size hh).trans (Nat.size_add_le rq.hPow i)).trans (by omega)
   have hstep : st.rq.stepIdx.size ≤ rq.stepIdx.size + 2 * s₀.msg.size + 1 := by
