@@ -103,7 +103,7 @@ theorem advantage_pure_true_uniformBool :
 /-- When two gated Boolean-indexed game families both abort (`PMF.pure false`) whenever
 `P x = false`, pushing the uniform hidden-bit XOR inside the `P x = true` gate shifts both
 acceptance probabilities by the same constant and therefore preserves `Game.advantage`. -/
-theorem advantage_cond_uniform_bool_xor {α : Type} (μ : PMF α) (P : α → Bool)
+theorem advantage_cond_uniform_bool_xor {α : Type*} (μ : PMF α) (P : α → Bool)
     (g₀ g₁ : α → Bool → Game) :
     advantage
       ((PMF.uniformOfFintype Bool).bind fun b =>

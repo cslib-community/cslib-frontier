@@ -98,6 +98,7 @@ registration are tracked in `#18314`.
 * `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKemRed_choose`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKemRed_guess`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthKdfRed`,
+  `Cslib.Crypto.Protocols.HPKE.isPPTOn_hpkeAuthAeadRed_choose`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthAeadRed_guess`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderKemRed`,
   `Cslib.Crypto.Protocols.HPKE.isOraclePPTOn_hpkeAuthSenderCcaRed`,
@@ -787,7 +788,8 @@ theorem hpkeAuth_indCca2_adv_le
 
 /-! #### Strict-PPT / oracle-PPT certificates for Insider-`IND-CCA2` reductions -/
 
-/-- Framed bit-string encoding for `(enc, skR, pkS)` inputs to `AuthKEM.authDecap`. -/
+/-- Framed encoding of the 3-argument `AuthKEM.authDecap` call `((enc, skR), pkS)` (framing the
+first two bit strings left-associated, distinct from right-associated `encTripleBits`). -/
 abbrev encAuthDecapInputBits : (List Bool × List Bool) × List Bool ↪ List Bool :=
   encProd (encProd encBits encBits) encBits
 
@@ -1003,6 +1005,41 @@ theorem isOraclePPTOn_hpkeAuthKdfRed (K : AuthKEM)
   unfold hpkeAuthKdfRed
   realize_ppt
 
+/-- Fixed-instance PPT realizability helper on `encUnit` for `(hpkeAuthAeadRed ...).choose` (falls
+short of a uniform security-parameter PPT certificate because `encUnit` collapses the polynomial
+step bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups
+when `q - 1` is not a power of two (so `K.keyGen` and `K.authEncap` have non-dyadic atom
+probabilities `1 / (q - 1)` on `(ZMod q)ˣ`), `hKeyGen` and `hEncap` are unsatisfiable on exact
+`DHKEMParams.toWordAuthKEM` (and the conclusion is provably `False` when the stored `skR` marginal
+is non-dyadic); a `CloseTo` transfer for Auth mode is tracked in `#18314`. -/
+theorem isPPTOn_hpkeAuthAeadRed_choose (K : AuthKEM)
+    (validSender : List Bool → List Bool → Bool)
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (sampleKN : ProbComp (List Bool × List Bool))
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (pad : ℕ) (A : HPKEAuthCCAAdv)
+    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => K.keyGen))
+    (hEncap : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (fun p => K.authEncap p.1 p.2))
+    (hDecap : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool => K.authDecap p.1.1 p.1.2 p.2)
+      encAuthDecapInputBits (encSilentOption encBits))
+    (hValidSender : ComputableInPolyTime (fun p : List Bool × List Bool => validSender p.1 p.2)
+      (encProd encBits encBits) encBool)
+    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => ks p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hDec : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits (encSilentOption encBits))
+    (hChoose : IsOraclePPTOn encBits encHPKEAuthChoice A.choose) :
+    IsPPTOn encUnit encAEADChoice
+      (fun _ => (hpkeAuthAeadRed K validSender ks sampleKN aead pad A).choose) := by
+  have hPhase1 := isPPTOn_hpkeAuthPhase1 K ks aead A hDecap hKs hDec hChoose
+  unfold hpkeAuthAeadRed
+  dsimp only
+  realize_ppt
+
 /-- Dynamic-input strict oracle-PPT certificate for `(hpkeAuthAeadRed ...).guess`. -/
 theorem isOraclePPTOn_hpkeAuthAeadRed_guess (K : AuthKEM)
     (validSender : List Bool → List Bool → Bool)
@@ -1042,7 +1079,7 @@ theorem isOraclePPTOn_hpkeAuthAeadRed_guess (K : AuthKEM)
     (guard := AuthAeadRedState.senderOk)
     (handler := authAeadRedPhase2Handler K ks sampleKN aead pad)
     (guess := A.guess) (prepare := fun p => (p.1.advState, p.1.encStar, p.2)) (knCap := knCap)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) hGuess hHandler
+    (by realize_ppt) (by realize_ppt) hGuess hHandler
     (fun caller req cache result hres => by
       dsimp only [authAeadRedPhase2Handler, hpkePhase2AeadHandler, authPhase2Spec] at hres
       split_ifs at hres with h1 h2 h3
@@ -1931,8 +1968,10 @@ theorem isPPTOn_hpkeAuthSenderAeadRedFreshEnc (K : AuthKEM)
 
 /-! ### 3. Boundary and separation witnesses -/
 
-/-- Correlated-tag `AuthKEM`: emits `ss = [false]` whenever `pkR = skS` and a fresh random bit
-otherwise, separating chosen-sender Insider-CCA from independent honest-sender KCI. -/
+/-- Correlated-tag `AuthKEM`: emits `ss = [false]` whenever `pkR = skS` and `([true, b], [b])`
+for a fresh random bit `b` otherwise, separating chosen-sender Insider-CCA (advantage `1`) from
+independent honest-sender KCI (advantage `1 / 2`) for the fixed `enc`-ignoring OTP distinguisher
+below (not across all adversaries, since `enc` exposes `b`). -/
 private noncomputable def corrTagAuthKEM : AuthKEM where
   keyGen := (fun t : Bool => ([t], [t])) <$> ProbComp.uniform Bool
   authEncap pkR skS :=

@@ -1202,10 +1202,10 @@ theorem isOraclePPTOn_hpkeBaseKemRed
 
 /-- Fixed-instance oracle-PPT realizability helper on `encUnit` for `hpkeBaseKdfRed` (falls short
 of a uniform security-parameter PPT certificate because `encUnit` collapses the polynomial step
-bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups where
-`E.keyGen` has non-dyadic atom probabilities (e.g., `1 / (q - 1)` on `(ZMod q)ˣ`), `hKeyGen` is
-unsatisfiable on exact `E`; apply `hpkeBase_indCca2_adv_le_of_closeTo` with a fair-coin-realizable
-`EApprox`. -/
+bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups when
+`q - 1` is not a power of two (so `E.keyGen` has non-dyadic atom probabilities `1 / (q - 1)` on
+`(ZMod q)ˣ`), `hKeyGen` is unsatisfiable on exact `E`; apply `hpkeBase_indCca2_adv_le_of_closeTo`
+with a fair-coin-realizable `EApprox`. -/
 theorem isOraclePPTOn_hpkeBaseKdfRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -1264,10 +1264,12 @@ theorem isOraclePPTOn_hpkeBaseKdfRed
 
 /-- Fixed-instance PPT realizability helper on `encUnit` for `hpkeBaseAeadRed.choose` (falls short
 of a uniform security-parameter PPT certificate because `encUnit` collapses the polynomial step
-bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups where
-`E.keyGen` has non-dyadic atom probabilities (e.g., `1 / (q - 1)` on `(ZMod q)ˣ`), `hKeyGen` and
-the conclusion are provably `False` on exact `E`; apply `hpkeBase_indCca2_adv_le_of_closeTo` with a
-fair-coin-realizable `EApprox`. -/
+bound to a constant on one frozen instance; tracked in `#18314`). Note: for odd-prime groups when
+`q - 1` is not a power of two (so `E.keyGen` has non-dyadic atom probabilities `1 / (q - 1)` on
+`(ZMod q)ˣ`), `hKeyGen` is unsatisfiable on exact `E`, and the conclusion is provably `False`
+whenever the `sk` marginal (`keys.2`, stored in the choice state) of `E.keyGen` is non-dyadic
+(e.g. `DHKEMParams.toWordKEM` and `toyMod6ExactKEM`); apply `hpkeBase_indCca2_adv_le_of_closeTo`
+with a fair-coin-realizable `EApprox`. -/
 theorem isPPTOn_hpkeBaseAeadRed_choose
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -1322,7 +1324,6 @@ theorem isOraclePPTOn_hpkeAeadPhase2_run {State : Type} {encState : State ↪ Li
     {guess : List Bool → List Bool → List Bool → FunctionOracleComp Unit Bool}
     {prepare : State × List Bool → List Bool × List Bool × List Bool}
     {knCap : ℕ}
-    (hDecState : ComputableInPolyTime decState.decode encBits encState)
     (hGuard : ComputableInPolyTime guard encState encBool)
     (hPrep : ComputableInPolyTime prepare (encProd encState encBits) encTripleBits)
     (hGuess : IsOraclePPTOn encTripleBits encBool (fun p => guess p.1 p.2.1 p.2.2))
@@ -1364,6 +1365,7 @@ theorem isOraclePPTOn_hpkeAeadPhase2_run {State : Type} {encState : State ↪ Li
             (guess (prepare p).1 (prepare p).2.1 (prepare p).2.2)).run []
         else pure false) := by
     realize_ppt
+  have hDecState := decState.computableInPolyTime
   exact hIf.preprocess (input := encProd encBits encBits)
     (prepare := fun p : List Bool × List Bool => (decState.decode p.1, p.2)) (by realize_ppt)
 
@@ -1393,7 +1395,7 @@ theorem isOraclePPTOn_hpkeBaseAeadRed_guess
   refine (isOraclePPTOn_hpkeAeadPhase2_run (decState := decAeadRedState)
     (guard := fun _ => true) (handler := aeadRedPhase2Handler E ks sampleKN aead pad)
     (guess := A.guess) (prepare := fun p => (p.1.advState, p.1.encStar, p.2)) (knCap := knCap)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) hGuess
+    (by realize_ppt) (by realize_ppt) hGuess
     (by
       have hOpen := hpkeBaseOpenFn_polyTime E ks aead hDecaps hKs hDec
       have hSampleEnc : IsPPTOn encUnit encBits (fun _ => encProd encBits encBits <$> sampleKN) :=
