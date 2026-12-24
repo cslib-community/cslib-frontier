@@ -2,7 +2,7 @@
 """Ratchet check ensuring newly added cryptographic security games carry a checked negative witness.
 
 Usage: python3 scripts/check_negative_witnesses.py [--base REF | --all | --report]
-           [--json [FILE]] [--root DIR]
+           [--advisory] [--json [FILE]] [--root DIR]
 
 A security game or experiment whose winning condition is accidentally unsatisfiable (or whose
 security predicate holds vacuously for every candidate scheme) compiles cleanly and makes every
@@ -1221,9 +1221,20 @@ def _has_top_level_assign(text: str) -> bool:
     return False
 
 
+_BINDER_LHS_RE = re.compile(
+    r"^(?:[^\W\d][\w'!?₀-₉ₐ-ₜ]*)(?:\s+[^\W\d][\w'!?₀-₉ₐ-ₜ]*)*$"
+)
+
+
 def _iter_binder_types(binders_text: str) -> list[str]:
     """Yield type expressions from all binder kinds (`(...)`, `{...}`, `[...]`, `⦃...⦄`,
     and ungrouped `x : T` binders), skipping `:=` default-value binders."""
+    stripped = binders_text.strip()
+    if stripped and not _has_top_level_assign(stripped):
+        top_colon = _find_top_level_type_colon(stripped)
+        if top_colon >= 0 and _BINDER_LHS_RE.match(stripped[:top_colon].strip()):
+            rhs = stripped[top_colon + 1:].strip()
+            return [rhs] if rhs else []
     out: list[str] = []
     depth = 0
     start = -1
@@ -1260,9 +1271,6 @@ def _iter_binder_types(binders_text: str) -> list[str]:
             if rhs:
                 out.append(rhs)
     return out
-
-
-_BINDER_LHS_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_']*)(?:\s+[A-Za-z_][A-Za-z0-9_']*)*$")
 
 
 def _split_top_level_conjuncts(text: str) -> list[str]:
