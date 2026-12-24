@@ -345,7 +345,7 @@ theorem exists_wrappedDeBruijnSATVerifierRequestCover :
         ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run
           (fun q => pure ((reply q).take (wrappedDeBruijnSATVerifierReplyWidth φ)))) =
         ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run (fun q => pure (reply q))) := by
-      rw [eval_run_wrappedDeBruijnSATVerifier_eq_onTape, eval_run_wrappedDeBruijnSATVerifier_eq_onTape]
+      simp only [eval_run_wrappedDeBruijnSATVerifier_eq_onTape]
       refine congrArg ((BitString.uniformList (wrappedDeBruijnSATVerifierTapeLength φ)).bind)
         (funext fun tape => ?_)
       exact congrArg ProbComp.eval (run_wrappedDeBruijnSATVerifierOnTape_congr φ tape
