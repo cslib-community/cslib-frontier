@@ -367,7 +367,7 @@ def example412 : Set (List Bool) :=
 /-- **[JurgensenKonstantinidis1997, Example 4.1(2)]** The language `example412` is not
 `(δ(1, 4), *)`-correcting: `0⁸110⁵101` is an output of both `(0⁷10011)(0⁵101)` and
 `(0⁸1101)(0⁵101)`. The claim of the example that different words of the language have disjoint
-output sets is not formalized. -/
+output sets is proved in module ChannelsDeletionExamples. -/
 theorem not_isCorrecting_deletion_example412 :
     ¬(deletion 1 4 : Channel Bool).IsCorrecting example412 := by
   intro h
