@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.Lean.Query.Arith.MatMul
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+import CslibFrontier.Foundations.Data.Fin.ZeroPad
 
 /-!
 # Field queries for polynomial Berlekamp–Massey synthesis
@@ -44,6 +45,7 @@ public section
 namespace Cslib.Code.BerlekampMasseyBCHForney.RecurrencePair
 
 open Polynomial Cslib.Query Cslib.Query.FieldQuery
+open Cslib.ForMathlib.Fin (zeroPadNat zeroPadNat_of_not_lt)
 open Cslib.ForMathlib.Polynomial (findGreatest_coeff_ne_zero)
 
 /-- A candidate recurrence represented by raw coefficient arrays in ascending order. -/
@@ -78,12 +80,12 @@ private def combineQuery [Zero F] (p q : ℕ → F) (d : F) (n : ℕ) :
     FreeM (FieldQuery F) (ℕ → F) := do
   let v ← FreeM.tabulate (n + 1) fun j => do
     doSub (p j) (← doMul d (q j))
-  return fun j => if h : j < n + 1 then v ⟨j, h⟩ else 0
+  return zeroPadNat v
 
 private def scaleQuery [Zero F] (p : ℕ → F) (deg : ℕ) (d : F) :
     FreeM (FieldQuery F) (ℕ → F) := do
   let v ← FreeM.tabulate (deg + 1) fun j => doMul d (p j)
-  return shiftCoeffs fun j => if h : j < deg + 1 then v ⟨j, h⟩ else 0
+  return shiftCoeffs (zeroPadNat v)
 
 private def backupQuery [Zero F] [DecidableEq F] (P Q : CoeffPair F) (i u dσ dω : ℕ) (d : F) :
     FreeM (FieldQuery F) (CoeffPair F) := do
@@ -177,7 +179,7 @@ private theorem eval_combineQuery (p q : F[X]) (d : F) (n : ℕ)
   funext j
   by_cases hj : j < n + 1
   · simp [hj, honest]
-  · simp only [dite_eq_right hj]
+  · rw [zeroPadNat_of_not_lt _ hj]
     exact (coeff_eq_zero_of_natDegree_lt (by omega)).symm
 
 omit [DecidableEq F] in
@@ -188,7 +190,7 @@ private theorem eval_scaleQuery (p : F[X]) (d : F) :
   funext j
   by_cases hj : j < p.natDegree + 1
   · simp [hj, honest]
-  · simp only [dite_eq_right hj]
+  · rw [zeroPadNat_of_not_lt _ hj]
     exact (coeff_eq_zero_of_natDegree_lt
       (lt_of_le_of_lt (natDegree_C_mul_le d p) (by omega))).symm
 

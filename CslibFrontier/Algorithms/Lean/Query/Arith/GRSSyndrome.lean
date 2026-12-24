@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 
 /-!
 # Syndrome computation for generalized Reed–Solomon codes
@@ -23,14 +24,12 @@ summand by its locator. This recurrence needs no precomputed parity-check matrix
 ## Main definitions
 
 * `Cslib.Query.grsSyndrome` computes the syndrome coefficients in increasing order.
-* `Cslib.Query.padSyndrome` zero-pads a length-`r` syndrome vector to a coefficient
-  sequence `ℕ → F`.
 
 ## Main results
 
 * `Cslib.Query.eval_grsSyndrome` identifies the result with the coefficients of the
   existing syndrome polynomial on the weighted word.
-* `Cslib.Query.padSyndrome_eval_grsSyndrome` lifts that equality to the zero-padded
+* `Cslib.Query.zeroPadNat_eval_grsSyndrome` lifts that equality to the zero-padded
   coefficient sequence consumed by key equation solvers.
 * `Cslib.Query.cost_grsSyndrome` gives an original exact count of `n * r` additions and
   `n * r` multiplications for this recurrence. At `r = d - 1` this yields the step 1 bound
@@ -46,6 +45,7 @@ public section
 
 namespace Cslib.Query
 
+open Cslib.ForMathlib.Fin (zeroPadNat zeroPadNat_of_lt zeroPadNat_of_not_lt)
 open FieldQuery Code.BerlekampMasseyBCHForney
 
 variable {F : Type} {n : ℕ}
@@ -93,23 +93,18 @@ theorem cost_grsSyndrome [Zero F] (oracle : {ι : Type} → FieldQuery F ι → 
       List.length_ofFn, smul_eq_mul, ih, FreeM.cost_pure]
     ring
 
-/-- Extend a length-`r` syndrome vector to a coefficient sequence `ℕ → F` by zero-padding
-from index `r` onward. -/
-def padSyndrome [Zero F] {r : ℕ} (s : Fin r → F) (i : ℕ) : F :=
-  if h : i < r then s ⟨i, h⟩ else 0
-
 open Polynomial in
 /-- Zero-padding the honestly evaluated syndrome vector supplies all coefficients of
 `bchSyndromePrefix loc 0 r (w * v)` to a key equation solver. -/
-theorem padSyndrome_eval_grsSyndrome [Field F] (loc : Fin n → F) (r : ℕ)
+theorem zeroPadNat_eval_grsSyndrome [Field F] (loc : Fin n → F) (r : ℕ)
     (v w : Fin n → F) :
-    padSyndrome ((grsSyndrome loc r v w).eval honest) =
+    zeroPadNat ((grsSyndrome loc r v w).eval honest) =
       (bchSyndromePrefix loc 0 r (w * v)).coeff := by
   funext i
-  rw [padSyndrome, eval_grsSyndrome]
+  rw [eval_grsSyndrome]
   by_cases h : i < r
-  · simp only [dite_eq_left h]
-  · simp only [dite_eq_right h]
+  · exact zeroPadNat_of_lt _ h
+  · rw [zeroPadNat_of_not_lt _ h]
     exact ((degree_lt_iff_coeff_zero _ _).mp (bchSyndromePrefix_degree_lt _ _ _ _) i
       (le_of_not_gt h)).symm
 

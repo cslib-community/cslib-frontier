@@ -47,6 +47,7 @@ public section
 
 namespace Cslib.Query
 
+open Cslib.ForMathlib.Fin (zeroPadNat)
 open Cslib.ForMathlib.Polynomial (findGreatest_coeff_ne_zero)
 open FieldQuery Polynomial PolynomialEuclid Code Code.BerlekampMasseyBCHForney
 
@@ -58,7 +59,7 @@ and neither the error count nor the codeword is supplied. -/
 def grsDecodeEuclid [Zero F] [One F] [DecidableEq F] (loc : Fin n → F) (r : ℕ)
     (v w : Fin n → F) : FreeM (FieldQuery F) (Fin n → F) := do
   let s ← grsSyndrome loc r v w
-  let p ← euclidKeyEquation r (padSyndrome s)
+  let p ← euclidKeyEquation r (zeroPadNat s)
   let L := Nat.findGreatest (fun i => p.companion i ≠ 0) r
   forney L loc v p.companion p.remainder
 
@@ -90,7 +91,7 @@ theorem grsDecodeEuclid_spec [Field F] [DecidableEq F] {loc v c e : Fin n → F}
   obtain ⟨heval, hcost⟩ := euclidKeyEquation_spec hS
   rw [hd, ← FreeM.countQueries_eq_cost_one] at hcost
   simp only [grsDecodeEuclid, FreeM.eval_bind, FreeM.countQueries_bind,
-    padSyndrome_eval_grsSyndrome, countQueries_grsSyndrome]
+    zeroPadNat_eval_grsSyndrome, countQueries_grsSyndrome]
   rw [heval, hscan, hd]
   constructor
   · rw [eval_forney loc v hd.le hg]
@@ -104,7 +105,7 @@ formula at the roots of its connection polynomial. -/
 def grsDecodeBM [Zero F] [One F] [DecidableEq F] (loc : Fin n → F) (r : ℕ)
     (v w : Fin n → F) : FreeM (FieldQuery F) (Fin n → F) := do
   let s ← grsSyndrome loc r v w
-  let p ← RecurrencePair.synthesizeQuery (padSyndrome s) r
+  let p ← RecurrencePair.synthesizeQuery (zeroPadNat s) r
   let L := Nat.findGreatest (fun i => p.σ i ≠ 0) r
   forney L loc v p.σ p.ω
 
@@ -124,7 +125,7 @@ theorem grsDecodeBM_spec [Field F] [DecidableEq F] {loc v c e : Fin n → F}
   have hscan := findGreatest_coeff_ne_zero (p := (grsErrorPair loc v e).σ) (r := r)
     (hd.le.trans (by omega))
   rw [hs, ho] at hcost
-  simp only [grsDecodeBM, FreeM.eval_bind, FreeM.countQueries_bind, padSyndrome_eval_grsSyndrome,
+  simp only [grsDecodeBM, FreeM.eval_bind, FreeM.countQueries_bind, zeroPadNat_eval_grsSyndrome,
     countQueries_grsSyndrome, RecurrencePair.eval_synthesizeQuery, hs, hscan, hd]
   constructor
   · rw [eval_forney loc v hd.le hg]
