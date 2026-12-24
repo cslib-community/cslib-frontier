@@ -373,15 +373,11 @@ private theorem stepPairSubRoutedWord_toHCom2State {n : ℕ} (C : Finset (Fin n)
       | some role =>
         dsimp only [Prod.map_apply, id_eq]
         have h := HCom2WordState.stepInput_toHCom2State role x st
-        have h1 := congrArg Prod.fst h
-        have h2 := congrArg Prod.snd h
-        exact Prod.ext (congrArg Sum.inl h1) h2
+        exact Prod.ext (congrArg Sum.inl (Prod.ext_iff.mp h).1) (Prod.ext_iff.mp h).2
     · rfl
   · simp only [stepPairSubRoutedWord, stepPairSubRouted, routedPure_inr, Prod.map_apply, id_eq]
     have h := HCom2WordState.stepBackdoor_toHCom2State bq st
-    have h1 := congrArg Prod.fst h
-    have h2 := congrArg Prod.snd h
-    exact Prod.ext (congrArg Sum.inr h1) h2
+    exact Prod.ext (congrArg Sum.inr (Prod.ext_iff.mp h).1) (Prod.ext_iff.mp h).2
 
 private theorem toSubState_update {n : ℕ} (hm : SimSubState n) (e : Fin (pairCount n))
     (st : HCom2WordState) :
@@ -392,110 +388,94 @@ private theorem toSubState_update {n : ℕ} (hm : SimSubState n) (e : Fin (pairC
     simp only [toSubState, Function.update_self]
   · simp only [toSubState, Function.update_of_ne h]
 
-private theorem handleOuter_ackMask_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (s : MultiHComSimWordState n) (vk : VerKey n) :
-    ((multiHComSim n cap κ C).handle (.inr (.outer (.ackMask vk)))).run s.toSimState =
+private theorem map_guard_or_pure {n : ℕ} (P : Prop) [Decidable P] (c1a c1b : Bool)
+    (Q : Prop) [Decidable Q] (C3 : P → Prop) [∀ h, Decidable (C3 h)] (c3' : Bool)
+    (h3 : ∀ h : P, decide (C3 h) = c3')
+    (s s' : MultiHComSimWordState n) (s1 : MultiHComSimState n) (hs1 : s'.toSimState = s1) :
+    ((if h : P then
+        if c1a && c1b then
+          if Q then
+            (pure (MultiHComNetR.ack, s1) : ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _)
+          else if C3 h then pure (.ack, s1) else pure (.ack, s.toSimState)
+        else pure (.ack, s.toSimState)
+      else pure (.ack, s.toSimState)) >>=
+        fun res => pure ((Sum.inr (Sum.inl res.1) : MultiHComRealR n), res.2)) =
       Prod.map id MultiHComSimWordState.toSimState <$>
-        handleSimWord κ (cap κ) C (.inr (.outer (.ackMask vk))) s := by
-  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run, ackMaskReady]
-  by_cases hne : vk.verifier ≠ vk.check.sender
-  · simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
-      pairSubQueryReplyWord_eq s.hm hne]
-    dsimp only [MultiHComSimWordState.toSimState, MultiHComPubState.setAckMask]
-    by_cases hv : (vk.check.valid κ (cap κ) && !s.pubAckMask.contains vk) = true
-    · by_cases hC : vk.verifier ∈ C
-      · simp only [hv, hC, decide_true, Bool.true_or, Bool.true_and, ↓reduceIte, pure_bind,
-          map_pure, Prod.map_apply, id_eq, MultiHComSimWordState.toSimState,
-          contains_cons_eq_functionUpdate]
-      · simp only [hv, hC, decide_false, Bool.false_or, Bool.true_and, Bool.and_eq_true,
-          decide_eq_true_eq, ↓reduceIte]
-        by_cases hp :
-            pairSubQueryReply (toSubState s.hm) vk.verifier vk.check.sender hne
-                (.queryCommit (multiHComDataSlot n κ vk.check.id)) =
-              some (.committed (multiHComDataSlot n κ vk.check.id)) ∧
-            pairSubQueryReply (toSubState s.hm) vk.verifier vk.check.sender hne
-                (.queryCommit (multiHComMaskSlot κ vk.check.id vk.check.challenger
-                  vk.check.round)) =
-              some (.committed (multiHComMaskSlot κ vk.check.id vk.check.challenger
-                vk.check.round))
-        · simp only [ite_eq_left hp, pure_bind, map_pure, Prod.map_apply, id_eq,
-            MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
-          rw [ite_eq_left ⟨decide_eq_true hp.1, decide_eq_true hp.2⟩, pure_bind]
-        · simp only [ite_eq_right hp, pure_bind, map_pure, Prod.map_apply, id_eq,
-            MultiHComSimWordState.toSimState]
-          rw [ite_eq_right (fun h => hp ⟨decide_eq_true_eq.mp h.1, decide_eq_true_eq.mp h.2⟩),
-            pure_bind]
-    · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure,
-        Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
-  · simp only [dite_eq_right hne, decide_eq_false hne, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
+        ((pure (MultiHComNetR.ack,
+            if decide P && c1a && c1b && (decide Q || c3') then s' else s) :
+            ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _) >>=
+          fun res => pure ((Sum.inr (Sum.inl res.1) : MultiHComRealR n), res.2)) := by
+  by_cases hp : P
+  · by_cases h1a : c1a
+    · by_cases h1b : c1b
+      · by_cases hq : Q
+        · simp only [hp, dite_true, h1a, h1b, Bool.and_true, ↓reduceIte, hq, decide_true,
+            Bool.true_or, pure_bind, map_pure, Prod.map_apply, id_eq, hs1]
+        · have h3' : C3 hp ↔ c3' = true := by rw [← h3 hp, decide_eq_true_eq]
+          simp only [hp, dite_true, h1a, h1b, Bool.and_true, ↓reduceIte, hq, decide_true,
+            decide_false, Bool.false_or]
+          by_cases h3c : c3'
+          · simp only [h3c, h3'.mpr h3c, Bool.and_true, ↓reduceIte, pure_bind, map_pure,
+              Prod.map_apply, id_eq, hs1]
+          · simp only [h3c, mt h3'.mp h3c, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+              pure_bind, map_pure, Prod.map_apply, id_eq]
+      · simp only [hp, dite_true, h1a, h1b, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          decide_true, Bool.true_and, Bool.false_and, pure_bind, map_pure, Prod.map_apply, id_eq]
+    · simp only [hp, dite_true, h1a, Bool.false_and, Bool.false_eq_true, ↓reduceIte, decide_true,
+        Bool.true_and, Bool.false_and, pure_bind, map_pure, Prod.map_apply, id_eq]
+  · simp only [hp, dite_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      pure_bind, map_pure, Prod.map_apply, id_eq]
 
-private theorem handleOuter_verifyCheck_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (s : MultiHComSimWordState n) (vk : VerKey n) :
-    ((multiHComSim n cap κ C).handle (.inr (.outer (.verifyCheck vk)))).run s.toSimState =
+private theorem map_query_bind {n : ℕ} (cond : Bool)
+    (q : ProbOracleComp (netSpec (IdealQ n) (IdealR n)) (IdealR n))
+    (k1 : IdealR n → ProbOracleComp (netSpec (IdealQ n) (IdealR n))
+      (MultiHComNetR × MultiHComSimState n))
+    (k2 : IdealR n → ProbOracleComp (netSpec (IdealQ n) (IdealR n))
+      (MultiHComNetR × MultiHComSimWordState n))
+    (s : MultiHComSimWordState n)
+    (hk : ∀ res,
+      (k1 res >>= fun r => pure ((Sum.inr (Sum.inl r.1) : MultiHComRealR n), r.2)) =
+        Prod.map id MultiHComSimWordState.toSimState <$>
+          (k2 res >>= fun r => pure ((Sum.inr (Sum.inl r.1) : MultiHComRealR n), r.2))) :
+    ((if cond then q >>= k1
+      else (pure (MultiHComNetR.ack, s.toSimState) :
+        ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _)) >>=
+        fun r => pure ((Sum.inr (Sum.inl r.1) : MultiHComRealR n), r.2)) =
       Prod.map id MultiHComSimWordState.toSimState <$>
-        handleSimWord κ (cap κ) C (.inr (.outer (.verifyCheck vk))) s := by
-  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run, verifyCheckReady]
-  by_cases hne : vk.verifier ≠ vk.check.sender
-  · simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
-      pairSubQueryReplyWord_eq s.hm hne]
-    dsimp only [MultiHComSimWordState.toSimState, MultiHComPubState.setVer]
-    by_cases hv : (vk.check.valid κ (cap κ) && !s.pubVer.contains vk) = true
-    · match hch : s.challenge.lookup vk.check, hz : s.response.lookup vk.check with
-      | none, none =>
-        simp only [hv, Option.isSome_none, Bool.and_false, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-          MultiHComSimWordState.toSimState]
-      | none, some _ =>
-        simp only [hv, Option.isSome_none, Bool.and_false, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-          MultiHComSimWordState.toSimState]
-      | some _, none =>
-        simp only [hv, Option.isSome_some, Option.isSome_none, Bool.and_false,
-          Bool.false_and, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply,
-          id_eq, MultiHComSimWordState.toSimState]
-      | some ch, some z =>
-        by_cases hC : vk.verifier ∈ C
-        · simp only [hv, Option.isSome_some, hC, decide_true, Bool.true_or, Bool.true_and,
-            ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-            MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
-        · simp only [hv, Option.isSome_some, Option.getD_some, hC, decide_false,
-            Bool.false_or, Bool.true_and, decide_eq_true_eq, ↓reduceIte]
-          by_cases hp : pairSubQueryReply (toSubState s.hm) vk.verifier vk.check.sender hne
-              (.queryOpen (multiHComCheckIds κ vk.check.id vk.check.challenger vk.check.round ch)) =
-              some (.openedLin
-                (multiHComCheckIds κ vk.check.id vk.check.challenger vk.check.round ch) z)
-          · simp only [hp, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-              MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
-          · simp only [hp, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-              MultiHComSimWordState.toSimState]
-    · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure,
-        Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
-  · simp only [dite_eq_right hne, decide_eq_false hne, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
+        ((if cond then q >>= k2
+          else (pure (MultiHComNetR.ack, s) :
+            ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _)) >>=
+          fun r => pure ((Sum.inr (Sum.inl r.1) : MultiHComRealR n), r.2)) := by
+  by_cases h : cond
+  · simp only [h, ↓reduceIte, bind_assoc]
+    rw [map_bind]
+    exact bind_congr hk
+  · simp only [h, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
 
-private theorem handleOuter_deliverCommit_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (s : MultiHComSimWordState n) (r sender : Fin n) (slot : ℕ) :
-    ((multiHComSim n cap κ C).handle (.inr (.outer (.deliverCommit r sender slot)))).run
-        s.toSimState =
+private theorem map_deliver_if {n : ℕ} (C : Finset (Fin n)) (sender : Fin n) (c1 c2 : Bool)
+    (hc : c1 = c2) (q1 q2 : ProbOracleComp (netSpec (IdealQ n) (IdealR n)) (IdealR n))
+    (s s' : MultiHComSimWordState n) (s1 : MultiHComSimState n) (hs1 : s'.toSimState = s1) :
+    ((if c1 then
+        if sender ∈ C then
+          q1 >>= fun _ => q2 >>= fun _ =>
+            (pure (MultiHComNetR.ack, s1) : ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _)
+        else q2 >>= fun _ => pure (.ack, s1)
+      else pure (.ack, s.toSimState)) >>=
+        fun res => pure ((Sum.inr (Sum.inl res.1) : MultiHComRealR n), res.2)) =
       Prod.map id MultiHComSimWordState.toSimState <$>
-        handleSimWord κ (cap κ) C (.inr (.outer (.deliverCommit r sender slot))) s := by
-  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run]
-  by_cases hne : r ≠ sender
-  · have hcd : canDeliverCommit κ s.toSimState.pub sender slot =
-        canDeliverCommitWord κ s sender slot := rfl
-    simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
-      pairSubBitWord_eq s.hm hne.symm, hcd]
-    dsimp only [MultiHComSimWordState.toSimState]
-    by_cases hg : (decide (r ∉ C) && decide (slot < cap κ) && !s.aborted.contains sender &&
-        !s.comDelivered.contains (r, sender, slot) && canDeliverCommitWord κ s sender slot) = true
-    · by_cases hs : sender ∈ C <;>
-        simp only [hg, hs, ↓reduceIte, bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply,
-          id_eq, MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
-    · simp only [hg, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-        MultiHComSimWordState.toSimState]
-  · simp only [dite_eq_right hne, decide_eq_false hne, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
+        ((if c2 then
+            if sender ∈ C then
+              q1 >>= fun _ => q2 >>= fun _ =>
+                (pure (MultiHComNetR.ack, s') : ProbOracleComp (netSpec (IdealQ n) (IdealR n)) _)
+            else q2 >>= fun _ => pure (.ack, s')
+          else pure (.ack, s)) >>=
+            fun res => pure ((Sum.inr (Sum.inl res.1) : MultiHComRealR n), res.2)) := by
+  subst hc
+  by_cases hg : c1
+  · by_cases hs : sender ∈ C <;>
+      simp only [hg, hs, ↓reduceIte, bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply,
+        id_eq, hs1]
+  · simp only [hg, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
 
 private theorem handleOuter_deliverOpen_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (s : MultiHComSimWordState n) (r sender : Fin n) (ids : List ℕ) :
@@ -506,27 +486,46 @@ private theorem handleOuter_deliverOpen_map_state {n : ℕ} (cap : ℕ → ℕ) 
   dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run, deliverOpenReady,
     mapDataSlots]
   by_cases hne : r ≠ sender
-  · simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
+  · rw [show s.toSimState.hm = toSubState s.hm from rfl]
+    simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
       pairSubQueryReplyWord_eq s.hm hne]
-    dsimp only [MultiHComSimWordState.toSimState]
-    by_cases hg : (decide (r ∉ C) && !s.aborted.contains sender &&
-        !s.openDelivered.contains (r, sender, ids) &&
-        ids.all fun slot => s.comDelivered.contains (r, sender, slot)) = true
-    · match hex : extractPairOpened (ids.map (multiHComDataSlot n κ))
-          (pairSubQueryReply (toSubState s.hm) r sender hne
-            (.queryOpen (ids.map (multiHComDataSlot n κ)))) with
-      | none =>
-        simp only [hg, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-          pure_bind, map_pure, Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
-      | some _ =>
-        by_cases hs : sender ∈ C <;>
-          simp only [hg, Option.isSome_some, Bool.and_true, hs, ↓reduceIte, bind_assoc,
-            pure_bind, map_bind, map_pure, Prod.map_apply, id_eq,
-            MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
-    · simp only [hg, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure,
-        Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
+    cases extractPairOpened (ids.map (multiHComDataSlot n κ))
+        (pairSubQueryReply (toSubState s.hm) r sender hne (.queryOpen _))
+    · simp only [Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+        pure_bind, map_pure, Prod.map_apply, id_eq]
+      split_ifs <;> rfl
+    · simp only [Option.isSome_some, Bool.and_true]
+      refine map_deliver_if C sender _ _ rfl _ _ s
+        { s with openDelivered := (r, sender, ids) :: s.openDelivered } _ ?_
+      simp only [MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
   · simp only [dite_eq_right hne, decide_eq_false hne, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
+
+private theorem handleOuter_verifyCheck_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (s : MultiHComSimWordState n) (vk : VerKey n) :
+    ((multiHComSim n cap κ C).handle (.inr (.outer (.verifyCheck vk)))).run s.toSimState =
+      Prod.map id MultiHComSimWordState.toSimState <$>
+        handleSimWord κ (cap κ) C (.inr (.outer (.verifyCheck vk))) s := by
+  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run]
+  rw [show s.toSimState.pub.challenge vk.check = s.challenge.lookup vk.check from rfl,
+    show s.toSimState.pub.response vk.check = s.response.lookup vk.check from rfl]
+  cases hch : s.challenge.lookup vk.check
+  · simp only [verifyCheckReady, hch, Option.isSome_none, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
+    split_ifs <;> rfl
+  · cases hz : s.response.lookup vk.check
+    · simp only [verifyCheckReady, hch, hz, Option.isSome_some, Option.isSome_none,
+        Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure,
+        Prod.map_apply, id_eq]
+      split_ifs <;> rfl
+    · simp only [verifyCheckReady, hch, hz, Option.isSome_some, Option.getD_some, Bool.and_true]
+      refine map_guard_or_pure (vk.verifier ≠ vk.check.sender) _ _ (vk.verifier ∈ C) _ _
+        ?_ s _ _ ?_
+      · intro h
+        simp only [MultiHComSimWordState.toSimState, pairSubQueryReplyWord_eq s.hm h]
+        rfl
+      · simp only [MultiHComSimWordState.toSimState, MultiHComPubState.setVer,
+          contains_cons_eq_functionUpdate]
 
 private theorem handleOuter_respondCheck_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (s : MultiHComSimWordState n) (ck : CheckKey n) (zCorrupt : Bool) :
@@ -536,7 +535,7 @@ private theorem handleOuter_respondCheck_map_state {n : ℕ} (cap : ℕ → ℕ)
         handleSimWord κ (cap κ) C (.inr (.outer (.respondCheck ck zCorrupt))) s := by
   dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run,
     MultiHComSimWordState.toSimState, MultiHComPubState.setResponse]
-  cases hch : s.challenge.lookup ck with
+  cases s.challenge.lookup ck with
   | none =>
     simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
     split_ifs <;>
@@ -553,74 +552,74 @@ private theorem handleOuter_execOpen_map_state {n : ℕ} (cap : ℕ → ℕ) (κ
     ((multiHComSim n cap κ C).handle (.inr (.outer (.execOpen sender ids)))).run s.toSimState =
       Prod.map id MultiHComSimWordState.toSimState <$>
         handleSimWord κ (cap κ) C (.inr (.outer (.execOpen sender ids))) s := by
-  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run, mapDataSlots,
-    MultiHComSimWordState.toSimState]
-  split_ifs
-  · simp only [bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply, id_eq]
-    refine bind_congr fun res => ?_
-    rcases res with _ | (_ | (_ | ⟨sender', ids', v⟩ | _))
-    · simp only [extractOpenedReply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        pure_bind, MultiHComSimWordState.toSimState]
-    · simp only [extractOpenedReply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        pure_bind, MultiHComSimWordState.toSimState]
-    · simp only [extractOpenedReply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        pure_bind, MultiHComSimWordState.toSimState]
-    · dsimp only [extractOpenedReply]
-      by_cases heq : (decide (sender' = sender) && decide (ids' = ids)) = true
-      · simp only [heq, ↓reduceIte, Option.isSome_some, Option.getD_some, pure_bind,
-          MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate,
-          toSubState_setOpenedAllPeersWord]
-      · simp only [heq, ↓reduceIte, Option.isSome_none, Bool.false_eq_true, pure_bind,
-          MultiHComSimWordState.toSimState]
-    · simp only [extractOpenedReply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        pure_bind, MultiHComSimWordState.toSimState]
-  · simp only [pure_bind, map_pure, Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
+  dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run, mapDataSlots]
+  refine map_query_bind _ _ _ _ s fun res => ?_
+  rcases res with _ | (_ | (_ | ⟨sender', ids', v⟩ | _)) <;>
+    first
+    | (solve
+      | simp only [extractOpenedReply, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          pure_bind, map_pure, Prod.map_apply, id_eq])
+    | (dsimp only [extractOpenedReply]
+       by_cases heq : (decide (sender' = sender) && decide (ids' = ids)) = true
+       · simp only [heq, ↓reduceIte, Option.isSome_some, Option.getD_some, pure_bind, map_pure,
+           Prod.map_apply, id_eq, MultiHComSimWordState.toSimState,
+           contains_cons_eq_functionUpdate, toSubState_setOpenedAllPeersWord]
+       · simp only [heq, ↓reduceIte, Option.isSome_none, Bool.false_eq_true, pure_bind, map_pure,
+           Prod.map_apply, id_eq])
 
 private theorem handleOuter_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (q : MultiHComNetQ n) (s : MultiHComSimWordState n) :
     ((multiHComSim n cap κ C).handle (.inr (.outer q))).run s.toSimState =
       Prod.map id MultiHComSimWordState.toSimState <$>
         handleSimWord κ (cap κ) C (.inr (.outer q)) s := by
+  dsimp only [multiHComSim, handleSimWord, StateT.run]
   cases q with
-  | ackMask vk => exact handleOuter_ackMask_map_state cap κ C s vk
+  | ackMask vk =>
+    dsimp only [handleOuterWord, ackMaskReady]
+    refine map_guard_or_pure (vk.verifier ≠ vk.check.sender) _ _ (vk.verifier ∈ C) _ _
+      (fun h => ?_) s _ _ ?_
+    · simp only [MultiHComSimWordState.toSimState, pairSubQueryReplyWord_eq s.hm h]
+      rfl
+    · simp only [MultiHComSimWordState.toSimState, MultiHComPubState.setAckMask,
+        contains_cons_eq_functionUpdate]
   | verifyCheck vk => exact handleOuter_verifyCheck_map_state cap κ C s vk
-  | deliverCommit r sender slot => exact handleOuter_deliverCommit_map_state cap κ C s r sender slot
+  | deliverCommit r sender slot =>
+    dsimp only [handleOuterWord]
+    by_cases hne : r ≠ sender
+    · simp only [dite_eq_left hne, decide_eq_true hne, Bool.true_and,
+        pairSubBitWord_eq s.hm hne.symm]
+      refine map_deliver_if C sender _ _ rfl _ _ s
+        { s with comDelivered := (r, sender, slot) :: s.comDelivered } _ ?_
+      simp only [MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
+    · simp only [dite_eq_right hne, decide_eq_false hne, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq]
   | deliverOpen r sender ids => exact handleOuter_deliverOpen_map_state cap κ C s r sender ids
   | respondCheck ck zCorrupt => exact handleOuter_respondCheck_map_state cap κ C s ck zCorrupt
   | execOpen sender ids => exact handleOuter_execOpen_map_state cap κ C s sender ids
   | commitData sender slot =>
-    dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run,
-      MultiHComSimWordState.toSimState]
-    split_ifs
-    · simp only [bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply, id_eq]
-      refine bind_congr fun res => ?_
-      split_ifs <;>
-        simp only [pure_bind, MultiHComSimWordState.toSimState,
-          contains_cons_eq_functionUpdate, toSubState_applySenderAllPeersWord]
-    · simp only [pure_bind, map_pure, Prod.map_apply, id_eq, MultiHComSimWordState.toSimState]
+    dsimp only [handleOuterWord]
+    refine map_query_bind _ _ _ _ s fun _ => ?_
+    split_ifs <;> simp only [pure_bind, map_pure, Prod.map_apply, id_eq,
+      MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate,
+      toSubState_applySenderAllPeersWord]
   | commitMask ck =>
-    dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run,
-      MultiHComSimWordState.toSimState]
-    split_ifs <;>
-      simp only [pure_bind, map_pure, Prod.map_apply, id_eq, MultiHComSimWordState.toSimState,
-        contains_cons_eq_functionUpdate, toSubState_applySenderAllPeersWord]
-  | sampleChallenge ck cCorrupt =>
-    dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run]
-    have ha : allAckMask s.toSimState.pub ck = allAckMaskWord s ck := rfl
-    simp only [ha]
-    dsimp only [MultiHComSimWordState.toSimState, MultiHComPubState.setChallenge]
-    by_cases hg : (ck.valid κ (cap κ) && (s.challenge.lookup ck).isNone &&
-        allAckMaskWord s ck) = true
-    · by_cases hC : ck.challenger ∈ C
-      · simp only [hg, hC, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
-          MultiHComSimWordState.toSimState, lookup_cons_eq_functionUpdate]
-      · simp only [hg, hC, ↓reduceIte, bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply,
-          id_eq, MultiHComSimWordState.toSimState, lookup_cons_eq_functionUpdate]
-    · simp only [hg, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
+    dsimp only [handleOuterWord, MultiHComSimWordState.toSimState]
+    by_cases h : (decide (ck.sender ∉ C) && ck.valid κ (cap κ) &&
+        s.dataCommitted.contains (ck.sender, ck.id) && !s.maskCommitted.contains ck) = true
+    · simp only [h, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
+        MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate,
+        toSubState_applySenderAllPeersWord]
+    · simp only [h, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure, Prod.map_apply, id_eq,
         MultiHComSimWordState.toSimState]
+  | sampleChallenge ck cCorrupt =>
+    dsimp only [handleOuterWord]
+    rw [show allAckMask s.toSimState.pub ck = allAckMaskWord s ck from rfl,
+      show s.toSimState.pub.challenge ck = s.challenge.lookup ck from rfl]
+    split_ifs <;> simp only [bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply, id_eq,
+      MultiHComSimWordState.toSimState, MultiHComPubState.setChallenge,
+      lookup_cons_eq_functionUpdate]
   | abort sender =>
-    dsimp only [multiHComSim, handleSimWord, handleOuterWord, StateT.run,
-      MultiHComSimWordState.toSimState]
+    dsimp only [handleOuterWord, MultiHComSimWordState.toSimState]
     simp only [bind_assoc, pure_bind, map_bind, map_pure, Prod.map_apply, id_eq,
       MultiHComSimWordState.toSimState, contains_cons_eq_functionUpdate]
 
@@ -637,12 +636,12 @@ theorem handleSimWord_map_state {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Fi
   · dsimp only [multiHComSim, handleSimWord, StateT.run]
     have hs := stepPairSubRoutedWord_toHCom2State C e subQ (s.hm e)
     simp only [map_pure, Prod.map_apply, id_eq]
-    refine congrArg pure (Prod.ext ?_ ?_)
-    · exact congrArg (fun r => Sum.inr (Sum.inr r)) (congrArg Prod.fst hs).symm
-    · refine MultiHComSimState.ext rfl rfl rfl rfl rfl rfl rfl ?_
-      change Function.update (toSubState s.hm) e _ = toSubState (Function.update s.hm e _)
-      rw [toSubState_update]
-      exact congrArg (Function.update (toSubState s.hm) e) (congrArg Prod.snd hs).symm
+    refine congrArg pure (Prod.ext (congrArg (fun r => Sum.inr (Sum.inr r))
+      (congrArg Prod.fst hs).symm) ?_)
+    refine MultiHComSimState.ext rfl rfl rfl rfl rfl rfl rfl ?_
+    change Function.update (toSubState s.hm) e _ = toSubState (Function.update s.hm e _)
+    rw [toSubState_update]
+    exact congrArg (Function.update (toSubState s.hm) e) (congrArg Prod.snd hs).symm
 
 /- Executable word-state trace at `n = 3`: corrupt party `0` commits `true` at slot `0` on pairwise
 session `0` (`(0, 1)`), and `pairSubBitWord` extracts `true` for peer `1` while returning `false`

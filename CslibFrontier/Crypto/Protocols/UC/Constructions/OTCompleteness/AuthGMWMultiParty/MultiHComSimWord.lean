@@ -180,28 +180,6 @@ private theorem simGrowth_ge_linear (n κ Q : ℕ) :
     8 * Q + 16 ≤ simGrowthFactor n κ * (Q + 1) := by
   simpa only [mul_zero, add_zero] using simGrowth_of_pair_bound n κ Q 0 (Nat.zero_le _)
 
-private theorem length_encPi_le_add {Index Value : Type} [Fintype Index]
-    (enc : Value ↪ List Bool) {f g : Index → Value} {d : ℕ}
-    (h : ∀ i, (enc (g i)).length ≤ (enc (f i)).length + d) :
-    (encPi enc g).length ≤ (encPi enc f).length + 2 * Fintype.card Index * d := by
-  rw [encPi_apply, encPi_apply, length_encList, length_encList]
-  have hof : ∀ {m : ℕ} (u v : Fin m → Value),
-      (∀ i, (enc (v i)).length ≤ (enc (u i)).length + d) →
-      ((List.ofFn v).map fun a => 2 * (enc a).length + 1).sum ≤
-        ((List.ofFn u).map fun a => 2 * (enc a).length + 1).sum + 2 * m * d := by
-    intro m
-    induction m with
-    | zero =>
-      intro _ _ _
-      simp
-    | succ m ih =>
-      intro u v huv
-      have h0 := huv 0
-      have hr := ih (fun i => u i.succ) (fun i => v i.succ) (fun i => huv i.succ)
-      simp only [List.ofFn_succ, List.map_cons, List.sum_cons]
-      have hm : 2 * (m + 1) * d = 2 * m * d + 2 * d := by ring
-      omega
-  exact hof _ _ fun _ => h _
 
 private theorem length_encNat_dataSlot_le (n κ slot : ℕ) :
     (encNat (multiHComDataSlot n κ slot)).length ≤ (encNat slot).length + (n * (κ + 1) + 1) := by
@@ -254,10 +232,11 @@ private theorem length_applySenderCommit_le {n : ℕ} (sender : Fin n) (slot : �
     (hm : SimSubState n) :
     (encSimSub n (applySenderAllPeersWord sender (.commit slot false) hm)).length ≤
       (encSimSub n hm).length + 2 * pairCount n * (32 * (encNat slot).length + 224) := by
-  simpa only [Fintype.card_fin] using
-    length_encPi_le_add encHCom2WordState (f := hm)
-      (g := applySenderAllPeersWord sender (.commit slot false) hm)
-      (d := 32 * (encNat slot).length + 224) fun e => by
+  refine (Turing.MultiTapeTM.length_encPi_le_add encHCom2WordState hm
+    (applySenderAllPeersWord sender (.commit slot false) hm)
+    (32 * (encNat slot).length + 224) ?_).trans_eq
+    (by rw [Fintype.card_fin, Nat.mul_left_comm, ← Nat.mul_assoc])
+  exact fun e => by
         dsimp only [applySenderAllPeersWord]
         cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) sender with
         | none => exact Nat.le_add_right _ _
@@ -277,10 +256,11 @@ private theorem length_setOpenedAllPeers_le {n : ℕ} (sender : Fin n) (ids : Li
     (hm : SimSubState n) :
     (encSimSub n (setOpenedAllPeersWord sender ids v hm)).length ≤
       (encSimSub n hm).length + 2 * pairCount n * (16 * (encList encNat ids).length + 32) := by
-  simpa only [Fintype.card_fin] using
-    length_encPi_le_add encHCom2WordState (f := hm)
-      (g := setOpenedAllPeersWord sender ids v hm)
-      (d := 16 * (encList encNat ids).length + 32) fun e => by
+  refine (Turing.MultiTapeTM.length_encPi_le_add encHCom2WordState hm
+    (setOpenedAllPeersWord sender ids v hm)
+    (16 * (encList encNat ids).length + 32) ?_).trans_eq
+    (by rw [Fintype.card_fin, Nat.mul_left_comm, ← Nat.mul_assoc])
+  exact fun e => by
         dsimp only [setOpenedAllPeersWord]
         cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) sender with
         | none => exact Nat.le_add_right _ _
@@ -312,14 +292,16 @@ private theorem length_encSimState {n : ℕ} (s : MultiHComSimWordState n) :
       (encSimSub n s.hm).length + 10 := by
   enc_len [encMultiHComSimWordState_apply, encMultiHComSimWordStateFields]
 
-private theorem length_outer_le_real {n : ℕ} [NeZero n] (nq : MultiHComNetQ n) :
-    (encMultiHComNetQ n nq).length ≤
-      ((multiHComRealNetPort n).query (.inr (.outer nq))).length := by
-  change (encMultiHComNetQ n nq).length ≤
-    (encSum (multiHComPartyPort n).query (encMultiHComCompNetQ n) (.inr (.outer nq))).length
-  simp only [encSum_inr, List.length_cons, encMultiHComCompNetQ, Function.Embedding.trans_apply,
-    Equiv.coe_toEmbedding, multiHComCompNetQEquiv, Equiv.coe_fn_mk, encSum_inl]
-  omega
+private theorem length_compNetQ_le_real {n : ℕ} [NeZero n] (cq : MultiHComCompNetQ n) :
+    (match cq with
+      | .outer nq => (encMultiHComNetQ n nq).length
+      | .sub _ subQ =>
+        (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor subQ).length) ≤
+      ((multiHComRealNetPort n).query (.inr cq)).length := by
+  change _ ≤ (encSum (multiHComPartyPort n).query (encMultiHComCompNetQ n) (.inr cq)).length
+  cases cq <;> simp only [encSum_inr, List.length_cons, encMultiHComCompNetQ,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, multiHComCompNetQEquiv,
+    Equiv.coe_fn_mk, encSum_inl] <;> first | enc_len | omega
 
 private theorem length_checkKey_fields_le {n : ℕ} (ck : CheckKey n) :
     (encNat ck.id).length + (encNat ck.round).length ≤ (encCheckKey n ck).length := by
@@ -329,24 +311,54 @@ private abbrev SimStateGrows {n : ℕ} (κ Q : ℕ) (s s' : MultiHComSimWordStat
   (encMultiHComSimWordState n s').length ≤
     (encMultiHComSimWordState n s).length + simGrowthFactor n κ * (Q + 1)
 
+private theorem simGrowth_cons {n : ℕ} (κ Q : ℕ) {s s' : MultiHComSimWordState n}
+    (h : (encMultiHComSimWordState n s').length ≤
+      (encMultiHComSimWordState n s).length + 8 * Q + 16) :
+    SimStateGrows κ Q s s' :=
+  h.trans (Nat.add_le_add_left (simGrowth_ge_linear n κ Q) _)
+
+private theorem simGrowth_cons_hm {n : ℕ} (κ Q d : ℕ) {s s' : MultiHComSimWordState n}
+    (hlist : (encMultiHComSimWordState n s').length + (encSimSub n s.hm).length ≤
+      (encMultiHComSimWordState n s).length + (encSimSub n s'.hm).length + 8 * Q + 16)
+    (hhm : (encSimSub n s'.hm).length ≤ (encSimSub n s.hm).length + 2 * pairCount n * d)
+    (hd : d ≤ 128 * (n * (κ + 1) + 8) * (Q + 1)) :
+    SimStateGrows κ Q s s' := by
+  have := simGrowth_of_pair_bound n κ Q d hd
+  dsimp only [SimStateGrows]
+  omega
+
+private def netQPayloadLen {n : ℕ} : MultiHComNetQ n → ℕ
+  | .commitData sender slot => (encProd (encFinEnum (Fin n)) encNat (sender, slot)).length
+  | .commitMask ck | .sampleChallenge ck _ | .respondCheck ck _ => (encCheckKey n ck).length
+  | .ackMask vk | .verifyCheck vk => (encVerKey n vk).length
+  | .deliverCommit r sender slot =>
+      (encProd (encFinEnum (Fin n)) (encProd (encFinEnum (Fin n)) encNat) (r, sender, slot)).length
+  | .execOpen sender ids => (encProd (encFinEnum (Fin n)) (encList encNat) (sender, ids)).length
+  | .deliverOpen r sender ids =>
+      (encProd (encFinEnum (Fin n)) (encProd (encFinEnum (Fin n)) (encList encNat))
+        (r, sender, ids)).length
+  | .abort sender => (encFinEnum (Fin n) sender).length
+
+private theorem netQPayloadLen_le {n : ℕ} (nq : MultiHComNetQ n) :
+    netQPayloadLen nq ≤ (encMultiHComNetQ n nq).length := by
+  cases nq <;> simp only [netQPayloadLen, encMultiHComNetQ, Function.Embedding.trans_apply,
+    Equiv.coe_toEmbedding, multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inl, encSum_inr,
+    List.length_cons] <;> first | enc_len | omega
+
 private theorem growth_commitData_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordState n)
     (sender : Fin n) (slot : ℕ) {Q : ℕ}
     (hQ : (encMultiHComNetQ n (.commitData sender slot)).length ≤ Q) :
     SimStateGrows κ Q s
       { s with
         dataCommitted := (sender, slot) :: s.dataCommitted
-        hm := applySenderAllPeersWord sender (.commit (multiHComDataSlot n κ slot) false) s.hm } :=
-  by
-  simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-    multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inl, List.length_cons, length_encProd] at hQ
+        hm := applySenderAllPeersWord sender
+          (.commit (multiHComDataSlot n κ slot) false) s.hm } := by
+  have hp := (netQPayloadLen_le (.commitData sender slot)).trans hQ
+  simp only [netQPayloadLen, length_encProd] at hp
   have hds := length_encNat_dataSlot_le n κ slot
-  have hhm := length_applySenderCommit_le sender (multiHComDataSlot n κ slot) s.hm
   have hu := simGrowth_unit_eq (n * (κ + 1)) Q
-  have hg := simGrowth_of_pair_bound n κ Q (32 * (encNat (multiHComDataSlot n κ slot)).length + 224)
-    (by omega)
-  dsimp only [SimStateGrows]
-  rw [length_encSimState, length_encSimState, encList_cons]
-  enc_len
+  refine simGrowth_cons_hm κ Q _ ?_ (length_applySenderCommit_le _ _ _) (by omega)
+  enc_len [length_encSimState, encList_cons]
 
 private theorem growth_commitMask_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordState n)
     (ck : CheckKey n) {Q : ℕ} (hQ : (encMultiHComNetQ n (.commitMask ck)).length ≤ Q) :
@@ -355,18 +367,12 @@ private theorem growth_commitMask_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordS
         maskCommitted := ck :: s.maskCommitted
         hm := applySenderAllPeersWord ck.sender
           (.commit (multiHComMaskSlot κ ck.id ck.challenger ck.round) false) s.hm } := by
-  simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-    multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons] at hQ
+  have hck : (encCheckKey n ck).length ≤ Q := (netQPayloadLen_le (.commitMask ck)).trans hQ
   have hf := length_checkKey_fields_le ck
   have hms := length_encNat_maskSlot_le κ ck.id ck.challenger ck.round
-  have hhm := length_applySenderCommit_le ck.sender
-    (multiHComMaskSlot κ ck.id ck.challenger ck.round) s.hm
   have hu := simGrowth_unit_eq (n * (κ + 1)) Q
-  have hg := simGrowth_of_pair_bound n κ Q
-    (32 * (encNat (multiHComMaskSlot κ ck.id ck.challenger ck.round)).length + 224) (by omega)
-  dsimp only [SimStateGrows]
-  rw [length_encSimState, length_encSimState, encList_cons]
-  enc_len
+  refine simGrowth_cons_hm κ Q _ ?_ (length_applySenderCommit_le _ _ _) (by omega)
+  enc_len [length_encSimState, encList_cons]
 
 private theorem growth_respondCheck_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordState n)
     (ck : CheckKey n) (b ch z : Bool) {Q : ℕ}
@@ -376,20 +382,13 @@ private theorem growth_respondCheck_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWor
         response := (ck, z) :: s.response
         hm := setOpenedAllPeersWord ck.sender
           (multiHComCheckIds κ ck.id ck.challenger ck.round ch) z s.hm } := by
-  simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-    multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-    length_encProd] at hQ
+  have hck : (encCheckKey n ck).length ≤ Q :=
+    (netQPayloadLen_le (.respondCheck ck b)).trans hQ
   have hf := length_checkKey_fields_le ck
   have hids := length_encList_checkIds_le κ ck.id ck.challenger ck.round ch
-  have hhm := length_setOpenedAllPeers_le ck.sender
-    (multiHComCheckIds κ ck.id ck.challenger ck.round ch) z s.hm
   have hu := simGrowth_unit_eq (n * (κ + 1)) Q
-  have hg := simGrowth_of_pair_bound n κ Q
-    (16 * (encList encNat (multiHComCheckIds κ ck.id ck.challenger ck.round ch)).length + 32)
-    (by omega)
-  dsimp only [SimStateGrows]
-  rw [length_encSimState, length_encSimState, encList_cons]
-  enc_len
+  refine simGrowth_cons_hm κ Q _ ?_ (length_setOpenedAllPeers_le _ _ _ _) (by omega)
+  enc_len [length_encSimState, encList_cons]
 
 private theorem growth_execOpen_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordState n)
     (sender : Fin n) (ids : List ℕ) (v : Bool) {Q : ℕ}
@@ -398,141 +397,76 @@ private theorem growth_execOpen_le {n : ℕ} (κ : ℕ) (s : MultiHComSimWordSta
       { s with
         openSent := (sender, ids) :: s.openSent
         hm := setOpenedAllPeersWord sender (mapDataSlots n κ ids) v s.hm } := by
-  simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-    multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-    length_encProd] at hQ
+  have hp := (netQPayloadLen_le (.execOpen sender ids)).trans hQ
+  simp only [netQPayloadLen, length_encProd] at hp
   have hmap := (length_encList_mapDataSlots_le n κ ids).trans
-    (Nat.mul_le_mul_left (2 * (n * (κ + 1)) + 3) (show (encList encNat ids).length ≤ Q by omega))
+    (Nat.mul_le_mul_left (2 * (n * (κ + 1)) + 3) (by omega : (encList encNat ids).length ≤ Q))
   have hmul : (2 * (n * (κ + 1)) + 3) * Q = 2 * (n * (κ + 1) * Q) + 3 * Q := by ring
-  have hhm := length_setOpenedAllPeers_le sender (mapDataSlots n κ ids) v s.hm
   have hu := simGrowth_unit_eq (n * (κ + 1)) Q
-  have hg := simGrowth_of_pair_bound n κ Q
-    (16 * (encList encNat (mapDataSlots n κ ids)).length + 32) (by omega)
-  dsimp only [SimStateGrows]
-  rw [length_encSimState, length_encSimState, encList_cons]
-  enc_len
+  refine simGrowth_cons_hm κ Q _ ?_ (length_setOpenedAllPeers_le _ _ _ _) (by omega)
+  enc_len [length_encSimState, encList_cons]
 
-private theorem allOut_outer_check {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
-    (s : MultiHComSimWordState n) {Q : ℕ} :
-    (∀ vk, (encMultiHComNetQ n (.ackMask vk)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2) (handleOuterWord κ c C (.ackMask vk) s)) ∧
-    (∀ ck b, (encMultiHComNetQ n (.sampleChallenge ck b)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2)
-        (handleOuterWord κ c C (.sampleChallenge ck b) s)) ∧
-    (∀ ck b, (encMultiHComNetQ n (.respondCheck ck b)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2) (handleOuterWord κ c C (.respondCheck ck b) s)) ∧
-    (∀ vk, (encMultiHComNetQ n (.verifyCheck vk)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2) (handleOuterWord κ c C (.verifyCheck vk) s)) := by
-  have hlin := simGrowth_ge_linear n κ Q
-  have h0 : SimStateGrows κ Q s s := Nat.le_add_right _ _
-  refine ⟨fun vk hQ => allOut_pure ?_, fun ck b hQ => ?_, fun ck b hQ => ?_,
-    fun vk hQ => allOut_pure ?_⟩
-  · dsimp only [SimStateGrows]
-    split_ifs
-    · simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons] at hQ
-      rw [length_encSimState, length_encSimState, encList_cons]
-      enc_len
-    · exact h0
-  · have hch : ∀ v : Bool, SimStateGrows κ Q s { s with challenge := (ck, v) :: s.challenge } :=
-      fun v => by
-        simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-          multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-          length_encProd] at hQ
-        dsimp only [SimStateGrows]
-        rw [length_encSimState, length_encSimState, encList_cons]
-        enc_len
-    exact allOut_ite (allOut_ite (allOut_pure (hch b))
-      (allOut_bind fun ch => allOut_pure (hch ch))) (allOut_pure h0)
-  · have hresp : SimStateGrows κ Q s { s with response := (ck, b) :: s.response } := by
-      simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-        length_encProd] at hQ
-      dsimp only [SimStateGrows]
-      rw [length_encSimState, length_encSimState, encList_cons]
-      enc_len
-    exact allOut_ite (allOut_ite (allOut_ite (allOut_pure hresp)
-      (allOut_ite (allOut_bind fun z => allOut_pure (growth_respondCheck_le κ s ck b _ z hQ))
-        (allOut_pure h0))) (allOut_pure h0)) (allOut_pure h0)
-  · dsimp only [SimStateGrows]
-    split_ifs
-    · simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons] at hQ
-      rw [length_encSimState, length_encSimState, encList_cons]
-      enc_len
-    · exact h0
-
-private theorem allOut_outer_deliver {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
-    (s : MultiHComSimWordState n) {Q : ℕ} :
-    (∀ r sender slot, (encMultiHComNetQ n (.deliverCommit r sender slot)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2)
-        (handleOuterWord κ c C (.deliverCommit r sender slot) s)) ∧
-    (∀ r sender ids, (encMultiHComNetQ n (.deliverOpen r sender ids)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2)
-        (handleOuterWord κ c C (.deliverOpen r sender ids) s)) ∧
-    (∀ sender, (encMultiHComNetQ n (.abort sender)).length ≤ Q →
-      AllOut (fun y => SimStateGrows κ Q s y.2) (handleOuterWord κ c C (.abort sender) s)) := by
-  have hlin := simGrowth_ge_linear n κ Q
-  have h0 : SimStateGrows κ Q s s := Nat.le_add_right _ _
-  refine ⟨fun r sender slot hQ => ?_, fun r sender ids hQ => ?_, fun sender hQ => ?_⟩
-  · have hd : SimStateGrows κ Q s { s with comDelivered := (r, sender, slot) :: s.comDelivered } :=
-      by
-        simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-          multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-          length_encProd] at hQ
-        dsimp only [SimStateGrows]
-        rw [length_encSimState, length_encSimState, encList_cons]
-        enc_len
-    exact allOut_ite (allOut_ite (allOut_bind fun _ => allOut_bind fun _ => allOut_pure hd)
-      (allOut_bind fun _ => allOut_pure hd)) (allOut_pure h0)
-  · have hd : SimStateGrows κ Q s
-        { s with openDelivered := (r, sender, ids) :: s.openDelivered } := by
-      simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, List.length_cons,
-        length_encProd] at hQ
-      dsimp only [SimStateGrows]
-      rw [length_encSimState, length_encSimState, encList_cons]
-      enc_len
-    exact allOut_ite (allOut_ite (allOut_bind fun _ => allOut_bind fun _ => allOut_pure hd)
-      (allOut_bind fun _ => allOut_pure hd)) (allOut_pure h0)
-  · refine allOut_bind fun _ => allOut_pure ?_
-    simp only [encMultiHComNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-      multiHComNetQEquiv, Equiv.coe_fn_mk, encSum_inr, List.length_cons] at hQ
-    dsimp only [SimStateGrows]
-    rw [length_encSimState, length_encSimState, encList_cons]
-    enc_len
+private theorem allOut_deliver_branch {Q NetR Ret α : Type} {Inv : α → Prop} {cond : Bool}
+    {P : Prop} [Decidable P] {q1 q2 : Q} {r1 r0 : Ret} {s1 s0 : α} (h1 : Inv s1) (h0 : Inv s0) :
+    AllOut (fun y : Ret × α => Inv y.2)
+      ((if cond then
+        if P then queryNet (NetR := NetR) q1 >>= fun _ => queryNet (NetR := NetR) q2 >>= fun _ =>
+          pure (r1, s1)
+        else queryNet (NetR := NetR) q2 >>= fun _ => pure (r1, s1)
+      else pure (r0, s0)) : ProbOracleComp (netSpec Q NetR) (Ret × α)) := by
+  split_ifs
+  · exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure h1
+  · exact allOut_bind fun _ => allOut_pure h1
+  · exact allOut_pure h0
 
 private theorem allOut_handleOuterWord {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     (nq : MultiHComNetQ n) (s : MultiHComSimWordState n) {Q : ℕ}
     (hQ : (encMultiHComNetQ n nq).length ≤ Q) :
     AllOut (fun y => SimStateGrows κ Q s y.2) (handleOuterWord κ c C nq s) := by
   have h0 : SimStateGrows κ Q s s := Nat.le_add_right _ _
+  have hnp := (netQPayloadLen_le nq).trans hQ
+  have hcons : ∀ {s'}, (encMultiHComSimWordState n s').length ≤
+      (encMultiHComSimWordState n s).length + 8 * netQPayloadLen nq + 16 →
+      SimStateGrows κ Q s s' :=
+    fun h => simGrowth_cons κ Q (h.trans (by omega))
   cases nq with
   | commitData sender slot =>
     refine allOut_ite (allOut_bind fun _ => allOut_pure ?_) (allOut_pure h0)
-    dsimp only
     split_ifs
     · exact growth_commitData_le κ s sender slot hQ
     · exact h0
   | commitMask ck =>
     refine allOut_pure ?_
-    dsimp only
     split_ifs
     · exact growth_commitMask_le κ s ck hQ
     · exact h0
   | execOpen sender ids =>
     refine allOut_ite (allOut_bind fun _ => allOut_pure ?_) (allOut_pure h0)
-    dsimp only
     split_ifs
     · exact growth_execOpen_le κ s sender ids _ hQ
     · exact h0
-  | ackMask vk => exact (allOut_outer_check κ c C s).1 vk hQ
-  | sampleChallenge ck b => exact (allOut_outer_check κ c C s).2.1 ck b hQ
-  | respondCheck ck b => exact (allOut_outer_check κ c C s).2.2.1 ck b hQ
-  | verifyCheck vk => exact (allOut_outer_check κ c C s).2.2.2 vk hQ
-  | deliverCommit r sender slot => exact (allOut_outer_deliver κ c C s).1 r sender slot hQ
-  | deliverOpen r sender ids => exact (allOut_outer_deliver κ c C s).2.1 r sender ids hQ
-  | abort sender => exact (allOut_outer_deliver κ c C s).2.2 sender hQ
+  | ackMask vk | verifyCheck vk =>
+    refine allOut_pure ?_
+    split_ifs
+    · exact hcons (by enc_len [length_encSimState, encList_cons, netQPayloadLen])
+    · exact h0
+  | sampleChallenge ck b =>
+    have hch : ∀ v : Bool, SimStateGrows κ Q s { s with challenge := (ck, v) :: s.challenge } :=
+      fun _ => hcons (by enc_len [length_encSimState, encList_cons, netQPayloadLen])
+    exact allOut_ite (allOut_ite (allOut_pure (hch b))
+      (allOut_bind fun _ => allOut_pure (hch _))) (allOut_pure h0)
+  | respondCheck ck b =>
+    refine allOut_ite (allOut_ite (allOut_ite (allOut_pure ?_)
+      (allOut_ite (allOut_bind fun z => allOut_pure (growth_respondCheck_le κ s ck b _ z hQ))
+        (allOut_pure h0))) (allOut_pure h0)) (allOut_pure h0)
+    exact hcons (by enc_len [length_encSimState, encList_cons, netQPayloadLen])
+  | deliverCommit r sender slot | deliverOpen r sender ids =>
+    dsimp only [handleOuterWord]
+    refine allOut_deliver_branch (P := sender ∈ C) ?_ h0
+    exact hcons (by enc_len [length_encSimState, encList_cons, netQPayloadLen])
+  | abort sender =>
+    exact allOut_bind fun _ => allOut_pure
+      (hcons (by enc_len [length_encSimState, encList_cons, netQPayloadLen]))
 
 private theorem length_hcom2_reply_le (st : HCom2WordState) :
     (∀ (role : Fin 2) (x : HComInput),
@@ -583,14 +517,15 @@ private theorem length_simState_update_hm_le {n : ℕ} (κ Q : ℕ) (s : MultiHC
     SimStateGrows κ Q s { s with hm := Function.update s.hm e st' } := by
   have hpi : (encSimSub n (Function.update s.hm e st')).length ≤
       (encSimSub n s.hm).length + 2 * pairCount n * d := by
-    simpa only [Fintype.card_fin] using
-      length_encPi_le_add encHCom2WordState (f := s.hm) (g := Function.update s.hm e st')
-        (d := d) fun e' => by
-          by_cases he : e' = e
-          · subst he
-            simpa only [Function.update_self] using hd
-          · rw [Function.update_of_ne he]
-            exact Nat.le_add_right _ _
+    refine (Turing.MultiTapeTM.length_encPi_le_add encHCom2WordState s.hm
+      (Function.update s.hm e st') d ?_).trans_eq
+      (by rw [Fintype.card_fin, Nat.mul_left_comm, ← Nat.mul_assoc])
+    intro e'
+    by_cases he : e' = e
+    · subst he
+      simpa only [Function.update_self] using hd
+    · rw [Function.update_of_ne he]
+      exact Nat.le_add_right _ _
   have hu := simGrowth_unit_eq (n * (κ + 1)) Q
   have hg := simGrowth_of_pair_bound n κ Q d (by omega)
   dsimp only [SimStateGrows]
@@ -606,35 +541,25 @@ private theorem bounds_stepPairSub_party {n : ℕ} [NeZero n] (κ Q : ℕ) (C : 
       SimStateGrows κ Q s { s with hm := Function.update s.hm e res.2 } := by
   have hnone : ((multiHComSubNetPort n).reply (.inl none)).length = 1 := rfl
   have hself : SimStateGrows κ Q s { s with hm := Function.update s.hm e (s.hm e) } := by
-    simpa only [Function.update_eq_self] using
-      (Nat.le_add_right _ _ : SimStateGrows κ Q s s)
+    simpa only [Function.update_eq_self] using (Nat.le_add_right _ _ : SimStateGrows κ Q s s)
   dsimp only
   simp only [stepPairSubRoutedWord, routedPure_inl]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with
-    | none =>
-      refine ⟨?_, hself⟩
-      dsimp only
-      omega
-    | some role =>
+  split_ifs with hi <;> dsimp only
+  · cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i <;> dsimp only
+    · exact ⟨by omega, hself⟩
+    · rename_i role
       have hr := (length_hcom2_reply_le (s.hm e)).1 role x
       have hs := length_encHCom2WordState_stepInput_le (role, x) (s.hm e)
-      have hrl : (encFinEnum (Fin 2) role).length ≤ 1 := by
-        rw [encFinEnum_fin_apply, encUnary_apply, List.length_replicate]
-        omega
+      have _ := role.isLt
       have hpq : (hcomPartyPort.query (role, x)).length ≤ Q + 4 := by
         change (encProd (encFinEnum (Fin 2)) encHComInput (role, x)).length ≤ _
-        enc_len
+        enc_len [encFinEnum_fin_apply, encUnary_apply, List.length_replicate]
       have hrep : ((multiHComSubNetPort n).reply (.inl ((s.hm e).stepInput role x).1)).length =
           (encSilentOption encHComOutput ((s.hm e).stepInput role x).1).length + 1 := rfl
-      refine ⟨?_, length_simState_update_hm_le κ Q s e _ (d := 16 * Q + 128) ?_ le_rfl⟩
-      · dsimp only
-        omega
-      · dsimp only at hs ⊢
-        omega
-  · simp only [hi, ↓reduceIte]
-    exact ⟨by omega, hself⟩
+      dsimp only at hs
+      exact ⟨by omega, length_simState_update_hm_le κ Q s e _ (d := 16 * Q + 128)
+        (by omega) le_rfl⟩
+  · exact ⟨by omega, hself⟩
 
 private theorem bounds_handleSimWord_sub {n : ℕ} [NeZero n] (κ : ℕ) (C : Finset (Fin n))
     (e : Fin (pairCount n)) (subQ : RoutedNetQ n HComInput HCom2Backdoor)
@@ -645,32 +570,24 @@ private theorem bounds_handleSimWord_sub {n : ℕ} [NeZero n] (κ : ℕ) (C : Fi
       SimStateGrows κ Q s { s with hm := Function.update s.hm e res.2 } := by
   intro Q res
   have hsub : (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor subQ).length ≤
-      Q := by
-    change _ ≤ (encSum (multiHComPartyPort n).query (encMultiHComCompNetQ n)
-      (.inr (.sub e subQ))).length
-    simp only [encSum_inr, List.length_cons, encMultiHComCompNetQ, Function.Embedding.trans_apply,
-      Equiv.coe_toEmbedding, multiHComCompNetQEquiv, Equiv.coe_fn_mk, length_encProd]
-    omega
+      Q := length_compNetQ_le_real (.sub e subQ)
   have hrep : ((multiHComRealNetPort n).reply (.inr (.inr res.1))).length =
       ((multiHComSubNetPort n).reply res.1).length + 2 := rfl
   rcases subQ with ⟨i, x⟩ | bq
   · simp only [encSum_inl, List.length_cons, length_encProd] at hsub
     obtain ⟨hr, hg⟩ := bounds_stepPairSub_party κ Q C e i x s (by omega)
-    refine ⟨?_, hg⟩
     dsimp only [res] at hrep ⊢
-    omega
+    exact ⟨by omega, hg⟩
   · simp only [encSum_inr, List.length_cons] at hsub
     have hr := (length_hcom2_reply_le (s.hm e)).2 bq
     have hs := length_encHCom2WordState_stepBackdoor_le bq (s.hm e)
-    change (encHCom2WordState ((s.hm e).stepBackdoor bq).2).length ≤
-      (encHCom2WordState (s.hm e)).length + 16 * (encHCom2Backdoor bq).length + 64 at hs
     have hres : res = (.inr ((s.hm e).stepBackdoor bq).1, ((s.hm e).stepBackdoor bq).2) := rfl
     have hsr : ((multiHComSubNetPort n).reply (.inr ((s.hm e).stepBackdoor bq).1)).length =
         (encSilentOption encHComOutput ((s.hm e).stepBackdoor bq).1).length + 1 := rfl
     rw [hres] at hrep ⊢
-    dsimp only at hrep ⊢
-    exact ⟨by omega, length_simState_update_hm_le κ Q s e _ (d := 16 * Q + 64) (by omega)
-      (by omega)⟩
+    dsimp only [hcom2BackPort] at hrep hs ⊢
+    exact ⟨by omega, length_simState_update_hm_le κ Q s e _ (d := 16 * Q + 64)
+      (by omega) (by omega)⟩
 
 private theorem bounds_handleSimWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
     (q : MultiHComRealQ n) (s : MultiHComSimWordState n) :
@@ -680,19 +597,15 @@ private theorem bounds_handleSimWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : Fins
       (handleSimWord κ c C q s) := by
   intro Q
   rcases q with _ | (nq | ⟨e, subQ⟩)
-  · refine allOut_pure ⟨?_, Nat.le_add_right _ _⟩
-    have h0 : ((multiHComRealNetPort n).reply (.inl none)).length = 1 := rfl
-    dsimp only
-    omega
+  · have h0 : ((multiHComRealNetPort n).reply (.inl none)).length = 1 := rfl
+    exact allOut_pure ⟨(le_of_eq h0).trans (by omega), Nat.le_add_right _ _⟩
   · intro y hy
     obtain ⟨⟨r, s'⟩, hrs, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hret
-    refine ⟨?_, allOut_handleOuterWord κ c C nq s (length_outer_le_real nq) (r, s') hrs⟩
-    have hr : (encMultiHComNetR r).length ≤ 4 := by
-      rcases r with _ | (_ | _ | _) <;> decide
-    have hrep : ((multiHComRealNetPort n).reply (.inr (.inl r))).length =
-        (encMultiHComNetR r).length + 2 := rfl
-    dsimp only
+    refine ⟨?_, allOut_handleOuterWord κ c C nq s (length_compNetQ_le_real (.outer nq))
+      (r, s') hrs⟩
+    have hr : (encMultiHComNetR r).length ≤ 4 := by rcases r with _ | (_ | _ | _) <;> decide
+    change (encMultiHComNetR r).length + 2 ≤ 2 * Q + 16
     omega
   · exact allOut_pure (bounds_handleSimWord_sub κ C e subQ s)
 
@@ -805,20 +718,9 @@ private theorem isCostBounded_handleSimWord {n : ℕ} [NeZero n] (κ c : ℕ) (C
       (handleSimWord κ c C q s) (8 * ((multiHComRealNetPort n).query q).length + 32) := by
   rcases q with _ | (nq | ⟨_, _⟩)
   · exact .pure _ _
-  · exact ((isCostBounded_handleOuterWord κ c C nq s (length_outer_le_real nq)).bind
+  · exact ((isCostBounded_handleOuterWord κ c C nq s (length_compNetQ_le_real (.outer nq))).bind
       fun _ => .pure _ 0).mono (by omega)
   · exact .pure _ _
-
-private theorem isCostBounded_liftRightProgram {ιL ιR α : Type} {L : ιL → Type} {R : ιR → Type}
-    (iL : WordInterface L) (iR : WordInterface R) {prog : ProbOracleComp R α} {B : ℕ}
-    (hp : OracleComp.IsCostBounded iR.requestCost prog B) :
-    OracleComp.IsCostBounded (iL.sum iR).requestCost (Machine.liftRightProgram L prog) B := by
-  induction hp with
-  | pure a m => exact .pure a m
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ m ih
-    | inr r => exact OracleComp.IsCostBounded.liftBind (Sum.inr (Sum.inr r)) _ m ih
 
 /-! ### Strict-PPT certificates -/
 
@@ -843,8 +745,7 @@ private noncomputable def multiHComSimWordCert (n : ℕ) [NeZero n] {cap : ℕ �
       simp only [map_pure]
       rfl
     handle := oppt_handleSimWord_word n hcap
-    normalize := (multiHComSimWordStateDecoder n).computableInPolyTime.encoding_comp.comp
-      (ComputableInPolyTime.snd (encPPTParam n) encBits)
+    normalize := WordCodec.computable_normalize_ofDecoder (multiHComSimWordStateDecoder n)
     growth := g
     growth_poly := hg
     preserve := fun p req s _ hr => by
@@ -945,6 +846,17 @@ private theorem routed_fMultiHComWord_step_bounds {n : ℕ} [NeZero n] {cap : �
       fCert.growth req ≤ K * ((iJ.request q).length + 1) := fun req hreq =>
     (hG req).trans ((Nat.mul_le_mul_left cG (Nat.pow_le_pow_left hreq dG)).trans
       ((Nat.le_add_right _ 6).trans (Nat.le_mul_of_pos_right K (Nat.succ_pos _))))
+  have hstep : ∀ {i x}
+      (r : protocolSpec n (MultiHComInput n) (MultiHComOutput n) (IdealQ n) (IdealR n) q),
+      (iJ.reply q r).length ≤ ((multiHComPartyPort n).reply (s.stepInput i x).1).length + 1 →
+      ((multiHComPartyPort n).query (i, x)).length ≤ (iJ.request q).length →
+      (iJ.reply q r).length ≤ (fCert.stateCodec.enc s).length + K * ((iJ.request q).length + 1) ∧
+        (fCert.stateCodec.enc (s.stepInput i x).2).length ≤
+          (fCert.stateCodec.enc s).length + K * ((iJ.request q).length + 1) := by
+    intro i x r hr1 hq1
+    obtain ⟨hr, hs⟩ := fMultiHComWord_stepInput_bounds fCert s i x
+    have hg := hKG ((multiHComPartyPort n).query (i, x)) (by omega)
+    exact ⟨by omega, by omega⟩
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
   · by_cases hi : i ∈ p.corrupted
     · simp only [UC.routeCorrupt, hi, ↓reduceIte] at hy'
@@ -953,26 +865,13 @@ private theorem routed_fMultiHComWord_step_bounds {n : ℕ} [NeZero n] {cap : �
     · simp only [UC.routeCorrupt, hi, ↓reduceIte, IdealFunctionality.toProtocol, fMultiHComWord,
         StateT.run, ProbOracleComp.sample_pure] at hy'
       obtain rfl : y = s.stepInput i x := OracleComp.eq_of_mem_supportWith_pure hy'
-      obtain ⟨hr, hs⟩ := fMultiHComWord_stepInput_bounds fCert s i x
-      have hg := hKG ((multiHComPartyPort n).query (i, x)) hB
-      have hreq : (iJ.request (.inl (i, x))).length =
-          ((multiHComPartyPort n).query (i, x)).length := rfl
-      have hrl : (iJ.reply (.inl (i, x)) (s.stepInput i x).1).length =
-          ((multiHComPartyPort n).reply (s.stepInput i x).1).length := rfl
-      exact ⟨by omega, by omega⟩
-  · have hreq : (iJ.request (.inr (.inl (i, x)))).length =
-        ((multiHComPartyPort n).query (i, x)).length + 1 := rfl
-    by_cases hi : i ∈ p.corrupted
+      exact hstep (s.stepInput i x).1 (Nat.le_succ _) le_rfl
+  · by_cases hi : i ∈ p.corrupted
     · simp only [UC.routeCorrupt, routeNet, hi, ↓reduceIte, IdealFunctionality.toProtocol,
         fMultiHComWord, StateT.run, ProbOracleComp.sample_pure] at hy'
       obtain rfl : y = (.inl (s.stepInput i x).1, (s.stepInput i x).2) :=
         OracleComp.eq_of_mem_supportWith_pure hy'
-      obtain ⟨hr, hs⟩ := fMultiHComWord_stepInput_bounds fCert s i x
-      have hg := hKG ((multiHComPartyPort n).query (i, x)) (by omega)
-      have hrl : (iJ.reply (.inr (.inl (i, x))) (.inl (s.stepInput i x).1)).length =
-          ((multiHComPartyPort n).reply (s.stepInput i x).1).length + 1 := rfl
-      dsimp only
-      exact ⟨by omega, by omega⟩
+      exact hstep (.inl (s.stepInput i x).1) le_rfl (Nat.le_succ _)
     · simp only [UC.routeCorrupt, routeNet, hi, ↓reduceIte] at hy'
       obtain rfl : y = (.inl none, s) := OracleComp.eq_of_mem_supportWith_pure hy'
       have hrl : (iJ.reply (.inr (.inl (i, x))) (.inl none)).length = 1 := rfl
@@ -1018,19 +917,9 @@ theorem isPPTFamily_execMachine_multiHComSimWord (n : ℕ) [NeZero n] {cap : ℕ
     have hr := rPort.queryDecoder.computableInPolyTime.encoding_comp
     dsimp only [budget]
     realize_ppt
-  have hpow : ∀ k : ℕ, ComputableInPolyTime (fun x : PPTParam n × List Bool => (budget x.1 x.2) ^ k)
-      (encProd (encPPTParam n) encBits) encUnary := by
-    intro k
-    induction k with
-    | zero =>
-      simp only [pow_zero]
-      exact .const 1
-    | succ k ih =>
-      simp only [pow_succ]
-      realize_ppt
   have hK : ComputableInPolyTime (fun x : PPTParam n × List Bool => K x.1 x.2)
       (encProd (encPPTParam n) encBits) encUnary := by
-    have hpd := hpow dG
+    have _hpd := (ComputableInPolyTime.unary_pow dG).comp hbudget
     dsimp only [K]
     realize_ppt
   refine a.isPPT_comp_of_steady_budget d (fun _ _ _ => le_rfl) budget K hbudget hK
