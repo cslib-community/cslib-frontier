@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorIndex
 public import CslibFrontier.Languages.Electrical.NetlistParameterBox
-import CslibFrontier.Foundations.Order.MulInterval
 import CslibFrontier.Languages.Electrical.NetlistBoxCompleteness
 import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 
@@ -75,7 +74,7 @@ private theorem continuous_realValue : Continuous (D.realValue P) := by
   unfold realValue
   cases P.branchNames[b]?.bind D.setterOf with
   | none => exact continuous_const
-  | some s => exact continuous_const.mul (continuous_apply s.1)
+  | some s => exact continuous_const.mul (continuous_apply s.index)
 
 end ToleranceDecl
 
@@ -116,15 +115,16 @@ private theorem exists_tree {cert : ValueRangeCert} {c : Netlist}
       exact ⟨M, α, hα, (ValueRangeCert.isStableWith_iff hr fun r hr =>
         (hval θ (fun i _ => ⟨hθ.1 i, hθ.2 i⟩) r hr).ne').2 H⟩)
   obtain ⟨ε, hε, hεδ⟩ := exists_rat_pos_forall_mul_lt (D.valueRanges P)
-    (fun r => (P.branchNames[r.branch]?.bind D.setterOf).elim 0 Prod.snd) hδ
+    (fun r => (P.branchNames[r.branch]?.bind D.setterOf).elim 0 (·.coeff)) hδ
   refine BoxTree.exists_check (m := D.length) hε hbox fun a b ha hab hb hw => ?_
   have hpos : ∀ r ∈ (D.onBox a b).valueRanges P, 0 < r.lo := fun ⟨i, _, _⟩ hr => by
     obtain ⟨hb', s, hs, hlo, -⟩ := ToleranceDecl.mem_valueRanges_onBox.1 hr
     dsimp only at hb' hs
     have h0 := (hrs.2 _ ((ToleranceDecl.mem_valueRanges (r := ⟨i, _, _⟩)).2
       ⟨hb', s, hs, rfl, rfl⟩)).2.2.1
-    have hmem := fun x (hx : x ∈ Icc (D.lowerEnd s.1) (D.upperEnd s.1)) =>
-      h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 (Icc_subset_uIcc hx)).1
+    have hmem := fun x (hx : x ∈ Icc (D.lowerEnd s.index) (D.upperEnd s.index)) =>
+      h0.trans_le ((image_const_mul_uIcc s.coeff _ _).subset
+        (mem_image_of_mem _ (Icc_subset_uIcc hx))).1
     exact (lt_min (hmem _ ⟨ha _, (hab _).trans (hb _)⟩)
       (hmem _ ⟨(ha _).trans (hab _), hb _⟩)).trans_eq hlo.symm
   have hr' := checkReduction_onBox hr hpos
