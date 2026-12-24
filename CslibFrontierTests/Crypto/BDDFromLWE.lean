@@ -1255,8 +1255,8 @@ private example :
       (const (2 ^ 90)) (const 2), ?_⟩
   have hs := regevSIVPFromLWE_isSolution_prob_ge_avgLWE witness9Params witness9Params_polyTime
     (const 9) (const 110) (W := fun _ xs => pure (bruteForceLWE 9 65537 45 xs))
-    (isPPTOn_bruteForceLWE 9 65537 45) (2 ^ 90) 2 0 (by decide) B hB hαq
-    (ε := (1 / 2 : ℝ) ^ 90) (by norm_num) (by norm_num) hα_lt hW_succ
+    (isPPTOn_bruteForceLWE 9 65537 45) (2 ^ 90) 2 0 B hB hαq
+    (ε := (1 / 2 : ℝ) ^ 90) (by norm_num) hα_lt hW_succ
   have hsc_sq : √(scaleSq : ℝ) = 49152 := by
     have hsc_eq : scaleSq = 49152 ^ 2 := by
       dsimp only [scaleSq]

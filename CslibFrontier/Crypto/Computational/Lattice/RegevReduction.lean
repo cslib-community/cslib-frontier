@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -245,12 +246,28 @@ private theorem isPPTOn_dgsSolver {W : ℕ → List (List ℕ × ℕ) → ProbCo
   hW.preprocess (prepare := fun p : DGSInput × List (List ℕ × ℕ) => (p.1.secParam, p.2))
     ((DGSInput.enc_secParam_polyTime (fst _ _)).prod (snd _ _))
 
+private theorem two_le_q_of_two_le_ceil {n q : ℕ} {alphaSq : ℚ} (hα0 : 0 < alphaSq)
+    (hαq : 2 * √(n : ℝ) ≤ √(alphaSq : ℝ) * (q : ℝ)) (hsc : 2 ≤ ⌈4 * (n : ℚ) / alphaSq⌉₊) :
+    2 ≤ q := by
+  have h1 : (1 : ℚ) < 4 * (n : ℚ) / alphaSq := by
+    simpa only [Nat.cast_one] using Nat.lt_ceil.mp (by omega : 1 < ⌈4 * (n : ℚ) / alphaSq⌉₊)
+  have hlt : (alphaSq : ℝ) < 4 * (n : ℝ) := by
+    simpa only [one_mul, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_natCast] using
+      (Rat.cast_lt (K := ℝ)).mpr ((lt_div_iff₀ hα0).mp h1)
+  have hq_gt : (1 : ℝ) < (q : ℝ) := lt_of_not_ge fun hq1 => by
+    have hle : 2 * √(n : ℝ) ≤ √(alphaSq : ℝ) := by nlinarith [Real.sqrt_nonneg (alphaSq : ℝ)]
+    have hsq := pow_le_pow_left₀ (by positivity) hle 2
+    rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg n), Real.sq_sqrt (Rat.cast_nonneg.mpr hα0.le)] at hsq
+    linarith
+  exact_mod_cast hq_gt
+
 private theorem two_le_q_of_alpha_mul_q_ge {n q : ℕ} {alphaSq : ℚ} (hn : 1 ≤ n)
     (hα1 : alphaSq ≤ 1) (hαq : 2 * √(n : ℝ) ≤ √(alphaSq : ℝ) * (q : ℝ)) : 2 ≤ q := by
-  have hsn : (1 : ℝ) ≤ √(n : ℝ) := Real.one_le_sqrt.mpr (Nat.one_le_cast.mpr hn)
-  have hsα : √(alphaSq : ℝ) ≤ 1 := Real.sqrt_le_one.mpr (by exact_mod_cast hα1)
-  have hqR : (2 : ℝ) ≤ (q : ℝ) := by nlinarith [Nat.cast_nonneg (α := ℝ) q]
-  exact_mod_cast hqR
+  have hα0 := alphaSq_pos_of_alpha_mul_q_ge hn hαq
+  refine two_le_q_of_two_le_ceil hα0 hαq (Nat.cast_le.mp ((Nat.le_ceil _).trans' ?_))
+  exact (le_div_iff₀ hα0).mpr (by
+    exact_mod_cast (by nlinarith [show (1 : ℚ) ≤ n by exact_mod_cast hn] :
+      (2 : ℚ) * alphaSq ≤ 4 * (n : ℚ)))
 
 private theorem alphaSq_lt_log_of_le_one {alphaSq : ℚ} {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 32)
     (hα1 : alphaSq ≤ 1) : (alphaSq : ℝ) < Real.log (2 / ε) / π := by
@@ -456,21 +473,81 @@ private theorem sivp_isSolution_of_eq {n : ℕ} {γ : ℝ}
   subst hL
   exact h
 
+private theorem half_le_lweFailProb_of_m_eq_zero {n q m : ℕ} [NeZero q] (hn : 1 ≤ n)
+    (hq : 2 ≤ q) (hm : m = 0) (alphaSq : ℚ) {δ_lwe : ℝ}
+    (W : List (List ℕ × ℕ) → ProbComp (List ℤ))
+    (hW : ∀ (s : Fin n → ZMod q) (β : ℝ),
+      β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) →
+      1 - δ_lwe ≤ (((PMF.pi fun _ : Fin m =>
+        discreteLWESample q s (roundedGaussian q β)).bind fun X =>
+        ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).toOuterMeasure
+        {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s j}).toReal) :
+    1 / 2 ≤ δ_lwe := by
+  subst hm
+  have hmem : √(alphaSq : ℝ) ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) :=
+    ⟨div_le_self (Real.sqrt_nonneg _) (Real.one_le_sqrt.mpr (by norm_num)), le_rfl⟩
+  let E₀ : Set (List ℤ) := {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = 0}
+  let E₁ : Set (List ℤ) := {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = 1}
+  have h0 : 1 - δ_lwe ≤ ((ProbComp.eval (W [])).toOuterMeasure E₀).toReal := by
+    simpa only [List.ofFn_zero, PMF.bind_const, Pi.zero_apply] using hW 0 √(alphaSq : ℝ) hmem
+  have h1 : 1 - δ_lwe ≤ ((ProbComp.eval (W [])).toOuterMeasure E₁).toReal := by
+    simpa only [List.ofFn_zero, PMF.bind_const] using hW (fun _ => 1) √(alphaSq : ℝ) hmem
+  have : Fact (1 < q) := ⟨hq⟩
+  have hsub : E₀ ⊆ E₁ᶜ := fun _ ha hb => one_ne_zero ((hb ⟨0, hn⟩).symm.trans (ha ⟨0, hn⟩))
+  linarith [h0, h1, PMF.toOuterMeasure_toReal_mono (ProbComp.eval (W [])) hsub,
+    PMF.toOuterMeasure_toReal_add_compl (ProbComp.eval (W [])) E₁]
+
+private theorem regevSIVP_lhs_nonpos_of_gt_tenth {n m noiseBits precBits invStepEps blockCount : ℕ}
+    (hn : 1 ≤ n) {scaleSq : ℕ} {ε δ_lwe : ℝ} (hε_gt : 1 / 10 < ε) (hδlwe0 : 0 ≤ δ_lwe)
+    (hm0 : m = 0 → 1 / 2 ≤ δ_lwe) :
+    1 - ((n : ℝ) * ((1 + ε) / √(scaleSq : ℝ)) ^ blockCount
+        + ((blockCount * n : ℕ) : ℝ) * (1 / 4 : ℝ) ^ n
+        + ((blockCount * n : ℕ) : ℝ) *
+          regevLLLDGSError n m noiseBits precBits invStepEps ε δ_lwe) ≤ 0 := by
+  rcases Nat.eq_zero_or_pos blockCount with rfl | hbc
+  · simp only [pow_zero, mul_one, zero_mul, Nat.cast_zero, add_zero]
+    linarith [(Nat.one_le_cast (α := ℝ)).mpr hn]
+  have hK1 : (1 : ℝ) ≤ ((2 * n - 1 : ℕ) : ℝ) := Nat.one_le_cast.mpr (by omega)
+  have hδ1 : 1 ≤ regevLLLDGSError n m noiseBits precBits invStepEps ε δ_lwe := by
+    dsimp only [regevLLLDGSError]
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · simp only [mul_zero, Nat.cast_zero, zero_mul, add_zero, zero_add, Nat.cast_one, one_mul]
+      have hsq : (1 : ℝ) ≤ √2 * √(((2 * n - 1 : ℕ) : ℝ) * δ_lwe) :=
+        (Real.sqrt_mul zero_le_two _).symm ▸ Real.one_le_sqrt.mpr (by nlinarith [hm0 rfl])
+      linarith [div_nonneg zero_le_one (Nat.cast_nonneg (α := ℝ) (max 1 invStepEps)),
+        Real.exp_pos (-4 * (n : ℝ))]
+    · have hm1 : (1 : ℝ) ≤ (m : ℝ) := Nat.one_le_cast.mpr hm
+      have hinner : (3 / 10 : ℝ) ≤ δ_lwe + (m : ℝ) * (3 * ε + (1 / 2 : ℝ) ^ noiseBits) := by
+        nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) noiseBits]
+      have hsq : (1 / 2 : ℝ) ≤ √2 * √(((2 * n - 1 : ℕ) : ℝ) *
+          (δ_lwe + (m : ℝ) * (3 * ε + (1 / 2 : ℝ) ^ noiseBits))) :=
+        (Real.sqrt_mul zero_le_two _).symm ▸ Real.le_sqrt_of_sq_le (by nlinarith)
+      have hSN : (2 : ℝ) ≤
+          (((4 * n + Nat.clog 2 (precBits + 1) + 1) * ((2 * n - 1) * m) + 1 : ℕ) : ℝ) :=
+        Nat.cast_le.mpr (by nlinarith [Nat.mul_pos (by omega : 0 < 2 * n - 1) hm])
+      nlinarith [show (0 : ℝ) ≤ (((2 * n - 1) * m : ℕ) : ℝ) * (1 / 2 : ℝ) ^ precBits by positivity,
+        show (0 : ℝ) ≤ 1 / ((max 1 invStepEps : ℕ) : ℝ) + 8 * Real.exp (-4 * (n : ℝ)) by positivity]
+  have hbn : (1 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) := Nat.one_le_cast.mpr (Nat.mul_pos hbc hn)
+  have h1 : (0 : ℝ) ≤ (n : ℝ) * ((1 + ε) / √(scaleSq : ℝ)) ^ blockCount :=
+    mul_nonneg (Nat.cast_nonneg _)
+      (pow_nonneg (div_nonneg (by linarith) (Real.sqrt_nonneg (scaleSq : ℝ))) _)
+  nlinarith [show (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * (1 / 4 : ℝ) ^ n by positivity]
+
 /-- Concrete finite-parameter `SIVP` success-probability bound for `regevSIVPFromLWE` (intermediate
 step toward `#1213`) from an all-secret rounded search-LWE solver `W κ` across
 `β ∈ [√(P.alphaSq κ) / √2, √(P.alphaSq κ)]`. Holds for every nonsingular `B ∈ ℤ^{n × n}`
 (including `n = 0`) with no entry-size bound on `B`. Here `invEps` is a general binary parameter
-satisfying `1 ≤ invEps * ε` and `ε ≤ 1 / 10`; at `scaleSq = ⌈4 * n / P.alphaSq κ⌉₊`, the
+satisfying `1 ≤ invEps * ε`; at `scaleSq = ⌈4 * n / P.alphaSq κ⌉₊`, the
 approximation factor is `√2 * √n * √scaleSq * √(log (2 * n * (1 + 1 / ε)) / π)`. Note that for
 large `ε` (such as `ε = 1 / 10` at `n = 2, m = 1`), `regevLLLDGSError` can exceed `1`, making the
 lower bound negative; choosing `invEps = poly(n, m)` keeps it close to `1`. -/
 theorem regevSIVPFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
     {W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ)}
     (hW : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W p.1 p.2))
-    (invEps blockCount κ : ℕ) [NeZero (P.q κ)] {n : ℕ} (hq : 2 ≤ P.q κ)
+    (invEps blockCount κ : ℕ) [NeZero (P.q κ)] {n : ℕ}
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     (hαq : 2 * √(n : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
-    {ε δ_lwe : ℝ} (hinv : 1 ≤ (invEps : ℝ) * ε) (hε_le : ε ≤ 1 / 10)
+    {ε δ_lwe : ℝ} (hinv : 1 ≤ (invEps : ℝ) * ε)
     (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / ε) / π)
     (hW_succ : ∀ (s : Fin n → ZMod (P.q κ)) (β : ℝ),
       β ∈ Set.Icc (√(P.alphaSq κ : ℝ) / √2) √(P.alphaSq κ : ℝ) →
@@ -495,57 +572,56 @@ theorem regevSIVPFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.PolyTim
   have hε0 : 0 < ε := by nlinarith [Nat.cast_nonneg (α := ℝ) invEps]
   have hδ0 : 0 ≤ δ := regevLLLDGSError_nonneg _ _ _ _ _ _ _
   let S := quantumDGSFromLWE (computableInPolyTime_dgsCfg hP) (isPPTOn_dgsSolver hW)
-  have hrun : regevSIVPFromLWE P hP hW invEps blockCount ⟨κ, RowTable.ofMatrix B⟩ =
+  rw [show regevSIVPFromLWE P hP hW invEps blockCount ⟨κ, RowTable.ofMatrix B⟩ =
       sivpGridPMFOfDGS S 1 (sivpGridLen scaleSq invEps (RowTable.ofMatrix B')) blockCount
-        ⟨κ, RowTable.ofMatrix B'⟩ := by
-    simp only [regevSIVPFromLWE, ← hB'_tbl, RowTable.numRows_ofMatrix, S, scaleSq, B']
-  rw [hrun]
+        ⟨κ, RowTable.ofMatrix B'⟩ by
+    simp only [regevSIVPFromLWE, ← hB'_tbl, RowTable.numRows_ofMatrix, S, scaleSq, B']]
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hgl : sivpGridLen scaleSq invEps (RowTable.ofMatrix B') =
-        sivpGridLen 2 invEps (RowTable.ofMatrix B') := by
-      simp [sivpGridLen]
-    have h0 := sivpGridPMFOfDGS_isSolution_sivp_prob_ge S 2 invEps blockCount κ B' hB' le_rfl
-      hinv hε_le 0 fun w hw1 _ hw_hi => by
+  · rw [show sivpGridLen scaleSq invEps (RowTable.ofMatrix B') =
+        sivpGridLen 2 10 (RowTable.ofMatrix B') by simp [sivpGridLen]]
+    have h0 := sivpGridPMFOfDGS_isSolution_sivp_prob_ge S 2 10 blockCount κ B' hB' le_rfl
+      (by norm_num : (1 : ℝ) ≤ (10 : ℕ) * (1 / 10)) le_rfl 0 fun w hw1 _ hw_hi => by
         simp only [successiveMinimum_zero, mul_zero] at hw_hi
         linarith
-    rw [hgl]
     simp only [Nat.cast_zero, Real.sqrt_zero, zero_mul, mul_zero, add_zero, sub_zero] at h0 ⊢
-    exact h0.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun _ ⟨U, hU, hsol⟩ =>
+    exact h0.trans (PMF.toOuterMeasure_toReal_mono _ fun _ ⟨U, hU, hsol⟩ =>
       ⟨U, hU, sivp_isSolution_of_eq hspan (intCol U) _ _ hsol⟩)
   have hα0 : 0 < P.alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge hn hαq
-  have hsc1 : 1 ≤ scaleSq := Nat.ceil_pos.mpr (by positivity)
   by_cases hsc2 : 2 ≤ scaleSq
-  · have hsc_ge : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) ≤ √(scaleSq : ℝ) := by
-      refine Real.le_sqrt_of_sq_le ?_
-      rw [div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n),
-        Real.sq_sqrt (Rat.cast_nonneg.mpr hα0.le), show (2 : ℝ) ^ 2 = 4 by norm_num]
-      simpa only [scaleSq, Rat.cast_div, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_natCast] using
-        (Rat.cast_le (K := ℝ)).mpr (Nat.le_ceil (4 * (n : ℚ) / P.alphaSq κ))
-    have hδlwe0 : 0 ≤ δ_lwe := lweFailProb_nonneg_of_succProb_ge (P.alphaSq κ) (W κ) hW_succ
-    have hbase := sivpGridPMFOfDGS_isSolution_sivp_prob_ge S scaleSq invEps blockCount κ B' hB'
-      hsc2 hinv hε_le δ.toNNReal fun w hw1 hw_lo _ => by
-        have hw_pos : 0 < w :=
-          Rat.cast_pos.mp (Real.sqrt_pos.mp (lt_of_lt_of_le zero_lt_one hw1))
-        have ht : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤
-            √(w : ℝ) :=
-          (mul_le_mul_of_nonneg_right hsc_ge (smoothingParameter_nonneg _ _)).trans hw_lo
-        have hc := closeTo_quantumDGSFromLWE (computableInPolyTime_dgsCfg hP) (isPPTOn_dgsSolver hW)
-          ⟨κ, RowTable.ofMatrix B', w⟩ rfl hB' hq hw_pos hαq hε0 hα_lt ht hW_succ
-        have herr := dgsError_lll_le (inp := dgsCfg P ⟨κ, RowTable.ofMatrix B', w⟩) hB hn rfl
-          (by omega : 0 < P.q κ) hα0 hε0 (by linarith) hδlwe0 hα_lt ht
-        exact hc.mono (ENNReal.ofReal_le_ofReal herr)
-    rw [Real.coe_toNNReal δ hδ0] at hbase
-    exact hbase.trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun _ ⟨U, hU, hsol⟩ =>
-      ⟨U, hU, sivp_isSolution_of_eq hspan (intCol U) _ _ hsol⟩)
-  · have hsc_eq : scaleSq = 1 := by omega
-    have hpow : (1 : ℝ) ≤ ((1 + ε) / √(scaleSq : ℝ)) ^ blockCount :=
-      one_le_pow₀ (by
-        rw [hsc_eq, Nat.cast_one, Real.sqrt_one, div_one]
-        linarith)
-    have hn1 : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn
-    have htail : (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * (1 / 4 : ℝ) ^ n := by positivity
-    have hδt : (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * δ := by positivity
-    exact (show _ ≤ (0 : ℝ) by nlinarith).trans ENNReal.toReal_nonneg
+  · have hδlwe0 : 0 ≤ δ_lwe := lweFailProb_nonneg_of_succProb_ge (P.alphaSq κ) (W κ) hW_succ
+    have hq : 2 ≤ P.q κ := two_le_q_of_two_le_ceil hα0 hαq hsc2
+    by_cases hε_le : ε ≤ 1 / 10
+    · have hsc_ge : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) ≤ √(scaleSq : ℝ) :=
+        Real.le_sqrt_of_sq_le <| by
+          rw [div_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n),
+            Real.sq_sqrt (Rat.cast_nonneg.mpr hα0.le), show (2 : ℝ) ^ 2 = 4 by norm_num]
+          simpa only [scaleSq, Rat.cast_div, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_natCast] using
+            (Rat.cast_le (K := ℝ)).mpr (Nat.le_ceil (4 * (n : ℚ) / P.alphaSq κ))
+      have hbase := sivpGridPMFOfDGS_isSolution_sivp_prob_ge S scaleSq invEps blockCount κ B' hB'
+        hsc2 hinv hε_le δ.toNNReal fun w hw1 hw_lo _ => by
+          have hw_pos : 0 < w := Rat.cast_pos.mp (Real.sqrt_pos.mp (lt_of_lt_of_le one_pos hw1))
+          have ht : 2 * √(n : ℝ) / √(P.alphaSq κ : ℝ) * smoothingParameter (intLattice B') ε ≤
+              √(w : ℝ) :=
+            (mul_le_mul_of_nonneg_right hsc_ge (smoothingParameter_nonneg _ _)).trans hw_lo
+          exact (closeTo_quantumDGSFromLWE (computableInPolyTime_dgsCfg hP) (isPPTOn_dgsSolver hW)
+            ⟨κ, RowTable.ofMatrix B', w⟩ rfl hB' hq hw_pos hαq hε0 hα_lt ht hW_succ).mono
+            (ENNReal.ofReal_le_ofReal (dgsError_lll_le (inp := dgsCfg P
+              ⟨κ, RowTable.ofMatrix B', w⟩) hB hn rfl (by omega : 0 < P.q κ) hα0 hε0 (by linarith)
+              hδlwe0 hα_lt ht))
+      rw [Real.coe_toNNReal δ hδ0] at hbase
+      exact hbase.trans (PMF.toOuterMeasure_toReal_mono _ fun _ ⟨U, hU, hsol⟩ =>
+        ⟨U, hU, sivp_isSolution_of_eq hspan (intCol U) _ _ hsol⟩)
+    · exact (regevSIVP_lhs_nonpos_of_gt_tenth hn (not_le.mp hε_le) hδlwe0 fun hm0 =>
+        half_le_lweFailProb_of_m_eq_zero hn hq hm0 (P.alphaSq κ) (W κ) hW_succ).trans
+        ENNReal.toReal_nonneg
+  · have hpow : (1 : ℝ) ≤ ((1 + ε) / √(scaleSq : ℝ)) ^ blockCount := one_le_pow₀ <| by
+      rw [le_antisymm (Nat.lt_succ_iff.mp (not_le.mp hsc2)) (Nat.ceil_pos.mpr (by positivity)),
+        Nat.cast_one, Real.sqrt_one, div_one]
+      linarith
+    exact (show _ ≤ (0 : ℝ) by
+      nlinarith [(Nat.one_le_cast (α := ℝ)).mpr hn,
+        show (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * (1 / 4 : ℝ) ^ n by positivity,
+        show (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * δ by positivity]).trans ENNReal.toReal_nonneg
 
 /-- Average-case (uniform-secret) finite-parameter `SIVP` success bound for `regevSIVPFromLWE`
 (intermediate step toward `#1213`), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
@@ -555,10 +631,10 @@ theorem regevSIVPFromLWE_isSolution_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.
     (hwidth_pt : ComputableInPolyTime width encUnary encUnary)
     {W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ)}
     (hW : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W p.1 p.2))
-    (invEps blockCount κ : ℕ) [NeZero (P.q κ)] (hq : 2 ≤ P.q κ)
+    (invEps blockCount κ : ℕ) [NeZero (P.q κ)]
     (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0)
     (hαq : 2 * √(n κ : ℝ) ≤ √(P.alphaSq κ : ℝ) * (P.q κ : ℝ))
-    {ε δ_lwe : ℝ} (hinv : 1 ≤ (invEps : ℝ) * ε) (hε_le : ε ≤ 1 / 10)
+    {ε δ_lwe : ℝ} (hinv : 1 ≤ (invEps : ℝ) * ε)
     (hα_lt : (P.alphaSq κ : ℝ) < Real.log (2 / ε) / π)
     (hW_succ : ∀ β ∈ Set.Icc (√(P.alphaSq κ : ℝ) / √2) √(P.alphaSq κ : ℝ),
       1 - δ_lwe ≤ (((PMF.uniformOfFintype (Fin (n κ) → ZMod (P.q κ))).bind fun s' =>
@@ -582,7 +658,7 @@ theorem regevSIVPFromLWE_isSolution_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.
   regevSIVPFromLWE_isSolution_prob_ge P hP
     (W := fun j => rerandomizeLWESolver (n j) (P.q j) (width j) (W j))
     (isPPTOn_rerandomizeLWESolver hn_pt hP.q hwidth_pt hW)
-    invEps blockCount κ hq B hB hαq hinv hε_le hα_lt fun s β hβ =>
+    invEps blockCount κ B hB hαq hinv hα_lt fun s β hβ =>
       succProb_rerandomizeLWESolver_ge s (roundedGaussian (P.q κ) β) (W κ) (hW_succ β hβ)
 
 /-! ### 3. Finite-Parameter Hybrid-QPT Primal `BDD` and `GapSVP` from Rounded Search-LWE -/
@@ -1204,8 +1280,7 @@ theorem exists_hybridQPT_sivp_of_avgSearchLWE
     (regevLLLDGSError_nonneg _ _ _ _ _ _ _)
     (regevAsymp_dgsError_le (q := q κ) hn34 hbud hε0.le le_rfl)
   have hbase := regevSIVPFromLWE_isSolution_prob_ge_avgLWE P hP hn_pt hwidth_pt hW_pt
-    (invEps κ) 4 κ (two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ) B hB hαqκ hinv_ok
-    (by linarith) (alphaSq_lt_log_of_le_one hε0 hε32 hα1) hWκ
+    (invEps κ) 4 κ B hB hαqκ hinv_ok (alphaSq_lt_log_of_le_one hε0 hε32 hα1) hWκ
   exact (hprob_ge.trans hbase).trans
     (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun _ ⟨V, hV, hsol⟩ =>
       ⟨V, hV, hsol.mono (sivp_asymp_factor_le hn34 hα0 hα1 hγκ)⟩)
@@ -1406,8 +1481,8 @@ private example :
     have hlog : (1 : ℝ) < Real.log (2 / (1 / 10 : ℝ)) :=
       (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
     exact (lt_div_iff₀ Real.pi_pos).mpr (by nlinarith [Real.pi_lt_four])
-  have hsivp0 := regevSIVPFromLWE_isSolution_prob_ge P hP hW₀ 10 2 0 (by decide) B₀ (by simp)
-    (by norm_num [P]) (ε := 1 / 10) (δ_lwe := 1) (by norm_num) le_rfl hα_lt
+  have hsivp0 := regevSIVPFromLWE_isSolution_prob_ge P hP hW₀ 10 2 0 B₀ (by simp)
+    (by norm_num [P]) (ε := 1 / 10) (δ_lwe := 1) (by norm_num) hα_lt
     fun _ _ _ => by
       simp only [sub_self]
       exact ENNReal.toReal_nonneg
