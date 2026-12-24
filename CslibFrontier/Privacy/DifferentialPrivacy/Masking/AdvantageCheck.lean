@@ -32,8 +32,8 @@ kernel-decidable check on rational inputs.
   traces has advantage at most `t`
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk`).
 * `Cslib.Probability.advantageBoundVarOk D r R V ε σsq N t` is the same check for
-  `residualCostVariance R V ε σsq`, whose Jensen factor uses a bound `V` on the variance of every
-  trace under the reference secret instead of `R²`
+  `residualCostVariance R V ε σsq`, whose Jensen factor uses any bound `V` on the variance of every
+  trace under its reference secret instead of `R²`
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundVarOk`).
 
 With `n` components, each within `a` of a fixed centre, and total variations `τ i` summing to `T`,
@@ -116,11 +116,9 @@ theorem residualCostVariance_le_residualCostVarianceUpper {D : ℕ} (hD : 0 < D)
   have := mul_le_mul_of_nonneg_left e2 hε2
   linarith
 
-/-- A rational upper bound on `residualCost R ε σsq`, through `Real.expUpper` and `coshUpper`. -/
+/-- A rational upper bound on `residualCost R ε σsq`: `residualCostVarianceUpper` at `V = R²`. -/
 @[expose] def residualCostUpper (D r : ℕ) (R ε σsq : ℚ) : ℚ :=
-  Real.expUpper D r (R ^ 2 / (2 * σsq)) *
-    (coshUpper D r ((R + ε) ^ 2 / σsq) + ε ^ 2 / σsq * Real.expUpper D r ((R + ε) ^ 2 / σsq) +
-      coshUpper D r (R ^ 2 / σsq) - 2)
+  residualCostVarianceUpper D r R (R ^ 2) ε σsq
 
 /-- `residualCostUpper` bounds `residualCost` from above for a positive grid scale, `0 < σsq`,
 `0 ≤ R`, `0 ≤ ε` and `(R + ε)² / σsq < 2 ^ r`. -/
@@ -133,7 +131,8 @@ theorem residualCost_le_residualCostUpper {D : ℕ} (hD : 0 < D) (r : ℕ) {R ε
     div_le_div_of_nonneg_left (sq_nonneg R) hσ (by linarith)
   have h := residualCostVariance_le_residualCostVarianceUpper hD r hσ hR hε hr
     (hle'.trans_lt (hle.trans_lt hr))
-  rwa [Rat.cast_pow] at h
+  rw [Rat.cast_pow] at h
+  exact h
 
 /-- **The advantage check.** It accepts when `0 < D`, `0 < σsq`, `0 ≤ R`, `0 ≤ ε`, `0 ≤ t`, the
 arguments `(R + ε)² / σsq` and `N · residualCostUpper D r R ε σsq` of `Real.expUpper` are below
@@ -198,19 +197,21 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
     (hμ : ∀ s i (h : U i → ℝ), ∑ x, (μ s).real {x} * h (x i) = ∑ u, ν s i u * h u)
     {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R ε σsq t : ℚ} {v : ℝ≥0}
     {D r : ℕ} (hok : advantageBoundOk D r R ε σsq N t = true) (hv : (σsq : ℝ) ≤ v)
-    (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (s s' : Fin N → S)
+    (hA : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (hA' : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s' j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
-    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
-    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
-    (B : Set (Fin N → Fin d → ℝ)) :
-    |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
-        (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+    (hτ : ∀ j i, ∑ u, |ν (s j) i u - ν (s' j) i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ (s j)) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ (s' j)) (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       t := by
   have hσ : (0 : ℝ) < σsq := by
     simp only [advantageBoundOk, Bool.and_eq_true, decide_eq_true_eq] at hok
-    exact_mod_cast hok.1.1.1.1.1.1.2
-  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv (fun _ => s)
-    (fun _ => s') (hA s) (hA s') hZ (fun _ => hτ s s') hR hε B).trans
+    obtain ⟨⟨⟨⟨⟨⟨⟨-, hσ⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hok
+    exact_mod_cast hσ
+  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv s s' hA hA' hZ hτ hR hε
+    B).trans
     (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
 
 /-- **Kernel-checked advantage of masked traces, variance form.** In the setting of
@@ -224,21 +225,24 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundVa
     (hμ : ∀ s i (h : U i → ℝ), ∑ x, (μ s).real {x} * h (x i) = ∑ u, ν s i u * h u)
     {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R V ε σsq t : ℚ} {v : ℝ≥0}
     {D r : ℕ} (hok : advantageBoundVarOk D r R V ε σsq N t = true) (hv : (σsq : ℝ) ≤ v)
-    (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (s s' : Fin N → S)
+    (hA : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (hA' : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s' j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
-    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
-    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
-    (hV : ∀ j, ∑ x, (μ s').real {x} *
-      ∑ k, (∑ i, ℓ j i (x i) k - ∑ i, ∑ u, ν s' i u * ℓ j i u k) ^ 2 ≤ V)
+    (hτ : ∀ j i, ∑ u, |ν (s j) i u - ν (s' j) i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε)
+    (hV : ∀ j, ∑ x, (μ (s' j)).real {x} *
+      ∑ k, (∑ i, ℓ j i (x i) k - ∑ i, ∑ u, ν (s' j) i u * ℓ j i u k) ^ 2 ≤ V)
     (B : Set (Fin N → Fin d → ℝ)) :
-    |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
-        (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+    |(Measure.pi fun j => gaussianMixture (μ (s j)) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ (s' j)) (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       t := by
   have hσ : (0 : ℝ) < σsq := by
     simp only [advantageBoundVarOk, Bool.and_eq_true, decide_eq_true_eq] at hok
-    exact_mod_cast hok.1.1.1.1.1.1.1.2
-  exact (abs_measureReal_pi_gaussianMixture_components_sub_le_variance μ ν hμ hσ hv hA hZ hτ hR hε
-    s s' hV B).trans (sqrt_exp_mul_residualCostVariance_le_of_advantageBoundVarOk hok)
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, hσ⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hok
+    exact_mod_cast hσ
+  exact (abs_measureReal_pi_gaussianMixture_components_sub_le_variance μ ν hμ hσ hv s s' hA hA' hZ
+    hτ hR hε hV B).trans (sqrt_exp_mul_residualCostVariance_le_of_advantageBoundVarOk hok)
 
 /-! ### Synthetic checks -/
 
